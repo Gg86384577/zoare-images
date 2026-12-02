@@ -1,0 +1,118 @@
+{
+  "generatedAt": "2026-12-02T17:15:55Z",
+  "mac": {
+    "state": "online",
+    "lastAt": "2026-12-02T16:18:05Z",
+    "nextAt": "2026-12-02T17:18:05Z"
+  },
+  "working": 1,
+  "depts": [
+    {
+      "id": "shopee",
+      "name": "蝦皮零售",
+      "state": "working",
+      "working": 1,
+      "queued": 0,
+      "need": 5,
+      "stuck": 0,
+      "doing": [
+        "每日蝦皮報告與巡賣場"
+      ]
+    },
+    {
+      "id": "wholesale",
+      "name": "批發找客人",
+      "state": "stuck",
+      "working": 0,
+      "queued": 1,
+      "need": 2,
+      "stuck": 1,
+      "doing": [
+
+      ]
+    },
+    {
+      "id": "vendor",
+      "name": "廠商與上架",
+      "state": "stuck",
+      "working": 0,
+      "queued": 0,
+      "need": 1,
+      "stuck": 2,
+      "doing": [
+
+      ]
+    },
+    {
+      "id": "shop",
+      "name": "商城與社群",
+      "state": "stuck",
+      "working": 0,
+      "queued": 0,
+      "need": 2,
+      "stuck": 1,
+      "doing": [
+
+      ]
+    },
+    {
+      "id": "freelance",
+      "name": "接案與系統銷售",
+      "state": "queued",
+      "working": 0,
+      "queued": 1,
+      "need": 4,
+      "stuck": 0,
+      "doing": [
+
+      ]
+    },
+    {
+      "id": "women",
+      "name": "女裝與包包",
+      "state": "need",
+      "working": 0,
+      "queued": 0,
+      "need": 1,
+      "stuck": 0,
+      "doing": [
+
+      ]
+    },
+    {
+      "id": "files",
+      "name": "電腦檔案整理",
+      "state": "need",
+      "working": 0,
+      "queued": 0,
+      "need": 1,
+      "stuck": 0,
+      "doing": [
+
+      ]
+    },
+    {
+      "id": "setup",
+      "name": "電腦與自動化",
+      "state": "need",
+      "working": 0,
+      "queued": 0,
+      "need": 1,
+      "stuck": 0,
+      "doing": [
+
+      ]
+    }
+  ],
+  "queue": [
+    {
+      "title": "追蹤 客人（Threads 找官網架設）有沒有回",
+      "dept": "接案與系統銷售"
+    },
+    {
+      "title": "讓海巡可以在 FB 發文",
+      "dept": "批發找客人"
+    }
+  ],
+  "queued": 2
+}
