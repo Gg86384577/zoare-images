@@ -1,3 +1,4 @@
+import { brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
 import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf } from "./shop.js";
 
@@ -154,7 +155,7 @@ details summary{font-size:13px;color:var(--sub);margin-top:8px}
 .err{padding:60px 20px;text-align:center;color:var(--sub);line-height:1.8}
 label.l{display:block;font-size:12.5px;color:var(--sub);margin:10px 0 4px}
 </style></head><body>
-<header><div class="logo">ZOARÉ<small>商家後台</small></div><button class="rf" id="rf">↻ 更新</button></header>
+<header><div class="logo"><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"><small>商家後台</small></div><button class="rf" id="rf">↻ 更新</button></header>
 <main id="m"><div class="err">載入中…</div></main>
 <nav id="nav"><button data-v="home" class="on"><b>◫</b>總覽</button><button data-v="orders"><b>☰</b>訂單</button><button data-v="cust"><b>☺</b>客人</button><button data-v="pools"><b>📦</b>叫貨</button><button data-v="carts"><b>🛒</b>購物車</button><button data-v="sales"><b>↗</b>銷售</button><button data-v="set"><b>⚙</b>設定</button></nav>
 <script>
@@ -253,4 +254,4 @@ function set(){const S=D.settings;
   $("#sn").onclick=()=>{const v=$("#nw").value.trim();if(v)cmd("公告 "+v)}}
 window.delNews=n=>{if(confirm("刪除這則公告？"))cmd("刪除公告 "+n)};
 if(!T)$("#m").innerHTML='<div class="err">請在 LINE 傳「後台」取得專屬連結</div>';else load();
-</script></body></html>`;
+</script>${brandMotion}</body></html>`;
