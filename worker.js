@@ -552,11 +552,11 @@ async function rememberName(env, uid) {
   return name;
 }
 // 圖文選單：用 API 建立並設為預設（優先於 LINE 官方帳號後台設定的選單）
-const RICHMENU_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_v11.jpg";
-const RICHMENU_VER = "v11-20261021"; // 改選單時換這個，排程會自動重建選單
-const RICHMENU_OWNER_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_owner_v11.jpg";
+const RICHMENU_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_v12.jpg";
+const RICHMENU_VER = "v12-20261204"; // 改選單時換這個，排程會自動重建選單
+const RICHMENU_OWNER_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_owner_v12.jpg";
 async function createMenu(env, imgUrl, name, actions) {
-  const W = 2500, H = 1686, cw = [0, 833, 1667, 2500], top = 938;
+  const W = 2500, H = 1686, cw = [0, 833, 1667, 2500], top = 960;
   const areas = actions.map((a, i) => ({ bounds: { x: cw[i % 3], y: i < 3 ? 0 : top, width: cw[i % 3 + 1] - cw[i % 3], height: i < 3 ? top : H - top }, action: a }));
   const cr = await lineApi(env, "/v2/bot/richmenu", { size: { width: W, height: H }, selected: true, name, chatBarText: "選單", areas });
   if (!cr.ok) throw new Error("建立選單失敗：" + (await cr.text()).slice(0, 200));
@@ -570,7 +570,9 @@ async function createMenu(env, imgUrl, name, actions) {
 }
 async function setupRichMenu(env) {
   const msg = (t) => ({ type: "message", label: t, text: t });
-  const base = ["批發商城", "新品上線", "熱賣推薦", "圖片詢價", "聯絡客服"].map(msg);
+  const uri = (label, u) => ({ type: "uri", label, uri: u });
+  // v12（2026-12-04 貓咪選單）：IP批發、女裝批發、各國代購（賣貨便）／圖片詢價、聯絡客服、訂單查詢（老闆是商家後台）
+  const base = [msg("批發商城"), uri("女裝批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/women"), uri("各國代購", "https://myship.7-11.com.tw/general/detail/GM2612030629671"), msg("圖片詢價"), msg("聯絡客服")];
   const auth = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
   try {
     const id = await createMenu(env, RICHMENU_IMG, "ZOARE v3", [...base, msg("訂單查詢")]);
@@ -591,7 +593,7 @@ async function setupRichMenu(env) {
         await fetch(`https://api.line.me/v2/bot/richmenu/${m.richMenuId}`, { method: "DELETE", headers: auth });
     } catch (e) {}
     if (env.SESSIONS) await env.SESSIONS.put("menuver", RICHMENU_VER);
-    return "好👌 圖文選單已經更新囉（客人看到：批發商城、新品上線、熱賣推薦、圖片詢價、聯絡客服、訂單查詢）" + ownerNote + "\n關掉聊天室再打開就會看到";
+    return "好👌 圖文選單已經更新囉（客人看到：IP批發、女裝批發、各國代購、圖片詢價、聯絡客服、訂單查詢）" + ownerNote + "\n關掉聊天室再打開就會看到";
   } catch (e) { return String(e.message || e); }
 }
 async function findUid(env, who) {
