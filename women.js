@@ -1,3 +1,4 @@
+import { brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 韓系女裝官網（/women）
 // 只放客人可以看的資料：款名、顏色、尺寸、材質、圖。不放廠商名、貨號、進價、人民幣。
 // 價格：有 p 的款顯示台幣（羽絨新款：一般 p＝進價×1.3、VIP v＝進價×1.15，老闆 2026-11-25 定），沒 p 的私訊報價。p 只放台幣，不放進價。詢價清單用 LINE 傳到官方帳號 @475fizio。
@@ -180,7 +181,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .lpbtn{display:block;margin:10px 0;background:#06c755;color:#fff;text-decoration:none;font-weight:700;border-radius:99px;height:48px;line-height:48px;text-align:center;font-size:16px}.lpqr{display:block;width:180px;max-width:70%;margin:8px auto 0;border-radius:12px;background:#fff}
 </style></head>
 <body oncontextmenu="return false">
-<header class="top" id="top"><div class="wrap bar"><span class="wm" role="img" aria-label="ZOARÉ WOMEN"><img src="${LOGO}" alt=""><i class="gl"></i><small>WOMEN</small></span><button class="ask" id="askTop" type="button">我的清單 <b id="nTop">0</b></button></div></header>
+<header class="top" id="top"><div class="wrap bar"><span class="wm" role="img" aria-label="ZOARÉ WOMEN"><img class="zoare-cat-logo" src="${brandLogo}" alt=""><i class="gl"></i><small>WOMEN</small></span><button class="ask" id="askTop" type="button">我的清單 <b id="nTop">0</b></button></div></header>
 
 <section class="hero"><div class="wrap">
   <div>
@@ -349,4 +350,4 @@ $("#tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;cat=b.datas
 $("#main").onclick=e=>{const c=e.target.closest(".card");if(c)detail(c.dataset.id)};
 addEventListener("scroll",()=>$("#top").classList.toggle("on",scrollY>8),{passive:true});
 tabs();render();count();
-</script></body></html>`;
+</script>${brandMotion}</body></html>`;
