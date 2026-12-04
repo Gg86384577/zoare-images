@@ -1,4 +1,4 @@
-import { brandLogo, brandMotion } from "./brand-visuals.js";
+import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
 import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf } from "./shop.js";
 
