@@ -1,11 +1,11 @@
 {
-  "updatedAt": "2026-12-06T00:31:00+08:00",
+  "updatedAt": "2026-12-06T00:50:24+08:00",
   "cats": {
     "cs": {
       "name": "客服",
       "room": "客服組",
       "state": "off",
-      "text": "尚未開始（負責回覆客人）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -13,7 +13,7 @@
       "name": "報價",
       "room": "客服組",
       "state": "off",
-      "text": "尚未開始（負責報價）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -21,7 +21,7 @@
       "name": "訂單",
       "room": "訂單會員組",
       "state": "off",
-      "text": "尚未開始（負責訂單）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -29,7 +29,7 @@
       "name": "對帳",
       "room": "訂單會員組",
       "state": "off",
-      "text": "尚未開始（負責對帳）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -37,7 +37,7 @@
       "name": "找廠商",
       "room": "採購組",
       "state": "off",
-      "text": "尚未開始（負責找廠商）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -45,7 +45,7 @@
       "name": "拼單",
       "room": "採購組",
       "state": "off",
-      "text": "尚未開始（負責拼單）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -53,7 +53,7 @@
       "name": "到貨",
       "room": "出貨組",
       "state": "off",
-      "text": "尚未開始（負責到貨）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -61,7 +61,7 @@
       "name": "寄件",
       "room": "出貨組",
       "state": "off",
-      "text": "尚未開始（負責寄件）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -69,7 +69,7 @@
       "name": "歸檔",
       "room": "檔案管理組",
       "state": "off",
-      "text": "尚未開始（負責歸檔）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -77,7 +77,7 @@
       "name": "查檔",
       "room": "檔案管理組",
       "state": "off",
-      "text": "尚未開始（負責查檔）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -85,7 +85,7 @@
       "name": "型錄",
       "room": "檔案管理組",
       "state": "off",
-      "text": "尚未開始（負責型錄資料）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -93,7 +93,7 @@
       "name": "文案",
       "room": "內容企劃組",
       "state": "off",
-      "text": "尚未開始（負責文案）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -101,7 +101,7 @@
       "name": "宣傳圖",
       "room": "內容企劃組",
       "state": "off",
-      "text": "尚未開始（負責宣傳圖）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
@@ -109,79 +109,86 @@
       "name": "發文/海巡",
       "room": "海巡宣傳組",
       "state": "off",
-      "text": "尚未開始（負責發文）",
+      "text": "目前沒有進行中的工作",
       "with": "",
       "at": 0
     },
     "patrol": {
       "name": "海巡",
       "room": "海巡宣傳組",
-      "state": "off",
-      "text": "尚未開始（每 5 分鐘巡視微信、FB、IG、Threads）",
+      "state": "work",
+      "text": "每 5 分鐘巡視 Instagram zoare_2504、zhang___sen 與 Facebook；微信已交給 Claude，等 Mac 授權",
       "with": "",
-      "at": 0
+      "at": 1796489424942
     },
     "catalog": {
       "name": "型錄維護",
       "room": "AI 支援組",
-      "state": "off",
-      "text": "尚未開始（每天 09:40 更新型錄與匯率）",
+      "state": "wait",
+      "text": "待命，待每天 09:40 更新型錄與匯率",
       "with": "",
-      "at": 0
+      "at": 1796489355761
     },
     "stock": {
       "name": "股票分析",
       "room": "AI 支援組",
-      "state": "off",
-      "text": "尚未開始（平日 14:30 做台股盤後分析）",
+      "state": "wait",
+      "text": "待命，待平日盤後做台股分析",
       "with": "",
-      "at": 0
+      "at": 1796489355761
     },
     "boss": {
       "name": "總管",
       "room": "調度台",
-      "state": "off",
-      "text": "尚未開始（負責調度大家）",
+      "state": "work",
+      "text": "規則盤點已貼出；微信已交給 Claude，等 Mac 授權",
       "with": "",
-      "at": 0
+      "at": 1796489424942
     }
   },
   "todos": [
     {
       "day": "2026-12-06",
-      "id": "ship-check",
-      "text": "（範例）確認待出貨",
+      "id": "wechat-qr",
+      "text": "請在 Mac 按 Allow for this session，讓 Claude 讀微信",
       "done": false,
-      "at": 1796488260000
+      "at": 1796489424942
     },
     {
       "day": "2026-12-06",
-      "id": "catalog-check",
-      "text": "（範例）檢查型錄",
+      "id": "rules-inventory",
+      "text": "等老闆決定未分配工作的歸屬",
+      "done": false,
+      "at": 1796489424942
+    },
+    {
+      "day": "2026-12-06",
+      "id": "case-sourcing-setup",
+      "text": "完成接案與代購巡查設定",
       "done": true,
-      "at": 1796488260000
-    },
-    {
-      "day": "2026-12-06",
-      "id": "patrol-check",
-      "text": "（範例）看海巡訊息",
-      "done": false,
-      "at": 0
+      "at": 1796489424942
     }
   ],
   "feed": [
     {
-      "at": 1796488260000,
+      "at": 1796489424942,
       "who": "boss",
+      "to": "boss",
+      "text": "請在 Mac 按 Allow for this session，讓 Claude 讀微信廠商商品並上架",
+      "kind": "n"
+    },
+    {
+      "at": 1796489424941,
+      "who": "patrol",
       "to": "",
-      "text": "範例：辦公室已經準備好，每隻貓目前都在休息。",
+      "text": "海巡持續每 5 分鐘巡視 IG 與 Facebook；微信已交給 Claude，等 Mac 授權",
       "kind": "log"
     },
     {
-      "at": 1796488200000,
-      "who": "patrol",
+      "at": 1796489355759,
+      "who": "boss",
       "to": "",
-      "text": "範例：海巡會巡視微信、FB、IG、Threads。",
+      "text": "管家與貓咪辦公室頁面已合併上線",
       "kind": "log"
     }
   ]

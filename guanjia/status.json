@@ -1,107 +1,91 @@
 {
-  "generatedAt": "2026-12-02T17:15:55Z",
+  "generatedAt": "2026-12-06T00:50:24+08:00",
   "mac": {
-    "state": "online",
-    "lastAt": "2026-12-02T16:18:05Z",
-    "nextAt": "2026-12-02T17:18:05Z"
+    "state": "none",
+    "lastAt": null,
+    "nextAt": null
   },
-  "working": 1,
+  "working": 2,
   "depts": [
     {
       "id": "shopee",
       "name": "蝦皮零售",
-      "state": "working",
-      "working": 1,
+      "state": "idle",
+      "working": 0,
       "queued": 0,
-      "need": 5,
+      "need": 0,
       "stuck": 0,
-      "doing": [
-        "每日蝦皮報告與巡賣場"
-      ]
+      "doing": []
     },
     {
       "id": "wholesale",
       "name": "批發找客人",
-      "state": "stuck",
+      "state": "idle",
       "working": 0,
-      "queued": 1,
-      "need": 2,
-      "stuck": 1,
-      "doing": [
-
-      ]
+      "queued": 0,
+      "need": 0,
+      "stuck": 0,
+      "doing": []
     },
     {
       "id": "vendor",
       "name": "廠商與上架",
-      "state": "stuck",
+      "state": "idle",
       "working": 0,
       "queued": 0,
-      "need": 1,
-      "stuck": 2,
-      "doing": [
-
-      ]
+      "need": 0,
+      "stuck": 0,
+      "doing": []
     },
     {
       "id": "shop",
       "name": "商城與社群",
-      "state": "stuck",
+      "state": "idle",
       "working": 0,
       "queued": 0,
-      "need": 2,
-      "stuck": 1,
-      "doing": [
-
-      ]
+      "need": 0,
+      "stuck": 0,
+      "doing": []
     },
     {
       "id": "freelance",
       "name": "接案與系統銷售",
-      "state": "queued",
+      "state": "idle",
       "working": 0,
-      "queued": 1,
-      "need": 4,
+      "queued": 0,
+      "need": 0,
       "stuck": 0,
-      "doing": [
-
-      ]
+      "doing": []
     },
     {
       "id": "women",
       "name": "女裝與包包",
-      "state": "need",
+      "state": "idle",
       "working": 0,
       "queued": 0,
-      "need": 1,
+      "need": 0,
       "stuck": 0,
-      "doing": [
-
-      ]
+      "doing": []
     },
     {
       "id": "files",
       "name": "電腦檔案整理",
-      "state": "need",
+      "state": "idle",
       "working": 0,
       "queued": 0,
-      "need": 1,
+      "need": 0,
       "stuck": 0,
-      "doing": [
-
-      ]
+      "doing": []
     },
     {
       "id": "setup",
       "name": "電腦與自動化",
-      "state": "need",
+      "state": "idle",
       "working": 0,
       "queued": 0,
-      "need": 1,
+      "need": 0,
       "stuck": 0,
-      "doing": [
-
-      ]
+      "doing": []
     },
     {
       "id": "catalog",
@@ -118,13 +102,14 @@
     {
       "id": "patrol",
       "name": "海巡",
-      "state": "idle",
-      "working": 0,
+      "state": "working",
+      "working": 1,
       "queued": 0,
       "need": 0,
       "stuck": 0,
       "doing": [
-        "每 5 分鐘巡視微信、FB、IG、Threads"
+        "每 5 分鐘巡視 Instagram zoare_2504、zhang___sen 與 Facebook",
+        "微信已交給 Claude，等 Mac 授權"
       ]
     },
     {
@@ -136,19 +121,28 @@
       "need": 0,
       "stuck": 0,
       "doing": [
-        "平日 14:30 做台股盤後分析"
+        "平日盤後做台股分析"
+      ]
+    },
+    {
+      "id": "boss",
+      "name": "總管",
+      "state": "working",
+      "working": 1,
+      "queued": 0,
+      "need": 1,
+      "stuck": 0,
+      "doing": [
+        "規則盤點已貼出，等老闆決定未分配工作的歸屬",
+        "微信已交給 Claude，等 Mac 按 Allow for this session"
       ]
     }
   ],
   "queue": [
     {
-      "title": "追蹤 客人（Threads 找官網架設）有沒有回",
-      "dept": "接案與系統銷售"
-    },
-    {
-      "title": "讓海巡可以在 FB 發文",
-      "dept": "批發找客人"
+      "title": "請在 Mac 按 Allow for this session，讓 Claude 讀微信並上架",
+      "dept": "總管"
     }
   ],
-  "queued": 2
+  "queued": 1
 }
