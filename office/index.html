@@ -1,0 +1,251 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>貓咪辦公室</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="貓辦公室"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F4EEE4"><meta name="robots" content="noindex,nofollow">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#F4EEE4;--card:#fff;--fg:#2A2826;--sub:#6B6F75;--ink:#161616;--gold:#B8955A;--line:rgba(107,111,117,.18);--warn:#B93A2B;
+  --font:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;color-scheme:light}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;
+  padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px));-webkit-tap-highlight-color:transparent}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:12px;align-items:center;padding:4px 0}
+header > div{display:contents}
+header img{width:44px;height:44px;border-radius:10px;box-shadow:0 1px 4px rgba(120,80,60,.07);grid-column:1;grid-row:1 / span 2}
+header h1{margin:0;font-size:20px;line-height:1.2;font-weight:800;grid-column:2;grid-row:1;align-self:end}
+header p{margin:0;font-size:12px;color:var(--sub);grid-column:2 / span 2;grid-row:2}
+.headlink{grid-column:3;grid-row:1;align-self:center;margin-left:8px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;min-height:40px;font-weight:800;font-size:14px;color:var(--fg);text-decoration:none;white-space:nowrap}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--card);border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(120,80,60,.07);min-height:76px}
+.stat b{display:block;font-size:28px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--sub);font-weight:700}
+.stat.work b{color:#7A5A28}.stat.wait b{color:#8A5520}.stat.off b{color:#6B6F75}
+.legend{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:700;flex-wrap:wrap}
+.legend i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-left:10px}
+.legend i:first-child{margin-left:0}
+.legend i.work{background:#B8955A}.legend i.wait{background:#E3A15C}.legend i.off{background:#C9CCD0}
+.upd{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.note{font-size:12px;color:var(--sub);margin:0}
+.upd button{flex:none;border:0;background:transparent;color:var(--fg);font:inherit;font-weight:800;font-size:14px;min-height:44px;padding:8px 2px}
+.stale{margin:0;background:#FDECEA;color:var(--warn);border-radius:12px;padding:12px 14px;font-size:14px;font-weight:700;line-height:1.45}
+section h2,h2.sec{margin:8px 0 0;font-size:13px;letter-spacing:.08em;color:var(--sub);font-weight:700;display:flex;align-items:center;gap:8px}
+section h2::before,h2.sec::before{content:"";width:3px;height:14px;background:var(--gold);border-radius:2px}
+#bossN{color:var(--warn);letter-spacing:0}
+.boss{background:var(--card);border-radius:12px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px var(--warn);display:flex;flex-direction:column;gap:10px}
+.boss.empty{box-shadow:0 1px 4px rgba(120,80,60,.07)}
+.boss article{display:flex;flex-direction:column;gap:2px}
+.boss article b{font-size:15px;line-height:1.4}
+.boss small,.feed small,.catcard small{color:var(--sub);font-size:12px}
+.card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 1px 4px rgba(120,80,60,.07);display:flex;flex-direction:column;gap:8px}
+.todo-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.todo-h b{font-size:15px}.todo-h span{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:99px;background:#EEE7DC;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--gold);border-radius:99px}
+.todo{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.todo li{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.4}
+.mark{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:#EEE7DC}
+.todo li.done{color:var(--sub)}.todo li.done .mark{background:var(--ink);color:#F4EDE0}
+nav.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--fg);min-height:40px}
+nav.tabs button[aria-pressed=true]{background:var(--ink);color:#F4EDE0;border-color:var(--ink)}
+.room{display:flex;flex-direction:column;gap:8px}
+.catcard{display:flex;gap:10px;align-items:flex-start;background:var(--card);border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(120,80,60,.07)}
+.face{width:64px;height:48px;flex:none}
+.face svg{width:64px;height:48px;display:block}
+.catbody{min-width:0;flex:1}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.catbody p{margin:2px 0 0;font-size:14px;line-height:1.45}
+.badge{font-style:normal;font-size:12px;font-weight:800;border-radius:999px;padding:2px 8px}
+.badge.work{background:#FBF3E4;color:#7A5A28}.badge.wait{background:#FBF1E4;color:#8A5520}.badge.off{background:#F3F1EC;color:#6B6F75}
+.feed{display:flex;flex-direction:column;gap:8px}
+.feed article{background:var(--card);border-radius:12px;padding:12px;box-shadow:0 1px 4px rgba(120,80,60,.07);display:flex;flex-direction:column;gap:4px}
+.meta{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--sub)}
+.kind{font-weight:800}.kind.n{color:var(--warn)}
+nav.tabs{top:env(safe-area-inset-top,0px)}
+a.sub{display:flex;align-items:center;gap:12px;background:var(--card);color:var(--fg);border-radius:12px;padding:16px;text-decoration:none;min-height:72px;box-shadow:0 1px 4px rgba(120,80,60,.07)}
+a.sub b{display:block;font-size:17px;line-height:1.35}a.sub span{font-size:12px;color:var(--sub)}
+a.sub i{margin-left:auto;font-style:normal;font-size:22px;color:var(--gold)}
+a.sub:active{opacity:.7}
+@media(min-width:840px){.wrap{max-width:960px}#rooms{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;align-items:start}}
+@media (prefers-reduced-motion:no-preference){
+ .cat .bob{animation:bob .45s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-2px)}}
+ .cat .l1{animation:leg .3s linear infinite alternate}.cat .l2{animation:leg .3s linear infinite alternate-reverse}
+ @keyframes leg{from{transform:rotate(18deg)}to{transform:rotate(-18deg)}}
+ .cat .l1,.cat .l2{transform-box:fill-box;transform-origin:top center}
+}
+</style></head><body><div class="wrap">
+<header><img src="icon-180.png" alt=""><div><h1>貓咪辦公室</h1><p>看每隻貓在工作、等待，還是休息</p></div><a class="headlink" href="../guanjia/">管家</a></header>
+<div class="stats" aria-live="polite">
+  <div class="stat work"><b id="nWork">–</b><span>工作中</span></div>
+  <div class="stat wait"><b id="nWait">–</b><span>等待中</span></div>
+  <div class="stat off"><b id="nOff">–</b><span>休息</span></div>
+</div>
+<p class="legend"><i class="work"></i>工作中<i class="wait"></i>等待中<i class="off"></i>休息</p>
+<div class="upd"><p class="note" id="freshNote">最後更新：讀取中…</p><button type="button" id="reload">重新讀取</button></div>
+<p class="stale" id="stale" role="status" hidden></p>
+<section>
+  <h2>需要老闆處理 <span id="bossN"></span></h2>
+  <div class="boss empty" id="bossList"><p>讀取中…</p></div>
+</section>
+<section>
+  <h2>今天的待辦</h2>
+  <div class="card" id="todoCard"><p class="note">讀取中…</p></div>
+</section>
+<h2 class="sec">各組現在</h2>
+<nav class="tabs" aria-label="依狀態篩選"><button type="button" data-k="all" aria-pressed="true">全部</button><button type="button" data-k="work">工作中</button><button type="button" data-k="wait">等待中</button><button type="button" data-k="off">休息</button></nav>
+<div id="rooms"></div>
+<section>
+  <h2>最近動態</h2>
+  <div class="feed" id="feed"><p class="note">讀取中…</p></div>
+</section>
+<a class="sub" href="../guanjia/"><div><b>回到管家</b><span>後台、數據、私訊，以及各部門狀態</span></div><i>›</i></a>
+</div>
+<script>
+const ROOM_ORDER=["客服組","訂單會員組","採購組","出貨組","檔案管理組","海巡宣傳組","內容企劃組","AI 支援組","調度台"];
+const DEFAULTS={
+  cs:["客服","客服組"],quo:["報價","客服組"],ord:["訂單","訂單會員組"],acc:["對帳","訂單會員組"],
+  src:["找廠商","採購組"],buy:["拼單","採購組"],wh:["到貨","出貨組"],ship:["寄件","出貨組"],
+  arch:["歸檔","檔案管理組"],find:["查檔","檔案管理組"],data:["型錄","檔案管理組"],
+  copy:["文案","內容企劃組"],art:["宣傳圖","內容企劃組"],soc:["發文/海巡","海巡宣傳組"],patrol:["海巡","海巡宣傳組"],
+  catalog:["型錄維護","AI 支援組"],stock:["股票分析","AI 支援組"],boss:["總管","調度台"]};
+const KF="#9C9793",KW="#FBFAF7",KI="#2A2826",KE="#D9A521";
+const STALE_MS=2*60*60*1000;
+const $=s=>document.querySelector(s);
+function el(tag,attrs,...kids){const n=document.createElement(tag);for(const k in attrs||{})n.setAttribute(k,attrs[k]);for(const c of kids)if(c!=null)n.append(c);return n;}
+function head(cx,cy,r,closed){const e=closed?`<path d="M${cx-r*.5} ${cy}q${r*.2} ${r*.2} ${r*.4} 0M${cx+r*.1} ${cy}q${r*.2} ${r*.2} ${r*.4} 0" stroke="${KI}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`:`<circle cx="${cx-r*.42}" cy="${cy-r*.08}" r="${r*.2}" fill="${KE}"/><circle cx="${cx+r*.42}" cy="${cy-r*.08}" r="${r*.2}" fill="${KE}"/><circle cx="${cx-r*.42}" cy="${cy-r*.08}" r="${r*.09}" fill="${KI}"/><circle cx="${cx+r*.42}" cy="${cy-r*.08}" r="${r*.09}" fill="${KI}"/>`;
+ return `<path d="M${cx-r*.95} ${cy-r*.35}l${r*.1} ${-r*.95}l${r*.65} ${r*.5}z" fill="${KF}" stroke="${KI}" stroke-width="1.2" stroke-linejoin="round"/><path d="M${cx+r*.95} ${cy-r*.35}l${-r*.1} ${-r*.95}l${-r*.65} ${r*.5}z" fill="${KF}" stroke="${KI}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r*.86}" fill="${KF}" stroke="${KI}" stroke-width="1.2"/><ellipse cx="${cx}" cy="${cy+r*.4}" rx="${r*.55}" ry="${r*.38}" fill="${KW}"/>${e}<path d="M${cx-r*.1} ${cy+r*.2}h${r*.2}l${-r*.1} ${r*.12}z" fill="#E7A3A0"/>`;}
+function catSVG(state){
+  if(state==="work")return `<svg viewBox="0 0 64 48" class="cat" aria-hidden="true"><g class="bob"><path d="M17 26q-6-2-6-10" stroke="${KF}" stroke-width="4" fill="none" stroke-linecap="round"/><g stroke="${KI}" stroke-width="3" stroke-linecap="round"><path class="l1" d="M24 34l-3 8"/><path class="l2" d="M28 34l3 8"/><path class="l1" d="M38 34l-3 8"/><path class="l2" d="M42 34l3 8"/></g><ellipse cx="32" cy="29" rx="15" ry="8" fill="${KF}" stroke="${KI}" stroke-width="1.2"/><ellipse cx="34" cy="32" rx="9" ry="4" fill="${KW}"/>${head(48,21,8)}</g></svg>`;
+  if(state==="wait")return `<svg viewBox="0 0 64 48" class="cat" aria-hidden="true"><ellipse cx="32" cy="36" rx="14" ry="7" fill="${KF}" stroke="${KI}" stroke-width="1.2"/>${head(32,24,9)}</svg>`;
+  return `<svg viewBox="0 0 64 48" class="cat" aria-hidden="true"><g fill="${KI}" font-size="9" font-weight="800" font-family="sans-serif"><text x="46" y="14">z</text></g><ellipse cx="32" cy="35" rx="20" ry="10" fill="${KF}" stroke="${KI}" stroke-width="1.2"/>${head(20,32,8.5,true)}</svg>`;}
+let nameMap=Object.fromEntries(Object.entries(DEFAULTS).map(([id,pair])=>[id,pair[0]]));
+let filter="all",seq=0,have=false,current=null,fromNetCache=false;
+function nameOf(id){if(!id)return"";return nameMap[id]||String(id);}
+function num(v){if(typeof v==="number"&&isFinite(v))return v;const n=Date.parse(v);return isNaN(n)?0:n;}
+function partsOf(ms){return Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Taipei",year:"numeric",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(ms)).filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));}
+function taipeiDay(ms){const p=partsOf(ms==null?Date.now():ms);return p.year+"-"+String(p.month).padStart(2,"0")+"-"+String(p.day).padStart(2,"0");}
+function clock(v){const n=num(v);if(!n)return"";const p=partsOf(n);return Number(p.month)+"/"+Number(p.day)+" "+p.hour+":"+p.minute;}
+function ago(ms){if(!ms)return"";const d=Date.now()-ms;if(d<60000)return"剛剛";const m=Math.round(d/60000);if(m<60)return m+" 分鐘前";const h=Math.floor(m/60);return h<24?h+" 小時前":Math.floor(h/24)+" 天前";}
+function labelOf(state){return state==="work"?"工作中":state==="wait"?"等待中":state==="off"?"休息":(state||"不明");}
+function catsOf(data){
+  const out=[];
+  Object.entries(data.cats||{}).forEach(([id,raw])=>{
+    const fb=DEFAULTS[id]||[id,"其他"];
+    const cat=raw||{};
+    if(cat.name)nameMap[id]=cat.name;
+    out.push({id,name:cat.name||fb[0],room:cat.room||fb[1],state:cat.state||"off",text:cat.text||"",with:cat.with||"",at:cat.at||0});
+  });
+  return out;
+}
+function roomsOf(cats){
+  const map=new Map();
+  cats.forEach(c=>{if(!map.has(c.room))map.set(c.room,[]);map.get(c.room).push(c);});
+  const rooms=[];
+  ROOM_ORDER.forEach(name=>{if(map.has(name))rooms.push([name,map.get(name)]);});
+  map.forEach((list,name)=>{if(!ROOM_ORDER.includes(name))rooms.push([name,list]);});
+  return rooms;
+}
+function face(state){const known=state==="work"||state==="wait"||state==="off";const s=document.createElement("span");s.className="face";s.innerHTML=catSVG(known?state:"off");return s;}
+function render(data,fromCache){
+  current=data;have=true;fromNetCache=!!fromCache;
+  Object.entries(DEFAULTS).forEach(([id,pair])=>{if(!nameMap[id])nameMap[id]=pair[0];});
+  const cats=catsOf(data);
+  const nW=cats.filter(c=>c.state==="work").length,nA=cats.filter(c=>c.state==="wait").length,nO=cats.filter(c=>c.state==="off").length;
+  $("#nWork").textContent=String(nW);$("#nWait").textContent=String(nA);$("#nOff").textContent=String(nO);
+  const updated=Date.parse(data.updatedAt),stale=isNaN(updated)||Date.now()-updated>STALE_MS;
+  const stamp=clock(data.updatedAt),rel=ago(num(data.updatedAt));
+  let note=stamp?"最後更新 "+stamp+" 台北時間（"+rel+"）":"最後更新時間不明";
+  if(fromCache)note+=" · 沒有網路，顯示上次保存的資料";
+  $("#freshNote").textContent=note;
+  const banner=$("#stale");banner.hidden=!stale;
+  banner.textContent=isNaN(updated)?"更新時間讀不到。下面先顯示檔案裡的內容。":"已超過 2 小時沒有更新。下面是上次的紀錄，現在未必還是這樣。";
+  const boss=(Array.isArray(data.feed)?data.feed:[]).filter(f=>f&&f.kind==="n"&&f.to==="boss").slice().sort((a,b)=>num(b.at)-num(a.at));
+  $("#bossN").textContent=boss.length?String(boss.length):"";
+  const bossBox=$("#bossList");
+  if(!boss.length){bossBox.className="boss empty";bossBox.replaceChildren(el("p",null,"目前沒有需要老闆處理的事。"));}
+  else{bossBox.className="boss";bossBox.replaceChildren(...boss.map(f=>el("article",null,el("b",null,f.text||"（沒有內容）"),el("small",null,[nameOf(f.who),clock(f.at)].filter(Boolean).join(" · ")))));}
+  const day=taipeiDay();
+  const todos=(Array.isArray(data.todos)?data.todos:[]).filter(t=>t&&t.day===day);
+  const done=todos.filter(t=>t.done).length;
+  const card=$("#todoCard");card.replaceChildren();
+  const headRow=el("div",{class:"todo-h"},el("b",null,"今天 "+Number(partsOf(Date.now()).month)+"/"+Number(partsOf(Date.now()).day)),el("span",null,todos.length?("已完成 "+done+" / "+todos.length):""));
+  card.append(headRow);
+  if(!todos.length)card.append(el("p",{class:"note"},"今天還沒有待辦。"));
+  else{
+    const bar=el("div",{class:"bar","aria-hidden":"true"},el("i",null));
+    bar.firstChild.style.width=Math.round(done/todos.length*100)+"%";
+    card.append(bar);
+    card.append(el("ol",{class:"todo"},...todos.map(t=>{
+      const li=el("li",{class:t.done?"done":""},el("span",{class:"mark","aria-hidden":"true"},t.done?"✓":""),t.text||t.id||"");
+      return li;
+    })));
+    if(todos.every(t=>String(t.text||"").includes("範例")))card.append(el("p",{class:"note"},"帶有「範例」的只是示意，還不是真正要做的事。"));
+  }
+  const shown=cats.filter(c=>filter==="all"||c.state===filter);
+  const rooms=roomsOf(shown);
+  const box=$("#rooms");box.replaceChildren();
+  if(!rooms.length)box.append(el("p",{class:"note"},"現在沒有貓是這個狀態。"));
+  rooms.forEach(([name,list])=>{
+    const sec=el("section",{class:"room"},el("h2",null,name));
+    list.forEach(c=>{
+      const when=clock(c.at);
+      const body=el("div",{class:"catbody"},
+        el("div",{class:"row"},el("b",null,c.name),el("em",{class:"badge "+(c.state==="work"||c.state==="wait"||c.state==="off"?c.state:"off")},labelOf(c.state))),
+        el("p",null,c.text||"沒有說明"));
+      if(c.with)body.append(el("small",null,"和"+nameOf(c.with)+"一起"));
+      body.append(el("small",null,when?"更新於 "+when+" 台北時間":"還沒有更新過"));
+      sec.append(el("article",{class:"catcard"},face(c.state),body));
+    });
+    box.append(sec);
+  });
+  const feed=(Array.isArray(data.feed)?data.feed:[]).slice().sort((a,b)=>num(b.at)-num(a.at));
+  const feedBox=$("#feed");feedBox.replaceChildren();
+  if(!feed.length)feedBox.append(el("p",{class:"note"},"還沒有動態。"));
+  else{
+    feed.slice(0,20).forEach(f=>{
+      const who=f.who?nameOf(f.who):"",to=f.to?nameOf(f.to):"";
+      const whoLine=who&&to?who+" → "+to:(who||to);
+      const kind=f.kind==="n"&&f.to==="boss"?"要你處理":f.kind==="n"?"通知":"紀錄";
+      feedBox.append(el("article",null,
+        el("div",{class:"meta"},el("span",null,whoLine),el("span",null,clock(f.at)||"")),
+        el("b",null,f.text||"（沒有內容）"),
+        el("small",{class:"kind"+(f.kind==="n"?" n":"")},kind)));
+    });
+    if(feed.length>20)feedBox.append(el("p",{class:"note"},"還有 "+(feed.length-20)+" 則比較舊的動態。"));
+  }
+}
+function fail(format){
+  if(have){const n=$("#freshNote");n.textContent=n.textContent.replace(/ · 這次沒讀到[^·]*$/,"");n.textContent+=" · 這次沒讀到，仍顯示剛才的內容";return;}
+  $("#freshNote").textContent=format?"狀態檔格式不對":"最後更新：這次沒讀到";
+  $("#stale").hidden=true;
+  $("#bossList").className="boss empty";
+  $("#bossList").replaceChildren(el("p",null,format?"辦公室資料讀不到。":"現在讀不到。請稍後再按重新讀取。"));
+}
+function load(){
+  const n=++seq;const url=new URL("office.json",location.href);url.searchParams.set("t",String(Date.now()));
+  fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}}).then(r=>{
+    if(!r.ok)throw new Error(String(r.status));
+    const fromCache=r.headers.get("X-ZOARE-Cache")==="1";
+    return r.json().then(data=>({data,fromCache}));
+  }).then(({data,fromCache})=>{
+    if(n!==seq)return;
+    if(!data||typeof data.cats!=="object"||Array.isArray(data.cats))throw new Error("format");
+    render(data,fromCache);
+  }).catch(err=>{if(n!==seq)return;fail(err&&err.message==="format");});}
+document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
+  filter=b.dataset.k;
+  document.querySelectorAll("nav.tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
+  if(current)render(current,fromNetCache);
+});
+$("#reload").onclick=()=>load();
+load();setInterval(load,30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
+window.addEventListener("pageshow",e=>{if(e.persisted)load();});
+if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload();}had=true;});
+  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});}
+</script></body></html>
