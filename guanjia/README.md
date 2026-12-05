@@ -1,8 +1,14 @@
 # ZOARÉ管家狀態檔
 
-手機與電腦上的管家頁只讀 `guanjia/status.json`。總管用 GitHub API 提交這個檔即可更新頁面，不要改 `index.html`。
+手機與電腦上的管家頁，即時狀態來自 [issue #101](https://github.com/Gg86384577/zoare-images/issues/101)。頁面在開啟時、之後每 5 分鐘、以及回到這個分頁時，用公開且不需登入的 GitHub API 讀取：
 
-頁面約每 30 秒會自己重讀，也有「重新讀取」按鈕。寫入後最慢約 10 分鐘會出現（GitHub Pages 的快取會忽略網址上的查詢字串）。不要把權杖或密碼寫進這個檔。
+`https://api.github.com/repos/Gg86384577/zoare-images/issues/101`
+
+請求會加上當下的查詢字串，並用 `cache: "no-store"`，避免瀏覽器或 GitHub 的 60 秒快取。Service worker 不攔截 `api.github.com`，不會把舊的 API 回應存下來再拿出來用。
+
+內文裡要有恰好一個以 `json` 標記的圍欄程式碼區塊。區塊裡是合法 JSON，格式與 `guanjia/status.json` 相同。總管每 5 分鐘改這個 issue 的內文即可。不要為了更新狀態去提交檔案，也不要改 `index.html`。
+
+`guanjia/status.json` 是備援。API 失敗、被限流，或區塊缺漏、超過一個、無法解析時，頁面改讀這個檔。兩份都讀得到時，用 `generatedAt` 比較新的那一份；時間相同，或只有 issue 有可解析的時間，就用 issue。這個檔仍可能受 GitHub Pages 約 10 分鐘快取影響，只在備援時才看得到。頁面上也有「重新讀取」。不要把權杖或密碼寫進 issue 或這個檔。
 
 ## 檔案格式
 
@@ -83,6 +89,8 @@ UTF-8、合法 JSON、沒有註解、沒有結尾逗號。`generatedAt` 一定�
 | `stock` | 股票分析（平日 14:30 台股盤後分析） |
 
 ## 怎麼新增一個部門
+
+改的是 issue #101 內文的 json 區塊。`status.json` 留一份同樣的內容當備援即可，不必每 5 分鐘提交。
 
 1. 在 `depts` 加一個物件，放在想顯示的位置。
 2. `id` 用新的小寫英文，不能和現有的重複。

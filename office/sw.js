@@ -1,7 +1,8 @@
 /* 貓咪辦公室
    JSON 與頁面導覽走網路優先，離線才用上次成功的內容。
    GitHub Pages 會給 Cache-Control: max-age=600，而且忽略網址後面的查詢字串，
-   所以這裡用 cache:"no-store" 避開瀏覽器自己的快取。 */
+   所以這裡用 cache:"no-store" 避開瀏覽器自己的快取。
+   api.github.com 的即時狀態不經過這個 worker，避免把舊的 API 回應存下來。 */
 const PREFIX = "zoare-office-";
 const CACHE = PREFIX + "v1";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-180.png", "./icon.png", "./office.json"];
@@ -33,6 +34,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
+  if (url.hostname === "api.github.com") return;
   if (url.origin !== self.location.origin) return;
   if (req.headers.has("range")) return;
   const fresh = url.pathname.endsWith(".json") || req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/");

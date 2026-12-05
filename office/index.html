@@ -225,25 +225,95 @@ function fail(format){
   $("#bossList").className="boss empty";
   $("#bossList").replaceChildren(el("p",null,format?"辦公室資料讀不到。":"現在讀不到。請稍後再按重新讀取。"));
 }
-function load(){
-  const n=++seq;const url=new URL("office.json",location.href);url.searchParams.set("t",String(Date.now()));
-  fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}}).then(r=>{
+const ISSUE="https://api.github.com/repos/Gg86384577/zoare-images/issues/102";
+const FILE="office.json";
+const STAMP="updatedAt";
+const REFRESH_MS=5*60*1000;
+function validFeed(data){return !!(data&&data.cats&&typeof data.cats==="object"&&!Array.isArray(data.cats));}
+function jsonBlock(body){
+  const blocks=[];
+  const re=/```json\s*([\s\S]*?)```/gi;
+  let m;
+  while((m=re.exec(String(body||"")))!==null)blocks.push(m[1]);
+  if(blocks.length!==1)throw new Error("block");
+  return JSON.parse(blocks[0].trim());
+}
+function stampOf(data,key){
+  const t=Date.parse(data&&data[key]);
+  return isNaN(t)?null:t;
+}
+function readIssue(){
+  const url=new URL(ISSUE);
+  url.searchParams.set("t",String(Date.now()));
+  return fetch(url,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(8000),headers:{"Accept":"application/vnd.github+json"}}).then(r=>{
+    if(!r.ok)throw new Error(String(r.status));
+    return r.json();
+  }).then(issue=>{
+    const data=jsonBlock(issue&&issue.body);
+    if(!validFeed(data))throw new Error("format");
+    return data;
+  });
+}
+function readFile(){
+  const url=new URL(FILE,location.href);
+  url.searchParams.set("t",String(Date.now()));
+  return fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}}).then(r=>{
     if(!r.ok)throw new Error(String(r.status));
     const fromCache=r.headers.get("X-ZOARE-Cache")==="1";
-    return r.json().then(data=>({data,fromCache}));
-  }).then(({data,fromCache})=>{
+    return r.json().then(data=>{
+      if(!validFeed(data))throw new Error("format");
+      return {data,fromCache};
+    });
+  });
+}
+function pickNewer(issue,file){
+  if(issue&&file){
+    const a=stampOf(issue,STAMP),b=stampOf(file.data,STAMP);
+    if(a!=null&&b!=null)return a>=b?{data:issue,fromCache:false}:{data:file.data,fromCache:file.fromCache};
+    if(a==null&&b!=null)return {data:file.data,fromCache:file.fromCache};
+    return {data:issue,fromCache:false};
+  }
+  if(issue)return {data:issue,fromCache:false};
+  if(file)return file;
+  return null;
+}
+function badParse(err){
+  if(!err)return false;
+  return err.message==="format"||err.message==="block"||err instanceof SyntaxError;
+}
+let lastKick=0;
+function load(){
+  lastKick=Date.now();
+  const n=++seq;
+  Promise.allSettled([readIssue(),readFile()]).then(results=>{
     if(n!==seq)return;
-    if(!data||typeof data.cats!=="object"||Array.isArray(data.cats))throw new Error("format");
-    render(data,fromCache);
-  }).catch(err=>{if(n!==seq)return;fail(err&&err.message==="format");});}
+    const issue=results[0].status==="fulfilled"?results[0].value:null;
+    const file=results[1].status==="fulfilled"?results[1].value:null;
+    const picked=pickNewer(issue,file);
+    if(!picked){
+      const ie=results[0].status==="rejected"?results[0].reason:null;
+      const fe=results[1].status==="rejected"?results[1].reason:null;
+      fail(badParse(ie)&&badParse(fe));
+      return;
+    }
+    try{render(picked.data,picked.fromCache);}catch(e){fail(false);}
+  });
+}
 document.querySelectorAll("nav.tabs button").forEach(b=>b.onclick=()=>{
   filter=b.dataset.k;
   document.querySelectorAll("nav.tabs button").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));
   if(current)render(current,fromNetCache);
 });
+function loadOnReturn(){
+  if(document.visibilityState!=="visible")return;
+  if(Date.now()-lastKick<2000)return;
+  load();
+}
 $("#reload").onclick=()=>load();
-load();setInterval(load,30000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load();});
+load();
+setInterval(load,REFRESH_MS);
+document.addEventListener("visibilitychange",loadOnReturn);
+window.addEventListener("focus",loadOnReturn);
 window.addEventListener("pageshow",e=>{if(e.persisted)load();});
 if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload();}had=true;});

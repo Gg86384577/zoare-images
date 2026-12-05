@@ -141,7 +141,7 @@ $("#clr").onclick=()=>{try{localStorage.removeItem("zoare-admin");}catch(e){}adm
 $("#cancel").onclick=()=>dlg.close();adm.oninput=()=>adm.setCustomValidity("");
 document.querySelectorAll("a.main,a.now").forEach(a=>{const raw=a.getAttribute("href")||"";if(/^https:\/\//.test(raw))a.href=ext(raw);});
 render();
-/* 部門狀態：讀 status.json。總管用 GitHub 寫入後，這頁會自己重讀。 */
+/* 部門狀態：先讀 issue #101 的 json 區塊，失敗或較舊才用 status.json。開啟時、每 5 分鐘、回到這個分頁時重讀。 */
 const KF="#9C9793",KW="#FBFAF7",KI="#2A2826",KE="#D9A521";
 function head(cx,cy,r,closed){const e=closed?`<path d="M${cx-r*.5} ${cy}q${r*.2} ${r*.2} ${r*.4} 0M${cx+r*.1} ${cy}q${r*.2} ${r*.2} ${r*.4} 0" stroke="${KI}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`:`<circle cx="${cx-r*.42}" cy="${cy-r*.08}" r="${r*.2}" fill="${KE}"/><circle cx="${cx+r*.42}" cy="${cy-r*.08}" r="${r*.2}" fill="${KE}"/><circle cx="${cx-r*.42}" cy="${cy-r*.08}" r="${r*.09}" fill="${KI}"/><circle cx="${cx+r*.42}" cy="${cy-r*.08}" r="${r*.09}" fill="${KI}"/>`;
  return `<path d="M${cx-r*.95} ${cy-r*.35}l${r*.1} ${-r*.95}l${r*.65} ${r*.5}z" fill="${KF}" stroke="${KI}" stroke-width="1.2" stroke-linejoin="round"/><path d="M${cx+r*.95} ${cy-r*.35}l${-r*.1} ${-r*.95}l${-r*.65} ${r*.5}z" fill="${KF}" stroke="${KI}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r*.86}" fill="${KF}" stroke="${KI}" stroke-width="1.2"/><ellipse cx="${cx}" cy="${cy+r*.4}" rx="${r*.55}" ry="${r*.38}" fill="${KW}"/>${e}<path d="M${cx-r*.1} ${cy+r*.2}h${r*.2}l${-r*.1} ${r*.12}z" fill="#E7A3A0"/>`;}
@@ -180,12 +180,81 @@ function failStatus(){
   if(haveStatus){const n=$("#freshNote");n.textContent=n.textContent.replace(/ · 這次沒讀到[^·]*$/,"");n.textContent+=" · 這次沒讀到，仍顯示剛才的內容";return;}
   $("#nowT").textContent="讀不到部門狀態";$("#nowS").textContent="請稍後再按重新讀取";$("#nowS").className="";
   $("#cat").innerHTML=CATS_SVG.sick;$("#stale").hidden=true;$("#freshNote").textContent="最後更新：這次沒讀到";}
+const ISSUE="https://api.github.com/repos/Gg86384577/zoare-images/issues/101";
+const FILE="status.json";
+const STAMP="generatedAt";
+const REFRESH_MS=5*60*1000;
+function validFeed(data){return !!(data&&Array.isArray(data.depts));}
+function jsonBlock(body){
+  const blocks=[];
+  const re=/```json\s*([\s\S]*?)```/gi;
+  let m;
+  while((m=re.exec(String(body||"")))!==null)blocks.push(m[1]);
+  if(blocks.length!==1)throw new Error("block");
+  return JSON.parse(blocks[0].trim());
+}
+function stampOf(data,key){
+  const t=Date.parse(data&&data[key]);
+  return isNaN(t)?null:t;
+}
+function readIssue(){
+  const url=new URL(ISSUE);
+  url.searchParams.set("t",String(Date.now()));
+  return fetch(url,{cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(8000),headers:{"Accept":"application/vnd.github+json"}}).then(r=>{
+    if(!r.ok)throw new Error(String(r.status));
+    return r.json();
+  }).then(issue=>{
+    const data=jsonBlock(issue&&issue.body);
+    if(!validFeed(data))throw new Error("format");
+    return data;
+  });
+}
+function readFile(){
+  const url=new URL(FILE,location.href);
+  url.searchParams.set("t",String(Date.now()));
+  return fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}}).then(r=>{
+    if(!r.ok)throw new Error(String(r.status));
+    const fromCache=r.headers.get("X-ZOARE-Cache")==="1";
+    return r.json().then(data=>{
+      if(!validFeed(data))throw new Error("format");
+      return {data,fromCache};
+    });
+  });
+}
+function pickNewer(issue,file){
+  if(issue&&file){
+    const a=stampOf(issue,STAMP),b=stampOf(file.data,STAMP);
+    if(a!=null&&b!=null)return a>=b?{data:issue,fromCache:false}:{data:file.data,fromCache:file.fromCache};
+    if(a==null&&b!=null)return {data:file.data,fromCache:file.fromCache};
+    return {data:issue,fromCache:false};
+  }
+  if(issue)return {data:issue,fromCache:false};
+  if(file)return file;
+  return null;
+}
+let lastKick=0;
 function loadStatus(){
-  const seq=++statusSeq;const url=new URL("status.json",location.href);url.searchParams.set("t",String(Date.now()));
-  fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}}).then(r=>{if(!r.ok)throw new Error(String(r.status));const fromCache=r.headers.get("X-ZOARE-Cache")==="1";return r.json().then(s=>({s,fromCache}));}).then(({s,fromCache})=>{if(seq===statusSeq)showStatus(s,fromCache);}).catch(()=>{if(seq===statusSeq)failStatus();});}
+  lastKick=Date.now();
+  const seq=++statusSeq;
+  Promise.allSettled([readIssue(),readFile()]).then(results=>{
+    if(seq!==statusSeq)return;
+    const issue=results[0].status==="fulfilled"?results[0].value:null;
+    const file=results[1].status==="fulfilled"?results[1].value:null;
+    const picked=pickNewer(issue,file);
+    if(!picked){failStatus();return;}
+    try{showStatus(picked.data,picked.fromCache);}catch(e){failStatus();}
+  });
+}
+function loadOnReturn(){
+  if(document.visibilityState!=="visible")return;
+  if(Date.now()-lastKick<2000)return;
+  loadStatus();
+}
 $("#reload").onclick=()=>loadStatus();
-loadStatus();setInterval(loadStatus,30000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")loadStatus();});
+loadStatus();
+setInterval(loadStatus,REFRESH_MS);
+document.addEventListener("visibilitychange",loadOnReturn);
+window.addEventListener("focus",loadOnReturn);
 window.addEventListener("pageshow",e=>{if(e.persisted)loadStatus();});
 if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload();}had=true;});
