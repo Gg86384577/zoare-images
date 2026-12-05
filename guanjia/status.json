@@ -102,6 +102,42 @@
       "doing": [
 
       ]
+    },
+    {
+      "id": "catalog",
+      "name": "型錄維護",
+      "state": "idle",
+      "working": 0,
+      "queued": 0,
+      "need": 0,
+      "stuck": 0,
+      "doing": [
+        "每天 09:40 更新型錄與匯率"
+      ]
+    },
+    {
+      "id": "patrol",
+      "name": "海巡",
+      "state": "idle",
+      "working": 0,
+      "queued": 0,
+      "need": 0,
+      "stuck": 0,
+      "doing": [
+        "每 5 分鐘巡視微信、FB、IG、Threads"
+      ]
+    },
+    {
+      "id": "stock",
+      "name": "股票分析",
+      "state": "idle",
+      "working": 0,
+      "queued": 0,
+      "need": 0,
+      "stuck": 0,
+      "doing": [
+        "平日 14:30 做台股盤後分析"
+      ]
     }
   ],
   "queue": [

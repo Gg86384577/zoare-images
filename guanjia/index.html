@@ -12,10 +12,11 @@
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;
   padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px));-webkit-tap-highlight-color:transparent}
 .wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
-header{display:flex;align-items:center;gap:12px;padding:4px 0}
-header img{width:44px;height:44px;border-radius:10px;box-shadow:0 1px 4px rgba(120,80,60,.07)}
-header h1{margin:0;font-size:20px;line-height:1.2;font-weight:800}
-header p{margin:0;font-size:12px;color:var(--sub)}
+header{display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:12px;align-items:center;padding:4px 0}
+header > div{display:contents}
+header img{width:44px;height:44px;border-radius:10px;box-shadow:0 1px 4px rgba(120,80,60,.07);grid-column:1;grid-row:1 / span 2}
+header h1{margin:0;font-size:20px;line-height:1.2;font-weight:800;grid-column:2;grid-row:1;align-self:end}
+header p{margin:0;font-size:12px;color:var(--sub);grid-column:2 / span 2;grid-row:2}
 .main{display:flex;align-items:center;gap:12px;background:var(--ink);color:#F4EDE0;border-radius:12px;padding:16px;text-decoration:none;min-height:72px}
 .main b{display:block;font-size:17px}.main span{font-size:12px;color:#D8BE8C}.main i{margin-left:auto;font-style:normal;font-size:22px;color:#D8BE8C}
 nav.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0}
@@ -59,6 +60,17 @@ dialog input{width:100%;font:inherit;font-size:16px;padding:10px;border:1px soli
 .q li span{color:var(--sub);font-size:12px}
 .doing{font-size:12px;color:var(--sub);margin:0;line-height:1.5}
 .doing b{color:var(--fg);font-weight:600}
+.now.warn{box-shadow:inset 0 0 0 1.5px var(--warn)}
+.now.warn .dp.working i{animation:none}
+.headlink{grid-column:3;grid-row:1;align-self:center;margin-left:8px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;min-height:40px;font-weight:800;font-size:14px;color:var(--fg);text-decoration:none;white-space:nowrap}
+.upd{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.upd .note{margin:0}
+.upd button{flex:none;border:0;background:transparent;color:var(--fg);font:inherit;font-weight:800;font-size:14px;min-height:44px;padding:8px 2px}
+.stale{margin:0;background:#FDECEA;color:var(--warn);border-radius:12px;padding:12px 14px;font-size:14px;font-weight:700;line-height:1.45}
+a.sub{display:flex;align-items:center;gap:12px;background:var(--card);color:var(--fg);border-radius:12px;padding:16px;text-decoration:none;min-height:72px;box-shadow:0 1px 4px rgba(120,80,60,.07)}
+a.sub b{display:block;font-size:17px;line-height:1.35}a.sub span{font-size:12px;color:var(--sub)}
+a.sub i{margin-left:auto;font-style:normal;font-size:22px;color:var(--gold)}
+a.sub:active{opacity:.7}
 @media (prefers-reduced-motion:no-preference){
  .dp.working i{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{transform:scale(1.6);opacity:.5}}
  .cat .bob{animation:bob .45s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-2px)}}
@@ -68,9 +80,12 @@ dialog input{width:100%;font:inherit;font-size:16px;padding:10px;border:1px soli
  .cat .zz{animation:zz 2s ease-in-out infinite}@keyframes zz{50%{opacity:.2;transform:translateY(-3px)}}
 }
 </style></head><body><div class="wrap">
-<header><img src="icon-180.png" alt=""><div><h1>ZOARÉ管家</h1><p>常用的後台、數據、私訊、找客人都在這裡</p></div></header>
+<header><img src="icon-180.png" alt=""><div><h1>ZOARÉ管家</h1><p>常用的後台、數據、私訊、找客人都在這裡</p></div><a class="headlink" href="../office/">貓辦公室</a></header>
 <a class="now" id="now" href="https://claude.ai/artifact/4Zx9MjXDqrTi7LUWBDeRYd" target="_blank" rel="noopener" aria-live="polite"><div class="now-h"><span class="cat" id="cat"></span><div><b id="nowT">正在讀取各部門狀態…</b><small id="nowS"></small></div></div><div class="depts" id="depts"></div><p class="doing" id="doing"></p><div class="q" id="q" hidden><h3><span>排隊順序（1 號最先做）</span><span>點這裡去看板拖拉 ›</span></h3><ol id="ql"></ol></div></a>
+<div class="upd"><p class="note" id="freshNote">最後更新：讀取中…</p><button type="button" id="reload">重新讀取</button></div>
+<p class="stale" id="stale" role="status" hidden></p>
 <a class="main" href="https://claude.ai/artifact/4Zx9MjXDqrTi7LUWBDeRYd" target="_blank" rel="noopener"><div><b>管家看板</b><span>今天進度・各部門跑到哪・異常・交代 Claude</span></div><i>›</i></a>
+<a class="sub" href="../office/"><div><b>貓咪辦公室</b><span>誰在工作、誰在等待、誰在休息，以及需要老闆處理的事</span></div><i>›</i></a>
 <nav class="tabs" aria-label="分類"><button type="button" data-k="all" aria-pressed="true">全部</button><button type="button" data-k="admin">商家後台</button><button type="button" data-k="data">數據分析</button><button type="button" data-k="dm">私訊</button><button type="button" data-k="lead">尋客</button></nav>
 <div id="list"></div>
 <p class="note">點了會直接用 Safari 或對應的 App 打開，沿用你原本的登入。</p>
@@ -124,9 +139,9 @@ try{const t=localStorage.getItem("zoare-tab");if(t){const b=document.querySelect
 $("#save").onclick=()=>{const v=adm.value.trim();if(v&&!/^https:\/\//.test(v)){adm.setCustomValidity("要是 https:// 開頭的連結");adm.reportValidity();return;}try{localStorage.setItem("zoare-admin",v);}catch(e){}dlg.close();render();};
 $("#clr").onclick=()=>{try{localStorage.removeItem("zoare-admin");}catch(e){}adm.value="";dlg.close();render();};
 $("#cancel").onclick=()=>dlg.close();adm.oninput=()=>adm.setCustomValidity("");
-{const m=document.querySelector("a.main");m.href=ext(m.href);const n=$("#now");n.href=ext(n.href);}
+document.querySelectorAll("a.main,a.now").forEach(a=>{const raw=a.getAttribute("href")||"";if(/^https:\/\//.test(raw))a.href=ext(raw);});
 render();
-/* 現在誰在工作：讀 Mac 每小時更新的 status.json */
+/* 部門狀態：讀 status.json。總管用 GitHub 寫入後，這頁會自己重讀。 */
 const KF="#9C9793",KW="#FBFAF7",KI="#2A2826",KE="#D9A521";
 function head(cx,cy,r,closed){const e=closed?`<path d="M${cx-r*.5} ${cy}q${r*.2} ${r*.2} ${r*.4} 0M${cx+r*.1} ${cy}q${r*.2} ${r*.2} ${r*.4} 0" stroke="${KI}" stroke-width="1.3" fill="none" stroke-linecap="round"/>`:`<circle cx="${cx-r*.42}" cy="${cy-r*.08}" r="${r*.2}" fill="${KE}"/><circle cx="${cx+r*.42}" cy="${cy-r*.08}" r="${r*.2}" fill="${KE}"/><circle cx="${cx-r*.42}" cy="${cy-r*.08}" r="${r*.09}" fill="${KI}"/><circle cx="${cx+r*.42}" cy="${cy-r*.08}" r="${r*.09}" fill="${KI}"/>`;
  return `<path d="M${cx-r*.95} ${cy-r*.35}l${r*.1} ${-r*.95}l${r*.65} ${r*.5}z" fill="${KF}" stroke="${KI}" stroke-width="1.2" stroke-linejoin="round"/><path d="M${cx+r*.95} ${cy-r*.35}l${-r*.1} ${-r*.95}l${-r*.65} ${r*.5}z" fill="${KF}" stroke="${KI}" stroke-width="1.2" stroke-linejoin="round"/><ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r*.86}" fill="${KF}" stroke="${KI}" stroke-width="1.2"/><ellipse cx="${cx}" cy="${cy+r*.4}" rx="${r*.55}" ry="${r*.38}" fill="${KW}"/>${e}<path d="M${cx-r*.1} ${cy+r*.2}h${r*.2}l${-r*.1} ${r*.12}z" fill="#E7A3A0"/>`;}
@@ -135,17 +150,44 @@ const CATS_SVG={
  sleep:`<svg viewBox="0 0 64 48" class="cat"><g class="zz" fill="${KI}" font-size="9" font-weight="800" font-family="sans-serif"><text x="44" y="14">z</text><text x="51" y="7" font-size="7">z</text></g><ellipse cx="32" cy="35" rx="20" ry="10" fill="${KF}" stroke="${KI}" stroke-width="1.2"/>${head(20,32,8.5,true)}</svg>`,
  sick:`<svg viewBox="0 0 64 48" class="cat"><ellipse cx="38" cy="35" rx="16" ry="6.5" fill="${KF}" stroke="${KI}" stroke-width="1.2"/>${head(20,30,9,true)}<path d="M12 19q8-7 16 0q-2 5-8 5q-6 0-8-5z" fill="#9CC9E8" stroke="${KI}" stroke-width="1"/></svg>`};
 const DS={working:"在工作",stuck:"卡住",queued:"排隊中",need:"等你",idle:"待命"};
-function ago(iso){const m=Math.round((Date.now()-Date.parse(iso))/60000);if(isNaN(m))return"";if(m<1)return"剛剛";if(m<60)return m+" 分鐘前";const h=Math.floor(m/60);return h<24?h+" 小時前":Math.floor(h/24)+" 天前";}
-function hm(iso){const d=new Date(iso);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
-function showStatus(s){const W=s.depts.filter(d=>d.state==="working"),stuck=s.depts.filter(d=>d.state==="stuck");
-  const age=(Date.now()-Date.parse(s.generatedAt))/60000,off=s.mac.state==="offline"||s.mac.state==="none"||age>150;
-  $("#cat").innerHTML=off?CATS_SVG.sick:W.length?CATS_SVG.run:CATS_SVG.sleep;
-  $("#nowT").textContent=off?"Mac 沒有回報，各部門可能都停了":W.length===0?"現在沒有部門在工作":W.length===1?"現在「"+W[0].name+"」在工作":"現在 "+W.length+" 個部門同時在工作";
-  const sm=$("#nowS");sm.className=off||age>90?"bad":"";
-  sm.textContent=(off?"Mac 最後回報 "+(s.mac.lastAt?ago(s.mac.lastAt):"未知")+"，確認 Mac 有開著":(W.length===0&&s.mac.nextAt?"下一輪約 "+hm(Date.parse(s.mac.nextAt)>Date.now()?s.mac.nextAt:new Date().toISOString())+" · ":"")+"更新於 "+ago(s.generatedAt))+(stuck.length?" · "+stuck.length+" 個部門卡住":"");
-  const box=$("#depts");box.replaceChildren(...s.depts.map(d=>el("span",{class:"dp "+d.state},el("i",null),d.name,el("em",null,DS[d.state]||""))));
-  const dg=W.flatMap(d=>(d.doing||[]).slice(0,1).map(t=>[d.name,t]));const p=$("#doing");p.replaceChildren();
-  dg.forEach(([n,t],i)=>{if(i)p.append(el("br"));p.append(el("b",null,n+"："),t);});
-  const Q=s.queue||[],ql=$("#ql");ql.replaceChildren(...Q.map((x,i)=>el("li",null,el("i",null,String(i+1)),el("div",null,x.title,el("br"),el("span",null,x.dept)))));if((s.queued||0)>Q.length)ql.append(el("li",null,el("span",null,"還有 "+(s.queued-Q.length)+" 件")));$("#q").hidden=!Q.length;}
-fetch("status.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():Promise.reject()).then(showStatus).catch(()=>{$("#nowT").textContent="讀不到部門狀態";$("#nowS").textContent="點這裡打開看板看";$("#cat").innerHTML=CATS_SVG.sleep;});
+const STALE_MS=2*60*60*1000;let statusSeq=0,haveStatus=false;
+function taipeiStamp(iso){const t=Date.parse(iso);if(isNaN(t))return"";const parts=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Taipei",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t)).filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));return Number(parts.month)+"/"+Number(parts.day)+" "+parts.hour+":"+parts.minute;}
+function ago(iso){const ms=Date.now()-Date.parse(iso);if(isNaN(ms))return"";if(ms<60000)return"剛剛";const m=Math.round(ms/60000);if(m<60)return m+" 分鐘前";const h=Math.floor(m/60);return h<24?h+" 小時前":Math.floor(h/24)+" 天前";}
+function showStatus(s,fromCache){
+  if(!s||!Array.isArray(s.depts))throw new Error("format");
+  const depts=s.depts,W=depts.filter(d=>d.state==="working"),stuck=depts.filter(d=>d.state==="stuck");
+  const t=Date.parse(s.generatedAt),stale=isNaN(t)||Date.now()-t>STALE_MS;
+  haveStatus=true;
+  $("#cat").innerHTML=stale?CATS_SVG.sick:W.length?CATS_SVG.run:CATS_SVG.sleep;
+  $("#now").classList.toggle("warn",stale);
+  $("#nowT").textContent=stale?"狀態超過 2 小時沒更新":W.length===0?"現在沒有部門在工作":W.length===1?"現在「"+W[0].name+"」在工作":"現在 "+W.length+" 個部門同時在工作";
+  const sm=$("#nowS");sm.className=stale?"bad":"";
+  sm.textContent=stale?"":stuck.length?stuck.length+" 個部門卡住":"";
+  sm.hidden=!sm.textContent;
+  const stamp=taipeiStamp(s.generatedAt),rel=ago(s.generatedAt);
+  let note=stamp?"最後更新 "+stamp+" 台北時間（"+rel+"）":"最後更新時間不明";
+  if(fromCache)note+=" · 沒有網路，顯示上次保存的資料";
+  $("#freshNote").textContent=note;
+  const banner=$("#stale");banner.hidden=!stale;
+  banner.textContent=isNaN(t)?"更新時間讀不到。下面先顯示檔案裡的內容。":"已超過 2 小時沒有更新。下面是上次的紀錄，現在未必還是這樣。";
+  $("#depts").replaceChildren(...depts.map(d=>el("span",{class:"dp "+(d.state||"idle")},el("i",null),d.name||"",el("em",null,DS[d.state]||d.state||""))));
+  const lines=[];depts.forEach(d=>{(Array.isArray(d.doing)?d.doing:[]).forEach(txt=>{if(txt)lines.push([d.name||"",txt]);});});
+  const p=$("#doing");p.replaceChildren();lines.slice(0,8).forEach(([n,txt],i)=>{if(i)p.append(el("br"));p.append(el("b",null,n+"："),txt);});
+  const Q=Array.isArray(s.queue)?s.queue:[],ql=$("#ql");
+  ql.replaceChildren(...Q.map((x,i)=>el("li",null,el("i",null,String(i+1)),el("div",null,x.title||"",el("br"),el("span",null,x.dept||"")))));
+  if((s.queued||0)>Q.length)ql.append(el("li",null,el("span",null,"還有 "+(s.queued-Q.length)+" 件")));$("#q").hidden=!Q.length;}
+function failStatus(){
+  if(haveStatus){const n=$("#freshNote");n.textContent=n.textContent.replace(/ · 這次沒讀到[^·]*$/,"");n.textContent+=" · 這次沒讀到，仍顯示剛才的內容";return;}
+  $("#nowT").textContent="讀不到部門狀態";$("#nowS").textContent="請稍後再按重新讀取";$("#nowS").className="";
+  $("#cat").innerHTML=CATS_SVG.sick;$("#stale").hidden=true;$("#freshNote").textContent="最後更新：這次沒讀到";}
+function loadStatus(){
+  const seq=++statusSeq;const url=new URL("status.json",location.href);url.searchParams.set("t",String(Date.now()));
+  fetch(url,{cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"Cache-Control":"no-cache","Pragma":"no-cache"}}).then(r=>{if(!r.ok)throw new Error(String(r.status));const fromCache=r.headers.get("X-ZOARE-Cache")==="1";return r.json().then(s=>({s,fromCache}));}).then(({s,fromCache})=>{if(seq===statusSeq)showStatus(s,fromCache);}).catch(()=>{if(seq===statusSeq)failStatus();});}
+$("#reload").onclick=()=>loadStatus();
+loadStatus();setInterval(loadStatus,30000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")loadStatus();});
+window.addEventListener("pageshow",e=>{if(e.persisted)loadStatus();});
+if("serviceWorker"in navigator){let had=!!navigator.serviceWorker.controller,reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload();}had=true;});
+  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});}
 </script></body></html>

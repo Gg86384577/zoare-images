@@ -1,0 +1,188 @@
+{
+  "updatedAt": "2026-12-06T00:31:00+08:00",
+  "cats": {
+    "cs": {
+      "name": "客服",
+      "room": "客服組",
+      "state": "off",
+      "text": "尚未開始（負責回覆客人）",
+      "with": "",
+      "at": 0
+    },
+    "quo": {
+      "name": "報價",
+      "room": "客服組",
+      "state": "off",
+      "text": "尚未開始（負責報價）",
+      "with": "",
+      "at": 0
+    },
+    "ord": {
+      "name": "訂單",
+      "room": "訂單會員組",
+      "state": "off",
+      "text": "尚未開始（負責訂單）",
+      "with": "",
+      "at": 0
+    },
+    "acc": {
+      "name": "對帳",
+      "room": "訂單會員組",
+      "state": "off",
+      "text": "尚未開始（負責對帳）",
+      "with": "",
+      "at": 0
+    },
+    "src": {
+      "name": "找廠商",
+      "room": "採購組",
+      "state": "off",
+      "text": "尚未開始（負責找廠商）",
+      "with": "",
+      "at": 0
+    },
+    "buy": {
+      "name": "拼單",
+      "room": "採購組",
+      "state": "off",
+      "text": "尚未開始（負責拼單）",
+      "with": "",
+      "at": 0
+    },
+    "wh": {
+      "name": "到貨",
+      "room": "出貨組",
+      "state": "off",
+      "text": "尚未開始（負責到貨）",
+      "with": "",
+      "at": 0
+    },
+    "ship": {
+      "name": "寄件",
+      "room": "出貨組",
+      "state": "off",
+      "text": "尚未開始（負責寄件）",
+      "with": "",
+      "at": 0
+    },
+    "arch": {
+      "name": "歸檔",
+      "room": "檔案管理組",
+      "state": "off",
+      "text": "尚未開始（負責歸檔）",
+      "with": "",
+      "at": 0
+    },
+    "find": {
+      "name": "查檔",
+      "room": "檔案管理組",
+      "state": "off",
+      "text": "尚未開始（負責查檔）",
+      "with": "",
+      "at": 0
+    },
+    "data": {
+      "name": "型錄",
+      "room": "檔案管理組",
+      "state": "off",
+      "text": "尚未開始（負責型錄資料）",
+      "with": "",
+      "at": 0
+    },
+    "copy": {
+      "name": "文案",
+      "room": "內容企劃組",
+      "state": "off",
+      "text": "尚未開始（負責文案）",
+      "with": "",
+      "at": 0
+    },
+    "art": {
+      "name": "宣傳圖",
+      "room": "內容企劃組",
+      "state": "off",
+      "text": "尚未開始（負責宣傳圖）",
+      "with": "",
+      "at": 0
+    },
+    "soc": {
+      "name": "發文/海巡",
+      "room": "海巡宣傳組",
+      "state": "off",
+      "text": "尚未開始（負責發文）",
+      "with": "",
+      "at": 0
+    },
+    "patrol": {
+      "name": "海巡",
+      "room": "海巡宣傳組",
+      "state": "off",
+      "text": "尚未開始（每 5 分鐘巡視微信、FB、IG、Threads）",
+      "with": "",
+      "at": 0
+    },
+    "catalog": {
+      "name": "型錄維護",
+      "room": "AI 支援組",
+      "state": "off",
+      "text": "尚未開始（每天 09:40 更新型錄與匯率）",
+      "with": "",
+      "at": 0
+    },
+    "stock": {
+      "name": "股票分析",
+      "room": "AI 支援組",
+      "state": "off",
+      "text": "尚未開始（平日 14:30 做台股盤後分析）",
+      "with": "",
+      "at": 0
+    },
+    "boss": {
+      "name": "總管",
+      "room": "調度台",
+      "state": "off",
+      "text": "尚未開始（負責調度大家）",
+      "with": "",
+      "at": 0
+    }
+  },
+  "todos": [
+    {
+      "day": "2026-12-06",
+      "id": "ship-check",
+      "text": "（範例）確認待出貨",
+      "done": false,
+      "at": 1796488260000
+    },
+    {
+      "day": "2026-12-06",
+      "id": "catalog-check",
+      "text": "（範例）檢查型錄",
+      "done": true,
+      "at": 1796488260000
+    },
+    {
+      "day": "2026-12-06",
+      "id": "patrol-check",
+      "text": "（範例）看海巡訊息",
+      "done": false,
+      "at": 0
+    }
+  ],
+  "feed": [
+    {
+      "at": 1796488260000,
+      "who": "boss",
+      "to": "",
+      "text": "範例：辦公室已經準備好，每隻貓目前都在休息。",
+      "kind": "log"
+    },
+    {
+      "at": 1796488200000,
+      "who": "patrol",
+      "to": "",
+      "text": "範例：海巡會巡視微信、FB、IG、Threads。",
+      "kind": "log"
+    }
+  ]
+}
