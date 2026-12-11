@@ -1,0 +1,36 @@
+// 對外資料遮蔽：客人看得到的商品資料不能出現廠商名、品番。後台、訂單、叫貨仍用原始資料。
+// 還原：shop.js 拿掉 mask.js 的 import 與呼叫（或 git revert 這次 commit）。
+const VENDOR = /^309(?=\s)|(?<![A-Za-z])(?:Kamio|CRUX|T['’]s ?Factory|Nakajima|J['’]s ?Planning|NIC|Marimo ?Craft|Unic|OST|A ?Planning|Sun ?Arrow|Hatakeyama|K-company|RE-MENT|Bushiroad|Ensky|GPS|Dreams|F-?toys|PARADE|Tomantoys|FuRyu|Eikoh|SEGA)(?![A-Za-z])|萬代南夢宮|萬代|バンダイ|三英貿易|三英|畠山|森本產業|森本|中央煽賣|フリュー|リーメント/gi;
+export const scrub = (s) => String(s || "").replace(VENDOR, "").replace(/（\s*）|\(\s*\)|【\s*】/g, "").replace(/\s{2,}/g, " ").trim();
+function fnv(s, h) { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); }
+const ID = new Map();
+export function pubKey(k) {
+  k = String(k || "");
+  if (/^(MEMBER|PACK)\|/.test(k)) return k; // 會員方案代號前端寫死，本身沒有廠商資訊
+  let v = ID.get(k);
+  if (!v) { v = "p" + fnv(k, 2166136261) + fnv(k, 0x5bd1e995); ID.set(k, v); }
+  return v;
+}
+const SG = "少量・";
+// 湊單分組：同一廠商 → 同一個代號
+export function pubGroup(m) {
+  m = String(m || "");
+  if (!m) return "";
+  if (m.startsWith(SG)) return SG + scrub(m.slice(SG.length));
+  return "湊單組 " + fnv("g|" + m, 2166136261).toUpperCase();
+}
+export const pubBrand = (b) => scrub(b).replace(/^[・\s]+/, "") || "角色雜貨";
+export function pubItem(x) {
+  if (x.mem) return x;
+  return { ...x, k: pubKey(x.k), n: scrub(x.n), b: pubBrand(x.b), s: scrub(x.s), pk: scrub(x.pk), jan: "", m: pubGroup(x.m),
+    c: (x.c || []).filter((c) => scrub(c) === c), ...(x.alt ? { alt: pubKey(x.alt) } : {}) };
+}
+// 客人送回來的代號（新代號或舊 key）都找得到原商品
+export function pubLookup(items) {
+  const map = new Map();
+  for (const x of items) {
+    map.set(x.k, x);
+    map.set(x.sg ? pubKey(x.base) + "|S" : pubKey(x.k), x);
+  }
+  return map;
+}
