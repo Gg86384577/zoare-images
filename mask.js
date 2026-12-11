@@ -8,7 +8,7 @@ export function pubKey(k) {
   k = String(k || "");
   if (/^(MEMBER|PACK)\|/.test(k)) return k; // 會員方案代號前端寫死，本身沒有廠商資訊
   let v = ID.get(k);
-  if (!v) { v = "p" + fnv(k, 2166136261) + fnv(k, 0x5bd1e995); ID.set(k, v); }
+  if (!v) { v = (k.startsWith("韓系女裝") ? "韓系女裝|" : "") + "p" + fnv(k, 2166136261) + fnv(k, 0x5bd1e995); ID.set(k, v); }
   return v;
 }
 const SG = "少量・";
@@ -20,9 +20,19 @@ export function pubGroup(m) {
   return "湊單組 " + fnv("g|" + m, 2166136261).toUpperCase();
 }
 export const pubBrand = (b) => scrub(b).replace(/^[・\s]+/, "") || "角色雜貨";
-export function pubItem(x) {
+// 圖檔路徑含廠商名時改走 /shop/i/ 混淆網址（不用讀商品清單就能解回）
+const RAW = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/";
+const xor = (b) => b.map((c, i) => c ^ (0x5a + (i % 31)));
+const hex = (s) => [...xor(new TextEncoder().encode(s))].map((c) => c.toString(16).padStart(2, "0")).join("");
+export const pubImg = (url, base) => (url && url.startsWith(RAW) && scrub(url) !== url ? base + "/shop/i/" + hex(url.slice(RAW.length)) : url);
+export function imgSource(id) {
+  if (!/^(?:[0-9a-f]{2}){1,300}$/.test(id)) return "";
+  const path = new TextDecoder().decode(xor(Uint8Array.from(id.match(/../g), (h) => parseInt(h, 16))));
+  return /^[^?#\\]+$/.test(path) && !path.includes("..") ? RAW + path : "";
+}
+export function pubItem(x, base = "") {
   if (x.mem) return x;
-  return { ...x, k: pubKey(x.k), n: scrub(x.n), b: pubBrand(x.b), s: scrub(x.s), pk: scrub(x.pk), jan: "", m: pubGroup(x.m),
+  return { ...x, img: pubImg(x.img, base), k: pubKey(x.k), n: scrub(x.n), b: pubBrand(x.b), s: scrub(x.s), pk: scrub(x.pk), jan: "", m: pubGroup(x.m),
     c: (x.c || []).filter((c) => scrub(c) === c), ...(x.alt ? { alt: pubKey(x.alt) } : {}) };
 }
 // 客人送回來的代號（新代號或舊 key）都找得到原商品

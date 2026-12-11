@@ -1,5 +1,5 @@
 import { brandLogo, brandMotion } from "./brand-visuals.js";
-import { scrub, pubKey, pubGroup, pubBrand, pubItem, pubLookup } from "./mask.js";
+import { scrub, pubKey, pubGroup, pubBrand, pubImg, imgSource, pubItem, pubLookup } from "./mask.js";
 // ZOARÉ 線上訂購網站：客人在 LINE 裡點個人連結 → 瀏覽商品、加入購物車、送出訂單
 // 價格一律由伺服器依目錄與會員等級重新計算，客人改網頁也改不了價格。
 
@@ -393,16 +393,22 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     // 商品清單很大：算好的結果存成文字（記憶體＋KV），同一版本／匯率／結單規則只算一次，避免每台伺服器都重算而逾時
     const hdr = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" };
     let key = "";
-    try { if (deps.catStamp) key = "slimc3:" + hashStr(await deps.catStamp(env)); } catch (e) {}
+    try { if (deps.catStamp) key = "slimc4:" + hashStr(await deps.catStamp(env)); } catch (e) {}
     if (key && SLIM_TXT && SLIM_TXT_KEY === key) return new Response(SLIM_TXT, { headers: hdr });
     let txt = null;
     if (key && env.SESSIONS) { try { txt = await env.SESSIONS.get(key); } catch (e) {} }
     if (!txt) {
-      txt = JSON.stringify(slim(await deps.loadCatalog(env), deps.isExpired).map(pubItem));
+      txt = JSON.stringify(slim(await deps.loadCatalog(env), deps.isExpired).map((x) => pubItem(x, SHOP_BASE)));
       if (key && env.SESSIONS) { const put = env.SESSIONS.put(key, txt, { expirationTtl: 7200 }).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
     }
     if (key) { SLIM_TXT = txt; SLIM_TXT_KEY = key; }
     return new Response(txt, { headers: hdr });
+  }
+  if (p.startsWith("/shop/i/")) {
+    const src = imgSource(p.slice(8));
+    if (!src) return new Response("not found", { status: 404 });
+    const r = await fetch(src, { cf: { cacheEverything: true, cacheTtl: 86400 } });
+    return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "image/jpeg", "cache-control": "public, max-age=86400", "access-control-allow-origin": "*" } });
   }
   if (p === "/shop/hot") {
     const all = await deps.loadCatalog(env);
@@ -446,7 +452,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     const uid = await verifyToken(env, url.searchParams.get("t"));
     const a = uid ? await packAccess(env, uid) : { full: false };
     if (!a.full) return Response.json({ ok: false }, { status: 403 });
-    const L = slim(await deps.loadCatalog(env), deps.isExpired).filter((x) => x.img && !x.hid && !x.mem).map(pubItem).map((x) => ({ n: x.n, b: x.b, img: x.img, c: (x.c || [])[0] || "" }));
+    const L = slim(await deps.loadCatalog(env), deps.isExpired).filter((x) => x.img && !x.hid && !x.mem).map((x) => pubItem(x, SHOP_BASE)).map((x) => ({ n: x.n, b: x.b, img: x.img, c: (x.c || [])[0] || "" }));
     return Response.json({ ok: true, items: L }, { headers: { "cache-control": "private, max-age=600" } });
   }
   if (p === "/shop/cart" && request.method === "POST") {
@@ -480,7 +486,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     await Promise.all(list.map(async (o) => { o._mst = await orderMfrStatus(env, o); }));
     await fillLineImgs(env, deps, list);
     return Response.json({ ok: true, orders: list.map((o) => ({ id: o.id, at: o.at, status: o.status, paid5: o.paid5 || "", track: o.track || "", pay: o.form.pay || "轉帳",
-      mst: (o._mst || []).map((z) => ({ ...z, m: pubGroup(z.m), s: scrub(z.s) })), total: o.total, qty: o.qty, tier: TIER_NAME[o.tier], discount: o.coupon ? o.coupon.amt : 0, earned: o.earned ? o.earned.amt : 0, lines: o.lines.map((l) => ({ n: scrub(l.n), q: l.q, price: l.price, sub: l.sub, img: l.img || "", sh: !!shippedMark(o, l) })), form: o.form })),
+      mst: (o._mst || []).map((z) => ({ ...z, m: pubGroup(z.m), s: scrub(z.s) })), total: o.total, qty: o.qty, tier: TIER_NAME[o.tier], discount: o.coupon ? o.coupon.amt : 0, earned: o.earned ? o.earned.amt : 0, lines: o.lines.map((l) => ({ n: scrub(l.n), q: l.q, price: l.price, sub: l.sub, img: pubImg(l.img || "", SHOP_BASE), sh: !!shippedMark(o, l) })), form: o.form })),
       bank: (await env.SESSIONS.get("bank")) || "", linepay: (await env.SESSIONS.get("linepay")) || "" });
   }
   if (p === "/shop/order" && request.method === "POST") {
