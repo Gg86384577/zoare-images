@@ -15,6 +15,7 @@ const COLOR = {
 const SHIP_APPAREL = "預計 2027 年 1 月下旬起陸續出貨（官方預定時程，可能依生產與物流狀況調整）。";
 const SHIP_GOODS = "預計 2027 年 7 月下旬起陸續出貨（受注生產，官方預定時程，可能依生產與物流狀況調整）。";
 const EXTRA_COMMON = [
+  "官方開賣時間是日本時間 1/8 11:00，換算台灣時間 1/8 10:00。",
   "需要先註冊 YZ STORE 帳號並登入才能購買（不能用訪客購買），建議開賣前先註冊登入。",
   "開賣首日（1/8）官方只收信用卡；1/9 起才有其他付款方式。下單後無法更改付款方式、收件地址，也無法取消或換尺寸／顏色。",
   "周邊（受注販售）和服飾（一般販售）要分開結帳，出貨時間也不同，不能放在同一個購物車。",
@@ -63,7 +64,7 @@ const nine = ITEMS.map(([name, price, img, variants, lim, max, apparel, note], i
     id: "YZ90" + String(i + 1).padStart(2, "0"), name: full, ip: "9090 × 吉伊卡哇", country: "日本", cats: ["9090", "吉伊卡哇", apparel ? "服飾" : "周邊"], cur: "JPY", price,
     imgs: [YZ + img + "&width=1200"],
     variants: variants.map((n) => ({ name: n, limit: lim })), totalLimit: variants.length > 1 ? max : 0, mode: "self",
-    saleAt: "2027-01-08T11:00", publishAt: "2026-12-12T00:00", closeAt: "2027-01-07T23:59",
+    saleAt: "2027-01-08T10:00", publishAt: "2026-12-12T00:00", closeAt: "2027-01-07T23:59",
     ship: apparel ? SHIP_APPAREL : SHIP_GOODS, src: YZ_PAGE,
     pack: pack9090(full, price, variants, limitTxt, apparel),
     extra: [...(note ? [note] : []), ...(apparel ? ["顏色名稱依官網商品圖整理，實際以官方公布為準；尺寸請在官網下單時自己選。"] : []), ...EXTRA_COMMON],

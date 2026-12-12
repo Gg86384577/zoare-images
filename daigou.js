@@ -145,6 +145,10 @@ async function ensureSeed(env) {
       await env.SESSIONS.put("dg:fix4", "1");
     }
     await addCatalog(env);
+    if (!(await env.SESSIONS.get("dg:fix5"))) {
+      for (const id of (JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"))) { if (!/^YZ90/.test(id)) continue; const r = await env.SESSIONS.get(pk(id)); if (!r) continue; const p = JSON.parse(r); if (p.saleAt === "2027-01-08T11:00") p.saleAt = "2027-01-08T10:00"; p.rules = String(p.rules || "").replace("1/8（五）11:00", "1/8（五）10:00（日本時間 11:00）"); await env.SESSIONS.put(pk(id), JSON.stringify(p)); }
+      await env.SESSIONS.put("dg:fix5", "1");
+    }
     if (!(await env.SESSIONS.get("dg:fix3"))) {
       for (const id of ["CHIK01", "CHIK02"]) {
         const r = await env.SESSIONS.get(pk(id)), sd = SEED.find((x) => x.id === id);
