@@ -23,10 +23,11 @@ const hasLimit = (p) => (p.totalLimit > 0) || (p.variants || []).some((v) => v.l
 const modeOf = (p) => (p && (p.mode === "self" || p.mode === "buy") ? p.mode : p && hasLimit(p) ? "self" : "buy");
 const countryOf = (p) => String(p.country || "").trim() || (p.cur === "KRW" ? "韓國" : "日本");
 const catsOf = (p) => { const a = (Array.isArray(p.cats) ? p.cats : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 4); return a.length ? a : ["其他"]; };
+const REFUND = "開賣時沒搶到：已付的代購費全額退款，我們會在 LINE 通知並退回。";
 const feeNameOf = (m) => (m === "self" ? "代購費" : "商品款");
-const feeLines = (m) => [m === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。", ...SHIP_LINES];
-const modeNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費到貨秤重後另外通知（二補）。" : "我們幫您代買，這裡收商品款。運費到貨秤重後另外通知（二補）。");
-const afterNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。" : "運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。");
+const feeLines = (m) => [m === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。", ...(m === "self" ? [REFUND] : []), ...SHIP_LINES];
+const modeNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費到貨秤重後另外通知（二補）。" + REFUND : "我們幫您代買，這裡收商品款。運費到貨秤重後另外通知（二補）。");
+const afterNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。" + REFUND : "運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。");
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nowTW = () => new Date(Date.now() + 8 * 3600e3);
@@ -108,7 +109,7 @@ function rulesTemplate(p) {
   if (p.totalLimit > 0) L.push(`限購：${lim.length && lim.length === (p.variants || []).length && new Set(lim.map((v) => v.limit)).size === 1 ? "每款每人 " + lim[0].limit + " 件，" : ""}整個商品每人最多 ${p.totalLimit} 件。`);
   else if (lim.length && lim.length === (p.variants || []).length && new Set(lim.map((v) => v.limit)).size === 1) L.push(`限購：每款每人限購 ${lim[0].limit} 件。`);
   else if (lim.length) L.push("限購：" + lim.map((v) => `${v.name}每人限 ${v.limit} 件`).join("、") + "。");
-  if (self) L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");
+  if (self) { L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。"); L.push("沒搶到：開賣時沒搶到，已付的代購費全額退款，我們會在 LINE 通知並退回。"); }
   else { L.push("沒搶到：已付款項全額退款。"); L.push("買到後：不退不換，請確認款式與數量再送出。"); }
   L.push(`出貨時間：${p.ship || "商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"}`);
   L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");
@@ -145,6 +146,12 @@ async function ensureSeed(env) {
       await env.SESSIONS.put("dg:fix4", "1");
     }
     await addCatalog(env);
+    if (!(await env.SESSIONS.get("dg:fix6"))) {
+      for (const id of (JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"))) { const r = await env.SESSIONS.get(pk(id)); if (!r) continue; const p = JSON.parse(r); if (modeOf(p) !== "self" || !p.rules) continue;
+        let L = String(p.rules).split("\n").filter((x) => !/不退不換/.test(x)); if (!L.some((x) => /沒搶到/.test(x))) { const i = L.findIndex((x) => /^出貨時間/.test(x)); const t = "沒搶到：開賣時沒搶到，已付的代購費全額退款，我們會在 LINE 通知並退回。"; if (i >= 0) L.splice(i, 0, t); else L.push(t); }
+        p.rules = L.join("\n"); await env.SESSIONS.put(pk(id), JSON.stringify(p)); }
+      await env.SESSIONS.put("dg:fix6", "1");
+    }
     if (!(await env.SESSIONS.get("dg:fix5"))) {
       for (const id of (JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"))) { if (!/^YZ90/.test(id)) continue; const r = await env.SESSIONS.get(pk(id)); if (!r) continue; const p = JSON.parse(r); if (p.saleAt === "2027-01-08T11:00") p.saleAt = "2027-01-08T10:00"; p.rules = String(p.rules || "").replace("1/8（五）11:00", "1/8（五）10:00（日本時間 11:00）"); await env.SESSIONS.put(pk(id), JSON.stringify(p)); }
       await env.SESSIONS.put("dg:fix5", "1");
@@ -251,7 +258,7 @@ async function createOrder(request, env, ctx, deps) {
   ctx.waitUntil((async () => {
     try {
       await deps.lineApi(env, "/v2/bot/message/push", { to: uid, messages: [{ type: "text", text:
-        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100；賣貨便運費 NT$60）到貨秤重後另外通知（二補）。\n\n` +
+        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100；賣貨便運費 NT$60）到貨秤重後另外通知（二補）。${mode === "self" ? "\n" + REFUND : ""}\n\n` +
         (bank ? `💳 ${form.pay === "LINE Pay" ? "LINE Pay 付款資料" : "轉帳資料"}：\n${bank}\n\n${payHow(form.pay)}，系統會自動幫您對帳喔～` : "我們確認後會再傳付款資料給您～") }] });
       const owner = await env.SESSIONS.get("owner");
       if (owner) await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text:
@@ -654,7 +661,7 @@ function rulesTpl(f){
   if(f.saleAt)L.push("開賣日："+md(f.saleAt)+"。");if(self){L.push("這裡只收「代購費」，不含商品款：商品請您在開賣時自己到官方網站下單。");L.push("付款、對帳完成後，官方 LINE 會自動傳「資源包」給您（含下單網址、開賣時間、限購與轉運地址說明）。")}else L.push("這是代購登記：結單前先登記並付商品款，開賣時由我們代為搶購。");if(f.closeAt)L.push("結單日："+md(f.closeAt)+"，時間到會自動關閉登記。");
   var lim=vs.filter(function(v){return v.limit>0});
   if(f.totalLimit>0)L.push("限購："+(lim.length&&lim.length===vs.length&&lim.every(function(v){return v.limit===lim[0].limit})?"每款每人 "+lim[0].limit+" 件，":"")+"整個商品每人最多 "+f.totalLimit+" 件。");else if(lim.length&&lim.length===vs.length&&lim.every(function(v){return v.limit===lim[0].limit}))L.push("限購：每款每人限購 "+lim[0].limit+" 件。");else if(lim.length)L.push("限購："+lim.map(function(v){return v.name+"每人限 "+v.limit+" 件"}).join("、")+"。");
-  if(self)L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");else{L.push("沒搶到：已付款項全額退款。");L.push("買到後：不退不換，請確認款式與數量再送出。")}L.push("出貨時間："+(f.ship||"商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"));L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");return L.join("\n")}
+  if(self){L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");L.push("沒搶到：開賣時沒搶到，已付的代購費全額退款，我們會在 LINE 通知並退回。")}else{L.push("沒搶到：已付款項全額退款。");L.push("買到後：不退不換，請確認款式與數量再送出。")}L.push("出貨時間："+(f.ship||"商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"));L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");return L.join("\n")}
 function edit(p){
   var f=p?JSON.parse(JSON.stringify(p)):{id:"",name:"",ip:"",cur:"JPY",price:"",imgs:[],variants:[{name:"",limit:0}],totalLimit:0,saleAt:"",publishAt:"",closeAt:"",ship:"",src:"",rules:"",pack:"",mode:"",country:"",cats:[],tba:false,off:false};
   if(p)f._manual=true;f.cats=(f.cats||[]).join("、");
