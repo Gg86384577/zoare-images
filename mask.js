@@ -1,6 +1,8 @@
 // 對外資料遮蔽：客人看得到的商品資料不能出現廠商名、品番。後台、訂單、叫貨仍用原始資料。
 // 還原：shop.js 拿掉 mask.js 的 import 與呼叫（或 git revert 這次 commit）。
-const VENDOR = /^309(?=\s)|(?<![A-Za-z])(?:Kamio|CRUX|T['’]s ?Factory|Nakajima|J['’]s ?Planning|NIC|Marimo ?Craft|Unic|OST|A ?Planning|Sun ?Arrow|Hatakeyama|K-company|RE-MENT|Bushiroad|Ensky|GPS|Dreams|F-?toys|PARADE|Tomantoys|FuRyu|Eikoh|SEGA)(?![A-Za-z])|萬代南夢宮|萬代|バンダイ|三英貿易|三英|畠山|森本產業|森本|中央煽賣|フリュー|リーメント/gi;
+export const VENDOR = /^309(?=\s)|(?<![A-Za-z])(?:Kamio|CRUX|T['’]s ?Factory|Nakajima|J['’]s ?Planning|NIC|Marimo ?Craft|Unic|OST|A ?Planning|Sun ?Arrow|Hatakeyama|K-company|RE-MENT|Bushiroad|Ensky|GPS|Dreams|F-?toys|PARADE|Tomantoys|FuRyu|Eikoh|SEGA)(?![A-Za-z])|萬代南夢宮|萬代|バンダイ|三英貿易|三英|畠山|森本產業|森本|中央煽賣|フリュー|リーメント/gi;
+// 客服紅線用同一份廠商名單。每次新建，避免 /g 的 lastIndex 把下一次比對吃掉。
+export const mentionsVendor = (s) => new RegExp(VENDOR.source, "i").test(String(s || ""));
 export const scrub = (s) => String(s || "").replace(VENDOR, "").replace(/（\s*）|\(\s*\)|【\s*】/g, "").replace(/\s{2,}/g, " ").trim();
 function fnv(s, h) { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); }
 const ID = new Map();

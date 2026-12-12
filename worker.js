@@ -12,15 +12,16 @@
 import { handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
+import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
 const VIP = "{會員連結}";
 const GENERAL = "{會員連結}";
 const DEFAULT_MODEL = "claude-haiku-5-5";
 const PHOTO_MODEL = "claude-sonnet-5-5"; // 照片辨識（要讀目錄上的小字品番）用比較強的模型
-const BUILD_TAG = "pack-vip-1";
-// AI 自由聊天回覆開關：false＝只回關鍵字/選單/指令/付款截圖/品番對到的照片，其他交給真人
-const AI_CHAT = false;
+const BUILD_TAG = "ai-guard-1";
+// 自由聊天：常見問題走 FAQ；其餘才呼叫 Claude。紅線或超出範圍改轉老闆，不把沒核對的內容傳給客人。
+const AI_CHAT = true;
 const CATALOG_VERSION = "20261127-1845";
 const CATALOG_SHA = "f773318c0f05adde3504ba017ca5573512cb2217"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
 // 真人接手後，客人超過 15 分鐘沒再傳訊息，機器人才重新接手
@@ -46,7 +47,7 @@ const ORDER_WORDS = ["訂購", "下單", "我要訂購", "我要下單", "線上
 const HUMAN_WORDS = ["真人客服", "真人", "找客服", "轉真人"];
 
 // ---------- 客服規則（給 Claude 的系統指令） ----------
-const RULES = `你是 ZOARÉ 的 LINE 批發客服。ZOARÉ 提供韓國、日本、中國商品批發給網拍、擺攤、娃娃機台主等賣家，不提供個人代購。
+const RULES = AI_SCOPE + `你是 ZOARÉ 的 LINE 批發客服。ZOARÉ 提供韓國、日本、中國商品批發給網拍、擺攤、娃娃機台主等賣家，不提供個人代購。
 
 【資料來源】
 - 日本商品的名稱、價格、規格、最低訂購量、狀態、截止、下單網址，只能用「候選商品」裡的資料。不可以猜、不可以上網查、不可以編造。
@@ -83,8 +84,8 @@ const RULES = `你是 ZOARÉ 的 LINE 批發客服。ZOARÉ 提供韓國、日�
 - 一張訂單有多家廠商時，依廠商分別叫貨，哪家先到貨就先寄那家的商品（會分批寄、各有物流單號），全部寄完訂單才會變成「已出貨」。
 - 客人問訂單進度：請客人傳「我的訂單」，會顯示每家廠商目前是湊單中幾 %、已湊滿準備叫貨、或已向日本叫貨。
 - 一律以候選商品「起批」欄位寫的數字為準。不可以說「加入會員後全部一件起」。
-- 景品（夾娃娃機獎品，品牌是「景品 FuRyu／景品 SEGA／景品 Eikoh」）：每款 3 個起批，同一系列隨機出貨、不能挑角色；同系列所有客人的訂單湊滿一箱（商品資料寫的入數）才向日本下單；本批 2027年3月日本發售的景品結單日 10/28 23:59。
-- 客人問 FuRyu（フリュー）的商品（常見是三麗鷗景品絨毛、公仔）：目錄沒有就不要報價，回「FuRyu 是廠商配貨制喔 我們可以幫您下單 但會依實際配貨數量出貨 沒配到的部分全額退款～ 我請專人跟您確認款式跟數量」，並加 #HANDOFF。目錄有同角色的其他三麗鷗商品，可以順便列出 1～3 款給客人參考。
+- 景品（夾娃娃機獎品）：每款 3 個起批，同一系列隨機出貨、不能挑角色；同系列所有客人的訂單湊滿一箱（商品資料寫的入數）才向日本下單；本批 2027年3月日本發售的景品結單日 10/28 23:59。回覆時不要寫出廠牌名稱。
+- 客人問某家廠商配貨制的景品（常見是三麗鷗景品絨毛、公仔）：目錄沒有就不要報價，也不要寫出廠商名稱，回「這款是廠商配貨制喔 我們可以幫您下單 但會依實際配貨數量出貨 沒配到的部分全額退款～ 我請專人跟您確認款式跟數量」，並加 #HANDOFF。目錄有同角色的其他三麗鷗商品，可以順便列出 1～3 款給客人參考。
 - 商品資料若有「訂購方式：整箱…不拆箱不混款」，這款不論是否會員都只能單款整箱訂（每款 1 箱起），報價時要講清楚每箱幾個、整箱價（單價×每箱數量），以及截單時間。
 
 【會員】
@@ -414,11 +415,13 @@ async function imageBase64(env, messageId) {
 }
 
 // ---------- Claude ----------
-async function claude(env, system, messages, maxTokens = 2500, model) {
+async function claude(env, system, messages, maxTokens = 2500, model, temperature) {
+  const body = { model: model || env.MODEL || DEFAULT_MODEL, max_tokens: maxTokens, system, messages };
+  if (temperature != null) body.temperature = temperature; // 客人對話用 0，減少答非所問
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: model || env.MODEL || DEFAULT_MODEL, max_tokens: maxTokens, system, messages }),
+    body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error("claude " + r.status + " " + (await r.text()));
   const data = await r.json();
@@ -965,6 +968,22 @@ async function handleEvent(env, ev) {
   // 貼圖、語音等不是文字／照片的訊息：不回（避免客人傳「收到」貼圖也被回）
   if (msg.type !== "text" && msg.type !== "image") return;
 
+  // 常見問題先固定回覆，不呼叫 Claude。明顯超出範圍的閒聊直接轉老闆。
+  if (uid && msg.type === "text" && text) {
+    const routed = routeText(text);
+    if (routed.kind !== "ai") {
+      const shop = await shopLink(env, uid);
+      const body = fillFaq(routed.reply, { shop, daigou: SHOP_BASE + "/daigou" });
+      const screened = screenReply(body, { allowedPrices: RULE_PRICES });
+      const say = screened.ok ? body : SAFE_FALLBACK;
+      if (routed.handoff || !screened.ok) {
+        await notifyOwner(env, uid, text);
+        await setHandoff(env, uid, routed.intent === "human" ? "1" : "auto");
+      }
+      return reply(env, ev.replyToken, [{ type: "text", text: say }], uid);
+    }
+  }
+
   // 客人連續傳好幾則（例如一次傳很多照片＋一句話）→ 等幾秒，只由「最後一則」統一回一次
   let burst = [];
   if (uid && env.SESSIONS && !MENU[text]) {
@@ -987,7 +1006,7 @@ async function handleEvent(env, ev) {
   if (uid && env.SESSIONS && /^(韓國|日本|中國)批發$/.test(text)) await env.SESSIONS.put("org:" + uid, text, { expirationTtl: 1800 });
   if (MENU[text]) return reply(env, ev.replyToken, [{ type: "text", text: MENU[text].replaceAll("{name}", name).replaceAll("{shop}", uid ? await shopLink(env, uid) : "") }]);
 
-  // AI 自由回覆已關閉（老闆 2026-11-23：常常答非所問）：關鍵字以外的文字不自動回，由真人在 LINE 後台親自回
+  // AI_CHAT 關掉時，關鍵字以外的文字不自動回，留給真人
   if (!AI_CHAT && msg.type === "text") return;
   if (uid) lineApi(env, "/v2/bot/chat/loading/start", { chatId: uid, loadingSeconds: 20 }).catch(() => {});
 
@@ -1041,7 +1060,7 @@ async function handleEvent(env, ev) {
     const messages = [...session.history, { role: "user", content: userContent }];
     // AI 關閉時：照片只有「品番/JAN 直接對到目錄」才自動跳商品卡，其他都留給真人回
     if (!AI_CHAT && !hits.length) return;
-    const out = AI_CHAT ? parseJson(await claude(env, RULES.replaceAll("{客人名稱}", name), messages)) : { reply: "", show: [] };
+    const out = AI_CHAT ? parseJson(await claude(env, RULES.replaceAll("{客人名稱}", name), messages, 2500, undefined, 0)) : { reply: "", show: [] };
     // 保險：模型寫成「給老闆的分析」（第三人稱講客人、內部用語）就不要傳給客人，改轉真人
     if (out.reply && /客人(問的|想要|要的|說的|是在問)|這要分清楚|應該先(確認|問)|我看不出|候選商品|老闆可以|建議老闆|回覆客人/.test(out.reply)) out.handoff = true;
 
@@ -1050,12 +1069,15 @@ async function handleEvent(env, ev) {
     if (!pickedNumber && prevBot.some((t) => similar(t, out.reply))) out.handoff = true;
     // 照片上的品番已經對到目錄 → 一定要跳卡片，不轉真人
     if (hits.length) { out.handoff = false; out.show = hits.map((_, i) => i + 1); if (!out.reply) out.reply = "幫您查到照片上的商品了👇"; } // 照片上的商品全部列出
+    const allowedPrices = pricesFromItems(cands);
+    const userTurn = (earlierText ? earlierText + "\n" : "") + (img ? "（傳了照片：" + query + "）" + (msg.type === "text" ? text : "") : text);
+    const gated = gateAiOutput({ reply: out.reply || "", handoff: !!out.handoff, allowedPrices });
     if (uid && (await inHandoff(env, uid))) return; // 回覆前再確認一次：已轉真人就不插話
-    if (out.handoff && uid && (await inAutoHandoff(env, uid))) { await setHandoff(env, uid, "auto"); return; } // 已經轉給老闆了，不重複說「請專人回覆」
-    if (out.handoff) {
-      await reply(env, ev.replyToken, [{ type: "text", text: "這個我請專人來回覆您喔 請稍等一下～" }], uid);
-      session.history.push({ role: "user", content: (earlierText ? earlierText + "\n" : "") + (img ? "（傳了照片：" + query + "）" + (msg.type === "text" ? text : "") : text) });
-      session.history.push({ role: "assistant", content: "（已轉給專人）" });
+    if (gated.action !== "send" && uid && (await inAutoHandoff(env, uid))) { await setHandoff(env, uid, "auto"); return; } // 已經轉給老闆了，不重複說「請專人回覆」
+    if (gated.action !== "send") {
+      await reply(env, ev.replyToken, [{ type: "text", text: gated.text }], uid);
+      session.history.push({ role: "user", content: userTurn });
+      session.history.push({ role: "assistant", content: gated.action === "handoff" ? "（已轉給專人）" : "（紅線攔截，已轉老闆）" });
       await saveSession(env, uid, session);
       await setHandoff(env, uid, "auto");
       await notifyOwner(env, uid, img ? "（傳了一張照片）" : text);
@@ -1074,6 +1096,17 @@ async function handleEvent(env, ev) {
     const myLink = uid ? await shopLink(env, uid) : "";
     let replyText = (out.reply || "我幫您轉給專人確認喔！").replace(/(樂賣商城\s*)?\{訂購連結[:：]([^}]+)\}/g, (_, __, k) => `${myLink}&q=${encodeURIComponent(k.trim())}`).replaceAll("樂賣商城 {訂購連結}", myLink).replaceAll("{訂購連結}", myLink).replaceAll("{會員連結}", myLink + "&q=" + encodeURIComponent("會員方案"));
     if (/NT\$\s*\d/.test(replyText) && !replyText.includes(myLink)) replyText += `\n\n🛒 線上訂購：${myLink}`;
+    // 送出前再擋一次：人民幣、成本、廠商名、簡體、沒核對過的 NT$ 都不傳給客人
+    const finalScreen = screenReply(replyText, { allowedPrices });
+    if (!finalScreen.ok) {
+      await reply(env, ev.replyToken, [{ type: "text", text: SAFE_FALLBACK }], uid);
+      session.history.push({ role: "user", content: userTurn });
+      session.history.push({ role: "assistant", content: "（紅線攔截，已轉老闆）" });
+      await saveSession(env, uid, session);
+      await setHandoff(env, uid, "auto");
+      await notifyOwner(env, uid, img ? "（傳了一張照片）" : text);
+      return;
+    }
     // 有商品卡片時只傳卡片，不附文字；沒有卡片才傳文字報價
     if (!cardMsg) lineMsgs.push({ type: "text", text: replyText.slice(0, 4900) });
     if (!cardMsg && out.video && lineMsgs.length < 5) lineMsgs.push(introVideoMsg());
@@ -1091,7 +1124,7 @@ async function handleEvent(env, ev) {
     if (uid && env.SESSIONS && quoted && !ordered)
       await env.SESSIONS.put("f:" + uid, String(Date.now() + FOLLOWUP_MINUTES * 60000), { expirationTtl: 86400 });
 
-    session.history.push({ role: "user", content: (earlierText ? earlierText + "\n" : "") + (img ? "（傳了照片：" + query + "）" + (msg.type === "text" ? text : "") : text) });
+    session.history.push({ role: "user", content: userTurn });
     session.history.push({ role: "assistant", content: out.reply || "" });
     if (!pickedNumber && cands.length) session.last = cands.map((it) => items.indexOf(it));
     await saveSession(env, uid, session);
