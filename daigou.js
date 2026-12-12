@@ -102,8 +102,8 @@ function rulesTemplate(p) {
   return L.join("\n");
 }
 const SEED = [
-  { id: "CHIK01", name: "ちいかわぽけっと 白雪姫マスコット", ip: "吉伊卡哇", cur: "JPY", price: 2200, imgs: [],
-    variants: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ name: `第 ${n} 款`, limit: 1 })), totalLimit: 0,
+  { id: "CHIK01", name: "ちいかわぽけっと 白雪姫なマスコット", ip: "吉伊卡哇", cur: "JPY", price: 2200, imgs: ["https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_8.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_1.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_2.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_3.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_4.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_5.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_6.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_7.jpg"],
+    variants: ["ちいかわ／吉伊卡哇","ハチワレ／小八貓","うさぎ／烏薩奇","モモンガ／小桃","くりまんじゅう／栗子饅頭","ラッコ／海獺","シーサー／獅薩"].map((n) => ({ name: n, limit: 1 })), totalLimit: 0,
     saleAt: "2026-12-19T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-18T23:59", ship: "", src: "" },
   { id: "CHIK02", name: "ちいかわマーケット 福の神なくりまんじゅう・おかめ", ip: "吉伊卡哇", cur: "JPY", price: 3080, imgs: ["https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_1.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_2.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_3.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_4.jpg?v=1796087867"],
     variants: [{ name: "福の神なくりまんじゅう・おかめ", limit: 0 }], totalLimit: 0,
@@ -111,6 +111,11 @@ const SEED = [
 ];
 async function ensureSeed(env) {
   if (await env.SESSIONS.get("dg:seeded")) {
+    if (!(await env.SESSIONS.get("dg:fix2"))) {
+      const r1 = await env.SESSIONS.get(pk("CHIK01")), s1 = SEED.find((x) => x.id === "CHIK01");
+      if (r1 && s1) { const p = JSON.parse(r1); if (!(p.imgs || []).length) p.imgs = s1.imgs; if (p.name === "ちいかわぽけっと 白雪姫マスコット") p.name = s1.name; if ((p.variants || []).length === 7 && p.variants.every((v) => /^第 \d 款$/.test(v.name))) p.variants.forEach((v, i) => { v.name = s1.variants[i].name; }); await env.SESSIONS.put(pk("CHIK01"), JSON.stringify(p)); }
+      await env.SESSIONS.put("dg:fix2", "1");
+    }
     if (!(await env.SESSIONS.get("dg:fix1"))) {
       const raw = await env.SESSIONS.get(pk("CHIK02")), s2 = SEED.find((x) => x.id === "CHIK02");
       if (raw && s2) { const p = JSON.parse(raw); if (!(p.imgs || []).length) p.imgs = s2.imgs; if (p.variants && p.variants.length === 1 && p.variants[0].name === "おかめ") p.variants[0].name = s2.variants[0].name; await env.SESSIONS.put(pk("CHIK02"), JSON.stringify(p)); }
