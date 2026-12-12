@@ -1,0 +1,73 @@
+// 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
+// 要再加商品：在這裡新增並換掉 CATALOG_VER。
+export const CATALOG_VER = "2026-12-12-a";
+
+// ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
+const YZ = "https://yz-store.com/cdn/shop/files/";
+const YZ_PAGE = "https://yz-store.com/pages/9090-chiikawa";
+const C4 = ["ちいかわ／吉伊卡哇", "ハチワレ／小八貓", "うさぎ／烏薩奇", "モモンガ／小桃"];
+const COLOR = {
+  a: ["ブラック／黑", "ライトブルー／淺藍", "ブラウン／咖啡", "グレー／灰"],
+  b: ["ピンク／粉", "グレー／灰", "イエロー／黃", "ブラウン／咖啡"],
+  c: ["ブラック／黑", "ブルー／藍", "ブラウン／咖啡", "ピンク／粉"],
+  d: ["レッド／紅", "グレー／灰", "イエロー／黃", "ブラック／黑"],
+};
+const SHIP_APPAREL = "預計 2027 年 1 月下旬起陸續出貨（官方預定時程，可能依生產與物流狀況調整）。";
+const SHIP_GOODS = "預計 2027 年 7 月下旬起陸續出貨（受注生產，官方預定時程，可能依生產與物流狀況調整）。";
+const EXTRA_COMMON = [
+  "需要先註冊 YZ STORE 帳號並登入才能購買（不能用訪客購買），建議開賣前先註冊登入。",
+  "開賣首日（1/8）官方只收信用卡；1/9 起才有其他付款方式。下單後無法更改付款方式、收件地址，也無法取消或換尺寸／顏色。",
+  "周邊（受注販售）和服飾（一般販售）要分開結帳，出貨時間也不同，不能放在同一個購物車。",
+  "購買限制是官方規定，分多次下單也會合併計算。",
+];
+// item: [名稱, 日圓價格, 圖片檔, 款式陣列, 單款限購, 每品項上限, 服飾?, 備註]
+const ITEMS = [
+  ["90 Logo Zip Hoodie", 13900, "26AW_Chiikawa_Item_List2_1-38.png?v=1796092181", COLOR.a, 1, 4, true],
+  ["Leopard Zip Hoodie", 12900, "26AW_Chiikawa_Item_List2_2-38.png?v=1796092239", COLOR.b, 1, 4, true],
+  ["Fleece Zip Hoodie", 11900, "26AW_Chiikawa_Item_List2_7-43.png?v=1796092255", COLOR.c, 1, 4, true],
+  ["Fleece Micro Shorts", 7900, "26AW_Chiikawa_Item_List2_8-44.png?v=1796092281", COLOR.c, 1, 4, true],
+  ["Fleece Pants", 9900, "26AW_Chiikawa_Item_List2_9-46.png?v=1796092301", COLOR.c, 1, 4, true],
+  ["Gal Oversized Sweater", 14900, "26AW_Chiikawa_Item_List2_3.png?v=1796092327", COLOR.d, 1, 1, true, "這件不論顏色與尺寸，每人限購 1 件。"],
+  ["Gal Roomwear NINETY Mascot Keychain", 2900, "26AW_Chiikawa_Item_List2_13-50.png?v=1796092667", C4, 1, 4, false],
+  ["Gal NINETY Mascot Keychain", 2900, "26AW_Chiikawa_Item_List2_16-50.png?v=1796092682", C4, 1, 4, false],
+  ["90 Logo Rubber Keychain", 1500, "26AW_Chiikawa_Item_List2_15-51.png?v=1796092701", C4, 1, 4, false],
+  ["Gal Slippers", 4900, "26AW_Chiikawa_Item_List2_11-47.png?v=1796092715", C4, 1, 4, false],
+  ["Mascot Backpack", 5900, "26AW_Chiikawa_Item_List2_12-48.png?v=1796092733", C4, 1, 4, false],
+  ["Classic Tumbler", 3900, "26AW_Chiikawa_Item_List2_4-41.png?v=1796092749", C4, 1, 4, false],
+  ["Gal Die-cut Cushion", 5900, "26AW_Chiikawa_Item_List2_10-47.png?v=1796092766", C4, 1, 4, false],
+  ["Character Hair Clip", 1500, "26AW_Chiikawa_Item_List2_17-53.png?v=1796092780", C4, 1, 4, false],
+  ["Gal Puffy Stickers", 900, "26AW_Chiikawa_Item_List2_6-42.png?v=1796092801", ["Gal Puffy Stickers"], 3, 3, false, "這項每人限購 3 件。"],
+  ["Trading Marker Charm Complete Box（全 8 種）", 7200, "26AW_Chiikawa_Item_List2_16-60.png?v=1796092861", ["コンプリートボックス（全 8 種）"], 1, 1, false, "這項每人限購 1 組。"],
+  ["Can Badge Complete Box（全 8 種）", 3200, "26AW_Chiikawa_Item_List2_18_2.png?v=1796092883", ["コンプリートボックス（全 8 種）"], 1, 1, false, "這項每人限購 1 組。"],
+];
+
+function pack9090(name, price, variants, limitTxt, apparel) {
+  return `【9090 × ちいかわ 第二弾｜${name}｜資源包】
+📌 商品：${name}（¥${price.toLocaleString()} 含稅）
+📌 款式：${variants.join("／")}
+📌 官方活動頁（商品、購買規則）：${YZ_PAGE}
+📌 下單網站：YZ STORE 官方網站或官方 App（https://yz-store.com/），要先註冊並登入
+📌 開賣時間：2027/1/8（五）11:00（日本時間）${apparel ? "，服飾為一般販售，賣完為止" : "，周邊為受注販售，受注期間到 2027/2/28"}
+📌 購買限制：${limitTxt}
+📌 付款：1/8 開賣首日官方只收信用卡；1/9 起可用信用卡等其他方式
+📌 ${apparel ? "服飾和周邊要分開結帳" : "周邊和服飾要分開結帳"}，下單後無法更改收件地址或取消
+📌 轉運地址（收件資料）：付款後由客服提供
+📌 預計出貨：${apparel ? "2027 年 1 月下旬起" : "2027 年 7 月下旬起"}（官方預定，可能調整）
+📌 運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）`;
+}
+
+const nine = ITEMS.map(([name, price, img, variants, lim, max, apparel, note], i) => {
+  const limitTxt = max === lim && variants.length === 1 ? `每人 ${lim} 件` : max === 1 ? "不論顏色與尺寸，每人限 1 件" : `${apparel ? "每個顏色" : "每個角色"}各 1 件（同顏色不同尺寸合計 1 件），每個品項最多 ${max} 件`;
+  const full = "9090 × ちいかわ " + name;
+  return {
+    id: "YZ90" + String(i + 1).padStart(2, "0"), name: full, ip: "9090 × 吉伊卡哇", country: "日本", cats: ["9090", "吉伊卡哇", apparel ? "服飾" : "周邊"], cur: "JPY", price,
+    imgs: [YZ + img + "&width=1200"],
+    variants: variants.map((n) => ({ name: n, limit: lim })), totalLimit: variants.length > 1 ? max : 0, mode: "self",
+    saleAt: "2027-01-08T11:00", publishAt: "2026-12-12T00:00", closeAt: "2027-01-07T23:59",
+    ship: apparel ? SHIP_APPAREL : SHIP_GOODS, src: YZ_PAGE,
+    pack: pack9090(full, price, variants, limitTxt, apparel),
+    extra: [...(note ? [note] : []), ...(apparel ? ["顏色名稱依官網商品圖整理，實際以官方公布為準；尺寸請在官網下單時自己選。"] : []), ...EXTRA_COMMON],
+  };
+});
+
+export const CATALOG = [...nine];

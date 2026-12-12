@@ -1,5 +1,6 @@
 import { brandLogo, brandLogoDark, brandMotion } from "./brand-visuals.js";
 import { sign, SHOP_BASE } from "./shop.js";
+import { CATALOG, CATALOG_VER } from "./daigou-catalog.js";
 // ZOARÉ 日韓代購官網（/daigou）：客人先下單登記，只先收「代購費」；運費到貨秤重後另收。
 // 與批發商城共用：LINE 登入（LIFF）、轉帳／LINE Pay 付款資料、後五碼與截圖自動對帳。
 // 資料另開 KV 鍵（dg:*），訂單用 o:ZD… 與 dgu:<uid>，不寫進批發商城的 orders 索引，批發商城的資料與功能不受影響。
@@ -20,6 +21,8 @@ const FEE_LINES = ["每個商品頁會寫明這裡收的是「代購費」還是
 const SELF_RATE = 0.15 * 1.03;
 const hasLimit = (p) => (p.totalLimit > 0) || (p.variants || []).some((v) => v.limit > 0);
 const modeOf = (p) => (p && (p.mode === "self" || p.mode === "buy") ? p.mode : p && hasLimit(p) ? "self" : "buy");
+const countryOf = (p) => String(p.country || "").trim() || (p.cur === "KRW" ? "韓國" : "日本");
+const catsOf = (p) => { const a = (Array.isArray(p.cats) ? p.cats : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 4); return a.length ? a : ["其他"]; };
 const feeNameOf = (m) => (m === "self" ? "代購費" : "商品款");
 const feeLines = (m) => [m === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。", ...SHIP_LINES];
 const modeNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費到貨秤重後另外通知（二補）。" : "我們幫您代買，這裡收商品款。運費到貨秤重後另外通知（二補）。");
@@ -102,7 +105,7 @@ function rulesTemplate(p) {
   else L.push("這是代購登記：結單前先登記並付商品款，開賣時由我們代為搶購。");
   if (p.closeAt) L.push(`結單日：${fmtMD(p.closeAt)}，時間到會自動關閉登記。`);
   const lim = (p.variants || []).filter((v) => v.limit > 0);
-  if (p.totalLimit > 0) L.push(`限購：每人最多 ${p.totalLimit} 件。`);
+  if (p.totalLimit > 0) L.push(`限購：${lim.length && lim.length === (p.variants || []).length && new Set(lim.map((v) => v.limit)).size === 1 ? "每款每人 " + lim[0].limit + " 件，" : ""}整個商品每人最多 ${p.totalLimit} 件。`);
   else if (lim.length && lim.length === (p.variants || []).length && new Set(lim.map((v) => v.limit)).size === 1) L.push(`限購：每款每人限購 ${lim[0].limit} 件。`);
   else if (lim.length) L.push("限購：" + lim.map((v) => `${v.name}每人限 ${v.limit} 件`).join("、") + "。");
   if (self) L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");
@@ -112,15 +115,36 @@ function rulesTemplate(p) {
   return L.join("\n");
 }
 const SEED = [
-  { id: "CHIK01", name: "ちいかわぽけっと 白雪姫なマスコット", ip: "吉伊卡哇", cur: "JPY", price: 2200, imgs: ["https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_8.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_1.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_2.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_3.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_4.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_5.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_6.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_7.jpg"],
+  { id: "CHIK01", country: "日本", cats: ["吉伊卡哇"], name: "ちいかわぽけっと 白雪姫なマスコット", ip: "吉伊卡哇", cur: "JPY", price: 2200, imgs: ["https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_8.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_1.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_2.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_3.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_4.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_5.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_6.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_7.jpg"],
     variants: ["ちいかわ／吉伊卡哇","ハチワレ／小八貓","うさぎ／烏薩奇","モモンガ／小桃","くりまんじゅう／栗子饅頭","ラッコ／海獺","シーサー／獅薩"].map((n) => ({ name: n, limit: 1 })), totalLimit: 0, mode: "self", pack: "【ちいかわぽけっと 白雪姫なマスコット｜資源包】\n📌 商品：ちいかわぽけっと 白雪姫なマスコット（全 7 種，各 ¥2,200 含稅）\n📌 款式：ちいかわ／ハチワレ／うさぎ／モモンガ／くりまんじゅう／ラッコ／シーサー\n📌 開賣時間：12/19（六）11:00（請以官方公告為準）\n📌 下單網址（官方商品網上商店「ちいかわぽけっとグッズストア」）：https://chiikawa-pocket-goods-store.com/\n📌 官方公告頁：https://chiikawa-info.jp/p26/chiikawa_pocket052612/\n📌 限購：每次結帳每款限 1 個（官方規定）\n📌 轉運地址（收件資料）：付款後由客服提供\n📌 運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）",
     saleAt: "2026-12-19T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-18T23:59", ship: "", src: "" },
-  { id: "CHIK02", name: "ちいかわマーケット 福の神なくりまんじゅう・おかめ", ip: "吉伊卡哇", cur: "JPY", price: 3080, imgs: ["https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_1.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_2.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_3.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_4.jpg?v=1796087867"],
+  { id: "CHIK02", country: "日本", cats: ["吉伊卡哇"], name: "ちいかわマーケット 福の神なくりまんじゅう・おかめ", ip: "吉伊卡哇", cur: "JPY", price: 3080, imgs: ["https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_1.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_2.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_3.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_4.jpg?v=1796087867"],
     variants: [{ name: "福の神なくりまんじゅう・おかめ", limit: 1 }], totalLimit: 0, mode: "self", pack: "【ちいかわマーケット マスコットセット（福の神なくりまんじゅう・おかめ）｜資源包】\n📌 商品：マスコットセット（福の神なくりまんじゅう・おかめ）¥3,080 含稅\n📌 開賣時間：12/18（五）11:00（請以官方公告為準）\n📌 下單網址（ちいかわマーケット官方商品頁）：https://chiikawamarket.jp/products/4571609413806\n📌 限購：每次結帳限購 1 個（官方規定）\n📌 轉運地址（收件資料）：付款後由客服提供\n📌 運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）",
     saleAt: "2026-12-18T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-17T23:59", ship: "", src: "" },
 ];
+// 批次上架的商品（daigou-catalog.js）：每個商品只會寫入一次，之後在後台改或刪都不會被蓋回去
+async function addCatalog(env) {
+  if ((await env.SESSIONS.get("dg:catver")) === CATALOG_VER) return;
+  let idx = null;
+  for (const c of CATALOG) {
+    if (await env.SESSIONS.get("dg:added:" + c.id)) continue;
+    if (idx === null) idx = JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]");
+    const p = { ...c, off: false, created: stamp() }; delete p.extra;
+    p.rules = rulesTemplate(p) + (c.extra && c.extra.length ? "\n" + c.extra.join("\n") : "");
+    await env.SESSIONS.put(pk(p.id), JSON.stringify(p));
+    if (!idx.includes(p.id)) idx.push(p.id);
+    await env.SESSIONS.put("dg:added:" + c.id, "1");
+  }
+  if (idx !== null) await env.SESSIONS.put("dg:idx", JSON.stringify(idx));
+  await env.SESSIONS.put("dg:catver", CATALOG_VER);
+}
 async function ensureSeed(env) {
   if (await env.SESSIONS.get("dg:seeded")) {
+    if (!(await env.SESSIONS.get("dg:fix4"))) {
+      for (const id of ["CHIK01", "CHIK02"]) { const r = await env.SESSIONS.get(pk(id)); if (!r) continue; const p = JSON.parse(r); p.country = "日本"; p.cats = ["吉伊卡哇"]; await env.SESSIONS.put(pk(id), JSON.stringify(p)); }
+      await env.SESSIONS.put("dg:fix4", "1");
+    }
+    await addCatalog(env);
     if (!(await env.SESSIONS.get("dg:fix3"))) {
       for (const id of ["CHIK01", "CHIK02"]) {
         const r = await env.SESSIONS.get(pk(id)), sd = SEED.find((x) => x.id === id);
@@ -147,7 +171,7 @@ async function ensureSeed(env) {
   }
   const idx = [];
   for (const s of SEED) { const p = { ...s, rules: rulesTemplate(s), off: false, created: stamp() }; await env.SESSIONS.put(pk(p.id), JSON.stringify(p)); idx.push(p.id); }
-  await env.SESSIONS.put("dg:idx", JSON.stringify(idx)); await env.SESSIONS.put("dg:seeded", "1");
+  await env.SESSIONS.put("dg:idx", JSON.stringify(idx)); await env.SESSIONS.put("dg:seeded", "1"); await addCatalog(env);
 }
 async function allProducts(env) {
   await ensureSeed(env);
@@ -158,6 +182,7 @@ async function allProducts(env) {
 const rulesVer = (p) => hash(modeOf(p) + "|" + p.rules + "|" + p.closeAt + "|" + p.price + "|" + (p.variants || []).map((v) => v.name + v.limit).join(","));
 function stateOf(p, now) {
   if (p.off) return "off";
+  if (p.tba) return "tba";
   if (p.publishAt && now < parseT(p.publishAt)) return "soon";
   if (p.closeAt && now >= parseT(p.closeAt)) return "closed";
   return "open";
@@ -165,7 +190,7 @@ function stateOf(p, now) {
 const imgUrl = (u) => (/^https?:/.test(u) ? u : SHOP_BASE + u);
 function pub(p, R, now) {
   const r = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, r, mode);
-  return { mode, feeName: feeNameOf(mode), fees: feeLines(mode), modeNote: modeNote(mode), id: p.id, name: p.name, ip: p.ip || "", unit, imgs: (p.imgs || []).filter(Boolean), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
+  return { country: countryOf(p), cats: catsOf(p), tba: !!p.tba, mode, feeName: feeNameOf(mode), fees: feeLines(mode), modeNote: modeNote(mode), id: p.id, name: p.name, ip: p.ip || "", unit, imgs: (p.imgs || []).filter(Boolean), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
     closeMs: parseT(p.closeAt), publishMs: parseT(p.publishAt), state: stateOf(p, now), totalLimit: p.totalLimit || 0, ship: p.ship || "",
     variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0 })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
 }
@@ -298,7 +323,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
   if (op === "data") {
     const R = await rates(env), products = await allProducts(env), ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]").slice(0, 600);
     const orders = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((r) => JSON.parse(r || "null")).filter(Boolean);
-    return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, mode: modeOf(x), unit: unitPrice(x.price, (R[x.cur] || {}).v || 0, modeOf(x)), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
+    return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, country: countryOf(x), cats: catsOf(x), mode: modeOf(x), unit: unitPrice(x.price, (R[x.cur] || {}).v || 0, modeOf(x)), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
   }
   if (op === "product") {
     const x = body, id = /^[A-Z0-9]{6}$/.test(String(x.id || "").toUpperCase()) ? String(x.id).toUpperCase() : newId();
@@ -308,8 +333,9 @@ async function adminApi(request, env, ctx, deps, url, op) {
       imgs: (x.imgs || []).map((u) => String(u).trim()).filter((u) => /^(https?:\/\/|\/daigou\/img\/)/.test(u)).slice(0, 8),
       variants: (x.variants || []).map((v) => ({ name: String(v.name || "").trim().slice(0, 40), limit: num(v.limit) })).filter((v) => v.name).slice(0, 60),
       totalLimit: num(x.totalLimit), saleAt: tm(x.saleAt), publishAt: tm(x.publishAt), closeAt: tm(x.closeAt), ship: String(x.ship || "").trim().slice(0, 200),
+      country: String(x.country || "").trim().slice(0, 10), cats: (Array.isArray(x.cats) ? x.cats : String(x.cats || "").split(/[,，、]/)).map((c) => String(c).trim().slice(0, 20)).filter(Boolean).slice(0, 4), tba: !!x.tba,
       mode: x.mode === "self" || x.mode === "buy" ? x.mode : "", pack: String(x.pack || "").trim().slice(0, 4000), src: String(x.src || "").trim().slice(0, 300), rules: String(x.rules || "").trim().slice(0, 3000), off: !!x.off, created: (old && old.created) || stamp() };
-    if (!prod.name || !(prod.price > 0) || !prod.variants.length) return J({ ok: false, error: "請填商品名稱、原幣價格，至少一個規格" }, 400);
+    if (!prod.name || (!(prod.price > 0) && !prod.tba) || !prod.variants.length) return J({ ok: false, error: "請填商品名稱、原幣價格，至少一個規格" }, 400);
     if (!prod.mode) prod.mode = hasLimit(prod) ? "self" : "buy";
     if (!prod.rules) prod.rules = rulesTemplate(prod);
     await env.SESSIONS.put(pk(id), JSON.stringify(prod));
@@ -381,7 +407,7 @@ async function customerPage(env, pid) {
     if (p && !p.off) {
       const R = await rates(env), pm = modeOf(p), u = unitPrice(p.price, (R[p.cur] || {}).v || 0, pm);
       title = p.name + "｜ZOARÉ 日韓代購";
-      desc = `${u ? feeNameOf(pm) + " NT$" + u.toLocaleString() + "｜" : ""}${p.closeAt ? "結單 " + fmtMD(p.closeAt) + "｜" : ""}${pm === "self" ? "只收代購費，商品自己在官網下單，付款後傳資源包" : "先登記，運費到貨後另外通知"}`;
+      desc = p.tba ? "價格公布後開放" : `${u ? feeNameOf(pm) + " NT$" + u.toLocaleString() + "｜" : ""}${p.closeAt ? "結單 " + fmtMD(p.closeAt) + "｜" : ""}${pm === "self" ? "只收代購費，商品自己在官網下單，付款後傳資源包" : "先登記，運費到貨後另外通知"}`;
       if (p.imgs && p.imgs[0]) img = imgUrl(p.imgs[0]);
       canon = SHOP_BASE + "/daigou/p/" + p.id;
     }
@@ -406,7 +432,7 @@ header .zoare-cat-logo{width:auto!important;height:34px!important}
 .ph{aspect-ratio:1;background:#f6f6f7;display:flex;align-items:center;justify-content:center;position:relative;color:#9a9da3;font-size:13px}.ph img{width:100%;height:100%;object-fit:contain}
 .pz{position:absolute;left:8px;top:8px;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;color:#fff;background:var(--pre)}.pz.cl{background:#6b6f75}
 .bd{padding:8px 10px 12px;display:flex;flex-direction:column;gap:3px;flex:1}.bn{font-size:11px;color:var(--sub)}.nm{font-size:13px;font-weight:600;line-height:1.35}
-.cd{font-size:12px;color:var(--red);font-weight:700}.pr{margin-top:auto;padding-top:4px;font-size:18px;font-weight:800}.pr .pl{font-size:11px;font-weight:400;color:#5d6167;margin-left:6px}.modebox{background:#f3f1ec;border-radius:10px;padding:9px 12px;margin-top:10px;font-size:13.5px;line-height:1.55}
+.cd{font-size:12px;color:var(--red);font-weight:700}.pr{margin-top:auto;padding-top:4px;font-size:18px;font-weight:800}.pr .pl{font-size:11px;font-weight:400;color:#5d6167;margin-left:6px}.chips{display:flex;gap:8px;padding:0 12px 8px;overflow-x:auto;-webkit-overflow-scrolling:touch}.chip{flex:none;min-height:44px;border:1px solid var(--line);background:#fff;border-radius:22px;padding:0 16px;font-size:14px;color:var(--ink);font-family:inherit}.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}.modebox{background:#f3f1ec;border-radius:10px;padding:9px 12px;margin-top:10px;font-size:13.5px;line-height:1.55}
 .empty{padding:40px 16px;text-align:center;color:var(--sub);font-size:14px}
 .back{border:0;background:none;font-size:15px;padding:12px 16px;min-height:44px;color:var(--ink)}
 .dh{background:#fff}.dh .hero2{aspect-ratio:1;max-height:52vh;background:#f6f6f7;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.dh .hero2::-webkit-scrollbar{display:none}
@@ -448,7 +474,7 @@ var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 var money=function(n){return "NT$"+Number(n).toLocaleString("en-US")};
 var T="";try{var u=new URLSearchParams(location.search).get("t")||"";if(u){localStorage.setItem("zo_t",u);var q=new URLSearchParams(location.search);q.delete("t");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:""))}T=localStorage.getItem("zo_t")||""}catch(e){}
-var S={list:[],counts:{},off:0,name:"",login:false,cur:null,qty:{}};
+var S={list:[],counts:{},off:0,name:"",login:false,cur:null,qty:{},country:"",cat:""};
 var tmr=null;
 function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove("on")},2600)}
 function now(){return Date.now()+S.off}
@@ -465,22 +491,34 @@ function load(){return api("/daigou/api/products?t="+encodeURIComponent(T)+(PID0
 function login(){try{if(S.cur)localStorage.setItem("dg_cart",JSON.stringify({pid:S.cur.id,qty:S.qty}))}catch(e){}location.href="/shop/login?g=DG"+(S.cur?S.cur.id:"")}
 function findP(id){for(var i=0;i<S.list.length;i++)if(S.list[i].id===id)return S.list[i];return S.one&&S.one.id===id?S.one:null}
 function feeBox(p){return '<div class="fee"><b>費用說明</b><ul>'+((p&&p.fees)||FEES).map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"}
+function filt(){
+  var L=S.list;if(L.length<2)return "";
+  var cs=[];["日本","韓國"].forEach(function(c){if(L.some(function(p){return p.country===c}))cs.push(c)});L.forEach(function(p){if(cs.indexOf(p.country)<0)cs.push(p.country)});
+  var inC=L.filter(function(p){return !S.country||p.country===S.country}),ct=[];inC.forEach(function(p){p.cats.forEach(function(c){if(ct.indexOf(c)<0)ct.push(c)})});
+  var chip=function(k,v,t,n){return '<button class="chip'+((k==="c"?S.country:S.cat)===v?" on":"")+'" data-k="'+k+'" data-v="'+esc(v)+'">'+esc(t)+(n!=null?" "+n:"")+'</button>'};
+  var h='<div class="chips" role="group" aria-label="國家">'+chip("c","","全部",L.length)+cs.map(function(c){return chip("c",c,c,L.filter(function(p){return p.country===c}).length)}).join("")+'</div>';
+  if(ct.length>1)h+='<div class="chips" role="group" aria-label="分類">'+chip("t","","全部分類")+ct.map(function(c){return chip("t",c,c,inC.filter(function(p){return p.cats.indexOf(c)>=0}).length)}).join("")+'</div>';
+  return h}
+function shown(){return S.list.filter(function(p){return (!S.country||p.country===S.country)&&(!S.cat||p.cats.indexOf(S.cat)>=0)})}
 function home(){
   S.cur=null;$("#bar").hidden=true;document.title="ZOARÉ 日韓代購";
-  var h='<div class="hero"><div class="k">JAPAN · KOREA BUYING SERVICE</div><h1>日韓代購・先登記下單</h1><p>選好商品先登記。每個商品會寫明收的是代購費或商品款；運費到貨秤重後另外通知（二補）。</p></div>'+feeBox();
+  var h='<div class="hero"><div class="k">JAPAN · KOREA BUYING SERVICE</div><h1>日韓代購・先登記下單</h1><p>選好商品先登記。每個商品會寫明收的是代購費或商品款；運費到貨秤重後另外通知（二補）。</p></div>'+feeBox()+filt();
+  var SH=shown();
   if(!S.list.length)h+='<div class="empty">目前沒有開放登記的商品<br>新品會在 LINE 公告，請稍後再來看看</div>';
-  else h+='<div class="grid">'+S.list.map(function(p){var cl=closed(p);return '<button class="card" data-id="'+p.id+'"><div class="ph">'+(p.imgs[0]?'<img src="'+esc(p.imgs[0])+'" alt="">':"商品圖準備中")+'<span class="pz'+(cl?" cl":"")+'">'+(cl?"已結單":"預購")+'</span></div><div class="bd"><div class="bn">'+esc(p.ip)+'</div><div class="nm">'+esc(p.name)+'</div><div class="cd" data-cd="'+p.closeMs+'"></div><div class="pr">'+(p.unit?money(p.unit):"匯率更新中")+'<small class="pl">'+esc(p.feeName)+'</small></div></div></button>'}).join("")+"</div>";
+  else if(!SH.length)h+='<div class="empty">這個分類目前沒有商品</div>';
+  else h+='<div class="grid">'+SH.map(function(p){var cl=closed(p);return '<button class="card" data-id="'+p.id+'"><div class="ph">'+(p.imgs[0]?'<img src="'+esc(p.imgs[0])+'" alt="">':"商品圖準備中")+'<span class="pz'+(cl?" cl":"")+'">'+(p.state==="tba"?"即將開放":cl?"已結單":"預購")+'</span></div><div class="bd"><div class="bn">'+esc(p.ip)+'</div><div class="nm">'+esc(p.name)+'</div><div class="cd" data-cd="'+p.closeMs+'"></div><div class="pr">'+(p.state==="tba"?"價格公布後開放":p.unit?money(p.unit):"匯率更新中")+(p.state==="tba"?"":'<small class="pl">'+esc(p.feeName)+'</small>')+'</div></div></button>'}).join("")+"</div>";
   $("#main").innerHTML=h;
+  [].forEach.call(document.querySelectorAll(".chip"),function(b){b.onclick=function(){if(b.dataset.k==="c"){S.country=b.dataset.v;S.cat=""}else S.cat=b.dataset.v;home()}});
   [].forEach.call(document.querySelectorAll(".card"),function(c){c.onclick=function(){open(c.dataset.id,true)}});
   tick();
 }
 function open(id,push){
   var p=findP(id);if(!p){home();return}
   if(S.cur&&S.cur.id!==id)S.qty={};S.cur=p;if(push)history.pushState({p:id},"","/daigou/p/"+id);window.scrollTo(0,0);document.title=p.name+"｜ZOARÉ 日韓代購";
-  var cl=closed(p),soon=p.state==="soon"||(p.publishMs&&now()<p.publishMs),cnt=(S.counts[id]||{c:{},tot:0});
-  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2">'+(p.imgs.length?p.imgs.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(p.unit?money(p.unit):"匯率更新中")+'<small>'+esc(p.feeName)+'／件</small></div>'
+  var cl=closed(p),tba=p.state==="tba",soon=tba||p.state==="soon"||(p.publishMs&&now()<p.publishMs),cnt=(S.counts[id]||{c:{},tot:0});
+  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2">'+(p.imgs.length?p.imgs.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(tba?"價格公布後開放":p.unit?money(p.unit):"匯率更新中")+(tba?"":'<small>'+esc(p.feeName)+'／件</small>')+'</div>'
    +'<div class="meta">'+(p.saleAt?'<div><b>開賣日</b>'+fmt(tms(p.saleAt))+'</div>':"")+(p.closeAt?'<div><b>結單日</b>'+fmt(p.closeMs)+'</div>':"")+'</div>'
-   +(soon?'<div class="cdb">尚未開放登記，上架時間 '+fmt(p.publishMs)+'</div>':'<div class="cdb'+(cl?" cl":"")+'" data-cd="'+p.closeMs+'" data-lead="距離結單 "></div>')+'<div class="modebox">'+esc(p.modeNote)+'</div></div></div>';
+   +(tba?'<div class="cdb">即將開放：價格公布後開放登記</div>':soon?'<div class="cdb">尚未開放登記，上架時間 '+fmt(p.publishMs)+'</div>':'<div class="cdb'+(cl?" cl":"")+'" data-cd="'+p.closeMs+'" data-lead="距離結單 "></div>')+'<div class="modebox">'+esc(p.modeNote)+'</div></div></div>';
   h+='<div class="sec"><h3>選擇款式與數量</h3>'+p.variants.map(function(v){var have=(cnt.c[v.i]||0),max=v.limit?Math.max(0,v.limit-have):99;
    return '<div class="vr"><div><div class="n">'+esc(v.n)+'</div><div class="l">'+(v.limit?"每人限購 "+v.limit+" 件":"")+(have?"　已登記 "+have+" 件":"")+'</div></div>'+((cl||soon)?"":(max<=0?'<span class="l">已達限購</span>':'<div class="qty"><button data-v="'+v.i+'" data-d="-1" aria-label="減少">−</button><span id="q'+v.i+'">'+(S.qty[v.i]||0)+'</span><button data-v="'+v.i+'" data-d="1" data-max="'+max+'" aria-label="增加">＋</button></div>'))+'</div>'}).join("")+(p.totalLimit?'<div class="l" style="margin-top:6px;font-size:12px;color:#5d6167">這個商品每人最多 '+p.totalLimit+' 件</div>':"")+"</div>";
   h+='<div class="sec"><h3>注意事項</h3><ul>'+p.rules.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"+feeBox(p);
@@ -589,7 +627,7 @@ function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearT
 function api(op,body){return fetch("/daigou/admin/api/"+op,{method:body?"POST":"GET",headers:{"x-admin":T,"content-type":"application/json"},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json()})}
 function money(n){return "NT$"+Number(n).toLocaleString("en-US")}
 function fmt(s){return s?String(s).replace("T"," ").slice(5,16):"—"}
-var SN={open:"登記中",soon:"待上架",closed:"已結單",off:"已下架"};
+var SN={open:"登記中",soon:"待上架",closed:"已結單",off:"已下架",tba:"即將開放"};
 function load(){return api("data").then(function(r){if(!r.ok){$("#v").innerHTML='<div class="card">'+esc(r.error||"載入失敗")+"<br>請在 LINE 傳「代購後台」取得連結。</div>";return}D=r;render()})}
 function render(){[].forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.dataset.t===tab)});
   if(tab==="p")prods();else if(tab==="o")ords();else rts()}
@@ -598,7 +636,7 @@ function stats(pid){var m={};D.orders.forEach(function(o){if(o.pid!==pid||/取�
 function prods(){
   var h='<div class="row" style="margin-top:0"><button class="b" id="np">＋ 新增商品</button></div>';
   h+=D.products.map(function(p){var st=stats(p.id),n=D.orders.filter(function(o){return o.pid===p.id}).length,link=D.base+"/daigou/p/"+p.id;
-   return '<div class="card"><div class="hd"><h3>'+esc(p.name)+'</h3><span class="badge '+p.state+'">'+SN[p.state]+'</span></div><div class="sub">'+esc(p.ip)+'｜'+(p.cur==="KRW"?"₩":"¥")+Number(p.price).toLocaleString()+' → '+(p.unit?money(p.unit):"（沒有匯率）")+'｜'+p.variants.length+' 款｜'+(p.mode==="self"?"客人自己下單":"我們代買")+'</div><div class="sub">上架 '+fmt(p.publishAt)+'｜結單 '+fmt(p.closeAt)+'｜開賣 '+fmt(p.saleAt)+'｜'+n+' 張訂單</div>'
+   return '<div class="card"><div class="hd"><h3>'+esc(p.name)+'</h3><span class="badge '+p.state+'">'+SN[p.state]+'</span></div><div class="sub">'+esc(p.ip)+'｜'+(p.cur==="KRW"?"₩":"¥")+Number(p.price).toLocaleString()+' → '+(p.unit?money(p.unit):"（沒有匯率）")+'｜'+p.variants.length+' 款｜'+(p.mode==="self"?"客人自己下單":"我們代買")+'｜'+esc(p.country)+'・'+esc((p.cats||[]).join("、"))+'</div><div class="sub">上架 '+fmt(p.publishAt)+'｜結單 '+fmt(p.closeAt)+'｜開賣 '+fmt(p.saleAt)+'｜'+n+' 張訂單</div>'
    +'<div class="stat">'+Object.keys(st).map(function(k){return "<span>"+esc(k)+" ×"+st[k]+"</span>"}).join("")+'</div><div class="sub" style="margin-top:6px;word-break:break-all">單品連結：'+esc(link)+'</div>'
    +'<div class="row"><button class="b g" data-c="'+p.id+'">複製連結</button><button class="b" data-e="'+p.id+'">編輯</button><a class="b g" href="/daigou/admin/api/export?t='+encodeURIComponent(T)+'&pid='+p.id+'">匯出名單</a><a class="b g" target="_blank" href="/daigou/p/'+p.id+'">預覽</a></div></div>'}).join("");
   $("#v").innerHTML=h;$("#np").onclick=function(){edit(null)};
@@ -611,16 +649,17 @@ function rulesTpl(f){
   var L=[],vs=f.variants.filter(function(v){return v.name}),self=curMode(f)==="self";
   if(f.saleAt)L.push("開賣日："+md(f.saleAt)+"。");if(self){L.push("這裡只收「代購費」，不含商品款：商品請您在開賣時自己到官方網站下單。");L.push("付款、對帳完成後，官方 LINE 會自動傳「資源包」給您（含下單網址、開賣時間、限購與轉運地址說明）。")}else L.push("這是代購登記：結單前先登記並付商品款，開賣時由我們代為搶購。");if(f.closeAt)L.push("結單日："+md(f.closeAt)+"，時間到會自動關閉登記。");
   var lim=vs.filter(function(v){return v.limit>0});
-  if(f.totalLimit>0)L.push("限購：每人最多 "+f.totalLimit+" 件。");else if(lim.length&&lim.length===vs.length&&lim.every(function(v){return v.limit===lim[0].limit}))L.push("限購：每款每人限購 "+lim[0].limit+" 件。");else if(lim.length)L.push("限購："+lim.map(function(v){return v.name+"每人限 "+v.limit+" 件"}).join("、")+"。");
+  if(f.totalLimit>0)L.push("限購："+(lim.length&&lim.length===vs.length&&lim.every(function(v){return v.limit===lim[0].limit})?"每款每人 "+lim[0].limit+" 件，":"")+"整個商品每人最多 "+f.totalLimit+" 件。");else if(lim.length&&lim.length===vs.length&&lim.every(function(v){return v.limit===lim[0].limit}))L.push("限購：每款每人限購 "+lim[0].limit+" 件。");else if(lim.length)L.push("限購："+lim.map(function(v){return v.name+"每人限 "+v.limit+" 件"}).join("、")+"。");
   if(self)L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");else{L.push("沒搶到：已付款項全額退款。");L.push("買到後：不退不換，請確認款式與數量再送出。")}L.push("出貨時間："+(f.ship||"商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"));L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");return L.join("\n")}
 function edit(p){
-  var f=p?JSON.parse(JSON.stringify(p)):{id:"",name:"",ip:"",cur:"JPY",price:"",imgs:[],variants:[{name:"",limit:0}],totalLimit:0,saleAt:"",publishAt:"",closeAt:"",ship:"",src:"",rules:"",pack:"",mode:"",off:false};
-  if(p)f._manual=true;
+  var f=p?JSON.parse(JSON.stringify(p)):{id:"",name:"",ip:"",cur:"JPY",price:"",imgs:[],variants:[{name:"",limit:0}],totalLimit:0,saleAt:"",publishAt:"",closeAt:"",ship:"",src:"",rules:"",pack:"",mode:"",country:"",cats:[],tba:false,off:false};
+  if(p)f._manual=true;f.cats=(f.cats||[]).join("、");
   function paint(){
    $("#pn").innerHTML='<h2>'+(p?"編輯商品":"新增商品")+'<button class="x" id="sx">×</button></h2>'
    +'<label class="f">商品名稱<input id="e_name" value="'+esc(f.name)+'"></label><div class="two"><label class="f">IP／分類<input id="e_ip" value="'+esc(f.ip)+'" placeholder="例：吉伊卡哇"></label><label class="f">幣別<select id="e_cur"><option value="JPY"'+(f.cur==="JPY"?" selected":"")+'>日圓 JPY</option><option value="KRW"'+(f.cur==="KRW"?" selected":"")+'>韓元 KRW</option></select></label></div>'
    +'<label class="f">原幣單價（每件）<input id="e_price" type="number" inputmode="decimal" value="'+esc(f.price)+'"></label><div class="sub" id="e_calc"></div>'
    +'<label class="f">下單方式<select id="e_mode"><option value="self"'+(curMode(f)==="self"?" selected":"")+'>客人自己下單（只收代購費，付款後傳資源包）</option><option value="buy"'+(curMode(f)==="buy"?" selected":"")+'>我們代買（收商品全款，不傳資源包）</option></select></label><div class="sub">有填限購時預設「客人自己下單」，可手動改。</div>'
+   +'<div class="two"><label class="f">國家<select id="e_country"><option value="日本"'+((f.country||(f.cur==="KRW"?"韓國":"日本"))==="日本"?" selected":"")+'>日本</option><option value="韓國"'+((f.country||(f.cur==="KRW"?"韓國":"日本"))==="韓國"?" selected":"")+'>韓國</option></select></label><label class="f">分類（IP／類型，可填多個，用「、」分開）<input id="e_cats" list="e_catl" value="'+esc(f.cats)+'" placeholder="例：吉伊卡哇、9090"><datalist id="e_catl">'+(function(){var a=[];D.products.forEach(function(x){(x.cats||[]).forEach(function(c){if(a.indexOf(c)<0)a.push(c)})});["吉伊卡哇","9090","三麗鷗","史努比","寶可夢","韓服","其他"].forEach(function(c){if(a.indexOf(c)<0)a.push(c)});return a.map(function(c){return '<option value="'+esc(c)+'">'}).join("")})()+'</datalist></label></div>'
    +'<label class="f">圖片（第一張是封面，也是 LINE 分享預覽圖）<input id="e_file" type="file" accept="image/*" multiple></label><div class="thumbs">'+f.imgs.map(function(u,i){return '<div><img src="'+esc(u)+'"><button data-x="'+i+'">×</button></div>'}).join("")+'</div>'
    +'<label class="f">或貼圖片網址<input id="e_url" placeholder="https://… 貼上後按 Enter"></label>'
    +'<label class="f" style="margin-top:14px">規格（款式）與限購（0＝不限）</label>'+f.variants.map(function(v,i){return '<div class="vrow"><input class="inp" data-vn="'+i+'" value="'+esc(v.name)+'" placeholder="款式名稱"><input class="inp" data-vl="'+i+'" type="number" min="0" value="'+v.limit+'" aria-label="限購"><button class="b g" data-vd="'+i+'" style="padding:0">✕</button></div>'}).join("")
@@ -632,6 +671,7 @@ function edit(p){
    +'<label class="f">注意事項（客人下單前會跳視窗，每行一條）<textarea id="e_rules" rows="9">'+esc(f.rules)+'</textarea></label><div class="row"><button class="b g" id="tpl">用目前欄位重新產生範本</button></div>'
    +'<label class="f">資源包內容（「客人自己下單」才會用：付款對帳完成後，官方 LINE 自動傳給客人；可放文字和連結）<textarea id="e_pack" rows="9">'+esc(f.pack||"")+'</textarea></label>'
    +'<label class="f">來源網址（只有你看得到）<input id="e_src" value="'+esc(f.src)+'"></label>'
+   +'<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_tba" style="width:24px;height:24px;margin:0"'+(f.tba?" checked":"")+'> 即將開放（價格公布後開放；客人看得到但不能下單，價格可先留空）</label>'
    +'<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_off" style="width:24px;height:24px;margin:0"'+(f.off?" checked":"")+'> 下架（客人看不到）</label>'
    +'<div class="row"><button class="b" id="save">儲存</button>'+(p?'<button class="b d" id="del">刪除</button>':"")+'</div>';
    $("#sx").onclick=function(){$("#sh").classList.remove("on")};
@@ -654,7 +694,7 @@ function edit(p){
    $("#save").onclick=function(){sync();if(!f.rules)f.rules=rulesTpl(f);api("product",f).then(function(r){if(!r.ok){toast(r.error||"儲存失敗");return}toast("已儲存");$("#sh").classList.remove("on");load()})};
    var dl=$("#del");if(dl)dl.onclick=function(){if(confirm("確定刪除「"+f.name+"」？（已有訂單的商品只會改成下架）"))api("delete",{id:f.id}).then(function(r){toast(r.msg||r.error);$("#sh").classList.remove("on");load()})};
   }
-  function sync(){f.name=$("#e_name").value;f.ip=$("#e_ip").value;f.cur=$("#e_cur").value;f.price=$("#e_price").value;f.totalLimit=Math.max(0,Math.floor(+$("#e_tl").value||0));f.saleAt=$("#e_sale").value;f.publishAt=$("#e_pub").value;f.closeAt=$("#e_close").value;f.ship=$("#e_ship").value;f.rules=$("#e_rules").value;f.pack=$("#e_pack").value;f.mode=$("#e_mode").value;f.src=$("#e_src").value;f.off=$("#e_off").checked}
+  function sync(){f.name=$("#e_name").value;f.ip=$("#e_ip").value;f.cur=$("#e_cur").value;f.price=$("#e_price").value;f.totalLimit=Math.max(0,Math.floor(+$("#e_tl").value||0));f.saleAt=$("#e_sale").value;f.publishAt=$("#e_pub").value;f.closeAt=$("#e_close").value;f.ship=$("#e_ship").value;f.rules=$("#e_rules").value;f.pack=$("#e_pack").value;f.mode=$("#e_mode").value;f.country=$("#e_country").value;f.cats=$("#e_cats").value;f.tba=$("#e_tba").checked;f.src=$("#e_src").value;f.off=$("#e_off").checked}
   paint();$("#sh").classList.add("on");$("#pn").scrollTop=0}
 function shrink(file){return new Promise(function(res,rej){var im=new Image(),u=URL.createObjectURL(file);im.onload=function(){var m=1100,s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.85))};im.onerror=rej;im.src=u})}
 function ords(){
