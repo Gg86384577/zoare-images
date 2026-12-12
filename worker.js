@@ -554,7 +554,7 @@ async function rememberName(env, uid) {
 }
 // 圖文選單：用 API 建立並設為預設（優先於 LINE 官方帳號後台設定的選單）
 const RICHMENU_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_v13.jpg";
-const RICHMENU_VER = "v14-20261204"; // 改選單時換這個，排程會自動重建選單
+const RICHMENU_VER = "v15-20261212"; // 改選單時換這個，排程會自動重建選單
 const RICHMENU_OWNER_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_owner_v13.jpg";
 async function createMenu(env, imgUrl, name, actions) {
   const W = 2500, H = 1686, cw = [0, 833, 1667, 2500], top = 960;
@@ -573,7 +573,7 @@ async function setupRichMenu(env) {
   const msg = (t) => ({ type: "message", label: t, text: t });
   const uri = (label, u) => ({ type: "uri", label, uri: u });
   // v12（2026-12-04 貓咪選單）：IP批發、女裝批發、各國代購（賣貨便）／圖片詢價、聯絡客服、訂單查詢（老闆是商家後台）
-  const base = [uri("IP批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/shop"), uri("女裝批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/women"), uri("各國代購", "https://myship.7-11.com.tw/general/detail/GM2612030629671"), msg("圖片詢價"), msg("聯絡客服")];
+  const base = [uri("IP批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/shop"), uri("女裝批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/women"), uri("各國代購", "https://shiny-mud-319f.ojason90816-a70.workers.dev/daigou"), msg("圖片詢價"), msg("聯絡客服")];
   const auth = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
   try {
     const id = await createMenu(env, RICHMENU_IMG, "ZOARE v3", [...base, msg("訂單查詢")]);
