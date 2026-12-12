@@ -593,6 +593,7 @@ function edit(p){
    $("#va").onclick=function(){sync();f.variants.push({name:"",limit:0});paint()};
    $("#v7").onclick=function(){var n=+prompt("要建立幾款？（會產生「第 1 款…第 N 款」，建立後可改名）","7");if(!n)return;sync();var lm=+prompt("每款每人限購幾件？（0＝不限）","1")||0;f.variants=[];for(var i=1;i<=n&&i<=60;i++)f.variants.push({name:"第 "+i+" 款",limit:lm});paint()};
    $("#e_url").onkeydown=function(e){if(e.key==="Enter"&&this.value.trim()){sync();f.imgs.push(this.value.trim());paint()}};
+   $("#e_sale").onchange=function(){var v=this.value,c=$("#e_close");if(!v||!c)return;var d=new Date(v.slice(0,10)+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-1);var auto=d.toISOString().slice(0,10)+"T23:59";if(!c.value||c.value===f._autoClose){c.value=auto;f.closeAt=auto}f._autoClose=auto;toast("已帶入結單日："+auto.replace("T"," ")+"（可再修改）")};
    $("#e_file").onchange=function(){sync();var fs=[].slice.call(this.files),n=0;fs.forEach(function(file){shrink(file).then(function(d){return api("img",{data:d})}).then(function(r){if(r.ok)f.imgs.push(r.url);else toast(r.error||"上傳失敗");if(++n===fs.length)paint()})})};
    $("#tpl").onclick=function(){sync();f.rules=rulesTpl(f);paint()};
    $("#save").onclick=function(){sync();if(!f.rules)f.rules=rulesTpl(f);api("product",f).then(function(r){if(!r.ok){toast(r.error||"儲存失敗");return}toast("已儲存");$("#sh").classList.remove("on");load()})};
