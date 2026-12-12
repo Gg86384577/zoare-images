@@ -9,13 +9,21 @@ const MARKUP = 1.03 * 1.15; // 台銀現金賣出 × 1.03 × 1.15
 const FALLBACK_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/logo_dark.png";
 const STATUSES = ["待付款", "已回報匯款", "待確認", "已付款", "已採購", "沒搶到-待退款", "已退款", "已到貨-待收運費", "已出貨", "已取消"];
 const DEAD = ["已取消", "已退款", "沒搶到-待退款"]; // 這些狀態不佔限購名額
-const FEE_LINES = [
-  "現在只先收「代購費」（商品代購價），之後才會另外收運費。",
+const SHIP_LINES = [
   "國際運費每公斤 NT$300：未滿 1 公斤以 1 公斤計；總重未滿 5 公斤，另加 NT$100。",
   "賣貨便運費 NT$60。",
-  "運費等商品到貨、秤重後，我們會在 LINE 通知您金額，再請您補款。",
+  "運費到貨秤重後另外通知（二補），再請您補款。",
   "例：總重 0.3 公斤 → 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460。",
 ];
+const FEE_LINES = ["每個商品頁會寫明這裡收的是「代購費」還是「商品款」。", ...SHIP_LINES];
+// 下單方式：self＝客人自己下單（只收代購費，付款後傳資源包）；buy＝我們代買（收全款）
+const SELF_RATE = 0.15 * 1.03;
+const hasLimit = (p) => (p.totalLimit > 0) || (p.variants || []).some((v) => v.limit > 0);
+const modeOf = (p) => (p && (p.mode === "self" || p.mode === "buy") ? p.mode : p && hasLimit(p) ? "self" : "buy");
+const feeNameOf = (m) => (m === "self" ? "代購費" : "商品款");
+const feeLines = (m) => [m === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。", ...SHIP_LINES];
+const modeNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費到貨秤重後另外通知（二補）。" : "我們幫您代買，這裡收商品款。運費到貨秤重後另外通知（二補）。");
+const afterNote = (m) => (m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。" : "運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。");
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nowTW = () => new Date(Date.now() + 8 * 3600e3);
@@ -81,7 +89,7 @@ async function rates(env, force = false) {
   };
   return { JPY: pick("JPY"), KRW: pick("KRW"), at: cfg.at || "", err: cfg.err || "", manual: cfg.manual || {} };
 }
-const unitPrice = (price, rate) => (rate > 0 && price > 0 ? Math.ceil(price * rate * MARKUP - 1e-9) : 0);
+const unitPrice = (price, rate, mode) => (rate > 0 && price > 0 ? (mode === "self" ? Math.round(price * rate * SELF_RATE + 1e-9) : Math.ceil(price * rate * MARKUP - 1e-9)) : 0);
 
 // ---------- 商品 ----------
 const pk = (id) => "dg:p:" + id;
@@ -89,28 +97,42 @@ const newId = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; 
 function rulesTemplate(p) {
   const L = [];
   if (p.saleAt) L.push(`開賣日：${fmtMD(p.saleAt)}。`);
-  L.push("這是代購登記：結單前先登記並付代購費，開賣時由我們代為搶購。");
+  const self = modeOf(p) === "self";
+  if (self) { L.push("這裡只收「代購費」，不含商品款：商品請您在開賣時自己到官方網站下單。"); L.push("付款、對帳完成後，官方 LINE 會自動傳「資源包」給您（含下單網址、開賣時間、限購與轉運地址說明）。"); }
+  else L.push("這是代購登記：結單前先登記並付商品款，開賣時由我們代為搶購。");
   if (p.closeAt) L.push(`結單日：${fmtMD(p.closeAt)}，時間到會自動關閉登記。`);
   const lim = (p.variants || []).filter((v) => v.limit > 0);
   if (p.totalLimit > 0) L.push(`限購：每人最多 ${p.totalLimit} 件。`);
   else if (lim.length && lim.length === (p.variants || []).length && new Set(lim.map((v) => v.limit)).size === 1) L.push(`限購：每款每人限購 ${lim[0].limit} 件。`);
   else if (lim.length) L.push("限購：" + lim.map((v) => `${v.name}每人限 ${v.limit} 件`).join("、") + "。");
-  L.push("沒搶到：代購費全額退款。");
-  L.push("買到後：不退不換，請確認款式與數量再送出。");
+  if (self) L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");
+  else { L.push("沒搶到：已付款項全額退款。"); L.push("買到後：不退不換，請確認款式與數量再送出。"); }
   L.push(`出貨時間：${p.ship || "商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"}`);
   L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");
   return L.join("\n");
 }
 const SEED = [
   { id: "CHIK01", name: "ちいかわぽけっと 白雪姫なマスコット", ip: "吉伊卡哇", cur: "JPY", price: 2200, imgs: ["https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_8.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_1.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_2.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_3.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_4.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_5.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_6.jpg","https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_chik01_7.jpg"],
-    variants: ["ちいかわ／吉伊卡哇","ハチワレ／小八貓","うさぎ／烏薩奇","モモンガ／小桃","くりまんじゅう／栗子饅頭","ラッコ／海獺","シーサー／獅薩"].map((n) => ({ name: n, limit: 1 })), totalLimit: 0,
+    variants: ["ちいかわ／吉伊卡哇","ハチワレ／小八貓","うさぎ／烏薩奇","モモンガ／小桃","くりまんじゅう／栗子饅頭","ラッコ／海獺","シーサー／獅薩"].map((n) => ({ name: n, limit: 1 })), totalLimit: 0, mode: "self", pack: "【ちいかわぽけっと 白雪姫なマスコット｜資源包】\n📌 商品：ちいかわぽけっと 白雪姫なマスコット（全 7 種，各 ¥2,200 含稅）\n📌 款式：ちいかわ／ハチワレ／うさぎ／モモンガ／くりまんじゅう／ラッコ／シーサー\n📌 開賣時間：12/19（六）11:00（請以官方公告為準）\n📌 下單網址（官方商品網上商店「ちいかわぽけっとグッズストア」）：https://chiikawa-pocket-goods-store.com/\n📌 官方公告頁：https://chiikawa-info.jp/p26/chiikawa_pocket052612/\n📌 限購：每次結帳每款限 1 個（官方規定）\n📌 轉運地址（收件資料）：付款後由客服提供\n📌 運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）",
     saleAt: "2026-12-19T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-18T23:59", ship: "", src: "" },
   { id: "CHIK02", name: "ちいかわマーケット 福の神なくりまんじゅう・おかめ", ip: "吉伊卡哇", cur: "JPY", price: 3080, imgs: ["https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_1.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_2.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_3.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_4.jpg?v=1796087867"],
-    variants: [{ name: "福の神なくりまんじゅう・おかめ", limit: 0 }], totalLimit: 0,
+    variants: [{ name: "福の神なくりまんじゅう・おかめ", limit: 1 }], totalLimit: 0, mode: "self", pack: "【ちいかわマーケット マスコットセット（福の神なくりまんじゅう・おかめ）｜資源包】\n📌 商品：マスコットセット（福の神なくりまんじゅう・おかめ）¥3,080 含稅\n📌 開賣時間：12/18（五）11:00（請以官方公告為準）\n📌 下單網址（ちいかわマーケット官方商品頁）：https://chiikawamarket.jp/products/4571609413806\n📌 限購：每次結帳限購 1 個（官方規定）\n📌 轉運地址（收件資料）：付款後由客服提供\n📌 運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）",
     saleAt: "2026-12-18T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-17T23:59", ship: "", src: "" },
 ];
 async function ensureSeed(env) {
   if (await env.SESSIONS.get("dg:seeded")) {
+    if (!(await env.SESSIONS.get("dg:fix3"))) {
+      for (const id of ["CHIK01", "CHIK02"]) {
+        const r = await env.SESSIONS.get(pk(id)), sd = SEED.find((x) => x.id === id);
+        if (!r || !sd) continue;
+        const p = JSON.parse(r);
+        p.mode = "self"; p.pack = sd.pack;
+        if (id === "CHIK02") p.variants = sd.variants;
+        p.rules = rulesTemplate(p);
+        await env.SESSIONS.put(pk(id), JSON.stringify(p));
+      }
+      await env.SESSIONS.put("dg:fix3", "1");
+    }
     if (!(await env.SESSIONS.get("dg:fix2"))) {
       const r1 = await env.SESSIONS.get(pk("CHIK01")), s1 = SEED.find((x) => x.id === "CHIK01");
       if (r1 && s1) { const p = JSON.parse(r1); if (!(p.imgs || []).length) p.imgs = s1.imgs; if (p.name === "ちいかわぽけっと 白雪姫マスコット") p.name = s1.name; if ((p.variants || []).length === 7 && p.variants.every((v) => /^第 \d 款$/.test(v.name))) p.variants.forEach((v, i) => { v.name = s1.variants[i].name; }); await env.SESSIONS.put(pk("CHIK01"), JSON.stringify(p)); }
@@ -133,7 +155,7 @@ async function allProducts(env) {
   const raw = await Promise.all(idx.map((id) => env.SESSIONS.get(pk(id))));
   return raw.map((r) => JSON.parse(r || "null")).filter(Boolean);
 }
-const rulesVer = (p) => hash(p.rules + "|" + p.closeAt + "|" + p.price + "|" + (p.variants || []).map((v) => v.name + v.limit).join(","));
+const rulesVer = (p) => hash(modeOf(p) + "|" + p.rules + "|" + p.closeAt + "|" + p.price + "|" + (p.variants || []).map((v) => v.name + v.limit).join(","));
 function stateOf(p, now) {
   if (p.off) return "off";
   if (p.publishAt && now < parseT(p.publishAt)) return "soon";
@@ -142,8 +164,8 @@ function stateOf(p, now) {
 }
 const imgUrl = (u) => (/^https?:/.test(u) ? u : SHOP_BASE + u);
 function pub(p, R, now) {
-  const r = (R[p.cur] || {}).v || 0, unit = unitPrice(p.price, r);
-  return { id: p.id, name: p.name, ip: p.ip || "", unit, imgs: (p.imgs || []).filter(Boolean), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
+  const r = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, r, mode);
+  return { mode, feeName: feeNameOf(mode), fees: feeLines(mode), modeNote: modeNote(mode), id: p.id, name: p.name, ip: p.ip || "", unit, imgs: (p.imgs || []).filter(Boolean), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
     closeMs: parseT(p.closeAt), publishMs: parseT(p.publishAt), state: stateOf(p, now), totalLimit: p.totalLimit || 0, ship: p.ship || "",
     variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0 })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
 }
@@ -161,7 +183,7 @@ function countsFor(orders, pid) {
 }
 async function payText(env, pay) { return (await env.SESSIONS.get(pay === "LINE Pay" ? "linepay" : "bank")) || ""; }
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
-const orderBody = (o) => `訂單編號：${o.id}\n商品：${o.pname}\n` + o.lines.map((l) => `・${l.vn} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n") + `\n\n代購費合計 NT$${o.total.toLocaleString()}（${o.qty} 件）\n付款方式：${o.form.pay}`;
+const orderBody = (o) => `訂單編號：${o.id}\n商品：${o.pname}\n` + o.lines.map((l) => `・${l.vn} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n") + `\n\n${o.feeName || "代購費"}合計 NT$${o.total.toLocaleString()}（${o.qty} 件）\n付款方式：${o.form.pay}`;
 
 async function createOrder(request, env, ctx, deps) {
   let b; try { b = await request.json(); } catch (e) { return J({ ok: false, error: "資料格式錯誤" }, 400); }
@@ -174,7 +196,7 @@ async function createOrder(request, env, ctx, deps) {
   if (st === "closed") return J({ ok: false, error: "這個商品已經結單了" }, 400);
   if (st !== "open") return J({ ok: false, error: "這個商品目前不開放登記" }, 400);
   if (b.agree !== true || b.rv !== rulesVer(p)) return J({ ok: false, error: "注意事項剛更新或尚未同意，請重新閱讀並勾選「我已閱讀並同意」", reload: true }, 400);
-  const R = await rates(env), rate = (R[p.cur] || {}).v || 0, unit = unitPrice(p.price, rate);
+  const R = await rates(env), rate = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, rate, mode);
   if (!unit) return J({ ok: false, error: "匯率更新中，暫時無法下單，請稍後再試或在 LINE 告訴我們" }, 503);
   const mine = await myOrders(env, uid, 50), cnt = countsFor(mine, p.id), lines = [];
   let add = 0;
@@ -192,7 +214,7 @@ async function createOrder(request, env, ctx, deps) {
   const d = nowTW(), id = "ZD" + d.toISOString().slice(2, 10).replace(/-/g, "") + Math.random().toString(36).slice(2, 6).toUpperCase();
   const total = lines.reduce((a, l) => a + l.sub, 0), qty = lines.reduce((a, l) => a + l.q, 0);
   const lineName = (deps.displayName && (await deps.displayName(env, uid))) || "";
-  const order = { id, uid, lineName, tier: "none", plat: "daigou", pid: p.id, pname: p.name, cur: p.cur, rate, lines, total, qty, form, notes: [], status: "待付款", at: stamp(), agreedAt: stamp(), rv: rulesVer(p), saleAt: p.saleAt || "", closeAt: p.closeAt || "" };
+  const order = { id, uid, lineName, tier: "none", plat: "daigou", mode, feeName: feeNameOf(mode), pid: p.id, pname: p.name, cur: p.cur, rate, lines, total, qty, form, notes: [], status: "待付款", at: stamp(), agreedAt: stamp(), rv: rulesVer(p), saleAt: p.saleAt || "", closeAt: p.closeAt || "" };
   await env.SESSIONS.put("o:" + id, JSON.stringify(order), { expirationTtl: 400 * 86400 });
   const ids = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]"); ids.unshift(id); await env.SESSIONS.put("dgu:" + uid, JSON.stringify(ids.slice(0, 60)));
   const all = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]"); all.unshift(id); await env.SESSIONS.put("dg:orders", JSON.stringify(all.slice(0, 3000)));
@@ -200,14 +222,35 @@ async function createOrder(request, env, ctx, deps) {
   ctx.waitUntil((async () => {
     try {
       await deps.lineApi(env, "/v2/bot/message/push", { to: uid, messages: [{ type: "text", text:
-        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ 現在只收代購費；國際運費（每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100）和賣貨便運費 NT$60，等到貨秤重後另外通知。\n\n` +
+        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100；賣貨便運費 NT$60）到貨秤重後另外通知（二補）。\n\n` +
         (bank ? `💳 ${form.pay === "LINE Pay" ? "LINE Pay 付款資料" : "轉帳資料"}：\n${bank}\n\n${payHow(form.pay)}，系統會自動幫您對帳喔～` : "我們確認後會再傳付款資料給您～") }] });
       const owner = await env.SESSIONS.get("owner");
       if (owner) await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text:
-        `🛍 代購新訂單！\n客人：${lineName}\n${orderBody(order)}\n\n收件人：${form.name}　${form.phone}\n取貨門市：${form.addr}${form.note ? "\n備註：" + form.note : ""}` }] });
+        `🛍 代購新訂單（${mode === "self" ? "客人自己下單｜付款後傳資源包" : "我們代買"}）\n客人：${lineName}\n${orderBody(order)}\n\n收件人：${form.name}　${form.phone}\n取貨門市：${form.addr}${form.note ? "\n備註：" + form.note : ""}` }] });
     } catch (e) { console.log("daigou notify failed", e); }
   })());
-  return J({ ok: true, id, total, qty, pay: form.pay, bank, how: payHow(form.pay) });
+  return J({ ok: true, id, total, qty, pay: form.pay, bank, how: payHow(form.pay) + (mode === "self" ? "，對帳完成後會自動傳資源包給您" : ""), feeName: order.feeName, after: afterNote(mode) });
+}
+
+// ---------- 資源包 ----------
+async function sendPack(env, deps, o) {
+  const p = JSON.parse((await env.SESSIONS.get(pk(o.pid))) || "null"), pack = p && String(p.pack || "").trim();
+  if (!pack) {
+    const owner = await env.SESSIONS.get("owner");
+    if (owner) await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text: `⚠️ 代購訂單 ${o.id} 已付款，但「${o.pname}」還沒填資源包內容，請到代購後台補上後，在訂單按「儲存並通知客人」補傳。` }] });
+    return false;
+  }
+  await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的資源包\n訂單 ${o.id}\n\n${pack}`.slice(0, 4900) }] });
+  o.packSent = stamp(); await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 400 * 86400 });
+  return true;
+}
+// 自動對帳成功後由 shop.js 呼叫：回傳要回給客人的文字
+export async function dgAfterPaid(env, deps, o) {
+  if (!o || o.plat !== "daigou") return "";
+  const fn = o.feeName || "代購費", amt = `NT$${o.total.toLocaleString()}`, SH = "運費到貨秤重後另外通知（二補）。";
+  if (o.mode !== "self") return `✅ 付款確認成功！謝謝您🙏\n訂單 ${o.id}　${fn} ${amt}\n開賣後我們會代為搶購，結果會在 LINE 通知您。\n${SH}`;
+  let ok = false; try { ok = o.packSent ? true : await sendPack(env, deps, o); } catch (e) { console.log("sendPack failed", e); }
+  return `✅ 付款確認成功！謝謝您🙏\n訂單 ${o.id}　代購費 ${amt}\n${ok ? "資源包已傳給您（下一則訊息），商品請自己在官網下單。" : "資源包我們會盡快傳給您。"}\n${SH}`;
 }
 
 // ---------- 路由 ----------
@@ -238,7 +281,7 @@ export async function handleDaigou(request, env, ctx, deps) {
     const uid = await verifyToken(env, url.searchParams.get("t"));
     if (!uid) return J({ ok: false, error: "請先用 LINE 登入" }, 401);
     const list = await myOrders(env, uid, 30);
-    return J({ ok: true, orders: list.map((o) => ({ id: o.id, at: o.at, status: o.status, pname: o.pname, total: o.total, qty: o.qty, pay: o.form.pay, paid5: o.paid5 || "", track: o.track || "", lines: o.lines.map((l) => ({ n: l.vn, q: l.q, sub: l.sub })) })) });
+    return J({ ok: true, orders: list.map((o) => ({ id: o.id, at: o.at, status: o.status, pname: o.pname, mode: o.mode || "buy", feeName: o.feeName || "代購費", total: o.total, qty: o.qty, pay: o.form.pay, paid5: o.paid5 || "", track: o.track || "", lines: o.lines.map((l) => ({ n: l.vn, q: l.q, sub: l.sub })) })) });
   }
   if (p === "/daigou/api/order" && request.method === "POST") return createOrder(request, env, ctx, deps);
   // 後台
@@ -255,7 +298,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
   if (op === "data") {
     const R = await rates(env), products = await allProducts(env), ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]").slice(0, 600);
     const orders = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((r) => JSON.parse(r || "null")).filter(Boolean);
-    return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, unit: unitPrice(x.price, (R[x.cur] || {}).v || 0), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
+    return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, mode: modeOf(x), unit: unitPrice(x.price, (R[x.cur] || {}).v || 0, modeOf(x)), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
   }
   if (op === "product") {
     const x = body, id = /^[A-Z0-9]{6}$/.test(String(x.id || "").toUpperCase()) ? String(x.id).toUpperCase() : newId();
@@ -265,8 +308,9 @@ async function adminApi(request, env, ctx, deps, url, op) {
       imgs: (x.imgs || []).map((u) => String(u).trim()).filter((u) => /^(https?:\/\/|\/daigou\/img\/)/.test(u)).slice(0, 8),
       variants: (x.variants || []).map((v) => ({ name: String(v.name || "").trim().slice(0, 40), limit: num(v.limit) })).filter((v) => v.name).slice(0, 60),
       totalLimit: num(x.totalLimit), saleAt: tm(x.saleAt), publishAt: tm(x.publishAt), closeAt: tm(x.closeAt), ship: String(x.ship || "").trim().slice(0, 200),
-      src: String(x.src || "").trim().slice(0, 300), rules: String(x.rules || "").trim().slice(0, 3000), off: !!x.off, created: (old && old.created) || stamp() };
+      mode: x.mode === "self" || x.mode === "buy" ? x.mode : "", pack: String(x.pack || "").trim().slice(0, 4000), src: String(x.src || "").trim().slice(0, 300), rules: String(x.rules || "").trim().slice(0, 3000), off: !!x.off, created: (old && old.created) || stamp() };
     if (!prod.name || !(prod.price > 0) || !prod.variants.length) return J({ ok: false, error: "請填商品名稱、原幣價格，至少一個規格" }, 400);
+    if (!prod.mode) prod.mode = hasLimit(prod) ? "self" : "buy";
     if (!prod.rules) prod.rules = rulesTemplate(prod);
     await env.SESSIONS.put(pk(id), JSON.stringify(prod));
     const idx = JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]");
@@ -305,13 +349,15 @@ async function adminApi(request, env, ctx, deps, url, op) {
     await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 400 * 86400 });
     let sent = false;
     if (body.notify) {
-      const msg = { "已付款": `✅ 已確認收到代購費\n訂單 ${o.id}　NT$${o.total.toLocaleString()}\n開賣後我們會代為搶購，結果會在 LINE 通知您🙏`,
+      const self = o.mode === "self", fn = o.feeName || "代購費", SH = "運費到貨秤重後另外通知（二補）。";
+      const msg = { "已付款": self ? `✅ 已確認收到代購費\n訂單 ${o.id}　NT$${o.total.toLocaleString()}\n資源包會一併傳給您，商品請自己在官網下單。\n${SH}` : `✅ 已確認收到${fn}\n訂單 ${o.id}　NT$${o.total.toLocaleString()}\n開賣後我們會代為搶購，結果會在 LINE 通知您🙏\n${SH}`,
         "已採購": `🎉 搶購成功！\n訂單 ${o.id}\n${o.pname}\n商品到貨並秤重後，會再通知您國際運費與賣貨便運費。`,
         "沒搶到-待退款": `很抱歉，這次沒有搶到😢\n訂單 ${o.id}　代購費 NT$${o.total.toLocaleString()} 會全額退款，我們會盡快處理並通知您。`,
         "已退款": `💸 訂單 ${o.id} 的代購費 NT$${o.total.toLocaleString()} 已全額退款，請查收🙏`,
         "已到貨-待收運費": `📦 商品已到貨並秤重\n訂單 ${o.id}\n${o.fee || "運費金額我們會在這裡通知您"}\n（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100；賣貨便運費 NT$60）`,
         "已出貨": `🚚 已出貨（7-11 賣貨便）\n訂單 ${o.id}${o.track ? "\n物流單號：" + o.track : ""}` }[o.status];
       if (msg && o.status !== before) { await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: msg }] }); sent = true; }
+      if (o.status === "已付款" && o.mode === "self" && !o.packSent) { if (await sendPack(env, deps, o)) sent = true; }
     }
     return J({ ok: true, sent, order: o });
   }
@@ -319,7 +365,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
     const pid = url.searchParams.get("pid") || "", ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]");
     const orders = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((r) => JSON.parse(r || "null")).filter((o) => o && (!pid || o.pid === pid));
     const q = (s) => '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"';
-    const rows = [["訂單編號", "下單時間", "LINE名稱", "商品", "規格", "數量", "代購費小計", "訂單合計", "收件人", "電話", "取貨門市", "付款方式", "狀態", "後五碼", "物流單號", "備註"]];
+    const rows = [["訂單編號", "下單時間", "LINE名稱", "商品", "規格", "數量", "金額小計", "訂單合計", "收件人", "電話", "取貨門市", "付款方式", "狀態", "後五碼", "物流單號", "備註"]];
     for (const o of orders) for (const l of o.lines) rows.push([o.id, o.at, o.lineName, o.pname, l.vn, l.q, l.sub, o.total, o.form.name, o.form.phone, o.form.addr, o.form.pay, o.status, o.paid5 || "", o.track || "", [o.form.note, o.memo].filter(Boolean).join(" / ")]);
     return new Response("\ufeff" + rows.map((r) => r.map(q).join(",")).join("\r\n"), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="daigou-${pid || "all"}-${stamp().slice(0, 10)}.csv"` } });
   }
@@ -328,14 +374,14 @@ async function adminApi(request, env, ctx, deps, url, op) {
 
 // ---------- 客人頁 ----------
 async function customerPage(env, pid) {
-  let title = "ZOARÉ 日韓代購", desc = "日本・韓國商品代購登記，先下單登記，只先收代購費。", img = FALLBACK_IMG, canon = SHOP_BASE + "/daigou";
+  let title = "ZOARÉ 日韓代購", desc = "日本・韓國商品代購登記，先下單登記，運費到貨秤重後另外通知（二補）.", img = FALLBACK_IMG, canon = SHOP_BASE + "/daigou";
   if (pid) {
     await ensureSeed(env);
     const p = JSON.parse((await env.SESSIONS.get(pk(pid))) || "null");
     if (p && !p.off) {
-      const R = await rates(env), u = unitPrice(p.price, (R[p.cur] || {}).v || 0);
+      const R = await rates(env), pm = modeOf(p), u = unitPrice(p.price, (R[p.cur] || {}).v || 0, pm);
       title = p.name + "｜ZOARÉ 日韓代購";
-      desc = `${u ? "代購費 NT$" + u.toLocaleString() + "｜" : ""}${p.closeAt ? "結單 " + fmtMD(p.closeAt) + "｜" : ""}先登記、只先收代購費`;
+      desc = `${u ? feeNameOf(pm) + " NT$" + u.toLocaleString() + "｜" : ""}${p.closeAt ? "結單 " + fmtMD(p.closeAt) + "｜" : ""}${pm === "self" ? "只收代購費，商品自己在官網下單，付款後傳資源包" : "先登記，運費到貨後另外通知"}`;
       if (p.imgs && p.imgs[0]) img = imgUrl(p.imgs[0]);
       canon = SHOP_BASE + "/daigou/p/" + p.id;
     }
@@ -360,7 +406,7 @@ header .zoare-cat-logo{width:auto!important;height:34px!important}
 .ph{aspect-ratio:1;background:#f6f6f7;display:flex;align-items:center;justify-content:center;position:relative;color:#9a9da3;font-size:13px}.ph img{width:100%;height:100%;object-fit:contain}
 .pz{position:absolute;left:8px;top:8px;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;color:#fff;background:var(--pre)}.pz.cl{background:#6b6f75}
 .bd{padding:8px 10px 12px;display:flex;flex-direction:column;gap:3px;flex:1}.bn{font-size:11px;color:var(--sub)}.nm{font-size:13px;font-weight:600;line-height:1.35}
-.cd{font-size:12px;color:var(--red);font-weight:700}.pr{margin-top:auto;padding-top:4px;font-size:18px;font-weight:800}
+.cd{font-size:12px;color:var(--red);font-weight:700}.pr{margin-top:auto;padding-top:4px;font-size:18px;font-weight:800}.pr .pl{font-size:11px;font-weight:400;color:#5d6167;margin-left:6px}.modebox{background:#f3f1ec;border-radius:10px;padding:9px 12px;margin-top:10px;font-size:13.5px;line-height:1.55}
 .empty{padding:40px 16px;text-align:center;color:var(--sub);font-size:14px}
 .back{border:0;background:none;font-size:15px;padding:12px 16px;min-height:44px;color:var(--ink)}
 .dh{background:#fff}.dh .hero2{aspect-ratio:1;max-height:52vh;background:#f6f6f7;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.dh .hero2::-webkit-scrollbar{display:none}
@@ -418,12 +464,12 @@ function load(){return api("/daigou/api/products?t="+encodeURIComponent(T)+(PID0
 })}
 function login(){try{if(S.cur)localStorage.setItem("dg_cart",JSON.stringify({pid:S.cur.id,qty:S.qty}))}catch(e){}location.href="/shop/login?g=DG"+(S.cur?S.cur.id:"")}
 function findP(id){for(var i=0;i<S.list.length;i++)if(S.list[i].id===id)return S.list[i];return S.one&&S.one.id===id?S.one:null}
-function feeBox(){return '<div class="fee"><b>費用說明</b><ul>'+FEES.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"}
+function feeBox(p){return '<div class="fee"><b>費用說明</b><ul>'+((p&&p.fees)||FEES).map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"}
 function home(){
   S.cur=null;$("#bar").hidden=true;document.title="ZOARÉ 日韓代購";
-  var h='<div class="hero"><div class="k">JAPAN · KOREA BUYING SERVICE</div><h1>日韓代購・先登記下單</h1><p>選好商品先登記，只先收代購費。沒搶到全額退款。</p></div>'+feeBox();
+  var h='<div class="hero"><div class="k">JAPAN · KOREA BUYING SERVICE</div><h1>日韓代購・先登記下單</h1><p>選好商品先登記。每個商品會寫明收的是代購費或商品款；運費到貨秤重後另外通知（二補）。</p></div>'+feeBox();
   if(!S.list.length)h+='<div class="empty">目前沒有開放登記的商品<br>新品會在 LINE 公告，請稍後再來看看</div>';
-  else h+='<div class="grid">'+S.list.map(function(p){var cl=closed(p);return '<button class="card" data-id="'+p.id+'"><div class="ph">'+(p.imgs[0]?'<img src="'+esc(p.imgs[0])+'" alt="">':"商品圖準備中")+'<span class="pz'+(cl?" cl":"")+'">'+(cl?"已結單":"預購")+'</span></div><div class="bd"><div class="bn">'+esc(p.ip)+'</div><div class="nm">'+esc(p.name)+'</div><div class="cd" data-cd="'+p.closeMs+'"></div><div class="pr">'+(p.unit?money(p.unit):"匯率更新中")+'</div></div></button>'}).join("")+"</div>";
+  else h+='<div class="grid">'+S.list.map(function(p){var cl=closed(p);return '<button class="card" data-id="'+p.id+'"><div class="ph">'+(p.imgs[0]?'<img src="'+esc(p.imgs[0])+'" alt="">':"商品圖準備中")+'<span class="pz'+(cl?" cl":"")+'">'+(cl?"已結單":"預購")+'</span></div><div class="bd"><div class="bn">'+esc(p.ip)+'</div><div class="nm">'+esc(p.name)+'</div><div class="cd" data-cd="'+p.closeMs+'"></div><div class="pr">'+(p.unit?money(p.unit):"匯率更新中")+'<small class="pl">'+esc(p.feeName)+'</small></div></div></button>'}).join("")+"</div>";
   $("#main").innerHTML=h;
   [].forEach.call(document.querySelectorAll(".card"),function(c){c.onclick=function(){open(c.dataset.id,true)}});
   tick();
@@ -432,12 +478,12 @@ function open(id,push){
   var p=findP(id);if(!p){home();return}
   if(S.cur&&S.cur.id!==id)S.qty={};S.cur=p;if(push)history.pushState({p:id},"","/daigou/p/"+id);window.scrollTo(0,0);document.title=p.name+"｜ZOARÉ 日韓代購";
   var cl=closed(p),soon=p.state==="soon"||(p.publishMs&&now()<p.publishMs),cnt=(S.counts[id]||{c:{},tot:0});
-  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2">'+(p.imgs.length?p.imgs.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(p.unit?money(p.unit):"匯率更新中")+'<small>代購費／件</small></div>'
+  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2">'+(p.imgs.length?p.imgs.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(p.unit?money(p.unit):"匯率更新中")+'<small>'+esc(p.feeName)+'／件</small></div>'
    +'<div class="meta">'+(p.saleAt?'<div><b>開賣日</b>'+fmt(tms(p.saleAt))+'</div>':"")+(p.closeAt?'<div><b>結單日</b>'+fmt(p.closeMs)+'</div>':"")+'</div>'
-   +(soon?'<div class="cdb">尚未開放登記，上架時間 '+fmt(p.publishMs)+'</div>':'<div class="cdb'+(cl?" cl":"")+'" data-cd="'+p.closeMs+'" data-lead="距離結單 "></div>')+"</div></div>";
+   +(soon?'<div class="cdb">尚未開放登記，上架時間 '+fmt(p.publishMs)+'</div>':'<div class="cdb'+(cl?" cl":"")+'" data-cd="'+p.closeMs+'" data-lead="距離結單 "></div>')+'<div class="modebox">'+esc(p.modeNote)+'</div></div></div>';
   h+='<div class="sec"><h3>選擇款式與數量</h3>'+p.variants.map(function(v){var have=(cnt.c[v.i]||0),max=v.limit?Math.max(0,v.limit-have):99;
    return '<div class="vr"><div><div class="n">'+esc(v.n)+'</div><div class="l">'+(v.limit?"每人限購 "+v.limit+" 件":"")+(have?"　已登記 "+have+" 件":"")+'</div></div>'+((cl||soon)?"":(max<=0?'<span class="l">已達限購</span>':'<div class="qty"><button data-v="'+v.i+'" data-d="-1" aria-label="減少">−</button><span id="q'+v.i+'">'+(S.qty[v.i]||0)+'</span><button data-v="'+v.i+'" data-d="1" data-max="'+max+'" aria-label="增加">＋</button></div>'))+'</div>'}).join("")+(p.totalLimit?'<div class="l" style="margin-top:6px;font-size:12px;color:#5d6167">這個商品每人最多 '+p.totalLimit+' 件</div>':"")+"</div>";
-  h+='<div class="sec"><h3>注意事項</h3><ul>'+p.rules.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"+feeBox();
+  h+='<div class="sec"><h3>注意事項</h3><ul>'+p.rules.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"+feeBox(p);
   $("#main").innerHTML=h;
   var bk=$("#bk");if(bk)bk.onclick=function(){history.back()};
   [].forEach.call(document.querySelectorAll(".qty button"),function(b){b.onclick=function(){var i=+b.dataset.v,d=+b.dataset.d,m=+(document.querySelector('.qty button[data-d="1"][data-v="'+i+'"]').dataset.max),q=Math.min(m,Math.max(0,(S.qty[i]||0)+d));
@@ -447,7 +493,7 @@ function open(id,push){
   $("#bar").hidden=!!(cl||soon);bar();tick();
 }
 function totals(){var p=S.cur,q=0;for(var k in S.qty)q+=S.qty[k]||0;return {q:q,t:q*(p.unit||0)}}
-function bar(){var t=totals();$("#sum").innerHTML=t.q?"共 "+t.q+" 件　代購費 <b>"+money(t.t)+"</b>":"請先選擇款式與數量";$("#go").disabled=!t.q}
+function bar(){var t=totals();$("#sum").innerHTML=t.q?"共 "+t.q+" 件　"+S.cur.feeName+" <b>"+money(t.t)+"</b>":"請先選擇款式與數量";$("#go").disabled=!t.q}
 function tick(){clearInterval(tmr);var f=function(){[].forEach.call(document.querySelectorAll("[data-cd]"),function(e){var ms=+e.dataset.cd;if(!ms){e.textContent="";return}var left=ms-now(),lead=e.dataset.lead||"結單倒數 ";
   if(left<=0){e.textContent="已結單";if(e.classList.contains("cdb")&&S.cur&&!document.body.dataset.cl){document.body.dataset.cl=1;open(S.cur.id,false);document.body.dataset.cl=""}}else{e.textContent=lead+cdText(left);if(left<3600e3)e.style.color="#c62828"}})};f();tmr=setInterval(f,1000)}
 function sheet(h){$("#pn").innerHTML=h;$("#sh").classList.add("on")}
@@ -458,7 +504,7 @@ $("#go").onclick=function(){
   if(!T){if(confirm("要先用 LINE 登入才能登記下單，現在前往登入？"))login();return}
   var f={};try{f=JSON.parse(localStorage.getItem("dg_form")||"{}")}catch(e){}
   var t=totals();
-  sheet('<h2>填寫收件資料<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok" style="margin-top:0">'+esc(S.cur.name)+"<br>"+S.cur.variants.filter(function(v){return S.qty[v.i]}).map(function(v){return esc(v.n)+" ×"+S.qty[v.i]}).join("、")+'<br><b>代購費 '+money(t.t)+'</b>（運費到貨後另收）</div>'
+  sheet('<h2>填寫收件資料<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok" style="margin-top:0">'+esc(S.cur.name)+"<br>"+S.cur.variants.filter(function(v){return S.qty[v.i]}).map(function(v){return esc(v.n)+" ×"+S.qty[v.i]}).join("、")+'<br><b>'+esc(S.cur.feeName)+' '+money(t.t)+'</b>（運費到貨秤重後另外通知）'+(S.cur.mode==="self"?'<br><span style="color:#5d6167">只收代購費，商品請自己在官網下單，付款後會收到資源包。</span>':"")+'</div>'
   +'<label class="f">收件人<input id="fn" value="'+esc(f.name||S.name||"")+'" autocomplete="name"></label><label class="f">電話<input id="fp" type="tel" value="'+esc(f.phone||"")+'" autocomplete="tel"></label>'
   +'<label class="f">7-11 取貨門市（店名或店號）<input id="fa" value="'+esc(f.addr||"")+'" placeholder="例：7-11 台北信義門市"></label>'
   +'<div style="font-size:13px;color:#5d6167;margin-top:10px">付款方式</div><div class="pay"><label class="'+(f.pay==="LINE Pay"?"":"on")+'"><input type="radio" name="pay" value="轉帳" '+(f.pay==="LINE Pay"?"":"checked")+'>銀行轉帳</label><label class="'+(f.pay==="LINE Pay"?"on":"")+'"><input type="radio" name="pay" value="LINE Pay" '+(f.pay==="LINE Pay"?"checked":"")+'>LINE Pay</label></div>'
@@ -474,7 +520,7 @@ $("#go").onclick=function(){
 // 下單前注意事項視窗：勾選同意才能送出
 function rulesModal(fm){
   var p=S.cur;
-  sheet('<h2>下單前請先閱讀<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="rules"><h4>商品注意事項</h4><ul>'+p.rules.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+'</ul><h4>費用說明</h4><ul>'+FEES.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+'</ul></div>'
+  sheet('<h2>下單前請先閱讀<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="rules"><h4>商品注意事項</h4><ul>'+p.rules.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+'</ul><h4>費用說明</h4><ul>'+(p.fees||FEES).map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+'</ul></div>'
   +'<label class="agree"><input type="checkbox" id="ag"><span>我已閱讀並同意以上注意事項</span></label><button class="btn" id="sub" disabled>同意並送出訂單</button><button class="btn ghost" id="rb">返回修改</button>');
   $("#sx").onclick=shut;$("#rb").onclick=function(){$("#go").onclick()};
   $("#ag").onchange=function(){$("#sub").disabled=!this.checked};
@@ -484,7 +530,7 @@ function rulesModal(fm){
     api("/daigou/api/order",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({t:T,pid:p.id,items:items,form:fm,agree:$("#ag").checked,rv:p.rv})}).then(function(r){
       if(!r.ok){b.disabled=false;b.textContent="同意並送出訂單";if(r.login){login();return}toast(r.error||"送出失敗");if(r.reload)load().then(function(){open(p.id,false);shut()});return}
       S.qty={};try{localStorage.removeItem("dg_cart")}catch(e){}
-      sheet('<h2>登記完成 ✅<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok">訂單編號 <b>'+esc(r.id)+'</b><br>'+r.qty+' 件　代購費 <b>'+money(r.total)+'</b><br><span style="color:#5d6167">運費（國際運費＋賣貨便 NT$60）等到貨秤重後另外通知。</span>'+(r.bank?'<pre>'+(r.pay==="LINE Pay"?"💚 LINE Pay 付款資料":"🏦 轉帳資料")+"\n"+esc(r.bank)+"</pre>":"")+'<p style="margin-top:8px"><b>'+esc(r.how)+'</b>，系統會自動幫您對帳。</p></div><a class="btn" style="text-align:center;line-height:48px;text-decoration:none" href="https://line.me/R/oaMessage/'+OA+'/">回 LINE 傳後五碼和截圖</a><button class="btn ghost" id="sd">看我的訂單</button>');
+      sheet('<h2>登記完成 ✅<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok">訂單編號 <b>'+esc(r.id)+'</b><br>'+r.qty+' 件　'+esc(r.feeName)+' <b>'+money(r.total)+'</b><br><span style="color:#5d6167">'+esc(r.after)+'</span>'+(r.bank?'<pre>'+(r.pay==="LINE Pay"?"💚 LINE Pay 付款資料":"🏦 轉帳資料")+"\n"+esc(r.bank)+"</pre>":"")+'<p style="margin-top:8px"><b>'+esc(r.how)+'</b>，系統會自動幫您對帳。</p></div><a class="btn" style="text-align:center;line-height:48px;text-decoration:none" href="https://line.me/R/oaMessage/'+OA+'/">回 LINE 傳後五碼和截圖</a><button class="btn ghost" id="sd">看我的訂單</button>');
       $("#sx").onclick=function(){shut();load().then(function(){open(p.id,false)})};$("#sd").onclick=orders;
     }).catch(function(){b.disabled=false;b.textContent="同意並送出訂單";toast("網路不穩，請再試一次")})};
 }
@@ -493,7 +539,7 @@ function orders(){
   api("/daigou/api/orders?t="+encodeURIComponent(T)).then(function(r){
     if(!r.ok){toast(r.error||"請先登入");return}
     var cls=function(s){return /已付款|已採購|已出貨/.test(s)?"b":/取消|退款/.test(s)?"c":"a"};
-    sheet('<h2>我的代購訂單<button class="x" id="sx" aria-label="關閉">×</button></h2>'+(r.orders.length?r.orders.map(function(o){return '<div class="ord"><div class="hd"><span>'+esc(o.id)+'</span><span class="st '+cls(o.status)+'">'+esc(o.status)+'</span></div><div>'+esc(o.pname)+'</div><div style="color:#5d6167;font-size:12.5px">'+esc(o.at)+'｜'+esc(o.pay)+'</div><div style="margin-top:4px">'+o.lines.map(function(l){return esc(l.n)+" ×"+l.q}).join("、")+'</div><div style="margin-top:4px"><b>代購費 '+money(o.total)+'</b>'+(o.paid5?"　後五碼 "+esc(o.paid5):"")+(o.track?"　物流單號 "+esc(o.track):"")+'</div></div>'}).join(""):'<div class="empty">還沒有代購訂單</div>'));
+    sheet('<h2>我的代購訂單<button class="x" id="sx" aria-label="關閉">×</button></h2>'+(r.orders.length?r.orders.map(function(o){return '<div class="ord"><div class="hd"><span>'+esc(o.id)+'</span><span class="st '+cls(o.status)+'">'+esc(o.status)+'</span></div><div>'+esc(o.pname)+'</div><div style="color:#5d6167;font-size:12.5px">'+esc(o.at)+'｜'+esc(o.pay)+'</div><div style="margin-top:4px">'+o.lines.map(function(l){return esc(l.n)+" ×"+l.q}).join("、")+'</div><div style="margin-top:4px"><b>'+esc(o.feeName||"代購費")+' '+money(o.total)+'</b>'+(o.paid5?"　後五碼 "+esc(o.paid5):"")+(o.track?"　物流單號 "+esc(o.track):"")+'</div></div>'}).join(""):'<div class="empty">還沒有代購訂單</div>'));
     $("#sx").onclick=shut})}
 $("#hord").onclick=orders;
 window.onpopstate=function(e){shut();var m=location.pathname.match(/\/daigou\/p\/(\w+)/);if(m&&findP(m[1].toUpperCase()))open(m[1].toUpperCase(),false);else{PID0="";home()}};
@@ -552,25 +598,29 @@ function stats(pid){var m={};D.orders.forEach(function(o){if(o.pid!==pid||/取�
 function prods(){
   var h='<div class="row" style="margin-top:0"><button class="b" id="np">＋ 新增商品</button></div>';
   h+=D.products.map(function(p){var st=stats(p.id),n=D.orders.filter(function(o){return o.pid===p.id}).length,link=D.base+"/daigou/p/"+p.id;
-   return '<div class="card"><div class="hd"><h3>'+esc(p.name)+'</h3><span class="badge '+p.state+'">'+SN[p.state]+'</span></div><div class="sub">'+esc(p.ip)+'｜'+(p.cur==="KRW"?"₩":"¥")+Number(p.price).toLocaleString()+' → '+(p.unit?money(p.unit):"（沒有匯率）")+'｜'+p.variants.length+' 款</div><div class="sub">上架 '+fmt(p.publishAt)+'｜結單 '+fmt(p.closeAt)+'｜開賣 '+fmt(p.saleAt)+'｜'+n+' 張訂單</div>'
+   return '<div class="card"><div class="hd"><h3>'+esc(p.name)+'</h3><span class="badge '+p.state+'">'+SN[p.state]+'</span></div><div class="sub">'+esc(p.ip)+'｜'+(p.cur==="KRW"?"₩":"¥")+Number(p.price).toLocaleString()+' → '+(p.unit?money(p.unit):"（沒有匯率）")+'｜'+p.variants.length+' 款｜'+(p.mode==="self"?"客人自己下單":"我們代買")+'</div><div class="sub">上架 '+fmt(p.publishAt)+'｜結單 '+fmt(p.closeAt)+'｜開賣 '+fmt(p.saleAt)+'｜'+n+' 張訂單</div>'
    +'<div class="stat">'+Object.keys(st).map(function(k){return "<span>"+esc(k)+" ×"+st[k]+"</span>"}).join("")+'</div><div class="sub" style="margin-top:6px;word-break:break-all">單品連結：'+esc(link)+'</div>'
    +'<div class="row"><button class="b g" data-c="'+p.id+'">複製連結</button><button class="b" data-e="'+p.id+'">編輯</button><a class="b g" href="/daigou/admin/api/export?t='+encodeURIComponent(T)+'&pid='+p.id+'">匯出名單</a><a class="b g" target="_blank" href="/daigou/p/'+p.id+'">預覽</a></div></div>'}).join("");
   $("#v").innerHTML=h;$("#np").onclick=function(){edit(null)};
   [].forEach.call(document.querySelectorAll("[data-e]"),function(b){b.onclick=function(){edit(D.products.filter(function(p){return p.id===b.dataset.e})[0])}});
   [].forEach.call(document.querySelectorAll("[data-c]"),function(b){b.onclick=function(){var l=D.base+"/daigou/p/"+b.dataset.c;(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(function(){toast("已複製連結")},function(){prompt("複製這個連結",l)})}})}
+function hasLim(f){return f.totalLimit>0||f.variants.some(function(v){return v.limit>0})}
+function curMode(f){return f.mode==="self"||f.mode==="buy"?f.mode:(hasLim(f)?"self":"buy")}
 function rulesTpl(f){
   function md(s){if(!s)return "";var d=new Date(s.slice(0,16)+":00+08:00"),x=new Date(d.getTime()+8*3600e3),w="日一二三四五六"[x.getUTCDay()],p=function(n){return String(n).padStart(2,"0")};return (x.getUTCMonth()+1)+"/"+x.getUTCDate()+"（"+w+"）"+p(x.getUTCHours())+":"+p(x.getUTCMinutes())}
-  var L=[],vs=f.variants.filter(function(v){return v.name});
-  if(f.saleAt)L.push("開賣日："+md(f.saleAt)+"。");L.push("這是代購登記：結單前先登記並付代購費，開賣時由我們代為搶購。");if(f.closeAt)L.push("結單日："+md(f.closeAt)+"，時間到會自動關閉登記。");
+  var L=[],vs=f.variants.filter(function(v){return v.name}),self=curMode(f)==="self";
+  if(f.saleAt)L.push("開賣日："+md(f.saleAt)+"。");if(self){L.push("這裡只收「代購費」，不含商品款：商品請您在開賣時自己到官方網站下單。");L.push("付款、對帳完成後，官方 LINE 會自動傳「資源包」給您（含下單網址、開賣時間、限購與轉運地址說明）。")}else L.push("這是代購登記：結單前先登記並付商品款，開賣時由我們代為搶購。");if(f.closeAt)L.push("結單日："+md(f.closeAt)+"，時間到會自動關閉登記。");
   var lim=vs.filter(function(v){return v.limit>0});
   if(f.totalLimit>0)L.push("限購：每人最多 "+f.totalLimit+" 件。");else if(lim.length&&lim.length===vs.length&&lim.every(function(v){return v.limit===lim[0].limit}))L.push("限購：每款每人限購 "+lim[0].limit+" 件。");else if(lim.length)L.push("限購："+lim.map(function(v){return v.name+"每人限 "+v.limit+" 件"}).join("、")+"。");
-  L.push("沒搶到：代購費全額退款。");L.push("買到後：不退不換，請確認款式與數量再送出。");L.push("出貨時間："+(f.ship||"商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"));L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");return L.join("\n")}
+  if(self)L.push("運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。");else{L.push("沒搶到：已付款項全額退款。");L.push("買到後：不退不換，請確認款式與數量再送出。")}L.push("出貨時間："+(f.ship||"商品到貨、秤重並收齊運費後，以 7-11 賣貨便寄出，會在 LINE 通知。"));L.push("請於結單前完成付款，並回 LINE 傳後五碼與轉帳截圖。");return L.join("\n")}
 function edit(p){
-  var f=p?JSON.parse(JSON.stringify(p)):{id:"",name:"",ip:"",cur:"JPY",price:"",imgs:[],variants:[{name:"",limit:0}],totalLimit:0,saleAt:"",publishAt:"",closeAt:"",ship:"",src:"",rules:"",off:false};
+  var f=p?JSON.parse(JSON.stringify(p)):{id:"",name:"",ip:"",cur:"JPY",price:"",imgs:[],variants:[{name:"",limit:0}],totalLimit:0,saleAt:"",publishAt:"",closeAt:"",ship:"",src:"",rules:"",pack:"",mode:"",off:false};
+  if(p)f._manual=true;
   function paint(){
    $("#pn").innerHTML='<h2>'+(p?"編輯商品":"新增商品")+'<button class="x" id="sx">×</button></h2>'
    +'<label class="f">商品名稱<input id="e_name" value="'+esc(f.name)+'"></label><div class="two"><label class="f">IP／分類<input id="e_ip" value="'+esc(f.ip)+'" placeholder="例：吉伊卡哇"></label><label class="f">幣別<select id="e_cur"><option value="JPY"'+(f.cur==="JPY"?" selected":"")+'>日圓 JPY</option><option value="KRW"'+(f.cur==="KRW"?" selected":"")+'>韓元 KRW</option></select></label></div>'
    +'<label class="f">原幣單價（每件）<input id="e_price" type="number" inputmode="decimal" value="'+esc(f.price)+'"></label><div class="sub" id="e_calc"></div>'
+   +'<label class="f">下單方式<select id="e_mode"><option value="self"'+(curMode(f)==="self"?" selected":"")+'>客人自己下單（只收代購費，付款後傳資源包）</option><option value="buy"'+(curMode(f)==="buy"?" selected":"")+'>我們代買（收商品全款，不傳資源包）</option></select></label><div class="sub">有填限購時預設「客人自己下單」，可手動改。</div>'
    +'<label class="f">圖片（第一張是封面，也是 LINE 分享預覽圖）<input id="e_file" type="file" accept="image/*" multiple></label><div class="thumbs">'+f.imgs.map(function(u,i){return '<div><img src="'+esc(u)+'"><button data-x="'+i+'">×</button></div>'}).join("")+'</div>'
    +'<label class="f">或貼圖片網址<input id="e_url" placeholder="https://… 貼上後按 Enter"></label>'
    +'<label class="f" style="margin-top:14px">規格（款式）與限購（0＝不限）</label>'+f.variants.map(function(v,i){return '<div class="vrow"><input class="inp" data-vn="'+i+'" value="'+esc(v.name)+'" placeholder="款式名稱"><input class="inp" data-vl="'+i+'" type="number" min="0" value="'+v.limit+'" aria-label="限購"><button class="b g" data-vd="'+i+'" style="padding:0">✕</button></div>'}).join("")
@@ -580,14 +630,19 @@ function edit(p){
    +'<label class="f">結單日（時間到自動關閉，留空＝不自動結單）<input id="e_close" type="datetime-local" value="'+esc(f.closeAt)+'"></label>'
    +'<label class="f">出貨時間說明（留空用預設）<input id="e_ship" value="'+esc(f.ship)+'"></label>'
    +'<label class="f">注意事項（客人下單前會跳視窗，每行一條）<textarea id="e_rules" rows="9">'+esc(f.rules)+'</textarea></label><div class="row"><button class="b g" id="tpl">用目前欄位重新產生範本</button></div>'
+   +'<label class="f">資源包內容（「客人自己下單」才會用：付款對帳完成後，官方 LINE 自動傳給客人；可放文字和連結）<textarea id="e_pack" rows="9">'+esc(f.pack||"")+'</textarea></label>'
    +'<label class="f">來源網址（只有你看得到）<input id="e_src" value="'+esc(f.src)+'"></label>'
    +'<label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_off" style="width:24px;height:24px;margin:0"'+(f.off?" checked":"")+'> 下架（客人看不到）</label>'
    +'<div class="row"><button class="b" id="save">儲存</button>'+(p?'<button class="b d" id="del">刪除</button>':"")+'</div>';
    $("#sx").onclick=function(){$("#sh").classList.remove("on")};
-   function calc(){var r=D.rates[f.cur]||{v:0},pr=Number($("#e_price").value)||0;$("#e_calc").textContent=r.v?("目前匯率 "+r.v+"（"+r.src+"）→ 客人看到 "+money(Math.ceil(pr*r.v*1.03*1.15-1e-9))+" ／件"):"這個幣別還沒有匯率，請到「匯率」頁設定"}
-   $("#e_price").oninput=calc;$("#e_cur").onchange=function(){f.cur=this.value;calc()};calc();
+   function calc(){var r=D.rates[f.cur]||{v:0},pr=Number($("#e_price").value)||0;var sf=curMode(f)==="self",u=sf?Math.round(pr*r.v*0.15*1.03+1e-9):Math.ceil(pr*r.v*1.03*1.15-1e-9);$("#e_calc").textContent=r.v?("目前匯率 "+r.v+"（"+r.src+"）→ 客人看到"+(sf?"代購費 ":"商品款 ")+money(u)+" ／件"):"這個幣別還沒有匯率，請到「匯率」頁設定"}
+   $("#e_price").oninput=calc;$("#e_cur").onchange=function(){f.cur=this.value;calc()};
+   function autoMode(){if(!f._manual){f.mode=hasLim(f)?"self":"buy";$("#e_mode").value=f.mode}calc()}
+   $("#e_mode").onchange=function(){f._manual=true;f.mode=this.value;calc()};
+   $("#e_tl").oninput=function(){f.totalLimit=Math.max(0,Math.floor(+this.value||0));autoMode()};
+   calc();
    [].forEach.call(document.querySelectorAll("[data-vn]"),function(e){e.oninput=function(){f.variants[+e.dataset.vn].name=e.value}});
-   [].forEach.call(document.querySelectorAll("[data-vl]"),function(e){e.oninput=function(){f.variants[+e.dataset.vl].limit=Math.max(0,Math.floor(+e.value||0))}});
+   [].forEach.call(document.querySelectorAll("[data-vl]"),function(e){e.oninput=function(){f.variants[+e.dataset.vl].limit=Math.max(0,Math.floor(+e.value||0));autoMode()}});
    [].forEach.call(document.querySelectorAll("[data-vd]"),function(e){e.onclick=function(){sync();f.variants.splice(+e.dataset.vd,1);if(!f.variants.length)f.variants.push({name:"",limit:0});paint()}});
    [].forEach.call(document.querySelectorAll("[data-x]"),function(e){e.onclick=function(){sync();f.imgs.splice(+e.dataset.x,1);paint()}});
    $("#va").onclick=function(){sync();f.variants.push({name:"",limit:0});paint()};
@@ -599,20 +654,20 @@ function edit(p){
    $("#save").onclick=function(){sync();if(!f.rules)f.rules=rulesTpl(f);api("product",f).then(function(r){if(!r.ok){toast(r.error||"儲存失敗");return}toast("已儲存");$("#sh").classList.remove("on");load()})};
    var dl=$("#del");if(dl)dl.onclick=function(){if(confirm("確定刪除「"+f.name+"」？（已有訂單的商品只會改成下架）"))api("delete",{id:f.id}).then(function(r){toast(r.msg||r.error);$("#sh").classList.remove("on");load()})};
   }
-  function sync(){f.name=$("#e_name").value;f.ip=$("#e_ip").value;f.cur=$("#e_cur").value;f.price=$("#e_price").value;f.totalLimit=Math.max(0,Math.floor(+$("#e_tl").value||0));f.saleAt=$("#e_sale").value;f.publishAt=$("#e_pub").value;f.closeAt=$("#e_close").value;f.ship=$("#e_ship").value;f.rules=$("#e_rules").value;f.src=$("#e_src").value;f.off=$("#e_off").checked}
+  function sync(){f.name=$("#e_name").value;f.ip=$("#e_ip").value;f.cur=$("#e_cur").value;f.price=$("#e_price").value;f.totalLimit=Math.max(0,Math.floor(+$("#e_tl").value||0));f.saleAt=$("#e_sale").value;f.publishAt=$("#e_pub").value;f.closeAt=$("#e_close").value;f.ship=$("#e_ship").value;f.rules=$("#e_rules").value;f.pack=$("#e_pack").value;f.mode=$("#e_mode").value;f.src=$("#e_src").value;f.off=$("#e_off").checked}
   paint();$("#sh").classList.add("on");$("#pn").scrollTop=0}
 function shrink(file){return new Promise(function(res,rej){var im=new Image(),u=URL.createObjectURL(file);im.onload=function(){var m=1100,s=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.85))};im.onerror=rej;im.src=u})}
 function ords(){
   var pl=D.products,list=D.orders.filter(function(o){return !fo||o.pid===fo});
   var h='<div class="card"><label class="f" style="margin-top:0">商品<select class="inp" id="fo"><option value="">全部商品</option>'+pl.map(function(p){return '<option value="'+p.id+'"'+(fo===p.id?" selected":"")+'>'+esc(p.name)+'</option>'}).join("")+'</select></label><div class="row"><a class="b g" href="/daigou/admin/api/export?t='+encodeURIComponent(T)+'&pid='+fo+'">匯出名單（CSV）</a></div></div>';
-  h+=list.length?list.map(function(o){return '<div class="card" data-o="'+o.id+'"><div class="hd"><h3>'+esc(o.id)+'</h3><span class="badge">'+esc(o.status)+'</span></div><div class="sub">'+esc(o.at)+'｜'+esc(o.lineName)+'｜'+esc(o.form.pay)+(o.paid5?'｜後五碼 '+esc(o.paid5):"")+'</div><div style="margin-top:4px">'+esc(o.pname)+'<br>'+o.lines.map(function(l){return esc(l.vn)+" ×"+l.q}).join("、")+'</div><div style="margin-top:4px"><b>代購費 '+money(o.total)+'</b>　<span class="sub">'+esc(o.form.name)+' '+esc(o.form.phone)+'｜'+esc(o.form.addr)+(o.form.note?'｜備註：'+esc(o.form.note):"")+'</span></div>'
+  h+=list.length?list.map(function(o){return '<div class="card" data-o="'+o.id+'" data-m="'+(o.mode||"buy")+'"><div class="hd"><h3>'+esc(o.id)+'</h3><span class="badge">'+esc(o.status)+'</span></div><div class="sub">'+esc(o.at)+'｜'+esc(o.lineName)+'｜'+esc(o.form.pay)+(o.paid5?'｜後五碼 '+esc(o.paid5):"")+'</div><div style="margin-top:4px">'+esc(o.pname)+'<br>'+o.lines.map(function(l){return esc(l.vn)+" ×"+l.q}).join("、")+'</div><div style="margin-top:4px"><b>'+esc(o.feeName||"代購費")+' '+money(o.total)+'</b>'+(o.mode==="self"?(o.packSent?'　<span class="sub">資源包已傳 '+esc(o.packSent)+'</span>':'　<span class="sub">資源包尚未傳</span>'):"")+'　<span class="sub">'+esc(o.form.name)+' '+esc(o.form.phone)+'｜'+esc(o.form.addr)+(o.form.note?'｜備註：'+esc(o.form.note):"")+'</span></div>'
    +'<div class="two" style="margin-top:8px"><select class="inp" data-s>'+D.statuses.map(function(s){return '<option'+(s===o.status?" selected":"")+'>'+s+'</option>'}).join("")+'</select><input class="inp" data-tr placeholder="物流單號" value="'+esc(o.track||"")+'"></div><input class="inp" data-fee placeholder="運費說明（選「已到貨-待收運費」並通知時，會傳給客人）" value="'+esc(o.fee||"")+'"><input class="inp" data-memo placeholder="內部備註" value="'+esc(o.memo||"")+'">'
    +'<div class="row"><button class="b" data-sv="'+o.id+'">儲存</button><button class="b g" data-sn="'+o.id+'">儲存並通知客人</button></div></div>'}).join(""):'<div class="card">還沒有訂單</div>';
   $("#v").innerHTML=h;$("#fo").onchange=function(){fo=this.value;ords()};
-  function save(id,notify){var c=document.querySelector('[data-o="'+id+'"]');if(notify&&!confirm("會用 LINE 傳訊息給這位客人，確定？"))return;api("order",{id:id,status:c.querySelector("[data-s]").value,track:c.querySelector("[data-tr]").value,fee:c.querySelector("[data-fee]").value,memo:c.querySelector("[data-memo]").value,notify:notify}).then(function(r){toast(r.ok?(r.sent?"已儲存並通知":"已儲存"):r.error);if(r.ok)load()})}
+  function save(id,notify){var c=document.querySelector('[data-o="'+id+'"]');if(notify&&!confirm("會用 LINE 傳訊息給這位客人"+(c.dataset.m==="self"&&c.querySelector("[data-s]").value==="已付款"?"（已付款會一併傳資源包）":"")+"，確定？"))return;api("order",{id:id,status:c.querySelector("[data-s]").value,track:c.querySelector("[data-tr]").value,fee:c.querySelector("[data-fee]").value,memo:c.querySelector("[data-memo]").value,notify:notify}).then(function(r){toast(r.ok?(r.sent?"已儲存並通知":"已儲存"):r.error);if(r.ok)load()})}
   [].forEach.call(document.querySelectorAll("[data-sv]"),function(b){b.onclick=function(){save(b.dataset.sv,false)}});[].forEach.call(document.querySelectorAll("[data-sn]"),function(b){b.onclick=function(){save(b.dataset.sn,true)}})}
 function rts(){var R=D.rates;
-  $("#v").innerHTML='<div class="card"><h3>台銀現金賣出匯率</h3><div class="sub">代購價＝原幣 × 匯率 × 1.03 × 1.15，無條件進位。每天自動抓一次台銀牌告；也可以手動覆蓋（填 0 或留空＝用自動）。</div>'
+  $("#v").innerHTML='<div class="card"><h3>台銀現金賣出匯率</h3><div class="sub">「我們代買」商品款＝原幣 × 匯率 × 1.03 × 1.15，無條件進位；「客人自己下單」代購費＝原幣 × 匯率 × 0.15 × 1.03，四捨五入到元。每天自動抓一次台銀牌告；也可以手動覆蓋（填 0 或留空＝用自動）。</div>'
   +'<div class="two"><label class="f">日圓 JPY（目前 '+R.JPY.v+'，'+esc(R.JPY.src||"無")+'）<input class="inp" id="r_j" type="number" step="0.0001" value="'+(R.manual.JPY||"")+'" placeholder="自動"></label><label class="f">韓元 KRW（目前 '+R.KRW.v+'，'+esc(R.KRW.src||"無")+'）<input class="inp" id="r_k" type="number" step="0.00001" value="'+(R.manual.KRW||"")+'" placeholder="自動"></label></div>'
   +'<div class="sub" style="margin-top:8px">最近自動更新：'+esc(R.at||"尚未成功")+(R.err?"（失敗："+esc(R.err)+"）":"")+'</div><div class="row"><button class="b" id="rs">儲存手動匯率</button><button class="b g" id="rr">立即向台銀更新</button></div></div>';
   $("#rs").onclick=function(){api("rates",{manual:{JPY:$("#r_j").value,KRW:$("#r_k").value}}).then(function(){toast("已儲存");load()})};

@@ -1082,6 +1082,8 @@ export async function verifyPaymentImage(env, deps, uid, img) {
   if (ok) { o.status = "已付款"; o.paidAt = now; } else o.status = "待確認";
   await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 });
   if (ok && o.plat !== "daigou") { try { await computePools(env, deps); } catch (e) {} }
+  let dgReply = "";
+  if (ok && o.plat === "daigou") { try { dgReply = await (await import("./daigou.js")).dgAfterPaid(env, deps, o); } catch (e) { console.log("dgAfterPaid", e); } }
   // 有買會員方案 → 自動開通（35 天，下個月沒續繳就自動失效）
   let memMsg = "";
   if (ok) {
@@ -1099,7 +1101,7 @@ export async function verifyPaymentImage(env, deps, uid, img) {
     ? `✅ 自動對帳成功\n客人：${o.lineName}\n訂單：${o.id}　NT$${o.total.toLocaleString()}\n${o.payInfo.method}　${o.payInfo.to}${o.paid5 ? "\n後五碼：" + o.paid5 : ""}\n已自動改成「已付款」${memMsg ? "\n（會員已自動開通）" : ""}`
     : `⚠️ 付款截圖對不上，請人工確認\n客人：${o.lineName}\n訂單：${o.id}　NT$${o.total.toLocaleString()}\n${why.join("\n")}\n\n確認沒問題請傳「${o.id} 已付款」` }] });
   return ok
-    ? `✅ 付款確認成功！謝謝您🙏\n訂單 ${o.id}　NT$${o.total.toLocaleString()}\n我們會盡快幫您安排出貨～${memMsg}`
+    ? dgReply || `✅ 付款確認成功！謝謝您🙏\n訂單 ${o.id}　NT$${o.total.toLocaleString()}\n我們會盡快幫您安排出貨～${memMsg}`
     : `收到您的付款截圖了👌（訂單 ${o.id}）\n系統自動核對時有些地方對不上，已經請專人確認，確認後會馬上通知您～`;
 }
 
