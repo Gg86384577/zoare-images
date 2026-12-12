@@ -1,0 +1,8 @@
+{
+  "name": "zoare-images",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test line-guard.test.mjs"
+  }
+}
