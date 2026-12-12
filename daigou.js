@@ -105,12 +105,19 @@ const SEED = [
   { id: "CHIK01", name: "ちいかわぽけっと 白雪姫マスコット", ip: "吉伊卡哇", cur: "JPY", price: 2200, imgs: [],
     variants: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ name: `第 ${n} 款`, limit: 1 })), totalLimit: 0,
     saleAt: "2026-12-19T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-18T23:59", ship: "", src: "" },
-  { id: "CHIK02", name: "ちいかわマーケット 福の神なくりまんじゅう・おかめ", ip: "吉伊卡哇", cur: "JPY", price: 3080, imgs: [],
-    variants: [{ name: "おかめ", limit: 0 }], totalLimit: 0,
+  { id: "CHIK02", name: "ちいかわマーケット 福の神なくりまんじゅう・おかめ", ip: "吉伊卡哇", cur: "JPY", price: 3080, imgs: ["https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_1.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_2.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_3.jpg?v=1796087867","https://cdn.shopify.com/s/files/1/0626/7142/1681/files/4571609413806_4.jpg?v=1796087867"],
+    variants: [{ name: "福の神なくりまんじゅう・おかめ", limit: 0 }], totalLimit: 0,
     saleAt: "2026-12-18T11:00", publishAt: "2026-12-12T00:00", closeAt: "2026-12-17T23:59", ship: "", src: "" },
 ];
 async function ensureSeed(env) {
-  if (await env.SESSIONS.get("dg:seeded")) return;
+  if (await env.SESSIONS.get("dg:seeded")) {
+    if (!(await env.SESSIONS.get("dg:fix1"))) {
+      const raw = await env.SESSIONS.get(pk("CHIK02")), s2 = SEED.find((x) => x.id === "CHIK02");
+      if (raw && s2) { const p = JSON.parse(raw); if (!(p.imgs || []).length) p.imgs = s2.imgs; if (p.variants && p.variants.length === 1 && p.variants[0].name === "おかめ") p.variants[0].name = s2.variants[0].name; await env.SESSIONS.put(pk("CHIK02"), JSON.stringify(p)); }
+      await env.SESSIONS.put("dg:fix1", "1");
+    }
+    return;
+  }
   const idx = [];
   for (const s of SEED) { const p = { ...s, rules: rulesTemplate(s), off: false, created: stamp() }; await env.SESSIONS.put(pk(p.id), JSON.stringify(p)); idx.push(p.id); }
   await env.SESSIONS.put("dg:idx", JSON.stringify(idx)); await env.SESSIONS.put("dg:seeded", "1");
