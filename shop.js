@@ -369,6 +369,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) { console.log("liff-auth fail", why); return Response.json({ ok: false, error: "LINE 身分驗證沒通過（" + why.trim().slice(0, 80) + "）" }, { status: 401 }); }
     const id = { name };
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
+    if (g.startsWith("DG")) return Response.json({ ok: true, url: `${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}` });
     if (g.startsWith("WM")) return Response.json({ ok: true, url: `${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}` });
     return Response.json({ ok: true, url: `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}` });
   }
@@ -386,6 +387,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     const uid = id.sub;
     if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) return bad("LINE 登入失敗，請再試一次");
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
+    if (g.startsWith("DG")) return Response.redirect(`${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}`, 302);
     if (g.startsWith("WM")) return Response.redirect(`${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}`, 302);
     return Response.redirect(`${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}`, 302);
   }
@@ -1014,9 +1016,11 @@ export async function handlePayment(env, deps, uid, text) {
   const m = text.match(/^(?:後五碼|末五碼|帳號後五碼)?\s*[:：]?\s*(\d{5})$/);
   if (!m) return null;
   const id = await env.SESSIONS.get("ol:" + uid);
-  if (!id) return null;
-  const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
-  if (!o || !["待付款", "已回報匯款", "待確認"].includes(o.status)) return null;
+  let o = id ? JSON.parse((await env.SESSIONS.get("o:" + id)) || "null") : null;
+  if (o && !["待付款", "已回報匯款", "待確認"].includes(o.status)) o = null;
+  const dg = await dgPending(env, uid);
+  if (dg && (!o || dg.at >= o.at)) o = dg;
+  if (!o) return null;
   if (o.status === "待付款") o.status = "已回報匯款";
   o.paid5 = m[1];
   await env.SESSIONS.put("o:" + id, JSON.stringify(o), { expirationTtl: 180 * 86400 });
@@ -1025,13 +1029,24 @@ export async function handlePayment(env, deps, uid, text) {
 
 // ---------- 付款截圖自動對帳 ----------
 const digits = (s) => String(s || "").replace(/[^0-9]/g, "");
-async function pendingOrder(env, uid) {
-  const ids = JSON.parse((await env.SESSIONS.get("ou:" + uid)) || "[]").slice(0, 5);
+// 代購訂單（/daigou，o:ZD…）：只在客人有未付款的代購單時參與對帳，不影響批發訂單
+async function dgPending(env, uid) {
+  const ids = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]").slice(0, 5);
   for (const id of ids) {
     const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
     if (o && ["待付款", "已回報匯款", "待確認"].includes(o.status)) return o;
   }
   return null;
+}
+async function pendingOrder(env, uid) {
+  const ids = JSON.parse((await env.SESSIONS.get("ou:" + uid)) || "[]").slice(0, 5);
+  let found = null;
+  for (const id of ids) {
+    const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
+    if (o && ["待付款", "已回報匯款", "待確認"].includes(o.status)) { found = o; break; }
+  }
+  const dg = await dgPending(env, uid);
+  return dg && (!found || dg.at >= found.at) ? dg : found;
 }
 export async function verifyPaymentImage(env, deps, uid, img) {
   const o = await pendingOrder(env, uid);
@@ -1066,7 +1081,7 @@ export async function verifyPaymentImage(env, deps, uid, img) {
   const now = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
   if (ok) { o.status = "已付款"; o.paidAt = now; } else o.status = "待確認";
   await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 });
-  if (ok) { try { await computePools(env, deps); } catch (e) {} }
+  if (ok && o.plat !== "daigou") { try { await computePools(env, deps); } catch (e) {} }
   // 有買會員方案 → 自動開通（35 天，下個月沒續繳就自動失效）
   let memMsg = "";
   if (ok) {
