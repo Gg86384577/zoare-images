@@ -10,11 +10,20 @@ const MARKUP = 1.03 * 1.15; // 台銀現金賣出 × 1.03 × 1.15
 const FALLBACK_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/logo_dark.png";
 const STATUSES = ["待付款", "已回報匯款", "待確認", "已付款", "已採購", "沒搶到-待退款", "已退款", "已到貨-待收運費", "已出貨", "已取消"];
 const DEAD = ["已取消", "已退款", "沒搶到-待退款"]; // 這些狀態不佔限購名額
+// 代購運費試算（只給顯示／核對用，不影響下單金額；二補金額仍由後台通知、客人在 /daigou/p/SHIPPING 自行輸入）
+// 重量無條件進位到整數公斤（未滿 1 公斤以 1 公斤計）；「未滿 5 公斤」以進位後的重量判斷：進位後 < 5 公斤時每公斤加 NT$100，5 公斤以上不加。另加賣貨便 NT$60。
+export function daigouShippingFee(kg) {
+  const w = Number(kg); if (!(w > 0)) return null;
+  const k = Math.max(1, Math.ceil(w - 1e-9));
+  const intl = 300 * k, under5 = k < 5 ? 100 * k : 0, cvs = 60;
+  return { kg: k, intl, under5, cvs, total: intl + under5 + cvs };
+}
+const SHIP_RULE = "國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT$100。";
 const SHIP_LINES = [
-  "國際運費每公斤 NT$300：未滿 1 公斤以 1 公斤計；總重未滿 5 公斤，另加 NT$100。",
+  SHIP_RULE,
   "賣貨便運費 NT$60。",
   "運費到貨秤重後另外通知（二補），再請您補款。",
-  "例：總重 0.3 公斤 → 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460。",
+  "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$60 ＝ NT$1,260。",
 ];
 const FEE_LINES = ["每個商品頁會寫明這裡收的是「代購費」還是「商品款」。", ...SHIP_LINES];
 // 下單方式：self＝客人自己下單（只收代購費，付款後傳資源包）；buy＝我們代買（收全款）
@@ -27,8 +36,9 @@ const isShip = (p) => !!p && p.kind === "ship";
 const imgsOf = (p) => ((p.imgs || []).filter(Boolean).length ? (p.imgs || []).filter(Boolean) : isShip(p) ? [SHIP_COVER] : []);
 const SHIP_FEE_LINES = [
   "這裡收的是運費，金額以官方 LINE " + LINE_OA + " 通知的實際金額為準，不另加代購費、不做匯率換算。",
-  "國際運費每公斤 NT$300：未滿 1 公斤以 1 公斤計；總重未滿 5 公斤，另加 NT$100。",
+  SHIP_RULE,
   "賣貨便運費 NT$60。",
+  "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$60 ＝ NT$1,260。",
   "付款時請在「原訂單編號」或備註寫上原訂單編號，方便我們快速對帳。",
 ];
 const hasLimit = (p) => (p.totalLimit > 0) || (p.variants || []).some((v) => v.limit > 0);
@@ -287,7 +297,7 @@ async function createOrder(request, env, ctx, deps) {
       await deps.lineApi(env, "/v2/bot/message/push", { to: uid, messages: [{ type: "text", text: ship ?
         `謝謝您🙏 我們已收到運費補款單\n\n${orderBody(order)}${ref ? "\n原訂單編號：" + ref : ""}\n\n✅ 這是運費收款（二補運費／其他運費），金額為官方 LINE 通知的實際金額，不另加代購費。\n\n` +
         (bank ? `💳 ${form.pay === "LINE Pay" ? "LINE Pay 付款資料" : "轉帳資料"}：\n${bank}\n\n${payHow(form.pay)}，系統會自動幫您對帳喔～` : "我們確認後會再傳付款資料給您～") :
-        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100；賣貨便運費 NT$60）到貨秤重後另外通知（二補）。${mode === "self" ? "\n" + REFUND : ""}\n\n` +
+        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（${SHIP_RULE}賣貨便運費 NT$60）到貨秤重後另外通知（二補）。${mode === "self" ? "\n" + REFUND : ""}\n\n` +
         (bank ? `💳 ${form.pay === "LINE Pay" ? "LINE Pay 付款資料" : "轉帳資料"}：\n${bank}\n\n${payHow(form.pay)}，系統會自動幫您對帳喔～` : "我們確認後會再傳付款資料給您～") }] });
       const owner = await env.SESSIONS.get("owner");
       if (owner) await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text:
@@ -422,7 +432,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
         "已採購": `🎉 搶購成功！\n訂單 ${o.id}\n${o.pname}\n商品到貨並秤重後，會再通知您國際運費與賣貨便運費。`,
         "沒搶到-待退款": `很抱歉，這次沒有搶到😢\n訂單 ${o.id}　代購費 NT$${o.total.toLocaleString()} 會全額退款，我們會盡快處理並通知您。`,
         "已退款": `💸 訂單 ${o.id} 的代購費 NT$${o.total.toLocaleString()} 已全額退款，請查收🙏`,
-        "已到貨-待收運費": `📦 商品已到貨並秤重\n訂單 ${o.id}\n${o.fee || "運費金額我們會在這裡通知您"}\n（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計，總重未滿 5 公斤加 NT$100；賣貨便運費 NT$60）`,
+        "已到貨-待收運費": `📦 商品已到貨並秤重\n訂單 ${o.id}\n${o.fee || "運費金額我們會在這裡通知您"}\n（${SHIP_RULE}賣貨便運費 NT$60）`,
         "已出貨": `🚚 已出貨（7-11 賣貨便）\n訂單 ${o.id}${o.track ? "\n物流單號：" + o.track : ""}` }[o.status];
       if (msg && o.status !== before) { await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: msg }] }); sent = true; }
       if (o.status === "已付款" && o.mode === "self" && !o.packSent) { if (await sendPack(env, deps, o)) sent = true; }

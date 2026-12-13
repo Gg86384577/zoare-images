@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test line-guard.test.mjs admin-daigou.test.mjs admin-daigou.integration.test.mjs variant-images.test.mjs inquiry.test.mjs shipping.test.mjs admin-profit.test.mjs"
+    "test": "node --test shipfee.test.mjs line-guard.test.mjs admin-daigou.test.mjs admin-daigou.integration.test.mjs variant-images.test.mjs inquiry.test.mjs shipping.test.mjs admin-profit.test.mjs"
   }
 }
