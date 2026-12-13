@@ -1,7 +1,7 @@
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
 import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf } from "./shop.js";
-import { loadDgOrders, dgView, DG_PAID } from "./admin-daigou.js";
+import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin-daigou.js";
 
 export async function adminLink(env, uid) {
   return `${SHOP_BASE}/admin?t=${uid}.${await sign(env, "admin:" + uid)}`;
@@ -55,7 +55,7 @@ async function buildData(env, deps = {}) {
   const mgroups = {}; for (const o of orders) if (canMerge(o)) (mgroups[o.uid] = mgroups[o.uid] || []).push(o.id);
   const today = tw().toISOString().slice(0, 10), month = today.slice(0, 7);
   const wk = new Date(tw()); wk.setUTCDate(wk.getUTCDate() - ((wk.getUTCDay() + 6) % 7)); const week = wk.toISOString().slice(0, 10);
-  const Z = () => ({ n: 0, rev: 0, profit: 0, pcs: 0 });
+  const Z = () => ({ n: 0, rev: 0, profit: 0, pcs: 0, dgProfit: 0, dgMissing: 0, shipRev: 0 });
   const st = { today: Z(), week: Z(), month: Z(), all: Z() };
   const daily = {}, items = {}, cust = {};
   const mem = { vip: { q: 0, amt: 0, m: 0, mamt: 0 }, member: { q: 0, amt: 0, m: 0, mamt: 0 } };
@@ -76,8 +76,12 @@ async function buildData(env, deps = {}) {
       if (d.startsWith(month)) for (const l of o.lines) { const it = (items[l.n] = items[l.n] || { n: l.n, q: 0, amt: 0 }); it.q += l.q; it.amt += l.sub; }
     }
   }
-  // 代購訂單：算進訂單數／客人／銷售額（淨利只算批發與女裝，代購不計）
+  // 代購訂單：算進訂單數／客人／銷售額，也計入淨利（運費補款淨利 0；限購款＝代購費全額；代買款＝實收−原價×下單匯率）
+  const dgProducts = await loadDgProducts(env).catch(() => ({}));
+  const dgProfits = {};
+  const dgMissingList = [];
   const dgPend = { buy: 0, pack: 0, refund: 0, fee: 0 };
+  for (const o of dgs) dgProfits[o.id] = dgProfit(o, dgProducts);
   for (const o of dgs) {
     counts[o.status] = (counts[o.status] || 0) + 1;
     const c = (cust[o.uid] = cust[o.uid] || { uid: o.uid, name: o.lineName, orders: 0, spent: 0, last: o.at });
@@ -89,7 +93,9 @@ async function buildData(env, deps = {}) {
     if (!DG_PAID.includes(o.status)) continue;
     c.spent += o.total;
     const d = String(o.paidAt || o.at).slice(0, 10), pcs = o.qty || 0;
-    const add = (x) => { x.n++; x.rev += o.total; x.pcs += pcs; x.dgN = (x.dgN || 0) + 1; x.dgRev = (x.dgRev || 0) + o.total; };
+    const pf = dgProfits[o.id];
+    if (pf.missing) dgMissingList.push({ id: o.id, pid: o.pid || "", pname: o.pname || "" });
+    const add = (x) => { x.n++; x.rev += o.total; x.pcs += pcs; x.dgN = (x.dgN || 0) + 1; x.dgRev = (x.dgRev || 0) + o.total; if (pf.missing) x.dgMissing++; else { x.profit += pf.profit; x.dgProfit += pf.profit; } if (pf.mode === "ship") x.shipRev += o.total; };
     add(st.all); if (d.startsWith(month)) add(st.month); if (d >= week) add(st.week); if (d === today) add(st.today);
     if (d in daily) daily[d] += o.total;
     if (d.startsWith(month)) for (const l of o.lines) { const it = (items[l.n] = items[l.n] || { n: l.n, q: 0, amt: 0 }); it.q += l.q; it.amt += l.sub; }
@@ -112,8 +118,8 @@ async function buildData(env, deps = {}) {
     top: Object.values(items).sort((a, b) => b.q - a.q).slice(0, 20),
     orders: [...orders.map((o) => ({ id: o.id, plat: platOf(o), uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: situation(o), memo: o.memo || "",
       total: o.total, qty: o.qty, pay: o.form.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: TIER_NAME[o.tier], diff: payDiff(o).trim(), memOnly: (o.lines || []).length > 0 && o.lines.every((l) => l.mem), mst: mfrStatusSync(o, (pools && pools.P) || {}, pools && pools.need), shipDue: o.shipDue || 0, intlPend: Object.values(o.sh || {}).some((v) => v.fee && v.fee.intl === null),
-      mergeWith: canMerge(o) && (mgroups[o.uid] || []).length > 1 ? mgroups[o.uid] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, img: l.img || "", sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes || [] })), ...dgs.map(dgView)].sort((a, b) => String(b.at).localeCompare(String(a.at))),
-    dg: dgPend,
+      mergeWith: canMerge(o) && (mgroups[o.uid] || []).length > 1 ? mgroups[o.uid] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, img: l.img || "", sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes || [] })), ...dgs.map((o) => dgView(o, dgProfits[o.id]))].sort((a, b) => String(b.at).localeCompare(String(a.at))),
+    dg: dgPend, dgMissingList,
     customers: custList,
     settings: { bank: bank || "", linepay: linepay || "", news: JSON.parse(news || "[]") },
   };
@@ -223,7 +229,7 @@ function carts(){const L=D.carts||[];
 function kc(t,v,s){return '<div class="kc"><small>'+t+'</small><b>'+v+'</b>'+(s?'<i>'+s+'</i>':'')+'</div>'}
 function home(){const s=D.stats,c=D.counts;const max=Math.max(1,...Object.values(D.daily));
   $("#m").innerHTML='<div class="k">'+kc("今日銷售額",fmt(s.today.rev),"淨利 "+fmt(s.today.profit))+kc("本月銷售額",fmt(s.month.rev),"淨利 "+fmt(s.month.profit))+kc("本月訂單",s.month.n+" 筆",s.month.pcs+" 件")+kc("待處理",OP.reduce((a,k)=>a+(c[k]||0),0)+" 筆","待出貨 "+c["已付款"]+" 筆")+'</div>'+
-  '<div class="card"><h3>三個平台</h3>'+platCard("jp")+platCard("women")+platCard("daigou")+'</div>'+'<div class="card"><h3>近 14 天銷售額</h3><div class="bars">'+Object.entries(D.daily).map(([d,v])=>'<div class="bar" title="'+d+' '+fmt(v)+'"><div style="height:'+Math.round(v/max*100)+'%"></div><span>'+d.slice(8)+'</span></div>').join("")+'</div></div>'+
+  ((D.dgMissingList||[]).length?'<div class="card"><h3 style="color:#9e1b1b">⚠️ 代購缺原價</h3>'+D.dgMissingList.map(m=>'<div class="row"><span>'+esc(m.id)+'　'+esc(m.pname)+'</span><b>缺原價</b></div>').join("")+'</div>':'')+'<div class="card"><h3>三個平台</h3>'+platCard("jp")+platCard("women")+platCard("daigou")+'</div>'+'<div class="card"><h3>近 14 天銷售額</h3><div class="bars">'+Object.entries(D.daily).map(([d,v])=>'<div class="bar" title="'+d+' '+fmt(v)+'"><div style="height:'+Math.round(v/max*100)+'%"></div><span>'+d.slice(8)+'</span></div>').join("")+'</div></div>'+
   '<div class="card"><h3>需要處理</h3>'+[["待確認","付款截圖對不上，要人工確認"],["已付款","已付款，等出貨"],["待付款","等客人付款"],["已回報匯款","客人回報後五碼，等截圖"],["沒搶到-待退款","代購沒搶到，要全額退款"],["已採購","代購已搶到，等到貨"],["已到貨-待收運費","代購已到貨，等客人付運費"]].filter(([k])=>["待確認","已付款","待付款","已回報匯款"].includes(k)||(c[k]||0)>0).map(([k,t])=>'<div class="row" onclick="PF=\'all\';goOrders(\''+k+'\')"><span>'+t+'</span><b>'+(c[k]||0)+' 筆 ›</b></div>').join("")+'</div>'}
 window.goOrders=f=>{OF=f;V="orders";document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.v==="orders"));render()};
 const FILTERS=["進行中","待付款","待確認","已付款","已出貨","已取消","全部"];
@@ -236,11 +242,12 @@ function orders(){
   document.querySelectorAll(".chip[data-f]").forEach(b=>b.onclick=()=>{OF=b.dataset.f;orders()});
   document.querySelectorAll(".chip[data-p]").forEach(b=>b.onclick=()=>{PF=b.dataset.p;orders()});
 }
+function dgProfitLine(o){if(o.profitMissing)return '<div class="meta" style="color:#9e1b1b">淨利：缺原價（請補商品原價）</div>';if(typeof o.profit!=="number")return "";const g=o.dg||{};return '<div class="meta">淨利 '+fmt(o.profit)+(g.mode==="ship"?'（運費補款，代收代付）':g.mode==="self"?'（只收代購費，全額算淨利）':'（實收－原價×下單匯率）')+'</div>'}
 function dgcard(o){const g=o.dg||{},i=o.id,v=(s)=>esc(s||"");
   const quick=(["待付款","已回報匯款","待確認"].includes(o.status)?'<button class="dark" onclick="dgPaid(\''+i+'\')">✓ 確認已付款</button>':'')+(["已付款","已採購","已到貨-待收運費"].includes(o.status)?'<button class="dark" onclick="dgShip(\''+i+'\')">🚚 出貨</button>':'')+(o.status!=="已取消"&&o.status!=="已出貨"&&o.status!=="已退款"?'<button onclick="dgCancel(\''+i+'\')">取消訂單</button>':'');
   return '<div class="o" data-id="'+i+'"><div class="hd"><b>'+esc(o.name)+'</b><span class="st s-'+esc(o.status)+'">'+esc(o.status)+'</span></div>'+
   '<div class="meta"><b style="color:#0f6b6b">🛍️ 代購</b>｜'+i+'｜'+esc(o.at)+'｜'+o.qty+' 件｜'+esc(o.pay)+'｜'+(g.mode==="self"?'只收'+esc(g.feeName)+'（有限購）':'收商品全額（代買）')+'</div>'+
-  '<div style="font-size:13px;margin-top:4px">'+esc(g.pname)+'</div><div style="font-size:18px;font-weight:700;margin-top:4px">'+fmt(o.total)+'</div>'+
+  '<div style="font-size:13px;margin-top:4px">'+esc(g.pname)+'</div><div style="font-size:18px;font-weight:700;margin-top:4px">'+fmt(o.total)+'</div>'+dgProfitLine(o)+
   '<div class="sit">狀況：'+esc(o.situation.split("\n")[0])+'</div>'+(o.memo?'<div class="memo">📝 '+esc(o.memo)+'</div>':'')+(g.fee?'<div class="memo">🚚 運費通知：'+esc(g.fee)+'</div>':'')+
   '<details><summary>品項・收件資料・修改</summary>'+o.lines.map(l=>'<div class="it">'+(l.img?'<img src="'+esc(l.img)+'" loading="lazy" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none">':'')+'<span class="n">'+esc(l.n)+'<br><small style="color:#888">'+fmt(l.price)+' × '+l.q+' = '+fmt(l.sub)+'</small></span></div>').join("")+
   '<div class="meta" style="margin-top:8px;color:#333">收件人：'+esc(o.form.name)+'　'+esc(o.form.phone)+'<br>寄送：'+esc(o.form.ship)+'　'+esc(o.form.addr)+(o.form.note?'<br>備註：'+esc(o.form.note):'')+(o.paid5?'<br>後五碼：'+esc(o.paid5):'')+'</div>'+
@@ -284,10 +291,10 @@ function cust(){const L=D.customers;
   draw("");$("#cq").oninput=e=>draw(e.target.value.trim())}
 function sales(){const P={today:"今天",week:"本週",month:"本月",all:"累計"};const s=D.stats[SP];
   $("#m").innerHTML='<div class="seg">'+Object.entries(P).map(([k,t])=>'<button class="'+(k===SP?"on":"")+'" data-p="'+k+'">'+t+'</button>').join("")+'</div>'+
-  '<div class="k" style="margin-top:12px">'+kc("銷售額",fmt(s.rev))+kc("淨利",fmt(s.profit),s.rev-(s.dgRev||0)?"毛利率 "+Math.round(s.profit/(s.rev-(s.dgRev||0))*100)+"%":"")+kc("已付款訂單",s.n+" 筆")+kc("銷售件數",s.pcs+" 件")+'</div>'+(s.dgN?'<div class="card"><h3>🛍️ 其中代購</h3><div class="row"><span>代購已付款訂單</span><b>'+s.dgN+' 筆　'+fmt(s.dgRev)+'</b></div></div>':'')+
+  '<div class="k" style="margin-top:12px">'+kc("銷售額",fmt(s.rev))+kc("淨利",fmt(s.profit),(s.rev-(s.shipRev||0))?"毛利率 "+Math.round(s.profit/(s.rev-(s.shipRev||0))*100)+"%":"")+kc("已付款訂單",s.n+" 筆")+kc("銷售件數",s.pcs+" 件")+'</div>'+(s.dgN?'<div class="card"><h3>🛍️ 其中代購</h3><div class="row"><span>代購已付款訂單</span><b>'+s.dgN+' 筆　'+fmt(s.dgRev)+'</b></div><div class="row"><span>代購淨利</span><b>'+fmt(s.dgProfit||0)+'</b></div>'+(s.dgMissing?'<div class="row"><span style="color:#9e1b1b">缺原價、未計入淨利</span><b>'+s.dgMissing+' 筆</b></div>':'')+'</div>':'')+
   (D.members?'<div class="card"><h3>👑 會員方案</h3><div class="row"><span>VIP NT$1,000｜本月 '+D.members.vip.m+' 份</span><b>'+fmt(D.members.vip.mamt)+'</b></div><div class="row"><span>一般 NT$100｜本月 '+D.members.member.m+' 份</span><b>'+fmt(D.members.member.mamt)+'</b></div><div class="row"><span>累計賣出 VIP '+D.members.vip.q+' 份・一般 '+D.members.member.q+' 份</span><b>'+fmt(D.members.vip.amt+D.members.member.amt)+'</b></div><div class="row"><span>目前有效會員</span><b>VIP '+D.members.active.vip+'｜一般 '+D.members.active.member+'</b></div></div>':'')+
   '<div class="card"><h3>本月品項銷量</h3>'+(D.top.map((t,i)=>'<div class="row"><span>'+(i+1)+'. '+esc(t.n)+'</span><b style="white-space:nowrap">×'+t.q+'　'+fmt(t.amt)+'</b></div>').join("")||'<div class="meta">還沒有銷售</div>')+'</div>'+
-  '<p class="meta" style="margin-top:10px">淨利＝售價－成本：已在「叫貨」頁填實際進價的批次用實際成本（含運費），其他用報價公式估算；未扣收款手續費；會員費全額算淨利。只統計已付款／已出貨的線上訂單；代購金額計入銷售額與件數，但不計入淨利。</p>';
+  '<p class="meta" style="margin-top:10px">淨利＝售價－成本：已在「叫貨」頁填實際進價的批次用實際成本（含運費），其他用報價公式估算；未扣收款手續費；會員費全額算淨利。只統計已付款／已出貨的線上訂單；代購也計入淨利：限購款（只收代購費）＝收到的代購費全額；代買款（收商品全額）＝實收－商品原價×下單當時匯率×件數；運費補款為代收代付，淨利 0；缺原價的代購訂單不計入並標示「缺原價」。</p>';
   document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{SP=b.dataset.p;sales()})}
 function set(){const S=D.settings;
   $("#m").innerHTML='<div class="card"><h3>🏦 轉帳資料</h3><textarea class="f" id="bank" rows="4">'+esc(S.bank)+'</textarea><button class="btn dark" style="margin-top:8px" id="sb">儲存</button></div>'+
