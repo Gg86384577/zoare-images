@@ -16,10 +16,10 @@ export async function loadDgOrders(env, n = 200) {
 export function dgSituation(o) {
   const self = o.mode === "self";
   const s = { 待付款: "等客人付款", 已回報匯款: `客人回報後五碼 ${o.paid5 || ""}，等截圖`, 待確認: "付款截圖對不上，要人工確認",
-    已付款: self ? (o.packSent ? "已付款，資源包已傳給客人" : "已付款，還沒傳資源包（到代購後台補）") : "已付款，等開賣代搶購",
+    已付款: o.mode === "ship" ? "運費已收款，不需代搶購" : self ? (o.packSent ? "已付款，資源包已傳給客人" : "已付款，還沒傳資源包（到代購後台補）") : "已付款，等開賣代搶購",
     已採購: "搶購成功，等商品到貨", "沒搶到-待退款": "沒搶到，要全額退款給客人", 已退款: "已全額退款",
     "已到貨-待收運費": "已到貨，等客人付運費", 已出貨: `已出貨${o.track ? "（" + o.track + "）" : ""}`, 已取消: "已取消" }[o.status] || o.status;
-  return s + (o.memo ? `\n　📝 ${o.memo}` : "");
+  return s + (o.ref ? `\n　原訂單 ${o.ref}` : "") + (o.memo ? `\n　📝 ${o.memo}` : "");
 }
 
 // 轉成後台訂單列表用的格式（欄位與批發訂單一致，另加 dg 區塊給代購專用介面）

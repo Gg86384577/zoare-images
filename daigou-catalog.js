@@ -1,6 +1,6 @@
 // 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
 // 要再加商品：在這裡新增並換掉 CATALOG_VER。
-export const CATALOG_VER = "2026-12-12-a";
+export const CATALOG_VER = "2026-12-13-a";
 
 // ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
 const YZ = "https://yz-store.com/cdn/shop/files/";
@@ -71,4 +71,11 @@ const nine = ITEMS.map(([name, price, img, variants, lim, max, apparel, note], i
   };
 });
 
-export const CATALOG = [...nine];
+// 運費補款（二補運費／其他運費收費）：系統商品 kind:"ship"，客人自己輸入金額（不加代購費、不換匯）。
+// 封面圖留空＝使用 daigou.js 的 SHIP_COVER（img/dg_shipping_cover.jpg）；後台編輯放圖後以後台為準。
+const SHIPPING = {
+  id: "SHIPPING", kind: "ship", name: "運費補款（二補運費／其他運費收費）", ip: "運費", country: "通用", cats: ["運費"], cur: "TWD", price: 1,
+  imgs: [], variants: [{ name: "運費補款（請自行輸入金額）", limit: 0 }], totalLimit: 0, mode: "buy", saleAt: "", publishAt: "2026-12-13T00:00", closeAt: "", ship: "", src: "", pack: "",
+};
+
+export const CATALOG = [SHIPPING, ...nine];
