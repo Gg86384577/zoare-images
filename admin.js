@@ -1,6 +1,7 @@
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
 import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf } from "./shop.js";
+import { loadDgOrders, dgView, DG_PAID } from "./admin-daigou.js";
 
 export async function adminLink(env, uid) {
   return `${SHOP_BASE}/admin?t=${uid}.${await sign(env, "admin:" + uid)}`;
@@ -48,6 +49,7 @@ async function poolData(env, deps, orders) {
 }
 async function buildData(env, deps = {}) {
   const orders = await allOrders(env, 200);
+  const dgs = await loadDgOrders(env, 200); // 代購（/daigou）訂單：另外讀 dg:orders，不混進批發的 orders 索引
   const CF = await costFactors(env);
   await fillLineImgs(env, deps, orders).catch(() => {});
   const mgroups = {}; for (const o of orders) if (canMerge(o)) (mgroups[o.uid] = mgroups[o.uid] || []).push(o.id);
@@ -74,6 +76,24 @@ async function buildData(env, deps = {}) {
       if (d.startsWith(month)) for (const l of o.lines) { const it = (items[l.n] = items[l.n] || { n: l.n, q: 0, amt: 0 }); it.q += l.q; it.amt += l.sub; }
     }
   }
+  // 代購訂單：算進訂單數／客人／銷售額（淨利只算批發與女裝，代購不計）
+  const dgPend = { buy: 0, pack: 0, refund: 0, fee: 0 };
+  for (const o of dgs) {
+    counts[o.status] = (counts[o.status] || 0) + 1;
+    const c = (cust[o.uid] = cust[o.uid] || { uid: o.uid, name: o.lineName, orders: 0, spent: 0, last: o.at });
+    c.orders++; if (String(o.at || "") > String(c.last || "")) c.last = o.at;
+    if (o.status === "已付款" && o.mode !== "self") dgPend.buy++;
+    if (o.status === "已付款" && o.mode === "self" && !o.packSent) dgPend.pack++;
+    if (o.status === "沒搶到-待退款") dgPend.refund++;
+    if (o.status === "已到貨-待收運費") dgPend.fee++;
+    if (!DG_PAID.includes(o.status)) continue;
+    c.spent += o.total;
+    const d = String(o.paidAt || o.at).slice(0, 10), pcs = o.qty || 0;
+    const add = (x) => { x.n++; x.rev += o.total; x.pcs += pcs; x.dgN = (x.dgN || 0) + 1; x.dgRev = (x.dgRev || 0) + o.total; };
+    add(st.all); if (d.startsWith(month)) add(st.month); if (d >= week) add(st.week); if (d === today) add(st.today);
+    if (d in daily) daily[d] += o.total;
+    if (d.startsWith(month)) for (const l of o.lines) { const it = (items[l.n] = items[l.n] || { n: l.n, q: 0, amt: 0 }); it.q += l.q; it.amt += l.sub; }
+  }
   // 客人名單：下過單的＋傳過訊息的
   // 全部同時讀（以前一筆一筆讀，客人一多後台就很慢）
   const [nameKeys, owner, bank, linepay, news] = await Promise.all([env.SESSIONS.list({ prefix: "n:" }), env.SESSIONS.get("owner"), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), env.SESSIONS.get("news")]);
@@ -90,9 +110,10 @@ async function buildData(env, deps = {}) {
     carts, pools, stats: st, daily, counts,
     members: { ...mem, active: { vip: custList.filter((c) => c.tier === "vip").length, member: custList.filter((c) => c.tier === "member").length } },
     top: Object.values(items).sort((a, b) => b.q - a.q).slice(0, 20),
-    orders: orders.map((o) => ({ id: o.id, plat: platOf(o), uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: situation(o), memo: o.memo || "",
+    orders: [...orders.map((o) => ({ id: o.id, plat: platOf(o), uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: situation(o), memo: o.memo || "",
       total: o.total, qty: o.qty, pay: o.form.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: TIER_NAME[o.tier], diff: payDiff(o).trim(), memOnly: (o.lines || []).length > 0 && o.lines.every((l) => l.mem), mst: mfrStatusSync(o, (pools && pools.P) || {}, pools && pools.need), shipDue: o.shipDue || 0, intlPend: Object.values(o.sh || {}).some((v) => v.fee && v.fee.intl === null),
-      mergeWith: canMerge(o) && (mgroups[o.uid] || []).length > 1 ? mgroups[o.uid] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, img: l.img || "", sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes || [] })),
+      mergeWith: canMerge(o) && (mgroups[o.uid] || []).length > 1 ? mgroups[o.uid] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, img: l.img || "", sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes || [] })), ...dgs.map(dgView)].sort((a, b) => String(b.at).localeCompare(String(a.at))),
+    dg: dgPend,
     customers: custList,
     settings: { bank: bank || "", linepay: linepay || "", news: JSON.parse(news || "[]") },
   };
@@ -143,7 +164,7 @@ input.f,textarea.f,select.f{width:100%;border:1px solid var(--line);border-radiu
 .o{background:#fff;border-radius:14px;padding:12px 14px;margin-top:10px}
 .o .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}.o .hd b{font-size:15px}
 .st{border-radius:10px;padding:2px 9px;font-size:12px;font-weight:600;background:#eee;white-space:nowrap}
-.s-待付款,.s-待確認{background:#fff1d6;color:#8a5a00}.s-已回報匯款,.s-已付款{background:#e3effc;color:#1d4f8f}.s-已出貨{background:#e2f4e6;color:#1f6b33}.s-已取消{background:#eee;color:#888}
+.s-待付款,.s-待確認{background:#fff1d6;color:#8a5a00}.s-已回報匯款,.s-已付款{background:#e3effc;color:#1d4f8f}.s-已出貨{background:#e2f4e6;color:#1f6b33}.s-已採購,.s-已到貨-待收運費{background:#e0f2f1;color:#0f6b6b}.s-沒搶到-待退款{background:#fde8e8;color:#9e1b1b}.s-已退款{background:#eee;color:#888}.s-已取消{background:#eee;color:#888}
 .meta{font-size:12.5px;color:var(--sub);margin-top:3px}.sit{font-size:13px;margin-top:6px}.memo{font-size:13px;background:#fff9e6;border-radius:8px;padding:6px 9px;margin-top:6px}
 .diff{font-size:13px;color:var(--red);margin-top:4px}
 .it{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed #eee;font-size:13px}.it .n{flex:1}.it input{width:64px;padding:6px;font-size:15px;border:1px solid var(--line);border-radius:8px;text-align:center}
@@ -164,15 +185,18 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>"NT$"+Number(n||0).toLocaleString();
 let D=null,V="home",OF="進行中",OQ="",SP="month",PF="all";
-const PN={all:"全部平台",jp:"🗾 日本批發",women:"👗 女裝"};
-function platCard(k){const L=D.orders.filter(o=>o.plat===k&&o.status!=="已取消"),mo=new Date(Date.now()+8*36e5).toISOString().slice(0,7),M=L.filter(o=>String(o.at).startsWith(mo)),op=L.filter(o=>["待付款","已回報匯款","待確認","已付款"].includes(o.status));return '<div class="row" onclick="PF=\''+k+'\';goOrders(\'進行中\')"><span><b>'+PN[k]+'</b><br><small class="meta">本月 '+M.length+' 筆・'+fmt(M.reduce((a,o)=>a+o.total,0))+'</small></span><b>進行中 '+op.length+' 筆 ›</b></div>'}
+const PN={all:"全部平台",jp:"🗾 日本批發",women:"👗 女裝",daigou:"🛍️ 代購"};
+const OP=["待付款","已回報匯款","待確認","已付款","已採購","沒搶到-待退款","已到貨-待收運費"];
+const DGS=["待付款","已回報匯款","待確認","已付款","已採購","沒搶到-待退款","已退款","已到貨-待收運費","已出貨","已取消"];
+function platCard(k){const L=D.orders.filter(o=>o.plat===k&&o.status!=="已取消"),mo=new Date(Date.now()+8*36e5).toISOString().slice(0,7),M=L.filter(o=>String(o.at).startsWith(mo)),op=L.filter(o=>OP.includes(o.status));return '<div class="row" onclick="PF=\''+k+'\';goOrders(\'進行中\')"><span><b>'+PN[k]+'</b><br><small class="meta">本月 '+M.length+' 筆・'+fmt(M.reduce((a,o)=>a+o.total,0))+'</small></span><b>進行中 '+op.length+' 筆 ›</b></div>'}
 async function api(p,body){const r=await fetch(p,{method:body?"POST":"GET",headers:{"x-admin":T,"content-type":"application/json"},body:body?JSON.stringify(body):undefined});return r.json()}
 function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
 async function load(){const r=await api("/admin/api/data");if(!r.ok){$("#m").innerHTML='<div class="err">'+esc(r.error)+'</div>';$("#nav").hidden=true;return}D=r;render()}
 async function cmd(text,reload=true){const r=await api("/admin/api/cmd",{text});toast(r.result||"完成");if(reload)await load();return r}
 $("#rf").onclick=load;
 $("#nav").onclick=e=>{const b=e.target.closest("button");if(!b)return;V=b.dataset.v;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));render();scrollTo(0,0)};
-function render(){({home,orders,cust,sales,set,carts,pools})[V]()}
+function render(){({home,orders,cust,sales,set,carts,pools})[V]();if(V==="pools"||V==="carts")$("#m").insertAdjacentHTML("afterbegin",dgNote())}
+function dgNote(){const g=D.dg||{};return '<div class="card"><h3>🛍️ 代購</h3><p class="meta">'+(V==="pools"?'代購不走批發叫貨湊單，這頁只管批發與女裝。':'代購沒有購物車，客人在 /daigou 直接登記下單。')+'代購訂單請到「訂單」選「🛍️ 代購」處理。</p><div class="row" onclick="PF=\'daigou\';goOrders(\'進行中\')"><span>待代買（不限購、已付款）</span><b>'+(g.buy||0)+' 筆 ›</b></div><div class="row" onclick="PF=\'daigou\';goOrders(\'已付款\')"><span>限購款還沒傳資源包</span><b>'+(g.pack||0)+' 筆 ›</b></div><div class="row" onclick="PF=\'daigou\';goOrders(\'沒搶到-待退款\')"><span>沒搶到、待退款</span><b>'+(g.refund||0)+' 筆 ›</b></div><div class="row" onclick="PF=\'daigou\';goOrders(\'已到貨-待收運費\')"><span>已到貨、待收運費</span><b>'+(g.fee||0)+' 筆 ›</b></div></div>'}
 function ago(t){const m=Math.floor((Date.now()-t)/6e4);return m<60?m+" 分鐘前":m<1440?Math.floor(m/60)+" 小時前":Math.floor(m/1440)+" 天前"}
 function pools(){const P=D.pools||{list:[]},L=(P.list||[]).slice().sort((a,b)=>(a.sg?1:0)-(b.sg?1:0)),R=L.filter(p=>p.ready);
   $("#m").innerHTML='<div class="card"><h3>廠商叫貨進度（門檻 NT$'+(P.need||20000).toLocaleString()+'）</h3><p class="meta">每一筆都標了要跟誰叫：<b>整箱</b>跟原本貨源叫（同廠商一起湊）；<b>少量</b>跟北倉茂叫（每款自己湊，門檻較低）。</p><p class="meta">只算「已付款」還沒向日本叫貨的訂單，以進價計算（人民幣 4,000 元換算，最低 NT$20,000，匯率高時跟著調高）。同一廠商不同 IP／系列、不同客人的訂單都合併計算，先付款先寄。滿門檻會自動 LINE 通知你；叫完貨按「標記已叫貨」，這批訂單會變成一個「批次」（NT$20,000 一個單位），貨備好再到下面按「這批到貨了」。</p>'+(R.length?'<p style="margin:8px 0 0"><b style="color:#b8954a">✅ 可以叫貨：'+R.map(p=>esc(p.m)).join("、")+'</b></p>':'<p class="meta" style="margin-top:8px">目前沒有廠商湊滿</p>')+'</div>'+
@@ -198,20 +222,35 @@ function carts(){const L=D.carts||[];
   (L.length?L.map(c=>'<div class="card"><div class="row" style="cursor:default"><span><b>'+esc(c.name||"（未知）")+'</b>　<small class="meta">'+esc(c.tier==="vip"?"VIP":c.tier==="member"?"一般會員":"非會員")+'・'+ago(c.at)+'更新'+(c.reminded?'・已提醒':'')+'</small></span><b>'+fmt(c.total)+'</b></div>'+c.lines.map(l=>'<div class="meta" style="padding:2px 0">・'+esc(l.n)+' ×'+l.q+'　'+fmt(l.price*l.q)+'</div>').join("")+'<div class="meta" style="margin-top:6px">共 '+c.lines.length+' 款 '+c.qty+' 件</div><button class="btn" style="margin-top:8px" onclick="cartOne(\''+c.uid+'\')">📣 提醒他結帳</button></div>').join(""):'<div class="card"><p class="meta">目前沒有客人的購物車有東西</p></div>')}
 function kc(t,v,s){return '<div class="kc"><small>'+t+'</small><b>'+v+'</b>'+(s?'<i>'+s+'</i>':'')+'</div>'}
 function home(){const s=D.stats,c=D.counts;const max=Math.max(1,...Object.values(D.daily));
-  $("#m").innerHTML='<div class="k">'+kc("今日銷售額",fmt(s.today.rev),"淨利 "+fmt(s.today.profit))+kc("本月銷售額",fmt(s.month.rev),"淨利 "+fmt(s.month.profit))+kc("本月訂單",s.month.n+" 筆",s.month.pcs+" 件")+kc("待處理",(c["待付款"]+c["已回報匯款"]+c["待確認"]+c["已付款"])+" 筆","待出貨 "+c["已付款"]+" 筆")+'</div>'+
-  '<div class="card"><h3>兩個平台</h3>'+platCard("jp")+platCard("women")+'</div>'+'<div class="card"><h3>近 14 天銷售額</h3><div class="bars">'+Object.entries(D.daily).map(([d,v])=>'<div class="bar" title="'+d+' '+fmt(v)+'"><div style="height:'+Math.round(v/max*100)+'%"></div><span>'+d.slice(8)+'</span></div>').join("")+'</div></div>'+
-  '<div class="card"><h3>需要處理</h3>'+[["待確認","付款截圖對不上，要人工確認"],["已付款","已付款，等出貨"],["待付款","等客人付款"],["已回報匯款","客人回報後五碼，等截圖"]].map(([k,t])=>'<div class="row" onclick="goOrders(\''+k+'\')"><span>'+t+'</span><b>'+(c[k]||0)+' 筆 ›</b></div>').join("")+'</div>'}
+  $("#m").innerHTML='<div class="k">'+kc("今日銷售額",fmt(s.today.rev),"淨利 "+fmt(s.today.profit))+kc("本月銷售額",fmt(s.month.rev),"淨利 "+fmt(s.month.profit))+kc("本月訂單",s.month.n+" 筆",s.month.pcs+" 件")+kc("待處理",OP.reduce((a,k)=>a+(c[k]||0),0)+" 筆","待出貨 "+c["已付款"]+" 筆")+'</div>'+
+  '<div class="card"><h3>三個平台</h3>'+platCard("jp")+platCard("women")+platCard("daigou")+'</div>'+'<div class="card"><h3>近 14 天銷售額</h3><div class="bars">'+Object.entries(D.daily).map(([d,v])=>'<div class="bar" title="'+d+' '+fmt(v)+'"><div style="height:'+Math.round(v/max*100)+'%"></div><span>'+d.slice(8)+'</span></div>').join("")+'</div></div>'+
+  '<div class="card"><h3>需要處理</h3>'+[["待確認","付款截圖對不上，要人工確認"],["已付款","已付款，等出貨"],["待付款","等客人付款"],["已回報匯款","客人回報後五碼，等截圖"],["沒搶到-待退款","代購沒搶到，要全額退款"],["已採購","代購已搶到，等到貨"],["已到貨-待收運費","代購已到貨，等客人付運費"]].filter(([k])=>["待確認","已付款","待付款","已回報匯款"].includes(k)||(c[k]||0)>0).map(([k,t])=>'<div class="row" onclick="PF=\'all\';goOrders(\''+k+'\')"><span>'+t+'</span><b>'+(c[k]||0)+' 筆 ›</b></div>').join("")+'</div>'}
 window.goOrders=f=>{OF=f;V="orders";document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.v==="orders"));render()};
 const FILTERS=["進行中","待付款","待確認","已付款","已出貨","已取消","全部"];
 function orders(){
-  const list=D.orders.filter(o=>(PF==="all"||o.plat===PF)&&(OF==="全部"||(OF==="進行中"?["待付款","已回報匯款","待確認","已付款"].includes(o.status):o.status===OF))&&(!OQ||(o.id+o.name+o.form.name+o.form.phone+o.lines.map(l=>l.n).join("")).toLowerCase().includes(OQ.toLowerCase())));
-  $("#m").innerHTML='<input class="f" id="oq" placeholder="搜尋客人、訂單編號、商品" value="'+esc(OQ)+'"><div class="chips" style="margin-top:8px">'+Object.keys(PN).map(k=>'<button class="chip'+(k===PF?" on":"")+'" data-p="'+k+'">'+PN[k]+'</button>').join("")+'</div><div class="chips" style="margin-top:6px">'+FILTERS.map(f=>'<button class="chip'+(f===OF?" on":"")+'" data-f="'+f+'">'+f+'</button>').join("")+'</div>'+
+  const FL=(PF==="jp"||PF==="women")?FILTERS:FILTERS.slice(0,6).concat(["已採購","沒搶到-待退款","已到貨-待收運費","已退款"],["全部"]);
+  const list=D.orders.filter(o=>(PF==="all"||o.plat===PF)&&(OF==="全部"||(OF==="進行中"?OP.includes(o.status):o.status===OF))&&(!OQ||(o.id+o.name+o.form.name+o.form.phone+o.lines.map(l=>l.n).join("")).toLowerCase().includes(OQ.toLowerCase())));
+  $("#m").innerHTML='<input class="f" id="oq" placeholder="搜尋客人、訂單編號、商品" value="'+esc(OQ)+'"><div class="chips" style="margin-top:8px">'+Object.keys(PN).map(k=>'<button class="chip'+(k===PF?" on":"")+'" data-p="'+k+'">'+PN[k]+'</button>').join("")+'</div><div class="chips" style="margin-top:6px">'+FL.map(f=>'<button class="chip'+(f===OF?" on":"")+'" data-f="'+f+'">'+f+'</button>').join("")+'</div>'+
   '<div class="meta" style="margin-top:8px">共 '+list.length+' 筆　'+fmt(list.reduce((a,o)=>a+o.total,0))+'</div>'+(list.map(ocard).join("")||'<div class="err">沒有訂單</div>');
   $("#oq").oninput=e=>{OQ=e.target.value;clearTimeout(window._t);window._t=setTimeout(()=>{orders();const i=$("#oq");i.focus();i.setSelectionRange(i.value.length,i.value.length)},400)};
   document.querySelectorAll(".chip[data-f]").forEach(b=>b.onclick=()=>{OF=b.dataset.f;orders()});
   document.querySelectorAll(".chip[data-p]").forEach(b=>b.onclick=()=>{PF=b.dataset.p;orders()});
 }
-function ocard(o){return '<div class="o" data-id="'+o.id+'"><div class="hd"><b>'+esc(o.name)+'</b><span class="st s-'+esc(o.status)+'">'+esc(o.status)+'</span></div>'+
+function dgcard(o){const g=o.dg||{},i=o.id,v=(s)=>esc(s||"");
+  const quick=(["待付款","已回報匯款","待確認"].includes(o.status)?'<button class="dark" onclick="dgPaid(\''+i+'\')">✓ 確認已付款</button>':'')+(["已付款","已採購","已到貨-待收運費"].includes(o.status)?'<button class="dark" onclick="dgShip(\''+i+'\')">🚚 出貨</button>':'')+(o.status!=="已取消"&&o.status!=="已出貨"&&o.status!=="已退款"?'<button onclick="dgCancel(\''+i+'\')">取消訂單</button>':'');
+  return '<div class="o" data-id="'+i+'"><div class="hd"><b>'+esc(o.name)+'</b><span class="st s-'+esc(o.status)+'">'+esc(o.status)+'</span></div>'+
+  '<div class="meta"><b style="color:#0f6b6b">🛍️ 代購</b>｜'+i+'｜'+esc(o.at)+'｜'+o.qty+' 件｜'+esc(o.pay)+'｜'+(g.mode==="self"?'只收'+esc(g.feeName)+'（有限購）':'收商品全額（代買）')+'</div>'+
+  '<div style="font-size:13px;margin-top:4px">'+esc(g.pname)+'</div><div style="font-size:18px;font-weight:700;margin-top:4px">'+fmt(o.total)+'</div>'+
+  '<div class="sit">狀況：'+esc(o.situation.split("\n")[0])+'</div>'+(o.memo?'<div class="memo">📝 '+esc(o.memo)+'</div>':'')+(g.fee?'<div class="memo">🚚 運費通知：'+esc(g.fee)+'</div>':'')+
+  '<details><summary>品項・收件資料・修改</summary>'+o.lines.map(l=>'<div class="it">'+(l.img?'<img src="'+esc(l.img)+'" loading="lazy" style="width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none">':'')+'<span class="n">'+esc(l.n)+'<br><small style="color:#888">'+fmt(l.price)+' × '+l.q+' = '+fmt(l.sub)+'</small></span></div>').join("")+
+  '<div class="meta" style="margin-top:8px;color:#333">收件人：'+esc(o.form.name)+'　'+esc(o.form.phone)+'<br>寄送：'+esc(o.form.ship)+'　'+esc(o.form.addr)+(o.form.note?'<br>備註：'+esc(o.form.note):'')+(o.paid5?'<br>後五碼：'+esc(o.paid5):'')+'</div>'+
+  '<label class="l">狀態</label><select class="f" id="dgs-'+i+'">'+DGS.map(s=>'<option'+(s===o.status?' selected':'')+'>'+s+'</option>').join("")+'</select>'+
+  '<label class="l">物流單號</label><input class="f" id="dgt-'+i+'" value="'+v(o.track)+'">'+
+  '<label class="l">運費通知內容（狀態選「已到貨-待收運費」時會傳給客人）</label><textarea class="f" id="dgf-'+i+'" rows="2">'+v(g.fee)+'</textarea>'+
+  '<label class="l">備註</label><input class="f" id="dgm-'+i+'" value="'+v(o.memo)+'">'+
+  '<div class="btns"><button onclick="dgSave(\''+i+'\',false)">儲存</button><button class="dark" onclick="dgSave(\''+i+'\',true)">儲存並通知客人</button></div></details>'+
+  (quick?'<div class="btns">'+quick+'</div>':'')+'</div>'}
+function ocard(o){if(o.plat==="daigou")return dgcard(o);return '<div class="o" data-id="'+o.id+'"><div class="hd"><b>'+esc(o.name)+'</b><span class="st s-'+esc(o.status)+'">'+esc(o.status)+'</span></div>'+
   '<div class="meta">'+(o.plat==="women"?'<b style="color:#8a5a2b">👗 女裝</b>｜':'')+o.id+'｜'+esc(o.at)+'｜'+o.qty+' 件｜'+esc(o.pay)+'｜'+esc(o.tier)+'價</div><div style="font-size:18px;font-weight:700;margin-top:4px">'+fmt(o.total)+'</div>'+
   ((o.mergeWith||[]).length>1?'<div style="margin-top:8px;background:#fff6db;border:1px solid #f0d58a;border-radius:10px;padding:8px 10px;font-size:13px;display:flex;align-items:center;gap:8px"><span style="flex:1">🔗 這位客人有 <b>'+o.mergeWith.length+' 張</b>還沒出貨的訂單（'+o.mergeWith.map(esc).join("、")+'），要合併嗎？</span><button class="btn" style="background:#161616;color:#fff;padding:6px 10px" onclick="mergeO(\''+o.mergeWith.join(" ")+'\')">合併</button></div>':'')+
   '<div class="sit">狀況：'+esc(o.situation.split("\n")[0])+'</div>'+((o.mst||[]).length&&o.status!=="已取消"?'<div style="margin-top:6px">'+o.mst.map(z=>'<div class="meta" style="display:flex;gap:6px;align-items:center;padding:3px 0"><span style="flex:1">🏭 <b>'+esc(z.m)+'</b>：'+esc(z.s)+'</span>'+(z.k!=="sh"&&o.status==="已付款"?'<button class="btn" style="padding:5px 9px;font-size:12px" onclick="shipM(\''+o.id+'\',\''+esc(z.m).replace(/'/g,"")+'\')">🚚 這家已出貨</button>':'')+'</div>').join("")+'</div>':'')+(o.shipDue||o.intlPend?'<div class="memo">🚚 已出貨運費要收 NT$'+o.shipDue.toLocaleString()+(o.intlPend?'　<b style="color:#9e1b1b">國際運費待填</b> <button class="btn" style="padding:4px 8px;font-size:12px" onclick="intlFee(\''+o.id+'\')">填國際運費</button>':'')+'</div>':'')+(o.memo?'<div class="memo">📝 '+esc(o.memo)+'</div>':'')+(o.diff?'<div class="diff" style="display:flex;gap:8px;align-items:center"><span style="flex:1">'+esc(o.diff)+'</span><button class="btn" style="padding:5px 9px;font-size:12px" onclick="cmd(\''+o.id+' 差額已處理\')">✅ 已處理</button></div>':'')+
@@ -221,6 +260,11 @@ function ocard(o){return '<div class="o" data-id="'+o.id+'"><div class="hd"><b>'
   '<div class="btns"><button onclick="addItem(\''+o.id+'\')">＋ 加商品</button><button onclick="memo(\''+o.id+'\')">📝 備註</button><button class="del" onclick="delO(\''+o.id+'\')">🗑 刪除訂單</button></div></details>'+
   '<div class="btns">'+(o.status!=="已取消"&&o.status!=="已出貨"?'<button onclick="editO(\''+o.id+'\')">✏️ 改數量</button>':'')+(["待付款","已回報匯款","待確認"].includes(o.status)?'<button class="dark" onclick="st(\''+o.id+'\',\'已付款\')">✓ 確認已付款</button>':'')+(o.status==="已付款"?(o.memOnly?'<button class="dark" onclick="cmd(\''+o.id+' 分批出貨 全部\')">✓ 會員費・標記完成</button>':'<button class="dark" onclick="ship(\''+o.id+'\')">🚚 出貨</button>'):'')+(o.status!=="已取消"&&o.status!=="已出貨"?'<button onclick="st(\''+o.id+'\',\'取消\')">取消訂單</button>':'')+'</div></div>'}
 const ord=id=>D.orders.find(o=>o.id===id);
+window.dgSet=async(id,patch,notify)=>{const r=await fetch("/daigou/admin/api/order",{method:"POST",headers:{"x-admin":T,"content-type":"application/json"},body:JSON.stringify(Object.assign({id:id,notify:!!notify},patch))}).then(x=>x.json()).catch(()=>({ok:false,error:"網路錯誤"}));toast(r.ok?(r.sent?"已更新，並通知客人":"已更新"):(r.error||"更新失敗"));if(r.ok)await load()};
+window.dgPaid=async id=>{if(!confirm("確認 "+id+" 已收到款項？會通知客人"))return;await dgSet(id,{status:"已付款"},true)};
+window.dgShip=async id=>{const t=prompt("7-11 賣貨便物流單號（可空白）",ord(id).track||"");if(t===null)return;await dgSet(id,{status:"已出貨",track:t},true)};
+window.dgCancel=async id=>{if(!confirm("確定取消 "+id+"？"))return;await dgSet(id,{status:"已取消"},false)};
+window.dgSave=async(id,notify)=>{const g=k=>document.getElementById(k+"-"+id).value;if(notify&&!confirm("儲存後會依狀態傳 LINE 通知客人，確定？"))return;await dgSet(id,{status:g("dgs"),track:g("dgt"),fee:g("dgf"),memo:g("dgm")},notify)};
 window.st=async(id,s)=>{if(s==="取消"&&!confirm("確定取消 "+id+"？會通知客人"))return;await cmd(id+" "+s)};
 window.shipM=async(id,m)=>{const t=prompt(m+" 的商品已出貨\n7-11 賣貨便寄件代碼（可空白）","");if(t===null)return;const v=prompt("這次國際運費要收多少？（NT$，約每公斤 $220）\n客人有國際運費券會自動折抵；還不知道可空白，之後再填","");if(v===null)return;await cmd(id+" 分批出貨 "+m+(t?" "+t:"")+(v&&Number(v)>0?" 國際"+Math.round(Number(v)):""))};
 window.intlFee=async id=>{const v=prompt("國際運費金額（NT$）","");if(!v||!(Number(v)>=0))return;await cmd(id+" 國際運費 "+Math.round(Number(v)))};
@@ -240,10 +284,10 @@ function cust(){const L=D.customers;
   draw("");$("#cq").oninput=e=>draw(e.target.value.trim())}
 function sales(){const P={today:"今天",week:"本週",month:"本月",all:"累計"};const s=D.stats[SP];
   $("#m").innerHTML='<div class="seg">'+Object.entries(P).map(([k,t])=>'<button class="'+(k===SP?"on":"")+'" data-p="'+k+'">'+t+'</button>').join("")+'</div>'+
-  '<div class="k" style="margin-top:12px">'+kc("銷售額",fmt(s.rev))+kc("淨利",fmt(s.profit),s.rev?"毛利率 "+Math.round(s.profit/s.rev*100)+"%":"")+kc("已付款訂單",s.n+" 筆")+kc("銷售件數",s.pcs+" 件")+'</div>'+
+  '<div class="k" style="margin-top:12px">'+kc("銷售額",fmt(s.rev))+kc("淨利",fmt(s.profit),s.rev-(s.dgRev||0)?"毛利率 "+Math.round(s.profit/(s.rev-(s.dgRev||0))*100)+"%":"")+kc("已付款訂單",s.n+" 筆")+kc("銷售件數",s.pcs+" 件")+'</div>'+(s.dgN?'<div class="card"><h3>🛍️ 其中代購</h3><div class="row"><span>代購已付款訂單</span><b>'+s.dgN+' 筆　'+fmt(s.dgRev)+'</b></div></div>':'')+
   (D.members?'<div class="card"><h3>👑 會員方案</h3><div class="row"><span>VIP NT$1,000｜本月 '+D.members.vip.m+' 份</span><b>'+fmt(D.members.vip.mamt)+'</b></div><div class="row"><span>一般 NT$100｜本月 '+D.members.member.m+' 份</span><b>'+fmt(D.members.member.mamt)+'</b></div><div class="row"><span>累計賣出 VIP '+D.members.vip.q+' 份・一般 '+D.members.member.q+' 份</span><b>'+fmt(D.members.vip.amt+D.members.member.amt)+'</b></div><div class="row"><span>目前有效會員</span><b>VIP '+D.members.active.vip+'｜一般 '+D.members.active.member+'</b></div></div>':'')+
   '<div class="card"><h3>本月品項銷量</h3>'+(D.top.map((t,i)=>'<div class="row"><span>'+(i+1)+'. '+esc(t.n)+'</span><b style="white-space:nowrap">×'+t.q+'　'+fmt(t.amt)+'</b></div>').join("")||'<div class="meta">還沒有銷售</div>')+'</div>'+
-  '<p class="meta" style="margin-top:10px">淨利＝售價－成本：已在「叫貨」頁填實際進價的批次用實際成本（含運費），其他用報價公式估算；未扣收款手續費；會員費全額算淨利。只統計已付款／已出貨的線上訂單。</p>';
+  '<p class="meta" style="margin-top:10px">淨利＝售價－成本：已在「叫貨」頁填實際進價的批次用實際成本（含運費），其他用報價公式估算；未扣收款手續費；會員費全額算淨利。只統計已付款／已出貨的線上訂單；代購金額計入銷售額與件數，但不計入淨利。</p>';
   document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{SP=b.dataset.p;sales()})}
 function set(){const S=D.settings;
   $("#m").innerHTML='<div class="card"><h3>🏦 轉帳資料</h3><textarea class="f" id="bank" rows="4">'+esc(S.bank)+'</textarea><button class="btn dark" style="margin-top:8px" id="sb">儲存</button></div>'+
