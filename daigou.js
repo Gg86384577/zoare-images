@@ -21,7 +21,7 @@ const FEE_LINES = ["每個商品頁會寫明這裡收的是「代購費」還是
 const SELF_RATE = 0.15 * 1.03;
 // 運費補款（二補運費／其他運費收費）：kind:"ship" 的系統商品，客人自己輸入金額，收多少運費就是多少台幣（不加代購費、不換匯）
 // 封面圖：後台「商品」編輯可換圖；只要後台沒放圖，就用下面這一行（換圖只要改這個網址或換掉 img/dg_shipping_cover.jpg）
-export const SHIP_COVER = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_shipping_cover.jpg";
+export const SHIP_COVER = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/dg_shipping_cover.jpg?v=2";
 const SHIP_MAX = 20000;
 const isShip = (p) => !!p && p.kind === "ship";
 const imgsOf = (p) => ((p.imgs || []).filter(Boolean).length ? (p.imgs || []).filter(Boolean) : isShip(p) ? [SHIP_COVER] : []);
