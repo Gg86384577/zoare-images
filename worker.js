@@ -176,7 +176,7 @@ let CATALOG = null, RAW_CATALOG = null, PRICED_WITH = "", LIVE_DAY = "";
 const mkup = (cost, p, lo, hi) => Math.max(lo, Math.min(hi, Math.round(cost * p)));
 function priceItem(it, r) {
   const pb = it.pb;
-  if (!pb || !r) return;
+  if (!pb || !r || it.inq) return; // 私訊詢價商品（inq）不計價
   const a = pb.a != null ? pb.a : pb.y * 1.1 * pb.d;
   const rate = pb.c === "CNY" ? r.CNY : r.JPY;
   if (!rate) return;
@@ -342,7 +342,7 @@ function isExpired(it) {
 function itemLine(i, it) {
   const f = [`[${i}] ${it.n}`, `日文：${it.ja || ""}`, `品牌：${it.b || ""}`];
   if (it.s) f.push(`款式：${it.s}`);
-  f.push(`價格：一般 NT$${it.g}｜VIP NT$${it.v}`);
+  f.push(it.inq || !it.g ? "價格：私訊詢價（這款還沒有公布批發價，請客人私訊詢價，不要自己報價）" : `價格：一般 NT$${it.g}｜VIP NT$${it.v}`);
   if (it.spec) f.push(`規格：${it.spec}`);
   { const bm = (it.pack || "").match(/(?:整盒|整箱)\s*(\d+)\s*個/), box = bm ? +bm[1] : 0, own = box || Number(it.moq) || (/盲盒/.test(it.pack || "") ? 0 : Number(((it.pack || "").match(/\d+/) || [0])[0]));
     const u = own || 3;

@@ -238,17 +238,24 @@ function slim(items, isExpired) {
   if (SLIM && SLIM_SRC === items) return SLIM;
   const out = [];
   for (const it of items) {
-    if (!it.g || isExpired(it)) continue;
+    const iq = isInq(it);
+    if ((!it.g && !iq) || isExpired(it)) continue;
     if (it.st && /缺貨|停售/.test(it.st)) continue;
-    const o = { k: keyOf(it), n: it.n, b: it.b || "其他", s: it.s || "", g: it.g, v: it.v || it.g, img: it.img || "",
-      moq: moqOf(it), box: packN(it), ...(sgUnit(it) ? { su: sgUnit(it) } : {}), pk: it.pack || "", st: it.st || "", o: it.org || (it.pb && it.pb.c === "CNY" ? "cn" : "jp"), sh: shipLabel(it), dl: it.dlx || it.dl || "", jan: it.jan || it.code || "", ad: it.ad || "", c: catsOf(it), m: mfrOf(it.b), ...(it.alt ? { alt: it.alt } : {}), ...(it.hid ? { hid: 1 } : {}), ...(giOf(it).length ? { gi: giOf(it) } : {}) };
-    if (it.c0 != null) COST.set(o, it.c0);
+    const o = { k: keyOf(it), n: it.n, b: it.b || "其他", s: it.s || "", g: iq ? 0 : it.g, v: iq ? 0 : it.v || it.g, ...(iq ? { inq: 1 } : {}), img: it.img || "",
+      moq: moqOf(it), box: packN(it), ...(!iq && sgUnit(it) ? { su: sgUnit(it) } : {}), pk: it.pack || "", st: it.st || "", o: it.org || (it.pb && it.pb.c === "CNY" ? "cn" : "jp"), sh: shipLabel(it), dl: it.dlx || it.dl || "", jan: it.jan || it.code || "", ad: it.ad || "", c: catsOf(it), m: mfrOf(it.b), ...(it.alt ? { alt: it.alt } : {}), ...(it.hid ? { hid: 1 } : {}), ...(giOf(it).length ? { gi: giOf(it) } : {}) };
+    if (it.c0 != null && !iq) COST.set(o, it.c0);
     out.push(o);
   }
   out.push(...MEMBER_ITEMS);
   SLIM = out; SLIM_SRC = items;
   return out;
 }
+
+// 私訊詢價：型錄商品標 inq: true（沒有確認的台幣售價）→ 商城照常展示，但不顯示價格、不能加入購物車或下單
+// 價格欄在對外清單一律是 0，前端看到 inq 就顯示「私訊詢價」，導流官方 LINE。
+export const isInq = (it) => !!(it && (it.inq === true || it.inq === 1 || it.inq === "1"));
+export const INQ_LINE = "@475fizio";
+export const inqMsg = (n) => `「${String(n || "").slice(0, 40)}」是私訊詢價商品，網站不能直接下單，請先從購物車移除，再私訊官方 LINE ${INQ_LINE} 詢價`;
 
 // ---------- 訂購規則（只提醒，不擋） ----------
 // 起批規則（老闆 2026-11-19 改）：非會員＝每款照起批數、整張訂單滿 NT$3,000；一般會員＝每款照起批數、整張訂單混批合計 21 件；VIP＝每款照起批數、不限總件數。
@@ -466,7 +473,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     const map = pubLookup(slimAll(await deps.loadCatalog(env), deps.isExpired));
     const tier = await getTier(env, uid);
     const lines = [];
-    for (const [k, q0] of Object.entries(body.cart || {}).slice(0, 300)) { const it = map.get(k), q = Math.floor(Number(q0)); if (it && q > 0 && q <= 100000) lines.push({ k: it.k, n: it.n, b: it.b, q, price: tier === "vip" ? it.v : it.g }); }
+    for (const [k, q0] of Object.entries(body.cart || {}).slice(0, 300)) { const it = map.get(k), q = Math.floor(Number(q0)); if (it && !it.inq && q > 0 && q <= 100000) lines.push({ k: it.k, n: it.n, b: it.b, q, price: tier === "vip" ? it.v : it.g }); }
     await saveCartTrack(env, uid, lines, await deps.displayName(env, uid), tier);
     return Response.json({ ok: true });
   }
@@ -509,7 +516,9 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
       const it = map.get(r.k);
       const q = Math.floor(Number(r.q));
       if (!it || !(q > 0) || q > 100000) continue;
+      if (it.inq) return Response.json({ ok: false, error: inqMsg(it.n) }, { status: 400 });
       const price = tier === "vip" ? it.v : it.g;
+      if (!it.mem && !(price > 0)) return Response.json({ ok: false, error: inqMsg(it.n) }, { status: 400 });
       const rw = RAWK(await deps.loadCatalog(env)).get(it.base || it.k), rp = rw && rw.pb, c0 = it.sg ? it.c0 : costOf(it);
       lines.push({ k: it.k, n: it.sg ? it.n + "（少量）" : it.n, b: it.b, jan: it.jan, img: it.img || "", q, price, cost: it.mem ? 0 : c0, ...(it.sg ? { sg: 1 } : {}), ...(rp && rp.cd && rp.d && !it.mem ? { rc: Math.round((c0 * rp.cd) / rp.d) } : {}), sub: price * q, box: it.box, moq: it.moq, mem: it.mem || "", ...(it.pd ? { pd: it.pd } : {}), cs: caseN(it), c: it.c || [], m: it.m || mfrOf(it.b) });
     }
@@ -1713,7 +1722,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter","Ping
 .stp b{font-size:20px!important;font-weight:800;letter-spacing:-.5px;color:#fff}.stp p{font-size:12px!important;color:rgba(255,255,255,.78)!important}
 .card{border-radius:20px!important;border:1px solid var(--line)}.nc .ph,.grid>.nc .ph{background:#F4F4F6!important}
 .nc .pr b{font-weight:800;letter-spacing:-.4px}
-.bar button,.add,.go{border-radius:999px!important}.bar button{background:#111;color:#fff}
+.bar button,.add,.go{border-radius:999px!important}.bar button{background:#111;color:#fff}a.add{display:block;text-align:center;line-height:36px;text-decoration:none}.oq1 a.add,.op a.add{line-height:40px;height:40px}.inqt{color:#9e1b1b!important;font-size:15px!important;font-weight:800}.inqn{font-size:12.5px;color:#6b6f75;line-height:1.6;margin:8px 0;background:#f6f6f7;border-radius:10px;padding:8px 10px}
 .pb i,.pb2 i{background:var(--vio)!important}
 .search input{border-radius:999px;background:#fff;border:1px solid var(--line)}
 @media(min-width:760px){.ht.l1{font-size:72px}.hp{width:220px!important}}
@@ -1782,6 +1791,7 @@ const TN={vip:"VIP 會員",member:"一般會員",none:"非會員"};
 function TIER(){if(!ME)return"none";if(cart["MEMBER|VIP"]||ME.tier==="vip")return"vip";if(cart["MEMBER|GEN"]||ME.tier==="member")return"member";return"none"}
 const price=x=>TIER()==="vip"?x.v:x.g;
 const fmt=n=>"NT$"+n.toLocaleString();
+const IQ=x=>!!(x&&x.inq);const fp=x=>IQ(x)?"私訊詢價":fmt(price(x));const LU="https://line.me/R/ti/p/%40475fizio";
 const QR="https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/linepay_qr.png";
 function payHTML(t,isLP){let h=esc(t).replace(/(https?:\\/\\/[^\\s<]+)/g,u=>/qrcodepay\\.line\\.me/.test(u)?'</pre><a class="lpbtn" href="'+u+'">💚 開啟 LINE Pay 付款</a><pre>':'<a href="'+u+'">'+u+'</a>');
   if(isLP&&/qrcodepay\\.line\\.me/.test(t))h+='</pre><img class="lpqr" src="'+QR+'" alt="LINE Pay QR"><pre>';return h}
@@ -1798,7 +1808,7 @@ async function init(){
   }catch(e){$("#grid").innerHTML='<div class="err">載入失敗，請稍後再試</div>';return}
   }
   ALL.filter(x=>x.su&&!x.hid&&!x.mem).forEach(x=>{ALL.push(Object.assign({},x,{k:x.k+"|S",base:x.k,sg:1,hid:1,g:Math.ceil(x.g*1.05),v:Math.ceil(x.v*1.05),moq:x.su,box:0,n:x.n+"（少量）",m:"少量・"+String(x.n).slice(0,24)}))});
-  BYK=new Map(ALL.map(x=>[x.k,x]));
+  BYK=new Map(ALL.map(x=>[x.k,x]));for(const kk of Object.keys(cart)){const w=BYK.get(kk);if(w&&w.inq)delete cart[kk]}
   {const KM=new Map(ALL.map(x=>[x.k,x]));ALL.forEach(x=>{if(x.alt&&!x.hid){const p=KM.get(x.alt);if(p)x._xt=p.n+" "+p.jan+" 現貨"}})}
   if(ME.guest)$("#who").innerHTML='<b>歡迎逛逛 ZOARÉ</b><span class="tier">訪客</span><br>顯示一般價（VIP 會員每件最多再便宜 NT$30）・選好後用 LINE 一鍵下單<br><a href="/shop/login" style="display:inline-block;margin-top:6px;background:#06c755;color:#fff;padding:6px 14px;border-radius:999px;text-decoration:none;font-weight:700">💚 用 LINE 登入</a>';
   else $("#who").innerHTML='<b>'+esc(ME.name)+'</b><span class="tier '+(ME.tier==="vip"?"vip":"")+'">'+esc(ME.tierName)+'</span>'+(ME.until?'<small style="margin-left:6px;color:#6b6f75">到 '+esc(ME.until)+(ME.days!=null&&ME.days<=7?'（剩 '+ME.days+' 天）':'')+'</small>':'')+'<br>'+(ME.tier==="vip"?"已套用 VIP 價":"VIP 會員每件再便宜 NT$30")+' <a href="javascript:logout()" style="font-size:12px;color:#6b6f75;margin-left:6px">登出</a>';
@@ -1865,13 +1875,13 @@ function grp(list){const seen=new Set(),out=[];for(const x of list){if(x._f){if(
 function gsel(k){let n=0;(FAM[k]||[]).forEach(y=>{n+=cart[y.k]||0;if(y.alt)n+=cart[y.alt]||0;if(y.su)n+=cart[y.k+"|S"]||0});return n}
 function sgOf(y){return y&&y.su?byK(y.k+"|S"):null}
 function minStep(y){const v=sgOf(y);return Math.min(step(y),v?step(v):1e9)}
-function ncard(x){const L=x._f&&FAM[x._f]?FAM[x._f]:[x],ps=L.map(price),mn=Math.min(...ps),ms=Math.min(...L.map(minStep)),many=L.length>1,ax=L.find(y=>y.ai),ai=x.fai||x.ai||(ax&&ax.ai),cv=ai||x.img,sel=many?gsel(x._f):(cart[x.k]||0)+(x.alt?cart[x.alt]||0:0)+(x.su?cart[x.k+"|S"]||0:0);
-  return '<div class="card nc'+(ai?' hasai':'')+'" data-open="'+esc(x.k)+'" data-g="'+esc(many?x._f:"1:"+x.k)+'" data-r="'+esc(x.k)+'"><div class="ph">'+(many?pzF(L):pz(x))+(cv?'<img loading="lazy" src="'+esc(cv)+'" alt=""'+(ai?' class="aic"':'')+'>':'<span style="color:#aaa;font-size:12px">圖片準備中</span>')+(sel?'<span class="selb">已選 '+sel+'</span>':'')+'</div><div class="bd"><div class="nm">'+esc(many?x._fb:x.n)+'</div><div class="tgs">'+(many?'<span>'+L.length+' 款可選</span>':'')+'<span>'+(x.box&&!many?'整盒 '+x.box+' 個':ms+' 個起')+'</span></div><div class="pr"><b><small>NT$</small>'+mn.toLocaleString()+'</b>'+(many||L.some(y=>y.su)||Math.max(...ps)>mn?'<small class="qi">起</small>':'')+'</div></div></div>'}
+function ncard(x){const L=x._f&&FAM[x._f]?FAM[x._f]:[x],PL=L.filter(y=>!IQ(y)),ps=(PL.length?PL:L).map(price),mn=Math.min(...ps),ms=Math.min(...L.map(minStep)),many=L.length>1,ax=L.find(y=>y.ai),ai=x.fai||x.ai||(ax&&ax.ai),cv=ai||x.img,sel=many?gsel(x._f):(cart[x.k]||0)+(x.alt?cart[x.alt]||0:0)+(x.su?cart[x.k+"|S"]||0:0);
+  return '<div class="card nc'+(ai?' hasai':'')+'" data-open="'+esc(x.k)+'" data-g="'+esc(many?x._f:"1:"+x.k)+'" data-r="'+esc(x.k)+'"><div class="ph">'+(many?pzF(L):pz(x))+(cv?'<img loading="lazy" src="'+esc(cv)+'" alt=""'+(ai?' class="aic"':'')+'>':'<span style="color:#aaa;font-size:12px">圖片準備中</span>')+(sel?'<span class="selb">已選 '+sel+'</span>':'')+'</div><div class="bd"><div class="nm">'+esc(many?x._fb:x.n)+'</div><div class="tgs">'+(many?'<span>'+L.length+' 款可選</span>':'')+'<span>'+(x.box&&!many?'整盒 '+x.box+' 個':ms+' 個起')+'</span></div><div class="pr">'+(PL.length?'<b><small>NT$</small>'+mn.toLocaleString()+'</b>'+(many||L.some(y=>y.su)||Math.max(...ps)>mn||PL.length<L.length?'<small class="qi">起</small>':''):'<b class="inqt">私訊詢價</b>')+'</div></div></div>'}
 function gcard(x){const L=FAM[x._f],ps=L.map(price),mn=Math.min(...ps),mx=Math.max(...ps),sel=gsel(x._f),hasA=L.some(y=>y.alt);
   return '<div class="card" data-g="'+esc(x._f)+'" data-r="'+esc(x.k)+'"><div class="ph">'+pzF(L)+(x.img?'<img loading="lazy" src="'+esc(x.img)+'" alt="">':'')+'</div><div class="bd"><div class="bn">'+esc(x.b)+'</div>'+mfB(x)+'<div class="nm">'+esc(x._fb)+'</div><div class="tag">共 '+L.length+' 種規格／款式'+(hasA?'・部分有現貨':'')+'</div><div class="pr"><b>'+fmt(mn)+(mx>mn?'～'+fmt(mx):'')+'</b></div><button class="add'+(sel?' sel':'')+'">'+(sel?'已選 '+sel+' 件・修改':'選擇規格')+'</button></div></div>'}
 function vrow(y){const A=y.alt?byK(y.alt):null,im=y.img?'<img class="zm" data-z="'+esc(y.k)+'" src="'+esc(y.img)+'">':'';
   if(A)return '<div class="vg"><div class="vh">'+im+'<b>'+esc(y._v)+'</b></div>'+opt(y,"⏳ 要等・較便宜","向日本訂貨・"+step(y)+" 件起")+opt(A,"⚡ 現貨・馬上出",(A.st&&A.st.indexOf("較少")>=0?"庫存較少・":"")+step(A)+" 件起")+'</div>';
-  return '<div class="row vrow" data-k="'+esc(y.k)+'">'+im+'<div class="t">'+esc(y._v)+'<br><small>'+fmt(price(y))+'・'+(y.box?"整盒 "+y.box+" 個":step(y)+" 件起")+(y.sh?"・"+esc(y.sh):"")+'</small></div>'+qtyBox(y,cart[y.k]||0)+'</div>'}
+  return '<div class="row vrow" data-k="'+esc(y.k)+'">'+im+'<div class="t">'+esc(y._v)+'<br><small>'+fp(y)+'・'+(y.box?"整盒 "+y.box+" 個":step(y)+" 件起")+(y.sh?"・"+esc(y.sh):"")+'</small></div>'+qtyBox(y,cart[y.k]||0)+'</div>'}
 let LB=null;
 function openLB(L,i){LB={L,i};$("#lb").classList.add("on");showLB()}
 function showLB(){const x=LB.L[LB.i];$("#lbi").src=x.img;$("#lbt").textContent=(x._v&&x._f?x._fb+"／"+x._v:x.n)+(LB.L.length>1?"（"+(LB.i+1)+"/"+LB.L.length+"）":"");$("#lbp").style.visibility=$("#lbn").style.visibility=LB.L.length>1?"visible":"hidden"}
@@ -1902,18 +1912,18 @@ function renderVar(){const L=FAM[VK];if(!L)return;const y=L[VI]||L[0],A=y.alt?by
   const GI=y.ai?[]:(y.gi||[]);if(!y.ai&&!GI.length)VP=0;if(VP>GI.length)VP=0;
   $("#vhero").className="vhero"+(y.ai&&!VP?" hasai":"");
   $("#vhero").innerHTML=(y.ai&&!VP?'<img src="'+esc(y.ai)+'" alt="">':(GI.length&&VP?'<img src="'+esc(GI[VP-1])+'" alt="">':(y.img?'<img class="zm" data-z="'+esc(y.k)+'" src="'+esc(y.img)+'" alt="">':'')))+(GI.length?'<div class="vps">'+[y.img].concat(GI).map((u,i)=>'<button data-vp="'+i+'" class="'+(VP===i?"on":"")+'" aria-label="第 '+(i+1)+' 張圖"><img src="'+esc(u)+'" alt=""></button>').join("")+'</div>'+(VP?'':'<span class="vz">🔍 點圖放大</span>'):y.ai?'<div class="vps"><button data-vp="0" class="'+(VP?'':'on')+'"><img src="'+esc(y.ai)+'" alt=""></button><button data-vp="1" class="'+(VP?'on':'')+'"><img src="'+esc(y.img)+'" alt=""><i>實拍</i></button></div>':'<span class="vz">🔍 點圖放大</span>');
-  $("#vgrid").innerHTML=L.map((z,i)=>{const n=(cart[z.k]||0)+(z.alt?cart[z.alt]||0:0)+(z.su?cart[z.k+"|S"]||0:0);return '<div class="vt'+(i===VI?' on':'')+'" data-vi="'+i+'"><div class="vti">'+(z.img?'<img loading="lazy" src="'+esc(z.img)+'" alt="">':'')+(n?'<b>'+n+'</b>':'')+(z.alt?'<i>日本現貨</i>':'')+'</div><div class="vtn">'+esc(z._v)+'</div><div class="vtp">'+fmt(price(z))+'</div></div>'}).join("");
+  $("#vgrid").innerHTML=L.map((z,i)=>{const n=(cart[z.k]||0)+(z.alt?cart[z.alt]||0:0)+(z.su?cart[z.k+"|S"]||0:0);return '<div class="vt'+(i===VI?' on':'')+'" data-vi="'+i+'"><div class="vti">'+(z.img?'<img loading="lazy" src="'+esc(z.img)+'" alt="">':'')+(n?'<b>'+n+'</b>':'')+(z.alt?'<i>日本現貨</i>':'')+'</div><div class="vtn">'+esc(z._v)+'</div><div class="vtp'+(IQ(z)?' inqt':'')+'">'+fp(z)+'</div></div>'}).join("");
   const sub=y.box?"整盒 "+y.box+" 個・只能整盒訂":step(y)+" 件起";
   const S=sgOf(y);
   if(S&&!VM)VM=cart[y.k]&&!cart[S.k]?"box":"sg";
   const cur=S&&VM==="sg"?S:y;
-  $("#vpr").innerHTML='<small>NT$</small>'+price(cur).toLocaleString()+(TIER()!=="vip"&&cur.v<cur.g?'<span>VIP '+fmt(cur.v)+'</span>':'');
+  $("#vpr").innerHTML=IQ(cur)?'<span class="inqt">私訊詢價</span>':'<small>NT$</small>'+price(cur).toLocaleString()+(TIER()!=="vip"&&cur.v<cur.g?'<span>VIP '+fmt(cur.v)+'</span>':'');
   if(S){$("#vdet").innerHTML='<div class="vdn">'+esc(y._v)+'</div>'+pzLine(y)+'<div class="vh3">叫貨方式</div><div class="two">'+modeCard("box",VM==="box","整箱",y,y.m,30000)+modeCard("sg",VM==="sg","少量",S,S.m,10000)+'</div><div class="op oq1" data-k="'+esc(cur.k)+'">'+qtyBox(cur,cart[cur.k]||0)+'</div>'}
-  else $("#vdet").innerHTML='<div class="vdn">'+esc(y._v)+'</div>'+pzLine(y)+'<div class="vdm">'+esc(sub)+'</div>'+(y.mem?'':mfB(y))+(A?opt(y,"⏳ 要等・較便宜","向日本訂貨・"+step(y)+" 件起")+opt(A,"⚡ 現貨・馬上出",(A.st&&A.st.indexOf("較少")>=0?"庫存較少・":"")+step(A)+" 件起"):'<div class="op" data-k="'+esc(y.k)+'"><div class="ol"><b>'+esc(TN[TIER()])+'價</b><small>'+(TIER()!=="vip"&&y.v<y.g?"VIP 會員 "+fmt(y.v):"&nbsp;")+'</small></div><div class="opr">'+fmt(price(y))+'</div>'+qtyBox(y,cart[y.k]||0)+'</div>');
+  else $("#vdet").innerHTML='<div class="vdn">'+esc(y._v)+'</div>'+pzLine(y)+'<div class="vdm">'+esc(sub)+'</div>'+(IQ(y)?'<div class="inqn">這款還沒有公布批發價，不能直接下單。請點下方「私訊 LINE 詢價」，我們用官方 LINE @475fizio 回覆您 💬</div>':'')+(y.mem?'':mfB(y))+(A?opt(y,"⏳ 要等・較便宜","向日本訂貨・"+step(y)+" 件起")+opt(A,"⚡ 現貨・馬上出",(A.st&&A.st.indexOf("較少")>=0?"庫存較少・":"")+step(A)+" 件起"):'<div class="op" data-k="'+esc(y.k)+'"><div class="ol"><b>'+(IQ(y)?"價格":esc(TN[TIER()])+"價")+'</b><small>'+(!IQ(y)&&TIER()!=="vip"&&y.v<y.g?"VIP 會員 "+fmt(y.v):"&nbsp;")+'</small></div><div class="opr'+(IQ(y)?' inqt':'')+'">'+fp(y)+'</div>'+qtyBox(y,cart[y.k]||0)+'</div>');
   let n=0,amt=0;L.forEach(z=>[z.k,z.alt,z.su?z.k+"|S":null].forEach(k=>{if(k&&cart[k]){const w=byK(k);if(w){n+=cart[k];amt+=price(w)*cart[k]}}}));
   $("#vsum").innerHTML=n?'這款已選 <b>'+n+'</b> 件<br><small>'+fmt(amt)+'</small>':'<small>選好款式，按「加入」</small>'}
 document.addEventListener("click",e=>{if(e.target.closest("[data-k]"))return;const g=e.target.closest("#grid [data-g]");if(g)openVar(g.dataset.g)});
-function opt(y,lab,sub){return '<div class="op" data-k="'+esc(y.k)+'"><div class="ol"><b>'+lab+'</b><small>'+esc(sub)+'</small></div><div class="opr">'+fmt(price(y))+'</div>'+qtyBox(y,cart[y.k]||0)+'</div>'}
+function opt(y,lab,sub){return '<div class="op" data-k="'+esc(y.k)+'"><div class="ol"><b>'+lab+'</b><small>'+esc(sub)+'</small></div><div class="opr'+(IQ(y)?' inqt':'')+'">'+fp(y)+'</div>'+qtyBox(y,cart[y.k]||0)+'</div>'}
 function card(x){
   if(!x.mem)return ncard(x);
   if(x._f&&FAM[x._f])return gcard(x);
@@ -1924,7 +1934,7 @@ function card(x){
   const p=price(x),q=cart[x.k]||0;
   const tags=[x.box?("整盒 "+x.box+" 個・只能整盒訂"):(!x.mem?step(x)+" 件起":""),x.mem?"":dlTxt(x.dl),x.st&&/庫存較少|洽詢|請洽/.test(x.st)?x.st.replace(/^.*・/,""):""].filter(Boolean).join("｜");
   return '<div class="card" data-k="'+esc(x.k)+'"><div class="ph">'+pz(x)+(x.img?'<img class="zm" data-z="'+esc(x.k)+'" loading="lazy" src="'+esc(x.img)+'" alt="">':'<span style="color:#aaa;font-size:12px">圖片準備中</span>')+'</div><div class="bd"><div class="bn">'+esc(x.b)+'</div>'+mfB(x)+'<div class="nm">'+esc(x.n)+'</div>'+(tags?'<div class="tag">'+esc(tags)+'</div>':'')+
-  '<div class="pr"><b>'+fmt(p)+'</b>'+(TIER()==="vip"&&x.v<x.g?'<s>'+fmt(x.g)+'</s>':'')+(x.box?'<span style="font-size:11px;color:#888">／個</span>':'')+'</div>'+qtyBox(x,q)+'</div></div>';
+  '<div class="pr"><b'+(IQ(x)?' class="inqt"':'')+'>'+(IQ(x)?fp(x):fmt(p))+'</b>'+(TIER()==="vip"&&x.v<x.g?'<s>'+fmt(x.g)+'</s>':'')+(x.box?'<span style="font-size:11px;color:#888">／個</span>':'')+'</div>'+qtyBox(x,q)+'</div></div>';
 }
 let POOL={pct:{}};
 const PZ_LEG='<div style="margin-top:6px;font-size:11.5px;line-height:1.6"><span style="background:#1f9d63;color:#fff;border-radius:999px;padding:1px 7px;font-weight:800">日本現貨</span> 日本廠商有庫存，湊單達標就能馬上向日本叫貨<br><span style="background:#7b5cd6;color:#fff;border-radius:999px;padding:1px 7px;font-weight:800">日本預購</span> 可以先下單叫貨，要到標示的時間日本才會出貨<br>※ 都不是台灣現貨，標「日本」的從日本叫進來、標「中國」「韓國」的從當地寄出</div>';
@@ -1943,7 +1953,7 @@ function poolBar(){let el=document.getElementById("poolbar");if(!el){el=document
   if(!show||!ms.length){el.innerHTML="";el.style.display="none";return}
   el.style.display="block";el.innerHTML='<div class="pl"><b>🔥 快湊滿</b><div class="ps">'+ms.map(m=>{const sg=m.indexOf("少量・")===0,v=sg?ALL.find(x=>x.sg&&x.m===m):null,it=sg?(v&&byK(v.base)):ALL.find(x=>!x.hid&&!x.mem&&x.img&&x.m===m);if(sg&&!it)return"";return '<span '+(sg?'data-open="'+esc(it.k)+'"':'data-mf="'+esc(m)+'"')+'>'+(it&&it.img?'<img loading="lazy" src="'+esc(it.img)+'" alt="">':'')+esc(sg?String(it.n).slice(0,12):m)+'<em>湊單差 $'+leftAmt(m,sg?10000:30000).toLocaleString()+'</em></span>'}).join("")+'</div></div>'}
 function mfStrip(x){if(!x||x.mem||!inPool(x.m))return"";const p=POOL.pct[x.m],tot=grp(ALL.filter(y=>!y.hid&&y.m===x.m)).length;const L=grp(ALL.filter(y=>!y.hid&&y.m===x.m&&y.img&&!(x._f&&y._f===x._f)&&y.k!==x.k));if(!L.length)return"";
-  return '<div class="vsec"><div class="vh2">🏭 同廠商一起湊・還差 '+(100-p)+'%<span>'+esc(x.m)+'</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px">'+L.slice(0,20).map(y=>'<div data-open="'+esc(y.k)+'" style="flex:0 0 96px;cursor:pointer"><div style="height:96px;border-radius:10px;background:#f6f6f6;display:flex;align-items:center;justify-content:center;overflow:hidden"><img loading="lazy" src="'+esc(y.img)+'" style="max-width:100%;max-height:100%" alt=""></div><div style="font-size:11px;line-height:1.3;height:2.6em;overflow:hidden;margin-top:4px">'+esc(y._f&&FAM[y._f]?y._fb:y.n)+'</div><div style="font-size:12px;font-weight:700">'+fmt(price(y))+(y._f&&FAM[y._f]&&FAM[y._f].length>1?' 起':'')+'</div></div>').join("")+'</div><button class="go" data-mf="'+esc(x.m)+'" style="width:100%;margin-top:6px">看這家全部 '+tot+' 款，一起湊 →</button></div>'}
+  return '<div class="vsec"><div class="vh2">🏭 同廠商一起湊・還差 '+(100-p)+'%<span>'+esc(x.m)+'</span></div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px">'+L.slice(0,20).map(y=>'<div data-open="'+esc(y.k)+'" style="flex:0 0 96px;cursor:pointer"><div style="height:96px;border-radius:10px;background:#f6f6f6;display:flex;align-items:center;justify-content:center;overflow:hidden"><img loading="lazy" src="'+esc(y.img)+'" style="max-width:100%;max-height:100%" alt=""></div><div style="font-size:11px;line-height:1.3;height:2.6em;overflow:hidden;margin-top:4px">'+esc(y._f&&FAM[y._f]?y._fb:y.n)+'</div><div style="font-size:12px;font-weight:700">'+fp(y)+(!IQ(y)&&y._f&&FAM[y._f]&&FAM[y._f].length>1?' 起':'')+'</div></div>').join("")+'</div><button class="go" data-mf="'+esc(x.m)+'" style="width:100%;margin-top:6px">看這家全部 '+tot+' 款，一起湊 →</button></div>'}
 function openOne(y){const k="1:"+y.k;FAM[k]=[y];if(!y._v)y._v=y.n;y._fb=y.n;openVar(k,0)}
 function openItem(y){if(!y)return;if(document.body.classList.contains("gate")){location.href="/shop/login";return}if(y._f&&FAM[y._f])openVar(y._f);else openOne(y)}
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-open]");if(t){e.stopPropagation();e.preventDefault();openItem(byK(t.dataset.open));return}
@@ -1955,7 +1965,7 @@ function unit(x){return x.mem?1:Number(x.box)||Number(x.moq)||3}
 function fixQ(x,q){q=Math.floor(Number(q)||0);if(q<=0)return 0;const u=unit(x),m=step(x);return Math.max(m,Math.ceil(q/u)*u)}
 let TT=null;function toast(t){let el=document.getElementById("toast");if(!el){el=document.createElement("div");el.id="toast";el.className="toast";document.body.appendChild(el)}el.textContent=t;el.classList.add("on");clearTimeout(TT);TT=setTimeout(()=>el.classList.remove("on"),2600)}
 function step(x){if(x.mem)return 1;return Number(x.box)||Number(x.moq)||3}
-function qtyBox(x,q){return q?'<div class="qty"><button data-a="-">−</button><input inputmode="numeric" value="'+q+'"><button data-a="+">＋</button></div>':'<button class="add" data-a="add">加入（'+step(x)+' 件）</button>'}
+function qtyBox(x,q){if(IQ(x))return '<a class="add inqb" href="'+LU+'" target="_blank" rel="noopener">私訊 LINE 詢價</a>';return q?'<div class="qty"><button data-a="-">−</button><input inputmode="numeric" value="'+q+'"><button data-a="+">＋</button></div>':'<button class="add" data-a="add">加入（'+step(x)+' 件）</button>'}
 function page(){
   const part=VIEW.slice(shown,shown+40);shown+=part.length;
   const isNew=VIEW===NEWV;
@@ -1965,7 +1975,7 @@ function page(){
 $("#more").onclick=page;
 window.addEventListener("scroll",()=>{if(!$("#more").hidden&&innerHeight+scrollY>document.body.offsetHeight-600)page()});
 let BYK=null;const byK=k=>BYK?BYK.get(k):ALL.find(x=>x.k===k);
-function setQ(k,q){const t0=TIER();q=Math.max(0,Math.floor(q)||0);if(q)cart[k]=q;else delete cart[k];save();bar();if(VK)setTimeout(renderVar,0);
+function setQ(k,q){if(IQ(byK(k)))return;const t0=TIER();q=Math.max(0,Math.floor(q)||0);if(q)cart[k]=q;else delete cart[k];save();bar();if(VK)setTimeout(renderVar,0);
   if(TIER()!==t0){let ch=0;for(const kk in cart){const y=byK(kk);if(y&&!y.mem){const f=fixQ(y,cart[kk]);if(f!==cart[kk]){cart[kk]=f;ch++}}}if(ch){save();bar();toast("身分改變，已自動調整 "+ch+" 款的數量為起批數的倍數")}document.querySelectorAll('#grid .card').forEach(el=>{const x=byK(el.dataset.k||el.dataset.r);if(x)el.outerHTML=card(x)});document.querySelectorAll('#panel .vrow[data-k],#panel .op[data-k]').forEach(el=>{const y=byK(el.dataset.k),b=el.querySelector(".qty,.add");if(y&&b)b.outerHTML=qtyBox(y,cart[y.k]||0)});return}
   document.querySelectorAll('#grid [data-k="'+CSS.escape(k)+'"],#panel .vrow[data-k="'+CSS.escape(k)+'"],#panel .op[data-k="'+CSS.escape(k)+'"]').forEach(el=>{if(el.classList.contains("card")&&el.querySelector(".op"))return;const b=el.querySelector(".qty,.add");if(b)b.outerHTML=qtyBox(byK(k),q)})}
 document.addEventListener("click",e=>{
@@ -1974,7 +1984,7 @@ document.addEventListener("click",e=>{
   if(c.classList.contains("row")&&!c.classList.contains("vrow"))renderCart();
 });
 document.addEventListener("change",e=>{if(e.target.matches(".qty input")){const c=e.target.closest("[data-k]"),x=byK(c.dataset.k),raw=Math.floor(Number(e.target.value)||0),f=fixQ(x,raw);if(f!==raw&&raw>0)toast("這款要 "+step(x)+" 件起、以 "+unit(x)+" 件為單位，已調整為 "+f+" 件");setQ(c.dataset.k,f);e.target.value=f||"";if(c.classList.contains("row")&&!c.classList.contains("vrow"))renderCart()}});
-function lines(){return Object.keys(cart).map(k=>{const x=byK(k);return x&&{x,q:cart[k],sub:price(x)*cart[k]}}).filter(Boolean)}
+function lines(){return Object.keys(cart).map(k=>{const x=byK(k);return x&&!IQ(x)&&{x,q:cart[k],sub:price(x)*cart[k]}}).filter(Boolean)}
 function bar(){const L=lines(),n=L.reduce((a,l)=>a+l.q,0),t=L.reduce((a,l)=>a+l.sub,0);
   $("#sum").innerHTML=n?L.length+" 款 "+n+" 件　<b>"+fmt(t)+"</b>":"購物車是空的";const hc=$("#hcn");hc.hidden=!L.length;hc.textContent=L.length}
 function notes(L){const t=TIER(),out=[],total=L.filter(l=>!l.x.mem).reduce((a,l)=>a+l.q,0);
@@ -2168,6 +2178,7 @@ function pickItems(items, words, isExpired, catWords) {
   return { total: hits.length, list: out };
 }
 function bubble(it, tier, link) {
+  const iq = !!it.inq || !it.g; // 沒有確認售價 → 私訊詢價
   const price = tier === "vip" ? `VIP NT$${it.v}` : `NT$${it.g}`;
   const sub = tier === "vip" ? `一般 NT$${it.g}` : `VIP 會員 NT$${it.v}`;
   const mq = minQty({ box: packN(it), moq: moqOf(it) }, tier);
@@ -2176,8 +2187,8 @@ function bubble(it, tier, link) {
     // 不顯示廠商名（宣傳不公開貨源），改顯示系列
     { type: "text", text: catsOf(it).filter((k) => k !== "其他").slice(0, 2).join("・") || "日本角色商品", size: "xxs", color: "#888888" },
     { type: "text", text: it.n.slice(0, 80), size: "sm", weight: "bold", wrap: true, maxLines: 3 },
-    { type: "text", text: price + (packN(it) ? " ／個" : ""), size: "lg", weight: "bold", color: "#9E1B1B", margin: "sm" },
-    { type: "text", text: sub, size: "xxs", color: "#888888" },
+    { type: "text", text: iq ? "私訊詢價" : price + (packN(it) ? " ／個" : ""), size: "lg", weight: "bold", color: "#9E1B1B", margin: "sm" },
+    { type: "text", text: iq ? "價格請私訊官方 LINE 詢價" : sub, size: "xxs", color: "#888888" },
   ];
   const dlt = dlLabel(it);
   body.push({ type: "text", text: "⏰ " + dlt, size: "xs", weight: "bold", color: /今天|明天|倒數|最後/.test(dlt) ? "#D0021B" : "#161616", margin: "sm", wrap: true });
@@ -2190,7 +2201,7 @@ function bubble(it, tier, link) {
     hero: { type: "image", url: it.th || it.img, size: "full", aspectRatio: "1:1", aspectMode: "fit", backgroundColor: "#F6F6F7" },
     body: { type: "box", layout: "vertical", spacing: "xs", contents: body },
     footer: { type: "box", layout: "vertical", contents: [{ type: "button", style: "primary", color: "#161616", height: "sm",
-      action: { type: "uri", label: "我要訂購", uri: `${link}&q=${encodeURIComponent(scrub(it.n).slice(0, 30))}` } }] } };
+      action: { type: "uri", label: iq ? "看商品・私訊詢價" : "我要訂購", uri: `${link}&q=${encodeURIComponent(scrub(it.n).slice(0, 30))}` } }] } };
 }
 function moreBubble(title, total, link, q) {
   return { type: "bubble", size: "kilo", body: { type: "box", layout: "vertical", justifyContent: "center", spacing: "md", backgroundColor: "#161616", contents: [
@@ -2517,6 +2528,7 @@ async function ownerOrders(env, t, deps) {
     if (!hits.length) return `目錄裡找不到「${kw}」`;
     if (hits.length > 1 && !hits.find((h) => h.jan === kw)) return `「${kw}」對到 ${hits.length} 款，請用 JAN 碼或更完整的名稱：\n` + hits.slice(0, 8).map((h) => `・${h.n}（${h.jan}）`).join("\n");
     const it = hits.find((h) => h.jan === kw) || hits[0];
+    if (it.inq) return "「" + it.n + "」是私訊詢價商品，沒有確認售價，不能加進訂單";
     const price = o.tier === "vip" ? it.v : it.g;
     const ex = o.lines.find((l) => l.k === it.k);
     if (ex) ex.q += q; else o.lines.push({ k: it.k, img: it.img || "", n: it.n, b: it.b, jan: it.jan, q, price, cost: it.mem ? 0 : costOf(it), sub: 0, box: it.box, moq: it.moq, mem: it.mem || "" });
