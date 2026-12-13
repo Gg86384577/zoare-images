@@ -198,12 +198,13 @@ function stateOf(p, now) {
   if (p.closeAt && now >= parseT(p.closeAt)) return "closed";
   return "open";
 }
+const okImg = (u) => /^(https?:\/\/|\/daigou\/img\/)/.test(String(u || "").trim());
 const imgUrl = (u) => (/^https?:/.test(u) ? u : SHOP_BASE + u);
 function pub(p, R, now) {
   const r = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, r, mode);
   return { country: countryOf(p), cats: catsOf(p), tba: !!p.tba, mode, feeName: feeNameOf(mode), fees: feeLines(mode), modeNote: modeNote(mode), id: p.id, name: p.name, ip: p.ip || "", unit, imgs: (p.imgs || []).filter(Boolean), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
     closeMs: parseT(p.closeAt), publishMs: parseT(p.publishAt), state: stateOf(p, now), totalLimit: p.totalLimit || 0, ship: p.ship || "",
-    variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0 })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
+    variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0, ...(okImg(v.img) ? { img: String(v.img).trim() } : {}) })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
 }
 
 // ---------- 訂單 ----------
@@ -240,7 +241,7 @@ async function createOrder(request, env, ctx, deps) {
     const vi = Math.floor(Number(it.v)), q = Math.floor(Number(it.q)), v = p.variants[vi];
     if (!v || !(q > 0) || q > 99) continue;
     if (v.limit > 0 && (cnt.c[vi] || 0) + q > v.limit) return J({ ok: false, error: `「${v.name}」每人限購 ${v.limit} 件${cnt.c[vi] ? `（您已登記 ${cnt.c[vi]} 件）` : ""}` }, 400);
-    add += q; lines.push({ vi, vn: v.name, q, price: unit, sub: unit * q, k: p.id + "-" + vi, n: `${p.name} ${v.name}`, b: p.ip || "代購", img: p.imgs && p.imgs[0] ? imgUrl(p.imgs[0]) : "" });
+    add += q; lines.push({ vi, vn: v.name, q, price: unit, sub: unit * q, k: p.id + "-" + vi, n: `${p.name} ${v.name}`, b: p.ip || "代購", img: okImg(v.img) ? imgUrl(String(v.img).trim()) : p.imgs && p.imgs[0] ? imgUrl(p.imgs[0]) : "" });
   }
   if (!lines.length) return J({ ok: false, error: "請先選擇款式與數量" }, 400);
   if (p.totalLimit > 0 && cnt.tot + add > p.totalLimit) return J({ ok: false, error: `這個商品每人限購 ${p.totalLimit} 件${cnt.tot ? `（您已登記 ${cnt.tot} 件）` : ""}` }, 400);
@@ -342,7 +343,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
     const num = (v) => Math.max(0, Math.floor(Number(v) || 0)), tm = (v) => (/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(String(v || "")) ? String(v).slice(0, 16) : "");
     const prod = { id, name: String(x.name || "").trim().slice(0, 120), ip: String(x.ip || "").trim().slice(0, 30), cur: x.cur === "KRW" ? "KRW" : "JPY", price: Number(x.price) || 0,
       imgs: (x.imgs || []).map((u) => String(u).trim()).filter((u) => /^(https?:\/\/|\/daigou\/img\/)/.test(u)).slice(0, 8),
-      variants: (x.variants || []).map((v) => ({ name: String(v.name || "").trim().slice(0, 40), limit: num(v.limit) })).filter((v) => v.name).slice(0, 60),
+      variants: (x.variants || []).map((v) => ({ name: String(v.name || "").trim().slice(0, 40), limit: num(v.limit), ...(okImg(v.img) ? { img: String(v.img).trim().slice(0, 300) } : {}) })).filter((v) => v.name).slice(0, 60),
       totalLimit: num(x.totalLimit), saleAt: tm(x.saleAt), publishAt: tm(x.publishAt), closeAt: tm(x.closeAt), ship: String(x.ship || "").trim().slice(0, 200),
       country: String(x.country || "").trim().slice(0, 10), cats: (Array.isArray(x.cats) ? x.cats : String(x.cats || "").split(/[,，、]/)).map((c) => String(c).trim().slice(0, 20)).filter(Boolean).slice(0, 4), tba: !!x.tba,
       mode: x.mode === "self" || x.mode === "buy" ? x.mode : "", pack: String(x.pack || "").trim().slice(0, 4000), src: String(x.src || "").trim().slice(0, 300), rules: String(x.rules || "").trim().slice(0, 3000), off: !!x.off, created: (old && old.created) || stamp() };
@@ -454,6 +455,8 @@ header .zoare-cat-logo{width:auto!important;height:34px!important}
 .sec{background:#fff;margin-top:10px;padding:14px 16px}.sec h3{font-size:15px;margin-bottom:8px}
 .vr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);min-height:52px}.vr:first-of-type{border-top:0}
 .vr .n{font-size:14px;font-weight:600}.vr .l{font-size:12px;color:var(--sub)}
+.vr .vm{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer}.vr .vt{flex:none;width:56px;height:56px;border-radius:10px;background:#f6f6f7;border:2px solid transparent;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#b5b8bd;font-size:11px}.vr .vt img{width:100%;height:100%;object-fit:cover}.vr.on .vt{border-color:var(--ink)}.vr.on .n{color:var(--ink)}.vr .vm>div:last-child{min-width:0}
+@media(max-width:380px){.vr .vt{width:48px;height:48px}}
 .qty{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:none}.qty button{width:44px;height:44px;border:0;background:#f2f3f4;font-size:20px;color:var(--ink)}.qty button:disabled{color:#b5b8bd}.qty span{width:40px;text-align:center;font-size:16px;font-weight:700}
 .sec li{margin-left:18px;margin-top:3px;font-size:13.5px}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#161616;color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
@@ -527,14 +530,18 @@ function open(id,push){
   var p=findP(id);if(!p){home();return}
   if(S.cur&&S.cur.id!==id)S.qty={};S.cur=p;if(push)history.pushState({p:id},"","/daigou/p/"+id);window.scrollTo(0,0);document.title=p.name+"｜ZOARÉ 日韓代購";
   var cl=closed(p),tba=p.state==="tba",soon=tba||p.state==="soon"||(p.publishMs&&now()<p.publishMs),cnt=(S.counts[id]||{c:{},tot:0});
-  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2">'+(p.imgs.length?p.imgs.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(tba?"價格公布後開放":p.unit?money(p.unit):"匯率更新中")+(tba?"":'<small>'+esc(p.feeName)+'／件</small>')+'</div>'
+  var sl=p.imgs.slice();p.variants.forEach(function(v){if(v.img&&sl.indexOf(v.img)<0)sl.push(v.img)});
+  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2" id="hero2">'+(sl.length?sl.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(tba?"價格公布後開放":p.unit?money(p.unit):"匯率更新中")+(tba?"":'<small>'+esc(p.feeName)+'／件</small>')+'</div>'
    +'<div class="meta">'+(p.saleAt?'<div><b>開賣日</b>'+fmt(tms(p.saleAt))+'</div>':"")+(p.closeAt?'<div><b>結單日</b>'+fmt(p.closeMs)+'</div>':"")+'</div>'
    +(tba?'<div class="cdb">即將開放：價格公布後開放登記</div>':soon?'<div class="cdb">尚未開放登記，上架時間 '+fmt(p.publishMs)+'</div>':'<div class="cdb'+(cl?" cl":"")+'" data-cd="'+p.closeMs+'" data-lead="距離結單 "></div>')+'<div class="modebox">'+esc(p.modeNote)+'</div></div></div>';
   h+='<div class="sec"><h3>選擇款式與數量</h3>'+p.variants.map(function(v){var have=(cnt.c[v.i]||0),max=v.limit?Math.max(0,v.limit-have):99;
-   return '<div class="vr"><div><div class="n">'+esc(v.n)+'</div><div class="l">'+(v.limit?"每人限購 "+v.limit+" 件":"")+(have?"　已登記 "+have+" 件":"")+'</div></div>'+((cl||soon)?"":(max<=0?'<span class="l">已達限購</span>':'<div class="qty"><button data-v="'+v.i+'" data-d="-1" aria-label="減少">−</button><span id="q'+v.i+'">'+(S.qty[v.i]||0)+'</span><button data-v="'+v.i+'" data-d="1" data-max="'+max+'" aria-label="增加">＋</button></div>'))+'</div>'}).join("")+(p.totalLimit?'<div class="l" style="margin-top:6px;font-size:12px;color:#5d6167">這個商品每人最多 '+p.totalLimit+' 件</div>':"")+"</div>";
+   return '<div class="vr" data-vr="'+v.i+'"><div class="vm" data-vi="'+v.i+'">'+(v.img?'<div class="vt"><img src="'+esc(v.img)+'" alt="'+esc(v.n)+'" loading="lazy"></div>':"")+'<div><div class="n">'+esc(v.n)+'</div><div class="l">'+(v.limit?"每人限購 "+v.limit+" 件":"")+(have?"　已登記 "+have+" 件":"")+'</div></div></div>'+((cl||soon)?"":(max<=0?'<span class="l">已達限購</span>':'<div class="qty"><button data-v="'+v.i+'" data-d="-1" aria-label="減少">−</button><span id="q'+v.i+'">'+(S.qty[v.i]||0)+'</span><button data-v="'+v.i+'" data-d="1" data-max="'+max+'" aria-label="增加">＋</button></div>'))+'</div>'}).join("")+(p.totalLimit?'<div class="l" style="margin-top:6px;font-size:12px;color:#5d6167">這個商品每人最多 '+p.totalLimit+' 件</div>':"")+"</div>";
   h+='<div class="sec"><h3>注意事項</h3><ul>'+p.rules.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul></div>"+feeBox(p);
   $("#main").innerHTML=h;
   var bk=$("#bk");if(bk)bk.onclick=function(){history.back()};
+  function showVar(i){var v=p.variants[i];if(!v||!v.img)return;var ix=sl.indexOf(v.img),hr=$("#hero2");if(ix<0||!hr)return;if(hr.scrollTo)hr.scrollTo({left:ix*hr.clientWidth,behavior:"smooth"});else hr.scrollLeft=ix*hr.clientWidth;[].forEach.call(document.querySelectorAll(".vr"),function(r){r.classList.toggle("on",+r.dataset.vr===i)})}
+  [].forEach.call(document.querySelectorAll(".vm[data-vi]"),function(e){e.onclick=function(){showVar(+e.dataset.vi)}});
+  [].forEach.call(document.querySelectorAll(".qty button"),function(b){b.addEventListener("click",function(){showVar(+b.dataset.v)})});
   [].forEach.call(document.querySelectorAll(".qty button"),function(b){b.onclick=function(){var i=+b.dataset.v,d=+b.dataset.d,m=+(document.querySelector('.qty button[data-d="1"][data-v="'+i+'"]').dataset.max),q=Math.min(m,Math.max(0,(S.qty[i]||0)+d));
     if(d>0&&(S.qty[i]||0)>=m){toast("已達限購數量");return}
     if(p.totalLimit){var tot=0;for(var k in S.qty)tot+=S.qty[k]||0;if(d>0&&tot+(cnt.tot||0)>=p.totalLimit){toast("這個商品每人最多 "+p.totalLimit+" 件");return}}
@@ -620,7 +627,7 @@ button.b,a.b{display:inline-block;border:0;border-radius:10px;background:var(--i
 .panel h2{font-size:18px;display:flex;justify-content:space-between;align-items:center}.x{border:0;background:none;font-size:28px;width:44px;height:44px}
 label.f{display:block;font-size:13px;color:var(--sub);margin-top:10px}label.f input,label.f textarea,label.f select,.inp{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;background:#fff;color:var(--ink);font-family:inherit;min-height:44px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.vrow{display:grid;grid-template-columns:1fr 90px 44px;gap:6px;margin-top:6px}.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.thumbs div{position:relative}.thumbs img{width:76px;height:76px;object-fit:cover;border-radius:8px;background:#fff}.thumbs button{position:absolute;right:-6px;top:-6px;width:28px;height:28px;border-radius:50%;border:0;background:#161616;color:#fff}
+.vrow{display:grid;grid-template-columns:1fr 90px 44px;gap:6px;margin-top:6px}.vimg{display:flex;gap:8px;align-items:center;margin-top:4px;padding:6px;background:#fff;border-radius:10px;flex-wrap:wrap}.vimg .vp{width:56px;height:56px;border-radius:8px;background:#f2f3f4;object-fit:cover;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:#9a9da3;text-align:center}.vimg .vu{flex:1;min-width:140px;margin-top:0}.vimg .vf{max-width:130px;font-size:12px;margin-top:0;padding:6px}.vimg .b{padding:0 10px}.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.thumbs div{position:relative}.thumbs img{width:76px;height:76px;object-fit:cover;border-radius:8px;background:#fff}.thumbs button{position:absolute;right:-6px;top:-6px;width:28px;height:28px;border-radius:50%;border:0;background:#161616;color:#fff}
 .stat{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.stat span{background:#f4f5f6;border-radius:8px;padding:2px 10px;font-size:12.5px}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:rgba(22,22,22,.92);color:#fff;border-radius:12px;padding:10px 16px;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
 pre{white-space:pre-wrap;font-family:inherit}
@@ -673,7 +680,7 @@ function edit(p){
    +'<div class="two"><label class="f">國家<select id="e_country"><option value="日本"'+((f.country||(f.cur==="KRW"?"韓國":"日本"))==="日本"?" selected":"")+'>日本</option><option value="韓國"'+((f.country||(f.cur==="KRW"?"韓國":"日本"))==="韓國"?" selected":"")+'>韓國</option></select></label><label class="f">分類（IP／類型，可填多個，用「、」分開）<input id="e_cats" list="e_catl" value="'+esc(f.cats)+'" placeholder="例：吉伊卡哇、9090"><datalist id="e_catl">'+(function(){var a=[];D.products.forEach(function(x){(x.cats||[]).forEach(function(c){if(a.indexOf(c)<0)a.push(c)})});["吉伊卡哇","9090","三麗鷗","史努比","寶可夢","韓服","其他"].forEach(function(c){if(a.indexOf(c)<0)a.push(c)});return a.map(function(c){return '<option value="'+esc(c)+'">'}).join("")})()+'</datalist></label></div>'
    +'<label class="f">圖片（第一張是封面，也是 LINE 分享預覽圖）<input id="e_file" type="file" accept="image/*" multiple></label><div class="thumbs">'+f.imgs.map(function(u,i){return '<div><img src="'+esc(u)+'"><button data-x="'+i+'">×</button></div>'}).join("")+'</div>'
    +'<label class="f">或貼圖片網址<input id="e_url" placeholder="https://… 貼上後按 Enter"></label>'
-   +'<label class="f" style="margin-top:14px">規格（款式）與限購（0＝不限）</label>'+f.variants.map(function(v,i){return '<div class="vrow"><input class="inp" data-vn="'+i+'" value="'+esc(v.name)+'" placeholder="款式名稱"><input class="inp" data-vl="'+i+'" type="number" min="0" value="'+v.limit+'" aria-label="限購"><button class="b g" data-vd="'+i+'" style="padding:0">✕</button></div>'}).join("")
+   +'<label class="f" style="margin-top:14px">規格（款式）、限購（0＝不限）與規格圖（選填，客人選規格時會顯示）</label>'+f.variants.map(function(v,i){return '<div class="vrow"><input class="inp" data-vn="'+i+'" value="'+esc(v.name)+'" placeholder="款式名稱"><input class="inp" data-vl="'+i+'" type="number" min="0" value="'+v.limit+'" aria-label="限購"><button class="b g" data-vd="'+i+'" style="padding:0">✕</button></div><div class="vimg">'+(v.img?'<img class="vp" src="'+esc(v.img)+'" alt="規格圖預覽">':'<div class="vp">沒有規格圖</div>')+'<input class="inp vf" type="file" accept="image/*" data-vf="'+i+'" aria-label="上傳規格圖"><input class="inp vu" data-vu="'+i+'" value="'+esc(v.img||"")+'" placeholder="規格圖網址（可留空），貼上後按 Enter">'+(v.img?'<button class="b g" data-vc="'+i+'">清除圖</button>':'')+'</div>'}).join("")
    +'<div class="row"><button class="b g" id="va">＋ 新增規格</button><button class="b g" id="v7">快速建立 N 款…</button></div>'
    +'<label class="f">每人整個商品總限購（0＝不限）<input id="e_tl" type="number" min="0" value="'+f.totalLimit+'"></label>'
    +'<div class="two"><label class="f">開賣日（官方開賣）<input id="e_sale" type="datetime-local" value="'+esc(f.saleAt)+'"></label><label class="f">上架時間（到了才開放登記）<input id="e_pub" type="datetime-local" value="'+esc(f.publishAt)+'"></label></div>'
@@ -696,8 +703,11 @@ function edit(p){
    [].forEach.call(document.querySelectorAll("[data-vl]"),function(e){e.oninput=function(){f.variants[+e.dataset.vl].limit=Math.max(0,Math.floor(+e.value||0));autoMode()}});
    [].forEach.call(document.querySelectorAll("[data-vd]"),function(e){e.onclick=function(){sync();f.variants.splice(+e.dataset.vd,1);if(!f.variants.length)f.variants.push({name:"",limit:0});paint()}});
    [].forEach.call(document.querySelectorAll("[data-x]"),function(e){e.onclick=function(){sync();f.imgs.splice(+e.dataset.x,1);paint()}});
+   [].forEach.call(document.querySelectorAll("[data-vf]"),function(e){e.onchange=function(){var i=+e.dataset.vf,file=e.files&&e.files[0];if(!file)return;sync();shrink(file).then(function(d){return api("img",{data:d})}).then(function(r){if(r.ok){f.variants[i].img=r.url;paint()}else toast(r.error||"上傳失敗")}).catch(function(){toast("圖片讀取失敗")})}});
+   [].forEach.call(document.querySelectorAll("[data-vu]"),function(e){e.onkeydown=function(ev){if(ev.key!=="Enter")return;var u=e.value.trim(),i=+e.dataset.vu;if(!u){sync();delete f.variants[i].img;paint();return}if(!/^(https?:\/\/|\/daigou\/img\/)/.test(u)){toast("圖片網址要以 https:// 開頭");return}sync();f.variants[i].img=u;paint()}});
+   [].forEach.call(document.querySelectorAll("[data-vc]"),function(e){e.onclick=function(){sync();delete f.variants[+e.dataset.vc].img;paint()}});
    $("#va").onclick=function(){sync();f.variants.push({name:"",limit:0});paint()};
-   $("#v7").onclick=function(){var n=+prompt("要建立幾款？（會產生「第 1 款…第 N 款」，建立後可改名）","7");if(!n)return;sync();var lm=+prompt("每款每人限購幾件？（0＝不限）","1")||0;f.variants=[];for(var i=1;i<=n&&i<=60;i++)f.variants.push({name:"第 "+i+" 款",limit:lm});paint()};
+   $("#v7").onclick=function(){var n=+prompt("要建立幾款？（會產生「第 1 款…第 N 款」，建立後可改名）","7");if(!n)return;sync();var lm=+prompt("每款每人限購幾件？（0＝不限）","1")||0;var ov=f.variants;f.variants=[];for(var i=1;i<=n&&i<=60;i++){var nv={name:"第 "+i+" 款",limit:lm};if(ov[i-1]&&ov[i-1].img)nv.img=ov[i-1].img;f.variants.push(nv)}paint()};
    $("#e_url").onkeydown=function(e){if(e.key==="Enter"&&this.value.trim()){sync();f.imgs.push(this.value.trim());paint()}};
    $("#e_sale").onchange=function(){var v=this.value,c=$("#e_close");if(!v||!c)return;var d=new Date(v.slice(0,10)+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-1);var auto=d.toISOString().slice(0,10)+"T23:59";if(!c.value||c.value===f._autoClose){c.value=auto;f.closeAt=auto}f._autoClose=auto;toast("已帶入結單日："+auto.replace("T"," ")+"（可再修改）")};
    $("#e_file").onchange=function(){sync();var fs=[].slice.call(this.files),n=0;fs.forEach(function(file){shrink(file).then(function(d){return api("img",{data:d})}).then(function(r){if(r.ok)f.imgs.push(r.url);else toast(r.error||"上傳失敗");if(++n===fs.length)paint()})})};

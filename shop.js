@@ -232,6 +232,8 @@ export const sgNeed = (jpy) => Math.ceil((30000 * 0.65 / 0.55) * (jpy || 0.21));
 // 成本只記在伺服器端（WeakMap），不會跟著 slim 清單送到客人瀏覽器
 const COST = new WeakMap();
 const costOf = (x) => (COST.has(x) ? COST.get(x) : x.g - 80);
+// 款式額外圖（選填欄位 gi：這個款式的更多商品圖）。沒填就是空陣列，舊資料完全不受影響。
+export const giOf = (it) => (Array.isArray(it && it.gi) ? it.gi.map((u) => String(u || "").trim()).filter((u) => /^https:\/\/\S+$/.test(u)).slice(0, 5) : []);
 function slim(items, isExpired) {
   if (SLIM && SLIM_SRC === items) return SLIM;
   const out = [];
@@ -239,7 +241,7 @@ function slim(items, isExpired) {
     if (!it.g || isExpired(it)) continue;
     if (it.st && /缺貨|停售/.test(it.st)) continue;
     const o = { k: keyOf(it), n: it.n, b: it.b || "其他", s: it.s || "", g: it.g, v: it.v || it.g, img: it.img || "",
-      moq: moqOf(it), box: packN(it), ...(sgUnit(it) ? { su: sgUnit(it) } : {}), pk: it.pack || "", st: it.st || "", o: it.org || (it.pb && it.pb.c === "CNY" ? "cn" : "jp"), sh: shipLabel(it), dl: it.dlx || it.dl || "", jan: it.jan || it.code || "", ad: it.ad || "", c: catsOf(it), m: mfrOf(it.b), ...(it.alt ? { alt: it.alt } : {}), ...(it.hid ? { hid: 1 } : {}) };
+      moq: moqOf(it), box: packN(it), ...(sgUnit(it) ? { su: sgUnit(it) } : {}), pk: it.pack || "", st: it.st || "", o: it.org || (it.pb && it.pb.c === "CNY" ? "cn" : "jp"), sh: shipLabel(it), dl: it.dlx || it.dl || "", jan: it.jan || it.code || "", ad: it.ad || "", c: catsOf(it), m: mfrOf(it.b), ...(it.alt ? { alt: it.alt } : {}), ...(it.hid ? { hid: 1 } : {}), ...(giOf(it).length ? { gi: giOf(it) } : {}) };
     if (it.c0 != null) COST.set(o, it.c0);
     out.push(o);
   }
@@ -1897,9 +1899,9 @@ function openVar(k,i){const L=FAM[k];if(!L)return;VK=k;VI=i!=null?i:Math.max(0,L
   if(L.length===1)$("#vgrid").parentNode.style.display="none";
   renderVar()}
 function renderVar(){const L=FAM[VK];if(!L)return;const y=L[VI]||L[0],A=y.alt?byK(y.alt):null;
-  if(!y.ai)VP=0;
+  const GI=y.ai?[]:(y.gi||[]);if(!y.ai&&!GI.length)VP=0;if(VP>GI.length)VP=0;
   $("#vhero").className="vhero"+(y.ai&&!VP?" hasai":"");
-  $("#vhero").innerHTML=(y.ai&&!VP?'<img src="'+esc(y.ai)+'" alt="">':(y.img?'<img class="zm" data-z="'+esc(y.k)+'" src="'+esc(y.img)+'" alt="">':''))+(y.ai?'<div class="vps"><button data-vp="0" class="'+(VP?'':'on')+'"><img src="'+esc(y.ai)+'" alt=""></button><button data-vp="1" class="'+(VP?'on':'')+'"><img src="'+esc(y.img)+'" alt=""><i>實拍</i></button></div>':'<span class="vz">🔍 點圖放大</span>');
+  $("#vhero").innerHTML=(y.ai&&!VP?'<img src="'+esc(y.ai)+'" alt="">':(GI.length&&VP?'<img src="'+esc(GI[VP-1])+'" alt="">':(y.img?'<img class="zm" data-z="'+esc(y.k)+'" src="'+esc(y.img)+'" alt="">':'')))+(GI.length?'<div class="vps">'+[y.img].concat(GI).map((u,i)=>'<button data-vp="'+i+'" class="'+(VP===i?"on":"")+'" aria-label="第 '+(i+1)+' 張圖"><img src="'+esc(u)+'" alt=""></button>').join("")+'</div>'+(VP?'':'<span class="vz">🔍 點圖放大</span>'):y.ai?'<div class="vps"><button data-vp="0" class="'+(VP?'':'on')+'"><img src="'+esc(y.ai)+'" alt=""></button><button data-vp="1" class="'+(VP?'on':'')+'"><img src="'+esc(y.img)+'" alt=""><i>實拍</i></button></div>':'<span class="vz">🔍 點圖放大</span>');
   $("#vgrid").innerHTML=L.map((z,i)=>{const n=(cart[z.k]||0)+(z.alt?cart[z.alt]||0:0)+(z.su?cart[z.k+"|S"]||0:0);return '<div class="vt'+(i===VI?' on':'')+'" data-vi="'+i+'"><div class="vti">'+(z.img?'<img loading="lazy" src="'+esc(z.img)+'" alt="">':'')+(n?'<b>'+n+'</b>':'')+(z.alt?'<i>日本現貨</i>':'')+'</div><div class="vtn">'+esc(z._v)+'</div><div class="vtp">'+fmt(price(z))+'</div></div>'}).join("");
   const sub=y.box?"整盒 "+y.box+" 個・只能整盒訂":step(y)+" 件起";
   const S=sgOf(y);

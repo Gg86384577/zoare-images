@@ -35,7 +35,7 @@ export function imgSource(id) {
 export function pubItem(x, base = "") {
   if (x.mem) return x;
   return { ...x, img: pubImg(x.img, base), k: pubKey(x.k), n: scrub(x.n), b: pubBrand(x.b), s: scrub(x.s), pk: scrub(x.pk), jan: "", m: pubGroup(x.m),
-    c: (x.c || []).filter((c) => scrub(c) === c), ...(x.alt ? { alt: pubKey(x.alt) } : {}) };
+    c: (x.c || []).filter((c) => scrub(c) === c), ...(x.alt ? { alt: pubKey(x.alt) } : {}), ...(x.gi && x.gi.length ? { gi: x.gi.map((u) => pubImg(u, base)) } : {}) };
 }
 // 客人送回來的代號（新代號或舊 key）都找得到原商品
 export function pubLookup(items) {
