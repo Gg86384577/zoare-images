@@ -23,7 +23,7 @@ const BUILD_TAG = "ai-guard-1";
 // 自由聊天：常見問題走 FAQ；其餘才呼叫 Claude。紅線或超出範圍改轉老闆，不把沒核對的內容傳給客人。
 const AI_CHAT = true;
 const CATALOG_VERSION = "20261127-1845";
-const CATALOG_SHA = "3ea72afc195821a527bc70131432f8113fba8ef8"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
+const CATALOG_SHA = "b78bdfb9bd482cb9d381dc170da69b856a29edd3"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
 // 真人接手後，客人超過 15 分鐘沒再傳訊息，機器人才重新接手
 const HANDOFF_MINUTES = 15;
 // 報價後客人 30 分鐘沒動靜，自動傳一句「請問有興趣嗎～」（只傳一次）
