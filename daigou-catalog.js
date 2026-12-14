@@ -1,6 +1,6 @@
 // 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
 // 要再加商品：在這裡新增並換掉 CATALOG_VER。
-export const CATALOG_VER = "2026-12-14-a";
+export const CATALOG_VER = "2026-12-14-b";
 
 // ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
 const YZ = "https://yz-store.com/cdn/shop/files/";
@@ -96,4 +96,22 @@ const HKTC01 = {
   ],
 };
 
-export const CATALOG = [SHIPPING, HKTC01, ...nine];
+
+// 韓國 Maison Clover 淡香精 50ml Keep Me Close（메종 클로버 EDP 50ml 킵 미 클로즈）：我們代買（mode buy），比照 HKTC01。
+// 主圖 img/dg_mclv01_1.jpg 為 Olive Young 商品圖（goodsNo A000001005339，縮圖 01）；規格圖 img/dg_mclv01_2.jpg 為自製繁體規格卡。
+// price 為 Olive Young 目前特價；特價結束後需依原價調整。
+const MCLV01 = {
+  id: "MCLV01", name: "韓國 Maison Clover 淡香精 50ml Keep Me Close", ip: "Maison Clover", country: "韓國", cats: ["Maison Clover", "韓國香水"], cur: "KRW", price: 68400,
+  imgs: [IMG_HK + "dg_mclv01_1.jpg", IMG_HK + "dg_mclv01_2.jpg"],
+  variants: [{ name: "Keep Me Close 50ml", limit: 0 }], totalLimit: 0, mode: "buy",
+  saleAt: "", publishAt: "", closeAt: "",
+  ship: "國際運費、賣貨便運費到貨秤重後另外通知（二補）", src: "https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo=A000001005339", pack: "",
+  extra: [
+    "規格：Maison Clover 淡香精（Eau de Parfum）Keep Me Close（킵 미 클로즈），容量 50ml。",
+    "運費：運費到貨秤重後另外通知（二補）。",
+    "現貨：不保證現貨，下單前會先幫您確認是否有貨。若確認無貨，已付款項全額退款。",
+    "價格：特價結束後依原價調整。",
+  ],
+};
+
+export const CATALOG = [SHIPPING, HKTC01, MCLV01, ...nine];
