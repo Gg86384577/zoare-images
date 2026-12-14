@@ -1,6 +1,6 @@
 // 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
 // 要再加商品：在這裡新增並換掉 CATALOG_VER。
-export const CATALOG_VER = "2026-12-13-a";
+export const CATALOG_VER = "2026-12-14-a";
 
 // ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
 const YZ = "https://yz-store.com/cdn/shop/files/";
@@ -78,4 +78,22 @@ const SHIPPING = {
   imgs: [], variants: [{ name: "運費補款（請自行輸入金額）", limit: 0 }], totalLimit: 0, mode: "buy", saleAt: "", publishAt: "2026-12-13T00:00", closeAt: "", ship: "", src: "", pack: "",
 };
 
-export const CATALOG = [SHIPPING, ...nine];
+// 韓國 7-ELEVEN Hello Kitty 聖誕樹抱枕組（헬로키티 트리쿠션세트）：我們代買（mode buy），比照 OFKIM D967C7。
+// 主圖 img/dg_hktc01_1.jpg 取自窩客島報導的官方商品照（圖／韓國 7-Eleven 提供）；規格圖 img/dg_hktc01_2.jpg 為自製繁體規格卡。
+const IMG_HK = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/";
+const HKTC01 = {
+  id: "HKTC01", name: "韓國 7-ELEVEN Hello Kitty 聖誕樹抱枕組", ip: "Hello Kitty", country: "韓國", cats: ["Hello Kitty", "韓國限定"], cur: "KRW", price: 75900,
+  imgs: [IMG_HK + "dg_hktc01_1.jpg", IMG_HK + "dg_hktc01_2.jpg"],
+  variants: [{ name: "聖誕樹抱枕組", limit: 0 }], totalLimit: 0, mode: "buy",
+  saleAt: "", publishAt: "", closeAt: "",
+  ship: "國際運費、賣貨便運費到貨秤重後另外通知（二補）", src: "https://www.walkerland.com.tw/subject/view/425980", pack: "",
+  extra: [
+    "規格：立體聖誕樹造型抱枕；綠色絨毛樹身、樹頂紅色大蝴蝶結、中央 Hello Kitty 臉、側邊聖誕襪與蝴蝶結裝飾、下方白色 Hello Kitty 字樣。",
+    "組合：本商品為零食組合商品（과자 기획）。",
+    "尺寸、材質：官方未公布，以實際商品為準。",
+    "運費：運費到貨秤重後另外通知（二補）。",
+    "現貨：這系列在韓國很熱門，有提早賣完的情況；下單前會先幫您確認門市有沒有貨，不保證現貨。若確認無貨，已付款項全額退款。",
+  ],
+};
+
+export const CATALOG = [SHIPPING, HKTC01, ...nine];
