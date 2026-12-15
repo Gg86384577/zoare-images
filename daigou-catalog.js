@@ -1,6 +1,6 @@
 // 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
 // 要再加商品：在這裡新增並換掉 CATALOG_VER。
-export const CATALOG_VER = "2026-12-14-b";
+export const CATALOG_VER = "2026-12-15-a";
 
 // ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
 const YZ = "https://yz-store.com/cdn/shop/files/";
@@ -114,4 +114,21 @@ const MCLV01 = {
   ],
 };
 
-export const CATALOG = [SHIPPING, HKTC01, MCLV01, ...nine];
+// ちいかわ ぽわっとも 第 2 彈 星星發光 Type-C 防塵塞（USB Type-C 發光配件，全 5 款，一款一件）：我們代買（mode buy），預購。
+// 主圖 img/dg_ckpw01_1.jpg 為官方 5 款陣容圖。日圓定價每款相同（含稅 ¥1,848）。款式對應官方型號 D 飛鼠 CK-110D、E 栗子饅頭 CK-110E、F 海獺 CK-110F、G 獅薩 CK-110G、H 古本屋 CK-110H（型號只供內部對照，不放在客人看得到的頁面）。
+const CKPW01 = {
+  id: "CKPW01", name: "吉伊卡哇 ぽわっとも 第 2 彈 星星發光 Type-C 防塵塞", ip: "吉伊卡哇", country: "日本", cats: ["吉伊卡哇", "周邊"], cur: "JPY", price: 1848,
+  imgs: [IMG_HK + "dg_ckpw01_1.jpg"],
+  variants: ["飛鼠", "栗子饅頭", "海獺", "獅薩", "古本屋"].map((n) => ({ name: n, limit: 0 })), totalLimit: 0, mode: "buy",
+  saleAt: "", publishAt: "", closeAt: "",
+  ship: "預購，預計 2027 年 3 月下旬發售，國際運費到貨秤重後另計", src: "https://www.gourmandise.jp/view/item/000000011178", pack: "",
+  extra: [
+    "預購，預計 2027 年 3 月下旬發售，國際運費到貨秤重後另計。",
+    "規格：可插在 USB Type-C 接頭上的星星造型發光配件，插上支援 Type-C 的手機或行動裝置就會發光（由裝置供電，手機待機時也會發光）。一款一件，共 5 款可選：飛鼠、栗子饅頭、海獺、獅薩、古本屋。",
+    "注意：依裝置接頭周邊的形狀，可能無法安裝。",
+    "運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。",
+    "現貨：預購商品，不保證現貨；若確認無法取得，已付款項全額退款。",
+  ],
+};
+
+export const CATALOG = [SHIPPING, HKTC01, MCLV01, CKPW01, ...nine];
