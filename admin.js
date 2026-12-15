@@ -273,7 +273,7 @@ window.dgShip=async id=>{const t=prompt("7-11 賣貨便物流單號（可空白�
 window.dgCancel=async id=>{if(!confirm("確定取消 "+id+"？"))return;await dgSet(id,{status:"已取消"},false)};
 window.dgSave=async(id,notify)=>{const g=k=>document.getElementById(k+"-"+id).value;if(notify&&!confirm("儲存後會依狀態傳 LINE 通知客人，確定？"))return;await dgSet(id,{status:g("dgs"),track:g("dgt"),fee:g("dgf"),memo:g("dgm")},notify)};
 window.st=async(id,s)=>{if(s==="取消"&&!confirm("確定取消 "+id+"？會通知客人"))return;await cmd(id+" "+s)};
-window.shipM=async(id,m)=>{const t=prompt(m+" 的商品已出貨\n7-11 賣貨便寄件代碼（可空白）","");if(t===null)return;const v=prompt("這次國際運費要收多少？（NT$，約每公斤 $220）\n客人有國際運費券會自動折抵；還不知道可空白，之後再填","");if(v===null)return;await cmd(id+" 分批出貨 "+m+(t?" "+t:"")+(v&&Number(v)>0?" 國際"+Math.round(Number(v)):""))};
+window.shipM=async(id,m)=>{const t=prompt(m+" 的商品已出貨\n7-11 賣貨便寄件代碼（可空白）","");if(t===null)return;const v=prompt("這次國際運費要收多少？（NT$，每公斤 $300，未滿 5 公斤每公斤 $400）\n客人有國際運費券會自動折抵；還不知道可空白，之後再填","");if(v===null)return;await cmd(id+" 分批出貨 "+m+(t?" "+t:"")+(v&&Number(v)>0?" 國際"+Math.round(Number(v)):""))};
 window.intlFee=async id=>{const v=prompt("國際運費金額（NT$）","");if(!v||!(Number(v)>=0))return;await cmd(id+" 國際運費 "+Math.round(Number(v)))};
 window.ship=async id=>shipM(id,"全部");
 window.copyShip=async()=>{const R=(D.pools&&D.pools.ready)||[];const ords=D.orders||[];const t=R.map(r=>{const o=ords.find(x=>x.id===r.id)||{};const f=o.form||{};return [r.id,f.name||r.name||"",f.phone||"",f.ship||"",f.addr||"",r.items.reduce((a,i)=>a+(i.q||0),0)+"件"].join("\t")}).join("\n");try{await navigator.clipboard.writeText(t);toast("已複製 "+R.length+" 筆寄件資料")}catch(e){const a=document.getElementById("bulkship");a.value=t;a.select();toast("請長按複製")}};
