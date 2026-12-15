@@ -1,6 +1,6 @@
 // 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
 // 要再加商品：在這裡新增並換掉 CATALOG_VER。
-export const CATALOG_VER = "2026-12-15-a";
+export const CATALOG_VER = "2026-12-15-b";
 
 // ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
 const YZ = "https://yz-store.com/cdn/shop/files/";
@@ -131,4 +131,23 @@ const CKPW01 = {
   ],
 };
 
-export const CATALOG = [SHIPPING, HKTC01, MCLV01, CKPW01, ...nine];
+// Cha-muuu（チャームー）ちいかわ 立體絨毛鑰匙圈（立体ぬいぐるみキーホルダー）全 3 款：我們代買（mode buy），官方 EC 2026-12-18 開賣。
+// 價格依官方新聞稿（2026-12-14，PR TIMES）：每款 ¥4,500 含稅；官方商店開賣前為密碼頁，限購、開賣時刻、出貨日官方都尚未公布，頁面不寫死。
+// 主圖 img/dg_ckmk01_1.jpg 為新聞稿官方 3 款陣容圖（左→右：吉伊、小八、兔兔）。
+const CKMK01 = {
+  id: "CKMK01", name: "吉伊卡哇 立體絨毛鑰匙圈（Cha-muuu）", ip: "吉伊卡哇", country: "日本", cats: ["吉伊卡哇", "周邊"], cur: "JPY", price: 4500,
+  imgs: [IMG_HK + "dg_ckmk01_1.jpg"],
+  variants: ["吉伊", "小八", "兔兔"].map((n) => ({ name: n, limit: 0 })), totalLimit: 0, mode: "buy",
+  saleAt: "", publishAt: "", closeAt: "",
+  ship: "12/18 官方線上開賣後代為下單，國際運費到貨秤重後另計", src: "https://prtimes.jp/main/html/rd/p/000000002.000193449.html", pack: "",
+  extra: [
+    "發售日：2026 年 12 月 18 日（五）官方線上商店開賣，開賣後由我們代為下單。國際運費到貨秤重後另計。",
+    "規格：白色與米色系立體絨毛造型鑰匙圈，搭配金色扣環，共 3 款可選：吉伊、小八、兔兔。",
+    "限購：官方尚未公布每人限購數量；若有限購，會依官方規定的數量處理。",
+    "出貨：官方尚未公布出貨時間，確認後會再通知。",
+    "運費：國際運費、賣貨便運費到貨秤重後另外通知（二補）。",
+    "現貨：熱門新品，開賣後可能很快售完，不保證現貨；若確認無法取得，已付款項全額退款。",
+  ],
+};
+
+export const CATALOG = [SHIPPING, HKTC01, MCLV01, CKPW01, CKMK01, ...nine];
