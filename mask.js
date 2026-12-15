@@ -19,6 +19,7 @@ export function pubGroup(m) {
   m = String(m || "");
   if (!m) return "";
   if (m.startsWith(SG)) return SG + scrub(m.slice(SG.length));
+  if (m === "跳樓大拍賣") return m;
   return "湊單組 " + fnv("g|" + m, 2166136261).toUpperCase();
 }
 export const pubBrand = (b) => scrub(b).replace(/^[・\s]+/, "") || "角色雜貨";

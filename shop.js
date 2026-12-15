@@ -242,7 +242,7 @@ function slim(items, isExpired) {
     if ((!it.g && !iq) || isExpired(it)) continue;
     if (it.st && /缺貨|停售/.test(it.st)) continue;
     const o = { k: keyOf(it), n: it.n, b: it.b || "其他", s: it.s || "", g: iq ? 0 : it.g, v: iq ? 0 : it.v || it.g, ...(iq ? { inq: 1 } : {}), img: it.img || "",
-      moq: moqOf(it), box: packN(it), ...(!iq && sgUnit(it) ? { su: sgUnit(it) } : {}), pk: it.pack || "", st: it.st || "", o: it.org || (it.pb && it.pb.c === "CNY" ? "cn" : "jp"), sh: shipLabel(it), dl: it.dlx || it.dl || "", jan: it.jan || it.code || "", ad: it.ad || "", c: catsOf(it), m: mfrOf(it.b), ...(it.alt ? { alt: it.alt } : {}), ...(it.hid ? { hid: 1 } : {}), ...(giOf(it).length ? { gi: giOf(it) } : {}) };
+      moq: moqOf(it), box: packN(it), ...(!iq && sgUnit(it) ? { su: sgUnit(it) } : {}), pk: it.pack || "", st: it.st || "", o: it.org || (it.pb && it.pb.c === "CNY" ? "cn" : "jp"), sh: shipLabel(it), dl: it.dlx || it.dl || "", jan: it.jan || it.code || "", ad: it.ad || "", c: it.clr ? [CLR_CAT, ...catsOf(it).filter((c) => c !== "其他")] : catsOf(it), m: mfrOf(it.b), ...(it.clr ? { clr: 1, stk: Number(it.stk) || 0 } : {}), ...(it.alt ? { alt: it.alt } : {}), ...(it.hid ? { hid: 1 } : {}), ...(giOf(it).length ? { gi: giOf(it) } : {}) };
     if (it.c0 != null && !iq) COST.set(o, it.c0);
     out.push(o);
   }
@@ -269,8 +269,21 @@ export function minQty(x, tier) {
 // 每款數量規則（強制）：要 ≥ 起批數，而且是單位（入數／整盒數）的倍數
 export function qtyUnit(x) { return x.mem ? 1 : Number(x.box) || Number(x.moq) || 3; }
 export function fixQty(x, tier, q) { q = Math.floor(Number(q) || 0); if (q <= 0) return 0; const u = qtyUnit(x), m = minQty(x, tier); return Math.max(m, Math.ceil(q / u) * u); }
+// ---------- 跳樓大拍賣專區（老闆 2026-12-15）：限量、售完為止；專區商品隨意搭配合計滿 20 件就能批發，沒有其他規則（不用會員、不用湊單、不限金額） ----------
+export const CLR_CAT = "跳樓大拍賣", CLR_MIN = 20, CLR_MFR = "跳樓大拍賣";
+// 已賣出件數：從訂單算（取消的不算），快取 2 分鐘；下單時強制重算
+export async function clrSold(env, force = false) {
+  if (!force) { try { const c = JSON.parse((await env.SESSIONS.get("clrsold")) || "null"); if (c && Date.now() - c.at < 120e3) return c.m; } catch (e) {} }
+  const m = {};
+  for (const o of await allOrders(env, 200)) { if (o.status === "已取消") continue; for (const l of o.lines || []) if (l.clr) m[l.k] = (m[l.k] || 0) + l.q; }
+  await env.SESSIONS.put("clrsold", JSON.stringify({ at: Date.now(), m }));
+  return m;
+}
 export function ruleNotes(lines, tier) {
   const notes = [];
+  const cq = lines.filter((l) => l.clr).reduce((a, l) => a + l.q, 0);
+  if (cq) notes.push(`🔥 跳樓大拍賣：專區商品隨意搭配滿 ${CLR_MIN} 件就能批發（目前 ${cq} 件），限量售完為止`);
+  lines = lines.filter((l) => !l.clr);
   const total = lines.filter((l) => !l.mem).reduce((a, l) => a + l.q, 0);
   for (const l of lines) {
     if (l.mem) continue;
@@ -477,6 +490,11 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     await saveCartTrack(env, uid, lines, await deps.displayName(env, uid), tier);
     return Response.json({ ok: true });
   }
+  if (p === "/shop/clr") {
+    const items = slim(await deps.loadCatalog(env), deps.isExpired).filter((x) => x.clr), sold = await clrSold(env), out = {};
+    for (const x of items) out[pubKey(x.k)] = Math.max(0, x.stk - (sold[x.k] || 0));
+    return Response.json({ ok: true, left: out, min: CLR_MIN }, { headers: { "cache-control": "public, max-age=60" } });
+  }
   if (p === "/shop/pools") {
     const P = await getPools(env), o = {};
     const c = {};
@@ -520,15 +538,22 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
       const price = tier === "vip" ? it.v : it.g;
       if (!it.mem && !(price > 0)) return Response.json({ ok: false, error: inqMsg(it.n) }, { status: 400 });
       const rw = RAWK(await deps.loadCatalog(env)).get(it.base || it.k), rp = rw && rw.pb, c0 = it.sg ? it.c0 : costOf(it);
-      lines.push({ k: it.k, n: it.sg ? it.n + "（少量）" : it.n, b: it.b, jan: it.jan, img: it.img || "", q, price, cost: it.mem ? 0 : c0, ...(it.sg ? { sg: 1 } : {}), ...(rp && rp.cd && rp.d && !it.mem ? { rc: Math.round((c0 * rp.cd) / rp.d) } : {}), sub: price * q, box: it.box, moq: it.moq, mem: it.mem || "", ...(it.pd ? { pd: it.pd } : {}), cs: caseN(it), c: it.c || [], m: it.m || mfrOf(it.b) });
+      lines.push({ k: it.k, n: it.sg ? it.n + "（少量）" : it.n, b: it.b, jan: it.jan, img: it.img || "", q, price, cost: it.mem ? 0 : c0, ...(it.sg ? { sg: 1 } : {}), ...(it.clr ? { clr: 1 } : {}), ...(rp && rp.cd && rp.d && !it.mem ? { rc: Math.round((c0 * rp.cd) / rp.d) } : {}), sub: price * q, box: it.box, moq: it.moq, mem: it.mem || "", ...(it.pd ? { pd: it.pd } : {}), cs: caseN(it), c: it.c || [], m: it.m || mfrOf(it.b) });
     }
     if (!lines.length) return Response.json({ ok: false, error: "購物車是空的，或商品已下架" }, { status: 400 });
     const plat = body.plat === "women" ? "women" : "jp";
     if (plat === "women" && lines.some((l) => !l.mem && !isWomenLine(l))) return Response.json({ ok: false, error: "女裝官網只能下女裝商品，日本角色商品請到批發商城下單" }, { status: 400 });
     if (plat === "jp" && lines.some(isWomenLine)) return Response.json({ ok: false, error: "女裝請到女裝官網下單（和日本批發分開結帳）" }, { status: 400 });
     if (plat === "women") { const st = {}; for (const l of lines) if (!l.mem) { const k = String(l.jan || l.k).split("-")[1] || l.k; st[k] = (st[k] || 0) + l.q; } const sh = Object.keys(st).filter((k) => st[k] < 2); if (sh.length) return Response.json({ ok: false, error: `女裝每款要 2 件起（可混色），這幾款還不夠：${sh.join("、")}` }, { status: 400 }); }
-    if (tier === "member" && plat === "jp") { const pcs = lines.filter((l) => !l.mem).reduce((x, l) => x + l.q, 0); if (pcs > 0 && pcs < 21) return Response.json({ ok: false, error: `一般會員整張訂單混批合計要 21 件以上（目前 ${pcs} 件），請再加 ${21 - pcs} 件以上\n\n加入 VIP 會員就沒有總件數限制，可以真正少量叫貨` }, { status: 400 }); }
-    if (tier === "none" && plat === "jp") { const amt = lines.filter((l) => !l.mem).reduce((x, l) => x + l.price * l.q, 0); if (amt > 0 && amt < NON_MIN) return Response.json({ ok: false, error: `非會員整張訂單要滿 NT$${NON_MIN.toLocaleString()}（目前 NT$${amt.toLocaleString()}），請再加 NT$${(NON_MIN - amt).toLocaleString()} 以上\n\n加入會員就沒有金額門檻：一般會員 NT$100／月混批 21 件，VIP 不限總件數` }, { status: 400 }); }
+    if (plat === "jp" && lines.some((l) => l.clr)) {
+      const cq = lines.filter((l) => l.clr).reduce((x, l) => x + l.q, 0);
+      if (cq < CLR_MIN) return Response.json({ ok: false, error: `跳樓大拍賣專區商品要隨意搭配滿 ${CLR_MIN} 件才能下單（目前 ${cq} 件），請再加 ${CLR_MIN - cq} 件` }, { status: 400 });
+      const sold = await clrSold(env, true), raw = RAWK(await deps.loadCatalog(env)), over = [];
+      for (const l of lines.filter((l) => l.clr)) { const it = raw.get(l.k), left = Math.max(0, (Number(it && it.stk) || 0) - (sold[l.k] || 0)); if (l.q > left) over.push(`・${l.n}：${left ? "只剩 " + left + " 件" : "已售完"}`); }
+      if (over.length) return Response.json({ ok: false, error: "跳樓大拍賣數量有限，下列商品數量不夠，請調整後再送出：\n" + over.join("\n") }, { status: 400 });
+    }
+    if (tier === "member" && plat === "jp") { const pcs = lines.filter((l) => !l.mem && !l.clr).reduce((x, l) => x + l.q, 0); if (pcs > 0 && pcs < 21) return Response.json({ ok: false, error: `一般會員整張訂單混批合計要 21 件以上（目前 ${pcs} 件），請再加 ${21 - pcs} 件以上\n\n加入 VIP 會員就沒有總件數限制，可以真正少量叫貨` }, { status: 400 }); }
+    if (tier === "none" && plat === "jp") { const amt = lines.filter((l) => !l.mem && !l.clr).reduce((x, l) => x + l.price * l.q, 0); if (amt > 0 && amt < NON_MIN) return Response.json({ ok: false, error: `非會員整張訂單要滿 NT$${NON_MIN.toLocaleString()}（目前 NT$${amt.toLocaleString()}），請再加 NT$${(NON_MIN - amt).toLocaleString()} 以上\n\n加入會員就沒有金額門檻：一般會員 NT$100／月混批 21 件，VIP 不限總件數` }, { status: 400 }); }
     const badQ = lines.filter((l) => !l.mem && fixQty(l, tier, l.q) !== l.q);
     if (badQ.length) return Response.json({ ok: false, error: "下列商品數量需為起批數或起批數的倍數，請調整後再送出：\n" + badQ.slice(0, 8).map((l) => `・${l.n}：${l.q} 件 → 請改成 ${fixQty(l, tier, l.q)} 件`).join("\n") }, { status: 400 });
     const f = body.form || {};
@@ -582,6 +607,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     // 訂單索引（老闆查「訂單」用）
     const idx = JSON.parse((await env.SESSIONS.get("orders")) || "[]");
     idx.unshift(id); await env.SESSIONS.put("orders", JSON.stringify(idx.slice(0, 200)));
+    if (lines.some((l) => l.clr)) await clrSold(env, true).catch(() => {});
     ctx.waitUntil(notifyOrder(env, deps, order, bank));
     ctx.waitUntil(saveCartTrack(env, uid, [], "", tier).catch(() => {}));
     return Response.json({ ok: true, id, total, qty, notes, bank, tierName: TIER_NAME[tier], upgraded: tier !== prevTier, discount: coupon ? coupon.amt : 0, earned: order.earned ? order.earned.amt : 0 });
@@ -852,14 +878,14 @@ export async function computePools(env, deps = {}) {
     }
   }
   const tAt = new Map(orders.map((o) => [o.id, o.paidAt || o.at]));
-  for (const m in pools) { pools[m].orders.sort((a, b) => String(tAt.get(a)).localeCompare(String(tAt.get(b)))); pools[m].nt = Math.round(pools[m].nt); if (isSg(m)) pools[m].need = needS; pools[m].pct = Math.min(100, Math.floor((pools[m].nt / (pools[m].need || need)) * 100)); }
+  for (const m in pools) { pools[m].orders.sort((a, b) => String(tAt.get(a)).localeCompare(String(tAt.get(b)))); pools[m].nt = Math.round(pools[m].nt); if (isSg(m)) pools[m].need = needS; if (m === CLR_MFR) pools[m].need = 1; pools[m].pct = Math.min(100, Math.floor((pools[m].nt / (pools[m].need || need)) * 100)); }
   const prev = JSON.parse((await env.SESSIONS.get("pools")) || "{}"), notified = prev.notified || {};
   const owner = await env.SESSIONS.get("owner");
   for (const m in pools) {
     const p = pools[m], sig = p.orders.slice().sort().join(",");
     const nd = p.need || need;
     if (p.nt >= nd && notified[m] !== sig && owner && deps.lineApi) {
-      const who = isSg(m) ? "👉 這筆跟【北倉茂】叫（少量）。北倉茂週一、週四上午收單，要先付 20% 訂金。" : "👉 這筆跟【原本的貨源】叫（整箱）。";
+      const who = m === CLR_MFR ? "👉 跳樓大拍賣有新的已付款訂單，跟分貨廠商調貨（不用等湊單）。" : isSg(m) ? "👉 這筆跟【北倉茂】叫（少量）。北倉茂週一、週四上午收單，要先付 20% 訂金。" : "👉 這筆跟【原本的貨源】叫（整箱）。";
       await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text: `${isSg(m) ? "✨" : "📦"} ${m} 已湊滿叫貨金額！\n${who}\n已付款待叫貨：NT$${p.nt.toLocaleString()}（門檻 NT$${nd.toLocaleString()}）\n訂單 ${p.orders.length} 筆：${p.orders.join("、")}\n\n請到後台「叫貨」查看要叫的商品，叫完傳「叫貨 ${m} 完成」` }] }).catch(() => {});
       notified[m] = sig;
     }
@@ -880,7 +906,8 @@ export async function computePools(env, deps = {}) {
   return out;
 }
 // ---------- 運費券（每月發放，取代原本的會員免運） ----------
-export const SHIP_DOM = 60, SHIP_KG = 220;
+export const SHIP_DOM = 60, SHIP_KG = 300, SHIP_KG_SMALL = 100; // 老闆 2026-12-15：國際運費每公斤 300，總重未滿 5 公斤每公斤加 100
+export const intlFee = (kg) => { const k = Math.max(1, Math.ceil(Number(kg) || 0)); return k * (SHIP_KG + (k < 5 ? SHIP_KG_SMALL : 0)); };
 export const SC_QUOTA = { vip: { dom: 10, intl: 10 }, member: { dom: 5, intl: 0 }, none: { dom: 0, intl: 0 } };
 const ymTW = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
 export async function shipCoupons(env, uid) {
@@ -899,7 +926,7 @@ export function shipCouponLine(c) {
   if (!c || (!c.quota.dom && !c.quota.intl)) return "🚚 運費券：加入會員每月送（一般會員 5 張國內、VIP 10 張國內＋10 張國際）";
   return `🚚 本月運費券：國內 ${c.dom}/${c.quota.dom} 張${c.quota.intl ? `、國際 ${c.intl}/${c.quota.intl} 張` : ""}（每月 1 號重新發放）`;
 }
-export const SHIP_RULE = `每次出貨國內運費 NT$${SHIP_DOM}，國際運費依物流公司報價（約每公斤 NT$${SHIP_KG}）；會員出貨時自動用運費券折抵`;
+export const SHIP_RULE = `每次出貨國內運費 NT$${SHIP_DOM}，國際運費每公斤 NT$${SHIP_KG}（未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤加 NT$${SHIP_KG_SMALL}）；會員出貨時自動用運費券折抵`;
 // 客人回覆「這次出貨／順延」
 export async function customerShipReply(env, uid, text, deps = {}) {
   const m0 = String(text || "").match(/^(這次出貨|順延)\s+(ZO\w{10})\s+(.+)$/i);
@@ -943,6 +970,7 @@ export function mfrStatusSync(o, P, need, RT) {
     else if (o.status === "已出貨") out.push({ m, s: "已出貨", k: "sh" });
     else if (o.status === "已取消") out.push({ m, s: "已取消", k: "x" });
     else if (/^韓系女裝/.test(m)) out.push({ m, s: o.status === "已付款" ? "女裝現貨，準備出貨" : "付款後安排出貨", k: o.status === "已付款" ? "pool" : "wait" });
+    else if (m === CLR_MFR && !(o.arr && o.arr[m]) && !(o.po && o.po[m])) out.push({ m, s: o.status === "已付款" ? "跳樓大拍賣限量商品，不用湊單，已安排調貨" : "跳樓大拍賣限量商品，付款後直接安排調貨（不用湊單）", k: o.status === "已付款" ? "pool" : "wait" });
     else if (o.arr && o.arr[m]) { const w = orderMfrs(o).filter((x) => !(o.sh && o.sh[x]) && !(o.arr && o.arr[x])); out.push({ m, s: "已到貨（" + mmdd(o.arr[m].at) + "）" + (!w.length || o.early === "先寄" ? "，準備出貨" : o.early === "等齊" ? "，幫您留著等其他商品一起寄" : "，等您回覆要不要先寄"), k: "arr" }); }
     else if (o.po && o.po[m]) out.push({ m, s: "已向日本叫貨（" + mmdd(o.po[m].at) + "），約 2～3 週到貨，到貨就先寄這家的商品", k: "po" });
     else if (o.status === "已付款" && o.defer && o.defer[m]) out.push({ m, s: "已順延到下一批（下一批湊滿會再問您）", k: "defer" });
@@ -981,7 +1009,7 @@ async function payInfo(env, pay) {
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
 function orderText(o, withRules = true) {
   const items = o.lines.map((l) => shippedMark(o, l) ? `・✅已出貨 ${strike(l.n + " ×" + l.q)}` : `・${l.n} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n");
-  return `訂單編號：${o.id}\n${items}\n\n共 ${o.qty} 件　${o.coupon ? `小計 NT$${(o.subtotal || o.total + o.coupon.amt).toLocaleString()}\n🎟 折抵券 −NT$${o.coupon.amt}\n` : ""}合計 NT$${o.total.toLocaleString()}（${TIER_NAME[o.tier]}價）${o.earned ? `\n🎁 ${o.earned.camp}：付款後送 NT$${o.earned.amt} 折抵券（下次使用）` : ""}\n運費：依廠商分批寄出，每次出貨國內 NT$${SHIP_DOM}，國際依物流報價（約每公斤 NT$${SHIP_KG}），會員用運費券折抵${o.shipDue ? `\n已出貨運費：NT$${o.shipDue.toLocaleString()}` : ""}` +
+  return `訂單編號：${o.id}\n${items}\n\n共 ${o.qty} 件　${o.coupon ? `小計 NT$${(o.subtotal || o.total + o.coupon.amt).toLocaleString()}\n🎟 折抵券 −NT$${o.coupon.amt}\n` : ""}合計 NT$${o.total.toLocaleString()}（${TIER_NAME[o.tier]}價）${o.earned ? `\n🎁 ${o.earned.camp}：付款後送 NT$${o.earned.amt} 折抵券（下次使用）` : ""}\n運費：依廠商分批寄出，每次出貨國內 NT$${SHIP_DOM}，國際每公斤 NT$${SHIP_KG}（總重未滿 5 公斤每公斤加 NT$${SHIP_KG_SMALL}），會員用運費券折抵${o.shipDue ? `\n已出貨運費：NT$${o.shipDue.toLocaleString()}` : ""}` +
     `\n付款方式：${o.form.pay || "轉帳"}` +
     (withRules && o.notes.length ? `\n\n⚠️ 訂購規則提醒：\n${o.notes.slice(0, 8).map((n) => "・" + n).join("\n")}` : "");
 }
@@ -1244,7 +1272,7 @@ async function shipPart(env, deps, id, rest) {
   let track = tail.replace(/^[\s/]+/, "").trim(), intlAmt = null;
   const am = track.match(/(?:國際(?:運費)?\s*\$?\s*|\$\s*)(\d+)/), kgm = track.match(/(\d+(?:\.\d+)?)\s*(?:kg|公斤)/i);
   if (am) { intlAmt = Number(am[1]); track = track.replace(am[0], "").trim(); }
-  else if (kgm) { intlAmt = Math.ceil(Number(kgm[1]) * SHIP_KG); track = track.replace(kgm[0], "").trim(); }
+  else if (kgm) { intlAmt = intlFee(kgm[1]); track = track.replace(kgm[0], "").trim(); }
   track = track.slice(0, 60);
   const domCp = await useShipCoupon(env, o.uid, "dom"), intlCp = await useShipCoupon(env, o.uid, "intl");
   const fee = { dom: domCp ? 0 : SHIP_DOM, domCp, intlCp, intl: intlCp ? 0 : intlAmt };
@@ -1454,7 +1482,7 @@ header{position:sticky;top:0;z-index:5;background:#161616;color:#fff;padding:12p
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:10px 12px}
 @media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr)}}@media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)}}
 .card{background:var(--card);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.ph{aspect-ratio:1;background:#f6f6f7;display:flex;align-items:center;justify-content:center;position:relative}.pz{position:absolute;left:6px;top:6px;z-index:2;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15);pointer-events:none}.pz.pre{background:#7b5cd6}.pz.now{background:#1f9d63}.pzd{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;color:#fff;margin:4px 0}
+.ph{aspect-ratio:1;background:#f6f6f7;display:flex;align-items:center;justify-content:center;position:relative}.pz{position:absolute;left:6px;top:6px;z-index:2;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15);pointer-events:none}.pz.pre{background:#7b5cd6}.pz.now{background:#1f9d63}.pz.clr{background:#e0362c!important;color:#fff!important}.clrt{background:#fde8e6!important;color:#c62828!important;font-weight:800}.chip.clrc{background:#e0362c!important;color:#fff!important;border-color:#e0362c!important;font-weight:800}.clrb{display:block;margin:10px 12px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#e0362c,#ff7a45);color:#fff;cursor:pointer;box-shadow:0 6px 16px rgba(224,54,44,.25)}.clrb b{display:block;font-size:16px}.clrb span{display:block;font-size:13px;margin-top:3px}.clrb small{display:block;font-size:12px;margin-top:4px;opacity:.9;font-weight:700}.pzd{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;color:#fff;margin:4px 0}
 .ph img{width:100%;height:100%;object-fit:contain}
 .bd{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px;flex:1}
 .bn{font-size:11px;color:var(--sub)}
@@ -1813,9 +1841,9 @@ async function init(){
   if(ME.guest)$("#who").innerHTML='<b>歡迎逛逛 ZOARÉ</b><span class="tier">訪客</span><br>顯示一般價（VIP 會員每件最多再便宜 NT$30）・選好後用 LINE 一鍵下單<br><a href="/shop/login" style="display:inline-block;margin-top:6px;background:#06c755;color:#fff;padding:6px 14px;border-radius:999px;text-decoration:none;font-weight:700">💚 用 LINE 登入</a>';
   else $("#who").innerHTML='<b>'+esc(ME.name)+'</b><span class="tier '+(ME.tier==="vip"?"vip":"")+'">'+esc(ME.tierName)+'</span>'+(ME.until?'<small style="margin-left:6px;color:#6b6f75">到 '+esc(ME.until)+(ME.days!=null&&ME.days<=7?'（剩 '+ME.days+' 天）':'')+'</small>':'')+'<br>'+(ME.tier==="vip"?"已套用 VIP 價":"VIP 會員每件再便宜 NT$30")+' <a href="javascript:logout()" style="font-size:12px;color:#6b6f75;margin-left:6px">登出</a>';
   const counts={},order=[];ALL.forEach(x=>(x.c||["其他"]).forEach(c=>{if(!(c in counts)){counts[c]=0;order.push(c)}counts[c]++}));
-  const CO=["會員方案","吉伊卡哇","三麗鷗","寶可夢","史努比","角落生物","拉拉熊","哆啦A夢","mofusand","動漫角色","蠟筆小新","塔麻可吉","嚕嚕米","Smiski","夢奇奇","Pickles 小青蛙","好奇猴喬治","好餓的毛毛蟲","彼得兔","什麼都是生物","捏捏療癒小物"];
+  const CO=["跳樓大拍賣","會員方案","吉伊卡哇","三麗鷗","寶可夢","史努比","角落生物","拉拉熊","哆啦A夢","mofusand","動漫角色","蠟筆小新","塔麻可吉","嚕嚕米","Smiski","夢奇奇","Pickles 小青蛙","好奇猴喬治","好餓的毛毛蟲","彼得兔","什麼都是生物","捏捏療癒小物"];
   const brands=["全部"].concat(CO.filter(c=>counts[c]),order.filter(c=>!CO.includes(c)&&c!=="其他"),counts["其他"]?["其他"]:[]);
-  $("#chips").innerHTML='<button class="chip news on" data-b="新品上架">✨ 新品上架</button><button class="chip news" data-b="熱賣推薦">🔥 熱賣推薦</button><button class="chip news" id="newsBtn">📢 最新動態</button>'+(ME.guest?'':'<button class="chip news" id="cpBtn">🎟 我的優惠券</button>')+brands.map(b=>'<button class="chip'+'" data-b="'+esc(b)+'">'+esc(b)+'</button>').join("");
+  $("#chips").innerHTML=(counts["跳樓大拍賣"]?'<button class="chip news clrc" data-b="跳樓大拍賣">🔥 跳樓大拍賣・限時</button>':'')+'<button class="chip news on" data-b="新品上架">✨ 新品上架</button><button class="chip news" data-b="熱賣推薦">🔥 熱賣推薦</button><button class="chip news" id="newsBtn">📢 最新動態</button>'+(ME.guest?'':'<button class="chip news" id="cpBtn">🎟 我的優惠券</button>')+brands.map(b=>'<button class="chip'+'" data-b="'+esc(b)+'">'+esc(b)+'</button>').join("");
   $("#newsBtn").onclick=openNews;if(!ME.guest)$("#cpBtn").onclick=openCoupons;
   {const cs=brands.filter(b=>b!=="全部"&&b!=="會員方案"&&b!=="其他");
    $("#cats").innerHTML=cs.map(b=>{const it=ALL.find(x=>!x.hid&&!x.mem&&x.img&&(x.c||[]).includes(b));return '<button class="cat" data-b="'+esc(b)+'"><span class="ci">'+(it?'<img loading="lazy" src="'+esc(it.img)+'" alt="">':'')+'</span><span class="cn">'+esc(b)+'</span></button>'}).join("")}
@@ -1829,6 +1857,8 @@ async function init(){
     document.querySelectorAll("#cats .cat:not(.hasai)").forEach(el=>{const y=ALL.find(z=>!z.hid&&!z.mem&&z.ai&&(z.c||[]).includes(el.dataset.b));if(y){el.querySelector(".ci").innerHTML='<img src="'+esc(y.ai)+'" alt="">';el.classList.add("hasai")}});
     if(n)filter();if(typeof fillHero==="function"&&$("#wr")){fillHero();fillBento()}}).catch(()=>{});
   fetch("/shop/pools").then(r=>r.json()).then(r=>{if(r&&r.ok){POOL=r;filter()}}).catch(()=>{});
+  if(ALL.some(x=>x.clr))fetch("/shop/clr").then(r=>r.json()).then(r=>{if(r&&r.ok){for(const k in r.left){const x=byK(k);if(x)x.left=r.left[k]}filter()}}).catch(()=>{});
+  if(counts["跳樓大拍賣"]){const bn=document.createElement("div");bn.className="clrb";bn.dataset.b="跳樓大拍賣";bn.innerHTML='<b>🔥 廠商跳樓大拍賣・限時專區</b><span>專區商品隨意搭配滿 20 件就能直接批發，不用會員、不用湊單，沒有其他規則</span><small>數量有限，售完就沒有了 ›</small>';bn.onclick=()=>{brand="跳樓大拍賣";document.querySelectorAll(".chip,.cat").forEach(c=>c.classList.toggle("on",c.dataset.b==="跳樓大拍賣"));filter();scrollTo(0,0)};$("#chips").parentNode.insertBefore(bn,$("#chips"))}
   {const byD={};ALL.forEach(x=>{if(x.hid||x.mem||!x.img)return;const d=x.ad||"";(byD[d]=byD[d]||[]).push(x)});
    Object.keys(byD).sort().reverse().forEach(d=>{const g={},ord=[];byD[d].forEach(x=>{if(!g[x.b]){g[x.b]=[];ord.push(x.b)}g[x.b].push(x)});let more=true;for(let i=0;more;i++){more=false;ord.forEach(b=>{if(g[b][i]){NEWV.push(g[b][i]);more=true}})}})}
   NEWV=grp(NEWV);
@@ -1848,6 +1878,7 @@ let HOT=null;
 function filter(){
   poolBar();
   if(brand==="熱賣推薦"&&HOT){const m=new Map(ALL.map(x=>[x.k,x]));VIEW=grp(HOT.map(k=>m.get(k)).filter(Boolean));shown=0;$("#grid").innerHTML="";page();$("#info").innerHTML="🔥 熱賣推薦｜大家最近都在買的 "+VIEW.length+" 款";return}
+  if(brand==="跳樓大拍賣"&&!$("#q").value.trim()){VIEW=grp(ALL.filter(x=>x.clr&&!x.hid));shown=0;lastAd=null;$("#grid").innerHTML="";page();const sel=VIEW.reduce((a,x)=>a+(cart[x.k]||0),0);$("#info").innerHTML="🔥 <b>廠商跳樓大拍賣・限時專區</b>｜共 "+VIEW.length+" 款<br>專區商品隨意搭配<b>滿 20 件</b>就能直接批發，沒有其他規則（不用會員、不用湊單、不限金額）・數量有限，售完就沒有了"+(sel?"<br>目前已選 "+sel+" 件"+(sel<20?"，還差 "+(20-sel)+" 件":" ✅"):"");return}
   if(brand==="新品上架"&&!$("#q").value.trim()){VIEW=NEWV;shown=0;lastAd=null;$("#grid").innerHTML="";page();const lim=new Date(Date.now()-14*864e5+288e5).toISOString().slice(0,10),nn=NEWV.filter(x=>(x.ad||"")>=lim).length;$("#info").innerHTML="✨ 新品上架｜最近 14 天上架 "+nn+" 款，最新的在前面 <details class='leg'><summary>標籤說明</summary>"+PZ_LEG+"</details>";return}
   if(brand.indexOf("廠商:")===0&&!$("#q").value.trim()){const m=brand.slice(3);VIEW=grp(ALL.filter(x=>!x.hid&&x.m===m));shown=0;lastAd=null;$("#grid").innerHTML="";page();const p=POOL.pct[m]||0;$("#info").innerHTML="🏭 廠商："+esc(m)+"｜共 "+VIEW.length+" 款｜湊單進度 "+p+"%・還差 "+Math.max(0,100-p)+"%（湊滿約 NT$30,000 就叫貨，同廠商商品都能一起湊）";return}
   const q=norm($("#q").value);const words=$("#q").value.trim().toLowerCase().split(/\\s+/).filter(Boolean).map(norm);
@@ -1876,7 +1907,7 @@ function gsel(k){let n=0;(FAM[k]||[]).forEach(y=>{n+=cart[y.k]||0;if(y.alt)n+=ca
 function sgOf(y){return y&&y.su?byK(y.k+"|S"):null}
 function minStep(y){const v=sgOf(y);return Math.min(step(y),v?step(v):1e9)}
 function ncard(x){const L=x._f&&FAM[x._f]?FAM[x._f]:[x],PL=L.filter(y=>!IQ(y)),ps=(PL.length?PL:L).map(price),mn=Math.min(...ps),ms=Math.min(...L.map(minStep)),many=L.length>1,ax=L.find(y=>y.ai),ai=x.fai||x.ai||(ax&&ax.ai),cv=ai||x.img,sel=many?gsel(x._f):(cart[x.k]||0)+(x.alt?cart[x.alt]||0:0)+(x.su?cart[x.k+"|S"]||0:0);
-  return '<div class="card nc'+(ai?' hasai':'')+'" data-open="'+esc(x.k)+'" data-g="'+esc(many?x._f:"1:"+x.k)+'" data-r="'+esc(x.k)+'"><div class="ph">'+(many?pzF(L):pz(x))+(cv?'<img loading="lazy" src="'+esc(cv)+'" alt=""'+(ai?' class="aic"':'')+'>':'<span style="color:#aaa;font-size:12px">圖片準備中</span>')+(sel?'<span class="selb">已選 '+sel+'</span>':'')+'</div><div class="bd"><div class="nm">'+esc(many?x._fb:x.n)+'</div><div class="tgs">'+(many?'<span>'+L.length+' 款可選</span>':'')+'<span>'+(x.box&&!many?'整盒 '+x.box+' 個':ms+' 個起')+'</span></div><div class="pr">'+(PL.length?'<b><small>NT$</small>'+mn.toLocaleString()+'</b>'+(many||L.some(y=>y.su)||Math.max(...ps)>mn||PL.length<L.length?'<small class="qi">起</small>':''):'<b class="inqt">私訊詢價</b>')+'</div></div></div>'}
+  return '<div class="card nc'+(ai?' hasai':'')+'" data-open="'+esc(x.k)+'" data-g="'+esc(many?x._f:"1:"+x.k)+'" data-r="'+esc(x.k)+'"><div class="ph">'+(many?pzF(L):pz(x))+(cv?'<img loading="lazy" src="'+esc(cv)+'" alt=""'+(ai?' class="aic"':'')+'>':'<span style="color:#aaa;font-size:12px">圖片準備中</span>')+(sel?'<span class="selb">已選 '+sel+'</span>':'')+'</div><div class="bd"><div class="nm">'+esc(many?x._fb:x.n)+'</div><div class="tgs">'+(many?'<span>'+L.length+' 款可選</span>':'')+(x.clr?'<span class="clrt">'+(many?'限量・售完為止':x.left!=null?(x.left?'剩 '+x.left+' 件':'已售完'):'限量')+'</span>':'<span>'+(x.box&&!many?'整盒 '+x.box+' 個':ms+' 個起')+'</span>')+'</div><div class="pr">'+(PL.length?'<b><small>NT$</small>'+mn.toLocaleString()+'</b>'+(many||L.some(y=>y.su)||Math.max(...ps)>mn||PL.length<L.length?'<small class="qi">起</small>':''):'<b class="inqt">私訊詢價</b>')+'</div></div></div>'}
 function gcard(x){const L=FAM[x._f],ps=L.map(price),mn=Math.min(...ps),mx=Math.max(...ps),sel=gsel(x._f),hasA=L.some(y=>y.alt);
   return '<div class="card" data-g="'+esc(x._f)+'" data-r="'+esc(x.k)+'"><div class="ph">'+pzF(L)+(x.img?'<img loading="lazy" src="'+esc(x.img)+'" alt="">':'')+'</div><div class="bd"><div class="bn">'+esc(x.b)+'</div>'+mfB(x)+'<div class="nm">'+esc(x._fb)+'</div><div class="tag">共 '+L.length+' 種規格／款式'+(hasA?'・部分有現貨':'')+'</div><div class="pr"><b>'+fmt(mn)+(mx>mn?'～'+fmt(mx):'')+'</b></div><button class="add'+(sel?' sel':'')+'">'+(sel?'已選 '+sel+' 件・修改':'選擇規格')+'</button></div></div>'}
 function vrow(y){const A=y.alt?byK(y.alt):null,im=y.img?'<img class="zm" data-z="'+esc(y.k)+'" src="'+esc(y.img)+'">':'';
@@ -1941,11 +1972,11 @@ const PZ_LEG='<div style="margin-top:6px;font-size:11.5px;line-height:1.6"><span
 function CO(x){return x&&x.o==="cn"?"中國":x&&x.o==="kr"?"韓國":"日本"}
 function pre(x){if(x.mem)return null;const C=CO(x),sh=x.sh||"";if(/^(預計|下一批)/.test(sh))return{p:1,c:C,t:C+"預購",d:sh.replace(/^預計\s*/,"").replace(/到貨|發售/,C+"出貨")};if(/預購/.test(x.st||""))return{p:1,c:C,t:C+"預購",d:C+"出貨時間待確認"};return{p:0,c:C,t:C+"現貨",d:""}}
 function pzNow(C){return C+"現貨・從"+C+"寄出"}
-function pz(x){const r=pre(x);return r?'<span class="pz '+(r.p?'pre':'now')+'">'+(r.p?r.t+'｜'+esc(r.d):pzNow(r.c))+'</span>':''}
-function pzF(L){const rs=L.map(pre).filter(Boolean);if(!rs.length)return"";const C=rs[0].c,ps=rs.filter(r=>r.p);if(!ps.length)return'<span class="pz now">'+pzNow(C)+'</span>';const ds=[...new Set(ps.map(r=>r.d))];return'<span class="pz pre">'+(ps.length<rs.length?'部分'+C+'預購':C+'預購｜'+esc(ds.length===1?ds[0]:"依款式"))+'</span>'}
+function pz(x){if(x.clr)return '<span class="pz clr">🔥 跳樓大拍賣・限量</span>';const r=pre(x);return r?'<span class="pz '+(r.p?'pre':'now')+'">'+(r.p?r.t+'｜'+esc(r.d):pzNow(r.c))+'</span>':''}
+function pzF(L){if(L[0]&&L[0].clr)return pz(L[0]);const rs=L.map(pre).filter(Boolean);if(!rs.length)return"";const C=rs[0].c,ps=rs.filter(r=>r.p);if(!ps.length)return'<span class="pz now">'+pzNow(C)+'</span>';const ds=[...new Set(ps.map(r=>r.d))];return'<span class="pz pre">'+(ps.length<rs.length?'部分'+C+'預購':C+'預購｜'+esc(ds.length===1?ds[0]:"依款式"))+'</span>'}
 function PZ_NOW_T(C){return C==="中國"||C==="韓國"?C+"現貨：供應商有庫存，付款後從"+C+"出貨（不是台灣現貨，到台灣約 1～2 週）":"日本現貨：日本廠商有庫存，湊單達標就能馬上向日本叫貨（不是台灣現貨，湊滿後約 2～3 週到台灣）"}
 function PZ_PRE_T(C){return C+"預購：現在就能先下單叫貨，但要到標示的時間"+C+"廠商才會出貨（不是台灣現貨）"}
-function pzLine(x){const r=pre(x);return r?'<div class="pzd" style="background:'+(r.p?'#7b5cd6':'#1f9d63')+'">'+(r.p?r.t+'｜'+esc(r.d):pzNow(r.c))+'</div><div style="font-size:11.5px;color:#6b6f75;margin:0 0 4px">'+(r.p?PZ_PRE_T(r.c):PZ_NOW_T(r.c))+'</div>':''}
+function pzLine(x){if(x.clr)return '<div class="pzd" style="background:#e0362c">🔥 跳樓大拍賣・限量'+(x.left!=null?'・剩 '+x.left+' 件':'')+'</div><div style="font-size:11.5px;color:#6b6f75;margin:0 0 4px">專區商品隨意搭配滿 20 件就能直接批發，不用會員、不用湊單；數量有限，售完為止</div>';const r=pre(x);return r?'<div class="pzd" style="background:'+(r.p?'#7b5cd6':'#1f9d63')+'">'+(r.p?r.t+'｜'+esc(r.d):pzNow(r.c))+'</div><div style="font-size:11.5px;color:#6b6f75;margin:0 0 4px">'+(r.p?PZ_PRE_T(r.c):PZ_NOW_T(r.c))+'</div>':''}
 function inPool(m){const p=POOL.pct[m]||0;return !!m&&p>0&&p<100}
 function pinSort(L){if(!Object.keys(POOL.pct||{}).length)return L;const a=[],b=[];L.forEach(x=>(!x.mem&&inPool(x.m)?a:b).push(x));a.sort((x,y)=>(POOL.pct[y.m]||0)-(POOL.pct[x.m]||0));return a.concat(b)}
 function poolBar(){let el=document.getElementById("poolbar");if(!el){el=document.createElement("div");el.id="poolbar";$("#grid").parentNode.insertBefore(el,$("#info"))}
@@ -1958,7 +1989,7 @@ function openOne(y){const k="1:"+y.k;FAM[k]=[y];if(!y._v)y._v=y.n;y._fb=y.n;open
 function openItem(y){if(!y)return;if(document.body.classList.contains("gate")){location.href="/shop/login";return}if(y._f&&FAM[y._f])openVar(y._f);else openOne(y)}
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-open]");if(t){e.stopPropagation();e.preventDefault();openItem(byK(t.dataset.open));return}
   const n=e.target.closest&&e.target.closest("#grid .card[data-k] .nm");if(n){const y=byK(n.closest(".card").dataset.k);if(y&&!y.mem&&inPool(y.m))openOne(y)}},true);
-function mfB(x){if(!x.m||x.mem)return"";const p=POOL.pct[x.m]||0;return '<div class="mf" data-mf="'+esc(x.m)+'"><span><b>'+esc(x.m)+'</b></span><span class="pb"><i style="width:'+p+'%"></i></span><span class="pp">'+p+'%</span></div><div class="mg"><span class="ml">湊滿約 NT$30,000 叫貨・</span>還差 '+Math.max(0,100-p)+'%</div>'}
+function mfB(x){if(!x.m||x.mem||x.clr)return"";const p=POOL.pct[x.m]||0;return '<div class="mf" data-mf="'+esc(x.m)+'"><span><b>'+esc(x.m)+'</b></span><span class="pb"><i style="width:'+p+'%"></i></span><span class="pp">'+p+'%</span></div><div class="mg"><span class="ml">湊滿約 NT$30,000 叫貨・</span>還差 '+Math.max(0,100-p)+'%</div>'}
 function goMf(m){if(VK)vClose();$("#sheet").classList.remove("on");brand="廠商:"+m;$("#q").value="";document.querySelectorAll(".chip,.cat").forEach(c=>c.classList.remove("on"));filter();scrollTo(0,0)}
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-mf]");if(!t)return;e.stopPropagation();e.preventDefault();goMf(t.dataset.mf)},true);
 function unit(x){return x.mem?1:Number(x.box)||Number(x.moq)||3}
@@ -1975,7 +2006,7 @@ function page(){
 $("#more").onclick=page;
 window.addEventListener("scroll",()=>{if(!$("#more").hidden&&innerHeight+scrollY>document.body.offsetHeight-600)page()});
 let BYK=null;const byK=k=>BYK?BYK.get(k):ALL.find(x=>x.k===k);
-function setQ(k,q){if(IQ(byK(k)))return;const t0=TIER();q=Math.max(0,Math.floor(q)||0);if(q)cart[k]=q;else delete cart[k];save();bar();if(VK)setTimeout(renderVar,0);
+function setQ(k,q){if(IQ(byK(k)))return;const t0=TIER();q=Math.max(0,Math.floor(q)||0);{const cx=byK(k);if(cx&&cx.clr&&cx.left!=null&&q>cx.left){q=cx.left;toast(cx.left?"這款只剩 "+cx.left+" 件":"這款已售完")}}if(q)cart[k]=q;else delete cart[k];save();bar();if(VK)setTimeout(renderVar,0);
   if(TIER()!==t0){let ch=0;for(const kk in cart){const y=byK(kk);if(y&&!y.mem){const f=fixQ(y,cart[kk]);if(f!==cart[kk]){cart[kk]=f;ch++}}}if(ch){save();bar();toast("身分改變，已自動調整 "+ch+" 款的數量為起批數的倍數")}document.querySelectorAll('#grid .card').forEach(el=>{const x=byK(el.dataset.k||el.dataset.r);if(x)el.outerHTML=card(x)});document.querySelectorAll('#panel .vrow[data-k],#panel .op[data-k]').forEach(el=>{const y=byK(el.dataset.k),b=el.querySelector(".qty,.add");if(y&&b)b.outerHTML=qtyBox(y,cart[y.k]||0)});return}
   document.querySelectorAll('#grid [data-k="'+CSS.escape(k)+'"],#panel .vrow[data-k="'+CSS.escape(k)+'"],#panel .op[data-k="'+CSS.escape(k)+'"]').forEach(el=>{if(el.classList.contains("card")&&el.querySelector(".op"))return;const b=el.querySelector(".qty,.add");if(b)b.outerHTML=qtyBox(byK(k),q)})}
 document.addEventListener("click",e=>{
@@ -1987,7 +2018,7 @@ document.addEventListener("change",e=>{if(e.target.matches(".qty input")){const 
 function lines(){return Object.keys(cart).map(k=>{const x=byK(k);return x&&!IQ(x)&&{x,q:cart[k],sub:price(x)*cart[k]}}).filter(Boolean)}
 function bar(){const L=lines(),n=L.reduce((a,l)=>a+l.q,0),t=L.reduce((a,l)=>a+l.sub,0);
   $("#sum").innerHTML=n?L.length+" 款 "+n+" 件　<b>"+fmt(t)+"</b>":"購物車是空的";const hc=$("#hcn");hc.hidden=!L.length;hc.textContent=L.length}
-function notes(L){const t=TIER(),out=[],total=L.filter(l=>!l.x.mem).reduce((a,l)=>a+l.q,0);
+function notes(L){const t=TIER(),out=[],cq=L.filter(l=>l.x.clr).reduce((a,l)=>a+l.q,0);if(cq)out.push(cq<20?"🔥 跳樓大拍賣：專區商品隨意搭配要滿 20 件（目前 "+cq+" 件，還差 "+(20-cq)+" 件）":"🔥 跳樓大拍賣：已滿 20 件 ✅ 沒有其他規則，數量有限售完為止");L=L.filter(l=>!l.x.clr);const total=L.filter(l=>!l.x.mem).reduce((a,l)=>a+l.q,0);
   L.forEach(({x,q})=>{if(x.mem)return;const mq=step(x);if(x.box&&q%x.box)out.push(x.n+"：整盒商品請以 "+x.box+" 的倍數訂購");else if(q<mq)out.push(x.n+"："+(t==="vip"?"VIP 會員":t==="none"?"非會員":"一般會員")+"這款 "+mq+" 件起")});
   if(t==="member"&&total>0&&total<21)out.push("一般會員整張訂單混批合計需 21 件（目前 "+total+" 件，還差 "+(21-total)+" 件）");
   if(t==="none"){const amt=L.filter(l=>!l.x.mem).reduce((a,l)=>a+l.sub,0);if(amt>0&&amt<3000)out.push("非會員：每款照起批數（很多款 2～3 件），整張訂單滿 NT$3,000 就能下單（目前 "+fmt(amt)+"，還差 "+fmt(3000-amt)+"）")}
@@ -2049,7 +2080,7 @@ function renderCart(){$("#panel").classList.remove("vmode");VK=null;
   $("#panel").innerHTML='<h2>購物車<button class="x" id="cx">×</button></h2>'+
   L.map(({x,q,sub})=>'<div class="row" data-k="'+esc(x.k)+'">'+(x.img?'<img src="'+esc(x.img)+'">':'')+'<div class="t">'+esc(x.n)+'<br><small>'+fmt(price(x))+' × '+q+' = '+fmt(sub)+'</small></div>'+qtyBox(x,q)+'</div>').join("")+
   (N.length?'<div class="warn"><b>訂購規則提醒</b><br>'+N.map(esc).join("<br>")+'</div>':'')+
-  cpHTML+'<div class="tot">共 '+L.length+' 款 '+n+' 件<br>'+(sel?'小計 '+fmt(sum0)+'　🎟 折抵 −'+fmt(sel.amt)+'<br>':'')+'合計 <b>'+fmt(total)+'</b>（'+esc(TN[TIER()])+'價）'+(TIER()!==ME.tier?'<br><small style="color:#9e1b1b">🎉 購物車有會員方案，送出後自動升級為'+TN[TIER()]+'，這張訂單直接套用會員價</small>':'')+'<br><small style="color:#6b6f75">運費：依廠商分批寄出，每次出貨國內 NT$60，國際運費依物流報價（約每公斤 NT$220）'+(ME.sc&&TIER()===ME.tier?'<br>'+esc(scLine(ME.sc)):'<br>會員每月送運費券：一般會員 5 張國內、VIP 10 張國內＋10 張國際')+'</small></div>'+
+  cpHTML+'<div class="tot">共 '+L.length+' 款 '+n+' 件<br>'+(sel?'小計 '+fmt(sum0)+'　🎟 折抵 −'+fmt(sel.amt)+'<br>':'')+'合計 <b>'+fmt(total)+'</b>（'+esc(TN[TIER()])+'價）'+(TIER()!==ME.tier?'<br><small style="color:#9e1b1b">🎉 購物車有會員方案，送出後自動升級為'+TN[TIER()]+'，這張訂單直接套用會員價</small>':'')+'<br><small style="color:#6b6f75">運費：依廠商分批寄出，每次出貨國內 NT$60，國際運費每公斤 NT$300（總重未滿 5 公斤每公斤加 NT$100）'+(ME.sc&&TIER()===ME.tier?'<br>'+esc(scLine(ME.sc)):'<br>會員每月送運費券：一般會員 5 張國內、VIP 10 張國內＋10 張國際')+'</small></div>'+
   '<form id="of">'+(L.every(l=>l.x.mem)?'<div class="camp">只有會員方案，不用填收件資料，選好付款方式就能送出👌</div><input type="hidden" name="name" value="會員方案"><input type="hidden" name="phone" value="-"><input type="hidden" name="ship" value="免寄送"><input type="hidden" name="addr" value="-">':'<label>收件人姓名</label><input class="f" name="name" required value="'+esc(form.name||"")+'">'+
   '<label>手機號碼</label><input class="f" name="phone" type="tel" required value="'+esc(form.phone||"")+'">'+
   '<label>寄送方式</label><div class="camp" style="margin:0 0 6px">🏪 7-11 賣貨便（統一用 7-11 取貨，到店後會收到簡訊）</div><input type="hidden" name="ship" value="7-11 賣貨便">'+
@@ -2060,7 +2091,8 @@ function renderCart(){$("#panel").classList.remove("vmode");VK=null;
   if(ME.guest){const f=$("#of");f.outerHTML='<button class="go" id="lg">💚 用 LINE 確認身分並下單</button><div style="font-size:12px;color:#6b6f75;margin-top:8px;line-height:1.6">會用 LINE 登入確認身分（第一次會請你同意並加 ZOARÉ 好友），購物車會自動帶過去，再填收件資料就完成了。<br>會員價會在專屬下單頁自動套用。</div>';$("#lg").onclick=guestCheckout}
   $("#cx").onclick=()=>$("#sheet").classList.remove("on");
   if(!ME.guest)$("#of").onsubmit=submit;
-  {const pc=L.filter(l=>!l.x.mem).reduce((a,l)=>a+l.q,0);if(TIER()==="member"&&pc>0&&pc<21){const b=$("#go")||$("#lg");if(b){b.disabled=true;b.style.opacity=".45";b.textContent="還差 "+(21-pc)+" 件才能送出（一般會員混批 21 件）"}}}
+  {const cq=L.filter(l=>l.x.clr).reduce((a,l)=>a+l.q,0);if(cq&&cq<20){const b=$("#go")||$("#lg");if(b){b.disabled=true;b.style.opacity=".45";b.textContent="跳樓大拍賣還差 "+(20-cq)+" 件才能送出（滿 20 件）"}}}
+  {const pc=L.filter(l=>!l.x.mem&&!l.x.clr).reduce((a,l)=>a+l.q,0);if(TIER()==="member"&&pc>0&&pc<21){const b=$("#go")||$("#lg");if(b){b.disabled=true;b.style.opacity=".45";b.textContent="還差 "+(21-pc)+" 件才能送出（一般會員混批 21 件）"}}}
   document.querySelectorAll('input[name="cpsel"]').forEach(r=>r.onchange=()=>{const f=$("#of");if(f)form=Object.assign(form||{},Object.fromEntries(new FormData(f)));CPSEL=r.value;renderCart()});
 }
 async function guestCheckout(){
@@ -2629,7 +2661,7 @@ ${link}
 
 ━━ 運費／寄送 ━━
 ・一律用 7-11 賣貨便寄出（下單時填 7-11 取貨門市）
-・每次出貨國內運費 NT$60，國際運費依物流公司報價（約每公斤 NT$220）
+・每次出貨國內運費 NT$60，國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤加 NT$100）
 ・會員每月送運費券，出貨時自動折抵
 👉 想少量多樣進貨，加入會員最划算
 
