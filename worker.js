@@ -12,7 +12,7 @@
 import { handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
-import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK } from "./line-guard.js";
+import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
 const VIP = "{會員連結}";
@@ -47,7 +47,9 @@ const ORDER_WORDS = ["訂購", "下單", "我要訂購", "我要下單", "線上
 const HUMAN_WORDS = ["真人客服", "真人", "找客服", "轉真人"];
 
 // ---------- 客服規則（給 Claude 的系統指令） ----------
-const RULES = AI_SCOPE + `你是 ZOARÉ 的 LINE 批發客服。ZOARÉ 提供韓國、日本、中國商品批發給網拍、擺攤、娃娃機台主等賣家，不提供個人代購。
+const RULES = AI_SCOPE + `你是 ZOARÉ 的 LINE 客服。ZOARÉ 提供韓國、日本、中國商品批發給網拍、擺攤、娃娃機台主等賣家，也提供日本、韓國、中國代購；批發商城不接個人代買，代購走代購頁。
+- 依系統告知的客人類型回答：已確認「批發」就依批發規則；已確認「代購」就依代購流程與代購運費，不要套用批發的運費、運費券、會員或起批規則。類型未確認時不要預設任何一邊。
+- 紅線：絕不出現進價、成本、利潤、任何供應商或貿易商名稱、人民幣，只用台灣繁體字，沒核對過的價格不要講。
 
 【資料來源】
 - 日本商品的名稱、價格、規格、最低訂購量、狀態、截止、下單網址，只能用「候選商品」裡的資料。不可以猜、不可以上網查、不可以編造。
@@ -419,12 +421,21 @@ async function imageBase64(env, messageId) {
 async function claude(env, system, messages, maxTokens = 2500, model, temperature) {
   const body = { model: model || env.MODEL || DEFAULT_MODEL, max_tokens: maxTokens, system, messages };
   if (temperature != null) body.temperature = temperature; // 客人對話用 0，減少答非所問
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) throw new Error("claude " + r.status + " " + (await r.text()));
+  let r;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    // 429（太多請求）、529（過載）、5xx 先等一下再重試 1 次
+    if (attempt === 0 && (r.status === 429 || r.status === 529 || r.status >= 500)) {
+      await new Promise((res) => setTimeout(res, 1200));
+      continue;
+    }
+    break;
+  }
+  if (!r.ok) throw new Error("claude " + r.status + " " + (await r.text()).slice(0, 300));
   const data = await r.json();
   return (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
 }
@@ -505,11 +516,15 @@ function photoHits(items, d) {
 // ---------- 對話記憶（有綁 KV 才會啟用） ----------
 async function getSession(env, uid) {
   if (!env.SESSIONS) return { history: [], last: [] };
-  return (await env.SESSIONS.get("s:" + uid, "json")) || { history: [], last: [] };
+  const s = (await env.SESSIONS.get("s:" + uid, "json")) || { history: [], last: [] };
+  s.history = sanitizeHistory(s.history);
+  if (!Array.isArray(s.last)) s.last = [];
+  return s;
 }
 async function saveSession(env, uid, s) {
   if (!env.SESSIONS) return;
-  s.history = s.history.slice(-8);
+  s.history = sanitizeHistory(s.history).slice(-8);
+  s.history = sanitizeHistory(s.history);
   await env.SESSIONS.put("s:" + uid, JSON.stringify(s), { expirationTtl: 86400 });
 }
 // 轉真人有兩種：
@@ -769,8 +784,8 @@ async function handleEvent(env, ev) {
   }
   if (ev.type !== "message" || !ev.replyToken) return;
   const uid = ev.source && ev.source.userId;
-  const msg = ev.message;
-  const text = msg.type === "text" ? msg.text.trim() : "";
+  let msg = ev.message;
+  let text = msg.type === "text" ? msg.text.trim() : "";
   // 客人有再傳訊息 → 取消之前排好的「請問有興趣嗎」
   if (uid && env.SESSIONS) await env.SESSIONS.delete("f:" + uid);
 
@@ -969,12 +984,57 @@ async function handleEvent(env, ev) {
   // 貼圖、語音等不是文字／照片的訊息：不回（避免客人傳「收到」貼圖也被回）
   if (msg.type !== "text" && msg.type !== "image") return;
 
+  // ---------- 批發／代購分流（老闆 2026-12-18 23:12）----------
+  // 類型未確認前，分線別的問題先問「請問您想詢問批發，還是代購呢？」，不預設任何一邊
+  let customerType = null;
+  if (uid && env.SESSIONS && !isOwnerUser) {
+    const choice = msg.type === "text" ? parseTypeChoice(text) : null;
+    let pending = null;
+    try { pending = JSON.parse((await env.SESSIONS.get("ctq:" + uid)) || "null"); } catch (e) {}
+    if (choice && pending) {
+      // 客人選了線別 → 記下，接續回答原本暫存的問題
+      customerType = choice;
+      await env.SESSIONS.put("ct:" + uid, choice, { expirationTtl: 30 * 86400 });
+      await env.SESSIONS.delete("ctq:" + uid);
+      if (pending.type === "image" && pending.id) { msg = { ...msg, type: "image", id: pending.id }; text = ""; }
+      else { msg = { ...msg, type: "text" }; text = String(pending.text || "").trim(); }
+      if (msg.type === "text" && !text) return reply(env, ev.replyToken, [{ type: "text", text: choice === "daigou" ? "好的 代購的問題請說～" : "好的 批發的問題請說～" }], uid);
+    } else if (choice) {
+      customerType = choice;
+      await env.SESSIONS.put("ct:" + uid, choice, { expirationTtl: 30 * 86400 });
+      return reply(env, ev.replyToken, [{ type: "text", text: choice === "daigou" ? "好的 代購的問題請說～" : "好的 批發的問題請說～" }], uid);
+    } else {
+      const explicit = msg.type === "text" ? explicitType(text) : null;
+      if (explicit) {
+        // 當句明確提到代購或批發（含改問另一線）→ 直接記錄並使用
+        customerType = explicit;
+        await env.SESSIONS.put("ct:" + uid, explicit, { expirationTtl: 30 * 86400 });
+      } else {
+        const saved = await env.SESSIONS.get("ct:" + uid);
+        if (saved === "wholesale" || saved === "daigou") customerType = saved;
+        if (!customerType) {
+          let dg = []; try { dg = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]"); } catch (e) {}
+          if (Array.isArray(dg) && dg.length) customerType = "daigou";
+          else if (await env.SESSIONS.get("org:" + uid)) customerType = "wholesale";
+          if (customerType) await env.SESSIONS.put("ct:" + uid, customerType, { expirationTtl: 30 * 86400 });
+        }
+      }
+      if (!customerType) {
+        const routed0 = msg.type === "text" ? routeText(text) : null;
+        if (needsCustomerType(routed0, msg.type)) {
+          await env.SESSIONS.put("ctq:" + uid, JSON.stringify({ type: msg.type, id: msg.id, text: msg.type === "text" ? text : "" }), { expirationTtl: 1800 });
+          return reply(env, ev.replyToken, [{ type: "text", text: ASK_TYPE_REPLY, quickReply: TYPE_QUICK_REPLY }], uid);
+        }
+      }
+    }
+  }
+
   // 常見問題先固定回覆，不呼叫 Claude。明顯超出範圍的閒聊直接轉老闆。
   if (uid && msg.type === "text" && text) {
     const routed = routeText(text);
     if (routed.kind !== "ai") {
       const shop = await shopLink(env, uid);
-      const body = fillFaq(routed.reply, { shop, daigou: SHOP_BASE + "/daigou" });
+      const body = fillFaq(faqReplyForType(routed, customerType), { shop, daigou: SHOP_BASE + "/daigou" });
       const screened = screenReply(body, { allowedPrices: RULE_PRICES });
       const say = screened.ok ? body : SAFE_FALLBACK;
       if (routed.handoff || !screened.ok) {
@@ -1058,7 +1118,9 @@ async function handleEvent(env, ev) {
         ...visual.flatMap((it) => [{ type: "text", text: `候選 ${cands.indexOf(it) + 1}` }, { type: "image", source: { type: "url", url: it.th || it.img } }])]
       : prompt;
 
-    const messages = [...session.history, { role: "user", content: userContent }];
+    const typeNote = customerType === "daigou" ? "【客人類型】這位客人已確認是「代購」客人：請依代購流程與代購運費回答（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤另加 NT$100；國內 7-11 賣貨便 NT$38），不要套用批發的運費、運費券、會員或起批規則。\n"
+      : customerType === "wholesale" ? "【客人類型】這位客人已確認是「批發」客人：請依批發規則回答。\n" : "";
+    const messages = [...sanitizeHistory(session.history), { role: "user", content: typeof userContent === "string" ? typeNote + userContent : [{ type: "text", text: typeNote.trim() || "請看照片" }, ...userContent] }];
     // AI 關閉時：照片只有「品番/JAN 直接對到目錄」才自動跳商品卡，其他都留給真人回
     if (!AI_CHAT && !hits.length) return;
     const out = AI_CHAT ? parseJson(await claude(env, RULES.replaceAll("{客人名稱}", name), messages, 2500, undefined, 0)) : { reply: "", show: [] };
@@ -1126,12 +1188,18 @@ async function handleEvent(env, ev) {
       await env.SESSIONS.put("f:" + uid, String(Date.now() + FOLLOWUP_MINUTES * 60000), { expirationTtl: 86400 });
 
     session.history.push({ role: "user", content: userTurn });
-    session.history.push({ role: "assistant", content: out.reply || "" });
+    session.history.push({ role: "assistant", content: historyAssistantText(out.reply) });
     if (!pickedNumber && cands.length) session.last = cands.map((it) => items.indexOf(it));
     await saveSession(env, uid, session);
   } catch (e) {
-    console.log("error", e && e.stack || e);
-    await reply(env, ev.replyToken, [{ type: "text", text: "系統忙碌中，我先幫您轉給專人，請稍候～" }]);
+    const em = String((e && e.stack) || e);
+    console.log("error", em);
+    // 記下錯誤（不寫任何金鑰），通知老闆，並真的轉專人
+    try {
+      if (env.SESSIONS) await env.SESSIONS.put("aierr", new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16) + " " + (uid ? uid.slice(0, 8) : "") + " 「" + String(text || (msg && msg.type) || "").slice(0, 60) + "」 " + em.replace(/(sk-|Bearer\s+)[A-Za-z0-9_\-]+/g, "$1***").slice(0, 600), { expirationTtl: 7 * 86400 });
+    } catch (e2) {}
+    try { if (uid) { await notifyOwner(env, uid, "（自動回覆出錯，已轉專人）" + (text || "")); await setHandoff(env, uid, "auto"); } } catch (e3) {}
+    await reply(env, ev.replyToken, [{ type: "text", text: "不好意思 這個我請專人來幫您確認 請稍等一下～" }], uid);
   }
 }
 

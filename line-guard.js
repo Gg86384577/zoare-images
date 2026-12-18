@@ -14,6 +14,7 @@ export const AI_SCOPE = `【範圍硬規則】
 範圍外（閒聊、其他品牌或公司、政治、新聞、天氣、法律、醫療、投資、沒出現在候選商品或下面規則裡的價格、客訴、改單、取消、不確定的到貨日）不要回答、不要猜、不要延伸話題，整則只輸出：
 #HANDOFF
 客人只打招呼時，一句話問他想問批發、代購還是找商品，不要聊別的。
+客人屬於批發或代購還沒確認時，先問他想詢問批發還是代購，不要直接套用其中一邊的規則或運費。
 回覆用台灣繁體、口語、溫暖、簡短，像老闆在 LINE 上回，通常一兩句，最多四句。
 禁止出現：人民幣、RMB、¥、￥、進價、成本、批發進貨價、利潤、毛利、任何供應商或貿易商名稱（含景品廠牌）。廠商一律只說「廠商」。
 台幣金額只能照抄候選商品的一般價、VIP 價，或規則裡已經寫明的數字（NT$30、NT$38、NT$60、NT$100、NT$200、NT$220、NT$300、NT$1,000、NT$3,000、約 NT$30,000）。沒寫的金額不要編。
@@ -21,13 +22,20 @@ export const AI_SCOPE = `【範圍硬規則】
 `;
 
 const HUMAN_RE = /真人客服|聯絡客服|人工客服|轉人工|找客服|找真人|轉真人|叫真人|要真人|客服人員/;
-const DAIGOU_RE = /代購流程|代購怎麼|如何代購|怎麼代購|代購方式|可以代購|能代購|代購嗎|各國代購|日韓代購|代購規則|代購要怎麼|想代購|代購一下/;
+const DAIGOU_RE = /代購流程|代購怎麼|如何代購|怎麼代購|代購方式|可以代購|能代購|代購嗎|各國代購|日韓代購|中國代購|韓國代購|日本代購|代購規則|代購要怎麼|想代購|代購一下|代購運費|代購的運費/;
 const SHIP_RE = /運費|運費券|怎麼付|如何付|付款方式|銀行轉帳|LINE\s*Pay|怎麼匯|匯款方式|怎麼對帳|如何對帳/;
 const MOQ_RE = /批發規則|批發制度|批發條件|批發門檻|起批|最低訂購|最低起訂|幾件起|多少件起|件數門檻|混批|門檻多少|怎麼批發|可以批發嗎|批發怎麼|批發的規則/;
 const CATALOG_RE = /官網|商品目錄|目錄連結|目錄網址|商品網址|批發商城連結|在哪裡看商品|在哪裏看商品|怎麼看目錄|怎麼看商品/;
 const PRODUCT_HINT = /酷洛米|美樂蒂|凱蒂|大耳狗|布丁狗|帕恰狗|三麗鷗|史努比|拉拉熊|角落生物|吉伊卡哇|小八|烏薩奇|塔麻可吉|蠟筆小新|寶可夢|皮卡丘|米飛|吊飾|娃娃|鑰匙圈|盲盒|景品|\d{8,}/;
 const SIDE_REQUEST = /改單|取消|退貨|退款|客訴|改地址|發票/;
 const OFFTOPIC_RE = /天氣如何|今天下雨|會不會下雨|天氣預報|總統|選舉|股票|比特幣|加密貨幣|算命|星座|寫作業|寫一首|幫我翻譯|翻譯成|程式怎麼寫|寫程式|講個笑話|唱一首/;
+
+// 批發／代購分流（老闆 2026-12-18 23:12）：還沒確認客人類型前，分線別的問題先問這句
+export const ASK_TYPE_REPLY = "請問您想詢問批發，還是代購呢？";
+export const TYPE_QUICK_REPLY = { items: [
+  { type: "action", action: { type: "message", label: "批發", text: "批發" } },
+  { type: "action", action: { type: "message", label: "代購", text: "代購" } },
+] };
 
 const HUMAN_REPLY = "好的 我請專人來回覆您喔 請稍等一下～";
 const MOQ_REPLY = `批發規則跟您說一下喔～
@@ -69,7 +77,8 @@ export function matchFaq(text) {
   const t = String(text || "").trim();
   if (!t || t.length > 80 || SIDE_REQUEST.test(t)) return null;
   if (HUMAN_RE.test(t)) return { intent: "human", handoff: true, reply: HUMAN_REPLY };
-  if (DAIGOU_RE.test(t)) return { intent: "daigou", handoff: false, reply: DAIGOU_REPLY };
+  // 運費問題若明確提到代購，走代購說明（內含代購運費），不要套批發運費
+  if (DAIGOU_RE.test(t) || (/代購/.test(t) && SHIP_RE.test(t) && !/批發/.test(t))) return { intent: "daigou", handoff: false, reply: DAIGOU_REPLY };
   if (SHIP_RE.test(t)) return { intent: "ship", handoff: false, reply: SHIP_REPLY };
   if (MOQ_RE.test(t) && !PRODUCT_HINT.test(t)) return { intent: "wholesale", handoff: false, reply: MOQ_REPLY };
   if (CATALOG_RE.test(t) && !PRODUCT_HINT.test(t)) return { intent: "catalog", handoff: false, reply: CATALOG_REPLY };
@@ -137,4 +146,64 @@ export function gateAiOutput({ reply = "", handoff = false, allowedPrices } = {}
   const screen = screenReply(reply, { allowedPrices });
   if (!screen.ok) return { action: "redline", text: SAFE_FALLBACK, notify: true, reason: screen.reason };
   return { action: "send", text: reply, notify: false, reason: "" };
+}
+
+// ---------- 批發／代購分流 ----------
+// 客人這句只是在選線別（點快速回覆或直接打「批發」「代購」）
+export function parseTypeChoice(text) {
+  const t = String(text || "").normalize("NFKC").replace(/[\s，,。.!！~～]/g, "");
+  if (/^(我要|我想|想|我是|是|問|詢問|想問|我想問|我要問)?批發(的|問題|喔|哦)?$/.test(t)) return "wholesale";
+  if (/^(我要|我想|想|我是|是|問|詢問|想問|我想問|我要問)?代購(的|問題|喔|哦)?$/.test(t)) return "daigou";
+  return null;
+}
+
+// 客人這句明確講到哪一線：只提代購 → daigou；只提批發 → wholesale；都提或都沒提 → null
+export function explicitType(text) {
+  const t = String(text || "");
+  const d = /代購|代買/.test(t);
+  const w = /批發/.test(t);
+  if (d && !w) return "daigou";
+  if (w && !d) return "wholesale";
+  return null;
+}
+
+// 已確認是代購的客人問運費／付款：用代購說明（代購運費 NT$300/kg、未滿 5 公斤每公斤加 NT$100、賣貨便 NT$38）
+export function faqReplyForType(routed, customerType) {
+  if (routed && routed.intent === "ship" && customerType === "daigou") return DAIGOU_REPLY;
+  return routed ? routed.reply : "";
+}
+
+// 分線別的問題：FAQ 的運費／付款、起批、目錄、代購，以及所有會交給 AI 的問題與照片
+export function needsCustomerType(routed, msgType = "text") {
+  if (msgType === "image") return true;
+  if (!routed) return true;
+  if (routed.kind === "ai") return true;
+  if (routed.kind === "faq") return ["ship", "wholesale", "catalog", "daigou"].includes(routed.intent);
+  return false;
+}
+
+// 對話記憶整理：丟掉空內容，合併連續同角色，確保第一則是 user
+export function sanitizeHistory(history) {
+  const out = [];
+  for (const h of Array.isArray(history) ? history : []) {
+    if (!h || (h.role !== "user" && h.role !== "assistant")) continue;
+    let content = h.content;
+    if (typeof content === "string") {
+      content = content.trim();
+      if (!content) continue;
+    } else if (!Array.isArray(content) || !content.length) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.role === h.role) {
+      if (typeof prev.content === "string" && typeof content === "string") { prev.content += "\n" + content; continue; }
+      out.pop();
+    }
+    out.push({ role: h.role, content });
+  }
+  while (out.length && out[0].role !== "user") out.shift();
+  return out;
+}
+
+// 存進對話記憶的 AI 回覆：絕不存空字串
+export function historyAssistantText(reply) {
+  return String(reply || "").trim() || "（已傳送商品卡片）";
 }

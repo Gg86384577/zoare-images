@@ -155,3 +155,152 @@ test("worker 接上 FAQ、AI_CHAT 與紅線，沒有改掉簽章和 notifyOwner"
   assert.match(src, /async function notifyOwner/);
   assert.match(src, /model: model \|\| env\.MODEL \|\| DEFAULT_MODEL/);
 });
+
+// ---------- 批發／代購分流（老闆 2026-12-18 23:12）＋系統忙碌中防護 ----------
+import {
+  ASK_TYPE_REPLY, TYPE_QUICK_REPLY, explicitType, faqReplyForType, historyAssistantText,
+  needsCustomerType, parseTypeChoice, sanitizeHistory,
+} from "./line-guard.js";
+import { handleEvent } from "./worker.js";
+
+test("國內運費統一 NT$38：line-guard.js 與 worker.js 不再出現賣貨便／國內運費 NT$60", () => {
+  for (const f of ["./line-guard.js", "./worker.js"]) {
+    const t = readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.doesNotMatch(t, /賣貨便\s*(?:運費)?\s*NT\$60(?!\d)/, f);
+    assert.doesNotMatch(t, /國內運費[^\n]{0,12}NT\$60(?!\d)/, f);
+  }
+  assert.match(filled("運費怎麼算"), /國內運費每出貨一次 NT\$38/);
+});
+
+test("未確認先問線別：問句不寫「日韓代購」，附批發／代購快速回覆", () => {
+  assert.equal(ASK_TYPE_REPLY, "請問您想詢問批發，還是代購呢？");
+  assert.doesNotMatch(ASK_TYPE_REPLY, /日韓/);
+  assert.deepEqual(TYPE_QUICK_REPLY.items.map((i) => i.action.text), ["批發", "代購"]);
+});
+
+test("線別判斷：選項、明確提及、切換", () => {
+  assert.equal(parseTypeChoice("批發"), "wholesale");
+  assert.equal(parseTypeChoice("代購"), "daigou");
+  assert.equal(parseTypeChoice("我想問批發"), "wholesale");
+  assert.equal(parseTypeChoice("這樣運費是多少"), null);
+  assert.equal(explicitType("代購運費怎麼算"), "daigou");
+  assert.equal(explicitType("我想問批發"), "wholesale");
+  assert.equal(explicitType("這樣運費是多少"), null);
+  assert.equal(explicitType("批發跟代購差在哪"), null);
+  assert.equal(routeText("代購運費怎麼算").intent, "daigou");
+});
+
+test("分線別問題：運費／起批／目錄／AI 問答與照片都要先確認類型；轉真人不用", () => {
+  for (const t of ["這樣運費是多少", "請問起批規則", "官網商品目錄連結在哪", "吉伊卡哇有嗎", "你好"])
+    assert.equal(needsCustomerType(routeText(t), "text"), true, t);
+  assert.equal(needsCustomerType(routeText("我想轉人工客服"), "text"), false);
+  assert.equal(needsCustomerType(null, "image"), true);
+});
+
+test("已確認代購的運費問題回代購運費；批發維持批發運費", () => {
+  const ship = routeText("這樣運費是多少");
+  const dg = faqReplyForType(ship, "daigou");
+  assert.match(dg, /國際運費每公斤 NT\$300/);
+  assert.match(dg, /每公斤另加 NT\$100/);
+  assert.match(dg, /賣貨便運費 NT\$38/);
+  assert.doesNotMatch(dg, /NT\$220|運費券/);
+  assert.equal(screenReply(fillFaq(dg, { shop: SHOP, daigou: DAIGOU })).ok, true);
+  assert.match(faqReplyForType(ship, "wholesale"), /NT\$220/);
+});
+
+test("空記憶防護：不存空字串、讀出濾掉空內容、第一則是 user、不連續同角色", () => {
+  assert.equal(historyAssistantText(""), "（已傳送商品卡片）");
+  assert.equal(historyAssistantText("  "), "（已傳送商品卡片）");
+  assert.equal(historyAssistantText("好的"), "好的");
+  const h = sanitizeHistory([
+    { role: "assistant", content: "舊" },
+    { role: "user", content: "A" },
+    { role: "assistant", content: "" },
+    { role: "user", content: "B" },
+    { role: "assistant", content: "回B" },
+  ]);
+  assert.deepEqual(h, [
+    { role: "user", content: "A\nB" },
+    { role: "assistant", content: "回B" },
+  ]);
+  assert.deepEqual(sanitizeHistory(null), []);
+});
+
+// ---- 以假 KV／假 LINE／假 Claude 跑 handleEvent ----
+function fakeEnv() {
+  const store = new Map();
+  const kv = {
+    async get(k, t) { const v = store.has(k) ? store.get(k) : null; return t === "json" && v != null ? JSON.parse(v) : v; },
+    async put(k, v) { store.set(k, String(v)); },
+    async delete(k) { store.delete(k); },
+    async list({ prefix = "" } = {}) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }; },
+  };
+  return { store, env: { SESSIONS: kv, LINE_CHANNEL_ACCESS_TOKEN: "x", ANTHROPIC_API_KEY: "x", CATALOG_URL: "https://example.com/catalog.json" } };
+}
+function mockFetch(state) {
+  globalThis.fetch = async (url, opt = {}) => {
+    url = String(url);
+    if (url.includes("api.line.me")) { if (opt.body && url.includes("/message/")) state.sent.push(...(JSON.parse(opt.body).messages || [])); return new Response(JSON.stringify({ sentMessages: [] }), { status: 200 }); }
+    if (url.includes("api.anthropic.com")) { state.claude.push(JSON.parse(opt.body)); if (state.claudeStatus) return new Response("overloaded", { status: state.claudeStatus }); return new Response(JSON.stringify({ content: [{ type: "text", text: state.claudeText || "好的👌\n#SHOW 0" }] }), { status: 200 }); }
+    if (url.includes("catalog.json")) return new Response("[]", { status: 200 });
+    return new Response("{}", { status: 200 });
+  };
+}
+let mid = 0;
+async function say(env, state, uid, text) {
+  state.sent.length = 0;
+  await handleEvent(env, { type: "message", replyToken: "rt" + (++mid), source: { type: "user", userId: uid }, message: { type: "text", id: "m" + mid, text } });
+  return state.sent;
+}
+
+test("整合：未確認問運費先問線別；選代購後接續回代購運費；改問批發運費會切換", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [] };
+  mockFetch(state);
+  const uid = "U" + "1".repeat(32);
+  let out = await say(env, state, uid, "這樣運費是多少");
+  assert.equal(out[0].text, ASK_TYPE_REPLY);
+  assert.ok(out[0].quickReply);
+  assert.equal(JSON.parse(store.get("ctq:" + uid)).text, "這樣運費是多少");
+  out = await say(env, state, uid, "代購");
+  assert.match(out[0].text, /國際運費每公斤 NT\$300/);
+  assert.equal(store.get("ct:" + uid), "daigou");
+  assert.equal(store.has("ctq:" + uid), false);
+  out = await say(env, state, uid, "運費多少");
+  assert.match(out[0].text, /NT\$300/);
+  out = await say(env, state, uid, "批發運費多少");
+  assert.match(out[0].text, /國內運費每出貨一次 NT\$38/);
+  assert.equal(store.get("ct:" + uid), "wholesale");
+  assert.equal(state.claude.length, 0);
+});
+
+test("整合：有代購訂單（dgu）視為代購；AI 提示注入線別；空 AI 回覆不存空字串", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [], claudeText: "#SHOW 0" };
+  mockFetch(state);
+  const uid = "U" + "2".repeat(32);
+  store.set("dgu:" + uid, JSON.stringify(["ZD1"]));
+  await say(env, state, uid, "吉伊卡哇有嗎");
+  assert.equal(store.get("ct:" + uid), "daigou");
+  assert.equal(state.claude.length, 1);
+  assert.match(state.claude[0].messages.at(-1).content, /已確認是「代購」客人/);
+  const s = JSON.parse(store.get("s:" + uid));
+  assert.equal(s.history.at(-1).content, "（已傳送商品卡片）");
+});
+
+test("整合：Claude 529 重試 1 次仍失敗 → 記 aierr、轉專人、不回系統忙碌中", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [], claudeStatus: 529 };
+  mockFetch(state);
+  const uid = "U" + "3".repeat(32);
+  store.set("ct:" + uid, "wholesale");
+  const out = await say(env, state, uid, "美樂蒂呢");
+  assert.equal(state.claude.length, 2);
+  assert.doesNotMatch(out[0].text, /系統忙碌中/);
+  assert.match(out[0].text, /專人/);
+  assert.match(store.get("aierr"), /claude 529/);
+  assert.equal(store.get("h:" + uid), "auto");
+  const src = readFileSync(new URL("./worker.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /系統忙碌中/);
+  assert.doesNotMatch(src, /不提供個人代購/);
+});
