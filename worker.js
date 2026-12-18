@@ -2178,6 +2178,53 @@ async function threadsRefresh(env) {
   const j = await (await fetch("https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=" + encodeURIComponent(t.tok))).json().catch(() => ({}));
   if (j.access_token) await env.SESSIONS.put("thr:tok", JSON.stringify({ ...t, tok: j.access_token, exp: Date.now() + (j.expires_in || 5184000) * 1000, at: Date.now() }));
 }
+// ===== ZOARÉ：官方 LINE 客人新訊息 → 客服 Grok Bot Webhook（草稿，未部署）=====
+// 需要的 Worker 變數：
+//   GROK_CS_WEBHOOK_URL     （Text）  https://api2.cursor.sh/automations/webhook/3ba94eca-80d2-5cc1-a526-5c1da6bfdcca
+//   GROK_CS_WEBHOOK_SECRET  （Secret）客服 Webhook 密鑰，用 wrangler secret put 或 Dashboard 設定，不寫進程式碼
+//   GROK_CS_WEBHOOK_AUTH    （Text，可不填）bearer（預設）或 hmac
+// 轉發失敗只記 log，不影響原本 LINE 回覆流程。
+
+async function forwardToCustomerService(env, events) {
+  const url = (env.GROK_CS_WEBHOOK_URL || "").trim();
+  const secret = (env.GROK_CS_WEBHOOK_SECRET || "").trim();
+  if (!url || !secret) return;
+  // 只轉「一對一聊天的客人訊息」；群組／多人聊天室、follow、unfollow、postback 不轉
+  const msgs = events.filter((ev) =>
+    ev && ev.type === "message" && ev.source && ev.source.type === "user" &&
+    !(ev.deliveryContext && ev.deliveryContext.isRedelivery));
+  if (!msgs.length) return;
+  const payload = {
+    source: "line_oa_worker",
+    event: "line_customer_message",
+    account: "@475fizio",
+    at: new Date(Date.now() + 8 * 3600e3).toISOString().replace("Z", "+08:00"),
+    messages: msgs.map((ev) => ({
+      webhookEventId: ev.webhookEventId || "",
+      timestamp: ev.timestamp || 0,
+      userId: (ev.source && ev.source.userId) || "",
+      messageType: (ev.message && ev.message.type) || "",
+      text: ev.message && ev.message.type === "text" ? String(ev.message.text || "").slice(0, 1000) : "",
+    })),
+  };
+  const body = JSON.stringify(payload);
+  const headers = { "Content-Type": "application/json; charset=utf-8" };
+  if ((env.GROK_CS_WEBHOOK_AUTH || "bearer").trim().toLowerCase() === "hmac") {
+    const t = String(Math.floor(Date.now() / 1000));
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(t + "." + body)));
+    headers["X-Zoare-Signature"] = "t=" + t + ",v1=" + Array.from(mac).map((b) => b.toString(16).padStart(2, "0")).join("");
+  } else {
+    headers["Authorization"] = "Bearer " + secret;
+  }
+  try {
+    const r = await fetch(url, { method: "POST", headers, body });
+    if (!r.ok) console.log("cs webhook status", r.status);
+  } catch (e) {
+    console.log("cs webhook error", String(e).slice(0, 200));
+  }
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runFollowups(env));
@@ -2302,6 +2349,7 @@ export default {
     if (!ok) { console.log("bad signature: check LINE_CHANNEL_SECRET"); return new Response("bad signature", { status: 401 }); }
     const events = (JSON.parse(body).events) || [];
     ctx.waitUntil(Promise.all(events.map((ev) => handleEvent(env, ev).catch((e) => console.log("event error", e)))));
+    ctx.waitUntil(forwardToCustomerService(env, events));
     return new Response("ok");
   },
 };
