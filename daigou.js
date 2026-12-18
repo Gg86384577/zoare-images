@@ -11,19 +11,19 @@ const FALLBACK_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/
 const STATUSES = ["待付款", "已回報匯款", "待確認", "已付款", "已採購", "沒搶到-待退款", "已退款", "已到貨-待收運費", "已出貨", "已取消"];
 const DEAD = ["已取消", "已退款", "沒搶到-待退款"]; // 這些狀態不佔限購名額
 // 代購運費試算（只給顯示／核對用，不影響下單金額；二補金額仍由後台通知、客人在 /daigou/p/SHIPPING 自行輸入）
-// 重量無條件進位到整數公斤（未滿 1 公斤以 1 公斤計）；「未滿 5 公斤」以進位後的重量判斷：進位後 < 5 公斤時每公斤加 NT$100，5 公斤以上不加。另加賣貨便 NT$60。
+// 重量無條件進位到整數公斤（未滿 1 公斤以 1 公斤計）；「未滿 5 公斤」以進位後的重量判斷：進位後 < 5 公斤時每公斤加 NT$100，5 公斤以上不加。另加賣貨便 NT$38。
 export function daigouShippingFee(kg) {
   const w = Number(kg); if (!(w > 0)) return null;
   const k = Math.max(1, Math.ceil(w - 1e-9));
-  const intl = 300 * k, under5 = k < 5 ? 100 * k : 0, cvs = 60;
+  const intl = 300 * k, under5 = k < 5 ? 100 * k : 0, cvs = 38;
   return { kg: k, intl, under5, cvs, total: intl + under5 + cvs };
 }
 const SHIP_RULE = "國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT$100。";
 const SHIP_LINES = [
   SHIP_RULE,
-  "賣貨便運費 NT$60。",
+  "賣貨便運費 NT$38。",
   "運費到貨秤重後另外通知（二補），再請您補款。",
-  "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$60 ＝ NT$1,260。",
+  "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$38 ＝ NT$438；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$38 ＝ NT$1,238。",
 ];
 const FEE_LINES = ["每個商品頁會寫明這裡收的是「代購費」還是「商品款」。", ...SHIP_LINES];
 // 下單方式：self＝客人自己下單（只收代購費，付款後傳資源包）；buy＝我們代買（收全款）
@@ -37,8 +37,8 @@ const imgsOf = (p) => ((p.imgs || []).filter(Boolean).length ? (p.imgs || []).fi
 const SHIP_FEE_LINES = [
   "這裡收的是運費，金額以官方 LINE " + LINE_OA + " 通知的實際金額為準，不另加代購費、不做匯率換算。",
   SHIP_RULE,
-  "賣貨便運費 NT$60。",
-  "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$60 ＝ NT$1,260。",
+  "賣貨便運費 NT$38。",
+  "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$38 ＝ NT$438；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$38 ＝ NT$1,238。",
   "付款時請在「原訂單編號」或備註寫上原訂單編號，方便我們快速對帳。",
 ];
 const hasLimit = (p) => (p.totalLimit > 0) || (p.variants || []).some((v) => v.limit > 0);
@@ -49,7 +49,7 @@ const REFUND = "開賣時沒搶到：已付的代購費全額退款，我們會�
 const feeNameOf = (m) => (m === "ship" ? "運費" : m === "self" ? "代購費" : "商品款");
 const feeLines = (m) => m === "ship" ? SHIP_FEE_LINES : [m === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。", ...(m === "self" ? [REFUND] : []), ...SHIP_LINES];
 const modeNote = (m) => (m === "ship" ? "本項目專用於代購二補運費（國際運費、國內／賣貨便運費）及其他運費收費。請依官方 LINE " + LINE_OA + " 通知之實際金額輸入並完成付款，建議於備註填寫原訂單編號以利快速對帳。" : m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費到貨秤重後另外通知（二補）。" + REFUND : "我們幫您代買，這裡收商品款。運費到貨秤重後另外通知（二補）。");
-const afterNote = (m) => (m === "ship" ? "這是運費收款，金額為官方 LINE 通知的實際金額，不另加代購費。付款確認後，我們將儘快為您安排後續出貨通知。" : m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。" + REFUND : "運費（國際運費＋賣貨便 NT$60）到貨秤重後另外通知（二補）。");
+const afterNote = (m) => (m === "ship" ? "這是運費收款，金額為官方 LINE 通知的實際金額，不另加代購費。付款確認後，我們將儘快為您安排後續出貨通知。" : m === "self" ? "這裡只收代購費，商品請自己在官網下單，付款後會收到資源包。運費（國際運費＋賣貨便 NT$38）到貨秤重後另外通知（二補）。" + REFUND : "運費（國際運費＋賣貨便 NT$38）到貨秤重後另外通知（二補）。");
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nowTW = () => new Date(Date.now() + 8 * 3600e3);
@@ -175,6 +175,13 @@ async function ensureSeed(env) {
       await env.SESSIONS.put("dg:fix4", "1");
     }
     await addCatalog(env);
+    // dg:fix7（老闆 2026-12-18 22:24）：7-11 賣貨便國內運費改為 NT$38；已寫入 KV 的商品說明（如 CKUO01）只改賣貨便金額字樣
+    if (!(await env.SESSIONS.get("dg:fix7"))) {
+      for (const id of (JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"))) { const r = await env.SESSIONS.get(pk(id)); if (!r) continue; const p = JSON.parse(r); let ch = false;
+        for (const k of ["rules", "ship", "pack", "note"]) { if (typeof p[k] !== "string") continue; const v = p[k].replace(/(賣貨便\s*(?:運費)?\s*(?:NT)?\$?\s*)60(?!\d)/g, "$138"); if (v !== p[k]) { p[k] = v; ch = true; } }
+        if (ch) await env.SESSIONS.put(pk(id), JSON.stringify(p)); }
+      await env.SESSIONS.put("dg:fix7", "1");
+    }
     if (!(await env.SESSIONS.get("dg:fix6"))) {
       for (const id of (JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"))) { const r = await env.SESSIONS.get(pk(id)); if (!r) continue; const p = JSON.parse(r); if (modeOf(p) !== "self" || !p.rules) continue;
         let L = String(p.rules).split("\n").filter((x) => !/不退不換/.test(x)); if (!L.some((x) => /沒搶到/.test(x))) { const i = L.findIndex((x) => /^出貨時間/.test(x)); const t = "沒搶到：開賣時沒搶到，已付的代購費全額退款，我們會在 LINE 通知並退回。"; if (i >= 0) L.splice(i, 0, t); else L.push(t); }
@@ -297,7 +304,7 @@ async function createOrder(request, env, ctx, deps) {
       await deps.lineApi(env, "/v2/bot/message/push", { to: uid, messages: [{ type: "text", text: ship ?
         `謝謝您🙏 我們已收到運費補款單\n\n${orderBody(order)}${ref ? "\n原訂單編號：" + ref : ""}\n\n✅ 這是運費收款（二補運費／其他運費），金額為官方 LINE 通知的實際金額，不另加代購費。\n\n` +
         (bank ? `💳 ${form.pay === "LINE Pay" ? "LINE Pay 付款資料" : "轉帳資料"}：\n${bank}\n\n${payHow(form.pay)}，系統會自動幫您對帳喔～` : "我們確認後會再傳付款資料給您～") :
-        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（${SHIP_RULE}賣貨便運費 NT$60）到貨秤重後另外通知（二補）。${mode === "self" ? "\n" + REFUND : ""}\n\n` +
+        `謝謝您的登記🙏 我們已收到代購訂單囉\n\n${orderBody(order)}\n\n✅ ${mode === "self" ? "這裡只收「代購費」，不含商品款：商品請您自己在官方網站下單，付款後會收到資源包。" : "這裡先收「商品款」（我們幫您代買），不含運費。"}\n運費（${SHIP_RULE}賣貨便運費 NT$38）到貨秤重後另外通知（二補）。${mode === "self" ? "\n" + REFUND : ""}\n\n` +
         (bank ? `💳 ${form.pay === "LINE Pay" ? "LINE Pay 付款資料" : "轉帳資料"}：\n${bank}\n\n${payHow(form.pay)}，系統會自動幫您對帳喔～` : "我們確認後會再傳付款資料給您～") }] });
       const owner = await env.SESSIONS.get("owner");
       if (owner) await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text:
@@ -433,7 +440,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
         "已採購": `🎉 搶購成功！\n訂單 ${o.id}\n${o.pname}\n商品到貨並秤重後，會再通知您國際運費與賣貨便運費。`,
         "沒搶到-待退款": `很抱歉，這次沒有搶到😢\n訂單 ${o.id}　代購費 NT$${o.total.toLocaleString()} 會全額退款，我們會盡快處理並通知您。`,
         "已退款": `💸 訂單 ${o.id} 的代購費 NT$${o.total.toLocaleString()} 已全額退款，請查收🙏`,
-        "已到貨-待收運費": `📦 商品已到貨並秤重\n訂單 ${o.id}\n${o.fee || "運費金額我們會在這裡通知您"}\n（${SHIP_RULE}賣貨便運費 NT$60）`,
+        "已到貨-待收運費": `📦 商品已到貨並秤重\n訂單 ${o.id}\n${o.fee || "運費金額我們會在這裡通知您"}\n（${SHIP_RULE}賣貨便運費 NT$38）`,
         "已出貨": `🚚 已出貨（7-11 賣貨便）\n訂單 ${o.id}${o.track ? "\n物流單號：" + o.track : ""}` }[o.status];
       if (msg && o.status !== before) { await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: msg }] }); sent = true; }
       if (o.status === "已付款" && o.mode === "self" && !o.packSent) { if (await sendPack(env, deps, o)) sent = true; }

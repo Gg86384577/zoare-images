@@ -1,23 +1,23 @@
-// 代購運費新規則（2026-12-14）：國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT$100。賣貨便運費 NT$60。
+// 代購運費新規則（2026-12-14）：國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT$100。賣貨便運費 NT$38。
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { daigouShippingFee, handleDaigou } from "./daigou.js";
 
 const RULE = "國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT$100。";
-const EX = "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$60 ＝ NT$460；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$60 ＝ NT$1,260。";
+const EX = "例：總重 0.3 公斤（以 1 公斤計）→ 國際運費 NT$300 ＋ 未滿 5 公斤加收 NT$100 ＋ 賣貨便 NT$38 ＝ NT$438；總重 2.5 公斤（以 3 公斤計）→ NT$900 ＋ NT$300 ＋ NT$38 ＝ NT$1,238。";
 const OLD = [/總重未滿 5 公斤，另加 NT\$100/, /總重未滿 5 公斤另加 NT\$100/, /總重未滿 5 公斤加 NT\$100/, /例：總重 0\.3 公斤 → 國際運費/];
 
-test("運費試算：0.3kg→460、2.5kg→1,260、5kg→1,560、4.2kg 進位成 5kg（不算未滿 5 公斤）→1,560", () => {
-  assert.equal(daigouShippingFee(0.3).total, 460);
-  assert.equal(daigouShippingFee(2.5).total, 1260);
-  assert.equal(daigouShippingFee(5).total, 1560);
+test("運費試算：0.3kg→438、2.5kg→1,238、5kg→1,538、4.2kg 進位成 5kg（不算未滿 5 公斤）→1,538", () => {
+  assert.equal(daigouShippingFee(0.3).total, 438);
+  assert.equal(daigouShippingFee(2.5).total, 1238);
+  assert.equal(daigouShippingFee(5).total, 1538);
   const r = daigouShippingFee(4.2);
-  assert.deepEqual(r, { kg: 5, intl: 1500, under5: 0, cvs: 60, total: 1560 });
-  assert.equal(daigouShippingFee(4).total, 1200 + 400 + 60);
-  assert.equal(daigouShippingFee(4.01).total, 1560);
-  assert.equal(daigouShippingFee(1).total, 300 + 100 + 60);
-  assert.equal(daigouShippingFee(6.5).total, 300 * 7 + 60);
+  assert.deepEqual(r, { kg: 5, intl: 1500, under5: 0, cvs: 38, total: 1538 });
+  assert.equal(daigouShippingFee(4).total, 1200 + 400 + 38);
+  assert.equal(daigouShippingFee(4.01).total, 1538);
+  assert.equal(daigouShippingFee(1).total, 300 + 100 + 38);
+  assert.equal(daigouShippingFee(6.5).total, 300 * 7 + 38);
   assert.equal(daigouShippingFee(0), null);
 });
 
@@ -46,4 +46,14 @@ test("線上頁面資料：/daigou、商品頁與運費補款頁的費用說明�
   for (const p of api.products) { const t = (p.fees || []).join("\n"); assert.ok(t.includes(RULE) && t.includes(EX), p.id); }
   const ship = api.products.find((p) => p.id === "SHIPPING");
   assert.equal(ship.kind, "ship"); assert.ok(ship.max > 0); // 客人自填金額機制不變
+});
+
+test("賣貨便 NT$38（老闆 2026-12-18）：原始碼不再出現賣貨便 NT$60；批發國內運費 SHIP_DOM = 38", async () => {
+  for (const f of ["daigou.js", "line-guard.js", "worker.js", "daigou-catalog.js", "shop.js", "admin.js"]) {
+    const t = fs.readFileSync(new URL("./" + f, import.meta.url), "utf8");
+    assert.ok(!/賣貨便\s*(?:運費)?\s*NT\$60(?!\d)/.test(t), f + " 仍有賣貨便 NT$60");
+    assert.ok(!/國內運費[^\n]{0,12}NT\$60(?!\d)/.test(t), f + " 仍有國內運費 NT$60");
+  }
+  const { SHIP_DOM } = await import("./shop.js");
+  assert.equal(SHIP_DOM, 38);
 });

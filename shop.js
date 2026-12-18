@@ -906,7 +906,7 @@ export async function computePools(env, deps = {}) {
   return out;
 }
 // ---------- 運費券（每月發放，取代原本的會員免運） ----------
-export const SHIP_DOM = 60, SHIP_KG = 300, SHIP_KG_SMALL = 100; // 老闆 2026-12-15：國際運費每公斤 300，總重未滿 5 公斤每公斤加 100
+export const SHIP_DOM = 38, SHIP_KG = 300, SHIP_KG_SMALL = 100; // 老闆 2026-12-15：國際運費每公斤 300，總重未滿 5 公斤每公斤加 100
 export const intlFee = (kg) => { const k = Math.max(1, Math.ceil(Number(kg) || 0)); return k * (SHIP_KG + (k < 5 ? SHIP_KG_SMALL : 0)); };
 export const SC_QUOTA = { vip: { dom: 10, intl: 10 }, member: { dom: 5, intl: 0 }, none: { dom: 0, intl: 0 } };
 const ymTW = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
@@ -1254,7 +1254,7 @@ export async function earlyShipReply(env, uid, text, deps = {}) {
   if (owner) await pushTo(deps, env, owner, `${o.early === "先寄" ? "🚚" : "⏳"} ${o.lineName || "客人"}（${id}）：${o.early === "先寄" ? "已到貨的商品要先寄（" + st.arrived.join("、") + "）" : "等其他商品到齊再一起寄"}`);
   return o.early === "先寄" ? `好的👌 訂單 ${id} 已到貨的商品（${st.arrived.join("、")}）會先寄出\n這次運費國內 NT$${SHIP_DOM}（會員會先用運費券折抵），出貨時會再通知您～` : `好的👌 先幫您留著，等 ${st.waiting.join("、")} 到貨後一起寄，只算一次運費～`;
 }
-// 依廠商出貨：國內運費每次 NT$60、國際運費出貨時問老闆金額；會員先用運費券
+// 依廠商出貨：國內運費每次 NT$38、國際運費出貨時問老闆金額；會員先用運費券
 const nowMin = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
 async function pushTo(deps, env, to, text) { if (!deps.lineApi) return false; const r = await deps.lineApi(env, "/v2/bot/message/push", { to, messages: [{ type: "text", text }] }).catch(() => null); return !!(r && r.ok); }
 async function shipPart(env, deps, id, rest) {
@@ -2080,7 +2080,7 @@ function renderCart(){$("#panel").classList.remove("vmode");VK=null;
   $("#panel").innerHTML='<h2>購物車<button class="x" id="cx">×</button></h2>'+
   L.map(({x,q,sub})=>'<div class="row" data-k="'+esc(x.k)+'">'+(x.img?'<img src="'+esc(x.img)+'">':'')+'<div class="t">'+esc(x.n)+'<br><small>'+fmt(price(x))+' × '+q+' = '+fmt(sub)+'</small></div>'+qtyBox(x,q)+'</div>').join("")+
   (N.length?'<div class="warn"><b>訂購規則提醒</b><br>'+N.map(esc).join("<br>")+'</div>':'')+
-  cpHTML+'<div class="tot">共 '+L.length+' 款 '+n+' 件<br>'+(sel?'小計 '+fmt(sum0)+'　🎟 折抵 −'+fmt(sel.amt)+'<br>':'')+'合計 <b>'+fmt(total)+'</b>（'+esc(TN[TIER()])+'價）'+(TIER()!==ME.tier?'<br><small style="color:#9e1b1b">🎉 購物車有會員方案，送出後自動升級為'+TN[TIER()]+'，這張訂單直接套用會員價</small>':'')+'<br><small style="color:#6b6f75">運費：依廠商分批寄出，每次出貨國內 NT$60，國際運費每公斤 NT$300（總重未滿 5 公斤每公斤加 NT$100）'+(ME.sc&&TIER()===ME.tier?'<br>'+esc(scLine(ME.sc)):'<br>會員每月送運費券：一般會員 5 張國內、VIP 10 張國內＋10 張國際')+'</small></div>'+
+  cpHTML+'<div class="tot">共 '+L.length+' 款 '+n+' 件<br>'+(sel?'小計 '+fmt(sum0)+'　🎟 折抵 −'+fmt(sel.amt)+'<br>':'')+'合計 <b>'+fmt(total)+'</b>（'+esc(TN[TIER()])+'價）'+(TIER()!==ME.tier?'<br><small style="color:#9e1b1b">🎉 購物車有會員方案，送出後自動升級為'+TN[TIER()]+'，這張訂單直接套用會員價</small>':'')+'<br><small style="color:#6b6f75">運費：依廠商分批寄出，每次出貨國內 NT$38，國際運費每公斤 NT$300（總重未滿 5 公斤每公斤加 NT$100）'+(ME.sc&&TIER()===ME.tier?'<br>'+esc(scLine(ME.sc)):'<br>會員每月送運費券：一般會員 5 張國內、VIP 10 張國內＋10 張國際')+'</small></div>'+
   '<form id="of">'+(L.every(l=>l.x.mem)?'<div class="camp">只有會員方案，不用填收件資料，選好付款方式就能送出👌</div><input type="hidden" name="name" value="會員方案"><input type="hidden" name="phone" value="-"><input type="hidden" name="ship" value="免寄送"><input type="hidden" name="addr" value="-">':'<label>收件人姓名</label><input class="f" name="name" required value="'+esc(form.name||"")+'">'+
   '<label>手機號碼</label><input class="f" name="phone" type="tel" required value="'+esc(form.phone||"")+'">'+
   '<label>寄送方式</label><div class="camp" style="margin:0 0 6px">🏪 7-11 賣貨便（統一用 7-11 取貨，到店後會收到簡訊）</div><input type="hidden" name="ship" value="7-11 賣貨便">'+
@@ -2661,7 +2661,7 @@ ${link}
 
 ━━ 運費／寄送 ━━
 ・一律用 7-11 賣貨便寄出（下單時填 7-11 取貨門市）
-・每次出貨國內運費 NT$60，國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤加 NT$100）
+・每次出貨國內運費 NT$38，國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤加 NT$100）
 ・會員每月送運費券，出貨時自動折抵
 👉 想少量多樣進貨，加入會員最划算
 

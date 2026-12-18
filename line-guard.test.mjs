@@ -32,7 +32,7 @@ test("FAQ：代購流程", () => {
   const body = filled("代購流程");
   assert.match(body, /代購費全額退款/);
   assert.match(body, /NT\$300/);
-  assert.match(body, /NT\$60/);
+  assert.match(body, /NT\$38/);
   assert.match(body, new RegExp(DAIGOU.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(screenReply(body).ok, true);
 });
@@ -40,7 +40,7 @@ test("FAQ：代購流程", () => {
 test("FAQ：運費／付款", () => {
   const body = filled("運費怎麼算 可以 LINE Pay 嗎");
   assert.match(body, /7-11 賣貨便/);
-  assert.match(body, /NT\$60/);
+  assert.match(body, /NT\$38/);
   assert.match(body, /NT\$220/);
   assert.match(body, /銀行轉帳/);
   assert.equal(screenReply(body).ok, true);
