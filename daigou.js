@@ -115,7 +115,7 @@ async function rates(env, force = false) {
   };
   return { JPY: pick("JPY"), KRW: pick("KRW"), at: cfg.at || "", err: cfg.err || "", manual: cfg.manual || {} };
 }
-const unitPrice = (price, rate, mode) => (mode === "ship" ? 1 : rate > 0 && price > 0 ? (mode === "self" ? Math.round(price * rate * SELF_RATE + 1e-9) : Math.ceil(price * rate * MARKUP - 1e-9)) : 0);
+const unitPrice = (price, rate, mode, cur) => (cur === "TWD" && mode !== "ship" ? (price > 0 ? Math.round(price) : 0) : mode === "ship" ? 1 : rate > 0 && price > 0 ? (mode === "self" ? Math.round(price * rate * SELF_RATE + 1e-9) : Math.ceil(price * rate * MARKUP - 1e-9)) : 0);
 
 // ---------- 商品 ----------
 const pk = (id) => "dg:p:" + id;
@@ -230,7 +230,7 @@ function stateOf(p, now) {
 const okImg = (u) => /^(https?:\/\/|\/daigou\/img\/)/.test(String(u || "").trim());
 const imgUrl = (u) => (/^https?:/.test(u) ? u : SHOP_BASE + u);
 function pub(p, R, now) {
-  const r = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, r, mode);
+  const r = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, r, mode, p.cur);
   return { ...(isShip(p) ? { kind: "ship", max: SHIP_MAX } : {}), country: countryOf(p), cats: catsOf(p), tba: !!p.tba, mode, feeName: feeNameOf(mode), fees: feeLines(mode), modeNote: modeNote(mode), id: p.id, name: p.name, ip: p.ip || "", unit, imgs: imgsOf(p), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
     closeMs: parseT(p.closeAt), publishMs: parseT(p.publishAt), state: stateOf(p, now), totalLimit: p.totalLimit || 0, ship: p.ship || "",
     variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0, ...(okImg(v.img) ? { img: String(v.img).trim() } : {}) })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
@@ -262,7 +262,7 @@ async function createOrder(request, env, ctx, deps) {
   if (st === "closed") return J({ ok: false, error: "這個商品已經結單了" }, 400);
   if (st !== "open") return J({ ok: false, error: "這個商品目前不開放登記" }, 400);
   if (b.agree !== true || b.rv !== rulesVer(p)) return J({ ok: false, error: "注意事項剛更新或尚未同意，請重新閱讀並勾選「我已閱讀並同意」", reload: true }, 400);
-  const R = await rates(env), rate = isShip(p) ? 1 : (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, rate, mode);
+  const R = await rates(env), rate = isShip(p) ? 1 : (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, rate, mode, p.cur);
   if (!unit) return J({ ok: false, error: "匯率更新中，暫時無法下單，請稍後再試或在 LINE 告訴我們" }, 503);
   const ship = isShip(p), mine = await myOrders(env, uid, 50), cnt = countsFor(mine, p.id), lines = [];
   let add = 0;
@@ -374,7 +374,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
   if (op === "data") {
     const R = await rates(env), products = await allProducts(env), ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]").slice(0, 600);
     const orders = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((r) => JSON.parse(r || "null")).filter(Boolean);
-    return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, country: countryOf(x), cats: catsOf(x), mode: modeOf(x), unit: unitPrice(x.price, (R[x.cur] || {}).v || 0, modeOf(x)), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
+    return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, country: countryOf(x), cats: catsOf(x), mode: modeOf(x), unit: unitPrice(x.price, (R[x.cur] || {}).v || 0, modeOf(x), x.cur), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
   }
   if (op === "product") {
     const x = body, id = /^([A-Z0-9]{6}|SHIPPING)$/.test(String(x.id || "").toUpperCase()) ? String(x.id).toUpperCase() : newId();
@@ -386,6 +386,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
       totalLimit: num(x.totalLimit), saleAt: tm(x.saleAt), publishAt: tm(x.publishAt), closeAt: tm(x.closeAt), ship: String(x.ship || "").trim().slice(0, 200),
       country: String(x.country || "").trim().slice(0, 10), cats: (Array.isArray(x.cats) ? x.cats : String(x.cats || "").split(/[,，、]/)).map((c) => String(c).trim().slice(0, 20)).filter(Boolean).slice(0, 4), tba: !!x.tba,
       mode: x.mode === "self" || x.mode === "buy" ? x.mode : "", pack: String(x.pack || "").trim().slice(0, 4000), src: String(x.src || "").trim().slice(0, 300), rules: String(x.rules || "").trim().slice(0, 3000), off: !!x.off, created: (old && old.created) || stamp() };
+    if (old && old.cur === "TWD" && old.kind !== "ship") { prod.cur = "TWD"; }
     if (old && old.kind === "ship") { prod.kind = "ship"; prod.cur = "TWD"; prod.price = 1; prod.mode = "buy"; prod.country = prod.country || "通用"; }
     if (!prod.name || (!(prod.price > 0) && !prod.tba) || !prod.variants.length) return J({ ok: false, error: "請填商品名稱、原幣價格，至少一個規格" }, 400);
     if (!prod.mode) prod.mode = hasLimit(prod) ? "self" : "buy";
@@ -457,7 +458,7 @@ async function customerPage(env, pid) {
     await ensureSeed(env);
     const p = JSON.parse((await env.SESSIONS.get(pk(pid))) || "null");
     if (p && !p.off) {
-      const R = await rates(env), pm = modeOf(p), u = unitPrice(p.price, (R[p.cur] || {}).v || 0, pm);
+      const R = await rates(env), pm = modeOf(p), u = unitPrice(p.price, (R[p.cur] || {}).v || 0, pm, p.cur);
       title = p.name + "｜ZOARÉ 日韓代購";
       desc = isShip(p) ? "代購二補運費（國際運費、國內／賣貨便運費）及其他運費收費，請依官方 LINE " + LINE_OA + " 通知的實際金額輸入付款，不另加代購費" : p.tba ? "價格公布後開放" : `${u ? feeNameOf(pm) + " NT$" + u.toLocaleString() + "｜" : ""}${p.closeAt ? "結單 " + fmtMD(p.closeAt) + "｜" : ""}${pm === "self" ? "只收代購費，商品自己在官網下單，付款後傳資源包" : "先登記，運費到貨後另外通知"}`;
       if (imgsOf(p)[0]) img = imgUrl(imgsOf(p)[0]);

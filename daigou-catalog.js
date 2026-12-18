@@ -1,6 +1,6 @@
 // 代購官網「批次上架」商品清單。每個商品只會在第一次寫入（記在 dg:added:<id>），之後後台怎麼改都不會被蓋回去。
 // 要再加商品：在這裡新增並換掉 CATALOG_VER。
-export const CATALOG_VER = "2026-12-15-b";
+export const CATALOG_VER = "2026-12-18-a";
 
 // ---------- 9090 × ちいかわ 第二弾（YZ STORE 官方特設頁 https://yz-store.com/pages/9090-chiikawa）----------
 const YZ = "https://yz-store.com/cdn/shop/files/";
@@ -150,4 +150,18 @@ const CKMK01 = {
   ],
 };
 
-export const CATALOG = [SHIPPING, HKTC01, MCLV01, CKPW01, CKMK01, ...nine];
+// 吉伊卡哇 兔兔玩偶＋御守組合（預約品）：客人已確認台幣售價 NT$679，固定台幣（cur TWD，不隨匯率變動），我們代買。
+const CKUO01 = {
+  id: "CKUO01", name: "吉伊卡哇 兔兔玩偶＋御守組合（預約品）", ip: "吉伊卡哇", country: "日本", cats: ["吉伊卡哇", "周邊"], cur: "TWD", price: 679,
+  imgs: [],
+  variants: [{ name: "兔兔玩偶＋御守組合", limit: 0 }], totalLimit: 0, mode: "buy",
+  saleAt: "", publishAt: "", closeAt: "",
+  ship: "預約品，預計 2027 年 4 月下旬以後出貨", src: "", pack: "",
+  extra: [
+    "預約品：預計 2027 年 4 月下旬以後出貨，下單後無法取消或退換貨。",
+    "數量有限，不保證一定有貨；若未買到，已付款項全額退款。",
+    "運費：國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計），總重未滿 5 公斤每公斤另加 NT$100，另加國內賣貨便 NT$60，到貨後另計。",
+  ],
+};
+
+export const CATALOG = [SHIPPING, HKTC01, MCLV01, CKPW01, CKMK01, CKUO01, ...nine];
