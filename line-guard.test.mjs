@@ -4,7 +4,7 @@ import test from "node:test";
 import { mentionsVendor, scrub, VENDOR } from "./mask.js";
 import {
   fillFaq, gateAiOutput, HANDOFF_REPLY, matchFaq, pricesFromItems, routeText,
-  RULE_PRICES, SAFE_FALLBACK, screenReply,
+  RULE_PRICES, SAFE_FALLBACK, screenReply, UNLISTED_QUOTE_REPLY, asksUnlistedEstimate,
 } from "./line-guard.js";
 
 const SHOP = "https://shiny-mud-319f.ojason90816-a70.workers.dev/shop?t=Uabc.sig";
@@ -322,4 +322,78 @@ test("即時關鍵字直回：9090／小窩／福袋許願／批發群不需先�
     assert.ok(filled.includes(expectSub), msg);
     assert.equal(screenReply(filled).ok, true, msg + " redline: " + screenReply(filled).reason);
   }
+});
+
+test("未上架紅線（輸入）：客人貼日幣價目／要求估價 → 程式層直接轉專人、不估價、handoff", () => {
+  for (const msg of [
+    "さくらんぼルージュ 1,980円 / 2,200円 幫我算台幣",
+    "這批新品 ¥1980 ¥2200 ¥2750 大概多少錢？",
+    "新品價目 2500日圓 3000日幣 請幫我估價",
+    "麻煩換算成台幣",
+  ]) {
+    const r = routeText(msg);
+    assert.equal(r.kind, "handoff", msg);
+    assert.equal(r.intent, "unlisted_quote", msg);
+    assert.equal(r.handoff, true, msg);
+    assert.equal(r.reply, UNLISTED_QUOTE_REPLY);
+    assert.equal(needsCustomerType(r, "text"), false, msg);
+    assert.equal(screenReply(r.reply, { allowedPrices: RULE_PRICES }).ok, true, "安全話術本身要過紅線");
+    assert.doesNotMatch(r.reply, /約|大概|預估|NT\$|\d{3,}\s*元/);
+  }
+  assert.match(UNLISTED_QUOTE_REPLY, /尚未在官網上架/);
+  assert.match(UNLISTED_QUOTE_REPLY, /日本境內運費/);
+  assert.match(UNLISTED_QUOTE_REPLY, /預購／退款/);
+});
+
+test("未上架紅線（輸出）：AI 回覆夾帶約／大概／預估價或日幣×匯率 → 硬攔截換成轉人工話術並通知老闆", () => {
+  const sakuranbo = "收到～さくらんぼルージュ 7 品項約 NT$ 396、約 NT$ 430、約 NT$ 520、約 NT$ 610、約 NT$ 700、約 NT$ 810、約 NT$ 905 喔";
+  for (const reply of [
+    sakuranbo,
+    "這款大概 450 元左右",
+    "預估 NT$300 喔",
+    "換算後約 1,200 元",
+    "日幣 1980 x 0.2082，約 412 元",
+    "預估台幣 300",
+  ]) {
+    const g = gateAiOutput({ reply, handoff: false, allowedPrices: pricesFromItems([]) });
+    assert.equal(g.action, "redline", reply);
+    assert.equal(g.text, UNLISTED_QUOTE_REPLY, reply);
+    assert.equal(g.notify, true, reply);
+    assert.equal(screenReply(g.text).ok, true);
+  }
+  // 沒有候選商品（官網沒有）時，連單一非規則金額都擋
+  const g2 = gateAiOutput({ reply: "這款 NT$396 喔", handoff: false, allowedPrices: pricesFromItems([]) });
+  assert.equal(g2.action, "redline");
+  assert.equal(g2.notify, true);
+  // AI 自己標 handoff → 丟棄原文改轉人工
+  const g3 = gateAiOutput({ reply: "約 NT$396", handoff: true });
+  assert.equal(g3.action, "handoff");
+  assert.equal(g3.text, HANDOFF_REPLY);
+  assert.equal(g3.notify, true);
+});
+
+test("未上架紅線：不誤殺已上架商品查詢、規則數字與 5 條秒回 FAQ", () => {
+  const items = [{ g: 378, v: 348, moq: "48" }];
+  const ok = gateAiOutput({ reply: "這款一般價 NT$378、VIP NT$348，48 件起批喔", allowedPrices: pricesFromItems(items) });
+  assert.equal(ok.action, "send");
+  for (const legit of [
+    "國際運費約每公斤 NT$220，出貨時才確定再通知您",
+    "同一家廠商湊滿約 NT$30,000 就向日本叫貨，約 2～3 週到貨",
+    "賣貨便運費 NT$38，國際運費每公斤 NT$300",
+  ]) assert.equal(screenReply(legit).ok, true, legit);
+  for (const [msg, intent] of [
+    ["請問 9090 第二彈怎麼登記", "daigou_9090"],
+    ["小窩", "xiaowo"],
+    ["想許願羊年福袋", "wishlist"],
+    ["想加批發群看定期上架", "wholesale_group"],
+    ["想了解女裝批發", "womenswear"],
+    ["請問代購運費怎麼算", "daigou"],
+    ["國際運費多少", "ship"],
+  ]) {
+    const r = routeText(msg);
+    assert.equal(r.kind, "faq", msg);
+    assert.equal(r.intent, intent, msg);
+  }
+  assert.equal(asksUnlistedEstimate("請問酷洛米吊飾有貨嗎"), false);
+  assert.equal(routeText("請問酷洛米吊飾多少錢").kind, "ai");
 });

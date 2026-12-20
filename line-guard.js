@@ -4,6 +4,8 @@ import { mentionsVendor } from "./mask.js";
 
 export const SAFE_FALLBACK = "老闆確認一下馬上回覆你喔！";
 export const HANDOFF_REPLY = "這個我請專人來回覆您喔 請稍等一下～";
+// 官網尚未上架的品項：Bot 不估價、不報「約」價，只登記品項／數量並請專人報正式價（決策長 2026-12-20 紅線）
+export const UNLISTED_QUOTE_REPLY = "收到您詢問的品項與數量！這批商品目前尚未在官網上架，為確保正式報價與相關規則（含日本境內運費、預購／退款規定）完全正確，我們先幫您登記並馬上請專人為您核對正式報價後回覆您～";
 
 // 規則與代購頁寫明的台幣金額。候選商品的一般價／VIP 價由 pricesFromItems 另加。
 export const RULE_PRICES = new Set([30, 38, 60, 100, 200, 220, 300, 1000, 3000, 30000]);
@@ -17,6 +19,7 @@ export const AI_SCOPE = `【範圍硬規則】
 客人屬於批發或代購還沒確認時，先問他想詢問批發還是代購，不要直接套用其中一邊的規則或運費。
 回覆用台灣繁體、口語、溫暖、簡短，像老闆在 LINE 上回，通常一兩句，最多四句。
 禁止出現：人民幣、RMB、¥、￥、進價、成本、批發進貨價、利潤、毛利、任何供應商或貿易商名稱（含景品廠牌）。廠商一律只說「廠商」。
+【未上架商品紅線】官網（候選商品）沒有的品項，一律禁止自行估價：不可用日幣×匯率換算、不可報「約 NT$xxx」、「大概 xxx 元」、「預估」、「估算」、「換算」等任何估算金額，客人貼日幣價目或清單請你算台幣也一樣不算。只收品項／數量，回「這批商品目前尚未在官網上架，我們先幫您登記並請專人核對正式報價後回覆您～」，並把 handoff 設為 true。
 台幣金額只能照抄候選商品的一般價、VIP 價，或規則裡已經寫明的數字（NT$30、NT$38、NT$60、NT$100、NT$200、NT$220、NT$300、NT$1,000、NT$3,000、約 NT$30,000）。沒寫的金額不要編。
 
 `;
@@ -33,6 +36,9 @@ const DAIGOU_9090_RE = /9090|ちいかわ.*第二彈|第二彈.*ちいかわ|909
 const XIAOWO_RE = /小窩|快樂小窩|吉伊卡哇群/;
 const WISHLIST_RE = /福袋|護手霜|羊年|許願/;
 const WHOLESALE_GROUP_RE = /批發群|定期上架/;
+// 客人貼日幣價目、或要求估價／換算：Bot 不可以算，一律登記後轉專人（程式層硬攔截，不靠 AI）
+const JPY_PRICE_RE = /[¥￥]\s*[0-9][0-9,]*|[0-9][0-9,]*\s*(?:日圓|日幣|日元|円|JPY)|(?:日圓|日幣|日元|JPY)\s*[0-9][0-9,]*/i;
+const ESTIMATE_ASK_RE = /幫(?:我|忙)?(?:估|算|換算)|估價|估算|預估|換算(?:成|台幣)|折合(?:台幣)?|算(?:一下|看看)?(?:台幣|價格|價錢|多少錢)|大概(?:多少|價格|價錢)|約(?:多少|幾元)/;
 const WOMENSWEAR_RE = /女裝批發|韓系女裝|女裝目錄|女裝拿貨/;
 
 // 批發／代購分流（老闆 2026-12-18 23:12）：還沒確認客人類型前，分線別的問題先問這句
@@ -102,6 +108,12 @@ export function matchFaq(text) {
   return null;
 }
 
+// 客人貼日幣價目，或明確要求估價／換算（FAQ 關鍵字先走 FAQ，不受影響）
+export function asksUnlistedEstimate(text) {
+  const t = String(text || "").normalize("NFKC");
+  return JPY_PRICE_RE.test(t) || ESTIMATE_ASK_RE.test(t);
+}
+
 export function isOffTopic(text) {
   const t = String(text || "").trim();
   if (!t || t.length > 80) return false;
@@ -112,6 +124,7 @@ export function routeText(text) {
   const faq = matchFaq(text);
   if (faq) return { kind: "faq", ...faq };
   if (isOffTopic(text)) return { kind: "handoff", intent: "offtopic", handoff: true, reply: HANDOFF_REPLY };
+  if (asksUnlistedEstimate(text)) return { kind: "handoff", intent: "unlisted_quote", handoff: true, reply: UNLISTED_QUOTE_REPLY };
   return { kind: "ai", intent: "", handoff: false, reply: "" };
 }
 
@@ -142,8 +155,28 @@ export function ntAmounts(text) {
   const out = [];
   let m;
   while ((m = re.exec(t))) out.push(Number(m[1].replace(/,/g, "")));
+  const re2 = /([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\s*(?:元|塊錢)/g;
+  while ((m = re2.exec(t))) out.push(Number(m[1].replace(/,/g, "")));
   return out;
 }
+
+// AI 回覆裡的估算金額：「約／大概／預估／估價／換算」後面接金額（NT$／台幣／元），或日幣×匯率算式。
+// 只有「約／大約」可以接規則裡寫明的數字（約 NT$30,000、約每公斤 NT$220）；預估／估價／換算／大概一律擋。
+export function hasEstimatePrice(text) {
+  const t = String(text || "").normalize("NFKC");
+  const num = "([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)";
+  const cur = "(?:NT\\s*\\$|台幣|新台幣)";
+  const sets = [["(?:約|大約|概約)", false], ["(?:大概|預估|預計|估計|估算|估價|概算|換算(?:後|成)?|折合)", true]];
+  for (const [W, strong] of sets) {
+    for (const src of [W + "[^0-9\\n。！!？?]{0,8}" + cur + "\\s*" + num, W + "[^0-9\\n。！!？?]{0,4}" + num + "\\s*(?:元|塊)"]) {
+      const re = new RegExp(src, "gi");
+      let m;
+      while ((m = re.exec(t))) if (strong || !RULE_PRICES.has(Number(m[1].replace(/,/g, "")))) return true;
+    }
+  }
+  return false;
+}
+const FX_RE = /匯率\s*[0-9]\.[0-9]+|[0-9][0-9,]*\s*(?:日圓|日幣|円|JPY)\s*[x×*＊乘]\s*[0-9.]+|[x×*＊]\s*0\.[0-9]{2,}/i;
 
 export function screenReply(text, { allowedPrices } = {}) {
   const t = String(text || "");
@@ -152,6 +185,8 @@ export function screenReply(text, { allowedPrices } = {}) {
   if (COST_RE.test(t)) return { ok: false, reason: "cost" };
   if (mentionsVendor(t)) return { ok: false, reason: "supplier" };
   if (hasSimplified(t)) return { ok: false, reason: "simplified" };
+  if (FX_RE.test(t)) return { ok: false, reason: "estimate" };
+  if (hasEstimatePrice(t)) return { ok: false, reason: "estimate" };
   const allow = allowedPrices || RULE_PRICES;
   for (const n of ntAmounts(t)) if (!allow.has(n)) return { ok: false, reason: "price:" + n };
   return { ok: true, reason: "" };
@@ -161,7 +196,7 @@ export function screenReply(text, { allowedPrices } = {}) {
 export function gateAiOutput({ reply = "", handoff = false, allowedPrices } = {}) {
   if (handoff) return { action: "handoff", text: HANDOFF_REPLY, notify: true, reason: "handoff" };
   const screen = screenReply(reply, { allowedPrices });
-  if (!screen.ok) return { action: "redline", text: SAFE_FALLBACK, notify: true, reason: screen.reason };
+  if (!screen.ok) return { action: "redline", text: screen.reason === "estimate" ? UNLISTED_QUOTE_REPLY : SAFE_FALLBACK, notify: true, reason: screen.reason };
   return { action: "send", text: reply, notify: false, reason: "" };
 }
 
