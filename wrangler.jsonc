@@ -7,6 +7,8 @@
   // 對話記憶與「真人接手暫停」用的 KV；沒有填 id，部署時由 Cloudflare 自動建立
   // 每 5 分鐘跑一次「報價後 30 分鐘追蹤」
   "triggers": { "crons": ["*/5 * * * *"] },
+  // Workers Logs：免費額度內（Free 每天 0.5 GB，超過只停止收錄不收費）；只開 logs，不開 traces（決策長 2026-12-20 准）
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   "kv_namespaces": [
     { "binding": "SESSIONS" }
   ]
