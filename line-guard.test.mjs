@@ -311,6 +311,7 @@ test("即時關鍵字直回：9090／小窩／福袋許願／批發群不需先�
     ["小窩", "xiaowo", true, "吉伊卡哇快樂小窩"],
     ["想許願羊年福袋", "wishlist", false, "許願清單"],
     ["想加批發群看定期上架", "wholesale_group", true, "ZOARÉ 批發 定期上架"],
+    ["想了解女裝批發", "womenswear", true, "ZOARÉ 韓系女裝批發"],
   ]) {
     const r = routeText(msg);
     assert.equal(r.kind, "faq", msg);

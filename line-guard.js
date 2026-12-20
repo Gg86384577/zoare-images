@@ -33,6 +33,7 @@ const DAIGOU_9090_RE = /9090|ちいかわ.*第二彈|第二彈.*ちいかわ|909
 const XIAOWO_RE = /小窩|快樂小窩|吉伊卡哇群/;
 const WISHLIST_RE = /福袋|護手霜|羊年|許願/;
 const WHOLESALE_GROUP_RE = /批發群|定期上架/;
+const WOMENSWEAR_RE = /女裝批發|韓系女裝|女裝目錄|女裝拿貨/;
 
 // 批發／代購分流（老闆 2026-12-18 23:12）：還沒確認客人類型前，分線別的問題先問這句
 export const ASK_TYPE_REPLY = "請問您想詢問批發，還是代購呢？";
@@ -72,6 +73,7 @@ const DAIGOU_9090_REPLY = `9090 × ちいかわ 第二彈 17 款登記中（1/7 
 const XIAOWO_REPLY = "歡迎加入「吉伊卡哇快樂小窩」✨ 我們馬上傳社群邀請連結給你，有特別想找的吉伊卡哇新品也可以直接傳圖問我！";
 const WISHLIST_REPLY = "收到你的許願清單！直接傳想找的商品圖片或款式名稱給我，我們優先幫你評估是否可代購並通知開團～";
 const WHOLESALE_GROUP_REPLY = "沒問題！請直接回覆「批發＋你的通路（例如團媽／選物店）」，我們馬上為你開通並邀請加入「ZOARÉ 批發 定期上架」LINE 群。";
+const WOMENSWEAR_REPLY = "您好！歡迎詢問 ZOARÉ 韓系女裝批發 ✨ 麻煩直接回覆「賣場名稱或通路類型（網拍／實體／直播／團購）＋本季最想補的品類（外套／針織／褲裝）」，我們馬上幫您核對開通看完整目錄與批發價！";
 
 // 簡體字。不擋日文新字體（国学会体万来点猫着画状，以及加湿器的湿、空条的条、独歩的独、雪灯り的灯），避免目錄裡的日文品名被誤殺。
 const SIMP = new Set("这们说时个为过还现产经价质买卖员银币远运选连进边达让认识议记许论设证话语请谢课调贝贵费资问间闻关开并业丽两书东车马鸟鱼龙电华无发从应线网页头么样种题难鸡门长义乐气听见观规则刚创务动劳单吗图园给级纸练组终结绿习乡汉汤沟没泽洁爱尔墙牵环启响圆对齐闲队阳陈随馆驶软轻转轮办刘划历压变叶叹吨圣纪纯纹绍绒绕绘统纤约纬纷绑绝继绩续维缩罗丰临乌乔欢戏战扬执扩扫扰护报拟拣拥拦拨择挂挡挤挥换摄摆摇摊敌显晓术机杂权极构标树桥梦检楼岁归毕汇泪测浓润渔灵灾烧热监");
@@ -90,6 +92,7 @@ export function matchFaq(text) {
   if (DAIGOU_9090_RE.test(t)) return { intent: "daigou_9090", handoff: false, reply: DAIGOU_9090_REPLY };
   if (XIAOWO_RE.test(t)) return { intent: "xiaowo", handoff: true, reply: XIAOWO_REPLY };
   if (WHOLESALE_GROUP_RE.test(t)) return { intent: "wholesale_group", handoff: true, reply: WHOLESALE_GROUP_REPLY };
+  if (WOMENSWEAR_RE.test(t)) return { intent: "womenswear", handoff: true, reply: WOMENSWEAR_REPLY };
   if (WISHLIST_RE.test(t) && !SHIP_RE.test(t) && !MOQ_RE.test(t)) return { intent: "wishlist", handoff: false, reply: WISHLIST_REPLY };
   // 運費問題若明確提到代購，走代購說明（內含代購運費），不要套批發運費
   if (DAIGOU_RE.test(t) || (/代購/.test(t) && SHIP_RE.test(t) && !/批發/.test(t))) return { intent: "daigou", handoff: false, reply: DAIGOU_REPLY };
