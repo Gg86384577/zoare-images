@@ -304,3 +304,21 @@ test("整合：Claude 529 重試 1 次仍失敗 → 記 aierr、轉專人、不�
   assert.doesNotMatch(src, /系統忙碌中/);
   assert.doesNotMatch(src, /不提供個人代購/);
 });
+
+test("即時關鍵字直回：9090／小窩／福袋許願／批發群不需先問線別且全過紅線", () => {
+  for (const [msg, intent, wantHandoff, expectSub] of [
+    ["請問 9090 第二彈怎麼登記", "daigou_9090", false, "17 款登記中"],
+    ["小窩", "xiaowo", true, "吉伊卡哇快樂小窩"],
+    ["想許願羊年福袋", "wishlist", false, "許願清單"],
+    ["想加批發群看定期上架", "wholesale_group", true, "ZOARÉ 批發 定期上架"],
+  ]) {
+    const r = routeText(msg);
+    assert.equal(r.kind, "faq", msg);
+    assert.equal(r.intent, intent, msg);
+    assert.equal(r.handoff, wantHandoff, msg);
+    assert.equal(needsCustomerType(r, "text"), false, msg);
+    const filled = fillFaq(r.reply, { shop: "https://example.com/shop", daigou: "https://example.com/daigou" });
+    assert.ok(filled.includes(expectSub), msg);
+    assert.equal(screenReply(filled).ok, true, msg + " redline: " + screenReply(filled).reason);
+  }
+});

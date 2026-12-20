@@ -29,6 +29,10 @@ const CATALOG_RE = /官網|商品目錄|目錄連結|目錄網址|商品網址|�
 const PRODUCT_HINT = /酷洛米|美樂蒂|凱蒂|大耳狗|布丁狗|帕恰狗|三麗鷗|史努比|拉拉熊|角落生物|吉伊卡哇|小八|烏薩奇|塔麻可吉|蠟筆小新|寶可夢|皮卡丘|米飛|吊飾|娃娃|鑰匙圈|盲盒|景品|\d{8,}/;
 const SIDE_REQUEST = /改單|取消|退貨|退款|客訴|改地址|發票/;
 const OFFTOPIC_RE = /天氣如何|今天下雨|會不會下雨|天氣預報|總統|選舉|股票|比特幣|加密貨幣|算命|星座|寫作業|寫一首|幫我翻譯|翻譯成|程式怎麼寫|寫程式|講個笑話|唱一首/;
+const DAIGOU_9090_RE = /9090|ちいかわ.*第二彈|第二彈.*ちいかわ|9090聯名/i;
+const XIAOWO_RE = /小窩|快樂小窩|吉伊卡哇群/;
+const WISHLIST_RE = /福袋|護手霜|羊年|許願/;
+const WHOLESALE_GROUP_RE = /批發群|定期上架/;
 
 // 批發／代購分流（老闆 2026-12-18 23:12）：還沒確認客人類型前，分線別的問題先問這句
 export const ASK_TYPE_REPLY = "請問您想詢問批發，還是代購呢？";
@@ -62,6 +66,12 @@ const CATALOG_REPLY = `商品目錄在這裡喔～
 日韓代購：
 {daigou}
 這是您專用的連結，請不要轉傳。`;
+const DAIGOU_9090_REPLY = `9090 × ちいかわ 第二彈 17 款登記中（1/7 23:59 結單，沒搶到代購費全額退）：
+{daigou}
+有想確認的款式或尺碼直接回覆我，馬上幫你處理！`;
+const XIAOWO_REPLY = "歡迎加入「吉伊卡哇快樂小窩」✨ 我們馬上傳社群邀請連結給你，有特別想找的吉伊卡哇新品也可以直接傳圖問我！";
+const WISHLIST_REPLY = "收到你的許願清單！直接傳想找的商品圖片或款式名稱給我，我們優先幫你評估是否可代購並通知開團～";
+const WHOLESALE_GROUP_REPLY = "沒問題！請直接回覆「批發＋你的通路（例如團媽／選物店）」，我們馬上為你開通並邀請加入「ZOARÉ 批發 定期上架」LINE 群。";
 
 // 簡體字。不擋日文新字體（国学会体万来点猫着画状，以及加湿器的湿、空条的条、独歩的独、雪灯り的灯），避免目錄裡的日文品名被誤殺。
 const SIMP = new Set("这们说时个为过还现产经价质买卖员银币远运选连进边达让认识议记许论设证话语请谢课调贝贵费资问间闻关开并业丽两书东车马鸟鱼龙电华无发从应线网页头么样种题难鸡门长义乐气听见观规则刚创务动劳单吗图园给级纸练组终结绿习乡汉汤沟没泽洁爱尔墙牵环启响圆对齐闲队阳陈随馆驶软轻转轮办刘划历压变叶叹吨圣纪纯纹绍绒绕绘统纤约纬纷绑绝继绩续维缩罗丰临乌乔欢戏战扬执扩扫扰护报拟拣拥拦拨择挂挡挤挥换摄摆摇摊敌显晓术机杂权极构标树桥梦检楼岁归毕汇泪测浓润渔灵灾烧热监");
@@ -77,6 +87,10 @@ export function matchFaq(text) {
   const t = String(text || "").trim();
   if (!t || t.length > 80 || SIDE_REQUEST.test(t)) return null;
   if (HUMAN_RE.test(t)) return { intent: "human", handoff: true, reply: HUMAN_REPLY };
+  if (DAIGOU_9090_RE.test(t)) return { intent: "daigou_9090", handoff: false, reply: DAIGOU_9090_REPLY };
+  if (XIAOWO_RE.test(t)) return { intent: "xiaowo", handoff: true, reply: XIAOWO_REPLY };
+  if (WHOLESALE_GROUP_RE.test(t)) return { intent: "wholesale_group", handoff: true, reply: WHOLESALE_GROUP_REPLY };
+  if (WISHLIST_RE.test(t) && !SHIP_RE.test(t) && !MOQ_RE.test(t)) return { intent: "wishlist", handoff: false, reply: WISHLIST_REPLY };
   // 運費問題若明確提到代購，走代購說明（內含代購運費），不要套批發運費
   if (DAIGOU_RE.test(t) || (/代購/.test(t) && SHIP_RE.test(t) && !/批發/.test(t))) return { intent: "daigou", handoff: false, reply: DAIGOU_REPLY };
   if (SHIP_RE.test(t)) return { intent: "ship", handoff: false, reply: SHIP_REPLY };
