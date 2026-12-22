@@ -48,7 +48,7 @@ export function Screen({ title = "", back = false, onBack, brand = false, left =
         : left;
     bar = html`<header class="navbar">
       <div class="nav-left">${leftNode}</div>
-      <h1 class="nav-title">${title}</h1>
+      <h1 class="nav-title" aria-hidden=${title ? null : "true"}>${title}</h1>
       <div class="nav-right">${right}</div>
     </header>`;
     scroll.addEventListener("scroll", () => bar.classList.toggle("is-scrolled", scroll.scrollTop > 6), { passive: true });
@@ -263,7 +263,7 @@ function buildTabbar(def) {
   bar.setAttribute("aria-label", "主要分頁");
   bar.replaceChildren(
     html`<i class="tab-lens" style="--n:${def.tabs.length}"></i>`,
-    ...def.tabs.map((t) => html`<button class="tab ${t.main ? "tab-main" : ""}" type="button" data-tab=${t.id}>${icon(t.icon)}<span>${t.label}</span><b class="count" hidden></b></button>`),
+    ...def.tabs.map((t) => html`<button class="tab ${t.main ? "tab-main" : ""}" type="button" data-tab=${t.id} aria-label=${t.main ? t.label : null}>${icon(t.icon)}<span>${t.label}</span><b class="count" hidden></b></button>`),
   );
   for (const b of bar.querySelectorAll(".tab")) b.addEventListener("click", () => nav.tab(b.dataset.tab));
 }

@@ -217,7 +217,7 @@ async function measure({ shot, mode, vw, vh }) {
 }
 
 /* ------------------------------------------------------------------ 主程式 */
-(async () => {
+async function main() {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: "zh-TW", timezoneId: "Asia/Taipei", hasTouch: true, isMobile: true });
   const pg = await ctx.newPage();
@@ -299,4 +299,8 @@ async function measure({ shot, mode, vw, vh }) {
     if (lines.length) console.log(lines.join("\n"));
   }
   console.log(bad ? `\n共 ${bad} 個地方要看` : "\n全部通過");
-})();
+}
+
+// 直接執行才量；被別的工具 require 時只借畫面清單（tools/a11y.cjs 會用）
+if (require.main === module) main();
+module.exports = { ROUTES, APP_OF };

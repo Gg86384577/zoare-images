@@ -215,7 +215,7 @@ export default function TaskScreen({ params }) {
         : slot && active ? `預計 ${clockAt(slot.start)}` : "";
       return html`<li class=${st.cls}>
         <div class="row g3 tk-step-head">
-          <button class="tk-mod" type="button" aria-label=${`看模組「${mod?.name}」`} @click=${() => nav.push("module", { id: s.module })}>${ModuleMono(s.module, "mono-sm")}<span class="t-name">${mod?.name || s.module}</span></button>
+          <button class="tk-mod" type="button" @click=${() => nav.push("module", { id: s.module })}>${ModuleMono(s.module, "mono-sm", { deco: true })}<span class="t-name">${mod?.name || s.module}</span></button>
           <span class="badge ${st.badge}">${st.label}</span>
           <span class="grow"></span>
           <span class="t-caption t-2 num nowrap">${time}</span>
@@ -274,7 +274,7 @@ export default function TaskScreen({ params }) {
     if (missing) return;
     const v = viewOf(t);
     const now = clockNow();
-    el.querySelector(".nav-title").textContent = t.title;
+    const head = el.querySelector(".nav-title"); head.textContent = t.title; head.removeAttribute("aria-hidden");
 
     paint(head, JSON.stringify([v.state, v.level, t.title, v.recur]), () => Head(t, v));
     said.hidden = sameWords(t);

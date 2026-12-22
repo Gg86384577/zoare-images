@@ -115,8 +115,10 @@ export default function Member() {
     if (animate) { countUp(sumEl, total, { from: shown, fmt: nt, ms: 300 }); if (total !== shown) bump(sumEl); } else sumEl.textContent = nt(total);
     shown = total;
     btn.replaceChildren(...(ids.length && !todo.length ? ["去購物車結帳", icon("arrow-r")] : [icon("bag"), "加入購物車"]));
-    bagBtn.querySelector(".count").textContent = String(cartCount());
-    bagBtn.querySelector(".count").hidden = !cartCount();
+    const inBag = cartCount();
+    bagBtn.querySelector(".count").textContent = String(inBag);
+    bagBtn.querySelector(".count").hidden = !inBag;
+    bagBtn.setAttribute("aria-label", inBag ? `購物車，裡面有 ${inBag} 樣` : "購物車");
   }
 
   async function add(e) {

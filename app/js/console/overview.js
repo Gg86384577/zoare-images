@@ -284,7 +284,6 @@ export default function OverviewScreen() {
       wasPlaying = playing;
       liveDot.className = `dot ${playing ? "dot-run is-live" : "dot-wait"}`;
       chip.setAttribute("aria-pressed", String(!playing));
-      chip.setAttribute("aria-label", playing ? "示範時間加速中，點一下暫停" : "示範時間暫停中，點一下繼續");
       setText(chipText, playing ? "示範・時間加速中" : "示範・時間暫停中");
       chipIco.replaceChildren(icon(playing ? "pause" : "play", "ic-xs"));
     }

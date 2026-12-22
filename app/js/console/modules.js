@@ -97,12 +97,10 @@ function tickBars(host) {
 }
 
 const tileCls = (m) => `cc-mod card is-${m.st}`;
-const tileLabel = (m) => `${m.name}：${ST[m.st].text}${m.queue ? `，後面排了 ${m.queue} 站` : ""}。點了看這個模組`;
-
 function Tile(m) {
   return html`<div class=${tileCls(m)} data-mod=${m.id}>
-    <button class="cc-mod-main" type="button" aria-label=${tileLabel(m)} @click=${() => nav.push("module", { id: m.id })}>
-      <span class="cc-mod-top">${ModuleMono(m.id)}</span>
+    <button class="cc-mod-main" type="button" @click=${() => nav.push("module", { id: m.id })}>
+      <span class="cc-mod-top">${ModuleMono(m.id, "", { deco: true })}</span>
       <span class="t-name t-strong">${m.name}</span>
       ${statusLine(m)}
       ${m.st === "busy" ? liveBar(m, true) : null}
@@ -123,14 +121,13 @@ function flipModule(id) {
 
 /** 這一類是不是最忙的（手上有 3 站以上，而且是最多的） */
 const isTop = (l, top) => l.load >= 3 && l.load === top;
-const laneLabel = (l, top) => `${l.name}：手上 ${l.load} 站${isTop(l, top) ? "，最忙" : ""}。點了跳到這一類`;
 const laneBarCls = (l, top) => `progress ${l.busy ? "is-live" : ""} ${isTop(l, top) ? "is-need" : ""}`;
 const lanePct = (l, top) => Math.round((l.load / Math.max(4, top)) * 100);
 const laneTail = (l, top) => html`<span class="cc-lane-n t-caption" data-tail><b class="num">${l.load}</b> 站${isTop(l, top) ? html`<span class="badge badge-need">最忙</span>` : null}</span>`;
 
 /** 哪一類最忙：一條一條的量表（正在做＋排隊的站數） */
 function laneRow(l, top, onPick) {
-  return html`<button class="cc-lane-row" type="button" data-lane=${l.id} aria-label=${laneLabel(l, top)} @click=${() => onPick(l.id)}>
+  return html`<button class="cc-lane-row" type="button" data-lane=${l.id} @click=${() => onPick(l.id)}>
     <span class="t-caption t-strong cc-lane-name">${l.name}</span>
     <span class=${laneBarCls(l, top)} style="--v:0" data-v=${lanePct(l, top)}><i></i></span>
     ${laneTail(l, top)}
@@ -176,7 +173,6 @@ function syncModules(host) {
     tile.querySelector("[data-st]").replaceWith(statusLine(m));
     tile.querySelector(".cc-mod-bar")?.remove();
     if (m.st === "busy") main.append(liveBar(m, false));
-    main.setAttribute("aria-label", tileLabel(m));
     const sw = tile.querySelector("input");
     if (sw.checked === m.off) sw.checked = !m.off;
   }
@@ -189,7 +185,6 @@ function syncModules(host) {
     bar.className = laneBarCls(l, s.top);
     bar.style.setProperty("--v", String(lanePct(l, s.top)));
     row.querySelector("[data-tail]").replaceWith(laneTail(l, s.top));
-    row.setAttribute("aria-label", laneLabel(l, s.top));
     host.querySelector(`[data-lane-note="${l.id}"]`).textContent = laneNote(l);
   }
   const busy = host.querySelector("[data-busy]");

@@ -157,7 +157,7 @@ export default function Library() {
       <div class="pcard-body">
         <h3 class="pcard-name clamp-2">${item.name}</h3>
         ${can.ok ? html`
-          <button class="sl-ledger" type="button" aria-label=${`${item.name}：售價怎麼算的`} @click=${() => how(rec)}>
+          <button class="sl-ledger" type="button" @click=${() => how(rec)}>
             <span class="kv"><span>進貨價</span><span class="num" ref=${(x) => { rec.cost = x; }}></span></span>
             <span class="kv"><span>售價</span><b class="pcard-price" ref=${(x) => { rec.price = x; }}></b></span>
             <span class="kv"><span>你賺</span><b ref=${(x) => { rec.profit = x; }}></b></span>

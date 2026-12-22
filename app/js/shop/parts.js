@@ -95,7 +95,7 @@ export function ProductCard(item, { tier = tierNow(), onOpen, meta } = {}) {
   const line2 = meta ?? (item.deadline ? Countdown(item.deadline, { prefix: "結單 " })
     : item.line === "daigou" ? (item.dg?.mode === "self" ? "代購費／個" : "含代買")
     : item.clr && item.left != null ? `剩 ${item.left} 個` : item.packText);
-  return html`<button class="pcard" type="button" data-id=${item.id} @click=${open} aria-label=${item.name}>
+  return html`<button class="pcard" type="button" data-id=${item.id} @click=${open}>
     <span class="pcard-img tone-${toneOf(item)} ${item.photo ? "is-photo" : ""} ${item.line === "women" ? "is-tall" : ""}">
       <img src=${item.img} alt="" loading="lazy" decoding="async" ref=${(el) => { img = el; }} />
       ${Badge(item)}
@@ -111,7 +111,7 @@ export function ProductCard(item, { tier = tierNow(), onOpen, meta } = {}) {
 /** 小張的商品卡（橫向清單用，放在 .hscroll 裡） */
 export function MiniCard(item, { tier = tierNow(), rank } = {}) {
   let img;
-  return html`<button class="pcard mini-card" type="button" data-id=${item.id} @click=${() => openItem(item, img)} aria-label=${item.name}>
+  return html`<button class="pcard mini-card" type="button" data-id=${item.id} @click=${() => openItem(item, img)}>
     <span class="pcard-img tone-${toneOf(item)} ${item.photo ? "is-photo" : ""} ${item.line === "women" ? "is-tall" : ""}">
       <img src=${item.img} alt="" loading="lazy" decoding="async" ref=${(el) => { img = el; }} />
       ${rank ? html`<span class="rank">${rank}</span>` : Badge(item)}

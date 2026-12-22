@@ -42,7 +42,7 @@ export default function Orders({ params }) {
       ? html`<button class="btn btn-ghost" type="button" @click=${() => copyText(o.track, { done: "已複製寄件單號", from: codeEl })}>${icon("copy")}複製寄件單號</button>`
       : html`<button class="btn ${v.tone === "need" ? "btn-soft" : "btn-ghost"}" type="button" @click=${() => open(o)}>${v.act}${icon("chev-r")}</button>`;
     return html`<article class="card sb-ocard" data-id=${o.id}>
-      <button class="sb-ocard-main" type="button" aria-label=${`訂單 ${o.id}，${v.label}，${nt(o.total)}`} @click=${() => open(o)}>
+      <button class="sb-ocard-main" type="button" @click=${() => open(o)}>
         <span class="row between g3 top">
           <span class="col g1"><span class="t-name num">${o.id}</span><span class="t-micro t-2">${md(o.at)}・${lineOf(o.line).name}・${o.lines.length} 樣${qty ? ` ${qty} 件` : ""}</span></span>
           ${StatusChip(o)}

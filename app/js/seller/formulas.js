@@ -45,7 +45,7 @@ export default function Formulas() {
       ...S().formulas.map((f) => {
         const r = applyFormula(f, { cost: sample });
         const used = S().sources.filter((x) => x.formulaId === f.id);
-        return html`<button class="card sl-fcard" type="button" aria-label=${`編輯公式 ${f.name}`} @click=${() => nav.push("formula", { id: f.id })}>
+        return html`<button class="card sl-fcard" type="button" @click=${() => nav.push("formula", { id: f.id })}>
           <span class="mono is-on">${icon(MODE_ICON[f.mode])}</span>
           <span class="col grow g1">
             <span class="row between g2"><span class="t-title clamp-1">${f.name}</span>${icon("chev-r", "ic-sm chev")}</span>

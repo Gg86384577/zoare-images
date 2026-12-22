@@ -59,7 +59,7 @@ export function TreeMap({ branches, summary, onBranch }) {
     </g>`);
   });
   return html`<figure class="tm glass fx-rise" aria-label="任務地圖">
-    ${svg`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="你交代的事和排程的事，各走到哪">
+    ${svg`<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="你交代的事和排程的事，各走到哪">
       ${parts}
       <g class="tm-you"><circle cx="30" cy="86" r="20" /><text x="30" y="91">你</text></g>
       <g class="tm-disp"><circle class="tm-halo" cx="114" cy="86" r="22" /><circle cx="114" cy="86" r="22" /><text x="114" y="91">調度</text></g>

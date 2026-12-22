@@ -27,7 +27,7 @@ export default function Me() {
     const money = credit.reduce((n, c) => n + c.amt, 0);
     const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
     const stat = (num, unit, label, off) => html`<span class="col sb-pass-stat ${off ? "is-off" : ""}"><span class="t-title num">${num}<span class="t-micro">${unit}</span></span><span class="t-micro">${label}</span></span>`;
-    return html`<button class="sb-pass is-${u.tier} ${u.tier === "vip" ? "" : "glass glass-float"} is-tint" type="button" aria-label=${`${u.name}，${t.name}。看會員方案`} @click=${() => nav.push("member")}>
+    return html`<button class="sb-pass is-${u.tier} ${u.tier === "vip" ? "" : "glass glass-float"} is-tint" type="button" @click=${() => nav.push("member")}>
       <span class="sb-pass-glow" aria-hidden="true"></span>
       <span class="row between g3"><img class="logo" src=${u.tier === "vip" ? LOGO_WHITE : LOGO_DARK} alt="ZOARÉ">
         <span class="badge ${u.tier === "vip" ? "badge-vip" : u.tier === "gen" ? "badge-action" : "badge-mute"}">${u.tier === "vip" ? icon("crown") : null}${t.name}</span></span>

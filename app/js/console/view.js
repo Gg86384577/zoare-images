@@ -37,9 +37,10 @@ export function LevelBadge(level) {
 }
 
 /** 模組的圓形代號（一個字），顏色照模組固定 */
-export function ModuleMono(moduleId, cls = "") {
+export function ModuleMono(moduleId, cls = "", { deco = false } = {}) {
   const m = getModule(moduleId);
-  return html`<span class="mono tone-${m?.tone || 1} ${cls}" title=${m?.name || ""}>${m?.mono || "?"}</span>`;
+  // deco＝旁邊已經寫了模組名字，這個字只是裝飾，旁白不用再唸一次
+  return html`<span class="mono tone-${m?.tone || 1} ${cls}" title=${m?.name || ""} aria-hidden=${deco ? "true" : null}>${m?.mono || "?"}</span>`;
 }
 
 /** 示範時間的文字：「14:32」 */
