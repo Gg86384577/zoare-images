@@ -49,6 +49,8 @@ data/catalog.json       示範商品（只有客人可以看的欄位）
 media/                  logo、商品縮圖 media/p/
 tools/                  重建示範資料的腳本（不會載進 app）
 tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
+                        *.test.mjs 是一條一條的規則；longrun／shoprun／mallrun 是「放著亂按幾百步」的壓力測試
+                        （固定亂數種子，錯了重跑會一模一樣），每一步都檢查錢和規矩有沒有破
 ```
 
 ## 設計語言「流光玻璃」
@@ -169,6 +171,7 @@ checkCart(line) → cartCheck 的結果      creditsUsable(amount)
 placeOrder({ line, pay: "bank" | "linepay", pickup, creditId?, note? }) → Order（不能下單會 throw Error，訊息就是給客人看的話）
 reportPayment(id, last5)   chooseShip(id, "first" | "together")   cancelOrder(id)   listOrders({ line?, status? })   getOrder(id)   groupText(group)
 seedSession() / startDemo() / stopDemo() / resetSession()        // boot.js 會處理；示範：回報後約 5 秒自動對帳成功，湊單進度會自己往前走
+// cancelOrder 只能取消「待付款」的單：用掉的購物金會還回來；這張單買的會員方案、素材包一起取消（等級回到原本的）
 ```
 
 `Order = { id（ZO／ZW／ZD 開頭）, line, at, status, times: { [status]: 時間 }, lines: [{ id, name, img, variant?, small?, qty, price, sub, pool? }], total, goods, discount, pay, pickup, note, paid5?, track?, ship?, tier, groups: [{ pool, label, pct, state: "wait" | "pool" | "po" | "arr" | "sh" | "direct", at? }] }`
@@ -188,6 +191,7 @@ applyFormula(formula, { cost, platform? }) → { price, cost, fee, profit, margi
 sourceOf(item)   formulaText(formula)   MODES   ROUNDS   DEFAULT_FORMULAS / DEFAULT_PLATFORMS / DEFAULT_SOURCES
 // copy.js
 postCopy({ item, price, deadlineText? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
+arriveText(item) → 給小賣家的客人看的交期（批發商品從「叫貨後」算，不從結單算；只有批發的角色商品會寫「正版」）
 // seller.js：seller.get() → { store: { name, lineId, intro, open }, formulas, sources, platforms, pickups, listings, plusOnes, deadlineText }
 setupStore({ name, lineId, intro, presetId?, platformIds? })   updateStore(patch)   setDeadline(text)   setPickup(id, patch)   resetSeller()   seedSeller()（示範商城）
 costOf(item)（小賣家的進貨價）   canList(item) → { ok, why? }   formulaFor(item)   preview(item, { formulaId?, platformId? })   getFormula(id)   getPlatform(id)   platformsOn()
@@ -225,6 +229,8 @@ confirmPlan(taskId) → { task } | { recurring }   discard(taskId)   dropStep(ta
 approve(taskId, stepId)   reject(taskId, stepId, why)   retry(taskId, stepId)   pause(taskId)   resume(taskId)   cancel(taskId)   bump(taskId, "P1".."P4")   reassign(taskId, stepId, moduleId)
 toggleModule(id)   toggleSkill(id)   editSkill(id, patch)   removeSkill(id)   restoreSkill(skill)   toggleRecurring(id)   removeRecurring(id)   setSettings(patch)   setPlaying(on)
 tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()       // boot.js 會處理。示範時間會快轉（1 秒＝30 秒），任務一站一站往前走
+// 固定排程：上一次還沒做完（例如還在等你同意），這次會先跳過並寫在動態裡，不會每天堆一件一樣的
+// 做完、取消的事只留最近 KEEP_FINISHED（24）件
 ```
 
 `desk` 每秒都會因為時間在走而通知一次；**只有 `rev` 變了才代表內容有變**。畫面請用 `console/view.js` 的 `follow(el, { onClock }, refresh)`，不要每秒整頁重畫。

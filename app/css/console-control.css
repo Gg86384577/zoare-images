@@ -1,0 +1,247 @@
+/* ZOARÉ 調度台 — 交代／排程／模組（「告訴它要做什麼」這一半）
+   目錄：共用（主視覺、調度員的光球、掃光、小標、要你同意、吸頂切換列）｜交代（對話、範例、分配方案、技能卡、輸入列、調整面板）
+        ｜排程（四象限、時間軸、固定排程）｜模組（哪一類最忙、模組卡）｜技能 */
+
+/* ============================================================ 共用 */
+
+.cc-hero { gap: var(--s3); padding-top: var(--s6); }
+.cc-hero .num { display: inline-block; min-width: 1ch; }
+
+/* 調度員的光球：漸層圓＋往外擴的光圈 */
+.cc-orb {
+  position: relative; width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+  display: grid; place-items: center;
+  color: var(--action-ink);
+  background: linear-gradient(135deg, var(--action), var(--action-2));
+  box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 32px 0 var(--action-glow);
+}
+.cc-orb::before, .cc-orb::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--action); opacity: 0;
+  animation: cc-halo calc(var(--t-hero) * 4) var(--ease-out) infinite;
+}
+.cc-orb::after { animation-delay: calc(var(--t-hero) * 2); }
+.cc-orb-sm { width: 40px; height: 40px; box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 20px 0 var(--action-glow); }
+.cc-orb-xs { width: 24px; height: 24px; box-shadow: none; }
+.cc-orb-sm::before, .cc-orb-sm::after, .cc-orb-xs::before, .cc-orb-xs::after { animation: none; }
+@keyframes cc-halo { from { transform: scale(1); opacity: .7; } to { transform: scale(1.9); opacity: 0; } }
+
+/* 掃光用的透明層（蓋在卡片上，「成了」的瞬間掃一道光） */
+.cc-glint, .cc-glint.glint { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.cc-glint.glint::after { background: linear-gradient(90deg, transparent, var(--glass-edge), transparent); }
+
+/* 卡片最上面的小標（分配方案、已存成技能） */
+.cc-kicker { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-badge); font-weight: 800; line-height: 1.2; letter-spacing: .08em; color: var(--action-text); }
+.cc-kicker.is-ok { color: var(--ok-ink); }
+
+/* 「要你同意」的小記號（跟樹狀圖同一個樣子） */
+.cc-gate { display: inline-flex; align-items: center; height: 20px; margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--need-soft); color: var(--need-ink); font-size: var(--fs-badge); font-weight: 800; line-height: 1; white-space: nowrap; vertical-align: 1px; }
+.cc-gate.is-off { background: var(--surface-3); color: var(--text-2); }
+.cc-gate.is-hot { background: var(--hot-soft); color: var(--hot-ink); }
+
+/* 吸在導覽列下面的分段切換；往下捲之後後面多一層霧面 */
+.cc-segbar { padding-top: var(--s3); padding-bottom: var(--s3); transition: background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
+.cc-segbar.is-stuck {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  box-shadow: 0 1px 0 var(--hairline);
+}
+.btn.cc-danger { align-self: flex-start; color: var(--hot-ink); }
+.cc-monos { display: inline-flex; align-items: center; gap: var(--s1); }
+
+/* ============================================================ 交代 */
+
+/* 畫面下緣的一片光：輸入列和分頁列浮在上面才像玻璃 */
+.cc-give::before {
+  content: ""; position: absolute; inset: auto 0 0 0; height: 420px; z-index: -1; pointer-events: none;
+  background: radial-gradient(80% 60% at 12% 100%, var(--aurora-1), transparent 70%), radial-gradient(70% 55% at 96% 100%, var(--aurora-3), transparent 70%);
+  -webkit-mask-image: linear-gradient(transparent, #000 70%);
+  mask-image: linear-gradient(transparent, #000 70%);
+}
+.has-tabbar .screen.cc-give.is-root .screen-scroll { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--s4) + var(--s3) + var(--cc-composer-h, 56px) + var(--s6)); }
+
+/* ---------- 歡迎與範例句 ---------- */
+.cc-exs { display: flex; flex-direction: column; overflow: hidden; }
+.cc-ex { position: relative; display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 64px; padding: var(--s3) var(--s5); text-align: left; color: var(--text-1); transition: background-color var(--t-fast); }
+.cc-ex + .cc-ex::before { content: ""; position: absolute; top: 0; left: calc(var(--s5) + 36px + var(--s4)); right: var(--s5); height: 1px; background: var(--hairline); }
+.cc-ex:active { background: var(--surface-2); }
+.cc-ex-ico { width: 36px; height: 36px; border-radius: var(--r-sm); flex-shrink: 0; display: grid; place-items: center; background: var(--surface-3); color: var(--text-1); }
+.cc-ex-ico.is-hot { background: var(--hot-soft); color: var(--hot-ink); }
+.cc-ex-ico.is-need { background: var(--need-soft); color: var(--need-ink); }
+.cc-ex-ico.is-pre { background: var(--pre-soft); color: var(--pre-ink); }
+.cc-ex-ico.is-ok { background: var(--ok-soft); color: var(--ok-ink); }
+.cc-ex-ico.is-action { background: var(--action-soft); color: var(--action-text); }
+.cc-ex-go { color: var(--text-2); transition: transform var(--t-slow) var(--ease-spring); }
+.cc-ex:active .cc-ex-go { transform: translate(2px, -2px); }
+.sheet .cc-exs { margin: 0 calc(var(--s5) * -1); }
+
+/* ---------- 對話 ---------- */
+.cc-chat { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; padding: var(--s4) var(--s6) 0; }
+.cc-stamp { align-self: center; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); }
+.cc-huh { display: flex; flex-direction: column; gap: var(--s3); }
+
+/* 調度員在想 */
+.cc-think { display: flex; flex-direction: column; gap: var(--s4); min-width: 230px; }
+.cc-think-route { display: flex; align-items: center; gap: var(--s2); }
+.cc-think-route i { width: 30px; height: 30px; border-radius: 50%; animation-delay: calc(var(--t-fast) * 1); }
+.cc-think-route i:nth-of-type(2) { animation-delay: calc(var(--t-fast) * 2); }
+.cc-think-route i:nth-of-type(3) { animation-delay: calc(var(--t-fast) * 3); }
+.cc-think-route b { width: 28px; height: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
+.cc-think-line { width: 72%; height: 10px; border-radius: var(--r-pill); }
+
+/* ---------- 分配方案 ---------- */
+.cc-plan { position: relative; display: flex; flex-direction: column; gap: var(--s5); padding: var(--s5); border-radius: var(--r-2xl); }
+.cc-plan-head { display: flex; flex-direction: column; gap: var(--s2); }
+.cc-plan-route { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+
+/* 路線：圓點用模組自己的顏色，下面寫模組名；要你同意的那一站外面多一圈 */
+.cc-route { padding: var(--s1) var(--s2) calc(var(--fs-badge) * 1.2 + var(--s3)); }
+.cc-route .station { background: var(--tone, var(--surface-3)); color: var(--ink); box-shadow: none; }
+.cc-route .station::after {
+  content: attr(data-name); position: absolute; top: calc(100% + var(--s2)); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: var(--fs-badge); font-weight: 700; line-height: 1.2; color: var(--text-2);
+}
+.cc-route .station.is-gated { outline: 2px solid var(--need); outline-offset: 2px; }
+.cc-route .station.is-gated::after { color: var(--need-ink); }
+.cc-route .station.cc-more { background: var(--surface-3); color: var(--text-1); }
+.cc-route.tv-stations .station-link { max-width: 64px; }
+.cc-route .station-link::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--action), transparent); animation: flow-x calc(var(--t-hero) * 2.5) linear infinite; }
+
+.cc-steps { display: flex; flex-direction: column; gap: var(--s4); }
+.cc-step { display: flex; align-items: flex-start; gap: var(--s4); }
+.cc-step-n { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--surface-3); font-size: var(--fs-micro); font-weight: 800; line-height: 1; color: var(--text-1); }
+.cc-note { display: inline-flex; align-items: center; gap: var(--s1); color: var(--action-text); }
+
+.cc-eta { display: flex; align-items: center; gap: var(--s4); padding: var(--s4); border-radius: var(--r-lg); background: var(--action-soft); }
+.cc-eta-ico { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--action-soft); color: var(--action-text); }
+.cc-eta.is-late { background: var(--hot-soft); }
+.cc-eta.is-late .cc-eta-ico { background: transparent; color: var(--hot-ink); }
+.cc-eta.is-need { background: var(--need-soft); }
+.cc-eta.is-need .cc-eta-ico { background: transparent; color: var(--need-ink); }
+
+.cc-applied { display: flex; flex-direction: column; gap: var(--s1); }
+.cc-skill-chip { max-width: 100%; min-width: 0; }
+.cc-skill-chip > span { min-width: 0; }
+
+.cc-why > summary { min-height: var(--tap); font-size: var(--fs-name); }
+.cc-why-list { display: flex; flex-direction: column; gap: var(--s2); }
+.cc-why-list li { position: relative; padding-left: var(--s5); }
+.cc-why-list li::before { content: ""; position: absolute; left: var(--s1); top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--action); }
+
+.cc-actions { display: flex; align-items: center; gap: var(--s3); }
+.cc-actions .btn { padding: 0 var(--s5); }
+.cc-actions .btn-plain { padding: 0 var(--s3); }
+.btn.cc-no { color: var(--text-2); }
+
+.cc-unsure { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-xl); }
+
+/* 方案處理完縮成的一列 */
+.cc-settled.card { position: relative; display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 64px; padding: var(--s4) var(--s5); border-radius: var(--r-xl); text-align: left; color: var(--text-1); }
+.cc-settled.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
+.cc-settled-ico { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--ok); color: var(--ink); }
+.cc-settled.is-off .cc-settled-ico { background: var(--surface-3); color: var(--text-2); }
+.cc-settled-go { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); }
+
+/* ---------- 技能卡（已存成技能） ---------- */
+.cc-skill { position: relative; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+.cc-skill.is-off h3, .cc-skill.is-off dd { color: var(--text-2); }
+.cc-kv { display: flex; flex-direction: column; border-radius: var(--r-lg); background: var(--surface-2); }
+.cc-kv > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: var(--s4); min-height: var(--tap); padding: var(--s3) var(--s4); }
+.cc-kv > div + div { box-shadow: inset 0 1px 0 var(--hairline); }
+.cc-kv dt { font-size: var(--fs-caption); line-height: 1.45; color: var(--text-2); }
+.cc-kv dd { min-width: 0; font-size: var(--fs-name); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+/* 剛存好的那一下：光球彈出來、三顆小星星往外飛 */
+.cc-spark i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--action); opacity: 0; }
+.cc-spark i:nth-of-type(1) { --dx: -26px; --dy: -20px; }
+.cc-spark i:nth-of-type(2) { --dx: 28px; --dy: -14px; background: var(--action-2); }
+.cc-spark i:nth-of-type(3) { --dx: 6px; --dy: 30px; background: var(--need); }
+.is-fresh .cc-spark { animation: fx-pop var(--t-slow) var(--ease-spring) var(--t-fast) backwards; }
+.is-fresh .cc-spark i { animation: cc-spark var(--t-hero) var(--ease-out) var(--t-slow) both; }
+.is-fresh .cc-spark::before { animation: cc-halo var(--t-hero) var(--ease-out) var(--t-base) 1 both; }
+@keyframes cc-spark { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.1); } }
+
+/* ---------- 輸入列（浮在分頁列上面的玻璃膠囊） ---------- */
+.cc-composer {
+  position: absolute; z-index: 12;
+  left: var(--s5); right: var(--s5);
+  bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--s4) + var(--s3));
+  display: flex; align-items: flex-end; gap: var(--s1);
+  padding: var(--s2);
+  border-radius: var(--r-2xl);
+  transition: box-shadow var(--t-base) var(--ease-out);
+}
+.cc-composer:focus-within { box-shadow: inset 0 0 0 2px var(--action), 0 0 0 4px var(--action-soft), var(--shadow-float); }
+.cc-say {
+  flex: 1; min-width: 0; height: var(--tap); max-height: 124px;
+  padding: calc((var(--tap) - 1.4em) / 2) var(--s2);
+  border: 0; background: transparent; resize: none; outline: none;
+  font-size: var(--fs-title); line-height: 1.4; color: var(--text-1);
+  scrollbar-width: none;
+}
+.cc-say::-webkit-scrollbar { display: none; }
+.cc-say::placeholder { color: var(--text-2); }
+.btn.cc-send { width: var(--tap); padding: 0; flex-shrink: 0; border-radius: 50%; }
+.btn.cc-send .ic { width: 22px; height: 22px; stroke-width: 2.2; }
+
+/* ---------- 調整面板、挑模組面板 ---------- */
+.cc-adj-steps { display: flex; flex-direction: column; }
+.cc-adj-step { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s2) 0; }
+.cc-adj-step + .cc-adj-step { box-shadow: inset 0 1px 0 var(--hairline); }
+.cc-adj-step.is-off .mono { opacity: .4; filter: grayscale(1); }
+.cc-adj-step.is-off .t-name { color: var(--text-2); text-decoration: line-through; }
+.cc-adj-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--s3); }
+.cc-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.cc-pick-btn {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s1);
+  min-width: 0; min-height: var(--tap); padding: var(--s4) var(--s2);
+  border-radius: var(--r-lg); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--text-1); text-align: center;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.cc-pick-btn:active { transform: scale(.96); }
+.cc-pick-btn[disabled] { opacity: .4; pointer-events: none; }
+.cc-pick-btn > .t-micro { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* ============================================================ 模組 */
+
+/* 哪一類最忙 */
+.cc-lanes { display: flex; flex-direction: column; padding: var(--s2) 0; overflow: hidden; }
+.cc-lane-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: var(--s4); width: 100%; min-height: var(--tap); padding: 0 var(--s5); text-align: left; color: var(--text-1); }
+.cc-lane-row:active { background: var(--surface-2); }
+.cc-lane-n { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--s2); min-width: 44px; color: var(--text-2); }
+.cc-lane-n b { font-size: var(--fs-body); font-weight: 800; color: var(--text-1); }
+
+/* 模組卡：左上代表字、右上開關、下面名字和狀態 */
+.cc-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+.cc-mod { position: relative; border-radius: var(--r-xl); transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
+.cc-mod-main { display: flex; flex-direction: column; gap: var(--s1); width: 100%; height: 100%; padding: var(--s4); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-mod-main:active { transform: scale(.97); }
+.cc-mod-top { display: flex; align-items: center; min-height: var(--tap); margin-bottom: var(--s1); }
+.cc-mod-switch { position: absolute; top: var(--s4); right: var(--s4); }
+.cc-mod-st { display: flex; align-items: center; gap: var(--s2); min-height: 22px; color: var(--text-2); }
+.cc-mod.is-busy { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--action-soft), 0 14px 34px -18px var(--action-glow); }
+.cc-mod.is-busy .cc-mod-st { color: var(--action-text); }
+.cc-mod.is-need { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--need-soft), var(--shadow-card); }
+.cc-mod.is-need .cc-mod-st { color: var(--need-ink); }
+.cc-mod.is-stuck .cc-mod-st { color: var(--hot-ink); }
+.cc-mod.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
+.cc-mod.is-off .mono { opacity: .4; filter: grayscale(1); }
+.cc-mod.is-off .t-name { color: var(--text-2); }
+
+/* ============================================================ 技能 */
+
+.cc-hint { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s5); border-radius: var(--r-2xl); }
+.cc-say-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); text-align: left; font-size: var(--fs-name); font-weight: 600; line-height: 1.4; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-say-row:active { transform: scale(.98); }
+.cc-say-go { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); }
+.cc-skills { display: flex; flex-direction: column; gap: var(--s4); }
+.cc-sk { position: relative; border-radius: var(--r-xl); transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
+.cc-sk-main { display: flex; flex-direction: column; gap: var(--s2); width: 100%; padding: var(--s4) var(--s5); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-sk-main:active { transform: scale(.98); }
+.cc-sk-main > :first-child { min-height: 28px; padding-right: calc(52px + var(--s3)); }
+.cc-sk-switch { position: absolute; top: var(--s2); right: var(--s5); }
+.cc-sk.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
+.cc-sk.is-off .t-name { color: var(--text-2); }
+.cc-arrow { display: inline-block; vertical-align: -2px; margin: 0 var(--s1); color: var(--action-text); }
+.cc-undo { align-items: center; margin-bottom: var(--s4); }

@@ -197,8 +197,8 @@ export function editPlatform(id, onDone) {
   const example = () => {
     const r = applyFormula({ mode: "plus", value: 0, round: "none" }, { cost: 500, platform: { ...p, ...d } });
     ex.textContent = d.feePct || d.feeFix
-      ? `想實拿 NT$500 的話，在${p.name}要賣 ${nt(r.price)}（平台收走 ${nt(r.fee)}）。套公式時會自動幫你補上。`
-      : `${p.name}不收手續費，售價就是公式算出來的價格。`;
+      ? `想實拿 ${nt(500)} 的話，在「${p.name}」要賣 ${nt(r.price)}（平台收走 ${nt(r.fee)}）。套公式時會自動幫你補上。`
+      : `「${p.name}」不收手續費，售價就是公式算出來的價格。`;
   };
   const s = openSheet({
     title: `${p.name}的手續費`,

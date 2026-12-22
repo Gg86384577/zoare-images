@@ -45,16 +45,15 @@ a { color: inherit; text-decoration: none; }
   color: var(--text-1);
   transition: background-color var(--t-slow) var(--ease-out), color var(--t-slow) var(--ease-out);
 }
-/* 電腦上看：置中成手機大小，旁邊留白 */
-@media (min-width: 560px) and (min-height: 620px) {
+/* 寬的畫面（電腦、平板、手機橫放）：維持手機的寬度置中，不把版面拉寬 */
+@media (min-width: 560px) {
   #stage { background: radial-gradient(120% 90% at 20% 0%, #dfe5ff, transparent 60%), radial-gradient(110% 80% at 100% 20%, #f3dcff, transparent 55%), #eceef6; }
   #stage.is-dark { background: radial-gradient(120% 90% at 20% 0%, #1a1f4d, transparent 60%), #05060b; }
-  .device {
-    width: 390px;
-    height: min(844px, calc(100% - 32px));
-    border-radius: 44px;
-    box-shadow: 0 0 0 1px rgba(18, 19, 28, .08), 0 40px 80px -30px rgba(24, 28, 60, .45);
-  }
+  .device { width: 390px; box-shadow: 0 0 0 1px rgba(18, 19, 28, .08), 0 40px 80px -30px rgba(24, 28, 60, .45); }
+}
+/* 夠高的時候再加上手機的外框圓角，上下留一點空 */
+@media (min-width: 560px) and (min-height: 620px) {
+  .device { height: min(844px, calc(100% - 32px)); border-radius: 44px; }
 }
 
 /* ---------- 背景的光：四團慢慢漂的色塊，往下淡出 ---------- */
