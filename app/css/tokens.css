@@ -1,0 +1,219 @@
+/* ZOARÉ app — 設計變數（全新設計，不沿用舊商城的粉彩珊瑚色與黑金）
+   設計語言「流光玻璃」：
+   1. 最底層是一片會慢慢流動的光（.aurora）。
+   2. 內容放在霧面玻璃片上：上緣有一道亮邊、下面是很淡的彩色陰影。
+   3. 導覽列、分頁列、主要按鈕是比較厚的玻璃膠囊，浮在內容上面。
+   兩個主題：.theme-light（客人的 app、客人自己的商城）／.theme-dark（老闆的調度台）。
+   客人版主色有四套可以換：data-accent="iris | berry | jade | ink"，換主色只改這一個檔案。
+   對比都實際算過（WCAG）：內文 ≥ 4.5:1，大字與圖示 ≥ 3:1，數值寫在各變數旁邊。 */
+
+:root {
+  /* ---------- 字 ---------- */
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --num: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif; /* 價格與數字：圓體數字 */
+  --serif: "New York", ui-serif, Georgia, "Songti TC", serif;
+  --fs-display: 32px;        /* 首頁問候、調度台大數字 */
+  --fs-price-xl: 30px;       /* 商品頁主價格 */
+  --fs-h1: 26px;
+  --fs-heading: 21px;        /* 區塊標題 */
+  --fs-price: 19px;          /* 卡片價格：卡片上最大最粗 */
+  --fs-title: 17px;
+  --fs-body: 15px;
+  --fs-name: 14px;           /* 卡片品名 */
+  --fs-caption: 13px;
+  --fs-micro: 12px;
+  --fs-badge: 11px;
+
+  /* ---------- 間距 ---------- */
+  --s1: 4px;
+  --s2: 6px;
+  --s3: 8px;
+  --s4: 12px;
+  --s5: 16px;
+  --s6: 20px;                /* 畫面左右留白 */
+  --s7: 24px;
+  --s8: 32px;
+
+  /* ---------- 圓角（連續大圓角） ---------- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 22px;              /* 卡片 */
+  --r-2xl: 28px;             /* 大卡、主視覺 */
+  --r-sheet: 32px;           /* 底部面板上緣 */
+  --r-pill: 999px;
+
+  /* ---------- 尺寸 ---------- */
+  --tap: 44px;               /* 可以點的東西至少這麼高 */
+  --navbar-h: 48px;
+  --tabbar-h: 64px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+
+  /* ---------- 動態 ---------- */
+  --t-fast: 160ms;
+  --t-base: 260ms;
+  --t-slow: 420ms;
+  --t-hero: 720ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --ease-spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.067 22.5%, 1.09 26%, 1.089 30.1%, 1.014 46.5%, .995 56.4%, 1);
+
+  /* ---------- 固定色（跟主題無關） ---------- */
+  --ink: #12131c;            /* 最深的字。白底 18.6:1 */
+  --white: #ffffff;
+  --line-green: #06c755;     /* 只給 LINE 相關動作。上面的字用 --ink（8.2:1），不用白字 */
+}
+
+/* ============ 淺色主題：客人的 app、客人自己的商城 ============ */
+.theme-light {
+  color-scheme: light;
+  --surface-0: #f5f6fb;      /* 畫面底：冷調瓷白 */
+  --surface-1: #ffffff;      /* 卡片 */
+  --surface-2: #eef0f8;      /* 淡底：輸入框、提示列 */
+  --surface-3: #e3e6f2;
+  --text-1: var(--ink);
+  --text-2: #646a80;         /* 次要字。白底 5.36:1、畫面底 4.97:1 */
+  --hairline: rgba(18, 19, 28, .08);
+  --hairline-strong: rgba(18, 19, 28, .16);
+
+  /* 主色（預設：流光藍） */
+  --action: #3d5afe;         /* 白字在上面 5.13:1 */
+  --action-2: #5b3df5;       /* 漸層另一端。白字 6.12:1 */
+  --action-press: #2e45d8;
+  --action-ink: #ffffff;
+  --action-text: #2e45d8;    /* 主色當字用：白底 7.09:1、淡底 6.04:1 */
+  --action-soft: #e8ecff;
+  --action-glow: rgba(61, 90, 254, .32);
+  --aurora-1: #c3ceff;
+  --aurora-2: #ebcfff;
+  --aurora-3: #bff0e5;
+  --aurora-4: #ffe3c4;
+
+  /* 狀態：淡底＋深字的小膠囊（每組都 ≥ 5.4:1），實心色給圓點與進度條 */
+  --ok: #0e9f6e;         --ok-ink: #06664f;    --ok-soft: #ddf5ee;     /* 現貨、完成 6.08:1 */
+  --pre: #7c5cfa;        --pre-ink: #5b3fc4;   --pre-soft: #ede8ff;    /* 預購、排隊 5.95:1 */
+  --need: #f59e0b;       --need-ink: #8a4b00;  --need-soft: #fff0d1;   /* 等你處理 6.03:1 */
+  --hot: #d7263d;        --hot-ink: #b4232f;   --hot-soft: #ffe5e7;    /* 倒數、卡住 5.47:1；白字在 --hot 上 4.96:1 */
+  --wait: var(--pre);
+  --warn: var(--hot);
+  --on-status: #ffffff;
+  --vip-bg: linear-gradient(135deg, #1b1d2b, #3a3f66);
+  --vip-ink: #ffe9b0;
+
+  /* 商品圖後面的淡色底，輪流用 */
+  --tone-1: #eef1ff;
+  --tone-2: #fdeff5;
+  --tone-3: #e9f8f2;
+  --tone-4: #fff4e3;
+  --tone-5: #eaf4ff;
+
+  /* 玻璃 */
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, .82), rgba(255, 255, 255, .64));
+  --glass-fill-strong: linear-gradient(180deg, rgba(255, 255, 255, .94), rgba(255, 255, 255, .86));
+  --glass-bar: linear-gradient(180deg, rgba(255, 255, 255, .88), rgba(255, 255, 255, .78));   /* 分頁列：下面捲過深色的圖，字也要看得清楚 */
+  --tab-ink: #4a4f63;        /* 分頁列沒選到的字。最壞情況（下面全黑）也有 4.6:1 */
+  --glass-bg: rgba(255, 255, 255, .74);
+  --glass-bg-strong: rgba(255, 255, 255, .92);
+  --glass-edge: rgba(255, 255, 255, .95);       /* 上緣亮邊 */
+  --glass-rim: rgba(255, 255, 255, .6);         /* 內圈細邊 */
+  --glass-line: rgba(18, 19, 28, .06);          /* 外圈極淡的界線 */
+  --glass-blur: 22px;
+  --glass-sat: 180%;
+  --shadow-card: 0 1px 2px rgba(24, 28, 60, .04), 0 8px 24px -10px rgba(40, 50, 120, .14);
+  --shadow-float: 0 2px 6px rgba(24, 28, 60, .06), 0 18px 40px -14px rgba(40, 50, 120, .28);
+  --scrim: rgba(18, 19, 28, .38);
+}
+.theme-light[data-accent="berry"] {             /* 莓果粉 */
+  --action: #d6336c;         /* 白字 4.62:1 */
+  --action-2: #b5309a;       /* 白字 5.45:1 */
+  --action-press: #b02458;
+  --action-text: #b02458;    /* 淡底 5.57:1 */
+  --action-soft: #ffe8f0;
+  --action-glow: rgba(214, 51, 108, .3);
+  --aurora-1: #ffc7da;
+  --aurora-2: #e2d1ff;
+  --aurora-3: #ffd9c2;
+  --aurora-4: #cfe6ff;
+}
+.theme-light[data-accent="jade"] {              /* 玉石綠 */
+  --action: #087f65;         /* 白字 4.96:1 */
+  --action-2: #0b6e8a;       /* 白字 5.81:1 */
+  --action-press: #06664f;
+  --action-text: #06664f;    /* 淡底 6.08:1 */
+  --action-soft: #ddf5ee;
+  --action-glow: rgba(8, 127, 101, .3);
+  --aurora-1: #bdefdd;
+  --aurora-2: #c4e6ff;
+  --aurora-3: #f1f0bf;
+  --aurora-4: #e3d6ff;
+}
+.theme-light[data-accent="ink"] {               /* 墨黑 */
+  --action: #12131c;
+  --action-2: #2b2e45;
+  --action-press: #000000;
+  --action-text: #12131c;
+  --action-soft: #e9eaf2;
+  --action-glow: rgba(18, 19, 28, .26);
+  --aurora-1: #d6dbea;
+  --aurora-2: #e8dff2;
+  --aurora-3: #d6ebee;
+  --aurora-4: #f1ead9;
+}
+
+/* ============ 深色主題：老闆的調度台 ============ */
+.theme-dark {
+  color-scheme: dark;
+  --surface-0: #07080f;      /* 畫面底：帶一點藍的近黑 */
+  --surface-1: #121420;
+  --surface-2: rgba(255, 255, 255, .06);
+  --surface-3: rgba(255, 255, 255, .1);
+  --text-1: #f3f5ff;         /* 畫面底上 18:1 */
+  --text-2: #a4abc4;         /* 畫面底上 8.7:1、玻璃片上 7.5:1 */
+  --hairline: rgba(255, 255, 255, .1);
+  --hairline-strong: rgba(255, 255, 255, .2);
+
+  --action: #6ee7f9;         /* 青：上面的字用 --ink（12.8:1） */
+  --action-2: #a78bfa;       /* 紫：上面的字用 --ink（6.8:1） */
+  --action-press: #4fd4ea;
+  --action-ink: var(--ink);
+  --action-text: #8beeff;    /* 主色當字用：畫面底上 14:1 */
+  --action-soft: rgba(110, 231, 249, .14);
+  --action-glow: rgba(110, 231, 249, .4);
+  --aurora-1: rgba(76, 91, 255, .5);
+  --aurora-2: rgba(34, 211, 238, .28);
+  --aurora-3: rgba(217, 70, 239, .22);
+  --aurora-4: rgba(110, 231, 249, .12);
+
+  --ok: #4ade80;         --ok-ink: #86efac;    --ok-soft: #10291d;
+  --pre: #a78bfa;        --pre-ink: #c4b5fd;   --pre-soft: #231c42;
+  --need: #fbbf24;       --need-ink: #fcd34d;  --need-soft: #33270b;
+  --hot: #fb7185;        --hot-ink: #fda4af;   --hot-soft: #3a1620;
+  --wait: #7f88a6;
+  --warn: var(--hot);
+  --on-status: var(--ink);
+  --vip-bg: linear-gradient(135deg, #f8e7b5, #e8c773);
+  --vip-ink: var(--ink);
+
+  --tone-1: #eef1ff;
+  --tone-2: #fdeff5;
+  --tone-3: #e9f8f2;
+  --tone-4: #fff4e3;
+  --tone-5: #eaf4ff;
+
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .05));
+  --glass-fill-strong: linear-gradient(180deg, rgba(30, 33, 52, .92), rgba(18, 20, 32, .92));
+  --glass-bar: linear-gradient(180deg, rgba(34, 38, 60, .8), rgba(20, 22, 36, .8));
+  --tab-ink: #cfd4e6;        /* 最壞情況（下面全白）也有 5.5:1 */
+  --glass-bg: rgba(24, 27, 42, .7);
+  --glass-bg-strong: rgba(16, 18, 30, .92);
+  --glass-edge: rgba(255, 255, 255, .22);
+  --glass-rim: rgba(255, 255, 255, .08);
+  --glass-line: rgba(0, 0, 0, .4);
+  --glass-blur: 26px;
+  --glass-sat: 170%;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 28px -14px rgba(0, 0, 0, .7);
+  --shadow-float: 0 2px 8px rgba(0, 0, 0, .4), 0 22px 48px -16px rgba(0, 0, 0, .8);
+  --scrim: rgba(3, 4, 10, .66);
+}

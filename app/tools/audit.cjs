@@ -1,0 +1,289 @@
+// ZOARÉ app — 畫面檢查工具（用量的，不用猜的）
+// 打開真正的畫面，量：文字對比、可點的東西有沒有 44px、有沒有左右捲、主要按鈕是不是只有一顆、
+// 商品卡上價格是不是最大最粗、一個區塊幾種字級、圖有沒有破、有沒有出現不能給客人看的字。
+//
+// 用法（先把 app 用任何靜態伺服器跑在 8787）：
+//   node app/tools/audit.cjs --all=shop            客人版每個畫面走一遍
+//   node app/tools/audit.cjs --all=seller          我的商城
+//   node app/tools/audit.cjs --all=console         調度台
+//   node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
+//   node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740
+//   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787
+// 對比是從截圖的實際像素量的（玻璃、漸層、底圖都算得到）：一般字要 4.5:1，大字（24px 以上，或 18.66px 以上的粗體）要 3:1。
+
+const { chromium } = require("playwright");
+const fs = require("fs");
+const path = require("path");
+
+const opt = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)(?:=(.*))?$/s.exec(a); return m ? [m[1], m[2] ?? true] : [a, true]; }));
+const PORT = opt.port || 8787;
+const W = +(opt.w || 390), H = +(opt.h || 844);
+
+// 每個畫面要帶什麼參數（要用到資料的，就在畫面裡現查）
+const ROUTES = {
+  shop: [
+    { tab: "home" }, { tab: "home", js: "S.setLine('daigou')", name: "home-代購" }, { tab: "home", js: "S.setLine('women')", name: "home-女裝" },
+    { tab: "browse", js: "S.setLine('jp')" },
+    { route: "product", params: "({ id: C.listItems({ line: 'jp' }).find((i) => i.small)?.id || 'p001' })" },
+    { route: "product", params: "({ id: C.clearance()[0].id })", name: "product-跳樓大拍賣" },
+    { route: "dproduct", params: "({ id: 'd01' })" }, { route: "dproduct", params: "({ id: 'd02' })", name: "dproduct-自己買" }, { route: "dproduct", params: "({ id: 'd04' })", name: "dproduct-還沒開放" },
+    { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => !i.quote).id })" },
+    { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => i.quote).id })", name: "wproduct-私訊報價" },
+    { route: "pools" }, { route: "help" },
+    { tab: "cart", name: "cart-空的", js: "S.cartClear()" },
+    { tab: "cart", js: "S.setLine('jp'); S.cartClear(); for (const i of C.listItems({ line: 'jp' }).filter((x) => !x.clr).slice(0, 3)) S.cartAdd(i.id, i.unit)" },
+    { route: "checkout", params: "({ line: 'jp' })", js: "S.setTier('vip'); S.cartClear(); for (const i of C.listItems({ line: 'jp' }).filter((x) => !x.clr).slice(0, 3)) S.cartAdd(i.id, i.unit)" },
+    { route: "paid", params: "({ id: S.listOrders({ status: '待付款' })[0].id })" },
+    { route: "orders" },
+    { route: "order", params: "({ id: S.listOrders({ status: '已到貨' })[0].id })" },
+    { route: "order", params: "({ id: S.listOrders({ status: '已付款' })[0].id })", name: "order-湊單中" },
+    { tab: "me" }, { route: "member" },
+  ],
+  seller: [
+    { tab: "mall", name: "mall-還沒開店", js: "M.resetSeller()" },
+    { tab: "mall", js: "M.seedSeller()" },
+    { route: "library" }, { route: "formulas" },
+    { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },
+    { route: "listing", params: "({ id: M.seller.get().listings[0].id })" },
+    { route: "storefront" }, { route: "plusone" }, { route: "mallset" },
+  ],
+  console: [
+    { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "modules" },
+    { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
+    { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
+  ],
+};
+const APP_OF = { shop: "shop", seller: "shop", console: "console" };
+
+/* ------------------------------------------------------------------ 在畫面裡跑的量測 */
+async function measure({ shot, mode, vw, vh }) {
+  const img = new Image();
+  img.src = "data:image/png;base64," + shot;
+  await img.decode();
+  const cv = document.createElement("canvas");
+  cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+
+  const lum = ([r, g2, b]) => { const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g2) + 0.0722 * f(b); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const parse = (c) => { const m = c.match(/[\d.]+/g) || [0, 0, 0, 1]; return [+m[0], +m[1], +m[2], m[3] == null ? 1 : +m[3]]; };
+  const hex = (c) => "#" + c.slice(0, 3).map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+  const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const label = (el) => (el.getAttribute("aria-label") || el.innerText || el.value || el.className || el.tagName).toString().trim().replace(/\s+/g, " ").slice(0, 28);
+  const where = (el) => el.tagName.toLowerCase() + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".") : "");
+
+  /** 這一塊區域最主要的底色（跟文字顏色太像的不算） */
+  function bgOf(rect, fg) {
+    const x = Math.max(0, Math.floor(rect.left) - 2), y = Math.max(0, Math.floor(rect.top) - 2);
+    const w = Math.min(cv.width - x, Math.ceil(rect.width) + 4), h = Math.min(cv.height - y, Math.ceil(rect.height) + 4);
+    if (w <= 1 || h <= 1) return null;
+    const d = g.getImageData(x, y, w, h).data;
+    const buckets = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+      const b = buckets.get(k) || [0, 0, 0, 0];
+      b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3] += 1;
+      buckets.set(k, b);
+    }
+    const sorted = [...buckets.values()].sort((a, b) => b[3] - a[3]).map((b) => [b[0] / b[3], b[1] / b[3], b[2] / b[3], b[3]]);
+    return sorted.find((b) => dist(b, fg) > 60) || sorted[0];
+  }
+
+  const root = document.getElementById("device");
+  const screen = root.querySelector(".stack > .screen:last-child") || root;
+  const scopes = [screen, root.querySelector(":scope > .tabbar"), ...document.querySelectorAll(".sheet, .toast")].filter(Boolean);
+  const inView = (r) => r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
+  const shown = (el) => {
+    let o = 1;
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.display === "none" || cs.visibility === "hidden") return false;
+      o *= +cs.opacity;
+    }
+    return o > 0.95;
+  };
+  const out = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], checked: 0 };
+  // 浮在內容上面的玻璃列：被它們壓到的字是模糊的，不量（捲開之後會量到）
+  const bars = [...root.querySelectorAll(".navbar, .tabbar, .screen-cta, .sticky-bar, .cta-bar")].filter((b) => shown(b)).map((b) => [b, b.getBoundingClientRect()]);
+  const underBar = (el, r) => bars.some(([b, br]) => !b.contains(el) && br.width > 0 && r.bottom > br.top && r.top < br.bottom && r.right > br.left && r.left < br.right);
+
+  // 1. 文字對比
+  const seen = new Set();
+  for (const scope of scopes) {
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const text = node.data.trim();
+      const el = node.parentElement;
+      if (!text || !el || seen.has(node) || el.closest("svg, [aria-hidden='true'], :disabled, [aria-disabled='true'], .is-disabled")) continue;
+      seen.add(node);
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (!inView(rect) || rect.top < 0 || rect.bottom > vh || !shown(el) || underBar(el, rect)) continue;
+      const hit = document.elementFromPoint(Math.min(vw - 1, rect.left + rect.width / 2), rect.top + rect.height / 2);
+      if (!hit || !(hit === el || el.contains(hit) || hit.contains(el))) continue;      // 被別的東西蓋住的不量
+      const cs = getComputedStyle(el);
+      const fgRaw = parse(cs.color);
+      if (fgRaw[3] === 0 || /text/.test(cs.webkitBackgroundClip || cs.backgroundClip || "")) continue;   // 漸層字另外看
+      const bg = bgOf(rect, fgRaw);
+      if (!bg) continue;
+      const fg = fgRaw[3] < 1 ? fgRaw.slice(0, 3).map((c, i) => c * fgRaw[3] + bg[i] * (1 - fgRaw[3])) : fgRaw;
+      const size = parseFloat(cs.fontSize), weight = +cs.fontWeight || 400;
+      const big = size >= 24 || (size >= 18.66 && weight >= 700);
+      const need = big ? 3 : 4.5;
+      const r = ratio(fg, bg);
+      out.checked += 1;
+      if (r < need - 0.05) out.contrast.push({ text: text.slice(0, 24), ratio: +r.toFixed(2), need, fg: hex(fg), bg: hex(bg), size, weight, el: where(el) });
+    }
+  }
+
+  // 2. 可以點的東西至少 44px
+  for (const scope of scopes) {
+    for (const el of scope.querySelectorAll("button, a[href], [role='button'], input:not([type='hidden']), select, textarea, summary")) {
+      if (el.disabled || !shown(el)) continue;
+      const target = /^(checkbox|radio)$/.test(el.type || "") ? el.closest("label") || el : el;
+      const r = target.getBoundingClientRect();
+      if (!inView(r)) continue;
+      if (r.height < 43.5 || r.width < 43.5) out.tap.push({ what: label(el), w: Math.round(r.width), h: Math.round(r.height), el: where(el) });
+    }
+  }
+
+  // 3. 不能左右捲、不能超出畫面
+  const sc = screen.scrollEl || screen.querySelector(".screen-scroll");
+  if (sc && sc.scrollWidth - sc.clientWidth > 1) out.overflow.push({ what: "整個畫面可以左右捲", by: sc.scrollWidth - sc.clientWidth });
+  for (const el of screen.querySelectorAll("*")) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2 || r.right <= vw + 1 || r.top > vh || r.bottom < 0) continue;
+    let clipped = false;
+    for (let n = el.parentElement; n && n !== screen; n = n.parentElement) { const ox = getComputedStyle(n).overflowX; if (ox !== "visible") { clipped = true; break; } }
+    if (!clipped && shown(el)) out.overflow.push({ what: label(el), right: Math.round(r.right), el: where(el) });
+  }
+  out.overflow = out.overflow.slice(0, 8);
+
+  // 4. 主要按鈕只能有一顆（面板打開時看面板）
+  const sheet = [...document.querySelectorAll(".sheet")].pop();
+  out.primary = [...(sheet || screen).querySelectorAll(".btn-primary")].filter((b) => shown(b) && b.getBoundingClientRect().width > 0).length;
+
+  // 5. 商品卡：價格最大最粗
+  for (const card of screen.querySelectorAll(".pcard")) {
+    const price = card.querySelector(".pcard-price");
+    if (!price || !shown(card)) continue;
+    const ps = getComputedStyle(price), size = parseFloat(ps.fontSize), weight = +ps.fontWeight;
+    for (const el of card.querySelectorAll("*")) {
+      if (el === price || price.contains(el) || !el.childNodes.length || ![...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || el.closest(".rank")) continue;
+      const cs = getComputedStyle(el), s = parseFloat(cs.fontSize);
+      if (s > size || (s === size && +cs.fontWeight >= weight)) { out.price.push({ card: label(card), other: el.innerText.trim().slice(0, 16), otherSize: s, priceSize: size }); break; }
+    }
+  }
+  out.price = out.price.slice(0, 5);
+
+  // 6. 一個區塊最多三種字級
+  for (const block of screen.querySelectorAll(".card, .card-glass, .pcard, .glass, .notice")) {
+    if (!shown(block) || !inView(block.getBoundingClientRect())) continue;
+    const sizes = new Set();
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement;
+      if (!walker.currentNode.data.trim() || el.closest("svg") || el.closest(".card, .card-glass, .pcard, .glass, .notice") !== block) continue;
+      sizes.add(parseFloat(getComputedStyle(el).fontSize));
+    }
+    if (sizes.size > 3) out.sizes.push({ block: where(block), text: label(block), sizes: [...sizes].sort((a, b) => a - b) });
+  }
+  out.sizes = out.sizes.slice(0, 6);
+
+  // 7. 破圖
+  for (const im of screen.querySelectorAll("img")) if (im.complete && im.naturalWidth === 0) out.images.push(im.getAttribute("src"));
+
+  // 8. 不能給客人看的字（調度台是老闆自己看的，不檢查）
+  if (mode !== "console") {
+    const text = scopes.map((s) => s.innerText).join("\n");
+    const bad = mode === "seller" ? /日幣|日圓|人民幣|匯率|品番|JAN|JPY|KRW|CNY|RMB|¥|￥|₩/g : /日幣|日圓|人民幣|匯率|進價|成本|利潤|品番|JAN|JPY|KRW|CNY|RMB|¥|￥|₩|台灣現貨/g;
+    out.words = [...new Set(text.match(bad) || [])].filter((w) => !(w === "台灣現貨" && /不是台灣現貨/.test(text)));
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ 主程式 */
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, locale: "zh-TW", timezoneId: "Asia/Taipei", hasTouch: true, isMobile: true });
+  const pg = await ctx.newPage();
+  const errs = [];
+  pg.on("pageerror", (e) => errs.push("PAGEERROR " + e.message));
+  pg.on("console", (m) => { if (m.type() === "error") errs.push("CONSOLE " + m.text()); });
+
+  const group = opt.all && opt.all !== true ? opt.all : null;
+  const app = group ? APP_OF[group] : opt.app || "shop";
+  const mode = group || (app === "console" ? "console" : /^(mall|library|formulas|formula|listing|storefront|plusone|mallset)$/.test(opt.route || opt.tab || "") ? "seller" : "shop");
+  const list = group ? ROUTES[group] : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
+  if (!list) { console.error("沒有這一組：" + group); process.exit(2); }
+
+  await pg.goto(`http://localhost:${PORT}/index.html#${app}`, { waitUntil: "load" });
+  await pg.waitForTimeout(1500);
+  const results = [];
+  for (const step of list) {
+    const name = step.name || step.route || step.tab || "screen";
+    const before = errs.length;
+    try {
+      await pg.evaluate(async ({ step, app }) => {
+        const [C, S, M, K] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js")]);
+        const run = (code) => new Function("C", "S", "M", "K", `return (async () => { ${code} })()`)(C, S, M, K);
+        const { nav, openApp } = window.__zoare;
+        if (nav.appId !== app) await openApp(app);
+        K.setPlaying(false); S.stopDemo();          // 量的時候示範時間先停，不然截圖和量測之間畫面會變
+        if (step.js) await run(step.js);
+        const params = step.params ? await run(`return ${step.params}`) : {};
+        const tab = step.tab || (app === "console" ? "overview" : "home");
+        await nav.tab(tab);
+        if (nav.depth > 1) await nav.tab(tab);
+        if (step.route) await nav.push(step.route, params); else await nav.refresh();
+      }, { step, app });
+      await pg.waitForTimeout(+(opt.wait || 1300));
+      // 整個畫面由上往下一段一段量
+      const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], checked: 0 };
+      const key = (x) => JSON.stringify(x);
+      const total = await pg.evaluate(() => { const s = document.querySelector("#device .stack > .screen:last-child"); const sc = s?.scrollEl || s?.querySelector(".screen-scroll"); return sc ? sc.scrollHeight - sc.clientHeight : 0; });
+      const stops = [0];
+      for (let y = Math.round(H * 0.6); y < total; y += Math.round(H * 0.6)) stops.push(y);
+      if (total > 0) stops.push(total);
+      for (let i = 0; i < stops.length && i < 12; i++) {
+        await pg.evaluate((y) => { const s = document.querySelector("#device .stack > .screen:last-child"); const sc = s?.scrollEl || s?.querySelector(".screen-scroll"); if (sc) sc.scrollTop = y; }, stops[i]);
+        await pg.waitForTimeout(160);
+        const buf = await pg.screenshot();
+        if (opt.shots && opt.shots !== true) { fs.mkdirSync(opt.shots, { recursive: true }); fs.writeFileSync(path.join(opt.shots, `${mode}-${name}-${i}.png`), buf); }
+        const r = await pg.evaluate(measure, { shot: buf.toString("base64"), mode, vw: W, vh: H });
+        for (const k of ["contrast", "tap", "overflow", "price", "sizes", "images", "words"]) for (const x of r[k]) if (!merged[k].some((y) => key(y) === key(x))) merged[k].push(x);
+        merged.primary = Math.max(merged.primary, r.primary);
+        merged.checked += r.checked;
+      }
+      results.push({ name, ...merged, errors: errs.slice(before) });
+    } catch (e) {
+      results.push({ name, failed: String(e.message || e).split("\n")[0], errors: errs.slice(before) });
+    }
+  }
+  await b.close();
+
+  if (opt.json) { console.log(JSON.stringify(results, null, 1)); return; }
+  let bad = 0;
+  for (const r of results) {
+    const lines = [];
+    if (r.failed) lines.push(`  打不開：${r.failed}`);
+    else {
+      for (const c of r.contrast) lines.push(`  對比 ${c.ratio}:1（要 ${c.need}:1）「${c.text}」 字 ${c.fg} 底 ${c.bg} ${c.size}px/${c.weight} ${c.el}`);
+      for (const t of r.tap) lines.push(`  太小 ${t.w}×${t.h}「${t.what}」 ${t.el}`);
+      for (const o of r.overflow) lines.push(`  超出畫面：${o.what}${o.right ? `（右邊到 ${o.right}px）` : ""} ${o.el || ""}`);
+      if (r.primary > 1) lines.push(`  主要按鈕有 ${r.primary} 顆（只能一顆）`);
+      for (const p of r.price) lines.push(`  商品卡「${p.card}」：「${p.other}」${p.otherSize}px 不比價格 ${p.priceSize}px 小`);
+      for (const s of r.sizes) lines.push(`  字級 ${s.sizes.length} 種 ${s.sizes.join("/")}：${s.text} ${s.block}`);
+      for (const i of r.images) lines.push(`  破圖：${i}`);
+      if (r.words.length) lines.push(`  不能給客人看的字：${r.words.join("、")}`);
+    }
+    for (const e of r.errors) lines.push(`  錯誤：${e.slice(0, 200)}`);
+    bad += lines.length;
+    console.log(`${lines.length ? "✗" : "✓"} ${r.name}${r.checked ? `（量了 ${r.checked} 段文字）` : ""}`);
+    if (lines.length) console.log(lines.join("\n"));
+  }
+  console.log(bad ? `\n共 ${bad} 個地方要看` : "\n全部通過");
+})();

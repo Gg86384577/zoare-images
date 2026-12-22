@@ -1,0 +1,107 @@
+/* ZOARÉ app — 動態
+   原則：東西一載入就看得到（進場動畫從「看得到」的狀態開始算，不靠捲動才出現）；
+        動得輕、收得快，不搶商品的戲；系統開了「減少動態」就全部改成直接到位。 */
+
+/* ---------- 進場 ---------- */
+@keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fx-fade { from { opacity: 0; } }
+@keyframes fx-pop { from { opacity: 0; transform: scale(.86); } }
+@keyframes fx-slide-l { from { opacity: 0; transform: translateX(16px); } }
+@keyframes fx-drop { from { opacity: 0; transform: translateY(-10px); } }
+
+.fx-rise { animation: fx-rise var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.fx-fade { animation: fx-fade var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.fx-pop { animation: fx-pop var(--t-slow) var(--ease-spring) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.fx-slide { animation: fx-slide-l var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.fx-drop { animation: fx-drop var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+/* 一組東西依序進場：父層加 .fx-stagger，子層自動排隊（最多 12 個有延遲） */
+.fx-stagger > * { animation: fx-rise var(--t-slow) var(--ease-out) backwards; }
+.fx-stagger > :nth-child(1) { animation-delay: 0ms; }
+.fx-stagger > :nth-child(2) { animation-delay: 40ms; }
+.fx-stagger > :nth-child(3) { animation-delay: 80ms; }
+.fx-stagger > :nth-child(4) { animation-delay: 120ms; }
+.fx-stagger > :nth-child(5) { animation-delay: 160ms; }
+.fx-stagger > :nth-child(6) { animation-delay: 200ms; }
+.fx-stagger > :nth-child(7) { animation-delay: 240ms; }
+.fx-stagger > :nth-child(8) { animation-delay: 280ms; }
+.fx-stagger > :nth-child(9) { animation-delay: 320ms; }
+.fx-stagger > :nth-child(10) { animation-delay: 360ms; }
+.fx-stagger > :nth-child(11) { animation-delay: 400ms; }
+.fx-stagger > :nth-child(n+12) { animation-delay: 440ms; }
+
+/* 原地重畫（nav.refresh）時不重播進場動畫 */
+.no-fx .fx-rise, .no-fx .fx-fade, .no-fx .fx-pop, .no-fx .fx-slide, .no-fx .fx-drop, .no-fx .fx-stagger > * { animation: none !important; }
+
+/* ---------- 持續的小動態 ---------- */
+@keyframes drift-a { to { transform: translate3d(14%, 10%, 0) scale(1.12); } }
+@keyframes drift-b { to { transform: translate3d(-16%, 12%, 0) scale(.92); } }
+@keyframes drift-c { to { transform: translate3d(8%, -10%, 0) scale(1.08); } }
+@keyframes sheen { to { transform: translateX(100%); } }
+@keyframes skeleton { to { background-position: -200% 0; } }
+@keyframes pulse-dot { 50% { opacity: .35; transform: scale(.8); } }
+@keyframes pulse-ring { 50% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes flow-x { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes dash-flow { to { stroke-dashoffset: -24; } }
+@keyframes draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }
+@keyframes float { 50% { transform: translateY(-4px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes bump { 40% { transform: scale(1.22); } }
+@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@keyframes glint { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(220%) skewX(-18deg); } }
+@keyframes check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-12px) scale(.94); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-8px) scale(.96); } }
+
+.is-floating { animation: float 4s var(--ease-in-out) infinite; }
+.is-spinning { animation: spin 1s linear infinite; }
+.is-bump { animation: bump var(--t-slow) var(--ease-spring); }
+.is-shake { animation: shake var(--t-slow) var(--ease-out); }
+
+/* 掃光：存成技能、上架成功這種「成了」的瞬間用一次 */
+.glint { position: relative; overflow: hidden; }
+.glint::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
+  background: linear-gradient(90deg, transparent, var(--glass-shine), transparent);
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+}
+.glint.is-on::after { animation: glint 900ms var(--ease-out); }
+
+/* 打勾 */
+.check-mark path { stroke-dasharray: 24; stroke-dashoffset: 24; }
+.check-mark.is-on path { animation: check-draw var(--t-slow) var(--ease-out) 120ms forwards; }
+
+/* 按下去的回饋 */
+.press { transition: transform var(--t-fast) var(--ease-out); }
+.press:active { transform: scale(.97); }
+
+/* ---------- 換頁（由 router 加 class） ---------- */
+.screen[class*="enter-"], .screen[class*="exit-"] { will-change: transform, opacity; }
+.screen.enter-push { animation: scr-in-right var(--t-slow) var(--ease-out) both; }
+.screen.exit-push { animation: scr-out-left var(--t-slow) var(--ease-out) both; }
+.screen.enter-pop { animation: scr-in-left var(--t-slow) var(--ease-out) both; }
+.screen.exit-pop { animation: scr-out-right var(--t-slow) var(--ease-out) both; }
+.screen.enter-tab { animation: scr-tab-in var(--t-base) var(--ease-out) both; }
+.screen.exit-tab { animation: scr-tab-out var(--t-fast) var(--ease-out) both; }
+.screen.enter-rise { animation: scr-rise var(--t-slow) var(--ease-spring) both; }
+.screen.exit-fall { animation: scr-fall var(--t-base) var(--ease-out) both; }
+@keyframes scr-in-right { from { transform: translateX(100%); } }
+@keyframes scr-out-left { to { transform: translateX(-28%); opacity: 0; } }
+@keyframes scr-in-left { from { transform: translateX(-28%); opacity: 0; } }
+@keyframes scr-out-right { to { transform: translateX(100%); } }
+@keyframes scr-tab-in { from { opacity: 0; transform: scale(.985); } }
+@keyframes scr-tab-out { to { opacity: 0; } }
+@keyframes scr-rise { from { opacity: 0; transform: translateY(28px) scale(.97); } }
+@keyframes scr-fall { to { opacity: 0; transform: translateY(20px) scale(.98); } }
+
+/* ---------- 減少動態 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .aurora i, .is-floating, .dot.is-live, .progress.is-live > i::after, .station-link.is-now::after { animation: none !important; }
+}

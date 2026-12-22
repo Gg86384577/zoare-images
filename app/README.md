@@ -1,0 +1,286 @@
+# ZOARÉ app
+
+一個不用編譯的網頁 app（純 ES modules＋CSS），手機優先。之後用 Capacitor 包成 iOS app 上架 App Store。
+一個入口、兩個 app：
+
+| app | 給誰 | 主題 | 分頁 |
+| --- | --- | --- | --- |
+| 客人版 `shop` | 批發客、代購客、女裝批發客（多半是小賣家、團購主） | 淺色 | 首頁／逛逛／我的商城／購物車／我的 |
+| 調度台 `console` | 老闆 | 深色 | 總覽／樹狀圖／交代／排程／模組 |
+
+現在接的是**示範資料**（`js/data/*` 的 demo adapter，資料存在這台裝置的瀏覽器裡）。接上正式的 Worker 時只換資料層，畫面不動。
+
+## 怎麼跑
+
+```
+node /path/to/any-static-server app/     # 任何靜態伺服器都可以，入口是 index.html
+node --test "app/tests/*.test.mjs"       # 資料層的測試（規則、下單、公式、調度員…）
+python3 app/tools/build_demo.py          # 從 repo 的 catalog.json、img/、women/ 重建示範商品（app/data、app/media/p）
+```
+
+`kit.html` 是元件總覽（`?theme=dark`、`?accent=berry|jade|ink`）。
+
+### 畫面檢查工具（用量的，不用猜的）
+
+```
+node app/tools/audit.cjs --all=shop            # 客人版每個畫面走一遍；也有 --all=seller、--all=console
+node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
+node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740 --shots=存截圖的資料夾
+```
+
+它會打開真正的畫面，從截圖的像素量文字對比（一般字 4.5:1、大字 3:1，玻璃與漸層底也量得到），再檢查：可以點的東西有沒有 44px、有沒有左右捲或超出畫面、主要按鈕是不是只有一顆、商品卡上價格是不是最大最粗、一個區塊有沒有超過三種字級、破圖、有沒有出現不能給客人看的字、有沒有程式錯誤。交付前每一組都要跑到「全部通過」，或逐條說明為什麼可以接受。
+
+## 資料夾
+
+```
+index.html              入口：啟動頁 → 兩個 app
+css/tokens.css          設計變數（顏色、字、間距、圓角、動態）。換配色只改這個檔
+css/base.css            重設、版面骨架、字級 class、小工具
+css/components.css      共用元件（玻璃、按鈕、卡片、底部面板…），檔頭有目錄
+css/motion.css          進場與換頁動畫
+css/launcher.css shop.css shop-buy.css seller.css console.css console-control.css tree.css     各組畫面自己的樣式
+js/main.js              註冊兩個 app、啟動頁、外觀切換
+js/core/                共用程式：dom icons format store motion sheet app
+js/data/                資料層（見下）
+js/shop/                客人版畫面        一個 route 一個檔，檔名＝route 名
+js/seller/              我的商城畫面
+js/console/             調度台畫面
+data/catalog.json       示範商品（只有客人可以看的欄位）
+media/                  logo、商品縮圖 media/p/
+tools/                  重建示範資料的腳本（不會載進 app）
+tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
+```
+
+## 設計語言「流光玻璃」
+
+全新設計，不沿用舊商城的配色。三層：會流動的光（`.aurora`）→ 霧面玻璃片（`.glass`、`.card`）→ 浮在上面的玻璃膠囊（導覽列、分頁列、主要按鈕）。
+
+硬規則（每個畫面都要過）：
+
+1. 顏色、字級、間距、圓角、陰影、動態時間**只用 `tokens.css` 的變數**，不寫死數值；缺的先加到 tokens 再用。
+2. 內文對比 ≥ 4.5:1，大字與圖示 ≥ 3:1（用算的）。次要字用 `--text-2`，不要再調淡。
+3. 可以點的東西高度 ≥ 44px（`--tap`）。
+4. 一個畫面只有一顆 `.btn-primary`。其他用 `.btn-soft`／`.btn-ghost`／`.btn-plain`。
+5. 商品卡上價格是最大最粗的字。
+6. 一個區塊最多三種字級。
+7. 先看 390px 寬：商品兩欄、字不被切、不能左右捲（橫向清單用 `.hscroll`）。
+8. Logo 用圖檔（`LOGO_DARK`／`LOGO_WHITE`），不重打字。
+9. 動態：進場用 `.fx-rise`／`.fx-stagger`（一載入就看得到，不靠捲動觸發）；互動回饋用 `js/core/motion.js`；尊重「減少動態」。
+10. 不用 `alert/confirm/prompt`（用 `confirmSheet`、`toast`）；不用 `100vh`；不連外部圖片與字型；連結只用畫面內導覽。
+11. 註解與介面文字用繁體中文，寫給不懂程式的人也看得懂。
+
+### 給客人看的字（一定要守）
+
+- 金額只有新台幣，寫 `NT$320`（用 `nt()`）。**絕不出現**日幣、人民幣、匯率、進價、成本（指 ZOARÉ 的成本）、利潤（指 ZOARÉ 的利潤）、廠商名、品番、JAN、簡體字。
+  「我的商城」裡小賣家自己的「進貨價／售價／利潤」是他們自己的數字，可以出現；進貨價就是他向 ZOARÉ 買的價格。
+- 徽章只有兩種狀態：現貨（一定帶出貨國：`日本現貨`／`韓國現貨`／`中國現貨`）、預購（`日本預購`，旁邊寫出貨時間）。都不是台灣現貨，不能讓人誤會。
+- 交期：日本商品寫「廠商湊滿後約 2–3 週」（從湊滿算起）；韓國、中國現貨寫「付款後約 1–2 週到台灣」；預購寫標示的出貨時間。
+- 湊單：每個湊單組一條進度，目標寫「約 NT$30,000」（少量叫貨寫「約 NT$10,000」），進度只給百分比，不給金額明細。組名用 `湊單組 A7` 這種代號。
+- 物流只有 7-11 賣貨便，結帳時問取貨門市。付款：銀行轉帳或 LINE Pay，付完回報後五碼。
+- 按鈕動詞開頭、短：「加入（3 件）」「選好了」「送出訂單」「訂單查詢」。會員等級用小標籤：一般會員、VIP。
+- 快結單的商品顯示倒數。
+- 白話優先：不用「二補」「資源包」「登記」這種行話，改成「到貨秤重後補運費」「官網購買教學」「預約」。
+
+## 共用程式速查（`js/core/`）
+
+```js
+import { html, svg, $, $$, on, cls, wait, nextFrame, clamp, uid, mount } from "../core/dom.js";
+// html`<button class="btn" @click=${fn} ref=${el => …}>${text}</button>`  → 回傳真正的 DOM 節點；${} 裡的字串自動跳脫；可放節點、陣列、null
+import { icon, iconNames } from "../core/icons.js";      // icon("bag", "ic-sm")；名稱看 kit.html 的圖示區
+import { nt, num, pct, md, mdw, hm, mdhm, rel, countdown, dur } from "../core/format.js";
+import { createStore, clearAll } from "../core/store.js"; // store.get() / set(patch|fn) / subscribe(fn) → unsubscribe / reset()
+import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag } from "../core/motion.js";
+import { openSheet, closeAllSheets, confirmSheet, toast } from "../core/sheet.js";
+import { Screen, nav, registerApp, openApp, currentApp, LOGO_DARK, LOGO_WHITE, logoSrc } from "../core/app.js";
+```
+
+- 一個畫面＝一個檔，`export default function ({ params }) { return Screen({...}) }`（可以是 async）。
+  `Screen({ title, back, onBack, brand, left, right, body, cta, root, navbar, className })`：`root:true` 是分頁的第一層（會顯示分頁列）；`cta` 是貼底的主要動作列；回傳的元素有 `.scrollEl`。
+- 導覽：`nav.push(route, params, { hero: 被點的那張 <img> })`、`nav.pop()`、`nav.replace(route, params)`、`nav.tab(tabId, params?)`、`nav.refresh()`（原地重畫、不重播進場）、`nav.badge(tabId, n)`、`nav.tabEl(tabId)`。
+  `hero`：下一頁把大圖標上 `data-hero`，被點的小圖就會「長」成那張大圖。
+- 畫面要跟著資料變：`const el = Screen({...}); el.onDestroy = store.subscribe(() => nav.refresh()); return el;`（畫面被換掉時 app.js 會呼叫 `onDestroy`；`el.onShow` 則是放上畫面之後呼叫，適合啟動數字跳動、計時器）。
+  會一直跑的計時器（倒數、示範時間）一定要在 `onDestroy` 清掉。只改一小塊時直接改 DOM，不要整頁 `nav.refresh()`（輸入框會失焦）。
+- 面板：`const s = openSheet({ title, body, foot }); s.close()`；`await confirmSheet({ title, text, yes, no })` → boolean；`toast("已加入購物車", { icon: "check" })`。
+
+## 資料層（`js/data/`）
+
+所有模組都是純 ES module，**Node 也能直接 import**（不碰 DOM；`fetch`／`localStorage`／計時器只在函式裡用），所以能用 `node --test` 測。
+純函式：`rules.js`、`formula.js`、`copy.js`、`dispatch.js`。有狀態（用 `createStore`）：`session.js`（store 叫 `session`）、`seller.js`（`seller`）、`console.js`（**store 叫 `desk`**，不叫 console）、`prefs.js`（`prefs`）。
+時間一律是毫秒時間戳；要測試的函式都可以把 `now` 傳進去。**以實際檔案的匯出為準**，下面是速查。
+
+### 商品 `catalog.js`（資料在 `data/catalog.json`，只有客人可以看的欄位）
+
+```ts
+Item = {
+  id,                            // 不透明代號 "p001"／"w01"／"d01"，不是品番
+  line: "jp" | "women" | "daigou",   // 批發｜女裝批發｜代購
+  name, series,                  // 品名、角色或系列
+  cat, cats: string[], type,     // 主分類 id、全部分類 id、商品類型（吊飾・鑰匙圈／絨毛娃娃／包袋・收納／盒玩・盲盒／生活雜貨…）
+  img, imgs?, photo?: true,      // 圖；photo＝情境照／穿搭照（滿版裁切），沒有就是白底商品照
+  g, v,                          // 一般價、VIP 價（NT$／個）；代購是「要付我們的金額」
+  unit, boxed?: true, packText,  // 訂購單位（批發：數量是 unit 的倍數）、整盒整箱、白話「3 個起，每次加 3 個」
+  origin: "jp" | "kr" | "cn", stock: "now" | "pre",
+  shipText?, shipAt?,            // 預購：「1 月下旬」（載入時從相對天數換算）
+  pool?,                         // 湊單組 id（日本商品才有）
+  small?: { g, v, unit, pool },  // 可以「少量叫貨」（貴 5%，自己一條湊單進度）
+  added, deadline?,              // 上架時間、結單時間（時間戳，載入時換算）
+  clr?: true, left?,             // 跳樓大拍賣、剩幾個
+  fam?, variant?,                // 同款不同角色：同一個 fam
+  retail?, spec?, hot?,          // 建議售價（參考）、規格、熱賣名次
+  min?, colors?, sizes?, quote?, // 女裝：每款最少 2 件、顏色、尺寸、私訊報價（沒有價格、不能下單）
+  dg?: { mode: "buy" | "self", variants: [{ id, name, buy, fee, official?, limit?, img? }], totalLimit?, openAt?, closeAt?, note }
+}       // buy＝請我們買的商品款；fee＝你自己在官網買、我們只收的代購費；official＝官網定價換算成新台幣（大約）
+Pool = { id, label: "湊單組 A7", pct, kind: "normal" | "small", target: "約 NT$30,000", state: "open" | "full" | "ordered" }
+Cat  = { id, name, line, img, count }
+```
+
+```js
+await loadCatalog()             // 抓一次 data/catalog.json（shop/boot.js 已經呼叫了，畫面裡直接用下面的函式）
+getItem(id)   listItems({ line, cat, series, type, origin, stock, q, clr, sort, limit })   // sort: hot | new | price-asc | price-desc | closing
+catsOf(line)  seriesOf(line) → [{ name, count, img }]   familyOf(item)
+hotItems(line, n)  freshItems(line, n)  closingSoon(n)  clearance()   getPool(id)  listPools()
+```
+
+### 規則 `rules.js`（純函式，照現有商城）
+
+```js
+TIERS.none | gen | vip → { id, name, fee, rule, coupons, perks }     PLANS / getPlan(id)   // gen、vip、pack-week、pack-month
+priceOf(item, tier, { small })   unitOf(item, { small })   snapQty(item, qty, { small })   vipSave(item)
+badgeOf(item) → { kind: "now" | "pre", text: "日本現貨" }   leadText(item)   stockNote(item)   ORIGIN
+poolView(pool) → { label, pct, target, text, leftText, state }
+cartCheck(lines, tier, { getPool }) → { ok, tier, total, goods, qty, issues: [{ code, text, need? }], groups: [{ id, label, kind, pool, lines, sub, qty }], vipSaves }
+   // 平常不用直接呼叫，用 session.js 的 checkCart(line)
+shipFee({ kind: "dom" | "intl", kg })   dgCost(item, variantId, mode, qty) → { mode, goods, fee, total, official, later }   dgState(item) → "soon" | "open" | "closed"
+STATUS   orderSteps(line)   orderProgress(order) → [{ key, label, note, state: "done" | "now" | "todo", at? }]   nextAction(order)
+```
+
+### 客人的狀態 `session.js`
+
+`session.get()` → `{ user: { name, tier, until, coupons: { dom, intl }, credit: [{ id, amt, min, exp, used }], pack }, line, cart, orders, pickup: { name, phone, store }, pools }`
+
+```js
+setLine(line)   setTier(tier)（示範用）   tierNow()   hasPack()
+poolNow(id) / poolsNow()                  // 湊單進度請用這兩個（付款後進度會動），不要直接用 getPool
+cartAdd(id, qty, { small?, variant?, mode? }) → 現在的數量     cartSet(id, qty, opts)   cartRemove(id, opts)   cartClear(line?)
+cartLines(line?) → [{ key, id, item | plan, qty, small, variant, mode, price, sub, line }]   cartCount(line?)   cartQty(id, opts)   cartStyleQty(id)
+   // 女裝的 variant 是「顏色・尺寸」字串；代購的 variant 是款式 id（"v1"）
+joinPlan(planId)   leavePlan(planId)   planInCart(planId)        // 會員方案是放進購物車的品項（算在批發那張單）
+checkCart(line) → cartCheck 的結果      creditsUsable(amount)
+placeOrder({ line, pay: "bank" | "linepay", pickup, creditId?, note? }) → Order（不能下單會 throw Error，訊息就是給客人看的話）
+reportPayment(id, last5)   chooseShip(id, "first" | "together")   cancelOrder(id)   listOrders({ line?, status? })   getOrder(id)   groupText(group)
+seedSession() / startDemo() / stopDemo() / resetSession()        // boot.js 會處理；示範：回報後約 5 秒自動對帳成功，湊單進度會自己往前走
+```
+
+`Order = { id（ZO／ZW／ZD 開頭）, line, at, status, times: { [status]: 時間 }, lines: [{ id, name, img, variant?, small?, qty, price, sub, pool? }], total, goods, discount, pay, pickup, note, paid5?, track?, ship?, tier, groups: [{ pool, label, pct, state: "wait" | "pool" | "po" | "arr" | "sh" | "direct", at? }] }`
+`status`：`待付款 → 已回報匯款 → 已付款 → 已叫貨 → 已到貨 → 已出貨`，或 `已取消`。
+
+### 我的商城：`formula.js`（純）、`copy.js`（純）、`seller.js`（store `seller`）
+
+```ts
+Formula  = { id, name, mode: "times" | "plus" | "margin", value, round: "up10" | "end9" | "end90" | "none", minProfit? }
+Platform = { id: "line" | "fb" | "ig" | "threads" | "shopee" | "myship", name, on, feePct, feeFix, style }
+Source   = { id: "jp-now" | "jp-pre" | "kr" | "cn" | "women" | "daigou", name, formulaId }
+```
+
+```js
+// formula.js
+applyFormula(formula, { cost, platform? }) → { price, cost, fee, profit, margin, steps: string[], warn? }   profitAt(price, { cost, platform })
+sourceOf(item)   formulaText(formula)   MODES   ROUNDS   DEFAULT_FORMULAS / DEFAULT_PLATFORMS / DEFAULT_SOURCES
+// copy.js
+postCopy({ item, price, deadlineText? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
+// seller.js：seller.get() → { store: { name, lineId, intro, open }, formulas, sources, platforms, pickups, listings, plusOnes, deadlineText }
+setupStore({ name, lineId, intro, presetId?, platformIds? })   updateStore(patch)   setDeadline(text)   setPickup(id, patch)   resetSeller()   seedSeller()（示範商城）
+costOf(item)（小賣家的進貨價）   canList(item) → { ok, why? }   formulaFor(item)   preview(item, { formulaId?, platformId? })   getFormula(id)   getPlatform(id)   platformsOn()
+saveFormula(f)（不合法會 throw）   removeFormula(id)   setSourceFormula(sourceId, formulaId)   setPlatform(id, patch)
+listOne(itemId, { formulaId? })   listMany(itemIds) → 成功幾個   unlist(id)   restoreListing(listing)   toggleListing(id)   setPrice(id, price | null)
+setListingFormula(id, formulaId)   setListingPlatforms(id, ids)   getListing(id)   listingOf(itemId)   isListed(itemId)
+priceOfListing(listing, platformId?)   listingsView({ onlyOn? }) → [{ listing, item, price, cost, fee, profit, margin, steps, plus }]
+parsePlusOnes(text) → [{ who, key, qty, cancel?, listingId?, itemName?, unknown?, why? }]   addPlusOnes(rows)   removePlusOne(id)   clearPlusOnes()   samplePlusOnes()
+rollup() → { byItem: [{ listing, item, qty, unit, short, box, price, profit }], byBuyer: [{ who, lines, qty, total }], pieces, total, profit, toOrder }
+rollupToCart() → { added, skipped }   stats() → { listed, on, pieces, sales, profit, buyers }
+```
+
+### 調度台：`dispatch.js`（純）與 `console.js`（store `desk`）
+
+```ts
+Module = { id, name, mono, tone, lane: "cs" | "ops" | "content" | "data", minutes, desc, does, done, keywords, gate?: { text, hard }, out? }
+Skill  = { id, name, when, then, scope: moduleId[], effect: "ask" | "auto" | "time" | "mute" | "prefer" | "note", raw, clock?, at, on, uses }
+Task   = { id, kind: "given" | "scheduled", title, raw, at, due, eta?, priority: { level: "P1".."P4", urgent, important, reason },
+           steps: [{ id, module, text, minutes, gate?, approved?, notBefore?, note?, state: "todo" | "run" | "wait" | "done" | "stuck", start?, end?, out?, why? }],
+           state: "draft" | "queued" | "running" | "waiting" | "stuck" | "paused" | "done" | "cancelled", applied: skillId[], why: string[], recur?, doneAt? }
+```
+
+```js
+// dispatch.js
+MODULES（19 個）  getModule(id)  LANES  EFFECTS  QUADRANTS  matchModules(text)
+detectSkill(text) → null | { name, when, then, scope, effect, raw }        // 「以後…都…」「往後」「一律」「凡是」「記住」「不要再」「每次…都」「只要…就」…
+planTask(text, { skills, modulesOn, now }) → { title, kind, modules, steps, priority, due, recur?, startAt?, applied, why: string[], minutes }
+triage(text, { now }) → { level, urgent, important, reason, due }
+schedule(tasks, { now, windows, modulesOn }) → { slots: [{ taskId, stepId, module, start, end, needsYou? }], eta, warnings: [{ taskId, kind: "late" | "stuck", text }] }
+matrix(tasks) → { q1, q2, q3, q4 }   taskState(task)   taskView(task, { now })   treeOf(state, { now })   parseRecur(text)   nextRun(rule, now)
+// console.js：desk.get() → { tasks, skills, modulesOn, recurring, feed, settings: { window, quiet, speed }, clock, playing, rev }
+clockNow()（調度台的示範時間，畫面上的時間都用它算）   getTask(id)   getSkill(id)   tree()   plan()   inbox() → [{ task, step, kind: "approve" | "stuck", module }]   moduleLoad()
+give(text) → { skills, skill, task（草稿）, plan }       // 聽到「以後都…」會直接存成技能；要做的事先是草稿
+confirmPlan(taskId) → { task } | { recurring }   discard(taskId)   dropStep(taskId, stepId)
+approve(taskId, stepId)   reject(taskId, stepId, why)   retry(taskId, stepId)   pause(taskId)   resume(taskId)   cancel(taskId)   bump(taskId, "P1".."P4")   reassign(taskId, stepId, moduleId)
+toggleModule(id)   toggleSkill(id)   editSkill(id, patch)   removeSkill(id)   restoreSkill(skill)   toggleRecurring(id)   removeRecurring(id)   setSettings(patch)   setPlaying(on)
+tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()       // boot.js 會處理。示範時間會快轉（1 秒＝30 秒），任務一站一站往前走
+```
+
+`desk` 每秒都會因為時間在走而通知一次；**只有 `rev` 變了才代表內容有變**。畫面請用 `console/view.js` 的 `follow(el, { onClock }, refresh)`，不要每秒整頁重畫。
+
+### 畫面共用零件
+
+- 客人版 `js/shop/parts.js`：`LINES`、`lineOf`、`tierNow`、`routeOf`、`openItem(item, img)`、`toneOf`、`Badge`、`TierTag`、`Countdown(deadline, { prefix })`、`PriceText`、`ProductCard`、`MiniCard`、`PoolBar(pool, { compact })`、`LineSwitch({ onChange })`、`QtyStepper({ item, small, value, min, onChange })`、`SectionHead(title, { sub, more, onMore })`、`syncCartBadge()`。
+- 調度台 `js/console/view.js`：`viewOf(task)`、`viewsOf({ state, kind })`、`StateChip`、`LevelBadge`、`ModuleMono`、`clockText`、`when`、`warningsOf`、`follow`；`js/console/treeview.js`：`TreeMap`、`TreeList`、`Stations`、`TASK_STATE`、`LEVEL`、`STEP_CLS`。
+
+## 畫面（route）
+
+客人版（`js/shop/*.js`、`js/seller/*.js`）：
+
+| route | 檔案 | 內容 |
+| --- | --- | --- |
+| `home` | shop/home.js | 首頁（依批發／代購／女裝切換內容）：三步驟怎麼買、湊單進度、分類、新品、熱賣、快結單、跳樓大拍賣 |
+| `browse` | shop/browse.js | 逛逛：搜尋、分類籌碼、篩選（現貨／預購、出貨國、排序）、兩欄商品 |
+| `product` `{id}` | shop/product.js | 批發商品頁：價格（VIP 比價）、徽章、一次要買幾個、湊單進度、同款其他款、整箱／少量、建議售價、上架到我的商城 |
+| `dproduct` `{id}` | shop/dproduct.js | 代購商品頁：兩種買法白話說明、費用一次看清楚、款式與限量、倒數 |
+| `wproduct` `{id}` | shop/wproduct.js | 女裝商品頁：顏色尺寸、2 件起可混色、交期、私訊報價 |
+| `cart` | shop/cart.js | 購物車：依湊單組分組、門檻檢查（還差多少）、VIP 可以省多少 |
+| `checkout` `{line}` | shop/checkout.js | 結帳：取貨門市、付款方式、購物金、總額 |
+| `paid` `{id}` | shop/paid.js | 下單完成：付款資訊、回報後五碼、接下來會怎樣 |
+| `orders` | shop/orders.js | 訂單查詢 |
+| `order` `{id}` | shop/order.js | 訂單進度（時間軸、每個湊單組的進度、先寄／等齊再寄、物流單號） |
+| `pools` | shop/pools.js | 全部湊單進度 |
+| `me` | shop/me.js | 我的：會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀、客服、隱私權、刪除帳號 |
+| `member` | shop/member.js | 會員方案比較與加入 |
+| `help` | shop/help.js | 怎麼買（湊單、徽章、運費、付款、瑕疵）白話圖解 |
+| `mall` | seller/mall.js | 我的商城：還沒開店 → 三步驟開店；開店後 → 店卡、數字、上架中的商品、要向 ZOARÉ 下的單 |
+| `library` | seller/library.js | 商品庫：每張卡有進貨價／套公式後的售價／利潤，一顆「上架」點一下就好；可以整個系列一次上 |
+| `formulas` | seller/formulas.js | 我的公式＋「貨源 × 平台」對照表 |
+| `formula` `{id}` | seller/formula.js | 編輯公式：即時試算、白話算式 |
+| `listing` `{id}` | seller/listing.js | 上架的商品：各平台售價、各平台文案（一鍵複製）、開關、改價 |
+| `storefront` | seller/storefront.js | 預覽：客人看到的我的商城 |
+| `plusone` | seller/plusone.js | 整理喊單：貼上留言 → 自動整單 → 差幾個湊一盒 → 加進購物車 |
+| `mallset` | seller/mallset.js | 商城設定：店名、LINE ID、平台、取貨方式 |
+
+調度台（`js/console/*.js`）：
+
+| route | 檔案 | 內容 |
+| --- | --- | --- |
+| `overview` | console/overview.js | 總覽：等你處理、進行中、今天排程、最近存的技能、動態 |
+| `tree` | console/tree.js | 樹狀圖：你 → 調度員 → 交代的任務／排程任務 → 每件事走到哪一站 |
+| `give` | console/give.js | 交代：打一句話 → 調度員的分配方案（模組、順序、輕重緩急、何時完成）；說「以後都…」自動存成技能 |
+| `schedule` | console/schedule.js | 排程：輕重緩急四象限、今天的時間軸、固定排程、會來不及的提醒 |
+| `modules` | console/modules.js | 模組（開關、忙不忙）與技能（開關、編輯、刪除） |
+| `task` `{id}` | console/task.js | 一件事的細節：路線、每站的時間與產出、同意／退回、暫停、改派、調整輕重緩急 |
+| `inbox` | console/inbox.js | 等你處理 |
+| `module` `{id}` | console/module.js | 一個模組：在做什麼、排隊、相關技能 |
+| `cset` | console/cset.js | 設定：安靜時段、哪些事一定要問、重設示範資料 |
+
+## 上架 App Store 前要補的（老闆確認畫面後才做）
+
+- 用 Capacitor 包成 iOS 專案（需要 Mac＋Xcode＋Apple 開發者帳號）。
+- 登入：LINE 登入之外要有「使用 Apple 登入」。
+- 帳號刪除、隱私權政策、小賣家上架內容的檢舉／封鎖。
+- 賣的是實體商品，付款走站外（轉帳／LINE Pay）不用 Apple 內購。
+- 資料層換成正式 Worker 的 API。

@@ -1,0 +1,71 @@
+/* ZOARÉ app — 入口頁 */
+.launcher .lc-head { gap: var(--s4); padding-top: var(--s8); padding-bottom: var(--s5); }
+.launcher .lc-head .logo-lg { margin-bottom: var(--s5); }
+
+.lc-card {
+  position: relative;
+  display: flex !important;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s6);
+  border-radius: var(--r-2xl);
+  overflow: hidden;
+  color: var(--text-1);
+}
+.lc-card > * { position: relative; }
+.lc-desc { color: var(--text-2); }
+.lc-ico {
+  width: 52px; height: 52px; border-radius: var(--r-lg); flex-shrink: 0;
+  display: grid; place-items: center;
+  color: var(--action-ink);
+  background: linear-gradient(135deg, var(--action), var(--action-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 10px 22px -8px var(--action-glow);
+}
+.lc-go {
+  width: var(--tap); height: var(--tap); border-radius: 50%; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: var(--surface-2);
+  color: var(--text-1);
+  transition: transform var(--t-slow) var(--ease-spring);
+}
+.lc-card:active .lc-go { transform: translateX(4px); }
+
+/* 客人版卡片角落的兩顆光球（裝飾） */
+.lc-orb { position: absolute !important; inset: 0; pointer-events: none; }
+.lc-orb i { position: absolute; border-radius: 50%; }
+.lc-orb i:nth-child(1) { right: -40px; top: -50px; width: 170px; height: 170px; background: radial-gradient(closest-side, var(--aurora-1), transparent); animation: float 7s var(--ease-in-out) infinite; }
+.lc-orb i:nth-child(2) { right: 40px; bottom: -70px; width: 150px; height: 150px; background: radial-gradient(closest-side, var(--aurora-2), transparent); animation: float 9s var(--ease-in-out) infinite reverse; }
+
+/* 調度台卡片：深色玻璃 */
+.lc-dark {
+  background: radial-gradient(120% 100% at 100% 0%, rgba(76, 91, 255, .55), transparent 60%), radial-gradient(90% 90% at 0% 100%, rgba(34, 211, 238, .22), transparent 60%), var(--surface-0);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), var(--shadow-float);
+}
+.lc-dark .lc-go { background: var(--surface-3); }
+.lc-tree { width: 100%; height: auto; overflow: visible; }
+.lc-link { fill: none; stroke: var(--hairline-strong); stroke-width: 2; stroke-linecap: round; }
+.lc-link.is-flow { stroke: var(--action); stroke-dasharray: 5 7; animation: dash-flow 1.1s linear infinite; }
+.lc-node { fill: var(--surface-1); stroke: var(--hairline-strong); stroke-width: 1.5; }
+.lc-node.is-you { fill: var(--text-1); stroke: none; }
+.lc-node.is-done { fill: var(--ok); stroke: none; }
+.lc-node.is-now { fill: var(--action); stroke: none; }
+.lc-node.is-need { fill: var(--need); stroke: none; }
+.lc-t { font-size: var(--fs-micro); font-weight: 800; text-anchor: middle; fill: var(--text-2); }
+.lc-node.is-you ~ .lc-t:nth-of-type(1), .lc-tree .lc-t:nth-of-type(1), .lc-tree .lc-t:nth-of-type(2), .lc-tree .lc-t:nth-of-type(4), .lc-tree .lc-t:nth-of-type(6) { fill: var(--ink); }
+
+/* 主色選擇 */
+.lc-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+.lc-swatch {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s2);
+  min-height: var(--tap);
+  padding: var(--s4) var(--s1) var(--s3);
+  border-radius: var(--r-lg);
+  background: var(--glass-fill-strong);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--hairline);
+  font-size: var(--fs-micro); font-weight: 600; color: var(--text-2);
+  transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-base) var(--ease-out), color var(--t-base);
+}
+.lc-swatch i { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 14px -6px rgba(18, 19, 28, .45); transition: transform var(--t-slow) var(--ease-spring); }
+.lc-swatch:active { transform: scale(.95); }
+.lc-swatch.is-on { color: var(--text-1); font-weight: 800; box-shadow: inset 0 0 0 2px var(--action), 0 8px 20px -10px var(--action-glow); }
+.lc-swatch.is-on i { transform: scale(1.12); }

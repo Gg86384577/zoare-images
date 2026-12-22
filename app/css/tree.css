@@ -1,0 +1,126 @@
+/* ZOARÉ 調度台 — 樹狀圖 */
+
+/* ---------- 地圖 ---------- */
+.tm { margin: 0; border-radius: var(--r-2xl); overflow: hidden; }
+.tm svg { display: block; width: 100%; height: auto; }
+.tm-link { fill: none; stroke: var(--hairline-strong); stroke-width: 2; stroke-linecap: round; }
+.tm-link.is-flow { stroke: var(--action); stroke-dasharray: 4 7; animation: dash-flow .9s linear infinite; }
+.tm-link.is-need { stroke: var(--need); }
+.tm-you circle { fill: var(--text-1); }
+.tm-you text, .tm-disp text { font-size: var(--fs-caption); font-weight: 800; text-anchor: middle; fill: var(--ink); }
+.tm-disp circle { fill: var(--action); }
+.tm-disp .tm-halo { fill: none; stroke: var(--action); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: tm-halo 2.4s var(--ease-out) infinite; }
+.tm-branch rect { fill: var(--surface-3); stroke: var(--hairline-strong); }
+.tm-branch text { font-size: var(--fs-micro); font-weight: 700; text-anchor: middle; fill: var(--text-1); }
+.tm-more { font-size: var(--fs-badge); font-weight: 700; fill: var(--text-2); }
+.tm-row { cursor: pointer; outline: none; }
+.tm-row .tm-hit { fill: transparent; transition: fill var(--t-fast) var(--ease-out); }
+.tm-row:active .tm-hit, .tm-row:focus-visible .tm-hit { fill: var(--surface-2); }
+.tm-dot .tm-core { fill: var(--surface-3); stroke: var(--hairline-strong); }
+.tm-dot .tm-ring { fill: none; stroke: none; transform-box: fill-box; transform-origin: center; }
+.tm-dot.is-run .tm-core { fill: var(--action); stroke: none; }
+.tm-dot.is-run .tm-ring { stroke: var(--action); stroke-width: 2; animation: tm-halo 1.8s var(--ease-out) infinite; }
+.tm-dot.is-need .tm-core { fill: var(--need); stroke: none; }
+.tm-dot.is-need .tm-ring { stroke: var(--need); stroke-width: 2; animation: tm-halo 1.8s var(--ease-out) infinite; }
+.tm-dot.is-stuck .tm-core { fill: var(--hot); stroke: none; }
+.tm-dot.is-done .tm-core { fill: var(--ok); stroke: none; }
+@keyframes tm-halo { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
+
+.tm-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: var(--s3) var(--s3) var(--s4); box-shadow: inset 0 1px 0 var(--hairline); }
+.tm-sum span { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--fs-micro); font-weight: 600; color: var(--text-2); }
+.tm-sum b { font-size: var(--fs-heading); font-weight: 800; line-height: 1.1; color: var(--action-text); }
+.tm-sum .is-need b { color: var(--need-ink); }
+.tm-sum .is-stuck b { color: var(--hot-ink); }
+.tm-sum .is-done b { color: var(--ok-ink); }
+
+/* ---------- 樹 ----------
+   主幹在左邊 x = --tx 的位置一路往下；每個節點自己畫「自己這一段主幹」，接起來就是一整條。 */
+.tv { --tx: 21px; --lw: 2px; position: relative; }
+.tv-root { position: relative; display: flex; align-items: center; gap: var(--s4); min-height: 60px; padding-bottom: var(--s5); }
+.tv-root::before, .tv-bhead::before, .tv-task::before {
+  content: ""; position: absolute; left: calc(var(--tx) - var(--lw) / 2); top: 0; bottom: 0; width: var(--lw);
+  background: linear-gradient(var(--action), var(--action)) 0 -60px / 100% 60px no-repeat, var(--hairline-strong);
+  animation: tv-trunk 2.6s linear infinite;
+}
+.tv-you::before { top: 22px; }
+@keyframes tv-trunk { to { background-position: 0 calc(100% + 60px), 0 0; } }
+.tv-orb {
+  position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+  display: grid; place-items: center;
+  font-size: var(--fs-title); font-weight: 800; line-height: 1;
+}
+.tv-orb.is-you { background: var(--text-1); color: var(--surface-0); box-shadow: 0 0 0 5px var(--surface-0); }
+.tv-orb.is-disp { background: linear-gradient(135deg, var(--action), var(--action-2)); color: var(--action-ink); box-shadow: 0 0 0 5px var(--surface-0), 0 0 26px 0 var(--action-glow); }
+
+/* 分枝的標題（交代的任務／排程任務） */
+.tv-branch { position: relative; }
+.tv-bhead { position: relative; display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); padding-left: calc(var(--tx) + 26px); text-align: left; color: var(--text-1); }
+/* 分枝之間的空隙也要有主幹；最後一根分枝收起來時，主幹停在結點 */
+.tv-branch:not(:last-child) { padding-bottom: 0; }
+.tv-branch:not(:last-child).is-closed .tv-bhead, .tv-branch:not(:last-child) .tv-none { margin-bottom: var(--s4); }
+.tv-branch:not(:last-child).is-closed .tv-bhead::before { bottom: calc(var(--s4) * -1); }
+.tv-branch:not(:last-child) .tv-task:last-child { padding-bottom: var(--s6); }
+.tv-branch:last-child.is-closed .tv-bhead::before { bottom: 50%; }
+.tv-knot {
+  position: absolute; left: calc(var(--tx) - 13px); top: 50%; z-index: 1; width: 26px; height: 26px; margin-top: -13px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--surface-1); color: var(--action-text);
+  box-shadow: inset 0 0 0 var(--lw) var(--action), 0 0 0 4px var(--surface-0);
+}
+.tv-chev { color: var(--text-2); transition: transform var(--t-base) var(--ease-out); }
+.tv-branch.is-closed .tv-chev { transform: rotate(-90deg); }
+.tv-none { padding: var(--s3) 0 var(--s3) calc(var(--tx) + 26px); }
+
+/* 一件事＝一根分枝 */
+.tv-tasks { display: flex; flex-direction: column; }
+.tv-task { --link: var(--hairline-strong); position: relative; padding: var(--s3) 0 var(--s3) calc(var(--tx) + 26px); }
+.tv-branch:last-child .tv-task:last-child::before { bottom: auto; height: 22px; }
+/* 從主幹彎進卡片的那一小段 */
+.tv-task::after {
+  content: ""; position: absolute; left: calc(var(--tx) - var(--lw) / 2); top: 8px; width: 24px; height: 28px;
+  border: 0 solid var(--link); border-left-width: var(--lw); border-bottom-width: var(--lw); border-bottom-left-radius: 16px;
+}
+.tv-task.is-run { --link: var(--action); }
+.tv-task.is-need { --link: var(--need); }
+.tv-task.is-stuck { --link: var(--hot); }
+.tv-task.is-done { --link: var(--ok); }
+.tv-card { position: relative; display: flex; flex-direction: column; border-radius: var(--r-xl); overflow: hidden; transition: box-shadow var(--t-base) var(--ease-out); }
+.tv-task.is-run .tv-card { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--action-soft), 0 0 0 1px var(--glass-line), 0 14px 34px -18px var(--action-glow); }
+.tv-task.is-need .tv-card { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--need-soft), 0 0 0 1px var(--glass-line), var(--shadow-card); }
+.tv-task.is-done .tv-card { opacity: .78; }
+.tv-main { display: flex; flex-direction: column; gap: var(--s3); width: 100%; min-height: var(--tap); padding: var(--s4) var(--s4) var(--s2); text-align: left; color: var(--text-1); }
+.tv-main:active { background: var(--surface-2); }
+.tv-title { font-weight: 700; }
+.tv-main > .row { flex-wrap: wrap; row-gap: var(--s1); }
+.tv-main .badge { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 22px; }
+.tv-main .badge .ic { display: inline-block; vertical-align: -2px; margin-right: var(--s1); }
+.tv-state { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; white-space: nowrap; font-size: var(--fs-caption); font-weight: 700; color: var(--text-2); }
+.tv-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+.tv-task.is-run .tv-state { color: var(--action-text); }
+.tv-task.is-run .tv-state::before { background: var(--action); animation: pulse-dot 1.6s var(--ease-in-out) infinite; }
+.tv-task.is-need .tv-state { color: var(--need-ink); }
+.tv-task.is-need .tv-state::before { background: var(--need); animation: pulse-dot 1.6s var(--ease-in-out) infinite; }
+.tv-task.is-stuck .tv-state { color: var(--hot-ink); }
+.tv-task.is-stuck .tv-state::before { background: var(--hot); }
+.tv-task.is-done .tv-state { color: var(--ok-ink); }
+.tv-task.is-done .tv-state::before { background: var(--ok); }
+.tv-stations { padding: 2px 0; }
+.tv-stations .station-link { max-width: 34px; }
+.tv-now:empty { display: none; }
+.tv-more { display: flex; align-items: center; justify-content: center; gap: var(--s1); width: 100%; min-height: var(--tap); margin-top: calc(var(--s2) * -1); font-size: var(--fs-caption); font-weight: 700; color: var(--text-2); }
+.tv-more .ic { transition: transform var(--t-base) var(--ease-out); }
+.tv-task.is-open .tv-more .ic { transform: rotate(180deg); }
+
+/* 展開後：每一站一列 */
+.tv-steps { display: flex; flex-direction: column; padding: 0 var(--s4) var(--s4); order: 3; }
+.tv-task.is-open .tv-more { order: 4; box-shadow: inset 0 1px 0 var(--hairline); margin-top: 0; }
+.tv-step { position: relative; display: flex; align-items: flex-start; gap: var(--s4); padding: var(--s3) 0; }
+.tv-step + .tv-step::before { content: ""; position: absolute; left: 14px; top: -14px; height: 22px; width: var(--lw); border-radius: var(--r-pill); background: var(--hairline-strong); }
+.tv-step.is-done + .tv-step::before { background: var(--ok); }
+.tv-step.is-wait { color: var(--text-2); }
+.tv-gate { margin-left: var(--s2); padding: 2px var(--s2); border-radius: var(--r-xs); background: var(--need-soft); color: var(--need-ink); font-size: var(--fs-badge); font-weight: 800; }
+.tv-out { color: var(--action-text); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-root::before, .tv-bhead::before, .tv-task::before { animation: none; background: var(--hairline-strong); }
+}

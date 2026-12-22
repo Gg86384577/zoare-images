@@ -1,0 +1,110 @@
+// 商品資料：給客人看的檔案裡不能有成本、廠商、品番；每個商品該有的欄位都要有
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { RAW, ROOT, NOW, FORBIDDEN, SIMPLIFIED, ready } from "./helpers.mjs";
+import { getItem, getPool, listItems, catsOf, seriesOf, familyOf, hotItems, freshItems, closingSoon, clearance, listPools } from "../js/data/catalog.js";
+
+await ready();
+const ALLOWED = new Set(["id", "line", "name", "series", "cat", "cats", "type", "img", "imgs", "photo", "g", "v", "unit", "boxed", "packText", "origin", "stock", "shipIn", "pool", "small",
+  "addedAgo", "closeIn", "clr", "left", "fam", "variant", "retail", "spec", "hot", "min", "colors", "sizes", "quote", "dg"]);
+
+test("商品檔只有可以給客人看的欄位", () => {
+  for (const it of RAW.items) for (const k of Object.keys(it)) assert.ok(ALLOWED.has(k), `${it.id} 多了欄位 ${k}`);
+  const text = JSON.stringify(RAW);
+  assert.ok(!FORBIDDEN.test(text), "商品檔出現不能給客人看的字：" + (text.match(FORBIDDEN) || [])[0]);
+  assert.ok(!/"c0"|"pb"|"cost"|"jan"|"code"|"vendor"|"maker"/i.test(text), "商品檔有成本或廠商欄位");
+  assert.ok(!/\b4\d{12}\b/.test(text), "商品檔有 JAN 條碼");
+});
+
+test("品名與說明沒有簡體字", () => {
+  for (const it of RAW.items) {
+    const s = [it.name, it.series, it.type, it.packText, it.spec, it.variant, it.dg?.note, ...(it.colors || []), ...(it.dg?.variants || []).map((v) => v.name)].filter(Boolean).join(" ");
+    assert.ok(!SIMPLIFIED.test(s), `${it.id} 有簡體字：${(s.match(SIMPLIFIED) || [])[0]}｜${s.slice(0, 40)}`);
+  }
+});
+
+test("代號不透明、不重複，圖檔都在", () => {
+  const ids = new Set();
+  for (const it of RAW.items) {
+    assert.match(it.id, /^[pwd]\d{2,3}$/);
+    assert.ok(!ids.has(it.id), "重複的代號 " + it.id);
+    ids.add(it.id);
+    for (const img of [it.img, ...(it.imgs || []), ...(it.dg?.variants || []).map((v) => v.img).filter(Boolean)]) {
+      assert.match(img, /^media\/p\/[\w-]+\.jpg$/);
+      assert.ok(existsSync(ROOT + img), `${it.id} 的圖不見了：${img}`);
+    }
+  }
+  assert.equal(ids.size, 96);
+});
+
+test("每個商品：價格、單位、出貨國、現貨／預購都有", () => {
+  for (const it of listItems({})) {
+    assert.ok(["jp", "women", "daigou"].includes(it.line));
+    assert.ok(["jp", "kr", "cn"].includes(it.origin), it.id);
+    assert.ok(["now", "pre"].includes(it.stock), it.id);
+    assert.ok(it.name && it.packText !== undefined, it.id);
+    if (it.quote) continue;
+    assert.ok(Number.isInteger(it.g) && it.g > 0, `${it.id} 一般價`);
+    assert.ok(Number.isInteger(it.v) && it.v > 0 && it.v <= it.g, `${it.id} VIP 價不能比一般價貴`);
+    assert.ok(Number.isInteger(it.unit) && it.unit >= 1, `${it.id} 訂購單位`);
+    if (it.stock === "pre" && it.line === "jp") assert.ok(it.shipText && it.shipAt > NOW, `${it.id} 預購要有出貨時間`);
+    if (it.pool) assert.ok(getPool(it.pool), `${it.id} 的湊單組不存在`);
+    if (it.small) {
+      assert.equal(it.small.g, Math.ceil(it.g * 1.05), `${it.id} 少量叫貨是一般價加 5%（無條件進位）`);
+      assert.ok(it.small.unit >= 1 && it.small.unit <= it.unit, `${it.id} 少量叫貨的單位不會比一般叫貨大`);
+      assert.ok(!it.boxed && it.stock === "pre" || !it.boxed, `${it.id} 整盒的商品沒有少量叫貨`);
+      assert.equal(getPool(it.small.pool)?.kind, "small");
+    }
+    if (it.line === "women") assert.equal(it.min, 2);
+    if (it.clr) assert.ok(it.left > 0 && !it.pool, `${it.id} 跳樓大拍賣有剩餘數量、不湊單`);
+  }
+});
+
+test("湊單組：只給百分比和大約目標，名稱是代號", () => {
+  const pools = listPools();
+  assert.ok(pools.length >= 10);
+  for (const p of pools) {
+    assert.ok(p.pct >= 0 && p.pct <= 100);
+    assert.match(p.target, /^約 NT\$(30,000|10,000)$/);
+    assert.equal(p.target, p.kind === "small" ? "約 NT$10,000" : "約 NT$30,000");
+    assert.deepEqual(Object.keys(p).filter((k) => /amount|sum|total|vendor|maker|name$/.test(k)), [], "湊單組不能帶金額或廠商");
+    assert.match(p.label, /^(湊單組 [A-Z]\d|少量・.+)$/);
+  }
+});
+
+test("三條線、分類、系列、同款都查得到", () => {
+  assert.equal(listItems({ line: "jp" }).length, 72);
+  assert.equal(listItems({ line: "women" }).length, 19);
+  assert.equal(listItems({ line: "daigou" }).length, 5);
+  assert.ok(catsOf("jp").length >= 8 && catsOf("women").length >= 2 && catsOf("daigou").length >= 2);
+  for (const c of catsOf("jp")) assert.ok(c.count > 0 && listItems({ line: "jp", cat: c.id }).length === c.count, `分類 ${c.name} 數量對不上`);
+  assert.ok(seriesOf("jp").length > 3);
+  const withFam = listItems({ line: "jp" }).find((i) => i.fam);
+  assert.ok(familyOf(withFam).length >= 2 && familyOf(withFam).every((i) => i.fam === withFam.fam));
+  assert.equal(clearance().length, 3);
+  assert.ok(hotItems("jp", 6).length === 6 && freshItems("jp", 6).length === 6);
+});
+
+test("搜尋、篩選、排序", () => {
+  const first = listItems({ line: "jp" })[0];
+  const word = first.series || first.name.slice(0, 2);
+  assert.ok(listItems({ line: "jp", q: word }).some((i) => i.id === first.id));
+  assert.equal(listItems({ q: "這個字不會出現在任何商品zzz" }).length, 0);
+  const asc = listItems({ line: "jp", sort: "price-asc" }).map((i) => i.g);
+  assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
+  const desc = listItems({ line: "jp", sort: "price-desc" }).map((i) => i.g);
+  assert.deepEqual(desc, [...desc].sort((a, b) => b - a));
+  assert.ok(listItems({ line: "jp", stock: "pre" }).every((i) => i.stock === "pre"));
+  assert.ok(listItems({ line: "jp", origin: "kr" }).every((i) => i.origin === "kr"));
+  assert.equal(listItems({ line: "jp", limit: 5 }).length, 5);
+});
+
+test("快結單：有結單時間、由近到遠", () => {
+  const list = closingSoon(8);
+  assert.ok(list.length >= 3);
+  const ts = list.map((i) => i.deadline);
+  assert.ok(ts.every((t) => t > NOW));
+  assert.deepEqual(ts, [...ts].sort((a, b) => a - b));
+  assert.equal(getItem(list[0].id).deadline, list[0].deadline);
+});

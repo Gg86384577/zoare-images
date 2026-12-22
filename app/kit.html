@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZOARÉ app 元件總覽</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/motion.css">
+</head>
+<body>
+<div id="stage">
+  <div id="device" class="device theme-light">
+    <div class="aurora"><i></i><i></i><i></i><i></i></div>
+    <div class="stack"></div>
+    <nav class="tabbar glass" hidden></nav>
+  </div>
+</div>
+<script type="module">
+import { html } from "./js/core/dom.js";
+import { icon, iconNames } from "./js/core/icons.js";
+import { Screen, nav, registerApp, openApp } from "./js/core/app.js";
+import { openSheet, toast, confirmSheet } from "./js/core/sheet.js";
+import { nt } from "./js/core/format.js";
+
+const qs = new URLSearchParams(location.search);
+const noir = qs.get("theme") === "dark";
+if (qs.get("accent")) document.getElementById("device").dataset.accent = qs.get("accent");
+
+function Kit() {
+  let seg = 0, qty = 2;
+  const segEl = html`<div class="seg glass" style="--n:3"><i class="seg-thumb" style="--n:3;--i:0"></i>
+    ${["批發", "代購", "女裝批發"].map((t, i) => html`<button type="button" class=${i === 0 ? "is-on" : ""} @click=${(e) => { seg = i; segEl.querySelector(".seg-thumb").style.setProperty("--i", i); segEl.querySelectorAll("button").forEach((b, j) => b.classList.toggle("is-on", j === i)); }}>${t}</button>`)}
+  </div>`;
+  const body = html`<div class="fx-stagger">
+    <div class="section">${segEl}</div>
+    <div class="section">
+      <div class="section-head"><h2 class="t-heading">按鈕</h2><span class="t-caption t-2">一個畫面一顆主要按鈕</span></div>
+      <div class="row g3 wrap">
+        <button class="btn btn-primary" @click=${() => toast("已加入購物車")}>${icon("bag")}加入（3 件）</button>
+        <button class="btn btn-soft">選好了</button>
+        <button class="btn btn-ghost">訂單查詢</button>
+        <button class="btn btn-line">${icon("chat")}私訊 LINE 詢價</button>
+        <button class="icon-btn" aria-label="搜尋">${icon("search")}</button>
+        <button class="icon-btn" aria-label="購物車">${icon("bag")}<b class="count">3</b></button>
+      </div>
+    </div>
+    <div class="section">
+      <h2 class="t-heading">籌碼・徽章・標籤</h2>
+      <div class="chips"><button class="chip is-on">全部</button><button class="chip">三麗鷗</button><button class="chip">吉伊卡哇</button><button class="chip">史努比</button><button class="chip is-soft">盒玩</button></div>
+      <div class="row g3 wrap"><span class="badge badge-now">日本現貨</span><span class="badge badge-pre">預購</span><span class="badge badge-need">等你</span><span class="badge badge-gold">VIP</span><span class="badge badge-mute">一般會員</span><span class="tag">1 盒 6 個</span><span class="tag tag-vip">VIP</span>
+        <span class="row g2"><i class="dot dot-ok is-live"></i><span class="t-caption">在工作</span></span></div>
+    </div>
+    <div class="section">
+      <h2 class="t-heading">商品卡</h2>
+      <div class="pgrid">
+        ${[["布丁狗 出門毛茸茸絨毛吊飾", 320, "now", "日本現貨"], ["三麗鷗 造型小物收納包", 1280, "pre", "預購"]].map(([n, p, s, t], i) => html`<button class="pcard card"><span class="pcard-img tone-${i + 1}"><span class="badge badge-${s}">${t}</span></span><span class="pcard-body"><span class="pcard-name clamp-2">${n}</span><span class="pcard-price">${nt(p)}</span><span class="pcard-meta">1 盒 6 個</span></span></button>`)}
+      </div>
+    </div>
+    <div class="section">
+      <h2 class="t-heading">進度・數量・輸入</h2>
+      <div class="card card-pad col g3">
+        <div class="kv"><span class="t-name">三麗鷗 絨毛</span><span class="t-name">72%</span></div>
+        <div class="progress is-live" style="--v:72"><i></i></div>
+        <p class="t-caption t-2">目標約 NT$30,000，還差 NT$8,400。廠商湊滿後約 2–3 週。</p>
+        <div class="row between"><span class="t-body">數量</span><span class="stepper"><button aria-label="減少">${icon("minus", "ic-sm")}</button><output>${qty}</output><button class="is-plus" aria-label="增加">${icon("plus", "ic-sm")}</button></span></div>
+        <div class="row between"><span class="t-body">到貨通知</span><label class="switch"><input type="checkbox" checked><i></i></label></div>
+        <div class="field"><label for="k1">取貨門市</label><input id="k1" class="input" placeholder="7-11 門市名稱"></div>
+        <div class="row g5"><div class="ring" style="--v:64"><span>64%</span></div><div class="stations grow"><span class="station is-done">${icon("check", "ic-xs")}</span><i class="station-link is-done"></i><span class="station is-now">文</span><i class="station-link is-now"></i><span class="station is-need">你</span><i class="station-link"></i><span class="station">發</span></div></div>
+      </div>
+      <div class="notice">${icon("info")}<span>預購：現在可以下單，到標示的時間才從日本出貨。</span></div>
+    </div>
+    <div class="section">
+      <h2 class="t-heading">清單・時間軸</h2>
+      <div class="card list">
+        <button class="list-row"><span class="mono tone-1">客</span><span class="grow col"><span class="t-name">客服</span><span class="t-caption t-2">正在回覆客人</span></span>${icon("chev-r", "ic-sm chev")}</button>
+        <button class="list-row"><span class="mono tone-3">報</span><span class="grow col"><span class="t-name">報價</span><span class="t-caption t-2">待命</span></span>${icon("chev-r", "ic-sm chev")}</button>
+      </div>
+      <ol class="timeline card card-pad">
+        <li class="is-done"><p class="t-name">已下單</p><p class="t-caption t-2">12/20 14:02</p></li>
+        <li class="is-now"><p class="t-name">廠商湊單中 72%</p><p class="t-caption t-2">湊滿後約 2–3 週</p></li>
+        <li><p class="t-name">日本出貨</p></li>
+      </ol>
+      <button class="btn btn-soft btn-block" @click=${() => openSheet({ title: "選款式", body: html`<p class="t-body">底部面板：可以往下拖掉。</p><div class="chips"><button class="chip is-on">吉伊</button><button class="chip">小八</button><button class="chip">兔兔</button></div>`, foot: html`<button class="btn btn-primary">選好了</button>` })}>打開底部面板</button>
+      <button class="btn btn-ghost btn-block" @click=${async () => toast((await confirmSheet({ title: "送出訂單？", text: "送出後會到付款頁。", yes: "送出訂單", no: "再看看" })) ? "已送出" : "先不送")}>確認框</button>
+    </div>
+    <div class="section">
+      <h2 class="t-heading">圖示</h2>
+      <div class="row g3 wrap">${iconNames.map((n) => html`<span class="col g1" style="width:52px;align-items:center">${icon(n)}<span class="t-badge t-2">${n}</span></span>`)}</div>
+    </div>
+  </div>`;
+  return Screen({ brand: true, root: true, right: html`<button class="icon-btn" aria-label="搜尋">${icon("search")}</button>`, body });
+}
+
+registerApp({
+  id: "kit", theme: noir ? "dark" : "light",
+  tabs: [
+    { id: "a", label: "首頁", icon: "home", route: "kit" }, { id: "b", label: "逛逛", icon: "grid", route: "kit" },
+    { id: "c", label: "我的商城", icon: "store", route: "kit" }, { id: "d", label: "購物車", icon: "bag", route: "kit" }, { id: "e", label: "我的", icon: "user", route: "kit" },
+  ],
+  routes: { kit: async () => ({ default: Kit }) },
+});
+await openApp("kit");
+nav.badge("d", 3);
+</script>
+</body>
+</html>

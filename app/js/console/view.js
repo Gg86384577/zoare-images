@@ -1,0 +1,66 @@
+// 調度台 — 畫面共用的小工具：把資料層的任務變成畫面要的樣子、狀態與輕重緩急的說法、時間文字
+// 樹狀圖的畫法在 treeview.js；這裡管「資料 → 畫面要的資料」和幾個到處都會用到的小零件。
+
+import { html } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { hm, rel } from "../core/format.js";
+import { desk, clockNow, getTask, plan } from "../data/console.js";
+import { getModule, taskView, taskState, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
+import { TASK_STATE, LEVEL, STEP_CLS } from "./treeview.js";
+
+export { TASK_STATE, LEVEL, STEP_CLS, EFFECTS, QUADRANTS, LANES };
+
+/** 一件事 → 畫面用的資料（狀態、走到第幾站、預計幾點好、現在在做什麼） */
+export function viewOf(taskOrId, now = clockNow()) {
+  const t = typeof taskOrId === "string" ? getTask(taskOrId) : taskOrId;
+  return t ? taskView(t, ctx(now)) : null;
+}
+const ctx = (now) => ({ now, window: desk.get().settings.window, modulesOn: desk.get().modulesOn });
+
+/** 全部的事（不含草稿、取消的），可以只看某種狀態 */
+export function viewsOf({ state, kind } = {}, now = clockNow()) {
+  return desk.get().tasks.filter((t) => t.state !== "draft" && t.state !== "cancelled").map((t) => taskView(t, ctx(now)))
+    .filter((v) => (!state || v.state === state) && (!kind || v.kind === kind));
+}
+
+/** 狀態的小徽章：進行中／等你／卡住了／完成／排隊中／暫停中 */
+export function StateChip(state) {
+  const st = TASK_STATE[state] || TASK_STATE.queued;
+  const dot = { "is-run": "dot-run is-live", "is-need": "dot-need", "is-stuck": "dot-warn", "is-done": "dot-ok", "is-wait": "dot-wait" }[st.cls] || "dot-wait";
+  return html`<span class="row g2 t-caption t-strong nowrap"><i class="dot ${dot}"></i>${st.label}</span>`;
+}
+
+/** 輕重緩急的徽章：急・重要／重要／急／不急 */
+export function LevelBadge(level) {
+  const lv = LEVEL[level] || LEVEL.P4;
+  return html`<span class="badge ${lv.badge}">${lv.label}</span>`;
+}
+
+/** 模組的圓形代號（一個字），顏色照模組固定 */
+export function ModuleMono(moduleId, cls = "") {
+  const m = getModule(moduleId);
+  return html`<span class="mono tone-${m?.tone || 1} ${cls}" title=${m?.name || ""}>${m?.mono || "?"}</span>`;
+}
+
+/** 示範時間的文字：「14:32」 */
+export const clockText = (now = clockNow()) => hm(now);
+/** 相對現在的說法（用調度台的示範時間算） */
+export const when = (t, now = clockNow()) => rel(t, now);
+
+/** 會來不及、卡住的提醒（照任務找） */
+export function warningsOf(taskId) {
+  return plan().warnings.filter((w) => !taskId || w.taskId === taskId);
+}
+
+/** 畫面要跟著調度台的資料變：內容有變才整頁重畫；只有時間在走就呼叫 onClock（改一下時鐘文字就好） */
+export function follow(el, { onClock } = {}, refresh) {
+  let rev = desk.get().rev;
+  const off = desk.subscribe((s) => {
+    if (s.rev !== rev) { rev = s.rev; refresh?.(); } else onClock?.(s.clock);
+  });
+  const prev = el.onDestroy;
+  el.onDestroy = () => { off(); prev?.(); };
+  return el;
+}
+
+export { taskState, getModule, icon };
