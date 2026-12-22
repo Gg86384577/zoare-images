@@ -39,7 +39,7 @@ export default function Orders({ params }) {
     const qty = o.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0);
     let codeEl;
     const act = o.status === "已出貨" && o.track
-      ? html`<button class="btn btn-ghost" type="button" @click=${() => copyText(o.track, { done: "已複製寄件代碼", from: codeEl })}>${icon("copy")}複製寄件代碼</button>`
+      ? html`<button class="btn btn-ghost" type="button" @click=${() => copyText(o.track, { done: "已複製寄件單號", from: codeEl })}>${icon("copy")}複製寄件單號</button>`
       : html`<button class="btn ${v.tone === "need" ? "btn-soft" : "btn-ghost"}" type="button" @click=${() => open(o)}>${v.act}${icon("chev-r")}</button>`;
     return html`<article class="card sb-ocard" data-id=${o.id}>
       <button class="sb-ocard-main" type="button" aria-label=${`訂單 ${o.id}，${v.label}，${nt(o.total)}`} @click=${() => open(o)}>
@@ -51,7 +51,7 @@ export default function Orders({ params }) {
         ${MiniSteps(o)}
       </button>
       <div class="sb-ocard-foot">
-        <span class="t-micro t-2 grow">${o.status === "已出貨" && o.track ? html`寄件代碼 <span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : `${nextAction(o)}。`}</span>
+        <span class="t-micro t-2 grow">${o.status === "已出貨" && o.track ? html`寄件單號 <span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : `${nextAction(o)}。`}</span>
         ${act}
       </div>
     </article>`;
@@ -92,7 +92,7 @@ export default function Orders({ params }) {
       ${todo.length ? html`<div class="section fx-rise" style="--i:1"><div class="card-glass glass glass-float sb-todo">${todo.map((o) => { const v = statusView(o); return html`
         <button class="list-row" type="button" @click=${() => open(o)}>
           <span class="mono sb-todo-ico">${icon(v.icon)}</span>
-          <span class="col grow"><span class="t-name">${v.head}</span><span class="t-micro t-2 num">${o.id}・${nt(o.total)}</span></span>
+          <span class="col grow"><span class="t-name">${v.head}${o.status === "待付款" ? html` <span class="num">${nt(o.total)}</span>` : ""}</span><span class="t-micro t-2 num clamp-1">${o.id}</span></span>
           <span class="badge badge-need">${v.act}</span>${icon("chev-r", "ic-sm chev")}
         </button>`; })}</div></div>` : null}
       <div class="section sb-chips-bar sticky-bar fx-rise" style="--i:2">

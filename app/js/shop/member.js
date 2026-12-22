@@ -12,6 +12,7 @@ import { bump, shake, glint, flyTo, countUp } from "../core/motion.js";
 import { session, cartLines, cartCount, joinPlan, planInCart } from "../data/session.js";
 import { TIERS, NON_MIN, GEN_MIN_QTY, VIP_CREDIT, getPlan, vipSave } from "../data/rules.js";
 import { listItems } from "../data/catalog.js";
+import { reveal } from "./order.js";
 
 /** VIP 每件實際省多少：用現在架上的批發商品算（跳樓大拍賣大家同價，不算） */
 function saveRange() {
@@ -37,18 +38,18 @@ export default function Member() {
   const no = () => html`<span class="t-2">沒有</span>`;
   const ROWS = [
     ["每月", () => "免費", () => nt(TIERS.gen.fee), () => nt(TIERS.vip.fee)],
-    ["最少要買", () => `滿 ${nt(NON_MIN)}`, () => `混搭 ${GEN_MIN_QTY} 件`, () => "1 件也行"],
+    ["最少買", () => html`${nt(NON_MIN)}<small>整張單要滿</small>`, () => html`${GEN_MIN_QTY} 件<small>可以混搭</small>`, () => html`1 件<small>沒有門檻</small>`],
     ["價格", () => "一般價", () => "一般價", () => html`VIP 價<small>每件省 ${nt(range.min)}–${range.max}</small>`],
     ["運費券", no, () => html`國內 ${TIERS.gen.coupons.dom} 張<small>每月</small>`, () => html`國內 ${TIERS.vip.coupons.dom} 張<small>＋國際 ${TIERS.vip.coupons.intl} 張</small>`],
     ["購物金", no, no, () => html`${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}<small>${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}</small>`],
     ["素材包", () => "另外買", () => "另外買", () => "免費"],
   ];
-  const cmp = html`<table class="card sb-cmp" ref=${(n) => { table = n; }}>
+  const cmp = html`<div class="card sb-cmp-wrap"><table class="sb-cmp" ref=${(n) => { table = n; }}>
     <caption class="sr-only">非會員、一般會員、VIP 的比較</caption>
     <thead><tr><td></td>${COLS.map((id) => html`<th scope="col" data-c=${id}><span class="col g1"><span class="t-name">${TIERS[id].name}</span>
-      ${id === user.tier ? html`<span class="badge badge-action">你現在</span>` : id === "vip" ? html`<span class="badge badge-vip">${icon("crown")}最多人選</span>` : html`<span class="badge badge-mute">${id === "none" ? "不用錢" : "入門"}</span>`}</span></th>`)}</tr></thead>
+      ${id === user.tier ? html`<span class="badge badge-action">你現在</span>` : id === "vip" ? html`<span class="badge badge-vip">${icon("crown")}全部都有</span>` : html`<span class="badge badge-mute">${id === "none" ? "不用錢" : "入門"}</span>`}</span></th>`)}</tr></thead>
     <tbody>${ROWS.map(([label, ...cells]) => html`<tr><th scope="row" class="t-micro t-2">${label}</th>${cells.map((c, i) => html`<td data-c=${COLS[i]}>${c()}</td>`)}</tr>`)}</tbody>
-  </table>`;
+  </table></div>`;
 
   /* ---------- 小計算機 ---------- */
   let nEl, saveEl, barEl, sayEl;
@@ -57,7 +58,8 @@ export default function Member() {
     nEl.textContent = `${n} 件`;
     if (animate) countUp(saveEl, save, { from: Number(saveEl.dataset.n || 0), fmt: nt, ms: 300 }); else saveEl.textContent = nt(save);
     saveEl.dataset.n = String(save);
-    barEl.style.setProperty("--v", String(Math.min(100, (save / fee) * 100)));
+    barEl.dataset.v = String(Math.min(100, (save / fee) * 100));
+    if (animate) barEl.style.setProperty("--v", barEl.dataset.v);
     barEl.classList.toggle("is-ok", save >= fee);
     sayEl.replaceChildren(save >= fee
       ? html`光是價差就比月費多 <b class="num t-ok">${nt(save - fee)}</b>，VIP 划算。`
@@ -72,12 +74,12 @@ export default function Member() {
     </div>
     <div class="col g2">
       <div class="row between g3"><span class="t-caption">VIP 一個月省下的價差</span><span class="t-price" ref=${(n) => { saveEl = n; }}></span></div>
-      <span class="progress progress-lg" role="img" aria-label="省下的價差跟月費比" ref=${(n) => { barEl = n; }}><i></i></span>
+      <span class="progress progress-lg" role="img" aria-label="省下的價差跟月費比" data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
       <div class="row between g3 t-micro t-2"><span>NT$0</span><span>月費 ${nt(TIERS.vip.fee)}</span></div>
     </div>
     <p class="t-caption" aria-live="polite" ref=${(n) => { sayEl = n; }}></p>
     ${cartSave ? html`<div class="notice notice-action">${icon("bag")}<span>用你現在的購物車算：這 ${cartQty} 件用 VIP 價少付 <b class="num">${nt(cartSave)}</b>。</span></div>` : null}
-    <p class="t-micro t-2">老實說：買得不多的話，VIP 值不值得主要看另外三樣——沒有門檻（1 件也能下單）、每月運費券、購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（每張單滿 ${nt(VIP_CREDIT.min)} 用一張）。只想降低門檻，一般會員每月 ${nt(TIERS.gen.fee)} 就夠。</p>
+    <p class="t-micro t-2">老實說：買得不多的話，VIP 值不值得要看另外三樣：沒有門檻、每月運費券、購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。只想降低門檻，一般會員每月 ${nt(TIERS.gen.fee)} 就夠。</p>
   </section>`;
 
   /* ---------- 選方案 ---------- */
@@ -109,7 +111,7 @@ export default function Member() {
     for (const c of table.querySelectorAll("[data-c]")) c.classList.toggle("is-on", c.dataset.c === (tier || user.tier));
     const ids = chosen(), total = ids.reduce((n, id) => n + getPlan(id).price, 0);
     const todo = ids.filter((id) => !planInCart(id));
-    sumLabel.textContent = !ids.length ? "還沒選方案" : ids.map((id) => getPlan(id).name).join("＋");
+    sumLabel.textContent = !ids.length ? "還沒選方案" : ids.map((id) => (getPlan(id).kind === "pack" ? "素材包" : getPlan(id).name)).join("＋");
     if (animate) { countUp(sumEl, total, { from: shown, fmt: nt, ms: 300 }); if (total !== shown) bump(sumEl); } else sumEl.textContent = nt(total);
     shown = total;
     btn.replaceChildren(...(ids.length && !todo.length ? ["去購物車結帳", icon("arrow-r")] : [icon("bag"), "加入購物車"]));
@@ -166,5 +168,6 @@ export default function Member() {
   });
   calc(60, false);
   paint(false);
+  el.onShow = () => reveal(el);
   return el;
 }

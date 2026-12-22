@@ -8,9 +8,9 @@ import { nt, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { glint, countUp } from "../core/motion.js";
 import { session, getOrder } from "../data/session.js";
-import { nextAction, TIERS } from "../data/rules.js";
+import { TIERS } from "../data/rules.js";
 import { lineOf } from "./parts.js";
-import { FlowSteps, PayBlock, GroupCard, StatusChip, Missing, copyText, reveal, stackOf } from "./order.js";
+import { FlowSteps, PayBlock, GroupCard, StatusChip, Missing, copyText, reveal, stackOf, statusView } from "./order.js";
 
 /** 這一頁的三個階段：pay 等付款｜wait 核對中｜paid 已確認（之後都算）｜off 取消了 */
 const stageOf = (o) => (o.status === "待付款" ? "pay" : o.status === "已回報匯款" ? "wait" : o.status === "已取消" ? "off" : "paid");
@@ -36,8 +36,8 @@ export default function Paid({ params }) {
     const jp = o.line === "jp";
     if (stage === "pay") return ["訂單送出了", plansOnly ? "還差一步：付款後回報後五碼，確認後會員就生效。" : `還差一步：付款後回報後五碼，我們確認就${jp ? "開始湊單" : "開始處理"}。`];
     if (stage === "wait") return ["收到你的回報了", "正在核對這筆款項，對到帳這一頁會自己往下走。"];
-    if (stage === "off") return ["這張訂單已取消", "沒有扣任何款項。想買的話可以重新下單。"];
-    return ["付款確認了", `${nextAction(o)}。`];
+    if (stage === "off") return ["這張訂單已取消", statusView(o).next];
+    return ["付款確認了", statusView(o).next];
   };
 
   /** 已確認收款之後要看的東西：批發是每一組的湊單進度，其他是一句接下來會怎樣 */
@@ -46,7 +46,7 @@ export default function Paid({ params }) {
       const u = session.get().user;
       return html`<div class="notice notice-ok">${icon("crown")}<span>${TIERS[u.tier].name}已經生效${u.until ? `，有效到 ${md(u.until)}` : ""}。到「我的」可以看運費券和購物金。</span></div>`;
     }
-    if (!o.groups.length) return html`<div class="notice notice-ok">${icon("sparkle")}<span>${nextAction(o)}。有新進度會出現在訂單裡。</span></div>`;
+    if (!o.groups.length) return html`<div class="notice notice-ok">${icon("sparkle")}<span>${statusView(o).next}有新進度會出現在訂單裡。</span></div>`;
     cards.clear();
     for (const g of o.groups) cards.set(g.pool, GroupCard(o, g));
     const pooled = o.groups.some((g) => g.state !== "direct");

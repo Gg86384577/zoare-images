@@ -56,7 +56,7 @@ function ruleOf(line, check) {
   const pct = r.mode === "free" ? 100 : Math.min(100, Math.round((r.have / Math.max(1, r.need)) * 100));
   const head = !met ? r.gap : todos.length ? "差一點點" : r.mode === "free" ? r.title : "可以下單了";
   const sub = met && todos.length ? todos.map((t) => t.text).join("、") + "。" : r.rule;
-  const why = !met ? `${r.gap}才能下單` : todos[0]?.text || "";
+  const why = !met ? `${r.gap}${r.mode === "amount" ? " " : ""}才能下單` : todos[0]?.text || "";
   return { ...r, tier: check.tier, met, ok: check.ok, pct, head, sub, why, todos };
 }
 
@@ -110,7 +110,8 @@ function openShip() {
         <li class="sb-rule"><span class="mono mono-sm tone-3">${icon("pin", "ic-sm")}</span><span class="col g1 grow"><span class="t-name">國內：7-11 賣貨便</span><span class="t-caption t-2">每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。</span></span></li>
         <li class="sb-rule"><span class="mono mono-sm tone-5">${icon("plane", "ic-sm")}</span><span class="col g1 grow"><span class="t-name">國際：從國外寄到台灣</span><span class="t-caption t-2">每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。</span></span></li>
       </ul>
-      <div class="grid-3">${kg.map((k) => html`<div class="kpi card-flat t-center"><span class="kpi-num">${nt(shipFee({ kind: "intl", kg: k }))}</span><span class="kpi-label">${k} 公斤的國際運費</span></div>`)}</div>
+      <p class="t-caption t-2">國際運費舉例：</p>
+      <div class="grid-3">${kg.map((k) => html`<div class="card-flat col g1 t-center sb-kg"><span class="t-micro t-2">${k} 公斤</span><span class="t-title num">${nt(shipFee({ kind: "intl", kg: k }))}</span></div>`)}</div>
       <div class="notice notice-ok">${icon("ticket")}<span>會員每月有運費券，出貨時會自動折抵，不用自己選。</span></div>`,
   });
 }
@@ -250,9 +251,10 @@ export default function Cart({ params }) {
     </section>`;
     function set(vm, first) {
       const user = session.get().user;
-      tag.replaceChildren(TierTag(vm.tier), vm.tier !== user.tier ? html`<span class="t-micro t-2">車裡有${TIERS[vm.tier].name}方案，這張單先用它算</span>` : "");
+      tag.replaceChildren(TierTag(vm.tier), vm.tier !== user.tier ? html`<span class="t-micro t-2">車裡有這個方案，這張單先用它算</span>` : "");
       card.classList.toggle("is-ok", vm.ok);
-      ring.classList.toggle("is-met", vm.met);
+      ring.classList.toggle("is-met", vm.met && vm.ok);
+      ring.classList.toggle("is-todo", vm.met && !vm.ok);
       ring.classList.toggle("is-free", vm.mode === "free");
       setV(ring, vm.pct, shown && !first);
       if (vm.mode === "free") { big.replaceChildren(icon(vm.icon, "ic-lg")); unit.textContent = vm.tier === "vip" ? "VIP" : ""; }
@@ -306,7 +308,7 @@ export default function Cart({ params }) {
         barEl.className = `progress progress-lg ${full ? "is-ok" : "is-live"}`;
         barEl.setAttribute("aria-valuenow", String(v.pct));
         setV(barEl, Math.max(4, v.pct), live);
-        textEl.textContent = full ? `${v.text}。` : `付款後加入這一組，湊滿${v.target}就向日本叫貨，之後約 2–3 週到。`;
+        textEl.textContent = full ? `${v.text}。` : `湊滿${v.target} 就叫貨，之後約 2–3 週到台灣。`;
       } else if (now.kind === "clr") {
         const ok = now.qty >= CLR_MIN, text = `${now.qty}／${CLR_MIN} 件`;
         if (pctEl.textContent !== text) { pctEl.textContent = text; if (live) bump(pctEl); }
@@ -314,7 +316,7 @@ export default function Cart({ params }) {
         barEl.className = `progress progress-lg ${ok ? "is-ok" : "is-need"}`;
         barEl.setAttribute("aria-valuenow", String(Math.min(CLR_MIN, now.qty)));
         setV(barEl, Math.min(100, (now.qty / CLR_MIN) * 100), live);
-        textEl.textContent = ok ? "已經滿 20 件。限量現貨，不用湊單，付款後安排出貨。" : `專區隨意搭配滿 ${CLR_MIN} 件就能下單，還差 ${CLR_MIN - now.qty} 件。不用會員、不用湊單。`;
+        textEl.textContent = ok ? `已經滿 ${CLR_MIN} 件。限量現貨，不用湊單，付款後安排出貨。` : `專區隨意搭配，再 ${CLR_MIN - now.qty} 件就滿 ${CLR_MIN} 件。限量現貨，不用湊單。`;
       }
     }
     return { el: card, get body() { return body; }, set };
@@ -348,7 +350,7 @@ export default function Cart({ params }) {
         <img src=${it.img} alt="" loading="lazy" decoding="async" ref=${(n) => { img = n; }} /></button>
       <div class="col g1 sb-line-main">
         <div class="row top g1">
-          <button class="t-name clamp-2 grow sb-line-name" type="button" @click=${openIt}>${it.name}</button>
+          <p class="t-name clamp-2 grow">${it.name}</p>
           <button class="icon-btn is-plain sb-line-x" type="button" aria-label=${`拿掉 ${it.name}`} @click=${() => drop(cur, row)}>${icon("trash", "ic-sm")}</button>
         </div>
         <p class="t-micro t-2 clamp-2" ref=${(n) => { metaEl = n; }}></p>
@@ -380,7 +382,7 @@ export default function Cart({ params }) {
       <span class="sb-plan-ico">${icon(p.kind === "tier" ? "crown" : "megaphone")}</span>
       <div class="col g1 grow">
         <span class="t-name">${p.name}</span>
-        <span class="t-micro clamp-2 sb-plan-text">${p.text}</span>
+        <span class="t-micro clamp-3 sb-plan-text">${p.text}</span>
         <span class="t-title num">${nt(p.price)}<span class="t-micro">${p.per ? `／${p.per}` : `・${p.days} 天`}</span></span>
       </div>
       <button class="icon-btn is-plain" type="button" aria-label=${`拿掉 ${p.name}`} @click=${() => drop(l, row)}>${icon("trash", "ic-sm")}</button>

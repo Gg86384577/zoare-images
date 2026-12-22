@@ -1,5 +1,5 @@
 // 客人版 — 結帳
-// 一張單要確認四件事：去哪裡取貨、怎麼付款、要不要折抵、買了什麼。最後一顆「送出訂單」。
+// 最上面先看「買了什麼、多少錢」，接著確認三件事：去哪裡取貨、怎麼付款、要不要折抵。最後一顆「送出訂單」。
 // 欄位先幫客人填好上次用的資料；填錯了在欄位下面用一句話說怎麼改，不會等到送出才跳錯。
 
 import { html, wait } from "../core/dom.js";
@@ -121,7 +121,7 @@ export default function Checkout({ params }) {
   /* ---------- 訂單明細（預設收起來，點了展開） ---------- */
   let fold;
   const plans = check.total - check.goods;
-  const detail = html`<section class="card sb-detail" ref=${(n) => { fold = n; }}>
+  const detail = html`<section class="card-glass glass glass-float sb-detail" ref=${(n) => { fold = n; }}>
     <button class="sb-detail-head" type="button" aria-expanded="false" @click=${(e) => { const open = fold.classList.toggle("is-open"); e.currentTarget.setAttribute("aria-expanded", String(open)); }}>
       ${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : { img: l.item.img, name: l.item.name, photo: l.item.photo })), { max: 4 })}
       <span class="col grow"><span class="t-name">${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-micro t-2">點開看每一樣</span></span>
@@ -142,20 +142,24 @@ export default function Checkout({ params }) {
     </div>
   </section>`;
 
-  /* ---------- 到貨時間：每一組一句話 ---------- */
-  const whenRows = check.groups.filter((g) => g.kind !== "plan").map((g) => {
-    const first = g.lines[0]?.item;
-    const pre = g.lines.find((l) => l.item?.stock === "pre" && l.item.shipText && l.item.line === "jp")?.item;
-    const v = g.kind === "pool" ? poolView(g.pool) : null;
-    const [ic, title, text] = g.kind === "pool" ? ["users", `${g.label}・現在 ${v?.pct ?? 0}%`, "湊滿就向日本叫貨，之後約 2–3 週到台灣。"]
-      : g.kind === "clr" ? ["tag", "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。"]
-      : g.kind === "women" ? ["hanger", "女裝", "付款後約 1–2 週到台灣。"]
-      : g.kind === "daigou" ? ["sparkle", "代購", "買到後寄回台灣；到貨秤重後通知你補運費。"]
-      : ["plane", `從${ORIGIN[first?.origin] || "當地"}出貨`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。"];
-    return html`<li class="row top g3"><span class="mono mono-sm">${icon(ic, "ic-sm")}</span><span class="col grow"><span class="t-name">${title}</span><span class="t-caption t-2">${text}</span></span></li>`;
-  });
+  /* ---------- 到貨時間：一種出貨方式一句話（湊單的幾組合成一列，各組進度用小標籤） ---------- */
+  const kinds = (k) => check.groups.filter((g) => g.kind === k);
+  const whenRow = (ic, title, text, extra) => html`<li class="row top g3"><span class="mono mono-sm">${icon(ic, "ic-sm")}</span>
+    <span class="col g1 grow"><span class="t-name">${title}</span><span class="t-caption t-2">${text}</span>${extra || null}</span></li>`;
+  const pools = kinds("pool");
+  const whenRows = [
+    pools.length ? whenRow("users", pools.length > 1 ? `要湊單的商品・分成 ${pools.length} 組` : "要湊單的商品", `${pools.length > 1 ? "每一組各自" : ""}湊滿就向日本叫貨，之後約 2–3 週到台灣。`,
+      html`<span class="row wrap g2">${pools.map((g) => html`<span class="badge badge-action num">${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}・${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
+    ...kinds("direct").map((g) => {
+      const pre = g.lines.find((l) => l.item?.stock === "pre" && l.item.shipText)?.item;
+      return whenRow("plane", `從${ORIGIN[g.lines[0]?.item?.origin] || "當地"}出貨・不用湊單`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
+    }),
+    kinds("clr").length ? whenRow("tag", "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。") : null,
+    kinds("women").length ? whenRow("hanger", "女裝", "付款後約 1–2 週到台灣。") : null,
+    kinds("daigou").length ? whenRow("sparkle", "代購", "買到後寄回台灣；到貨秤重後通知你補運費。") : null,
+  ].filter(Boolean);
   const whenNote = !ships ? "會員方案確認收款後就生效，不用寄送。"
-    : whenRows.length > 1 ? `每一組各自到貨。先到的可以選「先寄」（多一次運費 ${nt(shipFee({ kind: "dom" }))}）或「等齊再寄」。` : "到台灣後用 7-11 賣貨便寄到你選的門市，到店會收到簡訊。";
+    : whenRows.length > 1 || pools.length > 1 ? `各自到貨。先到的可以選「先寄」（多一次運費 ${nt(shipFee({ kind: "dom" }))}）或「等齊再寄」。` : "到台灣後用 7-11 賣貨便寄到你選的門市，到店會收到簡訊。";
 
   /* ---------- 送出 ---------- */
   const fail = (text) => {
@@ -199,11 +203,12 @@ export default function Checkout({ params }) {
     body: html`
       <header class="section sb-co-head fx-rise">
         ${FlowSteps(1)}
-        <p class="t-over">${lineOf(line).full}・${lines.length} 樣${check.qty ? ` ${check.qty} 件` : ""}</p>
+        <p class="t-over">${lineOf(line).full}</p>
         <h1 class="t-display">確認後就送出</h1>
         <div class="notice notice-hot" role="alert" hidden ref=${(n) => { errBox = n; }}></div>
       </header>
       <div class="section fx-stagger">
+        ${detail}
         <section class="card card-pad col g4">
           <div class="row between g2"><h2 class="t-title">${ships ? "取貨門市" : "聯絡資料"}</h2>${ships ? html`<span class="badge badge-now">${icon("pin")}7-11 賣貨便</span>` : html`<span class="badge badge-mute">不用寄送</span>`}</div>
           ${fields.map((f) => f.el)}
@@ -212,7 +217,7 @@ export default function Checkout({ params }) {
           <h2 class="t-title">付款方式</h2>
           ${payBox}
         </section>
-        <section class="card card-pad col g4">
+        ${ships ? html`<section class="card card-pad col g4">
           <h2 class="t-title">折抵</h2>
           ${creditBox}
           <div class="sb-tickets">
@@ -220,8 +225,7 @@ export default function Checkout({ params }) {
             <div class="sb-ticket ${c.intl ? "" : "is-none"}"><span class="t-title num">${c.intl}</span><span class="t-micro">國際運費券</span></div>
           </div>
           <p class="t-caption t-2">${couponRule}</p>
-        </section>
-        ${detail}
+        </section>` : null}
         <section class="card card-pad col g4">
           <h2 class="t-title">到貨時間</h2>
           ${whenRows.length ? html`<ul class="col g4">${whenRows}</ul>` : null}

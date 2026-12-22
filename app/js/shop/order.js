@@ -9,7 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, reduced } from "../core/motion.js";
 import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder } from "../data/session.js";
-import { ORIGIN, orderProgress, nextAction, shipFee } from "../data/rules.js";
+import { ORIGIN, orderProgress, shipFee } from "../data/rules.js";
 import { getItem } from "../data/catalog.js";
 import { lineOf } from "./parts.js";
 
@@ -66,21 +66,28 @@ export const needsShipChoice = (o) => o.status === "已到貨" && !o.ship && o.g
 
 /**
  * 訂單狀態 → 給客人看的說法。
- * label 標籤上的字｜tone 顏色｜icon 圖示｜bucket 訂單查詢的分類（pay 待付款／doing 處理中／done 已完成／off 取消）｜head 一句大字｜act 這個狀態客人最可能要做的事
+ * label 標籤上的字｜tone 顏色｜icon 圖示｜bucket 訂單查詢的分類（pay 待付款／doing 處理中／done 已完成／off 取消）
+ * head 現在在哪（一句大字）｜next 接下來會怎樣（一句話）｜act 這個狀態客人最可能要做的事
  */
 export function statusView(o) {
-  const jp = o.line === "jp", dg = o.line === "daigou";
+  const dg = o.line === "daigou";
+  const pool = o.line === "jp" && o.groups.some((g) => g.state !== "direct");      // 這張單有要湊單的組
   switch (o.status) {
-    case "待付款": return { label: "待付款", tone: "need", icon: "coin", bucket: "pay", head: "等你付款", act: "去付款" };
-    case "已回報匯款": return { label: "核對付款中", tone: "pre", icon: "hourglass", bucket: "doing", head: "正在核對你的付款", act: "看進度" };
-    case "已付款": return { label: jp ? "湊單中" : dg ? "準備代買" : "安排出貨", tone: "action", icon: jp ? "users" : dg ? "sparkle" : "box", bucket: "doing",
-      head: jp ? "正在湊單" : dg ? "準備幫你買" : "正在安排出貨", act: jp ? "看湊單進度" : "看進度" };
-    case "已叫貨": return { label: jp ? "已向日本叫貨" : dg ? "已買到" : "備貨中", tone: "action", icon: "plane", bucket: "doing",
-      head: jp ? "已經向日本叫貨" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度" };
+    case "待付款": return { label: "待付款", tone: "need", icon: "coin", bucket: "pay", head: "等你付款", act: "去付款",
+      next: `付款後回報後五碼，確認收款就${pool ? "開始湊單" : "開始處理"}。` };
+    case "已回報匯款": return { label: "核對付款中", tone: "pre", icon: "hourglass", bucket: "doing", head: "正在核對你的付款", act: "看進度",
+      next: "對到帳就會變成「已付款」，你不用再做什麼。" };
+    case "已付款": return { label: pool ? "湊單中" : dg ? "準備代買" : "安排出貨", tone: "action", icon: pool ? "users" : dg ? "sparkle" : "box", bucket: "doing",
+      head: pool ? "正在湊單" : dg ? "準備幫你買" : "正在安排出貨", act: pool ? "看湊單進度" : "看進度",
+      next: pool ? "每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" : dg ? "買到之後寄回台灣，到貨秤重再通知你補運費。" : "備好貨就寄來台灣，大約 1–2 週。" };
+    case "已叫貨": return { label: pool ? "已向日本叫貨" : dg ? "已買到" : "備貨中", tone: "action", icon: "plane", bucket: "doing",
+      head: pool ? "已經向日本叫貨" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度",
+      next: `貨在路上，大約 ${pool ? "2–3" : "1–2"} 週到台灣，到了這裡會更新。` };
     case "已到貨": { const ask = needsShipChoice(o); return { label: ask ? "等你選寄法" : "已到台灣", tone: ask ? "need" : "now", icon: "box", bucket: "doing",
-      head: ask ? "有一部分到台灣了" : "到台灣了", act: ask ? "選寄送方式" : "看進度" }; }
-    case "已出貨": return { label: "已寄出", tone: "now", icon: "truck", bucket: "done", head: "已經寄到 7-11", act: "看取貨資訊" };
-    default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細" };
+      head: ask ? "有一部分到台灣了" : "到台灣了", act: ask ? "選寄送方式" : "看進度",
+      next: ask ? "選一下：已到的先寄，還是等全部到齊再一起寄。" : o.ship === "together" ? "先幫你留著，等其他的到齊再一起寄。" : "正在包裝，接著用 7-11 賣貨便寄給你。" }; }
+    case "已出貨": return { label: "已寄出", tone: "now", icon: "truck", bucket: "done", head: "已經寄到 7-11", act: "看取貨資訊", next: "到店會收到簡訊，記得帶證件去取貨。" };
+    default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細", next: "沒有扣任何款項。想買的話可以重新下單。" };
   }
 }
 
@@ -235,7 +242,7 @@ export function PayBlock(order) {
     </dl>
     <p class="notice">${icon("shield")}<span>${bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "預覽版不會真的扣款。直接開 LINE Pay 付款的按鈕，安裝版才有。"}</span></p>
     ${five.el}
-    <button class="btn btn-primary btn-lg btn-block" type="button" @click=${report}>${icon("send")}回報匯款</button>
+    <button class="btn btn-primary btn-lg btn-block" type="button" @click=${report}>${icon("send")}${bank ? "回報匯款" : "回報付款"}</button>
   </section>`;
 }
 
@@ -274,7 +281,7 @@ export default function Order({ params }) {
   };
   const shipBox = order.status === "已到貨" && arrived.length && coming.length ? html`<section class="card card-pad col g4 ${order.ship ? "" : "grad-border"}">
       <div class="col g1"><h2 class="t-title">先到的要先寄嗎？</h2>
-        <p class="t-caption t-2">${arrived.map(groupTitle).join("、")}已經到台灣，還有 ${coming.length} 組在路上。${order.ship ? "寄出前都可以改。" : "選一個，我們照做。"}</p></div>
+        <p class="t-caption t-2">${arrived.map(groupTitle).join("、")} 已經到台灣，還有 ${coming.length} 組在路上。${order.ship ? "寄出前都可以改。" : "選一個，我們照做。"}</p></div>
       <div class="choices choices-2" role="radiogroup" aria-label="寄送方式">
         <button class="choice ${order.ship === "first" ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(order.ship === "first")} @click=${() => pickShip("first")}>
           <span class="row g2 t-name">${icon("truck", "ic-sm")}先寄</span><span class="t-title num">${nt(shipFee({ kind: "dom" }))}</span>
@@ -285,12 +292,12 @@ export default function Order({ params }) {
       </div>
     </section>` : null;
 
-  /* ---------- 已寄出：寄件代碼 ---------- */
+  /* ---------- 已寄出：寄件單號 ---------- */
   const trackBox = order.track ? html`<section class="card-glass glass card-pad col g3">
       <h2 class="t-title row g2">${icon("truck")}到 7-11 取貨</h2>
-      <div class="sb-idbox"><span class="col g1 grow"><span class="t-micro t-2">7-11 賣貨便寄件代碼</span><span class="t-title num sb-select" ref=${(n) => { trackEl = n; }}>${order.track}</span></span>
-        <button class="btn btn-soft" type="button" @click=${() => copyText(order.track, { done: "已複製寄件代碼", from: trackEl })}>${icon("copy")}複製</button></div>
-      <p class="t-caption t-2">寄到「${order.pickup?.store || "你選的門市"}」。到店會收到簡訊，請帶證件在 7 天內取貨。</p>
+      <div class="sb-idbox"><span class="col g1 grow"><span class="t-micro t-2">7-11 賣貨便寄件單號</span><span class="t-title num sb-select" ref=${(n) => { trackEl = n; }}>${order.track}</span></span>
+        <button class="btn btn-soft" type="button" @click=${() => copyText(order.track, { done: "已複製寄件單號", from: trackEl })}>${icon("copy")}複製</button></div>
+      <p class="t-caption t-2">寄到「${order.pickup?.store || "你選的門市"}」${order.pickup?.name ? `，收件人 ${order.pickup.name}` : ""}。</p>
     </section>` : null;
 
   const cancel = async () => {
@@ -308,7 +315,7 @@ export default function Order({ params }) {
         <header class="card-glass glass glass-float sb-ohead is-tint">
           <div class="row between g3">${StatusChip(order)}
             <button class="btn btn-plain sb-oid" type="button" aria-label=${`複製訂單編號 ${order.id}`} @click=${() => copyText(order.id, { done: "已複製訂單編號", from: idEl })}><span class="num sb-select" ref=${(n) => { idEl = n; }}>${order.id}</span>${icon("copy", "ic-sm")}</button></div>
-          <div class="col g2"><h1 class="t-h1">${v.head}</h1><p class="t-body t-2">${nextAction(order)}。</p></div>
+          <div class="col g2"><h1 class="t-h1">${v.head}</h1><p class="t-body t-2">${v.next}</p></div>
           ${order.status === "已取消" ? null : StepStrip(order)}
         </header>
       </div>

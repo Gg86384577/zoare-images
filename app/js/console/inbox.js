@@ -6,9 +6,10 @@ import { html, mount, uid } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, md, hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { flip } from "../core/motion.js";
+import { bump, countUp, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
+import { badgeOf, leadText } from "../data/rules.js";
 import { desk, clockNow, inbox, plan, getSkill, approve, reject, retry } from "../data/console.js";
 import { getModule } from "../data/dispatch.js";
 import { viewOf, LevelBadge, ModuleMono, clockText, when, follow } from "./view.js";
@@ -56,10 +57,8 @@ export function paint(host, sig, render) {
   return true;
 }
 
-/** 把一張要消失的卡片留在原地淡出（先讓出位置，後面的卡片才能滑過來） */
-function vanish(box, host) {
-  const hr = host.getBoundingClientRect();
-  const r = box.getBoundingClientRect();
+/** 把一張要消失的卡片留在原地淡出（先讓出位置，後面的卡片才能滑過來）。r、hr＝它和清單原本的位置 */
+function vanish(box, host, r, hr) {
   box.__gone = true;
   Object.assign(box.style, { position: "absolute", left: `${r.left - hr.left + host.scrollLeft}px`, top: `${r.top - hr.top + host.scrollTop}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0" });
   box.classList.add("is-leaving");
@@ -77,8 +76,10 @@ export function syncList(host, items, { key, sig, render, wrap = () => html`<div
   const old = new Map([...host.children].filter((c) => !c.__gone).map((c) => [c.dataset.key, c]));
   const keys = new Set(items.map((it) => String(key(it))));
   const born = [];
+  const hr = host.getBoundingClientRect();
+  const leaving = [...old].filter(([k]) => !keys.has(k)).map(([, box]) => [box, box.getBoundingClientRect()]);     // 先量好位置再動手
   flip([...old.values()], () => {
-    for (const [k, box] of old) if (!keys.has(k)) vanish(box, host);
+    for (const [box, r] of leaving) vanish(box, host, r, hr);
     const next = items.map((it) => {
       const k = String(key(it));
       const s = sig(it);
@@ -125,7 +126,7 @@ export function patchLive(root, now = clockNow()) {
   each("ago", (n, v) => setText(n, howLong(now - +v)));
   each("eta", (n, v) => setText(n, viewOf(v, now)?.etaText || ""));
   each("now", (n, v) => setText(n, viewOf(v, now)?.nowText || ""));
-  each("run", (n, v) => {
+  if (root.isConnected) each("run", (n, v) => {      // 還沒放上畫面就先不動：等放上去再從 0 長出來
     const [a, b] = v.split(",").map(Number);
     n.style.setProperty("--v", String(Math.round(Math.min(1, Math.max(0, (now - a) / Math.max(1, b - a))) * 100)));
   });
@@ -221,18 +222,20 @@ export function needShop(redraw) {
 function draftOf(task, step) {
   const fresh = catalogReady() ? freshItems("jp", 3) : [];
   const series = [...new Set(fresh.map((x) => x.series).filter(Boolean))].slice(0, 2).join("、");
+  // 現貨標示與交期照商城的規則寫（跟商品頁同一套）
+  const stock = fresh[0] ? `・${badgeOf(fresh[0]).text}｜${leadText(fresh[0])}` : "・日本現貨｜廠商湊滿後約 2–3 週";
   const text = `${task.raw || ""}${step.gate?.text || ""}`;
   if (["post", "poster", "copy"].includes(step.module)) {
     return {
       label: step.module === "copy" ? "寫好的文案（草稿）" : "要發的貼文（草稿）", poster: fresh,
-      lines: [`本週新品到貨${series ? `｜${series}` : ""}`, ...fresh.slice(0, 2).map((x) => `・${x.name}｜${nt(x.g)}`), "・日本現貨｜廠商湊滿後約 2–3 週", "・想要的直接私訊，或到商城下單"],
+      lines: [`本週新品到貨${series ? `｜${series}` : ""}`, ...fresh.slice(0, 2).map((x) => `・${x.name}｜${nt(x.g)}`), stock, "・想要的直接私訊，或到商城下單"],
       facts: step.module === "post" ? [["發到哪裡", step.text.replace(/^發到\s*/, "")]] : [],
     };
   }
   if (step.module === "blast") {
     return {
       label: "要群發的訊息（草稿）", ico: "megaphone",
-      lines: ["今天的新品上架囉", `・${series || "三麗鷗、吉伊卡哇"}等 ${Math.max(3, fresh.length)} 款`, "・日本現貨｜廠商湊滿後約 2–3 週", "・點連結逛商城，想要的直接下單"],
+      lines: ["今天的新品上架囉", `・${series || "三麗鷗、吉伊卡哇"}等 ${Math.max(3, fresh.length)} 款`, stock, "・點連結逛商城，想要的直接下單"],
       facts: [["會收到的人", "問過或買過這些系列的客人"], ["從哪裡發", "LINE 官方帳號"]],
     };
   }
@@ -271,10 +274,10 @@ export function Preview(item, full = false) {
   const d = draftOf(item.task, item.step);
   const lines = full ? d.lines : d.lines.slice(0, 3);
   const facts = full ? d.facts : d.facts.slice(0, d.lines.length ? 0 : 2);
-  return html`<div class="ap-preview ${full ? "is-full" : ""}">
+  return html`<div class="ap-preview ${full && d.poster ? "is-stack" : ""}">
     ${Media(d, full)}
     <div class="col grow ap-preview-text">
-      <span class="t-micro t-2">${d.label}</span>
+      <span class="t-caption t-2">${d.label}</span>
       ${lines.map((l, i) => html`<span class="t-caption ${i ? "t-2" : "t-strong"} ${full ? "" : "clamp-1"}">${l}</span>`)}
       ${facts.map(([k, v]) => html`<span class="t-caption ap-fact"><span class="t-2">${k}</span><span class="t-strong">${v}</span></span>`)}
     </div>
@@ -282,6 +285,20 @@ export function Preview(item, full = false) {
 }
 
 /* ================================================================== 你的決定：同意、退回、再試一次 */
+
+/** 問一句「確定嗎」。回傳 Promise（true＝確定）。調度台的確認都用這個：確定鍵是深色的，不搶「交代」的主色 */
+export function sure({ title, text, yes = "確定", no = "先不要" }) {
+  return new Promise((resolve) => {
+    let ok = false;
+    const s = openSheet({
+      title,
+      body: html`<p class="t-body">${text}</p>`,
+      foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>${no}</button>
+        <button class="btn btn-dark" type="button" @click=${() => { ok = true; s.close(); }}>${yes}</button>`,
+      onClose: () => resolve(ok),
+    });
+  });
+}
 
 /** 不能反悔的事：同意前再確認一次，把會發生什麼一件一件列出來。回傳 Promise（true＝確定同意） */
 export function confirmNoUndo(items) {
@@ -295,6 +312,7 @@ export function confirmNoUndo(items) {
           <span class="col grow">
             <span class="t-name">${it.step.gate?.text || it.step.text}</span>
             <span class="t-caption t-2">${it.task.title}</span>
+            ${draftOf(it.task, it.step).facts.slice(0, 2).map(([k, v]) => html`<span class="t-caption ap-fact"><span class="t-2">${k}</span><span class="t-strong">${v}</span></span>`)}
             <span class="t-caption ap-sure-note">${icon("lock", "ic-xs")}${noUndoText(it.step.gate)}</span>
           </span>
         </li>`)}</ul>`,
@@ -478,7 +496,8 @@ function approveAll() {
 
 export default function InboxScreen({ params }) {
   if (params.only) { only = params.only; delete params.only; }    // 從總覽點「等你／卡住」進來：先只看那一種
-  let numEl, subEl, chipsHost, list, empty, sumEl, allBtn;
+  let headEl, subEl, chipsHost, list, empty, sumEl, allBtn;
+  let shownN = null;      // 標題上那個數字現在是多少（有變才彈一下）
 
   function draw() {
     const all = sortNeeds(inbox());
@@ -489,7 +508,12 @@ export default function InboxScreen({ params }) {
     const items = only === "approve" ? asks : only === "stuck" ? stucks : all;
     const hardN = asks.filter((x) => x.step.gate?.hard).length;
 
-    if (numEl.textContent !== String(all.length)) { numEl.textContent = String(all.length); }
+    paint(headEl, all.length ? "some" : "none", () => (all.length
+      ? html`<span class="num t-grad" data-n>${shownN ?? 0}</span> 件事等你處理`
+      : html`現在<span class="t-grad">不用你出手</span>`));
+    const numEl = headEl.querySelector("[data-n]");
+    if (numEl && shownN !== null && shownN !== all.length) { numEl.textContent = String(all.length); bump(numEl); }
+    if (shownN !== null) shownN = all.length;
     setText(subEl, all.length ? "你點頭了才會動。不能反悔的事會特別標出來，同意前再問你一次。" : "有需要你決定的事，調度員才會來找你。");
     paint(chipsHost, JSON.stringify([only, asks.length, stucks.length]), () => (asks.length && stucks.length
       ? html`<div class="chips" role="group" aria-label="只看某一種">
@@ -520,7 +544,7 @@ export default function InboxScreen({ params }) {
       <button class="btn btn-primary" type="button" ref=${(x) => { allBtn = x; }} @click=${approveAll}>${icon("check")}<span></span></button>`,
     body: html`
       <header class="section ib-hero fx-stagger">
-        <h1 class="t-display"><span class="num t-grad" ref=${(x) => { numEl = x; }}>0</span> 件事等你處理</h1>
+        <h1 class="t-display" ref=${(x) => { headEl = x; }}></h1>
         <p class="t-body t-2" ref=${(x) => { subEl = x; }}></p>
         <div ref=${(x) => { chipsHost = x; }}></div>
       </header>
@@ -530,7 +554,7 @@ export default function InboxScreen({ params }) {
           <span class="ov-clear-ico">${icon("check")}</span>
           <p class="t-title">都處理完了</p>
           <p class="t-caption">同意過的事，可以到樹狀圖看它走到哪一站。</p>
-          <button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回總覽</button>
+          <button class="btn btn-soft" type="button" @click=${() => nav.tab("tree")}>${icon("tree")}看樹狀圖</button>
         </div>
       </div>`,
   }));
@@ -539,6 +563,9 @@ export default function InboxScreen({ params }) {
   draw();
   let settle = 0;
   el.onShow = () => {
+    const n = inbox().length;
+    countUp(headEl.querySelector("[data-n]"), n);
+    shownN = n;
     settle = setTimeout(() => { for (const h of el.querySelectorAll(".fx-stagger")) h.classList.remove("fx-stagger"); }, 900);
   };
   el.onDestroy = () => clearTimeout(settle);

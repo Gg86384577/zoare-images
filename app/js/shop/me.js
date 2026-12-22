@@ -26,8 +26,8 @@ export default function Me() {
     const credit = (u.credit || []).filter((c) => !c.used && c.exp > now);
     const money = credit.reduce((n, c) => n + c.amt, 0);
     const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
-    const stat = (num, unit, label, off) => html`<span class="col sb-pass-stat ${off ? "is-off" : ""}"><span class="t-heading num">${num}<span class="t-micro">${unit}</span></span><span class="t-micro">${label}</span></span>`;
-    return html`<button class="sb-pass is-${u.tier}" type="button" aria-label=${`${u.name}，${t.name}。看會員方案`} @click=${() => nav.push("member")}>
+    const stat = (num, unit, label, off) => html`<span class="col sb-pass-stat ${off ? "is-off" : ""}"><span class="t-title num">${num}<span class="t-micro">${unit}</span></span><span class="t-micro">${label}</span></span>`;
+    return html`<button class="sb-pass is-${u.tier} ${u.tier === "vip" ? "" : "glass glass-float"} is-tint" type="button" aria-label=${`${u.name}，${t.name}。看會員方案`} @click=${() => nav.push("member")}>
       <span class="sb-pass-glow" aria-hidden="true"></span>
       <span class="row between g3"><img class="logo" src=${u.tier === "vip" ? LOGO_WHITE : LOGO_DARK} alt="ZOARÉ">
         <span class="badge ${u.tier === "vip" ? "badge-vip" : u.tier === "gen" ? "badge-action" : "badge-mute"}">${u.tier === "vip" ? icon("crown") : null}${t.name}</span></span>
@@ -36,9 +36,9 @@ export default function Me() {
       <span class="sb-pass-stats">
         ${stat(u.coupons.dom, " 張", "國內運費券", !u.coupons.dom)}
         ${stat(u.coupons.intl, " 張", "國際運費券", !u.coupons.intl)}
-        ${stat(nt(money), "", money ? `購物金・${md(soon)} 到期` : "購物金", !money)}
+        ${stat(nt(money), "", "購物金", !money)}
       </span>
-      <span class="row between g3 t-micro sb-pass-more"><span>${u.tier === "vip" ? "運費券出貨時自動折抵；購物金結帳時選" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券"}</span><span class="row g1 nowrap">看方案${icon("chev-r", "ic-xs")}</span></span>
+      <span class="row between g3 t-micro sb-pass-more"><span>${money ? `購物金 ${md(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券"}</span><span class="row g1 nowrap">看方案${icon("chev-r", "ic-xs")}</span></span>
     </button>`;
   }
 
@@ -62,14 +62,14 @@ export default function Me() {
       <div class="grid-3">
         ${tile("users", 1, "湊單進度", pools ? `你有 ${pools} 組正在湊` : "看每一組湊到哪", () => nav.push("pools"))}
         ${tile("crown", 4, "會員方案", u.tier === "vip" ? "你是 VIP" : "比一比、算一算", () => nav.push("member"))}
-        ${tile("help", 3, "怎麼買", "湊單、運費、付款", () => nav.push("help"))}
+        ${tile("help", 3, "怎麼買", "第一次買先看", () => nav.push("help"))}
       </div>
     </div>`;
   }
 
   /* ---------- 設定 ---------- */
   const swatches = html`<div class="sb-swatches" role="group" aria-label="主色">${ACCENTS.map((a) => html`
-    <button class="sb-swatch" type="button" data-a=${a.id} aria-label=${`主色：${a.name}`} @click=${() => { setAccent(a.id); paintAccent(); }}><i style=${`background:${a.swatch}`}></i><span class="t-micro">${a.name}</span></button>`)}</div>`;
+    <button class="sb-swatch" type="button" data-a=${a.id} aria-label=${`主色：${a.name}`} @click=${() => { setAccent(a.id); paintAccent(); }}><i style=${`background:${a.swatch}`}>${icon("check", "ic-sm")}</i><span class="t-micro">${a.name}</span></button>`)}</div>`;
   function paintAccent() {
     for (const b of swatches.children) { const on = b.dataset.a === prefs.get().accent; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
   }

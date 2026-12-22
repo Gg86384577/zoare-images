@@ -6,11 +6,11 @@ import { icon } from "../core/icons.js";
 import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, countUp } from "../core/motion.js";
-import { confirmSheet, toast } from "../core/sheet.js";
+import { toast } from "../core/sheet.js";
 import { desk, clockNow, plan, toggleModule } from "../data/console.js";
 import { getModule, LANES, EFFECTS } from "../data/dispatch.js";
 import { ModuleMono, follow } from "./view.js";
-import { paint, patchLive, largeTitle, clockAt, noUndoText, setText } from "./inbox.js";
+import { sure, paint, patchLive, largeTitle, clockAt, noUndoText, setText } from "./inbox.js";
 
 const OPEN = (t) => !["draft", "cancelled", "done"].includes(t.state);
 
@@ -45,6 +45,15 @@ function workOf(id, now) {
   return { running, queue, done };
 }
 
+/** 沒在做事的時候，說一句為什麼 */
+function idleText(on, w) {
+  if (!on) return "打開上面的開關，它才會接事情。";
+  const wait = w.queue.filter((r) => r.step.state === "wait" && !r.paused).length;
+  if (wait) return `有 ${wait} 站在等你同意，你點頭它就接著做。`;
+  if (w.queue.some((r) => r.step.state === "stuck" && !r.paused)) return "有一站卡住了，等你處理。";
+  return w.queue.length ? "排著的事輪到了就會開始。" : "有事交代下來，馬上就能做。";
+}
+
 /** 排著的那一站現在是什麼狀況（字＋顏色＋前面的小圓點） */
 function queueState(r, now) {
   if (r.paused) return { text: "暫停中", cls: "t-2", mark: icon("pause", "ic-xs"), st: "is-wait" };
@@ -76,7 +85,7 @@ export default function ModuleScreen({ params }) {
     const w = workOf(id, clockNow());
     const n = w.queue.length + (w.running ? 1 : 0);
     if (on && n) {
-      const ok = await confirmSheet({ title: `關掉「${m.name}」？`, text: `排給它的 ${n} 站會先停住，等你打開或改派給別的模組才會繼續。`, yes: "關掉", no: "先不要" });
+      const ok = await sure({ title: `關掉「${m.name}」？`, text: `排給它的 ${n} 站會先停住，等你打開或改派給別的模組才會繼續。`, yes: "關掉" });
       if (!ok) { swInput.checked = true; return; }
     }
     toggleModule(id);
@@ -104,7 +113,7 @@ export default function ModuleScreen({ params }) {
   function drawNow(w) {
     const on = isOn();
     const r = w.running;
-    paint(nowHost, JSON.stringify([on, r && [r.task.id, r.step.id, r.task.title, r.step.text, r.step.start, r.step.end], w.queue.length]), () => (r
+    paint(nowHost, JSON.stringify([on, r && [r.task.id, r.step.id, r.task.title, r.step.text, r.step.start, r.step.end], idleText(on, w)]), () => (r
       ? html`<button class="card mo-now" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
           <span class="row g2"><i class="dot dot-run is-live"></i><span class="t-caption t-strong t-action">正在做</span><span class="grow"></span><span class="t-micro t-2 num nowrap">約 ${hm(r.step.end)} 好</span></span>
           <span class="t-title clamp-2">${r.task.title}</span>
@@ -114,7 +123,7 @@ export default function ModuleScreen({ params }) {
       : html`<div class="card mo-idle">
           <span class="mo-idle-ico ${on ? "is-ok" : ""}">${icon(on ? "check" : "pause")}</span>
           <span class="col grow"><span class="t-name t-strong">${on ? "現在有空" : "關著，沒有在做事"}</span>
-            <span class="t-caption t-2">${on ? (w.queue.length ? "排著的事輪到了就會開始。" : "有事交代下來，馬上就能做。") : "打開上面的開關，它才會接事情。"}</span></span>
+            <span class="t-caption t-2">${idleText(on, w)}</span></span>
         </div>`));
   }
 
@@ -148,12 +157,12 @@ export default function ModuleScreen({ params }) {
 
   function drawSkills() {
     const list = desk.get().skills.filter((k) => !k.scope?.length || k.scope.includes(id)).sort((a, b) => (b.scope?.length ? 1 : 0) - (a.scope?.length ? 1 : 0) || (b.at || 0) - (a.at || 0));
-    paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.then, k.effect, k.on, k.scope?.length])), () => (list.length
+    paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.scope?.length])), () => (list.length
       ? html`<div class="card list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>
           <span class="col grow g1">
             <span class="row g2"><span class="badge ${k.on === false ? "badge-mute" : "badge-action"}">${EFFECTS[k.effect]?.name || "備註"}</span><span class="t-micro t-2">${k.on === false ? "關著，不會套用" : k.scope?.length ? "專門管這個模組" : "所有模組都適用"}</span></span>
             <span class="t-name clamp-1">${k.name}</span>
-            <span class="t-caption t-2 clamp-2">${k.then}</span>
+            <span class="t-caption t-2 clamp-2">你說：「${k.raw}」</span>
           </span>
           ${icon("chev-r", "ic-sm chev")}
         </button>`)}</div>`
@@ -205,11 +214,11 @@ export default function ModuleScreen({ params }) {
           </div>
           <p class="t-body t-2">${m.desc}。一站大約 <b class="num t-strong">${m.minutes}</b> 分鐘。</p>
           <div class="mo-stats">
-            <div><b class="kpi-num" ref=${(x) => { nums.queue = x; }}>0</b><span class="kpi-label">站在排隊</span></div>
-            <div><b class="kpi-num t-ok" ref=${(x) => { nums.done = x; }}>0</b><span class="kpi-label">站今天做完</span></div>
+            <div><b class="kpi-num" ref=${(x) => { nums.queue = x; }}>0</b><span class="t-caption t-2">站在排隊</span></div>
+            <div><b class="kpi-num t-ok" ref=${(x) => { nums.done = x; }}>0</b><span class="t-caption t-2">站今天做完</span></div>
           </div>
           <div class="mo-switch">
-            <span class="col grow"><span class="t-name t-strong" ref=${(x) => { swLabel = x; }}></span><span class="t-caption t-2" ref=${(x) => { swNote = x; }}></span></span>
+            <span class="col grow"><span class="t-body t-strong" ref=${(x) => { swLabel = x; }}></span><span class="t-caption t-2" ref=${(x) => { swNote = x; }}></span></span>
             <label class="switch"><input type="checkbox" aria-label=${`${m.name}開著`} ref=${(x) => { swInput = x; }} @change=${flipSwitch}><i></i></label>
           </div>
         </div>
@@ -230,8 +239,8 @@ export default function ModuleScreen({ params }) {
         <h2 class="t-heading">會影響它的技能</h2>
         <div ref=${(x) => { skillHost = x; }}></div>
       </section>
-      <section class="section fx-rise" style="--i:5" aria-label="這些動作一定先問你">
-        <h2 class="t-heading">這些動作一定先問你</h2>
+      <section class="section fx-rise" style="--i:5" aria-label="做之前會先問你的事">
+        <h2 class="t-heading">做之前會先問你的事</h2>
         <div class="col g4" ref=${(x) => { gateHost = x; }}></div>
       </section>`,
   }));

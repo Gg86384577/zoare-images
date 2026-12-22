@@ -14,7 +14,7 @@ import { session, tierNow, poolNow, cartAdd, cartQty, cartLines, checkCart } fro
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, isListed, canList, priceOfListing, preview } from "../data/seller.js";
 import { toneOf, Badge, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead } from "./parts.js";
-import { Pager, growBars, syncPoolBar, myPools, CartButton, addedFx, actionToast, unitShort } from "./home.js";
+import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort } from "./home.js";
 
 /* ================================================================== 三種商品頁共用 */
 
@@ -74,8 +74,9 @@ function UnitDots(item, small, qty) {
   const u = unitOf(item, { small });
   const groups = Math.max(1, Math.round(qty / u));
   const shown = Math.min(groups, 3);
-  const group = (cls) => (u <= 6
-    ? html`<span class="pd-group ${cls}">${Array.from({ length: u }, () => html`<i></i>`)}</span>`
+  // 6 個以內排一排；7～12 個排成兩排（像一盒）；更多就畫箱子加數字
+  const group = (cls) => (u <= 12
+    ? html`<span class="pd-group ${u > 6 ? "is-grid" : ""} ${cls}" style=${`--cols:${u > 6 ? Math.ceil(u / 2) : u}`}>${Array.from({ length: u }, () => html`<i></i>`)}</span>`
     : html`<span class="pd-group is-box ${cls}">${icon("box", "ic-sm")}<b class="num">${u}</b></span>`);
   return html`<div class="pd-dotsrow" role="img" aria-label=${`現在選了 ${qty} 個，一組 ${u} 個`}>
     ${Array.from({ length: shown }, (_, i) => group(i === shown - 1 ? "is-on fx-pop" : "is-on"))}
@@ -134,7 +135,7 @@ export default function Product({ params }) {
   function paintUnit() {
     const [title, text] = unitWords(item, small);
     unitHost.replaceChildren(html`
-      <div class="col g1"><span class="t-over">一次要買幾個</span><span class="t-title">${title}</span></div>
+      <div class="col g1"><span class="t-caption t-2 t-strong">一次要買幾個</span><span class="t-title">${title}</span></div>
       <div ref=${(x) => { dotsHost = x; }}></div>
       <p class="t-caption t-2">${text}</p>
       ${item.small ? LotSwitch() : null}
@@ -150,8 +151,8 @@ export default function Product({ params }) {
       const o = { small: isSmall };
       const pool = poolView(poolNow(isSmall ? item.small.pool : item.pool));
       return html`<button class="choice ${small === isSmall ? "is-on" : ""}" type="button" aria-pressed=${String(small === isSmall)} @click=${() => pickLot(isSmall)}>
-        <span class="t-name t-strong">${isSmall ? "少量" : "整箱"}</span>
-        <span class="t-price num">${nt(priceOf(item, tier, o))}</span>
+        <span class="t-caption t-strong">${isSmall ? "少量叫貨" : "整箱叫貨"}</span>
+        <span class="t-title num">${nt(priceOf(item, tier, o))}</span>
         <span class="t-micro t-2">${unitShort(item, o)}</span>
         <span class="t-micro t-2">${pool ? `湊滿${pool.target}` : "不用湊單"}</span>
         ${pool ? html`<span class="t-micro t-strong t-action">現在 ${pool.pct}%</span>` : null}
@@ -214,7 +215,9 @@ export default function Product({ params }) {
       poolShown = "";
       poolHost.replaceChildren(html`<div class="card card-pad row g4 top">
         <span class="mono tone-3">${icon("truck")}</span>
-        <div class="col g1 grow"><span class="t-over">不用湊單</span><span class="t-title">${leadText(item)}</span><span class="t-caption t-2">${item.clr ? "限量現貨，賣完就沒有了。" : stockNote(item)}</span></div>
+        <div class="col g1 grow"><span class="t-caption t-2 t-strong">不用湊單</span>
+          <span class="t-title">${item.stock === "pre" ? leadText(item) : item.clr ? "付款後直接寄出" : "付款後就安排出貨"}</span>
+          <span class="t-caption t-2">${item.clr ? "限量現貨，不用等別人一起湊；賣完就沒有了。" : `${stockNote(item)}。`}</span></div>
       </div>`);
       return;
     }
@@ -224,7 +227,7 @@ export default function Product({ params }) {
     poolShown = key;
     const v = poolView(pool);
     poolHost.replaceChildren(html`<button class="card card-pad col g4 pd-pool press" type="button" @click=${() => nav.push("pools")}>
-      <span class="row between g3"><span class="t-over">湊單進度</span><span class="row g1 t-caption t-strong t-action nowrap">看全部湊單${icon("chev-r", "ic-xs")}</span></span>
+      <span class="row between g3"><span class="t-caption t-2 t-strong">湊單進度</span><span class="row g1 t-caption t-strong t-action nowrap">看全部湊單${icon("chev-r", "ic-xs")}</span></span>
       ${PoolBar(pool)}
       <span class="col g2 t-caption">
         <span class="row g2 top">${icon("users", "ic-sm")}<span>${v.pct >= 100 ? "這一組湊滿了，正在向日本叫貨。" : small ? "少量叫貨只看這一款，大家一起湊；湊滿那天就向日本叫貨。" : "跟同一組的其他商品、其他客人一起湊；湊滿那天就向日本叫貨。"}</span></span>
@@ -296,9 +299,10 @@ export default function Product({ params }) {
   }
   function add() {
     if (soldOut) return;
-    const total = cartAdd(item.id, qty, opts());
-    if (!total) return;
-    addedFx(gallery.img, cartBtn, total > qty ? `已加入 ${qty} 個，購物車裡共 ${total} 個` : `已加入 ${qty} 個`);
+    addWithFx(gallery.img, cartBtn, () => {
+      const total = cartAdd(item.id, qty, opts());
+      return total > qty ? `已加入 ${qty} 個，購物車裡這款共 ${total} 個` : `已加入 ${qty} 個`;
+    });
     glint(addBtn);
     bump(subEl);
     syncQty();
@@ -349,8 +353,8 @@ export default function Product({ params }) {
           <div class="kv"><span class="t-caption t-2">角色・系列</span><button class="btn btn-plain pd-series" type="button" @click=${() => nav.tab("browse", { q: item.series })}>${item.series}${icon("chev-r", "ic-sm")}</button></div>
           <div class="kv"><span class="t-caption t-2">從哪裡出貨</span><span class="t-caption t-strong">${badge.text}（不是台灣現貨）</span></div>
           ${item.stock === "pre" && item.shipText ? html`<div class="kv"><span class="t-caption t-2">預購出貨時間</span><span class="t-caption t-strong">${item.shipText}</span></div>` : null}
-          ${item.spec ? html`<div class="kv top"><span class="t-caption t-2 nowrap">規格</span><span class="t-caption t-strong">${item.spec}</span></div>` : null}
           <div class="kv"><span class="t-caption t-2">取貨</span><span class="t-caption t-strong">7-11 賣貨便，到店取貨</span></div>
+          ${item.spec ? html`<div class="kv pd-kv-long"><span class="t-caption t-2">規格</span><span class="t-caption t-strong">${item.spec}</span></div>` : null}
         </div>
       </div>
 

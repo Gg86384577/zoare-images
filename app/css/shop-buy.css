@@ -20,6 +20,7 @@
 /* 說明面板裡的一列規則 */
 .sb-rule { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .sb-rule.is-on { background: var(--action-soft); box-shadow: inset 0 0 0 2px var(--action); }
+.sb-kg { padding: var(--s3) var(--s2); }
 
 /* 提示訊息裡多一顆可以點的按鈕（復原） */
 .toast.sb-toast-act { pointer-events: auto; padding-top: 0; padding-bottom: 0; padding-right: var(--s2); }
@@ -45,7 +46,7 @@
 
 /* 圓環：一圈就是門檻，走到滿就變綠、右上角冒出勾勾 */
 .sb-ring { position: relative; width: 112px; height: 112px; flex-shrink: 0; display: grid; place-items: center; }
-.sb-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.sb-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .sb-ring circle { fill: none; stroke-width: 10; }
 .sb-ring-track { stroke: var(--surface-3); }
 .sb-ring-fill { stroke: url(#sb-ring-grad); stroke-linecap: round; stroke-dasharray: 100px; stroke-dashoffset: calc((100 - var(--v, 0)) * 1px); transition: stroke-dashoffset var(--t-hero) var(--ease-out); }
@@ -56,6 +57,7 @@
 .sb-ring.is-free .sb-ring-in { color: var(--ok-ink); }
 .sb-ring-ok { position: absolute; right: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: var(--on-status); box-shadow: 0 0 0 3px var(--surface-1); transform: scale(0); transition: transform var(--t-slow) var(--ease-spring); }
 .sb-ring.is-met .sb-ring-ok { transform: scale(1); }
+.sb-ring.is-todo .sb-stop-a, .sb-ring.is-todo .sb-stop-b { stop-color: var(--need); }   /* 門檻過了，但還有地方要調整 */
 
 /* ---------- 購物車：分組與每一列 ---------- */
 .sb-group { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); overflow: hidden; }
@@ -64,7 +66,6 @@
 .sb-line:last-child { padding-bottom: 0; }
 .sb-pic { width: 76px; align-self: start; border-radius: var(--r-md); transition: transform var(--t-fast) var(--ease-out); }
 .sb-pic:active { transform: scale(.95); }
-.sb-line-name { text-align: left; }
 .sb-line-x { margin: calc(var(--s4) * -1) calc(var(--s4) * -1) calc(var(--s3) * -1) 0; color: var(--text-2); }
 .sb-line-buy { margin-top: var(--s1); }
 .sb-line-buy .stepper { margin-left: calc(var(--s1) * -1); }
@@ -195,6 +196,75 @@
 .sb-receipt { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
 .sb-receipt-foot { padding-top: var(--s4); border-top: 1px dashed var(--hairline-strong); }
 
+/* ---------- 訂單查詢 ---------- */
+.sb-todo { border-radius: var(--r-xl); overflow: hidden; }
+.sb-todo-ico { background: var(--need-soft); color: var(--need-ink); box-shadow: none; }
+.sb-chips-bar { padding-top: var(--s2); padding-bottom: var(--s2); }
+.sb-chips { flex-wrap: nowrap; gap: var(--s1); margin: 0; padding: 0 var(--s2); border-radius: var(--r-pill); }
+.sb-chips .chip { flex: 1 1 auto; justify-content: center; padding: 0 var(--s3); font-size: var(--fs-caption); }
+.sb-chips .chip:not(.is-on)::before { background: transparent; box-shadow: none; }
+.sb-chip-n { min-width: 18px; height: 18px; padding: 0 var(--s1); border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-1); font-size: var(--fs-badge); font-weight: 800; line-height: 18px; text-align: center; transition: background-color var(--t-base) var(--ease-out), color var(--t-base) var(--ease-out); }
+.chip.is-on .sb-chip-n { background: var(--surface-0); }
+.sb-ocard { overflow: hidden; }
+.sb-ocard-main { display: flex; flex-direction: column; gap: var(--s4); width: 100%; padding: var(--s5); text-align: left; transition: background-color var(--t-fast) var(--ease-out); }
+.sb-ocard-main:active { background: var(--surface-2); }
+.sb-ocard-foot { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s3) var(--s3) var(--s5); border-top: 1px solid var(--hairline); }
+.sb-ocard-foot .btn { flex-shrink: 0; }
+
+/* ---------- 我的：會員卡 ---------- */
+.sb-pass { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--s5); width: 100%; padding: var(--s5); border-radius: var(--r-2xl); overflow: hidden; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.sb-pass:active { transform: scale(.985); }
+.sb-pass-glow { position: absolute; z-index: -1; right: -70px; top: -100px; width: 280px; height: 280px; border-radius: 50%; background: radial-gradient(closest-side, var(--aurora-2), transparent); pointer-events: none; animation: float 9s var(--ease-in-out) infinite; }
+.sb-pass.is-gen .sb-pass-glow { background: radial-gradient(closest-side, var(--action-glow), transparent); }
+.sb-pass-sub, .sb-pass-more { color: var(--text-2); }
+.sb-pass-more > :last-child { color: var(--action-text); font-weight: 700; }
+.sb-pass-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--s3); }
+.sb-pass-stat { gap: var(--s1); padding: var(--s3); border-radius: var(--r-md); background: var(--glass-fill-strong); box-shadow: inset 0 0 0 1px var(--hairline); }
+.sb-pass-stat > :last-child { color: var(--text-2); }
+.sb-pass-stat.is-off > :first-child { color: var(--text-2); }
+.sb-pass.is-vip { background: var(--vip-bg); color: var(--white); box-shadow: var(--shadow-float); }
+.sb-pass.is-vip .sb-pass-glow { background: radial-gradient(closest-side, var(--action-2), transparent); }
+.sb-pass.is-vip .sb-pass-sub, .sb-pass.is-vip .sb-pass-more, .sb-pass.is-vip .sb-pass-stat > :last-child, .sb-pass.is-vip .sb-pass-stat.is-off > :first-child { color: var(--white); }
+.sb-pass.is-vip .sb-pass-more > :last-child, .sb-pass.is-vip .sb-pass-stat > :first-child { color: var(--vip-ink); }
+.sb-pass.is-vip .sb-pass-stat { background: var(--scrim); box-shadow: none; }
+
+/* 我的：訂單捷徑、三格入口、主色 */
+.sb-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: var(--s3) var(--s2); }
+.sb-stat { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s3) 0; border-radius: var(--r-md); color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.sb-stat:active { transform: scale(.94); }
+.sb-stat-ico { position: relative; width: var(--tap); height: var(--tap); border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); }
+.sb-stat-ico.is-need { background: var(--need-soft); color: var(--need-ink); }
+.sb-stat-ico .count { position: absolute; top: calc(var(--s1) * -1); right: calc(var(--s2) * -1); min-width: 20px; height: 20px; padding: 0 var(--s1); border-radius: var(--r-pill); background: var(--action); color: var(--action-ink); box-shadow: 0 0 0 2px var(--surface-1); font-family: var(--num); font-size: var(--fs-badge); font-weight: 800; line-height: 20px; text-align: center; }
+.sb-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); padding: var(--s4); text-align: left; transition: transform var(--t-fast) var(--ease-out); }
+.sb-tile:active { transform: scale(.96); }
+.sb-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+.sb-swatch { display: flex; flex-direction: column; align-items: center; gap: var(--s2); min-height: var(--tap); padding: var(--s2) 0; color: var(--text-2); }
+.sb-swatch i { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--white); box-shadow: inset 0 1px 0 var(--glass-rim), 0 0 0 3px var(--surface-1), 0 0 0 4px var(--hairline-strong); transition: transform var(--t-base) var(--ease-spring), box-shadow var(--t-base) var(--ease-out); }
+.sb-swatch i .ic { opacity: 0; transform: scale(.4); transition: opacity var(--t-fast) var(--ease-out), transform var(--t-base) var(--ease-spring); }
+.sb-swatch.is-on { color: var(--text-1); font-weight: 800; }
+.sb-swatch.is-on i { transform: scale(1.08); box-shadow: inset 0 1px 0 var(--glass-rim), 0 0 0 3px var(--surface-1), 0 0 0 5px var(--action); }
+.sb-swatch.is-on i .ic { opacity: 1; transform: none; }
+
+/* ---------- 會員方案 ---------- */
+.sb-cmp-wrap { overflow: hidden; }
+.sb-cmp { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.sb-cmp th, .sb-cmp td { padding: var(--s3) var(--s1); text-align: center; vertical-align: middle; font-size: var(--fs-caption); font-weight: 600; line-height: 1.35; transition: background-color var(--t-base) var(--ease-out); }
+.sb-cmp thead th { padding-top: var(--s4); padding-bottom: var(--s4); }
+.sb-cmp thead td { width: 56px; }
+.sb-cmp tbody th { padding-left: var(--s4); text-align: left; }
+.sb-cmp tbody tr > * { border-top: 1px solid var(--hairline); }
+.sb-cmp small { display: block; font-size: var(--fs-badge); font-weight: 600; color: var(--text-2); }
+.sb-cmp [data-c].is-on { background: var(--action-soft); }
+.sb-cmp thead [data-c].is-on { box-shadow: inset 0 3px 0 var(--action); }
+.sb-cmp td[data-c="vip"] { font-weight: 800; }
+.sb-range { -webkit-appearance: none; appearance: none; min-width: 0; height: var(--tap); background: transparent; }
+.sb-range::-webkit-slider-runnable-track { height: 8px; border-radius: var(--r-pill); background: var(--surface-3); }
+.sb-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--surface-1); box-shadow: inset 0 0 0 2px var(--action), var(--shadow-card); }
+.sb-range::-moz-range-track { height: 8px; border-radius: var(--r-pill); background: var(--surface-3); }
+.sb-range::-moz-range-thumb { width: 24px; height: 24px; border: 2px solid var(--action); border-radius: 50%; background: var(--surface-1); }
+.sb-range:focus-visible { outline: 2px solid var(--action-text); outline-offset: 2px; border-radius: var(--r-pill); }
+.sb-range-out { min-width: 72px; text-align: right; }
+
 @media (prefers-reduced-motion: reduce) {
-  .sb-hero-orb, .sb-upsell::after, .sb-mini-bar i.is-now::after, .sb-wait > i, .sb-done.is-wait .ic { animation: none !important; }
+  .sb-hero-orb, .sb-pass-glow, .sb-upsell::after, .sb-mini-bar i.is-now::after, .sb-wait > i, .sb-done.is-wait .ic { animation: none !important; }
 }

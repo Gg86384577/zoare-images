@@ -159,8 +159,8 @@ function Wholesale({ onPatch }) {
     heroes.push(html`<button class="hm-hero hm-vip press" type="button" @click=${() => nav.push("member")}>
       <span class="hm-orb is-c" aria-hidden="true"></span>
       <span class="col g2 hm-hero-copy">
-        <span class="row g1 t-caption t-strong">${icon("crown", "ic-xs")}${tier === "vip" ? "你是 VIP，已經用 VIP 價" : "VIP 每個再便宜"}</span>
-        <span class="hm-big">最多省 <span class="num" data-count=${best} data-money="1">${nt(best)}</span></span>
+        <span class="row g1 t-caption t-strong">${icon("crown", "ic-xs")}${tier === "vip" ? "你用的是 VIP 價，每個最多省" : "VIP 每個最多再省"}</span>
+        <span class="hm-big num" data-count=${best} data-money="1">${nt(best)}</span>
         <span class="col"><span class="t-caption clamp-1">${eg.name}</span><span class="t-caption t-strong num">${nt(priceOf(eg, "none"))} → VIP ${nt(priceOf(eg, "vip"))}</span></span>
         <span class="row g1 t-caption t-strong hm-hero-foot">${tier === "vip" ? "看我的會員" : "沒有門檻，1 件也能下單"}${icon("arrow-r", "ic-xs")}</span>
       </span>
@@ -309,8 +309,9 @@ function Daigou() {
       <span class="pcard-img tone-${toneOf(it)} ${it.photo ? "is-photo" : ""} hm-dg-img"><img src=${it.img} alt="" loading="lazy" ref=${(x) => { img = x; }} /></span>
       <span class="col g1 grow">
         <span class="t-name clamp-2">${it.name}</span>
-        <span class="price-row">${PriceText(it, { vipHint: false })}<span class="t-micro t-2">${self ? "代購費／個・商品自己在官網買" : "商品款，已含代買"}</span></span>
+        ${PriceText(it, { vipHint: false })}
         <span class="row g2 wrap">
+          <span class="badge badge-action">${self ? "只收代購費・商品自己買" : "商品款，已含代買"}</span>
           ${state === "open" && it.dg.closeAt ? html`<span class="badge badge-hot">${icon("clock")}${Countdown(it.dg.closeAt, { prefix: "結單 " })}</span>` : null}
           ${state === "open" && !it.dg.closeAt ? html`<span class="badge badge-now">開放中</span>` : null}
           ${state === "soon" ? html`<span class="badge badge-pre">${icon("clock")}${Countdown(it.dg.openAt, { prefix: "再 ", done: "開放了" })} 開放</span>` : null}
@@ -393,7 +394,7 @@ export function FeeDiagram(mode = "buy") {
   return html`<div class="card card-pad col g4">
     ${seg}
     ${tiles}
-    <p class="t-caption t-2">運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}。</p>
+    <p class="t-micro t-2">運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}。</p>
   </div>`;
 }
 
@@ -542,25 +543,35 @@ export function syncPoolBar(barEl, pool) {
   barEl.querySelector(".progress")?.setAttribute("aria-valuenow", String(pct));
 }
 
-/** 導覽列右上角的購物車鈕（有數字）。btn.sync(true) 會重新讀數字並跳一下 */
+/**
+ * 導覽列右上角的購物車鈕（有數字）。
+ * btn.sync() 重新讀數字；btn.hold(true) 先不要換數字（商品圖還在飛），btn.hold(false) 飛到了，換數字並跳一下。
+ */
 export function CartButton() {
   let count;
+  let held = false;
   const btn = html`<button class="icon-btn" type="button" @click=${() => nav.tab("cart")}>${icon("bag")}<b class="count" hidden ref=${(x) => { count = x; }}></b></button>`;
-  btn.sync = (animate) => {
+  const paint = (animate) => {
     const n = cartCount();
     count.textContent = String(n);
     count.hidden = !n;
     btn.setAttribute("aria-label", n ? `購物車，裡面有 ${n} 樣` : "購物車");
     if (animate && n) bump(count);
   };
-  btn.sync();
+  btn.sync = () => { if (!held) paint(false); };
+  btn.hold = (on) => { held = on; if (!on) paint(true); };
+  paint(false);
   return btn;
 }
 
-/** 加入購物車的回饋：商品圖飛到購物車鈕 → 數字跳一下 → 上面跳出一句話 */
-export function addedFx(imgEl, cartBtn, text) {
-  flyTo(imgEl, cartBtn).then(() => cartBtn.sync?.(true));
-  toast(text, { icon: "bag" });
+/**
+ * 加入購物車，連同回饋一起做：商品圖飛到購物車鈕 → 飛到了數字才跳 → 上面跳出一句話。
+ * add() 是真的把東西加進購物車的那一步，回傳要跳出來的那句話。
+ */
+export function addWithFx(imgEl, cartBtn, add) {
+  cartBtn.hold(true);
+  toast(add(), { icon: "bag" });
+  flyTo(imgEl, cartBtn).then(() => cartBtn.hold(false));
 }
 
 /** 有按鈕的提示訊息：actionToast("已上架", "去看看", () => …) */

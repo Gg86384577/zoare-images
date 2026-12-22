@@ -40,7 +40,7 @@
 .cc-gate.is-hot { background: var(--hot-soft); color: var(--hot-ink); }
 
 /* 吸在導覽列下面的分段切換；往下捲之後後面多一層霧面 */
-.cc-segbar { padding-top: var(--s3); padding-bottom: var(--s3); transition: background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
+.cc-segbar { top: 0; padding-top: var(--s3); padding-bottom: var(--s3); transition: background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
 .cc-segbar.is-stuck {
   background: var(--glass-bg);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
@@ -95,22 +95,36 @@
 .cc-plan-head { display: flex; flex-direction: column; gap: var(--s2); }
 .cc-plan-route { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
 
-/* 路線：圓點用模組自己的顏色，下面寫模組名；要你同意的那一站外面多一圈 */
-.cc-route { padding: var(--s1) var(--s2) calc(var(--fs-badge) * 1.2 + var(--s3)); }
-.cc-route .station { background: var(--tone, var(--surface-3)); color: var(--ink); box-shadow: none; }
-.cc-route .station::after {
+/* 路線：從調度員出發，一站一顆圓（模組自己的顏色），下面寫名字；要你同意的那一站多一圈黃框和「你」 */
+.cc-plan-route .cc-route { --st: 40px; justify-content: center; padding: var(--s2) 0 calc(var(--fs-badge) * 1.2 + var(--s3)); }
+.cc-plan-route .cc-route[data-n="4"] { --st: 36px; }
+.cc-plan-route .cc-route[data-n="5"], .cc-plan-route .cc-route[data-n="6"] { --st: 30px; }
+.cc-route[data-n="5"] .cc-route-from, .cc-route[data-n="5"] .cc-route-from + .station-link,
+.cc-route[data-n="6"] .cc-route-from, .cc-route[data-n="6"] .cc-route-from + .station-link { display: none; }
+.cc-route .station { width: var(--st); height: var(--st); font-size: var(--fs-body); background: var(--tone, var(--surface-3)); color: var(--ink); box-shadow: inset 0 1px 0 var(--glass-edge), 0 8px 16px -8px var(--tone, transparent); }
+.cc-route .station::after, .cc-route-from::after {
   content: attr(data-name); position: absolute; top: calc(100% + var(--s2)); left: 50%; transform: translateX(-50%);
   white-space: nowrap; font-size: var(--fs-badge); font-weight: 700; line-height: 1.2; color: var(--text-2);
 }
-.cc-route .station.is-gated { outline: 2px solid var(--need); outline-offset: 2px; }
+.cc-route .station.is-gated { box-shadow: 0 0 0 2px var(--surface-0), 0 0 0 4px var(--need); }
 .cc-route .station.is-gated::after { color: var(--need-ink); }
-.cc-route .station.cc-more { background: var(--surface-3); color: var(--text-1); }
-.cc-route.tv-stations .station-link { max-width: 64px; }
+.cc-route .station.is-gated::before {
+  content: "你"; position: absolute; top: calc(var(--s2) * -1); right: calc(var(--s2) * -1);
+  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--need); color: var(--ink); font-size: var(--fs-badge); font-weight: 800; line-height: 1;
+}
+.cc-route .station.cc-more { background: var(--surface-3); color: var(--text-1); box-shadow: none; font-size: var(--fs-caption); }
+.cc-route-from { position: relative; width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; color: var(--action-ink); background: linear-gradient(135deg, var(--action), var(--action-2)); box-shadow: 0 0 0 4px var(--action-soft); }
+.cc-plan-route .cc-route .station-link { flex: 1; max-width: 64px; }
 .cc-route .station-link::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--action), transparent); animation: flow-x calc(var(--t-hero) * 2.5) linear infinite; }
+.cc-plan-route > p { text-align: center; }
 
-.cc-steps { display: flex; flex-direction: column; gap: var(--s4); }
-.cc-step { display: flex; align-items: flex-start; gap: var(--s4); }
+.cc-steps { display: flex; flex-direction: column; }
+.cc-step { position: relative; display: flex; align-items: flex-start; gap: var(--s4); padding-bottom: var(--s4); }
+.cc-step:last-child { padding-bottom: 0; }
+.cc-step:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 26px; bottom: var(--s1); width: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
 .cc-step-n { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--surface-3); font-size: var(--fs-micro); font-weight: 800; line-height: 1; color: var(--text-1); }
+.cc-step.is-gated .cc-step-n { background: var(--need); color: var(--ink); }
 .cc-note { display: inline-flex; align-items: center; gap: var(--s1); color: var(--action-text); }
 
 .cc-eta { display: flex; align-items: center; gap: var(--s4); padding: var(--s4); border-radius: var(--r-lg); background: var(--action-soft); }
@@ -207,10 +221,12 @@
 
 /* 哪一類最忙 */
 .cc-lanes { display: flex; flex-direction: column; padding: var(--s2) 0; overflow: hidden; }
-.cc-lane-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: var(--s4); width: 100%; min-height: var(--tap); padding: 0 var(--s5); text-align: left; color: var(--text-1); }
+.cc-lane-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 36px; align-items: center; gap: var(--s4); width: 100%; min-height: var(--tap); padding: 0 var(--s5); text-align: left; color: var(--text-1); }
+.cc-lanes.has-top .cc-lane-row { grid-template-columns: 76px minmax(0, 1fr) 84px; }
 .cc-lane-row:active { background: var(--surface-2); }
-.cc-lane-n { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--s2); min-width: 44px; color: var(--text-2); }
-.cc-lane-n b { font-size: var(--fs-body); font-weight: 800; color: var(--text-1); }
+.cc-lane-n { display: grid; grid-template-columns: 16px auto 1fr; align-items: center; justify-items: start; column-gap: var(--s1); color: var(--text-2); white-space: nowrap; }
+.cc-lane-n b { justify-self: end; font-size: var(--fs-body); font-weight: 800; color: var(--text-1); }
+.cc-lane-n .badge { margin-left: var(--s1); }
 
 /* 模組卡：左上代表字、右上開關、下面名字和狀態 */
 .cc-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
@@ -220,6 +236,7 @@
 .cc-mod-top { display: flex; align-items: center; min-height: var(--tap); margin-bottom: var(--s1); }
 .cc-mod-switch { position: absolute; top: var(--s4); right: var(--s4); }
 .cc-mod-st { display: flex; align-items: center; gap: var(--s2); min-height: 22px; color: var(--text-2); }
+.cc-mod-bar { height: var(--s1); margin-top: var(--s2); }
 .cc-mod.is-busy { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--action-soft), 0 14px 34px -18px var(--action-glow); }
 .cc-mod.is-busy .cc-mod-st { color: var(--action-text); }
 .cc-mod.is-need { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--need-soft), var(--shadow-card); }
@@ -237,10 +254,11 @@
 .cc-say-go { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); }
 .cc-skills { display: flex; flex-direction: column; gap: var(--s4); }
 .cc-sk { position: relative; border-radius: var(--r-xl); transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
-.cc-sk-main { display: flex; flex-direction: column; gap: var(--s2); width: 100%; padding: var(--s4) var(--s5); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-sk-main { display: flex; align-items: flex-start; gap: var(--s4); width: 100%; padding: var(--s4) var(--s5); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
 .cc-sk-main:active { transform: scale(.98); }
-.cc-sk-main > :first-child { min-height: 28px; padding-right: calc(52px + var(--s3)); }
-.cc-sk-switch { position: absolute; top: var(--s2); right: var(--s5); }
+.cc-sk-name { min-height: 36px; padding-right: calc(52px + var(--s2)); display: flex; align-items: center; }
+.cc-sk-switch { position: absolute; top: var(--s3); right: var(--s4); }
+.cc-sk.is-off .cc-ex-ico { background: var(--surface-3); color: var(--text-2); }
 .cc-sk.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
 .cc-sk.is-off .t-name { color: var(--text-2); }
 .cc-arrow { display: inline-block; vertical-align: -2px; margin: 0 var(--s1); color: var(--action-text); }

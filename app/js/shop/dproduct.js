@@ -15,7 +15,7 @@ import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, dgCost, dgState, shipFee, leadText, stockNote } from "../data/rules.js";
 import { toneOf, Badge, Countdown, MiniCard, QtyStepper, SectionHead } from "./parts.js";
 import { Gallery, MissingScreen } from "./product.js";
-import { CartButton, addedFx, Steps, dgLeft, dgLimitText } from "./home.js";
+import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
 
 /** 這款能不能用這種買法。商品設定的那一種一定可以；另一種要看條件 */
 function modeOpen(item, mode) {
@@ -81,8 +81,9 @@ export default function DProduct({ params }) {
     variantHost.replaceChildren(...variants.map((v) => {
       const room = Math.min(roomOf(v), totalRoom() + picks.get(v.id));
       const have = inCart(v);
+      const left = roomOf(v);
       const note = v.limit
-        ? (roomOf(v) > 0 ? `每人限 ${v.limit} 個・你還能買 ${roomOf(v)} 個` : have ? `每人限 ${v.limit} 個・已經在購物車裡` : `每人限 ${v.limit} 個・你已經買過了`)
+        ? (left <= 0 ? (have ? `每人限 ${v.limit} 個・已經選滿` : `每人限 ${v.limit} 個・你買過了`) : left < v.limit ? `每人限 ${v.limit} 個・還能買 ${left} 個` : `每人限 ${v.limit} 個`)
         : have ? `購物車裡已經有 ${have} 個` : limitAll || "不限數量";
       let stepper = null;
       if (multi && open && room > 0) stepper = QtyStepper({ item, value: picks.get(v.id), min: 0, max: roomOf(v), onChange: (n) => setPick(v, n, stepper) });
@@ -92,7 +93,7 @@ export default function DProduct({ params }) {
           ? html`<button class="dp-var-pic press" type="button" aria-label=${`看「${v.name}」的照片`} @click=${() => { gallery.show(at); el.scrollEl.scrollTo({ top: 0, behavior: "smooth" }); }}><img class="thumb" src=${v.img} alt="" loading="lazy" /></button>`
           : html`<span class="mono tone-${toneOf({ id: item.id + v.id })}" aria-hidden="true">${v.name.slice(0, 1)}</span>`}
         <span class="col g1 grow"><span class="t-name t-strong clamp-2">${v.name}</span><span class="t-micro ${v.limit && roomOf(v) <= 0 ? "t-need t-strong" : "t-2"}">${note}</span></span>
-        ${stepper || (multi ? html`<span class="badge badge-mute">${state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "不能再加"}</span>` : null)}
+        ${stepper || (multi ? html`<span class="badge ${open && have ? "badge-action" : "badge-mute"}">${state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : have ? "已在購物車" : "買滿了"}</span>` : null)}
       </div>`;
     }));
   }
@@ -121,19 +122,19 @@ export default function DProduct({ params }) {
     const perKg = shipFee({ kind: "intl", kg: 5 }) / 5;
     const row = (name, note, amount) => html`<div class="dp-line"><span class="col grow"><span class="t-caption t-strong">${name}</span>${note ? html`<span class="t-micro t-2">${note}</span>` : null}</span><span class="t-caption t-strong num nowrap">${amount}</span></div>`;
     costHost.replaceChildren(html`
-      <div class="col g1"><span class="t-over">要付多少</span><span class="t-title">${mode === "self" ? "分三筆，這裡只收第一筆" : "分兩筆，這裡先收第一筆"}</span></div>
+      <div class="col g1"><span class="t-caption t-2 t-strong">要付多少</span><span class="t-title">${mode === "self" ? "分三筆，這裡只收第一筆" : "分兩筆，這裡先收第一筆"}</span></div>
       <div class="dp-part is-now">
-        <span class="badge badge-action">現在付</span>
+        <span class="t-caption t-strong">${icon("coin", "ic-xs")}現在付</span>
         ${mode === "self"
-          ? row("代購費", n ? `${n} 個 × ${nt(one.fee)}` : `每個 ${nt(one.fee)}`, n ? nt(sum.now) : "先選款式")
-          : row("商品款（已含代買）", n ? `${n} 個 × ${nt(one.goods)}` : `每個 ${nt(one.goods)}`, n ? nt(sum.now) : "先選款式")}
+          ? row("代購費", n ? `${n} 個 × ${nt(one.fee)}` : `每個 ${nt(one.fee)}`, n ? nt(sum.now) : open ? "先選款式" : nt(one.fee))
+          : row("商品款（已含代買）", n ? `${n} 個 × ${nt(one.goods)}` : `每個 ${nt(one.goods)}`, n ? nt(sum.now) : open ? "先選款式" : nt(one.goods))}
       </div>
       ${mode === "self" ? html`<div class="dp-part">
-        <span class="badge badge-mute">你自己付</span>
+        <span class="t-caption t-strong">${icon("card", "ic-xs")}你自己在官網付</span>
         ${row("官網的商品款", "在官網用信用卡付，金額以官網為準", one.official ? `約 ${nt(n ? sum.official : one.official)}` : "看官網")}
       </div>` : null}
       <div class="dp-part is-later">
-        <span class="badge badge-need">到貨後付</span>
+        <span class="t-caption t-strong">${icon("scale", "ic-xs")}到貨秤重後付</span>
         ${row(`${where}寄回台灣的運費`, `到貨秤重後才知道（約每公斤 ${nt(perKg)}）`, "秤重後通知")}
         ${row("台灣 7-11 賣貨便", "到店取貨", nt(shipFee({ kind: "dom" })))}
       </div>
@@ -144,8 +145,8 @@ export default function DProduct({ params }) {
   const stepsHost = html`<div class="card card-pad"></div>`;
   function paintSteps() {
     stepsHost.replaceChildren(Steps(mode === "self"
-      ? [{ icon: "coin", label: "付代購費", note: "轉帳或 LINE Pay" }, { icon: "globe", label: "你在官網買", note: "照購買教學下單" }, { icon: "scale", label: "到台灣秤重", note: "通知你補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便寄出" }]
-      : [{ icon: "coin", label: "付商品款", note: "轉帳或 LINE Pay" }, { icon: "bag", label: "我們去買", note: "沒買到全額退" }, { icon: "scale", label: "到台灣秤重", note: "通知你補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便寄出" }],
+      ? [{ icon: "coin", label: "付代購費", note: "現在付" }, { icon: "globe", label: "你在官網買", note: "照教學下單" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]
+      : [{ icon: "coin", label: "付商品款", note: "現在付" }, { icon: "bag", label: "我們去買", note: "沒買到全退" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }],
     { flow: true }));
   }
 
@@ -154,7 +155,7 @@ export default function DProduct({ params }) {
   let shownSum = 0;
   const cta = html`<div class="pd-cta">
     <div class="row between g3">
-      <span class="row g2"><span class="t-micro t-2">現在先付</span><span class="t-price" ref=${(x) => { sumEl = x; }}></span></span>
+      <span class="row g2"><span class="t-micro t-2">${open ? "現在先付" : "每個"}</span><span class="t-price" ref=${(x) => { sumEl = x; }}></span></span>
       <span class="t-micro t-2 clamp-1" ref=${(x) => { noteEl = x; }}></span>
     </div>
     <div class="row g3">
@@ -169,21 +170,30 @@ export default function DProduct({ params }) {
   }
   function syncCta() {
     const n = total();
+    addBtn.disabled = !open || !n;
+    if (!open) {
+      sumEl.textContent = nt(dgCost(item, variants[0].id, mode, 1).total);
+      noteEl.textContent = state === "soon" ? `${mdhm(dg.openAt)} 開放下單` : "這一批已經結單";
+      addBtn.textContent = state === "soon" ? "還沒開放" : "已結單";
+      return;
+    }
     const sum = sums().now;
     countUp(sumEl, sum, { from: shownSum, ms: 320, fmt: nt });
     shownSum = sum;
-    addBtn.disabled = !open || !n;
-    if (state === "soon") { noteEl.textContent = `${mdhm(dg.openAt)} 開放下單`; addBtn.textContent = "還沒開放"; return; }
-    if (state === "closed") { noteEl.textContent = "這一批已經結單"; addBtn.textContent = "已結單"; return; }
     const full = variants.every((v) => Math.min(roomOf(v), totalRoom()) <= 0);
     noteEl.textContent = n ? "運費到貨秤重後另外補" : full ? "你已經買到上限了" : "先選款式和數量";
     addBtn.replaceChildren(icon("bag"), n ? `加入代購（${n} 件）` : "加入代購");
   }
+  let adding = false;                                // 自己正在加入購物車時，先不要被「購物車變了」打斷
   function add() {
     const n = total();
     if (!open || !n) return;
-    for (const v of variants) if (picks.get(v.id) > 0) cartAdd(item.id, picks.get(v.id), { variant: v.id, mode });
-    addedFx(gallery.img, cartBtn, `已加入代購 ${n} 個`);
+    adding = true;
+    addWithFx(gallery.img, cartBtn, () => {
+      for (const v of variants) if (picks.get(v.id) > 0) cartAdd(item.id, picks.get(v.id), { variant: v.id, mode });
+      return `已加入代購 ${n} 個`;
+    });
+    adding = false;
     glint(addBtn);
     resetPicks();
     paintVariants(); paintStepper(); paintCost(); syncCta();
@@ -251,7 +261,7 @@ export default function DProduct({ params }) {
   const off = session.subscribe((s) => {
     const prev = last;
     last = s;
-    if (!el.isConnected || (s.cart === prev.cart && s.orders === prev.orders)) return;
+    if (adding || !el.isConnected || (s.cart === prev.cart && s.orders === prev.orders)) return;
     cartBtn.sync();
     for (const v of variants) picks.set(v.id, Math.min(picks.get(v.id), Math.min(roomOf(v), totalRoom())));
     paintVariants(); paintStepper(); paintCost(); syncCta();

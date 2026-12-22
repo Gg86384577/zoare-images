@@ -129,6 +129,8 @@
 .sl-orb i:nth-child(1) { right: -50px; top: -60px; width: 180px; height: 180px; background: radial-gradient(closest-side, var(--aurora-1), transparent); animation: float 7s var(--ease-in-out) infinite; }
 .sl-orb i:nth-child(2) { left: 30%; bottom: -90px; width: 170px; height: 170px; background: radial-gradient(closest-side, var(--aurora-2), transparent); animation: float 9s var(--ease-in-out) infinite reverse; }
 .sl-open { align-items: center; flex-shrink: 0; }
+/* 三個數字：預估利潤那格寬一點，金額才放得下 */
+.sl-kpis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--s4); }
 .sl-mall .kpi-num { display: flex; align-items: baseline; gap: 2px; white-space: nowrap; }
 .sl-mall .kpi-num small { font-size: var(--fs-micro); font-weight: 700; color: var(--text-2); }
 
@@ -285,3 +287,70 @@ button.sl-fcard:active { transform: scale(.98); }
 .sl-mrow { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding-left: var(--s5); text-align: left; color: var(--text-1); transition: background-color var(--t-fast); }
 .sl-mrow:active { background: var(--surface-2); }
 .sl-mcell { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+
+/* ================================================================ 編輯公式 */
+
+/* 吸頂的那一列：現在這個公式一句話＋一個商品算出來的結果 */
+.sl-live { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s2) var(--s4) var(--s2) var(--s2); border-radius: var(--r-xl); }
+.sl-live .t-price { color: var(--action-text); }
+.sl-live .ic-xs { color: var(--text-2); }
+
+/* 算法卡片：名字＋一句說明＋小例子 */
+.sl-mode { gap: var(--s2); padding: var(--s4); }
+.sl-mode-ex { padding-left: calc(30px + var(--s3)); color: var(--text-2); }
+.sl-mode.is-on .sl-mode-ex { color: var(--action-text); font-weight: 700; }
+
+/* 大大的加減：數字在中間，一眼看到現在是多少 */
+.sl-bigstep { display: flex; align-items: center; justify-content: space-between; padding: var(--s2) 0; }
+.sl-bigstep output { flex: 1; font-size: var(--fs-display); line-height: 1.2; }
+.sl-bigstep button { width: 52px; height: 52px; }
+.sl-bigstep button .ic { width: 22px; height: 22px; }
+
+/* 拉桿：整條 44 高好拉，看起來是一條細軌道＋白色圓鈕；--p 是現在拉到幾 % */
+.sl-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: var(--tap); margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.sl-range::-webkit-slider-runnable-track { height: 8px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--action) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
+.sl-range::-moz-range-track { height: 8px; border-radius: var(--r-pill); background: var(--surface-3); }
+.sl-range::-moz-range-progress { height: 8px; border-radius: var(--r-pill); background: var(--action); }
+.sl-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong), var(--shadow-float); transition: transform var(--t-fast) var(--ease-out); }
+.sl-range::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong), var(--shadow-float); }
+.sl-range:active::-webkit-slider-thumb { transform: scale(1.12); }
+.sl-range:focus-visible { outline: none; }
+.sl-range:focus-visible::-webkit-slider-thumb { box-shadow: inset 0 0 0 2px var(--action), 0 0 0 4px var(--action-soft); }
+.sl-range:focus-visible::-moz-range-thumb { box-shadow: inset 0 0 0 2px var(--action), 0 0 0 4px var(--action-soft); }
+
+.sl-formula .cta-sum { flex: 0 1 44%; }
+
+/* ================================================================ 整理喊單 */
+
+.sl-po-head { gap: var(--s4); padding-top: var(--s2); }
+.sl-po-paste { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+.sl-po-paste .textarea { min-height: 132px; }
+.sl-skel-row { height: var(--tap); border-radius: var(--r-md); }
+
+/* 整理好的一列：看不懂的淡黃底、取消的淡紅底（另外都有文字標籤，不只靠顏色） */
+.sl-po-row { align-items: flex-start; padding-right: var(--s2); }
+.sl-po-row > .mono { margin-top: 2px; }
+.sl-po-row > b { align-self: center; }
+.sl-po-row > .icon-btn { align-self: center; color: var(--text-2); }
+.sl-po-row.is-unknown { background: var(--need-soft); }
+.sl-po-row.is-cancel { background: var(--hot-soft); }
+.sl-po-row.is-unknown .t-2, .sl-po-row.is-cancel .t-2 { color: var(--text-1); }
+.sl-po-row.is-unknown .badge, .sl-po-row.is-cancel .badge { background: var(--surface-1); }
+.sl-po-fix { align-self: flex-start; margin-top: var(--s1); background: var(--surface-1); }
+.sl-po-go { align-self: flex-start; padding: 0; text-align: left; font-size: var(--fs-micro); }
+
+/* 三個數字：喊單那格窄一點，金額兩格寬一點才放得下 */
+.sl-po-kpis { display: grid; grid-template-columns: minmax(0, .72fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); }
+.sl-po-kpis .kpi { padding: var(--s4) var(--s3); }
+.sl-po-kpis .kpi-num { display: flex; align-items: baseline; gap: 2px; font-size: var(--fs-heading); white-space: nowrap; }
+.sl-po-kpis .kpi-num small { font-size: var(--fs-micro); font-weight: 700; color: var(--text-2); }
+
+/* 每個客人一列，點開看明細；右邊是要收多少 */
+.sl-po-buyer > summary { min-height: 64px; gap: var(--s3); padding-left: var(--s4); padding-right: var(--s4); }
+.sl-po-buyer > summary > .grow { font-weight: 400; }
+.sl-po-buyer > :not(summary) { color: var(--text-1); }
+.sl-po-sum { align-items: flex-end; flex-shrink: 0; }
+.sl-po-lines { display: flex; flex-direction: column; box-shadow: inset 0 1px 0 var(--hairline), inset 0 -1px 0 var(--hairline); }
+.sl-po-lines li + li { box-shadow: inset 0 1px 0 var(--hairline); }
+.sl-po-lines .icon-btn { margin-right: calc(var(--s3) * -1); color: var(--text-2); }
+.sl-plus .chip .num { margin-left: 2px; font-size: var(--fs-micro); font-weight: 700; opacity: .7; }

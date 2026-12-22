@@ -134,6 +134,7 @@ button.hm-clr {
 .hm-dg-img { width: 84px; flex-shrink: 0; }
 .hm-dg.is-closed .hm-dg-img { filter: grayscale(1); opacity: .6; }
 .hm-dg.is-closed .t-name, .hm-dg.is-closed .pcard-price { color: var(--text-2); }
+.hm-dg .pcard-price { margin-bottom: var(--s1); }
 
 /* 代購：費用怎麼算 */
 .fee-row { display: flex; align-items: stretch; gap: var(--s1); }
@@ -171,7 +172,6 @@ button.hm-clr {
 .pd-noimg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); color: var(--text-2); }
 .pd-dots { position: absolute; left: 50%; bottom: var(--s4); transform: translateX(-50%); display: flex; align-items: center; height: var(--s7); padding: 0 var(--s2); border-radius: var(--r-pill); }
 .pd-dots .pager { margin: 0; }
-.pd-dots .pager button { width: var(--s5); }
 .pd-dots .pager .is-on i { width: var(--s4); }
 
 /* 徽章、品名、交期 */
@@ -181,19 +181,20 @@ button.hm-clr {
 
 /* 價格 */
 .pd-price { align-items: baseline; }
-.pd-price .tag { align-self: center; margin-top: var(--s2); }
+.pd-head .t-heading, .hm-lead .t-display, .hp-lead .t-display { text-wrap: balance; }
 .pd-vip { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); padding: 0 var(--s3) 0 var(--s4); border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong); text-align: left; color: var(--text-1); }
 
 /* 一次要買幾個：一組一組的小圓點 */
 .pd-dotsrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: var(--tap); }
 .pd-group { display: inline-flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); border-radius: var(--r-pill); background: var(--action-soft); color: var(--action-text); }
 .pd-group i { width: var(--s4); height: var(--s4); border-radius: 50%; background: var(--action); }
-.pd-group.is-box { gap: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-md); font-size: var(--fs-name); }
+.pd-group.is-grid { display: inline-grid; grid-template-columns: repeat(var(--cols), auto); gap: var(--s1); padding: var(--s3); border-radius: var(--r-md); }
+.pd-group.is-box { gap: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-md); font-size: var(--fs-caption); }
 .pd-next { display: inline-flex; align-items: center; gap: var(--s1); }
 
 /* 下單門檻 */
 .pd-rule .progress { background: var(--surface-1); }
-.pd-rule-go { align-self: flex-start; min-height: var(--tap); margin: calc(var(--s3) * -1) 0 calc(var(--s3) * -1) calc(var(--s3) * -1); color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.pd-rule-go { align-self: flex-start; min-height: var(--tap); margin: calc(var(--s3) * -1) 0 calc(var(--s3) * -1) calc(var(--s3) * -1); font-size: var(--fs-caption); color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
 /* 整箱／少量 */
 .sb .choice { padding: var(--s4); }
@@ -213,6 +214,8 @@ button.pd-pool { display: flex; color: var(--text-1); }
 
 /* 商品資料 */
 .pd-spec .kv > :first-child { flex-shrink: 0; }
+.pd-kv-long { flex-direction: column; gap: var(--s1); }
+.pd-spec .pd-kv-long > :last-child { text-align: left; }
 .pd-series { min-height: var(--tap); margin: calc(var(--s4) * -1) calc(var(--s3) * -1); font-size: var(--fs-caption); font-weight: 700; }
 
 /* ================================================================== 逛逛 */
@@ -240,3 +243,108 @@ button.bw-note { width: 100%; align-items: center; text-align: left; min-height:
 .bw-head { min-height: var(--tap); }
 .bw-head .btn { margin-right: calc(var(--s3) * -1); }
 .bw-ideas { padding-top: var(--s4); align-items: center; }
+
+/* ================================================================== 代購商品頁 */
+
+.dp-note { color: var(--text-2); }
+.dp-note .ic { flex-shrink: 0; margin-top: 1px; }
+.dp-note b { color: var(--text-1); }
+.dp-back { align-self: flex-start; }
+
+/* 選款式 */
+.dp-vars { display: flex; flex-direction: column; padding: var(--s2) 0; }
+.dp-var { position: relative; display: flex; align-items: center; gap: var(--s4); min-height: 68px; padding: var(--s3) var(--s3) var(--s3) var(--s5); }
+.dp-var + .dp-var::before, .pl-item + .pl-item::before, .hp-badge-row + .hp-badge-row::before { content: ""; position: absolute; top: 0; left: var(--s5); right: var(--s5); height: 1px; background: var(--hairline); }
+.dp-var-pic { flex-shrink: 0; border-radius: var(--r-md); }
+.dp-var .badge { margin-right: var(--s3); }
+
+/* 要付多少：現在付｜你自己付｜到貨後付 */
+.dp-part { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); color: var(--text-1); }
+.dp-part > :first-child { display: inline-flex; align-items: center; gap: var(--s1); }
+.dp-part.is-now { background: var(--action-soft); color: var(--action-text); }
+.dp-part.is-later { background: var(--need-soft); color: var(--need-ink); }
+.dp-part.is-now .t-2, .dp-part.is-later .t-2 { color: inherit; }
+.dp-line { display: flex; align-items: flex-start; gap: var(--s4); }
+
+/* ================================================================== 女裝商品頁 */
+
+/* 直式大照片：滿版，蓋到導覽列後面 */
+.wp-top { padding: 0 0 var(--s3); margin-top: calc((var(--navbar-h) + var(--safe-t)) * -1); }
+.wp-top .pd-rail { border-radius: 0 0 var(--r-2xl) var(--r-2xl); }
+.wp-top .pd-rail.is-tall .pd-shot { aspect-ratio: 4 / 4.7; }
+.wp-picks { display: flex; flex-direction: column; padding: var(--s2) var(--s3) var(--s2) var(--s5); }
+.wp-pick { display: flex; align-items: center; gap: var(--s4); min-height: 52px; }
+.wp-pick + .wp-pick { border-top: 1px solid var(--hairline); }
+.wp-bar { background: var(--surface-1); }
+
+/* ================================================================== 湊單進度 */
+
+.hm-orb { position: absolute; inset: 0; pointer-events: none; }
+.pl-hero { position: relative; overflow: hidden; padding: var(--s6); border-radius: var(--r-2xl); }
+.pl-hero > :not(.hm-orb) { position: relative; }
+.pl-kpis .kpi { align-items: center; padding: var(--s4) var(--s1); text-align: center; }
+button.pl-row { position: relative; display: flex; align-items: center; gap: var(--s4); padding: var(--s5) var(--s3) var(--s5) var(--s5); color: var(--text-1); }
+/* 少量叫貨、已經湊滿：收成一張卡裡的幾列，比較密 */
+.pl-list { display: flex; flex-direction: column; padding: var(--s2) 0; overflow: hidden; }
+.pl-list .pl-row { padding: var(--s4) var(--s3) var(--s4) var(--s5); border-radius: 0; background: none; box-shadow: none; }
+.pl-list .pl-row + .pl-row::before { content: ""; position: absolute; top: 0; left: var(--s5); right: var(--s5); height: 1px; background: var(--hairline); }
+.pl-list .ring { width: 48px; height: 48px; font-size: var(--fs-micro); }
+.pl-list .ring::before { width: calc(100% - 10px); height: calc(100% - 10px); }
+.pl-list .pl-name { font-size: var(--fs-name); }
+.pl-list .pl-state, .pl-list .pl-foot, .pl-list.is-done .pl-target { display: none; }
+.pl-list.is-done .pl-state { display: block; }
+.pl-row > .ic { color: var(--text-2); }
+.pl-row .badge { align-self: flex-start; margin-top: var(--s1); }
+.pl-foot { padding-top: var(--s1); }
+.pl-stack { display: flex; }
+.pl-stack .thumb { width: var(--s8); height: var(--s8); border-radius: 50%; outline: 2px solid var(--surface-1); outline-offset: 0; }
+.pl-stack .thumb + .thumb { margin-left: calc(var(--s3) * -1); }
+.pl-none .btn { align-self: flex-start; }
+.pl-items { margin: 0 calc(var(--s5) * -1); }
+.pl-item { position: relative; display: flex; align-items: center; gap: var(--s4); min-height: 68px; padding: var(--s3) var(--s4) var(--s3) var(--s5); text-align: left; color: var(--text-1); }
+.pl-item:active { background: var(--surface-2); }
+.pl-item > .ic { color: var(--text-2); }
+.pl-price { color: var(--text-1); }
+
+/* ================================================================== 怎麼買 */
+
+.hp-lead { padding-top: var(--s5); gap: var(--s3); }
+
+/* 四個步驟：數字方塊用一條線串起來 */
+.hp-steps { display: flex; flex-direction: column; gap: var(--s6); margin: 0; padding: 0; list-style: none; }
+.hp-step { position: relative; display: flex; align-items: flex-start; gap: var(--s4); }
+.hp-step:not(:last-child)::after { content: ""; position: absolute; left: 19px; top: calc(40px + var(--s1)); bottom: calc(var(--s6) * -1 + var(--s1)); width: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
+.hp-step .ic { color: var(--action-text); }
+
+/* 湊單示範 */
+.hp-demo { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+.hp-demo .progress { background: var(--surface-1); }
+.hp-facts { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+
+/* 現貨和預購 */
+.hp-badges { display: flex; flex-direction: column; padding: var(--s2) 0; }
+.hp-badge-row { position: relative; display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); }
+.hp-badge-col { width: 84px; flex-shrink: 0; align-items: flex-start; }
+
+/* 運費試算 */
+.hp-calc { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+.hp-calc .kv { align-items: center; }
+.hp-calc .kv > :first-child { text-align: left; }
+
+/* 付款：後五碼 */
+.hp-pays .kpi { gap: var(--s1); }
+.hp-pays .ic, .sb-help .card.kpi .ic { color: var(--action-text); margin-bottom: var(--s1); }
+.hp-five { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s5) var(--s4); border-radius: var(--r-lg); background: var(--surface-2); text-align: center; }
+.hp-acct { display: inline-flex; align-items: center; gap: var(--s3); font-size: var(--fs-heading); font-weight: 800; letter-spacing: .08em; color: var(--text-2); }
+.hp-acct i { font-style: normal; }
+.hp-acct b { padding: var(--s1) var(--s3); border-radius: var(--r-sm); background: var(--action-soft); color: var(--action-text); box-shadow: inset 0 0 0 2px var(--action); }
+
+/* 會員差在哪 */
+.hp-tiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.hp-tier { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); padding: var(--s4) var(--s3); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: var(--shadow-card); color: var(--text-1); }
+.hp-tier.is-me { box-shadow: inset 0 0 0 2px var(--action), var(--shadow-card); }
+.hp-tier.is-vip { background: var(--vip-bg); color: var(--vip-ink); }
+.hp-tier.is-vip .tag-vip { box-shadow: inset 0 0 0 1px var(--vip-ink); }
+.hp-tier .badge { margin-top: auto; }
+.hp-tier .hp-perk { padding-top: var(--s2); border-top: 1px solid var(--hairline); width: 100%; }
+.hp-tier.is-vip .hp-perk { border-top-color: var(--glass-rim); }

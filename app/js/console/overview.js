@@ -12,7 +12,7 @@ import { desk, tree, inbox, clockNow, getTask, setPlaying, toggleSkill } from ".
 import { EFFECTS } from "../data/dispatch.js";
 import { Stations } from "./treeview.js";
 import { viewsOf, LevelBadge, ModuleMono, clockText, when, follow, TASK_STATE } from "./view.js";
-import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText } from "./inbox.js";
+import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, clockAt, setText } from "./inbox.js";
 
 const DAY = 86400000;
 let shown = null;        // 上次畫面上的四個數字：回到這頁時從上次的數字接著跳，不會每次都從 0 開始
@@ -134,6 +134,7 @@ export default function OverviewScreen() {
     for (const t of TILES) {
       const node = nums[t.key];
       const n = sum[t.key];
+      node.classList.toggle("is-zero", !n);         // 0 就不用上色，免得看起來像有事
       if (!live || shown[t.key] === n) continue;
       node.textContent = String(n);
       bump(node);
@@ -153,7 +154,7 @@ export default function OverviewScreen() {
       body: rows.length
         ? html`<div class="list card-flat">${rows.map((v) => html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: v.id })}>
             <span class="station is-done">${icon("check", "ic-xs")}</span>
-            <span class="col grow"><span class="t-name clamp-1">${v.title}</span><span class="t-caption t-2">${v.etaText}</span></span>
+            <span class="col grow"><span class="t-name clamp-1">${v.title}</span><span class="t-caption t-2 num">${clockAt(getTask(v.id).doneAt)} 做完</span></span>
             ${icon("chev-r", "ic-sm chev")}
           </button>`)}</div>`
         : html`<div class="empty">${icon("clock")}<p class="t-title">今天還沒有做完的事</p><p class="t-caption">做完的會出現在這裡。</p></div>`,
@@ -170,7 +171,7 @@ export default function OverviewScreen() {
         ${v.recur ? html`<span class="badge badge-mute">${icon("clock")}${v.recur}</span>` : LevelBadge(v.level)}
         <span class="ov-state">${st.label}</span>
         <span class="grow"></span>
-        <span class="t-micro t-2 num nowrap" data-eta=${v.id}>${v.etaText}</span>
+        <span class="t-caption t-2 num nowrap" data-eta=${v.id}>${v.etaText}</span>
       </span>
       <span class="t-name ov-run-title clamp-2">${v.title}</span>
       ${Stations(v)}
@@ -212,7 +213,7 @@ export default function OverviewScreen() {
             <span class="t-name clamp-1">${r.title}</span>
             <span class="t-caption t-2 clamp-1">${r.sub}${r.ask ? html`<span class="ov-ask">${icon("lock", "ic-xs")}做之前會先問你</span>` : null}</span>
           </span>
-          <span class="ov-monos">${r.mods.slice(0, 3).map((m) => ModuleMono(m, "mono-sm"))}</span>
+          <span class="cx-monos">${r.mods.slice(0, 3).map((m) => ModuleMono(m, "mono-sm"))}</span>
         </button>`)}</div>`
       : html`<div class="card empty">${icon("calendar")}<p class="t-title">還沒有排程</p><p class="t-caption">交代時說「每天九點…」，調度員就會固定幫你做。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));

@@ -6,7 +6,7 @@ import { icon } from "../core/icons.js";
 import { nt, pct } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { bump } from "../core/motion.js";
+import { bump, reduced } from "../core/motion.js";
 import { catalogReady, loadCatalog, listItems } from "../data/catalog.js";
 import { applyFormula, formulaText, sourceOf } from "../data/formula.js";
 import { seller, costOf, canList, preview, getPlatform, setPlatform } from "../data/seller.js";
@@ -47,6 +47,19 @@ export function Loading(title) {
 }
 export const ready = () => catalogReady();
 
+/**
+ * 把畫面捲到某一段，停在導覽列下面（center: true＝捲到畫面中間）。
+ * 不用瀏覽器內建的 scrollIntoView：它會連外層一起捲，導覽列會被推出畫面。
+ */
+export function reveal(target, { center = false } = {}) {
+  const sc = target?.closest(".screen-scroll");
+  if (!sc) return;
+  const box = sc.getBoundingClientRect(), r = target.getBoundingClientRect();
+  const bar = sc.parentElement.querySelector(".navbar")?.offsetHeight || 0;
+  const move = center ? r.top - box.top - (box.height - r.height) / 2 : r.top - box.top - bar;
+  sc.scrollTo({ top: Math.max(0, sc.scrollTop + move), behavior: reduced() ? "auto" : "smooth" });
+}
+
 /* ---------- 平台、貨源 ---------- */
 
 // 平台的代表字與底色（顏色只用設計變數裡的五個淡色底）
@@ -69,14 +82,6 @@ export const feeText = (p) => (!p || (!p.feePct && !p.feeFix) ? "免手續費" :
 export const sourceName = (id) => seller.get().sources.find((s) => s.id === id)?.name || "";
 export const sourceNameOf = (item) => sourceName(sourceOf(item));
 
-/** 給小賣家的客人看的到貨時間（跟文案產生器寫的一樣；小賣家要多留寄給客人的時間） */
-export function arriveText(item) {
-  if (item.line === "daigou") return "代購商品，買到後約 2–4 週到貨";
-  if (item.stock === "pre") return `預購，${item.shipText || "之後"}出貨，到貨再通知`;
-  if (item.origin === "jp") return "日本正版，結單後約 3–4 週到貨";
-  return "結單後約 2–3 週到貨";
-}
-
 /** ZOARÉ 一次要訂幾個的白話：「再 2 個湊滿 1 盒」「剛好 1 組」 */
 export const boxWord = (item) => (item.boxed ? "盒" : "組");
 export function shortText(r) {
@@ -84,6 +89,12 @@ export function shortText(r) {
   if (r.unit <= 1) return "1 個就能訂，不用湊";
   return r.short > 0 ? `再 ${r.short} 個湊滿 ${n} ${w}` : `剛好 ${n} ${w}`;
 }
+
+/* ---------- 金額 ---------- */
+
+// 數字磚裡的金額：前面的幣別小小的、數字大大的。字一樣是 nt() 出來的，只是拆成兩段來排
+export const ntHead = nt(0).slice(0, -1);
+export const ntNum = (n) => nt(n).slice(ntHead.length);
 
 /* ---------- 利潤 ---------- */
 
@@ -173,11 +184,11 @@ export function pickFormula({ title = "選一個公式", note, currentId, cost =
   return s;
 }
 
-/** 一個數字的加減（面板裡調手續費、運費用）：NumStep({ value, step, min, max, unit, label, onChange }) */
-export function NumStep({ value = 0, step = 1, min = 0, max = 999, unit = "", label = "數值", onChange } = {}) {
+/** 一個數字的加減（面板裡調手續費、運費用）：NumStep({ value, step, min, max, unit, money, label, onChange })；money＝這是金額 */
+export function NumStep({ value = 0, step = 1, min = 0, max = 999, unit = "", money = false, label = "數值", onChange } = {}) {
   let n = value, out, minus, plus;
   const fix = (x) => Math.round(x * 100) / 100;
-  const paint = () => { out.textContent = `${unit === "NT$" ? nt(n) : n + unit}`; minus.disabled = n <= min; plus.disabled = n >= max; };
+  const paint = () => { out.textContent = money ? nt(n) : `${n}${unit}`; minus.disabled = n <= min; plus.disabled = n >= max; };
   const set = (x) => { const v = fix(Math.min(max, Math.max(min, x))); if (v === n) return; n = v; paint(); bump(out); onChange?.(n); };
   const el = html`<span class="stepper sl-numstep" role="group" aria-label=${label}>
     <button type="button" aria-label=${`${label}減少`} ref=${(b) => { minus = b; }} @click=${() => set(n - step)}>${icon("minus")}</button>
@@ -208,7 +219,7 @@ export function editPlatform(id, onDone) {
         <div class="row between g3"><span class="col"><span class="t-name">成交手續費</span><span class="t-caption t-2">每筆收售價的幾 %</span></span>
           ${NumStep({ value: d.feePct, step: 0.5, max: 60, unit: "%", label: "成交手續費", onChange: (v) => { d.feePct = v; example(); } })}</div>
         <div class="row between g3"><span class="col"><span class="t-name">固定費用</span><span class="t-caption t-2">每筆固定再收多少</span></span>
-          ${NumStep({ value: d.feeFix, step: 5, max: 500, unit: "NT$", label: "固定費用", onChange: (v) => { d.feeFix = v; example(); } })}</div>
+          ${NumStep({ value: d.feeFix, step: 5, max: 500, money: true, label: "固定費用", onChange: (v) => { d.feeFix = v; example(); } })}</div>
         <div class="row between g3"><span class="col"><span class="t-name">我有在這個平台賣</span><span class="t-caption t-2">關掉就不會算它的售價和文案</span></span>
           <label class="switch"><input type="checkbox" checked=${d.on} aria-label=${`我有在${p.name}賣`} @change=${(e) => { d.on = e.currentTarget.checked; }}><i></i></label></div>
       </div>

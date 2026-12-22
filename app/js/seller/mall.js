@@ -12,7 +12,7 @@ import { hotItems, listItems } from "../data/catalog.js";
 import { cartQty } from "../data/session.js";
 import { applyFormula, formulaText } from "../data/formula.js";
 import { seller, setupStore, updateStore, seedSeller, costOf, canList, stats, rollup, rollupToCart, listingsView, toggleListing } from "../data/seller.js";
-import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, feeText, shortText } from "./kit.js";
+import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, feeText, shortText, ntHead, ntNum } from "./kit.js";
 
 /* ================================================================ 開店精靈 */
 
@@ -242,10 +242,10 @@ function Dashboard() {
   </div>`;
 
   /* 三個數字 */
-  const kpis = html`<div class="grid-3 fx-stagger">
+  const kpis = html`<div class="sl-kpis fx-stagger">
     <div class="kpi glass"><span class="kpi-num"><span ref=${(x) => { kOn = x; }}>${shown.on}</span><small>款</small></span><span class="kpi-label">上架中</span></div>
     <div class="kpi glass"><span class="kpi-num"><span ref=${(x) => { kPieces = x; }}>${shown.pieces}</span><small>件</small></span><span class="kpi-label">本週喊單</span></div>
-    <div class="kpi glass"><span class="kpi-num t-ok"><small>NT$</small><span ref=${(x) => { kProfit = x; }}>${shown.profit.toLocaleString("en-US")}</span></span><span class="kpi-label">預估利潤</span></div>
+    <div class="kpi glass"><span class="kpi-num t-ok"><small>${ntHead}</small><span ref=${(x) => { kProfit = x; }}>${ntNum(shown.profit)}</span></span><span class="kpi-label">預估利潤</span></div>
   </div>`;
 
   /* 快捷 */
@@ -354,7 +354,7 @@ function Dashboard() {
   el.onShow = () => {
     countUp(kOn, st.on, { from: shown.on });
     countUp(kPieces, st.pieces, { from: shown.pieces });
-    countUp(kProfit, st.profit, { from: shown.profit, fmt: (n) => Math.round(n).toLocaleString("en-US") });
+    countUp(kProfit, st.profit, { from: shown.profit, fmt: ntNum });
     Object.assign(shown, { on: st.on, pieces: st.pieces, profit: st.profit });
     // 進度條從 0 長出來
     requestAnimationFrame(() => requestAnimationFrame(() => { for (const p of el.querySelectorAll(".sl-order .progress")) p.style.setProperty("--v", p.dataset.v); }));

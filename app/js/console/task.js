@@ -6,11 +6,11 @@ import { icon } from "../core/icons.js";
 import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, glint } from "../core/motion.js";
-import { openSheet, confirmSheet, toast } from "../core/sheet.js";
+import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, getTask, getSkill, plan, moduleLoad, pause, resume, cancel, bump as setLevel, reassign } from "../data/console.js";
 import { MODULES, getModule, LANES, QUADRANTS } from "../data/dispatch.js";
 import { viewOf, LevelBadge, ModuleMono, StateChip, when, warningsOf, follow, LEVEL, STEP_CLS } from "./view.js";
-import { AskBody, AskActs, tryAgain, paint, patchLive, largeTitle, needShop, clockAt, howLong } from "./inbox.js";
+import { AskBody, AskActs, tryAgain, sure, paint, patchLive, largeTitle, needShop, clockAt, dayWord, howLong } from "./inbox.js";
 
 /** 時間軸上每一站的樣子與說法 */
 const STEP = {
@@ -21,8 +21,10 @@ const STEP = {
   todo: { cls: "", badge: "badge-mute", label: "還沒輪到" },
 };
 /** 四個象限各配一個小圖示（不只靠顏色分） */
-const QUAD_ICON = { P1: "bolt", P2: "calendar", P3: "send", P4: "hourglass" };
+const QUAD_ICON = { P1: "bolt", P2: "calendar", P3: "layers", P4: "hourglass" };
 const OVER = ["done", "cancelled"];      // 已經結束的事：不能再暫停、改派、取消
+/** 標題是不是就是你原本那句話（只差句尾標點）。是的話就不用再貼一次原話 */
+const sameWords = (t) => { const raw = String(t.raw || "").replace(/[。.!！\s]+$/g, ""); return !raw || raw === t.title; };
 
 /** 整件事做到幾成（做完的站＋正在做的那一站做到哪） */
 function progressOf(t, now) {
@@ -114,7 +116,7 @@ export default function TaskScreen({ params }) {
   }
 
   async function askCancel() {
-    const ok = await confirmSheet({ title: "取消這件事？", text: "還沒做的站都不會做了；已經做完的不會收回。", yes: "取消這件事", no: "先不要" });
+    const ok = await sure({ title: "取消這件事？", text: "還沒做的站都不會做了；已經做完的不會收回。", yes: "取消這件事" });
     if (!ok) return;
     cancel(id);
     toast("已取消", { icon: "x" });
@@ -129,12 +131,18 @@ export default function TaskScreen({ params }) {
         ${LevelBadge(v.level)}
         ${v.state === "cancelled" ? html`<span class="row g2 t-caption t-strong nowrap"><i class="dot dot-wait"></i>已取消</span>` : StateChip(v.state)}
       </div>
-      <h1 class="t-h1">${t.title}</h1>`;
+      <h1 class="t-h1">${t.title}</h1>
+      ${sameWords(t) ? html`<p class="t-caption t-2">${From(t)}</p>` : null}`;
   }
 
+  /** 這件事是怎麼來的：你什麼時候說的，或是哪個固定排程 */
+  function From(t) {
+    return t.kind === "scheduled" ? `固定排程・${t.recur?.text || "時間到自動開始"}` : html`你說的・<span data-rel=${t.at}>${when(t.at)}</span>交代`;
+  }
+
+  /** 你原本說的那句話（標題是縮短過的才需要） */
   function Said(t) {
-    return html`<span class="t-micro t-2">${t.kind === "scheduled" ? `固定排程・${t.recur?.text || "時間到自動開始"}` : html`你說・<span data-rel=${t.at}>${when(t.at)}</span>`}</span>
-      <p class="bubble bubble-me">${t.raw || t.title}</p>`;
+    return html`<span class="t-caption t-2">${From(t)}</span><p class="bubble bubble-me">${t.raw}</p>`;
   }
 
   function Judge(t, v) {
@@ -143,44 +151,47 @@ export default function TaskScreen({ params }) {
     const end = v.state === "done" ? ["做完了", t.doneAt ? clockAt(t.doneAt) : "完成"]
       : v.state === "cancelled" ? ["已取消", "不會做了"]
       : v.state === "paused" ? ["預計做完", "暫停中"]
-      : v.state === "stuck" ? ["預計做完", "先解決卡住的那一站"]
+      : v.state === "stuck" ? ["預計做完", "先解決卡住的"]
       : ["預計做完", t.eta ? clockAt(t.eta) : "排程中"];
     return html`<span class="tk-orb">${icon("sparkle", "ic-sm")}</span>
       <div class="bubble bubble-bot tk-judge-body">
-        <span class="t-micro t-2">調度員的判斷</span>
+        <span class="t-caption t-2">調度員的判斷</span>
         <p class="t-body"><b>${lv.label}</b>・${lv.hint}</p>
         <p class="t-caption t-2">${t.priority?.reason || ""}</p>
         <dl class="tk-facts">
-          <div><dt class="t-micro t-2">期限</dt><dd class="t-name num">${t.due ? clockAt(t.due) : "沒有期限"}</dd></div>
-          <div><dt class="t-micro t-2">${end[0]}</dt><dd class="t-name num ${late ? "t-warn" : ""}">${end[1]}</dd></div>
+          <div><dt class="t-caption t-2">期限</dt><dd class="t-body t-strong num">${t.due ? clockAt(t.due) : "沒有期限"}</dd></div>
+          <div><dt class="t-caption t-2">${end[0]}</dt><dd class="t-body t-strong num ${late ? "t-warn" : ""}">${end[1]}</dd></div>
         </dl>
         ${v.state === "waiting" ? html`<p class="t-caption t-2">這是假設你馬上同意算出來的時間。</p>` : null}
-        ${late ? html`<p class="notice notice-hot">${icon("alert")}<span>${late.text}</span></p>` : null}
+        ${late ? html`<p class="notice notice-hot">${icon("alert")}<span>${late.text}。想趕上，可以把它調成更急，或把某一站改派給有空的模組。</span></p>` : null}
       </div>`;
   }
 
-  /** 路線上每一站下面那行小字：幾點做完、幾點會好、預計幾點輪到 */
-  function stopWhen(s, raw, slots) {
+  /** 路線上每一站下面那行小字：幾點做完、幾點會好、預計幾點輪到（不是今天就多一行寫哪一天） */
+  function stopWhen(s, raw, slots, now) {
     if (s.state === "done") return raw.end ? hm(raw.end) : "完成";
-    if (s.state === "run") return raw.end ? `約 ${hm(raw.end)} 好` : "進行中";
+    if (s.state === "run") return raw.end ? `約 ${hm(raw.end)}` : "進行中";
     if (s.state === "wait") return "等你同意";
     if (s.state === "stuck") return "卡住了";
     const slot = slots.find((x) => x.stepId === s.id);
-    return slot ? clockAt(slot.start) : "";
+    if (!slot) return "";
+    const day = dayWord(slot.start, now);
+    return day === "今天" ? hm(slot.start) : html`${day}<br>${hm(slot.start)}`;
   }
 
   function Route(t, v) {
     const slots = plan().slots.filter((x) => x.taskId === id);
     const over = OVER.includes(v.state);
+    const now = clockNow();
     return html`<div class="row between g3">
         <h2 class="t-title">路線</h2>
         <span class="t-caption t-2">${v.state === "done" ? `${v.total} 站都走完了` : `第 ${Math.min(v.done + 1, v.total)} 站，共 ${v.total} 站`}</span>
       </div>
-      <ol class="tk-route ${v.total > 5 ? "is-many" : ""}" aria-label="這件事要經過的每一站">
+      <ol class="tk-route ${v.total > 4 ? "is-many" : ""}" aria-label="這件事要經過的每一站">
         ${v.steps.map((s, i) => html`<li class="tk-stop ${STEP_CLS[s.state] || "is-wait"}">
           <span class="station ${STEP_CLS[s.state] || "is-wait"}" data-step=${s.id}>${s.state === "done" ? icon("check", "ic-sm") : s.state === "wait" ? "你" : s.mono}</span>
           <span class="t-caption t-strong">${s.name}</span>
-          <span class="t-micro t-2 num">${stopWhen(s, t.steps[i], slots)}</span>
+          <span class="t-micro t-2 num">${stopWhen(s, t.steps[i], slots, now)}</span>
         </li>`)}
       </ol>
       <div class="progress ${v.state === "running" ? "is-live" : ""} ${v.state === "done" ? "is-ok" : ""}" style="--v:0" data-whole><i></i></div>
@@ -207,12 +218,15 @@ export default function TaskScreen({ params }) {
           <button class="tk-mod" type="button" aria-label=${`看模組「${mod?.name}」`} @click=${() => nav.push("module", { id: s.module })}>${ModuleMono(s.module, "mono-sm")}<span class="t-name">${mod?.name || s.module}</span></button>
           <span class="badge ${st.badge}">${st.label}</span>
           <span class="grow"></span>
-          <span class="t-micro t-2 num nowrap">${time}</span>
+          <span class="t-caption t-2 num nowrap">${time}</span>
         </div>
         <p class="t-caption">${s.text}</p>
         ${s.note ? html`<p class="t-caption tk-note">${icon("sparkle", "ic-xs")}<span>${s.note}</span></p>` : null}
         ${s.out && s.state === "done" ? html`<p class="t-caption tk-out">${icon("check", "ic-xs")}<span>${s.out}</span></p>` : null}
-        ${s.gate && s.state === "todo" ? html`<p class="t-caption tk-gate">${icon("lock", "ic-xs")}<span>${s.approved ? "你已經同意了" : `做之前會先問你：${s.gate.text}${s.gate.hard ? "（不能反悔）" : ""}`}</span></p>` : null}
+        ${s.gate && s.state === "todo" ? (s.approved
+          ? html`<p class="t-caption tk-out">${icon("check", "ic-xs")}<span>你已經同意了，時間到就做</span></p>`
+          : html`<p class="t-caption tk-gate">${icon("lock", "ic-xs")}<span>做之前會先問你：${s.gate.text}${s.gate.hard ? "（不能反悔）" : ""}</span></p>`) : null}
+        ${(s.state === "wait" || s.state === "stuck") && t.state === "paused" ? html`<p class="t-caption tk-gate">${icon("pause", "ic-xs")}<span>這件事暫停中，按下面的「繼續」才能處理這一站。</span></p>` : null}
         ${s.state === "wait" && active ? html`<div class="tk-ask">${AskBody(item, { full: true })}<div class="ap-acts">${AskActs(item)}</div></div>` : null}
         ${s.state === "stuck" && active ? html`<div class="tk-ask">
           <p class="notice notice-hot">${icon("alert")}<span>${s.why || "這一站需要你看一下"}</span></p>
@@ -244,7 +258,8 @@ export default function TaskScreen({ params }) {
   function tick() {
     const t = getTask(id);
     if (!t) return;
-    el.querySelector("[data-whole]")?.style.setProperty("--v", String(progressOf(t, clockNow())));
+    // 還沒放上畫面就先不動進度條：等放上去再從 0 長出來
+    if (el.isConnected) el.querySelector("[data-whole]")?.style.setProperty("--v", String(progressOf(t, clockNow())));
     patchLive(el);
   }
 
@@ -262,7 +277,8 @@ export default function TaskScreen({ params }) {
     el.querySelector(".nav-title").textContent = t.title;
 
     paint(head, JSON.stringify([v.state, v.level, t.title, v.recur]), () => Head(t, v));
-    paint(said, JSON.stringify([t.raw, t.kind, t.recur?.text]), () => Said(t));
+    said.hidden = sameWords(t);
+    if (!said.hidden) paint(said, JSON.stringify([t.raw, t.kind, t.recur?.text]), () => Said(t));
     paint(judge, JSON.stringify([v.state, t.priority, t.due, t.eta, t.doneAt, warningsOf(id)]), () => Judge(t, v));
     if (paint(route, JSON.stringify([v.state, t.steps.map((s) => [s.module, s.state, s.end]), plan().slots.filter((x) => x.taskId === id).map((x) => x.start)]), () => Route(t, v)) && last) {
       for (const s of t.steps) if (last[s.id] && last[s.id] !== s.state) bump(route.querySelector(`[data-step="${s.id}"]`));

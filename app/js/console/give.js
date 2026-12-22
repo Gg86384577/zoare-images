@@ -137,12 +137,21 @@ export default function GiveScreen({ params }) {
     return JSON.stringify([m.status, v?.state, v?.etaText, m.title, m.cron]);
   }
 
+  /** 重畫一張卡片。fresh＝是你剛剛按出來的變化：新的那張彈出來，高度用滑的（大卡片縮成一列才不會用跳的） */
   function redraw(id, fresh) {
     const m = msgs().find((x) => x.id === id);
     const old = list?.querySelector(`[data-msg="${id}"]`);
     if (!m || !old) return null;
     const node = nodeOf(m, fresh);
+    const from = old.offsetHeight;
     old.replaceWith(node);
+    const to = node.offsetHeight;
+    if (fresh && !reduced() && Math.abs(from - to) > 8) {
+      const css = getComputedStyle(el);
+      node.style.overflow = "hidden";
+      node.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: parseFloat(css.getPropertyValue("--t-slow")), easing: css.getPropertyValue("--ease-out").trim() })
+        .finished.catch(() => {}).then(() => { node.style.overflow = ""; });
+    }
     return node;
   }
 
@@ -211,7 +220,7 @@ export default function GiveScreen({ params }) {
 
   /* ---------- 調度員的回應：分配方案 ---------- */
 
-  /** 路線：每一站一顆圓（模組的代表字），下面寫模組名；要你同意的那一站多一圈黃框 */
+  /** 路線：從調度員出發，每一站一顆圓（模組的代表字），下面寫模組名；要你同意的那一站多一圈黃框和一個「你」 */
   function Route(v, fresh) {
     const strip = Stations(v);
     strip.classList.add("cc-route");
@@ -228,6 +237,8 @@ export default function GiveScreen({ params }) {
       [...strip.children].slice(2 * MAX - 3).forEach((n) => n.remove());
       strip.append(html`<i class="station-link"></i>`, html`<span class="station cc-more num" data-name="還有">+${dots.length - MAX + 1}</span>`);
     }
+    strip.dataset.n = String(Math.min(dots.length, MAX));
+    strip.prepend(html`<span class="cc-route-from" data-name="調度員">${icon("sparkle", "ic-xs")}</span>`, html`<i class="station-link"></i>`);
     return strip;
   }
 
@@ -236,7 +247,7 @@ export default function GiveScreen({ params }) {
     const tail = [mod?.name, dur(s.minutes || mod?.minutes || 10)];
     if (s.notBefore && s.notBefore > clockNow()) tail.push(`${dayTime(s.notBefore)} 才做`);
     const ask = !s.gate ? "" : s.gate.hard ? `「${s.gate.text}」不能反悔，做之前一定先問你` : s.gate.skill ? "照你的技能，做好先給你看" : `「${s.gate.text}」之前會先問你`;
-    return html`<li class="cc-step">
+    return html`<li class="cc-step ${s.gate ? "is-gated" : ""}">
       <span class="cc-step-n num">${i + 1}</span>
       <span class="col grow">
         <span class="t-name t-strong">${s.text}${s.gate ? html`<span class="cc-gate">要你同意</span>` : null}${on[s.module] === false ? html`<span class="cc-gate is-off">模組關著</span>` : null}</span>
@@ -361,24 +372,34 @@ export default function GiveScreen({ params }) {
     </div>`;
   }
 
+  /** 讓一站的代表字從路線上飛到下面的分頁（飛的是模組的字章，飛完就不見） */
+  function flyStep(dot, moduleId, tabEl) {
+    if (!dot.isConnected) return;
+    const src = moduleId ? ModuleMono(moduleId) : dot;
+    if (moduleId) { Object.assign(src.style, { position: "absolute", inset: "0", width: "auto", height: "auto" }); dot.append(src); }
+    flyTo(src, tabEl);
+    if (moduleId) src.remove();
+  }
+
   /** 照這樣做：每一站「飛」進樹狀圖（固定排程飛進排程），卡片縮成一列 */
   function onConfirm(m, card) {
     const t = getTask(m.taskId);
     if (!t || t.state !== "draft") return;
-    const dots = [...card.querySelectorAll("[data-fly], .cc-route .station")].slice(0, 5);
+    const modOf = Object.fromEntries(t.steps.map((s) => [s.id, s.module]));
+    const dots = [...card.querySelectorAll("[data-fly], .cc-route .station[data-step]")].slice(0, 5);
     hold.add(m.id);
     const r = confirmPlan(m.taskId);
     if (!r) { hold.delete(m.id); return; }
     patchMsg(m.id, r.recurring ? { status: "recurring", cron: r.recurring.cron, title: r.recurring.title } : { status: "sent" });
     for (const b of card.querySelectorAll("button")) b.disabled = true;
     const tabEl = nav.tabEl(r.recurring ? "schedule" : "tree");
-    dots.forEach((d, i) => later(() => flyTo(d, tabEl), i * 80));
-    later(() => bump(tabEl), dots.length * 80 + 560);
+    dots.forEach((d, i) => later(() => flyStep(d, modOf[d.dataset.step], tabEl), i * 90));
+    later(() => bump(tabEl), dots.length * 90 + 520);
     later(() => {
       hold.delete(m.id);
       const row = redraw(m.id, true);
       if (row) glint(row.querySelector(".cc-glint"));
-    }, dots.length * 80 + 40);
+    }, dots.length * 90 + 140);
   }
 
   function onDrop(m) {
