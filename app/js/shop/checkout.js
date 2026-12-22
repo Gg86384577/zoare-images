@@ -9,7 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
 import { session, checkCart, creditsUsable, placeOrder, listOrders } from "../data/session.js";
-import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee } from "../data/rules.js";
+import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText } from "../data/rules.js";
 import { LINES, lineOf } from "./parts.js";
 import { PhotoStack, FlowSteps } from "./order.js";
 
@@ -156,7 +156,7 @@ export default function Checkout({ params }) {
     }),
     kinds("clr").length ? whenRow("tag", "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。") : null,
     kinds("women").length ? whenRow("hanger", "女裝", "付款後約 1–2 週到台灣。") : null,
-    kinds("daigou").length ? whenRow("sparkle", "代購", "買到後寄回台灣；到貨秤重後通知你補運費。") : null,
+    kinds("daigou").length ? whenRow("sparkle", "代購", daigouText(kinds("daigou").flatMap((g) => g.lines)).text) : null,
   ].filter(Boolean);
   const whenNote = !ships ? "會員方案確認收款後就生效，不用寄送。"
     : whenRows.length > 1 || pools.length > 1 ? `各自到貨。先到的可以選「先寄」（多一次運費 ${nt(shipFee({ kind: "dom" }))}）或「等齊再寄」。` : "到台灣後用 7-11 賣貨便寄到你選的門市，到店會收到簡訊。";

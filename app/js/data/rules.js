@@ -294,3 +294,16 @@ export function nextAction(order) {
 }
 
 export { HOUR };
+
+/* ---------- 代購：照買法說清楚（幫我買／我自己買） ---------- */
+
+/**
+ * 一批代購商品該怎麼說。lines：[{ mode }]（mode 是 "self" 就是客人自己在官網買，其他都算我們幫買）
+ * 回 { all: "buy"|"self"|"mixed", title, text }
+ */
+export function daigouText(lines) {
+  const modes = new Set((lines || []).map((l) => (l?.mode === "self" ? "self" : "buy")));
+  if (modes.size > 1) return { all: "mixed", title: "代購", text: "幫你買的，買到後寄回台灣；你自己買的，寄到我們的日本收件地址後再轉寄。到貨秤重後再補運費。" };
+  if (modes.has("self")) return { all: "self", title: "代購・你自己在官網買", text: "你買好寄到我們的日本收件地址，我們再寄回台灣；到貨秤重後再補運費。" };
+  return { all: "buy", title: "代購・我們幫你買", text: "買到後寄回台灣，到貨秤重後再補運費。" };
+}

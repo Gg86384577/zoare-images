@@ -9,7 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, reduced } from "../core/motion.js";
 import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder } from "../data/session.js";
-import { ORIGIN, orderProgress, shipFee } from "../data/rules.js";
+import { ORIGIN, orderProgress, shipFee, daigouText } from "../data/rules.js";
 import { getItem } from "../data/catalog.js";
 import { lineOf } from "./parts.js";
 
@@ -71,17 +71,18 @@ export const needsShipChoice = (o) => o.status === "已到貨" && !o.ship && o.g
  */
 export function statusView(o) {
   const dg = o.line === "daigou";
+  const self = dg && daigouText(o.lines).all === "self";                           // 整張都是客人自己在官網買的
   const pool = o.line === "jp" && o.groups.some((g) => g.state !== "direct");      // 這張單有要湊單的組
   switch (o.status) {
     case "待付款": return { label: "待付款", tone: "need", icon: "coin", bucket: "pay", head: "等你付款", act: "去付款",
       next: `付款後回報後五碼，確認收款就${pool ? "開始湊單" : "開始處理"}。` };
     case "已回報匯款": return { label: "核對付款中", tone: "pre", icon: "hourglass", bucket: "doing", head: "正在核對你的付款", act: "看進度",
       next: "對到帳就會變成「已付款」，你不用再做什麼。" };
-    case "已付款": return { label: pool ? "湊單中" : dg ? "準備代買" : "安排出貨", tone: "action", icon: pool ? "users" : dg ? "sparkle" : "box", bucket: "doing",
-      head: pool ? "正在湊單" : dg ? "準備幫你買" : "正在安排出貨", act: pool ? "看湊單進度" : "看進度",
-      next: pool ? "每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" : dg ? "買到之後寄回台灣，到貨秤重再通知你補運費。" : "備好貨就寄來台灣，大約 1–2 週。" };
-    case "已叫貨": return { label: pool ? "已向日本叫貨" : dg ? "已買到" : "備貨中", tone: "action", icon: "plane", bucket: "doing",
-      head: pool ? "已經向日本叫貨" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度",
+    case "已付款": return { label: pool ? "湊單中" : self ? "等你下單" : dg ? "準備代買" : "安排出貨", tone: "action", icon: pool ? "users" : dg ? "sparkle" : "box", bucket: "doing",
+      head: pool ? "正在湊單" : self ? "換你到官網下單" : dg ? "準備幫你買" : "正在安排出貨", act: pool ? "看湊單進度" : "看進度",
+      next: pool ? "每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" : dg ? daigouText(o.lines).text : "備好貨就寄來台灣，大約 1–2 週。" };
+    case "已叫貨": return { label: pool ? "已向日本叫貨" : self ? "日本已收到" : dg ? "已買到" : "備貨中", tone: "action", icon: "plane", bucket: "doing",
+      head: pool ? "已經向日本叫貨" : self ? "日本收到了，正在寄回台灣" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度",
       next: `貨在路上，大約 ${pool ? "2–3" : "1–2"} 週到台灣，到了這裡會更新。` };
     case "已到貨": { const ask = needsShipChoice(o); return { label: ask ? "等你選寄法" : "已到台灣", tone: ask ? "need" : "now", icon: "box", bucket: "doing",
       head: ask ? "有一部分到台灣了" : "到台灣了", act: ask ? "選寄送方式" : "看進度",

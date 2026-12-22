@@ -8,7 +8,7 @@
 //   node app/tools/audit.cjs --all=console         調度台
 //   node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
 //   node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740
-//   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787
+//   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787 --accent=berry|jade|ink（換一套主色再量）
 // 對比是從截圖的實際像素量的（玻璃、漸層、底圖都算得到）：一般字要 4.5:1，大字（24px 以上，或 18.66px 以上的粗體）要 3:1。
 
 const { chromium } = require("playwright");
@@ -238,8 +238,9 @@ async function measure({ shot, mode, vw, vh }) {
     const name = step.name || step.route || step.tab || "screen";
     const before = errs.length;
     try {
-      await pg.evaluate(async ({ step, app }) => {
+      await pg.evaluate(async ({ step, app, accent }) => {
         const [C, S, M, K] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js")]);
+        if (accent) (await import("/js/data/prefs.js")).setAccent(accent);   // --accent=berry|jade|ink：換一套主色再量
         const run = (code) => new Function("C", "S", "M", "K", `return (async () => { ${code} })()`)(C, S, M, K);
         const { nav, openApp } = window.__zoare;
         if (nav.appId !== app) await openApp(app);
@@ -250,7 +251,7 @@ async function measure({ shot, mode, vw, vh }) {
         await nav.tab(tab);
         if (nav.depth > 1) await nav.tab(tab);
         if (step.route) await nav.push(step.route, params); else await nav.refresh();
-      }, { step, app });
+      }, { step, app, accent: opt.accent && opt.accent !== true ? opt.accent : "" });
       await pg.waitForTimeout(+(opt.wait || 1300));
       // 整個畫面由上往下一段一段量
       const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], blend: [], checked: 0 };

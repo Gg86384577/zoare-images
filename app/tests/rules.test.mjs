@@ -212,3 +212,16 @@ test("訂單進度：每一步都有白話說明，走到哪一步很清楚", ()
   assert.ok(p.findIndex((s) => s.state === "todo") > p.findIndex((s) => s.state === "now"));
   assert.ok(R.nextAction({ ...order, status: "待付款" }));
 });
+
+test("代購照買法說清楚：幫我買、我自己買、兩種都有", () => {
+  assert.equal(R.daigouText([{ mode: "buy" }, {}]).all, "buy");
+  assert.match(R.daigouText([{ mode: "buy" }]).title, /我們幫你買/);
+  const self = R.daigouText([{ mode: "self" }]);
+  assert.equal(self.all, "self");
+  assert.match(self.title, /你自己在官網買/);
+  assert.doesNotMatch(self.title + self.text, /我們幫你買|買到後寄回/);
+  const mixed = R.daigouText([{ mode: "self" }, { mode: "buy" }]);
+  assert.equal(mixed.all, "mixed");
+  assert.match(mixed.text, /幫你買的.*你自己買的/);
+  for (const t of [self, mixed, R.daigouText([])]) { assert.match(t.text, /秤重後再補運費/); assert.doesNotMatch(t.title + t.text, FORBIDDEN); }
+});

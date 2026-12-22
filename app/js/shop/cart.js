@@ -10,7 +10,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flip, reduced } from "../core/motion.js";
 import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable } from "../data/session.js";
-import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee } from "../data/rules.js";
+import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText } from "../data/rules.js";
 import { hotItems } from "../data/catalog.js";
 import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem, toneOf } from "./parts.js";
 
@@ -294,7 +294,7 @@ export default function Cart({ params }) {
       </div>`
       : g.kind === "direct" ? flat("plane", 5, `從${ORIGIN[first?.origin] || "當地"}出貨・不用湊單`, "付款後約 1–2 週到台灣。")
       : g.kind === "women" ? flat("hanger", 2, "女裝・每款 2 件起，可以混色", "付款後約 1–2 週到台灣。")
-      : g.kind === "daigou" ? flat("sparkle", 4, "代購・我們幫你買", "買到後寄回台灣，到貨秤重後再補運費。")
+      : g.kind === "daigou" ? flat("sparkle", 4, daigouText(g.lines).title, daigouText(g.lines).text)
       : flat("crown", 1, "會員方案", "跟這張單一起結帳，送出訂單就先升級。");
     const card = html`<article class="card sb-group" data-group=${g.id}>${head}<ul class="sb-lines" ref=${(n) => { body = n; }}></ul></article>`;
     function set(now, first) {
