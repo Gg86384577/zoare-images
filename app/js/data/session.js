@@ -186,6 +186,9 @@ export function placeOrder({ line = S().line, pay = "bank", pickup, creditId, no
     : { pool: g.id, label: g.label, pct: 100, state: "direct" }));
   const order = { id: orderId(line, now), line, at: now, status: "待付款", times: { 待付款: now }, lines, total: Math.max(0, check.total - discount), goods: check.goods,
     discount, pay, pickup: { ...p }, note, groups, tier: check.tier };
+  if (credit) order.creditId = credit.id;
+  // 這張單有買會員方案或素材包：記下原本的樣子，沒付款就取消的話要還原
+  if (lines.some((l) => l.plan)) { const u = S().user; order.before = { tier: u.tier, until: u.until, coupons: { ...u.coupons }, pack: u.pack }; }
   const ids = new Set(check.groups.flatMap((g) => g.lines.map((l) => l.key)));
   session.set((s) => {
     let user = s.user;
@@ -194,7 +197,7 @@ export function placeOrder({ line = S().line, pay = "bank", pickup, creditId, no
       if (l.plan === "gen" || l.plan === "vip") {
         const t = TIERS[l.plan];
         user = { ...user, tier: l.plan, until: now + 30 * DAY, coupons: { ...t.coupons },
-          credit: l.plan === "vip" ? [...user.credit, ...Array.from({ length: VIP_CREDIT.n }, (_, i) => ({ id: "c" + uid(5) + i, amt: VIP_CREDIT.amt, min: VIP_CREDIT.min, exp: now + VIP_CREDIT.days * DAY, used: false }))] : user.credit,
+          credit: l.plan === "vip" ? [...user.credit, ...Array.from({ length: VIP_CREDIT.n }, (_, i) => ({ id: "c" + uid(5) + i, amt: VIP_CREDIT.amt, min: VIP_CREDIT.min, exp: now + VIP_CREDIT.days * DAY, used: false, from: order.id }))] : user.credit,
           pack: l.plan === "vip" ? now + 30 * DAY : user.pack };
       }
       if (l.plan === "pack-week") user = { ...user, pack: Math.max(user.pack || 0, now) + 7 * DAY };
@@ -236,9 +239,19 @@ export function confirmPaid(id, now = Date.now()) {
 /** 部分到貨時：先寄已到的（first）或等全部到齊一起寄（together） */
 export const chooseShip = (id, how) => patchOrder(id, (o) => ({ ...o, ship: how === "first" ? "first" : "together" }));
 
-/** 取消訂單（只有還沒付款的可以自己取消） */
+/**
+ * 取消訂單（只有還沒付款的可以自己取消）。
+ * 這張單用掉的購物金會還回來；這張單買的會員方案、素材包也一起取消（等級回到原本的，送的購物金收回）。
+ */
 export function cancelOrder(id, now = Date.now()) {
-  patchOrder(id, (o) => (o.status === "待付款" ? setStatus(o, CANCELLED, now) : o));
+  const o = getOrder(id);
+  if (!o || o.status !== "待付款") return o;
+  session.set((s) => {
+    let user = s.user;
+    if (o.creditId) user = { ...user, credit: user.credit.map((c) => (c.id === o.creditId ? { ...c, used: false } : c)) };
+    if (o.before) user = { ...user, ...o.before, coupons: { ...o.before.coupons }, credit: user.credit.filter((c) => c.from !== o.id || c.used) };
+    return { ...s, user, orders: s.orders.map((x) => (x.id === id ? setStatus(x, CANCELLED, now) : x)) };
+  });
   return getOrder(id);
 }
 

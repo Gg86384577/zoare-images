@@ -1,0 +1,467 @@
+// 客人版 — 購物車
+// 這一頁最重要的事：讓客人一眼看懂「還差多少才能下單」。
+// 最上面一張大卡用圓環畫出門檻（一般會員 21 件、非會員 NT$3,000、VIP 沒有門檻），數量一改圓環就跟著動，達標會亮一下。
+// 批發、代購、女裝是三張分開的單；商品照「湊單組」分組，因為每一組各自湊滿、各自到貨。
+
+import { html, mount, nextFrame } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { nt, num } from "../core/format.js";
+import { Screen, nav } from "../core/app.js";
+import { openSheet, toast } from "../core/sheet.js";
+import { bump, shake, glint, countUp, flip, reduced } from "../core/motion.js";
+import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable } from "../data/session.js";
+import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee } from "../data/rules.js";
+import { hotItems } from "../data/catalog.js";
+import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem, toneOf } from "./parts.js";
+
+/** 分組的順序：先湊單組，再不用湊單的、跳樓大拍賣，會員方案放最後 */
+const KIND = { pool: 0, direct: 1, clr: 2, women: 3, daigou: 4, plan: 5 };
+
+/** 進度條、圓環先停在 0，畫面放上去之後才長到該有的長度（data-v 記著目標值） */
+const setV = (node, v, live) => { node.dataset.v = String(v); if (live) node.style.setProperty("--v", String(v)); };
+const reveal = (root) => nextFrame().then(() => { for (const b of root.querySelectorAll("[data-v]")) b.style.setProperty("--v", b.dataset.v); });
+
+/* ------------------------------------------------------------------ 門檻怎麼算 */
+
+/**
+ * 這張單最主要的一條門檻：現在有多少、要多少、還差多少。
+ * 回傳 { mode: "count" 算件數｜"amount" 算金額｜"free" 沒有門檻, have, need, unit, met, ok, head, sub, why, todos }
+ */
+function ruleOf(line, check) {
+  const of = (kinds, k) => check.groups.filter((g) => kinds.includes(g.kind)).reduce((n, g) => n + g[k], 0);
+  const todos = [];          // 門檻以外還要調整的地方（點了會捲到那裡）
+  let r;
+  if (line === "women") {
+    const styles = new Set(check.groups.flatMap((g) => g.lines.map((l) => l.id))).size;
+    const short = check.issues.filter((i) => i.code === "wmin").length;
+    r = { mode: "count", have: styles - short, need: styles, unit: "款", gap: `還有 ${short} 款沒滿 ${WOMEN_MIN} 件`,
+      rule: `女裝每款 ${WOMEN_MIN} 件起，可以混色（同一款不同顏色加起來算）。` };
+  } else if (line === "daigou") {
+    r = { mode: "free", icon: "sparkle", title: "代購沒有門檻", rule: "照每款的限購數量就好。運費等到貨秤重後再補。" };
+  } else {
+    const qty = of(["pool", "direct"], "qty"), amount = of(["pool", "direct"], "sub"), clr = of(["clr"], "qty");
+    const also = clr ? "跳樓大拍賣另外算。" : "";
+    if (!qty && clr) r = { mode: "count", have: clr, need: CLR_MIN, unit: "件", gap: `還差 ${CLR_MIN - clr} 件`, rule: `跳樓大拍賣專區隨意搭配滿 ${CLR_MIN} 件就能下單，不用會員、不用湊單。` };
+    else if (!qty) r = { mode: "free", icon: "crown", title: "只有會員方案", rule: "不用湊件數，選好付款方式就能送出。" };
+    else if (check.tier === "vip") r = { mode: "free", icon: "crown", title: "VIP 沒有門檻", rule: `1 件也能下單，每款照它的訂購單位就好。${also}` };
+    else if (check.tier === "gen") r = { mode: "count", have: qty, need: GEN_MIN_QTY, unit: "件", gap: `還差 ${GEN_MIN_QTY - qty} 件`, rule: `一般會員混搭滿 ${GEN_MIN_QTY} 件就能下單，不看金額。${also}` };
+    else r = { mode: "amount", have: amount, need: NON_MIN, unit: "", gap: `還差 ${nt(NON_MIN - amount)}`, rule: `非會員整張訂單滿 ${nt(NON_MIN)} 就能下單。${also}` };
+    if (qty && clr && clr < CLR_MIN) todos.push({ text: `跳樓大拍賣還差 ${CLR_MIN - clr} 件（滿 ${CLR_MIN} 件）`, group: "clr" });
+  }
+  // 個別商品的問題（數量不是單位的倍數、超過限購…）；女裝「每款 2 件」已經算在上面
+  const bad = [...new Set(check.issues.filter((i) => i.item && !(line === "women" && i.code === "wmin")).map((i) => i.item.id))];
+  if (bad.length) todos.push({ text: `有 ${bad.length} 樣商品要調整`, item: bad[0] });
+
+  const met = r.mode === "free" || r.have >= r.need;
+  const pct = r.mode === "free" ? 100 : Math.min(100, Math.round((r.have / Math.max(1, r.need)) * 100));
+  const head = !met ? r.gap : todos.length ? "差一點點" : r.mode === "free" ? r.title : "可以下單了";
+  const sub = met && todos.length ? todos.map((t) => t.text).join("、") + "。" : r.rule;
+  const why = !met ? `${r.gap}才能下單` : todos[0]?.text || "";
+  return { ...r, tier: check.tier, met, ok: check.ok, pct, head, sub, why, todos };
+}
+
+/** 一列商品下面那行小字：單價＋一次買幾個（或款式） */
+function metaOf(l) {
+  const it = l.item;
+  if (it.line === "daigou") {
+    const v = it.dg?.variants?.find((x) => x.id === l.variant);
+    return [v && v.name !== it.name ? v.name : "", l.mode === "self" ? `代購費 ${nt(l.price)}／個，商品你自己在官網買` : `${nt(l.price)}／個，我們幫你買`].filter(Boolean).join("・");
+  }
+  if (it.line === "women") return [l.variant, `${nt(l.price)}／件`].filter(Boolean).join("・");
+  return `${nt(l.price)}／個・${l.small ? `少量叫貨，每次 ${unitOf(it, { small: true })} 個` : it.packText}`;
+}
+
+/** 這一列有什麼問題（白話一句）；沒有就回空字串 */
+function problemOf(l, issues) {
+  const i = issues.find((x) => x.item?.id === l.id);
+  if (!i) return "";
+  const u = unitOf(l.item, { small: l.small });
+  if (i.code === "unit") return `這款一次要買 ${u} 個（或 ${u} 的倍數），按 ＋ 或 － 就會調好。`;
+  if (i.code === "stock") return `只剩 ${l.item.left} 個，請減少數量。`;
+  if (i.code === "wmin") return `這款還差 ${i.need} 件（每款 ${l.item.min || WOMEN_MIN} 件起，可以混色）。`;
+  if (i.code === "closed") return "現在不能下單（還沒開放或已經結單），先拿掉才能結帳。";
+  if (i.code === "quote") return "這款要私訊報價，不能直接下單，先拿掉才能結帳。";
+  return i.text.replace(/^「[^」]*」/, "") + "。";
+}
+
+/* ------------------------------------------------------------------ 說明面板 */
+
+function openRules() {
+  const tier = session.get().user.tier;
+  const row = (t) => html`<li class="sb-rule ${t.id === tier ? "is-on" : ""}">
+    <span class="col g1 grow"><span class="row g2"><span class="t-name">${t.name}</span>${t.id === tier ? html`<span class="badge badge-action">你現在</span>` : null}</span>
+      <span class="t-caption t-2">${t.rule}</span></span>
+    <span class="t-name num nowrap">${t.fee ? `${nt(t.fee)}／月` : "免費"}</span></li>`;
+  const s = openSheet({
+    title: "要買多少才能下單？",
+    body: html`<ul class="col g3">${[TIERS.none, TIERS.gen, TIERS.vip].map(row)}</ul>
+      <div class="notice">${icon("box")}<span>每款商品有自己的「一次買幾個」，按 ＋ － 會自動照單位加減。</span></div>
+      <div class="notice">${icon("tag")}<span>跳樓大拍賣是另一區：專區自己湊滿 ${CLR_MIN} 件就能下單，不算進上面的門檻。</span></div>`,
+    foot: html`<button class="btn btn-soft" type="button" @click=${() => { s.close(); nav.push("member"); }}>${icon("crown")}看會員方案</button>`,
+  });
+}
+
+function openShip() {
+  const kg = [1, 3, 5];
+  openSheet({
+    title: "運費怎麼算？",
+    body: html`<p class="t-body">運費不在這張單的金額裡，<b>出貨時才算</b>，因為要等到貨秤重才知道重量。</p>
+      <ul class="col g3">
+        <li class="sb-rule"><span class="mono mono-sm tone-3">${icon("pin", "ic-sm")}</span><span class="col g1 grow"><span class="t-name">國內：7-11 賣貨便</span><span class="t-caption t-2">每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。</span></span></li>
+        <li class="sb-rule"><span class="mono mono-sm tone-5">${icon("plane", "ic-sm")}</span><span class="col g1 grow"><span class="t-name">國際：從國外寄到台灣</span><span class="t-caption t-2">每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。</span></span></li>
+      </ul>
+      <div class="grid-3">${kg.map((k) => html`<div class="kpi card-flat t-center"><span class="kpi-num">${nt(shipFee({ kind: "intl", kg: k }))}</span><span class="kpi-label">${k} 公斤的國際運費</span></div>`)}</div>
+      <div class="notice notice-ok">${icon("ticket")}<span>會員每月有運費券，出貨時會自動折抵，不用自己選。</span></div>`,
+  });
+}
+
+/** 上方提示＋一顆「復原」（內建的提示只有字，這裡多放一顆可以點的按鈕） */
+function undoToast(text, undo) {
+  const t = toast(text, { icon: "trash", ms: 5200 });
+  t.classList.add("sb-toast-act");
+  t.append(html`<button class="btn btn-plain" type="button" @click=${() => { undo(); t.remove(); }}>${icon("undo")}復原</button>`);
+}
+
+/* ------------------------------------------------------------------ 畫面 */
+
+export default function Cart({ params }) {
+  let line = null;        // 現在看哪一張單（批發／代購／女裝）
+  let ui = null;          // 畫面上的零件（大卡、分組、每一列…），資料變了只改這些，不整頁重畫
+  let shown = false;      // 畫面已經放上去了（之後的變化才用動畫）
+  let total = 0;          // 上一次的合計（數字從這裡跳到新的）
+  let seen = "";          // 上一次看到的購物車內容（一樣就不用動）
+
+  const host = html`<div></div>`;
+  let sumEl, gapEl, goBtn;
+  const foot = html`<div class="cta-sum grow"><span class="t-micro sb-gap" ref=${(n) => { gapEl = n; }}></span><span class="t-price" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
+    <button class="btn btn-primary" type="button" ref=${(n) => { goBtn = n; }} @click=${go}>去結帳${icon("arrow-r")}</button>`;
+  const el = Screen({
+    root: true, brand: true, title: "購物車", className: "sb sb-big sb-cart", body: host, cta: foot,
+    right: html`<button class="icon-btn" type="button" aria-label="要買多少才能下單" @click=${openRules}>${icon("help")}</button>`,
+  });
+  const bar = el.querySelector(".cta-bar");
+  bar.classList.add("glass-float");
+
+  const snapshot = () => { const s = session.get(); return JSON.stringify([s.cart, s.user.tier, s.user.coupons, s.user.credit, s.pools]); };
+  const linesNow = () => LINES.filter((l) => cartLines(l.id).length);
+
+  /* ---------- 外框：大標題＋切換三張單；空的時候是空狀態 ---------- */
+  function frame() {
+    const have = linesNow();
+    const want = line || params.line || session.get().line;
+    line = (have.find((l) => l.id === want) || have[0])?.id || null;
+    // 空的時候把貼底的合計列整個拿掉（畫面上就只剩「去逛逛」一顆主要按鈕）
+    if (line && !bar.isConnected) el.append(bar);
+    if (!line) bar.remove();
+    el.classList.toggle("has-cta", !!line);
+    if (!line) { ui = { have: "" }; total = 0; mount(host, Empty()); return; }
+    const content = html`<div></div>`;
+    const sw = have.length > 1 ? html`<div class="seg glass sb-switch" role="group" aria-label="選擇要看哪一張單" style=${`--n:${have.length}`}>
+      <i class="seg-thumb"></i>
+      ${have.map((l) => html`<button type="button" data-line=${l.id} @click=${() => { if (l.id !== line) { line = l.id; open(); } }}>${l.name}<b class="sb-seg-n num"></b></button>`)}
+    </div>` : null;
+    ui = { have: have.map((l) => l.id).join(), content, sw, ids: have.map((l) => l.id) };
+    mount(host, html`<header class="section sb-title fx-rise">
+        <h1 class="t-display">購物車</h1>
+        <p class="t-caption t-2">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).full}・這些會一起結帳。`}</p>
+        ${sw}
+      </header>${content}`);
+    open();
+  }
+
+  /* ---------- 打開其中一張單 ---------- */
+  function open() {
+    Object.assign(ui, { hero: Hero(), list: html`<div class="col g4"></div>`, side: html`<div class="col g4"></div>`, groups: new Map(), rows: new Map(), key: "" });
+    mount(ui.content, html`<div class="section fx-rise" style="--i:1">${ui.hero.el}</div>
+      <div class="section fx-rise" style="--i:2">${ui.list}</div>
+      <div class="section fx-rise" style="--i:3">${ui.side}</div>`);
+    patch(true);
+    if (shown) reveal(ui.content);
+  }
+
+  /* ---------- 把最新的資料寫到畫面上（first＝剛畫出來，不用動畫） ---------- */
+  function patch(first = false) {
+    const check = checkCart(line), vm = ruleOf(line, check);
+    if (ui.sw) {
+      ui.sw.style.setProperty("--i", String(ui.ids.indexOf(line)));
+      for (const b of ui.sw.querySelectorAll("button")) {
+        const on = b.dataset.line === line;
+        b.classList.toggle("is-on", on);
+        b.setAttribute("aria-pressed", String(on));
+        b.lastElementChild.textContent = String(cartLines(b.dataset.line).length);
+      }
+    }
+    ui.hero.set(vm, first);
+    layout(check, first);
+    mount(ui.side, [Upsell(check), Summary(check)]);
+    gapEl.replaceChildren(check.ok ? "合計・不含運費" : html`${icon("alert", "ic-xs")}${vm.why || check.issues[0]?.text || ""}`);
+    gapEl.classList.toggle("t-need", !check.ok);
+    gapEl.classList.toggle("t-2", check.ok);
+    if (shown) { countUp(sumEl, check.total, { from: total, fmt: nt, ms: 420 }); if (check.total !== total) bump(sumEl); } else sumEl.textContent = nt(check.total);
+    total = check.total;
+    if (!first && check.ok && !ui.ok) glint(goBtn);
+    ui.ok = check.ok;
+  }
+
+  /* ---------- 分組與每一列：有增減才重排，其他只改數字 ---------- */
+  function layout(check, first) {
+    const order = [...check.groups].sort((a, b) => KIND[a.kind] - KIND[b.kind]);
+    const key = order.map((g) => `${g.id}:${g.lines.map((l) => l.key).join("+")}`).join("|");
+    const place = () => {
+      for (const g of order) {
+        if (!ui.groups.has(g.id)) { const G = Group(g); ui.groups.set(g.id, G); if (!first) { G.el.classList.add("fx-rise"); reveal(G.el); } }
+        for (const l of g.lines) if (!ui.rows.has(l.key)) ui.rows.set(l.key, l.plan ? PlanRow(l) : Row(l));
+        ui.groups.get(g.id).body.replaceChildren(...g.lines.map((l) => ui.rows.get(l.key).el));
+      }
+      const groups = new Set(order.map((g) => g.id)), rows = new Set(order.flatMap((g) => g.lines.map((l) => l.key)));
+      for (const id of [...ui.groups.keys()]) if (!groups.has(id)) ui.groups.delete(id);
+      for (const k of [...ui.rows.keys()]) if (!rows.has(k)) ui.rows.delete(k);
+      ui.list.replaceChildren(...order.map((g) => ui.groups.get(g.id).el));
+    };
+    if (key !== ui.key) { ui.key = key; if (first) place(); else flip([...ui.list.children, ui.side], place); }
+    for (const g of order) {
+      ui.groups.get(g.id).set(g, first);
+      for (const l of g.lines) ui.rows.get(l.key).set(l, check.issues);
+    }
+  }
+
+  /* ---------- 門檻大卡 ---------- */
+  function Hero() {
+    let was = null, ring, big, unit, head, sub, tag, more;
+    const card = html`<section class="card-glass glass glass-float sb-hero is-tint">
+      <span class="sb-hero-orb" aria-hidden="true"></span>
+      <div class="row between g3"><span class="row g2" ref=${(n) => { tag = n; }}></span>
+        <button class="btn btn-plain sb-hero-help" type="button" @click=${openRules}>怎麼算${icon("chev-r", "ic-sm")}</button></div>
+      <div class="sb-hero-main">
+        <div class="sb-ring" data-v="0" ref=${(n) => { ring = n; }}>
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <defs><linearGradient id="sb-ring-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="sb-stop-a"/><stop offset="1" class="sb-stop-b"/></linearGradient></defs>
+            <circle class="sb-ring-track" cx="60" cy="60" r="52"/><circle class="sb-ring-fill" cx="60" cy="60" r="52" pathLength="100"/>
+          </svg>
+          <div class="sb-ring-in"><span class="kpi-num" ref=${(n) => { big = n; }}></span><span class="t-caption t-2 num" ref=${(n) => { unit = n; }}></span></div>
+          <span class="sb-ring-ok" aria-hidden="true">${icon("check", "ic-xs")}</span>
+        </div>
+        <div class="col g2">
+          <h2 class="t-heading" aria-live="polite" ref=${(n) => { head = n; }}></h2>
+          <p class="t-caption t-2" ref=${(n) => { sub = n; }}></p>
+        </div>
+      </div>
+      <button class="btn btn-soft btn-block" type="button" ref=${(n) => { more = n; }} @click=${() => nav.tab("browse")}></button>
+    </section>`;
+    function set(vm, first) {
+      const user = session.get().user;
+      tag.replaceChildren(TierTag(vm.tier), vm.tier !== user.tier ? html`<span class="t-micro t-2">車裡有${TIERS[vm.tier].name}方案，這張單先用它算</span>` : "");
+      card.classList.toggle("is-ok", vm.ok);
+      ring.classList.toggle("is-met", vm.met);
+      ring.classList.toggle("is-free", vm.mode === "free");
+      setV(ring, vm.pct, shown && !first);
+      if (vm.mode === "free") { big.replaceChildren(icon(vm.icon, "ic-lg")); unit.textContent = vm.tier === "vip" ? "VIP" : ""; }
+      else {
+        const fmt = vm.mode === "amount" ? num : (n) => String(Math.round(n));
+        const from = !first && was && was.mode === vm.mode ? was.have : 0;
+        if (shown) { countUp(big, vm.have, { from, fmt, ms: first ? 700 : 420 }); if (!first && from !== vm.have) bump(big); } else big.textContent = fmt(0);
+        unit.textContent = vm.mode === "amount" ? `／${nt(vm.need)}` : `／${vm.need} ${vm.unit}`;
+      }
+      if (head.textContent !== vm.head) { head.textContent = vm.head; if (was) bump(head); }
+      sub.textContent = vm.sub;
+      more.hidden = vm.met;
+      if (!vm.met) more.replaceChildren(icon("plus"), vm.mode === "amount" ? `再去挑 ${nt(vm.need - vm.have)}` : line === "women" ? "再去挑同款的其他顏色" : `再去挑 ${vm.need - vm.have} 件`);
+      if (was && vm.ok && !was.ok) glint(card);          // 剛剛達標：掃一道光
+      was = vm;
+    }
+    /** 畫面放上去之後：圓環裡的數字從 0 跳上來 */
+    const start = () => { if (was && was.mode !== "free") countUp(big, was.have, { fmt: was.mode === "amount" ? num : (n) => String(Math.round(n)) }); };
+    return { el: card, set, start, get ring() { return ring; } };
+  }
+
+  /* ---------- 一個分組（湊單組／不用湊單／跳樓大拍賣／女裝／代購／會員方案） ---------- */
+  function Group(g) {
+    let pctEl, barEl, textEl, body;
+    const flat = (ic, tone, title, text) => html`<div class="row g3"><span class="mono mono-sm tone-${tone}">${icon(ic, "ic-sm")}</span>
+      <div class="col grow"><span class="t-name t-strong clamp-1">${title}</span><span class="t-micro t-2">${text}</span></div></div>`;
+    const first = g.lines[0]?.item;
+    const head = g.kind === "pool" ? html`<div class="col g2">
+        <div class="row between g2"><span class="t-name t-strong clamp-1">${g.label}</span><span class="t-title num" ref=${(n) => { pctEl = n; }}></span></div>
+        <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label=${`${g.label} 湊單進度`} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
+        <p class="t-micro t-2" ref=${(n) => { textEl = n; }}></p>
+      </div>`
+      : g.kind === "clr" ? html`<div class="col g2">
+        <div class="row between g2"><span class="badge badge-hot">${icon("tag")}跳樓大拍賣</span><span class="t-title num" ref=${(n) => { pctEl = n; }}></span></div>
+        <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax=${CLR_MIN} aria-label="跳樓大拍賣滿 20 件的進度" data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
+        <p class="t-micro t-2" ref=${(n) => { textEl = n; }}></p>
+      </div>`
+      : g.kind === "direct" ? flat("plane", 5, `從${ORIGIN[first?.origin] || "當地"}出貨・不用湊單`, "付款後約 1–2 週到台灣。")
+      : g.kind === "women" ? flat("hanger", 2, "女裝・每款 2 件起，可以混色", "付款後約 1–2 週到台灣。")
+      : g.kind === "daigou" ? flat("sparkle", 4, "代購・我們幫你買", "買到後寄回台灣，到貨秤重後再補運費。")
+      : flat("crown", 1, "會員方案", "跟這張單一起結帳，送出訂單就先升級。");
+    const card = html`<article class="card sb-group" data-group=${g.id}>${head}<ul class="sb-lines" ref=${(n) => { body = n; }}></ul></article>`;
+    function set(now, first) {
+      const live = shown && !first;
+      if (now.kind === "pool") {
+        const v = poolView(now.pool);
+        if (!v) return;
+        const full = v.pct >= 100;
+        if (pctEl.textContent !== `${v.pct}%`) { pctEl.textContent = `${v.pct}%`; if (live) bump(pctEl); }
+        pctEl.className = `t-title num ${full ? "t-ok" : "t-action"}`;
+        barEl.className = `progress progress-lg ${full ? "is-ok" : "is-live"}`;
+        barEl.setAttribute("aria-valuenow", String(v.pct));
+        setV(barEl, Math.max(4, v.pct), live);
+        textEl.textContent = full ? `${v.text}。` : `付款後加入這一組，湊滿${v.target}就向日本叫貨，之後約 2–3 週到。`;
+      } else if (now.kind === "clr") {
+        const ok = now.qty >= CLR_MIN, text = `${now.qty}／${CLR_MIN} 件`;
+        if (pctEl.textContent !== text) { pctEl.textContent = text; if (live) bump(pctEl); }
+        pctEl.className = `t-title num ${ok ? "t-ok" : "t-need"}`;
+        barEl.className = `progress progress-lg ${ok ? "is-ok" : "is-need"}`;
+        barEl.setAttribute("aria-valuenow", String(Math.min(CLR_MIN, now.qty)));
+        setV(barEl, Math.min(100, (now.qty / CLR_MIN) * 100), live);
+        textEl.textContent = ok ? "已經滿 20 件。限量現貨，不用湊單，付款後安排出貨。" : `專區隨意搭配滿 ${CLR_MIN} 件就能下單，還差 ${CLR_MIN - now.qty} 件。不用會員、不用湊單。`;
+      }
+    }
+    return { el: card, get body() { return body; }, set };
+  }
+
+  /** 拿掉一列：先收起來，再真的從購物車拿掉；上面跳出「復原」 */
+  function drop(l, rowEl) {
+    const name = l.plan ? l.plan.name : l.item.name;
+    const undo = () => (l.plan ? joinPlan(l.plan.id) : cartSet(l.id, l.qty, { small: l.small, variant: l.variant, mode: l.mode }));
+    const done = () => { if (l.plan) leavePlan(l.plan.id); else cartRemove(l.id, { small: l.small, variant: l.variant }); undoToast(`已拿掉「${name.length > 10 ? name.slice(0, 10) + "…" : name}」`, undo); };
+    const box = rowEl.parentElement.children.length === 1 ? rowEl.closest(".sb-group") : rowEl;   // 這組只剩它，就整張卡一起收
+    if (reduced()) return done();
+    box.style.height = `${box.offsetHeight}px`;
+    void box.offsetHeight;
+    box.classList.add("is-leaving");
+    let once = false;
+    const end = () => { if (!once) { once = true; done(); } };
+    box.addEventListener("transitionend", (e) => { if (e.propertyName === "height") end(); });
+    setTimeout(end, 500);
+  }
+
+  /* ---------- 一列商品 ---------- */
+  function Row(l0) {
+    let cur = l0, img, subEl, metaEl, issueEl, step;
+    const it = l0.item, opts = { small: l0.small, variant: l0.variant, mode: l0.mode };
+    const cap = it.line === "daigou" ? it.dg?.variants?.find((x) => x.id === l0.variant)?.limit || Infinity : Infinity;
+    const openIt = () => openItem(it, img);
+    const dead = it.deadline || it.dg?.closeAt;
+    const row = html`<li class="sb-line" data-key=${l0.key}>
+      <button class="pcard-img sb-pic tone-${toneOf(it)} ${it.photo ? "is-photo" : ""}" type="button" aria-label=${`看 ${it.name}`} @click=${openIt}>
+        <img src=${it.img} alt="" loading="lazy" decoding="async" ref=${(n) => { img = n; }} /></button>
+      <div class="col g1 sb-line-main">
+        <div class="row top g1">
+          <button class="t-name clamp-2 grow sb-line-name" type="button" @click=${openIt}>${it.name}</button>
+          <button class="icon-btn is-plain sb-line-x" type="button" aria-label=${`拿掉 ${it.name}`} @click=${() => drop(cur, row)}>${icon("trash", "ic-sm")}</button>
+        </div>
+        <p class="t-micro t-2 clamp-2" ref=${(n) => { metaEl = n; }}></p>
+        ${dead ? html`<p class="t-micro row g1">${icon("clock", "ic-xs")}${Countdown(dead, { prefix: "結單倒數 " })}</p>` : null}
+        <div class="row between g2 sb-line-buy">
+          ${(step = QtyStepper({ item: it, small: l0.small, value: l0.qty, min: it.line === "jp" ? unitOf(it, { small: l0.small }) : 1, max: cap, onChange: (n) => cartSet(l0.id, n, opts) }))}
+          <span class="t-title num" ref=${(n) => { subEl = n; }}></span>
+        </div>
+      </div>
+      <p class="notice notice-need sb-line-issue" role="alert" hidden ref=${(n) => { issueEl = n; }}></p>
+    </li>`;
+    function set(l, issues) {
+      cur = l;
+      step.setValue(l.qty);
+      metaEl.textContent = metaOf(l);
+      if (subEl.textContent !== nt(l.sub)) { const had = subEl.textContent; subEl.textContent = nt(l.sub); if (had) bump(subEl); }
+      const p = problemOf(l, issues);
+      issueEl.hidden = !p;
+      if (p) issueEl.replaceChildren(icon("alert"), html`<span>${p}</span>`);
+      row.classList.toggle("has-issue", !!p);
+    }
+    return { el: row, set };
+  }
+
+  /* ---------- 會員方案：自己一種樣子（不是商品，沒有數量） ---------- */
+  function PlanRow(l) {
+    const p = l.plan, vip = p.id === "vip";
+    const row = html`<li class="sb-plan ${vip ? "is-vip" : ""}" data-key=${l.key}>
+      <span class="sb-plan-ico">${icon(p.kind === "tier" ? "crown" : "megaphone")}</span>
+      <div class="col g1 grow">
+        <span class="t-name">${p.name}</span>
+        <span class="t-micro clamp-2 sb-plan-text">${p.text}</span>
+        <span class="t-title num">${nt(p.price)}<span class="t-micro">${p.per ? `／${p.per}` : `・${p.days} 天`}</span></span>
+      </div>
+      <button class="icon-btn is-plain" type="button" aria-label=${`拿掉 ${p.name}`} @click=${() => drop(l, row)}>${icon("trash", "ic-sm")}</button>
+    </li>`;
+    return { el: row, set() {} };
+  }
+
+  /* ---------- 升級 VIP 可以省多少（用這一車實際算） ---------- */
+  function Upsell(check) {
+    if (check.tier === "vip" || line === "daigou") return null;
+    const save = check.groups.flatMap((g) => g.lines).reduce((n, l) => n + (l.item ? vipSave(l.item, { small: l.small }) * l.qty : 0), 0);
+    if (!save) return null;
+    const gate = line === "jp" ? (check.tier === "gen" ? `，也沒有 ${GEN_MIN_QTY} 件的門檻` : `，也沒有 ${nt(NON_MIN)} 的門檻`) : "";
+    return html`<button class="sb-upsell" type="button" @click=${() => nav.push("member")}>
+      <span class="sb-upsell-ico">${icon("crown")}</span>
+      <span class="col g1 grow">
+        <span class="t-name">升級 VIP，這一車少付 <b class="num sb-upsell-num">${nt(save)}</b></span>
+        <span class="t-micro">每件都用 VIP 價${gate}。月費 ${nt(TIERS.vip.fee)}，再送購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。</span>
+      </span>${icon("chev-r", "ic-sm")}
+    </button>`;
+  }
+
+  /* ---------- 小計、運費怎麼算、可以用的券 ---------- */
+  function Summary(check) {
+    const u = session.get().user, now = Date.now();
+    const plans = check.total - check.goods;
+    const mine = (u.credit || []).filter((c) => !c.used && c.exp > now);
+    const usable = creditsUsable(check.goods, now);
+    const credit = usable.length ? `購物金：這張單可以折 ${nt(usable[0].amt)}，結帳時選（你有 ${mine.length} 張）。`
+      : mine.length ? `購物金：再買 ${nt(mine[0].min - check.goods)} 就能用一張 ${nt(mine[0].amt)}（單筆滿 ${nt(mine[0].min)}）。`
+      : u.tier === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`;
+    const coupon = u.coupons.dom + u.coupons.intl > 0 ? `運費券：國內 ${u.coupons.dom} 張・國際 ${u.coupons.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。";
+    const shipNote = line === "daigou" ? "代購的運費要等到貨秤重才知道，到時候通知你再補。" : `7-11 賣貨便每次出貨 ${nt(shipFee({ kind: "dom" }))}；從國外來的再加國際運費，到貨秤重後通知。`;
+    return html`<section class="card card-pad col g3" aria-label="這張單的金額">
+      ${check.qty ? html`<div class="kv"><span class="t-body">商品 ${check.qty} 件</span><span class="t-body num">${nt(check.goods)}</span></div>` : null}
+      ${plans ? html`<div class="kv"><span class="t-body">會員方案</span><span class="t-body num">${nt(plans)}</span></div>` : null}
+      <button class="kv sb-kv-btn" type="button" @click=${openShip}><span class="t-body row g1">運費${icon("help", "ic-xs")}</span><span class="t-body t-action">出貨時才算</span></button>
+      <p class="t-micro t-2">${shipNote}</p>
+      <hr class="hr">
+      <div class="kv"><span class="t-body t-strong">合計<span class="t-micro t-2">（不含運費）</span></span><span class="t-price">${nt(check.total)}</span></div>
+      <ul class="col g2 sb-perks">
+        <li class="row top g2 t-micro">${icon("ticket", "ic-xs")}<span>${coupon}</span></li>
+        <li class="row top g2 t-micro">${icon("coin", "ic-xs")}<span>${credit}</span></li>
+      </ul>
+    </section>`;
+  }
+
+  /* ---------- 空的購物車 ---------- */
+  function Empty() {
+    const hot = hotItems(session.get().line, 4).slice(0, 4);
+    return html`<div class="section sb-empty fx-stagger">
+        <span class="sb-orb is-floating" aria-hidden="true">${icon("bag")}</span>
+        <h1 class="t-h1">購物車還是空的</h1>
+        <p class="t-body t-2">看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。</p>
+        <button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("browse")}>${icon("grid")}去逛逛</button>
+        <button class="btn btn-plain" type="button" @click=${() => nav.push("orders")}>看我的訂單</button>
+      </div>
+      ${hot.length ? html`<div class="section fx-rise" style="--i:5">${SectionHead("大家最近在買", { sub: "點進去看一次要買幾個" })}<div class="pgrid">${hot.map((it) => ProductCard(it))}</div></div>` : null}`;
+  }
+
+  /* ---------- 去結帳：不能結的時候說清楚為什麼，並帶到要改的地方 ---------- */
+  function go() {
+    const check = checkCart(line), vm = ruleOf(line, check);
+    if (check.ok) { nav.push("checkout", { line }); return; }
+    shake(goBtn);
+    toast(vm.why || check.issues[0]?.text || "這張單還不能送出", { icon: "alert", ms: 3200 });
+    const todo = vm.todos[0];
+    const target = !vm.met ? ui.hero.el : todo?.group ? ui.groups.get(todo.group)?.el : [...ui.rows.values()].find((r) => r.el.classList.contains("has-issue"))?.el;
+    if (!target) return;
+    target.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
+    shake(target === ui.hero.el ? ui.hero.ring : target);
+  }
+
+  seen = snapshot();
+  frame();
+  el.onShow = () => { shown = true; reveal(el); ui.hero?.start(); countUp(sumEl, total, { fmt: nt }); };
+  el.onDestroy = session.subscribe(() => {
+    const now = snapshot();
+    if (now === seen) return;
+    seen = now;
+    if (linesNow().map((l) => l.id).join() !== ui.have) frame(); else patch();
+  });
+  return el;
+}

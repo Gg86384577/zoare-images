@@ -1,0 +1,546 @@
+// 調度台 — 等你處理：要你同意的、卡住的，一件一張卡，寫清楚「同意之後到底會發生什麼」。
+// 這個檔也放了總覽、任務細節、模組頁會一起用的零件（同意卡、退回面板、不能反悔的再確認、
+// 清單同步、跟著時間變的小字），所以那幾個畫面會從這裡 import。
+
+import { html, mount, uid } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { nt, md, hm } from "../core/format.js";
+import { Screen, nav } from "../core/app.js";
+import { flip } from "../core/motion.js";
+import { openSheet, toast } from "../core/sheet.js";
+import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
+import { desk, clockNow, inbox, plan, getSkill, approve, reject, retry } from "../data/console.js";
+import { getModule } from "../data/dispatch.js";
+import { viewOf, LevelBadge, ModuleMono, clockText, when, follow } from "./view.js";
+
+const MIN = 60000;
+const DAY = 86400000;
+const LV = { P1: 1, P2: 2, P3: 3, P4: 4 };
+
+/* ================================================================== 共用小工具 */
+
+/** 字有變才改（沒變就不碰，畫面才不會閃） */
+export const setText = (node, text) => { if (node && node.textContent !== text) node.textContent = text; };
+
+/** 那是哪一天：今天／明天／後天／12/25 */
+export function dayWord(t, now = clockNow()) {
+  const day0 = (x) => new Date(x).setHours(0, 0, 0, 0);
+  const n = Math.round((day0(t) - day0(now)) / DAY);
+  return n === 0 ? "今天" : n === 1 ? "明天" : n === 2 ? "後天" : n === -1 ? "昨天" : md(t);
+}
+/** 幾點（不是今天就帶上哪一天）：「23:09」「明天 09:00」 */
+export const clockAt = (t, now = clockNow()) => (dayWord(t, now) === "今天" ? hm(t) : `${dayWord(t, now)} ${hm(t)}`);
+/** 過了多久：「18 分鐘」「1.5 小時」「3 天」 */
+export function howLong(ms) {
+  const m = Math.max(1, Math.round(ms / MIN));
+  if (m < 60) return `${m} 分鐘`;
+  if (m < 1440) return `${Math.round(m / 30) / 2} 小時`;
+  return `${Math.round(m / 1440)} 天`;
+}
+/** 現在是不是可以對外發送的時段 */
+function inWindow(now) {
+  const [from, to] = desk.get().settings.window;
+  const h = new Date(now).getHours();
+  return h >= from && h < to;
+}
+
+/**
+ * 一塊內容：資料的「指紋」沒變就不動它，變了才整塊換掉（換的時候不重播進場動畫）。
+ * 回傳有沒有換。
+ */
+export function paint(host, sig, render) {
+  if (host.__sig === sig) return false;
+  if (host.__sig !== undefined) host.classList.add("no-fx");
+  host.__sig = sig;
+  mount(host, render());
+  return true;
+}
+
+/** 把一張要消失的卡片留在原地淡出（先讓出位置，後面的卡片才能滑過來） */
+function vanish(box, host) {
+  const hr = host.getBoundingClientRect();
+  const r = box.getBoundingClientRect();
+  box.__gone = true;
+  Object.assign(box.style, { position: "absolute", left: `${r.left - hr.left + host.scrollLeft}px`, top: `${r.top - hr.top + host.scrollTop}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0" });
+  box.classList.add("is-leaving");
+  const done = () => box.remove();
+  box.addEventListener("animationend", done, { once: true });
+  setTimeout(done, 600);
+}
+
+/**
+ * 把一排卡片同步成最新的資料：還在的留著（內容有變才換）、新來的浮出來、不見的淡出、順序變了就滑過去。
+ * host 要有 .cx-list；o＝{ key, sig, render, wrap?, onChange? }
+ *   wrap(item) → 包住每張卡的外框；onChange(外框, 新資料, 舊資料) → 內容換掉之後想多做的事（例如讓剛走到的那一站彈一下）
+ */
+export function syncList(host, items, { key, sig, render, wrap = () => html`<div></div>`, onChange }) {
+  const old = new Map([...host.children].filter((c) => !c.__gone).map((c) => [c.dataset.key, c]));
+  const keys = new Set(items.map((it) => String(key(it))));
+  const born = [];
+  flip([...old.values()], () => {
+    for (const [k, box] of old) if (!keys.has(k)) vanish(box, host);
+    const next = items.map((it) => {
+      const k = String(key(it));
+      const s = sig(it);
+      let box = old.get(k);
+      if (!box) {
+        box = wrap(it);
+        box.dataset.key = k;
+        born.push(box);
+      }
+      if (box.__sig !== s) {
+        const before = box.__item;
+        mount(box, render(it));
+        box.__sig = s;
+        if (before) onChange?.(box, it, before);
+      }
+      box.__item = it;
+      return box;
+    });
+    const alive = (n) => { while (n && n.__gone) n = n.nextElementSibling; return n; };
+    let ref = alive(host.firstElementChild);
+    for (const box of next) {
+      if (box === ref) ref = alive(ref.nextElementSibling);
+      else host.insertBefore(box, ref);
+    }
+  });
+  if (host.__synced) {
+    for (const box of born) {
+      box.classList.add("is-born");
+      box.addEventListener("animationend", () => box.classList.remove("is-born"), { once: true });
+    }
+  }
+  host.__synced = true;
+}
+
+/**
+ * 會跟著時間變的小字，每秒補一下就好，不用重畫整張卡：
+ * data-clock 現在幾點｜data-rel 幾分鐘前後｜data-ago 過了多久｜data-eta 預計何時好｜data-now 現在在做什麼
+ * data-run 這一站跑到幾成（進度條）｜data-after、data-afterwhy 同意之後會怎樣
+ */
+export function patchLive(root, now = clockNow()) {
+  const each = (name, fn) => { for (const n of root.querySelectorAll(`[data-${name}]`)) fn(n, n.dataset[name]); };
+  each("clock", (n) => setText(n, clockText(now)));
+  each("rel", (n, v) => setText(n, when(+v, now)));
+  each("ago", (n, v) => setText(n, howLong(now - +v)));
+  each("eta", (n, v) => setText(n, viewOf(v, now)?.etaText || ""));
+  each("now", (n, v) => setText(n, viewOf(v, now)?.nowText || ""));
+  each("run", (n, v) => {
+    const [a, b] = v.split(",").map(Number);
+    n.style.setProperty("--v", String(Math.round(Math.min(1, Math.max(0, (now - a) / Math.max(1, b - a))) * 100)));
+  });
+  let asks = null, p = null;
+  const after = (v) => {
+    asks = asks || inbox();
+    p = p || plan();
+    const it = asks.find((x) => needKey(x) === v);
+    return it ? afterOf(it, now, p) : null;
+  };
+  each("after", (n, v) => { const a = after(v); if (a) setText(n, a.text); });
+  each("afterwhy", (n, v) => { const a = after(v); if (a) { setText(n, a.why); n.hidden = !a.why; } });
+}
+
+/** 內頁的大標題：一開始標題在內容裡（大字），往下捲才換成導覽列上的小標題 */
+export function largeTitle(el) {
+  el.classList.add("cx-lt");
+  el.scrollEl.addEventListener("scroll", () => el.classList.toggle("is-deep", el.scrollEl.scrollTop > 44), { passive: true });
+  return el;
+}
+
+/* ================================================================== 同意之後會怎樣 */
+
+export const needKey = (it) => `${it.task.id}/${it.step.id}`;
+/** 一張卡的「指紋」：這些有變才需要重畫 */
+export const needSig = (it, full = false) => JSON.stringify([it.kind, it.step.state, it.step.module, it.step.gate, it.step.why, it.task.title, it.task.priority?.level, shopState, full]);
+/** 排順序：要你同意的在前、卡住的在後；同一種裡面越急越前面、等越久越前面 */
+export const sortNeeds = (items) => [...items].sort((a, b) =>
+  (a.kind === "approve" ? 0 : 1) - (b.kind === "approve" ? 0 : 1)
+  || (LV[a.task.priority?.level] || 4) - (LV[b.task.priority?.level] || 4)
+  || (a.step.since || a.step.start || 0) - (b.step.since || b.step.start || 0));
+
+/**
+ * 同意之後會發生什麼、什麼時候發生。
+ * 回傳 { soon: 是不是馬上, start, act: 要做的動作, text: 一句話, why: 為什麼不是馬上 }
+ */
+export function afterOf({ task, step }, now = clockNow(), p = plan()) {
+  const mod = getModule(step.module);
+  const act = step.module === "post" ? step.text : step.gate?.text || step.text;
+  const slot = p.slots.find((x) => x.taskId === task.id && x.stepId === step.id);
+  const start = slot ? slot.start : now;
+  const soon = start - now < 2 * MIN;
+  let why = "";
+  if (!soon) {
+    if (step.notBefore && step.notBefore > now) why = "照指定的時間做，時間到才動。";
+    else if (mod?.out && !inWindow(now)) why = `現在是安靜時段，${hm(start)} 才會對外發送。`;
+    else why = `「${mod?.name || "模組"}」前面還有事在排隊。`;
+  }
+  return { soon, start, act, why, text: soon ? `同意後，馬上${act}。` : `同意後，${clockAt(start, now)} ${act}。` };
+}
+
+/** 不能反悔的事：收不回來的是什麼 */
+const NO_UNDO = [
+  [/下單|付款|退款|匯/, "錢付出去、單下了就收不回來"],
+  [/群發/, "訊息發出去就收不回來"],
+  [/刪/, "刪掉就救不回來"],
+  [/原檔/, "檔案傳出去就收不回來"],
+];
+export const noUndoText = (gate) => (NO_UNDO.find(([re]) => re.test(gate?.text || "")) || [null, "做了就收不回來"])[1];
+
+/** 為什麼這一站要先問你 */
+function whyAsk(step) {
+  if (step.gate?.hard) return "不能反悔的事，不管有什麼技能，都一定先問你。";
+  if (step.gate?.skill) {
+    const k = getSkill(step.gate.skill);
+    return k ? `照你的技能「${k.name}」，做之前先問你。` : "照你的技能，做之前先問你。";
+  }
+  return `「${getModule(step.module)?.name || "這個模組"}」會把東西送到外面，預設先問你；想省掉可以交代「以後都直接做」。`;
+}
+
+/* ================================================================== 草稿預覽（示範內容） */
+
+let shopState = catalogReady() ? "ready" : "idle";     // 商品資料：idle 還沒載｜loading｜ready｜failed 載不到（就不配圖）
+const waiting = new Set();
+
+/** 草稿預覽要配商品圖：商品資料還沒載就去載，載好（或載不到）再請畫面補畫一次 */
+export function needShop(redraw) {
+  if (catalogReady()) { shopState = "ready"; return; }
+  if (shopState === "failed") return;
+  if (redraw) waiting.add(redraw);
+  if (shopState === "loading") return;
+  shopState = "loading";
+  loadCatalog()
+    .then(() => { shopState = "ready"; }, () => { shopState = "failed"; })
+    .then(() => { for (const fn of [...waiting]) { try { fn(); } catch (err) { console.error(err); } } waiting.clear(); });
+}
+
+/**
+ * 這一站準備送出去的東西長什麼樣。
+ * 示範版：照模組種類配一份像樣的草稿；接上正式的機器人後，換成模組真正做出來的內容。
+ * 回傳 { label, poster?: 商品[], ico?: 圖示名, lines: 一行一行的字, facts: [[名稱, 內容]] }
+ */
+function draftOf(task, step) {
+  const fresh = catalogReady() ? freshItems("jp", 3) : [];
+  const series = [...new Set(fresh.map((x) => x.series).filter(Boolean))].slice(0, 2).join("、");
+  const text = `${task.raw || ""}${step.gate?.text || ""}`;
+  if (["post", "poster", "copy"].includes(step.module)) {
+    return {
+      label: step.module === "copy" ? "寫好的文案（草稿）" : "要發的貼文（草稿）", poster: fresh,
+      lines: [`本週新品到貨${series ? `｜${series}` : ""}`, ...fresh.slice(0, 2).map((x) => `・${x.name}｜${nt(x.g)}`), "・日本現貨｜廠商湊滿後約 2–3 週", "・想要的直接私訊，或到商城下單"],
+      facts: step.module === "post" ? [["發到哪裡", step.text.replace(/^發到\s*/, "")]] : [],
+    };
+  }
+  if (step.module === "blast") {
+    return {
+      label: "要群發的訊息（草稿）", ico: "megaphone",
+      lines: ["今天的新品上架囉", `・${series || "三麗鷗、吉伊卡哇"}等 ${Math.max(3, fresh.length)} 款`, "・日本現貨｜廠商湊滿後約 2–3 週", "・點連結逛商城，想要的直接下單"],
+      facts: [["會收到的人", "問過或買過這些系列的客人"], ["從哪裡發", "LINE 官方帳號"]],
+    };
+  }
+  if (/原檔/.test(text)) return { label: "要傳出去的檔案", ico: "folder", lines: [], facts: [["內容", "廠商給的原始檔"], ["傳給誰", "照你交代的對象"]] };
+  if (/刪/.test(text)) return { label: "要刪的檔案", ico: "trash", lines: [], facts: [["內容", "重複或過期的舊檔"], ["刪之前", "清單會先存一份給你"]] };
+  if (step.module === "pool" || /下單|叫貨/.test(text)) {
+    const pool = [...listPools()].sort((a, b) => (b.pct || 0) - (a.pct || 0))[0];
+    return { label: "要下的單", ico: "box", lines: [], facts: [["哪一組", `${pool?.label || "湊單組 A7"}・已湊滿`], ["訂單金額", pool?.target || "約 NT$30,000"], ["到貨", "廠商出貨後約 2–3 週"]] };
+  }
+  if (/退款|付款|匯/.test(text)) return { label: "要付的錢", ico: "coin", lines: [], facts: [["內容", "對帳後要退或要付的款項"], ["明細", "每一筆都列在這件事的細節裡"]] };
+  if (step.module === "quote") {
+    return { label: "要傳的報價（草稿）", ico: "coin", lines: ["您好，這次詢問的報價整理好了", "・品項與數量照您給的清單", "・金額一律新台幣", "・報價 3 天內有效"], facts: [] };
+  }
+  const i = task.steps.findIndex((x) => x.id === step.id);
+  const prev = i > 0 ? task.steps[i - 1] : null;
+  return {
+    label: "準備做的事", ico: "bolt", lines: [step.text + (step.note ? `（${step.note}）` : "")],
+    facts: prev?.out ? [["上一站", `「${getModule(prev.module)?.name || ""}」${prev.out}`]] : [],
+  };
+}
+
+/** 預覽左邊那一格：宣傳圖的縮圖，或一個代表圖示 */
+function Media(d, big) {
+  const size = big ? "is-big" : "";
+  if (!d.poster) return html`<span class="ap-media ap-ico ${size}">${icon(d.ico || "bolt")}</span>`;
+  if (shopState === "idle" || shopState === "loading") return html`<span class="ap-media skeleton ${size}" role="img" aria-label="宣傳圖載入中"></span>`;
+  if (!d.poster.length) return html`<span class="ap-media ap-ico ${size}">${icon("image")}</span>`;
+  return html`<span class="ap-media ap-poster ${size}" role="img" aria-label="宣傳圖草稿">
+    ${d.poster.slice(0, big ? 3 : 1).map((x) => html`<img src=${x.img} alt="" loading="lazy">`)}
+    <b>本週新品</b>
+  </span>`;
+}
+
+/** 草稿預覽：圖＋前幾行字（full＝全部列出來） */
+export function Preview(item, full = false) {
+  const d = draftOf(item.task, item.step);
+  const lines = full ? d.lines : d.lines.slice(0, 3);
+  const facts = full ? d.facts : d.facts.slice(0, d.lines.length ? 0 : 2);
+  return html`<div class="ap-preview ${full ? "is-full" : ""}">
+    ${Media(d, full)}
+    <div class="col grow ap-preview-text">
+      <span class="t-micro t-2">${d.label}</span>
+      ${lines.map((l, i) => html`<span class="t-caption ${i ? "t-2" : "t-strong"} ${full ? "" : "clamp-1"}">${l}</span>`)}
+      ${facts.map(([k, v]) => html`<span class="t-caption ap-fact"><span class="t-2">${k}</span><span class="t-strong">${v}</span></span>`)}
+    </div>
+  </div>`;
+}
+
+/* ================================================================== 你的決定：同意、退回、再試一次 */
+
+/** 不能反悔的事：同意前再確認一次，把會發生什麼一件一件列出來。回傳 Promise（true＝確定同意） */
+export function confirmNoUndo(items) {
+  return new Promise((resolve) => {
+    let ok = false;
+    const s = openSheet({
+      title: items.length > 1 ? `這 ${items.length} 件不能反悔` : "這個不能反悔",
+      body: html`<p class="t-body">同意之後就收不回來。看清楚再決定：</p>
+        <ul class="col g3">${items.map((it) => html`<li class="ap-sure">
+          ${ModuleMono(it.step.module)}
+          <span class="col grow">
+            <span class="t-name">${it.step.gate?.text || it.step.text}</span>
+            <span class="t-caption t-2">${it.task.title}</span>
+            <span class="t-caption ap-sure-note">${icon("lock", "ic-xs")}${noUndoText(it.step.gate)}</span>
+          </span>
+        </li>`)}</ul>`,
+      foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
+        <button class="btn btn-dark" type="button" @click=${() => { ok = true; s.close(); }}>確定同意</button>`,
+      onClose: () => resolve(ok),
+    });
+  });
+}
+
+/** 同意這一站。不能反悔的會先再問一次。before() 在真的同意前呼叫（給畫面放動畫用） */
+export async function agree(item, { before } = {}) {
+  const { task, step } = item;
+  if (step.gate?.hard && !(await confirmNoUndo([item]))) return false;
+  const a = afterOf(item);
+  before?.();
+  try {
+    approve(task.id, step.id);
+  } catch (err) {
+    console.error(err);
+    toast("沒有成功，請再試一次", { icon: "alert" });
+    return false;
+  }
+  toast(a.soon ? `已同意，馬上${a.act}` : `已同意，${clockAt(a.start)} ${a.act}`);
+  return true;
+}
+
+/** 退回時常用的原因（照模組種類給） */
+const REASONS = {
+  content: ["文案太長", "圖不夠清楚", "價格要再確認", "語氣再親切一點", "換個時間再發"],
+  ops: ["數量要再確認", "金額不對", "先等客人付清", "換一家廠商問問"],
+  cs: ["金額要再算一次", "語氣再親切一點", "內容不對"],
+  data: ["內容不對", "再確認一次", "先不要做"],
+};
+
+/** 退回重做：問原因（可以點常用的，也可以自己寫） */
+export function sendBack(item) {
+  const { task, step } = item;
+  const i = task.steps.findIndex((x) => x.id === step.id);
+  const prev = i > 0 ? getModule(task.steps[i - 1].module) : null;
+  const fid = uid("why");
+  let input;
+  const s = openSheet({
+    title: "退回重做",
+    body: html`<p class="t-body">${prev ? `會請「${prev.name}」照你的意見重做，做好再拿來給你看。` : "這件事會先停下來，等你決定下一步。"}</p>
+      <div class="chips" role="group" aria-label="常用的原因">
+        ${(REASONS[getModule(step.module)?.lane] || REASONS.data).map((r) => html`<button class="chip" type="button" aria-pressed="false" @click=${(e) => {
+          const on = !e.currentTarget.classList.contains("is-on");
+          for (const c of e.currentTarget.parentElement.children) { c.classList.toggle("is-on", on && c === e.currentTarget); c.setAttribute("aria-pressed", String(on && c === e.currentTarget)); }
+          input.value = on ? r : "";
+        }}>${r}</button>`)}
+      </div>
+      <div class="field">
+        <label for=${fid}>想改什麼？（可以不寫）</label>
+        <textarea class="textarea" id=${fid} maxlength="60" placeholder="例如：標題要寫結單時間" ref=${(x) => { input = x; }}></textarea>
+        <span class="field-hint">最多 60 個字，調度員會照著交代下去。</span>
+      </div>`,
+    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
+      <button class="btn btn-dark" type="button" @click=${() => {
+        try {
+          reject(task.id, step.id, input.value);
+          toast(prev ? `已退回，「${prev.name}」會重做` : "已退回，這件事先停著", { icon: "undo" });
+        } catch (err) {
+          console.error(err);
+          toast("沒有成功，請再試一次", { icon: "alert" });
+        }
+        s.close();
+      }}>${icon("undo")}退回重做</button>`,
+  });
+  return s;
+}
+
+/** 卡住的那一站再試一次 */
+export function tryAgain({ task, step, module: mod }) {
+  retry(task.id, step.id);
+  toast(`再試一次了，「${mod?.name || "模組"}」重新開始`, { icon: "refresh" });
+}
+
+/* ================================================================== 同意卡 */
+
+/** 要你同意的那一站：草稿預覽＋同意後會怎樣＋不能反悔的提醒（總覽的卡、等你處理、任務細節都用這一塊） */
+export function AskBody(item, { full = false } = {}) {
+  const id = needKey(item);
+  const a = afterOf(item);
+  return html`${Preview(item, full)}
+    <p class="ap-after">${icon("arrow-r", "ic-xs")}<span class="col grow">
+      <span class="t-caption t-strong" data-after=${id}>${a.text}</span>
+      <span class="t-caption t-2" data-afterwhy=${id} hidden=${!a.why}>${a.why}</span>
+    </span></p>
+    ${item.step.gate?.hard ? html`<p class="ap-lock">${icon("lock", "ic-xs")}<span><b>這個不能反悔</b>：${noUndoText(item.step.gate)}</span></p>` : null}
+    ${full ? html`<p class="t-caption t-2">${whyAsk(item.step)}</p>` : null}`;
+}
+
+/** 「退回／同意」兩顆按鈕。before() 是同意那一下要放的動畫 */
+export function AskActs(item, { before } = {}) {
+  return html`<button class="btn btn-ghost" type="button" @click=${() => sendBack(item)}>退回</button>
+    <button class="btn btn-soft" type="button" @click=${() => agree(item, { before })}>${icon("check")}同意</button>`;
+}
+
+/**
+ * 一張「等你處理」的卡。item＝inbox() 的一筆 { task, step, kind: "approve" | "stuck", module }
+ *   full   — 等你處理頁用的完整版（草稿全部列出來、多一句為什麼問你）
+ *   before(卡片) — 同意的那一下要放的動畫
+ */
+export function NeedCard(item, { full = false, before } = {}) {
+  const { task, step, kind, module: mod } = item;
+  const now = clockNow();
+  const stuck = kind === "stuck";
+  const since = stuck ? step.start : step.since;
+  const card = html`<article class="ap-card glass glass-float ${stuck ? "is-stuck" : step.gate?.hard ? "is-hard" : "is-ask"}">
+    <header class="row g4">
+      ${ModuleMono(step.module)}
+      <span class="col grow">
+        <span class="t-caption t-strong ap-kind">${icon(stuck ? "alert" : "bell", "ic-xs")}「${mod?.name || "模組"}」${stuck ? "卡住了" : "要你同意"}</span>
+        ${since ? html`<span class="t-caption t-2">${stuck ? "卡了 " : "等了 "}<span data-ago=${since}>${howLong(now - since)}</span></span>` : null}
+      </span>
+      ${LevelBadge(task.priority?.level)}
+    </header>
+    <button class="ap-title" type="button" aria-label=${`看這件事的細節：${task.title}`} @click=${() => nav.push("task", { id: task.id })}>
+      <span class="t-title clamp-2 grow">${task.title}</span>${icon("chev-r", "ic-sm")}
+    </button>
+    ${stuck
+      ? html`<p class="notice notice-hot">${icon("alert")}<span>${step.why || "這一站需要你看一下"}</span></p>
+          <p class="t-caption t-2">可以再試一次；還是不行，就到細節裡改派給別的模組。</p>`
+      : AskBody(item, { full })}
+    <footer class="ap-acts">
+      ${stuck
+        ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("task", { id: task.id })}>看細節</button>
+            <button class="btn btn-soft" type="button" @click=${() => tryAgain(item)}>${icon("refresh")}再試一次</button>`
+        : AskActs(item, { before: before && (() => before(card)) })}
+    </footer>
+  </article>`;
+  return card;
+}
+
+/* ================================================================== 畫面：等你處理 */
+
+let only = "all";       // 只看哪一種：all 全部｜approve 要你同意｜stuck 卡住了
+
+/** 全部同意：可以直接同意的一起同意；不能反悔的要一件一件打開，而且送出前再確認一次 */
+function approveAll() {
+  const asks = sortNeeds(inbox()).filter((x) => x.kind === "approve");
+  const soft = asks.filter((x) => !x.step.gate?.hard);
+  const hard = asks.filter((x) => x.step.gate?.hard);
+  const picked = new Set();
+  let btn;
+  const sync = () => { const n = soft.length + picked.size; btn.textContent = `同意這 ${n} 件`; btn.disabled = !n; };
+  const row = (it, tail) => html`<li class="ib-row">
+    ${ModuleMono(it.step.module, "mono-sm")}
+    <span class="col grow">
+      <span class="t-name clamp-1">${it.task.title}</span>
+      <span class="t-caption t-2">${afterOf(it).text}</span>
+      ${it.step.gate?.hard ? html`<span class="t-caption ap-sure-note">${icon("lock", "ic-xs")}${noUndoText(it.step.gate)}</span>` : null}
+    </span>
+    ${tail}
+  </li>`;
+  const s = openSheet({
+    title: "全部同意",
+    body: html`
+      ${soft.length ? html`<div class="col g3">
+        <h3 class="t-name">這 ${soft.length} 件會一起同意</h3>
+        <ul class="card-flat ib-rows">${soft.map((it) => row(it, html`<span class="station is-done">${icon("check", "ic-xs")}</span>`))}</ul>
+      </div>` : null}
+      ${hard.length ? html`<div class="col g3">
+        <h3 class="t-name ib-hard-title">${icon("lock", "ic-xs")}不能反悔的 ${hard.length} 件，要自己一件一件打開</h3>
+        <ul class="card-flat ib-rows">${hard.map((it) => row(it, html`<label class="switch"><input type="checkbox" aria-label=${`一起同意：${it.step.gate.text}`} @change=${(e) => { if (e.target.checked) picked.add(it); else picked.delete(it); sync(); }}><i></i></label>`))}</ul>
+        <p class="t-caption t-2">沒打開的會留在這裡，等你一件一件看。</p>
+      </div>` : null}`,
+    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
+      <button class="btn btn-dark" type="button" ref=${(x) => { btn = x; }} @click=${async () => {
+        const hards = [...picked];
+        s.close();
+        if (hards.length && !(await confirmNoUndo(hards))) return;       // 不能反悔的：第二次確認
+        const all = [...soft, ...hards];
+        for (const it of all) approve(it.task.id, it.step.id);
+        toast(`已同意 ${all.length} 件，調度員接手了`);
+      }}></button>`,
+  });
+  sync();
+}
+
+export default function InboxScreen({ params }) {
+  if (params.only) { only = params.only; delete params.only; }    // 從總覽點「等你／卡住」進來：先只看那一種
+  let numEl, subEl, chipsHost, list, empty, sumEl, allBtn;
+
+  function draw() {
+    const all = sortNeeds(inbox());
+    const asks = all.filter((x) => x.kind === "approve");
+    const stucks = all.filter((x) => x.kind === "stuck");
+    if (only === "approve" && !asks.length) only = "all";
+    if (only === "stuck" && !stucks.length) only = "all";
+    const items = only === "approve" ? asks : only === "stuck" ? stucks : all;
+    const hardN = asks.filter((x) => x.step.gate?.hard).length;
+
+    if (numEl.textContent !== String(all.length)) { numEl.textContent = String(all.length); }
+    setText(subEl, all.length ? "你點頭了才會動。不能反悔的事會特別標出來，同意前再問你一次。" : "有需要你決定的事，調度員才會來找你。");
+    paint(chipsHost, JSON.stringify([only, asks.length, stucks.length]), () => (asks.length && stucks.length
+      ? html`<div class="chips" role="group" aria-label="只看某一種">
+          ${[["all", "全部", all.length], ["approve", "要你同意", asks.length], ["stuck", "卡住了", stucks.length]].map(([id, label, n]) => html`
+            <button class="chip ${only === id ? "is-on" : ""}" type="button" aria-pressed=${String(only === id)} @click=${() => { only = id; draw(); }}>${label} <span class="num">${n}</span></button>`)}
+        </div>`
+      : null));
+    syncList(list, items, {
+      key: needKey,
+      sig: (it) => needSig(it, true),
+      render: (it) => NeedCard(it, { full: true }),
+      wrap: () => html`<div class="ib-item"></div>`,
+    });
+    empty.hidden = items.length > 0;
+    const bar = el.querySelector(".cta-bar");
+    bar.hidden = !asks.length;
+    el.classList.toggle("has-cta", asks.length > 0);
+    setText(sumEl, hardN ? `其中 ${hardN} 件不能反悔，會另外再問你` : "同意後調度員馬上接手");
+    setText(allBtn.lastChild, `全部同意（${asks.length} 件）`);
+    patchLive(el);
+  }
+
+  const el = largeTitle(Screen({
+    title: "等你處理",
+    back: true,
+    className: "ib",
+    cta: html`<span class="cta-sum t-caption t-2" ref=${(x) => { sumEl = x; }}></span>
+      <button class="btn btn-primary" type="button" ref=${(x) => { allBtn = x; }} @click=${approveAll}>${icon("check")}<span></span></button>`,
+    body: html`
+      <header class="section ib-hero fx-stagger">
+        <h1 class="t-display"><span class="num t-grad" ref=${(x) => { numEl = x; }}>0</span> 件事等你處理</h1>
+        <p class="t-body t-2" ref=${(x) => { subEl = x; }}></p>
+        <div ref=${(x) => { chipsHost = x; }}></div>
+      </header>
+      <div class="section">
+        <div class="cx-list ib-list fx-stagger" ref=${(x) => { list = x; }}></div>
+        <div class="empty" hidden ref=${(x) => { empty = x; }}>
+          <span class="ov-clear-ico">${icon("check")}</span>
+          <p class="t-title">都處理完了</p>
+          <p class="t-caption">同意過的事，可以到樹狀圖看它走到哪一站。</p>
+          <button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回總覽</button>
+        </div>
+      </div>`,
+  }));
+
+  needShop(() => { if (el.isConnected) draw(); });
+  draw();
+  let settle = 0;
+  el.onShow = () => {
+    settle = setTimeout(() => { for (const h of el.querySelectorAll(".fx-stagger")) h.classList.remove("fx-stagger"); }, 900);
+  };
+  el.onDestroy = () => clearTimeout(settle);
+  return follow(el, { onClock: () => patchLive(el) }, draw);
+}

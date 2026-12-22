@@ -1,0 +1,269 @@
+// 我的商城 — 共用的小零件：平台圓章、利潤標、白話算式、選公式面板、平台手續費面板、複製文字、可以復原的提示
+// 這一區的「進貨價／售價／賺」都是小賣家自己的數字（進貨價＝他向 ZOARÉ 買的價格）。
+
+import { html, mount } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { nt, pct } from "../core/format.js";
+import { Screen, nav } from "../core/app.js";
+import { openSheet, toast } from "../core/sheet.js";
+import { bump } from "../core/motion.js";
+import { catalogReady, loadCatalog, listItems } from "../data/catalog.js";
+import { applyFormula, formulaText, sourceOf } from "../data/formula.js";
+import { seller, costOf, canList, preview, getPlatform, setPlatform } from "../data/seller.js";
+import { Badge } from "../shop/parts.js";
+
+/* ---------- 跟著資料重畫 ---------- */
+
+/**
+ * 畫面跟著「我的商城」的資料重畫。回傳 { quiet(fn), stop() }：
+ * 自己已經把畫面改好的動作，用 quiet(() => …) 包起來，就不會再整頁重畫一次（開關的動畫才不會被打斷）。
+ */
+export function follow(el) {
+  let muted = 0, queued = false, alive = true;
+  const off = seller.subscribe(() => {
+    if (muted || queued || !alive) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; if (alive) nav.refresh(); });
+  });
+  const stop = () => { alive = false; off(); };
+  el.onDestroy = stop;
+  return { stop, quiet(fn) { muted += 1; try { return fn(); } finally { muted -= 1; } } };
+}
+
+/**
+ * 商品還沒載入時先顯示的畫面：先放骨架，載入好就重畫；載入失敗就請使用者再試一次。
+ * （平常進客人版時就載入好了，這是網路不穩時的保險。）
+ */
+export function Loading(title) {
+  let host;
+  const el = Screen({ title, back: nav.depth > 1, root: nav.depth <= 1, className: "sl", body: html`<div class="section" ref=${(x) => { host = x; }}></div>` });
+  const load = () => {
+    mount(host, html`<div class="col g4" aria-busy="true" aria-label="載入中"><div class="skeleton sl-skel-hero"></div><div class="grid-2"><div class="skeleton sl-skel-card"></div><div class="skeleton sl-skel-card"></div></div></div>`);
+    loadCatalog().then(() => { if (el.isConnected) nav.refresh(); }, () => mount(host, html`<div class="empty">${icon("alert")}<p class="t-title">商品資料載入失敗</p><p class="t-caption">可能是網路不穩，再試一次看看。</p>
+      <button class="btn btn-soft" type="button" @click=${load}>${icon("refresh")}再試一次</button></div>`));
+  };
+  load();
+  return el;
+}
+export const ready = () => catalogReady();
+
+/* ---------- 平台、貨源 ---------- */
+
+// 平台的代表字與底色（顏色只用設計變數裡的五個淡色底）
+const PLAT = { line: ["L", 3], fb: ["f", 5], ig: ["IG", 2], threads: ["@", 1], shopee: ["蝦", 4], myship: ["7", 5] };
+
+/** 平台小圓章 */
+export function PlatDot(p, extra = "") {
+  const [glyph, tone] = PLAT[p?.style || p?.id] || [String(p?.name || "?")[0], 1];
+  return html`<span class="sl-plat tone-${tone} ${extra}" aria-hidden="true">${glyph}</span>`;
+}
+/** 一排平台小圓章（給上架清單用），會念出平台名字 */
+export function PlatDots(ids = []) {
+  const ps = ids.map(getPlatform).filter(Boolean);
+  if (!ps.length) return html`<span class="t-micro t-2">還沒選平台</span>`;
+  return html`<span class="sl-plats" role="img" aria-label=${`在 ${ps.map((p) => p.name).join("、")} 賣`}>${ps.map((p) => PlatDot(p))}</span>`;
+}
+/** 手續費一句話 */
+export const feeText = (p) => (!p || (!p.feePct && !p.feeFix) ? "免手續費" : [p.feePct ? `${p.feePct}%` : "", p.feeFix ? nt(p.feeFix) : ""].filter(Boolean).join(" ＋ "));
+
+export const sourceName = (id) => seller.get().sources.find((s) => s.id === id)?.name || "";
+export const sourceNameOf = (item) => sourceName(sourceOf(item));
+
+/** 給小賣家的客人看的到貨時間（跟文案產生器寫的一樣；小賣家要多留寄給客人的時間） */
+export function arriveText(item) {
+  if (item.line === "daigou") return "代購商品，買到後約 2–4 週到貨";
+  if (item.stock === "pre") return `預購，${item.shipText || "之後"}出貨，到貨再通知`;
+  if (item.origin === "jp") return "日本正版，結單後約 3–4 週到貨";
+  return "結單後約 2–3 週到貨";
+}
+
+/** ZOARÉ 一次要訂幾個的白話：「再 2 個湊滿 1 盒」「剛好 1 組」 */
+export const boxWord = (item) => (item.boxed ? "盒" : "組");
+export function shortText(r) {
+  const n = r.box / r.unit, w = boxWord(r.item);
+  if (r.unit <= 1) return "1 個就能訂，不用湊";
+  return r.short > 0 ? `再 ${r.short} 個湊滿 ${n} ${w}` : `剛好 ${n} ${w}`;
+}
+
+/* ---------- 利潤 ---------- */
+
+/** 提醒的短版（放在小標籤裡）：「利潤只有 13%」「這樣賣會賠錢」 */
+export const shortWarn = (warn) => String(warn || "").split("，")[0];
+
+/** 賺多少的小標籤；利潤太低會變提醒色並加上驚嘆號（不只靠顏色） */
+export function ProfitChip(r, { withPct = true } = {}) {
+  const tone = r.profit <= 0 ? "hot" : r.warn ? "need" : "now";
+  return html`<span class="badge badge-${tone} sl-profit">${r.warn ? icon("alert") : null}<span>${r.profit < 0 ? "賠" : "賺"} <span class="num">${nt(Math.abs(r.profit))}</span>${withPct && r.profit > 0 ? html`<span class="num">・${pct(r.margin)}</span>` : null}</span></span>`;
+}
+
+/* ---------- 怎麼算的 ---------- */
+
+// 把「進貨價 NT$440 × 1.4 = NT$616」拆成：左邊的話、結果、後面的補充
+const STEP = /^(.*?)\s*(?:=|→)\s*(NT\$[\d,]+)(.*)$/;
+
+/** 一步一步的白話算式 */
+export function StepsList(steps = []) {
+  return html`<ol class="sl-steps">${steps.map((s, i) => {
+    const m = STEP.exec(s);
+    return html`<li class=${i === steps.length - 1 ? "is-last" : ""}>
+      <span class="sl-step-n num">${i + 1}</span>
+      <span class="grow t-caption">${m ? m[1] : s}${m && m[3] ? html`<span class="t-2">${m[3]}</span>` : null}</span>
+      ${m ? html`<b class="num t-name nowrap">${m[2]}</b>` : null}
+    </li>`;
+  })}</ol>`;
+}
+
+/** 算完之後的總結：售價、平台收走、進貨價、你賺 */
+export function ResultBox(r, { platform } = {}) {
+  return html`<div class="sl-result">
+    <div class="kv"><span class="t-name">售價${platform ? `（${platform.name}）` : ""}</span><span class="t-price">${nt(r.price)}</span></div>
+    ${r.fee ? html`<div class="kv t-caption"><span class="t-2">${platform?.name || "平台"}收走的手續費</span><span class="num">− ${nt(r.fee)}</span></div>` : null}
+    <div class="kv t-caption"><span class="t-2">進貨價（你向 ZOARÉ 買的價格）</span><span class="num">− ${nt(r.cost)}</span></div>
+    <hr class="hr">
+    <div class="kv"><span class="t-name">你實際賺</span>${ProfitChip(r)}</div>
+  </div>`;
+}
+
+/**
+ * 「怎麼算的」面板：這個商品的售價是怎麼來的。
+ * openHow(item, { result, formula, platform, onChange })；onChange 有給就多一顆「換公式」
+ */
+export function openHow(item, { result, formula, platform, onChange } = {}) {
+  const r = result || preview(item, { platformId: platform?.id });
+  const f = formula || r.formula;
+  const s = openSheet({
+    title: "售價怎麼算的",
+    body: html`
+      <div class="row g4">
+        <img class="thumb ${item.photo ? "is-photo" : ""}" src=${item.img} alt="">
+        <div class="col g1 grow"><span class="t-name clamp-2">${item.name}</span><span class="row g2 wrap">${Badge(item)}<span class="tag">${sourceNameOf(item)}</span></span></div>
+      </div>
+      ${f ? html`<div class="row between g3"><span class="t-caption t-2">${sourceNameOf(item)}用的公式</span><span class="badge badge-action">${icon("calc")}${f.name}・${formulaText(f)}</span></div>` : null}
+      ${StepsList(r.steps)}
+      ${ResultBox(r, { platform })}
+      ${r.warn ? html`<div class="notice ${r.profit <= 0 ? "notice-hot" : "notice-need"}">${icon("alert")}<span>${r.warn}</span></div>` : null}
+      ${item.retail ? html`<p class="t-caption t-2">ZOARÉ 建議售價 <b class="num">${nt(item.retail)}</b>，只是參考，價格由你決定。</p>` : null}`,
+    foot: onChange ? html`<button class="btn btn-ghost" type="button" @click=${() => { s.close(); onChange(); }}>${icon("swap")}換公式</button>
+      <button class="btn btn-soft" type="button" @click=${() => s.close()}>知道了</button>` : null,
+  });
+  return s;
+}
+
+/**
+ * 選公式的面板。pickFormula({ title, note, currentId, cost, onPick(id) })
+ * 每個公式附一個用 cost 算的例子，選了就關掉。
+ */
+export function pickFormula({ title = "選一個公式", note, currentId, cost = 300, onPick } = {}) {
+  const s = openSheet({
+    title,
+    body: html`
+      ${note ? html`<p class="t-caption t-2">${note}</p>` : null}
+      <div class="choices" role="radiogroup" aria-label=${title}>
+        ${seller.get().formulas.map((f) => {
+          const r = applyFormula(f, { cost });
+          return html`<button class="choice ${f.id === currentId ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(f.id === currentId)} @click=${() => { s.close(); onPick?.(f.id); }}>
+            <span class="t-name t-strong">${f.name}</span>
+            <span class="t-caption t-2">${formulaText(f)}</span>
+            <span class="t-caption num">進貨價 ${nt(cost)} → 賣 <b>${nt(r.price)}</b>・賺 ${nt(r.profit)}</span>
+          </button>`;
+        })}
+      </div>
+      <button class="btn btn-plain" type="button" @click=${() => { s.close(); nav.push("formula", { id: "new" }); }}>${icon("plus")}新增一個公式</button>`,
+  });
+  return s;
+}
+
+/** 一個數字的加減（面板裡調手續費、運費用）：NumStep({ value, step, min, max, unit, label, onChange }) */
+export function NumStep({ value = 0, step = 1, min = 0, max = 999, unit = "", label = "數值", onChange } = {}) {
+  let n = value, out, minus, plus;
+  const fix = (x) => Math.round(x * 100) / 100;
+  const paint = () => { out.textContent = `${unit === "NT$" ? nt(n) : n + unit}`; minus.disabled = n <= min; plus.disabled = n >= max; };
+  const set = (x) => { const v = fix(Math.min(max, Math.max(min, x))); if (v === n) return; n = v; paint(); bump(out); onChange?.(n); };
+  const el = html`<span class="stepper sl-numstep" role="group" aria-label=${label}>
+    <button type="button" aria-label=${`${label}減少`} ref=${(b) => { minus = b; }} @click=${() => set(n - step)}>${icon("minus")}</button>
+    <output aria-live="polite" ref=${(o) => { out = o; }}></output>
+    <button type="button" class="is-plus" aria-label=${`${label}增加`} ref=${(b) => { plus = b; }} @click=${() => set(n + step)}>${icon("plus")}</button>
+  </span>`;
+  paint();
+  return el;
+}
+
+/** 平台手續費面板：這是小賣家自己的數字，要自己照平台的實際費率填 */
+export function editPlatform(id, onDone) {
+  const p = getPlatform(id);
+  if (!p) return null;
+  const d = { feePct: p.feePct, feeFix: p.feeFix, on: p.on };
+  let ex;
+  const example = () => {
+    const r = applyFormula({ mode: "plus", value: 0, round: "none" }, { cost: 500, platform: { ...p, ...d } });
+    ex.textContent = d.feePct || d.feeFix
+      ? `想實拿 NT$500 的話，在${p.name}要賣 ${nt(r.price)}（平台收走 ${nt(r.fee)}）。套公式時會自動幫你補上。`
+      : `${p.name}不收手續費，售價就是公式算出來的價格。`;
+  };
+  const s = openSheet({
+    title: `${p.name}的手續費`,
+    body: html`
+      <div class="row g4">${PlatDot(p, "is-lg")}<div class="col grow"><span class="t-name t-strong">${p.name}</span><span class="t-caption t-2">在這個平台賣的商品，售價會把手續費補回去。</span></div></div>
+      <div class="card-flat sl-setrows">
+        <div class="row between g3"><span class="col"><span class="t-name">成交手續費</span><span class="t-caption t-2">每筆收售價的幾 %</span></span>
+          ${NumStep({ value: d.feePct, step: 0.5, max: 60, unit: "%", label: "成交手續費", onChange: (v) => { d.feePct = v; example(); } })}</div>
+        <div class="row between g3"><span class="col"><span class="t-name">固定費用</span><span class="t-caption t-2">每筆固定再收多少</span></span>
+          ${NumStep({ value: d.feeFix, step: 5, max: 500, unit: "NT$", label: "固定費用", onChange: (v) => { d.feeFix = v; example(); } })}</div>
+        <div class="row between g3"><span class="col"><span class="t-name">我有在這個平台賣</span><span class="t-caption t-2">關掉就不會算它的售價和文案</span></span>
+          <label class="switch"><input type="checkbox" checked=${d.on} aria-label=${`我有在${p.name}賣`} @change=${(e) => { d.on = e.currentTarget.checked; }}><i></i></label></div>
+      </div>
+      <p class="t-caption" ref=${(x) => { ex = x; }}></p>
+      <div class="notice notice-need">${icon("info")}<span>手續費是你自己的數字。平台調整費率時要回來改，售價才會對。</span></div>`,
+    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>取消</button>
+      <button class="btn btn-dark" type="button" @click=${() => { setPlatform(id, d); s.close(); toast(`${p.name}的手續費改好了`); onDone?.(); }}>存起來</button>`,
+  });
+  example();
+  return s;
+}
+
+/* ---------- 複製、復原 ---------- */
+
+/** 把一個元素裡的字全部選起來（複製不了的時候，讓人可以長按自己複製） */
+function selectAll(box) {
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  } catch { /* 選不了就算了 */ }
+}
+
+/**
+ * 複製文字。一定要直接在按鈕的點擊事件裡呼叫。
+ * 這台裝置不給複製時：把 box 裡的字選起來（沒有 box 就開一個面板放文字），請使用者長按複製。
+ */
+export function copyText(text, { box, done = "已複製" } = {}) {
+  const manual = () => {
+    if (box) { selectAll(box); toast("已經幫你選好文字，長按就能複製", { icon: "copy", ms: 3200 }); return; }
+    let pre;
+    openSheet({ title: "長按文字就能複製", body: html`<pre class="sl-copy" ref=${(x) => { pre = x; }}>${text}</pre>` });
+    setTimeout(() => selectAll(pre), 320);
+  };
+  try {
+    navigator.clipboard.writeText(text).then(() => toast(done, { icon: "check" }), manual);
+  } catch { manual(); }
+}
+
+/** 可以復原的提示：undoToast("已上架", () => 復原) */
+export function undoToast(text, onUndo, { icon: ic = "check", label = "復原" } = {}) {
+  const el = toast(text, { icon: ic, ms: 4200 });
+  el.classList.add("sl-toast-act");
+  el.append(html`<button class="btn btn-plain" type="button" @click=${() => { el.remove(); onUndo(); }}>${icon("undo")}${label}</button>`);
+  return el;
+}
+
+/* ---------- 試算用的商品 ---------- */
+
+/** 挑三個真的商品來試算：便宜的、中間的、貴的 */
+export function sampleItems() {
+  const xs = listItems({ line: "jp", sort: "price-asc" }).filter((it) => !it.clr && canList(it).ok && costOf(it) > 0);
+  if (!xs.length) return [];
+  const at = (k) => xs[Math.min(xs.length - 1, Math.floor(xs.length * k))];
+  return [...new Set([at(0.12), at(0.5), at(0.92)])];
+}

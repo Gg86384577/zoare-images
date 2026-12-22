@@ -1,0 +1,184 @@
+/* ZOARÉ 調度台 — 總覽、等你處理、任務細節、模組、設定（深色玻璃）
+   目錄：共用 .cx-｜同意卡 .ap-｜總覽 .ov-｜等你處理 .ib-｜任務細節 .tk-｜模組 .mo-｜設定 .cs-
+   顏色、字級、間距、圓角、陰影、動態時間都只用 tokens.css 的變數。 */
+
+/* 掃光的顏色：motion.css 的 .glint 要用 --glass-shine，tokens 裡還沒有，這幾個畫面先對到現有的亮邊色 */
+.ov, .ib, .tk, .mo, .cs { --glass-shine: var(--glass-edge); }
+
+/* ---------- 共用 ---------- */
+/* 區塊標題列：左邊標題＋數字，右邊一顆「看全部」 */
+.cx-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--tap); }
+.cx-head .t-heading { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.cx-head .btn-plain { flex-shrink: 0; margin-right: calc(var(--s3) * -1); gap: 0; font-size: var(--fs-name); color: var(--text-2); }
+.cx-head .btn-plain .ic { width: 16px; height: 16px; }
+.cx-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--action-soft); color: var(--action-text); font-size: var(--fs-caption); font-weight: 800; line-height: 1; }
+.cx-count.is-need { background: var(--need-soft); color: var(--need-ink); }
+/* 會自己增減的清單：新來的浮出來、不見的原地淡出 */
+.cx-list { position: relative; }
+.cx-list > .is-born { animation: fx-pop var(--t-slow) var(--ease-spring) both; animation-delay: 0ms; }
+.cx-list > .is-leaving { z-index: 0; pointer-events: none; animation: cx-leave var(--t-base) var(--ease-out) forwards; }
+@keyframes cx-leave { to { opacity: 0; transform: scale(.94); } }
+/* 內頁的大標題：一開始導覽列上沒有字，往下捲才出現 */
+.cx-lt .nav-title { opacity: 0; transform: translateY(var(--s1)); transition: opacity var(--t-base) var(--ease-out), transform var(--t-base) var(--ease-out); }
+.cx-lt.is-deep .nav-title { opacity: 1; transform: none; }
+.cx-hero { gap: var(--s3); padding-top: var(--s5); }
+
+/* ---------- 同意卡（總覽的大卡、等你處理的完整卡、任務細節裡也用） ---------- */
+.ap-card { display: flex; flex-direction: column; gap: var(--s4); width: 100%; min-width: 0; padding: var(--s5); border-radius: var(--r-2xl); }
+.ap-card.is-hard { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--hot-soft), 0 0 0 1px var(--glass-line), var(--shadow-float); }
+.ap-kind { display: flex; align-items: center; gap: var(--s1); color: var(--need-ink); }
+.ap-card.is-stuck .ap-kind { color: var(--hot-ink); }
+.ap-title { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); margin: calc(var(--s2) * -1) 0; text-align: left; color: var(--text-1); transition: opacity var(--t-fast); }
+.ap-title:active { opacity: .6; }
+.ap-title .ic { color: var(--text-2); }
+/* 草稿預覽 */
+.ap-preview { display: flex; align-items: flex-start; gap: var(--s4); min-width: 0; padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+.ap-preview-text { gap: 2px; }
+.ap-fact { display: flex; gap: var(--s3); }
+.ap-fact > :first-child { flex-shrink: 0; }
+.ap-media { position: relative; flex-shrink: 0; width: 56px; height: 70px; border-radius: var(--r-sm); overflow: hidden; }
+.ap-media.is-big { width: 96px; height: 120px; border-radius: var(--r-md); }
+.ap-ico, .ap-ico.is-big { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-md); background: var(--action-soft); color: var(--action-text); }
+.ap-poster { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 2px; padding: var(--s1) var(--s1) 22px; background: var(--tone-2); }
+.ap-poster.is-big { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
+.ap-poster img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; mix-blend-mode: multiply; }
+.ap-poster img:first-child { grid-column: 1 / -1; }
+.ap-poster b { position: absolute; inset: auto 0 0 0; padding: 3px 0; text-align: center; font-size: var(--fs-badge); font-weight: 800; line-height: 1.3; background: var(--ink); color: var(--white); }
+/* 同意之後會怎樣 */
+.ap-after { display: flex; align-items: flex-start; gap: var(--s3); }
+.ap-after > .ic { margin-top: 3px; color: var(--action-text); }
+.ap-lock { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--hot-soft); color: var(--hot-ink); font-size: var(--fs-caption); line-height: 1.45; }
+.ap-lock .ic { margin-top: 2px; }
+.ap-acts { display: flex; gap: var(--s3); margin-top: auto; }
+.ap-acts .btn { flex: 1; padding: 0 var(--s4); }
+/* 不能反悔的再確認 */
+.ap-sure { display: flex; align-items: flex-start; gap: var(--s4); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+.ap-sure-note { display: flex; align-items: center; gap: var(--s1); color: var(--hot-ink); }
+
+/* ---------- 總覽 ---------- */
+.ov-hero { gap: var(--s3); padding-top: var(--s5); padding-bottom: var(--s2); }
+.ov-live { display: flex; align-items: center; gap: var(--s3); font-size: var(--fs-body); line-height: 1.5; color: var(--text-2); }
+.ov-demo { gap: var(--s3); color: var(--text-2); }
+.ov-demo b { font-weight: 800; color: var(--text-1); }
+.ov-demo-ico { display: grid; place-items: center; width: 22px; height: 22px; margin-right: calc(var(--s2) * -1); border-radius: 50%; background: var(--surface-3); color: var(--text-1); }
+
+/* 等你處理：一張一張左右滑 */
+.ov-need { gap: var(--s3); }
+.ov-deck { align-items: stretch; padding-top: var(--s1); padding-bottom: var(--s7); margin-bottom: calc(var(--s7) * -1); outline-offset: calc(var(--s1) * -1); }
+.ov-slide { display: flex; width: calc(100% - var(--s8)); }
+.ov-deck.is-single .ov-slide { width: 100%; }
+.ov-dots { display: flex; justify-content: center; margin: calc(var(--s2) * -1) 0 calc(var(--s4) * -1); }
+.ov-dot { display: grid; place-items: center; width: 24px; height: var(--tap); }
+.ov-dot i { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--hairline-strong); transition: width var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
+.ov-dot.is-on i { width: 18px; background: var(--action); }
+.ov-clear { display: flex; align-items: center; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+.ov-clear-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0; background: var(--ok-soft); color: var(--ok-ink); }
+
+/* 四個數字 */
+button.ov-tile { display: flex; flex-direction: column; align-items: flex-start; min-height: var(--tap); padding: var(--s4); text-align: left; color: var(--text-1); }
+button.ov-tile:active { transform: scale(.95); }
+
+/* 進行中 */
+.ov-runs { display: flex; flex-direction: column; gap: var(--s4); }
+button.ov-run { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4) var(--s5); color: var(--text-1); }
+.ov-run.is-run { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--action-soft), 0 14px 34px -18px var(--action-glow); }
+.ov-run-top { flex-wrap: wrap; row-gap: var(--s1); }
+.ov-run-top .badge { min-width: 0; max-width: 100%; }
+.ov-run-title { font-weight: 700; }
+.ov-state { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; white-space: nowrap; font-size: var(--fs-micro); font-weight: 700; color: var(--text-2); }
+.ov-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+.ov-run.is-run .ov-state { color: var(--action-text); }
+.ov-run.is-run .ov-state::before { background: var(--action); animation: pulse-dot 1.6s var(--ease-in-out) infinite; }
+.ov-run .stations .station-link { max-width: 34px; }
+.ov-bar { height: 4px; }
+
+/* 接下來的排程 */
+.ov-next-time { flex-shrink: 0; width: 52px; }
+.ov-next-time b { line-height: 1.2; }
+.ov-ask { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--s3); color: var(--need-ink); }
+.ov-monos { display: flex; flex-shrink: 0; }
+.ov-monos .mono + .mono { margin-left: calc(var(--s2) * -1); box-shadow: 0 0 0 2px var(--surface-1); }
+
+/* 最近學會的技能 */
+.ov-skill { align-items: center; padding-top: var(--s4); padding-bottom: var(--s4); }
+.ov-skill-main { display: flex; align-items: flex-start; gap: var(--s4); flex: 1; min-width: 0; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.ov-skill-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); flex-shrink: 0; background: var(--action-soft); color: var(--action-text); }
+.ov-skill.is-off .ov-skill-ico { background: var(--surface-2); color: var(--text-2); }
+.ov-skill.is-off .t-name { color: var(--text-2); }
+.ov-skill-meta { margin-top: var(--s1); min-width: 0; }
+
+/* 動態 */
+.ov-feed > li { min-height: 0; padding-bottom: var(--s2); }
+.ov-feed > li::before { top: 15px; }
+.ov-feed > li::after { top: 33px; }
+.ov-feed > li.is-stuck::before { background: var(--hot); box-shadow: none; }
+.ov-feed > li.is-skill::before { background: var(--action); box-shadow: none; }
+.ov-feed-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.ov-feed-row .chev { color: var(--text-2); }
+.ov-feed-text b { font-weight: 700; }
+.ov-more { align-self: center; color: var(--text-2); }
+.ov-more .ic { transition: transform var(--t-base) var(--ease-out); }
+.ov-more.is-open .ic { transform: rotate(180deg); }
+
+/* ---------- 等你處理 ---------- */
+.ib-hero { gap: var(--s3); padding-top: var(--s5); }
+.ib-list { display: flex; flex-direction: column; gap: var(--s5); }
+.ib-rows { display: flex; flex-direction: column; padding: var(--s2) var(--s4); }
+.ib-row { display: flex; align-items: center; gap: var(--s4); min-height: 56px; padding: var(--s3) 0; }
+.ib-row + .ib-row { box-shadow: inset 0 1px 0 var(--hairline); }
+.ib-hard-title { display: flex; align-items: center; gap: var(--s2); color: var(--hot-ink); }
+
+/* ---------- 任務細節 ---------- */
+/* 你說的話、調度員的判斷：像對話一樣一來一回 */
+.tk-chat { gap: var(--s4); }
+.tk-said { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); }
+.tk-judge { display: flex; align-items: flex-end; gap: var(--s3); }
+.tk-orb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, var(--action), var(--action-2)); color: var(--action-ink); box-shadow: 0 8px 18px -8px var(--action-glow); }
+.tk-judge-body { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-width: 0; max-width: none; }
+.tk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s2); }
+.tk-facts > div { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); }
+
+/* 路線：大顆的站點，下面寫模組名字與時間 */
+.tk-route-card { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+.tk-route { display: flex; align-items: flex-start; }
+.tk-stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; min-width: 0; text-align: center; }
+.tk-stop .station { width: var(--tap); height: var(--tap); margin-bottom: var(--s2); font-size: var(--fs-title); }
+.tk-stop .station .ic { width: 20px; height: 20px; }
+.tk-stop + .tk-stop::before { content: ""; position: absolute; top: 21px; left: calc(-50% + 30px); right: calc(50% + 30px); height: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
+.tk-stop.is-done + .tk-stop::before { background: var(--ok); }
+.tk-stop.is-done + .tk-stop.is-now::before { background: linear-gradient(90deg, var(--ok), var(--action)); }
+.tk-stop.is-wait > .t-caption { color: var(--text-2); }
+.tk-route.is-many .station { width: 32px; height: 32px; font-size: var(--fs-caption); }
+.tk-route.is-many .tk-stop + .tk-stop::before { top: 15px; left: calc(-50% + 20px); right: calc(50% + 20px); }
+.tk-route.is-many .tk-stop > .t-caption { font-size: var(--fs-badge); }
+
+/* 每一站 */
+.tk-steps > li { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s6); }
+.tk-steps > li::before { top: 8px; }
+.tk-steps > li::after { top: 28px; }
+.tk-steps > li.is-stuck::before { background: var(--hot); box-shadow: 0 0 0 5px var(--hot-soft); }
+.tk-steps > li.is-stuck { color: var(--text-1); }
+.tk-step-head { flex-wrap: wrap; row-gap: var(--s1); min-height: 30px; }
+.tk-mod { display: inline-flex; align-items: center; gap: var(--s3); min-height: var(--tap); margin: -7px 0; color: var(--text-1); }
+.tk-mod:active { opacity: .6; }
+.tk-steps > li:not(.is-done):not(.is-now):not(.is-need):not(.is-stuck) .tk-mod { color: var(--text-2); }
+.tk-note, .tk-out, .tk-gate { display: flex; align-items: flex-start; gap: var(--s2); }
+.tk-note .ic, .tk-out .ic, .tk-gate .ic { margin-top: 3px; }
+.tk-note { color: var(--action-text); }
+.tk-out { color: var(--ok-ink); }
+.tk-gate { color: var(--need-ink); }
+.tk-ask { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s3); color: var(--text-1); }
+.tk-why { display: flex; flex-direction: column; gap: var(--s3); }
+.tk-why li { position: relative; padding-left: var(--s5); }
+.tk-why li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--action); }
+
+/* 底下的工具列：四個動作，圖示在上、字在下 */
+.tk-bar { gap: var(--s2); padding-left: var(--s4); padding-right: var(--s4); }
+.tk-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: 1; min-width: 0; min-height: 52px; border-radius: var(--r-md); font-size: var(--fs-micro); font-weight: 700; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out); }
+.tk-tool:active { transform: scale(.94); background: var(--surface-2); }
+.tk-tool .ic { width: 22px; height: 22px; }
+
+/* 面板：輕重緩急四格、改派的模組清單 */
+.tk-quad > .ic { width: 22px; height: 22px; margin-bottom: var(--s1); color: var(--action-text); }
+.tk-pick[disabled] { opacity: .45; }
+.tk-asks { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--s3); font-size: var(--fs-micro); font-weight: 600; color: var(--need-ink); }

@@ -7,13 +7,20 @@ import { badgeOf, leadText } from "./rules.js";
 const nt = (n) => "NT$" + Math.round(n).toLocaleString("en-US");
 const tag = (s) => "#" + String(s || "").replace(/[\s・×（）()／/]+/g, "");
 
-/** 給小賣家的客人看的交期（小賣家要多留寄給客人的時間） */
-function arrive(item) {
+/** 有授權的角色商品（批發那條線）才能寫「正版」；女裝、代購不寫 */
+const licensed = (item) => item.line === "jp";
+
+/**
+ * 給小賣家的客人看的交期（小賣家要多留寄給客人的時間）。
+ * 批發商品是「廠商湊滿才叫貨」，所以從叫貨算起，不從結單算起。
+ */
+export function arriveText(item) {
   if (item.line === "daigou") return "代購商品，買到後約 2–4 週到貨";
   if (item.stock === "pre") return `預購，${item.shipText || "之後"}出貨，到貨再通知`;
-  if (item.origin === "jp") return "日本正版，結單後約 3–4 週到貨";
+  if (item.line === "jp" && item.pool && !item.clr) return `${item.origin === "jp" ? "日本正版，" : ""}叫貨後約 3–4 週到貨`;
   return "結單後約 2–3 週到貨";
 }
+const arrive = arriveText;
 
 const closing = (l) => (l.deadlineText ? `結單：${l.deadlineText}` : "結單：__/__");
 
@@ -39,10 +46,10 @@ export function postCopy(listing, platform, store = {}) {
       "",
       `📌 ${badge}，${arrive(item)}`,
       spec ? `📌 規格：${spec}` : null,
-      "📌 正版商品，收到有問題請先拍照聯絡",
+      licensed(item) ? "📌 正版商品，收到有問題請先拍照聯絡" : "📌 收到有問題請先拍照聯絡",
       "📌 下單前可以先聊聊確認數量",
       "",
-      [tag(item.series), tag(item.type), "#正版", "#" + badge].filter((t) => t.length > 1).join(" "),
+      [tag(item.series), tag(item.type), licensed(item) ? "#正版" : "", "#" + badge].filter((t) => t.length > 1).join(" "),
     ].filter((x) => x !== null).join("\n");
   }
   if (style === "ig") {

@@ -28,7 +28,7 @@ export const clockNow = () => S().clock || Date.now();
 const withFeed = (s, kind, text, taskId) => ({ ...s, feed: [{ id: uid("f"), at: s.clock || Date.now(), kind, text, taskId }, ...s.feed].slice(0, 60) });
 const mapTask = (s, id, fn) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? fn(t) : t)) });
 const mapStep = (t, stepId, fn) => ({ ...t, steps: t.steps.map((x) => (x.id === stepId ? fn(x) : x)) });
-const commit = (s) => desk.set({ ...retime(s), rev: (s.rev || 0) + 1 });
+const commit = (s) => desk.set({ ...retime(prune(s)), rev: (s.rev || 0) + 1 });
 
 /** 重新排程：算每件事預計幾點做完，寫回任務上 */
 function retime(s) {
@@ -242,6 +242,13 @@ function advance(s, now) {
   // 固定排程：時間到就開一件新的
   for (const r of st.recurring) {
     if (!r.on || r.next > now) continue;
+    // 上一次還沒做完（例如還在等你同意）：這次先跳過，不要每天堆一件一樣的
+    const open = st.tasks.find((t) => t.from === r.id && !["done", "cancelled"].includes(t.state));
+    if (open) {
+      st = withFeed({ ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, next: nextRun(r.rule, now), skipped: (x.skipped || 0) + 1 } : x)) }, "info", `「${r.title}」上一次還沒做完，這次先跳過`, open.id);
+      changed = true;
+      continue;
+    }
     const p = planTask(r.text, { skills: st.skills, modulesOn: st.modulesOn, now });
     const task = { id: uid("t"), kind: "scheduled", title: r.title, raw: r.text, at: now, due: now + Math.max(HOUR, p.minutes * 2 * MIN), priority: p.priority,
       steps: p.steps.map((x) => ({ ...x, notBefore: undefined })), state: "queued", applied: p.applied, why: p.why, recur: { ...r.rule, text: r.cron }, from: r.id };
@@ -292,7 +299,17 @@ function advance(s, now) {
     for (const [kind, text, id] of notes) st = withFeed(st, kind, text, id);
     changed = true;
   }
-  return changed ? { ...st, rev: (st.rev || 0) + 1 } : s;      // 沒變就回原本那一份（呼叫的人用 === 判斷）
+  return changed ? { ...prune(st), rev: (st.rev || 0) + 1 } : s;      // 沒變就回原本那一份（呼叫的人用 === 判斷）
+}
+
+/** 做完、取消的事只留最近 KEEP_FINISHED 件，放久了才不會越積越多 */
+export const KEEP_FINISHED = 24;
+function prune(st) {
+  const fin = st.tasks.filter((t) => t.state === "done" || t.state === "cancelled");
+  if (fin.length <= KEEP_FINISHED) return st;
+  const when = (t) => t.doneAt || t.at || 0;
+  const drop = new Set(fin.sort((a, b) => when(b) - when(a)).slice(KEEP_FINISHED).map((t) => t.id));
+  return { ...st, tasks: st.tasks.filter((t) => !drop.has(t.id)) };
 }
 
 /**
@@ -302,9 +319,9 @@ function advance(s, now) {
 export function tick(ms) {
   let s = S();
   const from = s.clock || Date.now();
-  const to = from + Math.max(0, ms);
-  let t = from, any = false, guard = 0;
-  while (t < to && guard++ < 1500) {
+  const to = from + Math.min(Math.max(0, ms), 30 * DAY);       // 一次最多走 30 天
+  let t = from, any = false;
+  while (t < to) {
     t = Math.min(to, t + MIN);
     const base = { ...s, clock: t };
     const n = advance(base, t);
