@@ -403,5 +403,5 @@ button.sl-fcard:active { transform: scale(.98); }
 .sl-set .section-head + .card, .sl-set .section-head + section { margin-top: 0; }
 .sl-set .card + .t-caption { margin-top: var(--s3); }
 
-/* 開店精靈的卡片：頭像字跟大按鈕、輸入框同一級（一張卡最多三種字級） */
-.sl-ob-card .mono-lg { font-size: var(--fs-title); }
+/* 開店精靈的卡片：店名預覽、頭像字跟大按鈕、輸入框同一級（一張卡最多三種字級） */
+.sl-ob-card { --fs-heading: var(--fs-title); }

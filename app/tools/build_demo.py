@@ -123,6 +123,19 @@ def save_img(src, dest, crop=None):
     return sum(1 for c in corners if min(c) < 245) >= 3
 
 
+SHARP_OK = 800   # 邊緣的變異數；比這個小的是偏糊的照片（廠商給的原圖就小）
+
+
+def sharpness(it):
+    """照片清不清楚（邊緣越多、數字越大）。讀不到圖就當成糊的。"""
+    try:
+        from PIL import ImageFilter, ImageStat
+        im = Image.open(os.path.join(APP, it["img"])).convert("L")
+        return ImageStat.Stat(im.filter(ImageFilter.FIND_EDGES)).var[0]
+    except Exception:
+        return 0
+
+
 # ---------- 批發：分類、類型、角色 ----------
 CATS_JP = [("sanrio", "三麗鷗"), ("chiikawa", "吉伊卡哇"), ("snoopy", "史努比"), ("pokemon", "寶可夢"), ("sanx", "角落生物・拉拉熊"),
            ("mofusand", "mofusand"), ("blind", "盒玩・盲盒"), ("plush", "絨毛娃娃"), ("kr", "韓國現貨"), ("cn", "中國現貨"), ("clr", "跳樓大拍賣")]
@@ -254,7 +267,8 @@ def build_wholesale(cat, picks):
 
     # 湊單組：代號（湊單組 A7）＋示範進度
     PCTS = [72, 38, 91, 15, 56, 100, 64, 83, 27, 45, 100, 9]
-    keys = sorted({it["_m"] for it in items if it.get("_m")}, key=lambda k: -sum(1 for it in items if it.get("_m") == k))
+    # 商品一樣多的廠商再照名字排，每次重建的結果才會一樣（不然集合的順序每次跑都不同，湊單組代號會互換）
+    keys = sorted({it["_m"] for it in items if it.get("_m")}, key=lambda k: (-sum(1 for it in items if it.get("_m") == k), k))
     pools = []
     for n, k in enumerate(keys):
         pid = "g%02d" % (n + 1)
@@ -277,7 +291,8 @@ def build_wholesale(cat, picks):
                 it["small"]["pool"] = spid
 
     # 熱賣名次、快結單（示範）
-    order = sorted([it for it in items if not it.get("clr")], key=lambda it: h("hot" + it["name"], 100000))
+    # 名次是示範用的（不是真的銷量）：照片清楚的排前面，客人第一眼看到的才不會是糊的圖
+    order = sorted([it for it in items if not it.get("clr")], key=lambda it: (0 if sharpness(it) >= SHARP_OK else 1, h("hot" + it["name"], 100000)))
     for rank, it in enumerate(order[:24]):
         it["hot"] = rank + 1
     closable = sorted([it for it in items if it.get("pool")], key=lambda it: h("close" + it["name"], 100000))

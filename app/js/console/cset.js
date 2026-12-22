@@ -7,7 +7,7 @@ import { Screen, nav, openApp } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, syncClock } from "../data/console.js";
-import { MODULES, getModule } from "../data/dispatch.js";
+import { MODULES, getModule, askStateOf } from "../data/dispatch.js";
 import { ModuleMono, clockText, follow } from "./view.js";
 import { sure, paint, largeTitle, clockAt, setText } from "./inbox.js";
 import { syncBadges } from "./boot.js";
@@ -37,17 +37,8 @@ const SOFT = [
   { module: "quote", ico: "tag", text: "把報價傳給客人", auto: "以後報價算好就直接傳給客人", ask: "以後報價都先給我看過再傳" },
 ];
 
-/** 這個模組現在是「先問你」還是「直接做」，是哪一條技能決定的（跟調度員套用技能的順序一樣：指定模組的蓋過全部的） */
-function askState(moduleId) {
-  const active = desk.get().skills.filter((k) => k.on !== false).sort((a, b) => (a.scope?.length ? 1 : 0) - (b.scope?.length ? 1 : 0) || (a.at || 0) - (b.at || 0));
-  let st = { auto: false, skill: null };
-  for (const k of active) {
-    if (k.scope?.length && !k.scope.includes(moduleId)) continue;
-    if (k.effect === "auto") st = { auto: true, skill: k };
-    else if (k.effect === "ask") st = { auto: false, skill: k };
-  }
-  return st;
-}
+/** 這個模組現在是「先問你」還是「直接做」，是哪一條技能決定的（跟調度員套用技能用同一套規則） */
+const askState = (moduleId) => askStateOf(desk.get().skills, moduleId);
 
 export default function ConsoleSettingsScreen() {
   let spanEl, stateEl, dayOn, dayNow, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, softHost, clockState, playBtn, segEl, speedNote;
@@ -109,13 +100,13 @@ export default function ConsoleSettingsScreen() {
       ? `現在排著 ${outs.length} 件要對外送的事，最早 ${clockAt(outs[0].start, now)} 送出。改了時段，調度員會馬上重排。`
       : "現在沒有要對外送的事在排。之後有的話，都會照這個時段。");
 
-    paint(softHost, JSON.stringify(SOFT.map((g) => { const st = askState(g.module); return [st.auto, st.skill?.id, st.skill?.name]; })), () => html`<ul class="card list">${SOFT.map((g) => {
+    paint(softHost, JSON.stringify(SOFT.map((g) => { const st = askState(g.module); return [st.auto, st.skill?.id, st.skill?.name, st.except.map((x) => x.skill.id)]; })), () => html`<ul class="card list">${SOFT.map((g) => {
       const st = askState(g.module);
       return html`<li class="list-row cs-rule">
         <span class="cs-rule-ico">${icon(g.ico, "ic-sm")}</span>
         <span class="col grow">
           <span class="t-name">${g.text}</span>
-          <span class="t-caption t-2">現在：<b class="${st.auto ? "t-ok" : "t-need"}">${st.auto ? "直接做" : "先問你"}</b>${st.skill ? `（照技能「${st.skill.name}」）` : "（預設）"}</span>
+          <span class="t-caption t-2">現在：<b class="${st.auto ? "t-ok" : "t-need"}">${st.auto ? "直接做" : "先問你"}</b>${st.skill ? `（照技能「${st.skill.name}」）` : "（預設）"}${st.except.length ? `；${st.except.map((x) => `${x.label}${x.auto ? "直接做" : "還是先問你"}`).join("，")}` : ""}</span>
         </span>
         <button class="btn btn-soft cs-change" type="button" @click=${() => nav.tab("give", { prefill: st.auto ? g.ask : g.auto })}>${st.auto ? "改成先問" : "改成直接做"}</button>
       </li>`;

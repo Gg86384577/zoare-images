@@ -217,6 +217,22 @@ const PAIRS = [/每次.*(都|要|先|就)/, /只要.*就/, /之後.*都/, /下�
 const ASK = /先(給我看|問我|讓我看|跟我確認|經過我|等我)|要(問我|我同意|我確認|先問|經過我)|給我(看過|確認|過目)|等我(同意|確認|看過)/;
 const AUTO = /不(用|要|必)(再)?(問|等我|確認)|直接(做|發|處理|回|寄|排)|全部同意|自己決定|不用(等我|經過我)/;
 const MUTE = /(不要|別|不用)(再)?.{0,6}(通知|提醒|吵|打擾)|安靜/;
+// 「先給我看過再發」「發出去之前先問我」：要停的是對外發出去的那一站，不是前面準備的每一站
+const BEFORE_OUT = /(再|才)(發|貼|po|寄|傳|回|送|推|報|群發|上架)|(發|貼|寄|傳|送|推)(出去|出|文|佈)?(之|以)?前/i;
+// 技能裡有講到是哪一種事，就只管那一種（例：「以後新品都…」只管新品）；沒講就每次都算
+const TOPICS = ["新品", "預購", "現貨", "女裝", "代購", "批發", "日本", "韓國", "清倉", "特價", "跳樓", "結單", "倒數", "補貨", "活動", "VIP"];
+const topicsIn = (text) => { const low = String(text || "").toLowerCase(); return TOPICS.filter((w) => low.includes(w.toLowerCase())); };
+
+/** 這條技能管不管得到這件事（看技能的「什麼時候」有沒有講到特定的事） */
+export function skillFits(skill, text) {
+  const topics = topicsIn(skill?.when);
+  if (!topics.length) return true;
+  const low = String(text || "").toLowerCase();
+  return topics.some((w) => low.includes(w.toLowerCase()));
+}
+
+/** 這條「先問我」的技能會停在哪：out 對外發出去的那一站之前｜step 你點名的那個模組之前 */
+export const askStop = (skill) => (!skill?.scope?.length || BEFORE_OUT.test(skill.raw || skill.then || "") ? "out" : "step");
 
 /**
  * 這句話是不是一條「以後都照這樣做」的規則。是的話回傳技能（還沒存），不是就回 null。
@@ -237,10 +253,59 @@ export function detectSkill(text) {
     else then = raw.replace(/^(記住|以後|往後|今後|從現在起|一律|凡是)[，,、\s]*/, "");
   }
   then = then.replace(/[。.!！\s]+$/g, "");
-  const scope = matchModules(raw);
+  // 「…，只有／除了付款、群發才問」後面那段是例外，不是這條技能要管的模組
+  const scope = matchModules(raw.split(/[，,。；;\s]*(?:只有|除了|但是|但|不過)/)[0] || raw);
   const effect = ASK.test(raw) ? "ask" : AUTO.test(raw) ? "auto" : MUTE.test(raw) ? "mute" : parseClock(raw) || parseRecur(raw) ? "time" : /用|改|優先|找|選|放|加|附/.test(then) ? "prefer" : "note";
   const name = (when && when.length <= 8 ? when + "：" : "") + then;
   return { name: name.length > 22 ? name.slice(0, 21) + "…" : name, when: when || "每次", then, scope, effect, raw, clock: parseClock(raw) || undefined };
+}
+
+/** 這一站「要不要先問」可以被技能改的（對外、又不是不能反悔的） */
+const askable = (m) => !!m && !!(m.out || m.gate) && !m.gate?.hard;
+
+/**
+ * 這條技能跟這個模組有沒有關係：
+ *   scoped 專門管它｜all 所有模組都適用｜out 對外發出去的站都適用｜via 點名的是別的模組，但東西要從這一站發出去｜null 沒關係
+ * 沒點名模組的「先問我」只會停在對外的站（發文、寄件、報價…），不會去管只是在準備的站。
+ */
+export function skillTouches(skill, moduleId) {
+  const m = BY_ID.get(moduleId);
+  if (!m || !skill) return null;
+  if (skill.scope?.length) {
+    if (skill.scope.includes(moduleId)) return "scoped";
+    // 「宣傳圖先給我看過再發」：圖是從同一類的對外站（發文、群發）出去的，才算得到它
+    return skill.effect === "ask" && askStop(skill) === "out" && askable(m) && skill.scope.some((id) => BY_ID.get(id)?.lane === m.lane) ? "via" : null;
+  }
+  if (skill.effect === "ask") return askable(m) ? "out" : null;
+  return "all";
+}
+
+/**
+ * 這個模組平常是「先問你」還是「直接做」，是哪一條技能決定的；另外列出例外（例：新品還是先問、有宣傳圖的還是先問）。
+ * 跟 planTask 套用技能的順序一樣，設定頁用它，才不會畫面說一套、調度員做一套。
+ */
+export function askStateOf(skills, moduleId) {
+  const m = BY_ID.get(moduleId);
+  const on = (skills || []).filter((k) => k.on !== false && (k.effect === "ask" || k.effect === "auto"));
+  const fine = (k) => (k.scope?.length ? 1 : 0);
+  let st = { auto: !m?.gate, skill: null };
+  const direct = on.filter((k) => !topicsIn(k.when).length && ["scoped", "all", "out"].includes(skillTouches(k, moduleId)));
+  for (const k of direct.sort((a, b) => fine(a) - fine(b) || (a.at || 0) - (b.at || 0))) st = { auto: k.effect === "auto", skill: k };
+  const except = [];
+  for (const k of on) {
+    const how = skillTouches(k, moduleId);
+    if (!how || (k.effect === "auto") === st.auto) continue;
+    if (how === "via") except.push({ skill: k, auto: false, label: `有${k.scope.map((id) => BY_ID.get(id)?.name).filter(Boolean).join("、")}的` });
+    else if (topicsIn(k.when).length) except.push({ skill: k, auto: k.effect === "auto", label: topicsIn(k.when).join("、") });
+  }
+  return { ...st, except };
+}
+
+/** 這條技能實際上會怎麼樣（給畫面用的一句話） */
+export function effectHint(skill) {
+  const e = EFFECTS[skill?.effect] || EFFECTS.note;
+  if (skill?.effect !== "ask") return e.hint;
+  return askStop(skill) === "out" ? "東西做好、要發出去之前，會停下來等你同意" : "這個模組動手之前，會停下來等你同意";
 }
 
 export const EFFECTS = {
@@ -335,17 +400,34 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now() }
 
   // 套用技能：範圍小的（指定模組）蓋過範圍大的（全部）；後存的蓋過先存的
   const applied = [];
-  const active = skills.filter((k) => k.on !== false).sort((a, b) => (a.scope?.length ? 1 : 0) - (b.scope?.length ? 1 : 0) || (a.at || 0) - (b.at || 0));
+  // 講得越細的越後面套（蓋過講得粗的）：有講是哪一種事（新品…）＞有點名模組＞全部；一樣細的，後存的蓋過先存的
+  const fine = (k) => (topicsIn(k.when).length ? 2 : 0) + (k.scope?.length ? 1 : 0);
+  const active = skills.filter((k) => k.on !== false).sort((a, b) => fine(a) - fine(b) || (a.at || 0) - (b.at || 0));
+  const outward = (s) => { const m = BY_ID.get(s.module); return !!(m.out || m.gate); };   // 會對外的站
   for (const k of active) {
     const hit = (s) => !k.scope?.length || k.scope.includes(s.module);
     if (!steps.some(hit)) continue;
+    const strict = k.effect === "ask" || k.effect === "auto" || k.effect === "time";
+    if (strict && !skillFits(k, raw)) continue;            // 「以後新品都…」不管新品以外的事
     let used = false;
-    for (const s of steps) {
-      if (!hit(s)) continue;
-      if (k.effect === "auto" && s.gate && !s.gate.hard) { delete s.gate; s.note = "照你的技能，不用問你"; used = true; }
-      else if (k.effect === "ask" && !(s.gate && s.gate.hard)) { s.gate = { text: s.gate?.text || BY_ID.get(s.module).does, hard: false, skill: k.id }; delete s.note; used = true; }
-      else if (k.effect === "time" && k.clock && k.scope?.length) { const t0 = atTime(now, k.clock.h, k.clock.m); s.notBefore = Math.max(s.notBefore || 0, t0 > now ? t0 : t0 + DAY); used = true; }
-      else if ((k.effect === "prefer" || k.effect === "note" || k.effect === "mute") && k.scope?.length) { s.note = k.then; used = true; }
+    if (k.effect === "ask") {
+      // 停在對外發出去的那一站之前（做好的東西給你看過才出去），不是每一站都停下來問
+      const from = steps.findIndex(hit);
+      const lanes = new Set((k.scope || []).map((id) => BY_ID.get(id)?.lane));
+      // 點名了模組的（例：宣傳圖）：只攔同一類的對外站（發文、群發），不會去攔不相干的報價、寄件
+      const reach = (s) => outward(s) && (!k.scope?.length || k.scope.includes(s.module) || lanes.has(BY_ID.get(s.module).lane));
+      const targets = askStop(k) === "out" ? steps.slice(from).filter(reach) : steps.filter(hit);
+      for (const s of targets) {
+        if (s.gate && s.gate.hard) continue;
+        s.gate = { text: s.gate?.text || BY_ID.get(s.module).does, hard: false, skill: k.id }; delete s.note; used = true;
+      }
+    } else {
+      for (const s of steps) {
+        if (!hit(s)) continue;
+        if (k.effect === "auto" && s.gate && !s.gate.hard) { delete s.gate; s.note = "照你的技能，不用問你"; used = true; }
+        else if (k.effect === "time" && k.clock && k.scope?.length) { const t0 = atTime(now, k.clock.h, k.clock.m); s.notBefore = Math.max(s.notBefore || 0, t0 > now ? t0 : t0 + DAY); used = true; }
+        else if ((k.effect === "prefer" || k.effect === "note" || k.effect === "mute") && k.scope?.length) { s.note = k.then; used = true; }
+      }
     }
     if (used) { applied.push(k.id); why.push(`套用技能「${k.name}」`); }
   }

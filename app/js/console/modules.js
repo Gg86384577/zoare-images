@@ -210,7 +210,7 @@ function SkillCard(k) {
       <span class="col grow g2">
         <span class="t-name t-strong clamp-2 cc-sk-name">${k.name}</span>
         <span class="t-caption t-2 clamp-2">${k.when}${icon("arrow-r", "ic-xs cc-arrow")}${k.then}</span>
-        <span class="row g3 wrap">${EffectBadge(k.effect)}${ScopeMonos(k.scope, 3)}<span class="t-caption t-2">用過 <b class="num">${k.uses || 0}</b> 次</span></span>
+        <span class="row g3 wrap">${EffectBadge(k.effect)}${ScopeMonos(k.scope, 3, k.effect)}<span class="t-caption t-2">用過 <b class="num">${k.uses || 0}</b> 次</span></span>
       </span>
     </button>
     <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => {
@@ -357,9 +357,10 @@ export function EffectBadge(effect) {
 }
 
 /** 這條技能管到哪些模組：一排代表字；沒指定就是全部 */
-export function ScopeMonos(scope, max = 5) {
+export function ScopeMonos(scope, max = 5, effect = "") {
   const ids = (scope || []).filter((id) => getModule(id));
-  if (!ids.length) return html`<span class="tag">全部模組</span>`;
+  // 沒點名模組的「先問我」只會停在對外發出去的那一站（發文、群發、寄件、報價），不是每個模組都問
+  if (!ids.length) return html`<span class="tag">${effect === "ask" ? "對外發出去的站" : "全部模組"}</span>`;
   return html`<span class="cc-monos" role="img" aria-label=${`管到：${ids.map((id) => getModule(id).name).join("、")}`}>
     ${ids.slice(0, max).map((id) => ModuleMono(id, "mono-sm"))}${ids.length > max ? html`<span class="tag num">+${ids.length - max}</span>` : null}
   </span>`;

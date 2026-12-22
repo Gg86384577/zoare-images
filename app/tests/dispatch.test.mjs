@@ -172,3 +172,73 @@ test("任務的狀態與一句話說明", () => {
   assert.equal(D.taskState({ ...t, steps: t.steps.map((s) => ({ ...s, state: "done" })) }), "done");
   assert.equal(D.taskState({ ...t, state: "paused" }), "paused");
 });
+
+test("「先給我看過再發」只停在發出去的那一站，不會每一站都問", () => {
+  const k = skill("以後新品都先給我看過再發");
+  assert.equal(k.effect, "ask");
+  assert.equal(k.when, "新品");
+  assert.equal(D.askStop(k), "out");
+  const p = plan("把這週新品寫文案、做宣傳圖，發到 FB 和 IG", [k]);
+  assert.deepEqual(p.modules, ["copy", "poster", "post"]);
+  assert.deepEqual(p.steps.map((s) => !!s.gate), [false, false, true], "文案、宣傳圖先做好，發文之前才問");
+  assert.equal(p.steps[2].gate.skill, k.id);
+  assert.ok(p.applied.includes(k.id));
+  // 沒有要發出去的事：沒有東西要攔，不會多一道同意
+  assert.equal(plan("幫這週新品寫文案", [k]).steps.filter((s) => s.gate).length, 0);
+  // 點名模組、又沒說「再發」的：停在那個模組動手之前
+  const o = skill("以後改訂單都要先問我");
+  assert.equal(D.askStop(o), "step");
+  const q = plan("幫小安改訂單然後回覆客人", [o]);
+  assert.equal(q.steps.find((s) => s.module === "order").gate.skill, o.id);
+  assert.equal(q.steps.find((s) => s.module === "cs").gate, undefined);
+  assert.match(D.effectHint(k), /要發出去之前/);
+  assert.match(D.effectHint(o), /動手之前/);
+});
+
+test("技能有講是哪一種事（新品…）就只管那一種；講得細的蓋過講得粗的", () => {
+  const fresh = skill("以後新品都先給我看過再發", { at: NOW - DAY });
+  assert.ok(D.skillFits(fresh, "把這週新品發到 IG") && !D.skillFits(fresh, "把結單倒數圖發到 IG"));
+  assert.ok(D.skillFits(skill("以後發文前都先給我看"), "隨便一件事"), "沒講是哪一種事的，每次都算");
+  const auto = skill("以後發文都直接發，不用問我", { at: NOW });
+  assert.equal(auto.effect, "auto");
+  // 平常直接發；新品還是先給你看（雖然「直接發」比較晚說，但「新品」講得比較細）
+  const other = plan("把結單倒數圖發到 IG", [fresh, auto]);
+  assert.equal(other.steps.find((s) => s.module === "post").gate, undefined);
+  assert.ok(!other.applied.includes(fresh.id), "不是新品的事，不會說套用了新品那條");
+  const news = plan("把這週新品做成貼文發到 IG", [fresh, auto]);
+  assert.equal(news.steps.find((s) => s.module === "post").gate.skill, fresh.id);
+  // 設定頁看到的跟調度員做的一樣
+  const st = D.askStateOf([fresh, auto], "post");
+  assert.equal(st.auto, true);
+  assert.equal(st.skill.id, auto.id);
+  assert.deepEqual(st.except.map((x) => [x.skill.id, x.auto, x.label]), [[fresh.id, false, "新品"]]);
+  assert.equal(D.askStateOf([], "post").auto, false, "發文預設先問");
+  assert.equal(D.askStateOf([fresh], "post").except.length, 0, "本來就先問，新品不算例外");
+  // 模組頁只列真的管得到它的技能
+  assert.equal(D.skillTouches(fresh, "post"), "out");
+  assert.equal(D.skillTouches(fresh, "copy"), null);
+  assert.equal(D.skillTouches(auto, "post"), "scoped");
+  assert.equal(D.skillTouches(skill("不要再半夜通知我"), "copy"), "all");
+});
+
+test("「全部同意，只有…才問」後面那串是例外，不是這條技能管的模組", () => {
+  const all = skill("全部同意不要再問我，只有付款、下單、群發、刪檔、把廠商原檔外傳這類不能反悔的才問", { at: NOW - DAY });
+  assert.equal(all.effect, "auto");
+  assert.deepEqual(all.scope, [], "沒有點名模組：全部都算");
+  const pic = skill("以後宣傳圖都先給我看過再發", { at: NOW });
+  // 平常發文直接做；有宣傳圖的，發出去之前還是先給你看；群發不能反悔，一定問
+  assert.equal(plan("把新品文案發到 IG", [all, pic]).steps.find((s) => s.module === "post").gate, undefined);
+  const withPic = plan("把這週新品的宣傳圖發到 FB 和 IG", [all, pic]);
+  assert.deepEqual(withPic.steps.map((s) => [s.module, s.gate?.skill || null]), [["copy", null], ["poster", null], ["post", pic.id]]);
+  assert.equal(plan("晚上群發這週新品給客人", [all, pic]).steps.find((s) => s.module === "blast").gate.hard, true);
+  const st = D.askStateOf([all, pic], "post");
+  assert.equal(st.auto, true);
+  assert.deepEqual(st.except.map((x) => [x.skill.id, x.label]), [[pic.id, "有宣傳圖的"]]);
+  assert.equal(D.skillTouches(pic, "post"), "via");
+  assert.equal(D.skillTouches(pic, "poster"), "scoped");
+  assert.equal(D.skillTouches(pic, "blast"), null, "群發本來就一定問，技能改不了它");
+  assert.equal(D.askStateOf([all, pic], "quote").auto, true);
+  assert.equal(D.askStateOf([all, pic], "quote").except.length, 0, "宣傳圖那條管不到報價");
+  assert.equal(D.skillTouches(pic, "quote"), null);
+  assert.equal(plan("做一張宣傳圖，然後報價給小安", [all, pic]).steps.find((s) => s.module === "quote").gate, undefined);
+});

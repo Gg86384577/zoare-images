@@ -11,7 +11,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flyTo, reduced } from "../core/motion.js";
 import { desk, clockNow, tree, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, toggleSkill, removeSkill, restoreSkill } from "../data/console.js";
-import { schedule, matchModules, detectSkill, nextRun } from "../data/dispatch.js";
+import { schedule, matchModules, detectSkill, nextRun, effectHint } from "../data/dispatch.js";
 import { viewOf, StateChip, LevelBadge, ModuleMono, follow, LEVEL, EFFECTS, getModule } from "./view.js";
 import { Stations } from "./treeview.js";
 import { Seg, EffectBadge, ScopeMonos, dayTime, openSkillEditor, pickModule } from "./modules.js";
@@ -521,8 +521,8 @@ export default function GiveScreen({ params }) {
       <dl class="cc-kv">
         <div><dt>什麼時候</dt><dd>${k.when}</dd></div>
         <div><dt>怎麼做</dt><dd>${k.then}</dd></div>
-        <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope)}</dd></div>
-        <div><dt>會改變</dt><dd><span class="row g2 wrap">${EffectBadge(k.effect)}<span class="t-caption t-2">${(EFFECTS[k.effect] || EFFECTS.note).hint}</span></span></dd></div>
+        <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope, 5, k.effect)}</dd></div>
+        <div><dt>會改變</dt><dd><span class="row g2 wrap">${EffectBadge(k.effect)}<span class="t-caption t-2">${effectHint(k)}</span></span></dd></div>
       </dl>
       <footer class="row g2">
         <button class="btn btn-ghost" type="button" @click=${() => openSkillEditor(k.id)}>${icon("edit")}編輯</button>

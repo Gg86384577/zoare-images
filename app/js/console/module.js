@@ -8,7 +8,7 @@ import { Screen, nav } from "../core/app.js";
 import { bump, countUp } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { desk, clockNow, plan, toggleModule } from "../data/console.js";
-import { getModule, LANES, EFFECTS } from "../data/dispatch.js";
+import { getModule, LANES, EFFECTS, skillTouches } from "../data/dispatch.js";
 import { ModuleMono, follow } from "./view.js";
 import { sure, paint, patchLive, largeTitle, clockAt, noUndoText, setText } from "./inbox.js";
 
@@ -156,11 +156,11 @@ export default function ModuleScreen({ params }) {
   }
 
   function drawSkills() {
-    const list = desk.get().skills.filter((k) => !k.scope?.length || k.scope.includes(id)).sort((a, b) => (b.scope?.length ? 1 : 0) - (a.scope?.length ? 1 : 0) || (b.at || 0) - (a.at || 0));
+    const list = desk.get().skills.filter((k) => skillTouches(k, id)).sort((a, b) => (b.scope?.includes(id) ? 1 : 0) - (a.scope?.includes(id) ? 1 : 0) || (b.at || 0) - (a.at || 0));
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.scope?.length])), () => (list.length
       ? html`<div class="card list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>
           <span class="col grow g1">
-            <span class="row g2"><span class="badge ${k.on === false ? "badge-mute" : "badge-action"}">${EFFECTS[k.effect]?.name || "備註"}</span><span class="t-micro t-2">${k.on === false ? "關著，不會套用" : k.scope?.length ? "專門管這個模組" : "所有模組都適用"}</span></span>
+            <span class="row g2"><span class="badge ${k.on === false ? "badge-mute" : "badge-action"}">${EFFECTS[k.effect]?.name || "備註"}</span><span class="t-micro t-2">${k.on === false ? "關著，不會套用" : { scoped: "專門管這個模組", out: "對外發出去的站都適用", all: "所有模組都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span></span>
             <span class="t-name clamp-1">${k.name}</span>
             <span class="t-caption t-2 clamp-2">你說：「${k.raw}」</span>
           </span>
