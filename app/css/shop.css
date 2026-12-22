@@ -13,7 +13,7 @@
 
 /* 頁點：看起來是小點，可以點的範圍高 44 */
 .pager { position: relative; z-index: 1; display: flex; justify-content: center; margin: calc(var(--s3) * -1) 0; }
-.pager button { width: var(--s7); height: var(--tap); display: grid; place-items: center; }
+.pager span { width: var(--s6); height: var(--s7); display: grid; place-items: center; }
 .pager i { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--hairline-strong); transition: width var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
 .pager .is-on i { width: 18px; background: var(--action); }
 

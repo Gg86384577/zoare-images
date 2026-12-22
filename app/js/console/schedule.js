@@ -520,7 +520,12 @@ function RecurView(ctx) {
       toast(e.currentTarget.checked ? `打開了，${r.cron}自動做` : "先關掉，時間到也不會做", { icon: e.currentTarget.checked ? "play" : "pause" });
     }}><i></i></label>
   </article>`;
-  const nextLine = (r) => (r.on ? `下一次 ${dayTime(r.next)}・${when(r.next)}` : "關掉了，時間到也不會做");
+  // 「還有多久」跟「幾點」寫出來一樣的時候（例如都是「明天 09:00」）只寫一次
+  const nextLine = (r) => {
+    if (!r.on) return "關掉了，時間到也不會做";
+    const at = dayTime(r.next), left = when(r.next);
+    return `下一次 ${at}${left && left !== at ? `・${left}` : ""}`;
+  };
 
   /** 最上面那張：下一個自動開工的是誰、還有多久 */
   function NextCard() {

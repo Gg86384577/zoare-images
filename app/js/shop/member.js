@@ -65,7 +65,7 @@ export default function Member() {
       ? html`光是價差就比月費多 <b class="num t-ok">${nt(save - fee)}</b>，VIP 划算。`
       : html`價差還比月費少 <b class="num">${nt(fee - save)}</b>。每月買滿約 <b class="num">${even} 件</b>，價差才會打平月費。`);
   }
-  const calcBox = html`<section class="card card-pad col g4">
+  const calcBox = html`<section class="card card-pad col g4 fs3-price">
     <div class="row between g3"><h2 class="t-title row g2">${icon("calc")}幫你算</h2><span class="t-micro t-2">每件平均省 ${nt(range.avg)}</span></div>
     <div class="field">
       <label for="mb-n">你每個月大概買幾件？</label>

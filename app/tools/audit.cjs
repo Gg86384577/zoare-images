@@ -182,19 +182,30 @@ async function measure({ shot, mode, vw, vh }) {
   // 6. 一個區塊最多三種字級
   for (const block of screen.querySelectorAll(".card, .card-glass, .pcard, .glass, .notice")) {
     if (!shown(block) || !inView(block.getBoundingClientRect())) continue;
-    const sizes = new Set();
+    const sizes = new Map();   // 字級 → 用這個字級的第一段字（方便找是哪一行）
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const el = walker.currentNode.parentElement;
-      if (!walker.currentNode.data.trim() || el.closest("svg") || el.closest(".card, .card-glass, .pcard, .glass, .notice") !== block) continue;
-      sizes.add(parseFloat(getComputedStyle(el).fontSize));
+      if (!walker.currentNode.data.trim() || el.closest("svg, .sr-only") || el.closest(".card, .card-glass, .pcard, .glass, .notice") !== block) continue;
+      if (!shown(el)) continue;
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if (!sizes.has(fs)) sizes.set(fs, walker.currentNode.data.trim().slice(0, 8) + "｜" + where(el).slice(0, 34));
     }
-    if (sizes.size > 3) out.sizes.push({ block: where(block), text: label(block), sizes: [...sizes].sort((a, b) => a - b) });
+    if (sizes.size > 3) { const ks = [...sizes.keys()].sort((a, b) => a - b); out.sizes.push({ block: where(block), text: ks.map((k) => `${k}「${sizes.get(k)}」`).join(" "), sizes: ks }); }
   }
   out.sizes = out.sizes.slice(0, 6);
 
   // 7. 破圖
   for (const im of screen.querySelectorAll("img")) if (im.complete && im.naturalWidth === 0) out.images.push(im.getAttribute("src"));
+
+  // 7b. 混色（mix-blend-mode）一定要關在自己的框裡：沒關的話，整個畫面的霧面玻璃都會糊不到底下的內容
+  out.blend = [];
+  for (const n of screen.querySelectorAll("*")) {
+    if (getComputedStyle(n).mixBlendMode === "normal") continue;
+    const box = n.parentElement;
+    if (!box || getComputedStyle(box).isolation !== "isolate") out.blend.push(where(n));
+  }
+  out.blend = [...new Set(out.blend)].slice(0, 4);
 
   // 8. 不能給客人看的字（調度台是老闆自己看的，不檢查）
   if (mode !== "console") {
@@ -242,7 +253,7 @@ async function measure({ shot, mode, vw, vh }) {
       }, { step, app });
       await pg.waitForTimeout(+(opt.wait || 1300));
       // 整個畫面由上往下一段一段量
-      const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], checked: 0 };
+      const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], blend: [], checked: 0 };
       const key = (x) => JSON.stringify(x);
       const total = await pg.evaluate(() => { const s = document.querySelector("#device .stack > .screen:last-child"); const sc = s?.scrollEl || s?.querySelector(".screen-scroll"); return sc ? sc.scrollHeight - sc.clientHeight : 0; });
       const stops = [0];
@@ -254,7 +265,7 @@ async function measure({ shot, mode, vw, vh }) {
         const buf = await pg.screenshot();
         if (opt.shots && opt.shots !== true) { fs.mkdirSync(opt.shots, { recursive: true }); fs.writeFileSync(path.join(opt.shots, `${mode}-${name}-${i}.png`), buf); }
         const r = await pg.evaluate(measure, { shot: buf.toString("base64"), mode, vw: W, vh: H });
-        for (const k of ["contrast", "tap", "overflow", "price", "sizes", "images", "words"]) for (const x of r[k]) if (!merged[k].some((y) => key(y) === key(x))) merged[k].push(x);
+        for (const k of ["contrast", "tap", "overflow", "price", "sizes", "images", "words", "blend"]) for (const x of r[k] || []) if (!merged[k].some((y) => key(y) === key(x))) merged[k].push(x);
         merged.primary = Math.max(merged.primary, r.primary);
         merged.checked += r.checked;
       }
@@ -278,6 +289,7 @@ async function measure({ shot, mode, vw, vh }) {
       for (const p of r.price) lines.push(`  商品卡「${p.card}」：「${p.other}」${p.otherSize}px 不比價格 ${p.priceSize}px 小`);
       for (const s of r.sizes) lines.push(`  字級 ${s.sizes.length} 種 ${s.sizes.join("/")}：${s.text} ${s.block}`);
       for (const i of r.images) lines.push(`  破圖：${i}`);
+      for (const m of r.blend || []) lines.push(`  混色沒有關在框裡（玻璃會糊不到）：${m}`);
       if (r.words.length) lines.push(`  不能給客人看的字：${r.words.join("、")}`);
     }
     for (const e of r.errors) lines.push(`  錯誤：${e.slice(0, 200)}`);

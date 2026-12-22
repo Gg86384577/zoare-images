@@ -268,3 +268,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sb-hero-orb, .sb-pass-glow, .sb-upsell::after, .sb-mini-bar i.is-now::after, .sb-wait > i, .sb-done.is-wait .ic { animation: none !important; }
 }
+
+/* 付款資料卡：標題跟要付的金額同一級（一張卡最多三種字級） */
+.sb-pay { --fs-title: var(--fs-price); }

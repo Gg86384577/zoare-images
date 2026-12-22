@@ -223,7 +223,7 @@ function Dashboard() {
     statusEl.replaceChildren(html`<i class="dot ${open ? "dot-ok is-live" : ""}"></i>`, open ? "營業中" : "休息中");
     toast(open ? "商城開門了，客人看得到商品" : "商城先休息，客人暫時看不到商品", { icon: open ? "check" : "pause" });
   };
-  const idCard = html`<div class="card-glass glass glass-float sl-idcard fx-rise">
+  const idCard = html`<div class="card-glass glass glass-float sl-idcard fx-rise fs3-kpi">
     <span class="sl-orb" aria-hidden="true"><i></i><i></i></span>
     <i class="sl-awning" aria-hidden="true"></i>
     <div class="row g4 top">
@@ -269,7 +269,7 @@ function Dashboard() {
     toast(`已加進購物車：${added} 款${skipped ? `（${skipped} 款要自己選款式）` : ""}`, { icon: "bag" });
     paintOrderBtn();
   };
-  const orderCard = roll.byItem.length ? html`<div class="card card-pad col g4 sl-order">
+  const orderCard = roll.byItem.length ? html`<div class="card card-pad col g4 sl-order fs3-flat">
     <div class="row between g3">
       <div class="col"><h3 class="t-title">要向 ZOARÉ 下的單</h3><span class="t-caption t-2">客人喊了 <b class="num">${roll.pieces}</b> 個，照訂購單位湊整</span></div>
       <div class="col sl-order-sum"><span class="t-h1 num">${roll.toOrder}</span><span class="t-micro t-2">要訂（個）</span></div>

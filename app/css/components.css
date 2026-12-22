@@ -211,6 +211,8 @@
   align-items: center;
   gap: var(--s1);
   height: var(--tap);
+  min-width: var(--tap);
+  justify-content: center;
   padding: 0 var(--s4);
   font-size: var(--fs-name);
   font-weight: 600;
@@ -304,7 +306,7 @@ span.chip { pointer-events: none; }
 
 /* ---------- 輸入 ---------- */
 .field { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
-.field > label, .field-label { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-1); font-weight: 700; }
+.field > label, .field-label { font-size: var(--fs-name); line-height: 1.4; color: var(--text-1); font-weight: 700; }
 .input, .select, .textarea {
   width: 100%;
   min-height: 48px;
@@ -431,6 +433,13 @@ span.chip { pointer-events: none; }
 
 /* ---------- 卡片 ---------- */
 .card { background: var(--surface-1); border-radius: var(--r-xl); box-shadow: var(--shadow-card); min-width: 0; }
+/* 一張卡片裡最多三種字級：卡片裡的小字一律 12、內文一律 14（卡片外面的段落照舊 13／15）。
+   做法是在卡片上把字級變數併起來，裡面用 .t-caption、.t-body、.btn 的地方就自動跟著走。 */
+.card, .card-glass, .pcard, .notice, .fs3 { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
+/* 卡片裡同時有大數字和標題時，再併一級（.fs3-kpi：標題跟著大數字走｜.fs3-flat：標題退成內文粗體） */
+.fs3-kpi { --fs-h1: var(--fs-heading); }
+.fs3-flat { --fs-title: var(--fs-name); }
+.fs3-price { --fs-title: var(--fs-price); --fs-heading: var(--fs-price); }
 .theme-dark .card { background: var(--glass-fill); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), var(--shadow-card); }
 .card-pad { padding: var(--s5); }
 .card-glass { border-radius: var(--r-xl); min-width: 0; }
@@ -471,6 +480,9 @@ button.list-row:active { background: var(--surface-2); }
 .pcard:active { transform: scale(.97); }
 .pcard-img { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r-lg); background: var(--tone, var(--tone-1)); overflow: hidden; }
 /* 商品圖多半是白底去背照：用 contain 不裁切，再用 multiply 讓白底融進後面的淡色底 */
+/* 商品圖用「正片疊底」融進粉彩底。一定要把混色關在圖框自己裡面（isolation），
+   不然整個畫面會被當成一張圖來混，導覽列、底部列的霧面玻璃就糊不到底下的內容。 */
+.pcard-img { isolation: isolate; }
 .pcard-img img { width: 100%; height: 100%; padding: 6%; object-fit: contain; mix-blend-mode: multiply; transition: transform var(--t-hero) var(--ease-out), opacity var(--t-base); }
 /* 穿搭照、情境照：滿版裁切 */
 .pcard-img.is-photo img { padding: 0; object-fit: cover; mix-blend-mode: normal; }
@@ -672,7 +684,7 @@ button.list-row:active { background: var(--surface-2); }
 .acc > :not(summary) { padding: 0 var(--s5) var(--s5); font-size: var(--fs-name); line-height: 1.6; color: var(--text-2); animation: fx-rise var(--t-base) var(--ease-out); }
 
 /* ---------- 名次（熱賣排行的 1、2、3…） ---------- */
-.rank { position: absolute; left: var(--s3); bottom: var(--s2); font-family: var(--num); font-size: var(--fs-display); font-weight: 800; line-height: 1; font-style: italic; color: var(--white); -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; text-shadow: 0 2px 8px rgba(18, 19, 28, .18); }
+.rank { position: absolute; left: var(--s2); bottom: var(--s2); min-width: 26px; height: 26px; padding: 0 var(--s2); border-radius: var(--r-pill); display: grid; place-items: center; font-family: var(--num); font-size: var(--fs-name); font-weight: 800; line-height: 1; color: var(--white); background: var(--ink); box-shadow: 0 0 0 2px var(--surface-1); }
 
 /* ---------- 吸頂列（捲動時黏在導覽列下面的篩選／說明列） ---------- */
 .sticky-bar { position: sticky; top: calc(var(--navbar-h) + var(--safe-t)); z-index: 6; }

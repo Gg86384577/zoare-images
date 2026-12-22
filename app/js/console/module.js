@@ -204,7 +204,7 @@ export default function ModuleScreen({ params }) {
     className: "mo",
     body: html`
       <header class="section cx-hero fx-rise">
-        <div class="card-glass glass glass-float mo-hero">
+        <div class="card-glass glass glass-float mo-hero fs3-kpi">
           <div class="row g4">
             ${ModuleMono(id, "mono-lg")}
             <div class="col grow g1">

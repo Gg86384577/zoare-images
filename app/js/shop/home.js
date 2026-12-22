@@ -433,7 +433,7 @@ function Women() {
           let img;
           return html`<button class="pcard-img is-photo is-tall press hm-look-${i}" type="button" aria-label=${p.name} @click=${() => openItem(p, img)}><img src=${p.img} alt="" ref=${(x) => { img = x; }} /></button>`;
         })}
-        <div class="hm-look-note glass glass-float">
+        <div class="hm-look-note glass glass-strong glass-float">
           <span class="t-over">這一季</span>
           <span class="t-title"><span class="num" data-count=${items.length}>${items.length}</span> 款新款</span>
           <span class="t-caption t-2"><span class="num">${priced.length}</span> 款有標價，VIP 另有 VIP 價</span>
@@ -458,13 +458,15 @@ export function Pager(scroller, { label = "內容" } = {}) {
   if (pages.length < 2) return null;
   let at = 0;
   const go = (i) => scroller.scrollTo({ left: pages[clamp(i, 0, pages.length - 1)].offsetLeft - pages[0].offsetLeft, behavior: reduced() ? "auto" : "smooth" });
-  const dots = html`<div class="pager" role="group" aria-label=${`${label}的頁點`}>
-    ${pages.map((_, i) => html`<button type="button" aria-label=${`第 ${i + 1} 張，共 ${pages.length} 張`} @click=${() => go(i)}><i></i></button>`)}
+  // 頁點只是告訴你現在在第幾張；換頁用滑的（鍵盤用左右鍵）
+  const dots = html`<div class="pager" role="img" aria-label=${`${label}：第 1 張，共 ${pages.length} 張`}>
+    ${pages.map(() => html`<span><i></i></span>`)}
   </div>`;
   const paintDots = () => {
     const x = scroller.scrollLeft + pages[0].offsetLeft;
     at = pages.reduce((best, p, i) => (Math.abs(p.offsetLeft - x) < Math.abs(pages[best].offsetLeft - x) ? i : best), 0);
-    [...dots.children].forEach((b, i) => { b.classList.toggle("is-on", i === at); b.setAttribute("aria-current", String(i === at)); });
+    [...dots.children].forEach((b, i) => b.classList.toggle("is-on", i === at));
+    dots.setAttribute("aria-label", `${label}：第 ${at + 1} 張，共 ${pages.length} 張`);
   };
   let raf = 0;
   scroller.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paintDots(); }); }, { passive: true });

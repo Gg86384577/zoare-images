@@ -229,7 +229,7 @@ export default function Cart({ params }) {
   /* ---------- 門檻大卡 ---------- */
   function Hero() {
     let was = null, ring, big, unit, head, sub, tag, more;
-    const card = html`<section class="card-glass glass glass-float sb-hero is-tint">
+    const card = html`<section class="card-glass glass glass-float sb-hero is-tint fs3-kpi">
       <span class="sb-hero-orb" aria-hidden="true"></span>
       <div class="row between g3"><span class="row g2" ref=${(n) => { tag = n; }}></span>
         <button class="btn btn-plain sb-hero-help" type="button" @click=${openRules}>怎麼算${icon("chev-r", "ic-sm")}</button></div>

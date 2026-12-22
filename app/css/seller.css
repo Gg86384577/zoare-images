@@ -241,6 +241,7 @@ button.sl-fpick { display: flex; align-items: center; gap: var(--s3); width: 100
 
 /* 開團圖示意：商品圖下面 15% 是白框，印著店名 */
 .sl-stamp { position: relative; width: 112px; aspect-ratio: 4 / 5; flex-shrink: 0; border-radius: var(--r-md); background: var(--tone, var(--tone-1)); overflow: hidden; box-shadow: inset 0 0 0 1px var(--hairline); }
+.sl-stamp { isolation: isolate; }   /* 混色關在圖框裡，玻璃才糊得到底下 */
 .sl-stamp img { width: 100%; height: 85%; padding: 8%; object-fit: contain; mix-blend-mode: multiply; }
 .sl-stamp.is-photo img { padding: 0; object-fit: cover; mix-blend-mode: normal; }
 .sl-stamp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 15%; min-height: 22px; display: grid; place-items: center; padding: 0 var(--s2); background: var(--surface-1); }
@@ -354,3 +355,53 @@ button.sl-fcard:active { transform: scale(.98); }
 .sl-po-lines li + li { box-shadow: inset 0 1px 0 var(--hairline); }
 .sl-po-lines .icon-btn { margin-right: calc(var(--s3) * -1); color: var(--text-2); }
 .sl-plus .chip .num { margin-left: 2px; font-size: var(--fs-micro); font-weight: 700; opacity: .7; }
+
+/* ================================================================ 預覽商城（客人看到的店面） */
+
+/* 上面那條「這是預覽」 */
+.sl-pvbar { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s3) var(--s4); border-radius: var(--r-xl); }
+.sl-pvbar .btn { flex-shrink: 0; min-height: var(--tap); }
+
+/* 店面：遮雨棚＋店名卡＋商品 */
+.sl-sf { position: relative; display: flex; flex-direction: column; border-radius: var(--r-2xl); overflow: hidden; }
+.sl-sf > .sl-awning { height: 30px; }
+.sl-sf-head { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4) var(--s5) var(--s5); }
+.sl-sf-head .badge .dot { width: 6px; height: 6px; margin-right: var(--s1); }
+.sl-sf-line { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s3) var(--s3) var(--s4); }
+.sl-sf-line .btn { flex-shrink: 0; min-height: var(--tap); }
+.sl-sf-id { user-select: all; -webkit-user-select: all; word-break: break-all; }
+.sl-sf-add { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--tap); padding: var(--s3) var(--s4); border-radius: var(--r-md); text-align: left; font-size: var(--fs-name); font-weight: 600; color: var(--action-text); box-shadow: inset 0 0 0 1px var(--hairline-strong); border: 0; background: var(--action-soft); }
+.sl-sf-add .ic { width: 18px; height: 18px; flex-shrink: 0; }
+.sl-sf-info { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding-top: var(--s4); box-shadow: inset 0 1px 0 var(--hairline); }
+.sl-sf-info .kv { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s3); align-items: baseline; }
+.sl-sf-info .kv > dd { margin: 0; text-align: left; color: var(--text-1); font-weight: 600; }
+.sl-sf-grid { padding: 0 var(--s4) var(--s4); gap: var(--s3); }
+.sl-sf-foot { display: flex; flex-direction: column; align-items: center; gap: var(--s1); padding: var(--s4) var(--s5) var(--s5); text-align: center; box-shadow: inset 0 1px 0 var(--hairline); }
+.sl-sf-foot .btn { min-height: var(--tap); }
+
+/* 店面裡的商品卡：下面多一顆 +1 */
+.sl-sfc { position: relative; background: var(--surface-2); box-shadow: none; }
+.sl-sfc .pcard-body { gap: var(--s1); flex: 1; }
+.sl-sfc-meta { min-height: calc(var(--fs-micro) * 1.4 * 2); }
+.sl-sfc-btn { min-height: var(--tap); margin-top: auto; }
+.pcard-img .badge.sl-sfc-n { left: auto; right: var(--s3); }
+/* 按下 +1：一個「+1」往上飄走 */
+.sl-plus1 { position: absolute; right: var(--s4); bottom: 52px; z-index: 2; font-size: var(--fs-title); font-weight: 800; color: var(--action-text); pointer-events: none; animation: sl-plus1 var(--t-hero) var(--ease-out) both; }
+@keyframes sl-plus1 { from { opacity: 0; transform: translateY(8px) scale(.8); } 30% { opacity: 1; transform: translateY(-6px) scale(1.15); } to { opacity: 0; transform: translateY(-44px) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sl-plus1 { animation: none; opacity: 0; } }
+
+/* ================================================================ 商城設定 */
+
+.ms-open { min-height: var(--tap); padding-top: var(--s4); box-shadow: inset 0 1px 0 var(--hairline); }
+.ms-pick { padding: var(--s3) 0; }
+.ms-pick.is-off .t-name, .ms-pick.is-off .sl-numstep { opacity: .45; }
+.ms-pick.is-off .sl-numstep { pointer-events: none; }
+.ms-plat { gap: var(--s4); }
+.ms-rules { margin: 0; padding: 0; list-style: none; }
+.ms-rules .ic { flex-shrink: 0; margin-top: 2px; color: var(--action-text); }
+.ms-reset { align-self: center; min-height: var(--tap); margin: 0 auto; color: var(--hot-ink); }
+.sl-set .section-head + .card, .sl-set .section-head + section { margin-top: 0; }
+.sl-set .card + .t-caption { margin-top: var(--s3); }
+
+/* 開店精靈的卡片：頭像字跟大按鈕、輸入框同一級（一張卡最多三種字級） */
+.sl-ob-card .mono-lg { font-size: var(--fs-title); }

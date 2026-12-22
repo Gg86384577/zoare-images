@@ -87,7 +87,7 @@ export default function Storefront() {
       </div>`;
 
   /* ---------- 店面 ---------- */
-  const shop = html`<div class="card sl-sf">
+  const shop = html`<div class="card sl-sf fs3-kpi fs3-flat">
     <span class="sl-awning" aria-hidden="true"></span>
     <header class="sl-sf-head">
       <div class="row g4">
