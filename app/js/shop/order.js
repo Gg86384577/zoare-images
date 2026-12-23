@@ -400,7 +400,8 @@ export default function Order({ params }) {
         <ul class="list sb-items">${order.lines.map((l) => html`<li>
           ${shownAs(l).img ? html`<span class="sb-item-pic">${Shot(shownAs(l))}</span>` : html`<span class="mono mono-lg">${l.fee ? "運" : "會"}</span>`}
           <span class="col g1"><span class="t-name clamp-2">${l.name}</span>
-            <span class="t-caption">${[l.variant, l.small ? "少量叫貨" : "", l.plan ? "" : `${nt(l.price)}\u00a0×\u00a0${l.qty}`].filter(Boolean).join("・")}</span></span>
+            ${l.variant || l.small ? html`<span class="t-caption">${[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・")}</span>` : null}
+            ${l.plan ? null : html`<span class="t-caption">${nt(l.price)} × ${l.qty}</span>`}</span>
           <b class="fat">${nt(l.sub)}</b></li>`)}</ul>
         <div class="sb-kvs">
           ${order.goods ? html`<div class="kv"><span>${kind.kind === "fee" ? "運費" : "商品"}</span><span>${nt(order.goods)}</span></div>` : null}

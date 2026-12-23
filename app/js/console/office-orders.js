@@ -49,7 +49,7 @@ export default function OrdersScreen({ params: p }) {
     chips.scrollLeft = left;
     if (!draw.once) { draw.once = true; const on = chips.querySelector(".is-on"); if (on) requestAnimationFrame(() => { chips.scrollLeft = on.offsetLeft - 14; }); }
     note.textContent = rows.length ? `${num(rows.length)} 筆，共 ${nt(sumOf(rows))}` : "";
-    syncList(list, rows.slice(0, shown), { key: (r) => r.o.id, sig: (r) => JSON.stringify([r.stage, r.o.total, r.o.qty, r.o.name, r.o.paid5, r.o.lines.map((l) => l.img || l.id)]), render: (r) => OrderPaper(r) });
+    syncList(list, rows.slice(0, shown), { key: (r) => r.o.id, sig: (r) => JSON.stringify([r.stage, r.o.total, r.o.qty, r.o.name, r.o.paid5, r.o.lines.map((l) => l.img || l.id)]), render: (r) => OrderPaper(r), wrap: () => html`<li></li>` });
     mount(foot, rows.length > shown ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => { shown += PAGE; draw(office.get().data); }}>再看 ${Math.min(PAGE, rows.length - shown)} 筆</button>`
       : rows.length ? null : html`<div class="empty"><p class="t-title">${p.q ? `找不到「${p.q}」` : "這裡沒有訂單"}</p><p class="t-name">${p.q ? "換客人的 LINE 名字、電話，或商品的一兩個字試試。" : isDemo ? "換一個標籤看看。" : "有新的單進來就會出現。"}</p></div>`);
   }

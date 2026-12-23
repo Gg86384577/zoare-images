@@ -64,8 +64,7 @@
 .of-find { display: flex; flex-direction: column; gap: 10px; }
 .of-screen .mast { padding-bottom: 12px; }
 .section.of-chips { padding: 5px var(--s6); }
-.of-dot { box-shadow: inset 0 0 0 1px var(--ink); }
-.of-dot.pg-paper { background: var(--paper); }
+.of-dot { background: var(--page); box-shadow: inset 0 0 0 1px var(--ink); }      /* 跟那一種訂單的紙同一個顏色 */
 .of-note { min-height: 20px; padding: 6px var(--s6) 12px; }
 .of-list { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 0 10px; }
 .of-foot { padding: 16px 10px 0; }
@@ -80,7 +79,7 @@
 .of-o-top .t-heading { min-width: 0; line-height: 1.1; }
 .of-o-top .pr { flex: none; }
 .of-o .of-pics { padding-top: 6px; }
-.of-o-act { position: absolute; right: 28px; bottom: 18px; background: var(--paper); }
+.of-o-act { position: absolute; right: 28px; bottom: 18px; color: var(--text-1); }      /* 疊在白紙上、但不在白紙裡面：要自己帶 pg-paper，深色主題的字才不會變白 */
 .of-o.is-quick .t-caption:last-child { display: flex; align-items: center; min-height: 50px; padding: 6px 96px 0 0; }      /* 沒有商品圖的：字旁邊留位置給「收到了」 */
 
 /* ---------- 一張訂單、一家廠商 ---------- */

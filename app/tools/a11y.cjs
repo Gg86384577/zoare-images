@@ -3,9 +3,9 @@
 // 唸出來的名字跟畫面上的字對不起來（例如商品卡只唸品名、漏掉價格）、可以點的東西包在圖裡。
 //
 // 用法（先把 app 用任何靜態伺服器跑在 8787；要先裝 axe-core：npm i axe-core）：
-//   node app/tools/a11y.cjs                 三個區塊全部掃
-//   node app/tools/a11y.cjs --all=shop      只掃客人版（seller＝我的商城、console＝調度台）
-//   其他：--port=8787
+//   node app/tools/a11y.cjs                 四個區塊全部掃
+//   node app/tools/a11y.cjs --all=shop      只掃客人版（seller＝我的商城、console＝調度台、office＝調度台裡的後台）
+//   其他：--port=8787；--part=2/3（分成三份只跑第二份，同時開三個比較快。前後有關係的 seller 不要拆）
 // 對比不在這裡量（玻璃和漸層它算不準），對比用 tools/audit.cjs 從截圖量。
 const { chromium } = require("playwright");
 const fs = require("fs");
@@ -23,6 +23,7 @@ const OFF = { "color-contrast": { enabled: false }, region: { enabled: false }, 
 
 // 要點了才會出現的畫面：打開之後再做幾個動作，也掃一次。keep＝接著上一個畫面做，不重開
 const TOP = "#device .stack > .screen:last-child ";
+const one = (stage, plat) => `({ id: O.rowsOf(O.office.get().data).find((r) => r.stage === '${stage}'${plat ? ` && r.o.plat === '${plat}'` : ""}).o.id })`;   // 後台裡走到這一步的一張單
 const MORE = {
   shop: [
     { name: "browse-挑大小", tab: "browse", js: "S.setLine('jp')", act: [["click", TOP + ".bw-size"]] },
@@ -47,27 +48,40 @@ const MORE = {
     { name: "modules-改技能", keep: true, act: [["click", TOP + ".cc-sk-main"]] },
     { name: "module-換人", route: "module", params: "({ id: 'copy' })", act: [["click", TOP + ".mo-who .btn"]] },
   ],
+  office: [
+    { name: "order-收到了", route: "order", params: one("check"), act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { name: "order-寄出", route: "order", params: one("ship"), act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { name: "order-填運費", route: "order", params: one("coming", "daigou"), act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { name: "pool-叫好了", route: "pool", params: "({ m: O.office.get().data.pools.list.find((p) => p.ready).m })", act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { name: "people-一位客人", route: "people", act: [["click", TOP + ".list-row"]] },
+  ],
 };
 
 (async () => {
-  const groups = opt.all && opt.all !== true ? [opt.all] : ["shop", "seller", "console"];
+  const groups = opt.all && opt.all !== true ? [opt.all] : ["shop", "seller", "console", "office"];
   const b = await chromium.launch();
   const found = new Map();   // 同一種問題＋同一個元素只列一次
+  const [nth, parts] = String(opt.part || "1/1").split("/").map(Number), broken = [];
   let screens = 0;
   for (const group of groups) {
     if (!ROUTES[group]) { console.error("沒有這一組：" + group); process.exit(2); }
     const app = APP_OF[group];
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: "zh-TW", timezoneId: "Asia/Taipei", hasTouch: true, isMobile: true });
     const pg = await ctx.newPage();
+    pg.setDefaultTimeout(8000);
     await pg.goto(`http://localhost:${PORT}/${PAGE_OF[app]}`, { waitUntil: "load" });
     await pg.waitForTimeout(1500);
     await pg.evaluate(AXE);
-    for (const step of [...ROUTES[group], ...(MORE[group] || [])]) {
+    const all = [...ROUTES[group], ...(MORE[group] || [])];
+    for (const step of all.filter((_, i) => Math.floor((i * parts) / all.length) === nth - 1)) {
       const name = `${group}/${step.name || step.route || step.tab}`;
+      try {
       if (!step.keep) for (let i = 0; i < 3 && (await pg.locator(".sheet").count()); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(450); }   // 上一個打開的面板先關掉
       if (!step.keep) await pg.evaluate(async ({ step, app }) => {
         const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
-        const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
+        const O = app === "console" ? await import("/js/data/office.js") : null;
+        if (O && !O.office.get().data) await O.refresh();
+        const run = (code) => new Function("C", "S", "M", "K", "Z", "O", `return (async () => { ${code} })()`)(C, S, M, K, Z, O);
         const { nav } = window.__zoare;
         K.setPlaying(false); S.stopDemo();
         if (step.js) await run(step.js);
@@ -94,6 +108,7 @@ const MORE = {
         if (!found.has(k)) found.set(k, { ...v, ...n, screens: new Set() });
         found.get(k).screens.add(name);
       }
+      } catch (e) { broken.push(`${name}：${String(e.message || e).split("\n").slice(0, 3).join(" ")}`); }
     }
     await ctx.close();
   }
@@ -105,6 +120,8 @@ const MORE = {
     console.log(`✗ ${id}（${list[0].impact}）${list[0].help}：${list.length} 種元素`);
     for (const r of list) console.log(`  [${[...r.screens].slice(0, 3).join("、")}${r.screens.size > 3 ? "…" : ""}] ${r.html}\n      ${r.why}`);
   }
-  console.log(found.size ? `\n掃了 ${screens} 個畫面，共 ${found.size} 個地方要看` : `掃了 ${screens} 個畫面，全部通過`);
-  process.exit(found.size ? 1 : 0);
+  for (const x of broken) console.log(`✗ 打不開 ${x}`);
+  const bad = found.size + broken.length;
+  console.log(bad ? `\n掃了 ${screens} 個畫面，共 ${bad} 個地方要看` : `掃了 ${screens} 個畫面，全部通過`);
+  process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error("掃描失敗：" + e.message); process.exit(1); });

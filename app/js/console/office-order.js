@@ -66,7 +66,7 @@ function Steps(o) {
     const pct = pctOf(g), code = codeIn(g.s), row = html`<span class="col grow"><b class="t-name">${g.m}</b><span>${{ wait: `付款後開始湊，現在 ${pct}%`, pool: isDirect(g) ? "現貨，付款就調" : pct >= 100 ? "湊滿了，等你叫貨" : `湊單中 ${pct}%`, po: `叫貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, arr: `到貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, sh: `寄出了${dateIn(g.s) && `，${dateIn(g.s)}`}${code && `　${code}`}`, x: "取消了", defer: "這一批不等，下一批再寄" }[g.k] || g.s}</span>
       ${["wait", "pool"].includes(g.k) && !isDirect(g) ? html`<span class="progress"><i style=${`--v:${pct}`}></i></span>` : null}</span>`;
     return can && (["arr", "po"].includes(g.k) || isDirect(g) && g.k === "pool")      // 還在湊的，貨都還沒叫，不放「先寄」
-      ? html`<button class="of-step" type="button" aria-label=${`${g.m}，先寄這一家`} @click=${() => askShip(o, g.m)}>${row}<span class="of-step-go">先寄</span></button>`
+      ? html`<button class="of-step" type="button" @click=${() => askShip(o, g.m)}>${row}<span class="of-step-go">先寄</span></button>`
       : html`<div class="of-step ${g.k === "sh" ? "is-done" : ""}">${row}${g.k === "sh" ? icon("check") : null}</div>`;
   })}</div>`;
 }
@@ -77,7 +77,7 @@ function Lines(o) {
   return html`<div class="list is-plain of-lines">${o.lines.map((l, i) => {
     const inside = html`${l.img || l.id ? Pic(l) : html`<span class="thumb of-nopic">${icon(o.memOnly ? "crown" : "box")}</span>`}
       <span class="col grow"><b class="t-name clamp-2">${l.n}</b><span>${nt(l.price)} × ${num(l.q)}${l.sh ? "　寄了" : ""}</span></span><b class="t-name nowrap">${nt(l.sub)}</b>`;
-    return can && !l.sh ? html`<button class="list-row" type="button" aria-label=${`${l.n}，${l.q} 件，改數量`} @click=${() => askQty(o, i)}>${inside}</button>` : html`<div class="list-row">${inside}</div>`;
+    return can && !l.sh ? html`<button class="list-row" type="button" @click=${() => askQty(o, i)}>${inside}<span class="sr-only">，改數量</span></button>` : html`<div class="list-row">${inside}</div>`;
   })}</div>`;
 }
 

@@ -36,12 +36,12 @@ function Tiles(d) {
   const rows = rowsOf(d), n = (...s) => rows.filter((r) => s.includes(r.stage)).length;
   const open = rows.filter((r) => ["me", "them"].includes(STAGES[r.stage].who)).length;
   return html`<div class="of-tiles fx-stagger">${[
-    ["orders", "訂單", "receipt", open, `還沒完成的訂單 ${open} 筆`],
-    ["pools", "叫貨", "layers", (d.pools?.list || []).length, `正在湊單的廠商 ${(d.pools?.list || []).length} 家`],
-    ["ship", "寄貨", "truck", n("ship", "direct"), `可以寄的 ${n("ship", "direct")} 筆`],
-    ["people", "客人", "users", (d.customers || []).length, `客人 ${(d.customers || []).length} 位`],
-  ].map(([route, label, ic, count, say]) => html`<button class="of-tile pg-paper" type="button" aria-label=${`${label}：${say}`} @click=${() => nav.push(route)}>
-    <b class="fat">${num(count)}</b>${icon(ic)}<span>${label}</span></button>`)}</div>`;
+    ["orders", "訂單", "receipt", open, "還沒完成的"],
+    ["pools", "叫貨", "layers", (d.pools?.list || []).length, "正在湊單的廠商"],
+    ["ship", "寄貨", "truck", n("ship", "direct"), "可以寄的"],
+    ["people", "客人", "users", (d.customers || []).length, ""],
+  ].map(([route, label, ic, count, say]) => html`<button class="of-tile pg-paper" type="button" @click=${() => nav.push(route)}>
+    <b class="fat">${num(count)}</b>${icon(ic)}<span>${label}${say ? html`<span class="sr-only">，${say}</span>` : null}</span></button>`)}</div>`;
 }
 
 /** 其他等你做的：一種一條滿版的顏色 */

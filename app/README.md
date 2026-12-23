@@ -27,7 +27,7 @@ python3 app/tools/fonts.py <原始字型的資料夾>   # 改了很多文字之�
 ### 畫面檢查工具（用量的，不用猜的）
 
 ```
-node app/tools/audit.cjs --all=shop            # 客人版每個畫面走一遍；也有 --all=seller、--all=console
+node app/tools/audit.cjs --all=shop            # 客人版每個畫面走一遍；也有 --all=seller、--all=console、--all=office（後台）
 node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
 node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740 --shots=存截圖的資料夾
 ```

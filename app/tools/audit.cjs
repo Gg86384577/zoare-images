@@ -6,6 +6,7 @@
 //   node app/tools/audit.cjs --all=shop            客人版每個畫面走一遍
 //   node app/tools/audit.cjs --all=seller          我的商城
 //   node app/tools/audit.cjs --all=console         調度台
+//   node app/tools/audit.cjs --all=office          調度台裡的後台（訂單、叫貨、寄貨…）
 //   node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
 //   node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740
 //   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787 --accent=mint|honey|c:95:vivid…（換一個顏色再量；調度台量的是調度台的顏色）
@@ -44,7 +45,10 @@ const ROUTES = {
     { route: "orders" },
     { route: "order", params: "({ id: S.listOrders({ status: '已到貨' })[0].id })" },
     { route: "order", params: "({ id: S.listOrders({ status: '已付款' })[0].id })", name: "order-湊單中" },
-    { tab: "me" }, { route: "member" },
+    { route: "checkout", params: "({ line: 'daigou' })", js: "S.cartAdd('d01', 1, { variant: C.getItem('d01').dg.variants[0].id, mode: 'buy' })", name: "checkout-代購" },
+    { route: "order", params: "({ id: S.listOrders({ status: '已到貨' }).find((o) => o.line === 'daigou').id })", name: "order-補運費" },
+    { route: "order", params: "({ id: S.listOrders({ line: 'women' })[0].id })", name: "order-女裝" },
+    { tab: "me" }, { route: "member" }, { route: "login" },
   ],
   seller: [
     { tab: "mall", name: "mall-還沒開店", js: "M.resetSeller()" },
@@ -64,9 +68,17 @@ const ROUTES = {
     { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
     { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
   ],
+  // 後台：每一種訂單各開一張（不同的單要按的不一樣）
+  office: [
+    { tab: "office" }, { route: "orders" }, { route: "orders", params: "({ stage: 'pool' })", name: "orders-湊單中" },
+    ...["check", "unpaid", "pool", "coming", "ship", "hold", "direct", "mem", "done", "off"].map((s) => ({ route: "order", params: `({ id: O.rowsOf(O.office.get().data).find((r) => r.stage === '${s}').o.id })`, name: `order-${s}` })),
+    ...["check", "buy", "pack", "coming", "fee", "refund"].map((s) => ({ route: "order", params: `({ id: O.rowsOf(O.office.get().data).find((r) => r.stage === '${s}' && r.o.plat === 'daigou').o.id })`, name: `order-代購-${s}` })),
+    { route: "pools" }, { route: "pool", params: "({ m: O.office.get().data.pools.list.find((p) => p.ready).m })", name: "pool-湊滿了" }, { route: "pool", params: "({ m: O.office.get().data.pools.list.find((p) => !p.ready).m })", name: "pool-還在湊" },
+    { route: "ship" }, { route: "people" }, { route: "sales" }, { route: "payset" },
+  ],
 };
 // 兩個 app 各有自己的網頁：客人的商城（逛街＋我的商城）、老闆的調度台
-const APP_OF = { shop: "shop", seller: "shop", console: "console" };
+const APP_OF = { shop: "shop", seller: "shop", console: "console", office: "console" };
 const PAGE_OF = { shop: "index.html", console: "desk.html" };
 
 /* ------------------------------------------------------------------ 在畫面裡跑的量測 */
@@ -282,8 +294,9 @@ async function main() {
 
   const group = opt.all && opt.all !== true ? opt.all : null;
   const app = group ? APP_OF[group] : opt.app || "shop";
-  const mode = group || (app === "console" ? "console" : /^(mall|library|formulas|formula|listing|storefront|plusone|mallset|ownitem|decorate)$/.test(opt.route || opt.tab || "") ? "seller" : "shop");
-  const list = group ? ROUTES[group] : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
+  const mode = app === "console" ? "console" : group || (/^(mall|library|formulas|formula|listing|storefront|plusone|mallset|ownitem|decorate)$/.test(opt.route || opt.tab || "") ? "seller" : "shop");
+  const [nth, parts] = String(opt.part || "1/1").split("/").map(Number);      // --part=2/3：分成三份只跑第二份（同時開三個比較快）
+  const list = group ? ROUTES[group].filter((_, i, a) => Math.floor((i * parts) / a.length) === nth - 1) : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
   if (!list) { console.error("沒有這一組：" + group); process.exit(2); }
 
   await pg.goto(`http://localhost:${PORT}/${PAGE_OF[app]}`, { waitUntil: "load" });
@@ -296,7 +309,9 @@ async function main() {
       await pg.evaluate(async ({ step, app, accent }) => {
         const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
         if (accent) (await import("/js/data/prefs.js")).setColor(app === "console" ? "console" : "shop", accent);   // --accent=代號：換一個顏色再量
-        const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
+        const O = app === "console" ? await import("/js/data/office.js") : null;
+        if (O && !O.office.get().data) await O.refresh();
+        const run = (code) => new Function("C", "S", "M", "K", "Z", "O", `return (async () => { ${code} })()`)(C, S, M, K, Z, O);
         const { nav } = window.__zoare;
         K.setPlaying(false); S.stopDemo();          // 量的時候示範時間先停，不然截圖和量測之間畫面會變
         if (step.js) await run(step.js);
