@@ -4,6 +4,7 @@
 //   正式：useSource(…) 接上伺服器（js/live/），時間本來就是真的；有 2 萬多款，所以查過的順序、搜尋用的字都記著，不重算。
 
 import { bandOf } from "./size.js";
+import { createStore } from "../core/store.js";
 
 const DAY = 86400000;
 const HOUR = 3600000;
@@ -20,7 +21,17 @@ let loadedAt = 0;        // 什麼時候載入的（正式版放太久會重新�
 let source = () => fetch("data/catalog.json").then((r) => { if (!r.ok) throw new Error("商品資料載入失敗"); return r.json(); });
 
 /** 換資料來源（正式版用）：fn() 要回傳整份商品資料 */
-export const useSource = (fn) => { source = fn; };
+export const useSource = (fn) => { source = fn; demo = false; };
+
+/** 示範的時間從第一次打開算起，重新整理不會從頭倒數；過了四個半小時（最快結單的快到了）才換新的一輪 */
+let demo = true;
+const round = createStore("round", { at: 0 });
+function demoStart(now = Date.now()) {
+  const { at } = round.get();
+  if (at <= now && now - at < 4.5 * HOUR) return at;
+  round.set({ at: now });
+  return now;
+}
 
 /** 時間 → 「1 月下旬」（預購的出貨時間用） */
 export function monthPart(t) {
@@ -54,7 +65,7 @@ export async function loadCatalog(data, now) {
   if (data) return install(data, now);
   if (cat) return cat;
   if (!loading) {
-    loading = source().then((d) => install(d)).catch((err) => { loading = null; throw err; });
+    loading = source().then((d) => install(d, demo ? demoStart() : undefined)).catch((err) => { loading = null; throw err; });
   }
   return loading;
 }

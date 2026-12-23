@@ -168,3 +168,21 @@ test("示範商品的尺寸：有尺寸的都讀得出來、寫給客人看的�
     for (const line of Z.sizeLines(it)) assert.match(line, /^.+：.+ \d+(\.\d)? 公分$/, `${it.id}：${line}`);
   }
 });
+
+test("示範的倒數：重新整理接著倒數，不會從頭開始；過了四個半小時才換新的一輪", async () => {
+  const box = new Map(), was = [globalThis.localStorage, globalThis.fetch];
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: (k) => box.delete(k), get length() { return box.size; }, key: (i) => [...box.keys()][i] ?? null } });
+  globalThis.fetch = async () => ({ ok: true, json: async () => structuredClone(RAW) });
+  try {
+    const open = async (n) => { const C = await import(`../js/data/catalog.js?again=${n}`); await C.loadCatalog(); return C.closingSoon(1)[0].deadline; };      // 每次都是重新打開
+    const first = await open(1);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(await open(2), first, "重新整理以後，結單時間要一樣");
+    const key = [...box.keys()].find((k) => /round/.test(k)), kept = JSON.parse(box.get(key)), back = JSON.stringify(kept).replace(String(first - 5 * 3600e3), String(first - 10 * 3600e3));
+    box.set(key, back);                                                                       // 假裝是五個小時前打開的
+    assert.ok(await open(3) > first, "放太久要換新的一輪，不能都結單了");
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: was[0] });
+    globalThis.fetch = was[1];
+  }
+});
