@@ -8,7 +8,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, countUp, flip } from "../core/motion.js";
 import { desk, clockNow, getSkill, inbox, moduleLoad, toggleModule, toggleSkill, editSkill, removeSkill, restoreSkill } from "../data/console.js";
-import { MODULES, DAY } from "../data/dispatch.js";
+import { MODULES, DAY, effectName } from "../data/dispatch.js";
 import { ModuleMono, follow, EFFECTS, LANES, getModule } from "./view.js";
 
 // 記住上次看的是哪一邊（換分頁回來還在）
@@ -205,7 +205,7 @@ function SkillCard(k) {
       <span class="col grow g2">
         <span class="t-name t-strong clamp-2 cc-sk-name">${k.name}</span>
         <span class="t-caption t-2 clamp-2">${k.when}${icon("arrow-r", "ic-xs cc-arrow")}${k.then}</span>
-        <span class="row g3 wrap">${EffectBadge(k.effect)}${ScopeMonos(k.scope, 3, k.effect)}<span class="t-caption t-2">用過 <b class="num">${k.uses || 0}</b> 次</span></span>
+        <span class="row g3 wrap">${EffectBadge(k.effect, effectName(k))}${ScopeMonos(k.scope, 3, k.effect)}<span class="t-caption t-2">用過 <b class="num">${k.uses || 0}</b> 次</span></span>
       </span>
     </button>
     <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => {
@@ -346,9 +346,9 @@ export const EFFECT_UI = {
   prefer: { icon: "wand", badge: "badge-action", tone: "action" },
   note: { icon: "book", badge: "badge-mute", tone: "mute" },
 };
-export function EffectBadge(effect) {
+export function EffectBadge(effect, name) {
   const ui = EFFECT_UI[effect] || EFFECT_UI.note;
-  return html`<span class="badge ${ui.badge}">${icon(ui.icon)}${(EFFECTS[effect] || EFFECTS.note).name}</span>`;
+  return html`<span class="badge ${ui.badge}">${icon(ui.icon)}${name || (EFFECTS[effect] || EFFECTS.note).name}</span>`;
 }
 
 /** 這條技能管到哪些模組：一排代表字；沒指定就是全部 */

@@ -7,7 +7,7 @@ import { Screen, nav, openApp } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, syncClock } from "../data/console.js";
-import { MODULES, getModule, askStateOf } from "../data/dispatch.js";
+import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
 import { ModuleMono, clockText, follow } from "./view.js";
 import { sure, paint, largeTitle, clockAt, setText } from "./inbox.js";
 import { syncBadges } from "./boot.js";
@@ -31,11 +31,9 @@ const ALWAYS = [
   { ico: "trash", text: "刪除檔案", note: "刪掉就救不回來" },
   { ico: "folder", text: "把廠商原檔傳出去", note: "檔案傳出去就收不回來" },
 ];
-/** 預設先問、但可以用一句話改掉的事 */
-const SOFT = [
-  { module: "post", ico: "send", text: "發文", auto: "以後發文都直接發，不用問我", ask: "以後發文都先給我看過再發" },
-  { module: "quote", ico: "tag", text: "把報價傳給客人", auto: "以後報價算好就直接傳給客人", ask: "以後報價都先給我看過再傳" },
-];
+/** 預設先問、但可以用一句話改掉的事。按鈕幫你填的那句話放在 data/dispatch.js（SOFT_ASKS），測試會檢查每一句調度員都聽得懂 */
+const SOFT_ICO = { post: "send", quote: "tag" };
+const SOFT = SOFT_ASKS.map((g) => ({ ...g, ico: SOFT_ICO[g.module] || "check" }));
 
 /** 這個模組現在是「先問你」還是「直接做」，是哪一條技能決定的（跟調度員套用技能用同一套規則） */
 const askState = (moduleId) => askStateOf(desk.get().skills, moduleId);
@@ -164,7 +162,7 @@ export default function ConsoleSettingsScreen() {
             <i class="cs-day-now" ref=${(x) => { dayNow = x; }}></i>
           </div>
           <div class="cs-scale t-caption t-2 num" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
-          <p class="t-caption t-2">其他時間是<b class="t-strong">安靜時段</b>：寄件、發文、群發都不會送出去，會排到下一個可以發的時間。半夜收到訊息會吵到客人，也容易被當成廣告。</p>
+          <p class="t-caption t-2">其他時間是<b class="t-strong">安靜時段</b>：寄件、發文、群發、到貨通知都不會送出去，會排到下一個可以發的時間。半夜收到訊息會吵到客人，也容易被當成廣告。</p>
           <div class="row g3">
             <span class="t-caption t-2">照這個時段的模組</span>
             <span class="cx-monos" role="img" aria-label=${MODULES.filter((m) => m.out).map((m) => m.name).join("、")}>${MODULES.filter((m) => m.out).map((m) => ModuleMono(m.id, "mono-sm"))}</span>

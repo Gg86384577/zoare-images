@@ -10,8 +10,8 @@ import { bump, countUp, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
 import { badgeOf, leadText } from "../data/rules.js";
-import { desk, clockNow, inbox, plan, getSkill, approve, reject, retry } from "../data/console.js";
-import { getModule } from "../data/dispatch.js";
+import { desk, clockNow, inbox, plan, getSkill, approve, reject, redoStep, retry } from "../data/console.js";
+import { getModule, earliestStart } from "../data/dispatch.js";
 import { viewOf, LevelBadge, ModuleMono, clockText, when, follow } from "./view.js";
 
 const MIN = 60000;
@@ -172,6 +172,7 @@ export function afterOf({ task, step }, now = clockNow(), p = plan()) {
   let why = "";
   if (!soon) {
     if (step.notBefore && step.notBefore > now) why = "照指定的時間做，時間到才動。";
+    else if (step.avoid?.length && earliestStart(step, now) > now) why = "你說這個時段不做，時段過了才動。";
     else if (mod?.out && !inWindow(now)) why = `現在是安靜時段，${hm(start)} 才會對外發送。`;
     else why = `「${mod?.name || "模組"}」前面還有事在排隊。`;
   }
@@ -351,8 +352,9 @@ const REASONS = {
 /** 退回重做：問原因（可以點常用的，也可以自己寫） */
 export function sendBack(item) {
   const { task, step } = item;
-  const i = task.steps.findIndex((x) => x.id === step.id);
-  const prev = i > 0 ? getModule(task.steps[i - 1].module) : null;
+  // 會請哪一站重做：前面還在準備的那一站；已經送出去的（群發發了、單下了）不會再做一次
+  const back = redoStep(task, step.id);
+  const prev = back ? getModule(back.module) : null;
   const fid = uid("why");
   let input;
   const s = openSheet({

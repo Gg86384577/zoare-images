@@ -9,7 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { bump, countUp, flyTo, glint, reduced } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, toggleSkill } from "../data/console.js";
-import { EFFECTS } from "../data/dispatch.js";
+import { effectName } from "../data/dispatch.js";
 import { Stations } from "./treeview.js";
 import { viewsOf, LevelBadge, ModuleMono, clockText, when, follow, TASK_STATE } from "./view.js";
 import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, clockAt, setText } from "./inbox.js";
@@ -232,7 +232,7 @@ export default function OverviewScreen() {
               <span class="col grow">
                 <span class="t-name clamp-1">${k.name}</span>
                 <span class="t-caption t-2 clamp-1">你說：「${k.raw}」</span>
-                <span class="row g2 ov-skill-meta"><span class="badge badge-action">${EFFECTS[k.effect]?.name || "備註"}</span><span class="t-micro t-2 clamp-1">${learnedText(k.at, now)}・用過 ${k.uses || 0} 次</span></span>
+                <span class="row g2 ov-skill-meta"><span class="badge badge-action">${effectName(k)}</span><span class="t-micro t-2 clamp-1">${learnedText(k.at, now)}・用過 ${k.uses || 0} 次</span></span>
               </span>
             </button>
             <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`技能「${k.name}」`} @change=${(e) => {
