@@ -474,9 +474,9 @@ test("「先給我看過再回」點名客服：回覆之前會停下來；畫�
   // 回覆後面還有報價要傳：兩站都會先問（回覆本身就是送到客人那邊）
   const k = skill("以後回覆客人都先給我看過再回");
   assert.deepEqual(gates(plan("回覆小安問多少錢", [k])), [["cs", "ask"], ["quote", "ask"]]);
-  // 點名的模組在這件事裡沒有要發出去的站：停在點名的那一站
+  // 點名的模組只是在準備（做圖）、這件事沒有要發出去：直接做好放著，不會停下來問
   const pic = skill("以後宣傳圖都先給我看過再發");
-  assert.equal(plan("做一張結單倒數圖", [pic]).steps[0].gate.skill, pic.id);
+  assert.equal(plan("做一張結單倒數圖", [pic]).steps[0].gate, undefined);
   assert.deepEqual(gates(plan("把這週的宣傳圖發到 IG", [pic])), [["copy", null], ["poster", null], ["post", "ask"]], "有要發出去的，還是只停在發文之前");
   // 沒點名模組的照舊：沒有要發出去的事，不會多一道同意
   assert.equal(plan("幫這週新品寫文案", [skill("以後新品都先給我看過再發")]).steps.filter((s) => s.gate).length, 0);
@@ -544,9 +544,11 @@ test("設定頁（askStateOf）跟調度員（planTask）用同一段套技能�
     assert.equal(postGate("把這週新品文案發到 IG", [all, b1, b2]), true);
     assert.deepEqual(say(D.askStateOf([all, b1, b2], "post")), [true, []], "不會再說「新品還是先問你」");
   }
+  // 把設定頁那句照字面讀：這件事同時是好幾種（新品、有宣傳圖的），先看講得最細的那一條（有宣傳圖的新品），再看單獨講的
+  const reads = (st, is) => (st.except.find((e) => e.mix && is.every((x) => e.label.includes(x))) || st.except.find((e) => !e.mix && is.includes(e.label)) || st).auto;
   // 每一種組合都對一次：設定頁說的「平常」「新品」「有宣傳圖的」，跟真的排出來的一樣
   const pool = ["全部同意不要再問我", "以後發文都直接發，不用問我", "以後發文都先給我看過再發", "以後新品都先給我看過再發", "以後新品都直接發不用問我", "以後宣傳圖都先給我看過再發", "以後報價都先給我看過再傳",
-    "全部同意不要再問我，只有新品才問", "以後報價算好就直接傳給客人"];
+    "全部同意不要再問我，只有新品才問", "以後報價算好就直接傳給客人", "以後新品的宣傳圖都先給我看過再發", "以後發文都直接發，只有新品才問"];
   let checked = 0;
   for (let a = 0; a < pool.length; a++) for (let b = 0; b < pool.length; b++) for (let c = 0; c < pool.length; c++) {
     if (a === b || b === c || a === c) continue;
@@ -558,8 +560,12 @@ test("設定頁（askStateOf）跟調度員（planTask）用同一段套技能�
       const names = [a, b, c].map((i) => pool[i]).join("｜");
       assert.equal(st.auto, real(plain), `平常的${mod}：${names}`);
       assert.equal(told("新品"), real(fresh), `新品的${mod}：${names}`);
-      if (withPic) assert.equal(told("有宣傳圖的"), real(withPic), `有宣傳圖的${mod}：${names}`);
-      for (const x of st.except) assert.ok(x.skill && x.auto !== st.auto, "例外一定跟平常不一樣，而且說得出是哪一條技能");
+      if (withPic) {
+        assert.equal(told("有宣傳圖的"), real(withPic), `有宣傳圖的${mod}：${names}`);
+        // 新品「又」有宣傳圖：設定頁那句照字面讀，也要跟真的排出來的一樣
+        assert.equal(reads(st, ["新品", "有宣傳圖的"]), real("把這週新品的宣傳圖發到 IG"), `新品又有宣傳圖的${mod}：${names}｜${st.except.map((e) => e.label)}`);
+      }
+      for (const x of st.except) assert.ok(x.skill && (x.mix || x.auto !== st.auto), "例外一定跟平常不一樣（同時是兩種的 mix 除外），而且說得出是哪一條技能");
       checked++;
     }
   }
@@ -740,4 +746,189 @@ test("到貨：貨隨時可以點，但不在可以發送的時段，就寫明�
   assert.equal(D.doneText(arrive, at(22), [9, 22]), "到貨點完；客人等 09:00 再通知");
   assert.equal(D.doneText(D.getModule("cs"), at(23, 50), [9, 22]), "已回覆，對話記下來了", "客服是回人家的訊息，半夜也照回");
   assert.ok(!D.getModule("cs").out && !D.getModule("arrive").out, "客服、到貨不排進安靜時段（到貨是通知那一段等早上）");
+});
+
+/* ---------- 第三輪：複驗找到的漏洞（一種說法換好幾種講法都要對） ---------- */
+
+const PIC_SEED = "以後宣傳圖都先給我看過再發";
+const hardOf = (p) => p.steps.filter((s) => s.gate?.hard).map((s) => s.gate.text);
+/** 一次說的話拆開之後：規則寫成〔效果[模組]〕，要做的事照原句 */
+const said = (text) => D.splitSay(text).map((x) => { const k = D.detectSkill(x); return k ? `〔${k.effect}[${k.scope}]〕` : x; });
+
+test("向廠商訂貨／付錢、傳給每一個客人、把原檔送出去：換幾種說法都一定停下來問（有沒有「全部同意」都一樣）", () => {
+  const ORDER = "向廠商下單、付款", EVERY = "群發給客人", FILE = "把廠商原檔傳出去";
+  const must = [
+    [ORDER, ["向廠商訂 30 個美樂蒂吊飾", "向廠商訂購 30 個吊飾", "付錢給廠商", "把尾款付給廠商", "把錢轉給廠商", "把訂金匯過去給廠商", "幫我下單 30 個美樂蒂吊飾", "跟廠商叫貨", "進貨 50 個吊飾",
+      "跟廠商補貨 30 個", "跟廠商拿 30 個", "再訂 50 個吊飾", "幫我進一批吊飾", "吊飾再訂 30 個", "付廠商 5000", "給廠商匯 5000", "幫我支付廠商款項", "付尾款", "把訂金匯過去", "把錢匯給日本那邊", "跟廠商結帳",
+      "確認一下數量然後跟廠商下單", "問廠商有沒有貨，有的話就下單", "廠商要我們先付訂金，幫我付", "跟廠商說我們要訂 30 個", "跟廠商下單後跟我說一聲", "客人要 30 個，幫我跟廠商訂", "小安說她要 3 個，然後幫我跟廠商訂", "明天下單", "照上次的跟廠商訂 30 個"]],
+    [EVERY, ["私訊所有客戶說新品到了", "傳訊息給每一位客人", "通知全體買家結單了", "把新品發給客人們", "通知買過美樂蒂的所有客人", "LINE 給所有客人新品到了", "給所有客人發訊息", "統一回覆所有客人明天休息", "回覆所有客人說明天休息",
+      "把新品文案傳給每位團員", "私訊大家新品到了", "通知所有人新品到了", "傳給大家", "所有客人都通知一下明天休息", "丟訊息給所有客人", "整理名單然後通知所有客人"]],
+    [FILE, ["把廠商原始圖片貼到社團", "把沒有浮水印的廠商圖發到 IG", "把無浮水印的圖傳給小安", "把去浮水印的圖發到社團", "把原始圖發到 IG", "把浮水印去掉再發到 IG", "把廠商給的圖直接發到 IG", "把原圖上傳到 IG", "把去掉浮水印的圖丟到群組", "把原檔給小安", "小安要原檔，寄給她", "整理原圖然後發到社團"]],
+  ];
+  for (const skills of [[], [skill(SEED_ALL)], [skill("全部同意不要再問我"), skill("以後都直接發不用問我")]]) {
+    for (const [gate, list] of must) for (const t of list) assert.ok(hardOf(plan(t, skills)).includes(gate), `一定要先問「${gate}」：${t} → ${JSON.stringify(gates(plan(t, skills)))}`);
+    // 原檔在前面那一站就送出去了：關卡在那一站，不是放在後面不相干的那一站
+    const two = plan("把原檔發到 IG，然後寄件給小安", skills).steps;
+    assert.equal(two.find((s) => s.module === "post").gate.text, FILE);
+  }
+  // 群發那一站被換掉了，還是一定要問（傳給所有客人這件事沒有變）
+  assert.deepEqual(D.stepsFor(["copy", "cs"], "私訊所有客人說新品到了").map((s) => !!s.gate?.hard), [false, true]);
+});
+
+test("只是提到廠商、下單、匯款、所有客人、原圖：照原本的模組派，不會多一道關卡", () => {
+  const same = [["對一下廠商的匯款", "vendor,recon"], ["問廠商下單後多久到貨", "vendor,arrive"], ["廠商說下單後三週到，幫我寫文案發到 IG", "vendor,copy,post"], ["整理每個客人說過的話", "archive"], ["查一下所有客人的訂單然後通知我", "order"],
+    ["跟所有客人的訂單對帳，發現少一筆", "order,recon"], ["廠商說貨款要先付一半，幫我回覆客人要等", "vendor,cs"], ["查一下付給廠商的錢對不對", "vendor"], ["付款給廠商了沒", "vendor"], ["查一下上次跟廠商訂了幾個", "vendor"], ["廠商下單流程整理一下", "vendor"],
+    ["記一下廠商的匯款帳號", "vendor,recon"], ["幫小安下單 3 個吊飾", "archive"], ["小安想訂 30 個，幫我報價", "quote"], ["報價給小安，訂 30 個有優惠", "quote"], ["回覆小安可以下單了", "cs"], ["寫一篇預購文，喜歡就下單", "copy"], ["客人說半小時後匯款，幫我記下來", "recon,archive"],
+    ["通知小安付款", "archive"], ["統計全部客人的消費", "report"], ["把所有客人的匯款對一下", "recon"], ["回覆所有客人的訊息", "cs"], ["把所有客人的名單整理給我", "archive"], ["大家都說好看的那款做宣傳圖", "poster"], ["所有客人都付款了，幫我出貨", "ship"],
+    ["廠商把原圖寄給我了，幫我歸檔", "vendor,ship,archive"], ["把原圖傳給我", "archive"], ["原圖做成宣傳圖", "poster"], ["用廠商給的照片做宣傳圖發到 IG", "vendor,copy,poster,post"]];
+  for (const skills of [[], [skill(SEED_ALL)]]) for (const [t, want] of same) {
+    const p = plan(t, skills);
+    assert.equal(p.modules.join(), want, t);
+    assert.deepEqual(hardOf(p), [], `沒有要訂、要付、要通知每個人：${t}`);
+  }
+});
+
+test("「不要直接…」是叫調度員先問，不會存成直接做；講某一個人、某一次的只是備註", () => {
+  const all = skill("全部同意不要再問我", { at: NOW - DAY });
+  for (const [say, scope] of [["以後報價不要直接傳給客人", "quote"], ["以後不要直接報價", "quote"], ["以後報價不要直接給客人", "quote"], ["以後發文別直接發", "post"], ["以後不能直接 po 文", "post"], ["以後不可以直接發文", "post"], ["以後禁止直接出貨", "ship"], ["以後不要再直接發文", "post"],
+    ["以後新品不准直接上架", "catalog"], ["以後不要直接通知客人到貨", "arrive"], ["以後不得直接回客人", "cs"], ["以後報價不要直接就傳給客人", "quote"], ["以後不要直接把報價傳給客人", "quote"], ["以後別直接幫我發文", "post"], ["以後報價不用直接傳給客人", "quote"], ["以後不直接發文", "post"],
+    ["以後發文不要不問我就直接發", "post"], ["以後發文不能沒給我看就發", "post"], ["以後報價不要自己決定", "quote"], ["以後不要自動發文", "post"]]) {
+    const k = skill(say);
+    assert.deepEqual([k.effect, k.scope.join()], ["ask", scope], say);
+    assert.equal(D.negatedDirect(say), true, say);
+  }
+  for (const [say, mod, job] of [["以後報價不要直接傳給客人", "quote", "報價給小安，30 個吊飾"], ["以後發文別直接發", "post", "把結單倒數文案發到 IG"]]) for (const skills of [[skill(say)], [all, skill(say)]]) {
+    assert.ok(plan(job, skills).steps.find((s) => s.module === mod).gate, `${say} → 會停下來問`);
+    assert.equal(D.askStateOf(skills, mod).auto, false, `${say} → 設定頁也說先問你`);
+  }
+  for (const say of ["下次小安再問就直接報價", "以後小安的報價都直接傳", "以後都直接回小安", "下次阿美付款就直接出貨"]) assert.equal(D.detectSkill(say).effect, "note", say);
+  // 沒有被否定的「直接」照舊
+  for (const say of ["以後報價算好就直接傳給客人", "以後不要再問我，直接發", "以後發文不用等我直接發", "以後不要拖，報價直接傳"]) assert.equal(D.detectSkill(say).effect, "auto", say);
+});
+
+test("「不用給我過目、不用給我確認、不必讓我看」也是直接做", () => {
+  for (const say of ["以後報價不用給我過目", "以後發文不用給我確認", "以後發文不必給我過目", "以後發文不用再給我看", "以後報價不用讓我過目", "以後發文不必再給我過目", "以後報價不需要給我檢查"]) {
+    const k = skill(say), mod = k.scope[0];
+    assert.equal(k.effect, "auto", say);
+    assert.equal(D.askStateOf([k], mod).auto, true, say);
+    assert.equal(plan(mod === "post" ? "把結單倒數文案發到 IG" : "報價給小安", [k]).steps.at(-1).gate, undefined, say);
+  }
+  for (const say of ["以後發文都要給我過目", "以後報價都先給我確認", "以後發文不能不給我看"]) assert.equal(D.detectSkill(say).effect, "ask", say);
+});
+
+test("規則後面的客氣話、細節不是另一件事；真的有一件事的，就算沒說「幫我」也分得出來", () => {
+  const QUOTE = "以後報價都先給我看", POST = "以後發文都先給我看", PIC = "以後宣傳圖都先給我看";
+  for (const t of [`${QUOTE}，麻煩了`, `${QUOTE}，請記住`, `${QUOTE}，謝謝`, `${QUOTE}，不要忘記`, `${POST}過再發，請不要自己決定`, `${POST}，把標題放第一行`, `${POST}，寫上今天的日期`, `${POST}，請附上結單時間`, `${PIC}，把 logo 放右下角`, `${PIC}，請把 logo 放右下角`,
+    `${PIC}，把價格放大一點`, `${QUOTE}，沒問題就傳給客人`, `${QUOTE}，超過 5 件的要附運費`, "請記住，以後報價都先給我看"]) {
+    const got = said(t);
+    assert.equal(got.length, 1, `${t} → ${got}`);
+    assert.match(got[0], /^〔ask/, t);
+  }
+  for (const [t, job] of [[`${QUOTE}，報價給小安 30 個吊飾`, "報價給小安 30 個吊飾"], [`${QUOTE}，然後報價給小安`, "報價給小安"], [`${QUOTE}，查一下小安的訂單`, "查一下小安的訂單"], ["以後群發一律晚上八點十分，今天的新品幫我群發給客人", "今天的新品幫我群發給客人"],
+    [`${QUOTE}，順便幫我對帳`, "順便幫我對帳"], [`${QUOTE}，另外查一下庫存`, "查一下庫存"], [`${QUOTE}，阿美要 20 個，幫我算`, "阿美要 20 個，幫我算"], [`${POST}，寫一篇新品文案`, "寫一篇新品文案"], [`${POST}、幫我把新品文案發到 IG`, "幫我把新品文案發到 IG"]]) {
+    const got = said(t);
+    assert.deepEqual([got.length, got[0][0], got[1]], [2, "〔", job], `${t} → ${got}`);
+  }
+  // 先說事情、再說規則
+  for (const lead of ["之後", "下次", "記住以後", "從今天開始", "今天起", "現在開始", "現在起", "還有以後"]) assert.deepEqual(said(`幫我報價給小安，${lead}報價都先給我看`), ["幫我報價給小安", "〔ask[quote]〕"], lead);
+  // 「之後」不是在講規則的，還是同一件事
+  for (const t of ["幫我查訂單，之後回覆小安", "幫我報價給小安，之後再幫我查訂單"]) assert.deepEqual(said(t), [t], t);
+});
+
+test("催一句、別人說的話、單獨的「記住」不是規則；只要…就、今天起…都是", () => {
+  for (const t of ["不要再拖了，把小安的訂單出貨", "別再等了，把文案發到 IG", "不要再發那張舊圖了，換新的宣傳圖發到 IG", "不要再問了，幫我把文案發到 IG", "別再拖了，出貨", "小安說不要再寄了，幫我取消她的訂單", "客人說以後都不買了，幫我回覆她", "記住，下午三點要回覆小安", "記住，明天要出貨", "記得明天早上九點發文", "現在開始對帳"]) {
+    assert.equal(D.detectSkill(t), null, t);
+    assert.deepEqual(said(t), [t], t);
+  }
+  for (const [t, effect] of [["只要客人付款了就馬上出貨", "note"], ["只要有新品就馬上發文", "note"], ["今天起發文都先給我看", "ask"], ["現在開始發文都直接發", "auto"], ["從今天開始報價都先給我看", "ask"], ["今天開始群發都改晚上九點", "time"], ["不要再半夜通知我了", "mute"], ["記得以後都要附發票", "prefer"]]) assert.equal(D.detectSkill(t)?.effect, effect, t);
+  // 「記住，下午三點要回覆小安」不會把之後的急件拖到三點
+  assert.equal(plan("記住，下午三點要回覆小安").startAt, at(15));
+});
+
+test("一點都不急、一點一點、送小安 5 點、語氣親切一點：不是時間；不是急件不算急", () => {
+  for (const t of ["一點都不急，有空再整理舊的宣傳圖", "這個一點也不重要，有空再整理", "重點一點一點列出來再發到 IG", "送小安 5 點", "加 10 點給阿美", "扣阿美 2 點", "補小安 3 點", "給阿美三點", "送會員每人 5 點", "語氣親切一點"]) assert.equal(D.parseClock(t), null, t);
+  const hm = (t) => { const c = D.parseClock(t); return c && [c.h, c.m]; };
+  for (const [t, want] of [["給小安 3 點前出貨", [15, 0]], ["三點給小安報價", [15, 0]], ["給小安下午 3 點出貨", [15, 0]], ["給小安 3 點出貨", [15, 0]], ["一點發文", [13, 0]], ["送小安的貨 3 點出門", [15, 0]]]) assert.deepEqual(hm(t), want, t);
+  for (const t of ["不是急件，整理舊的宣傳圖", "非緊急，整理舊的宣傳圖", "不急件，整理舊的宣傳圖", "並非急件，整理舊的宣傳圖", "一點都不急，整理舊的宣傳圖", "不算很急，整理舊的宣傳圖"]) assert.equal(D.triage(t, { now: NOW }).level, "P4", t);
+  for (const t of ["急件，整理舊的宣傳圖", "非常緊急，整理舊的宣傳圖"]) assert.equal(D.triage(t, { now: NOW }).level, "P3", t);
+  assert.equal(D.detectSkill("以後回覆客人都用敬語，語氣親切一點").effect, "prefer", "不會變成固定一點鐘回覆");
+});
+
+test("時間在描述別的事（週五結單、小安會來拿貨、下午拍的照片）：現在就開始；在講這件事的才等", () => {
+  for (const t of ["週五結單，幫我做倒數圖", "把今天下午拍的照片發到 IG", "下午小安會來拿貨，幫我建寄件單", "下午三點小安會來拿貨，幫我建寄件單", "明天開賣，寫文案發到 IG", "幫我寫文案，明天要開賣", "下午有客人匯款，對一下帳", "今晚八點直播，幫我做宣傳圖", "小安晚點會來，幫我建寄件單", "三天後到貨，幫我通知小安", "幫我做倒數圖，週五結單"]) {
+    const p = plan(t);
+    assert.deepEqual([p.startAt, p.steps.some((s) => s.notBefore)], [undefined, false], t);
+  }
+  assert.equal(plan("週五結單，幫我做倒數圖").due, at(18, 0, 3), "期限還是週五");
+  for (const [t, start] of [["明天再發，文案先幫我寫好", at(9, 0, 1)], ["明天把文案發到 IG", at(9, 0, 1)], ["明天新品要發到 IG，先寫文案", at(9, 0, 1)], ["下午三點發文，幫我先把文案寫好", at(15)], ["把文案發到 IG，晚上八點", at(20)],
+    ["文案今天寫好，明天發到 IG", at(9, 0, 1)], ["今天晚上八點前把圖做好，明天早上九點發到 IG", at(9, 0, 1)], ["明天中午前寫好文案，下午三點發到 IG", at(15, 0, 1)], ["新品明天早上十點開賣，今天晚上八點先發預告到 IG", at(20)]]) assert.equal(plan(t).startAt, start, t);
+  for (const [t, ms] of [["過兩小時再把新品文案發到 IG", 2 * HOUR], ["過 30 分鐘再回覆小安", 30 * MIN], ["再過一小時把文案發到 IG", HOUR], ["等等把文案發到 IG", 30 * MIN], ["文案等等再發到 IG", 30 * MIN], ["晚點把文案發到 IG", 30 * MIN], ["過一下再發到 IG", 30 * MIN], ["稍後幫我回覆小安", 30 * MIN]])
+    assert.equal(plan(t).startAt, NOW + ms, t);
+  for (const t of ["把吊飾、貼紙等等發到 IG", "超過兩小時沒回的訊息幫我回覆", "晚點名單整理一下"]) assert.equal(plan(t).startAt, undefined, t);
+});
+
+test("講了幾點做，句子別的地方有期限：照樣那個時間做；時間後面直接接「前」的才是期限", () => {
+  for (const [t, start] of [["明天早上九點把週五截止的預購發到 IG", at(9, 0, 1)], ["明天下午三點發文，最晚週五結單", at(15, 0, 1)], ["明天九點把三天內到貨的新品發到 IG", at(9, 0, 1)], ["週五前結單的預購明天下午三點發到 IG", at(15, 0, 1)], ["期限是週五，明天早上九點發到 IG", at(9, 0, 1)],
+    ["後天 10:30 把週五前結單的倒數圖發到 IG", at(10, 30, 2)], ["明天早上九點把限三天內付款的公告發到 IG", at(9, 0, 1)]]) {
+    const p = plan(t);
+    assert.deepEqual([p.kind, p.startAt, p.steps.at(-1).notBefore], ["scheduled", start, start], t);
+  }
+  for (const [t, due] of [["明天下午三點前把文案發到 IG", at(15, 0, 1)], ["明天下午三點以前發到 IG", at(15, 0, 1)], ["明天下午三點之前把文案發到 IG", at(15, 0, 1)], ["最晚明天下午三點發到 IG", at(15, 0, 1)], ["三天內把文案發到 IG", NOW + 3 * DAY]])
+    assert.deepEqual([plan(t).startAt, plan(t).due], [undefined, due], t);
+});
+
+test("固定時間的技能看到分鐘：20:10:30 開的那一件，還是今天的 20:10", () => {
+  const k = skill("以後群發一律晚上八點十分");
+  const blast = (now) => D.planTask("把今天的新品群發給客人", { skills: [k], modulesOn: ON, now }).steps.find((s) => s.module === "blast").notBefore;
+  for (const ms of [0, 1, 30_123, 59_999]) assert.equal(blast(at(20, 10) + ms), at(20, 10), `過了 ${ms} 毫秒`);
+  assert.equal(blast(at(20, 11)), at(20, 10, 1), "過了那一分鐘才是明天");
+  assert.equal(blast(at(20, 9) + 59_999), at(20, 10));
+});
+
+test("例外（只有／除了 X 才問）蓋得過前面、比較粗的「直接做」", () => {
+  const seedAll = skill(SEED_ALL, { id: "s1", at: NOW - 3 * DAY }), pic = skill(PIC_SEED, { id: "s2", at: NOW - 2 * DAY });
+  const postAuto = skill("以後發文都直接發，不用問我", { id: "s3", at: NOW - DAY });
+  const fresh = "把這週新品文案發到 IG", other = "把結單倒數文案發到 IG";
+  const stops = (text, skills, mod = "post") => !!plan(text, skills).steps.find((s) => s.module === mod).gate;
+  for (const say of ["全部同意不要再問我，只有新品才問", "以後發文都直接發，只有新品才問", "以後全部直接做，除了新品", "以後發文都直接發，但新品要先給我看", "以後發文都直接發，新品除外"]) for (const before of [[], [seedAll, pic], [seedAll, pic, postAuto]]) {
+    const skills = [...before, skill(say, { id: "x" })];
+    assert.equal(stops(fresh, skills), true, `${say}（前面有 ${before.length} 條）→ 新品會停`);
+    assert.equal(stops(other, skills), false, `${say} → 其他照樣直接發`);
+    const st = D.askStateOf(skills, "post");
+    assert.deepEqual([st.auto, st.except.find((x) => x.label === "新品")?.auto], [true, false], `${say} → 設定頁也這樣說`);
+  }
+  // 點名模組、點名某一個人的例外也一樣
+  const quoteAuto = skill("以後報價算好就直接傳給客人", { id: "q", at: NOW - DAY });
+  assert.equal(stops("報價給小安", [seedAll, quoteAuto, skill("全部同意不要再問我，只有報價才問", { id: "x" })], "quote"), true);
+  const an = skill("以後報價都直接傳，只有小安要先問我");
+  assert.deepEqual([stops("報價給小安", [seedAll, an], "quote"), stops("報價給阿美", [seedAll, an], "quote")], [true, false]);
+  // 後來又說「新品都直接發」：後說、一樣細的算數
+  assert.equal(stops(fresh, [seedAll, skill("全部同意不要再問我，只有新品才問", { id: "x", at: NOW - HOUR }), skill("以後新品都直接發不用問我", { id: "y" })]), false);
+});
+
+test("設定頁：同時是兩種的（有宣傳圖的新品）結果不一樣，會另外寫出來", () => {
+  const skills = [skill(SEED_ALL, { id: "s1", at: NOW - 3 * DAY }), skill(PIC_SEED, { id: "s2", at: NOW - 2 * DAY }), skill("以後新品都直接發不用問我", { id: "s3" })];
+  const st = D.askStateOf(skills, "post");
+  assert.deepEqual([st.auto, st.except.map((x) => [x.label, x.auto])], [true, [["有宣傳圖的", false], ["有宣傳圖的新品", true]]]);
+  assert.equal(plan("做新品宣傳圖發到 IG", skills).steps.at(-1).gate, undefined);
+  assert.ok(plan("做清倉宣傳圖發到 IG", skills).steps.at(-1).gate);
+  // 反過來：單獨講都直接做，兩種湊在一起才問
+  const both = D.askStateOf([skills[0], skill("以後新品的宣傳圖都先給我看過再發", { id: "n" })], "post");
+  assert.deepEqual([both.auto, both.except.map((x) => [x.label, x.auto])], [true, [["有宣傳圖的新品", false]]]);
+});
+
+test("只是在準備、沒有要送出去的事：「先給我看過再發」不會停；送到客人那邊的才停", () => {
+  for (const [say, job] of [[PIC_SEED, "做一張結單倒數圖"], ["以後文案都先給我看過再發", "幫這週新品寫文案"], [PIC_SEED, "幫我做新品宣傳圖"], ["以後報表都先給我看過再寄", "整理這個月的營收報表"], ["以後新品的宣傳圖都先給我看過再發", "做新品宣傳圖"]]) for (const before of [[], [skill(SEED_ALL, { at: NOW - DAY })]]) {
+    const k = skill(say), p = plan(job, [...before, k]);
+    assert.ok(p.steps.every((s) => !s.gate), `${say}＋${job}`);
+    assert.ok(!p.applied.includes(k.id));
+  }
+  for (const [say, job, mod] of [["以後回覆客人都先給我看過再回", "回覆小安的私訊", "cs"], ["以後報價都先給我看過再傳", "報價給小安", "quote"], ["以後寄件都先給我看過再寄", "幫小安寄件", "ship"], [PIC_SEED, "做倒數圖發到 IG", "post"], ["以後新品整理好都先給我看過再上架", "把這週新品上架", "catalog"]])
+    assert.ok(plan(job, [skill(SEED_ALL, { at: NOW - DAY }), skill(say)]).steps.find((s) => s.module === mod).gate, `${say}＋${job}`);
+  assert.doesNotMatch(D.effectHint(skill(PIC_SEED)), /動手之前問/, "畫面不會說做圖之前會問");
+});
+
+test("同一件固定排程換個寫法：九點十五分、9:15、每天早上，拿掉時間之後做的事一樣", () => {
+  for (const t of ["每天早上九點十五分更新匯率報表", "每天9:15更新匯率報表", "以後每天早上 9:15 幫我更新匯率報表。", "每週一早上九點更新匯率報表", "每月1號更新匯率報表"]) assert.equal(D.recurJob(t), "更新匯率報表", t);
+  assert.notEqual(D.recurJob("每天9:15更新營收報表"), D.recurJob("每天9:15更新匯率報表"));
 });

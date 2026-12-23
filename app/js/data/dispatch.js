@@ -93,7 +93,7 @@ const PART = "凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|今晚|明
 const DOT_CLOCK = new RegExp(`(${PART})?\\s*(?<![\\d百千萬])${NUM}\\s*點(?!\\s*(?:數|購物金|積分|紅利))(半|整|鐘|${NUM}分?)?`, "g");
 const COLON_CLOCK = new RegExp(`(${PART})?\\s*(?<![\\d:：])(\\d{1,2})[:：](\\d{2})(?!\\d)`);
 // 「快一點、短一點、便宜一點」的「一點」是「一些」，不是一點鐘：前面是這些字、又沒說早上下午、後面也不像在講時間，就不當時間
-const A_BIT_AFTER = /(?:[快慢早晚多少短長大小宜貴好高低亮暗近遠輕重鬆緊等再楚細真心意有差加減省深淺濃淡粗寬窄厚薄甜鮮軟硬新舊冷熱強弱滿靜柔順穩準訂買賣叫補備留印]|(?<!訂|帳|清|名|菜|買|賬)單|正式|具體|口語|白話|專業|生動|活潑|可愛|客氣|熱情|低調|顯眼|明顯|明確|有趣|自然|積極|簡潔|乾淨|整齊|溫和|柔和|溫暖)$/;
+const A_BIT_AFTER = /(?:[快慢早晚多少短長大小宜貴好高低亮暗近遠輕重鬆緊等再楚細真心意有差加減省深淺濃淡粗寬窄厚薄甜鮮軟硬新舊冷熱強弱滿靜柔順切雅緻密齊麗美帥酷趣潑愛氣情爽圓直平仔貌謙穩準訂買賣叫補備留印]|(?<!訂|帳|清|名|菜|買|賬)單|正式|具體|口語|白話|專業|生動|活潑|可愛|客氣|熱情|低調|顯眼|明顯|明確|有趣|自然|積極|簡潔|乾淨|整齊|溫和|柔和|溫暖)$/;
 const POINTS_AFTER = /(?:有|這|那|幾|以下|下列|下面|分成?)$/;      // 「有兩點要改」「以下三點」是兩件事、三件事
 // 「一點都不急」「一點也不重要」是「完全不」；「一點一點列出來」是慢慢來：都不是一點鐘
 const NOT_AT_ALL = /^\s*(?:都|也)\s*(?:不|沒|別)/;
@@ -102,7 +102,9 @@ const PERSON = /(?:小(?![時心圖字孩朋幫編卡物包額計結數量號的
 /** 這句話有沒有講到某一個人（小安、阿美、王小姐） */
 export const namesPerson = (text) => PERSON.test(String(text || ""));
 // 「送小安 5 點」「加 10 點給阿美」是點數：送、加、扣、補、給 後面接人（或直接接數字），又沒說上午下午、幾點前
-const GIVE_POINTS = new RegExp(`(?:送|加|扣|補|贈|給)給?\\s*(?:(?:${PERSON.source})[\\u4e00-\\u9fff]?|客人|顧客|會員|買家|她|他|大家|每個?人)?\\s*$`);
+const GIVE_POINTS = new RegExp(`(?:送|加|扣|補|贈|給)給?\\s*(?:(?:${PERSON.source})[\\u4e00-\\u9fff]?|客人|顧客|會員|買家|她|他|大家|每個?人)?(?:每個?人|每位|一人|各)?\\s*$`);
+// 「給小安 3 點出貨」後面接著要做的事：是時間
+const DO_NEXT = /^\s*(?:出貨|寄|送|回|報價|發|提醒|通知|打給|聯絡|取貨|來|去|開|到)/;
 const TIME_NEXT = new RegExp(`^\\s*(?:半|整|鐘|幾分|以前|之前|前|左右|準時|到\\s*(?:${PART}|${NUM}\\s*點|\\d{1,2}[:：]))`);
 
 /** 這個「幾點」其實不是在講時間（一點＝一些、兩點＝兩件事） */
@@ -113,7 +115,7 @@ function notAClock(t, m) {
   const after = t.slice(m.index + m[0].length);
   const num = m[2];
   if (TIME_NEXT.test(after)) return false;
-  if (GIVE_POINTS.test(before) && /^\d+$/.test(num)) return true;   // 「送小安 5 點」是點數
+  if (GIVE_POINTS.test(before) && !DO_NEXT.test(after)) return true;       // 「送小安 5 點」「給阿美三點」是點數
   if (num === "一" && NOT_AT_ALL.test(after)) return true;          // 「一點都不急」
   if (/^[兩二三23]$/.test(num)) return POINTS_AFTER.test(before);
   if (num !== "一") return false;
@@ -192,7 +194,7 @@ const WITHIN = new RegExp(`${SPAN}\\s*(?:之|以)?內`);
 // 「過兩小時再發」「再過 30 分鐘」也是多久以後（「超過、經過兩小時」不是）
 const PASS = new RegExp(`(?<![超經通不已錯路度])過\\s*${SPAN}`);
 // 沒說多久，就當半小時左右。「等等」只有放在半句開頭、或後面接「再、幫我…」才是等一下（「吊飾、貼紙等等」是「之類的」）
-const SOON = /(?<!最)晚一點|(?<!最)晚點(?!名)|等一下|等下|待會|等會|(?:^|[，,。；;！!\s])等等(?!等)|等等(?=\s*(?:再|才|幫|請|麻煩|就))/;
+const SOON = /(?<!最)晚一點|(?<!最)晚點(?!名)|等一下|等下|待會|等會|過一下|過一會|過幾分鐘|晚些(?!時)|(?<!最)晚一些|稍後|稍晚|(?:^|[，,。；;！!\s])等等(?!等)|等等(?=\s*(?:再|才|幫|請|麻煩|就))/;
 function spanMs(text, re) {
   const m = String(text || "").match(re);
   if (!m) return null;
@@ -259,6 +261,10 @@ export function parseRecur(text) {
   return null;
 }
 
+const RECUR_WORDS = new RegExp(`每天|每日|天天|每晚|每個?早上|每(?:個)?(?:週|周|星期|禮拜)[日天一二三四五六、,，和跟]*|每(?:個)?月(?:\\d{1,2}[號日])?|(?:${PART})?\\s*(?:\\d{1,2}[:：]\\d{2}|${NUM}\\s*點(?:半|整|鐘|${NUM}分?)?)|${PART}`, "g");
+/** 固定排程那句話拿掉「每天早上九點十五分」，剩下要做的事：比對是不是同一件用的（九點十五分、9:15 是同一個時間） */
+export const recurJob = (text) => String(text || "").replace(RECUR_WORDS, "").replace(/以後|往後|幫我|麻煩|請/g, "").replace(/[\s\p{P}\p{S}]/gu, "");
+
 /** 固定排程的下一次是什麼時候 */
 export function nextRun(rule, now) {
   const [h, m] = String(rule.at || "09:00").split(":").map(Number);
@@ -300,24 +306,43 @@ const DEADLINE_SPAN = new RegExp(`(?:最晚|最遲|最慢|期限(?:是|到|為)?
   + `|(?:今天|今日|明天|後天|本週|這週|本周|這周|這禮拜|本月|這個月)\\s*(?:之|以)?內(?!搭|容|衣|褲|部|頁|文|建|裡|層|餡)`, "g");
 // 「今天下午拍的照片」「明天到的貨」：時間是在講那個東西，不是什麼時候做
 const THING_MADE = new RegExp(`${T_CHAIN}(?:[拍做寫收到進來訂下買發出寄賣上開](?:好|完|過|來|到|單|架|貨)?)的`, "g");
-const T_ANY = new RegExp(`${T_WORD}|大後天|下個?(?:週|周|星期|禮拜)[日天一二三四五六]|${SPAN}\\s*(?:之|以)?後`, "g");
+const T_ANY = new RegExp(`${T_WORD}|大後天|下個?(?:週|周|星期|禮拜)[日天一二三四五六]|${SPAN}\\s*(?:之|以)?後|${SOON.source}`, "g");
 const REQUEST_HERE = /幫我|幫忙|請|麻煩|把|順便|記得|給我/;
 // 半句拿掉時間之後，開頭是這些字的，還是在講「這件事什麼時候做」（明天再發、下午三點發、晚上處理）
-const ACTION_LEAD = /^(?:再|才|就|要|先|開始|可以|去|發|貼|寄|傳|回|做|寫|處理|弄|出貨|排|上架|群發|通知|對帳|查|整理|更新|提醒|po)/i;
+const DO_IT = "再|才|就|先|開始|可以|發|貼|寄|傳|回覆|回|做|寫|處理|弄|出貨|排|上架|群發|通知|對帳|查|整理|更新|提醒|公告|po";
+const ACTION_LEAD = new RegExp(`^(?:去|要)?(?:${DO_IT})`, "i");
+// 這半句自己有一件事在發生（週五結單、小安會來拿貨、明天開賣、客人下午匯款）：是在描述，不是叫調度員那時才做
+const HAPPENS = /結單|收單|開賣|開團|關團|截止|完售|到(?!\s*(?:FB|IG|LINE|Threads|臉書|社團|群|脆))|來|去|會|要|有|是|休息|生日|出國|匯|付|拿|取|收|放假|連假|跨年|過年|聖誕|活動|開會|搬家|出門|忙|沒空|拍|在|結束|開始|直播|生效|漲價|調漲|停|打烊|營業|上班|下班|聚餐|盤點|過期|缺貨|補貨|漲|交貨/;
+const OUTGO = /發(?!現|票|生)|貼(?!紙)|寄|po/i;
+// 真的把東西送出去的半句：同一句講了兩個時間（今天先寫好，明天早上九點發到 IG），送出去的站看這一個
+const SENDING = /發(?!現|票|生)|貼(?!紙)|群發|寄|(?<!宣)傳|回覆|上架|通知|公告|po/i;
 /**
  * 只留下在講「這件事什麼時候做」的字。拿掉：要跟客人講的內容、期限、
  * 在描述別的事的半句（「週五結單，幫我做倒數圖」「下午小安會來拿貨，幫我建寄件單」的前半句）。
  */
 function startSource(text) {
-  const t = String(text || "").replace(SAID, "$1").replace(DEADLINE_SPAN, "").replace(THING_MADE, "");
-  const bits = t.split(/([，,；;。！!\n])/);
-  if (bits.length < 3 || !bits.some((b) => REQUEST_HERE.test(b))) return t;
-  return bits.map((b) => {
-    if (REQUEST_HERE.test(b) || !b.match(T_ANY)) return b;
-    const left = b.replace(T_ANY, "").replace(/[的\s]/g, "");
-    return left.length >= 2 && !ACTION_LEAD.test(left) ? "" : b;      // 有自己的主詞和事情（小安會來拿貨、到貨）：是在描述，不是開始時間
-  }).join("");
+  const clean = (x) => x.replace(DEADLINE_SPAN, "").replace(THING_MADE, "");
+  const said = String(text || "").replace(SAID, "$1");
+  const bits = said.split(/([，,；;。！!\n])/);
+  if (bits.length < 3) return clean(said);
+  const timed = (b) => !!clean(b).match(T_ANY);
+  const about = (b) => {                                   // 有自己的主詞和事情，又沒有叫調度員做什麼：是在描述
+    if (REQUEST_HERE.test(b) || !timed(b)) return false;
+    const left = clean(b).replace(T_ANY, "").replace(/[的\s]/g, "");
+    if (OUTGO.test(left) && !HAS_CUSTOMER.test(left) && !/廠商|供應商/.test(left)) return false;      // 「明天新品要發到 IG，先寫文案」：還是在說什麼時候發
+    return left.length >= 2 && !ACTION_LEAD.test(left) && HAPPENS.test(left);
+  };
+  const keep = bits.map((b, i) => (i % 2 || !about(b) ? b : ""));
+  // 剩下的半句裡有兩個以上講了時間：要送出去的那一句說了算；它只說幾點、沒說哪一天，就沿用前面交代的那一天（明天中午前寫好，下午三點發）
+  const when = keep.filter((b, i) => !(i % 2) && timed(b));
+  const send = when.filter((b) => SENDING.test(b.replace(T_ANY, ""))).pop();
+  if (!send) return keep.map(clean).join("");
+  const earlier = keep.slice(0, keep.indexOf(send)).filter((b, i) => !(i % 2) && DAY_WORD.test(b) && SENDING_OR_DOING.test(b));
+  const day = !DAY_WORD.test(send) && earlier.length ? earlier[earlier.length - 1].match(DAY_WORD)[0] : "";
+  return when.length > 1 || day ? day + clean(send) : keep.map(clean).join("");
 }
+const DAY_WORD = /今天|今日|今晚|大後天|明天|明日|明早|明晚|後天|(?:下個?)?(?:週|周|星期|禮拜)[日天一二三四五六]/;
+const SENDING_OR_DOING = new RegExp(`做|寫|弄|整理|準備|處理|${SENDING.source}`, "i");
 const IMPORTANT = /付款|匯款|對帳|退款|金額|訂單|出貨|寄件|叫貨|下單|廠商|客訴|生氣|抱怨|投訴|客人在等|在催|催了|道歉|審核|合約|報稅|重要|一定要|務必|不能錯|到期|賠/;
 const MONEY = /付款|匯款|對帳|退款|金額|叫貨|下單|賠/;
 const CUSTOMER = /客訴|生氣|抱怨|投訴|客人在等|在催|催了/;
@@ -378,6 +403,11 @@ const STRONG = /以後|往後|今後|從現在起|從今天起|從現在開始|�
 // 「不要再、別再、不用再」比較弱：可能是規則（不要再半夜通知我），也可能只是催一句（不要再拖了，把訂單出貨）
 const WEAK = /不要再|別再|不用再/;
 const WEAK_ME = /(?:不要再|別再|不用再)[^，,。；;]{0,6}(?:我|問|通知|提醒|吵|打擾)/;      // 是在講調度員跟你之間的事
+// 「不要再問了，幫我發到 IG」：後面接著一件事，前面那句只是催一聲，不會變成「以後都不用問」。
+// 有講半夜、晚上這種固定時段的（不要再半夜通知我了）還是規則
+const EXCLAIM = /^[^，,]*(?:不要再|別再|不用再)[^，,]*了[啦喔哦啊]?$/;
+const justExclaims = (c) => EXCLAIM.test(c) && !STANDING.test(c) && !PART_RE.test(c);
+const exclaims = (t) => { const [first, ...more] = t.split(/[，,]/); return justExclaims(first.trim()) && more.some((x) => isJobClause(x)); };
 // 「這次只要發到 IG 就好」的「只要…就好」不是規則；「對帳之後把沒對上的都列給我」的「之後」在句子中間，也不是
 const IF_THEN = /只要.*就(?!好|行|可以|夠)/;
 const PAIRS = [/每次.*(都|要|先|就)/, IF_THEN, /(?:^|[，,、；;。\s])之後.*都/, /下次.*(都|要|記得|直接|先)/, /固定.*(都|在|用)/,
@@ -393,16 +423,21 @@ const WHO = `(?:(?:所有|全部|每[個位])的?)?(?:客人|顧客|買家|會�
 const QUOTED = new RegExp(`(?:${WHO}(?:剛剛|剛|又|也|有|跟我|回我)?(?:說|講|表示|留言)|(?:跟|和|向|回覆|回)\\s*${WHO}\\s*(?:說|講|[:：])|(?:通知|告訴|轉告)\\s*${WHO})[，,:：\\s]*[^，,。；;！!\\n]*`, "g");
 const RULE_LEAD = new RegExp(`${RULE_WORD}|一律|固定`);
 // 「不用先問我」「不用等我確認」「不要給我看」「不用給我過目」是「直接做」，要比「先問我」先看，不然會存成相反的意思
-const NO_ASK = /(?:不用|不要|不必|不需要|(?<![避以難])免|(?<![特分個區])別)(?:再|先)?(?:問我|問|等我|給我看|讓我看|給我過目|讓我過目|給我確認|讓我確認|跟我確認|經過我|我同意|我確認|我過目|我看過)/;
+const NO_ASK = /(?:不用|不要|不必|不需要|(?<![避以難])免|(?<![特分個區])別)(?:再|先)?(?:問我|問|等我|給我看|讓我看|給我過目|讓我過目|給我確認|讓我確認|跟我確認|給我檢查|讓我檢查|給我批准|經過我|我同意|我確認|我過目|我看過)/;
 const ASK = /先(給我看|問我|讓我看|跟我確認|經過我|等我)|要(問我|我同意|我確認|先問|經過我)|給我(看過|確認|過目)|等我(同意|確認|看過)/;
 // 「直接傳給客人」是直接做；「直接問我、直接給我看、直接傳給我」是要找你，不算
-const DIRECT = "直接\\s*(?!問|跟我|找我)(?:做|發|處理|回|寄|排|傳|給|送|報|貼|上架|通知|出|丟|po)(?!給?我)";
+const SEND_OUT = "(?:做|發|處理|回|寄|排|傳|給|送|報|貼|上架|通知|出|丟|po)(?!給?我)";
+const DIRECT = `直接\\s*(?!問|跟我|找我)${SEND_OUT}`;
 const AUTO = new RegExp(`不(用|要|必)(再)?(問|等我|確認)|${DIRECT}|全部同意|自己決定|不用(等我|經過我)`, "i");
-// 「不要直接傳給客人」「別直接發」「不能直接報價」：是叫調度員不要自己送出去（＝先問我），不能因為有「直接傳」就存成直接做
-const NEG_DIRECT = new RegExp(`(?:不要|不能|不可以|不可|不准|不行|不得|不該|不應該|禁止|避免|(?<![特分個區])別)(?:再|就|又|都|自己|擅自|隨便|馬上|立刻|給我|幫我){0,3}\\s*${DIRECT}`, "i");
+// 「不要直接傳給客人」「別直接把報價傳出去」「不用直接傳」「不要自己決定」：是叫調度員不要自己送出去（＝先問我），不能因為有「直接傳」就存成直接做
+const NOT_TO = "(?:不要|不用|不必|不需要|不能|不可以|不可|不准|不行|不得|不該|不應該|不應|禁止|避免|(?<![特分個區])別|不(?=\\s*直接))";
+const FILL = "(?:再|就|又|都|自己|擅自|隨便|馬上|立刻|給我|幫我)";
+const NEG_DIRECT = new RegExp(`${NOT_TO}${FILL}{0,3}\\s*(?:直接\\s*${FILL}{0,2}\\s*(?:把[^，,。；;]{1,12}?)?\\s*(?!問|跟我|找我)${SEND_OUT}|自己決定|(?:自動|擅自|隨便)\\s*${SEND_OUT})`, "i");
+// 「不要不問我就直接發」「不能沒給我看就發」「不可以不問我」：兩個「不」，意思是一定要先問
+const NEG_SKIP = new RegExp(`${NOT_TO}(?:再)?(?:不|沒有?|還沒)\\s*(?:先|經過)?(?:問|給我|讓我|跟我|經過我|等我|我同意|我確認)`);
 /** 這句話是在說「不要直接做（送出去）」 */
-export const negatedDirect = (text) => NEG_DIRECT.test(String(text || ""));
-const EXCEPT = /[，,。；;\s]*(?:只有|除了|但是|但|不過)/;       // 「…，只有／除了…才問」：後面那段是例外
+export const negatedDirect = (text) => NEG_DIRECT.test(String(text || "")) || NEG_SKIP.test(String(text || ""));
+const EXCEPT = /[，,。；;\s]*(?:只有|除了|但是|但|不過)|[，,；;]\s*(?=[^，,；;]{1,12}(?:除外|例外|不算))/;       // 「…，只有／除了…才問」：後面那段是例外
 const MUTE = /(不要|別|不用)(再)?.{0,6}(通知|提醒|吵|打擾)|安靜/;
 // 「先給我看過再發」「發出去之前先問我」：要停的是對外發出去的那一站，不是前面準備的每一站
 const BEFORE_OUT = /(再|才)(發|貼|po|寄|傳|回|送|推|報|群發|上架)|(發|貼|寄|傳|送|推)(出去|出|文|佈)?(之|以)?前/i;
@@ -458,7 +493,7 @@ export function detectSkill(text) {
   if (!standing && HURRY.test(raw) && !IF_THEN.test(own)) return null;      // 「不要再拖了，馬上出貨」是一件急事，不是規則
   // 只有「不要再／別再…」、後面又接著交代事情的（不要再拖了，把小安的訂單出貨）：是催一句再交代一件事，不是規則。
   // 講的是調度員跟你之間的事（不要再問我了，直接發）才是規則
-  if (!STRONG.test(own) && !pair && !standing && /[，,]/.test(own.replace(/[，,\s]+$/, "")) && !WEAK_ME.test(own)) return null;
+  if (!STRONG.test(own) && !pair && !standing && /[，,]/.test(own.replace(/[，,\s]+$/, "")) && (!WEAK_ME.test(own) || exclaims(own))) return null;
   // 「…，只有／除了付款、群發才問」後面那段是例外：不是這條技能要管的模組，「什麼時候、怎麼做」也先看前面那段
   const head = raw.split(EXCEPT)[0] || raw;
   const tail = raw.slice(head.length);
@@ -474,8 +509,8 @@ export function detectSkill(text) {
   // 「不要直接傳給客人」先看：是「先問我」，不是直接做
   let effect = negatedDirect(raw) ? "ask" : headAuto ? "auto" : ASK.test(raw) ? "ask" : AUTO.test(raw) ? "auto" : MUTE.test(raw) ? "mute" : null;
   // 只講某一個人、某一次的（下次小安再問就直接報價）：不能變成「每一筆都不用問」，先記成備註
-  if (effect === "auto" && (namesPerson(when) || (/下次/.test(raw) && !standing && !/都|每/.test(raw)))) effect = "note";
-  if (/^(?:是|會)?(?:這樣|那樣|一樣|如此)[了啦喔嗎呢]?$/.test(then.split(/[，,]/)[0])) return null;      // 「每次都這樣」是抱怨，沒有要調度員照做的事
+  if (effect === "auto" && (namesPerson(head) || (/下次/.test(raw) && !standing && !/都|每/.test(raw)))) effect = "note";
+  if (/^(?:是|會)?(?:這樣|那樣|一樣|如此|沒事)[了啦喔嗎呢]?$/.test(then.split(/[，,]/)[0])) return null;      // 「每次都這樣」是抱怨，沒有要調度員照做的事
   let clock = parseClock(raw) || undefined, avoid;
   if (!effect) {
     avoid = avoidOf(raw);
@@ -512,27 +547,32 @@ const notAtTime = (raw) => raw.split(/[，,。；;]/).some((c) => NOT_DO_RE.test
    「只有…這類不能反悔的才問」講的是本來就一定會問的那幾件，不算另外的例外。 */
 function exceptOf(tail) {
   if (!tail || /不能反悔|不能後悔|收不回來/.test(tail)) return null;
-  if (!/除了/.test(tail) && !/問|給我看|讓我看|看過|等我|經過我|確認|同意/.test(tail)) return null;    // 「但是要標預購」是多交代一句，不是例外
-  const scope = matchModules(tail), topics = topicsIn(tail);
+  if (!/除了|除外|例外|不算/.test(tail) && !/問|給我看|讓我看|看過|等我|經過我|確認|同意/.test(tail)) return null;    // 「但是要標預購」是多交代一句，不是例外
+  const who = tail.match(PERSON);                          // 「只有小安要先問我」：講到小安的那件事照樣問
+  const scope = matchModules(tail), topics = [...topicsIn(tail), ...(who ? [who[0]] : [])];
   return scope.length || topics.length ? { scope, topics } : null;
 }
 
 const RULE_START = /^(?:以後|往後|今後|從現在起|從今天起|從現在開始|從今天開始)/;
 // 事情說完才講的規則：「…，之後報價都先給我看」「…，記住以後…」「…，今天起…都…」（要整個半句真的是規則才拆）
 const RULE_AFTER_JOB = new RegExp(`^(?:還有|另外|然後|而且|對了)?[，,\\s]*請?(?:記住|記得)?[，,\\s]*(?:${RULE_WORD.replace("|只要", "")})`);
-// 規則自己的下半句，不是另一件事：只有…才問、再發、直接發、不用問我、請不要自己決定
-const RULE_TAIL = /^(?:請|麻煩)?(?:只有|除了|但|不過|再|才|都|直接|不用|不要|不能|不可以|不准|別|也|而且|一定|務必|千萬|尤其|特別是|包括|像是|例如|然後(?:再|才))/;
+// 規則自己的下半句，不是另一件事：只有…才問、再發、直接發、不用問我、請不要自己決定、沒問題就傳
+const RULE_TAIL = /^(?:請|麻煩)?(?:只有|除了|但|不過|再|才|都|直接|不用|不要|不能|不可以|不准|別|也|而且|一定|務必|千萬|尤其|特別是|包括|像是|例如|因為|不然|然後(?:再|才)|(?:如果|等|要是)?(?:我說?)?(?:沒問題|沒事|可以|ok|好了|確認(?:好|過|完)?|同意|點頭)(?:了|的話)?(?:就|再|才))/i;
 // 客氣話、叮嚀：不是要做的事
-const POLITE = /^(?:那就?|就)?(?:麻煩(?:你|妳)?了?|拜託(?:你|妳)?了?|謝謝(?:你|妳)?|感謝(?:你|妳)?|辛苦(?:你|妳)?了?|請?(?:記住|記得|記好|注意)|要記得|知道嗎|好嗎|可以嗎|懂嗎|ok|好|就這樣|以上)[了喔哦唷啦囉呀啊吧嗎～~。.!！\s]*$/i;
+const POLITE = /^(?:那就?|就)?(?:麻煩(?:你|妳)?了?|拜託(?:你|妳)?了?|謝謝(?:你|妳)?|感謝(?:你|妳)?|感恩|辛苦(?:你|妳)?了?|請?(?:你|妳)?(?:記住|記得|記好|記下來|注意)|要記得|(?:不要|別)忘(?:了|記)?|知道了?嗎|好嗎|可以嗎|懂嗎|ok|好|就這樣|以上)[了喔哦唷啦囉呀啊吧嗎～~。.!！\s]*$/i;
 /** 這句只是客氣話或叮嚀（麻煩了、請記住、謝謝），沒有要做的事 */
 export const justPolite = (text) => POLITE.test(String(text || "").trim());
 // 聽得出是在交代事情的字：幫我、麻煩（不是「麻煩了」）、查一下、然後、順便、另外
 const REQUEST = /幫我|幫忙|請幫|請你|麻煩(?!了|你了|妳了)|順便|另外|然後|(?<![我你妳])(?:查|看|問|對|整理|確認|處理|回|找|算|改|聯絡|更新|準備|檢查|發|寄|做|寫)一下|^請(?!記|不要|別|注意|照|務必|一定)/;
+// 東西要長什麼樣子（把標題放第一行、附上結單時間、寫上今天的日期、請把字放大）：是規則的細節。有「幫我」的不算
+const HOW = /^(?:請|麻煩|順便|記得|要)?\s*(?:把[^，,]{1,10}?(?:放(?!到)|改(?:成|大|小)|寫(?!好|完)|加|調|縮|擺|排(?!程)|標)|(?:寫|附|加|標|放|註)(?:上|明|在|清楚|大|小|入)|(?:用|改用|標明|註明|標註|格式|尺寸|字|顏色))/;
 // 還在講規則的細節：都、一律、每…、超過幾件、不要…
 const DETAIL = /都|一律|每[次個篇張則天週]|凡是|超過|以上|以下|至少|最多|不要|不能|不可以|不用|別(?!的)|才/;
 const QTY = /\d+\s*(?:個|件|組|箱|份|雙|條|支|包|盒|打|張|筆)|[兩二三四五六七八九十百]+\s*(?:個|件|組|箱|份|雙|打)/;
 const THIS_ONE = /今天|明天|後天|現在|馬上|立刻|等一下|這次|今晚|明早|剛剛|這週|這批|這張|這筆|這篇|那張|那筆|上週/;
 const DOES = /發到|發給|寄給|傳給|群發|上架|出貨|寄出|回覆|報價給|對帳|叫貨|下單|刪掉|刪除|歸檔|備份|通知(?!我)/;
+// 一開頭就是要做的事：寫一篇…、做一張…、查訂單、整理報表
+const JOB_LEAD = /^(?:先|再)?(?:(?:寫|做|發|弄)\s*[一兩二三四五\d]\s*(?:篇|張|份|則|封|組|支)|(?:查|找|海巡|整理(?!成|好)|更新|建立?|點貨)(?!詢|過))/;
 /** 這條技能自己站得住（有說「以後、一律…」，或聽得出是先問／直接做／固定時間／不要吵） */
 const standsAlone = (k, text) => !!k && (STANDING.test(text) || !["note", "prefer"].includes(k.effect));
 
@@ -543,10 +583,12 @@ const standsAlone = (k, text) => !!k && (STANDING.test(text) || !["note", "prefe
  */
 export function isJobClause(text) {
   const t = String(text || "").trim();
-  if (!t || justPolite(t) || RULE_TAIL.test(t)) return false;
+  if (!t || justPolite(t) || RULE_TAIL.test(t) || /(?:除外|例外|不算)[了喔]?$/.test(t)) return false;
+  if (/幫我|幫忙/.test(t)) return true;
+  if (HOW.test(t) && !DOES.test(t) && !namesPerson(t)) return false;
   if (REQUEST.test(t)) return true;
   if (DETAIL.test(t) || ASK.test(t) || NO_ASK.test(t) || BEFORE_OUT.test(t)) return false;
-  return namesPerson(t) || QTY.test(t) || THIS_ONE.test(t) || DOES.test(t);
+  return namesPerson(t) || QTY.test(t) || THIS_ONE.test(t) || DOES.test(t) || JOB_LEAD.test(t);
 }
 
 /**
@@ -561,13 +603,15 @@ export function splitSay(text) {
   // 括號裡補一句規則（幫我把新品文案發到 IG（以後發文都先給我看））：當成另外一句
   const whole = String(text || "").replace(/[（(]([^（()）]{4,})[)）]/g, (m, x) => (detectSkill(x) ? `。${x}。` : m));
   for (const part of whole.split(/[。！!；;\n]+/)) {
-    const bits = part.split(/([，,]|\s+(?=(?:幫我|請幫|麻煩幫)))/);
+    const bits = part.split(/([，,]|[、\s]+(?=(?:幫我|請幫|麻煩幫)))/);
     let cur = bits[0];
     for (let i = 1; i < bits.length; i += 2) {
       const next = (bits[i + 1] || "").trim();
       const k = detectSkill(cur);
       let cut = false;
-      if (next && standsAlone(k, cur)) {
+      if (next && k && justExclaims(cur.trim()) && isJobClause(next)) cut = false;      // 「不要再問了，幫我…」：是一件事，不拆成一條規則
+      else if (next && justPolite(cur) && detectSkill(next)) { cur = next; continue; }                        // 「請記住，以後…」：前面那句只是開場白
+      else if (next && standsAlone(k, cur)) {
         const k2 = RULE_START.test(next) ? detectSkill(next) : null;
         cut = isJobClause(next) || (!!k2 && (k2.scope.length > 0 || !["note", "prefer"].includes(k2.effect)));
       } else if (next && !k) cut = RULE_START.test(next) || (RULE_AFTER_JOB.test(next) && !!detectSkill(next));
@@ -614,7 +658,7 @@ export function skillTouches(skill, moduleId) {
 }
 
 /**
- * 這個模組平常是「先問你」還是「直接做」，是哪一條技能決定的；另外列出例外（例：新品還是先問、有宣傳圖的還是先問）。
+ * 這個模組平常是「先問你」還是「直接做」，是哪一條技能決定的；另外列出例外（例：新品還是先問、有宣傳圖的還是先問；mix＝同時是兩種的，例：有宣傳圖的新品直接做）。
  * 跟 planTask 套用技能的順序一樣，設定頁用它，才不會畫面說一套、調度員做一套。
  */
 export function askStateOf(skills, moduleId) {
@@ -629,19 +673,27 @@ export function askStateOf(skills, moduleId) {
     return { auto: !s.gate, skill: on.find((k) => k.id === r.by[s.id]) || null };
   };
   const base = probe([], "");                              // 平常：只有這個模組（和它一定要先有的站）、沒講是哪一種事
+  // 會讓結果不一樣的情況：有技能點名的那幾種事（新品、預購…）；前面有別的模組的東西要從這一站發出去（有宣傳圖的貼文）
+  const cases = [
+    ...[...new Set(on.flatMap((k) => [...topicsIn(k.when), ...(k.except?.topics || [])]))].map((w) => ({ kind: "topic", name: w, before: [], text: w })),
+    ...[...new Set(on.filter((k) => skillTouches(k, moduleId) === "via").flatMap((k) => k.scope))].filter((id) => id !== moduleId && BY_ID.get(id)).map((id) => ({ kind: "via", name: BY_ID.get(id).name, before: [id], text: "" })),
+  ].map((c) => ({ ...c, ...probe(c.before, c.text) }));
+  const odd = (c) => c.auto !== base.auto && !!c.skill;    // 結果跟平常一樣的不算例外
   const found = [];
-  const note = (st, kind, name) => {
-    if (st.auto === base.auto || !st.skill) return;        // 結果跟平常一樣的不算例外
-    const old = found.find((x) => x.kind === kind && x.skill.id === st.skill.id && x.auto === st.auto);
-    if (old) old.names.push(name); else found.push({ kind, skill: st.skill, auto: st.auto, names: [name] });
-  };
-  // 例外一：有技能點名的那幾種事（新品、預購…）
-  for (const w of new Set(on.flatMap((k) => [...topicsIn(k.when), ...(k.except?.topics || [])]))) note(probe([], w), "topic", w);
-  // 例外二：前面有別的模組的東西要從這一站發出去（例：有宣傳圖的貼文）
-  for (const id of new Set(on.filter((k) => skillTouches(k, moduleId) === "via").flatMap((k) => k.scope))) {
-    if (id !== moduleId && BY_ID.get(id)) note(probe([id], ""), "via", BY_ID.get(id).name);
+  for (const c of cases.filter(odd)) {
+    const old = found.find((x) => x.kind === c.kind && x.skill.id === c.skill.id && x.auto === c.auto);
+    if (old) old.names.push(c.name); else found.push({ kind: c.kind, skill: c.skill, auto: c.auto, names: [c.name] });
   }
   const except = found.map((x) => ({ skill: x.skill, auto: x.auto, label: x.kind === "via" ? `有${x.names.join("、")}的` : x.names.join("、") }));
+  // 一件事可能同時是兩種（新品的宣傳圖）。照上面分開講的猜不中的，另外寫一條（mix）：不能說「有宣傳圖的還是先問你」，新品的宣傳圖其實直接發出去
+  cases.forEach((x, i) => cases.slice(i + 1).forEach((y) => {
+    const st = probe([...x.before, ...y.before], [x.text, y.text].filter(Boolean).join(" "));
+    const guess = odd(x) || odd(y) ? !base.auto : base.auto;
+    if (st.auto === guess) return;
+    const [t, v] = x.kind === "topic" ? [x, y] : [y, x];
+    const label = x.kind !== y.kind ? `有${v.name}的${t.name}` : x.kind === "topic" ? `${x.name}又是${y.name}的` : `有${x.name}又有${y.name}的`;
+    except.push({ skill: st.skill || x.skill || y.skill || base.skill, auto: st.auto, label, mix: true });
+  }));
   return { ...base, except };
 }
 
@@ -654,8 +706,8 @@ export function effectHint(skill) {
   const names = (ids) => (ids || []).map((id) => BY_ID.get(id)?.name).filter(Boolean);
   if (skill?.effect === "ask") {
     if (askStop(skill) !== "out") return "這個模組動手之前，會停下來等你同意";
-    // 點名了模組、這件事又沒有要發出去的站：就停在點名的那一站（例：回覆客人之前）
-    return "東西做好、要發出去之前，會停下來等你同意" + (skill.scope?.length ? `；沒有要發出去的，就在${names(skill.scope).join("、")}動手之前問` : "");
+    // 點名的是客服：回覆本身就是送到客人那邊，所以在回覆之前停
+    return "東西做好、要發出去之前，會停下來等你同意" + (skill.scope?.includes("cs") ? "；沒有要發出去的，就在客服動手之前問" : "");
   }
   if (skill?.effect === "auto" && skill.except) {
     const ex = [...names(skill.except.scope), ...(skill.except.topics || [])];
@@ -694,7 +746,7 @@ function stepText(mod, text) {
 /** 這一站要不要先問老闆 */
 function gateFor(mod, text) {
   if (mod.id === "archive") return /刪/.test(text) ? { text: "刪除檔案", hard: true } : null;
-  if ((mod.id === "vendor" || mod.id === "catalog" || mod.id === "cs") && ORIGINAL.test(text) && (SENDS.test(text) || /外/.test(text))) return { text: ORIGINAL_GATE, hard: true };
+  if ((mod.id === "vendor" || mod.id === "catalog" || mod.id === "cs") && isOriginal(text) && (SENDS.test(text) || /對外|外傳/.test(text))) return { text: ORIGINAL_GATE, hard: true };
   if (mod.id === "recon" && /退款|付款給|匯給/.test(text)) return { text: "付款／退款", hard: true };
   return mod.gate ? { ...mod.gate } : null;
 }
@@ -703,69 +755,122 @@ function gateFor(mod, text) {
    但也不能看到「廠商、下單、所有客人」幾個字就算：要真的是叫調度員去訂、去付、去通知每一個客人。 */
 const ORIGINAL_GATE = "把廠商原檔傳出去";
 const POOL_GATE = "向廠商下單、付款";
+const BLAST_GATE = "群發給客人";
+const TO_ME = /(?:寄|傳|發|轉)給?我/;
 const CLAUSE = "[^，,。；;！!\\n]";
-const VENDOR = "(?:廠商|供應商)";
+const VENDOR = "(?:廠商|供應商|供貨商|工廠|盤商)";
+// 網站、社團、群組這些公開的地方，或「丟給、mail 給」某個人
+const OUT_PLACE = "(?:到|上|在|去|進)?\\s*(?:FB|IG|LINE|Threads|臉書|脆|社團|群|粉專|限動|動態|版上|網路|網站|官網|賣場|外面)";
 // 原檔、原圖、原始圖片、沒有浮水印的圖、廠商給的圖檔
-const ORIGINAL = new RegExp(`原檔|原圖|原始檔|原始的?(?:圖|照片|素材)|(?:沒有?|無|去掉?|不含|沒加|未加|沒上|拿掉|移除)\\s*浮水印|${VENDOR}(?:給的|提供的|傳來的|那邊的|的)?(?:圖檔|檔案)`);
-const SENDS = /(?:寄|傳|發(?!現|票|生)|貼|分享|公開|po|轉(?!檔|成|換)|給)(?!給?我)/i;      // 有要送出去的動作（「傳給我、給我看」是給你自己，不算）
+const NO_MARK = `(?:沒有?|還沒有?|無|未|去掉?|除掉?|不含|不要|不用|別|免|拿掉|移除|去除|洗掉)\\s*(?:有|加上?|上|打上?|壓上?)?\\s*浮水印|浮水印${CLAUSE}{0,3}?(?:去掉|拿掉|移除|去除|刪掉|洗掉|弄掉|抹掉|p掉|P掉)`;
+const VENDOR_PIC = `${VENDOR}(?:那邊|那裡)?(?:剛剛|昨天|今天)?(?:給|提供|傳來?|寄來?|發來?|拍)?(?:我們|我)?的?${CLAUSE}{0,4}?(?:圖檔|圖片|圖|照片|影片|素材|檔案)`;
+const ORIGINAL = new RegExp(`原檔|原圖|原始檔|原始的?(?:圖|照片|影片|素材)|${NO_MARK}|${VENDOR}(?:給的|提供的|傳來的|那邊的|的)?(?:圖檔|檔案)`);
+// 廠商的圖沒說有加工過，就要直接送出去，也當成原檔
+const RAW_PIC = new RegExp(`${VENDOR_PIC}${CLAUSE}{0,3}?(?:直接|再|就|也|都|先|幫我)?\\s*(?:寄|傳|發(?!現|票|生)|貼|分享|公開|po|轉(?!檔|成|換)|丟|放|上傳)`, "i");
+const REWORKED = /做成|做(?:一張)?(?:宣傳圖|倒數圖|圖卡|海報|封面|圖)|改成|改圖|重做|去背|修圖|(?:加上?|壓上?|打上?|蓋上?|放上?)\s*(?:我們的?)?\s*(?:浮水印|logo)|宣傳圖|倒數圖/i;
+const isOriginal = (t) => ORIGINAL.test(t) || (RAW_PIC.test(t) && !REWORKED.test(t));
+const SENDS = new RegExp(`(?:寄|(?<!宣)傳(?!來)|發(?!現|票|生)|貼|分享|公開|po|mail|轉(?!檔|成|換)|給)(?!給?我|過來|回來)|丟(?:給(?!我)|${OUT_PLACE})|(?:上傳|放)\\s*${OUT_PLACE}|外流`, "i");      // 有要送出去的動作（「傳給我、給我看」是給你自己，不算）
 
 const CUSTOMER_WORD = `客人|顧客|買家|會員|客戶|團員|她|他|對方|${PERSON.source}`;
 // 這半句是別人說的、或是在問／查一件事，不是叫調度員去做：「廠商說下單後三週到」「問廠商下單後多久到貨」「對一下廠商的匯款」
-const NOT_AN_ORDER = new RegExp(`(?:${VENDOR}|${CUSTOMER_WORD})(?:那邊|那裡)?(?:說|表示|講|想要?|要|問|通知|規定|要求)|^\\s*(?:幫我|幫忙|請|麻煩)?(?:先|再)?(?:問|查|確認|看|對|核對|算|統計|整理|了解)|了沒|了嗎|嗎\\s*[?？]?\\s*$|多久|什麼時候|幾號`);
-const NOT_YET = "(?!後|之後|以後|前|之前|了|時|的|成功|完成)";      // 「下單後、下單了、下單的」是在講一個時間點或一件事，不是叫你下單
-const ORDER_VERB = `(?:訂購|訂貨|下訂|下單|進貨|叫貨|採購|批貨|拿貨)${NOT_YET}`;
-const MONEY_OBJ = "(?:(?<!價)錢|貨款|尾款|訂金|定金|款項|餘款|頭期款)";
-const PAY_VERB = "(?:付款|付錢|付清|匯款|匯錢|轉帳|轉錢|打款|打錢|結清|結帳)";
+const NOT_AN_ORDER = new RegExp(`(?:${VENDOR}|${CUSTOMER_WORD})(?:那邊|那裡)?(?:有|又|也|剛剛|剛)?(?:說|表示|講|想要?|要(?!付|的)|問|通知|規定|要求|提醒)`
+  + `|^\\s*(?:幫我|幫忙|請|麻煩)?(?:先|再)?(?:問|查|確認|看|對(?!${VENDOR})|核對|算|統計|整理|了解|記一?下|記錄|列出?|寫|回覆|教|提醒|通知|告訴|公告|跟(?:${CUSTOMER_WORD})(?:說|講))`
+  + `|了沒|了嗎|嗎\\s*[?？]?\\s*$|多久|什麼時候|幾號|怎麼|如何|為什麼|幾個了|上(?:次|個?月)[^，,]{0,8}(?:了|幾|多少)|之前[^，,]{0,4}(?:訂|付|匯)`);
+const LATER = "(?:之|以)?後(?=\\s*(?:約|大概|大約|差不多|要|會|才|多久|幾|半|\\d|[一二兩三四五六七八九十]))";      // 「下單後三週到」是在講多久，「下單後跟我說」才是叫你下單
+const NOT_YET = `(?!\\s*${LATER}|前|之前|以前|了|時|的|成功|完成|過|流程|方式|方法|紀錄|記錄|教學|時間|日期|數量|金額|明細|資料|清單|步驟|規則|須知|條件|表|單|量|人)`;      // 「下單了、下單的、下單流程」是在講一件事，不是叫你下單
+const ORDER_VERB = `(?:訂購|訂貨|下訂單|下訂|下單|進貨|叫貨|採購|批貨|拿貨)${NOT_YET}`;
+const MONEY_OBJ = "(?:(?<!價)錢|貨款|尾款|訂金|定金|款項|餘款|頭期款|帳單|帳款|運費|費用)";
+const PAY_VERB = "(?:付款|付錢|付清|匯款|匯錢|轉帳|轉錢|打款|打錢|結清|結帳|刷卡)";
+const AMOUNT = "(?:NT\\$|台幣|新台幣)?\\s*[\\d,一二兩三四五六七八九十百千萬]+\\s*(?:元|塊|萬|千|百)*\\s*(?:錢)?";
+const COUNT = "(?:\\d+|[一二兩三四五六七八九十百幾]+)\\s*(?:多)?\\s*(?:個(?!人|月|小時|鐘頭)|件|組|箱|打|雙|包|條|支|張|份|批|款|盒|隻|套)";
 const ORDER_OR_PAY = [
   // 向廠商訂、跟廠商買、廠商那邊幫我下單
-  new RegExp(`${VENDOR}${CLAUSE}{0,6}?(?:${ORDER_VERB}|訂(?!單|金|閱|位|正)${NOT_YET}|買${NOT_YET})`),
+  new RegExp(`${VENDOR}${CLAUSE}{0,8}?(?:${ORDER_VERB}|(?<!代)訂(?!單|金|閱|位|正|購|貨)${NOT_YET}|(?<!購)買(?!家|賣)${NOT_YET})`),
+  // 跟廠商下單後跟我說一聲
+  new RegExp(`(?:跟|向|和)${VENDOR}${CLAUSE}{0,6}?(?:訂購|訂貨|下訂單|下訂|下單|進貨|叫貨|補貨|採購|批貨)(?:之|以)?後(?!${LATER}|\\s*(?:約|大概|大約|差不多|要|會|才|多久|幾|半|\\d|[一二兩三四五六七八九十]))`),
+  // 跟廠商補貨（「找廠商補貨」是先去找、去問，不算）；跟廠商拿 30 個、向廠商補 20 件
+  new RegExp(`(?:跟|向|和)${VENDOR}(?:那邊|那裡)?(?:幫我)?(?:再|先)?補貨${NOT_YET}`),
+  new RegExp(`(?:跟|向|和|找)${CLAUSE}{0,4}?${VENDOR}(?:那邊|那裡)?(?:幫我)?(?:再|先|多)?(?:補|拿|叫|要|進|調|加訂|追加|訂|買|批|下|加)(?:貨)?\\s*${COUNT}`),
   // 下單給廠商、叫貨給供應商
   new RegExp(`${ORDER_VERB}${CLAUSE}{0,6}?${VENDOR}`),
-  // 付款給廠商、匯給廠商、把訂金匯過去給廠商
+  // 付款給廠商、匯給廠商、把訂金匯過去給廠商、付廠商 5000、幫我支付廠商款項
   new RegExp(`(?:${PAY_VERB}${CLAUSE}{0,8}?|(?:付|匯)(?:過去|出去|出)?)(?:給|予)${CLAUSE}{0,6}?${VENDOR}`),
+  new RegExp(`(?<![交託應])(?:支付|付|匯|刷卡付)${CLAUSE}{0,3}?${VENDOR}(?!的?(?:紀錄|記錄|帳號|資料))`),
+  // 匯 5000 給廠商、給廠商匯 5000
+  new RegExp(`(?:付|匯|轉|打|刷)\\s*${AMOUNT}\\s*(?:訂金|定金|貨款|尾款)?\\s*(?:給|到)${CLAUSE}{0,4}?${VENDOR}|給${CLAUSE}{0,3}?${VENDOR}(?:先|再)?(?:付|匯|轉帳|轉錢|打錢|打款)`),
   // 把錢轉給廠商、把尾款付給廠商
   new RegExp(`${MONEY_OBJ}${CLAUSE}{0,6}?(?:轉|付|匯|結|給|打)${CLAUSE}{0,4}?${VENDOR}`),
   // 廠商那邊的錢先付一半
-  new RegExp(`${VENDOR}${CLAUSE}{0,6}?${MONEY_OBJ}${CLAUSE}{0,4}?(?:付|匯|轉|結)`),
-  // 幫我結帳廠商的訂單
-  new RegExp(`(?:結帳|結清|付清)${CLAUSE}{0,6}?${VENDOR}`),
+  new RegExp(`${VENDOR}${CLAUSE}{0,6}?${MONEY_OBJ}${CLAUSE}{0,6}?(?:付|匯|轉|結|刷|繳|處理)`),
+  // 跟廠商結帳、幫我轉給廠商 5000
+  new RegExp(`(?:跟|向|和)${VENDOR}(?:那邊|那裡)?(?:先|再)?(?:結帳|結清|付清|結一?下)|轉給?${VENDOR}\\s*(?:NT\\$)?(?:[\\d,]{3,}|${AMOUNT}(?<=[元塊萬千]))`),
+  // 幫我結帳廠商的訂單、處理廠商的付款
+  new RegExp(`(?:結帳|結清|付清|處理(?:一下)?)${CLAUSE}{0,6}?${VENDOR}(?:的?${CLAUSE}{0,3}?(?:帳|款|錢|金|訂單)|$)`),
   // 把貨款匯出去、付這批貨的貨款（貨款就是給廠商的）
-  new RegExp(`(?:付|匯|轉|結)${CLAUSE}{0,8}?貨款|貨款${CLAUSE}{0,6}?(?:付|匯|轉|結)`),
+  new RegExp(`(?:付|匯|轉|結|刷|繳)${CLAUSE}{0,8}?貨款|貨款${CLAUSE}{0,6}?(?:付|匯|轉|結|刷|繳)`),
 ];
-// 沒講廠商、但聽得出是你自己要訂貨：「幫我下單 30 個」「跟韓國那邊下訂 50 件」（這半句有講到客人的不算：幫小安下單 3 個）
-const OWN_ORDER = new RegExp(`(?:^|幫我|幫忙|請|麻煩|再|先|馬上|立刻|趕快|然後)\\s*(?:訂購|訂貨|下訂|下單|進貨|採購|批貨)${NOT_YET}`
-  + `|(?:訂購|訂貨|下訂|下單|進貨|採購|批貨)\\s*(?:\\d+|[一二兩三四五六七八九十百]+)\\s*(?:個|件|組|箱|打|雙|包|條|支|張|份)`);
+// 沒講廠商、但聽得出是你自己要訂貨：「幫我下單 30 個」「跟韓國那邊下訂 50 件」「再訂 50 個」（這半句有講到客人的不算：幫小安下單 3 個）
+const ASKING = "(?:^|幫我|幫忙|請|麻煩|再|先|多|直接|馬上|立刻|趕快|然後|(?:跟|向)[^，,]{1,5}?)";
+const OWN_ORDER = new RegExp(`${ASKING}\\s*(?:訂購|訂貨|下訂單|下訂|下單|進貨|叫貨|採購|批貨)${NOT_YET}`
+  + `|(?:訂購|訂貨|下訂單|下訂|下單|進貨|採購|批貨)\\s*${COUNT}|${ASKING}\\s*(?:訂|叫|進|批|買|補|追加|加訂)\\s*${COUNT}(?!${CLAUSE}{0,6}(?:便當|飲料|咖啡|餐|蛋糕|位|房|票|車|外送|有|折|優惠|以上|免運))`
+  + `|湊${CLAUSE}{0,8}?下單${NOT_YET}|湊${CLAUSE}{0,8}?下單了\\s*$`);
+// 沒講付給誰、這半句也沒講到客人：錢是從你這邊出去的（付尾款、把訂金匯過去、把錢匯給日本那邊）
+const OWN_PAY = new RegExp(`(?:^|幫我|幫忙|請|麻煩|先|再|直接)\\s*(?:(?:付款|付錢|匯款|轉帳|刷卡)(?=\\s*(?:一下)?\\s*(?:$|給|到|${AMOUNT}))|(?:付|繳|匯)(?:掉|清)?\\s*(?:這批|這筆|剩下)?的?\\s*(?:${MONEY_OBJ}|[\\d,]{3,})${NOT_YET})|把${CLAUSE}{0,6}?${MONEY_OBJ}${CLAUSE}{0,3}?(?:付|匯|轉|繳|結清)`);
+// 前面講過廠商，這半句只剩動作：「…，幫我付」「廠商說可以，那就訂」
+const BARE_ORDER = new RegExp(`^\\s*(?:那|就|那就|好|幫我|幫忙|請|麻煩|再|先|直接|趕快)*\\s*(?:(?:付|匯|轉|訂|買|下單|付款|匯款|轉帳|結清|叫貨|下訂)(?:${MONEY_OBJ})?(?:一下|掉|過去|出去|給(?:他們?|它們?|她們?)|清|吧|下去|起來|一批|了)*)\\s*$`);
 const HAS_CUSTOMER = new RegExp(CUSTOMER_WORD);
+// 一句話裡接著講下一個動作的地方：「確認一下數量然後跟廠商下單」「有貨就下單」
+const NEXT_ACT = /然後|接著|接下來|再來|順便|(?:有貨|有的話|不夠的?話?|沒貨|缺貨|沒問題|可以的?話?|確認好?|談好|好了)\s*就|並且?(?=付|匯|轉|下單|訂|叫貨)|(?<!小時|分鐘|鐘頭|天|週|周|月|久)後(?=\s*(?:再|就|直接|跟|向|幫|下單|叫貨|付|匯))/;
+const CUSTOMER_SAID = new RegExp(`(?:${CUSTOMER_WORD})(?:剛剛|剛|又|也|有)?(?:說|講|表示|問)`);
+/** 拆成一個動作一段。客人說的那半句（客人說有貨就下單）只留第一段：後面是客人的話，不是叫你去做 */
+const pieces = (text) => String(text || "").split(new RegExp(`(?!${CLAUSE})[\\s\\S]`)).flatMap((c) => { const p = c.split(NEXT_ACT); return CUSTOMER_SAID.test(p[0]) && !/然後|接著|順便/.test(c) ? p.slice(0, 1) : p; }).filter((c) => c && c.trim());
+// 跟廠商說我們要訂 30 個、告訴廠商要下單：話是講給廠商聽的，但說出口就是下單了
+const SAY_ORDER = new RegExp(`(?:跟|向|和|告訴|通知|回覆|回)${VENDOR}(?:那邊|那裡)?(?:說|講)?(?:我們?|這次|這批|先|再|想)*要\\s*(?:(?:先|再)?(?:訂(?!單|金|閱)|下單|買|叫貨|追加|加訂)${NOT_YET}|${COUNT})`);
 /** 這句話是在叫調度員向廠商訂貨、或付錢給廠商（不是只提到廠商、下單、匯款這幾個字） */
 export function ordersFromVendor(text) {
-  return String(text || "").split(new RegExp(`(?!${CLAUSE})[\\s\\S]`)).some((c) => {
-    if (!c.trim() || NOT_AN_ORDER.test(c)) return false;
-    return ORDER_OR_PAY.some((re) => re.test(c)) || (OWN_ORDER.test(c) && !HAS_CUSTOMER.test(c));
+  const vendor = new RegExp(VENDOR);
+  let seen = false;                                         // 前面有沒有講到廠商
+  return pieces(text).some((x) => {
+    const c = x.replace(T_ANY, "").trim();                  // 「明天下單」「下午三點付尾款」：時間先拿掉再看動作
+    const after = seen;
+    seen = seen || vendor.test(c);
+    if (SAY_ORDER.test(c)) return true;
+    if (NOT_AN_ORDER.test(c)) return false;
+    return ORDER_OR_PAY.some((re) => re.test(c)) || (!HAS_CUSTOMER.test(c) && (OWN_ORDER.test(c) || OWN_PAY.test(c) || (after && BARE_ORDER.test(c))));
   });
 }
 // 真的要找廠商、問廠商的話，才留著「找廠商」那一站
-const SOURCING = /找(?:新的?)?(?:廠商|供應商|貨源|貨)|比價|問條件|貨源|找新的|(?:問|聯絡|跟|和)(?:一下)?(?:廠商|供應商)(?!下單|下訂|訂|叫貨|買|進貨|採購|批貨|拿貨|結|付|匯)/;
+const SOURCING = /找(?:新的?)?(?:廠商|供應商|貨源|貨)|比價|問條件|貨源|找新的|(?:問|聯絡|跟|和)(?:一下)?(?:廠商|供應商)(?!下單|下訂|訂|叫貨|補貨|買|進貨|採購|批貨|拿|補|追加|加訂|叫|進|結|付|匯)/;
 const RECON_WORDS = /對帳|核對|後五碼|收款|入帳|退款|付款了沒/;
 
-const CUSTOMERS = "(?:客人|顧客|會員|客戶|買家|團員|VIP|人)";
-// 所有客人、全部的會員、每位客戶、每個下單的客人（後面接「的」的不算：所有客人的訂單是在講訂單）
-const EVERY_CUST = `(?:所有|全部|全體|每一?[個位])(?:的|[^，,。；;！!\\n的]{1,5}的)?\\s*${CUSTOMERS}(?!的|[說買問下留訂]過)`;
+const PEOPLE = "(?:客人|顧客|會員|客戶|買家|團員|VIP)";
+// 所有客人、全部的會員、每位客戶、每個下單的客人、客人們（後面接「的」的不算：所有客人的訂單是在講訂單）
+const NOT_THEM = "(?!們?的|們?[說買問下留訂]過|們?數)";
+const EVERY_CUST = `(?:(?:所有|全部|全體|每一?[個位])(?:的|${CLAUSE}{1,8}?的)?\\s*(?:${CLAUSE}{0,4}?${PEOPLE}|人)們?${NOT_THEM}|${PEOPLE}們${NOT_THEM})`;
+const TELL_VERB = "(?:私訊|群發|通知|告訴|推播|廣播|提醒|公告)";
+const SEND_VERB = "(?:(?<!宣)傳|發(?!現|票|生)|寄|送|分享|公告|推薦?|介紹|丟|貼|轉發|轉傳|mail)";
 const TELL_EVERYONE = [
-  // 私訊所有客人、通知全部會員、告訴所有人
-  new RegExp(`(?:私訊|群發|通知|告訴|推播|廣播|提醒)\\s*給?\\s*${EVERY_CUST}`, "i"),
-  // 傳訊息給全部的客人、把新品發給全部 VIP、寄給所有客人
-  new RegExp(`(?:傳|發(?!現|票|生)|寄|送|分享|公告|推)${CLAUSE}{0,6}?給\\s*${EVERY_CUST}`, "i"),
-  // 跟每位客人說、向所有會員公告
-  new RegExp(`(?:跟|和|向|對)\\s*${EVERY_CUST}\\s*都?(?:說|講|公告|宣布|報告|道歉|提醒|通知)`, "i"),
-  // 每位客人都傳一則訊息
-  new RegExp(`${EVERY_CUST}\\s*(?:都|各|全部|通通)?\\s*要?(?:傳|發(?!現|票|生|貨)|寄|私訊|通知)(?![的過來了])`, "i"),
+  // 私訊所有客人、通知全部會員、告訴所有人、通知買過美樂蒂的所有客人
+  new RegExp(`${TELL_VERB}\\s*給?\\s*(?!我)(?:${CLAUSE}{1,8}?的)?${EVERY_CUST}`, "i"),
+  // 傳訊息給全部的客人、把新品發給全部 VIP、寄給所有客人、LINE 給所有客人
+  new RegExp(`(?:${SEND_VERB}${CLAUSE}{0,8}?|LINE\\s*|訊息\\s*|簡訊\\s*)給\\s*${EVERY_CUST}`, "i"),
+  // 跟每位客人說、向所有會員公告、統一回覆所有客人明天休息、回覆所有客人說…
+  new RegExp(`(?:跟|和|向|對)\\s*${EVERY_CUST}\\s*都?(?:說|講|公告|宣布|報告|道歉|提醒|通知|介紹|推薦)`, "i"),
+  new RegExp(`(?:祝|恭喜|謝謝|感謝)\\s*${EVERY_CUST}[^]*(?:傳|發|私訊|通知)`),
+  new RegExp(`(?:統一|一起|一次|全部)\\s*(?:回覆|回)\\s*(?:給)?\\s*${EVERY_CUST}|(?:回覆|回)\\s*給?\\s*${EVERY_CUST}\\s*(?:都?(?:說|講)|[:：])`, "i"),
+  // 每位客人都傳一則訊息、所有客人都通知一下
+  new RegExp(`${EVERY_CUST}\\s*(?:都|各|全部|通通)?\\s*(?:要|幫我)?(?:傳|發(?!現|票|生|貨)|寄(?!出)|私訊|通知)(?![的過來了])`, "i"),
+  // 給所有客人發訊息
+  new RegExp(`給\\s*${EVERY_CUST}\\s*都?(?:各|再|先)?${SEND_VERB}`, "i"),
   // 跟大家說、通知大家、傳給大家
-  new RegExp(`(?:私訊|群發|通知|告訴|推播|廣播|(?:傳|發(?!現|票|生)|寄)${CLAUSE}{0,6}?給)\\s*大家|(?:跟|和|向)\\s*大家\\s*(?:說|講|公告|宣布|報告|道歉)`),
+  new RegExp(`(?:${TELL_VERB}|(?:${SEND_VERB}${CLAUSE}{0,8}?|LINE\\s*)給)\\s*(?:給)?\\s*大家(?!的)|(?:跟|和|向)\\s*大家\\s*(?:說|講|公告|宣布|報告|道歉)`, "i"),
   // 一個一個私訊客人
-  new RegExp(`(?:一個一個|逐一|一一|分別)\\s*(?:私訊|通知|告訴|傳訊息?給?|發訊息?給?)\\s*(?:客人|顧客|會員|客戶|買家|團員)`),
+  new RegExp(`(?:一個一個|逐一|一一|分別)\\s*(?:私訊|通知|告訴|傳訊息?給?|發訊息?給?)\\s*${PEOPLE}`),
 ];
 /** 這句話是在叫調度員把訊息傳給每一個客人（不是只提到「所有客人」） */
 export const tellsEveryone = (text) => TELL_EVERYONE.some((re) => re.test(String(text || "")));
+
+const MENTIONS = /全部客人的|(?:統計|整理|查|對|核對|看|算|列)[^，,。]{0,4}全部客人/;
 
 /**
  * 派給哪些模組，還要看整句話的意思（matchModules 只看關鍵字）：
@@ -780,6 +885,9 @@ function route(found, raw, why) {
     if (!RECON_WORDS.test(raw)) mods = mods.filter((id) => id !== "recon");       // 「匯款給廠商」是付錢出去，不是核對客人的匯款
     if (mods.join() !== found.join()) why.push("要向廠商下單或付款 → 交給「拼單」");
   }
+  // 只提到「全部客人」「跟廠商訂了幾個」、沒有叫你去通知、去訂：不是群發、不是拼單
+  if (mods.includes("blast") && !tellsEveryone(raw) && !BY_ID.get("blast").keywords.some((k) => k !== "全部客人" && raw.includes(k)) && MENTIONS.test(raw)) mods = mods.filter((id) => id !== "blast");
+  if (mods.includes("pool") && !ordersFromVendor(raw) && !BY_ID.get("pool").keywords.some((k) => k !== "跟廠商訂" && !(k === "追加" && HAS_CUSTOMER.test(raw) && /改單|改訂單|更新訂單/.test(raw)) && raw.includes(k))) mods = mods.filter((id) => id !== "pool");
   if (tellsEveryone(raw)) {
     const before = mods.join();
     if (!mods.includes("blast")) { const i = mods.indexOf("cs"); mods.splice(i >= 0 ? i + 1 : mods.length, 0, "blast"); }
@@ -811,25 +919,43 @@ export function stepsFor(mods, text) {
     if (g) s.gate = g;
     return s;
   });
-  // 廠商的原檔、原圖要送出去：關卡放在把它送出去的那一站（最後一個對外發送的站；沒有就是最後一站）
-  if (steps.length && ORIGINAL.test(raw)) {
+  if (!steps.length) return steps;
+  const last = steps[steps.length - 1];
+  const lock = (s, text) => { s.gate = { text, hard: true }; };
+  // 廠商的原檔、原圖要送出去：關卡放在把它送出去的那一站；分不出是哪一站，就每個對外發送的站都問；沒有這種站就是最後一站
+  if (isOriginal(raw) && (SENDS.test(raw) || (steps.some((s) => BY_ID.get(s.module).out) && !TO_ME.test(raw)))) {
     const outs = steps.filter((s) => BY_ID.get(s.module).out);
-    if (outs.length || SENDS.test(raw)) (outs[outs.length - 1] || steps[steps.length - 1]).gate = { text: ORIGINAL_GATE, hard: true };
+    const named = new Set(pieces(raw).filter(isOriginal).flatMap(matchModules));
+    const sure = outs.filter((s) => named.has(s.module));
+    for (const s of outs.length ? (sure.length ? sure : outs) : [last]) lock(s, ORIGINAL_GATE);
   }
-  // 整句是在向廠商下單、付款，卻沒有「拼單」這一站（被改派走了）：關卡跟著這件事走，放在最後一站
-  if (steps.length && !steps.some((s) => s.module === "pool") && ordersFromVendor(raw)) {
-    const last = steps[steps.length - 1];
-    if (!last.gate?.hard) last.gate = { text: POOL_GATE, hard: true };
-  }
+  // 整句是在向廠商下單、付款，或要通知每一個客人，卻沒有「拼單」「群發」這一站（被改派走了）：關卡跟著這件事走，放在最後一站
+  if (!steps.some((s) => s.module === "pool") && ordersFromVendor(raw) && !last.gate?.hard) lock(last, POOL_GATE);
+  if (!steps.some((s) => s.module === "blast") && tellsEveryone(raw) && !last.gate?.hard) lock(last, BLAST_GATE);
   return steps;
 }
 
 const AUTO_NOTE = "照你的技能，不用問你";
+const LISTING = /(?<!下)上架/;                        // 上架＝客人看得到了，跟發出去一樣
 /** 會對外的站（對外發送，或預設要先問才送出去的） */
 const outward = (s) => { const m = BY_ID.get(s.module); return !!m && !!(m.out || m.gate); };
 // 講得越細的越後面套（蓋過講得粗的）：有講是哪一種事（新品…）＞有點名模組＞全部；一樣細的，後說的蓋過先說的（同一刻說的看 seq）
 const fineOf = (k) => (topicsIn(k.when).length ? 2 : 0) + (k.scope?.length ? 1 : 0);
-const bySaid = (a, b) => fineOf(a) - fineOf(b) || (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0);
+/**
+ * 照套用的順序排好。「全部直接做，只有新品才問」拆成兩段：直接做那段照原本的粗細；
+ * 例外那段（ex）講的是新品、或某個模組，比較細，照它自己的粗細排——所以先說、或說得比較粗的「直接做」蓋不掉它。
+ */
+function inTurn(skills) {
+  const turns = [];
+  for (const k of skills) {
+    turns.push({ k, fine: fineOf(k) });
+    if (k.effect !== "auto" || !k.except) continue;
+    const { scope = [], topics = [] } = k.except;
+    if (scope.length) turns.push({ k, fine: Math.max(fineOf(k), 1), ex: { scope, topics: [] } });
+    if (topics.length) turns.push({ k, fine: 2 + (k.scope?.length ? 1 : 0), ex: { scope: [], topics } });
+  }
+  return turns.sort((a, b) => a.fine - b.fine || (a.k.at || 0) - (b.k.at || 0) || (a.k.seq || 0) - (b.k.seq || 0));
+}
 
 /**
  * 把技能套到每一站上（會直接改 steps）。分配方案、改派、固定排程開新的一件、設定頁，全部走這一個。
@@ -841,7 +967,7 @@ export function applySkills(steps, skills, text, { now = Date.now() } = {}) {
   const low = raw.toLowerCase();
   const applied = [], why = [], by = {};
   const modOf = (s) => BY_ID.get(s.module);
-  for (const k of (skills || []).filter((x) => x.on !== false).sort(bySaid)) {
+  for (const { k, ex } of inTurn((skills || []).filter((x) => x.on !== false))) {
     const scoped = !!k.scope?.length;
     // 沒點名模組的：做法／備註只套在給客人看的站；「某個時段不做」只管對外發送的站；其他的每一站都算
     const hit = (s) => (scoped ? k.scope.includes(s.module) : k.effect === "prefer" || k.effect === "note" ? facing(modOf(s)) : k.effect === "time" && k.avoid ? !!modOf(s).out : true);
@@ -856,10 +982,9 @@ export function applySkills(steps, skills, text, { now = Date.now() } = {}) {
       const named = (s) => scoped && k.scope.includes(s.module);
       // 點名了模組的（例：宣傳圖）：只攔同一類的對外站（發文、群發），不會去攔不相干的報價、寄件。
       // 點名的是客服：回覆本身就是送到客人那邊，所以它自己也要停
-      const reach = (s) => (outward(s) && (!scoped || named(s) || lanes.has(modOf(s).lane))) || (named(s) && s.module === "cs");
-      let targets = askStop(k) === "out" ? steps.slice(from).filter(reach) : steps.filter(hit);
-      // 說了「先給我看過再…」、這件事卻沒有要發出去的站：就停在點名的那一站，不然這條技能永遠攔不到東西
-      if (askStop(k) === "out" && scoped && !targets.length) targets = steps.filter(hit);
+      // 只是在準備的站（做圖、寫文案、整理報表）沒有東西送出去，做好放著給你看，不會停下來問
+      const reach = (s) => (outward(s) && (!scoped || named(s) || lanes.has(modOf(s).lane))) || (named(s) && (s.module === "cs" || (s.module === "catalog" && LISTING.test(raw))));
+      const targets = askStop(k) === "out" ? steps.slice(from).filter(reach) : steps.filter(hit);
       for (const s of targets) {
         if (s.gate && s.gate.hard) continue;
         s.gate = { text: s.gate?.text || modOf(s).does, hard: false, skill: k.id };
@@ -867,28 +992,29 @@ export function applySkills(steps, skills, text, { now = Date.now() } = {}) {
         by[s.id] = k.id; used = true;
       }
     } else {
-      const ex = k.effect === "auto" ? k.except : null;
-      const exTopic = !!ex?.topics?.some((w) => low.includes(w.toLowerCase()));
+      const exempt = (e, s) => e.scope?.includes(s.module) || (outward(s) && !!e.topics?.some((w) => low.includes(w.toLowerCase())));
       for (const s of steps) {
         if (!hit(s)) continue;
         if (k.effect === "auto") {
           if (s.gate?.hard) continue;
-          // 例外（「只有發文、報價才問」「只有新品才問」）：這一站照樣先問。點名的模組本來沒有要問的，也幫你加上
-          if (ex && (ex.scope?.includes(s.module) || (exTopic && outward(s) && s.gate))) {
-            if (!s.gate) s.gate = { text: modOf(s).does, hard: false, skill: k.id };
+          // 例外（「只有發文、報價才問」「只有新品才問」）：這一站照樣先問。前面的技能已經改成不用問的、本來沒有要問的，都幫你加回來
+          if (ex) {
+            if (!exempt(ex, s)) continue;
+            if (!s.gate) s.gate = { text: modOf(s).gate?.text || modOf(s).does, hard: false, skill: k.id };
             if (s.note === AUTO_NOTE) delete s.note;
             by[s.id] = s.gate.skill || k.id; kept.push(s);
-          } else if (s.gate) { delete s.gate; s.note = AUTO_NOTE; by[s.id] = k.id; used = true; }
+          } else if (s.gate && !(k.except && exempt(k.except, s))) { delete s.gate; s.note = AUTO_NOTE; by[s.id] = k.id; used = true; }
         } else if (k.effect === "time" && k.avoid) { s.avoid = [...(s.avoid || []), [k.avoid.from, k.avoid.to]]; used = true; }
         else if (k.effect === "time" && k.clock && scoped) {
           // 從這一站最早可以開始的時間算起，下一個那個時刻（時間剛好到的那一分鐘算今天，不會被推到明天）
-          const base = Math.max(now, s.notBefore || 0);
+          // 只看到分鐘：瀏覽器的時間不會剛好在整分，20:10:30 開的那一件還是今天的 20:10
+          const base = Math.floor(Math.max(now, s.notBefore || 0) / MIN) * MIN;
           const t0 = atTime(base, k.clock.h, k.clock.m);
           s.notBefore = t0 >= base ? t0 : t0 + DAY; used = true;
         } else if (k.effect === "prefer" || k.effect === "note" || (k.effect === "mute" && scoped)) { s.note = k.then; used = true; }
       }
     }
-    if (used || kept.length) applied.push(k.id);
+    if ((used || kept.length) && !applied.includes(k.id)) applied.push(k.id);
     if (used) why.push(`套用技能「${k.name}」`);
     if (kept.length) why.push(`照技能「${k.name}」的例外，「${[...new Set(kept.map((s) => modOf(s).name))].join("」「")}」還是先問你`);
   }

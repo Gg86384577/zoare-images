@@ -3,7 +3,7 @@
 // 示範版：任務不會真的去發文、叫貨，只是照時間一站一站往前走，讓你看得到流程。接上正式的機器人後換掉這個檔。
 
 import { createStore } from "../core/store.js";
-import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, nextRun, matchModules, taskState, treeOf, MIN, HOUR, DAY } from "./dispatch.js";
+import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, recurJob, nextRun, matchModules, justPolite, taskState, treeOf, MIN, HOUR, DAY } from "./dispatch.js";
 
 const INITIAL = {
   tasks: [],
@@ -66,6 +66,7 @@ export function give(text) {
   const parts = splitSay(raw);
   const found = [], rest = [];
   for (const p of parts) { const k = detectSkill(p); if (k) found.push(k); else rest.push(p); }
+  const todo = found.length ? rest.filter((p) => !justPolite(p)) : rest;      // 規則後面的「麻煩了」「請記住」不是一件事
   let s = S();
   const saved = [];
   // 每條技能一個只會變大的流水號（seq）：同一刻說的兩條（時間暫停、或同一則訊息裡），也分得出誰後說，後說的算數
@@ -79,7 +80,7 @@ export function give(text) {
   }
   // 「以後每天九點都先對帳」這種：除了存技能，也是一件固定要做的事
   const recurText = found.map((k) => k.raw).find((r) => parseRecur(r) && matchModules(r).length);
-  const taskText = rest.join("，") || recurText || "";
+  const taskText = todo.join("，") || recurText || "";
   let task = null, p = null;
   if (taskText.length >= 3) {
     p = planTask(taskText, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window });
@@ -91,7 +92,6 @@ export function give(text) {
   return { skills: saved, skill: saved[0] || null, task: task ? getTask(task.id) : null, plan: p };
 }
 
-const plainText = (x) => String(x || "").replace(/[\s\p{P}\p{S}]/gu, "");            // 不看空白和標點
 const sameRule = (a, b) => !!a && !!b && a.kind === b.kind && a.at === b.at && (a.days || []).join() === (b.days || []).join() && (a.day || 0) === (b.day || 0);
 
 /** 草稿 → 開始做。固定排程的會放進「固定排程」，到時間自動開一件新的（同一條已經有了就不重複加，回傳的 again 是 true） */
@@ -102,7 +102,7 @@ export function confirmPlan(taskId) {
   const now = clockNow();
   if (t.recur) {
     // 一模一樣的固定排程已經有了：不再加一條（不然每天會開兩件一樣的），關著的話幫你打開
-    const old = s.recurring.find((x) => sameRule(x.rule, t.recur) && plainText(x.text) === plainText(t.raw));
+    const old = s.recurring.find((x) => sameRule(x.rule, t.recur) && recurJob(x.text) === recurJob(t.raw));
     if (old) {
       const back = { ...old, on: true, next: old.on ? old.next : nextRun(old.rule, now) };
       s = withFeed({ ...s, recurring: s.recurring.map((x) => (x.id === old.id ? back : x)), tasks: s.tasks.filter((x) => x.id !== taskId) }, "info",
@@ -138,13 +138,24 @@ const wentOut = (x) => !!(x.gate?.hard || getModule(x.module)?.out);
 
 /**
  * 退回這一站的話，會請哪一站重做：往前找最近一個「還在準備」的站（不是不能反悔的、也不是對外發送的）；
- * 前面都是已經送出去的站，就只有這一站自己重做。第一站被退回回傳 null（先停著等你處理）。
+ * 前面都是已經送出去的站，就回傳這一站自己（它會記著你的意見、再等你同意一次）。第一站被退回回傳 null（先停著等你處理）。
  */
 export function redoStep(task, stepId) {
   const i = task ? task.steps.findIndex((x) => x.id === stepId) : -1;
   if (i <= 0) return null;
   for (let j = i - 1; j >= 0; j--) if (!wentOut(task.steps[j])) return task.steps[j];
   return task.steps[i];
+}
+
+/**
+ * 退回之後真的會發生什麼事（退回面板和提示照這個說，才不會說「會重做」其實沒有）：
+ *   redo 請前面準備的那一站重做｜wait 前面沒有可以重做的站，這一站帶著你的意見、繼續等你同意｜stop 第一站，整件先停著
+ */
+export function rejectText(task, stepId) {
+  const back = redoStep(task, stepId), name = back ? getModule(back.module)?.name : "";
+  if (!back) return { kind: "stop", body: "這件事會先停下來，等你決定下一步。", done: "已退回，這件事先停著" };
+  if (back.id === stepId) return { kind: "wait", body: `前面沒有可以重做的步驟，所以現在不會重做。你的意見會記在「${name}」上，它會繼續等你同意；你同意了，才照你的意見做。`, done: `已退回，意見記下來了，「${name}」還在等你同意` };
+  return { kind: "redo", body: `會請「${name}」照你的意見重做，做好再拿來給你看。`, done: `已退回，「${name}」會重做` };
 }
 
 /** 退回：把前面準備的那一站打回去重做（附上你的意見）；已經送出去的站不會再做一次；第一站被退回就停在這裡等你處理 */
@@ -190,7 +201,11 @@ export function bump(taskId, level) {
   if (!["P1", "P2", "P3", "P4"].includes(level)) return;
   commit(mapTask(S(), taskId, (t) => ({ ...t, priority: { ...t.priority, level, urgent: level === "P1" || level === "P3", important: level === "P1" || level === "P2", manual: true, reason: "你手動調整的" } })));
 }
-/** 把這一站改派給別的模組。要不要先問、帶什麼備註，跟重新交代一次、直接派給這個模組一樣（技能照樣算，舊模組留下的備註不留） */
+const REDO_NOTE = /^(?:照你的意見重做|你退回了)/;
+/**
+ * 把這一站改派給別的模組。要不要先問、帶什麼備註，跟重新交代一次、直接派給這個模組一樣（技能照樣算，舊模組留下的備註不留）。
+ * 後面還沒做的站也一起重新算：文案改派成宣傳圖，「宣傳圖先給我看過再發」就要在發文那一站停下來。已經在做、做完的站不動。
+ */
 export function reassign(taskId, stepId, moduleId) {
   const mod = getModule(moduleId);
   if (!mod) return;
@@ -198,20 +213,36 @@ export function reassign(taskId, stepId, moduleId) {
   const s = mapTask(s0, taskId, (t) => {
     const i = t.steps.findIndex((x) => x.id === stepId);
     if (i < 0) return t;
-    // 用換過模組的順序重排一次、再套一次現在開著的技能（跟分配方案用同一段），只拿這一站的結果
+    // 用換過模組的順序重排一次、再套一次現在開著的技能（跟分配方案用同一段）
     const fresh = stepsFor(t.steps.map((x, j) => (j === i ? moduleId : x.module)), t.raw || "");
-    const f = fresh[i], old = t.steps[i];
-    // 你指定的開始時間留著；改派成會對外、要先問的站，也等到那個時間
-    if (t.startAt > now && (old.notBefore === t.startAt || f.gate || mod.out)) f.notBefore = t.startAt;
-    applySkills(fresh, s0.skills, t.raw || "", { now });
-    return mapStep(t, stepId, (x) => {
-      const done = x.state === "done";
-      const next = { ...x, module: moduleId, text: done ? mod.does : f.text, minutes: mod.minutes, state: done ? "done" : "todo", why: undefined, approved: false,
-        gate: f.gate, note: f.note, avoid: f.avoid, notBefore: f.notBefore };
-      if (!done) { next.start = undefined; next.end = undefined; }
+    fresh.forEach((f, j) => {
+      // 你指定的開始時間留著；改派成會對外、要先問的站，也等到那個時間
+      const old = t.steps[j];
+      if (t.startAt > now && (old.notBefore >= t.startAt || (j === i && (f.gate || mod.out)))) f.notBefore = t.startAt;
+    });
+    const got = applySkills(fresh, s0.skills, t.raw || "", { now });
+    const steps = t.steps.map((x, j) => {
+      const f = fresh[j];
+      let next;
+      if (j === i) {
+        const done = x.state === "done";
+        next = { ...x, module: moduleId, text: done ? mod.does : f.text, minutes: mod.minutes, state: done ? "done" : "todo", why: undefined, approved: false,
+          gate: f.gate, note: f.note, avoid: f.avoid, notBefore: f.notBefore };
+        if (!done) { next.start = undefined; next.end = undefined; }
+      } else {
+        if (x.state === "done" || x.state === "run") return x;
+        next = { ...x, avoid: f.avoid, note: REDO_NOTE.test(x.note || "") ? x.note : f.note };
+        // 已經停下來等你的，就算技能算出來不用問，也不會自己跑掉
+        next.gate = f.gate || (x.state === "wait" ? x.gate : undefined);
+        // 上次的同意只算原本那件事：要你同意的內容變了，就要再問
+        if (x.approved && (next.gate?.text !== x.gate?.text || !!next.gate?.hard !== !!x.gate?.hard)) next.approved = false;
+        // 時間只會往後，不會因為別站改派就提早；已經等到時間的不再往後推
+        if (!(x.notBefore <= now)) next.notBefore = Math.max(x.notBefore || 0, f.notBefore || 0) || undefined;
+      }
       for (const key of ["gate", "note", "avoid", "notBefore"]) if (next[key] === undefined) delete next[key];
       return next;
     });
+    return { ...t, steps, applied: got.applied };
   });
   commit(advance(s, now));
 }
@@ -296,6 +327,12 @@ function advance(s, now) {
     if (!r.on || r.next > now) continue;
     // 上一次還沒做完（例如還在等你同意）：這次先跳過，不要每天堆一件一樣的
     const open = st.tasks.find((t) => t.from === r.id && !["done", "cancelled"].includes(t.state));
+    // 先開好、排在這個時間的就是這一次（示範的「新品群發」下午就先寫好文案）：不是跳過，也不用再開一件
+    if (open && open.steps.some((x) => x.notBefore && Math.floor(x.notBefore / MIN) === Math.floor(r.next / MIN))) {
+      st = { ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, next: nextRun(r.rule, now) } : x)) };
+      changed = true;
+      continue;
+    }
     if (open) {
       st = withFeed({ ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, next: nextRun(r.rule, now), skipped: (x.skipped || 0) + 1 } : x)) }, "info", `「${r.title}」上一次還沒做完，這次先跳過`, open.id);
       changed = true;

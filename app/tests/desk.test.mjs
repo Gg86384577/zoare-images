@@ -640,3 +640,148 @@ test("半夜到貨：貨照點，但寫明客人等早上再通知；回覆客�
   K.tick(HOUR);
   assert.equal(K.getTask(d.task.id).steps[0].out, "到貨點完，客人都通知了");
 });
+
+/* ---------- 第三輪：複驗找到的漏洞，用示範資料（全部同意已經開著）走一遍 ---------- */
+
+const demo = (now = NOW) => { K.resetDesk(); K.seedDesk(now); K.setPlaying(false); };
+const go = (text) => { const r = K.give(text); K.confirmPlan(r.task.id); return r.task.id; };
+
+test("示範的「每天 20:10 群發」：時鐘不在整分也是當天晚上就發，三天都沒有跳過", () => {
+  for (const off of [0, 1, 30_123, 59_999]) {
+    demo(NOW + off);
+    const rule = K.desk.get().recurring.find((r) => /群發/.test(r.title));
+    const sent = new Map();
+    for (let i = 0; i < 3 * 24 * 12; i++) {
+      K.tick(5 * MIN);
+      for (const b of K.inbox()) if (b.step.module === "blast") K.approve(b.task.id, b.step.id);
+      for (const t of K.desk.get().tasks) if (t.from === rule.id) { const x = t.steps.find((y) => y.module === "blast"); if (x.start) sent.set(t.id, x.start); }
+    }
+    const days = [...sent.values()].map((t) => { const d = new Date(t); return [d.getDate(), d.getHours()]; }).sort((a, b) => a[0] - b[0]);
+    assert.deepEqual(days, [[22, 20], [23, 20], [24, 20]], `時鐘多 ${off} 毫秒：每天晚上各發一次`);
+    assert.equal(K.desk.get().recurring.find((r) => r.id === rule.id).skipped || 0, 0, `時鐘多 ${off} 毫秒：沒有跳過`);
+  }
+});
+
+test("示範資料上說「全部同意，只有新品才問」：新品的貼文真的停下來等", () => {
+  for (const say of ["全部同意不要再問我，只有新品才問", "以後發文都直接發，只有新品才問"]) {
+    demo();
+    K.give(say);
+    const id = go("把這週新品文案發到 IG");
+    K.tick(2 * HOUR);
+    assert.deepEqual(states(id), ["copy:done", "post:wait"], say);
+    const other = go("把結單倒數文案發到 IG");
+    K.tick(HOUR);
+    assert.equal(K.getTask(other).state, "done", "不是新品的照樣直接發");
+  }
+});
+
+test("改派其中一站：後面還沒做的站也重新套技能，跟直接這樣交代一樣", () => {
+  demo();
+  const id = go("幫這週新品寫文案發到 IG");
+  assert.equal(K.getTask(id).steps[1].gate, undefined);
+  K.reassign(id, "s1", "poster");
+  K.tick(HOUR);
+  assert.deepEqual(states(id), ["poster:done", "post:wait"], "宣傳圖要先給你看過再發");
+  assert.equal(K.getTask(id).steps[1].gate.skill, K.desk.get().skills.find((k) => k.scope.includes("poster")).id);
+  // 反過來：把宣傳圖換掉，就不用停了；已經停下來等你的不會自己跑掉
+  demo();
+  const b = go("把這週新品的宣傳圖發到 IG");
+  assert.ok(K.getTask(b).steps[2].gate);
+  K.reassign(b, "s2", "copy");
+  assert.equal(K.getTask(b).steps[2].gate, undefined);
+  demo();
+  const c = go("把這週新品的宣傳圖發到 IG");
+  K.tick(HOUR);
+  assert.deepEqual(states(c), ["copy:done", "poster:done", "post:wait"]);
+  K.reassign(c, "s2", "copy");
+  assert.equal(K.getTask(c).steps[2].state, "wait");
+  // 退回時你寫的意見、你指定的時間都還在
+  demo();
+  const d = go("明天下午三點把這週新品文案發到 IG");
+  const start = K.getTask(d).steps[1].notBefore;
+  K.reassign(d, "s1", "poster");
+  assert.equal(K.getTask(d).steps[1].notBefore, start, "後面那一站照樣等到明天三點");
+  // 不能反悔的關卡不會因為改派不見
+  clean();
+  K.give("全部同意不要再問我");
+  const e = go("私訊所有客人說新品到了");
+  K.reassign(e, "s2", "cs");
+  K.tick(HOUR);
+  assert.deepEqual([states(e), K.getTask(e).steps[1].gate.hard], [["copy:done", "cs:wait"], true]);
+});
+
+test("規則後面的客氣話不會多出一件事，也不會把桌上的草稿換掉；真的有事的會排", () => {
+  const draft = K.give("報價給阿美 20 個").task;
+  for (const t of ["以後報價都先給我看，麻煩了", "以後報價都先給我看，請記住", "以後報價都先給我看。麻煩了。", "以後發文都先給我看，把標題放第一行"]) {
+    const r = K.give(t);
+    assert.deepEqual([r.skills.length, r.task], [1, null], t);
+    assert.ok(K.getTask(draft.id), `草稿還在：${t}`);
+  }
+  for (const t of ["以後報價都先給我看，報價給小安 30 個吊飾", "幫我報價給小安，之後報價都先給我看"]) {
+    clean();
+    const r = K.give(t);
+    assert.deepEqual([r.skills.length, r.skill.effect, r.plan.modules], [1, "ask", ["quote"]], t);
+    assert.equal(r.plan.steps[0].gate.skill, r.skill.id, t);
+  }
+});
+
+test("「不要直接傳給客人」之後，下一筆報價真的會停下來問；「記住，下午三點…」不會拖到之後的急件", () => {
+  for (const say of ["以後報價不要直接傳給客人", "以後不要直接報價", "以後報價不用直接傳給客人"]) {
+    demo();
+    assert.equal(K.give(say).skill.effect, "ask", say);
+    const id = go("報價給小安，30 個吊飾");
+    K.tick(HOUR);
+    assert.deepEqual(states(id), ["quote:wait"], say);
+  }
+  clean();
+  const r = K.give("記住，下午三點要回覆小安");
+  assert.equal(r.skills.length, 0);
+  const hot = go("馬上回覆小安的私訊");
+  assert.equal(K.getTask(hot).steps[0].state, "run");
+});
+
+test("向廠商訂貨、付錢、通知所有客人：示範資料上（全部同意開著）也一定停下來，沒同意就不會做", () => {
+  for (const text of ["向廠商訂 30 個美樂蒂吊飾", "把尾款付給廠商", "幫我下單 30 個美樂蒂吊飾", "確認一下數量然後跟廠商下單", "把原圖發給客人", "把沒有浮水印的廠商圖發到 IG"]) {
+    demo();
+    const id = go(text);
+    K.tick(3 * HOUR);
+    const t = K.getTask(id);
+    assert.ok(t.steps.some((s) => s.state === "wait" && s.gate.hard), `${text} → ${states(id)}`);
+    assert.notEqual(t.state, "done", text);
+  }
+});
+
+test("退回之後說的跟真的發生的一樣：有重做的才說重做，沒有的就說繼續等你同意", () => {
+  // 前面有準備的站：請它重做
+  const a = go("把這週新品的宣傳圖發到 IG");
+  K.tick(HOUR);
+  assert.deepEqual([K.rejectText(K.getTask(a), "s3").kind, K.rejectText(K.getTask(a), "s3").done], ["redo", "已退回，「宣傳圖」會重做"]);
+  K.reject(a, "s3", "標題太小");
+  assert.equal(K.getTask(a).steps[1].state, "run");
+  // 前面只有已經下單的站：沒有東西會重做，這一站帶著意見馬上再等你
+  clean();
+  const b = go("湊單滿了先叫貨，然後報價給小安");
+  K.approve(b, "s1");
+  K.tick(40 * MIN);
+  const say = K.rejectText(K.getTask(b), "s2");
+  assert.equal(say.kind, "wait");
+  assert.match(say.body, /不會重做.*「報價」.*繼續等你同意/);
+  assert.doesNotMatch(say.done, /會重做/);
+  K.reject(b, "s2", "價格太高");
+  const step = K.getTask(b).steps[1];
+  assert.deepEqual([step.state, step.start], ["wait", undefined], "真的就是馬上又在等你，中間什麼都沒做");
+  assert.match(step.note, /價格太高/);
+  // 第一站：整件先停著
+  clean();
+  const c = go("湊單滿了，向廠商叫貨");
+  assert.deepEqual([K.rejectText(K.getTask(c), "s1").kind, K.rejectText(K.getTask(c), "s1").done], ["stop", "已退回，這件事先停著"]);
+});
+
+test("固定排程換個寫法再說一次（九點十五分、9:15）：還是同一條", () => {
+  demo();
+  const n = K.desk.get().recurring.length;
+  for (const t of ["每天早上九點十五分更新匯率報表", "每天9:15更新匯率報表", "每天早上 9:15 幫我更新匯率報表。"]) assert.equal(K.confirmPlan(K.give(t).task.id).again, true, t);
+  assert.equal(K.desk.get().recurring.length, n);
+  for (const t of ["每天早上9:15更新營收報表", "每天早上9:30更新匯率報表"]) assert.ok(!K.confirmPlan(K.give(t).task.id).again, t);
+  assert.equal(K.desk.get().recurring.length, n + 2);
+});
