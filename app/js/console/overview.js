@@ -15,6 +15,7 @@ import { floorOf } from "../data/floor.js";
 import { BotFace, ChiefFace } from "./botface.js";
 import { TeamStrip, TeamLine, FaceOf } from "./team.js";
 import { viewsOf, LevelBadge, clockText, when, follow, TASK_STATE } from "./view.js";
+import { UsageStrip, DigestCard } from "./usage.js";
 import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, clockAt, setText } from "./inbox.js";
 
 const DAY = 86400000;
@@ -363,6 +364,7 @@ export default function OverviewScreen() {
         <div ref=${(x) => { crewHost = x; }}></div>
       </section>
 
+      <section class="section" aria-label="AI 用量">${DigestCard()}${UsageStrip()}</section>
       <section class="section" aria-label="進行中">
         <div class="cx-head">
           <h2 class="t-heading">進行中<b class="cx-count num" hidden ref=${(x) => { runCount = x; }}></b></h2>

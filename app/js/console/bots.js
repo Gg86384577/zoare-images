@@ -16,6 +16,7 @@ import { follow, clockText, viewOf, LevelBadge } from "./view.js";
 import { Seg, stickyShade } from "./modules.js";
 import { BotFace, ChiefFace, AiMark } from "./botface.js";
 import { AiTag, TeamStrip } from "./team.js";
+import { UsageStrip } from "./usage.js";
 import { Seat, AddSeat, BotSheet, BotEditor, AiSheet, AiEditor, ChiefSheet } from "./botsheets.js";
 
 const VIEWS = ["work", "cases", "all"];
@@ -135,7 +136,8 @@ export default function BotsScreen({ params }) {
   /* ---------------------------------------------------------------- 全部 bot */
 
   function AllView(f) {
-    return html`${f.byAi.map(({ ai, total, work }) => html`<section class="section bt-group" aria-label=${ai.name}>
+    return html`<section class="section" aria-label="AI 用量">${UsageStrip()}</section>
+      ${f.byAi.map(({ ai, total, work }) => html`<section class="section bt-group" aria-label=${ai.name}>
         <button class="bt-group-head" type="button" @click=${() => AiSheet(ai.id)}>${AiMark(ai, "ai-mark-lg")}<span class="col grow"><span class="t-title">${ai.name}</span><span class="t-caption t-2">${total} 個 bot${work ? `・${work} 個正在做` : ""}</span></span>${icon("chev-r", "ic-sm chev")}</button>
         <div class="card-glass glass bt-seats">${f.bots.filter((b) => b.ai === ai.id).map((b) => Seat(b, () => BotSheet(b.id)))}${AddSeat(() => BotEditor(null, { ai: ai.id }))}</div>
       </section>`)}
