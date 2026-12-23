@@ -1,73 +1,89 @@
-// 客人版 — 首頁
-// 最上面選「批發｜代購｜女裝批發」，下面的內容跟著換：
-//   批發：問候＋一句現在的狀況 → 三張主打卡 → 怎麼買三步驟 → 湊單進度 → 分類 → 快結單 → 新品 → 熱賣排行 → 跳樓大拍賣
-//   代購：代購是什麼 → 兩種買法 → 開放中／即將開放／已結束 → 費用怎麼算
-//   女裝批發：主視覺 → 有標價／私訊報價 → 兩欄穿搭照
+// 客人版 — 首頁：一本打開的型錄
+// 最上面三個分頁標籤「批發｜代購｜女裝批發」，每一個是自己的顏色，下面整本跟著換：
+//   批發：封面（最快結單，翻頁鐘在倒數）＋右邊的角色書籤 → 腰帶（湊單進度、你的訂單）→ 快結單 → 新品 → 熱賣排行 → 怎麼買 → VIP → 分類 → 跳樓大拍賣
+//   代購：封面 → 兩種買法對照表 → 開放中／即將開放／已結束 → 費用怎麼算
+//   女裝批發：封面 → 有標價／私訊報價 → 兩欄穿搭照
 // 這個檔的最下面還放了「逛的這幾個畫面」共用的小零件（頁點、購物車鈕、複製 LINE ID…），商品頁、湊單頁、怎麼買都從這裡拿。
 
 import { html, clamp } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
-import { Screen, nav } from "../core/app.js";
+import { Screen, nav, LOGO_DARK } from "../core/app.js";
 import { reduced, bump, countUp, flyTo, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { session, setLine, poolNow, poolsNow, listOrders, cartCount, cartQty, dgLeft as dgLeftNow } from "../data/session.js";
+import { Shot, shotRatio } from "../core/shot.js";
+import { Yen, No, Lead, Stamp, FlipClock } from "../core/print.js";
+import { session, setLine, poolNow, poolsNow, listOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow } from "../data/session.js";
 import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog } from "../data/catalog.js";
 import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
-import { lineOf, tierNow, openItem, toneOf, TierTag, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, SectionHead } from "./parts.js";
+import { tierNow, openItem, onTick, TierTag, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, SectionHead } from "./parts.js";
 
 const DAY = 86400000;
 
 export default function Home() {
-  let host;                    // 跟著「批發｜代購｜女裝」換的那一塊
+  let host;                    // 跟著「批發｜代購｜女裝」換的那一本
+  let head;                    // 最上面放字標和搜尋的那一條
   let patchers = [];           // 訂單、湊單進度有變時，要原地更新的小塊
-  let boundary = 0;            // 代購：下一個「開放／結單」的時間點，到了就重畫清單
+  let boundary = 0;            // 下一個「開放／結單」的時間點，到了就重畫
+  let turning = 0;             // 換一本的動畫還沒跑完
 
   const el = Screen({
-    brand: true,
     root: true,
+    navbar: false,
     className: "sb sb-home",
-    right: html`<button class="icon-btn" type="button" aria-label="搜尋商品" @click=${() => nav.tab("browse", { focus: true })}>${icon("search")}</button>`,
     body: html`
-      <div class="section hm-switch fx-rise">${LineSwitch({ onChange: (id) => swap(id) })}</div>
+      <header class="hm-hd" ref=${(x) => { head = x; }}>
+        <h1 class="hm-logo"><img class="logo" src=${LOGO_DARK} alt="ZOARÉ"></h1>
+        <button class="hm-find" type="button" @click=${() => nav.tab("browse", { focus: true })}><span>找商品、角色</span>${icon("search")}</button>
+      </header>
+      ${LineSwitch({ onChange: (id, side) => swap(id, side) })}
       <div class="hm-body" ref=${(x) => { host = x; }}></div>`,
   });
 
-  /** 畫出某一條線的內容 */
-  function paint(line) {
+  /** 排好某一條線的那一本 */
+  function build(line) {
     patchers = [];
     clearTimeout(boundary);
-    const ctx = { onPatch: (fn) => patchers.push(fn), refresh: () => paint(session.get().line) };
-    const content = line === "daigou" ? Daigou(ctx) : line === "women" ? Women(ctx) : Wholesale(ctx);
-    host.replaceChildren(content);
-    if (line === "daigou") {
-      // 代購的清單照時間分組；到了下一個開放／結單的時間就重畫一次
-      const now = Date.now();
-      const next = listItems({ line: "daigou" }).flatMap((it) => [it.dg?.openAt, it.dg?.closeAt]).filter((t) => t && t > now).sort((a, b) => a - b)[0];
-      if (next) boundary = setTimeout(() => { if (el.isConnected) paint("daigou"); }, Math.min(next - now + 500, 2 ** 31 - 1));
-    }
-    afterPaint();
+    const ctx = { onPatch: (fn) => patchers.push(fn) };
+    const book = html`<div class="hm-book">${line === "daigou" ? Daigou(ctx) : line === "women" ? Women(ctx) : Wholesale(ctx)}</div>`;
+    // 代購照時間分組、批發的封面是最快結單的那一個：到了下一個時間點就重畫一次
+    const now = Date.now();
+    const next = (line === "daigou" ? listItems({ line }).flatMap((it) => [it.dg?.openAt, it.dg?.closeAt]) : line === "jp" ? closingSoon(1).map((it) => it.deadline) : [])
+      .filter((t) => t && t > now).sort((a, b) => a - b)[0];
+    if (next) boundary = setTimeout(() => { if (el.isConnected && session.get().line === line) nav.refresh(); }, Math.min(next - now + 500, 2 ** 31 - 1));
+    return book;
   }
 
-  /** 換線：舊的淡出、新的依序進場 */
-  function swap(line) {
+  /** 換一本：新的從旁邊推進來，蓋在舊的上面 */
+  function swap(line, side) {
     el.classList.remove("no-fx");
-    if (reduced()) { paint(line); return; }
-    host.classList.add("is-leaving");
-    setTimeout(() => { host.classList.remove("is-leaving"); el.scrollEl.scrollTop = 0; paint(line); }, 160);
+    const sc = el.scrollEl, was = sc.scrollTop, keep = Math.min(was, head.offsetHeight), old = host.lastElementChild;
+    clearTimeout(turning);
+    while (host.children.length > 1) host.firstElementChild.remove();
+    const next = build(line);
+    if (reduced() || !old) { host.replaceChildren(next); sc.scrollTop = keep; afterPaint(next); return; }
+    old.style.cssText = `position:absolute;left:0;right:0;top:${keep - was}px`;
+    host.style.cssText = `height:${sc.clientHeight}px;overflow:hidden`;
+    for (const x of [old, next]) x.style.setProperty("--side", String(side));
+    old.classList.add("is-out");
+    next.classList.add("is-in");
+    host.append(next);
+    sc.scrollTop = keep;
+    afterPaint(next);
+    turning = setTimeout(() => { old.remove(); next.classList.remove("is-in"); host.style.cssText = ""; }, 340);
   }
 
   /** 放上畫面後：進度條從 0 長出來、數字跳動 */
-  function afterPaint() {
+  function afterPaint(root = host) {
     if (!el.isConnected) return;
     const quiet = el.classList.contains("no-fx");
-    if (!quiet) growBars(host);
-    for (const n of host.querySelectorAll("[data-count]")) countUp(n, Number(n.dataset.count), { from: quiet ? Number(n.dataset.count) : 0, fmt: n.dataset.money ? nt : undefined });
+    if (!quiet) growBars(root);
+    for (const n of root.querySelectorAll("[data-count]")) countUp(n, Number(n.dataset.count), { from: quiet ? Number(n.dataset.count) : 0, fmt: n.dataset.money ? nt : undefined });
   }
 
   if (!catalogReady()) { host.replaceChildren(EmptyCatalog()); return el; }
-  paint(session.get().line);
-  el.onShow = afterPaint;
+  host.replaceChildren(build(session.get().line));
+  el.onShow = () => afterPaint();
 
   // 會員等級變了就整頁重畫；訂單、湊單進度變了只更新那幾小塊
   let last = session.get();
@@ -78,13 +94,16 @@ export default function Home() {
     if (s.user.tier !== prev.user.tier || s.user.name !== prev.user.name) { nav.refresh(); return; }
     if (s.orders !== prev.orders || s.pools !== prev.pools || s.cart !== prev.cart) for (const fn of patchers) fn();
   });
-  el.onDestroy = () => { off(); clearTimeout(boundary); };
+  el.onDestroy = () => { off(); clearTimeout(boundary); clearTimeout(turning); };
   return el;
 }
 
+/** 型錄的一頁：一整塊顏色，右下角有頁碼。Page("lemon", "批發", 2, 內容) */
+const Page = (pg, book, n, body, cls = "") => html`<section class=${`section hm-page pg-${pg} grain ${cls}`}>${body}${n ? html`<span class="hm-folio" aria-hidden="true">${book}<b class="fat">${n}</b></span>` : null}</section>`;
+
 /* ================================================================== 批發 */
 
-/** 首頁那句「現在的狀況」：有訂單就講訂單，沒有就請他去逛 */
+/** 腰帶那句「現在的狀況」：有訂單就講訂單，沒有就請他去逛 */
 function statusOf() {
   const orders = listOrders();
   const pooling = orders.filter((o) => o.status === "已付款" && o.groups?.some((g) => g.state === "pool")).length;
@@ -96,183 +115,178 @@ function statusOf() {
   if (unpaid) parts.push(`${unpaid} 張等你付款`);
   if (arrived) parts.push(`${arrived} 張到台灣了`);
   if (ordered) parts.push(`${ordered} 張已經叫貨`);
-  if (!parts.length) return { text: "目前沒有進行中的訂單，先逛逛新品吧", dot: "dot-wait", go: () => nav.tab("browse", { sort: "new" }) };
-  return { text: `你有 ${parts.slice(0, 2).join("、")}`, dot: pooling ? "dot-run is-live" : unpaid ? "dot-need" : "dot-ok", go: () => nav.push("orders") };
+  if (!parts.length) return { text: "還沒有進行中的訂單，先逛逛新品", dot: "dot-wait", go: () => nav.tab("browse", { sort: "new" }) };
+  return { text: `你有 ${parts.slice(0, 2).join("、")}`, dot: unpaid ? "dot-need" : pooling ? "dot-run is-live" : "dot-ok", go: () => nav.push("orders") };
+}
+
+/** 書籤上放不下的分類名字，換成短的 */
+const SHORT = { sanx: "拉拉熊", blind: "盲盒", plush: "娃娃", mofusand: "" };
+/** 品名裡最值得指出來的特色，拿來做封面的引線說明（都是品名裡本來就有的字） */
+const FEATURES = ["登山扣", "雙吊飾", "可擺姿勢", "牛仔布", "矽膠", "橡膠", "針織", "軟絨", "蓬鬆", "閃耀", "亮面", "毛絨", "絨毛", "盲盒"];
+const featureOf = (item) => FEATURES.find((w) => item.name.includes(w));
+/** 品名去掉前後重複的角色名（旁邊已經寫了） */
+const plainName = (item) => item.name.split(" ").filter((w) => w && w !== item.series).join(" ") || item.name;
+
+/** 剩下的時間 → 翻頁鐘的三排；超過一天就改成天、時、分 */
+function clockParts(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), p = (n) => String(n).padStart(2, "0");
+  const d = Math.floor(s / 86400), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return d ? [[p(d), "天"], [p(h % 24), "時"], [p(m), "分"]] : [[p(h), "時"], [p(m), "分"], [p(s % 60), "秒"]];
+}
+
+/** 批發的封面：最快結單的那一個（沒有的話放最新的）。加入購物車的按鈕就在封面上 */
+function Cover(item, { tier, cats, onPatch }) {
+  const closing = !!item.deadline, unit = unitOf(item), feature = featureOf(item);
+  let img, btn, clock = null, seen = false;
+  if (closing) {
+    clock = FlipClock(clockParts(item.deadline - Date.now()), { col: true });
+    const stop = onTick((now) => { if (clock.el.isConnected) { seen = true; clock.set(clockParts(item.deadline - now)); } else if (seen) stop(); });
+  }
+  const label = () => { const have = cartQty(item.id); btn.textContent = have ? `再加 ${unit} 個` : `加入 ${unit} 個`; };
+  const add = () => {
+    if (closing && item.deadline <= Date.now()) return;
+    flyTo(img, nav.tabEl("cart")).then(() => bump(nav.tabEl("cart")?.querySelector(".ic")));
+    const total = cartAdd(item.id, unit);
+    toast(total > unit ? `購物車裡這款共 ${total} 個` : `已加入 ${unit} 個`, { icon: "cart", action: "去看看", onAction: () => nav.tab("cart") });
+  };
+  const el = html`<section class="hm-cover pg-cover grain">
+    <button class="hm-cover-item" type="button" aria-label=${`${item.name}，${nt(priceOf(item, tier))}，看商品`} @click=${() => openItem(item, img)}>${Shot(item, { eager: true, cls: "fx-place", ref: (x) => { img = x; } })}</button>
+    ${feature ? html`<span class="hm-note" aria-hidden="true">${feature}${Lead(64, 34, [[2, 9], [22, 9], [58, 30]])}</span>` : null}
+    <div class="hm-side">
+      <h2 class="hm-cover-t fx-print">${closing ? "最快結單" : "最新上架"}</h2>
+      ${closing ? html`${clock.el}${Countdown(item.deadline, { prefix: "結單倒數 ", cls: "sr-only" })}` : null}
+    </div>
+    <div class="hm-cover-foot">
+      ${Yen(priceOf(item, tier), { size: 122, cls: "hm-cover-price" })}
+      <p class="hm-cap">${No(1)}<b>${item.series}</b>　${item.boxed ? unitShort(item) : `${unit} 個起`}<br>${plainName(item)}</p>
+      <button class="btn btn-primary" type="button" ref=${(x) => { btn = x; }} @click=${add}></button>
+    </div>
+    <nav class="hm-index" aria-label="角色和分類">${cats.filter((c) => SHORT[c.id] !== "").slice(0, 6).map((c) => html`<button type="button" aria-label=${c.name} @click=${() => nav.tab("browse", { cat: c.id })}>${SHORT[c.id] || c.name}</button>`)}</nav>
+  </section>`;
+  label();
+  onPatch(label);
+  return el;
+}
+
+/** 腰帶：左邊一句話、右邊三條湊單進度（先放你付款的單在的那幾組，不夠再補最快湊滿的），下面是你的訂單現在怎樣 */
+function Belt({ onPatch }) {
+  const rows = html`<span class="hm-pools"></span>`, status = html`<div></div>`;
+  const pick = () => {
+    const mine = myPools();
+    const open = poolsNow().filter((p) => p.kind !== "small" && p.pct < 100).sort((a, b) => b.pct - a.pct);
+    const ids = [...new Set([...[...mine.keys()].filter((id) => mine.get(id) === "paid"), ...open.map((p) => p.id)])].slice(0, 3);
+    return { list: ids.map((id) => poolNow(id)).filter(Boolean), mine: ids.some((id) => mine.get(id) === "paid") };
+  };
+  let shown = "", hint;
+  const paint = () => {
+    const { list, mine } = pick(), key = list.map((p) => p.id).join() + mine;
+    if (key === shown) { for (const p of list) syncPoolBar(rows.querySelector(`[data-pool="${p.id}"]`), p); return; }
+    shown = key;
+    rows.replaceChildren(...list.map((p) => PoolBar(p, { compact: true })));
+    hint.replaceChildren(...(mine ? ["第一組有你", html`<br>`, "付款的單"] : ["湊滿約 NT$30,000", html`<br>`, "就向廠商叫貨"]));
+  };
+  const paintStatus = () => {
+    const st = statusOf();
+    status.replaceChildren(html`<button class="hm-status" type="button" @click=${st.go}><i class=${`dot ${st.dot}`}></i><span class="grow clamp-1">${st.text}</span>${TierTag()}${icon("chev-r", "ic-sm")}</button>`);
+  };
+  const el = html`<section class="hm-belt">
+    <button class="hm-belt-b" type="button" @click=${() => nav.push("pools")}>
+      <span class="hm-belt-t"><b class="ming">湊單進度</b><span ref=${(x) => { hint = x; }}></span></span>${rows}
+    </button>
+    ${status}
+  </section>`;
+  paint(); paintStatus();
+  onPatch(paint); onPatch(paintStatus);
+  return el;
+}
+
+/** 兩個一排，左右輪流一大一小，像型錄的跨頁。from＝第一個的編號 */
+function Spread(list, { from = 2, tier } = {}) {
+  const rows = [];
+  for (let i = 0; i < list.length; i += 2) {
+    const pair = list.slice(i, i + 2), left = (i / 2) % 2 === 0;
+    rows.push(html`<div class=${`hm-pair ${left ? "" : "is-r"}`}>${pair.map((it, j) => { const c = ProductCard(it, { tier, no: from + i + j }); c.classList.toggle("is-big", (j === 0) === left); return c; })}</div>`);
+  }
+  return rows;
 }
 
 function Wholesale({ onPatch }) {
   const tier = tierNow();
-  const user = session.get().user;
   const all = listItems({ line: "jp" });
-  const closing = closingSoon(8);
+  const closing = closingSoon(9);
   const fresh = freshItems("jp", 10);
   const hot = hotItems("jp", 6);
   const clr = clearance();
   const cats = catsOf("jp").filter((c) => c.id !== "clr");
+  const front = closing[0] || fresh[0];
+  const next = closing.slice(1, 7);
+  let n = 0;
+  const page = (pg, body, cls) => Page(pg, "批發", ++n, body, cls);
 
-  /* ---- 問候＋現在的狀況 ---- */
-  const statusHost = html`<div></div>`;
-  const paintStatus = () => {
-    const st = statusOf();
-    statusHost.replaceChildren(html`<button class="hm-status glass press" type="button" @click=${st.go}>
-      <i class="dot ${st.dot}"></i><span class="grow t-name clamp-1">${st.text}</span>${icon("chev-r", "ic-sm")}
-    </button>`);
-  };
-  paintStatus();
-  onPatch(paintStatus);
-
-  /* ---- 三張主打卡 ---- */
-  const heroes = [];
-  const soon = closing[0];
-  if (soon) {
-    let img;
-    heroes.push(html`<button class="hm-hero glass glass-float press" type="button" @click=${() => openItem(soon, img)}>
-      <span class="hm-orb" aria-hidden="true"></span>
-      <span class="col g2 hm-hero-copy">
-        <span class="row g1 t-caption t-strong t-warn">${icon("clock", "ic-xs")}最快結單</span>
-        ${Countdown(soon.deadline, { cls: "hm-big" })}
-        <span class="t-caption t-strong clamp-2">${soon.name}</span>
-        <span class="row g2 hm-hero-foot">${PriceText(soon, { tier, vipHint: false })}<span class="t-caption t-2 nowrap">${unitShort(soon)}</span></span>
-      </span>
-      <span class="pcard-img tone-${toneOf(soon)} ${soon.photo ? "is-photo" : ""} hm-art"><img src=${soon.img} alt="" ref=${(x) => { img = x; }} /></span>
-    </button>`);
-  }
   const week = all.filter((it) => Date.now() - it.added <= 7 * DAY);
-  const recent = week.length >= 3 ? week : all.filter((it) => Date.now() - it.added <= 30 * DAY);
-  if (recent.length) {
-    const pics = [...recent].sort((a, b) => b.added - a.added).slice(0, 4);
-    heroes.push(html`<button class="hm-hero glass glass-float press" type="button" @click=${() => nav.tab("browse", { sort: "new" })}>
-      <span class="hm-orb is-b" aria-hidden="true"></span>
-      <span class="col g2 hm-hero-copy">
-        <span class="row g1 t-caption t-strong t-action">${icon("sparkle", "ic-xs")}${week.length >= 3 ? "這週新上架" : "最近新上架"}</span>
-        <span class="hm-big"><span class="num t-grad" data-count=${recent.length}>${recent.length}</span> 款</span>
-        <span class="t-caption t-2 clamp-2">${[...new Set(pics.map((p) => p.series))].slice(0, 3).join("、")}都有新款</span>
-        <span class="row g1 t-caption t-strong t-action hm-hero-foot">看新品${icon("arrow-r", "ic-xs")}</span>
-      </span>
-      <span class="hm-collage" aria-hidden="true">${pics.map((p, i) => html`<span class="pcard-img tone-${toneOf(p)} ${p.photo ? "is-photo" : ""}" style=${`--i:${i}`}><img src=${p.img} alt="" /></span>`)}</span>
-    </button>`);
-  }
-  const saves = all.map((it) => vipSave(it)).filter((n) => n > 0);
-  if (saves.length) {
-    const best = Math.max(...saves);
-    const eg = hot.find((it) => vipSave(it) > 0) || all.find((it) => vipSave(it) > 0);
-    heroes.push(html`<button class="hm-hero hm-vip press" type="button" @click=${() => nav.push("member")}>
-      <span class="hm-orb is-c" aria-hidden="true"></span>
-      <span class="col g2 hm-hero-copy">
-        <span class="row g1 t-caption t-strong">${icon("crown", "ic-xs")}${tier === "vip" ? "你用的是 VIP 價，每個最多省" : "VIP 每個最多再省"}</span>
-        <span class="hm-big num" data-count=${best} data-money="1">${nt(best)}</span>
-        <span class="col"><span class="t-caption clamp-1">${eg.name}</span><span class="t-caption t-strong num">${nt(priceOf(eg, "none"))} → VIP ${nt(priceOf(eg, "vip"))}</span></span>
-        <span class="row g1 t-caption t-strong hm-hero-foot">${tier === "vip" ? "看我的會員" : "沒有門檻，1 件也能下單"}${icon("arrow-r", "ic-xs")}</span>
-      </span>
-      <span class="pcard-img tone-${toneOf(eg)} ${eg.photo ? "is-photo" : ""} hm-art"><img src=${eg.img} alt="" /></span>
-    </button>`);
-  }
-  const rail = html`<div class="hscroll hs-room hm-heroes" aria-label="主打，可以左右滑">${heroes}</div>`;
-
-  /* ---- 湊單進度：先放你付款的單在的那幾組，不夠再補最快湊滿的 ---- */
-  const poolHost = html`<div class="card hm-pools"></div>`;
-  const pickPools = () => {
-    const mine = myPools();
-    const open = poolsNow().filter((p) => p.kind !== "small" && p.pct < 100).sort((a, b) => b.pct - a.pct);
-    const ids = [...new Set([...[...mine.keys()].filter((id) => mine.get(id) === "paid"), ...[...mine.keys()].filter((id) => mine.get(id) === "wait"), ...open.map((p) => p.id)])].slice(0, 3);
-    return ids.map((id) => ({ pool: poolNow(id), mine: mine.get(id) })).filter((x) => x.pool);
-  };
-  let shown = "";
-  const paintPools = () => {
-    const rows = pickPools();
-    const key = rows.map((r) => r.pool.id + (r.mine || "")).join();
-    if (key === shown) { for (const r of rows) syncPoolBar(poolHost.querySelector(`[data-pool="${r.pool.id}"]`), r.pool); return; }
-    shown = key;
-    poolHost.replaceChildren(...rows.map((r) => html`<button class="hm-pool" type="button" @click=${() => nav.push("pools")}>
-      ${PoolBar(r.pool, { compact: true })}
-      <span class="row g1 t-micro ${r.mine === "paid" ? "t-ok" : r.mine === "wait" ? "t-need" : "t-2"}">${r.mine === "paid" ? html`${icon("check", "ic-xs")}你付款的單在這組` : r.mine === "wait" ? html`${icon("clock", "ic-xs")}你有一張單，付款後就算進這組` : "湊滿就向日本叫貨，約 2–3 週到"}</span>
-    </button>`));
-  };
-  paintPools();
-  onPatch(paintPools);
-  const hasMine = myPools().size > 0;
-
-  /* ---- 快結單：小卡下面多一顆倒數 ---- */
-  const closingCard = (it) => {
-    const card = MiniCard(it, { tier });
-    card.querySelector(".pcard-body").append(html`<span class="badge badge-hot hm-count">${icon("clock")}${Countdown(it.deadline)}</span>`);
-    return card;
-  };
-
-  /* ---- 熱賣排行：商品卡左下角加名次 ---- */
-  const rankCard = (it, i) => {
-    const card = ProductCard(it, { tier });
-    card.querySelector(".pcard-img").append(html`<span class="rank" aria-label=${`第 ${i + 1} 名`}>${i + 1}</span>`);
-    return card;
-  };
+  const isWeek = week.length >= 3;
+  const recent = isWeek ? week : all.filter((it) => Date.now() - it.added <= 30 * DAY);
+  const saves = all.map((it) => vipSave(it)).filter((x) => x > 0);
+  const best = saves.length ? Math.max(...saves) : 0;
+  const eg = best && (hot.slice(1).find((it) => vipSave(it) === best) || all.find((it) => vipSave(it) === best && it !== front));
+  const top = hot[0];
+  let topImg;
 
   return html`
-    <div class="section hm-hello fx-stagger">
-      <div class="row g3"><h2 class="t-display clamp-1">嗨，${user.name}</h2>${TierTag(tier)}</div>
-      ${statusHost}
-    </div>
+    ${front ? Cover(front, { tier, cats, onPatch }) : null}
+    ${Belt({ onPatch })}
 
-    <div class="section section-tight fx-rise" style="--i:2">
-      ${rail}
-      ${Pager(rail, { label: "主打" })}
-    </div>
+    ${next.length ? page("lemon", html`
+      ${SectionHead("快結單", { big: true, sub: "時間到就收單，這一批就買不到了", more: "看全部", onMore: () => nav.tab("browse", { sort: "closing" }) })}
+      ${Spread(next, { tier })}`) : null}
 
-    <div class="section fx-rise" style="--i:3">
-      <button class="card hm-how press" type="button" @click=${() => nav.push("help")}>
-        <span class="row between g3"><span class="t-name t-strong">第一次來？三步驟就買好</span><span class="row g1 t-caption t-strong t-action nowrap">看圖解${icon("chev-r", "ic-xs")}</span></span>
-        ${Steps([
-          { icon: "bag", label: "選商品", note: "看好一次要買幾個" },
-          { icon: "coin", label: "付款後開始湊單", note: "先付款的排前面" },
-          { icon: "plane", label: "湊滿向日本叫貨", note: "約 2–3 週到台灣" },
-        ], { flow: true })}
-      </button>
-    </div>
-
-    <div class="section fx-rise" style="--i:4">
-      ${SectionHead("湊單進度", { sub: hasMine ? "你的單在這幾組，付款後才算進進度" : "現在最快湊滿的幾組", more: "看全部", onMore: () => nav.push("pools") })}
-      ${poolHost}
-    </div>
-
-    <div class="section fx-rise" style="--i:5">
-      ${SectionHead("分類")}
-      <div class="grid-4 hm-cats">
-        ${cats.slice(0, 7).map((c) => html`<button class="hm-cat press" type="button" @click=${() => nav.tab("browse", { cat: c.id })}>
-          <span class="pcard-img tone-${toneOf(c)} hm-cat-img"><img src=${c.img} alt="" loading="lazy" /></span>
-          <span class="t-micro t-strong clamp-2">${c.name}</span>
-        </button>`)}
-        <button class="hm-cat press" type="button" @click=${() => nav.tab("browse", { cat: "" })}>
-          <span class="hm-cat-img hm-cat-all">${icon("grid")}</span>
-          <span class="t-micro t-strong clamp-1">全部 ${all.length} 款</span>
-        </button>
+    ${fresh.length ? page("sky", html`
+      <div class="hm-new">
+        <b class="fat hm-new-n" data-count=${recent.length}>${recent.length}</b>
+        <h2 class="t-h1">款${isWeek ? "這週" : "最近"}<br>新上架</h2>
+        <button class="btn btn-plain" type="button" aria-label="新品：看全部" @click=${() => nav.tab("browse", { sort: "new" })}>看全部</button>
       </div>
-    </div>
+      <div class="hscroll">${fresh.map((it) => MiniCard(it, { tier }))}</div>`) : null}
 
-    ${closing.length ? html`<div class="section fx-rise" style="--i:6">
-      ${SectionHead("快結單", { sub: "時間到就收單，這一批就買不到了", more: "看全部", onMore: () => nav.tab("browse", { sort: "closing" }) })}
-      <div class="hscroll hs-room">${closing.map(closingCard)}</div>
-    </div>` : null}
-
-    <div class="section fx-rise" style="--i:7">
-      ${SectionHead("新品", { sub: "最新上架的排前面", more: "看全部", onMore: () => nav.tab("browse", { sort: "new" }) })}
-      <div class="hscroll hs-room">${fresh.map((it) => MiniCard(it, { tier }))}</div>
-    </div>
-
-    <div class="section fx-rise" style="--i:8">
-      ${SectionHead("熱賣排行", { sub: "大家最近買最多", more: "看全部", onMore: () => nav.tab("browse", { sort: "hot" }) })}
-      <div class="pgrid">${hot.map(rankCard)}</div>
-    </div>
-
-    ${clr.length ? html`<div class="section fx-rise" style="--i:9">
-      <button class="hm-clr press" type="button" @click=${() => nav.tab("browse", { clr: true })}>
-        <span class="col g1 grow">
-          <span class="row g1 t-caption t-strong">${icon("bolt", "ic-xs")}限量・賣完就沒有</span>
-          <span class="t-heading">跳樓大拍賣</span>
-          <span class="t-caption">專區混搭滿 ${CLR_MIN} 件就能買，不用湊單、不用會員</span>
-        </span>
-        <span class="hm-stack" aria-hidden="true">${clr.slice(0, 3).map((it) => html`<img class="thumb" src=${it.img} alt="" loading="lazy" />`)}</span>
-        ${icon("chev-r", "ic-sm")}
+    ${top ? page("pink", html`
+      ${SectionHead("熱賣排行", { big: true, sub: "大家最近買最多", more: "看全部", onMore: () => nav.tab("browse", { sort: "hot" }) })}
+      <button class="hm-top" type="button" data-id=${top.id} @click=${() => openItem(top, topImg)}>
+        <b class="fat hm-top-n" aria-label="第 1 名">1</b>
+        <span class="hm-top-shot">${Shot(top, { ref: (x) => { topImg = x; } })}</span>
+        <span class="hm-top-b">${PriceText(top, { tier, size: 76 })}<span class="t-name">${top.name}</span></span>
       </button>
-    </div>` : null}`;
+      <div class="pgrid hm-ranks">${hot.slice(1, 5).map((it, i) => { const c = ProductCard(it, { tier }); c.querySelector(".pcard-img").append(html`<b class="rank" aria-label=${`第 ${i + 2} 名`}>${i + 2}</b>`); return c; })}</div>`) : null}
+
+    ${page("paper", html`
+      ${SectionHead("第一次來？", { big: true, sub: "三個步驟就買好", more: "看圖解", onMore: () => nav.push("help") })}
+      <ol class="hm-how">
+        <li>${No(1, "no-lg")}<span><b class="t-title">選商品</b><span class="t-caption t-2">每款會寫一次要買幾個</span></span></li>
+        <li>${No(2, "no-lg")}<span><b class="t-title">付款，開始湊單</b><span class="t-caption t-2">先付款的排前面</span></span></li>
+        <li>${No(3, "no-lg")}<span><b class="t-title">湊滿就向日本叫貨</b><span class="t-caption t-2">廠商湊滿後約 2–3 週到台灣，7-11 取貨</span></span></li>
+      </ol>`)}
+
+    ${eg ? page("alt", html`
+      <button class="hm-vip" type="button" @click=${() => nav.push("member")}>
+        <span class="hm-vip-t"><h2 class="t-h1">${tier === "vip" ? "你用的是 VIP 價" : "VIP 沒有門檻"}</h2><span class="t-name">${tier === "vip" ? "每一個都有便宜，不用湊件數。" : "1 件也能下單，每一個都再便宜。"}</span></span>
+        <span class="hm-vip-shot">${Shot(eg)}</span>
+        <span class="hm-vip-p"><span class="t-name clamp-1">${eg.name}</span><s class="num">${nt(priceOf(eg, "none"))}</s>${Yen(priceOf(eg, "vip"), { size: 76 })}</span>
+        <span class="sticker hm-vip-s" style="--tilt:9deg">每個最多省<b>${nt(best)}</b></span>
+        <span class="t-name t-strong hm-more">${tier === "vip" ? "看我的會員" : "看會員方案"}</span>
+      </button>`) : null}
+
+    ${page("paper", html`
+      ${SectionHead("分類", { big: true, more: `全部 ${all.length} 款`, onMore: () => nav.tab("browse", { cat: "" }) })}
+      <div class="hm-cats">${cats.slice(0, 9).map((c, i) => html`<button class=${`hm-cat pg-${["lemon", "sky", "pink", "alt", "cover"][i % 5]}`} type="button" @click=${() => nav.tab("browse", { cat: c.id })}>
+        <span class="hm-cat-img">${Shot({ id: c.img.replace(/^.*\/|\.\w+$/g, ""), img: c.img }, { shadow: false })}</span><b>${c.name}</b><span class="num">${c.count}</span>
+      </button>`)}</div>`)}
+
+    ${clr.length ? Page("ink", "批發", ++n, html`
+      <button class="hm-clr" type="button" @click=${() => nav.tab("browse", { clr: true })}>
+        <span class="hm-clr-shots" aria-hidden="true">${clr.slice(0, 3).map((it) => Shot(it, { shadow: false }))}</span>
+        <h2 class="hm-clr-t">跳樓<br>大拍賣</h2>
+        <span class="t-name">專區混搭滿 ${CLR_MIN} 件就能買，不用湊單、不用會員。賣完就沒有了。</span>
+        <span class="t-name t-strong hm-more">進去挑</span>
+      </button>`) : null}`;
 }
 
 /* ================================================================== 代購 */
@@ -293,76 +307,60 @@ function Daigou() {
   const by = { open: [], soon: [], closed: [] };
   for (const it of items) by[dgState(it)].push(it);
   by.open.sort((a, b) => (a.dg.closeAt || Infinity) - (b.dg.closeAt || Infinity));
-  const pics = items.slice(0, 3);
+  const front = by.open.find((it) => it.dg.mode !== "self" && shotRatio(it) < 0.9) || by.open[0] || by.soon[0] || items[0];      // 封面放單獨一個的，壓得住版面
+  let n = 0, frontImg;
+  const page = (pg, body, cls) => Page(pg, "代購", ++n, body, cls);
 
   const row = (it, state) => {
     let img;
     const self = it.dg?.mode === "self";
     const limit = dgLimitText(it);
-    const inCart = (it.dg?.variants || []).reduce((n, v) => n + cartQty(it.id, { variant: v.id }), 0);
-    return html`<button class="hm-dg ${state === "closed" ? "is-closed" : ""} press" type="button" @click=${() => openItem(it, img)}>
-      <span class="pcard-img tone-${toneOf(it)} ${it.photo ? "is-photo" : ""} hm-dg-img"><img src=${it.img} alt="" loading="lazy" ref=${(x) => { img = x; }} /></span>
-      <span class="col g1 grow">
-        <span class="t-name clamp-2">${it.name}</span>
+    const inCart = (it.dg?.variants || []).reduce((sum, v) => sum + cartQty(it.id, { variant: v.id }), 0);
+    return html`<button class=${`hm-dg ${state === "closed" ? "is-closed" : ""}`} type="button" @click=${() => openItem(it, img)}>
+      <span class="hm-dg-img">${Shot(it, { ref: (x) => { img = x; } })}${state === "closed" ? Stamp("已結單", { size: "sm", ink: true }) : null}</span>
+      <span class="hm-dg-b">
         ${PriceText(it, { vipHint: false })}
+        <span class="t-name clamp-2">${it.name}</span>
+        <span class="t-micro">${self ? "只收代購費，商品你自己在官網買" : "商品款，已含代買"}</span>
         <span class="row g2 wrap">
-          <span class="badge badge-action">${self ? "只收代購費・商品自己買" : "商品款，已含代買"}</span>
-          ${state === "open" && it.dg.closeAt ? html`<span class="badge badge-hot">${icon("clock")}${Countdown(it.dg.closeAt, { prefix: "結單 " })}</span>` : null}
-          ${state === "open" && !it.dg.closeAt ? html`<span class="badge badge-now">開放中</span>` : null}
-          ${state === "soon" ? html`<span class="badge badge-pre">${icon("clock")}${Countdown(it.dg.openAt, { prefix: "再 ", done: "開放了" })} 開放</span>` : null}
-          ${state === "closed" ? html`<span class="badge badge-mute">已結單</span>` : null}
-          ${limit && state !== "closed" ? html`<span class="badge badge-mute">${limit}</span>` : null}
-          ${inCart ? html`<span class="badge badge-action">已選 ${inCart} 個</span>` : null}
+          ${state === "open" && it.dg.closeAt ? html`<span class="badge badge-pre">${Countdown(it.dg.closeAt, { prefix: "結單 " })}</span>` : null}
+          ${state === "open" && !it.dg.closeAt ? html`<span class="badge badge-pre">開放中</span>` : null}
+          ${state === "soon" ? html`<span class="badge badge-pre">${Countdown(it.dg.openAt, { prefix: "再 ", done: "開放了" })} 開放</span>` : null}
+          ${limit && state !== "closed" ? html`<span class="badge">${limit}</span>` : null}
+          ${inCart ? html`<span class="badge">已選 ${inCart} 個</span>` : null}
         </span>
       </span>
-      ${icon("chev-r", "ic-sm")}
     </button>`;
   };
-  const block = (title, sub, list, state) => (list.length ? html`<div class="section fx-rise">
-    ${SectionHead(title, { sub })}
-    <div class="card hm-dg-list">${list.map((it) => row(it, state))}</div>
-  </div>` : null);
+  const block = (pg, title, sub, list, state) => (list.length ? page(pg, html`${SectionHead(title, { big: true, sub })}<div class="hm-dgs">${list.map((it) => row(it, state))}</div>`) : null);
 
   return html`
-    <div class="section hm-lead fx-stagger">
-      <span class="t-over">日本・韓國代購</span>
-      <h2 class="t-display">限定款、搶購款，<span class="t-grad">我們幫你買回來</span></h2>
-      <p class="t-body t-2">挑好款式、先付第一筆，買到後寄回台灣；到貨秤重再補運費，7-11 取貨。</p>
-      <div class="hm-fan" aria-hidden="true">${pics.map((p, i) => html`<span class="pcard-img tone-${toneOf(p)} ${p.photo ? "is-photo" : ""}" style=${`--i:${i}`}><img src=${p.img} alt="" /></span>`)}</div>
-    </div>
+    <section class="hm-lead pg-sky grain">
+      <h2 class="hm-lead-t fx-print">限定款<br>搶購款<br>幫你買</h2>
+      ${front ? html`<button class="hm-lead-shot" type="button" aria-label=${front.name} @click=${() => openItem(front, frontImg)}>${Shot(front, { eager: true, cls: "fx-place", ref: (x) => { frontImg = x; } })}</button>` : null}
+      <p class="hm-lead-p">日本、韓國都可以。挑好款式先付第一筆，買到後寄回台灣；到貨秤重再補運費，7-11 取貨。</p>
+    </section>
 
-    <div class="section fx-rise" style="--i:3">
-      ${SectionHead("兩種買法", { sub: "每個商品會寫清楚是哪一種" })}
-      <div class="card hm-way">
-        <span class="mono is-on">幫</span>
-        <div class="col g1 grow">
-          <span class="t-title">幫我買</span>
-          <span class="t-caption t-2">我們替你下單、搶購；沒買到全額退。</span>
-          <div class="hm-pay"><span class="badge badge-action">現在付</span><span class="t-caption t-strong">商品款（已含代買）</span></div>
-          <div class="hm-pay"><span class="badge badge-need">到貨後</span><span class="t-caption t-strong">秤重補運費</span></div>
-        </div>
-      </div>
-      <div class="card hm-way">
-        <span class="mono tone-3">自</span>
-        <div class="col g1 grow">
-          <span class="t-title">我自己買</span>
-          <span class="t-caption t-2">官方限購的款式：你在官網下單，我們給購買教學和日本收件地址。</span>
-          <div class="hm-pay"><span class="badge badge-action">現在付</span><span class="t-caption t-strong">只付我們代購費</span></div>
-          <div class="hm-pay"><span class="badge badge-mute">你自己付</span><span class="t-caption t-strong">官網的商品款（刷卡）</span></div>
-          <div class="hm-pay"><span class="badge badge-need">到貨後</span><span class="t-caption t-strong">秤重補運費</span></div>
-        </div>
-      </div>
-    </div>
+    ${block("lemon", "開放中", "現在就能下單，結單前都可以改", by.open, "open")}
+    ${block("pink", "即將開放", "時間到才能下單，可以先看", by.soon, "soon")}
+    ${!items.length ? page("lemon", html`<div class="empty"><p class="t-title">現在沒有開放的代購</p><p class="t-caption">新的代購會先放在這裡，也可以先逛批發。</p><button class="btn btn-ghost" type="button" @click=${() => { setLine("jp"); nav.tab("browse", { cat: "" }); }}>去逛批發</button></div>`) : null}
 
-    ${block("開放中", "現在就能下單，結單前都可以改", by.open, "open")}
-    ${block("即將開放", "時間到才能下單，可以先看", by.soon, "soon")}
-    ${block("已結束", "這一批收單了", by.closed, "closed")}
-    ${!items.length ? html`<div class="section"><div class="empty">${icon("sparkle")}<p class="t-title">現在沒有開放的代購</p><p class="t-caption">新的代購會先放在這裡，也可以先逛批發。</p><button class="btn btn-soft" type="button" @click=${() => { setLine("jp"); nav.tab("browse", { cat: "" }); }}>去逛批發</button></div></div>` : null}
+    ${page("paper", html`
+      ${SectionHead("兩種買法", { big: true, sub: "每個商品會寫清楚是哪一種" })}
+      <table class="spec hm-ways">
+        <thead><tr><th scope="col"><span class="sr-only">比較</span></th><th scope="col">幫我買</th><th scope="col">我自己買</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">誰下單</th><td>我們替你下單、搶購</td><td>你在官網下單，我們給教學和收件地址</td></tr>
+          <tr><th scope="row">現在付</th><td><b>商品款</b>（已含代買）</td><td><b>只付代購費</b></td></tr>
+          <tr><th scope="row">你自己付</th><td>沒有</td><td><b>官網的商品款</b>（刷卡）</td></tr>
+          <tr><th scope="row">到貨後</th><td>秤重補運費</td><td>秤重補運費</td></tr>
+          <tr><th scope="row">沒買到</th><td>全額退</td><td>照官網規定</td></tr>
+        </tbody>
+      </table>`)}
 
-    <div class="section fx-rise">
-      ${SectionHead("費用怎麼算", { sub: "三筆加起來，就是你全部會付的錢" })}
-      ${FeeDiagram()}
-    </div>`;
+    ${page("paper", html`${SectionHead("費用怎麼算", { big: true, sub: "三筆加起來，就是你全部會付的錢" })}${FeeDiagram()}`)}
+
+    ${block("paper", "已結束", "這一批收單了", by.closed, "closed")}`;
 }
 
 /** 代購費用的小圖：商品款 ＋ 代購費 ＋ 到貨秤重後補運費。可以切「幫我買｜我自己買」看差在哪 */
@@ -381,15 +379,15 @@ export function FeeDiagram(mode = "buy") {
     seg.style.setProperty("--i", id === "buy" ? 0 : 1);
     for (const b of seg.querySelectorAll("button")) { b.classList.toggle("is-on", b.dataset.mode === id); b.setAttribute("aria-pressed", String(b.dataset.mode === id)); }
     tiles.replaceChildren(...TEXT[id].flatMap(([name, note, cls], i) => [
-      i ? html`<span class="fee-plus" aria-hidden="true">${icon("plus", "ic-xs")}</span>` : null,
-      html`<span class="fee-tile ${cls} fx-pop" style=${`--i:${i}`}><b class="t-name">${name}</b><span class="t-micro">${note}</span></span>`,
+      i ? html`<span class="fee-plus" aria-hidden="true">＋</span>` : null,
+      html`<span class="fee-tile ${cls} fx-pop" style=${`--i:${i}`}><b class="t-title">${name}</b><span class="t-micro">${note}</span></span>`,
     ]).filter(Boolean));
   }
   pick(mode);
-  return html`<div class="card card-pad col g4">
+  return html`<div class="fee col g4">
     ${seg}
     ${tiles}
-    <p class="t-micro t-2">運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}。</p>
+    <p class="t-caption t-2">運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}。</p>
   </div>`;
 }
 
@@ -400,11 +398,13 @@ let womenFilter = "all";   // 記住上次選的：全部｜有標價｜私訊�
 function Women() {
   const items = listItems({ line: "women", sort: "new" });
   const priced = items.filter((it) => !it.quote);
-  const pics = listItems({ line: "women", sort: "hot", limit: 3 });
+  const looks = listItems({ line: "women", sort: "hot" });
+  const front = looks.find((it) => it.id === "w03") || looks.find((it) => !it.quote) || looks[0];
   const cards = new Map(items.map((it) => [it.id, ProductCard(it)]));
-  const grid = html`<div class="pgrid"></div>`;
+  const grid = html`<div class="pgrid hm-women"></div>`;
   const chips = html`<div class="chips" role="group" aria-label="只看哪一種"></div>`;
   const FILTERS = [["all", "全部", items], ["priced", "有標價", priced], ["quote", "私訊報價", items.filter((it) => it.quote)]];
+  let frontImg;
 
   function show(id, animate) {
     womenFilter = id;
@@ -417,29 +417,16 @@ function Women() {
   show(womenFilter, false);
 
   return html`
-    <div class="section hm-lead fx-stagger">
-      <span class="t-over">韓系女裝批發</span>
-      <h2 class="t-display">每款 <span class="t-grad">${WOMEN_MIN} 件起</span>，可以混色</h2>
-      <p class="t-body t-2">韓國、中國現貨，付款後約 1–2 週到台灣。有標價的直接下單，沒標價的私訊問報價。</p>
-    </div>
-    <div class="section fx-rise" style="--i:3">
-      <div class="hm-look">
-        ${pics.map((p, i) => {
-          let img;
-          return html`<button class="pcard-img is-photo is-tall press hm-look-${i}" type="button" aria-label=${p.name} @click=${() => openItem(p, img)}><img src=${p.img} alt="" ref=${(x) => { img = x; }} /></button>`;
-        })}
-        <div class="hm-look-note glass glass-strong glass-float">
-          <span class="t-over">這一季</span>
-          <span class="t-title"><span class="num" data-count=${items.length}>${items.length}</span> 款新款</span>
-          <span class="t-caption t-2"><span class="num">${priced.length}</span> 款有標價，VIP 另有 VIP 價</span>
-        </div>
-      </div>
-    </div>
-    <div class="section fx-rise" style="--i:4">
-      ${SectionHead("全部款式", { sub: "照片點進去選顏色、尺寸" })}
+    <section class="hm-look pg-pink grain">
+      ${front ? html`<button class="hm-look-shot" type="button" aria-label=${front.name} @click=${() => openItem(front, frontImg)}>${Shot(front, { eager: true, cls: "fx-place", ref: (x) => { frontImg = x; } })}</button>` : null}
+      <h2 class="hm-look-t fx-print">每款 ${WOMEN_MIN} 件起<br>可以混色</h2>
+      ${front && !front.quote ? html`<div class="hm-look-p">${PriceText(front, { size: 68, vipHint: false })}<span class="t-name">${front.name}</span></div>` : null}
+      <p class="hm-look-n">韓國、中國現貨，付款後約 1–2 週到台灣。有標價的直接下單，沒標價的私訊問報價。</p>
+    </section>
+    ${Page("paper", "女裝", 1, html`
+      <div class="section-head"><h2 class="t-h1"><b class="fat" data-count=${items.length}>${items.length}</b> 款新款</h2></div>
       ${chips}
-      ${grid}
-    </div>`;
+      ${grid}`)}`;
 }
 
 /* ================================================================== 逛的這幾個畫面共用的小零件 */
@@ -487,7 +474,7 @@ export function EmptyCatalog() {
     <button class="btn btn-soft" type="button" ref=${(x) => { btn = x; }} @click=${retry}>${icon("refresh")}再試一次</button></div></div>`;
 }
 
-/** 一排步驟：圓點＋底下兩行字。Steps([{ icon, label, note }], { now: 正在第幾步（從 0 算，-1＝都還沒）, flow: 只是說明順序（每一段線都會流動） }) */
+/** 一排步驟：方格＋底下兩行字。Steps([{ icon, label, note }], { now: 正在第幾步（從 0 算，-1＝都還沒）, flow: 只是說明順序 }) */
 export function Steps(list, { now = -1, flow = false } = {}) {
   return html`<span class="steps ${flow ? "is-flow" : ""}" style=${`--n:${list.length}`}>
     ${list.map((s, i) => html`<span class="step ${i < now ? "is-done" : i === now ? "is-now" : ""}">
@@ -531,10 +518,10 @@ export function syncPoolBar(barEl, pool) {
   if (!barEl || !pool) return;
   const pct = Math.round(pool.pct);
   const num = barEl.querySelector(".num");
-  if (!num || num.textContent === `${pct}%`) return;
+  if (!num || num.textContent === String(pct)) return;
   if (pct >= 100) { barEl.replaceWith(PoolBar(pool, { compact: !barEl.querySelector(".progress-lg") })); return; }
-  num.textContent = `${pct}%`;
-  bump(num);
+  num.textContent = String(pct);
+  bump(num.parentElement);
   const bar = barEl.querySelector(".progress > i");
   if (bar) bar.style.width = `${Math.max(4, pct)}%`;
   barEl.querySelector(".progress")?.setAttribute("aria-valuenow", String(pct));

@@ -1,98 +1,105 @@
-/* ZOARÉ app — 動態
-   原則：東西一載入就看得到（進場動畫從「看得到」的狀態開始算，不靠捲動才出現）；
-        動得輕、收得快，不搶商品的戲；系統開了「減少動態」就全部改成直接到位。 */
+/* ZOARÉ app — 動態（型錄）
+   原則：動的是「紙」：翻頁、貼上去、蓋下去、印出來。東西一載入就看得到，不靠捲動才出現；
+        動得快、收得乾脆；系統開了「減少動態」就全部改成直接到位。 */
 
 /* ---------- 進場 ---------- */
-@keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fx-rise { from { transform: translateY(16px); opacity: 0; } }
 @keyframes fx-fade { from { opacity: 0; } }
-@keyframes fx-pop { from { opacity: 0; transform: scale(.86); } }
-@keyframes fx-slide-l { from { opacity: 0; transform: translateX(16px); } }
-@keyframes fx-drop { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes fx-pop { from { transform: scale(.7); opacity: 0; } }
+@keyframes fx-slide-l { from { transform: translateX(26px); opacity: 0; } }
+@keyframes fx-drop { from { transform: translateY(-18px); opacity: 0; } }
+/* 大標：從一條線往上長出來，像印刷滾筒滾過去 */
+@keyframes fx-print { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -10% 0 0); } }
+/* 去背的商品：從右下角滑進來坐好 */
+@keyframes fx-place { from { transform: translate(28px, 18px) rotate(5deg) scale(.94); opacity: 0; } }
+@keyframes fx-paste { from { transform: rotate(calc(var(--tilt, 0deg) - 9deg)) scale(1.25); opacity: 0; } }
 
 .fx-rise { animation: fx-rise var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
-.fx-fade { animation: fx-fade var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
-.fx-pop { animation: fx-pop var(--t-slow) var(--ease-spring) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.fx-fade { animation: fx-fade var(--t-slow) linear backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+.fx-pop { animation: fx-pop var(--t-slow) var(--slap) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
 .fx-slide { animation: fx-slide-l var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
 .fx-drop { animation: fx-drop var(--t-slow) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
-/* 一組東西依序進場：父層加 .fx-stagger，子層自動排隊（最多 12 個有延遲） */
+.fx-print { animation: fx-print 520ms var(--turn) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.fx-place { animation: fx-place 620ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.fx-paste { animation: fx-paste 380ms var(--slap) backwards; animation-delay: calc(var(--i, 0) * 60ms + 160ms); }
+/* 一組東西依序進場：父層加 .fx-stagger，子層自動排隊（最多 8 個有延遲） */
 .fx-stagger > * { animation: fx-rise var(--t-slow) var(--ease-out) backwards; }
-.fx-stagger > :nth-child(1) { animation-delay: 0ms; }
 .fx-stagger > :nth-child(2) { animation-delay: 40ms; }
 .fx-stagger > :nth-child(3) { animation-delay: 80ms; }
 .fx-stagger > :nth-child(4) { animation-delay: 120ms; }
 .fx-stagger > :nth-child(5) { animation-delay: 160ms; }
 .fx-stagger > :nth-child(6) { animation-delay: 200ms; }
 .fx-stagger > :nth-child(7) { animation-delay: 240ms; }
-.fx-stagger > :nth-child(8) { animation-delay: 280ms; }
-.fx-stagger > :nth-child(9) { animation-delay: 320ms; }
-.fx-stagger > :nth-child(10) { animation-delay: 360ms; }
-.fx-stagger > :nth-child(11) { animation-delay: 400ms; }
-.fx-stagger > :nth-child(n+12) { animation-delay: 440ms; }
+.fx-stagger > :nth-child(n+8) { animation-delay: 280ms; }
 
 /* 原地重畫（nav.refresh）時不重播進場動畫 */
-.no-fx .fx-rise, .no-fx .fx-fade, .no-fx .fx-pop, .no-fx .fx-slide, .no-fx .fx-drop, .no-fx .fx-stagger > * { animation: none !important; }
+.no-fx .fx-rise, .no-fx .fx-fade, .no-fx .fx-pop, .no-fx .fx-slide, .no-fx .fx-drop, .no-fx .fx-print, .no-fx .fx-place, .no-fx .fx-paste, .no-fx .fx-stagger > * { animation: none !important; }
 
 /* ---------- 持續的小動態 ---------- */
-@keyframes drift-a { to { transform: translate3d(14%, 10%, 0) scale(1.12); } }
-@keyframes drift-b { to { transform: translate3d(-16%, 12%, 0) scale(.92); } }
-@keyframes drift-c { to { transform: translate3d(8%, -10%, 0) scale(1.08); } }
-@keyframes sheen { to { transform: translateX(100%); } }
-@keyframes skeleton { to { background-position: -200% 0; } }
-@keyframes pulse-dot { 50% { opacity: .35; transform: scale(.8); } }
-@keyframes pulse-ring { 50% { box-shadow: 0 0 0 7px transparent; } }
-@keyframes flow-x { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes blink { from { opacity: 1; } to { opacity: .25; } }
+@keyframes dots-run { to { background-position: 8px 0, 10px 2px; } }                     /* 網點往前跑：還在進行 */
+@keyframes link-run { from { background-position: 0 0; } to { background-position: 9px 0; } }
 @keyframes dash-flow { to { stroke-dashoffset: -24; } }
 @keyframes draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }
-@keyframes float { 50% { transform: translateY(-4px); } }
+@keyframes nod { 50% { transform: translateY(-3px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes bump { 40% { transform: scale(1.22); } }
-@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
-@keyframes glint { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(220%) skewX(-18deg); } }
+@keyframes bump { 35% { transform: scale(1.28); } }
+@keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 @keyframes check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-12px) scale(.94); } }
-@keyframes toast-out { to { opacity: 0; transform: translateY(-8px) scale(.96); } }
+@keyframes toast-in { from { transform: translateY(-130%); } }
+@keyframes toast-out { to { transform: translateY(-130%); } }
+@keyframes skeleton { to { background-position: 8px 0, 10px 2px; } }
+/* 蓋章：從很大落下來、壓一下、停住 */
+@keyframes slam { 0% { transform: rotate(calc(var(--tilt, -9deg) + 7deg)) scale(2.6); opacity: 0; } 55% { transform: rotate(var(--tilt, -9deg)) scale(.93); opacity: 1; } 78% { transform: rotate(var(--tilt, -9deg)) scale(1.04); } }
+/* 翻頁鐘 */
+@keyframes flip-up { to { transform: rotateX(-90deg); } }
+@keyframes flip-hold { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
 
-.is-floating { animation: float 4s var(--ease-in-out) infinite; }
 .is-spinning { animation: spin 1s linear infinite; }
-.is-bump { animation: bump var(--t-slow) var(--ease-spring); }
+.is-bump { animation: bump var(--t-slow) var(--slap); }
 .is-shake { animation: shake var(--t-slow) var(--ease-out); }
 
-/* 掃光：存成技能、上架成功這種「成了」的瞬間用一次 */
+/* 印出來：上架成功、存成技能那一刻，一條黑從左掃到右 */
 .glint { position: relative; overflow: hidden; }
-.glint::after {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 40%;
-  background: linear-gradient(90deg, transparent, var(--glass-shine), transparent);
-  transform: translateX(-120%) skewX(-18deg);
-  pointer-events: none;
-}
-.glint.is-on::after { animation: glint 900ms var(--ease-out); }
+.glint::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform: translateX(-101%); pointer-events: none; }
+.glint.is-on::after { animation: wipe 620ms var(--turn); }
+@keyframes wipe { 45%, 55% { transform: none; } 100% { transform: translateX(101%); } }
 
 /* 打勾 */
 .check-mark path { stroke-dasharray: 24; stroke-dashoffset: 24; }
-.check-mark.is-on path { animation: check-draw var(--t-slow) var(--ease-out) 120ms forwards; }
+.check-mark.is-on path { animation: check-draw var(--t-base) var(--ease-out) 80ms forwards; }
 
 /* 按下去的回饋 */
 .press { transition: transform var(--t-fast) var(--ease-out); }
-.press:active { transform: scale(.97); }
+.press:active { transform: translateY(2px); }
 
-/* ---------- 換頁（由 router 加 class） ---------- */
-.screen[class*="enter-"], .screen[class*="exit-"] { will-change: transform, opacity; }
-.screen.enter-push { animation: scr-in-right var(--t-slow) var(--ease-out) both; }
-.screen.exit-push { animation: scr-out-left var(--t-slow) var(--ease-out) both; }
-.screen.enter-pop { animation: scr-in-left var(--t-slow) var(--ease-out) both; }
-.screen.exit-pop { animation: scr-out-right var(--t-slow) var(--ease-out) both; }
-.screen.enter-tab { animation: scr-tab-in var(--t-base) var(--ease-out) both; }
-.screen.exit-tab { animation: scr-tab-out var(--t-fast) var(--ease-out) both; }
-.screen.enter-rise { animation: scr-rise var(--t-slow) var(--ease-spring) both; }
-.screen.exit-fall { animation: scr-fall var(--t-base) var(--ease-out) both; }
-@keyframes scr-in-right { from { transform: translateX(100%); } }
-@keyframes scr-out-left { to { transform: translateX(-28%); opacity: 0; } }
-@keyframes scr-in-left { from { transform: translateX(-28%); opacity: 0; } }
-@keyframes scr-out-right { to { transform: translateX(100%); } }
-@keyframes scr-tab-in { from { opacity: 0; transform: scale(.985); } }
-@keyframes scr-tab-out { to { opacity: 0; } }
-@keyframes scr-rise { from { opacity: 0; transform: translateY(28px) scale(.97); } }
-@keyframes scr-fall { to { opacity: 0; transform: translateY(20px) scale(.98); } }
+/* ---------- 換頁（由 js/core/app.js 加 class）：往下一層＝把這一頁翻過去，底下就是下一頁；返回＝翻回來 ---------- */
+.screen[class*="enter-"], .screen[class*="exit-"] { will-change: transform; }
+.screen.exit-push { z-index: 3; transform-origin: 0 50%; animation: page-over 460ms var(--turn) both; }
+.screen.enter-pop { z-index: 3; transform-origin: 0 50%; animation: page-back 460ms var(--turn) both; }
+@keyframes page-over { to { transform: rotateY(-96deg); } }
+@keyframes page-back { from { transform: rotateY(-96deg); } }
+/* 翻的時候，底下那一頁先暗後亮；翻起來的那一頁往左邊變暗 */
+.screen.enter-push::after, .screen.exit-pop::after, .screen.exit-push::after, .screen.enter-pop::after { content: ""; position: absolute; inset: 0; z-index: 50; pointer-events: none; background: var(--ink); }
+.screen.enter-push::after { animation: page-shade 460ms var(--ease-out) both; }
+.screen.exit-pop::after { animation: page-shade 460ms var(--ease-out) reverse both; }
+.screen.exit-push::after { background: linear-gradient(90deg, rgba(20, 17, 15, .5), rgba(20, 17, 15, 0) 70%); animation: page-shade-in 460ms linear both; }
+.screen.enter-pop::after { background: linear-gradient(90deg, rgba(20, 17, 15, .5), rgba(20, 17, 15, 0) 70%); animation: page-shade-in 460ms linear reverse both; }
+@keyframes page-shade { from { opacity: .42; } to { opacity: 0; } }
+@keyframes page-shade-in { from { opacity: 0; } to { opacity: 1; } }
+/* 切分頁：從側邊抽出另一本。--side 1＝從右邊來、-1＝從左邊來 */
+.screen.enter-tab { z-index: 3; animation: tab-in 280ms var(--ease-out) both; }
+.screen.exit-tab { animation: tab-out 280ms var(--ease-out) both; }
+@keyframes tab-in { from { transform: translateX(calc(var(--side, 1) * 100%)); } }
+@keyframes tab-out { to { transform: translateX(calc(var(--side, 1) * -22%)); } }
+/* 原地換掉（結帳完成、換一款） */
+.screen.enter-swap { z-index: 3; animation: fx-fade 200ms linear both; }
+.screen.exit-swap { animation: none; }
+/* 打開一個 app：整本從下面推上來；關掉：蓋回去 */
+.screen.enter-rise { z-index: 3; animation: book-in 460ms var(--turn) both; }
+.screen.exit-fall { animation: book-out 460ms var(--turn) both; }
+@keyframes book-in { from { transform: translateY(100%); } }
+@keyframes book-out { to { transform: translateY(-18%); } }
 
 /* ---------- 減少動態 ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -103,5 +110,5 @@
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
-  .aurora i, .is-floating, .dot.is-live, .progress.is-live > i::after, .station-link.is-now::after { animation: none !important; }
+  .dot.is-live, .progress.is-live, .station-link.is-now, .skeleton, .typing i, .timeline > li::before { animation: none !important; }
 }

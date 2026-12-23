@@ -1,8 +1,8 @@
-// ZOARÉ app — 選顏色：16 個內建色，加一格「自己調」（一條色相滑桿＋三種感覺）。
+// ZOARÉ app — 選顏色：像油墨的色票，17 個內建色加一格「自己調」（一條色相滑桿＋三種感覺）。
 // 客人版、調度台、賣家的商城都用這一個，點了馬上換。不管選哪個，字都看得清楚（palette.js 會處理）。
 import { html, mount } from "./dom.js";
 import { icon } from "./icons.js";
-import { FEELS, parseCustom, customColor, colorName, swatchOf, inkOf, hueTrack } from "../data/palette.js";
+import { FEELS, INK, parseCustom, customColor, colorName, swatchOf, inkOf, hueTrack } from "../data/palette.js";
 
 /**
  * ColorPicker({ choices: [{ id, name, bg, ink }], value, mode, onPick(id), label })
@@ -24,7 +24,7 @@ export function ColorPicker({ choices, value, mode = "light", onPick, label = "�
     <p class="cp-now t-caption t-2">現在是 <b class="t-strong" ref=${(x) => { nameEl = x; }} aria-live="polite"></b></p>
     <div class="cp-grid" role="group" aria-label=${label}>
       ${choices.map((c) => cell(c.id, c.name, c.bg, c.ink, () => pick(c.id)))}
-      ${cell("custom", "自己調", "conic-gradient(from 210deg, #ff6b6b, #ffb84d, #5bd68a, #4dc3ff, #8f7bff, #ff6bc1, #ff6b6b)", "#12131c", () => pick(customColor(tune.hue, tune.feel)))}
+      ${cell("custom", "自己調", "linear-gradient(90deg, #ef3f23 0 20%, #ffdc0a 20% 40%, #27b35c 40% 60%, #6ec6f1 60% 80%, #ff94be 80%)", INK, () => pick(customColor(tune.hue, tune.feel)))}
     </div>
     <div class="cp-tune" ref=${(x) => { panel = x; }}></div>
   </div>`;

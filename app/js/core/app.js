@@ -6,7 +6,7 @@
 //   import { html } from "../core/dom.js";
 //   import { Screen, nav } from "../core/app.js";
 //   export default function ({ params }) {
-//     return Screen({ title: "購物車", back: true, body: html`<div class="section">…</div>` });
+//     return Screen({ title: "購物車", back: true, body: html`<div class="section">…</div>` });      // title 會排成一整塊顏色上的大字
 //   }
 //
 // 換頁：nav.push("shop/product", { code })｜nav.pop()｜nav.tab("cart")｜nav.replace(route, params)｜nav.refresh()
@@ -26,44 +26,70 @@ const tabbarEl = () => device().querySelector(":scope > .tabbar");
 
 export const LOGO_DARK = "media/logo-dark.png";
 export const LOGO_WHITE = "media/logo-white.png";
-export const logoSrc = () => (active?.def.theme === "dark" ? LOGO_WHITE : LOGO_DARK);
+const cssVar = (name) => { try { return getComputedStyle(device()).getPropertyValue(name).trim(); } catch { return ""; } };
+/** 字標：壓在深色的封面色上用白的，其他都用黑的 */
+export const logoSrc = (pg = "") => (pg && cssVar(`--${pg}-ink`).toLowerCase() === "#ffffff" ? LOGO_WHITE : LOGO_DARK);
 
 /* ------------------------------------------------------------------ 畫面 */
 
+/** 大標要多大：字少就大，字多就縮，真的放不下才排成兩行（中日文一個字算 1、英文數字算 .55） */
+function mastSize(title, room) {
+  const w = [...title].reduce((n, c) => n + (/[\u2e80-\uffef]/.test(c) ? 1 : 0.55), 0) * 0.965, one = room / w;
+  return Math.round(one >= 34 ? Math.min(58, one) : Math.max(28, Math.min(42, (room / w) * 1.86)));
+}
+/** 每個分頁的大標底色：首頁＝封面色、逛逛＝檸檬黃、商城＝粉紅、購物車＝天空藍、我的＝第五頁；調度台都是封面色（切割墊） */
+const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: "alt" };
+
 /**
- * Screen({ title, back, brand, left, right, body, cta, root, navbar, className, onBack })
+ * Screen({ title, sub, pg, mast, back, brand, left, right, body, cta, root, navbar, className, onBack })
+ *  - title：這一頁的名字。會變成最上面一整塊顏色上的明體大字；捲下去之後，小的那個出現在上面的描圖紙裡
+ *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper（不寫就照分頁）
+ *  - mast: false：不要大標（商品頁、店面、首頁自己排）；給一個節點＝大標下面再放東西（跟大標同一塊顏色）
  *  - root: 分頁的第一層（看得到分頁列）
- *  - back: 左上角放返回鍵；brand: 左上角放 ZOARÉ 字標（圖檔）
+ *  - back: 左上角放「← 上一頁的名字」；brand: 左上角放 ZOARÉ 字標（圖檔）
  *  - right: 右上角的節點（通常是 .icon-btn）
- *  - cta: 貼底玻璃列裡的內容（這個畫面唯一的主要按鈕放這裡）
+ *  - cta: 貼底的購買單裡的內容（這個畫面唯一的主要按鈕放這裡）
  */
-export function Screen({ title = "", back = false, onBack, brand = false, left = null, right = null, body = null, cta = null, root = false, navbar = true, className = "" } = {}) {
-  const scroll = html`<div class="screen-scroll">${body}</div>`;
-  let bar = null;
+export function Screen({ title = "", sub = null, pg, mast = true, back = false, onBack, brand = false, left = null, right = null, body = null, cta = null, root = false, navbar = true, className = "" } = {}) {
+  const page = pg || (active?.def.id === "shop" && TAB_PG[active.tabId]) || "cover";
+  const big = navbar && !!title && mast !== false;
+  const room = Math.min(device()?.clientWidth || 390, 480) - 28;
+  const head = big ? html`<header class=${`mast pg-${page} grain`}><h1 class="mast-t" style=${`--mast:${mastSize(title, room)}px`}>${title}</h1>${sub ? html`<div class="mast-sub">${sub}</div>` : null}${mast instanceof Node ? mast : null}</header>` : null;
+  const scroll = html`<div class="screen-scroll">${head}${body}</div>`;
+  let bar = null, sync = null;
   if (navbar) {
+    const s = active ? stack() : [], prev = s[s.length - 2];
+    const from = prev?.title || (prev && s.length === 2 && active.def.tabs?.find((t) => t.id === active.tabId)?.label) || "返回";
     const leftNode = back
-      ? html`<button class="icon-btn" type="button" aria-label="返回" @click=${() => (onBack ? onBack() : nav.pop())}>${icon("chev-l")}</button>`
+      ? html`<button class="nav-back" type="button" aria-label=${from === "返回" ? "返回" : `返回${from}`} @click=${() => (onBack ? onBack() : nav.pop())}>${icon("arrow-l")}<span>${from}</span></button>`
       : brand
-        ? html`<span class="nav-brand"><img class="logo" src=${logoSrc()} alt="ZOARÉ"></span>`
+        ? html`<span class="nav-brand"><img class="logo" src=${logoSrc(page)} alt="ZOARÉ"></span>`
         : left;
-    bar = html`<header class="navbar">
+    const name = big ? html`<div class="nav-title" aria-hidden="true">${title}</div>` : title ? html`<h1 class="nav-title">${title}</h1>` : html`<div class="nav-title"></div>`;
+    bar = html`<header class=${`navbar ${big || pg ? `pg-${page}` : ""}`}>
       <div class="nav-left">${leftNode}</div>
-      <h1 class="nav-title" aria-hidden=${title ? null : "true"}>${title}</h1>
+      ${name}
       <div class="nav-right">${right}</div>
     </header>`;
-    scroll.addEventListener("scroll", () => bar.classList.toggle("is-scrolled", scroll.scrollTop > 6), { passive: true });
+    const mark = head?.querySelector(".mast-t");
+    sync = () => {
+      const y = scroll.scrollTop;
+      bar.classList.toggle("is-scrolled", y > 6);
+      bar.classList.toggle("is-titled", y > (mark ? mark.offsetTop + mark.offsetHeight - bar.offsetHeight + 6 : 90));
+    };
+    scroll.addEventListener("scroll", sync, { passive: true });
   }
-  // 背景的光跟著內容慢慢往上移（視差）；變數只設在 .aurora 上，不會牽動整個畫面重算
-  scroll.addEventListener("scroll", () => {
-    const a = document.querySelector("#device > .aurora");
-    if (a) a.style.setProperty("--scroll", String(Math.min(scroll.scrollTop, 480)));
-  }, { passive: true });
-  const el = html`<section class="screen ${root ? "is-root" : ""} ${navbar ? "has-navbar" : "no-navbar"} ${cta ? "has-cta" : ""} ${className}">
+  const foot = cta ? html`<footer class="cta-bar glass glass-strong">${cta}</footer>` : null;
+  const el = html`<section class="screen ${root ? "is-root" : ""} ${navbar ? "has-navbar" : "no-navbar"} ${big ? "has-mast" : ""} ${cta ? "has-cta" : ""} ${className}">
     ${scroll}
     ${bar}
-    ${cta ? html`<footer class="cta-bar glass glass-strong">${cta}</footer>` : null}
+    ${foot}
   </section>`;
+  // 購買單多高，內容最下面就留多少，最後一行才不會被蓋住
+  if (foot && typeof ResizeObserver === "function") new ResizeObserver(() => { if (foot.offsetHeight) el.style.setProperty("--cta-h", `${foot.offsetHeight}px`); }).observe(foot);
   el.scrollEl = scroll;
+  el.syncBar = sync;
+  el.screenTitle = title;
   return el;
 }
 
@@ -82,8 +108,10 @@ const KIND = {
   push: ["enter-push", "exit-push"],
   pop: ["enter-pop", "exit-pop"],
   tab: ["enter-tab", "exit-tab"],
+  swap: ["enter-swap", "exit-swap"],
   app: ["enter-rise", "exit-fall"],
 };
+const LASTS = { push: 460, pop: 460, tab: 280, swap: 200, app: 460 };   // 動畫多久（和 css/motion.css 一樣）
 const ALL_FX = Object.values(KIND).flat();
 
 function stack() { return active.stacks[active.tabId]; }
@@ -128,7 +156,7 @@ function chrome() {
   }
 }
 
-async function show(entry, kind, { hero } = {}) {
+async function show(entry, kind, { hero, side = 1 } = {}) {
   const token = ++active.token;
   const mine = active;
   const el = await render(entry);
@@ -136,24 +164,26 @@ async function show(entry, kind, { hero } = {}) {
   const st = stackEl();
   const old = active.shown;
   el.__entry = entry;
+  entry.title = el.screenTitle || "";
   if (kind === "pop" && old) st.insertBefore(el, old); else st.append(el);
-  if (el.scrollEl && entry.scrollTop) el.scrollEl.scrollTop = entry.scrollTop;
+  if (el.scrollEl && entry.scrollTop) { el.scrollEl.scrollTop = entry.scrollTop; el.syncBar?.(); }
   active.shown = el;
   chrome();
   const animated = kind && old && !reduced();
   if (animated) {
     const [inCls, outCls] = KIND[kind];
+    for (const x of [el, old]) x.style.setProperty("--side", String(side));
     el.classList.add(inCls);
     old.classList.add(outCls);
     old.style.pointerEvents = "none";
-    setTimeout(() => { old.remove(); old.onDestroy?.(); el.classList.remove(...ALL_FX); }, kind === "tab" ? 280 : 460);
+    setTimeout(() => { old.remove(); old.onDestroy?.(); el.classList.remove(...ALL_FX); }, LASTS[kind]);
   } else if (old) {
     old.remove();
     old.onDestroy?.();
   }
   if (hero && animated) {
     const to = el.querySelector("[data-hero]");
-    if (to) heroTransition(hero.rect, to, hero.src);
+    if (to) heroTransition(hero.img, to);
   }
   el.onShow?.();
 }
@@ -166,16 +196,15 @@ function lock(ms = 320) {
 }
 
 export const nav = {
-  /** 往下一層。opts.hero＝被點的那張商品圖（<img>），會長成下一頁標了 data-hero 的大圖 */
+  /** 往下一層（翻一頁）。opts.hero＝被點的那張商品圖（<img>），翻頁的時候會從紙上飛起來，長成下一頁標了 data-hero 的大圖 */
   push(route, params = {}, opts = {}) {
     if (!active || !lock()) return;
     closeAllSheets();
     saveScroll();
     const entry = { route, params, scrollTop: 0 };
     stack().push(entry);
-    let hero = null;
-    if (opts.hero instanceof HTMLImageElement && opts.hero.currentSrc) hero = { rect: opts.hero.getBoundingClientRect(), src: opts.hero.currentSrc };
-    return show(entry, hero ? "tab" : "push", { hero });
+    const hero = opts.hero instanceof HTMLImageElement && opts.hero.currentSrc ? { img: opts.hero } : null;
+    return show(entry, "push", { hero });
   },
   /** 回上一層；已經在第一層就不動 */
   pop() {
@@ -190,7 +219,7 @@ export const nav = {
     closeAllSheets();
     const s = stack();
     s[s.length - 1] = { route, params, scrollTop: 0 };
-    return show(top(), "tab");
+    return show(top(), "swap");
   },
   /** 切分頁；點目前的分頁＝回到那個分頁的第一層 */
   tab(id, params) {
@@ -206,10 +235,11 @@ export const nav = {
       active.shown?.scrollEl?.scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" });
       return;
     }
+    const at = (x) => active.def.tabs.findIndex((y) => y.id === x), side = at(id) > at(active.tabId) ? 1 : -1;
     active.tabId = id;
     if (!active.stacks[id]) active.stacks[id] = [{ route: t.route, params: params || {}, scrollTop: 0 }];
     else if (params) { active.stacks[id].length = 1; active.stacks[id][0].params = params; active.stacks[id][0].scrollTop = 0; }
-    return show(top(), "tab");
+    return show(top(), "tab", { side });
   },
   /** 原地重畫目前這個畫面（資料變了、但不想換頁時用），捲動位置不變、不重播進場動畫 */
   async refresh() {
@@ -222,11 +252,12 @@ export const nav = {
     if (active !== mine || token !== active.token) return;
     el.classList.add("no-fx");
     el.__entry = entry;
+    entry.title = el.screenTitle || "";
     const old = active.shown;
     if (old) { old.replaceWith(el); old.onDestroy?.(); } else stackEl().append(el);
     if (el.scrollEl) {
       el.scrollEl.scrollTop = entry.scrollTop || 0;
-      el.querySelector(".navbar")?.classList.toggle("is-scrolled", el.scrollEl.scrollTop > 6);
+      el.syncBar?.();
     }
     active.shown = el;
     chrome();
@@ -252,7 +283,7 @@ export const nav = {
 
 /* ------------------------------------------------------------------ app */
 
-/** registerApp({ id, theme: "light"|"dark", tabs: [{id,label,icon,route,main?}], routes: {name: () => import(...)}, home?: route, onOpen?, onClose? }) */
+/** registerApp({ id, tabs: [{id,label,icon,route,main?}], routes: {name: () => import(...)}, home?: route, onOpen?, onClose? }) */
 export function registerApp(def) { apps.set(def.id, def); }
 
 function buildTabbar(def) {
@@ -278,11 +309,8 @@ export async function openApp(id, { tab, params } = {}) {
   const old = prev?.shown;
   // 離開上一個 app：讓它把自己的計時器停掉
   if (prev && prev.def.id !== def.id) { try { await prev.def.onClose?.(); } catch (e) { console.error(e); } }
-  d.classList.remove("theme-light", "theme-dark");
-  d.classList.add(`theme-${def.theme || "light"}`);
   d.dataset.app = def.id;
-  document.getElementById("stage")?.classList.toggle("is-dark", def.theme === "dark");
-  try { window.dispatchEvent(new CustomEvent("zoare:theme", { detail: def.theme || "light" })); } catch { /* 忽略 */ }
+  try { window.dispatchEvent(new CustomEvent("zoare:theme", { detail: def.id })); } catch { /* 忽略 */ }      // main.js 會把這個 app 的顏色套上來
   const tabId = tab || def.tabs?.[0]?.id || "main";
   const route = def.tabs?.length ? def.tabs.find((t) => t.id === tabId).route : def.home;
   active = { def, stacks: { [tabId]: [{ route, params: params || {}, scrollTop: 0 }] }, tabId, shown: old || null, token: 0, locked: false };

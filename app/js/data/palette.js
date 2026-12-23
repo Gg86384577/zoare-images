@@ -1,15 +1,18 @@
-// ZOARÉ app — 配色：從「一個顏色」算出整套主色（按鈕、字、淡底、光暈、背景的流光）
+// ZOARÉ app — 配色：從「一個封面色」配出整套要用的顏色
 //
 // 三個地方共用：客人版、老闆的調度台、賣家自己的商城。每個人都可以自己選顏色，也可以自己調，
 // 所以顏色不能只靠人眼挑：這裡保證不管選哪一個，字都看得清楚（WCAG）——
-//   主色上的字 ≥ 4.5:1（亮的顏色配深色字，深的顏色配白字，程式自己決定）
-//   主色當字用（連結、選到的字）≥ 4.5:1，壓在淡底和背景光暈上也一樣
-//   主色當圖示、開關、進度條用，跟底色 ≥ 3:1
-// 只算資料，不碰畫面（applyVars 除外），所以可以直接測。
+//   每一塊顏色上的字 ≥ 4.5:1（亮的顏色配黑字，深的顏色配白字，程式自己決定）
+// 顏色一律平塗：不做漸層、不發光。
 //
-// 顏色用一個字串記：內建的寫代號（"coral"），自己調的寫 "c:色相:感覺"（"c:210:vivid"）。
+// app 是一本型錄，有五頁顏色：封面（自己選的）＋四頁固定的（檸檬黃、天空藍、粉紅、第五頁）。
+// 選的封面色跟其中一頁太像，那一頁就換成沒用到的那個顏色，五頁永遠分得出來（bookOf）。
+// 調度台的顏色還帶意思：天空藍＝正在做、檸檬黃＝等你、第五頁＝卡住；旁邊一定有字，不會只靠顏色。
+// 只算資料，不碰畫面（applyVars、applyBook 除外），所以可以直接測。
+//
+// 顏色用一個字串記：內建的寫代號（"jade"），自己調的寫 "c:色相:感覺"（"c:210:vivid"）。
 
-export const INK = "#12131c";
+export const INK = "#14110f";
 export const WHITE = "#ffffff";
 
 /* ------------------------------------------------------------------ 顏色換算（sRGB ↔ OKLCH） */
@@ -69,34 +72,35 @@ function walk(lch, step, ok) {
 /* ------------------------------------------------------------------ 內建的顏色 */
 
 /**
- * 內建 16 色。seed＝主色的樣子，to＝漸層另一端（沒寫就自動轉一點色相）。
- * 前四個是一開始手工調好的（數值跟 css/tokens.css 一樣），直接用原本的值。
+ * 內建 17 色（加上「自己調」剛好三排）。seed＝封面的顏色，畫面上就是這個色碼，不會被調暗；
+ * to＝賣家店面封面圖案的第二個顏色（沒寫就自動轉一點色相）。代號會存在每個人的設定裡，不要改。
  */
 export const SWATCHES = [
-  { id: "iris", name: "流光藍", seed: "#3d5afe", to: "#5b3df5" },
-  { id: "sky", name: "天空藍", seed: "#0a7bd6", to: "#1668e3" },
-  { id: "ocean", name: "深海藍", seed: "#0f5f8c", to: "#12466f" },
-  { id: "mint", name: "薄荷", seed: "#19a591", to: "#33b3a6" },
-  { id: "jade", name: "玉石綠", seed: "#087f65", to: "#0b6e8a" },
-  { id: "forest", name: "森林綠", seed: "#33703a", to: "#4c6b22" },
-  { id: "honey", name: "蜂蜜黃", seed: "#cf8e0c", to: "#dd7a1c" },
-  { id: "caramel", name: "焦糖", seed: "#94592a", to: "#7d3f23" },
-  { id: "peach", name: "蜜桃橘", seed: "#ee6c4d", to: "#f0607c" },
-  { id: "tomato", name: "番茄紅", seed: "#cf3324", to: "#bb2145" },
-  { id: "wine", name: "酒紅", seed: "#8a1f3f", to: "#6a1d56" },
-  { id: "berry", name: "莓果粉", seed: "#d6336c", to: "#b5309a" },
-  { id: "sakura", name: "櫻花粉", seed: "#ea6f9d", to: "#d876c4" },
-  { id: "lavender", name: "薰衣草", seed: "#8b76e0", to: "#a86fd9" },
-  { id: "grape", name: "葡萄紫", seed: "#7431c4", to: "#5a2fd0" },
-  { id: "ink", name: "墨黑", seed: "#12131c", to: "#2b2e45" },
+  { id: "tomato", name: "番茄紅", seed: "#ef3f23", to: "#ff8a5c" },
+  { id: "honey", name: "檸檬黃", seed: "#ffdc0a", to: "#ffb800" },
+  { id: "sky", name: "天空藍", seed: "#6ec6f1", to: "#3fa6df" },
+  { id: "sakura", name: "泡泡糖粉", seed: "#ff94be", to: "#ff6fa6" },
+  { id: "jade", name: "草地綠", seed: "#27b35c", to: "#6fd08f" },
+  { id: "peach", name: "橘子", seed: "#ff8a1f", to: "#ffb15c" },
+  { id: "lime", name: "萊姆", seed: "#bfe21a", to: "#96c200" },
+  { id: "mint", name: "薄荷", seed: "#6fdcbe", to: "#3fbf9d" },
+  { id: "lavender", name: "薰衣草", seed: "#b9a2ff", to: "#9a7bf0" },
+  { id: "caramel", name: "牛皮紙", seed: "#d9b98a", to: "#c39c62" },
+  { id: "iris", name: "鈷藍", seed: "#2748f0", to: "#1233c4" },
+  { id: "grape", name: "葡萄紫", seed: "#6a2bd9", to: "#4f1caa" },
+  { id: "berry", name: "莓果紅", seed: "#d0114a", to: "#a00c38" },
+  { id: "wine", name: "酒紅", seed: "#7a1030", to: "#5b0a23" },
+  { id: "forest", name: "森林綠", seed: "#0e5a3a", to: "#0a4229" },
+  { id: "ocean", name: "深海藍", seed: "#0b4f7d", to: "#083a5d" },
+  { id: "ink", name: "墨黑", seed: "#14110f", to: "#4a4440" },
 ];
-export const DEFAULT_COLOR = "iris";
+export const DEFAULT_COLOR = "tomato";
 
 /** 自己調顏色的三種感覺：同一個色相，鮮豔／柔和／沉穩 */
 export const FEELS = [
-  { id: "vivid", name: "鮮豔", l: 0.62, c: 0.21 },
-  { id: "soft", name: "柔和", l: 0.68, c: 0.12 },
-  { id: "deep", name: "沉穩", l: 0.42, c: 0.13 },
+  { id: "vivid", name: "鮮豔", l: 0.7, c: 0.2 },
+  { id: "soft", name: "柔和", l: 0.84, c: 0.1 },
+  { id: "deep", name: "沉穩", l: 0.4, c: 0.13 },
 ];
 export const customColor = (hue, feel = "vivid") => `c:${((Math.round(Number(hue) || 0) % 360) + 360) % 360}:${FEELS.some((f) => f.id === feel) ? feel : "vivid"}`;
 /** "c:210:vivid" → { hue, feel }；不是自己調的顏色回傳 null */
@@ -124,111 +128,129 @@ function seedOf(id) {
 
 /* ------------------------------------------------------------------ 整套主色 */
 
-const PAPER = "#f5f6fb";       // 淺色版的畫面底（跟 --surface-0 一樣）
-const NIGHT = "#07080f";       // 深色版的畫面底
+const PAPER = "#ffffff";       // 淺色版的畫面底（跟 --surface-0 一樣）
+const NIGHT = "#14110f";       // 深色版的畫面底
 
-/**
- * 淺色版：主色跟白底要 ≥ 3:1（圖示、開關看得到），上面的字要 ≥ 4.5:1。
- * 夠深（白字 ≥ 4.5）用白字；亮的用深色字。剛好卡在中間（白字、深字都不夠）的就再深一點，用白字。
- */
-function solidLight(lch) {
-  let x = walk(lch, -0.004, (hex) => contrast(hex, WHITE) >= 3.1);
-  const w = contrast(hexFrom(x), WHITE);
-  if (w < 4.55 && contrast(hexFrom(x), INK) < 4.6) x = walk(x, -0.004, (hex) => contrast(hex, WHITE) >= 4.55);
-  return { lch: x, hex: hexFrom(x), dark: contrast(hexFrom(x), WHITE) >= 4.55 };
+/** 主色塊：顏色照原樣，只決定上面的字用黑還是白。黑白都不夠清楚的（很少見的中間色）才調深一點，用白字 */
+function solid(lch) {
+  const hex = hexFrom(lch);
+  if (contrast(hex, INK) >= 4.6) return { hex, ink: INK, lch };
+  const x = walk(lch, -0.004, (h) => contrast(h, WHITE) >= 4.6);
+  return { hex: hexFrom(x), ink: WHITE, lch: x };
 }
 
 function lightVars({ seed, to }) {
-  const a = solidLight(seed);
-  const ink = a.dark ? WHITE : INK;
-  // 漸層另一端：跟主色用同一種字，所以也要對得上那個字
-  const raw = to || { l: seed.l - 0.02, c: seed.c, h: (seed.h + (seed.c < 0.03 ? 0 : 26)) % 360 };
-  const b = walk(raw, a.dark ? -0.004 : 0.004, (hex) => contrast(hex, ink) >= 4.6);
-  const soft = { l: 0.952, c: Math.min(0.045, seed.c * 0.26), h: seed.h };
-  const softHex = hexFrom(soft);
-  // 主色當字用：壓在淡底、卡片、背景光暈上都要看得清楚
-  const grey = seed.c < 0.03;
-  const tint = (dh, l, c) => hexFrom({ l, c: grey ? 0.018 : c, h: (seed.h + dh + 360) % 360 });
-  const halo = tint(0, 0.885, 0.07);
-  const text = walk({ ...a.lch, c: Math.min(seed.c, 0.2) }, -0.004, (hex) => contrast(hex, softHex) >= 5.4 && contrast(hex, PAPER) >= 5.8 && contrast(hex, halo) >= 4.6);
+  const a = solid(seed), grey = seed.c < 0.03;
+  // 第二個顏色跟主色用同一種字，所以也要對得上那個字
+  const raw = to || { l: seed.l - 0.08, c: seed.c, h: (seed.h + (grey ? 0 : 14)) % 360 };
+  const b = walk(raw, a.ink === WHITE ? -0.004 : 0.004, (hex) => contrast(hex, a.ink) >= 4.6);
+  const softHex = hexFrom({ l: 0.952, c: Math.min(0.045, seed.c * 0.26), h: seed.h });
+  const text = walk({ ...a.lch, c: Math.min(seed.c, 0.2) }, -0.004, (hex) => contrast(hex, softHex) >= 5.4 && contrast(hex, PAPER) >= 5.8);
   return {
     "--action": a.hex,
     "--action-2": hexFrom(b),
-    "--action-press": hexFrom({ ...a.lch, l: a.lch.l - 0.07 }),
-    "--action-ink": ink,
+    "--action-press": hexFrom({ ...a.lch, l: a.lch.l - 0.06 }),
+    "--action-ink": a.ink,
     "--action-text": hexFrom(text),
     "--action-soft": softHex,
-    "--action-glow": rgba(a.hex, 0.3),
-    "--aurora-1": halo,
-    "--aurora-2": tint(48, 0.9, 0.06),
-    "--aurora-3": tint(-120, 0.92, 0.055),
-    "--aurora-4": tint(150, 0.93, 0.05),
   };
 }
 
-/** 深色版（調度台）：同一個顏色調亮，字一律用深色 */
+/** 深色底（賣家店面的「菜單」樣子）：同一個顏色調亮，字一律用黑的 */
 function darkVars({ seed, to }) {
   const grey = seed.c < 0.03;
-  // 深色底上不用調到很淡：夠亮、夠鮮豔就好，深的顏色也比亮的顏色深一點，每一個才分得出來
-  const lift = (x, d, max) => ({ l: clamp(0.72 + (seed.l - 0.5) * 0.36, 0.67, 0.84) + d, c: grey ? 0.012 : clamp(x.c, 0.11, max), h: x.h });
+  const lift = (x, d, max) => ({ l: clamp(0.74 + (seed.l - 0.5) * 0.36, 0.68, 0.9) + d, c: grey ? 0.004 : clamp(x.c, 0.11, max), h: x.h });
   const a = walk(lift(seed, 0, 0.2), 0.004, (hex) => contrast(hex, INK) >= 6.2 && contrast(hex, NIGHT) >= 6.2);
-  const other = to || { l: seed.l, c: seed.c, h: (seed.h + (grey ? 0 : 40)) % 360 };
-  // 漸層另一端離主色遠一點，深色底上才看得出是漸層
-  const far = grey ? other : { ...other, h: (seed.h + clampAngle(other.h - seed.h) * 1.6 + 360) % 360 };
-  const b = walk(lift(far, -0.07, 0.21), 0.004, (hex) => contrast(hex, INK) >= 4.9);
-  const hexA = hexFrom(a), hexB = hexFrom(b);
+  const b = walk(lift(to || seed, -0.09, 0.21), 0.004, (hex) => contrast(hex, INK) >= 4.9);
+  const hexA = hexFrom(a);
   const text = walk({ ...a, l: 0.87, c: a.c * 0.62 }, 0.004, (hex) => contrast(hex, NIGHT) >= 11);
-  const glow = (dh, l, c, o) => rgba(hexFrom({ l, c: grey ? 0.02 : c, h: (seed.h + dh + 360) % 360 }), o);
   return {
     "--action": hexA,
-    "--action-2": hexB,
+    "--action-2": hexFrom(b),
     "--action-press": hexFrom({ ...a, l: a.l - 0.06 }),
     "--action-ink": INK,
     "--action-text": hexFrom(text),
     "--action-soft": rgba(hexA, 0.14),
-    "--action-glow": rgba(hexA, 0.4),
-    "--aurora-1": glow(12, 0.52, 0.2, 0.46),
-    "--aurora-2": glow(-28, 0.72, 0.14, 0.26),
-    "--aurora-3": glow(70, 0.62, 0.22, 0.2),
-    "--aurora-4": glow(0, 0.86, 0.12, 0.12),
   };
 }
-const clampAngle = (d) => { const x = ((d + 540) % 360) - 180; return Math.abs(x) < 20 ? (x < 0 ? -20 : 20) : clamp(x, -50, 50); };
-
-// 一開始手工調好的三套（淺色版）：值跟以前一模一樣
-const HAND = {
-  berry: { "--action": "#d6336c", "--action-2": "#b5309a", "--action-press": "#b02458", "--action-ink": WHITE, "--action-text": "#b02458", "--action-soft": "#ffe8f0", "--action-glow": "rgba(214, 51, 108, .3)", "--aurora-1": "#ffc7da", "--aurora-2": "#e2d1ff", "--aurora-3": "#ffd9c2", "--aurora-4": "#cfe6ff" },
-  jade: { "--action": "#087f65", "--action-2": "#0b6e8a", "--action-press": "#06664f", "--action-ink": WHITE, "--action-text": "#06664f", "--action-soft": "#ddf5ee", "--action-glow": "rgba(8, 127, 101, .3)", "--aurora-1": "#bdefdd", "--aurora-2": "#c4e6ff", "--aurora-3": "#f1f0bf", "--aurora-4": "#e3d6ff" },
-  ink: { "--action": "#12131c", "--action-2": "#2b2e45", "--action-press": "#000000", "--action-ink": WHITE, "--action-text": "#12131c", "--action-soft": "#e9eaf2", "--action-glow": "rgba(18, 19, 28, .26)", "--aurora-1": "#d6dbea", "--aurora-2": "#e8dff2", "--aurora-3": "#d6ebee", "--aurora-4": "#f1ead9" },
-  iris: { "--action": "#3d5afe", "--action-2": "#5b3df5", "--action-press": "#2e45d8", "--action-ink": WHITE, "--action-text": "#2e45d8", "--action-soft": "#e8ecff", "--action-glow": "rgba(61, 90, 254, .32)", "--aurora-1": "#c3ceff", "--aurora-2": "#ebcfff", "--aurora-3": "#bff0e5", "--aurora-4": "#ffe3c4" },
-};
 
 const cache = new Map();
 /** 某個顏色在某種底色（light／dark）下的整套變數：{ "--action": …, "--action-ink": … } */
 export function paletteOf(id, mode = "light") {
   const key = `${isColor(id) ? id : DEFAULT_COLOR}/${mode}`;
-  if (!cache.has(key)) { const c = key.split("/")[0]; cache.set(key, mode === "dark" ? darkVars(seedOf(c)) : HAND[c] || lightVars(seedOf(c))); }
+  if (!cache.has(key)) { const c = key.split("/")[0]; cache.set(key, mode === "dark" ? darkVars(seedOf(c)) : lightVars(seedOf(c))); }
   return cache.get(key);
 }
-export const VAR_NAMES = Object.keys(HAND.iris);
-/** 選顏色那排小圓點的底：主色到漸層另一端 */
-export const swatchOf = (id, mode = "light") => { const v = paletteOf(id, mode); return `linear-gradient(135deg, ${v["--action"]}, ${v["--action-2"]})`; };
-/** 小圓點上打勾用的顏色 */
+export const VAR_NAMES = ["--action", "--action-2", "--action-press", "--action-ink", "--action-text", "--action-soft"];
+
+/* ------------------------------------------------------------------ 五頁的顏色（客人版、調度台） */
+
+/** 印刷的五個顏色。黑字在上面：番茄 4.8、檸檬 13.9、天空 9.9、粉紅 9.2、草地 6.9 */
+export const PRESS = { tomato: "#ef3f23", lemon: "#ffdc0a", sky: "#6ec6f1", pink: "#ff94be", grass: "#27b35c" };
+const INK2 = "#3a3531";        // 次要字
+/** 每個地方四頁固定的顏色，和封面撞色時要換成誰（照順序找第一個不撞的） */
+const BOOKS = {
+  shop: { lemon: ["lemon", "tomato", "grass"], sky: ["sky", "tomato", "grass"], pink: ["pink", "tomato", "sky"], alt: ["grass", "tomato", "ink"] },
+  console: { lemon: ["lemon", "pink"], sky: ["sky", "grass"], pink: ["pink", "grass"], alt: ["tomato", "ink"] },
+};
+/** 兩個顏色看起來差多少（OKLab 距離）；小於 CLASH 的放在一起分不清楚 */
+export function apart(a, b) {
+  const p = lchOf(a), q = lchOf(b), r = (x) => (x.h * Math.PI) / 180;
+  return Math.hypot(p.l - q.l, p.c * Math.cos(r(p)) - q.c * Math.cos(r(q)), p.c * Math.sin(r(p)) - q.c * Math.sin(r(q)));
+}
+export const CLASH = 0.13;
+
+const books = new Map();
+/** 選了這個封面色之後，整本的五頁：{ "--cover": …, "--cover-ink": …, "--lemon": …, … } */
+export function bookOf(id, place = "shop") {
+  const color = isColor(id) ? id : DEFAULT_COLOR, key = `${place}/${color}`;
+  if (books.has(key)) return books.get(key);
+  const cover = solid(seedOf(color).seed), used = [cover.hex], out = {
+    "--cover": cover.hex,
+    "--cover-ink": cover.ink,
+    "--cover-btn-ink": cover.ink === INK ? WHITE : INK,
+    "--cover-line": cover.ink === INK ? "rgba(20, 17, 15, .5)" : "rgba(255, 255, 255, .5)",
+  };
+  const plan = BOOKS[place] || BOOKS.shop;
+  const hexOfPage = (n) => (n === "ink" ? INK : PRESS[n]);
+  for (const role of Object.keys(plan)) {
+    const free = (n) => used.every((u) => apart(u, hexOfPage(n)) >= CLASH);
+    const reserved = (n) => Object.keys(plan).some((r) => r !== role && plan[r][0] === n && apart(cover.hex, hexOfPage(n)) >= CLASH);      // 別頁本來就要用的不搶
+    const name = plan[role].find((n) => free(n) && !reserved(n)) || plan[role].find(free) || plan[role][0];
+    const hex = hexOfPage(name), ink = name === "ink" ? WHITE : INK;
+    used.push(hex);
+    out[`--${role}`] = hex;
+    out[`--${role}-ink`] = ink;
+    out[`--${role}-ink2`] = ink === WHITE ? WHITE : contrast(hex, INK2) >= 4.6 ? INK2 : INK;
+    out[`--${role}-btn-ink`] = ink === INK ? WHITE : INK;
+  }
+  books.set(key, out);
+  return out;
+}
+export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
+/** 把整本的顏色套到一個元素上（整台裝置，或入口頁的一張封面） */
+export function applyBook(el, id, place = "shop") {
+  if (el) for (const [n, v] of Object.entries(bookOf(id, place))) el.style.setProperty(n, v);
+}
+/** 選顏色那排方塊的底 */
+export const swatchOf = (id, mode = "light") => paletteOf(id, mode)["--action"];
+/** 方塊上打勾用的顏色 */
 export const inkOf = (id, mode = "light") => paletteOf(id, mode)["--action-ink"];
 
 /** 自己調顏色那條滑桿的底：同一種感覺，一整圈的色相 */
 export function hueTrack(feel = "vivid") {
   const f = FEELS.find((x) => x.id === feel) || FEELS[0];
-  return `linear-gradient(90deg, ${Array.from({ length: 13 }, (_, i) => hexFrom({ l: f.l, c: f.c, h: (i * 30) % 360 })).join(", ")})`;
+  const n = 24, part = (i) => `${((i / n) * 100).toFixed(2)}%`;                // 一格一格的色條，不是漸層
+  return `linear-gradient(90deg, ${Array.from({ length: n }, (_, i) => `${hexFrom({ l: f.l, c: f.c, h: ((i + 0.5) * 360) / n })} ${part(i)} ${part(i + 1)}`).join(", ")})`;
 }
 /** 整套變數寫成 style 屬性用的字（預覽別人的商城、卡片上的小樣子用） */
 export const styleOf = (id, mode = "light") => Object.entries(paletteOf(id, mode)).map(([n, v]) => `${n}:${v}`).join(";");
 
-/** 把整套變數套到一個元素上（整台裝置、或只有某一家商城那一塊）；id 給空的就拿掉，回到 css 裡的預設 */
-export function applyVars(el, id, mode = "light") {
+/** 把變數套到一個元素上（賣家的商城用）；id 給空的就拿掉，回到 css 裡的預設 */
+export function applyVars(el, id, mode = "light", names = VAR_NAMES) {
   if (!el) return;
-  if (!id) { for (const n of VAR_NAMES) el.style.removeProperty(n); return; }
-  for (const [n, v] of Object.entries(paletteOf(id, mode))) el.style.setProperty(n, v);
+  const v = id ? paletteOf(id, mode) : null;
+  for (const n of names) { if (v) el.style.setProperty(n, v[n]); else el.style.removeProperty(n); }
 }
 
 /* ------------------------------------------------------------------ bot 的顏色 */

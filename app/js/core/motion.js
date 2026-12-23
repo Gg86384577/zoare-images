@@ -14,7 +14,7 @@ export function retrigger(el, name) {
 }
 export const bump = (el) => retrigger(el, "is-bump");
 export const shake = (el) => retrigger(el, "is-shake");
-/** 掃一道光（「成了」的瞬間用一次） */
+/** 一條黑從左掃到右，像印刷滾筒滾過去（「成了」的瞬間用一次） */
 export const glint = (el) => { if (el) { el.classList.add("glint"); retrigger(el, "is-on"); } };
 
 /** 數字跳動到目標值：countUp(el, 1280, { fmt: nt }) */
@@ -44,7 +44,7 @@ export function flyTo(fromEl, toEl, host = document.getElementById("device")) {
   Object.assign(ghost.style, {
     position: "absolute", left: `${fb.left - hb.left}px`, top: `${fb.top - hb.top}px`,
     width: `${fb.width}px`, height: `${fb.height}px`, margin: "0", zIndex: "80",
-    borderRadius: "12px", overflow: "hidden", pointerEvents: "none", objectFit: "cover",
+    pointerEvents: "none", animation: "none",
   });
   host.append(ghost);
   const dx = tb.left + tb.width / 2 - (fb.left + fb.width / 2);
@@ -70,29 +70,34 @@ export function flip(els, mutate, { ms = 360 } = {}) {
   }
 }
 
-/** 圖片從卡片長到商品頁大圖（換頁時由 router 呼叫） */
-export function heroTransition(fromRect, toEl, src, host = document.getElementById("device")) {
-  if (!fromRect || !toEl || !host || reduced()) return Promise.resolve();
-  const hb = host.getBoundingClientRect();
-  const tb = toEl.getBoundingClientRect();
-  if (!tb.width) return Promise.resolve();
-  const ghost = document.createElement("img");
-  ghost.src = src;
+/** 圖片真的畫在哪裡：contain 的圖旁邊會有空白，要扣掉，不然飛的時候會被壓扁 */
+function drawn(img) {
+  const r = img.getBoundingClientRect(), k = img.naturalWidth / (img.naturalHeight || 1);
+  if (!img.naturalWidth || getComputedStyle(img).objectFit !== "contain") return { x: r.left, y: r.top, w: r.width, h: r.height };
+  const w = Math.min(r.width, r.height * k), h = w / k;
+  return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - h) / 2, w, h };
+}
+/** 商品從這一頁飛起來，長成下一頁的大圖（換頁時由 app.js 呼叫）。from、to 都是 <img> */
+export function heroTransition(from, to, host = document.getElementById("device")) {
+  if (!from?.isConnected || !to || !host || reduced()) return Promise.resolve();
+  const hb = host.getBoundingClientRect(), a = drawn(from), same = to.complete && to.naturalWidth;
+  const b = same ? drawn(to) : (() => { const r = to.getBoundingClientRect(), k = a.w / a.h, w = Math.min(r.width, r.height * k); return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - w / k) / 2, w, h: w / k }; })();
+  if (!a.w || !b.w) return Promise.resolve();
+  const ghost = document.createElement("img"), box = to.closest(".shot") || to, src = from.closest(".shot") || from;
+  ghost.src = from.currentSrc;
   ghost.alt = "";
   Object.assign(ghost.style, {
-    position: "absolute", left: `${tb.left - hb.left}px`, top: `${tb.top - hb.top}px`,
-    width: `${tb.width}px`, height: `${tb.height}px`, objectFit: "cover",
-    zIndex: "70", pointerEvents: "none", transformOrigin: "0 0", borderRadius: "12px",
+    position: "absolute", left: `${b.x - hb.left}px`, top: `${b.y - hb.top}px`, width: `${b.w}px`, height: `${b.h}px`,
+    maxWidth: "none", objectFit: "cover", zIndex: "70", pointerEvents: "none", transformOrigin: "0 0",
   });
   host.append(ghost);
-  toEl.style.visibility = "hidden";
-  const sx = fromRect.width / tb.width, sy = fromRect.height / tb.height;
-  const dx = fromRect.left - tb.left, dy = fromRect.top - tb.top;
+  box.style.visibility = "hidden";
+  src.style.visibility = "hidden";                 // 這一頁翻過去就拿掉了，不用放回來
   const anim = ghost.animate([
-    { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+    { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${a.w / b.w}, ${a.h / b.h})` },
     { transform: "none" },
-  ], { duration: 420, easing: EASE_OUT });
-  return anim.finished.catch(() => {}).then(() => { toEl.style.visibility = ""; ghost.remove(); });
+  ], { duration: 460, easing: "cubic-bezier(.3, .1, .2, 1)" });
+  return anim.finished.catch(() => {}).then(() => { box.style.visibility = ""; ghost.remove(); });
 }
 
 /** 按住拖曳的小工具：drag(el, { move(dx, dy), end(dx, dy, vy) }) */

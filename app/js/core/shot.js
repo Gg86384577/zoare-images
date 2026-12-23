@@ -1,0 +1,92 @@
+// ZOARÉ app — 商品照：去了背的商品直接壓在色塊上，影子是印刷的網點。
+//
+//   Shot(item)                         → 去背照＋網點影子（沒有去背照的，放原本的照片，像貼上去的相片）
+//   Shot(item, { shadow: false })      → 不要影子（小縮圖）
+//   shotSrc(item)                      → 只要圖檔的網址（縮圖、飛進購物車的分身）
+//
+// 網點不是圖片，是當場算的：把商品的外形暈開、往右下移一點，再過一層 45 度的網屏，
+// 所以多大都清楚，點的大小也永遠一樣（跟真的印刷一樣）。畫面上看得到的才算，一格畫面只算一點點。
+
+import { html } from "./dom.js";
+import { CUTS } from "../data/cuts.js";
+
+/** 有去背照的商品：media/cut/<代號>.webp */
+export const hasCut = (item) => !!CUTS[item?.id];
+export const shotSrc = (item) => (hasCut(item) ? `media/cut/${item.id}.webp` : item?.img);
+/** 去背照的寬高比（沒有去背照的回 1） */
+export const shotRatio = (item) => { const c = CUTS[item?.id]; return c ? c[0] / c[1] : 1; };
+
+const DPR = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
+
+/** 畫影子：img 放在 w×h 的框裡（contain），影子往右下 (dx, dy)、暈開 blur、點距 pitch；回傳 canvas（比框大一圈，多出來的是 pad） */
+export function halftone(img, w, h, { dx, dy, blur, k = 0.66, pitch = 3.6, color = [20, 17, 15] } = {}) {
+  const size = Math.max(w, h);
+  dx ??= Math.min(14, 3 + size * 0.032); dy ??= Math.min(20, 4 + size * 0.045); blur ??= Math.min(8, 2.5 + size * 0.018);
+  const dpr = DPR(), pad = Math.ceil(dy + blur * 2.2), W = Math.round((w + pad * 2) * dpr), H = Math.round((h + pad * 2) * dpr);
+  // 先縮得很小再放大：等於把外形暈開，比真的模糊快很多，舊手機也畫得出來
+  const small = document.createElement("canvas"), q = blur * dpr * 1.1, s = small.getContext("2d");
+  small.width = Math.max(2, Math.ceil(W / q)); small.height = Math.max(2, Math.ceil(H / q));
+  s.imageSmoothingQuality = "high";
+  const r = Math.min(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
+  s.setTransform((small.width / W) * dpr, 0, 0, (small.height / H) * dpr, 0, 0);
+  s.drawImage(img, pad + dx + (w - iw) / 2, pad + dy + (h - ih) / 2, iw, ih);
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+  c.width = W; c.height = H;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(small, 0, 0, W, H);
+  const data = g.getImageData(0, 0, W, H), a = data.data, step = (Math.SQRT2 * Math.PI) / (pitch * dpr);
+  const wave = new Float32Array(W + H + 1);
+  for (let i = 0; i <= W + H; i++) wave[i] = Math.cos(i * step);
+  for (let y = 0, n = 3; y < H; y++) for (let x = 0; x < W; x++, n += 4) {
+    const v = (a[n] / 255) * k;
+    if (v < 0.02) { a[n] = 0; continue; }
+    const t = (wave[x + y] + wave[Math.abs(x - y)]) / 4 + 0.5, o = (t - 1 + v) / 0.16 + 0.5;
+    a[n] = o <= 0 ? 0 : o >= 1 ? 255 : o * 255;
+    a[n - 3] = color[0]; a[n - 2] = color[1]; a[n - 1] = color[2];
+  }
+  g.putImageData(data, 0, 0);
+  c.className = "shot-s";
+  c.style.cssText = `left:${-pad}px;top:${-pad}px;width:${W / dpr}px;height:${H / dpr}px`;
+  return c;
+}
+
+/* ---------- 排隊畫：看得到的先畫，一格畫面最多花 6 毫秒 ---------- */
+const queue = [];
+let going = false;
+function run() {
+  const t0 = performance.now();
+  while (queue.length && performance.now() - t0 < 6) { try { queue.shift()(); } catch { /* 圖讀不到就沒有影子 */ } }
+  if (queue.length) requestAnimationFrame(run); else going = false;
+}
+function later(fn, first) { if (first) queue.unshift(fn); else queue.push(fn); if (!going) { going = true; requestAnimationFrame(run); } }
+
+const seen = typeof IntersectionObserver === "function" ? new IntersectionObserver((list) => {
+  for (const e of list) if (e.isIntersecting) { seen.unobserve(e.target); e.target.__ink?.(); }
+}, { rootMargin: "220px" }) : null;
+
+/**
+ * 一個商品。外面那個框決定大小（預設塞滿框），商品照原比例放在裡面。
+ * opts：shadow 要不要影子｜cls 加 class｜alt 旁白（預設空的，旁邊都有品名）｜ref 拿到 <img>（飛進購物車、換頁長大用）
+ *       ink 影子的設定（halftone 的參數）｜eager 一進來就看得到的大圖
+ */
+export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false } = {}) {
+  const cut = hasCut(item);
+  let img;
+  const el = html`<span class="shot ${cut ? "" : "is-photo"} ${cls}"><img class="shot-i" src=${shotSrc(item)} alt=${alt} loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }}></span>`;
+  ref?.(img);
+  if (cut && shadow) {
+    let done = 0;                                             // 畫的時候框多寬；框變大了（轉向、換版面）再畫一次
+    const paint = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h || !el.isConnected || Math.abs(done - w) < 2) return;
+      done = w;
+      el.querySelector(".shot-s")?.remove();
+      el.prepend(halftone(img, w, h, ink));
+    };
+    const ready = () => { if (img.complete && img.naturalWidth) later(paint, eager); };
+    img.addEventListener("load", ready);
+    el.__ink = ready;
+    if (seen) seen.observe(el); else ready();
+  }
+  return el;
+}

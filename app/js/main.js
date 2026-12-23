@@ -6,19 +6,17 @@ import { applyPrefs } from "./data/prefs.js";
 
 registerApp({
   id: "launcher",
-  theme: "light",
   home: "launcher",
   routes: { launcher: () => import("./launcher.js") },
 });
 
 registerApp({
   id: "shop",
-  theme: "light",
   tabs: [
     { id: "home", label: "首頁", icon: "home", route: "home" },
-    { id: "browse", label: "逛逛", icon: "grid", route: "browse" },
+    { id: "browse", label: "逛逛", icon: "catalog", route: "browse" },
     { id: "mall", label: "我的商城", icon: "store", route: "mall" },
-    { id: "cart", label: "購物車", icon: "bag", route: "cart" },
+    { id: "cart", label: "購物車", icon: "cart", route: "cart" },
     { id: "me", label: "我的", icon: "user", route: "me" },
   ],
   routes: {
@@ -56,7 +54,6 @@ registerApp({
 
 registerApp({
   id: "console",
-  theme: "dark",
   tabs: [
     { id: "overview", label: "總覽", icon: "radar", route: "overview" },
     { id: "tree", label: "樹狀圖", icon: "tree", route: "tree" },
