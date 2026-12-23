@@ -9,6 +9,8 @@ import { bump } from "../core/motion.js";
 import { Shot } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { session, setLine, cartCount, liveTier, leftNow } from "../data/session.js";
+import { isFav, toggleFav } from "../data/favs.js";
+import { toast } from "../core/sheet.js";
 import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView } from "../data/rules.js";
 
 /** 三條線：批發｜代購｜女裝批發 */
@@ -210,6 +212,17 @@ export function SectionHead(title, { sub, more, onMore, big = false } = {}) {
     <div class="col g1 grow"><h2 class=${big ? "t-h1" : "t-heading"}>${title}</h2>${sub ? html`<span class="t-caption">${sub}</span>` : null}</div>
     ${more ? html`<button class="btn btn-plain" type="button" aria-label=${`${title}：${more}`} @click=${onMore}>${more}</button>` : null}
   </div>`;
+}
+
+/* ---------- 折角收藏 ---------- */
+
+/** 商品頁右上角：把這一頁折一個角。折起來＝收藏，在「我的」找得到 */
+export function FoldCorner(item) {
+  let label;
+  const paint = (on) => { el.classList.toggle("is-on", on); el.setAttribute("aria-pressed", String(on)); label.textContent = on ? "已折角" : "折角收藏"; };
+  const el = html`<button class="ear" type="button" aria-label=${`收藏${item.name}`} @click=${() => { const on = toggleFav(item.id); paint(on); if (on) toast("折起來了，在「我的」找得到", { icon: "catalog" }); }}><span ref=${(x) => { label = x; }}></span><i aria-hidden="true"></i></button>`;
+  paint(isFav(item.id));
+  return el;
 }
 
 /** 更新分頁列上購物車的數字 */

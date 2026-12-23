@@ -168,7 +168,7 @@ a { color: inherit; text-decoration: none; }
 .t-price-xl { font-size: var(--fs-price-xl); }
 .pr { display: inline-flex; align-items: flex-start; gap: 3px; white-space: nowrap; }
 .pr > small { font-family: var(--slim); font-size: var(--pr-nt, 14px); font-weight: 800; line-height: 1; }
-.pr > b { font-family: var(--fat); font-size: var(--pr, var(--fs-price)); font-weight: 400; line-height: .76; letter-spacing: -.012em; }
+.pr > b { font-family: var(--fat); font-size: calc(var(--pr, var(--fs-price)) * var(--k, 1)); font-weight: 400; line-height: .76; letter-spacing: -.012em; }
 /* 不是數字的價格（「私訊報價」）：用明體，不要跟著放大 */
 .is-words { font-family: var(--ming); font-size: var(--fs-heading); font-weight: 900; line-height: 1.2; letter-spacing: -.01em; }
 

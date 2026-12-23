@@ -13,6 +13,8 @@ import { CUTS } from "../data/cuts.js";
 /** 有去背照的商品：media/cut/<代號>.webp */
 export const hasCut = (item) => !!CUTS[item?.id];
 export const shotSrc = (item) => (hasCut(item) ? `media/cut/${item.id}.webp` : item?.img);
+/** 這個商品放在哪一頁的顏色最清楚：lemon｜sky｜pink｜alt */
+export const pageOf = (item) => CUTS[item?.id]?.[2] || "lemon";
 /** 去背照的寬高比（沒有去背照的回 1） */
 export const shotRatio = (item) => { const c = CUTS[item?.id]; return c ? c[0] / c[1] : 1; };
 

@@ -52,9 +52,9 @@ function Digit(v) {
  */
 export function FlipClock(parts, { col = false, size } = {}) {
   const rows = parts.map(([v, unit]) => ({ digits: [...v].map(Digit), unit }));
-  const row = (r) => html`<span class="flip">${r.digits.map((d) => d.el)}<span>${r.unit}</span></span>`;
+  const row = (r) => html`<span class="flip">${r.digits.map((d) => d.el)}<span ref=${(x) => { r.unitEl = x; }}>${r.unit}</span></span>`;
   const el = html`<span class="flips ${col ? "is-col" : ""}" style=${size ? `--fl:${size}px` : ""} aria-hidden="true">${rows.map(row)}</span>`;
-  return { el, set(next) { next.forEach(([v], i) => [...v].forEach((c, j) => rows[i]?.digits[j]?.set(c))); } };
+  return { el, set(next) { next.forEach(([v, unit], i) => { [...v].forEach((c, j) => rows[i]?.digits[j]?.set(c)); if (rows[i] && rows[i].unitEl.textContent !== unit) rows[i].unitEl.textContent = unit; }); } };
 }
 
 /** 長尾夾 */

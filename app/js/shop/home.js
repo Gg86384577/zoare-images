@@ -123,12 +123,12 @@ function statusOf() {
 const SHORT = { sanx: "拉拉熊", blind: "盲盒", plush: "娃娃", mofusand: "" };
 /** 品名裡最值得指出來的特色，拿來做封面的引線說明（都是品名裡本來就有的字） */
 const FEATURES = ["登山扣", "雙吊飾", "可擺姿勢", "牛仔布", "矽膠", "橡膠", "針織", "軟絨", "蓬鬆", "閃耀", "亮面", "毛絨", "絨毛", "盲盒"];
-const featureOf = (item) => FEATURES.find((w) => item.name.includes(w));
+export const featureOf = (item) => FEATURES.find((w) => item.name.includes(w));
 /** 品名去掉前後重複的角色名（旁邊已經寫了） */
 const plainName = (item) => item.name.split(" ").filter((w) => w && w !== item.series).join(" ") || item.name;
 
 /** 剩下的時間 → 翻頁鐘的三排；超過一天就改成天、時、分 */
-function clockParts(ms) {
+export function clockParts(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), p = (n) => String(n).padStart(2, "0");
   const d = Math.floor(s / 86400), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
   return d ? [[p(d), "天"], [p(h % 24), "時"], [p(m), "分"]] : [[p(h), "時"], [p(m), "分"], [p(s % 60), "秒"]];
