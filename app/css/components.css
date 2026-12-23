@@ -313,7 +313,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .pg-lemon .notice-need, .pg-alt .notice-hot { background: var(--paper); color: var(--ink); --text-1: var(--ink); --text-2: var(--ink-2); }
 
 /* ---------- 底部面板：一張厚一點的描圖紙從下面抽上來 ---------- */
-.sheet-host { position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
+.sheet-host { position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; overflow: clip; }
 .sheet-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity var(--t-base) linear; pointer-events: auto; }
 .sheet-scrim.is-open { opacity: 1; }
 .sheet {

@@ -45,7 +45,7 @@
 .toast.sb-toast-act { pointer-events: auto; padding-top: 0; padding-bottom: 0; padding-right: var(--s2); }
 
 /* 沒有東西的那一頁：大標＋一兩句話 */
-.section.sb-none { position: relative; align-items: flex-start; padding-bottom: 34px; overflow: hidden; }
+.section.sb-none { position: relative; align-items: flex-start; padding-bottom: 34px; overflow: hidden; overflow: clip; }
 .section.sb-none.is-in { padding-top: 34px; }
 .sb-none > .t-body { max-width: 16em; text-wrap: pretty; }
 .sb-none > .list { width: 100%; }
@@ -99,7 +99,7 @@
 /* 訂購單 */
 .sb-sheet { padding: 16px 14px 26px; }
 .sb-sheet-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
-.sb-group { overflow: hidden; }
+.sb-group { overflow: hidden; overflow: clip; }
 .sb-gh { display: flex; flex-direction: column; gap: 7px; padding: 12px 0 14px; border-top: var(--rule) solid var(--text-1); }
 .sb-gh .t-heading { word-break: keep-all; }
 .sb-gh-t { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }

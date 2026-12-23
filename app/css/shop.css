@@ -72,7 +72,7 @@
 .hm-folio .fat { font-size: 19px; }
 
 /* 封面：商品壓滿左邊、直排的大標、翻頁鐘、右邊一排書籤 */
-.hm-cover { position: relative; height: 388px; overflow: hidden; }
+.hm-cover { position: relative; height: 388px; overflow: hidden; overflow: clip; }
 .hm-cover-item { position: absolute; left: -26px; top: 2px; width: calc(100% - 84px); max-width: 330px; height: 262px; }
 .hm-cover-item:active .shot-i { transform: scale(1.03) rotate(-1deg); }
 .hm-note { position: absolute; z-index: 2; left: 14px; top: 9px; display: flex; align-items: flex-start; gap: 4px; font-size: var(--fs-micro); font-weight: 700; line-height: 18px; white-space: nowrap; pointer-events: none; }
@@ -163,7 +163,7 @@
 .hm-clr-shots .shot:nth-child(3) { right: -34px; top: -10px; transform: rotate(16deg); }
 
 /* 代購封面 */
-.hm-lead { position: relative; min-height: 404px; padding: 16px var(--s6) 18px; overflow: hidden; }
+.hm-lead { position: relative; min-height: 404px; padding: 16px var(--s6) 18px; overflow: hidden; overflow: clip; }
 .hm-lead-t { position: relative; z-index: 1; font-family: var(--ming); font-size: 58px; font-weight: 900; line-height: 1.08; letter-spacing: -.05em; -webkit-text-stroke: 8px var(--page); paint-order: stroke fill; }
 .hm-lead-shot { position: absolute; right: -26px; top: 34px; width: 268px; height: 290px; }
 .hm-lead-p { position: absolute; left: var(--s6); right: var(--s6); bottom: 16px; font-size: var(--fs-name); font-weight: 700; line-height: 1.55; }
@@ -190,7 +190,7 @@
 .fee-tile.is-self { background: var(--pink); color: var(--pink-ink, var(--ink)); box-shadow: none; }
 
 /* 女裝封面 */
-.hm-look { position: relative; height: 560px; overflow: hidden; }
+.hm-look { position: relative; height: 560px; overflow: hidden; overflow: clip; }
 .hm-look-shot { position: absolute; right: -10px; top: 6px; width: 250px; height: 548px; }
 .hm-look-shot .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; }
 .hm-look-t { position: absolute; z-index: 1; left: 12px; top: 14px; writing-mode: vertical-rl; font-family: var(--ming); font-size: 50px; font-weight: 900; line-height: 1.14; letter-spacing: -.04em; -webkit-text-stroke: 8px var(--page); paint-order: stroke fill; }

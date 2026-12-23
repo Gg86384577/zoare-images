@@ -131,6 +131,8 @@ import { ColorPicker } from "../core/colorpick.js";
 - 畫面要跟著資料變：`const el = Screen({...}); el.onDestroy = store.subscribe(() => nav.refresh()); return el;`（畫面被換掉時 app.js 會呼叫 `onDestroy`；`el.onShow` 則是放上畫面之後呼叫，適合啟動數字跳動、計時器）。
   會一直跑的計時器（倒數、示範時間）一定要在 `onDestroy` 清掉。只改一小塊時直接改 DOM，不要整頁 `nav.refresh()`（輸入框會失焦）。
 - 打數字的格子（`inputmode="numeric"`、`"decimal"`）**不寫 `maxlength`**，`@input` 用 `tidy(input, { places, max, last })`：貼上「約 12.5 公分」「NT$1,290」、全形數字都讀得對，太長的不收。寫了 `maxlength`，貼上的字會先被切短，12.5 就變成 12、1,290 就變成 1（`tests/number.test.mjs` 會擋）。
+- 外框（`.device`、`.sheet-host`）釘住了：瀏覽器在打字、`scrollIntoView` 的時候推不動整個 app。新的色塊要藏多出來的東西，`overflow: hidden` 後面再寫一行 `overflow: clip`；`tools/audit.cjs` 會把每一格都捲到中間，有框跑掉就會說。
+- 商品圖一律 `loading="lazy"`，`js/core/near.js` 會在離畫面還有 700px 的時候先載好（瀏覽器自己的只認得整個網頁在捲，畫面裡自己捲的要等露出來才載）。
 - 旁白、鍵盤的游標不用畫面自己管：點了之後那一塊重畫、按鈕換成新的一顆，`js/core/keepfocus.js` 會停到新的那一顆；換頁停在新畫面的大標，返回停回剛剛點的那一顆。用手指點的人看不出差別。
 - 面板：`const s = openSheet({ title, body, foot }); s.close()`；`await confirmSheet({ title, text, yes, no })` → boolean；`toast("已加入購物車", { icon: "check" })`。
 

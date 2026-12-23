@@ -39,3 +39,31 @@ test("兩個 app 的名字、圖示、入口分得開", () => {
   });
   for (let i = 0; i < 4; i++) assert.notEqual(seen[0][i], seen[1][i]);
 });
+
+test("外框釘住：打字、跳到某一格的時候，瀏覽器推不動整個 app 和面板（推走了，下面會留一塊白）", () => {
+  const css = read("css/base.css") + read("css/components.css");
+  for (const box of [".device {", ".sheet-host {"]) {
+    const rule = css.slice(css.indexOf("\n" + box) + 1), body = rule.slice(0, rule.indexOf("}"));
+    assert.match(body, /overflow: hidden;\s*overflow: clip;/, `${box} 要先寫 hidden（舊的 iPhone），再寫 clip`);
+  }
+});
+
+test("快捲到的圖先載好：進到 700px 以內就開始載，後來才加進來的圖也算", async () => {
+  const eyes = [], was = [globalThis.IntersectionObserver, globalThis.MutationObserver];
+  let added;
+  const img = (name) => ({ name, nodeType: 1, loading: "lazy", matches: () => true, querySelectorAll: () => [] });
+  const [a, b, late] = ["a", "b", "late"].map(img), box = { nodeType: 1, matches: () => false, querySelectorAll: () => [a, b] };
+  globalThis.IntersectionObserver = class { constructor(fn, opt) { Object.assign(this, { fn, opt, on: new Set() }); eyes.push(this); } observe(x) { this.on.add(x); } unobserve(x) { this.on.delete(x); } };
+  globalThis.MutationObserver = class { constructor(fn) { added = fn; } observe() {} };
+  try {
+    const { near } = await import("../js/core/near.js");
+    near(box);
+    const [eye] = eyes;
+    assert.equal(eye.opt.root, box); assert.match(eye.opt.rootMargin, /^700px/);
+    eye.fn([{ target: a, isIntersecting: true }, { target: b, isIntersecting: false }]);
+    assert.deepEqual([a.loading, b.loading], ["eager", "lazy"]);
+    assert.deepEqual([...eye.on].map((x) => x.name), ["b"], "載過的就不用再看");
+    added([{ addedNodes: [late, { nodeType: 3 }] }]);
+    assert.ok(eye.on.has(late), "後來加進來的也要看著");
+  } finally { [globalThis.IntersectionObserver, globalThis.MutationObserver] = was; }
+});

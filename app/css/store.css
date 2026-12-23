@@ -21,7 +21,7 @@
 
 /* ================================================================ 共用骨架 */
 
-.store { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100%; overflow: hidden; background: var(--st-bg); color: var(--st-ink); font-size: var(--fs-body); line-height: 1.6; }
+.store { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100%; overflow: hidden; overflow: clip; background: var(--st-bg); color: var(--st-ink); font-size: var(--fs-body); line-height: 1.6; }
 .store > * { position: relative; z-index: 1; }
 .store-head { position: relative; }
 .store-name { font-family: var(--st-sign); font-size: var(--fs); font-weight: var(--st-sw); line-height: 1; letter-spacing: var(--st-track); color: var(--st-big); }

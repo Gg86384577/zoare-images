@@ -1,6 +1,7 @@
 // ZOARÉ app — 朗讀檢查（給用「旁白」聽畫面的人）
 // 每個畫面打開一次（調度台連「要點了才會出現」的方案卡、面板也開），用 axe-core 找：沒有名字的按鈕、沒有標籤的輸入框、
 // 唸出來的名字跟畫面上的字對不起來（例如商品卡只唸品名、漏掉價格）、可以點的東西包在圖裡。
+// 面板都會打開，所以順便看打字時面板會不會被推走（跟 audit.cjs 同一支）。
 //
 // 用法（先把 app 用任何靜態伺服器跑在 8787；要先裝 axe-core：npm i axe-core）：
 //   node app/tools/a11y.cjs                 四個區塊全部掃
@@ -9,7 +10,7 @@
 // 對比不在這裡量（玻璃和漸層它算不準），對比用 tools/audit.cjs 從截圖量。
 const { chromium } = require("playwright");
 const fs = require("fs");
-const { ROUTES, APP_OF, PAGE_OF } = require("./audit.cjs");
+const { ROUTES, APP_OF, PAGE_OF, pushed } = require("./audit.cjs");
 
 const opt = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)(?:=(.*))?$/s.exec(a); return m ? [m[1], m[2] ?? true] : [a, true]; }));
 const PORT = opt.port || 8787;
@@ -108,6 +109,7 @@ const MORE = {
         if (!found.has(k)) found.set(k, { ...v, ...n, screens: new Set() });
         found.get(k).screens.add(name);
       }
+      for (const m of await pg.evaluate(pushed)) broken.push(`${name}：框會跑掉，${m}`);
       } catch (e) { broken.push(`${name}：${String(e.message || e).split("\n").slice(0, 3).join(" ")}`); }
     }
     await ctx.close();
@@ -120,7 +122,7 @@ const MORE = {
     console.log(`✗ ${id}（${list[0].impact}）${list[0].help}：${list.length} 種元素`);
     for (const r of list) console.log(`  [${[...r.screens].slice(0, 3).join("、")}${r.screens.size > 3 ? "…" : ""}] ${r.html}\n      ${r.why}`);
   }
-  for (const x of broken) console.log(`✗ 打不開 ${x}`);
+  for (const x of broken) console.log(`✗ ${/框會跑掉/.test(x) ? "" : "打不開 "}${x}`);
   const bad = found.size + broken.length;
   console.log(bad ? `\n掃了 ${screens} 個畫面，共 ${bad} 個地方要看` : `掃了 ${screens} 個畫面，全部通過`);
   process.exit(bad ? 1 : 0);

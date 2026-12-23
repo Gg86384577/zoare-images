@@ -17,6 +17,7 @@ import { icon } from "./icons.js";
 import { closeAllSheets } from "./sheet.js";
 import { heroTransition, reduced } from "./motion.js";
 import { markFocus, backTo, standAt } from "./keepfocus.js";
+import { near } from "./near.js";
 
 let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, locked, gate }
 
@@ -57,6 +58,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
   const room = Math.min(device()?.clientWidth || 390, 480) - 28;
   const head = big ? html`<header class=${desk ? "mast" : `mast pg-${page} grain`}><h1 class="mast-t" style=${`--mast:${mastSize(title, room)}px`}>${title}</h1>${sub ? html`<div class="mast-sub">${sub}</div>` : null}${mast instanceof Node ? mast : null}</header>` : null;
   const scroll = html`<div class="screen-scroll">${head}${body}</div>`;
+  near(scroll);
   let bar = null, sync = null;
   if (navbar) {
     const s = active ? stack() : [], prev = s[s.length - 2];
@@ -305,6 +307,20 @@ function buildTabbar(def) {
   for (const b of bar.querySelectorAll(".tab")) b.addEventListener("click", () => nav.tab(faceOf(tabOf(b.dataset.tab))));
 }
 
+/** 外框要釘住：iOS 15 看不懂 overflow: clip，打字時還是會把整個 app 往上推；推了就放回來，鍵盤收起來之後也放回來 */
+let pinned = false;
+function pinFrame() {
+  if (pinned) return;
+  pinned = true;
+  const d = device(), back = (t) => { if (t.scrollTop || t.scrollLeft) t.scrollTo(0, 0); };
+  d.addEventListener("scroll", (e) => { if (e.target === d || e.target.matches?.(".sheet-host")) back(e.target); }, true);
+  d.addEventListener("focusout", () => setTimeout(() => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;      // 換到下一格，鍵盤還開著
+    back(d);
+    if (window.scrollY) window.scrollTo(0, 0);
+  }, 120));
+}
+
 /**
  * 打開 app：openApp({ id, tabs: [{ id, label, icon, route, main?, also? }], routes: { 名字: () => import(...) }, onOpen? }, { tab })
  * also：這個分頁的另一面叫什麼（要跟路由同名），nav.tab("schedule") 會直接開到那一面。
@@ -316,6 +332,7 @@ export async function openApp(def, { tab } = {}) {
   const old = active?.shown, first = def.tabs.find((t) => t.id === tab) || def.tabs[0];
   active = { def, stacks: { [first.id]: [{ route: first.route, params: {}, scrollTop: 0 }] }, tabId: first.id, shown: old || null, token: 0, locked: false };
   buildTabbar(def);
+  pinFrame();
   const mine = active, gate = await def.onOpen?.();
   if (active !== mine) return;                                       // 等的時候又重開了一次，讓後面那次來
   if (gate?.route) { mine.gate = true; mine.stacks[first.id] = [{ route: gate.route, params: gate.params || {}, scrollTop: 0 }]; }

@@ -88,7 +88,7 @@
 /* ================================================================ 開店 */
 
 /* 第一頁：左邊大標和第幾步，右邊是正在印的那一本 */
-.section.sl-ob-head { display: block; height: 432px; padding-top: calc(var(--navbar-h) + var(--safe-t) + 4px); overflow: hidden; }
+.section.sl-ob-head { display: block; height: 432px; padding-top: calc(var(--navbar-h) + var(--safe-t) + 4px); overflow: hidden; overflow: clip; }
 .sl-ob-say { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; width: 156px; height: 100%; }
 .sl-ob-t { font-family: var(--ming); font-size: 50px; font-weight: 900; line-height: 1.08; letter-spacing: -.045em; }
 .sl-ob-t span { display: block; white-space: nowrap; }
@@ -146,7 +146,7 @@
 /* ================================================================ 商城首頁 */
 
 /* 第一頁：左邊店名，右邊自己店的封面（往右邊超出去一點），下面三個大數字 */
-.section.sl-cover { gap: 16px; padding-top: calc(var(--navbar-h) + var(--safe-t)); overflow: hidden; }
+.section.sl-cover { gap: 16px; padding-top: calc(var(--navbar-h) + var(--safe-t)); overflow: hidden; overflow: clip; }
 .sl-cover-top { position: relative; height: 322px; }
 .sl-cover-say { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: calc(100% - 198px); height: 100%; padding-top: 6px; }
 .sl-cover-t { font-family: var(--ming); font-size: var(--t, 58px); font-weight: 900; line-height: 1.08; letter-spacing: -.04em; overflow-wrap: anywhere; margin-bottom: 8px; }

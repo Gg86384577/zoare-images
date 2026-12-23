@@ -5,6 +5,7 @@ import { html } from "./dom.js";
 import { icon } from "./icons.js";
 import { drag, reduced } from "./motion.js";
 import { markFocus, backTo } from "./keepfocus.js";
+import { near } from "./near.js";
 
 const device = () => document.getElementById("device");
 function host(cls) {
@@ -73,6 +74,7 @@ export function openSheet({ title, body, foot, onClose, dismissible = true, clas
   }));
 
   const api = { el, body: el.querySelector(".sheet-body"), close };
+  near(api.body);
   open.push(api);
   return api;
 }

@@ -38,6 +38,7 @@ a { color: inherit; text-decoration: none; }
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overflow: clip;                   /* hidden 藏起來的東西還是推得動：填表單、捲到某一格的時候，瀏覽器會把整個 app 往上推，下面留一塊白 */
   isolation: isolate;
   background: var(--paper);
   color: var(--text-1);

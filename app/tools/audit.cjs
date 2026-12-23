@@ -1,6 +1,7 @@
 // ZOARÉ app — 畫面檢查工具（用量的，不用猜的）
 // 打開真正的畫面，量：文字對比、可點的東西有沒有 44px、有沒有左右捲、主要按鈕是不是只有一顆、
-// 商品卡上價格是不是最大最粗、一個區塊幾種字級、圖有沒有破、有沒有出現不能給客人看的字。
+// 商品卡上價格是不是最大最粗、一個區塊幾種字級、圖有沒有破、有沒有出現不能給客人看的字、
+// 打字或跳到某一格的時候，外面的框會不會被推走（推走了，畫面下面會留一塊白）。
 //
 // 用法（先把 app 用任何靜態伺服器跑在 8787）：
 //   node app/tools/audit.cjs --all=shop            客人版每個畫面走一遍
@@ -283,6 +284,23 @@ async function measure({ shot, mode, vw, vh }) {
   return out;
 }
 
+/* 在瀏覽器裡跑：把每一個可以點、可以填的東西都捲到中間（打字時瀏覽器自己會這樣做），藏住多餘內容的框不能跟著跑掉 */
+function pushed() {
+  const dev = document.getElementById("device"), root = [...dev.querySelectorAll(".sheet.is-open")].pop() || dev.querySelector(".stack > .screen:last-child"), out = new Map();
+  const say = (n) => (n === dev ? "整個 app" : `${n.tagName.toLowerCase()}.${String(n.className?.baseVal ?? n.className).trim().split(/\s+/).slice(0, 2).join(".")}`);
+  const all = [...root.querySelectorAll("input, textarea, select, button, a[href], [tabindex]")].filter((e) => e.getClientRects().length);
+  const types = all.filter((e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)), rest = all.filter((e) => !types.includes(e)), skip = Math.ceil(rest.length / 40) || 1;
+  for (const el of [...types, ...rest.filter((_, i) => i % skip === 0 || i === rest.length - 1)]) {
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    for (let n = el.parentElement; n; n = n.parentElement) {
+      if (!n.scrollTop && !n.scrollLeft) continue;
+      const c = getComputedStyle(n), t = /auto|scroll/.test(c.overflowY) ? 0 : n.scrollTop, l = /auto|scroll/.test(c.overflowX) ? 0 : n.scrollLeft;
+      if (t || l) { out.set(say(n), `${say(n)} 被推走（往上 ${Math.round(t)}px、往左 ${Math.round(l)}px），碰到「${(el.getAttribute("aria-label") || el.textContent || el.id || el.tagName).trim().slice(0, 16)}」的時候`); if (t) n.scrollTop = 0; if (l) n.scrollLeft = 0; }
+    }
+  }
+  return [...out.values()];
+}
+
 /* ------------------------------------------------------------------ 主程式 */
 async function main() {
   const b = await chromium.launch();
@@ -339,6 +357,7 @@ async function main() {
         merged.primary = Math.max(merged.primary, r.primary);
         merged.checked += r.checked;
       }
+      merged.pushed = await pg.evaluate(pushed);
       results.push({ name, ...merged, errors: errs.slice(before) });
     } catch (e) {
       results.push({ name, failed: String(e.message || e).split("\n")[0], errors: errs.slice(before) });
@@ -359,6 +378,7 @@ async function main() {
       for (const p of r.price) lines.push(`  商品卡「${p.card}」：「${p.other}」${p.otherSize}px 不比價格 ${p.priceSize}px 小`);
       for (const s of r.sizes) lines.push(`  字級 ${s.sizes.length} 種 ${s.sizes.join("/")}：${s.text} ${s.block}`);
       for (const i of r.images) lines.push(`  破圖：${i}`);
+      for (const m of r.pushed) lines.push(`  框會跑掉：${m}`);
       for (const m of r.blend || []) lines.push(`  混色沒有關在框裡（玻璃會糊不到）：${m}`);
       if (r.words.length) lines.push(`  不能給客人看的字：${r.words.join("、")}`);
     }
@@ -372,4 +392,4 @@ async function main() {
 
 // 直接執行才量；被別的工具 require 時只借畫面清單（tools/a11y.cjs 會用）
 if (require.main === module) main();
-module.exports = { ROUTES, APP_OF, PAGE_OF };
+module.exports = { ROUTES, APP_OF, PAGE_OF, pushed };

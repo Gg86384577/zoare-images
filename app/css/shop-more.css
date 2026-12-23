@@ -347,7 +347,7 @@ button.bw-note:active { background: var(--surface-2); }
 .hp-tabs .chip.is-on .no { background: var(--btn-ink); color: var(--btn); }
 
 /* 一章：很大的數字，旁邊一句大標 */
-.section.hp-ch { padding-top: 26px; padding-bottom: 34px; gap: 18px; overflow: hidden; }
+.section.hp-ch { padding-top: 26px; padding-bottom: 34px; gap: 18px; overflow: hidden; overflow: clip; }
 .hp-hd { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 14px; }
 .hp-hd .fat { margin-left: -5px; font-size: 172px; line-height: .74; }
 .hp-hd h2 { font-size: 30px; line-height: 1.2; margin-bottom: -5px; }
@@ -417,7 +417,7 @@ button.bw-note:active { background: var(--surface-2); }
 /* ================================================================== 還沒登入的封面 */
 
 .lg .screen-scroll { display: flex; flex-direction: column; padding: 0; }
-.lg-cover { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 480px; padding: calc(var(--safe-t) + 14px) var(--s6) 0; overflow: hidden; }
+.lg-cover { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 480px; padding: calc(var(--safe-t) + 14px) var(--s6) 0; overflow: hidden; overflow: clip; }
 .lg-logo { align-self: flex-start; }
 .lg-t { margin-top: 18px; font-size: min(calc((100vw - 28px) / 3.86), 108px); font-weight: 900; line-height: 1.02; letter-spacing: -.05em; text-indent: -.03em; white-space: nowrap; }
 @media (min-width: 560px) { .lg-t { font-size: 93px; } }
