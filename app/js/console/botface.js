@@ -1,40 +1,50 @@
-// 調度台 — bot 的臉。每個 bot 一張：頭的形狀看它是哪一家的 AI，顏色是它自己的（可以改），
-// 眼睛和頭上的燈說它現在在幹嘛：
-//   idle 待命（慢慢眨眼）｜work 在做事（眼睛來回看、手在動）｜wait 等你同意（眼睛睜大、舉牌）
-//   stuck 卡住（眼睛打叉）｜next 等著上場（往旁邊看）｜off 關著（閉眼）｜done 做完（笑）
-// 臉只是裝飾，旁邊一定有名字，所以旁白不唸。
+// 調度台 — bot 的樣子。每個 bot 是一個角色（造型＋材質＋顏色，自己挑），畫在 core/figure.js；
+// 這裡加上眼睛和動作，眼睛說它現在在幹嘛：
+//   idle 待命（慢慢眨眼、偶爾看旁邊）｜work 在做事（眼睛來回看、身體一上一下）｜wait 等你同意（睜大眼看你、跳一下）
+//   stuck 卡住（眼睛打叉、抖一下）｜next 等著上場（往旁邊看）｜off 關著（閉眼、沒顏色）｜spare 還沒分工作｜done 做完（笑）
+// 角色只是裝飾，旁邊一定有名字，所以旁白不唸。
 
 import { html } from "../core/dom.js";
-import { getAi } from "../data/crew.js";
-import { botColor } from "../data/palette.js";
+import { figure, figureNow } from "../core/figure.js";
+import { chiefLook } from "../data/crew.js";
+import { getLook } from "../data/figures.js";
+import { botColor, paletteOf, figOf } from "../data/palette.js";
+import { prefs } from "../data/prefs.js";
 
 /** 每個 bot 眨眼的時間錯開（看代號決定，每次畫都一樣） */
 const phase = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 9;
 
-function Head() {
-  return html`<i class="bf-head"><i class="bf-visor"><i class="bf-eyes"><i></i><i></i></i></i></i>`;
+/** Figure({ look, mat, fig, pic, id, state, size, cls, lazy })：一個角色。pic＝自己放的圖（有就用它，沒有眼睛）。fig＝身上的三個顏色；大的才用整張圖，其他用一半大小的就夠清楚 */
+export function Figure({ look, mat = "matte", fig, pic: own = "", id = "x", state = "idle", size = "", cls = "", lazy = false }) {
+  const step = size === "lg" || size === "xl" ? 1 : 2;
+  const l = getLook(look), pic = html`<img class="bf-pic" alt="" draggable="false" decoding="async">`, eyes = html`<i class="bf-eyes"><i></i><i></i></i>`;
+  const el = html`<span class="bf is-${state} ${size ? `bf-${size}` : ""} ${cls}" data-look=${l.id} aria-hidden="true"
+    style=${`--c1:${fig[0]};--c2:${fig[1]};--c3:${fig[2]};--k:${phase(id)};--ex:${((l.ex[0] + l.ex[1]) * 50).toFixed(2)}%;--gap:${((l.ex[1] - l.ex[0]) * 100).toFixed(2)};--ey:${(l.ey * 100).toFixed(2)}%;--es:${l.size}`}>
+    <i class="bf-sh"></i><i class="bf-b">${pic}${eyes}</i></span>`;
+  const show = (r) => { if (!r) return; pic.src = r.url; eyes.dataset.eye = r.eye; el.classList.add("is-on"); };
+  if (own) { pic.src = own; el.classList.add("is-on", "is-own"); return el; }
+  const now = figureNow(l, mat, fig, step);
+  if (now) show(now); else { eyes.dataset.eye = l.eye === "dark" ? "ink" : l.eye; figure(l, mat, fig, step, { el, lazy }).then(show, () => el.classList.add("is-flat")); }
+  return el;
 }
 
-/**
- * BotFace(bot, { state, size })
- * bot＝crew.js 的一個 bot（要有 id、name、ai、color）；size："xs" 只有頭｜"sm"｜""｜"lg"
- */
+/** BotFace(bot, { state, size })：bot＝crew.js 的一個 bot；size："xs"｜"sm"｜""｜"lg"｜"xl" */
 export function BotFace(bot, { state = "idle", size = "", cls = "" } = {}) {
-  const c = botColor(bot.color), shape = bot.shape || getAi(bot.ai)?.shape || "hex";
-  return html`<span class="bf bf-${shape} is-${state} ${size ? `bf-${size}` : ""} ${cls}" style=${`--a:${c.a};--b:${c.b};--k:${phase(bot.id)}`} data-face=${bot.id} aria-hidden="true">
-    <i class="bf-ant"></i><i class="bf-body">${[...bot.name][0] || ""}</i>${Head()}
-  </span>`;
+  const el = Figure({ look: bot.look, mat: bot.mat, pic: bot.pic, fig: botColor(bot.color).fig, id: bot.id, state, size, cls });
+  el.dataset.face = bot.id;
+  return el;
 }
 
-/** 調度員的臉：戴耳機，顏色跟著調度台的主色 */
-export function ChiefFace({ state = "idle", size = "", cls = "" } = {}) {
-  return html`<span class="bf bf-chief is-${state} ${size ? `bf-${size}` : ""} ${cls}" style="--k:2" data-chief aria-hidden="true">
-    <i class="bf-ant"></i><i class="bf-body"></i>${Head()}<i class="bf-mic"></i>
-  </span>`;
+/** 調度員身上的顏色：自己選的，沒選就跟著調度台的主色 */
+export const chiefFig = (color = chiefLook().color) => (color ? botColor(color).fig : figOf(paletteOf(prefs.get().console, "dark")["--action"]));
+export function ChiefFace({ state = "idle", size = "", cls = "", as } = {}) {
+  const me = as || chiefLook(), el = Figure({ look: me.look, mat: me.mat, pic: me.pic, fig: chiefFig(me.color), id: "chief", state: state === "calling" ? "work" : state, size, cls: `bf-chief ${cls}` });
+  el.dataset.chief = "";
+  return el;
 }
 
-/** AI 的小標誌：那一家的頭形＋顏色（bot 的顏色可以各自不同，這個是整家的） */
+/** AI 的小標誌：一家一種形狀＋顏色（bot 的角色各自不同，這個是整家的） */
 export function AiMark(ai, cls = "") {
   const c = botColor(ai.color);
-  return html`<span class="ai-mark bf-${ai.shape} ${cls}" style=${`--a:${c.a};--b:${c.b}`} aria-hidden="true"><i></i><i></i></span>`;
+  return html`<span class="ai-mark am-${ai.shape} ${cls}" style=${`--a:${c.a};--b:${c.b}`} aria-hidden="true"><i></i><i></i></span>`;
 }

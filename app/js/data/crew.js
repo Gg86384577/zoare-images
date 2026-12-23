@@ -4,32 +4,45 @@
 // 每個功能一定剛好有一個 bot 負責；一個 bot 可以負責好幾個功能，也可以先不分工作（待命）。
 // 交代一件事時，調度員照功能分配站，畫面上看到的就是負責那個功能的 bot 出動。
 //
-// 名單可以改：改名、換顏色、換到別的 AI、加新的 bot、把功能交給別人。存在這台裝置。
+// 每個 bot 有自己的角色：造型＋材質＋顏色（造型清單在 figures.js），也可以放自己的圖（pic）；調度員也有。
+// 名單可以改：改名、換角色、換顏色、換到別的 AI、加新的 bot、把功能交給別人。存在這台裝置。
 // 功能的開關還是在調度台（desk.modulesOn），這裡不另外記一份，兩邊才不會打架。
 
 import { createStore } from "../core/store.js";
 import { MODULES, getModule } from "./dispatch.js";
-import { BOT_COLORS } from "./palette.js";
+import { BOT_COLORS, isBotColor } from "./palette.js";
+import { LOOKS, isLook, isMat, isPic } from "./figures.js";
 import { MINE } from "./crew-mine.js";
 
 export const CHIEF_NAME = "調度員";          // 還沒取名字之前的稱呼
 export const CHIEF_IDEAS = ["總管", "店長", "小助手", "阿財", "Jarvis"];
 const CHIEF_MAX = 8, BOT_MAX = 8, AI_MAX = 12;
 
-/** bot 的外型：同一個 AI 的 bot 長得像一家人，不看顏色也分得出來 */
-export const SHAPES = [{ id: "square", name: "方頭" }, { id: "arch", name: "圓頂" }, { id: "round", name: "圓頭" }, { id: "hex", name: "六角" }];
+/** AI 小標誌的形狀：一家一種，不看顏色也分得出來是哪一家的 */
+export const SHAPES = [{ id: "square", name: "方形" }, { id: "arch", name: "拱形" }, { id: "round", name: "圓形" }, { id: "hex", name: "盾形" }];
 
 const AIS = [
   { id: "grok", name: "Grok Bot", shape: "square", color: "ice", hint: "很多 bot 一起跑，每天的例行工作" },
   { id: "claude", name: "Claude", shape: "arch", color: "coral", hint: "網站、商品資料、報表和檔案" },
   { id: "chatgpt", name: "ChatGPT", shape: "round", color: "mint", hint: "寫文案、做圖" },
 ];
-// 功能預設給誰、什麼顏色（分工照老闆現在的用法：圖和文字給 ChatGPT、網站和資料給 Claude，其他給 Grok Bot 的一群 bot）
+// 功能預設給誰、什麼顏色、什麼角色（分工照老闆現在的用法：圖和文字給 ChatGPT、網站和資料給 Claude，其他給 Grok Bot 的一群 bot）
 const HOME = {
-  cs: ["grok", "ice"], quote: ["grok", "amber"], order: ["grok", "blue"], recon: ["grok", "leaf"], vendor: ["grok", "orange"], pool: ["grok", "violet"],
-  arrive: ["grok", "teal"], ship: ["grok", "sea"], catalog: ["claude", "coral"], copy: ["chatgpt", "pink"], poster: ["chatgpt", "orchid"], post: ["grok", "grape"],
-  patrol: ["grok", "lime"], blast: ["grok", "rose"], member: ["grok", "lemon"], report: ["claude", "mint"], archive: ["claude", "silver"], stock: ["grok", "slate"], gig: ["grok", "orange"],
+  cs: ["grok", "ice", "bubble", "matte"], quote: ["grok", "amber", "drop", "jelly"], order: ["grok", "blue", "bear", "matte"], recon: ["grok", "leaf", "owl", "matte"],
+  vendor: ["grok", "orange", "fox", "matte"], pool: ["grok", "violet", "clover", "aurora"], arrive: ["grok", "teal", "whale", "jelly"], ship: ["grok", "sea", "rocket", "matte"],
+  catalog: ["claude", "coral", "robo", "matte"], copy: ["chatgpt", "pink", "cat", "matte"], poster: ["chatgpt", "orchid", "bloom", "aurora"], post: ["grok", "grape", "bird", "matte"],
+  patrol: ["grok", "lime", "orbit", "matte"], blast: ["grok", "rose", "signal", "jelly"], member: ["grok", "lemon", "heart", "matte"], report: ["claude", "mint", "chip", "matte"],
+  archive: ["claude", "silver", "squircle", "holo"], stock: ["grok", "slate", "shark", "metal"], gig: ["grok", "orange", "bunny", "jelly"],
 };
+const CHIEF_LOOK = { look: "phones", mat: "aurora", color: "", pic: "" };       // color 空的＝跟著調度台的主色
+/** 沒指定角色的 bot：先用它負責的功能的，再從還沒人用的造型裡照順序拿 */
+const SPARE = ["orb", "spark", "burst", "cloud", "astro", "gem", "dino", "hexa", "koala", "flame", "wisp", "frog", "capsule", "bulb", "leaf", "octo", "screen", "arch", "unicorn", "stack", "pebble", "dog", "cursor", "plus", "aster", "ring", "tilt", "duo", "dome", "tri"];
+function dress(b, used, i = 0) {
+  const home = HOME[b.mods?.[0]] || HOME[b.id];
+  const look = isLook(b.look) ? b.look : home && !used.has(home[2]) ? home[2] : SPARE.find((x) => !used.has(x)) || LOOKS[i % LOOKS.length].id;
+  used.add(look);
+  return { ...b, look, mat: isMat(b.mat) ? b.mat : home?.[3] || "matte", pic: isPic(b.pic) ? b.pic : "" };
+}
 const LANE_ORDER = ["cs", "ops", "content", "data"];
 const BY_LANE = [...MODULES].sort((a, b) => LANE_ORDER.indexOf(a.lane) - LANE_ORDER.indexOf(b.lane));
 
@@ -37,7 +50,8 @@ const BY_LANE = [...MODULES].sort((a, b) => LANE_ORDER.indexOf(a.lane) - LANE_OR
 const own1 = (mods, taken) => (Array.isArray(mods) ? mods : []).filter((m) => getModule(m) && !taken.has(m) && taken.add(m));
 
 /**
- * 做出一份名單。給了 mine 就照它的：{ chief?: "名字", ais?: [{ id, name, shape, color, hint }], bots: [{ id?, name, ai, color?, mods?: [功能代號], note? }] }
+ * 做出一份名單。給了 mine 就照它的：
+ *   { chief?: "名字", chiefLook?: { look, mat, color, pic }, ais?: [{ id, name, shape, color, hint }], bots: [{ id?, name, ai, color?, look?, mat?, mods?: [功能代號], note? }] }
  * mine 沒提到的功能，照預設各配一個 bot（名字就是功能名）。
  */
 export function build(mine = null) {
@@ -46,13 +60,14 @@ export function build(mine = null) {
   const taken = new Set();
   const own = (mine?.bots || []).map((b, i) => {
     const mods = own1(b.mods, taken);
-    return { id: b.id || `b${i + 1}`, name: b.name, ai: known.has(b.ai) ? b.ai : ais[0].id, color: b.color || HOME[mods[0]]?.[1] || BOT_COLORS[(i * 5) % BOT_COLORS.length].id, mods, note: b.note || "" };
+    return { id: b.id || `b${i + 1}`, name: b.name, ai: known.has(b.ai) ? b.ai : ais[0].id, color: b.color || HOME[mods[0]]?.[1] || BOT_COLORS[(i * 5) % BOT_COLORS.length].id, look: b.look, mat: b.mat, pic: b.pic, mods, note: b.note || "" };
   });
   const rest = BY_LANE.filter((m) => !taken.has(m.id)).map((m) => ({ id: m.id, name: m.name, ai: known.has(HOME[m.id]?.[0]) ? HOME[m.id][0] : ais[0].id, color: HOME[m.id]?.[1] || "ice", mods: [m.id], note: "" }));
-  return { chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief }, ais, bots: [...rest, ...own] };
+  const used = new Set(own.map((b) => b.look).filter(isLook));
+  return { chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief, ...CHIEF_LOOK, ...mine?.chiefLook }, ais, bots: [...rest, ...own].map((b, i) => dress(b, used, i)) };
 }
 
-/** 存下來的名單先整理過：每個功能剛好一個 bot 負責、bot 都屬於一個還在的 AI、名字不空 */
+/** 存下來的名單先整理過：每個功能剛好一個 bot 負責、bot 都屬於一個還在的 AI、名字不空、都有角色 */
 function clean(s) {
   const ais = s.ais.filter((a) => a && typeof a.id === "string" && a.name);
   if (!ais.length) return build(MINE);
@@ -66,7 +81,9 @@ function clean(s) {
     const old = bots.find((b) => b.id === m.id);
     if (old) old.mods.push(m.id); else bots.push({ id: m.id, name: m.name, ai: ids.has(HOME[m.id]?.[0]) ? HOME[m.id][0] : ais[0].id, color: HOME[m.id]?.[1] || "ice", mods: [m.id], note: "" });
   }
-  return { ...s, ais, bots };
+  const worn = new Set(bots.map((b) => b.look).filter(isLook)), c = s.chief || {};
+  const chief = { name: c.name || CHIEF_NAME, named: !!c.named, look: isLook(c.look) ? c.look : CHIEF_LOOK.look, mat: isMat(c.mat) ? c.mat : CHIEF_LOOK.mat, color: isBotColor(c.color) ? c.color : "", pic: isPic(c.pic) ? c.pic : "" };
+  return { ...s, chief, ais, bots: bots.map((b, i) => dress({ ...b, color: isBotColor(b.color) ? b.color : "ice" }, worn, i)) };
 }
 
 export const crew = createStore("crew", build(MINE), { version: 1, clean });
@@ -83,6 +100,13 @@ export function nameChief(name) {
   const n = tidy(name, CHIEF_MAX);
   crew.set((s) => ({ ...s, chief: { ...s.chief, name: n || CHIEF_NAME, named: !!n && n !== CHIEF_NAME } }));
   return chiefName();
+}
+
+/** 調度員的角色：{ look, mat, color, pic }；color 空的＝跟著調度台的主色 */
+export const chiefLook = () => { const { look, mat, color, pic } = S().chief; return { look, mat, color, pic }; };
+export function dressChief({ look, mat, color, pic } = {}) {
+  crew.set((s) => ({ ...s, chief: { ...s.chief, look: isLook(look) ? look : s.chief.look, mat: isMat(mat) ? mat : s.chief.mat, color: color === "" || isBotColor(color) ? color : s.chief.color, pic: pic === "" || isPic(pic) ? pic : s.chief.pic } }));
+  return chiefLook();
 }
 
 /* ------------------------------------------------------------------ 看名單 */
@@ -107,14 +131,15 @@ const sameName = (name, id) => S().bots.some((b) => b.id !== id && b.name === na
  * 新增或修改一個 bot。mods 給了就照給的分工：這些功能改由它負責，原本負責的 bot 少掉這幾項。
  * 它放掉的功能（原本有、這次沒勾）不能沒人做：交給 dropTo 那個 bot；沒給就交給同一個 AI 手上最少的，再不行就別的 AI。
  */
-export function saveBot({ id, name, ai, color, mods, note } = {}, dropTo) {
+export function saveBot({ id, name, ai, color, look, mat, pic, mods, note } = {}, dropTo) {
   const old = id ? getBot(id) : null;
   const n = tidy(name ?? old?.name, BOT_MAX);
   if (!n) throw new Error("幫這個 bot 取個名字");
   if (sameName(n, old?.id)) throw new Error(`已經有一個 bot 叫「${n}」了，換個名字才分得出來`);
   const home = getAi(ai ?? old?.ai);
   if (!home) throw new Error("選一個 AI");
-  const bot = { id: old?.id || uid(), name: n, ai: home.id, color: BOT_COLORS.some((c) => c.id === color) ? color : old?.color || "ice", mods: old ? [...old.mods] : [], note: note != null ? tidy(note, 40) : old?.note || "" };
+  const bot = { id: old?.id || uid(), name: n, ai: home.id, color: isBotColor(color) ? color : old?.color || "ice",
+    look: isLook(look) ? look : old?.look || nextLook(), mat: isMat(mat) ? mat : old?.mat || "matte", pic: pic === "" || isPic(pic) ? pic : old?.pic || "", mods: old ? [...old.mods] : [], note: note != null ? tidy(note, 40) : old?.note || "" };
   let bots = old ? S().bots.map((b) => (b.id === old.id ? bot : b)) : [...S().bots, bot];
   if (mods) {
     const want = [...new Set(mods)].filter((m) => getModule(m));
@@ -130,6 +155,8 @@ export function saveBot({ id, name, ai, color, mods, note } = {}, dropTo) {
   crew.set({ bots });
   return getBot(bot.id);
 }
+/** 還沒有人用的造型（加新 bot 時先幫它挑一個） */
+export const nextLook = () => { const used = new Set([S().chief.look, ...S().bots.map((b) => b.look)]); return [...SPARE, ...LOOKS.map((l) => l.id)].find((x) => !used.has(x)) || LOOKS[0].id; };
 /** 誰來接手：指定的優先；不然同一個 AI 裡手上功能最少的（待命的先），再來才是別的 AI */
 function heirOf(bots, from, prefer) {
   const others = bots.filter((b) => b.id !== from.id);
@@ -163,13 +190,13 @@ export function moveModule(moduleId, botId) {
 /** 把 bot 換到別的 AI（之後它做的事算那個 AI 的用量） */
 export const setBotAi = (botId, aiId) => { if (getAi(aiId)) crew.set({ bots: S().bots.map((b) => (b.id === botId ? { ...b, ai: aiId } : b)) }); };
 
-/** 新增或修改一個 AI（名字、顏色、外型） */
+/** 新增或修改一個 AI（名字、顏色、標誌的形狀） */
 export function saveAi({ id, name, color, shape, hint } = {}) {
   const old = id ? getAi(id) : null;
   const n = tidy(name ?? old?.name, AI_MAX);
   if (!n) throw new Error("幫這個 AI 取個名字");
   if (S().ais.some((a) => a.id !== old?.id && a.name === n)) throw new Error(`已經有「${n}」了`);
-  const ai = { id: old?.id || uid(), name: n, color: BOT_COLORS.some((c) => c.id === color) ? color : old?.color || "silver", shape: SHAPES.some((x) => x.id === shape) ? shape : old?.shape || "hex", hint: hint != null ? tidy(hint, 24) : old?.hint || "" };
+  const ai = { id: old?.id || uid(), name: n, color: isBotColor(color) ? color : old?.color || "silver", shape: SHAPES.some((x) => x.id === shape) ? shape : old?.shape || "hex", hint: hint != null ? tidy(hint, 24) : old?.hint || "" };
   crew.set({ ais: old ? S().ais.map((a) => (a.id === ai.id ? ai : a)) : [...S().ais, ai] });
   return ai;
 }

@@ -65,7 +65,7 @@ const liveTasks = (state) => (state?.tasks || []).filter((t) => !SKIP.has(t.stat
 
 /**
  * bot 區現在的樣子。state＝調度台的狀態（desk.get()）；回傳：
- *   bots   — 每個 bot 一筆，照 AI 分組排：{ id, name, ai（AI 的代號）, color, mods, duty, zone, off, spare, job, also, more, held }
+ *   bots   — 每個 bot 一筆，照 AI 分組排：{ id, name, ai（AI 的代號）, color, look, mat, pic, mods, duty, zone, off, spare, job, also, more, held }
  *            job＝它手上最要緊的那一站：{ taskId, stepId, module, title, text, level, kind, note, start, end, pct, hard, gateText, since }
  *            also＝它同時在做的另外幾站（一個 bot 負責好幾個功能時）；more＝後面還排了幾站；held＝有幾站因為功能關著在等
  *   zones  — { work: [...], wait: [...], stuck: [...], next: [...] }（出動在外的）
@@ -98,7 +98,7 @@ export function floorOf(state, { now = state?.clock || Date.now() } = {}) {
     const main = r.run[0] || r.stuck[0] || r.wait[0] || next[0] || null;
     const ctx = { now, window, busy: r.run.length > 0 };
     const all = r.run.length + r.stuck.length + r.wait.length + next.length;
-    return { id: b.id, name: b.name, ai: b.ai, color: b.color, mods: b.mods, duty: dutyText(b), zone, off, spare,
+    return { id: b.id, name: b.name, ai: b.ai, color: b.color, look: b.look, mat: b.mat, pic: b.pic, mods: b.mods, duty: dutyText(b), zone, off, spare,
       job: main ? jobView(main, zone, ctx) : null, also: r.run.slice(1).map((j) => jobView(j, "work", ctx)), more: Math.max(0, all - Math.max(1, r.run.length)) * (main ? 1 : 0), held: r.held };
   });
   const zones = Object.fromEntries(OUT_ZONES.map((z) => [z, bots.filter((b) => b.zone === z)]));

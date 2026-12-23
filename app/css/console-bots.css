@@ -89,7 +89,7 @@ button.bt-row:active { transform: scale(.98); }
 /* 換到別頁、或面板打開的時候不擋 */
 .tabbar-hidden .bt-dock { bottom: calc(var(--safe-b) + var(--s4)); }
 /* 飛在半空中的 bot */
-.bt-fly { position: absolute; z-index: 60; margin: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+.bt-fly { position: absolute; z-index: 30; margin: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
 .bt-fly .bf { animation: none; }
 
 /* ---------- 案子 ---------- */
@@ -126,7 +126,26 @@ button.bt-case:active { transform: scale(.985); }
 .bt-me-job.is-stuck .bt-me-zone { color: var(--hot-ink); }
 .bt-fn { gap: var(--s3); }
 .bt-fn-main { display: flex; align-items: center; gap: var(--s4); flex: 1; min-width: 0; min-height: var(--tap); text-align: left; color: var(--text-1); }
-.bt-stage-face { display: grid; place-items: center; padding: var(--s2) 0 var(--s3); }
+.bt-stage { display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s2) 0 var(--s3); }
+.bt-face-btn { display: grid; place-items: center; min-width: var(--tap); min-height: var(--tap); border-radius: var(--r-xl); transition: transform var(--t-fast) var(--ease-out); }
+.bt-face-btn:active { transform: scale(.96); }
+.ai-mark-xl { transform: scale(4.4); margin: 40px 0; }
+/* 換角色 */
+.sheet.lk-sheet { height: calc(100% - var(--safe-t) - var(--s5)); max-height: none; }
+.lk-sheet .sheet-body { overflow: hidden; padding-bottom: 0; }
+.lk-stage { position: relative; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.lk-face { display: grid; place-items: center; border-radius: var(--r-xl); }
+.lk-dice { position: absolute; right: 0; top: 52px; padding: 0 var(--s4); }
+.lk-sheet .seg { flex-shrink: 0; }
+.lk-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(var(--s6) * -1); padding: var(--s3) var(--s6) var(--s6); scrollbar-width: none; }
+.lk-panel::-webkit-scrollbar { display: none; }
+.lk-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); }
+.lk-cell { display: grid; place-items: center; min-width: 0; min-height: 66px; border-radius: var(--r-lg); transition: background var(--t-base) var(--ease-out), transform var(--t-fast) var(--ease-out); }
+.lk-cell:active, .lk-mat:active { transform: scale(.94); }
+.lk-cell.is-on, .lk-mat.is-on { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--action); }
+.lk-own { width: 100%; margin-top: var(--s2); text-align: left; color: var(--text-1); border-radius: var(--r-lg); background: var(--surface-2); }
+.lk-mats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+.lk-mat { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s4) var(--s3); border-radius: var(--r-xl); background: var(--surface-2); color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
 .bt-dots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s1); }
 .bt-dot { display: grid; place-items: center; min-height: 48px; }
 .bt-dot i { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); transition: transform var(--t-slow) var(--ease-spring), box-shadow var(--t-base) var(--ease-out); }

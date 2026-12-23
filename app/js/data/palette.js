@@ -233,13 +233,42 @@ export function applyVars(el, id, mode = "light") {
 
 /* ------------------------------------------------------------------ bot 的顏色 */
 
-/** bot 的身體顏色（24 色都在兩種底色上看得到，上面的字一律深色 ≥ 4.5:1） */
+/**
+ * bot 的顏色。a、b 是介面用的（小圓點、進度條），兩種底色上都看得到，上面的字一律深色 ≥ 4.5:1；
+ * fig 是角色身上用的三個顏色：[亮的那頭, 深的那頭, 第三色（邊緣反光、流光）]，一色一色調過。
+ */
 export const BOT_COLORS = [
-  ["ice", "冰藍", 215], ["sea", "海水藍", 240], ["blue", "寶藍", 262], ["violet", "紫羅蘭", 290], ["grape", "葡萄", 312], ["orchid", "蘭花", 332],
-  ["pink", "粉紅", 355], ["rose", "玫瑰", 12], ["coral", "珊瑚", 30], ["orange", "橘子", 52], ["amber", "琥珀", 72], ["lemon", "檸檬", 98],
-  ["lime", "萊姆", 122], ["leaf", "葉綠", 145], ["mint", "薄荷", 168], ["teal", "湖水綠", 190],
-].map(([id, name, h]) => {
-  const bright = h > 85 && h < 135 ? 0.86 : 0.8;                    // 黃、綠本來就亮，留亮一點才不會變土色
-  return { id, name, a: hexFrom({ l: bright + 0.05, c: 0.13, h }), b: hexFrom({ l: bright - 0.09, c: 0.16, h: (h + 14) % 360 }) };
-}).concat([{ id: "silver", name: "銀白", a: "#eef1f8", b: "#b3bbcf" }, { id: "slate", name: "石墨", a: "#a7b0c6", b: "#7f8aa6" }]);
-export const botColor = (id) => BOT_COLORS.find((c) => c.id === id) || BOT_COLORS[0];
+  ["ice", "冰藍", 215, "#b5f0ff", "#1e9bff", "#cdd6ff"], ["sea", "海水藍", 240, "#9be7ff", "#2f6bff", "#d9c2ff"], ["blue", "寶藍", 262, "#a9c4ff", "#2b3cff", "#b5f0ff"],
+  ["violet", "紫羅蘭", 290, "#d9c4ff", "#6a3dff", "#8fe9ff"], ["grape", "葡萄", 312, "#ecc4ff", "#8a24e6", "#ffc6ee"], ["orchid", "蘭花", 332, "#ffd0f6", "#c934d8", "#b9d4ff"],
+  ["pink", "粉紅", 355, "#ffc4e4", "#ff3d9a", "#ffe0b0"], ["rose", "玫瑰", 12, "#ffb8c8", "#f5224f", "#ffd9a8"], ["coral", "珊瑚", 30, "#ffc9b0", "#ff4f3a", "#ffe39a"],
+  ["orange", "橘子", 52, "#ffd79a", "#ff6a13", "#ffb3d1"], ["amber", "琥珀", 72, "#ffe9a0", "#ff9500", "#ffc2a6"], ["lemon", "檸檬", 98, "#fff6a8", "#f5bf00", "#c7f7a0"],
+  ["lime", "萊姆", 122, "#e3ff8f", "#7ac70c", "#fff3a6"], ["leaf", "葉綠", 145, "#c3f78f", "#2fae3a", "#e9ffa0"], ["mint", "薄荷", 168, "#b6ffcf", "#0fb57e", "#bdf3ff"], ["teal", "湖水綠", 190, "#a5f3ea", "#0c93a8", "#cfe0ff"],
+].map(([id, name, h, ...fig]) => ({ id, name, ...pairOf(h), fig })).concat([
+  { id: "silver", name: "銀白", a: "#eef1f8", b: "#b3bbcf", fig: ["#ffffff", "#b9c2e0", "#cfe4ff"] },
+  { id: "slate", name: "石墨", a: "#a7b0c6", b: "#7f8aa6", fig: ["#8d98c6", "#232a52", "#9fb4ff"] },
+]);
+/** 介面用的一對：黃、綠本來就亮，留亮一點才不會變土色 */
+function pairOf(h, c = 1) {
+  const bright = h > 85 && h < 135 ? 0.86 : 0.8;
+  return { a: hexFrom({ l: bright + 0.05, c: 0.13 * c, h }), b: hexFrom({ l: bright - 0.09, c: 0.16 * c, h: (h + 14) % 360 }) };
+}
+/** 自己調的三種感覺，角色身上的亮、深 */
+const FIG_FEEL = { vivid: [0.91, 0.1, 0.62, 0.23], soft: [0.95, 0.05, 0.78, 0.11], deep: [0.72, 0.12, 0.36, 0.15] };
+/** 從任何一個色碼配出角色身上的三個顏色（調度員跟著調度台的主色時用） */
+export function figOf(hex) {
+  const { c, h } = lchOf(hex), k = c < 0.03 ? 0.1 : 1, at = (l, x, d) => hexFrom({ l, c: x * k, h: (h + d + 360) % 360 });
+  return [at(0.91, 0.1, -16), at(0.62, 0.22, 12), at(0.88, 0.1, 80)];
+}
+const ownColors = new Map();
+export const isBotColor = (id) => BOT_COLORS.some((c) => c.id === id) || !!parseCustom(id);
+/** 顏色代號 → { id, name, a, b, fig }。自己調的（"c:210:vivid"）當場算；不認得的回第一個 */
+export function botColor(id) {
+  const own = parseCustom(id);
+  if (!own) return BOT_COLORS.find((c) => c.id === id) || BOT_COLORS[0];
+  if (!ownColors.has(id)) {
+    const [l1, c1, l2, c2] = FIG_FEEL[own.feel], h = own.hue, up = h > 85 && h < 135 ? 0.08 : 0;
+    const at = (l, c, d) => hexFrom({ l, c, h: (h + d + 360) % 360 });
+    ownColors.set(id, { id, name: colorName(id), ...pairOf(h, own.feel === "vivid" ? 1 : 0.65), fig: [at(l1, c1, -16), at(l2 + up, c2, 10), at(0.88, 0.09, 75)] });
+  }
+  return ownColors.get(id);
+}
