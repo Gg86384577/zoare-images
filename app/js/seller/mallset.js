@@ -1,4 +1,4 @@
-// 商城設定：店名、LINE ID、介紹、營業中／休息、這次開團的結單日；
+// 商城設定：店名、LINE ID、介紹、營業中／休息、這次開團的結單日（長相在「裝潢」改）；
 // 給客人的取貨方式和運費（小賣家自己的數字）；我在哪些平台賣、各收多少手續費；
 // 商城守則（客人可以檢舉、封鎖）；重新體驗開店。
 // 改了就存（示範版存在這台裝置），不用另外按儲存。
@@ -9,10 +9,8 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { shake } from "../core/motion.js";
-import { seller, updateStore, setDeadline, setPickup, resetSeller } from "../data/seller.js";
+import { LIMIT, seller, updateStore, setDeadline, setPickup, resetSeller } from "../data/seller.js";
 import { ready, Loading, PlatDot, feeText, NumStep, editPlatform } from "./kit.js";
-
-const LIMIT = { name: 20, lineId: 30, intro: 80, deadline: 20 };
 
 export default function MallSettings() {
   if (!ready()) return Loading("商城設定");
@@ -81,7 +79,7 @@ export default function MallSettings() {
       <label for="ms-dead">這次開團的結單時間</label>
       <input id="ms-dead" class="input" maxlength=${LIMIT.deadline} autocomplete="off" enterkeyhint="done" placeholder="例：週日 23:59" value=${S().deadlineText || ""}
         @change=${(e) => { const v = e.currentTarget.value.trim(); if (v === (S().deadlineText || "")) return; setDeadline(v); saved("結單時間"); }}>
-      <p class="field-hint">會寫進開團公告和每一款的文案。結單後，把喊單整理好再向 ZOARÉ 下單。</p>
+      <p class="field-hint">會寫進開團公告和每一款的文案。結單後整理喊單，手上不夠的再向 ZOARÉ 叫。</p>
     </div>
   </section>`;
 
@@ -100,9 +98,10 @@ export default function MallSettings() {
   </section>`;
 
   /* ---------- 我在哪些平台賣 ---------- */
-  const PlatRow = (p) => html`<button class="list-row ms-plat" type="button" aria-label=${`${p.name}：${p.on ? `有在賣，手續費 ${feeText(p)}` : "沒在賣"}。點了可以改`} @click=${() => editPlatform(p.id, paintPlats)}>
+  const feeLine = (p) => (p.feePct || p.feeFix ? `手續費 ${feeText(p)}` : "免手續費");
+  const PlatRow = (p) => html`<button class="list-row ms-plat" type="button" aria-label=${`${p.name}：${p.on ? `有在賣，${feeLine(p)}` : "沒在賣"}。點了可以改`} @click=${() => editPlatform(p.id, paintPlats)}>
     ${PlatDot(p, "is-lg")}
-    <span class="col grow"><span class="t-name t-strong">${p.name}</span><span class="t-caption t-2">${p.on ? `手續費 ${feeText(p)}` : "沒在這裡賣"}</span></span>
+    <span class="col grow"><span class="t-name t-strong">${p.name}</span><span class="t-caption t-2">${p.on ? feeLine(p) : "沒在這裡賣"}</span></span>
     <span class="badge ${p.on ? "badge-now" : "badge-mute"}">${p.on ? "有在賣" : "沒在賣"}</span>${icon("chev-r", "chev")}
   </button>`;
   function paintPlats() { mount(platHost, S().platforms.map(PlatRow)); }
@@ -112,9 +111,10 @@ export default function MallSettings() {
   /* ---------- 商城守則：客人可以檢舉、封鎖 ---------- */
   const rules = html`<section class="card card-pad col g4">
     <ul class="col g3 ms-rules">
-      <li class="row g3 top">${icon("box", "ic-sm")}<span class="t-caption">只能上架商品庫裡的商品，都是 ZOARÉ 供貨的。</span></li>
-      <li class="row g3 top">${icon("edit", "ic-sm")}<span class="t-caption">店名、介紹不能寫不實的內容，也不能寫成台灣現貨。</span></li>
-      <li class="row g3 top">${icon("flag", "ic-sm")}<span class="t-caption">客人可以檢舉或封鎖商城。檢舉會送到 ZOARÉ，24 小時內處理。</span></li>
+      <li class="row g3 top">${icon("box", "ic-sm")}<span class="t-caption">可以上架兩種：向 ZOARÉ 叫過、付款確認的貨，和你自己的商品。</span></li>
+      <li class="row g3 top">${icon("camera", "ic-sm")}<span class="t-caption">自己的商品由你負責，照片和介紹要是真的，不能賣仿冒品。</span></li>
+      <li class="row g3 top">${icon("edit", "ic-sm")}<span class="t-caption">店名、介紹不能寫不實的內容；從國外寄來的，不能寫成台灣現貨。</span></li>
+      <li class="row g3 top">${icon("flag", "ic-sm")}<span class="t-caption">客人可以檢舉或封鎖商城，ZOARÉ 會看過並處理。</span></li>
       <li class="row g3 top">${icon("shield", "ic-sm")}<span class="t-caption">確認違規的商品會下架，嚴重的會停用商城。</span></li>
     </ul>
     <button class="btn btn-soft btn-block" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人看到的樣子</button>
@@ -122,10 +122,10 @@ export default function MallSettings() {
 
   /* ---------- 重新體驗開店 ---------- */
   async function restart() {
-    const n = S().listings.length;
+    const n = S().listings.length, own = S().own.length;
     const ok = await confirmSheet({
       title: "重新體驗開店？",
-      text: `會清掉這台裝置上的商城資料：店名、${n ? `上架的 ${n} 款商品、` : ""}自己改過的公式和喊單紀錄。清掉之後不能復原。`,
+      text: `會清掉這台裝置上的商城資料：店名、裝潢、${n ? `上架的 ${n} 款商品、` : ""}${own ? `你自己的 ${own} 款商品和照片、` : ""}自己改過的公式和喊單紀錄。向 ZOARÉ 叫貨的訂單不會動。清掉之後不能復原。`,
       yes: "清掉重來", no: "先留著",
     });
     if (!ok) return;
@@ -140,7 +140,8 @@ export default function MallSettings() {
       <p class="t-over">商城設定</p>
       <h1 class="t-h1">改了就存，不用按儲存</h1>
     </header>
-    <div class="section fx-rise" style="--i:2">${head("商城資料", "客人看得到")}${basics}</div>
+    <div class="section fx-rise" style="--i:2">${head("商城資料", "客人看得到")}${basics}
+      <button class="card sl-wait" type="button" @click=${() => nav.push("decorate")}>${icon("edit")}<span class="col grow"><span class="t-name t-strong">裝潢我的商城</span><span class="t-caption t-2">換風格、顏色、招牌、封面、商品排法</span></span>${icon("chev-r", "chev")}</button></div>
     <div class="section fx-rise" style="--i:3">${head("這次開團")}${round}</div>
     <div class="section fx-rise" style="--i:4">${head("取貨方式", "運費是你跟客人收的")}${pickups}</div>
     <div class="section fx-rise" style="--i:5">${head("我在哪裡賣", "點了改手續費")}${plats}

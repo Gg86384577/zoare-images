@@ -12,7 +12,7 @@ import { glint, countUp, bump } from "../core/motion.js";
 import { getItem, listItems, familyOf } from "../data/catalog.js";
 import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
-import { seller, listOne, isListed, canList, priceOfListing, preview } from "../data/seller.js";
+import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
 import { toneOf, Badge, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead } from "./parts.js";
 import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort } from "./home.js";
 
@@ -240,32 +240,32 @@ export default function Product({ params }) {
     </button>`);
   }
 
-  /* ---- 上架到我的商城 ---- */
+  /* ---- 上架到我的商城：叫過貨、付款確認了才能上架；還不行的就說清楚下一步 ---- */
   const sellHost = html`<div></div>`;
   function paintSell(justListed) {
-    const can = canList(item);
-    const open = seller.get().store.open;
-    const listed = isListed(item.id);
-    // 上過架、現在「先不賣」的：點上架是把那一筆重新打開，所以這裡先給那一筆的售價（它自己的公式或改過的價），點之前和點之後才會一樣
-    const had = seller.get().listings.find((l) => l.itemId === item.id);
-    const est = !can.ok ? null : had ? priceOfListing(had) : preview(item);
-    let right, text;
-    if (!can.ok) { text = can.why; right = null; }
-    else if (!open) {
-      text = "你還沒開自己的商城。開店後，這裡點一下就能上架。";
-      right = html`<button class="btn btn-soft shrink0" type="button" @click=${() => nav.tab("mall")}>去開店</button>`;
-    } else if (listed) {
-      text = "已經在你的商城裡了，售價可以到我的商城改。";
-      right = html`<button class="btn btn-soft shrink0 pd-listed" type="button" @click=${() => nav.tab("mall")}>${icon("check")}已上架</button>`;
-    } else {
-      text = `${had?.priceOverride ? "照你之前訂的售價賣" : "照你的公式賣"} ${nt(est.price)}，一個賺 ${nt(est.profit)}。`;
-      right = html`<button class="btn btn-soft shrink0" type="button" @click=${listIt}>${icon("store")}上架</button>`;
-    }
+    const can = canList(item), had = listingOf(item.id), soft = "btn btn-soft shrink0";
+    let right = null, text;
+    if (!seller.get().store.name) {
+      text = "開一家自己的商城，叫過的貨點一下就能上架，售價照你的公式算。";
+      right = html`<button class=${soft} type="button" @click=${() => nav.tab("mall")}>去開店</button>`;
+    } else if (isListed(item.id)) {
+      const { left } = stockOf(item);
+      text = `在你的商城賣 ${nt(priceOfListing(had).price)}，${left ? `還能賣 ${left} 件` : "你手上的賣完了，再叫貨就能繼續賣"}。`;
+      right = html`<button class="${soft} pd-listed" type="button" @click=${() => nav.push("listing", { id: had.id })}>${icon("check")}已上架</button>`;
+    } else if (can.ok) {
+      // 上過架、現在「先不賣」的：點上架是把那一筆重新打開，所以先給那一筆的售價（它自己的公式或改過的價），點之前和點之後才會一樣
+      const est = had ? priceOfListing(had) : preview(item);
+      text = `你叫了 ${can.qty} 件。${had?.priceOverride ? "照你之前訂的售價賣" : "照你的公式賣"} ${nt(est.price)}，一件賺 ${nt(est.profit)}。`;
+      right = html`<button class=${soft} type="button" @click=${listIt}>${icon("store")}上架</button>`;
+    } else if (can.code === "unpaid") {
+      text = `你叫了 ${can.qty} 件，${can.why}。`;
+      right = html`<button class=${soft} type="button" @click=${() => nav.push("order", { id: can.orderId })}>看訂單</button>`;
+    } else text = can.code === "order" ? `先叫貨，付款確認後就能上架。照你的公式可以賣 ${nt(preview(item).price)}。` : `${can.why}。`;
     sellHost.replaceChildren(html`<div class="card card-pad row g4">
       <div class="col g1 grow"><span class="t-name t-strong">上架到我的商城</span><span class="t-caption t-2">${text}</span></div>
       ${right}
     </div>`);
-    if (justListed) glint(sellHost.querySelector(".pd-listed"));
+    if (justListed) bump(sellHost.querySelector(".pd-listed"));
   }
   function listIt() {
     try {

@@ -5,7 +5,7 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { countUp, glint } from "../core/motion.js";
+import { countUp } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { applyFormula, formulaText } from "../data/formula.js";
 import { seller, getFormula, platformsOn, setSourceFormula } from "../data/seller.js";
@@ -113,13 +113,13 @@ export default function Formulas() {
     costSeg.style.setProperty("--i", COSTS.indexOf(sample));
     costSeg.querySelectorAll("button").forEach((b, i) => { b.classList.toggle("is-on", COSTS[i] === sample); b.setAttribute("aria-pressed", String(COSTS[i] === sample)); });
   }
-  function repaint() { paintEq(); paintCards(); paintTable(true); glint(tableHost.firstElementChild); }
+  function repaint() { paintEq(); paintCards(); paintTable(true); }
 
   const body = html`
     <header class="section sl-fhead fx-stagger">
       <span class="t-over">你的訂價規則</span>
-      <h2 class="t-h1"><span class="nowrap">售價＝<span class="t-grad">貨源的公式</span></span> <span class="nowrap">＋平台手續費</span></h2>
-      <div class="card-glass glass glass-float sl-eq">
+      <h2 class="t-h1"><span class="nowrap">售價＝<span class="t-action">貨源的公式</span></span> <span class="nowrap">＋平台手續費</span></h2>
+      <div class="card sl-eq">
         <div class="col g4" ref=${(x) => { eqHost = x; }}></div>
         <div class="col g2"><span class="t-micro t-2">換一個進貨價試算，下面的數字會一起變</span>${costSeg}</div>
       </div>

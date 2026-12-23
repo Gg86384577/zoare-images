@@ -5,7 +5,7 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { countUp, bump, shake, glint } from "../core/motion.js";
+import { countUp, bump, shake } from "../core/motion.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { MODES, ROUNDS, applyFormula, formulaText } from "../data/formula.js";
 import { seller, costOf, saveFormula, removeFormula } from "../data/seller.js";
@@ -50,10 +50,9 @@ export default function Formula({ params }) {
     mount(liveHost, html`
       <img class="thumb thumb-sm ${mid.photo ? "is-photo" : ""}" src=${mid.img} alt="">
       <span class="col grow">
-        <span class="t-micro t-2 clamp-1">${formulaText(f)}</span>
+        <span class="row between g2"><span class="t-micro t-2 clamp-1">${formulaText(f)}</span>${ProfitChip(r, { withPct: false })}</span>
         <span class="row g2 t-caption num nowrap"><span>進貨價 ${nt(r.cost)}</span>${icon("arrow-r", "ic-xs")}<b class="t-price" ref=${(x) => { priceEl = x; }}>${nt(r.price)}</b></span>
-      </span>
-      ${ProfitChip(r, { withPct: false })}`);
+      </span>`);
     const before = shown.get("live");
     if (animate && before != null && before !== r.price) countUp(priceEl, r.price, { from: before, ms: 320, fmt: nt });
     shown.set("live", r.price);
@@ -182,8 +181,8 @@ export default function Formula({ params }) {
   const onlyOne = seller.get().formulas.length <= 1;
 
   const body = html`
-    <div class="sticky-bar sl-strip-wrap fx-drop">
-      <div class="glass glass-strong glass-float sl-live" aria-live="polite" ref=${(x) => { liveHost = x; }}></div>
+    <div class="sl-livebar">
+      <div class="card sl-live" aria-live="polite" ref=${(x) => { liveHost = x; }}></div>
     </div>
 
     <div class="section fx-rise">
@@ -232,6 +231,5 @@ export default function Formula({ params }) {
 
   const el = Screen({ title: isNew ? "新增公式" : "編輯公式", back: true, onBack: () => { draft = null; nav.pop(); }, className: "sl sl-formula", body, cta });
   paintLive(false); paintModes(); paintValue(); paintRound(); paintPreview(false); paintSum();
-  el.onShow = () => glint(liveHost);
   return el;
 }

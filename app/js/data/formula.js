@@ -42,6 +42,7 @@ export const DEFAULT_SOURCES = [
 /** 這個商品算哪一種貨源 */
 export function sourceOf(item) {
   if (!item) return "jp-now";
+  if (item.own) return "own";                      // 小賣家自己的商品：售價他自己填，不走貨源對照表
   if (item.line === "women") return "women";
   if (item.line === "daigou") return "daigou";
   if (item.origin === "kr") return "kr";

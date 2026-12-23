@@ -1,129 +1,175 @@
-// 預覽商城：你的客人看到的樣子。
-// 店名、介紹、LINE ID、商品、售價、出貨國、到貨時間都是真的；
-// 「+1」會用一位示範客人（虛構的名字）記一筆喊單，方便你把整個流程試一遍。
+// 客人看到的店：照裝潢頁調好的樣子畫出來，每顆按鈕都能真的按按看。
+// 深色的框（上面的標題列、下面兩顆按鈕）是給賣家自己用的工具，框裡面才是客人看到的畫面。
+// 下單會用一位示範客人（虛構的名字）記一筆喊單，方便把整個流程試一遍；分享、檢舉都是示範，畫面上會寫清楚。
 
-import { html, mount } from "../core/dom.js";
+import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { bump, glint } from "../core/motion.js";
-import { openSheet } from "../core/sheet.js";
-import { badgeOf } from "../data/rules.js";
-import { arriveText, groupNotice } from "../data/copy.js";
-import { seller, listingsView, updateStore, addPlusOnes, removePlusOne } from "../data/seller.js";
-import { toneOf } from "../shop/parts.js";
-import { ready, Loading, copyText, undoToast } from "./kit.js";
+import { bump, shake } from "../core/motion.js";
+import { openSheet, toast } from "../core/sheet.js";
+import { applyVars } from "../data/palette.js";
+import { colorOf } from "../data/prefs.js";
+import { arriveText, badgeFor, groupNotice, notesOf, shareText, specOf } from "../data/copy.js";
+import { seller, updateStore, addPlusOnes, removePlusOne, choicesOf, stockOf } from "../data/seller.js";
+import { Face, Photo, Price, lookClass, paintLook, shopNow } from "./face.js";
+import { wordOf } from "./looks.js";
+import { ready, Loading, Seg, copyText, lightOnly, undoToast } from "./kit.js";
 
 const DEMO = ["小晴", "阿凱", "Momo", "雯雯", "大雄"];        // 示範客人（虛構）
+const URL = "https://my-shop.example";                        // 示範網址：.example 是保留給範例用的，不會真的連到誰
 let demoAt = 0;
 
-/** 「檢舉這家店」的說明（預覽時不會真的送出） */
+/** 從店裡打開的面板也穿上這家店的衣服：顏色、形狀、字都一樣 */
+function dress(sheet, look) {
+  sheet.el.classList.add("store-sheet", ...lookClass(look).split(" "));
+  paintLook(sheet.el, look);
+  return sheet;
+}
+
+/** 檢舉、封鎖：客人在每家店的最下面都找得到 */
 function openReport(name) {
+  let why = "";
+  const REASONS = ["假貨或仿冒品", "跟圖片、說明不一樣", "收了錢沒有出貨", "騷擾或不當的內容", "其他"];
+  const fake = (text) => { s.close(); toast(text, { icon: "eye", ms: 3200 }); };
   const s = openSheet({
-    title: "檢舉這家店",
+    title: `檢舉「${name}」`,
     body: html`
-      <p class="t-body">客人在「${name}」看到假貨、不實的說明或被騷擾，可以從這裡檢舉。</p>
-      <ul class="card-flat sl-setrows">
-        <li class="row g3">${icon("flag", "ic-sm")}<span class="t-caption">檢舉會送到 ZOARÉ，24 小時內處理。</span></li>
-        <li class="row g3">${icon("trash", "ic-sm")}<span class="t-caption">確認違規的商品會下架，嚴重的會停用商城。</span></li>
-        <li class="row g3">${icon("shield", "ic-sm")}<span class="t-caption">客人也可以封鎖這家店，之後就不會再看到。</span></li>
-      </ul>
-      <div class="notice">${icon("info")}<span>這裡是預覽，不會真的送出檢舉。</span></div>`,
-    foot: html`<button class="btn btn-soft" type="button" @click=${() => s.close()}>知道了</button>`,
+      <p class="t-body">發生什麼事？選一個原因，我們會看過並處理，不會告訴店家是誰檢舉的。</p>
+      <div class="choices" role="radiogroup" aria-label="檢舉原因">${REASONS.map((r) => html`<button class="choice" type="button" role="radio" aria-checked="false" @click=${(e) => {
+        why = r;
+        lightOnly(e.currentTarget, "aria-checked");
+      }}><span class="t-name t-strong">${r}</span></button>`)}</div>
+      <button class="btn btn-plain" type="button" @click=${() => fake("這是預覽，沒有真的封鎖")}>${icon("lock")}封鎖這家店，以後都不要看到</button>
+      <div class="notice">${icon("eye")}<span>你正在預覽，按了不會真的送出。</span></div>`,
+    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>取消</button>
+      <button class="btn btn-primary" type="button" @click=${(e) => { if (!why) { shake(e.currentTarget); toast("先選一個原因", { icon: "flag" }); return; } fake("這是預覽，沒有真的送出檢舉"); }}>送出檢舉</button>`,
   });
 }
 
+/** 分享：介紹整家店，或貼一則開團公告。文字都排好了，複製就能貼 */
+export function openShare(shop) {
+  const { store, look, views, deadlineText } = shop, open = views.filter((v) => v.room.left !== 0);
+  const TEXT = {
+    shop: () => shareText({ store, count: open.length, deadlineText, word: look.word, url: URL }),
+    round: () => groupNotice(open.map((v) => ({ item: v.item, price: v.price, deadlineText })), store),
+  };
+  let which = "shop", box, note;
+  const paint = () => {
+    box.textContent = TEXT[which]();
+    note.textContent = which === "shop" ? "這段文字裡的網址是示範，還不能打開。正式版才會給你自己的網址。" : "把還有貨的商品列成一則，貼到群組就能開團。";
+  };
+  openSheet({
+    title: "分享給客人", className: "sl-share",
+    body: html`
+      ${Seg([{ id: "shop", name: "介紹我的商城" }, { id: "round", name: "開團公告" }], which, (id) => { which = id; paint(); }, "要分享什麼")}
+      <pre class="sl-copy" ref=${(x) => { box = x; }}></pre>
+      <div class="notice">${icon("info")}<span ref=${(x) => { note = x; }}></span></div>`,
+    foot: html`${typeof navigator.share === "function" ? html`<button class="btn btn-ghost" type="button" @click=${() => navigator.share({ text: TEXT[which]() }).catch(() => {})}>${icon("share")}傳到別的 app</button>` : null}
+      <button class="btn btn-primary" type="button" @click=${() => copyText(TEXT[which](), { box, done: "複製好了，貼上就能傳" })}>${icon("copy")}複製文字</button>`,
+  });
+  paint();
+}
+
 export default function Storefront() {
-  if (!ready()) return Loading("預覽商城");
-  const S = seller.get();
-  const store = S.store;
+  if (!ready()) return Loading("客人看到的樣子");
+  const shop = shopNow(), { store, look, views } = shop, word = wordOf(look.word);
   if (!store.name) {
-    return Screen({ title: "預覽商城", back: true, className: "sl", body: html`<div class="section"><div class="empty">${icon("store")}<p class="t-title">還沒開店</p><p class="t-caption">先幫商城取個名字，這裡才有東西可以預覽。</p>
+    return Screen({ title: "客人看到的樣子", back: true, className: "sl", body: html`<div class="section"><div class="empty">${icon("store")}<p class="t-title">還沒開店</p><p class="t-caption">先幫商城取個名字，這裡才有東西可以看。</p>
       <button class="btn btn-soft" type="button" @click=${() => nav.tab("mall")}>去開店</button></div></div>` });
   }
-  const views = listingsView({ onlyOn: true });
-  const pickups = S.pickups.filter((p) => p.on);
 
-  /* ---------- 一個商品（客人看到的卡片） ---------- */
-  const Card = (v) => {
-    const b = badgeOf(v.item);
-    let n = v.plus, countEl, card;
-    const paintCount = () => { countEl.hidden = !n; countEl.textContent = `已喊 ${n} 個`; };
-    const plus = (btn) => {
-      const who = DEMO[demoAt++ % DEMO.length];
-      addPlusOnes([{ who, listingId: v.listing.id, qty: 1 }]);
-      const id = seller.get().plusOnes.at(-1)?.id;
-      n += 1; paintCount(); bump(countEl); bump(btn); glint(card);
-      card.append(html`<span class="sl-plus1 num" aria-hidden="true" @animationend=${(e) => e.currentTarget.remove()}>+1</span>`);
-      undoToast(`示範客人「${who}」喊了 +1`, () => { removePlusOne(id); n -= 1; paintCount(); }, { icon: "plus" });
-    };
-    card = html`<article class="pcard sl-sfc">
-      <span class="pcard-img tone-${toneOf(v.item)} ${v.item.photo ? "is-photo" : ""} ${v.item.line === "women" ? "is-tall" : ""}">
-        <img src=${v.item.img} alt="" loading="lazy" decoding="async">
-        <span class="badge badge-${b.kind}">${b.text}</span>
-        <span class="badge badge-action sl-sfc-n num" hidden ref=${(x) => { countEl = x; }}></span>
-      </span>
-      <div class="pcard-body">
-        <h3 class="pcard-name clamp-2">${v.item.name}</h3>
-        <b class="pcard-price">${nt(v.price)}</b>
-        <span class="pcard-meta sl-sfc-meta">${arriveText(v.item)}</span>
-        <button class="btn btn-soft btn-block sl-sfc-btn" type="button" disabled=${!store.open} aria-label=${`${v.item.name} +1 喊單`} @click=${(e) => plus(e.currentTarget)}>${store.open ? html`${icon("plus")}<span class="num">+1 喊單</span>` : "休息中"}</button>
-      </div>
-    </article>`;
-    paintCount();
-    return card;
+  /* ---------- 下單、私訊、問補貨 ---------- */
+  let face;
+  const record = (v, { qty = 1, pick = "", card } = {}) => {
+    const who = DEMO[demoAt++ % DEMO.length];
+    addPlusOnes([{ who, listingId: v.listing.id, qty, ...(pick ? { pick } : {}) }]);
+    const id = seller.get().plusOnes.at(-1)?.id;
+    face.sync();
+    if (card) card.append(html`<span class="sl-plus-fly" aria-hidden="true" @animationend=${(e) => e.currentTarget.remove()}>+${qty}</span>`);
+    undoToast(`示範客人「${who}」${look.word === "plus" ? "喊了" : "買了"} ${qty} 件`, () => { removePlusOne(id); face.sync(); }, { icon: "check" });
   };
+  /** 要傳給店家的一段話：複製起來，到 LINE 貼上 */
+  const openMessage = (title, text) => {
+    let box;
+    const s = dress(openSheet({
+      title,
+      body: html`<p class="t-body">複製下面這段話，到 LINE 貼給店家。</p>
+        <pre class="sl-copy" ref=${(x) => { box = x; }}>${text}</pre>
+        ${store.lineId ? html`<div class="store-line"><span class="store-line-id"><small>LINE ID</small><b>${store.lineId}</b></span><button class="store-line-copy" type="button" aria-label=${`複製 LINE ID：${store.lineId}`} @click=${() => copyText(store.lineId, { done: "LINE ID 複製好了" })}>${icon("copy")}<span>複製</span></button></div>`
+          : html`<div class="notice notice-need">${icon("alert")}<span>你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。</span></div>`}`,
+      foot: html`<button class="store-buy" type="button" @click=${() => { copyText(text, { box, done: "訊息複製好了" }); }}>${icon("copy")}<span>複製訊息</span></button>`,
+    }), look);
+    return s;
+  };
+  const ask = (v) => openMessage("問什麼時候補貨", `你好，想問「${v.item.name}」還會補貨嗎？\n會的話幫我留 1 件，謝謝！`);
 
-  /* ---------- 上面那條：這是預覽 ---------- */
-  const bar = store.open
-    ? html`<div class="glass glass-strong glass-float sl-pvbar">
-        <span class="mono mono-sm is-on">${icon("eye", "ic-sm")}</span>
-        <span class="col grow"><span class="t-name t-strong">這是預覽</span><span class="t-micro t-2">下面是你的客人看到的樣子。按 +1 會用示範客人記一筆。</span></span>
-      </div>`
-    : html`<div class="glass glass-strong glass-float sl-pvbar">
-        <span class="mono mono-sm tone-4">${icon("pause", "ic-sm")}</span>
-        <span class="col grow"><span class="t-name t-strong">你現在關店中</span><span class="t-micro t-2">客人看到的是「休息中」，不能喊單。</span></span>
-        <button class="btn btn-soft" type="button" @click=${() => { updateStore({ open: true }); nav.refresh(); }}>開店</button>
-      </div>`;
+  /* ---------- 商品面板 ---------- */
+  function openItem(v) {
+    const { item } = v, badge = badgeFor(item), room = stockOf(item), out = room.left === 0, max = room.left ?? 99;
+    const kinds = out ? [] : choicesOf(item), picked = kinds.map((k) => (k.options.length === 1 ? k.options[0] : ""));
+    let qty = 1, numEl, sumEl, minus, plus;
+    const rows = [];
+    const paint = () => { numEl.textContent = String(qty); minus.disabled = qty <= 1; plus.disabled = qty >= max; sumEl.textContent = `${word.id === "plus" ? "喊單" : word.name}・${qty} 件 ${nt(v.price * qty)}`; };
+    const step = (d) => { qty = Math.min(max, Math.max(1, qty + d)); paint(); bump(numEl); };
+    const go = () => {
+      const miss = kinds.findIndex((_, i) => !picked[i]);
+      if (miss >= 0) { rows[miss].classList.add("is-miss"); shake(rows[miss]); toast(`先選${kinds[miss].label}`, { icon: "tag" }); return; }
+      const pick = picked.filter(Boolean).join("・");
+      s.close();
+      if (word.id === "dm") openMessage("私訊下單", [`你好，我想買「${store.name}」的：`, "", `📌 ${item.name}`, ...(pick ? [`📌 ${pick}`] : []), `📌 ${qty} 件，共 ${nt(v.price * qty)}`, "", "請告訴我怎麼付款，謝謝！"].join("\n"));
+      else record(v, { qty, pick });
+    };
+    const notes = notesOf(item), spec = specOf(item);
+    const s = dress(openSheet({
+      title: "商品介紹",
+      body: html`<div class="store-detail">
+          ${Photo(item, { few: out ? "已完售" : "", eager: true })}
+          <h3 class="store-detail-name">${item.name}</h3>
+          ${Price(v.price)}
+          <ul class="store-facts">
+            <li>${icon("truck")}<span>${badge.text}・${arriveText(item)}</span></li>
+            ${notes.map((x) => html`<li>${icon("check")}<span>${x}</span></li>`)}
+            ${spec ? html`<li>${icon("scale")}<span>規格：${spec}</span></li>` : null}
+            ${out ? null : room.left === null ? null : html`<li>${icon("box")}<span>${room.left <= 5 ? `剩 ${room.left} 件` : "還有貨"}${room.promised ? `，已經有人${word.id === "plus" ? "喊" : "訂"}了 ${room.promised} 件` : ""}</span></li>`}
+          </ul>
+        </div>
+        ${kinds.map((k, i) => { const r = html`<div class="store-choice"><span>${k.label}</span><div role="radiogroup" aria-label=${k.label}>${k.options.map((o) => html`<button class="store-cat ${picked[i] === o ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(picked[i] === o)} @click=${(e) => {
+          picked[i] = o; r.classList.remove("is-miss");
+          lightOnly(e.currentTarget, "aria-checked");
+        }}>${o}</button>`)}</div></div>`; rows.push(r); return r; })}
+        ${out || !store.open ? null : html`<div class="store-qty"><span>要幾件</span><span class="stepper" role="group" aria-label="件數"><button type="button" aria-label="減少一件" ref=${(x) => { minus = x; }} @click=${() => step(-1)}>${icon("minus")}</button><output aria-live="polite" ref=${(x) => { numEl = x; }}></output><button type="button" class="is-plus" aria-label="增加一件" ref=${(x) => { plus = x; }} @click=${() => step(1)}>${icon("plus")}</button></span></div>`}`,
+      foot: out ? html`<button class="store-buy is-ask" type="button" @click=${() => { s.close(); ask(v); }}>${icon("chat")}<span>問什麼時候補貨</span></button>`
+        : store.open ? html`<button class="store-buy" type="button" @click=${go}><span ref=${(x) => { sumEl = x; }}></span></button>` : html`<button class="store-buy" type="button" disabled>休息中，開店再來</button>`,
+    }), look);
+    if (sumEl) paint();
+  }
 
   /* ---------- 店面 ---------- */
-  const shop = html`<div class="card sl-sf fs3-kpi fs3-flat">
-    <span class="sl-awning" aria-hidden="true"></span>
-    <header class="sl-sf-head">
-      <div class="row g4">
-        <span class="mono mono-lg is-on" aria-hidden="true">${[...store.name][0]}</span>
-        <div class="col grow g1"><h2 class="t-h1 clamp-2">${store.name}</h2>
-          <span class="row g2 wrap">${store.open ? html`<span class="badge badge-now"><i class="dot dot-ok"></i>營業中</span>` : html`<span class="badge badge-mute">${icon("pause")}休息中</span>`}<span class="t-micro t-2 num">${views.length} 款商品</span></span></div>
-      </div>
-      ${store.intro ? html`<p class="t-body">${store.intro}</p>` : html`<button class="sl-sf-add" type="button" @click=${() => nav.push("mallset")}>${icon("plus")}加一句商城介紹（客人現在看不到介紹）</button>`}
-      ${store.lineId
-        ? html`<div class="card-flat sl-sf-line"><span class="col grow"><span class="t-micro t-2">LINE ID</span><b class="t-title sl-sf-id">${store.lineId}</b></span>
-            <button class="btn btn-soft" type="button" @click=${() => copyText(store.lineId, { done: "LINE ID 複製好了" })}>${icon("copy")}複製</button></div>`
-        : html`<button class="sl-sf-add" type="button" @click=${() => nav.push("mallset")}>${icon("plus")}填上 LINE ID（客人才找得到你）</button>`}
-      <dl class="sl-sf-info">
-        <div class="kv t-caption"><dt class="t-2">結單</dt><dd>${S.deadlineText || "還沒訂結單日"}</dd></div>
-        <div class="kv t-caption"><dt class="t-2">取貨</dt><dd>${pickups.length ? pickups.map((p) => `${p.name} ${p.fee ? nt(p.fee) : "免運費"}`).join("、") : "還沒設定取貨方式"}</dd></div>
-      </dl>
-    </header>
-    ${views.length ? html`<div class="pgrid sl-sf-grid fx-stagger">${views.map(Card)}</div>` : html`<div class="empty">${icon("box")}<p class="t-title">${S.listings.length ? "現在沒有在賣的商品" : "還沒有上架商品"}</p><p class="t-caption">${S.listings.length ? "你上架的商品都先關掉了，客人現在看到的是空的。" : "客人現在看到的是空的。到商品庫點一下就上架。"}</p>
-      <button class="btn btn-soft" type="button" @click=${() => (S.listings.length ? nav.tab("mall") : nav.push("library"))}>${icon(S.listings.length ? "store" : "plus")}${S.listings.length ? "回商城打開商品" : "去商品庫上架"}</button></div>`}
-    <footer class="sl-sf-foot">
-      <p class="t-micro t-2">商品都不是台灣現貨，到貨時間看各商品的說明。</p>
-      <button class="btn btn-plain" type="button" @click=${() => openReport(store.name)}>${icon("flag")}檢舉這家店</button>
-    </footer>
-  </div>`;
+  face = Face(shop, { live: {
+    open: openItem,
+    // 有顏色、尺寸要選，或是要私訊的，先打開商品面板；其他的點一下就記一件
+    buy: (v, btn, card) => { if (word.id === "dm" || choicesOf(v.item).length) openItem(v); else { bump(btn); record(v, { card }); } },
+    ask,
+    copyLine: () => copyText(store.lineId, { done: "LINE ID 複製好了" }),
+    report: () => openReport(store.name),
+  } });
 
-  const body = html`
-    <div class="sticky-bar sl-strip-wrap fx-drop">${bar}</div>
-    <div class="section fx-rise" style="--i:1">${shop}</div>`;
+  /* ---------- 深色的框：說明現在是預覽，還有什麼要補 ---------- */
+  const strip = !store.open ? ["你現在關店中", "客人看到「休息中」，不能下單。", "開店", () => { updateStore({ open: true }); toast("開店了，客人可以下單", { icon: "store" }); nav.refresh(); }]
+    : !seller.get().listings.length ? ["還沒有商品", "客人看到的是空的，先放幾款上去。", "去上架", () => nav.push("library")]
+      : !views.length ? ["現在沒有在賣的商品", "上架的都暫停或關掉了。", "去打開", () => nav.tab("mall")]
+        : !store.lineId ? ["還沒填 LINE ID", "客人找不到你，填一下比較好。", "去填", () => nav.push("decorate", { tab: "text" })]
+          : ["都能按按看", "下單會記成示範客人，可以復原。"];
+  const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip[0]}</b>　${strip[1]}</span>${strip[2] ? html`<button class="btn btn-soft" type="button" @click=${strip[3]}>${strip[2]}</button>` : null}</div>${face}`;
 
-  const notice = () => groupNotice(views.map((v) => ({ item: v.item, price: v.price, deadlineText: S.deadlineText })), store);
-  const cta = views.length ? html`
-    <div class="cta-sum"><span class="t-micro t-2">貼到群組就能開團</span><span class="t-caption t-strong num">${views.length} 款・${S.deadlineText ? `結單 ${S.deadlineText}` : "還沒訂結單日"}</span></div>
-    <button class="btn btn-primary btn-lg" type="button" @click=${(e) => { copyText(notice(), { done: "開團公告複製好了，貼到群組就能開團" }); glint(e.currentTarget); }}>${icon("copy")}複製開團公告</button>` : null;
-
-  return Screen({
-    title: "預覽商城", back: true, className: "sl sl-store", body, cta,
-    right: html`<button class="icon-btn" type="button" aria-label="商城設定" @click=${() => nav.push("mallset")}>${icon("sliders")}</button>`,
+  const el = Screen({
+    title: "預覽", back: true, className: "sl sl-preview theme-dark", body,
+    cta: html`<button class="btn btn-ghost btn-lg" type="button" @click=${() => nav.push("decorate")}>${icon("edit")}改裝潢</button>
+      <button class="btn btn-primary btn-lg" type="button" @click=${() => openShare(shop)}>${icon("share")}分享給客人</button>`,
   });
+  el.querySelector(".nav-title").replaceChildren(icon("eye"), "預覽：客人看到的樣子");
+  applyVars(el, colorOf("shop"), "dark");        // 框是深色的，按鈕的顏色也要用深底的那一套
+  face.classList.add("fx-rise");
+  return el;
 }

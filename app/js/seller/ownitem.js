@@ -1,6 +1,171 @@
-// 我自己的商品（製作中）
-import { html } from "../core/dom.js";
-import { Screen } from "../core/app.js";
-export default function OwnItemScreen() {
-  return Screen({ title: "我自己的商品", back: true, body: html`<p class="section t-body t-2">這一頁還在做。</p>` });
+// 我自己的商品：加一個、改一個、刪掉（可以復原）。
+// 照片從手機選，沒有照片就用一張畫好的小卡；進貨價只有自己看得到，填了才算得出賺多少，也能請公式幫忙算售價。
+// 存好馬上上架，跟批發商品一起出現在商城、喊單、文案裡，但永遠不會算進要向 ZOARÉ 叫的貨。
+
+import { html, mount } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { nt } from "../core/format.js";
+import { Screen, nav } from "../core/app.js";
+import { bump, shake } from "../core/motion.js";
+import { confirmSheet, toast } from "../core/sheet.js";
+import { applyFormula } from "../data/formula.js";
+import { WHERE, arriveText, badgeFor, copyIsClean } from "../data/copy.js";
+import { LIMIT, seller, getFormula, getOwn, newOwnId, listOne, listingOf, picOf, dropPic, saveOwn, savePic, removeOwn, restoreOwn } from "../data/seller.js";
+import { Loading, ProfitChip, Seg, lightOnly, pickFormula, ready, reveal, undoToast } from "./kit.js";
+import { pickPhoto } from "./photo.js";
+import { OWN_CATS, tileOf } from "./tile.js";
+
+const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[0], colors: [], sizes: [] };
+const SHIP = { now: ["1 天內", "3 天內", "一週內"], pre: ["約 2 週後", "約 3 週後", "約 1 個月後"] };
+const digits = (s) => String(s).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+
+export default function OwnItemScreen({ params }) {
+  if (!ready()) return Loading("我自己的商品");
+  const had = params.id ? getOwn(params.id) : null;
+  if (params.id && !had) {
+    return Screen({ title: "我自己的商品", back: true, className: "sl", body: html`<div class="section"><div class="empty">${icon("box")}<p class="t-title">這個商品已經刪掉了</p>
+      <button class="btn btn-soft" type="button" @click=${() => nav.replace("library", { zone: "own" })}>看我自己的商品</button></div></div>` });
+  }
+  const d = had ? { ...had, price: String(had.price), cost: had.cost ? String(had.cost) : "" } : { ...BLANK, id: newOwnId() };
+  let pic = had ? picOf(had.id) : "", saved = false;
+  const first = JSON.stringify([d, pic]), dirty = () => !saved && JSON.stringify([d, pic]) !== first;
+  let photoEl, photoBtns, profitEl, askEl, shipEl, shipInput, shipChips, stockHost, descNote, countEl;
+  const fields = {};
+
+  /* ---------- 照片 ---------- */
+  const paintPhoto = () => {
+    mount(photoEl, html`<img src=${pic || tileOf(d)} alt="">`);
+    mount(photoBtns, html`<button class="btn btn-soft" type="button" @click=${(e) => {
+      const b = e.currentTarget;
+      pickPhoto("item", { busy: (on) => { b.disabled = on; photoEl.classList.toggle("is-busy", on); }, done: (url) => { pic = url; paintPhoto(); bump(photoEl); }, fail: (why) => toast(why, { icon: "alert", ms: 3600 }) });
+    }}>${icon("camera")}${pic ? "換一張" : "選照片"}</button>
+      ${pic ? html`<button class="btn btn-plain" type="button" @click=${() => { const old = pic; pic = ""; paintPhoto(); undoToast("照片拿掉了", () => { pic = old; paintPhoto(); }, { icon: "trash" }); }}>不用照片</button>` : null}`);
+  };
+
+  /* ---------- 一格文字 ---------- */
+  const Text = (key, label, { hint = "", max, money = false, placeholder = "", onInput } = {}) => {
+    let hintEl;
+    const input = html`<input id=${`own-${key}`} class="input ${money ? "num" : ""}" value=${d[key]} maxlength=${max} placeholder=${placeholder} autocomplete="off" enterkeyhint="done" inputmode=${money ? "numeric" : null}
+      @input=${(e) => {
+        if (money) { const v = digits(e.currentTarget.value); if (v !== e.currentTarget.value) e.currentTarget.value = v; }
+        d[key] = e.currentTarget.value; box.classList.remove("is-error"); hintEl.textContent = hint; onInput?.();
+      }}>`;
+    const box = html`<div class="field"><label for=${`own-${key}`}>${label}</label>${money ? html`<div class="input-affix">${input}<span class="affix">元</span></div>` : input}<p class="field-hint" ref=${(x) => { hintEl = x; }}>${hint}</p></div>`;
+    fields[key] = { input, fail: (text) => { box.classList.add("is-error"); hintEl.textContent = text; reveal(box, { center: true }); shake(box); input.focus({ preventScroll: true }); } };
+    return box;
+  };
+
+  /* ---------- 賺多少：有填進貨價才算 ---------- */
+  const paintProfit = (jump) => {
+    const price = Number(d.price), cost = Number(d.cost);
+    mount(profitEl, cost && price ? ProfitChip({ profit: price - cost, margin: (price - cost) / price, warn: price <= cost }) : html`<span class="t-caption t-2">${cost ? "填了售價就算得出賺多少" : "填了進貨價，才算得出賺多少"}</span>`);
+    askEl.disabled = !cost;
+    if (jump) bump(profitEl);
+  };
+  const askFormula = () => pickFormula({ title: "用哪個公式算售價", note: "只是幫你算一個數字，之後還是可以自己改。", cost: Number(d.cost), onPick: (id) => {
+    d.price = String(applyFormula(getFormula(id), { cost: Number(d.cost) }).price);
+    fields.price.input.value = d.price; paintProfit(true); bump(fields.price.input);
+    toast(`售價填好了：${nt(Number(d.price))}`, { icon: "calc" });
+  } });
+
+  /* ---------- 什麼時候寄 ---------- */
+  const paintShip = () => {
+    const it = { own: true, stock: d.kind, origin: d.from, shipText: d.shipText.trim() };
+    shipEl.textContent = `客人會看到：${badgeFor(it).text}・${arriveText(it)}`;
+    mount(shipChips, SHIP[d.kind].map((t) => html`<button class="chip ${d.shipText === t ? "is-on" : ""}" type="button" aria-pressed=${String(d.shipText === t)} @click=${() => { d.shipText = t; shipInput.value = t; paintShip(); }}>${t}</button>`));
+  };
+
+  /* ---------- 庫存 ---------- */
+  const paintStock = () => {
+    const none = d.stock === null;
+    let out, minus;
+    const set = (n) => { d.stock = Math.min(LIMIT.qty, Math.max(0, n)); out.value = String(d.stock); minus.disabled = !d.stock; };
+    mount(stockHost, none ? null : html`<span class="stepper sl-count-step" role="group" aria-label="庫存"><button type="button" aria-label="少一件" ref=${(x) => { minus = x; }} @click=${() => { set(d.stock - 1); bump(out); }}>${icon("minus")}</button>
+      <input class="input num" type="text" inputmode="numeric" maxlength="4" aria-label="庫存幾件" value=${d.stock} ref=${(x) => { out = x; }} @input=${(e) => { const v = digits(e.currentTarget.value); d.stock = Number(v || 0); e.currentTarget.value = v; minus.disabled = !d.stock; }} @blur=${() => set(d.stock)}>
+      <button type="button" class="is-plus" aria-label="多一件" @click=${() => { set(d.stock + 1); bump(out); }}>${icon("plus")}</button></span>`);
+  };
+
+  /* ---------- 顏色、尺寸：打一個加一個，用頓號隔開可以一次加好幾個 ---------- */
+  const Words = (key, label, placeholder) => {
+    let host, input, hint;
+    const text = () => { hint.textContent = d[key].length >= LIMIT.ownKinds ? `最多 ${LIMIT.ownKinds} 個` : "沒有就不用填"; };
+    const paint = () => { mount(host, d[key].map((w) => html`<button class="chip is-soft" type="button" aria-label=${`拿掉「${w}」`} @click=${() => { d[key] = d[key].filter((x) => x !== w); paint(); }}>${w}${icon("x")}</button>`)); host.hidden = !d[key].length; text(); };
+    const add = () => {
+      const words = input.value.split(/[、,，/／;；\s]+/).map((w) => [...w.trim()].slice(0, LIMIT.ownKind).join("")).filter(Boolean);
+      if (!words.length) { shake(input); return; }
+      d[key] = [...new Set([...d[key], ...words])].slice(0, LIMIT.ownKinds);
+      input.value = ""; paint();
+    };
+    const el = html`<div class="field"><label for=${`own-${key}`}>${label}</label>
+      <div class="chips" role="group" aria-label=${`已經加的${label}`} ref=${(x) => { host = x; }}></div>
+      <div class="row g3"><input id=${`own-${key}`} class="input grow" placeholder=${placeholder} autocomplete="off" enterkeyhint="done" ref=${(x) => { input = x; }} @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } }} @blur=${() => { if (input.value.trim()) add(); }}>
+        <button class="btn btn-ghost" type="button" @mousedown=${(e) => e.preventDefault()} @click=${add}>加上</button></div>
+      <p class="field-hint" ref=${(x) => { hint = x; }}></p></div>`;
+    paint();
+    return el;
+  };
+
+  /* ---------- 介紹：客人看得到，寫到進貨價之類的字就提醒 ---------- */
+  const paintDesc = () => { countEl.textContent = `${[...d.desc].length}／${LIMIT.ownDesc}`; descNote.hidden = copyIsClean(`${d.name}\n${d.desc}`); };
+
+  /* ---------- 存、刪 ---------- */
+  function save() {
+    let own;
+    try { own = saveOwn({ ...d, cost: d.cost || 0 }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
+    const before = picOf(own.id), put = pic === before ? { ok: true } : pic ? savePic(own.id, pic) : (dropPic(own.id), { ok: true });
+    if (!listingOf(own.id)) listOne(own.id);
+    saved = true;
+    // 照片放不下：商品還是存好了，先用小卡，把原因講清楚
+    if (!put.ok) toast(`商品存好了，但照片沒存進去：${put.why}`, { icon: "alert", ms: 5200 });
+    else toast(had ? "改好了" : `「${own.name}」上架了`, { icon: "check" });
+    nav.pop();
+  }
+  async function remove() {
+    const n = seller.get().plusOnes.filter((p) => p.listingId === listingOf(had.id)?.id && p.state !== "cancelled").reduce((a, p) => a + p.qty, 0);
+    if (!(await confirmSheet({ title: `刪掉「${had.name}」？`, text: `會從你的商城拿掉${n ? `，這款的 ${n} 件喊單也會一起清掉` : ""}。只是暫時不賣，把上架關掉就好。`, yes: "刪掉", no: "先不要" }))) return;
+    const pack = removeOwn(had.id);
+    saved = true;
+    nav.pop();
+    undoToast("刪掉了", () => restoreOwn(pack), { icon: "trash" });
+  }
+  const leave = async () => { if (!dirty() || (await confirmSheet({ title: "還沒存，要離開嗎？", text: "剛剛填的不會留下來。", yes: "離開", no: "繼續填" }))) nav.pop(); };
+
+  const body = html`
+    <div class="section"><div class="sl-own-photo">
+      <span class="sl-own-pic" ref=${(x) => { photoEl = x; }}></span>
+      <div class="col g3 grow"><div class="row g2 wrap" ref=${(x) => { photoBtns = x; }}></div><p class="t-caption t-2">沒有照片也可以，先用這張小卡。照片只存在這台裝置。</p></div>
+    </div></div>
+    <div class="section"><div class="card card-pad col g5">
+      ${Text("name", "商品名稱", { max: LIMIT.ownName, placeholder: "例：手縫毛線小熊", hint: "客人會看到的名字", onInput: () => { if (!pic) paintPhoto(); paintDesc(); } })}
+      ${Text("price", "售價", { max: 5, money: true, placeholder: "0", hint: "新台幣", onInput: () => paintProfit() })}
+    </div></div>
+    <div class="section"><div class="section-head"><h2 class="t-heading">賺多少</h2><span class="t-caption t-2">只有你看得到</span></div>
+      <div class="card card-pad col g4">
+        ${Text("cost", "進貨價（可以不填）", { max: 5, money: true, placeholder: "0", hint: "材料費、別處進貨的價格都算", onInput: () => paintProfit() })}
+        <div class="row between g3"><span ref=${(x) => { profitEl = x; }}></span><button class="btn btn-soft" type="button" ref=${(x) => { askEl = x; }} @click=${askFormula}>${icon("calc")}用公式算售價</button></div>
+      </div></div>
+    <div class="section"><div class="section-head"><h2 class="t-heading">什麼時候寄</h2></div>
+      <div class="card card-pad col g4">
+        ${Seg([{ id: "now", name: "現貨" }, { id: "pre", name: "預購" }], d.kind, (id) => { d.kind = id; d.shipText = SHIP[id][1]; shipInput.value = d.shipText; paintShip(); }, "現貨還是預購")}
+        <div class="field"><span class="field-label" id="own-from">從哪裡寄</span><div class="chips" role="group" aria-labelledby="own-from">${Object.entries(WHERE).map(([id, name]) => html`<button class="chip ${d.from === id ? "is-on" : ""}" type="button" aria-pressed=${String(d.from === id)} @click=${(e) => { d.from = id; lightOnly(e.currentTarget); paintShip(); }}>${name}</button>`)}</div></div>
+        <div class="field"><label for="own-ship">多久會寄出</label><input id="own-ship" class="input" maxlength=${LIMIT.ownShip} autocomplete="off" enterkeyhint="done" value=${d.shipText} ref=${(x) => { shipInput = x; }} @input=${(e) => { d.shipText = e.currentTarget.value; paintShip(); }}>
+          <div class="chips" role="group" aria-label="常用的時間" ref=${(x) => { shipChips = x; }}></div><p class="t-caption t-2" aria-live="polite" ref=${(x) => { shipEl = x; }}></p></div>
+      </div></div>
+    <div class="section"><div class="section-head"><h2 class="t-heading">有幾件</h2></div>
+      <div class="card card-pad col g3"><div class="row between g3"><span class="col grow"><span class="t-name t-strong">不限量</span><span class="t-caption t-2">關掉就能填幾件，賣完會自動顯示「已完售」</span></span>
+        <label class="switch"><input type="checkbox" checked=${d.stock === null} aria-label="不限量" @change=${(e) => { d.stock = e.currentTarget.checked ? null : 1; paintStock(); }}><i></i></label></div><div ref=${(x) => { stockHost = x; }}></div></div></div>
+    <div class="section"><div class="section-head"><h2 class="t-heading">分類和介紹</h2></div>
+      <div class="card card-pad col g5">
+        <div class="field"><span class="field-label" id="own-cat">分類</span><div class="chips" role="group" aria-labelledby="own-cat">${OWN_CATS.map((c) => html`<button class="chip ${d.cat === c ? "is-on" : ""}" type="button" aria-pressed=${String(d.cat === c)} @click=${(e) => { d.cat = c; lightOnly(e.currentTarget); if (!pic) paintPhoto(); }}>${c}</button>`)}</div></div>
+        <div class="field"><label for="own-desc">介紹（可以不填）</label><textarea id="own-desc" class="textarea" rows="3" maxlength=${LIMIT.ownDesc} placeholder="一行寫一個重點，例：手工縫的，高約 12 公分" ref=${(x) => { x.value = d.desc; }} @input=${(e) => { d.desc = e.currentTarget.value; paintDesc(); }}></textarea>
+          <p class="field-hint row between g3"><span>前三行會放在商品頁和文案裡</span><span class="num" ref=${(x) => { countEl = x; }}></span></p>
+          <div class="notice notice-need" ref=${(x) => { descNote = x; }}>${icon("alert")}<span>裡面有「進貨價」「批發」這類的字，客人看得到，確定要寫嗎？</span></div></div>
+        ${Words("colors", "顏色", "例：奶茶、雪白")}
+        ${Words("sizes", "尺寸", "例：S、M、L")}
+      </div></div>
+    ${had ? html`<div class="section"><button class="btn btn-plain sl-danger" type="button" @click=${remove}>${icon("trash")}刪掉這個商品</button></div>` : null}`;
+
+  const el = Screen({ title: had ? "改商品" : "加我自己的商品", back: true, onBack: leave, className: "sl sl-ownitem", body, cta: html`<button class="btn btn-primary btn-lg" type="button" @click=${save}>${had ? "存起來" : "存好並上架"}</button>` });
+  paintPhoto(); paintProfit(); paintShip(); paintStock(); paintDesc();
+  return el;
 }

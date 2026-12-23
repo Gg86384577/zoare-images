@@ -1,5 +1,5 @@
-// 我的商城 — 共用的小零件：平台圓章、利潤標、白話算式、選公式面板、平台手續費面板、複製文字、可以復原的提示
-// 這一區的「進貨價／售價／賺」都是小賣家自己的數字（進貨價＝他向 ZOARÉ 買的價格）。
+// 我的商城 — 共用的小零件：平台圓章、商品徽章、分段切換、利潤標、白話算式、選公式面板、平台手續費面板、複製文字、可以復原的提示
+// 這一區的「進貨價／售價／賺」都是小賣家自己的數字（進貨價＝他向 ZOARÉ 買的價格，自己的商品就是他自己填的）。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -8,10 +8,9 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, reduced } from "../core/motion.js";
 import { catalogReady, loadCatalog, listItems } from "../data/catalog.js";
+import { badgeFor } from "../data/copy.js";
 import { applyFormula, formulaText, sourceOf } from "../data/formula.js";
-import { seller, costOf, canList, preview, getPlatform, setPlatform } from "../data/seller.js";
-import { Badge } from "../shop/parts.js";
-import { badgeOf } from "../data/rules.js";
+import { seller, costOf, readyItems, preview, getPlatform, setPlatform } from "../data/seller.js";
 
 /* ---------- 跟著資料重畫 ---------- */
 
@@ -61,6 +60,30 @@ export function reveal(target, { center = false } = {}) {
   sc.scrollTo({ top: Math.max(0, sc.scrollTop + move), behavior: reduced() ? "auto" : "smooth" });
 }
 
+/* ---------- 選一個 ---------- */
+
+/** 一排按鈕只亮被點的那一顆 */
+export function lightOnly(btn, attr = "aria-pressed") {
+  for (const b of btn.parentElement.querySelectorAll("button")) { const on = b === btn; b.classList.toggle("is-on", on); b.setAttribute(attr, String(on)); }
+}
+/** 分段切換：Seg([{ id, name, icon?, note? }], 現在的, onPick(id), 給旁白的名字)；回傳的元素上有 .setValue(id) */
+export function Seg(items, value, onPick, label, cls = "") {
+  const el = html`<div class="seg ${cls}" role="group" aria-label=${label} style=${`--n:${items.length}`}><span class="seg-thumb"></span>${items.map((x) => html`<button type="button" data-id=${x.id} @click=${() => { if (el.value !== x.id) { el.setValue(x.id); onPick(x.id); } }}>${x.icon ? icon(x.icon, "ic-sm") : null}<span>${x.name}</span>${x.note != null ? html`<small class="num">${x.note}</small>` : null}</button>`)}</div>`;
+  el.setValue = (id) => { el.value = id; const i = items.findIndex((x) => x.id === id); el.style.setProperty("--i", String(Math.max(0, i))); if (i >= 0) lightOnly(el.querySelectorAll("button")[i]); };
+  el.setValue(value);
+  return el;
+}
+
+/* ---------- 商品 ---------- */
+
+/** 賣家自己看的商品徽章：日本現貨、台灣現貨（只有自己的商品才會有）、日本預購… */
+export function ItemBadge(item) {
+  const b = badgeFor(item);
+  return html`<span class="badge badge-${b.kind}">${b.text}</span>`;
+}
+/** 小方圖：去背照留白、實拍照滿版 */
+export const Thumb = (item, cls = "") => html`<img class="thumb ${item.photo ? "is-photo" : ""} ${cls}" src=${item.img} alt="" loading="lazy" decoding="async">`;
+
 /* ---------- 平台、貨源 ---------- */
 
 // 平台的代表字與底色（顏色只用設計變數裡的五個淡色底）
@@ -83,14 +106,26 @@ export const feeText = (p) => (!p || (!p.feePct && !p.feeFix) ? "免手續費" :
 export const sourceName = (id) => seller.get().sources.find((s) => s.id === id)?.name || "";
 export const sourceNameOf = (item) => sourceName(sourceOf(item));
 
-/** ZOARÉ 一次要訂幾個的白話：「再 2 個湊滿 1 盒」「剛好 1 組」；女裝每款 2 件起；數量有限的會說還剩幾個、幾個訂不到 */
 export const boxWord = (item) => (item.boxed ? "盒" : "組");
-export function shortText(r) {
-  const n = r.box / r.unit, w = boxWord(r.item);
-  if (r.lack > 0) return `ZOARÉ 只剩 ${r.left} 個，有 ${r.lack} 個訂不到`;
-  if (r.min > 1) return r.short > 0 ? `再 ${r.short} 件湊滿 ${r.min} 件（每款 ${r.min} 件起）` : `夠 ${r.min} 件了，可以訂`;
-  if (r.unit <= 1) return "1 個就能訂，不用湊";
-  return r.short > 0 ? `再 ${r.short} 個湊滿 ${n} ${w}` : `剛好 ${n} ${w}`;
+
+/** 還能賣幾件的白話：「還能賣 4 件」「賣完了」「不限量」「多喊了 2 件」 */
+export function roomText(room) {
+  if (room.left === null) return "不限量";
+  return room.over ? `多喊了 ${room.over} 件` : room.left ? `還能賣 ${room.left} 件` : "賣完了";
+}
+/**
+ * 喊單和手上的貨比一比（rollup 的一列）。回傳 { tone, text, more }：
+ * 夠就說夠；不夠就說還要再叫幾件，ZOARÉ 有訂購單位的會說實際要訂幾件；自己的商品只說庫存差多少，不會要他向 ZOARÉ 叫
+ */
+export function needText(r) {
+  const { item, room } = r;
+  if (item.own) return room.over ? { tone: "need", text: `比庫存多 ${room.over} 件`, more: "補貨後到「我自己的商品」改庫存，或跟客人說一聲" } : { tone: "now", text: room.left === null ? "不限量" : `貨夠，還剩 ${room.left} 件` };
+  if (!r.more) return r.wait ? { tone: "pre", text: `${r.wait} 件等付款確認`, more: "已經下單了，付款確認後就夠，不用再叫" } : { tone: "now", text: "貨夠，不用再叫" };
+  const why = [];
+  if (r.wait) why.push(`另外 ${r.wait} 件已經下單，等付款確認`);
+  if (r.lack) why.push(r.box ? `ZOARÉ 只剩 ${r.left} 件，有 ${r.lack} 件叫不到` : "ZOARÉ 現在叫不到，跟客人說一聲");
+  if (r.short) why.push(r.min > 1 ? `一款 ${r.min} 件起，要訂 ${r.box} 件` : `一${boxWord(item)} ${r.unit} 個，要訂 ${r.box} 個（多的可以繼續賣）`);
+  return { tone: "hot", text: `還要再叫 ${r.more} 件`, more: why.join("；") };
 }
 
 /* ---------- 金額 ---------- */
@@ -104,8 +139,9 @@ export const ntNum = (n) => nt(n).slice(ntHead.length);
 /** 提醒的短版（放在小標籤裡）：「利潤只有 13%」「這樣賣會賠錢」 */
 export const shortWarn = (warn) => String(warn || "").split("，")[0];
 
-/** 賺多少的小標籤；利潤太低會變提醒色並加上驚嘆號（不只靠顏色） */
+/** 賺多少的小標籤；利潤太低會變提醒色並加上驚嘆號（不只靠顏色）；沒填進貨價就說沒填，不能寫成全賺 */
 export function ProfitChip(r, { withPct = true } = {}) {
+  if (r.noCost) return html`<span class="badge badge-mute sl-profit">沒填進貨價</span>`;
   const tone = r.profit <= 0 ? "hot" : r.warn ? "need" : "now";
   return html`<span class="badge badge-${tone} sl-profit">${r.warn ? icon("alert") : null}<span>${r.profit < 0 ? "賠" : "賺"} <span class="num">${nt(Math.abs(r.profit))}</span>${withPct && r.profit > 0 ? html`<span class="num">・${pct(r.margin)}</span>` : null}</span></span>`;
 }
@@ -128,11 +164,11 @@ export function StepsList(steps = []) {
 }
 
 /** 算完之後的總結：售價、平台收走、進貨價、你賺 */
-export function ResultBox(r, { platform } = {}) {
+export function ResultBox(r, { platform, own = false } = {}) {
   return html`<div class="sl-result">
     <div class="kv"><span class="t-name">售價${platform ? `（${platform.name}）` : ""}</span><span class="t-price">${nt(r.price)}</span></div>
     ${r.fee ? html`<div class="kv t-caption"><span class="t-2">${platform?.name || "平台"}收走的手續費</span><span class="num">− ${nt(r.fee)}</span></div>` : null}
-    <div class="kv t-caption"><span class="t-2">進貨價（你向 ZOARÉ 買的價格）</span><span class="num">− ${nt(r.cost)}</span></div>
+    ${r.noCost ? null : html`<div class="kv t-caption"><span class="t-2">進貨價${own ? "（你自己填的）" : "（你向 ZOARÉ 買的價格）"}</span><span class="num">− ${nt(r.cost)}</span></div>`}
     <hr class="hr">
     <div class="kv"><span class="t-name">你實際賺</span>${ProfitChip(r)}</div>
   </div>`;
@@ -149,14 +185,14 @@ export function openHow(item, { result, formula, platform, onChange } = {}) {
     title: "售價怎麼算的",
     body: html`
       <div class="row g4">
-        <img class="thumb ${item.photo ? "is-photo" : ""}" src=${item.img} alt="">
-        <div class="col g1 grow"><span class="t-name clamp-2">${item.name}</span><span class="row g2 wrap">${Badge(item)}${sourceNameOf(item) === badgeOf(item).text ? null : html`<span class="tag">${sourceNameOf(item)}</span>`}</span></div>
+        ${Thumb(item)}
+        <div class="col g1 grow"><span class="t-name clamp-2">${item.name}</span><span class="row g2 wrap">${ItemBadge(item)}${[badgeFor(item).text, ""].includes(sourceNameOf(item)) ? null : html`<span class="tag">${sourceNameOf(item)}</span>`}</span></div>
       </div>
-      ${f ? html`<div class="row between g3"><span class="t-caption t-2">${sourceNameOf(item)}用的公式</span><span class="badge badge-action">${icon("calc")}${f.name}・${formulaText(f)}</span></div>` : null}
+      ${item.own ? html`<p class="t-caption t-2">自己的商品，售價就是你填的數字。</p>` : f ? html`<div class="row between g3"><span class="t-caption t-2">${sourceNameOf(item)}用的公式</span><span class="badge badge-action">${icon("calc")}${f.name}・${formulaText(f)}</span></div>` : null}
       ${StepsList(r.steps)}
-      ${ResultBox(r, { platform })}
+      ${ResultBox(r, { platform, own: item.own })}
       ${r.warn ? html`<div class="notice ${r.profit <= 0 ? "notice-hot" : "notice-need"}">${icon("alert")}<span>${r.warn}</span></div>` : null}
-      ${item.retail ? html`<p class="t-caption t-2">ZOARÉ 建議售價 <b class="num">${nt(item.retail)}</b>，只是參考，價格由你決定。</p>` : null}`,
+      ${item.retail && !item.own ? html`<p class="t-caption t-2">ZOARÉ 建議售價 <b class="num">${nt(item.retail)}</b>，只是參考，價格由你決定。</p>` : null}`,
     foot: onChange ? html`<button class="btn btn-ghost" type="button" @click=${() => { s.close(); onChange(); }}>${icon("swap")}換公式</button>
       <button class="btn btn-soft" type="button" @click=${() => s.close()}>知道了</button>` : null,
   });
@@ -272,11 +308,25 @@ export function undoToast(text, onUndo, { icon: ic = "check", label = "復原" }
   return el;
 }
 
+/* ---------- 還沒有貨可以上架的時候 ---------- */
+
+/** 怎麼開始：還沒叫過貨的人，商城首頁和商品庫都放這一張；按鈕直接帶他去做 */
+export function StartGuide() {
+  const steps = [["叫貨", "到「首頁」挑想賣的商品，照平常下單"], ["等付款確認", "匯款後回報，對到帳訂單就會變成「已付款」"], ["點一下上架", "叫過的貨會出現在商品庫，售價照你的公式算"]];
+  return html`<section class="card card-pad col g5 sl-guide">
+    <div class="col g1"><h2 class="t-title">怎麼開始賣</h2><p class="t-caption t-2">向 ZOARÉ 叫過的貨，才能放進你的商城。</p></div>
+    <ol>${steps.map(([a, b], i) => html`<li><b class="num">${i + 1}</b><span class="col grow"><span class="t-name t-strong">${a}</span><span class="t-caption t-2">${b}</span></span></li>`)}</ol>
+    <div class="col g2"><button class="btn btn-soft btn-block" type="button" @click=${() => nav.tab("home")}>${icon("bag")}去叫貨</button>
+      <button class="btn btn-plain" type="button" @click=${() => nav.push("ownitem")}>先放我自己的商品${icon("chev-r")}</button></div>
+  </section>`;
+}
+
 /* ---------- 試算用的商品 ---------- */
 
-/** 挑三個真的商品來試算：便宜的、中間的、貴的 */
+/** 挑三個真的商品來試算：便宜的、中間的、貴的。叫過貨的先用自己的，還沒叫過就拿商品庫的來試 */
 export function sampleItems() {
-  const xs = listItems({ line: "jp", sort: "price-asc" }).filter((it) => !it.clr && canList(it).ok && costOf(it) > 0);
+  const mine = readyItems().filter((it) => costOf(it) > 0);
+  const xs = (mine.length >= 3 ? mine : listItems({ line: "jp" }).filter((it) => !it.clr && costOf(it) > 0)).sort((a, b) => costOf(a) - costOf(b));
   if (!xs.length) return [];
   const at = (k) => xs[Math.min(xs.length - 1, Math.floor(xs.length * k))];
   return [...new Set([at(0.12), at(0.5), at(0.92)])];
