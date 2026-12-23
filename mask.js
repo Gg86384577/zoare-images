@@ -33,10 +33,15 @@ export function imgSource(id) {
   const path = new TextDecoder().decode(xor(Uint8Array.from(id.match(/../g), (h) => parseInt(h, 16))));
   return /^[^?#\\]+$/.test(path) && !path.includes("..") ? RAW + path : "";
 }
+/** 少量叫貨那一組的代號是用原本的品名截的，遮掉廠商名之後長度會變：跟 app 自己組的不一樣時才另外給 */
+function smallPool(x) {
+  const id = x.su ? pubGroup(SG + String(x.n).slice(0, 24)) : "";
+  return id && id !== (SG + scrub(x.n).slice(0, 24)).trim() ? { sp: id } : {};
+}
 export function pubItem(x, base = "") {
   if (x.mem) return x;
   return { ...x, img: pubImg(x.img, base), k: pubKey(x.k), n: scrub(x.n), b: pubBrand(x.b), s: scrub(x.s), pk: scrub(x.pk), jan: "", m: pubGroup(x.m),
-    c: (x.c || []).filter((c) => scrub(c) === c), ...(x.alt ? { alt: pubKey(x.alt) } : {}), ...(x.gi && x.gi.length ? { gi: x.gi.map((u) => pubImg(u, base)) } : {}) };
+    c: (x.c || []).filter((c) => scrub(c) === c), ...smallPool(x), ...(x.alt ? { alt: pubKey(x.alt) } : {}), ...(x.gi && x.gi.length ? { gi: x.gi.map((u) => pubImg(u, base)) } : {}) };
 }
 // 客人送回來的代號（新代號或舊 key）都找得到原商品
 export function pubLookup(items) {

@@ -5,8 +5,11 @@ import { handleShop, shopOwnerCommand, sign, mergeOrders, specText } from "./sho
 import { handleAppApi, serveApp, appOrder, appDaigou, appCredit, ms, DESK_ONLY } from "./app-live.js";
 import { buildData } from "./admin.js";
 import { handleWomen } from "./women.js";
-import { pubKey, pubGroup } from "./mask.js";
+import { pubKey, pubGroup, pubItem } from "./mask.js";
+import { handleDaigou } from "./daigou.js";
+import worker from "./worker.js";
 import { filesOf } from "./app/tools/pack.mjs";
+import { readFileSync } from "node:fs";
 
 const UID = "U" + "c".repeat(32), OWNER = "U" + "d".repeat(32);
 // 測試用的商品：兩家日本廠商、一款韓國現貨、一款女裝兩個顏色
@@ -137,12 +140,23 @@ test("購物金：過期、失效的不給；等付款的標起來", () => {
 });
 
 test("兩個 app 的網址：客人的網址拿不到調度台的檔案；從這裡打開就是接上真的資料", async () => {
-  const env = { ASSETS: { fetch: async (r) => new Response(new URL(r.url).pathname, { headers: { "content-type": "text/html" } }) } }, get = (p) => serveApp(new Request("https://x" + p), env);
+  const env = { ASSETS: { fetch: async (r) => new Response(new URL(r.url).pathname, { headers: { "content-type": "text/html", etag: "\"src\"" } }) } }, get = (p) => serveApp(new Request("https://x" + p), env);
   assert.equal(await (await get("/app/?t=1")).text(), "/index.html"); assert.equal(await (await get("/desk/")).text(), "/desk.html"); assert.equal((await get("/app?t=1")).headers.get("location"), "https://x/app/?t=1");
-  assert.match(await (await get("/app/js/config.js")).text(), /LIVE = \{ base: "" \}/); assert.equal((await get("/desk/")).headers.get("x-robots-tag"), "noindex"); assert.equal((await get("/shop")), null);
+  assert.equal((await get("/desk/")).headers.get("x-robots-tag"), "noindex"); assert.equal((await get("/shop")), null);
   const shop = new Set(filesOf("shop")), desk = filesOf("desk").filter((f) => !shop.has(f));
   assert.deepEqual([...shop].filter((f) => DESK_ONLY.test("/" + f)), [], "客人要用的檔案不能被擋"); assert.deepEqual(desk.filter((f) => !DESK_ONLY.test("/" + f)), [], "只有調度台用的檔案都要擋");
   for (const f of desk.slice(0, 5)) assert.equal((await get("/app/" + f)).status, 404); assert.equal((await serveApp(new Request("https://x/app/", { method: "POST" }), env)).status, 404);
+});
+
+test("打開 app：網頁寫明接上真的資料；程式、樣式、圖片都走 Cloudflare 直接給的網址，不叫醒伺服器", async () => {
+  const env = { ASSETS: { fetch: async (r) => new Response(readFileSync("app" + new URL(r.url).pathname), { headers: { "content-type": "text/html", etag: "\"src\"" } }) } };
+  const free = JSON.parse(readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "")).assets.run_worker_first; assert.equal(free[0], "/*", "其他網址都還是先進 worker");
+  for (const p of ["/app/", "/desk/"]) {
+    const r = await serveApp(new Request("https://x" + p, { headers: { "if-none-match": "\"src\"" } }), env), t = await r.text(); assert.equal(r.status, 200); assert.equal(r.headers.get("etag"), null); assert.match(t, /<html data-live="" lang/);
+    const own = [...t.matchAll(/(?:href|src)="([^":#]+)"/g)].map((m) => m[1]).filter((x) => !/webmanifest$/.test(x)); assert.ok(own.length > 10);
+    for (const x of own) assert.ok(free.some((f) => f[0] === "!" && x.startsWith(f.slice(1, -1))), x + " 會叫醒伺服器");
+  }
+  const { LIVE } = await import("./app/js/config.js"); assert.equal(LIVE, null, "直接打開檔案、預覽是示範");
 });
 
 test("用 LINE 登入完，回到新版 app", async () => {
@@ -167,4 +181,61 @@ test("尺寸規格：只留尺寸、材質；交期、庫存、進價、過期�
   assert.deepEqual(JSON.parse(a.text), { [K.a]: "15×8×4 cm" }); assert.match(a.cache, /max-age/);
   items.length = 0;
   assert.equal((await ask()).text, a.text, "商品清單沒換版，就用存起來的那一份");
+});
+
+/* ------------------------------------------------------------------ 送單：同一次只成立一張、做完才算 */
+
+test("同一次送單又送來一次（沒收到回應又按、重新整理再按）：回原本那一張，購物金也只用一張", async () => {
+  const s = setup({ ["cp:" + UID]: JSON.stringify([{ id: "CPAAA", amt: 200, min: 1000, name: "VIP 購物金", src: "ZO261101AAAA", at: "2026-12-01", exp: "2099-12-31", used: "" }]), "o:ZO261101AAAA": JSON.stringify({ id: "ZO261101AAAA", uid: UID, status: "已付款", at: "2026-11-01 10:00", lines: [], form: {}, tier: "vip", total: 1000 }) });
+  const send = (rid, q = 8, more = {}) => s.order([{ k: K.b, q }], { rid, ...more }), a = await send("send-0001", 8, { coupon: "CPAAA" }), b = await send("send-0001", 12);
+  assert.equal(a.ok, true, a.error); assert.equal(a.again, undefined); assert.deepEqual([b.ok, b.again, b.id, b.total, b.discount], [true, true, a.id, a.total, 200]);
+  let d = await s.call("/shop/app"); assert.deepEqual(d.orders.map((o) => [o.id, o.rid]), [[a.id, "send-0001"]]); assert.equal(d.user.credit.filter((c) => c.used).length, 1);
+  const c = await send("send-0002"); assert.notEqual(c.id, a.id, "不同次的就是新的一張");
+  await s.call("/shop/cancel", { id: a.id }); assert.notEqual((await send("send-0001")).id, a.id, "取消了再送是新的一張");
+  assert.notEqual((await s.order([{ k: K.b, q: 8 }])).id, (await s.order([{ k: K.b, q: 8 }])).id, "原本的商城沒有編號，跟以前一樣"); d = await s.call("/shop/app"); assert.equal(d.orders.length, 5);
+});
+
+test("代購、補運費也一樣只成立一張；一次超過 99 個要講清楚，不能默默少記", async () => {
+  const p = { id: "TEST01", name: "測試代購", ip: "測試", cur: "JPY", price: 1000, variants: [{ name: "甲", limit: 0 }, { name: "乙", limit: 0 }], totalLimit: 0, saleAt: "", publishAt: "", closeAt: "", rules: "注意", mode: "buy" }, fee = { id: "SHIPPING", kind: "ship", name: "運費補款", cur: "TWD", price: 1, variants: [{ name: "運費" }], rules: "照通知的金額填", mode: "buy", closeAt: "" };
+  const s = setup({ "dg:seeded": "1", "dg:idx": JSON.stringify(["TEST01", "SHIPPING"]), "dg:p:TEST01": JSON.stringify(p), "dg:p:SHIPPING": JSON.stringify(fee), "dg:rates": JSON.stringify({ manual: { JPY: 0.22 }, day: "2099-01-01" }) }), t = UID + "." + (await sign(s.env, UID));
+  const jobs = [], ctx = { waitUntil: (x) => jobs.push(x) }, go = async (path, body) => { const r = await handleDaigou(new Request("https://x" + path + (body ? "" : "?t=" + t), body ? { method: "POST", body: JSON.stringify({ t, agree: true, form: { name: "小明", phone: "0900000000", addr: "測試門市" }, ...body }) } : {}), s.env, ctx, s.deps); await Promise.all(jobs.splice(0)); return r.json(); };
+  const rv = Object.fromEntries((await go("/daigou/api/products")).products.map((x) => [x.id, x.rv])), buy = (items, rid) => go("/daigou/api/order", { pid: "TEST01", rv: rv.TEST01, items, rid });
+  const a = await buy([{ v: 0, q: 2 }], "send-1001"), b = await buy([{ v: 0, q: 3 }], "send-1001"); assert.equal(a.ok, true, a.error); assert.deepEqual([b.again, b.id, b.total], [true, a.id, a.total]);
+  const f = (amount, rid) => go("/daigou/api/order", { pid: "SHIPPING", rv: rv.SHIPPING, amount, rid, form: { name: "小明", phone: "0900000000", ref: a.id } }), x = await f(438, "send-2001"), y = await f(438, "send-2001"); assert.equal(x.ok, true, x.error); assert.equal(y.id, x.id);
+  assert.equal(JSON.parse(s.m.get("dg:orders")).length, 2); assert.equal(s.raw(x.id).ref, a.id);
+  const big = await buy([{ v: 0, q: 100 }, { v: 1, q: 2 }], "send-1002"); assert.equal(big.ok, false); assert.match(big.error, /「甲」一次最多 99 個/); assert.equal((await buy([{ v: 7, q: 1 }], "send-1003")).reload, true, "款式不見了：請他重新選"); assert.equal((await buy([{ v: 0, q: 99 }], "send-1004")).qty, 99);
+});
+
+test("銀行的匯率網頁打不開：等幾秒就先用上一次的匯率，不讓客人卡在那邊", async () => {
+  const s = setup({ "dg:idx": "[]", "dg:rates": JSON.stringify({ auto: { JPY: 0.21 }, day: "2026-01-01" }) }), old = globalThis.fetch, lim = AbortSignal.timeout; let ms = 0;
+  globalThis.fetch = (u, o) => new Promise((ok, no) => { o.signal.addEventListener("abort", () => no(new Error("等太久"))); }); AbortSignal.timeout = (n) => { ms = n; const c = new AbortController(); setTimeout(() => c.abort(), 5); return c.signal; };
+  try { const j = await (await handleDaigou(new Request("https://x/daigou/api/products?t=" + UID + "." + (await sign(s.env, UID))), s.env, { waitUntil() {} }, s.deps)).json(); assert.equal(j.ok, true); assert.ok(ms > 0 && ms <= 5000); assert.equal(JSON.parse(s.m.get("dg:rates")).auto.JPY, 0.21); } finally { globalThis.fetch = old; AbortSignal.timeout = lim; }
+});
+
+test("合併訂單：用掉的購物金記在留下來的那一張，之後取消才還得回來", async () => {
+  const s = setup({ ["cp:" + UID]: JSON.stringify([{ id: "CPAAA", amt: 200, min: 1000, name: "VIP 購物金", src: "ZO261101AAAA", at: "2026-12-01", exp: "2099-12-31", used: "" }]), "o:ZO261101AAAA": JSON.stringify({ id: "ZO261101AAAA", uid: UID, status: "已付款", at: "2026-11-01 10:00", lines: [], form: {}, tier: "vip", total: 1000 }) });
+  const a = await s.order([{ k: K.a, q: 6 }]), b = await s.order([{ k: K.b, q: 8 }], { coupon: "CPAAA" }); s.m.set("o:" + a.id, JSON.stringify({ ...s.raw(a.id), at: "2026-12-01 10:00" }));
+  assert.match(await mergeOrders(s.env, s.deps, [a.id, b.id]), /已合併/); assert.equal(s.raw(a.id).coupon.id, "CPAAA"); assert.equal(JSON.parse(s.m.get("cp:" + UID))[0].used, a.id);
+  await s.boss(a.id + " 取消"); assert.equal(JSON.parse(s.m.get("cp:" + UID))[0].used, "");
+});
+
+test("舊的會員單自動收回過了，後面又用會員價下了單：舊的還是可以自己取消", async () => {
+  const s = setup({ ["tier:" + UID]: "none" }), a = await s.order([{ k: "MEMBER|VIP", q: 1 }]); s.m.set("o:" + a.id, JSON.stringify({ ...s.raw(a.id), memReverted: true, at: "2026-12-01 10:00" }));
+  const b = await s.order([{ k: "MEMBER|VIP", q: 1 }, { k: K.b, q: 4 }]); await s.boss(b.id + " 已付款");
+  const c = await s.call("/shop/cancel", { id: a.id }); assert.equal(c.ok, true, c.error); assert.equal((await s.call("/shop/app")).user.tier, "vip");
+});
+
+test("每一家都寄了、狀態還沒跟著改：客人看到的是已出貨", async () => {
+  const s = setup(), r = await s.order([{ k: K.a, q: 6 }]); s.m.set("o:" + r.id, JSON.stringify({ ...s.raw(r.id), status: "已付款", paidAt: "2026-12-20 10:00", sh: { Kamio: { at: "2026-12-22 10:00", track: "E123" } } }));
+  const o = await s.mine(r.id); assert.equal(o.status, "已出貨"); assert.ok(o.times.已出貨 > 0);
+});
+
+test("少量叫貨那一組的代號：品名有遮掉廠商名的，伺服器直接給，兩邊才對得起來", async () => {
+  const { toItem } = await import("./app/js/live/goods.js"), of = (n) => { const x = pubItem({ k: "K|1", n, b: "OST", m: "OST", su: 2, g: 100, v: 90, o: "jp", c: ["三麗鷗"], sh: "現貨" }); return [x.sp, toItem(x).small.pool, pubGroup("少量・" + n.slice(0, 24))]; };
+  const long = of("OST 三麗鷗 吐司捏捏吊飾 Hello Kitty 粉紅色大號款"), short = of("三麗鷗 吐司捏捏吊飾"); assert.equal(long[1], long[2]); assert.ok(long[0]); assert.equal(short[1], short[2]); assert.equal(short[0], undefined, "本來就對得上的不用多傳");
+});
+
+test("送出後馬上關掉畫面：伺服器先登記要做完，訂單不會只寫一半", async () => {
+  const s = setup(), t = UID + "." + (await sign(s.env, UID)), jobs = [], hit = async (path, method) => { jobs.length = 0; await worker.fetch(new Request("https://x" + path, method === "POST" ? { method, body: JSON.stringify({ t, id: "ZO261220AAAA" }) } : {}), s.env, { waitUntil: (p) => jobs.push(p) }); return jobs.length; };
+  assert.ok((await hit("/shop/cancel", "POST")) >= 1); assert.ok((await hit("/daigou/api/order", "POST")) >= 1); assert.equal(await hit("/shop/app?t=" + t, "GET"), 0, "只是看資料的不用");
 });

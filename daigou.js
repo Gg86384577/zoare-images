@@ -1,5 +1,5 @@
 import { brandLogo, brandLogoDark, brandMotion } from "./brand-visuals.js";
-import { sign, SHOP_BASE } from "./shop.js";
+import { ridOf, sign, SHOP_BASE, verOf, staleText } from "./shop.js";
 import { readMany } from "./kv-read.js";
 import { CATALOG, CATALOG_VER } from "./daigou-catalog.js";
 // ZOARÉ 日韓代購官網（/daigou）：客人先下單登記，只先收「代購費」；運費到貨秤重後另收。
@@ -85,7 +85,7 @@ export async function daigouAdminLink(env, uid) {
 // ---------- 匯率：台銀現金賣出（日圓、韓元）----------
 // 後台可手動覆蓋；沒覆蓋就用自動抓的（每天抓一次），日圓抓不到時沿用批發商城已抓到的台銀日圓。
 async function botRates() {
-  const r = await fetch("https://rate.bot.com.tw/xrt/flcsv/0/day", { headers: { "user-agent": "Mozilla/5.0" } });
+  const r = await fetch("https://rate.bot.com.tw/xrt/flcsv/0/day", { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(4000) }); // 銀行的網頁有時候很慢：等不到就先用上一次的匯率，不讓客人在那邊等
   if (!r.ok) throw new Error("台銀匯率 " + r.status);
   const txt = await r.text(), out = {};
   for (const cur of ["JPY", "KRW"]) {
@@ -262,6 +262,8 @@ async function createOrder(request, env, ctx, deps) {
   let b; try { b = await request.json(); } catch (e) { return J({ ok: false, error: "資料格式錯誤" }, 400); }
   const uid = await verifyToken(env, b.t);
   if (!uid) return J({ ok: false, error: "請先用 LINE 登入再下單", login: true }, 401);
+  const rid = ridOf(b.rid), mine = await myOrders(env, uid, 50), was = rid && mine.find((o) => o.rid === rid && o.status !== "已取消"); // 同一次送單又送來：回原本那一張
+  if (was) return J({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, pay: was.form.pay, bank: await payText(env, was.form.pay), how: payHow(was.form.pay), feeName: was.feeName, after: afterNote(was.mode) });
   const raw = await env.SESSIONS.get(pk(String(b.pid || "")));
   const p = raw && JSON.parse(raw);
   if (!p) return J({ ok: false, error: "找不到這個商品" }, 404);
@@ -271,7 +273,7 @@ async function createOrder(request, env, ctx, deps) {
   if (b.agree !== true || b.rv !== rulesVer(p)) return J({ ok: false, error: "注意事項剛更新或尚未同意，請重新閱讀並勾選「我已閱讀並同意」", reload: true }, 400);
   const R = await rates(env), rate = isShip(p) ? 1 : (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, rate, mode, p.cur);
   if (!unit) return J({ ok: false, error: "匯率更新中，暫時無法下單，請稍後再試或在 LINE 告訴我們" }, 503);
-  const ship = isShip(p), mine = await myOrders(env, uid, 50), cnt = countsFor(mine, p.id), lines = [];
+  const ship = isShip(p), cnt = countsFor(mine, p.id), lines = [];
   let add = 0;
   if (ship) {
     const amt = Number(b.amount);
@@ -279,22 +281,24 @@ async function createOrder(request, env, ctx, deps) {
     lines.push({ vi: 0, vn: "運費補款", q: 1, price: amt, sub: amt, k: p.id + "-0", n: "運費補款（二補運費／其他運費收費）", b: "運費", img: imgUrl(imgsOf(p)[0]) });
     add = 1;
   }
-  for (const it of ship ? [] : (b.items || []).slice(0, 30)) {
+  for (const it of ship ? [] : (b.items || []).slice(0, 60)) {
     const vi = Math.floor(Number(it.v)), q = Math.floor(Number(it.q)), v = p.variants[vi];
-    if (!v || !(q > 0) || q > 99) continue;
+    if (!(q > 0)) continue;
+    if (!v) return J({ ok: false, error: "這個商品的款式剛更新，請重新選一次", reload: true }, 400);
+    if (q > 99) return J({ ok: false, error: `「${v.name}」一次最多 99 個，要更多請在 LINE 告訴我們` }, 400); // 不能默默少記，客人會以為都訂到了
     if (v.limit > 0 && (cnt.c[vi] || 0) + q > v.limit) return J({ ok: false, error: `「${v.name}」每人限購 ${v.limit} 件${cnt.c[vi] ? `（您已登記 ${cnt.c[vi]} 件）` : ""}` }, 400);
     add += q; lines.push({ vi, vn: v.name, q, price: unit, sub: unit * q, k: p.id + "-" + vi, n: `${p.name} ${v.name}`, b: p.ip || "代購", img: okImg(v.img) ? imgUrl(String(v.img).trim()) : p.imgs && p.imgs[0] ? imgUrl(p.imgs[0]) : "" });
   }
   if (!lines.length) return J({ ok: false, error: "請先選擇款式與數量" }, 400);
   if (!ship && p.totalLimit > 0 && cnt.tot + add > p.totalLimit) return J({ ok: false, error: `這個商品每人限購 ${p.totalLimit} 件${cnt.tot ? `（您已登記 ${cnt.tot} 件）` : ""}` }, 400);
   const f = b.form || {}, clean = (s, n = 100) => String(s || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
-  const ref = ship ? clean(f.ref, 24).replace(/[^A-Za-z0-9\-]/g, "") : "";
+  const ref = ship ? cleanRef(f.ref) : "";
   const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150) || (ship ? "（運費補款，不需取貨門市）" : ""), note: (ref ? "原訂單 " + ref + (clean(f.note, 300) ? "｜" : "") : "") + clean(f.note, 300), pay: f.pay === "LINE Pay" ? "LINE Pay" : "轉帳" };
   if (!form.name || !form.phone || !form.addr) return J({ ok: false, error: ship ? "請填寫姓名與電話" : "請填寫收件人、電話與 7-11 取貨門市" }, 400);
   const d = nowTW(), id = "ZD" + d.toISOString().slice(2, 10).replace(/-/g, "") + Math.random().toString(36).slice(2, 6).toUpperCase();
   const total = lines.reduce((a, l) => a + l.sub, 0), qty = lines.reduce((a, l) => a + l.q, 0);
   const lineName = (deps.displayName && (await deps.displayName(env, uid))) || "";
-  const order = { id, uid, lineName, tier: "none", plat: "daigou", mode, feeName: feeNameOf(mode), pid: p.id, pname: p.name, cur: p.cur, rate, lines, total, qty, form, ...(ref ? { ref } : {}), notes: [], status: "待付款", at: stamp(), agreedAt: stamp(), rv: rulesVer(p), saleAt: p.saleAt || "", closeAt: p.closeAt || "" };
+  const order = { id, uid, lineName, tier: "none", plat: "daigou", mode, feeName: feeNameOf(mode), pid: p.id, pname: p.name, cur: p.cur, rate, lines, total, qty, form, ...(ref ? { ref } : {}), ...(rid ? { rid } : {}), notes: [], status: "待付款", at: stamp(), agreedAt: stamp(), rv: rulesVer(p), saleAt: p.saleAt || "", closeAt: p.closeAt || "" };
   await env.SESSIONS.put("o:" + id, JSON.stringify(order), { expirationTtl: 400 * 86400 });
   const ids = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]"); ids.unshift(id); await env.SESSIONS.put("dgu:" + uid, JSON.stringify(ids.slice(0, 60)));
   const all = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]"); all.unshift(id); await env.SESSIONS.put("dg:orders", JSON.stringify(all.slice(0, 3000)));
@@ -314,6 +318,8 @@ async function createOrder(request, env, ctx, deps) {
   return J({ ok: true, id, total, qty, pay: form.pay, bank, how: payHow(form.pay) + (mode === "self" ? "，對帳完成後會自動傳資源包給您" : ""), feeName: order.feeName, after: afterNote(mode) });
 }
 
+/** 客人自己填的原訂單編號：全形、小寫、前後空白都收 */
+const cleanRef = (s) => String(s || "").normalize("NFKC").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
 // ---------- 資源包 ----------
 async function sendPack(env, deps, o) {
   const p = JSON.parse((await env.SESSIONS.get(pk(o.pid))) || "null"), pack = p && String(p.pack || "").trim();
@@ -322,7 +328,8 @@ async function sendPack(env, deps, o) {
     if (owner) await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text: `⚠️ 代購訂單 ${o.id} 已付款，但「${o.pname}」還沒填資源包內容，請到代購後台補上後，在訂單按「儲存並通知客人」補傳。` }] });
     return false;
   }
-  await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的資源包\n訂單 ${o.id}\n\n${pack}`.slice(0, 4900) }] });
+  const r = await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的資源包\n訂單 ${o.id}\n\n${pack}`.slice(0, 4900) }] }).catch(() => null);
+  if (!r || !r.ok) return false; // LINE 沒傳到就不能記成傳過了：訂單會留在「要傳資源包」，可以再按一次
   o.packSent = stamp(); await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 400 * 86400 });
   return true;
 }
@@ -427,11 +434,13 @@ async function adminApi(request, env, ctx, deps, url, op) {
   if (op === "order") {
     const raw = await env.SESSIONS.get("o:" + String(body.id || "")), o = raw && JSON.parse(raw);
     if (!o || o.plat !== "daigou") return J({ ok: false, error: "找不到訂單" }, 404);
+    if (body.v && body.v !== verOf(o)) return J({ ok: false, stale: true, error: staleText(o) }, 409); // 新的後台：畫面上的跟現在的不一樣，先不做
     const before = o.status;
     if (body.status && STATUSES.includes(body.status)) { o.status = body.status; if (o.status === "已付款" && !o.paidAt) o.paidAt = stamp(); if (o.status !== before) o.stAt = { ...(o.stAt || {}), [o.status]: stamp() }; } // stAt：每一步是什麼時候，app 要跟客人說什麼時候寄
     if (typeof body.track === "string") o.track = body.track.trim().slice(0, 60);
     if (typeof body.memo === "string") o.memo = body.memo.trim().slice(0, 300);
     if (typeof body.fee === "string") o.fee = body.fee.trim().slice(0, 300);
+    if (typeof body.ref === "string" && o.mode === "ship") o.ref = cleanRef(body.ref); // 補運費單：客人沒填、填錯原訂單編號的，老闆幫他對上
     await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 400 * 86400 });
     let sent = false;
     if (body.notify) {
@@ -442,7 +451,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
         "已退款": `💸 訂單 ${o.id} 的代購費 NT$${o.total.toLocaleString()} 已全額退款，請查收🙏`,
         "已到貨-待收運費": `📦 商品已到貨並秤重\n訂單 ${o.id}\n${o.fee || "運費金額我們會在這裡通知您"}\n（${SHIP_RULE}賣貨便運費 NT$38）`,
         "已出貨": `🚚 已出貨（7-11 賣貨便）\n訂單 ${o.id}${o.track ? "\n物流單號：" + o.track : ""}` }[o.status];
-      if (msg && o.status !== before) { await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: msg }] }); sent = true; }
+      if (msg && o.status !== before) { const r = await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: msg }] }).catch(() => null); sent = !!(r && r.ok); } // 單已經改好了：LINE 沒傳到要說，不能整個變成「沒有成功」
       if (o.status === "已付款" && o.mode === "self" && !o.packSent) { if (await sendPack(env, deps, o)) sent = true; }
     }
     return J({ ok: true, sent, order: o });

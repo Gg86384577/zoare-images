@@ -145,7 +145,7 @@ export function toItem(x, { now = Date.now(), base = "", hot, left, specs } = {}
   if (clr) { it.clr = true; it.left = Math.max(0, left?.[x.k] ?? (Number(x.stk) || 0)); }
   // 日本的跟同一家廠商一起湊；韓國、中國、跳樓大拍賣不用湊單
   if (origin === "jp" && !clr) it.pool = x.m;
-  if (x.su && !quote && origin === "jp" && !clr) it.small = { g: Math.ceil(x.g * 1.05), v: Math.ceil((x.v || x.g) * 1.05), unit: x.su, pool: ("少量・" + String(x.n).slice(0, 24)).trim() };
+  if (x.su && !quote && origin === "jp" && !clr) it.small = { g: Math.ceil(x.g * 1.05), v: Math.ceil((x.v || x.g) * 1.05), unit: x.su, pool: x.sp || ("少量・" + String(x.n).slice(0, 24)).trim() };
   if (hot?.has(x.k)) it.hot = hot.get(x.k);
   if (specs?.[x.k]) it.spec = specs[x.k];
   if (x.gi?.length) it.imgs = x.gi.map(abs);

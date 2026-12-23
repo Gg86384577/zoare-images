@@ -21,7 +21,9 @@ import {
 
 /* ------------------------------------------------------------------ 兩個 app 的檔案 */
 
-const LIVE_CONFIG = 'export const LIVE = { base: "" };\n';
+// repo 裡的網頁是「示範」；從 /app/、/desk/ 打開的就是接上真的資料（data-live，見 app/js/config.js）。
+// 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
+const livePage = (t) => t.replace("<html ", '<html data-live="" ').replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
 export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|speech)\.js|js\/data\/(?:console|crew|crew-mine|dispatch|figures|floor|office|office-demo|say|stages|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
@@ -32,17 +34,17 @@ export async function serveApp(request, env) {
   const path = m[2] === "/" ? (m[1] === "app" ? "/index.html" : "/desk.html") : m[2];
   const none = () => new Response("找不到這個頁面", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   if (request.method !== "GET" && request.method !== "HEAD") return none();
-  // repo 裡的 config.js 是「示範」；從這裡打開的就是接上真的資料
-  if (path === "/js/config.js") return new Response(LIVE_CONFIG, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
   if (m[1] === "app" ? DESK_ONLY.test(path) : path === "/index.html") return none();
   if (!env.ASSETS) return new Response("app 的檔案還沒放上來", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
-  const r = await env.ASSETS.fetch(new Request(url.origin + path, request));
+  const page = /\.html$/.test(path), r = await env.ASSETS.fetch(page ? new Request(url.origin + path) : new Request(url.origin + path, request));
   if (r.status === 404) return none();
   const h = new Headers(r.headers);
   h.set("x-content-type-options", "nosniff");
   h.set("referrer-policy", "same-origin");                 // 網址上的登入代號不會跟著圖片連結傳出去
-  if (/\.html$/.test(path)) { h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex"); }
-  return new Response(r.body, { status: r.status, headers: h });
+  if (!page) return new Response(r.body, { status: r.status, headers: h });
+  h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex");
+  h.delete("etag"); h.delete("content-length");            // 內容改過了，不能用原檔的
+  return new Response(request.method === "HEAD" ? null : livePage(await r.text()), { status: r.status, headers: h });
 }
 
 /* ------------------------------------------------------------------ 訂單 → app 看得懂的樣子 */
@@ -68,7 +70,7 @@ function baseOf(o, status) {
   const f = o.form || {}, at = ms(o.at);
   const times = slimObj({ 待付款: at || undefined, 已回報匯款: ms(o.paid5At) || undefined, 已付款: ms(o.paidAt) || undefined });
   return { id: o.id, at, status, times, total: o.total, pay: f.pay === "LINE Pay" ? "linepay" : "bank", note: f.note || "", tier: tierId(o.tier),
-    pickup: { name: f.name || "", phone: f.phone || "", store: f.addr || "" }, ...slimObj({ paid5: o.paid5, track: o.track, shot: o.payShot ? true : undefined, check: o.status === "待確認" ? true : undefined }) };
+    pickup: { name: f.name || "", phone: f.phone || "", store: f.addr || "" }, ...slimObj({ paid5: o.paid5, track: o.track, shot: o.payShot ? true : undefined, check: o.status === "待確認" ? true : undefined, rid: o.rid }) };
 }
 
 /**
@@ -104,7 +106,8 @@ export function appOrder(o, P = {}, base = SHOP_BASE) {
   const groups = [...byId.values()], left = groups.filter((g) => g.state !== "sh");
   // 後台的狀態只有「已付款」一種，app 再照每一組走到哪細分
   let status = o.status === "待確認" ? "已回報匯款" : o.status;
-  if (status === "已付款" && left.some((g) => g.state === "arr")) status = "已到貨";
+  if (status === "已付款" && groups.length && !left.length) status = "已出貨";      // 每一家都寄了，只是狀態還沒跟著改
+  else if (status === "已付款" && left.some((g) => g.state === "arr")) status = "已到貨";
   else if (status === "已付款" && left.length && left.every((g) => g.state === "po" || g.po)) status = "已叫貨";
   const out = baseOf(o, status), at = (st) => groups.filter((g) => st.includes(g.state)).map((g) => (g.state === "direct" ? g.po : g.at) || 0);
   const pos = Object.values(po).map((x) => ms(x && x.at)), arrs = Object.values(arr).map((x) => ms(x && x.at));
@@ -193,7 +196,7 @@ export async function handleAppApi(request, env, ctx, deps) {
 
   // 取消：只有還沒付款的可以自己取消，做的事跟老闆在後台按取消一樣
   if (o.status !== "待付款") return J({ ok: false, error: o.status === "已取消" ? "這張訂單已經取消了" : "已經回報付款的訂單不能自己取消，請用 LINE 找我們" }, 400);
-  if (o.memGranted) {
+  if (o.memGranted && !o.memReverted) {
     // 這張單讓會員升級了，後面又用會員價下了別張：先說清楚，不然會變成沒付會員費卻拿到會員價
     const later = (await readMany(env, (await ids(env, "ou:" + uid, 50)).filter((x) => x !== id).map((x) => "o:" + x)))
       .find((x) => x.uid === uid && x.status !== "已取消" && String(x.at) >= String(o.at) && RANK[x.tier] > (RANK[o.prevTier] || 0) && (x.lines || []).some((l) => !l.mem));

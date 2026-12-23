@@ -60,7 +60,7 @@ test("運費金額驗證：0、負數、小數、非數字、超過上限、沒�
   }
   const res = await order({ amount: 185, form: { name: "", phone: "" } }); assert.equal(res.status, 400);
   const ok = await (await order({ amount: 20000, form: { ref: "zd<script>" } })).json(); assert.equal(ok.ok, true);
-  assert.equal(JSON.parse(store["o:" + ok.id]).ref, "zdscript");
+  assert.equal(JSON.parse(store["o:" + ok.id]).ref, "ZDSCRIPT", "怪字元拿掉，小寫轉大寫才對得到訂單");
 });
 
 test("對帳成功文案：運費訂單不會出現「代為搶購」；一般訂單文案不變", async () => {

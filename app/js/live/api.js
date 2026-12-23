@@ -4,7 +4,7 @@ import { LIVE } from "../config.js";
 
 export const at = (path) => (LIVE?.base || "") + path;
 
-/** login＝要重新登入；net＝沒收到回應（不知道伺服器做了沒） */
+/** login＝要重新登入；net＝沒收到回應，或伺服器做到一半出錯（不知道做了沒） */
 const fail = (message, more) => Object.assign(new Error(message), { known: true }, more);
 
 /** ask("/shop/app?t=…")；有給 body 就是送資料。回傳伺服器給的 JSON；伺服器說不行（ok: false）會丟出錯誤 */
@@ -19,7 +19,7 @@ export async function ask(path, { body, headers, ms = 20000 } = {}) {
   } finally { clearTimeout(timer); }
   if (r.status === 401 || (j?.ok === false && (j.login || j.link))) throw fail(j?.error || "登入過期了，請重新登入。", { login: true });
   if (j == null) throw fail(`伺服器暫時沒有回應（${r.status}），請稍後再試。`, { net: r.status >= 500 });
-  if (j.ok === false) throw fail(j.error || "沒有成功，請再試一次。", { data: j });
+  if (j.ok === false) throw fail(j.error || "沒有成功，請再試一次。", { data: j, net: r.status >= 500 });
   return j;
 }
 

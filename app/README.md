@@ -10,8 +10,8 @@
 
 資料從哪裡來看 `js/config.js` 的 `LIVE`：
 
-- `null`（repo 裡就是這個）：**示範**。商品、訂單、任務都是編的，存在這台裝置的瀏覽器裡。直接開檔案、預覽都是這種。
-- `{ base: "" }`：**正式**。從 Worker 的 `/app/`、`/desk/` 打開時，伺服器會自動換成這一種（見〈接上正式系統〉）。
+- `null`：**示範**。商品、訂單、任務都是編的，存在這台裝置的瀏覽器裡。直接開檔案、預覽都是這種（網頁的 `<html>` 沒有 `data-live`）。
+- `{ base: "" }`：**正式**。從 Worker 的 `/app/`、`/desk/` 打開時，伺服器會在網頁上寫 `data-live`（見〈接上正式系統〉）。
 
 ## 怎麼跑
 
@@ -46,7 +46,7 @@ css/motion.css          進場與換頁動畫
 css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小、尺寸表）
 css/shop*.css seller*.css store.css     商城自己的樣式      css/console*.css bot-face.css tree.css     調度台自己的樣式
 js/main-shop.js main-desk.js    每個 app 有哪些分頁、哪些畫面，打開時先做什麼（都交給 js/core/start.js）
-js/config.js            接到哪裡：示範或正式
+js/config.js            接到哪裡：示範或正式（看網頁上有沒有 data-live）
 js/core/                共用程式：start app dom icons format number store motion sheet keepfocus print shot sizes colorpick copy figure speech compat
 js/data/                資料層（見下）
 js/live/                接正式系統：拿資料、把伺服器的樣子換成 app 的樣子、送單送指令
@@ -341,7 +341,8 @@ act(CMD.paid(id), { id, now: "已付款" })   actDg(id, patch, notify)（代購�
 
 ## 接上正式系統
 
-Worker（`worker.js`）收到 `/app/…`、`/desk/…` 就從 `app/` 送檔案（`app-live.js` 的 `serveApp`），並把 `js/config.js` 換成正式的。
+Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js` 的 `serveApp`），在 `<html>` 寫上 `data-live`，並把程式、樣式、字型、圖片的網址改成 `/js/…`、`/css/…`、`/fonts/…`、`/media/…`。
+這四個資料夾由 Cloudflare 直接給檔案，不會叫醒伺服器（`wrangler.jsonc` 的 `run_worker_first`），打開 app 才不會用掉伺服器一天的次數。
 客人的網址拿不到調度台的檔案（`DESK_ONLY`；新增調度台專用的檔案時，`app-live.test.mjs` 會提醒要加進去）。
 
 | 做什麼 | 網址 |

@@ -1,8 +1,8 @@
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
-import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR } from "./shop.js";
+import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR, verOf, staleText } from "./shop.js";
 import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin-daigou.js";
-import { getMany } from "./kv-read.js";
+import { getMany, readMany } from "./kv-read.js";
 import { pubGroup } from "./mask.js";
 
 export async function adminLink(env, uid) {
@@ -157,9 +157,9 @@ export async function buildData(env) {
     carts, pools, stats: st, daily, counts,
     members: { ...mem, active: { vip: custList.filter((c) => c.tier === "vip").length, member: custList.filter((c) => c.tier === "member").length } },
     top: Object.values(items).sort((a, b) => b.q - a.q).slice(0, 20),
-    orders: [...orders.map((o) => one(o, () => ({ id: o.id, plat: platOf(o), uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: situation(o), memo: o.memo || "",
+    orders: [...orders.map((o) => one(o, () => ({ id: o.id, v: verOf(o), plat: platOf(o), uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: situation(o), memo: o.memo || "",
       total: o.total, qty: o.qty, pay: o.form.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: TIER_NAME[o.tier], diff: payDiff(o).trim(), memOnly: (o.lines || []).length > 0 && o.lines.every((l) => l.mem), mst: mfrStatusSync(o, (pools && pools.P) || {}, pools && pools.need), shipDue: o.shipDue || 0, intlPend: Object.values(o.sh || {}).some((v) => v.fee && v.fee.intl === null),
-      mergeWith: canMerge(o) && (mgroups[mk(o)] || []).length > 1 ? mgroups[mk(o)] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, ...pic(l), sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes }))), ...dgs.map((o) => one(o, () => dgView(o, dgProfits[o.id])))].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))),
+      mergeWith: canMerge(o) && (mgroups[mk(o)] || []).length > 1 ? mgroups[mk(o)] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, ...pic(l), sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes }))), ...dgs.map((o) => one(o, () => ({ ...dgView(o, dgProfits[o.id]), v: verOf(o) })))].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     dg: dgPend, dgMissingList,
     customers: custList,
     settings: cfg.size ? { bank: cfg.get("bank") || "", linepay: cfg.get("linepay") || "", news: Array.isArray(news) ? news : [] } : null, // 沒讀到就給 null，網頁不會顯示空白欄位讓人誤存
@@ -180,6 +180,20 @@ export async function handleAdmin(request, env, ctx, deps) {
     return Response.json({ ok: false, error: adminErr(e), detail: String((e && e.message) || e).slice(0, 160) }, { status: 500 });
   }
 }
+// 新的後台按按鈕的時候，會把畫面上那張單的樣子（v）一起送過來。跟現在的不一樣（客人剛付款、剛取消，或在別的地方改過）
+// 就先不做，回一句現在是什麼樣子，請他看過再決定。舊的後台、LINE 傳的指令沒有送這個，照原本的做
+async function changed(env, expect) {
+  const list = (Array.isArray(expect.orders) ? expect.orders : []).filter((x) => x && x.id && x.v).slice(0, 100);
+  const now = new Map(list.length ? (await readMany(env, list.map((x) => "o:" + x.id))).map((o) => [o.id, o]) : []);
+  const off = list.filter((x) => !now.has(x.id) || verOf(now.get(x.id)) !== x.v);
+  if (off.length) return staleText(now.get(off[0].id), list.length > 1 ? "訂單 " + off[0].id : "這張單");
+  if (expect.cart) {
+    const c = JSON.parse((await env.SESSIONS.get("ct:" + expect.cart)) || "null");
+    if (!c || !(c.lines || []).length) return "他剛剛結帳了，或把購物車清空了，不用提醒了。";
+    if (c.reminded) return "剛剛已經提醒過他了。";
+  }
+  return "";
+}
 async function adminApi(request, env, deps, url) {
   const t = request.headers.get("x-admin") || url.searchParams.get("t");
   if (!(await isOwner(env, t))) return Response.json({ ok: false, link: true, error: "沒有權限，請在 LINE 傳「後台」重新取得連結" }, { status: 401 });
@@ -192,8 +206,13 @@ async function adminApi(request, env, deps, url) {
     return Response.json({ ok: true, imgs: lines.map((l) => l.img || "") });
   }
   if (request.method === "POST" && url.pathname === "/admin/api/cmd") {
-    const { text } = await request.json();
-    const r = await shopOwnerCommand(env, String(text || "").slice(0, 2000), deps);
+    const { text, expect } = await request.json();
+    const no = (error) => Response.json({ ok: false, stale: true, error }, { status: 409 });
+    const was = expect ? await changed(env, expect) : "";
+    if (was) return no(was);
+    let r;
+    try { r = await shopOwnerCommand(env, String(text || "").slice(0, 2000), expect ? { ...deps, expect } : deps); }
+    catch (e) { if (e && e.stale) return no(e.message); throw e; }
     return Response.json({ ok: !!r, result: Array.isArray(r) ? r.join("\n\n") : r || "指令沒有執行" });
   }
   if (request.method === "POST" && url.pathname === "/admin/api/tier") {
