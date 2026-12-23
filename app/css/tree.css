@@ -3,7 +3,7 @@
 /* ---------- 桌面 ---------- */
 .tv-screen .mast { padding-bottom: 28px; }
 .tv-clock { display: inline-flex; align-items: center; gap: 6px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-micro); font-weight: 700; white-space: nowrap; }
-.tv-clock .num { font-size: 14px; font-weight: 900; }
+.tv-clock .num { font-size: 14px; font-weight: 700; }
 .tv-screen .nav-right .tv-clock { padding: 0 8px 0 4px; }
 /* 「進度」的兩面：樹狀圖｜排程（js/console/view.js 的 Faces），開哪一面就反白，所以中間不用再寫一次名字 */
 .faces { display: flex; padding-left: var(--s6); }
@@ -20,7 +20,7 @@
 /* ---------- 地圖：夾在最上面的那張 ---------- */
 .tv-map { position: relative; }
 .tm-in { display: flex; align-items: center; padding: 18px 22px 6px 26px; }
-.tm-you { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: var(--ink); color: var(--paper); font-family: var(--ming); font-size: 21px; font-weight: 900; line-height: 1; }
+.tm-you { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: var(--ink); color: var(--paper); font-family: var(--ming); font-size: 21px; font-weight: 800; line-height: 1; }
 .tm-l { flex: none; display: block; }
 .tm-l.is-a { width: 12px; height: 2.5px; background: var(--ink); }
 .tm-l.is-b { width: 20px; height: 88px; fill: none; stroke: var(--ink); stroke-width: 2.5; }
@@ -32,19 +32,19 @@
 .tm-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tm-row { display: flex; align-items: center; gap: 9px; height: 44px; min-width: 0; padding-left: 5px; text-align: left; }
 .tm-row:active .tm-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.tm-name { flex: none; display: inline-flex; align-items: baseline; gap: 4px; font-family: var(--ming); font-size: 18px; font-weight: 900; line-height: 1; }
+.tm-name { flex: none; display: inline-flex; align-items: baseline; gap: 4px; font-family: var(--ming); font-size: 18px; font-weight: 800; line-height: 1; }
 .tm-name .fat { font-size: 20px; }
 .tm-cells { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
-.tm-c { width: 15px; height: 15px; display: grid; place-items: center; box-shadow: inset 0 0 0 var(--stroke) var(--ink); }
+.tm-c { width: 15px; height: 15px; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .tm-c .ic { width: 10px; height: 10px; stroke-width: 3.6; }
 .tm-c.is-run { background: var(--sky); }
 .tm-c.is-run::before { content: ""; width: 5px; height: 5px; background: var(--ink); animation: blink 1.4s steps(2, jump-none) infinite; }
 .tm-c.is-need { background: var(--lemon); }
 .tm-c.is-stuck { background: var(--alt); }
 .tm-c.is-done { background: var(--ink); color: var(--paper); }
-.tm-c.is-wait { background: var(--screen); }
+.tm-c.is-wait { background: var(--track); }
 .tm-say { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); padding: 0 24px 4px 26px; font-size: var(--fs-micro); font-weight: 500; text-align: left; }
-.tm-say b { font-weight: 900; white-space: nowrap; }
+.tm-say b { font-weight: 700; white-space: nowrap; }
 .tm-say:active { opacity: .6; }
 
 /* ---------- 一枝：交代的／排程的 ---------- */
@@ -72,12 +72,12 @@
 .tv-meta { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-micro); line-height: 1.4; }
 .tv-meta b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-meta span { flex: none; }
-.tv-title { font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.25; }
+.tv-title { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.25; }
 .tv-sub { font-size: var(--fs-caption); font-weight: 700; line-height: 1.4; }
 .tv-segs { grid-column: 1 / -1; display: flex; align-items: center; gap: 3px; height: 24px; }
 .tv-segs i { flex: 1; height: 6px; box-shadow: inset 0 0 0 1px var(--text-1); }
 .tv-segs i.is-done { background: var(--text-1); }
-.tv-segs i.is-run { background: var(--screen); animation: dots-run 1.6s linear infinite; }
+.tv-segs i.is-run { background: var(--track); animation: breathe 1.8s ease-in-out infinite; }
 .tv-segs i.is-wait { background: var(--paper); }
 .tv-segs i.is-stuck { background: repeating-linear-gradient(45deg, var(--text-1) 0 2px, transparent 2px 5px); }
 .tv-segs b { margin-left: 6px; font-size: var(--fs-micro); white-space: nowrap; }
@@ -90,7 +90,7 @@
 .tv-in { display: flex; flex-direction: column; gap: 14px; padding: 18px 28px 20px; }
 .tv-said { display: flex; align-items: flex-start; gap: 8px; padding-right: 54px; }
 .tv-said .t-over { width: 24px; padding: 4px 0; text-align: center; font-size: 13px; line-height: 1.2; word-break: break-all; }
-.tv-said q { flex: 1; font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.35; quotes: "「" "」"; }
+.tv-said q { flex: 1; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.35; quotes: "「" "」"; }
 
 /* ---------- 樹：主線在左邊四分之一的地方一路往下 ---------- */
 .st { --x: 76px; --lw: 2.5px; position: relative; }
@@ -108,13 +108,13 @@
 .st-stage.is-many::before { height: 100%; }                         /* 主線從上到下，右邊那條在 ::after */
 .st-stage.is-many::after { content: ""; position: absolute; left: var(--x); right: var(--x); top: 12px; bottom: 6px; margin-right: -1px; border: solid var(--text-1); border-width: var(--lw) var(--lw) var(--lw) 0; }
 .st-stage.is-many > .st-node { z-index: 1; }
-.st-with { position: absolute; z-index: 1; left: 50%; top: 2px; padding: 0 8px; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-size: var(--fs-micro); font-weight: 900; line-height: 22px; white-space: nowrap; }
+.st-with { position: absolute; z-index: 1; left: 50%; top: 2px; padding: 0 8px; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-size: var(--fs-micro); font-weight: 700; line-height: 22px; white-space: nowrap; }
 
-.st-node { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 7px; width: 100%; min-height: 62px; padding: 8px 12px 9px 84px; text-align: left; color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 var(--stroke) var(--ink); }
+.st-node { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 7px; width: 100%; min-height: 62px; padding: 8px 12px 9px 84px; text-align: left; color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .st-face { position: absolute; left: 10px; top: -17px; }
 .st-face .bf { --d: 70px; }
 .st-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-.st-fn { font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.3; }
+.st-fn { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.3; }
 .st-ai { font-family: var(--slim); font-size: var(--fs-micro); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .st-note { font-size: var(--fs-micro); font-weight: 500; line-height: 1.45; }
 .is-many > .st-node { padding: 8px 9px 10px; }
@@ -128,7 +128,7 @@
 .st-node.is-stuck { background: var(--alt); color: var(--alt-ink); box-shadow: none; }
 .st-node.is-todo { box-shadow: none; background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 9px) 0 0 / 100% 1.5px no-repeat, repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 9px) 0 100% / 100% 1.5px no-repeat, repeating-linear-gradient(0deg, var(--ink) 0 5px, transparent 5px 9px) 0 0 / 1.5px 100% no-repeat, repeating-linear-gradient(0deg, var(--ink) 0 5px, transparent 5px 9px) 100% 0 / 1.5px 100% no-repeat, var(--paper); }
 .st-node.is-todo .bf { opacity: .5; }
-.st-node.is-ask .st-note { align-self: flex-start; padding: 1px 6px; background: var(--lemon); color: var(--lemon-ink, var(--ink)); font-weight: 900; }
+.st-node.is-ask .st-note { align-self: flex-start; padding: 1px 6px; background: var(--lemon); color: var(--lemon-ink, var(--ink)); font-weight: 700; }
 button.st-node:active { transform: translateY(2px); }
 .st-node > .stamp { position: absolute; right: -2px; top: 8px; pointer-events: none; }
 .is-many > .st-node > .stamp { right: 4px; top: auto; bottom: 6px; }
@@ -141,7 +141,7 @@ button.st-node:active { transform: translateY(2px); }
 .st-proof { position: relative; display: block; height: 62px; background: var(--cover); overflow: hidden; }
 .st-proof { background: #ef3f23; }
 .st-proof img { position: absolute; left: 50%; top: 4px; height: 96px; width: auto; max-width: none; transform: translateX(-50%); }
-.st-proof i { position: absolute; inset: 0 0 0 auto; width: calc((1 - var(--p)) * 100%); background: var(--screen), var(--paper); border-left: 4px solid var(--ink); transition: width 1s linear; }
+.st-proof i { position: absolute; inset: 0 0 0 auto; width: calc((1 - var(--p)) * 100%); background: var(--track); border-left: 4px solid var(--ink); transition: width 1s linear; }
 .st-boxes { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
 .st-boxes i { position: relative; height: 14px; box-shadow: inset 0 0 0 var(--stroke) currentColor; }
 .st-boxes i::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: clamp(0, (var(--p) * 10 - var(--l)) * 99, 1); }

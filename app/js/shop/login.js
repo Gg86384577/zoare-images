@@ -7,8 +7,8 @@ import { Screen, nav, restart, logoSrc } from "../core/app.js";
 import { Shot, shotRatio } from "../core/shot.js";
 import { isLive } from "../data/session.js";
 
-/** 封面上的三樣（代號、位置在 css .lg-1 ~ .lg-3） */
-const STARS = ["p016", "p035", "p082"];
+/** 封面上的三樣：中間那個大一點，左右各一個，互不壓到 */
+const STARS = ["p035", "p016", "p082"];
 
 export default function Login({ params }) {
   const off = params.offline;
@@ -20,10 +20,10 @@ export default function Login({ params }) {
   return Screen({
     title: "登入", navbar: false, className: "lg",
     body: html`
-      <section class="pg-cover grain lg-cover">
+      <section class="pg-cover lg-cover">
         <img class="logo lg-logo" src=${logoSrc("cover")} alt="ZOARÉ">
-        <h1 class="lg-t ming fx-print" data-title>日本角色<br>商品批發</h1>
-        <div class="lg-stars" aria-hidden="true">${STARS.map((id, i) => html`<span class=${`lg-star lg-${i + 1}`} style=${`aspect-ratio:${shotRatio({ id }).toFixed(3)}`}>${Shot({ id }, { eager: true, cls: "fx-place" })}</span>`)}</div>
+        <h1 class="lg-t ming fx-print" data-title>日本角色商品批發</h1>
+        <div class="lg-stars" aria-hidden="true">${STARS.map((id, i) => html`<span class="lg-star" style=${`aspect-ratio:${shotRatio({ id }).toFixed(3)};--i:${i}`}>${Shot({ id }, { eager: true, cls: "fx-place" })}</span>`)}</div>
       </section>
       <section class="lg-foot pg-paper">
         ${off ? html`<p class="t-title">連不上 ZOARÉ</p><p class="t-caption t-2">${off}</p>`

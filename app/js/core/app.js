@@ -36,7 +36,7 @@ export const logoSrc = (pg = "") => (pg && cssVar(`--${pg}-ink`).toLowerCase() =
 /** 大標要多大：字少就大，字多就縮，真的放不下才排成兩行（中日文一個字算 1、英文數字算 .55） */
 function mastSize(title, room) {
   const w = [...title].reduce((n, c) => n + (/[\u2e80-\uffef]/.test(c) ? 1 : 0.55), 0) * 0.965, one = room / w;
-  return Math.round(one >= 34 ? Math.min(58, one) : Math.max(28, Math.min(42, (room / w) * 1.86)));
+  return Math.round(one >= 28 ? Math.min(34, one) : Math.max(24, Math.min(30, (room / w) * 1.86)));
 }
 /** 每個分頁的大標底色：首頁＝封面色、逛逛＝檸檬黃、商城＝粉紅、購物車＝天空藍、我的＝第五頁；調度台都是封面色（切割墊） */
 const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: "alt" };
@@ -55,7 +55,7 @@ const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: 
 export function Screen({ title = "", sub = null, pg, mast = true, back = false, onBack, brand = false, left = null, right = null, body = null, cta = null, root = false, navbar = true, desk = false, className = "" } = {}) {
   const page = pg || (active?.def.id === "shop" && TAB_PG[active.tabId]) || "cover";
   const big = navbar && !!title && mast !== false && mast !== "own";
-  const room = Math.min(device()?.clientWidth || 390, 480) - 28;
+  const room = Math.min(device()?.clientWidth || 390, 480) - 40;
   const head = big ? html`<header class=${desk ? "mast" : `mast pg-${page} grain`}><h1 class="mast-t" style=${`--mast:${mastSize(title, room)}px`}>${title}</h1>${sub ? html`<div class="mast-sub">${sub}</div>` : null}${mast instanceof Node ? mast : null}</header>` : null;
   const scroll = html`<div class="screen-scroll">${head}${body}</div>`;
   near(scroll);

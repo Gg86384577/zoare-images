@@ -1,6 +1,6 @@
 // 我的公式：售價＝貨源的公式，再把平台手續費補回去。
-// 第一頁是一道印得很大的直式：進貨價 × 倍率、收尾數，一條粗線，下面就是售價；換進貨價，整頁的數字一起跳。
-// 接著一個公式一條滿版的色帶（大大的 × ＋ %）；最下面是「貨源 × 平台」時刻表（點貨源換公式、點平台改手續費）。
+// 最上面試算：選一個進貨價，一行一行算到售價；接著每個公式一列（記號、名字、算出來的例子）；
+// 最下面是「貨源 × 平台」對照表（點貨源換公式、點平台改手續費）。換進貨價，整頁的數字一起跳。
 
 import { html, mount, svg } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -8,79 +8,69 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp } from "../core/motion.js";
 import { Yen } from "../core/print.js";
-import { Shot } from "../core/shot.js";
 import { toast } from "../core/sheet.js";
 import { ROUNDS, applyFormula, formulaText } from "../data/formula.js";
-import { listItems } from "../data/catalog.js";
-import { seller, costOf, getFormula, platformsOn, setSourceFormula } from "../data/seller.js";
-import { ready, Loading, PlatDot, ProfitChip, pickFormula, editPlatform, feeText, ntNum } from "./kit.js";
+import { seller, getFormula, platformsOn, setSourceFormula } from "../data/seller.js";
+import { SectionHead } from "../shop/parts.js";
+import { ready, Loading, PlatDot, ProfitChip, pickFormula, editPlatform, feeText, ntNum, opOf } from "./kit.js";
 
 /** 算法的記號：跟價格的數字同一種畫法，一筆粗、一筆細 */
 export const Glyph = (mode) => (mode === "margin" ? html`<b class="sf-g is-margin" aria-hidden="true">%</b>`
   : html`<svg class="sf-g" viewBox="0 0 100 100" aria-hidden="true">${svg`<g transform=${mode === "times" ? "rotate(-45 50 50)" : ""}><path d="M38 0H62V100H38Z" /><path d="M0 46.500H100V53.500H0Z" /></g>`}</svg>`);
-const PAGES = ["lemon", "sky", "pink"];        // 公式的色帶輪流用
 const COSTS = [100, 300, 800];
 let sample = 300;                      // 用哪個進貨價試算（離開再回來還在）
 
-/** 大數字最多能印多大：room＝有多寬（px），max＝最大的字高。雜誌數字一個約 0.6 個字高寬 */
-const fitPx = (text, room, max) => Math.min(max, Math.floor(room / [...text].reduce((w, c) => w + (c === "," || c === "." ? 0.27 : 0.625), 0)));
-const roomW = () => Math.min(document.getElementById("device")?.clientWidth || 390, 480) - 28;
-/** 會跳的價格：從上次的數字跳到現在的；size 自己算好（Yen 的自動縮放關掉） */
+/** 會跳的價格：從上次的數字跳到現在的；字的大小固定，換數字時版面不會動 */
 function JumpYen(n, size, before, ms = 420) {
   const el = Yen(n, { size });
   el.style.setProperty("--k", "1");
   if (before != null && before !== n) countUp(el.querySelector("b"), n, { from: before, ms, fmt: ntNum });
   return el;
 }
+/** 這個公式做的那一步，寫成一小句 */
+const opText = (f) => (f.mode === "times" ? `× ${f.value}` : f.mode === "plus" ? `＋ ${nt(f.value)}` : `留 ${f.value}% 利潤`);
 
 export default function Formulas() {
   if (!ready()) return Loading("我的公式");
   const S = () => seller.get();
-  let sumHost, itemHost, cardsHost, tableHost, offHost;
+  let sumHost, cardsHost, tableHost, offHost;
   const shown = new Map();             // 每個位置上次顯示的價錢（換數字時從舊的跳到新的）
   const jump = (key, n, size) => { const el = JumpYen(n, size, shown.get(key)); shown.set(key, n); return el; };
 
-  /* ---------- 第一頁：直式 ---------- */
+  /* ---------- 試算：一行一行算到售價 ---------- */
   function paintSum() {
-    const src = S().sources[0], f = getFormula(src.formulaId), W = roomW();
+    const src = S().sources[0], f = getFormula(src.formulaId);
     const p = platformsOn().find((x) => x.feePct || x.feeFix) || platformsOn()[0];
     const base = applyFormula(f, { cost: sample }), fin = p ? applyFormula(f, { cost: sample, platform: p }) : null;
-    const op = f.mode === "times" ? html`${Glyph("times")}<b class="fat">${f.value}</b>` : f.mode === "plus" ? html`${Glyph("plus")}${Yen(f.value, { size: 54 })}` : html`<span class="t-heading">留利潤</span><b class="fat">${f.value}%</b>`;
     mount(sumHost, html`
-      <div class="sf-line"><span>進貨價</span>${jump("cost", sample, 54)}</div>
-      <div class="sf-line"><span>${src.name}<br>套「${f.name}」</span><span class="sf-op">${op}</span></div>
-      <div class="sf-line is-words"><span>最後收尾數</span><b class="t-heading">${ROUNDS[f.round]?.name || ROUNDS.none.name}</b></div>
-      <div class="sf-total"><span class="vert">售價</span>${jump("base", base.price, fitPx(ntNum(base.price), W - 58, 186))}</div>
+      <div class="sf-line"><span>進貨價</span><b class="num">${nt(sample)}</b></div>
+      <div class="sf-line"><span>${src.name}套「${f.name}」</span><b class="num">${opText(f)}</b></div>
+      <div class="sf-line"><span>收尾數</span><b>${ROUNDS[f.round]?.name || ROUNDS.none.name}</b></div>
+      <div class="sf-total"><span class="t-title">售價</span>${jump("base", base.price, 40)}</div>
       ${fin ? html`<div class="sf-plat">
-        <span class="col g1"><b class="t-title">在${p.name}賣</b><span class="t-caption">${p.feePct || p.feeFix ? `手續費 ${feeText(p)}，補回售價裡` : "免手續費，價格一樣"}</span><span class="t-caption">你實際賺 <b class="num">${nt(fin.profit)}</b></span></span>
-        ${jump("fin", fin.price, 60)}</div>` : null}`);
-  }
-  /** 封面角落的商品：進貨價跟現在試算的數字最接近的那一款 */
-  function paintItem() {
-    const it = listItems({ line: "jp" }).filter((x) => !x.clr && costOf(x) > 0).sort((a, b) => Math.abs(costOf(a) - sample) - Math.abs(costOf(b) - sample))[0];
-    mount(itemHost, it ? html`<span class="sf-item fx-place">${Shot(it, { eager: true })}</span>` : null);
+        <span class="col g1 grow"><b class="t-name">在${p.name}賣</b><span class="t-caption t-2">${p.feePct || p.feeFix ? `補回手續費 ${feeText(p)}，` : "免手續費，"}你實際賺 ${nt(fin.profit)}</span></span>
+        ${jump("fin", fin.price, 24)}</div>` : null}`);
   }
 
-  /* ---------- 一個公式一條色帶 ---------- */
+  /* ---------- 一個公式一列 ---------- */
   function paintCards() {
-    mount(cardsHost, [
-      ...S().formulas.map((f, i) => {
+    const fs = S().formulas;
+    mount(cardsHost, html`${SectionHead(`${fs.length} 個公式`, { sub: `右邊是進貨價 ${nt(sample)} 套上去的樣子` })}
+      <div class="list">${fs.map((f) => {
         const r = applyFormula(f, { cost: sample });
         const used = S().sources.filter((x) => x.formulaId === f.id);
-        return html`<button class="sl-fcard pg-${PAGES[i % PAGES.length]} grain" type="button" @click=${() => nav.push("formula", { id: f.id })}>
-          <span class="sf-glyph">${Glyph(f.mode)}</span>
-          <span class="col sf-band">
-            <span class="row between g2"><span class="t-heading clamp-1">${f.name}</span>${icon("chev-r", "chev")}</span>
-            <span class="t-name">${formulaText(f)}${f.minProfit ? html`<br>每個至少賺 ${nt(f.minProfit)}` : null}</span>
-            <span class="sf-res"><span class="t-caption num">${nt(sample)}</span>${icon("arrow-r", "ic-sm")}${jump(f.id, r.price, fitPx(ntNum(r.price), roomW() - 230, 62))}${ProfitChip(r)}</span>
-            <span class="t-caption">${used.length ? `${used.map((x) => x.name).join("、")}在用` : "還沒有貨源在用"}</span>
-          </span>
+        return html`<button class="list-row sl-fcard" type="button" @click=${() => nav.push("formula", { id: f.id })}>
+          <span class="sl-fop fat" aria-hidden="true">${opOf(f)}</span>
+          <span class="col grow g1"><b class="t-title clamp-1">${f.name}</b>
+            <span class="t-caption t-2">${formulaText(f)}${f.minProfit ? `，至少賺 ${nt(f.minProfit)}` : ""}</span>
+            <span class="t-micro t-2">${used.length ? `${used.map((x) => x.name).join("、")}在用` : "還沒有貨源在用"}</span></span>
+          <span class="sl-fex">${jump(f.id, r.price, 24)}${ProfitChip(r, { withPct: false })}</span>
         </button>`;
-      }),
-    ]);
+      })}</div>
+      <button class="btn btn-soft btn-block" type="button" @click=${() => nav.push("formula", { id: "new" })}>${icon("plus")}新增一個公式</button>`);
   }
 
-  /* ---------- 貨源 × 平台：時刻表 ---------- */
+  /* ---------- 貨源 × 平台：對照表 ---------- */
   function changeSource(src) {
     pickFormula({
       title: `${src.name}用哪個公式`, note: "之後上架的會照這個公式算。已經上架的不會變，可以到那個商品裡個別換。", currentId: src.formulaId, cost: sample,
@@ -96,7 +86,7 @@ export default function Formulas() {
       mount(tableHost, html`<div class=${`sl-matrix ${wide ? "is-wide" : ""}`}>
         <div class="sl-xscroll" tabindex=${wide ? "0" : null} role="group" aria-label=${`貨源 × 平台 對照表${wide ? "，可以左右捲" : ""}`}>
           <div class="sl-mgrid" style=${`--cols:${ps.length}`}>
-            <span class="sl-mcorner">貨源<br>售價 NT$</span>
+            <span class="sl-mcorner">售價 NT$</span>
             ${ps.map((p) => html`<button class="sl-mhead" type="button" aria-label=${`${p.name}，${feeText(p)}，點了改手續費`} @click=${() => editPlatform(p.id, repaint)}>
               ${PlatDot(p)}<b class="clamp-1">${p.name}</b><span class="num ${p.feePct || p.feeFix ? "sf-fee" : ""}">${feeText(p)}</span>
             </button>`)}
@@ -108,7 +98,7 @@ export default function Formulas() {
                 </button>`,
                 ...ps.map((p) => {
                   const r = applyFormula(f, { cost: sample, platform: p });
-                  return html`<span class="sl-mcell">${jump(`${src.id}|${p.id}`, r.price, r.price > 999 ? 23 : 29)}<span class="num ${r.profit <= 0 ? "t-warn" : ""}">${r.warn ? icon("alert", "ic-xs") : null}${r.profit < 0 ? `賠 ${nt(-r.profit)}` : `賺 ${nt(r.profit)}`}</span></span>`;
+                  return html`<span class="sl-mcell">${jump(`${src.id}|${p.id}`, r.price, 20)}<span class="num ${r.profit <= 0 ? "t-warn" : ""}">${r.warn ? icon("alert", "ic-xs") : null}${r.profit < 0 ? `賠 ${ntNum(-r.profit)}` : `賺 ${ntNum(r.profit)}`}</span></span>`;
                 }),
               ];
             })}
@@ -117,13 +107,13 @@ export default function Formulas() {
       </div>`);
     }
     const off = S().platforms.filter((p) => !p.on);
-    mount(offHost, off.length ? html`<div class="col g3"><b class="t-name">還沒打開的平台</b><div class="chips">${off.map((p) => html`<button class="chip" type="button" @click=${() => editPlatform(p.id, repaint)}>${icon("plus")}${p.name}</button>`)}</div></div>` : null);
+    mount(offHost, off.length ? html`<div class="col g2"><b class="t-name">還沒打開的平台</b><div class="chips">${off.map((p) => html`<button class="chip" type="button" @click=${() => editPlatform(p.id, repaint)}>${icon("plus")}${p.name}</button>`)}</div></div>` : null);
   }
 
-  // 試算用的進貨價：切換後，直式、色帶、時刻表一起換數字
+  // 試算用的進貨價：切換後，算式、公式、對照表一起換數字
   const costSeg = html`<div class="seg" role="group" aria-label="用哪個進貨價試算" style=${`--n:${COSTS.length}`}>
     <i class="seg-thumb"></i>
-    ${COSTS.map((c) => html`<button type="button" @click=${() => { if (sample === c) return; sample = c; paintCosts(); paintItem(); repaint(); }}><span class="num">${nt(c)}</span></button>`)}
+    ${COSTS.map((c) => html`<button type="button" @click=${() => { if (sample === c) return; sample = c; paintCosts(); repaint(); }}><span class="num">${nt(c)}</span></button>`)}
   </div>`;
   function paintCosts() {
     costSeg.style.setProperty("--i", COSTS.indexOf(sample));
@@ -132,25 +122,22 @@ export default function Formulas() {
   function repaint() { paintSum(); paintCards(); paintTable(); }
 
   const body = html`
-    <section class="section sf-first pg-pink grain">
-      <div ref=${(x) => { itemHost = x; }}></div>
-      <h1 class="sf-t fx-print" data-title>我的公式</h1>
-      <p class="t-name sf-sub">售價＝貨源的公式<br>＋平台手續費</p>
-      <div class="col g2 sf-cost">${costSeg}<span class="t-caption">換一個進貨價試算，下面的數字會一起變</span></div>
-      <div class="sf-sum" ref=${(x) => { sumHost = x; }}></div>
+    <section class="section part sf-try">
+      ${SectionHead("試算看看", { sub: "換一個進貨價，下面的數字會一起變" })}
+      ${costSeg}
+      <div class="soft-box sf-sum" ref=${(x) => { sumHost = x; }}></div>
     </section>
-    <div ref=${(x) => { cardsHost = x; }}></div>
-    <button class="sl-add pg-ink" type="button" @click=${() => nav.push("formula", { id: "new" })}>${icon("plus")}新增一個公式</button>
-    <section class="section pg-paper sf-times">
-      <div class="col g1"><h2 class="t-h1">貨源 × 平台</h2><p class="t-caption">每一格是算出來的售價。點左邊的貨源換公式，點上面的平台改手續費。</p></div>
+    <section class="section part" ref=${(x) => { cardsHost = x; }}></section>
+    <section class="section part sf-times">
+      ${SectionHead("每個平台賣多少", { sub: "點左邊的貨源換公式，點上面的平台改手續費" })}
       <div ref=${(x) => { tableHost = x; }}></div>
       <p class="t-caption t-2">手續費是你自己的數字，平台調整費率時記得回來改。</p>
       <div ref=${(x) => { offHost = x; }}></div>
     </section>`;
 
-  const el = Screen({ title: "我的公式", back: true, pg: "pink", mast: "own", className: "sl sl-formulas", body });
-  paintCosts(); paintItem(); repaint();
-  // 時刻表可以用鍵盤左右鍵捲
+  const el = Screen({ title: "我的公式", sub: "售價＝貨源的公式＋平台手續費", back: true, pg: "pink", className: "sl sl-formulas", body });
+  paintCosts(); repaint();
+  // 對照表可以用鍵盤左右鍵捲
   el.addEventListener("keydown", (e) => {
     const sc = e.target.closest?.(".sl-xscroll");
     if (!sc || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;

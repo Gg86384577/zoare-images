@@ -11,7 +11,7 @@
 .ap-title > .bf { --d: 60px; margin-left: -4px; }
 .ap-head { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ap-meta { display: flex; justify-content: space-between; gap: 8px; line-height: 1.4; white-space: nowrap; }
-.ap-name { font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.25; }
+.ap-name { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.25; }
 .ap-kind { font-weight: 700; line-height: 1.4; }
 /* 草稿：訂單把金額印得最大 */
 .ap-preview { display: flex; flex-direction: column; align-items: stretch; gap: 9px; min-width: 0; }
@@ -29,12 +29,12 @@
 .ap-preview.is-side { flex-direction: row; gap: 12px; }
 .ap-side-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .ap-side-t .t-over { max-width: 100%; }
-.ap-line1 { font-weight: 900; }
+.ap-line1 { font-weight: 700; }
 .ap-post { color: var(--text-1); }
 .ap-post-t { display: flex; flex-direction: column; gap: 3px; }
 .ap-post .ap-post-t { padding: 11px 13px 14px; }
 .ap-poster { position: relative; display: block; flex: none; width: 104px; height: 142px; overflow: hidden; }
-.ap-poster-t { position: absolute; z-index: 1; left: 8px; top: 8px; font-family: var(--ming); font-size: 19px; font-weight: 900; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; }
+.ap-poster-t { position: absolute; z-index: 1; left: 8px; top: 8px; font-family: var(--ming); font-size: 19px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; }
 .ap-poster-a { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 104px; }
 .ap-poster.is-big { width: 100%; height: 252px; }
 .ap-poster.is-big .ap-poster-t { left: auto; right: 9px; top: 12px; font-size: 44px; line-height: 1.02; letter-spacing: -.06em; writing-mode: vertical-rl; }
@@ -44,7 +44,7 @@
 .ap-poster-s.is-1 { right: 8px; }
 .ap-poster-p { position: absolute; z-index: 1; left: 9px; bottom: 11px; }
 /* 同意之後會怎樣、不能反悔、為什麼問你 */
-.ap-then { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 10px; border-top: var(--rule) solid var(--text-1); }
+.ap-then { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hairline); }
 .ap-after, .ap-lock { display: flex; align-items: flex-start; gap: 7px; }
 .ap-after > span { min-width: 0; }
 .ap-after .ic, .ap-lock .ic { margin-top: 1px; }
@@ -55,27 +55,27 @@
 /* 卡住：原因印得最大 */
 .ap-stuck { flex: 1; display: flex; flex-direction: column; gap: 9px; }
 .ap-stuck .t-over { font-size: 13px; }
-.ap-reason { font-family: var(--ming); font-size: 31px; font-weight: 900; line-height: 1.2; letter-spacing: -.03em; text-wrap: balance; }
-.ap-stuck-tip { margin-top: auto; padding-top: 10px; border-top: var(--rule) solid var(--text-1); }
+.ap-reason { font-family: var(--ming); font-size: 31px; font-weight: 800; line-height: 1.2; letter-spacing: -.03em; text-wrap: balance; }
+.ap-stuck-tip { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--hairline); }
 /* 同意：蓋章 → 整張紙滑出桌面 */
 .stamp.ap-stamp { position: absolute; z-index: 4; left: 50%; top: 40%; width: 186px; margin: -54px 0 0 -93px; background: var(--paper); font-size: 64px; border-width: 6px; border-radius: 7px; pointer-events: none; }
 .cx-list > .is-leaving.is-agreed { z-index: 5; animation: ap-off 860ms cubic-bezier(.6, 0, .9, .5) forwards; }
 @keyframes ap-off { 0%, 58% { transform: none; } 100% { transform: translateX(-118%) rotate(-5deg); } }
 /* 不能反悔的再確認 */
-.ap-sures { border-top: var(--rule) solid var(--text-1); }
+.ap-sures { border-top: 1px solid var(--hairline); }
 .ap-sure { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
-.ap-sure-note { display: flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 900; color: var(--hot-ink); }
+.ap-sure-note { display: flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 700; color: var(--hot-ink); }
 
 /* ---------- 總覽：最上面 ---------- */
 .ov-hero { position: relative; padding: calc(var(--navbar-h) + var(--safe-t)) 10px 4px; }
 .ov-hi { display: flex; align-items: center; gap: 12px; padding-left: 4px; font-size: var(--fs-body); }
 .ov-clock { display: inline-flex; align-items: center; gap: 5px; min-height: var(--tap); font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; }
-.ov-clock .num { font-weight: 900; }
+.ov-clock .num { font-weight: 700; }
 .ov-say { display: flex; align-items: flex-end; gap: 9px; min-height: 124px; padding: 2px 0 8px 2px; }
 .ov-n { font-size: 166px; line-height: .7; padding-bottom: 5px; letter-spacing: -.04em; }
 .ov-n.is-2 { font-size: 112px; }
 .ov-n.is-3 { font-size: 76px; }
-.ov-w { display: flex; flex-direction: column; font-family: var(--ming); font-size: 53px; font-weight: 900; line-height: 1.1; letter-spacing: -.045em; white-space: nowrap; }
+.ov-w { display: flex; flex-direction: column; font-family: var(--ming); font-size: 53px; font-weight: 800; line-height: 1.1; letter-spacing: -.045em; white-space: nowrap; }
 .ov-w.is-calm { font-size: 62px; }
 .ov-chief { position: absolute; right: 12px; top: calc(var(--navbar-h) + var(--safe-t) + 6px); }
 .ov-chief .bf { --d: 100px; }
@@ -108,7 +108,7 @@ button.ov-crew:active { transform: translateY(2px); }
 .ov-crew-top { display: flex; align-items: flex-end; gap: 10px; }
 .ov-crew-top > .fat { font-size: 84px; line-height: .72; }
 .ov-crew-top > .ic { align-self: center; }
-.ov-crew-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 12px; padding-top: 10px; border-top: var(--rule) solid var(--text-1); }
+.ov-crew-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); }
 .ov-cf { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; line-height: 1.3; }
 .ov-cf > b { max-width: 100%; }
 .ov-cf > .fat { height: 52px; font-size: 28px; line-height: 52px; }
@@ -140,17 +140,17 @@ button.ov-crew:active { transform: translateY(2px); }
 /* 動態：收銀機的紙 */
 .ov-roll { padding: 14px 24px 18px; }
 .ov-roll .slip { padding: 18px 18px 30px; font-size: var(--fs-caption); line-height: 1.45; }
-.ov-roll-h { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 10px; border-bottom: var(--rule) solid var(--text-1); }
+.ov-roll-h { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--hairline); }
 .ov-roll-h .fat { font-size: 24px; }
 .ov-feed > li + li { border-top: 1.5px dotted var(--hairline); }
 .ov-feed-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 0; text-align: left; }
 button.ov-feed-row:active, .ov-total:active { opacity: .6; }
-.ov-feed-at { flex: none; width: 42px; display: flex; flex-direction: column; font-weight: 800; }
+.ov-feed-at { flex: none; width: 42px; display: flex; flex-direction: column; font-weight: 700; }
 .ov-feed-none { padding: 16px 0; }
 .btn.ov-more { width: 100%; font-size: var(--fs-caption); border-top: 1.5px dotted var(--hairline); }
 .ov-more .ic { width: 14px; height: 14px; transition: transform var(--t-base) var(--ease-out); }
 .ov-more.is-open .ic { transform: rotate(180deg); }
-.ov-total { display: flex; align-items: flex-end; gap: 5px; width: 100%; min-height: 72px; padding: 14px 0 4px; border-top: var(--rule) solid var(--text-1); text-align: left; }
+.ov-total { display: flex; align-items: flex-end; gap: 5px; width: 100%; min-height: 72px; padding: 14px 0 4px; border-top: 1px solid var(--hairline); text-align: left; }
 .ov-total .t-heading { flex: 1; }
 .ov-total .fat { font-size: 58px; line-height: .78; }
 .ov-total .ic { align-self: center; margin-left: 4px; }
@@ -186,11 +186,11 @@ button.ov-feed-row:active, .ov-total:active { opacity: .6; }
 /* 判斷：兩個時間印得最大 */
 .tk-judge > p, .tk-why li > span:last-child, .tk-line > p { text-wrap: pretty; }
 .tk-judge { display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-caption); line-height: 1.5; }
-.tk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: var(--rule) solid var(--text-1); border-bottom: 1px solid var(--hairline); }
+.tk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
 .tk-facts > div { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 9px 0 13px; }
 .tk-facts > div + div { padding-left: 12px; border-left: 1px solid var(--hairline); }
 .tk-facts dt { display: flex; justify-content: space-between; gap: 8px; padding-right: 10px; font-weight: 700; }
-.tk-facts dd { min-height: 38px; display: flex; align-items: flex-end; font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.2; }
+.tk-facts dd { min-height: 38px; display: flex; align-items: flex-end; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.2; }
 .tk-facts dd.fat { font-family: var(--fat); font-size: 48px; font-weight: 400; line-height: .8; }
 .tk-facts .is-late dd { color: var(--hot-ink); }
 .tk-desk > .stamp.ap-stamp { top: calc(var(--navbar-h) + var(--safe-t) + 118px); animation: slam 420ms cubic-bezier(.3, 0, .2, 1) backwards, ap-fade 260ms linear 1200ms forwards; }
@@ -224,7 +224,7 @@ button.ov-feed-row:active, .ov-total:active { opacity: .6; }
 .tk-pick[disabled] .bf { opacity: .5; }
 
 /* ---- 正式版：bot 還沒接上的那一行（預覽版不會出現） */
-.sim-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 var(--s6) 14px; padding: 9px 11px; background: var(--paper); color: var(--ink); --text-1: var(--ink); --text-2: var(--ink-2); font-size: var(--fs-caption); line-height: 1.5; box-shadow: inset 0 0 0 var(--stroke) var(--ink); }
+.sim-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 var(--s6) 14px; padding: 9px 11px; background: var(--paper); color: var(--ink); --text-1: var(--ink); --text-2: var(--ink-2); font-size: var(--fs-caption); line-height: 1.5; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .sim-note .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; }
-.sim-note b { font-weight: 900; }
+.sim-note b { font-weight: 700; }
 .tv-screen .sim-note { margin-bottom: 32px; }      /* 下面那張紙的長尾夾會往上凸 */

@@ -1,11 +1,11 @@
 /* ZOARÉ app — 設計變數
-   設計語言「型錄」（老闆 12/23 選的 B）：像一本日本雜誌型錄。
-   1. 畫面＝一頁一頁滿版的顏色（.pg-*），頁跟頁直接貼在一起，沒有圓角卡片、沒有漸層、沒有發光。
-   2. 商品去了背壓在色塊上，影子是印刷的網點（js/core/shot.js）。
-   3. 標題用最粗的明體，價格用粗胖的雜誌數字，小字用黑體。
-   4. 主要按鈕永遠是一塊黑，白字。顏色只負責「這是哪一頁、這件事是什麼狀態」。
-   5. 玻璃＝描圖紙（.vellum）：分頁列、底部的購買單、面板、說話列。底下的顏色會透出來。
-   五頁的顏色（--cover、--lemon、--sky、--pink、--alt）可以換：每個人選自己的封面色，js/data/palette.js 會把五頁重新配好，
+   設計語言「型錄」（老闆 12/23 選的 B；12/24「看起來有點凌亂，視覺上再舒服一些」之後整理過）：
+   1. 一頁只有最上面一塊顏色，而且是淡的（--cover-pg…）；其他都是白底，靠留白分段。鮮豔的原色只用在小地方：徽章、狀態、進度。
+   2. 商品放在整齊的淡灰格子裡，一樣大；東西不互相壓、字一律橫著排。影子只有很淡的一層（js/core/shot.js）。
+   3. 標題用明體，價格用粗胖的雜誌數字，小字用黑體；一塊裡面最多三種大小。
+   4. 主要按鈕永遠是一塊黑、白字。一個畫面一顆。
+   5. 玻璃（.vellum）：分頁列、底部的購買單、面板、說話列。底下的顏色會透出來。
+   五頁的顏色（--cover、--lemon、--sky、--pink、--alt）可以換：每個人選自己的封面色，js/data/palette.js 會把五頁和淡的那一套重新配好，
    撞色的那一頁自動換掉，字也保證看得清楚。這裡寫的是預設。
    對比都實際算過（WCAG）：內文 ≥ 4.5:1，大字與圖示 ≥ 3:1。 */
 
@@ -20,11 +20,11 @@
   --round: "ZO Round", "ZO Hei", "PingFang TC", sans-serif;
   --kai: "ZO Kai", "Kaiti TC", "DFKai-SB", serif;
 
-  --fs-display: 48px;        /* 每一頁最大的那句話 */
-  --fs-h1: 34px;
-  --fs-heading: 24px;        /* 區塊標題 */
-  --fs-price: 50px;          /* 卡片價格：卡片上最大最粗 */
-  --fs-title: 19px;
+  --fs-display: 32px;        /* 每一頁最大的那句話 */
+  --fs-h1: 23px;             /* 區塊標題 */
+  --fs-heading: 20px;
+  --fs-price: 30px;          /* 卡片價格：卡片上最大最粗 */
+  --fs-title: 17px;
   --fs-body: 15px;
   --fs-name: 14px;           /* 卡片品名 */
   --fs-caption: 13px;
@@ -36,19 +36,25 @@
   --s2: 6px;
   --s3: 8px;
   --s4: 12px;
-  --s5: 14px;
-  --s6: 14px;                /* 畫面左右留白 */
-  --s7: 24px;
-  --s8: 36px;
+  --s5: 16px;
+  --s6: 20px;                /* 畫面左右留白 */
+  --s7: 28px;
+  --s8: 40px;
+
+  /* ---------- 圓角 ---------- */
+  --r1: 7px;                 /* 徽章、小格圖 */
+  --r2: 12px;                /* 按鈕、輸入框 */
+  --r3: 16px;                /* 商品格子、紙卡 */
+  --r4: 24px;                /* 滿版的色塊、面板、分頁列 */
 
   /* ---------- 線 ---------- */
-  --rule: 2px;               /* 一段開頭的粗線 */
-  --stroke: 1.5px;           /* 外框 */
+  --rule: 1px;               /* 一段開頭的線 */
+  --stroke: 1px;             /* 外框 */
 
   /* ---------- 尺寸 ---------- */
   --tap: 44px;               /* 可以點的東西至少這麼高 */
-  --navbar-h: 48px;
-  --tabbar-h: 56px;
+  --navbar-h: 52px;
+  --tabbar-h: 62px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
 
@@ -68,7 +74,7 @@
 
   --ink-2: #55504b;          /* 次要字，只用在白紙上：8.0:1 */
   --ink-3: #3a3531;          /* 次要字，用在檸檬黃 8.9:1、天空藍 6.4:1、粉紅 5.9:1 */
-  --grey: #eceeee;           /* 白紙上的淡灰塊。次要字 6.8:1 */
+  --grey: #f4f4f3;           /* 白紙上的淡灰塊（商品的格子、輸入框）。次要字 7.2:1 */
   --stamp: #d4220e;          /* 印章紅、填錯的提示。白紙上 5.2:1，不能放在色塊上當小字 */
   --line-green: #06c755;     /* 只給 LINE。上面的字用黑的（8.3:1） */
 
@@ -81,10 +87,15 @@
   --pink: #ff94be;           /* 黑字 9.2:1 */
   --alt: #27b35c;            /* 第五頁：客人版是草地綠（黑字 6.9:1），調度台是番茄紅（卡住） */
   --alt-ink: var(--ink);
+  /* 淡的一套：大塊的底色用這個（palette.js 的 softOf），上面一律黑字 ≥ 11:1 */
+  --cover-pg: #ffcabf;
+  --lemon-pg: #ffec95;
+  --sky-pg: #aee3ff;
+  --pink-pg: #ffc9db;
+  --alt-pg: #b3e9be;
 
-  /* ---------- 印刷的質感 ---------- */
-  --dots: radial-gradient(circle, var(--ink) .82px, transparent 1.05px);
-  --screen: var(--dots) 0 0 / 4px 4px, var(--dots) 2px 2px / 4px 4px;            /* 網點底：進度條還沒到的地方 */
+  /* ---------- 影子：都很淡 ---------- */
+  --lift: 0 1px 2px rgba(20, 17, 15, .05), 0 10px 26px -14px rgba(20, 17, 15, .22);
 }
 
 /* ============ 白紙：平常的樣子 ============ */
@@ -93,42 +104,45 @@
   --page: var(--paper);
   --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink));      /* 「等你」的徽章：跟底色撞色的那一頁換成白紙 */
   --surface-2: var(--grey);
-  --surface-3: #dcdfdf;
+  --surface-3: #e7e7e5;
   --text-1: var(--ink);
   --text-2: var(--ink-2);
-  --hairline: #bab6b2;                /* 同一段裡面的細線 */
-  --hairline-strong: var(--ink);
-  --card-line: inset 0 0 0 var(--stroke) var(--ink);     /* 白紙上的卡片要有框才看得到 */
+  --hairline: #e4e2df;                /* 同一段裡面的細線 */
+  --hairline-strong: #cfccc8;
+  --card-line: inset 0 0 0 1px var(--hairline);     /* 白紙上的卡片：一圈很淡的線 */
+  --track: #e9e8e6;                   /* 進度條還沒到的地方 */
   --btn: var(--ink);
   --btn-ink: var(--paper);
   --hot-ink: var(--stamp);            /* 要注意的小字。色塊上改用那一頁的字色 */
   --wait: #8b8782;
 
   /* 描圖紙 */
-  --vellum: rgba(255, 255, 255, .7);
+  --vellum: rgba(255, 255, 255, .68);
   --vellum-thick: rgba(255, 255, 255, .9);
-  --vellum-line: 0 0 0 .5px rgba(20, 17, 15, .35);
-  --vellum-drop: 0 12px 22px -10px rgba(20, 17, 15, .45);
-  --scrim: rgba(20, 17, 15, .46);
+  --vellum-line: inset 0 1px 0 rgba(255, 255, 255, .95), 0 0 0 .5px rgba(20, 17, 15, .1);
+  --vellum-drop: 0 14px 34px -12px rgba(20, 17, 15, .28);
+  --scrim: rgba(20, 17, 15, .34);
 }
 
 /* ============ 色塊頁：貼在 .section 或任何一塊滿版的東西上，裡面的字和線自己跟著換 ============ */
-.pg-cover { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--cover); --on: var(--cover-ink); --on-2: var(--cover-ink); --on-btn: var(--cover-btn-ink, var(--paper)); --on-line: var(--cover-line, rgba(20, 17, 15, .5)); --on-soft: var(--cover-soft, rgba(255, 255, 255, .5)); }
-.pg-lemon { --need-bg: var(--paper); --need-on: var(--ink); --page: var(--lemon); --on: var(--lemon-ink, var(--ink)); --on-2: var(--lemon-ink2, var(--ink-3)); --on-btn: var(--lemon-btn-ink, var(--paper)); --on-line: var(--lemon-line, rgba(20, 17, 15, .5)); --on-soft: var(--lemon-soft, rgba(255, 255, 255, .5)); }
-.pg-sky { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--sky); --on: var(--sky-ink, var(--ink)); --on-2: var(--sky-ink2, var(--ink-3)); --on-btn: var(--sky-btn-ink, var(--paper)); --on-line: var(--sky-line, rgba(20, 17, 15, .5)); --on-soft: var(--sky-soft, rgba(255, 255, 255, .5)); }
-.pg-pink { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--pink); --on: var(--pink-ink, var(--ink)); --on-2: var(--pink-ink2, var(--ink-3)); --on-btn: var(--pink-btn-ink, var(--paper)); --on-line: var(--pink-line, rgba(20, 17, 15, .5)); --on-soft: var(--pink-soft, rgba(255, 255, 255, .5)); }
-.pg-alt { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--alt); --on: var(--alt-ink); --on-2: var(--alt-ink); --on-btn: var(--alt-btn-ink, var(--paper)); --on-line: var(--alt-line, rgba(20, 17, 15, .5)); --on-soft: var(--alt-soft, rgba(255, 255, 255, .5)); }
+.pg-cover { --page: var(--cover-pg); --vivid: var(--cover); }
+.pg-lemon { --page: var(--lemon-pg); --vivid: var(--lemon); }
+.pg-sky { --page: var(--sky-pg); --vivid: var(--sky); }
+.pg-pink { --page: var(--pink-pg); --vivid: var(--pink); }
+.pg-alt { --page: var(--alt-pg); --vivid: var(--alt); }
 .pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt {
-  --surface-2: var(--on-soft);
-  --surface-3: rgba(20, 17, 15, .16);
-  --text-1: var(--on);
-  --text-2: var(--on-2);
-  --hairline: var(--on-line);
-  --hairline-strong: var(--on);
+  --need-bg: var(--paper); --need-on: var(--ink);
+  --surface-2: rgba(255, 255, 255, .55);
+  --surface-3: rgba(20, 17, 15, .1);
+  --text-1: var(--ink);
+  --text-2: var(--ink-3);
+  --hairline: rgba(20, 17, 15, .14);
+  --hairline-strong: rgba(20, 17, 15, .32);
   --card-line: 0 0 0 0 rgba(0, 0, 0, 0);       /* 色塊上的白紙自己就看得到，不用框 */
-  --btn: var(--on);
-  --btn-ink: var(--on-btn);
-  --hot-ink: var(--on);
+  --track: rgba(255, 255, 255, .7);
+  --btn: var(--ink);
+  --btn-ink: var(--paper);
+  --hot-ink: var(--ink);
 }
 
 /* ============ 反過來：黑底白字 ============ */
@@ -137,6 +151,7 @@
   --page: var(--ink);
   --surface-2: #2b2724;
   --surface-3: #45403c;
+  --track: #45403c;
   --text-1: var(--paper);
   --text-2: #d2cec9;                  /* 黑底 12:1 */
   --hairline: #6b6661;
@@ -153,11 +168,12 @@
   --page: var(--paper);
   --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink));
   --surface-2: var(--grey);
-  --surface-3: #dcdfdf;
+  --surface-3: #e7e7e5;
   --text-1: var(--ink);
   --text-2: var(--ink-2);
-  --hairline: #bab6b2;
-  --hairline-strong: var(--ink);
+  --hairline: #e4e2df;
+  --hairline-strong: #cfccc8;
+  --track: #e9e8e6;
   --btn: var(--ink);
   --btn-ink: var(--paper);
   --hot-ink: var(--stamp);

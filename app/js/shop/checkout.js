@@ -49,9 +49,8 @@ function Field({ id, label, value = "", hint, bad, neat, type = "text", inputmod
 /** 購物車空了或還沒過門檻就進來：說清楚為什麼，給一條回去的路 */
 function Blocked(check) {
   const why = check.issues.length ? check.issues.map((i) => i.text) : ["購物車裡還沒有東西。"];
-  return html`<section class="section pg-lemon grain sb-top sb-none">
-    <b class="fat sb-none-0" aria-hidden="true">!</b>
-    <h1 class="sb-huge" data-title>這張單<br>還不能送出</h1>
+  return html`<section class="section pg-lemon sb-top sb-none">
+    <h1 class="sb-huge" data-title>這張單還不能送出</h1>
     <ul class="list">${why.map((t) => html`<li class="list-row t-body">${t}</li>`)}</ul>
     <button class="btn btn-primary btn-lg" type="button" @click=${() => (nav.depth > 1 ? nav.pop() : nav.tab("cart"))}>回購物車調整</button>
   </section>`;
@@ -87,10 +86,10 @@ export default function Checkout({ params }) {
   /* ---------- 代購：下單前要看的注意事項 ---------- */
   const dgs = line === "daigou" ? [...new Map(lines.map((l) => [l.id, l.item])).values()] : [];
   let agree, agreeBox;
-  const rulesBox = dgs.length ? html`<section class="section pg-alt grain sb-rules" ref=${(n) => { agreeBox = n; }}>
+  const rulesBox = dgs.length ? html`<section class="section part sb-rules" ref=${(n) => { agreeBox = n; }}>
       <h2 class="t-h1">下單前先看</h2>
       ${dgs.length > 1 ? html`<p class="t-body">一個代購商品是一張訂單，送出後會有 ${dgs.length} 張，請分別付款。</p>` : null}
-      ${dgs.map((it) => html`<div class="pg-paper sb-rule-card"><h3 class="t-title">${it.name}</h3><ul>${dgRules(it).map((t) => html`<li>${t}</li>`)}</ul></div>`)}
+      ${dgs.map((it) => html`<div class="soft-box sb-rule-card"><h3 class="t-title">${it.name}</h3><ul>${dgRules(it).map((t) => html`<li>${t}</li>`)}</ul></div>`)}
       <label class="sb-agree"><input type="checkbox" ref=${(n) => { agree = n; }} @change=${() => agreeBox.classList.remove("is-miss")}><i aria-hidden="true">${icon("check")}</i><span class="t-title">我看過了，同意以上注意事項</span></label>
     </section>` : null;
 
@@ -101,9 +100,9 @@ export default function Checkout({ params }) {
   };
   const payBox = html`<div class="choices choices-2 sb-big-choices" role="radiogroup" aria-label="付款方式">
     <button class="choice" type="button" role="radio" data-v="bank" @click=${() => { pay = "bank"; radios(payBox, pay); }}>
-      <span class="t-heading">銀行轉帳</span><span class="t-caption t-2">轉帳後回報帳號後五碼，我們對到就確認。</span></button>
+      <span class="t-title">銀行轉帳</span><span class="t-caption t-2">轉帳後回報帳號後五碼，我們對到就確認。</span></button>
     <button class="choice" type="button" role="radio" data-v="linepay" @click=${() => { pay = "linepay"; radios(payBox, pay); }}>
-      <span class="t-heading">LINE Pay</span><span class="t-caption t-2">用 LINE Pay 付，付完回報交易號碼後五碼。</span></button>
+      <span class="t-title">LINE Pay</span><span class="t-caption t-2">用 LINE Pay 付，付完回報交易號碼後五碼。</span></button>
   </div>`;
   radios(payBox, pay);
 
@@ -112,7 +111,7 @@ export default function Checkout({ params }) {
     const total = check.total - (credit?.amt || 0);
     cutRow.hidden = !credit;
     if (credit) cutEl.textContent = `−${nt(credit.amt)}`;
-    totalEl.replaceChildren(Yen(total, { size: 66 }));
+    totalEl.replaceChildren(Yen(total, { size: 38 }));
     countUp(sumEl, total, { from: shownTotal, fmt: nt, ms: 420 });
     if (total !== shownTotal) { bump(sumEl); bump(totalEl); }
     shownTotal = total;
@@ -134,20 +133,20 @@ export default function Checkout({ params }) {
     : !c.intl ? "出貨時自動折抵國內運費，不用現在選。國際運費券是 VIP 才有（每月 10 張）。"
     : "出貨時自動折抵運費，不用現在選。";
 
-  /* ---------- 買了什麼：商品站成一排、合計最大；明細收起來，點了展開 ---------- */
+  /* ---------- 買了什麼：一排小圖、合計最大；明細收起來，點了展開 ---------- */
   let fold;
   const plans = check.total - check.goods;
   const detail = html`<section class="sb-detail" ref=${(n) => { fold = n; }}>
-    <div class="sb-detail-top">${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : l.item)), { max: 4, h: 96, room: pageWidth() - 176 })}
-      <div class="col g2 end"><span class="t-caption t-strong">合計・不含運費</span><span ref=${(n) => { totalEl = n; }}></span></div></div>
+    <div class="sb-detail-top">${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : l.item)), { max: 3, h: 52, room: pageWidth() - 150 })}
+      <div class="col g2 end"><span class="t-caption t-2">合計・不含運費</span><span ref=${(n) => { totalEl = n; }}></span></div></div>
     <button class="sb-detail-head" type="button" aria-expanded="false" @click=${(e) => { const open = fold.classList.toggle("is-open"); e.currentTarget.setAttribute("aria-expanded", String(open)); }}>
-      <span class="t-name t-strong">${lineOf(line).full}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption grow">點開看每一樣</span>
+      <span class="t-name grow">${lineOf(line).full}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption t-2">看每一樣</span>
       ${icon("chev-d", "ic-sm sb-detail-chev")}
     </button>
     <div class="sb-fold"><ul class="sb-detail-lines">${lines.map((l) => html`<li>
-      ${l.plan ? html`<span class="mono">會</span>` : Pic(l.item, "thumb-sm")}
+      ${l.plan ? html`<span class="mono sb-mono-sm">會</span>` : Pic(l.item, "thumb-sm")}
       <span class="col grow"><span class="t-name clamp-1">${l.plan ? l.plan.name : l.item.name}</span>
-        <span class="t-caption">${l.plan ? (l.plan.per ? "1 個月" : `${l.plan.days} 天`) : `${nt(l.price)} × ${l.qty}${l.small ? "・少量叫貨" : ""}`}</span></span>
+        <span class="t-caption t-2">${l.plan ? (l.plan.per ? "1 個月" : `${l.plan.days} 天`) : `${nt(l.price)} × ${l.qty}${l.small ? "・少量叫貨" : ""}`}</span></span>
       <b class="fat">${nt(l.sub)}</b></li>`)}</ul></div>
     <div class="sb-kvs">
       ${check.qty ? html`<div class="kv"><span>商品 ${check.qty} 件</span><span>${nt(check.goods)}</span></div>` : null}
@@ -157,7 +156,7 @@ export default function Checkout({ params }) {
     </div>
   </section>`;
 
-  /* ---------- 到貨時間：一種出貨方式一列，左邊是大大的「幾週」（湊單的幾組合成一列，各組進度寫在下面） ---------- */
+  /* ---------- 到貨時間：一種出貨方式一列，左邊是「幾週」（湊單的幾組合成一列，各組進度寫在下面） ---------- */
   const kinds = (k) => check.groups.filter((g) => g.kind === k);
   const weeks = (n) => html`<b class="fat">${n}</b><b class="ming">週</b>`;
   const whenRow = (big, title, text, extra) => html`<li><span class="sb-when-n">${big}</span>
@@ -171,7 +170,7 @@ export default function Checkout({ params }) {
   }
   const whenRows = [
     pools.length ? whenRow(weeks("2–3"), pools.length > 1 ? `要湊單的商品・分成 ${pools.length} 組` : "要湊單的商品", `${pools.length > 1 ? "每一組各自" : ""}湊滿就向日本叫貨，之後約 2–3 週到台灣。`,
-      html`<span class="row wrap g3 t-caption t-strong">${pools.map((g) => html`<span>${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}　${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
+      html`<span class="sb-when-p t-caption t-strong">${pools.map((g) => html`<span>${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}　${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
     ...kinds("direct").map((g) => {
       return whenRow(g.pre ? html`<b class="ming is-words">${g.shipText || "等通知"}</b>` : weeks("1–2"), `${ORIGIN[g.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
     }),
@@ -232,35 +231,36 @@ export default function Checkout({ params }) {
     }
   }
 
-  const coupon = (n, name) => html`<div class="ticket pg-paper sb-coupon ${n ? "" : "is-none"}"><b class="fat">${n}</b><span class="stub">${name}<br>運費券</span></div>`;
+  const coupon = (n, name) => html`<div class="ticket sb-coupon ${n ? "" : "is-none"}"><b class="fat">${n}</b><span class="stub">${name}<br>運費券</span></div>`;
   const el = Screen({
     title: "結帳", back: true, mast: "own", pg: "sky", className: "sb sb-checkout",
     cta: html`<div class="cta-sum"><span class="t-micro">合計・不含運費</span><span class="fat sb-sum" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
       <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { btn = n; }} @click=${submit}>送出訂單</button>`,
     body: html`
-      <section class="section pg-sky grain sb-top">
-        <div class="sb-co-t"><h1 class="t-display fx-print" data-title>結帳</h1>${FlowSteps(1)}</div>
+      <section class="section pg-sky sb-top">
+        <h1 class="t-display fx-print" data-title>結帳</h1>
+        ${FlowSteps(1)}
         <div class="notice notice-hot" role="alert" hidden ref=${(n) => { errBox = n; }}></div>
         ${detail}
       </section>
-      <section class="pg-lemon grain sb-label">
-        <div class="pg-ink sb-label-k"><h2><b>${ships ? "取貨" : "聯絡"}</b><span class="sr-only">${ships ? "門市" : "資料"}</span></h2><span>${ships ? "7-11 賣貨便" : "不用寄送"}</span></div>
-        <div class="sb-label-f">${fields.map((f) => f.el)}</div>
+      <section class="section part">
+        <div class="section-head"><h2 class="t-h1">${ships ? "取貨門市" : "聯絡資料"}</h2><span class="t-caption t-2">${ships ? "7-11 賣貨便" : "不用寄送"}</span></div>
+        ${fields.map((f) => f.el)}
       </section>
-      <section class="section pg-paper">
+      <section class="section part">
         <h2 class="t-h1">付款方式</h2>
         ${payBox}
       </section>
       ${rulesBox}
-      ${ships && line !== "daigou" ? html`<section class="section pg-pink grain">
+      ${ships && line !== "daigou" ? html`<section class="section part">
         <h2 class="t-h1">折抵</h2>
         ${creditBox}
         <div class="grid-2">${coupon(c.dom, "國內")}${coupon(c.intl, "國際")}</div>
-        <p class="t-caption">${couponRule}</p>
+        <p class="t-caption t-2">${couponRule}</p>
       </section>` : null}
-      <section class="section pg-paper">
+      <section class="section part">
         <h2 class="t-h1">到貨時間</h2>
-        ${whenRows.length ? html`<ul class="list sb-when">${whenRows}</ul>` : null}
+        ${whenRows.length ? html`<ul class="sb-when">${whenRows}</ul>` : null}
         <p class="t-caption t-2">${whenNote}</p>
         <div class="field sb-note">
           <label for="co-note">備註（選填）</label>

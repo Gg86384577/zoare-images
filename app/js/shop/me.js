@@ -1,6 +1,6 @@
 // 客人版 — 我的
 // 最上面是「我的貨」（mygoods.js）：湊單湊到幾成、什麼時候寄出——客人打開這一頁最想知道的就是這個。
-// 往下：訂單的四個大數字＋三個入口 → 會員票券（等級、運費券和購物金；撕下來那截是有效期限）→ 折角收藏 → 顏色 → 示範用的切換身分 → 設定清單。
+// 往下都是白底：訂單的四個數字＋三個入口 → 會員票券（等級、運費券和購物金；撕下來那截是有效期限）→ 收藏 → 顏色 → 示範用的切換身分 → 設定清單。
 // 正式版沒有「切換身分」那一塊，設定多一個登出。
 
 import { html, mount } from "../core/dom.js";
@@ -10,14 +10,12 @@ import { Screen, nav, restart } from "../core/app.js";
 import { clearAll } from "../core/store.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
-import { Shot, pageOf } from "../core/shot.js";
-import { Yen } from "../core/print.js";
 import { session, setTier, mainOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier, isLive, logout, feeOf } from "../data/session.js";
 import { favs, favItems } from "../data/favs.js";
-import { TIERS, priceOf } from "../data/rules.js";
+import { TIERS } from "../data/rules.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
-import { openItem } from "./parts.js";
+import { MiniCard } from "./parts.js";
 import { statusView, openLine } from "./order.js";
 import { openLineSheet, myPools } from "./home.js";
 import { MyGoods } from "./mygoods.js";
@@ -42,19 +40,19 @@ export default function Me() {
     const money = credit.reduce((n, c) => n + c.amt, 0);
     const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
     const more = later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券";
-    const stat = (num, label, long) => html`<span><b class=${`fat ${long ? "is-long" : ""}`}>${num}</b><span>${label}</span></span>`;
-    return html`<button class=${`ticket me-tk ${u.tier === "vip" ? "pg-ink" : "pg-paper"}`} type="button" @click=${() => nav.push("member")}>
+    const stat = (num, label) => html`<span><b class="fat">${num}</b><span>${label}</span></span>`;
+    return html`<button class=${`ticket me-tk ${u.tier === "vip" ? "pg-ink" : "pg-cover"}`} type="button" @click=${() => nav.push("member")}>
       <span class="me-tk-main">
-        <span class="t-name">${u.name || "你的會員"}</span>
+        <span class="t-caption t-2">${u.name || "你的會員"}</span>
         <b class="me-tier">${t.name}</b>
-        <span class="t-name me-rule">${u.tier === "none" ? "整張訂單滿 NT$3,000 才能下單" : t.rule.split("，")[0]}</span>
-        <span class="me-nums">${stat(tickets.dom, "國內運費券")}${stat(tickets.intl, "國際運費券")}${stat(html`<small>NT$</small>${nt(money).replace("NT$", "")}`, "購物金", money > 999)}</span>
+        <span class="t-caption t-2">${u.tier === "none" ? "整張訂單滿 NT$3,000 才能下單" : t.rule.split("，")[0]}</span>
+        <span class="me-nums">${stat(tickets.dom, "國內運費券")}${stat(tickets.intl, "國際運費券")}${stat(html`<small>NT$</small>${nt(money).replace("NT$", "")}`, "購物金")}</span>
       </span>
       <span class="stub">
-        ${u.tier === "none" ? html`<span class="t-name">還沒<br>加入會員</span>` : days ? html`<span class="t-name">有效到</span><b class="fat me-until">${mdTw(u.until)}</b><span class="t-name">還有 ${days} 天</span>` : html`<span class="t-name">已到期</span><b class="fat me-until">${mdTw(u.until)}</b>`}
+        ${u.tier === "none" ? html`<span class="t-caption">還沒<br>加入會員</span>` : days ? html`<span class="t-caption">有效到</span><b class="fat me-until">${mdTw(u.until)}</b><span class="t-caption">還有 ${days} 天</span>` : html`<span class="t-caption">已到期</span><b class="fat me-until">${mdTw(u.until)}</b>`}
         <span class="me-go">看方案</span>
       </span>
-      <span class="me-more t-name">${more}</span>
+      <span class="me-more t-caption">${more}</span>
     </button>`;
   }
 
@@ -64,8 +62,8 @@ export default function Me() {
     const n = (bucket) => orders.filter((o) => statusView(o).bucket === bucket).length;
     const mine = [...myPools().values()], pools = mine.filter((x) => x === "paid").length;
     const u = session.get().user;
-    const stat = (label, num, status, need) => html`<button class=${`me-stat ${need && num ? "pg-lemon" : ""}`} type="button" @click=${() => nav.push("orders", { status })}><b class="fat">${num}</b><span>${label}</span></button>`;
-    const row = (title, text, go) => html`<button class="list-row" type="button" @click=${go}><b class="t-title grow">${title}</b><span class="t-caption">${text}</span>${icon("chev-r", "chev")}</button>`;
+    const stat = (label, num, status, need) => html`<button class=${`me-stat ${need && num ? "is-need" : ""}`} type="button" @click=${() => nav.push("orders", { status })}><b class="fat">${num}</b><span>${label}</span></button>`;
+    const row = (title, text, go) => html`<button class="list-row" type="button" @click=${go}><b class="t-body t-strong grow">${title}</b><span class="t-caption t-2">${text}</span>${icon("chev-r", "chev")}</button>`;
     return html`
       <h2 class="t-h1">訂單</h2>
       <div class="me-stats" role="group" aria-label="我的訂單">
@@ -81,20 +79,14 @@ export default function Me() {
       </div>`;
   }
 
-  /* ---------- 折角收藏 ---------- */
-  const favHost = html`<section class="section me-favs pg-pink grain"></section>`;
+  /* ---------- 收藏 ---------- */
+  const favHost = html`<section class="section part me-favs"></section>`;
   function paintFavs() {
     const items = favItems(), tier = liveTier();
     favHost.replaceChildren(html`
-      <div class="row between end"><h2 class="t-h1">折角收藏</h2>${items.length ? html`<b class="fat me-favn" aria-label=${`${items.length} 款`}>${items.length}</b>` : null}</div>
-      ${items.length ? html`<div class="hscroll">${items.map((it) => {
-        let img;
-        return html`<button class="me-fav" type="button" data-id=${it.id} aria-label=${`${it.name}，${it.quote ? "私訊報價" : nt(priceOf(it, tier))}`} @click=${() => openItem(it, img)}>
-          <span class="me-leaf"><i class=${`me-leaf-p pg-${pageOf(it)}`}></i><i class="me-ear"></i><span class="me-leaf-shot">${Shot(it, { ref: (x) => { img = x; } })}</span></span>
-          ${it.quote ? html`<b class="t-title">私訊報價</b>` : Yen(priceOf(it, tier), { size: 36 })}
-          <span class="t-name clamp-2">${it.name}</span>
-        </button>`; })}</div>`
-        : html`<div class="me-nofav"><span class="me-leaf"><i class="me-leaf-p pg-paper"></i><i class="me-ear"></i></span><p class="t-title">商品頁右上角的折角按一下，就收在這裡</p></div>`}`);
+      <div class="section-head"><h2 class="t-h1">收藏</h2>${items.length ? html`<span class="t-caption t-2">${items.length} 款</span>` : null}</div>
+      ${items.length ? html`<div class="hscroll">${items.map((it) => MiniCard(it, { tier }))}</div>`
+        : html`<div class="soft-box me-nofav">${icon("heart")}<p class="t-caption">商品頁右上角的愛心按一下，就收在這裡。</p></div>`}`);
   }
   paintFavs();
 
@@ -160,26 +152,26 @@ export default function Me() {
     right: html`<button class="icon-btn" type="button" aria-label="客服 LINE" @click=${() => openLine()}>${icon("chat")}</button>`,
     body: html`
       ${goods.times}
-      <section class="section me-orders pg-paper" ref=${(n) => { tiles = n; }}></section>
-      <section class="section me-card pg-cover grain">${passHost}</section>
+      <section class="section part me-orders" ref=${(n) => { tiles = n; }}></section>
+      <section class="section part"><h2 class="t-h1">會員</h2>${passHost}</section>
       ${favHost}
-      <section class="section me-page pg-paper">
+      <section class="section part">
         <h2 class="t-h1">顏色</h2>
         ${colors}
       </section>
-      ${live ? null : html`<section class="section me-page me-demo pg-sky grain">
-        <div class="row between g3"><h2 class="t-heading">切換身分</h2><span class="badge badge-need">示範用</span></div>
+      ${live ? null : html`<section class="section part"><div class="soft-box me-demo">
+        <div class="row between g3"><h2 class="t-title">切換身分</h2><span class="badge badge-need">示範用</span></div>
         <div class="seg" role="group" aria-label="示範：切換會員身分" style="--n:3" ref=${(n) => { tierSeg = n; }}>
           <i class="seg-thumb"></i>
           ${ORDER.map((t) => html`<button type="button" data-t=${t} @click=${() => switchTier(t)}>${TIERS[t].name}</button>`)}
         </div>
-        <p class="t-caption" ref=${(n) => { tierNote = n; }}></p>
-        <button class="btn btn-ghost" type="button" @click=${() => nav.push("login")}>看還沒登入的封面</button>
-        <button class="btn btn-ghost" type="button" @click=${resetDemo}>${icon("refresh")}重設示範資料</button>
-      </section>`}
-      <section class="section me-page pg-paper">
+        <p class="t-caption t-2" ref=${(n) => { tierNote = n; }}></p>
+        <button class="btn btn-plain" type="button" @click=${() => nav.push("login")}>看還沒登入的封面</button>
+        <button class="btn btn-plain" type="button" @click=${resetDemo}>重設示範資料</button>
+      </div></section>`}
+      <section class="section part">
         <h2 class="t-h1">設定</h2>
-        <div class="list">
+        <div class="list is-plain">
           ${row("客服 LINE", "有問題直接問我們", () => openLine())}
           ${live ? null : row("到貨通知", "貨到 7-11 時提醒你", () => toast("通知要安裝版才有", { icon: "bell" }), html`<span class="badge badge-mute">安裝版才有</span>`)}
           ${row("隱私權政策", "", openPrivacy)}

@@ -19,7 +19,7 @@ body {
 h1, h2, h3, h4, p, ul, ol, figure, dl, dd { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1, h2, h3 { text-wrap: balance; }
-b, strong { font-weight: 900; }
+b, strong { font-weight: 700; }
 i, em { font-style: normal; }
 img, svg, video { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; border-radius: 0; }
@@ -90,36 +90,28 @@ a { color: inherit; text-decoration: none; }
 .has-tabbar .screen.is-root.has-cta { --room: calc(var(--cta-h, 88px) + var(--tabbar-h) + var(--safe-b) + 9px + var(--s7)); }
 /* 最後一頁的顏色一路印到底（分頁列、購買單後面也是那個顏色），不露出一條白 */
 .screen-scroll > .grain:last-child, .screen-scroll > div:last-child > .grain:last-child, .screen-scroll > div:last-child > div:last-child > .grain:last-child { margin-bottom: calc(var(--room) * -1); border-bottom: var(--room) solid transparent; }
-.screen-scroll > .grain:last-child::before, .screen-scroll > div:last-child > .grain:last-child::before, .screen-scroll > div:last-child > div:last-child > .grain:last-child::before { bottom: calc(var(--room) * -1); }
 .screen.no-navbar .screen-scroll { padding-top: var(--safe-t); }
 
-/* ---------- 一頁：滿版的色塊，帶一點紙的顆粒 ---------- */
+/* ---------- 一頁：滿版的色塊 ---------- */
 .pg { position: relative; isolation: isolate; background: var(--page); color: var(--text-1); }
 .pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt, .pg-ink, .pg-paper { color: var(--text-1); background-color: var(--page); }
 .grain { position: relative; isolation: isolate; }
-.grain::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .3;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .08 0 0 0 0 .07 0 0 0 0 .06 0 0 0 -2.2 1.15'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 180px;
-}
-.grain.pg-paper::before, .grain.pg-ink::before { display: none; }
-/* 書溝：左邊裝訂的那條暗。只有像書的那幾頁有 */
-.has-gutter::after {
-  content: ""; position: absolute; z-index: 4; left: 0; top: 0; bottom: 0; width: 18px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(20, 17, 15, .24), rgba(20, 17, 15, .07) 6px, transparent);
-}
 
 /* 每一頁最上面的大標（Screen 的 title 會自動放）；捲下去之後，小的那個會出現在上面的描圖紙裡 */
-.mast { position: relative; padding: calc(var(--navbar-h) + var(--safe-t) + 4px) var(--s6) var(--s5); }
-.mast-t { font-family: var(--ming); font-size: var(--mast, var(--fs-display)); font-weight: 900; line-height: 1.1; letter-spacing: -.045em; text-indent: -.04em; overflow-wrap: anywhere; }
-.mast-sub { margin-top: 8px; max-width: 34em; font-size: var(--fs-name); font-weight: 500; line-height: 1.55; }
+.mast { position: relative; padding: calc(var(--navbar-h) + var(--safe-t) + 8px) var(--s6) 26px; border-radius: 0 0 var(--r4) var(--r4); }
+.mast-t { font-family: var(--ming); font-size: var(--mast, var(--fs-display)); font-weight: 800; line-height: 1.25; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.mast-sub { margin-top: 6px; max-width: 34em; font-size: var(--fs-name); font-weight: 500; line-height: 1.6; color: var(--text-2); }
 .mast > :not(.mast-t):not(.mast-sub) { margin-top: 14px; }
 
 /* ---------- 版面小工具 ---------- */
 .section { position: relative; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5) var(--s6); min-width: 0; }
-.section[class*="pg-"] { padding-top: 18px; padding-bottom: 20px; }
-.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s4); min-width: 0; }
-.ruled { border-top: var(--rule) solid var(--text-1); }
-.rule { height: 0; border: 0; border-top: var(--rule) solid var(--text-1); margin: 0; }
+.section[class*="pg-"] { padding-top: 28px; padding-bottom: 28px; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); min-width: 0; }
+/* 標題右邊的「看全部 ›」：跟標題同一條線，可以點的範圍高 44 */
+.sec-more { position: relative; flex-shrink: 0; display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-caption); font-weight: 600; line-height: 1.4; color: var(--text-2); white-space: nowrap; }
+button.sec-more { min-height: var(--tap); margin: -13px 0; }
+.ruled { border-top: 1px solid var(--hairline); }
+.rule { height: 0; border: 0; border-top: 1px solid var(--hairline); margin: 0; }
 .bleed { margin-left: calc(var(--s6) * -1); margin-right: calc(var(--s6) * -1); }
 .col { display: flex; flex-direction: column; min-width: 0; }
 .row { display: flex; align-items: center; min-width: 0; }
@@ -154,36 +146,36 @@ a { color: inherit; text-decoration: none; }
 .vert { writing-mode: vertical-rl; }
 
 /* ---------- 字級（一個區塊最多三種） ---------- */
-.ming { font-family: var(--ming); font-weight: 900; }
-.t-display { font-family: var(--ming); font-size: var(--fs-display); font-weight: 900; line-height: 1.1; letter-spacing: -.045em; }
-.t-h1 { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 900; line-height: 1.18; letter-spacing: -.03em; }
-.t-heading { font-family: var(--ming); font-size: var(--fs-heading); font-weight: 900; line-height: 1.25; letter-spacing: -.01em; }
-.t-title { font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.35; }
+.ming { font-family: var(--ming); font-weight: 800; }
+.t-display { font-family: var(--ming); font-size: var(--fs-display); font-weight: 800; line-height: 1.25; letter-spacing: -.015em; }
+.t-h1 { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 800; line-height: 1.3; letter-spacing: -.005em; }
+.t-heading { font-family: var(--ming); font-size: var(--fs-heading); font-weight: 800; line-height: 1.35; }
+.t-title { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.4; }
 .t-body { font-size: var(--fs-body); font-weight: 500; line-height: 1.6; }
 .t-name { font-size: var(--fs-name); font-weight: 700; line-height: 1.4; }
 .t-caption { font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; }
 .t-micro { font-size: var(--fs-micro); font-weight: 600; line-height: 1.4; }
 /* 小標：黑底白字的一小條，像型錄邊上的標籤 */
-.t-over { align-self: flex-start; padding: 2px 6px; background: var(--text-1); color: var(--page, var(--paper)); font-size: var(--fs-micro); font-weight: 900; line-height: 1.35; }
-.t-strong { font-weight: 900; }
+.t-over { align-self: flex-start; padding: 3px 8px; border-radius: var(--r1); background: var(--surface-2); color: var(--text-1); font-size: var(--fs-micro); font-weight: 700; line-height: 1.35; }
+.t-strong { font-weight: 700; }
 .t-2 { color: var(--text-2); }
-.t-action, .t-need { color: inherit; font-weight: 900; }
-.t-warn { color: var(--hot-ink); font-weight: 900; }
+.t-action, .t-need { color: inherit; font-weight: 700; }
+.t-warn { color: var(--hot-ink); font-weight: 700; }
 
 /* 粗胖的雜誌數字。價格＝左上角小小的 NT$ 加上大數字：<span class="pr"><small>NT$</small><b>194</b></span>
    （js/shop/parts.js 的 Yen 會寫好；--n＝幾個字，太長會自己縮） */
 .t-price, .fat { font-family: var(--fat); font-weight: 400; line-height: .8; letter-spacing: -.012em; white-space: nowrap; font-variant-numeric: normal; }
 .t-price { font-size: var(--fs-price); }
 .pr { display: inline-flex; align-items: flex-start; gap: 3px; white-space: nowrap; }
-.pr > small { font-family: var(--slim); font-size: var(--pr-nt, 14px); font-weight: 800; line-height: 1; }
+.pr > small { font-family: var(--slim); font-size: var(--pr-nt, 12px); font-weight: 700; line-height: 1; }
 .pr > b { font-family: var(--fat); font-size: calc(var(--pr, var(--fs-price)) * var(--k, 1)); font-weight: 400; line-height: .76; letter-spacing: -.012em; }
 /* 不是數字的價格（「私訊報價」）：用明體，不要跟著放大 */
-.is-words { font-family: var(--ming); font-size: var(--fs-heading); font-weight: 900; line-height: 1.2; letter-spacing: -.01em; }
+.is-words { font-family: var(--ming); font-size: var(--fs-heading); font-weight: 800; line-height: 1.2; }
 
-/* ---------- 圖示：直角、跟黑體一樣粗 ---------- */
-.ic { width: 24px; height: 24px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; stroke-miterlimit: 8; }
-.ic-sm { width: 18px; height: 18px; stroke-width: 2.2; }
-.ic-xs { width: 14px; height: 14px; stroke-width: 2.6; }
+/* ---------- 圖示：圓頭、跟黑體一樣粗 ---------- */
+.ic { width: 24px; height: 24px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 18px; height: 18px; stroke-width: 2; }
+.ic-xs { width: 14px; height: 14px; stroke-width: 2.4; }
 
 /* ---------- 品牌字標（用圖檔，不重打） ---------- */
 .logo { height: 36px; width: auto; align-self: center; flex-shrink: 0; object-fit: contain; }

@@ -1,20 +1,20 @@
 // 整理喊單：把客人的留言貼上來 → 自動整理成一列一列（誰、哪一款、幾個）→ 記下來。
 // 記下來之後就算好：每款喊了幾件、手上的貨夠不夠、還要再叫幾件；每個客人要收多少（含運費）。
 // 只有「不夠的」才會加進 ZOARÉ 購物車；自己的商品永遠不會。這團結束後，喊走的件數會從「還能賣」扣掉。
-// 排法：留言貼在一張橫線紙上；整理好的一筆一列（看不懂的那一列是檸檬黃，取消的劃掉）；
-// 彙總是一張畫「正」字的計數表，客人那邊是一張收款單；這團結束蓋一個章。
+// 排法：貼留言一格；整理好的一筆一列（看不懂的那一列是淡黃，取消的劃掉）；
+// 彙總先放三個數字，下面照商品（畫「正」字）或照客人看；這團結束蓋一個小章。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp, bump, shake, reduced } from "../core/motion.js";
-import { No, Stamp, Tally, Yen } from "../core/print.js";
+import { Stamp, Tally, Yen } from "../core/print.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
-import { Pic, Shot } from "../core/shot.js";
+import { Pic } from "../core/shot.js";
 import { cartQty, isLive } from "../data/session.js";
 import { seller, itemOf, getListing, listingsView, parsePlusOnes, addPlusOnes, removePlusOne, clearPlusOnes, closeRound, samplePlusOnes, rollup, rollupToCart } from "../data/seller.js";
-import { openItem } from "../shop/parts.js";
+import { SectionHead, openItem } from "../shop/parts.js";
 import { follow, ready, Loading, Seg, needText, copyText, undoToast, ntNum, reveal } from "./kit.js";
 
 const draft = { text: "", rows: null, read: "" };          // 貼到一半的留言、整理好但還沒記下的列、那些列是從哪一段留言整理的
@@ -40,16 +40,16 @@ export default function PlusOne() {
   /* ---------- 走到第幾步 ---------- */
   function paintRail() {
     const step = roll.byItem.length ? (roll.more ? 2 : 3) : draft.rows ? 1 : 0;
-    mount(railHost, STEPS.map((t, i) => html`<li class=${i < step ? "is-done" : i === step ? "is-now" : ""} aria-current=${i === step ? "step" : null}>${i < step ? html`<span class="no no-lg">${icon("check", "ic-xs")}</span>` : No(i + 1, "no-lg")}<span>${t}</span></li>`));
+    mount(railHost, STEPS.map((t, i) => html`<li class=${i < step ? "is-done" : i === step ? "is-now" : ""} aria-current=${i === step ? "step" : null}>${i + 1}　${t}</li>`));
   }
 
   /* ---------- 1 貼留言 ---------- */
 
-  /** 紙跟著字變長（最多 10 行，再多就在紙上捲）；手上有字要整理時，「自動整單」才是整塊黑 */
+  /** 格子跟著字變長（最多 300 高，再多就在裡面捲）；手上有字要整理時，「自動整單」才是整塊黑 */
   function fitNote() {
     if (!textEl) return;
     textEl.style.height = "auto";
-    textEl.style.height = `${Math.min(10, Math.max(5, Math.ceil((textEl.scrollHeight - 2) / 32))) * 32}px`;
+    textEl.style.height = `${Math.min(300, Math.max(132, textEl.scrollHeight))}px`;
     const strong = draft.text.trim() ? !draft.rows || draft.text !== draft.read : !draft.rows && !jp.length;
     parseBtn.classList.toggle("btn-dark", strong); parseBtn.classList.toggle("btn-ghost", !strong);
   }
@@ -68,7 +68,7 @@ export default function PlusOne() {
       return;
     }
     // 先放骨架，再把整理好的列一列一列放進來
-    mount(draftHost, html`<div class="section pg-paper" aria-busy="true" aria-label="整理中">${[0, 1, 2].map(() => html`<div class="skeleton sl-skel-row"></div>`)}</div>`);
+    mount(draftHost, html`<div class="section part" aria-busy="true" aria-label="整理中">${[0, 1, 2].map(() => html`<div class="skeleton sl-skel-row"></div>`)}</div>`);
     reveal(draftHost, { center: true });
     setTimeout(() => {
       if (!el.isConnected) return;
@@ -129,9 +129,8 @@ export default function PlusOne() {
     if (!rows) { mount(draftHost, null); return; }
     const ok = rows.filter((r) => !r.unknown && !r.cancel).length, cancel = rows.filter((r) => !r.unknown && r.cancel).length, bad = rows.filter((r) => r.unknown).length;
     const can = ok + cancel;
-    mount(draftHost, html`<section class="section pg-paper po-draft">
-      <div class="po-count"><b class="fat">${rows.length}</b><div class="col g1"><h2 class="t-heading">${can ? html`則留言<br>整理好了，看一下` : html`則留言<br>還是看不懂`}</h2>
-        <p class="t-name">${[can ? `看懂 ${ok} 筆` : "", cancel ? `取消 ${cancel} 筆` : "", bad ? `要你看一下 ${bad} 筆` : ""].filter(Boolean).join("・")}</p></div></div>
+    mount(draftHost, html`<section class="section part po-draft">
+      ${SectionHead(can ? `整理好 ${rows.length} 則留言` : `有 ${rows.length} 則還是看不懂`, { sub: [can ? `看懂 ${ok} 筆` : "", cancel ? `取消 ${cancel} 筆` : "", bad ? `要你看一下 ${bad} 筆` : ""].filter(Boolean).join("・") })}
       <ul class="po-rows ${animate ? "fx-stagger" : ""}">${rows.map(DraftRow)}</ul>
       ${bad ? html`<p class="t-caption t-2">${rows.some((r) => r.unknown && r.noPick)
         ? "看不懂的不會記。有「選商品」的，選好就能記；沒有的，把那一行改寫再整一次。不要的按 ×。"
@@ -146,18 +145,18 @@ export default function PlusOne() {
   const feeOf = (who) => pickups.find((p) => p.id === pickOf.get(who)) || pickups[0];
   const growBars = () => requestAnimationFrame(() => el.querySelectorAll(".progress[data-v]").forEach((p) => p.style.setProperty("--v", p.dataset.v)));
 
-  // 照商品：一張計數表。喊一個畫一筆，旁邊是件數；下面那條是手上的貨喊走多少
+  // 照商品：一款一列。喊一個畫一筆，右邊是件數；下面那條是手上的貨喊走多少
   const ByItem = () => html`<ul class="po-items">
     ${roll.byItem.map((r) => {
       const n = needText(r), have = r.room.have == null ? null : r.room.have - r.room.sold;
       return html`<li>
-        <span class="po-shot">${Shot(r.item)}</span>
+        ${Pic(r.item)}
         <div class="col grow">
           <h3 class="t-name clamp-2">${r.item.name}</h3>
           ${r.picks.length ? html`<span class="t-caption">${r.picks.map((p) => `${p.name} ${p.qty}`).join("・")}</span>` : null}
-          <div class="po-tally">${r.qty ? html`${Tally(r.qty)}<span class="po-n"><b class="fat">${r.qty}</b>件<span class="sr-only">喊單</span></span>` : html`<b class="t-title">上一團欠的</b>`}</div>
+          <div class="po-tally">${r.qty ? html`${Tally(r.qty)}<span class="po-n"><b class="fat">${r.qty}</b>件<span class="sr-only">喊單</span></span>` : html`<b class="t-name">上一團欠的</b>`}</div>
           ${have ? html`<span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax=${have} aria-valuenow=${Math.min(r.qty, have)} aria-label=${`${r.item.name} 喊走的件數`} data-v=${Math.min(100, Math.round((r.qty / have) * 100))}><i></i></span>` : null}
-          <span class="row between g3 t-caption po-need"><b class=${n.tone === "hot" ? "t-warn" : ""}>${n.text}</b>${have != null ? html`<span class="num nowrap">你有 ${Math.max(0, have)} 件</span>` : null}</span>
+          <span class="row between g3 t-caption po-need"><b class=${n.tone === "hot" ? "t-warn" : ""}>${n.text}</b>${have != null ? html`<span class="num nowrap t-2">你有 ${Math.max(0, have)} 件</span>` : null}</span>
           ${n.more ? html`<span class="t-caption t-2">${n.more}</span>` : null}
           ${r.more > 0 && r.item.line !== "jp" ? html`<button class="btn btn-ghost sl-po-go" type="button" @click=${() => openItem(r.item)}>顏色款式要自己選，去商品頁叫貨${icon("chev-r")}</button>` : null}
         </div>
@@ -182,7 +181,7 @@ export default function PlusOne() {
     let sumEl, noteEl;
     const paintSum = (animate) => {
       const fee = feeOf(b.who), to = b.total + (fee?.fee || 0);
-      const y = Yen(to, { size: 38 });
+      const y = Yen(to, { size: 24 });
       if (animate) countUp(y.querySelector("b"), to, { from: Number(sumEl.dataset.n) || 0, ms: 320, fmt: ntNum });
       mount(sumEl, y); sumEl.dataset.n = String(to);
       noteEl.textContent = !fee ? "還沒算運費" : fee.fee ? `含運費 ${nt(fee.fee)}` : "免運費";
@@ -248,45 +247,45 @@ export default function PlusOne() {
 
   /* ---------- 整頁 ---------- */
 
-  // 這團的喊單：最大的字是幾件，旁邊兩行是錢
+  // 這團的喊單：三個數字一格
   const facts = roll.pieces ? html`<div class="po-facts">
-      <div class="po-big"><b class="fat" ref=${(x) => { kPieces = x; }}>${shown.pieces}</b><span class="t-name">件喊單</span></div>
-      <dl><div><dt>營業額</dt><dd class="pr"><small>NT$</small><b ref=${(x) => { kTotal = x; }}>${ntNum(shown.total)}</b></dd></div>
-        <div><dt>預估利潤</dt><dd class="pr"><small>NT$</small><b ref=${(x) => { kProfit = x; }}>${ntNum(shown.profit)}</b></dd></div></dl>
+      <span><b class="fat" ref=${(x) => { kPieces = x; }}>${shown.pieces}</b>件喊單</span>
+      <span><span class="pr"><small>NT$</small><b ref=${(x) => { kTotal = x; }}>${ntNum(shown.total)}</b></span>營業額</span>
+      <span><span class="pr"><small>NT$</small><b ref=${(x) => { kProfit = x; }}>${ntNum(shown.profit)}</b></span>預估利潤</span>
     </div>
-    ${roll.noCost ? html`<p class="t-caption">有 ${roll.noCost} 件沒填進貨價，沒有算進利潤。</p>` : null}` : null;
-  // 剛結束的那一團：總數留著，蓋一個章
-  const closed = done && !roll.pieces ? html`<div class="po-closed"><div class="col g3"><b class="t-heading">上一團結束了</b><span class="t-name">賣掉 ${done.pieces} 件，營業額 <b class="num">${nt(done.total)}</b></span></div>${Stamp("完成", { size: "lg", ink: true, slam: done.slam })}</div>` : null;
+    ${roll.noCost ? html`<p class="t-caption t-2">有 ${roll.noCost} 件沒填進貨價，沒有算進利潤。</p>` : null}` : null;
+  // 剛結束的那一團：總數留著，蓋一個小章
+  const closed = done && !roll.pieces ? html`<div class="soft-box po-closed"><div class="col g1"><b class="t-title">上一團結束了</b><span class="t-caption t-2">賣掉 ${done.pieces} 件，營業額 ${nt(done.total)}</span></div>${Stamp("完成", { size: "sm", ink: true, tilt: -5, slam: done.slam })}</div>` : null;
   if (done) done.slam = false;
-  const none = roll.byItem.length || closed ? null : html`<div class="po-none"><span class="po-blank" aria-hidden="true">${Tally(1)}</span><div class="col g3">
-      <p class="t-heading">還沒有記下的喊單</p>
-      <p class="t-name">貼上留言、按「自動整單」，這裡就會算好每款喊了幾件、貨夠不夠、每個客人要收多少。</p>
-      ${views.length ? html`<button class="btn btn-ghost" type="button" @click=${() => { reveal(textField, { center: true }); textEl.focus({ preventScroll: true }); }}>去貼留言</button>` : null}</div>
+  const none = roll.byItem.length || closed ? null : html`<div class="soft-box po-none">
+      <b class="t-title">還沒有記下的喊單</b>
+      <p class="t-caption t-2">貼上留言、按「自動整單」，這裡就會算好每款喊了幾件、貨夠不夠、每個客人要收多少。</p>
+      ${views.length ? html`<button class="btn btn-soft" type="button" @click=${() => { reveal(textField, { center: true }); textEl.focus({ preventScroll: true }); }}>去貼留言</button>` : null}
     </div>`;
 
   const body = html`
-    ${views.length ? html`<section class="section pg-lemon grain po-paste">
+    ${views.length ? html`<section class="section po-paste">
       <div class="field" ref=${(x) => { textField = x; }}>
-        <label class="t-heading" for="po-text">客人的留言</label>
-        <div class="po-note pg-paper"><textarea id="po-text" rows="5" autocomplete="off" placeholder="例：小安 +2 美樂蒂吊飾" ref=${(x) => { textEl = x; x.value = draft.text; }}
-          @input=${(e) => { draft.text = e.currentTarget.value; textField.classList.remove("is-error"); textHint.textContent = HINT; fitNote(); }}></textarea></div>
+        <label class="t-h1" for="po-text">客人的留言</label>
+        <textarea id="po-text" class="textarea" rows="4" autocomplete="off" placeholder="例：小安 +2 美樂蒂吊飾" ref=${(x) => { textEl = x; x.value = draft.text; }}
+          @input=${(e) => { draft.text = e.currentTarget.value; textField.classList.remove("is-error"); textHint.textContent = HINT; fitNote(); }}></textarea>
         <p class="field-hint" ref=${(x) => { textHint = x; }}>${HINT}</p>
       </div>
       <div class="row g3">
         ${isLive() ? null : html`<button class="btn btn-ghost grow" type="button" @click=${fillSample}>貼上示範留言</button>`}
         <button class="btn btn-dark grow" type="button" ref=${(x) => { parseBtn = x; }} @click=${parse}>自動整單${icon("arrow-r")}</button>
       </div>
-    </section>` : html`<section class="section pg-lemon grain"><h2 class="t-h1">先上架商品，才能整單</h2>
-      <p class="t-name">整單是拿你上架的商品去對留言裡的品名。現在沒有在賣的商品。</p>
+    </section>` : html`<section class="section po-paste"><h2 class="t-h1">先上架商品，才能整單</h2>
+      <p class="t-name t-2">整單是拿你上架的商品去對留言裡的品名。現在沒有在賣的商品。</p>
       <div><button class="btn btn-primary" type="button" @click=${() => nav.push("library")}>去上架商品${icon("arrow-r")}</button></div></section>`}
 
     <div ref=${(x) => { draftHost = x; }}></div>
 
-    <section class="section pg-sky grain po-roll" ref=${(x) => { rollEl = x; }}>
-      <div class="section-head"><h2 class="t-h1">這團的喊單</h2>${roll.more ? html`<b class="t-title po-more">還要再叫 ${roll.more} 件</b>` : roll.pieces ? Stamp("貨都夠", { size: "sm", ink: true, tilt: -5 }) : null}</div>
+    <section class="section part po-roll" ref=${(x) => { rollEl = x; }}>
+      <div class="po-head"><h2 class="t-h1">這團的喊單</h2>${roll.more ? html`<b class="po-state is-need">還要再叫 ${roll.more} 件</b>` : roll.pieces ? html`<b class="po-state">${icon("check", "ic-xs")}貨都夠</b>` : null}</div>
       ${closed}${none}${facts}
     </section>
-    ${roll.byItem.length ? html`<section class="section pg-paper po-sheet">
+    ${roll.byItem.length ? html`<section class="section po-sheet">
       ${roll.byBuyer.length ? Seg([{ id: "item", name: `照商品（${roll.byItem.length} 款）` }, { id: "buyer", name: `照客人（${roll.byBuyer.length} 位）` }], view.by, (id) => { view.by = id; paintList(true); }, "彙總怎麼看") : null}
       <div ref=${(x) => { listHost = x; }}></div>
       ${roll.pieces ? html`<div class="row g3"><button class="btn btn-ghost grow" type="button" @click=${finish}>這團結束</button><button class="btn btn-plain sl-danger" type="button" @click=${clearAll}>清掉重來</button></div>` : null}

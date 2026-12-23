@@ -237,8 +237,8 @@ export function Face(shop, { live = null, peek = false } = {}) {
       <div class="store-foot-line">${Intro()}${Barcode(store.lineId || name)}</div>`,
     // 特賣傳單：放射線的底、粗黑的大字、一張框起來的資訊表
     flyer: () => html`${Cover(shop)}${Intro()}<div class="store-sign">${Logo(shop)}${Sign(name, look, { room: W - 116, max: 92, split: 56 })}</div>${Shut()}${Info()}`,
-    // 選物店：留白，小小的招牌和店名，一條細線
-    plain: () => html`${Logo(shop)}${Sign(name, look, { room: W - 60, max: 46, split: 28 })}${Shut()}${Intro()}${Cover(shop)}${Info()}`,
+    // 選物店：一塊淡淡的顏色，小小的招牌和店名，下面全部留白
+    plain: () => html`${Logo(shop)}${Sign(name, look, { room: W - 60, max: 36, split: 26 })}${Shut()}${Intro()}${Cover(shop)}${Info()}`,
     // 黑板：粉筆畫的框
     board: () => html`${Cover(shop)}<div class="store-frame">${Logo(shop)}${Sign(name, look, { room: W - 96, max: 76, split: 46 })}${Shut()}${Intro()}${Info()}</div>`,
   };

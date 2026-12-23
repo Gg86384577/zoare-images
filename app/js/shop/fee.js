@@ -15,11 +15,11 @@ import { LineLink } from "./lineapp.js";
 
 const see = (o) => nav.push("order", { id: o.id });
 
-/** 訂單頁上「補運費」那一塊：代購、貨已經到台灣才有。tone 底色（跟這一頁最上面錯開） */
-export function FeeSection(order, tone = "pg-lemon") {
+/** 訂單頁上「補運費」那一塊：代購、貨已經到台灣才有 */
+export function FeeSection(order) {
   if (orderKind(order).kind !== "daigou" || order.status !== "已到貨") return null;
-  const fee = feeOf(order.id), box = (title, ...rest) => html`<section class=${`section ${tone} grain sb-fee`}><h2 class="t-h1">${title}</h2>${rest}</section>`;
-  if (fee?.status === "待付款") return box("運費還沒付", Yen(fee.total, { size: 64 }), html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => see(fee)}>去付運費</button>`);
+  const fee = feeOf(order.id), box = (title, ...rest) => html`<section class="section part"><div class="soft-box pg-lemon sb-fee"><h2 class="t-heading">${title}</h2>${rest}</div></section>`;
+  if (fee?.status === "待付款") return box("運費還沒付", Yen(fee.total, { size: 38 }), html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => see(fee)}>去付運費</button>`);
   if (fee) return box(fee.status === "已回報匯款" ? "正在核對運費" : "運費收到了", html`<p class="t-body">${fee.status === "已回報匯款" ? "對到帳就幫你寄。" : "包好就用 7-11 賣貨便寄給你。"}</p>`,
     html`<button class="btn btn-ghost" type="button" @click=${() => see(fee)}>看運費單　${nt(fee.total)}</button>`);
   if (!shopInfo().fee) return box("補運費", html`<p class="t-body is-lines">${order.feeNote || "秤好重量，我們會用 LINE 告訴你運費多少、怎麼付。"}</p>`, isLive() ? LineLink("用 LINE 問運費", `訂單 ${order.id}，想問運費：`) : null);

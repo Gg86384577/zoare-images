@@ -173,6 +173,13 @@ export function LineSwitch({ value = session.get().line, onChange } = {}) {
   paint(value);
   return host;
 }
+/** 三個分頁黏在最上面，而且下面那一塊顏色已經捲過去了：換成玻璃。scroller＝捲動的那一層，block() 回傳那一塊顏色 */
+export function stickSwitch(scroller, block) {
+  const bar = scroller.querySelector(".line-switch");
+  if (!bar) return;
+  const sync = () => { const b = block(); bar.classList.toggle("is-stuck", scroller.scrollTop > 0 && !!b && b.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom + 4); };
+  scroller.addEventListener("scroll", sync, { passive: true });
+}
 
 /* ---------- 數量 ---------- */
 
@@ -208,21 +215,20 @@ export function QtyStepper({ item, small = false, value = 0, min = 0, max = Infi
 
 /* ---------- 區塊標題 ---------- */
 
-/** SectionHead("熱賣", { sub: "大家最近買最多", more: "看全部", onMore, big: true })；big＝一頁最上面的大標 */
-export function SectionHead(title, { sub, more, onMore, big = false } = {}) {
+/** SectionHead("熱賣", { sub: "大家最近買最多", more: "看全部", onMore })；big: false＝一段裡面再分的小標 */
+export function SectionHead(title, { sub, more, onMore, big = true } = {}) {
   return html`<div class="section-head">
-    <div class="col g1 grow"><h2 class=${big ? "t-h1" : "t-heading"}>${title}</h2>${sub ? html`<span class="t-caption">${sub}</span>` : null}</div>
-    ${more ? html`<button class="btn btn-plain" type="button" aria-label=${`${title}：${more}`} @click=${onMore}>${more}</button>` : null}
+    <div class="col grow"><h2 class=${big ? "t-h1" : "t-heading"}>${title}</h2>${sub ? html`<span class="t-caption t-2">${sub}</span>` : null}</div>
+    ${more ? html`<button class="sec-more" type="button" aria-label=${`${title}：${more}`} @click=${onMore}>${more}${icon("chev-r", "ic-xs")}</button>` : null}
   </div>`;
 }
 
-/* ---------- 折角收藏 ---------- */
+/* ---------- 收藏 ---------- */
 
-/** 商品頁右上角：把這一頁折一個角。折起來＝收藏，在「我的」找得到 */
-export function FoldCorner(item) {
-  let label;
-  const paint = (on) => { el.classList.toggle("is-on", on); el.setAttribute("aria-pressed", String(on)); label.textContent = on ? "已折角" : "折角收藏"; };
-  const el = html`<button class="ear" type="button" @click=${() => { const on = toggleFav(item.id); paint(on); if (on) toast("折起來了，在「我的」找得到", { icon: "catalog" }); }}><span ref=${(x) => { label = x; }}></span><b class="sr-only">：${item.name}</b><i aria-hidden="true"></i></button>`;
+/** 商品頁右上角的愛心。按了＝收藏，在「我的」找得到 */
+export function SaveButton(item) {
+  const paint = (on) => { el.classList.toggle("is-on", on); el.setAttribute("aria-pressed", String(on)); el.setAttribute("aria-label", `${on ? "已收藏" : "收藏"}：${item.name}`); };
+  const el = html`<button class="icon-btn save-btn" type="button" @click=${() => { const on = toggleFav(item.id); paint(on); if (on) { bump(el.firstElementChild); toast("收藏好了，在「我的」找得到", { icon: "heart" }); } }}>${icon("heart")}</button>`;
   paint(isFav(item.id));
   return el;
 }

@@ -49,12 +49,12 @@
 .of-hero-t { padding: 6px 4px 14px; font-size: var(--fs-body); font-weight: 500; line-height: 1.5; }
 .of-calm { position: absolute; right: 26px; top: calc(var(--navbar-h) + var(--safe-t) + 34px); }
 .of-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 10px 10px 20px; }
-.of-tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-height: 88px; padding: 11px 8px 9px; font-size: var(--fs-name); font-weight: 900; line-height: 1.2; text-align: left; }
+.of-tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-height: 88px; padding: 11px 8px 9px; font-size: var(--fs-name); font-weight: 700; line-height: 1.2; text-align: left; }
 .of-tile .fat { font-size: 33px; }
 .of-tile .ic { position: absolute; right: 7px; bottom: 8px; width: 19px; height: 19px; }
 .of-tile:active, .of-band:active { transform: translateY(2px); }
-.of-bands { display: flex; flex-direction: column; border-bottom: var(--rule) solid var(--ink); }
-.of-band { display: grid; grid-template-columns: 58px minmax(0, 1fr) 24px; align-items: center; gap: 12px; width: 100%; min-height: 88px; padding: 12px var(--s6); border-top: var(--rule) solid var(--ink); text-align: left; }
+.of-bands { display: flex; flex-direction: column; border-bottom: 1px solid var(--hairline); }
+.of-band { display: grid; grid-template-columns: 58px minmax(0, 1fr) 24px; align-items: center; gap: 12px; width: 100%; min-height: 88px; padding: 12px var(--s6); border-top: 1px solid var(--hairline); text-align: left; }
 .of-band > .fat { font-size: 60px; text-align: center; }
 .of-band > .fat.is-2 { font-size: 46px; }
 .of-band .col { gap: 3px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; }
@@ -81,7 +81,7 @@
 .of-o-main:active { transform: translateY(2px); }
 .of-o-main > span { display: block; }
 .of-strip.form { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 0 28px; font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
-.of-strip b { font-weight: 900; }
+.of-strip b { font-weight: 700; }
 .of-o .of-in { gap: 6px; padding: 14px 28px 18px; }
 .of-o-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-width: 0; padding-bottom: 2px; }
 .of-o-top .t-heading { min-width: 0; line-height: 1.1; }
@@ -98,7 +98,7 @@
 .of-top > .stamp { position: absolute; right: 26px; bottom: 26px; background: var(--paper); }
 .of-big { font-size: 128px; line-height: .8; padding: 6px 0 4px; }
 .of-big small, .of-pct small { font-size: .42em; }
-.of-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; margin-top: 12px; border-bottom: var(--rule) solid var(--text-1); }
+.of-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; margin-top: 12px; border-bottom: 1px solid var(--hairline); }
 .of-in > .of-h:first-child { margin-top: 0; }
 .of-h + * { margin-top: -10px; }
 .of-lines .list-row { padding: 9px 0; }
@@ -108,10 +108,10 @@
 .of-step .col { gap: 3px; }
 .of-step .progress { height: 9px; margin-top: 2px; }
 .of-step.is-done { color: var(--text-2); }
-.of-step-go { flex: none; font-size: var(--fs-name); font-weight: 900; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.of-step-go { flex: none; font-size: var(--fs-name); font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .of-memo { position: relative; display: flex; flex-direction: column; gap: 4px; width: calc(100% - 12px); margin: 2px 6px 0; padding: 14px 48px 16px 18px; text-align: left; transform: rotate(-.7deg); box-shadow: 0 4px 8px rgba(20, 17, 15, .3); font-size: var(--fs-caption); white-space: pre-line; }
 .of-memo > .ic { position: absolute; right: 14px; top: 13px; }
-.of-more { display: flex; flex-direction: column; margin: 4px 0 0; border-top: var(--rule) solid var(--text-1); font-size: var(--fs-caption); }
+.of-more { display: flex; flex-direction: column; margin: 4px 0 0; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); }
 .of-more .list-row { padding: 10px 6px; }
 
 /* ---------- 叫貨、寄貨 ---------- */

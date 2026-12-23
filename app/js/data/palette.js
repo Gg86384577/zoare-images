@@ -200,6 +200,15 @@ export function apart(a, b) {
 }
 export const CLASH = 0.13;
 
+/**
+ * 大塊的底色：同一個顏色調淡，看久了眼睛不累，上面一律黑字（對比 ≥ 11:1）。
+ * 黃色本來就亮，調淡的時候要再亮一點，才不會變土色；黑、灰就是淺灰。
+ */
+export function softOf(hex) {
+  const { c, h } = lchOf(hex), sun = Math.max(0, 1 - Math.abs(h - 100) / 45);
+  return hexFrom({ l: 0.892 + 0.052 * sun, c: Math.min(c, 0.082 + 0.05 * sun), h });
+}
+
 const books = new Map();
 /** 細線和淡底：黑字的頁用黑線、半透明的白；白字的頁反過來，淡底要很淡，白字才看得清楚 */
 const thin = (role, ink) => ({ [`--${role}-line`]: ink === INK ? "rgba(20, 17, 15, .5)" : "rgba(255, 255, 255, .5)", [`--${role}-soft`]: ink === INK ? "rgba(255, 255, 255, .5)" : "rgba(255, 255, 255, .14)" });
@@ -211,6 +220,7 @@ export function bookOf(id, place = "shop") {
     "--cover": cover.hex,
     "--cover-ink": cover.ink,
     "--cover-btn-ink": cover.ink === INK ? WHITE : INK,
+    "--cover-pg": softOf(cover.hex),
     ...thin("cover", cover.ink),
   };
   const plan = BOOKS[place] || BOOKS.shop;
@@ -225,6 +235,7 @@ export function bookOf(id, place = "shop") {
     out[`--${role}-ink`] = ink;
     out[`--${role}-ink2`] = ink === WHITE ? WHITE : contrast(hex, INK2) >= 4.6 ? INK2 : INK;
     out[`--${role}-btn-ink`] = ink === INK ? WHITE : INK;
+    out[`--${role}-pg`] = softOf(hex);
     Object.assign(out, thin(role, ink));
   }
   books.set(key, out);

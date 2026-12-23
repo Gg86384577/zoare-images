@@ -3,24 +3,24 @@
    大數字 .sz-nums｜衣服的尺寸表 .sz-chart｜沒有尺寸 .sz-none｜商品卡角落的小標 .sz-mark
    還沒滑到的時候（.is-wait）東西先不放、線先不畫；不能動的時候直接就是畫好的樣子。 */
 
-.sz { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sz { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .sz-board { display: flex; flex-direction: column; gap: 12px; }
-.sz.is-bleed .sz-sheet { margin: 0 calc(var(--s6) * -1); }
+.sz.is-bleed .sz-sheet { margin: 0 calc(var(--s6) * -1); border-radius: 0; }
 
 /* ---------- 方格紙 ---------- */
 .sz-sheet {
-  --graph: 96, 178, 226;
-  position: relative; overflow: hidden; color: var(--ink); background-color: var(--paper); box-shadow: var(--card-line);
+  --graph: 150, 178, 196;
+  position: relative; overflow: hidden; border-radius: var(--r3); color: var(--ink); background-color: var(--paper); box-shadow: var(--card-line);
   background-image:
-    linear-gradient(rgba(var(--graph), .95) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--graph), .95) 1px, transparent 1px),
-    linear-gradient(rgba(var(--graph), .4) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--graph), .4) 1px, transparent 1px);
+    linear-gradient(rgba(var(--graph), .42) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--graph), .42) 1px, transparent 1px),
+    linear-gradient(rgba(var(--graph), .2) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--graph), .2) 1px, transparent 1px);
   background-size: var(--M) var(--M), var(--M) var(--M), var(--m) var(--m), var(--m) var(--m);
   background-position: var(--ox) var(--oy);
   transition: height 360ms var(--ease-out);
 }
-.sz-scale { position: absolute; left: 0; top: 0; padding: 4px 8px 4px var(--s6); background: var(--ink); color: var(--paper); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 800; line-height: 1.3; letter-spacing: .02em; }
+.sz-scale { position: absolute; left: 10px; top: 10px; padding: 3px 9px; border-radius: 10px; background: var(--surface-2); color: var(--ink); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 700; line-height: 1.3; letter-spacing: .02em; }
 .sz-draw { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
-.sz-draw text { font-family: var(--slim); font-size: 13px; font-weight: 800; fill: var(--ink); text-anchor: middle; paint-order: stroke fill; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.sz-draw text { font-family: var(--slim); font-size: 13px; font-weight: 700; fill: var(--ink); text-anchor: middle; paint-order: stroke fill; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
 .sz-ground { fill: none; stroke: var(--ink); stroke-width: 1.5px; }
 .sz-dim path { fill: none; stroke: var(--ink); stroke-width: 1.25px; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 640ms var(--ease-out) calc(300ms + var(--i, 0) * 140ms); }
 .sz-dim text, .sz-dim circle { transition: opacity 220ms linear calc(700ms + var(--i, 0) * 140ms); }
@@ -49,17 +49,17 @@
 
 /* 換一個東西比 */
 .sz-refs { align-items: center; }
-.sz-vs { margin-right: 4px; font-weight: 900; }
+.sz-vs { margin-right: 4px; font-weight: 700; }
 
 /* ---------- 寬 × 深 × 高 ---------- */
 .sz-nums { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px 10px; }
 .sz-n { display: flex; flex-direction: column; gap: 8px; }
-.sz-n small, .sz-u { font-size: var(--fs-caption); font-weight: 900; line-height: 1; }
-.sz-n .fat { font-size: var(--n, 46px); }
-.sz-nums > i { font-family: var(--slim); font-size: var(--fs-caption); font-style: normal; font-weight: 800; line-height: 1; padding-bottom: calc(var(--n, 46px) * .28); }
+.sz-n small, .sz-u { font-size: var(--fs-caption); font-weight: 500; line-height: 1; color: var(--text-2); }
+.sz-n .fat { font-size: var(--n, 32px); }
+.sz-nums > i { font-family: var(--slim); font-size: var(--fs-caption); font-style: normal; font-weight: 700; line-height: 1; padding-bottom: calc(var(--n, 32px) * .2); color: var(--text-2); }
 .sz-u { padding-bottom: 2px; }
 .sz .spec { margin-top: 2px; }
-.sz-foot { text-wrap: pretty; }
+.sz-foot { text-wrap: pretty; color: var(--text-2); }
 
 /* ---------- 沒有尺寸 ---------- */
 .sz-none { align-items: flex-start; gap: 12px; }
@@ -68,29 +68,28 @@
 /* ---------- 衣服 ---------- */
 .sz-cloth { fill: var(--paper); stroke: var(--ink); stroke-width: 1.75px; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: opacity 320ms linear; }
 .sz-way circle { fill: var(--ink); stroke: none; }
-.sz-draw .sz-way text { fill: var(--paper); stroke: none; font-size: 12px; font-weight: 900; }
-.sz-wear .sz-scale { left: auto; right: 0; padding: 4px var(--s6) 4px 8px; }
+.sz-draw .sz-way text { fill: var(--paper); stroke: none; font-size: 12px; font-weight: 700; }
+.sz-wear .sz-scale { left: auto; right: 10px; }
 /* 尺寸表：永遠跟外面一樣寬（table-layout: fixed），不會把畫面撐寬。每一欄佔多寬、數字多大（--sz-n）、欄跟欄中間留多少（--sz-g）是 sizes.js 的 tablePlan 照內容算好的：
    .is-stack 字母疊在欄名上面｜.is-fold 欄名折行｜.is-wrap 尺寸名稱折行｜.is-slim 數字換成窄的字｜.is-plain 樸素版（店面） */
-.sz-chart { table-layout: fixed; width: 100%; border-collapse: collapse; border-top: var(--rule) solid var(--text-1); text-align: right; }
+.sz-chart { table-layout: fixed; width: 100%; border-collapse: collapse; border-top: 1px solid var(--hairline); text-align: right; }
 .sz-chart th, .sz-chart td { padding: 9px 0 9px var(--sz-g, 8px); border-bottom: 1px solid var(--hairline); vertical-align: middle; }
-.sz-chart thead th { font-size: var(--fs-caption); font-weight: 900; line-height: 1.3; word-break: keep-all; overflow-wrap: break-word; }
+.sz-chart thead th { font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; word-break: keep-all; overflow-wrap: break-word; }
 .sz-chart.is-fold thead th { word-break: normal; }
 .sz-chart thead .no { margin-right: 5px; vertical-align: -4px; }
 .sz-chart.is-stack thead .no { display: grid; margin: 0 0 4px auto; }
 .sz-chart th:first-child { padding-left: 0; text-align: left; }
-.sz-chart tbody th { font-size: var(--fs-body); font-weight: 900; overflow-wrap: break-word; }
+.sz-chart tbody th { font-size: var(--fs-body); font-weight: 700; overflow-wrap: break-word; }
 .sz-chart.is-wrap tbody th { font-size: var(--fs-caption); line-height: 1.3; }
-.sz-chart td { font-family: var(--fat); font-size: var(--sz-n, 30px); line-height: .9; white-space: nowrap; }
-.sz-chart.is-slim td { font-family: var(--slim); font-weight: 800; line-height: 1.2; }
+.sz-chart td { font-family: var(--fat); font-size: calc(var(--sz-n, 30px) * .8); line-height: 1; white-space: nowrap; }
+.sz-chart.is-slim td { font-family: var(--slim); font-weight: 700; line-height: 1.2; }
 .sz-chart.is-plain tbody td { font-family: inherit; font-size: var(--sz-n, 19px); font-weight: 700; line-height: 1.3; }
 .sz-how { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-caption); line-height: 1.45; }
 .sz-how li { display: grid; grid-template-columns: 22px 4.2em 1fr; align-items: baseline; gap: 0 6px; }
 .sz-how .no { align-self: center; }
-.sz-how b { font-weight: 900; }
+.sz-how b { font-weight: 700; }
 
-/* ---------- 商品卡角落的小標：字下面一條兩頭有短槓的尺寸線 ---------- */
-.sz-mark { position: absolute; z-index: 2; right: 0; top: 0; padding: 2px 5px 6px; background: var(--page, var(--paper)); color: var(--text-1); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 800; line-height: 1.25; white-space: nowrap; pointer-events: none; }
-.sz-mark::before { content: ""; position: absolute; left: 1px; right: 1px; bottom: 0; height: 7px; border: solid currentColor; border-width: 0 1.5px; background: linear-gradient(currentColor, currentColor) 0 50% / 100% 1.5px no-repeat; }
-.sz-mark.is-line { position: relative; align-self: flex-start; padding: 0 1px 8px; background: none; }
+/* ---------- 商品卡左下角的小標 ---------- */
+.sz-mark { position: absolute; z-index: 2; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 10px; background: rgba(255, 255, 255, .88); color: var(--ink); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 600; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.sz-mark.is-line { position: relative; left: 0; bottom: 0; align-self: flex-start; background: var(--surface-2); }
 .is-r .sz-mark.is-line { align-self: flex-end; }

@@ -16,7 +16,7 @@ export const STYLES = [
   { id: "cute", name: "小誌", note: "像自己印的小本子：滿版大字、剪下來的商品、+1 貼紙", head: "zine", star: true, cut: "edge", sign: "retro" },
   { id: "mag", name: "雜誌封面", note: "店名當刊頭，主打商品當封面人物", head: "cover", star: true, cut: "dots", sign: "ming" },
   { id: "market", name: "特賣傳單", note: "價格大大的，一格一格框起來", head: "flyer", cut: "", sign: "hei" },
-  { id: "mini", name: "選物店", note: "留白多，商品自己說話", head: "plain", cut: "", sign: "ming" },
+  { id: "mini", name: "選物店", note: "上面一塊淡色，下面留白，商品自己說話", head: "plain", cut: "", sign: "ming" },
   { id: "menu", name: "黑板菜單", note: "粉筆字，品名和價錢用點點連起來", head: "board", cut: "edge", sign: "kai", group: true },
 ];
 
@@ -79,11 +79,11 @@ export const SECTIONS = [
 
 /** 一鍵換風格：整套配好的起點。只換樣子，不動他寫的字和主打商品 */
 export const PRESETS = [
+  { id: "select", name: "安靜選物", note: "乾淨、有質感", style: "mini", color: "caramel", sign: "auto", pattern: "plain", shape: "circle", layout: "two", word: "want" },
   { id: "macaron", name: "粉紅小誌", note: "滿版大字、剪貼感", style: "cute", color: "sakura", sign: "auto", pattern: "plain", shape: "flower", layout: "two", word: "plus" },
   { id: "story", name: "封面人物", note: "商品上雜誌封面", style: "mag", color: "honey", sign: "auto", pattern: "plain", shape: "soft", layout: "two", word: "dm" },
   { id: "fair", name: "今日特賣", note: "熱鬧、價格最大", style: "market", color: "tomato", sign: "auto", pattern: "block", shape: "burst", layout: "two", word: "plus" },
   { id: "board", name: "巷口黑板", note: "小店門口的菜單", style: "menu", color: "forest", sign: "auto", pattern: "plain", shape: "circle", layout: "list", word: "plus" },
-  { id: "select", name: "安靜選物", note: "乾淨、有質感", style: "mini", color: "ink", sign: "auto", pattern: "plain", shape: "circle", layout: "two", word: "want" },
   { id: "soda", name: "藍色手帳", note: "方格紙、圓手寫字", style: "cute", color: "sky", sign: "round", pattern: "check", shape: "arch", layout: "two", word: "want" },
   { id: "library", name: "週末副刊", note: "沉穩、慢慢逛", style: "mag", color: "forest", sign: "auto", pattern: "stripe", shape: "arch", layout: "one", word: "dm" },
   { id: "honey", name: "牛皮紙小攤", note: "溫暖、手作感", style: "market", color: "caramel", sign: "kai", pattern: "ring", shape: "ticket", layout: "list", word: "plus" },
@@ -92,9 +92,10 @@ export const PRESETS = [
 /** 字數、個數的上限 */
 export const LOOK_LIMIT = { notice: 60, about: 160, featured: 4, mono: 2 };
 
+/** 剛開店的樣子：最安靜的那一套（PRESETS 的第一個），想熱鬧一點再換 */
 export const DEFAULT_LOOK = {
-  style: "cute", color: "sakura", sign: "auto", layout: "two", word: "plus",
-  logo: { mode: "mono", shape: "flower", text: "" },            // mode：mono 用字做｜photo 自己的圖（圖另外存）
+  style: "mini", color: "caramel", sign: "auto", layout: "two", word: "plus",
+  logo: { mode: "mono", shape: "circle", text: "" },            // mode：mono 用字做｜photo 自己的圖（圖另外存）
   cover: { mode: "pattern", pattern: "plain" },                 // mode：pattern 圖案｜photo 自己的圖（圖另外存）
   sections: SECTIONS.map((s) => ({ id: s.id, on: s.id !== "about" })),
   notice: "", about: "",

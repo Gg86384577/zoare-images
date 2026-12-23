@@ -1,8 +1,8 @@
-// 客人版 — 購物車＝型錄最後面那張訂購單
+// 客人版 — 購物車
 // 這一頁最重要的事：讓客人一眼看懂「還差多少才能下單」。
-// 最上面用最大的數字寫現在幾件，下面一張集點卡：買到的商品一格一格貼上去（一般會員 21 格、跳樓大拍賣 20 格），貼滿就蓋章。
-// 非會員看金額（一條粗的進度條），VIP 沒有門檻，只有一句話。
-// 再下面是一張白色的訂購單：批發、代購、女裝是三張分開的單；商品照「湊單組」分組，因為每一組各自湊滿、各自到貨。
+// 最上面一塊淡色：現在幾件，下面一件一格的進度（一般會員 21 格、跳樓大拍賣 20 格），滿了就蓋章。
+// 非會員看金額（一條進度條），VIP 沒有門檻，只有一句話。
+// 往下是白底的訂購單：批發、代購、女裝是三張分開的單；商品照「湊單組」分組，因為每一組各自湊滿、各自到貨。
 
 import { html, mount, nextFrame } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -28,7 +28,7 @@ const reveal = (root) => nextFrame().then(() => { for (const b of root.querySele
 
 /**
  * 這張單最主要的一條門檻：現在有多少、要多少、還差多少。
- * 回傳 { mode: "count" 算件數｜"amount" 算金額｜"free" 沒有門檻, cells 集點卡一排幾格（0＝不畫）, have, need, unit, met, ok, head, sub, why, todos }
+ * 回傳 { mode: "count" 算件數｜"amount" 算金額｜"free" 沒有門檻, cells 一件一格（沒有＝畫一條進度條）, have, need, unit, met, ok, head, sub, why, todos }
  */
 function ruleOf(line, check) {
   const of = (kinds, k) => check.groups.filter((g) => kinds.includes(g.kind)).reduce((n, g) => n + g[k], 0);
@@ -44,10 +44,10 @@ function ruleOf(line, check) {
   } else {
     const qty = of(["pool", "direct"], "qty"), amount = of(["pool", "direct"], "sub"), clr = of(["clr"], "qty");
     const also = clr ? "跳樓大拍賣另外算。" : "";
-    if (!qty && clr) r = { mode: "count", cells: 10, kinds: ["clr"], have: clr, need: CLR_MIN, unit: "件", gap: `還差 ${CLR_MIN - clr} 件`, rule: `跳樓大拍賣專區隨意搭配滿 ${CLR_MIN} 件就能下單，不用會員、不用湊單。` };
+    if (!qty && clr) r = { mode: "count", cells: true, kinds: ["clr"], have: clr, need: CLR_MIN, unit: "件", gap: `還差 ${CLR_MIN - clr} 件`, rule: `跳樓大拍賣專區隨意搭配滿 ${CLR_MIN} 件就能下單，不用會員、不用湊單。` };
     else if (!qty) r = { mode: "free", title: "只有會員方案", rule: "不用湊件數，選好付款方式就能送出。" };
     else if (check.tier === "vip") r = { mode: "free", title: "VIP 沒有門檻", rule: `1 件也能下單，每款照它的訂購單位就好。${also}` };
-    else if (check.tier === "gen") r = { mode: "count", cells: 7, kinds: ["pool", "direct"], have: qty, need: GEN_MIN_QTY, unit: "件", gap: `還差 ${GEN_MIN_QTY - qty} 件`, rule: `一般會員混搭滿 ${GEN_MIN_QTY} 件就能下單，不看金額。${also}` };
+    else if (check.tier === "gen") r = { mode: "count", cells: true, kinds: ["pool", "direct"], have: qty, need: GEN_MIN_QTY, unit: "件", gap: `還差 ${GEN_MIN_QTY - qty} 件`, rule: `一般會員混搭滿 ${GEN_MIN_QTY} 件就能下單，不看金額。${also}` };
     else r = { mode: "amount", have: amount, need: NON_MIN, unit: "", gap: `還差 ${nt(NON_MIN - amount)}`, rule: `非會員整張訂單滿 ${nt(NON_MIN)} 就能下單。${also}` };
     if (qty && clr && clr < CLR_MIN) todos.push({ text: `跳樓大拍賣還差 ${CLR_MIN - clr} 件（滿 ${CLR_MIN} 件）`, group: "clr" });
   }
@@ -66,11 +66,8 @@ function ruleOf(line, check) {
   return { ...r, lines, tier: check.tier, met, ok: check.ok, pct, head, sub, why, todos };
 }
 
-/** 湊單組的名字：代號用雜誌數字放大（「湊單組 T6」）；少量叫貨沒有代號，直接寫 */
-function PoolName(label) {
-  const code = /^湊單組\s*(.+)$/.exec(label)?.[1];
-  return html`<h3 class=${`sb-code ${code?.length > 4 ? "is-long" : ""}`}>${code ? html`<span class="t-caption">湊單組</span> <b class="fat">${code}</b>` : html`<span class="t-heading clamp-2">${label}</span>`}</h3>`;
-}
+/** 湊單組的名字 */
+const PoolName = (label) => html`<h3 class="t-title clamp-2">${label}</h3>`;
 
 /** 一列商品下面那行小字：單價＋一次買幾個（或款式） */
 function metaOf(l) {
@@ -100,12 +97,12 @@ function problemOf(l, issues) {
 
 function openRules() {
   const tier = liveTier();
-  const big = { none: Yen(NON_MIN, { size: 40 }), gen: html`<span class="fat">${GEN_MIN_QTY}<small>件</small></span>`, vip: html`<span class="fat">1<small>件</small></span>` };
+  const big = { none: Yen(NON_MIN, { size: 28 }), gen: html`<span class="fat">${GEN_MIN_QTY}<small>件</small></span>`, vip: html`<span class="fat">1<small>件</small></span>` };
   const row = (t) => html`<li class="sb-rule ${t.id === tier ? "is-on" : ""}">
     <span class="sb-rule-n">${big[t.id]}</span>
     <span class="col g1 grow"><span class="t-title">${t.name}</span>
       <span class="t-caption t-2">${t.rule}</span></span>
-    <span class="sb-rule-r t-caption t-strong">${t.id === tier ? html`<span class="t-over">你現在</span>` : null}${t.fee ? `${nt(t.fee)}／月` : "免費"}</span></li>`;
+    <span class="sb-rule-r t-caption t-strong">${t.id === tier ? html`<span class="badge badge-pre">你現在</span>` : null}${t.fee ? `${nt(t.fee)}／月` : "免費"}</span></li>`;
   const s = openSheet({
     title: "要買多少才能下單？",
     body: html`<ul class="list">${[TIERS.none, TIERS.gen, TIERS.vip].map(row)}</ul>
@@ -122,11 +119,11 @@ function openShip() {
     title: "運費怎麼算？",
     body: html`<p class="t-body">運費不在這張單的金額裡，<b>出貨時才算</b>，因為要等到貨秤重才知道重量。</p>
       <ul class="list">
-        <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國內：7-11 賣貨便</span><span class="t-caption t-2">每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。</span></span>${Yen(shipFee({ kind: "dom" }), { size: 40 })}</li>
+        <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國內：7-11 賣貨便</span><span class="t-caption t-2">每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。</span></span>${Yen(shipFee({ kind: "dom" }), { size: 28 })}</li>
         <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國際：從國外寄到台灣</span><span class="t-caption t-2">每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。</span></span></li>
       </ul>
-      <p class="t-over">國際運費舉例</p>
-      <div class="sb-kg">${[1, 3, 5].map((k) => html`<div><span class="t-caption t-strong">${k} 公斤</span>${Yen(shipFee({ kind: "intl", kg: k }), { size: 34 })}</div>`)}</div>
+      <p class="t-name">國際運費舉例</p>
+      <div class="soft-box sb-kg">${[1, 3, 5].map((k) => html`<div><span class="t-caption t-strong">${k} 公斤</span>${Yen(shipFee({ kind: "intl", kg: k }), { size: 26 })}</div>`)}</div>
       <p class="t-caption t-2">會員每月有運費券，出貨時會自動折抵，不用自己選。</p>`,
   });
 }
@@ -171,33 +168,34 @@ export default function Cart({ params }) {
     if (!line) bar.remove();
     el.classList.toggle("has-cta", !!line);
     if (!line) { ui = { have: "" }; total = 0; mount(host, Empty()); return; }
-    const content = html`<div></div>`;
+    const content = html`<div></div>`, heroHost = html`<div></div>`;
     const sw = have.length > 1 ? html`<div class="seg sb-switch cart-lines" role="group" aria-label="選擇要看哪一張單" style=${`--n:${have.length}`}>
       <i class="seg-thumb"></i>
       ${have.map((l) => html`<button type="button" data-line=${l.id} @click=${() => { if (l.id !== line) { line = l.id; open(); } }}>${l.name}<b class="sb-seg-n num"></b></button>`)}
     </div>` : null;
-    ui = { have: have.map((l) => l.id).join(), content, sw, ids: have.map((l) => l.id) };
-    mount(host, html`<section class="section pg-sky grain sb-top sb-form">
+    ui = { have: have.map((l) => l.id).join(), content, heroHost, sw, ids: have.map((l) => l.id) };
+    mount(host, html`<section class="section pg-sky sb-top">
         <div class="col g1"><h1 class="t-display fx-print" data-title>購物車</h1>
-          <p class="t-caption t-strong">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).full}・這些會一起結帳。`}</p></div>
+          <p class="t-name t-2 sb-sub">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).full}・這些會一起結帳。`}</p></div>
         ${Unseen()}
         ${sw}
-        ${content}
-      </section>`);
+        ${heroHost}
+      </section>
+      ${content}`);
     open();
   }
 
   /* ---------- 打開其中一張單 ---------- */
   function open() {
-    Object.assign(ui, { hero: Hero(), list: html`<div></div>`, side: html`<div class="sb-foot"></div>`, more: html`<div></div>`, groups: new Map(), rows: new Map(), key: "" });
-    mount(ui.content, html`<div class="col sb-order-page">${ui.hero.el}
-      <section class="slip pg-paper sb-sheet fx-rise" style="--i:2" aria-label="訂購單">
-        <header class="sb-sheet-h"><h2 class="t-h1">訂購單</h2><p class="t-caption t-strong t-right">${lineOf(line).full}<br><span ref=${(n) => { ui.count = n; }}></span></p></header>
+    Object.assign(ui, { hero: Hero(), list: html`<div class="sb-groups"></div>`, side: html`<div></div>`, more: html`<div class="section sb-more"></div>`, groups: new Map(), rows: new Map(), key: "" });
+    mount(ui.heroHost, ui.hero.el);
+    mount(ui.content, html`<section class="section part fx-rise" style="--i:2" aria-label="訂購單">
+        <header class="section-head"><h2 class="t-h1">訂購單</h2><span class="t-caption t-2" ref=${(n) => { ui.count = n; }}></span></header>
         ${ui.list}${ui.side}
       </section>
-      ${ui.more}</div>`);
+      ${ui.more}`);
     patch(true);
-    if (shown) reveal(ui.content);
+    if (shown) { reveal(ui.heroHost); reveal(ui.content); }
   }
 
   /* ---------- 把最新的資料寫到畫面上（first＝剛畫出來，不用動畫） ---------- */
@@ -241,75 +239,68 @@ export default function Cart({ params }) {
       for (const k of [...ui.rows.keys()]) if (!rows.has(k)) ui.rows.delete(k);
       ui.list.replaceChildren(...order.map((g) => ui.groups.get(g.id).el));
     };
-    if (key !== ui.key) { ui.key = key; if (first) place(); else flip([...ui.list.children, ui.side, ui.more], place); renumber(); }
+    if (key !== ui.key) { ui.key = key; if (first) place(); else flip([...ui.list.children, ui.side, ui.more], place); }
     for (const g of order) {
       ui.groups.get(g.id).set(g, first);
       for (const l of g.lines) ui.rows.get(l.key).set(l, check.issues);
     }
   }
 
-  /** 訂購單上每一列的編號（照畫面上的順序） */
-  function renumber() { [...ui.list.querySelectorAll(".sb-line .no")].forEach((n, i) => { n.textContent = String(i + 1); }); }
-
-  /* ---------- 門檻：最大的數字＋集點卡（或粗的進度條） ---------- */
+  /* ---------- 門檻：現在幾件＋一件一格的進度（或一條進度條） ---------- */
   function Hero() {
-    let was = null, big, unit, head, sub, tag, more, gauge, stampAt, now = [];
+    let was = null, big, unit, head, sub, tag, more, gauge, stampAt, lit = 0;
     const el = html`<section class="sb-hero fx-rise" style="--i:1">
       <div class="sb-hero-h"><span class="row wrap g2" ref=${(n) => { tag = n; }}></span>
         <button class="btn btn-plain sb-hero-help" type="button" @click=${openRules}>怎麼算</button></div>
       <div class="sb-hero-main">
         <p class="sb-have"><b class="fat" ref=${(n) => { big = n; }}></b><span class="sb-need" ref=${(n) => { unit = n; }}></span></p>
-        <h2 class="sb-hero-t" aria-live="polite" ref=${(n) => { head = n; }}></h2>
+        <div class="sb-hero-r"><h2 class="t-h1 sb-hero-t" aria-live="polite" ref=${(n) => { head = n; }}></h2><span ref=${(n) => { stampAt = n; }}></span></div>
       </div>
       <div class="sb-gauge" ref=${(n) => { gauge = n; }}></div>
       <div class="sb-hero-f"><p class="t-caption grow" ref=${(n) => { sub = n; }}></p>
         <button class="btn btn-ghost" type="button" ref=${(n) => { more = n; }} @click=${() => nav.tab("browse")}></button></div>
     </section>`;
 
-    /** 集點卡：每一件商品貼一格，貼到第幾格就是第幾件；剛貼上去的那一格會彈一下 */
+    /** 一件一格：到第幾格就是第幾件；剛加進來的那幾格會依序彈一下 */
     function cells(vm, first) {
-      const got = vm.lines.flatMap((l) => Array(Math.min(vm.need, l.qty)).fill(l.item)).slice(0, vm.need);
       let card = gauge.querySelector(".cells");
       if (!card || card.children.length !== vm.need) {
-        now = [];
-        card = html`<div class="cells sb-cells" style=${`--cols:${vm.cells}`} role="progressbar" aria-valuemin="0" aria-valuemax=${vm.need} aria-label="離下單門檻多遠">${Array.from({ length: vm.need }, (_, i) => html`<i>${i + 1}</i>`)}</div>`;
-        mount(gauge, [card, (stampAt = html`<span class="sb-stamp-at"></span>`)]);
+        lit = 0;
+        card = html`<div class="cells sb-cells" role="progressbar" aria-valuemin="0" aria-valuemax=${vm.need} aria-label="離下單門檻多遠">${Array.from({ length: vm.need }, () => html`<i></i>`)}</div>`;
+        mount(gauge, card);
       }
-      card.setAttribute("aria-valuenow", String(Math.min(vm.need, vm.have)));
-      const grown = got.length > now.length;
+      const on = Math.min(vm.need, vm.have);
+      card.setAttribute("aria-valuenow", String(on));
       [...card.children].forEach((c, i) => {
-        if (got[i] === now[i]) return;
-        c.classList.toggle("is-on", !!got[i]);
-        c.replaceChildren(got[i] ? Shot(got[i], { shadow: false }) : String(i + 1));
-        if (!first && grown && i >= now.length) { c.style.setProperty("--i", String(i - now.length)); c.classList.add("fx-pop"); } else c.classList.remove("fx-pop");
+        const fresh = !first && i >= lit && i < on;
+        c.classList.toggle("is-on", i < on);
+        if (fresh) c.style.setProperty("--i", String(i - lit));
+        c.classList.toggle("fx-pop", fresh);
       });
-      now = got;
+      lit = on;
     }
 
     function set(vm, first) {
       tag.replaceChildren(TierTag(vm.tier), vm.tier !== liveTier() ? html`<span class="t-micro">車裡有這個方案，這張單先用它算</span>` : "");
-      el.className = `sb-hero is-${vm.mode} ${vm.cells ? "is-cells" : ""} ${vm.met && vm.ok ? "is-ok" : ""} ${el.classList.contains("fx-rise") ? "fx-rise" : ""}`;
-      if (vm.mode === "free") { mount(gauge, null); big.textContent = ""; unit.textContent = ""; }
+      el.className = `sb-hero is-${vm.mode} ${vm.met && vm.ok ? "is-ok" : ""} ${el.classList.contains("fx-rise") ? "fx-rise" : ""}`;
+      if (vm.mode === "free") { mount(gauge, null); stampAt.replaceChildren(); big.textContent = ""; unit.textContent = ""; }
       else {
         const fmt = vm.mode === "amount" ? num : (n) => String(Math.round(n));
         const from = !first && was && was.mode === vm.mode ? was.have : 0;
-        el.style.setProperty("--big", `${vm.mode === "amount" ? (vm.have > 9999 ? 84 : 104) : vm.have > 99 ? 112 : 172}px`);
         if (shown) { countUp(big, vm.have, { from, fmt, ms: first ? 700 : 420 }); if (!first && from !== vm.have) bump(big); } else big.textContent = fmt(vm.have);
         unit.replaceChildren(vm.mode === "amount" ? `／${nt(vm.need)}` : `／${vm.need} ${vm.unit}`);
         if (vm.cells) cells(vm, first);
         else {
-          if (!gauge.querySelector(".progress")) mount(gauge, [html`<span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="離下單門檻多遠" data-v="0"><i></i></span>`, (stampAt = html`<span class="sb-stamp-at"></span>`)]);
+          if (!gauge.querySelector(".progress")) mount(gauge, html`<span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="離下單門檻多遠" data-v="0"><i></i></span>`);
           const barEl = gauge.firstElementChild;
           barEl.setAttribute("aria-valuenow", String(vm.pct));
           setV(barEl, vm.pct, shown && !first);
         }
         // 剛達標：把「可以下單」的章蓋下去；掉到門檻以下就拿掉
-        if (vm.met && vm.ok && !stampAt.firstChild) mount(stampAt, Stamp("可以下單", { size: "lg", slam: true, tilt: -7 }));
+        if (vm.met && vm.ok && !stampAt.firstChild) mount(stampAt, Stamp("可以下單", { slam: true, ink: true, tilt: -5 }));
         if (!(vm.met && vm.ok)) stampAt.replaceChildren();
       }
-      // 數字旁邊放得下兩行：「還差／1 件」「可以／下單了」
-      const two = vm.mode === "count" && /^(還差 |可以|差|還有 \d+ 款)(.+)$/.exec(vm.head);
-      if (head.textContent !== vm.head) { head.replaceChildren(two ? html`${two[1]}<br>${two[2]}` : vm.head); if (was) bump(head); }
+      if (head.textContent !== vm.head) { head.textContent = vm.head; if (was) bump(head); }
       sub.textContent = vm.sub;
       more.hidden = vm.met;
       if (!vm.met) more.textContent = vm.mode === "amount" ? `再去挑 ${nt(vm.need - vm.have)}` : line === "women" ? "再去挑同款的其他顏色" : `再去挑 ${vm.need - vm.have} 件`;
@@ -323,15 +314,15 @@ export default function Cart({ params }) {
   /* ---------- 一個分組（湊單組／不用湊單／跳樓大拍賣／女裝／代購／會員方案） ---------- */
   function Group(g) {
     let pctEl, barEl, textEl, body;
-    const flat = (title, text) => html`<div class="sb-gh"><h3 class="t-heading">${title}</h3><p class="t-caption t-2">${text}</p></div>`;
+    const flat = (title, text) => html`<div class="sb-gh"><h3 class="t-title">${title}</h3><p class="t-caption t-2">${text}</p></div>`;
     const gauge = (name, max, label) => html`<div class="sb-gh">
         <div class="sb-gh-t">${name}<b class="fat" ref=${(n) => { pctEl = n; }}></b></div>
-        <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax=${max} aria-label=${label} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
+        <span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax=${max} aria-label=${label} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
         <p class="t-caption t-2" ref=${(n) => { textEl = n; }}></p>
       </div>`;
     const first = g.lines[0]?.item;
     const head = g.kind === "pool" ? gauge(PoolName(g.label), 100, `${g.label} 湊單進度`)
-      : g.kind === "clr" ? gauge(html`<h3 class="t-heading">跳樓大拍賣</h3>`, CLR_MIN, "跳樓大拍賣滿 20 件的進度")
+      : g.kind === "clr" ? gauge(PoolName("跳樓大拍賣"), CLR_MIN, "跳樓大拍賣滿 20 件的進度")
       // 現貨和預購各自一組，標題要分得出來（兩組都寫「從韓國出貨」會像重複了）
       : g.kind === "direct" ? flat(`${ORIGIN[first?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。")
       : g.kind === "women" ? flat("女裝・每款\u00a02\u00a0件起，可以混色", "付款後約 1–2 週到台灣。")
@@ -345,14 +336,14 @@ export default function Cart({ params }) {
         if (!v) return;
         const full = v.pct >= 100;
         if (pctEl.textContent !== `${v.pct}%`) { pctEl.textContent = `${v.pct}%`; if (live) bump(pctEl); }
-        barEl.className = `progress progress-lg ${full ? "is-ok" : "is-live"}`;
+        barEl.className = `progress ${full ? "is-ok" : "is-live"}`;
         barEl.setAttribute("aria-valuenow", String(v.pct));
         setV(barEl, Math.max(4, v.pct), live);
         textEl.textContent = full ? `${v.text}。` : `湊滿${v.target} 就叫貨，之後約 2–3 週到台灣。`;
       } else if (now.kind === "clr") {
         const ok = now.qty >= CLR_MIN, text = `${now.qty}／${CLR_MIN} 件`;
         if (pctEl.textContent !== text) { pctEl.textContent = text; if (live) bump(pctEl); }
-                barEl.setAttribute("aria-valuenow", String(Math.min(CLR_MIN, now.qty)));
+        barEl.setAttribute("aria-valuenow", String(Math.min(CLR_MIN, now.qty)));
         setV(barEl, Math.min(100, (now.qty / CLR_MIN) * 100), live);
         textEl.textContent = ok ? `已經滿 ${CLR_MIN} 件。限量現貨，不用湊單，付款後安排出貨。` : `專區隨意搭配，再 ${CLR_MIN - now.qty} 件就滿 ${CLR_MIN} 件。限量現貨，不用湊單。`;
       }
@@ -385,9 +376,9 @@ export default function Cart({ params }) {
     const openIt = () => openItem(it, img);
     const dead = it.deadline || it.dg?.closeAt;
     const row = html`<li class="sb-line" data-key=${l0.key}>
-      <button class="sb-pic" type="button" @click=${openIt}>${Shot(it, { ref: (n) => { img = n; } })}<span class="sr-only">看 ${it.name}</span><span class="no" aria-hidden="true"></span></button>
+      <button class="pcard-img sb-pic" type="button" @click=${openIt}>${Shot(it, { ref: (n) => { img = n; } })}<span class="sr-only">看 ${it.name}</span></button>
       <div class="sb-line-main">
-        <p class="t-name clamp-2">${it.name}</p>
+        <p class="sb-line-n clamp-2">${it.name}</p>
         <p class="t-caption t-2 clamp-2" ref=${(n) => { metaEl = n; }}></p>
         ${dead ? html`<p class="t-caption t-strong">${Countdown(dead, { prefix: "結單倒數 " })}</p>` : null}
       </div>
@@ -436,10 +427,10 @@ export default function Cart({ params }) {
     return html`<button class="ticket pg-lemon sb-upsell fx-rise" type="button" @click=${() => nav.push("member")}>
       <span class="col g3">
         <span class="t-title">升級 VIP，這一車少付</span>
-        ${Yen(save, { size: 62 })}
-        <span class="t-caption">每件都用 VIP 價${gate}。月費 ${nt(TIERS.vip.fee)}，再送購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。</span>
+        ${Yen(save, { size: 36 })}
+        <span class="t-caption t-2">每件都用 VIP 價${gate}。月費 ${nt(TIERS.vip.fee)}，再送購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。</span>
       </span>
-      <span class="stub"><b class="t-title">看方案</b>${icon("arrow-r")}</span>
+      <span class="stub"><b class="t-name">看方案</b>${icon("arrow-r", "ic-sm")}</span>
     </button>`;
   }
 
@@ -456,15 +447,15 @@ export default function Cart({ params }) {
       : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`;
     const coupon = tickets.dom + tickets.intl > 0 ? `運費券：國內 ${tickets.dom} 張・國際 ${tickets.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。";
     const shipNote = line === "daigou" ? "代購的運費要等到貨秤重才知道，到時候通知你再補。" : `7-11 賣貨便每次出貨 ${nt(shipFee({ kind: "dom" }))}；從國外來的再加國際運費，到貨秤重後通知。`;
-    return html`<section aria-label="這張單的金額">
+    return html`<section class="sb-foot" aria-label="這張單的金額">
       <div class="sb-kvs">
         ${check.qty ? html`<div class="kv"><span>商品 ${check.qty} 件</span><span>${nt(check.goods)}</span></div>` : null}
         ${plans ? html`<div class="kv"><span>會員方案</span><span>${nt(plans)}</span></div>` : null}
         <button class="kv sb-kv-btn" type="button" @click=${openShip}><span class="row g1">運費${icon("help", "ic-xs")}</span><span>出貨時才算</span></button>
       </div>
       <p class="t-caption t-2">${shipNote}</p>
-      <div class="sb-total"><span class="t-title">合計<small>不含運費</small></span>${Yen(check.total, { size: 78 })}</div>
-      ${line === "daigou" ? null : html`<ul class="sb-perks t-caption"><li>${coupon}</li><li>${credit}</li></ul>`}
+      <div class="sb-total"><span class="t-title">合計<small>不含運費</small></span>${Yen(check.total, { size: 38 })}</div>
+      ${line === "daigou" ? null : html`<ul class="sb-perks t-caption t-2"><li>${coupon}</li><li>${credit}</li></ul>`}
     </section>`;
   }
 
@@ -474,15 +465,14 @@ export default function Cart({ params }) {
   /* ---------- 空的購物車 ---------- */
   function Empty() {
     const hot = hotItems(session.get().line, 4).slice(0, 4);
-    return html`<section class="section pg-sky grain sb-top sb-none">
-        <b class="fat sb-none-0" aria-hidden="true">0</b>
-        <h1 class="sb-huge fx-print" data-title>購物車<br>還是空的</h1>
+    return html`<section class="section pg-sky sb-top sb-none">
+        <h1 class="sb-huge fx-print" data-title>購物車還是空的</h1>
         <p class="t-body">看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。</p>
         ${Unseen()}
-        <div class="row g3"><button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("browse")}>去逛逛</button>
+        <div class="row g4"><button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("browse")}>去逛逛</button>
           <button class="btn btn-plain" type="button" @click=${() => nav.push("orders")}>看我的訂單</button></div>
       </section>
-      ${hot.length ? html`<section class="section pg-lemon grain sb-hot">${SectionHead("大家最近在買", { sub: "點進去看一次要買幾個", big: true })}<div class="pgrid">${hot.map((it, i) => ProductCard(it, { no: i + 1 }))}</div></section>` : null}`;
+      ${hot.length ? html`<section class="section part">${SectionHead("大家最近在買", { sub: "點進去看一次要買幾個" })}<div class="pgrid">${hot.map((it) => ProductCard(it))}</div></section>` : null}`;
   }
 
   /* ---------- 去結帳：不能結的時候說清楚為什麼，並帶到要改的地方 ---------- */

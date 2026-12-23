@@ -1,5 +1,5 @@
 // 客人看到的店：照裝潢頁調好的樣子畫出來，每顆按鈕都能真的按按看。
-// 深色的框（上面的標題列、下面兩顆按鈕）是給賣家自己用的工具，框裡面才是客人看到的畫面。
+// 淡灰的外框（上面的標題列、下面兩顆按鈕）是給賣家自己用的工具，圓角的那一張才是客人看到的畫面。
 // 預覽版下單會用一位示範客人（虛構的名字）記一筆喊單，方便把整個流程試一遍；正式版只給看，不會記，免得混進真的喊單。
 // 檢舉是示範；店還沒有自己的網址，分享出去的是排好的文字。這些畫面上都會寫清楚。
 
@@ -165,16 +165,16 @@ export default function Storefront() {
     report: () => openReport(store.name),
   } });
 
-  /* ---------- 深色的框：說明現在是預覽，還有什麼要補 ---------- */
+  /* ---------- 外框：說明現在是預覽，還有什麼要補 ---------- */
   const strip = !store.open ? ["你現在關店中", "客人看到「休息中」，不能下單。", "開店", () => { updateStore({ open: true }); toast("開店了，客人可以下單", { icon: "store" }); nav.refresh(); }]
     : !seller.get().listings.length ? ["還沒有商品", "客人看到的是空的，先放幾款上去。", "去上架", () => nav.push("library")]
       : !views.length ? ["現在沒有在賣的商品", "上架的都暫停或關掉了。", "去打開", () => nav.tab("mall")]
         : !store.lineId ? ["還沒填 LINE ID", "客人找不到你，填一下比較好。", "去填", () => nav.push("decorate", { tab: "text" })]
           : isLive() ? ["這是預覽", "你的客人看到的就是這個樣子。"] : ["都能按按看", "下單會記成示範客人，可以復原。"];
-  const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip[0]}</b>　${strip[1]}</span>${strip[2] ? html`<button class="btn btn-soft" type="button" @click=${strip[3]}>${strip[2]}</button>` : null}</div>${face}`;
+  const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip[0]}</b>，${strip[1]}</span>${strip[2] ? html`<button class="btn btn-soft" type="button" @click=${strip[3]}>${strip[2]}</button>` : null}</div>${face}`;
 
   const el = Screen({
-    title: "預覽：客人看到的樣子", back: true, pg: "ink", mast: false, className: "sl sl-preview pg-ink", body,
+    title: "預覽：客人看到的樣子", back: true, mast: false, className: "sl sl-preview", body,
     cta: html`<button class="btn btn-ghost btn-lg" type="button" @click=${() => nav.push("decorate")}>${icon("edit")}改裝潢</button>
       <button class="btn btn-primary btn-lg" type="button" @click=${() => openShare(shop)}>${icon("share")}分享給客人</button>`,
   });

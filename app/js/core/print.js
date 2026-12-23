@@ -5,12 +5,12 @@ import { reduced } from "./motion.js";
 
 /**
  * 雜誌價格：左上角小小的 NT$，後面大大的數字。旁白唸「NT$194」。
- * Yen(194)｜Yen(1280, { size: 50 })：size＝大數字的字高（px），不寫就照 --fs-price；數字長會自己縮，不會擠出去
+ * Yen(194)｜Yen(1280, { size: 50 })：size＝大數字的字高（px），不寫就照 --fs-price；數字長會自己縮，不會擠出去。tag＝數字後面的小字（「／個」）
  */
 export function Yen(n, { size, cls = "", tag } = {}) {
   const text = nt(n).replace(/^NT\$/, ""), long = [...text].reduce((s, c) => s + (c === "," ? 0.45 : 1), 0);
   const k = long > 3.6 ? Math.max(0.56, 3.9 / long) : 1;
-  return html`<span class="pr ${cls}" style=${`${size ? `--pr:${size}px;` : ""}--k:${k.toFixed(3)}`}><small aria-hidden="true">NT$${tag ? html`<em>${tag}</em>` : null}</small><b aria-hidden="true">${text}</b><span class="sr-only">${nt(n)}</span></span>`;
+  return html`<span class="pr ${cls}" style=${`${size ? `--pr:${size}px;` : ""}--k:${k.toFixed(3)}`}><small aria-hidden="true">NT$</small><b aria-hidden="true">${text}</b>${tag ? html`<em aria-hidden="true">${tag}</em>` : null}<span class="sr-only">${nt(n)}</span></span>`;
 }
 
 /** 雜誌數字每個字有多寬（字高的幾倍），量出來的 */

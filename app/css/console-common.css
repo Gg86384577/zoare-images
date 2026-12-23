@@ -14,11 +14,11 @@
 @keyframes cx-leave { to { opacity: 0; transform: scale(.94); } }
 
 /* 「要你同意」「不能反悔」的小標 */
-.cc-gate { display: inline-flex; align-items: center; height: 20px; margin-left: 7px; padding: 0 5px; background: var(--lemon); color: var(--lemon-ink, var(--ink)); font-size: var(--fs-micro); font-weight: 900; line-height: 1; white-space: nowrap; vertical-align: 2px; box-shadow: 0 0 0 1px var(--ink); }
+.cc-gate { display: inline-flex; align-items: center; height: 20px; margin-left: 7px; padding: 0 5px; background: var(--lemon); color: var(--lemon-ink, var(--ink)); font-size: var(--fs-micro); font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: 2px; box-shadow: 0 0 0 1px var(--ink); }
 .cc-gate.is-off { background: transparent; color: var(--text-1); box-shadow: inset 0 0 0 1px var(--text-1); }
 .cc-gate.is-hot { background: var(--stamp); color: var(--paper); box-shadow: none; }
 /* 卡片最上面的小標：黑底白字的一小條 */
-.cc-kicker { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 6px; background: var(--text-1); color: var(--page, var(--paper)); font-size: var(--fs-micro); font-weight: 900; line-height: 1.35; }
+.cc-kicker { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 6px; background: var(--text-1); color: var(--page, var(--paper)); font-size: var(--fs-micro); font-weight: 700; line-height: 1.35; }
 .cc-kicker .ic { width: 13px; height: 13px; }
 /* 切換列（黏住時的描圖紙由 .sticky-bar.is-stuck 管） */
 .cc-segbar { padding-top: 8px; padding-bottom: 8px; }

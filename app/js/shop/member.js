@@ -1,7 +1,7 @@
-// 客人版 — 會員方案（一張印出來的價目表）
-// 第一頁：三種身分的對照表，VIP 是一整塊黑、比旁邊高一截；價格和「最少買多少」是最大的數字。
-// 第二頁：小計算機。每個月買幾件、VIP 省多少是兩個最大的數字，要買多少才回本照實說。
-// 第三頁：兩張票券（VIP、一般會員），撕下來那截打勾就是選了；第四頁：開團素材包。
+// 客人版 — 會員方案
+// 最上面說你現在是什麼身分；下面是三種身分的對照表，現在選的那一欄鋪淡黃。
+// 再來是小計算機：每個月買幾件、VIP 省多少，要買多少才回本照實說。
+// 然後是兩張票券（VIP、一般會員），撕下來那截打勾就是選了；最後是開團素材包。
 // 方案是「放進購物車的品項」：選好按加入，跟商品一起結帳。
 
 import { html } from "../core/dom.js";
@@ -38,22 +38,21 @@ export default function Member() {
 
   /* ---------- 三種身分的比較表 ---------- */
   const COLS = ["none", "gen", "vip"];
-  const big = (n, unit = "", size = 46) => html`<b class="fat" style=${`--f:${size}px`}>${n}</b>${unit ? html`<i>${unit}</i>` : null}`;
-  const money = (n, size) => Yen(n, { size });
+  const big = (n, unit) => html`<b class="fat">${n}</b><i>${unit}</i>`;
+  const money = (n, size = 22) => Yen(n, { size });
   const no = () => html`<span class="t-2">沒有</span>`;
   const ROWS = [
-    ["每月", "is-fee", () => html`<b class="is-words">免費</b>`, () => money(TIERS.gen.fee, 40), () => money(TIERS.vip.fee, 37)],
-    ["最少買", "is-min", () => html`${money(NON_MIN, 27)}<small>整張單要滿</small>`, () => html`<span class="nowrap">${big(GEN_MIN_QTY, "件", 58)}</span><small>可以混搭</small>`, () => html`<span class="nowrap">${big(1, "件", 58)}</span><small>沒有門檻</small>`],
+    ["每月", "is-fee", () => html`<b class="is-words">免費</b>`, () => money(TIERS.gen.fee), () => money(TIERS.vip.fee)],
+    ["最少買", "is-min", () => html`${money(NON_MIN)}<small>整張單</small>`, () => html`<span class="nowrap">${big(GEN_MIN_QTY, "件")}</span><small>可以混搭</small>`, () => html`<span class="nowrap">${big(1, "件")}</span><small>沒有門檻</small>`],
     ["價格", "", () => "一般價", () => "一般價", () => html`VIP 價<small>每件省 <span class="nowrap">${nt(range.min)}–${range.max}</span></small>`],
     ["運費券", "", no, () => html`國內 ${TIERS.gen.coupons.dom} 張<small>每月</small>`, () => html`國內 ${TIERS.vip.coupons.dom} 張<small>＋國際 ${TIERS.vip.coupons.intl} 張</small>`],
     ["購物金", "", no, no, () => html`${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}<small>${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}</small>`],
     ["素材包", "", () => "另外買", () => "另外買", () => "免費"],
   ];
-  const cell = (id) => `mb-c ${id === "vip" ? "pg-ink" : ""}`;
   const cmp = html`<table class="mb-cmp" ref=${(n) => { table = n; }}>
     <caption class="sr-only">非會員、一般會員、VIP 的比較</caption>
-    <thead><tr><td></td>${COLS.map((id) => html`<th scope="col" class=${cell(id)} data-c=${id}><b class=${id === "vip" ? "fat" : "t-title"}>${TIERS[id].name}</b><small>${id === own ? "你現在" : id === "vip" ? "全部都有" : id === "none" ? "不用錢" : "入門"}</small></th>`)}</tr></thead>
-    <tbody>${ROWS.map(([label, cls, ...cells]) => html`<tr class=${cls}><th scope="row">${label}</th>${cells.map((c, i) => html`<td class=${cell(COLS[i])} data-c=${COLS[i]}>${c()}</td>`)}</tr>`)}</tbody>
+    <thead><tr><td></td>${COLS.map((id) => html`<th scope="col" class="mb-c" data-c=${id}><b>${TIERS[id].name}</b><small>${id === own ? "你現在" : id === "vip" ? "全部都有" : id === "none" ? "不用錢" : "入門"}</small></th>`)}</tr></thead>
+    <tbody>${ROWS.map(([label, cls, ...cells]) => html`<tr class=${cls}><th scope="row">${label}</th>${cells.map((c, i) => html`<td class="mb-c" data-c=${COLS[i]}>${c()}</td>`)}</tr>`)}</tbody>
   </table>`;
 
   /* ---------- 小計算機 ---------- */
@@ -70,42 +69,44 @@ export default function Member() {
       ? html`光是價差就比月費多 <b>${nt(save - fee)}</b>，VIP 划算。`
       : html`價差還比月費少 <b>${nt(fee - save)}</b>。每月買滿約 <b>${even} 件</b>，價差才會打平月費。`);
   }
-  const calcBox = html`<section class="section mb-page mb-calc pg-sky grain">
+  const calcBox = html`<section class="section part">
     <h2 class="t-h1">幫你算</h2>
+    <div class="soft-box mb-calc">
     <div class="mb-ask">
-      <label class="t-name" for="mb-n">你每個月<br>大概買幾件？</label>
-      <output class="mb-n" for="mb-n"><b class="fat" ref=${(n) => { nEl = n; }}></b><span class="t-title">件</span></output>
+      <label class="t-name" for="mb-n">你每個月大概買幾件？</label>
+      <output class="mb-n" for="mb-n"><b class="fat" ref=${(n) => { nEl = n; }}></b><span class="t-name">件</span></output>
     </div>
     <input class="mb-range" id="mb-n" type="range" min="0" max="200" step="5" value="60" @input=${(e) => calc(Number(e.currentTarget.value), true)} />
     <div class="mb-save">
-      <span class="t-name">VIP 一個月省下的價差<span class="t-caption">（每件平均省 ${nt(range.avg)}）</span></span>
+      <span class="t-name">VIP 一個月省下<br><span class="t-caption t-2">每件平均省 ${nt(range.avg)}</span></span>
       <span class="pr"><small>NT$</small><b ref=${(n) => { saveEl = n; }}></b></span>
     </div>
     <div class="mb-bar">
       <span class="progress" role="img" aria-label="省下的價差跟月費比" data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
-      <span class="row between t-caption"><span>NT$0</span><span>月費 ${nt(TIERS.vip.fee)}</span></span>
+      <span class="row between t-caption t-2"><span>NT$0</span><span>月費 ${nt(TIERS.vip.fee)}</span></span>
     </div>
-    <p class="t-title mb-say" aria-live="polite" ref=${(n) => { sayEl = n; }}></p>
-    ${cartSave ? html`<p class="t-name">用你現在的購物車算：這 ${cartQty} 件用 VIP 價少付 <b>${nt(cartSave)}</b>。</p>` : null}
-    <p class="t-caption mb-honest">老實說：買得不多的話，VIP 值不值得要看另外三樣：沒有門檻、每月運費券、購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。只想降低門檻，一般會員每月 ${nt(TIERS.gen.fee)} 就夠。</p>
+    <p class="t-body mb-say" aria-live="polite" ref=${(n) => { sayEl = n; }}></p>
+    </div>
+    ${cartSave ? html`<p class="t-body">用你現在的購物車算：這 ${cartQty} 件用 VIP 價少付 <b>${nt(cartSave)}</b>。</p>` : null}
+    <p class="t-caption t-2">老實說：買得不多的話，VIP 值不值得要看另外三樣：沒有門檻、每月運費券、購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。只想降低門檻，一般會員每月 ${nt(TIERS.gen.fee)} 就夠。</p>
   </section>`;
 
   /* ---------- 選方案 ---------- */
   const inCart = (id) => (planInCart(id) ? html`<span class="badge badge-now">已在購物車</span>` : null);
   /** 會員等級＝一張票券；撕下來那截打勾 */
   const pass = (id, pg, title, text) => { const p = getPlan(id); return html`<button class=${`ticket mb-tk pg-${pg}`} type="button" role="checkbox" data-p=${id} @click=${() => pick("tier", id)}>
-    <span class="mb-tk-main"><span class="mb-tag"><b class="t-heading">${title}</b>${inCart(id)}</span>
-      <span class="mb-price">${money(p.price, id === "vip" ? 78 : 62)}<span class="t-name">／${p.per}</span></span>
-      <span class="t-caption">${text}</span></span>
+    <span class="mb-tk-main"><span class="mb-tag"><b class="t-title">${title}</b>${inCart(id)}</span>
+      <span class="mb-price">${money(p.price, 36)}<span class="t-name">／${p.per}</span></span>
+      <span class="t-caption t-2">${text}</span></span>
     <span class="stub"><i class="mb-box">${icon("check")}</i><b class="t-name mb-pick"></b></span></button>`; };
   const tierChoices = html`<div class="mb-tks" role="group" aria-label="會員等級" ref=${(n) => { tierBox = n; }}>
-    ${pass("vip", "cover", own === "vip" ? "VIP・續約一個月" : "VIP", "VIP 價、沒有門檻、運費券國內＋國際各 10 張、購物金、素材包免費。")}
-    ${pass("gen", "lemon", own === "gen" ? "一般會員・續約一個月" : "一般會員", `混搭滿 ${GEN_MIN_QTY} 件就能下單（不看金額），每月 5 張國內運費券。`)}
+    ${pass("vip", "lemon", own === "vip" ? "VIP・續約一個月" : "VIP", "VIP 價、沒有門檻、運費券國內＋國際各 10 張、購物金、素材包免費。")}
+    ${pass("gen", "paper", own === "gen" ? "一般會員・續約一個月" : "一般會員", `混搭滿 ${GEN_MIN_QTY} 件就能下單（不看金額），每月 5 張國內運費券。`)}
   </div>`;
   const packOf = (id, title, text) => { const p = getPlan(id); return html`<button class="choice mb-pack" type="button" role="checkbox" data-p=${id} @click=${() => pick("pack", id)}>
     <span class="mb-tag"><b class="t-title">${title}</b>${inCart(id)}</span>
-    ${money(p.price, 58)}
-    <span class="t-caption"><b>${p.days} 天</b>，${text}</span></button>`; };
+    ${money(p.price, 28)}
+    <span class="t-caption t-2"><b>${p.days} 天</b>，${text}</span></button>`; };
   const packChoices = html`<div class="choices choices-2 mb-packs" role="group" aria-label="開團素材包" ref=${(n) => { packBox = n; }}>
     ${packOf("pack-week", "單週", "這週新品的宣傳圖，加上三個平台的開團文案。")}
     ${packOf("pack-month", "包月", "連續四週都有，比一週一週買便宜。")}
@@ -169,20 +170,20 @@ export default function Member() {
 
   const el = Screen({
     title: "會員方案", back: true, pg: "lemon", className: "sb sb-member",
-    sub: html`<b>你現在是${TIERS[own].name}。</b>三種身分買的是同樣的商品，差在最少要買多少。會員每月付一點錢，換來比較低的門檻、運費券；VIP 連價格都比較便宜。`,
-    mast: cmp,
+    sub: html`<b>你現在是${TIERS[own].name}。</b>三種身分買的是同樣的商品，差在最少要買多少、有沒有運費券；VIP 連價格都比較便宜。`,
     right: html`<button class="icon-btn" type="button" aria-label="購物車" ref=${(n) => { bagBtn = n; }} @click=${() => nav.tab("cart", { line: "jp" })}>${icon("bag")}<b class="count" hidden></b></button>`,
     cta: html`<div class="cta-sum grow"><span class="t-micro t-2 clamp-1" ref=${(n) => { sumLabel = n; }}></span><span class="t-price" ref=${(n) => { sumEl = n; }}></span></div>
       <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { btn = n; }} @click=${add}></button>`,
     body: html`
+      <section class="section part">${cmp}</section>
       ${calcBox}
-      <section class="section mb-page pg-paper">
-        <div class="col g2"><h2 class="t-h1">選一個方案</h2><span class="t-caption">一次一個月，不會自動扣款</span></div>
+      <section class="section part">
+        <div class="col"><h2 class="t-h1">選一個方案</h2><span class="t-caption t-2">一次一個月，不會自動扣款</span></div>
         ${tierChoices}
         <p class="t-caption t-2" ref=${(n) => { tierNote = n; }}></p>
       </section>
-      <section class="section mb-page pg-pink grain">
-        <div class="col g2"><h2 class="t-h1">開團素材包</h2><p class="t-name" ref=${(n) => { packNote = n; }}></p></div>
+      <section class="section part">
+        <div class="col"><h2 class="t-h1">開團素材包</h2><p class="t-caption t-2" ref=${(n) => { packNote = n; }}></p></div>
         ${packChoices}
       </section>`,
   });

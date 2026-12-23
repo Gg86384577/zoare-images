@@ -946,7 +946,7 @@ const DEMO_OWN = [
   { id: "own-demo-1", name: "手縫毛線小熊", price: 480, cost: 210, stock: 6, kind: "now", from: "tw", shipText: "3 天內", desc: "一隻一隻手工縫的\n附小卡片和包裝袋，送禮剛剛好", cat: "絨毛娃娃", colors: ["奶茶", "雪白"], size: { w: 8, d: 6, h: 12 }, material: "毛線、棉花" },
   { id: "own-demo-2", name: "緞面蝴蝶結髮圈", price: 120, stock: 20, kind: "now", from: "tw", shipText: "3 天內", desc: "綁久了也不咬頭髮", cat: "飾品", colors: ["奶油", "莓果", "黑"], size: { w: 11, h: 9 }, material: "緞面" },
 ];
-const DEMO_LOOK = { ...withPreset(DEFAULT_LOOK, "macaron"), sections: DEFAULT_LOOK.sections.map((s) => ({ ...s, on: true })), notice: "週日晚上結單，平日晚上 8 點後回訊息。",
+const DEMO_LOOK = { ...withPreset(DEFAULT_LOOK, "select"), word: "plus", sections: DEFAULT_LOOK.sections.map((s) => ({ ...s, on: true })), notice: "週日晚上結單，平日晚上 8 點後回訊息。",
   about: "我是小美，喜歡收集可愛的小東西。\n挑自己也想帶回家的，每週開一次團。" };
 
 /** 示範商城：直接開一家有商品、有喊單、裝潢好的店。商品都是示範訂單裡真的付過款的，再加兩件自己的 */

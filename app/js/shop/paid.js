@@ -19,9 +19,6 @@ const stageOf = (o) => (o.status === "待付款" ? "pay" : o.status === "已回�
 
 /** 存根上蓋的章 */
 const SEAL = { pay: "已下單", wait: "核對中", paid: "已付款", off: "已取消" };
-/** 封面下面那一頁的顏色：等你付款＝檸檬黃、核對中＝天空藍、付款好了＝白紙 */
-const PAGE = { pay: "pg-lemon grain", wait: "pg-sky grain", paid: "pg-paper", off: "pg-paper" };
-
 export default function Paid({ params }) {
   const first = getOrder(params.id);
   if (!first) return Screen({ title: "下單完成", back: true, mast: "own", pg: "sky", className: "sb", body: Missing() });
@@ -52,7 +49,7 @@ export default function Paid({ params }) {
     for (const g of o.groups) cards.set(g.pool, GroupCard(o, g));
     const pooled = o.groups.some((g) => g.state !== "direct");
     return html`<div class="col g4">
-      <div class="col g1"><h2 class="t-h1">${pooled ? "開始湊單" : "準備出貨"}</h2>${pooled ? html`<p class="t-caption">這張單加入了 ${o.groups.filter((g) => g.state !== "direct").length} 組</p>` : null}</div>
+      <div class="col"><h2 class="t-h1">${pooled ? "開始湊單" : "準備出貨"}</h2>${pooled ? html`<p class="t-caption t-2">這張單加入了 ${o.groups.filter((g) => g.state !== "direct").length} 組</p>` : null}</div>
       <div class="sb-ogroups">${[...cards.values()]}</div>
       ${pooled ? html`<p class="t-caption t-2">先付款的排前面。每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。</p>` : null}
     </div>`;
@@ -64,14 +61,13 @@ export default function Paid({ params }) {
     stage = stageOf(o);
     status = o.status;
     const [title, sub] = words(o);
-    if (stage !== was) mount(sealHost, Stamp(SEAL[stage], { slam: true, tilt: -10 }));
+    if (stage !== was) mount(sealHost, Stamp(SEAL[stage], { slam: true, tilt: -8 }));
     if (titleEl.textContent !== title) { titleEl.textContent = title; if (animate) retrigger(titleEl, "fx-print"); }
     subEl.textContent = sub;
     mount(flowHost, FlowSteps(stage === "paid" ? 3 : 2));
     amtLabel.textContent = stage === "paid" ? "已付金額" : stage === "off" ? "訂單金額" : "要付的金額";
     if (stage !== was) {
       const block = stage === "paid" ? After(o) : PayBlock(o);
-      stageHost.className = `section ${PAGE[stage]}`;
       stageHost.hidden = !block;
       mount(stageHost, block ? html`<div class=${animate ? "fx-rise" : ""}>${block}</div>` : null);
       if (animate) reveal(stageHost);
@@ -83,23 +79,20 @@ export default function Paid({ params }) {
     title: "下單完成", mast: "own", pg: "cover", className: "sb sb-paid",
     left: html`<button class="icon-btn" type="button" aria-label="關閉，回購物車" @click=${() => nav.pop()}>${icon("x")}</button>`,
     body: html`
-      <section class="section pg-cover grain sb-top sb-got">
+      <section class="section pg-cover sb-top sb-got">
         <h1 class="sb-huge fx-print" data-title aria-live="polite" ref=${(n) => { titleEl = n; }}></h1>
-        <p class="t-body t-strong" ref=${(n) => { subEl = n; }}></p>
+        <p class="t-body" ref=${(n) => { subEl = n; }}></p>
         ${params.notice ? html`<p class="notice notice-need" role="status">${icon("alert")}<span>${params.notice}</span></p>` : null}
         <span ref=${(n) => { flowHost = n; }}></span>
-        <div class="sb-got-b">
-          ${stackOf(first, { max: 4, h: 112, room: pageWidth() - 24 })}
           <div class="ticket pg-paper sb-receipt">
-            <div class="col g2"><span class="t-caption t-strong">${lineOf(first.line).full}<br>${first.lines.length} 樣${plansOnly ? "" : `・${first.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0)} 件`}${first.discount ? `・已折購物金 ${nt(first.discount)}` : ""}</span>
-              <span class="t-caption t-strong sb-got-l" ref=${(n) => { amtLabel = n; }}></span><span class="pr-host" ref=${(n) => { amtEl = n; }}>${Yen(first.total, { size: 58 })}</span>
+            <div class="col g2">${stackOf(first, { max: 3, h: 46, room: pageWidth() - 150 })}<span class="t-caption t-2">${lineOf(first.line).full}・${first.lines.length} 樣${plansOnly ? "" : `・${first.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0)} 件`}${first.discount ? `・已折購物金 ${nt(first.discount)}` : ""}</span>
+              <span class="t-caption sb-got-l" ref=${(n) => { amtLabel = n; }}></span><span class="pr-host" ref=${(n) => { amtEl = n; }}>${Yen(first.total, { size: 38 })}</span>
               <button class="btn btn-plain sb-oid" type="button" aria-label=${`複製訂單編號 ${id}`} @click=${() => copyText(id, { done: "已複製訂單編號", from: idEl })}><span class="num sb-select" ref=${(n) => { idEl = n; }}>${id}</span>${icon("copy", "ic-sm")}</button></div>
             <div class="stub" ref=${(n) => { sealHost = n; }}></div>
           </div>
-        </div>
       </section>
-      <section class="section" ref=${(n) => { stageHost = n; }}></section>
-      <section class="section pg-paper">
+      <section class="section part" ref=${(n) => { stageHost = n; }}></section>
+      <section class="section part">
         <div class="row g3">
           <button class="btn btn-ghost grow" type="button" @click=${() => nav.replace("order", { id })}>看訂單</button>
           <button class="btn btn-ghost grow" type="button" @click=${() => leave("browse")}>繼續逛</button>

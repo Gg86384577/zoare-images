@@ -15,7 +15,7 @@ import { priceOf, vipSave, badgeOf, leadText, stockNote, WOMEN_MIN } from "../da
 import { Yen } from "../core/print.js";
 import { SizeChart } from "../core/sizes.js";
 import { chartOf, specRows, sizesText } from "../data/size.js";
-import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
+import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
 import { Gallery, MissingScreen, SpecTable, AskSize, titleSize } from "./product.js";
 import { CartButton, addWithFx, openLineSheet } from "./home.js";
 
@@ -135,9 +135,9 @@ export default function WProduct({ params }) {
   const more = listItems({ line: "women", sort: "new" }).filter((x) => x.id !== item.id).slice(0, 10);
 
   const { t, rest } = titleParts(item);
-  const sticker = save ? (tier === "vip"
-    ? html`<span class="sticker pd-vip">你的 VIP 價<b>省 ${nt(save).slice(3)}</b><s>${nt(priceOf(item, "none"))}</s></span>`
-    : html`<button class="sticker pd-vip" type="button" @click=${() => nav.push("member")}>VIP <b>${nt(priceOf(item, "vip"))}</b> 每件省 ${nt(save)}<span class="sr-only">，看會員方案</span></button>`) : null;
+  const vip = save ? (tier === "vip"
+    ? html`<span class="pd-vip"><b>你的 VIP 價</b><span>比原價 ${nt(priceOf(item, "none"))} 省 ${nt(save).slice(3)}</span></span>`
+    : html`<button class="pd-vip" type="button" @click=${() => nav.push("member")}><b>VIP <span class="num">${nt(priceOf(item, "vip"))}</span></b><span>每件省 ${nt(save)}</span>${icon("chev-r", "ic-xs")}<span class="sr-only">，看會員方案</span></button>`) : null;
 
   const el = Screen({
     title: item.name,
@@ -145,15 +145,14 @@ export default function WProduct({ params }) {
     pg: "pink",
     back: true,
     className: "sb sb-wproduct",
-    right: html`${cartBtn}${FoldCorner(item)}`,
+    right: html`${cartBtn}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class="pd-first is-tall pg-pink grain has-gutter">
-        ${gallery}
-        <div class="pd-head">
+      <section class="pd-first is-tall pg-pink">${gallery}</section>
+      <section class="section pd-head">
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
           <p class="pd-by">${rest.map((x) => html`<span>${x}</span>`)}<span>每款 ${WOMEN_MIN} 件起，可以混色</span></p>
-          <div class="pd-pricebox">${item.quote ? html`<p class="pd-ask">私訊報價</p>` : Yen(price, { size: price > 999 ? 88 : 128, tag: "每件" })}${sticker}</div>
+          <div class="pd-pricebox">${item.quote ? html`<p class="pd-ask">私訊報價</p>` : Yen(price, { size: 60, tag: "／件" })}${vip}</div>
           ${item.quote ? html`<p class="t-name">這款還沒標價。選好想要的顏色、尺寸，用 LINE 問我們，報價後再下單。</p>` : null}
           ${SpecTable([
             [badge.text, html`<b>${leadText(item)}</b><br>${stockNote(item)}`],
@@ -164,16 +163,15 @@ export default function WProduct({ params }) {
             ...(chart ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
-        </div>
       </section>
 
-      ${chart ? html`<section class="section pd-page pd-size pg-sky grain">
-        ${SectionHead("尺寸表", { big: true, sub: "衣服平放量的，單位公分" })}
-        ${SizeChart(item, { bleed: true })}
+      ${chart ? html`<section class="section pd-page">
+        ${SectionHead("尺寸表", { sub: "衣服平放量的，單位公分" })}
+        ${SizeChart(item)}
       </section>` : null}
 
-      <section class="section pd-page pg-paper">
-        ${SectionHead("選顏色和尺寸", { big: true, sub: "一次加一種，可以加好幾種" })}
+      <section class="section pd-page">
+        ${SectionHead("選顏色和尺寸", { sub: "一次加一種，可以加好幾種" })}
         <div class="wp-set"><b class="t-name" id="wp-color">顏色</b><div class="chips" role="group" aria-labelledby="wp-color" ref=${(x) => { colorHost = x; }}></div></div>
         <div class="wp-set"><b class="t-name" id="wp-size">尺寸</b><div class="chips" role="group" aria-labelledby="wp-size" ref=${(x) => { sizeHost = x; }}></div></div>
         <button class="btn btn-ghost btn-block" type="button" ref=${(x) => { addOne = x; }} @click=${addCombo}></button>
@@ -181,8 +179,8 @@ export default function WProduct({ params }) {
         ${ruleHost}
       </section>
 
-      ${more.length ? html`<section class="section pd-page pg-lemon grain">
-        ${SectionHead("其他款式", { big: true, more: "看全部", onMore: () => nav.tab("browse", { cat: "" }) })}
+      ${more.length ? html`<section class="section pd-page">
+        ${SectionHead("其他款式", { more: "看全部", onMore: () => nav.tab("browse", { cat: "" }) })}
         <div class="hscroll">${more.map((x) => MiniCard(x, { tier }))}</div>
       </section>` : null}`,
   });

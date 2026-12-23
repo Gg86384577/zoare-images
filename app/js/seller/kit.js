@@ -84,7 +84,7 @@ export function ItemBadge(item) {
   const b = badgeFor(item);
   return html`<span class="badge badge-${b.kind}">${b.text}</span>`;
 }
-/** 清單裡的一小格圖：一格顏色，去背的商品壓在上面；照片就填滿 */
+/** 清單裡的一小格圖：淡灰圓角格子裡放去背的商品；照片就填滿 */
 export const Thumb = (item, cls = "") => Pic(item, cls);
 
 /* ---------- 平台、貨源 ---------- */
@@ -92,7 +92,7 @@ export const Thumb = (item, cls = "") => Pic(item, cls);
 // 平台的代表字
 const PLAT = { line: "L", fb: "f", ig: "IG", threads: "@", shopee: "蝦", myship: "7" };
 
-/** 平台的小方塊：一塊顏色、一個字 */
+/** 平台的小方塊：淡淡的圓角色塊、一個字 */
 export function PlatDot(p, extra = "") {
   const id = p?.style || p?.id;
   return html`<span class="sl-plat is-${PLAT[id] ? id : "other"} ${extra}" aria-hidden="true">${PLAT[id] || String(p?.name || "?")[0]}</span>`;
@@ -133,7 +133,7 @@ export function needText(r) {
 
 /* ---------- 金額 ---------- */
 
-// 數字磚裡的金額：前面的幣別小小的、數字大大的。字一樣是 nt() 出來的，只是拆成兩段來排
+// 金額：前面的幣別小小的、數字大大的。字一樣是 nt() 出來的，只是拆成兩段來排
 export const ntHead = nt(0).slice(0, -1);
 export const ntNum = (n) => nt(n).slice(ntHead.length);
 
@@ -158,7 +158,7 @@ export function YenNum(n = 0, { size, cls = "", tag } = {}) {
 /** 提醒的短版（放在小標籤裡）：「利潤只有 13%」「這樣賣會賠錢」 */
 export const shortWarn = (warn) => String(warn || "").split("，")[0];
 
-/** 賺多少：黑底白字的一小條；利潤太低會換成黃的、賠錢換成紅的，並加上驚嘆號（不只靠顏色）；沒填進貨價就說沒填，不能寫成全賺 */
+/** 賺多少：淡灰的一小條；利潤太低會換成黃的、賠錢換成紅的，並加上驚嘆號（不只靠顏色）；沒填進貨價就說沒填，不能寫成全賺 */
 export function ProfitChip(r, { withPct = true } = {}) {
   if (r.noCost) return html`<span class="sl-profit is-none">沒填進貨價</span>`;
   const tone = r.profit <= 0 ? "hot" : r.warn ? "need" : "now";
@@ -170,7 +170,7 @@ export function ProfitChip(r, { withPct = true } = {}) {
 // 把「進貨價 NT$440 × 1.4 = NT$616」拆成：左邊的話、結果、後面的補充
 const STEP = /^(.*?)\s*(?:=|→)\s*(NT\$[\d,]+)(.*)$/;
 
-/** 一步一步的白話算式：編號、做了什麼、變成多少；最後一步的數字最大 */
+/** 一步一步的白話算式：編號、做了什麼、變成多少；最後一步的數字大一點 */
 export function StepsList(steps = []) {
   return html`<ol class="sl-steps">${steps.map((s, i) => {
     const m = STEP.exec(s);
@@ -182,13 +182,13 @@ export function StepsList(steps = []) {
   })}</ol>`;
 }
 
-/** 算完之後的總結，像一張印好的算式：售價 − 平台收走 − 進貨價，粗線下面是你賺多少 */
+/** 算完之後的總結：售價 − 平台收走 − 進貨價，線下面是你賺多少 */
 export function ResultBox(r, { platform, own = false } = {}) {
   return html`<div class="sl-result">
     <div class="kv"><span>售價${platform ? `（${platform.name}）` : ""}</span><b class="num">${nt(r.price)}</b></div>
     ${r.fee ? html`<div class="kv"><span>${platform?.name || "平台"}收走的手續費</span><b class="num">− ${nt(r.fee)}</b></div>` : null}
     ${r.noCost ? null : html`<div class="kv"><span>進貨價${own ? "（你自己填的）" : "（你向 ZOARÉ 買的價格）"}</span><b class="num">− ${nt(r.cost)}</b></div>`}
-    <div class="sl-result-sum"><span class="t-title">你實際${r.profit < 0 ? "賠" : "賺"}</span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 54 })}`}</div>
+    <div class="sl-result-sum"><span class="t-title">你實際${r.profit < 0 ? "賠" : "賺"}</span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 34 })}`}</div>
   </div>`;
 }
 
@@ -217,7 +217,7 @@ export function openHow(item, { result, formula, platform, onChange } = {}) {
   return s;
 }
 
-/** 公式的記號：「×1.4」「+60」「30%」（大大印在公式前面） */
+/** 公式的記號：「×1.4」「+60」「30%」（公式名字前面的小方塊） */
 export const opOf = (f) => (f.mode === "times" ? `×${f.value}` : f.mode === "plus" ? `+${f.value}` : `${f.value}%`);
 
 /**
@@ -228,14 +228,14 @@ export function pickFormula({ title = "選一個公式", note, currentId, cost =
   const s = openSheet({
     title,
     body: html`
-      ${note ? html`<p class="t-caption">${note}</p>` : null}
+      <p class="t-caption t-2">${note || ""}右邊是進貨價 ${nt(cost)} 的商品，套上去會賣多少。</p>
       <div class="choices" role="radiogroup" aria-label=${title}>
         ${seller.get().formulas.map((f) => {
           const r = applyFormula(f, { cost });
           return html`<button class="choice sl-fchoice ${f.id === currentId ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(f.id === currentId)} @click=${() => { s.close(); onPick?.(f.id); }}>
             <span class="sl-fop fat" aria-hidden="true">${opOf(f)}</span>
-            <span class="col grow"><span class="t-title">${f.name}</span><span class="t-micro">${formulaText(f)}</span></span>
-            <span class="sl-fex"><span class="t-micro num">進貨價 ${nt(cost)}</span>${Yen(r.price, { size: 34 })}<span class="t-micro num">賺 ${nt(r.profit)}</span></span>
+            <span class="col grow"><span class="t-name t-strong">${f.name}</span><span class="t-micro t-2">${formulaText(f)}</span></span>
+            <span class="sl-fex">${Yen(r.price, { size: 24 })}<span class="t-micro t-2 num">賺 ${nt(r.profit)}</span></span>
           </button>`;
         })}
       </div>
@@ -310,9 +310,9 @@ export function undoToast(text, onUndo, { icon: ic = "check", label = "復原" }
 /** 怎麼開始：還沒叫過貨的人，商城首頁和商品庫都放這一頁；按鈕直接帶他去做 */
 export function StartGuide() {
   const steps = [["叫貨", "到「首頁」挑想賣的商品，照平常下單"], ["等付款確認", "匯款後回報，對到帳訂單就會變成「已付款」"], ["點一下上架", "叫過的貨會出現在商品庫，售價照你的公式算"]];
-  return html`<section class="section pg-lemon grain sl-guide">
-    <div class="col g2"><span class="t-over">有叫貨才能上架</span><h2 class="t-display">怎麼開始賣</h2><p class="t-name">向 ZOARÉ 叫過的貨，才能放進你的商城。</p></div>
-    <ol>${steps.map(([a, b], i) => html`<li><b class="fat">${i + 1}</b><span class="col grow"><span class="t-heading">${a}</span><span class="t-caption">${b}</span></span></li>`)}</ol>
+  return html`<section class="section part sl-guide">
+    <div class="col g1"><h2 class="t-h1">怎麼開始賣</h2><p class="t-body t-2">向 ZOARÉ 叫過的貨，才能放進你的商城。</p></div>
+    <ol>${steps.map(([a, b], i) => html`<li>${No(i + 1, "no-lg")}<span class="col grow"><span class="t-title">${a}</span><span class="t-caption t-2">${b}</span></span></li>`)}</ol>
     <div class="col g2"><button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => nav.tab("home")}>${icon("bag")}去叫貨</button>
       <button class="btn btn-plain" type="button" @click=${() => nav.push("ownitem")}>先放我自己的商品${icon("chev-r")}</button></div>
   </section>`;

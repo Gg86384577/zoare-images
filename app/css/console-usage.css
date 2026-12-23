@@ -22,7 +22,7 @@
 .us-kick { flex: 1; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--fs-caption); line-height: 1.4; }
 .us-kick button { display: grid; place-items: center end; min-width: var(--tap); min-height: var(--tap); margin: -5px 0 -18px; }
 .us-say > span, .us-say b { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-h1.us-say { font-family: var(--ming); font-size: 47px; font-weight: 900; line-height: 1.13; letter-spacing: -.05em; word-break: keep-all; }
+h1.us-say { font-family: var(--ming); font-size: 47px; font-weight: 800; line-height: 1.13; letter-spacing: -.05em; word-break: keep-all; }
 /* 重點畫一條白的螢光筆 */
 h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 100% 30% no-repeat; }
 
@@ -48,7 +48,7 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-empty-ai .ai-mark { transform: scale(1.6); }
 
 /* 三個數字一排：上面一條粗線，中間細線隔開 */
-.us-kpis { display: grid; grid-template-columns: auto auto minmax(0, auto); justify-content: space-between; border-top: var(--rule) solid var(--text-1); border-bottom: 1px solid var(--hairline); }
+.us-kpis { display: grid; grid-template-columns: auto auto minmax(0, auto); justify-content: space-between; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
 .us-kpis > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 13px 0 10px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .us-kpis > div + div { padding-left: 12px; border-left: 1px solid var(--hairline); }
 .us-kpis > div > :first-child { display: flex; align-items: flex-end; gap: 3px; font-weight: 700; line-height: 1; }
@@ -75,7 +75,7 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-last { display: flex; flex-direction: column; gap: 6px; }
 .us-last > div { display: grid; grid-template-columns: 44px minmax(0, 1fr) 50px; align-items: center; gap: 8px; font-weight: 700; }
 .us-last > div > b { text-align: right; white-space: nowrap; }
-.us-last > div > i { display: block; height: 20px; background: var(--screen); }
+.us-last > div > i { display: block; height: 20px; background: var(--track); }
 .us-last > div > i > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); background: var(--ink); transition: width var(--t-hero) var(--turn); }
 /* 一週：切成七格，一格一天 */
 .us-last > .is-week > i { -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc((100% - 18px) / 7), transparent 0 calc((100% - 18px) / 7 + 3px)); mask: repeating-linear-gradient(90deg, #000 0 calc((100% - 18px) / 7), transparent 0 calc((100% - 18px) / 7 + 3px)); }
@@ -113,7 +113,7 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-left .fat { font-size: 62px; line-height: .74; }
 .us-gauge { position: relative; display: block; }
 .us-gauge.has-mark { padding-bottom: 24px; }
-.us-gauge-bar { display: block; height: 38px; background: var(--screen); box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
+.us-gauge-bar { display: block; height: 38px; background: var(--track); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .us-gauge-bar > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); background: var(--text-1); transition: width var(--t-hero) var(--turn); }
 .us-gauge.is-none .us-gauge-bar { background: none; }
 /* 這一輪過到哪了：一根白邊的針插在長條上，下面寫字 */
@@ -131,7 +131,7 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-money .btn-plain { padding: 0; font-size: var(--fs-name); }
 .us-money .btn-plain .ic { width: 16px; height: 16px; }
 .us-spark { display: flex; align-items: flex-end; gap: 3px; flex-shrink: 0; height: 40px; }
-.us-spark i { display: block; width: 13px; height: max(2px, calc(var(--v, 0) * 1%)); background: var(--screen); box-shadow: inset 0 0 0 1px var(--text-1); transition: height var(--t-hero) var(--turn); }
+.us-spark i { display: block; width: 13px; height: max(2px, calc(var(--v, 0) * 1%)); background: var(--track); box-shadow: inset 0 0 0 1px var(--text-1); transition: height var(--t-hero) var(--turn); }
 .us-spark i.is-on { background: var(--text-1); }
 .us-more { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; font-size: var(--fs-name); text-align: left; }
 .us-more:active { opacity: .6; }
@@ -143,7 +143,7 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-first { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 186px; padding: 0 4px; }
 .us-first h2 { display: flex; gap: 10px; }
 .us-first h2 span { font-weight: 500; }
-.us-first-name { margin-top: 6px; font-family: var(--ming); font-size: 56px; font-weight: 900; line-height: 1.05; letter-spacing: -.045em; }
+.us-first-name { margin-top: 6px; font-family: var(--ming); font-size: 56px; font-weight: 800; line-height: 1.05; letter-spacing: -.045em; }
 .us-first-n { display: flex; align-items: flex-end; gap: 6px; margin-top: 16px; font-size: var(--fs-name); font-weight: 700; line-height: 1.3; }
 .us-first-n .fat { font-size: 84px; line-height: .74; }
 .us-first .bf { --d: 176px; position: absolute; right: -4px; top: 14px; z-index: 1; }
@@ -155,11 +155,11 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-bot-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .us-bot-name > b { font-family: var(--ming); font-size: 17px; line-height: 1.2; }
 .us-bot-name .ai-mark { transform: scale(.8); margin: 0 -2px; }
-.us-len { display: block; height: 10px; background: var(--screen); }
+.us-len { display: block; height: 10px; background: var(--track); }
 .us-len > i { display: block; width: calc(var(--v, 0) * 1%); height: 100%; background: var(--text-1); transition: width var(--t-hero) var(--turn); }
 .us-bot-num { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; min-width: 58px; white-space: nowrap; }
 .us-bot-num b { font-size: 15px; }
-.us-sheet .us-rank { border-top: var(--rule) solid var(--text-1); }
+.us-sheet .us-rank { border-top: 1px solid var(--hairline); }
 
 /* ---------- 這半年 ---------- */
 .us-trend { display: flex; flex-direction: column; gap: 14px; }
@@ -173,23 +173,23 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-cols { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-left: var(--axis); }
 .us-cols button { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 0 0; }
 .us-col-n { padding: 3px 5px; font-size: var(--fs-micro); font-weight: 700; line-height: 1.4; white-space: nowrap; }
-.us-cols button.is-on .us-col-n { background: var(--btn); color: var(--btn-ink); font-weight: 900; }
+.us-cols button.is-on .us-col-n { background: var(--btn); color: var(--btn-ink); font-weight: 700; }
 .us-colbox { position: relative; width: 36px; height: var(--plot); }
 .us-col { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v, 0) * 1%); display: flex; flex-direction: column-reverse; box-shadow: 0 0 0 var(--stroke) var(--text-1); transition: height var(--t-hero) var(--turn); }
 .us-col .us-fill { flex-shrink: 1; flex-basis: 0; min-height: 2px; }
 .us-col .us-fill + .us-fill { border-bottom: var(--stroke) solid var(--text-1); }
 .us-ghost { position: absolute; left: -1.5px; right: -1.5px; border: 1.5px dashed var(--text-1); border-bottom: 0; }
-.us-read { display: flex; flex-direction: column; gap: 9px; padding-top: 13px; border-top: var(--rule) solid var(--text-1); font-size: var(--fs-caption); line-height: 1.45; }
+.us-read { display: flex; flex-direction: column; gap: 9px; padding-top: 13px; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); line-height: 1.45; }
 .us-read .row { min-height: 34px; }
 .us-read-n { display: flex; align-items: flex-end; gap: 6px; line-height: 1.2; }
 .us-read-n .fat { font-size: 42px; line-height: .74; }
 .us-read .btn-plain { margin: -8px 0; font-size: var(--fs-name); }
 .us-read .btn-plain .ic { width: 16px; height: 16px; }
 .us-page .cx-head .btn-plain { min-width: var(--tap); }
-.us-table { width: 100%; border-collapse: collapse; border-top: var(--rule) solid var(--text-1); font-size: var(--fs-name); }
+.us-table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--hairline); font-size: var(--fs-name); }
 .us-table th, .us-table td { height: 42px; padding: 0 4px; text-align: right; font-weight: 500; }
-.us-table th[scope="row"] { text-align: left; font-weight: 900; white-space: nowrap; }
-.us-table thead th { height: 52px; max-width: 76px; vertical-align: bottom; padding-bottom: 7px; font-size: var(--fs-micro); font-weight: 900; }
+.us-table th[scope="row"] { text-align: left; font-weight: 700; white-space: nowrap; }
+.us-table thead th { height: 52px; max-width: 76px; vertical-align: bottom; padding-bottom: 7px; font-size: var(--fs-micro); font-weight: 700; }
 .us-table thead th span:last-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .us-table thead .ai-mark { display: inline-flex; margin-bottom: 3px; }
 .us-table tbody tr { border-top: 1px solid var(--hairline); }
@@ -219,10 +219,10 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-fhead .us-seg { flex: 0 1 auto; grid-auto-columns: minmax(64px, 1fr); }
 .us-fhead .us-seg button { padding: 0 12px; font-size: var(--fs-name); white-space: nowrap; }
 .us-look .field { gap: 9px; }
-.us-look .field, .us-look .sheet-body > .us-fhead { padding-top: 12px; border-top: var(--rule) solid var(--text-1); }
+.us-look .field, .us-look .sheet-body > .us-fhead { padding-top: 12px; border-top: 1px solid var(--hairline); }
 .us-look .field-hint:empty { display: none; }
 /* 七天一排：像月曆的一列，選到的整格反白 */
-.us-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
+.us-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .us-days button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 66px; font-size: var(--fs-caption); font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .us-days button + button { border-left: 1px solid var(--hairline-strong); }
 .us-days .fat { font-size: 27px; }
@@ -248,7 +248,7 @@ h1.us-say b { background: linear-gradient(var(--paper), var(--paper)) 0 92% / 10
 .us-digest-top > span b { display: block; }
 .us-digest-top .icon-btn { align-self: flex-start; margin: -10px -10px 0 -4px; }
 .us-digest .us-mini { flex: none; height: 24px; }
-.us-digest ul { border-top: var(--rule) solid var(--text-1); }
+.us-digest ul { border-top: 1px solid var(--hairline); }
 .us-digest li { padding: 7px 0; border-bottom: 1px solid var(--hairline); line-height: 1.45; text-wrap: pretty; }
 
 /* 窄的手機：大數字收一點，旁邊的字才站得下 */

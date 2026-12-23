@@ -2,8 +2,7 @@
 // 給客人的取貨方式和運費（小賣家自己的數字）；我在哪些平台賣、各收多少手續費；
 // 商城守則（客人可以檢舉、封鎖）；重新體驗開店。
 // 改了就存（示範版存在這台裝置），不用另外按儲存。
-// 排法：第一頁只有一件事——今天開不開店（關店整頁變黑，像鐵門拉下來）；下面照編號一節一節，左邊是項目、右邊是格子；
-// 裝潢那一頁貼著自己的店面縮小照。
+// 排法：最上面那一塊只有一件事——今天開不開店；下面一節一節往下填；裝潢那一格放自己店面的縮小照。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -12,6 +11,7 @@ import { Screen, nav } from "../core/app.js";
 import { No } from "../core/print.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { shake } from "../core/motion.js";
+import { SectionHead } from "../shop/parts.js";
 import { LIMIT, seller, updateStore, setDeadline, setPickup, resetSeller } from "../data/seller.js";
 import { MiniFace, shopNow } from "./face.js";
 import { ready, Loading, PlatDot, feeText, NumStep, editPlatform } from "./kit.js";
@@ -24,7 +24,7 @@ export default function MallSettings() {
       <button class="btn btn-soft" type="button" @click=${() => nav.tab("mall")}>去開店</button></div></div>` });
   }
   const store = S().store;
-  let nameField, nameHint, openPage, openWord, openText, countEl, platHost;
+  let nameField, nameHint, openWord, openText, countEl, platHost;
   const saved = (what) => toast(`${what}存好了`, { icon: "check", ms: 1600 });
 
   /* ---------- 商城的基本資料 ---------- */
@@ -49,15 +49,13 @@ export default function MallSettings() {
   };
   const paintOpen = () => {
     const on = S().store.open;
-    openPage.classList.toggle("pg-sky", on); openPage.classList.toggle("pg-ink", !on);
     openWord.textContent = on ? "營業中" : "休息中";
     openText.textContent = on ? "客人可以看到商品、可以喊單。" : "客人看到的是「休息中」，不能喊單。";
   };
-  const open = html`<section class="section grain ms-open" ref=${(x) => { openPage = x; }}>
-    <h2 class="ms-word" aria-live="polite" ref=${(x) => { openWord = x; }}></h2>
-    <div class="row between g4"><span class="t-name grow" ref=${(x) => { openText = x; }}></span>
-      <label class="switch ms-switch"><input type="checkbox" checked=${!!store.open} aria-label="營業中" @change=${(e) => { updateStore({ open: e.currentTarget.checked }); paintOpen(); toast(e.currentTarget.checked ? "開店了，客人可以喊單" : "先休息，客人不能喊單", { icon: e.currentTarget.checked ? "play" : "pause" }); }}><i></i></label></div>
-  </section>`;
+  const open = html`<div class="ms-open">
+    <span class="col grow g1"><b class="t-h1" aria-live="polite" ref=${(x) => { openWord = x; }}></b><span class="t-caption t-2" ref=${(x) => { openText = x; }}></span></span>
+    <label class="switch"><input type="checkbox" checked=${!!store.open} aria-label="營業中" @change=${(e) => { updateStore({ open: e.currentTarget.checked }); paintOpen(); toast(e.currentTarget.checked ? "開店了，客人可以喊單" : "先休息，客人不能喊單", { icon: e.currentTarget.checked ? "play" : "pause" }); }}><i></i></label>
+  </div>`;
   paintOpen();
 
   const basics = html`<div class="ms-form">
@@ -84,10 +82,10 @@ export default function MallSettings() {
   </div>`;
 
   /* ---------- 裝潢：貼著自己店面的縮小照 ---------- */
-  const deco = html`<button class="ms-deco pg-lemon grain" type="button" @click=${() => nav.push("decorate")}>
-    <span class="col g3"><span class="t-h1">裝潢<br>我的商城</span><span class="t-name">換風格、顏色、招牌、封面、商品排法</span><span class="ms-go">${icon("arrow-r")}</span></span>
-    <span class="ms-photo" aria-hidden="true">${MiniFace(shopNow({ samples: true }), 0.46, { peek: true })}</span>
-  </button>`;
+  const deco = html`<section class="section ms-deco"><button class="panel pg-lemon" type="button" @click=${() => nav.push("decorate")}>
+    <span class="panel-b"><span class="t-h1">裝潢我的商城</span><span class="t-caption">風格、顏色、招牌、封面、商品怎麼排</span><span class="panel-go">去裝潢${icon("chev-r", "ic-xs")}</span></span>
+    <span class="sl-proof" aria-hidden="true">${MiniFace(shopNow({ samples: true }), 0.3, { peek: true })}</span>
+  </button></section>`;
 
   /* ---------- 這次開團 ---------- */
   const round = html`<div class="ms-form">
@@ -116,7 +114,7 @@ export default function MallSettings() {
   const PlatRow = (p) => html`<button class="ms-plat ${p.on ? "" : "is-off"}" type="button" aria-label=${`${p.name}：${p.on ? `有在賣，${feeLine(p)}` : "沒在賣"}。點了可以改`} @click=${() => editPlatform(p.id, paintPlats)}>
     ${PlatDot(p, "is-lg")}
     <b class="t-name grow">${p.name}</b>
-    ${!p.on ? html`<span class="t-caption">沒在賣</span>` : p.feePct && !p.feeFix ? html`<span class="t-caption">手續費</span><b class="fat">${p.feePct}%</b>` : html`<b class="t-caption num">${feeLine(p)}</b>`}${icon("chev-r", "chev")}
+    ${!p.on ? html`<span class="t-caption t-2">沒在賣</span>` : p.feePct && !p.feeFix ? html`<span class="t-caption t-2">手續費</span><b class="t-name num">${p.feePct}%</b>` : html`<span class="t-caption t-2 num">${feeLine(p)}</span>`}${icon("chev-r", "chev")}
   </button>`;
   function paintPlats() { mount(platHost, S().platforms.map(PlatRow)); }
   const plats = html`<div class="ms-rows" ref=${(x) => { platHost = x; }}></div>`;
@@ -130,7 +128,7 @@ export default function MallSettings() {
     "客人可以檢舉或封鎖商城，ZOARÉ 會看過並處理。",
     "確認違規的商品會下架，嚴重的會停用商城。",
   ].map((t, i) => html`<li>${No(i + 1)}<span>${t}</span></li>`)}</ol>
-    <button class="btn btn-ghost btn-block" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人看到的樣子</button>`;
+    <button class="btn btn-soft btn-block" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人看到的樣子</button>`;
 
   /* ---------- 重新體驗開店 ---------- */
   async function restart() {
@@ -146,24 +144,21 @@ export default function MallSettings() {
     nav.tab("mall");
   }
 
-  /** 一節：大大的編號、明體標題，下面一條粗線 */
-  const Part = (n, title, sub, content, pg = "paper") => html`<section class="section pg-${pg} ${pg === "paper" ? "" : "grain"} ms-part">
-    <div class="ms-head"><b class="fat" aria-hidden="true">${n}</b><h2 class="t-heading">${title}</h2>${sub ? html`<span class="t-caption">${sub}</span>` : null}</div>${content}</section>`;
+  const Part = (title, sub, content) => html`<section class="section part">${SectionHead(title, { sub })}${content}</section>`;
   const body = html`
-    ${open}
-    ${Part(1, "商城資料", "客人看得到", basics)}
+    ${Part("商城資料", "客人看得到", basics)}
     ${deco}
-    ${Part(2, "這次開團", "", round)}
-    ${Part(3, "取貨方式", "運費是你跟客人收的", pickups)}
-    ${Part(4, "我在哪裡賣", "點了改手續費", html`${plats}<p class="t-caption t-2">手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。</p>`)}
-    ${Part(5, "商城守則", "", rules, "pink")}
-    <section class="section pg-paper ms-last">
+    ${Part("這次開團", "", round)}
+    ${Part("取貨方式", "運費是你跟客人收的", pickups)}
+    ${Part("我在哪裡賣", "點進去可以改手續費", html`${plats}<p class="t-caption t-2">手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。</p>`)}
+    ${Part("商城守則", "", rules)}
+    <section class="section part ms-last">
       <button class="btn btn-plain ms-reset" type="button" @click=${restart}>${icon("refresh")}${isLive() ? "清掉商城，重新開店" : "重新體驗開店"}</button>
       <p class="t-caption t-2">${isLive() ? "商城的資料存在這支手機裡。換手機、刪掉 app 之後要重新設定。" : "示範版：商城資料只存在這台裝置。"}</p>
     </section>`;
 
   return Screen({
-    title: "商城設定", sub: "改了就存，不用按儲存", pg: "pink", back: true, className: "sl sl-set", body,
+    title: "商城設定", sub: "改了就存，不用按儲存", mast: open, pg: "pink", back: true, className: "sl sl-set", body,
     right: html`<button class="icon-btn" type="button" aria-label="預覽我的商城" @click=${() => nav.push("storefront")}>${icon("eye")}</button>`,
   });
 }

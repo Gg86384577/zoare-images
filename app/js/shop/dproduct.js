@@ -14,7 +14,7 @@ import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
 import { hasCut, pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
-import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
+import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
@@ -61,15 +61,15 @@ export default function DProduct({ params }) {
     { id: "buy", name: "幫我買", text: "我們替你下單、搶購。現在付商品款（已含代買），沒買到全額退。" },
     { id: "self", name: "我自己買", text: `你自己在官網下單，這裡只付代購費；我們給購買教學和${where}收件地址。` },
   ];
-  const modeHost = html`<section class="section pd-page pg-paper"></section>`;
+  const modeHost = html`<section class="section pd-page"></section>`;
   function paintMode() {
     if (MODES.some((m) => !modeOpen(item, m.id))) {
       const m = MODES.find((x) => x.id === dg.mode);
-      modeHost.replaceChildren(html`${SectionHead(m.name, { big: true })}<p class="t-body">${m.text}</p>${dg.note ? html`<p class="t-name">${dg.note}</p>` : null}`);
+      modeHost.replaceChildren(html`${SectionHead(m.name)}<p class="t-body">${m.text}</p>${dg.note ? html`<p class="t-name">${dg.note}</p>` : null}`);
       return;
     }
     modeHost.replaceChildren(html`
-      ${SectionHead("這款怎麼買", { big: true })}
+      ${SectionHead("這款怎麼買")}
       <div class="choices choices-2" role="group" aria-label="這款怎麼買">
         ${MODES.map((m) => html`<button class="choice ${mode === m.id ? "is-on" : ""}" type="button" aria-pressed=${String(mode === m.id)} @click=${() => pickMode(m.id)}>
           <span class="t-title">${m.name}</span>
@@ -120,7 +120,7 @@ export default function DProduct({ params }) {
   }
 
   /* ---- 要付多少：一張卡講完 ---- */
-  const costHost = html`<section class="section pd-page pg-paper"></section>`;
+  const costHost = html`<section class="section pd-page"></section>`;
   const sums = () => variants.reduce((acc, v) => {
     const c = dgCost(item, v.id, mode, picks.get(v.id));
     return { now: acc.now + c.total, official: acc.official + c.official };
@@ -132,13 +132,13 @@ export default function DProduct({ params }) {
     const perKg = shipFee({ kind: "intl", kg: 5 }) / 5;
     const money = (n, about) => html`<b class="fat">${about ? "約 " : ""}${nt(n)}</b>`;
     costHost.replaceChildren(html`
-      ${SectionHead("要付多少", { big: true, sub: mode === "self" ? "分三筆，這裡只收第一筆" : "分兩筆，這裡先收第一筆" })}
+      ${SectionHead("要付多少", { sub: mode === "self" ? "分三筆，這裡只收第一筆" : "分兩筆，這裡先收第一筆" })}
       <div class="dp-parts">
-        <div class="dp-part pg-lemon">${No(1)}<h3>現在付</h3>${n || !open ? money(n ? sum.now : mode === "self" ? one.fee : one.goods) : html`<b class="t-strong">先選款式</b>`}
+        <div class="dp-part is-now">${No(1)}<h3>現在付</h3>${n || !open ? money(n ? sum.now : mode === "self" ? one.fee : one.goods) : html`<b class="t-strong">先選款式</b>`}
           <p class="is-wide">${mode === "self" ? "代購費" : "商品款，已含代買"}，${n ? `${n} 個 × ${nt(mode === "self" ? one.fee : one.goods)}` : `每個 ${nt(mode === "self" ? one.fee : one.goods)}`}</p></div>
-        ${mode === "self" ? html`<div class="dp-part pg-pink">${No(2)}<h3>你自己在官網付</h3>${one.official ? money(n ? sum.official : one.official, true) : html`<b class="t-strong">看官網</b>`}
+        ${mode === "self" ? html`<div class="dp-part">${No(2)}<h3>你自己在官網付</h3>${one.official ? money(n ? sum.official : one.official, true) : html`<b class="t-strong">看官網</b>`}
           <p class="is-wide">商品款，在官網用信用卡付，金額以官網為準</p></div>` : null}
-        <div class="dp-part pg-sky">${No(mode === "self" ? 3 : 2)}<h3>到貨秤重後付</h3><b class="t-strong">秤重後通知</b>
+        <div class="dp-part">${No(mode === "self" ? 3 : 2)}<h3>到貨秤重後付</h3><b class="t-strong">秤重後通知</b>
           <p class="is-wide">${where}寄回台灣，約每公斤 ${nt(perKg)}；加上台灣 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}</p></div>
       </div>
       <p class="t-caption">未滿 1 公斤算 1 公斤。整批不到 5 公斤，每公斤多 ${nt(shipFee({ kind: "intl", kg: 1 }) - perKg)}，例如 1 公斤是 ${nt(shipFee({ kind: "intl", kg: 1 }))}。</p>`);
@@ -213,7 +213,7 @@ export default function DProduct({ params }) {
   function paintPrice() {
     if (item.quote) { priceHost.replaceChildren(html`<p class="pd-ask">價格還沒公布</p>`); return; }
     const one = dgCost(item, variants[0].id, mode, 1);
-    priceHost.replaceChildren(html`${Yen(one.total, { size: one.total > 999 ? 88 : 128, tag: "每個" })}<span class="sticker pd-vip">${mode === "self" ? html`只收<b>代購費</b>商品你在官網買` : html`商品款<b>含代買</b>沒買到全退`}</span>`);
+    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: "／個" })}<span class="pd-vip">${mode === "self" ? html`<b>只收代購費</b><span>商品你在官網買</span>` : html`<b>商品款，含代買</b><span>沒買到全退</span>`}</span>`);
   }
 
   const el = Screen({
@@ -222,12 +222,11 @@ export default function DProduct({ params }) {
     pg,
     back: true,
     className: "sb sb-dproduct",
-    right: html`${cartBtn}${FoldCorner(item)}`,
+    right: html`${cartBtn}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class=${`pd-first pg-${pg} grain has-gutter`}>
-        <div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div>
-        <div class="pd-head">
+      <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div></section>
+      <section class="section pd-head">
           ${open && dg.closeAt ? ClockRow(dg.closeAt) : state === "soon" && dg.openAt ? ClockRow(dg.openAt, "開放") : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
           <p class="pd-by"><button type="button" @click=${() => nav.tab("browse", { q: item.series })}>${item.series}</button>${rest.map((x) => html`<span>${x}</span>`)}<span>${state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "開放中"}</span></p>
@@ -243,35 +242,34 @@ export default function DProduct({ params }) {
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
           ${state === "closed" ? html`<button class="btn btn-ghost dp-back" type="button" @click=${() => nav.pop()}>看其他開放中的代購</button>` : null}
-        </div>
       </section>
 
-      ${size ? html`<section class="section pd-page pd-size pg-lemon grain">
-        ${SectionHead("尺寸規格", { big: true, sub: "放在方格紙上比給你看" })}
-        ${SizeBlock(item, { bleed: true })}
+      ${size ? html`<section class="section pd-page">
+        ${SectionHead("尺寸規格", { sub: "放在方格紙上比給你看" })}
+        ${SizeBlock(item)}
       </section>` : null}
 
       ${modeHost}
 
-      ${multi ? html`<section class="section pd-page pg-pink grain">
-        ${SectionHead("選款式和數量", { big: true, sub: variants[0].img ? "點小圖可以看那一款的照片" : "" })}
+      ${multi ? html`<section class="section pd-page">
+        ${SectionHead("選款式和數量", { sub: variants[0].img ? "點小圖可以看那一款的照片" : "" })}
         ${variantHost}
       </section>` : null}
 
       ${item.quote ? null : costHost}
 
-      <section class="section pd-page pg-lemon grain">
-        ${SectionHead("接下來會怎樣", { big: true })}
+      <section class="section pd-page">
+        ${SectionHead("接下來會怎樣")}
         ${stepsHost}
       </section>
 
-      ${dg.rules?.length ? html`<section class="section pd-page pg-paper">
-        ${SectionHead("注意事項", { big: true })}
+      ${dg.rules?.length ? html`<section class="section pd-page">
+        ${SectionHead("注意事項")}
         <ul class="pd-rules">${dgRules(item).map((t) => html`<li>${t}</li>`)}</ul>
       </section>` : null}
 
-      ${others.length ? html`<section class="section pd-page pg-sky grain">
-        ${SectionHead("其他代購", { big: true })}
+      ${others.length ? html`<section class="section pd-page">
+        ${SectionHead("其他代購")}
         <div class="hscroll">${others.map((x) => MiniCard(x))}</div>
       </section>` : null}`,
   });

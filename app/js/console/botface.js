@@ -6,7 +6,7 @@
 
 import { html } from "../core/dom.js";
 import { figure, figureNow } from "../core/figure.js";
-import { halftone } from "../core/shot.js";
+import { softShadow } from "../core/shot.js";
 import { chiefLook } from "../data/crew.js";
 import { getLook } from "../data/figures.js";
 import { botColor, paletteOf, figOf } from "../data/palette.js";
@@ -23,10 +23,10 @@ function shade(pic, size) {
   if (!d) return null;                                        // 最小的那種不畫影子
   let m = shades.get(pic);
   if (!m) shades.set(pic, (m = new Map()));
-  if (!m.has(d)) m.set(d, halftone(pic, d, d, { dx: 1.5 + d * 0.06, dy: 1.5 + d * 0.065, blur: 1.2 + d * 0.022, pitch: d < 60 ? 3 : 3.6, k: 0.62 }));
+  if (!m.has(d)) m.set(d, softShadow(pic, d, d, { dy: 1 + d * 0.05, blur: 2 + d * 0.05, k: 0.22 }));
   const src = m.get(d), c = document.createElement("canvas"), pct = (v) => `${((parseFloat(v) / d) * 100).toFixed(2)}%`;
   c.width = src.width; c.height = src.height; c.className = "bf-sh";
-  c.style.cssText = `left:${pct(src.style.left)};top:${pct(src.style.top)};width:${pct(src.style.width)};height:${pct(src.style.height)}`;
+  c.style.cssText = `left:${pct(src.style.left)};top:${pct(src.style.top)};width:${pct(src.style.width)};height:${pct(src.style.height)};opacity:${src.style.opacity}`;
   c.getContext("2d").drawImage(src, 0, 0);
   return c;
 }

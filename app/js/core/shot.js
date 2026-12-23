@@ -1,13 +1,12 @@
-// ZOARÉ app — 商品照：去了背的商品直接壓在色塊上，影子是印刷的網點。
+// ZOARÉ app — 商品照：去了背的商品直接放在淡淡的底色上，下面一點點柔柔的影子。
 //
-//   Shot(item)                         → 去背照＋網點影子（沒有去背照的，放原本的照片，像貼上去的相片）
+//   Shot(item)                         → 去背照＋影子（沒有去背照的，放原本的照片）
 //   Shot(item, { shadow: false })      → 不要影子（小縮圖）
 //   Shot(item, { edge: true })         → 外面留一圈手剪的白邊，像剪下來貼上去的（賣家店面用）
-//   Pic(item, "thumb-sm")              → 清單裡的一小格：色塊上壓著去背的商品（照片就填滿）
+//   Pic(item, "thumb-sm")              → 清單裡的一小格：淡底上放去背的商品（照片就填滿）
 //   shotSrc(item)                      → 只要圖檔的網址（縮圖、飛進購物車的分身）
 //
-// 網點不是圖片，是當場算的：把商品的外形暈開、往右下移一點，再過一層 45 度的網屏，
-// 所以多大都清楚，點的大小也永遠一樣（跟真的印刷一樣）。畫面上看得到的才算，一格畫面只算一點點。
+// 影子是當場算的：把商品的外形暈開、往下移一點、調很淡。畫面上看得到的才算，一格畫面只算一點點。
 
 import { html } from "./dom.js";
 import { CUTS } from "../data/cuts.js";
@@ -34,37 +33,28 @@ const LOGO = "media/logo-cat.png", miss = (src) => (src === LOGO ? "is-miss" : "
 /** 清單、表格裡的一小格圖。item 可以是商品，也可以是訂單裡的一行（{ id, img, photo }） */
 export const Pic = (item, cls = "", { alt = "" } = {}) => html`<img class="thumb ${hasCut(item) ? "" : "is-photo"} ${miss(shotSrc(item))} ${cls}" style=${`--thumb:var(--${pageOf(item)})`} src=${shotSrc(item)} alt=${alt} loading="lazy" decoding="async" draggable="false" @error=${noBroken}>`;
 
-const DPR = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
-
-/** 畫影子：img（圖或畫布）放在 w×h 的框裡（contain），影子往右下 (dx, dy)、暈開 blur、點距 pitch；回傳 canvas（比框大一圈，多出來的是 pad） */
-export function halftone(img, w, h, { dx, dy, blur, k = 0.66, pitch = 3.6, color = [20, 17, 15] } = {}) {
+/** 畫影子：img（圖或畫布）放在 w×h 的框裡（contain），影子往下 (dx, dy)、暈開 blur、濃淡 k；回傳 canvas（比框大一圈，多出來的是 pad） */
+export function softShadow(img, w, h, { dx = 0, dy, blur, k = 0.2, color = "#14110f" } = {}) {
   const size = Math.max(w, h);
-  dx ??= Math.min(14, 3 + size * 0.032); dy ??= Math.min(20, 4 + size * 0.045); blur ??= Math.min(8, 2.5 + size * 0.018);
-  const dpr = DPR(), pad = Math.ceil(dy + blur * 2.2), W = Math.round((w + pad * 2) * dpr), H = Math.round((h + pad * 2) * dpr);
-  // 先縮得很小再放大：等於把外形暈開，比真的模糊快很多，舊手機也畫得出來
-  const small = document.createElement("canvas"), q = blur * dpr * 1.1, s = small.getContext("2d");
-  small.width = Math.max(2, Math.ceil(W / q)); small.height = Math.max(2, Math.ceil(H / q));
-  s.imageSmoothingQuality = "high";
+  dy ??= Math.min(16, 3 + size * 0.036); blur ??= Math.min(15, 4 + size * 0.036);
+  const pad = Math.ceil(dy + blur * 2.2), W = w + pad * 2, H = h + pad * 2;
+  // 縮得很小再放大：等於把外形暈開，比真的模糊快很多，舊手機也畫得出來
+  const one = document.createElement("canvas"), o = one.getContext("2d"), c = document.createElement("canvas"), g = c.getContext("2d"), q = Math.max(1, blur / 2.4);
+  one.width = c.width = Math.max(2, Math.round(W / q)); one.height = c.height = Math.max(2, Math.round(H / q));
   const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height, r = Math.min(w / nw, h / nh), iw = nw * r, ih = nh * r;
-  s.setTransform((small.width / W) * dpr, 0, 0, (small.height / H) * dpr, 0, 0);
-  s.drawImage(img, pad + dx + (w - iw) / 2, pad + dy + (h - ih) / 2, iw, ih);
-  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
-  c.width = W; c.height = H;
-  g.imageSmoothingQuality = "high";
-  g.drawImage(small, 0, 0, W, H);
-  const data = g.getImageData(0, 0, W, H), a = data.data, step = (Math.SQRT2 * Math.PI) / (pitch * dpr);
-  const wave = new Float32Array(W + H + 1);
-  for (let i = 0; i <= W + H; i++) wave[i] = Math.cos(i * step);
-  for (let y = 0, n = 3; y < H; y++) for (let x = 0; x < W; x++, n += 4) {
-    const v = (a[n] / 255) * k;
-    if (v < 0.02) { a[n] = 0; continue; }
-    const t = (wave[x + y] + wave[Math.abs(x - y)]) / 4 + 0.5, o = (t - 1 + v) / 0.16 + 0.5;
-    a[n] = o <= 0 ? 0 : o >= 1 ? 255 : o * 255;
-    a[n - 3] = color[0]; a[n - 2] = color[1]; a[n - 1] = color[2];
-  }
-  g.putImageData(data, 0, 0);
+  o.imageSmoothingQuality = "high";
+  o.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
+  o.drawImage(img, pad + dx + (w - iw) / 2, pad + dy + (h - ih) / 2, iw, ih);
+  // 往外一圈一圈淡淡地疊，邊緣才會軟
+  const n = 12, turns = [[0, 0]].concat(Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 6.2832), Math.sin((i / n) * 6.2832)]));
+  g.globalAlpha = 1 / turns.length;
+  for (const [i, j] of turns) g.drawImage(one, (i * blur * 0.9) / q, (j * blur * 0.9) / q);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = color;
+  g.fillRect(0, 0, c.width, c.height);
   c.className = "shot-s";
-  c.style.cssText = `left:${-pad}px;top:${-pad}px;width:${W / dpr}px;height:${H / dpr}px`;
+  c.style.cssText = `left:${-pad}px;top:${-pad}px;width:${W}px;height:${H}px;opacity:${k}`;
   return c;
 }
 
@@ -96,7 +86,7 @@ const seen = typeof IntersectionObserver === "function" ? new IntersectionObserv
 /**
  * 一個商品。外面那個框決定大小（預設塞滿框），商品照原比例放在裡面。
  * opts：shadow 要不要影子｜cls 加 class｜alt 旁白（預設空的，旁邊都有品名）｜ref 拿到 <img>（飛進購物車、換頁長大用）
- *       ink 影子的設定（halftone 的參數）｜eager 一進來就看得到的大圖｜edge 手剪的白邊（有白邊就不畫網點影子）
+ *       ink 影子的設定（softShadow 的參數）｜eager 一進來就看得到的大圖｜edge 手剪的白邊（有白邊就不畫影子）
  */
 export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false, edge = false } = {}) {
   const cut = hasCut(item);
@@ -111,7 +101,7 @@ export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager 
       if (!w || !h || !el.isConnected || Math.abs(done - w) < 2) return;
       done = w;
       el.querySelector(".shot-s")?.remove();
-      el.prepend(halftone(img, w, h, ink));
+      el.prepend(softShadow(img, w, h, ink));
     };
     const ready = () => { if (img.complete && img.naturalWidth) later(paint, eager); };
     img.addEventListener("load", ready);

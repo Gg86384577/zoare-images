@@ -1,7 +1,7 @@
 // 客人版 — 批發商品頁
-// 第一頁（底色照商品挑）：滿版的去背大圖＋引線說明 → 快結單的翻頁鐘 → 品名 → 超大的價格＋VIP 圓貼紙 → 規格表（交期、一次買幾個、湊單、結單、建議售價…）
-// 往下：一次買幾個（整箱／少量、下單門檻）→ 湊單進度 → 同款其他款 → 同系列 → 上架到我的商城
-// 最下面貼著：小計、數量（照訂購單位跳）、唯一的主要按鈕「加入（N 件）」。右上角可以折角收藏。
+// 最上面一塊淡色（照商品挑的）放商品，往下都是白底：快結單的翻頁鐘 → 品名 → 價格＋VIP 價 → 規格表（交期、建議售價、尺寸…）
+// 往下：尺寸 → 一次買幾個（整箱／少量、下單門檻）→ 湊單進度 → 同款其他款 → 同系列 → 上架到我的商城
+// 最下面貼著：小計、數量（照訂購單位跳）、唯一的主要按鈕「加入（N 件）」。右上角可以收藏。
 // 這個檔也放了三種商品頁共用的兩個零件：大圖（Gallery）、找不到商品的畫面（MissingScreen）。
 
 import { html } from "../core/dom.js";
@@ -10,7 +10,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { glint, countUp, bump } from "../core/motion.js";
 import { Shot, pageOf } from "../core/shot.js";
-import { Yen, fitYen, No, Lead, FlipClock } from "../core/print.js";
+import { Yen, fitYen, No, FlipClock } from "../core/print.js";
 import { openSheet } from "../core/sheet.js";
 import { SizeBlock, SpecTable } from "../core/sizes.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
@@ -18,13 +18,13 @@ import { getItem, listItems, familyOf } from "../data/catalog.js";
 import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
-import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
-import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, featureOf, openLineSheet } from "./home.js";
+import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, openLineSheet } from "./home.js";
 
 /* ================================================================== 三種商品頁共用 */
 
 /**
- * 商品大圖：去背的商品滿版壓在這一頁的顏色上。有很多張可以左右滑，下面有頁點（第二張以後是原本的照片）。
+ * 商品大圖：去背的商品放在這一頁的顏色上。有很多張可以左右滑，下面有頁點（第二張以後是原本的照片）。
  * 第一張標了 data-hero：從商品卡點進來時，商品會從上一頁飛過來，長成這張。
  * gallery.img 是第一張圖（加入購物車時拿它飛過去）；gallery.show(i) 滑到第 i 張。
  */
@@ -47,14 +47,14 @@ export function Gallery(item, { tall = false } = {}) {
 }
 
 /** 大標的字級：只在空格的地方斷行，最多三行，放得下多大就多大 */
-export function titleSize(name, width = 362) {
+export function titleSize(name, width = 350) {
   const em = (w) => [...w].reduce((k, c) => k + (/[\u2e80-\uffef]/.test(c) ? 0.955 : /[WM]/.test(c) ? 0.95 : /[A-Z]/.test(c) ? 0.72 : 0.56), 0), words = name.split(/\s+/).map(em);
-  for (const size of [46, 42, 38, 35, 32]) {
+  for (const size of [30, 27, 24]) {
     let lines = 1, x = 0, fits = true;
     for (const w of words) { const px = w * size; if (px > width) { fits = false; break; } if (x && x + size * 0.25 + px > width) { lines += 1; x = px; } else x += (x ? size * 0.25 : 0) + px; }
-    if (fits && lines <= (size > 40 ? 2 : 3)) return size;
+    if (fits && lines <= 2) return size;
   }
-  return 30;
+  return 22;
 }
 
 export { SpecTable };
@@ -71,7 +71,7 @@ export function AskSize(item, { who = "廠商", lead } = {}) {
 
 /** 倒數的翻頁鐘，橫的一排：「04 時 59 分 57 秒 結單」 */
 export function ClockRow(until, word = "結單") {
-  const parts = () => clockParts(until - Date.now()), clock = FlipClock(parts(), { size: 25 });
+  const parts = () => clockParts(until - Date.now()), clock = FlipClock(parts(), { size: 19 });
   let seen = false;
   const stop = onTick(() => { if (clock.el.isConnected) { seen = true; clock.set(parts()); } else if (seen) stop(); });
   return html`<p class="pd-clock">${clock.el}<b aria-hidden="true">${word}</b>${Countdown(until, { prefix: `${word}倒數 `, cls: "sr-only" })}</p>`;
@@ -134,7 +134,7 @@ export default function Product({ params }) {
   // 同款很多的（最多一百多款）：這裡只放這一款前後的幾個，其他的打開面板看
   const at = family.findIndex((f) => f.id === item.id), from = Math.max(0, Math.min(at - 2, family.length - FAM)), near = family.slice(from, from + FAM);
   const FamCard = (f, close) => html`<button class=${`pd-famcard ${f.id === item.id ? "is-on" : ""}`} type="button" aria-current=${f.id === item.id ? "true" : null} @click=${() => { close?.(); if (f.id !== item.id) nav.replace("product", { id: f.id }); }}>
-    <span class=${`pd-famimg pg-${pageOf(f)}`}>${Shot(f, { shadow: false })}</span>
+    <span class="pcard-img pd-famimg">${Shot(f, { shadow: false })}</span>
     <b class="clamp-2">${f.variant || f.name}</b><span class="num">${nt(priceOf(f, tier))}</span>
   </button>`;
   const allFamily = () => { const s = openSheet({ title: `${item.fam}，共 ${family.length} 款`, body: html`<div class="pd-famall"></div>` }); s.body.firstElementChild.append(...family.map((f) => FamCard(f, s.close))); };
@@ -146,29 +146,29 @@ export default function Product({ params }) {
   const cartBtn = CartButton();
   const size = sizeOf(item), specs = specRows(item).filter(([k]) => k !== "尺寸");      // 有尺寸的：下面有一整頁方格紙；沒有的：表格裡老實寫
 
-  /* ---- 價格：超大的數字，旁邊一張圓貼紙講 VIP ---- */
+  /* ---- 價格：大大的數字，旁邊一小塊講 VIP ---- */
   const priceHost = html`<div class="pd-pricebox"></div>`;
   let shownPrice = null;
   function paintPrice() {
     const p = price();
     const save = vipSave(item, opts());
-    const sticker = item.clr ? html`<span class="sticker pd-vip">不分會員<b>同價</b>跳樓大拍賣</span>`
-      : tier === "vip" ? (save ? html`<span class="sticker pd-vip">你的 VIP 價<b>省 ${nt(save).slice(3)}</b><s>${nt(priceOf(item, "none", opts()))}</s></span>` : null)
-      : save ? html`<button class="sticker pd-vip" type="button" @click=${() => nav.push("member")}>VIP <b>${nt(priceOf(item, "vip", opts()))}</b> 每個省 ${nt(save)}<span class="sr-only">，看會員方案</span></button>` : null;
-    const big = Yen(p, { size: fitYen(p, pageW() - 28 - 32 - (sticker ? 106 : 0), 128), tag: "每個" });      // 扣掉左右留白、NT$、右邊的圓貼紙
-    priceHost.replaceChildren(html`${big}${sticker}
+    const vip = item.clr ? html`<span class="pd-vip"><b>不分會員同價</b><span>跳樓大拍賣</span></span>`
+      : tier === "vip" ? (save ? html`<span class="pd-vip"><b>你的 VIP 價</b><span>比原價 ${nt(priceOf(item, "none", opts()))} 省 ${nt(save).slice(3)}</span></span>` : null)
+      : save ? html`<button class="pd-vip" type="button" @click=${() => nav.push("member")}><b>VIP <span class="num">${nt(priceOf(item, "vip", opts()))}</span></b><span>每個省 ${nt(save)}</span>${icon("chev-r", "ic-xs")}<span class="sr-only">，看會員方案</span></button>` : null;
+    const big = Yen(p, { size: fitYen(p, pageW() - 40 - 60 - (vip ? 140 : 0), 60), tag: "／個" });      // 扣掉左右留白、NT$ 和「／個」、右邊的 VIP
+    priceHost.replaceChildren(html`${big}${vip}
       ${planned ? html`<p class="t-caption t-strong pd-planned">購物車裡有會員方案，這裡先用新等級的價格</p>` : null}`);
     if (shownPrice != null && shownPrice !== p) bump(big);
     shownPrice = p;
   }
 
   /* ---- 一次要買幾個 ---- */
-  const unitHost = html`<section class="section pd-page pg-paper"></section>`;
+  const unitHost = html`<section class="section pd-page"></section>`;
   let dotsHost, ruleHost;
   function paintUnit() {
     const [title, text] = unitWords(item, small);
     unitHost.replaceChildren(html`
-      ${SectionHead(title, { big: true, sub: text })}
+      ${SectionHead(title, { sub: text })}
       <div ref=${(x) => { dotsHost = x; }}></div>
       ${item.small ? LotSwitch() : null}
       <div ref=${(x) => { ruleHost = x; }}></div>`);
@@ -184,7 +184,7 @@ export default function Product({ params }) {
       const pool = poolView(poolNow(isSmall ? item.small.pool : item.pool));
       return html`<button class="choice ${small === isSmall ? "is-on" : ""}" type="button" aria-pressed=${String(small === isSmall)} @click=${() => pickLot(isSmall)}>
         <span class="t-title">${isSmall ? "少量叫貨" : "整箱叫貨"}</span>
-        ${Yen(priceOf(item, tier, o), { size: 40 })}
+        ${Yen(priceOf(item, tier, o), { size: 30 })}
         <span class="t-micro pd-lot"><span>${unitShort(item, o)}</span>${pool ? html`<span>湊滿${pool.target}</span><span>現在 ${pool.pct}%</span>` : html`<span>不用湊單</span>`}</span>
       </button>`;
     };
@@ -235,13 +235,13 @@ export default function Product({ params }) {
   }
 
   /* ---- 湊單進度 ---- */
-  const poolHost = html`<section class="section pd-page pg-sky grain"></section>`;
+  const poolHost = html`<section class="section pd-page"></section>`;
   let poolShown = "";
   function paintPool() {
     const pool = poolId() ? poolNow(poolId()) : null;
     if (!pool) {
       poolShown = "";
-      poolHost.replaceChildren(html`${SectionHead("不用湊單", { big: true })}
+      poolHost.replaceChildren(html`${SectionHead("不用湊單")}
         <p class="t-body"><b>${item.stock === "pre" ? `${leadText(item)}。` : item.clr ? "付款後直接寄出。" : "付款後就安排出貨。"}</b>${item.clr ? "限量現貨，不用等別人一起湊；賣完就沒有了。" : `${stockNote(item)}。`}</p>`);
       return;
     }
@@ -251,8 +251,8 @@ export default function Product({ params }) {
     poolShown = key;
     const v = poolView(pool);
     poolHost.replaceChildren(html`
-      ${SectionHead("湊單進度", { big: true, more: "看全部", onMore: () => nav.push("pools") })}
-      ${PoolBar(pool)}
+      ${SectionHead("湊單進度", { more: "看全部", onMore: () => nav.push("pools") })}
+      <div class="soft-box">${PoolBar(pool)}</div>
       <ol class="pd-notes">
         <li>${No(1)}<span>${v.pct >= 100 ? "這一組湊滿了，正在向日本叫貨。" : small ? "少量叫貨只看這一款，大家一起湊；湊滿那天就向日本叫貨。" : "跟同一組的其他商品、其他客人一起湊；湊滿那天就向日本叫貨。"}</span></li>
         <li>${No(2)}<span>付款後才算進進度，先付款的排前面。</span></li>
@@ -281,7 +281,7 @@ export default function Product({ params }) {
       text = `你叫了 ${can.qty} 件，${can.why}。`;
       right = html`<button class=${soft} type="button" @click=${() => nav.push("order", { id: can.orderId })}>看訂單</button>`;
     } else text = can.code === "order" ? `先叫貨，付款確認後就能上架。照你的公式可以賣 ${nt(preview(item).price)}。` : `${can.why}。`;
-    sellHost.replaceChildren(html`<div class="pd-sell">
+    sellHost.replaceChildren(html`<div class="soft-box pd-sell">
       <div class="col g1 grow"><h2 class="t-title">上架到我的商城</h2><p class="t-caption t-2">${text}</p></div>
       ${right}
     </div>`);
@@ -337,7 +337,7 @@ export default function Product({ params }) {
 
   paintPrice(); paintUnit(); paintPool(); paintSell(); paintStepper(); syncQty();
 
-  const badge = badgeOf(item), pg = pageOf(item), feature = featureOf(item);
+  const badge = badgeOf(item), pg = pageOf(item);
   const { t, rest } = titleParts(item);
   const el = Screen({
     title: item.name,
@@ -345,14 +345,11 @@ export default function Product({ params }) {
     pg,
     back: true,
     className: "sb sb-product",
-    right: html`${cartBtn}${FoldCorner(item)}`,
+    right: html`${cartBtn}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class=${`pd-first pg-${pg} grain has-gutter`}>
-        <div class="pd-stage">${gallery}
-        ${feature ? html`<span class="pd-note is-a" aria-hidden="true">${No(1)}${feature}${Lead(56, 46, [[2, 9], [16, 9], [52, 42]])}</span>` : null}
-        <span class="pd-note is-b" aria-hidden="true">${No(feature ? 2 : 1)}${item.type}${Lead(56, 44, [[2, 9], [14, 9], [44, -28]])}</span></div>
-        <div class="pd-head">
+      <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}</div></section>
+      <section class="section pd-head">
           ${item.deadline && !closed ? ClockRow(item.deadline) : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
           <p class="pd-by"><button type="button" @click=${() => nav.tab("browse", { q: item.series })}>${item.series}</button>${rest.map((x) => html`<span>${x}</span>`)}${stockLeft != null ? html`<span>${stockLeft > 0 ? `剩 ${stockLeft} 個` : "賣完了"}</span>` : null}</p>
@@ -363,35 +360,35 @@ export default function Product({ params }) {
             ["建議售價", item.retail ? html`<b>${nt(item.retail)}</b>，照這個價賣，一個賺 ${nt(item.retail - price())}` : ""],
             ["尺寸", size ? sizeText(size) : AskSize(item)],
             ...(size ? [] : specs),
+            ["種類", item.type],
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
-        </div>
       </section>
 
-      ${size ? html`<section class=${`section pd-page pd-size pg-${pg === "lemon" ? "pink" : "lemon"} grain`}>
-        ${SectionHead("尺寸規格", { big: true, sub: "放在方格紙上比給你看" })}
-        ${SizeBlock(item, { bleed: true })}
+      ${size ? html`<section class="section pd-page">
+        ${SectionHead("尺寸規格", { sub: "放在方格紙上比給你看" })}
+        ${SizeBlock(item)}
       </section>` : null}
 
       ${unitHost}
       ${poolHost}
 
-      ${family.length > 1 ? html`<section class="section pd-page pg-paper">
-        ${SectionHead("同款其他款", { big: true, sub: `${item.fam}，共 ${family.length} 款`, ...(family.length > FAM ? { more: "看全部", onMore: allFamily } : {}) })}
+      ${family.length > 1 ? html`<section class="section pd-page">
+        ${SectionHead("同款其他款", { sub: `${item.fam}，共 ${family.length} 款`, ...(family.length > FAM ? { more: "看全部", onMore: allFamily } : {}) })}
         <div class="hscroll pd-fam">${near.map((f) => FamCard(f))}</div>
       </section>` : null}
 
-      ${more.length ? html`<section class="section pd-page pg-pink grain">
-        ${SectionHead(`更多${item.series}`, { big: true, more: "看全部", onMore: () => nav.tab("browse", { q: item.series }) })}
+      ${more.length ? html`<section class="section pd-page">
+        ${SectionHead(`更多${item.series}`, { more: "看全部", onMore: () => nav.tab("browse", { q: item.series }) })}
         <div class="hscroll">${more.map((x) => MiniCard(x, { tier }))}</div>
       </section>` : null}
 
-      <section class="section pd-page pg-paper">${sellHost}</section>`,
+      <section class="section pd-page">${sellHost}</section>`,
   });
 
   el.onShow = () => {
     const on = el.querySelector(".pd-fam .is-on");
-    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 14;      // 同款那一排先捲到現在看的這一款
+    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 20;      // 同款那一排先捲到現在看的這一款
     if (!el.classList.contains("no-fx")) growBars(el);
   };
 

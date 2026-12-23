@@ -57,7 +57,7 @@ export function SizeBoard(item, { width, chipClass = "chip" } = {}) {
   // 去了背的：照片就是商品的外形，直接照尺寸放。沒去背的（照片有背景）：畫一個那麼大的虛線框，照片放在裡面對照
   const face = cut || !size ? faceOf(size, shotRatio(item)) : (size.w || size.dia) && size.h ? { w: size.w || size.dia, h: size.h, show: "wh" } : faceOf(size, 1);
   if (!face) return null;
-  const W = Math.round(width || deviceWidth() - 28), long = Math.max(face.w, face.h), auto = refFor(long);
+  const W = Math.round(width || deviceWidth() - 40), long = Math.max(face.w, face.h), auto = refFor(long);
   const from = Math.max(0, Math.min(auto - 1, REFS.length - 3)), choices = REFS.slice(from, from + 3);
   let ref = REFS[auto];
   // 寫在線上的數字：量過的那一邊才寫
@@ -131,7 +131,7 @@ export function SizeNums(size) {
   const parts = sizeParts(size);
   if (!parts.length) return null;
   const chars = parts.reduce((n, [, v]) => n + String(v).length, 0) + (parts.length - 1) * 1.4;
-  const px = chars <= 7 ? 56 : chars <= 10 ? 46 : chars <= 13 ? 38 : 30;
+  const px = chars <= 10 ? 32 : chars <= 13 ? 29 : 25;
   const nums = [];
   const el = html`<p class="sz-nums" style=${`--n:${px}px`}>
     <span class="sr-only">${sizeText(size)}</span>
@@ -331,7 +331,7 @@ export function SizeChart(item, { onAsk, width, bleed = false } = {}) {
       ${table}
     </div>`;
   }
-  const W = Math.round(width || (bleed ? deviceWidth() : deviceWidth() - 28)), at = Math.floor((chart.rows.length - 1) / 2);
+  const W = Math.round(width || (bleed ? deviceWidth() : deviceWidth() - 40)), at = Math.floor((chart.rows.length - 1) / 2);
   // 照中間那個尺寸畫；它沒填的那一格，借最近的尺寸的數字來畫（圖只是示意），這樣每一欄都標得到
   const vals = chart.cols.map((_, i) => { for (let k = 0; k < chart.rows.length; k++) { const n = chart.rows[at - k]?.v[i] || chart.rows[at + k]?.v[i]; if (n) return n; } return 0; });
   const plan = wearPlan(wearShape(item, chart.cols), chart.cols, vals, W, chart.rows[at].v);

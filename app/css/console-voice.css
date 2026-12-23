@@ -74,7 +74,7 @@
 
 /* ---------- 字：一行一行印在報表紙上 ---------- */
 .form.vo-print { width: 100%; padding: 14px 28px 16px; background: none; text-align: left; }
-.vo-live { --l: 47px; min-height: calc(var(--l) * 2); font-family: var(--ming); font-size: 33px; font-weight: 900; line-height: var(--l); letter-spacing: -.02em; overflow-wrap: anywhere;
+.vo-live { --l: 47px; min-height: calc(var(--l) * 2); font-family: var(--ming); font-size: 33px; font-weight: 800; line-height: var(--l); letter-spacing: -.02em; overflow-wrap: anywhere;
   background: repeating-linear-gradient(transparent 0 calc(var(--l) - 1px), var(--hairline) calc(var(--l) - 1px) var(--l)); }
 .vo-live.is-long { --l: 32px; font-size: 20px; letter-spacing: 0; }
 .vo-live.is-empty { color: var(--text-2); }
@@ -85,7 +85,7 @@
 .vo-tip { font-size: var(--fs-name); font-weight: 700; line-height: 1.55; text-align: center; text-wrap: balance; }
 .is-hearing[data-phase="listen"] .vo-tip { opacity: 0; }
 .vo-kick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.vo-title { font-family: var(--ming); font-size: 27px; font-weight: 900; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.vo-title { font-family: var(--ming); font-size: 27px; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
 [data-phase="done"] .vo-title, [data-phase="kept"] .vo-title { margin-bottom: 8px; font-size: 44px; }
 .btn.vo-replay { margin-top: var(--s2); }
 .is-side .btn.vo-alone { align-self: flex-start; }
@@ -93,27 +93,27 @@
 /* 你說的那句：黑標籤＋明體 */
 .vo-said { display: flex; flex-direction: column; gap: 4px; }
 .vo-said .notice { margin-bottom: 8px; }
-.vo-quote { display: flex; align-items: flex-start; gap: 9px; padding-top: 10px; border-top: var(--rule) solid var(--text-1); }
+.vo-quote { display: flex; align-items: flex-start; gap: 9px; padding-top: 10px; border-top: 1px solid var(--hairline); }
 .vo-quote .t-over { flex: none; width: 24px; padding: 4px 0; font-size: 13px; line-height: 1.2; text-align: center; word-break: break-all; }
-.vo-quote q { flex: 1; font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; line-height: 1.4; quotes: "「" "」"; overflow-wrap: anywhere; }
+.vo-quote q { flex: 1; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.4; quotes: "「" "」"; overflow-wrap: anywhere; }
 .vo-fix { display: flex; justify-content: flex-end; gap: 4px; }
 
 /* 說回來的那一張：樹，下面是哪裡會先問你、幾點好 */
 .form.vo-card { background: none; }
 .vo-card-in { display: flex; flex-direction: column; gap: 14px; padding: 16px 26px 18px; }
-.vo-facts { display: flex; flex-direction: column; margin: 0 -10px; border-top: var(--rule) solid var(--text-1); }
+.vo-facts { display: flex; flex-direction: column; margin: 0 -10px; border-top: 1px solid var(--hairline); }
 .vo-fact { display: flex; align-items: center; gap: 11px; min-height: 54px; padding: 8px 10px; border-bottom: 1px solid var(--hairline); }
 .vo-fact > .ic { width: 22px; height: 22px; }
 .vo-fact.is-need, .vo-fact.is-hot { background: var(--lemon); color: var(--lemon-ink, var(--ink)); border-bottom-color: var(--ink); }
 .vo-fact:last-child { border-bottom: 0; }
-.vo-card .spec td.t-title { font-size: 21px; font-weight: 900; line-height: 1.35; }
+.vo-card .spec td.t-title { font-size: 21px; font-weight: 700; line-height: 1.35; }
 .vo-card .spec tr:last-child { border-bottom: 0; }
 
 /* 示範句：一句一列 */
 .vo-tries { display: flex; flex-direction: column; gap: 8px; }
 .vo-ex { padding: 11px 0; }
 .vo-ex .t-title { font-size: 18px; line-height: 1.4; }
-.textarea.vo-type { min-height: 150px; font-family: var(--ming); font-size: 21px; font-weight: 900; line-height: 1.5; }
+.textarea.vo-type { min-height: 150px; font-family: var(--ming); font-size: 21px; font-weight: 800; line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) {
   .vo-sheet *, .vo-sheet *::after, .vo-orb * { animation: none !important; transition: none !important; }
@@ -122,12 +122,12 @@
 /* ============ 「嘿 Siri」那一頁：一張教學海報（js/console/siri.js） ============ */
 .sr .section[class*="pg-"] { gap: 14px; padding-top: 24px; padding-bottom: 28px; }
 .sr p { text-wrap: pretty; }
-.sr-big { font-family: var(--ming); font-size: min(48px, 12.3vw); font-weight: 900; line-height: 1.08; letter-spacing: -.045em; word-break: keep-all; }
+.sr-big { font-family: var(--ming); font-size: min(48px, 12.3vw); font-weight: 800; line-height: 1.08; letter-spacing: -.045em; word-break: keep-all; }
 .sr-p { font-size: var(--fs-name); line-height: 1.6; }
 /* 海報：那句話最大，聲音記號從右下角探出來 */
 .sr-poster { position: relative; overflow: hidden; padding: calc(var(--navbar-h) + var(--safe-t) + 4px) var(--s6) 22px; }
-.sr-h { font-family: var(--ming); font-size: min(33px, 8.7vw); font-weight: 900; line-height: 1.2; letter-spacing: -.04em; white-space: nowrap; }
-.sr-quote { position: relative; z-index: 1; margin: 20px 0 0 -.42em; font-family: var(--ming); font-size: min(83px, 21.3vw); font-weight: 900; line-height: 1.06; letter-spacing: -.07em; white-space: nowrap; }
+.sr-h { font-family: var(--ming); font-size: min(33px, 8.7vw); font-weight: 800; line-height: 1.2; letter-spacing: -.04em; white-space: nowrap; }
+.sr-quote { position: relative; z-index: 1; margin: 20px 0 0 -.42em; font-family: var(--ming); font-size: min(83px, 21.3vw); font-weight: 800; line-height: 1.06; letter-spacing: -.07em; white-space: nowrap; }
 .sr-quote span { display: block; }
 .sr-quote span + span { padding-left: .5em; }
 .sr-low { display: flex; align-items: flex-end; justify-content: space-between; min-height: 200px; }
@@ -147,11 +147,11 @@
 .sr-way .t-micro { font-weight: 500; text-wrap: balance; }
 
 /* 步驟：號碼是整頁最大的字，右邊一句話配一張簡化的手機畫面 */
-.sr-step { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 0 8px; padding: 16px 0 18px; border-top: var(--rule) solid var(--text-1); }
+.sr-step { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 0 8px; padding: 16px 0 18px; border-top: 1px solid var(--hairline); }
 .sr-step > .fat { font-size: 118px; line-height: .74; letter-spacing: -.05em; }
 .sr-step > div { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
-.sr-step h3 { font-family: var(--ming); font-size: 21px; font-weight: 900; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
-.sr-phone { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 54px; padding: 8px 10px; background: var(--paper); color: var(--ink); font-size: var(--fs-name); font-weight: 900; }
+.sr-step h3 { font-family: var(--ming); font-size: 21px; font-weight: 800; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
+.sr-phone { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 54px; padding: 8px 10px; background: var(--paper); color: var(--ink); font-size: var(--fs-name); font-weight: 700; }
 .sr-phone.is-bar { justify-content: space-between; min-height: 58px; padding: 0 0 0 12px; font-family: var(--ming); font-size: 22px; }
 .sr-phone.is-bar .ic { width: 58px; height: 58px; padding: 17px; background: var(--ink); color: var(--paper); }
 .sr-phone > .ic { flex: none; }

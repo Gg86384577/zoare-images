@@ -37,7 +37,9 @@
 
 /* ---------- 持續的小動態 ---------- */
 @keyframes blink { from { opacity: 1; } to { opacity: .25; } }
-@keyframes dots-run { to { background-position: 8px 0, 10px 2px; } }                     /* 網點往前跑：還在進行 */
+@keyframes float { 50% { transform: translateY(-7px); } }                               /* 首頁最上面的商品 */
+@keyframes breathe { 50% { opacity: .45; } }                                        /* 還在進行：慢慢呼吸 */
+@keyframes sheen { 0%, 45% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }      /* 進度條上滑過去的一道光 */
 @keyframes link-run { from { background-position: 0 0; } to { background-position: 9px 0; } }
 @keyframes dash-flow { to { stroke-dashoffset: -24; } }
 @keyframes draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }

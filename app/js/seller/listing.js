@@ -1,5 +1,5 @@
-// 上架的商品，排成一張商品頁：滿版的去背大圖 → 品名 → 超大的售價＋賺多少的圓貼紙。
-// 往下：還能賣幾件、售價怎麼來（照公式／自己訂）、在哪些平台賣、各平台的售價與實拿利潤、
+// 上架的商品，跟客人那邊的商品頁同一種排法：淡色一塊放商品 → 白底往下：品名、售價、賺多少、還能賣幾件和開關。
+// 再往下：售價怎麼來（照公式／自己訂）、在哪些平台賣、各平台的售價與實拿利潤、尺寸、
 // 各平台的開團文案（一鍵複製）、開團圖可不可以用、這款的喊單、下架。
 // 自己的商品沒有公式，售價、照片、庫存都回「商品資料」改；找不到叫貨訂單的會暫停，並說清楚下一步。
 // 這一頁改什麼都是直接改畫面上那一塊，不整頁重畫（輸入框才不會失焦）。
@@ -19,11 +19,11 @@ import { LIMIT, seller, costOf, getFormula, getPlatform, platformsOf, getListing
 import { sizeOf, chartOf } from "../data/size.js";
 import { SizeBlock, SizeChart } from "../core/sizes.js";
 import { openMeasure } from "./sizeform.js";
-import { Tally, Yen } from "../core/print.js";
+import { Tally } from "../core/print.js";
 import { Shot, pageOf } from "../core/shot.js";
 import { titleSize } from "../shop/product.js";
-import { openItem, titleParts } from "../shop/parts.js";
-import { ready, Loading, ItemBadge, PlatDot, StepsList, YenNum, opOf, pickFormula, feeText, roomText, shortWarn, sourceNameOf, copyText, undoToast } from "./kit.js";
+import { SectionHead, openItem, titleParts } from "../shop/parts.js";
+import { ready, Loading, ItemBadge, PlatDot, ProfitChip, StepsList, YenNum, opOf, pickFormula, feeText, roomText, shortWarn, sourceNameOf, copyText, undoToast } from "./kit.js";
 
 // 每筆上架上次看的是哪個平台的文案
 const copyTab = new Map();
@@ -34,25 +34,25 @@ export default function Listing({ params }) {
   const first = getListing(id);
   const item = first && itemOf(first.itemId);
   if (!first || !item) {
-    return Screen({ title: "上架的商品", back: true, className: "sl", body: html`<div class="section pg-paper"><div class="empty">${icon("box")}<p class="t-title">這款已經不在你的商城了</p><p class="t-caption">可能剛剛下架或刪掉了。想再賣，到商品庫上架就好。</p>
+    return Screen({ title: "上架的商品", back: true, className: "sl", body: html`<div class="section"><div class="empty">${icon("box")}<p class="t-title">這款已經不在你的商城了</p><p class="t-caption">可能剛剛下架或刪掉了。想再賣，到商品庫上架就好。</p>
       <button class="btn btn-soft" type="button" @click=${() => nav.replace("library")}>${icon("plus")}去商品庫</button></div></div>` });
   }
   const L = () => getListing(id), mine = !!item.own;
   const cost = costOf(item);
   const store = () => seller.get().store;
   const plusRows = () => seller.get().plusOnes.filter((p) => p.listingId === id && p.state !== "cancelled");
-  const priceEl = YenNum(0, { tag: "你的售價" });
-  const wide = Math.min(480, document.getElementById("device")?.clientWidth || 390), slim = wide < 375;   // 窄的手機：數字和貼紙都小一號，才不會蓋到
-  let profitEl, subEl, modeHost, tableHost, copyHost, platHost, sizeHost;
+  const priceEl = YenNum(0, { size: 46 });
+  let profitEl, subEl, warnEl, modeHost, tableHost, copyHost, platHost, sizeHost;
 
   /* ---------- 最上面：商品＋現在的售價 ---------- */
 
   function paintHead(animate = true) {
     const r = priceOfListing(L());
-    priceEl.set(r.price, { jump: animate, size: r.price > 999 ? (slim ? 78 : 88) : slim ? 100 : 120 });
-    // 圓貼紙：賺多少、幾成；利潤太低換成白的、賠錢換成黑的，並把原因寫出來
-    const low = r.noCost ? "" : r.profit <= 0 ? "is-hot" : r.warn ? "is-need" : "";
-    mount(profitEl, html`<span class=${`sticker sl-gain ${low} ${animate ? "is-bump" : "fx-paste"}`}>${r.noCost ? html`<b class="is-zh">沒填<br>進貨價</b>` : html`${r.profit < 0 ? "一個賠" : "一個賺"}${Yen(Math.abs(r.profit), { size: Math.abs(r.profit) > 9999 ? 24 : 30 })}${r.warn ? shortWarn(r.warn) : `利潤 ${pct(r.margin)}`}`}</span>`);
+    priceEl.set(r.price, { jump: animate });
+    // 旁邊那一條：賺多少、幾成；利潤太低換成黃的、賠錢換成紅的，下面再把原因寫出來
+    mount(profitEl, ProfitChip(r));
+    if (animate) bump(profitEl);
+    warnEl.textContent = r.noCost ? "" : shortWarn(r.warn);
     subEl.textContent = [cost ? `進貨價 ${nt(cost)}` : "", mine || L().priceOverride ? "自己訂的售價" : `套「${getFormula(L().formulaId).name}」`].filter(Boolean).join("・");
   }
 
@@ -61,7 +61,7 @@ export default function Listing({ params }) {
   function Stock() {
     const room = stockOf(item);
     const rows = room.have === null ? [] : [[room.have, mine ? "庫存" : "你叫了"], room.sold ? [room.sold, "賣掉"] : null, room.promised ? [room.promised, "喊單"] : null].filter(Boolean);
-    return html`<div class="sl-room">${rows.map(([n, word]) => html`<span><b class="fat">${n}</b><span>件<br>${word}</span></span>`)}<strong class=${room.over ? "is-over" : ""}>${roomText(room)}</strong></div>`;
+    return html`<div class="col g1 grow"><b class=${`t-title ${room.over ? "t-warn" : ""}`}>${roomText(room)}</b>${rows.length ? html`<span class="t-caption t-2 num">${rows.map(([n, word]) => `${word} ${n} 件`).join("・")}</span>` : null}</div>`;
   }
   /** 開關：現在不能賣的（沒有付款確認的訂單）打不開，開關彈回去並說原因 */
   function Switch() {
@@ -80,13 +80,13 @@ export default function Listing({ params }) {
   }
   const paused = pausedOf(first);
   const Paused = () => html`<div class="col g3 sl-paused"><div class="notice notice-need">${icon("clock")}<span class="grow">${paused.why}。這段時間客人看不到這款，喊單還留著。</span></div>
-    ${paused.orderId ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("order", { id: paused.orderId })}>看訂單</button>` : html`<button class="btn btn-ghost" type="button" @click=${() => openItem(item)}>去叫貨</button>`}</div>`;
+    ${paused.orderId ? html`<button class="btn btn-soft" type="button" @click=${() => nav.push("order", { id: paused.orderId })}>看訂單</button>` : html`<button class="btn btn-soft" type="button" @click=${() => openItem(item)}>去叫貨</button>`}</div>`;
 
   /* ---------- 售價怎麼來 ---------- */
 
   // 自己的商品：售價就是他填的數字，回商品資料改
-  const OwnPrice = () => html`<div class="ruled col g4 sl-ownprice">
-    <p class="t-body">這是你自己的商品，售價、照片、庫存、介紹都在商品資料裡改。${cost ? "" : "填了進貨價，就能看到賺多少。"}</p>
+  const OwnPrice = () => html`<div class="col g4 sl-ownprice">
+    <p class="t-body t-2">這是你自己的商品，售價、照片、庫存、介紹都在商品資料裡改。${cost ? "" : "填了進貨價，就能看到賺多少。"}</p>
     <button class="btn btn-ghost" type="button" @click=${() => nav.push("ownitem", { id: item.id })}>${icon("edit")}改商品資料</button></div>`;
 
   // 兩種方式的切換鈕只建立一次（滑塊才會滑過去），下面的內容跟著換
@@ -114,7 +114,7 @@ export default function Listing({ params }) {
           onPick: (fid) => { if (fid !== L().formulaId) { setListingFormula(id, fid); repaint(); toast(`改套「${getFormula(fid).name}」`, { icon: "calc" }); } },
         })}>
           <span class="sl-fop fat" aria-hidden="true">${opOf(f)}</span>
-          <span class="col grow"><span class="t-title">${f.name}</span><span class="t-caption">${formulaText(f)}</span></span>
+          <span class="col grow"><span class="t-name t-strong">${f.name}</span><span class="t-caption t-2">${formulaText(f)}</span></span>
           <span class="row t-caption t-strong nowrap">換公式${icon("chev-r", "ic-xs")}</span>
         </button>
         ${StepsList(priceOfListing(l).steps)}`);
@@ -142,7 +142,7 @@ export default function Listing({ params }) {
         </div>
         <p class="field-hint" ref=${(x) => { hint = x; }}></p>
       </div>
-      <button class="btn btn-ghost btn-block" type="button" @click=${() => pickMode(false)}>${icon("undo")}回到公式價 ${nt(formulaPrice)}</button>`);
+      <button class="btn btn-soft btn-block" type="button" @click=${() => pickMode(false)}>${icon("undo")}回到公式價 ${nt(formulaPrice)}</button>`);
     say(priceOfListing(l));
   }
 
@@ -168,7 +168,7 @@ export default function Listing({ params }) {
       ${ps.map((p) => {
         const r = priceOfListing(L(), p.id);
         return html`<div class="sl-prow" role="row">
-          <span class="row g3" role="cell">${PlatDot(p)}<span class="col"><b class="clamp-1">${p.name}</b><span class="num">${feeText(p)}</span></span></span>
+          <span class="row g3" role="cell">${PlatDot(p)}<span class="col"><b class="clamp-1">${p.name}</b><span class="num t-2">${feeText(p)}</span></span></span>
           <b class="num" role="cell">${nt(r.price)}</b>
           <span class="num" role="cell">${r.fee ? `− ${nt(r.fee)}` : "沒有"}</span>
           <b class="sl-keep-n ${!noCost && r.warn ? "is-low" : ""}" role="cell">${!noCost && r.warn ? icon("alert", "ic-xs") : null}${!noCost && r.profit < 0 ? "−" : null}<span class="sr-only">NT$</span><span class="fat ${Math.abs(noCost ? r.price - r.fee : r.profit) > 9999 ? "is-long" : ""}">${nt(Math.abs(noCost ? r.price - r.fee : r.profit)).slice(3)}</span></b>
@@ -190,7 +190,7 @@ export default function Listing({ params }) {
       <div class="chips hscroll" role="group" aria-label="看哪個平台的文案">
         ${ps.map((x) => html`<button class="chip ${x.id === p.id ? "is-on" : ""}" type="button" aria-pressed=${String(x.id === p.id)} @click=${() => { copyTab.set(id, x.id); paintCopy(); }}>${x.name}</button>`)}
       </div>
-      <div class="slip pg-paper sl-copycard">
+      <div class="soft-box col g4 sl-copycard">
         <pre class="sl-copy is-bare ${fade ? "fx-fade" : ""}" ref=${(x) => { pre = x; }}>${text}</pre>
         ${copyIsClean(text, { skip: [store().name, store().lineId, item.name, seller.get().deadlineText] }) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
         <button class="btn btn-primary btn-block" type="button" @click=${() => copyText(text, { box: pre, done: `${p.name}的文案複製好了` })}>${icon("copy")}複製文案</button>
@@ -202,11 +202,11 @@ export default function Listing({ params }) {
     // 衣服（有尺寸表，或是 ZOARÉ 的女裝還沒有表）排成尺寸表；其他的放方格紙
     const it = sized(item), wearing = !!chartOf(it) || (!mine && !!it.sizes?.length), has = wearing ? !!chartOf(it) : !!sizeOf(it), own = it.sizeBy === "shop";
     const fill = () => openMeasure(item, { onDone: () => { paintSize(true); paintCopy(false); } });
-    const edit = mine ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("ownitem", { id: item.id })}>${icon("edit")}${has ? "改尺寸" : "到商品資料填尺寸"}</button>`
-      : has && !own ? null : html`<button class="btn btn-ghost" type="button" @click=${fill}>${icon(has ? "edit" : "plus")}${has ? "改我量的尺寸" : "自己量了，補上去"}</button>`;
+    const edit = mine ? html`<button class="btn btn-soft" type="button" @click=${() => nav.push("ownitem", { id: item.id })}>${icon("edit")}${has ? "改尺寸" : "到商品資料填尺寸"}</button>`
+      : has && !own ? null : html`<button class="btn btn-soft" type="button" @click=${fill}>${icon(has ? "edit" : "plus")}${has ? "改我量的尺寸" : "自己量了，補上去"}</button>`;
     mount(sizeHost, html`<div class=${`col g4 ${fade ? "fx-fade" : ""}`}>
-      ${wearing ? SizeChart(it, { bleed: true }) : SizeBlock(it, { bleed: true, none: mine ? "這款還沒填尺寸。" : "這款廠商還沒提供尺寸。" })}
-      ${has ? html`<p class="t-caption">${own ? "這是你自己量的。" : mine ? "" : "廠商給的尺寸。"}各平台的文案會自動帶上。</p>` : html`<p class="t-caption">有尺寸的商品，客人比較敢下單、也比較少來問。</p>`}
+      ${wearing ? SizeChart(it) : SizeBlock(it, { none: mine ? "這款還沒填尺寸。" : "這款廠商還沒提供尺寸。" })}
+      ${has ? html`<p class="t-caption t-2">${own ? "這是你自己量的。" : mine ? "" : "廠商給的尺寸。"}各平台的文案會自動帶上。</p>` : html`<p class="t-caption t-2">有尺寸的商品，客人比較敢下單、也比較少來問。</p>`}
       ${edit}
     </div>`);
   }
@@ -217,13 +217,13 @@ export default function Listing({ params }) {
   /* ---------- 開團圖：ZOARÉ 的商品才有。誰可以用照會員資料；正式版直接打開素材包那一頁，預覽版只給看樣子 ---------- */
   const can = hasPack(), live = isLive();
   const Promo = () => html`<div class="sl-promo">
-    <div class=${`sl-stamp pg-${pageOf(item)}`} role="img" aria-label="開團圖示意：商品圖下面印著你的店名">
-      <span class="sl-stamp-pic">${Shot(item)}</span>
+    <div class="sl-stamp" role="img" aria-label="開團圖示意：商品圖下面印著你的店名">
+      <span class="sl-stamp-pic">${Shot(item, { shadow: false })}</span>
       <span class="sl-stamp-bar"><span class="clamp-1">${store().name}</span></span>
     </div>
     <div class="col g3 grow">
       <span class="t-over">${can ? "你可以用" : "還沒開通"}</span>
-      <p class="t-caption">${can
+      <p class="t-caption t-2">${can
         ? (live ? "每週新品的宣傳圖和 FB、IG、Threads 文案都在素材包裡，圖上會自動印你的團名。" : "開團圖下面會自動印上你的店名和 LINE ID。這裡是預覽，存到相簿要用安裝版的 app。")
         : `印好店名的開團圖，是 VIP 和買了「開團素材包」的人才能用（單週 ${nt(getPlan("pack-week").price)}、包月 ${nt(getPlan("pack-month").price)}，VIP 免費）。`}</p>
       ${live ? html`<a class="btn ${can ? "btn-dark" : "btn-ghost"} sl-left" href=${shopInfo().pack} target="_blank" rel="noopener">${can ? "打開素材包" : "先看免費試用"}</a>` : html`<span class="t-caption t-strong">存圖：安裝版才有</span>`}
@@ -246,40 +246,37 @@ export default function Listing({ params }) {
 
   const plus = plusRows();
   const plusQty = plus.reduce((a, p) => a + p.qty, 0);
-  const Head = (title, note) => html`<div class="col g1"><h2 class="t-h1">${title}</h2>${note ? html`<span class="t-caption">${note}</span>` : null}</div>`;
-  const pg = pageOf(item), { t, rest } = titleParts(item);
-  // 往下每一頁的顏色：跟第一頁不一樣，也不跟隔壁一樣
-  const [pgSell, pgCopy] = { lemon: ["sky", "pink"], sky: ["lemon", "pink"], pink: ["sky", "lemon"] }[pg] || ["sky", "pink"];
+  const Head = (title, sub) => SectionHead(title, { sub });
+  const pg = pageOf(item), { t, rest } = titleParts(item), tall = item.line === "women";
   const body = html`
-    <section class=${`pg-${pg} grain has-gutter sl-lfirst`}>
-      <div class="sl-lstage">${Shot(item, { eager: true, alt: item.name, ref: (x) => x.setAttribute("data-hero", "true") })}</div>
-      <div class="sl-lhead">
-        <h1 class="sl-lt" data-title style=${`--t:${titleSize(t, wide - 28)}px`}>${t}</h1>
-        <p class="sl-lby">${ItemBadge(item)}<b>${mine ? "自己的商品" : `貨源：${sourceNameOf(item)}`}</b>${rest.map((x) => html`<span>${x}</span>`)}</p>
-        <div class="sl-lprice-xl">${priceEl}<span ref=${(x) => { profitEl = x; }}></span></div>
-        <p class="t-caption t-strong" ref=${(x) => { subEl = x; }}></p>
-        ${paused ? Paused() : html`<div class="sl-lstate">${Stock()}${Switch()}</div>`}
-      </div>
+    <section class=${`pd-first pg-${pg} has-gutter`}><div class=${`sl-lstage ${tall ? "is-tall" : ""}`}>${Shot(item, { eager: true, alt: item.name, ref: (x) => x.setAttribute("data-hero", "true") })}</div></section>
+    <section class="section pd-head">
+      <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
+      <p class="sl-lby">${ItemBadge(item)}<span>${mine ? "自己的商品" : `貨源：${sourceNameOf(item)}`}</span>${rest.map((x) => html`<span>${x}</span>`)}</p>
+      <div class="sl-lprice-xl"><span class="col g2"><span class="t-caption t-2">你的售價</span>${priceEl}</span><span ref=${(x) => { profitEl = x; }}></span></div>
+      <p class="t-caption t-2" ref=${(x) => { subEl = x; }}></p>
+      <p class="t-caption t-warn sl-lwarn" ref=${(x) => { warnEl = x; }}></p>
+      ${paused ? Paused() : html`<div class="soft-box row g4 sl-lstate">${Stock()}${Switch()}</div>`}
     </section>
 
-    <section class="section pg-paper sl-lpage">
+    <section class="section part">
       ${Head("售價怎麼來")}
       ${mine ? OwnPrice() : html`${seg}<div class="col g4" ref=${(x) => { modeHost = x; }}></div>
         ${item.line === "daigou" ? html`<div class="notice">${icon("scale")}<span>寄回台灣的運費要到貨秤重後才知道，還沒算在進貨價裡，售價記得留一點。</span></div>` : null}`}
     </section>
 
-    <section class=${`section pg-${pgSell} grain sl-lpage`}>
+    <section class="section part">
       ${Head("在哪些平台賣", mine ? "售價不變，手續費從裡面扣" : "手續費會自動補進售價")}
       <div class="chips" role="group" aria-label="在哪些平台賣" ref=${(x) => { platHost = x; }}></div>
       <div ref=${(x) => { tableHost = x; }}></div>
     </section>
 
-    <section class="section pg-paper sl-lpage sl-lsize">
+    <section class="section part sl-lsize">
       ${Head("尺寸規格", "客人在店面和文案都看得到")}
       <div ref=${(x) => { sizeHost = x; }}></div>
     </section>
 
-    <section class=${`section pg-${pgCopy} grain sl-lpage`}>
+    <section class="section part">
       ${Head("開團文案", "每個平台排版不一樣")}
       <div class="field">
         <label for="dl">結單日（會寫進文案）</label>
@@ -288,15 +285,15 @@ export default function Listing({ params }) {
       <div class="col g4" ref=${(x) => { copyHost = x; }}></div>
     </section>
 
-    ${mine ? null : html`<section class="section pg-paper sl-lpage">${Head("開團圖", "印上店名的宣傳圖")}${Promo()}</section>`}
+    ${mine ? null : html`<section class="section part">${Head("開團圖", "印上店名的宣傳圖")}${Promo()}</section>`}
 
-    <section class=${`section ${mine ? "pg-paper" : "pg-alt grain"} sl-lpage`}>
-      <button class="sl-said" type="button" @click=${() => nav.push("plusone")}>
-        <span class="col g2 grow"><span class="t-h1">這款的喊單</span>${plusQty ? Tally(plusQty) : null}<span class="t-caption">${plusQty ? `${plus.length} 筆，一共 ${plusQty} 件` : "還沒有人喊單，貼上留言就能整理"}</span></span>
-        ${plusQty ? html`<b class="fat">+${plusQty}</b>` : null}${icon("chev-r")}
+    <section class="section part">
+      <button class="soft-box row g4 sl-said" type="button" @click=${() => nav.push("plusone")}>
+        <span class="col g1 grow"><span class="t-title">這款的喊單</span><span class="t-caption t-2">${plusQty ? `${plus.length} 筆，一共 ${plusQty} 件` : "還沒有人喊單，貼上留言就能整理"}</span></span>
+        ${plusQty ? Tally(plusQty) : null}${icon("chev-r", "ic-sm")}
       </button>
-      <div class="ruled sl-lend">
-        ${mine ? null : html`<button class="btn btn-plain" type="button" @click=${() => openItem(item)}>${icon("bag")}再叫一次貨<small>${item.packText || "到商品頁下單"}</small></button>`}
+      <div class="sl-lend">
+        ${mine ? null : html`<button class="btn btn-plain" type="button" @click=${() => openItem(item)}>${icon("bag")}再叫一次貨</button>`}
         <button class="btn btn-plain sl-danger" type="button" @click=${remove}>${icon("trash")}下架這款</button>
       </div>
     </section>`;
