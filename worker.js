@@ -12,6 +12,7 @@
 import { handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
+import { serveApp, handleAppApi } from "./app-live.js";
 import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
@@ -709,7 +710,7 @@ async function ownerCommand(env, text) {
   if (/^#?(錯誤|錯誤紀錄)$/.test(text.trim())) return (await env.SESSIONS.get("lasterr")) || "最近沒有傳送失敗的紀錄👌";
   if (/^#?(照片辨識|辨識紀錄)$/.test(text.trim())) return "📷 最近一次照片辨識結果：\n" + ((await env.SESSIONS.get("lastphoto")) || "（還沒有紀錄）");
   if (/^#?(代購後台|代購管理)$/.test(text.trim())) return `🔐 ZOARÉ 日韓代購後台（只有你的帳號能用，請不要轉傳）：\n${await daigouAdminLink(env, (await env.SESSIONS.get("owner")))}`;
-  if (/^#?(後台|商家後台|管理後台)$/.test(text.trim())) return `🔐 ZOARÉ 商家後台（只有你的帳號能用，請不要轉傳）：\n${await adminLink(env, (await env.SESSIONS.get("owner")))}\n\n💡 傳「#更新選單」後，你的圖文選單右下角會變成「商家後台」按鈕，之後點一下就能開`;
+  if (/^#?(後台|商家後台|管理後台)$/.test(text.trim())) { const link = await adminLink(env, (await env.SESSIONS.get("owner"))); return `🔐 ZOARÉ 商家後台（只有你的帳號能用，請不要轉傳）：\n${link}\n\n🆕 新的調度台 app（裡面有新後台，看的是同一批訂單）：\n${link.replace("/admin?", "/desk/?")}\n\n💡 傳「#更新選單」後，你的圖文選單右下角會變成「商家後台」按鈕，之後點一下就能開`; }
   const shopR = await shopOwnerCommand(env, text.trim(), { lineApi, loadCatalog, isExpired, claude });
   if (shopR) return shopR;
   if (/^#?(會員名單|會員列表|所有會員|會員清單)$/.test(t)) {
@@ -2391,7 +2392,9 @@ export default {
       return Response.redirect(`https://line.me/R/oaMessage/${encodeURIComponent(id)}/?${encodeURIComponent(q)}`, 302);
     }
     // 韓系女裝官網（價格私訊報價，詢價清單傳官方 LINE）
-    if (url.pathname === "/women" || url.pathname === "/women/" || url.pathname === "/women/items.json") return handleWomen(request);
+    if (url.pathname === "/women" || url.pathname === "/women/" || url.pathname === "/women/items.json" || url.pathname === "/women/app.json") return handleWomen(request);
+    // 新版 app：/app/ 客人的商城、/desk/ 老闆的調度台（檔案在 app/，要接的資料在 app-live.js）
+    if (/^\/(app|desk)(\/|$)/.test(url.pathname)) return serveApp(request, env);
     // ZOARÉ 日韓代購（另開路徑，不動批發商城）
     if (url.pathname === "/daigou" || url.pathname.startsWith("/daigou/")) {
       try { return await handleDaigou(request, env, ctx, { lineApi, displayName }); }
@@ -2401,7 +2404,7 @@ export default {
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return await handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }); }
+      try { return (await handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi })) || (await handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp })); }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

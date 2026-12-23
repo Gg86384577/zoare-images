@@ -392,6 +392,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) { console.log("liff-auth fail", why); return Response.json({ ok: false, error: "LINE 身分驗證沒通過（" + why.trim().slice(0, 80) + "）" }, { status: 401 }); }
     const id = { name };
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
+    if (g === "APP") return Response.json({ ok: true, url: `${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}` });
     if (g.startsWith("DG")) return Response.json({ ok: true, url: `${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}` });
     if (g.startsWith("WM")) return Response.json({ ok: true, url: `${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}` });
     return Response.json({ ok: true, url: `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}` });
@@ -410,6 +411,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     const uid = id.sub;
     if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) return bad("LINE 登入失敗，請再試一次");
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
+    if (g === "APP") return Response.redirect(`${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}`, 302);
     if (g.startsWith("DG")) return Response.redirect(`${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}`, 302);
     if (g.startsWith("WM")) return Response.redirect(`${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}`, 302);
     return Response.redirect(`${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}`, 302);
@@ -539,7 +541,8 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
       const price = tier === "vip" ? it.v : it.g;
       if (!it.mem && !(price > 0)) return Response.json({ ok: false, error: inqMsg(it.n) }, { status: 400 });
       const rw = RAWK(await deps.loadCatalog(env)).get(it.base || it.k), rp = rw && rw.pb, c0 = it.sg ? it.c0 : costOf(it);
-      lines.push({ k: it.k, n: it.sg ? it.n + "（少量）" : it.n, b: it.b, jan: it.jan, img: it.img || "", q, price, cost: it.mem ? 0 : c0, ...(it.sg ? { sg: 1 } : {}), ...(it.clr ? { clr: 1 } : {}), ...(rp && rp.cd && rp.d && !it.mem ? { rc: Math.round((c0 * rp.cd) / rp.d) } : {}), sub: price * q, box: it.box, moq: it.moq, mem: it.mem || "", ...(it.pd ? { pd: it.pd } : {}), cs: caseN(it), c: it.c || [], m: it.m || mfrOf(it.b) });
+      const sz = isWomenLine(it) ? String(r.v || "").replace(/[^\w\u4e00-\u9fff ./-]/g, "").trim().slice(0, 12) : "", eta = it.sh && it.sh !== "現貨" ? it.sh : /預購/.test(it.st || "") && it.sh !== "現貨" ? "預購" : "";
+      lines.push({ k: it.k, n: it.sg ? it.n + "（少量）" : sz ? `${it.n}・尺寸 ${sz}` : it.n, ...(sz ? { sz } : {}), ...(it.o && !it.mem ? { org: it.o } : {}), ...(eta && !it.mem ? { eta } : {}), b: it.b, jan: it.jan, img: it.img || "", q, price, cost: it.mem ? 0 : c0, ...(it.sg ? { sg: 1 } : {}), ...(it.clr ? { clr: 1 } : {}), ...(rp && rp.cd && rp.d && !it.mem ? { rc: Math.round((c0 * rp.cd) / rp.d) } : {}), sub: price * q, box: it.box, moq: it.moq, mem: it.mem || "", ...(it.pd ? { pd: it.pd } : {}), cs: caseN(it), c: it.c || [], m: it.m || mfrOf(it.b) });
     }
     if (!lines.length) return Response.json({ ok: false, error: "購物車是空的，或商品已下架" }, { status: 400 });
     const plat = body.plat === "women" ? "women" : "jp";
@@ -756,11 +759,12 @@ async function ld(b){const x=ALL[+b.dataset.i],t=nm.value.trim();try{const im=aw
 async function getCoupons(env, uid) { try { return JSON.parse((await env.SESSIONS.get("cp:" + uid)) || "[]"); } catch (e) { return []; } }
 async function saveCoupons(env, uid, list) { await env.SESSIONS.put("cp:" + uid, JSON.stringify(list.slice(0, 60))); }
 // 每張券的狀態：付款後生效／可使用／已使用／已過期／已失效（來源訂單取消）
-export async function couponView(env, uid) {
+// known：叫這支的人已經讀過的訂單（編號 → 訂單），就不用再讀一次
+export async function couponView(env, uid, known) {
   const list = await getCoupons(env, uid), today = twDay();
-  const src = await Promise.all(list.map((c) => env.SESSIONS.get("o:" + c.src)));
+  const src = await Promise.all(list.map(async (c) => (known && known.get(c.src)) || JSON.parse((await env.SESSIONS.get("o:" + c.src)) || "null")));
   return list.map((c, i) => {
-    const o = JSON.parse(src[i] || "null"), st = o ? o.status : "";
+    const o = src[i], st = o ? o.status : "";
     const status = c.used ? "已使用" : st === "已取消" ? "已失效" : c.exp < today ? "已過期" : ["已付款", "已出貨"].includes(st) ? "可使用" : "付款後生效";
     return { id: c.id, amt: c.amt, min: c.min, name: c.name, exp: c.exp, at: c.at, src: c.src, used: c.used || "", status };
   });
@@ -1062,7 +1066,7 @@ export async function handlePayment(env, deps, uid, text) {
   if (dg && (!o || dg.at >= o.at)) o = dg;
   if (!o) return null;
   if (o.status === "待付款") o.status = "已回報匯款";
-  o.paid5 = m[1];
+  o.paid5 = m[1]; o.paid5At = nowMin();
   await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 }); // 要存回這一張自己的編號；這裡的 id 是最近一張批發單，代購單存過去會把批發單整張蓋掉
   return `收到後五碼 ${m[1]}👌（訂單 ${o.id}）\n${o.payShot ? "截圖也收到了，我們核對後會通知您～" : "請再傳「轉帳截圖」給我，系統核對金額和帳號後就完成囉～"}`;
 }
@@ -2407,7 +2411,7 @@ export async function mergeOrders(env, deps, ids) {
   const t = os[0], rest = os.slice(1), paidOf = (o) => (o.status === "已付款" ? (o.payInfo && o.payInfo.amount) || o.total : 0);
   let paid = paidOf(t), anyPaid = t.status === "已付款";
   for (const o of rest) {
-    for (const l of o.lines) { const ex = t.lines.find((x) => x.k === l.k && x.price === l.price); if (ex) ex.q += l.q; else t.lines.push(l); }
+    for (const l of o.lines) { const ex = t.lines.find((x) => x.k === l.k && x.price === l.price && (x.sz || "") === (l.sz || "")); if (ex) ex.q += l.q; else t.lines.push(l); }
     if (o.status === "已付款") { paid += paidOf(o); if (!anyPaid || String(o.paidAt) < String(t.paidAt || "9")) t.paidAt = t.paidAt && anyPaid ? (String(o.paidAt) < String(t.paidAt) ? o.paidAt : t.paidAt) : o.paidAt; anyPaid = true; }
     if (o.coupon && !t.coupon) t.coupon = o.coupon; else if (o.coupon) { try { const cps = await getCoupons(env, o.uid); const cc = cps.find((x) => x.id === o.coupon.id && x.used === o.id); if (cc) { cc.used = ""; await saveCoupons(env, o.uid, cps); } } catch (e) {} }
     if (o.memo) t.memo = [t.memo, o.memo].filter(Boolean).join("；");
@@ -2584,7 +2588,7 @@ async function ownerOrders(env, t, deps) {
 }
 
 // 給商家後台用
-export { TIER_NAME, sign, allOrders, saveOrder, deleteOrder, lineCost, situation, OPEN, payDiff, slim, catsOf };
+export { TIER_NAME, sign, verifyToken, allOrders, saveOrder, deleteOrder, lineCost, situation, OPEN, payDiff, slim, catsOf, getCoupons, saveCoupons, revertMem, pushTo, nowMin };
 export const CAT_NAMES = () => CATS.concat(WEB_CATS).map((c) => c.k);
 
 // AI 報價時用的商品卡片

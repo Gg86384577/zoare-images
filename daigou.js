@@ -428,7 +428,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
     const raw = await env.SESSIONS.get("o:" + String(body.id || "")), o = raw && JSON.parse(raw);
     if (!o || o.plat !== "daigou") return J({ ok: false, error: "找不到訂單" }, 404);
     const before = o.status;
-    if (body.status && STATUSES.includes(body.status)) { o.status = body.status; if (o.status === "已付款" && !o.paidAt) o.paidAt = stamp(); }
+    if (body.status && STATUSES.includes(body.status)) { o.status = body.status; if (o.status === "已付款" && !o.paidAt) o.paidAt = stamp(); if (o.status !== before) o.stAt = { ...(o.stAt || {}), [o.status]: stamp() }; } // stAt：每一步是什麼時候，app 要跟客人說什麼時候寄
     if (typeof body.track === "string") o.track = body.track.trim().slice(0, 60);
     if (typeof body.memo === "string") o.memo = body.memo.trim().slice(0, 300);
     if (typeof body.fee === "string") o.fee = body.fee.trim().slice(0, 300);

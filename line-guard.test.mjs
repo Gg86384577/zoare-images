@@ -6,6 +6,7 @@ import {
   fillFaq, gateAiOutput, HANDOFF_REPLY, matchFaq, pricesFromItems, routeText,
   RULE_PRICES, SAFE_FALLBACK, screenReply, UNLISTED_QUOTE_REPLY, asksUnlistedEstimate,
 } from "./line-guard.js";
+console.log = console.error;      // 被測程式印的記錄改走 stderr：node 22 的測試工具用 stdout 傳結果，混在一起偶爾會把整個檔誤判成失敗
 
 const SHOP = "https://shiny-mud-319f.ojason90816-a70.workers.dev/shop?t=Uabc.sig";
 const DAIGOU = "https://shiny-mud-319f.ojason90816-a70.workers.dev/daigou";

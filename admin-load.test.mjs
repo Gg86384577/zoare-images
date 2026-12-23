@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { handleAdmin, buildData, adminErr } from "./admin.js";
 import { getMany, readMany } from "./kv-read.js";
 import { sign } from "./shop.js";
+console.log = console.error;      // 被測程式印的記錄改走 stderr：node 22 的測試工具用 stdout 傳結果，混在一起偶爾會把整個檔誤判成失敗
 
 const U = (n) => "U" + n.toString(16).padStart(32, "0"), OWNER = U(1);
 // 假的 KV：跟真的一樣，一次請求超過 limit 次就出錯；一批最多 100 個、整批算 1 次

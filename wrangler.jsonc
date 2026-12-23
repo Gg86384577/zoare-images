@@ -9,6 +9,8 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   // Workers Logs：免費額度內（Free 每天 0.5 GB，超過只停止收錄不收費）；只開 logs，不開 traces（決策長 2026-12-20 准）
   "observability": { "enabled": true, "head_sampling_rate": 1 },
+  // 新版 app 的檔案（app/ 資料夾）：每個請求都先進 worker.js，只有 /app/ 和 /desk/ 會去拿這些檔，原本的網址完全不受影響
+  "assets": { "directory": "./app", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
   "kv_namespaces": [
     { "binding": "SESSIONS" }
   ]

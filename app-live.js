@@ -1,0 +1,210 @@
+// ZOARÉ app 的伺服器端
+//
+//   /app/         客人的商城（app/index.html）
+//   /desk/        老闆的調度台（app/desk.html）
+//   /shop/app     客人自己的資料，一次拿齊：會員、購物金、訂單、湊單進度、付款資料
+//   /shop/pay     回報付款（後五碼）
+//   /shop/ship    有一部分到貨時，選先寄還是等到齊一起寄
+//   /shop/cancel  取消還沒付款的訂單
+//
+// 下單還是走原本的 /shop/order 和 /daigou/api/order，訂單跟原本存在同一個地方，
+// 所以 app 下的單，現在的後台、LINE 指令、自動對帳都看得到、都能處理。
+// 給客人的資料不會有進價、廠商名、品番（廠商只給「湊單組」代號，跟商城同一套遮法）。
+
+import { readMany } from "./kv-read.js";
+import { pubKey, pubGroup, pubImg, scrub } from "./mask.js";
+import { styleOf } from "./women.js";
+import {
+  SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
+  earlyShipReply, verifyToken, getCoupons, saveCoupons, revertMem, pushTo, nowMin,
+} from "./shop.js";
+
+/* ------------------------------------------------------------------ 兩個 app 的檔案 */
+
+const LIVE_CONFIG = 'export const LIVE = { base: "" };\n';
+// 客人的網址拿不到調度台的檔案
+export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|speech)\.js|js\/data\/(?:console|crew|crew-mine|dispatch|figures|floor|office|say|stages|usage)\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+
+export async function serveApp(request, env) {
+  const url = new URL(request.url), m = /^\/(app|desk)(\/.*)?$/.exec(url.pathname);
+  if (!m) return null;
+  if (!m[2]) return Response.redirect(`${url.origin}/${m[1]}/${url.search}`, 302);
+  const path = m[2] === "/" ? (m[1] === "app" ? "/index.html" : "/desk.html") : m[2];
+  const none = () => new Response("找不到這個頁面", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (request.method !== "GET" && request.method !== "HEAD") return none();
+  // repo 裡的 config.js 是「示範」；從這裡打開的就是接上真的資料
+  if (path === "/js/config.js") return new Response(LIVE_CONFIG, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
+  if (m[1] === "app" ? DESK_ONLY.test(path) : path === "/index.html") return none();
+  if (!env.ASSETS) return new Response("app 的檔案還沒放上來", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const r = await env.ASSETS.fetch(new Request(url.origin + path, request));
+  if (r.status === 404) return none();
+  const h = new Headers(r.headers);
+  h.set("x-content-type-options", "nosniff");
+  h.set("referrer-policy", "same-origin");                 // 網址上的登入代號不會跟著圖片連結傳出去
+  if (/\.html$/.test(path)) { h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex"); }
+  return new Response(r.body, { status: r.status, headers: h });
+}
+
+/* ------------------------------------------------------------------ 訂單 → app 看得懂的樣子 */
+
+const UNPAID = ["待付款", "已回報匯款", "待確認"];
+const RANK = { none: 0, member: 1, vip: 2 };
+const PLAN = { "MEMBER|VIP": "vip", "MEMBER|GEN": "gen", "PACK|WEEK": "pack-week", "PACK|MONTH": "pack-month" };
+const tierId = (t) => (t === "vip" ? "vip" : t === "member" ? "gen" : "none");
+
+/** 「2026-12-23 14:05」（台灣時間）→ 毫秒；看不懂就回 0 */
+export function ms(t) {
+  const m = /^(\d{4}-\d\d-\d\d)(?:[ T](\d\d:\d\d))?/.exec(String(t || ""));
+  return (m && Date.parse(`${m[1]}T${m[2] || "00:00"}:00+08:00`)) || 0;
+}
+const first = (...a) => a.find((x) => x > 0) || 0;
+/** 只留有值的欄位，傳給手機的資料才不會一堆空的 */
+const slimObj = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "" && v !== null));
+
+/** 從品牌看得出是哪一國出貨的（舊訂單沒記 org） */
+const orgOf = (l) => l.org || (/韓國/.test(l.b || "") ? "kr" : /中國現貨|^韓系女裝 現貨/.test(l.b || "") ? "cn" : undefined);
+
+function baseOf(o, status) {
+  const f = o.form || {}, at = ms(o.at);
+  const times = slimObj({ 待付款: at || undefined, 已回報匯款: ms(o.paid5At) || undefined, 已付款: ms(o.paidAt) || undefined });
+  return { id: o.id, at, status, times, total: o.total, pay: f.pay === "LINE Pay" ? "linepay" : "bank", note: f.note || "", tier: tierId(o.tier),
+    pickup: { name: f.name || "", phone: f.phone || "", store: f.addr || "" }, ...slimObj({ paid5: o.paid5, track: o.track, shot: o.payShot ? true : undefined, check: o.status === "待確認" ? true : undefined }) };
+}
+
+/**
+ * 批發、女裝的訂單。P：現在各家的湊單進度（computePools 的 pools）
+ * 一家廠商一組：wait 還沒付款｜pool 湊單中（nth 排第幾位）｜po 叫貨了｜arr 到台灣｜sh 寄出｜direct 不用湊單（女裝、跳樓大拍賣）
+ * 韓國、中國的現貨要不要另外分組，由 app 照商品資料分（app/js/live/orders.js）。
+ */
+export function appOrder(o, P = {}, base = SHOP_BASE) {
+  if (o.plat === "daigou" || /^ZD/.test(o.id)) return appDaigou(o, base);
+  const women = platOf(o) === "women";
+  const gid = (m) => (women ? "women" : m === CLR_MFR ? "clr" : pubGroup(m));
+  const lines = (o.lines || []).map((l) => {
+    const row = { qty: l.q, price: l.price, sub: l.sub ?? l.price * l.q };
+    if (l.mem) { const plan = PLAN[l.k] || (l.mem === "vip" ? "vip" : l.mem === "member" ? "gen" : "pack-week"); return { id: "plan:" + plan, plan, name: l.n, ...row }; }
+    const small = !!l.sg || /\|S$/.test(l.k || ""), st = women ? styleOf(l.k) : null;
+    return slimObj({ id: st ? st.id : pubKey(small ? String(l.k).replace(/\|S$/, "") : l.k), name: scrub(small ? String(l.n).replace(/（少量）$/, "") : l.n), img: pubImg(l.img || "", base),
+      variant: st ? [st.color, l.sz].filter(Boolean).join("・") : undefined, small: small || undefined, ...row, grp: gid(l.m || mfrOf(l.b)), org: orgOf(l), eta: l.eta });
+  });
+  const po = o.po || {}, arr = o.arr || {}, sh = o.sh || {}, sent = o.status === "已出貨";
+  const lastSh = Math.max(0, ...Object.values(sh).map((x) => ms(x && x.at)));
+  const byId = new Map();
+  for (const m of orderMfrs(o)) {
+    const id = gid(m), p = P[m], direct = women || m === CLR_MFR, nth = p && p.orders ? p.orders.indexOf(o.id) + 1 : 0;
+    const g = { pool: id, label: women ? "女裝" : pubGroup(m), pct: direct ? 100 : p ? p.pct : 0 };
+    if (sh[m] || sent) Object.assign(g, { state: "sh", at: first(ms(sh[m] && sh[m].at), lastSh, ms(o.doneAt)) || undefined, track: (sh[m] && sh[m].track) || undefined });
+    else if (arr[m]) Object.assign(g, { state: "arr", at: ms(arr[m].at) || undefined });
+    else if (direct) Object.assign(g, { state: "direct", po: po[m] ? ms(po[m].at) || undefined : undefined });
+    else if (po[m]) Object.assign(g, { state: "po", at: ms(po[m].at) || undefined, pct: 100 });
+    else if (o.status === "已付款") Object.assign(g, { state: "pool", nth: nth || undefined, defer: (o.defer && o.defer[m]) ? true : undefined });
+    else g.state = "wait";
+    if (!byId.has(id)) byId.set(id, slimObj(g));
+  }
+  const groups = [...byId.values()], left = groups.filter((g) => g.state !== "sh");
+  // 後台的狀態只有「已付款」一種，app 再照每一組走到哪細分
+  let status = o.status === "待確認" ? "已回報匯款" : o.status;
+  if (status === "已付款" && left.some((g) => g.state === "arr")) status = "已到貨";
+  else if (status === "已付款" && left.length && left.every((g) => g.state === "po" || g.po)) status = "已叫貨";
+  const out = baseOf(o, status), at = (st) => groups.filter((g) => st.includes(g.state)).map((g) => (g.state === "direct" ? g.po : g.at) || 0);
+  const pos = Object.values(po).map((x) => ms(x && x.at)), arrs = Object.values(arr).map((x) => ms(x && x.at));
+  if (["已叫貨", "已到貨", "已出貨"].includes(status) && pos.length) out.times.已叫貨 = Math.max(...pos);
+  if (["已到貨", "已出貨"].includes(status) && arrs.length) out.times.已到貨 = Math.max(...arrs);
+  if (status === "已出貨") { const t = first(Math.max(0, ...at(["sh"])), ms(o.doneAt)); if (t) out.times.已出貨 = t; }
+  const goods = lines.filter((l) => !l.plan).reduce((n, l) => n + l.sub, 0);
+  const pend = Object.values(sh).some((x) => x && x.fee && !x.fee.same && x.fee.intl === null);
+  return { ...out, line: women ? "women" : "jp", lines, groups, goods, discount: o.coupon ? o.coupon.amt : 0,
+    ...slimObj({ ship: o.early === "先寄" ? "first" : o.early === "等齊" ? "together" : undefined, shipDue: o.shipDue || undefined, shipPend: pend || undefined, creditId: o.coupon ? o.coupon.id : undefined }) };
+}
+
+/** 代購的訂單。沒買到、退款的在 app 是「取消」，另外用 refund 說退款走到哪；mode "ship" 是補運費，不用寄東西 */
+export function appDaigou(o, base = SHOP_BASE) {
+  const MAP = { 待確認: "已回報匯款", 已採購: "已叫貨", "已到貨-待收運費": "已到貨", "沒搶到-待退款": "已取消", 已退款: "已取消" };
+  const out = baseOf(o, MAP[o.status] || o.status), fee = o.mode === "ship", t = o.stAt || {};
+  const put = (k, v) => { if (v) out.times[k] = v; };
+  put("已叫貨", ms(t.已採購)); put("已到貨", ms(t["已到貨-待收運費"])); put("已出貨", ms(t.已出貨));
+  const lines = (o.lines || []).map((l) => slimObj({ id: o.pid, name: fee ? "補運費" : o.pname || l.n, variant: fee ? undefined : l.vn, vid: String(l.vi), mode: o.mode === "self" ? "self" : "buy", fee: fee || undefined,
+    img: l.img ? pubImg(l.img, base) : "", qty: l.q, price: l.price, sub: l.sub ?? l.price * l.q }));
+  return { ...out, line: "daigou", lines, groups: [], goods: o.total, discount: 0,
+    ...slimObj({ refund: o.status === "沒搶到-待退款" ? "wait" : o.status === "已退款" ? "done" : undefined, feeNote: o.fee, ref: o.ref, kit: o.packSent ? true : undefined }) };
+}
+
+/** 折抵券 → 購物金：失效、過期的不給；wait＝送它的那張訂單還沒付款 */
+export const appCredit = (list) => (list || []).filter((c) => c.status !== "已失效" && c.status !== "已過期")
+  .map((c) => slimObj({ id: c.id, amt: c.amt, min: c.min, name: c.name, exp: ms(c.exp + " 23:59"), used: c.status === "已使用" || undefined, wait: c.status === "付款後生效" || undefined, from: c.src }));
+
+/* ------------------------------------------------------------------ 客人的資料 */
+
+const ids = async (env, k, n) => { try { const a = JSON.parse((await env.SESSIONS.get(k)) || "[]"); return Array.isArray(a) ? a.slice(0, n) : []; } catch (e) { return []; } };
+const save = (env, o) => env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: (o.plat === "daigou" ? 400 : 180) * 86400 });      // 保存多久跟原本下單時一樣
+const read = async (env, id) => { try { return JSON.parse((await env.SESSIONS.get("o:" + id)) || "null"); } catch (e) { return null; } };
+
+async function appData(env, deps, uid) {
+  const [mine, dg, G, info, sc, pack, name, bank, linepay, news] = await Promise.all([
+    ids(env, "ou:" + uid, 40), ids(env, "dgu:" + uid, 30), getPools(env), memberInfo(env, uid), shipCoupons(env, uid), packAccess(env, uid),
+    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3)]);
+  const orders = (await readMany(env, [...new Set([...mine, ...dg])].map((id) => "o:" + id))).filter((o) => o.uid === uid);
+  const cps = await couponView(env, uid, new Map(orders.map((o) => [o.id, o])));
+  const pools = {}; for (const m in G.pools) pools[pubGroup(m)] = G.pools[m].pct;
+  const out = [];
+  for (const o of orders) { try { out.push(appOrder(o, G.pools)); } catch (e) { console.log("app order", o.id, String(e).slice(0, 200)); } }      // 一張壞掉的舊訂單不會讓整頁打不開
+  return { ok: true, now: Date.now(),
+    user: { name: name || (await deps.displayName(env, uid)) || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0 },
+    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })) };
+}
+
+const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });
+const LOGIN = { ok: false, login: true, error: "登入過期了，請重新用 LINE 登入" };
+
+/** 這幾個網址歸 app 管；其他的回 null，交給原本的商城處理 */
+export async function handleAppApi(request, env, ctx, deps) {
+  const url = new URL(request.url), p = url.pathname;
+  if (p === "/shop/app" && request.method === "GET") {
+    const uid = await verifyToken(env, url.searchParams.get("t"));
+    return uid ? J(await appData(env, deps, uid)) : J(LOGIN, 401);
+  }
+  if (!["/shop/pay", "/shop/ship", "/shop/cancel"].includes(p) || request.method !== "POST") return null;
+  let b; try { b = await request.json(); } catch (e) { return J({ ok: false, error: "資料格式錯誤" }, 400); }
+  const uid = await verifyToken(env, b && b.t);
+  if (!uid) return J(LOGIN, 401);
+  const id = String((b && b.id) || "").toUpperCase(), o = /^Z[OWD][0-9A-Z]{6,14}$/.test(id) ? await read(env, id) : null;
+  if (!o || o.uid !== uid) return J({ ok: false, error: "找不到這張訂單" }, 404);
+  const done = async (x) => J({ ok: true, order: appOrder(x, (await getPools(env)).pools) });
+  const tell = async (text) => { const owner = await env.SESSIONS.get("owner"); if (owner) await pushTo(deps, env, owner, text); };
+  const who = o.lineName || (o.form && o.form.name) || "客人", amt = `NT$${Number(o.total || 0).toLocaleString("en-US")}`;
+
+  if (p === "/shop/pay") {
+    if (!UNPAID.includes(o.status)) return J({ ok: false, error: o.status === "已取消" ? "這張訂單已經取消了" : "這張訂單已經確認收款了" }, 400);
+    const linepay = (o.form && o.form.pay) === "LINE Pay", five = String(b.last5 || "").replace(/\D/g, "");
+    if (five.length !== 5 && !(linepay && !five)) return J({ ok: false, error: "請輸入 5 個數字（你匯款帳號的後五碼）" }, 400);
+    if (o.status === "待付款") o.status = "已回報匯款";
+    if (five) o.paid5 = five;
+    o.paid5At = nowMin();
+    await save(env, o);
+    ctx.waitUntil(tell(`💰 ${who} 在 app 回報付款\n訂單 ${id}　${amt}　${linepay ? "LINE Pay" : "轉帳"}${five ? "\n後五碼：" + five : ""}\n對到帳請傳「${id} 已付款」`));
+    return done(o);
+  }
+
+  if (p === "/shop/ship") {
+    if (o.plat === "daigou" || !arrivalState(o).arrived.length) return J({ ok: false, error: "這張訂單現在沒有已到貨、還沒寄的商品" }, 400);
+    await earlyShipReply(env, uid, `${b.how === "first" ? "先寄" : "等齊再寄"} ${id}`, deps);          // 跟客人在 LINE 回「先寄」走同一段，老闆會收到通知
+    return done((await read(env, id)) || o);
+  }
+
+  // 取消：只有還沒付款的可以自己取消，做的事跟老闆在後台按取消一樣
+  if (o.status !== "待付款") return J({ ok: false, error: o.status === "已取消" ? "這張訂單已經取消了" : "已經回報付款的訂單不能自己取消，請用 LINE 找我們" }, 400);
+  if (o.memGranted) {
+    // 這張單讓會員升級了，後面又用會員價下了別張：先說清楚，不然會變成沒付會員費卻拿到會員價
+    const later = (await readMany(env, (await ids(env, "ou:" + uid, 50)).filter((x) => x !== id).map((x) => "o:" + x)))
+      .find((x) => x.uid === uid && x.status !== "已取消" && String(x.at) >= String(o.at) && RANK[x.tier] > (RANK[o.prevTier] || 0) && (x.lines || []).some((l) => !l.mem));
+    if (later) return J({ ok: false, error: UNPAID.includes(later.status) ? `另一張訂單 ${later.id} 是用這個會員身分算的。先取消那張，才能取消這張。` : `訂單 ${later.id} 已經用這個會員身分付款了，這張要取消請用 LINE 找我們。` }, 400);
+  }
+  o.statusBefore = o.status; o.status = "已取消"; o.cancelBy = "客人"; o.cancelAt = nowMin();
+  if (o.plat !== "daigou") {
+    await revertMem(env, o);
+    if (o.coupon) { const cps = await getCoupons(env, uid), c = cps.find((x) => x.id === o.coupon.id && x.used === id); if (c) { c.used = ""; await saveCoupons(env, uid, cps); } }
+  }
+  await save(env, o);
+  ctx.waitUntil((async () => { if (o.plat !== "daigou") await computePools(env, deps).catch(() => {}); await tell(`🗑 ${who} 在 app 取消了還沒付款的訂單\n${id}　${amt}`); })());
+  return done(o);
+}
