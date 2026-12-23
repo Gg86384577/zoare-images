@@ -64,7 +64,7 @@ export function build(mine = null) {
   });
   const rest = BY_LANE.filter((m) => !taken.has(m.id)).map((m) => ({ id: m.id, name: m.name, ai: known.has(HOME[m.id]?.[0]) ? HOME[m.id][0] : ais[0].id, color: HOME[m.id]?.[1] || "ice", mods: [m.id], note: "" }));
   const used = new Set(own.map((b) => b.look).filter(isLook));
-  return { chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief, ...CHIEF_LOOK, ...mine?.chiefLook }, ais, bots: [...rest, ...own].map((b, i) => dress(b, used, i)) };
+  return { chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief, ...CHIEF_LOOK, ...mine?.chiefLook }, ais, bots: [...own, ...rest].map((b, i) => dress(b, used, i)) };          // 自己取了名字的排前面
 }
 
 /** 存下來的名單先整理過：每個功能剛好一個 bot 負責、bot 都屬於一個還在的 AI、名字不空、都有角色 */
