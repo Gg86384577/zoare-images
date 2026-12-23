@@ -1,4 +1,4 @@
-// 調度台 — 一個模組的細節：它是做什麼的、開著還是關著、現在在做什麼、後面排了什麼、
+// 調度台 — 一個功能的細節：它是做什麼的、誰負責（可以換別的 bot）、開著還是關著、現在在做什麼、後面排了什麼、
 // 今天做完什麼、哪些技能管到它、它的哪些動作一定先問你。開著的時候會跟著示範時間更新。
 
 import { html } from "../core/dom.js";
@@ -6,15 +6,19 @@ import { icon } from "../core/icons.js";
 import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, countUp } from "../core/motion.js";
-import { toast } from "../core/sheet.js";
+import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, plan, toggleModule } from "../data/console.js";
 import { getModule, LANES, effectName, skillTouches } from "../data/dispatch.js";
-import { ModuleMono, follow } from "./view.js";
+import { crew, chiefName, listAis, listBots, getBot, botOf, getAi, dutyText, moveModule } from "../data/crew.js";
+import { follow } from "./view.js";
+import { BotFace } from "./botface.js";
+import { FaceOf, AiTag } from "./team.js";
+import { undoToast } from "./botsheets.js";
 import { sure, paint, patchLive, largeTitle, clockAt, noUndoText, setText } from "./inbox.js";
 
 const OPEN = (t) => !["draft", "cancelled", "done"].includes(t.state);
 
-/** 交代裡提到特定的事時，這幾個模組也會先問（照調度員的規則） */
+/** 交代裡提到特定的事時，這幾個功能也會先問（照調度員的規則） */
 const EXTRA_GATES = {
   archive: [{ text: "刪除檔案", hard: true, when: "交代裡有說要刪的時候" }],
   vendor: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
@@ -26,7 +30,7 @@ const EXTRA_GATES = {
   recon: [{ text: "付款／退款", hard: true, when: "要退款或付錢出去的時候" }],
 };
 
-/** 這個模組手上的事：正在做的、排著的（等你同意、卡住的排前面）、今天做完的 */
+/** 這個功能手上的事：正在做的、排著的（等你同意、卡住的排前面）、今天做完的 */
 function workOf(id, now) {
   const slots = plan().slots;
   const day0 = new Date(now).setHours(0, 0, 0, 0);
@@ -58,10 +62,11 @@ function idleText(on, w) {
 }
 
 /** 排著的那一站現在是什麼狀況（字＋顏色＋前面的小圓點） */
-function queueState(r, now) {
+function queueState(r, now, on) {
   if (r.paused) return { text: "暫停中", cls: "t-2", mark: icon("pause", "ic-xs"), st: "is-wait" };
   if (r.step.state === "wait") return { text: "等你同意", cls: "t-need", mark: "你", st: "is-need" };
   if (r.step.state === "stuck") return { text: "卡住了", cls: "t-warn", mark: "!", st: "is-stuck" };
+  if (!on) return { text: "先停住", cls: "t-2", mark: icon("pause", "ic-xs"), st: "is-wait" };
   return { text: r.start ? `預計 ${clockAt(r.start, now)}` : "排隊中", cls: "t-2", mark: icon("clock", "ic-xs"), st: "is-wait" };
 }
 
@@ -70,42 +75,74 @@ export default function ModuleScreen({ params }) {
   const m = getModule(id);
   if (!m) {
     return Screen({
-      title: "模組", back: true, className: "mo",
-      body: html`<div class="section"><div class="empty">${icon("search")}<p class="t-title">找不到這個模組</p><p class="t-caption">它可能改名或拿掉了。</p>
+      title: "功能", back: true, className: "mo",
+      body: html`<div class="section"><div class="empty">${icon("search")}<p class="t-title">找不到這個功能</p><p class="t-caption">它可能改名或拿掉了。</p>
         <button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回上一頁</button></div></div>`,
     });
   }
 
-  let stEl, swInput, swLabel, swNote, nowHost, queueHost, queueCount, doneHost, doneCount, skillHost, gateHost;
+  let stEl, whoHost, swInput, swLabel, swNote, nowHost, queueHost, queueCount, doneHost, doneCount, skillHost, gateHost;
   const nums = {};
   let shown = null;       // 畫面上那三個數字現在是多少（有變才彈一下）
 
   const isOn = () => desk.get().modulesOn[id] !== false;
 
-  /** 開／關這個模組；關掉前如果手上有事，先說清楚會怎樣 */
+  /** 開／關這個功能；關掉前如果手上有事，先說清楚會怎樣 */
   async function flipSwitch() {
     const on = isOn();
     const w = workOf(id, clockNow());
     const n = w.queue.length + (w.running ? 1 : 0);
     if (on && n) {
-      const ok = await sure({ title: `關掉「${m.name}」？`, text: `排給它的 ${n} 站會先停住，等你打開或改派給別的模組才會繼續。`, yes: "關掉" });
+      const ok = await sure({ title: `關掉「${m.name}」？`, text: `手上的 ${n} 站會先停住，等你打開或換別的 bot 做才會繼續。`, yes: "關掉" });
       if (!ok) { swInput.checked = true; return; }
     }
     toggleModule(id);
-    if (on) toast(n ? `「${m.name}」關掉了，排給它的 ${n} 站先停住` : `「${m.name}」關掉了，先不派事給它`, { icon: "pause" });
-    else toast(`「${m.name}」打開了${n ? `，接著做排給它的 ${n} 站` : ""}`, { icon: "play" });
+    if (on) toast(n ? `「${m.name}」關掉了，手上的 ${n} 站先停住` : `「${m.name}」關掉了，之後先不做`, { icon: "pause" });
+    else toast(`「${m.name}」打開了${n ? `，接著做手上的 ${n} 站` : ""}`, { icon: "play" });
+  }
+
+  /** 換人：把這個功能交給別的 bot（照每家 AI 分開列，現在負責的那一家排最前面） */
+  function openMove() {
+    const from = botOf(id);
+    const does = (b) => (!b.mods.length ? "還沒分工作" : dutyText(b) === b.name ? getModule(b.mods[0]).desc : `負責：${dutyText(b)}`);
+    const groups = listAis().map((ai) => ({ ai, bots: listBots(ai.id) })).filter((g) => g.bots.length).sort((a, b) => (b.ai.id === from?.ai) - (a.ai.id === from?.ai));
+    const s = openSheet({
+      title: `「${m.name}」交給誰`,
+      body: html`<p class="t-body t-2">換了之後，新的和排著的都交給那個 bot。</p>
+        ${groups.map(({ ai, bots }) => html`<div class="col g2">
+          <h3 class="t-caption">${AiTag(ai)}</h3>
+          <div class="list card-flat">${bots.map((b) => html`<button class="list-row mo-bot" type="button" disabled=${b.id === from?.id} @click=${() => {
+            s.close();
+            moveModule(id, b.id);
+            undoToast(`「${m.name}」改由「${b.name}」負責`, () => { if (from && getBot(from.id)) moveModule(id, from.id); });
+          }}>
+            ${BotFace(b, { size: "sm" })}
+            <span class="col grow"><span class="t-name">${b.name}</span><span class="t-caption t-2 clamp-2">${does(b)}</span></span>
+            ${b.id === from?.id ? html`<span class="row g1 t-caption t-strong t-action nowrap">${icon("check", "ic-xs")}現在是它</span>` : icon("chev-r", "ic-sm chev")}
+          </button>`)}</div>
+        </div>`)}`,
+    });
+  }
+
+  /** 誰負責這個功能：臉（跟著現在的狀況變表情）、名字、哪一家 AI、換人 */
+  function drawWho(st) {
+    const b = botOf(id), ai = getAi(b?.ai);
+    paint(whoHost, JSON.stringify([st, b, ai]), () => html`${FaceOf(id, { state: st, size: "" })}
+      <span class="col grow"><span class="t-caption t-2">負責的 bot</span><span class="t-body t-strong">${b?.name || "還沒有人"}</span>${AiTag(ai)}</span>
+      <button class="btn btn-soft" type="button" aria-label=${`換人：把「${m.name}」交給別的 bot`} @click=${openMove}>${icon("swap")}換人</button>`);
   }
 
   function drawHero(w) {
     const on = isOn();
-    const st = !on ? ["dot-wait", "關閉"] : w.running ? ["dot-run is-live", "忙"] : w.queue.some((r) => r.step.state === "stuck") ? ["dot-warn", "卡住了"] : w.queue.some((r) => r.step.state === "wait") ? ["dot-need", "等你同意"] : ["dot-ok", "待命"];
+    const st = !on ? ["dot-wait", "關著", "off"] : w.running ? ["dot-run is-live", "正在做", "run"] : w.queue.some((r) => r.step.state === "stuck") ? ["dot-warn", "卡住了", "stuck"] : w.queue.some((r) => r.step.state === "wait") ? ["dot-need", "等你同意", "wait"] : ["dot-ok", "待命", "idle"];
     paint(stEl, st.join(), () => html`<i class="dot ${st[0]}"></i>${st[1]}`);
+    drawWho(st[2]);
     swInput.checked = on;
     const n = w.queue.length + (w.running ? 1 : 0);
     setText(swLabel, on ? "開著" : "關著");
     setText(swNote, on
-      ? (n ? `關掉的話，排給它的 ${n} 站會先停住，打開或改派才會繼續。` : "關掉的話，調度員就不會派事給它。")
-      : (n ? `排給它的 ${n} 站先停住了，打開就會接著做。` : "調度員現在不會派事給它，打開就能用。"));
+      ? (n ? `關掉的話，手上的 ${n} 站會先停住，打開或換別的 bot 做才會繼續。` : `關掉的話，${chiefName()}就不會派這種事。`)
+      : (n ? `手上的 ${n} 站先停住了，打開就會接著做。` : `${chiefName()}現在不會派這種事，打開就能用。`));
     const next = { queue: w.queue.length, done: w.done.length };
     for (const k of Object.keys(next)) {
       if (shown && shown[k] !== next[k]) { nums[k].textContent = String(next[k]); bump(nums[k]); }
@@ -133,16 +170,16 @@ export default function ModuleScreen({ params }) {
   function drawQueue(w, now) {
     if (queueCount.textContent !== String(w.queue.length)) queueCount.textContent = String(w.queue.length);
     queueCount.hidden = !w.queue.length;
-    paint(queueHost, JSON.stringify(w.queue.map((r) => [r.task.id, r.step.id, r.task.title, r.step.text, queueState(r, now).text])), () => (w.queue.length
+    paint(queueHost, JSON.stringify(w.queue.map((r) => [r.task.id, r.step.id, r.task.title, r.step.text, queueState(r, now, isOn()).text])), () => (w.queue.length
       ? html`<div class="card list">${w.queue.map((r) => {
-          const q = queueState(r, now);
+          const q = queueState(r, now, isOn());
           return html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
             <span class="station ${q.st}">${q.mark}</span>
             <span class="col grow"><span class="t-name clamp-1">${r.task.title}</span><span class="t-caption t-2 clamp-1">${r.step.text}</span></span>
             <span class="t-micro t-strong nowrap num ${q.cls}">${q.text}</span>
           </button>`;
         })}</div>`
-      : html`<div class="card empty">${icon("inbox")}<p class="t-title">沒有事在排隊</p><p class="t-caption">交代的事需要「${m.name}」時，調度員會自動排進來。</p>
+      : html`<div class="card empty">${icon("inbox")}<p class="t-title">沒有事在排隊</p><p class="t-caption">交代的事需要「${m.name}」時，${chiefName()}會自動排進來。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
   }
 
@@ -161,15 +198,15 @@ export default function ModuleScreen({ params }) {
   function drawSkills() {
     const list = desk.get().skills.filter((k) => skillTouches(k, id)).sort((a, b) => (b.scope?.includes(id) ? 1 : 0) - (a.scope?.includes(id) ? 1 : 0) || (b.at || 0) - (a.at || 0));
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.scope?.length])), () => (list.length
-      ? html`<div class="card list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>
+      ? html`<div class="card list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
           <span class="col grow g1">
-            <span class="row g2"><span class="badge ${k.on === false ? "badge-mute" : "badge-action"}">${effectName(k)}</span><span class="t-micro t-2">${k.on === false ? "關著，不會套用" : { scoped: "專門管這個模組", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有模組都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span></span>
+            <span class="row g2"><span class="badge ${k.on === false ? "badge-mute" : "badge-action"}">${effectName(k)}</span><span class="t-micro t-2">${k.on === false ? "關著，不會套用" : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span></span>
             <span class="t-name clamp-1">${k.name}</span>
             <span class="t-caption t-2 clamp-2">你說：「${k.raw}」</span>
           </span>
           ${icon("chev-r", "ic-sm chev")}
         </button>`)}</div>`
-      : html`<div class="card empty">${icon("sparkle")}<p class="t-title">還沒有技能管到它</p><p class="t-caption">交代時說「以後${m.name}都…」，調度員就會記住。</p>
+      : html`<div class="card empty">${icon("sparkle")}<p class="t-title">還沒有技能管到它</p><p class="t-caption">交代時說「以後${m.name}都…」，${chiefName()}就會記住。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give", { prefill: `以後${m.name}都` })}>去交代</button></div>`));
   }
 
@@ -208,14 +245,12 @@ export default function ModuleScreen({ params }) {
     body: html`
       <header class="section cx-hero fx-rise">
         <div class="card-glass glass glass-float mo-hero fs3-kpi">
-          <div class="row g4">
-            ${ModuleMono(id, "mono-lg")}
-            <div class="col grow g1">
-              <span class="row g3"><span class="badge badge-mute">${LANES[m.lane]}</span><span class="row g2 t-caption t-strong nowrap" ref=${(x) => { stEl = x; }}></span></span>
-              <h1 class="t-h1">${m.name}</h1>
-            </div>
+          <div class="col g1">
+            <span class="row g3"><span class="badge badge-mute">${LANES[m.lane]}</span><span class="row g2 t-caption t-strong nowrap" ref=${(x) => { stEl = x; }}></span></span>
+            <h1 class="t-h1">${m.name}</h1>
           </div>
           <p class="t-body t-2">${m.desc}。一站大約 <b class="num t-strong">${m.minutes}</b> 分鐘。</p>
+          <div class="mo-who" role="group" aria-label="誰負責這個功能" ref=${(x) => { whoHost = x; }}></div>
           <div class="mo-stats">
             <div><b class="kpi-num" ref=${(x) => { nums.queue = x; }}>0</b><span class="t-caption t-2">站在排隊</span></div>
             <div><b class="kpi-num t-ok" ref=${(x) => { nums.done = x; }}>0</b><span class="t-caption t-2">站今天做完</span></div>
@@ -256,5 +291,6 @@ export default function ModuleScreen({ params }) {
     shown = { queue: w.queue.length, done: w.done.length };
     requestAnimationFrame(() => requestAnimationFrame(() => patchLive(el)));     // 進度條從 0 長出來
   };
+  el.onDestroy = crew.subscribe(() => draw());      // 換人、改名字、換顏色：臉和名字馬上跟著變
   return follow(el, { onClock: () => patchLive(el) }, draw);
 }

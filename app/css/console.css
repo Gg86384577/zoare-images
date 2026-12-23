@@ -1,5 +1,5 @@
-/* ZOARÉ 調度台 — 總覽、等你處理、任務細節、模組、設定（深色玻璃）
-   目錄：共用 .cx-｜同意卡 .ap-｜總覽 .ov-｜等你處理 .ib-｜任務細節 .tk-｜模組 .mo-｜設定 .cs-
+/* ZOARÉ 調度台 — 總覽、等你處理、任務細節、功能、設定（深色玻璃）
+   目錄：共用 .cx-｜同意卡 .ap-｜總覽 .ov-｜等你處理 .ib-｜任務細節 .tk-｜功能 .mo-｜設定 .cs-
    顏色、字級、間距、圓角、陰影、動態時間都只用 tokens.css 的變數。 */
 
 /* 掃光的顏色：motion.css 的 .glint 要用 --glass-shine，tokens 裡還沒有，這幾個畫面先對到現有的亮邊色 */
@@ -108,8 +108,6 @@ button.ov-crew:active { transform: scale(.98); }
 .ov-next-time b { line-height: 1.2; }
 .ov-ask { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--s3); color: var(--need-ink); }
 .cx-faces { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
-.cx-monos { display: flex; flex-shrink: 0; }
-.cx-monos .mono + .mono { margin-left: calc(var(--s2) * -1); box-shadow: 0 0 0 2px var(--surface-1); }
 
 /* 最近學會的技能 */
 .ov-skill { align-items: center; padding-top: var(--s4); padding-bottom: var(--s4); }
@@ -185,8 +183,16 @@ button.ov-crew:active { transform: scale(.98); }
 .tk-pick[disabled] { opacity: .45; }
 .tk-asks { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--s3); font-size: var(--fs-micro); font-weight: 600; color: var(--need-ink); }
 
-/* ---------- 模組 ---------- */
+/* ---------- 功能 ---------- */
 .mo-hero { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+/* 背景的光飄到這張卡後面時字會變淡：玻璃底下墊半層深色 */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mo-hero { background: var(--glass-fill), color-mix(in srgb, var(--glass-bg) 50%, transparent); }
+}
+/* 誰負責：臉、名字、換人 */
+.mo-who { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+.mo-who .btn { flex-shrink: 0; padding: 0 var(--s4); }
+.mo-bot[disabled] { cursor: default; }
 .mo-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 .mo-stats > div { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); }
 .mo-switch { display: flex; align-items: center; gap: var(--s4); padding-top: var(--s4); box-shadow: inset 0 1px 0 var(--hairline); }
@@ -206,6 +212,10 @@ button.mo-out { width: 100%; align-items: center; text-align: left; transition: 
 button.mo-out:active { transform: scale(.98); }
 
 /* ---------- 設定 ---------- */
+/* 幫你派工的那一位 */
+button.cs-chief { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 68px; padding: var(--s4) var(--s5); text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+button.cs-chief:active { transform: scale(.98); }
+.cs-chief-go { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); }
 .cs-quiet { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
 .cs-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); flex-shrink: 0; background: var(--action-soft); color: var(--action-text); }
 .cs-span { display: flex; }

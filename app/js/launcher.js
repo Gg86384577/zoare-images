@@ -6,6 +6,7 @@ import { confirmSheet, toast } from "./core/sheet.js";
 import { clearAll } from "./core/store.js";
 import { ColorPicker } from "./core/colorpick.js";
 import { choicesOf, colorOf, modeOf, setColor, paintPlace } from "./data/prefs.js";
+import { chiefName } from "./data/crew.js";
 
 /** 調度台卡片上的小樹狀圖（裝飾）：線會流動，表示事情正在一站一站往前走 */
 function miniTree() {
@@ -45,9 +46,9 @@ export default function Launcher() {
   }
 
   async function resetDemo() {
-    const ok = await confirmSheet({ title: "重設示範資料？", text: "購物車、訂單、我的商城、調度台的任務都會回到一開始的樣子。", yes: "重設", no: "先不要" });
+    const ok = await confirmSheet({ title: "重設示範資料？", text: "購物車、訂單、我的商城、調度台的任務都會回到一開始的樣子；你選的顏色和取的名字會留著。", yes: "重設", no: "先不要" });
     if (!ok) return;
-    clearAll({ keep: ["prefs"] });        // 顏色是你的偏好，不跟著重設
+    clearAll({ keep: ["prefs", "crew"] });        // 顏色、調度員和 bot 的名字是你的偏好，不跟著重設
     toast("已重設，全部回到一開始的樣子");
   }
 
@@ -90,7 +91,7 @@ export default function Launcher() {
             </span>
             <span class="lc-go">${icon("arrow-r", "ic-sm")}</span>
           </span>
-          <span class="t-body lc-desc">交代一句話，調度員自動分配模組；說「以後都…」就存成技能。</span>
+          <span class="t-body lc-desc">交代一句話，${chiefName()}就派 bot 去做；說「以後都…」就記成技能。</span>
           ${miniTree()}
           <span class="row g2 wrap">
             <span class="badge badge-action">樹狀圖看進度</span>

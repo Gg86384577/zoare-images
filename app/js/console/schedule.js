@@ -1,5 +1,5 @@
 // 調度台 — 排程：同一批事情的三種看法
-//   輕重緩急：四格（馬上做／排時間做／交給模組快做／有空再做），點一件事可以看細節或移到另一格
+//   輕重緩急：四格（馬上做／排時間做／派出去快做／有空再做），點一件事可以看細節或移到另一格
 //   時間軸　：調度員自動排好的今天——哪一站幾點做、哪裡在等你、晚上幾點之後不對外發送；會來不及的排最上面，旁邊就是解法
 //   固定排程：每天、每週固定會做的事，可以開關；新的到「交代」說一句就會排進來
 // 資料變了只改有變的地方；位置變了的會「滑」過去，看得出是誰被往前排。
@@ -12,9 +12,12 @@ import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, glint, flip, reduced } from "../core/motion.js";
 import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring } from "../data/console.js";
 import { matrix, MIN, DAY } from "../data/dispatch.js";
-import { viewOf, StateChip, LevelBadge, ModuleMono, follow, when, TASK_STATE, QUADRANTS, getModule } from "./view.js";
-import { TeamStrip, TeamLine } from "./team.js";
-import { Seg, stickyShade, kick, keyed, dayTime, ScopeMonos } from "./modules.js";
+import { stagesOf } from "../data/stages.js";
+import { chiefName, botOf } from "../data/crew.js";
+import { viewOf, StateChip, LevelBadge, follow, when, TASK_STATE, QUADRANTS, LEVEL, getModule } from "./view.js";
+import { TeamStrip, TeamLine, FaceOf, whoText } from "./team.js";
+import { Seg, stickyShade, kick, keyed, dayTime, place, settled } from "./modules.js";
+import { howLong } from "./inbox.js";
 
 let view = 0;               // 0 輕重緩急｜1 時間軸｜2 固定排程（換分頁回來還在）
 let usedParams = null;      // 別的畫面指定要看哪一種，只照做一次
@@ -86,10 +89,10 @@ function MatrixView(ctx) {
     return n;
   };
   const Quad = (lv) => {
-    const q = QUADRANTS[QID[lv]];
-    return html`<section class="cc-quad glass is-${lv.toLowerCase()}" data-q=${lv} aria-label=${`${q.hint}：${q.name}`}>
+    const q = QUADRANTS[QID[lv]], hint = LEVEL[lv].hint;
+    return html`<section class="cc-quad glass is-${lv.toLowerCase()}" data-q=${lv} aria-label=${`${hint}：${q.name}`}>
       <header class="cc-quad-head">
-        <span class="col"><h3 class="t-name t-strong">${q.hint}</h3><span class="t-micro t-2">${q.name}</span></span>
+        <span class="col"><h3 class="t-name t-strong">${hint}</h3><span class="t-micro t-2">${q.name}</span></span>
         <span class="cc-quad-n num" data-n>0</span>
       </header>
       <div class="cc-quad-list" data-list></div>
@@ -98,7 +101,7 @@ function MatrixView(ctx) {
     </section>`;
   };
 
-  const sumText = (total) => (total ? `手上一共 ${total} 件事，調度員照急不急、重不重要分成四格，先做右上角。` : "手上沒有事情在排。");
+  const sumText = (total) => (total ? `手上一共 ${total} 件事，${chiefName()}照急不急、重不重要分成四格，先做右上角。` : "手上沒有事情在排。");
   const warnText = (ws) => {
     const late = ws.filter((w) => w.kind === "late").length, stuck = ws.length - late;
     return [late ? `${late} 件會來不及` : "", stuck ? `${stuck} 件卡住了` : ""].filter(Boolean).join("、");
@@ -115,17 +118,17 @@ function MatrixView(ctx) {
     </header>
     <div class="section fx-rise" style="--i:3" ref=${(x) => { wrapEl = x; }}>
       <div class="cc-matrix">
-        <span class="cc-axis-y" aria-hidden="true">${icon("arrow-r", "ic-xs")}<b>重要</b><i></i></span>
+        <span class="cc-axis-y" aria-hidden="true">${icon("arrow-r", "ic-xs")}<b>重<br>要</b><i></i></span>
         <div class="cc-quads" ref=${(x) => { grid = x; }}>${Q.map(Quad)}</div>
         <span class="cc-axis-x" aria-hidden="true"><i></i><b>急</b>${icon("arrow-r", "ic-xs")}</span>
       </div>
       <p class="cc-legend t-micro t-2">
         <span><i class="dot dot-run"></i>進行中</span><span><i class="dot dot-need"></i>等你</span><span><i class="dot dot-warn"></i>卡住了</span><span><i class="dot dot-wait"></i>排隊中</span>
       </p>
-      <p class="t-caption t-2">點一件事：看細節，或移到另一格。移過去之後，調度員會照新的順序重排。</p>
+      <p class="t-caption t-2">點一件事：看細節，或移到另一格。移過去之後，${chiefName()}會照新的順序重排。</p>
     </div>
     <div class="section" hidden ref=${(x) => { noneEl = x; }}>
-      <div class="empty">${icon("scale")}<p class="t-title">現在沒有事情在排</p><p class="t-caption">到「交代」說一句，調度員就會分好輕重緩急排進來。</p>
+      <div class="empty">${icon("scale")}<p class="t-title">現在沒有事情在排</p><p class="t-caption">到「交代」說一句，${chiefName()}就會分好輕重緩急排進來。</p>
         <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代一件事</button></div>
     </div>`;
 
@@ -142,19 +145,18 @@ function MatrixView(ctx) {
         const all = data[lv];
         const nodes = all.slice(0, Q_MAX).map((v) => {
           let n = old.get(v.id);
-          if (n) { paintChip(n, v); if (n.parentElement !== listEl) landed.add(quad); }
+          if (n) { paintChip(settled(n), v); if (n.parentElement !== listEl) landed.add(quad); }
           else { n = QChip(v); if (animate) n.classList.add("fx-pop"); }
           return n;
         });
-        nodes.forEach((n, i) => { if (listEl.children[i] !== n) listEl.insertBefore(n, listEl.children[i] || null); });
-        while (listEl.children.length > nodes.length) listEl.lastElementChild.remove();
+        place(listEl, nodes);
         const nEl = quad.querySelector("[data-n]");
         if (nEl.textContent !== String(all.length)) { nEl.textContent = String(all.length); if (animate) bump(nEl); }
         quad.querySelector("[data-none]").hidden = all.length > 0;
         const more = quad.querySelector("[data-more]");
         more.hidden = all.length <= Q_MAX;
         more.textContent = `+${all.length - Q_MAX} 件`;
-        more.setAttribute("aria-label", `「${QUADRANTS[QID[lv]].hint}」還有 ${all.length - Q_MAX} 件，看全部`);
+        more.setAttribute("aria-label", `「${LEVEL[lv].hint}」還有 ${all.length - Q_MAX} 件，看全部`);
       }
     };
     if (animate) flip([...old.values()], run); else run();
@@ -177,7 +179,7 @@ function MatrixView(ctx) {
       s.close();
       if (lv === v.level) return;
       // 等面板收下去再搬，才看得到它滑到另一格
-      ctx.later(() => { setLevel(id, lv); toast(`移到「${QUADRANTS[QID[lv]].hint}」，調度員重新排好了`, { icon: "swap" }); }, reduced() ? 0 : 280);
+      ctx.later(() => { setLevel(id, lv); toast(`移到「${LEVEL[lv].hint}」，${chiefName()}重新排好了`, { icon: "swap" }); }, reduced() ? 0 : 280);
     };
     const s = openSheet({
       title: "這件事",
@@ -185,13 +187,13 @@ function MatrixView(ctx) {
         <div class="col g3">
           <div class="row g3 wrap">${StateChip(v.state)}${LevelBadge(v.level)}<span class="t-caption t-2 num">${v.etaText}</span></div>
           <p class="t-title">${v.title}</p>
-          ${TeamStrip(v, { size: "sm" })}${TeamLine(v)}
+          ${TeamStrip(v, { size: v.total > 5 ? "xs" : "sm" })}${TeamLine(v)}
           <p class="t-caption t-2">${v.nowText}</p>
         </div>
         <button class="btn btn-soft btn-block" type="button" @click=${() => { s.close(); goTask(id); }}>${icon("eye")}看細節</button>
         <div class="field"><p class="field-label">移到另一格</p>
           <div class="cc-move">${Q.map((lv) => html`<button class="choice is-${lv.toLowerCase()} ${v.level === lv ? "is-on" : ""}" type="button" aria-pressed=${String(v.level === lv)} @click=${() => move(lv)}>
-            <span class="t-name t-strong">${QUADRANTS[QID[lv]].hint}</span><span class="t-micro t-2">${v.level === lv ? "現在在這格" : QUADRANTS[QID[lv]].name}</span></button>`)}</div>
+            <span class="t-name t-strong">${LEVEL[lv].hint}</span><span class="t-micro t-2">${v.level === lv ? "現在在這格" : QUADRANTS[QID[lv]].name}</span></button>`)}</div>
           <p class="field-hint">位置跟外面四格一樣：右邊比較急，上面比較重要。</p></div>`,
     });
   }
@@ -200,7 +202,7 @@ function MatrixView(ctx) {
   function openQuad(lv) {
     const list = quads()[lv];
     const s = openSheet({
-      title: `${QUADRANTS[QID[lv]].hint}・${list.length} 件`,
+      title: `${LEVEL[lv].hint}・${list.length} 件`,
       body: html`<div class="list cc-sheet-list">${list.map((v) => html`<button class="list-row" type="button" @click=${() => { s.close(); ctx.later(() => openTask(v.id), reduced() ? 0 : 220); }}>
         <i class="dot ${DOT[v.state] || "dot-wait"}"></i>
         <span class="col grow"><span class="t-name t-strong clamp-2">${v.title}</span><span class="t-caption t-2">${stateLabel(v.state)}${v.etaText ? `・${v.etaText}` : ""}</span></span>
@@ -225,7 +227,7 @@ const HOLD = {
   off: { tag: "關著", cls: "is-off", tone: "t-2" },
 };
 
-/** 把排程結果整理成時間軸要畫的東西：做完的、正在做的、停住的（等你／卡住／模組關著）、排好時間的 */
+/** 把排程結果整理成時間軸要畫的東西：做完的、正在做的、停住的（等你／卡住／功能關著）、排好時間的 */
 function railModel() {
   const s = desk.get();
   const now = clockNow();
@@ -266,17 +268,14 @@ function TimelineView(ctx) {
 
   /* ---------- 時間軸上的每一種列 ---------- */
 
-  const Block = (r, extra, cls = "") => {
-    const mod = getModule(r.x.module);
-    return html`<button class="cc-block card ${cls}" type="button" aria-label=${`${r.t.title}：${mod?.name}。點了看細節`} @click=${() => goTask(r.t.id)}>
-      ${ModuleMono(r.x.module, "mono-sm")}
-      <span class="col grow g1">
-        <span class="t-name t-strong clamp-1">${r.t.title}</span>
-        <span class="t-caption t-2 clamp-1">${mod?.name}・${r.x.text}</span>
-        ${extra}
-      </span>
-    </button>`;
-  };
+  const Block = (r, extra, cls = "") => html`<button class="cc-block card ${cls}" type="button" @click=${() => goTask(r.t.id)}>
+    ${FaceOf(r.x.module, { state: r.why === "off" ? "off" : r.x.state, size: "xs" })}
+    <span class="col grow g1">
+      <span class="t-name t-strong clamp-1">${r.t.title}</span>
+      <span class="t-caption t-2 clamp-1">${whoText(r.x.module)}・${r.x.text}</span>
+      ${extra}
+    </span>
+  </button>`;
   const Times = (a, b) => html`<span class="cc-row-time"><b class="num">${hm(a)}</b><span class="num">${hm(b)}</span></span>`;
 
   const TodoRow = (r, quiet) => html`<li class="cc-row is-todo ${quiet ? "in-quiet" : ""}">
@@ -302,8 +301,8 @@ function TimelineView(ctx) {
 
   const DoneRow = (d) => html`<li class="cc-row is-done">
     <span class="cc-row-time"><span class="num">${hm(d.x.end)}</span></span><i class="cc-row-node">${icon("check", "ic-xs")}</i>
-    <button class="cc-done" type="button" aria-label=${`做完了：${d.t.title}。點了看細節`} @click=${() => goTask(d.t.id)}>
-      <span class="t-caption t-strong clamp-1">${getModule(d.x.module)?.name}做完了</span><span class="t-caption t-2 clamp-1">${d.t.title}</span></button>
+    <button class="cc-done" type="button" @click=${() => goTask(d.t.id)}>
+      <span class="t-caption t-strong clamp-1">${whoText(d.x.module)}做完了</span><span class="t-caption t-2 clamp-1">${d.t.title}</span></button>
   </li>`;
 
   const OlderRow = (n) => html`<li class="cc-older">
@@ -324,7 +323,7 @@ function TimelineView(ctx) {
     </li>`;
   };
   const MarkRow = (text) => html`<li class="cc-daymark"><span>${text}</span><i></i></li>`;
-  const NoneRow = () => html`<li class="cc-rail-none"><div class="empty">${icon("calendar")}<p class="t-title">現在沒有排任何事</p><p class="t-caption">到「交代」說一句，調度員就會排進來。</p>
+  const NoneRow = () => html`<li class="cc-rail-none"><div class="empty">${icon("calendar")}<p class="t-title">現在沒有排任何事</p><p class="t-caption">到「交代」說一句，${chiefName()}就會排進來。</p>
     <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代一件事</button></div></li>`;
 
   /** 時間軸從上到下有哪些列（每一列有自己的 key，內容沒變就不重畫） */
@@ -355,11 +354,19 @@ function TimelineView(ctx) {
 
   /* ---------- 最上面：會來不及、卡住的，旁邊放解法 ---------- */
 
+  /** 卡在哪：有一站出問題，還是要用的功能關著 */
+  function jamOf(t) {
+    const on = desk.get().modulesOn;
+    return { stuck: t.steps.find((x) => x.state === "stuck"), off: t.steps.find((x) => x.state !== "done" && on[x.module] === false) };
+  }
+  /** 出了什麼事（一句話） */
+  function whyOf(w, t) {
+    const { stuck, off } = jamOf(t);
+    return w.kind === "stuck" && !stuck && off ? `「${getModule(off.module).name}」關著，這件事走不下去` : w.text;
+  }
   /** 這個提醒可以怎麼解 */
   function fixOf(w, t) {
-    const on = desk.get().modulesOn;
-    const stuck = t.steps.find((x) => x.state === "stuck");
-    const off = t.steps.find((x) => x.state !== "done" && on[x.module] === false);
+    const { stuck, off } = jamOf(t);
     if (w.kind === "stuck" && stuck) return { label: "再試一次", icon: "refresh", run: () => retry(t.id, stuck.id), said: "再試一次了" };
     if (w.kind === "stuck" && off) { const mod = getModule(off.module); return { label: `打開「${mod.name}」`, icon: "play", run: () => toggleModule(mod.id), said: `「${mod.name}」打開了` }; }
     if (w.kind === "late" && t.steps.some((x) => x.state === "wait")) return { label: "去同意", icon: "check", go: true };
@@ -382,7 +389,7 @@ function TimelineView(ctx) {
       <span class="cc-ex-ico ${late ? "is-hot" : "is-need"}">${icon(late ? "hourglass" : "alert", "ic-sm")}</span>
       <div class="col grow g2">
         <p class="t-name t-strong clamp-2">${t.title}</p>
-        <p class="t-caption ${late ? "t-warn" : "t-need"}">${w.text}</p>
+        <p class="t-caption ${late ? "t-warn" : "t-need"}">${whyOf(w, t)}</p>
         <div class="row g2 wrap">
           ${fix ? html`<button class="btn btn-soft" type="button" @click=${apply}>${icon(fix.icon)}${fix.label}</button>` : null}
           <button class="btn btn-plain" type="button" @click=${() => goTask(t.id)}>看細節</button>
@@ -418,7 +425,7 @@ function TimelineView(ctx) {
 
   const lastText = (m) => {
     const waits = m.hold.length ? `有 ${m.hold.length} 件停著等你，處理了才會動。` : "";
-    return m.last ? `照現在的排法，最後一站 ${dayTime(m.last, m.now)} 做完。一個模組一次做一件，急的先排。${waits}` : waits || "現在沒有排任何事。";
+    return m.last ? `照現在的排法，最後一站 ${dayTime(m.last, m.now)} 做完。同一個功能一次只做一件，急的先排。${waits}` : waits || "現在沒有排任何事。";
   };
 
   const node = html`
@@ -505,14 +512,20 @@ function RecurView(ctx) {
   const sorted = () => [...desk.get().recurring].sort((a, b) => Number(!a.on) - Number(!b.on) || a.next - b.next);
   const dayPart = (r) => r.cron.replace(r.rule?.at || "", "").trim() || "固定";
   const sigOf = (r) => JSON.stringify([r.title, r.cron, r.modules, r.next]);
+  /** 時間到會出動的 bot：排成跟案子一樣的一排（框在一起的同時做） */
+  const Crew = (r, max = 6) => {
+    const steps = r.modules.map((module) => ({ module }));
+    return TeamStrip({ steps: stagesOf(steps).flatMap((stage, k) => stage.map((i) => ({ id: `${r.id}-${i}`, module: r.modules[i], state: "todo", stage: k }))) }, { ready: true, name: "bot", max });
+  };
+  const crewLine = (r) => { const n = new Set(r.modules.map((id) => botOf(id)?.id)).size; return n > 1 ? `時間到，這 ${n} 個 bot 自己開工` : "時間到，這個 bot 自己開工"; };
 
   const Row = (r) => html`<article class="cc-rc card ${r.on ? "" : "is-off"}">
-    <button class="cc-rc-main" type="button" aria-label=${`${r.title}，${r.cron}。點了看細節`} @click=${() => openRecur(r.id)}>
+    <button class="cc-rc-main" type="button" @click=${() => openRecur(r.id)}>
       <span class="cc-rc-time"><b class="num">${r.rule?.at || ""}</b><span class="t-micro">${dayPart(r)}</span></span>
       <span class="col grow g1">
         <span class="t-name t-strong clamp-1 cc-rc-name">${r.title}</span>
         <span class="t-caption t-2" data-next>${nextLine(r)}</span>
-        <span class="row g2">${ScopeMonos(r.modules, 4)}</span>
+        ${Crew(r, 4)}
       </span>
     </button>
     <label class="switch cc-rc-switch"><input type="checkbox" checked=${!!r.on} aria-label=${`「${r.title}」要自動做`} @change=${(e) => {
@@ -520,11 +533,11 @@ function RecurView(ctx) {
       toast(e.currentTarget.checked ? `打開了，${r.cron}自動做` : "先關掉，時間到也不會做", { icon: e.currentTarget.checked ? "play" : "pause" });
     }}><i></i></label>
   </article>`;
-  // 「還有多久」跟「幾點」寫出來一樣的時候（例如都是「明天 09:00」）只寫一次
+  // 幾個小時內就到的，多寫一句「幾分鐘後」；再久的只寫哪一天幾點
   const nextLine = (r) => {
     if (!r.on) return "關掉了，時間到也不會做";
-    const at = dayTime(r.next), left = when(r.next);
-    return `下一次 ${at}${left && left !== at ? `・${left}` : ""}`;
+    const left = when(r.next);
+    return `下一次 ${dayTime(r.next)}${/後$/.test(left) ? `・${left}` : ""}`;
   };
 
   /** 最上面那張：下一個自動開工的是誰、還有多久 */
@@ -535,16 +548,17 @@ function RecurView(ctx) {
       <span class="cc-kicker">${icon("refresh", "ic-xs")}下一個自動開工</span>
       <div class="row g4">
         <span class="col grow g1"><span class="t-heading num t-grad cc-next-at">${dayTime(r.next)}</span><span class="t-name t-strong clamp-1">${r.title}</span></span>
-        <span class="cc-next-in"><b class="num t-title">${when(r.next)}</b><span class="t-micro t-2">${r.cron}</span></span>
+        <span class="cc-next-in"><b class="num t-name t-strong">還有 ${howLong(r.next - clockNow())}</b><span class="t-micro t-2">${r.cron}</span></span>
       </div>
-      <div class="row g2">${ScopeMonos(r.modules, 5)}<span class="t-caption t-2">時間到，這幾個模組自己接力</span></div>`;
+      ${Crew(r)}
+      <p class="t-caption t-2">${crewLine(r)}</p>`;
   }
 
   const node = html`
     <header class="section cc-hero fx-stagger">
       <p class="t-over">固定排程</p>
       <h2 class="t-display"><span class="num t-grad" data-count=${desk.get().recurring.filter((r) => r.on).length} ref=${(x) => { countEl = x; }}>0</span> 件事會自己做</h2>
-      <p class="t-body t-2">時間到調度員自動開工，不用每天交代。</p>
+      <p class="t-body t-2">時間到，${chiefName()}就派 bot 開工，不用每天交代。</p>
     </header>
     <div class="section fx-rise" style="--i:3">
       <div class="card-glass glass grad-border cc-next" ref=${(x) => { nextEl = x; }}></div>
@@ -596,7 +610,7 @@ function RecurView(ctx) {
         <dl class="cc-kv">
           <div><dt>你說的</dt><dd>「${r.text}」</dd></div>
           <div><dt>什麼時候</dt><dd class="num">${r.cron}</dd></div>
-          <div><dt>誰來做</dt><dd>${ScopeMonos(r.modules, 6)}</dd></div>
+          <div><dt>誰來做</dt><dd>${Crew(r)}</dd></div>
           <div><dt>下一次</dt><dd class="num">${r.on ? dayTime(r.next) : "關掉了"}</dd></div>
           <div><dt>上一次</dt><dd class="num">${r.last ? dayTime(r.last) : "還沒做過"}</dd></div>
         </dl>

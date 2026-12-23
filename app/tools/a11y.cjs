@@ -1,5 +1,5 @@
 // ZOARÉ app — 朗讀檢查（給用「旁白」聽畫面的人）
-// 每個畫面打開一次，用 axe-core 找：沒有名字的按鈕、沒有標籤的輸入框、
+// 每個畫面打開一次（調度台連「要點了才會出現」的方案卡、面板也開），用 axe-core 找：沒有名字的按鈕、沒有標籤的輸入框、
 // 唸出來的名字跟畫面上的字對不起來（例如商品卡只唸品名、漏掉價格）、可以點的東西包在圖裡。
 //
 // 用法（先把 app 用任何靜態伺服器跑在 8787；要先裝 axe-core：npm i axe-core）：
@@ -21,6 +21,25 @@ catch { console.error("找不到 axe-core。先在這個資料夾（或上層）
 // 這幾條是「整個網站」的規則，單頁 app 的一個畫面不適用；對比另外量
 const OFF = { "color-contrast": { enabled: false }, region: { enabled: false }, "landmark-one-main": { enabled: false }, "page-has-heading-one": { enabled: false } };
 
+// 要點了才會出現的畫面：打開之後再做幾個動作，也掃一次。keep＝接著上一個畫面做，不重開
+const TOP = "#device .stack > .screen:last-child ";
+const MORE = {
+  console: [
+    { name: "give-分配方案", tab: "give", act: [["fill", TOP + "#cc-say", "把這週新品寫文案、做宣傳圖，發到 FB 和 IG"], ["click", TOP + ".cc-send"], ["wait", 2400]] },
+    { name: "give-調整", keep: true, act: [["click", TOP + ".cc-plan .btn-ghost"]] },
+    { name: "give-交出去之後", tab: "give", act: [["click", TOP + ".cc-plan .btn-dark"], ["wait", 3200], ["js", "window.__zoare.nav.tab('give')"], ["wait", 1200]] },
+    { name: "give-存成技能", tab: "give", act: [["fill", TOP + "#cc-say", "以後新品都先給我看過再發"], ["click", TOP + ".cc-send"], ["wait", 1600]] },
+    { name: "schedule-一件事", tab: "schedule", act: [["click", TOP + ".cc-qchip"]] },
+    { name: "schedule-時間軸", tab: "schedule", act: [["click", TOP + ".cc-segbar button >> nth=1"], ["wait", 500]] },
+    { name: "schedule-固定排程", tab: "schedule", act: [["click", TOP + ".cc-segbar button >> nth=2"]] },
+    { name: "inbox-退回", route: "inbox", act: [["click", TOP + ".ap-acts .btn-ghost"]] },
+    { name: "inbox-全部同意", route: "inbox", act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { name: "modules-技能", tab: "bots", route: "modules", params: "({ tab: 'skills' })", act: [] },
+    { name: "modules-改技能", keep: true, act: [["click", TOP + ".cc-sk-main"]] },
+    { name: "module-換人", route: "module", params: "({ id: 'copy' })", act: [["click", TOP + ".mo-who .btn"]] },
+  ],
+};
+
 (async () => {
   const groups = opt.all && opt.all !== true ? [opt.all] : ["shop", "seller", "console"];
   const b = await chromium.launch();
@@ -34,9 +53,10 @@ const OFF = { "color-contrast": { enabled: false }, region: { enabled: false }, 
     await pg.goto(`http://localhost:${PORT}/index.html#${app}`, { waitUntil: "load" });
     await pg.waitForTimeout(1500);
     await pg.evaluate(AXE);
-    for (const step of ROUTES[group]) {
+    for (const step of [...ROUTES[group], ...(MORE[group] || [])]) {
       const name = `${group}/${step.name || step.route || step.tab}`;
-      await pg.evaluate(async ({ step, app }) => {
+      if (!step.keep) for (let i = 0; i < 3 && (await pg.locator(".sheet").count()); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(450); }   // 上一個打開的面板先關掉
+      if (!step.keep) await pg.evaluate(async ({ step, app }) => {
         const [C, S, M, K] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js")]);
         const run = (code) => new Function("C", "S", "M", "K", `return (async () => { ${code} })()`)(C, S, M, K);
         const { nav, openApp } = window.__zoare;
@@ -49,7 +69,13 @@ const OFF = { "color-contrast": { enabled: false }, region: { enabled: false }, 
         if (nav.depth > 1) await nav.tab(tab);
         if (step.route) await nav.push(step.route, params); else await nav.refresh();
       }, { step, app });
-      await pg.waitForTimeout(1300);
+      await pg.waitForTimeout(step.keep ? 200 : 1300);
+      for (const [what, a, b2] of step.act || []) {
+        if (what === "wait") await pg.waitForTimeout(a);
+        else if (what === "fill") await pg.locator(a).fill(b2);
+        else if (what === "js") await pg.evaluate(a);
+        else { await pg.locator(a).first().click(); await pg.waitForTimeout(750); }
+      }
       const vs = await pg.evaluate(async (rules) => {
         const r = await axe.run(document.querySelector("#device"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] }, rules });
         return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.map((n) => ({ html: n.html.replace(/\s+/g, " ").slice(0, 150), why: (n.failureSummary || "").split("\n").slice(1, 3).join("｜").slice(0, 180) })) }));

@@ -1,29 +1,21 @@
-/* ZOARÉ 調度台 — 交代／排程／模組（「告訴它要做什麼」這一半）
-   目錄：共用（主視覺、調度員的光球、掃光、小標、要你同意、吸頂切換列）｜交代（對話、範例、分配方案、技能卡、輸入列、調整面板）
-        ｜排程（四象限、時間軸、固定排程）｜模組（哪一類最忙、模組卡）｜技能 */
+/* ZOARÉ 調度台 — 交代／排程／功能與技能（「告訴它要做什麼」這一半）
+   目錄：共用（主視覺、光球、掃光、小標、要你同意、吸頂切換列）｜交代（對話、範例、分配方案、技能卡、輸入列、調整面板）
+        ｜排程（四象限、時間軸、固定排程）｜功能（哪一類最忙、功能卡）｜技能 */
 
 /* ============================================================ 共用 */
 
 .cc-hero { gap: var(--s3); padding-top: var(--s6); }
 .cc-hero .num { display: inline-block; min-width: 1ch; }
 
-/* 調度員的光球：漸層圓＋往外擴的光圈 */
+/* 技能的光球：漸層圓（剛存好的那一下會往外擴一圈光） */
 .cc-orb {
-  position: relative; width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+  position: relative; width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center;
   color: var(--action-ink);
   background: linear-gradient(135deg, var(--action), var(--action-2));
-  box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 32px 0 var(--action-glow);
+  box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 20px 0 var(--action-glow);
 }
-.cc-orb::before, .cc-orb::after {
-  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-  box-shadow: 0 0 0 2px var(--action); opacity: 0;
-  animation: cc-halo calc(var(--t-hero) * 4) var(--ease-out) infinite;
-}
-.cc-orb::after { animation-delay: calc(var(--t-hero) * 2); }
-.cc-orb-sm { width: 40px; height: 40px; box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 20px 0 var(--action-glow); }
-.cc-orb-xs { width: 24px; height: 24px; box-shadow: none; }
-.cc-orb-sm::before, .cc-orb-sm::after, .cc-orb-xs::before, .cc-orb-xs::after { animation: none; }
+.cc-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 2px var(--action); opacity: 0; }
 @keyframes cc-halo { from { transform: scale(1); opacity: .7; } to { transform: scale(1.9); opacity: 0; } }
 
 /* 掃光用的透明層（蓋在卡片上，「成了」的瞬間掃一道光） */
@@ -36,10 +28,14 @@
 
 /* 「要你同意」的小記號（跟樹狀圖同一個樣子） */
 .cc-gate { display: inline-flex; align-items: center; height: 20px; margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--need-soft); color: var(--need-ink); font-size: var(--fs-badge); font-weight: 800; line-height: 1; white-space: nowrap; vertical-align: 1px; }
-.cc-gate.is-off { background: var(--surface-3); color: var(--text-2); }
-.cc-gate.is-hot { background: var(--hot-soft); color: var(--hot-ink); }
+.cc-gate.is-off { background: var(--surface-3); color: var(--text-1); }
+.cc-gate.is-hot { background: var(--hot-soft); color: var(--hot-ink); }      /* bot 那一頁的「不能反悔」 */
 
 /* 吸在導覽列下面的分段切換；往下捲之後後面多一層霧面 */
+/* 背景的光會慢慢飄，飄到切換列後面時沒選到的字會看不清楚：玻璃底下多墊一層深色（跟底下那排分頁一樣的想法） */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cc-segbar > .seg { background: var(--glass-fill), var(--glass-bg); }
+}
 .cc-segbar { top: 0; padding-top: var(--s3); padding-bottom: var(--s3); transition: background-color var(--t-base) var(--ease-out), box-shadow var(--t-base) var(--ease-out); }
 .cc-segbar.is-stuck {
   background: var(--glass-bg);
@@ -48,7 +44,8 @@
   box-shadow: 0 1px 0 var(--hairline);
 }
 .btn.cc-danger { align-self: flex-start; color: var(--hot-ink); }
-.cc-monos { display: inline-flex; align-items: center; gap: var(--s1); }
+/* 管到哪些功能：一排負責的 bot 的臉＋功能的名字 */
+.cc-scope { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; }
 
 /* ============================================================ 交代 */
 
@@ -78,7 +75,7 @@
 
 /* ---------- 對話 ---------- */
 .cc-chat { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; padding: var(--s4) var(--s6) 0; }
-.cc-stamp { align-self: center; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); }
+.cc-stamp { align-self: center; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--glass-bg); color: var(--text-2); }
 .cc-huh { display: flex; flex-direction: column; gap: var(--s3); }
 
 /* 調度員在想 */
@@ -91,40 +88,33 @@
 .cc-think-line { width: 72%; height: 10px; border-radius: var(--r-pill); }
 
 /* ---------- 分配方案 ---------- */
+/* 方案、技能、不確定要給誰：一張卡只用三種字級（小標 12、內文 14、標題 17） */
+.cc-plan, .cc-skill, .cc-unsure { --fs-caption: var(--fs-name); --fs-body: var(--fs-name); }
 .cc-plan { position: relative; display: flex; flex-direction: column; gap: var(--s5); padding: var(--s5); border-radius: var(--r-2xl); }
 .cc-plan-head { display: flex; flex-direction: column; gap: var(--s2); }
 .cc-plan-route { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
 
-/* 路線：從調度員出發，一站一顆圓（模組自己的顏色），下面寫名字；要你同意的那一站多一圈黃框和「你」 */
-.cc-plan-route .cc-route { --st: 40px; justify-content: center; padding: var(--s2) 0 calc(var(--fs-badge) * 1.2 + var(--s3)); }
-.cc-plan-route .cc-route[data-n="4"] { --st: 36px; }
-.cc-plan-route .cc-route[data-n="5"], .cc-plan-route .cc-route[data-n="6"] { --st: 30px; }
-.cc-route[data-n="5"] .cc-route-from, .cc-route[data-n="5"] .cc-route-from + .station-link,
-.cc-route[data-n="6"] .cc-route-from, .cc-route[data-n="6"] .cc-route-from + .station-link { display: none; }
-.cc-route .station { width: var(--st); height: var(--st); font-size: var(--fs-body); background: var(--tone, var(--surface-3)); color: var(--ink); box-shadow: inset 0 1px 0 var(--glass-edge), 0 8px 16px -8px var(--tone, transparent); }
-.cc-route .station::after, .cc-route-from::after {
-  content: attr(data-name); position: absolute; top: calc(100% + var(--s2)); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: var(--fs-badge); font-weight: 700; line-height: 1.2; color: var(--text-2);
-}
-.cc-route .station.is-gated { box-shadow: 0 0 0 2px var(--surface-0), 0 0 0 4px var(--need); }
-.cc-route .station.is-gated::after { color: var(--need-ink); }
-.cc-route .station.is-gated::before {
-  content: "你"; position: absolute; top: calc(var(--s2) * -1); right: calc(var(--s2) * -1);
-  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--need); color: var(--ink); font-size: var(--fs-badge); font-weight: 800; line-height: 1;
-}
-.cc-route .station.cc-more { background: var(--surface-3); color: var(--text-1); box-shadow: none; font-size: var(--fs-caption); }
-.cc-route-from { position: relative; width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; color: var(--action-ink); background: linear-gradient(135deg, var(--action), var(--action-2)); box-shadow: 0 0 0 4px var(--action-soft); }
-.cc-plan-route .cc-route .station-link { flex: 1; max-width: 64px; }
-.cc-route .station-link::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--action), transparent); animation: flow-x calc(var(--t-hero) * 2.5) linear infinite; }
-.cc-plan-route > p { text-align: center; }
+/* 路線：調度員的頭 → 一條流動的線 → 要出動的 bot（那一排在 bot-face.css 的 .team）。頭和線都對齊 bot 臉的正中央（.team 的臉高 42px） */
+.cc-route { display: flex; align-items: flex-start; }
+.cc-route-chief { display: flex; flex-direction: column; align-items: center; gap: 2px; flex-shrink: 0; width: 44px; padding-top: var(--s1); }
+.cc-route-chief > span { display: grid; place-items: center; height: 42px; }
+.cc-route-chief > b { max-width: 100%; font-weight: 600; line-height: 1.3; color: var(--text-2); }
+.cc-route-line { position: relative; flex: 0 1 20px; min-width: var(--s3); height: 2px; margin-top: calc(var(--s1) + 20px); border-radius: var(--r-pill); background: var(--hairline-strong); overflow: hidden; }
+.cc-route-line::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--action), transparent); animation: flow-x calc(var(--t-hero) * 2.5) linear infinite; }
+.cc-route > .team { flex: 1; row-gap: var(--s5); }      /* 站很多要換行時，上下兩排的框不要黏在一起 */
+.cc-route + p { margin-bottom: calc(var(--s2) * -1); }
 
-.cc-steps { display: flex; flex-direction: column; }
+/* 每一站：臉在左邊，一條線往下接；可以同時做的框在一起 */
+.cc-steps, .cc-together > ul { display: flex; flex-direction: column; }
 .cc-step { position: relative; display: flex; align-items: flex-start; gap: var(--s4); padding-bottom: var(--s4); }
 .cc-step:last-child { padding-bottom: 0; }
-.cc-step:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 26px; bottom: var(--s1); width: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
-.cc-step-n { width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--surface-3); font-size: var(--fs-micro); font-weight: 800; line-height: 1; color: var(--text-1); }
-.cc-step.is-gated .cc-step-n { background: var(--need); color: var(--ink); }
+.cc-step-who { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); }
+.cc-steps > .cc-step:not(:last-child)::before, .cc-together:not(:last-child)::after { content: ""; position: absolute; left: 14px; width: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
+.cc-steps > .cc-step:not(:last-child)::before { top: 32px; bottom: var(--s1); }
+.cc-together { position: relative; margin: 0 calc(var(--s4) * -1) var(--s4); padding: var(--s3) var(--s4) var(--s4); border-radius: var(--r-lg); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
+.cc-together:last-child { margin-bottom: 0; }
+.cc-together:not(:last-child)::after { left: calc(var(--s4) + 14px); top: 100%; height: var(--s4); }
+.cc-together-tag { display: flex; align-items: center; gap: var(--s1); margin-bottom: var(--s3); font-size: var(--fs-caption); font-weight: 700; line-height: 1.45; color: var(--action-text); }
 .cc-note { display: inline-flex; align-items: center; gap: var(--s1); color: var(--action-text); }
 
 .cc-eta { display: flex; align-items: center; gap: var(--s4); padding: var(--s4); border-radius: var(--r-lg); background: var(--action-soft); }
@@ -198,11 +188,12 @@
 .btn.cc-send { width: var(--tap); padding: 0; flex-shrink: 0; border-radius: 50%; }
 .btn.cc-send .ic { width: 22px; height: 22px; stroke-width: 2.2; }
 
-/* ---------- 調整面板、挑模組面板 ---------- */
+/* ---------- 調整面板、挑誰來做的面板 ---------- */
 .cc-adj-steps { display: flex; flex-direction: column; }
 .cc-adj-step { display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s2) 0; }
 .cc-adj-step + .cc-adj-step { box-shadow: inset 0 1px 0 var(--hairline); }
-.cc-adj-step.is-off .mono { opacity: .4; filter: grayscale(1); }
+.cc-adj-step > .btn { min-width: var(--tap); }
+.cc-adj-step.is-off .bf { opacity: .45; filter: grayscale(1); }
 .cc-adj-step.is-off .t-name { color: var(--text-2); text-decoration: line-through; }
 .cc-adj-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--s3); }
 .cc-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
@@ -226,8 +217,8 @@
 
 .cc-matrix { display: grid; grid-template-columns: 18px minmax(0, 1fr); grid-template-rows: auto 18px; gap: var(--s2); }
 .cc-axis-y, .cc-axis-x { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-micro); font-weight: 800; letter-spacing: .08em; color: var(--text-2); white-space: nowrap; }
-/* 直排：箭頭在最上面（往上＝比較重要），字在中間，線往下延伸 */
-.cc-axis-y { grid-column: 1; grid-row: 1; writing-mode: vertical-rl; justify-self: center; }
+/* 左邊那條：箭頭在最上面（往上＝比較重要），字一個一個往下排，線往下延伸（不用直書，有的字型直書會疊在一起） */
+.cc-axis-y { grid-column: 1; grid-row: 1; flex-direction: column; justify-self: center; line-height: 1.3; text-align: center; letter-spacing: 0; }
 .cc-axis-y .ic { transform: rotate(-90deg); flex-shrink: 0; }
 .cc-axis-x { grid-column: 2; grid-row: 2; }
 .cc-axis-y i, .cc-axis-x i { flex: 1; background: var(--hairline-strong); border-radius: var(--r-pill); }
@@ -326,7 +317,6 @@ button.cc-block { display: flex; align-items: flex-start; gap: var(--s3); width:
 .cc-block.is-need { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--need-soft), inset 3px 0 0 var(--need), var(--shadow-card); }
 .cc-block.is-stuck { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--hot-soft), inset 3px 0 0 var(--hot), var(--shadow-card); }
 .cc-block.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
-.cc-block.is-off .mono { opacity: .45; filter: grayscale(1); }
 .cc-row.in-quiet .cc-block { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .cc-row-bar { width: 100%; height: 6px; margin-top: var(--s1); }
 .cc-hold-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--s2); border-radius: var(--r-xs); font-size: var(--fs-badge); font-weight: 800; line-height: 1; white-space: nowrap; background: var(--surface-3); color: var(--text-2); }
@@ -365,7 +355,7 @@ button.cc-block { display: flex; align-items: flex-start; gap: var(--s3); width:
 .cc-rc.is-off .cc-rc-time { background: var(--surface-2); color: var(--text-2); }
 .cc-rc.is-off .cc-rc-name { color: var(--text-2); }
 
-/* ============================================================ 模組 */
+/* ============================================================ 功能 */
 
 /* 哪一類最忙 */
 .cc-lanes { display: flex; flex-direction: column; padding: var(--s2) 0; overflow: hidden; }
@@ -376,7 +366,7 @@ button.cc-block { display: flex; align-items: flex-start; gap: var(--s3); width:
 .cc-lane-n b { justify-self: end; font-size: var(--fs-body); font-weight: 800; color: var(--text-1); }
 .cc-lane-n .badge { margin-left: var(--s1); }
 
-/* 模組卡：左上代表字、右上開關、下面名字和狀態 */
+/* 功能卡：左上是負責的 bot、右上開關、下面名字和狀態 */
 .cc-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
 .cc-mod { position: relative; border-radius: var(--r-xl); transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
 .cc-mod-main { display: flex; flex-direction: column; gap: var(--s1); width: 100%; height: 100%; padding: var(--s4); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
@@ -391,7 +381,6 @@ button.cc-block { display: flex; align-items: flex-start; gap: var(--s3); width:
 .cc-mod.is-need .cc-mod-st { color: var(--need-ink); }
 .cc-mod.is-stuck .cc-mod-st { color: var(--hot-ink); }
 .cc-mod.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
-.cc-mod.is-off .mono { opacity: .4; filter: grayscale(1); }
 .cc-mod.is-off .t-name { color: var(--text-2); }
 
 /* ============================================================ 技能 */

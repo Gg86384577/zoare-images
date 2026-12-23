@@ -1,5 +1,5 @@
-// 調度台 — 設定：什麼時候可以對外發送（其他時間是安靜時段）、哪些事一定先問我、
-// 示範時間走多快、重設示範資料、回到入口。
+// 調度台 — 設定：幫調度員取名字、什麼時候可以對外發送（其他時間是安靜時段）、哪些事一定先問我、
+// 調度台的顏色、示範時間走多快、重設示範資料、回到入口。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -8,8 +8,12 @@ import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, syncClock } from "../data/console.js";
 import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
-import { ModuleMono, clockText, follow } from "./view.js";
+import { crew, chiefName, chiefNamed } from "../data/crew.js";
+import { clockText, follow } from "./view.js";
 import { sure, paint, largeTitle, clockAt, setText } from "./inbox.js";
+import { ScopeMonos } from "./modules.js";
+import { ChiefFace } from "./botface.js";
+import { ChiefSheet } from "./botsheets.js";
 import { syncBadges } from "./boot.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
@@ -37,11 +41,11 @@ const ALWAYS = [
 const SOFT_ICO = { post: "send", quote: "tag" };
 const SOFT = SOFT_ASKS.map((g) => ({ ...g, ico: SOFT_ICO[g.module] || "check" }));
 
-/** 這個模組現在是「先問你」還是「直接做」，是哪一條技能決定的（跟調度員套用技能用同一套規則） */
+/** 這個功能現在是「先問你」還是「直接做」，是哪一條技能決定的（跟調度員套用技能用同一套規則） */
 const askState = (moduleId) => askStateOf(desk.get().skills, moduleId);
 
 export default function ConsoleSettingsScreen() {
-  let spanEl, stateEl, dayOn, dayNow, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, softHost, clockState, playBtn, segEl, speedNote;
+  let chiefHost, spanEl, stateEl, dayOn, dayNow, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, softHost, clockState, playBtn, segEl, speedNote;
   let lastSpan = null;
 
   const win = () => desk.get().settings.window;
@@ -76,7 +80,17 @@ export default function ConsoleSettingsScreen() {
     }
   }
 
+  /** 幫你派工的那一位：點了可以取名字（名字、長相有變才重畫） */
+  function drawChief() {
+    paint(chiefHost, JSON.stringify(crew.get().chief), () => html`<button class="card cs-chief" type="button" @click=${() => ChiefSheet()}>
+      ${ChiefFace({ size: "sm" })}
+      <span class="col grow"><span class="t-caption t-2">${chiefNamed() ? "幫你派工的是" : "還沒取名字，先叫它"}</span><span class="t-title">${chiefName()}</span></span>
+      <span class="cs-chief-go">${chiefNamed() ? "改名字" : "取名字"}${icon("chev-r", "ic-xs")}</span>
+    </button>`);
+  }
+
   function draw() {
+    drawChief();
     const now = clockNow();
     const [from, to] = win();
     const span = `${pad(from)}–${pad(to)}`;
@@ -97,10 +111,10 @@ export default function ConsoleSettingsScreen() {
     // 現在有幾件對外的事在排、最早幾點送
     const outs = plan().slots.filter((x) => getModule(x.module)?.out).sort((a, b) => a.start - b.start);
     setText(noteEl, outs.length
-      ? `現在排著 ${outs.length} 件要對外送的事，最早 ${clockAt(outs[0].start, now)} 送出。改了時段，調度員會馬上重排。`
+      ? `現在排著 ${outs.length} 件要對外送的事，最早 ${clockAt(outs[0].start, now)} 送出。改了時段，${chiefName()}會馬上重排。`
       : "現在沒有要對外送的事在排。之後有的話，都會照這個時段。");
 
-    paint(softHost, JSON.stringify(SOFT.map((g) => { const st = askState(g.module); return [st.auto, st.skill?.id, st.skill?.name, st.except.map((x) => x.skill.id)]; })), () => html`<ul class="card list">${SOFT.map((g) => {
+    paint(softHost, JSON.stringify(SOFT.map((g) => { const st = askState(g.module); return [st.auto, st.skill?.id, st.skill?.name, st.except.map((x) => [x.label, x.auto])]; })), () => html`<ul class="card list">${SOFT.map((g) => {
       const st = askState(g.module);
       return html`<li class="list-row cs-rule">
         <span class="cs-rule-ico">${icon(g.ico, "ic-sm")}</span>
@@ -121,7 +135,7 @@ export default function ConsoleSettingsScreen() {
   }
 
   async function reset() {
-    const ok = await sure({ title: "重設示範資料？", text: "會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉。", yes: "重設" });
+    const ok = await sure({ title: "重設示範資料？", text: "會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉；取的名字和選的顏色會留著。", yes: "重設" });
     if (!ok) return;
     resetDesk();
     seedDesk();
@@ -151,7 +165,9 @@ export default function ConsoleSettingsScreen() {
         <p class="t-body t-2">什麼時候可以對外發、哪些事一定先問你，都在這裡。</p>
       </header>
 
-      <section class="section fx-rise" style="--i:1" aria-label="對外發送的時段">
+      <div class="section fx-rise" style="--i:1" ref=${(x) => { chiefHost = x; }}></div>
+
+      <section class="section fx-rise" style="--i:2" aria-label="對外發送的時段">
         <div class="card-glass glass glass-float cs-quiet">
           <div class="row g3">
             <span class="cs-ico">${icon("bell", "ic-sm")}</span>
@@ -165,9 +181,9 @@ export default function ConsoleSettingsScreen() {
           </div>
           <div class="cs-scale t-caption t-2 num" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
           <p class="t-caption t-2">其他時間是<b class="t-strong">安靜時段</b>：寄件、發文、群發、到貨通知都不會送出去，會排到下一個可以發的時間。半夜收到訊息會吵到客人，也容易被當成廣告。</p>
-          <div class="row g3">
-            <span class="t-caption t-2">照這個時段的模組</span>
-            <span class="cx-monos" role="img" aria-label=${MODULES.filter((m) => m.out).map((m) => m.name).join("、")}>${MODULES.filter((m) => m.out).map((m) => ModuleMono(m.id, "mono-sm"))}</span>
+          <div class="col g2">
+            <span class="t-caption t-2">照這個時段的功能（到貨通知也照這個時段）</span>
+            ${ScopeMonos(MODULES.filter((m) => m.out).map((m) => m.id))}
           </div>
         </div>
         <div class="card card-pad cs-adjust">
@@ -177,7 +193,7 @@ export default function ConsoleSettingsScreen() {
         </div>
       </section>
 
-      <section class="section fx-rise" style="--i:2" aria-label="這些事一定先問我">
+      <section class="section fx-rise" style="--i:3" aria-label="這些事一定先問我">
         <h2 class="t-heading">這些事一定先問我</h2>
         <p class="t-caption t-2">做了就收不回來的事，不管交代得多清楚、有什麼技能，都會停下來等你點頭。這幾項關不掉。</p>
         <ul class="card list">
@@ -189,19 +205,19 @@ export default function ConsoleSettingsScreen() {
         </ul>
       </section>
 
-      <section class="section fx-rise" style="--i:3" aria-label="預設先問，可以改">
+      <section class="section fx-rise" style="--i:4" aria-label="預設先問，可以改">
         <h2 class="t-heading">預設先問，可以改</h2>
         <p class="t-caption t-2">這些事收得回來。嫌一直問很煩，說一句「以後都直接做」就會記成技能。</p>
         <div ref=${(x) => { softHost = x; }}></div>
       </section>
 
-      <section class="section fx-rise" style="--i:4" aria-label="顏色">
+      <section class="section fx-rise" style="--i:5" aria-label="顏色">
         <h2 class="t-heading">調度台的顏色</h2>
         <p class="t-caption t-2">點了馬上換。每個 bot 的顏色在「bot」那一頁，點一個 bot 就能改。</p>
         <div class="card card-pad">${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), mode: "dark", label: "調度台的顏色", onPick: (id) => setColor("console", id) })}</div>
       </section>
 
-      <section class="section fx-rise" style="--i:5" aria-label="示範">
+      <section class="section fx-rise" style="--i:6" aria-label="示範">
         <h2 class="t-heading">示範</h2>
         <div class="card card-pad cs-demo">
           <div class="row g4">
@@ -219,12 +235,13 @@ export default function ConsoleSettingsScreen() {
         </div>
       </section>
 
-      <section class="section fx-rise" style="--i:6">
+      <section class="section fx-rise" style="--i:7">
         <button class="btn btn-ghost btn-block" type="button" @click=${() => openApp("launcher")}>${icon("logout")}回到入口</button>
       </section>`,
   }));
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;
 
   draw();
+  el.onDestroy = crew.subscribe(() => draw());      // 取好名字，畫面上的稱呼馬上換
   return follow(el, { onClock: tick }, draw);
 }

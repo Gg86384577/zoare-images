@@ -1,5 +1,6 @@
 // 調度台 — 交代：跟調度員說一句話。
-// 它回你一張「分配方案」：派給哪些模組、照什麼順序、多急多重要、預計幾點做完；你按「照這樣做」才開始。
+// 它回你一張「分配方案」：派哪幾個 bot、照什麼順序（框在一起的同時做）、多急多重要、預計幾點做完。
+// 你按「照這樣做」才開始：方案上的 bot 飛到「bot」那一頁，畫面也跟過去，看它們跳出來開工。
 // 說「以後都…」這種話，會自動存成技能（馬上生效，可以復原）。
 // 對話存在這台裝置，換分頁回來還在。打字的時候畫面不會整頁重畫，只改需要改的那一小塊。
 
@@ -12,8 +13,11 @@ import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flyTo, reduced } from "../core/motion.js";
 import { desk, clockNow, tree, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, toggleSkill, removeSkill, restoreSkill } from "../data/console.js";
 import { schedule, matchModules, detectSkill, nextRun, effectHint, effectName } from "../data/dispatch.js";
-import { viewOf, StateChip, LevelBadge, ModuleMono, follow, LEVEL, EFFECTS, getModule } from "./view.js";
-import { TeamStrip } from "./team.js";
+import { stagesOf } from "../data/stages.js";
+import { chiefName, teamCount } from "../data/crew.js";
+import { viewOf, StateChip, LevelBadge, follow, LEVEL, getModule } from "./view.js";
+import { ChiefFace } from "./botface.js";
+import { TeamStrip, FaceOf, AiOf, whoText } from "./team.js";
 import { Seg, EffectBadge, ScopeMonos, dayTime, openSkillEditor, pickModule } from "./modules.js";
 
 /* ------------------------------------------------------------------ 對話的記憶 */
@@ -35,13 +39,13 @@ const EXAMPLES = [
   { text: "客人在催了，馬上查訂單到哪了然後回覆客人", note: "急件，排最前面", icon: "bolt", tone: "hot" },
   { text: "以後新品都先給我看過再發", note: "聽到「以後都」，自動存成技能", icon: "sparkle", tone: "action" },
   { text: "每天早上 9 點給我昨天的報表", note: "固定會做的事，放進排程", icon: "refresh", tone: "pre" },
-  { text: "把這週新品寫文案、做宣傳圖，發到 FB 和 IG", note: "一句話，三個模組接力", icon: "layers", tone: "ok" },
+  { text: "把這週新品寫文案、做宣傳圖，發到 FB 和 IG", note: "文案和圖同時做，都好了才發", icon: "layers", tone: "ok" },
   { text: "跟廠商叫貨：湊單滿了的那一組", note: "要花錢的，下單前一定先問你", icon: "shield", tone: "need" },
   { text: "明天早上 10 點把結單倒數圖發到 IG", note: "指定時間，到時候才發", icon: "calendar", tone: "mute" },
 ];
 const SHORT_TIPS = ["查一下今天的訂單", "把新品發到 IG", "以後群發都先問我"];
 
-/** 這句話聽不聽得懂：太短、只有符號、同一個字一直重複、或沒有中文又沒提到任何模組 → 聽不懂 */
+/** 這句話聽不聽得懂：太短、只有符號、同一個字一直重複、或沒有中文又沒提到任何功能 → 聽不懂 */
 function makesSense(text) {
   const core = text.replace(/[\s\p{P}\p{S}\d]/gu, "");
   if (core.length < 2 || /^(.)\1+$/u.test(core)) return false;
@@ -59,13 +63,19 @@ function respond(text) {
   return out;
 }
 
-/** 草稿還沒開始排，先假裝它已經排進去，算出「照現在的狀況幾點做完、會不會卡住」 */
-function previewOf(task) {
+/** 草稿還沒開始排，先假裝它已經排進去，算出「照現在的狀況幾點做完」 */
+function etaOf(task) {
   const s = desk.get();
-  const p = schedule(s.tasks.map((t) => (t.id === task.id ? { ...t, state: "queued" } : t)), { now: clockNow(), windows: { out: s.settings.window }, modulesOn: s.modulesOn });
-  return { eta: p.eta[task.id], warn: p.warnings.find((w) => w.taskId === task.id) };
+  return schedule(s.tasks.map((t) => (t.id === task.id ? { ...t, state: "queued" } : t)), { now: clockNow(), windows: { out: s.settings.window }, modulesOn: s.modulesOn }).eta[task.id];
 }
-const minutesOf = (task) => task.steps.reduce((n, s) => n + (s.minutes || 0), 0);
+/** 從頭到尾要多久（分鐘）：同一段的一起做，只算最久的那一站；一段做完才換下一段 */
+const spanOf = (task) => stagesOf(task.steps).reduce((n, stage) => n + Math.max(...stage.map((i) => task.steps[i].minutes || 0)), 0);
+/** 派了幾個 bot、怎麼配合：「3 個 bot 接力」「2 個 bot 同時做」「1 個 bot 就能做」 */
+function paceOf(task) {
+  const n = teamCount(task).total;
+  if (n < 2) return task.steps.length > 1 ? "1 個 bot 從頭做到完" : "1 個 bot 就能做";
+  return `${n} 個 bot ${stagesOf(task.steps).length === 1 ? "同時做" : "接力"}`;
+}
 
 /* 「調整 → 指定時間」：把時間加在原本那句話前面，請調度員重新分配一次。
    原本那句話裡的時間（今天、明天、八點前…）先拿掉，才不會兩個時間打架。 */
@@ -111,7 +121,9 @@ export default function GiveScreen({ params }) {
     list.append(...all.map((m) => nodeOf(m, false)));
     mount(host, list);
   }
-  const ChatList = (at) => html`<div class="cc-chat" role="log" aria-label="你和調度員的對話"><p class="cc-stamp t-micro">${dayTime(at)}</p></div>`;
+  function ChatList(at) {       // 用 function：上面的 draw() 一開頁就會用到（回到聊到一半的對話時）
+    return html`<div class="cc-chat" role="log" aria-label=${`你和${chiefName()}的對話`}><p class="cc-stamp t-micro">${dayTime(at)}</p></div>`;
+  }
 
   function nodeOf(m, fresh) {
     const n = m.kind === "me" ? html`<p class="bubble bubble-me ${fresh ? "fx-rise" : ""}">${m.text}</p>`
@@ -197,9 +209,9 @@ export default function GiveScreen({ params }) {
   function Welcome() {
     return html`<div class="cc-welcome">
       <header class="section cc-hero fx-stagger">
-        <span class="cc-orb is-floating">${icon("sparkle", "ic-lg")}</span>
-        <h2 class="t-display">說一句話，<br>交給<span class="t-grad">調度員</span></h2>
-        <p class="t-body t-2">它會挑模組、排順序、分輕重緩急，先給你看方案，你點頭才開始。</p>
+        ${ChiefFace({ size: "lg" })}
+        <h2 class="t-display">說一句話，<br>交給<span class="t-grad">${chiefName()}</span></h2>
+        <p class="t-body t-2">它會挑 bot、排順序、分輕重緩急，先給你看方案，你點頭才開始。</p>
         <p class="row g2 t-caption t-2"><i class="dot dot-run is-live"></i><span data-disp>${tree().dispatcher}</span></p>
       </header>
       <div class="section fx-rise" style="--i:4">
@@ -220,27 +232,37 @@ export default function GiveScreen({ params }) {
 
   /* ---------- 調度員的回應：分配方案 ---------- */
 
-  /** 路線：從調度員出發，每一站坐著要做的 bot；同時做的框在一起，要你同意的那一站多一個「你」 */
+  /** 路線：調度員站最前面，一條線接到要出動的 bot；同時做的框在一起，要你同意的那一站多一個「你」 */
   function Route(v, fresh) {
-    const strip = TeamStrip(v, { size: "sm", ready: true, name: "bot", max: 6, cls: "cc-route" });
-    if (fresh) strip.querySelectorAll(".team-mem").forEach((m, i) => { m.classList.add("fx-pop"); m.style.setProperty("--i", String(i * 3 + 4)); });
-    return strip;
+    const n = html`<div class="cc-route">
+      <span class="cc-route-chief" aria-hidden="true"><span>${ChiefFace({ size: "xs" })}</span><b class="t-micro clamp-1">${chiefName()}</b></span>
+      <i class="cc-route-line" aria-hidden="true"></i>
+      ${TeamStrip(v, { size: "sm", ready: true, name: "bot", max: 6 })}
+    </div>`;
+    if (fresh) n.querySelectorAll(".team-mem").forEach((x, i) => { x.classList.add("fx-pop"); x.style.setProperty("--i", String(i * 3 + 4)); });
+    return n;
   }
 
-  function StepRow(s, i, on) {
-    const mod = getModule(s.module);
-    const tail = [mod?.name, dur(s.minutes || mod?.minutes || 10)];
-    if (s.notBefore && s.notBefore > clockNow()) tail.push(`${dayTime(s.notBefore)} 才做`);
+  /** 一站：誰做（臉、名字、哪一家 AI）、做什麼、要多久、會不會先問你 */
+  function StepRow(s, on) {
+    const mod = getModule(s.module), off = on[s.module] === false;
     const ask = !s.gate ? "" : s.gate.hard ? `「${s.gate.text}」不能反悔，做之前一定先問你` : s.gate.skill ? "照你的技能，做好先給你看" : `「${s.gate.text}」之前會先問你`;
-    return html`<li class="cc-step ${s.gate ? "is-gated" : ""}">
-      <span class="cc-step-n num">${i + 1}</span>
+    return html`<li class="cc-step">
+      ${FaceOf(s.module, { state: off ? "off" : "idle", size: "xs" })}
       <span class="col grow">
-        <span class="t-name t-strong">${s.text}${s.gate ? html`<span class="cc-gate">要你同意</span>` : null}${on[s.module] === false ? html`<span class="cc-gate is-off">模組關著</span>` : null}</span>
-        <span class="t-caption t-2">${tail.join("・")}</span>
+        <span class="t-name t-strong">${s.text}${s.gate ? html`<span class="cc-gate">要你同意</span>` : null}${off ? html`<span class="cc-gate is-off">關著</span>` : null}</span>
+        <span class="cc-step-who t-caption t-2"><span>${whoText(s.module)}・${dur(s.minutes || mod?.minutes || 10)}</span>${AiOf(s.module)}</span>
+        ${s.notBefore && s.notBefore > clockNow() ? html`<span class="t-caption t-2">${dayTime(s.notBefore)} 才做</span>` : null}
         ${ask ? html`<span class="t-caption t-need">${ask}</span>` : null}
         ${s.note ? html`<span class="t-caption cc-note">${icon("sparkle", "ic-xs")}${s.note}</span>` : null}
       </span>
     </li>`;
+  }
+  /** 照順序的每一站；可以同時做的框在一起，寫上「同時做」 */
+  function Steps(t, on) {
+    return html`<ol class="cc-steps">${stagesOf(t.steps).map((stage) => (stage.length > 1
+      ? html`<li class="cc-together"><p class="cc-together-tag">${icon("layers", "ic-xs")}同時做</p><ul>${stage.map((i) => StepRow(t.steps[i], on))}</ul></li>`
+      : StepRow(t.steps[stage[0]], on)))}</ol>`;
   }
 
   /** 預計幾點做完（固定排程的寫下一次幾點開始） */
@@ -249,13 +271,15 @@ export default function GiveScreen({ params }) {
     let main, sub, tone = "";
     if (t.recur) {
       main = html`下一次 <b class="num t-action">${dayTime(nextRun(t.recur, now), now)}</b> 開始`;
-      sub = `${t.recur.text}，時間到自動做，每次${dur(minutesOf(t))}`;
+      sub = `${t.recur.text}，時間到自動做，每次${dur(spanOf(t))}`;
     } else {
-      const { eta, warn } = previewOf(t);
+      const eta = etaOf(t);
       const late = !!(eta && t.due && eta > t.due);
-      tone = warn?.kind === "stuck" ? "is-need" : late ? "is-late" : "";
-      main = html`預計 <b class="num ${late ? "t-warn" : "t-action"}">${dayTime(eta || now, now)}</b> 完成`;
-      sub = warn?.kind === "stuck" ? `${warn.text}。按「調整」換一個模組，或先到「模組」打開它`
+      const off = t.steps.find((s) => desk.get().modulesOn[s.module] === false);       // 要用的功能關著：做不完，就不寫幾點完成
+      tone = off ? "is-need" : late ? "is-late" : "";
+      main = off ? `做到「${getModule(off.module).name}」會停住`
+        : html`預計 <b class="num ${late ? "t-warn" : "t-action"}">${dayTime(eta || now, now)}</b> 完成`;
+      sub = off ? "這個功能關著。按「調整」換別的 bot 做，或到「功能與技能」打開"
         : late ? `期限 ${dayTime(t.due, now)}，會晚${dur((eta - t.due) / 60000).replace("約", "")}。按「調整」排前面一點`
         : `期限 ${dayTime(t.due, now)}，來得及`;
     }
@@ -275,7 +299,8 @@ export default function GiveScreen({ params }) {
     const on = desk.get().modulesOn;
     const applied = (t.applied || []).map(getSkill).filter(Boolean);
     const gates = t.steps.filter((s) => s.gate).length;
-    const card = html`<article class="cc-plan card-glass glass glass-float grad-border ${fresh ? "fx-rise" : ""}" data-live data-task=${t.id} aria-label="調度員的分配方案">
+    const tips = [stagesOf(t.steps).some((x) => x.length > 1) && "框起來的可以同時做", gates && `有 ${gates} 站要你同意`].filter(Boolean);
+    const card = html`<article class="cc-plan card-glass glass glass-float grad-border ${fresh ? "fx-rise" : ""}" data-live data-task=${t.id} aria-label=${`${chiefName()}的分配方案`}>
       <span class="cc-glint" aria-hidden="true"></span>
       <header class="cc-plan-head">
         <div class="row g2">
@@ -288,9 +313,10 @@ export default function GiveScreen({ params }) {
       </header>
       <div class="cc-plan-route">
         ${Route(v, fresh)}
-        <p class="t-caption t-2">${t.steps.length > 1 ? `${t.steps.length} 個模組接力` : "一個模組就能做"}，全部約 <b class="num t-strong" data-mins>${minutesOf(t)}</b> 分鐘${gates ? `，有 ${gates} 站要你同意` : ""}</p>
+        <p class="t-name t-strong">${paceOf(t)}，約 <span class="num" data-mins>${spanOf(t)}</span> 分鐘</p>
+        ${tips.length ? html`<p class="t-caption t-2">${tips.join("，")}</p>` : null}
       </div>
-      <ol class="cc-steps">${t.steps.map((s, i) => StepRow(s, i, on))}</ol>
+      ${Steps(t, on)}
       ${EtaBlock(t)}
       ${applied.length ? html`<div class="cc-applied">
         <p class="t-caption t-2">照你存的技能</p>
@@ -309,18 +335,18 @@ export default function GiveScreen({ params }) {
     return card;
   }
 
-  /** 聽得懂字、但沒提到任何模組：不硬排方案，問你要交給誰 */
+  /** 聽得懂字、但聽不出是哪一種事：不硬排方案，問你要交給誰 */
   function Unsure(m, t, fresh) {
-    const card = html`<article class="cc-unsure card-glass glass ${fresh ? "fx-rise" : ""}" aria-label="調度員不確定要交給誰">
+    const card = html`<article class="cc-unsure card-glass glass ${fresh ? "fx-rise" : ""}" aria-label=${`${chiefName()}不確定要交給誰`}>
       <header class="row g4 top">
         <span class="cc-ex-ico is-need" data-fly>${icon("help", "ic-sm")}</span>
         <span class="col grow g1">
-          <h3 class="t-name t-strong">這句我沒聽出要交給哪個模組</h3>
-          <p class="t-caption t-2">「${t.title}」可以${t.recur ? `放進固定排程（${t.recur.text}）` : "先交給「歸檔」記下來"}，或你直接指定一個模組。</p>
+          <h3 class="t-name t-strong">這句我聽不出要交給誰</h3>
+          <p class="t-caption t-2">「${t.title}」可以${t.recur ? `放進固定排程（${t.recur.text}）` : `先請「${whoText(t.steps[0].module)}」記下來`}，或你直接指定一個 bot。</p>
         </span>
       </header>
       <footer class="cc-actions">
-        <button class="btn btn-soft grow" type="button" @click=${() => pickModule({ onPick: (id) => { patchMsg(m.id, { unsure: false }); reassign(t.id, t.steps[0].id, id); redraw(m.id, true); } })}>指定模組</button>
+        <button class="btn btn-soft grow" type="button" @click=${() => pickModule({ onPick: (id) => { patchMsg(m.id, { unsure: false }); reassign(t.id, t.steps[0].id, id); redraw(m.id, true); } })}>指定 bot</button>
         <button class="btn btn-ghost" type="button" @click=${() => onConfirm(m, card)}>先記下來</button>
         <button class="btn btn-plain cc-no" type="button" @click=${() => onDrop(m)}>不用了</button>
       </footer>
@@ -328,11 +354,11 @@ export default function GiveScreen({ params }) {
     return card;
   }
 
-  /** 方案處理完之後縮成一列：已交給調度員／已排進固定排程／沒有做 */
+  /** 方案處理完之後縮成一列：已經交出去／已排進固定排程／沒有做 */
   function Settled(m, t, fresh) {
     const cls = `cc-settled card ${fresh ? "fx-pop" : ""}`;
     if (m.status === "recurring") {
-      return html`<button class="${cls} is-sent" type="button" aria-label=${`已排進固定排程：${m.title}。去排程看`} @click=${() => nav.tab("schedule", { view: "recur" })}>
+      return html`<button class="${cls} is-sent" type="button" @click=${() => nav.tab("schedule", { view: "recur" })}>
         <span class="cc-glint" aria-hidden="true"></span>
         <span class="cc-settled-ico">${icon("refresh", "ic-sm")}</span>
         <span class="col grow g1"><span class="t-name t-strong">已排進固定排程</span><span class="t-caption t-2 clamp-1">${m.cron}・${m.title}</span></span>
@@ -341,10 +367,10 @@ export default function GiveScreen({ params }) {
     }
     if (m.status === "sent" && t && t.state !== "cancelled") {
       const v = viewOf(t);
-      return html`<button class="${cls} is-sent" type="button" aria-label=${`已交給調度員：${m.title}。去樹狀圖看`} @click=${() => nav.tab("tree")}>
+      return html`<button class="${cls} is-sent" type="button" @click=${() => nav.tab("tree")}>
         <span class="cc-glint" aria-hidden="true"></span>
         <span class="cc-settled-ico">${icon("check", "ic-sm")}</span>
-        <span class="col grow g1"><span class="t-name t-strong">已交給調度員</span><span class="t-caption t-2 clamp-1">${m.title}</span>
+        <span class="col grow g1"><span class="t-name t-strong">已交給${chiefName()}</span><span class="t-caption t-2 clamp-1">${m.title}</span>
           <span class="row g3">${StateChip(v.state)}<span class="t-caption t-2 clamp-1">${v.etaText}</span></span></span>
         <span class="cc-settled-go">樹狀圖${icon("chev-r", "ic-xs")}</span>
       </button>`;
@@ -357,34 +383,26 @@ export default function GiveScreen({ params }) {
     </div>`;
   }
 
-  /** 讓一站的代表字從路線上飛到下面的分頁（飛的是模組的字章，飛完就不見） */
-  function flyStep(dot, moduleId, tabEl) {
-    if (!dot.isConnected) return;
-    const src = moduleId ? ModuleMono(moduleId) : dot;
-    if (moduleId) { Object.assign(src.style, { position: "absolute", inset: "0", width: "auto", height: "auto" }); dot.append(src); }
-    flyTo(src, tabEl);
-    if (moduleId) src.remove();
-  }
-
-  /** 照這樣做：每一站「飛」進樹狀圖（固定排程飛進排程），卡片縮成一列 */
+  /** 照這樣做：方案上的 bot 一個一個飛到「bot」分頁（固定排程飛到「排程」），卡片縮成一列；一次性的事接著帶你過去看它們開工 */
   function onConfirm(m, card) {
     const t = getTask(m.taskId);
     if (!t || t.state !== "draft") return;
-    const modOf = Object.fromEntries(t.steps.map((s) => [s.id, s.module]));
-    const dots = [...card.querySelectorAll("[data-fly], .cc-route .team-mem[data-step] .bf")].slice(0, 5);
+    const dots = [...card.querySelectorAll("[data-fly], .cc-route .team-mem[data-step] .bf")].slice(0, 5);      // data-fly：聽不出要給誰的那張卡，飛的是它的圖示
     hold.add(m.id);
     const r = confirmPlan(m.taskId);
     if (!r) { hold.delete(m.id); return; }
     patchMsg(m.id, r.recurring ? { status: "recurring", cron: r.recurring.cron, title: r.recurring.title } : { status: "sent" });
     for (const b of card.querySelectorAll("button")) b.disabled = true;
-    const tabEl = nav.tabEl(r.recurring ? "schedule" : "tree");
-    dots.forEach((d, i) => later(() => flyStep(d, modOf[d.dataset.step], tabEl), i * 90));
+    const tabEl = nav.tabEl(r.recurring ? "schedule" : "bots");
+    dots.forEach((d, i) => later(() => { if (d.isConnected) flyTo(d, tabEl); }, i * 90));
     later(() => bump(tabEl), dots.length * 90 + 520);
     later(() => {
       hold.delete(m.id);
       const row = redraw(m.id, true);
       if (row) glint(row.querySelector(".cc-glint"));
     }, dots.length * 90 + 140);
+    // 最後一個飛到了才換頁。這中間你自己去了別頁、或在打下一句，就不拉你走
+    if (!r.recurring) later(() => { if (nav.route === "give" && !thinking && !input.value.trim()) nav.tab("bots", { launch: m.taskId }); }, reduced() ? 200 : dots.length * 90 + 640);
   }
 
   function onDrop(m) {
@@ -393,7 +411,7 @@ export default function GiveScreen({ params }) {
     redraw(m.id, true);
   }
 
-  /* ---------- 調整這個方案：輕重緩急、什麼時候做、這次用哪些模組 ---------- */
+  /* ---------- 調整這個方案：輕重緩急、什麼時候做、這次派誰 ---------- */
 
   function openAdjust(m) {
     const t = getTask(m.taskId);
@@ -420,17 +438,17 @@ export default function GiveScreen({ params }) {
       </div>` : null}
       ${st.time
         ? Seg(["時間到才做", "這之前做完"], st.time.mode === "by" ? 1 : 0, (i) => { st.time.mode = i ? "by" : "start"; }, "這個時間是開始還是期限")
-        : html`<p class="field-hint">不指定：調度員照輕重緩急自己排。</p>`}`);
+        : html`<p class="field-hint">不指定：${chiefName()}照輕重緩急自己排。</p>`}`);
 
     const drawSteps = () => mount(stepsEl, t.steps.map((s) => {
       const mod = getModule(st.swap[s.id] || s.module);
       return html`<div class="cc-adj-step ${st.off.has(s.id) ? "is-off" : ""}">
-        ${ModuleMono(mod.id)}
-        <span class="col grow"><span class="t-name t-strong">${mod.name}</span><span class="t-caption t-2 clamp-1">${st.swap[s.id] ? mod.does : s.text}・${dur(mod.minutes)}</span></span>
-        <button class="btn btn-plain" type="button" aria-label=${`把${mod.name}換成別的模組`} @click=${() => pickModule({ title: `「${mod.name}」換成哪個模組`, taken: t.steps.map((x) => st.swap[x.id] || x.module), onPick: (id) => { st.swap[s.id] = id; drawSteps(); } })}>換</button>
-        <label class="switch"><input type="checkbox" checked=${!st.off.has(s.id)} aria-label=${`這次要用${mod.name}`} @change=${(e) => {
+        ${FaceOf(mod.id, { state: "idle" })}
+        <span class="col grow"><span class="t-name t-strong clamp-1">${whoText(mod.id)}</span><span class="t-caption t-2 clamp-1">${st.swap[s.id] ? mod.does : s.text}・${dur(mod.minutes)}</span></span>
+        <button class="btn btn-plain" type="button" aria-label=${`把「${whoText(mod.id)}」換成別的 bot`} @click=${() => pickModule({ title: `「${whoText(mod.id)}」換成誰`, taken: t.steps.map((x) => st.swap[x.id] || x.module), onPick: (id) => { st.swap[s.id] = id; drawSteps(); } })}>換</button>
+        <label class="switch"><input type="checkbox" checked=${!st.off.has(s.id)} aria-label=${`這次要派「${whoText(mod.id)}」`} @change=${(e) => {
           const box = e.currentTarget;
-          if (!box.checked && st.off.size >= t.steps.length - 1) { box.checked = true; shake(box.parentElement); toast("至少要留一個模組", { icon: "info" }); return; }
+          if (!box.checked && st.off.size >= t.steps.length - 1) { box.checked = true; shake(box.parentElement); toast("至少要留一站", { icon: "info" }); return; }
           box.checked ? st.off.delete(s.id) : st.off.add(s.id);
           box.closest(".cc-adj-step").classList.toggle("is-off", !box.checked);
         }}><i></i></label>
@@ -452,8 +470,8 @@ export default function GiveScreen({ params }) {
         ${t.recur ? html`<p class="notice">${icon("refresh")}<span>這是固定排程（${t.recur.text}）。想改時間，重新說一次就好，例如「每天早上 8 點…」。</span></p>` : html`
           <div class="field"><p class="field-label">輕重緩急</p><div class="choices choices-2" ref=${(x) => { levelEl = x; }}></div></div>
           <div class="field"><p class="field-label">什麼時候做</p><div class="col g3" ref=${(x) => { timeEl = x; }}></div></div>`}
-        <div class="field"><p class="field-label">這次用哪些模組</p><div class="cc-adj-steps" ref=${(x) => { stepsEl = x; }}></div>
-          <p class="field-hint">關掉＝這次跳過那一站；「換」＝這一站改給別的模組做。</p></div>`,
+        <div class="field"><p class="field-label">這次派誰</p><div class="cc-adj-steps" ref=${(x) => { stepsEl = x; }}></div>
+          <p class="field-hint">關掉＝這次跳過那一站；「換」＝這一站改給別的 bot 做。</p></div>`,
       foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>取消</button><button class="btn btn-dark" type="button" @click=${apply}>套用</button>`,
     });
     if (!t.recur) { drawLevel(); drawTime(); }
@@ -496,7 +514,7 @@ export default function GiveScreen({ params }) {
     return html`<article class="cc-skill card-glass glass ${fresh ? "fx-rise is-fresh" : ""} ${k.on === false ? "is-off" : ""}" aria-label=${`技能：${k.name}`}>
       <span class="cc-glint" aria-hidden="true"></span>
       <header class="row g4">
-        <span class="cc-orb cc-orb-sm cc-spark">${icon("sparkle", "ic-sm")}<i></i><i></i><i></i></span>
+        <span class="cc-orb cc-spark">${icon("sparkle", "ic-sm")}<i></i><i></i><i></i></span>
         <span class="col grow">
           <span class="cc-kicker is-ok">${icon("check", "ic-xs")}${m.again ? "這條之前就存過了" : "已存成技能"}</span>
           <h3 class="t-title clamp-2">${k.name}</h3>
@@ -513,19 +531,19 @@ export default function GiveScreen({ params }) {
         <button class="btn btn-ghost" type="button" @click=${() => openSkillEditor(k.id)}>${icon("edit")}編輯</button>
         ${m.again ? null : html`<button class="btn btn-plain" type="button" @click=${() => { patchMsg(m.id, { undone: true, snap: k }); removeSkill(k.id); redraw(m.id, true); toast("復原了，沒有存這條技能", { icon: "undo" }); }}>${icon("undo")}復原</button>`}
         <span class="grow"></span>
-        <button class="btn btn-plain" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>全部技能</button>
+        <button class="btn btn-plain" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能</button>
       </footer>
     </article>`;
   }
 
   /* ---------- 送出一句話 ---------- */
 
-  /** 調度員「想一下」的樣子：三個字在換、路線的雛形在閃 */
+  /** 調度員「想一下」的樣子：三句話在換、路線的雛形在閃 */
   function Thinking() {
-    const PHASES = ["調度員在聽…", "在挑適合的模組…", "在排時間…"];
+    const PHASES = [`${chiefName()}在聽…`, "在挑適合的 bot…", "在排時間…"];
     let i = 0, label;
     const n = html`<div class="cc-think bubble bubble-bot fx-rise" role="status">
-      <span class="row g3"><span class="cc-orb cc-orb-xs">${icon("sparkle", "ic-xs")}</span><span class="t-name t-strong" ref=${(x) => { label = x; }}>${PHASES[0]}</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></span>
+      <span class="row g3">${ChiefFace({ size: "xs", state: "work" })}<span class="t-name t-strong" ref=${(x) => { label = x; }}>${PHASES[0]}</span><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></span>
       <span class="cc-think-route" aria-hidden="true"><i class="skeleton"></i><b></b><i class="skeleton"></i><b></b><i class="skeleton"></i></span>
       <span class="skeleton cc-think-line" aria-hidden="true"></span>
     </div>`;
@@ -585,7 +603,7 @@ export default function GiveScreen({ params }) {
     composer = html`<div class="cc-composer glass glass-float">
       <button class="icon-btn is-plain" type="button" aria-label="用說的（安裝版才有）" @click=${() => toast("語音輸入在安裝版才有，現在先用打字的", { icon: "mic" })}>${icon("mic")}</button>
       <label class="sr-only" for="cc-say">交代一件事</label>
-      <textarea id="cc-say" class="cc-say" rows="1" maxlength="300" enterkeyhint="send" placeholder="交代一件事，或說「以後都…」" ref=${(x) => { input = x; }}
+      <textarea id="cc-say" class="cc-say" rows="1" maxlength="300" enterkeyhint="send" placeholder=${matchMedia("(max-width: 379px)").matches ? "交代一件事…" : "交代一件事，或說「以後都…」"} ref=${(x) => { input = x; }}
         @input=${() => { typed = input.value; grow(); updateSend(); }}
         @keydown=${(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } }}></textarea>
       <button class="btn btn-primary cc-send" type="button" aria-label="送出" ref=${(x) => { sendBtn = x; }} @click=${() => send()}>${icon("send")}</button>
@@ -605,7 +623,7 @@ export default function GiveScreen({ params }) {
   }
 
   async function clearChat() {
-    const ok = await confirmSheet({ title: "清空這段對話？", text: "已經交給調度員的事、存好的技能都還在，只是把這裡的對話清掉。", yes: "清空", no: "先留著" });
+    const ok = await confirmSheet({ title: "清空這段對話？", text: `已經交給${chiefName()}的事、存好的技能都還在，只是把這裡的對話清掉。`, yes: "清空", no: "先留著" });
     if (!ok) return;
     const live = msgs().find((m) => m.kind === "plan" && m.status === "draft" && getTask(m.taskId)?.state === "draft");
     if (live) discard(live.taskId);
