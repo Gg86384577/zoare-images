@@ -84,7 +84,8 @@ test("示範資料：每一步都有單；每一件要做的事都點得到地�
   const text = JSON.stringify(D());
   assert.doesNotMatch(text, /Kamio|Nakajima|K-company|中島|株式会社/);
   assert.doesNotMatch(text, SIMPLIFIED);
-  assert.ok(D().pools.list.every((p) => /^湊單組 \w\d$/.test(p.m)));
+  const small = D().pools.list.filter((p) => p.sg), clr = D().pools.list.filter(O.isDirect);
+  assert.ok(D().pools.list.every((p) => /^湊單組 \w\d$/.test(p.m) || small.includes(p) || clr.includes(p)));
   assert.ok(D().orders.every((o) => /^0912-000-\d{3}$/.test(o.form.phone)), "電話是編的");
 
   const routes = new Set([...readFileSync(ROOT + "js/main-desk.js", "utf8").matchAll(/^ {4}(\w+): \(\) => import/gm)].map((m) => m[1]));
@@ -96,6 +97,26 @@ test("示範資料：每一步都有單；每一件要做的事都點得到地�
   assert.equal(O.todoCount(D()), O.todoOf(D()).reduce((a, x) => a + x.n, 0));
   assert.deepEqual(O.todoOf(null), []);
   assert.deepEqual(O.waitOf(null), []);
+});
+
+test("叫貨：少量的自己一組、另一個貨源；跳樓大拍賣算在「要調貨」，不會在「湊滿了」又講一次", async () => {
+  await fresh();
+  const P = D().pools.list, small = P.find((p) => p.sg), clr = P.find(O.isDirect), box = P.find((p) => !p.sg && !O.isDirect(p));
+  assert.match(small.m, /^少量・/);
+  assert.doesNotMatch(O.poolName(small.m), /少量/);
+  assert.ok(small.need < box.need && small.from !== box.from && small.tip);
+  assert.doesNotMatch(O.poolSheet(small), /少量/, "傳給廠商的清單不用寫");
+  assert.equal(clr.ready, true);
+  assert.equal(O.todoOf(D()).find((x) => x.id === "po").n, P.filter((p) => p.ready).length - 1);
+  assert.equal(O.waitOf(D()).find((x) => x.id === "pool").unit, "組");
+  assert.equal((await O.act(CMD.invite(small.m))).ok, false, "單一款的組不發全體邀請");
+
+  const o = order(clr.orders[0].id);
+  assert.equal(at(o.id), "direct");
+  await did(O.act(CMD.ordered(clr.m)));
+  assert.equal(at(o.id), "coming", "已經跟廠商調了，就不再說要調貨");
+  await did(O.act(CMD.arrived(D().pools.batches[0].id)));
+  assert.equal(at(o.id), "ship");
 });
 
 test("金額兜得起來：今天、本月、14 天的長條", async () => {

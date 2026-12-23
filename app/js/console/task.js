@@ -288,7 +288,7 @@ export default function TaskScreen({ params }) {
         </div>
       </div>
       <div class="tk-gone" hidden ref=${(x) => { gone = x; }}>
-        <p class="t-display">找不到<br>這件事</p><p class="t-body">它可能已經取消，或是示範資料重設過了。</p>
+        <p class="t-display">找不到<br>這件事</p><p class="t-body">它可能已經取消，或是清空過了。</p>
         <button class="btn btn-primary" type="button" @click=${() => nav.pop()}>回上一頁</button>
       </div>`,
   });

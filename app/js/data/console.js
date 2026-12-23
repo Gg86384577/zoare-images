@@ -428,12 +428,12 @@ export function tick(ms) {
 }
 
 let timer = null;
-/** 開始自動走（只在瀏覽器裡用）：每秒走 settings.speed 秒的示範時間 */
-export function startClock() {
+/** 開始自動走（只在瀏覽器裡用）：每秒走 settings.speed 秒的示範時間。real＝跟著真的時間走（正式版） */
+export function startClock({ real = false } = {}) {
   if (timer || typeof setInterval === "undefined") return;
   timer = setInterval(() => {
     if (typeof document !== "undefined" && document.hidden) return;
-    if (S().playing) tick((S().settings.speed || 30) * 1000);
+    if (real) syncClock(); else if (S().playing) tick((S().settings.speed || 30) * 1000);
   }, 1000);
 }
 export function stopClock() { if (timer) { clearInterval(timer); timer = null; } }
@@ -513,6 +513,13 @@ export function seedDesk(now = Date.now()) {
   ];
   const first = { ...S(), tasks, skills, recurring, feed, modulesOn, clock: now, seeded: true, rev: 1 };
   desk.set(retime(advance(first, now)));       // 能開始的先開始（例如排隊中的對帳）
+  return true;
+}
+
+/** 正式版第一次打開：從空的開始，不放示範的事。你交代的、學到的都是自己的 */
+export function openDesk(now = Date.now()) {
+  if (S().seeded) return false;
+  desk.set({ ...S(), tasks: [], skills: [], recurring: [], feed: [], clock: now, playing: true, seeded: true, rev: 1 });
   return true;
 }
 

@@ -1,6 +1,9 @@
 // 調度台 — 打開時要做的事：準備示範資料、把時間對上、開始自動往前走、分頁列的「等你」數字跟著變、做完的事記進每月用量
+// 正式版（LIVE）：後台是真的訂單，但 bot 還沒接上。所以不放示範的事、時間照真的走、模擬做完的也不算進用量，
+// 免得假的跟真的混在一起；畫面上用 SimNote() 講清楚。
 import { nav } from "../core/app.js";
-import { desk, seedDesk, syncClock, startClock, inbox } from "../data/console.js";
+import { LIVE } from "../config.js";
+import { desk, seedDesk, openDesk, syncClock, startClock, inbox } from "../data/console.js";
 import { collect, seedUsage } from "../data/usage.js";
 import { office, todoCount, wake } from "../data/office.js";
 
@@ -18,7 +21,7 @@ export function syncBadges() {
 function changed(s) {
   if (s.rev === lastRev) return;
   lastRev = s.rev;
-  collect();
+  if (!LIVE) collect();
   syncBadges();
 }
 
@@ -34,12 +37,11 @@ function catchUp(now = Date.now()) {
 }
 
 export default async function boot() {
-  const fresh = seedDesk();
-  collect({ fresh });
+  if (LIVE) openDesk(); else collect({ fresh: seedDesk() });
   if (!wired) { wired = true; desk.subscribe(changed); office.subscribe(syncBadges); }
   catchUp();
-  seedUsage();
-  startClock();
+  if (!LIVE) seedUsage();
+  startClock({ real: !!LIVE });
   syncBadges();
   wake();                                                  // 訂單在背後先拿，不用等它
 }

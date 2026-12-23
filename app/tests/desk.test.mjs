@@ -239,6 +239,24 @@ test("只有時間在走的時候，內容版本（rev）不變；有事情發�
   assert.ok(K.desk.get().rev > r1);
 });
 
+test("正式版第一次打開是空的：沒有示範的事，交代了就照樣派工；再打開不會清掉", () => {
+  K.resetDesk();
+  assert.equal(K.openDesk(NOW), true);
+  const s = K.desk.get();
+  assert.deepEqual([s.tasks.length, s.skills.length, s.recurring.length, s.feed.length, s.clock], [0, 0, 0, 0, NOW]);
+  assert.equal(K.inbox().length, 0);
+  const { task } = K.give("把這週新品的宣傳圖發到 FB 和 IG");
+  K.confirmPlan(task.id);
+  assert.equal(K.openDesk(NOW + 60e3), false);
+  assert.equal(K.desk.get().tasks.length, 1);
+  assert.notEqual(K.getTask(task.id).state, "draft");
+  // 時間照真的走：過了四個小時，前面兩站做完，發文那一站停下來問你
+  K.syncClock(NOW + 4 * 3600e3);
+  assert.equal(K.desk.get().clock, NOW + 4 * 3600e3);
+  assert.equal(K.inbox().length, 1);
+  K.resetDesk();
+});
+
 test("示範資料：有等你同意的、進行中的、卡住的、完成的，也有固定排程和技能", () => {
   K.resetDesk();
   assert.equal(K.seedDesk(NOW), true);

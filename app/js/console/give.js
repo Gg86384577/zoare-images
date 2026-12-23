@@ -17,7 +17,7 @@ import { schedule, matchModules, detectSkill, nextRun, effectHint, effectName } 
 import { stagesOf } from "../data/stages.js";
 import { chiefName, teamCount } from "../data/crew.js";
 import { contrast } from "../data/palette.js";
-import { viewOf, LevelBadge, follow, TASK_STATE, LEVEL, getModule } from "./view.js";
+import { viewOf, LevelBadge, follow, SimNote, TASK_STATE, LEVEL, getModule } from "./view.js";
 import { StepTree } from "./treeview.js";
 import { ChiefFace } from "./botface.js";
 import { FaceOf, whoText } from "./team.js";
@@ -138,7 +138,7 @@ export default function GiveScreen({ params }) {
     if (!all.length) { list = null; mount(host, Welcome()); return; }
     list = ChatList(all[0].at);
     list.append(...all.map((m) => nodeOf(m, false)));
-    mount(host, [ChatMast(), list]);
+    mount(host, [ChatMast(), SimNote(), list].filter(Boolean));
   }
   /** 聊起來之後最上面的大標：調度員坐在旁邊 */
   function ChatMast() {
@@ -246,6 +246,7 @@ export default function GiveScreen({ params }) {
         </div>
         ${ChiefFace({ size: "xl", cls: "gv-hero-face fx-place" })}
       </header>
+      ${SimNote()}
       <div class="gv-tries">
         <div class="section-head"><h2 class="t-h1">可以這樣說</h2><span class="t-name">點一句，馬上試</span></div>
         <div class="gv-exs fx-stagger">${EXAMPLES.map((x) => Example(x, () => send(x.text)))}</div>

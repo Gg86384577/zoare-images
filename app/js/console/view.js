@@ -5,6 +5,7 @@ import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm, rel } from "../core/format.js";
 import { nav } from "../core/app.js";
+import { LIVE } from "../config.js";
 import { desk, clockNow, getTask, plan } from "../data/console.js";
 import { getModule, taskView, taskState, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, STEP_CLS } from "./treeview.js";
@@ -36,6 +37,11 @@ export function LevelBadge(level) {
   const lv = LEVEL[level] || LEVEL.P4;
   return html`<span class="badge ${lv.badge}">${lv.label}</span>`;
 }
+
+/** 正式版才出現：bot 還沒接上，這裡的事是模擬的，不要讓他以為真的在做（預覽版整個都是示範，不用另外講） */
+export const SimNote = () => (LIVE ? html`<p class="sim-note">${icon("info")}<span><b>bot 還沒接上。</b>只走流程，不會真的發文、下單。</span></p>` : null);
+/** 示範時間的按鈕（暫停、繼續）：正式版的時間就是真的時間，不用 */
+export const isLive = !!LIVE;
 
 /** 示範時間的文字：「14:32」 */
 export const clockText = (now = clockNow()) => hm(now);

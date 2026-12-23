@@ -14,9 +14,10 @@ const ITEMS = [
   { n: "Kamio 測試筆袋", b: "Kamio 文具", code: "K-1", g: 200, v: 180, c0: 120, moq: "6", pack: "6 個起", st: "", pb: { c: "JPY", d: 600 }, img: "https://img.test/k.jpg" },
   { n: "Kamio 測試便條", b: "Kamio 文具", code: "K-2", g: 100, v: 90, c0: 60, moq: "6", pack: "6 個起", st: "", pb: { c: "JPY", d: 300 }, img: "https://img.test/k2.jpg" },
   { n: "測試吊飾", b: "Nakajima 吊飾", code: "N-1", g: 300, v: 270, c0: 210, moq: "4", pack: "4 個起", st: "", pb: { c: "JPY", d: 900 }, img: "https://img.test/n.jpg" },
+  { n: "測試拍賣娃", b: "跳樓大拍賣 日本", code: "C-1", g: 150, v: 150, c0: 90, moq: "1", pack: "1 個起", st: "現貨", clr: 1, stk: 60, pb: { c: "JPY", d: 400 }, img: "https://img.test/c.jpg" },
   { n: "韓系女裝 冬季加絨高腰喇叭牛仔褲（藍）R01", b: "韓系女裝 韓國", code: "ZW-R01-1", g: 1010, v: 890, c0: 600, moq: "1", st: "現貨", org: "kr", hid: 1, img: "" },
 ];
-const K = { pen: pubKey("Kamio 文具|K-1"), memo: pubKey("Kamio 文具|K-2"), charm: pubKey("Nakajima 吊飾|N-1"), jean: pubKey("韓系女裝 韓國|ZW-R01-1") };
+const K = { pen: pubKey("Kamio 文具|K-1"), memo: pubKey("Kamio 文具|K-2"), charm: pubKey("Nakajima 吊飾|N-1"), jean: pubKey("韓系女裝 韓國|ZW-R01-1"), sale: pubKey("跳樓大拍賣 日本|C-1") };
 const PRODUCTS = {
   TT0001: { id: "TT0001", name: "測試公仔", mode: "buy", cur: "JPY", price: 2000, variants: [{ name: "A 款", price: 2000 }], limit: 5 },
   TT0002: { id: "TT0002", name: "測試限購娃", mode: "self", cur: "JPY", price: 1000, variants: [{ name: "小八", price: 1000 }], limit: 5, pack: "官網：https://shop.example\n開賣 12/30 11:00" },
@@ -197,7 +198,38 @@ test("合併、取消、刪除、購物車提醒、會員", async () => {
   sent.length = 0;
   await did(O.act(CMD.cart(TWO)));
   assert.equal(heard(TWO).length, 1);
+  // 一次提醒好幾位：提醒過的、剛放的不算；真的傳出去的只有這幾位
+  assert.deepEqual(O.dueCarts(D()), []);
+  const who = [1, 2, 3].map((i) => "U" + String(i).repeat(32));
+  for (const uid of who) await customer("/shop/cart", { cart: { [K.pen]: 6 } }, uid);
+  for (const uid of who.slice(0, 2)) m.set("ct:" + uid, JSON.stringify({ ...JSON.parse(m.get("ct:" + uid)), at: Date.now() - 5 * 3600e3 }));
+  await O.refresh({ force: true });
+  const due = O.dueCarts(D());
+  assert.deepEqual(due.map((c) => c.uid).sort(), who.slice(0, 2));
+  sent.length = 0;
+  assert.match((await did(O.remindCarts(due))).text, /提醒了 2 位/);
+  assert.deepEqual(sent.map((s) => s.to).sort(), who.slice(0, 2));
+  assert.deepEqual(O.dueCarts(D()), []);
   assert.equal((await O.act(CMD.cart(OWNER))).ok, false, "沒有購物車的：伺服器說沒有，不能當成功");
+});
+
+test("少量叫貨、跳樓大拍賣：跟誰叫分得清楚；調了貨就變成等到貨", async () => {
+  const s = await buy([{ k: K.pen + "|S", q: 6 }]), c = await buy([{ k: K.sale, q: 20 }]);
+  await O.refresh();
+  for (const id of [s, c]) await did(O.act(CMD.paid(id), { id, now: "已付款" }));
+  assert.deepEqual([s, c].map(at), ["pool", "direct"]);
+  const P = D().pools.list, small = P.find((p) => p.sg), clr = P.find(O.isDirect);
+  assert.deepEqual([O.poolName(small.m), small.orders.length, clr.ready], ["Kamio 測試筆袋", 1, true]);
+  assert.ok(small.from && small.tip && clr.from && small.from !== clr.from);
+  assert.ok(!O.todoOf(D()).some((x) => x.id === "po"), "拍賣的算在要調貨，不用再說湊滿了");
+  assert.equal(O.todoOf(D()).find((x) => x.id === "direct").n, 1);
+  assert.equal((await O.act(CMD.invite(small.m))).ok, false);
+  for (const p of [small, clr]) await did(O.act(CMD.ordered(p.m)));
+  assert.deepEqual([s, c].map(at), ["coming", "coming"]);
+  for (const x of D().pools.batches.filter((x) => x.status !== "已到貨")) await did(O.act(CMD.arrived(x.id)));
+  assert.deepEqual([s, c].map(at), ["ship", "ship"]);
+  for (const id of [s, c]) await did(O.act(CMD.ship(id, "全部", { intl: 0 }), { id, now: "已出貨" }));
+  sent.length = 0;
 });
 
 test("一次貼很多張代碼：每一張都寄、都通知；有問題的那張說得出原因", async () => {

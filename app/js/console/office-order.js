@@ -33,7 +33,7 @@ function sayOf(o, stage, d) {
     case "away": return "資源包傳了，等他買的包裹到";
     case "fee": return "到貨了，等客人付運費";
     case "done": return isFee(o) ? "運費收到了" : o.track ? `寄出了，${o.track}` : "寄出了";
-    default: return o.status;
+    default: return o.status === "已退款" ? "錢退給客人了，不算進營業額" : "這張不寄，也不算進營業額";
   }
 }
 
@@ -65,7 +65,7 @@ function Steps(o) {
   return html`<div class="of-steps-m">${o.mst.map((g) => {
     const pct = pctOf(g), code = codeIn(g.s), row = html`<span class="col grow"><b class="t-name">${g.m}</b><span>${{ wait: `付款後開始湊，現在 ${pct}%`, pool: isDirect(g) ? "現貨，付款就調" : pct >= 100 ? "湊滿了，等你叫貨" : `湊單中 ${pct}%`, po: `叫貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, arr: `到貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, sh: `寄出了${dateIn(g.s) && `，${dateIn(g.s)}`}${code && `　${code}`}`, x: "取消了", defer: "這一批不等，下一批再寄" }[g.k] || g.s}</span>
       ${["wait", "pool"].includes(g.k) && !isDirect(g) ? html`<span class="progress"><i style=${`--v:${pct}`}></i></span>` : null}</span>`;
-    return can && g.k !== "sh" && g.k !== "x"
+    return can && (["arr", "po"].includes(g.k) || isDirect(g) && g.k === "pool")      // 還在湊的，貨都還沒叫，不放「先寄」
       ? html`<button class="of-step" type="button" aria-label=${`${g.m}，先寄這一家`} @click=${() => askShip(o, g.m)}>${row}<span class="of-step-go">先寄</span></button>`
       : html`<div class="of-step ${g.k === "sh" ? "is-done" : ""}">${row}${g.k === "sh" ? icon("check") : null}</div>`;
   })}</div>`;
@@ -131,6 +131,7 @@ function moreOf(o, stage) {
   const dg = o.plat === "daigou", gone = stage === "off", out = [];
   if (stage === "buy") out.push(["x", "沒買到", "變成要退款，會通知客人", () => ask({ title: "沒買到？", body: `會變成「要退款」，你再把 ${nt(o.total)} 退給${o.name}。`, line: "會傳 LINE：沒買到，會全額退款", yes: "沒買到", go: () => actDg(o.id, { status: "沒搶到-待退款" }), done: (r) => heard(r, "記好了") })]);
   if (!dg && !gone && stage !== "done") out.push(["plus", "加一樣商品", "打品名或 JAN 碼", () => askAdd(o)]);
+  if (!dg && ["pool", "coming", "hold"].includes(stage)) out.push(["truck", "不等了，整張先寄", "你手上本來就有貨的時候", () => askShip(o, "全部")]);
   if (o.mergeWith?.length > 1) out.push(["layers", `合併他的 ${o.mergeWith.length} 張單`, "變成一張，運費只算一次", () => ask({ title: `合併 ${o.mergeWith.length} 張單？`, body: `${o.name}有 ${o.mergeWith.length} 張還沒叫貨的單，合成最早的那一張。`, line: "會傳 LINE：訂單合併了", yes: "合併", go: () => act(CMD.merge(o.mergeWith)), done: (r) => { if (!orderOf(office.get().data, o.id)) nav.pop(); return r.text; } })]);
   if (!gone && !["done", "ship"].includes(stage)) out.push(["trash", "取消這張單", dg ? "要自己跟客人說" : "會通知客人", () => ask({ title: "取消這張單？", body: `${o.name}的 ${nt(o.total)}。${UNPAID.includes(o.status) ? "" : "他付過錢了，記得退給他。"}`, line: dg ? "不會傳訊息，記得自己跟客人說" : "會傳 LINE：訂單取消了", yes: "取消訂單", no: "留著", go: () => (dg ? actDg(o.id, { status: "已取消" }) : act(CMD.cancel(o.id), { id: o.id, now: "已取消" })), done: (r) => (dg ? "取消了，記得跟客人說" : heard(r, "取消了")) })]);
   if (gone && !dg) out.push(["trash", "刪掉這張單", "刪了就找不回來", () => ask({ title: "刪掉這張單？", body: "整張單會不見，找不回來。不刪也沒關係，它不會算進營業額。", line: false, yes: "刪掉", no: "留著", go: () => act(CMD.remove(o.id)), done: () => { nav.pop(); return "刪掉了"; } })]);

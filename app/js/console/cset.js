@@ -7,7 +7,7 @@ import { Screen, nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { FlipClock } from "../core/print.js";
-import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, syncClock } from "../data/console.js";
+import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, openDesk, syncClock } from "../data/console.js";
 import { isDemo, resetOffice } from "../data/office.js";
 import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
 import { crew, chiefName, chiefNamed } from "../data/crew.js";
@@ -24,7 +24,7 @@ const pad = (h) => `${String(h).padStart(2, "0")}:00`;
 const FROM = [5, 12];      // 「幾點開始可以發」能調的範圍
 const TO = [17, 24];       // 「幾點以後不發」能調的範圍
 
-/** 示範時間的速度：1 秒走幾秒 */
+/** 示範時間的速度：1 秒走幾秒（正式版照真的時間走，這一段不會出現） */
 const SPEEDS = [
   { v: 10, name: "慢", text: "1 秒走 10 秒" },
   { v: 30, name: "正常", text: "1 秒走 30 秒" },
@@ -75,6 +75,7 @@ export default function ConsoleSettingsScreen() {
     dayNow.style.left = `${at * 100}%`;
     dayNow.classList.toggle("is-late", at > 0.7);
     setText(nowText, `現在 ${clockText(now)}`);
+    if (!isDemo) return;                                    // 正式版沒有示範時間
     clock.set(flipParts(now));
     setText(clockSay, clockText(now));
     const { playing } = desk.get();
@@ -131,6 +132,7 @@ export default function ConsoleSettingsScreen() {
       </li>`;
     })}</ul>`);
 
+    if (!isDemo) { tick(); return; }
     const speed = desk.get().settings.speed || 30;
     const i = Math.max(0, SPEEDS.findIndex((s) => s.v === speed));
     segEl.querySelector(".seg-thumb").style.setProperty("--i", String(i));
@@ -139,8 +141,19 @@ export default function ConsoleSettingsScreen() {
     tick();
   }
 
+  /** 正式版：把交代過的事清空，客人的訂單在後台，不會動到 */
+  async function empty() {
+    const ok = await sure({ title: "清空 bot 的事？", text: "你交代過的事、學到的技能、排程、改過的設定都會清掉；取的名字和選的顏色會留著。客人的訂單不會動到。", yes: "清空" });
+    if (!ok) return;
+    resetDesk();
+    openDesk();
+    syncBadges();
+    toast("清空了", { icon: "refresh" });
+    nav.pop();
+  }
+
   async function reset() {
-    const ok = await sure({ title: "重設示範資料？", text: `會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉；取的名字和選的顏色會留著。${isDemo ? "後台的示範訂單也會重來。" : "客人真的訂單不會動到。"}`, yes: "重設" });
+    const ok = await sure({ title: "重設示範資料？", text: `會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉；取的名字和選的顏色會留著。後台的示範訂單也會重來。`, yes: "重設" });
     if (!ok) return;
     resetDesk();
     resetOffice();
@@ -225,7 +238,7 @@ export default function ConsoleSettingsScreen() {
         ${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), label: "調度台的顏色", onPick: (id) => setColor("console", id) })}
       </section>
 
-      <section class="section" aria-label="示範">
+      ${isDemo ? html`<section class="section" aria-label="示範">
         <div class="cs-foot">
           <h2 class="t-h1">示範</h2>
           <div class="cs-demo">
@@ -240,7 +253,13 @@ export default function ConsoleSettingsScreen() {
           <p class="cs-lead t-2">這裡的任務、技能、排程都是示範用的，時間走得比真的快，方便你看事情怎麼一站一站往下走。</p>
         </div>
         <button class="btn btn-ghost btn-block" type="button" @click=${reset}>${icon("refresh")}重設示範資料</button>
-      </section>`,
+      </section>` : html`<section class="section" aria-label="bot">
+        <div class="cs-foot">
+          <h2 class="t-h1">bot 還沒接上</h2>
+          <p class="cs-lead">你交代的事會照流程走給你看，不會真的發文、下單、傳訊息。客人的訂單在「後台」，那邊是真的。</p>
+        </div>
+        <button class="btn btn-ghost btn-block" type="button" @click=${empty}>${icon("refresh")}清空 bot 的事</button>
+      </section>`}`,
   });
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;
 

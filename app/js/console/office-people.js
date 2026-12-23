@@ -6,7 +6,7 @@ import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet } from "../core/sheet.js";
 import { md, nt, num, rel } from "../core/format.js";
-import { office, CMD, TIERS, act, setTier, ms, rowsOf, STAGES } from "../data/office.js";
+import { office, CMD, TIERS, act, setTier, ms, rowsOf, dueCarts, remindCarts, STAGES } from "../data/office.js";
 import { live, FreshBtn, DemoTag, Paper, ask } from "./office-ui.js";
 import { Seg } from "./modules.js";
 import { paint } from "./inbox.js";
@@ -52,6 +52,16 @@ const remind = (c) => ask({
   done: `提醒${c.name}了`,
 });
 
+/** 還沒提醒過的，一次全部提醒 */
+const remindAll = (list) => ask({
+  title: `提醒 ${list.length} 位結帳？`,
+  body: `${list.slice(0, 5).map((c) => c.name).join("、")}${list.length > 5 ? `，還有 ${list.length - 5} 位` : ""}。提醒過的、剛放進購物車不到一小時的，不會再傳。`,
+  line: "會傳 LINE 給這幾位，傳出去收不回來",
+  yes: "提醒他們",
+  go: () => remindCarts(list),
+  done: (r) => r.text,
+});
+
 export default function PeopleScreen({ params: p }) {
   p.q = p.q || "";
   let host, shown = PAGE, input, find;
@@ -72,7 +82,7 @@ export default function PeopleScreen({ params: p }) {
     if (!d) return;
     const carts = p.tab === "carts", list = carts ? [...(d.carts || [])].sort((a, b) => b.total - a.total) : (d.customers || []).filter((c) => c.name.toLowerCase().includes(p.q.trim().toLowerCase()));
     paint(host, JSON.stringify([carts, shown, list, d.orders.length]), () => (list.length
-      ? carts ? html`<section class="of-part"><ul class="of-stack">${list.map(Cart)}</ul></section>`
+      ? carts ? html`<section class="of-part">${dueCarts(d).length > 1 ? html`<button class="btn btn-dark btn-block of-all" type="button" @click=${() => remindAll(dueCarts(office.get().data))}>${icon("bell")}一次提醒 ${dueCarts(d).length} 位</button>` : null}<ul class="of-stack">${list.map(Cart)}</ul></section>`
         : html`<section class="section pg-paper of-people"><div class="list is-plain">${list.slice(0, shown).map((c) => Row(c, d))}</div>
           ${list.length > shown ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => { shown += PAGE; draw(office.get().data); }}>再看 ${Math.min(PAGE, list.length - shown)} 位</button>` : null}</section>`
       : html`<section class="of-part">${Paper(html`<p class="t-heading">${carts ? "沒有還沒結帳的購物車" : p.q ? `找不到「${p.q}」` : "還沒有客人"}</p>`, { cls: "of-blank" })}</section>`));

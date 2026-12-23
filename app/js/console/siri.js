@@ -49,7 +49,7 @@ export default function SiriScreen() {
           ${Way(2, `「嘿 Siri，${NAME}」`, "用 iPhone 的「捷徑」做一個，設定一次就好", at.why ? Badge("", "上線後能用") : Badge("badge-pre", "可以設定"))}
           ${Way(3, "手機放口袋也能講", "Siri 直接幫你記下來，打開再點頭", Badge("", "安裝版才有"))}
         </ol>
-        <p class="sr-p">調度台現在還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>
+        <p class="sr-p">現在 bot 還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>
       </section>
 
       <section class="section pg-sky grain" aria-label="設定步驟">

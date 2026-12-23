@@ -81,6 +81,7 @@
 .of-o-top .pr { flex: none; }
 .of-o .of-pics { padding-top: 6px; }
 .of-o-act { position: absolute; right: 28px; bottom: 18px; background: var(--paper); }
+.of-o.is-quick .t-caption:last-child { display: flex; align-items: center; min-height: 50px; padding: 6px 96px 0 0; }      /* 沒有商品圖的：字旁邊留位置給「收到了」 */
 
 /* ---------- 一張訂單、一家廠商 ---------- */
 .of-one { display: flex; flex-direction: column; gap: 14px; padding: calc(var(--navbar-h) + var(--safe-t) + 24px) 10px 0; }
@@ -109,6 +110,10 @@
 /* ---------- 叫貨、寄貨 ---------- */
 .of-pool { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
 .of-pool:active { transform: translateY(2px); }
+.of-sg { align-items: flex-start; gap: 8px; min-width: 0; }
+.of-tip, .of-from span, .of-top h1 { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }      /* 在標點、空格的地方換行，不要把一個詞拆開 */
+.of-from { display: flex; align-items: flex-start; gap: 8px; }
+.of-from .ic { width: 19px; height: 19px; flex: none; }
 .of-pool-t { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .of-pct { flex: none; font-size: 54px; }
 .of-batch { align-items: center; padding: 12px 0; }
@@ -119,6 +124,7 @@
 .of-bulk .btn { flex: 1; padding: 0 10px; }
 
 /* ---------- 客人 ---------- */
+.of-all { margin-bottom: 14px; }
 .of-people { padding-top: 6px; }
 .section.of-people { padding-top: 4px; }
 .of-people .list-row { min-height: 64px; font-size: var(--fs-caption); }

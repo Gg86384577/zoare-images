@@ -15,7 +15,8 @@ import { chiefName, teamOf, teamText } from "../data/crew.js";
 import { floorOf } from "../data/floor.js";
 import { BotFace, ChiefFace } from "./botface.js";
 import { FaceOf, FACE } from "./team.js";
-import { viewsOf, clockText, when, follow, TASK_STATE, LEVEL } from "./view.js";
+import { office, todoCount } from "../data/office.js";
+import { viewsOf, clockText, when, follow, SimNote, isLive, TASK_STATE, LEVEL } from "./view.js";
 import { UsageStrip, DigestCard } from "./usage.js";
 import { OfficeStrip } from "./office-ui.js";
 import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText, OFF_MS } from "./inbox.js";
@@ -77,7 +78,7 @@ function learnedText(at, now) {
 }
 
 export default function OverviewScreen() {
-  let deck, footEl, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, clockSay, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore, feedDay;
+  let firstEl, deck, footEl, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, clockSay, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore, feedDay;
   const nums = {};
   let settle = 0, lift = 0, raf = 0, wasPlaying = null;
   let live = false;      // 畫面放上去、數字跳完之後才開始「有變就彈一下」
@@ -97,13 +98,14 @@ export default function OverviewScreen() {
     [...dotsEl.children].forEach((d, k) => { d.classList.toggle("is-on", k === i); if (k === i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
   }
 
-  /** 最上面那句話：有事等你就把件數印到最大；沒有就說不用管 */
+  /** 最上面那句話：有事等你就把件數印到最大；bot 沒事但客人的訂單有事，就說後台幾件；都沒有才說不用管 */
   function drawSay(n, running) {
-    paint(sayEl, `${n}/${n ? "" : running > 0}`, () => (n
-      ? html`<b class="fat ov-n ${n > 9 ? "is-2" : ""}">${n}</b><span class="ov-w"><span>件事</span><span>等你處理</span></span>`
-      : running ? html`<span class="ov-w is-calm"><span>都在跑，</span><span>不用管</span></span>` : html`<span class="ov-w is-calm"><span>現在不用</span><span>你出手</span></span>`));
-    if (live && n && sayEl.__n !== n) bump(sayEl.querySelector(".ov-n"));
-    sayEl.__n = n;
+    const s = office.get(), m = n || todoCount(s.data);
+    const [a, b] = n ? ["件事", "等你處理"] : m ? ["件在", "後台等你"] : !s.key ? ["先連上", "你的後台"] : !s.data && !s.err ? ["看一下", "有沒有新單"] : running ? ["都在跑，", "不用管"] : ["現在不用", "你出手"];
+    paint(sayEl, `${m}/${a}`, () => html`${m ? html`<b class="fat ov-n ${m > 99 ? "is-3" : m > 9 ? "is-2" : ""}">${m}</b>` : null}<span class="ov-w ${m ? "" : "is-calm"}"><span>${a}</span><span>${b}</span></span>`);
+    chiefHost.classList.toggle("is-side", m > 9);          // 兩位數的時候字比較寬，臉小一點才不會疊到字
+    if (live && m && sayEl.__n !== m) bump(sayEl.querySelector(".ov-n"));
+    sayEl.__n = m;
   }
 
   function drawNeed(sum = tree().summary) {
@@ -296,8 +298,16 @@ export default function OverviewScreen() {
     }
   }
 
+  /** 正式版第一次打開、還沒交代過任何事：不要一整排「還沒有…」，只留一張「說一句話」 */
+  function drawBare() {
+    const s = desk.get(), bare = isLive && !s.tasks.length && !s.skills.length && !s.recurring.length;
+    firstEl.hidden = !bare;
+    for (const x of el.querySelectorAll("[data-more]")) x.hidden = bare;
+  }
+
   function draw() {
     const sum = tree().summary;
+    drawBare();
     drawHero(sum);
     drawNeed(sum);
     drawTiles(sum);
@@ -323,7 +333,7 @@ export default function OverviewScreen() {
       <button class="icon-btn" type="button" aria-label="設定" @click=${() => nav.push("cset")}>${icon("sliders")}</button>`,
     body: html`
       <header class="ov-hero">
-        <div class="ov-hi"><b ref=${(x) => { greetEl = x; }}></b><button class="ov-clock" type="button" ref=${(x) => { clockBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}><span ref=${(x) => { clockIco = x; }}></span>示範時間 <b class="num" data-clock>${clockText()}</b><span class="sr-only" ref=${(x) => { clockSay = x; }}></span></button></div>
+        <div class="ov-hi"><b ref=${(x) => { greetEl = x; }}></b><button class="ov-clock" type="button" hidden=${isLive} ref=${(x) => { clockBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}><span ref=${(x) => { clockIco = x; }}></span>示範時間 <b class="num" data-clock>${clockText()}</b><span class="sr-only" ref=${(x) => { clockSay = x; }}></span></button></div>
         <h1 class="ov-say fx-print" data-title ref=${(x) => { sayEl = x; }}></h1>
         <span class="ov-chief fx-place" ref=${(x) => { chiefHost = x; }}></span>
         <div class="ov-now">
@@ -331,6 +341,7 @@ export default function OverviewScreen() {
           <p aria-live="polite" ref=${(x) => { liveEl = x; }}></p>
         </div>
       </header>
+      ${SimNote()}
 
       <section class="ov-need" aria-label="等你處理">
         <div class="hscroll cx-list ov-deck fx-stagger" tabindex="0" role="group" aria-roledescription="可以左右滑的卡片" aria-label="等你處理的事"
@@ -342,28 +353,33 @@ export default function OverviewScreen() {
 
       ${OfficeStrip()}
 
-      <div class="ov-part" ref=${(x) => { crewHost = x; }}></div>
+      <section class="ov-part" aria-label="交代第一件事" hidden ref=${(x) => { firstEl = x; }}>
+        <div class="ov-none form on-desk pg-paper"><span class="form-p"></span><div><p class="t-heading">還沒交代過事情</p><p>說一句話，${chiefName()}就會挑 bot、排順序、分輕重緩急，走到哪一站都看得到。</p>
+          <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代第一件事</button></div></div>
+      </section>
 
-      <section class="ov-part" aria-label="進行中">
+      <div class="ov-part" data-more ref=${(x) => { crewHost = x; }}></div>
+
+      <section class="ov-part" data-more aria-label="進行中">
         <div class="ov-h"><h2 class="t-h1">進行中</h2><b class="fat" hidden ref=${(x) => { runCount = x; }}></b><button class="btn btn-plain" type="button" @click=${() => nav.tab("tree")}>看樹狀圖</button></div>
         <div class="cx-list ov-runs fx-stagger" ref=${(x) => { runHost = x; }}></div>
         <div class="ov-none form on-desk pg-paper" hidden ref=${(x) => { runEmpty = x; }}><span class="form-p"></span><div><p class="t-title">現在沒有事情在跑</p><p>說一句話，${chiefName()}就會派 bot 去做。</p>
           <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div></div>
       </section>
 
-      <section class="section pg-paper ov-table" aria-label="接下來的排程">
+      <section class="section pg-paper ov-table" data-more aria-label="接下來的排程">
         <div class="ov-h"><h2 class="t-h1" ref=${(x) => { nextTitle = x; }}>接下來的排程</h2><button class="btn btn-plain" type="button" @click=${() => nav.tab("schedule")}>全部排程</button></div>
         <div ref=${(x) => { nextHost = x; }}></div>
       </section>
 
-      <section class="ov-part ov-usage" aria-label="AI 用量">${DigestCard()}${UsageStrip()}</section>
+      <section class="ov-part ov-usage" data-more aria-label="AI 用量">${DigestCard()}${UsageStrip()}</section>
 
-      <section class="ov-part" aria-label="最近學會的技能">
+      <section class="ov-part" data-more aria-label="最近學會的技能">
         <div class="ov-h"><h2 class="t-h1">最近學會的技能</h2><button class="btn btn-plain" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能</button></div>
         <div ref=${(x) => { skillHost = x; }}></div>
       </section>
 
-      <section class="ov-part ov-roll" aria-label="動態"><div class="slip pg-paper">
+      <section class="ov-part ov-roll" data-more aria-label="動態"><div class="slip pg-paper">
         <div class="ov-roll-h"><h2 class="t-heading">動態</h2><span class="fat" ref=${(x) => { feedDay = x; }}></span></div>
         <ol class="cx-list ov-feed" ref=${(x) => { feedHost = x; }}></ol>
         <p class="ov-feed-none" hidden>還沒有動態。事情一有進展，就會出現在這裡。</p>
@@ -374,6 +390,7 @@ export default function OverviewScreen() {
 
   needShop(() => { if (el.isConnected) drawNeed(); });
   draw();
+  const offOffice = office.subscribe(() => drawSay(inbox().length, tree().summary.running));
 
   el.onShow = () => {
     const sum = tree().summary;
@@ -384,7 +401,7 @@ export default function OverviewScreen() {
     // 進場動畫播完就拿掉，之後紙換位置才不會又閃一次
     settle = setTimeout(() => { for (const h of el.querySelectorAll(".fx-stagger")) h.classList.remove("fx-stagger"); sayEl.classList.remove("fx-print"); }, 900);
   };
-  el.onDestroy = () => { clearTimeout(settle); clearTimeout(lift); cancelAnimationFrame(raf); };
+  el.onDestroy = () => { offOffice(); clearTimeout(settle); clearTimeout(lift); cancelAnimationFrame(raf); };
 
   return follow(el, { onClock: () => { drawHero(tree().summary); patchLive(el); } }, draw);
 }

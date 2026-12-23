@@ -176,13 +176,13 @@ export function orderLine(o) {
 /** 訂單列表裡的一張：上面一條寫現在輪到誰，名字和金額最大；要對帳的可以直接按「收到了」 */
 export function OrderPaper({ o, stage }) {
   const st = STAGES[stage], quick = stage === "check";
-  return html`<li class="of-o" data-id=${o.id}>
+  return html`<li class="of-o ${quick ? "is-quick" : ""}" data-id=${o.id}>
     <button class="of-o-main" type="button" @click=${() => nav.push("order", { id: o.id })}>
       <span class="of-strip form on-desk pg-${st.pg}"><span class="form-p"></span><b>${st.label}</b><span>${rel(ms(o.at))}</span></span>
       <span class="of-p form on-desk pg-paper"><span class="form-p"></span><span class="of-in">
         <span class="of-o-top"><b class="t-heading clamp-1">${o.name || "客人"}</b>${Yen(o.total, { size: 40 })}</span>
         <span class="t-caption">${orderLine(o)}</span>
-        ${o.lines.some((l) => l.img || l.id) ? Thumbs(o.lines, 6) : null}
+        ${o.lines.some((l) => l.img || l.id) ? Thumbs(o.lines, quick ? 4 : 6) : null}
       </span></span>
     </button>
     ${quick ? html`<button class="btn btn-ghost of-o-act" type="button" aria-label=${`${o.name}的 ${nt(o.total)} 收到了`} @click=${() => askPaid(o)}>收到了</button>` : null}

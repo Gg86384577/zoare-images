@@ -20,7 +20,7 @@ function Pay({ id, label, hint, now, cmd }) {
   return html`<div class="field"><label for=${id}>${label}</label>
     <textarea class="textarea" id=${id} rows="4" ref=${(x) => { box = x; x.value = now || ""; }} @input=${() => { btn.disabled = same(); }}></textarea>
     <p class="field-hint">${hint}</p>
-    <button class="btn btn-ghost" type="button" disabled ref=${(x) => { btn = x; }} @click=${save}>存${label}</button></div>`;
+    <button class="btn btn-ghost" type="button" disabled ref=${(x) => { btn = x; }} @click=${save}>${/^[A-Za-z]/.test(label) ? "存 " : "存"}${label}</button></div>`;
 }
 
 export default function PaySetScreen() {

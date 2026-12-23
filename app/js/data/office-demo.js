@@ -6,7 +6,8 @@ import { priceOf, shipFee } from "./rules.js";
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR, NEED = 20000, DOM = shipFee();
 const TIER = { none: "非會員", member: "一般會員", vip: "VIP 會員" }, RULE = { none: "none", member: "gen", vip: "vip" };
-const WOMEN = "韓系女裝 韓國", CLR = "跳樓大拍賣";
+const WOMEN = "韓系女裝 韓國", CLR = "跳樓大拍賣", SMALL = "少量・", NEED_S = 7500;
+const FROM = (m) => (m === CLR ? { from: "分貨廠商", tip: "不用湊單，付款就調貨" } : m.startsWith(SMALL) ? { from: "少量的貨源", tip: "週一、週四上午收單，先付 20% 訂金" } : { from: "原本的貨源", tip: "" });
 const pad = (n) => String(n).padStart(2, "0");
 /** 毫秒 → 「2026-12-23 14:05」（台灣時間，跟正式的一樣） */
 const at = (t) => { const d = new Date(t + 8 * HOUR); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
@@ -29,8 +30,8 @@ const uid = (who) => `demo-${who}`;
 function wholesale(h, who, items, more = {}) {
   const [name, tier] = PEOPLE[who], now = D.now, plat = more.plat || "jp";
   const lines = items.map(([id, q, variant]) => {
-    const it = getItem(id), price = priceOf(it, RULE[tier]);
-    return { k: id, n: variant ? `${it.name} ${variant}` : it.name, img: it.img, q, price, m: plat === "women" ? WOMEN : it.clr ? CLR : getPool(it.pool)?.label || "湊單組 K2" };
+    const it = getItem(id), small = variant === SMALL, price = priceOf(it, RULE[tier], { small });
+    return { k: id, n: small ? `${it.name}（少量）` : variant ? `${it.name} ${variant}` : it.name, img: it.img, q, price, m: plat === "women" ? WOMEN : it.clr ? CLR : small ? SMALL + it.name.slice(0, 24) : getPool(it.pool)?.label || "湊單組 K2" };
   });
   const i = seq++, when = now - h * HOUR;
   return { id: `${plat === "women" ? "ZW" : "ZO"}${day(when).slice(2).replace(/-/g, "")}${(0x5a3f + i * 7919).toString(36).toUpperCase().slice(-4).padStart(4, "A")}`,
@@ -67,6 +68,7 @@ function boot(now) {
     wholesale(20, "mo", [["p057", 12], ["p037", 12], ["p035", 6]], { paid: 19 }),
     wholesale(44, "nina", [["p077", 12], ["p080", 6]], { paid: 42 }),
     wholesale(9, "bean", [["p002", 6], ["p007", 6]], { paid: 8 }),
+    wholesale(26, "k", [["p077", 12, SMALL]], { paid: 25 }),      // 少量：這一款自己湊一組
     // 叫貨了，等廠商
     wholesale(300, "cola", [["p032", 24], ["p061", 12]], { paid: 290, po: { "湊單組 H8": h8 } }),
     wholesale(310, "fish", [["p044", 24], ["p062", 6]], { paid: 305, po: { "湊單組 H8": h8 } }),
@@ -112,12 +114,12 @@ const costOf = (l) => (l.mem ? 0 : l.price * 0.72);
 function poolsNow() {
   const P = {};
   for (const o of D.orders) if (o.plat === "jp" && o.status === "已付款") for (const m of makers(o)) {
-    if (m === CLR || o.po[m] || o.sh[m]) continue;
+    if (o.po[m] || o.sh[m]) continue;
     const p = P[m] = P[m] || { m, nt: 0, orders: [] };
     p.orders.push(o);
     p.nt += o.lines.filter((l) => l.m === m).reduce((n, l) => n + costOf(l) * l.q, 0);
   }
-  for (const p of Object.values(P)) { p.nt = Math.round(p.nt); p.pct = Math.min(100, Math.round((p.nt / NEED) * 100)); p.orders.sort((a, b) => a.paidAt.localeCompare(b.paidAt)); }
+  for (const p of Object.values(P)) { p.nt = Math.round(p.nt); p.need = p.m === CLR ? 1 : p.m.startsWith(SMALL) ? NEED_S : NEED; p.pct = Math.min(100, Math.round((p.nt / p.need) * 100)); p.orders.sort((a, b) => a.paidAt.localeCompare(b.paidAt)); }
   return P;
 }
 /** 每一家走到哪：字跟正式的一樣 */
@@ -127,6 +129,7 @@ function steps(o, P) {
     if (o.sh[m]) return { m, k: "sh", s: `已出貨（${md(o.sh[m].at)}）${o.sh[m].track ? `・物流單號 ${o.sh[m].track}` : ""}` };
     if (o.status === "已出貨") return { m, k: "sh", s: "已出貨" };
     if (cancelled(o)) return { m, k: "x", s: "已取消" };
+    if (m === CLR && !o.arr[m] && !o.po[m]) return { m, k: o.status === "已付款" ? "pool" : "wait", s: "跳樓大拍賣限量商品，不用湊單，已安排調貨" };
     if (o.plat === "women") return { m, k: o.status === "已付款" ? "pool" : "wait", s: o.status === "已付款" ? "女裝現貨，準備出貨" : "付款後安排出貨" };
     if (o.arr[m]) return { m, k: "arr", s: `已到貨（${md(o.arr[m].at)}）` };
     if (o.po[m]) return { m, k: "po", s: `已向日本叫貨（${md(o.po[m].at)}），約 2～3 週到貨，到貨就先寄這家的商品` };
@@ -152,7 +155,7 @@ function snapshot() {
   const list = Object.values(P).map((p) => {
     const items = {};
     for (const o of p.orders) for (const l of o.lines) if (l.m === p.m) { const it = items[l.k] = items[l.k] || { id: l.k, n: l.n, jan: "", img: l.img, q: 0, ids: [] }; it.q += l.q; it.ids.push(o.id); }
-    return { m: p.m, nt: p.nt, pct: p.pct, ready: p.nt >= NEED, need: NEED, sg: false, since: p.orders[0].paidAt, orders: p.orders.map((o) => ({ id: o.id, name: o.lineName, tier: TIER[o.tier], at: o.paidAt, ans: "" })), items: Object.values(items).sort((a, b) => b.q - a.q) };
+    return { m: p.m, nt: p.nt, pct: p.pct, ready: p.nt >= p.need, need: p.need, sg: p.m.startsWith(SMALL), ...FROM(p.m), since: p.orders[0].paidAt, orders: p.orders.map((o) => ({ id: o.id, name: o.lineName, tier: TIER[o.tier], at: o.paidAt, ans: "" })), items: Object.values(items).sort((a, b) => b.q - a.q) };
   }).sort((a, b) => b.nt - a.nt);
   const ready = [], hold = [];
   for (const o of D.orders) {
@@ -234,7 +237,7 @@ function run(text) {
     b.cost = { jpy, rate, ship: fee, nt };
     return `好👌 ${b.id}（${b.m}）實際進價已記錄\n日圓 ¥${n0(jpy)} × ${rate}${fee ? ` ＋運費 $${n0(fee)}` : ""}\n＝實際成本 NT$${n0(nt)}`;
   }
-  if ((m = /^湊單提醒\s+(.+)$/.exec(t))) return `好👌 已發湊單邀請給全部買家，共 ${Object.keys(PEOPLE).length} 位\n廠商：${m[1]}`;
+  if ((m = /^湊單提醒\s+(.+)$/.exec(t))) return !(poolsNow()[m[1]]?.pct < 100) || m[1].startsWith(SMALL) ? `「${m[1]}」目前沒有可以提醒的湊單` : `好👌 已發湊單邀請給全部買家，共 ${Object.keys(PEOPLE).length} 位\n廠商：${m[1]}`;
   if ((m = /^購物車提醒\s*(\S+)$/.exec(t))) { const who = D.carts.filter((c) => m[1] === "全部" || c.uid === m[1]); for (const c of who) c.reminded = true; return who.length ? `好👌 已發購物車結帳提醒給 ${who.length} 位客人` : "目前沒有可以提醒的購物車"; }
   if (/^批次出貨/.test(t)) {
     const ok = [], bad = [];

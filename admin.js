@@ -1,6 +1,6 @@
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
-import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf } from "./shop.js";
+import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR } from "./shop.js";
 import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin-daigou.js";
 import { getMany } from "./kv-read.js";
 
@@ -18,6 +18,9 @@ const tw = () => new Date(Date.now() + 8 * 3600e3);
 // 商品照片：訂單裡有存就直接用；沒有的只給鑰匙，網頁打開後再另外補（/admin/api/imgs），不讓讀整份型錄拖住後台
 const pic = (l) => (l.img || l.mem ? { img: l.img || "" } : { img: "", ik: [l.k || "", l.jan || ""] });
 
+// 每一組要跟誰叫、要注意什麼（調度台的後台會寫出來）
+const sourceOf = (m) => (m === CLR_MFR ? { from: "分貨廠商", tip: "不用湊單，付款就調貨" } : isSg(m) ? { from: "北倉茂", tip: "週一、週四上午收單，先付 20% 訂金" } : { from: "原本的貨源", tip: "" });
+
 async function poolData(env, orders, allBatches) {
   const P = await computePools(env, { orders });
   const byId = new Map(orders.map((o) => [o.id, o]));
@@ -32,7 +35,7 @@ async function poolData(env, orders, allBatches) {
       }
     }
     const ords = p.orders.map((id) => byId.get(id)).filter(Boolean).map((o) => ({ id: o.id, name: o.lineName, tier: TIER_NAME[o.tier] || "非會員", at: o.paidAt || o.at, ans: o.ask && o.ask[m] ? o.ask[m].ans || "未回覆" : "" }));
-    return { m, nt: p.nt, pct: p.pct, ready: p.nt >= (p.need || P.need), need: p.need || P.need, sg: String(m).startsWith("少量・"), since: p.since, orders: ords, items: Object.values(items).sort((a, b) => b.q - a.q) };
+    return { m, nt: p.nt, pct: p.pct, ready: p.nt >= (p.need || P.need), need: p.need || P.need, sg: isSg(m), ...sourceOf(m), since: p.since, orders: ords, items: Object.values(items).sort((a, b) => b.q - a.q) };
   }).sort((a, b) => b.nt - a.nt);
   const waiting = [];
   for (const o of orders) if (o.status === "已付款") for (const x of mfrStatusSync(o, P.pools, P.need)) if (x.k === "po") waiting.push({ id: o.id, name: o.lineName, m: x.m, at: o.po[x.m].at, paid: o.paidAt || o.at, items: o.lines.filter((l) => !l.mem && (l.m || mfrOf(l.b)) === x.m).map((l) => ({ n: l.n, q: l.q })) });

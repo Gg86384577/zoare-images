@@ -13,7 +13,7 @@ import { desk, clockNow, getTask, setPlaying } from "../data/console.js";
 import { crew, chiefName, chiefNamed, getAi, teamOf } from "../data/crew.js";
 import { floorOf, casesOf, rollCall, pctOf, OUT_ZONES, ZONES } from "../data/floor.js";
 import { Binder, No } from "../core/print.js";
-import { follow, clockText, viewOf, TASK_STATE, LEVEL } from "./view.js";
+import { follow, clockText, viewOf, SimNote, isLive, TASK_STATE, LEVEL } from "./view.js";
 import { Seg } from "./modules.js";
 import { BotFace, ChiefFace, AiMark } from "./botface.js";
 import { AiTag, TeamStrip } from "./team.js";
@@ -286,7 +286,7 @@ export default function BotsScreen({ params }) {
     desk: true,
     mast: "own",
     className: "bt",
-    left: html`<button class="tv-clock" type="button" ref=${(x) => { chip = x; }} @click=${() => { setPlaying(!desk.get().playing); paintHead(floor, false); }}></button>`,
+    left: html`<button class="tv-clock" type="button" hidden=${isLive} ref=${(x) => { chip = x; }} @click=${() => { setPlaying(!desk.get().playing); paintHead(floor, false); }}></button>`,
     right: html`<button class="icon-btn" type="button" aria-label="每個月用量" @click=${() => nav.push("usage")}>${icon("chart")}</button>`,
     body: html`
       <header class="bt-hero">
@@ -298,6 +298,7 @@ export default function BotsScreen({ params }) {
         </div>
         <div class="bt-callbox" ref=${(x) => { callHost = x; }}></div>
       </header>
+      ${SimNote()}
       <div class="sticky-bar cc-segbar" ref=${(x) => { seg = x; }}>${Seg(["正在做", "案子", "全部 bot"], view, (i) => { view = i; paint(floor); paintHead(floor, true); }, "看正在做的、看案子、看全部的 bot")}</div>
       <div ref=${(x) => { host = x; }}></div>
       <div class="bt-ais" role="group" aria-label="每家 AI 幾個在做" ref=${(x) => { aiHost = x; }}></div>`,
