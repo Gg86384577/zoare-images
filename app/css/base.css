@@ -87,7 +87,7 @@ a { color: inherit; text-decoration: none; }
 .screen { --room: calc(var(--safe-b) + var(--s7)); }
 .has-tabbar .screen.is-root { --room: calc(var(--tabbar-h) + var(--safe-b) + 9px + var(--s7)); }
 .screen.has-cta { --room: calc(var(--cta-h, 96px) + var(--s7)); }
-.has-tabbar .screen.is-root.has-cta { --room: calc(var(--cta-h, 88px) + var(--tabbar-h) + var(--safe-b) + 17px + var(--s7)); }
+.has-tabbar .screen.is-root.has-cta { --room: calc(var(--cta-h, 88px) + var(--tabbar-h) + var(--safe-b) + 9px + var(--s7)); }
 /* 最後一頁的顏色一路印到底（分頁列、購買單後面也是那個顏色），不露出一條白 */
 .screen-scroll > .grain:last-child, .screen-scroll > div:last-child > .grain:last-child, .screen-scroll > div:last-child > div:last-child > .grain:last-child { margin-bottom: calc(var(--room) * -1); border-bottom: var(--room) solid transparent; }
 .screen-scroll > .grain:last-child::before, .screen-scroll > div:last-child > .grain:last-child::before, .screen-scroll > div:last-child > div:last-child > .grain:last-child::before { bottom: calc(var(--room) * -1); }

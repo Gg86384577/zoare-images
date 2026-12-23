@@ -88,7 +88,7 @@ def ranges(chars):
 def cut(job):
     """從原始字型切一份出來。axes＝可變字型要固定（或限制）的粗細、寬度"""
     src, text, dst, axes = job
-    f = TTFont(os.path.join(SRC, src))
+    f = TTFont(os.path.join(SRC, src), recalcTimestamp=False)      # 內容一樣，做出來的檔就一樣（不然每做一次倉庫就多 8 MB）
     o = subset.Options()
     o.layout_features = ["kern", "palt", "halt", "vert", "vrt2", "tnum", "lnum", "locl", "ccmp", "liga"]
     o.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]

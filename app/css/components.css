@@ -123,7 +123,7 @@
 .cta-bar .btn { flex: 1; }
 .cta-bar .btn-ghost { flex: 0 1 auto; }
 .cta-sum { display: flex; flex-direction: column; min-width: 0; }
-.has-tabbar .screen.is-root .cta-bar { left: 10px; right: 10px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 17px); padding: 14px 12px 12px; }
+.has-tabbar .screen.is-root .cta-bar { left: 10px; right: 10px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 9px); padding: 14px 12px 12px; }      /* 直接貼在分頁列上面：中間留縫會露出半截字 */
 
 /* ---------- 按鈕：主要的是一塊黑，次要的是黑框 ---------- */
 .btn {
