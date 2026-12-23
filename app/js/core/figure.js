@@ -151,7 +151,7 @@ const keyOf = (look, mat, colors, step) => `${look.id}/${mat}/${colors.join("")}
 export const figureNow = (look, mat, colors, step = 1) => made.get(keyOf(look, mat, colors, step))?.done || null;
 
 /**
- * 畫一個角色：{ url, eye: "ink"｜"white"｜"glow" }。一格畫面只畫一點點，現在看得到的（el 在畫面上）先畫，不會卡。
+ * 畫一個角色：{ pic: 畫好的 canvas（拿去 drawImage）, eye: "ink"｜"white"｜"glow" }。一格畫面只畫一點點，現在看得到的（el 在畫面上）先畫，不會卡。
  * lazy：挑角色那一整排用的。還沒輪到就被換掉的（顏色又改了）直接跳過，這時回傳 null。
  */
 export function figure(look, mat, colors, step = 1, { el, lazy = false } = {}) {
@@ -188,11 +188,7 @@ async function pump() {
 async function draw({ look, mat, colors, step }) {
   const pic = paint(await shapeOf(look.id), mat, colors, step), c = canvas(pic.side, pic.side);
   c.getContext("2d").putImageData(new ImageData(pic.data, pic.side, pic.side), 0, 0);
-  const blob = await new Promise((r) => c.toBlob(r, "image/png"));
-  if (!blob) throw new Error("這台裝置畫不出角色");
-  return { url: URL.createObjectURL(blob), eye: look.eye === "dark" ? (toneAt(pic, look) < 0.16 ? "white" : "ink") : look.eye };
+  return { pic: c, eye: look.eye === "dark" ? (toneAt(pic, look) < 0.16 ? "white" : "ink") : look.eye };
 }
-/** 記太多就把最早的放掉（正在畫面上的 <img> 已經解好圖，不受影響） */
-function trim() {
-  for (const [k, j] of made) { if (made.size <= 320) break; if (!j.done) continue; made.delete(k); const { url } = j.done; setTimeout(() => URL.revokeObjectURL(url), 60000); }
-}
+/** 記太多就把最早的放掉（畫面上的都是自己的一份，不受影響） */
+function trim() { for (const [k, j] of made) { if (made.size <= 260) break; if (j.done) made.delete(k); } }

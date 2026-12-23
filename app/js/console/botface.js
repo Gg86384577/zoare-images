@@ -17,12 +17,12 @@ const phase = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)
 /** Figure({ look, mat, fig, pic, id, state, size, cls, lazy })：一個角色。pic＝自己放的圖（有就用它，沒有眼睛）。fig＝身上的三個顏色；大的才用整張圖，其他用一半大小的就夠清楚 */
 export function Figure({ look, mat = "matte", fig, pic: own = "", id = "x", state = "idle", size = "", cls = "", lazy = false }) {
   const step = size === "lg" || size === "xl" ? 1 : 2;
-  const l = getLook(look), pic = html`<img class="bf-pic" alt="" draggable="false" decoding="async">`, eyes = html`<i class="bf-eyes"><i></i><i></i></i>`;
+  const l = getLook(look), pic = own ? html`<img class="bf-pic" src=${own} alt="" draggable="false">` : html`<canvas class="bf-pic" width="1" height="1"></canvas>`, eyes = html`<i class="bf-eyes"><i></i><i></i></i>`;
   const el = html`<span class="bf is-${state} ${size ? `bf-${size}` : ""} ${cls}" data-look=${l.id} aria-hidden="true"
     style=${`--c1:${fig[0]};--c2:${fig[1]};--c3:${fig[2]};--k:${phase(id)};--ex:${((l.ex[0] + l.ex[1]) * 50).toFixed(2)}%;--gap:${((l.ex[1] - l.ex[0]) * 100).toFixed(2)};--ey:${(l.ey * 100).toFixed(2)}%;--es:${l.size}`}>
     <i class="bf-sh"></i><i class="bf-b">${pic}${eyes}</i></span>`;
-  const show = (r) => { if (!r) return; pic.src = r.url; eyes.dataset.eye = r.eye; el.classList.add("is-on"); };
-  if (own) { pic.src = own; el.classList.add("is-on", "is-own"); return el; }
+  if (own) { el.classList.add("is-on", "is-own"); return el; }
+  const show = (r) => { if (!r) return; pic.width = pic.height = r.pic.width; pic.getContext("2d").drawImage(r.pic, 0, 0); eyes.dataset.eye = r.eye; el.classList.add("is-on"); };
   const now = figureNow(l, mat, fig, step);
   if (now) show(now); else { eyes.dataset.eye = l.eye === "dark" ? "ink" : l.eye; figure(l, mat, fig, step, { el, lazy }).then(show, () => el.classList.add("is-flat")); }
   return el;
