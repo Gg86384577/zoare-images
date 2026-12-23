@@ -1,6 +1,6 @@
 // 調度台 — 打開時要做的事：準備示範資料、把時間對上、開始自動往前走、分頁列的「等你」數字跟著變、做完的事記進每月用量
 import { nav } from "../core/app.js";
-import { desk, seedDesk, syncClock, startClock, stopClock, inbox } from "../data/console.js";
+import { desk, seedDesk, syncClock, startClock, inbox } from "../data/console.js";
 import { collect, seedUsage } from "../data/usage.js";
 
 const HALF = 30 * 60e3, HALF_DAY = 12 * 3600e3;
@@ -9,7 +9,6 @@ let lastRev = -1;
 
 /** 分頁列：「總覽」上顯示等你處理幾件 */
 export function syncBadges() {
-  if (nav.appId !== "console") return;
   nav.badge("overview", inbox().length);
 }
 
@@ -41,6 +40,3 @@ export default async function boot() {
   startClock();
   syncBadges();
 }
-
-/** 離開調度台：示範時間先停（回來時會自動補上這段時間） */
-export const stop = () => stopClock();

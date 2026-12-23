@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>ZOARÉ app</title>
-<meta name="claude:search" content="ZOARÉ app 的設計預覽，一個入口、兩個 app。客人版可以逛批發、代購、女裝批發的商品，看尺寸規格（商品照實際大小放在方格紙上比大小、女裝尺寸表），加入購物車、下單，也可以開自己的商城、一鍵上架、套自己的公式。老闆的調度台可以交代事情，看調度員把工作分給 bot、樹狀圖、輕重緩急排程和每月 AI 用量。外觀像日本雜誌型錄：一頁一個大色塊、明體大標、粗胖數字；資料都是示範。">
-<link rel="icon" href="media/icon-180.png">
-<link rel="apple-touch-icon" href="media/icon-180.png">
+<title>ZOARÉ 商城</title>
+<meta name="claude:search" content="ZOARÉ 商城 app（客人用）的設計預覽。逛批發、代購、女裝批發的商品，看尺寸規格，加入購物車、下單；「我的」最上面看湊單湊到哪、貨什麼時候寄出。客人也可以開自己的商城，叫過貨的商品點一下就上架、套自己的公式。外觀像日本雜誌型錄：一頁一個大色塊、明體大標、粗胖數字；訂單和會員是示範資料。">
+<link rel="icon" href="media/icon-shop-192.png">
+<link rel="apple-touch-icon" href="media/icon-shop-180.png">
+<link rel="manifest" href="shop.webmanifest">
 <meta name="apple-mobile-web-app-title" content="ZOARÉ">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="css/tokens.css">
@@ -16,7 +17,6 @@
 <link rel="stylesheet" href="css/pick.css">
 <link rel="stylesheet" href="css/sizes.css">
 <link rel="stylesheet" href="css/motion.css">
-<link rel="stylesheet" href="css/launcher.css">
 <link rel="stylesheet" href="css/shop.css">
 <link rel="stylesheet" href="css/shop-buy.css">
 <link rel="stylesheet" href="css/shop-more.css">
@@ -24,25 +24,15 @@
 <link rel="stylesheet" href="css/seller-tools.css">
 <link rel="stylesheet" href="css/store.css">
 <link rel="stylesheet" href="css/seller-mall.css">
-<link rel="stylesheet" href="css/console-common.css">
-<link rel="stylesheet" href="css/console.css">
-<link rel="stylesheet" href="css/console-give.css">
-<link rel="stylesheet" href="css/console-schedule.css">
-<link rel="stylesheet" href="css/console-modules.css">
-<link rel="stylesheet" href="css/bot-face.css">
-<link rel="stylesheet" href="css/console-bots.css">
-<link rel="stylesheet" href="css/console-usage.css">
-<link rel="stylesheet" href="css/console-voice.css">
-<link rel="stylesheet" href="css/tree.css">
 </head>
 <body>
 <div id="stage">
-  <div id="device" class="device theme-light">
+  <div id="device" class="device theme-light" data-app="shop">
     <div class="stack"></div>
     <nav class="tabbar vellum" hidden></nav>
   </div>
 </div>
 <noscript>這個 app 需要開啟 JavaScript 才能使用。</noscript>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main-shop.js"></script>
 </body>
 </html>

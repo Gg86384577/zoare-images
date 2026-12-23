@@ -33,18 +33,18 @@ function decode(s) {
 
 /**
  * 網址裡有沒有帶一句話。兩種寫法都認：
- *   index.html#console?say=…   say= 後面全部都是那句話（這種不會送到網站主機，建議用這種）
- *   index.html?say=…#console
+ *   desk.html#say=…   say= 後面全部都是那句話（這種不會送到網站主機，建議用這種）
+ *   desk.html?say=…
  * 有的話回傳 { text, clean }：洗乾淨的那句話、把它拿掉之後的網址；沒有就是 null
  */
 export function sayFromUrl(href) {
   const [front, ...tail] = String(href || "").split("#");
-  const hash = tail.join("#"), inHash = /^([^?&]*)[?&]say=([^]*)$/i.exec(hash);
+  const hash = tail.join("#"), inHash = /^(?:([^?&]*)[?&])?say=([^]*)$/i.exec(hash);
   const [path, query = ""] = front.split(/\?([^]*)/);
   const pairs = query.split("&").filter(Boolean), isSay = (p) => /^say=/i.test(p);
   const inQuery = pairs.find(isSay);
   if (!inHash && inQuery == null) return null;
-  const rest = pairs.filter((p) => !isSay(p)).join("&"), at = inHash ? inHash[1] : hash;
+  const rest = pairs.filter((p) => !isSay(p)).join("&"), at = inHash ? inHash[1] || "" : hash;
   return { text: cleanSay(decode(inHash ? inHash[2] : inQuery.slice(4))), clean: path + (rest ? "?" + rest : "") + (at ? "#" + at : "") };
 }
 
@@ -52,7 +52,7 @@ export function sayFromUrl(href) {
 export function sayAddress(loc, inFrame = false) {
   const host = loc?.hostname || "";
   const local = loc?.protocol !== "https:" || !host || /^(?:localhost|127\.|10\.|192\.168\.|\[)|\.local$/i.test(host);
-  return { url: `${loc?.origin || ""}${loc?.pathname || ""}#console?say=`, why: inFrame ? "frame" : local ? "local" : "" };
+  return { url: `${loc?.origin || ""}${loc?.pathname || ""}#say=`, why: inFrame ? "frame" : local ? "local" : "" };
 }
 
 /* ------------------------------------------------------------------ 這句話像什麼 */

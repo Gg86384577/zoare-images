@@ -6,7 +6,6 @@
 //   node app/tools/audit.cjs --all=shop            客人版每個畫面走一遍
 //   node app/tools/audit.cjs --all=seller          我的商城
 //   node app/tools/audit.cjs --all=console         調度台
-//   node app/tools/audit.cjs --all=launcher        入口頁（兩本封面、換顏色）
 //   node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
 //   node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740
 //   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787 --accent=mint|honey|c:95:vivid…（換一個顏色再量；調度台量的是調度台的顏色）
@@ -65,9 +64,10 @@ const ROUTES = {
     { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
     { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
   ],
-  launcher: [{ launcher: true, name: "入口頁" }],
 };
-const APP_OF = { shop: "shop", seller: "shop", console: "console", launcher: "launcher" };
+// 兩個 app 各有自己的網頁：客人的商城（逛街＋我的商城）、老闆的調度台
+const APP_OF = { shop: "shop", seller: "shop", console: "console" };
+const PAGE_OF = { shop: "index.html", console: "desk.html" };
 
 /* ------------------------------------------------------------------ 在畫面裡跑的量測 */
 async function measure({ shot, mode, vw, vh }) {
@@ -286,19 +286,18 @@ async function main() {
   const list = group ? ROUTES[group] : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
   if (!list) { console.error("沒有這一組：" + group); process.exit(2); }
 
-  await pg.goto(`http://localhost:${PORT}/index.html${app === "launcher" ? "" : "#" + app}`, { waitUntil: "load" });
+  await pg.goto(`http://localhost:${PORT}/${PAGE_OF[app]}`, { waitUntil: "load" });
   await pg.waitForTimeout(1500);
   const results = [];
   for (const step of list) {
     const name = step.name || step.route || step.tab || "screen";
     const before = errs.length;
     try {
-      if (!step.launcher) await pg.evaluate(async ({ step, app, accent }) => {
+      await pg.evaluate(async ({ step, app, accent }) => {
         const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
         if (accent) (await import("/js/data/prefs.js")).setColor(app === "console" ? "console" : "shop", accent);   // --accent=代號：換一個顏色再量
         const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
-        const { nav, openApp } = window.__zoare;
-        if (nav.appId !== app) await openApp(app);
+        const { nav } = window.__zoare;
         K.setPlaying(false); S.stopDemo();          // 量的時候示範時間先停，不然截圖和量測之間畫面會變
         if (step.js) await run(step.js);
         const params = step.params ? await run(`return ${step.params}`) : {};
@@ -358,4 +357,4 @@ async function main() {
 
 // 直接執行才量；被別的工具 require 時只借畫面清單（tools/a11y.cjs 會用）
 if (require.main === module) main();
-module.exports = { ROUTES, APP_OF };
+module.exports = { ROUTES, APP_OF, PAGE_OF };

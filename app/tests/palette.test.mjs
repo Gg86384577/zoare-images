@@ -101,10 +101,12 @@ test("客人版和調度台各記各的顏色；亂給的不收", () => {
   prefs.reset();
 });
 
-test("舊 iPhone 沒有 .at()：core/compat.js 補上的跟原本的一樣；main.js 第一個載入它", async () => {
+test("舊 iPhone 沒有 .at()：core/compat.js 補上的跟原本的一樣；兩個 app 都第一個載入它", async () => {
   const fs = await import("node:fs");
-  const main = fs.readFileSync(new URL("../js/main.js", import.meta.url), "utf8");
-  assert.equal(main.match(/^import .+$/m)[0].startsWith('import "./core/compat.js";'), true, "compat.js 要排在所有 import 的最前面");
+  for (const f of ["main-shop.js", "main-desk.js"]) {
+    const main = fs.readFileSync(new URL(`../js/${f}`, import.meta.url), "utf8");
+    assert.equal(main.match(/^import .+$/m)[0].startsWith('import "./core/compat.js";'), true, `${f}：compat.js 要排在所有 import 的最前面`);
+  }
   const real = { a: Array.prototype.at, s: String.prototype.at };
   const cases = [0, 1, 2, 3, -1, -2, -3, -4, 1.9, -1.9, NaN, undefined, "1", Infinity, -Infinity];
   const want = cases.map((n) => [[10, 20, 30].at(n), "甲乙丙".at(n), [].at(n)]);

@@ -6,7 +6,7 @@ import * as C from "../js/data/crew.js";
 import * as U from "../js/data/usage.js";
 import { MODULES, MIN, HOUR, DAY } from "../js/data/dispatch.js";
 import { contrast } from "../js/data/palette.js";
-import boot, { stop } from "../js/console/boot.js";
+import boot from "../js/console/boot.js";
 import { SIMPLIFIED } from "./helpers.mjs";
 
 /** 台灣時間 → 毫秒 */
@@ -735,7 +735,7 @@ test("打開調度台：離開半天做完的都記到（中間被收掉的也�
   try {
     K.resetDesk(); U.usage.reset();
     await boot();
-    stop();
+    K.stopClock();
     const real = () => U.monthReport().counted;
     assert.equal(real(), 0, "第一次打開，示範本來就做完的不算");
     assert.equal(U.usage.get().demo.on, true);
@@ -744,13 +744,13 @@ test("打開調度台：離開半天做完的都記到（中間被收掉的也�
     K.desk.set((s) => ({ ...s, clock: from, recurring: [], rev: s.rev + 1, tasks: Array.from({ length: 60 }, (_, i) => ({ id: `z${i}`, title: `z${i}`, kind: "given", raw: "", at: from, due: null, priority: 2, state: "queued", applied: [], why: [], steps: [{ id: "s1", module: MODULES[i % 5].id, text: "做", minutes: 40, state: "todo" }] })) }));
     const before = Object.values(U.usage.get().months).reduce((a, m) => a + Object.values(m.real.days).flat().reduce((x, y) => x + y, 0), 0);
     await boot();
-    stop();
+    K.stopClock();
     const total = () => Object.values(U.usage.get().months).reduce((a, m) => a + Object.values(m.real.days).flat().reduce((x, y) => x + y, 0), 0);
     assert.equal(total() - before, 60);
     assert.ok(K.desk.get().tasks.length < 60, "調度台自己已經收掉一些了");
     assert.ok(U.usage.get().months[key]);
     await boot();
-    stop();
+    K.stopClock();
     assert.equal(total() - before, 60);
-  } finally { stop(); }
+  } finally { K.stopClock(); }
 });

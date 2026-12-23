@@ -5,7 +5,8 @@
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, md } from "../core/format.js";
-import { Screen, nav, openApp } from "../core/app.js";
+import { Screen, nav, restart } from "../core/app.js";
+import { clearAll } from "../core/store.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
 import { Shot, pageOf } from "../core/shot.js";
@@ -121,11 +122,19 @@ export default function Me() {
 
   async function deleteAccount() {
     const ok = await confirmSheet({ title: "刪除帳號？",
-      text: "正式版會永久刪除你的帳號、訂單紀錄和會員資料，不能復原。現在是示範：只會清掉這台裝置上的購物車、訂單和會員資料，然後回到入口。", yes: "刪除帳號", no: "先不要" });
+      text: "正式版會永久刪除你的帳號、訂單紀錄和會員資料，不能復原。現在是示範：只會清掉這台裝置上的購物車、訂單和會員資料，然後回到首頁。", yes: "刪除帳號", no: "先不要" });
     if (!ok) return;
     resetSession();
     toast("已刪除這台裝置上的資料（示範）", { icon: "trash" });
-    openApp("launcher");
+    restart();
+  }
+
+  async function resetDemo() {
+    const ok = await confirmSheet({ title: "重設示範資料？", text: "購物車、訂單、我的商城都會回到一開始的樣子；你選的顏色會留著。", yes: "重設", no: "先不要" });
+    if (!ok) return;
+    clearAll({ keep: ["prefs"] });
+    toast("已重設，全部回到一開始的樣子", { icon: "refresh" });
+    restart();
   }
 
   const row = (title, text, go, extra) => html`<button class="list-row" type="button" @click=${go}>
@@ -148,6 +157,7 @@ export default function Me() {
           ${ORDER.map((t) => html`<button type="button" data-t=${t} @click=${() => switchTier(t)}>${TIERS[t].name}</button>`)}
         </div>
         <p class="t-caption" ref=${(n) => { tierNote = n; }}></p>
+        <button class="btn btn-ghost" type="button" @click=${resetDemo}>${icon("refresh")}重設示範資料</button>
       </section>
       <section class="section me-page pg-paper">
         <h2 class="t-h1">設定</h2>
@@ -156,7 +166,6 @@ export default function Me() {
           ${row("到貨通知", "貨到 7-11 時提醒你", () => toast("通知要安裝版才有", { icon: "bell" }), html`<span class="badge badge-mute">安裝版才有</span>`)}
           ${row("隱私權政策", "", openPrivacy)}
           ${row("刪除帳號", "", deleteAccount)}
-          ${row("回到入口", "換去看老闆的調度台", () => openApp("launcher"))}
         </div>
         <p class="t-micro t-2">ZOARÉ app 設計預覽・商品是真的，訂單和會員是示範資料</p>
       </section>`,

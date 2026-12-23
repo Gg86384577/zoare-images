@@ -16,12 +16,10 @@ export const colorLabel = (place) => colorName(colorOf(place));
 /** 選顏色那排的格子：[{ id, name, bg, ink }] */
 export const choicesOf = () => SWATCHES.map((s) => ({ id: s.id, name: s.name, bg: swatchOf(s.id), ink: inkOf(s.id) }));
 
-/** 把某個地方的整本顏色套到元素上 */
-export const paintPlace = (el, place) => applyBook(el, colorOf(place), place);
-/** 把現在打開的 app 的顏色套到整台裝置上 */
+/** 把這個 app 的顏色套到整台裝置上（是哪個 app，看入口網頁上寫的 data-app） */
 export function applyPrefs() {
   const d = typeof document === "undefined" ? null : document.getElementById("device");
-  if (d) paintPlace(d, d.dataset.app === "console" ? "console" : "shop");
+  if (d) applyBook(d, colorOf(d.dataset.app), d.dataset.app);
 }
 
 export function setColor(place, id) {

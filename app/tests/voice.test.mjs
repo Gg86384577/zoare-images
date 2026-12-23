@@ -34,18 +34,18 @@ test("外面帶進來的字：控制字元、倒著排的字元、換行、太�
 
 test("網址裡帶的那句話：放前面、放 # 後面都認，讀完會把它從網址拿掉", () => {
   const say = "把新品發到 IG，然後回覆客人", e = encodeURIComponent(say);
-  assert.deepEqual(sayFromUrl(`https://x.tw/app/index.html#console?say=${e}`), { text: say, clean: "https://x.tw/app/index.html#console" });
-  assert.deepEqual(sayFromUrl(`https://x.tw/app/index.html?say=${e}#console`), { text: say, clean: "https://x.tw/app/index.html#console" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/app/desk.html#say=${e}`), { text: say, clean: "https://x.tw/app/desk.html" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/app/desk.html?say=${e}#top`), { text: say, clean: "https://x.tw/app/desk.html#top" });
   assert.deepEqual(sayFromUrl(`https://x.tw/?a=1&say=${e}&b=2#console`), { text: say, clean: "https://x.tw/?a=1&b=2#console" });
   assert.deepEqual(sayFromUrl(`https://x.tw/#?say=${e}`), { text: say, clean: "https://x.tw/" });
-  assert.equal(sayFromUrl("https://x.tw/index.html#console"), null);
+  assert.equal(sayFromUrl("https://x.tw/desk.html#top"), null);
   assert.equal(sayFromUrl("https://x.tw/?essay=abc"), null, "別的參數不會誤認");
   assert.equal(sayFromUrl(""), null);
-  assert.deepEqual(sayFromUrl("https://x.tw/#console?say="), { text: "", clean: "https://x.tw/#console" }, "空的也要把網址清乾淨");
+  assert.deepEqual(sayFromUrl("https://x.tw/#say="), { text: "", clean: "https://x.tw/" }, "空的也要把網址清乾淨");
 });
 
 test("捷徑傳來的字：沒編碼的中文、編碼兩次、被切斷、有 & 和 +1 都讀得出來", () => {
-  const at = "https://x.tw/#console?say=";
+  const at = "https://x.tw/#say=";
   assert.equal(sayFromUrl(at + "查一下今天的訂單").text, "查一下今天的訂單");
   assert.equal(sayFromUrl(at + encodeURIComponent(encodeURIComponent("查訂單"))).text, "查訂單");
   assert.equal(sayFromUrl(at + encodeURIComponent("查訂單").slice(0, -4)).text, "查訂", "最後一個字被切斷，前面的還在");
@@ -57,7 +57,7 @@ test("捷徑傳來的字：沒編碼的中文、編碼兩次、被切斷、有 &
 
 test("捷徑要貼的網址：正式網址才給用；預覽框、自己電腦上的會說不行", () => {
   const loc = (href) => { const u = new URL(href); return { origin: u.origin, pathname: u.pathname, hostname: u.hostname, protocol: u.protocol }; };
-  assert.deepEqual(sayAddress(loc("https://x.tw/app/index.html?v=3#console")), { url: "https://x.tw/app/index.html#console?say=", why: "" });
+  assert.deepEqual(sayAddress(loc("https://x.tw/app/desk.html?v=3#top")), { url: "https://x.tw/app/desk.html#say=", why: "" });
   assert.equal(sayAddress(loc("https://x.tw/app/"), true).why, "frame");
   for (const bad of ["http://localhost:8787/index.html", "http://192.168.1.5/", "https://127.0.0.1/", "http://x.tw/"]) assert.equal(sayAddress(loc(bad)).why, "local", bad);
   assert.equal(sayFromUrl(sayAddress(loc("https://x.tw/app/index.html")).url + "查訂單").text, "查訂單", "照這個網址接上字，讀得回來");
@@ -388,7 +388,7 @@ test("iPhone 的規矩：點的當下先開過口，後面才能自己唸；沒�
 
 test("比較舊的 iPhone 也打得開：不用「往回看」的正規表示式（iOS 16.4 以前讀到就整頁空白）", async () => {
   const { readFile } = await import("node:fs/promises");
-  for (const f of ["js/core/speech.js", "js/data/say.js", "js/console/voice.js", "js/console/siri.js", "js/main.js"]) {
+  for (const f of ["js/core/speech.js", "js/data/say.js", "js/console/voice.js", "js/console/siri.js", "js/main-desk.js"]) {
     assert.doesNotMatch(await readFile(new URL(`../${f}`, import.meta.url), "utf8"), /\(\?<[=!]/, f);
   }
 });

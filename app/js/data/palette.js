@@ -231,7 +231,7 @@ export function bookOf(id, place = "shop") {
   return out;
 }
 export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
-/** 把整本的顏色套到一個元素上（整台裝置，或入口頁的一張封面） */
+/** 把整本的顏色套到一個元素上（整台裝置，或畫面裡的一塊） */
 export function applyBook(el, id, place = "shop") {
   if (el) for (const [n, v] of Object.entries(bookOf(id, place))) el.style.setProperty(n, v);
 }

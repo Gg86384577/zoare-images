@@ -1,4 +1,4 @@
-// 打開 app 的時候，把 Siri 收著的話一句一句交給網頁裡的調度台（網頁那邊是 js/main.js 的 window.__zoare.say）
+// 打開 app 的時候，把 Siri 收著的話一句一句交給網頁裡的調度台（網頁那邊是 js/main-desk.js 的 window.__zoare.say）
 
 import Capacitor
 import UIKit

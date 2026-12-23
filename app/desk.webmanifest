@@ -1,0 +1,24 @@
+{
+  "name": "ZOARÉ 調度台",
+  "short_name": "調度台",
+  "description": "交代事情、派 bot 工作、看訂單",
+  "lang": "zh-Hant",
+  "start_url": "./desk.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#27b35c",
+  "theme_color": "#27b35c",
+  "icons": [
+    {
+      "src": "media/icon-desk-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "media/icon-desk-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

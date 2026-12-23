@@ -42,7 +42,7 @@ const Step = (n, title, note, art) => html`<li class="sr-step"><b class="fat" ar
 
 export default function SiriScreen() {
   const framed = inFrame(), at = sayAddress(location, framed), mic = canListen() && !framed, me = chiefName();
-  const url = framed ? "https://上線後的網址/#console?say=" : at.url;      // 預覽框裡沒有自己的網址：不給複製，免得貼了一個打不開的
+  const url = framed ? "https://上線後的網址/#say=" : at.url;      // 預覽框裡沒有自己的網址：不給複製，免得貼了一個打不開的
   const spell = `做一個捷徑，名字叫「${NAME}」。先聽寫我說的話，語言用中文（台灣）。把聽到的文字做網址編碼，接在 ${url} 後面。最後打開這個網址。`;
   let urlBox, spellBox;
   const talk = () => openVoice({ from: "siri" });

@@ -18,15 +18,14 @@ import { closeAllSheets } from "./sheet.js";
 import { heroTransition, reduced } from "./motion.js";
 import { markFocus, backTo, standAt } from "./keepfocus.js";
 
-const apps = new Map();
 let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, locked }
 
 const device = () => document.getElementById("device");
 const stackEl = () => device().querySelector(":scope > .stack");
 const tabbarEl = () => device().querySelector(":scope > .tabbar");
 
-export const LOGO_DARK = "media/logo-dark.png";
-export const LOGO_WHITE = "media/logo-white.png";
+export const LOGO_DARK = "media/logo-cat.png";
+export const LOGO_WHITE = "media/logo-cat-w.png";
 const cssVar = (name) => { try { return getComputedStyle(device()).getPropertyValue(name).trim(); } catch { return ""; } };
 /** 字標：壓在深色的封面色上用白的，其他都用黑的 */
 export const logoSrc = (pg = "") => (pg && cssVar(`--${pg}-ink`).toLowerCase() === "#ffffff" ? LOGO_WHITE : LOGO_DARK);
@@ -144,18 +143,14 @@ function chrome() {
   const d = device();
   const def = active.def;
   const depth = stack().length;
-  const hasTabs = !!def.tabs?.length;
-  d.classList.toggle("has-tabbar", hasTabs);
-  d.classList.toggle("tabbar-hidden", !hasTabs || depth > 1);
-  const bar = tabbarEl();
-  if (hasTabs) {
-    const i = def.tabs.findIndex((t) => t.id === active.tabId);
-    bar.querySelector(".tab-lens")?.style.setProperty("--i", String(Math.max(0, i)));
-    for (const b of bar.querySelectorAll(".tab")) {
-      const on = b.dataset.tab === active.tabId;
-      b.classList.toggle("is-on", on);
-      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
-    }
+  d.classList.add("has-tabbar");
+  d.classList.toggle("tabbar-hidden", depth > 1);
+  const bar = tabbarEl(), i = def.tabs.findIndex((t) => t.id === active.tabId);
+  bar.querySelector(".tab-lens")?.style.setProperty("--i", String(Math.max(0, i)));
+  for (const b of bar.querySelectorAll(".tab")) {
+    const on = b.dataset.tab === active.tabId;
+    b.classList.toggle("is-on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
 }
 
@@ -272,7 +267,7 @@ export const nav = {
   },
   /** 分頁上的數字（購物車幾件、等你幾件）；0 或空＝不顯示 */
   badge(tabId, n) {
-    const b = tabbarEl()?.querySelector(`.tab[data-tab="${tabId}"] .count`);
+    const b = active && tabbarEl().querySelector(`.tab[data-tab="${tabId}"] .count`);
     if (!b) return;
     const show = Number(n) > 0;
     if (show && b.textContent !== String(n) && !b.hidden) { b.classList.remove("is-bump"); void b.offsetWidth; b.classList.add("is-bump"); }
@@ -285,17 +280,12 @@ export const nav = {
   get params() { return active ? top().params : null; },
   get tabId() { return active?.tabId || null; },
   get depth() { return active ? stack().length : 0; },
-  get appId() { return active?.def.id || null; },
 };
 
-/* ------------------------------------------------------------------ app */
-
-/** registerApp({ id, tabs: [{id,label,icon,route,main?}], routes: {name: () => import(...)}, home?: route, onOpen?, onClose? }) */
-export function registerApp(def) { apps.set(def.id, def); }
+/* ------------------------------------------------------------------ 打開 app */
 
 function buildTabbar(def) {
   const bar = tabbarEl();
-  if (!def.tabs?.length) { bar.hidden = true; bar.replaceChildren(); return; }
   bar.hidden = false;
   bar.style.setProperty("--n", String(def.tabs.length));
   bar.setAttribute("aria-label", "主要分頁");
@@ -306,28 +296,20 @@ function buildTabbar(def) {
   for (const b of bar.querySelectorAll(".tab")) b.addEventListener("click", () => nav.tab(b.dataset.tab));
 }
 
-/** 打開某個 app（客人版／調度台／入口） */
-export async function openApp(id, { tab, params } = {}) {
-  const def = apps.get(id);
-  if (!def) throw new Error(`沒有這個 app：${id}`);
+/**
+ * 打開 app：openApp({ id, tabs: [{ id, label, icon, route, main? }], routes: { 名字: () => import(...) }, onOpen? }, { tab })
+ * 客人的商城和老闆的調度台是兩個 app，各有自己的入口頁（js/main-shop.js、js/main-desk.js），一頁只開一個。
+ */
+export async function openApp(def, { tab } = {}) {
   closeAllSheets();
-  const d = device();
-  const prev = active;
-  const old = prev?.shown;
-  // 離開上一個 app：讓它把自己的計時器停掉
-  if (prev && prev.def.id !== def.id) { try { await prev.def.onClose?.(); } catch (e) { console.error(e); } }
-  d.dataset.app = def.id;
-  try { window.dispatchEvent(new CustomEvent("zoare:theme", { detail: def.id })); } catch { /* 忽略 */ }      // main.js 會把這個 app 的顏色套上來
-  const tabId = tab || def.tabs?.[0]?.id || "main";
-  const route = def.tabs?.length ? def.tabs.find((t) => t.id === tabId).route : def.home;
-  active = { def, stacks: { [tabId]: [{ route, params: params || {}, scrollTop: 0 }] }, tabId, shown: old || null, token: 0, locked: false };
+  const old = active?.shown, first = def.tabs.find((t) => t.id === tab) || def.tabs[0];
+  active = { def, stacks: { [first.id]: [{ route: first.route, params: {}, scrollTop: 0 }] }, tabId: first.id, shown: old || null, token: 0, locked: false };
   buildTabbar(def);
   await def.onOpen?.();
   await show(top(), old ? "app" : null);
-  // 讓外面知道現在開的是哪個 app（main.js 用它更新網址後面的 #shop／#console）
-  try { window.dispatchEvent(new CustomEvent("zoare:app", { detail: def.id })); } catch { /* 忽略 */ }
   // 背景預先載入其他畫面，之後換頁才順
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
   idle(() => { for (const load of Object.values(def.routes)) { try { load().catch(() => {}); } catch { /* 忽略 */ } } });
 }
-
+/** 從頭來過（重設示範資料、刪除帳號之後）：每個分頁都回到第一層，停在第一個分頁 */
+export const restart = () => openApp(active.def);

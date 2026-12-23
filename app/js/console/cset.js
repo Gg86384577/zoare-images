@@ -1,9 +1,9 @@
 // 調度台 — 設定：幫調度員取名字、什麼時候可以對外發送（其他時間是安靜時段）、哪些事一定先問我、
-// 調度台的顏色、示範時間走多快、重設示範資料、回到入口。一段一頁滿版的顏色；時段是一把印好的 24 小時尺。
+// 調度台的顏色、示範時間走多快、重設示範資料。一段一頁滿版的顏色；時段是一把印好的 24 小時尺。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { Screen, nav, openApp } from "../core/app.js";
+import { Screen, nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { FlipClock } from "../core/print.js";
@@ -238,7 +238,6 @@ export default function ConsoleSettingsScreen() {
           <p class="cs-lead t-2">這裡的任務、技能、排程都是示範用的，時間走得比真的快，方便你看事情怎麼一站一站往下走。</p>
         </div>
         <button class="btn btn-ghost btn-block" type="button" @click=${reset}>${icon("refresh")}重設示範資料</button>
-        <button class="btn btn-plain" type="button" @click=${() => openApp("launcher")}>${icon("logout")}回到入口</button>
       </section>`,
   });
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;
