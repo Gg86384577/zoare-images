@@ -13,7 +13,7 @@ import { bump, shake, glint, countUp, flyTo, reduced } from "../core/motion.js";
 import { desk, clockNow, tree, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, toggleSkill, removeSkill, restoreSkill } from "../data/console.js";
 import { schedule, matchModules, detectSkill, nextRun, effectHint, effectName } from "../data/dispatch.js";
 import { viewOf, StateChip, LevelBadge, ModuleMono, follow, LEVEL, EFFECTS, getModule } from "./view.js";
-import { Stations } from "./treeview.js";
+import { TeamStrip } from "./team.js";
 import { Seg, EffectBadge, ScopeMonos, dayTime, openSkillEditor, pickModule } from "./modules.js";
 
 /* ------------------------------------------------------------------ 對話的記憶 */
@@ -220,25 +220,10 @@ export default function GiveScreen({ params }) {
 
   /* ---------- 調度員的回應：分配方案 ---------- */
 
-  /** 路線：從調度員出發，每一站一顆圓（模組的代表字），下面寫模組名；要你同意的那一站多一圈黃框和一個「你」 */
+  /** 路線：從調度員出發，每一站坐著要做的 bot；同時做的框在一起，要你同意的那一站多一個「你」 */
   function Route(v, fresh) {
-    const strip = Stations(v);
-    strip.classList.add("cc-route");
-    const dots = [...strip.querySelectorAll(".station")];
-    v.steps.forEach((s, i) => {
-      const dot = dots[i];
-      dot.style.setProperty("--tone", `var(--tone-${s.tone || 1})`);
-      dot.dataset.name = s.name;
-      if (s.gate) dot.classList.add("is-gated");
-      if (fresh) { dot.classList.add("fx-pop"); dot.style.setProperty("--i", String(i * 3 + 4)); }
-    });
-    const MAX = 6;                                    // 站太多放不下：畫前 5 站，後面寫「+N」
-    if (dots.length > MAX) {
-      [...strip.children].slice(2 * MAX - 3).forEach((n) => n.remove());
-      strip.append(html`<i class="station-link"></i>`, html`<span class="station cc-more num" data-name="還有">+${dots.length - MAX + 1}</span>`);
-    }
-    strip.dataset.n = String(Math.min(dots.length, MAX));
-    strip.prepend(html`<span class="cc-route-from" data-name="調度員">${icon("sparkle", "ic-xs")}</span>`, html`<i class="station-link"></i>`);
+    const strip = TeamStrip(v, { size: "sm", ready: true, name: "bot", max: 6, cls: "cc-route" });
+    if (fresh) strip.querySelectorAll(".team-mem").forEach((m, i) => { m.classList.add("fx-pop"); m.style.setProperty("--i", String(i * 3 + 4)); });
     return strip;
   }
 
@@ -386,7 +371,7 @@ export default function GiveScreen({ params }) {
     const t = getTask(m.taskId);
     if (!t || t.state !== "draft") return;
     const modOf = Object.fromEntries(t.steps.map((s) => [s.id, s.module]));
-    const dots = [...card.querySelectorAll("[data-fly], .cc-route .station[data-step]")].slice(0, 5);
+    const dots = [...card.querySelectorAll("[data-fly], .cc-route .team-mem[data-step] .bf")].slice(0, 5);
     hold.add(m.id);
     const r = confirmPlan(m.taskId);
     if (!r) { hold.delete(m.id); return; }

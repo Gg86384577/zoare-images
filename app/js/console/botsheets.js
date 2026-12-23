@@ -12,11 +12,10 @@ import { BOT_COLORS } from "../data/palette.js";
 import { SHAPES, CHIEF_IDEAS, CHIEF_NAME, chiefName, chiefNamed, nameChief, listAis, listBots, getAi, getBot, botOf, dutyText, saveBot, removeBot, restoreCrew, heirIf, saveAi, removeAi } from "../data/crew.js";
 import { floorOf, ZONES } from "../data/floor.js";
 import { BotFace, ChiefFace, AiMark } from "./botface.js";
+import { AiTag } from "./team.js";
 import { ModuleMono } from "./view.js";
 
 const now = (id) => floorOf(desk.get(), { now: clockNow() }).bots.find((b) => b.id === id);
-/** AI 的名牌：頭形＋名字 */
-export const AiTag = (ai) => (ai ? html`<span class="ai-tag">${AiMark(ai)}${ai.name}</span>` : null);
 
 /* ------------------------------------------------------------------ 看一個 bot */
 

@@ -1,4 +1,4 @@
-// 調度台 — 一件事的細節：你說了什麼 → 調度員怎麼判斷 → 走哪條路線 → 每一站做了什麼、做出什麼。
+// 調度台 — 一件事的細節：你說了什麼 → 調度員怎麼判斷 → 派了哪些 bot、走到哪 → 每一站誰做、做了什麼、做出什麼。
 // 開著的時候會跟著示範時間更新：每一塊只在自己的資料變了才換，剛往前走的那一站會彈一下。
 
 import { html, mount } from "../core/dom.js";
@@ -9,7 +9,11 @@ import { bump, glint } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, getTask, getSkill, plan, moduleLoad, pause, resume, cancel, bump as setLevel, reassign } from "../data/console.js";
 import { MODULES, getModule, LANES, QUADRANTS } from "../data/dispatch.js";
-import { viewOf, LevelBadge, ModuleMono, StateChip, when, warningsOf, follow, LEVEL, STEP_CLS } from "./view.js";
+import { chiefName, botOf, getAi } from "../data/crew.js";
+import { ChiefFace } from "./botface.js";
+import { TeamStrip, TeamLine, FaceOf, AiTag, whoText } from "./team.js";
+import { BotSheet } from "./botsheets.js";
+import { viewOf, LevelBadge, StateChip, when, warningsOf, follow, LEVEL } from "./view.js";
 import { AskBody, AskActs, tryAgain, sure, paint, patchLive, largeTitle, needShop, clockAt, dayWord, howLong } from "./inbox.js";
 
 /** 時間軸上每一站的樣子與說法 */
@@ -48,7 +52,7 @@ export default function TaskScreen({ params }) {
   function togglePause() {
     const t = getTask(id);
     if (!t) return;
-    if (t.state === "paused") { resume(id); toast("繼續了，調度員接著往下排", { icon: "play" }); }
+    if (t.state === "paused") { resume(id); toast(`繼續了，${chiefName()}接著往下排`, { icon: "play" }); }
     else { pause(id); toast("先暫停，這件事不會往下做", { icon: "pause" }); }
   }
 
@@ -58,7 +62,7 @@ export default function TaskScreen({ params }) {
     if (!t) return;
     const s = openSheet({
       title: "調整輕重緩急",
-      body: html`<p class="t-body">${t.priority?.manual ? "現在是你手動調整的。" : `調度員的判斷：${t.priority?.reason || ""}`}</p>
+      body: html`<p class="t-body">${t.priority?.manual ? "現在是你手動調整的。" : `${chiefName()}的判斷：${t.priority?.reason || ""}`}</p>
         <div class="choices choices-2">
           ${Object.values(QUADRANTS).map((q) => html`<button class="choice tk-quad" type="button" aria-pressed=${String(t.priority?.level === q.level)} @click=${() => {
             s.close();
@@ -67,11 +71,11 @@ export default function TaskScreen({ params }) {
             toast(`改成「${q.name}」，順序重新排好了`, { icon: "flag" });
           }}>${icon(QUAD_ICON[q.level])}<span class="t-name t-strong">${q.name}</span><span class="t-caption t-2">${q.hint}</span></button>`).map((b, i) => { b.classList.toggle("is-on", t.priority?.level === `P${i + 1}`); return b; })}
         </div>
-        <p class="t-caption t-2">越急、越重要的排越前面；改了之後，調度員會把所有事情重新排一次。</p>`,
+        <p class="t-caption t-2">越急、越重要的排越前面；改了之後，${chiefName()}會把所有事情重新排一次。</p>`,
     });
   }
 
-  /** 改派：選一站，換別的模組來做 */
+  /** 改派：選一站，換別的 bot 來做 */
   function openReassign(stepId) {
     const t0 = getTask(id);
     const open = (t0?.steps || []).filter((x) => x.state !== "done");
@@ -79,7 +83,7 @@ export default function TaskScreen({ params }) {
     let cur = open.some((x) => x.id === stepId) ? stepId : open[0].id;
     const chips = html`<div></div>`;
     const list = html`<div class="col g5"></div>`;
-    const s = openSheet({ title: "改派給別的模組", body: html`${chips}${list}` });
+    const s = openSheet({ title: "換誰來做", body: html`${chips}${list}` });
     const draw = () => {
       const t = getTask(id);
       const step = t?.steps.find((x) => x.id === cur);
@@ -89,7 +93,7 @@ export default function TaskScreen({ params }) {
       mount(chips, open.length > 1 ? html`<p class="t-caption t-2">要改派哪一站？</p>
         <div class="chips" role="group" aria-label="要改派哪一站">
           ${open.map((x) => html`<button class="chip ${x.id === cur ? "is-on" : ""}" type="button" aria-pressed=${String(x.id === cur)} @click=${() => { cur = x.id; draw(); }}>第 ${t.steps.indexOf(x) + 1} 站・${getModule(x.module)?.name}</button>`)}
-        </div>` : html`<p class="t-body">把「${getModule(step.module)?.name}」這一站換給別的模組做。</p>`);
+        </div>` : html`<p class="t-body">現在是「${whoText(step.module)}」。換給誰做？</p>`);
       mount(list, Object.entries(LANES).map(([lane, name]) => html`<div class="col g2">
         <h3 class="t-caption t-2 t-strong">${name}</h3>
         <div class="list card-flat">${MODULES.filter((m) => m.lane === lane).map((m) => {
@@ -100,11 +104,11 @@ export default function TaskScreen({ params }) {
           return html`<button class="list-row tk-pick" type="button" disabled=${here || off} @click=${() => {
             reassign(id, cur, m.id);
             s.close();
-            toast(`改派給「${m.name}」了`, { icon: "swap" });
+            toast(`改派給「${whoText(m.id)}」了`, { icon: "swap" });
           }}>
-            ${ModuleMono(m.id)}
+            ${FaceOf(m.id, { state: here ? "run" : off ? "off" : l.running ? "run" : "idle" })}
             <span class="col grow">
-              <span class="t-name">${m.name}${m.gate ? html`<span class="tk-asks">${icon("lock", "ic-xs")}${m.gate.hard ? "一定先問你" : "預設先問你"}</span>` : null}</span>
+              <span class="t-name">${whoText(m.id)}${m.gate ? html`<span class="tk-asks">${icon("lock", "ic-xs")}${m.gate.hard ? "一定先問你" : "預設先問你"}</span>` : null}</span>
               <span class="t-caption t-2 clamp-1">${m.desc}</span>
             </span>
             <span class="t-micro nowrap ${here ? "t-action" : off ? "t-warn" : "t-2"}">${here ? "現在這一站" : off ? "已關閉" : busy}</span>
@@ -153,9 +157,9 @@ export default function TaskScreen({ params }) {
       : v.state === "paused" ? ["預計做完", "暫停中"]
       : v.state === "stuck" ? ["預計做完", "先解決卡住的"]
       : ["預計做完", t.eta ? clockAt(t.eta) : "排程中"];
-    return html`<span class="tk-orb">${icon("sparkle", "ic-sm")}</span>
+    return html`<span class="tk-chief">${ChiefFace({ size: "sm", state: OVER.includes(v.state) ? "idle" : v.state === "running" ? "work" : "idle" })}</span>
       <div class="bubble bubble-bot tk-judge-body">
-        <span class="t-caption t-2">調度員的判斷</span>
+        <span class="t-caption t-2">${chiefName()}的判斷</span>
         <p class="t-body"><b>${lv.label}</b>・${lv.hint}</p>
         <p class="t-caption t-2">${t.priority?.reason || ""}</p>
         <dl class="tk-facts">
@@ -163,7 +167,7 @@ export default function TaskScreen({ params }) {
           <div><dt class="t-caption t-2">${end[0]}</dt><dd class="t-body t-strong num ${late ? "t-warn" : ""}">${end[1]}</dd></div>
         </dl>
         ${v.state === "waiting" ? html`<p class="t-caption t-2">這是假設你馬上同意算出來的時間。</p>` : null}
-        ${late ? html`<p class="notice notice-hot">${icon("alert")}<span>${late.text}。想趕上，可以把它調成更急，或把某一站改派給有空的模組。</span></p>` : null}
+        ${late ? html`<p class="notice notice-hot">${icon("alert")}<span>${late.text}。想趕上，可以把它調成更急，或把某一站改派給有空的 bot。</span></p>` : null}
       </div>`;
   }
 
@@ -184,16 +188,11 @@ export default function TaskScreen({ params }) {
     const over = OVER.includes(v.state);
     const now = clockNow();
     return html`<div class="row between g3">
-        <h2 class="t-title">路線</h2>
-        <span class="t-caption t-2">${v.state === "done" ? `${v.total} 站都走完了` : `第 ${Math.min(v.done + 1, v.total)} 站，共 ${v.total} 站`}</span>
+        <h2 class="t-title">派了誰</h2>
+        <span class="t-caption t-2">${v.state === "done" ? `${v.total} 站都走完了` : `做完 ${v.done} 站，共 ${v.total} 站`}</span>
       </div>
-      <ol class="tk-route ${v.total > 4 ? "is-many" : ""}" aria-label="這件事要經過的每一站">
-        ${v.steps.map((s, i) => html`<li class="tk-stop ${STEP_CLS[s.state] || "is-wait"}">
-          <span class="station ${STEP_CLS[s.state] || "is-wait"}" data-step=${s.id}>${s.state === "done" ? icon("check", "ic-sm") : s.state === "wait" ? "你" : s.mono}</span>
-          <span class="t-caption t-strong">${s.name}</span>
-          <span class="t-micro t-2 num">${stopWhen(s, t.steps[i], slots, now)}</span>
-        </li>`)}
-      </ol>
+      ${TeamStrip(v, { size: v.total > 5 ? "xs" : "sm", note: (s) => stopWhen(s, t.steps.find((x) => x.id === s.id), slots, now) })}
+      ${TeamLine(t)}
       <div class="progress ${v.state === "running" ? "is-live" : ""} ${v.state === "done" ? "is-ok" : ""}" style="--v:0" data-whole><i></i></div>
       ${over ? null : html`<p class="t-caption t-2" data-now=${id}>${v.nowText}</p>`}`;
   }
@@ -215,7 +214,8 @@ export default function TaskScreen({ params }) {
         : slot && active ? `預計 ${clockAt(slot.start)}` : "";
       return html`<li class=${st.cls}>
         <div class="row g3 tk-step-head">
-          <button class="tk-mod" type="button" @click=${() => nav.push("module", { id: s.module })}>${ModuleMono(s.module, "mono-sm", { deco: true })}<span class="t-name">${mod?.name || s.module}</span></button>
+          <button class="tk-mod" type="button" aria-label=${`${whoText(s.module)}，看這個 bot`} @click=${() => { const b = botOf(s.module); b ? BotSheet(b.id) : nav.push("module", { id: s.module }); }}>${FaceOf(s.module, { state: s.state, size: "xs" })}<span class="t-name">${whoText(s.module)}</span></button>
+          ${AiTag(getAi(botOf(s.module)?.ai))}
           <span class="badge ${st.badge}">${st.label}</span>
           <span class="grow"></span>
           <span class="t-caption t-2 num nowrap">${time}</span>
@@ -242,14 +242,14 @@ export default function TaskScreen({ params }) {
   function Why(t) {
     const skills = (t.applied || []).map(getSkill).filter(Boolean);
     return html`<details class="acc" open>
-        <summary>調度員為什麼這樣排</summary>
+        <summary>${chiefName()}為什麼這樣排</summary>
         <ul class="tk-why">${(t.why?.length ? t.why : ["照你說的順序，一站一站做。"]).map((w) => html`<li>${w}</li>`)}</ul>
       </details>
       <div class="col g3">
         <h2 class="t-title">照這些技能做</h2>
         ${skills.length
-          ? html`<div class="chips">${skills.map((k) => html`<button class="chip is-soft" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>${icon("sparkle")}${k.name}</button>`)}</div>`
-          : html`<p class="t-caption t-2">這件事沒有套用技能。交代時說一句「以後都…」，調度員就會記住，下次自動照做。</p>`}
+          ? html`<div class="chips">${skills.map((k) => html`<button class="chip is-soft" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>${icon("sparkle")}${k.name}</button>`)}</div>`
+          : html`<p class="t-caption t-2">這件事沒有套用技能。交代時說一句「以後都…」，${chiefName()}就會記住，下次自動照做。</p>`}
       </div>`;
   }
 
@@ -274,7 +274,9 @@ export default function TaskScreen({ params }) {
     if (missing) return;
     const v = viewOf(t);
     const now = clockNow();
-    const head = el.querySelector(".nav-title"); head.textContent = t.title; head.removeAttribute("aria-hidden");
+    const navTitle = el.querySelector(".nav-title");      // 往下捲之後，上面那條列顯示這件事的名字
+    navTitle.textContent = t.title;
+    navTitle.removeAttribute("aria-hidden");
 
     paint(head, JSON.stringify([v.state, v.level, t.title, v.recur]), () => Head(t, v));
     said.hidden = sameWords(t);

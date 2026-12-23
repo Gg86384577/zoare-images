@@ -13,7 +13,7 @@ import { bump, glint, flip, reduced } from "../core/motion.js";
 import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring } from "../data/console.js";
 import { matrix, MIN, DAY } from "../data/dispatch.js";
 import { viewOf, StateChip, LevelBadge, ModuleMono, follow, when, TASK_STATE, QUADRANTS, getModule } from "./view.js";
-import { Stations } from "./treeview.js";
+import { TeamStrip, TeamLine } from "./team.js";
 import { Seg, stickyShade, kick, keyed, dayTime, ScopeMonos } from "./modules.js";
 
 let view = 0;               // 0 輕重緩急｜1 時間軸｜2 固定排程（換分頁回來還在）
@@ -185,7 +185,7 @@ function MatrixView(ctx) {
         <div class="col g3">
           <div class="row g3 wrap">${StateChip(v.state)}${LevelBadge(v.level)}<span class="t-caption t-2 num">${v.etaText}</span></div>
           <p class="t-title">${v.title}</p>
-          ${Stations(v)}
+          ${TeamStrip(v, { size: "sm" })}${TeamLine(v)}
           <p class="t-caption t-2">${v.nowText}</p>
         </div>
         <button class="btn btn-soft btn-block" type="button" @click=${() => { s.close(); goTask(id); }}>${icon("eye")}看細節</button>

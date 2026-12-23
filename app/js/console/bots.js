@@ -15,7 +15,8 @@ import { floorOf, casesOf, rollCall, pctOf, OUT_ZONES, ZONES } from "../data/flo
 import { follow, clockText, viewOf, LevelBadge } from "./view.js";
 import { Seg, stickyShade } from "./modules.js";
 import { BotFace, ChiefFace, AiMark } from "./botface.js";
-import { AiTag, Seat, AddSeat, BotSheet, BotEditor, AiSheet, AiEditor, ChiefSheet } from "./botsheets.js";
+import { AiTag, TeamStrip } from "./team.js";
+import { Seat, AddSeat, BotSheet, BotEditor, AiSheet, AiEditor, ChiefSheet } from "./botsheets.js";
 
 const VIEWS = ["work", "cases", "all"];
 let view = 0;                   // 上次看的是哪一種（換分頁回來還在）
@@ -106,13 +107,6 @@ export default function BotsScreen({ params }) {
 
   /* ---------------------------------------------------------------- 案子 */
 
-  /** 案子裡的一個 bot：臉、名字、它在這個案子裡走到哪 */
-  function Member(x) {
-    return html`<span class="bt-mem is-${x.state}">${BotFace(x.bot, { state: x.state, size: "sm" })}<span class="bt-mem-name clamp-1">${x.bot.name}</span></span>`;
-  }
-  /** 一個案子的隊伍：照順序排；同一框裡的可以同時做 */
-  const Team = (team) => html`<span class="bt-team" aria-hidden="true">${team.map((stage, i) => [i ? html`<i class="bt-team-go ${team[i - 1].every((x) => x.state === "done") ? "is-done" : ""}"></i>` : null, html`<span class="bt-stage ${stage.length > 1 ? "is-many" : ""}">${stage.map(Member)}</span>`])}</span>`;
-
   const COUNTS = [["run", "dot-run is-live", "個正在做"], ["wait", "dot-need", "個等你同意"], ["stuck", "dot-warn", "個卡住"], ["todo", "dot-wait", "個還沒上場"], ["done", "dot-ok", "個做完了"]];
   function Case(c) {
     const n = c.count, v = viewOf(c.id);
@@ -120,7 +114,7 @@ export default function BotsScreen({ params }) {
     return html`<button class="bt-case card" type="button" data-case=${c.id} aria-label=${say} @click=${() => nav.push("task", { id: c.id })}>
       <span class="row g2 bt-case-top">${c.recur ? html`<span class="badge badge-mute">${icon("clock")}${c.recur}</span>` : LevelBadge(c.level)}<span class="grow"></span><span class="t-caption t-2 num nowrap">${v?.etaText || ""}</span></span>
       <span class="t-name t-strong clamp-2">${c.title}</span>
-      ${Team(c.team)}
+      ${v ? TeamStrip(v, { size: "sm", name: "bot" }) : null}
       <span class="bt-case-n"><b class="t-title num">${n.total} 個 bot</b>${n.byAi.map((x) => html`<span class="ai-tag">${AiMark(x.ai)}${x.ai.name} ${x.n}</span>`)}</span>
       <span class="bt-case-sum">${COUNTS.filter(([k]) => n[k]).map(([k, dot, t]) => html`<span class="t-caption"><i class="dot ${dot}"></i>${n[k]} ${t}</span>`)}</span>
     </button>`;
@@ -155,7 +149,7 @@ export default function BotsScreen({ params }) {
     const c = f.counts;
     if (animate) countUp(countEl, c.work, { from: Number(countEl.textContent) || 0, ms: 420 }); else setText(countEl, String(c.work));
     setText(tailEl, " 個 bot 正在做");
-    const rest = [c.wait && `${c.wait} 個等你同意`, c.stuck && `${c.stuck} 個卡住了`, c.next && `${c.next} 個等著上場`].filter(Boolean);
+    const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, c.next && `${c.next} 個等上場`].filter(Boolean);
     setText(lineEl, rest.length ? rest.join("・") : c.work ? "其他的都在待命" : `${c.idle} 個都在待命，隨時可以出動`);
     setText(nameEl, chiefName());
     face.classList.toggle("is-work", c.work > 0);
@@ -277,7 +271,7 @@ export default function BotsScreen({ params }) {
     body: html`
       <header class="section bt-hero fx-stagger">
         <div class="bt-who">
-          <button class="bt-chief" type="button" aria-label="改調度員的名字" ref=${(x) => { chief = x; }} @click=${ChiefSheet}>${ChiefFace({ size: "lg" })}</button>
+          <button class="bt-chief" type="button" aria-label="幫它取名字" ref=${(x) => { chief = x; }} @click=${ChiefSheet}>${ChiefFace({ size: "lg" })}</button>
           <div class="bt-say card-glass glass">
             <button class="bt-name" type="button" @click=${ChiefSheet}><b class="t-name" ref=${(x) => { nameEl = x; }}></b>${icon("edit", "ic-xs")}${chiefNamed() ? null : html`<span class="t-caption t-2">幫它取名字</span>`}</button>
             <h2 class="t-h1"><span class="t-grad num" ref=${(x) => { countEl = x; }}>0</span><span ref=${(x) => { tailEl = x; }}></span></h2>

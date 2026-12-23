@@ -2,13 +2,17 @@
 
 /* ---------- 地圖 ---------- */
 .tm { margin: 0; border-radius: var(--r-2xl); overflow: hidden; }
-.tm svg { display: block; width: 100%; height: auto; }
+.tm-map { position: relative; }
+.tm-map > svg { display: block; width: 100%; height: auto; }
+/* 調度員的臉疊在地圖的圓圈上（圓心在 114/350、86/172） */
+.tm-chief { position: absolute; left: 32.57%; top: 50%; display: grid; place-items: center; transform: translate(-50%, -54%); pointer-events: none; }
 .tm-link { fill: none; stroke: var(--hairline-strong); stroke-width: 2; stroke-linecap: round; }
 .tm-link.is-flow { stroke: var(--action); stroke-dasharray: 4 7; animation: dash-flow .9s linear infinite; }
 .tm-link.is-need { stroke: var(--need); }
 .tm-you circle { fill: var(--text-1); }
 .tm-you text, .tm-disp text { font-size: var(--fs-caption); font-weight: 800; text-anchor: middle; fill: var(--ink); }
-.tm-disp circle { fill: var(--action); }
+.tm-disp .tm-seat { fill: var(--surface-1); stroke: var(--action); stroke-width: 2; }
+.tm-disp text { fill: var(--action-text); }
 .tm-disp .tm-halo { fill: none; stroke: var(--action); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: tm-halo 2.4s var(--ease-out) infinite; }
 .tm-branch rect { fill: var(--surface-3); stroke: var(--hairline-strong); }
 .tm-branch text { font-size: var(--fs-micro); font-weight: 700; text-anchor: middle; fill: var(--text-1); }
@@ -36,7 +40,7 @@
 /* ---------- 樹 ----------
    主幹在左邊 x = --tx 的位置一路往下；每個節點自己畫「自己這一段主幹」，接起來就是一整條。 */
 .tv { --tx: 21px; --lw: 2px; position: relative; }
-.tv-root { position: relative; display: flex; align-items: center; gap: var(--s4); min-height: 60px; padding-bottom: var(--s5); }
+.tv-root { position: relative; display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 60px; padding-bottom: var(--s5); text-align: left; color: var(--text-1); }
 .tv-root::before, .tv-bhead::before, .tv-task::before {
   content: ""; position: absolute; left: calc(var(--tx) - var(--lw) / 2); top: 0; bottom: 0; width: var(--lw);
   background: linear-gradient(var(--action), var(--action)) 0 -60px / 100% 60px no-repeat, var(--hairline-strong);
@@ -50,7 +54,11 @@
   font-size: var(--fs-title); font-weight: 800; line-height: 1;
 }
 .tv-orb.is-you { background: var(--text-1); color: var(--surface-0); box-shadow: 0 0 0 5px var(--surface-0); }
-.tv-orb.is-disp { background: linear-gradient(135deg, var(--action), var(--action-2)); color: var(--action-ink); box-shadow: 0 0 0 5px var(--surface-0), 0 0 26px 0 var(--action-glow); }
+.tv-orb.is-disp { border-radius: var(--r-md); background: var(--surface-0); box-shadow: 0 0 0 3px var(--surface-0); }
+/* 正在做事的 bot：點調度員那一列就去 bot 區 */
+.tv-disp:active { opacity: .7; }
+.tv-busy { display: inline-flex; flex-shrink: 0; gap: 1px; }
+.tv-go { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); white-space: nowrap; }
 
 /* 分枝的標題（交代的任務／排程任務） */
 .tv-branch { position: relative; }
@@ -104,8 +112,6 @@
 .tv-task.is-stuck .tv-state::before { background: var(--hot); }
 .tv-task.is-done .tv-state { color: var(--ok-ink); }
 .tv-task.is-done .tv-state::before { background: var(--ok); }
-.tv-stations { padding: 2px 0; }
-.tv-stations .station-link { max-width: 34px; }
 .tv-now:empty { display: none; }
 .tv-more { display: flex; align-items: center; justify-content: center; gap: var(--s1); width: 100%; min-height: var(--tap); margin-top: calc(var(--s2) * -1); font-size: var(--fs-caption); font-weight: 700; color: var(--text-2); }
 .tv-more .ic { transition: transform var(--t-base) var(--ease-out); }
@@ -114,11 +120,19 @@
 /* 展開後：每一站一列 */
 .tv-steps { display: flex; flex-direction: column; padding: 0 var(--s4) var(--s4); order: 3; }
 .tv-task.is-open .tv-more { order: 4; box-shadow: inset 0 1px 0 var(--hairline); margin-top: 0; }
-.tv-step { position: relative; display: flex; align-items: flex-start; gap: var(--s4); padding: var(--s3) 0; }
-.tv-step + .tv-step::before { content: ""; position: absolute; left: 14px; top: -14px; height: 22px; width: var(--lw); border-radius: var(--r-pill); background: var(--hairline-strong); }
+.tv-step { --cut: var(--s3); position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--s4); padding: var(--s3) 0; }
+.tv-step > .grow { flex-basis: 0; }
+.tv-step-face { flex-shrink: 0; width: 36px; height: 42px; }
+/* 一站接一站：臉跟臉中間一小段線；同時做的那幾站之間不畫線，圍在同一個框裡 */
+.tv-step + .tv-step:not(.is-with)::before, .tv-step + .tv-step.is-first::before { content: ""; position: absolute; left: 17px; top: -6px; height: 12px; width: var(--lw); border-radius: var(--r-pill); background: var(--hairline-strong); }
 .tv-step.is-done + .tv-step::before { background: var(--ok); }
+.tv-step.is-with { margin: 0 calc(var(--s3) * -1); padding: var(--s3); background: var(--surface-2); box-shadow: inset 1.5px 0 0 var(--hairline-strong), inset -1.5px 0 0 var(--hairline-strong); }
+.tv-step.is-with.is-first { margin-top: var(--s3); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: inset 0 0 0 1.5px var(--hairline-strong); clip-path: inset(-20px 0 0 0); }
+.tv-step.is-with.is-last { margin-bottom: var(--s3); border-radius: 0 0 var(--r-md) var(--r-md); }
+.tv-step.is-with.is-first::before { left: calc(17px + var(--s3)); top: -14px; }
+.tv-with { display: inline-flex; align-items: center; gap: var(--s1); width: 100%; margin-bottom: var(--s2); font-size: var(--fs-micro); font-weight: 700; color: var(--action-text); }
 .tv-step.is-wait { color: var(--text-2); }
-.tv-gate { margin-left: var(--s2); padding: 2px var(--s2); border-radius: var(--r-xs); background: var(--need-soft); color: var(--need-ink); font-size: var(--fs-badge); font-weight: 800; }
+.tv-gate { padding: 2px var(--s2); border-radius: var(--r-xs); background: var(--need-soft); color: var(--need-ink); font-size: var(--fs-badge); font-weight: 800; }
 .tv-out { color: var(--action-text); }
 
 @media (prefers-reduced-motion: reduce) {

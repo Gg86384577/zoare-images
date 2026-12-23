@@ -6,6 +6,7 @@ import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { tree, inbox, clockNow, desk, setPlaying } from "../data/console.js";
+import { floorOf } from "../data/floor.js";
 import { TreeMap, TreeList } from "./treeview.js";
 import { follow, clockText } from "./view.js";
 
@@ -60,11 +61,12 @@ export default function TreeScreen() {
         </div>
       </div>
       <div class="section">
-        ${TreeList({ branches: shown, dispatcher: data.dispatcher }, {
+        ${TreeList({ branches: shown, dispatcher: data.dispatcher, busy: floorOf(desk.get(), { now: clockNow() }).zones.work }, {
           expanded, collapsed,
           onToggle: (id) => { expanded.has(id) ? expanded.delete(id) : expanded.add(id); nav.refresh(); },
           onBranch: (id) => { collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); nav.refresh(); },
           onOpen: (t) => nav.push("task", { id: t.id }),
+          onChief: () => nav.tab("bots", { view: "work" }),
         })}
       </div>`,
   });

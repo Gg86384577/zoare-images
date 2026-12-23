@@ -97,13 +97,17 @@ button.ov-run:active { transform: scale(.98); }
 .ov-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
 .ov-run.is-run .ov-state { color: var(--action-text); }
 .ov-run.is-run .ov-state::before { background: var(--action); animation: pulse-dot 1.6s var(--ease-in-out) infinite; }
-.ov-run .stations .station-link { max-width: 34px; }
+/* bot 區的入口：現在誰在做事 */
+button.ov-crew { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 68px; margin-top: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-xl); text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+button.ov-crew:active { transform: scale(.98); }
+.ov-crew .chev { color: var(--text-2); }
 .ov-bar { height: 4px; }
 
 /* 接下來的排程 */
 .ov-next-time { flex-shrink: 0; width: 52px; }
 .ov-next-time b { line-height: 1.2; }
 .ov-ask { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--s3); color: var(--need-ink); }
+.cx-faces { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .cx-monos { display: flex; flex-shrink: 0; }
 .cx-monos .mono + .mono { margin-left: calc(var(--s2) * -1); box-shadow: 0 0 0 2px var(--surface-1); }
 
@@ -142,24 +146,13 @@ button.ov-run:active { transform: scale(.98); }
 .tk-chat { gap: var(--s4); }
 .tk-said { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); }
 .tk-judge { display: flex; align-items: flex-end; gap: var(--s3); }
-.tk-orb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, var(--action), var(--action-2)); color: var(--action-ink); box-shadow: 0 8px 18px -8px var(--action-glow); }
+.tk-chief { flex-shrink: 0; }
 .tk-judge-body { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-width: 0; max-width: none; }
 .tk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin-top: var(--s2); }
 .tk-facts > div { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); }
 
-/* 路線：大顆的站點，下面寫模組名字與時間 */
+/* 派了誰：一排臉，下面寫做什麼、幾點做完 */
 .tk-route-card { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
-.tk-route { display: flex; align-items: flex-start; }
-.tk-stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; min-width: 0; text-align: center; }
-.tk-stop .station { width: var(--tap); height: var(--tap); margin-bottom: var(--s2); font-size: var(--fs-title); }
-.tk-stop .station .ic { width: 20px; height: 20px; }
-.tk-stop + .tk-stop::before { content: ""; position: absolute; top: 21px; left: calc(-50% + 30px); right: calc(50% + 30px); height: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
-.tk-stop.is-done + .tk-stop::before { background: var(--ok); }
-.tk-stop.is-done + .tk-stop.is-now::before { background: linear-gradient(90deg, var(--ok), var(--action)); }
-.tk-stop.is-wait > .t-caption { color: var(--text-2); }
-.tk-route.is-many .station { width: 32px; height: 32px; font-size: var(--fs-caption); }
-.tk-route.is-many .tk-stop + .tk-stop::before { top: 15px; left: calc(-50% + 20px); right: calc(50% + 20px); }
-.tk-route.is-many .tk-stop > .t-caption { font-size: var(--fs-micro); }
 
 /* 每一站 */
 .tk-steps > li { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s6); }
@@ -187,7 +180,7 @@ button.ov-run:active { transform: scale(.98); }
 .tk-tool:active { transform: scale(.94); background: var(--surface-2); }
 .tk-tool .ic { width: 22px; height: 22px; }
 
-/* 面板：輕重緩急四格、改派的模組清單 */
+/* 面板：輕重緩急四格、換誰來做的清單 */
 .tk-quad > .ic { width: 22px; height: 22px; margin-bottom: var(--s1); color: var(--action-text); }
 .tk-pick[disabled] { opacity: .45; }
 .tk-asks { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--s3); font-size: var(--fs-micro); font-weight: 600; color: var(--need-ink); }

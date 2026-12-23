@@ -10,8 +10,11 @@ import { bump, countUp, flyTo, glint, reduced } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, toggleSkill } from "../data/console.js";
 import { effectName } from "../data/dispatch.js";
-import { Stations } from "./treeview.js";
-import { viewsOf, LevelBadge, ModuleMono, clockText, when, follow, TASK_STATE } from "./view.js";
+import { chiefName } from "../data/crew.js";
+import { floorOf } from "../data/floor.js";
+import { BotFace, ChiefFace } from "./botface.js";
+import { TeamStrip, TeamLine, FaceOf } from "./team.js";
+import { viewsOf, LevelBadge, clockText, when, follow, TASK_STATE } from "./view.js";
 import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, clockAt, setText } from "./inbox.js";
 
 const DAY = 86400000;
@@ -37,9 +40,9 @@ function greet(now) {
 
 /** 調度員現在在忙什麼（一句話） */
 function liveLine(sum, playing) {
-  if (!playing) return "調度員先停在這裡（示範時間暫停中）";
+  if (!playing) return `${chiefName()}先停在這裡（示範時間暫停中）`;
   const busy = sum.running + sum.queued;
-  return busy ? `調度員在線・正在分配 ${busy} 件事` : "調度員在線・目前沒有事情在排隊";
+  return busy ? `${chiefName()}在線・正在分配 ${busy} 件事` : `${chiefName()}在線・目前沒有事情在排隊`;
 }
 
 /** 進行中的事：正在跑的排前面，再來是排隊中、暫停中 */
@@ -74,7 +77,7 @@ function learnedText(at, now) {
 }
 
 export default function OverviewScreen() {
-  let deck, dotsEl, clearEl, needCount, headEl, greetEl, liveEl, liveDot, chip, chipText, chipIco, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore;
+  let deck, dotsEl, clearEl, crewHost, needCount, headEl, greetEl, liveEl, liveDot, chip, chipText, chipIco, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore;
   const nums = {};
   let settle = 0, raf = 0, wasPlaying = null;
   let live = false;      // 畫面放上去、數字跳完之後才開始「有變就彈一下」
@@ -94,12 +97,12 @@ export default function OverviewScreen() {
     [...dotsEl.children].forEach((d, k) => { d.classList.toggle("is-on", k === i); if (k === i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
   }
 
-  /** 同意的那一下：模組的字章飛到「進行中」那格，表示這件事接著往下走了 */
+  /** 同意的那一下：舉手的那個 bot 飛到「進行中」那格，表示這件事接著往下走了 */
   function flyToRunning(card) {
     const tile = nums.running?.closest(".ov-tile");
     const dev = document.getElementById("device");
     if (!tile || !dev || tile.getBoundingClientRect().top > dev.getBoundingClientRect().bottom - 96) return;
-    flyTo(card.querySelector(".mono"), tile);
+    flyTo(card.querySelector(".bf"), tile);
   }
 
   function drawNeed() {
@@ -174,7 +177,8 @@ export default function OverviewScreen() {
         <span class="t-caption t-2 num nowrap" data-eta=${v.id}>${v.etaText}</span>
       </span>
       <span class="t-name ov-run-title clamp-2">${v.title}</span>
-      ${Stations(v)}
+      ${TeamStrip(v)}
+      ${TeamLine(v)}
       <span class="t-caption t-2 clamp-1" data-now=${v.id}>${v.nowText}</span>
       ${cur ? html`<span class="progress is-live ov-bar" data-run=${`${cur.start},${cur.end}`} style="--v:0"><i></i></span>` : null}
     </button>`;
@@ -200,6 +204,20 @@ export default function OverviewScreen() {
     });
   }
 
+  /* ---------------------------------------------------------------- bot 區的入口：現在誰在做事 */
+
+  function drawCrew() {
+    const { zones, counts: c } = floorOf(desk.get(), { now: clockNow() });
+    const out = [...zones.work, ...zones.wait, ...zones.stuck];
+    const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, `${c.idle} 個待命`].filter(Boolean).join("・");
+    paint(crewHost, JSON.stringify([chiefName(), out.map((b) => [b.id, b.zone, b.name, b.color]), rest]), () => html`<button class="card-glass glass ov-crew" type="button" aria-label=${`${c.work} 個 bot 正在做，${rest}。點一下看每個 bot 在做什麼`} @click=${() => nav.tab("bots", { view: "work" })}>
+      ${ChiefFace({ size: "sm", state: c.work ? "work" : "idle" })}
+      <span class="col grow"><span class="t-title"><b class="num t-action">${c.work}</b> 個 bot 正在做</span><span class="t-caption t-2 clamp-1">${rest}</span></span>
+      <span class="cx-faces" aria-hidden="true">${out.slice(0, 3).map((b) => BotFace(b, { state: b.zone, size: "xs" }))}</span>
+      ${icon("chev-r", "ic-sm chev")}
+    </button>`);
+  }
+
   /* ---------------------------------------------------------------- 接下來的排程 */
 
   function drawNext() {
@@ -213,9 +231,9 @@ export default function OverviewScreen() {
             <span class="t-name clamp-1">${r.title}</span>
             <span class="t-caption t-2 clamp-1">${r.sub}${r.ask ? html`<span class="ov-ask">${icon("lock", "ic-xs")}做之前會先問你</span>` : null}</span>
           </span>
-          <span class="cx-monos">${r.mods.slice(0, 3).map((m) => ModuleMono(m, "mono-sm"))}</span>
+          <span class="cx-faces" aria-hidden="true">${r.mods.slice(0, 2).map((m) => FaceOf(m, { state: "idle", size: "xs" }))}${r.mods.length > 2 ? html`<b class="t-micro t-2 num">+${r.mods.length - 2}</b>` : null}</span>
         </button>`)}</div>`
-      : html`<div class="card empty">${icon("calendar")}<p class="t-title">還沒有排程</p><p class="t-caption">交代時說「每天九點…」，調度員就會固定幫你做。</p>
+      : html`<div class="card empty">${icon("calendar")}<p class="t-title">還沒有排程</p><p class="t-caption">交代時說「每天九點…」，${chiefName()}就會固定幫你做。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
   }
 
@@ -227,7 +245,7 @@ export default function OverviewScreen() {
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.uses])), () => (list.length
       ? html`<div class="card list">${list.map((k) => {
           const row = html`<div class="list-row ov-skill ${k.on === false ? "is-off" : ""}">
-            <button class="ov-skill-main" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>
+            <button class="ov-skill-main" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
               <span class="ov-skill-ico">${icon(SKILL_ICON[k.effect] || "sparkle", "ic-sm")}</span>
               <span class="col grow">
                 <span class="t-name clamp-1">${k.name}</span>
@@ -243,7 +261,7 @@ export default function OverviewScreen() {
           </div>`;
           return row;
         })}</div>`
-      : html`<div class="card empty">${icon("sparkle")}<p class="t-title">還沒有學到技能</p><p class="t-caption">交代時說一句「以後都…」，調度員就會記住，之後自動照做。</p>
+      : html`<div class="card empty">${icon("sparkle")}<p class="t-title">還沒有學到技能</p><p class="t-caption">交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代</button></div>`));
   }
 
@@ -294,6 +312,7 @@ export default function OverviewScreen() {
     drawHero(sum);
     drawNeed();
     drawTiles(sum);
+    drawCrew();
     drawRunning();
     drawNext();
     drawSkills();
@@ -331,7 +350,7 @@ export default function OverviewScreen() {
         <div class="ov-dots" ref=${(x) => { dotsEl = x; }}></div>
         <div class="card-glass glass ov-clear" hidden ref=${(x) => { clearEl = x; }}>
           <span class="ov-clear-ico">${icon("check")}</span>
-          <span class="col grow"><span class="t-title">都處理完了</span><span class="t-caption t-2">有需要你決定的事，調度員才會來找你。</span></span>
+          <span class="col grow"><span class="t-title">都處理完了</span><span class="t-caption t-2">有需要你決定的事，${chiefName()}才會來找你。</span></span>
         </div>
       </section>
 
@@ -341,6 +360,7 @@ export default function OverviewScreen() {
             <b class="kpi-num ${t.tone}" ref=${(x) => { nums[t.key] = x; }}>${start[t.key]}</b><span class="kpi-label">${t.label}</span>
           </button>`)}
         </div>
+        <div ref=${(x) => { crewHost = x; }}></div>
       </section>
 
       <section class="section" aria-label="進行中">
@@ -349,7 +369,7 @@ export default function OverviewScreen() {
           <button class="btn btn-plain" type="button" @click=${() => nav.tab("tree")}>看樹狀圖${icon("chev-r")}</button>
         </div>
         <div class="cx-list ov-runs fx-stagger" ref=${(x) => { runHost = x; }}></div>
-        <div class="card empty" hidden ref=${(x) => { runEmpty = x; }}>${icon("sparkle")}<p class="t-title">現在沒有事情在跑</p><p class="t-caption">說一句話，調度員就會分配下去。</p>
+        <div class="card empty" hidden ref=${(x) => { runEmpty = x; }}>${icon("sparkle")}<p class="t-title">現在沒有事情在跑</p><p class="t-caption">說一句話，${chiefName()}就會派 bot 去做。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>
       </section>
 
@@ -364,7 +384,7 @@ export default function OverviewScreen() {
       <section class="section" aria-label="最近學會的技能">
         <div class="cx-head">
           <h2 class="t-heading">最近學會的技能</h2>
-          <button class="btn btn-plain" type="button" @click=${() => nav.tab("modules", { tab: "skills" })}>全部技能${icon("chev-r")}</button>
+          <button class="btn btn-plain" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能${icon("chev-r")}</button>
         </div>
         <div class="fx-rise" ref=${(x) => { skillHost = x; }}></div>
       </section>
