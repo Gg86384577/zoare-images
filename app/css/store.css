@@ -99,8 +99,6 @@ button.store-buy:active { transform: translateY(2px); }
 .store-buy.is-shut, .store-cute .store-buy.is-shut, .store-menu .store-card .store-buy.is-shut { background: #dcd8cf; color: #4a4540; box-shadow: none; }
 .store-plus { width: 62%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
 .store-tally { display: none; }
-.store-tally svg { width: 22px; height: 22px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
-.store-tally .is-left { opacity: .2; }
 .store-tally .is-new { stroke-dasharray: 40; animation: st-draw .5s var(--ease-out); }
 @keyframes st-draw { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
 /* 清單：左圖右字，按鈕在最右邊 */

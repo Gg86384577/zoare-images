@@ -532,6 +532,11 @@ button.ticket:active { transform: translateY(2px); }
   mask: conic-gradient(from -45deg at 50% 100%, transparent, #000 1deg 89deg, transparent 90deg) 50% 0 / 12px 100%;
 }
 
+/* 畫「正」字記數（js/core/print.js 的 Tally） */
+.tally { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.tally svg { width: 22px; height: 22px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+.tally .is-left { opacity: .2; }
+
 /* 集點格：一格一格，蓋到的是黑的（混搭滿 21 件、五站進度） */
 .cells { display: grid; grid-template-columns: repeat(var(--cols, 7), minmax(0, 1fr)); gap: 0; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
 .cells > i { position: relative; aspect-ratio: 1; box-shadow: 0 0 0 .5px var(--text-1); display: grid; place-items: center; font-family: var(--slim); font-size: var(--fs-micro); font-weight: 700; font-style: normal; color: var(--text-2); }

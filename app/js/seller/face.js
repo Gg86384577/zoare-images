@@ -10,7 +10,7 @@ import { html, svg, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { bump, flip } from "../core/motion.js";
-import { Stamp } from "../core/print.js";
+import { Stamp, Tally } from "../core/print.js";
 import { Shot, hasCut, shotRatio } from "../core/shot.js";
 import { applyInks } from "../data/palette.js";
 import { badgeFor, arriveText } from "../data/copy.js";
@@ -125,9 +125,6 @@ export const Photo = (item, { few = "", eager = false, cut = "" } = {}) => html`
 
 /** 手寫的 +1 */
 const PlusOne = () => svg`<svg class="store-plus" viewBox="0 0 56 46" aria-hidden="true"><path d="M4 24.500 23 23M13.500 13.500 14 34M35 14.500C39 13 42 9.500 43.500 6L43 40" /></svg>`;
-/** 畫「正」字：喊一個畫一筆 */
-const STROKES = ["M6 8C15 7 26 7 35 6", "M21 7C20.500 16 21 25 20.500 34", "M21 20C25 20 29 19.500 33 19", "M10 18C10.500 24 10 29 10 34", "M3 35C14 34 28 34.500 38 33"];
-const Tally = (n) => html`<span class="store-tally" aria-hidden="true">${Array.from({ length: Math.min(3, Math.ceil(n / 5)) }, (_, i) => svg`<svg viewBox="0 0 41 41">${STROKES.map((d, j) => svg`<path class=${i * 5 + j < n ? (i * 5 + j === n - 1 ? "is-last" : "") : "is-left"} d=${d} />`)}</svg>`)}</span>`;
 
 /** 交期：來源寫了「日本預購」就不再說一次「預購，」；「3–4 週」這種數字不從中間斷行 */
 export const whenText = (item) => {
@@ -168,7 +165,7 @@ export function Face(shop, { live = null, peek = false } = {}) {
       root.classList.toggle("is-out", out);
       few.textContent = out ? "已完售" : low ? `剩 ${room.left} 件` : "";
       few.hidden = !out && !low;
-      mount(said, room.promised > 0 ? html`${Tally(room.promised)}<span>已${word.id === "plus" ? "喊" : "訂"} ${room.promised} 件</span>` : null);
+      mount(said, room.promised > 0 ? html`${Tally(room.promised, { max: 3, cls: "store-tally" })}<span>已${word.id === "plus" ? "喊" : "訂"} ${room.promised} 件</span>` : null);
       if (!first) { bump(few); said.querySelector(".is-last")?.classList.add("is-new"); }
       mount(buy, out ? tap(live, "store-buy is-ask", `問補貨：${item.name}`, () => live.ask(v), html`<span class="store-hand">補貨？</span><span class="store-word">問補貨</span>`)
         : opened ? tap(live, "store-buy", `${word.name}：${item.name}`, (b) => live.buy(v, b, root), html`<span class="store-hand">${word.id === "plus" ? PlusOne() : word.short}</span><span class="store-word">${word.name}</span>${icon("arrow-r")}`)

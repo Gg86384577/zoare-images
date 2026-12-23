@@ -59,3 +59,7 @@ export function FlipClock(parts, { col = false, size } = {}) {
 
 /** 長尾夾 */
 export const Binder = (style = "") => html`<svg class="binder" viewBox="0 0 62 44" style=${style} aria-hidden="true">${svg`<path d="M20 22C14 6 20 2 31 2s17 4 11 20" fill="none" stroke="#d9dcde" stroke-width="3.200" /><path d="M8 19h46l6 19H2z" fill="#14110f" /><rect x="1" y="36" width="60" height="5" rx="2" fill="#35302c" />`}</svg>`;
+
+/** 畫「正」字記數：喊一個畫一筆，五筆一個字。Tally(7)｜max＝最多畫幾個字（更多的畫不下，旁邊一定要有數字） */
+const STROKES = ["M6 8C15 7 26 7 35 6", "M21 7C20.500 16 21 25 20.500 34", "M21 20C25 20 29 19.500 33 19", "M10 18C10.500 24 10 29 10 34", "M3 35C14 34 28 34.500 38 33"];
+export const Tally = (n, { max = 6, cls = "" } = {}) => html`<span class="tally ${cls}" aria-hidden="true">${Array.from({ length: Math.min(max, Math.ceil(n / 5)) }, (_, i) => svg`<svg viewBox="0 0 41 41">${STROKES.map((d, j) => svg`<path class=${i * 5 + j < n ? (i * 5 + j === n - 1 ? "is-last" : "") : "is-left"} d=${d} />`)}</svg>`)}</span>`;
