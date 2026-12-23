@@ -1,13 +1,12 @@
 /* ZOARÉ app — 共用元件（型錄）
    目錄：描圖紙 .vellum｜導覽列 .navbar｜圖示鈕 .icon-btn｜分頁列 .tabbar｜購買單 .cta-bar｜按鈕 .btn
         籌碼 .chip｜分段切換 .seg｜數量 .stepper｜輸入 .field .input｜開關 .switch｜徽章 .badge｜標籤 .tag
-        狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜數字 .kpi｜清單 .list｜商品 .pcard｜提示 .notice
+        狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜清單 .list｜商品 .pcard｜提示 .notice
         底部面板 .sheet｜提示訊息 .toast｜骨架 .skeleton｜時間軸 .timeline｜站點 .stations｜字章 .mono｜空狀態 .empty
-        選項 .choice｜搜尋框 .search｜頁點 .dots｜對話 .bubble｜可收合 .acc｜名次 .rank｜吸頂列 .sticky-bar
-        印刷的小東西：編號 .no｜印章 .stamp｜貼紙 .sticker｜翻頁鐘 .flip｜票券 .ticket .stub｜收據 .slip｜集點格 .cells｜規格表 .spec｜長尾夾 .binder｜報表紙 .form
+        選項 .choice｜搜尋框 .search｜頁點 .dots｜可收合 .acc｜名次 .rank｜吸頂列 .sticky-bar
+        印刷的小東西：編號 .no｜印章 .stamp｜翻頁鐘 .flip｜票券 .ticket .stub｜集點格 .cells｜規格表 .spec
    規則：可以點的東西外框一律至少 44px 高。一個畫面只放一顆 .btn-primary。
-        裡面的顏色一律用 --text-1、--text-2、--hairline、--btn 這些會跟著頁面換的變數，不要直接寫 --ink
-        （封面色可能是深色，字會變白）。 */
+        裡面的顏色一律用 --text-1、--text-2、--hairline、--btn 這些會跟著那一塊底色換的變數，不要直接寫 --ink。 */
 
 /* ---------- 玻璃：底下的顏色透得出來。上面的字一律黑色 ---------- */
 .vellum, .navbar.is-scrolled {
@@ -23,8 +22,6 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .vellum, .navbar.is-scrolled { background: rgba(255, 255, 255, .94); }
 }
-/* 撕下來的那一排半圓孔（購買單、票券的上緣） */
-.glow { position: relative; }
 
 /* ---------- 導覽列：平常透明（跟頁面同一塊顏色），往下捲才變描圖紙 ---------- */
 .navbar {
@@ -96,7 +93,7 @@
   position: relative; z-index: 1;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-width: 0; min-height: var(--tap);
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-micro); font-weight: 600; line-height: 1.2;
   transition: color 160ms linear;
 }
@@ -232,14 +229,13 @@ span.chip { pointer-events: none; }
   color: var(--text-1);
   background: var(--surface-2);
 }
-.badge-pre, .badge-gold { background: var(--lemon-pg); color: var(--ink); }
-.badge-vip { background: var(--btn); color: var(--btn-ink); }
+.badge-pre { background: var(--lemon-pg); color: var(--ink); }
 .badge-need { background: var(--need-bg, var(--lemon)); color: var(--need-on, var(--lemon-ink, var(--ink))); font-weight: 700; }
 .badge-hot { background: var(--stamp); color: var(--paper); font-weight: 700; }
 .badge .ic { width: 12px; height: 12px; stroke-width: 2.6; }
 
 /* ---------- 小標籤 ---------- */
-.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: var(--fs-micro); font-weight: 600; line-height: 1; white-space: nowrap; color: var(--text-1); background: var(--surface-2); }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: var(--fs-micro); font-weight: 600; line-height: 1; white-space: nowrap; color: var(--text-1); background: var(--tag-bg, var(--surface-2)); }
 .tag-vip { background: var(--btn); color: var(--btn-ink); font-weight: 700; }
 
 /* ---------- 狀態點 ---------- */
@@ -312,9 +308,10 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 
 /* ---------- 白底上的一段：段跟段之間靠留白 ---------- */
 .section.part { padding-top: 36px; padding-bottom: 0; gap: 16px; }
+.section-head .t-caption { text-wrap: pretty; }
 
 /* ---------- 一塊淡灰（或加 pg-＝淡色）：裡面放一件事 ---------- */
-.soft-box { padding: 18px; border-radius: 20px; background: var(--grey); min-width: 0; }
+.soft-box { --tag-bg: var(--paper); padding: 18px; border-radius: 20px; background: var(--grey); min-width: 0; }
 .soft-box[class*="pg-"] { background: var(--page); }
 
 /* ---------- 一排小格子：一格一樣商品，格子都一樣大（js/shop/order.js 的 PhotoStack） ---------- */
@@ -401,7 +398,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 
 /* ---------- 字章（功能的代表字） ---------- */
 .mono { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--r2); font-family: var(--ming); font-size: 19px; font-weight: 800; line-height: 1; color: var(--ink); background: var(--tone, var(--lemon-pg)); }
-.mono-lg { width: 52px; height: 52px; border-radius: 14px; font-size: 25px; }
 .mono.is-on { background: var(--btn); color: var(--btn-ink); }
 
 /* ---------- 空狀態 ---------- */
@@ -410,7 +406,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .empty .t-title { font-size: var(--fs-heading); line-height: 1.3; }
 
 /* ---------- 分隔與對照 ---------- */
-.hr { height: 0; border: 0; border-top: 1px solid var(--hairline); margin: 0; }
 .kv { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); }
 .kv > :last-child { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 
@@ -438,9 +433,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .dots { display: flex; gap: 4px; }
 .dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--hairline-strong); transition: width var(--t-base) var(--ease-out), background-color var(--t-base) linear; }
 .dots i.is-on { width: 20px; background: var(--text-1); }
-
-/* ---------- 對話：你說的是黑條，對方是白紙 ---------- */
-.bubble { max-width: 88%; padding: 11px 14px; border-radius: 18px; font-size: var(--fs-body); line-height: 1.55; overflow-wrap: anywhere; }
 
 /* ---------- 可收合的說明（<details class="acc">） ---------- */
 .acc { border-bottom: 1px solid var(--hairline); }
@@ -494,10 +486,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .stamp-ink { border-color: var(--text-1); color: var(--text-1); }      /* 色塊上的紅章看不清楚，用黑的 */
 .stamp.is-slam { animation: slam 420ms cubic-bezier(.3, 0, .2, 1) backwards; }
 
-/* 圓貼紙：VIP 價、+1 */
-.sticker { display: grid; place-content: center; justify-items: center; border-radius: 50%; width: var(--d, 92px); height: var(--d, 92px); background: var(--stick, var(--paper)); color: var(--stick-ink, var(--ink)); transform: rotate(var(--tilt, 0deg)); font-size: var(--fs-micro); font-weight: 600; line-height: 1.35; text-align: center; }
-.sticker b { font-family: var(--fat); font-size: 20px; font-weight: 400; line-height: 1.1; }
-
 /* 翻頁鐘（結單倒數） */
 .flip { display: inline-flex; align-items: flex-end; gap: 2px; font-size: var(--fs-micro); font-weight: 600; line-height: 1.2; }
 .fl { position: relative; display: block; width: 1em; height: 1.42em; border-radius: 6px; font-family: var(--fat); font-size: var(--fl, 20px); font-weight: 400; line-height: 1.42em; text-align: center; background: var(--paper); color: var(--ink); overflow: hidden; perspective: 160px; }
@@ -519,9 +507,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 button.ticket { width: 100%; text-align: left; }
 button.ticket:active { transform: scale(.985); }
 
-/* 收據、存根：放在色塊上的白紙，或白紙上的色紙 */
-.slip { position: relative; background: var(--page, var(--paper)); color: var(--text-1); padding: 18px var(--s5) 20px; min-width: 0; border-radius: var(--r3); }
-
 /* 畫「正」字記數（js/core/print.js 的 Tally） */
 .tally { display: inline-flex; flex-wrap: wrap; gap: 3px; }
 .tally svg { width: 22px; height: 22px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
@@ -537,31 +522,6 @@ button.ticket:active { transform: scale(.985); }
 .spec th { width: 86px; padding: 11px 10px 11px 0; text-align: left; vertical-align: top; font-weight: 500; color: var(--text-2); }
 .spec td { padding: 11px 0; vertical-align: top; font-weight: 500; }
 .spec tr { border-bottom: 1px solid var(--hairline); }
-
-/* 報表紙：兩邊一排走紙孔（調度台的每一件事） */
-.form { position: relative; }
-.form > .form-p {
-  position: absolute; inset: 0; background: var(--page, var(--paper));
-  -webkit-mask: radial-gradient(circle 3.1px at 8px 7.5px, transparent 96%, #000) 0 0 / 51% 15px no-repeat repeat, radial-gradient(circle 3.1px at calc(100% - 8px) 7.5px, transparent 96%, #000) 100% 0 / 51% 15px no-repeat repeat;
-  mask: radial-gradient(circle 3.1px at 8px 7.5px, transparent 96%, #000) 0 0 / 51% 15px no-repeat repeat, radial-gradient(circle 3.1px at calc(100% - 8px) 7.5px, transparent 96%, #000) 100% 0 / 51% 15px no-repeat repeat;
-}
-.form > .form-p::after { content: ""; position: absolute; inset: 0 16px; border: dashed var(--hairline); border-width: 0 1px; }
-.form > :not(.form-p):not(.binder):not(.stamp) { position: relative; }
-.binder { position: absolute; z-index: 3; width: 58px; height: 41px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .3)); pointer-events: none; }
-
-/* 切割墊：調度台的桌面（Screen({ desk: true }) 整個畫面都是；.mat＝一小塊）。格線跟著內容一起捲 */
-.is-desk > .screen-scroll, .mat {
-  background-color: var(--page);
-  background-image:
-    linear-gradient(rgba(255, 255, 255, .34) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .34) 1px, transparent 1px),
-    linear-gradient(rgba(255, 255, 255, .2) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .2) 1px, transparent 1px);
-  background-position: 0 13px, 0 0, 0 13px, 0 0;
-  background-size: 130px 130px, 130px 130px, 26px 26px, 26px 26px;
-  background-attachment: local;
-}
-.mat { background-attachment: scroll; }
-/* 放在桌面上的紙：底下一點點影子（不用 filter，紙上的角色一直在動，用 filter 會很耗電） */
-.on-desk::before { content: ""; position: absolute; inset: 2px 3px 0; box-shadow: 0 4px 8px rgba(20, 17, 15, .34); pointer-events: none; }
 
 /* 商品：去背照＋淡淡的影子（js/core/shot.js） */
 .shot { position: relative; display: block; width: 100%; height: 100%; }

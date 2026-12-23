@@ -1,7 +1,7 @@
-// 調度台 — 交代：跟調度員說一句話。整個畫面是老闆的桌面（切割墊），每句話、每個回應都是放在上面的一張紙。
-// 它回你一張「分配方案」：上面一條黃的寫幾點做完，下面整張攤開的樹寫派哪幾個 bot、誰跟誰同時做、哪裡要你同意。
-// 你按「照這樣做」才開始：方案上的 bot 飛到「bot」那一頁，畫面也跟過去；這張紙折成一條，蓋上「開始了」。
-// 說「以後都…」這種話，會自動存成技能（一張黃色便條，蓋「記住了」，可以復原）。
+// 調度台 — 交代：跟調度員說一句話。你說的話靠右，它的回應是一塊一塊淡灰。
+// 它回你一份「分配方案」：最上面寫幾點做完，下面整棵樹寫派哪幾個 bot、誰跟誰同時做、哪裡要你同意。
+// 你按「照這樣做」才開始：方案上的 bot 飛到「bot」那一頁，畫面也跟過去；這份方案縮成一列，蓋上「開始了」。
+// 說「以後都…」這種話，會自動存成技能（蓋「記住了」，可以復原）。
 // 對話存在這台裝置，換分頁回來還在。打字的時候畫面不會整頁重畫，只改需要改的那一小塊。
 
 import { html, mount } from "../core/dom.js";
@@ -11,17 +11,17 @@ import { createStore } from "../core/store.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flyTo, reduced } from "../core/motion.js";
-import { Stamp, Binder } from "../core/print.js";
+import { Stamp } from "../core/print.js";
+import { SectionHead } from "../core/section.js";
 import { desk, clockNow, tree, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, toggleSkill, removeSkill, restoreSkill } from "../data/console.js";
-import { schedule, matchModules, detectSkill, nextRun, effectHint, effectName } from "../data/dispatch.js";
+import { schedule, matchModules, detectSkill, nextRun } from "../data/dispatch.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, teamCount } from "../data/crew.js";
-import { contrast } from "../data/palette.js";
-import { viewOf, LevelBadge, follow, SimNote, TASK_STATE, LEVEL, getModule } from "./view.js";
+import { viewOf, LevelBadge, StateTag, SayRow, follow, SimNote, TASK_STATE, LEVEL, getModule } from "./view.js";
 import { StepTree } from "./treeview.js";
 import { ChiefFace } from "./botface.js";
 import { FaceOf, whoText } from "./team.js";
-import { Seg, ScopeMonos, dayTime, openSkillEditor, pickModule } from "./modules.js";
+import { Seg, SkillFacts, dayTime, openSkillEditor, pickModule } from "./modules.js";
 import { openVoice } from "./voice.js";
 
 /* ------------------------------------------------------------------ 對話的記憶 */
@@ -38,14 +38,14 @@ let typed = "";               // 打到一半、還沒送出的字（換分頁�
 let usedParams = null;        // 別的畫面帶過來的那句話，只帶一次
 const openWhy = new Set();    // 哪幾張方案的「為什麼這樣分配」是打開的
 
-/** 範例句：都是老闆平常會說的話，各示範一種調度員會做的事。pg＝那張紙的顏色：黑＝馬上做、黃＝會問你、藍＝正在做、白＝排好時間 */
+/** 範例句：都是老闆平常會說的話，各示範一種調度員會做的事 */
 const EXAMPLES = [
-  { text: "客人在催了，馬上查訂單到哪了然後回覆客人", note: "急件，排最前面", tag: "急件", pg: "ink" },
-  { text: "以後新品都先給我看過再發", note: "聽到「以後都」，自動存成技能", tag: "技能", pg: "lemon" },
-  { text: "每天早上 9 點給我昨天的報表", note: "固定會做的事，放進排程", tag: "每天", pg: "paper" },
-  { text: "把這週新品寫文案、做宣傳圖，發到 FB 和 IG", note: "文案和圖同時做，都好了才發", tag: "同時", pg: "sky" },
-  { text: "跟廠商叫貨：湊單滿了的那一組", note: "要花錢的，下單前一定先問你", tag: "問你", pg: "lemon" },
-  { text: "明天早上 10 點把結單倒數圖發到 IG", note: "指定時間，到時候才發", tag: "定時", pg: "paper" },
+  { text: "客人在催了，馬上查訂單到哪了然後回覆客人", tag: "急件", note: "排最前面" },
+  { text: "以後新品都先給我看過再發", tag: "自動記住", note: "聽到「以後都」就存成技能" },
+  { text: "每天早上 9 點給我昨天的報表", tag: "每天", note: "放進固定排程" },
+  { text: "把這週新品寫文案、做宣傳圖，發到 FB 和 IG", tag: "同時做", note: "文案和圖都好了才發" },
+  { text: "跟廠商叫貨：湊單滿了的那一組", tag: "先問你", note: "要花錢的，下單前一定問" },
+  { text: "明天早上 10 點把結單倒數圖發到 IG", tag: "定時", note: "時間到才發" },
 ];
 const SHORT_TIPS = ["查一下今天的訂單", "把新品發到 IG", "以後群發都先問我"];
 
@@ -93,8 +93,6 @@ function withTime(base, time) {
 const sameTime = (a, b) => (!a && !b) || (!!a && !!b && a.day === b.day && a.at === b.at);
 const sameWhen = (a, b) => sameTime(a, b) && (a?.mode || "start") === (b?.mode || "start");
 
-/** 紅色的章蓋在便條上看不看得清楚：換了封面色，便條可能變成粉紅的，那就改用黑的 */
-const redShows = () => { const c = getComputedStyle(document.getElementById("device")).getPropertyValue("--lemon").trim(); return !/^#[0-9a-f]{6}$/i.test(c) || contrast(c, "#d4220e") >= 3; };
 /** 方案剛出來：每個 bot 從調度員那裡走到自己的位子坐好 */
 function takeSeats(card) {
   const chief = card.querySelector(".st-chief")?.getBoundingClientRect();
@@ -122,8 +120,8 @@ export default function GiveScreen({ params }) {
   const el = Screen({
     title: "交代",
     root: true,
-    desk: true,
     mast: "own",
+    pg: "cover",
     className: "cc-give",
     right: html`<button class="icon-btn" type="button" aria-label="範例句、清空對話" @click=${openMenu}>${icon("list")}</button>`,
     body: html`<div class="cc-talk" ref=${(x) => { host = x; }}></div>`,
@@ -140,16 +138,16 @@ export default function GiveScreen({ params }) {
     list.append(...all.map((m) => nodeOf(m, false)));
     mount(host, [ChatMast(), SimNote(), list].filter(Boolean));
   }
-  /** 聊起來之後最上面的大標：調度員坐在旁邊 */
+  /** 聊起來之後最上面那一塊：現在的狀況，調度員在右邊 */
   function ChatMast() {
-    return html`<header class="mast gv-mast"><h1 class="mast-t">交代</h1><p class="mast-sub" data-disp>${tree().dispatcher}</p>${ChiefFace({ size: "lg", cls: "gv-mast-face" })}</header>`;
+    return html`<header class="mast pg-cover grain gv-top gv-mast"><h1 class="mast-t">交代</h1><p class="mast-sub" data-disp>${tree().dispatcher}</p>${ChiefFace({ cls: "gv-face" })}</header>`;
   }
   function ChatList(at) {       // 用 function：上面的 draw() 一開頁就會用到（回到聊到一半的對話時）
     return html`<div class="cc-chat" role="log" aria-label=${`你和${chiefName()}的對話`}><p class="cc-stamp t-micro">${dayTime(at)}</p></div>`;
   }
 
   function nodeOf(m, fresh) {
-    const n = m.kind === "me" ? html`<div class="gv-said gv-strip pg-paper ${fresh ? "fx-rise" : ""}"><b class="t-over gv-lab">你說</b><q>${m.text}</q></div>`
+    const n = m.kind === "me" ? html`<div class="gv-said pg-cover ${fresh ? "fx-rise" : ""}"><span class="sr-only">你說：</span><q>${m.text}</q></div>`
       : m.kind === "skill" ? SkillCard(m, fresh)
       : m.kind === "plan" ? PlanCard(m, fresh)
       : Huh(fresh);
@@ -223,51 +221,35 @@ export default function GiveScreen({ params }) {
 
   /* ---------- 還沒說話：歡迎與範例 ---------- */
 
-  /** 一句範例＝一條貼在桌上的紙，左邊直的黑標籤寫它示範什麼 */
-  function Example(x, onPick) {
-    return html`<button class="gv-ex gv-strip pg-${x.pg}" type="button" @click=${onPick}>
-      <b class="t-over gv-lab">${x.tag}</b>
-      <span class="col grow g1"><b class="t-title">${x.text}</b><span class="t-caption">${x.note}</span></span>
-      ${icon("arrow-ur", "ic-sm")}
-    </button>`;
-  }
-
   function Welcome() {
-    // 名字可以自己取：字多就縮一點，一行放得下
-    const name = chiefName(), wide = (t) => [...t].reduce((n, c) => n + (/[\u2e80-\uffef]/.test(c) ? 1 : 0.6), 0) * 0.965;
-    const room = Math.min(document.getElementById("device")?.clientWidth || 390, 480) - 28;
-    const size = Math.round(Math.max(34, Math.min(66, room / Math.max(5, wide(`交給${name}`)))));
     return html`<div class="cc-welcome">
-      <header class="gv-hero">
-        <h1 class="t-display fx-print" style=${`--fs-display:${size}px`}>說一句話，<br>交給${name}</h1>
-        <div class="gv-hero-t">
-          <p class="t-body">它會挑 bot、排順序、分輕重緩急，先給你看方案，你點頭才開始。</p>
-          <p class="gv-disp"><i class="dot dot-run is-live"></i><b data-disp>${tree().dispatcher}</b></p>
-        </div>
-        ${ChiefFace({ size: "xl", cls: "gv-hero-face fx-place" })}
+      <header class="mast pg-cover grain gv-top">
+        <h1 class="mast-t">說一句話，<br>交給${chiefName()}</h1>
+        <p class="mast-sub">它會挑 bot、排順序、分輕重緩急，先給你看方案，你點頭才開始。</p>
+        <p class="gv-disp"><i class="dot dot-run is-live"></i><span data-disp>${tree().dispatcher}</span></p>
+        ${ChiefFace({ cls: "gv-face fx-place" })}
       </header>
       ${SimNote()}
-      <div class="gv-tries">
-        <div class="section-head"><h2 class="t-h1">可以這樣說</h2><span class="t-name">點一句，馬上試</span></div>
-        <div class="gv-exs fx-stagger">${EXAMPLES.map((x) => Example(x, () => send(x.text)))}</div>
-      </div>
+      <section class="section part">
+        ${SectionHead("可以這樣說", { sub: "點一句，馬上試" })}
+        <div class="cx-says fx-stagger">${EXAMPLES.map((x) => SayRow(x.text, () => send(x.text), x))}</div>
+      </section>
     </div>`;
   }
 
   /* ---------- 調度員的回應：聽不懂 ---------- */
 
   function Huh(fresh) {
-    return html`<div class="cc-huh gv-note gv-strip pg-paper ${fresh ? "fx-rise" : ""}">
-      ${ChiefFace({ cls: "gv-note-face" })}
-      <h2 class="t-title">這句我聽不出要做什麼。</h2>
-      <p class="t-name">直接說要做的事就好；想讓我記住規矩，就說「以後…都…」。</p>
-      <div class="gv-picks">${SHORT_TIPS.map((t) => html`<button class="btn btn-ghost" type="button" @click=${() => send(t)}><span>${t}</span>${icon("arrow-ur", "ic-sm")}</button>`)}</div>
+    return html`<div class="cc-huh gv-note soft-box ${fresh ? "fx-rise" : ""}">
+      <div class="gv-note-top">${ChiefFace({ size: "sm" })}<div class="col grow g1"><h2 class="t-title">這句我聽不出要做什麼</h2>
+        <p class="t-caption t-2">直接說要做的事就好；想讓我記住規矩，就說「以後…都…」。</p></div></div>
+      <div class="gv-picks">${SHORT_TIPS.map((t) => html`<button class="btn btn-soft" type="button" @click=${() => send(t)}><span>${t}</span>${icon("arrow-ur", "ic-sm")}</button>`)}</div>
     </div>`;
   }
 
   /* ---------- 調度員的回應：分配方案 ---------- */
 
-  /** 方案的樹：調度員在最上面，一段一段往下，同時做的並排；會停下來問你的那一站是黃的 */
+  /** 方案的樹：調度員在最上面，一段一段往下，同時做的並排；會停下來問你的那一站有「先問你」 */
   function Route(t, v, on) {
     const n = StepTree(v, { ready: true });
     n.classList.add("cc-route");
@@ -280,10 +262,10 @@ export default function GiveScreen({ params }) {
       node.querySelector(".st-ai")?.classList.add("ai-tag");
       node.querySelector(".st-note")?.remove();
       const ask = !s.gate ? "" : s.gate.hard ? `「${s.gate.text}」不能反悔，做之前一定先問你` : s.gate.skill ? "照你的技能，做好先給你看" : `「${s.gate.text}」之前會先問你`;
-      node.append(html`<span class="gv-do"><b>${s.text}</b>${dur(s.minutes || getModule(s.module)?.minutes || 10)}${s.notBefore && s.notBefore > clockNow() ? `，${dayTime(s.notBefore)} 才做` : ""}</span>
-        ${s.note ? html`<span class="gv-do">${s.note}</span>` : null}
-        ${ask ? html`<span class="gv-do"><b class="gv-ask">要你同意</b>${ask}</span>` : null}
-        ${off ? html`<span class="gv-do"><b class="gv-ask">關著</b>打開才會做</span>` : null}`);
+      node.append(html`<span class="st-note gv-do">${s.text}・${dur(s.minutes || getModule(s.module)?.minutes || 10)}${s.notBefore && s.notBefore > clockNow() ? `，${dayTime(s.notBefore)} 才做` : ""}</span>
+        ${s.note ? html`<span class="st-note gv-do">${s.note}</span>` : null}
+        ${ask ? html`<span class="st-note gv-do">${ask}</span>` : null}
+        ${off ? html`<span class="st-note gv-do gv-off">這個功能關著，打開才會做</span>` : null}`);
     }
     return n;
   }
@@ -291,7 +273,7 @@ export default function GiveScreen({ params }) {
   /** 預計幾點做完（固定排程的寫下一次幾點開始） */
   function EtaBlock(t) {
     const now = clockNow();
-    const Big = (head, at, tail) => { const [day, hour] = at.split(" "); return html`<span class="gv-eta-k">${head}<br>${day}</span> <b class="fat">${hour}</b> <span class="gv-eta-k">${tail}</span>`; };
+    const Big = (head, at, tail) => { const [day, hour] = at.split(" "); return html`<span>${head}${day}</span> <b class="fat">${hour}</b> <span>${tail}</span>`; };
     let main, sub, tone = "";
     if (t.recur) {
       main = Big("下一次", dayTime(nextRun(t.recur, now), now), "開始");
@@ -306,7 +288,7 @@ export default function GiveScreen({ params }) {
         : late ? `期限 ${dayTime(t.due, now)}，會晚${dur((eta - t.due) / 60000).replace("約", "")}。按「調整」排前面一點`
         : `期限 ${dayTime(t.due, now)}，來得及`;
     }
-    const n = html`<div class="cc-eta ${tone}" data-eta><p class="gv-eta ${t.recur ? "is-long" : ""}">${main}</p><p class="t-name">${sub}</p></div>`;
+    const n = html`<div class="cc-eta ${tone}" data-eta><p class="gv-eta">${main}</p><p class="t-caption">${sub}</p></div>`;
     n.dataset.sig = n.textContent;
     return n;
   }
@@ -323,50 +305,42 @@ export default function GiveScreen({ params }) {
     // 你那句話就在上面：標題跟它一樣的話不用再寫一次
     const all = msgs(), said = all.slice(0, all.findIndex((x) => x.id === m.id)).reverse().find((x) => x.kind === "me")?.text || "";
     const same = said.startsWith(t.title.replace(/…$/, "")), why = t.recur ? "固定會做的事：你點頭後放進排程，時間到自動做。" : t.priority?.reason || LEVEL[v.level].hint;
-    const card = html`<article class="cc-plan ${fresh ? "fx-rise" : ""}" data-live data-task=${t.id} aria-label=${`${chiefName()}的分配方案`}>
-      <div class="gv-top form on-desk pg-lemon"><span class="form-p"></span>
-        <header class="gv-top-in">
-          <div class="row g2"><span class="cc-kicker">分配方案</span>${t.recur ? html`<span class="badge">${t.recur.text}</span>` : LevelBadge(v.level)}</div>
-          ${EtaBlock(t)}
-        </header>
-        ${Binder("left:auto;right:26px;top:-23px")}
+    const card = html`<article class="cc-plan soft-box ${fresh ? "fx-rise" : ""}" data-live data-task=${t.id} aria-label=${`${chiefName()}的分配方案`}>
+      <span class="cc-glint" aria-hidden="true"></span>
+      <header class="gv-head">
+        <div class="gv-k1"><span>分配方案</span>${t.recur ? html`<span class="tag">${t.recur.text}</span>` : LevelBadge(v.level)}</div>
+        ${same ? null : html`<h2 class="t-title">${t.title}</h2>`}
+        ${EtaBlock(t)}
+      </header>
+      ${Route(t, v, on)}
+      <div class="gv-sum">
+        <p class="t-title gv-pace">${paceOf(t)}，約 <span data-mins>${spanOf(t)}</span> 分鐘</p>
+        <p class="t-caption">${[why.replace(/。$/, ""), ...tips].join("。")}。</p>
       </div>
-      <div class="gv-sheet form on-desk pg-paper"><span class="form-p"></span>
-        <div class="gv-in">
-          <span class="cc-glint" aria-hidden="true"></span>
-          ${same ? null : html`<h2 class="t-heading gv-title">${t.title}</h2>`}
-          ${Route(t, v, on)}
-          <div class="gv-sum">
-            <p class="gv-pace"><b>${paceOf(t)}，約</b> <b class="fat" data-mins>${spanOf(t)}</b> <b>分鐘</b></p>
-            <p class="t-caption">${[why.replace(/。$/, ""), ...tips].join("。")}。</p>
-          </div>
-          <div class="gv-more">
-            ${applied.length ? html`<details class="acc cc-applied" open=${openWhy.has(`${m.id}:k`)} @toggle=${(e) => { e.currentTarget.open ? openWhy.add(`${m.id}:k`) : openWhy.delete(`${m.id}:k`); }}>
-              <summary>照你存的 ${applied.length} 條技能</summary>
-              <div>${applied.map((k) => html`<button class="gv-k cc-skill-chip" type="button" @click=${() => openSkillEditor(k.id)}><span class="grow">${k.name}</span>${icon("edit", "ic-sm")}</button>`)}</div>
-            </details>` : null}
-            <details class="acc cc-why" open=${openWhy.has(m.id)} @toggle=${(e) => { e.currentTarget.open ? openWhy.add(m.id) : openWhy.delete(m.id); }}>
-              <summary>為什麼這樣分配</summary>
-              <ul class="cc-why-list">${(t.why || []).map((w) => html`<li>${w}</li>`)}</ul>
-            </details>
-          </div>
-          <footer class="cc-actions">
-            <button class="btn btn-lg btn-dark grow" type="button" @click=${() => onConfirm(m, card)}>照這樣做</button>
-            <button class="btn btn-lg btn-ghost" type="button" @click=${() => openAdjust(m)}>調整</button>
-            <button class="btn btn-plain cc-no" type="button" @click=${() => onDrop(m)}>不做了</button>
-          </footer>
-        </div>
+      <div class="gv-more">
+        ${applied.length ? html`<details class="acc cc-applied" open=${openWhy.has(`${m.id}:k`)} @toggle=${(e) => { e.currentTarget.open ? openWhy.add(`${m.id}:k`) : openWhy.delete(`${m.id}:k`); }}>
+          <summary>照你存的 ${applied.length} 條技能</summary>
+          <div>${applied.map((k) => html`<button class="gv-k cc-skill-chip" type="button" @click=${() => openSkillEditor(k.id)}><span class="grow">${k.name}</span>${icon("edit", "ic-sm")}</button>`)}</div>
+        </details>` : null}
+        <details class="acc cc-why" open=${openWhy.has(m.id)} @toggle=${(e) => { e.currentTarget.open ? openWhy.add(m.id) : openWhy.delete(m.id); }}>
+          <summary>為什麼這樣分配</summary>
+          <ul class="cc-why-list">${(t.why || []).map((w) => html`<li>${w}</li>`)}</ul>
+        </details>
       </div>
+      <footer class="cc-actions">
+        <button class="btn btn-lg btn-dark" type="button" @click=${() => onConfirm(m, card)}>照這樣做</button>
+        <button class="btn btn-ghost" type="button" @click=${() => openAdjust(m)}>調整</button>
+        <button class="btn btn-soft cc-no" type="button" @click=${() => onDrop(m)}>不做了</button>
+      </footer>
     </article>`;
     return card;
   }
 
   /** 聽得懂字、但聽不出是哪一種事：不硬排方案，問你要交給誰 */
   function Unsure(m, t, fresh) {
-    const card = html`<article class="cc-unsure gv-note gv-strip pg-paper ${fresh ? "fx-rise" : ""}" aria-label=${`${chiefName()}不確定要交給誰`}>
-      ${ChiefFace({ cls: "gv-note-face" })}
-      <h2 class="t-title">這句我聽不出要交給誰</h2>
-      <p class="t-name">「${t.title}」可以${t.recur ? `放進固定排程（${t.recur.text}）` : `先請「${whoText(t.steps[0].module)}」記下來`}，或你直接指定一個 bot。</p>
+    const card = html`<article class="cc-unsure gv-note soft-box ${fresh ? "fx-rise" : ""}" aria-label=${`${chiefName()}不確定要交給誰`}>
+      <div class="gv-note-top">${ChiefFace({ size: "sm" })}<div class="col grow g1"><h2 class="t-title">這句我聽不出要交給誰</h2>
+        <p class="t-caption t-2">「${t.title}」可以${t.recur ? `放進固定排程（${t.recur.text}）` : `先請「${whoText(t.steps[0].module)}」記下來`}，或你直接指定一個 bot。</p></div></div>
       <footer class="gv-picks">
         <button class="btn btn-dark" type="button" @click=${() => pickModule({ onPick: (id) => { patchMsg(m.id, { unsure: false }); reassign(t.id, t.steps[0].id, id); redraw(m.id, true); } })}><span>指定 bot</span>${icon("arrow-r", "ic-sm")}</button>
         <button class="btn btn-ghost" type="button" @click=${() => onConfirm(m, card)}><span>先記下來</span><span class="gv-jot" data-fly>${FaceOf(t.steps[0].module, { state: "idle", size: "sm" })}</span></button>
@@ -376,25 +350,24 @@ export default function GiveScreen({ params }) {
     return card;
   }
 
-  /** 沒有做的、復原掉的：一條折起來的白紙，旁邊可以反悔 */
+  /** 沒有做的、復原掉的：縮成一列，旁邊可以反悔 */
   function Folded(title, sub, label, onClick, fresh) {
-    return html`<div class="cc-settled is-off form on-desk pg-paper ${fresh ? "fx-rise" : ""}"><span class="form-p"></span>
-    <div class="gv-st"><span class="col grow g1"><b class="t-title">${title}</b><s class="t-caption clamp-1">${sub}</s></span><button class="btn btn-ghost" type="button" @click=${onClick}>${label}</button></div>
-  </div>`;
+    return html`<div class="cc-settled is-off soft-box ${fresh ? "fx-rise" : ""}">
+      <span class="col grow g1"><b class="t-title">${title}</b><s class="t-caption t-2 clamp-1">${sub}</s></span><button class="btn btn-soft" type="button" @click=${onClick}>${label}</button>
+    </div>`;
   }
 
-  /** 方案處理完之後折成一條：已經交出去（蓋「開始了」，顏色＝現在的狀態）／已排進固定排程／沒有做 */
+  /** 方案處理完之後縮成一列：剛按下去的蓋一個章，之後寫現在的狀態（已經交出去／已排進固定排程／沒有做） */
   function Settled(m, t, fresh) {
-    const Line = (pg, title, sub, line, stamp, go, onClick) => html`<button class="cc-settled is-sent form on-desk pg-${pg} ${fresh ? "fx-rise" : ""}" type="button" @click=${onClick}><span class="form-p"></span>
-      <span class="gv-st"><span class="cc-glint" aria-hidden="true"></span>
-        <span class="col grow g1"><b class="t-title">${title}</b><span class="t-caption clamp-1">${sub}</span><b class="t-caption clamp-1">${line}</b></span>
-        <span class="gv-st-r">${Stamp(stamp, { slam: fresh, ink: pg !== "paper", tilt: -7 })}<span class="cc-settled-go">${go}${icon("chev-r", "ic-xs")}</span></span>
-      </span>
+    const Line = (head, sub, line, stamp, tag, go, onClick) => html`<button class="cc-settled is-sent soft-box ${fresh ? "fx-rise" : ""}" type="button" @click=${onClick}>
+      <span class="cc-glint" aria-hidden="true"></span>
+      <span class="col grow g1"><span class="t-caption t-2">${head}</span><b class="t-title clamp-2">${sub}</b>${line ? html`<span class="t-caption t-2 clamp-1">${line}</span>` : null}</span>
+      ${fresh ? Stamp(stamp, { size: "sm", slam: true, tilt: -5 }) : tag}<span class="sr-only">${go}</span>${icon("chev-r", "ic-sm")}
     </button>`;
-    if (m.status === "recurring") return Line("paper", "已排進固定排程", m.title, m.cron, "排好了", "排程", () => nav.tab("schedule", { view: "recur" }));
+    if (m.status === "recurring") return Line("已排進固定排程", m.title, m.cron, "排好了", StateTag("is-done", "排好了"), "，看排程", () => nav.tab("schedule", { view: "recur" }));
     if (m.status === "sent" && t && t.state !== "cancelled") {
-      const v = viewOf(t), st = TASK_STATE[v.state] || TASK_STATE.queued;
-      return Line(st.pg, `已交給${chiefName()}`, m.title, [st.label, v.etaText].filter(Boolean).join("　"), v.state === "done" ? "完成" : "開始了", "樹狀圖", () => nav.tab("tree"));
+      const v = viewOf(t), st = TASK_STATE[v.state] || TASK_STATE.queued, word = v.state === "done" ? "完成" : "開始了";
+      return Line(`已交給${chiefName()}`, m.title, v.etaText || "", word, StateTag(st.cls, st.label), "，看樹狀圖", () => nav.tab("tree"));
     }
     const why = m.status === "dropped" ? "這件事沒有做" : m.status === "sent" ? "這件事已經取消了" : "這個方案沒有送出";
     return Folded(why, m.title, "再說一次", () => { typed = m.base || m.title || ""; input.value = typed; grow(); updateSend(); input.focus(); }, fresh);
@@ -522,39 +495,32 @@ export default function GiveScreen({ params }) {
   function SkillCard(m, fresh) {
     const k = getSkill(m.skillId);
     if (!k) return Folded(m.undone ? "復原了，沒有存這條技能" : "這條技能已經刪掉了", m.snap?.name || "", "存回來", () => { patchMsg(m.id, { undone: false }); restoreSkill(m.snap); redraw(m.id, true); }, fresh);
-    return html`<article class="cc-skill gv-strip pg-lemon ${fresh ? "fx-rise" : ""} ${k.on === false ? "is-off" : ""}" aria-label=${`技能：${k.name}`}>
+    return html`<article class="cc-skill soft-box ${fresh ? "fx-rise" : ""} ${k.on === false ? "is-off" : ""}" aria-label=${`技能：${k.name}`}>
       <span class="cc-glint" aria-hidden="true"></span>
-      <header>
-        <div class="row between"><span class="cc-kicker">${m.again ? "這條之前就存過了" : "已存成技能"}</span>
+      <header class="gv-head">
+        <div class="gv-k1">${StateTag("is-done", m.again ? "這條之前就存過了" : "已存成技能")}
           <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label="照這條技能做" @change=${() => toggleSkill(k.id)}><i></i></label></div>
-        <h2 class="t-h1">${k.name}</h2>
-        ${Stamp("記住了", { slam: fresh, tilt: -10, ink: !redShows() })}
+        <div class="row between g4"><h2 class="t-heading">${k.name}</h2>${fresh && !m.again ? Stamp("記住了", { size: "sm", slam: true, tilt: -5 }) : null}</div>
       </header>
-      <dl class="cc-kv">
-        <div><dt>什麼時候</dt><dd>${k.when}</dd></div>
-        <div><dt>怎麼做</dt><dd>${k.then}</dd></div>
-        <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope, 5, k.effect)}</dd></div>
-        <div><dt>會改變</dt><dd><b>${effectName(k)}</b><br>${effectHint(k)}</dd></div>
-      </dl>
-      <footer class="row g4">
-        <button class="btn btn-ghost" type="button" @click=${() => openSkillEditor(k.id)}>編輯</button>
-        ${m.again ? null : html`<button class="btn btn-plain" type="button" @click=${() => { patchMsg(m.id, { undone: true, snap: k }); removeSkill(k.id); redraw(m.id, true); toast("復原了，沒有存這條技能", { icon: "undo" }); }}>復原</button>`}
-        <span class="grow"></span>
-        <button class="btn btn-plain" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能</button>
+      ${SkillFacts(k)}
+      <footer class="gv-acts">
+        <button class="btn btn-soft" type="button" @click=${() => openSkillEditor(k.id)}>編輯</button>
+        ${m.again ? null : html`<button class="btn btn-soft" type="button" @click=${() => { patchMsg(m.id, { undone: true, snap: k }); removeSkill(k.id); redraw(m.id, true); toast("復原了，沒有存這條技能", { icon: "undo" }); }}>復原</button>`}
+        <button class="btn btn-soft" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能</button>
       </footer>
     </article>`;
   }
 
   /* ---------- 送出一句話 ---------- */
 
-  /** 調度員「想一下」的樣子：一張報表紙正在一行一行印出來，三句話在換 */
+  /** 調度員「想一下」的樣子：三句話在換，下面的線一條一條長出來 */
   function Thinking() {
     const PHASES = [`${chiefName()}在聽…`, "在挑適合的 bot…", "在排時間…"];
     let i = 0, label;
-    const n = html`<div class="cc-think form on-desk pg-paper fx-rise" role="status"><span class="form-p"></span>
-      <div class="gv-in">${ChiefFace({ state: "work", cls: "gv-think-face" })}
-        <b class="t-heading" ref=${(x) => { label = x; }}>${PHASES[0]}</b>
-        <span class="gv-print" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+    const n = html`<div class="cc-think soft-box fx-rise" role="status">
+      ${ChiefFace({ state: "work" })}
+      <div class="col grow"><b class="t-title" ref=${(x) => { label = x; }}>${PHASES[0]}</b>
+        <span class="gv-print" aria-hidden="true"><i></i><i></i><i></i></span></div>
     </div>`;
     const step = () => { i += 1; if (i < PHASES.length && n.isConnected) { label.textContent = PHASES[i]; later(step, 380); } };
     later(step, 380);
@@ -626,7 +592,7 @@ export default function GiveScreen({ params }) {
   function openMenu() {
     const s = openSheet({
       title: "可以這樣說",
-      body: html`<div class="gv-exs">${EXAMPLES.map((x) => Example(x, () => { s.close(); send(x.text); }))}</div>
+      body: html`<div class="cx-says">${EXAMPLES.map((x) => SayRow(x.text, () => { s.close(); send(x.text); }, x))}</div>
         ${msgs().length ? html`<button class="btn btn-plain cc-danger" type="button" @click=${() => { s.close(); clearChat(); }}>${icon("trash")}清空這段對話</button>` : null}`,
     });
   }

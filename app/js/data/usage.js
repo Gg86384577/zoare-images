@@ -8,7 +8,7 @@
 // 示範的數字另外放（demo），跟數到的分開存：畫面才能老實標「示範」，也可以整個收起來。
 
 import { createStore } from "../core/store.js";
-import { nt, num } from "../core/format.js";
+import { nt, num, sp } from "../core/format.js";
 import { desk, clockNow } from "./console.js";
 import { listAis, listBots, getAi, getBot, botOf, moveModule } from "./crew.js";
 import { MODULES, getModule, MIN, HOUR, DAY } from "./dispatch.js";
@@ -42,8 +42,7 @@ export function dayText(ms, now = clockNow()) {
 }
 /** 25 → 「25 分鐘」、200 → 「3.3 小時」、5400 → 「90 小時」 */
 export const hoursText = (min) => (min < 60 ? `${Math.round(min)} 分鐘` : min < 600 ? `${(min / 60).toFixed(1).replace(".0", "")} 小時` : `${num(min / 60)} 小時`);
-/** 中文和英文、數字之間留一個空格，黏在一起不好讀；所有組出來的句子最後都過這一道 */
-export const sp = (text) => text.replace(/([\u4e00-\u9fff])(?=[A-Za-z0-9])/g, "$1 ").replace(/([A-Za-z0-9%])(?=[\u4e00-\u9fff])/g, "$1 ");
+export { sp };      // 組出來的句子最後都過這一道（中文和英文、數字之間留一個空格）
 /** 平均一件多少錢：十塊以下留一位小數，不然每個都是 NT$3 */
 export const perJobText = (x) => (x < 10 ? `NT$${x.toFixed(1).replace(".0", "")}` : nt(x));
 

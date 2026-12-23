@@ -1,11 +1,10 @@
 // 調度台 — 樹狀圖：你 → 調度員 → 交代的任務／排程任務 → 每件事走到哪一站。
-// 桌面是一塊切割墊：最上面夾一張地圖（一件事一格），下面一件事一張報表紙，平常折成一條，點一下攤開看每一站。
+// 最上面那塊淡色放地圖（一件事一個圓點），下面一件事一行，點一下往下攤開看每一站。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, reduced } from "../core/motion.js";
-import { Binder } from "../core/print.js";
 import { tree, inbox, clockNow, desk, getTask, setPlaying } from "../data/console.js";
 import { floorOf } from "../data/floor.js";
 import { TreeMap, TreeList, Job, tickSteps } from "./treeview.js";
@@ -27,8 +26,6 @@ const FILTERS = [
   ["queued", "排隊中", (t) => t.state === "queued" || t.state === "paused"],
   ["done", "完成", (t) => t.state === "done"],
 ];
-/** 右上角三格：顏色跟下面的紙一樣，點了只看那一種 */
-const COUNTS = [["running", "sky", "件在做"], ["waiting", "lemon", "件等你"], ["stuck", "alt", "件卡住"]];
 
 export default function TreeScreen() {
   const data = tree(), all = data.branches.flatMap((b) => b.tasks);
@@ -38,7 +35,7 @@ export default function TreeScreen() {
     const first = all.find((t) => t.state === "waiting") || all.find((t) => t.state === "running");
     if (first) expanded.add(first.id);
   }
-  // 剛剛做完、剛剛輪到的那幾站：做完的蓋章
+  // 剛剛做完、剛剛輪到的那幾站：小標彈一下
   const now = new Map(all.flatMap((t) => t.steps.map((s) => [`${t.id}/${s.id}`, s.state])));
   const moved = lastStates.size ? [...now].filter(([k, st]) => lastStates.has(k) && lastStates.get(k) !== st).map(([k]) => k) : [];
   const fresh = new Set(moved.filter((k) => now.get(k) === "done").map((k) => k.split("/")[1]));
@@ -48,7 +45,6 @@ export default function TreeScreen() {
   const shown = data.branches.map((b) => ({ ...b, tasks: b.tasks.filter(test) }));
   const need = inbox().length, playing = desk.get().playing;
   const busy = floorOf(desk.get(), { now: clockNow() }).zones.work;
-  const pick = (id) => { filter = filter === id ? "all" : id; nav.refresh(); };
   let clockEl;
 
   const o = {
@@ -63,22 +59,18 @@ export default function TreeScreen() {
   const el = Screen({
     title: "樹狀圖",
     root: true,
-    desk: true,
     className: "tv-screen",
     left: Faces("tree"),
     right: html`<button class="tv-clock" type="button" hidden=${isLive} @click=${() => { setPlaying(!desk.get().playing); nav.refresh(); }}>${icon(playing ? "pause" : "play", "ic-xs")}<span>示範時間</span> <b class="num" ref=${(x) => { clockEl = x; }}>${clockText()}</b><span class="sr-only">${playing ? "，快轉中，點一下暫停" : "，暫停中，點一下繼續"}</span></button><button class="icon-btn" type="button" aria-label=${`等你處理 ${need} 件`} @click=${() => nav.push("inbox")}>${icon("inbox")}${need ? html`<b class="count">${need}</b>` : null}</button>`,
-    mast: html`<div class="tv-counts" role="group" aria-label="現在的狀況，點了只看那一種">${COUNTS.map(([id, pg, word]) => html`<button class=${`tv-count pg-${pg} ${filter === id ? "is-on" : ""}`} type="button" aria-pressed=${String(filter === id)} @click=${() => pick(id)}><b class="fat">${data.summary[id]}</b><span>${word}</span></button>`)}</div>`,
+    mast: TreeMap({ branches: data.branches, dispatcher: data.dispatcher, busy, onBranch: (b) => jumpTo(b.id), onChief: () => nav.tab("bots", { view: "work" }) }),
     body: html`${SimNote()}
-      <div class="tv-desk">
-        <div class="tv-map">${TreeMap({ branches: data.branches, dispatcher: data.dispatcher, busy, onBranch: (b) => jumpTo(b.id), onChief: () => nav.tab("bots", { view: "work" }) })}${Binder("left:22px;top:-20px")}</div>
-        <div class="chips hscroll" role="group" aria-label="只看某種狀態">
-          ${FILTERS.map(([id, label, fn]) => html`<button class="chip ${filter === id ? "is-on" : ""}" type="button" aria-pressed=${String(filter === id)} @click=${() => { filter = id; nav.refresh(); }}>${label} <span class="num">${all.filter(fn).length}</span></button>`)}
-        </div>
-        ${TreeList({ branches: shown }, o)}
-      </div>`,
+      <div class="tv-filter"><div class="chips hscroll" role="group" aria-label="只看某種狀態">
+        ${FILTERS.map(([id, label, fn]) => html`<button class="chip ${filter === id ? "is-on" : ""}" type="button" aria-pressed=${String(filter === id)} @click=${() => { filter = id; nav.refresh(); }}>${label} <span class="num">${all.filter(fn).length}</span></button>`)}
+      </div></div>
+      ${TreeList({ branches: shown }, o)}`,
   });
 
-  /** 攤開／折起來：只換那一張紙，像真的把紙打開 */
+  /** 攤開／折起來：只換那一件，往下長出來 */
   function toggle(id) {
     const open = !expanded.has(id), old = el.querySelector(`[data-task="${id}"]`), v = viewOf(id);
     open ? expanded.add(id) : expanded.delete(id);
@@ -89,12 +81,12 @@ export default function TreeScreen() {
     if (open) {
       const node = swap(), p = node.querySelector(".tv-paper"), h = p.offsetHeight;
       p.style.overflow = "hidden";
-      const a = p.animate([{ height: "0px", transform: "perspective(900px) rotateX(-50deg)" }, { height: `${h}px`, transform: "none" }], { duration: 420, easing: "cubic-bezier(.62, .02, .2, 1)" });
+      const a = p.animate([{ height: "0px", opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: 420, easing: "cubic-bezier(.62, .02, .2, 1)" });
       a.onfinish = () => { p.style.overflow = ""; };
       node.querySelector(".tv-main").focus({ preventScroll: true });
     } else {
       paper.style.overflow = "hidden";
-      paper.animate([{ height: `${paper.offsetHeight}px`, transform: "none" }, { height: "0px", transform: "perspective(900px) rotateX(-50deg)" }], { duration: 280, easing: "cubic-bezier(.62, .02, .2, 1)" }).onfinish = () => swap().querySelector(".tv-main").focus({ preventScroll: true });
+      paper.animate([{ height: `${paper.offsetHeight}px`, opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 280, easing: "cubic-bezier(.62, .02, .2, 1)" }).onfinish = () => swap().querySelector(".tv-main").focus({ preventScroll: true });
     }
   }
 

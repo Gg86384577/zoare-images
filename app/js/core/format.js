@@ -9,6 +9,9 @@ export const num = (n) => nf.format(Math.round(Number(n) || 0));
 /** 0.724 → "72%" */
 export const pct = (x) => `${Math.round((Number(x) || 0) * 100)}%`;
 
+/** 中文和英文、數字之間留一個空格，黏在一起不好讀。把名字、時間、件數組進句子的時候用 */
+export const sp = (text) => text.replace(/([\u4e00-\u9fff])(?=[A-Za-z0-9])/g, "$1 ").replace(/([A-Za-z0-9%])(?=[\u4e00-\u9fff])/g, "$1 ");
+
 const pad = (n) => String(n).padStart(2, "0");
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 

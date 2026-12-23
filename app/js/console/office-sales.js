@@ -1,9 +1,10 @@
-// 調度台 — 後台｜營業額：賣了多少、賺多少、每天的長條、賣最好的、會員、代購
+// 調度台 — 後台｜營業額：最上面是賣了多少、賺多少；下面是每天的長條、賣最好的、會員、代購
 // 長條圖：最近 14 天，一天一條；點一天看那天多少，下面的表把每天的數字都列出來。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { Screen, nav } from "../core/app.js";
+import { Screen } from "../core/app.js";
+import { SectionHead } from "../core/section.js";
 import { nt, num } from "../core/format.js";
 import { Yen, fitYen } from "../core/print.js";
 import { Pic } from "../core/shot.js";
@@ -52,27 +53,24 @@ export function Bars(days, { still = false } = {}) {
   return node;
 }
 
-const Fact = (label, value, note) => html`<div class="of-fact"><span>${label}</span><b class="t-heading">${value}</b>${note ? html`<span>${note}</span>` : null}</div>`;
-
 export default function SalesScreen({ params }) {
-  let host;
+  let host, top;
   const at = () => Math.max(0, PERIODS.findIndex((p) => p[0] === (params.period || "month")));
   const seg = Seg(PERIODS.map((p) => p[1]), at(), (i) => { params.period = PERIODS[i][0]; draw(office.get().data); }, "看哪一段時間");
-  const el = Screen({ title: "營業額", desk: true, back: true, className: "of-screen", right: html`${DemoTag()}${FreshBtn()}`, mast: seg, body: html`<div ref=${(x) => { host = x; }}></div>` });
+  const el = Screen({ title: "營業額", back: true, right: html`${DemoTag()}${FreshBtn()}`, mast: html`<div class="of-money">${seg}<div class="of-money-n" ref=${(x) => { top = x; }}></div></div>`, body: html`<div ref=${(x) => { host = x; }}></div>` });
 
   function draw(d) {
     if (!d) return;
-    const [id, label] = PERIODS[at()], s = salesOf(d, id), days = daysOf(d), top = (d.top || []).slice(0, 8), mem = d.members || {};
+    const [id, label] = PERIODS[at()], s = salesOf(d, id), days = daysOf(d), best = (d.top || []).slice(0, 8), mem = d.members || {};
+    paint(top, JSON.stringify([id, s]), () => html`<span class="t-name">${label}賣了</span>
+      ${Yen(s.rev, { size: fitYen(s.rev, 320, 54) })}
+      <p class="t-name">淨利約 ${nt(s.profit)}</p>
+      <div class="cx-nums">${[[num(s.n), "筆訂單"], [num(s.pcs), "件"], [s.rate ? `${s.rate}%` : "－", "毛利率"]].map(([n, say]) => html`<div><b class="fat">${n}</b><span>${say}</span></div>`)}</div>`);
     paint(host, JSON.stringify([id, d.stats, d.daily, d.top, d.members]), () => html`
-      <section class="section pg-ink of-money">
-        <span class="t-heading">${label}賣了</span>
-        ${Yen(s.rev, { size: fitYen(s.rev, 340, 104) })}
-        <div class="of-facts">${Fact("淨利約", nt(s.profit), s.rate ? `毛利率 ${s.rate}%` : "")}${Fact("訂單", `${num(s.n)} 筆`)}${Fact("件數", `${num(s.pcs)} 件`)}</div>
-      </section>
-      <section class="section pg-paper"><h2 class="t-heading">最近 14 天</h2>${Bars(days)}
+      <section class="section part">${SectionHead("最近 14 天")}${Bars(days)}
         <details class="acc of-table"><summary>看每天的數字</summary><div><table class="spec"><tbody>${[...days].reverse().map((x) => html`<tr><th scope="row">${x.day}</th><td class="num">${nt(x.v)}</td></tr>`)}</tbody></table></div></details></section>
-      ${top.length ? html`<section class="section pg-lemon"><h2 class="t-heading">這個月賣最好</h2><ol class="list of-best">${top.map((x, i) => html`<li class="list-row"><b class="fat">${i + 1}</b>${x.img || x.id ? Pic(x, "thumb-sm") : null}<span class="grow clamp-2 t-name">${x.n}</span><b class="nowrap">${num(x.q)} 件</b></li>`)}</ol></section>` : null}
-      <section class="section pg-paper"><h2 class="t-heading">會員和代購</h2><dl class="of-kv is-wide">
+      ${best.length ? html`<section class="section part">${SectionHead("這個月賣最好")}<ol class="list of-best">${best.map((x, i) => html`<li class="list-row"><b class="fat">${i + 1}</b>${x.img || x.id ? Pic(x, "thumb-sm") : null}<span class="grow clamp-2 t-name">${x.n}</span><b class="nowrap">${num(x.q)} 件</b></li>`)}</ol></section>` : null}
+      <section class="section part">${SectionHead("會員和代購")}<dl class="cc-kv is-wide">
         <div><dt>VIP 會員</dt><dd>${num(mem.active?.vip || 0)} 位，這個月收 ${nt(mem.vip?.mamt || 0)}</dd></div>
         <div><dt>一般會員</dt><dd>${num(mem.active?.member || 0)} 位，這個月收 ${nt(mem.member?.mamt || 0)}</dd></div>
         <div><dt>代購（${label}）</dt><dd>${num(s.dg.n)} 筆，${nt(s.dg.rev)}</dd></div>

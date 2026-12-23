@@ -69,22 +69,22 @@ export const refOf = (o) => half(o.dg?.ref).toUpperCase().replace(/[^A-Z0-9-]/g,
  * 排的順序就是畫面上的順序：先收錢、退錢，再寄貨、買貨。
  */
 export const STAGES = {
-  check: { label: "要對帳", who: "me", pg: "lemon" },
-  refund: { label: "要退款", who: "me", pg: "alt" },
-  match: { label: "要對單", who: "me", pg: "sky" },
-  ship: { label: "可以寄了", who: "me", pg: "sky" },
-  direct: { label: "要調貨", who: "me", pg: "sky" },
-  buy: { label: "要去買", who: "me", pg: "pink" },
-  pack: { label: "要傳資源包", who: "me", pg: "pink" },
-  mem: { label: "會員費", who: "me", pg: "paper" },
-  unpaid: { label: "等付款", who: "them", pg: "paper" },
-  pool: { label: "湊單中", who: "them", pg: "paper" },
-  coming: { label: "等到貨", who: "them", pg: "paper" },
-  hold: { label: "等客人回覆", who: "them", pg: "paper" },
-  away: { label: "等包裹到", who: "them", pg: "paper" },
-  fee: { label: "等運費", who: "them", pg: "paper" },
-  done: { label: "完成", who: "done", pg: "paper" },
-  off: { label: "取消", who: "off", pg: "paper" },
+  check: { label: "要對帳", who: "me", cls: "is-need" },
+  refund: { label: "要退款", who: "me", cls: "is-stuck" },
+  match: { label: "要對單", who: "me", cls: "is-need" },
+  ship: { label: "可以寄了", who: "me", cls: "is-need" },
+  direct: { label: "要調貨", who: "me", cls: "is-need" },
+  buy: { label: "要去買", who: "me", cls: "is-need" },
+  pack: { label: "要傳資源包", who: "me", cls: "is-need" },
+  mem: { label: "會員費", who: "me", cls: "is-need" },
+  unpaid: { label: "等付款", who: "them", cls: "" },
+  pool: { label: "湊單中", who: "them", cls: "" },
+  coming: { label: "等到貨", who: "them", cls: "" },
+  hold: { label: "等客人回覆", who: "them", cls: "" },
+  away: { label: "等包裹到", who: "them", cls: "" },
+  fee: { label: "等運費", who: "them", cls: "" },
+  done: { label: "完成", who: "done", cls: "is-done" },
+  off: { label: "取消", who: "off", cls: "" },
 };
 
 const DUE = "已到貨-待收運費", isGoods = (o) => o.plat === "daigou" && !isFee(o);
@@ -137,6 +137,19 @@ export function stageOf(o, look) {
   return "pool";
 }
 
+/**
+ * 一張單的路：從付款到寄出有哪幾站（steps）、現在在第幾站（at，從 0 算；走完了＝站數）。
+ * 補運費、會員費沒有東西要寄，退款、取消的不會再往下走，這些沒有路（null）。
+ */
+export function roadOf(o, stage) {
+  if (o.memOnly || isFee(o) || ["refund", "off", "match", "mem"].includes(stage)) return null;
+  const direct = (o.mst || []).length > 0 && o.mst.every(isDirect);
+  const steps = o.plat === "daigou" ? ["付款", o.dg?.mode === "self" ? "資源包" : "買到", o.dg?.mode === "self" ? "包裹到" : "到貨", "運費", "寄出"] : direct ? ["付款", "調貨", "寄出"] : ["付款", "湊單", "到貨", "寄出"];
+  const last = steps.length - 1;
+  const at = { unpaid: 0, check: 0, ship: last, done: last + 1 }[stage] ?? Math.min(last - 1, { pool: 1, direct: 1, buy: 1, pack: 1, coming: 2, hold: 2, away: 2, fee: 3 }[stage] ?? 1);
+  return { steps, at };
+}
+
 /** 整份資料裡的訂單，每張都標好在哪一步 */
 export function rowsOf(d) {
   const look = lookup(d);
@@ -178,18 +191,18 @@ export function todoOf(d) {
     d.orders.filter((o) => o.intlPend), diff = d.orders.filter((o) => o.diff);
   const cost = (P.batches || []).filter((b) => b.status === "已到貨" && !b.cost);
   return [
-    { id: "check", n: n("check"), unit: "筆", word: "要對帳", text: "客人說付了，看錢進來了沒", sum: sumOf(by.check || []), pg: "lemon", go: to("check") },
-    { id: "refund", n: n("refund"), unit: "筆", word: "要退款", text: "代購沒買到，把錢退給客人", sum: sumOf(by.refund || []), pg: "alt", go: to("refund") },
-    { id: "match", n: n("match"), unit: "筆", word: "運費要對單", text: "客人付了運費，沒寫是哪一張的", pg: "sky", go: n("match") === 1 ? ["order", { id: by.match[0].o.id }] : to("match") },
-    { id: "ship", n: n("ship"), unit: "筆", word: "可以寄了", text: "貨到齊了，寄給客人", pg: "sky", go: ["ship"] },
-    { id: "po", n: po.length, unit: unitOf(po), word: "湊滿了", text: `可以叫貨：${names(po.map((p) => poolName(p.m)))}`, pg: "pink", go: ["pools"] },
-    { id: "direct", n: n("direct"), unit: "筆", word: "要調貨", text: "女裝、跳樓大拍賣，付款就調", pg: "sky", go: to("direct") },
-    { id: "buy", n: n("buy"), unit: "筆", word: "代購要去買", text: names([...new Set((by.buy || []).map((r) => r.o.dg?.pname).filter(Boolean))], 2), pg: "pink", go: to("buy") },
-    { id: "pack", n: n("pack"), unit: "筆", word: "要傳資源包", text: "限購的代購，客人等著自己下單", pg: "pink", go: to("pack") },
-    { id: "intl", n: fees.length, unit: "筆", word: "運費沒填", text: "寄出了，國際運費還沒跟客人說", pg: "paper", go: ["orders", { only: "intl" }] },
-    { id: "diff", n: diff.length, unit: "筆", word: "有差額", text: "付款後改過單，要補收或退錢", pg: "paper", go: ["orders", { only: "diff" }] },
-    { id: "mem", n: n("mem"), unit: "筆", word: "會員費收到了", text: "沒有東西要寄，標記完成就好", pg: "paper", go: to("mem") },
-    { id: "cost", n: cost.length, unit: "批", word: "還沒填進價", text: "填了，淨利才會準", pg: "paper", go: ["pools", { at: "batches" }] },
+    { id: "check", n: n("check"), unit: "筆", word: "要對帳", text: "客人說付了，看錢進來了沒", sum: sumOf(by.check || []), cls: "is-need", go: to("check") },
+    { id: "refund", n: n("refund"), unit: "筆", word: "要退款", text: "代購沒買到，把錢退給客人", sum: sumOf(by.refund || []), cls: "is-stuck", go: to("refund") },
+    { id: "match", n: n("match"), unit: "筆", word: "運費要對單", text: "客人付了運費，沒寫是哪一張的", cls: "is-need", go: n("match") === 1 ? ["order", { id: by.match[0].o.id }] : to("match") },
+    { id: "ship", n: n("ship"), unit: "筆", word: "可以寄了", text: "貨到齊了，寄給客人", cls: "is-need", go: ["ship"] },
+    { id: "po", n: po.length, unit: unitOf(po), word: "湊滿了", text: `可以叫貨：${names(po.map((p) => poolName(p.m)))}`, cls: "is-need", go: ["pools"] },
+    { id: "direct", n: n("direct"), unit: "筆", word: "要調貨", text: "女裝、跳樓大拍賣，付款就調", cls: "is-need", go: to("direct") },
+    { id: "buy", n: n("buy"), unit: "筆", word: "代購要去買", text: names([...new Set((by.buy || []).map((r) => r.o.dg?.pname).filter(Boolean))], 2), cls: "is-need", go: to("buy") },
+    { id: "pack", n: n("pack"), unit: "筆", word: "要傳資源包", text: "限購的代購，客人等著自己下單", cls: "is-need", go: to("pack") },
+    { id: "intl", n: fees.length, unit: "筆", word: "運費沒填", text: "寄出了，國際運費還沒跟客人說", cls: "", go: ["orders", { only: "intl" }] },
+    { id: "diff", n: diff.length, unit: "筆", word: "有差額", text: "付款後改過單，要補收或退錢", cls: "", go: ["orders", { only: "diff" }] },
+    { id: "mem", n: n("mem"), unit: "筆", word: "會員費收到了", text: "沒有東西要寄，標記完成就好", cls: "", go: to("mem") },
+    { id: "cost", n: cost.length, unit: "批", word: "還沒填進價", text: "到貨的這批填了，淨利才會準", cls: "", go: ["pools", { at: "batches" }] },
   ].filter((x) => x.n);
 }
 export const todoCount = (d) => todoOf(d).reduce((n, x) => n + x.n, 0);

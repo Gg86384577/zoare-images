@@ -1,30 +1,49 @@
 /* ZOARÉ 調度台 — 好幾頁共用的小東西（.cx-、.cc- 開頭的共用件）。其他頁自己的樣式在各自的檔案 */
 
-/* 區塊標題列：左邊標題＋數字，右邊「看全部」 */
-.cx-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s4); min-height: 40px; }
-.cx-head .t-heading { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
-.cx-head .btn-plain { flex-shrink: 0; padding: 0; font-size: var(--fs-name); }
-.cx-head .btn-plain .ic { width: 16px; height: 16px; }
-/* 標題後面的數字：雜誌數字 */
-.cx-count { font-family: var(--fat); font-size: 30px; font-weight: 400; line-height: .9; color: var(--text-1); }
-/* 會自己增減的清單：新來的貼上去、不見的原地淡出 */
+/* 標題後面的數字 */
+.cx-n { margin-left: 8px; font-size: var(--fs-title); font-weight: 600; color: var(--text-2); }
+/* 最上面那一句：一個大數字＋一句話，下面一行小字 */
+.cx-fact { display: flex; flex-direction: column; gap: 6px; }
+.cx-fact h2 { display: flex; align-items: baseline; gap: 8px; }
+.cx-fact .fat { font-size: 40px; line-height: 1.1; letter-spacing: -.02em; }
+.cx-fact .t-heading { white-space: nowrap; }
+.cx-fact .t-name { min-height: 1.6em; font-weight: 500; line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
+/* 可以照著說的一句：一句一列，點了就帶過去 */
+.cx-says { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.cx-say { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 13px 0; border-bottom: 1px solid var(--hairline); text-align: left; color: var(--text-1); }
+.cx-say:active { opacity: .6; }
+.cx-say .t-title { line-height: 1.4; text-wrap: pretty; }
+.cx-say > .ic { color: var(--text-2); }
+.cx-say-k { display: flex; align-items: center; gap: 8px; font-size: var(--fs-caption); line-height: 1.4; color: var(--text-2); }
+.cx-go { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); }
+/* 大標下面那一排數字：幾件在做、幾件等你、幾件卡住。可以點的是按鈕，選到的那一格變白 */
+.cx-nums { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 5px; border-radius: 20px; background: var(--surface-2); }
+.cx-nums > * { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 66px; padding: 4px; border-radius: 16px; font-size: var(--fs-micro); font-weight: 600; line-height: 1.3; text-align: center; color: var(--text-1); }
+.cx-nums > * + *::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; border-left: 1px solid var(--hairline); }
+.cx-nums .fat { font-size: 26px; line-height: 1; }
+.cx-nums > * > span { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; }
+.cx-nums > [class*="is-"] > span::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dot, transparent); }
+.cx-nums > .is-run { --dot: var(--sky); }
+.cx-nums > .is-need { --dot: var(--lemon); }
+.cx-nums > .is-need > span::before { box-shadow: 0 0 0 1px rgba(20, 17, 15, .3); }
+.cx-nums > .is-stuck { --dot: var(--stamp); }
+.cx-nums > .is-on { background: var(--paper); box-shadow: 0 1px 2px rgba(20, 17, 15, .08), 0 3px 10px -3px rgba(20, 17, 15, .18); }
+.cx-nums > .is-on::before, .cx-nums > .is-on + *::before { opacity: 0; }
+.cx-nums > button:active { opacity: .6; }
+.cx-nums > [disabled] { color: var(--text-2); }
+
+/* 會自己增減的清單：新來的浮出來、不見的原地淡出 */
 .cx-list { position: relative; }
 .cx-list > .is-born { animation: fx-pop var(--t-slow) var(--slap) both; animation-delay: 0ms; }
 .cx-list > .is-leaving { z-index: 0; pointer-events: none; animation: cx-leave var(--t-base) var(--ease-out) forwards; }
 @keyframes cx-leave { to { opacity: 0; transform: scale(.94); } }
 
 /* 「要你同意」「不能反悔」的小標 */
-.cc-gate { display: inline-flex; align-items: center; height: 20px; margin-left: 7px; padding: 0 5px; background: var(--lemon); color: var(--lemon-ink, var(--ink)); font-size: var(--fs-micro); font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: 2px; box-shadow: 0 0 0 1px var(--ink); }
-.cc-gate.is-off { background: transparent; color: var(--text-1); box-shadow: inset 0 0 0 1px var(--text-1); }
-.cc-gate.is-hot { background: var(--stamp); color: var(--paper); box-shadow: none; }
-/* 卡片最上面的小標：黑底白字的一小條 */
-.cc-kicker { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 2px 6px; background: var(--text-1); color: var(--page, var(--paper)); font-size: var(--fs-micro); font-weight: 700; line-height: 1.35; }
-.cc-kicker .ic { width: 13px; height: 13px; }
+.cc-gate { display: inline-flex; align-items: center; height: 20px; margin-left: 7px; padding: 0 8px; border-radius: 10px; background: var(--lemon-pg); color: var(--ink); font-size: var(--fs-micro); font-weight: 600; line-height: 1; white-space: nowrap; vertical-align: 2px; }
+.cc-gate.is-off { background: var(--surface-2); color: var(--text-2); }
+.cc-gate.is-hot { background: var(--alt-pg); }
 /* 切換列（黏住時的描圖紙由 .sticky-bar.is-stuck 管） */
-.cc-segbar { padding-top: 8px; padding-bottom: 8px; }
-.cc-segbar > .seg { background: var(--page); }
-.cc-segbar.is-stuck > .seg { background: var(--paper); }              /* 黏住時字會變黑，底跟著換成白的（封面選深色才看得到） */
-.cc-segbar.is-stuck > .seg button { transition: none; }
+.cc-segbar { padding: 12px var(--s6) 8px; }
 .btn.cc-danger { align-self: flex-start; color: var(--hot-ink); }
 /* 管到哪些功能：一排負責的 bot 的臉＋功能的名字 */
 .cc-scope { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }

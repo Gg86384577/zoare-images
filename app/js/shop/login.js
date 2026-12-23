@@ -3,7 +3,7 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { Screen, nav, restart, logoSrc } from "../core/app.js";
+import { Screen, nav, restart, LOGO } from "../core/app.js";
 import { Shot, shotRatio } from "../core/shot.js";
 import { isLive } from "../data/session.js";
 
@@ -21,7 +21,7 @@ export default function Login({ params }) {
     title: "登入", navbar: false, className: "lg",
     body: html`
       <section class="pg-cover lg-cover">
-        <img class="logo lg-logo" src=${logoSrc("cover")} alt="ZOARÉ">
+        <img class="logo lg-logo" src=${LOGO} alt="ZOARÉ">
         <h1 class="lg-t ming fx-print" data-title>日本角色商品批發</h1>
         <div class="lg-stars" aria-hidden="true">${STARS.map((id, i) => html`<span class="lg-star" style=${`aspect-ratio:${shotRatio({ id }).toFixed(3)};--i:${i}`}>${Shot({ id }, { eager: true, cls: "fx-place" })}</span>`)}</div>
       </section>

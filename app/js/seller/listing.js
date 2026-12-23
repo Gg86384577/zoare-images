@@ -6,7 +6,7 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, pct } from "../core/format.js";
+import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake } from "../core/motion.js";
 import { tidy } from "../core/number.js";

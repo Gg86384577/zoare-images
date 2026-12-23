@@ -7,6 +7,7 @@ import * as U from "../js/data/usage.js";
 import { MODULES, MIN, HOUR, DAY } from "../js/data/dispatch.js";
 import { contrast } from "../js/data/palette.js";
 import boot from "../js/console/boot.js";
+import { sp } from "../js/core/format.js";
 import { SIMPLIFIED } from "./helpers.mjs";
 
 /** 台灣時間 → 毫秒 */
@@ -28,6 +29,15 @@ function did(module, end = K.clockNow(), minutes = 10) {
   return id;
 }
 const saved = () => JSON.parse(JSON.stringify(U.usage.get()));
+
+test("組出來的句子：中文和英文、數字之間留一個空格，本來就有的不會變兩個", () => {
+  assert.equal(sp("湊單組 J1這 3 筆訂單"), "湊單組 J1 這 3 筆訂單");
+  assert.equal(sp("昨天 09:02放的"), "昨天 09:02 放的");
+  assert.equal(sp("大約今天 05:19做完"), "大約今天 05:19 做完");
+  assert.equal(sp("湊到 69% 了，提醒Nina結帳？"), "湊到 69% 了，提醒 Nina 結帳？");
+  assert.equal(sp("布丁媽的 NT$10,044"), "布丁媽的 NT$10,044");
+  assert.equal(U.sp, sp, "用量頁用的是同一個");
+});
 const ai = (r, id) => r.ais.find((a) => a.id === id);
 /** 填一個官方數字：用掉幾 %、幾天後重置（每週） */
 const look = (id, pct, days, now = K.clockNow()) => U.saveLook(id, { pct, reset: U.nextReset({ in: days }, now), cycle: "week" }, now);

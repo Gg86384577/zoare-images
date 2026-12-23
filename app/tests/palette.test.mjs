@@ -1,6 +1,7 @@
 // 顏色自己選：不管選哪一個（內建的、自己調的），字都要看得清楚，每一頁都分得出來
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { SWATCHES, FEELS, DEFAULT_COLOR, INK, WHITE, BOOK_VARS, INK_VARS, VAR_NAMES, BOT_COLORS, apart, bookOf, botColor, contrast, customColor, inksOf, paletteOf, parseCustom, isColor, colorName, swatchOf, inkOf, hexFrom, lchOf, hueTrack } from "../js/data/palette.js";
 import { prefs, setColor, colorOf, colorLabel, choicesOf, setAccent } from "../js/data/prefs.js";
 
@@ -17,6 +18,20 @@ test("整本五頁：每一頁上的字、次要的字、按鈕上的字都夠�
       assert.ok(contrast(page, ink) >= 4.5, `${at} ${p} 上的字`);
       if (p !== "cover") assert.ok(contrast(page, v[`--${p}-ink2`]) >= 4.5, `${at} ${p} 上的次要字`);
       assert.ok(contrast(ink, v[`--${p}-btn-ink`]) >= 4.5, `${at} ${p} 按鈕上的字`);
+    }
+  }
+});
+
+test("最上面那塊淡色、等你、卡住的淡色塊：上面的黑字、灰字都看得清楚", () => {
+  const css = readFileSync(new URL("../css/tokens.css", import.meta.url), "utf8"), hex = (n) => new RegExp(`${n}:\\s*(#[0-9a-f]{6})`).exec(css)[1];
+  const grey = hex("--ink-2"), deep = hex("--ink-3");
+  for (const place of ["shop", "console"]) for (const id of all) {
+    const v = bookOf(id, place);
+    for (const p of PAGES) {
+      const pg = v[`--${p}-pg`], at = `${place} ${id} ${p} ${pg}`;
+      assert.ok(contrast(pg, INK) >= 11, `${at} 黑字`);
+      assert.ok(contrast(pg, deep) >= 7, `${at} 次要的字`);
+      assert.ok(contrast(pg, grey) >= 4.5, `${at} 灰字`);
     }
   }
 });

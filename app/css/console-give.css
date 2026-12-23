@@ -1,157 +1,113 @@
-/* ZOARÉ 調度台 — 交代：桌面上的紙（你說的白條、分配方案、技能便條、輸入列、調整面板） .gv-、.cc- */
+/* ZOARÉ 調度台 — 交代：跟調度員對話。你說的話靠右，它的回應是一塊一塊淡灰 .gv-、.cc-
+   規則：最上面一塊淡色，下面全白；一個回應一塊，字一律橫的，裡面最多三種字級 */
 
-/* ============================================================ 桌面 */
 .has-tabbar .screen.cc-give.is-root .screen-scroll { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 17px + var(--cc-composer-h, 56px) + var(--s7)); }
-/* 一條貼在桌上的紙：一點點影子，歪一點點 */
-.gv-strip { position: relative; box-shadow: 0 4px 9px -1px rgba(20, 17, 15, .4); transform: rotate(var(--tilt, 0deg)); }
-/* 左邊直的黑標籤：「你說」「急件」 */
-.gv-lab { flex: none; align-self: flex-start; width: 24px; padding: 4px 0; text-align: center; font-size: var(--fs-caption); line-height: 1.2; word-break: break-all; }
 
-/* ---------- 還沒說話：大標、調度員、範例 ---------- */
-.gv-hero { position: relative; padding: calc(var(--navbar-h) + var(--safe-t) + 4px) var(--s6) 0; }
-.gv-hero .t-display { position: relative; z-index: 1; line-height: 1.12; white-space: nowrap; }
-.gv-hero-t { display: flex; flex-direction: column; gap: 12px; width: calc(100% - 158px); min-height: 142px; padding-top: 14px; }
-.gv-hero-t .t-body { font-weight: 700; line-height: 1.55; text-wrap: balance; }
-.gv-disp b { text-wrap: balance; }
-.gv-disp { display: flex; align-items: baseline; gap: 7px; font-size: var(--fs-caption); line-height: 1.4; }
-.gv-disp .dot { transform: translateY(1px); }
-.bf.gv-hero-face { --d: 168px; position: absolute; right: -2px; bottom: -14px; }
-.gv-tries { display: flex; flex-direction: column; gap: 10px; padding: 30px 10px 6px; }
-.gv-tries .section-head { align-items: baseline; padding: 0 4px; }
-.gv-exs { display: flex; flex-direction: column; gap: 9px; }
-.gv-ex { --tilt: -.5deg; display: flex; align-items: center; gap: 11px; width: calc(100% - 14px); min-height: 66px; padding: 10px 13px 11px 11px; text-align: left; }
-.gv-ex:nth-child(even) { --tilt: .5deg; margin-left: 14px; }
-.gv-ex .t-title { line-height: 1.3; text-wrap: pretty; }
-.gv-ex:active { transform: rotate(0deg) translateY(2px); }
-.gv-ex.pg-ink { box-shadow: 0 0 0 1px var(--cover-line), 0 4px 9px -1px rgba(20, 17, 15, .4); }      /* 桌面是深色的時候才看得到邊 */
-.sheet .gv-exs { margin: 4px -4px 8px; }
+/* ============================================================ 最上面：一句話說明，調度員在右邊 */
+.gv-top > .mast-t { padding-right: 104px; }
+.mast.gv-top > .gv-face { --d: 84px; position: absolute; right: 20px; top: calc(var(--navbar-h) + var(--safe-t) + 4px); margin: 0; }
+.mast.gv-mast > .gv-face { --d: 72px; }
+.gv-mast > .mast-sub { padding-right: 88px; }
+.mast.gv-top > .gv-disp { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.gv-disp .dot { transform: translateY(-1px); }
 
 /* ============================================================ 對話 */
-.gv-mast { min-height: 146px; padding-right: 120px; }
-.gv-mast .mast-t { --mast: 58px; }
-.gv-mast .mast-sub { font-weight: 700; }
-.gv-mast > .gv-mast-face.bf { --d: 118px; position: absolute; right: 6px; bottom: 2px; margin: 0; }
-.cc-chat { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 0 10px; }
-.cc-stamp { padding: 0 4px; font-weight: 700; }
-.gv-said { --tilt: -.5deg; align-self: flex-end; display: flex; align-items: flex-start; gap: 9px; max-width: calc(100% - 26px); padding: 12px 16px 13px 11px; }
-.gv-said q { flex: 1; align-self: center; min-width: 0; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.35; quotes: "「" "」"; text-wrap: pretty; overflow-wrap: anywhere; }
-/* 印刷滾筒掃過去的那一下只蓋住這張紙 */
-.cc-glint { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.gv-in > .cc-glint { inset: 0 16px; }
-.gv-st > .cc-glint { inset: 0 16px; }
+.cc-chat { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px var(--s6) 0; }
+.cc-stamp { align-self: center; font-weight: 500; color: var(--text-2); }
+.gv-said { align-self: flex-end; max-width: 88%; padding: 13px 17px; border-radius: 20px 20px 6px; background: var(--page); color: var(--text-1); }
+* + .gv-said { margin-top: 12px; }
+.cc-stamp + .gv-said { margin-top: 0; }
+.gv-said q { display: block; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.45; quotes: none; text-wrap: pretty; overflow-wrap: anywhere; }
+.cc-chat > .soft-box { position: relative; }
+.cc-chat .btn-soft, .cc-chat .btn-ghost { background: var(--paper); box-shadow: none; }
+/* 一道光掃過去：只在這一塊裡面 */
+.cc-glint { position: absolute; inset: 0; z-index: 4; border-radius: inherit; pointer-events: none; overflow: hidden; }
 
-/* 調度員問你、沒聽懂：一張白便條，牠的臉壓在角上 */
-.gv-note { display: flex; flex-direction: column; gap: 7px; margin-top: 14px; padding: 15px 14px 15px; --tilt: .3deg; }
-.gv-note > .t-title, .gv-note > .t-name { padding-right: 78px; }
-.gv-note > .gv-note-face.bf { --d: 82px; position: absolute; right: 4px; top: -22px; }
-.gv-picks { display: flex; flex-direction: column; gap: 8px; margin-top: 7px; }
-.gv-picks .btn { justify-content: space-between; min-height: 48px; padding: 0 14px; }
-.gv-picks .btn-plain { align-self: flex-start; min-height: var(--tap); padding: 0 2px; }
-.gv-jot { display: block; height: 40px; }
+/* 調度員問你、沒聽懂：臉在左邊，下面是可以點的回答 */
+.gv-note { display: flex; flex-direction: column; gap: 14px; }
+.gv-note-top { display: flex; align-items: flex-start; gap: 12px; }
+.gv-note-top > .bf { --d: 44px; }
+.gv-note-top .t-title { line-height: 1.45; }
+.gv-picks { display: flex; flex-direction: column; gap: 8px; }
+.gv-picks .btn { justify-content: space-between; min-height: 48px; padding: 0 16px; }
+.gv-picks .btn .ic { color: currentColor; }
+.gv-picks .btn-plain { justify-content: center; }
+.gv-jot { display: block; height: 32px; }
+.gv-jot .bf { --d: 32px; }
 
-/* 在想：一行一行印出來 */
-.cc-think .gv-in { gap: 14px; padding-right: 100px; }
-.cc-think .gv-think-face.bf { --d: 84px; position: absolute; right: 20px; top: 14px; }
-.gv-print { display: flex; flex-direction: column; gap: 8px; }
-.gv-print i { height: 4px; background: var(--text-1); transform-origin: 0 50%; animation: gv-print 300ms linear backwards; }
-.gv-print i:nth-child(1) { width: 58%; height: 10px; }
-.gv-print i:nth-child(2) { width: 100%; animation-delay: 280ms; }
-.gv-print i:nth-child(3) { width: 88%; animation-delay: 560ms; }
-.gv-print i:nth-child(4) { width: 64%; animation-delay: 840ms; }
+/* 在想：三條線一條一條長出來 */
+.cc-think { display: flex; align-items: center; gap: 14px; }
+.cc-think > .bf { --d: 48px; }
+.gv-print { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; }
+.gv-print i { height: 6px; border-radius: 3px; background: var(--hairline-strong); transform-origin: 0 50%; animation: gv-print 300ms linear backwards; }
+.gv-print i:nth-child(1) { width: 88%; }
+.gv-print i:nth-child(2) { width: 100%; animation-delay: 380ms; }
+.gv-print i:nth-child(3) { width: 56%; animation-delay: 760ms; }
 @keyframes gv-print { from { transform: scaleX(0); } }
 
-/* ============================================================ 分配方案：黃的一條寫幾點好，底下攤開整棵樹 */
-.cc-plan { position: relative; margin-top: 14px; }
-.form.gv-top, .form.gv-sheet, .form.cc-think, .form.cc-settled { background: none; }          /* 紙的顏色畫在 .form-p 上，走紙孔才會透出桌面 */
-.gv-top { transform: rotate(-.7deg); }
-.gv-top-in { display: flex; flex-direction: column; gap: 13px; padding: 13px 26px 14px; }
-.cc-eta { display: flex; flex-direction: column; gap: 9px; }
-.cc-eta > .t-name { line-height: 1.45; }
-.gv-eta { display: flex; align-items: flex-end; gap: 8px; }
-.gv-eta .fat { font-size: 84px; line-height: .76; letter-spacing: -.03em; }
-.gv-eta.is-long { gap: 6px; }
-.gv-eta.is-long .fat { font-size: 74px; }
-@media (max-width: 379px) { .gv-eta .fat { font-size: 76px; } .gv-eta.is-long .fat { font-size: 64px; } }
-.cc-eta:is(.is-late, .is-need) > .t-name { font-weight: 700; }
-.gv-eta-k { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.25; white-space: nowrap; margin-bottom: -5px; }
-.gv-sheet { margin-top: -2px; }
-.gv-in { position: relative; display: flex; flex-direction: column; gap: 16px; padding: 20px 26px 22px; }
-.gv-title { padding-right: 70px; }
-
-/* 樹：畫法跟樹狀圖那一頁一樣，這裡多寫每一站做什麼、多久 */
-.cc-plan .st-top { margin-top: 10px; }
-.cc-plan .st-chief .bf { --d: 78px; }
-.cc-plan .st-face { left: 8px; }
-.cc-plan .st-ai { white-space: normal; font-size: var(--fs-micro); }
-.gv-do { font-size: var(--fs-micro); font-weight: 500; line-height: 1.45; }
-.gv-do b { margin-right: 6px; }
-.gv-do + .gv-do { margin-top: -4px; }
-.gv-ask { display: inline-block; padding: 1px 5px; background: var(--ink); color: var(--paper); }
-.cc-plan .st-node.is-ask { background: var(--lemon); color: var(--lemon-ink, var(--ink)); box-shadow: none; }
-.cc-plan .st-node.is-shut { background: var(--track); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
-.cc-plan .st-node.is-shut > :not(.st-face) { align-self: flex-start; padding-right: 5px; background: var(--paper); }
-/* 樹走到底：一共要多久 */
-.gv-sum { position: relative; display: flex; flex-direction: column; gap: 9px; margin-top: -16px; padding-top: 26px; }
-.gv-sum::before { content: ""; position: absolute; left: 75px; top: 0; height: 18px; border-left: 2.5px solid var(--text-1); }
-.gv-sum > .t-caption { text-wrap: pretty; }
-.gv-pace { display: flex; align-items: flex-end; gap: 7px; font-family: var(--ming); font-size: var(--fs-title); line-height: 1.1; white-space: nowrap; }
-.gv-pace .fat { min-width: .9em; font-size: 58px; line-height: .74; text-align: center; }
+/* ============================================================ 分配方案：幾點做完 → 派誰 → 照這樣做 */
+.cc-plan { display: flex; flex-direction: column; gap: 18px; }
+.gv-head { display: flex; flex-direction: column; gap: 8px; }
+.gv-k1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.gv-k1 .badge, .gv-k1 .tag { background: var(--paper); }
+.cc-eta { display: flex; flex-direction: column; gap: 6px; }
+.cc-eta > .t-caption { line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
+.gv-eta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.gv-eta .fat { font-size: 42px; font-weight: 400; line-height: 1.05; letter-spacing: -.02em; }
+.cc-eta.is-late > .t-caption, .cc-eta.is-need > .t-caption { font-weight: 600; color: var(--hot-ink); }
+/* 每一站多寫幾句：做什麼、多久、會不會先問你 */
+.gv-do { text-wrap: pretty; }
+.gv-do + .gv-do { margin-top: -1px; }
+.st-node.is-shut .bf { opacity: .5; }
+.gv-off { color: var(--hot-ink); font-weight: 600; }
+.gv-sum { display: flex; flex-direction: column; gap: 4px; }
+.gv-sum > .t-caption { line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
 .gv-more { display: flex; flex-direction: column; }
-.gv-more .acc:first-of-type ~ .acc { border-top: 0; }
-.gv-more .acc > :not(summary) { color: var(--text-1); }
-.gv-k { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); text-align: left; font-weight: 700; line-height: 1.4; }
+.gv-more .acc > summary { min-height: 50px; font-size: var(--fs-name); }
+.gv-k { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); text-align: left; font-weight: 600; line-height: 1.4; color: var(--text-1); }
 .gv-k + .gv-k { border-top: 1px solid var(--hairline); }
-.gv-k:active { background: var(--surface-2); }
-.cc-why-list { display: flex; flex-direction: column; gap: 7px; }
-.cc-why-list li { position: relative; padding-left: 15px; }
-.cc-why-list li::before { content: ""; position: absolute; left: 1px; top: .6em; width: 7px; height: 7px; background: var(--text-1); }
-.cc-actions { display: flex; align-items: center; gap: 9px; }
-.cc-actions .btn-lg { padding: 0 15px; }
-.cc-actions .btn-plain { padding: 0 2px; }
+.gv-k:active { opacity: .6; }
+.cc-why-list { display: flex; flex-direction: column; gap: 8px; }
+.cc-why-list li { position: relative; padding-left: 16px; }
+.cc-why-list li::before { content: ""; position: absolute; left: 2px; top: .65em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-2); }
+.cc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cc-actions > :first-child { grid-column: 1 / -1; }
 
-/* 處理完：折成一條，蓋上章 */
-.cc-settled { display: block; width: 100%; text-align: left; color: var(--text-1); }
-.gv-st { position: relative; display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 11px 26px 12px; }
-.gv-st-r { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; flex: none; }
-.gv-st-r .stamp { margin: 0 -4px 0 0; }
-.cc-settled-go { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-caption); font-weight: 700; }
-.cc-settled.is-sent:active { transform: translateY(2px); }
-.cc-settled s { text-decoration-thickness: 1.5px; }
+/* 處理完：縮成一列，點了去看它做到哪 */
+.cc-settled { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 14px 16px 14px 18px; text-align: left; color: var(--text-1); }
+.cc-settled .t-title { line-height: 1.4; text-wrap: balance; }
+.cc-settled > .ic { flex: none; color: var(--text-2); }
+.cc-settled.is-sent:active { opacity: .7; }
+.cc-settled s { text-decoration-thickness: 1px; }
 
-/* ============================================================ 技能：一張黃便條，蓋「記住了」 */
-.cc-skill { --tilt: .6deg; display: flex; flex-direction: column; gap: 13px; padding: 9px 14px 14px; }
-.cc-skill > header { position: relative; display: flex; flex-direction: column; gap: 4px; min-height: 124px; }
-.cc-skill .t-h1 { padding-right: 126px; font-size: 30px; line-height: 1.22; word-break: keep-all; overflow-wrap: anywhere; }
-@media (max-width: 379px) { .cc-skill .t-h1 { font-size: 27px; } }
-.cc-skill header .stamp { position: absolute; right: -4px; bottom: 6px; font-size: 32px; border-width: 4px; }
-.cc-skill.is-off .t-h1, .cc-skill.is-off dd { color: var(--text-2); text-decoration: line-through; text-decoration-thickness: 2px; }
-.cc-skill.is-off .stamp { visibility: hidden; }
-/* 規格表：左邊項目、右邊內容（技能便條、排程的面板都用） */
+/* ============================================================ 存成技能 */
+.cc-skill { display: flex; flex-direction: column; gap: 14px; }
+.cc-skill .t-heading { line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.cc-skill.is-off .t-heading, .cc-skill.is-off dd { color: var(--text-2); }
+/* 規格表：左邊項目、右邊內容（技能、排程的面板都用） */
 .cc-kv { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
-.cc-kv > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--hairline); font-size: var(--fs-name); line-height: 1.45; }
-.cc-kv dt { font-weight: 700; }
-.cc-kv dd { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.cc-kv > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--hairline); font-size: var(--fs-name); line-height: 1.5; }
+.cc-kv dt { font-weight: 500; color: var(--text-2); }
+.cc-kv dd { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.cc-kv dd .t-caption { font-weight: 500; }
 .cc-kv .cc-scope { vertical-align: top; }
-.cc-kv .cc-scope .t-caption { font-size: inherit; color: inherit; }
+.gv-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.gv-acts .btn { padding: 0 8px; }
 
-.cc-settled .t-title { text-wrap: balance; }
-
-/* ============================================================ 輸入列：分頁列上面的一條描圖紙 */
-.cc-composer { position: absolute; z-index: 12; left: 10px; right: 10px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 17px); display: flex; align-items: flex-end; }
-.cc-composer:focus-within { box-shadow: inset 0 0 0 2px var(--ink), var(--vellum-drop); }
-.cc-say { flex: 1; min-width: 0; height: 56px; max-height: 132px; padding: 16px 0 16px 14px; border: 0; background: transparent; resize: none; outline: none; font-size: 17px; font-weight: 700; line-height: 24px; color: var(--ink); scrollbar-width: none; }
+/* ============================================================ 輸入列：分頁列上面的一片玻璃 */
+.cc-composer { position: absolute; z-index: 12; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 17px); display: flex; align-items: flex-end; padding-right: 6px; border-radius: 28px; }
+.cc-composer:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink), var(--vellum-drop); }
+.cc-say { flex: 1; min-width: 0; height: 56px; max-height: 132px; padding: 16px 0 16px 20px; border: 0; background: transparent; resize: none; outline: none; font-size: 16px; font-weight: 500; line-height: 24px; color: var(--ink); scrollbar-width: none; }
 .cc-say::-webkit-scrollbar { display: none; }
-.cc-say::placeholder { color: var(--ink); opacity: 1; font-weight: 500; }
+.cc-say::placeholder { color: var(--ink-3); opacity: 1; font-weight: 500; }
 .cc-composer .icon-btn { height: 56px; }
-.btn.cc-send { width: 56px; height: 56px; padding: 0; flex-shrink: 0; }
-.btn.cc-send[disabled] { box-shadow: none; color: var(--ink-3); }
-.btn.cc-send .ic { width: 24px; height: 24px; stroke-width: 2.4; }
+.btn.cc-send { width: 44px; height: 44px; min-height: 44px; margin-bottom: 6px; padding: 0; flex-shrink: 0; border-radius: 50%; }
+.btn.cc-send .ic { width: 22px; height: 22px; stroke-width: 2.2; }
 
 /* ============================================================ 調整面板、挑誰來做的面板 */
 .cc-adj-steps { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
-.cc-adj-step { display: flex; align-items: center; gap: 9px; min-height: 64px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.cc-adj-step { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
 .cc-adj-step > .btn { min-width: var(--tap); }
 .cc-adj-step.is-off .bf { opacity: .4; }
 .cc-adj-step.is-off .t-name { color: var(--text-2); text-decoration: line-through; }
 .cc-adj-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--s3); }
-

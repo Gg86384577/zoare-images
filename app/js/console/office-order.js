@@ -1,4 +1,4 @@
-// 調度台 — 後台｜一張訂單：夾在桌面上的一張單子。最上面是現在輪到誰、多少錢；下面是走到哪、買了什麼、寄到哪、帳
+// 調度台 — 後台｜一張訂單：最上面是現在輪到誰、多少錢、走到第幾站；下面是每一組的狀況、買了什麼、寄到哪、帳
 // 最下面只有一顆黑的：這一步該做的事。其他能改的（改數量、加一樣、備註、合併、取消）收在各自的地方。
 
 import { html } from "../core/dom.js";
@@ -6,11 +6,13 @@ import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { copyText } from "../core/copy.js";
+import { SectionHead } from "../core/section.js";
 import { mdhm, nt, num, rel } from "../core/format.js";
-import { Yen, fitYen, Binder, Stamp } from "../core/print.js";
+import { Yen, fitYen, Stamp } from "../core/print.js";
 import { Pic } from "../core/shot.js";
-import { office, orderOf, stageOf, lookup, STAGES, CMD, act, actDg, ms, platName, isFee, isDirect, lineOf, directOf, refOf, feeChoices, pctOf, dateIn, codeIn, numIn, UNPAID } from "../data/office.js";
-import { live, FreshBtn, DemoTag, Paper, ask, heard, askPaid, askShip, askIntl, askArrived, askDgShip, askMatch, CodeField } from "./office-ui.js";
+import { office, orderOf, stageOf, lookup, STAGES, CMD, act, actDg, ms, platName, isFee, isDirect, lineOf, directOf, refOf, roadOf, feeChoices, pctOf, dateIn, codeIn, numIn, UNPAID } from "../data/office.js";
+import { live, blank, FreshBtn, DemoTag, ask, heard, askPaid, askShip, askIntl, askArrived, askDgShip, askMatch, CodeField } from "./office-ui.js";
+import { StateTag } from "./treeview.js";
 import { paint } from "./inbox.js";
 
 /* ------------------------------------------------------------------ 這一步該做什麼 */
@@ -56,26 +58,39 @@ function mainOf(o, stage) {
   return null;
 }
 
-/* ------------------------------------------------------------------ 單子上的每一段 */
+/* ------------------------------------------------------------------ 每一段 */
 
-const Head = (text, more) => html`<div class="of-h"><h2 class="t-title">${text}</h2>${more || ""}</div>`;
+const Part = (title, body, { n = "", more = null } = {}) => html`<section class="section part"><div class="section-head"><h2 class="t-h1">${title}${n ? html`<span class="cx-n">${n}</span>` : null}</h2>${more}</div>${body}</section>`;
 
-/** 一家一列：湊到幾成、叫了沒、到了沒、寄了沒。還沒寄的可以點開來先寄這一家 */
+/** 最上面那塊：輪到誰、誰的單、多少錢、一句話、走到第幾站。stamp：剛剛按了寄出，蓋一個章 */
+function Top(o, stage, d, stamp) {
+  const st = STAGES[stage], road = roadOf(o, stage), kind = isFee(o) ? "補運費" : o.memOnly ? "會員" : platName(o.plat);
+  return html`<header class="mast pg-cover grain of-top">
+    <div class="of-top-k">${StateTag(st.cls, st.label)}<span>${kind}${stage === "unpaid" ? "" : `・${rel(ms(o.at))}`}</span></div>
+    <h1 class="mast-t" data-title>${o.name}</h1>
+    ${Yen(o.total, { size: fitYen(o.total, 320, 50) })}
+    <p class="of-top-t">${sayOf(o, stage, d)}</p>
+    ${road ? html`<ol class="of-road" aria-label="走到哪">${road.steps.map((word, i) => html`<li class=${i < road.at ? "is-done" : i === road.at ? "is-now" : ""}><span class="progress ${i === road.at ? "is-live" : ""}" aria-hidden="true"><i style=${`--v:${i < road.at ? 100 : i === road.at ? 46 : 0}`}></i></span><span>${word}<span class="sr-only">${i < road.at ? "，好了" : i === road.at ? "，現在在這一站" : "，還沒到"}</span></span></li>`)}</ol>` : null}
+    ${stamp ? Stamp(stamp, { size: "sm", ink: true, slam: true, tilt: -5 }) : null}
+  </header>`;
+}
+
+/** 一組一列：湊到幾成、叫了沒、到了沒、寄了沒。分好幾組的，還沒寄的可以點開來先寄這一組；只有一組就用底下那顆，不重複放 */
 function Steps(o) {
-  const can = ["已付款"].includes(o.status);
-  return html`<div class="of-steps-m">${o.mst.map((g) => {
-    const pct = pctOf(g), code = codeIn(g.s), row = html`<span class="col grow"><b class="t-name">${g.m}</b><span>${{ wait: `付款後開始湊，現在 ${pct}%`, pool: isDirect(g) ? "現貨，付款就調" : pct >= 100 ? "湊滿了，等你叫貨" : `湊單中 ${pct}%`, po: `叫貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, arr: `到貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, sh: `寄出了${dateIn(g.s) && `，${dateIn(g.s)}`}${code && `　${code}`}`, x: "取消了", defer: "這一批不等，下一批再寄" }[g.k] || g.s}</span>
+  const can = o.status === "已付款" && o.mst.length > 1;
+  return html`<div class="list">${o.mst.map((g) => {
+    const pct = pctOf(g), code = codeIn(g.s), row = html`<span class="col grow"><b class="t-name">${g.m}</b><span>${{ wait: isDirect(g) ? "現貨，付款就調" : `付款後開始湊，現在 ${pct}%`, pool: isDirect(g) ? "現貨，付款就調" : pct >= 100 ? "湊滿了，等你叫貨" : `湊單中 ${pct}%`, po: `叫貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, arr: `到貨了${dateIn(g.s) && `，${dateIn(g.s)}`}`, sh: `寄出了${dateIn(g.s) && `，${dateIn(g.s)}`}${code && `　${code}`}`, x: "取消了", defer: "這一批不等，下一批再寄" }[g.k] || g.s}</span>
       ${["wait", "pool"].includes(g.k) && !isDirect(g) ? html`<span class="progress"><i style=${`--v:${pct}`}></i></span>` : null}</span>`;
     return can && (["arr", "po"].includes(g.k) || isDirect(g) && g.k === "pool")      // 還在湊的，貨都還沒叫，不放「先寄」
-      ? html`<button class="of-step" type="button" @click=${() => askShip(o, g.m)}>${row}<span class="of-step-go">先寄</span></button>`
-      : html`<div class="of-step ${g.k === "sh" ? "is-done" : ""}">${row}${g.k === "sh" ? icon("check") : null}</div>`;
+      ? html`<button class="list-row of-step" type="button" @click=${() => askShip(o, g.m)}>${row}<span class="cx-go">先寄${icon("arrow-r", "ic-xs")}</span></button>`
+      : html`<div class="list-row of-step">${row}${g.k === "sh" ? icon("check") : null}</div>`;
   })}</div>`;
 }
 
 /** 買了什麼。批發、女裝還沒寄的，點一列可以改數量、拿掉 */
 function Lines(o) {
   const can = o.plat !== "daigou" && !["已取消", "已出貨"].includes(o.status);
-  return html`<div class="list is-plain of-lines">${o.lines.map((l, i) => {
+  return html`<div class="list of-lines">${o.lines.map((l, i) => {
     const { name, size } = lineOf(l);
     const inside = html`${l.img || l.id ? Pic(l) : html`<span class="thumb of-nopic">${icon(o.memOnly ? "crown" : "box")}</span>`}
       <span class="col grow"><b class="t-name clamp-2">${name}</b><span>${size ? html`<b>尺寸 ${size}</b>` : null}${size ? "　" : ""}${nt(l.price)} × ${num(l.q)}${l.sh ? "　寄了" : ""}</span></span><b class="t-name nowrap">${nt(l.sub)}</b>`;
@@ -162,10 +177,12 @@ function moreOf(o, stage, d) {
 
 /* ------------------------------------------------------------------ 畫面 */
 
+const Kv = (rows) => html`<dl class="cc-kv">${rows.filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+
 export default function OrderScreen({ params }) {
-  let host, foot;
+  let top, host, foot, was = "", stamp = "";
   const cta = html`<div class="of-cta" ref=${(x) => { foot = x; }}></div>`;
-  const el = Screen({ title: "訂單", mast: "own", desk: true, back: true, className: "of-screen of-order", right: html`${DemoTag()}${FreshBtn()}`, body: html`<div ref=${(x) => { host = x; }}></div>`, cta });
+  const el = Screen({ title: "訂單", mast: "own", pg: "cover", back: true, className: "of-order", right: html`${DemoTag()}${FreshBtn()}`, body: html`<div ref=${(x) => { top = x; }}></div><div ref=${(x) => { host = x; }}></div>`, cta });
   const bar = cta.closest(".cta-bar");
   bar.hidden = true;
 
@@ -173,33 +190,27 @@ export default function OrderScreen({ params }) {
     const o = orderOf(d, params.id);
     if (!o) {
       bar.hidden = true;
-      paint(host, "gone", () => Paper(html`<p class="t-heading">找不到這張單</p><p class="t-body">可能刪掉了，或併到別張去了。</p><button class="btn btn-ghost" type="button" @click=${() => nav.pop()}>回上一頁</button>`, { cls: "of-blank" }));
+      el.classList.remove("has-cta");
+      if (host.__sig !== "gone") blank({ top, host }, { sig: "gone", title: "找不到這張單", text: "可能刪掉了，或併到別張去了。", body: html`<button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回上一頁</button>` });
       return;
     }
-    const stage = stageOf(o, lookup(d)), st = STAGES[stage], main = mainOf(o, stage), more = moreOf(o, stage, d), known = isFee(o) && !!orderOf(d, refOf(o)), f = o.form || {};
+    const stage = stageOf(o, lookup(d)), main = mainOf(o, stage), more = moreOf(o, stage, d), known = isFee(o) && !!orderOf(d, refOf(o)), f = o.form || {};
+    if (was && was !== stage) stamp = stage === "done" ? (isFee(o) ? "收到了" : "寄出了") : "";      // 剛剛在這一頁按的才蓋章，本來就寄出的不用
+    was = stage;
     bar.hidden = !main;
     el.classList.toggle("has-cta", !!main);
     paint(foot, JSON.stringify([main?.[0]]), () => (main ? html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => mainOf(orderOf(office.get().data, o.id), stage)?.[1]()}>${main[0]}</button>` : ""));
-    paint(host, JSON.stringify([o, stage, known, more.map((x) => x[1])]), () => html`<div class="of-one">
-      <div class="of-top form on-desk pg-${st.pg}"><span class="form-p"></span>${Binder("left:22px;top:-22px")}
-        <div class="of-in"><div class="row between"><b class="t-over">${st.label}</b><b class="t-name">${isFee(o) ? "補運費" : o.memOnly ? "會員" : platName(o.plat)}</b></div>
-          ${Yen(o.total, { size: fitYen(o.total, 268, 104) })}
-          <h1 class="t-heading" data-title>${o.name}</h1><p class="t-name">${sayOf(o, stage, d)}</p></div>
-        ${stage === "done" ? Stamp(isFee(o) ? "收到了" : "寄出了", { size: "sm" }) : stage === "off" ? Stamp(o.status, { size: "sm" }) : null}
-      </div>
-      ${Paper(html`
-        ${o.diff ? html`<div class="notice notice-need">${icon("alert")}<span class="grow">${o.diff.replace(/^⚠️\s*/, "")}</span><button class="btn btn-plain" type="button" @click=${() => ask({ title: "差額處理好了？", body: `${o.diff.replace(/^⚠️\s*/, "")}。補收或退掉之後再按。`, line: false, yes: "處理好了", go: () => act(CMD.diff(o.id), { on: o }), done: "記好了" })}>處理好了</button></div>` : null}
-        ${o.mst?.length && !o.memOnly && stage !== "off" ? html`${Head("走到哪")}${Steps(o)}` : null}
-        ${o.dg?.fee && stage !== "off" ? html`${Head("運費")}<p class="t-name">${o.dg.fee}</p>` : null}
-        ${Head(o.memOnly ? "會員費" : isFee(o) ? "補哪一張的運費" : "買了什麼", isFee(o) || o.memOnly ? null : html`<b>${num(o.qty)} 件</b>`)}
-        ${isFee(o) ? html`<p class="t-name">${known ? html`<button class="btn btn-plain" type="button" @click=${() => nav.push("order", { id: refOf(o) })}>${refOf(o)}${icon("chev-r")}</button>` : refOf(o) ? `客人寫的是 ${refOf(o)}，找不到這張` : "客人沒有寫是哪一張"}</p>` : Lines(o)}
-        ${o.memOnly || isFee(o) ? null : html`${Head("寄到哪", html`<button class="btn btn-plain" type="button" @click=${() => copyText([f.name, f.phone, f.addr].filter(Boolean).join("\n"), "收件資料複製好了")}>${icon("copy")}複製</button>`)}
-          <dl class="of-kv">${[["收件人", f.name], ["電話", f.phone], ["取貨門市", f.addr], ["客人備註", f.note]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}
-        ${Head("帳")}
-        <dl class="of-kv">${[["訂單編號", o.id], ["下單", mdhm(ms(o.at))], ["付款方式", f.pay || o.pay], ["後五碼", o.paid5], ["會員", o.tier], ["要收的運費", o.shipDue ? `${nt(o.shipDue)}${o.intlPend ? "，國際還沒填" : ""}` : ""], ["淨利約", o.profitMissing ? "這個代購沒填原價" : typeof o.profit === "number" && !isFee(o) ? nt(o.profit) : ""]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`)}
-      <button class="of-memo pg-lemon" type="button" @click=${() => askMemo(o)}><b class="t-name">${o.memo ? "備註" : "寫備註"}</b>${o.memo ? html`<span class="t-title">${o.memo}</span>` : html`<span>只有你看得到</span>`}${icon("edit")}</button>
-      ${more.length ? html`<div class="of-more">${more.map(([ic, label, text, go]) => html`<button class="list-row" type="button" @click=${go}>${icon(ic)}<span class="col grow"><b class="t-name">${label}</b><span>${text}</span></span></button>`)}</div>` : null}
-    </div>`);
+    paint(top, JSON.stringify([o, stage, stamp]), () => Top(o, stage, d, stamp));
+    paint(host, JSON.stringify([o, stage, known, more.map((x) => x[1])]), () => html`
+      ${o.diff ? html`<section class="section part"><div class="soft-box pg-lemon of-diff"><p class="t-name">${o.diff.replace(/^⚠️\s*/, "")}</p><button class="btn btn-soft" type="button" @click=${() => ask({ title: "差額處理好了？", body: `${o.diff.replace(/^⚠️\s*/, "")}。補收或退掉之後再按。`, line: false, yes: "處理好了", go: () => act(CMD.diff(o.id), { on: o }), done: "記好了" })}>處理好了</button></div></section>` : null}
+      ${o.mst?.length && !o.memOnly && stage !== "off" ? Part("走到哪", Steps(o)) : null}
+      ${o.dg?.fee && stage !== "off" ? Part("運費", html`<p class="t-body">${o.dg.fee}</p>`) : null}
+      ${isFee(o) ? Part("補哪一張的運費", known ? html`<div class="list"><button class="list-row" type="button" @click=${() => nav.push("order", { id: refOf(o) })}><b class="grow t-name num">${refOf(o)}</b>${icon("chev-r", "chev")}</button></div>` : html`<p class="t-body t-2">${refOf(o) ? `客人寫的是 ${refOf(o)}，找不到這張` : "客人沒有寫是哪一張"}</p>`)
+        : Part(o.memOnly ? "會員費" : "買了什麼", Lines(o), { n: o.memOnly ? "" : `${num(o.qty)} 件` })}
+      ${o.memOnly || isFee(o) ? null : Part("寄到哪", Kv([["收件人", f.name], ["電話", f.phone], ["取貨門市", f.addr], ["客人備註", f.note]]), { more: html`<button class="sec-more of-h-more" type="button" aria-label="複製收件資料" @click=${() => copyText([f.name, f.phone, f.addr].filter(Boolean).join("\n"), "收件資料複製好了")}>${icon("copy", "ic-xs")} 複製</button>` })}
+      ${Part("帳", Kv([["訂單編號", o.id], ["下單", mdhm(ms(o.at))], ["付款方式", f.pay || o.pay], ["後五碼", o.paid5], ["會員", o.tier], ["要收的運費", o.shipDue ? `${nt(o.shipDue)}${o.intlPend ? "，國際還沒填" : ""}` : ""], ["淨利約", o.profitMissing ? "這個代購沒填原價" : typeof o.profit === "number" && !isFee(o) ? nt(o.profit) : ""]]))}
+      <section class="section part"><button class="soft-box of-memo" type="button" @click=${() => askMemo(o)}><span class="col grow"><b class="t-title">${o.memo ? "備註" : "寫備註"}</b><span class=${o.memo ? "t-body" : "t-caption t-2"}>${o.memo || "只有你看得到"}</span></span>${icon("edit")}</button></section>
+      ${more.length ? html`<section class="section part of-rows">${SectionHead("其他可以做的")}<div class="list">${more.map(([ic, label, text, go]) => html`<button class="list-row" type="button" @click=${go}>${icon(ic)}<span class="col grow"><b class="t-name">${label}</b><span class="t-caption t-2">${text}</span></span></button>`)}</div></section>` : null}`);
   }
-  return live(el, host, draw);
+  return live(el, host, draw, { top });
 }

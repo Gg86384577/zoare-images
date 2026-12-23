@@ -1,6 +1,6 @@
 // 調度台 — 功能與技能（從 bot 那一頁進來）：19 個功能的開關與忙不忙（自由調度）＋你存過的技能（開關、編輯、刪除）
-// 桌面是切割墊：功能是一整面貼滿的索引（黑的那格是類別，底色＝現在的狀況），技能是一張一張的券。
-// 檔案後半段是「交代」「排程」也會用到的小零件：分段切換、技能的效果徽章、技能編輯面板、挑誰來做的面板、時間的說法。
+// 最上面一塊淡色寫總數；下面白底，照「哪一類」分段，一個功能一列、一條技能一列，開關都在右邊同一條線上。
+// 檔案後半段是「交代」「排程」也會用到的小零件：分段切換、技能攤開來看的那一張、技能編輯面板、挑誰來做的面板、時間的說法。
 // 說法：「功能」是做什麼事（可以開關），「bot」是誰在做；程式裡的 module 就是功能。
 
 import { html, mount } from "../core/dom.js";
@@ -10,9 +10,10 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, countUp, flip } from "../core/motion.js";
 import { desk, clockNow, getSkill, inbox, moduleLoad, toggleModule, toggleSkill, editSkill, removeSkill, restoreSkill } from "../data/console.js";
-import { MODULES, DAY, effectName } from "../data/dispatch.js";
+import { MODULES, DAY, effectName, effectHint } from "../data/dispatch.js";
 import { chiefName, botOf } from "../data/crew.js";
-import { follow, EFFECTS, LANES, getModule } from "./view.js";
+import { SectionHead } from "../core/section.js";
+import { follow, StateTag, SayRow, EFFECTS, LANES, getModule } from "./view.js";
 import { FaceOf } from "./team.js";
 
 // 記住上次看的是哪一邊（換分頁回來還在）
@@ -26,24 +27,26 @@ const SKILL_EXAMPLES = ["以後新品都先給我看過再發", "以後客人問
 export default function ModulesScreen({ params }) {
   if (params !== usedParams) { usedParams = params; tab = params?.tab === "skills" ? 1 : 0; }
   let host;
+  const top = html`<div class="cx-fact"></div>`;
   const show = (animated) => {
     host.classList.toggle("no-fx", !animated);
+    mount(top, tab === 0 ? ModulesTop() : SkillsTop());
     mount(host, tab === 0 ? ModulesView(() => el.scrollEl) : SkillsView());
-    if (host.isConnected) kick(host);
+    if (host.isConnected) { kick(top); kick(host); }
   };
   const el = Screen({
     title: "功能與技能",
     back: true,
-    desk: true,
+    mast: top,
     className: "mm",
     body: html`
       <div class="section sticky-bar cc-segbar">${Seg(["功能", "技能"], tab, (i) => { tab = i; el.scrollEl.scrollTop = 0; show(true); }, "看功能還是技能")}</div>
       <div class="cc-view" ref=${(x) => { host = x; }}></div>`,
   });
   show(true);
-  el.onShow = () => kick(host);
+  el.onShow = () => { kick(top); kick(host); };
   // 資料變了：只改有變的那幾塊（開關的動畫才不會被打斷）
-  return follow(el, { onClock: () => tickBars(host) }, () => (tab === 0 ? syncModules(host) : syncSkills(host)));
+  return follow(el, { onClock: () => tickBars(host) }, () => (tab === 0 ? syncModules(top, host) : syncSkills(top, host)));
 }
 
 /* ------------------------------------------------------------------ 功能 */
@@ -69,22 +72,24 @@ function stats() {
   return { mods, lanes, top, busy: count("busy"), need: count("need"), stuck: count("stuck"), on: mods.filter((m) => !m.off).length };
 }
 
-// pg＝那一格的顏色；face＝負責的 bot 的表情
+// tag＝名字旁邊的小標（待命的不用標）；face＝負責的 bot 的表情
 const ST = {
-  off: { pg: "paper", text: "關著", face: "off" },
-  busy: { pg: "sky", text: "正在做", face: "run" },
-  need: { pg: "lemon", text: "等你同意", face: "wait" },
-  stuck: { pg: "alt", text: "卡住了", face: "stuck" },
-  idle: { pg: "paper", text: "待命", face: "idle" },
+  off: { tag: ["", "關著"], face: "off" },
+  busy: { tag: ["is-run", "正在做"], face: "run" },
+  need: { tag: ["is-need", "等你同意"], face: "wait" },
+  stuck: { tag: ["is-stuck", "卡住了"], face: "stuck" },
+  idle: { tag: null, face: "idle" },
 };
 
-/** 名字下面那一行：現在怎樣，後面還排幾站 */
-const statusLine = (m) => html`<span class="cc-mod-st" data-line><b>${ST[m.st].text}</b>${m.queue && !m.off && m.st !== "need" && m.st !== "stuck" ? html`<span>排 ${m.queue} 站</span>` : m.queue > 1 && !m.off ? html`<span>共 ${m.queue} 站</span>` : null}</span>`;
+/** 第一行：名字＋現在怎樣 */
+const nameLine = (m) => html`<span class="cc-mod-h" data-line><b class="cc-mod-name">${m.name}</b>${ST[m.st].tag ? StateTag(...ST[m.st].tag) : null}</span>`;
+/** 第二行：誰負責（bot 的名字跟功能一樣就寫它做什麼），後面還排幾站 */
+const subText = (m) => [byWho(m) ? `${byWho(m)} 負責` : m.desc, m.off || !m.queue ? "" : m.st === "need" || m.st === "stuck" ? (m.queue > 1 ? `共 ${m.queue} 站` : "") : `排 ${m.queue} 站`].filter(Boolean).join("・");
 
 /** 正在做的那一站做到哪：0～100 */
 const stepPct = (step, now = clockNow()) => Math.round(Math.min(1, Math.max(0, (now - step.start) / Math.max(1, step.end - step.start))) * 100);
 
-/** 正在做的那一格最下面那條會動的進度條。first＝剛放上畫面（從 0 長出來） */
+/** 正在做的那一列下面那條會動的進度條。first＝剛放上畫面（從 0 長出來） */
 function liveBar(m, first) {
   const step = m.running.step;
   const v = stepPct(step);
@@ -96,18 +101,14 @@ function tickBars(host) {
   for (const bar of host.querySelectorAll(".cc-mod-bar")) bar.style.setProperty("--v", String(stepPct({ start: Number(bar.dataset.start), end: Number(bar.dataset.end) })));
 }
 
-const tileCls = (m) => `cc-mod pg-${ST[m.st].pg} is-${m.st}`;
 /** 誰負責（bot 的名字跟功能一樣就不用再寫一次） */
 const byWho = (m) => { const b = botOf(m.id); return b && b.name !== m.name ? b.name : ""; };
-function Tile(m) {
-  const who = byWho(m);
-  return html`<li class=${tileCls(m)} data-mod=${m.id} data-st=${m.st}>
+const rowCls = (m) => `cc-mod is-${m.st}`;
+function Row(m) {
+  return html`<li class=${rowCls(m)} data-mod=${m.id} data-st=${m.st}>
     <button class="cc-mod-main" type="button" @click=${() => nav.push("module", { id: m.id })}>
       <span class="cc-mod-top">${FaceOf(m.id, { state: ST[m.st].face, size: "" })}</span>
-      <b class="cc-mod-name">${m.name}</b>
-      ${who ? html`<span class="cc-mod-who clamp-1">${who}</span>` : null}
-      ${statusLine(m)}
-      ${m.st === "busy" ? liveBar(m, true) : null}
+      <span class="cc-mod-t">${nameLine(m)}<span class="cc-mod-sub" data-sub>${subText(m)}</span>${m.st === "busy" ? liveBar(m, true) : null}</span>
     </button>
     <label class="switch cc-mod-switch"><input type="checkbox" checked=${!m.off} aria-label=${`${m.name}開著`} @change=${() => flipModule(m.id)}><i></i></label>
   </li>`;
@@ -127,9 +128,9 @@ function flipModule(id) {
 const isTop = (l, top) => l.load >= 3 && l.load === top;
 const laneBarCls = (l) => `progress ${l.busy ? "is-live" : ""}`;
 const lanePct = (l, top) => Math.round((l.load / Math.max(4, top)) * 100);
-const laneTail = (l, top) => html`<span class="cc-lane-n" data-tail><b class="fat">${l.load}</b><span>站</span>${isTop(l, top) ? html`<i class="t-over">最忙</i>` : null}</span>`;
+const laneTail = (l, top) => html`<span class="cc-lane-n" data-tail><span><b class="num">${l.load}</b> 站</span>${isTop(l, top) ? html`<i class="tag">最忙</i>` : null}</span>`;
 
-/** 哪一類最忙：一條一條印好的長條（正在做＋排隊的站數） */
+/** 哪一類最忙：一類一條長條（正在做＋排隊的站數），點了跳到那一段 */
 function laneRow(l, top, onPick) {
   return html`<button class="cc-lane-row" type="button" data-lane=${l.id} @click=${() => onPick(l.id)}>
     <b class="cc-lane-name">${l.name}</b>
@@ -138,47 +139,45 @@ function laneRow(l, top, onPick) {
   </button>`;
 }
 
-/** 類別那一格的小字：幾個功能、手上幾站 */
-const laneNote = (l) => (l.load ? `手上 ${l.load} 站` : "現在沒事");
-const COUNTS = [["busy", "sky", "個在做"], ["need", "lemon", "個等你"], ["stuck", "alt", "個卡住"]];
+/** 每一段標題下面的小字：幾個功能、手上幾站 */
+const laneNote = (l) => `${l.mods.length} 個功能・${l.load ? `手上 ${l.load} 站` : "現在沒事"}`;
+/** 最上面那行小字：現在幾個在做、幾個等你、幾個卡住 */
+const nowText = (s) => [[s.busy, "個在做"], [s.need, "個等你同意"], [s.stuck, "個卡住"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join("，") || "現在都有空";
+
+function ModulesTop() {
+  const s = stats();
+  return html`<h2><b class="fat" data-count=${s.on} data-on>0</b><span class="t-heading">個功能開著</span></h2><p class="t-name" data-now>${nowText(s)}</p>`;
+}
 
 function ModulesView(scroller) {
   const s = stats();
   const jump = (lane) => {
     const sc = scroller();
     const to = sc.querySelector(`[data-lane-sec="${lane}"]`);
-    if (to) sc.scrollTo({ top: to.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 120, behavior: "smooth" });
+    if (to) sc.scrollTo({ top: to.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 100, behavior: "smooth" });
   };
   return html`
-    <header class="mm-hero">
-      <h2 class="mm-count"><b class="fat fx-print" data-count=${s.on} data-on>0</b><span class="mm-v fx-rise" style="--i:2">個功能開著</span></h2>
-      <div class="mm-tabs">${COUNTS.map(([k, pg, word], i) => html`<span class=${`mm-tab pg-${pg} fx-slide`} style=${`--i:${i + 2}`}><b class="fat" data-n=${k}>${s[k]}</b>${word}</span>`)}</div>
-    </header>
-    <section class="cc-lanes form on-desk pg-paper fx-rise" style="--i:3" aria-label="哪一類最忙"><span class="form-p"></span>
-      <div class="cc-lanes-in" data-lanes>${s.lanes.map((l) => laneRow(l, s.top, jump))}</div>
-    </section>
-    <ul class="cc-mods fx-fade" style="--i:4">
-      ${s.lanes.map((l) => [
-        html`<li class="cc-mod cc-mod-lane pg-ink" data-lane-sec=${l.id}><h3>${l.name}</h3><p>${l.mods.length} 個功能<br><span data-lane-note=${l.id}>${laneNote(l)}</span></p></li>`,
-        l.mods.map(Tile),
-      ])}
-      <li class="cc-mod-note">關掉就先不做：排到的那一站會停住，等你打開，或在那件事裡換別的 bot 做。</li>
-    </ul>`;
+    <section class="section fx-rise" aria-label="哪一類最忙"><div class="soft-box cc-lanes" data-lanes>${s.lanes.map((l) => laneRow(l, s.top, jump))}</div></section>
+    ${s.lanes.map((l) => html`<section class="section part" aria-label=${l.name} data-lane-sec=${l.id}>
+      ${SectionHead(l.name, { sub: html`<span data-lane-note=${l.id}>${laneNote(l)}</span>` })}
+      <ul class="cc-mods">${l.mods.map(Row)}</ul>
+    </section>`)}
+    <p class="section cc-mod-note t-caption">關掉就先不做：排到的那一站會停住，等你打開，或在那件事裡換別的 bot 做。</p>`;
 }
 
-/** 資料變了：改每一格的狀態、長條、上面的數字 */
-function syncModules(host) {
+/** 資料變了：改每一列的狀態、長條、上面的數字 */
+function syncModules(top, host) {
   const s = stats();
   for (const m of s.mods) {
-    const tile = host.querySelector(`[data-mod="${m.id}"]`);
-    if (!tile) continue;
-    const main = tile.querySelector(".cc-mod-main");
-    tile.className = tileCls(m);
-    if (tile.dataset.st !== m.st) { tile.dataset.st = m.st; mount(tile.querySelector(".cc-mod-top"), FaceOf(m.id, { state: ST[m.st].face, size: "" })); }
-    tile.querySelector("[data-line]").replaceWith(statusLine(m));
-    tile.querySelector(".cc-mod-bar")?.remove();
-    if (m.st === "busy") main.append(liveBar(m, false));
-    const sw = tile.querySelector("input");
+    const row = host.querySelector(`[data-mod="${m.id}"]`);
+    if (!row) continue;
+    row.className = rowCls(m);
+    if (row.dataset.st !== m.st) { row.dataset.st = m.st; mount(row.querySelector(".cc-mod-top"), FaceOf(m.id, { state: ST[m.st].face, size: "" })); }
+    row.querySelector("[data-line]").replaceWith(nameLine(m));
+    row.querySelector("[data-sub]").textContent = subText(m);
+    row.querySelector(".cc-mod-bar")?.remove();
+    if (m.st === "busy") row.querySelector(".cc-mod-t").append(liveBar(m, false));
+    const sw = row.querySelector("input");
     if (sw.checked === m.off) sw.checked = !m.off;
   }
   const lanes = host.querySelector("[data-lanes]");
@@ -191,10 +190,11 @@ function syncModules(host) {
     row.querySelector("[data-tail]").replaceWith(laneTail(l, s.top));
     host.querySelector(`[data-lane-note="${l.id}"]`).textContent = laneNote(l);
   }
-  const put = (n, v) => { if (n && n.textContent !== String(v)) { n.textContent = String(v); bump(n); } };
-  put(host.querySelector("[data-on]"), s.on);
-  for (const [k] of COUNTS) put(host.querySelector(`[data-n="${k}"]`), s[k]);
+  put(top.querySelector("[data-on]"), s.on);
+  top.querySelector("[data-now]").textContent = nowText(s);
 }
+/** 換數字：有變才跳一下 */
+function put(n, v) { if (n && n.textContent !== String(v)) { n.textContent = String(v); bump(n); } }
 
 /* ------------------------------------------------------------------ 技能 */
 
@@ -202,21 +202,26 @@ const skillSig = (k) => JSON.stringify([k.name, k.when, k.then, k.effect, k.scop
 /** 沒改過名字的技能，名字就是「什麼時候：怎麼做」：大字只寫怎麼做，不重複 */
 const plainName = (k) => !k.name || k.name === k.then || (k.name.startsWith(`${k.when}：`) && k.then.startsWith(k.name.slice(k.when.length + 1).replace(/…$/, "")));
 
-/** 一條技能是一張券：左邊寫什麼時候、怎麼做、管到誰，右邊那截是用過幾次和開關 */
-function SkillCard(k) {
+/** 這條管到誰：最多寫三個功能的名字 */
+function scopeText(k) {
+  const names = (k.scope || []).map((id) => getModule(id)?.name).filter(Boolean);
+  if (!names.length) return k.effect === "ask" ? "對外發出去的站" : "全部功能";
+  return `管${names.slice(0, 3).join("、")}${names.length > 3 ? `等 ${names.length} 個功能` : ""}`;
+}
+/** 一條技能一列：什麼時候、怎麼做、管到誰、用過幾次；右邊是開關，點字的地方可以改 */
+function SkillRow(k) {
   const auto = plainName(k);
-  return html`<article class="cc-sk ticket pg-${k.effect === "ask" ? "lemon" : "paper"} ${k.on === false ? "is-off" : ""}">
+  return html`<article class="cc-sk ${k.on === false ? "is-off" : ""}">
     <button class="cc-sk-main" type="button" @click=${() => openSkillEditor(k.id)}>
-      <span class="cc-sk-when">${k.when || "每次"}</span>
-      <b class="cc-sk-name">${auto ? k.then : k.name}</b>
-      ${auto ? null : html`<span class="cc-sk-then clamp-3">${k.then}</span>`}
-      <span class="cc-sk-meta">${EffectBadge(k.effect, effectName(k))}${ScopeMonos(k.scope, 3, k.effect)}</span>
+      <span>${k.when || "每次"}</span>
+      <b class="t-title">${auto ? k.then : k.name}</b>
+      ${auto ? null : html`<span class="clamp-3">${k.then}</span>`}
+      <span>${scopeText(k)}・用過 ${k.uses || 0} 次</span>
     </button>
-    <div class="stub"><span>用過</span><b class="fat">${k.uses || 0}</b><span>次</span>
-      <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => {
-        toggleSkill(k.id);
-        toast(e.currentTarget.checked ? "打開了，之後照這條做" : "先關掉，之後不照這條做", { icon: e.currentTarget.checked ? "check" : "pause" });
-      }}><i></i></label></div>
+    <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => {
+      toggleSkill(k.id);
+      toast(e.currentTarget.checked ? "打開了，之後照這條做" : "先關掉，之後不照這條做", { icon: e.currentTarget.checked ? "check" : "pause" });
+    }}><i></i></label>
   </article>`;
 }
 
@@ -230,43 +235,42 @@ function skillItems(skills) {
 const SKILL_LIST = {
   key: (k) => k.id,
   sig: (k) => (k.group ? `${k.n}` : skillSig(k)),
-  render: (k) => (k.group ? html`<h3 class="cc-sk-group"><b>${k.group.name}</b><span class="fat">${k.n}</span><small>${k.group.hint.replace("調度員", chiefName())}</small></h3>` : SkillCard(k)),
+  render: (k) => (k.group ? html`<h3 class="cc-sk-group"><b>${k.group.name}</b><span class="num">${k.n}</span><small>${k.group.hint.replace("調度員", chiefName())}</small></h3>` : SkillRow(k)),
 };
 
 /** 剛刪掉的技能：給一條可以按「復原」的提示（15 秒內） */
 function undoBar() {
   if (!justDeleted || Date.now() - justDeleted.at > 15000) { justDeleted = null; return null; }
   const k = justDeleted.skill;
-  return html`<div class="cc-undo pg-ink fx-drop"><span class="grow">剛刪掉「${k.name}」</span>
+  return html`<div class="cc-undo soft-box fx-drop"><span class="grow">剛刪掉「${k.name}」</span>
     <button class="btn btn-plain" type="button" @click=${() => { justDeleted = null; restoreSkill(k); toast("復原了", { icon: "undo" }); }}>${icon("undo")}復原</button></div>`;
 }
 
+function SkillsTop() {
+  const skills = desk.get().skills;
+  return html`<h2><b class="fat" data-count=${skills.length} data-total>0</b><span class="t-heading">條你說過的規矩</span></h2><p class="t-name" data-uses>${usesText(skills)}</p>`;
+}
+const usesText = (skills) => `${chiefName()}每次分配都會照做，一共用過 ${skills.reduce((n, k) => n + (k.uses || 0), 0)} 次`;
+
 function SkillsView() {
   const skills = desk.get().skills;
-  const uses = skills.reduce((n, k) => n + (k.uses || 0), 0);
   const say = (text) => nav.tab("give", { prefill: text });
   const list = html`<div class="cc-skills" data-skills></div>`;
   keyed(list, skillItems(skills), { ...SKILL_LIST, animate: false });
   return html`
-    <header class="mm-hero">
-      <h2 class="mm-count is-rules ${skills.length > 9 ? "is-many" : ""}"><span class="mm-v fx-rise">你說過的</span><b class="fat fx-print" data-count=${skills.length} data-total>0</b><span class="mm-v fx-rise" style="--i:2">條規矩</span></h2>
-      <p class="mm-uses fx-rise" style="--i:3">${chiefName()}每次分配都會照做，一共用過<b class="fat" data-count=${uses}>0</b>次。</p>
-    </header>
-    <div class="mm-body">
-      <div data-undo>${undoBar()}</div>
+    <div class="mm-undo" data-undo>${undoBar()}</div>
+    <section class="section part mm-skills" aria-label="你存過的技能">
       ${list}
-      <div class="empty" data-none hidden=${skills.length > 0}><p class="t-title">還沒有技能</p><p class="t-caption">到「交代」說一句「以後…都…」，${chiefName()}就會記住。</p>
-        <button class="btn btn-ghost" type="button" @click=${() => say(SKILL_EXAMPLES[0])}>去說一句試試</button></div>
-      <section class="cc-hint form on-desk pg-paper" aria-label="怎麼多存一條"><span class="form-p"></span>
-        <div class="cc-hint-in">
-          <h3 class="t-heading"><span>到「交代」說</span><span>「以後…都…」，</span><span>就會自動存在這裡。</span></h3>
-          <div class="list">${SKILL_EXAMPLES.map((t) => html`<button class="list-row cc-say-row" type="button" @click=${() => say(t)}><span class="grow">「${t}」</span><b class="cc-say-go">去說${icon("arrow-r", "ic-xs")}</b></button>`)}</div>
-        </div>
-      </section>
-    </div>`;
+      <div class="empty" data-none hidden=${skills.length > 0}><p class="t-title">還沒有技能</p><p class="t-body t-2">到「交代」說一句「以後…都…」，${chiefName()}就會記住。</p>
+        <button class="btn btn-soft" type="button" @click=${() => say(SKILL_EXAMPLES[0])}>去說一句試試</button></div>
+    </section>
+    <section class="section part" aria-label="怎麼多存一條">
+      ${SectionHead("想多存一條", { sub: "到「交代」說「以後…都…」，就會自動存在這裡" })}
+      <div class="cx-says">${SKILL_EXAMPLES.map((t) => SayRow(t, () => say(t)))}</div>
+    </section>`;
 }
 
-function syncSkills(host) {
+function syncSkills(top, host) {
   const list = host.querySelector("[data-skills]");
   if (!list) return;
   const skills = desk.get().skills;
@@ -280,8 +284,8 @@ function syncSkills(host) {
   }
   host.querySelector("[data-none]").hidden = skills.length > 0;
   mount(host.querySelector("[data-undo]"), undoBar());
-  const total = host.querySelector("[data-total]");
-  if (total && total.textContent !== String(skills.length)) { total.textContent = String(skills.length); total.parentElement.classList.toggle("is-many", skills.length > 9); bump(total); }
+  put(top.querySelector("[data-total]"), skills.length);
+  top.querySelector("[data-uses]").textContent = usesText(skills);
 }
 
 /* ================================================================== 共用零件 */
@@ -355,20 +359,6 @@ export function dayTime(t, now = clockNow()) {
   return `${day} ${hm(t)}`;
 }
 
-/** 技能會改變什麼：圖示與顏色（說法用資料層的 EFFECTS） */
-export const EFFECT_UI = {
-  ask: { icon: "eye", badge: "badge-need", tone: "need" },
-  auto: { icon: "bolt", badge: "badge-now", tone: "ok" },
-  time: { icon: "clock", badge: "badge-pre", tone: "pre" },
-  mute: { icon: "bell", badge: "badge-mute", tone: "mute" },
-  prefer: { icon: "sliders", badge: "badge-action", tone: "action" },
-  note: { icon: "book", badge: "badge-mute", tone: "mute" },
-};
-export function EffectBadge(effect, name) {
-  const ui = EFFECT_UI[effect] || EFFECT_UI.note;
-  return html`<span class="badge ${ui.badge}">${icon(ui.icon)}${name || (EFFECTS[effect] || EFFECTS.note).name}</span>`;
-}
-
 /** 這條技能管到哪些功能（或這件事要用到哪些功能）：一排負責的 bot 的臉＋功能的名字；沒指定就是全部 */
 export function ScopeMonos(scope, max = 5, effect = "") {
   const ids = (scope || []).filter((id) => getModule(id));
@@ -377,6 +367,14 @@ export function ScopeMonos(scope, max = 5, effect = "") {
   return html`<span class="cc-scope"><span class="cx-faces" aria-hidden="true">${ids.slice(0, max).map((id) => FaceOf(id, { state: "idle", size: "xs" }))}${ids.length > max ? html`<span class="tag num">+${ids.length - max}</span>` : null}</span>
     <span class="t-caption t-2">${ids.map((id) => getModule(id).name).join("、")}</span></span>`;
 }
+
+/** 一條技能攤開來看：什麼時候、怎麼做、管到誰、會改變什麼（「交代」存好的那張、用講的都用這個） */
+export const SkillFacts = (k) => html`<dl class="cc-kv">
+  <div><dt>什麼時候</dt><dd>${k.when || "每次"}</dd></div>
+  <div><dt>怎麼做</dt><dd>${k.then}</dd></div>
+  <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope, 5, k.effect)}</dd></div>
+  <div><dt>會改變</dt><dd>${effectName(k)}<br><span class="t-caption t-2">${effectHint(k)}</span></dd></div>
+</dl>`;
 
 /** 挑誰來做的面板：一格一個功能，坐著負責的 bot。taken＝已經在用的（不能再選）；關著的也不能選 */
 export function pickModule({ title = "交給誰做", taken = [], onPick }) {

@@ -30,12 +30,6 @@ export function Stamp(text, { size = "", slam = false, ink = false, tilt = -9 } 
 /** 編號：黑圓白字 */
 export const No = (n, cls = "") => html`<span class="no ${cls}" aria-hidden="true">${n}</span>`;
 
-/** 引線：從字拉到商品上的細線，末端一個點。points 是折線的座標（畫布 w×h） */
-export function Lead(w, h, points, style = "") {
-  const [x, y] = points[points.length - 1];
-  return html`<svg class="lead" width=${w} height=${h} style=${style} aria-hidden="true">${svg`<path d=${`M${points.map((p) => p.join(" ")).join("L")}`} /><circle cx=${x} cy=${y} r="2.500" />`}</svg>`;
-}
-
 /** 一格翻頁的數字；set("5") 會翻過去 */
 function Digit(v) {
   const face = document.createTextNode(v), el = html`<b class="fl"></b>`;
@@ -65,9 +59,6 @@ export function FlipClock(parts, { col = false, size } = {}) {
   const el = html`<span class="flips ${col ? "is-col" : ""}" style=${size ? `--fl:${size}px` : ""} aria-hidden="true">${rows.map(row)}</span>`;
   return { el, set(next) { next.forEach(([v, unit], i) => { [...v].forEach((c, j) => rows[i]?.digits[j]?.set(c)); if (rows[i] && rows[i].unitEl.textContent !== unit) rows[i].unitEl.textContent = unit; }); } };
 }
-
-/** 長尾夾 */
-export const Binder = (style = "") => html`<svg class="binder" viewBox="0 0 62 44" style=${style} aria-hidden="true">${svg`<path d="M20 22C14 6 20 2 31 2s17 4 11 20" fill="none" stroke="#d9dcde" stroke-width="3.200" /><path d="M8 19h46l6 19H2z" fill="#14110f" /><rect x="1" y="36" width="60" height="5" rx="2" fill="#35302c" />`}</svg>`;
 
 /** 畫「正」字記數：喊一個畫一筆，五筆一個字。Tally(7)｜max＝最多畫幾個字（更多的畫不下，旁邊一定要有數字） */
 const STROKES = ["M6 8C15 7 26 7 35 6", "M21 7C20.500 16 21 25 20.500 34", "M21 20C25 20 29 19.500 33 19", "M10 18C10.500 24 10 29 10 34", "M3 35C14 34 28 34.500 38 33"];

@@ -1,5 +1,6 @@
 // 調度台 — 一個功能的細節：它是做什麼的、誰負責（可以換別的 bot）、開著還是關著、現在在做什麼、後面排了什麼、
-// 今天做完什麼、哪些技能管到它、它的哪些動作一定先問你。開著的時候會跟著示範時間更新。
+// 今天做完什麼、它的哪些動作一定先問你、哪些技能管到它。開著的時候會跟著示範時間更新。
+// 最上面一塊淡色：名字、現在怎樣、三個數字；下面全白，一段一個標題。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -7,11 +8,10 @@ import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, countUp } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { Stamp } from "../core/print.js";
 import { desk, clockNow, plan, toggleModule } from "../data/console.js";
 import { getModule, LANES, effectName, skillTouches } from "../data/dispatch.js";
 import { crew, chiefName, listAis, listBots, getBot, botOf, getAi, dutyText, moveModule } from "../data/crew.js";
-import { follow } from "./view.js";
+import { follow, StateTag } from "./view.js";
 import { BotFace } from "./botface.js";
 import { FaceOf, AiTag } from "./team.js";
 import { undoToast } from "./botsheets.js";
@@ -53,13 +53,13 @@ function workOf(id, now) {
   return { running, queue, done };
 }
 
-/** 現在的狀況 → [說法, 臉的表情, 那一頁的顏色] */
+/** 現在的狀況 → [小標的顏色, 說法, 臉的表情] */
 const STATE = {
-  off: ["關著", "off", "paper"],
-  run: ["正在做", "run", "sky"],
-  stuck: ["卡住了", "stuck", "alt"],
-  wait: ["等你同意", "wait", "lemon"],
-  idle: ["待命", "idle", "cover"],
+  off: ["", "關著", "off"],
+  run: ["is-run", "正在做", "run"],
+  stuck: ["is-stuck", "卡住了", "stuck"],
+  wait: ["is-need", "等你同意", "wait"],
+  idle: ["", "待命", "idle"],
 };
 const stateOf = (on, w) => (!on ? "off" : w.running ? "run" : w.queue.some((r) => r.step.state === "stuck") ? "stuck" : w.queue.some((r) => r.step.state === "wait") ? "wait" : "idle");
 
@@ -72,13 +72,13 @@ function idleText(on, w) {
   return w.queue.length ? "排著的事輪到了就會開始。" : "有事交代下來，馬上就能做。";
 }
 
-/** 排著的那一站現在是什麼狀況（字＋顏色＋前面的小圓點） */
+/** 排著的那一站現在是什麼狀況 → 小標（預計幾點的只寫字） */
 function queueState(r, now, on) {
-  if (r.paused) return { text: "暫停中", cls: "t-2", mark: icon("pause", "ic-xs"), st: "is-wait" };
-  if (r.step.state === "wait") return { text: "等你同意", cls: "t-need", mark: "你", st: "is-need" };
-  if (r.step.state === "stuck") return { text: "卡住了", cls: "t-warn", mark: "!", st: "is-stuck" };
-  if (!on) return { text: "先停住", cls: "t-2", mark: icon("pause", "ic-xs"), st: "is-wait" };
-  return { text: r.start ? `預計 ${clockAt(r.start, now)}` : "排隊中", cls: "t-2", mark: icon("clock", "ic-xs"), st: "is-wait" };
+  if (r.paused) return { text: "暫停中", tag: "" };
+  if (r.step.state === "wait") return { text: "等你同意", tag: "is-need" };
+  if (r.step.state === "stuck") return { text: "卡住了", tag: "is-stuck" };
+  if (!on) return { text: "先停住", tag: "" };
+  return { text: r.start ? `約 ${clockAt(r.start, now)}` : "排隊中", tag: null };
 }
 
 export default function ModuleScreen({ params }) {
@@ -88,11 +88,11 @@ export default function ModuleScreen({ params }) {
     return Screen({
       title: "功能", back: true, className: "mo",
       body: html`<div class="section"><div class="empty">${icon("search")}<p class="t-title">找不到這個功能</p><p class="t-caption">它可能改名或拿掉了。</p>
-        <button class="btn btn-ghost" type="button" @click=${() => nav.pop()}>回上一頁</button></div></div>`,
+        <button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回上一頁</button></div></div>`,
     });
   }
 
-  let heroEl, faceHost, stEl, whoHost, swInput, swLabel, swNote, nowHost, queueHost, queueCount, doneHost, doneCount, skillHost, gateHost;
+  let faceHost, stHost, whoHost, swInput, swLabel, swNote, nowHost, queueHost, queueCount, doneHost, doneCount, skillHost, gateHost;
   const nums = {};
   let shown = null;       // 畫面上那三個數字現在是多少（有變才彈一下）
 
@@ -129,7 +129,7 @@ export default function ModuleScreen({ params }) {
           }}>
             ${BotFace(b, { size: "" })}
             <span class="col grow"><span class="t-title">${b.name}</span><span class="t-caption t-2 clamp-2">${does(b)}</span></span>
-            ${b.id === from?.id ? html`<span class="row g1 t-caption t-strong t-action nowrap">${icon("check", "ic-xs")}現在是它</span>` : icon("chev-r", "ic-sm chev")}
+            ${b.id === from?.id ? html`<span class="tag">現在是它</span>` : icon("chev-r", "ic-sm chev")}
           </button>`)}</div>
         </div>`)}`,
     });
@@ -138,17 +138,16 @@ export default function ModuleScreen({ params }) {
   /** 誰負責這個功能：大臉（跟著現在的狀況變表情）、名字、哪一家 AI、換人 */
   function drawWho(st) {
     const b = botOf(id), ai = getAi(b?.ai);
-    paint(faceHost, JSON.stringify([st, b]), () => FaceOf(id, { state: STATE[st][1], size: "xl" }));
+    paint(faceHost, JSON.stringify([st, b]), () => FaceOf(id, { state: STATE[st][2], size: "lg" }));
     paint(whoHost, JSON.stringify([b, ai]), () => html`
-      <span class="col grow"><span class="mo-label">負責的 bot</span><span class="mo-who-n"><span class="t-title">${b?.name || "還沒有人"}</span>${AiTag(ai)}</span></span>
-      <button class="btn btn-ghost" type="button" aria-label=${`換人：把「${m.name}」交給別的 bot`} @click=${openMove}>${icon("swap")}換人</button>`);
+      <span class="col grow"><span class="t-caption t-2">負責的 bot</span><span class="mo-who-n"><b class="t-title">${b?.name || "還沒有人"}</b>${AiTag(ai)}</span></span>
+      <button class="btn btn-soft" type="button" aria-label=${`換人：把「${m.name}」交給別的 bot`} @click=${openMove}>${icon("swap")}換人</button>`);
   }
 
   function drawHero(w) {
     const on = isOn();
     const st = stateOf(on, w);
-    for (const [, , pg] of Object.values(STATE)) for (const n of [heroEl, el.querySelector(".navbar")]) n.classList.toggle(`pg-${pg}`, pg === STATE[st][2]);
-    setText(stEl, STATE[st][0]);
+    paint(stHost, st, () => StateTag(STATE[st][0], STATE[st][1]));
     drawWho(st);
     swInput.checked = on;
     const n = w.queue.length + (w.running ? 1 : 0);
@@ -167,12 +166,12 @@ export default function ModuleScreen({ params }) {
     const on = isOn();
     const r = w.running;
     paint(nowHost, JSON.stringify([on, r && [r.task.id, r.step.id, r.task.title, r.step.text, r.step.start, r.step.end], idleText(on, w)]), () => (r
-      ? html`<button class="mo-now" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
-          <span class="col g1"><b class="t-heading clamp-3">${r.task.title}</b><span class="t-name">${r.step.text}</span></span>
-          <span class="mo-eta">約<b class="fat">${hm(r.step.end)}</b>好</span>
-          <span class="progress progress-lg is-live" data-run=${`${r.step.start},${r.step.end}`} style="--v:0"><i></i></span>
+      ? html`<button class="mo-now soft-box" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
+          <b class="t-title clamp-3">${r.task.title}</b><span class="t-name t-2">${r.step.text}</span>
+          <span class="progress is-live" data-run=${`${r.step.start},${r.step.end}`} style="--v:0"><i></i></span>
+          <span class="t-caption t-2">大約 ${hm(r.step.end)} 好</span>
         </button>`
-      : html`<div class="mo-idle"><b class="t-h1">${on ? "現在有空" : "關著，沒有在做事"}</b><span class="t-name">${idleText(on, w)}</span></div>`));
+      : html`<div class="mo-idle soft-box"><b class="t-title">${on ? "現在有空" : "關著，沒有在做事"}</b><span class="t-name t-2">${idleText(on, w)}</span></div>`));
   }
 
   function drawQueue(w, now) {
@@ -182,13 +181,12 @@ export default function ModuleScreen({ params }) {
       ? html`<div class="list">${w.queue.map((r) => {
           const q = queueState(r, now, isOn());
           return html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
-            <span class="station ${q.st}">${q.mark}</span>
-            <span class="col grow"><b class="t-name clamp-1">${r.task.title}</b><span class="t-micro t-2 clamp-1">${r.step.text}</span></span>
-            <b class="t-micro nowrap ${q.cls}">${q.text}</b>
+            <span class="col grow"><b class="t-name t-strong clamp-1">${r.task.title}</b><span class="t-caption t-2 clamp-1">${r.step.text}</span></span>
+            ${q.tag === null ? html`<span class="t-caption t-2 nowrap">${q.text}</span>` : StateTag(q.tag, q.text)}
           </button>`;
         })}</div>`
-      : html`<div class="mo-zero"><p class="t-title">沒有事在排隊</p><p class="t-name">交代的事需要「${m.name}」時，${chiefName()}會自動排進來。</p>
-          <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
+      : html`<div class="mo-zero"><p class="mo-none">現在沒有。交代的事需要「${m.name}」時，${chiefName()}會自動排進來。</p>
+          <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
   }
 
   function drawDone(w) {
@@ -196,10 +194,10 @@ export default function ModuleScreen({ params }) {
     doneCount.hidden = !w.done.length;
     paint(doneHost, JSON.stringify(w.done.map((r) => [r.task.id, r.step.id, r.task.title, r.step.out, r.step.end])), () => (w.done.length
       ? html`<div class="list">${w.done.map((r) => html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
-          <b class="fat mo-time">${r.step.end ? hm(r.step.end) : ""}</b>
-          <span class="col grow"><b class="t-name clamp-1">${r.task.title}</b><span class="t-micro t-2 clamp-1">${r.step.out || m.done}</span></span>
+          <b class="num mo-time">${r.step.end ? hm(r.step.end) : ""}</b>
+          <span class="col grow"><b class="t-name t-strong clamp-1">${r.task.title}</b><span class="t-caption t-2 clamp-1">${r.step.out || m.done}</span></span>
           ${icon("chev-r", "ic-sm chev")}
-        </button>`)}</div>${Stamp("完成", { size: "sm" })}`
+        </button>`)}</div>`
       : html`<p class="mo-none">今天還沒有做完的事，做完的會列在這裡。</p>`));
   }
 
@@ -208,14 +206,13 @@ export default function ModuleScreen({ params }) {
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.scope?.length])), () => (list.length
       ? html`<div class="list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
           <span class="col grow g1">
-            <span class="row g3"><span class="badge">${effectName(k)}</span><span class="t-micro">${k.on === false ? "關著，不會套用" : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span></span>
-            <span class="t-title clamp-2">${k.name}</span>
-            <span class="t-micro clamp-2">你說：「${k.raw}」</span>
+            <span class="t-caption t-2">${effectName(k)}・${k.on === false ? "關著，不會套用" : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span>
+            <b class="t-title clamp-2">${k.name}</b>
           </span>
           ${icon("chev-r", "ic-sm chev")}
         </button>`)}</div>`
-      : html`<div class="mo-zero"><p class="t-title">還沒有技能管到它</p><p class="t-name">交代時說「以後${m.name}都…」，${chiefName()}就會記住。</p>
-          <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give", { prefill: `以後${m.name}都` })}>去交代</button></div>`));
+      : html`<div class="mo-zero"><p class="mo-none">還沒有。交代時說「以後${m.name}都…」，${chiefName()}就會記住。</p>
+          <button class="btn btn-soft" type="button" @click=${() => nav.tab("give", { prefill: `以後${m.name}都` })}>去交代</button></div>`));
   }
 
   function drawGates() {
@@ -226,11 +223,11 @@ export default function ModuleScreen({ params }) {
       ${gates.length ? html`<ul class="list">${gates.map((g) => html`<li class="list-row mo-gate">
         ${icon(g.hard ? "lock" : "bell")}
         <span class="col grow g1">
-          <span class="t-title">${g.text}<span class="badge ${g.hard ? "badge-vip" : ""}">${g.hard ? "一定先問" : "預設先問"}</span></span>
-          <span class="t-name">${g.hard ? `不能反悔：${noUndoText(g)}。${g.when || "每次"}都會先問你，關不掉。` : "預設先問你；交代「以後都直接做」就不再問。"}</span>
+          <span class="mo-gate-h"><b class="t-title">${g.text}</b><span class="tag">${g.hard ? "一定先問" : "預設先問"}</span></span>
+          <span class="t-caption t-2">${g.hard ? `不能反悔：${noUndoText(g)}。${g.when || "每次"}都會先問你，關不掉。` : "預設先問你；交代「以後都直接做」就不再問。"}</span>
         </span>
       </li>`)}</ul>` : html`<p class="mo-none">「${m.name}」做的事都收得回來，不會另外停下來問你。做完會寫在動態裡。</p>`}
-      ${m.out ? html`<button class="mo-out" type="button" @click=${() => nav.push("cset")}><b class="fat">${span}</b><span>它會把東西送到外面，只在這段時間做；其他時間先排著。</span>${icon("chev-r")}</button>` : null}`);
+      ${m.out ? html`<button class="mo-out soft-box" type="button" @click=${() => nav.push("cset")}><b class="fat">${span}</b><span>它會把東西送到外面，只在這段時間做，其他時間先排著。</span>${icon("chev-r", "ic-sm chev")}</button>` : null}`);
   }
 
   function draw() {
@@ -245,52 +242,38 @@ export default function ModuleScreen({ params }) {
     patchLive(el);
   }
 
-  const letters = [...m.name].length;
+  const Part = (title, count, inside) => html`<section class="section part" aria-label=${title}>
+    <h2 class="t-h1">${title}${count ? html`<b class="cx-n num" hidden ref=${count}></b>` : null}</h2>${inside}</section>`;
   const el = Screen({
     title: m.name,
     back: true,
-    pg: STATE[stateOf(isOn(), workOf(id, clockNow()))][2],
+    pg: "cover",
     mast: "own",
     className: "mo",
     body: html`
-      <header class="mo-hero grain" ref=${(x) => { heroEl = x; }}>
-        <h1 class="mo-name fx-print" data-title style=${`--t:${letters <= 2 ? 136 : letters === 3 ? 104 : 80}px`}>${m.name}</h1>
-        <div class="mo-face fx-place" style=${`--i:2;--ft:${letters <= 2 ? 74 : 38}px`} ref=${(x) => { faceHost = x; }}></div>
-        <div class="mo-intro fx-rise" style="--i:2">
-          <span class="mo-state"><b class="t-over">${LANES[m.lane]}</b><b ref=${(x) => { stEl = x; }}></b></span>
-          <p class="mo-desc">${m.desc.split("、").map((x, i, all) => html`<span class="nowrap">${x}${i < all.length - 1 ? "、" : ""}</span>`)}</p>
-        </div>
-        <div class="mo-stats">
-          <div><b class="fat" ref=${(x) => { nums.queue = x; }}>0</b><span>站在<br>排隊</span></div>
-          <div><b class="fat" ref=${(x) => { nums.done = x; }}>0</b><span>站今天<br>做完</span></div>
-          <div><b class="fat">${m.minutes}</b><span>分鐘<br>一站</span></div>
-        </div>
-        <div class="mo-who" role="group" aria-label="誰負責這個功能" ref=${(x) => { whoHost = x; }}></div>
-        <div class="mo-switch">
-          <span class="col grow"><b class="t-name" ref=${(x) => { swLabel = x; }}></b><span class="t-caption" ref=${(x) => { swNote = x; }}></span></span>
-          <label class="switch"><input type="checkbox" aria-label=${`${m.name}開著`} ref=${(x) => { swInput = x; }} @change=${flipSwitch}><i></i></label>
+      <header class="mast pg-cover grain mo-top">
+        <p class="mo-state"><span ref=${(x) => { stHost = x; }}></span>${LANES[m.lane]}</p>
+        <h1 class="mast-t" data-title>${m.name}</h1>
+        <p class="mast-sub">${m.desc}</p>
+        <div class="mo-face fx-place" ref=${(x) => { faceHost = x; }}></div>
+        <div class="cx-nums">
+          <div><b class="fat" ref=${(x) => { nums.queue = x; }}>0</b><span>站在排隊</span></div>
+          <div><b class="fat" ref=${(x) => { nums.done = x; }}>0</b><span>站今天做完</span></div>
+          <div><b class="fat">${m.minutes}</b><span>分鐘做一站</span></div>
         </div>
       </header>
-      <section class="section pg-paper" aria-label="現在在做">
-        <b class="t-over">現在在做</b>
-        <div ref=${(x) => { nowHost = x; }}></div>
-      </section>
-      <section class="section" aria-label="排隊中">
-        <div class="cx-head"><h2 class="t-heading">排隊中<b class="cx-count" hidden ref=${(x) => { queueCount = x; }}></b></h2></div>
-        <div ref=${(x) => { queueHost = x; }}></div>
-      </section>
-      <section class="section pg-paper mo-done" aria-label="今天做完的">
-        <div class="cx-head"><h2 class="t-heading">今天做完的<b class="cx-count" hidden ref=${(x) => { doneCount = x; }}></b></h2></div>
-        <div ref=${(x) => { doneHost = x; }}></div>
-      </section>
-      <section class="section pg-lemon grain" aria-label="做之前會先問你的事">
-        <h2 class="t-h1">做之前會先問你的事</h2>
-        <div class="col g5" ref=${(x) => { gateHost = x; }}></div>
-      </section>
-      <section class="section pg-pink grain" aria-label="會影響它的技能">
-        <h2 class="t-h1">會影響它的技能</h2>
-        <div ref=${(x) => { skillHost = x; }}></div>
-      </section>`,
+      <section class="section" aria-label="誰負責、開著還是關著"><div class="list is-plain">
+        <div class="list-row mo-who" role="group" aria-label="誰負責這個功能" ref=${(x) => { whoHost = x; }}></div>
+        <div class="list-row mo-switch">
+          <span class="col grow"><b class="t-title" ref=${(x) => { swLabel = x; }}></b><span class="t-caption t-2" ref=${(x) => { swNote = x; }}></span></span>
+          <label class="switch"><input type="checkbox" aria-label=${`${m.name}開著`} ref=${(x) => { swInput = x; }} @change=${flipSwitch}><i></i></label>
+        </div>
+      </div></section>
+      ${Part("現在在做", null, html`<div ref=${(x) => { nowHost = x; }}></div>`)}
+      ${Part("排隊中", (x) => { queueCount = x; }, html`<div ref=${(x) => { queueHost = x; }}></div>`)}
+      ${Part("今天做完的", (x) => { doneCount = x; }, html`<div ref=${(x) => { doneHost = x; }}></div>`)}
+      ${Part("做之前會先問你的事", null, html`<div class="col g5" ref=${(x) => { gateHost = x; }}></div>`)}
+      ${Part("會影響它的技能", null, html`<div ref=${(x) => { skillHost = x; }}></div>`)}`,
   });
 
   draw();

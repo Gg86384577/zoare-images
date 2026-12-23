@@ -12,7 +12,7 @@ import { toast } from "../core/sheet.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
-import { hasCut, pageOf } from "../core/shot.js";
+import { pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";

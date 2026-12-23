@@ -12,8 +12,8 @@ import { fileURLToPath } from "node:url";
 const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // 圖片的檔名是程式算出來的（media/p/代號.jpg），從程式碼找不到，直接寫在這裡；字型的授權說明要跟著字型走
 export const PACKS = {
-  shop: { page: "index.html", media: ["data/catalog.json", "fonts/OFL.txt", "media/p", "media/cut", "media/logo-cat.png", "media/logo-cat-w.png"] },
-  desk: { page: "desk.html", media: ["data/catalog.json", "fonts/OFL.txt", "media/p", "media/cut", "media/bots", "media/logo-cat.png", "media/logo-cat-w.png"] },
+  shop: { page: "index.html", media: ["data/catalog.json", "fonts/OFL.txt", "media/p", "media/cut", "media/logo-cat.png"] },
+  desk: { page: "desk.html", media: ["data/catalog.json", "fonts/OFL.txt", "media/p", "media/cut", "media/bots", "media/logo-cat.png"] },
 };
 
 const read = (f) => fs.readFileSync(path.join(APP, f), "utf8");

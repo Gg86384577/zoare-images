@@ -1,5 +1,5 @@
 // 調度台 — 換角色：50 種造型、5 種材質、18 色（或自己調），可以隨機，也可以放自己的圖（例如請 ChatGPT 畫的）
-// 像一座衣櫃：上面一塊顏色站著現在這隻，下面一格一格挑，選到的那格是黑的。
+// 上面一塊淡色站著現在這隻，下面一格一格挑，選到的那格有黑框。
 // bot 和調度員都用這一個面板；選的時候上面那隻馬上跟著變，按「就用這個」才存。
 
 import { html, mount } from "../core/dom.js";
@@ -53,7 +53,7 @@ export function LookSheet({ name = "bot", value, follow = false, avoid = [], onP
   const eye = new IntersectionObserver((xs) => { for (const x of xs) { x.target.dataset.near = x.isIntersecting ? "1" : ""; if (x.isIntersecting) fill(x.target); } }, { rootMargin: "160px 0px" });
 
   const drawFace = (pop = true) => {
-    mount(face, Figure({ ...d, fig: figFor(d.color), id: "pick", state: ACTS[act], size: "xl" }));
+    mount(face, Figure({ ...d, fig: figFor(d.color), id: "pick", state: ACTS[act], size: "" }));
     now.replaceChildren(html`<b>${d.pic ? "自己的圖" : getLook(d.look).name}</b>`, d.pic ? "" : html`<span>${matName(d.mat)}・${d.color ? colorName2(d.color) : FOLLOW.name}</span>`);
     if (pop) retrigger(face.firstElementChild, "is-land");
   };
@@ -70,18 +70,18 @@ export function LookSheet({ name = "bot", value, follow = false, avoid = [], onP
 
   const Looks = () => {
     cells.clear(); eye.disconnect();
-    const el = html`<div class="lk-looks">${FIG_KINDS.map((k) => html`<section class="lk-kind"><h3 class="t-heading">${k.name}<span class="fat">${LOOKS.filter((l) => l.kind === k.id).length}</span></h3><div class="lk-grid">${LOOKS.filter((l) => l.kind === k.id).map((l) => {
+    const el = html`<div class="lk-looks">${FIG_KINDS.map((k) => html`<section class="lk-kind"><h3 class="t-heading">${k.name}<span class="num cx-n">${LOOKS.filter((l) => l.kind === k.id).length}</span></h3><div class="lk-grid">${LOOKS.filter((l) => l.kind === k.id).map((l) => {
       const b = html`<button class="lk-cell" type="button" data-look=${l.id} aria-label=${l.name} @click=${() => set({ look: l.id, pic: "" })}><span class="lk-hole"></span><span>${l.name}</span></button>`;
       cells.set(l.id, b);
       return b;
     })}</div></section>`)}
-      <button class="list-row lk-own" type="button" @click=${() => file.click()}>${icon("image")}<span class="col grow"><b class="t-title">放自己的圖</b><span class="t-caption">例如請 ChatGPT 畫的，正方形、去背最好看</span></span>${icon("chev-r", "ic-sm")}</button></div>`;
+      <button class="list-row lk-own" type="button" @click=${() => file.click()}>${icon("image")}<span class="col grow"><b class="t-name">放自己的圖</b><span class="t-caption t-2">例如請 ChatGPT 畫的，正方形、去背最好看</span></span>${icon("chev-r", "ic-sm")}</button></div>`;
     for (const b of cells.values()) eye.observe(b);
     mark();
     return el;
   };
   const Mats = () => html`<div class="lk-mats">${FIG_MATS.map((m) => html`<button class="lk-mat ${!d.pic && d.mat === m.id ? "is-on" : ""}" type="button" aria-pressed=${String(!d.pic && d.mat === m.id)} @click=${() => { set({ mat: m.id, pic: "" }); show("mat"); }}>
-    ${Figure({ look: d.look, mat: m.id, fig: figFor(d.color), id: m.id, size: "lg", cls: "is-still" })}<b class="t-name">${m.name}</b></button>`)}</div>`;
+    ${Figure({ look: d.look, mat: m.id, fig: figFor(d.color), id: m.id, size: "", cls: "is-still" })}<b class="t-name">${m.name}</b></button>`)}</div>`;
   const Colors = () => ColorPicker({
     label: "角色的顏色", mode: "dark", value: d.color,
     choices: [...(follow ? [{ ...FOLLOW, bg: half(figFor("")), ink: "#14142a" }] : []), ...BOT_COLORS.map((c) => ({ id: c.id, name: c.name, bg: half(c.fig), ink: "#14142a" }))],
@@ -105,15 +105,15 @@ export function LookSheet({ name = "bot", value, follow = false, avoid = [], onP
   s = openSheet({
     title: `「${name}」的角色`, className: "lk-sheet", onClose: () => eye.disconnect(),
     body: html`
-      <div class="lk-stage pg-pink grain">
+      <div class="lk-stage pg-cover">
         <button class="lk-face" type="button" aria-label="看它做事的樣子" ref=${(x) => { face = x; }} @click=${() => { act = (act + 1) % ACTS.length; drawFace(false); }}></button>
-        <p class="lk-now" aria-live="polite" ref=${(x) => { now = x; }}></p>
-        <button class="btn btn-ghost lk-dice" type="button" @click=${() => { set(randomLook(avoid)); show(tab); }}>${icon("dice")}隨機</button>
+        <div class="lk-side"><p class="lk-now" aria-live="polite" ref=${(x) => { now = x; }}></p>
+          <button class="btn btn-soft lk-dice" type="button" @click=${() => { set(randomLook(avoid)); show(tab); }}>${icon("dice")}隨機</button></div>
       </div>
       <div class="seg" role="group" aria-label="要換什麼" style=${`--n:${TABS.length}`} ref=${(x) => { seg = x; }}><i class="seg-thumb"></i>${TABS.map((t) => html`<button type="button" data-id=${t.id} @click=${() => show(t.id)}>${t.name}</button>`)}</div>
       <div class="lk-panel" ref=${(x) => { panel = x; }}></div>
       <input type="file" accept="image/*" hidden ref=${(x) => { file = x; }} @change=${take}>`,
-    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>取消</button><button class="btn btn-primary" type="button" @click=${() => { s.close(); onPick({ ...d }); }}>就用這個</button>`,
+    foot: html`<button class="btn btn-soft" type="button" @click=${() => s.close()}>取消</button><button class="btn btn-primary" type="button" @click=${() => { s.close(); onPick({ ...d }); }}>就用這個</button>`,
   });
   show("look"); drawFace(false);
   return s;

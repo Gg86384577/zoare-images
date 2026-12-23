@@ -25,11 +25,8 @@ const device = () => document.getElementById("device");
 const stackEl = () => device().querySelector(":scope > .stack");
 const tabbarEl = () => device().querySelector(":scope > .tabbar");
 
-export const LOGO_DARK = "media/logo-cat.png";
-export const LOGO_WHITE = "media/logo-cat-w.png";
-const cssVar = (name) => { try { return getComputedStyle(device()).getPropertyValue(name).trim(); } catch { return ""; } };
-/** 字標：壓在深色的封面色上用白的，其他都用黑的 */
-export const logoSrc = (pg = "") => (pg && cssVar(`--${pg}-ink`).toLowerCase() === "#ffffff" ? LOGO_WHITE : LOGO_DARK);
+/** 字標：每一頁的底不是白的就是淡色（選哪個顏色都一樣），所以只用黑字這一張 */
+export const LOGO = "media/logo-cat.png";
 
 /* ------------------------------------------------------------------ 畫面 */
 
@@ -38,7 +35,7 @@ function mastSize(title, room) {
   const w = [...title].reduce((n, c) => n + (/[\u2e80-\uffef]/.test(c) ? 1 : 0.55), 0) * 0.965, one = room / w;
   return Math.round(one >= 28 ? Math.min(34, one) : Math.max(24, Math.min(30, (room / w) * 1.86)));
 }
-/** 每個分頁的大標底色：首頁＝封面色、逛逛＝檸檬黃、商城＝粉紅、購物車＝天空藍、我的＝第五頁；調度台都是封面色（切割墊） */
+/** 每個分頁的大標底色：首頁＝封面色、逛逛＝檸檬黃、商城＝粉紅、購物車＝天空藍、我的＝第五頁；調度台都是封面色 */
 const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: "alt" };
 
 /**
@@ -46,17 +43,16 @@ const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: 
  *  - title：這一頁的名字。會變成最上面一整塊顏色上的明體大字；捲下去之後，小的那個出現在上面的描圖紙裡
  *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper（不寫就照分頁）
  *  - mast: false：不要大標；"own"：內容裡自己有大標（商品頁、店面）；給一個節點＝大標下面再放東西（跟大標同一塊顏色）
- *  - desk：整個畫面是一塊切割墊（調度台的桌面），紙放在上面
  *  - root: 分頁的第一層（看得到分頁列）
  *  - back: 左上角放「← 上一頁的名字」；brand: 左上角放 ZOARÉ 字標（圖檔）
  *  - right: 右上角的節點（通常是 .icon-btn）
  *  - cta: 貼底的購買單裡的內容（這個畫面唯一的主要按鈕放這裡）
  */
-export function Screen({ title = "", sub = null, pg, mast = true, back = false, onBack, brand = false, left = null, right = null, body = null, cta = null, root = false, navbar = true, desk = false, className = "" } = {}) {
+export function Screen({ title = "", sub = null, pg, mast = true, back = false, onBack, brand = false, left = null, right = null, body = null, cta = null, root = false, navbar = true, className = "" } = {}) {
   const page = pg || (active?.def.id === "shop" && TAB_PG[active.tabId]) || "cover";
   const big = navbar && !!title && mast !== false && mast !== "own";
   const room = Math.min(device()?.clientWidth || 390, 480) - 40;
-  const head = big ? html`<header class=${desk ? "mast" : `mast pg-${page} grain`}><h1 class="mast-t" style=${`--mast:${mastSize(title, room)}px`}>${title}</h1>${sub ? html`<div class="mast-sub">${sub}</div>` : null}${mast instanceof Node ? mast : null}</header>` : null;
+  const head = big ? html`<header class=${`mast pg-${page} grain`}><h1 class="mast-t" style=${`--mast:${mastSize(title, room)}px`}>${title}</h1>${sub ? html`<div class="mast-sub">${sub}</div>` : null}${mast instanceof Node ? mast : null}</header>` : null;
   const scroll = html`<div class="screen-scroll">${head}${body}</div>`;
   near(scroll);
   let bar = null, sync = null;
@@ -66,10 +62,10 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
     const leftNode = back
       ? html`<button class="nav-back" type="button" aria-label=${from === "返回" ? "返回" : `返回${from}`} @click=${() => (onBack ? onBack() : nav.pop())}>${icon("arrow-l")}<span>${from}</span></button>`
       : brand
-        ? html`<span class="nav-brand"><img class="logo" src=${logoSrc(page)} alt="ZOARÉ"></span>`
+        ? html`<span class="nav-brand"><img class="logo" src=${LOGO} alt="ZOARÉ"></span>`
         : left;
     const name = big || mast === "own" ? html`<div class="nav-title" aria-hidden="true">${title}</div>` : title ? html`<h1 class="nav-title">${title}</h1>` : html`<div class="nav-title"></div>`;
-    bar = html`<header class=${`navbar ${big || pg || desk ? `pg-${page}` : ""}`}>
+    bar = html`<header class=${`navbar ${big || pg ? `pg-${page}` : ""}`}>
       <div class="nav-left">${leftNode}</div>
       ${name}
       <div class="nav-right">${right}</div>
@@ -84,7 +80,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
     scroll.addEventListener("scroll", sync, { passive: true });
   }
   const foot = cta ? html`<footer class="cta-bar vellum">${cta}</footer>` : null;
-  const el = html`<section class="screen ${root ? "is-root" : ""} ${navbar ? "has-navbar" : "no-navbar"} ${big || mast === "own" ? "has-mast" : ""} ${desk ? `is-desk pg-${page}` : ""} ${cta ? "has-cta" : ""} ${className}">
+  const el = html`<section class="screen ${root ? "is-root" : ""} ${navbar ? "has-navbar" : "no-navbar"} ${big || mast === "own" ? "has-mast" : ""} ${cta ? "has-cta" : ""} ${className}">
     ${scroll}
     ${bar}
     ${foot}

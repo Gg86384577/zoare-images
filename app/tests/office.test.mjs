@@ -33,6 +33,28 @@ test("伺服器回的話：有照做、沒照做、有沒有通知到客人", ()
   for (const no of ["找不到訂單 ZO2612231234", "指令沒有執行", "目前沒有可以提醒的購物車", "🚚 批次出貨完成：0 筆，2 筆沒處理\n", "", undefined]) assert.equal(O.readReply(no).ok, false, String(no));
 });
 
+test("一張單的路：每一種單各走哪幾站、現在在第幾站", async () => {
+  await fresh();
+  const road = (stage, f) => { const o = first(stage, f); assert.ok(o, `示範裡沒有「${stage}」的單`); return O.roadOf(o, stage); };
+  const pool = ["付款", "湊單", "到貨", "寄出"], dg = ["付款", "買到", "到貨", "運費", "寄出"], notDg = (o) => o.plat !== "daigou" && !O.isFee(o);
+  assert.deepEqual(road("check", notDg), { steps: pool, at: 0 }, "錢還沒對到，停在第一站");
+  assert.deepEqual(road("pool"), { steps: pool, at: 1 });
+  assert.deepEqual(road("coming", notDg), { steps: pool, at: 2 });
+  assert.deepEqual(road("hold"), { steps: pool, at: 2 }, "只到一部分，還在到貨這一站");
+  assert.deepEqual(road("ship", notDg), { steps: pool, at: 3 });
+  assert.deepEqual(road("done", (o) => notDg(o) && !o.memOnly && !(o.mst || []).every(O.isDirect)), { steps: pool, at: 4 }, "走完了，每一站都畫滿");
+  assert.deepEqual(road("direct"), { steps: ["付款", "調貨", "寄出"], at: 1 }, "女裝、大拍賣不用湊單");
+  assert.deepEqual(road("buy"), { steps: dg, at: 1 });
+  assert.deepEqual(road("fee"), { steps: dg, at: 3 });
+  assert.deepEqual(road("pack"), { steps: ["付款", "資源包", "包裹到", "運費", "寄出"], at: 1 }, "客人自己買的代購");
+  // 每一種狀態都要在路上的某一站，不會超出去；沒有東西要寄的、不會再往下走的就不畫
+  for (const { o, stage } of O.rowsOf(D())) {
+    const r = O.roadOf(o, stage), none = o.memOnly || O.isFee(o) || ["refund", "off", "match", "mem"].includes(stage);
+    assert.equal(!r, !!none, `${stage} ${o.plat}`);
+    if (r) assert.ok(r.at >= 0 && r.at <= r.steps.length && (r.at === r.steps.length) === (stage === "done"), `${stage} 第 ${r.at} 站，一共 ${r.steps.length} 站`);
+  }
+});
+
 test("狀況那一句：幾成、哪一天、寄件代碼", () => {
   assert.equal(O.pctOf({ s: "湊單中 62%・還差 38%・排第 1 位（先付款先寄）" }), 62);
   assert.equal(O.pctOf({ s: "已湊滿，準備向日本叫貨" }), 100);

@@ -8,9 +8,9 @@ import { nav } from "../core/app.js";
 import { LIVE } from "../config.js";
 import { desk, clockNow, getTask, plan } from "../data/console.js";
 import { getModule, taskView, taskState, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
-import { TASK_STATE, LEVEL, STEP_CLS } from "./treeview.js";
+import { TASK_STATE, LEVEL, StateTag } from "./treeview.js";
 
-export { TASK_STATE, LEVEL, STEP_CLS, EFFECTS, QUADRANTS, LANES };
+export { TASK_STATE, LEVEL, StateTag, EFFECTS, QUADRANTS, LANES };
 
 /** 一件事 → 畫面用的資料（狀態、走到第幾站、預計幾點好、現在在做什麼） */
 export function viewOf(taskOrId, now = clockNow()) {
@@ -25,17 +25,21 @@ export function viewsOf({ state, kind } = {}, now = clockNow()) {
     .filter((v) => (!state || v.state === state) && (!kind || v.kind === kind));
 }
 
-/** 狀態的小徽章：進行中／等你／卡住了／完成／排隊中／暫停中 */
+/** 可以照著說的一句：點了就帶到「交代」。tag、note 是上面那行小字（示範什麼） */
+export const SayRow = (text, onTap, { tag = "", note = "" } = {}) => html`<button class="cx-say" type="button" @click=${onTap}>
+  <span class="col grow g1">${tag ? html`<span class="cx-say-k"><b class="tag">${tag}</b>${note}</span>` : null}<b class="t-title">${text}</b></span>
+  <span class="cx-go">${tag ? null : "去說"}${icon(tag ? "arrow-ur" : "arrow-r", "ic-sm")}</span>
+</button>`;
+
+/** 狀態的小標：進行中／等你／卡住了／完成／排隊中／暫停中 */
 export function StateChip(state) {
   const st = TASK_STATE[state] || TASK_STATE.queued;
-  const dot = { "is-run": "dot-run is-live", "is-need": "dot-need", "is-stuck": "dot-warn", "is-done": "dot-ok", "is-wait": "dot-wait" }[st.cls] || "dot-wait";
-  return html`<span class="row g2 t-caption t-strong nowrap"><i class="dot ${dot}"></i>${st.label}</span>`;
+  return StateTag(st.cls, st.label);
 }
 
-/** 輕重緩急的徽章：急・重要／重要／急／不急 */
+/** 輕重緩急的小標：急・重要／重要／急／不急 */
 export function LevelBadge(level) {
-  const lv = LEVEL[level] || LEVEL.P4;
-  return html`<span class="badge ${lv.badge}">${lv.label}</span>`;
+  return StateTag(level === "P1" ? "is-stuck" : "", (LEVEL[level] || LEVEL.P4).label);
 }
 
 /** 正式版才出現：bot 還沒接上，這裡的事是模擬的，不要讓他以為真的在做（預覽版整個都是示範，不用另外講） */

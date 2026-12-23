@@ -17,7 +17,7 @@
 /* 黏在最上面的時候：換成玻璃，現在這一個變成一塊圓角 */
 .line-switch.is-stuck { background: var(--vellum); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 .5px 0 rgba(20, 17, 15, .12), 0 16px 22px -20px rgba(20, 17, 15, .35); }
 .line-switch.is-stuck::before { background: var(--vellum); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
-.line-switch.is-stuck button { height: 40px; margin: 1px 0 5px; border-radius: 14px; }
+.line-switch.is-stuck button { height: 44px; margin-bottom: 2px; border-radius: 14px; }
 .line-switch.is-stuck button::before, .line-switch.is-stuck button::after { opacity: 0; }
 
 /* 商品卡：徽章那一行 */
@@ -78,7 +78,7 @@
 .section.hm-part { padding-top: 36px; padding-bottom: 0; gap: 18px; }
 
 /* 最上面那一塊：左邊字、右邊商品，互不壓到 */
-.hm-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 47%; align-items: center; min-height: 328px; padding: 24px 0 26px var(--s6); border-radius: 0 0 28px 28px; background: var(--page); color: var(--text-1); overflow: hidden; }
+.hm-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 47%; align-items: center; min-height: 328px; padding: 24px 0 26px var(--s6); border-radius: 0 0 28px 28px; background: var(--page); color: var(--text-1); overflow: hidden; overflow: clip; }
 .hm-cover-b { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
 .hm-cover-b > .btn { min-width: 132px; margin-top: 2px; }
 .hm-cover-item { position: relative; align-self: stretch; min-height: 250px; margin: 0 8px 0 -4px; }
@@ -240,7 +240,7 @@ button.pd-vip:active { transform: scale(.97); }
 .pd-act { display: flex; gap: 10px; }
 .pd-act .stepper { height: 52px; }
 .pd-act .stepper button { width: 44px; height: 52px; }
-.pd-act .stepper output { min-width: 40px; font-size: 22px; }
+.pd-act .stepper output { min-width: 40px; font-size: 24px; }
 .pd-act > span:empty { display: none; }
 
 /* ================================================================== 代購商品頁 */

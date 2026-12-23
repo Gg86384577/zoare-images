@@ -1,165 +1,193 @@
 /* ZOARÉ 調度台 — 後台（.of-）。畫面在 js/console/office*.js
-   桌面還是那塊切割墊：一張訂單一張報表紙，最上面那條的顏色＝輪到你做；白的＝在等別人。
-   目錄：共用的紙和小零件｜首頁｜訂單列表｜一張訂單、一家廠商｜叫貨、寄貨｜客人｜營業額的長條圖｜面板 */
+   每一頁最上面一塊淡色放現在最要緊的，下面全白：一張單、一組湊單、一位客人都是一列，用細線分開。
+   顏色只用在小地方：淡黃＝輪到你、淡紅＝要退錢、淡灰＝在等別人。
+   目錄：共用的小零件｜首頁｜訂單的一列｜一張訂單、一組湊單｜叫貨、寄貨｜客人｜營業額的長條圖｜面板 */
 
 /* ---------- 共用 ---------- */
-.of-state { display: inline-flex; align-items: center; gap: 7px; padding-left: var(--s6); font-size: var(--fs-micro); font-weight: 700; white-space: nowrap; }
-.of-screen .nav-right .badge { margin-right: 2px; }
+.of-state { display: inline-flex; align-items: center; gap: 8px; padding-left: var(--s6); font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.nav-right .of-demo { margin-right: 2px; }
 .of-fresh.is-busy .ic { animation: of-turn 900ms linear infinite; }
 @keyframes of-turn { to { transform: rotate(360deg); } }
-.form.of-p, .form.of-strip, .form.of-top, .form.of-pool { background: none; }      /* 紙的顏色畫在 .form-p 上，走紙孔才會透出桌面 */
-.of-in { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 28px 20px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; }
-.of-part { padding: 22px 10px 0; scroll-margin-top: calc(var(--navbar-h) + var(--safe-t)); }
-.of-part > h2 { display: flex; align-items: baseline; gap: 9px; padding: 0 4px 12px; }
-.of-part > h2 .fat { font-size: 30px; }
-.of-stack { display: flex; flex-direction: column; gap: 14px; }
-.of-pics { display: flex; gap: 4px; }
-.of-pics > b { width: 44px; height: 44px; display: grid; place-items: center; font-size: var(--fs-caption); }
+.of-warn { padding: 20px var(--s6) 0; }      /* 有資料沒讀到：寫在最上面那塊淡色的下面 */
+.of-blank > .btn { align-self: flex-start; }
+.of-blank > .btn-block { align-self: stretch; }
+.section.part.of-blank { gap: 18px; padding-top: 28px; }
+.of-wait { display: flex; flex-direction: column; gap: 14px; padding: 28px var(--s6) 0; }
+.of-wait i { height: 76px; border-radius: 18px; }
+.mast > .of-wait { padding: 0; }
+.of-wait i.is-t { width: 46%; height: 34px; }
+.of-wait i.is-l { width: 78%; height: 18px; border-radius: 9px; }
+.of-steps { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); font-size: var(--fs-body); font-weight: 500; }
+.of-steps li { display: flex; align-items: center; gap: 12px; min-height: 58px; border-bottom: 1px solid var(--hairline); }
+/* 一排小圖 */
+.of-pics { display: flex; gap: 6px; }
+.of-pics > b { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); font-size: var(--fs-caption); font-weight: 700; }
 .of-nopic { display: grid; place-items: center; background: var(--grey); }
-.of-blank .of-in { align-items: flex-start; gap: 14px; padding: 24px 30px 28px; }
-.of-blank .field, .of-blank ol { width: 100%; }
-.of-home .of-blank, .of-home .of-wait { margin: calc(var(--navbar-h) + var(--safe-t) + 14px) 10px 20px; }
-.of-screen .screen-scroll > div > .of-blank { margin: 22px 10px 0; }
-.of-warn { padding: 10px 10px 0; }      /* 有資料沒讀到：每一頁最上面都寫。自己有大標的頁，上面那條玻璃列蓋著，要往下讓 */
-.of-home .of-warn, .of-order .of-warn { padding-top: calc(var(--navbar-h) + var(--safe-t) + 10px); }
-.of-order .screen-scroll > div > .of-blank { margin-top: calc(var(--navbar-h) + var(--safe-t) + 24px); }      /* 訂單、湊單組這兩頁沒有大標：找不到、打不開、還在拿的時候也要讓開上面那條 */
-.of-order .screen-scroll > div > .of-wait { padding-top: calc(var(--navbar-h) + var(--safe-t) + 24px); }
-.of-warn:not([hidden]) + div > .of-one { padding-top: 34px; }
-.of-screen .of-warn:not([hidden]) + div > .of-blank { margin-top: 14px; }
-.of-warn:not([hidden]) + div > .ov-hero { padding-top: 6px; }
-.of-warn:not([hidden]) + div > .of-chips { margin-top: 10px; }
-.of-wait { display: flex; flex-direction: column; gap: 14px; padding: 22px 10px 0; }
-.of-wait i { height: 132px; }
-.of-steps { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-body); }
-.of-steps li { display: flex; align-items: flex-start; gap: 9px; }
-.of-steps .no { margin-top: 2px; }
-.of-kv > div { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
-.of-kv > div:last-child { border-bottom: 0; }
-.of-kv dt { flex: none; width: 76px; font-size: var(--fs-caption); }
-.of-kv dd { flex: 1; min-width: 0; font-size: var(--fs-name); font-weight: 700; overflow-wrap: anywhere; }
-.of-kv.is-wide dt { width: 104px; }
-.of-cta { display: flex; gap: 10px; width: 100%; }
-
-/* 總覽上的那一條 */
-.ov-office { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; margin-top: 20px; padding: 12px var(--s6); text-align: left; }
-.ov-office .col { gap: 3px; }
+.of-nopic .ic { width: 22px; height: 22px; color: var(--text-2); }
+.of-list { position: relative; display: flex; flex-direction: column; }
+.of-foot { padding: 20px var(--s6) 0; }
+/* 有打開的一張面板裡，兩欄的小表用 .cc-kv（css/console-give.css） */
+.cc-kv.is-wide > div { grid-template-columns: 96px minmax(0, 1fr); }
 
 /* ---------- 首頁 ---------- */
-.of-hero { display: flex; flex-direction: column; }
-.of-hero-t { padding: 6px 4px 14px; font-size: var(--fs-body); font-weight: 500; line-height: 1.5; }
-.of-calm { position: absolute; right: 26px; top: calc(var(--navbar-h) + var(--safe-t) + 34px); }
-.of-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 10px 10px 20px; }
-.of-tile { position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-height: 88px; padding: 11px 8px 9px; font-size: var(--fs-name); font-weight: 700; line-height: 1.2; text-align: left; }
-.of-tile .fat { font-size: 33px; }
-.of-tile .ic { position: absolute; right: 7px; bottom: 8px; width: 19px; height: 19px; }
-.of-tile:active, .of-band:active { transform: translateY(2px); }
-.of-bands { display: flex; flex-direction: column; border-bottom: 1px solid var(--hairline); }
-.of-band { display: grid; grid-template-columns: 58px minmax(0, 1fr) 24px; align-items: center; gap: 12px; width: 100%; min-height: 88px; padding: 12px var(--s6); border-top: 1px solid var(--hairline); text-align: left; }
-.of-band > .fat { font-size: 60px; text-align: center; }
-.of-band > .fat.is-2 { font-size: 46px; }
-.of-band .col { gap: 3px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; }
-.of-band > .ic { transition: transform var(--t-base) var(--ease-out); }
-.of-band:active > .ic { transform: translateX(4px); }
-.of-wait-row { gap: 12px; min-height: 66px; }
-.of-wait-row > .fat { flex: none; width: 42px; font-size: 36px; text-align: center; }
-.of-in > .list > .list-row:last-child, .of-in > .list > li:last-child > .list-row { border-bottom: 0; }
-.of-peek { width: 100%; margin-top: 26px; text-align: left; }
-.of-peek-p { font-size: var(--fs-caption); font-weight: 500; }
-.of-rows { padding-bottom: 24px; }
-.of-rows .list-row { min-height: 66px; }
+.mast.of-hero > .ov-say, .mast.of-hero > .mast-t { padding-right: 0; }
+.mast.of-hero > .of-hero-t { margin-top: 4px; font-size: var(--fs-name); font-weight: 500; line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
+.of-hero-t b { color: var(--text-1); font-weight: 700; white-space: nowrap; }
+.mast.of-hero > .btn { margin-top: 18px; }
+.mast.of-hero > .stamp { position: absolute; right: 22px; top: calc(var(--navbar-h) + var(--safe-t) + 14px); margin: 0; }
+.section.of-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-top: 24px; padding-bottom: 0; }
+.of-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 96px; padding: 12px 4px 11px; border-radius: 18px; background: var(--grey); color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.of-tile:active { transform: scale(.96); }
+.of-tile .ic { width: 24px; height: 24px; margin-bottom: 4px; }
+.of-tile b { font-size: var(--fs-name); font-weight: 700; line-height: 1.3; }
+.of-tile .num { font-size: var(--fs-micro); font-weight: 500; line-height: 1.3; color: var(--text-2); }
+/* 一種事一列：左邊一格寫幾件 */
+.of-todo { gap: 14px; min-height: 74px; }
+.of-num { flex: none; min-width: 44px; height: 44px; display: grid; place-items: center; padding: 0 8px; border-radius: 14px; background: var(--grey); font-size: 21px; line-height: 1; }
+.of-num.is-need { background: var(--lemon-pg); }
+.of-num.is-stuck { background: var(--alt-pg); }
+.of-todo .col { gap: 2px; }
+.of-peek { display: flex; flex-direction: column; gap: 14px; width: 100%; text-align: left; color: var(--text-1); }
+.of-peek:active { opacity: .75; }
+.of-peek .chev { width: 18px; height: 18px; color: var(--text-2); }
+.of-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.of-facts b { display: block; font-size: var(--fs-name); font-weight: 700; color: var(--text-1); white-space: nowrap; }
+.of-rows .list-row { min-height: 68px; }
+.of-rows .list-row > .ic:first-child { color: var(--text-2); }
 
-/* ---------- 訂單列表 ---------- */
+/* ---------- 訂單的一列：名字、小標、金額；下面一行小字、商品 ---------- */
 .of-find { display: flex; flex-direction: column; gap: 10px; }
-.of-screen .mast { padding-bottom: 12px; }
-.section.of-chips { padding: 5px var(--s6); }
-.of-dot { background: var(--page); box-shadow: inset 0 0 0 1px var(--ink); }      /* 跟那一種訂單的紙同一個顏色 */
-.of-note { min-height: 20px; padding: 6px var(--s6) 12px; }
-.of-list { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 0 10px; }
-.of-foot { padding: 16px 10px 0; }
-.of-o { position: relative; }
-.of-o-main { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
-.of-o-main:active { transform: translateY(2px); }
-.of-o-main > span { display: block; }
-.of-strip.form { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 0 28px; font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
-.of-strip b { font-weight: 700; }
-.of-o .of-in { gap: 6px; padding: 14px 28px 18px; }
-.of-o-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-width: 0; padding-bottom: 2px; }
-.of-o-top .t-heading { min-width: 0; line-height: 1.1; }
-.of-o-top .pr { flex: none; }
-.of-o .of-pics { padding-top: 6px; }
-.of-o-act { position: absolute; right: 28px; bottom: 18px; color: var(--text-1); }      /* 疊在白紙上、但不在白紙裡面：要自己帶 pg-paper，深色主題的字才不會變白 */
-.of-o.is-quick .t-caption:last-child { display: flex; align-items: center; min-height: 50px; padding: 6px 96px 0 0; }      /* 沒有商品圖的：字旁邊留位置給「收到了」 */
+.of-find .search { background: var(--paper); }
+.of-find .search[hidden] { display: none; }
+.section.of-chips { padding: 12px var(--s6) 6px; }
+.of-note { min-height: 20px; padding: 4px var(--s6) 12px; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.of-orders { padding: 0 var(--s6); }
+.of-o { position: relative; border-top: 1px solid var(--hairline); }
+.of-orders > li:last-child > .of-o { border-bottom: 1px solid var(--hairline); }
+.of-o-main { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 17px 0; text-align: left; color: var(--text-1); }
+.of-o-main:active { opacity: .6; }
+.of-o-top { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 26px; }
+.of-o-top > b { flex: 0 1 auto; min-width: 0; }
+.of-o-top > .pr, .of-o-top > .of-sum { flex: none; margin-left: auto; }
+.of-o-sub { font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.of-o .of-pics { padding-top: 8px; }
+.of-o-act { position: absolute; right: 0; bottom: 17px; }
+.of-o.is-quick.is-bare .of-o-sub { display: flex; align-items: center; min-height: 44px; padding-right: 100px; }      /* 沒有商品圖的：字旁邊留位置給按鈕 */
+.pr.is-even > b { font-size: var(--pr, var(--fs-price)); }      /* 一列一列排的時候，每個金額一樣大 */
 
-/* ---------- 一張訂單、一家廠商 ---------- */
-.of-one { display: flex; flex-direction: column; gap: 14px; padding: calc(var(--navbar-h) + var(--safe-t) + 24px) 10px 0; }
-.of-top .of-in { gap: 10px; padding: 24px 28px 22px; }
-.of-top .t-over { font-size: var(--fs-name); }
-.of-top .pr { padding: 8px 0 6px; }
-.of-top > .stamp { position: absolute; right: 26px; bottom: 26px; background: var(--paper); }
-.of-big { font-size: 128px; line-height: .8; padding: 6px 0 4px; }
-.of-big small, .of-pct small { font-size: .42em; }
-.of-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; margin-top: 12px; border-bottom: 1px solid var(--hairline); }
-.of-in > .of-h:first-child { margin-top: 0; }
-.of-h + * { margin-top: -10px; }
-.of-lines .list-row { padding: 9px 0; }
-.of-q { font-size: 32px; }
-.of-step { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 9px 0; border-bottom: 1px solid var(--hairline); text-align: left; }
-.of-step:last-child { border-bottom: 0; }
-.of-step .col { gap: 3px; }
-.of-step .progress { height: 9px; margin-top: 2px; }
-.of-step.is-done { color: var(--text-2); }
-.of-step-go { flex: none; font-size: var(--fs-name); font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
-.of-memo { position: relative; display: flex; flex-direction: column; gap: 4px; width: calc(100% - 12px); margin: 2px 6px 0; padding: 14px 48px 16px 18px; text-align: left; transform: rotate(-.7deg); box-shadow: 0 4px 8px rgba(20, 17, 15, .3); font-size: var(--fs-caption); white-space: pre-line; }
-.of-memo > .ic { position: absolute; right: 14px; top: 13px; }
-.of-more { display: flex; flex-direction: column; margin: 4px 0 0; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); }
-.of-more .list-row { padding: 10px 6px; }
+/* ---------- 一張訂單、一組湊單 ---------- */
+.of-top-k { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.mast.of-top > .of-top-k { margin: 0; }
+.of-top-k .cx-tag { --tag-bg: var(--paper); }
+.of-top > .mast-t { font-size: 25px; line-height: 1.35; }
+.of-top > .of-top-k + .mast-t { margin-top: 10px; }
+.mast.of-top > .pr { margin-top: 14px; }
+.mast.of-top > .of-top-t { margin-top: 16px; font-size: var(--fs-name); font-weight: 600; line-height: 1.55; text-wrap: pretty; }
+.mast.of-top > .stamp { position: absolute; right: 22px; bottom: 74px; margin: 0; }
+/* 這張單的路：付款 → 湊單 → 到貨 → 寄出 */
+.of-road { display: flex; gap: 6px; }
+.mast.of-top > .of-road { margin-top: 20px; }
+.of-road li { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-micro); font-weight: 500; line-height: 1.3; color: var(--text-2); }
+.of-road .progress { height: 6px; border-radius: 3px; }
+.of-road .is-done { color: var(--text-1); }
+.of-road .is-now { font-weight: 700; color: var(--text-1); }
+.of-h-more { color: var(--text-1); }
+.of-diff { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.of-lines .list-row { gap: 14px; padding: 13px 0; }
+.of-lines .col { gap: 3px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; color: var(--text-2); }
+.of-lines .col .t-name, .of-lines .col b { color: var(--text-1); }
+.of-step { gap: 14px; min-height: 68px; }
+.of-step .col { gap: 3px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.of-step .t-name { color: var(--text-1); }
+.of-step .progress { height: 6px; margin-top: 7px; border-radius: 3px; }
+.of-step > .ic { width: 20px; height: 20px; color: var(--text-2); }
+.of-memo { display: flex; align-items: flex-start; gap: 14px; width: 100%; text-align: left; color: var(--text-1); }
+.of-memo:active { opacity: .75; }
+.of-memo .col { gap: 3px; }
+.of-memo .t-body { white-space: pre-line; overflow-wrap: anywhere; }
+.of-memo > .ic { width: 20px; height: 20px; color: var(--text-2); }
+.of-cta { display: flex; gap: 10px; width: 100%; }
+.of-cta .btn-soft:not(.btn-block) { flex: 0 1 auto; }
+/* 湊到幾成 */
+.of-meter { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.mast.of-top > .of-meter { margin-top: 14px; }
+.of-meter > .fat { font-size: 50px; line-height: .9; letter-spacing: -.02em; }
+.of-meter small, .of-pct small { margin-left: 2px; font-size: .5em; }
+.of-meter .of-facts { flex-wrap: nowrap; gap: 18px; }
+.mast.of-top > .progress { margin-top: 16px; }
+.of-from { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.55; }
+.of-from > li { display: flex; align-items: flex-start; gap: 8px; }
+.of-from .ic { flex: none; width: 17px; height: 17px; margin-top: 2px; }
+.of-q { font-size: 23px; line-height: 1; }
+.of-q small { margin-left: 2px; font-family: var(--hei); font-size: var(--fs-caption); font-weight: 600; }
+.of-all-n { font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
 
 /* ---------- 叫貨、寄貨 ---------- */
-.of-pool { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
-.of-pool:active { transform: translateY(2px); }
-.of-sg { align-items: flex-start; gap: 8px; min-width: 0; }
-.of-tip, .of-from span, .of-top h1 { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }      /* 在標點、空格的地方換行，不要把一個詞拆開 */
-.of-from { display: flex; align-items: flex-start; gap: 8px; }
-.of-from .ic { width: 19px; height: 19px; flex: none; }
-.of-pool-t { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.of-pct { flex: none; font-size: 54px; }
-.of-batch { align-items: center; padding: 12px 0; }
-.of-batch .btn { flex: none; padding: 0 14px; }
-.of-ship { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; text-align: left; }
-.of-ship .chev { width: 18px; height: 18px; }
-.of-bulk { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding: 14px 16px 16px; }
-.of-bulk .btn { flex: 1; padding: 0 10px; }
+.of-pools { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.of-pools > li { border-bottom: 1px solid var(--hairline); }
+.of-pools.is-full { gap: 10px; border-top: 0; }
+.of-pools.is-full > li { border-bottom: 0; }
+.of-pool { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 0 14px; width: 100%; padding: 16px 0; text-align: left; color: var(--text-1); }
+.of-pool:active { opacity: .65; }
+.of-pool.soft-box { padding: 18px; }
+.of-pool .thumb { width: 56px; height: 56px; }
+.of-pool.soft-box .thumb { background: var(--paper); }
+.of-pool .col { gap: 3px; }
+.of-pct { font-size: 29px; line-height: 1; letter-spacing: -.01em; }
+.of-pool > .progress { grid-column: 2 / -1; height: 6px; margin-top: 10px; border-radius: 3px; }
+.of-pool.soft-box > .progress { grid-column: 1 / -1; margin-top: 14px; }
+.of-tip { grid-column: 1 / -1; margin-top: 12px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.55; text-wrap: pretty; }
+.of-batch { gap: 14px; padding: 15px 0; }
+.of-batch .col { gap: 3px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.of-batch .t-title { color: var(--text-1); }
+.of-batch .btn, .of-ship > .btn { flex: none; padding: 0 16px; }
+.of-ships { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.of-ship { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--hairline); }
+.of-ship > .col { flex: 1; gap: 3px; min-width: 0; padding: 16px 0; text-align: left; color: var(--text-1); }
+.of-ship > .col:active { opacity: .6; }
+.of-ship .of-pics { padding-top: 8px; }
+.of-ship > .chev { width: 18px; height: 18px; color: var(--text-2); }
+.of-bulk { display: flex; flex-direction: column; gap: 14px; }
+.of-bulk .btn { flex: 1; padding: 0 10px; background: var(--paper); }
 
 /* ---------- 客人 ---------- */
-.of-all { margin-bottom: 14px; }
-.of-people { padding-top: 6px; }
-.section.of-people { padding-top: 4px; }
-.of-people .list-row { min-height: 64px; font-size: var(--fs-caption); }
-.of-spent { min-width: 78px; text-align: right; }
+.of-people .list-row { min-height: 70px; padding: 13px 0; }
+.of-people .col { gap: 2px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.of-people .t-title { color: var(--text-1); }
+.of-person { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.of-person > b { flex: 0 1 auto; min-width: 0; }
+.of-cart { display: flex; flex-direction: column; gap: 4px; padding: 17px 0; border-bottom: 1px solid var(--hairline); }
+.of-carts { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.of-cart-f { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.of-cart-f > p { flex: 1; min-width: 0; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.of-cart-f > .btn { flex: none; padding: 0 14px; }
 
 /* ---------- 營業額 ---------- */
-.of-money { gap: 14px; }
-.of-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 14px; padding-top: 12px; border-top: 1px solid var(--hairline); }
-.of-fact { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-caption); font-weight: 500; white-space: nowrap; }
-.of-best li { min-height: 60px; }
-.of-best li > .fat { flex: none; width: 34px; font-size: 32px; }
-/* 長條：最近 14 天，一天一條。選到的那天是實的，其他退成灰；整塊都能按、能左右滑著看 */
-.of-chart { --bar: var(--wait, #8b8782); --bar-on: var(--text-1); width: 100%; }
-.pg-ink .of-chart { --bar: #8b8782; --bar-on: var(--lemon); }
+.of-money { display: flex; flex-direction: column; gap: 18px; }
+.of-money-n { display: flex; flex-direction: column; gap: 12px; }
+.of-money-n > .t-name { color: var(--text-2); }
+.of-money .cx-nums .fat { font-size: 23px; }
+.of-money .cx-nums > * { min-height: 62px; }
+.of-best .list-row { gap: 12px; min-height: 66px; }
+.of-best li > .fat { flex: none; width: 22px; font-size: 20px; }
+.of-best .nowrap { font-size: var(--fs-name); font-weight: 700; }
+/* 長條：最近 14 天，一天一條。選到的那天是黑的，其他退成灰；整塊都能按、能左右滑著看 */
+.of-chart { --bar: #8b8782; width: 100%; }
 .of-plot { position: relative; height: 178px; margin-top: 12px; touch-action: pan-y; outline-offset: 4px; }
-.of-chart.is-still .of-plot { height: 132px; }
+.of-chart.is-still .of-plot { height: 128px; margin-top: 0; }
 .of-grid { position: absolute; left: 0; right: 0; bottom: calc(24px + (100% - 44px) * var(--y)); height: 1px; background: var(--hairline); font-style: normal; }
-.of-grid.is-0 { background: var(--text-1); }
-.of-grid > b { position: absolute; left: 0; bottom: 2px; font-size: var(--fs-micro); font-weight: 700; line-height: 1.2; color: var(--text-2); }
+.of-grid.is-0 { background: var(--hairline-strong); }
+.of-grid > b { position: absolute; left: 0; bottom: 2px; font-size: var(--fs-micro); font-weight: 500; line-height: 1.2; color: var(--text-2); }
 .of-bars { position: absolute; left: 34px; right: 0; top: 20px; bottom: 0; display: grid; grid-template-columns: repeat(var(--n, 14), minmax(0, 1fr)); }
 .of-bar { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 24px; }
-.of-bar > i { width: min(15px, 72%); height: var(--h); background: var(--bar); transition: background-color var(--t-fast) linear; }
-.of-bar.is-on > i { background: var(--bar-on); }
-.of-bar > span { position: absolute; bottom: 0; font-size: var(--fs-micro); font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.of-bar > i { width: min(14px, 70%); height: var(--h); border-radius: 4px 4px 0 0; background: var(--bar); transition: background-color var(--t-fast) linear; }
+.of-bar.is-on > i { background: var(--text-1); }
+.of-bar > span { position: absolute; bottom: 0; font-size: var(--fs-micro); font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.of-table { border-top: 0; }
 
 /* ---------- 面板 ---------- */
-.of-line { display: flex; align-items: flex-start; gap: 8px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: var(--fs-name); font-weight: 700; line-height: 1.45; }
-.of-line .ic { width: 19px; height: 19px; }
+.of-line { display: flex; align-items: flex-start; gap: 9px; padding: 13px 14px; border-radius: 14px; background: var(--surface-2); font-size: var(--fs-name); font-weight: 600; line-height: 1.5; }
+.of-line .ic { flex: none; width: 19px; height: 19px; margin-top: 1px; }
 .of-line.is-off { color: var(--text-2); font-weight: 500; }
 .of-say { white-space: pre-line; overflow-wrap: anywhere; }
 .of-fee-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -1,21 +1,22 @@
-// 調度台 — 排程：同一批事情的三種看法。最上面的大標永遠寫現在最要緊的那個數字
-//   輕重緩急：一張印好的四格表（馬上做是黑的那格），點一件事可以看細節或移到另一格
-//   時間軸　：一張時刻表——哪一站幾點做、哪裡在等你、晚上幾點之後不對外發送；會來不及的排最上面，旁邊就是解法
-//   固定排程：週計畫，每天、每週固定會做的事，可以開關；新的到「交代」說一句就會排進來
+// 調度台 — 排程：同一批事情的三種看法。最上面永遠寫現在最要緊的那個數字
+//   輕重緩急：四格，右邊比較急、上面比較重要（「馬上做」跟最上面同一個顏色）。點一件事可以看細節或移到另一格
+//   時間軸　：接下來哪一站幾點做、哪裡在等你、晚上幾點之後不對外發送；會來不及的排最上面，旁邊就是解法
+//   固定排程：每天、每週固定會做的事，可以開關；新的到「交代」說一句就會排進來
 // 資料變了只改有變的地方；位置變了的會「滑」過去，看得出是誰被往前排。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { hm, mdw } from "../core/format.js";
+import { hm, mdw, sp } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, glint, flip, reduced } from "../core/motion.js";
-import { Stamp, FlipClock } from "../core/print.js";
+import { FlipClock } from "../core/print.js";
+import { SectionHead } from "../core/section.js";
 import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring } from "../data/console.js";
 import { matrix, MIN, DAY } from "../data/dispatch.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, botOf } from "../data/crew.js";
-import { Faces, SimNote, viewOf, StateChip, LevelBadge, follow, when, TASK_STATE, QUADRANTS, LEVEL, getModule } from "./view.js";
+import { Faces, SimNote, viewOf, StateChip, StateTag, LevelBadge, follow, when, TASK_STATE, QUADRANTS, LEVEL, getModule, SayRow } from "./view.js";
 import { ChiefFace } from "./botface.js";
 import { TeamStrip, TeamLine, FaceOf, whoText } from "./team.js";
 import { Seg, kick, keyed, dayTime, place, settled } from "./modules.js";
@@ -44,7 +45,7 @@ export default function ScheduleScreen({ params }) {
     },
   };
   let factN, factW, factT;
-  const fact = html`<div class="sc-fact"><h2><b class="fat" ref=${(x) => { factN = x; }}></b><span class="t-h1" ref=${(x) => { factW = x; }}></span></h2><p class="t-name" ref=${(x) => { factT = x; }}></p></div>`;
+  const fact = html`<div class="cx-fact"><h2><b class="fat" ref=${(x) => { factN = x; }}></b><span class="t-heading" ref=${(x) => { factW = x; }}></span></h2><p class="t-name" ref=${(x) => { factT = x; }}></p></div>`;
   const show = () => {
     cur = [MatrixView, TimelineView, RecurView][view](ctx);
     mount(host, cur.node);
@@ -54,7 +55,6 @@ export default function ScheduleScreen({ params }) {
   const el = Screen({
     title: "排程",
     root: true,
-    desk: true,
     mast: fact,
     className: "sc-screen",
     left: Faces("schedule"),
@@ -68,7 +68,6 @@ export default function ScheduleScreen({ params }) {
 
 const goTask = (id) => nav.push("task", { id });
 const dayWord = (t, now) => dayTime(t, now).split(" ")[0];
-const stateLabel = (state) => (TASK_STATE[state] || TASK_STATE.queued).label;
 
 /* ------------------------------------------------------------------ 輕重緩急 */
 
@@ -85,12 +84,12 @@ function quads() {
     .sort((a, b) => (RANK[a.state] ?? 9) - (RANK[b.state] ?? 9) || (a.due || Infinity) - (b.due || Infinity))]));
 }
 
-/** 一件事＝一條小紙，顏色是現在的狀態，上面那行小字把狀態寫出來 */
+/** 一件事＝一張小白卡，現在的狀態寫在小標上 */
 function paintChip(n, v) {
   const st = TASK_STATE[v.state] || TASK_STATE.queued;
-  for (const x of [...n.classList]) if (x.startsWith("pg-")) n.classList.remove(x);
-  n.classList.add(`pg-${st.pg}`);
-  n.querySelector("[data-state]").textContent = st.label;
+  const tag = n.querySelector("[data-state]");
+  tag.className = `cx-tag ${st.cls}`;
+  tag.textContent = st.label;
   n.querySelector("[data-title]").textContent = v.title;
 }
 
@@ -99,15 +98,15 @@ function MatrixView(ctx) {
 
   const QChip = (v) => {
     const n = html`<button class="cc-qchip" type="button" data-key=${v.id} @click=${() => openTask(v.id)}>
-      <span data-state></span><b class="clamp-2" data-title></b></button>`;
+      <span class="cx-tag" data-state></span><b class="clamp-2" data-title></b></button>`;
     paintChip(n, v);
     return n;
   };
   const Quad = (lv) => {
     const q = QUADRANTS[QID[lv]], hint = LEVEL[lv].hint;
-    return html`<section class="cc-quad is-${lv.toLowerCase()} ${lv === "P1" ? "pg-ink" : "pg-paper"}" data-q=${lv} aria-label=${`${hint}：${q.name}`}>
+    return html`<section class="cc-quad is-${lv.toLowerCase()} ${lv === "P1" ? "pg-cover" : ""}" data-q=${lv} aria-label=${`${hint}：${q.name}`}>
       <header class="cc-quad-head">
-        <span class="col"><h3 class="t-heading">${hint}</h3><span class="t-micro">${q.name}</span></span>
+        <span class="col"><h3>${hint}</h3><span class="t-micro">${q.name}</span></span>
         <b class="cc-quad-n fat" data-n>0</b>
       </header>
       <div class="cc-quad-list" data-list></div>
@@ -123,18 +122,14 @@ function MatrixView(ctx) {
   };
 
   const node = html`
-    <button class="sc-jump pg-alt grain" type="button" hidden ref=${(x) => { jumpEl = x; }} @click=${() => ctx.go(1)}><b class="t-title" data-text></b><span class="sc-go">看怎麼處理${icon("arrow-r", "ic-sm")}</span></button>
-    <section class="sc-mx pg-paper" ref=${(x) => { wrapEl = x; }}>
-      <div class="sc-plot">
-        <span class="sc-ax is-y" aria-hidden="true"><b>重要</b></span>
-        <div class="sc-quads" ref=${(x) => { grid = x; }}>${Q.map(Quad)}</div>
-        <span class="sc-ax is-x" aria-hidden="true"><b>急</b></span>
-      </div>
-      <p class="t-name sc-foot">點一件事：看細節，或移到另一格。移過去之後，${chiefName()}會照新的順序重排。</p>
+    <button class="sc-jump soft-box pg-alt" type="button" hidden ref=${(x) => { jumpEl = x; }} @click=${() => ctx.go(1)}><b class="t-title" data-text></b><span class="cx-go">看怎麼處理${icon("arrow-r", "ic-sm")}</span></button>
+    <section class="section sc-mx" ref=${(x) => { wrapEl = x; }}>
+      <div class="sc-quads" ref=${(x) => { grid = x; }}>${Q.map(Quad)}</div>
+      <p class="t-caption sc-foot">右邊比較急，上面比較重要。點一件事可以看細節，或移到另一格，${chiefName()}會照新的順序重排。</p>
     </section>
-    <section class="section pg-paper" hidden ref=${(x) => { noneEl = x; }}>
-      <div class="empty sc-empty">${ChiefFace({ size: "lg" })}<p class="t-title">現在沒有事情在排</p><p class="t-body">到「交代」說一句，${chiefName()}就會分好輕重緩急排進來。</p>
-        <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>去交代一件事</button></div>
+    <section class="section" hidden ref=${(x) => { noneEl = x; }}>
+      <div class="empty sc-empty">${ChiefFace()}<p class="t-title">現在沒有事情在排</p><p class="t-body">到「交代」說一句，${chiefName()}就會分好輕重緩急排進來。</p>
+        <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代一件事</button></div>
     </section>`;
 
   /** 把四格畫成現在的樣子。animate＝資料變了：換格的滑過去、數字跳一下 */
@@ -208,9 +203,8 @@ function MatrixView(ctx) {
     const s = openSheet({
       title: `${LEVEL[lv].hint}・${list.length} 件`,
       body: html`<div class="list">${list.map((v) => html`<button class="list-row" type="button" @click=${() => { s.close(); ctx.later(() => openTask(v.id), reduced() ? 0 : 220); }}>
-        <i class="sc-swatch pg-${(TASK_STATE[v.state] || TASK_STATE.queued).pg}"></i>
-        <span class="col grow"><b class="t-name t-strong clamp-2">${v.title}</b><span class="t-caption">${stateLabel(v.state)}${v.etaText ? `・${v.etaText}` : ""}</span></span>
-        ${icon("chev-r", "chev")}</button>`)}</div>`,
+        <span class="col grow"><b class="t-name t-strong clamp-2">${v.title}</b>${v.etaText ? html`<span class="t-caption t-2">${v.etaText}</span>` : null}</span>
+        ${StateChip(v.state)}${icon("chev-r", "chev")}</button>`)}</div>`,
     });
   }
 
@@ -226,9 +220,9 @@ const day0Of = (t) => atHour(t, 0);
 const pctOf = (x, now) => Math.round(Math.min(1, Math.max(0, (now - x.start) / Math.max(1, x.end - x.start))) * 100);
 const leftText = (end, now) => `還要 ${Math.max(1, Math.ceil((end - now) / MIN))} 分鐘`;
 const HOLD = {
-  wait: { tag: "等你", pg: "lemon" },
-  stuck: { tag: "卡住", pg: "alt" },
-  off: { tag: "關著", pg: "paper" },
+  wait: { tag: "等你", cls: "is-need" },
+  stuck: { tag: "卡住", cls: "is-stuck" },
+  off: { tag: "關著", cls: "" },
 };
 
 /** 把排程結果整理成時間軸要畫的東西：做完的、正在做的、停住的（等你／卡住／功能關著）、排好時間的 */
@@ -271,53 +265,53 @@ function TimelineView(ctx) {
   let busy = false, lastClock = "", fresh = true;
 
   const parts = (t) => { const [h, mi] = hm(t).split(":"); return [[h, "時"], [mi, "分"]]; };
-  const clock = FlipClock(parts(clockNow()), { size: 34 });      // 「現在」那條黑的上面的翻頁鐘
+  const clock = FlipClock(parts(clockNow()), { size: 22 });      // 「現在」那一列的翻頁鐘
 
   /* ---------- 時刻表上的每一種列 ---------- */
 
   /** 一列：左邊時間、中間誰在做、右邊做什麼＋是哪一件事 */
   const Line = (r, left, extra, cls = "") => html`<li class="sc-row ${cls}"><button class="sc-line" type="button" @click=${() => goTask(r.t.id)}>
     <span class="sc-time">${left}</span>
-    ${FaceOf(r.x.module, { state: r.why === "off" ? "off" : r.x.state })}
+    ${FaceOf(r.x.module, { state: r.why === "off" ? "off" : r.x.state, size: "sm" })}
     <span class="sc-what"><b>${r.x.text}</b><span class="clamp-1">${whoText(r.x.module)}・${r.t.title}</span>${extra}</span>
   </button></li>`;
-  const Times = (a, b) => html`<b class="fat">${hm(a)}</b><span>到 ${hm(b)}</span>`;
+  const Times = (a, b) => html`<b class="num">${hm(a)}</b><span>到 ${hm(b)}</span>`;
 
-  const TodoRow = (r, quiet) => Line(r, Times(r.sl.start, r.sl.end), r.sl.needsYou ? html`<span class="cc-gate">要你同意</span>` : null, quiet ? "in-quiet" : "");
+  const TodoRow = (r) => Line(r, Times(r.sl.start, r.sl.end), r.sl.needsYou ? html`<span class="cc-gate">要你同意</span>` : null);
 
-  const RunRow = (r, now) => Line(r, Times(r.sl.start, r.sl.end), html`<span class="sc-run"><span class="progress is-live cc-row-bar" style=${`--v:${pctOf(r.sl, now)}`} data-start=${r.sl.start} data-end=${r.sl.end}><i></i></span><b data-left>${leftText(r.sl.end, now)}</b></span>`, "is-run pg-sky");
+  const RunRow = (r, now) => Line(r, Times(r.sl.start, r.sl.end), html`<span class="sc-run"><span class="progress is-live cc-row-bar" style=${`--v:${pctOf(r.sl, now)}`} data-start=${r.sl.start} data-end=${r.sl.end}><i></i></span><b data-left>${leftText(r.sl.end, now)}</b></span>`, "is-run");
 
   const HoldRow = (r) => {
     const hd = HOLD[r.why];
     const mod = getModule(r.x.module);
     const text = r.why === "wait" ? `等你同意：${r.x.gate?.text || r.x.text}` : r.why === "stuck" ? r.x.why || "需要你看一下" : `「${mod?.name}」關著，打開才會做`;
-    return Line(r, html`<b class="sc-tag">${hd.tag}</b>`, html`<b class="sc-why">${text}</b>${r.rest ? html`<span>後面還有 ${r.rest} 站在等</span>` : null}`, `is-hold is-${r.why} pg-${hd.pg}`);
+    return Line(r, StateTag(hd.cls, hd.tag), html`<span class="sc-why">${text}</span>${r.rest ? html`<span>後面還有 ${r.rest} 站在等</span>` : null}`, `is-hold is-${r.why}`);
   };
 
   const DoneRow = (d) => html`<li class="sc-row is-done"><button class="sc-line" type="button" @click=${() => goTask(d.t.id)}>
-    <span class="sc-time"><b class="fat">${hm(d.x.end)}</b></span>
+    <span class="sc-time"><b class="num">${hm(d.x.end)}</b></span>
     <span class="sc-what"><b class="clamp-1">${whoText(d.x.module)}做完了</b><span class="clamp-1">${d.t.title}</span></span>
-    ${Stamp("完成", { size: "sm" })}</button></li>`;
+    ${StateTag("is-done", "完成")}</button></li>`;
 
   const OlderRow = (n) => html`<li class="sc-older">
     <button class="btn btn-plain" type="button" aria-expanded=${String(showOlder)} @click=${() => { showOlder = !showOlder; paint(false); }}>
       ${showOlder ? "收起更早的" : `今天更早還做完 ${n} 站`}${icon(showOlder ? "chev-u" : "chev-d", "ic-xs")}</button>
   </li>`;
 
-  const NowRow = (m) => html`<li class="sc-now pg-ink"><b class="t-h1">現在</b><span class="sr-only" data-clock>${hm(m.now)}</span>${clock.el}</li>`;
+  const NowRow = (m) => html`<li class="sc-now"><b class="t-title">現在</b><span class="sr-only" data-clock>${hm(m.now)}</span>${clock.el}<i aria-hidden="true"></i></li>`;
 
   const QuietRow = (m) => {
     const until = `${dayWord(m.qEnd, m.now)} ${hm(m.qEnd)}`;
-    return html`<li class="sc-quiet"><div class="pg-paper">
-      <span class="sc-time"><b class="fat">${hm(m.qStart)}</b><span>到 ${hm(m.qEnd)}</span></span>
+    return html`<li class="sc-quiet"><div class="soft-box">
+      <span class="sc-time"><b class="num">${hm(m.qStart)}</b><span>到 ${hm(m.qEnd)}</span></span>
       <span class="col g1">
         <b class="t-name t-strong">${m.quietNow ? "現在對外發送暫停" : `${hm(m.qStart)} 之後對外發送暫停`}</b>
-        <span class="t-caption">發文、群發、寄件通知等到${until}才送，不會半夜吵到客人；不對外的事照常做。</span>
+        <span class="t-caption">發文、群發、寄件通知等到${until} 才送，不會半夜吵到客人；不對外的事照常做。</span>
       </span></div></li>`;
   };
   const MarkRow = (text) => html`<li class="sc-mark"><b class="t-title">${text}</b></li>`;
-  const NoneRow = () => html`<li class="sc-none"><div class="empty sc-empty">${ChiefFace({ size: "lg" })}<p class="t-title">現在沒有排任何事</p><p class="t-body">到「交代」說一句，${chiefName()}就會排進來。</p>
-    <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>去交代一件事</button></div></li>`;
+  const NoneRow = () => html`<li><div class="empty sc-empty">${ChiefFace()}<p class="t-title">現在沒有排任何事</p><p class="t-body">到「交代」說一句，${chiefName()}就會排進來。</p>
+    <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代一件事</button></div></li>`;
 
   /** 時間軸從上到下有哪些列（每一列有自己的 key，內容沒變就不重畫） */
   function itemsOf(m) {
@@ -337,8 +331,7 @@ function TimelineView(ctx) {
       if (band && !resumed && st >= m.qEnd) { resumed = true; add("resume", m.qEnd, () => MarkRow(`${dayWord(m.qEnd, m.now)} ${hm(m.qEnd)}・恢復對外發送`)); }
       else if (day0Of(st) !== lastDay) add(`day:${day0Of(st)}`, dayWord(st, m.now), () => MarkRow(`${dayWord(st, m.now)} ${mdw(st)}`));
       lastDay = day0Of(st);
-      const quiet = st >= m.qStart && st < m.qEnd;
-      add(`s:${r.t.id}:${r.x.id}`, `todo${st}${r.sl.end}${quiet}${!!r.sl.needsYou}`, () => TodoRow(r, quiet));
+      add(`s:${r.t.id}:${r.x.id}`, `todo${st}${r.sl.end}${!!r.sl.needsYou}`, () => TodoRow(r));
     }
     if (!band) add("quiet", `later${m.qEnd}`, () => QuietRow(m));
     if (!m.run.length && !m.hold.length && !m.todo.length) add("none", "none", NoneRow);
@@ -378,14 +371,13 @@ function TimelineView(ctx) {
       toast(`${fix.said}，${v?.etaText ? `這件事${v.etaText}做完` : "重新排好了"}`, { icon: fix.icon });
       glint(dayEl.querySelector(".cc-glint"));
     };
-    return html`<article class="sc-warn pg-alt grain">
-      ${at ? FaceOf(at.module, { state: off && !stuck ? "off" : at.state, cls: "sc-warn-face" }) : null}
-      <b class="t-over">${late ? "來不及" : "卡住了"}</b>
-      <h3 class="t-heading">${t.title}</h3>
-      <p class="t-body">${whyOf(w, t)}</p>
-      <div class="row g4 wrap">
-        ${fix ? html`<button class="btn ${first ? "btn-dark" : "btn-ghost"}" type="button" @click=${apply}>${fix.label}</button>` : null}
-        <button class="btn btn-plain" type="button" @click=${() => goTask(t.id)}>看細節</button>
+    return html`<article class="sc-warn soft-box pg-alt">
+      <div class="sc-warn-top">${at ? FaceOf(at.module, { state: off && !stuck ? "off" : at.state, size: "" }) : null}
+        <div class="col grow g1">${StateTag("is-stuck", late ? "來不及" : "卡住了")}
+          <h3 class="t-title">${t.title}</h3><p class="t-name">${whyOf(w, t)}</p></div></div>
+      <div class="sc-warn-acts">
+        ${fix ? html`<button class="btn ${first ? "btn-dark" : "btn-soft"}" type="button" @click=${apply}>${fix.label}</button>` : null}
+        <button class="btn btn-soft" type="button" @click=${() => goTask(t.id)}>看細節</button>
       </div>
     </article>`;
   }
@@ -399,7 +391,7 @@ function TimelineView(ctx) {
     const today = (list) => list.filter((r) => r.sl.start < d0 + DAY);
     return html`
       <span class="cc-glint" aria-hidden="true"></span>
-      <div class="section-head"><h3 class="t-heading">今天 ${mdw(m.now)}</h3><span class="t-micro">${hm(atHour(m.now, m.from))}–${hm(atHour(m.now, m.to))} 可以對外發送</span></div>
+      ${SectionHead(`今天 ${mdw(m.now)}`, { sub: `${hm(atHour(m.now, m.from))}–${hm(atHour(m.now, m.to))} 可以對外發送` })}
       <div class="cc-daybar" role="img" aria-label=${`今天的時間條：現在 ${hm(m.now)}，${m.to} 點到隔天 ${m.from} 點不對外發送`}>
         <i class="cc-dq" style=${`--l:0;--w:${at(atHour(m.now, m.from)).toFixed(2)}`}></i>
         <i class="cc-dq" style=${`--l:${at(atHour(m.now, m.to)).toFixed(2)};--w:${(100 - at(atHour(m.now, m.to))).toFixed(2)}`}></i>
@@ -419,10 +411,10 @@ function TimelineView(ctx) {
 
   const node = html`
     <div class="sc-warns" ref=${(x) => { warnEl = x; }}></div>
-    <section class="section pg-paper cc-day" ref=${(x) => { dayEl = x; }}></section>
-    <section class="sc-table pg-paper">
-      <div class="section-head"><h3 class="t-heading">接下來的安排</h3>
-        <button class="btn btn-ghost" type="button" ref=${(x) => { btn = x; }} @click=${resched}>${icon("refresh")}重新排程</button></div>
+    <section class="section part cc-day" ref=${(x) => { dayEl = x; }}></section>
+    <section class="section part sc-table">
+      <div class="section-head"><h2 class="t-h1">接下來的安排</h2>
+        <button class="btn btn-soft" type="button" ref=${(x) => { btn = x; }} @click=${resched}>${icon("refresh")}重新排程</button></div>
       <ol class="sc-rail" ref=${(x) => { railEl = x; }}></ol>
     </section>`;
 
@@ -438,7 +430,7 @@ function TimelineView(ctx) {
     keyed(warnEl, m.warnings.length ? m.warnings : [null], {
       key: (w) => (w ? `${w.taskId}:${w.kind}` : "ok"),
       sig: (w) => (w ? `${w.text}${fixOf(w, getTask(w.taskId))?.label}` : "ok"),
-      render: (w) => (w ? WarnCard(w, w === m.warnings[0]) : html`<p class="sc-ok pg-paper"><b class="t-title">都來得及，也沒有卡住的事。</b></p>`),
+      render: (w) => (w ? WarnCard(w, w === m.warnings[0]) : html`<p class="sc-ok soft-box">${icon("check", "ic-sm")}都來得及，也沒有卡住的事</p>`),
       animate,
     });
     if (busy) return;
@@ -508,11 +500,11 @@ function RecurView(ctx) {
     const on = (d) => r.rule?.kind === "daily" || (r.rule?.kind === "weekly" && (r.rule.days || [1]).includes(d));
     return html`<span class="sc-week" role="img" aria-label=${r.cron}>${r.rule?.kind === "monthly" ? html`<i class="is-on is-wide">${dayPart(r)}</i>` : [1, 2, 3, 4, 5, 6, 0].map((d) => html`<i class=${on(d) ? "is-on" : ""}>${"日一二三四五六"[d]}</i>`)}</span>`;
   };
-  const Faces = (r, max = 3) => { const ids = [...new Set(r.modules)]; return html`<span class="cx-faces">${ids.slice(0, max).map((id) => FaceOf(id, { state: "idle", size: "sm" }))}${ids.length > max ? html`<b class="t-micro">+${ids.length - max}</b>` : null}</span>`; };
+  const Faces = (r, max = 3) => { const ids = [...new Set(r.modules)]; return html`<span class="cx-faces" aria-hidden="true">${ids.slice(0, max).map((id) => FaceOf(id, { state: "idle", size: "sm" }))}${ids.length > max ? html`<b class="t-micro">+${ids.length - max}</b>` : null}</span>`; };
 
   const Row = (r) => html`<article class="sc-rc">
     <button class="sc-rc-main cc-rc-main" type="button" @click=${() => openRecur(r.id)}>
-      <span class="sc-rc-top"><b class="fat">${r.rule?.at || ""}</b><span class="col"><b class="t-title clamp-2 sc-rc-name">${r.title}</b><span class="t-caption" data-next>${nextLine(r)}</span></span></span>
+      <span class="sc-rc-top"><b class="num">${r.rule?.at || ""}</b><span class="col"><b class="t-title clamp-2 sc-rc-name">${r.title}</b><span class="t-caption" data-next>${nextLine(r)}</span></span></span>
       <span class="sc-rc-days">${Week(r)}${Faces(r)}</span>
     </button>
     <label class="switch"><input type="checkbox" checked=${!!r.on} aria-label=${`「${r.title}」要自動做`} @change=${(e) => {
@@ -524,36 +516,34 @@ function RecurView(ctx) {
   const nextLine = (r) => {
     if (!r.on) return "關掉了，時間到也不會做";
     const left = when(r.next);
-    return `下一次 ${dayTime(r.next)}${/後$/.test(left) ? `・${left}` : ""}`;
+    return `${sp(`下一次${dayTime(r.next)}`)}${/後$/.test(left) ? `・${left}` : ""}`;
   };
 
   /** 最上面那一頁：下一個自動開工的是誰、還有多久 */
   function NextCard() {
     const r = sorted().find((x) => x.on);
-    if (!r) return html`<p class="t-title">現在沒有打開的固定排程。打開下面任何一個，時間到就會自動做。</p>`;
+    if (!r) return html`<p class="t-name">現在沒有打開的固定排程。打開下面任何一個，時間到就會自動做。</p>`;
     const [day, at] = dayTime(r.next).split(" ");
     return html`
-      <b class="t-over">下一個自動開工</b>
-      <p class="sc-next-at"><b class="fat">${at}</b><b class="t-heading">${day}</b></p>
-      <h3 class="t-h1 clamp-2">${r.title}</h3>
-      <p class="t-title">還有 ${howLong(r.next - clockNow())}</p>
-      <p class="t-name">${[...new Set(r.modules)].map(whoText).join("、")}。${crewLine(r)}。</p>
-      <span class="sc-next-faces" aria-hidden="true">${[...new Set(r.modules)].slice(0, 3).map((id) => FaceOf(id, { state: "idle", size: "" }))}</span>`;
+      <span class="t-caption t-2">下一個自動開工</span>
+      <p class="sc-next-at">${day}<b class="fat">${at}</b>還有 ${howLong(r.next - clockNow())}</p>
+      <h3 class="t-title clamp-2">${r.title}</h3>
+      <p class="sc-next-who">${Faces(r)}<span>${[...new Set(r.modules)].map(whoText).join("、")}。${crewLine(r)}。</span></p>`;
   }
 
   const node = html`
-    <section class="section pg-pink grain sc-next" ref=${(x) => { nextEl = x; }}></section>
-    <section class="sc-plan pg-paper" ref=${(x) => { planEl = x; }}>
-      <h3 class="t-heading">每週的固定班表</h3>
+    <section class="soft-box sc-next" ref=${(x) => { nextEl = x; }}></section>
+    <section class="section part" ref=${(x) => { planEl = x; }}>
+      ${SectionHead("每週的固定班表", { sub: "時間到自己開工，不用每天交代" })}
       <div class="sc-rcs" ref=${(x) => { listEl = x; }}></div>
     </section>
-    <section class="section pg-paper" hidden ref=${(x) => { noneEl = x; }}>
-      <div class="empty sc-empty">${ChiefFace({ size: "lg" })}<p class="t-title">還沒有固定排程</p><p class="t-body">到「交代」說一句「每天…」「每週二…」，就會排進來。</p>
-        <button class="btn btn-ghost" type="button" @click=${() => say(RECUR_EXAMPLES[0])}>去說一句試試</button></div>
+    <section class="section" hidden ref=${(x) => { noneEl = x; }}>
+      <div class="empty sc-empty">${ChiefFace()}<p class="t-title">還沒有固定排程</p><p class="t-body">到「交代」說一句「每天…」「每週二…」，就會排進來。</p>
+        <button class="btn btn-soft" type="button" @click=${() => say(RECUR_EXAMPLES[0])}>去說一句試試</button></div>
     </section>
-    <section class="sc-hint" ref=${(x) => { hintEl = x; }}>
-      <p class="t-title">要加新的：到「交代」說「每天…」「每週…」就會排進來。</p>
-      ${RECUR_EXAMPLES.map((t) => html`<button class="gv-ex gv-strip pg-paper" type="button" @click=${() => say(t)}><b class="t-over gv-lab">你說</b><b class="t-title grow">「${t}」</b><span class="sc-go">去說${icon("arrow-r", "ic-sm")}</span></button>`)}
+    <section class="section part" ref=${(x) => { hintEl = x; }}>
+      ${SectionHead("要加新的", { sub: "到「交代」說「每天…」「每週…」就會排進來" })}
+      <div class="cx-says">${RECUR_EXAMPLES.map((t) => SayRow(t, () => say(t)))}</div>
     </section>`;
 
   function paint(animate) {
@@ -568,7 +558,7 @@ function RecurView(ctx) {
     }
     mount(nextEl, NextCard());
     const on = list.filter((r) => r.on).length;
-    ctx.fact(on, "件事會自己做", `時間到，${chiefName()}就派 bot 開工，不用每天交代。`);
+    ctx.fact(on, "件事會自己做", `時間到，${chiefName()}就派 bot 開工。`);
     noneEl.hidden = list.length > 0;
     nextEl.hidden = planEl.hidden = !list.length;
     hintEl.hidden = !list.length;

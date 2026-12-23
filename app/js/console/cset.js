@@ -1,5 +1,5 @@
 // 調度台 — 設定：幫調度員取名字、什麼時候可以對外發送（其他時間是安靜時段）、哪些事一定先問我、
-// 調度台的顏色、示範時間走多快、重設示範資料。一段一頁滿版的顏色；時段是一把印好的 24 小時尺。
+// 調度台的顏色、示範時間走多快、重設示範資料。最上面一塊淡色放幫你派工的那一位，下面全白，一段一個標題。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -7,6 +7,7 @@ import { Screen, nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { FlipClock } from "../core/print.js";
+import { SectionHead } from "../core/section.js";
 import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, openDesk, syncClock } from "../data/console.js";
 import { isDemo, resetOffice } from "../data/office.js";
 import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
@@ -69,6 +70,7 @@ export default function ConsoleSettingsScreen() {
     const ok = inWin(now);
     if (stateEl.dataset.ok !== String(ok)) {
       stateEl.dataset.ok = String(ok);
+      stateEl.classList.toggle("is-run", ok);
       stateEl.textContent = ok ? "現在可以發" : "現在是安靜時段";
     }
     const at = (d.getHours() + d.getMinutes() / 60) / 24;
@@ -89,11 +91,9 @@ export default function ConsoleSettingsScreen() {
   /** 幫你派工的那一位：點了可以取名字（名字、長相有變才重畫） */
   function drawChief() {
     paint(chiefHost, JSON.stringify(crew.get().chief), () => html`<button class="cs-chief" type="button" @click=${() => ChiefSheet()}>
-      <span class="cs-face">${ChiefFace({ size: "xl" })}</span>
-      <span class="cs-plate pg-paper">
-        <span class="col grow"><span class="t-name">${chiefNamed() ? "幫你派工的是" : "還沒取名字，先叫它"}</span><b class="${[...chiefName()].length > 5 ? "t-heading" : "t-h1"}">${chiefName()}</b></span>
-        <span class="cs-chief-go">${chiefNamed() ? "改名字" : "取名字"}${icon("chev-r", "ic-xs")}</span>
-      </span>
+      ${ChiefFace({ size: "" })}
+      <span class="col grow"><span class="t-caption">${chiefNamed() ? "幫你派工的是" : "還沒取名字，先叫它"}</span><b class="t-title">${chiefName()}</b></span>
+      <span class="cs-chief-go">${chiefNamed() ? "改名字" : "取名字"}${icon("chev-r", "ic-xs")}</span>
     </button>`);
   }
 
@@ -128,7 +128,7 @@ export default function ConsoleSettingsScreen() {
           <b class="t-title">${g.text}</b>
           <span class="t-caption">現在：<b>${st.auto ? "直接做" : "先問你"}</b>${st.skill ? `（照技能「${st.skill.name}」）` : "（預設）"}${st.except.length ? `；${st.except.map((x) => `${x.label}${x.auto ? "直接做" : "還是先問你"}`).join("，")}` : ""}</span>
         </span>
-        <button class="btn btn-ghost cs-change" type="button" @click=${() => nav.tab("give", { prefill: st.auto ? g.ask : g.auto })}>${st.auto ? "改成先問" : "改成直接做"}</button>
+        <button class="btn btn-soft cs-change" type="button" @click=${() => nav.tab("give", { prefill: st.auto ? g.ask : g.auto })}>${st.auto ? "改成先問" : "改成直接做"}</button>
       </li>`;
     })}</ul>`);
 
@@ -173,7 +173,7 @@ export default function ConsoleSettingsScreen() {
     </div>
   </div>`;
   const fromKeep = { btns: [] }, toKeep = { btns: [] };
-  clock = FlipClock(flipParts(clockNow()), { size: 52 });
+  clock = FlipClock(flipParts(clockNow()), { size: 40 });
 
   const el = Screen({
     title: "設定",
@@ -182,83 +182,74 @@ export default function ConsoleSettingsScreen() {
     mast: "own",
     className: "cs",
     body: html`
-      <header class="cs-cover pg-cover grain">
-        <h1 class="cs-name fx-print" data-title>設定</h1>
-        <p class="cs-sub fx-rise" style="--i:1">什麼時候可以對外發、哪些事一定先問你，都在這裡。</p>
+      <header class="mast pg-cover grain cs-top">
+        <h1 class="mast-t" data-title>設定</h1>
+        <p class="mast-sub">什麼時候可以對外發、哪些事一定先問你，都在這裡。</p>
         <div ref=${(x) => { chiefHost = x; }}></div>
       </header>
 
-      <section class="section pg-sky grain" aria-label="對外發送的時段">
-        <h2 class="cs-big">對外發送的時段</h2>
-        <div class="cs-times">
-          ${Stepper("幾點開始可以發", "from", fromKeep)}
-          ${Stepper("幾點以後不發", "to", toKeep)}
-        </div>
-        <div class="cs-ruler">
-          <div class="cs-day" role="img" ref=${(x) => { dayEl = x; }}>
-            <i class="cs-day-on" ref=${(x) => { dayOn = x; }}><b>可以發</b></i>
-            <span class="cs-ticks">${Array.from({ length: 25 }, (_, i) => html`<i class=${i % 6 ? "" : "is-6"} style=${`left:${(i / 24) * 100}%`}></i>`)}</span>
-            <i class="cs-day-now" ref=${(x) => { dayNow = x; }}><b ref=${(x) => { nowText = x; }}></b></i>
+      <section class="section part" aria-label="對外發送的時段">
+        ${SectionHead("對外發送的時段", { sub: "寄件、發文、群發、到貨通知，只在這段時間送出去" })}
+        <div class="soft-box cs-hours">
+          <div class="cs-times">
+            ${Stepper("幾點開始可以發", "from", fromKeep)}
+            ${Stepper("幾點以後不發", "to", toKeep)}
           </div>
-          <div class="cs-scale" aria-hidden="true">${[0, 6, 12, 18, 24].map((h) => html`<span style=${`left:${(h / 24) * 100}%`}>${h}</span>`)}</div>
+          <div class="cs-ruler">
+            <div class="cs-day" role="img" ref=${(x) => { dayEl = x; }}>
+              <i class="cs-day-on" ref=${(x) => { dayOn = x; }}><b>可以發</b></i>
+              <i class="cs-day-now" ref=${(x) => { dayNow = x; }}><b ref=${(x) => { nowText = x; }}></b></i>
+            </div>
+            <div class="cs-scale" aria-hidden="true">${[0, 6, 12, 18, 24].map((h) => html`<span style=${`left:${(h / 24) * 100}%`}>${h}</span>`)}</div>
+          </div>
         </div>
-        <p class="cs-lead"><b class="t-over" ref=${(x) => { stateEl = x; }}></b> 其他時間是<b>安靜時段</b>：寄件、發文、群發、到貨通知都不會送出去，會排到下一個可以發的時間。半夜收到訊息會吵到客人，也容易被當成廣告。</p>
-        <div class="cs-who">
-          <b>照這個時段的功能（到貨通知也照這個時段）</b>
-          ${ScopeMonos(MODULES.filter((m) => m.out).map((m) => m.id))}
-        </div>
+        <p class="cs-lead"><b class="cx-tag" ref=${(x) => { stateEl = x; }}></b> 其他時間是安靜時段，會先排著，等到可以發的時間才送，不會半夜吵到客人。</p>
         <p class="cs-lead" ref=${(x) => { noteEl = x; }}></p>
+        <div class="cs-who"><b>照這個時段的功能</b>${ScopeMonos(MODULES.filter((m) => m.out).map((m) => m.id))}</div>
       </section>
 
-      <section class="section pg-ink" aria-label="這些事一定先問我">
-        <h2 class="cs-big">這些事<br>一定先問我</h2>
-        <p class="cs-lead">做了就收不回來的事，不管交代得多清楚、有什麼技能，都會停下來等你點頭。這幾項關不掉。</p>
+      <section class="section part" aria-label="這些事一定先問我">
+        ${SectionHead("這些事一定先問我", { sub: "做了就收不回來，一定等你點頭，這幾項關不掉" })}
         <ul class="list">
           ${ALWAYS.map((g) => html`<li class="list-row cs-rule">
-            <span class="col grow"><b class="t-title">${g.text}</b><span class="t-caption t-2">${g.note}</span></span>
-            <span class="cs-locked">${icon("lock")}一定先問</span>
+            <span class="col grow"><b class="t-title">${g.text}</b><span class="t-caption">${g.note}</span></span>
+            <span class="tag">一定先問</span>
           </li>`)}
         </ul>
       </section>
 
-      <section class="section pg-lemon grain" aria-label="預設先問，可以改">
-        <h2 class="t-h1">預設先問，可以改</h2>
-        <p class="cs-lead">這些事收得回來。嫌一直問很煩，說一句「以後都直接做」就會記成技能。</p>
+      <section class="section part" aria-label="預設先問，可以改">
+        ${SectionHead("預設先問，可以改", { sub: "這些事收得回來。嫌一直問很煩，說一句「以後都直接做」就會記成技能" })}
         <div ref=${(x) => { softHost = x; }}></div>
       </section>
 
-      <section class="section pg-pink grain" aria-label="用講的交代">
-        <b class="t-over">用講的交代</b>
-        <button class="cs-siri" type="button" @click=${() => nav.push("siri")}><span class="grow"><b class="cs-big">嘿 Siri</b><span class="cs-lead">怎麼用講的交代事情、要不要唸出來</span></span>${icon("arrow-r")}</button>
+      <section class="section part" aria-label="用講的交代">
+        ${SectionHead("用講的交代")}
+        <div class="list"><button class="list-row cs-siri" type="button" @click=${() => nav.push("siri")}>${icon("mic")}<span class="col grow"><b class="t-title">嘿 Siri</b><span class="t-caption t-2">怎麼用講的交代事情、要不要唸出來</span></span>${icon("chev-r", "ic-sm chev")}</button></div>
       </section>
 
-      <section class="section pg-paper" aria-label="顏色">
-        <h2 class="t-h1">調度台的顏色</h2>
-        <p class="cs-lead">點了馬上換。每個 bot 的顏色在「bot」那一頁，點一個 bot 就能改。</p>
+      <section class="section part" aria-label="顏色">
+        ${SectionHead("調度台的顏色", { sub: "點了馬上換。每個 bot 的顏色在「bot」那一頁改" })}
         ${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), label: "調度台的顏色", onPick: (id) => setColor("console", id) })}
       </section>
 
-      ${isDemo ? html`<section class="section" aria-label="示範">
-        <div class="cs-foot">
-          <h2 class="t-h1">示範</h2>
+      ${isDemo ? html`<section class="section part" aria-label="示範">
+        ${SectionHead("示範時間", { sub: "這裡的任務、技能、排程都是示範用的，時間走得比真的快，方便你看事情怎麼一站一站往下走" })}
+        <div class="soft-box cs-demo-box">
           <div class="cs-demo">
-            <span class="col g3"><span class="t-name" ref=${(x) => { clockState = x; }}></span>${clock.el}<span class="sr-only" ref=${(x) => { clockSay = x; }}></span></span>
-            <button class="btn btn-ghost" type="button" ref=${(x) => { playBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}></button>
+            <span class="col g3"><span class="t-caption t-2" ref=${(x) => { clockState = x; }}></span>${clock.el}<span class="sr-only" ref=${(x) => { clockSay = x; }}></span></span>
+            <button class="btn btn-soft" type="button" ref=${(x) => { playBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}></button>
           </div>
           <div class="seg" role="group" aria-label="示範時間的速度" style="--n:3" ref=${(x) => { segEl = x; }}>
             <i class="seg-thumb" style="--n:3;--i:1"></i>
             ${SPEEDS.map((s) => html`<button type="button" @click=${() => setSettings({ speed: s.v })}>${s.name}</button>`)}
           </div>
-          <p class="cs-lead" ref=${(x) => { speedNote = x; }}></p>
-          <p class="cs-lead t-2">這裡的任務、技能、排程都是示範用的，時間走得比真的快，方便你看事情怎麼一站一站往下走。</p>
+          <p class="t-caption t-2" ref=${(x) => { speedNote = x; }}></p>
         </div>
-        <button class="btn btn-ghost btn-block" type="button" @click=${reset}>${icon("refresh")}重設示範資料</button>
-      </section>` : html`<section class="section" aria-label="bot">
-        <div class="cs-foot">
-          <h2 class="t-h1">bot 還沒接上</h2>
-          <p class="cs-lead">你交代的事會照流程走給你看，不會真的發文、下單、傳訊息。客人的訂單在「後台」，那邊是真的。</p>
-        </div>
-        <button class="btn btn-ghost btn-block" type="button" @click=${empty}>${icon("refresh")}清空 bot 的事</button>
+        <button class="btn btn-soft btn-block" type="button" @click=${reset}>${icon("refresh")}重設示範資料</button>
+      </section>` : html`<section class="section part" aria-label="bot">
+        ${SectionHead("bot 還沒接上", { sub: "你交代的事會照流程走給你看，不會真的發文、下單、傳訊息。客人的訂單在「後台」，那邊是真的" })}
+        <button class="btn btn-soft btn-block" type="button" @click=${empty}>${icon("refresh")}清空 bot 的事</button>
       </section>`}`,
   });
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;

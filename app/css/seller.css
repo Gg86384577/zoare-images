@@ -10,7 +10,7 @@
 /* 小字說明：最後一行不要只剩一個字 */
 .sl .t-caption, .sl-guide li, .sl-lmeta > span, .sl-fchoice .col { text-wrap: pretty; }
 /* 商品名盡量在空格換行，不要最後只剩一個字 */
-.sl-goods h3, .sl-lbody .t-name, .sl-words { word-break: keep-all; overflow-wrap: anywhere; }
+.sl-goods h3, .sl-lbody .t-name { word-break: keep-all; overflow-wrap: anywhere; }
 .sl-keep { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .sl .chip { min-width: var(--tap); }
 .sl-left.btn { align-self: flex-start; padding: 0; }

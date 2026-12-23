@@ -41,7 +41,7 @@ index.html desk.html    兩個 app 的入口（商城、調度台），各有自
 fonts/                  字型檔（只留 app 用得到的字）和 fonts.css，由 tools/fonts.py 產生，不要手改
 css/tokens.css          設計變數（顏色、字、間距、動態）。換配色只改這個檔
 css/base.css            重設、版面骨架、字級 class、小工具
-css/components.css      共用元件（按鈕、白紙卡、描圖紙面板、印章、貼紙…），檔頭有目錄
+css/components.css      共用元件（按鈕、籌碼、清單、玻璃面板、徽章、進度條…），檔頭有目錄
 css/motion.css          進場與換頁動畫
 css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小、尺寸表）
 css/shop*.css seller*.css store.css     商城自己的樣式      css/console*.css bot-face.css tree.css     調度台自己的樣式
@@ -64,26 +64,32 @@ tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
 
 ## 設計語言「型錄」
 
-全新設計，不沿用舊商城的配色。像日本雜誌、商品型錄：**一頁一個大平塗色塊**，白紙（`.card`、`.paper`）放在色塊上，商品去背後直接站在頁面上、帶網點影子。
-方角、黑色實心的主要按鈕、明體 900 的大標題、粗胖數字的價格。沒有漸層底、沒有發光、沒有圓角玻璃卡。
+全新設計，不沿用舊商城的配色。老闆選的方向 B，之後說「看起來有點凌亂，視覺上再舒服一些」，所以現在的規矩是：
 
-- 顏色：`pg-cover`（主色）、`pg-lemon`、`pg-sky`、`pg-pink`、`pg-alt`、`pg-paper`、`pg-ink` 是「這一頁／這一塊的底色」。頁面上的字一律用 `--text-1`／`--text-2`／`--hairline`／`--btn`／`--btn-ink`，
-  不要直接用 `--ink`（放在深色頁上會看不見）。主色可以讓使用者自己換（`js/data/palette.js`，17 色）。
-- 狀態：正在做＝藍、等你＝黃（加長尾夾）、卡住＝對比色、做完＝白紙＋「完成」印章。
-- 字：標題 `--ming`（明體 900）、價格和大數字 `--fat`（`.fat`）、內文 `--hei`、小的英數字 `--slim`（`.num`）。
-- 描圖紙（`.vellum`）只用在浮在內容上面的東西：分頁列、捲動後的導覽列、貼底的動作列、面板、提示。它的上層不能有 opacity／filter／mask／clip-path／mix-blend-mode。
-- 商品圖：`Shot(item)`（`js/core/shot.js`）有去背就站在色塊上，沒有就當一張貼上去的照片。
+- **一頁只有最上面一塊顏色，而且是淡的**（`Screen({ pg })` 的大標那一塊，下緣圓角）。往下都是白底，一段一段用留白分開（`.section.part`），不用色塊或粗線隔。
+- **東西不互相壓、不斜著放，字一律橫著排。** 只有剛剛按了什麼、蓋章的那一下可以有一顆小印章。
+- 商品放在整齊的淡灰格子裡，一樣大；一整排狀態或數字用一樣大的淡灰圓角格子，或用細線分開的清單。
+- 要特別看的一小塊放進淡灰的 `.soft-box`；鮮豔的原色只用在小地方（徽章、進度、小圓點）。
+- 標題用明體、價格用粗胖的數字；沒有漸層底、沒有發光、沒有重的影子。
+
+- 顏色：`pg-cover`（主色）、`pg-lemon`、`pg-sky`、`pg-pink`、`pg-alt` 是最上面那一塊的底色，畫面上看到的是調淡過的（`--cover-pg`…，`palette.js` 的 `softOf`），上面一律黑字；`pg-paper` 是白底，`pg-ink` 只給 VIP 的票券。
+  字和線一律用 `--text-1`／`--text-2`／`--hairline`／`--btn`／`--btn-ink`，會跟著那一塊換。主色可以讓使用者自己換（17 色，也可以自己調）。
+- 狀態：正在做＝淡藍、等你＝淡黃、卡住／來不及／要退款＝淡紅，其他都是灰的。每一個都一定有字，不能只靠顏色分。
+- 字：標題 `--ming`（明體）、價格和大數字 `--fat`（`.fat`，20px 以上）、內文 `--hei`、小的英數字 `--slim`（`.num`）。
+- 描圖紙（`.vellum`，就是玻璃）只用在浮在內容上面的東西：分頁列、捲動後的導覽列、貼底的動作列、面板、提示。它的上層不能有 opacity／filter／mask／clip-path／mix-blend-mode。
+- 商品圖：`Shot(item)`（`js/core/shot.js`）有去背就直接站在格子裡、帶一點很淡的影子，沒有就用照片。
+- 每一段最上面那一行用 `SectionHead(標題, { sub, more, onMore })`（`js/core/section.js`），兩個 app 才會一樣。
 
 硬規則（每個畫面都要過）：
 
 1. 顏色、字級、間距、動態時間**只用 `tokens.css` 的變數**，不寫死數值；缺的先加到 tokens 再用。
 2. 內文對比 ≥ 4.5:1，大字與圖示 ≥ 3:1（用 `tools/audit.cjs` 從截圖量，換了主色也要過）。
 3. 可以點的東西高度 ≥ 44px（`--tap`）。
-4. 一個畫面只有一顆 `.btn-primary`。其他用 `.btn-ghost`（外框）／`.btn-plain`（底線）／`.btn-dark`。
+4. 一個畫面只有一顆 `.btn-primary`（黑色實心）。其他用 `.btn-soft`（淡底）／`.btn-ghost`（細框）／`.btn-plain`（底線）；`.btn-dark` 跟主要按鈕一樣黑，只給面板和卡片裡「就是它」的那一顆。
 5. 商品卡上價格是最大最粗的字。
 6. 一個區塊最多三種字級。
 7. 先看 390px 寬（也要過 360px）：商品兩欄、字不被切、不能左右捲（橫向清單用 `.hscroll`）。
-8. Logo 用圖檔（`LOGO_DARK`／`LOGO_WHITE`），不重打字。
+8. Logo 用圖檔（`LOGO`），不重打字。白字那張（`logo-cat-w.png`）只給黑底的 app 圖示用。
 9. 動態：進場用 `.fx-rise`／`.fx-place`／`.fx-pop`（一載入就看得到，不靠捲動觸發）；互動回饋用 `js/core/motion.js`；尊重「減少動態」。
 10. 不用 `alert/confirm/prompt`（用 `confirmSheet`、`toast`）；不用 `100vh`；不連外部圖片與字型；連結只用畫面內導覽。
 11. 舊 iPhone 也要能跑：不用正規式的「前面不能是」（lookbehind）、`color-mix`、`:has()`。`xs.at(-1)` 可以用（iOS 15.0–15.3 沒有，`js/core/compat.js` 補上了，兩個入口都第一個載入它）。
@@ -115,12 +121,13 @@ import { createStore, clearAll } from "../core/store.js"; // store.get() / set(p
 import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag, afterPress } from "../core/motion.js";
 // afterPress(fn)：手指還按著時先不要動版面（不然正要點的那一下會點空），放開後才做
 import { openSheet, closeAllSheets, confirmSheet, toast } from "../core/sheet.js";
-import { Screen, nav, LOGO_DARK, LOGO_WHITE, logoSrc, restart } from "../core/app.js";
+import { Screen, nav, LOGO, restart } from "../core/app.js";
 import { copyText } from "../core/copy.js";              // 複製；手機不給複製的時候，把字選起來讓他自己按
 import { Yen, Stamp, No } from "../core/print.js";       // 價格（粗胖數字）、印章、黑圓編號
-import { Shot, hasCut } from "../core/shot.js";          // 商品圖：有去背就站在色塊上
+import { Shot, hasCut } from "../core/shot.js";          // 商品圖：有去背就直接站在格子裡
 import { SizeBlock, SizeChart, SizeTable, SizeBoard, SizeMark, SpecTable } from "../core/sizes.js";   // 尺寸規格的畫面零件（見下）
 import { ColorPicker } from "../core/colorpick.js";
+import { SectionHead } from "../core/section.js";       // 一段最上面那一行：標題、一句說明、右邊的「看全部」
 ```
 
 - 一個畫面＝一個檔，`export default function ({ params }) { return Screen({...}) }`（可以是 async）。
@@ -197,8 +204,8 @@ chartOf(item) → null | { cols: ["衣長", "胸圍"], rows: [{ size: "M", v: [6
 specRows(item) → [["尺寸", …], ["容量", …], ["材質", …], ["說明", …]]   sizeLines(item) → ["M：衣長 62、胸圍 100 公分"]
 fixSize(x) / fixChart(c, sizes)      // 把別人填的資料整理乾淨（亂填、負的、太大的都不收）   SIZE_MAX → { side: 400, wear: 300 }（寬深高、尺寸表最多到幾公分）
 // js/core/sizes.js（畫面）
-SizeBlock(item, { bleed, onAsk })    // 方格紙上照實際大小擺出來＋旁邊放硬幣／卡片／手機／A4／人來比＋大數字＋規格表
-SizeChart(item, { bleed })           // 衣服：示意圖（標 A、B…）＋尺寸表＋每一欄怎麼量
+SizeBlock(item, { onAsk, width })    // 方格紙上照實際大小擺出來＋旁邊放硬幣／卡片／手機／A4／人來比＋大數字＋規格表
+SizeChart(item, { onAsk, width })    // 衣服：示意圖（標 A、B…）＋尺寸表＋每一欄怎麼量
 SizeTable(item, { letters?, width? })   SizeBoard(item, { width })   SizeMark(item)（商品卡上的小標）   SpecTable(rows)
 // 只算、不碰畫面的三個（tests/sizes.test.mjs）：
 wearShape(item, cols) → { up, low: "skirt"|"legs"|"", arms }      // 這是什麼衣服：洋裝＝上半身接裙子、連身褲＝上半身接褲管

@@ -1,19 +1,18 @@
-// 調度台 — 一件事的細節：桌上攤開的一張報表紙。你說了什麼 → 調度員怎麼判斷 → 整棵樹走到哪一站（等你的那一站直接在上面決定）→ 為什麼這樣排。
-// 開著的時候會跟著示範時間更新：每一塊只在自己的資料變了才換，剛做完的那一站會蓋章。
+// 調度台 — 一件事的細節：你說了什麼 → 調度員怎麼判斷 → 整棵樹走到哪一站（等你的那一站直接在上面決定）→ 為什麼這樣排。
+// 開著的時候會跟著示範時間更新：每一塊只在自己的資料變了才換，剛做完的那一站會彈一下。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
-import { Binder, Stamp } from "../core/print.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, getTask, getSkill, plan, moduleLoad, pause, resume, cancel, bump as setLevel, reassign } from "../data/console.js";
 import { MODULES, getModule, LANES, QUADRANTS } from "../data/dispatch.js";
-import { chiefName, botOf, getAi, teamOf } from "../data/crew.js";
+import { chiefName, botOf, getAi } from "../data/crew.js";
 import { BotFace } from "./botface.js";
 import { FaceOf, FACE, AiTag, whoText } from "./team.js";
-import { StepTree, tickSteps } from "./treeview.js";
+import { StepTree, StateTag, Segs, tickSteps, faceOfTask, STEP_CLS } from "./treeview.js";
 import { BotSheet } from "./botsheets.js";
 import { viewOf, when, warningsOf, follow, LEVEL, TASK_STATE } from "./view.js";
 import { AskBody, AskActs, stampOn, tryAgain, sure, paint, patchLive, needShop, clockAt, dayWord, howLong } from "./inbox.js";
@@ -21,7 +20,7 @@ import { AskBody, AskActs, stampOn, tryAgain, sure, paint, patchLive, needShop, 
 /** 每一站的狀態怎麼說 */
 const STEP = { done: "完成", run: "進行中", wait: "等你同意", stuck: "卡住了", todo: "還沒輪到" };
 /** 狀態 → 那一小塊的顏色 */
-const STEP_PG = { done: "pg-paper", run: "pg-sky", wait: "pg-lemon", stuck: "pg-alt", todo: "pg-paper" };
+const STEP_PG = { done: "is-plain", run: "is-plain", wait: "pg-lemon", stuck: "pg-alt", todo: "is-plain" };
 /** 四個象限各配一個小圖示（不只靠顏色分） */
 const QUAD_ICON = { P1: "bolt", P2: "calendar", P3: "layers", P4: "hourglass" };
 const OVER = ["done", "cancelled"];      // 已經結束的事：不能再暫停、改派、取消
@@ -113,22 +112,15 @@ export default function TaskScreen({ params }) {
 
   /* ---------------------------------------------------------------- 每一塊怎麼畫 */
 
-  /** 最上面那一條：底色＝狀態，跟樹狀圖、總覽的紙一樣；標題印得最大 */
+  /** 最上面那一塊：什麼狀態、什麼事、現在在做什麼、走到第幾站 */
   function Strip(t, v) {
-    const st = v.state === "cancelled" ? { label: "已取消", pg: "paper" } : TASK_STATE[v.state] || TASK_STATE.queued, rank = { run: 0, wait: 1, stuck: 2, todo: 3, done: 4 };
-    const keep = t.title.split(/[，：、。 ]/).every((x) => x.length <= 9);      // 每一小句都放得進一行，就只在標點後面換行
-    const team = teamOf(t), on = team.filter((x) => ["run", "wait", "stuck"].includes(x.state));
-    const faces = (on.length ? on : [...team].sort((a, b) => rank[a.state] - rank[b.state])).slice(0, 2);
-    return html`<div class="tk-strip form on-desk pg-${st.pg}"><span class="form-p"></span>
-      ${v.state === "waiting" ? Binder("left:24px;top:-22px") : null}
-      <div class="tk-in">
-        <div class="tk-meta"><b class="t-over">${st.label}</b><b>${v.recur || (LEVEL[v.level] || LEVEL.P4).label}</b><span>${From(t)}</span></div>
-        <h1 class="t-h1 ${keep ? "is-keep" : ""}">${t.title}</h1>
-        <div class="tk-line"><span class="tk-faces" aria-hidden="true">${faces.map((x) => BotFace(x.bot, { state: FACE[x.state] || "idle", size: "" }))}</span><p data-now=${id}>${v.nowText}</p></div>
-        <span class="tv-segs" aria-hidden="true">${v.steps.map((s) => html`<i class=${`is-${s.state}`} data-seg=${s.id}></i>`)}<b>${v.state === "done" ? `${v.total} 站都走完了` : `做完 ${v.done} 站，共 ${v.total} 站`}</b></span>
-      </div>
-      ${v.state === "done" ? Stamp("完成", { size: "lg", slam: !!lastState && lastState !== "done" }) : null}
-    </div>`;
+    const st = v.state === "cancelled" ? { label: "已取消", cls: "" } : TASK_STATE[v.state] || TASK_STATE.queued, x = faceOfTask(t);
+    return html`<header class="mast pg-cover grain">
+      <div class="tk-meta">${StateTag(st.cls, st.label)}<span>${v.recur || (LEVEL[v.level] || LEVEL.P4).label}・${From(t)}</span></div>
+      <h1 class="mast-t tk-h">${t.title}</h1>
+      <div class="tk-line"><span aria-hidden="true">${x ? BotFace(x.bot, { state: FACE[x.state] || "idle", size: "" }) : null}</span><p data-now=${id}>${v.nowText}</p></div>
+      <div class="tk-prog">${Segs(v)}<span>${v.state === "done" ? `${v.total} 站都走完了` : `做完 ${v.done} 站，共 ${v.total} 站`}</span></div>
+    </header>`;
   }
 
   /** 這件事是怎麼來的：你什麼時候說的，或是哪個固定排程 */
@@ -138,13 +130,13 @@ export default function TaskScreen({ params }) {
 
   /** 你原本說的那句話 */
   function Said(t) {
-    return html`<p class="tv-said"><b class="t-over">${t.kind === "scheduled" ? "排程" : "你說"}</b><q>${t.raw || t.title}</q></p>`;
+    return html`<p class="tv-said"><span class="t-caption t-2">${t.kind === "scheduled" ? "固定排程" : "你說"}</span><q>${t.raw || t.title}</q></p>`;
   }
 
-  /** 時間：不是今天就在上面多寫一行哪一天 */
+  /** 時間：不是今天就多寫哪一天 */
   function At(label, t, words, late) {
     const day = t ? dayWord(t) : "";
-    return html`<div class="${late ? "is-late" : ""}"><dt>${label}${day && day !== "今天" ? html`<b>${day}</b>` : null}</dt><dd class=${t ? "fat" : ""}>${t ? hm(t) : words}</dd></div>`;
+    return html`<div class="${late ? "is-late" : ""}"><dt>${label}${day && day !== "今天" ? `（${day}）` : ""}</dt><dd class=${t ? "fat" : ""}>${t ? hm(t) : words}</dd></div>`;
   }
 
   /** 調度員的判斷：多急、為什麼；期限和預計幾點做完印得最大 */
@@ -158,7 +150,7 @@ export default function TaskScreen({ params }) {
       : ["預計做完", t.eta, "排程中"];
     return html`<p><b>${lv.label}，${lv.hint}</b>　${t.priority?.reason || ""}</p>
       <dl class="tk-facts">${At("期限", t.due, "沒有期限")}${At(end[0], end[1], end[2], late)}</dl>
-      ${v.state === "waiting" ? html`<p>這是假設你馬上同意算出來的時間。</p>` : null}
+      ${v.state === "waiting" ? html`<p class="t-caption t-2">這是假設你馬上同意算出來的時間。</p>` : null}
       ${late ? html`<p class="notice notice-hot">${icon("alert")}<span>${late.text}。想趕上，可以把它調成更急，或把某一站改派給有空的 bot。</span></p>` : null}`;
   }
 
@@ -199,7 +191,7 @@ export default function TaskScreen({ params }) {
       s.gate && s.state === "todo" ? ["先問你", s.approved ? "你已經同意了，時間到就做" : `做之前會先問你：${s.gate.text}${s.gate.hard ? "（不能反悔）" : ""}`] : null].filter(Boolean);
     const sheet = openSheet({
       title: `第 ${t.steps.indexOf(s) + 1} 站`,
-      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s.module, { state: s.state, size: "lg" })}<div class="col g1 grow"><b class="t-over">${STEP[s.state] || STEP.todo}</b><b class="t-heading">${whoText(s.module)}</b>${AiTag(getAi(bot?.ai))}</div>${s.state === "done" ? Stamp("完成", { size: "sm" }) : null}</div>
+      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s.module, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s.module)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(STEP_CLS[s.state] || "", STEP[s.state] || STEP.todo)}</div>
         <table class="spec"><tbody>${rows.map(([k, x]) => html`<tr><th scope="row">${k}</th><td>${x}</td></tr>`)}</tbody></table>`,
       foot: html`<button class="btn btn-ghost" type="button" @click=${() => { sheet.close(); bot ? BotSheet(bot.id) : nav.push("module", { id: s.module }); }}>看這個 bot</button>
         ${s.state !== "done" && !OVER.includes(t.state) ? html`<button class="btn btn-ghost" type="button" @click=${() => { sheet.close(); openReassign(s.id); }}>改派</button>` : null}`,
@@ -267,8 +259,8 @@ export default function TaskScreen({ params }) {
   const el = Screen({
     title: "任務細節",
     mast: "own",
+    pg: "cover",
     back: true,
-    desk: true,
     className: "tk",
     cta: html`
       <button class="tk-tool" type="button" ref=${(x) => { pauseBtn = x; }} @click=${togglePause}></button>
@@ -278,17 +270,12 @@ export default function TaskScreen({ params }) {
     body: html`
       <div class="tk-desk" data-task=${id} ref=${(x) => { content = x; }}>
         <div class="tk-top" data-title ref=${(x) => { strip = x; }}></div>
-        <div class="tk-paper form on-desk pg-paper"><span class="form-p"></span>
-          <div class="tk-body">
-            <div ref=${(x) => { said = x; }}></div>
-            <div class="tk-judge" ref=${(x) => { judge = x; }}></div>
-            <div class="tk-route" ref=${(x) => { route = x; }}></div>
-            <div ref=${(x) => { why = x; }}></div>
-          </div>
-        </div>
+        <section class="section part"><div ref=${(x) => { said = x; }}></div><div class="tk-judge" ref=${(x) => { judge = x; }}></div></section>
+        <section class="section part"><h2 class="t-h1">走到哪了</h2><div class="soft-box tk-tree" ref=${(x) => { route = x; }}></div></section>
+        <section class="section part" ref=${(x) => { why = x; }}></section>
       </div>
       <div class="tk-gone" hidden ref=${(x) => { gone = x; }}>
-        <p class="t-display">找不到<br>這件事</p><p class="t-body">它可能已經取消，或是清空過了。</p>
+        <p class="t-h1">找不到這件事</p><p class="t-body t-2">它可能已經取消，或是清空過了。</p>
         <button class="btn btn-primary" type="button" @click=${() => nav.pop()}>回上一頁</button>
       </div>`,
   });

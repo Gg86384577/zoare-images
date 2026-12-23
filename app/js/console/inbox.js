@@ -1,4 +1,4 @@
-// 調度台 — 等你處理：要你同意的、卡住的，一件一張報表紙攤在桌上，寫清楚「同意之後到底會發生什麼」。
+// 調度台 — 等你處理：要你同意的、卡住的，一件一張卡片，寫清楚「同意之後到底會發生什麼」。
 // 這個檔也放了總覽、任務細節、功能頁會一起用的零件（同意卡、退回面板、不能反悔的再確認、
 // 清單同步、跟著時間變的小字），所以那幾個畫面會從這裡 import。
 
@@ -7,7 +7,7 @@ import { icon } from "../core/icons.js";
 import { nt, md, hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, flip } from "../core/motion.js";
-import { Binder, Stamp, Yen } from "../core/print.js";
+import { Stamp, Yen } from "../core/print.js";
 import { Shot, pageOf } from "../core/shot.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
@@ -62,7 +62,7 @@ export function paint(host, sig, render) {
   return true;
 }
 
-/** 把一張要消失的卡片留在原地淡出（先讓出位置，後面的卡片才能滑過來）；剛蓋了「同意」的，等章蓋好再滑出桌面。r、hr＝它和清單原本的位置 */
+/** 把一張要消失的卡片留在原地淡出（先讓出位置，後面的卡片才能滑過來）；剛蓋了「同意」的，等章蓋好再滑走。r、hr＝它和清單原本的位置 */
 export const OFF_MS = 860;      // 蓋章＋滑出去一共多久（和 css 的 ap-off 一樣）
 function vanish(box, host, r, hr) {
   box.__gone = true;
@@ -267,11 +267,11 @@ function Poster(d, big) {
   const size = big ? "is-big" : "";
   if (shopState === "idle" || shopState === "loading") return html`<span class="ap-poster skeleton ${size}" role="img" aria-label="宣傳圖載入中"></span>`;
   if (!d.poster.length) return null;
-  const [a, ...rest] = d.poster, pg = pageOf(a) === "lemon" ? "pink" : pageOf(a);      // 底下那張紙是黃的，圖就不要也是黃的
+  const [a, ...rest] = d.poster, pg = pageOf(a) === "lemon" ? "pink" : pageOf(a);      // 卡片是黃的，圖就不要也是黃的
   return html`<span class="ap-poster pg-${pg} grain ${size}" role="img" aria-label="宣傳圖草稿">
     <b class="ap-poster-t">本週新品</b>
     <span class="ap-poster-a">${Shot(a, { eager: true })}</span>
-    ${big ? html`${rest.slice(0, 2).map((x, i) => html`<span class="ap-poster-s is-${i}">${Shot(x, { eager: true })}</span>`)}${Yen(a.g, { size: 62, cls: "ap-poster-p" })}` : null}
+    ${big ? html`${rest.slice(0, 2).map((x, i) => html`<span class="ap-poster-s is-${i}">${Shot(x, { eager: true })}</span>`)}${Yen(a.g, { size: 24, cls: "ap-poster-p" })}` : null}
   </span>`;
 }
 
@@ -281,11 +281,11 @@ const Facts = (rows) => (rows.length ? html`<table class="spec ap-spec"><tbody>$
 /** 草稿預覽：貼文排成真的貼文、訂單把金額印得最大（full＝全部列出來） */
 export function Preview(item, full = false) {
   const d = draftOf(item.task, item.step);
-  const label = html`<b class="t-over">${d.label}</b>`;
+  const label = html`<span class="ap-label">${d.label}</span>`;
   const money = d.facts.find(([, v]) => /NT\$[\d,]+/.test(v));
   if (money) {
     const [, about, n] = money[1].match(/^(.*?)NT\$([\d,]+)/);
-    return html`<div class="ap-preview"><p class="ap-money">${label}<b>${money[0]}</b></p>
+    return html`<div class="ap-preview">${label}
       <p class="ap-num">${about ? html`<b>${about}</b>` : null}${Yen(Number(n.replace(/,/g, "")))}</p>
       ${Facts(d.facts.filter((x) => x !== money).slice(0, full ? 9 : 1))}
     </div>`;
@@ -295,13 +295,13 @@ export function Preview(item, full = false) {
   if (d.poster) {
     return full
       ? html`<div class="ap-preview">${label}
-          <div class="ap-post pg-paper">${Poster(d, true)}<div class="ap-post-t">${text}</div></div>
+          ${Poster(d, true)}<div class="ap-post-t">${text}</div>
           ${Facts(d.facts)}
         </div>`
       : html`<div class="ap-preview is-side">${Poster(d, false)}<div class="ap-side-t">${label}${text}</div></div>`;
   }
   return html`<div class="ap-preview">${label}
-    ${lines.length ? html`<div class="${full && lines.length > 1 ? "ap-post pg-paper" : ""}"><div class="ap-post-t">${text}</div></div>` : null}
+    ${lines.length ? html`<div class="ap-post-t">${text}</div>` : null}
     ${Facts(full || !lines.length ? d.facts : [])}
   </div>`;
 }
@@ -413,7 +413,7 @@ export function tryAgain({ task, step }) {
   toast(`再試一次了，「${whoText(step.module)}」重新開始`, { icon: "refresh" });
 }
 
-/* ================================================================== 一張等你處理的報表紙 */
+/* ================================================================== 一張等你處理的卡片 */
 
 /** 要你同意的那一站：草稿預覽＋同意後會怎樣＋不能反悔的提醒（總覽、等你處理、任務頁都用這一塊） */
 export function AskBody(item, { full = false } = {}) {
@@ -427,7 +427,7 @@ export function AskBody(item, { full = false } = {}) {
     </div>`;
 }
 
-/** 在一張紙上蓋「同意」。回傳把章拿掉的函式（沒有同意成功時用） */
+/** 在一張卡片上蓋「同意」。回傳把章拿掉的函式（沒有同意成功時用） */
 export function stampOn(sheet) {
   const mark = Stamp("同意", { size: "lg", slam: true, tilt: -12 });
   mark.classList.add("ap-stamp");
@@ -443,7 +443,7 @@ export function AskActs(item, { before } = {}) {
 }
 
 /**
- * 一張「等你處理」的紙：黃的夾著長尾夾＝等你同意，紅的＝卡住。item＝inbox() 的一筆 { task, step, kind: "approve" | "stuck", module }
+ * 一張「等你處理」的卡片：淡黃＝等你同意，淡紅＝卡住。item＝inbox() 的一筆 { task, step, kind: "approve" | "stuck", module }
  *   full   — 等你處理頁用的完整版（草稿全部列出來、多一句為什麼問你）
  *   before(卡片) — 同意的那一下想多做的事（章一定會蓋）
  */
@@ -452,19 +452,16 @@ export function NeedCard(item, { full = false, before } = {}) {
   const now = clockNow();
   const stuck = kind === "stuck";
   const since = stuck ? step.start : step.since;
-  const card = html`<article class="ap-card form on-desk ${stuck ? "pg-alt is-stuck" : "pg-lemon is-ask"} ${full ? "is-full" : ""}"><span class="form-p"></span>
-    ${stuck ? null : Binder("left:24px;top:-22px")}
-    <div class="ap-in">
+  const card = html`<article class="ap-card ${stuck ? "pg-alt" : "pg-lemon"} ${full ? "is-full" : ""}">
       <button class="ap-title" type="button" @click=${() => nav.push("task", { id: task.id })}>
         ${FaceOf(step.module, { state: stuck ? "stuck" : "wait", size: "" })}
         <span class="ap-head">
-          <span class="ap-meta"><b>${(LEVEL[task.priority?.level] || LEVEL.P4).label}</b>${since ? html`<span>${stuck ? "卡了 " : "等了 "}<span data-ago=${since}>${howLong(now - since)}</span></span>` : null}</span>
           <b class="ap-name clamp-2">${task.title}</b>
-          <span class="ap-kind">「${whoText(step.module)}」${stuck ? "卡住了" : "要你同意"}<span class="sr-only">，看細節</span></span>
+          <span class="ap-meta">${(LEVEL[task.priority?.level] || LEVEL.P4).label}・${stuck ? "卡住 " : "等你 "}${since ? html`<span data-ago=${since}>${howLong(now - since)}</span>` : null}了<span class="sr-only">，「${whoText(step.module)}」${stuck ? "卡住了" : "要你同意"}，看細節</span></span>
         </span>
       </button>
       ${stuck
-        ? html`<div class="ap-stuck"><b class="t-over">卡在這裡</b><p class="ap-reason">${step.why || "這一站需要你看一下"}</p>
+        ? html`<div class="ap-stuck"><span class="ap-label">卡在這裡</span><p class="ap-reason">${step.why || "這一站需要你看一下"}</p>
             <p class="ap-stuck-tip">可以再試一次；還是不行，就到細節裡換別的 bot 做。</p></div>`
         : AskBody(item, { full })}
       <footer class="ap-acts">
@@ -478,7 +475,6 @@ export function NeedCard(item, { full = false, before } = {}) {
             return () => { lift(); box?.classList.remove("is-agreed"); };
           } })}
       </footer>
-    </div>
   </article>`;
   return card;
 }
@@ -532,7 +528,7 @@ function approveAll() {
 export default function InboxScreen({ params }) {
   if (params.only) { only = params.only; delete params.only; }    // 從總覽點「等你／卡住」進來：先只看那一種
   let subEl, tiles, list, empty, sumEl, allBtn;
-  const KINDS = [["approve", "lemon", "要同意"], ["stuck", "alt", "卡住了"]];
+  const KINDS = [["all", "", "全部"], ["approve", "is-need", "要同意"], ["stuck", "is-stuck", "卡住了"]];
 
   function draw() {
     const all = sortNeeds(inbox());
@@ -543,18 +539,17 @@ export default function InboxScreen({ params }) {
     const items = only === "approve" ? asks : only === "stuck" ? stucks : all;
     const hardN = asks.filter((x) => x.step.gate?.hard).length;
 
-    // 大標旁邊兩格：各有幾件，點了只看那一種，再點一次看全部
-    if (paint(tiles, JSON.stringify([only, asks.length, stucks.length]), () => KINDS.map(([id, pg, label]) => {
-      const n = id === "approve" ? asks.length : stucks.length;
-      return html`<button class="tv-count pg-${pg} ${only === id ? "is-on" : ""}" type="button" disabled=${!n} aria-pressed=${String(only === id)} @click=${() => { only = only === id ? "all" : id; draw(); }}><b class="fat">${n}</b><span>${label}</span></button>`;
+    // 大標下面三格：各有幾件，點了只看那一種
+    if (paint(tiles, JSON.stringify([only, asks.length, stucks.length]), () => KINDS.map(([id, cls, label]) => {
+      const n = id === "approve" ? asks.length : id === "stuck" ? stucks.length : all.length;
+      return html`<button class="${cls} ${only === id ? "is-on" : ""}" type="button" disabled=${!n} aria-pressed=${String(only === id)} @click=${() => { only = id; draw(); }}><b class="fat">${n}</b><span>${label}</span></button>`;
     })) && list.__synced) for (const b of tiles.querySelectorAll(".is-on .fat")) bump(b);
     tiles.hidden = !all.length;
-    setText(subEl, all.length ? "你點頭了才會動。不能反悔的事會特別標出來，同意前再問你一次。" : `有需要你決定的事，${chiefName()}才會來找你。`);
+    setText(subEl, all.length ? "你點頭了才會動。不能反悔的，同意前會再問你一次。" : `有需要你決定的事，${chiefName()}才會來找你。`);
     syncList(list, items, {
       key: needKey,
       sig: (it) => needSig(it, true),
       render: (it) => NeedCard(it, { full: true }),
-      wrap: (it) => html`<div class=${`ib-item ${it.kind === "stuck" ? "" : "is-clipped"}`}></div>`,
     });
     empty.hidden = items.length > 0;
     const bar = el.querySelector(".cta-bar");
@@ -568,9 +563,9 @@ export default function InboxScreen({ params }) {
   const el = Screen({
     title: "等你處理",
     back: true,
-    desk: true,
     className: "ib",
-    mast: html`<div class="ib-top"><div class="ib-tiles" role="group" aria-label="只看某一種" ref=${(x) => { tiles = x; }}></div><p ref=${(x) => { subEl = x; }}></p></div>`,
+    sub: html`<span ref=${(x) => { subEl = x; }}></span>`,
+    mast: html`<div class="cx-nums" role="group" aria-label="只看某一種" ref=${(x) => { tiles = x; }}></div>`,
     cta: html`<span class="cta-sum t-caption" ref=${(x) => { sumEl = x; }}></span>
       <button class="btn btn-ghost" type="button" ref=${(x) => { allBtn = x; }} @click=${approveAll}><span></span></button>`,
     body: html`
@@ -578,8 +573,8 @@ export default function InboxScreen({ params }) {
         <div class="cx-list ib-list fx-stagger" ref=${(x) => { list = x; }}></div>
         <div class="ib-empty" hidden ref=${(x) => { empty = x; }}>
           ${ChiefFace({ state: "idle", size: "xl" })}
-          <p class="t-display">都處理<br>完了</p>
-          <p class="t-body">同意過的事，可以到樹狀圖看它走到哪一站。</p>
+          <p class="t-h1">都處理完了</p>
+          <p class="t-body t-2">同意過的事，可以到樹狀圖看它走到哪一站。</p>
           <button class="btn btn-primary" type="button" @click=${() => nav.tab("tree")}>看樹狀圖</button>
         </div>
       </div>`,

@@ -1,4 +1,4 @@
-// 調度台 — 後台各頁共用的零件：跟著資料重畫、還沒連上的說明、動手前的確認、一張訂單的紙、寄出的面板
+// 調度台 — 後台各頁共用的零件：跟著資料重畫、還沒連上的說明、動手前的確認、訂單的一列、寄出的面板
 // 每一個會改到訂單的按鈕都先開一張面板，寫清楚會發生什麼、會不會傳 LINE 給客人；
 // 按下去會等到資料換成新的才關，免得手快按兩次、客人收到兩次通知。
 
@@ -6,21 +6,22 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { hm, md, nt, num, rel } from "../core/format.js";
+import { hm, md, nt, num, rel, sp } from "../core/format.js";
 import { Yen } from "../core/print.js";
 import { Pic } from "../core/shot.js";
 import { shipFee } from "../data/rules.js";
+import { StateTag } from "./treeview.js";
 import { office, wake, refresh, connect, lineUrl, isDemo, todoOf, STAGES, CMD, act, actDg, ms, platName, isFee, leftOf, refOf, orderOf, lookup, dueOf, feeChoices, cleanCode, half, warnText } from "../data/office.js";
 
 /* ------------------------------------------------------------------ 跟著資料變 */
 
 /**
- * live(畫面, 放內容的地方, draw)：資料換新的時候叫 draw(data)；還沒拿到資料的時候放說明（在拿、沒連上、打不開）。
+ * live(畫面, 放內容的地方, draw, { top })：資料換新的時候叫 draw(data)；還沒拿到資料的時候放說明（在拿、沒連上、打不開）。
+ * top：最上面那塊淡色自己畫的頁（首頁、一張訂單、一組湊單）給放大標的地方，沒有資料的時候大標也一起換。
  * 打開畫面、從別的 app 切回來，資料放超過一分鐘就自己更新；畫面上有 data-fresh 的按鈕會跟著顯示在不在更新。
- * blank()：換成說明之前，要把其他塊清掉的畫面用。
- * 伺服器說有哪幾項這次沒讀到（data.warn），每一頁最上面都會寫出來：少了幾張單，不能讓他以為都處理完了。
+ * 伺服器說有哪幾項這次沒讀到（data.warn），每一頁大標下面都會寫出來：少了幾張單，不能讓他以為都處理完了。
  */
-export function live(el, host, draw, blank) {
+export function live(el, host, draw, { top } = {}) {
   let shown = null;
   const warn = html`<div class="of-warn" role="status" hidden></div>`;
   host.before(warn);
@@ -32,15 +33,15 @@ export function live(el, host, draw, blank) {
     for (const t of el.querySelectorAll("[data-fresh-text]")) t.textContent = freshText(s);
     const now = s.data || `${s.key}|${s.err}`;
     if (now === shown) return;
-    if (shown) host.classList.add("no-fx");                 // 第一次才播進場動畫，之後換資料直接換
+    if (shown) for (const h of [top, host]) h?.classList.add("no-fx");      // 第一次才播進場動畫，之後換資料直接換
     shown = now;
     const miss = s.data?.warn || [];
     warn.hidden = !miss.length;
     mount(warn, miss.length ? html`<p class="notice notice-need">${icon("alert")}<span>${warnText(miss)}</span></p>` : "");
     if (s.data) { draw(s.data); return; }
-    blank?.();
-    host.__sig = undefined;                                 // 等一下資料來了要重畫，就算內容跟之前一樣
-    mount(host, Blank(s));
+    const bar = el.querySelector(".cta-bar");      // 還不知道是哪一張單，底下那顆先收起來；資料來了，畫面自己會再打開
+    if (bar) { bar.hidden = true; el.classList.remove("has-cta"); }
+    noData(s, { top, host });
   };
   const off = office.subscribe(sync), back = () => { if (!document.hidden) wake(); };
   document.addEventListener("visibilitychange", back);
@@ -61,7 +62,7 @@ export const FreshBtn = () => html`<button class="icon-btn of-fresh" type="butto
 
 /** 總覽上的一條：後台有幾件要處理。沒事就不出現；還沒連上就變成連上的入口 */
 export function OfficeStrip() {
-  const el = html`<button class="ov-office pg-ink" type="button" hidden @click=${() => nav.tab("office")}>${icon("store")}<span class="col grow"><b class="t-title"></b><span class="t-caption"></span></span>${icon("arrow-r")}</button>`;
+  const el = html`<button class="soft-box ov-office" type="button" hidden @click=${() => nav.tab("office")}>${icon("store")}<span class="col grow"><b class="t-title"></b><span class="t-caption t-2"></span></span>${icon("chev-r", "ic-sm")}</button>`;
   const [head, text] = el.querySelectorAll(".t-title, .t-caption");
   const off = office.subscribe(draw);
   function draw(s) {
@@ -77,33 +78,45 @@ export function OfficeStrip() {
 }
 
 /** 示範資料的小標 */
-export const DemoTag = () => (isDemo ? html`<span class="badge badge-pre">示範</span>` : null);
+export const DemoTag = () => (isDemo ? html`<span class="badge of-demo">示範</span>` : null);
 
-/** 桌面上的一張報表紙 */
-export const Paper = (body, { pg = "paper", cls = "" } = {}) => html`<div class="of-p form on-desk pg-${pg} ${cls}"><span class="form-p"></span><div class="of-in">${body}</div></div>`;
+/* ------------------------------------------------------------------ 沒有東西可以放的時候 */
 
-/* ------------------------------------------------------------------ 還沒有資料的時候 */
+/**
+ * 一句大標、一句說明、能做的事。{ top, host } 跟 live 一樣：有 top 的頁大標放在那塊淡色裡，沒有的就放在白底上。
+ * sig：記住現在放的是哪一種，資料再來的時候 paint 才知道要重畫。
+ */
+export function blank({ top, host }, { title, text, body = null, sig = "blank" }) {
+  host.__sig = sig;
+  mount(host, html`<section class="section part of-blank">${top ? null : html`<div class="col g2"><h2 class="t-h1">${title}</h2>${text ? html`<p class="t-body t-2">${text}</p>` : null}</div>`}${body}</section>`);
+  if (!top) return;
+  top.__sig = sig;
+  mount(top, html`<header class="mast pg-cover grain of-top"><h1 class="mast-t" data-title>${title}</h1>${text ? html`<div class="mast-sub">${text}</div>` : null}</header>`);
+}
 
-function Blank(s) {
-  if (!s.key) return NoKey();
-  if (s.err) return Paper(html`<p class="t-heading">打不開後台</p><p class="t-body">${s.err}</p><button class="btn btn-primary" type="button" @click=${() => refresh()}>再試一次</button>`, { cls: "of-blank" });
-  return html`<div class="of-wait" role="status"><span class="sr-only">正在拿訂單</span>${[0, 1, 2].map(() => html`<i class="skeleton"></i>`)}</div>`;
+function noData(s, at) {
+  if (!s.key) { blank(at, { title: "連上你的後台", text: "連上就看得到客人的訂單。", body: NoKey() }); return; }
+  if (s.err) { blank(at, { title: "打不開後台", text: s.err, body: html`<button class="btn btn-primary" type="button" @click=${() => refresh()}>再試一次</button>` }); return; }
+  at.host.__sig = "wait";
+  mount(at.host, html`<div class="of-wait" role="status"><span class="sr-only">正在拿訂單</span>${[0, 1, 2].map(() => html`<i class="skeleton"></i>`)}</div>`);
+  if (!at.top) return;
+  at.top.__sig = "wait";
+  mount(at.top, html`<header class="mast pg-cover grain of-top" aria-hidden="true"><div class="of-wait"><i class="skeleton is-t"></i><i class="skeleton is-l"></i></div></header>`);
 }
 
 /** 還沒連上：去 LINE 拿連結，點了就連上；加到主畫面或安裝的 app 拿不到瀏覽器裡的鑰匙，可以把連結貼進來 */
 function NoKey() {
   let input, hint;
   const go = () => { if (!connect(input.value)) { hint.textContent = input.value.trim() ? "這不是調度台的連結，回 LINE 把整段連結複製過來" : "先把連結貼上來"; hint.parentNode.classList.add("is-error"); } };
-  return Paper(html`<h2 class="t-h1">連上你的後台</h2>
-    <ol class="of-steps">
+  return html`<ol class="of-steps">
       <li><b class="no">1</b><span>到官方帳號的 LINE 對話，傳「後台」</span></li>
       <li><b class="no">2</b><span>點回覆裡「調度台」的連結，就連上了</span></li>
     </ol>
-    <a class="btn btn-line btn-block" href=${lineUrl()} target="_blank" rel="noopener">${icon("chat")}去 LINE 傳「後台」</a>
+    <a class="btn btn-line btn-lg btn-block" href=${lineUrl()} target="_blank" rel="noopener">${icon("chat")}去 LINE 傳「後台」</a>
     <div class="field"><label for="of-link">點了還是這一頁？把連結貼在這裡</label>
       <input class="input" id="of-link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" ref=${(x) => { input = x; }}>
       <p class="field-hint" ref=${(x) => { hint = x; }}>只有老闆的 LINE 拿得到這個連結，不要傳給別人。</p></div>
-    <button class="btn btn-ghost btn-block" type="button" @click=${go}>連上</button>`, { cls: "of-blank" });
+    <button class="btn btn-soft btn-block" type="button" @click=${go}>連上</button>`;
 }
 
 /* ------------------------------------------------------------------ 動手前的確認 */
@@ -127,10 +140,10 @@ export function ask({ title, body = null, line, yes, no = "先不要", go, done 
   return new Promise((resolve) => {
     let yesBtn, noBtn, errEl, out = null;
     const s = openSheet({
-      title,
+      title: sp(title),
       className: "of-ask",
-      body: html`${typeof body === "string" ? html`<p class="t-body">${body}</p>` : body}${line === undefined ? null : LineNote(line)}<p class="notice notice-hot of-err" role="alert" hidden ref=${(x) => { errEl = x; }}></p>`,
-      foot: html`<button class="btn btn-ghost" type="button" ref=${(x) => { noBtn = x; }} @click=${() => s.close()}>${no}</button><button class="btn btn-dark" type="button" ref=${(x) => { yesBtn = x; }} @click=${run}>${yes}</button>`,
+      body: html`${typeof body === "string" ? html`<p class="t-body">${sp(body)}</p>` : body}${line === undefined ? null : LineNote(line)}<p class="notice notice-hot of-err" role="alert" hidden ref=${(x) => { errEl = x; }}></p>`,
+      foot: html`<button class="btn btn-soft" type="button" ref=${(x) => { noBtn = x; }} @click=${() => s.close()}>${no}</button><button class="btn btn-dark" type="button" ref=${(x) => { yesBtn = x; }} @click=${run}>${yes}</button>`,
       onClose: () => resolve(out),
     });
     async function run() {
@@ -163,12 +176,12 @@ export function ask({ title, body = null, line, yes, no = "先不要", go, done 
 export const heard = (r, text) => (r.told ? `${text}，也通知客人了` : `${text}。LINE 沒有傳到客人，要自己跟他說`);
 /** 結果：一兩句用提示，很多行就開面板 */
 export function tell(text) {
-  const t = String(text || "好了");
+  const t = sp(String(text || "好了"));
   if (t.split("\n").length > 2 || t.length > 46) openSheet({ title: "處理好了", body: html`<p class="t-body of-say">${t}</p>` });
   else toast(t.replace(/\n+/g, "，"), { ms: t.length > 18 ? 3200 : 2200 });
 }
 
-/* ------------------------------------------------------------------ 一張訂單的紙 */
+/* ------------------------------------------------------------------ 訂單的一列 */
 
 /** 一排小圖，最多幾張；更多的寫 +3 */
 export const Thumbs = (lines, max = 4) => {
@@ -182,19 +195,16 @@ export function orderLine(o) {
   return [what, o.paid5 && ["已回報匯款", "待確認"].includes(o.status) ? `後五碼 ${o.paid5}` : o.pay === "LINE Pay" ? "LINE Pay" : "", /VIP/.test(o.tier) ? "VIP" : ""].filter(Boolean).join("・");
 }
 
-/** 訂單列表裡的一張：上面一條寫現在輪到誰，名字和金額最大；要對帳的可以直接按「收到了」 */
-export function OrderPaper({ o, stage }) {
-  const st = STAGES[stage], quick = stage === "check";
-  return html`<div class="of-o ${quick ? "is-quick" : ""}" data-id=${o.id}>
+/** 訂單列表裡的一張：名字、現在輪到誰、多少錢；下面一行小字、買的東西。要對帳的可以直接按「收到了」 */
+export function OrderRow({ o, stage }) {
+  const st = STAGES[stage], quick = stage === "check", pics = o.lines.some((l) => l.img || l.id);
+  return html`<div class="of-o ${quick ? "is-quick" : ""} ${pics ? "" : "is-bare"}" data-id=${o.id}>
     <button class="of-o-main" type="button" @click=${() => nav.push("order", { id: o.id })}>
-      <span class="of-strip form on-desk pg-${st.pg}"><span class="form-p"></span><b>${st.label}</b><span>${rel(ms(o.at))}</span></span>
-      <span class="of-p form on-desk pg-paper"><span class="form-p"></span><span class="of-in">
-        <span class="of-o-top"><b class="t-heading clamp-1">${o.name || "客人"}</b>${Yen(o.total, { size: 40 })}</span>
-        <span class="t-caption">${orderLine(o)}</span>
-        ${o.lines.some((l) => l.img || l.id) ? Thumbs(o.lines, quick ? 4 : 6) : null}
-      </span></span>
+      <span class="of-o-top"><b class="t-title clamp-1">${o.name || "客人"}</b>${StateTag(st.cls, st.label)}${Yen(o.total, { size: 23, cls: "is-even" })}</span>
+      <span class="of-o-sub">${orderLine(o)}・${rel(ms(o.at))}</span>
+      ${pics ? Thumbs(o.lines, quick ? 4 : 6) : null}
     </button>
-    ${quick ? html`<button class="btn btn-ghost of-o-act pg-paper" type="button" aria-label=${`${o.name}的 ${nt(o.total)} 收到了`} @click=${() => askPaid(orderOf(office.get().data, o.id) || o)}>收到了</button>` : null}
+    ${quick ? html`<button class="btn btn-soft of-o-act" type="button" aria-label=${`${o.name}的 ${nt(o.total)} 收到了`} @click=${() => askPaid(orderOf(office.get().data, o.id) || o)}>收到了</button>` : null}
   </div>`;
 }
 
@@ -205,7 +215,7 @@ export function askPaid(o) {
   const dg = o.plat === "daigou", self = dg && o.dg?.mode === "self", fee = isFee(o), known = fee && orderOf(office.get().data, refOf(o));
   return ask({
     title: `收到 ${nt(o.total)} 了？`,
-    body: html`<dl class="of-kv">${[["客人", o.name], ["付款方式", o.pay || "轉帳"], ["後五碼", o.paid5], ["補哪一張", known ? known.dg?.pname || known.id : ""]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+    body: html`<dl class="cc-kv">${[["客人", o.name], ["付款方式", o.pay || "轉帳"], ["後五碼", o.paid5], ["補哪一張", known ? known.dg?.pname || known.id : ""]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
       <p class="t-body">${self ? "按了就把代購的資源包傳給客人，他就能自己下單。" : fee ? (known ? "運費收到了，接著把包裹寄出去。" : "客人沒寫是補哪一張的，收到之後再選。") : dg ? "按了就變成「要去買」。" : o.memOnly ? "按了會員就開通。" : "按了就開始湊單，先付款的先寄。"}</p>`,
     line: self ? "會傳 LINE：付款收到了，附上資源包" : "會傳 LINE：付款收到了",
     yes: "收到了",

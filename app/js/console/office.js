@@ -1,70 +1,64 @@
 // 調度台 — 後台：客人的訂單現在卡在哪、輪到你做什麼。跟原本的商家後台是同一份訂單（js/data/office.js）
-// 由上到下：最急的那一件（最大）→ 訂單、叫貨、寄貨、客人四個入口 → 其他等你做的，一種一條 → 在等別人的 → 這個月賣多少 → 收款資料
+// 最上面一塊淡色放最急的那一件；下面全白：四個入口 → 其他等你做的，一種一列 → 在等別人的 → 這個月賣多少 → 其他
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
+import { SectionHead } from "../core/section.js";
 import { nt, num } from "../core/format.js";
 import { Yen, fitYen, Stamp } from "../core/print.js";
 import { office, refresh, todoOf, waitOf, rowsOf, salesOf, daysOf, oldLinks, demoOrder, orderOf, isDemo, STAGES } from "../data/office.js";
-import { live, FreshBtn, DemoTag, Paper } from "./office-ui.js";
+import { live, FreshBtn, DemoTag } from "./office-ui.js";
 import { Bars } from "./office-sales.js";
 import { paint } from "./inbox.js";
 
 /** 最急的那一件，按鈕上寫的字 */
 const VERB = { check: "去對帳", refund: "去退款", match: "去對單", ship: "去寄貨", po: "去叫貨", direct: "看要調哪些", buy: "去買", pack: "去傳資源包", intl: "去填運費", diff: "去處理", mem: "去標記", cost: "去填進價" };
-/** 大字照字數縮，兩位數的數字旁邊位置更少 */
-const wordSize = (word, n) => { const room = n > 9 ? 226 : 262, w = [...word].length; return Math.min(53, Math.floor(room / (w * 0.965))); };
 
 const go = ([route, params]) => nav.push(route, params);
 
-function Hero(top, miss) {
-  if (!top && miss) {      // 有資料沒讀到，不能說都處理完了
-    return html`<header class="ov-hero of-hero"><h1 class="ov-say fx-print" data-title><span class="ov-w is-calm"><span>有些資料</span><span>沒讀到</span></span></h1>
-      <p class="of-hero-t">還不知道有沒有要處理的，再更新一次看看。</p><button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => refresh()}>再更新一次${icon("refresh")}</button></header>`;
+/** 最急的那一件：一個大數字、一句話、一顆黑的按鈕。沒有要做的就說做完了；有資料沒讀到的時候不能說做完了 */
+function Hero(x, miss) {
+  if (!x) {
+    return html`<header class="mast pg-cover grain ov-hero of-hero"><h1 class="mast-t fx-print" data-title>${miss ? "有些資料沒讀到" : "都處理完了"}</h1>
+      <p class="of-hero-t">${miss ? "還不知道有沒有要處理的，再更新一次看看。" : "有新的單、有人付款，這裡會告訴你。"}</p>
+      ${miss ? html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => refresh()}>再更新一次${icon("refresh")}</button>` : Stamp("收工", { size: "sm", ink: true, tilt: -5 })}</header>`;
   }
-  if (!top) {
-    return html`<header class="ov-hero of-hero"><h1 class="ov-say fx-print" data-title><span class="ov-w is-calm"><span>都處理</span><span>完了</span></span></h1>
-      <span class="of-calm">${Stamp("收工", { size: "lg", ink: true })}</span><p class="of-hero-t">有新的單、有人付款，這裡會告訴你。</p></header>`;
-  }
-  return html`<header class="ov-hero of-hero">
-    <h1 class="ov-say fx-print" data-title aria-label=${`${top.n} ${top.unit}${top.word}`}><b class=${`fat ov-n ${top.n > 9 ? "is-2" : ""}`} aria-hidden="true">${top.n}</b><span class="ov-w" aria-hidden="true" style=${`font-size:${wordSize(top.word, top.n)}px`}><span>${top.unit}</span><span>${top.word}</span></span></h1>
-    <p class="of-hero-t">${top.text}${top.sum ? html`。<b>共 ${nt(top.sum)}</b>` : null}</p>
-    <button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => go(top.go)}>${VERB[top.id]}${icon("arrow-r")}</button>
+  return html`<header class="mast pg-cover grain ov-hero of-hero">
+    <h1 class="ov-say fx-print" data-title aria-label=${`${x.n} ${x.unit}${x.word}`}><b class="fat ov-n" aria-hidden="true">${x.n}</b><span class="ov-w" aria-hidden="true">${x.unit}${x.word}</span></h1>
+    <p class="of-hero-t">${x.text}${x.sum ? html`。<b>共 ${nt(x.sum)}</b>` : null}</p>
+    <button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => go(x.go)}>${VERB[x.id]}${icon("arrow-r")}</button>
   </header>`;
 }
 
-/** 四個入口，數字是現在有幾件 */
+/** 四個入口，下面寫現在有幾件 */
 function Tiles(d) {
   const rows = rowsOf(d), n = (...s) => rows.filter((r) => s.includes(r.stage)).length;
   const open = rows.filter((r) => ["me", "them"].includes(STAGES[r.stage].who)).length;
-  return html`<div class="of-tiles fx-stagger">${[
-    ["orders", "訂單", "receipt", open, "還沒完成的"],
-    ["pools", "叫貨", "layers", (d.pools?.list || []).length, "正在湊單的廠商"],
-    ["ship", "寄貨", "truck", n("ship", "direct"), "可以寄的"],
-    ["people", "客人", "users", (d.customers || []).length, ""],
-  ].map(([route, label, ic, count, say]) => html`<button class="of-tile pg-paper" type="button" @click=${() => nav.push(route)}>
-    <b class="fat">${num(count)}</b>${icon(ic)}<span>${label}${say ? html`<span class="sr-only">，${say}</span>` : null}</span></button>`)}</div>`;
+  return html`<div class="section of-tiles fx-stagger">${[
+    ["orders", "訂單", "receipt", open, "筆", "還沒完成的"],
+    ["pools", "叫貨", "layers", (d.pools?.list || []).length, "組", "正在湊單的"],
+    ["ship", "寄貨", "truck", n("ship", "direct"), "筆", "可以寄的"],
+    ["people", "客人", "users", (d.customers || []).length, "位", ""],
+  ].map(([route, label, ic, count, unit, say]) => html`<button class="of-tile" type="button" @click=${() => nav.push(route)}>
+    ${icon(ic)}<b>${label}</b><span class="num">${say ? html`<span class="sr-only">${say}有</span>` : null}${num(count)} ${unit}</span></button>`)}</div>`;
 }
 
-/** 其他等你做的：一種一條滿版的顏色 */
-const Band = (x) => html`<button class="of-band pg-${x.pg}" type="button" @click=${() => go(x.go)}>
-  <b class=${`fat ${x.n > 9 ? "is-2" : ""}`}>${x.n}</b><span class="col"><b class="t-heading">${x.unit}${x.word}</b><span>${x.text}${x.sum ? `　${nt(x.sum)}` : ""}</span></span>${icon("arrow-r")}</button>`;
-
-const Waits = (list) => html`<section class="of-part"><h2 class="t-h1">在等別人</h2>
-  ${Paper(html`<div class="list is-plain">${list.map((x) => html`<button class="list-row of-wait-row" type="button" @click=${() => go(x.go)}>
-    <b class="fat">${x.n}</b><span class="col grow"><b class="t-title">${x.unit || "筆"}${x.word}</b><span>${x.text}</span></span>${icon("chev-r", "chev")}</button>`)}</div>`)}</section>`;
+/** 一種事一列：幾件、什麼事、一句話 */
+const Todo = (x) => html`<button class="list-row of-todo" type="button" @click=${() => go(x.go)}>
+  <b class=${`fat of-num ${x.cls || ""}`} aria-hidden="true">${x.n}</b><span class="col grow"><b class="t-title"><span class="sr-only">${x.n} ${x.unit || "筆"}</span>${x.word}</b><span class="t-caption t-2">${x.text}${x.sum ? `・${nt(x.sum)}` : ""}</span></span>${icon("chev-r", "chev")}</button>`;
+const Todos = (title, list) => html`<section class="section part" aria-label=${title}>${SectionHead(title)}<div class="list">${list.map(Todo)}</div></section>`;
 
 /** 這個月賣多少：點了看營業額 */
 function Sales(d) {
   const m = salesOf(d), t = salesOf(d, "today"), days = daysOf(d), y = days.at(-2)?.v || 0;
-  return html`<button class="section pg-ink of-peek" type="button" @click=${() => nav.push("sales")}>
-    <span class="row between"><b class="t-heading">這個月賣了</b>${icon("arrow-r")}</span>
-    ${Yen(m.rev, { size: fitYen(m.rev, 330, 96) })}
-    <span class="of-peek-p">淨利約 ${nt(m.profit)}　今天 ${nt(t.rev)}　昨天 ${nt(y)}</span>
-    ${Bars(days, { still: true })}
-  </button>`;
+  return html`<section class="section part" aria-label="這個月賣了">${SectionHead("這個月賣了")}
+    <button class="soft-box of-peek" type="button" @click=${() => nav.push("sales")}>
+      <span class="row between g4">${Yen(m.rev, { size: fitYen(m.rev, 262, 46) })}${icon("chev-r", "chev")}</span>
+      <span class="of-facts">${[["淨利約", m.profit], ["今天", t.rev], ["昨天", y]].map(([k, v]) => html`<span>${k}<b>${nt(v)}</b></span>`)}</span>
+      ${Bars(days, { still: true })}
+    </button></section>`;
 }
 
 export default function OfficeScreen() {
@@ -72,7 +66,7 @@ export default function OfficeScreen() {
   const el = Screen({
     title: "後台",
     mast: "own",
-    desk: true,
+    pg: "cover",
     root: true,
     className: "of-home",
     left: html`<span class="of-state">${DemoTag()}<span data-fresh-text></span></span>`,
@@ -85,8 +79,8 @@ export default function OfficeScreen() {
     paint(hero, JSON.stringify([list[0] || 0, !!d.warn]), () => Hero(list[0], !!d.warn));
     paint(main, JSON.stringify([list, wait, d.stats, d.daily, rowsOf(d).length, (d.customers || []).length]), () => html`
       ${Tiles(d)}
-      ${list.length > 1 ? html`<section class="of-bands" aria-label="其他要處理的">${list.slice(1).map(Band)}</section>` : null}
-      ${wait.length ? Waits(wait) : null}
+      ${list.length > 1 ? Todos("其他等你做的", list.slice(1)) : null}
+      ${wait.length ? Todos("在等別人", wait) : null}
       ${Sales(d)}
       ${Rows()}`);
   }
@@ -94,7 +88,7 @@ export default function OfficeScreen() {
   /** 最下面：不用每天看的 */
   function Rows() {
     const old = oldLinks();
-    return html`<section class="section pg-paper of-rows"><div class="list is-plain">
+    return html`<section class="section part of-rows" aria-label="其他">${SectionHead("其他")}<div class="list">
       <button class="list-row" type="button" @click=${() => nav.push("payset")}>${icon("card")}<span class="col grow"><b class="t-title">收款資料、公告</b><span class="t-caption t-2">客人付款時看到的帳號、逛逛那頁的公告</span></span>${icon("chev-r", "chev")}</button>
       ${old ? html`<a class="list-row" href=${old.daigou} target="_blank" rel="noopener">${icon("tag")}<span class="col grow"><b class="t-title">代購商品</b><span class="t-caption t-2">上架、改價、匯率，在代購後台做</span></span>${icon("arrow-ur", "chev")}</a>
         <a class="list-row" href=${old.admin} target="_blank" rel="noopener">${icon("grid")}<span class="col grow"><b class="t-title">原本的後台</b><span class="t-caption t-2">同一份訂單，兩邊都能用</span></span>${icon("arrow-ur", "chev")}</a>` : null}
@@ -107,6 +101,5 @@ export default function OfficeScreen() {
     if (o) toast(`${o.name}剛下單：${nt(o.total)}`, { icon: "cart", action: "去看", onAction: () => nav.push("order", { id }) });
   }
 
-  // 沒有資料的時候，說明放在最上面那一塊
-  return live(el, hero, draw, () => { main.__sig = undefined; main.replaceChildren(); });
+  return live(el, main, draw, { top: hero });
 }

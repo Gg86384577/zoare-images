@@ -8,7 +8,7 @@
 import { html, clamp } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
-import { Screen, nav, LOGO_DARK } from "../core/app.js";
+import { Screen, nav, LOGO } from "../core/app.js";
 import { reduced, bump, countUp, flyTo, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { copyText as copy } from "../core/copy.js";
@@ -35,7 +35,7 @@ export default function Home() {
     className: "sb sb-home",
     body: html`
       <header class="hm-hd" ref=${(x) => { head = x; }}>
-        <h1 class="hm-logo"><img class="logo" src=${LOGO_DARK} alt="ZOARÉ"></h1>
+        <h1 class="hm-logo"><img class="logo" src=${LOGO} alt="ZOARÉ"></h1>
         <button class="hm-find" type="button" @click=${() => nav.tab("browse", { focus: true })}>${icon("search")}<span>找商品、角色</span></button>
       </header>
       ${News()}
@@ -135,9 +135,6 @@ function statusOf() {
 
 /** 書籤上放不下的分類名字，換成短的 */
 const SHORT = { sanx: "拉拉熊", blind: "盲盒", plush: "娃娃", mofusand: "" };
-/** 品名裡最值得指出來的特色，拿來做封面的引線說明（都是品名裡本來就有的字） */
-const FEATURES = ["登山扣", "雙吊飾", "可擺姿勢", "牛仔布", "矽膠", "橡膠", "針織", "軟絨", "蓬鬆", "閃耀", "亮面", "毛絨", "絨毛", "盲盒"];
-export const featureOf = (item) => FEATURES.find((w) => item.name.includes(w));
 /** 品名去掉前後重複的角色名（旁邊已經寫了） */
 const plainName = (item) => item.name.split(" ").filter((w) => w && w !== item.series).join(" ") || item.name;
 

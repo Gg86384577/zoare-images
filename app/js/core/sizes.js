@@ -154,10 +154,10 @@ export function SizeNums(size) {
 /**
  * 商品頁、店面的「尺寸規格」內容（不含標題）。
  * onAsk＝沒有尺寸時「用 LINE 問尺寸」要做什麼（不給就不放按鈕）；none＝沒有尺寸時的那句話
- * bleed＝方格紙左右貼到畫面邊（放在 .section 裡用）；width＝方格紙多寬（放在面板裡用）；chipClass＝「比大小」那排按鈕用哪個 class（店面有自己的按鈕樣子）
+ * width＝方格紙多寬（放在面板裡用）；chipClass＝「比大小」那排按鈕用哪個 class（店面有自己的按鈕樣子）
  */
-export function SizeBlock(item, { onAsk, none = "這款廠商還沒提供尺寸。", ask = "用 LINE 問尺寸", width, bleed = false, chipClass } = {}) {
-  const size = sizeOf(item), board = SizeBoard(item, { width: width || (bleed ? deviceWidth() : 0), chipClass });
+export function SizeBlock(item, { onAsk, none = "這款廠商還沒提供尺寸。", ask = "用 LINE 問尺寸", width = 0, chipClass } = {}) {
+  const size = sizeOf(item), board = SizeBoard(item, { width, chipClass });
   // 大數字已經講過一次的尺寸，表格裡不再重複；一組好幾件、含包裝這種多出來的話才留
   const rows = specRows(item).filter(([k]) => k !== "尺寸" || !size || size.also || size.state);
   const table = rows.length ? SpecTable(rows) : null;
@@ -168,7 +168,7 @@ export function SizeBlock(item, { onAsk, none = "這款廠商還沒提供尺寸�
       ${table}
     </div>`;
   }
-  return html`<div class=${`sz ${bleed ? "is-bleed" : ""}`}>
+  return html`<div class="sz">
     ${board}
     ${SizeNums(size)}
     ${table}
@@ -318,9 +318,9 @@ function Garment(p) {
 
 /**
  * 衣服的尺寸：表格（每個尺寸量起來多少）＋量哪裡的示意圖＋材質。
- * 沒有量好的數字：寫有哪些尺寸，給「用 LINE 問尺寸」。onAsk 不給就不放按鈕。bleed、width 跟 SizeBlock 一樣
+ * 沒有量好的數字：寫有哪些尺寸，給「用 LINE 問尺寸」。onAsk 不給就不放按鈕。width 跟 SizeBlock 一樣
  */
-export function SizeChart(item, { onAsk, width, bleed = false } = {}) {
+export function SizeChart(item, { onAsk, width } = {}) {
   const chart = chartOf(item), sizes = item.sizes?.length ? item.sizes : [];
   const rows = specRows(item).filter(([k]) => k !== "尺寸"), table = rows.length ? SpecTable(rows) : null;
   if (!chart) {
@@ -331,13 +331,13 @@ export function SizeChart(item, { onAsk, width, bleed = false } = {}) {
       ${table}
     </div>`;
   }
-  const W = Math.round(width || (bleed ? deviceWidth() : deviceWidth() - 40)), at = Math.floor((chart.rows.length - 1) / 2);
+  const W = Math.round(width || deviceWidth() - 40), at = Math.floor((chart.rows.length - 1) / 2);
   // 照中間那個尺寸畫；它沒填的那一格，借最近的尺寸的數字來畫（圖只是示意），這樣每一欄都標得到
   const vals = chart.cols.map((_, i) => { for (let k = 0; k < chart.rows.length; k++) { const n = chart.rows[at - k]?.v[i] || chart.rows[at + k]?.v[i]; if (n) return n; } return 0; });
   const plan = wearPlan(wearShape(item, chart.cols), chart.cols, vals, W, chart.rows[at].v);
   // 「量哪裡」：圖上有標的放字母；不在我們清單裡的欄位（別人自己取的名字）不知道怎麼量，就不列
   const how = chart.cols.map((c, i) => (plan.letters[i] || HOW[c] ? html`<li><span class=${plan.letters[i] ? "no" : null} aria-hidden="true">${plan.letters[i]}</span><b>${c}</b><span>${HOW[c] || ""}</span></li>` : null)).filter(Boolean);
-  const el = html`<div class=${`sz ${bleed ? "is-bleed" : ""}`}>
+  const el = html`<div class="sz">
     ${plan.marks.length ? html`<div class="sz-board">${Garment(plan)}</div>` : null}
     ${SizeTable(item, { letters: plan.letters, width })}
     ${how.length ? html`<ul class="sz-how" aria-label="量哪裡（一般的量法）">${how}</ul>` : null}
