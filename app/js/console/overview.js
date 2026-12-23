@@ -76,7 +76,7 @@ function learnedText(at, now) {
 }
 
 export default function OverviewScreen() {
-  let deck, footEl, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore, feedDay;
+  let deck, footEl, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, clockSay, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore, feedDay;
   const nums = {};
   let settle = 0, lift = 0, raf = 0, wasPlaying = null;
   let live = false;      // 畫面放上去、數字跳完之後才開始「有變就彈一下」
@@ -290,7 +290,7 @@ export default function OverviewScreen() {
     paint(chiefHost, String(busy), () => ChiefFace({ state: busy ? "work" : "idle", size: "lg" }));
     if (playing !== wasPlaying) {
       wasPlaying = playing;
-      clockBtn.setAttribute("aria-label", playing ? "示範時間快轉中，點一下暫停" : "示範時間暫停中，點一下繼續");
+      setText(clockSay, playing ? "，快轉中，點一下暫停" : "，暫停中，點一下繼續");
       clockIco.replaceChildren(icon(playing ? "pause" : "play", "ic-xs"));
     }
   }
@@ -322,7 +322,7 @@ export default function OverviewScreen() {
       <button class="icon-btn" type="button" aria-label="設定" @click=${() => nav.push("cset")}>${icon("sliders")}</button>`,
     body: html`
       <header class="ov-hero">
-        <div class="ov-hi"><b ref=${(x) => { greetEl = x; }}></b><button class="ov-clock" type="button" ref=${(x) => { clockBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}><span ref=${(x) => { clockIco = x; }}></span>示範時間<b class="num" data-clock>${clockText()}</b></button></div>
+        <div class="ov-hi"><b ref=${(x) => { greetEl = x; }}></b><button class="ov-clock" type="button" ref=${(x) => { clockBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}><span ref=${(x) => { clockIco = x; }}></span>示範時間 <b class="num" data-clock>${clockText()}</b><span class="sr-only" ref=${(x) => { clockSay = x; }}></span></button></div>
         <h1 class="ov-say fx-print" data-title ref=${(x) => { sayEl = x; }}></h1>
         <span class="ov-chief fx-place" ref=${(x) => { chiefHost = x; }}></span>
         <div class="ov-now">

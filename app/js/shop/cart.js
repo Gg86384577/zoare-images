@@ -384,7 +384,7 @@ export default function Cart({ params }) {
     const openIt = () => openItem(it, img);
     const dead = it.deadline || it.dg?.closeAt;
     const row = html`<li class="sb-line" data-key=${l0.key}>
-      <button class="sb-pic" type="button" aria-label=${`看 ${it.name}`} @click=${openIt}>${Shot(it, { ref: (n) => { img = n; } })}<span class="no"></span></button>
+      <button class="sb-pic" type="button" @click=${openIt}>${Shot(it, { ref: (n) => { img = n; } })}<span class="sr-only">看 ${it.name}</span><span class="no" aria-hidden="true"></span></button>
       <div class="sb-line-main">
         <p class="t-name clamp-2">${it.name}</p>
         <p class="t-caption t-2 clamp-2" ref=${(n) => { metaEl = n; }}></p>

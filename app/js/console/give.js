@@ -258,7 +258,7 @@ export default function GiveScreen({ params }) {
   function Huh(fresh) {
     return html`<div class="cc-huh gv-note gv-strip pg-paper ${fresh ? "fx-rise" : ""}">
       ${ChiefFace({ cls: "gv-note-face" })}
-      <h3 class="t-title">這句我聽不出要做什麼。</h3>
+      <h2 class="t-title">這句我聽不出要做什麼。</h2>
       <p class="t-name">直接說要做的事就好；想讓我記住規矩，就說「以後…都…」。</p>
       <div class="gv-picks">${SHORT_TIPS.map((t) => html`<button class="btn btn-ghost" type="button" @click=${() => send(t)}><span>${t}</span>${icon("arrow-ur", "ic-sm")}</button>`)}</div>
     </div>`;
@@ -333,7 +333,7 @@ export default function GiveScreen({ params }) {
       <div class="gv-sheet form on-desk pg-paper"><span class="form-p"></span>
         <div class="gv-in">
           <span class="cc-glint" aria-hidden="true"></span>
-          ${same ? null : html`<h3 class="t-heading gv-title">${t.title}</h3>`}
+          ${same ? null : html`<h2 class="t-heading gv-title">${t.title}</h2>`}
           ${Route(t, v, on)}
           <div class="gv-sum">
             <p class="gv-pace"><b>${paceOf(t)}，約</b> <b class="fat" data-mins>${spanOf(t)}</b> <b>分鐘</b></p>
@@ -364,7 +364,7 @@ export default function GiveScreen({ params }) {
   function Unsure(m, t, fresh) {
     const card = html`<article class="cc-unsure gv-note gv-strip pg-paper ${fresh ? "fx-rise" : ""}" aria-label=${`${chiefName()}不確定要交給誰`}>
       ${ChiefFace({ cls: "gv-note-face" })}
-      <h3 class="t-title">這句我聽不出要交給誰</h3>
+      <h2 class="t-title">這句我聽不出要交給誰</h2>
       <p class="t-name">「${t.title}」可以${t.recur ? `放進固定排程（${t.recur.text}）` : `先請「${whoText(t.steps[0].module)}」記下來`}，或你直接指定一個 bot。</p>
       <footer class="gv-picks">
         <button class="btn btn-dark" type="button" @click=${() => pickModule({ onPick: (id) => { patchMsg(m.id, { unsure: false }); reassign(t.id, t.steps[0].id, id); redraw(m.id, true); } })}><span>指定 bot</span>${icon("arrow-r", "ic-sm")}</button>
@@ -526,7 +526,7 @@ export default function GiveScreen({ params }) {
       <header>
         <div class="row between"><span class="cc-kicker">${m.again ? "這條之前就存過了" : "已存成技能"}</span>
           <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label="照這條技能做" @change=${() => toggleSkill(k.id)}><i></i></label></div>
-        <h3 class="t-h1">${k.name}</h3>
+        <h2 class="t-h1">${k.name}</h2>
         ${Stamp("記住了", { slam: fresh, tilt: -10, ink: !redShows() })}
       </header>
       <dl class="cc-kv">

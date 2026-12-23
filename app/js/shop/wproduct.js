@@ -137,7 +137,7 @@ export default function WProduct({ params }) {
   const { t, rest } = titleParts(item);
   const sticker = save ? (tier === "vip"
     ? html`<span class="sticker pd-vip">你的 VIP 價<b>省 ${nt(save).slice(3)}</b><s>${nt(priceOf(item, "none"))}</s></span>`
-    : html`<button class="sticker pd-vip" type="button" aria-label=${`VIP 價 ${nt(priceOf(item, "vip"))}，每件省 ${nt(save)}，看會員方案`} @click=${() => nav.push("member")}>VIP<b>${nt(priceOf(item, "vip"))}</b>每件省 ${nt(save)}</button>`) : null;
+    : html`<button class="sticker pd-vip" type="button" @click=${() => nav.push("member")}>VIP <b>${nt(priceOf(item, "vip"))}</b> 每件省 ${nt(save)}<span class="sr-only">，看會員方案</span></button>`) : null;
 
   const el = Screen({
     title: item.name,

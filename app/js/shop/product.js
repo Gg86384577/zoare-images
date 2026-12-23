@@ -143,7 +143,7 @@ export default function Product({ params }) {
     const save = vipSave(item, opts());
     const sticker = item.clr ? html`<span class="sticker pd-vip">不分會員<b>同價</b>跳樓大拍賣</span>`
       : tier === "vip" ? (save ? html`<span class="sticker pd-vip">你的 VIP 價<b>省 ${nt(save).slice(3)}</b><s>${nt(priceOf(item, "none", opts()))}</s></span>` : null)
-      : save ? html`<button class="sticker pd-vip" type="button" aria-label=${`VIP 價 ${nt(priceOf(item, "vip", opts()))}，每個省 ${nt(save)}，看會員方案`} @click=${() => nav.push("member")}>VIP<b>${nt(priceOf(item, "vip", opts()))}</b>每個省 ${nt(save)}</button>` : null;
+      : save ? html`<button class="sticker pd-vip" type="button" @click=${() => nav.push("member")}>VIP <b>${nt(priceOf(item, "vip", opts()))}</b> 每個省 ${nt(save)}<span class="sr-only">，看會員方案</span></button>` : null;
     const big = Yen(p, { size: p > 999 ? 88 : 128, tag: "每個" });
     priceHost.replaceChildren(html`${big}${sticker}
       ${planned ? html`<p class="t-caption t-strong pd-planned">購物車裡有會員方案，這裡先用新等級的價格</p>` : null}`);

@@ -44,13 +44,13 @@ export default function Orders({ params }) {
       ? html`<button class="btn btn-ghost" type="button" @click=${() => copyText(o.track, { done: "已複製寄件單號", from: codeEl })}>複製寄件單號</button>`
       : html`<button class="btn ${o === todo[0] ? "btn-primary" : "btn-ghost"}" type="button" @click=${() => open(o)}>${v.act}</button>`;
     return html`<article class=${`sb-ocard pg-${pg} ${sealed ? "" : "grain"}`} data-id=${o.id}>
-      <button class="sb-ocard-main" type="button" aria-label=${`${v.label}，${o.id}，看這張訂單`} @click=${() => open(o)}>
+      <button class="sb-ocard-main" type="button" @click=${() => open(o)}>
         <span class="row between g3 top">
           ${sealed ? html`<span class="sb-ocard-seal">${Stamp(v.label, { ink: v.bucket === "off", tilt: -5 })}</span>` : html`<span class="t-h1">${v.label}</span>`}
           <span class="t-caption t-right"><span class="num">${o.id}</span><br>${md(o.at)}・${lineOf(o.line).name}・${o.lines.length} 樣${qty ? ` ${qty} 件` : ""}</span>
         </span>
         <span class="sb-ocard-goods">${stackOf(o, { max: 3, h: 82, room: pageWidth() - 162 })}${Yen(o.total, { size: 54 })}</span>
-        ${MiniSteps(o)}
+        ${MiniSteps(o)}<span class="sr-only">，看這張訂單</span>
       </button>
       <div class="sb-ocard-foot">
         <span class="t-caption grow">${o.status === "已出貨" && o.track ? html`寄件單號<br><span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : `${nextAction(o)}。`}</span>

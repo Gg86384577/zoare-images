@@ -29,6 +29,13 @@ const ROUTES = {
     { route: "dproduct", params: "({ id: 'd01' })" }, { route: "dproduct", params: "({ id: 'd02' })", name: "dproduct-自己買" }, { route: "dproduct", params: "({ id: 'd04' })", name: "dproduct-還沒開放" },
     { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => !i.quote).id })" },
     { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => i.quote).id })", name: "wproduct-私訊報價" },
+    // 尺寸規格：照實放的、要用硬幣比的小東西、尺寸表、只有容量的、沒尺寸的
+    { route: "product", params: "({ id: C.listItems({ line: 'jp' }).find((i) => Z.sizeOf(i) && Z.longest(Z.sizeOf(i)) > 14).id })", name: "product-有尺寸" },
+    { route: "product", params: "({ id: C.listItems({ line: 'jp' }).find((i) => Z.sizeOf(i) && Z.longest(Z.sizeOf(i)) > 0 && Z.longest(Z.sizeOf(i)) <= 7).id })", name: "product-小東西" },
+    { route: "product", params: "({ id: C.listItems({ line: 'jp' }).find((i) => !Z.sizeOf(i) && !i.clr).id })", name: "product-沒尺寸" },
+    { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => Z.chartOf(i)).id })", name: "wproduct-尺寸表" },
+    { route: "dproduct", params: "({ id: C.listItems({ line: 'daigou' }).find((i) => Z.specRows(i).length)?.id || 'd05' })", name: "dproduct-容量" },
+    { tab: "browse", js: "S.setLine('women')", name: "browse-女裝" },
     { route: "pools" }, { route: "help" },
     { tab: "cart", name: "cart-空的", js: "S.cartClear()" },
     { tab: "cart", js: "S.setLine('jp'); S.cartClear(); for (const i of C.listItems({ line: 'jp' }).filter((x) => !x.clr).slice(0, 3)) S.cartAdd(i.id, i.unit)" },
@@ -46,6 +53,11 @@ const ROUTES = {
     { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },
     { route: "listing", params: "({ id: M.seller.get().listings[0].id })" },
     { route: "storefront" }, { route: "plusone" }, { route: "mallset" }, { route: "ownitem" }, { route: "decorate" },
+    // 尺寸規格：廠商有給的、衣服的尺寸表、小賣家自己的商品、填尺寸的表單
+    { route: "listing", params: "({ id: M.seller.get().listings.find((l) => !M.itemOf(l.itemId).own && Z.sizeOf(M.itemOf(l.itemId))).id })", name: "listing-有尺寸" },
+    { route: "listing", params: "({ id: M.seller.get().listings.find((l) => Z.chartOf(M.itemOf(l.itemId))).id })", name: "listing-尺寸表" },
+    { route: "listing", params: "({ id: M.seller.get().listings.find((l) => M.itemOf(l.itemId).own && Z.sizeOf(M.itemOf(l.itemId))).id })", name: "listing-自己的" },
+    { route: "ownitem", params: "({ id: M.ownItems().find((o) => Z.sizeOf(o)).id })", name: "ownitem-有尺寸" },
   ],
   console: [
     { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "bots" }, { route: "modules" }, { route: "usage" }, { route: "siri" },
@@ -246,9 +258,9 @@ async function main() {
     const before = errs.length;
     try {
       await pg.evaluate(async ({ step, app, accent }) => {
-        const [C, S, M, K] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js")]);
+        const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
         if (accent) (await import("/js/data/prefs.js")).setColor(app === "console" ? "console" : "shop", accent);   // --accent=代號：換一個顏色再量
-        const run = (code) => new Function("C", "S", "M", "K", `return (async () => { ${code} })()`)(C, S, M, K);
+        const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
         const { nav, openApp } = window.__zoare;
         if (nav.appId !== app) await openApp(app);
         K.setPlaying(false); S.stopDemo();          // 量的時候示範時間先停，不然截圖和量測之間畫面會變

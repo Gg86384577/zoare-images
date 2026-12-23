@@ -24,6 +24,15 @@ const OFF = { "color-contrast": { enabled: false }, region: { enabled: false }, 
 // 要點了才會出現的畫面：打開之後再做幾個動作，也掃一次。keep＝接著上一個畫面做，不重開
 const TOP = "#device .stack > .screen:last-child ";
 const MORE = {
+  shop: [
+    { name: "browse-挑大小", tab: "browse", js: "S.setLine('jp')", act: [["click", TOP + ".bw-size"]] },
+    { name: "browse-挑尺寸", tab: "browse", js: "S.setLine('women')", act: [["click", TOP + ".bw-size"]] },
+  ],
+  seller: [
+    { name: "listing-自己量", route: "listing", params: "({ id: M.seller.get().listings.find((l) => !M.itemOf(l.itemId).own && !Z.sizeOf(M.itemOf(l.itemId)) && !Z.chartOf(M.itemOf(l.itemId)) && !M.itemOf(l.itemId).sizes?.length).id })", act: [["click", TOP + ".sl-lsize .btn"]] },
+    { name: "storefront-商品", route: "storefront", act: [["click", TOP + ".store-card"]] },
+    { name: "ownitem-衣服尺寸表", route: "ownitem", act: [["fill", TOP + "#own-sizes", "S、M"], ["click", TOP + ".sl-own-spec .seg button >> nth=1"], ["click", TOP + ".sl-own-spec .chips .chip >> nth=0"], ["click", TOP + ".sl-own-spec .chips .chip >> nth=2"]] },
+  ],
   console: [
     { name: "give-分配方案", tab: "give", act: [["fill", TOP + "#cc-say", "把這週新品寫文案、做宣傳圖，發到 FB 和 IG"], ["click", TOP + ".cc-send"], ["wait", 2400]] },
     { name: "give-調整", keep: true, act: [["click", TOP + ".cc-plan .btn-ghost"]] },
@@ -57,8 +66,8 @@ const MORE = {
       const name = `${group}/${step.name || step.route || step.tab}`;
       if (!step.keep) for (let i = 0; i < 3 && (await pg.locator(".sheet").count()); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(450); }   // 上一個打開的面板先關掉
       if (!step.keep) await pg.evaluate(async ({ step, app }) => {
-        const [C, S, M, K] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js")]);
-        const run = (code) => new Function("C", "S", "M", "K", `return (async () => { ${code} })()`)(C, S, M, K);
+        const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
+        const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
         const { nav, openApp } = window.__zoare;
         if (nav.appId !== app) await openApp(app);
         K.setPlaying(false); S.stopDemo();

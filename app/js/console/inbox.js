@@ -455,12 +455,12 @@ export function NeedCard(item, { full = false, before } = {}) {
   const card = html`<article class="ap-card form on-desk ${stuck ? "pg-alt is-stuck" : "pg-lemon is-ask"} ${full ? "is-full" : ""}"><span class="form-p"></span>
     ${stuck ? null : Binder("left:24px;top:-22px")}
     <div class="ap-in">
-      <button class="ap-title" type="button" aria-label=${`看這件事的細節：${task.title}`} @click=${() => nav.push("task", { id: task.id })}>
+      <button class="ap-title" type="button" @click=${() => nav.push("task", { id: task.id })}>
         ${FaceOf(step.module, { state: stuck ? "stuck" : "wait", size: "" })}
         <span class="ap-head">
           <span class="ap-meta"><b>${(LEVEL[task.priority?.level] || LEVEL.P4).label}</b>${since ? html`<span>${stuck ? "卡了 " : "等了 "}<span data-ago=${since}>${howLong(now - since)}</span></span>` : null}</span>
           <b class="ap-name clamp-2">${task.title}</b>
-          <span class="ap-kind">「${whoText(step.module)}」${stuck ? "卡住了" : "要你同意"}</span>
+          <span class="ap-kind">「${whoText(step.module)}」${stuck ? "卡住了" : "要你同意"}<span class="sr-only">，看細節</span></span>
         </span>
       </button>
       ${stuck

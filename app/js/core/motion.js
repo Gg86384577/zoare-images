@@ -105,6 +105,19 @@ export function heroTransition(from, to, host = document.getElementById("device"
 }
 
 /** 按住拖曳的小工具：drag(el, { move(dx, dy), end(dx, dy, vy) }) */
+/* 手指（或滑鼠）還按著的時候，先不要動版面：東西一移位，正要點的那一下就點空了。
+   afterPress(fn)：沒有人按著就馬上做；按著的話等放開、那一下點完才做 */
+let pressing = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => { pressing = true; }, true);
+  for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, () => { pressing = false; }, true);
+}
+export function afterPress(fn) {
+  if (!pressing) { fn(); return; }
+  const done = () => { for (const t of ["pointerup", "pointercancel"]) window.removeEventListener(t, done, true); setTimeout(fn, 60); };
+  for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, done, true);
+}
+
 export function drag(el, { start, move, end }) {
   let sx = 0, sy = 0, lastY = 0, lastT = 0, vy = 0, active = false;
   const down = (e) => {

@@ -7,7 +7,7 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, pct } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { bump, shake } from "../core/motion.js";
+import { bump, shake, afterPress } from "../core/motion.js";
 import { Yen } from "../core/print.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { applyFormula } from "../data/formula.js";
@@ -111,7 +111,7 @@ export default function OwnItemScreen({ params }) {
     };
     const el = html`<div class="field"><label for=${`own-${key}`}>${label}</label>
       <div class="chips" role="group" aria-label=${`已經加的${label}`} ref=${(x) => { host = x; }}></div>
-      <div class="row g3"><input id=${`own-${key}`} class="input grow" placeholder=${placeholder} autocomplete="off" enterkeyhint="done" ref=${(x) => { input = x; }} @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } }} @blur=${() => { if (input.value.trim()) add(); }}>
+      <div class="row g3"><input id=${`own-${key}`} class="input grow" placeholder=${placeholder} autocomplete="off" enterkeyhint="done" ref=${(x) => { input = x; }} @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } }} @blur=${() => { if (input.value.trim()) afterPress(() => { if (input.value.trim()) add(); }); }}>
         <button class="btn btn-ghost" type="button" @mousedown=${(e) => e.preventDefault()} @click=${add}>加上</button></div>
       <p class="field-hint" ref=${(x) => { hint = x; }}></p></div>`;
     paint();

@@ -56,11 +56,11 @@ export default function BotsScreen({ params }) {
   /** 正在做的 bot：一張藍紙，臉站在紙的上緣，做到幾成是最大的字，跟著時間長 */
   function Tile(b, i) {
     const j = b.job;
-    return html`<button class="bt-tile on-desk pg-sky" type="button" data-bot=${b.id} aria-label=${`${b.name}（${getAi(b.ai).name}）正在${j.text}：${j.title}。${j.note}。點一下看這個案子`} @click=${() => nav.push("task", { id: j.taskId })}>
+    return html`<button class="bt-tile on-desk pg-sky" type="button" data-bot=${b.id} @click=${() => nav.push("task", { id: j.taskId })}>
       <span class="bt-tile-face">${BotFace(b, { state: "work", size: "lg" })}</span>${No(i + 1)}
       <span class="bt-tile-name"><b class="clamp-2">${b.name}</b>${AiTag(getAi(b.ai))}</span>
       <span class="bt-do"><b class="clamp-1">${j.text}</b><span class="clamp-2">${j.title}</span>${b.also.length ? html`<span class="clamp-1">同時還在：${b.also.map((x) => x.text).join("、")}</span>` : null}</span>
-      <span class="bt-tile-foot"><b class="fat" data-pct>${j.pct}%</b><span>${j.note}${more(b)}</span></span>
+      <span class="bt-tile-foot"><b class="fat" data-pct>${j.pct}%</b><span>${j.note}${more(b)}<span class="sr-only">，看這個案子</span></span></span>
       <span class="progress is-live" aria-hidden="true" style=${`--v:${j.pct}`} data-start=${j.start} data-end=${j.end}><i></i></span>
     </button>`;
   }
@@ -70,10 +70,10 @@ export default function BotsScreen({ params }) {
     const j = b.job, z = b.zone;
     const go = z === "next" ? () => nav.push("task", { id: j.taskId }) : () => nav.push("inbox");
     const tail = z === "wait" ? "去同意" : z === "stuck" ? "去看看" : "";
-    return html`<button class="bt-row is-${z}" type="button" data-bot=${b.id} aria-label=${`${b.name}，${ZONES[z].label}：${j.note}。${j.title}${tail ? `。點一下${tail}` : ""}`} @click=${go}>
+    return html`<button class="bt-row is-${z}" type="button" data-bot=${b.id} @click=${go}>
       ${BotFace(b, { state: z, size: z === "next" ? "sm" : "lg" })}
       <span class="bt-row-main">
-        <span class="bt-row-name"><b>${b.name}</b>${j.hard ? html`<span class="cc-gate is-hot">不能反悔</span>` : null}${more(b)}</span>
+        <span class="bt-row-name"><b>${b.name}</b><span class="sr-only">，${ZONES[z].label}</span>${j.hard ? html`<span class="cc-gate is-hot">不能反悔</span>` : null}${more(b)}</span>
         <span class="clamp-1">${j.title}</span>
         <span class="bt-row-note clamp-2">${j.note}</span>
       </span>
@@ -111,7 +111,7 @@ export default function BotsScreen({ params }) {
   /** 待命的架子：貼在分頁列上面，左右滑 */
   function Dock(f) {
     const idle = f.bots.filter((b) => b.zone === "idle");
-    return html`<button class="bt-dock-n" type="button" aria-label=${`${idle.length} 個 bot 待命。看全部的 bot`} @click=${() => go(2)}><b class="fat">${idle.length}</b><span>待命</span></button>
+    return html`<button class="bt-dock-n" type="button" @click=${() => go(2)}><b class="fat">${idle.length}</b><span><span class="sr-only"> 個 bot </span>待命<span class="sr-only">，看全部的 bot</span></span></button>
       <div class="bt-dock-row" role="group" aria-label="待命的 bot">${idle.map((b) => html`<button class="bt-dock-bot" type="button" data-dock=${b.id} aria-label=${`${b.name}，待命中`} @click=${() => BotSheet(b.id)}>${BotFace(b, { size: "sm" })}<span>${b.name}</span></button>`)}</div>`;
   }
 
@@ -168,11 +168,10 @@ export default function BotsScreen({ params }) {
     face.classList.toggle("is-work", c.work > 0);
     face.classList.toggle("is-idle", !c.work);
     const playing = desk.get().playing;
-    chip.replaceChildren(icon(playing ? "pause" : "play", "ic-xs"), html`<span>示範時間</span>`, html`<b class="num" data-clock>${clockText()}</b>`);
-    chip.setAttribute("aria-label", playing ? "示範時間在走，點一下暫停" : "示範時間暫停中，點一下繼續");
-    mount(aiHost, f.byAi.map(({ ai, total, work }) => html`<button class="bt-ai" type="button" aria-label=${`${ai.name}：${total} 個 bot，${work} 個正在做`} @click=${() => AiSheet(ai.id)}>
+    chip.replaceChildren(icon(playing ? "pause" : "play", "ic-xs"), html`<span>示範時間 </span>`, html`<b class="num" data-clock>${clockText()}</b>`, html`<span class="sr-only">${playing ? "，快轉中，點一下暫停" : "，暫停中，點一下繼續"}</span>`);
+    mount(aiHost, f.byAi.map(({ ai, total, work }) => html`<button class="bt-ai" type="button" @click=${() => AiSheet(ai.id)}>
       <span class="bt-ai-name">${AiMark(ai)}<b class="clamp-1">${ai.name}</b></span>
-      <span class="bt-ai-n"><b class="fat">${work}</b>／${total} 在做</span>
+      <span class="bt-ai-n"><b class="fat">${work}</b>／${total} 在做<span class="sr-only">（${total} 個 bot，${work} 個正在做）</span></span>
     </button>`));
     aiHost.style.setProperty("--n", String(Math.min(3, f.byAi.length)));
   }

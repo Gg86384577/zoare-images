@@ -38,8 +38,8 @@ export function TreeMap({ branches, dispatcher, busy = [], onBranch, onChief }) 
   const MAX = 9, run = branches.some((b) => b.tasks.some((t) => t.state === "running"));
   const Row = (b) => {
     const n = (st) => b.tasks.filter((t) => t.state === st).length, wait = n("waiting"), stuck = n("stuck");
-    return html`<button class="tm-row" type="button" aria-label=${`${b.label}：${b.tasks.length} 件${wait ? `，${wait} 件等你` : ""}${stuck ? `，${stuck} 件卡住` : ""}。點一下看這一枝`} @click=${() => onBranch?.(b)}>
-      <b class="tm-name">${b.short || b.label}<span class="fat">${b.tasks.length}</span></b>
+    return html`<button class="tm-row" type="button" @click=${() => onBranch?.(b)}>
+      <b class="tm-name">${b.short || b.label}<span class="fat">${b.tasks.length}</span><span class="sr-only"> 件${wait ? `，${wait} 件等你` : ""}${stuck ? `，${stuck} 件卡住` : ""}。點一下看這一枝</span></b>
       <span class="tm-cells" aria-hidden="true">${b.tasks.slice(0, MAX).map((t) => html`<i class=${`tm-c ${stateOf(t).cls}`}>${t.state === "done" ? icon("check", "ic-xs") : null}</i>`)}${b.tasks.length > MAX ? html`<span class="t-micro">+${b.tasks.length - MAX}</span>` : null}${b.tasks.length ? null : html`<span class="t-micro">目前沒有</span>`}</span>
     </button>`;
   };
@@ -78,9 +78,10 @@ function Node(s, { ready, half, fresh, onStep }) {
     ${note ? html`<span class="st-note ${half ? "clamp-2" : "clamp-3"}">${note}</span>` : null}
     ${st === "done" ? Stamp("完成", { size: half ? "sm" : "", slam: fresh, tilt: half ? -7 : -8 }) : null}`;
   const cls = `st-node is-${st} ${s.gate && ready ? "is-ask" : ""}`;
-  const say = `${s.name}，${who || "bot"}，${ready ? note : `${WORD[s.state] || ""}${s.text ? `。${s.text}` : ""}`}`;
+  // 畫面上看得到的字（做什麼、誰做、備註）照著唸；看顏色才知道的狀態另外補一句
+  const say = ready || note.includes(WORD[s.state] || "－") || st === "done" ? "" : `，${WORD[s.state] || ""}`;
   return onStep
-    ? html`<button class=${cls} type="button" data-step=${s.id} style=${`--p:${s.pct || 0}`} aria-label=${say} @click=${() => onStep(s)}>${inner}</button>`
+    ? html`<button class=${cls} type="button" data-step=${s.id} style=${`--p:${s.pct || 0}`} @click=${() => onStep(s)}>${inner}${say ? html`<span class="sr-only">${say}</span>` : null}</button>`
     : html`<div class=${cls} data-step=${s.id} style=${`--p:${s.pct || 0}`}>${inner}</div>`;
 }
 

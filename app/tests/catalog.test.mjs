@@ -121,3 +121,50 @@ test("數量詞用「隻」：品名和湊單組名稱不會出現「雙只」�
 test("規格那一行只講商品本身：交期、叫貨方式由標示和湊單進度來講，兩邊才不會打架", () => {
   for (const it of listItems({ line: "jp" })) assert.doesNotMatch(it.spec || "", /叫貨|週到|天到|到貨|湊/, `${it.id}：${it.spec}`);
 });
+
+test("用大小、尺寸篩選：只留讀得出尺寸又在那一段的，沒有尺寸的不會混進來", async () => {
+  const Z = await import("../js/data/size.js");
+  const jp = listItems({ line: "jp" }), sized = jp.filter((i) => Z.bandOf(i));
+  assert.ok(sized.length >= 20 && sized.length < jp.length, "示範商品有夠多款有尺寸，也有沒尺寸的");
+  let sum = 0;
+  for (const [id] of Z.BANDS) {
+    const got = listItems({ line: "jp", band: id });
+    assert.ok(got.length > 0, `「${id}」這一段要有商品`);
+    for (const it of got) assert.equal(Z.bandOf(it), id, it.id);
+    sum += got.length;
+  }
+  assert.equal(sum, sized.length, "三段加起來＝有尺寸的全部");
+  assert.deepEqual(listItems({ line: "jp", band: "沒有這一段" }), []);
+  // 可以跟別的條件一起用，排序也照舊
+  const both = listItems({ line: "jp", band: "s", stock: "現貨", sort: "priceUp" });
+  for (const it of both) assert.ok(it.stock === "現貨" && Z.bandOf(it) === "s");
+  for (let i = 1; i < both.length; i++) assert.ok(both[i - 1].g <= both[i].g);
+  // 女裝看的是有沒有這個尺寸
+  const women = listItems({ line: "women" }), m = listItems({ line: "women", size: "M" });
+  assert.ok(m.length > 0 && m.length < women.length);
+  for (const it of m) assert.ok(it.sizes.includes("M"), it.id);
+  assert.deepEqual(listItems({ line: "women", size: "5XL" }), []);
+  assert.deepEqual(listItems({ line: "jp", size: "M" }), [], "一般商品沒有衣服尺寸");
+});
+
+test("示範商品的尺寸：有尺寸的都讀得出來、寫給客人看的那一行沒有外文和奇怪的數字", async () => {
+  const Z = await import("../js/data/size.js");
+  let n = 0;
+  for (const it of RAW.items) {
+    const s = Z.sizeOf(it);
+    if (!s) continue;
+    n++;
+    const text = Z.sizeText(s);
+    assert.match(text, /公分/, `${it.id}：${text}`);
+    assert.ok(!/[ぁ-んァ-ヶ]|undefined|NaN|null/.test(text), `${it.id}：${text}`);
+    if (!s.foot) assert.ok(Z.longest(s) > 0 && Z.longest(s) <= 400, `${it.id} 的尺寸不合理：${text}`);
+    assert.ok(Z.sizeShort(it).length > 0 && Z.sizeShort(it).length <= 14, `${it.id} 卡片上的尺寸太長：${Z.sizeShort(it)}`);
+  }
+  assert.ok(n >= 24, `有尺寸的示範商品只有 ${n} 款`);
+  for (const it of RAW.items.filter((i) => i.line === "women")) {
+    const c = Z.chartOf(it);
+    if (!c) continue;
+    assert.ok(c.cols.length >= 1 && c.rows.length >= 1 && c.rows.every((r) => r.v.some((v) => v > 0)), it.id);
+    for (const line of Z.sizeLines(it)) assert.match(line, /^.+：.+ \d+(\.\d)? 公分$/, `${it.id}：${line}`);
+  }
+});

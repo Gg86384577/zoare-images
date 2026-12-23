@@ -214,7 +214,7 @@ export function SectionHead(title, { sub, more, onMore, big = false } = {}) {
 export function FoldCorner(item) {
   let label;
   const paint = (on) => { el.classList.toggle("is-on", on); el.setAttribute("aria-pressed", String(on)); label.textContent = on ? "已折角" : "折角收藏"; };
-  const el = html`<button class="ear" type="button" aria-label=${`收藏${item.name}`} @click=${() => { const on = toggleFav(item.id); paint(on); if (on) toast("折起來了，在「我的」找得到", { icon: "catalog" }); }}><span ref=${(x) => { label = x; }}></span><i aria-hidden="true"></i></button>`;
+  const el = html`<button class="ear" type="button" @click=${() => { const on = toggleFav(item.id); paint(on); if (on) toast("折起來了，在「我的」找得到", { icon: "catalog" }); }}><span ref=${(x) => { label = x; }}></span><b class="sr-only">：${item.name}</b><i aria-hidden="true"></i></button>`;
   paint(isFav(item.id));
   return el;
 }
