@@ -2,14 +2,16 @@
 import { nav } from "../core/app.js";
 import { desk, seedDesk, syncClock, startClock, inbox } from "../data/console.js";
 import { collect, seedUsage } from "../data/usage.js";
+import { office, todoCount, wake } from "../data/office.js";
 
 const HALF = 30 * 60e3, HALF_DAY = 12 * 3600e3;
 let wired = false;
 let lastRev = -1;
 
-/** 分頁列：「總覽」上顯示等你處理幾件 */
+/** 分頁列：「總覽」上顯示 bot 有幾件等你、「後台」上顯示客人的訂單有幾件等你 */
 export function syncBadges() {
   nav.badge("overview", inbox().length);
+  nav.badge("office", todoCount(office.get().data));
 }
 
 /** 內容有變才會進來（時鐘每秒走一格不算）：數字更新、剛做完的記進用量 */
@@ -34,9 +36,10 @@ function catchUp(now = Date.now()) {
 export default async function boot() {
   const fresh = seedDesk();
   collect({ fresh });
-  if (!wired) { wired = true; desk.subscribe(changed); }
+  if (!wired) { wired = true; desk.subscribe(changed); office.subscribe(syncBadges); }
   catchUp();
   seedUsage();
   startClock();
   syncBadges();
+  wake();                                                  // 訂單在背後先拿，不用等它
 }

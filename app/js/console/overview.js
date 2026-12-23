@@ -17,6 +17,7 @@ import { BotFace, ChiefFace } from "./botface.js";
 import { FaceOf, FACE } from "./team.js";
 import { viewsOf, clockText, when, follow, TASK_STATE, LEVEL } from "./view.js";
 import { UsageStrip, DigestCard } from "./usage.js";
+import { OfficeStrip } from "./office-ui.js";
 import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText, OFF_MS } from "./inbox.js";
 
 const DAY = 86400000;
@@ -338,6 +339,8 @@ export default function OverviewScreen() {
           @keydown=${(e) => { if (e.target !== deck) return; if (e.key === "ArrowRight") { e.preventDefault(); goTo(page() + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); goTo(page() - 1); } }}></div>
         <div class="ov-foot" ref=${(x) => { footEl = x; }}><div class="ov-dots" ref=${(x) => { dotsEl = x; }}></div><button class="btn btn-plain" type="button" @click=${() => nav.push("inbox")}>看全部</button></div>
       </section>
+
+      ${OfficeStrip()}
 
       <div class="ov-part" ref=${(x) => { crewHost = x; }}></div>
 

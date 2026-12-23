@@ -15,7 +15,7 @@ import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, tog
 import { matrix, MIN, DAY } from "../data/dispatch.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, botOf } from "../data/crew.js";
-import { viewOf, StateChip, LevelBadge, follow, when, TASK_STATE, QUADRANTS, LEVEL, getModule } from "./view.js";
+import { Faces, viewOf, StateChip, LevelBadge, follow, when, TASK_STATE, QUADRANTS, LEVEL, getModule } from "./view.js";
 import { ChiefFace } from "./botface.js";
 import { TeamStrip, TeamLine, FaceOf, whoText } from "./team.js";
 import { Seg, kick, keyed, dayTime, place, settled } from "./modules.js";
@@ -57,6 +57,7 @@ export default function ScheduleScreen({ params }) {
     desk: true,
     mast: fact,
     className: "sc-screen",
+    left: Faces("schedule"),
     body: html`<div class="section sticky-bar cc-segbar">${seg}</div><div class="cc-view" ref=${(x) => { host = x; }}></div>`,
   });
   show();

@@ -1611,7 +1611,7 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
   let jot = "";                                            // 沒有模組要動手：「歸檔」只是把話記下來，那一站要老實寫
   if (held) {
     jot = `記下來：${cleanTitle(raw)}`;
-    why.push("你是說先不要做：已經記下來，沒有送出去任何東西", "如果這件事已經在跑，到「樹狀圖」打開它，按「暫停」");
+    why.push("你是說先不要做：已經記下來，沒有送出去任何東西", "如果這件事已經在跑，到「進度」的「樹狀圖」打開它，按「暫停」");
   } else if (!mods.length && keyModules(say.text).length) {
     jot = "找出之前的紀錄";
     why.push("你在查之前的事，沒有東西會發出去 → 交給「歸檔」找紀錄");

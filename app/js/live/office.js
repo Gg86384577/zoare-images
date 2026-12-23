@@ -1,0 +1,49 @@
+// 調度台 — 後台接上真的資料：跟舊的商家後台（/admin）用同一把鑰匙、同一組網址
+// 鑰匙：在 LINE 傳「後台」，點「調度台」的連結進來就會收在這台裝置裡；只有老闆的帳號拿得到。
+import { ask, at, tokenBox } from "./api.js";
+
+const box = tokenBox("zo_admin");
+const keyed = () => ({ "x-admin": box.value });
+
+/** 有沒有鑰匙 */
+export const ready = () => !!box.take();
+export const drop = () => box.drop();
+/** 他把 LINE 裡的連結貼進來 */
+export const link = (text) => box.put(text);
+/** 打開官方帳號的對話，「後台」兩個字先幫他打好 */
+export const lineUrl = `https://line.me/R/oaMessage/${encodeURIComponent("@475fizio")}/?${encodeURIComponent("後台")}`;
+
+const found = new Map();                                   // 舊訂單沒存照片的：問過一次就記著（問不到記空的，不再問）
+const pk = (k) => k.join("|");
+/** 把缺的照片補進 d；有補到才回傳 true */
+export async function pics(d) {
+  const rows = [...(d.orders || []).flatMap((o) => o.lines || []), ...(d.pools?.list || []).flatMap((p) => p.items || []), ...(d.pools?.ready || []).flatMap((r) => r.items || [])].filter((l) => l.ik && !l.img);
+  const want = [...new Map(rows.filter((l) => !found.has(pk(l.ik))).map((l) => [pk(l.ik), l.ik])).values()].slice(0, 600);
+  if (want.length) {
+    try { const r = await ask("/admin/api/imgs", { body: { keys: want }, headers: keyed(), ms: 30000 }); want.forEach((k, i) => found.set(pk(k), r.imgs?.[i] || "")); } catch { /* 少照片不影響 */ }
+  }
+  let any = false;
+  for (const l of rows) { l.img = found.get(pk(l.ik)) || ""; any = any || !!l.img; }
+  return any;
+}
+
+export async function load() {
+  const d = await ask("/admin/api/data", { headers: keyed(), ms: 45000 });
+  return { ...d, orders: d.orders || [] };
+}
+
+/** 送出後沒收到回應：可能做了、也可能沒做，要請他先看畫面有沒有變，不能叫他直接再按 */
+const LOST = "沒有收到結果，不確定有沒有改到。先看畫面有沒有變，再決定要不要重按。";
+async function push(path, body) {
+  try { return await ask(path, { body, headers: keyed(), ms: 90000 }); }
+  catch (e) { if (e.net) throw Object.assign(new Error(LOST), { known: true, lost: true }); throw e; }
+}
+
+export async function cmd(text) {
+  try { return (await push("/admin/api/cmd", { text })).result; }
+  catch (e) { if (e.data?.result) return e.data.result; throw e; }
+}
+export const dg = (body) => push("/daigou/admin/api/order", body);
+export const tier = async (uid, t) => (await push("/admin/api/tier", { uid, tier: t })).result;
+
+export const links = () => ({ admin: at(`/admin?t=${box.value}`), daigou: at(`/daigou/admin?t=${box.value}`) });

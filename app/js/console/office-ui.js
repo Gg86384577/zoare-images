@@ -1,0 +1,291 @@
+// 調度台 — 後台各頁共用的零件：跟著資料重畫、還沒連上的說明、動手前的確認、一張訂單的紙、寄出的面板
+// 每一個會改到訂單的按鈕都先開一張面板，寫清楚會發生什麼、會不會傳 LINE 給客人；
+// 按下去會等到資料換成新的才關，免得手快按兩次、客人收到兩次通知。
+
+import { html, mount } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { nav } from "../core/app.js";
+import { openSheet, toast } from "../core/sheet.js";
+import { hm, nt, num, rel } from "../core/format.js";
+import { Yen } from "../core/print.js";
+import { Pic } from "../core/shot.js";
+import { shipFee } from "../data/rules.js";
+import { office, wake, refresh, connect, lineUrl, isDemo, todoOf, STAGES, CMD, act, actDg, ms, platName, isFee, leftOf, cleanCode } from "../data/office.js";
+
+/* ------------------------------------------------------------------ 跟著資料變 */
+
+/**
+ * live(畫面, 放內容的地方, draw)：資料換新的時候叫 draw(data)；還沒拿到資料的時候放說明（在拿、沒連上、打不開）。
+ * 打開畫面、從別的 app 切回來，資料放超過一分鐘就自己更新；畫面上有 data-fresh 的按鈕會跟著顯示在不在更新。
+ * blank()：換成說明之前，要把其他塊清掉的畫面用。
+ */
+export function live(el, host, draw, blank) {
+  let shown = null;
+  const sync = (s) => {
+    for (const b of el.querySelectorAll("[data-fresh]")) {
+      b.classList.toggle("is-busy", s.busy);
+      b.setAttribute("aria-label", s.busy ? "正在更新" : s.at ? `重新整理，上次更新 ${hm(s.at)}` : "重新整理");
+    }
+    for (const t of el.querySelectorAll("[data-fresh-text]")) t.textContent = freshText(s);
+    const now = s.data || `${s.key}|${s.err}`;
+    if (now === shown) return;
+    if (shown) host.classList.add("no-fx");                 // 第一次才播進場動畫，之後換資料直接換
+    shown = now;
+    if (s.data) { draw(s.data); return; }
+    blank?.();
+    host.__sig = undefined;                                 // 等一下資料來了要重畫，就算內容跟之前一樣
+    mount(host, Blank(s));
+  };
+  const off = office.subscribe(sync), back = () => { if (!document.hidden) wake(); };
+  document.addEventListener("visibilitychange", back);
+  const show = el.onShow, gone = el.onDestroy;
+  el.onShow = () => { wake(); show?.(); };
+  el.onDestroy = () => { off(); document.removeEventListener("visibilitychange", back); gone?.(); };
+  sync(office.get());
+  return el;
+}
+const freshText = (s) => (s.err && s.data ? "沒更新到，點右上角再試" : s.at ? `${hm(s.at)} 更新` : "");
+
+/** 右上角的重新整理 */
+export const FreshBtn = () => html`<button class="icon-btn of-fresh" type="button" data-fresh aria-label="重新整理" @click=${async () => {
+  await refresh();
+  const s = office.get();
+  if (s.err) toast(s.err, { icon: "alert", ms: 3200 }); else if (s.data) toast(`更新好了，${hm(s.at)}`);
+}}>${icon("refresh")}</button>`;
+
+/** 總覽上的一條：後台有幾件要處理。沒事就不出現；還沒連上就變成連上的入口 */
+export function OfficeStrip() {
+  const el = html`<button class="ov-office pg-ink" type="button" hidden @click=${() => nav.tab("office")}>${icon("store")}<span class="col grow"><b class="t-title"></b><span class="t-caption"></span></span>${icon("arrow-r")}</button>`;
+  const [head, text] = el.querySelectorAll(".t-title, .t-caption");
+  const off = office.subscribe(draw);
+  function draw(s) {
+    if (!el.isConnected && el.__in) { off(); return; }
+    el.__in = el.isConnected;
+    const list = todoOf(s.data), n = list.reduce((a, x) => a + x.n, 0);
+    el.hidden = s.key && !n;
+    head.textContent = s.key ? `後台有 ${n} 件要處理` : "後台還沒連上";
+    text.textContent = s.key ? `${list.slice(0, 3).map((x) => `${x.n} ${x.unit}${x.word}`).join("、")}${list.length > 3 ? "…" : ""}` : "連上就看得到客人的訂單";
+  }
+  draw(office.get());
+  return el;
+}
+
+/** 示範資料的小標 */
+export const DemoTag = () => (isDemo ? html`<span class="badge badge-pre">示範</span>` : null);
+
+/** 桌面上的一張報表紙 */
+export const Paper = (body, { pg = "paper", cls = "" } = {}) => html`<div class="of-p form on-desk pg-${pg} ${cls}"><span class="form-p"></span><div class="of-in">${body}</div></div>`;
+
+/* ------------------------------------------------------------------ 還沒有資料的時候 */
+
+function Blank(s) {
+  if (!s.key) return NoKey();
+  if (s.err) return Paper(html`<p class="t-heading">打不開後台</p><p class="t-body">${s.err}</p><button class="btn btn-primary" type="button" @click=${() => refresh()}>再試一次</button>`, { cls: "of-blank" });
+  return html`<div class="of-wait" role="status"><span class="sr-only">正在拿訂單</span>${[0, 1, 2].map(() => html`<i class="skeleton"></i>`)}</div>`;
+}
+
+/** 還沒連上：去 LINE 拿連結，點了就連上；加到主畫面或安裝的 app 拿不到瀏覽器裡的鑰匙，可以把連結貼進來 */
+function NoKey() {
+  let input, hint;
+  const go = () => { if (!connect(input.value)) { hint.textContent = input.value.trim() ? "這不是調度台的連結，回 LINE 把整段連結複製過來" : "先把連結貼上來"; hint.parentNode.classList.add("is-error"); } };
+  return Paper(html`<h2 class="t-h1">連上你的後台</h2>
+    <ol class="of-steps">
+      <li><b class="no">1</b><span>到官方帳號的 LINE 對話，傳「後台」</span></li>
+      <li><b class="no">2</b><span>點回覆裡「調度台」的連結，就連上了</span></li>
+    </ol>
+    <a class="btn btn-line btn-block" href=${lineUrl()} target="_blank" rel="noopener">${icon("chat")}去 LINE 傳「後台」</a>
+    <div class="field"><label for="of-link">點了還是這一頁？把連結貼在這裡</label>
+      <input class="input" id="of-link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" ref=${(x) => { input = x; }}>
+      <p class="field-hint" ref=${(x) => { hint = x; }}>只有老闆的 LINE 拿得到這個連結，不要傳給別人。</p></div>
+    <button class="btn btn-ghost btn-block" type="button" @click=${go}>連上</button>`, { cls: "of-blank" });
+}
+
+/* ------------------------------------------------------------------ 動手前的確認 */
+
+/** 會不會傳 LINE 給客人。true｜false｜自己寫一句（「不會」開頭的當成不會傳） */
+function LineNote(v) {
+  const text = typeof v === "string" ? v : v ? "會傳 LINE 通知客人" : "不會傳訊息給客人", sends = !text.startsWith("不會");
+  return html`<p class="of-line ${sends ? "" : "is-off"}">${icon(sends ? "chat" : "eye")}<span>${text}${sends && isDemo ? "（示範不會真的傳）" : ""}</span></p>`;
+}
+
+let working = false;
+/**
+ * 動手前的確認：ask({ title, body, line, yes, go, done })
+ *   line：會不會傳 LINE（true｜false｜一句話；不寫就不提）
+ *   go()：按下去做的事，回傳 act() 那種 Promise；檢查沒過就自己顯示哪裡要改、回傳 null，面板會留著
+ *   done：做好之後說的話（字，或 (結果) => 字）；結果很多行就開一張面板給他看
+ * 回傳 Promise：做成了＝伺服器的回覆，沒做＝null
+ */
+export function ask({ title, body = null, line, yes, no = "先不要", go, done }) {
+  return new Promise((resolve) => {
+    let yesBtn, noBtn, errEl, out = null;
+    const s = openSheet({
+      title,
+      className: "of-ask",
+      body: html`${typeof body === "string" ? html`<p class="t-body">${body}</p>` : body}${line === undefined ? null : LineNote(line)}<p class="notice notice-hot of-err" role="alert" hidden ref=${(x) => { errEl = x; }}></p>`,
+      foot: html`<button class="btn btn-ghost" type="button" ref=${(x) => { noBtn = x; }} @click=${() => s.close()}>${no}</button><button class="btn btn-dark" type="button" ref=${(x) => { yesBtn = x; }} @click=${run}>${yes}</button>`,
+      onClose: () => resolve(out),
+    });
+    async function run() {
+      if (working) { toast("上一個動作還在處理，等一下", { icon: "hourglass" }); return; }
+      const job = go();
+      if (!job) return;
+      working = true;
+      errEl.hidden = true;
+      yesBtn.disabled = true;
+      yesBtn.textContent = "處理中…";
+      try {
+        const r = await job;
+        if (!r.ok) throw Object.assign(new Error(r.text || "沒有成功，請再試一次。"), { known: true });
+        out = r;
+        s.close();
+        tell(typeof done === "function" ? done(r) : done || r.text);
+      } catch (e) {
+        if (!e?.known) console.error(e);
+        errEl.textContent = e?.known ? e.message : "沒有成功，請再試一次。";
+        errEl.hidden = false;
+        if (e?.lost) { yesBtn.hidden = true; noBtn.textContent = "我先看一下"; } else { yesBtn.disabled = false; yesBtn.textContent = yes; }
+        if (!s.el.isConnected) toast(errEl.textContent, { icon: "alert", ms: 4200 });      // 等的時候他把面板關了
+      } finally { working = false; }
+    }
+  });
+}
+/** 做好了，順便說客人知不知道：LINE 有時候傳不出去（這個月的則數用完、客人封鎖了），要讓老闆知道得自己說 */
+export const heard = (r, text) => (r.told ? `${text}，也通知客人了` : `${text}。LINE 沒有傳到客人，要自己跟他說`);
+/** 結果：一兩句用提示，很多行就開面板 */
+export function tell(text) {
+  const t = String(text || "好了");
+  if (t.split("\n").length > 2 || t.length > 46) openSheet({ title: "處理好了", body: html`<p class="t-body of-say">${t}</p>` });
+  else toast(t.replace(/\n+/g, "，"), { ms: t.length > 18 ? 3200 : 2200 });
+}
+
+/* ------------------------------------------------------------------ 一張訂單的紙 */
+
+/** 一排小圖，最多幾張；更多的寫 +3 */
+export const Thumbs = (lines, max = 4) => {
+  const list = lines.filter((l) => l.img || l.id), more = list.length - max;
+  return html`<span class="of-pics" aria-hidden="true">${list.slice(0, more > 0 ? max - 1 : max).map((l) => Pic(l, "thumb-sm"))}${more > 0 ? html`<b class="num">+${more + 1}</b>` : null}</span>`;
+};
+
+/** 訂單的一句話：批發・24 件・後五碼 58213 */
+export function orderLine(o) {
+  const what = o.memOnly ? "會員費" : isFee(o) ? "補運費" : `${platName(o.plat)}・${num(o.qty)} 件`;
+  return [what, o.paid5 && ["已回報匯款", "待確認"].includes(o.status) ? `後五碼 ${o.paid5}` : o.pay === "LINE Pay" ? "LINE Pay" : "", /VIP/.test(o.tier) ? "VIP" : ""].filter(Boolean).join("・");
+}
+
+/** 訂單列表裡的一張：上面一條寫現在輪到誰，名字和金額最大；要對帳的可以直接按「收到了」 */
+export function OrderPaper({ o, stage }) {
+  const st = STAGES[stage], quick = stage === "check";
+  return html`<li class="of-o" data-id=${o.id}>
+    <button class="of-o-main" type="button" @click=${() => nav.push("order", { id: o.id })}>
+      <span class="of-strip form on-desk pg-${st.pg}"><span class="form-p"></span><b>${st.label}</b><span>${rel(ms(o.at))}</span></span>
+      <span class="of-p form on-desk pg-paper"><span class="form-p"></span><span class="of-in">
+        <span class="of-o-top"><b class="t-heading clamp-1">${o.name || "客人"}</b>${Yen(o.total, { size: 40 })}</span>
+        <span class="t-caption">${orderLine(o)}</span>
+        ${o.lines.some((l) => l.img || l.id) ? Thumbs(o.lines, 6) : null}
+      </span></span>
+    </button>
+    ${quick ? html`<button class="btn btn-ghost of-o-act" type="button" aria-label=${`${o.name}的 ${nt(o.total)} 收到了`} @click=${() => askPaid(o)}>收到了</button>` : null}
+  </li>`;
+}
+
+/* ------------------------------------------------------------------ 好幾頁都會用到的動作 */
+
+/** 收到錢了 */
+export function askPaid(o) {
+  const dg = o.plat === "daigou", self = dg && o.dg?.mode === "self", fee = isFee(o);
+  return ask({
+    title: `收到 ${nt(o.total)} 了？`,
+    body: html`<dl class="of-kv">${[["客人", o.name], ["付款方式", o.pay || "轉帳"], ["後五碼", o.paid5]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      <p class="t-body">${self ? "按了就把代購的資源包傳給客人，他就能自己下單。" : fee ? "運費收到了，接著把包裹寄出去。" : dg ? "按了就變成「要去買」。" : o.memOnly ? "按了會員就開通。" : "按了就開始湊單，先付款的先寄。"}</p>`,
+    line: self ? "會傳 LINE：付款收到了，附上資源包" : "會傳 LINE：付款收到了",
+    yes: "收到了",
+    go: () => (dg ? actDg(o.id, { status: "已付款" }) : act(CMD.paid(o.id), { id: o.id, now: "已付款" })),
+    done: (r) => heard(r, `${o.name}的錢收到了`),
+  });
+}
+
+/** 出貨時會員的運費券會自動用掉（一般會員抵國內、VIP 國內國際都抵），用掉的那一段就不收 */
+const couponNote = (tier) => (/VIP/.test(tier || "") ? "。VIP 有運費券會自動抵掉" : /一般會員/.test(tier || "") ? "。有運費券，國內會自動抵掉" : "");
+/** 出貨後伺服器說運費是用券抵的 */
+function couponUsed(text) {
+  const m = /國內 (\S+?)・國際 (\S+)/.exec(text || "");
+  const used = m ? [m[1] === "用券" ? "國內" : "", m[2].startsWith("用券") ? "國際" : ""].filter(Boolean) : [];
+  return used.length ? `。${used.join("、")}運費用券抵掉了` : "";
+}
+
+/** 國際運費：直接填金額，或秤多重幫他算。tier：客人的會員等級（有運費券的要先講） */
+export function FeeField({ dom = shipFee(), optional = true, tier = "" } = {}) {
+  let amt, kg, sum;
+  const read = () => (amt.value.trim() === "" ? null : Math.max(0, Math.round(Number(amt.value) || 0)));
+  const total = () => { const n = read(); sum.textContent = n === null ? (optional ? "先空著也可以，之後再填、再通知客人。" : "填金額，或打幾公斤幫你算。") : `跟客人收：國內 ${dom}＋國際 ${num(n)}＝${nt(dom + n)}`; sum.textContent += couponNote(tier); };
+  const node = html`<div class="field of-fee">
+    <label for="of-intl">國際運費</label>
+    <div class="of-fee-row">
+      <span class="input-affix"><input class="input" id="of-intl" type="text" inputmode="numeric" autocomplete="off" placeholder="0" ref=${(x) => { amt = x; }} @input=${() => { amt.value = amt.value.replace(/[^\d]/g, "").slice(0, 5); kg.value = ""; total(); }}><span class="affix">元</span></span>
+      <span class="input-affix"><input class="input" type="text" inputmode="decimal" autocomplete="off" aria-label="包裹幾公斤，幫你算運費" placeholder="幾公斤" ref=${(x) => { kg = x; }} @input=${() => { kg.value = kg.value.replace(/[^\d.]/g, "").slice(0, 5); if (Number(kg.value) > 0) amt.value = String(shipFee({ kind: "intl", kg: Number(kg.value) })); total(); }}><span class="affix">公斤</span></span>
+    </div>
+    <p class="field-hint" ref=${(x) => { sum = x; }}></p>
+  </div>`;
+  total();
+  return { node, read, kg: () => Number(kg.value) || 0, dom };
+}
+
+/** 寄件代碼 */
+export function CodeField() {
+  let input;
+  const node = html`<div class="field"><label for="of-code">賣貨便寄件代碼</label>
+    <input class="input num" id="of-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="E63000000000" ref=${(x) => { input = x; }} @blur=${() => { input.value = cleanCode(input.value); }}>
+    <p class="field-hint">還沒拿到可以先空著。</p></div>`;
+  return { node, read: () => cleanCode(input.value) };
+}
+
+/** 寄出批發／女裝的貨。who：「全部」「已到貨」或廠商名 */
+export function askShip(o, who = "全部") {
+  const code = CodeField(), fee = FeeField({ tier: o.tier }), part = who === "全部" ? null : who === "已到貨" ? leftOf(o).filter((g) => g.k === "arr").map((g) => g.m).join("、") : who;
+  const rest = part && leftOf(o).filter((g) => (who === "已到貨" ? g.k !== "arr" : g.m !== who)).length;
+  return ask({
+    title: `寄給${o.name}`,
+    body: html`${part ? html`<p class="t-body">這次寄：<b>${part}</b>${rest ? `，還有 ${rest} 家之後再寄。` : "。"}</p>` : null}${code.node}${fee.node}`,
+    line: "會傳 LINE：寄出了、寄件代碼、運費多少",
+    yes: "寄出",
+    go: () => act(CMD.ship(o.id, who, { code: code.read(), intl: fee.read() }), rest ? null : { id: o.id, now: "已出貨" }),
+    done: (r) => heard(r, `${o.name}的貨寄出了`) + couponUsed(r.text),
+  });
+}
+
+/** 之後才知道的國際運費 */
+export function askIntl(o) {
+  const fee = FeeField({ optional: false });
+  return ask({
+    title: "國際運費多少？",
+    body: fee.node,
+    line: "會傳 LINE：這次的運費合計",
+    yes: "填好了",
+    go: () => { const n = fee.read(); if (n === null) { fee.node.classList.add("is-error"); return null; } return act(CMD.intl(o.id, n)); },
+    done: (r) => heard(r, `${o.name}的運費填好了`),
+  });
+}
+
+/** 代購到貨：跟客人說要付多少運費。寫法要讓客人的 app 看得出總數（＝438） */
+export function askArrived(o) {
+  const fee = FeeField({ optional: false });
+  return ask({
+    title: "到貨了，跟客人收運費",
+    body: fee.node,
+    line: "會傳 LINE：到貨了，請客人付運費",
+    yes: "通知客人",
+    go: () => {
+      const n = fee.read(), kg = fee.kg();
+      if (n === null) { fee.node.classList.add("is-error"); return null; }
+      return actDg(o.id, { status: "已到貨-待收運費", fee: `國際運費${kg ? ` ${kg} 公斤` : ""} NT$${num(n)}＋賣貨便 ${fee.dom}＝${num(n + fee.dom)}` });
+    },
+    done: (r) => heard(r, `${o.name}的運費填好了`),
+  });
+}
+
+/** 代購寄出 */
+export function askDgShip(o) {
+  const code = CodeField();
+  return ask({ title: `寄給${o.name}`, body: code.node, line: "會傳 LINE：寄出了、寄件代碼", yes: "寄出", go: () => actDg(o.id, { status: "已出貨", track: code.read() }), done: (r) => heard(r, `${o.name}的代購寄出了`) });
+}

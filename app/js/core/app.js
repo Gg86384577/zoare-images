@@ -116,6 +116,11 @@ const KIND = {
 const LASTS = { push: 460, pop: 460, tab: 280, swap: 200, app: 460 };   // 動畫多久（和 css/motion.css 一樣）
 const ALL_FX = Object.values(KIND).flat();
 
+/** 分頁。id 是分頁自己，或它的另一面（tabs 的 also）：例如「進度」這個分頁有「樹狀圖」和「排程」兩面 */
+const tabOf = (id) => active?.def.tabs.find((t) => t.id === id || t.also?.includes(id));
+/** 這個分頁上次看的是哪一面：點分頁列的時候留在那一面 */
+const faceOf = (t) => { const r = active.stacks[t.id]?.[0].route; return t.also?.includes(r) ? r : t.id; };
+
 function stack() { return active.stacks[active.tabId]; }
 function top() { const s = stack(); return s[s.length - 1]; }
 
@@ -223,24 +228,27 @@ export const nav = {
     s[s.length - 1] = { route, params, scrollTop: 0 };
     return show(top(), "swap");
   },
-  /** 切分頁；點目前的分頁＝回到那個分頁的第一層 */
+  /** 切分頁；點目前的分頁＝回到那個分頁的第一層。一個分頁有兩面的，寫哪一面的名字就開哪一面 */
   tab(id, params) {
-    if (!active) return;
-    const t = active.def.tabs.find((x) => x.id === id);
+    const t = active && tabOf(id);
     if (!t) return;
     closeAllSheets();
     saveScroll();
-    if (active.tabId === id) {
-      const s = stack();
-      if (s.length > 1) { s.length = 1; if (params) s[0].params = params; return show(s[0], "pop"); }
-      if (params) { s[0].params = params; s[0].scrollTop = 0; return show(s[0], null); }
+    const route = t.also?.includes(id) ? id : t.route, first = { route, params: params || {}, scrollTop: 0 };
+    const s = active.stacks[t.id], turn = !!s && s[0].route !== route;      // turn：翻到這個分頁的另一面
+    if (active.tabId === t.id) {
+      const deep = s.length > 1;
+      if (turn || params) s[0] = first;
+      s.length = 1;
+      if (deep) return show(s[0], "pop");
+      if (turn) return show(s[0], "tab", { side: route === t.route ? -1 : 1 });
+      if (params) return show(s[0], null);
       active.shown?.scrollEl?.scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" });
       return;
     }
-    const at = (x) => active.def.tabs.findIndex((y) => y.id === x), side = at(id) > at(active.tabId) ? 1 : -1;
-    active.tabId = id;
-    if (!active.stacks[id]) active.stacks[id] = [{ route: t.route, params: params || {}, scrollTop: 0 }];
-    else if (params) { active.stacks[id].length = 1; active.stacks[id][0].params = params; active.stacks[id][0].scrollTop = 0; }
+    const at = (x) => active.def.tabs.findIndex((y) => y.id === x), side = at(t.id) > at(active.tabId) ? 1 : -1;
+    active.tabId = t.id;
+    if (!s || turn || params) active.stacks[t.id] = [first];
     return show(top(), "tab", { side });
   },
   /** 原地重畫目前這個畫面（資料變了、但不想換頁時用），捲動位置不變、不重播進場動畫 */
@@ -276,7 +284,7 @@ export const nav = {
     b.hidden = !show;
   },
   /** 分頁按鈕的元素（讓東西「飛」過去用） */
-  tabEl(tabId) { return tabbarEl()?.querySelector(`.tab[data-tab="${tabId}"]`) || null; },
+  tabEl(tabId) { return tabbarEl()?.querySelector(`.tab[data-tab="${tabOf(tabId)?.id || tabId}"]`) || null; },
   get route() { return active ? top().route : null; },
   get params() { return active ? top().params : null; },
   get tabId() { return active?.tabId || null; },
@@ -294,11 +302,12 @@ function buildTabbar(def) {
     html`<i class="tab-lens" style="--n:${def.tabs.length}"></i>`,
     ...def.tabs.map((t) => html`<button class="tab ${t.main ? "tab-main" : ""}" type="button" data-tab=${t.id} aria-label=${t.main ? t.label : null}>${icon(t.icon)}<span>${t.label}</span><b class="count" hidden></b></button>`),
   );
-  for (const b of bar.querySelectorAll(".tab")) b.addEventListener("click", () => nav.tab(b.dataset.tab));
+  for (const b of bar.querySelectorAll(".tab")) b.addEventListener("click", () => nav.tab(faceOf(tabOf(b.dataset.tab))));
 }
 
 /**
- * 打開 app：openApp({ id, tabs: [{ id, label, icon, route, main? }], routes: { 名字: () => import(...) }, onOpen? }, { tab })
+ * 打開 app：openApp({ id, tabs: [{ id, label, icon, route, main?, also? }], routes: { 名字: () => import(...) }, onOpen? }, { tab })
+ * also：這個分頁的另一面叫什麼（要跟路由同名），nav.tab("schedule") 會直接開到那一面。
  * onOpen 回傳 { route, params } 就是「還不能進去」（沒登入、連不上）：只開那一頁，沒有分頁列。
  * 客人的商城和老闆的調度台是兩個 app，各有自己的入口頁（js/main-shop.js、js/main-desk.js），一頁只開一個。
  */

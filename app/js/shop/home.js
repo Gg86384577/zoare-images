@@ -11,6 +11,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav, LOGO_DARK } from "../core/app.js";
 import { reduced, bump, countUp, flyTo, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
+import { copyText as copy } from "../core/copy.js";
 import { Shot, shotRatio } from "../core/shot.js";
 import { Yen, No, Lead, Stamp, FlipClock } from "../core/print.js";
 import { session, setLine, poolNow, poolsNow, listOrders, mainOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow, isLive, shopInfo } from "../data/session.js";
@@ -577,20 +578,7 @@ export function actionToast(text, label, onTap, { icon: ic = "check" } = {}) {
 }
 
 /** 複製文字。複製不了（有些瀏覽器不給）就把字選起來，讓客人自己長按複製 */
-export function copyText(text, el, done = "已複製") {
-  try {
-    navigator.clipboard.writeText(text).then(() => toast(done, { icon: "copy" }), () => selectFor(el));
-  } catch {
-    selectFor(el);
-  }
-}
-function selectFor(el) {
-  if (el) {
-    if (typeof el.select === "function") el.select();
-    else { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
-  }
-  toast("幫你選起來了，長按就能複製", { icon: "info" });
-}
+export const copyText = (text, el, done = "已複製") => copy(text, done, el);
 
 /**
  * 用 LINE 找我們的面板。正式版：按一下就打開 LINE，話先幫他打好；預覽版：複製官方 LINE ID，再複製一段寫好的話貼過去。

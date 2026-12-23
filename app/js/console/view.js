@@ -4,6 +4,7 @@
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm, rel } from "../core/format.js";
+import { nav } from "../core/app.js";
 import { desk, clockNow, getTask, plan } from "../data/console.js";
 import { getModule, taskView, taskState, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, STEP_CLS } from "./treeview.js";
@@ -56,5 +57,9 @@ export function follow(el, { onClock } = {}, refresh) {
   el.onDestroy = () => { off(); prev?.(); };
   return el;
 }
+
+/** 「進度」這個分頁有兩面，放在導覽列左邊讓他換：樹狀圖（做到哪）｜排程（接下來做什麼） */
+export const Faces = (on) => html`<div class="faces" role="group" aria-label="進度">${[["tree", "樹狀圖"], ["schedule", "排程"]].map(([id, label]) =>
+  html`<button class="chip ${id === on ? "is-on" : ""}" type="button" aria-pressed=${String(id === on)} @click=${() => nav.tab(id)}>${label}</button>`)}</div>`;
 
 export { taskState, getModule, icon };

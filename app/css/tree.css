@@ -4,6 +4,11 @@
 .tv-screen .mast { padding-bottom: 28px; }
 .tv-clock { display: inline-flex; align-items: center; gap: 6px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-micro); font-weight: 700; white-space: nowrap; }
 .tv-clock .num { font-size: 14px; font-weight: 900; }
+.tv-screen .nav-right .tv-clock { padding: 0 8px 0 4px; }
+/* 「進度」的兩面：樹狀圖｜排程（js/console/view.js 的 Faces），開哪一面就反白，所以中間不用再寫一次名字 */
+.faces { display: flex; padding-left: var(--s6); }
+.faces .chip + .chip { margin-left: calc(var(--stroke) * -1); }
+.tv-screen .nav-title, .sc-screen .nav-title { visibility: hidden; }
 .tv-counts { position: absolute; right: var(--s6); bottom: 30px; display: flex; gap: 4px; }
 .tv-count { width: 60px; height: 60px; display: flex; flex-direction: column; justify-content: space-between; padding: 7px 7px 5px; text-align: left; font-size: var(--fs-micro); font-weight: 700; line-height: 1.2; white-space: nowrap; transition: transform var(--t-fast) var(--ease-out); }
 .tv-count .fat { font-size: 34px; }

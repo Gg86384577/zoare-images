@@ -27,7 +27,7 @@ export function dgView(o, pf = null) {
     total: o.total || 0, qty: o.qty || 0, pay: f.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: "", diff: "", memOnly: false, mst: [], shipDue: 0, intlPend: false, mergeWith: [],
     lines: (o.lines || []).map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: "", img: l.img || "", sh: false })), form: f, notes: o.notes || [],
     profit: pf ? pf.profit : undefined, profitMissing: pf ? !!pf.missing : undefined,
-    dg: { mode: o.mode === "ship" ? "ship" : o.mode === "self" ? "self" : "buy", feeName: o.feeName || "代購費", pname: o.pname || "", fee: o.fee || "", packSent: !!o.packSent, closeAt: o.closeAt || "" } };
+    dg: { mode: o.mode === "ship" ? "ship" : o.mode === "self" ? "self" : "buy", feeName: o.feeName || "代購費", pname: o.pname || "", fee: o.fee || "", packSent: !!o.packSent, closeAt: o.closeAt || "", ref: o.ref || "" } };
 }
 
 // ---------- 代購淨利（只給老闆內部後台 /admin 用，不會出現在對外頁面） ----------

@@ -7,9 +7,9 @@ const opened = startApp({
   id: "console",
   tabs: [
     { id: "overview", label: "總覽", icon: "radar", route: "overview" },
-    { id: "tree", label: "樹狀圖", icon: "tree", route: "tree" },
+    { id: "office", label: "後台", icon: "store", route: "office" },
     { id: "give", label: "交代", icon: "plus", route: "give", main: true },
-    { id: "schedule", label: "排程", icon: "calendar", route: "schedule" },
+    { id: "tree", label: "進度", icon: "tree", route: "tree", also: ["schedule"] },
     { id: "bots", label: "bot", icon: "bot", route: "bots" },
   ],
   routes: {
@@ -25,6 +25,16 @@ const opened = startApp({
     cset: () => import("./console/cset.js"),
     usage: () => import("./console/usage.js"),
     siri: () => import("./console/siri.js"),
+    // 後台：客人的訂單、叫貨、寄貨、營業額
+    office: () => import("./console/office.js"),
+    orders: () => import("./console/office-orders.js"),
+    order: () => import("./console/office-order.js"),
+    pools: () => import("./console/office-pools.js"),
+    pool: () => import("./console/office-pool.js"),
+    ship: () => import("./console/office-ship.js"),
+    people: () => import("./console/office-people.js"),
+    sales: () => import("./console/office-sales.js"),
+    payset: () => import("./console/office-set.js"),
   },
   // 打開時：準備示範資料、開始讓任務往前走、接上「等你處理」的數字
   onOpen: async () => (await import("./console/boot.js")).default(),

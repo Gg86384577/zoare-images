@@ -9,7 +9,7 @@ import { Binder } from "../core/print.js";
 import { tree, inbox, clockNow, desk, getTask, setPlaying } from "../data/console.js";
 import { floorOf } from "../data/floor.js";
 import { TreeMap, TreeList, Job, tickSteps } from "./treeview.js";
-import { follow, clockText, viewsOf, viewOf } from "./view.js";
+import { Faces, follow, clockText, viewsOf, viewOf } from "./view.js";
 
 // 記住展開了哪些（換頁回來還在）
 const expanded = new Set();
@@ -65,8 +65,8 @@ export default function TreeScreen() {
     root: true,
     desk: true,
     className: "tv-screen",
-    left: html`<button class="tv-clock" type="button" @click=${() => { setPlaying(!desk.get().playing); nav.refresh(); }}>${icon(playing ? "pause" : "play", "ic-xs")}<span>示範時間</span> <b class="num" ref=${(x) => { clockEl = x; }}>${clockText()}</b><span class="sr-only">${playing ? "，快轉中，點一下暫停" : "，暫停中，點一下繼續"}</span></button>`,
-    right: html`<button class="icon-btn" type="button" aria-label=${`等你處理 ${need} 件`} @click=${() => nav.push("inbox")}>${icon("inbox")}${need ? html`<b class="count">${need}</b>` : null}</button>`,
+    left: Faces("tree"),
+    right: html`<button class="tv-clock" type="button" @click=${() => { setPlaying(!desk.get().playing); nav.refresh(); }}>${icon(playing ? "pause" : "play", "ic-xs")}<span>示範時間</span> <b class="num" ref=${(x) => { clockEl = x; }}>${clockText()}</b><span class="sr-only">${playing ? "，快轉中，點一下暫停" : "，暫停中，點一下繼續"}</span></button><button class="icon-btn" type="button" aria-label=${`等你處理 ${need} 件`} @click=${() => nav.push("inbox")}>${icon("inbox")}${need ? html`<b class="count">${need}</b>` : null}</button>`,
     mast: html`<div class="tv-counts" role="group" aria-label="現在的狀況，點了只看那一種">${COUNTS.map(([id, pg, word]) => html`<button class=${`tv-count pg-${pg} ${filter === id ? "is-on" : ""}`} type="button" aria-pressed=${String(filter === id)} @click=${() => pick(id)}><b class="fat">${data.summary[id]}</b><span>${word}</span></button>`)}</div>`,
     body: html`
       <div class="tv-desk">

@@ -6,6 +6,7 @@ import { icon } from "../core/icons.js";
 import { nt, pct } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
+import { copyText as copy } from "../core/copy.js";
 import { bump, countUp, reduced } from "../core/motion.js";
 import { No, Yen } from "../core/print.js";
 import { Pic } from "../core/shot.js";
@@ -293,32 +294,8 @@ export function editPlatform(id, onDone) {
 
 /* ---------- 複製、復原 ---------- */
 
-/** 把一個元素裡的字全部選起來（複製不了的時候，讓人可以長按自己複製） */
-function selectAll(box) {
-  try {
-    const range = document.createRange();
-    range.selectNodeContents(box);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-  } catch { /* 選不了就算了 */ }
-}
-
-/**
- * 複製文字。一定要直接在按鈕的點擊事件裡呼叫。
- * 這台裝置不給複製時：把 box 裡的字選起來（沒有 box 就開一個面板放文字），請使用者長按複製。
- */
-export function copyText(text, { box, done = "已複製" } = {}) {
-  const manual = () => {
-    if (box) { selectAll(box); toast("已經幫你選好文字，長按就能複製", { icon: "copy", ms: 3200 }); return; }
-    let pre;
-    openSheet({ title: "長按文字就能複製", body: html`<pre class="sl-copy" ref=${(x) => { pre = x; }}>${text}</pre>` });
-    setTimeout(() => selectAll(pre), 320);
-  };
-  try {
-    navigator.clipboard.writeText(text).then(() => toast(done, { icon: "check" }), manual);
-  } catch { manual(); }
-}
+/** 複製文字。一定要直接在按鈕的點擊事件裡呼叫；這台裝置不給複製時，把 box 裡的字選起來讓他長按 */
+export const copyText = (text, { box, done = "已複製" } = {}) => copy(text, done, box);
 
 /** 可以復原的提示：undoToast("已上架", () => 復原) */
 export function undoToast(text, onUndo, { icon: ic = "check", label = "復原" } = {}) {

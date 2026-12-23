@@ -8,6 +8,7 @@ import { icon } from "../core/icons.js";
 import { nt, mdhm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
+import { copyText as copy } from "../core/copy.js";
 import { bump, shake, reduced } from "../core/motion.js";
 import { lastFive } from "../core/number.js";
 import { Shot, hasCut, shotRatio } from "../core/shot.js";
@@ -34,27 +35,8 @@ export const pageWidth = () => Math.min(document.getElementById("device")?.clien
 /** 進度條先停在 0，畫面放上去之後才長到該有的長度（data-v 記著目標值） */
 export const reveal = (root) => nextFrame().then(() => { for (const b of root.querySelectorAll("[data-v]")) b.style.setProperty("--v", b.dataset.v); });
 
-/**
- * 複製文字。要在「點按鈕的當下」直接呼叫。
- * 這台裝置不給自動複製時，把 from 那段字選起來，讓客人自己長按複製。
- */
-export async function copyText(text, { done = "已複製", from } = {}) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(done, { icon: "copy" });
-    return true;
-  } catch {
-    if (from) {
-      const range = document.createRange();
-      range.selectNodeContents(from);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    toast(from ? "已經幫你選起來，長按就能複製" : "這台裝置不能自動複製，請手動抄一下", { icon: "info", ms: 3200 });
-    return false;
-  }
-}
+/** 複製文字。要在「點按鈕的當下」直接呼叫；這台裝置不給自動複製時，把 from 那段字選起來，讓客人自己長按複製 */
+export const copyText = (text, { done = "已複製", from } = {}) => copy(text, done, from);
 
 /** 客服 LINE：正式版直接打開對話；預覽版不能跳去 LINE，給 ID 複製 */
 export function openLine(orderId) {

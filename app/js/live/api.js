@@ -38,6 +38,14 @@ export function tokenBox(key) {
       else if (!mine) { try { const kept = localStorage.getItem(key); if (good(kept)) mine = kept; } catch { /* 讀不到就當作沒登入 */ } }
       return mine;
     },
+    /** 從貼上來的連結裡拿（安裝版、加到主畫面的 app 跟瀏覽器不共用，要自己貼一次）；拿到了回傳 true */
+    put(text) {
+      const t = /[?&]t=([^&#\s]+)/.exec(String(text || ""))?.[1] || String(text || "").trim();
+      if (!good(t)) return false;
+      mine = t;
+      try { localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ }
+      return true;
+    },
     get value() { return mine; },
     drop() { mine = ""; try { localStorage.removeItem(key); } catch { /* 忽略 */ } },
   };

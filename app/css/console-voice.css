@@ -162,7 +162,6 @@
 .sr-phone.is-name { font-family: var(--ming); font-size: 22px; }
 .sr-phone.is-name i { width: 11px; height: 24px; margin-left: -5px; background: var(--ink); animation: blink 1s steps(2, jump-none) infinite; }
 .sr-code { width: 100%; padding: 11px 12px; background: var(--paper); color: var(--ink); font-size: var(--fs-name); font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
-.sheet .sr-code { box-shadow: inset 0 0 0 var(--stroke) var(--ink); }
 .sr .btn-ghost { align-self: flex-start; }
 .sr-aloud { display: flex; align-items: center; gap: 14px; cursor: pointer; }
 .sr-aloud > .ic { width: 44px; height: 44px; stroke-width: 1.8; }

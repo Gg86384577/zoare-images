@@ -5,28 +5,13 @@
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen } from "../core/app.js";
-import { openSheet, toast } from "../core/sheet.js";
+import { copyText } from "../core/copy.js";
 import { canListen, canSpeak } from "../core/speech.js";
 import { chiefName } from "../data/crew.js";
 import { sayAddress } from "../data/say.js";
 import { openVoice, voice, inFrame, phrases, Orb, Speaker, Sample, EXAMPLES } from "./voice.js";
 
 const NAME = "交代事情";                // 捷徑的名字，也就是對 Siri 說的話
-
-/** 把一段字全部選起來：不給複製的時候，長按就能自己複製 */
-function pick(box) {
-  try { getSelection().selectAllChildren(box); } catch { /* 選不了就算了 */ }
-}
-/** 複製。一定要在點擊的當下直接呼叫；這台裝置不給複製，就把字選好讓他長按 */
-function copy(text, box, done) {
-  const manual = () => {
-    let pre;
-    if (box) { pick(box); toast("幫你選好了，長按就能複製", { icon: "copy", ms: 3200 }); return; }
-    openSheet({ title: "長按文字就能複製", body: html`<p class="sr-code" ref=${(x) => { pre = x; }}>${text}</p>` });
-    setTimeout(() => pick(pre), 320);
-  };
-  try { navigator.clipboard.writeText(text).then(() => toast(done), manual); } catch { manual(); }
-}
 
 const Way = (n, title, note, badge) => html`<li class="sr-way"><b class="fat" aria-hidden="true">${n}</b>
   <span class="col g1"><b class="t-title">${title}</b><span class="t-micro">${note}</span></span>${badge}</li>`;
@@ -76,7 +61,7 @@ export default function SiriScreen() {
             ${Block("globe", "打開", html`${Slot("這個網址")}${Slot("聽寫的結果", "is-var")}`)}
             ${at.why ? html`<p class="notice notice-need">${icon("info")}<span>${framed ? "現在是預覽，還沒有自己的網址。上線以後，回來這裡複製" : "這個網址只有這台電腦打得開。上線以後，再回來複製一次"}</span></p>` : null}
             <p class="sr-code num" ref=${(x) => { urlBox = x; }}>${url}</p>
-            ${framed ? null : html`<button class="btn btn-ghost" type="button" @click=${() => copy(url, urlBox, "網址複製好了")}>${icon("copy")}複製網址</button>`}`)}
+            ${framed ? null : html`<button class="btn btn-ghost" type="button" @click=${() => copyText(url, "網址複製好了", urlBox)}>${icon("copy")}複製網址</button>`}`)}
           ${Step(4, `把名字改成「${NAME}」`, "點最上面的名字就能改。名字就是你要對 Siri 說的話", html`<div class="sr-phone is-name" aria-hidden="true">${NAME}<i></i></div>`)}
           ${Step(5, `說「嘿 Siri，${NAME}」`, `講完會打開調度台，${me}說回來，你再按「照這樣做」`, null)}
         </ol>
@@ -88,7 +73,7 @@ export default function SiriScreen() {
         <h2 class="sr-big">新的 iPhone，<br>貼一段話就好</h2>
         <p class="sr-p">打開「捷徑」，點「描述捷徑」，貼上這段話，它會自己做好。做完先試講一次。</p>
         <p class="sr-code" ref=${(x) => { spellBox = x; }}>${spell}</p>
-        ${framed ? html`<p class="sr-p">上線以後，這段話就能複製</p>` : html`<button class="btn btn-ghost" type="button" @click=${() => copy(spell, spellBox, "這段話複製好了")}>${icon("copy")}複製這段話</button>`}
+        ${framed ? html`<p class="sr-p">上線以後，這段話就能複製</p>` : html`<button class="btn btn-ghost" type="button" @click=${() => copyText(spell, "這段話複製好了", spellBox)}>${icon("copy")}複製這段話</button>`}
       </section>
 
       <section class="section pg-paper" aria-label="唸出來">

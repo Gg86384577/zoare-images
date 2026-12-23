@@ -1,0 +1,368 @@
+// 新的後台（調度台 app 裡的「後台」）接到真的伺服器程式：用它自己的程式按按鈕，走真的 /admin、/daigou/admin 網址，
+// 看伺服器有沒有照做、畫面判斷「輪到誰」對不對。KV、LINE 都是假的，不連網路。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { handleShop, sign } from "./shop.js";
+import { handleAdmin } from "./admin.js";
+import { handleDaigou } from "./daigou.js";
+import { handleAppApi } from "./app-live.js";
+import { pubKey } from "./mask.js";
+
+const UID = "U" + "c".repeat(32), TWO = "U" + "e".repeat(32), OWNER = "U" + "d".repeat(32), HOST = "https://shop.test";
+const ITEMS = [
+  { n: "Kamio 測試筆袋", b: "Kamio 文具", code: "K-1", g: 200, v: 180, c0: 120, moq: "6", pack: "6 個起", st: "", pb: { c: "JPY", d: 600 }, img: "https://img.test/k.jpg" },
+  { n: "Kamio 測試便條", b: "Kamio 文具", code: "K-2", g: 100, v: 90, c0: 60, moq: "6", pack: "6 個起", st: "", pb: { c: "JPY", d: 300 }, img: "https://img.test/k2.jpg" },
+  { n: "測試吊飾", b: "Nakajima 吊飾", code: "N-1", g: 300, v: 270, c0: 210, moq: "4", pack: "4 個起", st: "", pb: { c: "JPY", d: 900 }, img: "https://img.test/n.jpg" },
+  { n: "韓系女裝 冬季加絨高腰喇叭牛仔褲（藍）R01", b: "韓系女裝 韓國", code: "ZW-R01-1", g: 1010, v: 890, c0: 600, moq: "1", st: "現貨", org: "kr", hid: 1, img: "" },
+];
+const K = { pen: pubKey("Kamio 文具|K-1"), memo: pubKey("Kamio 文具|K-2"), charm: pubKey("Nakajima 吊飾|N-1"), jean: pubKey("韓系女裝 韓國|ZW-R01-1") };
+const PRODUCTS = {
+  TT0001: { id: "TT0001", name: "測試公仔", mode: "buy", cur: "JPY", price: 2000, variants: [{ name: "A 款", price: 2000 }], limit: 5 },
+  TT0002: { id: "TT0002", name: "測試限購娃", mode: "self", cur: "JPY", price: 1000, variants: [{ name: "小八", price: 1000 }], limit: 5, pack: "官網：https://shop.example\n開賣 12/30 11:00" },
+  TT0003: { id: "TT0003", name: "還沒填資源包的", mode: "self", cur: "JPY", price: 1000, variants: [{ name: "兔兔", price: 1000 }], limit: 5 },
+};
+
+const USED = `sc:${UID}:${new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7)}`;
+const m = new Map(Object.entries({ owner: OWNER, bank: "測試銀行 000-0000-0000", linepay: "測試", rates: JSON.stringify({ JPY: 0.21, CNY: 4.9, KRW: 0.023 }), ["tier:" + UID]: "vip", ["tx:" + UID]: String(Date.now() + 20 * 864e5), ["wn:" + UID]: "小明", ["wn:" + TWO]: "小美",
+  [USED]: JSON.stringify({ dom: 10, intl: 10 }),              // 這個月的運費券先用完，才看得到要收運費的樣子
+}));
+const env = { LINE_CHANNEL_SECRET: "test", SESSIONS: {
+  get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
+  put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { m.delete(k); },
+  list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
+const sent = [], jobs = [], ctx = { waitUntil: (p) => jobs.push(p) };
+let lineOk = true;
+const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => (u === TWO ? "小美" : "小明"), lineApi: async (e, path, body) => { if (lineOk) sent.push({ to: body.to, text: (body.messages || []).map((x) => x.text || "").join("\n") }); return { ok: lineOk }; }, ver: "t", catStamp: async () => "t" };
+const heard = (uid) => { const x = sent.filter((s) => s.to === uid).map((s) => s.text); sent.length = 0; return x; };
+
+/** 假的網路：照 worker.js 的順序把網址交給真的程式 */
+let down = false, asked = [];
+globalThis.fetch = async (input, init) => {
+  const rq = new Request(input, init), p = new URL(rq.url).pathname;
+  asked.push(p);
+  if (down) throw new TypeError("network");
+  const r = p.startsWith("/admin") ? await handleAdmin(rq, env, ctx, deps) : p.startsWith("/daigou") ? await handleDaigou(rq, env, ctx, deps) : (await handleAppApi(rq.clone(), env, ctx, deps)) || (await handleShop(rq, env, ctx, deps));
+  await Promise.all(jobs.splice(0));
+  return r;
+};
+const customer = async (path, body, uid = UID) => { const t = uid + "." + (await sign(env, uid)); return (await fetch(HOST + path + (body ? "" : "?t=" + t), body ? { method: "POST", body: JSON.stringify({ t, ...body }) } : undefined)).json(); };
+const buy = async (items, more = {}, uid = UID) => { const r = await customer("/shop/order", { items, plat: "jp", form: { name: "收件人", phone: "0900000000", addr: "測試門市", note: "", pay: "轉帳" }, ...more }, uid); assert.equal(r.ok, true, r.error); return r.id; };
+const proxy = async (pid, more = {}) => { const p = (await customer("/daigou/api/products")).products.find((x) => x.id === pid), r = await customer("/daigou/api/order", { pid, items: [{ v: 0, q: 1 }], agree: true, rv: p?.rv, form: { name: "收件人", phone: "0900000000", addr: "測試門市", note: "", pay: "轉帳", ...more.form }, ...more.top }); assert.equal(r.ok, true, r.error || JSON.stringify(r)); return r.id; };
+const raw = (id) => JSON.parse(m.get("o:" + id) || "null");
+
+// 跟正式版一樣：config.js 換成接上伺服器的，鑰匙從「後台」連結的網址拿
+registerHooks({ load(url, c, next) { return url.endsWith("/app/js/config.js") ? { format: "module", shortCircuit: true, source: `export const LIVE = { base: ${JSON.stringify(HOST)} };` } : next(url, c); } });
+const kept = new Map(), key = OWNER + "." + (await sign(env, "admin:" + OWNER));
+globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+globalThis.location = { search: "", pathname: "/desk/", hash: "" };
+globalThis.history = { state: null, replaceState: () => {} };
+const O = await import("./app/js/data/office.js"), { CMD } = O;
+const { feeAmount } = await import("./app/js/data/rules.js");
+const D = () => O.office.get().data, order = (id) => O.orderOf(D(), id), at = (id) => { const o = order(id); return o ? O.stageOf(o, O.lookup(D())) : "gone"; };
+const did = async (job) => { const r = await job; assert.equal(r.ok, true, r.text); return r; };
+
+test("沒有鑰匙：不去拿資料，請他連上；貼錯的不收；貼對了就拿得到", async () => {
+  asked = [];
+  await O.refresh();
+  assert.deepEqual([O.office.get().key, D(), asked.length], [false, null, 0]);
+  assert.match(O.lineUrl(), /^https:\/\/line\.me\/R\/oaMessage\/%40\w+\/\?%E5%BE%8C%E5%8F%B0$/);
+  assert.equal(O.connect("https://shop.test/desk/?t=abc"), false);
+  assert.equal(O.connect("你好"), false);
+  assert.equal(O.connect(`${HOST}/desk/?t=${key}`), true);
+  await O.refresh();
+  assert.equal(O.office.get().key, true);
+  assert.deepEqual(D().orders, []);
+  assert.equal(O.oldLinks().admin, `${HOST}/admin?t=${key}`);
+});
+
+let a, b;
+test("批發：從客人下單到寄完，每一步都是新後台按的", async () => {
+  a = await buy([{ k: K.pen, q: 6 }, { k: K.charm, q: 4 }]);
+  await O.refresh();
+  assert.equal(at(a), "unpaid");
+  await customer("/shop/pay", { id: a, last5: "12345" });
+  await O.refresh();
+  assert.equal(at(a), "check");
+  assert.deepEqual(O.todoOf(D()).map((x) => [x.id, x.n]), [["check", 1]]);
+  assert.equal(O.todoOf(D())[0].sum, 180 * 6 + 270 * 4);
+
+  sent.length = 0;
+  let r = await did(O.act(CMD.paid(a), { id: a, now: "已付款" }));
+  assert.equal(r.told, true);
+  assert.equal(heard(UID).length, 1);
+  assert.equal(at(a), "pool");
+  const makers = D().pools.list.map((p) => p.m).sort();
+  assert.deepEqual(makers, ["Kamio", "Nakajima"]);
+  assert.ok(order(a).mst.every((g) => g.k === "pool" && O.pctOf(g) < 100));
+
+  // 改數量、加一樣、備註、差額
+  r = await did(O.act(CMD.qty(a, 0, 12)));
+  assert.equal(order(a).lines[0].q, 12);
+  assert.match(order(a).diff, /還需補/);
+  assert.equal(O.findOrders(D(), { only: "diff" }).length, 1);
+  await did(O.act(CMD.add(a, "Kamio 測試便條", 6)));
+  assert.equal(order(a).lines.length, 3);
+  assert.equal((await O.act(CMD.add(a, "Kamio 測試", 6))).ok, false, "對到兩款：要他打清楚");
+  assert.equal((await O.act(CMD.add(a, "沒有這個", 6))).ok, false);
+  await did(O.act(CMD.memo(a, "先寄\n合併下一張訂單")));
+  assert.equal(order(a).memo, "先寄，合併下一張訂單");
+  await did(O.act(CMD.memo(a, "")));
+  assert.equal(order(a).memo, "");
+  await did(O.act(CMD.diff(a)));
+  assert.equal(order(a).diff, "");
+
+  // 請買家一起湊 → 叫貨
+  heard(UID);
+  r = await did(O.act(CMD.invite("Kamio")));
+  assert.match(r.text, /全部買家/);
+  assert.equal(heard(UID).length, 1);
+  await did(O.act(CMD.ordered("Kamio")));
+  assert.deepEqual(D().pools.list.map((p) => p.m), ["Nakajima"]);
+  assert.equal(at(a), "pool", "另一家還在湊");
+  const bid = D().pools.batches[0].id;
+  assert.equal(O.waitOf(D()).find((x) => x.id === "batch").n, 1);
+
+  // 到貨一家：問客人要不要先寄
+  sent.length = 0;
+  r = await did(O.act(CMD.arrived(bid)));
+  assert.match(r.text, /可以直接出貨：0 筆/);
+  assert.match(r.text, /要不要先寄：1 筆/);
+  assert.match(heard(UID)[0], /到貨/);
+  assert.equal(at(a), "hold");
+  assert.equal(D().pools.hold[0].choice, "");
+  assert.equal(O.todoOf(D()).find((x) => x.id === "cost").n, 1);
+  await did(O.act(CMD.cost(bid, { jpy: 9000, rate: 0.21, ship: 300 })));
+  assert.equal(D().pools.batches[0].cost.nt, 9000 * 0.21 + 300);
+  assert.equal(O.todoOf(D()).find((x) => x.id === "cost"), undefined);
+  await customer("/shop/ship", { id: a, how: "first" });
+  await O.refresh();
+  assert.equal(at(a), "ship");
+  assert.equal(O.shipSheet(D()).split("\t")[0], a);
+
+  // 先寄到的那家，國際運費之後再填
+  sent.length = 0;
+  r = await did(O.act(CMD.ship(a, "已到貨", { code: "e630 0000 0121" })));
+  assert.equal(r.told, true);
+  assert.match(heard(UID)[0], /E63000000121/);
+  assert.equal(at(a), "pool");
+  assert.equal(order(a).intlPend, true);
+  assert.equal(O.codeIn(order(a).mst.find((g) => g.m === "Kamio").s), "E63000000121");
+  assert.equal(O.todoOf(D()).find((x) => x.id === "intl").n, 1);
+  await did(O.act(CMD.intl(a, 220)));
+  assert.equal(order(a).intlPend, false);
+  assert.equal(order(a).shipDue, 38 + 220);
+  assert.match(heard(UID)[0], /258|220/);
+
+  // 剩下那家直接寄完
+  await did(O.act(CMD.ship(a, "Nakajima", { code: "E63000000122", intl: 400 }), { id: a, now: "已出貨" }));
+  assert.equal(at(a), "done");
+  assert.equal(raw(a).status, "已出貨");
+  assert.equal(order(a).shipDue, 38 + 220 + 38 + 400);
+});
+
+test("合併、取消、刪除、購物車提醒、會員", async () => {
+  b = await buy([{ k: K.pen, q: 6 }]);
+  const c = await buy([{ k: K.charm, q: 4 }]);
+  await O.refresh();
+  assert.deepEqual([...order(b).mergeWith].sort(), [b, c].sort());
+  await did(O.act(CMD.merge(order(b).mergeWith)));
+  const left = [b, c].filter((id) => order(id));
+  assert.equal(left.length, 1);
+  assert.equal(order(left[0]).lines.length, 2);
+  sent.length = 0;
+  const r = await did(O.act(CMD.cancel(left[0]), { id: left[0], now: "已取消" }));
+  assert.equal(r.told, true);
+  assert.equal(at(left[0]), "off");
+  await did(O.act(CMD.remove(left[0])));
+  assert.equal(at(left[0]), "gone");
+  assert.equal(raw(left[0]), null);
+
+  // 會員費：收到錢就開通，標記完成
+  const v = await buy([{ k: "MEMBER|GEN", q: 1 }], {}, TWO);
+  await O.refresh();
+  assert.equal(order(v).memOnly, true);
+  await did(O.act(CMD.paid(v), { id: v, now: "已付款" }));
+  assert.equal(at(v), "mem");
+  await did(O.act(CMD.ship(v, "全部"), { id: v, now: "已出貨" }));
+  assert.equal(at(v), "done");
+  assert.match((await O.setTier(TWO, "vip")).text, /VIP/);
+  assert.equal(D().customers.find((x) => x.uid === TWO).tier, "vip");
+  await O.setTier(TWO, "none");
+  assert.equal(D().customers.find((x) => x.uid === TWO).tier, "none");
+
+  await customer("/shop/cart", { cart: { [K.pen]: 6 } }, TWO);
+  await O.refresh();
+  assert.deepEqual(D().carts.map((x) => [x.uid, x.qty]), [[TWO, 6]]);
+  sent.length = 0;
+  await did(O.act(CMD.cart(TWO)));
+  assert.equal(heard(TWO).length, 1);
+  assert.equal((await O.act(CMD.cart(OWNER))).ok, false, "沒有購物車的：伺服器說沒有，不能當成功");
+});
+
+test("一次貼很多張代碼：每一張都寄、都通知；有問題的那張說得出原因", async () => {
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push(await buy([{ k: K.pen, q: 6 }]));
+  await O.refresh();
+  for (const id of ids.slice(0, 2)) await did(O.act(CMD.paid(id), { id, now: "已付款" }));
+  await did(O.act(CMD.ordered("Kamio")));
+  await did(O.act(CMD.arrived(D().pools.batches[0].id)));
+  assert.deepEqual(ids.slice(0, 2).map(at), ["ship", "ship"]);
+  assert.equal(O.todoOf(D()).find((x) => x.id === "ship").n, 2);
+  const { rows, bad } = O.parseCodes(`${ids[0]} E63000000201 400\n${ids[1]}\tE63000000202\n${ids[2]} E63000000203 國際500\n亂打的`);
+  assert.deepEqual([rows.length, bad.length], [3, 1]);
+  sent.length = 0;
+  const r = await did(O.shipAll(rows));
+  assert.match(r.text, /^2 張寄出了，也通知客人了/);
+  assert.match(r.text, new RegExp(`沒寄成的 1 張：\n${ids[2]}：.*待付款`));
+  assert.equal(heard(UID).length, 2);
+  assert.deepEqual(ids.map(at), ["done", "done", "unpaid"]);
+  assert.deepEqual([order(ids[0]).intlPend, order(ids[1]).intlPend], [false, true]);
+  // LINE 傳不出去的時候要講
+  await did(O.act(CMD.paid(ids[2]), { id: ids[2], now: "已付款" }));
+  lineOk = false;
+  const q = await did(O.shipAll([{ id: ids[2], code: "E63000000204", intl: 0 }]));
+  lineOk = true;
+  assert.equal(q.told, false);
+  assert.match(q.text, new RegExp(`LINE 沒有傳到客人，要自己跟他說：\n${ids[2]}`));
+});
+
+test("有運費券的會員：寄出時自動用掉，沒有運費要填", async () => {
+  const id = await buy([{ k: K.pen, q: 6 }]);
+  await O.refresh();
+  await did(O.act(CMD.paid(id), { id, now: "已付款" }));
+  const was = m.get(USED);
+  m.set(USED, JSON.stringify({ dom: 0, intl: 0 }));
+  const r = await did(O.act(CMD.ship(id, "全部", { code: "E63000000205", intl: 400 }), { id, now: "已出貨" }));
+  m.set(USED, was);
+  assert.match(r.text, /國內 用券・國際 用券/);
+  assert.deepEqual([order(id).shipDue, order(id).intlPend], [0, false]);
+});
+
+test("很多張的批次出貨會分幾次送：伺服器一次只收 2000 個字，不能把代碼切斷", () => {
+  const rows = Array.from({ length: 80 }, (_, i) => ({ id: `ZO2612${String(1000 + i)}AB`, code: `E6300000${String(1000 + i)}`, intl: 400 })), parts = O.shipParts(rows);
+  assert.ok(parts.length > 1);
+  assert.deepEqual(parts.flat(), rows);
+  assert.ok(parts.every((p) => CMD.shipMany(p).length <= 1800));
+});
+
+test("女裝：付款後是「要調貨」，寄了就完成", async () => {
+  const id = await buy([{ k: K.jean, q: 2, v: "M" }], { plat: "women" });
+  await O.refresh();
+  assert.equal(order(id).plat, "women");
+  await did(O.act(CMD.paid(id), { id, now: "已付款" }));
+  assert.equal(at(id), "direct");
+  assert.equal(O.todoOf(D()).find((x) => x.id === "direct").n, 1);
+  await did(O.act(CMD.ship(id, "全部", { code: "E63000000301", intl: 300 }), { id, now: "已出貨" }));
+  assert.equal(at(id), "done");
+});
+
+test("代購：收款、買到、到貨收運費、客人補運費、寄出；沒買到就退款", async () => {
+  await customer("/daigou/api/products");                  // 第一次打開會先放進內建的商品，再加上測試用的
+  m.set("dg:idx", JSON.stringify([...JSON.parse(m.get("dg:idx")), ...Object.keys(PRODUCTS)]));
+  for (const p of Object.values(PRODUCTS)) m.set("dg:p:" + p.id, JSON.stringify(p));
+  const id = await proxy("TT0001");
+  await customer("/shop/pay", { id, last5: "54321" });
+  await O.refresh();
+  assert.equal(at(id), "check");
+  sent.length = 0;
+  let r = await did(O.actDg(id, { status: "已付款" }));
+  assert.equal(r.told, true);
+  assert.equal(heard(UID).length, 1);
+  assert.equal(at(id), "buy");
+  await did(O.actDg(id, { status: "已採購" }));
+  assert.equal(at(id), "coming");
+  heard(UID);
+  await did(O.actDg(id, { status: "已到貨-待收運費", fee: "國際運費 0.8 公斤 NT$400＋賣貨便 38＝438" }));
+  assert.match(heard(UID)[0], /＝438/);
+  assert.equal(at(id), "fee");
+  assert.equal(feeAmount(order(id).dg.fee), 438);
+
+  // 客人在 app 付運費：變成另外一張單，收到之後原本那張就「可以寄了」
+  const f = await proxy("SHIPPING", { top: { amount: 438 }, form: { ref: id } });
+  await customer("/shop/pay", { id: f, last5: "11223" });
+  await O.refresh();
+  assert.equal(O.isFee(order(f)), true);
+  assert.equal(O.refOf(order(f)), id);
+  assert.equal(order(f).dg.ref, id);
+  assert.equal(at(f), "check");
+  await did(O.actDg(f, { status: "已付款" }));
+  assert.deepEqual([at(f), at(id)], ["done", "ship"]);
+  heard(UID);
+  await did(O.actDg(id, { status: "已出貨", track: O.cleanCode("e6300-0000 401") }));
+  assert.match(heard(UID)[0], /E6300-0000401/);
+  assert.equal(at(id), "done");
+
+  const lost = await proxy("TT0001");
+  await O.refresh();
+  await did(O.actDg(lost, { status: "已付款" }));
+  await did(O.actDg(lost, { status: "沒搶到-待退款" }));
+  assert.equal(at(lost), "refund");
+  await did(O.actDg(lost, { status: "已退款" }));
+  assert.equal(at(lost), "off");
+  // 備註不通知；取消伺服器不會傳 LINE（畫面上有寫要自己說）
+  sent.length = 0;
+  const other = await proxy("TT0001");
+  heard(UID);
+  await did(O.actDg(other, { memo: "客人要禮盒" }, false));
+  assert.equal(order(other).memo, "客人要禮盒");
+  r = await did(O.actDg(other, { status: "已取消" }));
+  assert.deepEqual([r.told, heard(UID).length, at(other)], [false, 0, "off"]);
+});
+
+test("限購的代購：確認收款就傳資源包；沒填資源包的說得出沒傳到", async () => {
+  const id = await proxy("TT0002");
+  await O.refresh();
+  sent.length = 0;
+  const r = await did(O.actDg(id, { status: "已付款" }));
+  assert.equal(r.told, true);
+  assert.match(heard(UID).join("\n"), /shop\.example/);
+  assert.equal(at(id), "away");
+  const none = await proxy("TT0003");
+  await O.refresh();
+  await did(O.actDg(none, { status: "已付款" }));
+  assert.equal(at(none), "pack", "還沒傳出去的留在「要傳資源包」");
+  assert.equal((await O.actDg(none, { status: "已付款" })).told, false);
+});
+
+test("收款資料、公告", async () => {
+  await did(O.act(CMD.bank("銀行：測試銀行（代碼 000）\n帳號：111-222\n戶名：測試")));
+  assert.equal(D().settings.bank, "銀行：測試銀行（代碼 000）\n帳號：111-222\n戶名：測試");
+  await did(O.act(CMD.linepay("收款人：測試二")));
+  assert.equal(D().settings.linepay, "收款人：測試二");
+  await did(O.act(CMD.news("年底最後收單日 12/30，之後不收訂單")));
+  assert.match(D().settings.news[0].t, /年底最後收單日/);
+  await did(O.act(CMD.newsOff(0)));
+  assert.equal(D().settings.news.length, 0);
+});
+
+test("首頁的數字：都是照伺服器給的資料算的", () => {
+  const d = D(), n = O.countStages(d);
+  assert.equal(Object.values(n).reduce((x, y) => x + y, 0), d.orders.length);
+  assert.equal(O.daysOf(d).length, 14);
+  assert.ok(O.salesOf(d, "today").rev > 0);
+  assert.equal(O.daysOf(d).at(-1).v, O.salesOf(d, "today").rev);
+  assert.ok(O.todoOf(d).every((x) => x.n > 0 && x.word && x.go[0]));
+  assert.equal(O.findOrders(d, { q: "0900000000" }).length, d.orders.length);
+  assert.equal(O.findOrders(d, { plat: "women" }).length, 1);
+});
+
+test("沒收到回應：說不確定有沒有改到，不叫他直接再按；鑰匙過期就回到「連上」", async () => {
+  const id = await buy([{ k: K.pen, q: 6 }]);
+  await O.refresh();
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u, i) => { if (String(u).includes("/admin/api/cmd")) { await real(u, i); throw new TypeError("cut"); } return real(u, i); };     // 伺服器做了，回應在路上斷掉
+  await assert.rejects(O.act(CMD.paid(id), { id, now: "已付款" }), (e) => e.known && e.lost && /不確定/.test(e.message));
+  globalThis.fetch = real;
+  assert.equal(at(id), "pool", "畫面已經換成伺服器真正的樣子");
+
+  down = true;
+  await O.refresh({ force: true });
+  assert.ok(O.office.get().err);
+  assert.ok(D(), "舊的資料還在，不會整頁不見");
+  down = false;
+  m.set("owner", "U" + "f".repeat(32));                    // 換了老闆：這把鑰匙不能用了
+  await O.refresh({ force: true });
+  assert.deepEqual([O.office.get().key, D()], [false, null]);
+  assert.equal(kept.get("zo_admin"), undefined);
+});

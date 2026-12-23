@@ -8,6 +8,7 @@ import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { FlipClock } from "../core/print.js";
 import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, syncClock } from "../data/console.js";
+import { isDemo, resetOffice } from "../data/office.js";
 import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
 import { crew, chiefName, chiefNamed } from "../data/crew.js";
 import { clockText, follow } from "./view.js";
@@ -139,9 +140,10 @@ export default function ConsoleSettingsScreen() {
   }
 
   async function reset() {
-    const ok = await sure({ title: "重設示範資料？", text: "會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉；取的名字和選的顏色會留著。", yes: "重設" });
+    const ok = await sure({ title: "重設示範資料？", text: `會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉；取的名字和選的顏色會留著。${isDemo ? "後台的示範訂單也會重來。" : "客人真的訂單不會動到。"}`, yes: "重設" });
     if (!ok) return;
     resetDesk();
+    resetOffice();
     seedDesk();
     syncClock();
     syncBadges();

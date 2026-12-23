@@ -23,7 +23,7 @@ import {
 
 const LIVE_CONFIG = 'export const LIVE = { base: "" };\n';
 // 客人的網址拿不到調度台的檔案
-export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|speech)\.js|js\/data\/(?:console|crew|crew-mine|dispatch|figures|floor|office|say|stages|usage)\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|speech)\.js|js\/data\/(?:console|crew|crew-mine|dispatch|figures|floor|office|office-demo|say|stages|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
 export async function serveApp(request, env) {
   const url = new URL(request.url), m = /^\/(app|desk)(\/.*)?$/.exec(url.pathname);
