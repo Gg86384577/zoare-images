@@ -42,8 +42,6 @@ const arriveNoClose = (item, badge) => arriveAfter(item, badge).replace(/^結單
 
 // ZOARÉ 自己的批發條件（幾件起批、整箱叫貨、拍賣專區…）是寫給小賣家看的，不能印給小賣家的客人
 const WHOLESALE = /批發|叫貨|整箱|一箱|專區|拍賣|售完為止|滿\s*\d+\s*[件個]|[件個]起|起訂|起批|最低訂購|拆賣|混搭|湊|進貨|廠商|會員價|VIP/i;
-/** 規格只留尺寸、材質這種客人用得到的；講批發條件的那幾段拿掉，都拿掉就整行不寫 */
-export const specOf = (item) => String(item.spec || "").split("・").map((x) => x.trim()).filter((x) => x && !WHOLESALE.test(x)).join("・");
 /**
  * 給客人看的規格，一行一個重點：「尺寸：約寬 8 × 深 5 × 高 12 公分」「材質：聚酯纖維」；衣服的尺寸表一個尺寸一行「M：衣長 60、胸圍 96 公分」。
  * short＝短貼文（LINE、IG、Threads）只帶尺寸和容量；have＝客人真的買得到的款式（有寫的話，尺寸表只留那幾個尺寸）。講批發條件的字會拿掉。

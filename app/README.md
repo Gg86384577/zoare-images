@@ -3,10 +3,10 @@
 一個不用編譯的網頁 app（純 ES modules＋CSS），手機優先。之後用 Capacitor 包成 iOS app 上架 App Store。
 一個入口、兩個 app：
 
-| app | 給誰 | 主題 | 分頁 |
+| app | 給誰 | 底色 | 分頁 |
 | --- | --- | --- | --- |
-| 客人版 `shop` | 批發客、代購客、女裝批發客（多半是小賣家、團購主） | 淺色 | 首頁／逛逛／我的商城／購物車／我的 |
-| 調度台 `console` | 老闆 | 深色 | 總覽／樹狀圖／交代／排程／模組 |
+| 客人版 `shop` | 批發客、代購客、女裝批發客（多半是小賣家、團購主） | 一頁一個大色塊（紅、黃、粉、藍） | 首頁／逛逛／我的商城／購物車／我的 |
+| 調度台 `console` | 老闆 | 綠色切割墊 | 總覽／樹狀圖／交代／排程／bot |
 
 現在接的是**示範資料**（`js/data/*` 的 demo adapter，資料存在這台裝置的瀏覽器裡）。接上正式的 Worker 時只換資料層，畫面不動。
 
@@ -16,9 +16,8 @@
 node /path/to/any-static-server app/     # 任何靜態伺服器都可以，入口是 index.html
 node --test "app/tests/*.test.mjs"       # 資料層的測試（規則、下單、公式、調度員…）
 python3 app/tools/build_demo.py          # 從 repo 的 catalog.json、img/、women/ 重建示範商品（app/data、app/media/p）
+python3 app/tools/fonts.py <原始字型的資料夾>   # 改了很多文字之後重做字型檔（fonts/），做法寫在檔頭
 ```
-
-`kit.html` 是元件總覽（`?theme=dark`、`?accent=berry|jade|ink`）。
 
 ### 畫面檢查工具（用量的，不用猜的）
 
@@ -34,42 +33,55 @@ node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740 --shots=存截
 
 ```
 index.html              入口：啟動頁 → 兩個 app
-css/tokens.css          設計變數（顏色、字、間距、圓角、動態）。換配色只改這個檔
+fonts/                  字型檔（只留 app 用得到的字）和 fonts.css，由 tools/fonts.py 產生，不要手改
+css/tokens.css          設計變數（顏色、字、間距、動態）。換配色只改這個檔
 css/base.css            重設、版面骨架、字級 class、小工具
-css/components.css      共用元件（玻璃、按鈕、卡片、底部面板…），檔頭有目錄
+css/components.css      共用元件（按鈕、白紙卡、描圖紙面板、印章、貼紙…），檔頭有目錄
 css/motion.css          進場與換頁動畫
-css/launcher.css shop.css shop-buy.css seller.css console.css console-control.css tree.css     各組畫面自己的樣式
-js/main.js              註冊兩個 app、啟動頁、外觀切換
-js/core/                共用程式：dom icons format store motion sheet app
+css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小、尺寸表）
+css/shop*.css seller*.css store.css console*.css bot-face.css tree.css launcher.css     各組畫面自己的樣式
+js/main.js              註冊兩個 app、啟動頁
+js/core/                共用程式：dom icons format store motion sheet app print shot sizes colorpick figure speech
 js/data/                資料層（見下）
 js/shop/                客人版畫面        一個 route 一個檔，檔名＝route 名
 js/seller/              我的商城畫面
 js/console/             調度台畫面
 data/catalog.json       示範商品（只有客人可以看的欄位）
-media/                  logo、商品縮圖 media/p/
-tools/                  重建示範資料的腳本（不會載進 app）
+media/                  logo、app 圖示、去背的商品圖 media/cut/、bot 的角色 media/bots/
+native/                 包成 iOS app 時要用的檔案（Siri 捷徑的程式等）
+tools/                  重建示範資料、字型、畫面檢查的腳本（不會載進 app）
 tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
                         *.test.mjs 是一條一條的規則；longrun／shoprun／mallrun 是「放著亂按幾百步」的壓力測試
                         （固定亂數種子，錯了重跑會一模一樣），每一步都檢查錢和規矩有沒有破
 ```
 
-## 設計語言「流光玻璃」
+## 設計語言「型錄」
 
-全新設計，不沿用舊商城的配色。三層：會流動的光（`.aurora`）→ 霧面玻璃片（`.glass`、`.card`）→ 浮在上面的玻璃膠囊（導覽列、分頁列、主要按鈕）。
+全新設計，不沿用舊商城的配色。像日本雜誌、商品型錄：**一頁一個大平塗色塊**，白紙（`.card`、`.paper`）放在色塊上，商品去背後直接站在頁面上、帶網點影子。
+方角、黑色實心的主要按鈕、明體 900 的大標題、粗胖數字的價格。沒有漸層底、沒有發光、沒有圓角玻璃卡。
+
+- 顏色：`pg-cover`（主色）、`pg-lemon`、`pg-sky`、`pg-pink`、`pg-alt`、`pg-paper`、`pg-ink` 是「這一頁／這一塊的底色」。頁面上的字一律用 `--text-1`／`--text-2`／`--hairline`／`--btn`／`--btn-ink`，
+  不要直接用 `--ink`（放在深色頁上會看不見）。主色可以讓使用者自己換（`js/data/palette.js`，17 色）。
+- 狀態：正在做＝藍、等你＝黃（加長尾夾）、卡住＝對比色、做完＝白紙＋「完成」印章。
+- 字：標題 `--ming`（明體 900）、價格和大數字 `--fat`（`.fat`）、內文 `--hei`、小的英數字 `--slim`（`.num`）。
+- 描圖紙（`.vellum`）只用在浮在內容上面的東西：分頁列、捲動後的導覽列、貼底的動作列、面板、提示。它的上層不能有 opacity／filter／mask／clip-path／mix-blend-mode。
+- 商品圖：`Shot(item)`（`js/core/shot.js`）有去背就站在色塊上，沒有就當一張貼上去的照片。
 
 硬規則（每個畫面都要過）：
 
-1. 顏色、字級、間距、圓角、陰影、動態時間**只用 `tokens.css` 的變數**，不寫死數值；缺的先加到 tokens 再用。
-2. 內文對比 ≥ 4.5:1，大字與圖示 ≥ 3:1（用算的）。次要字用 `--text-2`，不要再調淡。
+1. 顏色、字級、間距、動態時間**只用 `tokens.css` 的變數**，不寫死數值；缺的先加到 tokens 再用。
+2. 內文對比 ≥ 4.5:1，大字與圖示 ≥ 3:1（用 `tools/audit.cjs` 從截圖量，換了主色也要過）。
 3. 可以點的東西高度 ≥ 44px（`--tap`）。
-4. 一個畫面只有一顆 `.btn-primary`。其他用 `.btn-soft`／`.btn-ghost`／`.btn-plain`。
+4. 一個畫面只有一顆 `.btn-primary`。其他用 `.btn-ghost`（外框）／`.btn-plain`（底線）／`.btn-dark`。
 5. 商品卡上價格是最大最粗的字。
 6. 一個區塊最多三種字級。
-7. 先看 390px 寬：商品兩欄、字不被切、不能左右捲（橫向清單用 `.hscroll`）。
+7. 先看 390px 寬（也要過 360px）：商品兩欄、字不被切、不能左右捲（橫向清單用 `.hscroll`）。
 8. Logo 用圖檔（`LOGO_DARK`／`LOGO_WHITE`），不重打字。
-9. 動態：進場用 `.fx-rise`／`.fx-stagger`（一載入就看得到，不靠捲動觸發）；互動回饋用 `js/core/motion.js`；尊重「減少動態」。
+9. 動態：進場用 `.fx-rise`／`.fx-place`／`.fx-pop`（一載入就看得到，不靠捲動觸發）；互動回饋用 `js/core/motion.js`；尊重「減少動態」。
 10. 不用 `alert/confirm/prompt`（用 `confirmSheet`、`toast`）；不用 `100vh`；不連外部圖片與字型；連結只用畫面內導覽。
-11. 註解與介面文字用繁體中文，寫給不懂程式的人也看得懂。
+11. 舊 iPhone 也要能跑：不用正規式的「前面不能是」（lookbehind）、`color-mix`、`:has()`。
+12. 給旁白（螢幕朗讀）用的名字要包含畫面上看得到的字：按鈕裡有字就不要另外寫 `aria-label`，要補充的話放在 `.sr-only` 裡（`tools/a11y.cjs` 會檢查）。
+13. 註解與介面文字用繁體中文，寫給不懂程式的人也看得懂。
 
 ### 給客人看的字（一定要守）
 
@@ -82,18 +94,24 @@ tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
 - 按鈕動詞開頭、短：「加入（3 件）」「選好了」「送出訂單」「訂單查詢」。會員等級用小標籤：一般會員、VIP。
 - 快結單的商品顯示倒數。
 - 白話優先：不用「二補」「資源包」「登記」這種行話，改成「到貨秤重後補運費」「官網購買教學」「預約」。
+- **尺寸規格只寫真的**：廠商有給才顯示；沒有就寫「廠商還沒提供」＋「用 LINE 問」，不估、不編。
 
 ## 共用程式速查（`js/core/`）
 
 ```js
 import { html, svg, $, $$, on, cls, wait, nextFrame, clamp, uid, mount } from "../core/dom.js";
 // html`<button class="btn" @click=${fn} ref=${el => …}>${text}</button>`  → 回傳真正的 DOM 節點；${} 裡的字串自動跳脫；可放節點、陣列、null
-import { icon, iconNames } from "../core/icons.js";      // icon("bag", "ic-sm")；名稱看 kit.html 的圖示區
+import { icon } from "../core/icons.js";                 // icon("bag", "ic-sm")；有哪些圖示看 icons.js 最上面的清單
 import { nt, num, pct, md, mdw, hm, mdhm, rel, countdown, dur } from "../core/format.js";
 import { createStore, clearAll } from "../core/store.js"; // store.get() / set(patch|fn) / subscribe(fn) → unsubscribe / reset()
-import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag } from "../core/motion.js";
+import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag, afterPress } from "../core/motion.js";
+// afterPress(fn)：手指還按著時先不要動版面（不然正要點的那一下會點空），放開後才做
 import { openSheet, closeAllSheets, confirmSheet, toast } from "../core/sheet.js";
 import { Screen, nav, registerApp, openApp, currentApp, LOGO_DARK, LOGO_WHITE, logoSrc } from "../core/app.js";
+import { Yen, Stamp, No } from "../core/print.js";       // 價格（粗胖數字）、印章、黑圓編號
+import { Shot, hasCut } from "../core/shot.js";          // 商品圖：有去背就站在色塊上
+import { SizeBlock, SizeChart, SizeTable, SizeBoard, SizeMark, SpecTable } from "../core/sizes.js";   // 尺寸規格的畫面零件（見下）
+import { ColorPicker } from "../core/colorpick.js";
 ```
 
 - 一個畫面＝一個檔，`export default function ({ params }) { return Screen({...}) }`（可以是 async）。
@@ -128,7 +146,7 @@ Item = {
   added, deadline?,              // 上架時間、結單時間（時間戳，載入時換算）
   clr?: true, left?,             // 跳樓大拍賣、剩幾個
   fam?, variant?,                // 同款不同角色：同一個 fam
-  retail?, spec?, hot?,          // 建議售價（參考）、規格、熱賣名次
+  retail?, spec?, hot?,          // 建議售價（參考）、規格（廠商給的原文：尺寸、材質、容量…，由 size.js 讀）、熱賣名次
   min?, colors?, sizes?, quote?, // 女裝：每款最少 2 件、顏色、尺寸、私訊報價（沒有價格、不能下單）
   dg?: { mode: "buy" | "self", variants: [{ id, name, buy, fee, official?, limit?, img? }], totalLimit?, openAt?, closeAt?, note }
 }       // buy＝請我們買的商品款；fee＝你自己在官網買、我們只收的代購費；official＝官網定價換算成新台幣（大約）
@@ -138,10 +156,33 @@ Cat  = { id, name, line, img, count }
 
 ```js
 await loadCatalog()             // 抓一次 data/catalog.json（shop/boot.js 已經呼叫了，畫面裡直接用下面的函式）
-getItem(id)   listItems({ line, cat, series, type, origin, stock, q, clr, sort, limit })   // sort: hot | new | price-asc | price-desc | closing
+getItem(id)   listItems({ line, cat, series, type, origin, stock, band, size, q, clr, sort, limit })   // sort: hot | new | price-asc | price-desc | closing
+   // band＝東西多大（"s" 10 公分內｜"m" 10–20｜"l" 20 以上；沒有尺寸的商品不會出現）；size＝衣服的尺寸（"M"）
 catsOf(line)  seriesOf(line) → [{ name, count, img }]   familyOf(item)
 hotItems(line, n)  freshItems(line, n)  closingSoon(n)  clearance()   getPool(id)  listPools()
 ```
+
+### 尺寸規格 `size.js`（純函式）＋畫面零件 `js/core/sizes.js`
+
+各家廠商寫法不一樣（`H25.5xW21.5xD11.5cm`、`約 H180×W112×D112mm`、`全長約18cm`、`座高約12cm`、`φ58×D8mm`、`22~24cm`…），都讀成同一種；**讀不懂就當沒有**，不猜。
+
+```js
+// size.js
+sizeOf(item) → null | { w?, d?, h?, len?, dia?, hi?, sit?, foot?, note? }      // 單位公分。item.size（小賣家自己填的）優先，再來是 spec、品名
+sizeText(size) → "約寬 8 × 深 5 × 高 12 公分"   sizeShort(item) → "高 12 cm"｜"S–XL"（商品卡角落用）   longest(size)   bandOf(item) → "s" | "m" | "l" | ""   BANDS
+chartOf(item) → null | { cols: ["衣長", "胸圍"], rows: [{ size: "M", v: [62, 100] }] }   // 衣服的尺寸表（平放量、公分）   PLACES（可以量的地方）
+specRows(item) → [["尺寸", …], ["容量", …], ["材質", …], ["說明", …]]   sizeLines(item) → ["M：衣長 62、胸圍 100 公分"]
+fixSize(x) / fixChart(c, sizes)      // 把別人填的資料整理乾淨（亂填、負的、太大的都不收）
+// js/core/sizes.js（畫面）
+SizeBlock(item, { bleed, onAsk })    // 方格紙上照實際大小擺出來＋旁邊放硬幣／卡片／手機／A4／人來比＋大數字＋規格表
+SizeChart(item, { bleed })           // 衣服：示意圖（標 A、B…）＋尺寸表＋每一欄怎麼量
+SizeTable(item)   SizeBoard(item, { width })   SizeMark(item)（商品卡上的小標）   SpecTable(rows)
+```
+
+- 方格紙上的商品：有去背、而且寬高都知道 → 照實際比例放；只知道一邊 → 只有標數字的那一邊照實放；沒去背 → 畫一個照尺寸的虛線框，照片放進去對照。圖下面那行小字會照實說是哪一種。
+- 比大小的東西（十元硬幣 2.6、卡片 8.6×5.4、手機約 7×15、A4、160 公分的人）和衣服示意圖都是示意。
+- 小賣家：ZOARÉ 的商品廠商沒給尺寸時可以自己量了補上（`seller.js` 的 `setMeasure`），畫面上會標「店家自己量的」；廠商有給的以廠商為準。自己的商品在商品資料填（寬深高或尺寸表、材質）。
+- 文案（`copy.js`）自動帶「尺寸／材質／說明」各一行；LINE、IG、Threads 這種短貼文只帶尺寸。
 
 ### 規則 `rules.js`（純函式，照現有商城）
 
@@ -190,12 +231,15 @@ Source   = { id: "jp-now" | "jp-pre" | "kr" | "cn" | "women" | "daigou", name, f
 applyFormula(formula, { cost, platform? }) → { price, cost, fee, profit, margin, steps: string[], warn? }   profitAt(price, { cost, platform })
 sourceOf(item)   formulaText(formula)   MODES   ROUNDS   DEFAULT_FORMULAS / DEFAULT_PLATFORMS / DEFAULT_SOURCES
 // copy.js
-postCopy({ item, price, deadlineText? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
+postCopy({ item, price, deadlineText?, choices? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
+specLines(item, { short?, have? }) → ["尺寸：約寬 8 × 高 12 公分", "材質：帆布"]      // 文案裡的規格，一行一件事；short＝只留尺寸、容量；have＝客人買得到的款式（衣服只列那幾個尺寸）
 arriveText(item) → 給小賣家的客人看的交期（批發商品從「叫貨後」算，不從結單算；只有批發的角色商品會寫「正版」）
 // seller.js：seller.get() → { store: { name, lineId, intro, open }, formulas, sources, platforms, pickups, listings, plusOnes, deadlineText, own, sold, look }（照片另外存在 store `pics`）
 setupStore({ name, lineId, intro, presetId?, platformIds? })   updateStore(patch)   setDeadline(text)   setPickup(id, patch)   resetSeller()   seedSeller()（示範商城）
 costOf(item)（小賣家的進貨價）   canList(item) → { ok, code, why?, qty?, orderId? }（批發商品要先叫過貨、而且確認付款才能上架；code：ok｜own｜unpaid｜order｜quote｜self｜soon｜closed｜soldout｜missing）   formulaFor(item)   preview(item, { formulaId?, platformId? })   getFormula(id)   getPlatform(id)   platformsOn()
 saveFormula(f)（不合法會 throw）   removeFormula(id)   setSourceFormula(sourceId, formulaId)   setPlatform(id, patch)
+measureOf(itemId)   setMeasure(itemId, { size } | { chart } | null)   sized(item) → 帶上小賣家自己量的尺寸的商品（廠商有給就不動）
+saveOwn({ name, price, …, size?, chart?, material? })   getOwn(id)   ownItems()
 listOne(itemId, { formulaId? })   listMany(itemIds) → 成功幾個   unlist(id)   restoreListing(listing, at?)   toggleListing(id) → { ok, code, on }   setPrice(id, price | null)
 setListingFormula(id, formulaId)   setListingPlatforms(id, ids)   getListing(id)   listingOf(itemId)   isListed(itemId)
 priceOfListing(listing, platformId?)   listingsView({ onlyOn? }) → [{ listing, item, price, cost, fee, profit, margin, steps, plus }]
@@ -207,6 +251,7 @@ rollupToCart() → { added, skipped }   stats() → { listed, on, pieces, sales,
 ### 調度台：`dispatch.js`（純）與 `console.js`（store `desk`）
 
 ```ts
+// 程式裡叫 module 的，畫面上叫「功能」（做什麼事）；做這件事的是哪一個 bot、哪一家的 AI，在 crew.js
 Module = { id, name, mono, tone, lane: "cs" | "ops" | "content" | "data", minutes, desc, does, done, keywords, gate?: { text, hard }, out? }
 Skill  = { id, name, when, then, scope: moduleId[], effect: "ask" | "auto" | "time" | "mute" | "prefer" | "note", raw, clock?, at, on, uses }
 Task   = { id, kind: "given" | "scheduled", title, raw, at, due, eta?, priority: { level: "P1".."P4", urgent, important, reason },
@@ -247,10 +292,10 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 | route | 檔案 | 內容 |
 | --- | --- | --- |
 | `home` | shop/home.js | 首頁（依批發／代購／女裝切換內容）：三步驟怎麼買、湊單進度、分類、新品、熱賣、快結單、跳樓大拍賣 |
-| `browse` | shop/browse.js | 逛逛：搜尋、分類籌碼、篩選（現貨／預購、出貨國、排序）、兩欄商品 |
-| `product` `{id}` | shop/product.js | 批發商品頁：價格（VIP 比價）、徽章、一次要買幾個、湊單進度、同款其他款、整箱／少量、建議售價、上架到我的商城 |
+| `browse` | shop/browse.js | 逛逛：搜尋、分類籌碼、篩選（現貨／預購、出貨國、東西多大／衣服尺寸、排序）、兩欄商品（角落標尺寸） |
+| `product` `{id}` | shop/product.js | 批發商品頁：價格（VIP 比價）、徽章、一次要買幾個、湊單進度、同款其他款、整箱／少量、建議售價、上架到我的商城、尺寸規格（方格紙比大小） |
 | `dproduct` `{id}` | shop/dproduct.js | 代購商品頁：兩種買法白話說明、費用一次看清楚、款式與限量、倒數 |
-| `wproduct` `{id}` | shop/wproduct.js | 女裝商品頁：顏色尺寸、2 件起可混色、交期、私訊報價 |
+| `wproduct` `{id}` | shop/wproduct.js | 女裝商品頁：顏色尺寸、2 件起可混色、交期、私訊報價、尺寸表（示意圖＋怎麼量） |
 | `cart` | shop/cart.js | 購物車：依湊單組分組、門檻檢查（還差多少）、VIP 可以省多少 |
 | `checkout` `{line}` | shop/checkout.js | 結帳：取貨門市、付款方式、購物金、總額 |
 | `paid` `{id}` | shop/paid.js | 下單完成：付款資訊、回報後五碼、接下來會怎樣 |
@@ -264,11 +309,11 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 | `library` `{zone?}` | seller/library.js | 商品庫，分兩區：ZOARÉ 批發商品（叫過貨才能上架）、我自己的商品（`zone:"own"`）。每張卡有進貨價／套公式後的售價／利潤，一顆「上架」點一下就好；可以整個系列一次上 |
 | `formulas` | seller/formulas.js | 我的公式＋「貨源 × 平台」對照表 |
 | `formula` `{id}` | seller/formula.js | 編輯公式：即時試算、白話算式 |
-| `listing` `{id}` | seller/listing.js | 上架的商品：各平台售價、各平台文案（一鍵複製）、開關、改價 |
+| `listing` `{id}` | seller/listing.js | 上架的商品：各平台售價、尺寸規格（廠商沒給的可以自己量了補上）、各平台文案（一鍵複製，自動帶尺寸）、開關、改價 |
 | `storefront` | seller/storefront.js | 預覽：客人看到的我的商城 |
 | `plusone` | seller/plusone.js | 整理喊單：貼上留言 → 自動整單 → 差幾個湊一盒 → 加進購物車 |
 | `mallset` | seller/mallset.js | 商城設定：店名、LINE ID、平台、取貨方式 |
-| `ownitem` `{id?}` | seller/ownitem.js | 加／改我自己的商品：照片、價格、庫存、出貨方式 |
+| `ownitem` `{id?}` | seller/ownitem.js | 加／改我自己的商品：照片、價格、庫存、出貨方式、尺寸規格（寬深高或衣服的尺寸表、材質） |
 | `decorate` `{tab?}` | seller/decorate.js | 裝潢我的商城：`style` 風格｜`color` 顏色｜`front` 門面｜`goods` 商品怎麼排｜`text` 文字 |
 
 調度台（`js/console/*.js`）：
@@ -277,12 +322,15 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 | --- | --- | --- |
 | `overview` | console/overview.js | 總覽：等你處理、進行中、今天排程、最近存的技能、動態 |
 | `tree` | console/tree.js | 樹狀圖：你 → 調度員 → 交代的任務／排程任務 → 每件事走到哪一站 |
-| `give` | console/give.js | 交代：打一句話 → 調度員的分配方案（模組、順序、輕重緩急、何時完成）；說「以後都…」自動存成技能 |
+| `give` | console/give.js | 交代：打一句話或用講的 → 調度員的分配方案（哪些 bot、順序、輕重緩急、何時完成）；說「以後都…」自動存成技能 |
 | `schedule` | console/schedule.js | 排程：輕重緩急四象限、今天的時間軸、固定排程、會來不及的提醒 |
-| `modules` | console/modules.js | 模組（開關、忙不忙）與技能（開關、編輯、刪除） |
+| `bots` | console/bots.js | bot：誰正在做（同時幾個）、誰在等你、誰待命；照案子看、看全部的 bot；每個 AI 有幾個 bot |
+| `usage` | console/usage.js | 每月用量：每個 AI 用了多少、哪個 bot 最忙、跟上個月比、月費（數字由老闆自己填） |
+| `siri` | console/siri.js | 用講的交代：「嘿 Siri」怎麼設定、試講一次 |
+| `modules` | console/modules.js | 功能（開關、忙不忙）與技能（開關、編輯、刪除） |
 | `task` `{id}` | console/task.js | 一件事的細節：路線、每站的時間與產出、同意／退回、暫停、改派、調整輕重緩急 |
 | `inbox` | console/inbox.js | 等你處理 |
-| `module` `{id}` | console/module.js | 一個模組：在做什麼、排隊、相關技能 |
+| `module` `{id}` | console/module.js | 一個功能：哪個 bot 在做、在做什麼、排隊、相關技能 |
 | `cset` | console/cset.js | 設定：安靜時段、哪些事一定要問、重設示範資料 |
 
 ## 上架 App Store 前要補的（老闆確認畫面後才做）
