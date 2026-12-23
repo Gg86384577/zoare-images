@@ -12,7 +12,7 @@ import { wait } from "../core/dom.js";
 import { nt } from "../core/format.js";
 import { lastFive } from "../core/number.js";
 import { toast } from "../core/sheet.js";
-import { useSource, loadCatalog, reloadCatalog, catalogAge, getItem, setPools, setLeft } from "../data/catalog.js";
+import { useSource, loadCatalog, reloadCatalog, catalogAge, getItem, getPool, setPools, setLeft } from "../data/catalog.js";
 import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, cartSet } from "../data/session.js";
 import { ask, at, tokenBox } from "./api.js";
 import { buildCatalog } from "./goods.js";
@@ -46,7 +46,7 @@ function take(j, now = Date.now()) {
   last = now;
   info = { pay: { bank: "", linepay: "", ...j.pay }, news: j.news || [] };
   setPools(j.pools);
-  const orders = mergeRecent(j.orders.map((o) => fitOrder(o, getItem)), recent, now);
+  const orders = mergeRecent(j.orders.map((o) => fitOrder(o, getItem, getPool)), recent, now);
   const u = j.user, user = member && now < member.until && RANK[u.tier] < RANK[member.user.tier] ? { ...u, tier: member.user.tier, until: member.user.until, coupons: member.user.coupons, pack: member.user.pack } : u;
   syncAccount({ user: { credit: [], ...user }, orders });
 }
@@ -219,7 +219,7 @@ async function fee({ order: o, amount, pay: how }) {
 async function change(path, body) {
   let j;
   try { j = await ask(path, { body: { t: box.value, ...body } }); } catch (e) { if (e.login) expire(); throw e; }
-  const o = keep(fitOrder(j.order, getItem));
+  const o = keep(fitOrder(j.order, getItem, getPool));
   putOrder(o);
   soon();
   return o;

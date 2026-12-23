@@ -33,6 +33,22 @@ export const getPlan = (id) => PLANS.find((p) => p.id === id);
 
 export const ORIGIN = { jp: "日本", kr: "韓國", cn: "中國" };
 
+/**
+ * 湊單組給客人看的名字。伺服器給的代號是一串 6、7 個字（「湊單組 1TVCMO1」），只寫最後三碼就好認（「湊單組 MO1」）；
+ * 剛好跟別組一樣的才多寫一碼。其他名字（少量・…、跳樓大拍賣）照原樣。回傳 Map：原本的名字 → 給人看的名字
+ */
+export function poolLabels(ids) {
+  const code = (id) => /^湊單組\s*([0-9A-Z]{4,})$/.exec(id || "")?.[1] || "";
+  const all = [...new Set(ids.map(code).filter(Boolean))];
+  return new Map(ids.map((id) => {
+    const c = code(id);
+    if (!c) return [id, id];
+    let n = 3;
+    while (n < c.length && all.some((x) => x !== c && x.endsWith(c.slice(-n)))) n++;
+    return [id, `湊單組 ${c.slice(-n)}`];
+  }));
+}
+
 /** 這個客人買一個多少錢。VIP 用 VIP 價，其他人用一般價；少量叫貨貴 5%；跳樓大拍賣大家同價 */
 export function priceOf(item, tier = "none", { small = false } = {}) {
   if (!item) return 0;

@@ -6,6 +6,7 @@
 //   /women/app.json       女裝              /daigou/api/products  代購
 // 換好的樣子跟 app/data/catalog.json（示範資料）一樣，畫面不用知道資料從哪裡來。
 
+import { poolLabels } from "../data/rules.js";
 const DAY = 86400000;
 
 /* ---------- 時間 ---------- */
@@ -191,11 +192,13 @@ export function toDaigou(p, { base = "", at = 0, now = Date.now() } = {}) {
 
 /* ---------- 全部合起來 ---------- */
 
-/** 湊單組：有商品的每一組都要有，沒有人付款的就是 0% */
+/** 湊單組：有商品的每一組都要有，沒有人付款的就是 0%。label 是給客人看的短名字 */
 export function poolsOf(items, pct = {}) {
   const out = new Map(), add = (id, kind) => { if (id && !out.has(id)) { const p = Math.min(100, Math.max(0, Math.round(pct[id] || 0))); out.set(id, { id, label: id, pct: p, kind, target: kind === "small" ? "約 NT$10,000" : "約 NT$30,000", state: p >= 100 ? "full" : "open" }); } };
   for (const it of items) add(it.pool, "normal");
   for (const it of items) if (it.small) add(it.small.pool, "small");
+  const names = poolLabels([...out.keys()]);
+  for (const p of out.values()) p.label = names.get(p.id);
   return [...out.values()];
 }
 

@@ -5,6 +5,7 @@
 
 import { LIVE } from "../config.js";
 import { createStore } from "../core/store.js";
+import { poolLabels } from "./rules.js";
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 export const UNPAID = ["待付款", "已回報匯款", "待確認"];
@@ -27,6 +28,8 @@ export const isFee = (o) => o.plat === "daigou" && o.dg?.mode === "ship";
 export const isDirect = (g) => /^韓系女裝/.test(g.m) || /^跳樓大拍賣/.test(g.m);
 /** 一組的名字。少量叫貨是單一款自己湊一組，伺服器寫成「少量・品名」，畫面上「少量」另外用小標 */
 export const poolName = (m) => String(m || "").replace(/^少量・/, "");
+/** 客人在 app 上看到的代號（「MO1」）：客人問哪一組什麼時候滿，才對得起來。示範的本來就是代號，不用再寫 */
+export const codesOf = (list) => { const names = poolLabels(list.map((p) => p.code).filter(Boolean)); return new Map(list.filter((p) => p.code).map((p) => [p.m, names.get(p.code).replace(/^湊單組\s*/, "")])); };
 /** 補運費單對的是哪一張 */
 export const refOf = (o) => o.dg?.ref || /原訂單 (Z[OWD]\w{6,14})/.exec(o.situation || "")?.[1] || "";
 

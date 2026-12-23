@@ -9,7 +9,7 @@ import { copyText } from "../core/copy.js";
 import { md, nt, num } from "../core/format.js";
 import { Binder } from "../core/print.js";
 import { Pic } from "../core/shot.js";
-import { office, CMD, act, ms, poolSheet, isDirect, poolName } from "../data/office.js";
+import { office, CMD, act, ms, poolSheet, isDirect, poolName, codesOf } from "../data/office.js";
 import { live, FreshBtn, DemoTag, Paper, ask } from "./office-ui.js";
 import { paint } from "./inbox.js";
 
@@ -54,7 +54,8 @@ export default function PoolScreen({ params }) {
         <h1 class="t-heading" data-title>${poolName(p.m)}</h1>
         ${direct ? null : html`<span class="progress progress-lg"><i style=${`--v:${Math.min(100, p.pct)}`}></i></span>`}
         <p class="t-name">進價 ${nt(p.nt)}${direct ? "" : `，要到 ${nt(need)}`}</p>
-        ${p.from ? html`<p class="t-name of-from">${icon("truck")}<span>跟${p.from}叫${p.tip ? `。${p.tip}` : ""}</span></p>` : null}</div></div>
+        ${p.from ? html`<p class="t-name of-from">${icon("truck")}<span>跟${p.from}叫${p.tip ? `。${p.tip}` : ""}</span></p>` : null}
+        ${p.code ? html`<p class="t-name of-from">${icon("eye")}<span>客人看到的是「湊單組 ${codesOf(d.pools.list).get(p.m)}」</span></p>` : null}</div></div>
       ${Paper(html`<div class="of-h"><h2 class="t-title">要叫的貨</h2><button class="btn btn-plain" type="button" @click=${() => copyText(poolSheet(p), "叫貨單複製好了，貼給廠商")}>${icon("copy")}複製</button></div>
         <div class="list is-plain of-lines">${p.items.map((i) => html`<div class="list-row">${i.img || i.id ? Pic(i) : html`<span class="thumb of-nopic">${icon("box")}</span>`}<span class="col grow"><b class="t-name clamp-2">${p.sg ? i.n.replace(/（少量）$/, "") : i.n}</b>${i.jan ? html`<span class="num">${i.jan}</span>` : null}</span><b class="fat of-q">${num(i.q)}</b></div>`)}</div>
         <p class="t-name">一共 ${num(p.items.length)} 款 ${num(qty)} 件</p>

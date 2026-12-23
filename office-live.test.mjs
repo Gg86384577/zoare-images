@@ -213,6 +213,20 @@ test("合併、取消、刪除、購物車提醒、會員", async () => {
   assert.equal((await O.act(CMD.cart(OWNER))).ok, false, "沒有購物車的：伺服器說沒有，不能當成功");
 });
 
+test("客人問「那一組什麼時候滿」：後台寫的代號跟客人 app 上看到的一樣", async () => {
+  const id = await buy([{ k: K.pen, q: 6 }]);
+  await O.refresh();
+  await did(O.act(CMD.paid(id), { id, now: "已付款" }));
+  const p = D().pools.list.find((x) => x.orders.some((o) => o.id === id)), code = O.codesOf(D().pools.list).get(p.m);
+  const seen = (await customer("/shop/app")).orders.find((o) => o.id === id).groups[0].pool;
+  assert.equal(p.code, seen);
+  assert.match(code, /^[0-9A-Z]{3,}$/);
+  assert.ok(seen.endsWith(code));
+  assert.ok(!JSON.stringify(await customer("/shop/app")).includes(p.m), "客人那邊沒有廠商名");
+  await did(O.act(CMD.cancel(id), { id, now: "已取消" }));
+  sent.length = 0;
+});
+
 test("少量叫貨、跳樓大拍賣：跟誰叫分得清楚；調了貨就變成等到貨", async () => {
   const s = await buy([{ k: K.pen + "|S", q: 6 }]), c = await buy([{ k: K.sale, q: 20 }]);
   await O.refresh();

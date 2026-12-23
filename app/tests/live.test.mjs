@@ -5,6 +5,7 @@ import { NOW, DAY, HOUR, PICKUP, FORBIDDEN } from "./helpers.mjs";
 import * as G from "../js/live/goods.js";
 import * as O from "../js/live/orders.js";
 import { payRows } from "../js/data/paytext.js";
+import { poolLabels } from "../js/data/rules.js";
 import * as C from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
 import { pageOf } from "../js/core/shot.js";
@@ -189,6 +190,18 @@ test("一家廠商有三國的貨：日本的湊單，韓國、中國的分出�
   const pre = o.groups.find((g) => g.pool === "direct-kr-pre");
   assert.equal(pre.ship, "1 月下旬");
   assert.ok(pre.shipAt > NOW);
+});
+
+test("湊單組的代號只寫最後三碼；剛好一樣的多寫一碼；少量、拍賣照原樣；訂單寫的跟商品頁一樣", () => {
+  const ids = ["湊單組 1TVCMO1", "湊單組 79ZR5T", "少量・測試吊飾", "跳樓大拍賣", "湊單組 1AAR5T", "湊單組 M4"];
+  assert.deepEqual([...poolLabels(ids).values()], ["湊單組 MO1", "湊單組 ZR5T", "少量・測試吊飾", "跳樓大拍賣", "湊單組 AR5T", "湊單組 M4"]);
+  assert.deepEqual([...poolLabels(["湊單組 1TVCMO1", "湊單組 1TVCMO1"]).values()], ["湊單組 MO1"], "同一組出現兩次不算撞名");
+  const pools = G.poolsOf([{ pool: "湊單組 1TVCMO1", small: { pool: "少量・測試吊飾" } }, { pool: "湊單組 79ZR5T" }], { "湊單組 1TVCMO1": 15 });
+  assert.deepEqual(pools.map((p) => [p.id, p.label, p.pct]), [["湊單組 1TVCMO1", "湊單組 MO1", 15], ["湊單組 79ZR5T", "湊單組 R5T", 0], ["少量・測試吊飾", "少量・測試吊飾", 0]]);
+  const g = (id) => ({ pool: id, label: id, pct: 15, state: "pool" }), of = (id, get) => O.fitOrder(live({ lines: [L("j", id, "jp")], groups: [g(id)] }), undefined, get).groups[0].label;
+  assert.equal(of("湊單組 79ZR5T", () => ({ label: "湊單組 ZR5T" })), "湊單組 ZR5T", "跟商品頁一樣");
+  assert.equal(of("湊單組 79ZR5T"), "湊單組 R5T", "那一組已經沒有商品了，自己縮短");
+  assert.equal(of("少量・測試吊飾"), "少量・測試吊飾");
 });
 
 test("整家都是韓國的：不留空的湊單組；到貨、寄出的狀態跟著廠商走，寄件單號也帶過去", () => {

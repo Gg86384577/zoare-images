@@ -4,7 +4,7 @@
 //   日本的跟大家湊單，湊滿才向日本叫貨；韓國、中國的不用湊單，付款後就從當地寄。
 // 所以這裡照每一樣商品的出貨國再分一次，客人看到的「什麼時候寄出」才會對。
 import { shipOf } from "./goods.js";
-import { NO_DATE } from "../data/rules.js";
+import { NO_DATE, poolLabels } from "../data/rules.js";
 
 const WAITING = ["wait", "pool", "po"];
 /** 訂單上記的到貨字樣 → 預購的出貨時間：ship 給人看的字、shipAt 那天的日期（只寫「預購」沒寫時間的，沒有日期） */
@@ -13,12 +13,16 @@ function markShip(l, now) {
   if (s) { l.ship = s.text; l.shipAt = s.at; } else if (/預購/.test(l.eta || "")) l.ship = NO_DATE;
 }
 
-export function fitOrder(o, getItem = () => null) {
+/** 湊單組的名字跟商品頁寫的一樣（那一組已經沒有商品了，就自己縮短） */
+const nameOf = (id, getPool) => getPool(id)?.label || poolLabels([id]).get(id);
+
+export function fitOrder(o, getItem = () => null, getPool = () => null) {
   const order = { ...o, times: { ...o.times }, lines: o.lines.map((l) => ({ ...l })), groups: (o.groups || []).map((g) => ({ ...g })) };
   if (o.line === "daigou") return order;
   if (o.line === "women") { for (const l of order.lines) { l.grp = "women"; l.name = getItem(l.id)?.name || plainWomen(l.name); } for (const g of order.groups) if (g.state === "direct") g.origin = originIn(order.lines, getItem); return order; }
 
   const groups = [];
+  for (const g of order.groups) if (/^(?:湊單組|少量)/.test(g.pool)) g.label = nameOf(g.pool, getPool);
   for (const g of order.groups) {
     const lines = order.lines.filter((l) => !l.plan && l.grp === g.pool);
     if (g.pool === "clr") { g.origin = originIn(lines, getItem); groups.push(g); continue; }
