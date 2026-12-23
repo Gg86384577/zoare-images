@@ -506,13 +506,13 @@ test("存下來的資料亂七八糟：修好就能用，好的不會被丟掉",
   assert.deepEqual(t.listings.map((l) => [l.itemId, l.formulaId, l.priceOverride]), [["p001", "f-std", undefined], ["own-b", "f-std", undefined]]);
   assert.deepEqual(t.plusOnes.map((p) => [p.who, p.qty, p.state]), [["（沒寫名字）", 2, "ok"]]);
   assert.deepEqual(t.sold, { p005: { qty: 3, order: "" } });
-  assert.deepEqual([t.deadlineText, t.look.style], ["", "mini"]);
+  assert.deepEqual([t.deadlineText, t.look.style], ["", L.DEFAULT_LOOK.style]);
   assert.doesNotThrow(() => { M.listingsView(); M.rollup(NOW); M.stats(); M.samplePlusOnes(); M.parsePlusOnes("小安 +1 小熊"); });
   // 整個不是物件、舊版存的資料（沒有這次新加的欄位）也開得起來
   M.seller.load("壞掉"); assert.equal(M.seller.get().store.open, false);
   const { own: a, sold: b, look: c, ...older } = s;
   M.seller.load(older);
-  assert.deepEqual([M.seller.get().own, M.seller.get().look.style, M.seller.get().listings.length], [[], "mini", 1]);
+  assert.deepEqual([M.seller.get().own, M.seller.get().look.style, M.seller.get().listings.length], [[], L.DEFAULT_LOOK.style, 1]);
 });
 
 test("照片的資料壞掉：只留得出圖的", () => {

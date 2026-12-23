@@ -1,378 +1,74 @@
-/* ZOARÉ app — 賣家商城
-   目錄：一、店面（客人看到的）：變數｜共用骨架｜版型設定 head- photo- price- type- card- grid-｜五種樣子的變數
-        二、從店裡打開的面板、縮小的店面
-        三、賣家自己的畫面：預覽的框｜裝潢｜自己的商品｜兩區商品庫｜開店、首頁、整理喊單
-   要換皮：
-   ・店面的顏色、圓角、線、陰影、留白、字型都是 --st-* 變數，預設寫在「變數」那一段，五種樣子各自改幾個（檔案裡只有這兩個地方寫色碼）。
-   ・--action 開頭的是賣家自己選的顏色（js/data/palette.js 算好、寫在 .store 上，字一定看得清楚），用 --st-fill 接過來。
-   ・哪一種樣子用哪一組版型，寫在 js/seller/looks.js 的 STYLES。這裡一種設定值一小段，可以自由搭。
-   ・全部平塗、細線：不用漸層、光暈、玻璃。 */
+/* ZOARÉ app — 賣家自己的畫面：預覽的框｜裝潢｜自己的商品｜兩區商品庫｜開店、首頁、整理喊單
+   客人看到的店面在 store.css。 */
 
-/* ================================================================ 一、店面：變數 */
-
-.store, .store-sheet, .store-mark, .store-swatch {
-  /* 顏色 */
-  --st-bg: #ffffff;                       /* 店的底色 */
-  --st-paper: transparent;                /* 卡片、輸入框的底 */
-  --st-photo: #f4f4f3;                    /* 去背商品照後面的底 */
-  --st-ink: var(--text-1);  --st-ink-2: var(--text-2);
-  --st-line: var(--hairline-strong);      /* 細線 */
-  --st-fill: var(--action);  --st-fill-ink: var(--action-ink);  --st-accent: var(--action-text);  --st-tint: var(--action-soft);
-  --st-buy: transparent;  --st-buy-ink: var(--st-ink);  --st-buy-line: var(--st-ink);
-  --st-badge: #ffffff;  --st-badge-ink: #1b1b19;  --st-gone: #1b1b19;  --st-gone-ink: #ffffff;
-  --st-rim: transparent;                  /* 招牌外面那一圈 */
-  --st-art-1: var(--action);  --st-art-2: var(--action-2);  --st-art-3: var(--aurora-2);  --st-art-4: #ffffff;  --st-cover: var(--action-soft);   /* 封面圖案的四支筆和底 */
-  /* 形狀 */
-  --st-r: 0px;  --st-r-photo: 2px;  --st-r-btn: 2px;  --st-r-chip: 2px;  --st-line-w: 1px;  --st-shadow: none;  --st-rim-w: 0px;
-  /* 留白 */
-  --st-pad: 20px;  --st-gap: 14px;  --st-gap-y: 22px;  --st-sec: 36px;  --st-card-pad: 0px;
-  /* 字 */
-  --st-font: var(--sans);  --st-font-num: var(--num);  --st-w: 700;  --st-w-price: 700;  --st-track: 0;
-  --st-name-min: 23px;  --st-name-max: 30px;  --st-name-room: 250px;  --st-title: 18px;
-}
-
-/* ================================================================ 一、店面：共用骨架 */
-
-.store { position: relative; display: flex; flex-direction: column; min-height: 100%; overflow: hidden; background: var(--st-bg); color: var(--st-ink); font-size: var(--fs-body); }
-.store-sec { min-width: 0; margin-top: var(--st-sec); padding: 0 var(--st-pad); }
-.store-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); margin-bottom: 14px; font-family: var(--st-font); font-size: var(--st-title); font-weight: var(--st-w); line-height: 1.35; letter-spacing: var(--st-track); }
-.store-title small { font-family: var(--sans); font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0; color: var(--st-ink-2); }
-.store-none { grid-column: 1 / -1; padding: var(--s7) 0; text-align: center; font-size: var(--fs-name); color: var(--st-ink-2); }
-
-/* 封面 */
-.store-cover { position: relative; height: 168px; overflow: hidden; background: var(--st-cover); }
-.store-cover > img { width: 100%; height: 100%; object-fit: cover; }
-.store-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.store-art .a { fill: var(--st-art-1); }  .store-art .b { fill: var(--st-art-2); }  .store-art .c { fill: var(--st-art-3); }  .store-art .w { fill: var(--st-art-4); }
-.store-art .line { fill: none; stroke-linecap: round; }
-.store-art .line.a { stroke: var(--st-art-1); }  .store-art .line.b { stroke: var(--st-art-2); }  .store-art .line.c { stroke: var(--st-art-3); }  .store-art .line.w { stroke: var(--st-art-4); }
-
-/* 招牌：--z 是大小；花朵、星芒、票券用遮罩剪出形狀 */
-.store-logo { --z: 60px; display: block; flex-shrink: 0; width: var(--z); height: var(--z); }
-.store-logo-rim { display: block; width: 100%; height: 100%; padding: var(--st-rim-w); background: var(--st-rim); }
-.store-logo-face { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--st-fill); }
-.store-logo-face text { font-family: var(--st-font); font-size: 44px; font-weight: var(--st-w); fill: var(--st-fill-ink); text-anchor: middle; dominant-baseline: central; }
-.store-logo-face.is-two text { font-size: 30px; }
-.store-logo.is-sm { --z: 48px; --st-rim-w: 0px; }
-.shape-circle > *, .shape-circle .store-logo-face { border-radius: 50%; }
-.shape-soft > *, .shape-soft .store-logo-face { border-radius: 28%; }
-.shape-arch > *, .shape-arch .store-logo-face { border-radius: 50% 50% 14% 14%; }
-.shape-flower { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M31.4 17.8A18.6 18.6 0 0 1 68.6 17.8A18.6 18.6 0 0 1 87.1 50A18.6 18.6 0 0 1 68.6 82.2A18.6 18.6 0 0 1 31.4 82.2A18.6 18.6 0 0 1 12.9 50A18.6 18.6 0 0 1 31.4 17.8z'/%3E%3C/svg%3E"); }
-.shape-burst { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 1 98 98'%3E%3Cpath stroke='%23000' stroke-width='5' stroke-linejoin='round' d='M50 3.5L58.3 13.4L70.2 8.1L73.4 20.7L86.4 21L83.8 33.7L95.3 39.7L87.5 50L95.3 60.3L83.8 66.3L86.4 79L73.4 79.3L70.2 91.9L58.3 86.6L50 96.5L41.7 86.6L29.8 91.9L26.6 79.3L13.6 79L16.2 66.3L4.7 60.3L12.5 50L4.7 39.7L16.2 33.7L13.6 21L26.6 20.7L29.8 8.1L41.7 13.4z'/%3E%3C/svg%3E"); }
-.shape-ticket { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 6 100 88' preserveAspectRatio='none'%3E%3Cpath d='M12 6h76a12 12 0 0 1 12 12v21a11 11 0 0 0 0 22v21a12 12 0 0 1-12 12h-76a12 12 0 0 1-12-12v-21a11 11 0 0 0 0-22v-21a12 12 0 0 1 12-12z'/%3E%3C/svg%3E"); }
-.shape-flower > *, .shape-flower .store-logo-face, .shape-burst > *, .shape-burst .store-logo-face, .shape-ticket > *, .shape-ticket .store-logo-face { -webkit-mask: var(--shape) center / 100% 100% no-repeat; mask: var(--shape) center / 100% 100% no-repeat; }
-
-/* 招牌單獨拿出來用（賣家的店卡、開店的時候） */
-.store-mark { display: block; flex-shrink: 0; }
-.store-mark .store-logo { --st-rim-w: 0px; }
-
-/* 店名：--wide 是名字有幾個字寬（face.js 算的），字會縮到剛好一行，太長才換行 */
-.store-sign { position: relative; display: flex; flex-direction: column; gap: var(--s4); padding: 20px var(--st-pad) 0; }
-.store-who { min-width: 0; }
-.store-name { font-family: var(--st-font); font-size: clamp(var(--st-name-min), calc(var(--st-name-room) / var(--wide, 4)), var(--st-name-max)); font-weight: var(--st-w); line-height: 1.22; letter-spacing: var(--st-track); overflow-wrap: anywhere; }
-.store-intro { margin-top: 6px; font-size: var(--fs-name); line-height: 1.7; color: var(--st-ink-2); overflow-wrap: anywhere; }
-.store-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.store-tag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-micro); font-weight: 600; line-height: 1.6; }
-.store-tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--st-ink-2); }
-.store-tag.is-open i { background: var(--ok); }
-/* 只有某些門面才用得到的零件，平常藏起來 */
-.store-awning, .store-issue, .store-lead, .store-from { display: none; }
-
-/* 商品卡 */
-.store-grid { display: grid; gap: var(--st-gap-y) var(--st-gap); }
-.store-grid.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.store-card, .store .store-card { position: relative; display: flex; flex-direction: column; padding: var(--st-card-pad); border-radius: var(--st-r); background: var(--st-paper); box-shadow: var(--st-shadow); transition: none; }
-.store .store-card:active { transform: none; }
-.store-open { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; text-align: left; color: inherit; }
-.store-photo.pcard-img { flex-shrink: 0; width: 100%; aspect-ratio: 1; border-radius: var(--st-r-photo); background: var(--st-photo); }
-.store-badge, .store-few { position: absolute; display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: var(--st-r-chip); font-size: var(--fs-badge); font-weight: 700; line-height: 1; white-space: nowrap; }
-.store-badge { left: 6px; top: 6px; background: var(--st-badge); color: var(--st-badge-ink); }
-.store-few { right: 6px; bottom: 6px; background: var(--hot-soft); color: var(--hot-ink); }
-.is-out .store-few { background: var(--st-gone); color: var(--st-gone-ink); }
-.is-out .store-photo img { filter: grayscale(1); opacity: .5; }
-.store-text { position: relative; display: flex; flex-direction: column; flex: 1; gap: 3px; min-width: 0; padding: 10px 0; }
-.store-item.pcard-name { min-height: 0; font-family: var(--st-font); font-weight: var(--st-w); overflow-wrap: anywhere; }
-.store-when, .store-said { font-size: var(--fs-micro); line-height: 1.45; color: var(--st-ink-2); }
-.store-said { font-weight: 700; color: var(--st-accent); }
-.store-said:empty { display: none; }
-.store-price { font-family: var(--st-font-num); font-weight: var(--st-w-price); color: var(--st-ink); }
-.store-price small { margin-right: 1px; font-size: var(--fs-micro); font-weight: 600; }
-.store-act { display: flex; margin-top: auto; }
-.store-buy { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: var(--tap); padding: 0 12px; border: var(--st-line-w) solid var(--st-buy-line); border-radius: var(--st-r-btn); background: var(--st-buy); color: var(--st-buy-ink); font-size: var(--fs-name); font-weight: 700; line-height: 1.2; white-space: nowrap; transition: opacity var(--t-fast); }
-.store-buy .ic { display: none; width: 16px; height: 16px; }
-button.store-buy:active, button.store-open:active { opacity: .6; }
-.store-buy[disabled] { opacity: .4; }
-.store .store-buy.is-ask { border-color: var(--st-line); background: transparent; color: var(--st-ink); }
-/* 大圖：一款一整排 */
-.store-card.is-one .store-item, .store-card.is-one .store-buy { font-size: 16px; }
-.store-card.is-one .store-price { font-size: 24px; }
-/* 清單：左圖右字，按鈕在最右邊 */
-.store .store-card.is-list { flex-direction: row; align-items: center; gap: 12px; }
-.store-card.is-list .store-open { flex-direction: row; align-items: center; gap: 12px; }
-.store-card.is-list .store-photo.pcard-img { width: 88px; aspect-ratio: 1; }
-.store-card.is-list .store-badge { left: 4px; top: 4px; height: 20px; padding: 0 5px; }
-.store-card.is-list .store-few { right: 4px; bottom: 4px; height: 20px; padding: 0 5px; }
-.store-card.is-list .store-text { padding: 0; }
-.store-card.is-list .store-act { flex-shrink: 0; margin: 0; }
-.store-card.is-list .store-buy { min-width: 72px; }
-/* 主打：可以左右滑的大卡 */
-.store-rail { display: flex; gap: var(--st-gap); margin: 0 calc(var(--st-pad) * -1); padding: 0 var(--st-pad) 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 0 var(--st-pad); overscroll-behavior-x: contain; }
-.store-rail::-webkit-scrollbar { display: none; }
-.store-rail > * { flex: 0 0 72%; scroll-snap-align: start; }
-.store-rail.is-single > * { flex-basis: 100%; }
-
-/* 公告、分類、搜尋、怎麼買、關於我們、聯絡、頁尾 */
-.store-notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--st-r); background: var(--st-tint); color: var(--st-accent); font-size: var(--fs-name); font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
-.store-notice .ic { flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; }
-.store-cats { display: flex; gap: 8px; margin: 0 calc(var(--st-pad) * -1); padding: 0 var(--st-pad); overflow-x: auto; scrollbar-width: none; }
-.store-cats::-webkit-scrollbar { display: none; }
-.store-cat { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 48px; min-height: var(--tap); padding: 0 14px; border: var(--st-line-w) solid var(--st-line); border-radius: var(--st-r-btn); background: var(--st-paper); font-size: var(--fs-name); font-weight: 600; color: var(--st-ink); }
-.store-cat.is-on { border-color: var(--st-fill); background: var(--st-fill); color: var(--st-fill-ink); }
-.store-search { display: flex; align-items: center; gap: 8px; min-height: 46px; margin-bottom: 18px; padding: 0 12px; border: var(--st-line-w) solid var(--st-line); border-radius: var(--st-r-btn); background: var(--st-paper); color: var(--st-ink-2); font-size: var(--fs-body); }
-.store-search .ic { flex-shrink: 0; width: 18px; height: 18px; }
-.store-search input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: 16px; color: var(--st-ink); -webkit-appearance: none; appearance: none; }
-.store-search input::placeholder { color: var(--st-ink-2); }
-.store-search:focus-within { border-color: var(--st-accent); box-shadow: 0 0 0 1px var(--st-accent); }
-.store-how { display: flex; flex-direction: column; gap: 12px; }
-.store-how li { display: flex; align-items: flex-start; gap: 12px; font-size: var(--fs-name); line-height: 1.65; }
-.store-how b { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border: 1px solid var(--st-ink); border-radius: var(--st-r-chip); font-family: var(--st-font-num); font-size: var(--fs-caption); line-height: 1; }
-.store-about { display: flex; align-items: flex-start; gap: 14px; }
-.store-about p { min-width: 0; font-size: var(--fs-body); line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
-.store-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 16px; border: var(--st-line-w) solid var(--st-line); border-radius: var(--st-r); background: var(--st-paper); }
-.store-line-id { display: flex; flex-direction: column; min-width: 0; }
-.store-line-id small { font-size: var(--fs-micro); font-weight: 600; color: var(--st-ink-2); }
-.store-line-id b { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
-.store-line-copy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-height: var(--tap); padding: 0 16px; border-radius: var(--st-r-btn); background: var(--line-green); color: var(--ink); font-size: var(--fs-name); font-weight: 700; }
-.store-line-copy .ic { width: 16px; height: 16px; }
-.store-foot { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: auto; padding: 44px var(--st-pad) 28px; text-align: center; font-size: var(--fs-micro); line-height: 1.6; color: var(--st-ink-2); }
-.store-report { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: var(--tap); padding: 0 16px; font-weight: 600; color: var(--st-ink-2); }
-.store-report .ic { width: 15px; height: 15px; }
-
-/* ================================================================ 一、店面：版型設定（一個設定值一小段） */
-
-/* ---------- 門面 head- ---------- */
-.head-side .store-cover { margin: 12px 12px 0; }
-.head-side.cover-plain .store-cover { height: 96px; }
-.head-side .store-sign { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; padding-top: 22px; }
-.head-side .store-meta { grid-column: 1 / -1; padding: 10px 0; border: solid var(--st-line); border-width: 1px 0; }
-
-.head-center .store-cover { height: 188px; -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 15px) no-repeat, radial-gradient(circle at 50% 0, #000 15px, transparent 15.6px) 50% 100% / 32px 16px repeat-x; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 15px) no-repeat, radial-gradient(circle at 50% 0, #000 15px, transparent 15.6px) 50% 100% / 32px 16px repeat-x; }
-.head-center .store-sign { align-items: center; gap: 10px; margin-top: -74px; padding-top: 0; text-align: center; }
-.head-center .store-sign > .store-logo { --z: 108px; }
-.head-center .store-meta { justify-content: center; }
-.head-center .store-title { position: relative; justify-content: center; }
-.head-center .store-title small { position: absolute; right: 0; }
-
-.head-title .store-cover { height: 300px; margin-left: 44px; }
-.head-title .store-issue { position: absolute; left: 0; top: 20px; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 44px; font-family: var(--st-font); font-size: 15px; font-weight: 700; line-height: 1.2; }
-.head-title .store-issue i { font-style: normal; }
-.head-title .store-issue::after { content: ""; width: 1px; height: 96px; margin-top: 9px; background: var(--st-ink); }
-.head-title .store-sign { gap: 14px; width: calc(100% - 52px); margin-top: -80px; padding-top: 22px; padding-right: 0; background: var(--st-bg); }
-.head-title .store-sign > .store-logo { position: absolute; right: -28px; top: -34px; --z: 70px; }
-.head-title .store-intro { font-family: var(--st-font); font-size: 16px; line-height: 1.9; color: var(--st-ink); }
-.head-title .store-title { padding-top: 12px; border-top: 3px solid var(--st-ink); }
-
-.head-sign .store-awning { position: absolute; z-index: 2; inset: 0 0 auto; display: block; height: 58px; background: repeating-linear-gradient(90deg, var(--st-fill) 0 26px, var(--st-badge) 26px 52px); -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 13px) no-repeat, radial-gradient(circle at 50% 0, #000 12.6px, transparent 13px) left bottom / 26px 13px repeat-x; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 13px) no-repeat, radial-gradient(circle at 50% 0, #000 12.6px, transparent 13px) left bottom / 26px 13px repeat-x; }
-.head-sign .store-cover { height: 196px; }
-.head-sign .store-sign { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; margin: -84px var(--st-pad) 0; padding: 16px; border: var(--st-line-w) solid var(--st-ink); border-radius: var(--st-r); background: var(--st-paper); }
-.head-sign .store-sign::before, .head-sign .store-sign::after { content: ""; position: absolute; top: -56px; width: 2px; height: 56px; background: var(--st-ink); }
-.head-sign .store-sign::before { left: 40px; }  .head-sign .store-sign::after { right: 40px; }
-.head-sign .store-meta { grid-column: 1 / -1; padding-top: 10px; border-top: 1px dashed var(--st-ink); }
-.head-sign .store-title { width: fit-content; margin-left: calc(var(--st-pad) * -1); padding: 7px 18px 7px var(--st-pad); background: var(--st-fill); color: var(--st-fill-ink); }
-.head-sign .store-title small { color: inherit; }
-
-.head-menu.cover-plain .store-cover { display: none; }
-.head-menu .store-cover { height: 120px; }
-.head-menu .store-sign { align-items: center; gap: 10px; margin: 24px var(--st-pad) 0; padding: 22px 0; border: solid var(--st-ink); border-width: 3px 0 1px; text-align: center; }
-.head-menu .store-sign > .store-logo { --z: 52px; }
-.head-menu .store-meta { justify-content: center; }
-.head-menu .store-title { justify-content: center; gap: 10px; }
-
-/* ---------- 商品照 photo- ---------- */
-.photo-square .store-photo.is-wear, .photo-wide .store-card.is-one .store-photo.is-wear { aspect-ratio: 3 / 4; }
-.photo-round .store-photo.pcard-img { border-radius: 50%; }
-.photo-round .store-photo:not(.is-photo) img { padding: 15%; }
-/* 照片剪成圓的，標籤要放在圓外面才不會被切掉 */
-.photo-round .store-photo { overflow: visible; }
-.photo-round .store-photo img { border-radius: 50%; }
-.photo-tall .store-photo.pcard-img { aspect-ratio: 4 / 5; }
-.photo-tall .store-card.is-list .store-photo.pcard-img { aspect-ratio: 4 / 5; }
-.photo-wide .store-photo.pcard-img { aspect-ratio: 4 / 3; }
-/* 照片太小放不下標籤，改寫在到貨時間前面 */
-.photo-thumb .store-card.is-list .store-photo.pcard-img { width: 64px; }
-.photo-thumb .is-list .store-badge { display: none; }
-.photo-thumb .is-list .store-from { display: inline; }
-
-/* ---------- 標價 price- ---------- */
-.price-pill .store-price { align-self: flex-start; margin: 3px 0; padding: 2px 12px; border-radius: 99px; background: var(--st-fill); color: var(--st-fill-ink); }
-.price-big .store-price { order: -1; font-size: 26px; line-height: 1.1; letter-spacing: -.02em; }
-.price-big .store-price small { position: relative; top: -.75em; margin-right: 2px; letter-spacing: 0; }
-.price-big .store-card.is-one .store-price { font-size: 34px; }
-.price-tag .store-price { position: absolute; right: -6px; top: -20px; padding: 3px 12px 3px 24px; background: var(--st-fill); color: var(--st-fill-ink); line-height: 1.5; clip-path: polygon(11px 0, 100% 0, 100% 100%, 11px 100%, 0 50%); }
-.price-tag .store-price::before { content: ""; position: absolute; left: 11px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--st-fill-ink); }
-.price-tag .store-text { padding-top: 16px; }
-.price-tag .store-few { top: 6px; bottom: auto; }
-.price-tag .is-list .store-text { padding: 0; }
-.price-tag .is-list .store-price { position: relative; right: auto; top: auto; align-self: flex-start; margin: 3px 0; }
-.price-tag .is-list .store-few { top: auto; bottom: 4px; }
-/* 品名 …… 價錢；品名太長就自己一行，點點和價錢排到下一行 */
-.price-dots .store-text { flex-flow: row wrap; align-items: baseline; align-content: center; gap: 3px 6px; }
-.price-dots .store-item { flex: 0 1 auto; max-width: 100%; }
-.price-dots .store-lead { display: block; flex: 1 0 24px; border-bottom: 2px dotted var(--st-ink-2); }
-.price-dots .store-when, .price-dots .store-said { flex: 0 0 100%; }
-
-/* ---------- 字 type- ---------- */
-.type-thin { --st-w: 500; --st-track: .06em; }
-.type-round { --st-font: var(--num); --st-w: 800; --st-w-price: 800; }
-.type-serif { --st-font: "New York", ui-serif, "Songti TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", Georgia, serif; --st-font-num: var(--st-font); --st-w: 700; --st-name-min: 32px; --st-name-max: 52px; --st-name-room: 268px; --st-title: 28px; }
-.type-heavy { --st-w: 900; --st-w-price: 900; }
-.type-mono { --st-font-num: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --st-w: 700; --st-w-price: 700; }
-
-/* ---------- 商品卡 card- ---------- */
-.card-paper .store-card { --st-card-pad: 12px; }
-.card-frame .store-card { border: var(--st-line-w) solid var(--st-ink); --st-card-pad: 8px; }
-.card-rule .store-card { padding-bottom: 16px; border-bottom: 1px solid var(--st-line); }
-.card-open .store-card.is-list { padding-bottom: 16px; border-bottom: 1px solid var(--st-line); }
-.card-open .store-grid.is-list, .card-rule .store-grid.is-list { --st-gap-y: 16px; }
-
-/* ---------- 排法 grid- ---------- */
-.grid-stagger .store-grid.is-two > .store-card:nth-child(even) { margin-top: 36px; margin-bottom: -36px; }
-.grid-stagger .store-grid.is-two { padding-bottom: 36px; }
-.store-group { grid-column: 1 / -1; padding-top: 14px; font-family: var(--st-font); font-size: 17px; font-weight: var(--st-w); line-height: 1.4; color: var(--st-accent); }
-.store-group:first-child { padding-top: 0; }
-
-/* ================================================================ 一、店面：五種樣子的變數 */
-
-/* 極簡 */
-.store-mini { --st-pad: 24px; --st-gap: 16px; --st-gap-y: 32px; --st-sec: 44px; --st-title: 16px; }
-.store-mini .store-notice { padding: 0 0 0 14px; border-left: 2px solid var(--st-fill); background: none; color: var(--st-ink); font-weight: 500; }
-.store-mini .store-notice .ic { display: none; }
-/* 可愛 */
-.store-cute { --st-bg: color-mix(in srgb, var(--action-soft) 66%, #ffffff); --st-paper: #ffffff; --st-photo: var(--action-soft); --st-line: transparent; --st-tint: #ffffff; --st-buy: var(--st-tint); --st-buy-ink: var(--st-accent); --st-buy-line: var(--st-fill); --st-rim: #ffffff; --st-rim-w: 6px; --st-r: 24px; --st-r-photo: 50%; --st-r-btn: 99px; --st-r-chip: 99px; --st-line-w: 1.5px; --st-pad: 16px; --st-gap: 12px; --st-gap-y: 12px; --st-sec: 30px; --st-name-min: 25px; --st-name-max: 34px; --st-name-room: 310px; --st-title: 19px; }
-.store-cute .store-badge { background: var(--st-gone); color: var(--st-gone-ink); }
-/* 雜誌 */
-.store-mag { --st-bg: #fbfaf7; --st-photo: #efece5; --st-line: var(--text-1); --st-badge: var(--text-1); --st-badge-ink: #fbfaf7; --st-r-photo: 0px; --st-r-btn: 0px; --st-r-chip: 0px; --st-pad: 22px; --st-gap: 16px; --st-gap-y: 34px; --st-sec: 56px; --st-rim: var(--st-bg); --st-rim-w: 5px; }
-.store-mag .store-badge { left: 0; top: 12px; }
-.store-mag .store-few { right: 0; bottom: 0; }
-.store-mag .store-buy { justify-content: space-between; padding: 0 2px; border-width: 1px 0; }
-.store-mag .store-buy .ic { display: block; }
-.store-mag .store-notice { justify-content: center; padding: 18px 8px; border: solid var(--st-ink); border-width: 1px 0; background: none; color: var(--st-ink); font-family: var(--st-font); font-size: 17px; line-height: 1.8; text-align: center; }
-.store-mag .store-notice .ic { display: none; }
-.store-mag .store-cat { padding: 0 4px; border-width: 0 0 2px; border-color: transparent; background: none; }
-.store-mag .store-cat.is-on { border-color: var(--st-fill); color: var(--st-accent); }
-.store-mag .store-cats { gap: 18px; }
-.store-mag .store-search { border-width: 0 0 1px; }
-.store-mag .store-how b { width: auto; height: auto; border: 0; font-size: 28px; }
-.store-mag .store-how li { align-items: baseline; }
-/* 市集 */
-.store-market { --st-bg: #f7f0e1; --st-paper: #fffdf7; --st-photo: #ffffff; --st-line: var(--text-1); --st-cover: var(--action-soft); --st-buy: var(--text-1); --st-buy-ink: #fffdf7; --st-badge: #fffdf7; --st-tint: #fff3bf; --st-rim: var(--st-paper); --st-r: 12px; --st-r-photo: 6px; --st-r-btn: 8px; --st-r-chip: 5px; --st-line-w: 2px; --st-pad: 16px; --st-gap: 14px; --st-gap-y: 16px; --st-sec: 32px; --st-name-room: 236px; --st-title: 17px; }
-.store-market .store-notice { border: 2px solid var(--st-ink); color: var(--st-ink); }
-/* 菜單 */
-.store-menu { --st-bg: #1f2523; --st-photo: #f4f4f0; --st-ink-2: #c3cbc6; --st-line: rgba(255, 255, 255, .26); --st-accent: var(--action-text); --st-buy-ink: var(--action-text); --st-buy-line: var(--action-text); --st-badge: #ffffff; --st-badge-ink: #1b1b19; --st-gone: #ffffff; --st-gone-ink: #1b1b19; --st-tint: transparent; --st-r-photo: 4px; --st-r-btn: 4px; --st-r-chip: 4px; --st-name-max: 34px; --st-name-room: 300px; --st-gap-y: 16px; }
-.store-menu .store-notice { justify-content: center; padding: 0; text-align: center; }
-
-/* ================================================================ 二、從店裡打開的面板：穿同一套衣服 */
-
-.sheet.store-sheet { background: var(--st-bg); color: var(--st-ink); }
-.sheet.store-sheet::after { background: var(--st-bg); }
-.store-sheet .sheet-body { gap: var(--s5); padding-top: 0; }
-.store-sheet .sheet-foot { box-shadow: 0 -1px 0 var(--st-line); }
-.store-sheet .store-line, .store-sheet .sl-copy { background: var(--st-paper); }
-.store-detail { display: flex; flex-direction: column; gap: var(--s4); }
-.store-detail .store-photo.pcard-img { aspect-ratio: 5 / 4; border-radius: var(--st-r-photo); overflow: hidden; }
-.photo-round .store-detail .store-photo.pcard-img { border-radius: var(--st-r); }
-.photo-round .store-detail .store-photo img { border-radius: 0; }
-.store-detail .store-photo.is-wear img { object-position: 50% 20%; }
-.store-detail .store-badge { left: 8px; top: 8px; }
-.store-detail-name { font-family: var(--st-font); font-size: 20px; font-weight: var(--st-w); line-height: 1.4; overflow-wrap: anywhere; }
-.store-detail .store-price { position: relative; right: auto; top: auto; align-self: flex-start; order: 0; font-size: 28px; }
-.store-facts { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-name); line-height: 1.6; }
-.store-facts li { display: flex; align-items: flex-start; gap: 9px; overflow-wrap: anywhere; }
-.store-facts .ic { flex-shrink: 0; width: 17px; height: 17px; margin-top: 3px; color: var(--st-ink-2); }
-.store-choice { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-name); }
-.store-choice > span { font-weight: 700; }
-.store-choice > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.store-choice.is-miss > span { color: var(--hot-ink); }
-.store-sheet .store-cat { min-width: 52px; }
-.store-qty { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-name); font-weight: 700; }
-.store-sheet .sheet-foot .store-buy { justify-content: center; min-height: 50px; padding: 0 16px; border-width: max(1px, var(--st-line-w)); border-color: var(--st-fill); background: var(--st-fill); color: var(--st-fill-ink); font-size: var(--fs-body); }
-.store-sheet .sheet-foot .store-buy .ic { display: block; }
-.store-mag.store-sheet .store-cat:not(.is-on) { border-color: var(--hairline-strong); }
-.store-sheet .sheet-foot .store-buy.is-ask { border-color: var(--st-ink); background: transparent; color: var(--st-ink); }
-
-/* 縮小的店面 */
-.store-thumb { position: relative; display: block; width: calc(390px * var(--k)); overflow: hidden; }
-.store-thumb-in { position: absolute; left: 0; top: 0; display: block; width: 390px; transform: scale(var(--k)); transform-origin: 0 0; }
-.store.is-still { min-height: 0; pointer-events: none; }
-.store.is-peek { min-height: calc(100% / var(--k)); }
-
-/* ================================================================ 三、賣家自己的畫面 */
-
-/* ---------- 預覽：深色的框是賣家的工具，框裡面才是客人看到的店 ---------- */
-.sl-preview { background: var(--ink); color: var(--text-1); }
-.sl-preview .navbar.is-scrolled { background: var(--ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.sl-preview .nav-title { display: flex; align-items: center; gap: 6px; }
-.sl-preview .nav-title .ic { width: 17px; height: 17px; }
+/* ---------- 預覽：黑色的框是賣家的工具，框裡面才是客人看到的店 ---------- */
+.sl-preview .navbar.is-scrolled { background: var(--ink); color: var(--paper); --text-1: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .sl-preview .screen-scroll { display: flex; flex-direction: column; padding-bottom: 0; }
 .sl-preview .screen-scroll > * { flex-shrink: 0; }
-.sl-preview .screen-scroll > .store { flex: 1 0 auto; min-height: 0; padding-bottom: calc(var(--safe-b) + 86px); border-radius: var(--r-xl) var(--r-xl) 0 0; }
+.sl-preview .screen-scroll > .store { flex: 1 0 auto; min-height: 0; padding-bottom: calc(var(--safe-b) + 86px); }
+.sl-preview .screen-scroll > .store.store-cute { padding-bottom: 0; }
+.sl-preview .store-cute > .store-foot { padding-bottom: calc(var(--safe-b) + 116px); }
 .sl-preview-tip { display: flex; align-items: center; gap: var(--s3); min-height: 40px; padding: 0 var(--s5) var(--s3) var(--s6); font-size: var(--fs-caption); line-height: 1.5; color: var(--text-2); }
 .sl-preview-tip b { color: var(--text-1); }
 .sl-preview-tip .btn { flex-shrink: 0; }
-/* 按下 +1：一個「+1」從卡片往上飄 */
-@keyframes sl-plus1 { from { opacity: 0; transform: translateY(8px) scale(.8); } 30% { opacity: 1; transform: translateY(-6px) scale(1.15); } to { opacity: 0; transform: translateY(-44px) scale(1); } }
-.sl-plus-fly { position: absolute; right: 12px; bottom: 54px; z-index: 3; padding: 2px 10px; border-radius: var(--r-pill); background: var(--st-fill); color: var(--st-fill-ink); font-family: var(--num); font-size: 17px; font-weight: 800; pointer-events: none; animation: sl-plus1 var(--t-hero) var(--ease-out) both; }
+/* 按下 +1：一張「+1」貼紙從卡片往上飛 */
+@keyframes sl-plus1 { from { opacity: 0; transform: translateY(8px) rotate(-14deg) scale(.7); } 30% { opacity: 1; transform: translateY(-8px) rotate(6deg) scale(1.12); } to { opacity: 0; transform: translateY(-58px) rotate(10deg) scale(1); } }
+.sl-plus-fly { position: absolute; right: 8px; bottom: 54px; z-index: 6; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--pop); color: var(--ink); font-family: var(--tall); font-size: 25px; font-weight: 900; pointer-events: none; animation: sl-plus1 var(--t-hero) var(--ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .sl-plus-fly { display: none; } }
 .sl-share .sl-copy { max-height: 42vh; overflow-y: auto; }
 
 /* ---------- 一鍵換風格：一排小店面，左右滑 ---------- */
-.sl-looks { display: flex; gap: var(--s4); margin: 0 calc(var(--s5) * -1); padding: 2px var(--s5) var(--s2); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.sl-looks { display: flex; gap: 10px; margin: 0 calc(var(--s6) * -1); padding: 4px var(--s6) var(--s2); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .sl-looks::-webkit-scrollbar { display: none; }
-.sl-look { display: flex; flex-direction: column; flex-shrink: 0; gap: 2px; width: 117px; text-align: left; font-size: var(--fs-micro); line-height: 1.45; color: var(--text-1); }
-.sl-look .store-thumb { height: 168px; margin-bottom: var(--s2); border-radius: var(--r-md); outline: 1px solid var(--hairline-strong); outline-offset: 0; }
-.sl-look.is-on .store-thumb { outline: 3px solid var(--action); }
-.sl-look-name { display: flex; align-items: center; gap: var(--s1); font-size: var(--fs-name); }
-.sl-look-name .ic { visibility: hidden; color: var(--action-text); }
+.sl-look { display: flex; flex-direction: column; flex-shrink: 0; width: 126px; text-align: left; font-size: var(--fs-micro); line-height: 1.45; color: var(--text-1); }
+.sl-look .store-thumb { height: 190px; box-shadow: 0 0 0 1px var(--ink); }
+.sl-look.is-on .store-thumb { box-shadow: 0 0 0 3.5px var(--ink); }
+.sl-look-name { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-top: 7px; font-size: var(--fs-name); }
+.sl-look-name .ic { visibility: hidden; }
+.sl-look.is-on .sl-look-name { padding: 0 8px; background: var(--btn); color: var(--btn-ink); }
 .sl-look.is-on .sl-look-name .ic { visibility: visible; }
-.sl-look-note { color: var(--text-2); }
+.sl-look-note { padding-top: 3px; color: var(--text-2); }
 
 /* ---------- 裝潢：上面兩個小店面＋分頁一直留在畫面上，下面是選項 ---------- */
-.sl-deco-top { position: sticky; top: 0; z-index: 6; display: flex; flex-direction: column; gap: var(--s3); padding: 0 var(--s6) var(--s3); background: var(--surface-0); }
-.sl-stage { display: flex; justify-content: center; gap: var(--s4); height: clamp(170px, 30vh, 280px); }
-.sl-stage .store-thumb { height: 100%; flex-shrink: 0; border-radius: var(--r-md); outline: 1px solid var(--hairline-strong); outline-offset: 0; }
-.sl-stage .store-thumb-in { transition: transform var(--t-slow) var(--ease-out); }
+.sl-deco-top { position: sticky; top: 0; z-index: 6; background: var(--paper); }
+.sl-stage { display: flex; justify-content: center; gap: 12px; height: clamp(180px, 32vh, 296px); padding: 12px 0 0; background: var(--grey); overflow: hidden; }
+.sl-stage .store-thumb { height: 100%; flex-shrink: 0; box-shadow: 0 0 0 1px var(--ink), 0 3px 9px rgba(20, 17, 15, .3); }
+.sl-stage .store-thumb-in { transition: transform var(--t-slow) var(--turn); }
 .sl-stage .store { min-height: calc(100% / var(--k)); }
+.sl-deco-tabs { background: var(--paper); }
 .sl-deco-tabs button { font-size: var(--fs-name); }
-.sl-deco-panel { gap: var(--s8); padding-top: var(--s5); }
-.sl-reset { align-self: center; }
-/* 有小圖的格子 */
+.sl-deco-panel { gap: var(--s8); padding-top: 22px; }
+.sl-reset { align-self: flex-start; }
+/* 有小圖的格子：選到的整格反白 */
 .sl-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 .sl-tiles.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sl-tiles.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.sl-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: var(--tap); padding: var(--s3) var(--s2); border: 1px solid var(--hairline-strong); border-radius: var(--r-md); background: var(--surface-1); text-align: center; line-height: 1.4; color: var(--text-1); }
-.sl-tile.is-on { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); background: var(--action-soft); }
+.sl-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; min-height: var(--tap); padding: 9px 7px; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); text-align: center; line-height: 1.4; color: var(--text-1); }
+.sl-tile:active { transform: translateY(2px); }
+.sl-tile.is-on { --text-1: var(--btn-ink); --text-2: var(--btn-ink); background: var(--btn); }
 .sl-tile-pic { display: grid; place-items: center; width: 100%; margin-bottom: var(--s2); }
-.store-swatch { display: block; width: 100%; }
-.store-swatch .store-cover { height: 48px; border-radius: var(--r-sm); outline: 1px solid var(--hairline); outline-offset: -1px; }
+.store-swatch { position: relative; display: block; width: 100%; height: 50px; overflow: hidden; background: var(--c); }
+.store-swatch .store-cover { z-index: 0; }
+/* 招牌字：用他自己的店名寫一次 */
+.sl-lettering { display: block; width: 100%; height: 44px; overflow: hidden; font-family: var(--st-sign); font-size: 24px; font-weight: var(--st-sw); line-height: 44px; letter-spacing: var(--st-track); white-space: nowrap; }
 /* 排法的示意圖 */
 .sl-dia { display: grid; gap: 4px; width: 52px; height: 56px; }
-.sl-dia i { border-radius: 3px; background: var(--text-2); opacity: .5; }
+.sl-dia i { background: var(--text-1); opacity: .38; }
 .sl-dia.is-two { grid-template-columns: 1fr 1fr; }
-.sl-tile.is-on .sl-dia i { background: var(--action); opacity: 1; }
+.sl-tile.is-on .sl-dia i { opacity: 1; }
 /* 現在用的照片 */
-.sl-pic-now { width: 64px; height: 64px; object-fit: cover; border-radius: var(--r-md); outline: 1px solid var(--hairline); outline-offset: -1px; }
+.sl-pic-now { width: 64px; height: 64px; object-fit: cover; box-shadow: 0 0 0 1px var(--ink); }
 .sl-pic-now.is-cover { width: 96px; }
 /* 哪幾段要出現 */
-.sl-parts { display: flex; flex-direction: column; }
-.sl-part { display: flex; align-items: center; gap: var(--s1); min-height: 64px; padding: var(--s2) var(--s4) var(--s2) var(--s5); }
-.sl-part + .sl-part { border-top: 1px solid var(--hairline); }
-.sl-part.is-off > .grow { opacity: .6; }
-.sl-part .icon-btn[disabled] { opacity: .3; }
-.sl-part .switch, .sl-part-must { width: 52px; flex-shrink: 0; text-align: center; }
+.sl-parts { display: flex; flex-direction: column; border-top: var(--rule) solid var(--text-1); box-shadow: none; }
+.sl-part { display: flex; align-items: center; gap: var(--s1); min-height: 62px; padding: var(--s2) 0; border-bottom: 1px solid var(--hairline); }
+.sl-part.is-off > .grow > :first-child { text-decoration: line-through; text-decoration-thickness: 2px; }
+.sl-part .icon-btn[disabled] { color: var(--hairline); }
+.sl-part .switch, .sl-part-must { width: 54px; flex-shrink: 0; text-align: center; }
 /* 挑主打：右邊打勾 */
-.sl-pick-box { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border: 1.5px solid var(--text-2); border-radius: var(--r-xs, 6px); }
+.sl-pick-box { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
 .sl-pick-box .ic { visibility: hidden; }
-.sl-pick[aria-pressed="true"] .sl-pick-box { border-color: var(--action); background: var(--action); color: var(--action-ink); }
+.sl-pick[aria-pressed="true"] .sl-pick-box { background: var(--btn); color: var(--btn-ink); }
 .sl-pick[aria-pressed="true"] .sl-pick-box .ic { visibility: visible; }
 
 /* ---------- 我自己的商品 ---------- */

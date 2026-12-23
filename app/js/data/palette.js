@@ -232,6 +232,61 @@ export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
 export function applyBook(el, id, place = "shop") {
   if (el) for (const [n, v] of Object.entries(bookOf(id, place))) el.style.setProperty(n, v);
 }
+/* ------------------------------------------------------------------ 賣家的店面：兩色印刷 */
+
+/**
+ * 店面像便宜又好看的兩色印刷：一種紙（他選的顏色）＋一種油墨（大字用），再加一張跳出來的貼紙。
+ * 內建的顏色配哪一種油墨是一組一組挑的；自己調的顏色當場配（色相轉到對面，再調到看得清楚）。
+ */
+const SECOND = {
+  tomato: "#ffffff", honey: "#cf230d", sky: "#9c1c10", sakura: "#00525b", jade: "#241058", peach: "#12236f", lime: "#7a0f55", mint: "#8e1038", lavender: "#5a0f3d", caramel: "#123a78",
+  iris: "#ffdc0a", grape: "#ffdc0a", berry: "#ffd0e0", wine: "#ff9cc2", forest: "#ffb6d2", ocean: "#ffc46b", ink: "#ffdc0a",
+};
+/** 大字（24px 以上）要的對比；小字一律用黑或白 */
+const BIG = 3.4;
+const POPS = ["#ffe600", "#ff94be", "#6ec6f1", "#ffffff"];
+/** 印在紙上的圖案：同一個顏色淡一點（配白字的紙、本來就很亮的紙，深一點）。店名、小字都會壓在上面，所以只調到還看得清楚為止 */
+function tint({ lch, ink, hex }, second, grey) {
+  const down = ink === WHITE || lch.l > 0.87;
+  for (let d = 0.065; d > 0; d -= 0.005) {
+    const x = hexFrom({ ...lch, l: clamp(lch.l + (down ? -d : d)), c: lch.c * (down || grey ? 1 : 1 - d * 3) });
+    if (contrast(x, ink) >= 4.6 && contrast(x, second) >= 3.1) return x;
+  }
+  return hex;
+}
+const inks = new Map();
+/**
+ * { --c 紙、--c-ink 紙上的小字、--c2 紙上的大字、--c2-ink 大字顏色當底時上面的字、--c-w／--c2-w 這兩個顏色放在白紙上、
+ *   --c-t 印在紙上的圖案、--c-pale 很淺的底、--c-board 黑板的底、--c-chalk 黑板上的粉筆色、--pop 貼紙 }
+ */
+export function inksOf(id) {
+  const key = isColor(id) ? id : DEFAULT_COLOR;
+  if (inks.has(key)) return inks.get(key);
+  const { seed } = seedOf(key), paper = solid(seed), grey = seed.c < 0.03, dark = paper.ink === WHITE;
+  const onWhite = (lch) => hexFrom(walk({ ...lch, c: Math.min(lch.c, 0.2) }, -0.004, (h) => contrast(h, WHITE) >= 4.8));
+  let second = SECOND[key];
+  if (!second) {
+    const h = (seed.h + 180) % 360;
+    second = hexFrom(dark ? walk({ l: 0.86, c: 0.13, h }, 0.004, (x) => contrast(x, paper.hex) >= 4.6) : walk({ l: 0.42, c: 0.15, h }, -0.004, (x) => contrast(x, paper.hex) >= 4.6));
+    if (contrast(second, paper.hex) < BIG) second = paper.ink;
+  }
+  const s2 = lchOf(second), light2 = lum(second) > 0.4;
+  const v = {
+    "--c": paper.hex, "--c-ink": paper.ink, "--c2": second, "--c2-ink": contrast(second, INK) >= 4.6 ? INK : WHITE,
+    "--c-w": onWhite(paper.lch), "--c2-w": light2 ? onWhite(paper.lch) : onWhite(s2),
+    "--c-t": tint(paper, second, grey),
+    "--c-pale": hexFrom({ l: 0.955, c: Math.min(0.04, seed.c * 0.24), h: seed.h }),
+    "--c-board": hexFrom({ l: 0.265, c: grey ? 0.004 : 0.032, h: seed.h }),
+    "--pop": POPS.find((x) => apart(x, paper.hex) >= 0.17) || POPS[3],
+  };
+  v["--c-chalk"] = hexFrom(walk({ l: 0.84, c: grey ? 0.004 : clamp(seed.c, 0.09, 0.15), h: seed.h }, 0.004, (x) => contrast(x, v["--c-board"]) >= 8));
+  inks.set(key, v);
+  return v;
+}
+export const INK_VARS = Object.keys(inksOf(DEFAULT_COLOR));
+/** 把這家店的兩色套到一個元素上 */
+export function applyInks(el, id) { if (el) for (const [n, v] of Object.entries(inksOf(id))) el.style.setProperty(n, v); }
+
 /** 選顏色那排方塊的底 */
 export const swatchOf = (id, mode = "light") => paletteOf(id, mode)["--action"];
 /** 方塊上打勾用的顏色 */

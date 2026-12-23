@@ -13,8 +13,8 @@ import { getItem, listItems } from "../data/catalog.js";
 import { session, liveTier, cartAdd, cartStyleQty } from "../data/session.js";
 import { priceOf, vipSave, badgeOf, leadText, stockNote, WOMEN_MIN } from "../data/rules.js";
 import { Yen } from "../core/print.js";
-import { MiniCard, QtyStepper, SectionHead, FoldCorner } from "./parts.js";
-import { Gallery, MissingScreen, SpecTable, titleParts, titleSize } from "./product.js";
+import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
+import { Gallery, MissingScreen, SpecTable, titleSize } from "./product.js";
 import { CartButton, addWithFx, openLineSheet } from "./home.js";
 
 const sizeName = (s) => (s === "F" ? "F（單一尺寸）" : s);

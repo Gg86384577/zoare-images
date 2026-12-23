@@ -10,6 +10,7 @@ import { priceOf, dgCost, dgState, unitOf, WOMEN_MIN, STATUS } from "./rules.js"
 import { session, cartSet, cartQty, liveTier, leftNow, dgLeft, seedSession } from "./session.js";
 import { applyFormula, profitAt, sourceOf, MODES, ROUNDS, DEFAULT_FORMULAS, DEFAULT_PLATFORMS, DEFAULT_SOURCES } from "./formula.js";
 import { WHERE } from "./copy.js";
+import { CUTS } from "./cuts.js";
 import { DEFAULT_LOOK, LOOK_LIMIT, fixLook, withPreset, cut } from "../seller/looks.js";
 import { tileOf, OWN_CATS } from "../seller/tile.js";
 
@@ -930,7 +931,9 @@ export function seedSeller(now = Date.now()) {
   const set = jp.find((it) => it.unit > 1 && have(it) < 9), few = jp.find((it) => it !== set && have(it) === 3);
   const rest = [...jp.filter((it) => it !== set && it !== few).slice(0, 5), ...goods.filter((it) => it.line === "women").slice(0, 1)];
   listMany([...rest.map((it) => it.id), ribbon, set?.id, few?.id, bear].filter(Boolean), now);
-  if (bear) setLook({ featured: [bear, rest.at(-1)?.id, rest[0]?.id].filter(Boolean) });
+  // 主打：第一款會當店面的封面，挑去了背、瘦高的（掛在店名前面最好看）
+  const cuts = rest.filter((it) => CUTS[it.id]), star = cuts.find((it) => CUTS[it.id][0] < CUTS[it.id][1] * 0.8) || cuts[0];
+  if (bear) setLook({ featured: [star?.id, cuts.find((it) => it !== star)?.id, bear, rest.at(-1)?.id].filter(Boolean) });
   setDeadline("週日 23:59");
   addPlusOnes(parsePlusOnes(samplePlusOnes()), now);
   return true;

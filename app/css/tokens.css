@@ -15,6 +15,10 @@
   --ming: "ZO Ming", "Songti TC", "Noto Serif TC", "PMingLiU", serif;           /* 標題 */
   --fat: "ZO Fat", "ZO Ming", "Songti TC", "Noto Serif TC", serif;              /* 價格、百分比、倒數、件數：至少 20px */
   --slim: "ZO Slim", "ZO Hei", "PingFang TC", "Noto Sans TC", sans-serif;       /* NT$、代號、表格裡的小數字 */
+  --tall: "ZO Tall", "ZO Slim", "ZO Hei", sans-serif;                           /* 店面的大價格：又高又瘦的粗體數字 */
+  --retro: "ZO Retro", "ZO Hei", "PingFang TC", sans-serif;                     /* 下面三套是賣家店面的招牌字 */
+  --round: "ZO Round", "ZO Hei", "PingFang TC", sans-serif;
+  --kai: "ZO Kai", "Kaiti TC", "DFKai-SB", serif;
   --sans: var(--hei);
   --num: var(--slim);
   --fs-display: 48px;        /* 每一頁最大的那句話 */

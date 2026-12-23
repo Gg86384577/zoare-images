@@ -227,3 +227,12 @@ export function FoldCorner(item) {
 
 /** 更新分頁列上購物車的數字 */
 export const syncCartBadge = () => nav.badge("cart", cartCount());
+
+/** 品名「系列 A · B · C」：大標只放 A；系列、款式、顏色都放到下一行小字，不重複寫 */
+export function titleParts(item) {
+  const [first, ...rest] = item.name.split(" · ");
+  let words = first.split(/\s+/);
+  if (words.length > 1 && words[0] === item.series) words = words.slice(1);
+  if (words.length > 1 && words[words.length - 1] === item.series) words = words.slice(0, -1);
+  return { t: words.join(" "), rest: rest.filter((x) => x && x !== item.series) };
+}

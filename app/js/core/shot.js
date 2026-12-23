@@ -2,6 +2,7 @@
 //
 //   Shot(item)                         → 去背照＋網點影子（沒有去背照的，放原本的照片，像貼上去的相片）
 //   Shot(item, { shadow: false })      → 不要影子（小縮圖）
+//   Shot(item, { edge: true })         → 外面留一圈手剪的白邊，像剪下來貼上去的（賣家店面用）
 //   shotSrc(item)                      → 只要圖檔的網址（縮圖、飛進購物車的分身）
 //
 // 網點不是圖片，是當場算的：把商品的外形暈開、往右下移一點，再過一層 45 度的網屏，
@@ -9,6 +10,7 @@
 
 import { html } from "./dom.js";
 import { CUTS } from "../data/cuts.js";
+import { EDGES } from "../data/edges.js";
 
 /** 有去背照的商品：media/cut/<代號>.webp */
 export const hasCut = (item) => !!CUTS[item?.id];
@@ -52,6 +54,17 @@ export function halftone(img, w, h, { dx, dy, blur, k = 0.66, pitch = 3.6, color
   return c;
 }
 
+/** 手剪的白邊：跟照片放在同一個框、同一個比例（往外多出來的一圈會超出框一點） */
+const SVG = "http://www.w3.org/2000/svg";
+function edgeOf(item) {
+  const [w, h] = CUTS[item.id], k = 200 / Math.max(w, h), s = document.createElementNS(SVG, "svg"), p = document.createElementNS(SVG, "path");
+  s.setAttribute("viewBox", `0 0 ${(w * k).toFixed(1)} ${(h * k).toFixed(1)}`);
+  s.setAttribute("class", "shot-e"); s.setAttribute("aria-hidden", "true");
+  p.setAttribute("d", EDGES[item.id]);
+  s.append(p);
+  return s;
+}
+
 /* ---------- 排隊畫：看得到的先畫，一格畫面最多花 6 毫秒 ---------- */
 const queue = [];
 let going = false;
@@ -69,13 +82,14 @@ const seen = typeof IntersectionObserver === "function" ? new IntersectionObserv
 /**
  * 一個商品。外面那個框決定大小（預設塞滿框），商品照原比例放在裡面。
  * opts：shadow 要不要影子｜cls 加 class｜alt 旁白（預設空的，旁邊都有品名）｜ref 拿到 <img>（飛進購物車、換頁長大用）
- *       ink 影子的設定（halftone 的參數）｜eager 一進來就看得到的大圖
+ *       ink 影子的設定（halftone 的參數）｜eager 一進來就看得到的大圖｜edge 手剪的白邊（有白邊就不畫網點影子）
  */
-export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false } = {}) {
+export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false, edge = false } = {}) {
   const cut = hasCut(item);
   let img;
   const el = html`<span class="shot ${cut ? "" : "is-photo"} ${cls}"><img class="shot-i" src=${shotSrc(item)} alt=${alt} loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }}></span>`;
   ref?.(img);
+  if (cut && edge && EDGES[item.id]) { el.classList.add("is-edge"); el.prepend(edgeOf(item)); return el; }
   if (cut && shadow) {
     let done = 0;                                             // 畫的時候框多寬；框變大了（轉向、換版面）再畫一次
     const paint = () => {

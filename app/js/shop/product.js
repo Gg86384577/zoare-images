@@ -15,7 +15,7 @@ import { getItem, listItems, familyOf } from "../data/catalog.js";
 import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
-import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, FoldCorner } from "./parts.js";
+import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
 import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, featureOf } from "./home.js";
 
 /* ================================================================== 三種商品頁共用 */
@@ -43,14 +43,6 @@ export function Gallery(item, { tall = false } = {}) {
   return el;
 }
 
-/** 品名「系列 A · B · C」：大標只放 A；系列、款式、顏色都放到下一行小字，不重複寫 */
-export function titleParts(item) {
-  const [first, ...rest] = item.name.split(" · ");
-  let words = first.split(/\s+/);
-  if (words.length > 1 && words[0] === item.series) words = words.slice(1);
-  if (words.length > 1 && words[words.length - 1] === item.series) words = words.slice(0, -1);
-  return { t: words.join(" "), rest: rest.filter((x) => x && x !== item.series) };
-}
 /** 大標的字級：只在空格的地方斷行，最多三行，放得下多大就多大 */
 export function titleSize(name, width = 362) {
   const em = (w) => [...w].reduce((k, c) => k + (/[\u2e80-\uffef]/.test(c) ? 0.955 : 0.56), 0), words = name.split(/\s+/).map(em);

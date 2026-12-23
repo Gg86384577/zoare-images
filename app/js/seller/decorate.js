@@ -1,5 +1,5 @@
 // 裝潢我的商城：上面兩個小店面是真的店（左邊看門面、右邊看正在改的那一段），點什麼、打什麼，馬上跟著變。
-// 五頁：風格（一鍵換風格、整體的樣子）｜顏色｜門面（店名、招牌、封面）｜商品（排法、按鈕、主打）｜內容（寫什麼、哪幾段要出現、順序）。
+// 五頁：風格（一鍵換風格、整體的樣子）｜顏色｜門面（店名、招牌字、招牌、封面）｜商品（排法、按鈕、主打）｜內容（寫什麼、哪幾段要出現、順序）。
 // 改了就存在這台裝置，不用按儲存；整套換掉和恢復原狀都可以復原。能選什麼在 looks.js，店面怎麼畫在 face.js。
 
 import { html, mount } from "../core/dom.js";
@@ -14,11 +14,11 @@ import { LIMIT, applyPreset, dropPic, listingsView, picOf, resetLook, savePic, s
 import { Cover, Mark, MiniFace, hiddenWhy, paintLook, shopNow } from "./face.js";
 import { Loading, Seg, Thumb, lightOnly, ready, undoToast } from "./kit.js";
 import { PresetRow } from "./lookpick.js";
-import { LAYOUTS, LOOK_LIMIT, PATTERNS, PRESETS, SECTIONS, SHAPES, STYLES, WORDS, monoText, moveSection, sectionOf, showSection } from "./looks.js";
+import { LAYOUTS, LOOK_LIMIT, PATTERNS, PRESETS, SECTIONS, SHAPES, SIGNS, STYLES, WORDS, monoText, moveSection, sectionOf, showSection, signOfLook } from "./looks.js";
 import { pickPhoto } from "./photo.js";
 
 const TABS = [{ id: "style", name: "風格" }, { id: "color", name: "顏色" }, { id: "front", name: "門面" }, { id: "goods", name: "商品" }, { id: "text", name: "內容" }];
-const LOOK_AT = { style: "all", color: "all", front: "top", goods: "all", text: "notice" };      // 換到哪一頁，右邊的小店面先看哪一段
+const LOOK_AT = { style: "all", color: "all", front: "all", goods: "all", text: "notice" };      // 換到哪一頁，右邊的小店面先看哪一段（門面左邊那個一直看得到）
 const view = { tab: "style" };
 
 export default function DecorateScreen({ params }) {
@@ -42,9 +42,9 @@ export default function DecorateScreen({ params }) {
   }
   /** 打字、拉顏色的時候一秒會改很多次：同一格畫面只重畫一次 */
   const later = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; paintStage(); }); };
-  const see = (id) => { at = id; right?.show(id); };
+  const see = (id) => { if (id === "top") return; at = id; right?.show(id); };
   /** 改一個設定：存起來、重畫小店面、右邊捲到相關的那一段 */
-  const change = (patch, id) => { setLook(patch); if (id) at = id; paintStage(); };
+  const change = (patch, id) => { setLook(patch); if (id && id !== "top") at = id; paintStage(); };
   /** 整套換掉之後，這一頁的選項也要跟著換；復原也是 */
   const swap = (text, before) => { paintStage(); paintPanel(); undoToast(text, () => { setLook(before); paintStage(); paintPanel(); }, { icon: "check" }); };
 
@@ -93,20 +93,22 @@ export default function DecorateScreen({ params }) {
     return el;
   }
   function FrontPanel() {
-    let nameHint, nameField, logoHost, coverHost, shapes;
+    let nameHint, nameField, logoHost, coverHost, shapes, signs;
+    // 每一種招牌字都用他的店名寫一次；店名改了就重寫
+    const Signs = () => (signs = Tiles(SIGNS, look().sign, (x) => html`<span class=${`sl-lettering sign-${signOfLook({ ...look(), sign: x.id }).id}`} aria-hidden="true">${[...store().name].slice(0, 4).join("")}</span>`, (id) => change({ sign: id }, "top"), "店名用什麼字", "is-3"));
     // 六種外框都用他自己的字畫出來，看了再選；字改了就重畫
     const Shapes = () => (shapes = Tiles(SHAPES, look().logo.shape, (x) => Mark(shopNow({ look: { ...look(), logo: { ...look().logo, shape: x.id } } })), (id) => change((l) => ({ logo: { ...l.logo, shape: id } }), "top"), "招牌的形狀", "is-3"));
     const Letters = () => html`<div class="field"><label for="dc-mono">招牌上的字</label><input id="dc-mono" class="input" maxlength="4" autocomplete="off" enterkeyhint="done" placeholder=${monoText({ logo: { text: "" } }, store().name)} value=${look().logo.text}
-      @input=${(e) => { const text = e.target.value; setLook((l) => ({ logo: { ...l.logo, text } })); at = "top"; later(); shapes.replaceWith(Shapes()); }}><p class="field-hint">一到兩個字；不填就用店名第一個字。</p></div>`;
+      @input=${(e) => { const text = e.target.value; setLook((l) => ({ logo: { ...l.logo, text } })); later(); shapes.replaceWith(Shapes()); }}><p class="field-hint">一到兩個字；不填就用店名第一個字。</p></div>`;
     const paintLogo = () => mount(logoHost, [look().logo.mode === "photo" ? PhotoPick("logo", "招牌") : Letters(), Shapes()]);
     const paintCover = () => mount(coverHost, look().cover.mode === "photo" ? PhotoPick("cover", "封面")
       : Tiles(PATTERNS, look().cover.pattern, (x) => { const box = html`<span class="store-swatch">${Cover(shopNow({ look: { ...look(), cover: { mode: "pattern", pattern: x.id } } }))}</span>`; paintLook(box, look()); return box; }, (id) => change((l) => ({ cover: { ...l.cover, pattern: id } }), "top"), "封面的圖案", "is-4"));
     const el = html`
-      <section class="col g4">${Head("店名")}
+      <section class="col g4">${Head("店名", "選一種字，像換一塊招牌。")}
         <div class="field" ref=${(x) => { nameField = x; }}><input class="input" aria-label="店名" maxlength=${LIMIT.name} autocomplete="off" enterkeyhint="done" value=${store().name}
-          @input=${(e) => { const v = e.target.value.trim(); nameField.classList.toggle("is-error", !v); nameHint.textContent = v ? `最多 ${LIMIT.name} 個字` : "店名不能空白"; if (v) { updateStore({ name: v }); at = "top"; later(); } }}
+          @input=${(e) => { const v = e.target.value.trim(); nameField.classList.toggle("is-error", !v); nameHint.textContent = v ? `最多 ${LIMIT.name} 個字` : "店名不能空白"; if (v) { updateStore({ name: v }); later(); signs.replaceWith(Signs()); } }}
           @change=${(e) => { if (!e.target.value.trim()) { e.target.value = store().name; nameField.classList.remove("is-error"); nameHint.textContent = "店名不能空白，已經放回原本的名字"; shake(nameField); } }}>
-          <p class="field-hint" ref=${(x) => { nameHint = x; }}>最多 ${LIMIT.name} 個字</p></div></section>
+          <p class="field-hint" ref=${(x) => { nameHint = x; }}>最多 ${LIMIT.name} 個字</p></div>${Signs()}</section>
       <section class="col g4">${Head("招牌")}${Seg([{ id: "mono", name: "用字做一個" }, { id: "photo", name: "用自己的圖" }], look().logo.mode, (id) => { change((l) => ({ logo: { ...l.logo, mode: id } }), "top"); paintLogo(); }, "招牌要用什麼")}<div class="col g4" ref=${(x) => { logoHost = x; }}></div></section>
       <section class="col g4">${Head("封面")}${Seg([{ id: "pattern", name: "用圖案" }, { id: "photo", name: "用自己的照片" }], look().cover.mode, (id) => { change((l) => ({ cover: { ...l.cover, mode: id } }), "top"); paintCover(); }, "封面要用什麼")}<div class="col g4" ref=${(x) => { coverHost = x; }}></div></section>`;
     paintLogo(); paintCover();
@@ -119,7 +121,7 @@ export default function DecorateScreen({ params }) {
     let picksHost;
     const paintPicks = () => {
       const views = listingsView(), on = look().featured.map((id) => views.find((v) => v.item.id === id)).filter(Boolean);
-      mount(picksHost, html`${on.length ? html`<ul class="card list">${on.map((v) => html`<li class="list-row">${Thumb(v.item, "thumb-sm")}<span class="col grow"><span class="t-name clamp-1">${v.item.name}</span><span class="t-caption t-2 num">${v.paused ? "暫停中，客人看不到" : !v.listing.on ? "先不賣，客人看不到" : v.room.left === 0 ? "賣完了，會排到後面" : nt(v.price)}</span></span>
+      mount(picksHost, html`${on.length ? html`<ul class="list">${on.map((v) => html`<li class="list-row">${Thumb(v.item, "thumb-sm")}<span class="col grow"><span class="t-name clamp-1">${v.item.name}</span><span class="t-caption t-2 num">${v.paused ? "暫停中，客人看不到" : !v.listing.on ? "先不賣，客人看不到" : v.room.left === 0 ? "賣完了，會排到後面" : nt(v.price)}</span></span>
           <button class="icon-btn is-plain" type="button" aria-label=${`不放「${v.item.name}」`} @click=${() => { change((l) => ({ featured: l.featured.filter((x) => x !== v.item.id) }), "pick"); paintPicks(); }}>${icon("x")}</button></li>`)}</ul>` : null}
         <button class="btn btn-soft" type="button" @click=${openPicks}>${icon("plus")}${on.length ? "換主打商品" : "自己挑主打商品"}</button>`);
     };
@@ -131,7 +133,7 @@ export default function DecorateScreen({ params }) {
       const say = () => { note.textContent = `已經挑 ${chosen.size} 款，最多 ${LOOK_LIMIT.featured} 款`; };
       const s = openSheet({
         title: "挑主打商品",
-        body: html`<p class="t-caption t-2" aria-live="polite" ref=${(x) => { note = x; }}></p><ul class="card-flat list">${views.map((v) => html`<li><button class="list-row sl-pick" type="button" aria-pressed=${String(chosen.has(v.item.id))} @click=${(e) => {
+        body: html`<p class="t-caption t-2" aria-live="polite" ref=${(x) => { note = x; }}></p><ul class="list">${views.map((v) => html`<li><button class="list-row sl-pick" type="button" aria-pressed=${String(chosen.has(v.item.id))} @click=${(e) => {
           const b = e.currentTarget, id = v.item.id;
           if (!chosen.has(id) && chosen.size >= LOOK_LIMIT.featured) { shake(b); toast(`最多 ${LOOK_LIMIT.featured} 款，先拿掉一款`, { icon: "alert" }); return; }
           if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
@@ -156,8 +158,8 @@ export default function DecorateScreen({ params }) {
       let n;
       const say = (v) => { n.textContent = `${[...v].length}／${max}`; };
       const box = html`<div class="field"><label for=${`dc-${id}`}>${label}</label>${rows > 1
-        ? html`<textarea id=${`dc-${id}`} class="textarea" rows=${rows} maxlength=${max} placeholder=${placeholder} ref=${(x) => { x.value = value; }} @focus=${() => see(part)} @input=${(e) => { put(e.target.value); say(e.target.value); at = part; later(); paintRows(); }}></textarea>`
-        : html`<input id=${`dc-${id}`} class="input" maxlength=${max} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder=${placeholder} value=${value} @focus=${() => see(part)} @input=${(e) => { put(e.target.value); say(e.target.value); at = part; later(); paintRows(); }}>`}
+        ? html`<textarea id=${`dc-${id}`} class="textarea" rows=${rows} maxlength=${max} placeholder=${placeholder} ref=${(x) => { x.value = value; }} @focus=${() => see(part)} @input=${(e) => { put(e.target.value); say(e.target.value); see(part); later(); paintRows(); }}></textarea>`
+        : html`<input id=${`dc-${id}`} class="input" maxlength=${max} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder=${placeholder} value=${value} @focus=${() => see(part)} @input=${(e) => { put(e.target.value); say(e.target.value); see(part); later(); paintRows(); }}>`}
         <p class="field-hint num" ref=${(x) => { n = x; }}></p></div>`;
       say(value);
       return box;
@@ -180,7 +182,7 @@ export default function DecorateScreen({ params }) {
         ${Field("notice", "公告", look().notice, LOOK_LIMIT.notice, 2, "例：週日晚上結單。", (v) => setLook({ notice: v }), "notice")}
         ${Field("about", "關於我們", look().about, LOOK_LIMIT.about, 4, "例：我是小美，專門挑自己也想帶回家的。", (v) => setLook({ about: v }), "about")}
         ${Field("lineId", "LINE ID", store().lineId, LIMIT.lineId, 1, "例：@mei123", (v) => updateStore({ lineId: v.trim() }), "line")}</section>
-      <section class="col g4">${Head("哪幾段要出現、照什麼順序", "關掉的客人看不到。按箭頭換順序。")}<ul class="card sl-parts" ref=${(x) => { rowsHost = x; }}></ul></section>`;
+      <section class="col g4">${Head("哪幾段要出現、照什麼順序", "關掉的客人看不到。按箭頭換順序。")}<ul class="sl-parts" ref=${(x) => { rowsHost = x; }}></ul></section>`;
     paintRows();
     return el;
   }
@@ -196,7 +198,7 @@ export default function DecorateScreen({ params }) {
       ${Seg(TABS, view.tab, (id) => { view.tab = id; at = LOOK_AT[id]; right.show(at); paintPanel(); el.scrollEl.scrollTo({ top: 0 }); bump(stage.lastElementChild); }, "裝潢哪裡", "sl-deco-tabs")}
     </div>
     <div class="section sl-deco-panel" ref=${(x) => { panel = x; }}></div>`;
-  const el = Screen({ title: "裝潢我的商城", back: true, className: "sl sl-deco", body, cta: html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人的畫面</button>` });
+  const el = Screen({ title: "裝潢我的商城", back: true, mast: false, className: "sl sl-deco", body, cta: html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人的畫面</button>` });
   paintStage(); paintPanel();
   return el;
 }

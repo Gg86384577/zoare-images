@@ -1,26 +1,33 @@
 // ZOARÉ app — 我的商城：裝潢能選什麼（純資料和檢查，不碰畫面）
-// 小賣家選了什麼，存在 seller.js 的 look；畫面怎麼畫在 face.js，每種風格長怎樣在 css/seller-mall.css。
+// 小賣家選了什麼，存在 seller.js 的 look；畫面怎麼畫在 face.js，每種風格長怎樣在 css/store.css。
 // 這裡的名字、說明都是給小賣家看的白話。
 
 import { isColor } from "../data/palette.js";
 
 /**
- * 整體的樣子。每一種是一組「版型設定」，不是只換顏色：face.js 把每一欄變成一個 class（head-center、price-tag…），
- * 實際怎麼畫在 css/seller-mall.css。要多一種樣子，在這裡多一行、挑一組設定就好。
- *   mode  底色深淺（字的顏色照這個算，才看得清楚）
- *   head  門面：side 招牌在左、店名在右｜center 招牌置中壓在封面上｜title 大封面配大標題｜sign 遮雨棚掛木牌｜menu 像菜單的抬頭，只有字
- *   photo 商品照：square 正方｜round 圓形｜tall 直幅｜wide 橫幅｜thumb 小圖放旁邊
- *   price 標價：line 一行字｜pill 圓膠囊｜big 大數字放最前面｜tag 價格牌掛在照片上｜dots 品名用點點連到價錢
- *   type  字：thin 細黑體｜round 圓體｜serif 宋體｜heavy 粗黑體｜mono 數字等寬
- *   card  商品卡：open 不加框｜paper 圓角紙卡｜frame 粗框｜rule 細線隔開
- *   grid  排法：even 整齊｜stagger 一高一低｜group 照分類一段一段
+ * 整體的樣子：五種印刷品，不是只換顏色。
+ *   head  門面怎麼排（face.js 的 HEAD）
+ *   star  主打的第一款要不要當封面
+ *   cut   去背的商品怎麼放：edge 沿著邊剪下來、留一圈白邊｜dots 壓一層網點影子｜空的＝直接放
+ *   sign  招牌字用哪一套（他自己沒選的時候）
+ *   group 商品照分類一段一段排
  */
 export const STYLES = [
-  { id: "mini", name: "極簡", note: "留白多，商品自己說話", mode: "light", head: "side", photo: "square", price: "line", type: "thin", card: "open", grid: "even" },
-  { id: "cute", name: "可愛", note: "圓圓的照片和標籤", mode: "light", head: "center", photo: "round", price: "pill", type: "round", card: "paper", grid: "even" },
-  { id: "mag", name: "雜誌", note: "大標題、直幅照片", mode: "light", head: "title", photo: "tall", price: "big", type: "serif", card: "open", grid: "stagger" },
-  { id: "market", name: "市集", note: "遮雨棚、木牌、價格牌", mode: "light", head: "sign", photo: "wide", price: "tag", type: "heavy", card: "frame", grid: "even" },
-  { id: "menu", name: "菜單", note: "黑板菜單，一行一款", mode: "dark", head: "menu", photo: "thumb", price: "dots", type: "mono", card: "rule", grid: "group" },
+  { id: "cute", name: "小誌", note: "像自己印的小本子：滿版大字、剪下來的商品、+1 貼紙", head: "zine", star: true, cut: "edge", sign: "retro" },
+  { id: "mag", name: "雜誌封面", note: "店名當刊頭，主打商品當封面人物", head: "cover", star: true, cut: "dots", sign: "ming" },
+  { id: "market", name: "特賣傳單", note: "價格大大的，一格一格框起來", head: "flyer", cut: "", sign: "hei" },
+  { id: "mini", name: "選物店", note: "留白多，商品自己說話", head: "plain", cut: "", sign: "ming" },
+  { id: "menu", name: "黑板菜單", note: "粉筆字，品名和價錢用點點連起來", head: "board", cut: "edge", sign: "kai", group: true },
+];
+
+/** 招牌字：店名和標題用的字。w＝一個中文字佔幾個字寬（復古那套比較瘦） */
+export const SIGNS = [
+  { id: "auto", name: "照樣子配" },
+  { id: "retro", name: "復古", w: 0.73 },
+  { id: "round", name: "圓手寫", w: 1 },
+  { id: "ming", name: "明體", w: 1 },
+  { id: "kai", name: "楷書", w: 1 },
+  { id: "hei", name: "粗黑", w: 1 },
 ];
 
 /** 商品怎麼排 */
@@ -54,9 +61,9 @@ export const PATTERNS = [
 
 /** 商品按鈕上的字 */
 export const WORDS = [
-  { id: "plus", name: "喊 +1", note: "開團最常用" },
-  { id: "dm", name: "私訊下單", note: "習慣一個一個聊" },
-  { id: "want", name: "我要買", note: "像一般網路商店" },
+  { id: "plus", name: "喊 +1", short: "+1", note: "開團最常用" },
+  { id: "dm", name: "私訊下單", short: "私訊", note: "習慣一個一個聊" },
+  { id: "want", name: "我要買", short: "買", note: "像一般網路商店" },
 ];
 
 /** 店裡有哪幾段、照什麼順序。must＝一定會有，不能關掉 */
@@ -72,22 +79,22 @@ export const SECTIONS = [
 
 /** 一鍵換風格：整套配好的起點。只換樣子，不動他寫的字和主打商品 */
 export const PRESETS = [
-  { id: "select", name: "選物店", note: "乾淨、有質感", style: "mini", color: "ink", pattern: "plain", shape: "circle", layout: "two", word: "want" },
-  { id: "macaron", name: "馬卡龍", note: "粉嫩、甜甜的", style: "cute", color: "sakura", pattern: "dots", shape: "flower", layout: "two", word: "plus" },
-  { id: "story", name: "封面故事", note: "大器、像雜誌", style: "mag", color: "wine", pattern: "block", shape: "soft", layout: "one", word: "dm" },
-  { id: "fair", name: "週末市集", note: "熱鬧、有人情味", style: "market", color: "tomato", pattern: "check", shape: "burst", layout: "two", word: "plus" },
-  { id: "board", name: "巷口黑板", note: "像小店門口的菜單", style: "menu", color: "honey", pattern: "plain", shape: "circle", layout: "list", word: "plus" },
-  { id: "soda", name: "薄荷蘇打", note: "清爽、夏天感", style: "cute", color: "mint", pattern: "wave", shape: "arch", layout: "two", word: "want" },
-  { id: "library", name: "森林書店", note: "沉穩、慢慢逛", style: "mag", color: "forest", pattern: "stripe", shape: "arch", layout: "two", word: "dm" },
-  { id: "honey", name: "蜂蜜攤車", note: "溫暖、手作感", style: "market", color: "honey", pattern: "ring", shape: "ticket", layout: "list", word: "plus" },
+  { id: "macaron", name: "粉紅小誌", note: "滿版大字、剪貼感", style: "cute", color: "sakura", sign: "auto", pattern: "plain", shape: "flower", layout: "two", word: "plus" },
+  { id: "story", name: "封面人物", note: "商品上雜誌封面", style: "mag", color: "honey", sign: "auto", pattern: "plain", shape: "soft", layout: "two", word: "dm" },
+  { id: "fair", name: "今日特賣", note: "熱鬧、價格最大", style: "market", color: "tomato", sign: "auto", pattern: "block", shape: "burst", layout: "two", word: "plus" },
+  { id: "board", name: "巷口黑板", note: "小店門口的菜單", style: "menu", color: "forest", sign: "auto", pattern: "plain", shape: "circle", layout: "list", word: "plus" },
+  { id: "select", name: "安靜選物", note: "乾淨、有質感", style: "mini", color: "ink", sign: "auto", pattern: "plain", shape: "circle", layout: "two", word: "want" },
+  { id: "soda", name: "藍色手帳", note: "方格紙、圓手寫字", style: "cute", color: "sky", sign: "round", pattern: "check", shape: "arch", layout: "two", word: "want" },
+  { id: "library", name: "週末副刊", note: "沉穩、慢慢逛", style: "mag", color: "forest", sign: "auto", pattern: "stripe", shape: "arch", layout: "one", word: "dm" },
+  { id: "honey", name: "牛皮紙小攤", note: "溫暖、手作感", style: "market", color: "caramel", sign: "kai", pattern: "ring", shape: "ticket", layout: "list", word: "plus" },
 ];
 
 /** 字數、個數的上限 */
 export const LOOK_LIMIT = { notice: 60, about: 160, featured: 4, mono: 2 };
 
 export const DEFAULT_LOOK = {
-  style: "mini", color: "ink", layout: "two", word: "plus",
-  logo: { mode: "mono", shape: "circle", text: "" },            // mode：mono 用字做｜photo 自己的圖（圖另外存）
+  style: "cute", color: "sakura", sign: "auto", layout: "two", word: "plus",
+  logo: { mode: "mono", shape: "flower", text: "" },            // mode：mono 用字做｜photo 自己的圖（圖另外存）
   cover: { mode: "pattern", pattern: "plain" },                 // mode：pattern 圖案｜photo 自己的圖（圖另外存）
   sections: SECTIONS.map((s) => ({ id: s.id, on: s.id !== "about" })),
   notice: "", about: "",
@@ -96,6 +103,8 @@ export const DEFAULT_LOOK = {
 
 const byId = (list, id) => list.find((x) => x.id === id);
 export const styleOfLook = (id) => byId(STYLES, id) || STYLES[0];
+/** 招牌字：他自己選的；沒選（auto）就照這個樣子配好的 */
+export const signOfLook = (look) => byId(SIGNS, look.sign === "auto" || !byId(SIGNS, look.sign) ? styleOfLook(look.style).sign : look.sign);
 export const sectionOf = (id) => byId(SECTIONS, id);
 export const wordOf = (id) => byId(WORDS, id) || WORDS[0];
 
@@ -112,7 +121,7 @@ export function fixLook(x) {
   const sections = [...kept, ...D.sections.filter((s) => !seen.has(s.id))].map((s) => ({ id: s.id, on: !!sectionOf(s.id).must || s.on !== false }));
   const logo = o.logo && typeof o.logo === "object" ? o.logo : {}, cover = o.cover && typeof o.cover === "object" ? o.cover : {};
   return {
-    style: one(STYLES, o.style, D.style), color: isColor(o.color) ? o.color : D.color, layout: one(LAYOUTS, o.layout, D.layout), word: one(WORDS, o.word, D.word),
+    style: one(STYLES, o.style, D.style), color: isColor(o.color) ? o.color : D.color, sign: one(SIGNS, o.sign, D.sign), layout: one(LAYOUTS, o.layout, D.layout), word: one(WORDS, o.word, D.word),
     logo: { mode: logo.mode === "photo" ? "photo" : "mono", shape: one(SHAPES, logo.shape, D.logo.shape), text: text(logo.text, LOOK_LIMIT.mono).trim() },
     cover: { mode: cover.mode === "photo" ? "photo" : "pattern", pattern: one(PATTERNS, cover.pattern, D.cover.pattern) },
     sections, notice: text(o.notice, LOOK_LIMIT.notice), about: text(o.about, LOOK_LIMIT.about),
@@ -135,10 +144,10 @@ export const showSection = (sections, id, on) => sections.map((s) => (s.id === i
 export function withPreset(look, id) {
   const p = byId(PRESETS, id);
   if (!p) return look;
-  return { ...look, style: p.style, color: p.color, layout: p.layout, word: p.word, logo: { ...look.logo, shape: p.shape }, cover: { ...look.cover, pattern: p.pattern } };
+  return { ...look, style: p.style, color: p.color, sign: p.sign, layout: p.layout, word: p.word, logo: { ...look.logo, shape: p.shape }, cover: { ...look.cover, pattern: p.pattern } };
 }
 /** 現在的樣子剛好是哪一組（有自己調過就不是任何一組） */
-export const presetOf = (look) => PRESETS.find((p) => p.style === look.style && p.color === look.color && p.layout === look.layout && p.shape === look.logo.shape && p.pattern === look.cover.pattern)?.id || "";
+export const presetOf = (look) => PRESETS.find((p) => p.style === look.style && p.color === look.color && p.sign === look.sign && p.layout === look.layout && p.shape === look.logo.shape && p.pattern === look.cover.pattern)?.id || "";
 
 /** 招牌上的字：自己填的優先，沒填就用店名第一個字 */
 export const monoText = (look, name) => look.logo.text || cut(String(name || "").trim(), 1) || "店";

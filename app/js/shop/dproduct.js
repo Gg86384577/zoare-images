@@ -14,8 +14,8 @@ import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, badgeOf, dgCost, dgState, shipFee, leadText, stockNote } from "../data/rules.js";
 import { hasCut, pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
-import { MiniCard, QtyStepper, SectionHead, FoldCorner } from "./parts.js";
-import { Gallery, MissingScreen, ClockRow, SpecTable, titleParts, titleSize } from "./product.js";
+import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
+import { Gallery, MissingScreen, ClockRow, SpecTable, titleSize } from "./product.js";
 import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
 
 /** 這款能不能用這種買法。商品設定的那一種一定可以；另一種要看條件 */

@@ -32,6 +32,9 @@ SHOP = ("小美選物店鋪屋坊舍室館社家所本日韓東京大阪首爾�
         "紅橙黃綠藍紫白黑粉色好嚴商行號記老闆娘姐妹兄弟阿媽寶貝可愛快樂幸福開心夢想奇妙冒險旅散步週末市集巷口角落公園馬戲派對蘋果草莓檸檬蜜桃葡萄橘子奶油布丁餅乾巧克力的之與我你他們"
         "一二三四五六七八九十百千萬告主打分類全部怎麼買關於聯絡營業中休息結單款件喊下要現在已完售補問")
 
+# 不在 5401 個常用字裡，但店名、品名常常會用到的字
+RARE = "舖喵啾粿糬囍囡尛啥啵唄噠哞咘嘎嗶嚕糰芃芊芮苡菈蓁蕎萓蒔芯沄瑀瑄瑋璇玥玹珮琁婕婧媞嫚姵姸婗倢甯宥緋翊鑫淼焱犇槿梣栞楡峯峮擼旮旯町辻畑凪雫絆榭朶莯蒞薏苺鮭鱈鯖虱鰻麂獺犽貉蔴鈊鉅鋐霈霓靚餡餃饃麭麴魷蚵蚋蜊裎褓襁繃絎縐緻緹綉繐籐籃筊箸簑粧糝"
+
 
 def used_text():
     """app 裡出現過的每一個字"""
@@ -44,7 +47,7 @@ def used_text():
 
 
 def common_text():
-    """Big5 第一字面：5401 個常用字（照筆畫排）"""
+    """Big5 第一字面的 5401 個常用字（照筆畫排），加上 RARE"""
     out = []
     for hi in range(0xA4, 0xC7):
         for lo in list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF)):
@@ -54,7 +57,7 @@ def common_text():
                 out.append(bytes([hi, lo]).decode("big5"))
             except UnicodeDecodeError:
                 pass
-    return out
+    return out + [c for c in dict.fromkeys(RARE) if c not in out]
 
 
 def ranges(chars):

@@ -8,11 +8,9 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { applyVars } from "../data/palette.js";
-import { colorOf } from "../data/prefs.js";
-import { arriveText, badgeFor, groupNotice, notesOf, shareText, specOf } from "../data/copy.js";
+import { badgeFor, groupNotice, notesOf, shareText, specOf } from "../data/copy.js";
 import { seller, updateStore, addPlusOnes, removePlusOne, choicesOf, stockOf } from "../data/seller.js";
-import { Face, Photo, Price, lookClass, paintLook, shopNow } from "./face.js";
+import { Face, Photo, Price, lookClass, paintLook, shopNow, whenText } from "./face.js";
 import { wordOf } from "./looks.js";
 import { ready, Loading, Seg, copyText, lightOnly, undoToast } from "./kit.js";
 
@@ -128,7 +126,7 @@ export default function Storefront() {
           <h3 class="store-detail-name">${item.name}</h3>
           ${Price(v.price)}
           <ul class="store-facts">
-            <li>${icon("truck")}<span>${badge.text}・${arriveText(item)}</span></li>
+            <li>${icon("truck")}<span>${badge.text}・${whenText(item)}</span></li>
             ${notes.map((x) => html`<li>${icon("check")}<span>${x}</span></li>`)}
             ${spec ? html`<li>${icon("scale")}<span>規格：${spec}</span></li>` : null}
             ${out ? null : room.left === null ? null : html`<li>${icon("box")}<span>${room.left <= 5 ? `剩 ${room.left} 件` : "還有貨"}${room.promised ? `，已經有人${word.id === "plus" ? "喊" : "訂"}了 ${room.promised} 件` : ""}</span></li>`}
@@ -164,12 +162,9 @@ export default function Storefront() {
   const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip[0]}</b>　${strip[1]}</span>${strip[2] ? html`<button class="btn btn-soft" type="button" @click=${strip[3]}>${strip[2]}</button>` : null}</div>${face}`;
 
   const el = Screen({
-    title: "預覽", back: true, className: "sl sl-preview theme-dark", body,
+    title: "預覽：客人看到的樣子", back: true, pg: "ink", mast: false, className: "sl sl-preview pg-ink", body,
     cta: html`<button class="btn btn-ghost btn-lg" type="button" @click=${() => nav.push("decorate")}>${icon("edit")}改裝潢</button>
       <button class="btn btn-primary btn-lg" type="button" @click=${() => openShare(shop)}>${icon("share")}分享給客人</button>`,
   });
-  el.querySelector(".nav-title").replaceChildren(icon("eye"), "預覽：客人看到的樣子");
-  applyVars(el, colorOf("shop"), "dark");        // 框是深色的，按鈕的顏色也要用深底的那一套
-  face.classList.add("fx-rise");
   return el;
 }
