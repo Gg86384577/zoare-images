@@ -3,7 +3,7 @@
 // 示範版：任務不會真的去發文、叫貨，只是照時間一站一站往前走，讓你看得到流程。接上正式的機器人後換掉這個檔。
 
 import { createStore } from "../core/store.js";
-import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, recurJob, nextRun, matchModules, justPolite, taskState, treeOf, MIN, HOUR, DAY } from "./dispatch.js";
+import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, recurJob, nextRun, matchModules, justPolite, taskState, treeOf, isJot, MIN, HOUR, DAY } from "./dispatch.js";
 import { activeOf, beforeOf } from "./stages.js";
 
 const INITIAL = {
@@ -362,7 +362,7 @@ function advance(s, now) {
     for (let guard = 0; guard < 8; guard++) {
       let moved = false;                            // 這一輪有沒有哪一站做完（有的話再看一次，下一段可能可以馬上開始）
       for (const x of t.steps) if (x.state === "run" && !(x.end > now)) {
-        t = mapStep(t, x.id, (y) => ({ ...y, state: "done", out: y.out || doneText(getModule(x.module), y.end || now, st.settings.window) }));
+        t = mapStep(t, x.id, (y) => ({ ...y, state: "done", out: y.out || doneText(getModule(x.module), y.end || now, st.settings.window, y) }));
         busy.delete(x.module); touched = moved = true;
       }
       // 輪到的那一段：段裡的每一站彼此不用等，能開始的都開始（寫文案和做圖同時做）
@@ -386,7 +386,7 @@ function advance(s, now) {
     }
     if (touched) {
       const state = taskState(t);
-      if (state === "done" && t.state !== "done") { t = { ...t, state: "done", doneAt: now }; notes.push(["done", `完成：${t.title}`, t.id]); }
+      if (state === "done" && t.state !== "done") { t = { ...t, state: "done", doneAt: now }; notes.push(["done", `${t.steps.every(isJot) ? "記下來了" : "完成"}：${t.title}`, t.id]); }
       else if (state !== "done") t = { ...t, state: state === "queued" ? "queued" : state };
       next.set(t.id, t);
     }

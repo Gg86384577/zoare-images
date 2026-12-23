@@ -244,6 +244,10 @@ function draftOf(task, step) {
   }
   if (/原檔/.test(text)) return { label: "要傳出去的檔案", ico: "folder", lines: [], facts: [["內容", "廠商給的原始檔"], ["傳給誰", "照你交代的對象"]] };
   if (/刪/.test(text)) return { label: "要刪的檔案", ico: "trash", lines: [], facts: [["內容", "重複或過期的舊檔"], ["刪之前", "清單會先存一份給你"]] };
+  if (/準備(?:付款|退款)$/.test(step.text)) {
+    const back = step.text.endsWith("退款");
+    return { label: back ? "要退的錢" : "要付的錢", ico: "coin", lines: [], facts: [["你交代的", task.title], [back ? "退給誰、退多少" : "付給誰、付多少", "列在這件事的細節裡，看清楚再同意"]] };
+  }
   if (step.module === "pool" || /下單|叫貨/.test(text)) {
     const pool = [...listPools()].sort((a, b) => (b.pct || 0) - (a.pct || 0))[0];
     return { label: "要下的單", ico: "box", lines: [], facts: [["哪一組", `${pool?.label || "湊單組 A7"}・已湊滿`], ["訂單金額", pool?.target || "約 NT$30,000"], ["到貨", "廠商出貨後約 2–3 週"]] };

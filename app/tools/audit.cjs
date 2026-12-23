@@ -227,7 +227,7 @@ async function main() {
 
   const group = opt.all && opt.all !== true ? opt.all : null;
   const app = group ? APP_OF[group] : opt.app || "shop";
-  const mode = group || (app === "console" ? "console" : /^(mall|library|formulas|formula|listing|storefront|plusone|mallset)$/.test(opt.route || opt.tab || "") ? "seller" : "shop");
+  const mode = group || (app === "console" ? "console" : /^(mall|library|formulas|formula|listing|storefront|plusone|mallset|ownitem|decorate)$/.test(opt.route || opt.tab || "") ? "seller" : "shop");
   const list = group ? ROUTES[group] : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
   if (!list) { console.error("沒有這一組：" + group); process.exit(2); }
 

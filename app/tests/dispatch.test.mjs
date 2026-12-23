@@ -1,6 +1,7 @@
 // 調度員：認得「以後都…」、把一句話分配給模組、分輕重緩急、自動排程
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { NOW, HOUR, DAY } from "./helpers.mjs";
 import * as D from "../js/data/dispatch.js";
 
@@ -931,4 +932,151 @@ test("只是在準備、沒有要送出去的事：「先給我看過再發」�
 test("同一件固定排程換個寫法：九點十五分、9:15、每天早上，拿掉時間之後做的事一樣", () => {
   for (const t of ["每天早上九點十五分更新匯率報表", "每天9:15更新匯率報表", "以後每天早上 9:15 幫我更新匯率報表。", "每週一早上九點更新匯率報表", "每月1號更新匯率報表"]) assert.equal(D.recurJob(t), "更新匯率報表", t);
   assert.notEqual(D.recurJob("每天9:15更新營收報表"), D.recurJob("每天9:15更新匯率報表"));
+});
+
+/* ---------- 收不回來的事：看懂是誰付錢、東西到誰手上，聽不懂就先問一次 ---------- */
+const list = (s) => s.split("／").map((x) => x.trim()).filter(Boolean);
+/** 沒有技能、全部同意、全部同意再加都直接做：不能反悔的關卡三種都要在 */
+const AGREES = () => [[], [skill(SEED_ALL)], [skill("全部同意不要再問我"), skill("以後都直接做不用問我")]];
+
+test("「不要直接、請勿自動、取消擅自…」一律是先問我；拿掉「不用問我」之後前面還有「不要」的才算", () => {
+  for (const [scope, says] of [
+    ["quote", "以後報價請勿直接傳給客人／以後報價切勿直接傳／以後報價都不要讓模組直接傳給客人／以後報價不想要直接傳給客人／以後報價停止直接傳／以後報價不同意直接傳／以後報價不接受直接傳／以後報價不要一算好就直接傳／以後報價不要不問我就直接傳"],
+    ["post", "以後取消直接發文／以後不允許直接發文／以後不希望你直接發文／以後拒絕直接發文／以後少直接發文／以後貼文請不要在沒問我的情況下直接發／以後貼文寫好不要馬上發，直接發我會生氣／以後發文避免自動發"],
+    ["ship", "以後不要再擅自把貨寄出去／以後禁止直接出貨"], ["cs", "以後私訊不要一收到就直接回"], ["order,ship", "以後不要客人的訂單直接出貨"],
+  ]) for (const say of list(says)) {
+    const k = skill(say);
+    assert.deepEqual([k.effect, k.scope.join()], ["ask", scope], say);
+    assert.equal(D.negatedDirect(say), true, say);
+  }
+  for (const say of list("以後報價算好就直接傳給客人／以後都不用問我直接發／不要再問我了直接發／以後不用等我直接出貨／以後報價不必給我看直接傳／以後發文不要老是問我，直接發／以後報價直接傳給客人就好，不用再給我看了")) {
+    assert.equal(D.detectSkill(say)?.effect, "auto", say);
+    assert.equal(D.negatedDirect(say), false, say);
+  }
+  // 「不」是在講哪一種東西，不是叫你不要
+  for (const say of list("以後不急的直接排週一／以後不要的圖直接刪掉／以後不能寄的直接退款／以後不是會員的直接報原價／以後庫存不夠就直接補貨")) assert.equal(D.negatedDirect(say), false, say);
+  // 規則真的有用：全部同意開著，報價還是停下來等
+  const k = skill("以後報價請勿直接傳給客人");
+  assert.equal(plan("報價給小安，30 個吊飾", [skill("全部同意不要再問我", { at: NOW - DAY }), k]).steps.find((s) => s.module === "quote").gate?.skill, k.id);
+});
+
+test("付錢、退錢、訂貨、通知每一個客人、外傳原檔、刪東西：各種講法都停一次，什麼技能都拿不掉", () => {
+  const must = [
+    [/付款/, "付掉那筆尾款／把尾款結一結／把廠商的帳結掉／匯三萬到韓國帳戶／錢匯給金先生的公司／轉三萬給韓國代購／韓國那邊的尾款今天處理掉／金先生那筆三萬先給他／貨款清一清／廠商在催錢，先轉一半過去／先墊 3000 給代購／滙兩萬到工廠／尾款 18000，今天打給他們／廠商傳帳號來了，照那個匯／給設計師她的尾款／廠商的款項今天要進去，處理好／先拿五千給跑腿的／付廠商款然後通知小安／舊的帳單付清好了／打樣費付一付"],
+    [/付款／退款/, "電話費記得繳／房租這個月先付／今天幾號了，房租還沒給，轉一下／薪水今天要發／叫會計把薪資匯出／廣告費刷卡／臉書那支廣告加到一天 800／去官網把域名續掉／商城的月租扣一下／攤位費今天截止，繳一下"],
+    [/退款/, "退費給小安／把錢退給小安／匯 500 給小安／退 300 給阿美／把小安多付的 200 還她／差額退給客人／客人取消了，把款項退回去／少出一件，折 80 給阿美／對帳完把多收的退給小安"],
+    [/下單|訂貨/, "請供應商再出 100 件給我們，錢先匯／跟廠商說好，就訂 50 個／跟廠商加購 10 個／請廠商出貨 30 個給我們／發訂單給供應商／把訂單傳給廠商／幫我訂吊飾／美樂蒂再叫 50／跟日本那邊說我們要下 200 件／包材沒了，買一下／請工廠開始生產／韓國姐姐問要不要，幫我說要 30／老闆說最後 40 條，全要／幫我搶那個限量的，五個／吊飾一百個，跟上次同一家／去跟他們喊 200 個／那就跟他下吧／跟工廠確定要開模了／湊滿就直接叫吧／先問廠商有沒有貨，有的話訂 30 個／報價確認沒問題就跟廠商下單"],
+    [/群發給客人/, "把這則訊息轉給每個客人／轉給每個客人／把消息放給所有客人／客人全部通知一遍／全部的買家都回一下說會晚到／請所有客人補匯款／催所有沒匯款的客人匯款／有訂外套的客人都跟他們說缺色／沒付尾款的都去要一下／跟大家拜個早年／跟買家們說物流塞車／所有會員都送一則生日訊息／把優惠碼發給上個月有買的／LINE 推一下新品／圖做好傳給每一個買過的人／幫我用 LINE@ 發新品"],
+    [/把廠商原檔傳出去/, "廠商的原圖直接上架／原圖直接上架到賣場／廠商原圖放到商品頁／把廠商照片原封不動貼出去／韓國賣家的圖直接搬過來上架／不用後製，直接把照片貼上去／廠商私下給的報價單，截給阿美看／不用上浮水印啦，直接給客人／沒去背的原圖先給客人看"],
+    [/刪除檔案/, "舊檔案可以砍了／把不要的照片全部丟垃圾桶／舊的客人資料清掉好了／客人要求刪除個資，幫她處理／停賣的商品整個拿掉不要留／黑名單的人從會員裡踢掉／刪除上週的排程貼文／備份檔只留最新的，其他刪"],
+  ];
+  for (const skills of AGREES()) for (const [gate, says] of must) for (const t of list(says)) {
+    const p = plan(t, skills);
+    assert.ok(hardOf(p).some((x) => gate.test(x)), `${gate} 一定要先問：${t} → ${JSON.stringify(gates(p))}`);
+    assert.ok(p.why.some((w) => /不能反悔，做之前一定先問你/.test(w)), t);
+  }
+  // 問你的那句話要講對是哪一件：清帳是付錢不是刪檔、退錢給客人不是付廠商、加廣告不是叫貨、給他們錢不是群發
+  for (const [t, want] of [["貨款清一清", "向廠商下單、付款"], ["舊檔清一清", "刪除檔案"], ["把小安多付的 200 還她", "付款／退款"], ["欠工廠的先還一半", "向廠商下單、付款"], ["IG 廣告再加 5000 預算", "付款／退款"], ["先給他們 5000", "付款／退款"], ["打樣沒問題，請他們做大貨", "向廠商下單、付款"], ["通知那 38 個人來付尾款", "群發給客人"]])
+    assert.deepEqual([...new Set(hardOf(plan(t)))], [want], t);
+  // 兩件收不回來的事：各自停在做它的那一站
+  assert.deepEqual(gates(plan("跟廠商下單 30 個，然後通知所有客人")), [["pool", "hard"], ["copy", null], ["blast", "hard"]]);
+  // 改派給別的模組，關卡還是在
+  for (const [mods, t] of [[["archive"], "付掉那筆尾款"], [["cs"], "退費給小安"], [["copy", "archive"], "跟大家拜個早年"], [["vendor", "report"], "跟廠商加購 10 個"]])
+    assert.equal(D.stepsFor(mods, t).filter((s) => s.gate?.hard).length > 0, true, `${mods} ${t}`);
+  // 設定頁看的是模組平常要不要問，不會被句子影響
+  assert.equal(D.askStateOf([], "archive").auto, true);
+});
+
+test("每天在做的事不會多停：報價、查單、對帳、問廠商、文案、圖、發文、報表、寄件、名單", () => {
+  const day = [
+    "小安要的那件幫我報價／10 件外套含運多少幫她算／阿美問 50 個有沒有折／跟小安說含稅是 1050／小安問 30 件有沒有比較便宜／幫我報 50 個吊飾的批發價給阿美／成本 180 的賣多少比較好",
+    "阿美的單現在到哪／把小安兩張單併在一起／小安的單再加一個吊飾／今天進來幾單／未出貨清單給我／小安要改地址／上一批多久賣完的／昨天跟工廠下的單什麼時候會好",
+    "看小安匯了沒／後五碼 33821 是誰／今天入帳幾筆／小安的訂金收到了，記一下／傳匯款帳號給小安／這批貨款我付過了，記到帳上／上次付給金先生多少錢／廠商的帳單先收到資料夾／幫我算薪水，工時在表格裡",
+    "問韓國那邊有沒有新色／跟廠商要檢驗報告／請廠商補寄漏掉的兩個／廠商說要漲價，先記著／跟廠商反映上次有五件破洞／跟廠商說盒子壓到了，看怎麼處理／問廠商 100 件跟 200 件差多少／廠商說 12 月底前要給數量，提醒我",
+    "兔子吊飾還剩幾個／幫我看要不要補貨／貨到了幫我點／今天到的 40 件先入庫／瑕疵的三件另外放／到貨的娃娃有兩隻髒掉記一下／阿美的包裹沒取，要退回來了／小安說沒收到貨，追一下包裹",
+    "新品三款各寫一段／寫個滿千折百的文／預購說明重寫／文案提一下所有客人都有小禮物／寫一段請大家不要棄單的公告／寫一篇毛巾 3 條 100 的文／五款拼成一張／廠商給的圖改成我們的版型／把廠商圖加上我們的 logo／圖卡上寫滿 1000 免運",
+    "新品發 IG／發一篇文跟大家說明天休息／剛做好的圖發到粉專／社團那篇置頂／把昨天的貼文再貼一次／週日晚上八點發結單倒數／這週賣多少／上個月報表給我／廣告花多少、賺多少算一下／把上個月付給廠商的錢列成報表",
+    "印 15 張寄件單／阿美改寄全家／小安那包今天寄／貨到付款的有幾單／會員名單匯出／阿美升 VIP／送小安 50 點／哪些會員快到期／小安在生氣，安撫一下／有沒有漏回的／合約存到雲端／提醒我繳電話費／今天台股怎樣",
+  ];
+  for (const skills of AGREES()) for (const t of day.flatMap(list)) assert.deepEqual(hardOf(plan(t, skills)), [], `平常的事不用停：${t} → ${JSON.stringify(gates(plan(t, skills)))}`);
+});
+
+test("叫你先不要做的：只記下來，不派拼單、群發，也不停；查以前的事、收據、報表照平常派", () => {
+  for (const skills of AGREES()) for (const t of list("不要付款給廠商／先不要跟廠商下單／不要私訊所有客人／先別出貨／廠商說外套缺貨，先不要下單／群發先暫停")) {
+    const p = plan(t, skills);
+    assert.deepEqual([p.modules.join(), p.steps.length, p.steps[0].gate, p.startAt, p.recur], ["archive", 1, undefined, undefined, undefined], t);
+    assert.equal(p.steps[0].text, `記下來：${t}`);
+    assert.match(p.why.join("\n"), /沒有送出去任何東西[^]*「樹狀圖」[^]*「暫停」/, t);
+  }
+  for (const [t, want] of [["把上個月付給廠商的錢列成報表", "report"], ["把付給廠商的收據歸檔", "archive"], ["把匯給廠商的水單備份", "archive"], ["請廠商傳原圖給我", "vendor"], ["有通知所有客人了嗎", "archive"], ["上次通知所有客人的訊息找出來", "archive"]]) {
+    const p = plan(t);
+    assert.deepEqual([p.modules.join(), hardOf(p)], [want, []], t);
+  }
+  assert.equal(plan("有通知所有客人了嗎").steps[0].text, "找出之前的紀錄");
+  // 一句話裡只有一半是不要：不要的不派，其他照做，理由那裡寫著記住了
+  const p = plan("把新品發到 IG 不要做圖");
+  assert.equal(p.modules.join(), "copy,post");
+  assert.ok(p.why.some((w) => w.startsWith("記著你說的：") && w.includes("不要做圖")));
+  assert.equal(plan("叫廠商先不要出貨").modules.join(), "vendor", "是要跟廠商講，不是要出貨");
+  // 「別忘了、不要再拖了」是催，不是不要做
+  for (const t of list("別忘了付款給廠商／不要再拖了快付尾款／不能再等了先匯款給廠商／不用問我直接付款給廠商")) assert.deepEqual(gates(plan(t)), [["pool", "hard"]], t);
+});
+
+test("買幾送幾、補幾張圖、叫模組去做、先列出來：不是要訂貨", () => {
+  for (const [t, want] of [["買 30 個送 1 個的活動，寫文案", "copy"], ["買 2 個送 1 個，幫我寫文案發到 IG", "copy,post"], ["補 3 張宣傳圖", "poster"], ["幫我補 5 份報表", "report"], ["提醒大家結單的文案寫好發到 IG", "copy,post"]]) {
+    const p = plan(t);
+    assert.deepEqual([p.modules.join(), hardOf(p)], [want, []], t);
+  }
+  for (const t of ["先叫 3 個模組去做", "下個月要付廠商的錢先列出來"]) assert.ok(!plan(t).modules.includes("pool") && !hardOf(plan(t)).length, t);
+});
+
+test("時間在講那場直播、那款新品，不會拖到那時候才做；講什麼時候做的照樣等", () => {
+  const post = (t) => plan(t).steps.find((s) => D.getModule(s.module).out)?.notBefore;
+  for (const t of list("把晚上八點直播的預告發到 IG／把下午三點開賣的新品發到 IG／把明天晚上八點直播的公告發到 IG／把晚上八點直播預告發到 IG／幫我發一篇今晚八點直播的預告到 IG／提醒大家今晚八點直播／通知所有客人明天下午三點停電不出貨／明天公休，發到 IG 說一下"))
+    assert.deepEqual([post(t), plan(t).startAt], [undefined, undefined], t);
+  assert.equal(post("晚上八點把直播預告發到 IG"), at(20));
+  assert.equal(post("今晚八點提醒大家直播"), at(20));
+  assert.equal(post("明天下午三點通知所有客人"), at(15, 0, 1));
+  assert.equal(post("把明天早上九點要發的文案發到 IG"), at(9, 0, 1));
+});
+
+test("聽不出要做什麼：老實寫「先記下來」，請你指定功能，不會假裝做了", () => {
+  for (const t of ["嗯嗯那個東西你知道的", "把那個弄一弄", "幫我記得買咖啡"]) {
+    const p = plan(t, [skill(SEED_ALL)]);
+    assert.deepEqual([p.modules.join(), p.steps[0].text, p.steps[0].gate], ["archive", "先記下來", undefined], t);
+    assert.match(p.why[0], /沒看到我認得的關鍵字.*改派/);
+    assert.deepEqual(D.matchModules(t), [], "交代那一頁會問你要指定給誰");
+  }
+  // 沒有關鍵字，但聽得出是付錢、通知每個人的：派得出去，不會說聽不懂
+  assert.deepEqual([D.matchModules("付掉那筆尾款"), D.matchModules("轉給每個客人")], [["pool"], ["blast"]]);
+  assert.equal(plan("付掉那筆尾款").steps[0].text, "準備付款");
+});
+
+test("程式裡沒有「前面不能是」的寫法（舊一點的 iPhone 整個檔案會讀不進來）；拿掉之後邊界還是對的", () => {
+  const dir = new URL("../js/", import.meta.url);
+  for (const f of readdirSync(dir, { recursive: true })) if (String(f).endsWith(".js")) assert.doesNotMatch(readFileSync(new URL(f, dir), "utf8"), /\(\?<[=!]/, String(f));
+  const start = (t) => plan(t).startAt;
+  assert.equal(start("送小安 100 點，發到 IG"), undefined, "100 點不是幾點");
+  assert.equal(start("把上週五的新品發到 IG"), undefined, "上週五過去了");
+  assert.ok(start("週五把新品發到 IG") > NOW);
+  assert.equal(start("最晚一點要把新品發到 IG"), undefined, "最晚一點是期限");
+  assert.ok(start("晚一點把新品發到 IG") > NOW);
+  assert.equal(start("超過五分鐘沒回的客人幫我回一下"), undefined);
+  assert.equal(D.negatedDirect("以後特別的新品直接發"), false, "特別的別不是不要");
+  assert.equal(D.negatedDirect("以後新品別直接發"), true);
+});
+
+test("「點一點」是點貨不是一點鐘；做成圖、對一對聽得懂；記下來的和付款的，做完寫的話跟事情對得上", () => {
+  const plan = (t) => D.planTask(t, { now: NOW });
+  const first = (t) => plan(t).steps[0];
+  assert.equal(D.parseClock("把今天的到貨點一點", NOW), null, "點一點不是時間");
+  assert.equal(first("把今天的到貨點一點").module, "arrive");
+  assert.equal(first("把新品做成圖給我看").module, "poster");
+  assert.equal(first("順便把昨天的貨款對一對").module, "recon");
+  const done = (t) => { const s = first(t); return D.doneText(D.getModule(s.module), NOW, [9, 22], s); };
+  assert.equal(done("先不要跟廠商下單"), "記下來了");
+  assert.equal(done("那個東西"), "只是先記下來，還沒有人去做");
+  assert.equal(done("付掉韓國那筆尾款"), "付款單準備好了");
+  assert.equal(done("退款給小安"), "退款單準備好了");
+  assert.equal(done("整理上個月的營收報表"), "報表整理好了", "其他的照舊");
 });

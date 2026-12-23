@@ -192,15 +192,15 @@ sourceOf(item)   formulaText(formula)   MODES   ROUNDS   DEFAULT_FORMULAS / DEFA
 // copy.js
 postCopy({ item, price, deadlineText? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
 arriveText(item) → 給小賣家的客人看的交期（批發商品從「叫貨後」算，不從結單算；只有批發的角色商品會寫「正版」）
-// seller.js：seller.get() → { store: { name, lineId, intro, open }, formulas, sources, platforms, pickups, listings, plusOnes, deadlineText }
+// seller.js：seller.get() → { store: { name, lineId, intro, open }, formulas, sources, platforms, pickups, listings, plusOnes, deadlineText, own, sold, look }（照片另外存在 store `pics`）
 setupStore({ name, lineId, intro, presetId?, platformIds? })   updateStore(patch)   setDeadline(text)   setPickup(id, patch)   resetSeller()   seedSeller()（示範商城）
-costOf(item)（小賣家的進貨價）   canList(item) → { ok, why? }   formulaFor(item)   preview(item, { formulaId?, platformId? })   getFormula(id)   getPlatform(id)   platformsOn()
+costOf(item)（小賣家的進貨價）   canList(item) → { ok, code, why?, qty?, orderId? }（批發商品要先叫過貨、而且確認付款才能上架；code：ok｜own｜unpaid｜order｜quote｜self｜soon｜closed｜soldout｜missing）   formulaFor(item)   preview(item, { formulaId?, platformId? })   getFormula(id)   getPlatform(id)   platformsOn()
 saveFormula(f)（不合法會 throw）   removeFormula(id)   setSourceFormula(sourceId, formulaId)   setPlatform(id, patch)
-listOne(itemId, { formulaId? })   listMany(itemIds) → 成功幾個   unlist(id)   restoreListing(listing)   toggleListing(id)   setPrice(id, price | null)
+listOne(itemId, { formulaId? })   listMany(itemIds) → 成功幾個   unlist(id)   restoreListing(listing, at?)   toggleListing(id) → { ok, code, on }   setPrice(id, price | null)
 setListingFormula(id, formulaId)   setListingPlatforms(id, ids)   getListing(id)   listingOf(itemId)   isListed(itemId)
 priceOfListing(listing, platformId?)   listingsView({ onlyOn? }) → [{ listing, item, price, cost, fee, profit, margin, steps, plus }]
 parsePlusOnes(text) → [{ who, key, qty, cancel?, listingId?, itemName?, unknown?, why? }]   addPlusOnes(rows)   removePlusOne(id)   clearPlusOnes()   samplePlusOnes()
-rollup() → { byItem: [{ listing, item, qty, unit, short, box, price, profit }], byBuyer: [{ who, lines, qty, total }], pieces, total, profit, toOrder }
+rollup() → { byItem: [{ listing, item, qty, room, more, box, lack, price, profit, noCost, picks }], byBuyer: [{ who, lines, qty, total }], pieces, total, profit, toOrder }
 rollupToCart() → { added, skipped }   stats() → { listed, on, pieces, sales, profit, buyers }
 ```
 
@@ -261,13 +261,15 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 | `member` | shop/member.js | 會員方案比較與加入 |
 | `help` | shop/help.js | 怎麼買（湊單、徽章、運費、付款、瑕疵）白話圖解 |
 | `mall` | seller/mall.js | 我的商城：還沒開店 → 三步驟開店；開店後 → 店卡、數字、上架中的商品、要向 ZOARÉ 下的單 |
-| `library` | seller/library.js | 商品庫：每張卡有進貨價／套公式後的售價／利潤，一顆「上架」點一下就好；可以整個系列一次上 |
+| `library` `{zone?}` | seller/library.js | 商品庫，分兩區：ZOARÉ 批發商品（叫過貨才能上架）、我自己的商品（`zone:"own"`）。每張卡有進貨價／套公式後的售價／利潤，一顆「上架」點一下就好；可以整個系列一次上 |
 | `formulas` | seller/formulas.js | 我的公式＋「貨源 × 平台」對照表 |
 | `formula` `{id}` | seller/formula.js | 編輯公式：即時試算、白話算式 |
 | `listing` `{id}` | seller/listing.js | 上架的商品：各平台售價、各平台文案（一鍵複製）、開關、改價 |
 | `storefront` | seller/storefront.js | 預覽：客人看到的我的商城 |
 | `plusone` | seller/plusone.js | 整理喊單：貼上留言 → 自動整單 → 差幾個湊一盒 → 加進購物車 |
 | `mallset` | seller/mallset.js | 商城設定：店名、LINE ID、平台、取貨方式 |
+| `ownitem` `{id?}` | seller/ownitem.js | 加／改我自己的商品：照片、價格、庫存、出貨方式 |
+| `decorate` `{tab?}` | seller/decorate.js | 裝潢我的商城：`style` 風格｜`color` 顏色｜`front` 門面｜`goods` 商品怎麼排｜`text` 文字 |
 
 調度台（`js/console/*.js`）：
 

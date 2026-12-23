@@ -825,3 +825,54 @@ test("固定排程換個寫法再說一次（九點十五分、9:15）：還是�
   for (const t of ["每天早上9:15更新營收報表", "每天早上9:30更新匯率報表"]) assert.ok(!K.confirmPlan(K.give(t).task.id).again, t);
   assert.equal(K.desk.get().recurring.length, n + 2);
 });
+
+test("叫它先不要做：記下來就好，不會叫貨、不會群發，也不會來問你", () => {
+  for (const text of ["先不要跟廠商下單", "不要私訊所有客人"]) {
+    demo();
+    const waits = K.desk.get().feed.filter((x) => x.kind === "need").length, id = go(text);
+    K.tick(HOUR);
+    const t = K.getTask(id);
+    assert.deepEqual([states(id), t.steps[0].text], [["archive:done"], `記下來：${text}`]);
+    assert.equal(K.desk.get().feed.filter((x) => x.kind === "need" && x.text.includes(text)).length, 0, `沒有多問（原本就在等的有 ${waits} 件）`);
+  }
+});
+
+test("付錢、退錢沒有講到廠商也會停；你同意了才做；換成別的功能做，一樣要先問", () => {
+  for (const [text, gate] of [["付掉那筆尾款", "向廠商下單、付款"], ["退費給小安", "付款／退款"], ["跟廠商說可以", "付款或訂貨"]]) {
+    demo();
+    const id = go(text);
+    K.tick(HOUR);
+    assert.deepEqual([K.getTask(id).steps[0].state, K.getTask(id).steps[0].gate.text], ["wait", gate], text);
+    assert.equal(asked(gate) > 0, true, `${text} 有來問你`);
+    K.approve(id, "s1");
+    K.tick(HOUR);
+    assert.equal(K.getTask(id).state, "done", text);
+    demo();
+    const b = go(text);
+    K.reassign(b, "s1", "report");
+    K.tick(HOUR);
+    assert.deepEqual([states(b), K.getTask(b).steps[0].gate.hard], [["report:wait"], true], `${text}：改派之後還是要問`);
+  }
+});
+
+test("聽不懂先記下來的，你指定給拼單、群發：照那個功能的規矩，做之前一定問", () => {
+  for (const mod of ["pool", "blast"]) {
+    demo();
+    const r = K.give("把那個弄一弄");
+    assert.equal(r.task.steps[0].text, "先記下來");
+    K.reassign(r.task.id, "s1", mod);
+    K.confirmPlan(r.task.id);
+    K.tick(8 * HOUR);
+    assert.deepEqual([states(r.task.id), K.getTask(r.task.id).steps[0].gate.hard], [[`${mod}:wait`], true], mod);
+  }
+});
+
+test("「以後取消直接發文」存成先問我：全部同意開著，下一篇也會停", () => {
+  demo();
+  const { skill } = K.give("以後取消直接發文");
+  assert.equal(skill.effect, "ask");
+  const id = go("把晚上八點直播的預告發到 IG");
+  assert.equal(K.getTask(id).steps.some((s) => s.notBefore), false, "八點是直播的時間，現在就可以準備好等你看");
+  K.tick(HOUR);
+  assert.deepEqual(states(id), ["copy:done", "post:wait"]);
+});
