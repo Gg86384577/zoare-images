@@ -3,6 +3,7 @@
 //   Shot(item)                         → 去背照＋網點影子（沒有去背照的，放原本的照片，像貼上去的相片）
 //   Shot(item, { shadow: false })      → 不要影子（小縮圖）
 //   Shot(item, { edge: true })         → 外面留一圈手剪的白邊，像剪下來貼上去的（賣家店面用）
+//   Pic(item, "thumb-sm")              → 清單裡的一小格：色塊上壓著去背的商品（照片就填滿）
 //   shotSrc(item)                      → 只要圖檔的網址（縮圖、飛進購物車的分身）
 //
 // 網點不是圖片，是當場算的：把商品的外形暈開、往右下移一點，再過一層 45 度的網屏，
@@ -19,6 +20,9 @@ export const shotSrc = (item) => (hasCut(item) ? `media/cut/${item.id}.webp` : i
 export const pageOf = (item) => CUTS[item?.id]?.[2] || "lemon";
 /** 去背照的寬高比（沒有去背照的回 1） */
 export const shotRatio = (item) => { const c = CUTS[item?.id]; return c ? c[0] / c[1] : 1; };
+
+/** 清單、表格裡的一小格圖。item 可以是商品，也可以是訂單裡的一行（{ id, img, photo }） */
+export const Pic = (item, cls = "", { alt = "" } = {}) => html`<img class="thumb ${hasCut(item) ? "" : "is-photo"} ${cls}" style=${`--thumb:var(--${pageOf(item)})`} src=${shotSrc(item)} alt=${alt} loading="lazy" decoding="async" draggable="false">`;
 
 const DPR = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
 

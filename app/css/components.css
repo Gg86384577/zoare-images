@@ -4,7 +4,7 @@
         狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜數字 .kpi｜清單 .list｜商品 .pcard｜提示 .notice
         底部面板 .sheet｜提示訊息 .toast｜骨架 .skeleton｜時間軸 .timeline｜站點 .stations｜字章 .mono｜空狀態 .empty
         選項 .choice｜搜尋框 .search｜頁點 .dots｜對話 .bubble｜可收合 .acc｜名次 .rank｜吸頂列 .sticky-bar
-        印刷的小東西：編號 .no｜印章 .stamp｜貼紙 .sticker｜翻頁鐘 .flip｜規格表 .spec｜長尾夾 .binder｜報表紙 .form
+        印刷的小東西：編號 .no｜印章 .stamp｜貼紙 .sticker｜翻頁鐘 .flip｜票券 .ticket .stub｜收據 .slip｜集點格 .cells｜規格表 .spec｜長尾夾 .binder｜報表紙 .form
    規則：可以點的東西外框一律至少 44px 高。一個畫面只放一顆 .btn-primary。
         裡面的顏色一律用 --text-1、--text-2、--hairline、--btn 這些會跟著頁面換的變數，不要直接寫 --ink
         （封面色可能是深色，字會變白）。 */
@@ -464,6 +464,14 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .sticky-bar { position: sticky; top: calc(var(--navbar-h) + var(--safe-t)); z-index: 6; }
 .screen.no-navbar .sticky-bar { top: var(--safe-t); }
 
+/* 真的黏住的時候（app.js 會加 .is-stuck）後面多一張描圖紙，跟導覽列接在一起 */
+.sticky-bar.is-stuck {
+  --text-1: var(--ink); --text-2: var(--ink-3); --hairline: rgba(20, 17, 15, .4); --btn: var(--ink); --btn-ink: var(--paper); color: var(--ink);
+  background: var(--vellum); box-shadow: 0 .5px 0 rgba(20, 17, 15, .4), 0 14px 18px -16px rgba(20, 17, 15, .5);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+}
+
 /* ---------- 客人版共用零件（js/shop/parts.js） ---------- */
 .pcard.mini-card { width: 132px; align-self: flex-start; --fs-price: 34px; --pr-nt: 12px; }
 .price-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 6px; min-width: 0; }
@@ -504,6 +512,30 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .fl i.up { clip-path: inset(0 0 50% 0); transform-origin: 50% 50%; animation: flip-up 190ms cubic-bezier(.5, 0, 1, 1) forwards; }
 .fl i.dn { clip-path: inset(50% 0 0 0); animation: flip-hold 190ms linear forwards; }
 .flip > span { margin: 0 3px 1px 1px; }
+
+/* 票券：右邊一截可以撕下來（<div class="ticket pg-lemon"><div>…</div><div class="stub">…</div></div>，--stub＝撕下來那截多寬） */
+.ticket {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--stub, 96px); align-items: stretch;
+  background: var(--page, var(--paper)); color: var(--text-1);
+  -webkit-mask: radial-gradient(circle 7px at calc(100% - var(--stub, 96px)) 0, transparent 96%, #000) 0 0 / 100% 51% no-repeat, radial-gradient(circle 7px at calc(100% - var(--stub, 96px)) 100%, transparent 96%, #000) 0 100% / 100% 51% no-repeat;
+  mask: radial-gradient(circle 7px at calc(100% - var(--stub, 96px)) 0, transparent 96%, #000) 0 0 / 100% 51% no-repeat, radial-gradient(circle 7px at calc(100% - var(--stub, 96px)) 100%, transparent 96%, #000) 0 100% / 100% 51% no-repeat;
+}
+.ticket > * { min-width: 0; padding: 12px 13px; }
+.ticket > .stub { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3px; text-align: center; background: linear-gradient(var(--text-1), var(--text-1)) 0 0 / 0 0 no-repeat, repeating-linear-gradient(180deg, transparent 0 4px, var(--text-1) 4px 9px) 0 0 / 1.5px 100% no-repeat; }
+button.ticket { width: 100%; text-align: left; }
+button.ticket:active { transform: translateY(2px); }
+
+/* 收據、存根：下緣是撕下來的鋸齒。放在色塊上的白紙，或白紙上的色紙 */
+.slip {
+  position: relative; background: var(--page, var(--paper)); color: var(--text-1); padding: 14px var(--s5) 22px; min-width: 0;
+  -webkit-mask: conic-gradient(from -45deg at 50% 100%, transparent, #000 1deg 89deg, transparent 90deg) 50% 0 / 12px 100%;
+  mask: conic-gradient(from -45deg at 50% 100%, transparent, #000 1deg 89deg, transparent 90deg) 50% 0 / 12px 100%;
+}
+
+/* 集點格：一格一格，蓋到的是黑的（混搭滿 21 件、五站進度） */
+.cells { display: grid; grid-template-columns: repeat(var(--cols, 7), minmax(0, 1fr)); gap: 0; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
+.cells > i { position: relative; aspect-ratio: 1; box-shadow: 0 0 0 .5px var(--text-1); display: grid; place-items: center; font-family: var(--slim); font-size: var(--fs-micro); font-weight: 700; font-style: normal; color: var(--text-2); }
+.cells > i.is-on { background: var(--btn); color: var(--btn-ink); }
 
 /* 規格表：上面一條粗線，每列一條細線，左邊是項目 */
 .spec { width: 100%; border-collapse: collapse; border-top: var(--rule) solid var(--text-1); font-size: var(--fs-caption); line-height: 1.5; }

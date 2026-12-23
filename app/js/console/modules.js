@@ -304,11 +304,8 @@ export function Seg(labels, index, onChange, label = "切換") {
   return el;
 }
 
-/** 往下捲之後，吸在上面的切換列後面加一層霧面（才不會跟內容疊在一起） */
-export function stickyShade(el) {
-  const bar = el.querySelector(".cc-segbar");
-  el.scrollEl.addEventListener("scroll", () => bar.classList.toggle("is-stuck", el.scrollEl.scrollTop > 4), { passive: true });
-}
+/** 吸頂列的描圖紙現在由 Screen() 自己加，這個留給還沒改完的畫面（什麼都不做） */
+export const stickyShade = () => {};
 
 /** 畫面放上去之後：重要的數字跳一下、進度條從 0 長出來 */
 export function kick(root) {

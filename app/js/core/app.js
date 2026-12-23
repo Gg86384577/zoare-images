@@ -76,6 +76,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
     sync = () => {
       const y = scroll.scrollTop;
       bar.classList.toggle("is-scrolled", y > 6);
+      for (const b of scroll.querySelectorAll(".sticky-bar")) b.classList.toggle("is-stuck", y > 6 && b.getBoundingClientRect().top - bar.getBoundingClientRect().top <= bar.offsetHeight + 1);
       bar.classList.toggle("is-titled", y > (mark ? mark.getBoundingClientRect().bottom - scroll.getBoundingClientRect().top + y - bar.offsetHeight + 6 : 90));
     };
     scroll.addEventListener("scroll", sync, { passive: true });

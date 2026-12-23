@@ -1,0 +1,101 @@
+/* ZOARÉ 調度台 — 功能與技能 .cc-｜單一功能 .mo-｜設定 .cs- */
+
+/* ============================================================ 功能 */
+
+/* 哪一類最忙 */
+.cc-lanes { display: flex; flex-direction: column; padding: var(--s2) 0; overflow: hidden; }
+.cc-lane-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 36px; align-items: center; gap: var(--s4); width: 100%; min-height: var(--tap); padding: 0 var(--s5); text-align: left; color: var(--text-1); }
+.cc-lanes.has-top .cc-lane-row { grid-template-columns: 76px minmax(0, 1fr) 84px; }
+.cc-lane-row:active { background: var(--surface-2); }
+.cc-lane-n { display: grid; grid-template-columns: 16px auto 1fr; align-items: center; justify-items: start; column-gap: var(--s1); color: var(--text-2); white-space: nowrap; }
+.cc-lane-n b { justify-self: end; font-size: var(--fs-body); font-weight: 800; color: var(--text-1); }
+.cc-lane-n .badge { margin-left: var(--s1); }
+
+/* 功能卡：左上是負責的 bot、右上開關、下面名字和狀態 */
+.cc-mods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+.cc-mod { position: relative; border-radius: var(--r-xl); transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
+.cc-mod-main { display: flex; flex-direction: column; gap: var(--s1); width: 100%; height: 100%; padding: var(--s4); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-mod-main:active { transform: scale(.97); }
+.cc-mod-top { display: flex; align-items: center; min-height: var(--tap); margin-bottom: var(--s1); }
+.cc-mod-switch { position: absolute; top: var(--s4); right: var(--s4); }
+.cc-mod-st { display: flex; align-items: center; gap: var(--s2); min-height: 22px; color: var(--text-2); }
+.cc-mod-bar { height: var(--s1); margin-top: var(--s2); }
+.cc-mod.is-busy { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--action-soft), 0 14px 34px -18px var(--action-glow); }
+.cc-mod.is-busy .cc-mod-st { color: var(--action-text); }
+.cc-mod.is-need { box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--need-soft), var(--shadow-card); }
+.cc-mod.is-need .cc-mod-st { color: var(--need-ink); }
+.cc-mod.is-stuck .cc-mod-st { color: var(--hot-ink); }
+.cc-mod.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
+.cc-mod.is-off .t-name { color: var(--text-2); }
+
+/* ============================================================ 技能 */
+
+.cc-hint { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s5); border-radius: var(--r-2xl); }
+.cc-say-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); text-align: left; font-size: var(--fs-name); font-weight: 600; line-height: 1.4; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-say-row:active { transform: scale(.98); }
+.cc-say-go { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); }
+.cc-skills { display: flex; flex-direction: column; gap: var(--s4); }
+.cc-sk { position: relative; border-radius: var(--r-xl); transition: box-shadow var(--t-base) var(--ease-out), background-color var(--t-base) var(--ease-out); }
+.cc-sk-main { display: flex; align-items: flex-start; gap: var(--s4); width: 100%; padding: var(--s4) var(--s5); border-radius: inherit; text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+.cc-sk-main:active { transform: scale(.98); }
+.cc-sk-name { min-height: 36px; padding-right: calc(52px + var(--s2)); display: flex; align-items: center; }
+.cc-sk-switch { position: absolute; top: var(--s3); right: var(--s4); }
+.cc-sk.is-off .cc-ex-ico { background: var(--surface-3); color: var(--text-2); }
+.cc-sk.is-off { background: transparent; box-shadow: inset 0 0 0 1px var(--hairline); }
+.cc-sk.is-off .t-name { color: var(--text-2); }
+.cc-arrow { display: inline-block; vertical-align: -2px; margin: 0 var(--s1); color: var(--action-text); }
+.cc-undo { align-items: center; margin-bottom: var(--s4); }
+
+/* ---------- 功能 ---------- */
+.mo-hero { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+/* 背景的光飄到這張卡後面時字會變淡：玻璃底下墊半層深色 */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mo-hero { background: var(--glass-fill), color-mix(in srgb, var(--glass-bg) 50%, transparent); }
+}
+/* 誰負責：臉、名字、換人 */
+.mo-who { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
+.mo-who .btn { flex-shrink: 0; padding: 0 var(--s4); }
+.mo-bot[disabled] { cursor: default; }
+.mo-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.mo-stats > div { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); }
+.mo-switch { display: flex; align-items: center; gap: var(--s4); padding-top: var(--s4); box-shadow: inset 0 1px 0 var(--hairline); }
+button.mo-now { display: flex; flex-direction: column; gap: var(--s3); width: 100%; padding: var(--s5); text-align: left; color: var(--text-1); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--action-soft), 0 14px 34px -18px var(--action-glow); transition: transform var(--t-fast) var(--ease-out); }
+button.mo-now:active { transform: scale(.98); }
+.mo-idle { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); }
+.mo-idle-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; background: var(--surface-2); color: var(--text-2); }
+.mo-idle-ico.is-ok { background: var(--ok-soft); color: var(--ok-ink); }
+.mo-none { padding: 0 var(--s1); }
+.mo-skill { padding-top: var(--s4); padding-bottom: var(--s4); }
+.mo-skill.is-off .t-name { color: var(--text-2); }
+.mo-gate { align-items: flex-start; padding-top: var(--s4); padding-bottom: var(--s4); }
+.mo-gate-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); flex-shrink: 0; background: var(--need-soft); color: var(--need-ink); }
+.mo-gate-ico.is-hard { background: var(--hot-soft); color: var(--hot-ink); }
+.mo-gate .badge { margin-top: var(--s2); }
+button.mo-out { width: 100%; align-items: center; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
+button.mo-out:active { transform: scale(.98); }
+
+/* ---------- 設定 ---------- */
+/* 幫你派工的那一位 */
+button.cs-chief { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 68px; padding: var(--s4) var(--s5); text-align: left; color: var(--text-1); transition: transform var(--t-fast) var(--ease-out); }
+button.cs-chief:active { transform: scale(.98); }
+.cs-chief-go { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; color: var(--action-text); }
+.cs-quiet { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
+.cs-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); flex-shrink: 0; background: var(--action-soft); color: var(--action-text); }
+.cs-span { display: flex; }
+/* 一天 24 小時的長條：亮的那段是可以對外發的時間，白色短線是現在 */
+.cs-day { position: relative; height: 12px; border-radius: var(--r-pill); background: var(--surface-3); }
+.cs-day-on { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--action), var(--action-2)); box-shadow: 0 0 14px -2px var(--action-glow); transition: left var(--t-slow) var(--ease-out), width var(--t-slow) var(--ease-out); }
+.cs-day-now { position: absolute; top: calc(var(--s1) * -1); bottom: calc(var(--s1) * -1); width: 3px; margin-left: -1.5px; border-radius: var(--r-pill); background: var(--text-1); box-shadow: 0 0 0 2px var(--surface-0); }
+.cs-scale { display: flex; justify-content: space-between; margin-top: calc(var(--s2) * -1); }
+.cs-adjust { display: flex; flex-direction: column; gap: var(--s3); }
+.cs-adjust-row { display: flex; align-items: center; gap: var(--s4); }
+.cs-adjust-row output { min-width: 64px; }
+.cs-rule { padding-top: var(--s4); padding-bottom: var(--s4); }
+.cs-rule-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); flex-shrink: 0; background: var(--need-soft); color: var(--need-ink); }
+.cs-rule-ico.is-hard { background: var(--hot-soft); color: var(--hot-ink); }
+.cs-locked { display: inline-flex; align-items: center; gap: var(--s1); flex-shrink: 0; font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; color: var(--hot-ink); }
+.cs-change { flex-shrink: 0; padding: 0 var(--s4); font-size: var(--fs-name); }
+.cs-demo { display: flex; flex-direction: column; gap: var(--s4); }
+
+/* 等你決定的卡、排程的四個象限也算「一張卡」：裡面的字級併成三種以內 */
+.ap-card, .cc-quad { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
