@@ -62,6 +62,12 @@ ZO261223ABCI
   assert.deepEqual(O.parseCodes(""), { rows: [], bad: [] });
 });
 
+test("中文鍵盤打出來的全形字：訂單編號、代碼、金額都看得懂", () => {
+  assert.deepEqual(O.parseCodes("ＺＯ２６１２２３ＡＢＣＤ　Ｅ６３００００００１２１　４００"), { rows: [{ id: "ZO261223ABCD", code: "E63000000121", intl: 400 }], bad: [] });
+  assert.equal(O.cleanCode("ｅ６３０－１２"), "E630-12");
+  assert.deepEqual(["１，２００", "1,200 ", "０．２１", "", null, "abc"].map(O.numIn), [1200, 1200, 0.21, 0, 0, 0]);
+});
+
 test("送出的字：使用者打的內容不會變成別的指令", () => {
   assert.equal(O.cleanCode(" e630 0000/0121\n取消 "), "E63000000121");
   assert.equal(CMD.memo("ZO1", "先寄\n\nZO2 取消"), "ZO1 備註 先寄，ZO2 取消");
@@ -70,7 +76,72 @@ test("送出的字：使用者打的內容不會變成別的指令", () => {
   assert.equal(CMD.ship("ZO1", "全部", { intl: null }), "ZO1 分批出貨 全部");
   assert.equal(CMD.ship("ZO1", "全部", { intl: 0 }), "ZO1 分批出貨 全部 國際0");
   assert.equal(CMD.qty("ZO1", 0, -3), "ZO1 #1 改 0");
+  assert.equal(CMD.track("ZO1", "e630 1"), "ZO1 已出貨 E6301");
+  assert.equal(CMD.add("ZW1", "高腰牛仔褲", 2, " ｍ "), "ZW1 加 高腰牛仔褲 尺寸 m 2");
+  assert.equal(CMD.add("ZO1", "吊飾", 6), "ZO1 加 吊飾 6");
   assert.equal(CMD.cost("B1", { jpy: "9000", rate: "", ship: 0 }), "進價 B1 ¥9000");
+});
+
+/* ------------------------------------------------------------------ 判斷 */
+
+const g = (m, k) => ({ m, k, s: "" }), jp = (mst, more = {}) => ({ id: "ZO1", plat: "jp", status: "已付款", lines: mst.map((x) => ({ n: x.m, q: 1, m: x.m, sh: x.k === "sh" })), mst, ...more });
+test("要調貨的跟要湊單的在同一張：這次只寄要調貨的那一家", () => {
+  const mix = jp([g("跳樓大拍賣", "pool"), g("湊單組 J1", "pool"), g("湊單組 K2", "po")]);
+  assert.equal(O.stageOf(mix), "direct");
+  assert.equal(O.directOf(mix), "跳樓大拍賣");
+  assert.deepEqual(O.partOf(mix, "跳樓大拍賣").map((l) => l.n), ["跳樓大拍賣"]);
+  const all = jp([g("韓系女裝 韓國", "pool")]);
+  assert.equal(O.directOf(all), "全部");
+  assert.equal(O.partOf(all, "全部").length, 1);
+  const part = jp([g("湊單組 J1", "arr"), g("湊單組 K2", "po"), g("湊單組 H8", "sh")]);
+  assert.deepEqual(O.partOf(part, "已到貨").map((l) => l.n), ["湊單組 J1"]);
+  assert.deepEqual(O.partOf({ mst: [], lines: [{ n: "舊資料沒寫哪一家", q: 1 }] }, "跳樓大拍賣").length, 1, "不知道是哪一家的，全部都列");
+});
+
+test("有資料沒讀到：同一個原因的寫在一起，會自己好的不叫他一直按", () => {
+  const day = "今天的資料庫用量用完了，早上 8 點會自動恢復";
+  assert.equal(O.warnText([`代購訂單（${day}）`, `設定（${day}）`]), `代購訂單、設定這次沒讀到：${day}。數字會少算。`);
+  assert.equal(O.warnText(["購物車（系統暫時出錯）", "訂單 ZO1（資料不完整）"]), "購物車這次沒讀到：系統暫時出錯；訂單 ZO1這次沒讀到：資料不完整。數字會少算。按右上角的更新再試一次。");
+  assert.match(O.warnText(Array.from({ length: 6 }, (_, i) => `訂單 ZO${i}（資料不完整）`)), /ZO0、訂單 ZO1、訂單 ZO2、訂單 ZO3這次沒讀到：資料不完整，還有 2 項。/);
+});
+
+test("女裝的尺寸跟品名分開：品名太長被切掉的時候，尺寸還看得到", async () => {
+  assert.deepEqual(O.lineOf({ n: "韓系女裝 冬季加絨高腰喇叭牛仔褲（藍）R01・尺寸 M" }), { name: "冬季加絨高腰喇叭牛仔褲（藍）R01", size: "M" });
+  assert.deepEqual(O.lineOf({ n: "庫洛米 化妝包・M 號（少量）" }), { name: "庫洛米 化妝包・M 號（少量）", size: "" });
+  assert.deepEqual([O.lineOf({}), O.lineOf()], [{ name: "", size: "" }, { name: "", size: "" }]);
+  await fresh();
+  for (const o of D().orders.filter((x) => x.plat === "women")) for (const l of o.lines) assert.ok(O.lineOf(l).size, l.n);
+});
+
+test("每一家都寄了，狀態還停在「已付款」的舊單：算完成，不會說還在湊", () => {
+  assert.equal(O.stageOf(jp([g("湊單組 J1", "sh"), g("湊單組 K2", "sh")])), "done");
+  assert.equal(O.stageOf(jp([g("湊單組 J1", "sh"), g("湊單組 K2", "pool")])), "pool");
+});
+
+const goods = (id, more = {}, dg = {}) => ({ id, uid: "u1", plat: "daigou", at: "2026-12-10 10:00", status: "已到貨-待收運費", total: 900, lines: [], dg: { mode: "buy", pname: id, fee: "＝438", arrAt: "2026-12-20 10:00", ...dg }, ...more });
+const money = (ref, more = {}) => ({ id: "ZDFEE", uid: "u1", plat: "daigou", at: "2026-12-21 10:00", status: "已付款", total: 438, lines: [], dg: { mode: "ship", ref }, ...more });
+test("補運費單對哪一張：小寫、全形、前後空白都對得上；沒寫、寫錯的請他選，不自己猜", () => {
+  const see = (...orders) => { const x = O.lookup({ orders }); return orders.map((o) => O.stageOf(o, x)); };
+  assert.deepEqual(see(goods("ZD261210AB"), money(" zd261210ab ")), ["ship", "done"]);
+  assert.deepEqual(see(goods("ZD261210AB"), money("ＺＤ２６１２１０ＡＢ")), ["ship", "done"]);
+  assert.deepEqual(see(goods("ZD261210AB"), money("")), ["fee", "match"]);
+  assert.deepEqual(see(goods("ZD261210AB"), money("ZD999999ZZ")), ["fee", "match"]);
+  assert.deepEqual(see(goods("ZD261210AB"), money("", { status: "已回報匯款" })), ["fee", "check"], "錢還沒收到，先對帳");
+  assert.deepEqual(see(goods("ZD261210AB"), money("", { uid: "u2" })), ["fee", "done"], "別人的，沒有單在等運費");
+  assert.deepEqual(see(goods("ZD261210AB"), money("", { at: "2026-12-01 10:00" })), ["fee", "done"], "通知他付運費之前就付的，不是這張的");
+  assert.deepEqual(see(goods("ZD261210AB", { status: "已出貨" }), money("")), ["done", "done"], "都寄了就不用再對");
+  const d = { orders: [goods("ZD261209AA", { status: "已出貨" }), goods("ZD261210AB", {}, { fee: "＝900" }), goods("ZD261211AC"), goods("ZD261212AD", { status: "已採購" }), money("")] };
+  assert.deepEqual(O.feeChoices(d, d.orders[4]).map((x) => x.id), ["ZD261211AC", "ZD261210AB", "ZD261209AA"], "金額一樣的排前面，寄了的排最後，還沒到貨的不列");
+  assert.deepEqual([O.dueOf(goods("x")), O.dueOf({})], [438, 0]);
+});
+
+test("送指令時一起送「我看到的是哪一版」；沒有版本的（示範）就不送", () => {
+  assert.deepEqual(O.expectOf({ on: { id: "ZO1", v: "a1" } }), { orders: [{ id: "ZO1", v: "a1" }] });
+  assert.deepEqual(O.expectOf({ on: [{ id: "ZO1", v: "a1" }, undefined, { id: "ZO2", v: "b2" }] }).orders.length, 2);
+  assert.deepEqual(O.expectOf({ pool: [] }), { pool: [] }, "一張都沒有也要說");
+  assert.deepEqual(O.expectOf({ news: "公告", cart: "U1" }), { news: "公告", cart: "U1" });
+  assert.equal(O.expectOf({ on: { id: "ZO1" } }), undefined);
+  assert.equal(O.expectOf(), undefined);
 });
 
 /* ------------------------------------------------------------------ 示範資料 */
@@ -78,7 +149,7 @@ test("送出的字：使用者打的內容不會變成別的指令", () => {
 test("示範資料：每一步都有單；每一件要做的事都點得到地方；沒有廠商名、簡體字", async () => {
   await fresh();
   const n = O.countStages(D());
-  assert.deepEqual(Object.keys(O.STAGES).filter((s) => !n[s] && s !== "away"), []);
+  assert.deepEqual(Object.keys(O.STAGES).filter((s) => !n[s] && !["away", "match"].includes(s)), [], "等包裹、要對單很少遇到，示範裡沒有放");
   assert.equal(new Set(D().orders.map((o) => o.id)).size, D().orders.length, "訂單編號不能重複");
   assert.ok(D().orders.every((o) => /^Z[OWD]\w{10}$/.test(o.id)));
   const text = JSON.stringify(D());
@@ -104,6 +175,7 @@ test("叫貨：少量的自己一組、另一個貨源；跳樓大拍賣算在�
   const P = D().pools.list, small = P.find((p) => p.sg), clr = P.find(O.isDirect), box = P.find((p) => !p.sg && !O.isDirect(p));
   assert.match(small.m, /^少量・/);
   assert.doesNotMatch(O.poolName(small.m), /少量/);
+  assert.deepEqual(["少量・迷你 迷你 化妝包 小包 熊 蛋糕(Hello ", "少量・筆袋", "湊單組 J1", ""].map(O.poolName), ["迷你 迷你 化妝包 小包 熊 蛋糕(Hello…", "筆袋", "湊單組 J1", ""], "品名被切短的要看得出來後面還有字");
   assert.ok(small.need < box.need && small.from !== box.from && small.tip);
   assert.doesNotMatch(O.poolSheet(small), /少量/, "傳給廠商的清單不用寫");
   assert.equal(clr.ready, true);
@@ -198,6 +270,41 @@ test("示範：代購到貨、收運費、寄出；運費單收到了，原本�
   const p = first("pack");
   assert.equal((await did(O.actDg(p.id, { status: "已付款" }))).told, true);
   assert.equal(at(p.id), "away");
+});
+
+test("示範：沒寫補哪一張的運費 → 選好 → 那張可以寄；寄的時候沒填代碼的，之後補得上", async () => {
+  await fresh();
+  const o = first("coming", (x) => x.plat === "daigou"), f = first("check", O.isFee), main = O.refOf(f);
+  await did(O.actDg(f, { ref: "" }, false));
+  assert.equal(at(main), "fee");
+  await did(O.actDg(order(f.id), { status: "已付款" }));
+  assert.deepEqual([at(f.id), at(main)], ["match", "fee"]);
+  assert.deepEqual(O.todoOf(D()).find((x) => x.id === "match").go, ["order", { id: f.id }]);
+  assert.deepEqual(O.feeChoices(D(), order(f.id)).map((x) => x.id), [main]);
+  await did(O.actDg(order(f.id), { ref: main }, false));
+  assert.deepEqual([at(f.id), at(main)], ["done", "ship"]);
+  await did(O.actDg(order(o.id), { status: "已到貨-待收運費", fee: "＝438" }));
+  assert.ok(order(o.id).dg.arrAt);
+
+  const a = first("ship", (x) => x.plat === "jp");
+  await did(O.act(CMD.ship(a.id, "全部", { intl: 0 }), { on: a, now: "已出貨" }));
+  assert.deepEqual([at(a.id), order(a.id).track], ["done", ""]);
+  assert.equal((await did(O.act(CMD.track(a.id, "e63000000777"), { on: order(a.id) }))).told, true);
+  assert.equal(order(a.id).track, "E63000000777");
+});
+
+test("示範：女裝加一樣可以寫尺寸；沒寫的會提醒", async () => {
+  await fresh();
+  const w = first("unpaid", (x) => x.plat === "women"), name = "米白";
+  const hit = await O.act(CMD.add(w.id, name, 2, "M"), { on: w });
+  if (hit.ok) assert.ok(order(w.id).lines.some((l) => /・尺寸 M$/.test(l.n)));
+  else assert.match(hit.text, /找不到|對到/);
+  const one = O.lineOf(order(w.id).lines[0]).name.replace(/（[^（）]*）$/, "");
+  const r = await did(O.act(CMD.add(w.id, one, 2), { on: order(w.id) }));
+  assert.match(r.text, /沒有寫尺寸/);
+  const s = await did(O.act(CMD.add(w.id, one, 2, "M"), { on: order(w.id) }));
+  assert.doesNotMatch(s.text, /沒有寫尺寸/);
+  assert.ok(order(w.id).lines.some((l) => l.n === `${one}・尺寸 M` && l.q === 2), "尺寸不一樣就分開一列");
 });
 
 test("示範：改數量有差額、處理好就不見；改成 0 是拿掉；合併、取消、刪除", async () => {

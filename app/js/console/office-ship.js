@@ -6,7 +6,7 @@ import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { copyText } from "../core/copy.js";
 import { num } from "../core/format.js";
-import { rowsOf, orderOf, office, shipAll, parseCodes, shipSheet } from "../data/office.js";
+import { rowsOf, orderOf, office, shipAll, parseCodes, shipSheet, directOf, partOf, leftOf } from "../data/office.js";
 import { live, FreshBtn, DemoTag, Paper, ask, askShip, askDgShip, Thumbs } from "./office-ui.js";
 import { paint } from "./inbox.js";
 
@@ -46,8 +46,8 @@ export default function ShipScreen({ params }) {
             <div class="row g3"><button class="btn btn-ghost" type="button" @click=${() => copyText(shipSheet(d), `${bulk.length} 張的寄件資料複製好了`)}>${icon("copy")}複製資料</button><button class="btn btn-ghost" type="button" @click=${() => askMany(office.get().data)}>貼代碼</button></div></div>` : null}
           <ul class="of-stack">${ready.map(({ o }) => { const r = set.get(o.id), items = r?.items || o.lines; return One({ o, items, note: r?.waiting?.length ? `先寄 ${cnt(items)}` : cnt(items), go: () => { const x = orderOf(office.get().data, o.id) || o; return x.plat === "daigou" ? askDgShip(x) : askShip(x, (x.mst || []).some((g) => g.k === "arr") ? "已到貨" : "全部"); } }); })}</ul></section>`
         : html`<section class="of-part">${Paper(html`<p class="t-heading">現在沒有要寄的</p><p class="t-body">貨到了，到「叫貨」按「到貨了」，到齊的就會排到這裡。</p>`, { cls: "of-blank" })}</section>`}
-      ${direct.length ? html`<section class="of-part"><h2 class="t-h1">要調貨 <b class="fat">${direct.length}</b></h2><ul class="of-stack">${direct.map(({ o }) => One({ o, items: o.lines, note: cnt(o.lines), go: () => askShip(orderOf(office.get().data, o.id) || o, "全部"), word: "調到了，寄出" }))}</ul></section>` : null}
-      ${hold.length ? html`<section class="of-part" data-hold><h2 class="t-h1">先等等 <b class="fat">${hold.length}</b></h2><ul class="of-stack">${hold.map(({ o }) => { const h = (P.hold || []).find((x) => x.id === o.id); return One({ o, items: h?.items || o.lines, note: h?.choice === "等齊" ? "客人說等到齊再寄" : "問過客人要不要先寄，還沒回" }); })}</ul></section>` : null}`);
+      ${direct.length ? html`<section class="of-part"><h2 class="t-h1">要調貨 <b class="fat">${direct.length}</b></h2><ul class="of-stack">${direct.map(({ o }) => { const who = directOf(o), items = partOf(o, who); return One({ o, items, note: who === "全部" ? cnt(items) : `先寄 ${cnt(items)}，還有 ${leftOf(o).length - 1} 家在湊或還沒到`, go: () => { const x = orderOf(office.get().data, o.id) || o; return askShip(x, directOf(x)); }, word: "調到了，寄出" }); })}</ul></section>` : null}
+      ${hold.length ? html`<section class="of-part" data-hold><h2 class="t-h1">先等等 <b class="fat">${hold.length}</b></h2><ul class="of-stack">${hold.map(({ o }) => { const h = (P.hold || []).find((x) => x.id === o.id); return One({ o, items: h?.items || o.lines, note: h?.choice === "等齊" ? "客人說等到齊再寄" : "有一部分到了，等客人說要不要先寄" }); })}</ul></section>` : null}`);
     if (params.at === "hold" && !jumped) { jumped = true; requestAnimationFrame(() => host.querySelector("[data-hold]")?.scrollIntoView({ block: "start" })); }
   }
   return live(el, host, draw);

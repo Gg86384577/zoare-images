@@ -20,6 +20,11 @@
 .of-blank .field, .of-blank ol { width: 100%; }
 .of-home .of-blank, .of-home .of-wait { margin: calc(var(--navbar-h) + var(--safe-t) + 14px) 10px 20px; }
 .of-screen .screen-scroll > div > .of-blank { margin: 22px 10px 0; }
+.of-warn { padding: 10px 10px 0; }      /* 有資料沒讀到：每一頁最上面都寫。自己有大標的頁，上面那條玻璃列蓋著，要往下讓 */
+.of-home .of-warn, .of-order .of-warn { padding-top: calc(var(--navbar-h) + var(--safe-t) + 10px); }
+.of-warn:not([hidden]) + div > .of-one { padding-top: 34px; }
+.of-warn:not([hidden]) + div > .ov-hero { padding-top: 6px; }
+.of-warn:not([hidden]) + div > .of-chips { margin-top: 10px; }
 .of-wait { display: flex; flex-direction: column; gap: 14px; padding: 22px 10px 0; }
 .of-wait i { height: 132px; }
 .of-steps { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-body); }

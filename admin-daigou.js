@@ -5,10 +5,11 @@ export const DG_STATUSES = ["待付款", "已回報匯款", "待確認", "已付
 export const DG_PAID = ["已付款", "已採購", "已到貨-待收運費", "已出貨"]; // 算銷售額的狀態
 export const DG_OPEN = ["待付款", "已回報匯款", "待確認", "已付款", "已採購", "沒搶到-待退款", "已到貨-待收運費"]; // 進行中
 
+// 最近 n 張，加上更舊但還沒完成的（付了錢還沒寄的，不能因為新單多了就從後台不見；往回找 400 張）
 export async function loadDgOrders(env, n = 200) {
-  let ids = [];
-  try { ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]").slice(0, n); } catch (e) { ids = []; }
-  return (await readMany(env, ids.map((id) => "o:" + id))).filter((o) => o.plat === "daigou" && Array.isArray(o.lines));
+  const ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]");      // 讀不到就丟錯，由 buildData 寫在 warn；當成「沒有代購訂單」老闆會以為都處理完了
+  const recent = new Set(ids.slice(0, n));
+  return (await readMany(env, ids.slice(0, n + 400).map((id) => "o:" + id))).filter((o) => o.plat === "daigou" && Array.isArray(o.lines) && (recent.has(o.id) || DG_OPEN.includes(o.status)));
 }
 
 export function dgSituation(o) {
@@ -27,14 +28,13 @@ export function dgView(o, pf = null) {
     total: o.total || 0, qty: o.qty || 0, pay: f.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: "", diff: "", memOnly: false, mst: [], shipDue: 0, intlPend: false, mergeWith: [],
     lines: (o.lines || []).map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: "", img: l.img || "", sh: false })), form: f, notes: o.notes || [],
     profit: pf ? pf.profit : undefined, profitMissing: pf ? !!pf.missing : undefined,
-    dg: { mode: o.mode === "ship" ? "ship" : o.mode === "self" ? "self" : "buy", feeName: o.feeName || "代購費", pname: o.pname || "", fee: o.fee || "", packSent: !!o.packSent, closeAt: o.closeAt || "", ref: o.ref || "" } };
+    dg: { mode: o.mode === "ship" ? "ship" : o.mode === "self" ? "self" : "buy", feeName: o.feeName || "代購費", pname: o.pname || "", fee: o.fee || "", packSent: !!o.packSent, closeAt: o.closeAt || "", ref: o.ref || "", arrAt: (o.stAt && o.stAt["已到貨-待收運費"]) || "" } };
 }
 
 // ---------- 代購淨利（只給老闆內部後台 /admin 用，不會出現在對外頁面） ----------
 // 讀代購商品庫（dg:idx → dg:p:<id>），用來取得商品原幣原價
 export async function loadDgProducts(env) {
-  let ids = [];
-  try { ids = JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"); } catch (e) { ids = []; }
+  const ids = JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]");
   const map = {};
   for (const p of await readMany(env, ids.map((id) => "dg:p:" + id))) if (p.id) map[p.id] = p;
   return map;

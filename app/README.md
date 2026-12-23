@@ -332,8 +332,13 @@ office.get() → { data, at, busy, err, key }       // data 就是 /admin/api/da
 stageOf(order, lookup(data)) → "check" | "pool" | "ship" …（STAGES）     // 一張單現在輪到誰、要做什麼
 rowsOf(data)   findOrders(data, { q, plat, stage })   todoOf(data) → 要你做的，最急的排前面   waitOf(data) → 在等別人的
 CMD.paid(id) …                  // 每個按鈕送出的那句話。伺服器懂不懂，在最外層的 office-live.test.mjs 用真的程式測
-act(CMD.paid(id), { id, now: "已付款" })   actDg(id, patch, notify)（代購）   shipAll(rows)（很多張分幾次送，伺服器一次只收 2,000 個字）   remindCarts(list)
+act(CMD.paid(o.id), { on: o, now: "已付款" })   actDg(o, patch, notify)（代購）   shipAll(rows)（很多張分幾次送：一次最多 2,000 個字、40 張）   remindCarts(list)
+directOf(o)   partOf(o, 哪一家)   // 拍賣的跟要湊單的在同一張：這次只寄不用湊的那一家
 ```
+
+- **不照舊畫面做事**：按鈕把畫面上那張單（`on: o`，裡面有版本 `v`）一起送出去，伺服器發現已經不一樣就回 409（`stale`），什麼都不做、不傳 LINE，畫面換成新的再請他看一次。叫貨送的是清單上的訂單（`pool`），刪公告送那一則的字（`news`），提醒結帳送是誰的購物車（`cart`）。自己剛改過的 90 秒內不比，因為資料庫要一下子才會給到新的。
+- 客人補運費沒寫、寫錯原本的訂單編號：那張變成「要對單」（`match`），老闆選好是哪一張，原本那張才會變成可以寄。
+- 伺服器有哪一塊沒讀到會放在 `data.warn`，每一頁最上面都寫出來；少了幾張單的時候不能說「都處理完了」。
 
 - 會傳 LINE 給客人的動作，按之前面板上一定先寫（`office-ui.js` 的 `ask({ line })`）；伺服器回來沒說「已通知客人」，就要講「LINE 沒有傳到，要自己跟他說」。
 - 送出去沒收到回應：說「不確定有沒有改到」，先把畫面換成最新的，不叫他直接再按一次（免得客人收到兩次）。

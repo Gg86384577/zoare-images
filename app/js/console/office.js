@@ -7,19 +7,23 @@ import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { nt, num } from "../core/format.js";
 import { Yen, fitYen, Stamp } from "../core/print.js";
-import { office, todoOf, waitOf, rowsOf, salesOf, daysOf, oldLinks, demoOrder, orderOf, isDemo, STAGES } from "../data/office.js";
+import { office, refresh, todoOf, waitOf, rowsOf, salesOf, daysOf, oldLinks, demoOrder, orderOf, isDemo, STAGES } from "../data/office.js";
 import { live, FreshBtn, DemoTag, Paper } from "./office-ui.js";
 import { Bars } from "./office-sales.js";
 import { paint } from "./inbox.js";
 
 /** 最急的那一件，按鈕上寫的字 */
-const VERB = { check: "去對帳", refund: "去退款", ship: "去寄貨", po: "去叫貨", direct: "看要調哪些", buy: "去買", pack: "去傳資源包", intl: "去填運費", diff: "去處理", mem: "去標記", cost: "去填進價" };
+const VERB = { check: "去對帳", refund: "去退款", match: "去對單", ship: "去寄貨", po: "去叫貨", direct: "看要調哪些", buy: "去買", pack: "去傳資源包", intl: "去填運費", diff: "去處理", mem: "去標記", cost: "去填進價" };
 /** 大字照字數縮，兩位數的數字旁邊位置更少 */
 const wordSize = (word, n) => { const room = n > 9 ? 226 : 262, w = [...word].length; return Math.min(53, Math.floor(room / (w * 0.965))); };
 
 const go = ([route, params]) => nav.push(route, params);
 
-function Hero(top) {
+function Hero(top, miss) {
+  if (!top && miss) {      // 有資料沒讀到，不能說都處理完了
+    return html`<header class="ov-hero of-hero"><h1 class="ov-say fx-print" data-title><span class="ov-w is-calm"><span>有些資料</span><span>沒讀到</span></span></h1>
+      <p class="of-hero-t">還不知道有沒有要處理的，再更新一次看看。</p><button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => refresh()}>再更新一次${icon("refresh")}</button></header>`;
+  }
   if (!top) {
     return html`<header class="ov-hero of-hero"><h1 class="ov-say fx-print" data-title><span class="ov-w is-calm"><span>都處理</span><span>完了</span></span></h1>
       <span class="of-calm">${Stamp("收工", { size: "lg", ink: true })}</span><p class="of-hero-t">有新的單、有人付款，這裡會告訴你。</p></header>`;
@@ -78,7 +82,7 @@ export default function OfficeScreen() {
 
   function draw(d) {
     const list = todoOf(d), wait = waitOf(d);
-    paint(hero, JSON.stringify([list[0] || 0]), () => Hero(list[0]));
+    paint(hero, JSON.stringify([list[0] || 0, !!d.warn]), () => Hero(list[0], !!d.warn));
     paint(main, JSON.stringify([list, wait, d.stats, d.daily, rowsOf(d).length, (d.customers || []).length]), () => html`
       ${Tiles(d)}
       ${list.length > 1 ? html`<section class="of-bands" aria-label="其他要處理的">${list.slice(1).map(Band)}</section>` : null}

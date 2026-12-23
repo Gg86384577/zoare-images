@@ -39,8 +39,9 @@ async function push(path, body) {
   catch (e) { if (e.net) throw Object.assign(new Error(LOST), { known: true, lost: true }); throw e; }
 }
 
-export async function cmd(text) {
-  try { return (await push("/admin/api/cmd", { text })).result; }
+/** expect＝按的時候畫面上是哪一版；伺服器現在的不一樣就不做（回 409） */
+export async function cmd(text, expect) {
+  try { return (await push("/admin/api/cmd", { text, ...(expect ? { expect } : {}) })).result; }
   catch (e) { if (e.data?.result) return e.data.result; throw e; }
 }
 export const dg = (body) => push("/daigou/admin/api/order", body);

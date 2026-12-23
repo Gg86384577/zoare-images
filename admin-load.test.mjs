@@ -43,6 +43,13 @@ test("200 張訂單、300 位好友：打開一次後台遠低於 1,000 次上�
   assert.ok(env.SESSIONS.ops < 60, `用了 ${env.SESSIONS.ops} 次`);
 });
 
+test("最近 200 張以外、還沒完成的：批發、代購都看得到；寄完的舊單才不列", async () => {
+  const d = shop({ orders: 230 }), dg = [];      // 批發的索引（shop.js 的 addToIndex）後面只會接還沒完成的，讀的時候整份都要
+  for (let i = 0; i < 230; i++) { const id = "ZD2612" + String(i).padStart(6, "0"); dg.push(id); d["o:" + id] = JSON.stringify({ id, plat: "daigou", uid: U(5000 + i), lineName: "代購客人" + i, mode: "buy", status: i === 210 ? "已採購" : "已出貨", at: "2026-12-01 10:00", total: 100, qty: 1, form: {}, lines: [{ n: "x", q: 1, price: 100, sub: 100 }] }); }
+  d["dg:orders"] = JSON.stringify(dg); const { j } = await open(envOf(d)), of = (p) => j.orders.filter((o) => o.id.startsWith(p));
+  assert.equal(of("ZO").length, 230); assert.equal(of("ZD").length, 201); assert.ok(of("ZD").some((o) => o.id === dg[210]));
+});
+
 test("後台不讀整份型錄；舊訂單沒存的照片另外補", async () => {
   let loads = 0; const deps = { loadCatalog: async () => { loads++; return [{ b: "a", jan: "", code: "0", n: "x", img: "https://img/0.jpg" }]; } };
   const env = envOf(shop()), { j } = await open(env, "/admin/api/data", {}, deps);
@@ -61,6 +68,13 @@ test("某一區讀不到：其他照常，並寫明少了哪一區；設定讀�
   const { j } = await open(envOf(shop(), { fail: (k) => (k === "carts" ? "KV GET failed: 500" : /linepay/.test(k) ? "KV GET failed: 500" : "") }));
   assert.equal(j.ok, true); assert.equal(j.orders.length, 3); assert.deepEqual(j.carts, []); assert.equal(j.settings, null);
   assert.match(j.warn.join(), /購物車/); assert.match(j.warn.join(), /設定/);
+});
+
+test("代購的訂單、商品讀不到：要寫出來，不能當成「沒有代購」", async () => {
+  for (const [key, name] of [["dg:orders", "代購訂單"], ["dg:idx", "代購商品"]]) {
+    const { j } = await open(envOf(shop(), { fail: (k) => (k === key ? "KV get() limit exceeded for the day." : "") }));
+    assert.equal(j.ok, true); assert.equal(j.orders.length, 3); assert.equal(j.warn.length, 1); assert.match(j.warn[0], new RegExp(`^${name}（.*用量用完`));
+  }
 });
 
 test("整個讀不到：回一句看得懂的原因，不是丟錯", async () => {

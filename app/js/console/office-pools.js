@@ -7,7 +7,7 @@ import { Screen, nav } from "../core/app.js";
 import { md, nt, num } from "../core/format.js";
 import { Yen } from "../core/print.js";
 import { shake } from "../core/motion.js";
-import { CMD, act, ms, isDirect, poolName, codesOf } from "../data/office.js";
+import { CMD, act, ms, isDirect, poolName, codesOf, numIn } from "../data/office.js";
 import { live, FreshBtn, DemoTag, Paper, ask, Thumbs } from "./office-ui.js";
 import { paint } from "./inbox.js";
 
@@ -37,14 +37,17 @@ const askHere = (b) => ask({
   body: `這批有 ${num(b.n)} 筆訂單。東西都到齊的，會出現在「寄貨」；還有別家沒到的，會問客人要不要先寄。`,
   line: "會傳 LINE：問還有別家沒到的客人，要不要先寄",
   yes: "到貨了",
-  go: () => act(CMD.arrived(b.id)),
-  done: (r) => { const [ok, ask] = ["可以直接出貨", "要不要先寄"].map((k) => Number(new RegExp(`${k}：(\\d+)`).exec(r.text)?.[1] || 0)); return `${poolName(b.m)} 到貨了：${ok} 筆可以寄${ask ? `，${ask} 筆在問客人要不要先寄` : ""}`; },
+  go: () => act(CMD.arrived(b.id), { touch: b.orders || [] }),
+  done: (r) => {
+    const [ok, asked] = ["可以直接出貨", "要不要先寄"].map((k) => Number(new RegExp(`${k}：(\\d+)`).exec(r.text)?.[1] || 0)), quiet = /LINE 沒有傳到，要自己問：(.+)/.exec(r.text)?.[1];
+    return `${poolName(b.m)} 到貨了${ok ? `，${ok} 筆可以寄` : ""}${asked ? `，${asked} 筆在問客人要不要先寄` : ""}${quiet ? `。\nLINE 沒有傳到，要自己問他們要不要先寄：\n${quiet.split("、").join("\n")}` : ""}`;
+  },
 });
 
 /** 這批實際花多少：日圓、匯率、運費 → 這批的成本，營業額的淨利會跟著準 */
 function askCost(b) {
   const box = {}, one = (k, label, hint, unit, value = "") => html`<div class="field"><label for=${`of-c-${k}`}>${label}</label><span class="input-affix"><input class="input" id=${`of-c-${k}`} type="text" inputmode="decimal" autocomplete="off" value=${value} ref=${(x) => { box[k] = x; }}><span class="affix">${unit}</span></span>${hint ? html`<p class="field-hint">${hint}</p>` : null}</div>`;
-  const val = (k) => Number(String(box[k].value).replace(/[,，\s]/g, "")) || 0;
+  const val = (k) => numIn(box[k].value);
   return ask({
     title: "這批花了多少？",
     body: html`${one("jpy", "付給廠商的日圓", "含稅的總額", "日圓", b.cost?.jpy || "")}${one("rate", "匯率", "空著就用今天台銀的匯率", "", b.cost?.rate || "")}${one("ship", "國際運費和其他費用", "", "元", b.cost?.ship || "")}`,

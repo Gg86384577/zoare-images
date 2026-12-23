@@ -6,11 +6,11 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { hm, nt, num, rel } from "../core/format.js";
+import { hm, md, nt, num, rel } from "../core/format.js";
 import { Yen } from "../core/print.js";
 import { Pic } from "../core/shot.js";
 import { shipFee } from "../data/rules.js";
-import { office, wake, refresh, connect, lineUrl, isDemo, todoOf, STAGES, CMD, act, actDg, ms, platName, isFee, leftOf, cleanCode } from "../data/office.js";
+import { office, wake, refresh, connect, lineUrl, isDemo, todoOf, STAGES, CMD, act, actDg, ms, platName, isFee, leftOf, refOf, orderOf, lookup, dueOf, feeChoices, cleanCode, half, warnText } from "../data/office.js";
 
 /* ------------------------------------------------------------------ 跟著資料變 */
 
@@ -18,9 +18,12 @@ import { office, wake, refresh, connect, lineUrl, isDemo, todoOf, STAGES, CMD, a
  * live(畫面, 放內容的地方, draw)：資料換新的時候叫 draw(data)；還沒拿到資料的時候放說明（在拿、沒連上、打不開）。
  * 打開畫面、從別的 app 切回來，資料放超過一分鐘就自己更新；畫面上有 data-fresh 的按鈕會跟著顯示在不在更新。
  * blank()：換成說明之前，要把其他塊清掉的畫面用。
+ * 伺服器說有哪幾項這次沒讀到（data.warn），每一頁最上面都會寫出來：少了幾張單，不能讓他以為都處理完了。
  */
 export function live(el, host, draw, blank) {
   let shown = null;
+  const warn = html`<div class="of-warn" role="status" hidden></div>`;
+  host.before(warn);
   const sync = (s) => {
     for (const b of el.querySelectorAll("[data-fresh]")) {
       b.classList.toggle("is-busy", s.busy);
@@ -31,6 +34,9 @@ export function live(el, host, draw, blank) {
     if (now === shown) return;
     if (shown) host.classList.add("no-fx");                 // 第一次才播進場動畫，之後換資料直接換
     shown = now;
+    const miss = s.data?.warn || [];
+    warn.hidden = !miss.length;
+    mount(warn, miss.length ? html`<p class="notice notice-need">${icon("alert")}<span>${warnText(miss)}</span></p>` : "");
     if (s.data) { draw(s.data); return; }
     blank?.();
     host.__sig = undefined;                                 // 等一下資料來了要重畫，就算內容跟之前一樣
@@ -112,7 +118,8 @@ let working = false;
 /**
  * 動手前的確認：ask({ title, body, line, yes, go, done })
  *   line：會不會傳 LINE（true｜false｜一句話；不寫就不提）
- *   go()：按下去做的事，回傳 act() 那種 Promise；檢查沒過就自己顯示哪裡要改、回傳 null，面板會留著
+ *   go()：按下去做的事，回傳 act() 那種 Promise；檢查沒過就自己顯示哪裡要改、回傳 null，面板會留著；
+ *         其實該開另一張面板的（例如最後一樣改成 0＝取消整張單），回傳一個函式，會先關掉這張再叫它
  *   done：做好之後說的話（字，或 (結果) => 字）；結果很多行就開一張面板給他看
  * 回傳 Promise：做成了＝伺服器的回覆，沒做＝null
  */
@@ -129,6 +136,7 @@ export function ask({ title, body = null, line, yes, no = "先不要", go, done 
     async function run() {
       if (working) { toast("上一個動作還在處理，等一下", { icon: "hourglass" }); return; }
       const job = go();
+      if (typeof job === "function") { s.close(); job(); return; }
       if (!job) return;
       working = true;
       errEl.hidden = true;
@@ -144,7 +152,8 @@ export function ask({ title, body = null, line, yes, no = "先不要", go, done 
         if (!e?.known) console.error(e);
         errEl.textContent = e?.known ? e.message : "沒有成功，請再試一次。";
         errEl.hidden = false;
-        if (e?.lost) { yesBtn.hidden = true; noBtn.textContent = "我先看一下"; } else { yesBtn.disabled = false; yesBtn.textContent = yes; }
+        if (e?.lost || e?.stale) { yesBtn.hidden = true; noBtn.textContent = "我先看一下"; }      // 不確定做了沒、或這張單剛剛變了：先看過再說，不能照舊的畫面再按一次
+        else { yesBtn.disabled = false; yesBtn.textContent = yes; }
         if (!s.el.isConnected) toast(errEl.textContent, { icon: "alert", ms: 4200 });      // 等的時候他把面板關了
       } finally { working = false; }
     }
@@ -185,7 +194,7 @@ export function OrderPaper({ o, stage }) {
         ${o.lines.some((l) => l.img || l.id) ? Thumbs(o.lines, quick ? 4 : 6) : null}
       </span></span>
     </button>
-    ${quick ? html`<button class="btn btn-ghost of-o-act pg-paper" type="button" aria-label=${`${o.name}的 ${nt(o.total)} 收到了`} @click=${() => askPaid(o)}>收到了</button>` : null}
+    ${quick ? html`<button class="btn btn-ghost of-o-act pg-paper" type="button" aria-label=${`${o.name}的 ${nt(o.total)} 收到了`} @click=${() => askPaid(orderOf(office.get().data, o.id) || o)}>收到了</button>` : null}
   </div>`;
 }
 
@@ -193,20 +202,20 @@ export function OrderPaper({ o, stage }) {
 
 /** 收到錢了 */
 export function askPaid(o) {
-  const dg = o.plat === "daigou", self = dg && o.dg?.mode === "self", fee = isFee(o);
+  const dg = o.plat === "daigou", self = dg && o.dg?.mode === "self", fee = isFee(o), known = fee && orderOf(office.get().data, refOf(o));
   return ask({
     title: `收到 ${nt(o.total)} 了？`,
-    body: html`<dl class="of-kv">${[["客人", o.name], ["付款方式", o.pay || "轉帳"], ["後五碼", o.paid5]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
-      <p class="t-body">${self ? "按了就把代購的資源包傳給客人，他就能自己下單。" : fee ? "運費收到了，接著把包裹寄出去。" : dg ? "按了就變成「要去買」。" : o.memOnly ? "按了會員就開通。" : "按了就開始湊單，先付款的先寄。"}</p>`,
+    body: html`<dl class="of-kv">${[["客人", o.name], ["付款方式", o.pay || "轉帳"], ["後五碼", o.paid5], ["補哪一張", known ? known.dg?.pname || known.id : ""]].filter((x) => x[1]).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      <p class="t-body">${self ? "按了就把代購的資源包傳給客人，他就能自己下單。" : fee ? (known ? "運費收到了，接著把包裹寄出去。" : "客人沒寫是補哪一張的，收到之後再選。") : dg ? "按了就變成「要去買」。" : o.memOnly ? "按了會員就開通。" : "按了就開始湊單，先付款的先寄。"}</p>`,
     line: self ? "會傳 LINE：付款收到了，附上資源包" : "會傳 LINE：付款收到了",
     yes: "收到了",
-    go: () => (dg ? actDg(o.id, { status: "已付款" }) : act(CMD.paid(o.id), { id: o.id, now: "已付款" })),
+    go: () => (dg ? actDg(o, { status: "已付款" }) : act(CMD.paid(o.id), { on: o, now: "已付款" })),
     done: (r) => heard(r, `${o.name}的錢收到了`),
   });
 }
 
 /** 出貨時會員的運費券會自動用掉（一般會員抵國內、VIP 國內國際都抵），用掉的那一段就不收 */
-const couponNote = (tier) => (/VIP/.test(tier || "") ? "。VIP 有運費券會自動抵掉" : /一般會員/.test(tier || "") ? "。有運費券，國內會自動抵掉" : "");
+const couponNote = (tier) => (/VIP/.test(tier || "") ? "VIP 有運費券會自動抵掉" : /一般會員/.test(tier || "") ? "有運費券，國內會自動抵掉" : "");
 /** 出貨後伺服器說運費是用券抵的 */
 function couponUsed(text) {
   const m = /國內 (\S+?)・國際 (\S+)/.exec(text || "");
@@ -218,12 +227,12 @@ function couponUsed(text) {
 export function FeeField({ dom = shipFee(), optional = true, tier = "" } = {}) {
   let amt, kg, sum;
   const read = () => (amt.value.trim() === "" ? null : Math.max(0, Math.round(Number(amt.value) || 0)));
-  const total = () => { const n = read(); sum.textContent = n === null ? (optional ? "先空著也可以，之後再填、再通知客人。" : "填金額，或打幾公斤幫你算。") : `跟客人收：國內 ${dom}＋國際 ${num(n)}＝${nt(dom + n)}`; sum.textContent += couponNote(tier); };
+  const total = () => { const n = read(); sum.textContent = n === null ? (optional ? "先空著也可以，之後再填、再通知客人。" : "填金額，或打幾公斤幫你算。") : `跟客人收：國內 ${dom}＋國際 ${num(n)}＝${nt(dom + n)}`; if (couponNote(tier)) sum.textContent = `${sum.textContent.replace(/。$/, "")}。${couponNote(tier)}`; };
   const node = html`<div class="field of-fee">
     <label for="of-intl">國際運費</label>
     <div class="of-fee-row">
-      <span class="input-affix"><input class="input" id="of-intl" type="text" inputmode="numeric" autocomplete="off" placeholder="0" ref=${(x) => { amt = x; }} @input=${() => { amt.value = amt.value.replace(/[^\d]/g, "").slice(0, 5); kg.value = ""; total(); }}><span class="affix">元</span></span>
-      <span class="input-affix"><input class="input" type="text" inputmode="decimal" autocomplete="off" aria-label="包裹幾公斤，幫你算運費" placeholder="幾公斤" ref=${(x) => { kg = x; }} @input=${() => { kg.value = kg.value.replace(/[^\d.]/g, "").slice(0, 5); if (Number(kg.value) > 0) amt.value = String(shipFee({ kind: "intl", kg: Number(kg.value) })); total(); }}><span class="affix">公斤</span></span>
+      <span class="input-affix"><input class="input" id="of-intl" type="text" inputmode="numeric" autocomplete="off" placeholder="0" ref=${(x) => { amt = x; }} @input=${() => { amt.value = half(amt.value).replace(/[^\d]/g, "").slice(0, 5); kg.value = ""; total(); }}><span class="affix">元</span></span>
+      <span class="input-affix"><input class="input" type="text" inputmode="decimal" autocomplete="off" aria-label="包裹幾公斤，幫你算運費" placeholder="幾公斤" ref=${(x) => { kg = x; }} @input=${() => { kg.value = half(kg.value).replace(/[^\d.]/g, "").slice(0, 5); if (Number(kg.value) > 0) amt.value = String(shipFee({ kind: "intl", kg: Number(kg.value) })); total(); }}><span class="affix">公斤</span></span>
     </div>
     <p class="field-hint" ref=${(x) => { sum = x; }}></p>
   </div>`;
@@ -231,12 +240,12 @@ export function FeeField({ dom = shipFee(), optional = true, tier = "" } = {}) {
   return { node, read, kg: () => Number(kg.value) || 0, dom };
 }
 
-/** 寄件代碼 */
-export function CodeField() {
+/** 寄件代碼。hint：下面那句說明 */
+export function CodeField({ hint = "還沒拿到可以先空著。" } = {}) {
   let input;
   const node = html`<div class="field"><label for="of-code">賣貨便寄件代碼</label>
     <input class="input num" id="of-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="E63000000000" ref=${(x) => { input = x; }} @blur=${() => { input.value = cleanCode(input.value); }}>
-    <p class="field-hint">還沒拿到可以先空著。</p></div>`;
+    <p class="field-hint">${hint}</p></div>`;
   return { node, read: () => cleanCode(input.value) };
 }
 
@@ -249,7 +258,7 @@ export function askShip(o, who = "全部") {
     body: html`${part ? html`<p class="t-body">這次寄：<b>${part}</b>${rest ? `，還有 ${rest} 家之後再寄。` : "。"}</p>` : null}${code.node}${fee.node}`,
     line: "會傳 LINE：寄出了、寄件代碼、運費多少",
     yes: "寄出",
-    go: () => act(CMD.ship(o.id, who, { code: code.read(), intl: fee.read() }), rest ? null : { id: o.id, now: "已出貨" }),
+    go: () => act(CMD.ship(o.id, who, { code: code.read(), intl: fee.read() }), { on: o, now: rest ? null : "已出貨" }),
     done: (r) => heard(r, `${o.name}的貨寄出了`) + couponUsed(r.text),
   });
 }
@@ -262,7 +271,7 @@ export function askIntl(o) {
     body: fee.node,
     line: "會傳 LINE：這次的運費合計",
     yes: "填好了",
-    go: () => { const n = fee.read(); if (n === null) { fee.node.classList.add("is-error"); return null; } return act(CMD.intl(o.id, n)); },
+    go: () => { const n = fee.read(); if (n === null) { fee.node.classList.add("is-error"); return null; } return act(CMD.intl(o.id, n), { on: o }); },
     done: (r) => heard(r, `${o.name}的運費填好了`),
   });
 }
@@ -278,14 +287,30 @@ export function askArrived(o) {
     go: () => {
       const n = fee.read(), kg = fee.kg();
       if (n === null) { fee.node.classList.add("is-error"); return null; }
-      return actDg(o.id, { status: "已到貨-待收運費", fee: `國際運費${kg ? ` ${kg} 公斤` : ""} NT$${num(n)}＋賣貨便 ${fee.dom}＝${num(n + fee.dom)}` });
+      return actDg(o, { status: "已到貨-待收運費", fee: `國際運費${kg ? ` ${kg} 公斤` : ""} NT$${num(n)}＋賣貨便 ${fee.dom}＝${num(n + fee.dom)}` });
     },
     done: (r) => heard(r, `${o.name}的運費填好了`),
   });
 }
 
-/** 代購寄出 */
+/** 代購寄出。運費還沒在這裡收到的（客人用別的方式付），先提醒要收多少 */
 export function askDgShip(o) {
-  const code = CodeField();
-  return ask({ title: `寄給${o.name}`, body: code.node, line: "會傳 LINE：寄出了、寄件代碼", yes: "寄出", go: () => actDg(o.id, { status: "已出貨", track: code.read() }), done: (r) => heard(r, `${o.name}的代購寄出了`) });
+  const code = CodeField(), due = dueOf(o), owed = o.status === "已到貨-待收運費" && !lookup(office.get().data).paid.has(o.id);
+  return ask({ title: `寄給${o.name}`, body: html`${owed ? html`<p class="notice notice-need">${icon("alert")}<span>${due ? `運費 ${nt(due)} ` : "運費"}收到了再寄。</span></p>` : null}${code.node}`, line: "會傳 LINE：寄出了、寄件代碼", yes: "寄出", go: () => actDg(o, { status: "已出貨", track: code.read() }), done: (r) => heard(r, `${o.name}的代購寄出了`) });
+}
+
+/** 這筆運費是補哪一張的：客人沒寫、寫錯的時候，老闆從他的代購單裡選。金額剛好對得上的先幫他選好，還是要他按 */
+export function askMatch(o) {
+  const d = office.get().data, { paid } = lookup(d), list = feeChoices(d, o), same = list.filter((g) => g.status === "已到貨-待收運費" && !paid.has(g.id) && dueOf(g) === o.total);
+  let pick = same.length === 1 ? same[0].id : "", box;
+  const word = (g) => (g.status === "已出貨" ? "寄出了" : paid.has(g.id) ? "運費收過了" : dueOf(g) ? `在等運費 ${nt(dueOf(g))}` : "在等運費");
+  const draw = () => mount(box, list.map((g) => html`<button class="choice ${g.id === pick ? "is-on" : ""}" type="button" aria-pressed=${String(g.id === pick)} @click=${() => { pick = g.id; draw(); }}><b class="t-name clamp-2">${g.dg?.pname || g.id}</b><span class="t-caption">${word(g)}・${md(ms(g.at))} 下單</span></button>`));
+  return ask({
+    title: `${nt(o.total)} 是補哪一張？`,
+    body: html`<div class="choices" ref=${(x) => { box = x; draw(); }}></div>`,
+    line: false,
+    yes: "就是這張",
+    go: () => { if (!pick) { toast("先選是哪一張", { icon: "info" }); return null; } return actDg(o, { ref: pick }, false); },
+    done: () => (orderOf(office.get().data, pick)?.status === "已到貨-待收運費" ? "對好了，那張可以寄了" : "對好了"),
+  });
 }

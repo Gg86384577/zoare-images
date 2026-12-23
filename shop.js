@@ -320,7 +320,7 @@ export const CLR_CAT = "跳樓大拍賣", CLR_MIN = 20, CLR_MFR = "跳樓大拍�
 export async function clrSold(env, force = false) {
   if (!force) { try { const c = JSON.parse((await env.SESSIONS.get("clrsold")) || "null"); if (c && Date.now() - c.at < 120e3) return c.m; } catch (e) {} }
   const m = {};
-  for (const o of await allOrders(env, 200)) { if (o.status === "已取消") continue; for (const l of o.lines || []) if (l.clr) m[l.k] = (m[l.k] || 0) + l.q; }
+  for (const o of await allOrders(env, 500)) { if (o.status === "已取消") continue; for (const l of o.lines || []) if (l.clr) m[l.k] = (m[l.k] || 0) + l.q; }
   await env.SESSIONS.put("clrsold", JSON.stringify({ at: Date.now(), m }));
   return m;
 }
@@ -2471,7 +2471,7 @@ function closeIfShipped(o) {
   if (o.status === "已付款" && ms.length && ms.every((x) => o.sh && o.sh[x])) { o.statusBefore = o.status; o.status = "已出貨"; }
 }
 async function findOrdersByName(env, name) {
-  const all = await allOrders(env);
+  const all = await allOrders(env, 500);
   return all.filter((o) => o.lineName.includes(name) || (o.form && o.form.name && o.form.name.includes(name)));
 }
 // ---------- 合併同一位客人的訂單（還沒向日本叫貨、還沒出貨的才可以）----------
@@ -2570,7 +2570,7 @@ async function ownerOrders(env, t, deps) {
   if (sm) return await salesReport(env, sm[2] || "");
   // 客人訂單總覽
   if (/^(客人訂單|所有訂單|訂單追蹤|未完成訂單|追蹤訂單)$/.test(t)) {
-    const open = (await allOrders(env)).filter((o) => OPEN.includes(o.status));
+    const open = (await allOrders(env, 500)).filter((o) => OPEN.includes(o.status));
     if (!open.length) return "目前沒有進行中的訂單👌";
     const byC = {};
     for (const o of open) (byC[o.lineName] = byC[o.lineName] || []).push(o);

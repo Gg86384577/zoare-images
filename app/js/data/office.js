@@ -5,7 +5,7 @@
 
 import { LIVE } from "../config.js";
 import { createStore } from "../core/store.js";
-import { poolLabels } from "./rules.js";
+import { poolLabels, feeAmount } from "./rules.js";
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 export const UNPAID = ["待付款", "已回報匯款", "待確認"];
@@ -13,6 +13,11 @@ export const PLATS = [["all", "全部"], ["jp", "批發"], ["women", "女裝"], 
 export const platName = (id) => (PLATS.find((p) => p[0] === id) || PLATS[1])[1];
 /** 會員等級：後台的代號 → 名字 */
 export const TIERS = [["none", "非會員"], ["member", "一般會員"], ["vip", "VIP"]];
+
+/** 全形的英文、數字、符號 → 半形（手機的中文鍵盤常常打出全形） */
+export const half = (s) => String(s ?? "").normalize("NFKC");
+/** 使用者打的數字：「１，２００」「1200 」都看得懂；看不懂是 0 */
+export const numIn = (s) => Number(half(s).replace(/[,，\s]/g, "")) || 0;
 
 /** 後台給的時間「2026-12-23 14:05」是台灣時間 → 毫秒；看不懂回 0 */
 export function ms(t) {
@@ -26,12 +31,38 @@ export function ms(t) {
 export const isFee = (o) => o.plat === "daigou" && o.dg?.mode === "ship";
 /** 不用湊單的：女裝、跳樓大拍賣，付款後直接調貨 */
 export const isDirect = (g) => /^韓系女裝/.test(g.m) || /^跳樓大拍賣/.test(g.m);
-/** 一組的名字。少量叫貨是單一款自己湊一組，伺服器寫成「少量・品名」，畫面上「少量」另外用小標 */
-export const poolName = (m) => String(m || "").replace(/^少量・/, "");
+/** 還沒寄的那幾家 */
+export const leftOf = (o) => (o.mst || []).filter((g) => g.k !== "sh" && g.k !== "x");
+/** 不用湊的那一部分，寄的時候要寫哪一家。整張都是就「全部」；跟要湊單的混在一張的只寄那一家，其他的還沒到，不能一起標成寄出 */
+export function directOf(o) {
+  const left = leftOf(o), mine = left.filter((g) => isDirect(g) && g.k !== "po");
+  return !mine.length || mine.length === left.length ? "全部" : mine[0].m;
+}
+/** 這次寄的是哪幾樣。who：「全部」「已到貨」或廠商名 */
+export function partOf(o, who) {
+  const left = leftOf(o), now = new Set((who === "全部" ? left : who === "已到貨" ? left.filter((g) => g.k === "arr") : [{ m: who }]).map((g) => g.m)), lines = (o.lines || []).filter((l) => !l.sh);
+  return lines.some((l) => l.m) ? lines.filter((l) => now.has(l.m)) : lines;
+}
+/** 伺服器說哪幾項這次沒讀到（「代購訂單（原因）」）：同一個原因的寫在一起 */
+export function warnText(list, most = 4) {
+  const by = new Map();
+  for (const w of list.slice(0, most)) { const [, name, why] = /^(.+?)（(.+)）$/.exec(w) || [null, w, ""]; by.set(why, [...(by.get(why) || []), name]); }
+  const said = [...by].map(([why, names]) => `${names.join("、")}這次沒讀到${why ? `：${why}` : ""}`).join("；");
+  return `${said}${list.length > most ? `，還有 ${list.length - most} 項` : ""}。數字會少算。${list.every((x) => /早上 8 點/.test(x)) ? "" : "按右上角的更新再試一次。"}`;
+}
+
+/** 一列商品：款式和尺寸分開。女裝的尺寸寫在品名最後面，品名長的時候剛好被切掉，跟廠商調貨就不知道是哪個尺寸 */
+export function lineOf(l) {
+  const s = String(l?.n || "").replace(/^韓系女裝\s+/, ""), m = /^(.+)・尺寸\s*(\S{1,12})$/.exec(s);
+  return m ? { name: m[1], size: m[2] } : { name: s, size: "" };
+}
+
+/** 一組的名字。少量叫貨是單一款自己湊一組，伺服器寫成「少量・品名的前 24 個字」：「少量」畫面上另外用小標，被切短的品名後面補「…」 */
+export const poolName = (m) => { const s = String(m || ""), n = s.replace(/^少量・/, ""); return n !== s && n.length >= 24 ? `${n.trim()}…` : n; };
 /** 客人在 app 上看到的代號（「MO1」）：客人問哪一組什麼時候滿，才對得起來。示範的本來就是代號，不用再寫 */
 export const codesOf = (list) => { const names = poolLabels(list.map((p) => p.code).filter(Boolean)); return new Map(list.filter((p) => p.code).map((p) => [p.m, names.get(p.code).replace(/^湊單組\s*/, "")])); };
-/** 補運費單對的是哪一張 */
-export const refOf = (o) => o.dg?.ref || /原訂單 (Z[OWD]\w{6,14})/.exec(o.situation || "")?.[1] || "";
+/** 補運費單對的是哪一張（客人自己打的：小寫、全形、前後空白都算對） */
+export const refOf = (o) => half(o.dg?.ref).toUpperCase().replace(/[^A-Z0-9-]/g, "") || /原訂單 (Z[OWD]\w{6,14})/.exec(o.situation || "")?.[1] || "";
 
 /**
  * 一張單現在在哪一步。who：me 等你做｜them 在等客人或廠商｜done 寄出了｜off 取消、退款
@@ -40,6 +71,7 @@ export const refOf = (o) => o.dg?.ref || /原訂單 (Z[OWD]\w{6,14})/.exec(o.sit
 export const STAGES = {
   check: { label: "要對帳", who: "me", pg: "lemon" },
   refund: { label: "要退款", who: "me", pg: "alt" },
+  match: { label: "要對單", who: "me", pg: "sky" },
   ship: { label: "可以寄了", who: "me", pg: "sky" },
   direct: { label: "要調貨", who: "me", pg: "sky" },
   buy: { label: "要去買", who: "me", pg: "pink" },
@@ -55,18 +87,31 @@ export const STAGES = {
   off: { label: "取消", who: "off", pg: "paper" },
 };
 
-/** 判斷「輪到誰」要先知道的事：哪些貨到齊可以寄、哪些在等客人說要不要先寄、哪些代購單的運費已經收到 */
+const DUE = "已到貨-待收運費", isGoods = (o) => o.plat === "daigou" && !isFee(o);
+/**
+ * 判斷「輪到誰」要先知道的事：哪些貨到齊可以寄、哪些在等客人說要不要先寄、哪些代購單的運費已經收到。
+ * 補運費單是客人自己寫「補哪一張」的，舊的代購頁可以不填，也可能打錯：對不到、而且他還有在等運費的單，就放進 lost，
+ * 請老闆選是哪一張。不自己照金額猜，猜錯會把沒付運費的寄出去。
+ */
 export function lookup(d) {
-  const P = d?.pools || {};
+  const P = d?.pools || {}, all = d?.orders || [], goods = all.filter(isGoods), ids = new Set(goods.map((o) => o.id));
+  const fees = all.filter((o) => isFee(o) && ["已付款", "已出貨"].includes(o.status)), paid = new Set(fees.map(refOf).filter(Boolean));
+  const waits = goods.filter((g) => g.status === DUE && !paid.has(g.id));
   return {
     ready: new Set((P.ready || []).map((x) => x.id)),
     hold: new Map((P.hold || []).map((x) => [x.id, x.choice || ""])),
-    paid: new Set((d?.orders || []).filter((o) => isFee(o) && ["已付款", "已出貨"].includes(o.status)).map(refOf).filter(Boolean)),
+    paid,
+    lost: new Set(fees.filter((o) => !ids.has(refOf(o)) && waits.some((g) => g.uid === o.uid && String(o.at) >= String(g.dg?.arrAt || ""))).map((o) => o.id)),      // 通知他付運費之前就付的，不是這張的
   };
 }
-
-/** 還沒寄的那幾家 */
-export const leftOf = (o) => (o.mst || []).filter((g) => g.k !== "sh" && g.k !== "x");
+/** 這張代購單的補運費單（取消的不算） */
+/** 這張代購單要收多少運費（「…＝438」）；看不出來是 0 */
+export const dueOf = (o) => feeAmount(o.dg?.fee) || 0;
+/** 這筆運費可能是補哪一張：同一位客人的代購單，在等運費的在前面，金額一樣的更前面；已經寄出的也列，舊單的運費才有地方記 */
+export function feeChoices(d, fee) {
+  const { paid } = lookup(d), rank = (g) => (g.status !== DUE || paid.has(g.id) ? 2 : dueOf(g) === fee.total ? 0 : 1);
+  return (d?.orders || []).filter((g) => isGoods(g) && g.uid === fee.uid && [DUE, "已出貨"].includes(g.status)).sort((a, b) => rank(a) - rank(b) || String(b.at).localeCompare(String(a.at))).slice(0, 6);
+}
 
 export function stageOf(o, look) {
   const s = o.status, x = look || lookup();
@@ -75,14 +120,15 @@ export function stageOf(o, look) {
   if (s === "已取消" || s === "已退款") return "off";
   if (s === "已出貨") return "done";
   if (o.plat === "daigou") {
-    if (isFee(o)) return "done";
+    if (isFee(o)) return x.lost.has(o.id) ? "match" : "done";
     if (s === "沒搶到-待退款") return "refund";
-    if (s === "已到貨-待收運費") return x.paid.has(o.id) ? "ship" : "fee";
+    if (s === DUE) return x.paid.has(o.id) ? "ship" : "fee";
     if (s === "已採購") return "coming";
     return o.dg?.mode === "self" ? (o.dg.packSent ? "away" : "pack") : "buy";
   }
   if (o.memOnly) return "mem";
   const left = leftOf(o), arr = left.filter((g) => g.k === "arr");
+  if (o.mst?.length && !left.length) return "done";          // 每一家都寄了
   if (x.ready.has(o.id)) return "ship";
   if (x.hold.has(o.id)) return "hold";
   if (arr.length) return arr.length === left.length ? "ship" : "hold";
@@ -134,6 +180,7 @@ export function todoOf(d) {
   return [
     { id: "check", n: n("check"), unit: "筆", word: "要對帳", text: "客人說付了，看錢進來了沒", sum: sumOf(by.check || []), pg: "lemon", go: to("check") },
     { id: "refund", n: n("refund"), unit: "筆", word: "要退款", text: "代購沒買到，把錢退給客人", sum: sumOf(by.refund || []), pg: "alt", go: to("refund") },
+    { id: "match", n: n("match"), unit: "筆", word: "運費要對單", text: "客人付了運費，沒寫是哪一張的", pg: "sky", go: n("match") === 1 ? ["order", { id: by.match[0].o.id }] : to("match") },
     { id: "ship", n: n("ship"), unit: "筆", word: "可以寄了", text: "貨到齊了，寄給客人", pg: "sky", go: ["ship"] },
     { id: "po", n: po.length, unit: unitOf(po), word: "湊滿了", text: `可以叫貨：${names(po.map((p) => poolName(p.m)))}`, pg: "pink", go: ["pools"] },
     { id: "direct", n: n("direct"), unit: "筆", word: "要調貨", text: "女裝、跳樓大拍賣，付款就調", pg: "sky", go: to("direct") },
@@ -162,7 +209,8 @@ export function waitOf(d, now = Date.now()) {
     { id: "pool", n: open.length, unit: unitOf(open), word: "還在湊單", text: open.length ? `最快的是${poolName(open.slice().sort((a, b) => b.pct - a.pct)[0].m)}` : "", go: ["pools"] },
     { id: "batch", n: away.length, unit: "批", word: "等廠商到貨", text: names(away.map((b) => poolName(b.m))), go: ["pools", { at: "batches" }] },
     { id: "hold", n: n("hold"), word: "等客人說要不要先寄", text: "有一部分到了，其他還沒", go: ["ship", { at: "hold" }] },
-    { id: "coming", n: (by.coming || []).filter((o) => o.plat === "daigou").length + n("away"), word: "代購等到貨", text: "到了秤重，跟客人說運費", go: ["orders", { stage: "coming", plat: "daigou" }] },
+    { id: "coming", n: (by.coming || []).filter((o) => o.plat === "daigou").length, word: "代購等到貨", text: "到了秤重，跟客人說運費", go: ["orders", { stage: "coming", plat: "daigou" }] },
+    { id: "away", n: n("away"), word: "等客人的包裹到", text: "他自己買的，會寄到我們這裡", go: ["orders", { stage: "away" }] },
     { id: "fee", n: n("fee"), word: "等客人付運費", text: "代購到貨了，運費收到就寄", go: ["orders", { stage: "fee" }] },
     { id: "cart", n: (d.carts || []).length, unit: "位", word: "購物車沒結帳", text: "可以提醒一下", go: ["people", { tab: "carts" }] },
   ].filter((x) => x.n);
@@ -171,7 +219,7 @@ export function waitOf(d, now = Date.now()) {
 /* ------------------------------------------------------------------ 按鈕 → 指令 */
 
 /** 寄件代碼只留英文數字和 -，不會被當成別的指令 */
-export const cleanCode = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40);
+export const cleanCode = (s) => half(s).toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40);
 /** 一行的字（備註、公告…）：換行會變成另一個指令，先接成一行 */
 const oneLine = (s) => String(s || "").replace(/\s*\n+\s*/g, "，").trim();
 const int = (n) => Math.max(0, Math.round(Number(n) || 0));
@@ -184,9 +232,11 @@ export const CMD = {
   /** who：「全部」「已到貨」或廠商名；intl：國際運費，null＝還不知道（之後再填） */
   ship: (id, who, { code = "", intl = null } = {}) => `${id} 分批出貨 ${who}${cleanCode(code) ? ` ${cleanCode(code)}` : ""}${intl == null || intl === "" ? "" : ` 國際${int(intl)}`}`,
   intl: (id, n) => `${id} 國際運費 ${int(n)}`,
+  /** 整張都寄了、那時候沒填代碼的，補上去 */
+  track: (id, code) => `${id} 已出貨 ${cleanCode(code)}`,
   memo: (id, text) => `${id} 備註 ${oneLine(text)}`,
   qty: (id, i, q) => `${id} #${i + 1} 改 ${int(q)}`,
-  add: (id, what, q) => `${id} 加 ${oneLine(what)} ${Math.max(1, int(q))}`,
+  add: (id, what, q, size = "") => `${id} 加 ${oneLine(what)}${size.trim() ? ` 尺寸 ${half(size).replace(/\s+/g, "").slice(0, 12)}` : ""} ${Math.max(1, int(q))}`,
   merge: (ids) => `合併 ${ids.join(" ")}`,
   diff: (id) => `${id} 差額已處理`,
   ordered: (m) => `叫貨 ${m} 完成`,
@@ -206,19 +256,19 @@ export const CMD = {
 /** 貼上來的一整串「訂單編號 寄件代碼 國際220」→ 一行一張；看不懂的另外列出來 */
 export function parseCodes(text) {
   const rows = [], bad = [];
-  for (const line of String(text || "").split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
+  for (const line of half(text).split(/\n+/).map((x) => x.trim()).filter(Boolean)) {
     const m = /^(Z[OW]\w{10})[\s,，、:：]+([A-Za-z0-9-]{5,40})(?:[\s,，、]+(?:國際(?:運費)?)?\s*\$?(\d{1,5}))?$/i.exec(line);
     if (m) rows.push({ id: m[1].toUpperCase(), code: cleanCode(m[2]), intl: m[3] == null ? null : Number(m[3]) }); else bad.push(line);
   }
   return { rows, bad };
 }
 
-/** 伺服器一次最多收 2000 個字：很多張的分幾次送，免得最後一行的代碼被切斷 */
-export function shipParts(rows, max = 1800) {
+/** 伺服器一次最多收 2000 個字，一次處理太多張也會超過它的上限：很多張的分幾次送，免得最後幾行沒做到 */
+export function shipParts(rows, max = 1800, most = 40) {
   const parts = [];
   for (const r of rows) {
     const last = parts.at(-1);
-    if (last && CMD.shipMany([...last, r]).length <= max) last.push(r); else parts.push([r]);
+    if (last && last.length < most && CMD.shipMany([...last, r]).length <= max) last.push(r); else parts.push([r]);
   }
   return parts;
 }
@@ -316,11 +366,28 @@ export async function refresh({ force = false } = {}) {
 /** 畫面打開時：沒有資料就拿，放超過一分鐘的重新拿 */
 export const wake = () => { if (!S().busy && (!S().data || Date.now() - S().at > 60e3)) refresh(); };
 
-/** 送出一個動作，做完把資料換成新的。fn 收到資料來源，回傳伺服器說的話；失敗會丟出看得懂的錯誤 */
-async function send(fn, mark) {
+/* 按鈕是照畫面上看到的做的；同一時間客人可能剛付款、剛取消，自動對帳也會改單。所以送指令時一起送「我看到的是哪一版」（v），
+   伺服器現在的不一樣就不做，回一句現在是什麼樣子。我自己剛改過的先不比：伺服器給的可能還是改之前的，會誤會 */
+const didAt = new Map(), justMe = (id) => Date.now() - (didAt.get(id) || 0) < FRESH;
+const listOf = (on) => [on || []].flat().filter(Boolean);
+/** on＝畫面上那張單（或好幾張）｜pool＝叫貨清單上的單號｜news＝要拿掉的那則公告｜cart＝提醒哪一位 */
+export function expectOf({ on, pool, news, cart } = {}) {
+  const orders = listOf(on).filter((o) => o.v && !justMe(o.id)).map((o) => ({ id: o.id, v: o.v }));
+  const e = { ...(orders.length ? { orders } : {}), ...(pool ? { pool } : {}), ...(news != null ? { news } : {}), ...(cart ? { cart } : {}) };
+  return Object.keys(e).length ? e : undefined;
+}
+
+/** 送出一個動作，做完把資料換成新的。fn 收到資料來源，回傳伺服器說的話；失敗會丟出看得懂的錯誤。touch＝會動到哪幾張單 */
+async function send(fn, { mark = null, touch = [] } = {}) {
   const api = await open(), was = mark && orderOf(S().data, mark.id)?.status;
   let r;
-  try { r = await fn(api); } catch (e) { if (e?.lost) await refresh({ force: true }); throw e; }      // 不確定有沒有改到：先把畫面換成最新的給他看
+  try { r = await fn(api); }
+  catch (e) {
+    if (e?.data?.stale) { e.stale = true; for (const id of touch) seen.delete(id); }
+    if (e?.lost || e?.stale) await refresh({ force: true });      // 不確定有沒有改到、或別的地方改過了：先把畫面換成最新的給他看
+    throw e;
+  }
+  if (r.ok) for (const id of touch) didAt.set(id, Date.now());
   if (mark && r.ok && was && was !== mark.now) {
     seen.set(mark.id, { was, now: mark.now, at: Date.now() });
     office.set({ data: settle(S().data) });                 // 先改畫面：等一下就算拿不到新資料，也不會看起來像還沒按
@@ -328,8 +395,15 @@ async function send(fn, mark) {
   await refresh({ force: true });
   return r;
 }
-/** 送一個指令（CMD 裡的）。mark＝{ id, now }：這張單會變成哪個狀態 */
-export const act = (text, mark) => send(async (api) => readReply(await api.cmd(text)), mark);
+/**
+ * 送一個指令（CMD 裡的）。how：
+ *   on＝動到的那張單（或好幾張），就是畫面上那一份；now＝它會變成哪個狀態
+ *   pool、news、cart＝見 expectOf；touch＝還會動到哪些單號（叫貨、到貨）
+ */
+export const act = (text, how = {}) => {
+  const ids = [...listOf(how.on).map((o) => o.id), ...(how.id ? [how.id] : []), ...(how.pool || []), ...(how.touch || [])];
+  return send(async (api) => readReply(await api.cmd(text, expectOf(how))), { mark: how.now ? { id: ids[0], now: how.now } : null, touch: ids });
+};
 /** 整批寄出 */
 export const shipAll = (rows) => send(async (api) => {
   const sum = { ok: [], quiet: [], bad: [] };
@@ -337,21 +411,28 @@ export const shipAll = (rows) => send(async (api) => {
   const no = sum.bad.length ? `沒寄成的 ${sum.bad.length} 張：\n${sum.bad.join("\n")}` : "";
   if (!sum.ok.length) return { ok: false, text: no || "沒有寄成，請再試一次。" };
   return { ok: true, told: !sum.quiet.length, text: [`${sum.ok.length} 張寄出了${sum.quiet.length ? "" : "，也通知客人了"}`, sum.quiet.length ? `LINE 沒有傳到客人，要自己跟他說：\n${sum.quiet.join("\n")}` : "", no].filter(Boolean).join("\n\n") };
-});
+}, { touch: rows.map((r) => r.id) });
 /** 可以提醒的購物車：還沒提醒過、放超過一小時（剛放的可能還在逛） */
 export const dueCarts = (d, now = Date.now()) => (d?.carts || []).filter((c) => !c.reminded && now - c.at > HOUR);
-/** 一次提醒好幾位。「購物車提醒 全部」連提醒過的都會再傳一次，所以除非剛好就是全部，不然一位一位傳 */
+/** 一次提醒好幾位：一位一位傳，只傳給說好的那幾位（「購物車提醒 全部」會連剛放的、提醒過的都傳）。剛結帳、別的地方提醒過的跳過 */
 export const remindCarts = (list) => send(async (api) => {
-  if (list.length === (S().data?.carts || []).length) return readReply(await api.cmd(CMD.cart()));
   let n = 0;
-  for (const c of list) if (readReply(await api.cmd(CMD.cart(c.uid))).ok) n++;
-  return { ok: n > 0, text: n ? `提醒了 ${n} 位客人` : "沒有傳成，請再試一次。" };
+  const miss = [], skip = [];
+  for (const c of list) {
+    try { if (readReply(await api.cmd(CMD.cart(c.uid), expectOf({ cart: c.uid }))).ok) n++; else miss.push(c.name); }
+    catch (e) { if (!e?.data?.stale) throw e; skip.push(c.name); }
+  }
+  const text = [n ? `提醒了 ${n} 位客人` : "", skip.length ? `${skip.join("、")}剛剛結帳了、或已經提醒過，沒有再傳` : "", miss.length ? `LINE 沒有傳到${miss.join("、")}，要自己跟他說` : ""].filter(Boolean).join("\n");
+  return { ok: n > 0 || !miss.length, text };
 });
-/** 代購的單不走指令：直接改狀態、物流單號、運費通知、備註。notify＝照狀態傳 LINE 給客人 */
-export const actDg = (id, patch, notify = true) => send(async (api) => {
-  const r = await api.dg({ id, notify, ...patch });
-  return { ok: true, told: !!r.sent, text: r.sent ? "已更新，也通知客人了" : "已更新", order: r.order };
-}, patch.status ? { id, now: patch.status } : null);
+/** 代購的單不走指令：直接改狀態、物流單號、運費通知、備註、補哪一張。o＝畫面上那張單；notify＝照狀態傳 LINE 給客人 */
+export const actDg = (o, patch, notify = true) => {
+  const { id, v } = typeof o === "string" ? { id: o } : o, sure = Object.keys(patch).join() !== "memo";      // 備註只有自己看，不用比對
+  return send(async (api) => {
+    const r = await api.dg({ id, notify, ...(v && sure && !justMe(id) ? { v } : {}), ...patch });
+    return { ok: true, told: !!r.sent, text: r.sent ? "已更新，也通知客人了" : "已更新", order: r.order };
+  }, { mark: patch.status ? { id, now: patch.status } : null, touch: [id] });
+};
 /** 改會員等級（設成會員從今天算一個月） */
 export const setTier = (uid, tier) => send(async (api) => ({ ok: true, text: await api.tier(uid, tier) }));
 /** 示範資料回到一開始的樣子（正式的訂單不會動到） */
@@ -359,6 +440,7 @@ export async function resetOffice() {
   if (LIVE) return;
   (await open()).reset();
   seen.clear();
+  didAt.clear();
   await refresh({ force: true });
 }
 /** 示範：假裝有客人剛下了一張單 */

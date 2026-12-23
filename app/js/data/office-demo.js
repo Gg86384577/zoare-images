@@ -29,9 +29,10 @@ const uid = (who) => `demo-${who}`;
 /** 一張批發／女裝的單：什麼時候下的（幾小時前）、誰、買什麼 */
 function wholesale(h, who, items, more = {}) {
   const [name, tier] = PEOPLE[who], now = D.now, plat = more.plat || "jp";
+  const named = (it, v) => { const [, color, size] = /^(.*)・([^・]+)$/.exec(v) || []; return plat === "women" && size ? `${it.name}（${color}）・尺寸 ${size}` : `${it.name} ${v}`; };      // 女裝照正式的寫法
   const lines = items.map(([id, q, variant]) => {
     const it = getItem(id), small = variant === SMALL, price = priceOf(it, RULE[tier], { small });
-    return { k: id, n: small ? `${it.name}（少量）` : variant ? `${it.name} ${variant}` : it.name, img: it.img, q, price, m: plat === "women" ? WOMEN : it.clr ? CLR : small ? SMALL + it.name.slice(0, 24) : getPool(it.pool)?.label || "湊單組 K2" };
+    return { k: id, n: small ? `${it.name}（少量）` : variant ? named(it, variant) : it.name, img: it.img, q, price, m: plat === "women" ? WOMEN : it.clr ? CLR : small ? SMALL + it.name.slice(0, 24) : getPool(it.pool)?.label || "湊單組 K2" };
   });
   const i = seq++, when = now - h * HOUR;
   return { id: `${plat === "women" ? "ZW" : "ZO"}${day(when).slice(2).replace(/-/g, "")}${(0x5a3f + i * 7919).toString(36).toUpperCase().slice(-4).padStart(4, "A")}`,
@@ -142,10 +143,10 @@ const diffOf = (o) => (paidUp(o) && o.paidAmt && o.paidAmt !== total(o) && o.dif
 const SAY = { 待付款: "等客人付款", 待確認: "付款截圖對不上，要人工確認", 已付款: "已付款，等出貨", 已出貨: "已出貨", 已取消: "已取消", 已採購: "搶購成功，等商品到貨", "沒搶到-待退款": "沒搶到，要全額退款給客人", 已退款: "已全額退款", "已到貨-待收運費": "已到貨，等客人付運費" };
 
 function view(o, P) {
-  const line = (l) => ({ ...(l.img ? { id: l.k } : {}), n: l.n, q: l.q, price: l.price, sub: l.price * l.q, jan: "", img: l.img, sh: !!(o.sh && o.sh[l.m]) }), sum = total(o), qty = o.lines.reduce((n, l) => n + l.q, 0);
+  const line = (l) => ({ ...(l.img ? { id: l.k } : {}), n: l.n, q: l.q, price: l.price, sub: l.price * l.q, jan: "", img: l.img, ...(l.m ? { m: l.m } : {}), sh: !!(o.sh && o.sh[l.m]) }), sum = total(o), qty = o.lines.reduce((n, l) => n + l.q, 0);
   const base = { id: o.id, plat: o.plat, uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: (o.status === "已回報匯款" ? `客人回報後五碼 ${o.paid5}，等截圖` : SAY[o.status] || o.status) + (o.ref ? `\n　原訂單 ${o.ref}` : ""), memo: o.memo, total: sum, qty, pay: o.form.pay, paid5: o.paid5, track: o.track, form: o.form, notes: [], lines: o.lines.map(line) };
   if (o.plat === "daigou") return { ...base, tier: "", diff: "", memOnly: false, mst: [], shipDue: 0, intlPend: false, mergeWith: [], profit: o.mode === "ship" ? 0 : sum - o.cost * qty, profitMissing: false,
-    dg: { mode: o.mode, feeName: o.feeName, pname: o.pname, fee: o.fee || "", packSent: !!o.packSent, closeAt: "", ref: o.ref || "" } };
+    dg: { mode: o.mode, feeName: o.feeName, pname: o.pname, fee: o.fee || "", packSent: !!o.packSent, closeAt: "", ref: o.ref || "", arrAt: o.arrAt || "" } };
   const same = canMerge(o) ? D.orders.filter((x) => x.uid === o.uid && x.plat === o.plat && canMerge(x)).map((x) => x.id) : [];
   return { ...base, tier: TIER[D.tiers[o.uid]?.tier || o.tier], diff: diffOf(o), memOnly: o.lines.length > 0 && o.lines.every((l) => l.mem), mst: steps(o, P), shipDue: o.shipDue, intlPend: Object.values(o.sh).some((x) => x.fee?.intl === null), mergeWith: same.length > 1 ? same : [] };
 }
@@ -267,6 +268,7 @@ function run(text) {
   if (!o) return `找不到訂單 ${m[1]}`;
   if (c === "已付款") { o.status = "已付款"; o.paidAt = now(); o.paidAmt = total(o); return `好👌 ${o.id} 已改成「已付款」\n已通知客人`; }
   if (c === "取消") { o.status = "已取消"; return `好👌 ${o.id} 已改成「已取消」\n已通知客人`; }
+  if ((m = /^已出貨 (\S+)$/.exec(c))) { o.track = m[1]; return `好👌 ${o.id} 已改成「已出貨」（物流單號 ${m[1]}）\n已通知客人`; }
   if (c === "差額已處理") { o.diffDone = total(o); return `好👌 ${o.id} 差額已標記處理`; }
   if (/^分批出貨\s/.test(c)) return ship(o, c.slice(4).trim());
   if ((m = /^國際運費\s+(\d+)$/.exec(c))) { const x = Object.values(o.sh).find((s) => s.fee?.intl === null); if (!x) return `訂單 ${o.id} 沒有待填國際運費的出貨紀錄`; x.fee.intl = Number(m[1]); o.shipDue += x.fee.intl; return `好👌 ${o.id} 國際運費 NT$${n0(m[1])}，這次出貨要跟客人收 NT$${n0(x.fee.dom + x.fee.intl)}\n已通知客人`; }
@@ -280,13 +282,13 @@ function run(text) {
     return `好👌 ${o.id}「${l.n}」改成 ${q} 個\n新合計 NT$${n0(total(o))}（已通知客人）`;
   }
   if ((m = /^加\s+(.+?)\s+(\d+)$/.exec(c))) {
-    const hits = D.all.filter((it) => it.line === "jp" && it.name.includes(m[1]));
-    if (!hits.length) return `目錄裡找不到「${m[1]}」`;
-    if (hits.length > 1) return `「${m[1]}」對到 ${hits.length} 款，請用 JAN 碼或更完整的名稱：\n${hits.slice(0, 8).map((h) => `・${h.name}`).join("\n")}`;
-    const it = hits[0], q = Number(m[2]), has = o.lines.find((l) => l.k === it.id);
+    const women = o.plat === "women", z = women && /^(.+\S)\s+尺寸\s*(\S{1,12})$/.exec(m[1]), kw = z ? z[1] : m[1], hits = D.all.filter((it) => it.line === o.plat && it.name.includes(kw));
+    if (!hits.length) return `目錄裡找不到「${kw}」`;
+    if (hits.length > 1) return `「${kw}」對到 ${hits.length} 款，請用 JAN 碼或更完整的名稱：\n${hits.slice(0, 8).map((h) => `・${h.name}`).join("\n")}`;
+    const it = hits[0], q = Number(m[2]), name = z ? `${it.name}・尺寸 ${z[2]}` : it.name, has = o.lines.find((l) => l.k === it.id && (!women || l.n === name));
     if (paidUp(o) && !o.paidAmt) o.paidAmt = total(o);
-    if (has) has.q += q; else o.lines.push({ k: it.id, n: it.name, img: it.img, q, price: priceOf(it, RULE[o.tier]), m: getPool(it.pool)?.label || "湊單組 K2" });
-    return `好👌 ${o.id} 已加入「${it.name}」×${q}\n新合計 NT$${n0(total(o))}（已通知客人）`;
+    if (has) has.q += q; else o.lines.push({ k: it.id, n: name, img: it.img, q, price: priceOf(it, RULE[o.tier]), m: women ? WOMEN : it.clr ? CLR : getPool(it.pool)?.label || "湊單組 K2" });
+    return `好👌 ${o.id} 已加入「${name}」×${q}\n新合計 NT$${n0(total(o))}（已通知客人）${women && !z ? "\n這款沒有寫尺寸，記得跟客人確認" : ""}`;
   }
   return "指令沒有執行";
 }
@@ -303,12 +305,13 @@ export async function load() {
 }
 export const reset = () => { D = null; };
 export async function cmd(text) { await load(); await think(); return run(text); }
-export async function dg({ id, status, track, fee, memo, notify }) {
+export async function dg({ id, status, track, fee, memo, ref, notify }) {
   await load(); await think();
   const o = find(id), was = o?.status;
   if (!o || o.plat !== "daigou") throw Object.assign(new Error("找不到訂單"), { known: true });
-  if (status) { o.status = status; if (status === "已付款" && !o.paidAt) o.paidAt = now(); }
+  if (status) { o.status = status; if (status === "已付款" && !o.paidAt) o.paidAt = now(); if (status === "已到貨-待收運費") o.arrAt = now(); }
   if (typeof track === "string") o.track = track;
+  if (typeof ref === "string" && o.mode === "ship") o.ref = ref;
   if (typeof fee === "string") o.fee = fee;
   if (typeof memo === "string") o.memo = memo;
   let sent = !!notify && !!status && status !== was;

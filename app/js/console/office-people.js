@@ -48,7 +48,7 @@ const remind = (c) => ask({
   body: `購物車裡有 ${num(c.qty)} 件，${nt(c.total)}，${rel(c.at)}放的。`,
   line: "會傳 LINE：購物車還有東西沒結帳",
   yes: "提醒他",
-  go: () => act(CMD.cart(c.uid)),
+  go: () => act(CMD.cart(c.uid), { cart: c.uid }),
   done: `提醒${c.name}了`,
 });
 

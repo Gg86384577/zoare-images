@@ -51,6 +51,8 @@ const customer = async (path, body, uid = UID) => { const t = uid + "." + (await
 const buy = async (items, more = {}, uid = UID) => { const r = await customer("/shop/order", { items, plat: "jp", form: { name: "收件人", phone: "0900000000", addr: "測試門市", note: "", pay: "轉帳" }, ...more }, uid); assert.equal(r.ok, true, r.error); return r.id; };
 const proxy = async (pid, more = {}) => { const p = (await customer("/daigou/api/products")).products.find((x) => x.id === pid), r = await customer("/daigou/api/order", { pid, items: [{ v: 0, q: 1 }], agree: true, rv: p?.rv, form: { name: "收件人", phone: "0900000000", addr: "測試門市", note: "", pay: "轉帳", ...more.form }, ...more.top }); assert.equal(r.ok, true, r.error || JSON.stringify(r)); return r.id; };
 const raw = (id) => JSON.parse(m.get("o:" + id) || "null");
+/** 舊的後台按的（或在 LINE 傳指令）：新的後台不知道這件事 */
+const elsewhere = async (text) => { const r = await (await fetch(HOST + "/admin/api/cmd", { method: "POST", headers: { "x-admin": key }, body: JSON.stringify({ text }) })).json(); assert.equal(r.ok, true); return r.result; };
 
 // 跟正式版一樣：config.js 換成接上伺服器的，鑰匙從「後台」連結的網址拿
 registerHooks({ load(url, c, next) { return url.endsWith("/app/js/config.js") ? { format: "module", shortCircuit: true, source: `export const LIVE = { base: ${JSON.stringify(HOST)} };` } : next(url, c); } });
@@ -290,6 +292,7 @@ test("很多張的批次出貨會分幾次送：伺服器一次只收 2000 個�
   assert.ok(parts.length > 1);
   assert.deepEqual(parts.flat(), rows);
   assert.ok(parts.every((p) => CMD.shipMany(p).length <= 1800));
+  assert.ok(O.shipParts(rows.map((r) => ({ ...r, intl: null, code: "E1234" }))).every((p) => p.length <= 40), "字很少的也一次最多 40 張：一次處理太多會超過伺服器的上限");
 });
 
 test("女裝：付款後是「要調貨」，寄了就完成", async () => {
@@ -391,6 +394,200 @@ test("首頁的數字：都是照伺服器給的資料算的", () => {
   assert.ok(O.todoOf(d).every((x) => x.n > 0 && x.word && x.go[0]));
   assert.equal(O.findOrders(d, { q: "0900000000" }).length, d.orders.length);
   assert.equal(O.findOrders(d, { plat: "women" }).length, 1);
+});
+
+/* ------------------------------------------------------------------ 畫面上的跟現在的不一樣 */
+
+const stale = (re) => (e) => { assert.equal(e.known, true, e.stack); assert.equal(e.stale, true); assert.match(e.message, re); return true; };
+const later = async (job) => { const real = Date.now; Date.now = () => real() + 100e3; try { return await job(); } finally { Date.now = real; } };      // 過了一分半
+test("客人剛取消、別的地方剛改過的單：按了先不做、不傳 LINE，畫面換成新的；看過再按就會做", async () => {
+  const id = await buy([{ k: K.pen, q: 6 }]);
+  await O.refresh({ force: true });
+  let was = order(id);
+  assert.ok(was.v);
+  assert.equal((await customer("/shop/cancel", { id })).ok, true);
+  sent.length = 0;
+  await assert.rejects(O.act(CMD.paid(id), { on: was, now: "已付款" }), stale(/剛剛變了，現在是「已取消」/));
+  assert.deepEqual([raw(id).status, heard(UID).length, at(id)], ["已取消", 0, "off"]);
+
+  const two = await buy([{ k: K.pen, q: 6 }]);
+  await O.refresh({ force: true });
+  was = order(two);
+  await elsewhere(`${two} #1 改 12`);
+  await assert.rejects(O.act(CMD.paid(two), { on: was, now: "已付款" }), stale(/合計 NT\$2,160/));
+  assert.equal(order(two).lines[0].q, 12, "畫面已經是新的");
+  await did(O.act(CMD.paid(two), { on: order(two), now: "已付款" }));
+  assert.equal(at(two), "pool");
+  // 我自己剛改過的先不比：伺服器有時候給的還是改之前的，不能把自己擋住；過了一分半又會比
+  assert.equal(O.expectOf({ on: was }), undefined);
+  await did(O.act(CMD.qty(two, 0, 6), { on: was }));
+  await later(async () => {
+    await O.refresh({ force: true });
+    assert.deepEqual(O.expectOf({ on: order(two) }), { orders: [{ id: two, v: order(two).v }] });
+    await assert.rejects(O.act(CMD.cancel(two), { on: was, now: "已取消" }), stale(/現在是「已付款」/));
+    assert.equal(at(two), "pool", "剛剛記著的「取消」要拿掉，不能看起來像取消了");
+    await did(O.act(CMD.memo(two, "備註不用比"), { }));
+    await did(O.act(CMD.cancel(two), { on: order(two), now: "已取消" }));
+  });
+  // 刪掉的
+  await O.refresh({ force: true });
+  await later(async () => {
+    was = order(id);
+    await elsewhere(`刪除 ${id}`);
+    await assert.rejects(O.act(CMD.remove(id), { on: was }), stale(/剛剛被刪掉了/));
+  });
+  assert.equal(at(id), "gone");
+
+  // 代購的單也一樣；只改備註的不比
+  const dg = await proxy("TT0001");
+  await O.refresh({ force: true });
+  was = order(dg);
+  await customer("/shop/pay", { id: dg, last5: "99887" });
+  await assert.rejects(O.actDg(was, { status: "已取消" }), stale(/已回報匯款/));
+  assert.equal(at(dg), "check");
+  await did(O.actDg(was, { memo: "先記著" }, false));
+  await did(O.actDg(order(dg), { status: "已取消" }));
+  sent.length = 0;
+});
+
+test("合併：其中一張剛剛變了就先不合併", async () => {
+  const x = await buy([{ k: K.pen, q: 6 }]), y = await buy([{ k: K.charm, q: 4 }]);
+  await O.refresh({ force: true });
+  const list = order(x).mergeWith.map(order);
+  assert.ok(list.length >= 2);
+  await elsewhere(`${y} #1 改 8`);
+  await assert.rejects(O.act(CMD.merge(list.map((o) => o.id)), { on: list }), stale(new RegExp(`訂單 ${y}剛剛變了`)));
+  assert.ok(raw(x) && raw(y));
+  lineOk = false;
+  const r = await did(O.act(CMD.merge(order(x).mergeWith), { on: order(x).mergeWith.map(order) }));
+  lineOk = true;
+  assert.equal(r.told, false, "LINE 沒傳到，不能說通知了");
+  for (const id of [x, y]) if (raw(id)) await did(O.act(CMD.cancel(id), { on: order(id), now: "已取消" }));
+  sent.length = 0;
+});
+
+test("叫貨、公告、購物車提醒：清單剛剛變了，不會叫錯、拿錯、多傳", async () => {
+  const x = await buy([{ k: K.pen, q: 6 }]), pool = () => D().pools.list.find((p) => p.m === "Kamio");
+  await O.refresh({ force: true });
+  await did(O.act(CMD.paid(x), { on: order(x), now: "已付款" }));
+  const seen = pool().orders.map((o) => o.id), y = await buy([{ k: K.pen, q: 18 }], {}, TWO);
+  await elsewhere(`${y} 已付款`);
+  await assert.rejects(O.act(CMD.ordered("Kamio"), { pool: seen }), stale(/訂單剛剛變了/));
+  assert.equal(raw(x).po?.Kamio, undefined, "一張都沒動到");
+  assert.deepEqual(pool().orders.map((o) => o.id).sort(), [...seen, y].sort(), "清單換成新的");
+  const r = await did(O.act(CMD.ordered("Kamio"), { pool: pool().orders.map((o) => o.id) }));
+  assert.match(r.text, new RegExp(`共 ${seen.length + 1} 筆`));
+  assert.ok(raw(x).po.Kamio && raw(y).po.Kamio);
+
+  await did(O.act(CMD.news("第一則")));
+  await did(O.act(CMD.news("第二則")));
+  const top = D().settings.news[0].t;
+  await elsewhere("公告 第三則");
+  await assert.rejects(O.act(CMD.newsOff(0), { news: top }), stale(/公告剛剛變了/));
+  assert.deepEqual(D().settings.news.map((n) => n.t).slice(0, 3), ["第三則", "第二則", "第一則"]);
+  await did(O.act(CMD.newsOff(1), { news: top }));
+  assert.deepEqual(D().settings.news.map((n) => n.t).slice(0, 2), ["第三則", "第一則"]);
+
+  const who = [5, 6, 7].map((i) => "U" + String(i).repeat(32)), old = (uid) => m.set("ct:" + uid, JSON.stringify({ ...JSON.parse(m.get("ct:" + uid)), name: `客人${uid[1]}`, at: Date.now() - 5 * 3600e3 }));
+  for (const uid of who) { await customer("/shop/cart", { cart: { [K.pen]: 6 } }, uid); old(uid); }
+  await O.refresh({ force: true });
+  const due = O.dueCarts(D()).filter((c) => who.includes(c.uid));
+  assert.equal(due.length, 3);
+  await customer("/shop/cart", { cart: {} }, who[0]);      // 一位剛剛清空了，一位在別的地方提醒過了
+  await elsewhere(CMD.cart(who[1]));
+  sent.length = 0;
+  const t = await did(O.remindCarts(due));
+  assert.match(t.text, /提醒了 1 位客人/);
+  assert.match(t.text, /客人5、客人6剛剛結帳了、或已經提醒過|客人6、客人5剛剛結帳了、或已經提醒過/);
+  assert.deepEqual(sent.map((s) => s.to), [who[2]]);
+  await assert.rejects(O.act(CMD.cart(who[2]), { cart: who[2] }), stale(/已經提醒過/));
+  sent.length = 0;
+});
+
+/* ------------------------------------------------------------------ 複查找到的 */
+
+test("拍賣的跟要湊單的在同一張：按「調到了，寄出」只寄拍賣的，還在湊的不會跟著標成寄出", async () => {
+  const id = await buy([{ k: K.sale, q: 20 }, { k: K.charm, q: 4 }]);
+  await O.refresh({ force: true });
+  await did(O.act(CMD.paid(id), { on: order(id), now: "已付款" }));
+  assert.equal(at(id), "direct");
+  const o = order(id), who = O.directOf(o);
+  assert.equal(who, "跳樓大拍賣");
+  assert.deepEqual(O.partOf(o, who).map((l) => l.q), [20]);
+  sent.length = 0;
+  await did(O.act(CMD.ship(id, who, { code: "E63000000401", intl: 0 }), { on: o }));
+  assert.deepEqual([Object.keys(raw(id).sh), raw(id).status, at(id)], [["跳樓大拍賣"], "已付款", "pool"]);
+  assert.match(heard(UID).join(), /E63000000401/);
+  assert.equal(order(id).lines.find((l) => l.m === "Nakajima").sh, false);
+});
+
+test("補運費沒寫原本的訂單編號：請老闆選是哪一張，選了那張才能寄；編號小寫的自己對得上", async () => {
+  const id = await proxy("TT0001");
+  await O.refresh({ force: true });
+  await did(O.actDg(order(id), { status: "已付款" }));
+  await did(O.actDg(order(id), { status: "已採購" }));
+  await did(O.actDg(order(id), { status: "已到貨-待收運費", fee: "國際運費 NT$400＋賣貨便 38＝438" }));
+  assert.ok(order(id).dg.arrAt, "什麼時候通知他付的");
+  const f = await proxy("SHIPPING", { top: { amount: 438 }, form: { ref: "" } });
+  await O.refresh({ force: true });
+  await did(O.actDg(order(f), { status: "已付款" }));
+  assert.deepEqual([at(f), at(id)], ["match", "fee"]);
+  assert.deepEqual(O.todoOf(D()).find((x) => x.id === "match"), { ...O.todoOf(D()).find((x) => x.id === "match"), n: 1, go: ["order", { id: f }] });
+  assert.equal(O.feeChoices(D(), order(f))[0].id, id);
+  heard(UID);
+  await did(O.actDg(order(f), { ref: id }, false));
+  assert.deepEqual([at(f), at(id), raw(f).ref, heard(UID).length], ["done", "ship", id, 0]);
+  // 舊的代購頁收進來的：客人自己打，沒有整理過
+  m.set("o:" + f, JSON.stringify({ ...raw(f), ref: ` ${id.toLowerCase()} ` }));
+  await O.refresh({ force: true });
+  assert.deepEqual([at(f), at(id)], ["done", "ship"]);
+});
+
+test("LINE 傳不出去：改數量、加一樣、到貨都說得出沒傳到誰，不會說通知了", async () => {
+  const id = await buy([{ k: K.pen, q: 6 }]);
+  await O.refresh({ force: true });
+  lineOk = false;
+  assert.equal((await did(O.act(CMD.qty(id, 0, 12), { on: order(id) }))).told, false);
+  assert.equal((await did(O.act(CMD.add(id, "測試吊飾", 4), { on: order(id) }))).told, false);
+  await did(O.act(CMD.paid(id), { on: order(id), now: "已付款" }));
+  await did(O.act(CMD.ordered("Kamio"), { pool: D().pools.list.find((p) => p.m === "Kamio").orders.map((o) => o.id) }));
+  const b = D().pools.batches[0], r = await did(O.act(CMD.arrived(b.id), { touch: b.orders }));
+  assert.match(r.text, new RegExp(`LINE 沒有傳到，要自己問：.*${id}`));
+  lineOk = true;
+  assert.equal((await did(O.act(CMD.qty(id, 0, 18), { on: order(id) }))).told, true);
+  sent.length = 0;
+});
+
+test("寄的時候沒填代碼：之後補上，客人會收到；女裝加一樣可以寫尺寸", async () => {
+  const id = await buy([{ k: K.jean, q: 2, v: "M" }], { plat: "women" });
+  await O.refresh({ force: true });
+  const r = await did(O.act(CMD.add(id, "冬季加絨高腰喇叭牛仔褲（藍）R01", 1, "ｌ"), { on: order(id) }));
+  assert.doesNotMatch(r.text, /沒有寫尺寸/);
+  assert.deepEqual(order(id).lines.map((l) => [/尺寸 (\S+)$/.exec(l.n)?.[1], l.q]), [["M", 2], ["L", 1]]);
+  await did(O.act(CMD.paid(id), { on: order(id), now: "已付款" }));
+  await did(O.act(CMD.ship(id, "全部", { intl: 0 }), { on: order(id), now: "已出貨" }));
+  assert.deepEqual([at(id), order(id).track], ["done", ""]);
+  sent.length = 0;
+  assert.equal((await did(O.act(CMD.track(id, "e630 0000 0555"), { on: order(id) }))).told, true);
+  assert.match(heard(UID)[0], /E63000000555/);
+  assert.deepEqual([order(id).track, at(id)], ["E63000000555", "done"]);
+});
+
+test("訂單超過 200 張：更舊、還沒寄的後台看得到，叫貨也不會被誤會成剛剛變了", async () => {
+  const id = await buy([{ k: K.charm, q: 4 }]), index = m.get("orders"), done = raw(D().orders.find((o) => o.plat === "jp" && o.status === "已出貨").id);
+  await elsewhere(`${id} 已付款`);
+  const many = Array.from({ length: 230 }, (_, i) => `ZO2701${String(i).padStart(6, "0")}`);
+  for (const x of many) m.set("o:" + x, JSON.stringify({ ...done, id: x }));
+  m.set("orders", JSON.stringify([...many, ...JSON.parse(index)]));
+  await O.refresh({ force: true });
+  assert.equal(at(id), "pool");
+  const p = D().pools.list.find((x) => x.m === "Nakajima");
+  assert.ok(p.orders.some((o) => o.id === id));
+  await did(O.act(CMD.ordered("Nakajima"), { pool: p.orders.map((o) => o.id) }));
+  assert.ok(raw(id).po.Nakajima);
+  for (const x of many) m.delete("o:" + x);
+  m.set("orders", index);
+  await O.refresh({ force: true });
 });
 
 test("沒收到回應：說不確定有沒有改到，不叫他直接再按；鑰匙過期就回到「連上」", async () => {

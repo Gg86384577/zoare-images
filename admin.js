@@ -83,7 +83,8 @@ async function memberMap(env) {
 
 export async function buildData(env) {
   // 訂單是後台的主體：讀不到就整頁報錯（顯示 0 筆會讓人以為沒有訂單）
-  const orders = (await allOrders(env, 200)).map(tidy);
+  // 索引是最近 200 張，後面接更舊但還沒完成的（見 shop.js 的 addToIndex），所以要整份讀，不能只讀前 200 張
+  const orders = (await allOrders(env, 500)).map(tidy);
   // 其他的一區一區讀：哪一區讀不到就只少那一區，並寫在 warn 給老闆看
   const warn = [];
   const part = async (name, fn, empty) => { try { return await fn(); } catch (e) { console.log("admin 讀不到", name, String((e && e.stack) || e).slice(0, 400)); warn.push(name + "（" + adminErr(e) + "）"); return empty; } };
@@ -159,7 +160,7 @@ export async function buildData(env) {
     top: Object.values(items).sort((a, b) => b.q - a.q).slice(0, 20),
     orders: [...orders.map((o) => one(o, () => ({ id: o.id, v: verOf(o), plat: platOf(o), uid: o.uid, name: o.lineName, at: o.at, status: o.status, situation: situation(o), memo: o.memo || "",
       total: o.total, qty: o.qty, pay: o.form.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: TIER_NAME[o.tier], diff: payDiff(o).trim(), memOnly: (o.lines || []).length > 0 && o.lines.every((l) => l.mem), mst: mfrStatusSync(o, (pools && pools.P) || {}, pools && pools.need), shipDue: o.shipDue || 0, intlPend: Object.values(o.sh || {}).some((v) => v.fee && v.fee.intl === null),
-      mergeWith: canMerge(o) && (mgroups[mk(o)] || []).length > 1 ? mgroups[mk(o)] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, ...pic(l), sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes }))), ...dgs.map((o) => one(o, () => ({ ...dgView(o, dgProfits[o.id]), v: verOf(o) })))].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))),
+      mergeWith: canMerge(o) && (mgroups[mk(o)] || []).length > 1 ? mgroups[mk(o)] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, ...pic(l), ...(l.mem ? {} : { m: l.m || mfrOf(l.b) }), sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes }))), ...dgs.map((o) => one(o, () => ({ ...dgView(o, dgProfits[o.id]), v: verOf(o) })))].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     dg: dgPend, dgMissingList,
     customers: custList,
     settings: cfg.size ? { bank: cfg.get("bank") || "", linepay: cfg.get("linepay") || "", news: Array.isArray(news) ? news : [] } : null, // 沒讀到就給 null，網頁不會顯示空白欄位讓人誤存
