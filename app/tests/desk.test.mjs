@@ -70,15 +70,16 @@ test("按「照這樣做」才開始；不做了就丟掉草稿；新的草稿�
   assert.equal(K.confirmPlan(c.task.id), null, "不會重複開始");
 });
 
-test("一站一站往前走；要你同意的站會停下來等你", () => {
+test("可以同時做的一起做（文案和宣傳圖），都好了才輪到下一站；要你同意的站會停下來等你", () => {
   const r = K.give("把這週新品的宣傳圖發到 IG");
   K.confirmPlan(r.task.id);
   const id = r.task.id;
-  assert.deepEqual(K.getTask(id).steps.map((s) => s.state), ["run", "todo", "todo"]);
+  assert.deepEqual(K.getTask(id).steps.map((s) => `${s.module}:${s.state}`), ["copy:run", "poster:run", "post:todo"], "文案和宣傳圖同時開工");
   K.tick(60 * MIN);
   const t = K.getTask(id);
   assert.deepEqual(t.steps.map((s) => s.state), ["done", "done", "wait"]);
-  assert.ok(t.steps[0].out && t.steps[0].end <= t.steps[1].start, "前一站做完才開始下一站");
+  assert.equal(t.steps[0].start, t.steps[1].start);
+  assert.ok(t.steps[0].out && t.steps[1].out && Math.max(t.steps[0].end, t.steps[1].end) <= t.steps[2].since, "兩個都做完才輪到發文");
   assert.equal(stateOf(id), "waiting");
   const box = K.inbox();
   assert.equal(box.length, 1);
@@ -390,7 +391,7 @@ test("退回後面那一站：已經群發出去的不會再發一次，只請�
   const id = r.task.id;
   K.confirmPlan(id);
   K.tick(20 * MIN);
-  assert.deepEqual(states(id), ["copy:done", "blast:wait", "post:todo"]);
+  assert.deepEqual(states(id), ["copy:done", "blast:wait", "post:wait"], "群發和發文各等各的，同意一個不用等另一個");
   K.approve(id, "s2");
   K.tick(40 * MIN);
   assert.deepEqual(states(id), ["copy:done", "blast:done", "post:wait"]);
@@ -408,6 +409,45 @@ test("退回後面那一站：已經群發出去的不會再發一次，只請�
   assert.equal(t.steps[1].start, sent.start, "群發沒有再跑一次");
   assert.equal(asked("群發給客人"), 1, "群發只問過一次，也只發過一次");
   assert.equal(K.inbox().filter((x) => x.step.gate?.hard).length, 0);
+});
+
+test("群發和發文一起等你：退回其中一個，另一個也等文案重寫好再問，不會拿舊的內容送出去", () => {
+  const r = K.give("把這週新品群發給客人然後發到 IG");
+  const id = r.task.id;
+  K.confirmPlan(id);
+  K.tick(20 * MIN);
+  assert.deepEqual(states(id), ["copy:done", "blast:wait", "post:wait"]);
+  K.reject(id, "s3", "價錢寫錯了");
+  assert.deepEqual(states(id), ["copy:run", "blast:todo", "post:todo"]);
+  K.approve(id, "s2");                       // 還沒輪到它就按同意（例如畫面還沒更新）：重寫的時候也不會先送出去
+  assert.deepEqual(states(id), ["copy:run", "blast:todo", "post:todo"]);
+  K.tick(20 * MIN);
+  assert.equal(states(id)[0], "copy:done");
+  assert.equal(states(id)[2], "post:wait");
+});
+
+test("同一段的站互不擋路：關掉宣傳圖，文案照做；打開以後宣傳圖補上，兩個都好了才發文", () => {
+  const id = K.give("把這週新品的宣傳圖發到 IG").task.id;
+  K.toggleModule("poster");
+  K.confirmPlan(id);
+  assert.deepEqual(states(id), ["copy:run", "poster:todo", "post:todo"]);
+  K.tick(60 * MIN);
+  assert.deepEqual(states(id), ["copy:done", "poster:todo", "post:todo"], "宣傳圖沒好，不會先發文");
+  K.toggleModule("poster");
+  assert.equal(states(id)[1], "poster:run");
+  K.tick(60 * MIN);
+  assert.deepEqual(states(id), ["copy:done", "poster:done", "post:wait"]);
+});
+
+test("預計幾點做完：同時做的站只算最久的那一個", () => {
+  const id = K.give("把這週新品寫文案、做宣傳圖").task.id;
+  const steps = K.getTask(id).steps;
+  assert.deepEqual(steps.map((x) => x.module), ["copy", "poster"]);
+  K.confirmPlan(id);
+  assert.equal(K.getTask(id).eta, K.clockNow() + Math.max(...steps.map((x) => x.minutes)) * MIN);
+  const v = K.tree().branches[0].tasks.find((x) => x.id === id);
+  assert.deepEqual(v.steps.map((x) => x.stage), [0, 0]);
+  assert.equal(v.nowText, "「文案」「宣傳圖」同時在做");
 });
 
 test("退回：前面只有已經下單的那一站，就只有被退回的這一站自己重做，單不會再下一次", () => {

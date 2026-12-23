@@ -6,6 +6,7 @@
 // 示範版用關鍵字判斷；接上正式的 AI 之後換掉這個檔，畫面不用動。
 
 import { hm, md, rel, dur } from "../core/format.js";
+import { stagesOf, activeOf } from "./stages.js";
 
 const MIN = 60000;
 const HOUR = 3600000;
@@ -1152,18 +1153,23 @@ export function schedule(tasks, { now = Date.now(), windows = { out: [9, 22] }, 
   for (const t of order) {
     let cur = now;
     let blocked = null;
-    for (const s of t.steps) {
-      if (s.state === "done") continue;
-      const mod = BY_ID.get(s.module);
-      if (s.state === "run" && s.end) { slots.push({ taskId: t.id, stepId: s.id, module: s.module, start: s.start, end: s.end }); cur = Math.max(cur, s.end); continue; }
-      const start = earliestStart(s, Math.max(cur, free[s.module] || 0, s.notBefore || 0), windows.out);
-      const end = start + (s.minutes || mod?.minutes || 10) * MIN;
-      const slot = { taskId: t.id, stepId: s.id, module: s.module, start, end };
-      if (s.state === "wait" || s.gate) slot.needsYou = true;
-      slots.push(slot);
-      free[s.module] = end; cur = end;
-      if (s.state === "stuck" && !blocked) blocked = `卡在「${mod?.name}」：${s.why || "需要你看一下"}`;
-      if (modulesOn[s.module] === false && !blocked) blocked = `模組「${mod?.name}」關著，這件事走不下去`;
+    // 一段一段排：同一段的站同時開始，整段都做完才輪到下一段
+    for (const stage of stagesOf(t.steps)) {
+      let done = cur;
+      for (const s of stage.map((i) => t.steps[i])) {
+        if (s.state === "done") continue;
+        const mod = BY_ID.get(s.module);
+        if (s.state === "run" && s.end) { slots.push({ taskId: t.id, stepId: s.id, module: s.module, start: s.start, end: s.end }); done = Math.max(done, s.end); continue; }
+        const start = earliestStart(s, Math.max(cur, free[s.module] || 0, s.notBefore || 0), windows.out);
+        const end = start + (s.minutes || mod?.minutes || 10) * MIN;
+        const slot = { taskId: t.id, stepId: s.id, module: s.module, start, end };
+        if (s.state === "wait" || s.gate) slot.needsYou = true;
+        slots.push(slot);
+        free[s.module] = end; done = Math.max(done, end);
+        if (s.state === "stuck" && !blocked) blocked = `卡在「${mod?.name}」：${s.why || "需要你看一下"}`;
+        if (modulesOn[s.module] === false && !blocked) blocked = `模組「${mod?.name}」關著，這件事走不下去`;
+      }
+      cur = done;
     }
     eta[t.id] = cur;
     if (blocked) warnings.push({ taskId: t.id, kind: "stuck", text: blocked });
@@ -1201,11 +1207,15 @@ export function taskState(t) {
 /** 一件事現在在做什麼（一句話）。ctx＝{ window: [9, 22], modulesOn }，有給才會提到安靜時段與關掉的模組 */
 export function nowTextOf(t, now, ctx = {}) {
   const st = taskState(t);
-  const cur = (t.steps || []).find((s) => s.state !== "done");
-  const mod = cur ? BY_ID.get(cur.module) : null;
   if (st === "done") return "全部做完了";
   if (st === "paused") return "你按了暫停";
+  // 同時有好幾站的時候，先說要你處理的，再說正在做的
+  const steps = t.steps || [], turn = activeOf(steps).map((i) => steps[i]);
+  const run = steps.filter((s) => s.state === "run");
+  const cur = steps.find((s) => s.state === { waiting: "wait", stuck: "stuck", running: "run" }[st]) || turn[0];
+  const mod = cur ? BY_ID.get(cur.module) : null;
   if (!cur || !mod) return "";
+  if (st === "running" && run.length > 1) return `${run.map((s) => `「${BY_ID.get(s.module)?.name || s.module}」`).join("")}同時在做`;
   if (cur.state === "wait") return `等你同意：${cur.gate?.text || cur.text}`;
   if (cur.state === "stuck") return `卡在「${mod.name}」：${cur.why || "需要你看一下"}`;
   if (cur.state === "run") return `「${mod.name}」正在${cur.text}`;
@@ -1233,6 +1243,7 @@ export function taskView(t, { now = Date.now(), eta, window, modulesOn } = {}) {
     return { id: s.id, module: s.module, mono: mod.mono, name: mod.name, tone: mod.tone, text: s.text + (s.note ? `（${s.note}）` : ""), state: s.state,
       gate: !!s.gate && s.state !== "done", gateText: s.gate?.text, hard: !!s.gate?.hard, when, out: s.out || (s.state === "stuck" ? s.why : "") };
   });
+  stagesOf(t.steps || []).forEach((stage, n) => stage.forEach((i) => { steps[i].stage = n; }));      // 第幾段：同一段的可以同時做，畫面會排在一起
   const done = steps.filter((s) => s.state === "done").length;
   const end = eta ?? t.eta;
   const etaText = st === "done" ? (t.doneAt ? `${rel(t.doneAt, now)}完成` : "完成") : st === "paused" ? "" : end ? `預計 ${rel(end, now)}` : "";

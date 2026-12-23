@@ -4,6 +4,7 @@
 
 import { createStore } from "../core/store.js";
 import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, recurJob, nextRun, matchModules, justPolite, taskState, treeOf, MIN, HOUR, DAY } from "./dispatch.js";
+import { activeOf, beforeOf } from "./stages.js";
 
 const INITIAL = {
   tasks: [],
@@ -138,12 +139,14 @@ const wentOut = (x) => !!(x.gate?.hard || getModule(x.module)?.out);
 
 /**
  * 退回這一站的話，會請哪一站重做：往前找最近一個「還在準備」的站（不是不能反悔的、也不是對外發送的）；
- * 前面都是已經送出去的站，就回傳這一站自己（它會記著你的意見、再等你同意一次）。第一站被退回回傳 null（先停著等你處理）。
+ * 前面都是已經送出去的站，就回傳這一站自己（它會記著你的意見、再等你同意一次）。
+ * 前面沒有站（第一站、或跟第一站一起做的）被退回回傳 null（先停著等你處理）。
  */
 export function redoStep(task, stepId) {
   const i = task ? task.steps.findIndex((x) => x.id === stepId) : -1;
-  if (i <= 0) return null;
-  for (let j = i - 1; j >= 0; j--) if (!wentOut(task.steps[j])) return task.steps[j];
+  const before = i < 0 ? [] : beforeOf(task.steps, i);      // 同一段的是跟它一起做的，不是它的前一站
+  if (!before.length) return null;
+  for (let j = Math.max(...before); j >= 0; j--) if (!wentOut(task.steps[j])) return task.steps[j];
   return task.steps[i];
 }
 
@@ -169,7 +172,9 @@ export function reject(taskId, stepId, why = "") {
     const steps = t.steps.map((x, j) => {
       // 打回去重做的站：有要先問的，重做完要再問一次（上次的同意不算數）
       if (back && j !== i && x.id === back.id) return { ...x, state: "todo", start: undefined, end: undefined, out: undefined, note: redo, ...(x.gate ? { approved: false } : {}) };
-      if (j === i) return i === 0 ? { ...x, state: "stuck", why: note ? `你退回了：${note}` : "你退回了" } : { ...x, state: "todo", approved: false, ...(back && back.id === x.id ? { note: redo } : {}) };
+      // 跟它一起等的站（群發和發文同時等你）：還沒送出去的，內容重做好再一起問，不會拿舊的內容送出去
+      if (back && j !== i && j > t.steps.indexOf(back) && x.gate && (x.state === "wait" || (x.state === "todo" && x.approved))) return { ...x, state: "todo", approved: false };
+      if (j === i) return !back ? { ...x, state: "stuck", why: note ? `你退回了：${note}` : "你退回了" } : { ...x, state: "todo", approved: false, ...(back.id === x.id ? { note: redo } : {}) };
       return x;
     });
     return { ...t, steps };
@@ -354,30 +359,30 @@ function advance(s, now) {
   const notes = [];
   for (const t0 of order) {
     let t = t0, touched = false;
-    for (let guard = 0; guard < 4; guard++) {
-      const i = t.steps.findIndex((x) => x.state !== "done");
-      if (i < 0) break;
-      const x = t.steps[i];
-      const mod = getModule(x.module);
-      if (x.state === "run") {
-        if (x.end > now) break;
-        t = mapStep(t, x.id, (y) => ({ ...y, state: "done", out: y.out || doneText(mod, y.end || now, st.settings.window) }));
-        busy.delete(x.module); touched = true;
-        continue;                                   // 接著看下一站能不能馬上開始
+    for (let guard = 0; guard < 8; guard++) {
+      let moved = false;                            // 這一輪有沒有哪一站做完（有的話再看一次，下一段可能可以馬上開始）
+      for (const x of t.steps) if (x.state === "run" && !(x.end > now)) {
+        t = mapStep(t, x.id, (y) => ({ ...y, state: "done", out: y.out || doneText(getModule(x.module), y.end || now, st.settings.window) }));
+        busy.delete(x.module); touched = moved = true;
       }
-      if (x.state !== "todo") break;                // 等你同意、卡住：不動
-      if (st.modulesOn[x.module] === false) break;
-      if (x.notBefore && x.notBefore > now) break;
-      if (mod?.out && !inWindow(now, st.settings.window)) break;
-      if (x.avoid?.length && earliestStart(x, now) > now) break;      // 技能說這個時段不做：等時段過了
-      if (x.gate && !x.approved) {
-        t = mapStep(t, x.id, (y) => ({ ...y, state: "wait", since: now }));
-        notes.push(["need", `等你同意：${t.title}（${x.gate.text}）`, t.id]);
-        touched = true; break;
+      // 輪到的那一段：段裡的每一站彼此不用等，能開始的都開始（寫文案和做圖同時做）
+      for (const i of activeOf(t.steps)) {
+        const x = t.steps[i], mod = getModule(x.module);
+        if (x.state !== "todo") continue;            // 正在做、等你同意、卡住：不動
+        if (st.modulesOn[x.module] === false) continue;
+        if (x.notBefore && x.notBefore > now) continue;
+        if (mod?.out && !inWindow(now, st.settings.window)) continue;
+        if (x.avoid?.length && earliestStart(x, now) > now) continue;      // 技能說這個時段不做：等時段過了
+        if (x.gate && !x.approved) {
+          t = mapStep(t, x.id, (y) => ({ ...y, state: "wait", since: now }));
+          notes.push(["need", `等你同意：${t.title}（${x.gate.text}）`, t.id]);
+          touched = true; continue;
+        }
+        if (busy.has(x.module)) continue;
+        t = mapStep(t, x.id, (y) => ({ ...y, state: "run", start: now, end: now + (y.minutes || mod?.minutes || 10) * MIN }));
+        busy.add(x.module); touched = true;
       }
-      if (busy.has(x.module)) break;
-      t = mapStep(t, x.id, (y) => ({ ...y, state: "run", start: now, end: now + (y.minutes || mod?.minutes || 10) * MIN }));
-      busy.add(x.module); touched = true; break;
+      if (!moved) break;
     }
     if (touched) {
       const state = taskState(t);

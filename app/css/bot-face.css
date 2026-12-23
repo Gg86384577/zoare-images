@@ -1,0 +1,106 @@
+/* ZOARÉ 調度台 — bot 的臉（js/console/botface.js）。所有尺寸都用 --u 算，改 --u 就整張放大縮小。 */
+.bf { --u: 1px; --eye: #e4f7ff; --lamp: var(--ok); position: relative; display: inline-block; flex-shrink: 0; width: calc(var(--u) * 48); height: calc(var(--u) * 56); vertical-align: top; }
+.bf-sm { --u: .75px; }
+.bf-lg { --u: 1.75px; }
+.bf-xl { --u: 2.4px; }
+:where(.bf) i { position: absolute; display: block; font-style: normal; }
+
+/* 天線和燈 */
+.bf-ant { left: calc(var(--u) * 23); top: calc(var(--u) * 3); width: calc(var(--u) * 2); height: calc(var(--u) * 8); background: var(--b, var(--action-2)); }
+.bf-ant::after { content: ""; position: absolute; left: calc(var(--u) * -2.5); top: calc(var(--u) * -3); width: calc(var(--u) * 7); height: calc(var(--u) * 7); border-radius: 50%; background: var(--lamp); box-shadow: 0 0 calc(var(--u) * 7) var(--lamp); }
+
+/* 頭 */
+.bf-head { left: calc(var(--u) * 3); top: calc(var(--u) * 9); width: calc(var(--u) * 42); height: calc(var(--u) * 32); border-radius: calc(var(--u) * 12);
+  background: linear-gradient(165deg, var(--a, var(--action)), var(--b, var(--action-2)));
+  box-shadow: inset 0 calc(var(--u) * 1.5) 0 rgba(255, 255, 255, .6), inset 0 calc(var(--u) * -3) calc(var(--u) * 5) rgba(18, 19, 28, .2), 0 calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * -6) rgba(0, 0, 0, .7); }
+.bf-head::before, .bf-head::after { content: ""; position: absolute; top: calc(var(--u) * 10); width: calc(var(--u) * 4); height: calc(var(--u) * 12); border-radius: calc(var(--u) * 2); background: var(--b, var(--action-2)); }
+.bf-head::before { left: calc(var(--u) * -3); }
+.bf-head::after { right: calc(var(--u) * -3); }
+/* 一家一種頭形：不看顏色也分得出來 */
+.bf-arch .bf-head { border-radius: calc(var(--u) * 21) calc(var(--u) * 21) calc(var(--u) * 10) calc(var(--u) * 10); }
+.bf-round .bf-head { left: calc(var(--u) * 5); width: calc(var(--u) * 38); height: calc(var(--u) * 34); top: calc(var(--u) * 8); border-radius: 50%; }
+.bf-hex .bf-head { border-radius: calc(var(--u) * 7) calc(var(--u) * 7) calc(var(--u) * 17) calc(var(--u) * 17); }
+/* 臉（深色面罩）和眼睛 */
+.bf-visor { left: calc(var(--u) * 5); right: calc(var(--u) * 5); top: calc(var(--u) * 7); bottom: calc(var(--u) * 6); border-radius: calc(var(--u) * 8); overflow: hidden; background: linear-gradient(180deg, #0b0d1b, #1c2040); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 calc(var(--u) * 2) calc(var(--u) * 4) rgba(0, 0, 0, .6); }
+.bf-visor::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 46%; background: linear-gradient(170deg, rgba(255, 255, 255, .2), transparent 70%); }
+.bf-arch .bf-visor { border-radius: calc(var(--u) * 13) calc(var(--u) * 13) calc(var(--u) * 7) calc(var(--u) * 7); }
+.bf-round .bf-visor { left: calc(var(--u) * 4.5); right: calc(var(--u) * 4.5); top: calc(var(--u) * 8); bottom: calc(var(--u) * 8); border-radius: calc(var(--u) * 10); }
+.bf-hex .bf-visor { border-radius: calc(var(--u) * 5) calc(var(--u) * 5) calc(var(--u) * 12) calc(var(--u) * 12); }
+.bf-eyes { inset: 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 7); }
+.bf-eyes i { position: relative; width: calc(var(--u) * 5.5); height: calc(var(--u) * 9); border-radius: calc(var(--u) * 3); background: var(--eye); box-shadow: 0 0 calc(var(--u) * 6) var(--eye); }
+
+/* 身體：胸前一個字（它名字的第一個字） */
+.bf-body { left: calc(var(--u) * 11); top: calc(var(--u) * 37); width: calc(var(--u) * 26); height: calc(var(--u) * 19); padding-top: calc(var(--u) * 4); border-radius: calc(var(--u) * 5) calc(var(--u) * 5) calc(var(--u) * 9) calc(var(--u) * 9); display: grid; place-items: center; background: linear-gradient(180deg, var(--b, var(--action-2)), var(--a, var(--action))); color: var(--ink); font-size: calc(var(--u) * 12); font-weight: 800; line-height: 1; }
+.bf-body::before, .bf-body::after { content: ""; position: absolute; top: calc(var(--u) * 5); width: calc(var(--u) * 5); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 3); background: var(--b, var(--action-2)); transform-origin: 50% 10%; }
+.bf-body::before { left: calc(var(--u) * -6); transform: rotate(12deg); }
+.bf-body::after { right: calc(var(--u) * -6); transform: rotate(-12deg); }
+.bf-round .bf-body { top: calc(var(--u) * 39); height: calc(var(--u) * 17); padding-top: calc(var(--u) * 3); }
+.bf-sm .bf-body { font-size: 0; }
+/* 只有頭（小圖示用） */
+.bf-xs { --u: .62px; height: calc(var(--u) * 44); }
+.bf-xs .bf-body { display: none !important; }
+
+/* ---------- 現在在幹嘛 ---------- */
+.bf.is-idle .bf-eyes, .bf.is-next .bf-eyes, .bf.is-wait .bf-eyes { animation: bf-blink 4.6s linear infinite; animation-delay: calc(var(--k, 0) * -530ms); }
+@keyframes bf-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+.bf.is-idle { animation: bf-breathe 3.6s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -410ms); }
+@keyframes bf-breathe { 50% { transform: translateY(calc(var(--u) * -2)); } }
+/* 在做事：眼睛來回看、手一上一下 */
+.bf.is-work { --eye: var(--action); --lamp: var(--action); }
+.bf.is-work .bf-eyes { animation: bf-read 1.9s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -210ms); }
+.bf.is-work .bf-eyes i { height: calc(var(--u) * 7); }
+.bf.is-work .bf-head { animation: bf-nod .95s var(--ease-in-out) infinite; }
+.bf.is-work .bf-body::before { animation: bf-arm .38s var(--ease-in-out) infinite alternate; }
+.bf.is-work .bf-body::after { animation: bf-arm .38s var(--ease-in-out) infinite alternate-reverse; }
+.bf.is-work .bf-ant::after { animation: pulse-dot 1.1s var(--ease-in-out) infinite; }
+@keyframes bf-read { 0%, 100% { transform: translate(calc(var(--u) * -4), calc(var(--u) * 1.5)); } 45% { transform: translate(calc(var(--u) * 4), calc(var(--u) * 1.5)); } 55% { transform: translate(calc(var(--u) * 4), calc(var(--u) * 2.5)); } }
+@keyframes bf-nod { 50% { transform: translateY(calc(var(--u) * 1.5)); } }
+@keyframes bf-arm { from { transform: rotate(48deg) translateY(calc(var(--u) * -1)); } to { transform: rotate(16deg); } }
+/* 等你同意：眼睛睜大、舉起一隻手 */
+.bf.is-wait { --eye: var(--need); --lamp: var(--need); }
+.bf.is-wait .bf-eyes i { width: calc(var(--u) * 8); height: calc(var(--u) * 10); border-radius: 50%; }
+.bf.is-wait .bf-body::after { background: var(--a); transform: rotate(-158deg); animation: bf-wave 1.5s var(--ease-in-out) infinite; }
+@keyframes bf-wave { 50% { transform: rotate(-136deg); } }
+/* 卡住：眼睛打叉 */
+.bf.is-stuck { --eye: var(--hot-ink); --lamp: var(--hot); }
+.bf.is-stuck .bf-eyes i { width: calc(var(--u) * 10); height: calc(var(--u) * 3); transform: rotate(45deg); }
+.bf.is-stuck .bf-eyes i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; transform: rotate(90deg); }
+/* 等著上場：往旁邊看 */
+.bf.is-next { --eye: var(--pre-ink); --lamp: var(--pre); }
+.bf.is-next .bf-eyes i { transform: translateX(calc(var(--u) * 4)); }
+/* 關著：閉眼、沒顏色 */
+.bf.is-off, .bf.is-spare { --eye: #8f97b3; --lamp: var(--wait); }
+.bf.is-off .bf-head, .bf.is-off .bf-body, .bf.is-off .bf-ant { filter: grayscale(.9) brightness(.72); }
+.bf.is-off .bf-eyes i { height: calc(var(--u) * 2.5); box-shadow: none; }
+/* 還沒分工作：眼睛是圓點，看起來在發呆 */
+.bf.is-spare .bf-eyes i { width: calc(var(--u) * 5); height: calc(var(--u) * 5); border-radius: 50%; box-shadow: none; }
+/* 做完：笑 */
+.bf.is-done { --eye: var(--ok); --lamp: var(--ok); }
+.bf.is-done .bf-eyes i { width: calc(var(--u) * 9); height: calc(var(--u) * 6); border: solid var(--eye); border-width: calc(var(--u) * 2.5) calc(var(--u) * 2.5) 0; border-radius: calc(var(--u) * 9) calc(var(--u) * 9) 0 0; background: none; box-shadow: none; }
+/* 落地：壓扁一下再彈回來 */
+.bf.is-land { animation: bf-land var(--t-slow) var(--ease-spring); }
+@keyframes bf-land { 0% { transform: scale(1.22, .72) translateY(calc(var(--u) * 6)); } 60% { transform: scale(.93, 1.08); } 100% { transform: none; } }
+
+/* ---------- 調度員：戴耳機 ---------- */
+.bf-chief { --a: var(--action); --b: var(--action-2); }
+.bf-chief .bf-head { border-radius: calc(var(--u) * 15); }
+.bf-chief .bf-head::before, .bf-chief .bf-head::after { top: calc(var(--u) * 8); width: calc(var(--u) * 6); height: calc(var(--u) * 16); border-radius: calc(var(--u) * 3); background: var(--text-1); }
+.bf-chief .bf-head::before { left: calc(var(--u) * -5); }
+.bf-chief .bf-head::after { right: calc(var(--u) * -5); }
+.bf-mic { left: calc(var(--u) * 1); top: calc(var(--u) * 30); width: calc(var(--u) * 13); height: calc(var(--u) * 9); border: solid var(--text-1); border-width: 0 0 calc(var(--u) * 2) calc(var(--u) * 2); border-radius: 0 0 0 calc(var(--u) * 8); }
+.bf-mic::after { content: ""; position: absolute; right: calc(var(--u) * -3); bottom: calc(var(--u) * -4); width: calc(var(--u) * 6); height: calc(var(--u) * 5); border-radius: calc(var(--u) * 3); background: var(--text-1); }
+.bf-xs + .bf-mic, .bf-xs .bf-mic { display: none !important; }
+/* 正在派工：耳機旁邊一圈一圈的聲波 */
+.bf-chief.is-calling::before, .bf-chief.is-calling::after { content: ""; position: absolute; inset: calc(var(--u) * 2); border-radius: 50%; border: 2px solid var(--action); animation: tm-halo calc(var(--t-hero) * 1.6) var(--ease-out) 3; }
+.bf-chief.is-calling::after { animation-delay: calc(var(--t-hero) * .7); }
+
+/* ---------- AI 的小標誌 ---------- */
+.ai-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 22px; height: 18px; flex-shrink: 0; border-radius: 6px; background: linear-gradient(165deg, var(--a), var(--b)); }
+.ai-mark i { width: 3px; height: 6px; border-radius: 2px; background: var(--ink); }
+.ai-mark.bf-arch { border-radius: 10px 10px 5px 5px; }
+.ai-mark.bf-round { width: 20px; height: 20px; border-radius: 50%; }
+.ai-mark.bf-hex { border-radius: 4px 4px 9px 9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bf, .bf *, .bf *::before, .bf *::after { animation: none !important; }
+}

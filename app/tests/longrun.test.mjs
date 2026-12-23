@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { NOW, HOUR, DAY } from "./helpers.mjs";
 import * as K from "../js/data/console.js";
 import { MODULES, getModule, earliestStart } from "../js/data/dispatch.js";
+import { stagesOf } from "../js/data/stages.js";
 
 const MIN = 60e3;
 /** 固定種子的亂數（每次跑結果都一樣，出錯才重現得了） */
@@ -26,14 +27,15 @@ function check(label, seenGate, ok = {}, ran = {}) {
   const now = s.clock;
   const running = {};
   for (const t of s.tasks) {
-    const firstOpen = t.steps.findIndex((x) => x.state !== "done");
+    // 一段一段照順序（同一段的可以同時做）：前面那一段沒做完，後面那一段不會動
+    const stageOf = stagesOf(t.steps).flatMap((stage, n) => stage.map(() => n));
+    const openStage = stageOf[t.steps.findIndex((x) => x.state !== "done")];
     t.steps.forEach((x, i) => {
       const mod = getModule(x.module);
       assert.ok(mod, `${label}：站「${x.id}」的模組不存在`);
-      // 一站一站照順序：前面沒做完，後面不會動。
-      // 唯一的例外：前面準備的站被退回重做時，中間已經送出去的站（不能反悔的、對外發送的）留著「做完」，不會再做一次
-      const sentAlready = x.state === "done" && !!(x.gate?.hard || mod.out);
-      if (firstOpen >= 0 && i > firstOpen) assert.ok(["todo", "wait", "stuck"].includes(x.state) || sentAlready, `${label}：「${t.title}」前一站還沒好，第 ${i + 1} 站卻是 ${x.state}`);
+      // 唯一的例外：前面準備的站被退回重做時，已經送出去、正在送出去的站（不能反悔的、對外發送的）不會收回來，也不會再做一次
+      const sentAlready = (x.state === "done" || x.state === "run") && !!(x.gate?.hard || mod.out);
+      if (openStage != null && stageOf[i] > openStage) assert.ok(["todo", "wait", "stuck"].includes(x.state) || sentAlready, `${label}：「${t.title}」前面還沒好，第 ${i + 1} 站卻是 ${x.state}`);
       // 要你同意的站：沒同意過，不會在做、也不會做完
       if (x.gate && (x.state === "run" || x.state === "done")) assert.ok(x.approved || seenGate.has(keyOf(t, x)), `${label}：「${t.title}」的「${mod.name}」沒問過就做了`);
       // 不能反悔的站：做完的次數不會比你同意的次數多（退回後面的站，不會讓它再做一次）

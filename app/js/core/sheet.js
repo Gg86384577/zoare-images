@@ -92,15 +92,14 @@ export function confirmSheet({ title, text, yes = "確定", no = "取消" } = {}
   });
 }
 
-/** 上方滑下來的玻璃提示：toast("已加入購物車", { icon: "check" }) */
-export function toast(text, { icon: ic = "check", ms = 2200 } = {}) {
+/** 上方滑下來的玻璃提示：toast("已加入購物車", { icon: "check" })；要讓人反悔的加一顆按鈕：toast("刪掉了", { action: "復原", onAction: fn }) */
+export function toast(text, { icon: ic = "check", action, onAction, ms = action ? 6000 : 2200 } = {}) {
   const h = host("toast-host");
-  const el = html`<div class="toast glass glass-strong" role="status">${ic ? icon(ic) : null}<span>${text}</span></div>`;
+  const out = () => { el.classList.add("is-out"); setTimeout(() => el.remove(), 280); };
+  const el = html`<div class="toast glass glass-strong ${action ? "has-act" : ""}" role="status">${ic ? icon(ic) : null}<span>${text}</span>${action
+    ? html`<button class="toast-act" type="button" @click=${() => { out(); onAction?.(); }}>${action}</button>` : null}</div>`;
   h.append(el);
   while (h.children.length > 2) h.firstElementChild.remove();
-  setTimeout(() => {
-    el.classList.add("is-out");
-    setTimeout(() => el.remove(), 280);
-  }, ms);
+  setTimeout(out, ms);
   return el;
 }
