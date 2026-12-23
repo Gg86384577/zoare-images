@@ -145,7 +145,10 @@ export function toItem(x, { now = Date.now(), base = "", hot, left, specs } = {}
   if (clr) { it.clr = true; it.left = Math.max(0, left?.[x.k] ?? (Number(x.stk) || 0)); }
   // 日本的跟同一家廠商一起湊；韓國、中國、跳樓大拍賣不用湊單
   if (origin === "jp" && !clr) it.pool = x.m;
-  if (x.su && !quote && origin === "jp" && !clr) it.small = { g: Math.ceil(x.g * 1.05), v: Math.ceil((x.v || x.g) * 1.05), unit: x.su, pool: x.sp || ("少量・" + String(x.n).slice(0, 24)).trim() };
+  if (x.su && !quote && origin === "jp" && !clr) {
+    const pool = x.sp || ("少量・" + String(x.n).slice(0, 24)).trim();      // 伺服器用品名的前 24 個字當這一組的名字
+    it.small = { g: Math.ceil(x.g * 1.05), v: Math.ceil((x.v || x.g) * 1.05), unit: x.su, pool, ...(String(x.n).trim().length > pool.length - 3 ? { cut: true } : {}) };
+  }
   if (hot?.has(x.k)) it.hot = hot.get(x.k);
   if (specs?.[x.k]) it.spec = specs[x.k];
   if (x.gi?.length) it.imgs = x.gi.map(abs);
@@ -192,13 +195,14 @@ export function toDaigou(p, { base = "", at = 0, now = Date.now() } = {}) {
 
 /* ---------- 全部合起來 ---------- */
 
-/** 湊單組：有商品的每一組都要有，沒有人付款的就是 0%。label 是給客人看的短名字 */
+/** 湊單組：有商品的每一組都要有，沒有人付款的就是 0%。label 是給客人看的短名字（少量那組的品名被切短的，後面補「…」） */
 export function poolsOf(items, pct = {}) {
   const out = new Map(), add = (id, kind) => { if (id && !out.has(id)) { const p = Math.min(100, Math.max(0, Math.round(pct[id] || 0))); out.set(id, { id, label: id, pct: p, kind, target: kind === "small" ? "約 NT$10,000" : "約 NT$30,000", state: p >= 100 ? "full" : "open" }); } };
   for (const it of items) add(it.pool, "normal");
-  for (const it of items) if (it.small) add(it.small.pool, "small");
+  const cut = new Set();
+  for (const it of items) if (it.small) { add(it.small.pool, "small"); if (it.small.cut) cut.add(it.small.pool); }
   const names = poolLabels([...out.keys()]);
-  for (const p of out.values()) p.label = names.get(p.id);
+  for (const p of out.values()) p.label = names.get(p.id) + (cut.has(p.id) ? "…" : "");
   return [...out.values()];
 }
 
@@ -223,7 +227,7 @@ export function buildCatalog(raw, { now = Date.now(), base = "" } = {}) {
   const rank = (c) => (c.id === "clr" ? 1 : c.id === "其他" ? 2 : 0);
   const extra = (list, defs, line) => defs.map(([id, name]) => ({ id, name, line, img: list.find((it) => it.cat === id)?.img, count: list.filter((it) => it.cat === id).length })).filter((c) => c.count);
   const items = [...jp, ...women, ...daigou];
-  return { version: 3, built: "live", fold: true, items, pools: poolsOf(jp, raw.pools?.pct),
+  return { version: 3, built: "live", fold: true, missed: ["women", "daigou"].filter((k) => !raw[k]), items, pools: poolsOf(jp, raw.pools?.pct),
     cats: [...[...cats.values()].sort((a, b) => rank(a) - rank(b) || b.count - a.count), ...extra(women, W_CATS, "women"), ...extra(daigou, [["dg-jp", "日本代購"], ["dg-kr", "韓國代購"]], "daigou")] };
 }
 export { DAY };

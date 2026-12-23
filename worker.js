@@ -191,7 +191,7 @@ async function getRates(env) {
   try { return env.SESSIONS ? JSON.parse((await env.SESSIONS.get("rates")) || "null") : null; } catch (e) { return null; }
 }
 async function fetchBotRates() {
-  const r = await fetch("https://rate.bot.com.tw/xrt/flcsv/0/day", { headers: { "user-agent": "Mozilla/5.0" } });
+  const r = await fetch("https://rate.bot.com.tw/xrt/flcsv/0/day", { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error("台銀匯率 " + r.status);
   const txt = await r.text();
   const pick = (cur) => {
@@ -243,7 +243,8 @@ let REPO_RATES = null, REPO_RATES_AT = 0;
 async function freshRates(env) {
   let kv = await getRates(env);
   if (CATALOG_SHA && Date.now() - REPO_RATES_AT > 10 * 60e3) {
-    try { const r = await fetch(`https://raw.githubusercontent.com/Gg86384577/zoare-images/${CATALOG_SHA}/rates.json`, { cf: { cacheTtl: 300 } }); if (r.ok) REPO_RATES = await r.json(); } catch (e) {}
+    // 客人開商城時會等到這一步：卡住的話最多等 4 秒，先用手上的匯率
+    try { const r = await fetch(`https://raw.githubusercontent.com/Gg86384577/zoare-images/${CATALOG_SHA}/rates.json`, { cf: { cacheTtl: 300 }, signal: AbortSignal.timeout(4000) }); if (r.ok) REPO_RATES = await r.json(); } catch (e) {}
     REPO_RATES_AT = Date.now();
   }
   const rp = REPO_RATES;

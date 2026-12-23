@@ -11,7 +11,7 @@ import { countUp, glint, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
-import { ORIGIN, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
+import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
 import { hasCut, pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
@@ -43,8 +43,8 @@ export default function DProduct({ params }) {
   const picks = new Map(variants.map((v) => [v.id, 0]));   // 每個款式選了幾個
 
   const inCart = (v) => cartQty(item.id, { variant: v.id });
-  /** 這個款式還能再加幾個（每人限量 − 買過的 − 購物車裡的）；不限量回傳 Infinity */
-  const roomOf = (v) => { const left = dgLeft(item, v.id); return left == null ? Infinity : Math.max(0, left - inCart(v)); };
+  /** 這個款式還能再加幾個（每人限量 − 買過的 − 購物車裡的）；沒限購的，一次最多 DG_MAX 個 */
+  const roomOf = (v) => Math.max(0, Math.min(DG_MAX, dgLeft(item, v.id) ?? DG_MAX) - inCart(v));
   /** 整個商品還能再加幾個（有「每人最多幾個」時） */
   const totalRoom = () => { const left = dgLeft(item); return left == null ? Infinity : Math.max(0, left - variants.reduce((n, v) => n + inCart(v), 0)); };
   const total = () => [...picks.values()].reduce((a, b) => a + b, 0);
@@ -94,7 +94,7 @@ export default function DProduct({ params }) {
       const left = roomOf(v);
       const note = v.limit
         ? (left <= 0 ? (have ? `每人限 ${v.limit} 個・已經選滿` : `每人限 ${v.limit} 個・你買過了`) : left < v.limit ? `每人限 ${v.limit} 個・還能買 ${left} 個` : `每人限 ${v.limit} 個`)
-        : have ? `購物車裡已經有 ${have} 個` : limitAll || "不限數量";
+        : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : limitAll || `不限購・一次最多 ${DG_MAX} 個`;
       let stepper = null;
       if (multi && open && room > 0) stepper = QtyStepper({ item, value: picks.get(v.id), min: 0, max: roomOf(v), onChange: (n) => setPick(v, n, stepper) });
       const at = v.img ? srcs.indexOf(v.img) : -1;
@@ -186,7 +186,7 @@ export default function DProduct({ params }) {
     shownSum = sum;
     const full = variants.every((v) => Math.min(roomOf(v), totalRoom()) <= 0);
     const have = multi ? 0 : inCart(variants[0]);
-    noteEl.textContent = n ? (have ? `購物車裡已經有 ${have} 個` : "運費到貨秤重後另外補") : full ? "你已經買到上限了" : "先選款式和數量";
+    noteEl.textContent = n ? (have ? `購物車裡已經有 ${have} 個` : "運費到貨秤重後另外補") : full ? (variants.some((v) => inCart(v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了") : "先選款式和數量";
     addBtn.textContent = n ? `加入代購（${n} 件）` : "加入代購";
   }
   let adding = false;                                // 自己正在加入購物車時，先不要被「購物車變了」打斷

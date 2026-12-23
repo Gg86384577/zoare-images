@@ -52,7 +52,7 @@ function install(data, now = Date.now()) {
     }
     return x;
   });
-  cat = { version: data.version || 1, built: data.built || "", fold: !!data.fold, items, pools: data.pools || [], cats: data.cats || [] };
+  cat = { version: data.version || 1, built: data.built || "", fold: !!data.fold, missed: data.missed || [], items, pools: data.pools || [], cats: data.cats || [] };
   byId = new Map(items.map((it) => [it.id, it]));
   pools = new Map(cat.pools.map((p) => [p.id, p]));
   fams = null; order = {}; byPool = null; words = new WeakMap();
@@ -77,6 +77,8 @@ export const catalogAge = (now = Date.now()) => (cat ? now - loadedAt : Infinity
 
 /** 商品載入了沒 */
 export const catalogReady = () => !!cat;
+/** 這條線的商品這次沒有載入成功（women、daigou）：不是沒有商品，是還沒拿到 */
+export const lineMissing = (line) => !!cat?.missed.includes(line);
 
 /** 換上最新的湊單進度：{ 湊單組: 百分比 }，沒列到的就是還沒有人付款（0%） */
 export function setPools(pct) {

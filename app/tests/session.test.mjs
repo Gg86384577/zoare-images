@@ -502,3 +502,12 @@ test("存下來的清單裡有壞掉的列（沒代號的購物車列、缺明�
   assert.deepEqual(S.session.get().cart, []);
   assert.equal(S.session.get().user.tier, "gen");
 });
+
+test("送出後從購物車扣掉：照數量扣，後來加的留著；不同款式、少量叫貨、尺寸分開算；補運費、會員方案不會扣錯", () => {
+  const cart = [{ id: "a", qty: 12 }, { id: "a", qty: 4, small: true }, { id: "R01", qty: 3, variant: "藍・M（合身）" }, { id: "R01", qty: 2, variant: "藍・L" }, { id: "D1", qty: 5, variant: "0", mode: "buy" }, { id: "D1", qty: 1, variant: "1", mode: "buy" }, { id: "plan:vip", qty: 1 }];
+  const left = (lines) => { S.session.set({ cart }); S.cartTake(lines); return S.session.get().cart.map((l) => [l.id + (l.small ? "|S" : "") + (l.variant ? "|" + l.variant : ""), l.qty]); };
+  assert.deepEqual(left([{ id: "a", qty: 6 }, { id: "R01", qty: 3, variant: "藍・M合身" }, { id: "D1", vid: "0", variant: "甲款", qty: 5 }, { id: "plan:vip", plan: "vip", qty: 1 }]), [["a", 6], ["a|S", 4], ["R01|藍・L", 2], ["D1|1", 1]], "尺寸裡的括號伺服器會拿掉，還是同一樣");
+  assert.deepEqual(left([{ id: "a", qty: 6 }, { id: "a", qty: 6 }, { id: "a", small: true, qty: 2 }]).slice(0, 2), [["a|S", 2], ["R01|藍・M（合身）", 3]], "同一樣分兩行的加起來扣");
+  assert.equal(left([{ id: "SHIPPING", fee: true, qty: 1 }]).length, 7); assert.equal(left([{ id: "a", qty: 99 }])[0][0], "a|S", "訂單比車裡多：扣到沒有為止");
+  S.session.set({ cart: [] });
+});

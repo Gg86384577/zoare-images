@@ -2,7 +2,7 @@
 import { createStore } from "../core/store.js";
 import { getItem } from "./catalog.js";
 
-export const favs = createStore("favs", { ids: [] }, { version: 1, clean: (s) => ({ ids: Array.isArray(s?.ids) ? [...new Set(s.ids.filter((x) => typeof x === "string"))].slice(0, 300) : [] }) });
+export const favs = createStore("favs", { ids: [] }, { version: 1, mine: true, clean: (s) => ({ ids: Array.isArray(s?.ids) ? [...new Set(s.ids.filter((x) => typeof x === "string"))].slice(0, 300) : [] }) });
 export const isFav = (id) => favs.get().ids.includes(id);
 /** 折起來／放平；回傳現在有沒有收藏 */
 export function toggleFav(id) {

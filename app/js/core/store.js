@@ -31,17 +31,20 @@ export function fit(saved, initial) {
 /**
  * const cart = createStore("cart", { lines: [] }, { version: 1 });
  * cart.get() / cart.set({ lines }) / cart.set(s => ({ ...s, … })) / cart.subscribe(fn) / cart.reset()
+ * mine：這是登入的那個人的（購物車、訂單、我的商城、收藏），換人登入就換一份（useOwner）
  */
-export function createStore(name, initial, { version = 1, persist = true, clean } = {}) {
-  const key = `${PREFIX}/${name}/v${version}`;
+export function createStore(name, initial, { version = 1, persist = true, clean, mine = false } = {}) {
+  const base = `${PREFIX}/${name}/v${version}`;
+  let key = base + (mine && owner ? `@${owner}` : "");
   const clone = (x) => JSON.parse(JSON.stringify(x));
   // 從外面進來的資料（瀏覽器裡存的、重新載入時帶回來的）都先對過格式；clean 再把清單裡壞掉的列拿掉（每個 store 自己知道一列該長怎樣）
   const tidy = (x) => { const s = fit(x, initial); try { return clean ? clean(s) : s; } catch { return clone(initial); } };
-  let state = tidy(carried[key] ?? (persist ? read(key) : undefined));
+  let state = tidy(carried[base] ?? (persist ? read(key) : undefined));
   const subs = new Set();
   const emit = () => { for (const fn of [...subs]) { try { fn(state); } catch (e) { console.error(e); } } };
   const api = {
     name,
+    get key() { return key; },
     get: () => state,
     set(patch) {
       state = typeof patch === "function" ? patch(state) : { ...state, ...patch };
@@ -53,9 +56,27 @@ export function createStore(name, initial, { version = 1, persist = true, clean 
     reset() { state = clone(initial); if (persist) write(key, state); emit(); return state; },
     /** 換上從外面帶回來的整份狀態（一樣先對過格式） */
     load(data) { return api.set(() => tidy(data)); },
+    /** 換成這個人的那一份（useOwner 會呼叫） */
+    belongTo(who) {
+      const next = base + (who ? `@${who}` : "");
+      if (!mine || next === key) return;
+      key = next;
+      state = tidy(persist ? read(key) : undefined);
+      emit();
+    },
   };
-  registry.set(key, api);
+  registry.set(base, api);
   return api;
+}
+
+let owner = "";
+/**
+ * 這支手機現在是誰在用（正式版：登入的那個人）。同一支手機換人登入，購物車、收件資料、我的商城都是各自的一份，不會混在一起；
+ * 原本那個人再登入，他的東西還在。給空字串就是還沒登入。
+ */
+export function useOwner(who = "") {
+  owner = who;
+  for (const store of registry.values()) store.belongTo(who);
 }
 
 /* 頁面換新版會自動重新載入。重新載入前把所有狀態交出去（dumpAll），載入後再放回來（hydrateFrom），
@@ -79,9 +100,9 @@ export function hydrateFrom(data) {
 /** 「重設示範資料」：存在瀏覽器裡的清掉，記憶體裡的也全部回到一開始（keep 裡列的 store 名稱不動，例如外觀偏好） */
 export function clearAll({ keep = [] } = {}) {
   carried = {};
-  for (const [key, store] of registry) {
+  for (const store of registry.values()) {
     if (keep.includes(store.name)) continue;
-    try { localStorage.removeItem(key); } catch { /* 忽略 */ }
+    try { localStorage.removeItem(store.key); } catch { /* 忽略 */ }
     store.reset();
   }
 }

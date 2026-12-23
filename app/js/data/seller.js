@@ -93,7 +93,7 @@ function clean(s) {
 }
 const feeOf = (x, top) => Math.min(top, Math.max(0, Number(x) || 0));
 
-export const seller = createStore("seller", INITIAL, { version: 3, clean });
+export const seller = createStore("seller", INITIAL, { version: 3, mine: true, clean });
 const S = () => seller.get();
 
 /* ---------- 商城本身 ---------- */
@@ -134,14 +134,14 @@ export function resetLook() {
 /* ---------- 照片（招牌、封面、自己的商品） ---------- */
 
 const isPic = (u) => typeof u === "string" && /^data:image\/(?:jpeg|png|webp);base64,[\w+/=]+$/.test(u);
-export const pics = createStore("sellerpics", { map: {} }, { version: 1, clean: (s) => ({ map: Object.fromEntries(Object.entries(s.map).filter(([, u]) => isPic(u))) }) });
+export const pics = createStore("sellerpics", { map: {} }, { version: 1, mine: true, clean: (s) => ({ map: Object.fromEntries(Object.entries(s.map).filter(([, u]) => isPic(u))) }) });
 export const picOf = (key) => pics.get().map[key] || "";
 export const dropPic = (key) => pics.set((s) => { const { [key]: gone, ...map } = s.map; return { map }; });
 
 /** 剛剛那次有沒有真的寫進這台裝置（空間滿了的時候，store 會安靜地略過）。整台都不能存資料的環境不算失敗：這次打開還看得到 */
 function lost() {
   try { localStorage.setItem("zoare-app/probe", "1"); localStorage.removeItem("zoare-app/probe"); } catch { return false; }
-  return localStorage.getItem("zoare-app/sellerpics/v1") !== JSON.stringify(pics.get());
+  return localStorage.getItem(pics.key) !== JSON.stringify(pics.get());
 }
 /**
  * 存一張照片（key："logo"｜"cover"｜商品代號）。存不了就維持原本的樣子，回傳 { ok: false, code, why }：

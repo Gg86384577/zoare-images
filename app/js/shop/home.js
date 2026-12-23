@@ -15,10 +15,10 @@ import { copyText as copy } from "../core/copy.js";
 import { Shot, shotRatio } from "../core/shot.js";
 import { Yen, No, Lead, Stamp, FlipClock } from "../core/print.js";
 import { session, setLine, poolNow, poolsNow, listOrders, mainOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow, isLive, shopInfo } from "../data/session.js";
-import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog } from "../data/catalog.js";
+import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog, reloadCatalog, lineMissing } from "../data/catalog.js";
 import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
 import { LINE_ID, LineLink } from "./lineapp.js";
-import { tierNow, openItem, onTick, TierTag, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, SectionHead } from "./parts.js";
+import { tierNow, openItem, onTick, lineOf, TierTag, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, SectionHead } from "./parts.js";
 
 const DAY = 86400000;
 
@@ -354,7 +354,7 @@ function Daigou() {
 
     ${block("lemon", "開放中", "現在就能下單，結單前都可以改", by.open, "open")}
     ${block("pink", "即將開放", "時間到才能下單，可以先看", by.soon, "soon")}
-    ${!items.length ? page("lemon", html`<div class="empty"><p class="t-title">現在沒有開放的代購</p><p class="t-caption">新的代購會先放在這裡，也可以先逛批發。</p><button class="btn btn-ghost" type="button" @click=${() => { setLine("jp"); nav.tab("browse", { cat: "" }); }}>去逛批發</button></div>`) : null}
+    ${lineMissing("daigou") ? page("lemon", EmptyCatalog("daigou")) : !items.length ? page("lemon", html`<div class="empty"><p class="t-title">現在沒有開放的代購</p><p class="t-caption">新的代購會先放在這裡，也可以先逛批發。</p><button class="btn btn-ghost" type="button" @click=${() => { setLine("jp"); nav.tab("browse", { cat: "" }); }}>去逛批發</button></div>`) : null}
 
     ${page("paper", html`
       ${SectionHead("兩種買法", { big: true, sub: "每個商品會寫清楚是哪一種" })}
@@ -435,8 +435,8 @@ function Women() {
       <p class="hm-look-n">韓國、中國現貨，付款後約 1–2 週到台灣。有標價的直接下單，沒標價的私訊問報價。</p>
     </section>
     ${Page("paper", "女裝", 1, html`
-      <div class="section-head"><h2 class="t-h1"><b class="fat" data-count=${items.length}>${items.length}</b> 款新款</h2></div>
-      ${chips}
+      ${lineMissing("women") ? EmptyCatalog("women") : html`<div class="section-head"><h2 class="t-h1"><b class="fat" data-count=${items.length}>${items.length}</b> 款新款</h2></div>`}
+      ${lineMissing("women") ? null : chips}
       ${grid}`)}`;
 }
 
@@ -474,14 +474,17 @@ export function Pager(scroller, { label = "內容" } = {}) {
   return dots;
 }
 
-/** 商品資料沒載到（多半是網路不穩）時放這個：說明＋「再試一次」 */
-export function EmptyCatalog() {
+/** 商品資料沒載到（多半是網路不穩）時放這個：說明＋「再試一次」。line：只有這條線（女裝、代購）沒載到 */
+export function EmptyCatalog(line) {
   let btn;
-  const retry = () => {
+  const retry = async () => {
     btn.disabled = true;
-    loadCatalog().then(() => nav.refresh(), () => { btn.disabled = false; toast("還是載不到，等一下再試", { icon: "alert" }); });
+    const ok = await (line ? reloadCatalog().then(() => !lineMissing(line)) : loadCatalog()).catch(() => false);
+    if (ok) { nav.refresh(); return; }
+    btn.disabled = false;
+    toast("還是載不到，等一下再試", { icon: "alert" });
   };
-  return html`<div class="section"><div class="empty">${icon("alert")}<p class="t-title">商品載入不了</p><p class="t-caption">可能是網路不穩，商品還在，等一下再試一次。</p>
+  return html`<div class="section"><div class="empty">${icon("alert")}<p class="t-title">${line ? `${lineOf(line).name}的商品沒有載入成功` : "商品載入不了"}</p><p class="t-caption">可能是網路不穩，商品還在，等一下再試一次。</p>
     <button class="btn btn-soft" type="button" ref=${(x) => { btn = x; }} @click=${retry}>${icon("refresh")}再試一次</button></div></div>`;
 }
 

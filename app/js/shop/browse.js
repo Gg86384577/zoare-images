@@ -12,7 +12,7 @@ import { openSheet } from "../core/sheet.js";
 import { Shot, Pic, hasCut, pageOf } from "../core/shot.js";
 import { No } from "../core/print.js";
 import { session, setLine } from "../data/session.js";
-import { listItems, catsOf, seriesOf, getPool, catalogReady } from "../data/catalog.js";
+import { listItems, catsOf, seriesOf, getPool, catalogReady, lineMissing } from "../data/catalog.js";
 import { ORIGIN, TIERS, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
 import { BANDS, bandOf, sizeShort } from "../data/size.js";
 import { LINES, lineOf, lineTwo, tierNow, TierTag, Badge, PriceText, ProductCard, LineSwitch, openItem, titleParts } from "./parts.js";
@@ -259,6 +259,7 @@ export default function Browse({ params }) {
 
   /** 找不到：說為什麼，給出路（清條件、別條線有、常找的角色） */
   function Empty() {
+    if (lineMissing(line())) return EmptyCatalog(line());
     const elsewhere = memo.q ? LINES.filter((l) => l.id !== line()).map((l) => ({ l, n: listItems({ line: l.id, q: memo.q, fold: true }).length })).filter((x) => x.n) : [];
     const loose = hasFilter() ? found({ cat: "", stock: "", origin: "", band: "", size: "", pool: "" }).length : 0;
     const ideas = seriesOf(line()).slice(0, 4);

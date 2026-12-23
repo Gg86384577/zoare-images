@@ -5,7 +5,7 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, num, md } from "../core/format.js";
+import { nt, num, mdTw } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp, retrigger } from "../core/motion.js";
 import { Yen, Stamp } from "../core/print.js";
@@ -45,7 +45,7 @@ export default function Paid({ params }) {
     if (plansOnly) {
       const u = session.get().user;
       if (!orderKind(o).tier) return html`<div class="notice notice-ok"><span>開團素材包已經開通，不用寄送。</span></div>`;      // 只買素材包：不講會員等級
-      return html`<div class="notice notice-ok"><span>${TIERS[liveTier()].name}已經生效${u.until ? `，有效到 ${md(u.until)}` : ""}。到「我的」可以看運費券和購物金。</span></div>`;
+      return html`<div class="notice notice-ok"><span>${TIERS[liveTier()].name}已經生效${u.until ? `，有效到 ${mdTw(u.until)}` : ""}。到「我的」可以看運費券和購物金。</span></div>`;
     }
     if (!o.groups.length) return html`<div class="notice notice-ok"><span>${statusView(o).next}有新進度會出現在訂單裡。</span></div>`;
     cards.clear();

@@ -272,7 +272,7 @@ async function createOrder(request, env, ctx, deps) {
   if (st !== "open") return J({ ok: false, error: "這個商品目前不開放登記" }, 400);
   if (b.agree !== true || b.rv !== rulesVer(p)) return J({ ok: false, error: "注意事項剛更新或尚未同意，請重新閱讀並勾選「我已閱讀並同意」", reload: true }, 400);
   const R = await rates(env), rate = isShip(p) ? 1 : (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, rate, mode, p.cur);
-  if (!unit) return J({ ok: false, error: "匯率更新中，暫時無法下單，請稍後再試或在 LINE 告訴我們" }, 503);
+  if (!unit) return J({ ok: false, error: "價格更新中，暫時無法下單，請稍後再試或在 LINE 告訴我們" }, 503);
   const ship = isShip(p), cnt = countsFor(mine, p.id), lines = [];
   let add = 0;
   if (ship) {
@@ -578,7 +578,7 @@ function home(){
   var SH=shown();
   if(!S.list.length)h+='<div class="empty">目前沒有開放登記的商品<br>新品會在 LINE 公告，請稍後再來看看</div>';
   else if(!SH.length)h+='<div class="empty">這個分類目前沒有商品</div>';
-  else h+='<div class="grid">'+SH.map(function(p){var cl=closed(p);return '<button class="card" data-id="'+p.id+'"><div class="ph">'+(p.imgs[0]?'<img src="'+esc(p.imgs[0])+'" alt="">':"商品圖準備中")+'<span class="pz'+(cl?" cl":"")+'">'+(p.kind==="ship"?"運費補款":p.state==="tba"?"即將開放":cl?"已結單":"預購")+'</span></div><div class="bd"><div class="bn">'+esc(p.ip)+'</div><div class="nm">'+esc(p.name)+'</div><div class="cd" data-cd="'+p.closeMs+'"></div><div class="pr">'+(p.kind==="ship"?"依通知金額":p.state==="tba"?"價格公布後開放":p.unit?money(p.unit):"匯率更新中")+(p.state==="tba"?"":'<small class="pl">'+esc(p.feeName)+'</small>')+'</div></div></button>'}).join("")+"</div>";
+  else h+='<div class="grid">'+SH.map(function(p){var cl=closed(p);return '<button class="card" data-id="'+p.id+'"><div class="ph">'+(p.imgs[0]?'<img src="'+esc(p.imgs[0])+'" alt="">':"商品圖準備中")+'<span class="pz'+(cl?" cl":"")+'">'+(p.kind==="ship"?"運費補款":p.state==="tba"?"即將開放":cl?"已結單":"預購")+'</span></div><div class="bd"><div class="bn">'+esc(p.ip)+'</div><div class="nm">'+esc(p.name)+'</div><div class="cd" data-cd="'+p.closeMs+'"></div><div class="pr">'+(p.kind==="ship"?"依通知金額":p.state==="tba"?"價格公布後開放":p.unit?money(p.unit):"價格更新中")+(p.state==="tba"?"":'<small class="pl">'+esc(p.feeName)+'</small>')+'</div></div></button>'}).join("")+"</div>";
   $("#main").innerHTML=h;
   [].forEach.call(document.querySelectorAll(".chip"),function(b){b.onclick=function(){if(b.dataset.k==="c"){S.country=b.dataset.v;S.cat=""}else S.cat=b.dataset.v;home()}});
   [].forEach.call(document.querySelectorAll(".card"),function(c){c.onclick=function(){open(c.dataset.id,true)}});
@@ -589,7 +589,7 @@ function open(id,push){
   if(S.cur&&S.cur.id!==id){S.qty={};S.amt=0}S.cur=p;if(push)history.pushState({p:id},"","/daigou/p/"+id);window.scrollTo(0,0);document.title=p.name+"｜ZOARÉ 日韓代購";
   var isS=p.kind==="ship",cl=closed(p),tba=p.state==="tba",soon=tba||p.state==="soon"||(p.publishMs&&now()<p.publishMs),cnt=(S.counts[id]||{c:{},tot:0});
   var sl=p.imgs.slice();p.variants.forEach(function(v){if(v.img&&sl.indexOf(v.img)<0)sl.push(v.img)});
-  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2" id="hero2">'+(sl.length?sl.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(isS?'依通知金額<small>運費・不加代購費</small>':(tba?"價格公布後開放":p.unit?money(p.unit):"匯率更新中")+(tba?"":'<small>'+esc(p.feeName)+'／件</small>'))+'</div>'
+  var h=(PID0&&!S.list.length?"":'<button class="back" id="bk">‹ 全部商品</button>')+'<div class="dh"><div class="hero2" id="hero2">'+(sl.length?sl.map(function(x){return '<div class="s"><img src="'+esc(x)+'" alt=""></div>'}).join(""):'<div class="s">商品圖準備中</div>')+'</div><div class="info"><div class="bn">'+esc(p.ip)+'</div><h2>'+esc(p.name)+'</h2><div class="big">'+(isS?'依通知金額<small>運費・不加代購費</small>':(tba?"價格公布後開放":p.unit?money(p.unit):"價格更新中")+(tba?"":'<small>'+esc(p.feeName)+'／件</small>'))+'</div>'
    +'<div class="meta">'+(p.saleAt?'<div><b>開賣日</b>'+fmt(tms(p.saleAt))+'</div>':"")+(p.closeAt?'<div><b>結單日</b>'+fmt(p.closeMs)+'</div>':"")+'</div>'
    +(tba?'<div class="cdb">即將開放：價格公布後開放登記</div>':soon?'<div class="cdb">尚未開放登記，上架時間 '+fmt(p.publishMs)+'</div>':isS?"":'<div class="cdb'+(cl?" cl":"")+'" data-cd="'+p.closeMs+'" data-lead="距離結單 "></div>')+'<div class="modebox">'+esc(p.modeNote)+'</div></div></div>';
   h+=isS?shipSec(p,cl||soon):'<div class="sec"><h3>選擇款式與數量</h3>'+p.variants.map(function(v){var have=(cnt.c[v.i]||0),max=v.limit?Math.max(0,v.limit-have):99;

@@ -14,6 +14,8 @@ const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
 /** Date → "12/22" */
 export const md = (d) => { d = new Date(d); return `${d.getMonth() + 1}/${d.getDate()}`; };
+/** 店裡的日子（到期日、預計寄出、下單日）→ "12/22"。一律照台灣的日期：客人的手機在日本、韓國的時間，也不會差一天 */
+export const mdTw = (t) => { const d = new Date(new Date(t).getTime() + 8 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 /** Date → "12/22（二）" */
 export const mdw = (d) => { d = new Date(d); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）`; };
 /** Date → "14:30" */

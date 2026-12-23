@@ -5,7 +5,7 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, md } from "../core/format.js";
+import { nt, mdTw } from "../core/format.js";
 import { Screen, nav, restart } from "../core/app.js";
 import { clearAll } from "../core/store.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
@@ -41,7 +41,7 @@ export default function Me() {
     const tickets = couponsNow(now);                           // 會員過期就沒有運費券了
     const money = credit.reduce((n, c) => n + c.amt, 0);
     const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
-    const more = later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${md(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券";
+    const more = later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券";
     const stat = (num, label, long) => html`<span><b class=${`fat ${long ? "is-long" : ""}`}>${num}</b><span>${label}</span></span>`;
     return html`<button class=${`ticket me-tk ${u.tier === "vip" ? "pg-ink" : "pg-paper"}`} type="button" @click=${() => nav.push("member")}>
       <span class="me-tk-main">
@@ -51,7 +51,7 @@ export default function Me() {
         <span class="me-nums">${stat(tickets.dom, "國內運費券")}${stat(tickets.intl, "國際運費券")}${stat(html`<small>NT$</small>${nt(money).replace("NT$", "")}`, "購物金", money > 999)}</span>
       </span>
       <span class="stub">
-        ${u.tier === "none" ? html`<span class="t-name">還沒<br>加入會員</span>` : days ? html`<span class="t-name">有效到</span><b class="fat me-until">${md(u.until)}</b><span class="t-name">還有 ${days} 天</span>` : html`<span class="t-name">已到期</span><b class="fat me-until">${md(u.until)}</b>`}
+        ${u.tier === "none" ? html`<span class="t-name">還沒<br>加入會員</span>` : days ? html`<span class="t-name">有效到</span><b class="fat me-until">${mdTw(u.until)}</b><span class="t-name">還有 ${days} 天</span>` : html`<span class="t-name">已到期</span><b class="fat me-until">${mdTw(u.until)}</b>`}
         <span class="me-go">看方案</span>
       </span>
       <span class="me-more t-name">${more}</span>

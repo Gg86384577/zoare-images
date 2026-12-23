@@ -12,7 +12,7 @@ import { openSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flip, reduced } from "../core/motion.js";
 import { Shot } from "../core/shot.js";
 import { Yen, Stamp, No } from "../core/print.js";
-import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, dgRoom } from "../data/session.js";
+import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, dgRoom, cartUnseen } from "../data/session.js";
 import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText, NO_DATE } from "../data/rules.js";
 import { hotItems } from "../data/catalog.js";
 import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
@@ -180,6 +180,7 @@ export default function Cart({ params }) {
     mount(host, html`<section class="section pg-sky grain sb-top sb-form">
         <div class="col g1"><h1 class="t-display fx-print" data-title>購物車</h1>
           <p class="t-caption t-strong">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).full}・這些會一起結帳。`}</p></div>
+        ${Unseen()}
         ${sw}
         ${content}
       </section>`);
@@ -467,6 +468,9 @@ export default function Cart({ params }) {
     </section>`;
   }
 
+  /** 女裝或代購的商品這次沒有載入成功：車裡的先看不到，說清楚東西還在 */
+  const Unseen = () => (cartUnseen() ? html`<p class="notice notice-need" role="status">${icon("info")}<span>有 ${cartUnseen()} 樣商品沒有載入成功，先看不到。東西都還在，等一下會自己再試。</span></p>` : null);
+
   /* ---------- 空的購物車 ---------- */
   function Empty() {
     const hot = hotItems(session.get().line, 4).slice(0, 4);
@@ -474,6 +478,7 @@ export default function Cart({ params }) {
         <b class="fat sb-none-0" aria-hidden="true">0</b>
         <h1 class="sb-huge fx-print" data-title>購物車<br>還是空的</h1>
         <p class="t-body">看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。</p>
+        ${Unseen()}
         <div class="row g3"><button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("browse")}>去逛逛</button>
           <button class="btn btn-plain" type="button" @click=${() => nav.push("orders")}>看我的訂單</button></div>
       </section>

@@ -5,14 +5,14 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, md } from "../core/format.js";
+import { nt, mdTw } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
 import { mobileOf } from "../core/number.js";
 import { Pic } from "../core/shot.js";
 import { Yen } from "../core/print.js";
-import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, sendOrder, listOrders, isLive } from "../data/session.js";
+import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, sendOrder, lastPickup, isLive } from "../data/session.js";
 import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText, dgRules, NO_DATE } from "../data/rules.js";
 import { LINES, lineOf } from "./parts.js";
 import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
@@ -65,7 +65,7 @@ export default function Checkout({ params }) {
   const s = session.get(), user = s.user, now = Date.now();
   const lines = check.groups.flatMap((g) => g.lines);
   const ships = check.qty > 0;                                   // 有實體商品才需要取貨門市（只買會員方案不用寄）
-  const last = s.pickup?.name ? s.pickup : listOrders()[0]?.pickup || {};
+  const last = lastPickup();
   const mine = creditsUsable(Infinity, now).sort((a, b) => a.exp - b.exp);      // 現在可以用的購物金（不看這張單金額到了沒）
   const waiting = creditsWaiting(now);                                         // 會員方案送的，要等那張方案訂單確認收款才能用
   const usable = line === "daigou" ? [] : creditsUsable(check.goods, now).sort((a, b) => a.exp - b.exp);      // 代購不能用購物金
@@ -120,7 +120,7 @@ export default function Checkout({ params }) {
   const creditBox = usable.length ? html`<div class="choices" role="radiogroup" aria-label="購物金">
       <button class="choice" type="button" role="radio" data-v="use" @click=${() => { credit = usable[0]; radios(creditBox, "use", repaint); }}>
         <span class="t-title">用一張購物金，折 ${nt(usable[0].amt)}</span>
-        <span class="t-caption t-2">${md(usable[0].exp)} 到期・一張單用一張${mine.length > 1 ? `・用完還有 ${mine.length - 1} 張` : ""}</span></button>
+        <span class="t-caption t-2">${mdTw(usable[0].exp)} 到期・一張單用一張${mine.length > 1 ? `・用完還有 ${mine.length - 1} 張` : ""}</span></button>
       <button class="choice" type="button" role="radio" data-v="skip" @click=${() => { credit = null; radios(creditBox, "skip", repaint); }}>
         <span class="t-title">這次先不用</span></button>
     </div>`
@@ -218,7 +218,10 @@ export default function Checkout({ params }) {
       const one = orders.length === 1 && !error;
       if (!el.isConnected) toast(one ? "訂單送出了" : error || `送出了 ${orders.length} 張訂單`, { icon: "check", ms: 4200 });      // 等的時候離開了這一頁：不要把他現在看的畫面換掉
       else if (one) nav.replace("paid", { id: orders[0].id, notice });
-      else { nav.replace("orders", { status: "pay" }); toast(error || `送出了 ${orders.length} 張訂單，請分別付款`, { icon: error ? "alert" : "check", ms: 5200 }); }
+      else {                                                                     // 有的沒送成：原因留在訂單頁上面，不會跳一下就不見
+        nav.replace("orders", { status: "pay", notice: [error, notice].filter(Boolean).join("\n"), left: !!error });
+        toast(error ? `送出了 ${orders.length} 張，還有沒送出去的` : `送出了 ${orders.length} 張訂單，請分別付款`, { icon: error ? "alert" : "check", ms: 5200 });
+      }
     } catch (err) {
       if (!el.isConnected) { toast(String(err?.message || "訂單沒有送出去"), { icon: "alert", ms: 5200 }); return; }
       if (err?.data?.reload) { nav.replace("checkout", { line, why: err.message }); return; }      // 注意事項剛改過：整頁換成新的，再看一次

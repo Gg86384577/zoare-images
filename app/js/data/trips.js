@@ -6,7 +6,7 @@
 //   韓國、中國現貨   付款後約 1–2 週到台灣，到了就寄
 //   代購           買到之後約 1–2 週到台灣，補完運費就寄
 //   預購           還沒到廠商的出貨日：照那個時間寫，不推日期；過了出貨日：從那天開始算
-import { md, nt } from "../core/format.js";
+import { mdTw as md, nt } from "../core/format.js";      // 日子一律照台灣的日期
 import { ORIGIN, CANCELLED, daigouText, isComing, needsShipChoice, originOfGroup, shipAhead } from "./rules.js";
 import { getItem } from "./catalog.js";
 

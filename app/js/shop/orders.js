@@ -4,7 +4,8 @@
 // 上面有狀態、商品、金額、走到第幾步，還有這個狀態下最該做的那一件事。
 
 import { html } from "../core/dom.js";
-import { md } from "../core/format.js";
+import { mdTw } from "../core/format.js";
+import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { flip, retrigger } from "../core/motion.js";
 import { session, mainOrders } from "../data/session.js";
@@ -48,7 +49,7 @@ export default function Orders({ params }) {
       <button class="sb-ocard-main" type="button" @click=${() => open(o)}>
         <span class="row between g3 top">
           ${sealed ? html`<span class="sb-ocard-seal">${Stamp(v.label, { ink: v.bucket === "off", tilt: -5 })}</span>` : html`<span class="t-h1">${v.label}</span>`}
-          <span class="t-caption t-right"><span class="num">${o.id}</span><br>${md(o.at)}・${lineOf(o.line).name}・${o.lines.length} 樣${qty ? ` ${qty} 件` : ""}</span>
+          <span class="t-caption t-right"><span class="num">${o.id}</span><br>${mdTw(o.at)}・${lineOf(o.line).name}・${o.lines.length} 樣${qty ? ` ${qty} 件` : ""}</span>
         </span>
         <span class="sb-ocard-goods">${stackOf(o, { max: 3, h: 82, room: pageWidth() - 162 })}${Yen(o.total, { size: 54 })}</span>
         ${MiniSteps(o)}<span class="sr-only">，看這張訂單</span>
@@ -96,6 +97,8 @@ export default function Orders({ params }) {
           ${FILTERS.map((f) => html`<button class="chip" type="button" data-f=${f.id} @click=${() => pick(f.id)}>${f.name}<b class="num">${count(f.id)}</b></button>`)}
         </div>
       </div>
+      ${params.notice ? html`<div class="section pg-paper"><div class="notice notice-need" role="status">${icon("alert")}<span class="col g2 grow"><span class="is-lines">${params.notice}</span>
+        ${params.left ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.tab("cart")}>回購物車再送一次</button>` : null}</span></div></div>` : null}
       <div class="sb-pile" ref=${(n) => { listEl = n; }}></div>`,
   });
   show(false);

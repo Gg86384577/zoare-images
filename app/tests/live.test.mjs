@@ -10,6 +10,7 @@ import * as C from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
 import { pageOf } from "../js/core/shot.js";
 import { lineTwo } from "../js/shop/parts.js";
+import { mdTw } from "../js/core/format.js";
 
 const tw = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 8, mi);
 
@@ -42,6 +43,12 @@ test("代購的出貨時間：官方寫幾年幾月才算；開賣日不是出�
   assert.equal(G.dgShipOf("預計 2027 年 12 月出貨", NOW).text, "2027 年 12 月", "離現在快一年的，連年份一起寫");
   assert.equal(G.dgShipOf("12/18 官方線上開賣", NOW), null);
   assert.equal(G.dgShipOf("2027 年 13 月", NOW), null);
+});
+
+test("店裡的日子照台灣的日期：手機在日本、韓國、美國的時間都一樣", () => {
+  const was = process.env.TZ, end = tw(2026, 12, 31, 23, 59), start = tw(2027, 1, 1);
+  try { for (const z of ["Asia/Taipei", "Asia/Tokyo", "Asia/Seoul", "America/Los_Angeles", "UTC"]) { process.env.TZ = z; assert.deepEqual([mdTw(end), mdTw(start), mdTw(new Date(end)), S.groupText({ state: "arr", at: end })], ["12/31", "1/1", "12/31", "已到台灣（12/31）"], z); } }
+  finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
 });
 
 /* ------------------------------------------------------------------ 商品 */
@@ -202,6 +209,8 @@ test("湊單組的代號只寫最後三碼；剛好一樣的多寫一碼；少�
   assert.equal(of("湊單組 79ZR5T", () => ({ label: "湊單組 ZR5T" })), "湊單組 ZR5T", "跟商品頁一樣");
   assert.equal(of("湊單組 79ZR5T"), "湊單組 R5T", "那一組已經沒有商品了，自己縮短");
   assert.equal(of("少量・測試吊飾"), "少量・測試吊飾");
+  const long = "三麗鷗 吐司捏捏吊飾 Hello Kitty 凱蒂貓 吊飾", [a, b] = [raw({ k: "p2", n: long, su: 3 }), raw({ su: 3 })].map((x) => G.toItem(x, { now: NOW }));
+  assert.deepEqual(G.poolsOf([a, b]).filter((x) => x.kind === "small").map((x) => [x.id, x.label]), [["少量・" + long.slice(0, 24), `少量・${long.slice(0, 24)}…`], ["少量・美樂蒂 亮面吊飾", "少量・美樂蒂 亮面吊飾"]], "名字被切短的補「…」，編號不變");
 });
 
 test("整家都是韓國的：不留空的湊單組；到貨、寄出的狀態跟著廠商走，寄件單號也帶過去", () => {
@@ -251,6 +260,10 @@ test("老闆打的付款資料：一行一行排好；帳號複製只留數字�
   assert.deepEqual(payRows("銀行：示範銀行（000）\n帳號：0000-0000-0000-00\n\n戶名：示範"), [{ k: "銀行", v: "示範銀行（000）" }, { k: "帳號", v: "0000-0000-0000-00", copy: "00000000000000" }, { k: "戶名", v: "示範" }]);
   assert.deepEqual(payRows("示範銀行 000-000000000000"), [{ k: "", v: "示範銀行 000-000000000000", copy: "000000000000" }], "前面三碼是銀行代碼，不算在帳號裡");
   assert.equal(payRows("帳號：123-456-789012")[0].copy, "123456789012", "帳號本來就分三段的，整串都要");
+  assert.equal(payRows("帳號：123-018-0001234")[0].copy, "1230180001234", "後面還有十個數字，但 123 不是銀行代碼");
+  assert.equal(payRows("示範銀行（000）\n帳號 822-0000000000000")[1].copy, "8220000000000000", "代碼另外寫明了是 000，前面的 822 就是帳號的一部分");
+  assert.equal(payRows("銀行代碼：822\n帳號 822-000000000000")[1].copy, "000000000000");
+  assert.equal(payRows("822 000000000000")[0].copy, "000000000000");
   assert.deepEqual(payRows("LINE Pay：https://pay.test/abc。"), [{ k: "LINE Pay", v: "", href: "https://pay.test/abc" }]);
   assert.equal(payRows("電話 0900-000").at(0).copy, undefined);
   assert.deepEqual(payRows(""), []);
@@ -271,6 +284,10 @@ test("伺服器說不行：把原因照原樣講給客人聽；要重新登入�
   for (const [status, body] of [[401, { ok: false }], [200, { ok: false, login: true, error: "請先登入" }], [200, { ok: false, link: "/login" }]]) { answer(status, body); await assert.rejects(ask("/x"), (e) => e.login === true); }
   answer(502, undefined);
   await assert.rejects(ask("/x"), (e) => e.net === true && /502/.test(e.message));
+  answer(500, { ok: false, error: "系統暫時出錯" });
+  await assert.rejects(ask("/x"), (e) => e.net === true, "做到一半出錯：不知道做了沒");
+  answer(503, { ok: false, error: "價格更新中" });
+  await assert.rejects(ask("/x"), (e) => !e.net && e.message === "價格更新中", "清楚說現在不行：不用去查");
   globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
   await assert.rejects(ask("/x"), (e) => e.net === true && !/fetch/i.test(e.message));
 });
