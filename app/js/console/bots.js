@@ -165,7 +165,9 @@ export default function BotsScreen({ params }) {
       <span class="bt-ai-n"><b class="fat">${work}</b>／${total} 在做<span class="sr-only">（${total} 個 bot，${work} 個正在做）</span></span>
       <span class="bt-ai-name">${AiMark(ai)}<b class="clamp-1">${ai.name}</b></span>
     </button>`));
-    aiHost.style.setProperty("--n", String(Math.min(3, f.byAi.length)));
+    const ais = f.byAi.length;      // 四家排兩排兩個；五、六家一排三個，不夠的放中間
+    aiHost.style.setProperty("--n", String(ais === 4 ? 2 : Math.min(3, ais)));
+    aiHost.classList.toggle("is-4", ais === 4);
   }
   const casesIn = () => casesOf(desk.get(), { now: clockNow() }).length;
 

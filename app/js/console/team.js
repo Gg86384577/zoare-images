@@ -76,4 +76,4 @@ export function TeamLine(task, { ai = true, cls = "" } = {}) {
 }
 
 /** AI 的名牌：頭形＋名字 */
-export const AiTag = (ai) => (ai ? html`<span class="ai-tag">${AiMark(ai)}${ai.name}</span>` : null);
+export const AiTag = (ai, beside = "") => (ai ? html`<span class="ai-tag">${AiMark(ai)}${beside === ai.name ? null : ai.name}</span>` : null);      // beside＝旁邊已經寫的名字：同名就只放標誌

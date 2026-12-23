@@ -36,7 +36,7 @@ export function BotSheet(id) {
     return html`
       ${Stage(html`
         <button class="bt-face-btn" type="button" aria-label="換角色" @click=${() => DressBot(id)}>${BotFace(me, { state: b.zone, size: "" })}</button>
-        <div class="bt-me"><b class="t-h1">${me.name}</b>${AiTag(ai)}<p>負責${me.mods.length ? "：" : ""}${dutyText(me)}</p></div>`)}
+        <div class="bt-me"><b class="t-h1">${me.name}</b>${AiTag(ai, me.name)}<p>負責${me.mods.length ? "：" : ""}${dutyText(me)}</p></div>`)}
       ${b.job ? html`<button class="soft-box bt-me-job ${{ wait: "pg-lemon", stuck: "pg-alt" }[b.zone] || ""}" type="button" @click=${() => { s.close(); nav.push(b.zone === "wait" || b.zone === "stuck" ? "inbox" : "task", { id: b.job.taskId }); }}>
           <span class="col grow g1"><span class="t-2">${ZONES[b.zone].label}</span><b class="t-title clamp-2">${b.job.text}</b><span class="t-2">${say}，${b.job.note}</span></span>${icon("chev-r", "ic-sm")}</button>`
         : html`<p class="t-body">${say}</p>`}

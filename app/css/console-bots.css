@@ -6,8 +6,11 @@
 .bt-name span { font-weight: 500; color: var(--text-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .bt-chief:active, .bt-face-btn:active { transform: scale(.97); }
 /* 每家 AI：幾個在做／總共幾個 */
-.cx-nums.bt-ais { grid-auto-flow: row; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
-.bt-ais > :nth-child(3n + 1)::before { display: none; }
+.cx-nums.bt-ais { display: flex; flex-wrap: wrap; justify-content: center; }
+.bt-ais > * { flex: 0 0 calc(100% / var(--n, 3)); }
+.bt-ais:not(.is-4) > :nth-child(3n + 1)::before, .bt-ais.is-4 > :nth-child(odd)::before { display: none; }
+.bt-ais.is-4 > * { min-height: 58px; }
+.bt-ais.is-4 > *::before { top: 12px; bottom: 12px; }
 .bt-ai-n { display: inline-flex; align-items: baseline; gap: 2px; font-size: var(--fs-caption); font-weight: 500; }
 .bt-ai-n.bt-ai-n { gap: 2px; }
 .bt-ai-name .ai-mark { transform: scale(.72); margin: 0 -4px; }

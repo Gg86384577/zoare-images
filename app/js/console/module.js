@@ -140,7 +140,7 @@ export default function ModuleScreen({ params }) {
     const b = botOf(id), ai = getAi(b?.ai);
     paint(faceHost, JSON.stringify([st, b]), () => FaceOf(id, { state: STATE[st][2], size: "lg" }));
     paint(whoHost, JSON.stringify([b, ai]), () => html`
-      <span class="col grow"><span class="t-caption t-2">負責的 bot</span><span class="mo-who-n"><b class="t-title">${b?.name || "還沒有人"}</b>${AiTag(ai)}</span></span>
+      <span class="col grow"><span class="t-caption t-2">負責的 bot</span><span class="mo-who-n"><b class="t-title">${b?.name || "還沒有人"}</b>${AiTag(ai, b?.name)}</span></span>
       <button class="btn btn-soft" type="button" aria-label=${`換人：把「${m.name}」交給別的 bot`} @click=${openMove}>${icon("swap")}換人</button>`);
   }
 
