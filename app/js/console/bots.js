@@ -40,9 +40,11 @@ export default function BotsScreen({ params }) {
   /** 現在的樣子；還沒「跳上去」的 bot 先當作待命 */
   function read() {
     const f = floorOf(desk.get(), { now: clockNow() });
-    if (!hold.size) return f;
-    const bots = f.bots.map((b) => (hold.has(b.id) && b.job?.taskId === callId ? { ...b, zone: "idle", job: null } : b));
-    return { ...f, bots, zones: Object.fromEntries(OUT_ZONES.map((z) => [z, bots.filter((b) => b.zone === z)])) };
+    if (!callId) return f;
+    const bots = hold.size ? f.bots.map((b) => (hold.has(b.id) && b.job?.taskId === callId ? { ...b, zone: "idle", job: null } : b)) : f.bots;
+    // 剛交代的那件事排最前面，跳出去的 bot 才會落在看得到的地方
+    const mine = (b) => Number(b.job?.taskId === callId);
+    return { ...f, bots, zones: Object.fromEntries(OUT_ZONES.map((z) => [z, bots.filter((b) => b.zone === z).sort((a, b) => mine(b) - mine(a))])) };
   }
 
   /* ---------------------------------------------------------------- 正在做 */
@@ -207,8 +209,8 @@ export default function BotsScreen({ params }) {
     if (!dev || !from?.width || !to?.width || document.hidden) { done(); return; }
     const box = dev.getBoundingClientRect(), dx = to.left - from.left, dy = to.top - from.top, s = to.width / from.width;
     const ghost = html`<span class="bt-fly">${BotFace(bot, { state: "idle" })}</span>`;
-    Object.assign(ghost.style, { left: `${from.left - box.left}px`, top: `${from.top - box.top}px`, "--u": "" });
-    ghost.firstElementChild.style.setProperty("--u", `${from.width / 48}px`);
+    Object.assign(ghost.style, { left: `${from.left - box.left}px`, top: `${from.top - box.top}px` });
+    ghost.firstElementChild.style.setProperty("--d", `${from.width}px`);
     dev.append(ghost);
     ghosts.add(ghost);
     const lift = Math.min(84, 36 + Math.abs(dy) * 0.14);
@@ -271,7 +273,7 @@ export default function BotsScreen({ params }) {
     body: html`
       <header class="section bt-hero fx-stagger">
         <div class="bt-who">
-          <button class="bt-chief" type="button" aria-label="幫它取名字" ref=${(x) => { chief = x; }} @click=${ChiefSheet}>${ChiefFace({ size: "lg" })}</button>
+          <button class="bt-chief" type="button" aria-label="幫它取名字、換角色" ref=${(x) => { chief = x; }} @click=${ChiefSheet}></button>
           <div class="bt-say card-glass glass">
             <button class="bt-name" type="button" @click=${ChiefSheet}><b class="t-name" ref=${(x) => { nameEl = x; }}></b>${icon("edit", "ic-xs")}${chiefNamed() ? null : html`<span class="t-caption t-2">幫它取名字</span>`}</button>
             <h2 class="t-h1"><span class="t-grad num" ref=${(x) => { countEl = x; }}>0</span><span ref=${(x) => { tailEl = x; }}></span></h2>
@@ -286,7 +288,8 @@ export default function BotsScreen({ params }) {
   });
   dock = html`<div class="bt-dock glass glass-strong"></div>`;
   el.append(dock);
-  face = chief.querySelector(".bf");
+  const drawChief = () => { face = ChiefFace({ size: "lg" }); mount(chief, face); };
+  drawChief();
   stickyShade(el);
 
   paint(floor);
@@ -299,7 +302,7 @@ export default function BotsScreen({ params }) {
     retrigger(face, "is-calling");
     later(() => { hold.clear(); sync({ gap: 190 }); }, 760);
   };
-  const offCrew = crew.subscribe(() => { if (el.isConnected) { floor = read(); paint(floor); paintHead(floor, false); mount(callHost, Call()); } });
+  const offCrew = crew.subscribe(() => { if (el.isConnected) { floor = read(); drawChief(); paint(floor); paintHead(floor, false); mount(callHost, Call()); } });
   el.onDestroy = () => { offCrew(); for (const t of timers) clearTimeout(t); timers.clear(); for (const g of ghosts) g.remove(); };
   return follow(el, { onClock }, () => sync());
 }
