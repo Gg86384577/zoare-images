@@ -265,6 +265,7 @@
 /* 運費券：小票 */
 .sb-coupon { --stub: 66px; }
 .sb-coupon > .fat { padding: 14px 12px; font-size: 54px; }
+.sb-geta { display: block; margin-bottom: 2px; }
 .sb-coupon > .stub { padding: 8px 4px; font-size: var(--fs-caption); font-weight: 900; line-height: 1.35; }
 .sb-coupon.is-none > .fat { color: var(--text-2); }
 

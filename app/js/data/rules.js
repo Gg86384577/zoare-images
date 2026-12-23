@@ -271,7 +271,7 @@ const UNPAID = ["待付款", "已回報匯款"];
 const ON_THE_WAY = ["wait", "pool", "po"];       // 這一組還沒到台灣
 
 /** 不用湊單的那一組從哪一國出貨（新訂單記在 origin；舊訂單從代號 direct-kr 看） */
-const originOfGroup = (g) => g.origin || (String(g.pool || "").startsWith("direct-") ? String(g.pool).split("-")[1] : "");
+export const originOfGroup = (g) => g.origin || (String(g.pool || "").startsWith("direct-") ? String(g.pool).split("-")[1] : "");
 
 /**
  * 這張訂單「實際上」是哪一種。訂單的說法照這個換，不是只看它在哪一條線：

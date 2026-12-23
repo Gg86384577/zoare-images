@@ -1,6 +1,6 @@
 // 客人版 — 我的
-// 最上面跟大標同一塊顏色：一張很大的會員票券（等級、名字、運費券和購物金的數字；撕下來那截是有效期限）。
-// 往下：訂單的四個大數字＋三個入口 → 折角收藏（商品頁折起來的都在這）→ 顏色 → 示範用的切換身分 → 設定清單。
+// 最上面是「我的貨」（mygoods.js）：湊單湊到幾成、什麼時候寄出——客人打開這一頁最想知道的就是這個。
+// 往下：訂單的四個大數字＋三個入口 → 會員票券（等級、運費券和購物金；撕下來那截是有效期限）→ 折角收藏 → 顏色 → 示範用的切換身分 → 設定清單。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -18,12 +18,14 @@ import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { openItem } from "./parts.js";
 import { statusView, openLine } from "./order.js";
+import { MyGoods } from "./mygoods.js";
 
 const DAY = 86400000;
 
 export default function Me() {
   let tierSeg, tierNote, tiles;
   const passHost = html`<div class="me-pass"></div>`;
+  const goods = MyGoods();
 
   /* ---------- 會員票券 ---------- */
   function Pass() {
@@ -141,10 +143,12 @@ export default function Me() {
     <span class="grow col"><b class="t-body t-strong">${title}</b>${text ? html`<span class="t-caption t-2">${text}</span>` : null}</span>${extra || icon("chev-r", "chev")}</button>`;
 
   const el = Screen({
-    root: true, brand: true, title: "我的", className: "sb sb-me", mast: passHost,
+    root: true, brand: true, title: "我的", className: "sb sb-me", mast: goods.board,
     right: html`<button class="icon-btn" type="button" aria-label="客服 LINE" @click=${() => openLine()}>${icon("chat")}</button>`,
     body: html`
+      ${goods.times}
       <section class="section me-orders pg-paper" ref=${(n) => { tiles = n; }}></section>
+      <section class="section me-card pg-cover grain">${passHost}</section>
       ${favHost}
       <section class="section me-page pg-paper">
         <h2 class="t-h1">顏色</h2>
@@ -175,8 +179,13 @@ export default function Me() {
   // 訂單數字有變（付款對到了、出貨了）就更新捷徑；不整頁重畫
   const shape = () => { const s = session.get(); return listOrders().map((o) => o.status).join() + s.user.tier + s.user.until + s.user.credit.length; };
   let seen = shape();
-  const off = session.subscribe(() => { if (shape() !== seen && el.isConnected) { seen = shape(); paintTier(false); } });
+  const off = session.subscribe(() => {
+    if (!el.isConnected) return;
+    goods.paint(true);                          // 湊單進度會自己動
+    if (shape() !== seen) { seen = shape(); paintTier(false); }
+  });
   const offFavs = favs.subscribe(paintFavs);
+  el.onShow = () => { if (!el.classList.contains("no-fx")) goods.show(); };
   el.onDestroy = () => { off(); offFavs(); };
   return el;
 }

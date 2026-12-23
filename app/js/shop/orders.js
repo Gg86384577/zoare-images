@@ -9,6 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { flip, retrigger } from "../core/motion.js";
 import { session, listOrders } from "../data/session.js";
 import { nextAction } from "../data/rules.js";
+import { etaOf } from "../data/trips.js";
 import { lineOf } from "./parts.js";
 import { Yen, Stamp } from "../core/print.js";
 import { statusView, pageOfOrder, pageWidth, stackOf, MiniSteps, copyText } from "./order.js";
@@ -53,7 +54,7 @@ export default function Orders({ params }) {
         ${MiniSteps(o)}<span class="sr-only">，看這張訂單</span>
       </button>
       <div class="sb-ocard-foot">
-        <span class="t-caption grow">${o.status === "已出貨" && o.track ? html`寄件單號<br><span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : `${nextAction(o)}。`}</span>
+        <span class="t-caption grow">${o.status === "已出貨" && o.track ? html`寄件單號<br><span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : html`${etaOf(o) ? html`<b class="t-title sb-geta">${etaOf(o)}</b>` : null}${nextAction(o)}。`}</span>
         ${act}
       </div>
     </article>`;

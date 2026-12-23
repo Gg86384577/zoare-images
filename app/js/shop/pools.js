@@ -30,7 +30,7 @@ function stateText(v) {
 }
 
 /** 站在層板上的商品：每個照自己的高矮，底部對齊；排到放不下為止 */
-function Standing(items, { room, height }) {
+export function Standing(items, { room, height }) {
   const out = [];
   let used = 0;
   for (const it of items) {

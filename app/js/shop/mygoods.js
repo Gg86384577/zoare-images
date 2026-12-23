@@ -1,0 +1,83 @@
+// 客人版 — 我的貨（「我的」最上面那一塊）
+// 上半「湊單狀況」：有你的單的每個湊單組是一層貨架，你買的商品站在進度條上，右邊是很大的百分比。
+// 下半「什麼時候寄出」：像車站的時刻表，黑底、日期最大；要你處理的排第一個。
+// 湊單進度會自己動：數字和進度條原地更新；多一批、少一批或走到下一步才重排。
+
+import { html } from "../core/dom.js";
+import { icon } from "../core/icons.js";
+import { nt } from "../core/format.js";
+import { nav } from "../core/app.js";
+import { countUp } from "../core/motion.js";
+import { listOrders, poolNow } from "../data/session.js";
+import { getItem } from "../data/catalog.js";
+import { myGoods } from "../data/trips.js";
+import { Standing } from "./pools.js";
+import { growBars } from "./home.js";
+import { PhotoStack } from "./order.js";
+
+const goodsOf = (lines) => { const seen = new Set(); return lines.filter((l) => !seen.has(l.id) && seen.add(l.id)).map((l) => ({ ...getItem(l.id), id: l.id, img: l.img })); };
+const qtyOf = (lines) => `${new Set(lines.map((l) => l.id)).size} 樣 ${lines.reduce((n, l) => n + l.qty, 0)} 件`;
+const openOrder = (o) => nav.push("order", { id: o.id });
+
+/** 回傳 { board 湊單狀況（放在大標下面）, times 什麼時候寄出（下一頁）, paint(會不會動) } */
+export function MyGoods() {
+  const board = html`<div class="me-board"></div>`, times = html`<section class="section me-times pg-ink"></section>`;
+  const live = new Map();                     // 湊單組 → 那一列會動的地方
+  let shown = "";
+
+  /** 一個湊單組：你買的商品站在進度條上 */
+  function PoolRow(p) {
+    let pctEl, bar, leftEl;
+    const go = () => (p.orders.length > 1 ? nav.push("orders", { status: "doing" }) : openOrder(p.orders[0]));
+    const el = html`<button class="pl-row me-pool" type="button" data-pool=${p.pool} @click=${go}>
+      <span class="pl-shelf">${Standing(goodsOf(p.lines), { room: 176, height: 84 })}<b class="fat pl-pct"><span ref=${(n) => { pctEl = n; }}>${p.pct}</span><small>%</small></b></span>
+      <span class="progress pl-bar is-live" aria-hidden="true" ref=${(n) => { bar = n; }}><i style=${`width:${Math.max(2, p.pct)}%`}></i></span>
+      <span class="pl-cap"><b class="t-title pl-name">${p.label}</b><span class="t-caption pl-state" ref=${(n) => { leftEl = n; }}></span><span class="t-caption nowrap pl-n">${qtyOf(p.lines)}${icon("chev-r", "ic-xs")}</span></span>
+    </button>`;
+    const say = (pct) => { leftEl.textContent = pct >= 100 ? "湊滿了，準備叫貨" : `還差 ${100 - pct}% 就叫貨`; bar.classList.toggle("is-live", pct < 100); };
+    say(p.pct);
+    live.set(p.pool, { pct: p.pct, set(pct, moving) {
+      if (pct === this.pct) return;
+      bar.firstElementChild.style.width = `${Math.max(2, pct)}%`;
+      if (moving) countUp(pctEl, pct, { from: this.pct }); else pctEl.textContent = String(pct);
+      say(pct);
+      this.pct = pct;
+    }, rise() { countUp(pctEl, this.pct); } });
+    return el;
+  }
+
+  /** 還沒付款的單：檸檬黃一條，寫清楚付了才會開始湊 */
+  const Unpaid = (o) => html`<button class="me-unpaid pg-lemon" type="button" @click=${() => openOrder(o)}>
+    <span class="col grow"><b class="t-title">${nt(o.total)} 還沒付款</b><span class="t-caption">付款後才${o.groups.some((g) => g.state === "wait") ? "開始湊單" : "開始處理"}・${qtyOf(o.lines.filter((l) => !l.plan))}</span></span>${icon("chev-r", "chev")}</button>`;
+
+  /** 時刻表的一列：日期用大數字，寫不出日期的用一句話 */
+  function TimeRow(t) {
+    const isDate = /^[\d/–]+$/.test(t.when);
+    return html`<button class=${`me-time ${t.step === "ask" ? "pg-lemon" : ""}`} type="button" data-step=${t.step} @click=${() => openOrder(t.order)}>
+      <span class="me-time-when"><span class="t-caption t-strong">${t.tag}</span><b class=${isDate ? "fat" : "ming"}>${t.when}</b></span>
+      ${PhotoStack(goodsOf(t.lines), { max: 2, h: 62, room: 104 })}
+      <span class="t-caption me-time-why">${t.why}</span>
+      <span class="t-micro me-time-no">${t.label ? `${t.label}・` : ""}${qtyOf(t.lines)}・${t.order.id}${icon("chev-r", "ic-xs")}</span>
+    </button>`;
+  }
+
+  function paint(moving) {
+    const orders = listOrders(), g = myGoods(orders);
+    for (const p of g.pools) p.pct = Math.max(p.pct, Math.round(poolNow(p.pool)?.pct ?? 0));
+    const key = JSON.stringify([g.pools.map((p) => [p.pool, p.pct >= 100, p.lines.length]), g.unpaid.map((o) => o.id), g.ships.map((t) => [t.id, t.step, t.when]), orders.length > 0]);
+    if (key === shown) { for (const p of g.pools) live.get(p.pool)?.set(p.pct, moving); return; }
+    shown = key;
+    live.clear();
+    const top = g.pools.slice(0, 4), more = g.pools.length - top.length;
+    board.replaceChildren(html`
+      <div class="me-board-t"><h2 class="t-h1">湊單狀況</h2><button class="me-all" type="button" @click=${() => nav.push("pools")}>${more ? `還有 ${more} 組` : "看每一組"}</button></div>
+      ${top.length ? html`<div class="pl-rows">${top.map(PoolRow)}</div><p class="t-caption me-rule-line">湊滿就向日本叫貨，約 2–3 週到台灣，到了就寄給你。</p>`
+        : html`<p class="t-body">${orders.length ? "現在沒有在湊單的貨。" : "你還沒有訂單。下單付款之後，湊到幾成、什麼時候寄出，都會寫在這裡。"}</p>`}
+      ${g.unpaid.slice(0, 2).map(Unpaid)}
+      ${orders.length ? null : html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => nav.tab("browse")}>去逛逛</button>`}`);
+    times.hidden = !g.ships.length;
+    times.replaceChildren(html`<h2 class="t-h1">什麼時候寄出</h2><div class="me-timelist">${g.ships.slice(0, 6).map(TimeRow)}</div>`);
+  }
+  paint(false);
+  return { board, times, paint, show() { growBars(board); for (const r of live.values()) r.rise(); } };
+}

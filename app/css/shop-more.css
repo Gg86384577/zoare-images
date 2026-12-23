@@ -174,7 +174,35 @@ button.bw-note:active { background: var(--surface-2); }
 
 /* ================================================================== 我的 */
 
+/* 我的貨・湊單狀況：跟大標同一塊顏色，一組一層貨架 */
+.me-board { display: flex; flex-direction: column; gap: 16px; }
+.me-board-t { display: flex; align-items: baseline; justify-content: space-between; }
+.me-all { min-height: 44px; font-size: var(--fs-name); font-weight: 900; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; white-space: nowrap; }
+.me-board .pl-rows { gap: 20px; }
+.me-pool .pl-shelf { height: 88px; }
+.me-pool .pl-pct { font-size: 88px; bottom: 8px; }
+.me-rule-line { font-weight: 700; }
+.me-unpaid { display: flex; align-items: center; gap: 12px; width: calc(100% + var(--s6) * 2); margin: 0 calc(var(--s6) * -1); padding: 12px var(--s6); text-align: left; }
+.me-board > .me-unpaid:last-child { margin-bottom: calc(var(--s5) * -1); }
+.me-unpaid:active { background: var(--paper); }
+
+/* 我的貨・什麼時候寄出：時刻表，日期最大 */
+.section.me-times { padding-top: 24px; padding-bottom: 10px; gap: 10px; }
+.me-timelist { display: flex; flex-direction: column; }
+.me-time { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: end; padding: 16px 0 14px; text-align: left; border-top: var(--rule) solid var(--text-1); }
+.me-time + .me-time { border-top: 1px solid var(--hairline); }
+.me-time.pg-lemon { margin: 0 calc(var(--s6) * -1); padding-left: var(--s6); padding-right: var(--s6); border-top: 0; }
+.me-time.pg-lemon + .me-time { border-top: 0; }
+.me-time-when { display: flex; flex-direction: column; gap: 6px; }
+.me-time-when .fat { font-size: 58px; line-height: .86; white-space: nowrap; }
+.me-time-when .ming { font-size: 33px; font-weight: 900; line-height: 1.16; letter-spacing: -.04em; }
+.me-time-why { grid-column: 1 / -1; margin-top: 8px; font-weight: 700; }
+.me-time-no { grid-column: 1 / -1; display: flex; align-items: center; gap: 3px; }
+.me-time:active { background: var(--btn); color: var(--btn-ink); }
+@media (max-width: 375px) { .me-time-when .fat { font-size: 50px; } .me-time-when .ming { font-size: 30px; } .me-pool .pl-pct { font-size: 78px; } }
+
 /* 會員票券：名字和等級最大，下面三個數字；右邊一截是有效期限 */
+.section.me-card { padding-top: 26px; padding-bottom: 28px; }
 .ticket.me-tk { --stub: 100px; grid-template-rows: 1fr auto; }
 .me-tk > .me-tk-main { display: flex; flex-direction: column; padding: 15px 10px 14px 14px; }
 .me-tier { margin-top: 1px; font-family: var(--ming); font-size: 42px; font-weight: 900; line-height: 1.15; letter-spacing: -.05em; white-space: nowrap; }

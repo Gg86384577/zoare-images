@@ -15,6 +15,7 @@ import { Yen, Stamp } from "../core/print.js";
 import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder, cancelBlock } from "../data/session.js";
 import { ORIGIN, orderProgress, orderKind, needsShipChoice, shipFee, daigouText } from "../data/rules.js";
 import { getItem } from "../data/catalog.js";
+import { tripsOf, etaOf } from "../data/trips.js";
 import { lineOf } from "./parts.js";
 
 /* ================================================================== 訂單共用零件 */
@@ -178,13 +179,13 @@ function GroupName(group) {
  * 回傳的元素有 .paint(order, group)，資料變了呼叫它就會原地更新（進度條會滑過去）。
  */
 export function GroupCard(order, group) {
-  let tagEl, barEl, textEl;
+  let tagEl, barEl, textEl, etaEl;
   // 這一組有哪些商品：新訂單每一列記著自己的組（grp）；舊訂單沒記，不用湊單的就全部算同一組
   const mine = order.lines.filter((l) => !l.plan && (group.state === "direct" ? (l.grp ? l.grp === group.pool : !l.pool) : l.pool === group.pool));
   const el = html`<article class="sb-ogroup">
     <div class="sb-gh-t">${GroupName(group)}<span ref=${(n) => { tagEl = n; }}></span></div>
     <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label=${`${groupTitle(group)} 的進度`} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
-    <div class="row between g3 end"><p class="t-caption grow"><span ref=${(n) => { textEl = n; }}></span>${mine.length ? html`<br>${mine.length} 樣・${mine.reduce((n, l) => n + l.qty, 0)} 件` : null}</p>
+    <div class="row between g3 end"><p class="t-caption grow"><b class="t-title sb-geta" ref=${(n) => { etaEl = n; }}></b><span ref=${(n) => { textEl = n; }}></span>${mine.length ? html`<br>${mine.length} 樣・${mine.reduce((n, l) => n + l.qty, 0)} 件` : null}</p>
       ${mine.length ? PhotoStack(mine.map((l) => ({ ...getItem(l.id), id: l.id, img: l.img })), { max: 3, h: 56, room: 128 }) : null}</div>
   </article>`;
   let last = "";
@@ -204,7 +205,10 @@ export function GroupCard(order, group) {
     barEl.dataset.v = String(Math.max(4, pct));
     if (el.isConnected) barEl.style.setProperty("--v", barEl.dataset.v);
     const tail = g.state !== "arr" ? "" : o.ship === "first" ? "，會先寄出" : o.ship === "together" ? "，先幫你留著，等其他到齊一起寄" : needsShipChoice(o) ? "，等你選要不要先寄" : "，準備寄出";
-    textEl.textContent = `${groupText(g)}${tail}。`;
+    const t = tripsOf(o).find((x) => x.group === g), going = !!t && (t.step === "way" || t.step === "late");
+    textEl.textContent = `${going && g.state === "direct" ? t.why : `${groupText(g)}${tail}`}。`;
+    etaEl.hidden = !going || !t.from;                          // 推得出日期的寫出來：預計 12/31–1/7 寄出
+    etaEl.textContent = etaEl.hidden ? "" : t.step === "late" ? "比預計的日子晚" : `預計 ${t.when} 寄出`;
   };
   el.paint(order, group);
   return el;
@@ -355,7 +359,7 @@ export default function Order({ params }) {
 
   const plansFee = order.lines.filter((l) => l.plan).reduce((n, l) => n + l.sub, 0);
   const pg = pageOfOrder(order), sealed = v.bucket === "done" || v.bucket === "off";
-  const paying = order.status === "待付款" || order.status === "已回報匯款";
+  const paying = order.status === "待付款" || order.status === "已回報匯款", eta = etaOf(order);
   const el = Screen({
     title: "訂單進度", back: true, mast: "own", pg, className: "sb sb-order",
     body: html`
@@ -363,6 +367,7 @@ export default function Order({ params }) {
         <div class="row between g3 sb-oid-row"><span class="t-caption t-strong">${lineOf(order.line).full}</span>
           <button class="btn btn-plain sb-oid" type="button" aria-label=${`複製訂單編號 ${order.id}`} @click=${() => copyText(order.id, { done: "已複製訂單編號", from: idEl })}><span class="num sb-select" ref=${(n) => { idEl = n; }}>${order.id}</span>${icon("copy", "ic-sm")}</button></div>
         ${HeadLine(v.head)}
+        ${eta ? html`<p class="t-heading sb-eta">${eta}</p>` : null}
         <p class="t-body">${v.next}</p>
         ${sealed ? html`<div class="sb-seal">${stackOf(order, { max: 4, h: 84, room: pageWidth() - 118 })}${Stamp(v.label, { size: "lg", slam: true, ink: v.bucket === "off" })}</div>` : null}
         ${order.status === "已取消" ? null : StepStrip(order)}
