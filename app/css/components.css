@@ -40,7 +40,7 @@
 .navbar[class*="pg-"] { background-color: transparent; }
 .navbar.is-scrolled { background-color: var(--vellum); box-shadow: 0 .5px 0 rgba(20, 17, 15, .4); }
 .nav-left, .nav-right { display: flex; align-items: center; min-width: 0; }
-.nav-right { justify-content: flex-end; padding-right: 2px; }
+.nav-right { justify-content: flex-end; padding-right: 6px; }      /* 圖示自己有留白，加上這裡，右緣跟內容對齊在 20 */
 .nav-title {
   min-width: 0; max-width: 52vw; font-family: var(--ming); font-size: 17px; font-weight: 800; line-height: 1.4; text-align: center;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
