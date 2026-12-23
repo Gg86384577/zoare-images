@@ -850,12 +850,12 @@ async function handleEvent(env, ev) {
     await logInquiry(env, uid, msg.type === "text" ? text : msg.type === "image" ? "（傳了圖片）" : msg.type === "sticker" ? "（貼圖）" : "");
   }
   // 到貨時客人回覆「先寄／等齊再寄」
-  if (uid && env.SESSIONS && /^(先寄|等齊再寄)\s+ZO/i.test(text || "")) {
+  if (uid && env.SESSIONS && /^(先寄|等齊再寄)\s+Z[OW]/i.test(text || "")) {
     const er = await earlyShipReply(env, uid, text, { lineApi });
     if (er) return reply(env, ev.replyToken, [{ type: "text", text: er }]);
   }
   // 湊滿時客人回覆「這次出貨／順延」
-  if (uid && env.SESSIONS && /^(這次出貨|順延)\s+ZO/i.test(text || "")) {
+  if (uid && env.SESSIONS && /^(這次出貨|順延)\s+Z[OW]/i.test(text || "")) {
     const sr = await customerShipReply(env, uid, text, { lineApi });
     if (sr) return reply(env, ev.replyToken, [{ type: "text", text: sr }]);
   }
@@ -885,7 +885,7 @@ async function handleEvent(env, ev) {
   if (uid && env.SESSIONS && /^(訂單查詢|我的訂單|查訂單|訂單)$/.test(text)) {
     return reply(env, ev.replyToken, [{ type: "text", text: await customerOrders(env, uid, await shopLink(env, uid)) }]);
   }
-  if (uid && env.SESSIONS && /^ZO\w{10}$/i.test(text)) {
+  if (uid && env.SESSIONS && /^Z[OW]\w{10}$/i.test(text)) {
     const d = await customerOrderDetail(env, uid, text.toUpperCase());
     if (d) return reply(env, ev.replyToken, [{ type: "text", text: d }]);
   }

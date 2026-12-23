@@ -1,5 +1,6 @@
 import { brandLogo, brandMotion } from "./brand-visuals.js";
 import { scrub, pubKey, pubGroup, pubBrand, pubImg, imgSource, pubItem, pubLookup } from "./mask.js";
+import { readMany } from "./kv-read.js";
 // ZOARÉ 線上訂購網站：客人在 LINE 裡點個人連結 → 瀏覽商品、加入購物車、送出訂單
 // 價格一律由伺服器依目錄與會員等級重新計算，客人改網頁也改不了價格。
 
@@ -783,8 +784,7 @@ async function saveCartTrack(env, uid, lines, name, tier) {
 const sigOf = (lines) => lines.map((l) => l.k + ":" + l.q).sort().join(",");
 export async function cartList(env) {
   const idx = JSON.parse((await env.SESSIONS.get("carts")) || "[]");
-  const rows = await Promise.all(idx.map((u) => env.SESSIONS.get("ct:" + u)));
-  return rows.map((r) => JSON.parse(r || "null")).filter(Boolean).sort((a, b) => b.at - a.at);
+  return (await readMany(env, idx.map((u) => "ct:" + u))).sort((a, b) => b.at - a.at);
 }
 const agoTxt = (ms) => { const m = Math.floor((Date.now() - ms) / 60000); return m < 60 ? `${m} 分鐘前` : m < 1440 ? `${Math.floor(m / 60)} 小時前` : `${Math.floor(m / 1440)} 天前`; };
 export async function cartReport(env) {
@@ -862,8 +862,9 @@ async function jpyRate(env) { try { const r = JSON.parse((await env.SESSIONS.get
 async function cnyRate(env) { try { const r = JSON.parse((await env.SESSIONS.get("rates")) || "null"); if (r && r.CNY) return r.CNY; } catch (e) {} return 4.9; }
 const lineCostNT = (o, l) => (l.mem ? 0 : (l.cost != null ? l.cost : l.price - (o.tier === "vip" ? 50 : 80))) * l.q;
 // 已付款、還沒叫貨的部分 → 依製造商加總（人民幣），湊滿就通知老闆
+// deps.orders：叫這支的人已經讀過訂單，就直接用那一份，不要再讀一次
 export async function computePools(env, deps = {}) {
-  const rate = await cnyRate(env), need = poolNeed(rate), needS = sgNeed(await jpyRate(env)), orders = await allOrders(env, 500);
+  const rate = await cnyRate(env), need = poolNeed(rate), needS = sgNeed(await jpyRate(env)), orders = deps.orders || (await allOrders(env, 500));
   const pools = {};
   for (const o of orders) {
     if (o.status !== "已付款") continue;
@@ -929,7 +930,7 @@ export function shipCouponLine(c) {
 export const SHIP_RULE = `每次出貨國內運費 NT$${SHIP_DOM}，國際運費每公斤 NT$${SHIP_KG}（未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤加 NT$${SHIP_KG_SMALL}）；會員出貨時自動用運費券折抵`;
 // 客人回覆「這次出貨／順延」
 export async function customerShipReply(env, uid, text, deps = {}) {
-  const m0 = String(text || "").match(/^(這次出貨|順延)\s+(ZO\w{10})\s+(.+)$/i);
+  const m0 = String(text || "").match(/^(這次出貨|順延)\s+(Z[OW]\w{10})\s+(.+)$/i);
   if (!m0) return null;
   const id = m0[2].toUpperCase(), m = m0[3].trim(), o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
   if (!o || o.uid !== uid) return "找不到這張訂單，可以傳「我的訂單」查看～";
@@ -1062,7 +1063,7 @@ export async function handlePayment(env, deps, uid, text) {
   if (!o) return null;
   if (o.status === "待付款") o.status = "已回報匯款";
   o.paid5 = m[1];
-  await env.SESSIONS.put("o:" + id, JSON.stringify(o), { expirationTtl: 180 * 86400 });
+  await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 }); // 要存回這一張自己的編號；這裡的 id 是最近一張批發單，代購單存過去會把批發單整張蓋掉
   return `收到後五碼 ${m[1]}👌（訂單 ${o.id}）\n${o.payShot ? "截圖也收到了，我們核對後會通知您～" : "請再傳「轉帳截圖」給我，系統核對金額和帳號後就完成囉～"}`;
 }
 
@@ -1171,12 +1172,12 @@ async function payStats(env) {
 // ---------- 批次到貨（每批＝同一廠商湊滿 NT$20,000 叫的一次貨） ----------
 export async function listBatches(env, n = 60) {
   const ids = JSON.parse((await env.SESSIONS.get("batches")) || "[]").slice(0, n);
-  return (await Promise.all(ids.map((id) => env.SESSIONS.get("batch:" + id)))).filter(Boolean).map((x) => JSON.parse(x));
+  return readMany(env, ids.map((id) => "batch:" + id));
 }
 // 實際進價：叫貨後填實際付給廠商的日圓＋運費，報表的成本照實際比例調整（售價不受影響）
-export async function costFactors(env) {
+export async function costFactors(env, batches) {
   const F = new Map();
-  for (const b of await listBatches(env, 200)) if (b.cost && b.cost.est > 0) { const f = b.cost.nt / b.cost.est; for (const id of b.orders) F.set(id + "|" + b.m, f); }
+  for (const b of batches || (await listBatches(env, 200))) if (b.cost && b.cost.est > 0) { const f = b.cost.nt / b.cost.est; for (const id of b.orders) F.set(id + "|" + b.m, f); }
   return F;
 }
 // 內部成本折扣（只影響報表淨利，不影響售價／湊單進度）：三麗鷗日幣商品實際 55 折進貨，售價仍照 65 折計算
@@ -1242,7 +1243,7 @@ async function batchArrived(env, deps, key) {
   return `好👌 批次 ${b.id}（${b.m}）已標記到貨\n・可以直接出貨：${ready} 筆\n・還有其他廠商沒到、已 LINE 問客人要不要先寄：${asked} 筆\n\n後台「叫貨」→「待出貨」會列出要寄的訂單`;
 }
 export async function earlyShipReply(env, uid, text, deps = {}) {
-  const m0 = String(text || "").match(/^(先寄|等齊再寄)\s+(ZO\w{10})$/i);
+  const m0 = String(text || "").match(/^(先寄|等齊再寄)\s+(Z[OW]\w{10})$/i);
   if (!m0) return null;
   const id = m0[2].toUpperCase(), o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
   if (!o || o.uid !== uid) return "找不到這張訂單，可以傳「我的訂單」查看～";
@@ -1332,7 +1333,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
     if (!rows.length) return "格式：\n批次出貨\nZO261030ABCD E63045678901\nZO261030EFGH E63045678902 國際220\n（一行一張訂單：訂單編號、7-11 賣貨便寄件代碼，要收國際運費就加「國際金額」）";
     const ok = [], bad = [];
     for (const r of rows) {
-      const m = r.match(/^(ZO\w{10})[\s,，、]+(.*)$/i);
+      const m = r.match(/^(Z[OW]\w{10})[\s,，、]+(.*)$/i);
       if (!m) { bad.push(r.slice(0, 30) + "：看不懂格式"); continue; }
       const id = m[1].toUpperCase(), o = await env.SESSIONS.get("o:" + id, "json");
       if (!o) { bad.push(id + "：找不到訂單"); continue; }
@@ -1343,7 +1344,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
     return `🚚 批次出貨完成：${ok.length} 筆${bad.length ? `，${bad.length} 筆沒處理` : ""}\n${ok.map((x) => "・" + x).join("\n")}${bad.length ? "\n\n沒處理：\n" + bad.map((x) => "・" + x).join("\n") : ""}`;
   }
   const t = text.trim();
-  const dm = t.match(/^(ZO\w{10})\s*差額已處理$/i);
+  const dm = t.match(/^(Z[OW]\w{10})\s*差額已處理$/i);
   if (dm) {
     const id = dm[1].toUpperCase(), o = await env.SESSIONS.get("o:" + id, "json");
     if (!o) return `找不到訂單 ${id}`;
@@ -1407,16 +1408,16 @@ export async function shopOwnerCommand(env, text, deps = {}) {
     const r = await runPoolReminders(env, deps, { force: true, only: a || undefined, quiet: true });
     return r.sent ? `好👌 已發湊單邀請給全部買家，共 ${r.sent} 位\n廠商：${r.done.join("、")}` : `目前沒有可以發的對象${a ? "（廠商名稱要跟「叫貨」清單上的一樣，且還沒湊滿）" : ""}`;
   }
-  const mg = t.match(/^合併\s+((?:ZO\w{10}[\s,，、]*){2,})$/i);
-  if (mg) return await mergeOrders(env, deps, [...new Set(mg[1].toUpperCase().match(/ZO\w{10}/g))]);
+  const mg = t.match(/^合併\s+((?:Z[OW]\w{10}[\s,，、]*){2,})$/i);
+  if (mg) return await mergeOrders(env, deps, [...new Set(mg[1].toUpperCase().match(/Z[OW]\w{10}/g))]);
   const am2 = t.match(/^(?:到貨|備好貨|已到貨)\s+(.+)$/);
   if (am2) return await batchArrived(env, deps, am2[1].trim());
   if (/^批次$/.test(t)) { const bs = await listBatches(env, 20); return bs.length ? "📦 最近批次（每批＝同廠商湊滿 NT$20,000 叫的一次貨）\n\n" + bs.map((b) => `${b.status === "已到貨" ? "✅" : "⏳"} ${b.id}｜${b.m}｜NT$${(b.nt || 0).toLocaleString()}｜${b.orders.length} 筆｜${b.status}`).join("\n") + "\n\n貨到了傳「到貨 批次編號」" : "目前還沒有批次"; }
-  const sm = t.match(/^(ZO\w{10})\s+分批出貨\s+([\s\S]+)$/i);
+  const sm = t.match(/^(Z[OW]\w{10})\s+分批出貨\s+([\s\S]+)$/i);
   if (sm) return await shipPart(env, deps, sm[1].toUpperCase(), sm[2].trim());
-  const im = t.match(/^(ZO\w{10})\s+國際運費\s+\$?\s*(\d+)\s*(.*)$/i);
+  const im = t.match(/^(Z[OW]\w{10})\s+國際運費\s+\$?\s*(\d+)\s*(.*)$/i);
   if (im) return await setIntlFee(env, deps, im[1].toUpperCase(), Number(im[2]), im[3].trim());
-  const om = t.match(/^(ZO\w{10})(?:\s*(已付款|已出貨|取消)(?:\s+(.+))?)?$/i);
+  const om = t.match(/^(Z[OW]\w{10})(?:\s*(已付款|已出貨|取消)(?:\s+(.+))?)?$/i);
   if (om) {
     const id = om[1].toUpperCase();
     const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
@@ -2317,10 +2318,7 @@ const nowTW = () => new Date(Date.now() + 8 * 3600e3);
 const lineCost = (o, l) => (l.mem ? 0 : l.cost != null ? l.cost : l.price - (o.tier === "vip" ? 50 : 80));
 async function allOrders(env, n = 200) {
   const ids = JSON.parse((await env.SESSIONS.get("orders")) || "[]").slice(0, n);
-  const out = [];
-  const raw = await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id))); // 同時讀，不要一筆一筆等
-  for (const r of raw) { const o = JSON.parse(r || "null"); if (o) out.push(o); }
-  return out;
+  return readMany(env, ids.map((id) => "o:" + id));
 }
 async function saveOrder(env, o) { await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 }); }
 function situation(o) {
@@ -2343,7 +2341,7 @@ function recalc(o) {
   for (const l of o.lines) l.sub = l.price * l.q;
   o.total = o.lines.reduce((a, l) => a + l.sub, 0);
   o.qty = o.lines.reduce((a, l) => a + l.q, 0);
-  o.notes = ruleNotes(o.lines, o.tier);
+  if (platOf(o) !== "women") o.notes = ruleNotes(o.lines, o.tier); // 起批提醒是日本批發的規則，女裝不套用
 }
 // 改單後重算折抵券：①這張用的券（未達門檻就退回）②活動送的券（依新金額增加／減少／取消）
 export async function reconcileCoupons(env, o, opt = {}) {
@@ -2402,6 +2400,7 @@ export async function mergeOrders(env, deps, ids) {
   const os = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((x) => JSON.parse(x || "null"));
   if (os.some((o) => !o)) return "找不到其中一張訂單";
   if (new Set(os.map((o) => o.uid)).size > 1) return "不同客人的訂單不能合併";
+  if (new Set(os.map(platOf)).size > 1) return "女裝和日本批發是分開叫貨、分開寄的，不能合併成一張";
   const bad = os.filter((o) => !canMerge(o));
   if (bad.length) return `這些訂單不能合併（已取消／已出貨／已向日本叫貨）：${bad.map((o) => o.id + "「" + o.status + "」").join("、")}`;
   os.sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -2499,14 +2498,14 @@ async function ownerOrders(env, t, deps) {
   }
   // 某位客人的訂單：「小美 訂單」「小美的訂單」
   let m = t.match(/^(.+?)\s*的?\s*訂單$/);
-  if (m && !/^(客人|所有|最新|未完成|我的)$/.test(m[1]) && !/^刪除|刪除$/.test(m[1]) && !/^ZO\w{10}/i.test(m[1])) {
+  if (m && !/^(客人|所有|最新|未完成|我的)$/.test(m[1]) && !/^刪除|刪除$/.test(m[1]) && !/^Z[OW]\w{10}/i.test(m[1])) {
     const os = await findOrdersByName(env, m[1].trim());
     if (!os.length) return `找不到「${m[1]}」的訂單`;
     return chunk(os.slice(0, 10).map((o) => orderCard(o)), `👤 ${m[1]} 的訂單（${os.length} 筆）`);
   }
   // 刪除某位客人的訂單：「刪除 小美 的訂單」「小美 訂單刪除」
   m = t.match(/^刪除\s*(.+?)\s*的?\s*訂單$/) || t.match(/^(.+?)\s*的?\s*訂單\s*刪除$/);
-  if (m && !/^ZO/i.test(m[1])) {
+  if (m && !/^Z[OW]/i.test(m[1])) {
     const os = (await findOrdersByName(env, m[1].trim())).filter((o) => o.status !== "已出貨");
     if (!os.length) return `找不到「${m[1]}」可以刪除的訂單`;
     if (os.length > 1) return `「${m[1]}」有 ${os.length} 筆訂單，請指定要刪哪一筆：\n` + os.map((o) => `・${o.id}　NT$${o.total.toLocaleString()}　${o.status}`).join("\n") + `\n\n傳「刪除 ZO…」`;
@@ -2514,7 +2513,7 @@ async function ownerOrders(env, t, deps) {
     return `🗑️ 已刪除「${os[0].lineName}」的訂單 ${os[0].id}（NT$${os[0].total.toLocaleString()}）`;
   }
   // 訂單編號相關
-  m = t.match(/^(?:刪除\s*(ZO\w{10})|(ZO\w{10})\s*刪除)$/i);
+  m = t.match(/^(?:刪除\s*(Z[OW]\w{10})|(Z[OW]\w{10})\s*刪除)$/i);
   if (m) {
     const id = (m[1] || m[2]).toUpperCase();
     const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
@@ -2522,7 +2521,7 @@ async function ownerOrders(env, t, deps) {
     await deleteOrder(env, id);
     return `🗑️ 已刪除訂單 ${id}（${o.lineName}　NT$${o.total.toLocaleString()}）`;
   }
-  m = t.match(/^(ZO\w{10})\s+([\s\S]+)$/i);
+  m = t.match(/^(Z[OW]\w{10})\s+([\s\S]+)$/i);
   if (!m) return null;
   const id = m[1].toUpperCase(), cmd = m[2].trim();
   if (/^(已付款|已出貨|取消|分批出貨|國際運費)(\s|$)/.test(cmd)) return null; // 交給狀態指令

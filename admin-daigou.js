@@ -1,5 +1,6 @@
 // 商家後台的「代購」平台：把 /daigou 訂單（o:ZD…，索引 dg:orders）整理成後台訂單格式
-// 純函式為主、不 import 任何東西，方便單獨測試；後台只讀取，不會改到批發／女裝的 key
+// 純函式為主、只 import 讀資料的小工具，方便單獨測試；後台只讀取，不會改到批發／女裝的 key
+import { readMany } from "./kv-read.js";
 export const DG_STATUSES = ["待付款", "已回報匯款", "待確認", "已付款", "已採購", "沒搶到-待退款", "已退款", "已到貨-待收運費", "已出貨", "已取消"];
 export const DG_PAID = ["已付款", "已採購", "已到貨-待收運費", "已出貨"]; // 算銷售額的狀態
 export const DG_OPEN = ["待付款", "已回報匯款", "待確認", "已付款", "已採購", "沒搶到-待退款", "已到貨-待收運費"]; // 進行中
@@ -7,10 +8,7 @@ export const DG_OPEN = ["待付款", "已回報匯款", "待確認", "已付款"
 export async function loadDgOrders(env, n = 200) {
   let ids = [];
   try { ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]").slice(0, n); } catch (e) { ids = []; }
-  const raw = await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)));
-  const out = [];
-  for (const r of raw) { let o = null; try { o = JSON.parse(r || "null"); } catch (e) {} if (o && o.plat === "daigou" && Array.isArray(o.lines)) out.push(o); }
-  return out;
+  return (await readMany(env, ids.map((id) => "o:" + id))).filter((o) => o.plat === "daigou" && Array.isArray(o.lines));
 }
 
 export function dgSituation(o) {
@@ -37,9 +35,8 @@ export function dgView(o, pf = null) {
 export async function loadDgProducts(env) {
   let ids = [];
   try { ids = JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]"); } catch (e) { ids = []; }
-  const raw = await Promise.all(ids.map((id) => env.SESSIONS.get("dg:p:" + id)));
   const map = {};
-  for (const r of raw) { let p = null; try { p = JSON.parse(r || "null"); } catch (e) {} if (p && p.id) map[p.id] = p; }
+  for (const p of await readMany(env, ids.map((id) => "dg:p:" + id))) if (p.id) map[p.id] = p;
   return map;
 }
 

@@ -1,5 +1,6 @@
 import { brandLogo, brandLogoDark, brandMotion } from "./brand-visuals.js";
 import { sign, SHOP_BASE } from "./shop.js";
+import { readMany } from "./kv-read.js";
 import { CATALOG, CATALOG_VER } from "./daigou-catalog.js";
 // ZOARÉ 日韓代購官網（/daigou）：客人先下單登記，只先收「代購費」；運費到貨秤重後另收。
 // 與批發商城共用：LINE 登入（LIFF）、轉帳／LINE Pay 付款資料、後五碼與截圖自動對帳。
@@ -223,8 +224,7 @@ async function ensureSeed(env) {
 async function allProducts(env) {
   await ensureSeed(env);
   const idx = JSON.parse((await env.SESSIONS.get("dg:idx")) || "[]");
-  const raw = await Promise.all(idx.map((id) => env.SESSIONS.get(pk(id))));
-  return raw.map((r) => JSON.parse(r || "null")).filter(Boolean);
+  return readMany(env, idx.map(pk));
 }
 const rulesVer = (p) => hash(modeOf(p) + "|" + p.rules + "|" + p.closeAt + "|" + p.price + "|" + (p.variants || []).map((v) => v.name + v.limit).join(","));
 function stateOf(p, now) {
@@ -380,7 +380,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
   const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
   if (op === "data") {
     const R = await rates(env), products = await allProducts(env), ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]").slice(0, 600);
-    const orders = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((r) => JSON.parse(r || "null")).filter(Boolean);
+    const orders = await readMany(env, ids.map((id) => "o:" + id));
     return J({ ok: true, now: Date.now(), products: products.map((x) => ({ ...x, country: countryOf(x), cats: catsOf(x), mode: modeOf(x), unit: unitPrice(x.price, (R[x.cur] || {}).v || 0, modeOf(x), x.cur), state: stateOf(x, Date.now()) })), orders, rates: R, statuses: STATUSES, base: SHOP_BASE });
   }
   if (op === "product") {
@@ -405,7 +405,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
   }
   if (op === "delete") {
     const id = String(body.id || ""), ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]");
-    const used = (await Promise.all(ids.map((i) => env.SESSIONS.get("o:" + i)))).some((r) => r && JSON.parse(r).pid === id);
+    const used = (await readMany(env, ids.map((i) => "o:" + i))).some((o) => o.pid === id);
     const raw = await env.SESSIONS.get(pk(id)); if (!raw) return J({ ok: false, error: "找不到" }, 404);
     if (used) { const pr = JSON.parse(raw); pr.off = true; await env.SESSIONS.put(pk(id), JSON.stringify(pr)); return J({ ok: true, msg: "已有訂單，改為下架（資料保留）" }); }
     await env.SESSIONS.delete(pk(id));
@@ -449,7 +449,7 @@ async function adminApi(request, env, ctx, deps, url, op) {
   }
   if (op === "export") {
     const pid = url.searchParams.get("pid") || "", ids = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]");
-    const orders = (await Promise.all(ids.map((id) => env.SESSIONS.get("o:" + id)))).map((r) => JSON.parse(r || "null")).filter((o) => o && (!pid || o.pid === pid));
+    const orders = (await readMany(env, ids.map((id) => "o:" + id))).filter((o) => !pid || o.pid === pid);
     const q = (s) => '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"';
     const rows = [["訂單編號", "下單時間", "LINE名稱", "商品", "規格", "數量", "金額小計", "訂單合計", "收件人", "電話", "取貨門市", "付款方式", "狀態", "後五碼", "物流單號", "備註"]];
     for (const o of orders) for (const l of o.lines) rows.push([o.id, o.at, o.lineName, o.pname, l.vn, l.q, l.sub, o.total, o.form.name, o.form.phone, o.form.addr, o.form.pay, o.status, o.paid5 || "", o.track || "", [o.form.note, o.memo].filter(Boolean).join(" / ")]);
@@ -696,7 +696,7 @@ function api(op,body){return fetch("/daigou/admin/api/"+op,{method:body?"POST":"
 function money(n){return "NT$"+Number(n).toLocaleString("en-US")}
 function fmt(s){return s?String(s).replace("T"," ").slice(5,16):"—"}
 var SN={open:"登記中",soon:"待上架",closed:"已結單",off:"已下架",tba:"即將開放"};
-function load(){return api("data").then(function(r){if(!r.ok){$("#v").innerHTML='<div class="card">'+esc(r.error||"載入失敗")+"<br>請在 LINE 傳「代購後台」取得連結。</div>";return}D=r;render()})}
+function load(){return api("data").then(function(r){if(!r.ok){$("#v").innerHTML='<div class="card">'+esc(r.error||"載入失敗")+"<br>請在 LINE 傳「代購後台」取得連結。</div>";return}D=r;render()}).catch(function(){$("#v").innerHTML='<div class="card">代購後台暫時打不開，請等一下再試。<div class="row"><button class="b" onclick="load()">再試一次</button></div></div>'})}
 function render(){[].forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.dataset.t===tab)});
   if(tab==="p")prods();else if(tab==="o")ords();else rts()}
 [].forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){tab=b.dataset.t;render()}});
