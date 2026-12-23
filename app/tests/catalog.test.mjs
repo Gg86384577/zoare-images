@@ -35,7 +35,7 @@ test("代號不透明、不重複，圖檔都在", () => {
       assert.ok(existsSync(ROOT + img), `${it.id} 的圖不見了：${img}`);
     }
   }
-  assert.equal(ids.size, 96);
+  assert.equal(ids.size, 120);
 });
 
 test("每個商品：價格、單位、出貨國、現貨／預購都有", () => {
@@ -74,7 +74,7 @@ test("湊單組：只給百分比和大約目標，名稱是代號", () => {
 });
 
 test("三條線、分類、系列、同款都查得到", () => {
-  assert.equal(listItems({ line: "jp" }).length, 72);
+  assert.equal(listItems({ line: "jp" }).length, 96);
   assert.equal(listItems({ line: "women" }).length, 19);
   assert.equal(listItems({ line: "daigou" }).length, 5);
   assert.ok(catsOf("jp").length >= 8 && catsOf("women").length >= 2 && catsOf("daigou").length >= 2);
@@ -82,7 +82,7 @@ test("三條線、分類、系列、同款都查得到", () => {
   assert.ok(seriesOf("jp").length > 3);
   const withFam = listItems({ line: "jp" }).find((i) => i.fam);
   assert.ok(familyOf(withFam).length >= 2 && familyOf(withFam).every((i) => i.fam === withFam.fam));
-  assert.equal(clearance().length, 3);
+  assert.equal(clearance().length, 6);
   assert.ok(hotItems("jp", 6).length === 6 && freshItems("jp", 6).length === 6);
 });
 

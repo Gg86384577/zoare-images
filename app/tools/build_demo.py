@@ -149,20 +149,20 @@ GRP2CAT = {"三麗鷗": "sanrio", "吉伊卡哇": "chiikawa", "史努比": "snoo
            "盒玩": "blind", "絨毛娃娃": "plush", "韓國現貨": "kr", "中國現貨": "cn", "清倉": "clr"}
 # 從品名認角色（前面的優先）
 SERIES = [("美樂蒂", "美樂蒂"), ("酷洛米", "酷洛米"), ("大耳狗", "大耳狗"), ("布丁狗", "布丁狗"), ("帕恰狗", "帕恰狗"), ("人魚漢頓", "人魚漢頓"), ("酷企鵝", "酷企鵝"),
-          ("大眼蛙", "大眼蛙"), ("巧克力貓", "巧克力貓"), ("貝克鴨", "貝克鴨"), ("小綿羊", "Piano 小綿羊"), ("吉伊卡哇", "吉伊卡哇"), ("史努比", "史努比"),
+          ("大眼蛙", "大眼蛙"), ("巧克力貓", "巧克力貓"), ("花小兔", "花小兔"), ("丹尼爾", "丹尼爾"), ("棉花糖小貓", "棉花糖小貓"), ("貝克鴨", "貝克鴨"), ("小綿羊", "Piano 小綿羊"), ("吉伊卡哇", "吉伊卡哇"), ("史努比", "史努比"),
           ("寶可夢", "寶可夢"), ("角落生物", "角落生物"), ("拉拉熊", "拉拉熊"), ("mofusand", "mofusand"), ("星之卡比", "星之卡比"), ("瑪利歐", "超級瑪利歐"),
           ("動物森友會", "動物森友會"), ("飛天小女警", "飛天小女警"), ("湯姆貓", "湯姆貓與傑利鼠"), ("SPY×FAMILY", "SPY×FAMILY"), ("柯南", "名偵探柯南"),
           ("夢奇奇", "夢奇奇"), ("小熊學校", "小熊學校"), ("Kitty", "Hello Kitty"), ("三麗鷗", "三麗鷗")]
 SERIES_CAT = {"美樂蒂": "sanrio", "酷洛米": "sanrio", "大耳狗": "sanrio", "布丁狗": "sanrio", "帕恰狗": "sanrio", "人魚漢頓": "sanrio", "酷企鵝": "sanrio",
-              "大眼蛙": "sanrio", "巧克力貓": "sanrio", "貝克鴨": "sanrio", "Piano 小綿羊": "sanrio", "Hello Kitty": "sanrio", "三麗鷗": "sanrio",
+              "大眼蛙": "sanrio", "巧克力貓": "sanrio", "花小兔": "sanrio", "丹尼爾": "sanrio", "棉花糖小貓": "sanrio", "貝克鴨": "sanrio", "Piano 小綿羊": "sanrio", "Hello Kitty": "sanrio", "三麗鷗": "sanrio",
               "吉伊卡哇": "chiikawa", "史努比": "snoopy", "寶可夢": "pokemon", "角落生物": "sanx", "拉拉熊": "sanx", "mofusand": "mofusand"}
-TYPES = [("盒玩・盲盒", r"盲盒|盲款|盒玩"), ("包袋・收納", r"收納|束口袋|環保袋|小包|包$"), ("吊飾・鑰匙圈", r"吊飾|掛件|鑰匙圈|防塵塞|徽章"),
+TYPES = [("盒玩・盲盒", r"盲盒|盲款|盒玩"), ("包袋・收納", r"收納|束口袋|環保袋|托特包|票卡夾|瓶套|小包|包$"), ("吊飾・鑰匙圈", r"吊飾|掛件|鑰匙圈|防塵塞|徽章"),
          ("絨毛娃娃", r"娃娃|玩偶|公仔|絨毛|毛絨|全明星"), ("生活雜貨", r"髮梳|鏡子|水杯|髮箍")]
 # 同款不同角色／不同裝扮：同一組可以在商品頁互相切換
 FAMS = [("吉伊卡哇×三麗鷗 絨毛珠鏈吊飾", r"^吉伊卡哇×三麗鷗 絨毛珠鏈吊飾 (.+)$"), ("吉伊卡哇×三麗鷗 絨毛公仔", r"^吉伊卡哇×三麗鷗 絨毛公仔 (.+)$"),
         ("吉伊卡哇 絨毛公仔", r"^吉伊卡哇 絨毛公仔 (.+)$"), ("寶可夢 全明星系列", r"^寶可夢 全明星系列 (.+?) ?\(S\)$"),
         ("三麗鷗 8cm 吊飾（韓國正版）", r"^三麗鷗 (.+) 8cm 吊飾（韓國正版）$"), ("三麗鷗 13cm 玩偶（韓國正版）", r"^三麗鷗 (.+) 13cm 玩偶（韓國正版）$"),
-        ("迷你毛絨掛件（愛心登山扣）", r"^(.+) 迷你毛絨掛件（愛心登山扣）$")]
+        ("迷你毛絨掛件（愛心登山扣）", r"^(.+) 迷你毛絨掛件（愛心登山扣）$"), ("史努比 金屬磁鐵", r"^史努比 金屬磁鐵 (.+)$")]
 
 
 def series_of(name, fallback):
@@ -189,7 +189,10 @@ def ship_in_days(it, seed):
     return 18 + h("ship" + seed, 5) * 9          # 18、27、36、45、54 天後
 
 
-def build_wholesale(cat, picks):
+def build_wholesale(cat, picks, sized=()):
+    """picks 是第一批（代號、湊單組、熱賣名次都照它排）；sized 是後來加的「廠商有寫尺寸」的商品，接在後面，前面的不會跟著變"""
+    first = len(picks)
+    picks = list(picks) + list(sized)
     by = {sid(r): r for r in cat}
     rows = []
     for p in picks:
@@ -198,7 +201,7 @@ def build_wholesale(cat, picks):
             print("找不到商品（可能已下架）：", p["sid"], file=sys.stderr)
             continue
         rows.append((p, r))
-    newest = max(r.get("ad") or "2026-01-01" for _, r in rows)
+    newest = max(r.get("ad") or "2026-01-01" for _, r in rows[:first])
 
     def days_ago(ad):
         y, m, d = [int(x) for x in (ad or newest).split("-")]
@@ -209,7 +212,7 @@ def build_wholesale(cat, picks):
     items, pool_of = [], {}
     for i, (p, r) in enumerate(rows):
         iid = "p%03d" % (i + 1)
-        name = scrub(r["n"])
+        name = p.get("name") or scrub(r["n"])          # 原本的品名看不懂的（縮寫、代號），挑的時候給一個看得懂的
         org = origin_of(r)
         clr = p["grp"] == "清倉"
         unit = pack_n(r) or moq_of(r) or 3
@@ -234,7 +237,7 @@ def build_wholesale(cat, picks):
             cats.append(extra)
         it = {"id": iid, "line": "jp", "name": name, "series": series, "cat": cat_id, "cats": cats, "type": type_of(name),
               "img": "media/p/%s.jpg" % iid, "g": int(r["g"]), "v": int(r.get("v") or r["g"]), "unit": unit, "packText": pack_text,
-              "origin": org, "stock": "pre" if pre else "now", "addedAgo": days_ago(r.get("ad")), "retail": retail_of(int(r["g"]))}
+              "origin": org, "stock": "pre" if pre else "now", "addedAgo": days_ago(r.get("ad")) if i < first else 2 + h("ad" + p["sid"], 24), "retail": retail_of(int(r["g"]))}
         if whole:
             it["boxed"] = True
         if pre:
@@ -252,7 +255,7 @@ def build_wholesale(cat, picks):
         if org == "jp" and not clr:
             it["_m"] = mfr_key(r.get("b"))
             su = sg_unit(r)
-            if su and h("sg" + p["sid"], 5) < 2:          # 示範只留一部分有「少量叫貨」
+            if su and (h("sg" + p["sid"], 5) < 2 or (i >= first and unit >= 36)):          # 示範只留一部分有「少量叫貨」；一箱很多個的都給
                 it["small"] = {"g": int(math.ceil(it["g"] * 1.05)), "v": int(math.ceil(it["v"] * 1.05)), "unit": su}
         for fam, rx in FAMS:
             m = re.match(rx, name)
@@ -273,9 +276,12 @@ def build_wholesale(cat, picks):
             del it["fam"], it["variant"]
 
     # 湊單組：代號（湊單組 A7）＋示範進度
-    PCTS = [72, 38, 91, 15, 56, 100, 64, 83, 27, 45, 100, 9]
+    PCTS = [72, 38, 91, 15, 56, 100, 64, 83, 27, 45, 47, 68]
     # 商品一樣多的廠商再照名字排，每次重建的結果才會一樣（不然集合的順序每次跑都不同，湊單組代號會互換）
-    keys = sorted({it["_m"] for it in items if it.get("_m")}, key=lambda k: (-sum(1 for it in items if it.get("_m") == k), k))
+    # 後來加的廠商排在最後面，前面的組別、進度都不變
+    base = [it for it in items[:first] if it.get("_m")]
+    keys = sorted({it["_m"] for it in base}, key=lambda k: (-sum(1 for it in base if it["_m"] == k), k))
+    keys += sorted({it["_m"] for it in items if it.get("_m")} - set(keys))
     pools = []
     for n, k in enumerate(keys):
         pid = "g%02d" % (n + 1)
@@ -299,10 +305,13 @@ def build_wholesale(cat, picks):
 
     # 熱賣名次、快結單（示範）
     # 名次是示範用的（不是真的銷量）：照片清楚的排前面，客人第一眼看到的才不會是糊的圖
-    order = sorted([it for it in items if not it.get("clr")], key=lambda it: (0 if sharpness(it) >= SHARP_OK else 1, h("hot" + it["name"], 100000)))
+    # 第一批的先後不變，後來加的照挑的時候給的名次插進去
+    order = sorted([it for it in items[:first] if not it.get("clr")], key=lambda it: (0 if sharpness(it) >= SHARP_OK else 1, h("hot" + it["name"].replace("隻", "只"), 100000)))
+    for p, it in sorted([(p, it) for (p, _), it in zip(rows[first:], items[first:]) if p.get("hot")], key=lambda x: x[0]["hot"]):
+        order.insert(p["hot"] - 1, it)
     for rank, it in enumerate(order[:24]):
         it["hot"] = rank + 1
-    closable = sorted([it for it in items if it.get("pool")], key=lambda it: h("close" + it["name"], 100000))
+    closable = sorted([it for it in items[:first] if it.get("pool")], key=lambda it: h("close" + it["name"], 100000))
     for hours, it in zip([5, 19, 27, 41, 52, 68, 92, 130], closable):
         it["closeIn"] = hours
     return items, pools
@@ -455,7 +464,7 @@ def main():
             os.remove(os.path.join(OUT_IMG, f))
     cat = json.load(open(os.path.join(ROOT, "catalog.json"), encoding="utf-8"))
     picks = json.load(open(os.path.join(TOOLS, "picks.json"), encoding="utf-8"))
-    jp, pools = build_wholesale(cat, picks["wholesale"])
+    jp, pools = build_wholesale(cat, picks["wholesale"], picks.get("sized", []))
     women = build_women()
     daigou = build_daigou()
     items = jp + women + daigou
