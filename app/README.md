@@ -1,20 +1,25 @@
 # ZOARÉ app
 
-一個不用編譯的網頁 app（純 ES modules＋CSS），手機優先。之後用 Capacitor 包成 iOS app 上架 App Store。
-一個入口、兩個 app：
+不用編譯的網頁 app（純 ES modules＋CSS），手機優先。之後用 Capacitor 包成 iOS app 上架 App Store。
+**兩個 app**，同一套程式、各自的入口、圖示和網址，打包後是分開的兩包：
 
-| app | 給誰 | 底色 | 分頁 |
+| app | 給誰 | 入口 | 分頁 |
 | --- | --- | --- | --- |
-| 客人版 `shop` | 批發客、代購客、女裝批發客（多半是小賣家、團購主） | 一頁一個大色塊（紅、黃、粉、藍） | 首頁／逛逛／我的商城／購物車／我的 |
-| 調度台 `console` | 老闆 | 綠色切割墊 | 總覽／樹狀圖／交代／排程／bot |
+| 商城 `shop` | 批發客、代購客、女裝批發客（多半是小賣家、團購主） | `index.html` → `js/main-shop.js` | 首頁／逛逛／我的商城／購物車／我的 |
+| 調度台 `console` | 老闆 | `desk.html` → `js/main-desk.js` | 總覽／後台／交代／進度（樹狀圖・排程）／bot |
 
-現在接的是**示範資料**（`js/data/*` 的 demo adapter，資料存在這台裝置的瀏覽器裡）。接上正式的 Worker 時只換資料層，畫面不動。
+資料從哪裡來看 `js/config.js` 的 `LIVE`：
+
+- `null`（repo 裡就是這個）：**示範**。商品、訂單、任務都是編的，存在這台裝置的瀏覽器裡。直接開檔案、預覽都是這種。
+- `{ base: "" }`：**正式**。從 Worker 的 `/app/`、`/desk/` 打開時，伺服器會自動換成這一種（見〈接上正式系統〉）。
 
 ## 怎麼跑
 
 ```
-node /path/to/any-static-server app/     # 任何靜態伺服器都可以，入口是 index.html
-node --test "app/tests/*.test.mjs"       # 資料層的測試（規則、下單、公式、調度員…）
+node /path/to/any-static-server app/     # 任何靜態伺服器都可以：index.html 是商城、desk.html 是調度台
+node --test "app/tests/*.test.mjs"       # 資料層的測試（規則、下單、公式、調度員、後台…）
+npm test                                 # 在 repo 最外層：伺服器的測試，含 app 接上真的伺服器程式（要 Node 22.15 以上）
+node app/tools/pack.mjs shop <空的資料夾>    # 只裝商城用得到的檔案（desk＝調度台；--live=https://網址 就是接正式系統）
 python3 app/tools/build_demo.py          # 從 repo 的 catalog.json、img/、women/ 重建示範商品（app/data、app/media/p）
 python3 app/tools/fonts.py <原始字型的資料夾>   # 改了很多文字之後重做字型檔（fonts/），做法寫在檔頭
 ```
@@ -32,20 +37,22 @@ node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740 --shots=存截
 ## 資料夾
 
 ```
-index.html              入口：啟動頁 → 兩個 app
+index.html desk.html    兩個 app 的入口（商城、調度台），各有自己的 *.webmanifest 和圖示
 fonts/                  字型檔（只留 app 用得到的字）和 fonts.css，由 tools/fonts.py 產生，不要手改
 css/tokens.css          設計變數（顏色、字、間距、動態）。換配色只改這個檔
 css/base.css            重設、版面骨架、字級 class、小工具
 css/components.css      共用元件（按鈕、白紙卡、描圖紙面板、印章、貼紙…），檔頭有目錄
 css/motion.css          進場與換頁動畫
 css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小、尺寸表）
-css/shop*.css seller*.css store.css console*.css bot-face.css tree.css launcher.css     各組畫面自己的樣式
-js/main.js              註冊兩個 app、啟動頁
-js/core/                共用程式：dom icons format number store motion sheet app keepfocus print shot sizes colorpick figure speech compat
+css/shop*.css seller*.css store.css     商城自己的樣式      css/console*.css bot-face.css tree.css     調度台自己的樣式
+js/main-shop.js main-desk.js    每個 app 有哪些分頁、哪些畫面，打開時先做什麼（都交給 js/core/start.js）
+js/config.js            接到哪裡：示範或正式
+js/core/                共用程式：start app dom icons format number store motion sheet keepfocus print shot sizes colorpick copy figure speech compat
 js/data/                資料層（見下）
+js/live/                接正式系統：拿資料、把伺服器的樣子換成 app 的樣子、送單送指令
 js/shop/                客人版畫面        一個 route 一個檔，檔名＝route 名
 js/seller/              我的商城畫面
-js/console/             調度台畫面
+js/console/             調度台畫面          後台那幾頁的檔名是 office*.js
 data/catalog.json       示範商品（只有客人可以看的欄位）
 media/                  logo、app 圖示、去背的商品圖 media/cut/、bot 的角色 media/bots/
 native/                 包成 iOS app 時要用的檔案（Siri 捷徑的程式等）
@@ -79,7 +86,7 @@ tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
 8. Logo 用圖檔（`LOGO_DARK`／`LOGO_WHITE`），不重打字。
 9. 動態：進場用 `.fx-rise`／`.fx-place`／`.fx-pop`（一載入就看得到，不靠捲動觸發）；互動回饋用 `js/core/motion.js`；尊重「減少動態」。
 10. 不用 `alert/confirm/prompt`（用 `confirmSheet`、`toast`）；不用 `100vh`；不連外部圖片與字型；連結只用畫面內導覽。
-11. 舊 iPhone 也要能跑：不用正規式的「前面不能是」（lookbehind）、`color-mix`、`:has()`。`xs.at(-1)` 可以用（iOS 15.0–15.3 沒有，`js/core/compat.js` 補上了，`main.js` 第一個載入它）。
+11. 舊 iPhone 也要能跑：不用正規式的「前面不能是」（lookbehind）、`color-mix`、`:has()`。`xs.at(-1)` 可以用（iOS 15.0–15.3 沒有，`js/core/compat.js` 補上了，兩個入口都第一個載入它）。
 12. 給旁白（螢幕朗讀）用的名字要包含畫面上看得到的字：按鈕裡有字就不要另外寫 `aria-label`，要補充的話放在 `.sr-only` 裡（`tools/a11y.cjs` 會檢查）。
 13. 註解與介面文字用繁體中文，寫給不懂程式的人也看得懂。
 
@@ -108,7 +115,8 @@ import { createStore, clearAll } from "../core/store.js"; // store.get() / set(p
 import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag, afterPress } from "../core/motion.js";
 // afterPress(fn)：手指還按著時先不要動版面（不然正要點的那一下會點空），放開後才做
 import { openSheet, closeAllSheets, confirmSheet, toast } from "../core/sheet.js";
-import { Screen, nav, registerApp, openApp, currentApp, LOGO_DARK, LOGO_WHITE, logoSrc } from "../core/app.js";
+import { Screen, nav, LOGO_DARK, LOGO_WHITE, logoSrc, restart } from "../core/app.js";
+import { copyText } from "../core/copy.js";              // 複製；手機不給複製的時候，把字選起來讓他自己按
 import { Yen, Stamp, No } from "../core/print.js";       // 價格（粗胖數字）、印章、黑圓編號
 import { Shot, hasCut } from "../core/shot.js";          // 商品圖：有去背就站在色塊上
 import { SizeBlock, SizeChart, SizeTable, SizeBoard, SizeMark, SpecTable } from "../core/sizes.js";   // 尺寸規格的畫面零件（見下）
@@ -117,6 +125,7 @@ import { ColorPicker } from "../core/colorpick.js";
 
 - 一個畫面＝一個檔，`export default function ({ params }) { return Screen({...}) }`（可以是 async）。
   `Screen({ title, back, onBack, brand, left, right, body, cta, root, navbar, className })`：`root:true` 是分頁的第一層（會顯示分頁列）；`cta` 是貼底的主要動作列；回傳的元素有 `.scrollEl`。
+- 分頁可以有兩面（`main-desk.js` 裡的 `also`）：「進度」這一格是樹狀圖和排程，左上角切換；從哪一面離開，回來就是哪一面。
 - 導覽：`nav.push(route, params, { hero: 被點的那張 <img> })`、`nav.pop()`、`nav.replace(route, params)`、`nav.tab(tabId, params?)`、`nav.refresh()`（原地重畫、不重播進場）、`nav.badge(tabId, n)`、`nav.tabEl(tabId)`。
   `hero`：下一頁把大圖標上 `data-hero`，被點的小圖就會「長」成那張大圖。
 - 畫面要跟著資料變：`const el = Screen({...}); el.onDestroy = store.subscribe(() => nav.refresh()); return el;`（畫面被換掉時 app.js 會呼叫 `onDestroy`；`el.onShow` 則是放上畫面之後呼叫，適合啟動數字跳動、計時器）。
@@ -128,7 +137,7 @@ import { ColorPicker } from "../core/colorpick.js";
 ## 資料層（`js/data/`）
 
 所有模組都是純 ES module，**Node 也能直接 import**（不碰 DOM；`fetch`／`localStorage`／計時器只在函式裡用），所以能用 `node --test` 測。
-純函式：`rules.js`、`formula.js`、`copy.js`、`dispatch.js`。有狀態（用 `createStore`）：`session.js`（store 叫 `session`）、`seller.js`（`seller`）、`console.js`（**store 叫 `desk`**，不叫 console）、`prefs.js`（`prefs`）。
+純函式：`rules.js`、`trips.js`、`formula.js`、`copy.js`、`dispatch.js`、`live/goods.js`、`live/orders.js`。有狀態（用 `createStore`）：`session.js`（store 叫 `session`）、`seller.js`（`seller`）、`console.js`（**store 叫 `desk`**，不叫 console）、`prefs.js`（`prefs`）、`office.js`（`office`，不存在裝置裡，每次打開都拿新的）。
 時間一律是毫秒時間戳；要測試的函式都可以把 `now` 傳進去。**以實際檔案的匯出為準**，下面是速查。
 
 ### 商品 `catalog.js`（資料在 `data/catalog.json`，只有客人可以看的欄位）
@@ -214,6 +223,8 @@ poolView(pool) → { label, pct, target, text, leftText, state }
 cartCheck(lines, tier, { getPool }) → { ok, tier, total, goods, qty, issues: [{ code, text, need? }], groups: [{ id, label, kind, pool, lines, sub, qty }], vipSaves }
    // 平常不用直接呼叫，用 session.js 的 checkCart(line)
 shipFee({ kind: "dom" | "intl", kg })   dgCost(item, variantId, mode, qty) → { mode, goods, fee, total, official, later }   dgState(item) → "soon" | "open" | "closed"
+poolLabels(ids) → Map（原本的名字 → 給人看的名字）       // 伺服器給的「湊單組 1TVCMO1」只寫最後三碼「湊單組 MO1」，撞名才多寫一碼
+feeAmount(note) → 老闆寫的運費通知裡總共要付多少（「國際 400＋賣貨便 38＝438」→ 438；看不出總數回 0，讓客人自己填）
 STATUS   orderSteps(line)   orderProgress(order) → [{ key, label, note, state: "done" | "now" | "todo", at? }]   nextAction(order)
 ```
 
@@ -237,6 +248,12 @@ seedSession() / startDemo() / stopDemo() / resetSession()        // boot.js 會�
 
 `Order = { id（ZO／ZW／ZD 開頭）, line, at, status, times: { [status]: 時間 }, lines: [{ id, name, img, variant?, small?, qty, price, sub, pool? }], total, goods, discount, pay, pickup, note, paid5?, track?, ship?, tier, groups: [{ pool, label, pct, state: "wait" | "pool" | "po" | "arr" | "sh" | "direct", at? }] }`
 `status`：`待付款 → 已回報匯款 → 已付款 → 已叫貨 → 已到貨 → 已出貨`，或 `已取消`。
+
+### 我的貨什麼時候寄出 `trips.js`（純函式）
+
+一張訂單會分好幾批寄：每個湊單組、現貨、預購各是一批。`tripsOf(order, now)` 把訂單拆成一批一批，`etaOf` 算出大概什麼時候寄；
+`myGoods(orders, now)` 把同一個湊單組的貨合在一起，給「我的」最上面的〈湊單狀況〉和〈寄出時間〉用（畫面在 `shop/mygoods.js`）。
+還沒湊滿的只說「湊滿後約 2–3 週」，不猜日期；叫貨之後才寫得出大概哪幾天。
 
 ### 我的商城：`formula.js`（純）、`copy.js`（純）、`seller.js`（store `seller`）
 
@@ -300,7 +317,44 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 // 做完、取消的事只留最近 KEEP_FINISHED（24）件
 ```
 
+正式版第一次打開是空的（`openDesk()`，不放示範的事），時間照真的走，做完的也不算進用量；`view.js` 的 `SimNote()` 會在每一頁寫清楚「bot 還沒接上」。
+
 `desk` 每秒都會因為時間在走而通知一次；**只有 `rev` 變了才代表內容有變**。畫面請用 `console/view.js` 的 `follow(el, { onClock }, refresh)`，不要每秒整頁重畫。
+
+### 後台 `office.js`（store `office`）
+
+跟原本的商家後台（`/admin`）、LINE 指令是**同一份訂單、同一套指令**：按一個按鈕就是送出一句原本就有的指令，不另外寫一套。
+
+```js
+office.get() → { data, at, busy, err, key }       // data 就是 /admin/api/data 給的那一包；key:false＝還沒從 LINE 的「後台」連結進來過
+stageOf(order, lookup(data)) → "check" | "pool" | "ship" …（STAGES）     // 一張單現在輪到誰、要做什麼
+rowsOf(data)   findOrders(data, { q, plat, stage })   todoOf(data) → 要你做的，最急的排前面   waitOf(data) → 在等別人的
+CMD.paid(id) …                  // 每個按鈕送出的那句話。伺服器懂不懂，在最外層的 office-live.test.mjs 用真的程式測
+act(CMD.paid(id), { id, now: "已付款" })   actDg(id, patch, notify)（代購）   shipAll(rows)（很多張分幾次送，伺服器一次只收 2,000 個字）   remindCarts(list)
+```
+
+- 會傳 LINE 給客人的動作，按之前面板上一定先寫（`office-ui.js` 的 `ask({ line })`）；伺服器回來沒說「已通知客人」，就要講「LINE 沒有傳到，要自己跟他說」。
+- 送出去沒收到回應：說「不確定有沒有改到」，先把畫面換成最新的，不叫他直接再按一次（免得客人收到兩次）。
+- 示範版用 `office-demo.js`，是一間小小的假後台，按了會真的往下走。真的廠商名、進貨來源只會從伺服器來，**不要寫進 `app/`**（repo 是公開的）。
+
+## 接上正式系統
+
+Worker（`worker.js`）收到 `/app/…`、`/desk/…` 就從 `app/` 送檔案（`app-live.js` 的 `serveApp`），並把 `js/config.js` 換成正式的。
+客人的網址拿不到調度台的檔案（`DESK_ONLY`；新增調度台專用的檔案時，`app-live.test.mjs` 會提醒要加進去）。
+
+| 做什麼 | 網址 |
+| --- | --- |
+| 客人登入 | 原本的 LINE 登入，回到 `/app/?t=…`；代號存在 `localStorage` 的 `zo_t` |
+| 商品 | `/shop/catalog`、`/shop/hot`、`/shop/clr`、`/shop/pools`、`/shop/specs`、`/women/app.json`、`/daigou/api/products` |
+| 客人自己的資料 | `GET /shop/app`：會員、購物金、訂單、湊單進度、付款資料（不含進價、廠商名、品番） |
+| 下單 | 原本的 `/shop/order`、`/daigou/api/order`，所以訂單直接進現在的後台 |
+| 付款回報、先寄或等齊、取消 | `POST /shop/pay`、`/shop/ship`、`/shop/cancel` |
+| 老闆登入 | LINE 傳「後台」拿到的 `/desk/?t=…`；鑰匙存在 `zo_admin`，跟原本的 `/admin` 共用 |
+| 老闆的後台 | 原本的 `/admin/api/*`、`/daigou/admin/api/*` |
+
+- 沒登入只看得到封面，要先用 LINE 登入（老闆定的規矩，跟原本的商城一樣）。
+- 還沒接上的：bot（任務、技能、排程、用量都只在這台裝置上模擬）、「我的商城」（資料只存在小賣家自己的手機，還沒有公開網址）。
+- 包成安裝版（`--live=網址`）時網址不一樣：伺服器要另外允許 app 的來源（CORS），LINE 登入也要能跳回 app。這兩樣還沒做。
 
 ### 畫面共用零件
 
@@ -309,7 +363,7 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 
 ## 畫面（route）
 
-客人版（`js/shop/*.js`、`js/seller/*.js`）：
+商城（`js/shop/*.js`、`js/seller/*.js`）：
 
 | route | 檔案 | 內容 |
 | --- | --- | --- |
@@ -324,7 +378,8 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 | `orders` | shop/orders.js | 訂單查詢 |
 | `order` `{id}` | shop/order.js | 訂單進度（時間軸、每個湊單組的進度、先寄／等齊再寄、物流單號） |
 | `pools` | shop/pools.js | 全部湊單進度 |
-| `me` | shop/me.js | 我的：會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀、客服、隱私權、刪除帳號 |
+| `login` | shop/login.js | 還沒登入時的封面：用 LINE 登入（只有正式版） |
+| `me` | shop/me.js | 我的：最上面是湊單狀況和寄出時間（`mygoods.js`）、要補的運費（`fee.js`），再來是會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀、客服、隱私權、刪除帳號 |
 | `member` | shop/member.js | 會員方案比較與加入 |
 | `help` | shop/help.js | 怎麼買（湊單、徽章、運費、付款、瑕疵）白話圖解 |
 | `mall` | seller/mall.js | 我的商城：還沒開店 → 三步驟開店；開店後 → 店卡、數字、上架中的商品、要向 ZOARÉ 下的單 |
@@ -342,7 +397,7 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 
 | route | 檔案 | 內容 |
 | --- | --- | --- |
-| `overview` | console/overview.js | 總覽：等你處理、進行中、今天排程、最近存的技能、動態 |
+| `overview` | console/overview.js | 總覽：等你處理、後台有幾件、進行中、今天排程、最近存的技能、動態 |
 | `tree` | console/tree.js | 樹狀圖：你 → 調度員 → 交代的任務／排程任務 → 每件事走到哪一站 |
 | `give` | console/give.js | 交代：打一句話或用講的 → 調度員的分配方案（哪些 bot、順序、輕重緩急、何時完成）；說「以後都…」自動存成技能 |
 | `schedule` | console/schedule.js | 排程：輕重緩急四象限、今天的時間軸、固定排程、會來不及的提醒 |
@@ -354,11 +409,19 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 | `inbox` | console/inbox.js | 等你處理 |
 | `module` `{id}` | console/module.js | 一個功能：哪個 bot 在做、在做什麼、排隊、相關技能 |
 | `cset` | console/cset.js | 設定：安靜時段、哪些事一定要問、重設示範資料 |
+| `office` | console/office.js | 後台首頁：最急的一件最大，其他一種一條；在等別人的、這個月賣了多少 |
+| `orders` `{stage?, plat?, q?}` | console/office-orders.js | 全部訂單：搜尋、照平台和現在走到哪篩選 |
+| `order` `{id}` | console/office-order.js | 一張訂單：輪到誰、每一組走到哪、買了什麼、寄到哪、帳；最下面是現在該按的那一顆 |
+| `pools` `pool` `{m}` | console/office-pools.js、office-pool.js | 叫貨：湊滿了、還在湊、不用湊的、叫了的貨；一組要叫哪些貨（整份複製給廠商）、誰在等、客人看到的代號 |
+| `ship` | console/office-ship.js | 寄貨：可以寄的、要調貨的；很多張一起貼代碼 |
+| `people` | console/office-people.js | 客人名單、會員等級、還沒結帳的購物車 |
+| `sales` | console/office-sales.js | 營業額、淨利、最近 14 天、賣最好的 |
+| `payset` | console/office-set.js | 客人付款時看到的帳號、公告 |
 
-## 上架 App Store 前要補的（老闆確認畫面後才做）
+## 上架 App Store 前要補的（老闆確認畫面後才做；只上架商城，調度台自己用）
 
-- 用 Capacitor 包成 iOS 專案（需要 Mac＋Xcode＋Apple 開發者帳號）。
-- 登入：LINE 登入之外要有「使用 Apple 登入」。
+- 用 Capacitor 包成 iOS 專案（需要 Mac＋Xcode＋Apple 開發者帳號）；圖示要一張夠大的原始 logo。
+- 登入：LINE 登入之外要有「使用 Apple 登入」；登入完要能跳回 app；要讓審查的人看得到裡面（示範帳號或訪客模式）。
 - 帳號刪除、隱私權政策、小賣家上架內容的檢舉／封鎖。
-- 賣的是實體商品，付款走站外（轉帳／LINE Pay）不用 Apple 內購。
-- 資料層換成正式 Worker 的 API。
+- 賣的是實體商品，付款走站外（轉帳／LINE Pay）；會員月費、素材包算不算要走 Apple 內購，送審前要再查一次。
+- 伺服器允許 app 的來源（CORS）。
