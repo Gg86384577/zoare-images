@@ -6,8 +6,8 @@
 .bf-lg { --d: 92px; --ez: 1.04; }
 .bf-xl { --d: 148px; --ez: 1; }
 :where(.bf) i { position: absolute; display: block; font-style: normal; }
-/* 腳下的影子：身體跳起來時變小變淡 */
-.bf-sh { left: 24%; right: 24%; bottom: 2%; height: 9%; border-radius: 50%; background: #000; opacity: .3; filter: blur(calc(var(--u) * 3)); }
+/* 影子：印刷的網點（botface.js 算好的），身體跳起來時影子不動 */
+.bf-sh { position: absolute; max-width: none; pointer-events: none; }
 .bf-b { inset: 0; transform-origin: 50% 92%; }
 .bf-pic { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity var(--t-base) var(--ease-out); -webkit-user-drag: none; user-select: none; }
 .bf.is-on .bf-pic { opacity: 1; }
@@ -33,16 +33,13 @@
 /* ---------- 現在在幹嘛 ---------- */
 /* 待命：慢慢浮著、眨眼、偶爾看旁邊 */
 .bf.is-idle .bf-b { animation: bf-float 4.2s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -470ms); }
-.bf.is-idle .bf-sh { animation: bf-ground 4.2s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -470ms); }
 .bf.is-idle .bf-eyes { animation: bf-gaze 9s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -1010ms); }
 .bf.is-idle .bf-eyes i, .bf.is-next .bf-eyes i, .bf.is-wait .bf-eyes i { animation: bf-blink 4.8s linear infinite; animation-delay: calc(var(--k, 0) * -530ms); }
 @keyframes bf-float { 50% { transform: translateY(calc(var(--u) * -3.5)); } }
-@keyframes bf-ground { 50% { transform: scale(.86); opacity: .2; } }
 @keyframes bf-blink { 0%, 93%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(.08); } }
 @keyframes bf-gaze { 0%, 52%, 100% { transform: none; } 57%, 70% { transform: translate(calc(var(--u) * 5), calc(var(--u) * -1.5)); } 75%, 88% { transform: translate(calc(var(--u) * -5), 0); } 93% { transform: none; } }
 /* 在做事：一上一下、壓扁再彈起來，眼睛來回看 */
 .bf.is-work .bf-b { animation: bf-bob .92s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -90ms); }
-.bf.is-work .bf-sh { animation: bf-ground .92s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -90ms); }
 .bf.is-work .bf-eyes { animation: bf-read 1.9s var(--ease-in-out) infinite; animation-delay: calc(var(--k, 0) * -210ms); }
 .bf.is-work .bf-eyes i { --h: calc(var(--u) * 9.5 * var(--es) * var(--ez)); }
 @keyframes bf-bob { 0%, 100% { transform: scale(1.045, .95); } 50% { transform: translateY(calc(var(--u) * -5)) scale(.975, 1.03); } }
@@ -74,55 +71,51 @@
 .bf.is-still, .bf.is-still * { animation: none !important; }
 
 /* 調度員正在派工：一圈一圈往外送 */
-.bf-chief.is-calling::before, .bf-chief.is-calling::after { content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 2px solid var(--action); animation: tm-halo calc(var(--t-hero) * 1.6) var(--ease-out) 3; }
+.bf-chief.is-calling::before, .bf-chief.is-calling::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 2.5px solid var(--text-1); animation: tm-halo calc(var(--t-hero) * 1.6) var(--ease-out) 3; }
 .bf-chief.is-calling::after { animation-delay: calc(var(--t-hero) * .7); }
+@keyframes tm-halo { from { transform: scale(1); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
 
 /* ---------- AI 的小標誌 ---------- */
-.ai-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 22px; height: 18px; flex-shrink: 0; border-radius: 5px; background: var(--a); }
-.ai-mark i { width: 3px; height: 7px; border-radius: 2px; background: #14142a; }
-.ai-mark.am-arch { border-radius: 10px 10px 4px 4px; }
-.ai-mark.am-round { width: 20px; height: 20px; border-radius: 50%; }
-.ai-mark.am-hex { border-radius: 4px 4px 9px 9px; }
+.ai-mark { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 20px; height: 16px; flex-shrink: 0; background: var(--a); box-shadow: 0 0 0 1px var(--ink); }
+.ai-mark i { width: 2.5px; height: 6px; background: var(--ink); }
+.ai-mark.am-arch { border-radius: 9px 9px 0 0; }
+.ai-mark.am-round { width: 18px; height: 18px; border-radius: 50%; }
+.ai-mark.am-hex { border-radius: 0 0 9px 9px; }
 
 /* ---------- 一件事的隊伍（js/console/team.js） ----------
-   一排臉，一張臉是一站；框在一起的可以同時做。中間的線接在臉的正中央。 */
-.team { --face: 40px; --fh: 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s3) 0; min-width: 0; padding: var(--s1) 0; }
+   一排臉，一張臉是一站；框在一起的可以同時做。中間的線接在臉的正中央：實線＝做完了，虛線＝還沒到。 */
+.team { --face: 40px; --fh: 40px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s3) 0; min-width: 0; padding: 2px 0; }
 .team.is-xs { --face: 28px; --fh: 28px; }
-.team-stage { display: inline-flex; gap: var(--s1); }
-.team-mem { display: flex; flex-direction: column; align-items: center; gap: 2px; width: calc(var(--face) + 14px); }
-.is-xs .team-mem { width: calc(var(--face) + 8px); }
+.team-stage { display: inline-flex; gap: 2px; }
+.team-mem { display: flex; flex-direction: column; align-items: center; gap: 3px; width: calc(var(--face) + 14px); }
+.is-xs .team-mem { width: calc(var(--face) + 10px); }
 .team-face { position: relative; display: block; width: var(--face); height: var(--fh); }
-.team-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-micro); font-weight: 600; line-height: 1.3; color: var(--text-2); }
-.team-fn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-badge); font-weight: 600; line-height: 1.2; color: var(--text-2); }
-.team-note { font-size: var(--fs-micro); font-weight: 600; line-height: 1.3; text-align: center; color: var(--text-2); }
-.team-mem.is-idle .team-name { color: var(--text-1); }
-.team-mem.is-work .team-name { color: var(--action-text); font-weight: 800; }
-.team-mem.is-wait .team-name { color: var(--need-ink); font-weight: 800; }
-.team-mem.is-stuck .team-name { color: var(--hot-ink); font-weight: 800; }
-.team-mem.is-next .bf { opacity: .55; }
+.team-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-micro); font-weight: 700; line-height: 1.3; }
+.team-fn, .team-note { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-micro); font-weight: 500; line-height: 1.2; }
+.team-mem.is-next .team-name { font-weight: 500; }
+.team-mem.is-next .bf { opacity: .5; }
 /* 框起來＝同一時間做 */
-.team-stage.is-many { position: relative; margin: calc(var(--s1) * -1) 0; padding: var(--s1) var(--s1) 2px; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
+.team-stage.is-many { margin: -3px 0; padding: 3px 3px 2px; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
 /* 角落的小牌子：做完打勾、輪到你、卡住 */
-.team-badge { position: absolute; right: -5px; bottom: -2px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--ok); color: var(--ink); font-size: var(--fs-badge); font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--surface-1); }
-.team-badge .ic { width: 11px; height: 11px; stroke-width: 3.2; }
-.is-wait > .team-face > .team-badge, .team-badge.is-ask { background: var(--need); }
-.is-stuck > .team-face > .team-badge { background: var(--hot); color: var(--ink); }
+.team-badge { position: absolute; right: -5px; bottom: -2px; display: grid; place-items: center; width: 17px; height: 17px; background: var(--ink); color: var(--paper); font-size: 11px; font-weight: 900; line-height: 1; }
+.team-badge .ic { width: 11px; height: 11px; stroke-width: 3.4; }
+.is-wait > .team-face > .team-badge, .team-badge.is-ask { background: var(--lemon); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.is-stuck > .team-face > .team-badge { background: var(--alt); color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 /* 站跟站中間的線 */
-.team-go { position: relative; flex: 0 1 18px; min-width: 6px; height: 2px; margin: calc(var(--fh) / 2) 1px 0; border-radius: 1px; background: var(--hairline-strong); overflow: hidden; }
-.team-go.is-done { background: var(--ok); }
-.team-go.is-now::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--white), transparent); animation: flow-x 1.4s linear infinite; }
-.team-more { display: grid; place-items: center; width: var(--face); height: var(--fh); border-radius: var(--r-md); background: var(--surface-3); color: var(--text-1); font-size: var(--fs-caption); font-weight: 800; }
+.team-go { flex: 0 1 18px; min-width: 6px; height: 2.5px; margin: calc(var(--fh) / 2 - 1px) 1px 0; background: repeating-linear-gradient(90deg, var(--text-1) 0 2px, transparent 2px 5px); }
+.team-go.is-done { background: var(--text-1); }
+.team-go.is-now { background: repeating-linear-gradient(90deg, var(--text-1) 0 5px, transparent 5px 9px); background-size: 200% 100%; animation: link-run .8s linear infinite; }
+.team-more { display: grid; place-items: center; width: var(--face); height: var(--fh); box-shadow: inset 0 0 0 var(--stroke) var(--text-1); font-size: var(--fs-micro); font-weight: 900; }
 /* 「3 個 bot・2 個正在做」 */
-.team-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); min-width: 0; color: var(--text-2); }
-.team-line > b { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 700; color: var(--text-1); }
-.team-line > b::before { content: ""; width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--wait); }
-.team-line.is-run > b::before { background: var(--action); animation: pulse-dot 1.6s var(--ease-in-out) infinite; }
-.team-line.is-need > b::before { background: var(--need); }
-.team-line.is-stuck > b::before { background: var(--hot); }
-.team-line.is-done > b::before { background: var(--ok); }
-.ai-tag { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-caption); font-weight: 600; line-height: 1.3; color: var(--text-2); white-space: nowrap; }
-.ai-tag .ai-mark, .chip .ai-mark { transform: scale(.82); margin: 0 -2px; }
+.team-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px var(--s4); min-width: 0; }
+.team-line > b { display: inline-flex; align-items: center; gap: 7px; }
+.team-line > b::before { content: ""; width: 10px; height: 10px; flex-shrink: 0; background: var(--text-1); }
+.team-line.is-wait > b::before { background: none; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
+.team-line.is-run > b::before { background: var(--sky); box-shadow: inset 0 0 0 1px var(--ink); animation: blink 1.2s steps(2, jump-none) infinite; }
+.team-line.is-need > b::before { background: var(--lemon); box-shadow: inset 0 0 0 1px var(--ink); }
+.team-line.is-stuck > b::before { background: var(--alt); box-shadow: inset 0 0 0 1px var(--ink); }
+.ai-tag { display: inline-flex; align-items: center; gap: 6px; font-family: var(--slim); font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
-  .bf, .bf *, .bf *::before, .bf *::after, .team-go.is-now::after, .team-line > b::before { animation: none !important; }
+  .bf, .bf *, .bf *::before, .bf *::after, .team-go, .team-line > b::before { animation: none !important; }
 }

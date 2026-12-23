@@ -20,7 +20,7 @@ export const shotRatio = (item) => { const c = CUTS[item?.id]; return c ? c[0] /
 
 const DPR = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
 
-/** 畫影子：img 放在 w×h 的框裡（contain），影子往右下 (dx, dy)、暈開 blur、點距 pitch；回傳 canvas（比框大一圈，多出來的是 pad） */
+/** 畫影子：img（圖或畫布）放在 w×h 的框裡（contain），影子往右下 (dx, dy)、暈開 blur、點距 pitch；回傳 canvas（比框大一圈，多出來的是 pad） */
 export function halftone(img, w, h, { dx, dy, blur, k = 0.66, pitch = 3.6, color = [20, 17, 15] } = {}) {
   const size = Math.max(w, h);
   dx ??= Math.min(14, 3 + size * 0.032); dy ??= Math.min(20, 4 + size * 0.045); blur ??= Math.min(8, 2.5 + size * 0.018);
@@ -29,7 +29,7 @@ export function halftone(img, w, h, { dx, dy, blur, k = 0.66, pitch = 3.6, color
   const small = document.createElement("canvas"), q = blur * dpr * 1.1, s = small.getContext("2d");
   small.width = Math.max(2, Math.ceil(W / q)); small.height = Math.max(2, Math.ceil(H / q));
   s.imageSmoothingQuality = "high";
-  const r = Math.min(w / img.naturalWidth, h / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
+  const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height, r = Math.min(w / nw, h / nh), iw = nw * r, ih = nh * r;
   s.setTransform((small.width / W) * dpr, 0, 0, (small.height / H) * dpr, 0, 0);
   s.drawImage(img, pad + dx + (w - iw) / 2, pad + dy + (h - ih) / 2, iw, ih);
   const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });

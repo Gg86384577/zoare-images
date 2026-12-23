@@ -221,7 +221,7 @@ button.bw-note { width: 100%; align-items: center; text-align: left; min-height:
 /* ================================================================== 商品頁（批發／代購／女裝共用） */
 
 /* 第一頁：滿版的一塊顏色（照商品挑的），左邊有書溝 */
-.pd-first { position: relative; padding-top: var(--safe-t); }
+.pd-first { position: relative; padding-top: calc(var(--navbar-h) + var(--safe-t)); }
 .pd-stage, .pd-gallery { position: relative; }
 .pd-rail { display: flex; height: clamp(292px, 47vh, 398px); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .pd-rail::-webkit-scrollbar { display: none; }

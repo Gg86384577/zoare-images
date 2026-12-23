@@ -1790,6 +1790,9 @@ export function nowTextOf(t, now, ctx = {}) {
   return `排隊中，下一站「${mod.name}」`;
 }
 
+/** 這一站做到幾成（0～1） */
+export const pctOf = (s, now) => (s.state === "done" ? 1 : s.state === "run" && s.end > s.start ? Math.min(1, Math.max(0, (now - s.start) / (s.end - s.start))) : 0);
+
 /** 把任務變成樹狀圖要畫的樣子（treeview.js 吃這個） */
 export function taskView(t, { now = Date.now(), eta, window, modulesOn } = {}) {
   const st = taskState(t);
@@ -1802,7 +1805,7 @@ export function taskView(t, { now = Date.now(), eta, window, modulesOn } = {}) {
     else if (s.notBefore && s.notBefore > now) when = rel(s.notBefore, now);
     else if (s.state === "todo" && s.avoid?.length && earliestStart(s, now) > now) when = rel(earliestStart(s, now, window), now);
     return { id: s.id, module: s.module, mono: mod.mono, name: mod.name, tone: mod.tone, text: s.text + (s.note ? `（${s.note}）` : ""), state: s.state,
-      gate: !!s.gate && s.state !== "done", gateText: s.gate?.text, hard: !!s.gate?.hard, when, out: s.out || (s.state === "stuck" ? s.why : "") };
+      gate: !!s.gate && s.state !== "done", gateText: s.gate?.text, hard: !!s.gate?.hard, pct: pctOf(s, now), when, out: s.out || (s.state === "stuck" ? s.why : "") };
   });
   stagesOf(t.steps || []).forEach((stage, n) => stage.forEach((i) => { steps[i].stage = n; }));      // 第幾段：同一段的可以同時做，畫面會排在一起
   const done = steps.filter((s) => s.state === "done").length;

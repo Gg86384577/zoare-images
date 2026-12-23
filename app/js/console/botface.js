@@ -6,6 +6,7 @@
 
 import { html } from "../core/dom.js";
 import { figure, figureNow } from "../core/figure.js";
+import { halftone } from "../core/shot.js";
 import { chiefLook } from "../data/crew.js";
 import { getLook } from "../data/figures.js";
 import { botColor, paletteOf, figOf } from "../data/palette.js";
@@ -14,15 +15,31 @@ import { prefs } from "../data/prefs.js";
 /** 每個 bot 眨眼的時間錯開（看代號決定，每次畫都一樣） */
 const phase = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 9;
 
+/* 影子：角色的外形往右下移一點、過一層網屏，跟商品的影子一樣。同一個角色同一個大小只算一次 */
+const DOT = { sm: 40, "": 52, lg: 92, xl: 148 };
+const shades = new WeakMap();
+function shade(pic, size) {
+  const d = DOT[size];
+  if (!d) return null;                                        // 最小的那種不畫影子
+  let m = shades.get(pic);
+  if (!m) shades.set(pic, (m = new Map()));
+  if (!m.has(d)) m.set(d, halftone(pic, d, d, { dx: 1.5 + d * 0.06, dy: 1.5 + d * 0.065, blur: 1.2 + d * 0.022, pitch: d < 60 ? 3 : 3.6, k: 0.62 }));
+  const src = m.get(d), c = document.createElement("canvas"), pct = (v) => `${((parseFloat(v) / d) * 100).toFixed(2)}%`;
+  c.width = src.width; c.height = src.height; c.className = "bf-sh";
+  c.style.cssText = `left:${pct(src.style.left)};top:${pct(src.style.top)};width:${pct(src.style.width)};height:${pct(src.style.height)}`;
+  c.getContext("2d").drawImage(src, 0, 0);
+  return c;
+}
+
 /** Figure({ look, mat, fig, pic, id, state, size, cls, lazy })：一個角色。pic＝自己放的圖（有就用它，沒有眼睛）。fig＝身上的三個顏色；大的才用整張圖，其他用一半大小的就夠清楚 */
 export function Figure({ look, mat = "matte", fig, pic: own = "", id = "x", state = "idle", size = "", cls = "", lazy = false }) {
   const step = size === "lg" || size === "xl" ? 1 : 2;
   const l = getLook(look), pic = own ? html`<img class="bf-pic" src=${own} alt="" draggable="false">` : html`<canvas class="bf-pic" width="1" height="1"></canvas>`, eyes = html`<i class="bf-eyes"><i></i><i></i></i>`;
   const el = html`<span class="bf is-${state} ${size ? `bf-${size}` : ""} ${cls}" data-look=${l.id} aria-hidden="true"
     style=${`--c1:${fig[0]};--c2:${fig[1]};--c3:${fig[2]};--k:${phase(id)};--ex:${((l.ex[0] + l.ex[1]) * 50).toFixed(2)}%;--gap:${((l.ex[1] - l.ex[0]) * 100).toFixed(2)};--ey:${(l.ey * 100).toFixed(2)}%;--es:${l.size}`}>
-    <i class="bf-sh"></i><i class="bf-b">${pic}${eyes}</i></span>`;
+    <i class="bf-b">${pic}${eyes}</i></span>`;
   if (own) { el.classList.add("is-on", "is-own"); return el; }
-  const show = (r) => { if (!r) return; pic.width = pic.height = r.pic.width; pic.getContext("2d").drawImage(r.pic, 0, 0); eyes.dataset.eye = r.eye; el.classList.add("is-on"); };
+  const show = (r) => { if (!r) return; pic.width = pic.height = r.pic.width; pic.getContext("2d").drawImage(r.pic, 0, 0); eyes.dataset.eye = r.eye; el.classList.add("is-on"); const s = shade(r.pic, size); if (s) el.prepend(s); };
   const now = figureNow(l, mat, fig, step);
   if (now) show(now); else { eyes.dataset.eye = l.eye === "dark" ? "ink" : l.eye; figure(l, mat, fig, step, { el, lazy }).then(show, () => el.classList.add("is-flat")); }
   return el;

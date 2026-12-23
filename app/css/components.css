@@ -519,17 +519,22 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
   mask: radial-gradient(circle 3.1px at 8px 7.5px, transparent 96%, #000) 0 0 / 51% 15px no-repeat repeat, radial-gradient(circle 3.1px at calc(100% - 8px) 7.5px, transparent 96%, #000) 100% 0 / 51% 15px no-repeat repeat;
 }
 .form > .form-p::after { content: ""; position: absolute; inset: 0 16px; border: dashed var(--hairline); border-width: 0 1px; }
-.form > :not(.form-p) { position: relative; }
+.form > :not(.form-p):not(.binder):not(.stamp) { position: relative; }
 .binder { position: absolute; z-index: 3; width: 58px; height: 41px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .3)); pointer-events: none; }
 
-/* 切割墊：調度台的桌面 */
-.mat { position: relative; isolation: isolate; background-color: var(--page); }
-.mat::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: var(--grid, .34);
-  background:
-    linear-gradient(#fff 1px, transparent 1px) 0 13px / 130px 130px, linear-gradient(90deg, #fff 1px, transparent 1px) 0 0 / 130px 130px,
-    linear-gradient(rgba(255, 255, 255, .6) 1px, transparent 1px) 0 13px / 26px 26px, linear-gradient(90deg, rgba(255, 255, 255, .6) 1px, transparent 1px) 0 0 / 26px 26px;
+/* 切割墊：調度台的桌面（Screen({ desk: true }) 整個畫面都是；.mat＝一小塊）。格線跟著內容一起捲 */
+.is-desk > .screen-scroll, .mat {
+  background-color: var(--page);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .34) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .34) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, .2) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .2) 1px, transparent 1px);
+  background-position: 0 13px, 0 0, 0 13px, 0 0;
+  background-size: 130px 130px, 130px 130px, 26px 26px, 26px 26px;
+  background-attachment: local;
 }
+.mat { background-attachment: scroll; }
+/* 放在桌面上的紙：底下一點點影子（不用 filter，紙上的角色一直在動，用 filter 會很耗電） */
+.on-desk::before { content: ""; position: absolute; inset: 2px 3px 0; box-shadow: 0 4px 8px rgba(20, 17, 15, .34); pointer-events: none; }
 
 /* 商品：去背照＋網點影子（js/core/shot.js） */
 .shot { position: relative; display: block; width: 100%; height: 100%; }
