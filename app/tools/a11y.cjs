@@ -33,7 +33,7 @@ const MORE = {
     { name: "schedule-時間軸", tab: "schedule", act: [["click", TOP + ".cc-segbar button >> nth=1"], ["wait", 500]] },
     { name: "schedule-固定排程", tab: "schedule", act: [["click", TOP + ".cc-segbar button >> nth=2"]] },
     { name: "inbox-退回", route: "inbox", act: [["click", TOP + ".ap-acts .btn-ghost"]] },
-    { name: "inbox-全部同意", route: "inbox", act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { name: "inbox-全部同意", route: "inbox", act: [["click", TOP + ".cta-bar .btn"]] },
     { name: "modules-技能", tab: "bots", route: "modules", params: "({ tab: 'skills' })", act: [] },
     { name: "modules-改技能", keep: true, act: [["click", TOP + ".cc-sk-main"]] },
     { name: "module-換人", route: "module", params: "({ id: 'copy' })", act: [["click", TOP + ".mo-who .btn"]] },

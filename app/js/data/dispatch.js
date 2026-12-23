@@ -261,27 +261,56 @@ function dayStart(text, now, win) {
   return at > now ? at : null;
 }
 
-/** 固定會重複的事：每天 9 點、每週二五中午、每月 1 號 → { kind, days?, at, text } */
-export function parseRecur(text) {
+/* 「每月 5 號」「每個月的五號」「每月 5 號和 20 號」「每月底」「每個月最後一天」。空格、中文數字都算 */
+const MONTH_DAY = `(?:${NUM}\\s*[號日]|月?底|最後一[天日]|月?初|月?中(?!午))`;
+const MONTHLY = new RegExp(`每\\s*(?:一?個)?\\s*月\\s*(?:的)?\\s*((?:${NUM}\\s*[、,，和跟及與]\\s*)*${MONTH_DAY}(?:\\s*[、,，和跟及與]\\s*(?:每(?:個)?月)?\\s*${MONTH_DAY})*)?`);
+const LAST_DAY = 32;                          // 每月最後一天（每個月不一樣）
+const monthDay = (w) => (/底|最後/.test(w) ? LAST_DAY : /初/.test(w) ? 1 : /中/.test(w) ? 15 : cnToInt(w.replace(/\s*[號日]/, "")));
+/** 「每月 5 號、20 號」「每月最後一天」 */
+export const monthText = (rule) => `每月 ${(rule.days || [rule.day || 1]).map((d) => (d >= LAST_DAY ? "最後一天" : `${d} 號`)).join("、")}`.replace("月 最", "月最");
+/* 隔週、每兩週：後面可以接星期幾（「隔週五」「每兩週的週一」） */
+const BIWEEK = /(?:每\s*(?:隔)?\s*(?:兩|二|2)\s*個?\s*|每?\s*隔\s*(?:一\s*個?|1\s*個?)?\s*)(?:週|周|星期|禮拜)\s*(?:的)?\s*(?:週|周|星期|禮拜)?\s*([日天一二三四五六]?)/;
+/* 還不會自動重複的說法：每 3 天、每小時、每季、每年 */
+const ODD_CYCLE = /每\s*隔?\s*(?:(?:\d+|[兩二三四五六七八九十半幾]+)\s*個?\s*(?:小時|鐘頭|分鐘|天|日|週|周|星期|禮拜|月|季|年)|(?:小時|鐘頭|季|年|半年))(?!級)/;
+const weekOf = (t) => { const d = new Date(t); return atTime(t - ((d.getDay() + 6) % 7) * DAY, 0); };      // 那一週的星期一
+
+/** 說了「每 3 天」這種還不會自動重複的，回傳那幾個字；沒有就是空的 */
+export function oddCycle(text) {
+  const t = String(text || "");
+  return parseRecur(t) ? "" : (t.match(ODD_CYCLE)?.[0] || "").replace(/\s+/g, " ").trim();
+}
+
+/** 固定會重複的事：每天 9 點、每週二五中午、隔週一、每月 5 號和 20 號、每月最後一天 → { kind, days?, day?, every?, base?, at, text } */
+export function parseRecur(text, now = Date.now()) {
   const t = String(text || "");
   const c = parseClock(t);
   const at = c ? `${String(c.h).padStart(2, "0")}:${String(c.m).padStart(2, "0")}` : "09:00";
-  if (/每天|每日|天天|每晚|每個?早上/.test(t)) return { kind: "daily", at, text: `每天 ${at}` };
-  let m = t.match(/每(?:個)?(?:週|周|星期|禮拜)([日天一二三四五六、,，和跟]+)/);
+  if (/每一?天|每日|天天|每晚|每個?早上/.test(t)) return { kind: "daily", at, text: `每天 ${at}` };
+  let m = t.match(BIWEEK);
+  if (m) {
+    const days = [WEEK[m[1]] ?? 1], rule = { kind: "weekly", days, at };
+    return { ...rule, every: 2, base: nextRun(rule, now), text: `隔週${WEEK_NAME[days[0]]} ${at}` };       // base＝第一次是哪一天，之後每兩週一次
+  }
+  m = t.match(/每(?:一?個)?(?:週|周|星期|禮拜)([日天一二三四五六、,，和跟]+)/);
   if (m) {
     const days = [...new Set([...m[1]].map((ch) => WEEK[ch]).filter((d) => d != null))].sort();
     if (days.length) return { kind: "weekly", days, at, text: `每週${days.map((d) => WEEK_NAME[d]).join("、")} ${at}` };
   }
-  if (/每(?:個)?(?:週|周|星期|禮拜)/.test(t)) return { kind: "weekly", days: [1], at, text: `每週一 ${at}` };
-  m = t.match(/每(?:個)?月(\d{1,2})[號日]/);
-  if (m) return { kind: "monthly", day: +m[1], at, text: `每月 ${+m[1]} 號 ${at}` };
-  if (/每(?:個)?月/.test(t)) return { kind: "monthly", day: 1, at, text: `每月 1 號 ${at}` };
-  return null;
+  if (/每(?:一?個)?(?:週|周|星期|禮拜)/.test(t)) return { kind: "weekly", days: [1], at, text: `每週一 ${at}` };
+  m = t.match(MONTHLY);
+  if (!m) return null;
+  const days = [...new Set((m[1]?.match(new RegExp(`${NUM}|${MONTH_DAY}`, "g")) || []).map(monthDay).filter((d) => d >= 1 && d <= LAST_DAY))].sort((a, b) => a - b);
+  if (!days.length) days.push(1);
+  const rule = { kind: "monthly", day: days[0], ...(days.length > 1 ? { days } : {}), at };
+  return { ...rule, text: `${monthText(rule)} ${at}` };
 }
 
-const RECUR_WORDS = new RegExp(`每天|每日|天天|每晚|每個?早上|每(?:個)?(?:週|周|星期|禮拜)[日天一二三四五六、,，和跟]*|每(?:個)?月(?:\\d{1,2}[號日])?|(?:${PART})?\\s*(?:\\d{1,2}[:：]\\d{2}|${NUM}\\s*點(?:半|整|鐘|${NUM}分?)?)|${PART}`, "g");
+const RECUR_WORDS = new RegExp(`${BIWEEK.source}|每一?天|每日|天天|每晚|每個?早上|每(?:一?個)?(?:週|周|星期|禮拜)[日天一二三四五六、,，和跟]*|${MONTHLY.source}|(?:${PART})?\\s*(?:\\d{1,2}[:：]\\d{2}|${NUM}\\s*點(?:半|整|鐘|${NUM}分?)?)|${PART}`, "g");
 /** 固定排程那句話拿掉「每天早上九點十五分」，剩下要做的事：比對是不是同一件用的（九點十五分、9:15 是同一個時間） */
 export const recurJob = (text) => String(text || "").replace(RECUR_WORDS, "").replace(/以後|往後|幫我|麻煩|請/g, "").replace(/[\s\p{P}\p{S}]/gu, "");
+
+/** 是不是同一條固定的時間 */
+export const sameRule = (a, b) => !!a && !!b && a.kind === b.kind && a.at === b.at && (a.days || []).join() === (b.days || []).join() && (a.day || 0) === (b.day || 0) && (a.every || 1) === (b.every || 1);
 
 /** 固定排程的下一次是什麼時候 */
 export function nextRun(rule, now) {
@@ -291,8 +320,11 @@ export function nextRun(rule, now) {
     if (t <= now) continue;
     const d = new Date(t);
     if (rule.kind === "daily") return t;
-    if (rule.kind === "weekly" && (rule.days || [1]).includes(d.getDay())) return t;
-    if (rule.kind === "monthly" && d.getDate() === (rule.day || 1)) return t;
+    if (rule.kind === "weekly" && (rule.days || [1]).includes(d.getDay()) && (!rule.base || Math.round((weekOf(t) - weekOf(rule.base)) / (7 * DAY)) % (rule.every || 1) === 0)) return t;
+    if (rule.kind === "monthly") {
+      const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();                                // 沒有 31 號的月份，就是最後一天
+      if ((rule.days || [rule.day || 1]).some((x) => Math.min(x, last) === d.getDate())) return t;
+    }
   }
   return now + DAY;
 }
@@ -1368,10 +1400,6 @@ function hear(text) {
   return { raw, heard, no, text: cut ? heard.filter((x) => x.mood !== "not").map((x) => x.text.replace(x.hush, "")).join("，") : raw,
     deeds: heard.filter((x) => x.mood === "do").flatMap((x) => [...x.risk].map((kind) => ({ kind, text: x.text, words: x.words }))) };
 }
-/** 這句話是在叫調度員向廠商訂貨、答應廠商、付錢給廠商（不是只提到廠商、下單、匯款這幾個字） */
-export const ordersFromVendor = (text) => hear(text).deeds.some((d) => ["order", "deal", "pay"].includes(d.kind));
-/** 這句話是在叫調度員把訊息傳給每一個客人（不是只提到「所有客人」） */
-export const tellsEveryone = (text) => hear(text).deeds.some((d) => d.kind === "every");
 
 /** 湊單、拼單只是拿來查、拿來講（「湊單滿了沒」「把湊單進度發到社團」），不是要叫貨 */
 function justLooks({ heard, deeds }) {
@@ -1608,7 +1636,7 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
   mods = inOrder(mods);
 
   const priority = triage(raw, { now });
-  const recur = held ? null : parseRecur(say.text);
+  const recur = held ? null : parseRecur(say.text, now), once = held || recur ? "" : oddCycle(say.text);
   // 什麼時候開始：講了幾點（明天下午三點）｜多久以後（半小時後、晚一點）｜只講哪一天、早上下午（明天、後天早上）
   // 期限（九點前要好、最晚週五）、要跟客人講的內容、在描述別的事的半句（週五結單，…）都不是開始時間，先拿掉再讀
   let startAt = null, whole = false, exact = false;        // whole＝整件事到那時才開始
@@ -1644,11 +1672,12 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
   }
   why.push(priority.reason);
   if (recur) why.push(`這是固定會做的事（${recur.text}），放進排程`);
+  if (once) why.push(`「${once}」我還不會自動重複，這次先做一次。要固定的話，說每天、每週幾、隔週幾或每月幾號`);
 
   // 指定了開始時間的：期限就是「那個時間做完」，不是那個時間以前（只講哪一天的，那天做完就好）
   const minutes = steps.reduce((n, s) => n + s.minutes, 0);
   const due = !startAt ? priority.due : exact ? startAt + HOUR : whole ? startAt + Math.max(HOUR, minutes * 2 * MIN) : Math.max(startAt + HOUR, Math.min(priority.due, atTime(startAt, 22)));
-  return { title: cleanTitle(raw), raw, kind: recur || startAt ? "scheduled" : "given", modules: mods, steps, priority: { ...priority, due }, due, recur: recur || undefined,
+  return { title: cleanTitle(raw), raw, kind: recur || startAt ? "scheduled" : "given", modules: mods, steps, priority: { ...priority, due }, due, recur: recur || undefined, once: once || undefined,
     startAt: startAt || undefined, applied, why, minutes };
 }
 
@@ -1841,8 +1870,5 @@ export function treeOf(state, { now = Date.now(), eta = {} } = {}) {
     summary, dispatcher,
   };
 }
-
-/** 這個模組做這句話時，要不要先問老闆（改派時用） */
-export const gateOf = gateFor;
 
 export { MIN, HOUR, DAY };

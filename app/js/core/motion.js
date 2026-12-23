@@ -47,6 +47,10 @@ export function flyTo(fromEl, toEl, host = document.getElementById("device")) {
     pointerEvents: "none", animation: "none",
   });
   host.append(ghost);
+  // 用 canvas 畫的（網點影子、bot 的臉）複製出來是空的：把圖補上去，臉的大小也照原本的
+  const drawn = fromEl.querySelectorAll("canvas");
+  ghost.querySelectorAll("canvas").forEach((c, i) => { if (drawn[i]?.width) { c.width = drawn[i].width; c.height = drawn[i].height; c.getContext("2d").drawImage(drawn[i], 0, 0); } });
+  if (getComputedStyle(fromEl).getPropertyValue("--d")) ghost.style.setProperty("--d", `${fromEl.offsetWidth}px`);
   const dx = tb.left + tb.width / 2 - (fb.left + fb.width / 2);
   const dy = tb.top + tb.height / 2 - (fb.top + fb.height / 2);
   const anim = ghost.animate([

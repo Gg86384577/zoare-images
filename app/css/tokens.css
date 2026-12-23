@@ -19,10 +19,8 @@
   --retro: "ZO Retro", "ZO Hei", "PingFang TC", sans-serif;                     /* 下面三套是賣家店面的招牌字 */
   --round: "ZO Round", "ZO Hei", "PingFang TC", sans-serif;
   --kai: "ZO Kai", "Kaiti TC", "DFKai-SB", serif;
-  --sans: var(--hei);
-  --num: var(--slim);
+
   --fs-display: 48px;        /* 每一頁最大的那句話 */
-  --fs-price-xl: 132px;      /* 商品頁主價格（字數多會自己縮） */
   --fs-h1: 34px;
   --fs-heading: 24px;        /* 區塊標題 */
   --fs-price: 50px;          /* 卡片價格：卡片上最大最粗 */
@@ -42,11 +40,6 @@
   --s6: 14px;                /* 畫面左右留白 */
   --s7: 24px;
   --s8: 36px;
-
-  /* ---------- 圓角：紙是方的 ---------- */
-  --r-xs: 0px; --r-sm: 0px; --r-md: 0px; --r-lg: 0px; --r-xl: 0px; --r-2xl: 0px;
-  --r-sheet: 0px;
-  --r-pill: 0px;
 
   /* ---------- 線 ---------- */
   --rule: 2px;               /* 一段開頭的粗線 */
@@ -68,12 +61,11 @@
   --slap: cubic-bezier(.2, 1.5, .35, 1);             /* 蓋章、貼貼紙：到位時彈一下 */
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);
-  --ease-spring: var(--slap);
 
   /* ---------- 固定色 ---------- */
   --ink: #14110f;            /* 印刷黑。白底 18.8:1 */
   --paper: #ffffff;
-  --white: #ffffff;
+
   --ink-2: #55504b;          /* 次要字，只用在白紙上：8.0:1 */
   --ink-3: #3a3531;          /* 次要字，用在檸檬黃 8.9:1、天空藍 6.4:1、粉紅 5.9:1 */
   --grey: #eceeee;           /* 白紙上的淡灰塊。次要字 6.8:1 */
@@ -99,8 +91,7 @@
 .theme-light, .pg-paper {
   color-scheme: light;
   --page: var(--paper);
-  --surface-0: var(--paper);
-  --surface-1: var(--paper);
+  --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink));      /* 「等你」的徽章：跟底色撞色的那一頁換成白紙 */
   --surface-2: var(--grey);
   --surface-3: #dcdfdf;
   --text-1: var(--ink);
@@ -110,19 +101,8 @@
   --card-line: inset 0 0 0 var(--stroke) var(--ink);     /* 白紙上的卡片要有框才看得到 */
   --btn: var(--ink);
   --btn-ink: var(--paper);
-
-  --action-text: var(--ink);          /* 連結、選到的字都是黑的，靠粗細和底線分 */
-  --action-soft: var(--grey);
-
-  /* 狀態：正在做＝天空藍、等你＝檸檬黃、卡住＝第五頁的顏色、做完＝白紙蓋章。旁邊一定有字 */
-  --ok: var(--ink);      --ok-ink: var(--ink);   --ok-soft: var(--paper);
-  --pre: var(--ink);     --pre-ink: var(--ink);  --pre-soft: var(--paper);
-  --need: var(--lemon);  --need-ink: var(--ink); --need-soft: var(--lemon);
-  --hot: var(--stamp);   --hot-ink: var(--stamp); --hot-soft: var(--grey);
+  --hot-ink: var(--stamp);            /* 要注意的小字。色塊上改用那一頁的字色 */
   --wait: #8b8782;
-  --on-status: var(--paper);
-  --vip-bg: var(--ink);
-  --vip-ink: var(--paper);
 
   /* 描圖紙 */
   --vellum: rgba(255, 255, 255, .62);
@@ -130,36 +110,16 @@
   --vellum-line: 0 0 0 .5px rgba(20, 17, 15, .35);
   --vellum-drop: 0 12px 22px -10px rgba(20, 17, 15, .45);
   --scrim: rgba(20, 17, 15, .46);
-
-  /* 以前輪流用的商品底色 */
-  --tone-1: var(--pink); --tone-2: var(--lemon); --tone-3: var(--sky); --tone-4: var(--pink); --tone-5: var(--sky);
-
-  /* 舊畫面還在用的名字：全部收平 */
-  --action: var(--cover);
-  --action-2: var(--cover);
-  --action-press: var(--cover);
-  --action-ink: var(--cover-ink);
-  --glass-fill: var(--paper);
-  --glass-fill-strong: var(--paper);
-  --glass-bg: var(--paper);
-  --glass-bg-strong: var(--paper);
-  --glass-edge: rgba(255, 255, 255, 0);
-  --glass-rim: rgba(255, 255, 255, 0);
-  --glass-line: rgba(255, 255, 255, 0);
-  --shadow-card: 0 0 0 0 rgba(0, 0, 0, 0);
-  --shadow-float: 0 0 0 0 rgba(0, 0, 0, 0);
 }
 
 /* ============ 色塊頁：貼在 .section 或任何一塊滿版的東西上，裡面的字和線自己跟著換 ============ */
-.pg-cover { --page: var(--cover); --on: var(--cover-ink); --on-2: var(--cover-ink); --on-btn: var(--cover-btn-ink, var(--paper)); --on-line: var(--cover-line); }
-.pg-lemon { --page: var(--lemon); --on: var(--lemon-ink, var(--ink)); --on-2: var(--lemon-ink2, var(--ink-3)); --on-btn: var(--lemon-btn-ink, var(--paper)); --on-line: rgba(20, 17, 15, .5); }
-.pg-sky { --page: var(--sky); --on: var(--sky-ink, var(--ink)); --on-2: var(--sky-ink2, var(--ink-3)); --on-btn: var(--sky-btn-ink, var(--paper)); --on-line: rgba(20, 17, 15, .5); }
-.pg-pink { --page: var(--pink); --on: var(--pink-ink, var(--ink)); --on-2: var(--pink-ink2, var(--ink-3)); --on-btn: var(--pink-btn-ink, var(--paper)); --on-line: rgba(20, 17, 15, .5); }
-.pg-alt { --page: var(--alt); --on: var(--alt-ink); --on-2: var(--alt-ink); --on-btn: var(--alt-btn-ink, var(--paper)); --on-line: rgba(20, 17, 15, .5); }
+.pg-cover { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--cover); --on: var(--cover-ink); --on-2: var(--cover-ink); --on-btn: var(--cover-btn-ink, var(--paper)); --on-line: var(--cover-line, rgba(20, 17, 15, .5)); --on-soft: var(--cover-soft, rgba(255, 255, 255, .5)); }
+.pg-lemon { --need-bg: var(--paper); --need-on: var(--ink); --page: var(--lemon); --on: var(--lemon-ink, var(--ink)); --on-2: var(--lemon-ink2, var(--ink-3)); --on-btn: var(--lemon-btn-ink, var(--paper)); --on-line: var(--lemon-line, rgba(20, 17, 15, .5)); --on-soft: var(--lemon-soft, rgba(255, 255, 255, .5)); }
+.pg-sky { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--sky); --on: var(--sky-ink, var(--ink)); --on-2: var(--sky-ink2, var(--ink-3)); --on-btn: var(--sky-btn-ink, var(--paper)); --on-line: var(--sky-line, rgba(20, 17, 15, .5)); --on-soft: var(--sky-soft, rgba(255, 255, 255, .5)); }
+.pg-pink { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--pink); --on: var(--pink-ink, var(--ink)); --on-2: var(--pink-ink2, var(--ink-3)); --on-btn: var(--pink-btn-ink, var(--paper)); --on-line: var(--pink-line, rgba(20, 17, 15, .5)); --on-soft: var(--pink-soft, rgba(255, 255, 255, .5)); }
+.pg-alt { --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink)); --page: var(--alt); --on: var(--alt-ink); --on-2: var(--alt-ink); --on-btn: var(--alt-btn-ink, var(--paper)); --on-line: var(--alt-line, rgba(20, 17, 15, .5)); --on-soft: var(--alt-soft, rgba(255, 255, 255, .5)); }
 .pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt {
-  --surface-0: var(--page);
-  --surface-1: var(--page);
-  --surface-2: rgba(255, 255, 255, .5);
+  --surface-2: var(--on-soft);
   --surface-3: rgba(20, 17, 15, .16);
   --text-1: var(--on);
   --text-2: var(--on-2);
@@ -168,18 +128,13 @@
   --card-line: 0 0 0 0 rgba(0, 0, 0, 0);       /* 色塊上的白紙自己就看得到，不用框 */
   --btn: var(--on);
   --btn-ink: var(--on-btn);
-  --action-text: var(--on);
   --hot-ink: var(--on);
-  --ok-ink: var(--on);
-  --need-ink: var(--on);
 }
 
 /* ============ 反過來：黑底白字 ============ */
-.theme-dark, .pg-ink {
+.pg-ink {
   color-scheme: dark;
   --page: var(--ink);
-  --surface-0: var(--ink);
-  --surface-1: var(--ink);
   --surface-2: #2b2724;
   --surface-3: #45403c;
   --text-1: var(--paper);
@@ -189,23 +144,14 @@
   --card-line: inset 0 0 0 var(--stroke) #6b6661;
   --btn: var(--paper);
   --btn-ink: var(--ink);
-  --action-text: var(--paper);
-  --action-soft: #2b2724;
-  --ok: var(--paper);    --ok-ink: var(--paper);   --ok-soft: #2b2724;
-  --pre: var(--paper);   --pre-ink: var(--paper);  --pre-soft: var(--ink);
-  --need-ink: var(--paper);
-  --hot-ink: var(--paper); --hot-soft: #2b2724;
+  --hot-ink: var(--paper);
   --wait: #9a958f;
-  --on-status: var(--ink);
-  --glass-fill: #2b2724;
-  --glass-fill-strong: var(--ink);
 }
 
 /* ============ 一張白紙：放在色塊上的東西，裡面的字換回白紙的樣子 ============ */
-.sheet-paper, .card, .card-glass, .paper {
+.card, .paper {
   --page: var(--paper);
-  --surface-0: var(--paper);
-  --surface-1: var(--paper);
+  --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink));
   --surface-2: var(--grey);
   --surface-3: #dcdfdf;
   --text-1: var(--ink);
@@ -214,9 +160,6 @@
   --hairline-strong: var(--ink);
   --btn: var(--ink);
   --btn-ink: var(--paper);
-  --action-text: var(--ink);
   --hot-ink: var(--stamp);
-  --ok-ink: var(--ink);
-  --need-ink: var(--ink);
   color: var(--text-1);
 }

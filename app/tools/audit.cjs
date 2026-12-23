@@ -146,7 +146,14 @@ async function measure({ shot, mode, vw, vh }) {
       const target = /^(checkbox|radio)$/.test(el.type || "") ? el.closest("label") || el : el;
       const r = target.getBoundingClientRect();
       if (!inView(r)) continue;
-      if (r.height < 43.5 || r.width < 43.5) out.tap.push({ what: label(el), w: Math.round(r.width), h: Math.round(r.height), el: where(el) });
+      let w = r.width, h = r.height;
+      // 看起來小、但用 ::before 把可以點的範圍撐大的，照撐大的範圍算（書邊的索引標籤）
+      for (const side of ["::before", "::after"]) {
+        const p = getComputedStyle(target, side);
+        if (p.content === "none" || p.position !== "absolute" || p.pointerEvents === "none") continue;
+        w = Math.max(w, parseFloat(p.width) || 0); h = Math.max(h, parseFloat(p.height) || 0);
+      }
+      if (h < 43.5 || w < 43.5) out.tap.push({ what: label(el), w: Math.round(w), h: Math.round(h), el: where(el) });
     }
   }
 
@@ -168,7 +175,7 @@ async function measure({ shot, mode, vw, vh }) {
 
   // 5. 商品卡：價格最大最粗
   for (const card of screen.querySelectorAll(".pcard")) {
-    const price = card.querySelector(".pcard-price");
+    const price = card.querySelector(".pr > b, .is-words");
     if (!price || !shown(card)) continue;
     const ps = getComputedStyle(price), size = parseFloat(ps.fontSize), weight = +ps.fontWeight;
     for (const el of card.querySelectorAll("*")) {
@@ -180,13 +187,13 @@ async function measure({ shot, mode, vw, vh }) {
   out.price = out.price.slice(0, 5);
 
   // 6. 一個區塊最多三種字級
-  for (const block of screen.querySelectorAll(".card, .card-glass, .pcard, .glass, .notice")) {
+  for (const block of screen.querySelectorAll(".card, .pcard, .cta-bar, .notice")) {
     if (!shown(block) || !inView(block.getBoundingClientRect())) continue;
     const sizes = new Map();   // 字級 → 用這個字級的第一段字（方便找是哪一行）
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const el = walker.currentNode.parentElement;
-      if (!walker.currentNode.data.trim() || el.closest("svg, .sr-only") || el.closest(".card, .card-glass, .pcard, .glass, .notice") !== block) continue;
+      if (!walker.currentNode.data.trim() || el.closest("svg, .sr-only") || el.closest(".card, .pcard, .cta-bar, .notice") !== block) continue;
       if (!shown(el)) continue;
       const fs = parseFloat(getComputedStyle(el).fontSize);
       if (!sizes.has(fs)) sizes.set(fs, walker.currentNode.data.trim().slice(0, 8) + "｜" + where(el).slice(0, 34));

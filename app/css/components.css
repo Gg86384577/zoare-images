@@ -10,7 +10,7 @@
         （封面色可能是深色，字會變白）。 */
 
 /* ---------- 描圖紙（玻璃）：底下的顏色透得出來。上面的字一律黑色 ---------- */
-.vellum, .glass, .navbar.is-scrolled {
+.vellum, .navbar.is-scrolled {
   --text-1: var(--ink); --text-2: var(--ink-3); --hairline: rgba(20, 17, 15, .4); --hairline-strong: var(--ink);
   --btn: var(--ink); --btn-ink: var(--paper); --page: var(--paper); --action-text: var(--ink); --hot-ink: var(--stamp);
   color: var(--ink);
@@ -19,16 +19,12 @@
   backdrop-filter: blur(12px) saturate(1.2);
   box-shadow: var(--vellum-line), var(--vellum-drop);
 }
-.glass-strong, .vellum-thick { background: var(--vellum-thick); }
+.sheet.vellum, .toast.vellum { background: var(--vellum-thick); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .vellum, .glass, .navbar.is-scrolled { background: rgba(255, 255, 255, .94); }
+  .vellum, .navbar.is-scrolled { background: rgba(255, 255, 255, .94); }
 }
 /* 撕下來的那一排半圓孔（購買單、票券的上緣） */
-.perf {
-  -webkit-mask: radial-gradient(circle 3px at 6.5px 0, transparent 97%, #000) 0 0 / 13px 100%;
-  mask: radial-gradient(circle 3px at 6.5px 0, transparent 97%, #000) 0 0 / 13px 100%;
-}
-.grad-border, .glow { position: relative; }
+.glow { position: relative; }
 
 /* ---------- 導覽列：平常透明（跟頁面同一塊顏色），往下捲才變描圖紙 ---------- */
 .navbar {
@@ -123,7 +119,6 @@
   -webkit-mask: radial-gradient(circle 3px at 6.5px 0, transparent 97%, #000) 0 0 / 13px 100%;
   mask: radial-gradient(circle 3px at 6.5px 0, transparent 97%, #000) 0 0 / 13px 100%;
 }
-.cta-bar.glass-strong { background: var(--vellum); }
 .cta-bar .btn { flex: 1; }
 .cta-bar .btn-ghost { flex: 0 1 auto; }
 .cta-sum { display: flex; flex-direction: column; min-width: 0; }
@@ -168,7 +163,7 @@
 .chip:active::before { background: var(--surface-3); }
 .chip.is-on { font-weight: 900; color: var(--btn-ink); }
 .chip.is-on::before { background: var(--btn); box-shadow: none; }
-.chip.is-soft::before, .chip.is-glass::before { background: var(--surface-2); box-shadow: none; }
+.chip.is-soft::before { background: var(--surface-2); box-shadow: none; }
 .chip .ic { width: 16px; height: 16px; }
 span.chip { pointer-events: none; }
 
@@ -179,7 +174,6 @@ span.chip { pointer-events: none; }
   height: 46px;
   box-shadow: inset 0 0 0 var(--stroke) var(--text-1);
 }
-.seg.glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
 .seg-thumb { position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n, 3)); background: var(--btn); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform 320ms var(--turn); }
 .seg button { position: relative; z-index: 1; min-width: 0; font-size: var(--fs-body); font-weight: 700; color: var(--text-1); transition: color 140ms linear 90ms; }
 .seg button.is-on { color: var(--btn-ink); font-weight: 900; }
@@ -191,9 +185,6 @@ span.chip { pointer-events: none; }
 .stepper button[disabled] { color: var(--hairline); pointer-events: none; }
 .stepper .ic { width: 20px; height: 20px; }
 .stepper output, .stepper .qty { min-width: 34px; display: grid; place-items: center; font-family: var(--fat); font-size: 25px; line-height: 1; }
-.stepper-lg { height: 54px; }
-.stepper-lg button { width: 47px; height: 54px; }
-.stepper-lg output { min-width: 40px; font-size: 31px; }
 
 /* ---------- 輸入：表格的格子 ---------- */
 .field { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
@@ -240,10 +231,9 @@ span.chip { pointer-events: none; }
 }
 .badge-now, .badge-action, .badge-mute { background: transparent; }
 .badge-pre, .badge-vip, .badge-gold { background: var(--btn); color: var(--btn-ink); box-shadow: none; }
-.badge-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); box-shadow: none; }
+.badge-need { background: var(--need-bg, var(--lemon)); color: var(--need-on, var(--lemon-ink, var(--ink))); box-shadow: none; }
 .badge-hot { background: var(--stamp); color: var(--paper); box-shadow: none; }
 .pg-cover .badge-hot, .pg-alt .badge-hot { background: var(--btn); color: var(--btn-ink); }
-.pg-lemon .badge-need { background: var(--paper); color: var(--ink); }
 .badge .ic { width: 12px; height: 12px; stroke-width: 2.6; }
 
 /* ---------- 小標籤 ---------- */
@@ -275,30 +265,19 @@ span.chip { pointer-events: none; }
 }
 .ring::before { content: ""; grid-area: 1 / 1; width: calc(100% - 14px); height: calc(100% - 14px); border-radius: 50%; background: var(--ring-bg, var(--page, var(--paper))); }
 .ring > * { grid-area: 1 / 1; position: relative; }
-.ring-lg { width: 72px; height: 72px; font-family: var(--fat); font-size: 22px; font-weight: 400; }
-.ring-lg::before { width: calc(100% - 20px); height: calc(100% - 20px); }
 
 /* ---------- 一張白紙。放在白的頁上有黑框，放在色塊上就是白的 ---------- */
-.card, .card-glass, .card-glass.glass {
+.card {
   background: var(--paper); color: var(--ink); min-width: 0;
   box-shadow: var(--card-line);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 /* 一張紙裡最多三種字級：小字一律 12、內文一律 14（紙外面的段落照舊 13／15） */
-.card, .card-glass, .pcard, .notice, .fs3 { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
+.card, .pcard, .notice { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
 /* 同時有大數字和標題時，再併一級（.fs3-kpi：標題跟著大數字走｜.fs3-flat：標題退成內文粗體） */
-.fs3-kpi { --fs-h1: var(--fs-heading); }
-.fs3-flat { --fs-title: var(--fs-name); }
-.fs3-price { --fs-title: var(--fs-price); --fs-heading: var(--fs-price); }
-.card-pad { padding: var(--s5); }
-.card-flat { background: var(--surface-2); box-shadow: none; }
-button.card, a.card, button.card-glass, a.card-glass { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
-button.card:active, a.card:active, button.card-glass:active, a.card-glass:active { transform: translateY(2px); }
-
+button.card, a.card { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
+button.card:active, a.card:active { transform: translateY(2px); }
 /* ---------- 數字：雜誌數字＋一行小字 ---------- */
-.kpi { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 9px; }
-.kpi-num { font-family: var(--fat); font-size: 38px; font-weight: 400; line-height: .92; letter-spacing: -.01em; white-space: nowrap; }
-.kpi-label { font-size: var(--fs-micro); font-weight: 700; line-height: 1.35; color: var(--text-1); }
 
 /* ---------- 清單：上面一條粗線，每列一條細線 ---------- */
 .list { display: flex; flex-direction: column; border-top: var(--rule) solid var(--text-1); }
@@ -318,8 +297,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .pcard-body { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; min-width: 0; }
 .pcard-name { font-size: var(--fs-name); font-weight: 700; line-height: 1.35; }
 .pcard-meta { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-1); }
-.pcard-price { font-family: var(--fat); font-size: var(--fs-price); line-height: .8; }
-.tone-1 { --tone: var(--tone-1); } .tone-2 { --tone: var(--tone-2); } .tone-3 { --tone: var(--tone-3); } .tone-4 { --tone: var(--tone-4); } .tone-5 { --tone: var(--tone-5); }
 /* 小圖（訂單、購物車的列）：一小格色塊，商品去背壓上去 */
 .thumb { width: 60px; height: 60px; object-fit: contain; background: var(--thumb, var(--lemon)); flex-shrink: 0; }
 .thumb.is-photo { object-fit: cover; }
@@ -347,7 +324,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
   transition: transform 420ms cubic-bezier(.2, .9, .25, 1.02);
   pointer-events: auto;
 }
-.sheet.glass { box-shadow: 0 -.5px 0 rgba(20, 17, 15, .5), 0 -14px 30px -14px rgba(20, 17, 15, .5); }
+.sheet.vellum { box-shadow: 0 -.5px 0 rgba(20, 17, 15, .5), 0 -14px 30px -14px rgba(20, 17, 15, .5); }
 .sheet::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 64px; background: var(--paper); }
 .sheet.is-open { transform: none; }
 .sheet.is-dragging { transition: none; }
@@ -384,26 +361,19 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .timeline > li.is-now::before { background: var(--sky); animation: blink 1.2s steps(2, jump-none) infinite; }
 .timeline > li.is-need::before { background: var(--lemon); }
 .timeline > li:not(.is-done):not(.is-now):not(.is-need) { color: var(--text-2); }
-
 /* ---------- 站點（一件事經過哪幾站、現在在哪一站） ---------- */
-.stations { display: flex; align-items: center; min-width: 0; }
 .station { position: relative; width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; font-family: var(--ming); font-size: 15px; font-weight: 900; line-height: 1; color: var(--text-1); background: var(--page, var(--paper)); box-shadow: inset 0 0 0 var(--stroke) var(--text-1); }
 .station .ic { width: 16px; height: 16px; stroke-width: 2.8; }
-.station-link { flex: 1; min-width: var(--s3); height: 2.5px; background: repeating-linear-gradient(90deg, var(--text-1) 0 2px, transparent 2px 5px); }
-.station-link.is-done { background: var(--text-1); }
-.station-link.is-now { animation: link-run .8s linear infinite; background: repeating-linear-gradient(90deg, var(--text-1) 0 5px, transparent 5px 9px); background-size: 200% 100%; }
 .station.is-done { background: var(--btn); color: var(--btn-ink); }
 .station.is-now { background: var(--sky); color: var(--sky-ink, var(--ink)); }
+.pg-sky .station.is-now { background: var(--paper); color: var(--ink); }
 .station.is-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
 .station.is-stuck { background: var(--alt); color: var(--alt-ink); }
 
 /* ---------- 字章（功能的代表字） ---------- */
 .mono { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; font-family: var(--ming); font-size: 21px; font-weight: 900; line-height: 1; color: var(--ink); background: var(--tone, var(--lemon)); }
-.mono-sm { width: 30px; height: 30px; font-size: 16px; }
 .mono-lg { width: 52px; height: 52px; font-size: 28px; }
 .mono.is-on { background: var(--btn); color: var(--btn-ink); }
-.avatar { width: 40px; height: 40px; object-fit: cover; flex-shrink: 0; background: var(--surface-2); }
-.avatar-lg { width: 56px; height: 56px; }
 
 /* ---------- 空狀態：明體大字 ---------- */
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); padding: 30px 0 var(--s7); }
@@ -418,7 +388,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 /* ---------- 選項（二選一、多選一）：黑框，選到的整塊反白 ---------- */
 .choices { display: grid; gap: var(--s3); }
 .choices-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.choices-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choice { position: relative; display: flex; flex-direction: column; gap: 3px; min-height: var(--tap); padding: 11px 12px; text-align: left; color: var(--text-1); box-shadow: inset 0 0 0 var(--stroke) var(--text-1); transition: background-color var(--t-fast) linear; }
 .choice:active { transform: translateY(2px); }
 .choice.is-on { --text-1: var(--btn-ink); --text-2: var(--btn-ink); --hairline: var(--btn-ink); background: var(--btn); color: var(--btn-ink); box-shadow: none; padding-right: 36px; }
@@ -427,7 +396,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 
 /* ---------- 搜尋框 ---------- */
 .search { position: relative; display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 13px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 var(--stroke) var(--ink); }
-.search.glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--paper); box-shadow: inset 0 0 0 var(--stroke) var(--ink); }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 17px; font-weight: 500; color: var(--ink); outline: none; -webkit-appearance: none; appearance: none; }
 .search input::placeholder { color: var(--ink-2); opacity: 1; }
 .search input::-webkit-search-cancel-button { display: none; }
@@ -441,12 +409,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 
 /* ---------- 對話：你說的是黑條，對方是白紙 ---------- */
 .bubble { max-width: 88%; padding: 11px 13px; font-size: var(--fs-body); line-height: 1.55; overflow-wrap: anywhere; }
-.bubble-me { align-self: flex-end; background: var(--btn); color: var(--btn-ink); font-weight: 700; }
-.bubble-bot { align-self: flex-start; background: var(--paper); color: var(--ink); box-shadow: var(--card-line); }
-.typing { display: inline-flex; align-items: center; gap: 4px; height: 20px; }
-.typing i { width: 8px; height: 8px; background: currentColor; animation: blink 1s steps(2, jump-none) infinite; }
-.typing i:nth-child(2) { animation-delay: .18s; }
-.typing i:nth-child(3) { animation-delay: .36s; }
 
 /* ---------- 可收合的說明（<details class="acc">） ---------- */
 .acc { border-bottom: 1px solid var(--hairline); }

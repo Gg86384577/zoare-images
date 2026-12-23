@@ -49,8 +49,8 @@
 .section.sb-none.is-in { padding-top: 34px; }
 .sb-none > .t-body { max-width: 16em; text-wrap: pretty; }
 .sb-none > .list { width: 100%; }
-.sb-none:only-child { min-height: calc(100% + var(--safe-b) + var(--s7)); margin-bottom: calc((var(--safe-b) + var(--s7)) * -1); }      /* 整個畫面只有這一頁：顏色鋪到底 */
-.sb-pile > .sb-none { min-height: 62vh; margin-bottom: 0; }
+.sb-none:only-child { min-height: calc(100% + var(--room)); }      /* 整個畫面只有這一頁：顏色鋪到底 */
+.sb-pile > .sb-none { min-height: 62vh; }
 .sb-none-0 { position: absolute; z-index: -1; right: -22px; top: 30px; font-size: 330px; line-height: .8; color: var(--paper); }
 
 /* ================================================================== 購物車 */

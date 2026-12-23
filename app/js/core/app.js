@@ -81,7 +81,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
     };
     scroll.addEventListener("scroll", sync, { passive: true });
   }
-  const foot = cta ? html`<footer class="cta-bar glass glass-strong">${cta}</footer>` : null;
+  const foot = cta ? html`<footer class="cta-bar vellum">${cta}</footer>` : null;
   const el = html`<section class="screen ${root ? "is-root" : ""} ${navbar ? "has-navbar" : "no-navbar"} ${big || mast === "own" ? "has-mast" : ""} ${desk ? `is-desk pg-${page}` : ""} ${cta ? "has-cta" : ""} ${className}">
     ${scroll}
     ${bar}
@@ -326,4 +326,3 @@ export async function openApp(id, { tab, params } = {}) {
   idle(() => { for (const load of Object.values(def.routes)) { try { load().catch(() => {}); } catch { /* 忽略 */ } } });
 }
 
-export const currentApp = () => active?.def || null;

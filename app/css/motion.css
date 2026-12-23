@@ -64,10 +64,7 @@
 .glint::after { content: ""; position: absolute; inset: 0; background: var(--ink); transform: translateX(-101%); pointer-events: none; }
 .glint.is-on::after { animation: wipe 620ms var(--turn); }
 @keyframes wipe { 45%, 55% { transform: none; } 100% { transform: translateX(101%); } }
-
 /* 打勾 */
-.check-mark path { stroke-dasharray: 24; stroke-dashoffset: 24; }
-.check-mark.is-on path { animation: check-draw var(--t-base) var(--ease-out) 80ms forwards; }
 
 /* 按下去的回饋 */
 .press { transition: transform var(--t-fast) var(--ease-out); }
@@ -110,5 +107,5 @@
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
-  .dot.is-live, .progress.is-live, .station-link.is-now, .skeleton, .typing i, .timeline > li::before { animation: none !important; }
+  .dot.is-live, .progress.is-live, .skeleton, .timeline > li::before { animation: none !important; }
 }

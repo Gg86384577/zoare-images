@@ -3,7 +3,7 @@
 // 示範版：任務不會真的去發文、叫貨，只是照時間一站一站往前走，讓你看得到流程。接上正式的機器人後換掉這個檔。
 
 import { createStore } from "../core/store.js";
-import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, recurJob, nextRun, matchModules, justPolite, taskState, treeOf, isJot, MIN, HOUR, DAY } from "./dispatch.js";
+import { MODULES, getModule, detectSkill, splitSay, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, sameRule, recurJob, nextRun, matchModules, justPolite, taskState, treeOf, isJot, MIN, HOUR, DAY } from "./dispatch.js";
 import { activeOf, beforeOf } from "./stages.js";
 
 const INITIAL = {
@@ -86,14 +86,12 @@ export function give(text) {
   if (taskText.length >= 3) {
     p = planTask(taskText, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window });
     task = { id: uid("t"), kind: p.kind, title: p.title, raw: taskText, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft",
-      applied: p.applied, why: p.why, recur: p.recur, startAt: p.startAt };
+      applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };
     s = { ...s, tasks: [task, ...s.tasks.filter((t) => t.state !== "draft")] };
   }
   commit(s);
   return { skills: saved, skill: saved[0] || null, task: task ? getTask(task.id) : null, plan: p };
 }
-
-const sameRule = (a, b) => !!a && !!b && a.kind === b.kind && a.at === b.at && (a.days || []).join() === (b.days || []).join() && (a.day || 0) === (b.day || 0);
 
 /** 草稿 → 開始做。固定排程的會放進「固定排程」，到時間自動開一件新的（同一條已經有了就不重複加，回傳的 again 是 true） */
 export function confirmPlan(taskId) {

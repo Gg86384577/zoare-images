@@ -6,7 +6,7 @@
 /* ================================================================ 共用小零件 */
 
 /* 商品名是標題，但不要「兩行平均分」（會把詞切在奇怪的地方），照一般的方式換行 */
-.sl .clamp-1, .sl .clamp-2, .sl .clamp-3 { text-wrap: wrap; }
+.sl .clamp-2, .sl .clamp-3 { text-wrap: wrap; }
 /* 小字說明：最後一行不要只剩一個字 */
 .sl .t-caption, .sl-guide li, .sl-lmeta > span, .sl-fchoice .col { text-wrap: balance; }
 /* 商品名盡量在空格換行，不要最後只剩一個字 */

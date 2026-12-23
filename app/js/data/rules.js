@@ -336,7 +336,6 @@ export function orderSteps(order = "jp") {
     { key: "已到貨", label: "到台灣", note: (o.groups || []).length === 1 ? "檢查後包裝" : "可以先寄，或等全部到齊一起寄" },
     sent];
 }
-export const ORDER_STEPS = orderSteps("jp");
 
 /** 訂單走到哪一步：done 做完了／now 現在這步／todo 還沒 */
 export function orderProgress(order) {

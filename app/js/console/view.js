@@ -36,13 +36,6 @@ export function LevelBadge(level) {
   return html`<span class="badge ${lv.badge}">${lv.label}</span>`;
 }
 
-/** 模組的圓形代號（一個字），顏色照模組固定 */
-export function ModuleMono(moduleId, cls = "", { deco = false } = {}) {
-  const m = getModule(moduleId);
-  // deco＝旁邊已經寫了模組名字，這個字只是裝飾，旁白不用再唸一次
-  return html`<span class="mono tone-${m?.tone || 1} ${cls}" title=${m?.name || ""} aria-hidden=${deco ? "true" : null}>${m?.mono || "?"}</span>`;
-}
-
 /** 示範時間的文字：「14:32」 */
 export const clockText = (now = clockNow()) => hm(now);
 /** 相對現在的說法（用調度台的示範時間算） */

@@ -115,12 +115,6 @@ export function statusView(o) {
 /** 狀態 → 那一頁的顏色：等你處理＝檸檬黃、進行中＝天空藍、做完或取消＝白紙 */
 export const pageOfOrder = (o) => { const v = statusView(o); return v.tone === "need" ? "lemon" : v.bucket === "done" || v.bucket === "off" ? "paper" : "sky"; };
 
-/** 狀態小標籤（有圖示也有字，不只靠顏色） */
-export function StatusChip(o) {
-  const v = statusView(o);
-  return html`<span class="badge badge-${v.tone}">${icon(v.icon)}${v.label}</span>`;
-}
-
 /** 站成一排的商品：去背照腳對齊站在同一條線上。items：[商品或訂單裡的一行 { id, img } 或 { plan: true }]；超過 max 個顯示「+N」；h＝最高幾 px，room＝最寬幾 px（放不下就整排一起縮） */
 export function PhotoStack(items, { max = 4, h = 60, room = Infinity } = {}) {
   const show = items.slice(0, max), more = items.length - show.length;

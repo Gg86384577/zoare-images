@@ -8,7 +8,7 @@ import { nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { Shot } from "../core/shot.js";
 import { Yen } from "../core/print.js";
-import { session, setLine, cartCount, liveTier, leftNow } from "../data/session.js";
+import { session, setLine, liveTier, leftNow } from "../data/session.js";
 import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
 import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView } from "../data/rules.js";
@@ -28,13 +28,6 @@ export const tierNow = () => liveTier();
 export const routeOf = (item) => (item.line === "daigou" ? "dproduct" : item.line === "women" ? "wproduct" : "product");
 /** 打開商品頁；傳被點的那張圖進來，圖會「長」成下一頁的大圖 */
 export const openItem = (item, imgEl) => nav.push(routeOf(item), { id: item.id }, { hero: imgEl });
-
-/** 縮圖的底色（1～5 輪流，同一個商品永遠同一色） */
-export function toneOf(item) {
-  let n = 0;
-  for (const ch of String(item?.id || "")) n = (n * 31 + ch.charCodeAt(0)) % 997;
-  return (n % 5) + 1;
-}
 
 /** 徽章：日本現貨／日本預購／韓國現貨／中國現貨／代購；跳樓大拍賣另外標 */
 export function Badge(item) {
@@ -90,7 +83,7 @@ export function PriceText(item, { tier = tierNow(), small = false, size = "card"
 }
 
 /** 一次要買幾個，或現在該注意的事：倒數、剩幾個、代購怎麼收費 */
-function lineTwo(item) {
+export function lineTwo(item) {
   if (item.deadline) return Countdown(item.deadline, { prefix: "結單 " });
   if (item.line === "daigou") return item.dg?.mode === "self" ? "代購費／個" : "含代買";
   const left = item.clr ? leftNow(item) : null;                    // 跳樓大拍賣：扣掉已經下單的，才是現在剩的
@@ -224,9 +217,6 @@ export function FoldCorner(item) {
   paint(isFav(item.id));
   return el;
 }
-
-/** 更新分頁列上購物車的數字 */
-export const syncCartBadge = () => nav.badge("cart", cartCount());
 
 /** 品名「系列 A · B · C」：大標只放 A；系列、款式、顏色都放到下一行小字，不重複寫 */
 export function titleParts(item) {

@@ -22,7 +22,7 @@ const open = [];
 export function openSheet({ title, body, foot, onClose, dismissible = true, className = "" } = {}) {
   const h = host("sheet-host");
   const scrim = html`<div class="sheet-scrim"></div>`;
-  const el = html`<section class="sheet glass glass-strong ${className}" role="dialog" aria-modal="true" aria-label=${title || "面板"} tabindex="-1">
+  const el = html`<section class="sheet vellum ${className}" role="dialog" aria-modal="true" aria-label=${title || "面板"} tabindex="-1">
     <div class="sheet-grab"></div>
     ${title ? html`<header class="sheet-head"><h2 class="t-title clamp-1">${title}</h2><button class="icon-btn is-plain" type="button" aria-label="關閉" data-close>${icon("x")}</button></header>` : null}
     <div class="sheet-body">${body}</div>
@@ -96,7 +96,7 @@ export function confirmSheet({ title, text, yes = "確定", no = "取消" } = {}
 export function toast(text, { icon: ic = "check", action, onAction, ms = action ? 6000 : 2200 } = {}) {
   const h = host("toast-host");
   const out = () => { el.classList.add("is-out"); setTimeout(() => el.remove(), 280); };
-  const el = html`<div class="toast glass glass-strong ${action ? "has-act" : ""}" role="status">${ic ? icon(ic) : null}<span>${text}</span>${action
+  const el = html`<div class="toast vellum ${action ? "has-act" : ""}" role="status">${ic ? icon(ic) : null}<span>${text}</span>${action
     ? html`<button class="toast-act" type="button" @click=${() => { out(); onAction?.(); }}>${action}</button>` : null}</div>`;
   h.append(el);
   while (h.children.length > 2) h.firstElementChild.remove();

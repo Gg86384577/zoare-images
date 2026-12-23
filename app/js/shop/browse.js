@@ -10,11 +10,11 @@ import { reduced, bump } from "../core/motion.js";
 import { openSheet } from "../core/sheet.js";
 import { Shot, Pic, hasCut, pageOf } from "../core/shot.js";
 import { No } from "../core/print.js";
-import { session, setLine, leftNow } from "../data/session.js";
+import { session, setLine } from "../data/session.js";
 import { listItems, catsOf, seriesOf, catalogReady } from "../data/catalog.js";
 import { ORIGIN, TIERS, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
-import { LINES, lineOf, tierNow, TierTag, Badge, Countdown, PriceText, ProductCard, LineSwitch, openItem, titleParts } from "./parts.js";
-import { EmptyCatalog, unitShort } from "./home.js";
+import { LINES, lineOf, lineTwo, tierNow, TierTag, Badge, PriceText, ProductCard, LineSwitch, openItem, titleParts } from "./parts.js";
+import { EmptyCatalog } from "./home.js";
 
 const SORTS = [
   { id: "hot", name: "熱賣", note: "大家最近買最多的排前面" },
@@ -68,14 +68,7 @@ function colorOf(items, i, prev) {
 const cutter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("zh-Hant", { granularity: "word" }) : null;
 const Words = (text) => (cutter ? [...cutter.segment(text)].map((x, i) => [i ? html`<wbr>` : null, x.segment]) : text);
 
-/** 一行小字：徽章＋一次買幾個（快結單的放倒數、限量的放還剩幾個），跟商品卡寫的一樣 */
-function lineTwo(it) {
-  if (it.deadline) return Countdown(it.deadline, { prefix: "結單 " });
-  if (it.line === "daigou") return it.dg?.mode === "self" ? "代購費／個" : "含代買";
-  const left = it.clr ? leftNow(it) : null;
-  if (left != null) return left > 0 ? `剩 ${left} 個` : "賣完了";
-  return it.line === "women" ? `每款 ${it.min || WOMEN_MIN} 件起` : unitShort(it);
-}
+/** 徽章＋一次買幾個（跟商品卡寫的一樣） */
 const Meta = (it) => html`<span class="pcard-meta">${Badge(it)}<span class="clamp-1">${lineTwo(it)}</span></span>`;
 
 /** 滿版的一個：商品佔一邊，另一邊是品名，下面是最大的價格。wide＝這一頁最後單獨剩下的那個，矮一點 */

@@ -8,7 +8,7 @@
 // app 是一本型錄，有五頁顏色：封面（自己選的）＋四頁固定的（檸檬黃、天空藍、粉紅、第五頁）。
 // 選的封面色跟其中一頁太像，那一頁就換成沒用到的那個顏色，五頁永遠分得出來（bookOf）。
 // 調度台的顏色還帶意思：天空藍＝正在做、檸檬黃＝等你、第五頁＝卡住；旁邊一定有字，不會只靠顏色。
-// 只算資料，不碰畫面（applyVars、applyBook 除外），所以可以直接測。
+// 只算資料，不碰畫面（applyBook、applyInks 除外），所以可以直接測。
 //
 // 顏色用一個字串記：內建的寫代號（"jade"），自己調的寫 "c:色相:感覺"（"c:210:vivid"）。
 
@@ -201,6 +201,8 @@ export function apart(a, b) {
 export const CLASH = 0.13;
 
 const books = new Map();
+/** 細線和淡底：黑字的頁用黑線、半透明的白；白字的頁反過來，淡底要很淡，白字才看得清楚 */
+const thin = (role, ink) => ({ [`--${role}-line`]: ink === INK ? "rgba(20, 17, 15, .5)" : "rgba(255, 255, 255, .5)", [`--${role}-soft`]: ink === INK ? "rgba(255, 255, 255, .5)" : "rgba(255, 255, 255, .14)" });
 /** 選了這個封面色之後，整本的五頁：{ "--cover": …, "--cover-ink": …, "--lemon": …, … } */
 export function bookOf(id, place = "shop") {
   const color = isColor(id) ? id : DEFAULT_COLOR, key = `${place}/${color}`;
@@ -209,7 +211,7 @@ export function bookOf(id, place = "shop") {
     "--cover": cover.hex,
     "--cover-ink": cover.ink,
     "--cover-btn-ink": cover.ink === INK ? WHITE : INK,
-    "--cover-line": cover.ink === INK ? "rgba(20, 17, 15, .5)" : "rgba(255, 255, 255, .5)",
+    ...thin("cover", cover.ink),
   };
   const plan = BOOKS[place] || BOOKS.shop;
   const hexOfPage = (n) => (n === "ink" ? INK : PRESS[n]);
@@ -223,6 +225,7 @@ export function bookOf(id, place = "shop") {
     out[`--${role}-ink`] = ink;
     out[`--${role}-ink2`] = ink === WHITE ? WHITE : contrast(hex, INK2) >= 4.6 ? INK2 : INK;
     out[`--${role}-btn-ink`] = ink === INK ? WHITE : INK;
+    Object.assign(out, thin(role, ink));
   }
   books.set(key, out);
   return out;
@@ -298,16 +301,6 @@ export function hueTrack(feel = "vivid") {
   const n = 24, part = (i) => `${((i / n) * 100).toFixed(2)}%`;                // 一格一格的色條，不是漸層
   return `linear-gradient(90deg, ${Array.from({ length: n }, (_, i) => `${hexFrom({ l: f.l, c: f.c, h: ((i + 0.5) * 360) / n })} ${part(i)} ${part(i + 1)}`).join(", ")})`;
 }
-/** 整套變數寫成 style 屬性用的字（預覽別人的商城、卡片上的小樣子用） */
-export const styleOf = (id, mode = "light") => Object.entries(paletteOf(id, mode)).map(([n, v]) => `${n}:${v}`).join(";");
-
-/** 把變數套到一個元素上（賣家的商城用）；id 給空的就拿掉，回到 css 裡的預設 */
-export function applyVars(el, id, mode = "light", names = VAR_NAMES) {
-  if (!el) return;
-  const v = id ? paletteOf(id, mode) : null;
-  for (const n of names) { if (v) el.style.setProperty(n, v[n]); else el.style.removeProperty(n); }
-}
-
 /* ------------------------------------------------------------------ bot 的顏色 */
 
 /**

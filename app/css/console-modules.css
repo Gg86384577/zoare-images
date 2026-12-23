@@ -118,10 +118,7 @@
 .mo-switch .t-caption { text-wrap: pretty; }
 .mo-label { font-size: var(--fs-micro); font-weight: 700; line-height: 1.4; }
 
-/* 最後一頁的顏色一路印到底 */
-.mo .screen-scroll, .cs .screen-scroll { padding-bottom: 0; }
 .mo .section[class*="pg-"] { padding-top: 22px; padding-bottom: 26px; }
-.screen.mo .section:last-child { padding-bottom: calc(var(--safe-b) + 40px); }
 /* 正在做的那一站：幾點好是最大的字 */
 button.mo-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 14px; width: 100%; text-align: left; }
 .mo-now:active { opacity: .7; }

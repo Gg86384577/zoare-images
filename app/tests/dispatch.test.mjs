@@ -123,6 +123,37 @@ test("指定時間、固定排程", () => {
   assert.equal(D.parseRecur("明天早上九點發文"), null);
 });
 
+test("固定的時間：每月幾號、好幾個日子、月底、隔週，中間有空格或寫國字都一樣", () => {
+  const now = new Date("2026-12-23T06:00:00").getTime(), day = (r, t = now) => { const d = new Date(D.nextRun(r, t)); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}`; };
+  for (const [say, text, next] of [
+    ["每月 5 號早上 10 點給我上個月的報表", "每月 5 號 10:00", "1/5 10"], ["每月5號早上10點給我報表", "每月 5 號 10:00", "1/5 10"], ["每月五號早上十點給我報表", "每月 5 號 10:00", "1/5 10"],
+    ["每個月的 5 號給我報表", "每月 5 號 09:00", "1/5 9"], ["每一個月 15 日對帳", "每月 15 號 09:00", "1/15 9"], ["每月二十號對帳", "每月 20 號 09:00", "1/20 9"],
+    ["每個月1號和15號給我報表", "每月 1 號、15 號 09:00", "1/1 9"], ["每月 5、20 號早上 10 點對帳", "每月 5 號、20 號 10:00", "1/5 10"], ["每月 5 號和月底對帳", "每月 5 號、最後一天 09:00", "12/31 9"],
+    ["每月底給我報表", "每月最後一天 09:00", "12/31 9"], ["每個月最後一天下午 3 點對帳", "每月最後一天 15:00", "12/31 15"], ["每月初給我報表", "每月 1 號 09:00", "1/1 9"], ["每個月給我報表", "每月 1 號 09:00", "1/1 9"],
+    ["每一天早上九點海巡", "每天 09:00", "12/23 9"], ["隔週五下午兩點對帳", "隔週五 14:00", "12/25 14"], ["每兩週的週三早上十點對帳", "隔週三 10:00", "12/23 10"],
+  ]) { const r = D.parseRecur(say, now); assert.deepEqual([r?.text, r && day(r)], [text, next], say); }
+  // 沒有 31 號的月份，算最後一天；隔週真的是兩週一次
+  const seq = (r, n = 4) => { let t = now; return Array.from({ length: n }, () => { t = D.nextRun(r, t); const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; }); };
+  assert.deepEqual(seq(D.parseRecur("每月底對帳", now)), ["12/31", "1/31", "2/28", "3/31"]);
+  assert.deepEqual(seq(D.parseRecur("每月 31 號對帳", now)), ["12/31", "1/31", "2/28", "3/31"]);
+  assert.deepEqual(seq(D.parseRecur("隔週五對帳", now)), ["12/25", "1/8", "1/22", "2/5"]);
+  // 同一件事換一種說法，還是同一條
+  assert.equal(D.recurJob("每月 5 號早上 10 點對帳"), D.recurJob("每個月的五號早上十點對帳"));
+  assert.ok(D.sameRule(D.parseRecur("每月5號對帳"), D.parseRecur("每個月的 5 號對帳")));
+  assert.ok(!D.sameRule(D.parseRecur("每週五對帳", now), D.parseRecur("隔週五對帳", now)));
+});
+
+test("還不會自動重複的（每 3 天、每小時、每季）：老實說只先做一次", () => {
+  for (const [say, w] of [["每 3 天海巡一次", "每 3 天"], ["每小時看一次訂單", "每小時"], ["每季給我報表", "每季"], ["每三個月整理一次檔案", "每三個月"]]) {
+    assert.equal(D.oddCycle(say), w, say);
+    const p = D.planTask(say, { now: NOW });
+    assert.equal(p.recur, undefined, say); assert.equal(p.once, w, say);
+    assert.ok(p.why.some((x) => x.includes(`「${w}」`) && x.includes("先做一次")), say);
+  }
+  for (const say of ["每天早上九點對帳", "每週五對帳", "每月 5 號對帳", "隔週一對帳", "每個客人都要回", "每件商品都寫出貨國"]) assert.equal(D.oddCycle(say), "", say);
+});
+
+
 test("自動排程：急的先做、同一個模組一次只做一件、對外發送只排在白天", () => {
   const mk = (id, text, extra = {}) => { const p = plan(text); return { id, title: p.title, at: NOW, due: p.due, priority: p.priority, steps: p.steps, state: "queued", ...extra }; };
   const slow = mk("a", "有空整理一下舊的宣傳圖文案");

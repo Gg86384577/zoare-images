@@ -7,7 +7,7 @@
 //   readBack              把看懂的事說回來：大字一句、幾個重點、唸出來的整段
 //   sayAddress            iPhone 捷徑要貼的網址
 
-import { getModule, matchModules, detectSkill, splitSay, justPolite, planTask, stepsFor, applySkills, parseRecur, recurJob, nextRun, schedule, treeOf, effectHint, MIN, DAY } from "./dispatch.js";
+import { getModule, matchModules, detectSkill, splitSay, justPolite, planTask, stepsFor, applySkills, parseRecur, sameRule, monthText, recurJob, nextRun, schedule, treeOf, effectHint, MIN, DAY } from "./dispatch.js";
 import { stagesOf } from "./stages.js";
 import { chiefName, teamOf, teamCount } from "./crew.js";
 import { dur } from "../core/format.js";
@@ -96,7 +96,6 @@ function asksChief(text) {
 /* ------------------------------------------------------------------ 看懂，但先不動手 */
 
 const sameSkill = (a, b) => (a.when || "每次") === (b.when || "每次") && a.then === b.then && (a.scope || []).join() === (b.scope || []).join();
-const sameRule = (a, b) => !!a && !!b && a.kind === b.kind && a.at === b.at && (a.days || []).join() === (b.days || []).join() && (a.day || 0) === (b.day || 0);
 
 /** 聽不出要交給誰、他自己指定了：換成那個功能，再套一次規則（跟 console.js 的 reassign 一樣） */
 function handTo(task, moduleId, skills, now) {
@@ -132,7 +131,7 @@ export function understand(text, state, now, { asJob = false, pick = "" } = {}) 
   const job = todo.join("，") || recurText || "";
   if (job.length >= 3) {
     const p = planTask(job, { skills, modulesOn: state.modulesOn, now, window: state.settings.window });
-    out.task = { id: "say", kind: p.kind, title: p.title, raw: job, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", applied: p.applied, why: p.why, recur: p.recur, startAt: p.startAt };
+    out.task = { id: "say", kind: p.kind, title: p.title, raw: job, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };
     const old = p.recur && (state.recurring || []).find((x) => sameRule(x.rule, p.recur) && recurJob(x.text) === recurJob(job));
     if (old) out.task.already = old.on === false ? "off" : "on";
   }
@@ -158,7 +157,8 @@ export function sayTime(t, now) {
 /** 用說的固定時間：「每天早上 9 點」「每週二、五中午 12 點」 */
 function sayRule(rule) {
   const [h, m] = rule.at.split(":").map(Number);
-  const every = rule.kind === "weekly" ? `每週${(rule.days || [1]).map((d) => "日一二三四五六"[d]).join("、")}` : rule.kind === "monthly" ? `每月 ${rule.day || 1} 號` : "每天";
+  const every = rule.kind === "weekly" ? `${rule.every === 2 ? "隔週" : "每週"}${(rule.days || [1]).map((d) => "日一二三四五六"[d]).join("、")}`
+    : rule.kind === "monthly" ? monthText(rule) : "每天";
   return `${every}${oclock(h, m)}`;
 }
 

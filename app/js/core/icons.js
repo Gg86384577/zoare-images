@@ -25,7 +25,6 @@ const P = {
   truck: '<path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3.5V16h-7"/><path d="M7 19.3a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM17 19.3a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/>',
   box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5"/><path d="M12 12v9"/>',
   tag: '<path d="M3 12V4h8l9.5 9.5-8 8L3 12z"/><path d="M7.5 7.5h.01"/>',
-  sparkle: '<path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8L11 3z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7L19 15z"/>',
   send: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
   plane: '<path d="M4 12 20 4l-5 16-3.5-6.5L4 12z"/><path d="M11.5 13.5 20 4"/>',
   tree: '<path d="M9.5 3h5v4h-5z"/><path d="M12 7v4"/><path d="M5 14v-3h14v3"/><path d="M12 11v3"/><path d="M3 14h4v4H3zM10 14h4v4h-4zM17 14h4v4h-4z"/>',
@@ -79,7 +78,6 @@ const P = {
   bot: '<path d="M12 6.5V4"/><path d="M12 3.2h.01"/><path d="M7.5 6.5h9A2.5 2.5 0 0 1 19 9v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5V9a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M9.3 11.5v1.6M14.7 11.5v1.6"/><path d="M9.5 15.8h5"/><path d="M2.5 11.5v3.5M21.5 11.5v3.5"/>',
   cpu: '<path d="M7 7h10v10H7z"/><path d="M10 10h4v4h-4z"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   lock: '<path d="M6 11h12v9H6z"/><path d="M8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>',
-  wand: '<path d="M5 19 16 8"/><path d="M18 3v3M16.500 4.500h3M20 10v2M19 11h2M9 3v2M8 4h2"/>',
   megaphone: '<path d="M4 10v4h3l7 4V6l-7 4H4z"/><path d="M17.500 9a4 4 0 0 1 0 6"/>',
   radar: '<path d="M12 12l6-6"/><path d="M12 21a9 9 0 1 1 6.400-2.600"/><path d="M12 16a4 4 0 1 1 2.800-1.200"/>',
   chart: '<path d="M4 19h16"/><path d="M6 15l4-5 3 3 5-7"/>',
@@ -101,5 +99,3 @@ export function icon(name, extra = "") {
   el.innerHTML = P[name] || P.info;
   return el;
 }
-
-export const iconNames = Object.keys(P);

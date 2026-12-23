@@ -289,7 +289,7 @@ function syncSkills(host) {
 /** 分段切換：Seg(["功能", "技能"], 0, (i) => …)。左右方向鍵也能換 */
 export function Seg(labels, index, onChange, label = "切換") {
   const n = labels.length;
-  const el = html`<div class="seg glass" role="tablist" aria-label=${label} style=${`--n:${n}`}>
+  const el = html`<div class="seg" role="tablist" aria-label=${label} style=${`--n:${n}`}>
     <i class="seg-thumb" style=${`--n:${n};--i:${index}`}></i>
     ${labels.map((t, i) => html`<button type="button" role="tab" class=${i === index ? "is-on" : ""} aria-selected=${String(i === index)} tabindex=${i === index ? "0" : "-1"} @click=${() => pick(i)}>${t}</button>`)}
   </div>`;
@@ -309,8 +309,6 @@ export function Seg(labels, index, onChange, label = "切換") {
   return el;
 }
 
-/** 吸頂列的描圖紙現在由 Screen() 自己加，這個留給還沒改完的畫面（什麼都不做） */
-export const stickyShade = () => {};
 
 /** 畫面放上去之後：重要的數字跳一下、進度條從 0 長出來 */
 export function kick(root) {

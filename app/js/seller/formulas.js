@@ -92,10 +92,11 @@ export default function Formulas() {
     if (!ps.length) {
       mount(tableHost, html`<div class="notice notice-need">${icon("alert")}<span>你還沒打開任何平台。點下面的平台把它打開，就會出現對照表。</span></div>`);
     } else {
-      mount(tableHost, html`<div class="sl-matrix">
-        <div class="sl-xscroll" tabindex="0" role="group" aria-label="貨源 × 平台 對照表，可以左右捲">
+      const wide = ps.length > 4;                         // 四個平台以內，一個畫面就放得下；再多才左右捲
+      mount(tableHost, html`<div class=${`sl-matrix ${wide ? "is-wide" : ""}`}>
+        <div class="sl-xscroll" tabindex=${wide ? "0" : null} role="group" aria-label=${`貨源 × 平台 對照表${wide ? "，可以左右捲" : ""}`}>
           <div class="sl-mgrid" style=${`--cols:${ps.length}`}>
-            <span class="sl-mcorner">貨源<br>用的公式</span>
+            <span class="sl-mcorner">貨源<br>售價 NT$</span>
             ${ps.map((p) => html`<button class="sl-mhead" type="button" aria-label=${`${p.name}，${feeText(p)}，點了改手續費`} @click=${() => editPlatform(p.id, repaint)}>
               ${PlatDot(p)}<b class="clamp-1">${p.name}</b><span class="num ${p.feePct || p.feeFix ? "sf-fee" : ""}">${feeText(p)}</span>
             </button>`)}
@@ -107,7 +108,7 @@ export default function Formulas() {
                 </button>`,
                 ...ps.map((p) => {
                   const r = applyFormula(f, { cost: sample, platform: p });
-                  return html`<span class="sl-mcell">${jump(`${src.id}|${p.id}`, r.price, r.price > 999 ? 22 : 26)}<span class="num ${r.profit <= 0 ? "t-warn" : ""}">${r.warn ? icon("alert", "ic-xs") : null}${r.profit < 0 ? `賠 ${nt(-r.profit)}` : `賺 ${nt(r.profit)}`}</span></span>`;
+                  return html`<span class="sl-mcell">${jump(`${src.id}|${p.id}`, r.price, r.price > 999 ? 23 : 29)}<span class="num ${r.profit <= 0 ? "t-warn" : ""}">${r.warn ? icon("alert", "ic-xs") : null}${r.profit < 0 ? `賠 ${nt(-r.profit)}` : `賺 ${nt(r.profit)}`}</span></span>`;
                 }),
               ];
             })}

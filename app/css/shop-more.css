@@ -50,14 +50,15 @@ button.bw-note:active { background: var(--surface-2); }
 .bw-page .hm-folio .fat { margin-left: 3px; font-size: 22px; }
 .bw-page .hm-pair { height: var(--pair); }
 .bw-page .hm-pair .pcard-body { min-height: 118px; }
-.pcard.bw-hero { display: block; height: var(--hero); }
+.bw-page .hm-pair .pcard-name { min-height: 0; }
+.pcard.bw-hero { --fs-micro: 13px; --fs-caption: 13px; --fs-name: 13px; --fs-badge: 13px; display: block; height: var(--hero); }
 .bw-hero-shot { position: absolute; left: -18px; top: -6px; width: 62%; height: 284px; }
 .bw-hero-t { position: absolute; z-index: 1; left: 61%; right: 0; top: 6px; display: flex; flex-direction: column; gap: 7px; }
 .bw-hero-n { font-family: var(--ming); font-size: 25px; font-weight: 900; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .bw-hero-n.is-cut { word-break: keep-all; }
 .bw-hero-n.is-short { font-size: 30px; line-height: 1.16; }
 .bw-hero-p { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px; }
-.bw-hero-p .pr { --pr-nt: 17px; }
+.bw-hero-p .pr { --pr-nt: 13px; }
 .bw-hero-p .pr > small { -webkit-text-stroke: 4px var(--page); paint-order: stroke fill; }
 .bw-hero-p .pr > b { -webkit-text-stroke: 8px var(--page); paint-order: stroke fill; }
 .bw-hero-p .vip { font-size: var(--fs-caption); }
@@ -77,8 +78,8 @@ button.bw-note:active { background: var(--surface-2); }
 
 /* 女裝：直的大照片貼到紙邊 */
 .section.bw-page.is-women { --hero: 440px; --pair: 372px; --wide: 220px; }
-.is-women .hm-pair .pcard { --fs-price: 38px; --pr-nt: 12px; }
-.is-women .hm-pair .pcard.is-big { --fs-price: 47px; }
+.is-women .hm-pair .pcard { --fs-price: 34px; --pr-nt: 12px; }
+.is-women .hm-pair .pcard.is-big { --fs-price: 46px; }
 .is-women .hm-pair .pcard-img { height: 222px; }
 .is-women .hm-pair .is-big .pcard-img { height: 252px; }
 .is-women .bw-hero-shot { left: calc(var(--s6) * -1); top: -20px; width: 63%; height: 396px; }
@@ -94,8 +95,8 @@ button.bw-note:active { background: var(--surface-2); }
   .section.bw-page.is-women { --pair: 396px; }
   .bw-page .hm-pair .pcard { --fs-price: 40px; }
   .bw-page .hm-pair .pcard.is-big { --fs-price: 50px; }
-  .bw-page.is-women .hm-pair .pcard { --fs-price: 34px; }
-  .bw-page.is-women .hm-pair .pcard.is-big { --fs-price: 42px; }
+  .bw-page.is-women .hm-pair .pcard { --fs-price: 30px; }
+  .bw-page.is-women .hm-pair .pcard.is-big { --fs-price: 40px; }
 }
 
 .bw-page.is-new .bw-hero-shot { animation: fx-place 460ms var(--ease-out) backwards; }
@@ -103,8 +104,7 @@ button.bw-note:active { background: var(--surface-2); }
 .no-fx .bw-page.is-new * { animation: none; }
 
 /* 最後一頁的顏色一直鋪到分頁列後面 */
-.has-tabbar .screen.is-root.sb-browse .screen-scroll { padding-bottom: 0; }
-.sb-browse { --under: calc(var(--tabbar-h) + var(--safe-b) + 25px); }
+.has-tabbar .screen.is-root.sb-browse { --room: 0px; --under: calc(var(--tabbar-h) + var(--safe-b) + 25px); }      /* 一頁一頁長出來的，自己留 */
 .section.bw-page:last-child { padding-bottom: calc(46px + var(--under)); }
 .bw-page:last-child .hm-folio { bottom: calc(9px + var(--under)); }
 
@@ -377,5 +377,3 @@ button.bw-note:active { background: var(--surface-2); }
 .hp-rule3 > span, .hp-film { display: flex; flex-direction: column; gap: 4px; }
 
 .hp-line { font-size: 48px; font-weight: 900; line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.sb-help .screen-scroll { padding-bottom: 0; }
-.hp-ch:last-child { padding-bottom: calc(44px + var(--safe-b)); }

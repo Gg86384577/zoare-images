@@ -147,8 +147,6 @@ export function patchLive(root, now = clockNow()) {
   each("afterwhy", (n, v) => { const a = after(v); if (a) { setText(n, a.why); n.hidden = !a.why; } });
 }
 
-/** 大標題現在由 Screen() 自己做，這個留給還沒改完的畫面（什麼都不做） */
-export const largeTitle = (el) => el;
 
 /* ================================================================== 同意之後會怎樣 */
 

@@ -121,6 +121,7 @@
 .hm-top-b { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px; }
 .hm-top-b .pr > b { -webkit-text-stroke: 7px var(--page); paint-order: stroke fill; }
 .hm-ranks { padding-top: 14px; border-top: var(--rule) solid var(--text-1); }
+.hm-ranks .pcard { --fs-micro: 13px; --fs-name: 13px; --fs-badge: 13px; --pr-nt: 13px; }        /* 名次、價格之外，小字都一樣大 */
 
 /* 怎麼買 */
 .hm-how { border-top: var(--rule) solid var(--text-1); }
@@ -219,7 +220,7 @@
 .pd-first.is-tall .pd-head { padding-top: 16px; }
 .pd-t { font-family: var(--ming); font-size: var(--t, 38px); font-weight: 900; line-height: 1.1; letter-spacing: -.045em; word-break: keep-all; overflow-wrap: anywhere; }
 .pd-by { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin: 2px 0 6px; font-size: var(--fs-name); font-weight: 700; }
-.pd-by button { min-height: var(--tap); margin: -8px 0; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.pd-by button { min-width: var(--tap); min-height: var(--tap); margin: -8px 0; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .pd-clock { display: flex; align-items: flex-end; gap: 6px; margin-bottom: 9px; font-size: var(--fs-caption); }
 .flips:not(.is-col) { display: inline-flex; gap: 3px; }
 .pd-pricebox { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; min-height: 110px; padding-top: 6px; }
@@ -273,7 +274,7 @@
 .pd-act { display: flex; gap: 10px; }
 .pd-act .stepper { height: 54px; }
 .pd-act .stepper button { width: 47px; height: 54px; }
-.pd-act .stepper output { min-width: 42px; font-size: 31px; }
+.pd-act .stepper output { min-width: 42px; font-size: 28px; }
 .pd-act > span:empty { display: none; }
 
 /* ================================================================== 代購商品頁 */

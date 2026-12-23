@@ -4,7 +4,7 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { botOf, getAi, teamCount, teamText } from "../data/crew.js";
+import { botOf, teamCount, teamText } from "../data/crew.js";
 import { getModule } from "../data/dispatch.js";
 import { BotFace, AiMark } from "./botface.js";
 
@@ -77,5 +77,3 @@ export function TeamLine(task, { ai = true, cls = "" } = {}) {
 
 /** AI 的名牌：頭形＋名字 */
 export const AiTag = (ai) => (ai ? html`<span class="ai-tag">${AiMark(ai)}${ai.name}</span>` : null);
-/** 這個功能的 bot 是哪一家 AI 的 */
-export const AiOf = (moduleId) => AiTag(getAi(botOf(moduleId)?.ai));

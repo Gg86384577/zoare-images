@@ -93,16 +93,6 @@ function withTime(base, time) {
 const sameTime = (a, b) => (!a && !b) || (!!a && !!b && a.day === b.day && a.at === b.at);
 const sameWhen = (a, b) => sameTime(a, b) && (a?.mode || "start") === (b?.mode || "start");
 
-/** 讓一張臉飛到分頁去。臉是畫在 canvas 上的，複製出來的分身是空的：把圖補上去，大小也照原本的 */
-function flyFace(face, to) {
-  const dev = document.getElementById("device"), n = dev.children.length;
-  const going = flyTo(face, to), ghost = dev.children.length > n ? dev.lastElementChild : null;
-  if (!ghost) return going;
-  ghost.style.setProperty("--d", `${face.offsetWidth}px`);
-  const from = face.querySelectorAll("canvas");
-  ghost.querySelectorAll("canvas").forEach((c, i) => { if (from[i]?.width) c.getContext("2d").drawImage(from[i], 0, 0); });
-  return going;
-}
 /** 紅色的章蓋在便條上看不看得清楚：換了封面色，便條可能變成粉紅的，那就改用黑的 */
 const redShows = () => { const c = getComputedStyle(document.getElementById("device")).getPropertyValue("--lemon").trim(); return !/^#[0-9a-f]{6}$/i.test(c) || contrast(c, "#d4220e") >= 3; };
 /** 方案剛出來：每個 bot 從調度員那裡走到自己的位子坐好 */
@@ -328,7 +318,7 @@ export default function GiveScreen({ params }) {
     const on = desk.get().modulesOn;
     const applied = (t.applied || []).map(getSkill).filter(Boolean);
     const gates = t.steps.filter((s) => s.gate).length;
-    const tips = [stagesOf(t.steps).some((x) => x.length > 1) && "並排的可以同時做", gates && `有 ${gates} 站要你同意`].filter(Boolean);
+    const tips = [t.once && `「${t.once}」還不會自動重複，這次先做一次`, stagesOf(t.steps).some((x) => x.length > 1) && "並排的可以同時做", gates && `有 ${gates} 站要你同意`].filter(Boolean);
     // 你那句話就在上面：標題跟它一樣的話不用再寫一次
     const all = msgs(), said = all.slice(0, all.findIndex((x) => x.id === m.id)).reverse().find((x) => x.kind === "me")?.text || "";
     const same = said.startsWith(t.title.replace(/…$/, "")), why = t.recur ? "固定會做的事：你點頭後放進排程，時間到自動做。" : t.priority?.reason || LEVEL[v.level].hint;
@@ -420,7 +410,7 @@ export default function GiveScreen({ params }) {
     patchMsg(m.id, r.recurring ? { status: "recurring", cron: r.recurring.cron, title: r.recurring.title } : { status: "sent" });
     for (const b of card.querySelectorAll("button")) b.disabled = true;
     const tabEl = nav.tabEl(r.recurring ? "schedule" : "bots");
-    dots.forEach((d, i) => later(() => { if (d.isConnected) flyFace(d, tabEl); }, i * 90));
+    dots.forEach((d, i) => later(() => { if (d.isConnected) flyTo(d, tabEl); }, i * 90));
     later(() => bump(tabEl), dots.length * 90 + 520);
     later(() => {
       hold.delete(m.id);
