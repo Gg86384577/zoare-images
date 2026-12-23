@@ -1111,3 +1111,18 @@ test("「點一點」是點貨不是一點鐘；做成圖、對一對聽得懂�
   assert.equal(done("退款給小安"), "退款單準備好了");
   assert.equal(done("整理上個月的營收報表"), "報表整理好了", "其他的照舊");
 });
+
+test("尺寸規格：補尺寸、整理規格交給型錄；問廠商、回客人的還是各做各的；「以後都要寫尺寸」記成做法", () => {
+  const mods = (t, skills = []) => plan(t, skills).steps.map((s) => s.module);
+  for (const t of ["把新品的尺寸規格補齊", "幫我把沒有尺寸的商品補上尺寸", "把這批新品的尺寸量一量填上去", "查一下哪些商品還沒有尺寸", "把女裝的尺寸表補齊", "幫我整理這批商品的規格"]) assert.deepEqual(mods(t), ["catalog"], t);
+  assert.deepEqual(mods("問廠商這款的尺寸"), ["vendor"]);
+  assert.deepEqual(mods("客人問這款多大，幫我回"), ["cs"]);
+  assert.deepEqual(mods("幫這週新品寫文案"), ["copy"], "只是提到新品，不會多派一站");
+  // 以後都…：存成做法，之後整理新品時會帶著
+  const rule = skill("以後新品上架都要有尺寸規格");
+  assert.equal(rule.effect, "note");
+  assert.deepEqual(rule.scope, ["catalog"]);
+  const p = plan("把這週新品上架", [rule]);
+  assert.deepEqual(p.steps.map((s) => [s.module, s.note]), [["catalog", "有尺寸規格"]]);
+  assert.deepEqual(p.applied, [rule.id]);
+});

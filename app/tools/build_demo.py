@@ -382,7 +382,7 @@ D_PICKS = [
     {"src": "CKMK01", "name": "吉伊卡哇 立體絨毛鑰匙圈", "series": "吉伊卡哇", "imgs": ["dg_ckmk01_1.jpg"], "price": 4500, "cur": "JPY", "mode": "buy",
      "variants": ["吉伊", "小八", "兔兔"], "openIn": 20, "closeIn": 20 + 72, "totalLimit": 30, "note": "開放下單後我們代為搶購，沒買到全額退款。"},
     {"src": "MCLV01", "name": "韓國 Maison Clover 淡香精 50ml", "series": "韓國香氛", "imgs": ["dg_mclv01_1.jpg"], "photo": True, "price": 68400, "cur": "KRW", "mode": "buy",
-     "variants": ["Keep Me Close 50ml"], "note": "下單前會先幫你確認有沒有貨；確認沒貨就全額退款。"},
+     "variants": ["Keep Me Close 50ml"], "spec": "容量 50ml", "note": "下單前會先幫你確認有沒有貨；確認沒貨就全額退款。"},
 ]
 
 
@@ -422,6 +422,8 @@ def build_daigou():
                       "addedAgo": 1 + i * 2, "hot": i + 1, "dg": dg})
         if photo or d.get("photo"):
             items[-1]["photo"] = True
+        if d.get("spec"):
+            items[-1]["spec"] = d["spec"]
     return items
 
 

@@ -14,7 +14,10 @@ import { getPlan } from "../data/rules.js";
 import { hasPack } from "../data/session.js";
 import { formulaText } from "../data/formula.js";
 import { postCopy, copyIsClean } from "../data/copy.js";
-import { LIMIT, seller, costOf, getFormula, getPlatform, platformsOf, getListing, itemOf, choicesOf, stockOf, pausedOf, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline } from "../data/seller.js";
+import { LIMIT, seller, costOf, getFormula, getPlatform, platformsOf, getListing, itemOf, choicesOf, stockOf, pausedOf, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline, sized } from "../data/seller.js";
+import { sizeOf, chartOf } from "../data/size.js";
+import { SizeBlock, SizeChart } from "../core/sizes.js";
+import { openMeasure } from "./sizeform.js";
 import { Tally, Yen } from "../core/print.js";
 import { Shot, pageOf } from "../core/shot.js";
 import { titleSize } from "../shop/product.js";
@@ -39,7 +42,7 @@ export default function Listing({ params }) {
   const plusRows = () => seller.get().plusOnes.filter((p) => p.listingId === id && p.state !== "cancelled");
   const priceEl = YenNum(0, { tag: "你的售價" });
   const wide = Math.min(480, document.getElementById("device")?.clientWidth || 390), slim = wide < 375;   // 窄的手機：數字和貼紙都小一號，才不會蓋到
-  let profitEl, subEl, modeHost, tableHost, copyHost, platHost;
+  let profitEl, subEl, modeHost, tableHost, copyHost, platHost, sizeHost;
 
   /* ---------- 最上面：商品＋現在的售價 ---------- */
 
@@ -180,7 +183,7 @@ export default function Listing({ params }) {
     if (!ps.length) { mount(copyHost, html`<div class="notice">${icon("info")}<span>先選至少一個平台，才有那個平台的文案。</span></div>`); return; }
     if (!ps.some((p) => p.id === copyTab.get(id))) copyTab.set(id, ps[0].id);
     const p = getPlatform(copyTab.get(id));
-    const text = postCopy({ item, price: priceOfListing(L(), p.id).price, deadlineText: seller.get().deadlineText, choices: choicesOf(item) }, p, store());
+    const text = postCopy({ item: sized(item), price: priceOfListing(L(), p.id).price, deadlineText: seller.get().deadlineText, choices: choicesOf(item) }, p, store());
     let pre;
     mount(copyHost, html`
       <div class="chips hscroll" role="group" aria-label="看哪個平台的文案">
@@ -191,6 +194,20 @@ export default function Listing({ params }) {
         ${copyIsClean(text, { skip: [store().name, store().lineId, item.name, seller.get().deadlineText] }) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
         <button class="btn btn-primary btn-block" type="button" @click=${() => copyText(text, { box: pre, done: `${p.name}的文案複製好了` })}>${icon("copy")}複製文案</button>
       </div>`);
+  }
+
+  /* ---------- 尺寸規格：客人在店面、文案看到的就是這一塊。廠商沒給的可以自己量了補；自己的商品回商品資料改 ---------- */
+  function paintSize(fade = false) {
+    // 衣服（有尺寸表，或是 ZOARÉ 的女裝還沒有表）排成尺寸表；其他的放方格紙
+    const it = sized(item), wearing = !!chartOf(it) || (!mine && !!it.sizes?.length), has = wearing ? !!chartOf(it) : !!sizeOf(it), own = it.sizeBy === "shop";
+    const fill = () => openMeasure(item, { onDone: () => { paintSize(true); paintCopy(false); } });
+    const edit = mine ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("ownitem", { id: item.id })}>${icon("edit")}${has ? "改尺寸" : "到商品資料填尺寸"}</button>`
+      : has && !own ? null : html`<button class="btn btn-ghost" type="button" @click=${fill}>${icon(has ? "edit" : "plus")}${has ? "改我量的尺寸" : "自己量了，補上去"}</button>`;
+    mount(sizeHost, html`<div class=${`col g4 ${fade ? "fx-fade" : ""}`}>
+      ${wearing ? SizeChart(it, { bleed: true }) : SizeBlock(it, { bleed: true, none: mine ? "這款還沒填尺寸。" : "這款廠商還沒提供尺寸。" })}
+      ${has ? html`<p class="t-caption">${own ? "這是你自己量的。" : mine ? "" : "廠商給的尺寸。"}各平台的文案會自動帶上。</p>` : html`<p class="t-caption">有尺寸的商品，客人比較敢下單、也比較少來問。</p>`}
+      ${edit}
+    </div>`);
   }
 
   /* ---------- 整頁一起更新（換公式、切換自己訂價時） ---------- */
@@ -256,6 +273,11 @@ export default function Listing({ params }) {
       <div ref=${(x) => { tableHost = x; }}></div>
     </section>
 
+    <section class="section pg-paper sl-lpage sl-lsize">
+      ${Head("尺寸規格", "客人在店面和文案都看得到")}
+      <div ref=${(x) => { sizeHost = x; }}></div>
+    </section>
+
     <section class=${`section pg-${pgCopy} grain sl-lpage`}>
       ${Head("開團文案", "每個平台排版不一樣")}
       <div class="field">
@@ -279,6 +301,6 @@ export default function Listing({ params }) {
     </section>`;
 
   const el = Screen({ title: "上架的商品", mast: "own", pg, back: true, className: "sl sl-listing", body });
-  paintHead(false); if (!mine) paintMode(); paintPlats(); paintTable(); paintCopy();
+  paintHead(false); if (!mine) paintMode(); paintPlats(); paintTable(); paintSize(); paintCopy();
   return el;
 }

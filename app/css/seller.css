@@ -308,6 +308,20 @@
 .sl-listing .input.sl-own, .sl-ownitem .input.sl-money { min-height: 62px; padding-top: 8px; padding-bottom: 8px; font-family: var(--fat); font-size: 40px; line-height: 1; }
 .sl-own { text-align: center; }
 .sl-listing .field .stepper { height: 62px; }
+
+/* 填尺寸：寬深高三格一排；衣服的尺寸表一個尺寸一列 */
+.sl-dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sl-dim { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; font-size: var(--fs-name); font-weight: 900; line-height: 1.4; }
+.sl-dim .input { min-height: 54px; padding-left: 10px; padding-right: 40px; font-family: var(--fat); font-size: 28px; line-height: 1; }
+.sl-dim .affix { right: 8px; font-size: var(--fs-micro); }
+.sl-chart { display: grid; gap: 6px; }
+.sl-chart > [role="row"] { display: grid; grid-template-columns: 46px repeat(var(--n), minmax(0, 1fr)); align-items: center; gap: 6px; }
+.sl-chart [role="columnheader"] { font-size: var(--fs-caption); font-weight: 900; line-height: 1.3; text-align: center; }
+.sl-chart [role="columnheader"]:first-child { text-align: left; }
+.sl-chart [role="rowheader"] { font-size: var(--fs-body); font-weight: 900; overflow-wrap: anywhere; }
+.sl-chart .input { min-height: var(--tap); padding: 0 4px; text-align: center; font-family: var(--slim); font-size: 19px; font-weight: 800; }
+.sl-lsize .sz-none { gap: 6px; }
+.sheet-foot .btn.sl-measure-drop { flex: 0 0 auto; }
 .sl-listing .field .stepper button { height: 62px; width: 50px; }
 
 /* 各平台：平台｜售價｜手續費｜實拿利潤（最大） */

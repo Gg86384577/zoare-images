@@ -489,14 +489,14 @@ test("文案：規格那一行不會印出 ZOARÉ 的批發條件；混進去的
       assert.ok(C.copyIsClean(text), `${item.id}／${p.id}`);
     }
   }
-  // 規格裡混著批發條件：尺寸留著，講批發的那幾段拿掉
+  // 規格裡混著批發條件：尺寸留著（換成看得懂的寫法），講批發的那幾段拿掉
   const clr = { ...getItem("p070"), spec: "6.0x 4.0x 12.0cm・跳樓大拍賣限量款・專區隨意搭配滿 20 件即可批發・售完為止" };
-  assert.match(C.postCopy({ item: clr, price: 249 }, fb, store), /📌 規格：6\.0x 4\.0x 12\.0cm\n/);
+  assert.match(C.postCopy({ item: clr, price: 249 }, fb, store), /📌 尺寸：約寬 6 × 深 4 × 高 12 公分\n📌 結單/);
   const kr = { ...getItem("p019"), spec: "韓國正版・透明塞頭連角色吊墜・湊整箱叫貨，約 2～3 週到" };
-  for (const p of F.DEFAULT_PLATFORMS.filter((x) => ["fb", "shopee", "myship"].includes(x.id))) assert.match(C.postCopy({ item: kr, price: 299 }, p, store), /📌 規格：韓國正版・透明塞頭連角色吊墜\n/, p.id);
+  for (const p of F.DEFAULT_PLATFORMS.filter((x) => ["fb", "shopee", "myship"].includes(x.id))) assert.match(C.postCopy({ item: kr, price: 299 }, p, store), /📌 說明：韓國正版、透明塞頭連角色吊墜\n/, p.id);
   const only = C.postCopy({ item: { ...clr, spec: "專區隨意搭配滿 20 件即可批發・售完為止" }, price: 249 }, fb, store);
-  assert.ok(!/規格/.test(only), "整段都是批發條件就不寫規格這一行");
-  assert.match(C.postCopy({ item: { ...getItem("w01"), spec: "內刷毛加絨・每款 2 件起" }, price: 1490 }, fb, store), /📌 規格：內刷毛加絨｜/, "女裝的顏色照舊接在後面");
+  assert.ok(!/尺寸：|說明：|材質：|規格/.test(only), "整段都是批發條件就什麼規格都不寫");
+  assert.match(C.postCopy({ item: { ...getItem("w01"), spec: "內刷毛加絨・每款 2 件起" }, price: 1490 }, fb, store), /📌 說明：內刷毛加絨\n📌 顏色：藍、黑\n/, "女裝的顏色照舊寫出來");
   // 萬一還是混進去了，畫面上的提醒會亮
   for (const bad of ["滿 20 件即可批發", "湊整箱叫貨", "跳樓大拍賣限量款", "專區隨意搭配", "售完為止", "3 件起", "可以混搭"]) assert.equal(C.copyIsClean(`📣 好物\n\n📌 規格：${bad}`), false, bad);
   assert.equal(C.copyIsClean("📦 日本現貨・日本正版，向日本訂貨後約 3–4 週到貨"), true, "我們自己寫的交期");
@@ -518,7 +518,7 @@ test("文案：規格那一行不會印出 ZOARÉ 的批發條件；混進去的
   // 別種批發說法也不會印出去；真的混進去了會提醒
   for (const seg of ["24 個起批", "一箱 24 入", "最低訂購 6 個", "會員價另計", "VIP 再折 30 元", "6 個一組，不拆賣", "廠商湊滿後約 2–3 週", "6 個起"]) {
     const t = C.postCopy({ item: { ...getItem("p001"), spec: `8cm・${seg}` }, price: 939 }, fb, store);
-    assert.match(t, /📌 規格：8cm\n/, seg);
+    assert.match(t, /📌 尺寸：約 8 公分\n📌 結單/, seg);
     assert.equal(C.copyIsClean(`${t}\n📌 ${seg}`, { skip: [store.name, store.lineId] }), false, seg);
   }
 });
@@ -760,4 +760,94 @@ test("商品庫少了一款之後：統計只算還看得到的上架", async ()
     assert.deepEqual([M.stats().listed, M.stats().on], [2, 1]);
   } finally { await ready(); }
   assert.equal(M.stats().listed, 3);
+});
+
+/* ---------- 尺寸規格 ---------- */
+
+test("尺寸規格：自己的商品可以填寬深高、材質或衣服的尺寸表；亂填的不收，尺寸拿掉了表也跟著少一列", async () => {
+  const Z = await import("../js/data/size.js");
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  const store = M.seller.get().store, fb = F.DEFAULT_PLATFORMS.find((p) => p.id === "fb"), line = F.DEFAULT_PLATFORMS.find((p) => p.id === "line");
+  const bag = M.saveOwn({ name: "手作帆布托特包", price: 680, size: { w: "32", d: "", h: 28.56, x: 9 }, material: "  帆布  " }, NOW);
+  assert.deepEqual(bag.size, { w: 32, h: 28.6 }, "沒填的那一邊不存，小數留一位");
+  assert.equal(bag.material, "帆布");
+  const it = M.itemOf(bag.id);
+  assert.equal(Z.sizeText(Z.sizeOf(it)), "約寬 32 × 高 28.6 公分");
+  assert.deepEqual(Z.specRows(it), [["尺寸", "約寬 32 × 高 28.6 公分"], ["材質", "帆布"]]);
+  assert.equal(Z.bandOf(it), "l");
+  assert.match(C.postCopy({ item: it, price: 680 }, fb, store), /📌 尺寸：約寬 32 × 高 28\.6 公分\n📌 材質：帆布\n/);
+  const short = C.postCopy({ item: it, price: 680 }, line, store);
+  assert.match(short, /• 尺寸：約寬 32 × 高 28\.6 公分\n/);
+  assert.ok(!/材質/.test(short), "短貼文只帶尺寸");
+  // 亂填、負的、太大的都不收；都不對就當沒填
+  const odd = M.saveOwn({ id: bag.id, name: "手作帆布托特包", price: 680, size: { w: "abc", d: -3, h: 9999 }, material: "x".repeat(99) }, NOW);
+  assert.equal(odd.size, undefined);
+  assert.equal(odd.material.length, M.LIMIT.ownMaterial);
+  assert.equal(Z.sizeOf(M.itemOf(bag.id)), null);
+
+  // 衣服：一個尺寸一列；不在「尺寸」裡的那一列不存
+  const tee = M.saveOwn({ name: "落肩短 T", price: 390, sizes: ["S", "M"], chart: { cols: ["衣長", "胸圍"], rows: [{ size: "S", v: [60, 96] }, { size: "M", v: [62, "abc"] }, { size: "XL", v: [70, 110] }] } }, NOW);
+  assert.deepEqual(tee.chart, { cols: ["衣長", "胸圍"], rows: [{ size: "S", v: [60, 96] }, { size: "M", v: [62, null] }] });
+  assert.deepEqual(Z.sizeLines(M.itemOf(tee.id)), ["S：衣長 60、胸圍 96 公分", "M：衣長 62 公分"]);
+  const post = C.postCopy({ item: M.itemOf(tee.id), price: 390, choices: M.choicesOf(M.itemOf(tee.id)) }, line, store);
+  assert.match(post, /• S：衣長 60、胸圍 96 公分\n• M：衣長 62 公分\n• 尺寸：S、M\n/);
+  // 尺寸剩一個：表只留那一列；沒分尺寸的衣服就是「單一尺寸」一列
+  assert.deepEqual(M.saveOwn({ ...tee, sizes: ["S"] }, NOW).chart.rows.map((r) => r.size), ["S"]);
+  const one = M.saveOwn({ name: "針織背心", price: 520, chart: { cols: ["衣長"], rows: [{ size: "F", v: [52] }] } }, NOW);
+  assert.deepEqual(Z.sizeLines(M.itemOf(one.id)), ["單一尺寸：衣長 52 公分"]);
+  // 客人只買得到 M 的時候，文案只寫 M 那一列
+  assert.deepEqual(C.specLines({ ...M.itemOf(tee.id), sizes: ["S", "M"], chart: tee.chart }, { have: ["黑・M"] }), ["M：衣長 62 公分"]);
+});
+
+test("尺寸規格：廠商沒給的，小賣家自己量了可以補；廠商有給的不會被蓋掉；存壞的資料會修好", async () => {
+  const Z = await import("../js/data/size.js");
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  const store = M.seller.get().store, line = F.DEFAULT_PLATFORMS.find((p) => p.id === "line");
+  const none = getItem("p035"), has = getItem("p070");
+  assert.equal(Z.sizeOf(none), null);
+  assert.equal(M.sized(none), none, "沒補過：原本的商品");
+  assert.deepEqual(M.setMeasure("p035", { size: { w: 9, h: "14.25" } }), { size: { w: 9, h: 14.3 } });
+  const it = M.sized(none);
+  assert.equal(it.sizeBy, "shop");
+  assert.equal(Z.sizeText(Z.sizeOf(it)), "約寬 9 × 高 14.3 公分");
+  assert.equal(Z.sizeOf(none), null, "商品庫裡的那一份沒有被改到");
+  assert.match(C.postCopy({ item: it, price: 599 }, line, store), /• 尺寸：約寬 9 × 高 14\.3 公分\n/);
+  assert.ok(C.copyIsClean(C.postCopy({ item: it, price: 599 }, line, store)));
+  // 廠商有給的：以廠商為準
+  M.setMeasure("p070", { size: { w: 99 } });
+  assert.equal(M.sized(has), has);
+  // 亂填的不存；拿掉
+  assert.equal(M.setMeasure("p036", { size: { w: "abc" } }), null);
+  assert.equal(M.measureOf("p036"), null);
+  M.setMeasure("p035", null);
+  assert.equal(M.measureOf("p035"), null);
+  assert.equal(M.sized(none), none);
+  // 自己的商品不走這裡（在商品資料填）
+  assert.equal(M.setMeasure("own-abc", { size: { w: 5 } }), null);
+  // 女裝：補尺寸表（只留這款真的有的尺寸由畫面控制，這裡照填的存）
+  const w = getItem("w01");
+  assert.equal(Z.chartOf(w), null);
+  M.setMeasure("w01", { chart: { cols: ["腰圍", "褲長"], rows: [{ size: "S", v: [64, 98] }, { size: "M", v: [68, 99] }] } });
+  assert.deepEqual(Z.sizeLines(M.sized(w)), ["S：腰圍 64、褲長 98 公分", "M：腰圍 68、褲長 99 公分"]);
+  assert.equal(Z.chartOf(w), null);
+  // 存下來的資料壞掉：不對的拿掉，對的留著
+  M.seller.load({ ...M.seller.get(), measures: { p035: { size: { w: -1 } }, "own-x": { size: { w: 5 } }, p036: { size: { h: 12 }, chart: "x" }, w01: { chart: { cols: ["腰圍"], rows: [{ size: "S", v: [64] }] } }, p037: null } });
+  assert.deepEqual(M.seller.get().measures, { p036: { size: { h: 12 } }, w01: { chart: { cols: ["腰圍"], rows: [{ size: "S", v: [64] }] } } });
+  M.seller.load({ ...M.seller.get(), measures: "壞掉" });
+  assert.deepEqual(M.seller.get().measures, {});
+});
+
+test("尺寸規格：示範商城打開就有帶尺寸的商品，文案和店面都看得到", async () => {
+  const Z = await import("../js/data/size.js");
+  M.seedSeller(NOW);
+  const views = M.listingsView(), store = M.seller.get().store;
+  const sizedOnes = views.filter((v) => Z.sizeOf(v.item)), charts = views.filter((v) => Z.chartOf(v.item));
+  assert.ok(sizedOnes.some((v) => !v.item.own), "至少一款 ZOARÉ 的商品廠商有給尺寸");
+  assert.ok(sizedOnes.some((v) => v.item.own), "自己的商品也有填尺寸的");
+  assert.ok(charts.length >= 1, "至少一款衣服有尺寸表");
+  for (const v of [...sizedOnes, ...charts]) for (const p of F.DEFAULT_PLATFORMS) {
+    const text = C.postCopy({ item: v.item, price: v.price, deadlineText: "週日 23:59", choices: M.choicesOf(v.item) }, p, store);
+    assert.match(text, /公分/, `${v.item.id}／${p.id} 的文案要有尺寸`);
+    assert.ok(C.copyIsClean(text, { skip: [store.name, store.lineId, v.item.name] }) && !FORBIDDEN.test(text), `${v.item.id}／${p.id}`);
+  }
 });

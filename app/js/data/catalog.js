@@ -2,6 +2,8 @@
 // 讀 data/catalog.json（只有客人可以看的欄位），提供查商品、分類、湊單組的函式。
 // 示範資料裡的時間是「相對時間」（幾天前上架、幾小時後結單、幾天後出貨），載入時換算成真正的時間，所以什麼時候打開倒數都是活的。
 
+import { bandOf } from "./size.js";
+
 const DAY = 86400000;
 const HOUR = 3600000;
 
@@ -69,7 +71,7 @@ const SORTS = {
  * 找商品。條件都可以不給。
  * listItems({ line: "jp", cat: "sanrio", stock: "now", q: "美樂蒂", sort: "new", limit: 20 })
  */
-export function listItems({ line, cat: catId, series, type, origin, stock, q, clr, sort = "hot", limit } = {}) {
+export function listItems({ line, cat: catId, series, type, origin, stock, band, size, q, clr, sort = "hot", limit } = {}) {
   if (!cat) return [];
   const needle = norm(q);
   const catNames = new Map(cat.cats.map((c) => [c.id, c.name]));
@@ -80,6 +82,8 @@ export function listItems({ line, cat: catId, series, type, origin, stock, q, cl
     if (type && it.type !== type) return false;
     if (origin && it.origin !== origin) return false;
     if (stock && it.stock !== stock) return false;
+    if (band && bandOf(it) !== band) return false;                      // 東西多大（廠商沒給尺寸的不會出現）
+    if (size && !(it.sizes || []).includes(size)) return false;         // 衣服有沒有這個尺寸
     if (clr != null && !!it.clr !== !!clr) return false;
     if (needle) {
       const hay = norm([it.name, it.series, it.type, it.variant, ...(it.cats || [it.cat]).map((c) => catNames.get(c))].join(" "));

@@ -3,6 +3,7 @@
 // 只寫給小賣家的客人看的字：新台幣售價、出貨國、交期。不會出現進貨價、廠商名。
 
 import { badgeOf, leadText } from "./rules.js";
+import { specRows, sizeLines, chartOf } from "./size.js";
 
 const nt = (n) => "NT$" + Math.round(n).toLocaleString("en-US");
 const tag = (s) => "#" + String(s || "").replace(/[\s・×（）()／/]+/g, "");
@@ -43,6 +44,18 @@ const arriveNoClose = (item, badge) => arriveAfter(item, badge).replace(/^結單
 const WHOLESALE = /批發|叫貨|整箱|一箱|專區|拍賣|售完為止|滿\s*\d+\s*[件個]|[件個]起|起訂|起批|最低訂購|拆賣|混搭|湊|進貨|廠商|會員價|VIP/i;
 /** 規格只留尺寸、材質這種客人用得到的；講批發條件的那幾段拿掉，都拿掉就整行不寫 */
 export const specOf = (item) => String(item.spec || "").split("・").map((x) => x.trim()).filter((x) => x && !WHOLESALE.test(x)).join("・");
+/**
+ * 給客人看的規格，一行一個重點：「尺寸：約寬 8 × 深 5 × 高 12 公分」「材質：聚酯纖維」；衣服的尺寸表一個尺寸一行「M：衣長 60、胸圍 96 公分」。
+ * short＝短貼文（LINE、IG、Threads）只帶尺寸和容量；have＝客人真的買得到的款式（有寫的話，尺寸表只留那幾個尺寸）。講批發條件的字會拿掉。
+ */
+export function specLines(item, { short = false, have = [] } = {}) {
+  const keep = (v) => String(v).split("、").filter((x) => x && !WHOLESALE.test(x)).join("、");
+  const rows = specRows(item).map(([k, v]) => [k, keep(v)]).filter(([k, v]) => v && (!short || k === "尺寸" || k === "容量"));
+  let wear = chartOf(item) ? sizeLines(item) : [];
+  const mine = wear.filter((line) => { const size = line.split("：")[0]; return have.some((x) => String(x).split(/[\s・／/、,，x×*-]+/).includes(size)); });
+  if (mine.length) wear = mine;
+  return [...wear, ...rows.map(([k, v]) => `${k}：${v}`)];
+}
 
 const closing = (l) => (l.deadlineText ? `結單：${l.deadlineText}` : "結單：__/__");
 /** 小賣家自己寫的商品介紹：一行一個重點，最多三行 */
@@ -62,10 +75,12 @@ export function postCopy(listing, platform, store = {}) {
   const shop = store.name || "我的小店";
   const lineId = store.lineId || "";
   const kinds = choiceLines(listing.choices), notes = notesOf(item);
-  const spec = [specOf(item), !kinds.length && item.packText && item.line === "women" ? item.colors?.join("、") : ""].filter(Boolean).join("｜");
-  const points = (mark) => [...notes, ...(spec ? [`規格：${spec}`] : []), ...kinds].map((x) => `${mark} ${x}`);
-  // LINE、IG、Threads 的貼文短，介紹和款式自己一段（沒有就不空行）
-  const extra = [...notes, ...kinds].map((x) => `• ${x}`);
+  const have = (listing.choices || []).flatMap((c) => c.options);
+  // 女裝沒有寫他叫了哪幾款的時候，至少把有哪些顏色寫出來
+  const colors = !kinds.length && item.packText && item.line === "women" && item.colors?.length ? [`顏色：${item.colors.join("、")}`] : [];
+  const points = (mark) => [...notes, ...specLines(item, { have }), ...colors, ...kinds].map((x) => `${mark} ${x}`);
+  // LINE、IG、Threads 的貼文短：介紹、尺寸、款式自己一段（沒有就不空行），材質那些不放
+  const extra = [...notes, ...specLines(item, { short: true, have }), ...kinds].map((x) => `• ${x}`);
   const block = extra.length ? ["", ...extra] : [];
   const idLines = lineId ? ["LINE ID", lineId] : [];
 

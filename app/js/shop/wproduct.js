@@ -13,8 +13,10 @@ import { getItem, listItems } from "../data/catalog.js";
 import { session, liveTier, cartAdd, cartStyleQty } from "../data/session.js";
 import { priceOf, vipSave, badgeOf, leadText, stockNote, WOMEN_MIN } from "../data/rules.js";
 import { Yen } from "../core/print.js";
+import { SizeChart } from "../core/sizes.js";
+import { chartOf, specRows, sizesText } from "../data/size.js";
 import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
-import { Gallery, MissingScreen, SpecTable, titleSize } from "./product.js";
+import { Gallery, MissingScreen, SpecTable, AskSize, titleSize } from "./product.js";
 import { CartButton, addWithFx, openLineSheet } from "./home.js";
 
 const sizeName = (s) => (s === "F" ? "F（單一尺寸）" : s);
@@ -36,6 +38,7 @@ export default function WProduct({ params }) {
 
   const gallery = Gallery(item, { tall: true });
   const cartBtn = CartButton();
+  const chart = chartOf(item), specs = specRows(item).filter(([k]) => k !== "尺寸");     // 有量好的數字：下面有一整頁尺寸表；沒有的：表格裡老實寫
 
   /* ---- 選顏色和尺寸 ---- */
   let colorHost, sizeHost, addOne;
@@ -156,12 +159,18 @@ export default function WProduct({ params }) {
             [badge.text, html`<b>${leadText(item)}</b><br>${stockNote(item)}`],
             ["建議售價", item.retail && !item.quote ? html`<b>${nt(item.retail)}</b>，照這個價賣，一件賺 ${nt(item.retail - price)}` : ""],
             ["顏色", colors.join("、")],
-            ["尺寸", sizes.map(sizeName).join("、")],
-            ["規格", item.spec || ""],
+            ["尺寸", sizes.length > 1 ? `${sizesText(sizes)}（${sizes.join("、")}）` : sizeName(sizes[0])],
+            ["量起來", chart ? `${chart.cols.map((c, i) => `${c} ${chart.rows[0].v[i]}`).join("、")} 公分${chart.rows.length > 1 ? "起" : ""}` : AskSize(item, { lead: "這款廠商還沒提供量起來的數字。加我們 LINE、把下面這段話貼過去，我們問到再回你。" })],
+            ...(chart ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
         </div>
       </section>
+
+      ${chart ? html`<section class="section pd-page pd-size pg-sky grain">
+        ${SectionHead("尺寸表", { big: true, sub: "衣服平放量的，單位公分" })}
+        ${SizeChart(item, { bleed: true })}
+      </section>` : null}
 
       <section class="section pd-page pg-paper">
         ${SectionHead("選顏色和尺寸", { big: true, sub: "一次加一種，可以加好幾種" })}

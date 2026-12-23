@@ -11,12 +11,13 @@ import { session, cartSet, cartQty, liveTier, leftNow, dgLeft, seedSession } fro
 import { applyFormula, profitAt, sourceOf, MODES, ROUNDS, DEFAULT_FORMULAS, DEFAULT_PLATFORMS, DEFAULT_SOURCES } from "./formula.js";
 import { WHERE } from "./copy.js";
 import { CUTS } from "./cuts.js";
+import { fixSize, fixChart, sizeOf, chartOf } from "./size.js";
 import { DEFAULT_LOOK, LOOK_LIMIT, fixLook, withPreset, cut } from "../seller/looks.js";
 import { tileOf, OWN_CATS } from "../seller/tile.js";
 
 /** 字數、金額、件數的上限（畫面的輸入框也用這一份） */
 export const LIMIT = { name: 20, lineId: 30, intro: 80, deadline: 20, price: 99999, qty: 9999,
-  ownName: 40, ownDesc: 160, ownShip: 12, ownKind: 10, ownKinds: 10, ownItems: 60, picOne: 160000, picAll: 1500000 };
+  ownName: 40, ownDesc: 160, ownShip: 12, ownKind: 10, ownKinds: 10, ownItems: 60, ownMaterial: 20, measures: 300, picOne: 160000, picAll: 1500000 };
 
 const INITIAL = {
   store: { name: "", lineId: "", intro: "", open: false },
@@ -28,7 +29,8 @@ const INITIAL = {
     { id: "meet", name: "面交", fee: 0, on: true },
     { id: "post", name: "郵寄", fee: 80, on: false },
   ],
-  own: [],                                     // 他自己的商品 [{ id: "own-…", name, price, cost（0＝沒填）, stock（null＝不限量）, kind: "now"｜"pre", from, shipText, desc, cat, colors, sizes, at }]
+  own: [],                                     // 他自己的商品 [{ id: "own-…", name, price, cost（0＝沒填）, stock（null＝不限量）, kind: "now"｜"pre", from, shipText, desc, cat, colors, sizes, size?（寬深高，公分）, chart?（衣服的尺寸表）, material, at }]
+  measures: {},                                // ZOARÉ 的商品廠商沒給尺寸時，他自己量了補上的 { 商品代號: { size?: { w, d, h }, chart?: { cols, rows } } }
   listings: [],                                // [{ id, itemId, formulaId, priceOverride?, platforms: [id], on, at }]
   plusOnes: [],                                // [{ id, who, listingId, qty, price（喊單當下的售價）, pick?（顏色、款式）, at, state: "ok" | "cancelled" }]
   sold: {},                                    // 前幾團賣掉的 { 商品代號: { qty, order：那時最早付款的那張訂單 } }
@@ -50,9 +52,15 @@ function fixOwn(x) {
   const name = cut(str(x?.name).trim(), LIMIT.ownName), price = whole(x?.price, 0, LIMIT.price);
   if (!isOwn(x?.id) || !name || !price) return null;
   const words = (a) => [...new Set((Array.isArray(a) ? a : []).map((s) => cut(str(s).trim(), LIMIT.ownKind)).filter(Boolean))].slice(0, LIMIT.ownKinds);
+  const sizes = words(x.sizes), size = fixSize(x.size), chart = fixChart(x.chart, sizes.length ? sizes : ["F"]);     // 尺寸表只留現在還有的那幾個尺寸（沒分尺寸的就是一列）
   return { id: x.id, name, price, cost: whole(x.cost, 0, LIMIT.price) || 0, stock: whole(x.stock ?? null, 0, LIMIT.qty), kind: x.kind === "pre" ? "pre" : "now", from: WHERE[x.from] ? x.from : "tw",
     shipText: cut(str(x.shipText).trim(), LIMIT.ownShip), desc: cut(str(x.desc).trim(), LIMIT.ownDesc), cat: OWN_CATS.includes(x.cat) ? x.cat : OWN_CATS.at(-1),
-    colors: words(x.colors), sizes: words(x.sizes), at: Number(x.at) || 0 };
+    colors: words(x.colors), sizes, ...(size ? { size } : {}), ...(chart ? { chart } : {}), material: cut(str(x.material).trim(), LIMIT.ownMaterial), at: Number(x.at) || 0 };
+}
+/** 自己量的尺寸：寬深高或尺寸表，至少要有一個是對的 */
+function fixMeasure(m) {
+  const size = fixSize(m?.size), chart = fixChart(m?.chart);
+  return size || chart ? { ...(size ? { size } : {}), ...(chart ? { chart } : {}) } : null;
 }
 
 /**
@@ -80,6 +88,7 @@ function clean(s) {
     sources: DEFAULT_SOURCES.map((d) => ({ ...d, formulaId: formula(saved(s.sources, d.id).formulaId ?? d.formulaId) })),
     pickups: INITIAL.pickups.map((d) => { const x = saved(s.pickups, d.id); return { ...d, on: flag(x.on, d.on), fee: whole(x.fee, 0, 999) ?? d.fee }; }),
     sold: Object.fromEntries(Object.entries(s.sold).filter(([, x]) => x && whole(x.qty, 0, LIMIT.qty)).map(([id, x]) => [id, { qty: whole(x.qty, 1, LIMIT.qty), order: str(x.order) }])),
+    measures: Object.fromEntries(Object.entries(s.measures).filter(([id]) => id && !isOwn(id)).map(([id, m]) => [id, fixMeasure(m)]).filter(([, m]) => m).slice(0, LIMIT.measures)),
     deadlineText: cut(str(s.deadlineText), LIMIT.deadline), look: fixLook(s.look) };
 }
 const feeOf = (x, top) => Math.min(top, Math.max(0, Number(x) || 0));
@@ -192,7 +201,7 @@ export const waitingItems = () => itemsWhere((b) => !b.paid && b.wait > 0);
 
 /** 自己的商品換成跟商品庫一樣的樣子，後面算錢、寫文案、畫卡片就不用分兩套。沒有照片就畫一張小卡 */
 const asItem = (o) => ({ id: o.id, own: true, line: "own", name: o.name, type: o.cat, img: picOf(o.id) || tileOf(o), photo: true, hasPic: !!picOf(o.id), origin: o.from, stock: o.kind, shipText: o.shipText,
-  desc: o.desc, colors: o.colors, sizes: o.sizes, unit: 1, price: o.price, cost: o.cost, left: o.stock, added: o.at });
+  desc: o.desc, colors: o.colors, sizes: o.sizes, ...(o.size ? { size: o.size } : {}), ...(o.chart ? { chart: o.chart } : {}), material: o.material || "", unit: 1, price: o.price, cost: o.cost, left: o.stock, added: o.at });
 export const getOwn = (id) => S().own.find((o) => o.id === id);
 export const ownItems = () => S().own.map(asItem);
 /** 用代號找商品：ZOARÉ 的或自己的 */
@@ -200,6 +209,27 @@ export function itemOf(id) {
   if (!isOwn(id)) return getItem(id);
   const o = getOwn(id);
   return o ? asItem(o) : undefined;
+}
+
+/* ---------- 自己量的尺寸（ZOARÉ 的商品廠商沒給的時候補） ---------- */
+
+export const measureOf = (id) => S().measures[id] || null;
+/** 存自己量的尺寸；給空的就是拿掉。回傳存進去的樣子（都不對就是 null） */
+export function setMeasure(id, m) {
+  const fixed = isOwn(id) ? null : fixMeasure(m);
+  seller.set((s) => { const { [id]: gone, ...rest } = s.measures; return { ...s, measures: fixed ? { ...rest, [id]: fixed } : rest }; });
+  return fixed;
+}
+/**
+ * 給客人看的商品：廠商沒給尺寸、小賣家自己量了的，把他量的放進去（sizeBy: "shop"）。廠商有給的以廠商的為準。
+ * 店面、文案、上架頁要顯示尺寸的地方都先過這個；算錢、庫存用原本的商品就好。
+ */
+export function sized(item) {
+  const m = item && !item.own ? S().measures[item.id] : null;
+  if (!m) return item;
+  if (m.chart && item.sizes?.length && !chartOf(item)) return { ...item, chart: m.chart, sizeBy: "shop" };
+  if (m.size && !item.sizes?.length && !sizeOf(item)) return { ...item, size: m.size, sizeBy: "shop" };
+  return item;
 }
 
 /** 給新商品用的代號（小卡的顏色照代號和名字挑，先拿好代號，填的時候看到的顏色跟存好之後才會一樣） */
@@ -913,8 +943,8 @@ export function stats() {
 
 // 店名、LINE ID、商品都是虛構的
 const DEMO_OWN = [
-  { id: "own-demo-1", name: "手縫毛線小熊", price: 480, cost: 210, stock: 6, kind: "now", from: "tw", shipText: "3 天內", desc: "一隻一隻手工縫的，高約 12 公分\n附小卡片和包裝袋，送禮剛剛好", cat: "絨毛娃娃", colors: ["奶茶", "雪白"] },
-  { id: "own-demo-2", name: "緞面蝴蝶結髮圈", price: 120, stock: 20, kind: "now", from: "tw", shipText: "3 天內", desc: "緞面材質，綁久了也不咬頭髮", cat: "飾品", colors: ["奶油", "莓果", "黑"] },
+  { id: "own-demo-1", name: "手縫毛線小熊", price: 480, cost: 210, stock: 6, kind: "now", from: "tw", shipText: "3 天內", desc: "一隻一隻手工縫的\n附小卡片和包裝袋，送禮剛剛好", cat: "絨毛娃娃", colors: ["奶茶", "雪白"], size: { w: 8, d: 6, h: 12 }, material: "毛線、棉花" },
+  { id: "own-demo-2", name: "緞面蝴蝶結髮圈", price: 120, stock: 20, kind: "now", from: "tw", shipText: "3 天內", desc: "綁久了也不咬頭髮", cat: "飾品", colors: ["奶油", "莓果", "黑"], size: { w: 11, h: 9 }, material: "緞面" },
 ];
 const DEMO_LOOK = { ...withPreset(DEFAULT_LOOK, "macaron"), sections: DEFAULT_LOOK.sections.map((s) => ({ ...s, on: true })), notice: "週日晚上結單，平日晚上 8 點後回訊息。",
   about: "我是小美，喜歡收集可愛的小東西。\n挑自己也想帶回家的，每週開一次團。" };
@@ -929,7 +959,9 @@ export function seedSeller(now = Date.now()) {
   const goods = readyItems().sort((a, b) => have(b) - have(a)), jp = goods.filter((it) => it.line === "jp");
   // 前三款排好：小熊還有貨、第二款剛好賣完、第三款一次要叫一整組而且喊超過，打開就看得到三種樣子
   const set = jp.find((it) => it.unit > 1 && have(it) < 9), few = jp.find((it) => it !== set && have(it) === 3);
-  const rest = [...jp.filter((it) => it !== set && it !== few).slice(0, 5), ...goods.filter((it) => it.line === "women").slice(0, 1)];
+  // 批發五款裡放一款廠商有給尺寸的，女裝挑有尺寸表的：打開上架頁、店面就看得到尺寸
+  const withSize = jp.find((it) => it !== set && it !== few && sizeOf(it)), plain = jp.filter((it) => it !== set && it !== few && it !== withSize).slice(0, withSize ? 4 : 5);
+  const rest = [...plain.slice(0, 1), ...(withSize ? [withSize] : []), ...plain.slice(1), ...goods.filter((it) => it.line === "women").sort((a, b) => !!chartOf(b) - !!chartOf(a)).slice(0, 1)];
   listMany([...rest.map((it) => it.id), ribbon, set?.id, few?.id, bear].filter(Boolean), now);
   // 主打：第一款會當店面的封面，挑去了背、瘦高的（掛在店名前面最好看）
   const cuts = rest.filter((it) => CUTS[it.id]), star = cuts.find((it) => CUTS[it.id][0] < CUTS[it.id][1] * 0.8) || cuts[0];

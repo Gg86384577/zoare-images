@@ -8,6 +8,7 @@ import { nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { Shot } from "../core/shot.js";
 import { Yen } from "../core/print.js";
+import { SizeMark } from "../core/sizes.js";
 import { session, setLine, liveTier, leftNow } from "../data/session.js";
 import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
@@ -100,7 +101,7 @@ export function ProductCard(item, { tier = tierNow(), onOpen, meta, no } = {}) {
   let img;
   const open = () => (onOpen ? onOpen(item, img) : openItem(item, img));
   return html`<button class="pcard" type="button" data-id=${item.id} @click=${open}>
-    <span class="pcard-img ${item.line === "women" ? "is-tall" : ""}">${Shot(item, { ref: (x) => { img = x; } })}${no ? html`<span class="no pcard-no">${no}</span>` : null}</span>
+    <span class="pcard-img ${item.line === "women" ? "is-tall" : ""}">${Shot(item, { ref: (x) => { img = x; } })}${no ? html`<span class="no pcard-no">${no}</span>` : null}${SizeMark(item)}</span>
     <span class="pcard-body">
       ${PriceText(item, { tier })}
       <span class="pcard-name clamp-2">${item.name}</span>

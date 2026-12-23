@@ -15,7 +15,9 @@ import { ORIGIN, badgeOf, dgCost, dgState, shipFee, leadText, stockNote } from "
 import { hasCut, pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
-import { Gallery, MissingScreen, ClockRow, SpecTable, titleSize } from "./product.js";
+import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
+import { SizeBlock } from "../core/sizes.js";
+import { sizeOf, sizeText, specRows } from "../data/size.js";
 import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
 
 /** 這款能不能用這種買法。商品設定的那一種一定可以；另一種要看條件 */
@@ -51,6 +53,7 @@ export default function DProduct({ params }) {
   const gallery = Gallery(item);
   const cartBtn = CartButton();
   const srcs = [...new Set([item.img, ...(item.imgs || [])])];
+  const size = sizeOf(item), specs = specRows(item).filter(([k]) => k !== "尺寸");
 
   /* ---- 這款怎麼買 ---- */
   const MODES = [
@@ -227,11 +230,18 @@ export default function DProduct({ params }) {
             ["開放", state === "soon" ? html`<b>${mdhm(dg.openAt)}</b>，現在可以先看款式和費用` : ""],
             ["結單", state === "closed" ? "這一批已經結單了" : dg.closeAt ? html`<b>${mdhm(dg.closeAt)}</b>，結單前都可以下單` : "買完為止，沒有寫結單時間"],
             ["限購", limitText],
+            ["尺寸", size ? sizeText(size) : specs.some(([k]) => k === "容量") ? "" : AskSize(item, { who: "官方", lead: "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，加我們 LINE、把下面這段話貼過去，我們問到再回你。" })],
+            ...(size ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
           ${state === "closed" ? html`<button class="btn btn-ghost dp-back" type="button" @click=${() => nav.pop()}>看其他開放中的代購</button>` : null}
         </div>
       </section>
+
+      ${size ? html`<section class="section pd-page pd-size pg-lemon grain">
+        ${SectionHead("尺寸規格", { big: true, sub: "放在方格紙上比給你看" })}
+        ${SizeBlock(item, { bleed: true })}
+      </section>` : null}
 
       ${modeHost}
 

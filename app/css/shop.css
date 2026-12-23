@@ -232,6 +232,9 @@
 .pd-vip:active { transform: rotate(4deg) scale(.96); }
 .pd-ask { font-family: var(--ming); font-size: 62px; font-weight: 900; line-height: 1.05; letter-spacing: -.045em; }
 .pd-head .spec { margin-top: 20px; }
+.pd-nosize { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.pd-nosize .btn { min-height: var(--tap); margin: -13px 0; padding: 0 2px; }
+.section.pd-size { gap: 14px; }
 /* 已經結單：在商品上蓋一個大章 */
 .pd-over { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none; }
 

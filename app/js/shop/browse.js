@@ -13,6 +13,7 @@ import { No } from "../core/print.js";
 import { session, setLine } from "../data/session.js";
 import { listItems, catsOf, seriesOf, catalogReady } from "../data/catalog.js";
 import { ORIGIN, TIERS, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
+import { BANDS, bandOf, sizeShort } from "../data/size.js";
 import { LINES, lineOf, lineTwo, tierNow, TierTag, Badge, PriceText, ProductCard, LineSwitch, openItem, titleParts } from "./parts.js";
 import { EmptyCatalog } from "./home.js";
 
@@ -26,7 +27,9 @@ const SORTS = [
 const STOCKS = [["now", "現貨"], ["pre", "預購"]];
 
 // 記住的條件：關鍵字全部共用；分類、篩選、排序每條線各記各的
-const blank = () => ({ cat: "", stock: "", origin: "", sort: "hot" });
+const blank = () => ({ cat: "", stock: "", origin: "", band: "", size: "", sort: "hot" });
+const WEAR = ["XS", "S", "M", "L", "XL", "XXL", "F"];                    // 衣服的尺寸照這個順序排；F＝單一尺寸
+const wearName = (s) => (s === "F" ? "單一尺寸" : s);
 const memo = { q: "", jp: blank(), daigou: blank(), women: blank() };
 
 /** 從別頁帶條件進來：{ cat, q, clr, sort }。有帶就先清掉舊條件；只用一次 */
@@ -81,6 +84,7 @@ function Hero(item, { tier, no, right = false, wide = false, eager = false }) {
       <span class="row g2">${No(no)}${item.series ? html`<b class="t-name clamp-1">${item.series}</b>` : null}</span>
       <b class=${`bw-hero-n ${cutter ? "is-cut" : ""} ${[...t].length <= 9 ? "is-short" : ""}`}>${Words(t)}</b>
       ${rest.length && !wide ? html`<span class="t-name clamp-2">${rest.join("・")}</span>` : null}
+      ${sizeShort(item) ? html`<span class="sz-mark is-line">${sizeShort(item)}</span>` : null}
     </span>
     <span class="bw-hero-p">${PriceText(item, { tier, size: wide ? 64 : 112 })}${Meta(item)}</span>
   </button>`;
@@ -114,9 +118,9 @@ export default function Browse({ params }) {
 
   const found = (over = {}) => {
     const c = { ...f(), q: memo.q, ...over };
-    return listItems({ line: over.line || line(), cat: c.cat || undefined, stock: c.stock || undefined, origin: c.origin || undefined, q: c.q || undefined, sort: c.sort });
+    return listItems({ line: over.line || line(), cat: c.cat || undefined, stock: c.stock || undefined, origin: c.origin || undefined, band: c.band || undefined, size: c.size || undefined, q: c.q || undefined, sort: c.sort });
   };
-  const hasFilter = () => !!(f().cat || f().stock || f().origin);
+  const hasFilter = () => !!(f().cat || f().stock || f().origin || f().band || f().size);
 
   /* ---- 分類：型錄邊上的索引標籤，選到的那一張是黑的、往上抽出來一點 ---- */
   function paintCats() {
@@ -147,8 +151,12 @@ export default function Browse({ params }) {
     const origins = Object.keys(ORIGIN).filter((o) => all.some((it) => it.origin === o));
     if (!sortsHere().some((s) => s.id === f().sort)) f().sort = "hot";
     const toggle = (key, id, name) => html`<button class="chip ${f()[key] === id ? "is-on" : ""}" type="button" aria-pressed=${String(f()[key] === id)} @click=${() => { f()[key] = f()[key] === id ? "" : id; paintFilters(); apply(true); }}>${name}</button>`;
+    const women = line() === "women", sized = women ? all.some((it) => it.sizes?.length) : all.some((it) => bandOf(it));
+    if (women) f().band = ""; else f().size = "";
+    const pick = women ? f().size : f().band;
     filterHost.replaceChildren(
       html`<button class="chip is-soft" type="button" aria-haspopup="dialog" @click=${openSort}>${icon("sort")}${SORTS.find((s) => s.id === f().sort).name}${icon("chev-d")}</button>`,
+      sized ? html`<button class="chip bw-size ${pick ? "is-on" : "is-soft"}" type="button" aria-haspopup="dialog" @click=${openSize}>${pick ? (women ? `尺寸 ${wearName(pick)}` : BANDS.find(([id]) => id === pick)[1]) : women ? "尺寸" : "大小"}${icon("chev-d")}</button>` : null,
       ...(line() !== "daigou" && stocks.length > 1 ? stocks.map(([id, name]) => toggle("stock", id, name)) : []),
       ...(origins.length > 1 ? origins.map((o) => toggle("origin", o, `${ORIGIN[o]}出貨`)) : []),
     );
@@ -161,6 +169,30 @@ export default function Browse({ params }) {
         ${sortsHere().map((s) => html`<button class="choice ${f().sort === s.id ? "is-on" : ""}" type="button" aria-pressed=${String(f().sort === s.id)} @click=${() => { f().sort = s.id; sheet.close(); paintFilters(); apply(true); }}>
           <span class="t-title">${s.name}</span><span class="t-caption">${s.note}</span>
         </button>`)}
+      </div>`,
+    });
+  }
+
+  /** 挑大小（衣服挑尺寸）：每一個選項寫現在有幾款；廠商沒給尺寸的有幾款也老實寫 */
+  function openSize() {
+    const women = line() === "women", key = women ? "size" : "band";
+    const pool = found({ band: "", size: "" });
+    const opts = women
+      ? WEAR.filter((s) => listItems({ line: "women" }).some((it) => it.sizes?.includes(s))).map((s) => [s, wearName(s), pool.filter((it) => it.sizes?.includes(s)).length])
+      : BANDS.map(([id, name]) => [id, name, pool.filter((it) => bandOf(it) === id).length]);
+    const none = women ? 0 : pool.filter((it) => !bandOf(it)).length;
+    const choose = (id) => { f()[key] = id; sheet.close(); paintFilters(); apply(true); };
+    const Opt = (id, name, n, note) => html`<button class="choice ${f()[key] === id ? "is-on" : ""}" type="button" aria-pressed=${String(f()[key] === id)} disabled=${!n && f()[key] !== id} @click=${() => choose(id)}>
+      <span class="t-title">${name}</span><span class="t-caption">${note || `${n} 款`}</span>
+    </button>`;
+    const sheet = openSheet({
+      title: women ? "要哪個尺寸" : "東西多大",
+      body: html`<div class="col g4">
+        <div class="choices choices-2 bw-sizes" role="group" aria-label=${women ? "尺寸" : "大小"}>
+          ${Opt("", women ? "全部尺寸" : "全部大小", pool.length)}
+          ${opts.map(([id, name, n]) => Opt(id, name, n, women || id !== "s" ? "" : `${n} 款・吊飾、徽章這種`))}
+        </div>
+        <p class="t-caption">${women ? "選了尺寸，只會看到有那個尺寸的款式。" : `照最長的那一邊分。${none ? `另外有 ${none} 款廠商還沒給尺寸，選了大小就看不到它們。` : ""}`}</p>
       </div>`,
     });
   }
@@ -209,7 +241,7 @@ export default function Browse({ params }) {
   /** 找不到：說為什麼，給出路（清條件、別條線有、常找的角色） */
   function Empty() {
     const elsewhere = memo.q ? LINES.filter((l) => l.id !== line()).map((l) => ({ l, n: listItems({ line: l.id, q: memo.q }).length })).filter((x) => x.n) : [];
-    const loose = hasFilter() ? found({ cat: "", stock: "", origin: "" }).length : 0;
+    const loose = hasFilter() ? found({ cat: "", stock: "", origin: "", band: "", size: "" }).length : 0;
     const ideas = seriesOf(line()).slice(0, 4);
     return html`<section class="section hm-page bw-none pg-lemon grain">
       <h2 class="t-display">${memo.q ? html`找不到<br>「${memo.q}」` : html`這個條件下<br>沒有商品`}</h2>

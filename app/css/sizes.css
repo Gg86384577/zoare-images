@@ -1,0 +1,89 @@
+/* ZOARÉ app — 尺寸規格（js/core/sizes.js）
+   方格紙 .sz-sheet：一張白色的方格紙，商品照真的大小放上去，旁邊放硬幣、卡片、手機比大小；尺寸線是印上去的細黑線。
+   大數字 .sz-nums｜衣服的尺寸表 .sz-chart｜沒有尺寸 .sz-none｜商品卡角落的小標 .sz-mark
+   還沒滑到的時候（.is-wait）東西先不放、線先不畫；不能動的時候直接就是畫好的樣子。 */
+
+.sz { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sz-board { display: flex; flex-direction: column; gap: 12px; }
+.sz.is-bleed .sz-sheet { margin: 0 calc(var(--s6) * -1); }
+
+/* ---------- 方格紙 ---------- */
+.sz-sheet {
+  --graph: 96, 178, 226;
+  position: relative; overflow: hidden; color: var(--ink); background-color: var(--paper); box-shadow: var(--card-line);
+  background-image:
+    linear-gradient(rgba(var(--graph), .95) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--graph), .95) 1px, transparent 1px),
+    linear-gradient(rgba(var(--graph), .4) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--graph), .4) 1px, transparent 1px);
+  background-size: var(--M) var(--M), var(--M) var(--M), var(--m) var(--m), var(--m) var(--m);
+  background-position: var(--ox) var(--oy);
+  transition: height 360ms var(--ease-out);
+}
+.sz-scale { position: absolute; left: 0; top: 0; padding: 4px 8px 4px var(--s6); background: var(--ink); color: var(--paper); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 800; line-height: 1.3; letter-spacing: .02em; }
+.sz-draw { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
+.sz-draw text { font-family: var(--slim); font-size: 13px; font-weight: 800; fill: var(--ink); text-anchor: middle; paint-order: stroke fill; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.sz-ground { fill: none; stroke: var(--ink); stroke-width: 1.5px; }
+.sz-dim path { fill: none; stroke: var(--ink); stroke-width: 1.25px; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 640ms var(--ease-out) calc(300ms + var(--i, 0) * 140ms); }
+.sz-dim text, .sz-dim circle { transition: opacity 220ms linear calc(700ms + var(--i, 0) * 140ms); }
+.sz-obj { position: absolute; transition: opacity 180ms linear, transform 480ms var(--slap); }
+.sz-obj.is-box { background: var(--paper); outline: 1.5px dashed var(--ink); outline-offset: -1px; }
+.sz-obj.is-box > img { position: absolute; inset: 8%; width: 84%; height: 84%; object-fit: contain; }
+.sz-obj.is-bare { background: repeating-linear-gradient(135deg, var(--paper) 0 7px, rgba(20, 17, 15, .1) 7px 8.5px); }
+
+/* 比大小的東西：黑線白底，像說明書上的線條圖 */
+.sz-ref-s > * { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sz-ref-s .is-thin { fill: none; stroke-width: 1px; }
+.sz-ref-s .is-fill { fill: var(--ink); stroke: none; }
+.sz-draw .sz-ref > text { font-family: var(--fat); font-weight: 400; fill: var(--ink); stroke: none; }
+.sz-draw .sz-refname, .sz-draw .sz-refnote { text-anchor: end; }
+.sz-draw .sz-refnote { font-weight: 600; }
+.sz-ref, .sz-refname, .sz-refnote { transition: opacity 300ms linear 220ms; }
+
+/* 還沒滑到：先空著 */
+.sz-board.is-wait .sz-dim path { stroke-dashoffset: 1; transition: none; }
+.sz-board.is-wait .sz-dim text, .sz-board.is-wait .sz-dim circle, .sz-board.is-wait .sz-ref, .sz-board.is-wait .sz-refname, .sz-board.is-wait .sz-refnote { opacity: 0; transition: none; }
+.sz-board.is-wait .sz-obj { opacity: 0; transform: translateY(-20px) rotate(-5deg); transition: none; }
+.sz-board.is-wait .sz-cloth { opacity: 0; transition: none; }
+.no-fx .sz-board.is-wait .sz-dim path { stroke-dashoffset: 0; }
+.no-fx .sz-board.is-wait .sz-dim text, .no-fx .sz-board.is-wait .sz-dim circle, .no-fx .sz-board.is-wait .sz-ref, .no-fx .sz-board.is-wait .sz-refname, .no-fx .sz-board.is-wait .sz-refnote, .no-fx .sz-board.is-wait .sz-cloth { opacity: 1; }
+.no-fx .sz-board.is-wait .sz-obj { opacity: 1; transform: none; }
+
+/* 換一個東西比 */
+.sz-refs { align-items: center; }
+.sz-vs { margin-right: 4px; font-weight: 900; }
+
+/* ---------- 寬 × 深 × 高 ---------- */
+.sz-nums { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px 10px; }
+.sz-n { display: flex; flex-direction: column; gap: 8px; }
+.sz-n small, .sz-u { font-size: var(--fs-caption); font-weight: 900; line-height: 1; }
+.sz-n .fat { font-size: var(--n, 46px); }
+.sz-nums > i { font-family: var(--slim); font-size: var(--fs-caption); font-style: normal; font-weight: 800; line-height: 1; padding-bottom: calc(var(--n, 46px) * .28); }
+.sz-u { padding-bottom: 2px; }
+.sz .spec { margin-top: 2px; }
+.sz-foot { text-wrap: pretty; }
+
+/* ---------- 沒有尺寸 ---------- */
+.sz-none { align-items: flex-start; gap: 12px; }
+.sz-none .spec { align-self: stretch; }
+
+/* ---------- 衣服 ---------- */
+.sz-cloth { fill: var(--paper); stroke: var(--ink); stroke-width: 1.75px; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: opacity 320ms linear; }
+.sz-way circle { fill: var(--ink); stroke: none; }
+.sz-draw .sz-way text { fill: var(--paper); stroke: none; font-size: 12px; font-weight: 900; }
+.sz-wear .sz-scale { left: auto; right: 0; padding: 4px var(--s6) 4px 8px; }
+.sz-chart { width: 100%; border-collapse: collapse; border-top: var(--rule) solid var(--text-1); text-align: right; }
+.sz-chart th, .sz-chart td { padding: 9px 0 9px 8px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+.sz-chart thead th { font-size: var(--fs-caption); font-weight: 900; line-height: 1.3; white-space: nowrap; }
+.sz-chart thead .no { margin-right: 5px; vertical-align: -4px; }
+.sz-chart th:first-child { padding-left: 0; text-align: left; }
+.sz-chart tbody th { font-size: var(--fs-body); font-weight: 900; white-space: nowrap; }
+.sz-chart td { font-family: var(--fat); font-size: 30px; line-height: .9; }
+.sz-how { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-caption); line-height: 1.45; }
+.sz-how li { display: grid; grid-template-columns: 22px 4.2em 1fr; align-items: baseline; gap: 0 6px; }
+.sz-how .no { align-self: center; }
+.sz-how b { font-weight: 900; }
+
+/* ---------- 商品卡角落的小標：字下面一條兩頭有短槓的尺寸線 ---------- */
+.sz-mark { position: absolute; z-index: 2; right: 0; top: 0; padding: 2px 5px 6px; background: var(--page, var(--paper)); color: var(--text-1); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 800; line-height: 1.25; white-space: nowrap; pointer-events: none; }
+.sz-mark::before { content: ""; position: absolute; left: 1px; right: 1px; bottom: 0; height: 7px; border: solid currentColor; border-width: 0 1.5px; background: linear-gradient(currentColor, currentColor) 0 50% / 100% 1.5px no-repeat; }
+.sz-mark.is-line { position: relative; align-self: flex-start; padding: 0 1px 8px; background: none; }
+.is-r .sz-mark.is-line { align-self: flex-end; }

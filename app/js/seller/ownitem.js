@@ -15,9 +15,10 @@ import { WHERE, arriveText, badgeFor, copyIsClean } from "../data/copy.js";
 import { LIMIT, seller, getFormula, getOwn, newOwnId, listOne, listingOf, picOf, dropPic, saveOwn, savePic, removeOwn, restoreOwn } from "../data/seller.js";
 import { Loading, Seg, lightOnly, pickFormula, ready, reveal, undoToast } from "./kit.js";
 import { pickPhoto } from "./photo.js";
+import { DimFields, ChartFields } from "./sizeform.js";
 import { OWN_CATS, tileOf } from "./tile.js";
 
-const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[0], colors: [], sizes: [] };
+const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[0], colors: [], sizes: [], material: "" };
 const SHIP = { now: ["1 天內", "3 天內", "一週內"], pre: ["約 2 週後", "約 3 週後", "約 1 個月後"] };
 const digits = (s) => String(s).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 
@@ -31,7 +32,8 @@ export default function OwnItemScreen({ params }) {
   const d = had ? { ...had, price: String(had.price), cost: had.cost ? String(had.cost) : "" } : { ...BLANK, id: newOwnId() };
   let pic = had ? picOf(had.id) : "", saved = false;
   const first = JSON.stringify([d, pic]), dirty = () => !saved && JSON.stringify([d, pic]) !== first;
-  let photoEl, photoBtns, cardEl, profitEl, askEl, shipEl, shipInput, shipChips, stockHost, descNote, countEl;
+  let photoEl, photoBtns, cardEl, profitEl, askEl, shipEl, shipInput, shipChips, stockHost, descNote, countEl, specHost, chartEl;
+  let wear = !!d.chart || (!d.size && d.cat === "衣服");           // 尺寸怎麼填：衣服填尺寸表，其他填寬深高
   const fields = {};
 
   /* ---------- 照片 ---------- */
@@ -97,10 +99,10 @@ export default function OwnItemScreen({ params }) {
   };
 
   /* ---------- 顏色、尺寸：打一個加一個，用頓號隔開可以一次加好幾個 ---------- */
-  const Words = (key, label, placeholder) => {
+  const Words = (key, label, placeholder, onChange) => {
     let host, input, hint;
     const text = () => { hint.textContent = d[key].length >= LIMIT.ownKinds ? `最多 ${LIMIT.ownKinds} 個` : "沒有就不用填"; };
-    const paint = () => { mount(host, d[key].map((w) => html`<button class="chip is-soft" type="button" aria-label=${`拿掉「${w}」`} @click=${() => { d[key] = d[key].filter((x) => x !== w); paint(); }}>${w}${icon("x")}</button>`)); host.hidden = !d[key].length; text(); };
+    const paint = () => { mount(host, d[key].map((w) => html`<button class="chip is-soft" type="button" aria-label=${`拿掉「${w}」`} @click=${() => { d[key] = d[key].filter((x) => x !== w); paint(); }}>${w}${icon("x")}</button>`)); host.hidden = !d[key].length; text(); onChange?.(); };
     const add = () => {
       const words = input.value.split(/[、,，/／;；\s]+/).map((w) => [...w.trim()].slice(0, LIMIT.ownKind).join("")).filter(Boolean);
       if (!words.length) { shake(input); return; }
@@ -116,13 +118,20 @@ export default function OwnItemScreen({ params }) {
     return el;
   };
 
+  /* ---------- 尺寸規格：衣服填尺寸表（一個尺寸一列），其他填寬深高；兩種只會存一種 ---------- */
+  const paintSpec = () => {
+    chartEl = wear ? ChartFields({ sizes: () => d.sizes, value: d.chart, onChange: (v) => { d.chart = v; } }) : null;
+    mount(specHost, wear ? chartEl : DimFields({ value: d.size, onChange: (v) => { d.size = v; } }));
+  };
+  const pickSpec = (id) => { wear = id === "wear"; paintSpec(); };
+
   /* ---------- 介紹：客人看得到，寫到進貨價之類的字就提醒 ---------- */
   const paintDesc = () => { countEl.textContent = `${[...d.desc].length}／${LIMIT.ownDesc}`; descNote.hidden = copyIsClean(`${d.name}\n${d.desc}`); };
 
   /* ---------- 存、刪 ---------- */
   function save() {
     let own;
-    try { own = saveOwn({ ...d, cost: d.cost || 0 }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
+    try { own = saveOwn({ ...d, cost: d.cost || 0, size: wear ? null : d.size, chart: wear ? d.chart : null }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
     const before = picOf(own.id), put = pic === before ? { ok: true } : pic ? savePic(own.id, pic) : (dropPic(own.id), { ok: true });
     if (!listingOf(own.id)) listOne(own.id);
     saved = true;
@@ -179,12 +188,18 @@ export default function OwnItemScreen({ params }) {
           <p class="field-hint row between g3"><span>前三行會放在商品頁和文案裡</span><span class="num" ref=${(x) => { countEl = x; }}></span></p>
           <div class="notice notice-need" ref=${(x) => { descNote = x; }}>${icon("alert")}<span>裡面有「進貨價」「批發」這類的字，客人看得到，確定要寫嗎？</span></div></div>
         ${Words("colors", "顏色", "例：奶茶、雪白")}
-        ${Words("sizes", "尺寸", "例：S、M、L")}
+        ${Words("sizes", "尺寸", "例：S、M、L", () => chartEl?.refresh())}
+      </div>
+      ${Head("尺寸規格", "可以不填")}
+      <div class="ruled col g5 sl-own-spec">
+        ${Seg([{ id: "box", name: "一般商品" }, { id: "wear", name: "衣服" }], wear ? "wear" : "box", pickSpec, "尺寸怎麼填")}
+        <div ref=${(x) => { specHost = x; }}></div>
+        ${Text("material", "材質", { max: LIMIT.ownMaterial, placeholder: "例：棉、毛線", hint: "客人會在店面和文案看到" })}
       </div>
       ${had ? html`<div class="ruled sl-own-end"><button class="btn btn-plain sl-danger" type="button" @click=${remove}>${icon("trash")}刪掉這個商品</button></div>` : null}
     </section>`;
 
   const el = Screen({ title: had ? "改商品" : "加我自己的商品", back: true, pg: "sky", onBack: leave, className: "sl sl-ownitem", body, cta: html`<button class="btn btn-primary btn-lg" type="button" @click=${save}>${had ? "存起來" : "存好並上架"}</button>` });
-  paintPhoto(); paintProfit(); paintShip(); paintStock(); paintDesc();
+  paintPhoto(); paintProfit(); paintShip(); paintStock(); paintDesc(); paintSpec();
   return el;
 }

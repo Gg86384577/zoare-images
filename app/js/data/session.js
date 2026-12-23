@@ -3,6 +3,7 @@
 
 import { createStore } from "../core/store.js";
 import { getItem, getPool, listItems, listPools } from "./catalog.js";
+import { sizeOf } from "./size.js";
 import { priceOf, unitOf, snapQty, cartCheck, effectiveTier, getPlan, TIERS, VIP_CREDIT, NON_MIN, GEN_MIN_QTY, dgCost, ORIGIN, STATUS, CANCELLED } from "./rules.js";
 
 const DAY = 86400000;
@@ -519,7 +520,8 @@ export function seedSession(now = Date.now()) {
   const a = pick(hi, 2).map((it) => line(it, 2));
   const b = [...pick(hi, 3).slice(2), ...pick(mid, 2), ...pick(lo, 1)].map((it) => line(it, 1));
   const c = [...pick(mid, 3).slice(1), ...pick(lo, 2).slice(1)].map((it) => line(it, 2));
-  const d = jp.slice(-3).map((it) => line(it, 1));
+  // 最早那張（已出貨）多放兩款廠商有給尺寸的：我的商城示範上架時，看得到尺寸怎麼跟著帶過去
+  const tail = jp.slice(-3), d = [...tail, ...jp.filter((it) => sizeOf(it) && !tail.includes(it)).slice(0, 2)].map((it) => line(it, 1));
   const orders = [];
   if (a.length) orders.push(mk({ id: orderId("jp", T(3 * HOUR)), line: "jp", at: T(3 * HOUR), status: "待付款", times: { 待付款: T(3 * HOUR) }, lines: a,
     groups: [{ pool: hi.id, label: hi.label, pct: hi.pct, state: "wait" }] }));

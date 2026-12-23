@@ -11,12 +11,14 @@ import { Screen, nav } from "../core/app.js";
 import { glint, countUp, bump } from "../core/motion.js";
 import { Shot, pageOf } from "../core/shot.js";
 import { Yen, No, Lead, FlipClock } from "../core/print.js";
+import { SizeBlock, SpecTable } from "../core/sizes.js";
+import { sizeOf, sizeText, specRows } from "../data/size.js";
 import { getItem, listItems, familyOf } from "../data/catalog.js";
 import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
 import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
-import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, featureOf } from "./home.js";
+import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, featureOf, openLineSheet } from "./home.js";
 
 /* ================================================================== 三種商品頁共用 */
 
@@ -54,8 +56,17 @@ export function titleSize(name, width = 362) {
   return 30;
 }
 
-/** 規格表。rows＝[["日本現貨", 內容], …]，空的那列自己跳過 */
-export const SpecTable = (rows) => html`<table class="spec"><tbody>${rows.filter((r) => r && r[1] != null && r[1] !== "").map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>`)}</tbody></table>`;
+export { SpecTable };
+
+/** 沒有尺寸的商品：規格表裡老實寫「還沒提供」，旁邊可以用 LINE 問。what＝「廠商」「官方」 */
+export function AskSize(item, { who = "廠商", lead } = {}) {
+  const ask = () => openLineSheet({
+    title: "用 LINE 問尺寸",
+    lead: lead || `這款${who}還沒提供尺寸。加我們 LINE、把下面這段話貼過去，我們問到再回你。`,
+    message: `想問尺寸：${item.name}`,
+  });
+  return html`<span class="pd-nosize">${who}還沒提供<button class="btn btn-plain" type="button" @click=${ask}>用 LINE 問</button></span>`;
+}
 
 /** 倒數的翻頁鐘，橫的一排：「04 時 59 分 57 秒 結單」 */
 export function ClockRow(until, word = "結單") {
@@ -122,6 +133,7 @@ export default function Product({ params }) {
 
   const gallery = Gallery(item);
   const cartBtn = CartButton();
+  const size = sizeOf(item), specs = specRows(item).filter(([k]) => k !== "尺寸");      // 有尺寸的：下面有一整頁方格紙；沒有的：表格裡老實寫
 
   /* ---- 價格：超大的數字，旁邊一張圓貼紙講 VIP ---- */
   const priceHost = html`<div class="pd-pricebox"></div>`;
@@ -338,11 +350,17 @@ export default function Product({ params }) {
             [badge.text, html`<b>${leadText(item)}</b>${item.clr ? null : html`<br>${stockNote(item)}`}`],
             ["出貨時間", item.stock === "pre" && item.shipText ? item.shipText : ""],
             ["建議售價", item.retail ? html`<b>${nt(item.retail)}</b>，照這個價賣，一個賺 ${nt(item.retail - price())}` : ""],
-            ["規格", item.spec || ""],
+            ["尺寸", size ? sizeText(size) : AskSize(item)],
+            ...(size ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
         </div>
       </section>
+
+      ${size ? html`<section class=${`section pd-page pd-size pg-${pg === "lemon" ? "pink" : "lemon"} grain`}>
+        ${SectionHead("尺寸規格", { big: true, sub: "放在方格紙上比給你看" })}
+        ${SizeBlock(item, { bleed: true })}
+      </section>` : null}
 
       ${unitHost}
       ${poolHost}

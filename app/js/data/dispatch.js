@@ -34,7 +34,7 @@ export const MODULES = [
   { id: "ship", name: "寄件", mono: "寄", tone: 3, lane: "ops", minutes: 15, desc: "建立 7-11 賣貨便寄件單", does: "建立寄件單", done: "寄件單建好了", out: true,
     keywords: ["寄件", "出貨", "寄出", "賣貨便", "寄給", "物流單"] },
   { id: "catalog", name: "型錄", mono: "錄", tone: 4, lane: "content", minutes: 25, desc: "整理商品資料、上架下架", does: "整理商品資料", done: "商品資料整理好了",
-    keywords: ["型錄", "上架", "下架", "商品資料", "新品整理", "整理新品"] },
+    keywords: ["型錄", "上架", "下架", "商品資料", "新品整理", "整理新品", "尺寸規格", "商品尺寸", "商品的尺寸", "商品規格", "商品的規格", "補尺寸", "補上尺寸", "沒有尺寸", "沒尺寸", "尺寸補", "填尺寸", "尺寸填", "量尺寸", "尺寸量", "尺寸表補", "規格補"] },
   { id: "copy", name: "文案", mono: "文", tone: 5, lane: "content", minutes: 10, desc: "寫貼文、標題、商品介紹", does: "寫文案", done: "文案寫好了",
     keywords: ["文案", "寫一篇", "標題", "介紹文", "貼文內容"] },
   { id: "poster", name: "宣傳圖", mono: "圖", tone: 1, lane: "content", minutes: 20, desc: "做宣傳圖、倒數圖、圖卡", does: "做宣傳圖", done: "圖做好了",
