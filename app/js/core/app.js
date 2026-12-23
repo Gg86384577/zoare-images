@@ -282,6 +282,7 @@ export async function openApp(id, { tab, params } = {}) {
   d.classList.add(`theme-${def.theme || "light"}`);
   d.dataset.app = def.id;
   document.getElementById("stage")?.classList.toggle("is-dark", def.theme === "dark");
+  try { window.dispatchEvent(new CustomEvent("zoare:theme", { detail: def.theme || "light" })); } catch { /* 忽略 */ }
   const tabId = tab || def.tabs?.[0]?.id || "main";
   const route = def.tabs?.length ? def.tabs.find((t) => t.id === tabId).route : def.home;
   active = { def, stacks: { [tabId]: [{ route, params: params || {}, scrollTop: 0 }] }, tabId, shown: old || null, token: 0, locked: false };

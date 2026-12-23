@@ -4,7 +4,8 @@
    2. 內容放在霧面玻璃片上：上緣有一道亮邊、下面是很淡的彩色陰影。
    3. 導覽列、分頁列、主要按鈕是比較厚的玻璃膠囊，浮在內容上面。
    兩個主題：.theme-light（客人的 app、客人自己的商城）／.theme-dark（老闆的調度台）。
-   客人版主色有四套可以換：data-accent="iris | berry | jade | ink"，換主色只改這一個檔案。
+   主色可以自己選（16 個內建色，也可以自己調）：這裡寫的是預設；選了別的顏色，js/data/palette.js 會算出整套
+   主色（--action… --aurora-4）直接寫在 #device 上蓋過去，並保證上面的字都看得清楚。
    對比都實際算過（WCAG）：內文 ≥ 4.5:1，大字與圖示 ≥ 3:1，數值寫在各變數旁邊。 */
 
 :root {
@@ -125,43 +126,6 @@
   --shadow-float: 0 2px 6px rgba(24, 28, 60, .06), 0 18px 40px -14px rgba(40, 50, 120, .28);
   --scrim: rgba(18, 19, 28, .38);
 }
-.theme-light[data-accent="berry"] {             /* 莓果粉 */
-  --action: #d6336c;         /* 白字 4.62:1 */
-  --action-2: #b5309a;       /* 白字 5.45:1 */
-  --action-press: #b02458;
-  --action-text: #b02458;    /* 淡底 5.57:1 */
-  --action-soft: #ffe8f0;
-  --action-glow: rgba(214, 51, 108, .3);
-  --aurora-1: #ffc7da;
-  --aurora-2: #e2d1ff;
-  --aurora-3: #ffd9c2;
-  --aurora-4: #cfe6ff;
-}
-.theme-light[data-accent="jade"] {              /* 玉石綠 */
-  --action: #087f65;         /* 白字 4.96:1 */
-  --action-2: #0b6e8a;       /* 白字 5.81:1 */
-  --action-press: #06664f;
-  --action-text: #06664f;    /* 淡底 6.08:1 */
-  --action-soft: #ddf5ee;
-  --action-glow: rgba(8, 127, 101, .3);
-  --aurora-1: #bdefdd;
-  --aurora-2: #c4e6ff;
-  --aurora-3: #f1f0bf;
-  --aurora-4: #e3d6ff;
-}
-.theme-light[data-accent="ink"] {               /* 墨黑 */
-  --action: #12131c;
-  --action-2: #2b2e45;
-  --action-press: #000000;
-  --action-text: #12131c;
-  --action-soft: #e9eaf2;
-  --action-glow: rgba(18, 19, 28, .26);
-  --aurora-1: #d6dbea;
-  --aurora-2: #e8dff2;
-  --aurora-3: #d6ebee;
-  --aurora-4: #f1ead9;
-}
-
 /* ============ 深色主題：老闆的調度台 ============ */
 .theme-dark {
   color-scheme: dark;

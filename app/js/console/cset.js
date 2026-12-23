@@ -11,6 +11,8 @@ import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
 import { ModuleMono, clockText, follow } from "./view.js";
 import { sure, paint, largeTitle, clockAt, setText } from "./inbox.js";
 import { syncBadges } from "./boot.js";
+import { ColorPicker } from "../core/colorpick.js";
+import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 
 const pad = (h) => `${String(h).padStart(2, "0")}:00`;
 const FROM = [5, 12];      // 「幾點開始可以發」能調的範圍
@@ -193,7 +195,13 @@ export default function ConsoleSettingsScreen() {
         <div ref=${(x) => { softHost = x; }}></div>
       </section>
 
-      <section class="section fx-rise" style="--i:4" aria-label="示範">
+      <section class="section fx-rise" style="--i:4" aria-label="顏色">
+        <h2 class="t-heading">調度台的顏色</h2>
+        <p class="t-caption t-2">點了馬上換。每個 bot 的顏色在「bot」那一頁，點一個 bot 就能改。</p>
+        <div class="card card-pad">${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), mode: "dark", label: "調度台的顏色", onPick: (id) => setColor("console", id) })}</div>
+      </section>
+
+      <section class="section fx-rise" style="--i:5" aria-label="示範">
         <h2 class="t-heading">示範</h2>
         <div class="card card-pad cs-demo">
           <div class="row g4">
@@ -211,7 +219,7 @@ export default function ConsoleSettingsScreen() {
         </div>
       </section>
 
-      <section class="section fx-rise" style="--i:5">
+      <section class="section fx-rise" style="--i:6">
         <button class="btn btn-ghost btn-block" type="button" @click=${() => openApp("launcher")}>${icon("logout")}回到入口</button>
       </section>`,
   }));

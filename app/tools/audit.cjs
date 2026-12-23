@@ -8,7 +8,7 @@
 //   node app/tools/audit.cjs --all=console         調度台
 //   node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
 //   node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740
-//   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787 --accent=berry|jade|ink（換一套主色再量）
+//   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787 --accent=mint|honey|c:95:vivid…（換一個顏色再量；調度台量的是調度台的顏色）
 // 對比是從截圖的實際像素量的（玻璃、漸層、底圖都算得到）：一般字要 4.5:1，大字（24px 以上，或 18.66px 以上的粗體）要 3:1。
 
 const { chromium } = require("playwright");
@@ -45,10 +45,10 @@ const ROUTES = {
     { route: "library" }, { route: "formulas" },
     { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },
     { route: "listing", params: "({ id: M.seller.get().listings[0].id })" },
-    { route: "storefront" }, { route: "plusone" }, { route: "mallset" },
+    { route: "storefront" }, { route: "plusone" }, { route: "mallset" }, { route: "ownitem" }, { route: "decorate" },
   ],
   console: [
-    { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "modules" },
+    { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "bots" }, { route: "modules" }, { route: "usage" }, { route: "siri" },
     { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
     { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
   ],
@@ -240,7 +240,7 @@ async function main() {
     try {
       await pg.evaluate(async ({ step, app, accent }) => {
         const [C, S, M, K] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js")]);
-        if (accent) (await import("/js/data/prefs.js")).setAccent(accent);   // --accent=berry|jade|ink：換一套主色再量
+        if (accent) (await import("/js/data/prefs.js")).setColor(app === "console" ? "console" : "shop", accent);   // --accent=代號：換一個顏色再量
         const run = (code) => new Function("C", "S", "M", "K", `return (async () => { ${code} })()`)(C, S, M, K);
         const { nav, openApp } = window.__zoare;
         if (nav.appId !== app) await openApp(app);

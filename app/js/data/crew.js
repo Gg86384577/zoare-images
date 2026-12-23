@@ -1,0 +1,225 @@
+// ZOARÉ 調度台 — AI 與 bot 的名單：誰是誰、誰負責什麼、什麼顏色；還有調度員叫什麼名字
+//
+// 三層：AI（Grok Bot、Claude、ChatGPT…）→ 底下的 bot → bot 負責的功能（dispatch.js 的模組）。
+// 每個功能一定剛好有一個 bot 負責；一個 bot 可以負責好幾個功能，也可以先不分工作（待命）。
+// 交代一件事時，調度員照功能分配站，畫面上看到的就是負責那個功能的 bot 出動。
+//
+// 名單可以改：改名、換顏色、換到別的 AI、加新的 bot、把功能交給別人。存在這台裝置。
+// 功能的開關還是在調度台（desk.modulesOn），這裡不另外記一份，兩邊才不會打架。
+
+import { createStore } from "../core/store.js";
+import { MODULES, getModule } from "./dispatch.js";
+import { BOT_COLORS } from "./palette.js";
+import { MINE } from "./crew-mine.js";
+
+export const CHIEF_NAME = "調度員";          // 還沒取名字之前的稱呼
+export const CHIEF_IDEAS = ["總管", "店長", "小助手", "阿財", "Jarvis"];
+const CHIEF_MAX = 8, BOT_MAX = 8, AI_MAX = 12;
+
+/** bot 的外型：同一個 AI 的 bot 長得像一家人，不看顏色也分得出來 */
+export const SHAPES = [{ id: "square", name: "方頭" }, { id: "arch", name: "圓頂" }, { id: "round", name: "圓頭" }, { id: "hex", name: "六角" }];
+
+const AIS = [
+  { id: "grok", name: "Grok Bot", shape: "square", color: "ice", hint: "很多 bot 一起跑，每天的例行工作" },
+  { id: "claude", name: "Claude", shape: "arch", color: "coral", hint: "網站、商品資料、報表和檔案" },
+  { id: "chatgpt", name: "ChatGPT", shape: "round", color: "mint", hint: "寫文案、做圖" },
+];
+// 功能預設給誰、什麼顏色（分工照老闆現在的用法：圖和文字給 ChatGPT、網站和資料給 Claude，其他給 Grok Bot 的一群 bot）
+const HOME = {
+  cs: ["grok", "ice"], quote: ["grok", "amber"], order: ["grok", "blue"], recon: ["grok", "leaf"], vendor: ["grok", "orange"], pool: ["grok", "violet"],
+  arrive: ["grok", "teal"], ship: ["grok", "sea"], catalog: ["claude", "coral"], copy: ["chatgpt", "pink"], poster: ["chatgpt", "orchid"], post: ["grok", "grape"],
+  patrol: ["grok", "lime"], blast: ["grok", "rose"], member: ["grok", "lemon"], report: ["claude", "mint"], archive: ["claude", "silver"], stock: ["grok", "slate"], gig: ["grok", "orange"],
+};
+const LANE_ORDER = ["cs", "ops", "content", "data"];
+const BY_LANE = [...MODULES].sort((a, b) => LANE_ORDER.indexOf(a.lane) - LANE_ORDER.indexOf(b.lane));
+
+/** 一個 bot 的功能清單：認得的、還沒被別人拿走的、不重複；拿到的記進 taken */
+const own1 = (mods, taken) => (Array.isArray(mods) ? mods : []).filter((m) => getModule(m) && !taken.has(m) && taken.add(m));
+
+/**
+ * 做出一份名單。給了 mine 就照它的：{ chief?: "名字", ais?: [{ id, name, shape, color, hint }], bots: [{ id?, name, ai, color?, mods?: [功能代號], note? }] }
+ * mine 沒提到的功能，照預設各配一個 bot（名字就是功能名）。
+ */
+export function build(mine = null) {
+  const ais = (mine?.ais?.length ? mine.ais : AIS).map((a) => ({ hint: "", shape: "hex", color: "silver", ...a }));
+  const known = new Set(ais.map((a) => a.id));
+  const taken = new Set();
+  const own = (mine?.bots || []).map((b, i) => {
+    const mods = own1(b.mods, taken);
+    return { id: b.id || `b${i + 1}`, name: b.name, ai: known.has(b.ai) ? b.ai : ais[0].id, color: b.color || HOME[mods[0]]?.[1] || BOT_COLORS[(i * 5) % BOT_COLORS.length].id, mods, note: b.note || "" };
+  });
+  const rest = BY_LANE.filter((m) => !taken.has(m.id)).map((m) => ({ id: m.id, name: m.name, ai: known.has(HOME[m.id]?.[0]) ? HOME[m.id][0] : ais[0].id, color: HOME[m.id]?.[1] || "ice", mods: [m.id], note: "" }));
+  return { chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief }, ais, bots: [...rest, ...own] };
+}
+
+/** 存下來的名單先整理過：每個功能剛好一個 bot 負責、bot 都屬於一個還在的 AI、名字不空 */
+function clean(s) {
+  const ais = s.ais.filter((a) => a && typeof a.id === "string" && a.name);
+  if (!ais.length) return build(MINE);
+  const ids = new Set(ais.map((a) => a.id)), seen = new Set(), used = new Set();
+  const bots = s.bots.filter((b) => b && typeof b.id === "string" && b.name && !used.has(b.id) && used.add(b.id)).map((b) => {
+    const mods = own1(b.mods, seen);
+    return { ...b, mods, ai: ids.has(b.ai) ? b.ai : ais[0].id };
+  });
+  // 沒人負責的功能：補回它預設的 bot
+  for (const m of BY_LANE) if (!seen.has(m.id)) {
+    const old = bots.find((b) => b.id === m.id);
+    if (old) old.mods.push(m.id); else bots.push({ id: m.id, name: m.name, ai: ids.has(HOME[m.id]?.[0]) ? HOME[m.id][0] : ais[0].id, color: HOME[m.id]?.[1] || "ice", mods: [m.id], note: "" });
+  }
+  return { ...s, ais, bots };
+}
+
+export const crew = createStore("crew", build(MINE), { version: 1, clean });
+const S = () => crew.get();
+const uid = () => "x" + Math.random().toString(36).slice(2, 8);
+const tidy = (x, max) => [...String(x || "").trim().replace(/\s+/g, " ")].slice(0, max).join("");
+
+/* ------------------------------------------------------------------ 調度員 */
+
+export const chiefName = () => S().chief.name || CHIEF_NAME;
+export const chiefNamed = () => !!S().chief.named;
+/** 幫調度員取名字（最多 8 個字）；給空的就變回「調度員」。回傳現在的名字 */
+export function nameChief(name) {
+  const n = tidy(name, CHIEF_MAX);
+  crew.set((s) => ({ ...s, chief: { ...s.chief, name: n || CHIEF_NAME, named: !!n && n !== CHIEF_NAME } }));
+  return chiefName();
+}
+
+/* ------------------------------------------------------------------ 看名單 */
+
+export const listAis = () => S().ais;
+export const getAi = (id) => S().ais.find((a) => a.id === id);
+export const listBots = (ai) => (ai ? S().bots.filter((b) => b.ai === ai) : S().bots);
+export const getBot = (id) => S().bots.find((b) => b.id === id);
+/** 這個功能是哪個 bot 負責（一定有一個） */
+export const botOf = (moduleId) => S().bots.find((b) => b.mods.includes(moduleId)) || null;
+export const aiOf = (moduleId) => getAi(botOf(moduleId)?.ai) || null;
+/** bot 名字旁邊要不要多寫功能：名字跟功能一樣的（「客服」負責客服）就不用重複 */
+export const dutyText = (bot) => (bot.mods.length ? bot.mods.map((m) => getModule(m).name).join("、") : "還沒分工作");
+/** 畫面上的順序：照 AI 的順序，一個 AI 接一個 */
+export const seatOrder = () => S().ais.flatMap((a) => S().bots.filter((b) => b.ai === a.id));
+
+/* ------------------------------------------------------------------ 改名單 */
+
+const sameName = (name, id) => S().bots.some((b) => b.id !== id && b.name === name);
+
+/**
+ * 新增或修改一個 bot。mods 給了就照給的分工：這些功能改由它負責，原本負責的 bot 少掉這幾項。
+ * 它放掉的功能（原本有、這次沒勾）不能沒人做：交給 dropTo 那個 bot；沒給就交給同一個 AI 手上最少的，再不行就別的 AI。
+ */
+export function saveBot({ id, name, ai, color, mods, note } = {}, dropTo) {
+  const old = id ? getBot(id) : null;
+  const n = tidy(name ?? old?.name, BOT_MAX);
+  if (!n) throw new Error("幫這個 bot 取個名字");
+  if (sameName(n, old?.id)) throw new Error(`已經有一個 bot 叫「${n}」了，換個名字才分得出來`);
+  const home = getAi(ai ?? old?.ai);
+  if (!home) throw new Error("選一個 AI");
+  const bot = { id: old?.id || uid(), name: n, ai: home.id, color: BOT_COLORS.some((c) => c.id === color) ? color : old?.color || "ice", mods: old ? [...old.mods] : [], note: note != null ? tidy(note, 40) : old?.note || "" };
+  let bots = old ? S().bots.map((b) => (b.id === old.id ? bot : b)) : [...S().bots, bot];
+  if (mods) {
+    const want = [...new Set(mods)].filter((m) => getModule(m));
+    const dropped = bot.mods.filter((m) => !want.includes(m));
+    bot.mods = want;
+    bots = bots.map((b) => (b.id === bot.id ? bot : { ...b, mods: b.mods.filter((m) => !want.includes(m)) }));
+    if (dropped.length) {
+      const to = heirOf(bots, bot, dropTo);
+      if (!to) throw new Error("至少要有一個別的 bot 可以接手，才能拿掉這個功能");
+      bots = bots.map((b) => (b.id === to.id ? { ...b, mods: [...b.mods, ...dropped] } : b));
+    }
+  }
+  crew.set({ bots });
+  return getBot(bot.id);
+}
+/** 誰來接手：指定的優先；不然同一個 AI 裡手上功能最少的（待命的先），再來才是別的 AI */
+function heirOf(bots, from, prefer) {
+  const others = bots.filter((b) => b.id !== from.id);
+  const asked = others.find((b) => b.id === prefer);
+  if (asked) return asked;
+  const least = (xs) => [...xs].sort((a, b) => a.mods.length - b.mods.length)[0];
+  return least(others.filter((b) => b.ai === from.ai)) || least(others) || null;
+}
+/** 刪掉這個 bot 的話，它的功能會交給誰（先給畫面說清楚） */
+export const heirIf = (id, prefer) => { const b = getBot(id); return b ? heirOf(S().bots, b, prefer) : null; };
+
+/** 刪掉一個 bot；它負責的功能交給別人。回傳可以拿去 restoreCrew 的原本名單 */
+export function removeBot(id, dropTo) {
+  const b = getBot(id);
+  if (!b) return null;
+  const to = heirOf(S().bots, b, dropTo);
+  if (!to) throw new Error("至少要留一個 bot");
+  const before = S().bots;
+  crew.set({ bots: before.filter((x) => x.id !== id).map((x) => (x.id === to.id ? { ...x, mods: [...x.mods, ...b.mods] } : x)) });
+  return before;
+}
+export const restoreCrew = (bots) => { if (Array.isArray(bots) && bots.length) crew.set({ bots }); };
+
+/** 把一個功能交給另一個 bot */
+export function moveModule(moduleId, botId) {
+  const to = getBot(botId);
+  if (!to || !getModule(moduleId) || to.mods.includes(moduleId)) return to || null;
+  crew.set({ bots: S().bots.map((b) => (b.id === botId ? { ...b, mods: [...b.mods, moduleId] } : { ...b, mods: b.mods.filter((m) => m !== moduleId) })) });
+  return getBot(botId);
+}
+/** 把 bot 換到別的 AI（之後它做的事算那個 AI 的用量） */
+export const setBotAi = (botId, aiId) => { if (getAi(aiId)) crew.set({ bots: S().bots.map((b) => (b.id === botId ? { ...b, ai: aiId } : b)) }); };
+
+/** 新增或修改一個 AI（名字、顏色、外型） */
+export function saveAi({ id, name, color, shape, hint } = {}) {
+  const old = id ? getAi(id) : null;
+  const n = tidy(name ?? old?.name, AI_MAX);
+  if (!n) throw new Error("幫這個 AI 取個名字");
+  if (S().ais.some((a) => a.id !== old?.id && a.name === n)) throw new Error(`已經有「${n}」了`);
+  const ai = { id: old?.id || uid(), name: n, color: BOT_COLORS.some((c) => c.id === color) ? color : old?.color || "silver", shape: SHAPES.some((x) => x.id === shape) ? shape : old?.shape || "hex", hint: hint != null ? tidy(hint, 24) : old?.hint || "" };
+  crew.set({ ais: old ? S().ais.map((a) => (a.id === ai.id ? ai : a)) : [...S().ais, ai] });
+  return ai;
+}
+/** 拿掉一個 AI：它底下的 bot 要先搬走（還有 bot 就不能拿掉） */
+export function removeAi(id) {
+  if (S().ais.length <= 1) throw new Error("至少要留一個 AI");
+  const n = listBots(id).length;
+  if (n) throw new Error(`它底下還有 ${n} 個 bot，先換到別的 AI`);
+  crew.set({ ais: S().ais.filter((a) => a.id !== id) });
+}
+export const resetCrew = () => crew.reset();
+
+/* ------------------------------------------------------------------ 一個案子有幾個 bot */
+
+const RANK = { run: 0, stuck: 1, wait: 2, todo: 3, done: 4 };
+
+/**
+ * 一件事（案子）派了哪些 bot，照上場的順序；同一個 bot 做兩站只列一次。
+ * 回傳 [{ bot, ai, state, texts: [做什麼…], gate, hard }]
+ *   state：它在這個案子裡現在的樣子 run 在做｜stuck 卡住｜wait 等你同意｜todo 還沒輪到｜done 做完了
+ */
+export function teamOf(task) {
+  const seen = new Map();
+  for (const x of task?.steps || []) {
+    const bot = botOf(x.module);
+    if (!bot) continue;
+    const asks = !!x.gate && !x.approved && x.state !== "done";
+    const row = seen.get(bot.id) || { bot, ai: getAi(bot.ai), state: "done", texts: [], gate: false, hard: false };
+    if (RANK[x.state] < RANK[row.state]) row.state = x.state;
+    row.texts.push(x.text);
+    row.gate = row.gate || asks;
+    row.hard = row.hard || (asks && !!x.gate.hard);
+    seen.set(bot.id, row);
+  }
+  return [...seen.values()];
+}
+
+/** 這個案子的 bot 數：{ total, run, wait, stuck, todo, done, byAi: [{ ai, n }] } */
+export function teamCount(task) {
+  const team = teamOf(task);
+  const n = (st) => team.filter((x) => x.state === st).length;
+  const byAi = S().ais.map((ai) => ({ ai, n: team.filter((x) => x.bot.ai === ai.id).length })).filter((x) => x.n);
+  return { total: team.length, run: n("run"), wait: n("wait"), stuck: n("stuck"), todo: n("todo"), done: n("done"), byAi };
+}
+/** 「4 個 bot・2 個正在做」：案子卡片上的一句話 */
+export function teamText(task) {
+  const c = teamCount(task);
+  if (!c.total) return "";
+  const now = c.run ? `${c.run} 個正在做` : c.stuck ? `${c.stuck} 個卡住` : c.wait ? `${c.wait} 個等你同意` : c.todo && !c.done ? "等著上場" : c.todo ? `還有 ${c.todo} 個沒上場` : "都做完了";
+  return `${c.total} 個 bot・${now}`;
+}
+/** 「Grok Bot 3・ChatGPT 1」：這個案子每個 AI 出幾個 bot */
+export const teamByAi = (task) => teamCount(task).byAi.map((x) => `${x.ai.name} ${x.n}`).join("・");

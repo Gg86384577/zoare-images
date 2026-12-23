@@ -38,7 +38,7 @@
 
 /* 調度台卡片：深色玻璃 */
 .lc-dark {
-  background: radial-gradient(120% 100% at 100% 0%, rgba(76, 91, 255, .55), transparent 60%), radial-gradient(90% 90% at 0% 100%, rgba(34, 211, 238, .22), transparent 60%), var(--surface-0);
+  background: radial-gradient(120% 100% at 100% 0%, var(--aurora-1), transparent 62%), radial-gradient(90% 90% at 0% 100%, var(--aurora-2), transparent 60%), var(--surface-0);
   box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), var(--shadow-float);
 }
 .lc-dark .lc-go { background: var(--surface-3); }
@@ -52,20 +52,3 @@
 .lc-node.is-need { fill: var(--need); stroke: none; }
 .lc-t { font-size: var(--fs-micro); font-weight: 800; text-anchor: middle; fill: var(--text-2); }
 .lc-node.is-you ~ .lc-t:nth-of-type(1), .lc-tree .lc-t:nth-of-type(1), .lc-tree .lc-t:nth-of-type(2), .lc-tree .lc-t:nth-of-type(4), .lc-tree .lc-t:nth-of-type(6) { fill: var(--ink); }
-
-/* 主色選擇 */
-.lc-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
-.lc-swatch {
-  display: flex; flex-direction: column; align-items: center; gap: var(--s2);
-  min-height: var(--tap);
-  padding: var(--s4) var(--s1) var(--s3);
-  border-radius: var(--r-lg);
-  background: var(--glass-fill-strong);
-  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--hairline);
-  font-size: var(--fs-micro); font-weight: 600; color: var(--text-2);
-  transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-base) var(--ease-out), color var(--t-base);
-}
-.lc-swatch i { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 14px -6px rgba(18, 19, 28, .45); transition: transform var(--t-slow) var(--ease-spring); }
-.lc-swatch:active { transform: scale(.95); }
-.lc-swatch.is-on { color: var(--text-1); font-weight: 800; box-shadow: inset 0 0 0 2px var(--action), 0 8px 20px -10px var(--action-glow); }
-.lc-swatch.is-on i { transform: scale(1.12); }

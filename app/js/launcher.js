@@ -1,10 +1,11 @@
-// ZOARÉ app — 入口頁：選「客人版」或「老闆調度台」，順便可以換主色。
-import { html, svg } from "./core/dom.js";
+// ZOARÉ app — 入口頁：選「客人版」或「老闆調度台」，順便選兩邊的顏色。
+import { html, svg, mount } from "./core/dom.js";
 import { icon } from "./core/icons.js";
 import { Screen, nav, openApp, LOGO_DARK } from "./core/app.js";
 import { confirmSheet, toast } from "./core/sheet.js";
 import { clearAll } from "./core/store.js";
-import { ACCENTS, prefs, setAccent } from "./data/prefs.js";
+import { ColorPicker } from "./core/colorpick.js";
+import { choicesOf, colorOf, modeOf, setColor, paintPlace } from "./data/prefs.js";
 
 /** 調度台卡片上的小樹狀圖（裝飾）：線會流動，表示事情正在一站一站往前走 */
 function miniTree() {
@@ -30,23 +31,28 @@ function miniTree() {
 }
 
 export default function Launcher() {
-  const swatches = () => ACCENTS.map((a) => html`
-    <button class="lc-swatch ${prefs.get().accent === a.id ? "is-on" : ""}" type="button" aria-label=${`主色：${a.name}`} aria-pressed=${String(prefs.get().accent === a.id)}
-      @click=${(e) => {
-        setAccent(a.id);
-        for (const b of e.currentTarget.parentElement.children) { b.classList.toggle("is-on", b === e.currentTarget); b.setAttribute("aria-pressed", String(b === e.currentTarget)); }
-      }}>
-      <i style=${`background:${a.swatch}`}></i><span>${a.name}</span>
-    </button>`);
+  // 顏色：先選哪一個 app，再點顏色。調度台的顏色直接反映在上面那張深色卡片上
+  let place = "shop", pickHost, seg;
+  function Colors() {
+    return ColorPicker({ choices: choicesOf(place), value: colorOf(place), mode: modeOf(place), label: place === "shop" ? "客人版的顏色" : "調度台的顏色",
+      onPick: (id) => { setColor(place, id); paintPlace(deskCard, "console"); } });
+  }
+  function choose(p) {
+    place = p;
+    seg.style.setProperty("--i", p === "shop" ? "0" : "1");
+    for (const b of seg.querySelectorAll("button")) { const on = b.dataset.p === p; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
+    mount(pickHost, Colors());
+  }
 
   async function resetDemo() {
     const ok = await confirmSheet({ title: "重設示範資料？", text: "購物車、訂單、我的商城、調度台的任務都會回到一開始的樣子。", yes: "重設", no: "先不要" });
     if (!ok) return;
-    clearAll({ keep: ["prefs"] });        // 主色是你的偏好，不跟著重設
+    clearAll({ keep: ["prefs"] });        // 顏色是你的偏好，不跟著重設
     toast("已重設，全部回到一開始的樣子");
   }
 
-  return Screen({
+  let deskCard;
+  const el = Screen({
     navbar: false,
     className: "launcher",
     body: html`
@@ -75,7 +81,7 @@ export default function Launcher() {
           </span>
         </button>
 
-        <button class="card-glass theme-dark lc-card lc-dark" type="button" @click=${() => openApp("console")}>
+        <button class="card-glass theme-dark lc-card lc-dark" type="button" ref=${(x) => { deskCard = x; }} @click=${() => openApp("console")}>
           <span class="row g4">
             <span class="lc-ico">${icon("tree")}</span>
             <span class="col grow">
@@ -95,8 +101,15 @@ export default function Launcher() {
       </div>
 
       <div class="section fx-rise" style="--i:5">
-        <div class="section-head"><h2 class="t-title">客人版的主色</h2><span class="t-caption t-2">點了馬上換</span></div>
-        <div class="lc-swatches">${swatches()}</div>
+        <div class="section-head"><h2 class="t-title">顏色自己選</h2><span class="t-caption t-2">點了馬上換</span></div>
+        <div class="card card-pad col g4">
+          <div class="seg" role="group" aria-label="要換哪一個 app 的顏色" style="--n:2" ref=${(x) => { seg = x; }}>
+            <i class="seg-thumb"></i>
+            <button type="button" data-p="shop" @click=${() => choose("shop")}>客人版</button>
+            <button type="button" data-p="console" @click=${() => choose("console")}>調度台</button>
+          </div>
+          <div ref=${(x) => { pickHost = x; }}></div>
+        </div>
       </div>
 
       <div class="section fx-rise" style="--i:6">
@@ -104,4 +117,7 @@ export default function Launcher() {
         <button class="btn btn-plain" type="button" @click=${resetDemo}>${icon("refresh")}重設示範資料</button>
       </div>`,
   });
+  choose("shop");
+  paintPlace(deskCard, "console");
+  return el;
 }

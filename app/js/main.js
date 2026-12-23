@@ -46,6 +46,8 @@ registerApp({
     storefront: () => import("./seller/storefront.js"),
     plusone: () => import("./seller/plusone.js"),
     mallset: () => import("./seller/mallset.js"),
+    ownitem: () => import("./seller/ownitem.js"),
+    decorate: () => import("./seller/decorate.js"),
   },
   // 打開客人版時：載入商品、接上購物車的數字
   onOpen: async () => (await import("./shop/boot.js")).default(),
@@ -60,7 +62,7 @@ registerApp({
     { id: "tree", label: "樹狀圖", icon: "tree", route: "tree" },
     { id: "give", label: "交代", icon: "plus", route: "give", main: true },
     { id: "schedule", label: "排程", icon: "calendar", route: "schedule" },
-    { id: "bots", label: "機器人", icon: "bot", route: "bots" },
+    { id: "bots", label: "bot", icon: "bot", route: "bots" },
   ],
   routes: {
     overview: () => import("./console/overview.js"),
@@ -73,6 +75,8 @@ registerApp({
     inbox: () => import("./console/inbox.js"),
     module: () => import("./console/module.js"),
     cset: () => import("./console/cset.js"),
+    usage: () => import("./console/usage.js"),
+    siri: () => import("./console/siri.js"),
   },
   // 打開調度台時：準備示範資料、開始讓任務往前走、接上「等你處理」的數字
   onOpen: async () => (await import("./console/boot.js")).default(),
@@ -94,6 +98,9 @@ addEventListener("hashchange", () => {
   const id = HASH[location.hash] || "launcher";
   if (nav.appId && nav.appId !== id) openApp(id).catch((err) => console.error(err));
 });
+
+// 換到另一個 app 的當下，換上那一個 app 自己的顏色
+addEventListener("zoare:theme", applyPrefs);
 
 /** 開始：data 是「換新版重新載入」時帶回來的狀態（平常是空的） */
 function start(data) {

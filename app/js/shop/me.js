@@ -10,7 +10,8 @@ import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
 import { session, setTier, listOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier } from "../data/session.js";
 import { TIERS } from "../data/rules.js";
-import { ACCENTS, prefs, setAccent } from "../data/prefs.js";
+import { choicesOf, colorOf, setColor } from "../data/prefs.js";
+import { ColorPicker } from "../core/colorpick.js";
 import { statusView, openLine } from "./order.js";
 
 const DAY = 86400000;
@@ -71,12 +72,7 @@ export default function Me() {
   }
 
   /* ---------- 設定 ---------- */
-  const swatches = html`<div class="sb-swatches" role="group" aria-label="主色">${ACCENTS.map((a) => html`
-    <button class="sb-swatch" type="button" data-a=${a.id} aria-label=${`主色：${a.name}`} @click=${() => { setAccent(a.id); paintAccent(); }}><i style=${`background:${a.swatch}`}>${icon("check", "ic-sm")}</i><span class="t-micro">${a.name}</span></button>`)}</div>`;
-  function paintAccent() {
-    for (const b of swatches.children) { const on = b.dataset.a === prefs.get().accent; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
-  }
-  paintAccent();
+  const colors = ColorPicker({ choices: choicesOf("shop"), value: colorOf("shop"), label: "這個 app 的顏色", onPick: (id) => setColor("shop", id) });
 
   const ORDER = ["none", "gen", "vip"];
   function paintTier(animate) {
@@ -123,8 +119,8 @@ export default function Me() {
       <div class="section fx-rise" style="--i:3">
         <h2 class="t-heading">設定</h2>
         <section class="card card-pad col g4">
-          <div class="row between g3"><span class="t-name">外觀</span><span class="t-micro t-2">點了馬上換主色</span></div>
-          ${swatches}
+          <div class="row between g3"><span class="t-name">顏色</span><span class="t-micro t-2">點了馬上換</span></div>
+          ${colors}
         </section>
         <section class="card card-pad col g4 sb-demo">
           <div class="row between g3"><span class="t-name">切換身分</span><span class="badge badge-need">${icon("eye")}示範用</span></div>
