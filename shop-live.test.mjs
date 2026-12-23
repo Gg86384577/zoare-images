@@ -13,9 +13,10 @@ const ANN = "U" + "a".repeat(32), BEA = "U" + "b".repeat(32), OWNER = "U" + "d".
 const ITEMS = [
   { n: "Kamio 測試筆袋", b: "Kamio 文具", code: "K-1", g: 200, v: 180, c0: 120, moq: "6", pack: "6 個起", st: "", pb: { c: "JPY", d: 600 }, img: "https://img.test/k.jpg" },
   { n: "測試吊飾", b: "Nakajima 吊飾", code: "N-1", g: 300, v: 270, c0: 210, moq: "4", pack: "4 個起", st: "", pb: { c: "JPY", d: 900 }, img: "https://img.test/n.jpg" },
+  { n: "測試拍賣娃", b: "跳樓大拍賣 日本", code: "C-1", g: 150, v: 150, c0: 90, moq: "1", pack: "1 個起", st: "現貨", clr: 1, stk: 60, pb: { c: "JPY", d: 400 }, img: "https://img.test/c.jpg" },
   { n: "韓系女裝 冬季加絨高腰喇叭牛仔褲（藍）R01", b: "韓系女裝 韓國", code: "ZW-R01-1", g: 1010, v: 890, c0: 600, moq: "1", st: "現貨", org: "kr", hid: 1, img: "" },
 ];
-const PEN = pubKey("Kamio 文具|K-1"), CHARM = pubKey("Nakajima 吊飾|N-1");
+const PEN = pubKey("Kamio 文具|K-1"), CHARM = pubKey("Nakajima 吊飾|N-1"), SALE = pubKey("跳樓大拍賣 日本|C-1");
 const TOY = { id: "TEST01", name: "測試公仔", ip: "測試", cur: "JPY", price: 1000, variants: [{ name: "甲", limit: 0 }, { name: "乙", limit: 0 }], totalLimit: 0, saleAt: "", publishAt: "", closeAt: "", rules: "注意", mode: "buy", imgs: ["https://img.test/t.jpg"] };
 const rate = (JPY) => JSON.stringify({ manual: { JPY }, day: "2099-01-01" });
 
@@ -150,6 +151,16 @@ test("老闆已經取消的那張：不算數，購物車留著，再送是新�
 test("伺服器清楚說不行（503、門檻沒過）：馬上講原因，不去查、不留編號", async () => {
   await fresh(); S.cartSet("TEST01", 2, { variant: "0" }); net = (p) => (p === "/daigou/api/order" ? Response.json({ ok: false, error: "價格更新中，請稍後再試" }, { status: 503 }) : "");
   asked = []; await assert.rejects(send("daigou"), /價格更新中/); assert.deepEqual([asked.filter((p) => p === "/shop/app").length, pending()], [0, []]);
+});
+
+test("跳樓大拍賣剛被別人買走：退回來之後，購物車就知道剩幾個；改少了再送就成立", async () => {
+  await fresh(); S.cartSet(SALE, 40);
+  const other = await (await fetch(HOST + "/shop/order", { method: "POST", body: JSON.stringify({ t: BEA + "." + (await sign(env, BEA)), items: [{ k: SALE, q: 30 }], plat: "jp", form: { name: "小貝", phone: "0900000001", addr: "測試門市", note: "", pay: "轉帳" } }) })).json();
+  assert.equal(other.ok, true, other.error);
+  await assert.rejects(send(), /只剩 30 件/);
+  assert.deepEqual([C.getItem(SALE).left, cart(), orders().length], [30, [[SALE, 40]], 0]);
+  S.cartSet(SALE, 30);
+  assert.equal((await send()).orders.length, 1); assert.deepEqual(cart(), []);
 });
 
 test("伺服器做到一半出錯（500）：去查；真的沒成立就請他再按", async () => {

@@ -253,7 +253,8 @@ async function order(d) {
 async function one({ order: o, rows, credit }) {
   const no = cannotSend(rows);
   if (no.length) throw new Error(`「${no[0].item?.name || "有一樣商品"}」這個顏色現在不能線上下單，請先從購物車拿掉，或用 LINE 問我們。`);
-  const r = await send(o.line, "/shop/order", { items: rows.map(sendLine), form: formOf(o), plat: o.line === "women" ? "women" : "jp", coupon: credit?.id || "" });
+  const r = await send(o.line, "/shop/order", { items: rows.map(sendLine), form: formOf(o), plat: o.line === "women" ? "women" : "jp", coupon: credit?.id || "" })
+    .catch(async (e) => { if (e.data && rows.some((l) => l.item?.clr)) await Promise.race([refreshLeft(), wait(3000)]); throw e; });      // 拍賣的剛被別人買走：回購物車就寫著剩幾個
   if (r.real) {                                                    // 早就成立了：後來又改的還留在車裡
     cartTake(r.real.lines);
     const more = cartLines(o.line).length > 0;

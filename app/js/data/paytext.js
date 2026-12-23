@@ -9,14 +9,16 @@ const LINK = /https?:\/\/[^\s，。、）)」]+/;
 const CODE = /(?:代碼|代號)\s*[：:]?\s*(\d{3})(?!\d)|[（(]\s*(\d{3})\s*[)）]/g;
 const BANKS = new Set("000 004 005 006 007 008 009 011 012 013 016 017 018 021 048 050 052 053 054 081 101 102 103 108 118 147 700 803 805 806 807 808 809 810 812 815 816 822 823 824 826".split(" "));
 
+const half = (s) => s.replace(/[０-９－]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)), TEL = /(?:電話|手機|TEL)\s*[：:]?\s*\d[\d\s-]*/gi;
+
 export function payRows(text) {
   const codes = [...String(text || "").matchAll(CODE)].map((m) => m[1] || m[2]), isBank = (c) => (codes.length ? codes.includes(c) : BANKS.has(c));
   return String(text || "").split(/\r?\n/).map((t) => t.trim()).filter(Boolean).map((line) => {
     const url = LINK.exec(line)?.[0];
     if (url) return { k: line.replace(url, "").replace(/[：:，。、\s]+$/, "").trim(), v: "", href: url };
     const m = /^([^：:]{1,10})[：:]\s*(.+)$/.exec(line), k = m ? m[1].trim() : "", v = m ? m[2].trim() : line;
-    // 10 個數字以上才當帳號（中間可以有空格、-）；電話之類的短號碼不算
-    const no = /\d(?:[\s-]?\d){9,}/.exec(v)?.[0];
+    // 10 個數字以上才當帳號（中間可以有空格、-，全形的數字也認得）；前面寫著電話、手機的不算
+    const no = /\d(?:[\s-]?\d){9,}/.exec(half(v).replace(TEL, ""))?.[0];
     if (!no) return { k, v };
     // 「822-123456789012」前面三碼是銀行代碼，要貼的帳號只有後面那一段；帳號本來就分好幾段的（123-018-0001234）整串都要
     const two = /^(\d{3})[\s-]+(\d(?:[\s-]?\d){9,})$/.exec(no);

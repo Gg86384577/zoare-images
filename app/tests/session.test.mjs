@@ -449,6 +449,9 @@ test("不用湊單的預購自己一組，訂單上記著什麼時候出貨；�
   // 舊訂單沒記國家：照代號看；女裝那種沒有國家的維持原本的說法
   assert.equal(S.groupText({ pool: "direct-cn", state: "direct" }), "不用湊單，付款後從中國寄出");
   assert.equal(S.groupText({ pool: "women", state: "direct" }), "不用湊單，付款後安排出貨");
+  // 很舊的訂單沒記是哪一天：不寫日期，不能出現「NaN/NaN」
+  assert.deepEqual(["po", "arr", "sh"].map((state) => S.groupText({ pool: "J1", state })), ["已向日本叫貨，約 2–3 週到台灣", "已到台灣", "已寄出"]);
+  assert.match(S.groupText({ pool: "J1", state: "sh", at: Date.UTC(2026, 11, 20) }), /^已寄出（12\/20）$/);
 });
 
 test("回報後五碼：全形數字也認得", () => {

@@ -266,6 +266,8 @@ test("老闆打的付款資料：一行一行排好；帳號複製只留數字�
   assert.equal(payRows("822 000000000000")[0].copy, "000000000000");
   assert.deepEqual(payRows("LINE Pay：https://pay.test/abc。"), [{ k: "LINE Pay", v: "", href: "https://pay.test/abc" }]);
   assert.equal(payRows("電話 0900-000").at(0).copy, undefined);
+  assert.deepEqual(payRows("戶名：示範 電話 0900-000-000"), [{ k: "戶名", v: "示範 電話 0900-000-000" }], "電話不是帳號，不能叫客人複製去匯款");
+  assert.deepEqual(payRows("帳號：００００－１２３４５６７８"), [{ k: "帳號", v: "００００－１２３４５６７８", copy: "000012345678" }], "全形的數字也能複製");
   assert.deepEqual(payRows(""), []);
 });
 

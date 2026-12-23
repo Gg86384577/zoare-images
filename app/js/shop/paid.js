@@ -27,7 +27,7 @@ export default function Paid({ params }) {
   if (!first) return Screen({ title: "下單完成", back: true, mast: "own", pg: "sky", className: "sb", body: Missing() });
 
   const id = first.id;
-  const plansOnly = first.lines.every((l) => l.plan);
+  const plansOnly = orderKind(first).kind === "plan";
   const cards = new Map();
   let stage = "", status = "";
   let titleEl, subEl, flowHost, sealHost, amtLabel, amtEl, idEl, stageHost;

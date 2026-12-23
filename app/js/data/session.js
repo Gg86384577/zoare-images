@@ -293,12 +293,13 @@ function orderId(line, now) {
 
 /** 訂單裡每個湊單組的一句話 */
 export function groupText(g) {
+  const on = g.at > 0 ? `（${mdTw(g.at)}）` : "";                    // 很舊的訂單沒記是哪一天
   switch (g.state) {
     case "wait": return `付款後開始湊單（這組目前 ${g.pct}%）`;
     case "pool": return g.defer ? "這一批先讓給別人了，排在下一批" : g.pct >= 100 ? "已湊滿，準備向日本叫貨" : `湊單中 ${g.pct}%・${g.nth ? `你排第 ${g.nth} 位（先付款先寄）・` : ""}湊滿後約 2–3 週`;
-    case "po": return `已向日本叫貨（${mdTw(g.at)}），約 2–3 週到台灣`;
-    case "arr": return `已到台灣（${mdTw(g.at)}）`;
-    case "sh": return `已寄出（${mdTw(g.at)}）`;
+    case "po": return `已向日本叫貨${on}，約 2–3 週到台灣`;
+    case "arr": return `已到台灣${on}`;
+    case "sh": return `已寄出${on}`;
     case "direct": {
       // 不用湊單的：寫從哪一國寄；預購寫什麼時候出貨（舊訂單沒記國家就照代號 direct-kr 看）
       const where = ORIGIN[g.origin || (String(g.pool).startsWith("direct-") ? String(g.pool).split("-")[1] : "")] || "";
