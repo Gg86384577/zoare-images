@@ -211,6 +211,11 @@ export default function ConsoleSettingsScreen() {
         <div ref=${(x) => { softHost = x; }}></div>
       </section>
 
+      <section class="section fx-rise" style="--i:5" aria-label="用講的交代">
+        <h2 class="t-heading">用講的交代</h2>
+        <div class="card list"><button class="list-row" type="button" @click=${() => nav.push("siri")}>${icon("mic")}<span class="col grow"><span class="t-name">嘿 Siri</span><span class="t-caption t-2">怎麼用講的交代事情、要不要唸出來</span></span>${icon("chev-r", "ic-sm chev")}</button></div>
+      </section>
+
       <section class="section fx-rise" style="--i:5" aria-label="顏色">
         <h2 class="t-heading">調度台的顏色</h2>
         <p class="t-caption t-2">點了馬上換。每個 bot 的顏色在「bot」那一頁，點一個 bot 就能改。</p>

@@ -1,0 +1,394 @@
+// 用講的交代：外面帶進來的字要洗乾淨、看懂的結果跟打字一模一樣（而且先不動手）、說回來的話對不對、沒有麥克風也不會壞
+import { test, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { NOW, HOUR, DAY, SIMPLIFIED } from "./helpers.mjs";
+import * as K from "../js/data/console.js";
+import { MODULES, schedule } from "../js/data/dispatch.js";
+import { nameChief, resetCrew, saveBot, chiefName } from "../js/data/crew.js";
+import { SAY_MAX, cleanSay, sayFromUrl, sayAddress, makesSense, seemsCut, isQuestion, understand, readBack, sayTime } from "../js/data/say.js";
+import * as Speech from "../js/core/speech.js";
+
+const MIN = 60e3;
+/** 乾淨的調度台：沒有示範任務，時間固定在 14:00 */
+function clean() {
+  K.resetDesk();
+  K.desk.set({ clock: NOW, playing: false, seeded: true, modulesOn: Object.fromEntries(MODULES.map((m) => [m.id, true])) });
+}
+const hear = (text, opt) => understand(text, K.desk.get(), NOW, opt);
+const back = (text, opt) => readBack(hear(text, opt), K.desk.get(), NOW);
+beforeEach(() => { clean(); resetCrew(); });
+
+/* ------------------------------------------------------------------ 外面帶進來的字 */
+
+test("外面帶進來的字：控制字元、倒著排的字元、換行、太長的，都先洗乾淨", () => {
+  assert.equal(cleanSay("  查一下\u0000今天\u202e的\u200b訂單\t 謝謝 "), "查一下今天的訂單 謝謝");
+  assert.equal(cleanSay("先對帳\n然後回覆客人\r\n"), "先對帳。然後回覆客人");
+  assert.equal(cleanSay("\n。，查訂單"), "查訂單");
+  assert.equal(cleanSay("\ud800查訂單\udfff"), "查訂單", "壞掉的半個字拿掉");
+  assert.equal(cleanSay(null), "");
+  assert.equal(cleanSay({}), "[object Object]", "什麼東西進來都只會變成字");
+  assert.equal([...cleanSay("好".repeat(900))].length, SAY_MAX);
+  assert.equal([...cleanSay("🙂".repeat(900))].length, SAY_MAX, "用字數算，不會把一個字切成兩半");
+  assert.equal(cleanSay("<img src=x onerror=alert(1)>查訂單"), "<img src=x onerror=alert(1)>查訂單", "不會變成程式，原樣當文字");
+});
+
+test("網址裡帶的那句話：放前面、放 # 後面都認，讀完會把它從網址拿掉", () => {
+  const say = "把新品發到 IG，然後回覆客人", e = encodeURIComponent(say);
+  assert.deepEqual(sayFromUrl(`https://x.tw/app/index.html#console?say=${e}`), { text: say, clean: "https://x.tw/app/index.html#console" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/app/index.html?say=${e}#console`), { text: say, clean: "https://x.tw/app/index.html#console" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/?a=1&say=${e}&b=2#console`), { text: say, clean: "https://x.tw/?a=1&b=2#console" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/#?say=${e}`), { text: say, clean: "https://x.tw/" });
+  assert.equal(sayFromUrl("https://x.tw/index.html#console"), null);
+  assert.equal(sayFromUrl("https://x.tw/?essay=abc"), null, "別的參數不會誤認");
+  assert.equal(sayFromUrl(""), null);
+  assert.deepEqual(sayFromUrl("https://x.tw/#console?say="), { text: "", clean: "https://x.tw/#console" }, "空的也要把網址清乾淨");
+});
+
+test("捷徑傳來的字：沒編碼的中文、編碼兩次、被切斷、有 & 和 +1 都讀得出來", () => {
+  const at = "https://x.tw/#console?say=";
+  assert.equal(sayFromUrl(at + "查一下今天的訂單").text, "查一下今天的訂單");
+  assert.equal(sayFromUrl(at + encodeURIComponent(encodeURIComponent("查訂單"))).text, "查訂單");
+  assert.equal(sayFromUrl(at + encodeURIComponent("查訂單").slice(0, -4)).text, "查訂", "最後一個字被切斷，前面的還在");
+  assert.equal(sayFromUrl(at + "幫小安 +1&順便查訂單#2").text, "幫小安 +1&順便查訂單#2", "say= 後面全部都是那句話");
+  assert.equal(sayFromUrl(at + "查訂單+回覆客人").text, "查訂單 回覆客人");
+  assert.equal(sayFromUrl(at + "打 8 折 50%").text, "打 8 折 50%", "單獨的 % 不會讓它壞掉");
+  assert.equal(sayFromUrl(at + "%00%1b%E2%80%AE查訂單").text, "查訂單", "編碼過的控制字元也拿掉");
+});
+
+test("捷徑要貼的網址：正式網址才給用；預覽框、自己電腦上的會說不行", () => {
+  const loc = (href) => { const u = new URL(href); return { origin: u.origin, pathname: u.pathname, hostname: u.hostname, protocol: u.protocol }; };
+  assert.deepEqual(sayAddress(loc("https://x.tw/app/index.html?v=3#console")), { url: "https://x.tw/app/index.html#console?say=", why: "" });
+  assert.equal(sayAddress(loc("https://x.tw/app/"), true).why, "frame");
+  for (const bad of ["http://localhost:8787/index.html", "http://192.168.1.5/", "https://127.0.0.1/", "http://x.tw/"]) assert.equal(sayAddress(loc(bad)).why, "local", bad);
+  assert.equal(sayFromUrl(sayAddress(loc("https://x.tw/app/index.html")).url + "查訂單").text, "查訂單", "照這個網址接上字，讀得回來");
+});
+
+/* ------------------------------------------------------------------ 看懂：跟打字一樣，但先不動手 */
+
+const SENTENCES = [
+  "客人在催了，馬上查訂單到哪了，然後回覆客人", "把這週新品寫文案、做宣傳圖，發到 FB 和 IG", "每天早上九點給我昨天的報表", "以後新品都先給我看過再發", "跟廠商叫貨，湊單滿了的那一組",
+  "明天早上十點把結單倒數圖發到 IG", "今天有幾張訂單？", "昨天賣了多少", "通知所有客人週五結單，然後把報表給我", "以後群發都先問我，幫我把新品發到 IG", "半小時後提醒我打給廠商", "幫我記得買咖啡",
+  "查一下今天的訂單，順便把昨天的貨款對一對", "以後都直接做不用問我", "以後晚上不要發文", "以後每天九點都先對帳", "跟廠商下單 30 個，貨款匯一下", "客人要退款，先查一下", "每週二、五中午把湊單進度發到社團",
+  "以後報價都先給我看。幫我報價給小安，她要 30 個美樂蒂吊飾", "以後新品的宣傳圖都先給我看過再發", "每次群發之前都要先問我，麻煩了", "把廠商給的原圖傳給客人", "幫我寫一篇貼文，標題放第一行，最晚週五前要好",
+  "請記住，以後發文都標上預購", "以後全部直接做，只有發文和報價才問", "刪掉上個月的宣傳圖", "看一下股票，整理重點給我", "搜尋在找批發的客人，整理成名單", "會員快到期的列出來，發運費券給他們", "明天下午三點", "幫小安寄件，順便更新訂單", "查單", "把新品",
+];
+const STATES = {
+  "乾淨的": () => {},
+  "有示範資料": () => { K.resetDesk(); K.seedDesk(NOW); K.desk.set({ clock: NOW, playing: false }); },
+  "本來就有幾條規矩": () => { K.give("以後新品都先給我看過再發"); K.give("以後都直接做不用問我"); K.give("以後晚上不要發文"); K.toggleSkill(K.desk.get().skills[0].id); },
+  "發文和報表關著": () => K.desk.set({ modulesOn: { ...K.desk.get().modulesOn, post: false, report: false } }),
+  "半夜": () => K.desk.set({ clock: NOW + 9 * HOUR }),
+};
+/** 拿掉每次都不一樣的代號，技能用內容比 */
+const plain = ({ name, when, then, effect, scope, raw, clock, avoid, except, on }) => ({ name, when, then, effect, scope, raw, clock, avoid, except, on });
+const plan = (t, skills) => t && { title: t.title, kind: t.kind, raw: t.raw, due: t.due, priority: t.priority, recur: t.recur, startAt: t.startAt, why: t.why, applied: t.applied.map((id) => skills.find((k) => k.id === id)?.raw),
+  steps: t.steps.map((s) => ({ ...s, gate: s.gate && { ...s.gate, skill: skills.find((k) => k.id === s.gate.skill)?.raw } })) };
+
+test("用講的跟打字的結果一模一樣：同一句話、同樣的調度台，規矩和分配方案都相同", () => {
+  for (const [name, setup] of Object.entries(STATES)) for (const text of SENTENCES) {
+    clean(); setup();
+    const s = K.desk.get(), now = K.clockNow(), u = understand(text, s, now);
+    const mine = JSON.stringify({ skills: u.skills.map(plain), again: u.skills.map((k) => !!k.again), task: plan(u.task, [...u.skills, ...s.skills]) });
+    const eta = u.task && readBack(u, s, now).when;
+    const r = K.give(text);
+    const real = JSON.stringify({ skills: r.skills.map(plain), again: r.skills.map((k) => !!k.again), task: plan(r.task, K.desk.get().skills) });
+    assert.equal(mine, real, `${name}：${text}`);
+    if (!eta || r.task.recur) continue;
+    // 說的完成時間，就是按下去之後排程算出來的時間
+    const after = schedule(K.desk.get().tasks.map((t) => (t.id === r.task.id ? { ...t, state: "queued" } : t)), { now, windows: { out: K.desk.get().settings.window }, modulesOn: K.desk.get().modulesOn });
+    assert.equal(eta.at, after.eta[r.task.id], `${name}：${text} 的完成時間`);
+  }
+});
+
+test("聽不出要交給誰、你自己指定：方案跟打字那邊改派之後的一樣", () => {
+  const shape = (t, skills) => t.steps.map(({ module, text, minutes, state, gate, note, avoid, notBefore }) => ({ module, text, minutes, state, gate: gate && { ...gate, skill: skills.find((k) => k.id === gate.skill)?.raw }, note, avoid, notBefore }));
+  for (const [name, setup] of Object.entries(STATES)) for (const text of ["幫我記得買咖啡", "明天早上十點提醒我這個", "把那個弄一弄", "通知阿美那件事改到週五"]) for (const pick of MODULES.map((m) => m.id)) {
+    clean(); setup();
+    const s = K.desk.get(), now = K.clockNow(), u = understand(text, s, now, { pick });
+    assert.equal(u.kind, "job", text);
+    const mine = JSON.stringify([shape(u.task, s.skills), u.task.applied.map((id) => s.skills.find((k) => k.id === id)?.raw)]);
+    const t = K.give(text).task;
+    K.reassign(t.id, t.steps[0].id, pick);
+    const after = K.getTask(t.id);
+    assert.equal(mine, JSON.stringify([shape(after, s.skills), after.applied.map((id) => s.skills.find((k) => k.id === id)?.raw)]), `${name}：${text} → ${pick}`);
+  }
+  assert.equal(hear("把新品發到 IG", { pick: "cs" }).task.steps.at(-1).module, "post", "聽得懂的就照聽懂的，不會被換掉");
+});
+
+test("只是看懂：不存規矩、不建草稿、不動原本打到一半的方案", () => {
+  K.give("把這週新品發到 FB");
+  const before = JSON.stringify(K.desk.get());
+  for (const text of SENTENCES) back(text);
+  assert.equal(JSON.stringify(K.desk.get()), before);
+});
+
+test("聽到的是哪一種：要做的事、只有規矩、聽不出給誰、在問我、聽不懂", () => {
+  const kinds = { "把新品發到 IG": "job", "以後新品都先給我看過再發": "rule", "以後群發都先問我，幫我把新品發到 IG": "job", "幫我記得買咖啡": "unsure", "現在幾點了": "ask", "現在做到哪了？": "ask", "嗯": "huh", "啊啊啊": "huh", "。。。！": "huh", "123": "huh", "": "huh" };
+  for (const [text, kind] of Object.entries(kinds)) assert.equal(hear(text).kind, kind, text || "（空的）");
+  assert.equal(makesSense("hello there"), false);
+  assert.equal(makesSense("IG"), true);
+});
+
+test("在問，還是在交代：客氣話不算問；查得到的派人去查；問調度員自己的就直接回答", () => {
+  for (const t of ["現在幾點了", "今天有幾張訂單？", "昨天賣了多少", "文案寫好了沒", "發文了沒", "哪些事情在等我"]) assert.equal(isQuestion(t), true, t);
+  for (const t of ["可以幫我查訂單嗎", "可以把新品發到 IG 嗎？", "能不能發一篇文", "提醒我問阿美要不要來", "查一下今天有幾張訂單", "確認貨到了沒", "發一篇文，問大家想要什麼"]) assert.equal(isQuestion(t), false, t);
+  assert.deepEqual([hear("今天有幾張訂單？").kind, hear("今天有幾張訂單？").lookup], ["job", true]);
+  assert.match(back("今天有幾張訂單？").title, /^我派人去看：/);
+  assert.equal(hear("現在幾點了").ask, "other");
+  assert.equal(hear("現在幾點了", { asJob: true }).kind, "unsure", "他說這是要交代的事，就照他說的");
+  assert.equal(hear("訂單做到哪了").kind, "job", "有講到訂單：派人去查");
+});
+
+/* ------------------------------------------------------------------ 說回來 */
+
+test("說回來：一站、好幾站、可以一起做的、指定時間的，順序都說對", () => {
+  const title = (t) => back(t).title;
+  assert.equal(title("查一下今天的訂單"), "查訂單、更新狀態");
+  assert.equal(title("客人在催了，馬上查訂單到哪了，然後回覆客人"), "先查訂單、更新狀態，再回覆客人");
+  assert.equal(title("把這週新品寫文案、做宣傳圖，發到 FB 和 IG"), "先寫文案，同時做宣傳圖，都好了再發到 FB、IG");
+  assert.equal(title("通知所有客人週五結單，然後把報表給我"), "先寫文案，再群發給客人，最後整理報表");
+  assert.equal(title("明天早上十點把結單倒數圖發到 IG"), "先寫文案，同時做宣傳圖，明天早上 10 點再發到 IG");
+  assert.equal(title("每天早上九點給我昨天的報表"), "每天早上 9 點，整理報表");
+  assert.equal(title("以後每天九點都先對帳"), "每天早上 9 點，核對匯款", "固定排程的時間只說一次");
+});
+
+test("說回來：誰去做、什麼時候好、哪裡會先問；不能反悔的說「一定」", () => {
+  const post = back("把這週新品寫文案、做宣傳圖，發到 FB 和 IG");
+  assert.deepEqual(post.asks, ["發文之前，會先問你"]);
+  assert.equal(post.hard, false);
+  assert.match(post.say, /派 3 個 bot，Grok Bot 1 個、ChatGPT 2 個。/);
+  assert.match(post.say, /你馬上同意的話，大約下午 2 點 25 分做完。/);
+  const buy = back("跟廠商叫貨，湊單滿了的那一組");
+  assert.deepEqual([buy.asks, buy.hard], [["向廠商下單、付款之前，一定先問你"], true]);
+  const plainJob = back("查一下今天的訂單");
+  assert.deepEqual(plainJob.asks, []);
+  assert.match(plainJob.say, /派 1 個 bot，是 Grok Bot 的。大約下午 2 點 6 分做完。這樣可以嗎？$/);
+  assert.match(back("每天早上九點給我昨天的報表").say, /下一次是明天早上 9 點。/);
+});
+
+test("說回來：會卡住、會來不及的，先講清楚", () => {
+  K.desk.set({ modulesOn: { ...K.desk.get().modulesOn, post: false } });
+  const off = back("把新品發到 IG");
+  assert.equal(off.when.tone, "need");
+  assert.match(off.say, /不過發文現在關著，做到那裡會停下來。/);
+  clean();
+  const late = back("下午兩點十分前把型錄整理好、寫文案、做宣傳圖");
+  assert.equal(late.when.tone, "late");
+  assert.match(late.say, /會晚大約 \d+ 分鐘/);
+});
+
+test("說回來：規矩用「你」說回去，本來就有的會說本來就記著", () => {
+  const r = back("以後新品都先給我看過再發");
+  assert.equal(r.title, "以後新品，先給你看過再發");
+  assert.match(r.say, /要這樣記住嗎？$/);
+  K.give("以後新品都先給我看過再發");
+  assert.match(back("以後新品都先給我看過再發").say, /本來就記著/);
+  const both = back("以後群發都先問我，幫我把新品發到 IG");
+  assert.equal(both.rules.length, 1);
+  assert.match(both.say, /以後群發，先問你。先寫文案，再發到 IG。/);
+  assert.match(back("以後新品都先給我看過再發，以後晚上不要發文").title, /^2 條規矩/);
+});
+
+test("說回來：固定排程本來就有的，先說不會多排一次；關著的說會打開", () => {
+  const say = "每天早上九點給我昨天的報表";
+  K.confirmPlan(K.give(say).task.id);
+  assert.match(back(say).note, /不會多排一次/);
+  K.toggleRecurring(K.desk.get().recurring[0].id);
+  assert.match(back(say).note, /重新打開/);
+});
+
+test("問現在的狀況：有事等你就說幾件；問某一件就說那一件做到哪", () => {
+  assert.equal(back("現在做到哪了？").title, "現在沒有事情在做");
+  const t = K.confirmPlan(K.give("把這週新品寫文案、做宣傳圖，發到 FB 和 IG").task.id).task;
+  assert.match(back("現在在忙什麼").title, /1 件在做/);
+  assert.match(back("文案寫好了沒").title, /^文案正在做，大約下午 2 點 10 分好$/);
+  assert.equal(back("文案寫好了沒").taskId, t.id);
+  assert.equal(back("發文了沒").title, "發文還沒輪到");
+  K.tick(30 * MIN);
+  assert.match(readBack(understand("現在做到哪了？", K.desk.get(), K.clockNow()), K.desk.get(), K.clockNow()).title, /1 件事在等你同意/);
+});
+
+test("說回來的字：用調度員的名字、bot 自己的名字，沒有簡體字，也沒有看不懂的代號", () => {
+  nameChief("阿財");
+  assert.match(back("查一下今天的訂單").say, /^阿財聽到了。/);
+  saveBot({ id: "report", name: "小表" });
+  assert.match(back("昨天賣了多少").say, /派 Claude 的小表去做。/);
+  assert.equal(chiefName(), "阿財");
+  for (const text of SENTENCES) {
+    const r = back(text), all = [r.title, r.note, r.say, ...r.asks, ...r.rules.map((x) => x.text + x.hint)].join("｜");
+    assert.ok(!/undefined|null|NaN|\[object|「」/.test(all), `${text} → ${all}`);
+    assert.ok(!SIMPLIFIED.test(all), `${text} → ${all}`);
+    assert.ok(!/。。|，，|，。/.test(r.say), r.say);
+    assert.ok(r.title.length <= 60, `太長了：${r.title}`);
+  }
+});
+
+test("說時間：今天不說日期，明後天說明天、後天，更遠的說幾月幾號", () => {
+  const at = (d, h, m = 0) => new Date(NOW + d * DAY).setHours(h, m, 0, 0);
+  assert.equal(sayTime(at(0, 15, 10), NOW), "下午 3 點 10 分");
+  assert.equal(sayTime(at(0, 12), NOW), "中午 12 點");
+  assert.equal(sayTime(at(0, 21, 30), NOW), "晚上 9 點半");
+  assert.equal(sayTime(at(1, 9), NOW), "明天早上 9 點");
+  assert.equal(sayTime(at(2, 0, 5), NOW), "後天凌晨 12 點 5 分");
+  assert.equal(sayTime(at(3, 10), NOW), "12 月 25 號早上 10 點");
+});
+
+test("只說了一半：停在「把、然後、發到」，或只說了時間；說完整的不會被攔下來", () => {
+  for (const t of ["把新品寫文案，然後", "把新品發到", "幫我", "明天下午三點", "把新品", "查訂單、"]) assert.equal(seemsCut(t), true, t);
+  for (const t of ["把新品發到 IG", "通知小安貨收到", "查一下今天的訂單", "把訂單查一下", "每天早上九點給我報表", "先這樣"]) assert.equal(seemsCut(t), false, t);
+});
+
+/* ------------------------------------------------------------------ 聽和唸：沒有麥克風也不會壞 */
+
+const G = globalThis;
+afterEach(() => { Speech.stopSpeaking(); for (const k of ["SpeechRecognition", "ZoareNative", "speechSynthesis", "SpeechSynthesisUtterance"]) delete G[k]; });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** 把一次聽的過程記下來 */
+function listenWith(opt = {}) {
+  const log = [];
+  let end;
+  const over = new Promise((r) => { end = r; });
+  const h = Speech.listen({ pause: 30, grace: 20, first: 60, onStart: () => log.push("start"), onPartial: (t) => log.push(t), onPause: () => log.push("pause"),
+    onFinal: (t, { why }) => { log.push(`final:${t}:${why}`); end(); }, onError: (k) => { log.push(`error:${k}`); end(); }, ...opt });
+  return { log, over, h };
+}
+/** 假的瀏覽器語音辨識：照劇本一段一段送字。劇本：[等幾毫秒, [字…] 或 "error:…" 或 "end"] */
+function fakeRecognizer(script) {
+  const made = [];
+  G.SpeechRecognition = class {
+    constructor() { made.push(this); this.turn = made.length - 1; }
+    start() {
+      const go = script[this.turn] || [];
+      this.timers = [setTimeout(() => this.onstart?.(), 1), ...go.map(([ms, x]) => setTimeout(() => {
+        if (x === "end") this.onend?.();
+        else if (typeof x === "string") { this.onerror?.({ error: x.slice(6) }); this.onend?.(); }
+        else this.onresult?.({ results: x.map((t) => [{ transcript: t }]) });
+      }, ms))];
+    }
+    stop() { this.stopped = true; setTimeout(() => this.onend?.(), 2); }
+    abort() { this.aborted = true; this.timers?.forEach(clearTimeout); }
+  };
+  return made;
+}
+
+test("這裡沒有語音辨識：說「不能用」，不會當掉；唸也只是回傳沒辦法", async () => {
+  assert.equal(Speech.canListen(), false);
+  const a = listenWith();
+  await a.over;
+  assert.deepEqual(a.log, ["error:unavailable"]);
+  assert.equal(Speech.canSpeak(), false);
+  assert.equal(Speech.speak("你好"), false);
+  Speech.stop();
+  Speech.stopSpeaking();
+});
+
+test("沒有允許麥克風、連不上、沒聽到聲音，各說各的原因", async () => {
+  for (const [error, kind] of [["not-allowed", "denied"], ["service-not-allowed", "unavailable"], ["audio-capture", "unavailable"], ["network", "network"], ["no-speech", "silent"]]) {
+    fakeRecognizer([[[3, `error:${error}`]]]);
+    const a = listenWith();
+    await a.over;
+    assert.equal(a.log.at(-1), `error:${kind}`, error);
+  }
+  fakeRecognizer([[]]);
+  const quiet = listenWith();
+  await quiet.over;
+  assert.deepEqual(quiet.log, ["start", "error:silent"]);
+});
+
+test("邊說邊出字，停下來就算說完；停一下又接著說，不會被切斷", async () => {
+  fakeRecognizer([[[5, ["把新品"]], [15, ["把新品發到 IG"]], [60, ["把新品發到 IG", "回覆客人"]]]]);
+  const a = listenWith();
+  await a.over;
+  assert.deepEqual(a.log, ["start", "把新品", "把新品發到 IG", "pause", "把新品發到 IG，回覆客人", "pause", "final:把新品發到 IG，回覆客人:done"]);
+});
+
+test("手機自己停掉就接著聽，前面說的還在；出錯也不會把聽到的丟掉", async () => {
+  fakeRecognizer([[[5, ["把新品寫文案"]], [8, "end"]], [[5, ["然後發到 IG"]], [9, "error:network"]]]);
+  const a = listenWith({ pause: 400 });
+  await a.over;
+  assert.equal(a.log.at(-1), "final:把新品寫文案，然後發到 IG:done");
+});
+
+test("你按停：把聽到的交出來；不要了：什麼都不回；同時只會有一個在聽", async () => {
+  fakeRecognizer([[[5, ["查訂單"]]], [[5, ["回覆客人"]]]]);
+  const a = listenWith({ pause: 900 });
+  await wait(15);
+  a.h.stop();
+  await a.over;
+  assert.equal(a.log.at(-1), "final:查訂單:stopped");
+  const made = fakeRecognizer([[[5, ["查訂單"]]], [[5, ["回覆客人"]]]]);
+  const b = listenWith({ pause: 900 });
+  await wait(10);
+  const c = listenWith({ pause: 20 });
+  await c.over;
+  assert.ok(made[0].aborted, "前一個停掉了");
+  assert.equal(b.log.filter((x) => /^(final|error)/.test(x)).length, 0, "前一個不會再回來搶話");
+  assert.equal(c.log.at(-1), "final:回覆客人:done");
+});
+
+test("講太久、太長：先聽到上限，不會一直聽下去", async () => {
+  fakeRecognizer([[[5, ["好".repeat(500)]]]]);
+  const a = listenWith();
+  await a.over;
+  const [, text, why] = a.log.at(-1).split(":");
+  assert.deepEqual([[...text].length, why], [300, "long"]);
+});
+
+test("安裝版的語音辨識：一樣的用法，聲音大小也收得到", async () => {
+  let stopped = 0;
+  G.ZoareNative = { speech: { listen: (o) => { setTimeout(() => { o.onStart(); o.onLevel(3); o.onPartial("查訂單"); }, 2); return { stop: () => { stopped += 1; o.onEnd("查訂單到哪了"); } }; } } };
+  assert.equal(Speech.canListen(), true);
+  const levels = [], a = listenWith({ onLevel: (n) => levels.push(n) });
+  await a.over;
+  assert.deepEqual([a.log.at(-1), levels, stopped], ["final:查訂單到哪了:done", [1], 1]);
+});
+
+test("一段一段的字接成一句：停頓當逗號，重複送的不會疊兩次", () => {
+  assert.equal(Speech.joinHeard(["客人 在 催 了", " 馬上查訂單", "然後", "回覆客人"]), "客人在催了，馬上查訂單，然後回覆客人");
+  assert.equal(Speech.joinHeard(["客人", "客人在催", "客人在催了"]), "客人在催了");
+  assert.equal(Speech.joinHeard([]), "");
+});
+
+test("唸出來：用台灣中文的聲音；一直沒出聲就說沒唸到；不要唸了就停", async () => {
+  const said = [];
+  let cancelled = 0;
+  G.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  G.speechSynthesis = { getVoices: () => [{ lang: "zh-CN", name: "A" }, { lang: "zh-TW", name: "美佳" }], speak: (u) => { said.push(u); setTimeout(() => { u.onstart?.(); u.onend?.(); }, 2); }, cancel: () => { cancelled += 1; } };
+  const ok = await new Promise((r) => { assert.equal(Speech.speak("你好", { onEnd: r }), true); });
+  assert.deepEqual([ok, said[0].lang, said[0].voice.name], [true, "zh-TW", "美佳"]);
+  let ended = 0;
+  Speech.speak("再一次", { onEnd: () => { ended += 1; } });
+  Speech.stopSpeaking();
+  await wait(10);
+  assert.deepEqual([ended, cancelled], [0, 1], "叫停的不會再回報唸完");
+});
+
+test("iPhone 的規矩：點的當下先開過口，後面才能自己唸；沒開過口就說沒唸到，不會假裝有唸", async () => {
+  // 照 WebKit 的寫法：不是在點的當下、之前也沒開過口 → 完全不理；排隊的第一個沒收掉，後面的都輪不到
+  let tap = false, unlocked = false, queue = [];
+  const said = [];
+  G.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  G.speechSynthesis = {
+    getVoices: () => [],
+    speak(u) {
+      if (tap) unlocked = true; else if (!unlocked) return;
+      queue.push(u);
+      if (queue.length === 1 && u.text.trim()) setTimeout(() => { if (queue[0] !== u) return; said.push(u.text); u.onstart?.(); queue = []; u.onend?.(); }, 1);
+    },
+    cancel() { queue = []; },
+  };
+  const later = () => new Promise((r) => { assert.equal(Speech.speak("調度員聽到了", { onEnd: r }), true); });
+  assert.equal(await later(), false, "沒開過口：等不到聲音，要老實說沒唸到");
+  tap = true; Speech.wakeVoice(); tap = false;
+  assert.equal(await later(), true, "開過口之後，不用再點也能唸");
+  assert.deepEqual(said, ["調度員聽到了"], "先開口的那一次是空的，不會卡在前面，也不會唸出東西");
+  delete G.speechSynthesis; delete G.SpeechSynthesisUtterance;
+  assert.doesNotThrow(() => Speech.wakeVoice(), "沒有聲音可以用的地方，什麼都不做");
+});
+
+test("比較舊的 iPhone 也打得開：不用「往回看」的正規表示式（iOS 16.4 以前讀到就整頁空白）", async () => {
+  const { readFile } = await import("node:fs/promises");
+  for (const f of ["js/core/speech.js", "js/data/say.js", "js/console/voice.js", "js/console/siri.js", "js/main.js"]) {
+    assert.doesNotMatch(await readFile(new URL(`../${f}`, import.meta.url), "utf8"), /\(\?<[=!]/, f);
+  }
+});

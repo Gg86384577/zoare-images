@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Siri 認的就是這個名字 -->
+	<key>CFBundleDisplayName</key>
+	<string>ZOARÉ</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh-Hant</string>
+	<!-- Siri 聽不懂上面那個名字的時候，還可以認的別名：最多三個，要跟 app 的名字有關 -->
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Zoare</string>
+		</dict>
+	</array>
+	<!-- 下面兩段會出現在 iPhone 問「要不要允許」的時候。給調度台裡的麥克風按鈕用，只用 Siri 的話不會問 -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>你按下麥克風、用講的交代事情時，用來聽你說話。沒有按就不會聽。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>把你說的話變成文字，才知道要交代什麼事。聲音可能會傳給 Apple 辨識。</string>
+</dict>
+</plist>

@@ -83,8 +83,32 @@ registerApp({
   onClose: async () => (await import("./console/boot.js")).stop(),
 });
 
-// 檢查畫面用（自動截圖的腳本會用到）
-window.__zoare = { openApp, nav };
+let opened;                                  // 第一個畫面開好了，才接外面帶進來的話
+const ready = new Promise((r) => { opened = r; });
+/**
+ * 外面帶進來的一句話（iPhone 捷徑、安裝版的 Siri、別人傳的連結）：打開調度台，把話放進「用講的」面板，看懂給他看。
+ * 連結誰都可以傳，所以這裡只負責「放進去」：一定要他自己按「照這樣做」，才會存規矩、才會開始做事。
+ * 他看過、面板關掉了才回傳 true：安裝版收著好幾句的時候，靠這個一句一句交，沒看過的不會弄丟（left＝後面還有幾句）。
+ */
+async function say(text, left = 0) {
+  await ready;
+  try {
+    const { openVoice } = await import("./console/voice.js");
+    if (nav.appId !== "console") await openApp("console");
+    await new Promise((onClose) => openVoice({ text, from: "link", left: Math.trunc(left) || 0, onClose }));
+    return true;
+  } catch (err) { console.error(err); return false; }
+}
+/** 網址裡有帶話就拿出來，順手把網址清乾淨：重新整理、按上一頁都不會再來一次。沒帶話回傳 null（平常不用載入調度台的東西） */
+async function sayInUrl() {
+  if (!/[?&]say=/i.test(location.href)) return null;
+  const got = (await import("./data/say.js")).sayFromUrl(location.href);
+  if (got) try { history.replaceState(history.state, "", got.clean); } catch { /* 有的地方不給改網址 */ }
+  return got;
+}
+
+// say 給安裝版交話進來用（native/ 裡的程式會叫它）；openApp、nav 給自動截圖的腳本用
+window.__zoare = { openApp, nav, say };
 
 // 網址後面的 #shop／#console：可以直接進那個 app，也可以把連結存起來或傳給別人
 const HASH = { "#shop": "shop", "#console": "console" };
@@ -93,8 +117,10 @@ addEventListener("zoare:app", (e) => {
   const want = Object.keys(HASH).find((h) => HASH[h] === e.detail) || "";
   try { if ((location.hash || "") !== want && !(want === "" && !HASH[location.hash])) location.hash = want; } catch { /* 忽略 */ }
 });
-// 網址被改了（例如按瀏覽器的上一頁）：切到那個 app
-addEventListener("hashchange", () => {
+// 網址被改了（例如按瀏覽器的上一頁，或捷徑又帶一句話進來）：切到那個 app
+addEventListener("hashchange", async () => {
+  const got = await sayInUrl();
+  if (got) { say(got.text); return; }
   const id = HASH[location.hash] || "launcher";
   if (nav.appId && nav.appId !== id) openApp(id).catch((err) => console.error(err));
 });
@@ -103,13 +129,16 @@ addEventListener("hashchange", () => {
 addEventListener("zoare:theme", applyPrefs);
 
 /** 開始：data 是「換新版重新載入」時帶回來的狀態（平常是空的） */
-function start(data) {
+async function start(data) {
   const kept = data && typeof data === "object" ? data : {};
   hydrateFrom(kept.stores);
   applyPrefs();
-  const fromHash = HASH[location.hash];
+  const got = await sayInUrl();
+  const fromHash = got ? "console" : HASH[location.hash];
   const first = fromHash || (["shop", "console"].includes(kept.app) ? kept.app : "launcher");
-  openApp(first, first === kept.app && kept.tab ? { tab: kept.tab } : {}).catch((err) => { console.error(err); openApp("launcher"); });
+  await openApp(first, first === kept.app && kept.tab ? { tab: kept.tab } : {}).catch((err) => { console.error(err); return openApp("launcher"); });
+  opened();
+  if (got) say(got.text);
 }
 
 // 頁面換新版時：先把狀態交出去，重新載入後再接回來

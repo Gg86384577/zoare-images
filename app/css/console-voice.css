@@ -1,1 +1,181 @@
-/* ZOARÉ 調度台 — 用講的交代（嘿 Siri） */
+/* ZOARÉ 調度台 — 用講的交代（js/console/voice.js）和「嘿 Siri」那一頁（js/console/siri.js）
+   光球的尺寸全部用 --o 算，改 --o 就整顆放大縮小；現在是什麼狀態看 data-phase，聲音多大看 --e。
+   顏色都跟著調度台選的主色走。系統開了「減少動態」：光球不動，現在怎樣看中間的記號和旁邊的字。 */
+
+/* ---------- 面板 ---------- */
+.sheet.vo-sheet { height: calc(100% - var(--safe-t) - var(--s5)); max-height: none; outline: none; }
+.vo-sheet > :not(.vo-aura) { position: relative; }
+.vo-sheet > .sheet-body { gap: 0; padding-top: var(--s3); -webkit-mask-image: linear-gradient(#000 calc(100% - var(--s5)), transparent); mask-image: linear-gradient(#000 calc(100% - var(--s5)), transparent); }
+.vo-sheet > .sheet-body::before { content: ""; flex: 2 0 0; }      /* 內容少的時候坐在中間偏上，多了就從頂端開始捲 */
+.vo-sheet > .sheet-body::after { content: ""; flex: 3 0 0; }
+.vo-sheet[data-phase="type"] > .sheet-body::before { flex: 0 0 var(--s3); }      /* 打字時靠上面坐，鍵盤跳出來才不會蓋住 */
+.vo-sheet > .sheet-foot { box-shadow: none; padding-top: var(--s3); }
+.vo-aura { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; opacity: .6; }
+.vo-aura i { position: absolute; aspect-ratio: 1; border-radius: 50%; }
+.vo-aura i:nth-child(1) { left: -34%; top: -14%; width: 110%; background: radial-gradient(closest-side, var(--aurora-1), transparent); animation: drift-a 22s var(--ease-in-out) infinite alternate; }
+.vo-aura i:nth-child(2) { right: -44%; top: 4%; width: 110%; background: radial-gradient(closest-side, var(--aurora-2), transparent); animation: drift-b 27s var(--ease-in-out) infinite alternate; }
+.vo-aura i:nth-child(3) { left: 4%; bottom: -34%; width: 100%; background: radial-gradient(closest-side, var(--aurora-3), transparent); animation: drift-c 33s var(--ease-in-out) infinite alternate; }
+
+.vo-head { flex-shrink: 0; display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: 0 var(--s3) var(--s1) var(--s6); }
+.vo-aloud { flex-shrink: 0; }
+.vo-sheet .badge-mute { color: var(--text-1); }      /* 後面有流動的光，灰字會看不清楚 */
+.vo-aloud[aria-pressed="false"] { color: var(--text-2); }
+.vo-foot { flex: 1; display: flex; gap: var(--s4); min-width: 0; }
+.vo-foot > .btn { flex: 1; }
+.vo-more > .vo-foot { flex: none; }
+
+.vo-more { display: flex; flex-direction: column; align-items: center; gap: var(--s4); margin-top: var(--s4); }
+.is-side .vo-more { align-items: stretch; margin-top: var(--s5); }
+.vo-top:empty, .vo-more:empty { display: none; }
+.vo-stage { display: flex; flex-direction: column; align-items: center; gap: var(--s8); text-align: center; }
+.vo-say { min-width: 0; max-width: 100%; }
+.is-side > .sheet-body > .vo-stage { flex-direction: row; align-items: flex-start; gap: var(--s5); text-align: left; }
+.vo-top:not(:empty) + .vo-stage { margin-top: var(--s4); }
+.is-side .vo-say { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); padding-top: 2px; }
+
+/* ---------- 光球 ---------- */
+.vo-orb { --o: 144px; --e: 0; position: relative; flex-shrink: 0; width: var(--o); height: var(--o); margin: calc(var(--o) * .22) 0 calc(var(--o) * .1); border-radius: 50%; }
+.is-side .vo-orb { --o: 60px; margin: 0; }
+.vo-orb > span { position: absolute; border-radius: 50%; pointer-events: none; }
+.vo-orb:active > .vo-lens { transform: scale(.95); }
+.vo-orb:focus-visible { outline: 2px solid var(--action-text); outline-offset: calc(var(--o) * .06); }
+
+.vo-glow { inset: calc(var(--o) * -.62); background: radial-gradient(closest-side, var(--action-glow), transparent); opacity: .7; animation: vo-breathe 4.4s var(--ease-in-out) infinite; }
+.is-side .vo-glow { inset: calc(var(--o) * -.4); opacity: .5; }
+.vo-wave { inset: 0; box-shadow: inset 0 0 0 1px var(--action); opacity: 0; }
+
+/* 外圈的刻度：平常短短一圈，有聲音就往外跳 */
+.vo-ring { inset: 0; opacity: 0; transition: opacity var(--t-slow) var(--ease-out); }
+.vo-ring i { position: absolute; left: 50%; bottom: 50%; width: max(2px, calc(var(--o) * .018)); height: calc(var(--o) * .24); margin-left: calc(var(--o) * -.009); border-radius: var(--r-pill);
+  background: var(--action); background: color-mix(in oklab, var(--action) calc(var(--m) * 100%), var(--action-2));
+  transform-origin: 50% 100%; transform: rotate(var(--a)) translateY(calc(var(--o) * -.6)) scaleY(var(--h, .2)); transition: transform 130ms linear; }
+[data-phase="listen"] .vo-ring, .is-talk .vo-ring { opacity: 1; }
+
+.vo-arc { inset: calc(var(--o) * -.14); background: conic-gradient(from 0deg, transparent 30%, var(--action-2), var(--action)); opacity: 0; transition: opacity var(--t-base);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 2.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 2.5px)); }
+[data-phase="think"] .vo-arc, .is-pause .vo-arc { opacity: 1; animation: spin 1s linear infinite; }
+.is-pause .vo-ring { opacity: 0; }
+
+/* 玻璃：邊緣是流動的光，中間是深的（記號才看得清楚），上面一道很薄的反光 */
+.vo-lens { inset: 0; display: grid; place-items: center; overflow: hidden; isolation: isolate; background: var(--surface-0); transition: transform var(--t-base) var(--ease-spring), filter var(--t-slow);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 18%, transparent), 0 calc(var(--o) * .14) calc(var(--o) * .4) calc(var(--o) * -.1) var(--action-glow); }
+.vo-light { position: absolute; inset: -22%; border-radius: 50%; background: conic-gradient(from 40deg, var(--action), var(--action-2) 24%, transparent 42%, var(--action) 60%, var(--action-2) 82%, var(--action)); filter: blur(calc(var(--o) * .07)); animation: spin 9s linear infinite; }
+.vo-light + .vo-light { inset: -12%; background: conic-gradient(from 190deg, transparent 12%, color-mix(in srgb, var(--white) 80%, transparent) 21%, transparent 32%, transparent 66%, var(--action-2) 76%, transparent 88%); mix-blend-mode: screen; opacity: .8; animation-duration: 14s; animation-direction: reverse; }
+.vo-core { position: absolute; inset: 7%; border-radius: 50%; background: radial-gradient(circle at 50% 54%, var(--surface-0) 34%, transparent 74%); background: radial-gradient(circle at 50% 54%, var(--surface-0) 34%, color-mix(in srgb, var(--surface-0) 74%, transparent) 56%, transparent 74%); transform: scale(calc(1.06 - var(--e) * .2)); transition: transform 160ms linear; }
+.vo-lens::after { content: ""; position: absolute; inset: 1.5px; border-radius: 50%; background: radial-gradient(64% 34% at 50% 1%, color-mix(in srgb, var(--white) 52%, transparent), transparent 72%), radial-gradient(50% 18% at 50% 100%, color-mix(in srgb, var(--white) 22%, transparent), transparent 70%); }
+
+/* 中間的記號：五條聲音 */
+.vo-mark { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: calc(var(--o) * .045); height: calc(var(--o) * .4); }
+.vo-mark i { width: calc(var(--o) * .045); height: 100%; border-radius: var(--r-pill); background: var(--text-1); transform: scaleY(var(--h, .3)); transition: transform 130ms linear, height var(--t-base) var(--ease-out); }
+.vo-mark i:nth-child(2) { --h: .62; } .vo-mark i:nth-child(3) { --h: 1; } .vo-mark i:nth-child(4) { --h: .62; }
+.vo-check { position: absolute; z-index: 1; width: 44%; height: 44%; fill: none; stroke: var(--text-1); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; }
+
+.vo-burst { inset: 0; }
+.vo-burst i { position: absolute; left: calc(50% - 1px); top: 50%; width: 2px; height: calc(var(--o) * .16); border-radius: var(--r-pill); background: var(--action); transform-origin: 50% 0; opacity: 0; }
+.vo-burst i:nth-child(even) { background: var(--action-2); }
+
+/* 每一種狀態 */
+[data-phase="listen"] .vo-wave { animation: vo-wave 3s var(--ease-out) infinite; }
+[data-phase="listen"] .vo-wave + .vo-wave { animation-delay: 1.5s; }
+[data-phase="listen"] .vo-light, .is-talk .vo-light { animation-duration: 4s; }
+[data-phase="think"] .vo-mark i, .is-pause .vo-mark i, [data-phase="half"] .vo-mark i { height: calc(var(--o) * .045); transform: none; }
+[data-phase="think"] .vo-mark i, .is-pause .vo-mark i { animation: vo-dots 1s var(--ease-in-out) calc(var(--i) * 110ms) infinite; }
+[data-phase="think"] .vo-light, .is-pause .vo-light { animation-duration: 2.4s; }
+[data-phase="half"] .vo-mark i:first-child, [data-phase="half"] .vo-mark i:last-child { display: none; }
+[data-phase="deaf"] .vo-lens { filter: saturate(.35) brightness(.8); }
+[data-phase="deaf"] .vo-mark i { height: calc(var(--o) * .045); transform: none; opacity: .7; }
+[data-phase="done"] .vo-mark, [data-phase="kept"] .vo-mark { opacity: 0; }
+[data-phase="done"] .vo-check, [data-phase="kept"] .vo-check { stroke-dashoffset: 0; animation: check-draw var(--t-slow) var(--ease-out) 60ms backwards; }
+[data-phase="done"] .vo-lens, [data-phase="kept"] .vo-lens { animation: vo-pop var(--t-hero) var(--ease-spring); }
+[data-phase="done"] .vo-burst i, [data-phase="kept"] .vo-burst i { animation: vo-burst 800ms var(--ease-out) both; }
+
+@keyframes vo-breathe { 50% { transform: scale(1.1); } }
+@keyframes vo-wave { from { transform: scale(1.1); opacity: .5; } to { transform: scale(2.2); opacity: 0; } }
+@keyframes vo-dots { 35% { transform: translateY(calc(var(--o) * -.055)); } 70% { transform: none; } }
+@keyframes vo-pop { 30% { transform: scale(1.1); } }
+@keyframes vo-burst { from { transform: rotate(var(--a)) translateY(calc(var(--o) * .52)) scaleY(.4); opacity: 1; } to { transform: rotate(var(--a)) translateY(calc(var(--o) * .95)) scaleY(1); opacity: 0; } }
+
+/* ---------- 字 ---------- */
+.vo-live { font-size: var(--fs-h1); font-weight: 800; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; }
+.vo-live.is-long { margin-top: var(--s4); font-size: var(--fs-title); line-height: 1.55; text-align: left; }
+.vo-ph { display: inline-block; text-wrap: balance; }
+.vo-new { animation: fx-fade var(--t-fast) var(--ease-out) backwards; }
+[data-phase="listen"] .vo-live:not(.is-empty)::after { content: ""; display: inline-block; width: 3px; height: 1em; margin-left: 4px; border-radius: 2px; vertical-align: -.12em; background: var(--action); animation: pulse-dot 1s var(--ease-in-out) infinite; }
+.vo-tip { text-align: center; transition: opacity var(--t-base) var(--ease-out); }
+.is-hearing[data-phase="listen"] .vo-tip { opacity: 0; }
+.vo-kick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.vo-title { font-size: var(--fs-heading); font-weight: 800; line-height: 1.4; overflow-wrap: anywhere; text-wrap: pretty; }
+.btn.vo-replay { margin-top: var(--s2); }
+.is-side .btn.vo-alone { align-self: flex-start; }
+
+/* 你說的那句 */
+.vo-said { display: flex; flex-direction: column; gap: var(--s1); }
+.vo-said .notice { margin-bottom: var(--s3); }
+.vo-quote { align-self: flex-end; max-width: 100%; padding: var(--s4) var(--s5); border-radius: var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl); background: var(--surface-3); font-size: var(--fs-body); line-height: 1.55; overflow-wrap: anywhere; }
+.vo-quote .badge { margin-right: var(--s2); vertical-align: 1px; }
+.vo-fix { display: flex; justify-content: flex-end; gap: var(--s1); }
+
+/* 分配方案：誰去做、哪裡會先問你、幾點好 */
+.vo-card { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
+.vo-facts { display: flex; flex-direction: column; }
+.vo-fact { position: relative; display: flex; align-items: center; gap: var(--s4); padding: var(--s3) 0; }
+.vo-fact + .vo-fact::before { content: ""; position: absolute; top: 0; left: calc(36px + var(--s4)); right: 0; height: 1px; background: var(--hairline); }
+.vo-card > :not(.vo-facts) + .vo-facts { padding-top: var(--s2); box-shadow: inset 0 1px 0 var(--hairline); }
+.vo-fact:last-child { padding-bottom: 0; }
+.vo-card > .vo-facts:first-child > .vo-fact:first-child { padding-top: 0; }
+
+.vo-tries { display: flex; flex-direction: column; gap: var(--s3); }
+.sheet .vo-tries .cc-exs { margin: 0; }
+.vo-tries .cc-ex-go { width: 16px; height: 16px; }
+.textarea.vo-type { min-height: 132px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vo-aura i, .vo-orb *, .vo-new, .vo-live::after { animation: none !important; transition: none !important; }
+}
+
+/* ============ 「嘿 Siri」那一頁（js/console/siri.js） ============ */
+.sr p, .sr .t-caption, .sr .t-strong { text-wrap: pretty; }
+.sr-hero { align-items: center; gap: var(--s3); padding-top: var(--s5); text-align: center; text-wrap: balance; }
+.sr-stage { position: relative; display: grid; justify-items: center; margin-bottom: var(--s4); }
+.sr-stage .vo-orb { --o: 116px; margin: calc(var(--o) * .3) calc(var(--o) * .5) calc(var(--o) * .26); }
+.sr-stage .vo-ring { opacity: 1; }
+.sr-stage .vo-ring i { animation: sr-tick 1.7s var(--ease-in-out) calc(var(--m) * -3.4s) infinite alternate; }
+.sr-stage .vo-mark i { animation: sr-bar .9s var(--ease-in-out) calc(var(--i) * -210ms) infinite alternate; }
+@keyframes sr-tick { from { transform: rotate(var(--a)) translateY(calc(var(--o) * -.6)) scaleY(.16); } to { transform: rotate(var(--a)) translateY(calc(var(--o) * -.6)) scaleY(.62); } }
+@keyframes sr-bar { from { transform: scaleY(.28); } to { transform: scaleY(.95); } }
+/* 你說的那句話，像從旁邊飄進光球裡 */
+.sr-bubble { position: relative; z-index: 1; margin-bottom: calc(var(--s3) * -1); padding: var(--s3) var(--s5); border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-xs); background: var(--glass-fill-strong); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--hairline-strong), var(--shadow-float); font-size: var(--fs-title); font-weight: 700; }
+
+.sr-ways { display: flex; flex-direction: column; padding: var(--s2) var(--s5); }
+.sr-way { position: relative; display: flex; align-items: center; gap: var(--s4); padding: var(--s4) 0; }
+.sr-way + .sr-way::before { content: ""; position: absolute; top: 0; left: calc(36px + var(--s4)); right: 0; height: 1px; background: var(--hairline); }
+.sr-way .badge { flex-shrink: 0; }
+
+/* 步驟：左邊一條線串起號碼，右邊一句話配一張小圖 */
+.sr-steps { padding: var(--s5); }
+.sr-step { position: relative; display: flex; gap: var(--s4); padding-bottom: var(--s7); }
+.sr-step:last-child { padding-bottom: 0; }
+.sr-step:not(:last-child)::before { content: ""; position: absolute; left: 14px; top: 34px; bottom: 4px; width: 2px; border-radius: var(--r-pill); background: linear-gradient(var(--action), var(--action-2)); opacity: .45; }
+.sr-num { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: linear-gradient(135deg, var(--action), var(--action-2)); color: var(--action-ink); font-size: var(--fs-body); font-weight: 800; }
+.sr-step h3 { padding-top: 3px; }
+.sr-step .btn, .sr-fast .btn { align-self: flex-start; }
+
+.sr-bar, .sr-block, .sr-name { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s3) var(--s4); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline); }
+.sr-bar { justify-content: space-between; }
+.sr-plus { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--action-soft); color: var(--action-text); }
+.sr-plus::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--action); animation: sr-ping 2s var(--ease-out) infinite; }
+@keyframes sr-ping { from { transform: none; opacity: .9; } 70%, to { transform: scale(1.7); opacity: 0; } }
+.sr-block { flex-wrap: wrap; }
+.sr-block-ico { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px; background: var(--action); color: var(--action-ink); }
+.sr-block-ico.is-hot { background: var(--hot); color: var(--ink); }
+.sr-slot { padding: var(--s1) var(--s3); border-radius: var(--r-xs); background: var(--surface-3); font-size: var(--fs-caption); font-weight: 600; line-height: 1.45; }
+.sr-slot.is-var { background: var(--action-soft); color: var(--action-text); }
+.sr-name i { width: 2px; height: 20px; margin-left: calc(var(--s2) * -1); border-radius: 1px; background: var(--action); animation: pulse-dot 1.1s var(--ease-in-out) infinite; }
+.sr-code { padding: var(--s4); border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hairline); font-size: var(--fs-caption); line-height: 1.6; color: var(--text-1); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+
+.sr-fast { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
+.sr-aloud { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-stage .vo-ring i, .sr-stage .vo-mark i, .sr-plus::after, .sr-name i { animation: none !important; }
+}

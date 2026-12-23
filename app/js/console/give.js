@@ -19,6 +19,7 @@ import { viewOf, StateChip, LevelBadge, follow, LEVEL, getModule } from "./view.
 import { ChiefFace } from "./botface.js";
 import { TeamStrip, FaceOf, AiOf, whoText } from "./team.js";
 import { Seg, EffectBadge, ScopeMonos, dayTime, openSkillEditor, pickModule } from "./modules.js";
+import { openVoice } from "./voice.js";
 
 /* ------------------------------------------------------------------ 對話的記憶 */
 
@@ -601,7 +602,7 @@ export default function GiveScreen({ params }) {
 
   function Composer() {
     composer = html`<div class="cc-composer glass glass-float">
-      <button class="icon-btn is-plain" type="button" aria-label="用說的（安裝版才有）" @click=${() => toast("語音輸入在安裝版才有，現在先用打字的", { icon: "mic" })}>${icon("mic")}</button>
+      <button class="icon-btn is-plain" type="button" aria-label="用說的" @click=${() => openVoice({ from: "give" })}>${icon("mic")}</button>
       <label class="sr-only" for="cc-say">交代一件事</label>
       <textarea id="cc-say" class="cc-say" rows="1" maxlength="300" enterkeyhint="send" placeholder=${matchMedia("(max-width: 379px)").matches ? "交代一件事…" : "交代一件事，或說「以後都…」"} ref=${(x) => { input = x; }}
         @input=${() => { typed = input.value; grow(); updateSend(); }}
