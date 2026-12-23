@@ -22,7 +22,10 @@
 .of-screen .screen-scroll > div > .of-blank { margin: 22px 10px 0; }
 .of-warn { padding: 10px 10px 0; }      /* 有資料沒讀到：每一頁最上面都寫。自己有大標的頁，上面那條玻璃列蓋著，要往下讓 */
 .of-home .of-warn, .of-order .of-warn { padding-top: calc(var(--navbar-h) + var(--safe-t) + 10px); }
+.of-order .screen-scroll > div > .of-blank { margin-top: calc(var(--navbar-h) + var(--safe-t) + 24px); }      /* 訂單、湊單組這兩頁沒有大標：找不到、打不開、還在拿的時候也要讓開上面那條 */
+.of-order .screen-scroll > div > .of-wait { padding-top: calc(var(--navbar-h) + var(--safe-t) + 24px); }
 .of-warn:not([hidden]) + div > .of-one { padding-top: 34px; }
+.of-screen .of-warn:not([hidden]) + div > .of-blank { margin-top: 14px; }
 .of-warn:not([hidden]) + div > .ov-hero { padding-top: 6px; }
 .of-warn:not([hidden]) + div > .of-chips { margin-top: 10px; }
 .of-wait { display: flex; flex-direction: column; gap: 14px; padding: 22px 10px 0; }
