@@ -34,7 +34,8 @@
   height: calc(var(--navbar-h) + var(--safe-t));
   padding: var(--safe-t) 0 0;
   display: grid;
-  grid-template-columns: minmax(var(--tap), 1fr) auto minmax(var(--tap), 1fr);
+  /* 左右兩邊各自至少放得下自己的東西（返回、購物袋、折角收藏…），標題拿剩下的；放不下就「…」，不會疊到旁邊的按鈕 */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   color: var(--text-1);
   background-color: transparent;
@@ -44,14 +45,14 @@
 .nav-left, .nav-right { display: flex; align-items: center; min-width: 0; }
 .nav-right { justify-content: flex-end; padding-right: 2px; }
 .nav-title {
-  max-width: 52vw; font-family: var(--ming); font-size: 17px; font-weight: 900; line-height: 1.4; text-align: center;
+  min-width: 0; max-width: 52vw; font-family: var(--ming); font-size: 17px; font-weight: 900; line-height: 1.4; text-align: center;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   opacity: 0; transform: translateY(8px); transition: opacity var(--t-fast) linear, transform var(--t-base) var(--ease-out);
 }
 .navbar.is-titled .nav-title { opacity: 1; transform: none; }
 .nav-brand { display: flex; align-items: center; gap: var(--s3); padding-left: var(--s6); }
 /* 返回：箭頭＋上一頁叫什麼 */
-.nav-back { display: inline-flex; align-items: center; gap: 7px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; min-width: 0; max-width: 44vw; }
+.nav-back { display: inline-flex; align-items: center; gap: 7px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; min-width: 0; max-width: 34vw; }
 .nav-back .ic { width: 20px; height: 20px; transition: transform var(--t-base) var(--ease-out); }
 .nav-back span { overflow: hidden; text-overflow: ellipsis; }
 .nav-back:active .ic { transform: translateX(-4px); }

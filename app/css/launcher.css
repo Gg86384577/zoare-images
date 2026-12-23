@@ -15,8 +15,11 @@
 .lc-desk { height: 286px; }
 .lc-chief { position: absolute; z-index: 3; right: 6px; top: 4px; }
 .lc-form { position: absolute; left: 14px; right: 14px; top: 104px; height: 104px; --page: var(--paper); --text-1: var(--ink); --hairline: #bab6b2; color: var(--ink); transform: rotate(-1.2deg); filter: drop-shadow(0 6px 7px rgba(20, 17, 15, .28)); }
-.lc-form > .lc-say, .lc-form > .lc-crew, .lc-form > .stamp { position: absolute; }
-.lc-say { left: 84px; top: 11px; font-family: var(--ming); font-size: 16px; font-weight: 900; line-height: 1.3; white-space: nowrap; }
+/* 紙上的字和 bot 釘在固定的位置。components.css 有一條「.form 裡的東西一律 position: relative」（四個 class 那麼重），這裡要寫得比它重才蓋得過，
+   不然字和 bot 會回到一般排法、疊在一起 */
+.lc-desk .lc-form.form > .lc-say:not(.form-p), .lc-desk .lc-form.form > .lc-crew:not(.form-p), .lc-form > .stamp { position: absolute; }
+.lc-say { left: 84px; right: 22px; top: 11px; font-family: var(--ming); font-size: 16px; font-weight: 900; line-height: 1.3; }
+@media (max-width: 389px) { .lc-say { font-size: 14px; } }      /* 窄一點的手機：字縮一級，才不會壓到紙條右邊的撕線 */
 .lc-crew { left: 28px; bottom: 9px; display: flex; align-items: center; }
 .lc-link { width: 26px; height: 2.5px; background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 9px); background-size: 200% 100%; animation: link-run .8s linear infinite; }
 .lc-form > .stamp { right: 26px; bottom: 13px; }

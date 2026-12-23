@@ -20,7 +20,7 @@ test("各家廠商的寫法，讀成同一種", () => {
     ["韓國正版・8cm・附正版吊牌", "約 8 公分"],
     ["27cm(座高)", "坐高約 27 公分"],
     ["座高約12cm", "坐高約 12 公分"],
-    ["22~24cm", "長約 22–24 公分"],
+    ["全長 22~24cm", "長約 22–24 公分"],
     ["長さ 75〜85 cm (5段階調節)", "長約 75–85 公分（可調）"],
     ["約 φ58×D8mm・馬口鐵", "約直徑 5.8 × 厚 0.8 公分"],
     ["約H10cm×直徑15cm", "約直徑 15 × 高 10 公分"],
@@ -151,4 +151,120 @@ test("示範商品：有尺寸的真的讀得到，規格表裡沒有不該給�
   for (const it of items) for (const [k, v] of specRows(it)) assert.ok(!/批發|叫貨|在庫|undefined|NaN|\d(mm|cm)/.test(v), `${it.id} ${k} ${v}`);
   const charts = items.filter((it) => it.line === "women" && chartOf(it));
   assert.ok(charts.length >= 7); for (const it of charts) for (const c of chartOf(it).cols) assert.ok(PLACES.includes(c));
+});
+
+/* ---------- 拿真的兩萬多款商品跑過以後補的：讀錯比讀不到更糟 ---------- */
+
+test("太小的數字不是商品大小：筆芯 0.5mm、方格 5MM、四捨五入後是 0 的，都不寫", () => {
+  for (const name of ["Opt 自動鉛筆0.5mm/MELLOW ENAGA", "1PUSH 筆芯 HB 0.5MM/銀喉長尾山雀", "大耳狗 B5方格筆記本5MM/WAITER TIM"]) assert.equal(T("", name), "", name);
+  assert.equal(T("自動鉛筆 0.3mm"), ""); assert.equal(T("φ0.4mm"), "");
+  assert.deepEqual(specRows({ spec: "自動鉛筆 0.3mm" }), [["說明", "自動鉛筆 0.3mm"]]);      // 讀不成尺寸的，原文留著
+  assert.equal(T("", "兒童筷 21cm"), "約 21 公分"); assert.equal(T("", "迷你徽章 1.5cm"), "約 1.5 公分");
+  assert.equal(T("約 H10×W8×D0.04cm"), "約寬 8 × 高 10 公分");
+  for (const s of [{}, { w: 0 }, { lo: 0, hi: 5 }, { len: 0 }, { dia: 0 }, { box: [0, 0] }]) assert.equal(sizeText(s), "", JSON.stringify(s));
+  assert.equal(fixSize({ w: 0.04 }), null); assert.deepEqual(fixSize({ w: "12.55", h: "0.04" }), { w: 12.6 });
+});
+
+test("只量了深的也寫得出來，不會出現 undefined；長條的東西卡片上也寫「長」", () => {
+  assert.equal(sizeShort({ size: { d: 5 } }), "深 5 cm"); assert.equal(sizeText(sizeOf({ size: { d: 5 } })), "深約 5 公分");
+  assert.equal(sizeShort({ spec: "D5cm" }), "深 5 cm");
+  assert.equal(sizeShort({ spec: "26.0x 0.2x 48.0cm" }), "長 48 cm"); assert.equal(T("26.0x 0.2x 48.0cm"), "約寬 26 × 厚 0.2 × 長 48 公分");
+  assert.equal(sizeShort({ spec: "27cm(座高)" }), "坐高 27 cm"); assert.equal(sizeShort({ spec: "H10xW10cm" }), "高 10 cm");
+});
+
+test("H／W／D 黏在英文字裡的不是寬深高，品名也不會被切掉一個字", () => {
+  for (const [spec, want, more] of [["LED 5cm 小夜燈", "約 5 公分", "LED、小夜燈"], ["3D 8cm 公仔", "約 8 公分", "3D、公仔"], ["POSTCARD 10x15cm", "約 10 × 15 公分", "POSTCARD"],
+    ["iPad 20x30cm 保護套", "約 20 × 30 公分", "iPad、保護套"], ["Switch 10x5cm 收納包", "約 10 × 5 公分", "Switch、收納包"], ["WITH 10cm", "約 10 公分", "WITH"]]) {
+    assert.equal(T(spec), want, spec); assert.equal(Object.fromEntries(specRows({ spec })).說明, more, spec);
+  }
+  assert.deepEqual(specRows({ spec: "(H12xW8cm)" }), [["尺寸", "約寬 8 × 高 12 公分"]]);
+});
+
+test("範圍的各種寫法；襪子、鞋子才是腳長，襪子造型的吊飾、鞋帶、鞋盒不是", () => {
+  for (const name of ["躲貓貓襪子 海豚（23-25cm）", "短襪 23–25cm", "短襪 23cm~25cm", "襪子 23～25cm"]) assert.equal(T("", name), "適合腳長 23–25 公分", name);
+  assert.equal(T("", "韓國童襪 13-18cm"), "適合腳長 13–18 公分");
+  assert.equal(T("腳長 22~24cm", "室內拖"), "適合腳長 22–24 公分"); assert.deepEqual(specRows({ spec: "腳長 22~24cm", name: "室內拖" }), [["尺寸", "適合腳長 22–24 公分"]]);
+  for (const [spec, name, want] of [["80~120cm", "鞋帶", "80–120 公分"], ["20~30cm", "鞋盒收納", "20–30 公分"], ["5~6cm", "娃娃鞋子造型吊飾", "5–6 公分"], ["20~25cm", "聖誕襪造型掛飾", "20–25 公分"], ["40〜45 cm", "鞋拔", "40–45 公分"]]) {
+    const it = { spec, name };
+    assert.equal(sizeText(sizeOf(it)), want, name); assert.equal(bandOf(it), "", name); assert.equal(faceOf(sizeOf(it)), null, name);
+  }
+});
+
+test("廠商只寫範圍、沒寫量哪裡：照抄，不說它是長，也不畫圖、不分大小", () => {
+  const it = { name: "好餓的毛毛蟲 臉型", spec: "22~24 cm" };
+  assert.equal(sizeText(sizeOf(it)), "22–24 公分"); assert.equal(sizeShort(it), "22–24 cm");
+  assert.equal(bandOf(it), ""); assert.equal(faceOf(sizeOf(it)), null); assert.equal(longest(sizeOf(it)), 0);
+  assert.deepEqual(specRows(it), [["尺寸", "22–24 公分"]]);
+  assert.equal(T("全長 30~40cm"), "長約 30–40 公分"); assert.equal(bandOf({ spec: "全長 30~40cm" }), "l");
+  assert.equal(T("座高 20~25cm"), "坐高約 20–25 公分");
+  assert.equal(T("24~22cm"), ""); assert.equal(T("500~600cm"), "");
+});
+
+test("前面被切掉的規格不讀；千分位逗號、斜線、每個數字都帶單位的讀得懂；分不出來的原文留著", () => {
+  for (const spec of [".3x 0.5x 14.9cm", ".5x 0.5x 15.0cm", "2x 0.5x 14.7cm"]) { assert.equal(parseSize(spec), null, spec); assert.deepEqual(specRows({ spec }), [], spec); }
+  assert.equal(T("約 H1,200×W800mm"), "約寬 80 × 高 120 公分"); assert.equal(T("全長 1,200mm"), "約 120 公分");
+  assert.deepEqual(specRows({ spec: "H12.5/W10/D5cm" }), [["尺寸", "約寬 10 × 深 5 × 高 12.5 公分"]]);
+  assert.equal(T("10cm x 5cm x 3cm"), "約 10 × 5 × 3 公分"); assert.equal(T("收納袋 10cm x 13cm"), "約 10 × 13 公分"); assert.equal(T("H10cm x W5cm x D3cm"), "約寬 5 × 深 3 × 高 10 公分");
+  assert.deepEqual(specRows({ spec: "100mm x 50mm" }), [["尺寸", "約 10 × 5 公分"]]);
+  assert.equal(T("全長12,5cm"), ""); assert.deepEqual(specRows({ spec: "全長12,5cm" }), [["說明", "全長12,5cm"]]);
+  assert.equal(T("型號 KT-25cm"), ""); assert.deepEqual(specRows({ spec: "型號 KT-25cm" }), [["說明", "型號 KT-25cm"]]);
+  assert.equal(T("", "美樂蒂玩偶-20cm"), "約 20 公分");                    // 中文後面的「-」只是分隔，尺寸照讀
+});
+
+test("「含包裝」只看尺寸後面括號裡寫的；個別包裝、不含包裝都不是", () => {
+  const box = "約寬 8 × 深 3 × 高 10 公分";
+  for (const spec of ["H10xW8xD3cm 個別包裝＋紙卡", "H10xW8xD3cm OPP袋包裝", "H10xW8xD3cm・包裝：吊卡", "H10xW8xD3cm(不含包裝)", "不含包裝 H10xW8xD3cm"]) assert.equal(T(spec), box, spec);
+  assert.equal(T("H10xW8xD3cm（含包裝）"), `${box}（含包裝）`);
+  assert.equal(T("商品 H10xW8xD3cm／包裝 H12xW9xD4cm"), `${box}；約寬 9 × 深 4 × 高 12 公分（含包裝）`);
+  assert.deepEqual(specRows({ spec: "H10xW8xD3cm・包裝：吊卡" }), [["尺寸", box], ["包裝", "吊卡"]]);
+  assert.deepEqual(specRows({ spec: "不含包裝 H10xW8xD3cm" }), [["尺寸", box], ["說明", "不含包裝"]]);
+});
+
+test("照片比例怪怪的（0、負的、沒有）當成正方形，不會算出 0 或負的寬高", () => {
+  for (const r of [0, -1, NaN, Infinity, null, 0.05, 20]) {
+    assert.deepEqual(faceOf({ len: 12 }, r), { w: 12, h: 12, show: "w" }, String(r));
+    const f = faceOf({ w: 8, h: 12 }, r); assert.ok(f.w > 0 && f.h > 0, String(r));
+  }
+});
+
+test("自己填的數字只收真的數字；尺寸表的欄名、尺寸名重複或不是字的都不收", () => {
+  for (const x of [{ w: "1e2" }, { w: "0x10" }, { w: true }, { w: [5] }, { w: "12cm" }, { w: 401 }, [1, 2, 3]]) assert.equal(fixSize(x), null, JSON.stringify(x));
+  assert.deepEqual(fixSize({ w: " 12 ", d: "１２．５", h: ".5" }), { w: 12, d: 12.5, h: 0.5 });
+  assert.equal(fixChart({ cols: ["衣長"], rows: [{ size: "均".repeat(500), v: [60] }] }).rows[0].size, "均".repeat(12));
+  assert.deepEqual(fixChart({ cols: ["衣長"], rows: [{ size: "S", v: [60] }, { size: "S", v: [62] }, { size: " S ", v: [63] }] }), { cols: ["衣長"], rows: [{ size: "S", v: [60] }] });
+  assert.deepEqual(fixChart({ cols: [null, {}, "衣長", "衣長", 5, "  ", "胸圍"], rows: [{ size: "S", v: [1, 2, 60, 61, 62, 63, 96] }] }), { cols: ["衣長", "胸圍"], rows: [{ size: "S", v: [60, 96] }] });
+  assert.deepEqual(fixChart({ cols: ["衣長"], rows: [{ size: {}, v: [60] }, { size: 38, v: [61] }, { size: "  ", v: [62] }, null, { size: "M" }] }), { cols: ["衣長"], rows: [{ size: "38", v: [61] }] });
+  assert.deepEqual(fixChart({ cols: ["衣長", "胸圍"], rows: [{ size: "S", v: ["1e2", "0x10"] }, { size: "M", v: [true, [5]] }, { size: "L", v: [0.04, 300] }] }), { cols: ["胸圍"], rows: [{ size: "L", v: [300] }] });
+  assert.deepEqual(fixChart({ cols: ["衣長"], rows: [{ size: "L-XL", v: [60] }, { size: "M", v: [58] }] }, ["M", " L-XL "]).rows.map((r) => r.size), ["L-XL", "M"]);
+});
+
+test("衣服的尺寸文字：吋、尺、兩個數字、同一個地方寫兩次的都不亂讀，原文留給客人看", () => {
+  const W = (spec, sizes = ["F"]) => ({ line: "women", sizes, spec });
+  assert.deepEqual(chartOf(W("腰圍64-80 褲長98")), { cols: ["腰圍", "褲長"], rows: [{ size: "F", v: [64, 98] }], to: [80, 0], note: "腰圍廠商寫 64–80 公分" });
+  assert.deepEqual(sizeLines(W("腰圍64-80 褲長98")), ["單一尺寸：腰圍 64–80、褲長 98 公分"]);
+  assert.deepEqual(specRows(W("腰圍64-80 褲長98")), []);
+  const kept = { ...W("腰圍64-80 褲長98"), chart: chartOf(W("腰圍64-80 褲長98")) };                       // 貼文只留買得到的尺寸時會把表再包一次：範圍不能不見
+  assert.deepEqual(sizeLines(kept), ["單一尺寸：腰圍 64–80、褲長 98 公分"]);
+  for (const spec of ["腰圍 26吋 褲長 38吋", "腰圍 2尺1", "裙長 80/85", "衣長60-65", "衣長 60 inch", "衣長 999", "S 衣長60 M 衣長62"]) {
+    assert.equal(chartOf(W(spec)), null, spec); assert.deepEqual(specRows(W(spec)), [["說明", spec]], spec);
+  }
+  assert.equal(chartOf(W("外套衣長60 胸圍110｜內搭衣長55 胸圍90")), null);
+  assert.deepEqual(specRows(W("外套衣長60 胸圍110｜內搭衣長55 胸圍90")), [["說明", "外套衣長60 胸圍110、內搭衣長55 胸圍90"]]);
+  assert.equal(chartOf(W("衣長 0 胸圍 0")), null); assert.deepEqual(specRows(W("衣長 0 胸圍 0")), []);
+  assert.deepEqual(specRows(W("衣長74 胸圍146", ["S", "M"])), [["說明", "衣長 74、胸圍 146 公分（廠商沒寫是哪個尺寸量的）"]]);
+  assert.equal(chartOf({ line: "jp", spec: "娃衣・衣長 12cm" }), null); assert.equal(T("娃衣・衣長 12cm"), "約 12 公分");      // 不是女裝的（娃衣）不排成衣服的尺寸表
+});
+
+test("小賣家自己的商品不從品名猜尺寸；品名寫的是「給多大的娃娃用」也不算", () => {
+  assert.equal(sizeOf({ own: true, name: "手作鑰匙圈 18cm" }), null);
+  assert.equal(sizeOf({ own: true, name: "娃衣 20cm 娃娃用" }), null);
+  assert.deepEqual(sizeOf({ own: true, name: "手作鑰匙圈 18cm", size: { h: 6 } }), { h: 6 });
+  assert.equal(sizeOf({ name: "娃衣 20cm 娃娃用" }), null); assert.equal(sizeOf({ name: "娃娃衣服 適用 15~20cm 玩偶" }), null);
+  assert.deepEqual(sizeLines({ own: true, sizes: ["大", "小"], size: { w: 8, d: 6, h: 12 } }), ["大小：約寬 8 × 深 6 × 高 12 公分"]);
+  assert.deepEqual(sizeLines({ own: true, size: { w: 8, d: 6, h: 12 } }), ["尺寸：約寬 8 × 深 6 × 高 12 公分"]);
+});
+
+test("同一個商品後來改了規格，要讀到新的", () => {
+  const it = { spec: "H10xW8cm", name: "x" };
+  assert.equal(sizeText(sizeOf(it)), "約寬 8 × 高 10 公分"); it.spec = "20cm"; assert.equal(sizeText(sizeOf(it)), "約 20 公分");
 });

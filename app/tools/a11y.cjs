@@ -3,8 +3,8 @@
 // 唸出來的名字跟畫面上的字對不起來（例如商品卡只唸品名、漏掉價格）、可以點的東西包在圖裡。
 //
 // 用法（先把 app 用任何靜態伺服器跑在 8787；要先裝 axe-core：npm i axe-core）：
-//   node app/tools/a11y.cjs                 三個區塊全部掃
-//   node app/tools/a11y.cjs --all=shop      只掃客人版（seller＝我的商城、console＝調度台）
+//   node app/tools/a11y.cjs                 入口頁和三個區塊全部掃
+//   node app/tools/a11y.cjs --all=shop      只掃客人版（seller＝我的商城、console＝調度台、launcher＝入口頁）
 //   其他：--port=8787
 // 對比不在這裡量（玻璃和漸層它算不準），對比用 tools/audit.cjs 從截圖量。
 const { chromium } = require("playwright");
@@ -50,7 +50,7 @@ const MORE = {
 };
 
 (async () => {
-  const groups = opt.all && opt.all !== true ? [opt.all] : ["shop", "seller", "console"];
+  const groups = opt.all && opt.all !== true ? [opt.all] : ["launcher", "shop", "seller", "console"];
   const b = await chromium.launch();
   const found = new Map();   // 同一種問題＋同一個元素只列一次
   let screens = 0;
@@ -59,13 +59,13 @@ const MORE = {
     const app = APP_OF[group];
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: "zh-TW", timezoneId: "Asia/Taipei", hasTouch: true, isMobile: true });
     const pg = await ctx.newPage();
-    await pg.goto(`http://localhost:${PORT}/index.html#${app}`, { waitUntil: "load" });
+    await pg.goto(`http://localhost:${PORT}/index.html${app === "launcher" ? "" : "#" + app}`, { waitUntil: "load" });
     await pg.waitForTimeout(1500);
     await pg.evaluate(AXE);
     for (const step of [...ROUTES[group], ...(MORE[group] || [])]) {
       const name = `${group}/${step.name || step.route || step.tab}`;
       if (!step.keep) for (let i = 0; i < 3 && (await pg.locator(".sheet").count()); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(450); }   // 上一個打開的面板先關掉
-      if (!step.keep) await pg.evaluate(async ({ step, app }) => {
+      if (!step.keep && !step.launcher) await pg.evaluate(async ({ step, app }) => {
         const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
         const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
         const { nav, openApp } = window.__zoare;

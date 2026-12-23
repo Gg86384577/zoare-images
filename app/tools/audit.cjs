@@ -6,6 +6,7 @@
 //   node app/tools/audit.cjs --all=shop            客人版每個畫面走一遍
 //   node app/tools/audit.cjs --all=seller          我的商城
 //   node app/tools/audit.cjs --all=console         調度台
+//   node app/tools/audit.cjs --all=launcher        入口頁（兩本封面、換顏色）
 //   node app/tools/audit.cjs --app=shop --route=product --params='{"id":"p001"}'
 //   node app/tools/audit.cjs --app=console --tab=tree --w=360 --h=740
 //   其他：--js="在畫面裡先跑的程式" --shots=存截圖的資料夾 --json --port=8787 --accent=mint|honey|c:95:vivid…（換一個顏色再量；調度台量的是調度台的顏色）
@@ -64,8 +65,9 @@ const ROUTES = {
     { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
     { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
   ],
+  launcher: [{ launcher: true, name: "入口頁" }],
 };
-const APP_OF = { shop: "shop", seller: "shop", console: "console" };
+const APP_OF = { shop: "shop", seller: "shop", console: "console", launcher: "launcher" };
 
 /* ------------------------------------------------------------------ 在畫面裡跑的量測 */
 async function measure({ shot, mode, vw, vh }) {
@@ -180,6 +182,40 @@ async function measure({ shot, mode, vw, vh }) {
     if (!clipped && shown(el)) out.overflow.push({ what: label(el), right: Math.round(r.right), el: where(el) });
   }
   out.overflow = out.overflow.slice(0, 8);
+  // 3b. 最上面那條：標題不能跟旁邊的按鈕疊在一起（往下捲、標題出現之後才量得到）
+  const navbar = screen.querySelector(".navbar"), navTitle = navbar && navbar.querySelector(".nav-title");
+  if (navTitle && navTitle.textContent.trim() && +getComputedStyle(navTitle).opacity > 0.5) {
+    const t = navTitle.getBoundingClientRect();
+    for (const side of navbar.querySelectorAll(".nav-left > *, .nav-right > *")) {
+      const r = side.getBoundingClientRect(), lap = Math.min(t.right, r.right) - Math.max(t.left, r.left);
+      if (r.width > 2 && lap > 1 && shown(side)) out.overflow.push({ what: `上面的標題「${label(navTitle)}」跟「${label(side)}」疊在一起（${Math.round(lap)}px）`, lap: true, el: where(side) });
+    }
+  }
+
+  // 3c. 寫了要釘在某個位置（absolute／fixed／sticky），卻被另一條「沒有指名它」的通用規則蓋成別的 —— 東西會回到一般排法、跟旁邊的疊在一起
+  {
+    const split = (sel) => { const parts = []; let d = 0, cur = ""; for (const ch of sel) { if (ch === "(") d++; if (ch === ")") d--; if (ch === "," && d === 0) { parts.push(cur.trim()); cur = ""; } else cur += ch; } if (cur.trim()) parts.push(cur.trim()); return parts; };
+    const subject = (part) => { let d = 0, last = 0; for (let i = 0; i < part.length; i++) { const ch = part[i]; if (ch === "(") d++; else if (ch === ")") d--; else if (d === 0 && /[\s>+~]/.test(ch)) last = i + 1; } return part.slice(last); };
+    const bare = (t) => { let o = ""; for (let i = 0; i < t.length; i++) { if (t.startsWith(":not(", i) || t.startsWith(":where(", i) || t.startsWith(":is(", i)) { let k = t.indexOf("(", i), dd = 0; for (; k < t.length; k++) { if (t[k] === "(") dd++; if (t[k] === ")") { dd--; if (!dd) break; } } i = k; continue; } o += t[i]; } return o; };
+    const rules = [];
+    const walk = (list) => { for (const r of list) { if (r.cssRules && !r.selectorText) { if (r.media && !matchMedia(r.media.mediaText).matches) continue; walk(r.cssRules); continue; } if (r.style && r.style.position && r.selectorText) for (const part of split(r.selectorText)) rules.push({ part, pos: r.style.position, sub: bare(subject(part)) }); } };
+    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch { /* 別的網域的樣式表讀不到，跳過 */ } }
+    const pinned = rules.filter((r) => /absolute|fixed|sticky/.test(r.pos));
+    const seen = new Set();
+    for (const scope of scopes) for (const want of pinned) {
+      let els = []; try { els = scope.querySelectorAll(want.part); } catch { continue; }
+      for (const el of els) {
+        const named = (r) => [...el.classList].some((c) => r.sub.split(/[.#:[]/).includes(c)) || (el.id && r.sub.includes("#" + el.id));
+        if (seen.has(el) || !named(want) || !el.getBoundingClientRect().width) continue;
+        const got = getComputedStyle(el).position;
+        const mine = rules.filter((r) => { try { return el.matches(r.part); } catch { return false; } });
+        if (mine.some((r) => r.pos === got && named(r))) continue;          // 是指名它的規則定的（例如某個狀態換排法），算故意
+        seen.add(el);
+        const by = mine.find((r) => r.pos === got);
+        out.overflow.push({ what: `位置被蓋掉：「${want.part}」要 ${want.pos}，實際是 ${got}${by ? `（被「${by.part}」蓋過）` : ""}`, lap: true, el: where(el) });
+      }
+    }
+  }
 
   // 4. 主要按鈕只能有一顆（面板打開時看面板）
   const sheet = [...document.querySelectorAll(".sheet")].pop();
@@ -250,14 +286,14 @@ async function main() {
   const list = group ? ROUTES[group] : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
   if (!list) { console.error("沒有這一組：" + group); process.exit(2); }
 
-  await pg.goto(`http://localhost:${PORT}/index.html#${app}`, { waitUntil: "load" });
+  await pg.goto(`http://localhost:${PORT}/index.html${app === "launcher" ? "" : "#" + app}`, { waitUntil: "load" });
   await pg.waitForTimeout(1500);
   const results = [];
   for (const step of list) {
     const name = step.name || step.route || step.tab || "screen";
     const before = errs.length;
     try {
-      await pg.evaluate(async ({ step, app, accent }) => {
+      if (!step.launcher) await pg.evaluate(async ({ step, app, accent }) => {
         const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
         if (accent) (await import("/js/data/prefs.js")).setColor(app === "console" ? "console" : "shop", accent);   // --accent=代號：換一個顏色再量
         const run = (code) => new Function("C", "S", "M", "K", "Z", `return (async () => { ${code} })()`)(C, S, M, K, Z);
@@ -304,7 +340,7 @@ async function main() {
     else {
       for (const c of r.contrast) lines.push(`  對比 ${c.ratio}:1（要 ${c.need}:1）「${c.text}」 字 ${c.fg} 底 ${c.bg} ${c.size}px/${c.weight} ${c.el}`);
       for (const t of r.tap) lines.push(`  太小 ${t.w}×${t.h}「${t.what}」 ${t.el}`);
-      for (const o of r.overflow) lines.push(`  超出畫面：${o.what}${o.right ? `（右邊到 ${o.right}px）` : ""} ${o.el || ""}`);
+      for (const o of r.overflow) lines.push(o.lap ? `  ${o.what.startsWith("位置") ? "" : "疊在一起："}${o.what} ${o.el || ""}` : `  超出畫面：${o.what}${o.right ? `（右邊到 ${o.right}px）` : ""} ${o.el || ""}`);
       if (r.primary > 1) lines.push(`  主要按鈕有 ${r.primary} 顆（只能一顆）`);
       for (const p of r.price) lines.push(`  商品卡「${p.card}」：「${p.other}」${p.otherSize}px 不比價格 ${p.priceSize}px 小`);
       for (const s of r.sizes) lines.push(`  字級 ${s.sizes.length} 種 ${s.sizes.join("/")}：${s.text} ${s.block}`);
