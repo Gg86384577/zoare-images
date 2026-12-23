@@ -1,6 +1,6 @@
 // 我的商城（分頁第一層）
-// 還沒開店：三步驟開店（取店名 → 選樣子 → 怎麼賣）→ 開張。
-// 開店之後：店卡、三個數字、上架商品、裝潢和工具、還要再叫的貨、我上架的商品。
+// 還沒開店：三步驟開店（取店名 → 選樣子 → 怎麼賣）→ 開張。最上面是正在印的那本：打字、換樣子，馬上跟著變。
+// 開店之後：第一頁是自己店的封面＋三個數字＋上架；接著是要處理的事（檸檬黃）、四塊工具、上架的商品（一列一款的表）。
 // 還沒叫過貨的人先看到「怎麼開始賣」：向 ZOARÉ 叫過、付款確認的貨才能上架，自己的商品隨時可以放。
 
 import { html, mount } from "../core/dom.js";
@@ -8,17 +8,29 @@ import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { ColorPicker } from "../core/colorpick.js";
-import { countUp, bump, flyTo, shake } from "../core/motion.js";
+import { countUp, bump, flyTo, retrigger, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { choicesOf as colorsOf } from "../data/prefs.js";
 import { cartQty } from "../data/session.js";
 import { applyFormula, formulaText } from "../data/formula.js";
 import { seller, LIMIT, setupStore, updateStore, seedSeller, canList, costOf, stats, rollup, rollupToCart, listingsView, listMany, listingOf, toggleListing, readyItems, waitingItems, ownItems } from "../data/seller.js";
 import { openItem } from "../shop/parts.js";
-import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, StartGuide, Thumb, feeText, needText, roomText, sampleItems, ntHead, ntNum } from "./kit.js";
-import { Mark, shopNow } from "./face.js";
+import { Stamp, Yen } from "../core/print.js";
+import { Shot } from "../core/shot.js";
+import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, StartGuide, Thumb, YenNum, feeText, needText, opOf, roomText, sampleItems } from "./kit.js";
+import { MiniFace, shopNow } from "./face.js";
 import { PresetRow } from "./lookpick.js";
 import { DEFAULT_LOOK, withPreset } from "./looks.js";
+
+/** 一塊寬 room、最多高 tall 的地方，店名最大可以印多大（中文一個字可以換行，英文整個字不拆開） */
+function nameSize(name, room, tall) {
+  const words = name.match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+/g) || [""], em = (w) => (/[\u2e80-\uffef]/.test(w) ? 1 : [...w].length * 0.6);
+  return [66, 58, 50, 44, 38, 33, 29, 25].find((px) => {
+    let lines = 1, x = 0;
+    for (const w of words.map((v) => em(v) * px)) { if (w > room) return false; if (x + w > room) { lines += 1; x = 0; } x += w; }
+    return lines * px * 1.08 <= tall;
+  }) || 22;
+}
 
 /* ================================================================ 開店 */
 
@@ -32,37 +44,29 @@ function Onboarding() {
   const s = seller.get();
   if (!ob.presetId) ob.presetId = s.formulas[0].id;
   if (!ob.platformIds) ob.platformIds = s.platforms.filter((p) => p.on).map((p) => p.id);
-  let card, rail, head, demoBtn;
+  let card, rail, head, bigNo, stepWord, proof, demoBtn, frame = 0;
   const foot = html`<div class="row g3 grow sl-ob-foot"></div>`;           // 上一步、下一步：一直在畫面最下面，內容再長也找得到
-  /** 開店填到現在的樣子：招牌和小店面都照這個畫 */
+  /** 開店填到現在的樣子：最上面那本照這個印 */
   const draft = () => ({ name: ob.name.trim() || "你的店名", lineId: ob.lineId.trim(), intro: "", open: true });
+  const print = () => { const mini = MiniFace(shopNow({ look: ob.look, store: draft(), samples: true }), 0.52); mount(proof, mini); };
+  /** 打字、換顏色一秒會改很多次：同一格畫面只印一次 */
+  const reprint = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; print(); }); };
 
   const paintRail = () => {
-    rail.querySelectorAll(".station").forEach((st, i) => {
-      st.classList.toggle("is-done", i < ob.step);
-      st.classList.toggle("is-now", i === ob.step);
-      mount(st, i < ob.step ? icon("check", "ic-xs") : String(i + 1));
-    });
-    rail.querySelectorAll(".station-link").forEach((ln, i) => ln.classList.toggle("is-done", i < ob.step));
-    rail.querySelectorAll(".sl-ob-label").forEach((lb, i) => { lb.classList.toggle("is-on", i === ob.step); if (i === ob.step) lb.setAttribute("aria-current", "step"); else lb.removeAttribute("aria-current"); });
+    [...rail.children].forEach((li, i) => { li.classList.toggle("is-done", i < ob.step); li.classList.toggle("is-on", i === ob.step); if (i === ob.step) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current"); });
+    if (STEPS[ob.step]) { bigNo.textContent = String(ob.step + 1); stepWord.textContent = STEPS[ob.step]; }
   };
   const go = (step) => {
+    const moved = step !== ob.step;
     ob.step = step; paintRail();
     head.classList.toggle("is-compact", step > 0);     // 第 2 步之後把上面的說明收起來，多留一點位置給選項
+    if (moved) retrigger(bigNo, "fx-place");
     mount(card, [paneName, paneLook, paneSell][step]());
     card.closest(".screen-scroll")?.scrollTo({ top: 0 });
   };
-  /** 招牌＋店名＋LINE：打字、換樣子的時候跟著變 */
-  function Sign() {
-    const el = html`<div class="sl-sign"></div>`;
-    el.sync = () => { const d = draft(); mount(el, html`${Mark(shopNow({ look: ob.look, store: d }))}<span class="col grow"><b class="t-heading">${d.name}</b><span class="t-caption t-2">${d.lineId ? `LINE ${d.lineId}` : "LINE ID 可以之後再填"}</span></span>`); };
-    el.sync();
-    return el;
-  }
 
   /* 第 1 步：取店名 */
   function paneName() {
-    const sign = Sign();
     let field, hint;
     const next = () => {
       if (!ob.name.trim()) { field.classList.add("is-error"); hint.textContent = "先幫你的商城取個名字"; shake(field); field.querySelector("input").focus(); return; }
@@ -70,18 +74,17 @@ function Onboarding() {
     };
     mount(foot, html`<button class="btn btn-primary btn-lg" type="button" @click=${next}>下一步：選樣子${icon("arrow-r")}</button>`);
     return html`<div class="sl-ob-pane fx-slide">
-      ${sign}
       <div class="field" ref=${(x) => { field = x; }}>
         <label for="ob-name">店名</label>
         <input id="ob-name" class="input" maxlength=${LIMIT.name} autocomplete="off" enterkeyhint="next" placeholder="例：小美選物" value=${ob.name}
-          @input=${(e) => { ob.name = e.currentTarget.value; field.classList.remove("is-error"); hint.textContent = `最多 ${LIMIT.name} 個字，之後可以改。`; sign.sync(); }}
+          @input=${(e) => { ob.name = e.currentTarget.value; field.classList.remove("is-error"); hint.textContent = `最多 ${LIMIT.name} 個字，之後可以改。`; reprint(); }}
           @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) next(); }}>
         <p class="field-hint" ref=${(x) => { hint = x; }}>最多 ${LIMIT.name} 個字，之後可以改。</p>
       </div>
       <div class="field">
         <label for="ob-line">LINE ID（可以先不填）</label>
         <input id="ob-line" class="input" maxlength=${LIMIT.lineId} autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：@mei123" value=${ob.lineId}
-          @input=${(e) => { ob.lineId = e.currentTarget.value; sign.sync(); }}>
+          @input=${(e) => { ob.lineId = e.currentTarget.value; reprint(); }}>
         <p class="field-hint">客人私訊、喊單用，會自動放進開團文案。</p>
       </div>
     </div>`;
@@ -90,27 +93,28 @@ function Onboarding() {
   /* 第 2 步：選一個樣子，再挑顏色。每一格都是真的店面縮小 */
   function paneLook() {
     let picker;
-    const row = PresetRow({ look: ob.look, store: draft(), onPick: (id) => { ob.look = withPreset(ob.look, id); row.sync(ob.look); picker.setValue(ob.look.color); } });
-    picker = ColorPicker({ choices: colorsOf("shop"), value: ob.look.color, label: "商城的顏色", onPick: (id) => { ob.look = { ...ob.look, color: id }; row.sync(ob.look); } });
+    const row = PresetRow({ look: ob.look, store: draft(), onPick: (id) => { ob.look = withPreset(ob.look, id); row.sync(ob.look); picker.setValue(ob.look.color); reprint(); } });
+    picker = ColorPicker({ choices: colorsOf("shop"), value: ob.look.color, label: "商城的顏色", onPick: (id) => { ob.look = { ...ob.look, color: id }; row.sync(ob.look); reprint(); } });
     mount(foot, html`<button class="btn btn-ghost btn-lg" type="button" @click=${() => go(0)}>上一步</button>
       <button class="btn btn-primary btn-lg" type="button" @click=${() => go(2)}>下一步：怎麼賣${icon("arrow-r")}</button>`);
     return html`<div class="sl-ob-pane fx-slide">
-      <div class="col g1"><h3 class="t-title">你的店要長什麼樣子？</h3><p class="t-caption t-2">左右滑，點一個喜歡的。開店後還能改招牌、封面、排法。</p></div>
+      <div class="col g1"><h3 class="t-h1">你的店要長什麼樣子？</h3><p class="t-caption t-2">左右滑，點一個喜歡的。開店後還能改招牌、封面、排法。</p></div>
       ${row}
-      <div class="col g3"><h3 class="t-title">換成自己的顏色</h3>${picker}</div>
+      <div class="col g3 ruled sl-ob-part"><h3 class="t-heading">換成自己的顏色</h3>${picker}</div>
     </div>`;
   }
 
   /* 第 3 步：定價公式（用真的商品試算）＋在哪些平台賣 */
   function paneSell() {
     const xs = sampleItems(), sample = xs[1] || xs[0];
-    let priceEl, profitEl, hint, chips, last = 0;
+    const priceEl = YenNum(0, { size: 58 });
+    let profitEl, hint, chips;
     const calc = () => applyFormula(seller.get().formulas.find((f) => f.id === ob.presetId), { cost: costOf(sample) });
     const paint = (animate) => {
       if (!sample) return;
       const r = calc();
-      if (animate) { countUp(priceEl, r.price, { from: last, ms: 420, fmt: nt }); bump(profitEl); } else priceEl.textContent = nt(r.price);
-      last = r.price;
+      priceEl.set(r.price, { jump: animate });
+      if (animate) bump(profitEl);
       mount(profitEl, ProfitChip(r, { withPct: false }));
     };
     const open = () => {
@@ -119,20 +123,20 @@ function Onboarding() {
       celebrate();
     };
     const pane = html`<div class="sl-ob-pane fx-slide">
-      <div class="col g1"><h3 class="t-title">售價怎麼算？</h3><p class="t-caption t-2">先選一個公式。之後每種貨源、每個商品都能再改。</p></div>
+      <div class="col g1"><h3 class="t-h1">售價怎麼算？</h3><p class="t-caption t-2">先選一個公式。之後每種貨源、每個商品都能再改。</p></div>
       <div class="choices" role="radiogroup" aria-label="定價公式">
-        ${seller.get().formulas.map((f) => html`<button class="choice ${f.id === ob.presetId ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(f.id === ob.presetId)}
+        ${seller.get().formulas.map((f) => html`<button class="choice sl-fchoice ${f.id === ob.presetId ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(f.id === ob.presetId)}
           @click=${(e) => {
             ob.presetId = f.id;
             for (const b of e.currentTarget.parentElement.children) { b.classList.toggle("is-on", b === e.currentTarget); b.setAttribute("aria-checked", String(b === e.currentTarget)); }
             paint(true);
           }}>
-          <span class="row g2 wrap"><span class="t-name t-strong">${f.name}</span><span class="t-caption num">${formulaText(f)}</span></span>
-          <span class="t-caption t-2">${MODE_HINT[f.mode]}</span>
+          <span class="sl-fop fat" aria-hidden="true">${opOf(f)}</span>
+          <span class="col grow"><span class="t-title">${f.name}</span><span class="t-micro">${formulaText(f)}</span><span class="t-micro">${MODE_HINT[f.mode]}</span></span>
         </button>`)}
       </div>
-      ${sample ? html`<div class="row g4 sl-ob-ex">${Thumb(sample, "thumb-sm")}<span class="col grow"><span class="t-micro t-2 clamp-1">試算：${sample.name}</span><span class="row g2 wrap"><span class="t-caption t-2 num nowrap">進貨價 ${nt(costOf(sample))}，賣</span><b class="t-title num nowrap" ref=${(x) => { priceEl = x; }}></b><span ref=${(x) => { profitEl = x; }}></span></span></span></div>` : null}
-      <div class="col g2"><h3 class="t-title">在哪些平台賣？</h3><p class="t-caption t-2" ref=${(x) => { hint = x; }}>可以多選。有手續費的，售價會自動補回去。</p>
+      ${sample ? html`<div class="bleed pg-lemon grain sl-ob-ex"><span class="sl-ob-shot">${Shot(sample)}</span><div class="col g3 grow"><span class="t-over">試算</span><span class="t-micro sl-words clamp-2">${sample.name}</span><span class="t-micro num">進貨價 ${nt(costOf(sample))}，賣</span>${priceEl}<span ref=${(x) => { profitEl = x; }}></span></div></div>` : null}
+      <div class="col g3"><div class="col g1"><h3 class="t-heading">在哪些平台賣？</h3><p class="t-caption t-2" ref=${(x) => { hint = x; }}>可以多選。有手續費的，售價會自動補回去。</p></div>
         <div class="sl-ob-plats" role="group" aria-label="平台" ref=${(x) => { chips = x; }}>${seller.get().platforms.map((p) => {
           const on = ob.platformIds.includes(p.id);
           return html`<button class="sl-ob-plat ${on ? "is-on" : ""}" type="button" aria-pressed=${String(on)} @click=${(e) => {
@@ -140,7 +144,7 @@ function Onboarding() {
             b.classList.toggle("is-on", now); b.setAttribute("aria-pressed", String(now));
             ob.platformIds = now ? [...ob.platformIds, p.id] : ob.platformIds.filter((x) => x !== p.id);
             hint.textContent = "可以多選。有手續費的，售價會自動補回去。"; hint.classList.remove("t-warn");
-          }}>${PlatDot(p)}<span class="col grow"><span class="t-name t-strong clamp-1">${p.name}</span><span class="t-micro t-2 num">${feeText(p)}</span></span>${icon("check", "ic-sm")}</button>`;
+          }}>${PlatDot(p)}<span class="col grow"><span class="t-name t-strong clamp-1">${p.name}</span><span class="t-micro num">${feeText(p)}</span></span><i class="sl-pick-box">${icon("check", "ic-xs")}</i></button>`;
         })}</div></div>
     </div>`;
     mount(foot, html`<button class="btn btn-ghost btn-lg" type="button" @click=${() => go(1)}>上一步</button>
@@ -154,34 +158,39 @@ function Onboarding() {
     const goods = readyItems(), name = seller.get().store.name;
     ob.step = 3; paintRail();
     demoBtn.hidden = true;
+    head.classList.add("is-open");
+    print();
+    head.append(Stamp("開張", { size: "lg", slam: true, tilt: -11 }));
     mount(card, html`<div class="sl-ob-pane fx-pop">
-      <div class="col g1"><h3 class="t-h1">「${name}」開張了</h3><p class="t-body t-2">${goods.length ? `你向 ZOARÉ 叫過、付款確認的貨有 ${goods.length} 款，現在就能放上去賣。` : "再來把想賣的商品放上去。"}</p></div>
-      ${Sign()}
-      ${goods.length ? html`<div class="sl-shelf" aria-hidden="true">${goods.slice(0, 5).map((it) => Thumb(it))}${goods.length > 5 ? html`<span class="sl-shelf-more num">+${goods.length - 5}</span>` : null}</div>
+      <div class="col g2"><h3 class="t-display sl-keep">「${name}」開張了</h3><p class="t-body">${goods.length ? `你向 ZOARÉ 叫過、付款確認的貨有 ${goods.length} 款，現在就能放上去賣。` : "再來把想賣的商品放上去。"}</p></div>
+      ${goods.length ? html`<div class="bleed pg-lemon grain sl-ob-shelf" aria-hidden="true">${goods.slice(0, 5).map((it) => html`<span>${Shot(it)}</span>`)}<b class="fat">${goods.length}</b></div>
         <button class="btn btn-plain" type="button" @click=${() => nav.push("library")}>我要一款一款挑${icon("chev-r")}</button>` : null}
     </div>`);
+    card.closest(".screen-scroll")?.scrollTo({ top: 0 });
     mount(foot, goods.length ? html`<button class="btn btn-primary btn-lg" type="button" @click=${() => { const n = listMany(goods.map((it) => it.id)); toast(`${n} 款都上架了，售價照你的公式算`, { icon: "check" }); nav.refresh(); }}>全部上架（${goods.length} 款）</button>`
       : html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.refresh()}>看我的商城</button>`);
     Object.assign(ob, EMPTY);
   }
 
   const body = html`
-    <header class="section sl-ob-head" ref=${(x) => { head = x; }}>
-      <h2 class="t-display">開一家自己的商城</h2>
-      <p class="t-body t-2">叫過的貨點一下就上架，售價照你的公式算。你的客人只看得到你的店。</p>
-    </header>
-    <div class="section">
-      <div class="sl-ob-rail" ref=${(x) => { rail = x; }}>
-        <div class="stations" aria-hidden="true">${STEPS.map((_, i) => [i ? html`<i class="station-link"></i>` : null, html`<span class="station"></span>`])}</div>
-        <ol class="sl-ob-labels">${STEPS.map((t) => html`<li class="sl-ob-label">${t}</li>`)}</ol>
+    <header class="section pg-pink grain sl-ob-head" ref=${(x) => { head = x; }}>
+      <div class="sl-ob-say">
+        <h1 class="sl-ob-t fx-print" data-title><span>開一家</span><span>自己的</span><span>商城</span></h1>
+        <p class="t-caption">叫過的貨點一下就上架，售價照你的公式算。你的客人只看得到你的店。</p>
+        <p class="sl-ob-no"><b class="fat" ref=${(x) => { bigNo = x; }}></b><span class="t-heading" ref=${(x) => { stepWord = x; }}></span></p>
       </div>
+      <div class="sl-ob-proof fx-place" aria-hidden="true"><span class="sl-proof" ref=${(x) => { proof = x; }}></span><i class="sl-inks"><b></b><b></b><b></b><b></b><b></b></i></div>
+    </header>
+    <div class="section pg-paper sl-ob-body">
+      <ol class="sl-ob-steps" ref=${(x) => { rail = x; }}>${STEPS.map((t, i) => html`<li>${i + 1}　${t}</li>`)}</ol>
       <div class="sl-ob-card" ref=${(x) => { card = x; }}></div>
-    </div>
-    <div class="section t-center" ref=${(x) => { demoBtn = x; }}>
-      <button class="btn btn-plain" type="button" @click=${() => { seedSeller(); nav.refresh(); }}>${icon("eye")}先看示範商城（虛構的店）</button>
+      <div class="ruled sl-ob-demo" ref=${(x) => { demoBtn = x; }}>
+        <button class="btn btn-plain" type="button" @click=${() => { seedSeller(); nav.refresh(); }}>${icon("eye")}先看示範商城（虛構的店）</button>
+      </div>
     </div>`;
+  print();
   go(ob.step);
-  return Screen({ brand: true, root: true, className: "sl sl-onboard", body, cta: foot });
+  return Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-onboard", body, cta: foot });
 }
 
 /* ================================================================ 開店之後 */
@@ -193,49 +202,50 @@ function Dashboard() {
   const s = seller.get(), st = stats(), roll = rollup(), views = listingsView();
   const own = ownItems().length, goods = readyItems(), todo = goods.filter((it) => !listingOf(it.id)), waiting = waitingItems();
   const fresh = !goods.length && !views.length && !waiting.length;      // 還沒叫過貨，也沒放自己的商品
-  let kOn, kPieces, kProfit, statusEl, quiet;
+  const kProfit = YenNum(shown.profit, { size: 82 });
+  let kOn, kPieces, statusEl, quiet;
 
-  /* 店卡 */
+  /* 第一頁：左邊是店名和開關，右邊是自己店的封面（跟客人看到的一樣，點了就去看），下面三個大數字 */
   const setOpen = (open) => {
     quiet(() => updateStore({ open }));
     statusEl.textContent = open ? "營業中" : "休息中";
     toast(open ? "開門了，客人可以下單" : "先休息，客人看得到商品但不能下單", { icon: open ? "check" : "pause" });
   };
-  const idCard = html`<section class="card sl-idcard fx-rise fs3-kpi">
-    <div class="row g4">
-      ${Mark(shopNow())}
-      <div class="col grow g1"><h2 class="t-h1 clamp-2">${s.store.name}</h2><span class="t-caption t-2 clamp-1">${s.store.lineId ? `LINE ${s.store.lineId}` : "還沒填 LINE ID"}</span></div>
-      <div class="col sl-open">
-        <label class="switch"><input type="checkbox" checked=${s.store.open} aria-label="商城營業中" @change=${(e) => setOpen(e.currentTarget.checked)}><i></i></label>
-        <span class="t-micro t-strong" ref=${(x) => { statusEl = x; }}>${s.store.open ? "營業中" : "休息中"}</span>
+  const wide = document.getElementById("device")?.clientWidth || 390, room = Math.min(wide, 480) - 14 - 12 - 190;
+  const mini = MiniFace(shopNow({ samples: true }), 0.51);
+  const cover = html`<section class=${`section pg-pink grain sl-cover ${fresh ? "is-fresh" : ""}`}>
+    <div class="sl-cover-top">
+      <div class="sl-cover-say">
+        <h1 class="sl-cover-t fx-print" data-title style=${`--t:${nameSize(s.store.name, room, 146)}px`}>${s.store.name}</h1>
+        <span class="t-caption num clamp-1">${s.store.lineId ? `LINE ${s.store.lineId}` : "還沒填 LINE ID"}</span>
+        <div class="row g3 sl-open"><label class="switch"><input type="checkbox" checked=${s.store.open} aria-label="商城營業中" @change=${(e) => setOpen(e.currentTarget.checked)}><i></i></label>
+          <b class="t-name" ref=${(x) => { statusEl = x; }}>${s.store.open ? "營業中" : "休息中"}</b></div>
+        <button class="btn btn-plain" type="button" @click=${() => nav.push("decorate")}>${icon("edit")}裝潢</button>
       </div>
+      <button class="sl-cover-mini fx-place" type="button" @click=${() => nav.push("storefront")}><span class="sl-proof" aria-hidden="true">${mini}</span><span class="sl-cover-see">${icon("eye", "ic-sm")}看客人的畫面</span></button>
     </div>
-    <div class="sl-idcard-act">
-      <button class="btn btn-ghost" type="button" @click=${() => nav.push("decorate")}>${icon("edit")}裝潢</button>
-      <button class="btn btn-ghost" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人的畫面</button>
+    ${fresh ? null : html`<div class="sl-facts">
+      <div class="is-main"><span class="t-over">預估利潤</span>${kProfit}</div>
+      <div><b class="fat" ref=${(x) => { kOn = x; }}>${shown.on}</b><span>款<br>在賣</span></div>
+      <div><b class="fat" ref=${(x) => { kPieces = x; }}>${shown.pieces}</b><span>件<br>這團喊單</span></div>
     </div>
+    <button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => nav.push("library")}>${icon("plus")}${todo.length ? `上架叫過的貨（還有 ${todo.length} 款）` : "上架商品"}</button>`}
   </section>`;
 
-  /* 三個數字 */
-  const kpis = html`<div class="card sl-kpis fx-rise" style="--i:1">
-    <div class="kpi"><span class="kpi-num"><span ref=${(x) => { kOn = x; }}>${shown.on}</span><small>款</small></span><span class="kpi-label">在賣</span></div>
-    <div class="kpi"><span class="kpi-num"><span ref=${(x) => { kPieces = x; }}>${shown.pieces}</span><small>件</small></span><span class="kpi-label">這團喊單</span></div>
-    <div class="kpi"><span class="kpi-num"><small>${ntHead}</small><span ref=${(x) => { kProfit = x; }}>${ntNum(shown.profit)}</span></span><span class="kpi-label">預估利潤</span></div>
-  </div>`;
-
   /* 等付款確認的：確認後就能上架 */
-  const waitRow = waiting.length ? html`<button class="card sl-wait" type="button" @click=${() => nav.push("order", { id: canList(waiting[0]).orderId })}>
-    <span class="sl-shelf" aria-hidden="true">${waiting.slice(0, 3).map((it) => Thumb(it, "thumb-sm"))}</span>
-    <span class="col grow"><span class="t-name t-strong">${waiting.length} 款在等付款確認</span><span class="t-caption t-2">確認後就能上架</span></span>
-    <span class="row t-caption t-action t-strong nowrap">看訂單${icon("chev-r", "ic-xs")}</span></button>` : null;
+  const waitRow = waiting.length ? html`<button class="sl-waitrow" type="button" @click=${() => nav.push("order", { id: canList(waiting[0]).orderId })}>
+    <b class="fat">${waiting.length}</b>
+    <span class="col grow"><span class="t-title">款在等付款確認</span><span class="t-caption">確認後就能上架</span></span>
+    <span class="sl-waitpics" aria-hidden="true">${waiting.slice(0, 2).map((it) => html`<i>${Shot(it)}</i>`)}</span>
+    <span class="row t-caption t-strong nowrap">看訂單${icon("chev-r", "ic-xs")}</span></button>` : null;
 
-  /* 工具 */
-  const tool = (ic, title, sub, route, params) => html`<button class="card sl-quick" type="button" @click=${() => nav.push(route, params)}>${icon(ic)}<span class="col grow"><span class="t-name t-strong">${title}</span><span class="t-micro t-2 clamp-1">${sub}</span></span></button>`;
-  const tools = html`<div class="grid-2">
-    ${tool("list", "整理喊單", st.pieces ? `已記 ${st.pieces} 件` : "貼上客人的留言", "plusone")}
-    ${tool("calc", "我的公式", `${s.formulas.length} 個公式`, "formulas")}
-    ${tool("box", "我自己的商品", own ? `${own} 款` : "放上自己的貨", "library", { zone: "own" })}
-    ${tool("sliders", "商城設定", "取貨、運費、平台", "mallset")}
+  /* 工具：四塊顏色貼在一起，右下角一個大數字 */
+  const tool = (pg, title, sub, n, route, params) => html`<button class=${`sl-tool pg-${pg}`} type="button" @click=${() => nav.push(route, params)}><span class="t-heading">${title}</span><span class="t-micro">${sub}</span><b class="fat" aria-hidden="true">${n}</b></button>`;
+  const tools = html`<div class="sl-tools">
+    ${tool("sky", "整理喊單", st.pieces ? `已記 ${st.pieces} 件` : "貼上客人的留言", st.pieces ? `+${st.pieces}` : "+1", "plusone")}
+    ${tool("cover", "我的公式", `${s.formulas.length} 個公式`, opOf(s.formulas[0]), "formulas")}
+    ${tool("alt", "我自己的商品", own ? `${own} 款` : "放上自己的貨", own || "+", "library", { zone: "own" })}
+    ${tool("pink", "商城設定", "取貨、運費、平台", html`${s.platforms.filter((p) => p.on).length}<small>個平台</small>`, "mallset")}
   </div>`;
 
   /* 還要再叫的貨：客人喊的比手上多才需要 */
@@ -244,20 +254,20 @@ function Dashboard() {
   let orderBtn, orderCard;
   const paintOrderBtn = () => mount(orderBtn, !jp.length ? null : inCart()
     ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => nav.tab("cart")}>${icon("check")}已經在購物車了，去結帳${icon("chev-r")}</button>`
-    : html`<button class="btn btn-soft btn-block" type="button" @click=${addToCart}>${icon("bag")}把不夠的 ${jp.length} 款加進購物車</button>`);
+    : html`<button class="btn btn-ghost btn-block" type="button" @click=${addToCart}>${icon("bag")}把不夠的 ${jp.length} 款加進購物車</button>`);
   function addToCart() {
     const { added, lack } = rollupToCart();
     flyTo(orderCard.querySelector(".thumb"), nav.tabEl("cart"));
     toast(`已加進購物車：${added} 款${lack ? `；ZOARÉ 不夠，有 ${lack} 件叫不到` : ""}`, { icon: lack ? "alert" : "bag" });
     paintOrderBtn();
   }
-  const need = lacking.length ? html`<section class="card card-pad col g4 sl-need fs3-flat" ref=${(x) => { orderCard = x; }}>
-    <div class="row between g3"><div class="col"><h2 class="t-title">還要再叫的貨</h2><span class="t-caption t-2">客人喊的比你手上多，只補不夠的</span></div><b class="t-h1 num nowrap">${roll.more}<small class="t-caption t-2"> 件</small></b></div>
-    <ul>${lacking.map((r) => { const n = needText(r); return html`<li class="row g4">${Thumb(r.item, "thumb-sm")}
-      <span class="col grow"><span class="t-caption t-strong clamp-1">${r.item.name}</span><span class="t-micro t-2">喊了 ${r.qty} 件，你有 ${r.room.have - r.room.sold} 件</span>${n.more ? html`<span class="t-micro t-2">${n.more}</span>` : null}</span>
-      ${r.item.line === "jp" ? html`<b class="t-caption t-warn num nowrap">+${r.more} 件</b>` : html`<button class="btn btn-soft shrink0" type="button" aria-label=${`再叫 ${r.item.name}`} @click=${() => openItem(r.item)}>去選款式</button>`}</li>`; })}</ul>
+  const need = lacking.length ? html`<div class="col g4 sl-need" ref=${(x) => { orderCard = x; }}>
+    <div class="sl-need-h"><b class="fat">${roll.more}</b><small>件</small><div class="col grow"><h2 class="t-h1">還要再叫的貨</h2><span class="t-caption">客人喊的比你手上多，只補不夠的</span></div></div>
+    <ul class="list">${lacking.map((r) => { const n = needText(r); return html`<li class="list-row">${Thumb(r.item)}
+      <span class="col grow"><span class="t-name clamp-2">${r.item.name}</span><span class="t-micro">喊了 ${r.qty} 件，你有 ${r.room.have - r.room.sold} 件</span>${n.more ? html`<span class="t-micro">${n.more}</span>` : null}</span>
+      ${r.item.line === "jp" ? html`<b class="fat sl-more"><span class="sr-only">還要 </span>+${r.more}<span class="sr-only"> 件</span></b>` : html`<button class="btn btn-ghost shrink0" type="button" aria-label=${`再叫 ${r.item.name}`} @click=${() => openItem(r.item)}>去選款式</button>`}</li>`; })}</ul>
     <div ref=${(x) => { orderBtn = x; }}></div>
-  </section>` : null;
+  </div>` : null;
   if (orderBtn) paintOrderBtn();
 
   /* 上架的商品 */
@@ -267,15 +277,15 @@ function Dashboard() {
     const row = html`<li class="list-row sl-lrow ${listing.on && !paused ? "" : "is-off"}">
       <button class="sl-lmain" type="button" aria-label=${`${item.name}，售價 ${nt(v.price)}`} @click=${() => nav.push("listing", { id: listing.id }, { hero: img })}>
         ${(img = Thumb(item))}
-        <span class="col grow g1">
+        <span class="sl-lbody">
           <span class="t-name clamp-1">${item.name}</span>
-          <span class="row g2 wrap"><b class="t-title num">${nt(v.price)}</b>${ProfitChip(v, { withPct: false })}</span>
-          <span class="row g2 wrap t-micro t-2">${paused ? html`<span class="badge badge-need">暫停中</span><span>${paused.why}</span>`
-            : html`<span class="badge badge-mute" ref=${(x) => { tag = x; }} hidden=${listing.on}>先不賣</span>${PlatDots(listing.platforms)}<span class="num ${room.over ? "t-warn t-strong" : ""}">${roomText(room)}${v.plus && !room.over ? `・喊了 ${v.plus} 件` : ""}</span>`}</span>
+          <span class="sl-lprice">${Yen(v.price, { size: 32 })}${ProfitChip(v, { withPct: false })}</span>
+          <span class="sl-lmeta t-micro">${paused ? html`<span class="badge badge-need">暫停中</span><span>${paused.why}</span>`
+            : html`<span class="badge" ref=${(x) => { tag = x; }} hidden=${listing.on}>先不賣</span>${PlatDots(listing.platforms)}<span class="num ${room.over ? "t-warn" : ""}">${roomText(room)}${v.plus && !room.over ? `・喊了 ${v.plus} 件` : ""}</span>`}</span>
         </span>
       </button>
-      ${paused ? (paused.code === "unpaid" ? html`<button class="btn btn-soft shrink0" type="button" @click=${() => nav.push("order", { id: paused.orderId })}>看訂單</button>`
-        : paused.code === "missing" ? null : html`<button class="btn btn-soft shrink0" type="button" @click=${() => openItem(item)}>去叫貨</button>`)
+      ${paused ? (paused.code === "unpaid" ? html`<button class="btn btn-ghost shrink0" type="button" @click=${() => nav.push("order", { id: paused.orderId })}>看訂單</button>`
+        : paused.code === "missing" ? null : html`<button class="btn btn-ghost shrink0" type="button" @click=${() => openItem(item)}>去叫貨</button>`)
         : html`<label class="switch"><input type="checkbox" checked=${listing.on} aria-label=${`${item.name} 在賣`} @change=${(e) => {
           const r = quiet(() => toggleListing(listing.id));
           e.currentTarget.checked = r.on;
@@ -288,29 +298,28 @@ function Dashboard() {
     return row;
   };
   const listNote = [`${st.on} 款在賣`, st.listed - st.on - st.paused > 0 ? `${st.listed - st.on - st.paused} 款先不賣` : "", st.paused ? `${st.paused} 款暫停` : ""].filter(Boolean).join("・");
-  const listBlock = views.length ? html`<ul class="card list">${views.map(Row)}</ul>` : html`<div class="card sl-none">
-    <p class="t-title">還沒有上架的商品</p>
+  const listBlock = views.length ? html`<ul class="list">${views.map(Row)}</ul>` : html`<div class="ruled sl-empty">
+    <p class="t-heading">還沒有上架的商品</p>
     <p class="t-caption t-2">${goods.length ? `你叫過的貨有 ${goods.length} 款可以上，點一下就進你的商城。` : "付款確認後的貨會出現在商品庫；也可以先放自己的商品。"}</p>
   </div>`;
 
   const body = html`
-    <div class="section sl-top">${idCard}${fresh ? null : kpis}</div>
-    ${fresh ? html`<div class="section fx-rise" style="--i:1">${StartGuide()}</div>` : html`<div class="section fx-rise" style="--i:2">
-      <button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => nav.push("library")}>${icon("plus")}${todo.length ? `上架叫過的貨（還有 ${todo.length} 款）` : "上架商品"}</button>${waitRow}</div>`}
-    ${need ? html`<div class="section fx-rise" style="--i:3">${need}</div>` : null}
-    <div class="section fx-rise" style="--i:4">${tools}</div>
-    ${fresh ? null : html`<div class="section fx-rise" style="--i:5">
-      <div class="section-head"><h2 class="t-heading">我上架的商品</h2><span class="t-caption t-2 num">${views.length ? listNote : ""}</span></div>
+    ${cover}
+    ${fresh ? StartGuide() : null}
+    ${need || waitRow ? html`<section class="section pg-lemon grain sl-todo">${need}${waitRow}</section>` : null}
+    ${tools}
+    ${fresh ? null : html`<section class="section pg-paper sl-goodslist">
+      <div class="section-head"><h2 class="t-h1">我上架的商品</h2><span class="t-caption t-2 num">${views.length ? listNote : ""}</span></div>
       ${listBlock}
-    </div>`}`;
+    </section>`}`;
 
-  const el = Screen({ brand: true, root: true, className: "sl sl-mall", body });
+  const el = Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-mall", body });
   quiet = follow(el).quiet;
   el.onShow = () => {
     if (fresh) return;
     countUp(kOn, st.on, { from: shown.on });
     countUp(kPieces, st.pieces, { from: shown.pieces });
-    countUp(kProfit, st.profit, { from: shown.profit, fmt: ntNum });
+    kProfit.set(st.profit, { jump: true });
     Object.assign(shown, { on: st.on, pieces: st.pieces, profit: st.profit });
   };
   return el;

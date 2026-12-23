@@ -1,4 +1,4 @@
-// 調度台 — 用講的交代：一整張的面板。對著光球說話 → 調度員把聽懂的事說回來 → 你按「照這樣做」才開始。
+// 調度台 — 用講的交代：一整張的面板。對著印刷的聲音記號說話，字一行一行印在報表紙上 → 調度員把聽懂的事說回來 → 你按「照這樣做」才開始。
 // 跟打字交代是同一套規則：先用 data/say.js 看懂、不動手；按了才真的叫 data/console.js 的 give 和 confirmPlan。
 // 所以中途關掉、再說一次都不會留下東西；從外面的連結帶進來的話，也一樣要你按了才算數。
 //
@@ -7,7 +7,7 @@
 //   openVoice({ text, from: "demo" })    示範：像真的在說一樣，把這句話跑一遍
 //   left＝後面還有幾句在等（安裝版幫他收著的）；onClose＝面板關掉的時候通知
 
-import { html, mount } from "../core/dom.js";
+import { html, svg, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { createStore } from "../core/store.js";
 import { nav } from "../core/app.js";
@@ -19,7 +19,8 @@ import { effectHint, effectName } from "../data/dispatch.js";
 import { chiefName } from "../data/crew.js";
 import { SAY_MAX, cleanSay, seemsCut, understand, readBack } from "../data/say.js";
 import { viewOf, LevelBadge } from "./view.js";
-import { TeamStrip, TeamLine } from "./team.js";
+import { TeamLine } from "./team.js";
+import { StepTree } from "./treeview.js";
 import { EffectBadge, ScopeMonos, dayTime, pickModule } from "./modules.js";
 
 /** 要不要把調度員的話唸出來（記在這台裝置上；「嘿 Siri」那一頁也用這個開關） */
@@ -43,20 +44,29 @@ export const Speaker = (on, cls = "ic-sm") => html`<svg class="ic ${cls}" viewBo
 /** 斷行斷在逗號後面，不會把「都好了」切成兩半 */
 export const phrases = (text) => (String(text).match(/[^，；：]*[，；：]|[^，；：]+$/g) || []).map((x) => html`<span class="vo-ph">${x}</span>`);
 const Btn = (label, cls, fn, ic) => html`<button class="btn ${cls}" type="button" @click=${fn}>${ic ? icon(ic) : null}${label}</button>`;
-const Fact = (ic, tone, main, sub, attr = "") => html`<li class="vo-fact" data-fact=${attr || null}><span class="cc-ex-ico is-${tone}">${icon(ic, "ic-sm")}</span>
-  <span class="col grow"><b class="t-name">${main}</b><span class="t-caption t-2">${sub}</span></span></li>`;
+const Fact = (ic, tone, main, sub, attr = "") => html`<li class="vo-fact is-${tone}" data-fact=${attr || null}>${icon(ic)}<span class="col grow"><b class="t-name">${main}</b><span class="t-micro">${sub}</span></span></li>`;
+/** 一句示範：點了就像真的在說一樣跑一遍（「嘿 Siri」那一頁也用） */
+export const Sample = (x, onTap) => html`<button class="list-row vo-ex" type="button" @click=${onTap}><span class="col grow g1"><b class="t-title">「${phrases(x.text)}」</b><span class="t-caption">${x.note}</span></span>${icon("play")}</button>`;
 
 const TICKS = 48;
+/** 印刷的網點：越靠外圈的點越大。一條路徑畫完，聲音大的時候整片往中間擠 */
+const DOTS = (() => {
+  let d = "";
+  for (let y = -48; y <= 48; y += 3.6) for (let x = -48 + (Math.round((y + 48) / 3.6) % 2) * 3.6; x <= 48; x += 7.2) {
+    const far = Math.hypot(x, y), r = 0.3 + 2.5 * (far / 48) ** 2;
+    if (far > 15 && far < 49) d += `M${(50 + x - r).toFixed(1)} ${(50 + y).toFixed(1)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(r * 2).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-r * 2).toFixed(2)} 0`;
+  }
+  return d;
+})();
 /**
- * 光球：一片有光在裡面流的玻璃，中間是五條聲音的記號，外圈一圈刻度跟著聲音跳。
- * 記號就是現在的狀態：在聽＝跟著聲音跳｜在想＝五個點輪流亮｜做好了＝打勾｜聽不到＝一條平的線
+ * 印刷的聲音記號：一塊封面色的圓，裡面是網點和五條聲音，外圈一圈墨線跟著聲音跳。
+ * 記號就是現在的狀態：在聽＝網點跟著聲音跳｜在想＝整塊印黑、五個點輪流亮｜做好了＝打勾｜聽不到＝空心，一條平的線
  */
 export function Orb(onTap, cls = "") {
   return html`<button class="vo-orb ${cls}" type="button" @click=${onTap}>
-    <span class="vo-glow"></span><span class="vo-wave"></span><span class="vo-wave"></span>
     <span class="vo-ring">${Array.from({ length: TICKS }, (_, i) => html`<i style=${`--a:${(i * 360) / TICKS}deg;--m:${Math.abs(1 - (i * 2) / TICKS).toFixed(2)}`}></i>`)}</span>
     <span class="vo-arc"></span>
-    <span class="vo-lens"><span class="vo-light"></span><span class="vo-light"></span><span class="vo-core"></span>
+    <span class="vo-lens"><svg class="vo-dots" viewBox="0 0 100 100" aria-hidden="true">${svg`<path d=${DOTS} />`}</svg>
       <span class="vo-mark">${[0, 1, 2, 3, 4].map((i) => html`<i style=${`--i:${i}`}></i>`)}</span>
       <svg class="vo-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 12.500l4.500 4.500L18.500 7.500"/></svg></span>
     <span class="vo-burst">${Array.from({ length: 12 }, (_, i) => html`<i style=${`--a:${i * 30}deg`}></i>`)}</span>
@@ -67,7 +77,7 @@ let opened = null;                        // 開著的那一張。同時只有�
 
 export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   opened?.close();
-  let phase = "";                         // 現在是哪一種畫面（data-phase，光球的表情也看這個）
+  let phase = "";                         // 現在是哪一種畫面（data-phase，聲音記號的樣子也看這個）
   let said = cleanSay(text);              // 他說的那句話
   let demo = false, outside = from === "link";      // 這句是示範的｜從外面帶進來的
   let cut = false;                        // 說太久了，只聽到前面
@@ -96,18 +106,17 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   opened = s;
   const { el, body } = s;
   el.setAttribute("aria-label", "用講的交代");
-  el.prepend(html`<div class="vo-aura" aria-hidden="true"><i></i><i></i><i></i></div>`);
   el.querySelector(".sheet-grab").after(html`<header class="vo-head">
-    <span class="col grow"><b class="t-title clamp-1">${chiefName()}</b><span class="t-caption t-2" role="status" ref=${(x) => { status = x; }}></span></span>
-    ${canSpeak() ? html`<button class="chip is-glass vo-aloud" type="button" ref=${(x) => { aloudBtn = x; }} @click=${toggleAloud}></button>` : null}
+    <span class="col grow"><b class="t-heading clamp-1">${chiefName()}</b><span class="t-name" role="status" ref=${(x) => { status = x; }}></span></span>
+    ${canSpeak() ? html`<button class="chip vo-aloud" type="button" ref=${(x) => { aloudBtn = x; }} @click=${toggleAloud}></button>` : null}
     <button class="icon-btn is-plain" type="button" aria-label="關閉" @click=${() => s.close()}>${icon("x")}</button>
   </header>`);
 
-  /* ---------------------------------------------------------------- 光球 */
+  /* ---------------------------------------------------------------- 聲音記號 */
 
   let power = 0, talking = false, beat = 0;
   const lively = () => talking || phase === "listen";
-  /** 有聲音就跳高、變亮，沒聲音就輕輕起伏（開了「減少動態」就不跳） */
+  /** 有聲音就跳高、網點變密，沒聲音就輕輕起伏（開了「減少動態」就不跳） */
   function dance() {
     if (talking) power = Math.max(power, .25 + Math.random() * .5);
     const t = performance.now() / 420, wave = (i) => Math.sin(t + i);
@@ -131,8 +140,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   }
 
   /**
-   * 換一個樣子：光球滑到新的位置，字和按鈕換掉。
-   * now＝上面那行小字；side＝光球縮小、坐在字的左邊；head 最上面；words 光球旁邊的字；list 下面的內容；acts 按鈕；hint＝點光球會怎樣
+   * 換一個樣子：聲音記號滑到新的位置，字和按鈕換掉。
+   * now＝上面那行小字；side＝記號縮小、坐在字的左邊；head 最上面；words 記號旁邊的字；list 下面的內容；acts 按鈕；hint＝點記號會怎樣
    */
   function show(next, { now, side = false, head = null, words = null, list = null, acts = null, hint = "再說一次" }) {
     const a = orb.getBoundingClientRect(), at = document.activeElement;
@@ -155,7 +164,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
 
   /* ---------------------------------------------------------------- 聽 */
 
-  /** 即時的字：前面一樣的留著，只有新的字淡淡地浮出來 */
+  /** 即時的字：前面一樣的留著，只有新的字從一塊黑裡印出來 */
   let shown = "";
   function write(words) {
     if (!words.startsWith(shown) || !shown) { live.replaceChildren(); shown = ""; }
@@ -169,11 +178,13 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     else if (phase === "listen" && !foot.querySelector(".btn-primary") && !demo) foot.append(Btn("說完了", "btn-primary fx-pop", () => ear?.stop(), "check"));
     body.scrollTop = body.scrollHeight;
   }
+  /** 一張會一行一行印字的報表紙。live＝字要寫進去的那一段 */
+  const Print = (live) => html`<div class="vo-print form on-desk pg-paper"><span class="form-p"></span>${live}</div>`;
   function Ear(words) {
     show("listen", {
       now: demo ? "示範：假裝你正在說" : "準備聽你說…",
-      words: html`<p class="vo-live" ref=${(x) => { live = x; }}></p>`,
-      list: demo ? null : html`<p class="vo-tip t-caption t-2">${words ? "接著剛剛的說。說完點一下光球也可以" : "例如「查一下今天的訂單，然後回覆客人」"}</p>`,
+      words: Print(html`<p class="vo-live" ref=${(x) => { live = x; }}></p>`),
+      list: demo ? null : html`<p class="vo-tip">${words ? "接著剛剛的說。說完點一下上面的圓也可以" : "例如「查一下今天的訂單，然後回覆客人」"}</p>`,
       acts: demo ? Btn("直接看結果", "btn-ghost", () => skip?.()) : Btn("改用打字", "btn-ghost", () => Type(), "edit"),
       hint: demo ? "直接看結果" : "說完了",
     });
@@ -228,7 +239,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
 
   function think() {
     calm();
-    show("think", { now: "想一下…", words: html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${phrases(said)}</p>`, hint: "正在想" });
+    show("think", { now: "想一下…", words: Print(html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${phrases(said)}</p>`), hint: "正在想" });
     later(answer, reduced() && !outside ? 250 : 850);      // 外面帶進來的一定停這一下：畫面突然換掉的時候，才不會剛好按到「照這樣做」
   }
   function read(now = clockNow()) { u = understand(said, desk.get(), now, opt); r = readBack(u, desk.get(), now); }
@@ -271,28 +282,30 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
 
   /** 最上面：你剛剛說的那句。很長的話先露三行，方案才看得到（要看全部就按「改用打字」） */
   const Said = (redo = false) => html`<div class="vo-said fx-fade">
-    ${outside ? html`<p class="notice notice-action">${icon("link")}<span>這句是外面帶進來的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}</span></p>` : null}
+    ${outside ? html`<p class="notice">${icon("link")}<span>這句是外面帶進來的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}</span></p>` : null}
     ${cut || full() ? html`<p class="notice notice-need">${icon("info")}<span>${full() ? "有點長，先收到這裡。後面的等一下再說一次" : "先聽到這裡，後面的按「接著說」"}</span></p>` : null}
-    <p class="vo-quote"><span class=${[...said].length > 90 ? "clamp-3" : ""}>${demo ? html`<span class="badge badge-mute">示範</span>` : null}<span class="sr-only">你說：</span>${said}</span></p>
+    <div class="vo-quote"><b class="t-over" aria-hidden="true">${demo ? "示範" : "你說"}</b><span class="sr-only">你說：</span><q class=${[...said].length > 90 ? "clamp-3" : ""}>${said}</q></div>
     <div class="vo-fix">
       ${redo ? Btn("再說一次", "btn-plain", again, "mic") : null}
       ${!demo && !deaf && !full() ? Btn("接著說", "btn-plain", () => { hush(); hear(true); }, "plus") : null}
       ${Btn("改用打字", "btn-plain", () => Type(), "edit")}
     </div>
   </div>`;
-  const Words = (kicker, { extra = null, note = r.note } = {}) => html`<span class="vo-kick"><span class="cc-kicker">${kicker}</span>${extra}</span><h2 class="vo-title">${phrases(r.title)}</h2>
-    ${note ? html`<p class="t-caption t-2">${note}</p>` : null}
-    <button class="btn btn-soft vo-replay" type="button" data-aloud hidden @click=${() => talk(true)}>${Speaker(true)}唸給我聽</button>`;
+  const Words = (kicker, { extra = null, note = r.note } = {}) => html`<span class="vo-kick"><b class="t-over">${kicker}</b>${extra}</span><h2 class="vo-title">${phrases(r.title)}</h2>
+    ${note ? html`<p class="t-name">${note}</p>` : null}
+    <button class="btn btn-ghost vo-replay" type="button" data-aloud hidden @click=${() => talk(true)}>${Speaker(true)}唸給我聽</button>`;
   const Again = () => Btn("再說一次", "btn-ghost", again, "mic");
   const Go = () => Btn("照這樣做", "btn-primary", go, "check");
   const Rules = () => r.rules.map((k) => Fact("book", "ok", k.text, k.again ? "本來就記著了" : k.hint));
   /** 一條規矩攤開來看：什麼時候、怎麼做、管到誰（跟打字那邊存好的技能長一樣） */
-  const OneRule = (k) => html`<dl class="cc-kv">
-    <div><dt>什麼時候</dt><dd>${k.when || "每次"}</dd></div>
-    <div><dt>怎麼做</dt><dd>${k.then}</dd></div>
-    <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope, 5, k.effect)}</dd></div>
-    <div><dt>會改變</dt><dd><span class="row g2 wrap">${EffectBadge(k.effect, effectName(k))}<span class="t-caption t-2">${effectHint(k)}</span></span></dd></div>
-  </dl>`;
+  const OneRule = (k) => html`<table class="spec"><tbody>
+    <tr><th scope="row">什麼時候</th><td>${k.when || "每次"}</td></tr>
+    <tr><th scope="row">怎麼做</th><td class="t-title">${k.then}</td></tr>
+    <tr><th scope="row">管到誰</th><td>${ScopeMonos(k.scope, 5, k.effect)}</td></tr>
+    <tr><th scope="row">會改變</th><td>${EffectBadge(k.effect, effectName(k))}<br>${effectHint(k)}</td></tr>
+  </tbody></table>`;
+  /** 說回來的那一張：跟打字交代的方案同一種報表紙 */
+  const Paper = (label, inside) => html`<section class="vo-card form on-desk pg-paper fx-rise" aria-label=${label}><span class="form-p"></span><div class="vo-card-in">${inside}</div></section>`;
 
   /** 幾點好：大字＋一句補充 */
   function whenText() {
@@ -309,15 +322,13 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     show("plan", {
       now: "你看這樣對不對", side: true, head: Said(),
       words: Words("聽懂了", { extra: LevelBadge(u.task.priority.level) }),
-      list: html`<section class="vo-card card-glass glass fx-rise" aria-label="分配方案">
-        ${TeamStrip(viewOf(u.task), { size: "sm", ready: true })}
+      list: Paper("分配方案", html`${StepTree(viewOf(u.task), { ready: true })}
         ${TeamLine(u.task)}
         <ul class="vo-facts">
           ${r.asks.length ? r.asks.map((x) => (/一定/.test(x) ? Fact("shield", "hot", x, "這種事不能反悔，誰都不能跳過") : Fact("eye", "need", x, "你點頭了才會送出去"))) : Fact("bolt", "ok", "中間不會停下來問你", "做完再告訴你")}
           ${When()}
           ${Rules()}
-        </ul>
-      </section>`,
+        </ul>`),
       acts: [Again(), Go()],
     });
   }
@@ -325,14 +336,14 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     const one = u.skills.length === 1, old = r.rules.every((k) => k.again);
     show("plan", {
       now: "要這樣記住嗎？", side: true, head: Said(), words: Words(old ? "這個記過了" : one ? "聽到一條規矩" : "聽到幾條規矩", { note: old ? r.note : "" }),
-      list: html`<section class="vo-card card-glass glass fx-rise" aria-label="要記住的規矩">${one ? OneRule(u.skills[0]) : html`<ul class="vo-facts">${Rules()}</ul>`}</section>`,
+      list: Paper("要記住的規矩", one ? OneRule(u.skills[0]) : html`<ul class="vo-facts">${Rules()}</ul>`),
       acts: [Again(), Go()],
     });
   }
   function Unsure() {
     show("ask", {
       now: "要問你一下", side: true, head: Said(true), words: Words("差一點"),
-      list: r.rules.length ? html`<section class="vo-card card-glass glass fx-rise" aria-label="順便記住的規矩"><ul class="vo-facts">${Rules()}</ul></section>` : null,
+      list: r.rules.length ? Paper("順便記住的規矩", html`<ul class="vo-facts">${Rules()}</ul>`) : null,
       acts: [Btn("先記下來", "btn-ghost", go), Btn("指定 bot", "btn-primary", () => { hush(); picker = pickModule({ onPick: (id) => { opt = { ...opt, pick: id }; answer(); } }); })],
     });
   }
@@ -353,8 +364,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     r = null;
     show("half", {
       now: why === "away" ? "你剛剛離開了" : "好像還沒說完", side: false,
-      words: html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${said}…</p>`,
-      list: html`<p class="vo-tip t-caption t-2">${why === "away" ? "先記到這裡，要接著說嗎？" : "後面還有嗎？接著說，前面的不用重講"}</p>`,
+      words: Print(html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${said}…</p>`),
+      list: html`<p class="vo-tip">${why === "away" ? "先記到這裡，要接著說嗎？" : "後面還有嗎？接著說，前面的不用重講"}</p>`,
       acts: [Btn("就這些", "btn-ghost", () => think()), Btn("接著說", "btn-primary", () => hear(true), "mic")],
       hint: "接著說",
     });
@@ -362,9 +373,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
 
   /* ---------------------------------------------------------------- 聽不到、改用打字 */
 
-  const Tries = (title, list) => html`<section class="vo-tries fx-rise"><h3 class="t-caption t-strong t-2 row g3">${title}<span class="badge badge-mute">示範</span></h3>
-    <div class="cc-exs card">${list.map((x) => html`<button class="cc-ex" type="button" @click=${() => play(x.text)}>
-      <span class="cc-ex-ico is-${x.tone}">${icon(x.icon, "ic-sm")}</span><span class="col grow"><span class="t-name">${x.text}</span><span class="t-micro t-2">${x.note}</span></span>${icon("play", "ic-sm cc-ex-go")}</button>`)}</div></section>`;
+  const Tries = (title, list) => html`<section class="vo-tries fx-rise"><h3 class="row g3 t-name">${title}<span class="badge">示範</span></h3>
+    <div class="list">${list.map((x) => Sample(x, () => play(x.text)))}</div></section>`;
   const FAIL = {
     empty: () => ["捷徑傳來的是空的", "可能還沒開口就結束了，再說一次就好"],
     silent: () => ["沒聽到聲音", "靠近手機一點，再說一次"],
@@ -381,7 +391,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     const [title, note] = (FAIL[kind] || FAIL.unavailable)(), type = (cls) => Btn("改用打字", cls, () => Type(), "edit");
     show("deaf", {
       now: quiet ? "沒聽到" : "改看示範，或用打字的", side: true,
-      words: html`<h2 class="vo-title">${title}</h2><p class="t-caption t-2">${note}</p>`,
+      words: html`<h2 class="vo-title">${title}</h2><p class="t-name">${note}</p>`,
       list: Tries(quiet ? "不知道怎麼說？點一句看看" : "點一句，當作是你說的", quiet ? EXAMPLES.slice(0, 3) : EXAMPLES),
       acts: kind === "unavailable" ? type("btn-primary") : [type("btn-ghost"), Btn(quiet ? "再說一次" : "再試一次", "btn-primary", () => hear(), "mic")],
       hint: "再試一次",
@@ -401,7 +411,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     };
     show("type", {
       now: "用打的也一樣", side: true,
-      words: html`<h2 class="vo-title">要做什麼事？</h2><p class="t-caption t-2">${deaf ? "點手機鍵盤上的麥克風，一樣可以用講的" : "幾件事一起說也可以"}</p>`,
+      words: html`<h2 class="vo-title">要做什麼事？</h2><p class="t-name">${deaf ? "點手機鍵盤上的麥克風，一樣可以用講的" : "幾件事一起說也可以"}</p>`,
       list: html`<label class="col g3"><span class="sr-only">要交代的事</span>
         <textarea class="textarea vo-type" maxlength=${SAY_MAX} rows="4" enterkeyhint="done" placeholder="例如：查一下今天的訂單，然後回覆客人" ref=${(x) => { box = x; x.value = said; }}
           @keydown=${(e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); done(); } }}></textarea></label>
@@ -422,7 +432,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     if (out.task && opt.pick) reassign(out.task.id, out.task.steps[0].id, opt.pick);
     const c = out.task ? confirmPlan(out.task.id) : null, fresh = out.skills.filter((k) => !k.again).length;
     if (!c) { Kept(fresh); return; }
-    show("done", { now: "收到", words: html`<h2 class="vo-title">${c.recurring ? (c.again ? "本來就有排了" : "排好了") : "收到，這就去做"}</h2>${fresh ? html`<p class="t-caption t-2">你的規矩也記住了</p>` : null}`, hint: "收到了" });
+    show("done", { now: "收到", words: html`<h2 class="vo-title">${c.recurring ? (c.again ? "本來就有排了" : "排好了") : "收到，這就去做"}</h2>${fresh ? html`<p class="t-name">你的規矩也記住了</p>` : null}`, hint: "收到了" });
     later(() => {
       if (c.recurring) nav.tab("schedule", { view: "recur" }); else nav.tab("bots", { launch: c.task.id });
       if (fresh) toast("順便記住了你的規矩", { icon: "book", action: "去看", onAction: () => nav.push("modules", { tab: "skills" }) });
@@ -431,7 +441,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function Kept(fresh) {
     show("kept", {
       now: fresh ? "已存成技能" : "這條之前就存過了",
-      words: html`<h2 class="vo-title">${fresh ? "記住了" : "這條本來就記著"}</h2><p class="t-caption t-2">${r.rules.map((k) => k.text).join("；")}</p>`,
+      words: html`<h2 class="vo-title">${fresh ? "記住了" : "這條本來就記著"}</h2><p class="t-name">${r.rules.map((k) => k.text).join("；")}</p>`,
       list: Btn("看全部技能", "btn-plain vo-alone", () => nav.push("modules", { tab: "skills" }), "book"),
       acts: [Btn("再說一件", "btn-ghost", again, "mic"), Btn("好了", "btn-primary", () => s.close())],
       hint: "再說一件",

@@ -1,215 +1,322 @@
-/* ZOARÉ app — 客人版「買」這一半的樣式：購物車、結帳、下單完成、訂單、我的、會員方案
-   只放這幾個畫面自己的排版；顏色、字級、間距、圓角、陰影、動態全部用 tokens.css 的變數，元件用 components.css 的。
-   class 都用 sb- 開頭（shop-buy），不會跟別組畫面撞名。 */
+/* ZOARÉ app — 客人版「買」這一半：購物車、結帳、下單完成、訂單查詢、訂單進度＝型錄最後面的訂購單
+   共用元件在 components.css，這裡只放這幾個畫面自己的排版。class 都用 sb- 開頭（shop-buy）。
+   目錄：共用（大標、合計、面板）｜購物車｜訂單共用零件（js/shop/order.js）｜匯款單｜訂單進度｜結帳｜下單完成｜訂單查詢 */
 
-/* ---------- 共用 ---------- */
-/* 掃光的顏色：motion.css 的 .glint 用到 --glass-shine，但 tokens 裡還沒有，先在這幾個畫面對到現有的亮邊色 */
-.sb, .sheet, .toast { --glass-shine: var(--glass-edge); }
-.sb .is-tint { --glass-shine: var(--action-glow); }
+/* ================================================================== 共用 */
 
-/* 分頁第一層：大標題在內容裡，導覽列的小標題往下捲才出現 */
-.sb-big .nav-title { opacity: 0; transition: opacity var(--t-base) var(--ease-out); }
-.sb-big .navbar.is-scrolled .nav-title { opacity: 1; }
-.sb-title { gap: var(--s2); padding-top: var(--s3); }
-.sb-title .seg { margin-top: var(--s4); }
+/* 自己帶大標的第一頁：上面留給導覽列 */
+.section.sb-top { padding-top: calc(var(--navbar-h) + var(--safe-t) + 6px); padding-bottom: 26px; gap: 14px; }
+/* 撐滿一行的大標（四、五個字一行；字多的 js 會縮小） */
+.sb-huge { font-family: var(--ming); font-size: var(--huge, 60px); font-weight: 900; line-height: 1.08; letter-spacing: -.05em; text-indent: -.03em; word-break: keep-all; overflow-wrap: anywhere; }
+.sb .section > .t-h1, .sb .section-head .t-h1 { word-break: keep-all; }
 
-/* 分段切換上的小數字 */
-.sb-seg-n { display: inline-block; min-width: 20px; margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-1); font-size: var(--fs-badge); font-weight: 800; line-height: 20px; text-align: center; vertical-align: 1px; transition: background-color var(--t-base) var(--ease-out), color var(--t-base) var(--ease-out); }
-.seg button.is-on .sb-seg-n { background: var(--action-soft); color: var(--action-text); }
+.sb .t-caption, .sb .t-body { text-wrap: pretty; }
+
+/* 一行項目、一行金額 */
+.sb-kvs { display: flex; flex-direction: column; font-size: var(--fs-name); }
+.sb-kvs > .kv { min-height: 32px; align-items: center; }
+.sb-kvs > .kv + .kv { border-top: 1px solid var(--hairline); }
+.sb-kvs > .sb-kv-btn { width: 100%; min-height: var(--tap); text-align: left; }
+.sb-kv-btn > :last-child { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+/* 合計：整張單最大的數字 */
+.sb-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: var(--rule) solid var(--text-1); }
+.sb-total > .t-title { line-height: 1.2; }
+.sb-total small { display: block; font-family: var(--hei); font-size: var(--fs-micro); font-weight: 500; }
+.sb-sum { font-size: 32px; line-height: .9; }
+
+.sb-select { -webkit-user-select: text; user-select: text; }
+/* 帳號、單號、LINE ID：要抄的字，放大、好讀 */
+.sb-code-no { font-family: var(--slim); font-size: 25px; font-weight: 800; line-height: 1.25; letter-spacing: .01em; }
+.sb-idbox { display: flex; align-items: center; gap: var(--s4); padding: 12px 0; border-top: var(--rule) solid var(--text-1); border-bottom: 1px solid var(--hairline); }
 
 /* 說明面板裡的一列規則 */
-.sb-rule { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: var(--r-lg); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
-.sb-rule.is-on { background: var(--action-soft); box-shadow: inset 0 0 0 2px var(--action); }
-.sb-kg { padding: var(--s3) var(--s2); }
+.sb-rule { display: flex; align-items: center; gap: var(--s4); padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+.sb-rule-n { flex: none; width: 122px; }
+.sb-rule-r { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; white-space: nowrap; }
+.sb-rule-r .t-over { align-self: flex-end; }
+.sb-rule-n .fat { font-size: 40px; }
+.sb-rule-n .fat small { margin-left: 3px; font-family: var(--ming); font-size: var(--fs-title); font-weight: 900; }
+.sb-notes { display: flex; flex-direction: column; gap: 9px; font-size: var(--fs-caption); line-height: 1.5; }
+.sb-notes li { display: flex; gap: 9px; }
+.sb-kg { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; }
+.sb-kg > div { display: flex; flex-direction: column; gap: 6px; }
 
 /* 提示訊息裡多一顆可以點的按鈕（復原） */
 .toast.sb-toast-act { pointer-events: auto; padding-top: 0; padding-bottom: 0; padding-right: var(--s2); }
 
-/* 空狀態上面那顆浮著的玻璃球 */
-.sb-empty { align-items: center; text-align: center; gap: var(--s4); padding-top: var(--s8); padding-bottom: var(--s7); }
-.sb-orb { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; color: var(--action-text); background: var(--glass-fill); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-rim), 0 0 0 1px var(--glass-line), var(--shadow-float); }
-.sb-orb .ic { width: 40px; height: 40px; }
+/* 沒有東西的那一頁：大標＋一兩句話 */
+.section.sb-none { position: relative; align-items: flex-start; padding-bottom: 34px; overflow: hidden; }
+.section.sb-none.is-in { padding-top: 34px; }
+.sb-none > .t-body { max-width: 16em; text-wrap: pretty; }
+.sb-none > .list { width: 100%; }
+.sb-none:only-child { min-height: calc(100% + var(--safe-b) + var(--s7)); margin-bottom: calc((var(--safe-b) + var(--s7)) * -1); }      /* 整個畫面只有這一頁：顏色鋪到底 */
+.sb-pile > .sb-none { min-height: 62vh; margin-bottom: 0; }
+.sb-none-0 { position: absolute; z-index: -1; right: -22px; top: 30px; font-size: 330px; line-height: .8; color: var(--paper); }
 
-/* ---------- 購物車：貼底的合計列浮在分頁列上面（兩顆玻璃膠囊疊著） ---------- */
-.has-tabbar .screen.is-root.sb-cart .cta-bar { left: var(--s5); right: var(--s5); bottom: calc(var(--safe-b) + var(--s4) + var(--tabbar-h) + var(--s3)); padding: var(--s3) var(--s3) var(--s3) var(--s6); border-radius: var(--r-pill); }
-.has-tabbar .screen.is-root.sb-cart .cta-bar .btn { flex: 0 0 auto; }
-.has-tabbar .screen.is-root.sb-cart.has-cta .screen-scroll { padding-bottom: calc(var(--safe-b) + var(--s4) + var(--tabbar-h) + var(--s3) + var(--tap) + var(--s3) * 2 + var(--s6)); }
-.sb-gap { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* ================================================================== 購物車 */
+
+.sb-cart > .screen-scroll { background: var(--lemon); }
+.sb-cart.has-cta > .screen-scroll { background: var(--sky); }
+.has-tabbar .screen.is-root.sb-cart .cta-bar .btn { flex: 0 0 auto; min-height: 48px; font-size: 17px; }
+.sb-gap { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
 .sb-gap .ic { display: inline-block; margin-right: var(--s1); vertical-align: -2px; }
+.sb-seg-n { margin-left: 6px; font-weight: 900; }
+.sb-order-page { gap: 22px; }
 
-/* ---------- 購物車：門檻大卡 ---------- */
-.sb-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4) var(--s5) var(--s5); border-radius: var(--r-2xl); overflow: hidden; }
-.sb-hero-orb { position: absolute; z-index: -1; right: -70px; top: -80px; width: 240px; height: 240px; border-radius: 50%; background: radial-gradient(closest-side, var(--aurora-2), transparent); pointer-events: none; animation: float 8s var(--ease-in-out) infinite; transition: opacity var(--t-slow) var(--ease-out); }
-.sb-hero.is-ok .sb-hero-orb { background: radial-gradient(closest-side, var(--aurora-3), transparent); }
-.sb-hero-help { margin: calc(var(--s3) * -1) calc(var(--s3) * -1) calc(var(--s3) * -1) 0; }
-.sb-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s5); }
+/* 門檻：最大的數字＋還差多少 */
+.sb-hero { display: flex; flex-direction: column; gap: 12px; }
+.sb-hero-h { display: flex; align-items: center; justify-content: space-between; min-height: 30px; }
+.sb-hero-help { margin: -8px -6px -8px 0; font-size: var(--fs-caption); }
+.sb-hero-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: -6px; }
+.sb-have { display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+.sb-have > .fat { font-size: var(--big, 172px); line-height: .77; letter-spacing: -.03em; transform-origin: 0 100%; }
+.sb-need { font-family: var(--slim); font-size: var(--fs-title); font-weight: 800; line-height: 1; white-space: nowrap; }
+.sb-hero-t { font-family: var(--ming); font-size: 41px; font-weight: 900; line-height: 1.08; letter-spacing: -.04em; text-align: right; word-break: keep-all; }
+/* 女裝：「還有 1 款／沒滿 2 件」字多，小一號 */
+.sb-hero:not(.is-cells) .sb-hero-t { font-size: 34px; }
+.sb-hero.is-amount .sb-hero-main { flex-direction: column; align-items: flex-start; }
+.sb-hero.is-amount .sb-hero-t { font-size: 40px; text-align: left; }
+.sb-hero.is-free .sb-have, .sb-hero.is-free .sb-gauge { display: none; }
+.sb-hero.is-free .sb-hero-main { margin-top: 0; }
+.sb-hero.is-free .sb-hero-t { font-size: 44px; text-align: left; }
+.sb-hero-f { display: flex; align-items: center; gap: 14px; }
+.sb-hero-f .btn { flex: none; }
+.sb .sb-hero-f p { text-wrap: balance; }
+.sb-gauge { position: relative; }
+.sb-gauge > .progress { height: 34px; }
+/* 集點卡：貼到的那格是白紙，上面是那件商品；還沒貼的只有編號 */
+.sb-cells { --stroke: 2px; }
+.sb-cells > i { aspect-ratio: 5 / 4; font-size: var(--fs-micro); font-weight: 800; color: var(--text-1); }
+.sb-cells > i.is-on { padding: 3px; background: var(--paper); color: var(--ink); }
+.sb-cells .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; border: 0; }
+.sb-stamp-at { position: absolute; z-index: 2; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+/* 只有一條進度條的（非會員、女裝）：章直接蓋在「可以下單了」那個位置上 */
+.sb-hero.is-ok:not(.is-cells):not(.is-free) .sb-hero-t { opacity: 0; }
+.sb-hero:not(.is-cells) .sb-stamp-at { top: auto; right: 4px; bottom: calc(100% + 12px); transform: none; }
+.sb-hero.is-amount .sb-stamp-at { right: 8px; bottom: calc(100% - 32px); }
+.sb-stamp-at .stamp { background: rgba(255, 255, 255, .9); }
 
-/* 圓環：一圈就是門檻，走到滿就變綠、右上角冒出勾勾 */
-.sb-ring { position: relative; width: 112px; height: 112px; flex-shrink: 0; display: grid; place-items: center; }
-.sb-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-.sb-ring circle { fill: none; stroke-width: 10; }
-.sb-ring-track { stroke: var(--surface-3); }
-.sb-ring-fill { stroke: url(#sb-ring-grad); stroke-linecap: round; stroke-dasharray: 100px; stroke-dashoffset: calc((100 - var(--v, 0)) * 1px); transition: stroke-dashoffset var(--t-hero) var(--ease-out); }
-.sb-stop-a { stop-color: var(--action); transition: stop-color var(--t-slow) var(--ease-out); }
-.sb-stop-b { stop-color: var(--action-2); transition: stop-color var(--t-slow) var(--ease-out); }
-.sb-ring.is-met .sb-stop-a, .sb-ring.is-met .sb-stop-b { stop-color: var(--ok); }
-.sb-ring-in { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.sb-ring.is-free .sb-ring-in { color: var(--ok-ink); }
-.sb-ring-ok { position: absolute; right: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: var(--on-status); box-shadow: 0 0 0 3px var(--surface-1); transform: scale(0); transition: transform var(--t-slow) var(--ease-spring); }
-.sb-ring.is-met .sb-ring-ok { transform: scale(1); }
-.sb-ring.is-todo .sb-stop-a, .sb-ring.is-todo .sb-stop-b { stop-color: var(--need); }   /* 門檻過了，但還有地方要調整 */
+/* 訂購單 */
+.sb-sheet { padding: 16px 14px 26px; }
+.sb-sheet-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
+.sb-group { overflow: hidden; }
+.sb-gh { display: flex; flex-direction: column; gap: 7px; padding: 12px 0 14px; border-top: var(--rule) solid var(--text-1); }
+.sb-gh .t-heading { word-break: keep-all; }
+.sb-gh-t { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.sb-gh-t > .fat { font-size: 42px; }
+.sb-code { display: flex; align-items: flex-end; gap: 7px; min-width: 0; }
+.sb-code > .t-caption { font-weight: 900; line-height: 1.1; }
+.sb-code > .fat { font-size: 42px; }
+.sb-line { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr) var(--tap); gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--hairline); }
+.sb-pic { position: relative; z-index: 1; grid-row: 1 / 3; width: 92px; height: 112px; margin-top: -20px; align-self: start; }
+.sb-pic:active .shot-i { transform: scale(1.05) rotate(-2deg); }
+.sb-pic > .no { position: absolute; z-index: 2; left: 0; top: 20px; }
+.sb-line-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sb-line-x { margin: -10px -10px 0 0; justify-self: end; }
+.sb-line-buy { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sb-line-sub { --fs-price: 30px; --pr-nt: 12px; }
+.sb-line-issue { grid-column: 1 / -1; font-weight: 700; }
+.sb-line.is-leaving, .sb-group.is-leaving, .sb-plan.is-leaving { height: 0 !important; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; transition: height var(--t-base) var(--ease-out), padding var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
 
-/* ---------- 購物車：分組與每一列 ---------- */
-.sb-group { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); overflow: hidden; }
-.sb-lines { display: flex; flex-direction: column; }
-.sb-line { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: var(--s3) var(--s4); padding: var(--s4) 0; border-top: 1px solid var(--hairline); }
-.sb-line:last-child { padding-bottom: 0; }
-.sb-pic { width: 76px; align-self: start; border-radius: var(--r-md); transition: transform var(--t-fast) var(--ease-out); }
-.sb-pic:active { transform: scale(.95); }
-.sb-line-x { margin: calc(var(--s4) * -1) calc(var(--s4) * -1) calc(var(--s3) * -1) 0; color: var(--text-2); }
-.sb-line-buy { margin-top: var(--s1); }
-.sb-line-buy .stepper { margin-left: calc(var(--s1) * -1); }
-.sb-line-issue { grid-column: 1 / -1; padding: var(--s3) var(--s4); }
-.sb-line.is-leaving, .sb-group.is-leaving { height: 0 !important; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; transition: height var(--t-base) var(--ease-out), padding var(--t-base) var(--ease-out), margin var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
-.sb-group.is-leaving { margin-bottom: calc(var(--s4) * -1); }
+/* 會員方案：不是商品，沒有照片也沒有數量 */
+.sb-plan { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-top: 1px solid var(--hairline); }
+.sb-plan-ico { width: 80px; height: 80px; font-size: 48px; }
+.sb-plan.is-vip .sb-plan-ico { background: var(--btn); color: var(--btn-ink); }
+.sb-plan .fat { font-size: 27px; }
 
-/* 會員方案：不是商品，長得不一樣 */
-.sb-plan { display: flex; align-items: flex-start; gap: var(--s4); padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); }
-.sb-plan + .sb-plan { margin-top: var(--s3); }
-.sb-plan-ico { width: var(--tap); height: var(--tap); border-radius: var(--r-md); flex-shrink: 0; display: grid; place-items: center; background: var(--action-soft); color: var(--action-text); }
-.sb-plan-text { color: var(--text-2); }
-.sb-plan .icon-btn { margin: calc(var(--s3) * -1) calc(var(--s3) * -1) 0 0; color: var(--text-2); }
-.sb-plan.is-vip { background: var(--vip-bg); color: var(--white); }
-.sb-plan.is-vip .sb-plan-ico { background: var(--vip-ink); color: var(--ink); }
-.sb-plan.is-vip .sb-plan-text, .sb-plan.is-vip .icon-btn { color: var(--white); }
-.sb-plan.is-vip .t-name { color: var(--vip-ink); }
+/* 訂購單的最下面 */
+.sb-foot > section { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: var(--rule) solid var(--text-1); }
+.sb-foot .sb-total { padding-top: 16px; border-top: 2px dashed var(--text-1); }
+.sb-perks { display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
 
-/* 升級 VIP 可以省多少 */
-.sb-upsell { position: relative; display: flex; align-items: center; gap: var(--s4); width: 100%; padding: var(--s5); border-radius: var(--r-xl); overflow: hidden; text-align: left; background: var(--vip-bg); color: var(--white); box-shadow: var(--shadow-float); transition: transform var(--t-fast) var(--ease-out); }
-.sb-upsell:active { transform: scale(.98); }
-.sb-upsell::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, var(--glass-rim) 50%, transparent 65%); opacity: .35; transform: translateX(-100%); animation: sheen 4.8s var(--ease-in-out) infinite; pointer-events: none; }
-.sb-upsell-ico { width: var(--tap); height: var(--tap); border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--vip-ink); color: var(--ink); }
-.sb-upsell-num { font-size: var(--fs-title); color: var(--vip-ink); }
-.sb-upsell > .ic { color: var(--vip-ink); }
+/* 窄的手機：數字和圖縮一點，不要擠在一起 */
+@media (max-width: 379px) {
+  .sb-hero.is-cells .sb-have > .fat { font-size: min(var(--big), 146px); }
+  .sb-hero.is-cells .sb-hero-t { font-size: 37px; }
+  .sb-hero.is-amount .sb-have > .fat { font-size: min(var(--big), 92px); }
+  .sb-line { grid-template-columns: 78px minmax(0, 1fr) var(--tap); column-gap: 10px; }
+  .sb-pic { width: 80px; }
+  .sb-line-sub { --fs-price: 26px; --pr-nt: 11px; }
+}
 
-/* 小計卡 */
-.sb-kv-btn { width: 100%; min-height: var(--tap); margin: calc(var(--s3) * -1) 0; align-items: center; text-align: left; }
-.sb-perks { padding-top: var(--s4); border-top: 1px solid var(--hairline); color: var(--text-2); }
-.sb-perks .ic { margin-top: calc(var(--s1) / 2); color: var(--action-text); }
+/* 升級 VIP 可以省多少：一張票 */
+.sb-upsell { --stub: 84px; }
+.sb-upsell .t-caption { line-height: 1.5; }
 
-/* ---------- 訂單共用零件（js/shop/order.js） ---------- */
-.sb-select { -webkit-user-select: text; user-select: text; }
-.sb-idbox { display: flex; align-items: center; gap: var(--s4); padding: var(--s4) var(--s5); border-radius: var(--r-lg); background: var(--surface-2); }
+/* ================================================================== 訂單共用零件（js/shop/order.js） */
 
-/* 疊在一起的小圖 */
-.sb-stack { display: inline-flex; align-items: center; flex-shrink: 0; }
-.sb-stack > * { box-shadow: 0 0 0 2px var(--surface-1); }
-.sb-stack > * + * { margin-left: calc(var(--s3) * -1); }
-.sb-stack-ico { display: grid; place-items: center; outline: 0; background: var(--action-soft); color: var(--action-text); font-size: var(--fs-micro); font-weight: 800; }
+/* 站成一排的商品：腳對齊 */
+.sb-stack { display: inline-flex; align-items: flex-end; min-width: 0; }
+.sb-stack > * { flex: none; }
+.sb-stack > * + * { margin-left: -7px; }
+.sb-stand { position: relative; display: block; }
+.sb-stand .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; border-width: 3px; }
+.sb-stand-w { background: var(--btn); color: var(--btn-ink); font-size: 26px; }
+.sb-stack-n { padding-left: 12px; font-family: var(--fat); font-size: 24px; line-height: 1; }
 
-/* 下單三步：購物車 → 結帳 → 付款 */
-.sb-flow { display: flex; align-items: center; gap: var(--s2); }
-.sb-flow li { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); }
-.sb-flow li.is-now { color: var(--text-1); font-weight: 800; }
-.sb-flow li.is-done { color: var(--ok-ink); }
-.sb-flow li + li::before { content: ""; width: var(--s6); height: 2px; border-radius: var(--r-pill); background: var(--hairline-strong); }
-.sb-flow li.is-done + li::before { background: var(--ok); }
-.sb-flow .station { width: 24px; height: 24px; font-size: var(--fs-badge); }
+/* 下單三步：1 購物車 → 2 結帳 → 3 付款 */
+.sb-flow { display: flex; font-size: var(--fs-caption); font-weight: 700; line-height: 1.2; }
+.sb-flow li { flex: 1; display: flex; align-items: flex-end; gap: 6px; padding: 7px 10px 0 0; border-top: 1px solid var(--hairline); white-space: nowrap; }
+.sb-flow li .fat { font-size: 21px; line-height: .8; }
+.sb-flow li.is-done { border-top: 2px solid var(--text-1); }
+.sb-flow li.is-now { font-weight: 900; border-top: 7px solid var(--text-1); padding-top: 2px; }
 
 /* 訂單六站：一站一欄，站跟站之間的線畫在後面 */
-.sb-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.sb-strip li { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s2); text-align: center; color: var(--text-2); }
-.sb-strip li + li::before { content: ""; position: absolute; top: 14px; right: 50%; width: 100%; height: 2px; background: var(--hairline-strong); }
-.sb-strip li.is-done::before, .sb-strip li.is-now::before { background: var(--ok); }
-.sb-strip .station { z-index: 1; }
-.sb-strip li.is-now { color: var(--text-1); }
-.sb-strip li.is-done { color: var(--ok-ink); }
+.sb-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); font-size: var(--fs-micro); font-weight: 700; line-height: 1.3; }
+.sb-strip li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
+.sb-strip li + li::before { content: ""; position: absolute; top: 14px; right: calc(50% + 15px); width: calc(100% - 30px); height: 2.5px; background: repeating-linear-gradient(90deg, var(--text-1) 0 2px, transparent 2px 5px); }
+.sb-strip li.is-done::before, .sb-strip li.is-now::before { background: var(--text-1); }
+.sb-strip .station { font-family: var(--fat); font-size: 20px; font-weight: 400; }
+.sb-strip li.is-now { font-weight: 900; }
+.sb-strip li.is-now .station { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 3px var(--text-1); }
 
-/* 訂單卡上的迷你進度：六小段 */
-.sb-mini { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
-.sb-mini-bar { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s1); }
-.sb-mini-bar i { position: relative; height: 5px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
-.sb-mini-bar i.is-done { background: var(--ok); }
-.sb-mini-bar i.is-now { background: linear-gradient(90deg, var(--action), var(--action-2)); }
-.sb-mini-bar i.is-now::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, var(--glass-rim) 50%, transparent 70%); transform: translateX(-100%); animation: sheen 2.4s var(--ease-in-out) infinite; }
+/* 存根上的進度：六段粗線，現在這段在跑 */
+.sb-mini { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sb-mini-bar { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+.sb-mini-bar i { height: 10px; background: var(--screen); }
+.sb-mini-bar i.is-done { background: var(--text-1); }
+.sb-mini-bar i.is-now { background: linear-gradient(var(--text-1), var(--text-1)) 0 0 / 50% 100% no-repeat, var(--screen); }
 
+/* 訂單裡的一組：代號和百分比放大，粗的進度條 */
+.sb-ogroups { display: flex; flex-direction: column; border-top: var(--rule) solid var(--text-1); }
+.sb-ogroup { display: flex; flex-direction: column; gap: 10px; padding: 14px 0 16px; }
+.sb-ogroup + .sb-ogroup { border-top: 1px solid var(--hairline); }
+.sb-ogroup .sb-code > .fat, .sb-ogroup .sb-gh-t > .fat { font-size: 58px; }
+.sb-ogroup .t-caption { line-height: 1.55; }
+
+/* ================================================================== 匯款單 */
+
+.sb-pay { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; padding: 18px 16px 30px; }
+.sb-pay-amt { display: flex; flex-direction: column; gap: 9px; padding-top: 12px; border-top: var(--rule) solid var(--text-1); }
+.sb-copy { flex: none; min-width: 60px; padding: 0 12px; font-size: var(--fs-name); }
+.sb-bank { display: flex; flex-direction: column; font-size: var(--fs-name); border-bottom: 1px solid var(--hairline); }
+.sb-bank > div { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; min-height: 40px; border-top: 1px solid var(--hairline); }
+.sb-bank dt { font-weight: 900; }
+.sb-bank dd { font-weight: 700; }
+.sb-bank .is-acct { grid-template-columns: minmax(0, 1fr); padding: 10px 0; border-top: var(--rule) solid var(--text-1); }
+.sb-bank .is-acct dd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sb-pay .badge-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
+/* 撕線：上面給客人留著，下面是回報的那一截 */
+.sb-tear { height: 0; margin: 4px -16px; border: 0; border-top: 2px dashed var(--text-1); }
 /* 後五碼：一格一個數字（真正的輸入框是透明的，蓋在格子上） */
 .sb-five { position: relative; }
 .sb-five-input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: transparent; caret-color: transparent; font-size: var(--fs-title); outline: none; -webkit-appearance: none; appearance: none; }
 .sb-five-input::selection { background: transparent; }
-.sb-five-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); }
-.sb-five-cells i { height: 56px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--hairline-strong); font-style: normal; font-size: var(--fs-h1); font-weight: 800; transition: box-shadow var(--t-fast) var(--ease-out); }
-.sb-five:focus-within .sb-five-cells i.is-on { box-shadow: inset 0 0 0 2px var(--action), 0 0 0 4px var(--action-soft); }
-.field.is-error .sb-five-cells i { box-shadow: inset 0 0 0 2px var(--hot); }
+.sb-five-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.sb-five-cells i { height: 66px; display: grid; place-items: center; box-shadow: inset 0 0 0 var(--stroke) var(--text-1); font-family: var(--fat); font-size: 42px; line-height: 1; }
+.sb-five:focus-within .sb-five-cells i.is-on { box-shadow: inset 0 0 0 4px var(--text-1); }
+.field.is-error .sb-five-cells i { box-shadow: inset 0 0 0 3px var(--stamp); }
 .field-hint .ic { display: inline-block; margin-right: var(--s1); vertical-align: -2px; }
-
-/* 付款區塊 */
-.sb-pay { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
-.sb-pay-ico { width: var(--tap); height: var(--tap); border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: var(--pre-soft); color: var(--pre-ink); }
-.sb-bank { display: flex; flex-direction: column; margin: 0; }
-.sb-bank > div { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: var(--tap); }
-.sb-bank > div + div { border-top: 1px solid var(--hairline); }
-.sb-bank .icon-btn { margin-right: calc(var(--s3) * -1); color: var(--action-text); }
+.sb-paid5 { display: flex; justify-content: space-between; gap: 14px; }
+.sb-paid5 > div { display: flex; flex-direction: column; gap: 6px; }
+.sb-paid5 .fat { font-size: 36px; }
 .sb-wait > i { width: 40%; animation: sb-slide calc(var(--t-hero) * 2) var(--ease-in-out) infinite; }
 @keyframes sb-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-/* ---------- 訂單進度 ---------- */
-.sb-ohead { display: flex; flex-direction: column; gap: var(--s5); padding: var(--s5); border-radius: var(--r-2xl); }
-.sb-oid { gap: var(--s2); margin: calc(var(--s3) * -1) calc(var(--s3) * -1) calc(var(--s3) * -1) 0; font-size: var(--fs-caption); color: var(--text-2); }
-.sb-line-mono { background: var(--line-green); color: var(--ink); box-shadow: none; }
+/* ================================================================== 訂單進度 */
+
+.sb-oid-row { margin-bottom: -6px; }
+.sb-oid { gap: var(--s2); margin-right: -6px; font-size: var(--fs-caption); }
+.sb-ohead .sb-strip { margin-top: 4px; }
+.sb-seal { position: relative; display: flex; align-items: flex-end; min-height: 96px; padding: 0 0 8px; border-bottom: var(--rule) solid var(--text-1); }
+.sb-seal > .stamp { position: absolute; right: 2px; bottom: 26px; background: rgba(255, 255, 255, .86); }
+.sb-track { --stub: 84px; margin-top: 6px; }
+.sb-items > li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 92px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.sb-items .fat { font-size: 27px; }
+.sb-item-pic { display: block; width: 84px; height: 92px; margin-top: -14px; }
+.sb-items .mono-lg { justify-self: center; }
+.sb-log { padding-top: 14px; }
+.sb-log + .list { margin-top: 10px; }
+.sb-pickup { font-size: 19px; background: var(--btn); color: var(--btn-ink); }
+.sb-line-mono { background: var(--line-green); color: var(--ink); }
 .sb-danger { align-self: center; color: var(--hot-ink); }
 
-/* ---------- 結帳 ---------- */
-.sb-co-head { gap: var(--s3); padding-top: var(--s4); }
-.sb-co-head .sb-flow { margin-bottom: var(--s3); }
-.sb-field-ok { display: grid; color: var(--ok); }
-.sb-detail { overflow: hidden; }
-.sb-detail-head { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: var(--tap); padding: var(--s5); text-align: left; }
-.sb-detail-chev { color: var(--text-2); transition: transform var(--t-base) var(--ease-out); }
+/* 大的選項（付款方式、寄送方式） */
+.sb-big-choices .choice { gap: 8px; min-height: 104px; padding: 14px 12px; }
+.sb-big-choices .choice.is-on { padding-right: 12px; }
+.sb-big-choices .choice .pr { margin: 4px 0 2px; }
+
+/* ================================================================== 結帳 */
+
+.sb-co-t { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 18px; }
+.sb-co-t .sb-flow { margin-bottom: 6px; }
+.sb-co-t .sb-flow li { padding-right: 6px; }
+.sb-field-ok { display: grid; }
+.sb-detail { display: flex; flex-direction: column; }
+.sb-detail-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; min-height: 112px; padding-bottom: 12px; border-bottom: var(--rule) solid var(--text-1); }
+.sb-detail-top .t-caption { white-space: nowrap; }
+.sb-detail-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; text-align: left; border-bottom: 1px solid var(--hairline); }
+.sb-detail-chev { transition: transform var(--t-base) var(--ease-out); }
 .sb-detail.is-open .sb-detail-chev { transform: rotate(180deg); }
 .sb-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t-slow) var(--ease-out); }
 .sb-detail.is-open .sb-fold { grid-template-rows: 1fr; }
-.sb-detail-lines { display: flex; flex-direction: column; gap: var(--s4); min-height: 0; padding: 0 var(--s5); overflow: hidden; }
-.sb-detail-lines > :last-child { padding-bottom: var(--s5); }
-.sb-detail-sum { padding: var(--s5); border-top: 1px solid var(--hairline); }
-.sb-tickets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.sb-ticket { position: relative; display: flex; align-items: baseline; gap: var(--s2); padding: var(--s3) var(--s5); border-radius: var(--r-md); background: var(--action-soft); color: var(--action-text); overflow: hidden; }
-.sb-ticket::before, .sb-ticket::after { content: ""; position: absolute; top: 50%; width: var(--s4); height: var(--s4); margin-top: calc(var(--s4) / -2); border-radius: 50%; background: var(--surface-1); }
-.sb-ticket::before { left: calc(var(--s4) / -2); }
-.sb-ticket::after { right: calc(var(--s4) / -2); }
-.sb-ticket.is-none { background: var(--surface-2); color: var(--text-2); }
+.sb-detail-lines { min-height: 0; overflow: hidden; }
+.sb-detail:not(.is-open) .sb-detail-lines { visibility: hidden; }
+.sb-detail-lines li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.sb-detail-lines .fat { font-size: 23px; }
 
-/* ---------- 下單完成 ---------- */
-.sb-paid-hero { align-items: center; gap: var(--s3); padding-top: var(--s4); text-align: center; }
-.sb-paid-hero .sb-flow { margin-top: var(--s3); }
-.sb-done { position: relative; width: 88px; height: 88px; margin-bottom: var(--s3); border-radius: 50%; display: grid; place-items: center; color: var(--action-ink); background: linear-gradient(135deg, var(--action), var(--action-2)); box-shadow: inset 0 1px 0 var(--glass-rim), 0 14px 30px -10px var(--action-glow); animation: fx-pop var(--t-slow) var(--ease-spring) backwards; }
-.sb-done .ic { width: 44px; height: 44px; stroke-width: 2.4; }
-.sb-done::before, .sb-done::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 2px var(--action); opacity: 0; animation: sb-ripple calc(var(--t-hero) * 2) var(--ease-out) var(--t-base) backwards; }
-.sb-done::after { animation-delay: var(--t-hero); }
-.sb-done.is-paid { color: var(--on-status); background: var(--ok); box-shadow: inset 0 1px 0 var(--glass-rim), 0 14px 30px -12px var(--ok); }
-.sb-done.is-paid::before, .sb-done.is-paid::after { box-shadow: 0 0 0 2px var(--ok); }
-.sb-done.is-wait { color: var(--pre-ink); background: var(--pre-soft); box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-card); }
-.sb-done.is-wait .ic { animation: float 2.4s var(--ease-in-out) infinite; }
-.sb-done.is-off { color: var(--text-2); background: var(--surface-3); box-shadow: none; }
-.sb-done.is-wait::before, .sb-done.is-wait::after, .sb-done.is-off::before, .sb-done.is-off::after { animation: none; }
-@keyframes sb-ripple { from { transform: scale(1); opacity: .6; } to { transform: scale(1.8); opacity: 0; } }
-.sb-receipt { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
-.sb-receipt-foot { padding-top: var(--s4); border-top: 1px dashed var(--hairline-strong); }
+/* 寄件標籤：左邊一條黑的寫「取貨」，右邊填資料 */
+.sb-label { display: grid; grid-template-columns: 92px minmax(0, 1fr); }
+.sb-label-k { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 20px 0 22px; }
+.sb-label-k h2 { writing-mode: vertical-rl; font-family: var(--ming); font-size: 78px; line-height: 1; letter-spacing: -.02em; color: var(--lemon); }
+.sb-label-k > span { font-size: var(--fs-caption); font-weight: 900; line-height: 1.3; text-align: center; }
+.sb-label-f { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 20px var(--s6) 24px; }
 
-/* ---------- 訂單查詢 ---------- */
-.sb-todo { border-radius: var(--r-xl); overflow: hidden; }
-.sb-todo-ico { background: var(--need-soft); color: var(--need-ink); box-shadow: none; }
-.sb-chips-bar { padding-top: var(--s2); padding-bottom: var(--s2); }
-.sb-chips { flex-wrap: nowrap; gap: var(--s1); margin: 0; padding: 0 var(--s2); border-radius: var(--r-pill); }
-.sb-chips .chip { flex: 1 1 auto; justify-content: center; padding: 0 var(--s3); font-size: var(--fs-caption); }
-.sb-chips .chip:not(.is-on)::before { background: transparent; box-shadow: none; }
-.sb-chip-n { min-width: 18px; height: 18px; padding: 0 var(--s1); border-radius: var(--r-pill); background: var(--surface-3); color: var(--text-1); font-size: var(--fs-badge); font-weight: 800; line-height: 18px; text-align: center; transition: background-color var(--t-base) var(--ease-out), color var(--t-base) var(--ease-out); }
-.chip.is-on .sb-chip-n { background: var(--surface-0); }
-.sb-ocard { overflow: hidden; }
-.sb-ocard-main { display: flex; flex-direction: column; gap: var(--s4); width: 100%; padding: var(--s5); text-align: left; transition: background-color var(--t-fast) var(--ease-out); }
-.sb-ocard-main:active { background: var(--surface-2); }
-.sb-ocard-foot { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s3) var(--s3) var(--s5); border-top: 1px solid var(--hairline); }
-.sb-ocard-foot .btn { flex-shrink: 0; }
+/* 運費券：小票 */
+.sb-coupon { --stub: 66px; }
+.sb-coupon > .fat { padding: 14px 12px; font-size: 54px; }
+.sb-coupon > .stub { padding: 8px 4px; font-size: var(--fs-caption); font-weight: 900; line-height: 1.35; }
+.sb-coupon.is-none > .fat { color: var(--text-2); }
 
-/* 付款資料卡：標題跟要付的金額同一級（一張卡最多三種字級） */
-.sb-pay { --fs-title: var(--fs-price); }
+/* 到貨時間：左邊是大大的幾週 */
+.sb-when > li { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+.sb-when-n { display: flex; align-items: flex-end; gap: 3px; }
+.sb-when-n .fat { font-size: 52px; }
+.sb-when-n .ming { font-size: var(--fs-heading); line-height: 1; }
+.sb-when-n .is-words { line-height: 1.2; word-break: keep-all; }
+.sb-note { margin-top: 6px; }
+
+/* ================================================================== 下單完成 */
+
+.sb-got { --huge: min(118px, 30vw); }
+.section.sb-got { padding-bottom: 28px; }
+.sb-got .sb-huge { line-height: 1; }
+.sb-got-b { margin-top: 10px; }
+.sb-got-b > .sb-stack { position: relative; z-index: 1; display: flex; padding-left: 8px; margin-bottom: -9px; }
+.sb-receipt { --stub: 114px; }
+.sb-receipt .stamp { font-size: 21px; padding: 2px 5px 4px; }
+.sb-receipt > :first-child { padding-top: 20px; }
+.sb-receipt .sb-oid { align-self: flex-start; margin: -4px 0 -8px -6px; }
+.sb-got-l { margin-bottom: -2px; }
+
+/* ================================================================== 訂單查詢 */
+
+/* 幾張單等你處理 */
+.sb-omast { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 10px 12px; }
+.sb-omast > .fat { font-size: 116px; line-height: .77; }
+.sb-omast .t-h1 { line-height: 1.12; }
+.sb-omast > :last-child { grid-column: 1 / -1; }
+.sb-omast > .t-h1 { grid-column: 1 / -1; }
+.sb-chips-bar.section { padding-top: 7px; padding-bottom: 7px; }
+.sb-chips { flex-wrap: nowrap; justify-content: space-between; }
+.sb-chips .chip { flex: 1 1 auto; padding: 0 8px; }
+
+/* 一疊存根：每張下緣撕開，露出下一張的顏色 */
+.sb-pile { position: relative; isolation: isolate; }
+.sb-ocard {
+  position: relative; margin-bottom: -6px; padding: 24px var(--s6) 20px;
+  -webkit-mask: conic-gradient(from -45deg at 50% 100%, transparent, #000 1deg 89deg, transparent 90deg) 50% 0 / 12px 100%;
+  mask: conic-gradient(from -45deg at 50% 100%, transparent, #000 1deg 89deg, transparent 90deg) 50% 0 / 12px 100%;
+}
+.sb-ocard:nth-child(1) { z-index: 9; padding-top: 18px; } .sb-ocard:nth-child(2) { z-index: 8; } .sb-ocard:nth-child(3) { z-index: 7; } .sb-ocard:nth-child(4) { z-index: 6; }
+.sb-ocard:nth-child(5) { z-index: 5; } .sb-ocard:nth-child(6) { z-index: 4; } .sb-ocard:nth-child(7) { z-index: 3; } .sb-ocard:nth-child(8) { z-index: 2; } .sb-ocard:nth-child(9) { z-index: 1; }
+/* 撕開的那條邊印一條線：同一個顏色的兩張疊在一起也分得出來 */
+.sb-ocard::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M-1 0L6 7L13 0' fill='none' stroke='%2314110f' stroke-width='3'/%3E%3C/svg%3E") 50% 0 / 12px 7px; pointer-events: none; }
+.sb-ocard-main { display: flex; flex-direction: column; gap: 12px; width: 100%; text-align: left; }
+.sb-ocard-main:active .shot-i { transform: scale(1.04) rotate(-1.5deg); }
+.sb-ocard-main .t-caption { line-height: 1.5; }
+.sb-ocard-main .t-h1 { line-height: 1.1; }
+.sb-ocard-seal { padding: 2px 0 0 4px; }
+.sb-ocard-goods { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-bottom: 9px; border-bottom: var(--rule) solid var(--text-1); }
+.sb-ocard-foot { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.sb-ocard-foot .btn { flex: none; }

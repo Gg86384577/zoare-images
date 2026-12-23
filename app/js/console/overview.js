@@ -1,37 +1,35 @@
-// 調度台 — 總覽：一打開就知道「哪些事等你、哪些在跑、哪裡卡住」。
+// 調度台 — 總覽：一打開就知道「哪些事等你、哪些在跑、哪裡卡住」。桌面是切割墊，一件事一張報表紙。
 // 這一頁會跟著示範時間一直更新，但不會整頁重畫：每一塊只在自己的資料變了才換；
-// 卡片換位置會滑過去、不見了會淡出，所以畫面不會閃，捲到哪裡也不會跑掉。
+// 紙換位置會滑過去、同意的蓋了章才滑出桌面，所以畫面不會閃，捲到哪裡也不會跑掉。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { hm } from "../core/format.js";
+import { hm, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { bump, countUp, flyTo, glint, reduced } from "../core/motion.js";
+import { bump, countUp, reduced } from "../core/motion.js";
+import { Stamp } from "../core/print.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, toggleSkill } from "../data/console.js";
 import { effectName } from "../data/dispatch.js";
-import { chiefName } from "../data/crew.js";
+import { chiefName, teamOf, teamText } from "../data/crew.js";
 import { floorOf } from "../data/floor.js";
 import { BotFace, ChiefFace } from "./botface.js";
-import { TeamStrip, TeamLine, FaceOf } from "./team.js";
-import { viewsOf, LevelBadge, clockText, when, follow, TASK_STATE } from "./view.js";
+import { FaceOf, FACE } from "./team.js";
+import { viewsOf, clockText, when, follow, TASK_STATE, LEVEL } from "./view.js";
 import { UsageStrip, DigestCard } from "./usage.js";
-import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, clockAt, setText } from "./inbox.js";
+import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText, OFF_MS } from "./inbox.js";
 
 const DAY = 86400000;
-let shown = null;        // 上次畫面上的四個數字：回到這頁時從上次的數字接著跳，不會每次都從 0 開始
+let shown = null;        // 上次畫面上的數字：回到這頁時從上次的數字接著跳，不會每次都從 0 開始
 let feedOpen = false;    // 動態有沒有展開看更多
 
+/** 三格狀況：顏色跟下面的紙一樣（樹狀圖右上角也是這三格） */
 const TILES = [
-  { key: "running", label: "進行中", tone: "t-action" },
-  { key: "waiting", label: "等你", tone: "t-need" },
-  { key: "stuck", label: "卡住", tone: "t-warn" },
-  { key: "doneToday", label: "今天完成", tone: "t-ok" },
+  { key: "running", pg: "sky", label: "件在做" },
+  { key: "waiting", pg: "lemon", label: "件等你" },
+  { key: "stuck", pg: "alt", label: "件卡住" },
 ];
-/** 技能的種類 → 小圖示 */
-const SKILL_ICON = { ask: "chat", auto: "bolt", time: "clock", mute: "bell", prefer: "wand", note: "book" };
-/** 動態的種類 → 時間軸上那顆點的樣子 */
-const FEED_CLS = { need: "is-need", done: "is-done", stuck: "is-stuck", skill: "is-skill" };
+const COUNTED = [...TILES.map((t) => t.key), "doneToday"];
 
 /** 照時間打招呼 */
 function greet(now) {
@@ -43,7 +41,7 @@ function greet(now) {
 function liveLine(sum, playing) {
   if (!playing) return `${chiefName()}先停在這裡（示範時間暫停中）`;
   const busy = sum.running + sum.queued;
-  return busy ? `${chiefName()}在線・正在分配 ${busy} 件事` : `${chiefName()}在線・目前沒有事情在排隊`;
+  return busy ? `${chiefName()}在線，正在分配 ${busy} 件事` : `${chiefName()}在線，目前沒有事情在排隊`;
 }
 
 /** 進行中的事：正在跑的排前面，再來是排隊中、暫停中 */
@@ -78,12 +76,12 @@ function learnedText(at, now) {
 }
 
 export default function OverviewScreen() {
-  let deck, dotsEl, clearEl, crewHost, needCount, headEl, greetEl, liveEl, liveDot, chip, chipText, chipIco, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore;
+  let deck, footEl, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore, feedDay;
   const nums = {};
-  let settle = 0, raf = 0, wasPlaying = null;
+  let settle = 0, lift = 0, raf = 0, wasPlaying = null;
   let live = false;      // 畫面放上去、數字跳完之後才開始「有變就彈一下」
 
-  /* ---------------------------------------------------------------- 等你處理（橫向滑的大卡） */
+  /* ---------------------------------------------------------------- 等你處理（橫向滑的一疊紙） */
 
   const gap = () => parseFloat(getComputedStyle(deck).columnGap) || 12;
   const slides = () => [...deck.children].filter((c) => !c.__gone);
@@ -98,57 +96,54 @@ export default function OverviewScreen() {
     [...dotsEl.children].forEach((d, k) => { d.classList.toggle("is-on", k === i); if (k === i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
   }
 
-  /** 同意的那一下：舉手的那個 bot 飛到「進行中」那格，表示這件事接著往下走了 */
-  function flyToRunning(card) {
-    const tile = nums.running?.closest(".ov-tile");
-    const dev = document.getElementById("device");
-    if (!tile || !dev || tile.getBoundingClientRect().top > dev.getBoundingClientRect().bottom - 96) return;
-    flyTo(card.querySelector(".bf"), tile);
+  /** 最上面那句話：有事等你就把件數印到最大；沒有就說不用管 */
+  function drawSay(n, running) {
+    paint(sayEl, `${n}/${n ? "" : running > 0}`, () => (n
+      ? html`<b class="fat ov-n ${n > 9 ? "is-2" : ""}">${n}</b><span class="ov-w"><span>件事</span><span>等你處理</span></span>`
+      : running ? html`<span class="ov-w is-calm"><span>都在跑，</span><span>不用管</span></span>` : html`<span class="ov-w is-calm"><span>現在不用</span><span>你出手</span></span>`));
+    if (live && n && sayEl.__n !== n) bump(sayEl.querySelector(".ov-n"));
+    sayEl.__n = n;
   }
 
-  function drawNeed() {
+  function drawNeed(sum = tree().summary) {
     const items = sortNeeds(inbox());
     const n = items.length;
-    setText(headEl.previousSibling, n ? "有 " : "現在");
-    setText(headEl, n ? `${n} 件事` : "不用你出手");
-    setText(headEl.nextSibling, n ? "等你處理" : "");
-    if (needCount.textContent !== String(n)) { needCount.textContent = String(n); bump(needCount); }
-    needCount.hidden = !n;
+    drawSay(n, sum.running);
     const count = inboxBtn.querySelector(".count");
     if (count.textContent !== String(n)) { count.textContent = String(n); bump(count); }
     count.hidden = !n;
     inboxBtn.setAttribute("aria-label", n ? `等你處理 ${n} 件` : "等你處理");
+    // 最後一張同意了：先把位置留著，等它蓋完章、滑出去再收
+    const last = !n && !deck.hidden && live && slides().length;
+    if (last) deck.style.minHeight = `${deck.offsetHeight}px`;
     deck.classList.toggle("is-single", n === 1);
     syncList(deck, items, {
       key: needKey,
       sig: (it) => needSig(it),
-      render: (it) => NeedCard(it, { before: flyToRunning }),
+      render: (it) => NeedCard(it),
       wrap: () => html`<div class="ov-slide"></div>`,
     });
-    deck.hidden = !n;
-    clearEl.hidden = !!n;
+    clearTimeout(lift);
+    const tidy = () => { deck.style.minHeight = ""; deck.hidden = footEl.hidden = !n; };
+    if (last) lift = setTimeout(tidy, reduced() ? 0 : OFF_MS); else tidy();
     paint(dotsEl, String(n), () => (n > 1 ? items.map((_, i) => html`<button class="ov-dot" type="button" aria-label=${`第 ${i + 1} 張，共 ${n} 張`} @click=${() => goTo(i)}><i></i></button>`) : null));
-    dotsEl.hidden = n < 2;
     markDot();
   }
 
-  /* ---------------------------------------------------------------- 四個數字 */
+  /* ---------------------------------------------------------------- 三格狀況 */
 
   function drawTiles(sum) {
-    for (const t of TILES) {
-      const node = nums[t.key];
-      const n = sum[t.key];
-      node.classList.toggle("is-zero", !n);         // 0 就不用上色，免得看起來像有事
-      if (!live || shown[t.key] === n) continue;
-      node.textContent = String(n);
-      bump(node);
-      if (t.key === "doneToday" && n > shown[t.key]) glint(node.closest(".ov-tile"));
+    if (!live) return;
+    for (const key of COUNTED) {
+      if (shown[key] === sum[key]) continue;
+      nums[key].textContent = String(sum[key]);
+      bump(nums[key]);
     }
-    if (live) shown = { ...sum };
+    shown = { ...sum };
   }
 
   function openTile(key) {
-    if (key === "running") { runHost.closest(".section").scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); return; }
+    if (key === "running") { runHost.closest(".ov-part").scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); return; }
     if (key === "waiting") { nav.push("inbox", { only: "approve" }); return; }
     if (key === "stuck") { nav.push("inbox", { only: "stuck" }); return; }
     const day0 = new Date(clockNow()).setHours(0, 0, 0, 0);
@@ -156,33 +151,31 @@ export default function OverviewScreen() {
     openSheet({
       title: `今天完成 ${rows.length} 件`,
       body: rows.length
-        ? html`<div class="list card-flat">${rows.map((v) => html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: v.id })}>
-            <span class="station is-done">${icon("check", "ic-xs")}</span>
-            <span class="col grow"><span class="t-name clamp-1">${v.title}</span><span class="t-caption t-2 num">${clockAt(getTask(v.id).doneAt)} 做完</span></span>
-            ${icon("chev-r", "ic-sm chev")}
+        ? html`<div class="list">${rows.map((v) => html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: v.id })}>
+            <span class="ov-at fat">${hm(getTask(v.id).doneAt)}</span>
+            <span class="t-title clamp-2 grow">${v.title}</span>
+            ${Stamp("完成", { size: "sm" })}
           </button>`)}</div>`
-        : html`<div class="empty">${icon("clock")}<p class="t-title">今天還沒有做完的事</p><p class="t-caption">做完的會出現在這裡。</p></div>`,
+        : html`<div class="empty"><p class="t-title">今天還沒有做完的事</p><p class="t-caption">做完的會出現在這裡。</p></div>`,
     });
   }
 
-  /* ---------------------------------------------------------------- 進行中 */
+  /* ---------------------------------------------------------------- 進行中：跟樹狀圖一樣的一條紙 */
 
-  function RunCard(v) {
-    const st = TASK_STATE[v.state] || TASK_STATE.queued;
-    const cur = getTask(v.id)?.steps.find((s) => s.state === "run");
-    return html`<button class="card ov-run ${st.cls}" type="button" @click=${() => nav.push("task", { id: v.id })}>
-      <span class="row g2 ov-run-top">
-        ${v.recur ? html`<span class="badge badge-mute">${icon("clock")}${v.recur}</span>` : LevelBadge(v.level)}
-        <span class="ov-state">${st.label}</span>
-        <span class="grow"></span>
-        <span class="t-caption t-2 num nowrap" data-eta=${v.id}>${v.etaText}</span>
-      </span>
-      <span class="t-name ov-run-title clamp-2">${v.title}</span>
-      ${TeamStrip(v)}
-      ${TeamLine(v)}
-      <span class="t-caption t-2 clamp-1" data-now=${v.id}>${v.nowText}</span>
-      ${cur ? html`<span class="progress is-live ov-bar" data-run=${`${cur.start},${cur.end}`} style="--v:0"><i></i></span>` : null}
-    </button>`;
+  function RunRow(v) {
+    const st = TASK_STATE[v.state] || TASK_STATE.queued, team = teamOf(v), rank = { run: 0, wait: 1, stuck: 2, todo: 3, done: 4 };
+    const on = team.filter((x) => x.state === "run"), faces = (on.length ? on : [...team].sort((a, b) => rank[a.state] - rank[b.state])).slice(0, 2);
+    return html`<div class="tv-strip form on-desk pg-${st.pg}"><span class="form-p"></span>
+      <button class="tv-main" type="button" @click=${() => nav.push("task", { id: v.id })}>
+        <span class="tv-faces n-${faces.length}" aria-hidden="true">${faces.map((x) => BotFace(x.bot, { state: FACE[x.state] || "idle", size: "" }))}</span>
+        <span class="tv-txt">
+          <span class="tv-meta"><b>${v.recur || (LEVEL[v.level] || LEVEL.P4).label}</b><span data-eta=${v.id}>${v.etaText || st.label}</span></span>
+          <b class="tv-title clamp-2">${v.title}</b>
+          <span class="tv-sub">${teamText(v).replace("・", "　") || st.label}</span>
+        </span>
+        <span class="tv-segs" aria-hidden="true">${v.steps.map((s) => html`<i class=${`is-${s.state}`} data-step=${s.id}></i>`)}<b>${v.total} 站</b>${icon("chev-r", "ic-xs")}</span>
+      </button>
+    </div>`;
   }
 
   function drawRunning() {
@@ -194,8 +187,7 @@ export default function OverviewScreen() {
     syncList(runHost, list, {
       key: (v) => v.id,
       sig: (v) => JSON.stringify([v.state, v.level, v.title, v.recur, v.steps.map((s) => s.module + s.state)]),
-      render: RunCard,
-      wrap: () => html`<div class="ov-run-item"></div>`,
+      render: RunRow,
       onChange(box, v, before) {            // 剛往前走的那一站彈一下
         for (const s of v.steps) {
           const old = before.steps.find((x) => x.id === s.id);
@@ -205,89 +197,85 @@ export default function OverviewScreen() {
     });
   }
 
-  /* ---------------------------------------------------------------- bot 區的入口：現在誰在做事 */
+  /* ---------------------------------------------------------------- 現在誰在做事：一排臉，點了去 bot 那一頁 */
 
   function drawCrew() {
     const { zones, counts: c } = floorOf(desk.get(), { now: clockNow() });
-    const out = [...zones.work, ...zones.wait, ...zones.stuck];
-    const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, `${c.idle} 個待命`].filter(Boolean).join("・");
-    paint(crewHost, JSON.stringify([chiefName(), out.map((b) => [b.id, b.zone, b.name, b.color]), rest]), () => html`<button class="card-glass glass ov-crew" type="button" aria-label=${`${c.work} 個 bot 正在做，${rest}。點一下看每個 bot 在做什麼`} @click=${() => nav.tab("bots", { view: "work" })}>
-      ${ChiefFace({ size: "sm", state: c.work ? "work" : "idle" })}
-      <span class="col grow"><span class="t-title"><b class="num t-action">${c.work}</b> 個 bot 正在做</span><span class="t-caption t-2 clamp-1">${rest}</span></span>
-      <span class="cx-faces" aria-hidden="true">${out.slice(0, 3).map((b) => BotFace(b, { state: b.zone, size: "xs" }))}</span>
-      ${icon("chev-r", "ic-sm chev")}
+    const out = [...zones.work, ...zones.wait, ...zones.stuck], MAX = out.length > 6 ? 5 : 6;
+    const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, `${c.idle} 個待命`].filter(Boolean).join("　");
+    paint(crewHost, JSON.stringify([out.map((b) => [b.id, b.zone, b.name, b.color, b.look, b.mat, b.pic]), rest]), () => html`<button class="ov-crew form on-desk pg-paper" type="button" aria-label=${`${c.work} 個 bot 正在做，${rest}。點一下看每個 bot 在做什麼`} @click=${() => nav.tab("bots", { view: "work" })}><span class="form-p"></span>
+      <span class="ov-crew-top"><b class="fat">${c.work}</b><span class="col grow"><b class="t-heading">個 bot 正在做</b><span>${rest}</span></span>${icon("arrow-r")}</span>
+      ${out.length ? html`<span class="ov-crew-row" aria-hidden="true">${out.slice(0, MAX).map((b) => html`<span class="ov-cf">${BotFace(b, { state: b.zone, size: "" })}<b class="clamp-1">${b.name}</b></span>`)}${out.length > MAX ? html`<span class="ov-cf"><b class="fat">+${out.length - MAX}</b><b>還有</b></span>` : null}</span>` : null}
     </button>`);
   }
 
-  /* ---------------------------------------------------------------- 接下來的排程 */
+  /* ---------------------------------------------------------------- 接下來：一張時刻表 */
 
   function drawNext() {
     const now = clockNow();
     const rows = upcoming(now);
     setText(nextTitle, rows.some((r) => dayWord(r.at, now) === "今天") ? "今天接下來的排程" : "接下來的排程");
     paint(nextHost, JSON.stringify(rows.map((r) => [r.id, r.at, r.title, r.sub, r.ask, dayWord(r.at, now)])), () => (rows.length
-      ? html`<div class="card list">${rows.map((r) => html`<button class="list-row ov-next" type="button" @click=${() => (r.taskId ? nav.push("task", { id: r.taskId }) : nav.tab("schedule"))}>
-          <span class="col ov-next-time"><b class="num t-title">${hm(r.at)}</b><span class="t-micro t-2">${dayWord(r.at, now)}</span></span>
+      ? html`<div class="list">${rows.map((r) => html`<button class="list-row ov-next" type="button" @click=${() => (r.taskId ? nav.push("task", { id: r.taskId }) : nav.tab("schedule"))}>
+          <span class="ov-next-time"><b class="fat">${hm(r.at)}</b><span>${dayWord(r.at, now)}</span></span>
           <span class="col grow">
-            <span class="t-name clamp-1">${r.title}</span>
-            <span class="t-caption t-2 clamp-1">${r.sub}${r.ask ? html`<span class="ov-ask">${icon("lock", "ic-xs")}做之前會先問你</span>` : null}</span>
+            <b class="t-title clamp-1">${r.title}</b>
+            <span class="clamp-1">${r.sub}${r.ask ? "　做之前會先問你" : ""}</span>
           </span>
-          <span class="cx-faces" aria-hidden="true">${r.mods.slice(0, 2).map((m) => FaceOf(m, { state: "idle", size: "xs" }))}${r.mods.length > 2 ? html`<b class="t-micro t-2 num">+${r.mods.length - 2}</b>` : null}</span>
+          <span class="ov-next-faces" aria-hidden="true">${r.mods.slice(0, 2).map((m) => FaceOf(m, { state: "idle" }))}${r.mods.length > 2 ? html`<b>+${r.mods.length - 2}</b>` : null}</span>
         </button>`)}</div>`
-      : html`<div class="card empty">${icon("calendar")}<p class="t-title">還沒有排程</p><p class="t-caption">交代時說「每天九點…」，${chiefName()}就會固定幫你做。</p>
-          <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
+      : html`<div class="empty"><p class="t-title">還沒有排程</p><p class="t-caption">交代時說「每天九點…」，${chiefName()}就會固定幫你做。</p>
+          <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
   }
 
-  /* ---------------------------------------------------------------- 最近學會的技能 */
+  /* ---------------------------------------------------------------- 最近學會的技能：一張一張黃色便條 */
 
   function drawSkills() {
     const now = clockNow();
     const list = [...desk.get().skills].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.uses])), () => (list.length
-      ? html`<div class="card list">${list.map((k) => {
-          const row = html`<div class="list-row ov-skill ${k.on === false ? "is-off" : ""}">
-            <button class="ov-skill-main" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
-              <span class="ov-skill-ico">${icon(SKILL_ICON[k.effect] || "sparkle", "ic-sm")}</span>
-              <span class="col grow">
-                <span class="t-name clamp-1">${k.name}</span>
-                <span class="t-caption t-2 clamp-1">你說：「${k.raw}」</span>
-                <span class="row g2 ov-skill-meta"><span class="badge badge-action">${effectName(k)}</span><span class="t-micro t-2 clamp-1">${learnedText(k.at, now)}・用過 ${k.uses || 0} 次</span></span>
-              </span>
+      ? html`<div class="hscroll ov-notes">${list.map((k, i) => {
+          const note = html`<div class="ov-note pg-lemon ${k.on === false ? "is-off" : ""}" style=${`--tilt:${[-1.2, 0.9, -0.6][i]}deg`}>
+            <button class="ov-note-main" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
+              <span class="t-over">${effectName(k)}</span>
+              <b class="t-title clamp-3">${k.name}</b>
+              <span class="clamp-2">你說：「${k.raw}」</span>
             </button>
-            <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`技能「${k.name}」`} @change=${(e) => {
-              toggleSkill(k.id);
-              row.classList.toggle("is-off", !e.target.checked);
-              toast(e.target.checked ? "技能打開了，之後的事會照做" : "技能先關掉，之後的事不會套用", { icon: e.target.checked ? "check" : "pause" });
-            }}><i></i></label>
+            <div class="ov-note-foot"><span>${learnedText(k.at, now)}<br>用過 ${k.uses || 0} 次</span>
+              <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`技能「${k.name}」`} @change=${(e) => {
+                toggleSkill(k.id);
+                note.classList.toggle("is-off", !e.target.checked);
+                toast(e.target.checked ? "技能打開了，之後的事會照做" : "技能先關掉，之後的事不會套用", { icon: e.target.checked ? "check" : "pause" });
+              }}><i></i></label></div>
           </div>`;
-          return row;
+          return note;
         })}</div>`
-      : html`<div class="card empty">${icon("sparkle")}<p class="t-title">還沒有學到技能</p><p class="t-caption">交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。</p>
-          <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代</button></div>`));
+      : html`<div class="ov-none form on-desk pg-paper"><span class="form-p"></span><div><p class="t-title">還沒有學到技能</p><p>交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。</p>
+          <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>去交代</button></div></div>`));
   }
 
-  /* ---------------------------------------------------------------- 動態 */
+  /* ---------------------------------------------------------------- 動態：一張收銀機的紙 */
 
   function FeedRow(f) {
-    const [head, ...rest] = String(f.text).split("：");
-    const text = html`<span class="t-caption ov-feed-text">${rest.length ? html`<b>${head}</b>：${rest.join("：")}` : head}</span>`;
-    const time = html`<span class="t-micro t-2 num" data-rel=${f.at}>${when(f.at)}</span>`;
+    const [head, ...rest] = String(f.text).split("："), far = dayWord(f.at) !== "今天";
+    const text = html`<span class="grow">${rest.length ? html`<b>${head}</b>　${rest.join("：")}` : head}</span>`;
+    const time = html`<span class="ov-feed-at num">${far ? html`<span>${dayWord(f.at)}</span>` : null}${hm(f.at)}</span>`;
     return f.taskId && getTask(f.taskId)
-      ? html`<button class="ov-feed-row" type="button" @click=${() => nav.push("task", { id: f.taskId })}><span class="col grow">${text}${time}</span>${icon("chev-r", "ic-sm chev")}</button>`
-      : html`<div class="ov-feed-row"><span class="col grow">${text}${time}</span></div>`;
+      ? html`<button class="ov-feed-row" type="button" @click=${() => nav.push("task", { id: f.taskId })}>${time}${text}${icon("chev-r", "ic-xs")}</button>`
+      : html`<div class="ov-feed-row">${time}${text}</div>`;
   }
 
   function drawFeed() {
     const all = desk.get().feed;
     const list = all.slice(0, feedOpen ? 20 : 5);
-    feedHost.hidden = !list.length;
     feedHost.nextElementSibling.hidden = !!list.length;
     syncList(feedHost, list, {
       key: (f) => f.id,
-      sig: (f) => `${f.text}|${f.taskId && getTask(f.taskId) ? 1 : 0}`,
+      sig: (f) => `${f.text}|${dayWord(f.at)}|${f.taskId && getTask(f.taskId) ? 1 : 0}`,
       render: FeedRow,
-      wrap: (f) => html`<li class=${FEED_CLS[f.kind] || ""}></li>`,
+      wrap: () => html`<li></li>`,
     });
+    setText(feedDay, md(clockNow()));
     feedMore.hidden = all.length <= 5;
     setText(feedMore.firstElementChild, feedOpen ? "收起來" : "看更多動態");
     feedMore.classList.toggle("is-open", feedOpen);
@@ -296,22 +284,21 @@ export default function OverviewScreen() {
   /* ---------------------------------------------------------------- 最上面：問候、調度員、示範時間 */
 
   function drawHero(sum) {
-    const { playing } = desk.get();
+    const { playing } = desk.get(), busy = sum.running > 0;
     setText(greetEl, `${greet(clockNow())}，老闆`);
     setText(liveEl, liveLine(sum, playing));
+    paint(chiefHost, String(busy), () => ChiefFace({ state: busy ? "work" : "idle", size: "lg" }));
     if (playing !== wasPlaying) {
       wasPlaying = playing;
-      liveDot.className = `dot ${playing ? "dot-run is-live" : "dot-wait"}`;
-      chip.setAttribute("aria-pressed", String(!playing));
-      setText(chipText, playing ? "示範・時間加速中" : "示範・時間暫停中");
-      chipIco.replaceChildren(icon(playing ? "pause" : "play", "ic-xs"));
+      clockBtn.setAttribute("aria-label", playing ? "示範時間快轉中，點一下暫停" : "示範時間暫停中，點一下繼續");
+      clockIco.replaceChildren(icon(playing ? "pause" : "play", "ic-xs"));
     }
   }
 
   function draw() {
     const sum = tree().summary;
     drawHero(sum);
-    drawNeed();
+    drawNeed(sum);
     drawTiles(sum);
     drawCrew();
     drawRunning();
@@ -325,78 +312,61 @@ export default function OverviewScreen() {
 
   const start = shown || { running: 0, waiting: 0, stuck: 0, doneToday: 0 };
   const el = Screen({
+    title: "總覽",
+    mast: "own",
+    desk: true,
     brand: true,
     root: true,
     className: "ov",
     right: html`<button class="icon-btn" type="button" aria-label="等你處理" ref=${(x) => { inboxBtn = x; }} @click=${() => nav.push("inbox")}>${icon("inbox")}<b class="count" hidden></b></button>
       <button class="icon-btn" type="button" aria-label="設定" @click=${() => nav.push("cset")}>${icon("sliders")}</button>`,
     body: html`
-      <header class="section ov-hero fx-stagger">
-        <h1 class="t-display"><span ref=${(x) => { greetEl = x; }}></span><br><span class="ov-head">有 <span class="t-grad" ref=${(x) => { headEl = x; }}></span>等你處理</span></h1>
-        <p class="ov-live"><i class="dot" ref=${(x) => { liveDot = x; }}></i><span aria-live="polite" ref=${(x) => { liveEl = x; }}></span></p>
-        <div><button class="chip is-glass ov-demo" type="button" ref=${(x) => { chip = x; }} @click=${() => setPlaying(!desk.get().playing)}>
-          <span ref=${(x) => { chipText = x; }}></span><b class="num" data-clock>${clockText()}</b><span class="ov-demo-ico" ref=${(x) => { chipIco = x; }}></span>
-        </button></div>
+      <header class="ov-hero">
+        <div class="ov-hi"><b ref=${(x) => { greetEl = x; }}></b><button class="ov-clock" type="button" ref=${(x) => { clockBtn = x; }} @click=${() => setPlaying(!desk.get().playing)}><span ref=${(x) => { clockIco = x; }}></span>示範時間<b class="num" data-clock>${clockText()}</b></button></div>
+        <h1 class="ov-say fx-print" data-title ref=${(x) => { sayEl = x; }}></h1>
+        <span class="ov-chief fx-place" ref=${(x) => { chiefHost = x; }}></span>
+        <div class="ov-now">
+          <div class="ov-tiles" role="group" aria-label="現在的狀況">${TILES.map((t) => html`<button class="tv-count pg-${t.pg}" type="button" @click=${() => openTile(t.key)}><b class="fat" ref=${(x) => { nums[t.key] = x; }}>${start[t.key]}</b><span>${t.label}</span></button>`)}</div>
+          <p aria-live="polite" ref=${(x) => { liveEl = x; }}></p>
+        </div>
       </header>
 
-      <section class="section ov-need" aria-label="等你處理">
-        <div class="cx-head">
-          <h2 class="t-heading">等你處理<b class="cx-count is-need num" hidden ref=${(x) => { needCount = x; }}></b></h2>
-          <button class="btn btn-plain" type="button" @click=${() => nav.push("inbox")}>看全部${icon("chev-r")}</button>
-        </div>
+      <section class="ov-need" aria-label="等你處理">
         <div class="hscroll cx-list ov-deck fx-stagger" tabindex="0" role="group" aria-roledescription="可以左右滑的卡片" aria-label="等你處理的事"
           ref=${(x) => { deck = x; }}
           @scroll=${() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(markDot); }}
           @keydown=${(e) => { if (e.target !== deck) return; if (e.key === "ArrowRight") { e.preventDefault(); goTo(page() + 1); } if (e.key === "ArrowLeft") { e.preventDefault(); goTo(page() - 1); } }}></div>
-        <div class="ov-dots" ref=${(x) => { dotsEl = x; }}></div>
-        <div class="card-glass glass ov-clear" hidden ref=${(x) => { clearEl = x; }}>
-          <span class="ov-clear-ico">${icon("check")}</span>
-          <span class="col grow"><span class="t-title">都處理完了</span><span class="t-caption t-2">有需要你決定的事，${chiefName()}才會來找你。</span></span>
-        </div>
+        <div class="ov-foot" ref=${(x) => { footEl = x; }}><div class="ov-dots" ref=${(x) => { dotsEl = x; }}></div><button class="btn btn-plain" type="button" @click=${() => nav.push("inbox")}>看全部</button></div>
       </section>
 
-      <section class="section" aria-label="現在的狀況">
-        <div class="grid-4 fx-stagger">
-          ${TILES.map((t) => html`<button class="card kpi ov-tile" type="button" @click=${() => openTile(t.key)}>
-            <b class="kpi-num ${t.tone}" ref=${(x) => { nums[t.key] = x; }}>${start[t.key]}</b><span class="kpi-label">${t.label}</span>
-          </button>`)}
-        </div>
-        <div ref=${(x) => { crewHost = x; }}></div>
-      </section>
+      <div class="ov-part" ref=${(x) => { crewHost = x; }}></div>
 
-      <section class="section" aria-label="AI 用量">${DigestCard()}${UsageStrip()}</section>
-      <section class="section" aria-label="進行中">
-        <div class="cx-head">
-          <h2 class="t-heading">進行中<b class="cx-count num" hidden ref=${(x) => { runCount = x; }}></b></h2>
-          <button class="btn btn-plain" type="button" @click=${() => nav.tab("tree")}>看樹狀圖${icon("chev-r")}</button>
-        </div>
+      <section class="ov-part" aria-label="進行中">
+        <div class="ov-h"><h2 class="t-h1">進行中</h2><b class="fat" hidden ref=${(x) => { runCount = x; }}></b><button class="btn btn-plain" type="button" @click=${() => nav.tab("tree")}>看樹狀圖</button></div>
         <div class="cx-list ov-runs fx-stagger" ref=${(x) => { runHost = x; }}></div>
-        <div class="card empty" hidden ref=${(x) => { runEmpty = x; }}>${icon("sparkle")}<p class="t-title">現在沒有事情在跑</p><p class="t-caption">說一句話，${chiefName()}就會派 bot 去做。</p>
-          <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>
+        <div class="ov-none form on-desk pg-paper" hidden ref=${(x) => { runEmpty = x; }}><span class="form-p"></span><div><p class="t-title">現在沒有事情在跑</p><p>說一句話，${chiefName()}就會派 bot 去做。</p>
+          <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div></div>
       </section>
 
-      <section class="section" aria-label="接下來的排程">
-        <div class="cx-head">
-          <h2 class="t-heading" ref=${(x) => { nextTitle = x; }}>接下來的排程</h2>
-          <button class="btn btn-plain" type="button" @click=${() => nav.tab("schedule")}>全部排程${icon("chev-r")}</button>
-        </div>
-        <div class="fx-rise" ref=${(x) => { nextHost = x; }}></div>
+      <section class="section pg-paper ov-table" aria-label="接下來的排程">
+        <div class="ov-h"><h2 class="t-h1" ref=${(x) => { nextTitle = x; }}>接下來的排程</h2><button class="btn btn-plain" type="button" @click=${() => nav.tab("schedule")}>全部排程</button></div>
+        <div ref=${(x) => { nextHost = x; }}></div>
       </section>
 
-      <section class="section" aria-label="最近學會的技能">
-        <div class="cx-head">
-          <h2 class="t-heading">最近學會的技能</h2>
-          <button class="btn btn-plain" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能${icon("chev-r")}</button>
-        </div>
-        <div class="fx-rise" ref=${(x) => { skillHost = x; }}></div>
+      <section class="ov-part ov-usage" aria-label="AI 用量">${DigestCard()}${UsageStrip()}</section>
+
+      <section class="ov-part" aria-label="最近學會的技能">
+        <div class="ov-h"><h2 class="t-h1">最近學會的技能</h2><button class="btn btn-plain" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>全部技能</button></div>
+        <div ref=${(x) => { skillHost = x; }}></div>
       </section>
 
-      <section class="section" aria-label="動態">
-        <div class="cx-head"><h2 class="t-heading">動態</h2></div>
-        <ol class="timeline cx-list ov-feed" ref=${(x) => { feedHost = x; }}></ol>
-        <div class="card empty" hidden>${icon("bell")}<p class="t-title">還沒有動態</p><p class="t-caption">事情一有進展，就會出現在這裡。</p></div>
-        <button class="btn btn-plain ov-more" type="button" ref=${(x) => { feedMore = x; }} @click=${() => { feedOpen = !feedOpen; drawFeed(); patchLive(el); }}><span></span>${icon("chev-d")}</button>
-      </section>`,
+      <section class="ov-part ov-roll" aria-label="動態"><div class="slip pg-paper">
+        <div class="ov-roll-h"><h2 class="t-heading">動態</h2><span class="fat" ref=${(x) => { feedDay = x; }}></span></div>
+        <ol class="cx-list ov-feed" ref=${(x) => { feedHost = x; }}></ol>
+        <p class="ov-feed-none" hidden>還沒有動態。事情一有進展，就會出現在這裡。</p>
+        <button class="btn btn-plain ov-more" type="button" ref=${(x) => { feedMore = x; }} @click=${() => { feedOpen = !feedOpen; drawFeed(); patchLive(el); }}><span></span>${icon("chev-d", "ic-xs")}</button>
+        <button class="ov-total" type="button" @click=${() => openTile("doneToday")}><b class="t-heading">今天完成</b><b class="fat" ref=${(x) => { nums.doneToday = x; }}>${start.doneToday}</b><span>件</span>${icon("chev-r", "ic-sm")}</button>
+      </div></section>`,
   });
 
   needShop(() => { if (el.isConnected) drawNeed(); });
@@ -404,14 +374,14 @@ export default function OverviewScreen() {
 
   el.onShow = () => {
     const sum = tree().summary;
-    for (const t of TILES) countUp(nums[t.key], sum[t.key], { from: start[t.key] });
+    for (const key of COUNTED) countUp(nums[key], sum[key], { from: start[key] });
     shown = { ...sum };
     live = true;
-    // 進度條從 0 長出來；進場動畫播完就拿掉，之後卡片換位置才不會又閃一次
-    requestAnimationFrame(() => requestAnimationFrame(() => patchLive(el)));
-    settle = setTimeout(() => { for (const h of el.querySelectorAll(".fx-stagger")) h.classList.remove("fx-stagger"); }, 900);
+    patchLive(el);
+    // 進場動畫播完就拿掉，之後紙換位置才不會又閃一次
+    settle = setTimeout(() => { for (const h of el.querySelectorAll(".fx-stagger")) h.classList.remove("fx-stagger"); sayEl.classList.remove("fx-print"); }, 900);
   };
-  el.onDestroy = () => { clearTimeout(settle); cancelAnimationFrame(raf); };
+  el.onDestroy = () => { clearTimeout(settle); clearTimeout(lift); cancelAnimationFrame(raf); };
 
   return follow(el, { onClock: () => { drawHero(tree().summary); patchLive(el); } }, draw);
 }

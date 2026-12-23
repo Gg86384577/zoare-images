@@ -72,10 +72,33 @@
 .sl-pick[aria-pressed="true"] .sl-pick-box .ic { visibility: visible; }
 
 /* ---------- 我自己的商品 ---------- */
-.sl-own-photo { display: flex; align-items: center; gap: var(--s5); }
-.sl-own-pic { position: relative; flex-shrink: 0; width: 128px; height: 128px; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-2); }
-.sl-own-pic img { width: 100%; height: 100%; object-fit: cover; }
+/* 第一頁：左邊照片用四個相角夾在本子上，右邊是客人會看到的商品卡 */
+.section.sl-own-first { gap: 20px; padding-bottom: 24px; }
+.sl-own-photo { display: grid; grid-template-columns: 172px minmax(0, 1fr); align-items: end; gap: 20px; }
+.sl-own-pic { position: relative; display: block; width: 172px; height: 172px; background: var(--paper); }
+.sl-own-pic::before { content: ""; position: absolute; inset: 11px -8px -10px 10px; z-index: -1; background: var(--screen); }
+.sl-own-pic img { position: absolute; inset: 7px; width: 158px; height: 158px; object-fit: cover; }
 .sl-own-pic.is-busy img { opacity: .35; }
+.sl-own-pic i { position: absolute; width: 0; height: 0; border: solid transparent; border-width: 0 34px 34px 0; border-left-width: 0; border-top: 34px solid var(--ink); border-bottom-width: 0; }
+.sl-own-pic i:nth-of-type(1) { left: -4px; top: -4px; }
+.sl-own-pic i:nth-of-type(2) { right: -4px; top: -4px; transform: rotate(90deg); }
+.sl-own-pic i:nth-of-type(3) { right: -4px; bottom: -4px; transform: rotate(180deg); }
+.sl-own-pic i:nth-of-type(4) { left: -4px; bottom: -4px; transform: rotate(270deg); }
+.sl-own-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.sl-own-card .pr { margin: 5px 0 3px; }
+.sl-own-first .btn-plain { padding: 0 4px; }
+
+/* 一段一段：大標、粗線、內容 */
+.section.sl-own-sec { gap: 10px; padding-top: 26px; padding-bottom: 28px; }
+.sl-own-sec > .ruled { padding-top: 14px; }
+.sl-own-sec > .ruled + .section-head { margin-top: 26px; }
+.sl-own-sec .btn-ghost { align-self: flex-start; }
+.sl-own-gain { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 8px 12px; }
+.sl-own-gain > .fat { font-size: 84px; }
+.sl-own-gain > .t-name { grid-column: 1 / -1; }
+.sl-own-end { margin-top: 20px; }
+.sl-own-end .btn { padding: 0; }
 .sl-ownitem .field-hint.row { align-items: baseline; }
-.sl-count-step { align-self: flex-start; gap: var(--s2); }
-.sl-count-step .input { width: 92px; padding-left: var(--s3); padding-right: var(--s3); text-align: center; }
+.sl-count-step { align-self: flex-start; height: 62px; }
+.sl-count-step button { height: 62px; width: 50px; }
+.sl-count-step .input { width: 112px; min-height: 62px; padding: 8px 4px; font-family: var(--fat); font-size: 40px; line-height: 1; text-align: center; }

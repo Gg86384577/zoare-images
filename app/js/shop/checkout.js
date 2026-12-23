@@ -1,5 +1,5 @@
-// 客人版 — 結帳
-// 最上面先看「買了什麼、多少錢」，接著確認三件事：去哪裡取貨、怎麼付款、要不要折抵。最後一顆「送出訂單」。
+// 客人版 — 結帳＝訂購單的第二頁
+// 最上面先看「買了什麼、多少錢」，接著確認三件事：去哪裡取貨（像包裹上的寄件標籤）、怎麼付款、要不要折抵。最後一顆「送出訂單」。
 // 欄位先幫客人填好上次用的資料；填錯了在欄位下面用一句話說怎麼改，不會等到送出才跳錯。
 
 import { html, wait } from "../core/dom.js";
@@ -8,10 +8,12 @@ import { nt, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
+import { Pic } from "../core/shot.js";
+import { Yen } from "../core/print.js";
 import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, placeOrder, listOrders } from "../data/session.js";
 import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText } from "../data/rules.js";
 import { LINES, lineOf } from "./parts.js";
-import { PhotoStack, FlowSteps } from "./order.js";
+import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
 
 const smooth = () => (reduced() ? "auto" : "smooth");
 
@@ -45,18 +47,18 @@ function Field({ id, label, value = "", hint, bad, type = "text", inputmode, aut
 /** 購物車空了或還沒過門檻就進來：說清楚為什麼，給一條回去的路 */
 function Blocked(check) {
   const why = check.issues.length ? check.issues.map((i) => i.text) : ["購物車裡還沒有東西。"];
-  return html`<div class="section sb-empty fx-stagger">
-    <span class="sb-orb" aria-hidden="true">${icon("alert")}</span>
-    <h1 class="t-h1">這張單還不能送出</h1>
-    <ul class="col g2">${why.map((t) => html`<li class="t-body t-2">${t}</li>`)}</ul>
+  return html`<section class="section pg-lemon grain sb-top sb-none">
+    <b class="fat sb-none-0" aria-hidden="true">!</b>
+    <h1 class="sb-huge" data-title>這張單<br>還不能送出</h1>
+    <ul class="list">${why.map((t) => html`<li class="list-row t-body">${t}</li>`)}</ul>
     <button class="btn btn-primary btn-lg" type="button" @click=${() => (nav.depth > 1 ? nav.pop() : nav.tab("cart"))}>回購物車調整</button>
-  </div>`;
+  </section>`;
 }
 
 export default function Checkout({ params }) {
   const line = LINES.some((l) => l.id === params.line) ? params.line : session.get().line;
   const check = checkCart(line);
-  if (!check.ok) return Screen({ title: "結帳", back: true, className: "sb", body: Blocked(check) });
+  if (!check.ok) return Screen({ title: "結帳", back: true, mast: "own", pg: "lemon", className: "sb", body: Blocked(check) });
 
   const s = session.get(), user = s.user, now = Date.now();
   const lines = check.groups.flatMap((g) => g.lines);
@@ -80,16 +82,16 @@ export default function Checkout({ params }) {
   const fields = [fName, fPhone, fStore].filter(Boolean);
   let noteEl;
 
-  /* ---------- 付款方式、購物金：選項卡 ---------- */
+  /* ---------- 付款方式、購物金：大的選項 ---------- */
   const radios = (group, value, onPick) => {
     for (const b of group.querySelectorAll(".choice")) { const on = b.dataset.v === value; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); }
     onPick?.();
   };
-  const payBox = html`<div class="choices choices-2" role="radiogroup" aria-label="付款方式">
+  const payBox = html`<div class="choices choices-2 sb-big-choices" role="radiogroup" aria-label="付款方式">
     <button class="choice" type="button" role="radio" data-v="bank" @click=${() => { pay = "bank"; radios(payBox, pay); }}>
-      <span class="row g2 t-name">${icon("card", "ic-sm")}銀行轉帳</span><span class="t-micro t-2">轉帳後回報帳號後五碼，我們對到就確認。</span></button>
+      <span class="t-heading">銀行轉帳</span><span class="t-caption t-2">轉帳後回報帳號後五碼，我們對到就確認。</span></button>
     <button class="choice" type="button" role="radio" data-v="linepay" @click=${() => { pay = "linepay"; radios(payBox, pay); }}>
-      <span class="row g2 t-name">${icon("chat", "ic-sm")}LINE Pay</span><span class="t-micro t-2">用 LINE Pay 付，付完回報交易號碼後五碼。</span></button>
+      <span class="t-heading">LINE Pay</span><span class="t-caption t-2">用 LINE Pay 付，付完回報交易號碼後五碼。</span></button>
   </div>`;
   radios(payBox, pay);
 
@@ -98,21 +100,21 @@ export default function Checkout({ params }) {
     const total = check.total - (credit?.amt || 0);
     cutRow.hidden = !credit;
     if (credit) cutEl.textContent = `−${nt(credit.amt)}`;
-    totalEl.textContent = nt(total);
+    totalEl.replaceChildren(Yen(total, { size: 66 }));
     countUp(sumEl, total, { from: shownTotal, fmt: nt, ms: 420 });
     if (total !== shownTotal) { bump(sumEl); bump(totalEl); }
     shownTotal = total;
   };
   const creditBox = usable.length ? html`<div class="choices" role="radiogroup" aria-label="購物金">
       <button class="choice" type="button" role="radio" data-v="use" @click=${() => { credit = usable[0]; radios(creditBox, "use", repaint); }}>
-        <span class="row g2 t-name">${icon("coin", "ic-sm")}用一張購物金，折 ${nt(usable[0].amt)}</span>
-        <span class="t-micro t-2">${md(usable[0].exp)} 到期・一張單用一張${mine.length > 1 ? `・用完還有 ${mine.length - 1} 張` : ""}</span></button>
+        <span class="t-title">用一張購物金，折 ${nt(usable[0].amt)}</span>
+        <span class="t-caption t-2">${md(usable[0].exp)} 到期・一張單用一張${mine.length > 1 ? `・用完還有 ${mine.length - 1} 張` : ""}</span></button>
       <button class="choice" type="button" role="radio" data-v="skip" @click=${() => { credit = null; radios(creditBox, "skip", repaint); }}>
-        <span class="t-name">這次先不用</span></button>
+        <span class="t-title">這次先不用</span></button>
     </div>`
-    : mine.length ? html`<div class="notice">${icon("lock")}<span>你有 ${mine.length} 張 ${nt(mine[0].amt)} 購物金，但商品要滿 ${nt(mine[0].min)} 才能用一張，這張單還差 <b class="num">${nt(mine[0].min - check.goods)}</b>。</span></div>`
-    : waiting.length ? html`<div class="notice">${icon("lock")}<span>你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等會員方案確認收款後才能用。</span></div>`
-    : html`<div class="notice">${icon("coin")}<span>${liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。`}</span></div>`;
+    : mine.length ? html`<p class="t-body">你有 ${mine.length} 張 ${nt(mine[0].amt)} 購物金，但商品要滿 ${nt(mine[0].min)} 才能用一張，這張單還差 <b class="num">${nt(mine[0].min - check.goods)}</b>。</p>`
+    : waiting.length ? html`<p class="t-body">你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等會員方案確認收款後才能用。</p>`
+    : html`<p class="t-body">${liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。`}</p>`;
   if (usable.length) radios(creditBox, "use");
 
   const c = couponsNow(now);
@@ -120,45 +122,45 @@ export default function Checkout({ params }) {
     : !c.intl ? "出貨時自動折抵國內運費，不用現在選。國際運費券是 VIP 才有（每月 10 張）。"
     : "出貨時自動折抵運費，不用現在選。";
 
-  /* ---------- 訂單明細（預設收起來，點了展開） ---------- */
+  /* ---------- 買了什麼：商品站成一排、合計最大；明細收起來，點了展開 ---------- */
   let fold;
   const plans = check.total - check.goods;
-  const detail = html`<section class="card-glass glass glass-float sb-detail" ref=${(n) => { fold = n; }}>
+  const detail = html`<section class="sb-detail" ref=${(n) => { fold = n; }}>
+    <div class="sb-detail-top">${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : l.item)), { max: 4, h: 96, room: pageWidth() - 176 })}
+      <div class="col g2 end"><span class="t-caption t-strong">合計・不含運費</span><span ref=${(n) => { totalEl = n; }}></span></div></div>
     <button class="sb-detail-head" type="button" aria-expanded="false" @click=${(e) => { const open = fold.classList.toggle("is-open"); e.currentTarget.setAttribute("aria-expanded", String(open)); }}>
-      ${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : { img: l.item.img, name: l.item.name, photo: l.item.photo })), { max: 4 })}
-      <span class="col grow"><span class="t-name">${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-micro t-2">點開看每一樣</span></span>
+      <span class="t-name t-strong">${lineOf(line).full}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption grow">點開看每一樣</span>
       ${icon("chev-d", "ic-sm sb-detail-chev")}
     </button>
-    <div class="sb-fold"><ul class="sb-detail-lines">${lines.map((l) => html`<li class="row g3">
-      ${l.plan ? html`<span class="mono tone-1">${icon("crown", "ic-sm")}</span>` : html`<img class="thumb thumb-sm ${l.item.photo ? "is-photo" : ""}" src=${l.item.img} alt="" loading="lazy">`}
+    <div class="sb-fold"><ul class="sb-detail-lines">${lines.map((l) => html`<li>
+      ${l.plan ? html`<span class="mono">會</span>` : Pic(l.item, "thumb-sm")}
       <span class="col grow"><span class="t-name clamp-1">${l.plan ? l.plan.name : l.item.name}</span>
-        <span class="t-micro t-2 num">${l.plan ? (l.plan.per ? "1 個月" : `${l.plan.days} 天`) : `${nt(l.price)} × ${l.qty}${l.small ? "・少量叫貨" : ""}`}</span></span>
-      <span class="t-name num">${nt(l.sub)}</span></li>`)}</ul></div>
-    <div class="col g3 sb-detail-sum">
-      ${check.qty ? html`<div class="kv"><span class="t-body">商品 ${check.qty} 件</span><span class="t-body num">${nt(check.goods)}</span></div>` : null}
-      ${plans ? html`<div class="kv"><span class="t-body">會員方案</span><span class="t-body num">${nt(plans)}</span></div>` : null}
-      <div class="kv" ref=${(n) => { cutRow = n; }}><span class="t-body">購物金折抵</span><span class="t-body num t-ok" ref=${(n) => { cutEl = n; }}></span></div>
-      ${ships ? html`<div class="kv"><span class="t-body">運費</span><span class="t-body t-2">出貨時才算</span></div>` : null}
-      <hr class="hr">
-      <div class="kv"><span class="t-body t-strong">合計</span><span class="t-price" ref=${(n) => { totalEl = n; }}></span></div>
+        <span class="t-caption">${l.plan ? (l.plan.per ? "1 個月" : `${l.plan.days} 天`) : `${nt(l.price)} × ${l.qty}${l.small ? "・少量叫貨" : ""}`}</span></span>
+      <b class="fat">${nt(l.sub)}</b></li>`)}</ul></div>
+    <div class="sb-kvs">
+      ${check.qty ? html`<div class="kv"><span>商品 ${check.qty} 件</span><span>${nt(check.goods)}</span></div>` : null}
+      ${plans ? html`<div class="kv"><span>會員方案</span><span>${nt(plans)}</span></div>` : null}
+      <div class="kv" ref=${(n) => { cutRow = n; }}><span>購物金折抵</span><span ref=${(n) => { cutEl = n; }}></span></div>
+      ${ships ? html`<div class="kv"><span>運費</span><span>出貨時才算</span></div>` : null}
     </div>
   </section>`;
 
-  /* ---------- 到貨時間：一種出貨方式一句話（湊單的幾組合成一列，各組進度用小標籤） ---------- */
+  /* ---------- 到貨時間：一種出貨方式一列，左邊是大大的「幾週」（湊單的幾組合成一列，各組進度寫在下面） ---------- */
   const kinds = (k) => check.groups.filter((g) => g.kind === k);
-  const whenRow = (ic, title, text, extra) => html`<li class="row top g3"><span class="mono mono-sm">${icon(ic, "ic-sm")}</span>
-    <span class="col g1 grow"><span class="t-name">${title}</span><span class="t-caption t-2">${text}</span>${extra || null}</span></li>`;
+  const weeks = (n) => html`<b class="fat">${n}</b><b class="ming">週</b>`;
+  const whenRow = (big, title, text, extra) => html`<li><span class="sb-when-n">${big}</span>
+    <span class="col g1"><span class="t-name t-strong">${title}</span><span class="t-caption t-2">${text}</span>${extra || null}</span></li>`;
   const pools = kinds("pool");
   const whenRows = [
-    pools.length ? whenRow("users", pools.length > 1 ? `要湊單的商品・分成 ${pools.length} 組` : "要湊單的商品", `${pools.length > 1 ? "每一組各自" : ""}湊滿就向日本叫貨，之後約 2–3 週到台灣。`,
-      html`<span class="row wrap g2">${pools.map((g) => html`<span class="badge badge-action num">${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}・${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
+    pools.length ? whenRow(weeks("2–3"), pools.length > 1 ? `要湊單的商品・分成 ${pools.length} 組` : "要湊單的商品", `${pools.length > 1 ? "每一組各自" : ""}湊滿就向日本叫貨，之後約 2–3 週到台灣。`,
+      html`<span class="row wrap g3 t-caption t-strong">${pools.map((g) => html`<span>${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}　${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
     ...kinds("direct").map((g) => {
       const pre = g.lines.find((l) => l.item?.stock === "pre" && l.item.shipText)?.item;
-      return whenRow("plane", `${ORIGIN[g.lines[0]?.item?.origin] || "當地"}${pre ? "預購" : "現貨"}・不用湊單`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
+      return whenRow(pre ? html`<b class="ming is-words">${pre.shipText}</b>` : weeks("1–2"), `${ORIGIN[g.lines[0]?.item?.origin] || "當地"}${pre ? "預購" : "現貨"}・不用湊單`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
     }),
-    kinds("clr").length ? whenRow("tag", "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。") : null,
-    kinds("women").length ? whenRow("hanger", "女裝", "付款後約 1–2 週到台灣。") : null,
-    kinds("daigou").length ? whenRow("sparkle", "代購", daigouText(kinds("daigou").flatMap((g) => g.lines)).text) : null,
+    kinds("clr").length ? whenRow(html`<b class="ming is-words">付款後</b>`, "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。") : null,
+    kinds("women").length ? whenRow(weeks("1–2"), "女裝", "付款後約 1–2 週到台灣。") : null,
+    kinds("daigou").length ? whenRow(html`<b class="ming is-words">買到後</b>`, "代購", daigouText(kinds("daigou").flatMap((g) => g.lines)).text) : null,
   ].filter(Boolean);
   const whenNote = !ships ? "會員方案確認收款後就生效，不用寄送。"
     : whenRows.length > 1 || pools.length > 1 ? `各自到貨。先到的可以選「先寄」（多一次運費 ${nt(shipFee({ kind: "dom" }))}）或「等齊再寄」。` : "到台灣後用 7-11 賣貨便寄到你選的門市，到店會收到簡訊。";
@@ -167,7 +169,7 @@ export default function Checkout({ params }) {
   const fail = (text) => {
     errBox.hidden = false;
     errBox.replaceChildren(icon("alert"), html`<span class="col g2 grow"><span>${text}</span>
-      <button class="btn btn-soft" type="button" @click=${() => (nav.depth > 1 ? nav.pop() : nav.tab("cart"))}>回購物車調整</button></span>`);
+      <button class="btn btn-ghost" type="button" @click=${() => (nav.depth > 1 ? nav.pop() : nav.tab("cart"))}>回購物車調整</button></span>`);
     errBox.scrollIntoView({ block: "center", behavior: smooth() });
     shake(btn);
   };
@@ -198,47 +200,41 @@ export default function Checkout({ params }) {
     }
   }
 
+  const coupon = (n, name) => html`<div class="ticket pg-paper sb-coupon ${n ? "" : "is-none"}"><b class="fat">${n}</b><span class="stub">${name}<br>運費券</span></div>`;
   const el = Screen({
-    title: "結帳", back: true, className: "sb sb-checkout",
-    cta: html`<div class="cta-sum"><span class="t-micro t-2">合計・不含運費</span><span class="t-price" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
+    title: "結帳", back: true, mast: "own", pg: "sky", className: "sb sb-checkout",
+    cta: html`<div class="cta-sum"><span class="t-micro">合計・不含運費</span><span class="fat sb-sum" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
       <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { btn = n; }} @click=${submit}>送出訂單</button>`,
     body: html`
-      <header class="section sb-co-head fx-rise">
-        ${FlowSteps(1)}
-        <p class="t-over">${lineOf(line).full}</p>
-        <h1 class="t-display">確認後就送出</h1>
+      <section class="section pg-sky grain sb-top">
+        <div class="sb-co-t"><h1 class="t-display fx-print" data-title>結帳</h1>${FlowSteps(1)}</div>
         <div class="notice notice-hot" role="alert" hidden ref=${(n) => { errBox = n; }}></div>
-      </header>
-      <div class="section fx-stagger">
         ${detail}
-        <section class="card card-pad col g4">
-          <div class="row between g2"><h2 class="t-title">${ships ? "取貨門市" : "聯絡資料"}</h2>${ships ? html`<span class="badge badge-now">${icon("pin")}7-11 賣貨便</span>` : html`<span class="badge badge-mute">不用寄送</span>`}</div>
-          ${fields.map((f) => f.el)}
-        </section>
-        <section class="card card-pad col g4">
-          <h2 class="t-title">付款方式</h2>
-          ${payBox}
-        </section>
-        ${ships ? html`<section class="card card-pad col g4">
-          <h2 class="t-title">折抵</h2>
-          ${creditBox}
-          <div class="sb-tickets">
-            <div class="sb-ticket ${c.dom ? "" : "is-none"}"><span class="t-title num">${c.dom}</span><span class="t-micro">國內運費券</span></div>
-            <div class="sb-ticket ${c.intl ? "" : "is-none"}"><span class="t-title num">${c.intl}</span><span class="t-micro">國際運費券</span></div>
-          </div>
-          <p class="t-caption t-2">${couponRule}</p>
-        </section>` : null}
-        <section class="card card-pad col g4">
-          <h2 class="t-title">到貨時間</h2>
-          ${whenRows.length ? html`<ul class="col g4">${whenRows}</ul>` : null}
-          <p class="t-caption t-2">${whenNote}</p>
-        </section>
-        <div class="field">
-          <label for="co-note">備註<span class="t-2">（選填）</span></label>
+      </section>
+      <section class="pg-lemon grain sb-label">
+        <div class="pg-ink sb-label-k"><h2><b>${ships ? "取貨" : "聯絡"}</b><span class="sr-only">${ships ? "門市" : "資料"}</span></h2><span>${ships ? "7-11 賣貨便" : "不用寄送"}</span></div>
+        <div class="sb-label-f">${fields.map((f) => f.el)}</div>
+      </section>
+      <section class="section pg-paper">
+        <h2 class="t-h1">付款方式</h2>
+        ${payBox}
+      </section>
+      ${ships ? html`<section class="section pg-pink grain">
+        <h2 class="t-h1">折抵</h2>
+        ${creditBox}
+        <div class="grid-2">${coupon(c.dom, "國內")}${coupon(c.intl, "國際")}</div>
+        <p class="t-caption">${couponRule}</p>
+      </section>` : null}
+      <section class="section pg-paper">
+        <h2 class="t-h1">到貨時間</h2>
+        ${whenRows.length ? html`<ul class="list sb-when">${whenRows}</ul>` : null}
+        <p class="t-caption t-2">${whenNote}</p>
+        <div class="field sb-note">
+          <label for="co-note">備註（選填）</label>
           <input class="input" id="co-note" maxlength="80" placeholder="有想先說的事可以寫在這裡" ref=${(n) => { noteEl = n; }} />
         </div>
-        <p class="t-micro t-2 t-center">${TIERS[check.tier].name}${check.tier === "vip" ? "・已經用 VIP 價計算" : "・用一般價計算"}。送出後到付款頁，付款並回報才算完成。</p>
-      </div>`,
+        <p class="t-caption t-2">${TIERS[check.tier].name}${check.tier === "vip" ? "・已經用 VIP 價計算" : "・用一般價計算"}。送出後到付款頁，付款並回報才算完成。</p>
+      </section>`,
   });
   repaint();
   sumEl.textContent = nt(0);

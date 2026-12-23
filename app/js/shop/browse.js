@@ -1,18 +1,20 @@
-// 客人版 — 逛逛（找商品）
-// 由上到下：搜尋框（往下滑會黏在最上面）→ 批發｜代購｜女裝 → 分類（有照片的小圓鈕）→ 快速篩選（排序、現貨／預購、出貨國）
-//          → 這條線的規則一句話 → 找到幾款 → 兩欄商品（全部畫出來，圖片滑到才載入）
+// 客人版 — 逛逛（翻型錄）
+// 由上到下：搜尋（往下滑會黏在最上面）→ 批發｜代購｜女裝 → 目錄頁：找到幾款（大數字）、分類的索引標籤、篩選、這條線的規則一句話
+//          → 一頁一頁的商品：六個一頁，每頁一塊顏色，第一個滿版放大，其他一大一小錯開排，角落有頁碼
 // 條件會記住（切到別頁再回來還在）；從首頁、商品頁帶條件進來時，會先清掉舊的再套上新的。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
-import { flip, reduced, bump } from "../core/motion.js";
+import { reduced, bump } from "../core/motion.js";
 import { openSheet } from "../core/sheet.js";
-import { session, setLine } from "../data/session.js";
+import { Shot, Pic, hasCut, pageOf } from "../core/shot.js";
+import { No } from "../core/print.js";
+import { session, setLine, leftNow } from "../data/session.js";
 import { listItems, catsOf, seriesOf, catalogReady } from "../data/catalog.js";
 import { ORIGIN, TIERS, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
-import { LINES, lineOf, tierNow, toneOf, TierTag, ProductCard, LineSwitch } from "./parts.js";
-import { EmptyCatalog } from "./home.js";
+import { LINES, lineOf, tierNow, TierTag, Badge, Countdown, PriceText, ProductCard, LineSwitch, openItem, titleParts } from "./parts.js";
+import { EmptyCatalog, unitShort } from "./home.js";
 
 const SORTS = [
   { id: "hot", name: "熱賣", note: "大家最近買最多的排前面" },
@@ -48,6 +50,66 @@ function takeParams(p) {
   return focus;
 }
 
+/* ================================================================== 一頁六個 */
+
+const PER = 6;
+const TURN = ["lemon", "sky", "pink", "alt"];       // 照片沒有去背、看不出適合哪一色時，照這個順序輪
+
+/** 這一頁用什麼顏色：看裡面的商品大多適合哪一色；不跟上一頁重複，每四頁休息一頁白的 */
+function colorOf(items, i, prev) {
+  if (i % 4 === 2 && prev !== "paper") return "paper";
+  const votes = new Map();
+  items.forEach((it, j) => { if (hasCut(it)) votes.set(pageOf(it), (votes.get(pageOf(it)) || 0) + (j ? 1 : 1.5)); });      // 放最大的那個多算一點
+  const best = [...votes].filter(([pg]) => pg !== prev).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : TURN.filter((pg) => pg !== prev)[i % 3];
+}
+
+/** 大字的品名只在詞和詞中間換行（「蝴蝶結」不會被拆成兩行）；太舊的手機沒有斷詞，就照一般的換行 */
+const cutter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("zh-Hant", { granularity: "word" }) : null;
+const Words = (text) => (cutter ? [...cutter.segment(text)].map((x, i) => [i ? html`<wbr>` : null, x.segment]) : text);
+
+/** 一行小字：徽章＋一次買幾個（快結單的放倒數、限量的放還剩幾個），跟商品卡寫的一樣 */
+function lineTwo(it) {
+  if (it.deadline) return Countdown(it.deadline, { prefix: "結單 " });
+  if (it.line === "daigou") return it.dg?.mode === "self" ? "代購費／個" : "含代買";
+  const left = it.clr ? leftNow(it) : null;
+  if (left != null) return left > 0 ? `剩 ${left} 個` : "賣完了";
+  return it.line === "women" ? `每款 ${it.min || WOMEN_MIN} 件起` : unitShort(it);
+}
+const Meta = (it) => html`<span class="pcard-meta">${Badge(it)}<span class="clamp-1">${lineTwo(it)}</span></span>`;
+
+/** 滿版的一個：商品佔一邊，另一邊是品名，下面是最大的價格。wide＝這一頁最後單獨剩下的那個，矮一點 */
+function Hero(item, { tier, no, right = false, wide = false, eager = false }) {
+  const { t, rest } = titleParts(item);
+  let img;
+  return html`<button class=${`pcard bw-hero ${right ? "is-r" : ""} ${wide ? "is-wide" : ""} ${hasCut(item) ? "" : "is-print"}`} type="button" data-id=${item.id} @click=${() => openItem(item, img)}>
+    <span class="bw-hero-shot">${Shot(item, { eager, ref: (x) => { img = x; } })}</span>
+    <span class="bw-hero-t">
+      <span class="row g2">${No(no)}${item.series ? html`<b class="t-name clamp-1">${item.series}</b>` : null}</span>
+      <b class=${`bw-hero-n ${cutter ? "is-cut" : ""} ${[...t].length <= 9 ? "is-short" : ""}`}>${Words(t)}</b>
+      ${rest.length && !wide ? html`<span class="t-name clamp-2">${rest.join("・")}</span>` : null}
+    </span>
+    <span class="bw-hero-p">${PriceText(item, { tier, size: wide ? 64 : 112 })}${Meta(item)}</span>
+  </button>`;
+}
+
+/** 型錄的一頁 */
+function Leaf(items, { pg, i, total, from, tier, book }) {
+  const [first, ...more] = items, last = more.length % 2 ? more.pop() : null, pairs = [];
+  for (let k = 0; k < more.length; k += 2) {
+    const left = (i + k / 2) % 2 === 1;                                  // 大的那個跟上一排錯開
+    pairs.push(html`<div class=${`hm-pair ${left ? "" : "is-r"}`}>${more.slice(k, k + 2).map((it, j) => { const c = ProductCard(it, { tier, no: from + 1 + k + j }); c.classList.toggle("is-big", (j === 0) === left); return c; })}</div>`);
+  }
+  const women = first.line === "women";
+  const el = html`<section class=${`section hm-page bw-page pg-${pg} grain ${women ? "is-women" : ""}`} style=${`--rows:${pairs.length};--tail:${last ? 1 : 0}`}>
+    ${Hero(first, { tier, no: from, right: i % 2 === 1, eager: i === 0 })}
+    ${pairs}
+    ${last ? Hero(last, { tier, no: from + items.length - 1, right: i % 2 === 0, wide: true }) : null}
+    <span class="hm-folio" aria-hidden="true">${book}<b class="fat">${i + 1}</b>／${total}</span>
+  </section>`;
+  return el;
+}
+
 export default function Browse({ params }) {
   if (!catalogReady()) return Screen({ root: true, navbar: false, className: "sb sb-browse", body: EmptyCatalog() });
 
@@ -55,8 +117,7 @@ export default function Browse({ params }) {
   const tier = tierNow();
   const line = () => session.get().line;
   const f = () => memo[line()];
-  const cards = new Map();                 // 商品 id → 畫面上那張卡（重排時沿用，不重畫）
-  let input, clearBtn, bar, catHost, filterHost, noteHost, headHost, grid, emptyHost, timer = 0;
+  let input, clearBtn, bar, top, catHost, filterHost, noteHost, headHost, book, emptyHost, timer = 0;
 
   const found = (over = {}) => {
     const c = { ...f(), q: memo.q, ...over };
@@ -64,12 +125,13 @@ export default function Browse({ params }) {
   };
   const hasFilter = () => !!(f().cat || f().stock || f().origin);
 
-  /* ---- 分類：有照片的小圓鈕 ---- */
+  /* ---- 分類：型錄邊上的索引標籤，選到的那一張是黑的、往上抽出來一點 ---- */
   function paintCats() {
-    const chip = (id, name, c) => html`<button class="chip bw-cat ${f().cat === id ? "is-on" : ""}" type="button" data-cat=${id} aria-pressed=${String(f().cat === id)} @click=${() => pickCat(id)}>
-      ${c ? html`<img class="bw-cat-img tone-${toneOf(c)}" src=${c.img} alt="" loading="lazy" />` : html`<span class="bw-cat-img bw-cat-all">${icon("grid")}</span>`}${name}
+    const tab = (id, name, c) => html`<button class="chip bw-cat ${f().cat === id ? "is-on" : ""}" type="button" data-cat=${id} aria-pressed=${String(f().cat === id)} @click=${() => pickCat(id)}>
+      ${c ? Pic({ id: c.img.replace(/^.*\/|\.\w+$/g, ""), img: c.img }, "bw-cat-img") : html`<b class="fat bw-cat-img bw-cat-all" aria-hidden="true">${listItems({ line: line() }).length}</b>`}<span>${name}</span>
     </button>`;
-    catHost.replaceChildren(chip("", "全部", null), ...catsOf(line()).map((c) => chip(c.id, c.name, c)));
+    catHost.replaceChildren(tab("", "全部", null), ...catsOf(line()).map((c) => tab(c.id, c.name, c)));
+    top.className = top.className.replace(/pg-\w+/, `pg-${lineOf(line()).pg}`);
     centerOn(catHost.querySelector(".is-on"), false);
   }
   function pickCat(id) {
@@ -102,9 +164,9 @@ export default function Browse({ params }) {
   function openSort() {
     const sheet = openSheet({
       title: "要怎麼排",
-      body: html`<div class="col g3" role="group" aria-label="排序方式">
+      body: html`<div class="choices bw-sorts" role="group" aria-label="排序方式">
         ${sortsHere().map((s) => html`<button class="choice ${f().sort === s.id ? "is-on" : ""}" type="button" aria-pressed=${String(f().sort === s.id)} @click=${() => { f().sort = s.id; sheet.close(); paintFilters(); apply(true); }}>
-          <span class="t-body t-strong">${s.name}</span><span class="t-caption t-2">${s.note}</span>
+          <span class="t-title">${s.name}</span><span class="t-caption">${s.note}</span>
         </button>`)}
       </div>`,
     });
@@ -112,39 +174,43 @@ export default function Browse({ params }) {
 
   /* ---- 這條線的規則，一句話 ---- */
   function paintNote() {
-    let node = null;
-    if (f().cat === "clr") node = html`<div class="notice notice-hot">${icon("bolt")}<span><b>跳樓大拍賣</b>：專區混搭滿 ${CLR_MIN} 件就能下單，不用會員、不用湊單。限量，賣完就沒有了。</span></div>`;
-    else if (line() === "women") node = html`<div class="notice">${icon("hanger")}<span><b>每款 ${WOMEN_MIN} 件起</b>，可以混色、混尺寸。付款後約 1–2 週到台灣。</span></div>`;
-    else if (line() === "daigou") node = html`<button class="notice bw-note press" type="button" @click=${() => nav.push("help")}>${icon("scale")}<span class="grow"><b>代購分兩次付</b>：現在付商品款或代購費，到貨秤重後再補運費。</span>${icon("chev-r")}</button>`;
-    else node = html`<button class="notice bw-note press" type="button" @click=${() => nav.push("member")}>${TierTag(tier)}<span class="grow">${TIERS[tier].rule}</span>${icon("chev-r")}</button>`;
-    noteHost.replaceChildren(node);
+    const go = (to, lead, text) => html`<button class="bw-note" type="button" @click=${() => nav.push(to)}>${lead}<span class="grow">${text}</span>${icon("chev-r", "ic-sm")}</button>`;
+    noteHost.replaceChildren(
+      f().cat === "clr" ? html`<p class="bw-note"><span><b>專區混搭滿 ${CLR_MIN} 件</b>就能下單，不用會員、不用湊單。限量，賣完就沒有了。</span></p>`
+        : line() === "women" ? html`<p class="bw-note"><span><b>每款 ${WOMEN_MIN} 件起</b>，可以混色、混尺寸。付款後約 1–2 週到台灣。</span></p>`
+          : line() === "daigou" ? go("help", null, html`<b>代購分兩次付</b>：現在付商品款或代購費，到貨秤重後再補運費。`)
+            : go("member", TierTag(tier), TIERS[tier].rule));
   }
 
   /* ---- 結果 ---- */
-  let shownCount = -1;
+  let shownCount = -1, shownKey = "";
   function apply(animate) {
     const list = found();
     const cat = catsOf(line()).find((c) => c.id === f().cat);
     const title = memo.q ? `「${memo.q}」` : cat ? cat.name : `全部${lineOf(line()).name}`;
     let countEl;
     headHost.replaceChildren(html`
-      <div class="col g1 grow"><h2 class="t-heading clamp-1">${title}</h2>
-        <span class="t-caption t-2" aria-live="polite">找到 <b class="num t-strong" ref=${(x) => { countEl = x; }}>${list.length}</b> 款${memo.q && cat ? `・在「${cat.name}」裡` : ""}</span></div>
-      ${hasFilter() || memo.q ? html`<button class="btn btn-plain shrink0" type="button" @click=${clearAll}>${icon("undo")}清除條件</button>` : null}`);
+      <div class="col grow"><h2 class="bw-t clamp-2" style=${`--t:${Math.max(27, Math.min(44, Math.floor((Math.min(480, document.getElementById("device").clientWidth) - 176) / [...title].length)))}px`}>${title}</h2>
+        ${memo.q && cat ? html`<span class="t-name">在「${cat.name}」裡找</span>` : null}
+        ${hasFilter() || memo.q ? html`<button class="btn btn-plain bw-reset" type="button" @click=${clearAll}>清除條件</button>` : null}</div>
+      <p class="bw-n" aria-live="polite"><span class="sr-only">找到 </span><b class="fat" ref=${(x) => { countEl = x; }}>${list.length}</b> 款</p>`);
     if (animate && shownCount !== list.length) bump(countEl);
     shownCount = list.length;
-
-    const next = list.map((it, i) => {
-      const old = cards.get(it.id);
-      if (old?.isConnected) { old.classList.remove("fx-pop"); return old; }
-      const card = ProductCard(it, { tier });
-      if (animate) { card.classList.add("fx-pop"); card.style.setProperty("--i", Math.min(i, 8)); }
-      cards.set(it.id, card);
-      return card;
-    });
-    if (animate) flip([...grid.children], () => grid.replaceChildren(...next)); else grid.replaceChildren(...next);
-    emptyHost.replaceChildren(list.length ? "" : Empty());
     paintNote();
+
+    const key = `${line()}|${list.map((it) => it.id).join()}`;
+    if (key === shownKey && list.length) return;                          // 結果一樣就不重排（打字打到一半）
+    shownKey = key;
+    const total = Math.ceil(list.length / PER), leaves = [];
+    let pg = lineOf(line()).pg;
+    for (let i = 0; i < total; i++) {
+      const items = list.slice(i * PER, (i + 1) * PER);
+      pg = colorOf(items, i, pg);
+      leaves.push(Leaf(items, { pg, i, total, from: i * PER + 1, tier, book: lineOf(line()).name }));
+    }
+    book.replaceChildren(...leaves);
+    if (animate) for (const x of leaves.slice(0, 2)) x.classList.add("is-new");
+    emptyHost.replaceChildren(list.length ? "" : Empty());
   }
 
   /** 找不到：說為什麼，給出路（清條件、別條線有、常找的角色） */
@@ -152,17 +218,16 @@ export default function Browse({ params }) {
     const elsewhere = memo.q ? LINES.filter((l) => l.id !== line()).map((l) => ({ l, n: listItems({ line: l.id, q: memo.q }).length })).filter((x) => x.n) : [];
     const loose = hasFilter() ? found({ cat: "", stock: "", origin: "" }).length : 0;
     const ideas = seriesOf(line()).slice(0, 4);
-    return html`<div class="empty fx-rise">
-      ${icon("search")}
-      <p class="t-title">${memo.q ? `找不到「${memo.q}」` : "這個條件下沒有商品"}</p>
-      <p class="t-caption">${loose ? `拿掉篩選的話有 ${loose} 款。` : memo.q ? "換個說法試試，例如角色名字或「吊飾」「盲盒」。" : "換一個分類或拿掉篩選看看。"}</p>
-      <div class="row g3 wrap center">
-        ${loose ? html`<button class="btn btn-soft" type="button" @click=${() => { Object.assign(f(), blank(), { sort: f().sort }); paintCats(); paintFilters(); apply(true); }}>拿掉篩選（${loose} 款）</button>` : null}
-        ${elsewhere.map(({ l, n }) => html`<button class="btn btn-soft" type="button" @click=${() => switchLine(l.id)}>看${l.name}的 ${n} 款</button>`)}
-        <button class="btn btn-ghost" type="button" @click=${clearAll}>看全部商品</button>
+    return html`<section class="section hm-page bw-none pg-lemon grain">
+      <h2 class="t-display">${memo.q ? html`找不到<br>「${memo.q}」` : html`這個條件下<br>沒有商品`}</h2>
+      <p class="t-body">${loose ? `拿掉篩選的話有 ${loose} 款。` : memo.q ? "換個說法試試，例如角色名字或「吊飾」「盲盒」。" : "換一個分類或拿掉篩選看看。"}</p>
+      <div class="row g3 wrap">
+        <button class="btn btn-primary" type="button" @click=${clearAll}>看全部商品</button>
+        ${loose ? html`<button class="btn btn-ghost" type="button" @click=${() => { Object.assign(f(), blank(), { sort: f().sort }); paintCats(); paintFilters(); apply(true); }}>拿掉篩選（${loose} 款）</button>` : null}
+        ${elsewhere.map(({ l, n }) => html`<button class="btn btn-ghost" type="button" @click=${() => switchLine(l.id)}>看${l.name}的 ${n} 款</button>`)}
       </div>
-      ${memo.q && ideas.length ? html`<div class="col g2 bw-ideas"><span class="t-micro">大家常找</span><div class="chips center">${ideas.map((s) => html`<button class="chip" type="button" @click=${() => setQuery(s.name)}>${s.name}</button>`)}</div></div>` : null}
-    </div>`;
+      ${memo.q && ideas.length ? html`<div class="col g3 bw-ideas"><b class="t-title">大家常找</b><div class="chips">${ideas.map((s) => html`<button class="chip" type="button" @click=${() => setQuery(s.name)}>${s.name}</button>`)}</div></div>` : null}
+    </section>`;
   }
 
   function clearAll() {
@@ -192,32 +257,28 @@ export default function Browse({ params }) {
     className: "sb sb-browse",
     body: html`
       <div class="sticky-bar bw-bar" ref=${(x) => { bar = x; }}>
-        <div class="search glass">
+        <div class="search">
           ${icon("search")}
           <input type="search" aria-label="搜尋商品" placeholder="搜尋商品、角色，例如 吉伊卡哇" autocomplete="off" enterkeyhint="search" value=${memo.q}
             ref=${(x) => { input = x; }} @input=${onType} @keydown=${(e) => { if (e.key === "Enter") input.blur(); }} />
           <button class="icon-btn is-plain bw-clear" type="button" aria-label="清除搜尋" hidden=${!memo.q} ref=${(x) => { clearBtn = x; }} @click=${() => { setQuery(""); input.focus(); }}>${icon("x")}</button>
         </div>
       </div>
-      <div class="section section-tight bw-top fx-rise">
-        ${LineSwitch({ onChange: () => { cards.clear(); paintCats(); paintFilters(); apply(false); retrigger(); } })}
-        <div class="chips hscroll bw-cats" role="group" aria-label="分類" ref=${(x) => { catHost = x; }}></div>
+      ${LineSwitch({ onChange: (_id, side) => { paintCats(); paintFilters(); apply(false); slide(side); } })}
+      <section class="section bw-top pg-cover grain" ref=${(x) => { top = x; }}>
+        <div class="bw-head" ref=${(x) => { headHost = x; }}></div>
+        <div class="hscroll bw-cats" role="group" aria-label="分類" ref=${(x) => { catHost = x; }}></div>
         <div class="chips hscroll bw-filters" role="group" aria-label="快速篩選" ref=${(x) => { filterHost = x; }}></div>
-      </div>
-      <div class="section section-tight bw-list fx-rise" style="--i:1">
         <div ref=${(x) => { noteHost = x; }}></div>
-        <div class="row g3 bw-head" ref=${(x) => { headHost = x; }}></div>
-        <div class="pgrid" ref=${(x) => { grid = x; }}></div>
-        <div ref=${(x) => { emptyHost = x; }}></div>
-      </div>`,
+      </section>
+      <div class="bw-book" ref=${(x) => { book = x; }}></div>
+      <div ref=${(x) => { emptyHost = x; }}></div>`,
   });
 
-  /** 換線時讓清單重新進場 */
-  function retrigger() {
-    const box = el.querySelector(".bw-list");
-    box.classList.remove("fx-rise");
-    void box.offsetWidth;
-    box.classList.add("fx-rise");
+  /** 換線：整本從旁邊推進來 */
+  function slide(side) {
+    if (reduced()) return;
+    for (const x of [top, ...[...book.children].slice(0, 2)]) x.animate([{ transform: `translateX(${side * 100}%)` }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.22, 1, .36, 1)" });
   }
 
   paintCats(); paintFilters(); apply(false);

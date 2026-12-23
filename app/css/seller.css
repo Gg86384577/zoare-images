@@ -1,214 +1,354 @@
 /* ZOARÉ app — 我的商城（js/seller/*.js）
-   目錄：共用小零件｜開店｜商城首頁｜商品庫｜上架的商品｜我的公式｜編輯公式｜整理喊單｜商城設定
-   這一區的每個畫面最外層都有 .sl；顏色、字級、間距、圓角、動態時間都只用 tokens.css 的變數，平塗、細線，不用漸層和玻璃。
-   裝潢、自己的商品、客人看到的店面在 seller-mall.css。 */
+   目錄：共用小零件（平台方塊、利潤標、算式、公式的選項、文案、設定列、怎麼開始賣）｜開店｜商城首頁｜商品庫｜上架的商品
+   這一區的每個畫面最外層都有 .sl。畫面是一頁一頁滿版的顏色：粉紅＝自己的店、檸檬黃＝等你處理、天空藍＝正在等、白紙＝密的清單。
+   我的公式、編輯公式、整理喊單、商城設定在 seller-tools.css；裝潢、自己的商品在 seller-mall.css；客人看到的店面在 store.css。 */
 
 /* ================================================================ 共用小零件 */
 
-/* 平台小圓章（L＝LINE、f＝FB、IG、@＝Threads、蝦＝蝦皮、7＝賣貨便） */
-.sl-plat {
-  width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
-  display: inline-grid; place-items: center;
-  font-family: var(--num); font-size: var(--fs-badge); font-weight: 800; line-height: 1; letter-spacing: -.02em;
-  color: var(--ink);
-  background: var(--tone, var(--surface-2));
-  box-shadow: inset 0 0 0 1px var(--hairline-strong);
-}
-.sl-plat.is-lg { width: 40px; height: 40px; font-size: var(--fs-body); }
-.sl-plats { display: inline-flex; align-items: center; }
-.sl-plats .sl-plat + .sl-plat { margin-left: calc(var(--s1) * -1); }
-.sl-plats .sl-plat { box-shadow: inset 0 0 0 1px var(--hairline-strong), 0 0 0 2px var(--surface-1); }
-
 /* 商品名是標題，但不要「兩行平均分」（會把詞切在奇怪的地方），照一般的方式換行 */
 .sl .clamp-1, .sl .clamp-2, .sl .clamp-3 { text-wrap: wrap; }
+/* 小字說明：最後一行不要只剩一個字 */
+.sl .t-caption, .sl-guide li, .sl-lmeta > span, .sl-fchoice .col { text-wrap: balance; }
+/* 商品名盡量在空格換行，不要最後只剩一個字 */
+.sl-goods h3, .sl-lbody .t-name, .sl-words { word-break: keep-all; overflow-wrap: anywhere; }
+.sl-keep { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.sl .chip { min-width: var(--tap); }
 
-/* 籌碼再短也要有 44 寬（例如「IG」） */
-.sl .chip { min-width: var(--tap); justify-content: center; }
+/* 平台方塊（L＝LINE、f＝FB、IG、@＝Threads、蝦＝蝦皮、7＝賣貨便） */
+.sl-plat { display: inline-grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; background: var(--grey); color: var(--ink); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 900; line-height: 1; letter-spacing: -.02em; }
+.sl-plat.is-line { background: var(--alt); color: var(--alt-ink); }
+.sl-plat.is-fb { background: var(--sky); color: var(--sky-ink, var(--ink)); }
+.sl-plat.is-ig { background: var(--pink); color: var(--pink-ink, var(--ink)); }
+.sl-plat.is-threads { background: var(--ink); color: var(--paper); }
+.sl-plat.is-shopee { background: var(--cover); color: var(--cover-ink); }
+.sl-plat.is-myship { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
+.pg-sky .sl-plat.is-fb, .pg-pink .sl-plat.is-ig, .pg-alt .sl-plat.is-line, .pg-cover .sl-plat.is-shopee, .pg-lemon .sl-plat.is-myship { background: var(--paper); color: var(--ink); }
+.sl-plat.is-lg { width: 44px; height: 44px; font-size: 21px; }
+.sl-plats { display: inline-flex; }
 
-/* 賺多少的小標籤 */
-.sl-profit { flex-shrink: 0; }
+/* 賺多少：黑底白字的一小條 */
+.sl-profit { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 21px; padding: 0 6px; background: var(--text-1); color: var(--page, var(--paper)); font-size: var(--fs-micro); font-weight: 900; line-height: 21px; white-space: nowrap; }
+.sl-profit .ic { width: 13px; height: 13px; stroke-width: 2.6; }
+.sl-profit.is-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
+.pg-lemon .sl-profit.is-need { background: var(--paper); color: var(--ink); }
+.pg-paper .sl-profit.is-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
+.sl-profit.is-hot { background: var(--stamp); color: var(--paper); }
+.sl-profit.is-none { padding: 0; background: none; color: var(--text-2); font-weight: 700; }
 
-/* 白話算式：一步一步 */
-.sl-steps { display: flex; flex-direction: column; }
-.sl-steps li { display: flex; align-items: baseline; gap: var(--s3); padding: var(--s3) 0; min-width: 0; }
-.sl-steps li + li { box-shadow: inset 0 1px 0 var(--hairline); }
-.sl-step-n {
-  width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; align-self: flex-start;
-  display: grid; place-items: center;
-  font-size: var(--fs-badge); font-weight: 800; line-height: 1;
-  color: var(--action-text); background: var(--action-soft);
-}
-.sl-steps li.is-last b { color: var(--action-text); }
-.sl-result { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4) var(--s5); border-radius: var(--r-lg); background: var(--surface-2); }
+/* 白話算式：編號、做了什麼、變成多少 */
+.sl-steps { display: flex; flex-direction: column; border-top: var(--rule) solid var(--text-1); }
+.sl-steps li { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 7px 0; font-size: var(--fs-caption); font-weight: 700; line-height: 1.4; min-width: 0; }
+.sl-steps li + li { border-top: 1px solid var(--hairline); }
+.sl-steps b { flex: none; font-size: 22px; }
+.sl-steps .is-last { padding-top: 11px; }
+.sl-steps .is-last b { font-size: 44px; }
+/* 總結：一行一行減，粗線下面是答案 */
+.sl-result { display: flex; flex-direction: column; font-size: var(--fs-caption); font-weight: 500; }
+.sl-result .kv { padding: 6px 0; }
+.sl-result .kv .num { font-size: 16px; font-weight: 800; }
+.sl-result-sum { display: flex; align-items: flex-end; gap: 9px; padding: 13px 0 4px; border-top: 4px solid var(--text-1); }
+.sl-result-sum .t-title { flex: 1; line-height: 1; }
+.sl-result-sum .t-over { align-self: flex-end; }
+
+/* 選公式：左邊大大的記號，右邊名字、算出來的例子 */
+.sl-fop { flex: none; width: 76px; font-size: 33px; line-height: 1; }
+.sl-fchoice.choice { flex-direction: row; align-items: center; gap: 8px; min-height: 68px; }
+.sl-fchoice .col { gap: 2px; }
+.sl-fex { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 
 /* 可以長按選取的文字（文案） */
-.sl-copy {
-  margin: 0; padding: var(--s5);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  font-family: var(--sans); font-size: var(--fs-body); line-height: 1.7; color: var(--text-1);
-  white-space: pre-wrap; overflow-wrap: anywhere;
-  -webkit-user-select: text; user-select: text;
-}
+.sl-copy { margin: 0; padding: 14px; background: var(--paper); color: var(--ink); font-family: var(--hei); font-size: var(--fs-body); font-weight: 500; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.sl-copy.is-bare { padding: 0; }
 
 /* 可以按「復原」的提示 */
 .toast.sl-toast-act { pointer-events: auto; padding-top: 0; padding-bottom: 0; padding-right: var(--s2); }
 
 /* 設定用的一列一列（左邊說明、右邊開關或加減） */
-.sl-setrows { display: flex; flex-direction: column; padding: var(--s2) var(--s5); }
-.sl-setrows > * { min-height: 60px; }
-.sl-setrows > * + * { box-shadow: inset 0 1px 0 var(--hairline); }
+.sl-setrows { display: flex; flex-direction: column; border-top: var(--rule) solid var(--text-1); }
+.sl-setrows > * { min-height: 64px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
 .sl-numstep output { min-width: 64px; }
+.sl-danger.btn { color: var(--text-1); }
+.pg-paper .sl-danger.btn { color: var(--hot-ink); }
+
+/* 剪下來貼著的一本：白邊、網點影子 */
+.sl-proof { position: relative; display: block; }
+.sl-proof::before { content: ""; position: absolute; inset: 11px -10px -11px 10px; background: var(--screen); }
+.sl-proof > .store-thumb { height: 100%; border: 5px solid var(--paper); box-sizing: content-box; background: var(--paper); }
+
+/* 怎麼開始賣：三步，數字很大 */
+.section.sl-guide { gap: 18px; padding-top: 26px; padding-bottom: 28px; }
+.sl-guide ol { display: flex; flex-direction: column; border-top: var(--rule) solid var(--text-1); }
+.sl-guide li { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; min-height: 92px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.sl-guide li > .fat { font-size: 82px; }
+
+/* 載入中的骨架 */
+.sl-skel-hero { height: 132px; }
+.sl-skel-card { height: 260px; }
 
 /* ================================================================ 開店 */
 
-.sl-ob-head { gap: var(--s3); padding-top: var(--s4); }
-.sl-ob-head .t-display { transition: font-size var(--t-base) var(--ease-out); }
-.sl-ob-head.is-compact { padding-top: 0; padding-bottom: var(--s2); }
-.sl-ob-head.is-compact .t-display { font-size: var(--fs-h1); }
-.sl-ob-head.is-compact p { display: none; }
-.sl-ob-rail { display: flex; flex-direction: column; gap: var(--s2); padding: 0 var(--s3); }
-.sl-ob-labels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: var(--fs-micro); font-weight: 600; line-height: 1.4; color: var(--text-2); }
-.sl-ob-labels li:nth-child(2) { text-align: center; }
-.sl-ob-labels li:nth-child(3) { text-align: right; }
-.sl-ob-label.is-on { color: var(--text-1); font-weight: 800; }
-/* 店名預覽、標題、輸入框、大按鈕都同一級字（一張卡最多三種字級） */
-.sl-ob-card { --fs-heading: var(--fs-title); --fs-h1: var(--fs-title); padding: var(--s5); border: 1px solid var(--hairline); border-radius: var(--r-xl); background: var(--surface-1); }
-.sl-ob-pane { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
-/* 上一步、下一步：停在分頁列上面 */
-.sl-onboard .cta-bar { left: var(--s5); right: var(--s5); bottom: calc(var(--safe-b) + var(--s4) + var(--tabbar-h) + var(--s3)); padding: var(--s3); border: 1px solid var(--hairline); border-radius: var(--r-pill); background: var(--surface-1); }
-.has-tabbar .sl-onboard.is-root.has-cta .screen-scroll { padding-bottom: calc(var(--safe-b) + var(--s4) + var(--tabbar-h) + var(--s3) + var(--tap) + var(--s3) * 2 + var(--s8)); }
+/* 第一頁：左邊大標和第幾步，右邊是正在印的那一本 */
+.section.sl-ob-head { display: block; height: 432px; padding-top: calc(var(--navbar-h) + var(--safe-t) + 4px); overflow: hidden; }
+.sl-ob-say { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; width: 156px; height: 100%; }
+.sl-ob-t { font-family: var(--ming); font-size: 50px; font-weight: 900; line-height: 1.08; letter-spacing: -.045em; }
+.sl-ob-t span { display: block; white-space: nowrap; }
+.sl-ob-say > p { word-break: keep-all; overflow-wrap: anywhere; }
+.sl-ob-no { display: flex; align-items: flex-end; gap: 9px; margin-top: auto; white-space: nowrap; }
+.sl-ob-no .fat { font-size: 128px; line-height: .74; }
+.sl-ob-no .t-heading { line-height: 1; -webkit-text-stroke: 7px var(--page); paint-order: stroke fill; }
+.sl-ob-proof { position: absolute; z-index: 1; right: -20px; top: calc(var(--navbar-h) + var(--safe-t) - 18px); }
+.sl-ob-proof .sl-proof { height: 350px; transform: rotate(3deg); }
+/* 印刷的色條：五個墨色 */
+.sl-inks { position: absolute; right: 30px; bottom: -44px; display: flex; }
+.sl-inks b { width: 17px; height: 17px; background: var(--ink); }
+.sl-inks b:nth-child(2) { background: var(--cover); }
+.sl-inks b:nth-child(3) { background: var(--lemon); }
+.sl-inks b:nth-child(4) { background: var(--sky); }
+.sl-inks b:nth-child(5) { background: var(--paper); }
+/* 第 2 步以後：說明收起來，大標變一行 */
+.sl-ob-head.is-compact { height: 322px; }
+.is-compact .sl-ob-t { font-size: 24px; line-height: 1.16; letter-spacing: -.02em; }
+.is-compact .sl-ob-say > .t-caption { display: none; }
+.is-compact .sl-ob-proof .sl-proof { height: 286px; }
+.is-compact .sl-inks { display: none; }
+/* 開張了 */
+.sl-ob-head.is-open { height: 408px; }
+.is-open .sl-ob-say { visibility: hidden; }  /* 留著位置：導覽列靠大標還在不在畫面上，決定要不要顯示小標題 */
+.is-open .sl-inks { display: none; }
+.is-open .sl-ob-proof { right: 50%; margin-right: -106px; }
+.is-open .sl-ob-proof .sl-proof { height: 400px; transform: rotate(-2deg); }
+.sl-ob-head > .stamp { position: absolute; z-index: 3; left: 18px; bottom: 34px; background: var(--paper); -webkit-mask: none; mask: none; }
+
+.section.sl-ob-body { gap: 20px; padding-top: 0; }
+.sl-ob-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
+.sl-ob-steps li { padding-top: 6px; border-top: 5px solid var(--hairline); font-size: var(--fs-micro); font-weight: 700; line-height: 1.4; color: var(--text-2); }
+.sl-ob-steps .is-done, .sl-ob-steps .is-on { border-color: var(--text-1); color: var(--text-1); }
+.sl-ob-steps .is-on { font-weight: 900; }
+.sl-ob-pane { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.sl-ob-part { padding-top: 14px; }
+.sl-ob-demo { padding-top: 6px; }
 .sl-ob-foot .btn-ghost { flex: 0 0 auto; }
-.sl-ob-pane .choice { padding-top: var(--s3); padding-bottom: var(--s3); }
-.sl-sign { display: flex; align-items: center; gap: var(--s4); padding: var(--s4); border: 1px solid var(--hairline-strong); border-radius: var(--r-lg); }
-.sl-sign b { overflow-wrap: anywhere; }
-.sl-ob-ex { padding: var(--s4) 0; border: solid var(--hairline); border-width: 1px 0; }
-/* 平台：兩欄，點了打勾 */
-.sl-ob-plats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.sl-ob-plat { display: flex; align-items: center; gap: var(--s3); min-height: 52px; padding: var(--s2) var(--s3); border: 1px solid var(--hairline-strong); border-radius: var(--r-md); text-align: left; color: var(--text-1); }
-.sl-ob-plat > .ic { flex-shrink: 0; color: var(--action-text); visibility: hidden; }
-.sl-ob-plat.is-on { border-color: var(--action); background: var(--action-soft); }
-.sl-ob-plat.is-on > .ic { visibility: visible; }
+.sl-ob-foot .btn { padding: 0 14px; }
+/* 試算：真的商品和算出來的價格 */
+.sl-ob-ex { display: flex; align-items: center; gap: 16px; padding: 18px var(--s6); }
+.sl-ob-shot { flex: none; width: 128px; height: 140px; }
+.sl-ob-ex .grow { align-items: flex-start; }
+/* 平台：兩欄的表，右邊打勾 */
+.sl-ob-plats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; border-top: var(--rule) solid var(--text-1); }
+.sl-ob-plat { display: flex; align-items: center; gap: 9px; min-height: 58px; padding: 7px 0; border-bottom: 1px solid var(--hairline); text-align: left; color: var(--text-1); }
+.sl-ob-plat.is-on .sl-pick-box { background: var(--btn); color: var(--btn-ink); }
+.sl-ob-plat.is-on .sl-pick-box .ic { visibility: visible; }
+/* 開張時：叫過的貨站一排 */
+.sl-ob-shelf { display: flex; align-items: flex-end; height: 128px; padding: 0 var(--s6) 16px; }
+.sl-ob-shelf > span { flex: 1 1 0; min-width: 0; height: 88px; margin-right: -8px; }
+.sl-ob-shelf > .fat { flex: none; margin-left: 20px; font-size: 76px; }
 
 /* ================================================================ 商城首頁 */
 
-.sl-top { gap: var(--s4); padding-top: var(--s2); }
-.sl-idcard { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
-.sl-idcard h2 { overflow-wrap: anywhere; }
-.sl-idcard-act { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.sl-idcard-act .btn { padding: 0 var(--s3); }
-.sl-open { align-items: center; flex-shrink: 0; }
+/* 第一頁：左邊店名，右邊自己店的封面（往右邊超出去一點），下面三個大數字 */
+.section.sl-cover { gap: 16px; padding-top: calc(var(--navbar-h) + var(--safe-t)); overflow: hidden; }
+.sl-cover-top { position: relative; height: 322px; }
+.sl-cover-say { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: calc(100% - 198px); height: 100%; padding-top: 6px; }
+.sl-cover-t { font-family: var(--ming); font-size: var(--t, 58px); font-weight: 900; line-height: 1.08; letter-spacing: -.04em; overflow-wrap: anywhere; margin-bottom: 8px; }
+.sl-cover-say .clamp-1 { max-width: 100%; }
+.sl-cover-say .btn-plain { padding: 0; }
+.sl-cover-mini { position: absolute; right: -32px; top: -34px; display: block; text-align: left; }
+.sl-cover-mini .sl-proof { height: 336px; transform: rotate(3deg); transition: transform var(--t-base) var(--ease-out); }
+.sl-cover-mini:active .sl-proof { transform: rotate(1deg) translateY(2px); }
+.sl-cover-see { position: absolute; z-index: 2; right: 40px; bottom: 6px; display: flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 9px; background: var(--btn); color: var(--btn-ink); font-size: var(--fs-caption); font-weight: 900; line-height: 1; white-space: nowrap; }
+.sl-cover.is-fresh { padding-bottom: 30px; }
 
-/* 三個數字：一張卡、細線隔開；金額那格寬一點才放得下 */
-.sl-kpis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); }
-.sl-kpis .kpi + .kpi { border-left: 1px solid var(--hairline); border-radius: 0; }
-.sl-kpis .kpi-num { display: flex; align-items: baseline; gap: 2px; white-space: nowrap; }
-.sl-kpis .kpi-num small { font-size: var(--fs-micro); font-weight: 700; color: var(--text-2); }
+.sl-facts { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.sl-facts .is-main { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 9px; margin-top: -46px; }
+.sl-facts .is-main .t-over { align-self: flex-start; }
+.sl-facts .is-main .pr { --pr-nt: 17px; }
+.sl-facts .is-main .pr > b { -webkit-text-stroke: 8px var(--page); paint-order: stroke fill; }
+.sl-facts > div:not(.is-main) { display: flex; align-items: flex-end; gap: 8px; padding-top: 11px; border-top: var(--rule) solid var(--text-1); font-size: var(--fs-caption); font-weight: 700; line-height: 1.3; }
+.sl-facts > div > .fat { font-size: 52px; }
 
-/* 一排商品小圖（開店時、等付款確認的那一列） */
-.sl-shelf { display: flex; align-items: center; }
-.sl-shelf .thumb + .thumb { margin-left: calc(var(--s4) * -1); }
-.sl-shelf .thumb { outline: 2px solid var(--surface-1); outline-offset: 0; }
-.sl-shelf-more { margin-left: var(--s3); font-size: var(--fs-name); font-weight: 700; color: var(--text-2); }
-button.sl-wait { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 64px; padding: var(--s3) var(--s4); text-align: left; color: var(--text-1); }
+/* 要你處理的事：還要再叫的貨、等付款確認 */
+.section.sl-todo { gap: 20px; padding-top: 24px; padding-bottom: 26px; }
+.sl-need-h, .sl-bulk { display: flex; align-items: flex-end; gap: 11px; }
+.sl-need-h > .fat, .sl-bulk > .fat { font-size: 104px; line-height: .74; }
+.sl-need-h .t-h1, .sl-bulk .t-h1 { font-size: 30px; }
+.sl-need-h > small { margin-left: -6px; font-size: var(--fs-name); font-weight: 900; line-height: 1; }
+.sl-need .list .thumb { --thumb: var(--paper) !important; }
+.sl-more { font-size: 40px; }
+.sl-waitrow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 76px; padding-top: 12px; border-top: var(--rule) solid var(--text-1); text-align: left; }
+.sl-waitrow > .fat { font-size: 62px; }
+.sl-waitpics { display: flex; flex: none; }
+.sl-waitpics i { display: block; width: 46px; height: 58px; margin-left: -6px; }
 
-button.sl-quick { display: flex; align-items: center; gap: var(--s4); min-height: 64px; padding: var(--s3) var(--s4); text-align: left; color: var(--text-1); }
-.sl-quick > .ic { flex-shrink: 0; width: 22px; height: 22px; }
+/* 四塊工具：顏色貼在一起，右下角一個大數字 */
+.sl-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sl-tool { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: 132px; padding: 14px var(--s6); overflow: hidden; text-align: left; }
+.sl-tool > .t-heading { white-space: nowrap; }
+.sl-tool > .fat { position: absolute; right: 10px; bottom: 11px; font-size: 58px; transition: transform var(--t-base) var(--ease-out); }
+.sl-tool small { margin-left: 5px; font-family: var(--hei); font-size: var(--fs-micro); font-weight: 700; }
+.sl-tool:active > .fat { transform: translateX(-6px); }
 
-/* 還要再叫的貨 */
-.sl-need ul { display: flex; flex-direction: column; }
-.sl-need li { padding: var(--s3) 0; border-top: 1px solid var(--hairline); }
-
-/* 上架的商品：一列一款 */
-.sl-lrow { padding: var(--s4) var(--s4) var(--s4) var(--s5); gap: var(--s3); }
-.sl-lmain { display: flex; align-items: center; gap: var(--s4); flex: 1; min-width: 0; min-height: var(--tap); text-align: left; color: var(--text-1); transition: opacity var(--t-fast); }
-.sl-lmain:active { opacity: .6; }
-.sl-lrow .thumb { transition: filter var(--t-base) var(--ease-out), opacity var(--t-base) var(--ease-out); }
-.sl-lrow.is-off .thumb { filter: grayscale(1); opacity: .55; }
-
-/* 還沒有東西的時候 */
-.sl-none { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s7) var(--s6); text-align: center; }
-/* 怎麼開始賣：三步 */
-.sl-guide ol { display: flex; flex-direction: column; }
-.sl-guide li { display: flex; align-items: flex-start; gap: var(--s4); padding: var(--s4) 0; border-top: 1px solid var(--hairline); }
-.sl-guide li > .num { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border: 1px solid var(--text-1); border-radius: 50%; font-size: var(--fs-micro); line-height: 1; }
-
-/* 載入中的骨架 */
-.sl-skel-hero { height: 132px; border-radius: var(--r-xl); }
-.sl-skel-card { height: 260px; border-radius: var(--r-xl); }
+/* 上架的商品：一列一款的表 */
+.section.sl-goodslist { padding-top: 26px; }
+.sl-lrow { gap: 10px; padding: 11px 0; }
+.sl-lmain { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.sl-lmain:active { transform: translateY(2px); }
+.sl-lrow .thumb { width: 72px; height: 78px; }
+.sl-lbody { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.sl-lprice { display: flex; align-items: center; gap: 8px; }
+.sl-lprice .pr { --pr-nt: 12px; }
+.sl-lmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
+.sl-lmeta .sl-plat { width: 17px; height: 17px; font-size: var(--fs-micro); }
+.sl-lrow.is-off .thumb { filter: grayscale(1); opacity: .6; }
+.sl-lrow.is-off .sl-lprice .pr { text-decoration: line-through; text-decoration-thickness: 2px; }
+.sl-empty { display: flex; flex-direction: column; gap: 6px; padding: 18px 0 10px; }
 
 /* ================================================================ 商品庫 */
 
-/* 右上角「在賣 N 款」：上架時商品圖會飛進來 */
-.sl-count { display: inline-flex; align-items: center; gap: var(--s1); height: var(--tap); padding: 0 var(--s4); font-size: var(--fs-micro); font-weight: 700; line-height: 1; white-space: nowrap; color: var(--text-1); }
-.sl-count b { font-size: var(--fs-body); font-weight: 800; color: var(--action-text); }
+/* 右上角「在賣 N 款」：上架時商品會飛進來 */
+.sl-count { display: inline-flex; align-items: center; gap: 4px; height: var(--tap); padding: 0 12px; font-size: var(--fs-caption); font-weight: 700; line-height: 1; white-space: nowrap; color: var(--text-1); }
+.sl-count b { font-size: 17px; font-weight: 900; }
 
-/* 最上面：切兩區。捲動時留在上面 */
-.sl-zones { position: sticky; top: 0; z-index: 6; padding: var(--s2) var(--s6) var(--s3); background: var(--surface-0); }
-.sl-zone-part + .sl-zone-part { margin-top: var(--s4); }
+/* 大標下面那一條黑的：有叫貨才能上架 */
+.sl-lib .mast { padding-bottom: 0; }
+.sl-rule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 14px calc(var(--s6) * -1) 0; padding: 11px var(--s6) 12px; }
+.sl-rule ol { display: flex; gap: 11px; font-size: var(--fs-micro); font-weight: 700; line-height: 19px; white-space: nowrap; }
+.sl-rule li { display: flex; align-items: center; gap: 4px; }
 
+/* 兩區的分頁標籤：各是一塊顏色，現在這一區比較高、跟下面那一頁連在一起 */
+.seg.sl-zones { height: 52px; z-index: 6; position: sticky; box-shadow: none; background: var(--ink); }
+.sl-zones .seg-thumb { display: none; }
+.sl-zones button { align-self: end; height: 46px; padding: 0 4px; background: var(--lemon); color: var(--lemon-ink, var(--ink)); font-family: var(--ming); font-size: 17px; font-weight: 900; white-space: nowrap; transition: height var(--t-base) var(--turn), font-size var(--t-base) var(--turn); }
+.sl-zones button:nth-of-type(2) { background: var(--sky); color: var(--sky-ink, var(--ink)); }
+.sl-zones button.is-on { height: 52px; color: var(--lemon-ink, var(--ink)); font-size: 20px; }
+.sl-zones button.is-on:nth-of-type(2) { color: var(--sky-ink, var(--ink)); }
+
+.section.sl-canlist { gap: 16px; padding-top: 24px; }
 /* 售價照公式算、看哪個平台的售價 */
-.sl-pricebar { display: flex; flex-direction: column; }
-.sl-pricebar-f { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); padding: 0 var(--s4); text-align: left; color: var(--text-1); }
-.sl-pricebar-p { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding-left: var(--s4); border-top: 1px solid var(--hairline); }
-.sl-pricebar-chips { display: flex; gap: var(--s2); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-right: var(--s4); }
+.sl-pricebar { margin-bottom: -20px; }
+.sl-pricebar-f { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.sl-pricebar-p { display: flex; align-items: center; gap: 10px; min-width: 0; margin-right: calc(var(--s6) * -1); padding: 3px 0; border-top: 1px solid var(--hairline); }
+.sl-pricebar-chips { display: flex; gap: var(--s2); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; padding-right: var(--s6); }
 .sl-pricebar-chips::-webkit-scrollbar { display: none; }
 .sl-pricebar-chips .chip { flex-shrink: 0; }
-.sl-lib .chip .num { margin-left: 2px; font-size: var(--fs-micro); font-weight: 700; opacity: .7; }
 
-/* 商品卡：圖、品名、叫了幾件／還能賣幾件、進貨價 → 售價 → 你賺、上架 */
-.sl-goods:active { transform: none; }
-.sl-goods .pcard-body { flex: 1; gap: var(--s1); }
-/* 衣服的照片是直的，跟別的商品排在一起時也用正方形，同一排的字才會對齊 */
-.sl-goods .pcard-img.is-tall { aspect-ratio: 1; }
-.sl-goods .pcard-img.is-tall img { object-position: 50% 25%; }
-.sl-stock { display: flex; flex-wrap: wrap; gap: 0 var(--s3); font-size: var(--fs-micro); line-height: 1.5; color: var(--text-2); }
-.sl-stock b { font-weight: 700; color: var(--text-1); }
-.sl-ledger { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: var(--tap); margin-top: auto; padding: var(--s2) 0 0; border-top: 1px solid var(--hairline); text-align: left; color: var(--text-1); transition: opacity var(--t-fast); }
-button.sl-ledger:active { opacity: .6; }
-.sl-ledger .kv { gap: var(--s2); font-size: var(--fs-micro); line-height: 1.4; color: var(--text-2); }
-.sl-ledger .kv > :first-child { flex-shrink: 0; }
-.sl-ledger .kv > :last-child { color: var(--text-1); font-weight: 600; }
-.sl-ledger .kv > b.t-ok { color: var(--ok-ink); font-weight: 700; }
-.sl-ledger .kv > b.t-need { color: var(--need-ink); font-weight: 700; }
-.sl-ledger .kv > b.t-warn { color: var(--hot-ink); font-weight: 700; }
-.sl-ledger .kv > .pcard-price { font-weight: 800; }
-.sl-goods-act { display: flex; gap: var(--s2); }
-.sl-goods-act .btn { min-width: var(--tap); padding: 0 var(--s3); font-size: var(--fs-name); }
-.sl-list-btn.is-on { background: var(--ok-soft); color: var(--ok-ink); }
-/* 還沒叫貨的：圖照樣看得清楚，只是按鈕換成去叫貨 */
-.sl-goods-open { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; text-align: left; color: var(--text-1); }
-.sl-goods.is-locked > .sl-goods-act { padding: 0 var(--s2) var(--s2); }
-.sl-lock { display: flex; align-items: flex-start; gap: var(--s1); font-size: var(--fs-micro); line-height: 1.45; color: var(--text-2); }
-.sl-lock .ic { margin-top: 1px; }
+/* 一款一列：左邊一塊顏色從上連到下，右邊是價格吊牌 */
+.sl-goods { display: grid; grid-template-columns: 132px minmax(0, 1fr); }
+.sl-goods-pic { display: block; padding: 13px 12px 15px; }
+.sl-goods-pic .shot { height: 100%; max-height: 158px; }
+.sl-goods-pic .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; }
+.sl-goods-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0 var(--s6); padding: 14px 0 13px; border-bottom: 1px solid var(--hairline); }
+.sl-goods:last-child .sl-goods-body { border-bottom: 0; }
+.sl-goods-top { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.sl-goods-top .btn { margin: -12px 0 -12px auto; padding: 0 0 0 14px; font-size: var(--fs-name); }
+.sl-stock { font-size: var(--fs-micro); line-height: 1.4; }
+.sl-ledger { display: flex; align-items: flex-end; gap: 7px; width: 100%; min-height: 50px; padding-top: 4px; text-align: left; color: var(--text-1); }
+.sl-from { display: flex; flex-direction: column; gap: 2px; flex: none; font-size: var(--fs-name); line-height: 1; }
+.sl-from small { font-size: var(--fs-micro); font-weight: 500; }
+.sl-from .num { font-weight: 800; }
+/* 箭頭：從進貨價指到售價 */
+.sl-to { position: relative; flex: none; width: 17px; height: 2px; margin-bottom: 6px; background: var(--text-1); }
+.sl-to::after { content: ""; position: absolute; right: 0; top: -3px; width: 7px; height: 7px; border: solid var(--text-1); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.sl-sell .pr { --pr-nt: 12px; }
+.sl-goods-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 6px; min-height: var(--tap); }
+.sl-goods-act > .grow { flex: 1 0 auto; }
+.sl-goods-act .btn { padding: 0 11px; font-size: var(--fs-name); }
+.sl-goods-act .sl-list-btn { min-width: 88px; }
+.sl-list-btn.is-on { padding: 0; box-shadow: none; }
+.sl-list-btn.is-on:active { background: none; }
+
+/* 還沒叫貨的：三個一排的小格子，安靜一點 */
+.section.sl-lockedpage { gap: 14px; padding-top: 28px; }
+.sl-lockgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 12px; padding-top: 14px; border-top: var(--rule) solid var(--text-1); }
+.sl-locked { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sl-locked .btn { width: 100%; padding: 0; font-size: var(--fs-caption); }
+.sl-locked-open { display: flex; flex-direction: column; flex: 1; gap: 4px; min-width: 0; text-align: left; font-size: var(--fs-micro); line-height: 1.4; }
+.sl-locked-pic { display: block; width: 100%; height: 96px; margin-bottom: 3px; }
+.sl-locked-pic .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; border: 0; }
+.sl-locked-name { font-weight: 700; min-height: 2.8em; }
+.sl-locked-sum { display: flex; flex-direction: column; margin-top: auto; }
+.sl-locked-sum b { font-size: var(--fs-name); }
+.sl-lock { color: var(--text-2); }
 .sl-lib-empty { grid-column: 1 / -1; }
-/* 找商品 */
-.sl-find { position: relative; display: block; }
-.sl-find .ic { position: absolute; left: var(--s4); top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--text-2); pointer-events: none; }
-.sl-find .input { width: 100%; padding-left: calc(var(--s4) + 18px + var(--s3)); -webkit-appearance: none; appearance: none; }
+.sl-ownempty .t-display span { display: block; white-space: nowrap; }
+.section.sl-ownempty { gap: 18px; min-height: 420px; padding-top: 34px; }
 
 /* ================================================================ 上架的商品 */
 
-.sl-lhero { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); border-radius: var(--r-2xl); }
-.sl-lhero-img { width: 104px; flex-shrink: 0; }
-.sl-lhero-price { align-items: flex-end; padding-top: var(--s4); box-shadow: inset 0 1px 0 var(--hairline); }
-button.sl-fpick { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 56px; padding: var(--s3) var(--s4); text-align: left; color: var(--text-1); }
-.sl-own { text-align: center; font-size: var(--fs-heading); font-weight: 800; }
+.sl-lfirst { padding-top: calc(var(--navbar-h) + var(--safe-t)); }
+.sl-lstage { height: clamp(270px, 42vh, 372px); padding: 0 10px 24px; }
+.sl-lstage .shot.is-photo .shot-i { inset: 0 16%; width: 68%; height: 100%; transform: rotate(-2deg); }
+.sl-lhead { padding: 0 var(--s6) 24px; }
+.sl-lt { font-family: var(--ming); font-size: var(--t, 38px); font-weight: 900; line-height: 1.1; letter-spacing: -.045em; word-break: keep-all; overflow-wrap: anywhere; }
+.sl-lby { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 9px 0 0; font-size: var(--fs-name); font-weight: 700; line-height: 1.4; }
+.sl-lprice-xl { position: relative; display: flex; align-items: flex-start; min-height: 116px; margin-bottom: 6px; padding-top: 20px; }
+.sl-lprice-xl .pr { --pr-nt: 17px; flex-shrink: 0; }
+.sl-lprice-xl .pr > small { position: relative; }
+.sl-lprice-xl .pr em { display: block; width: 1.1em; margin-top: 7px; font-family: var(--hei); font-size: var(--fs-caption); font-weight: 700; line-height: 1.15; white-space: normal; }
+/* 圓貼紙：一個賺多少 */
+.sl-gain { position: absolute; right: -4px; top: 6px; --d: 112px; --stick: var(--cover); --stick-ink: var(--cover-ink); gap: 5px; line-height: 1.2; }
+.sl-gain .pr { --pr-nt: 10px; }
+.sl-gain.is-need { --stick: var(--paper); --stick-ink: var(--ink); }
+.sl-gain.is-hot { --stick: var(--ink); --stick-ink: var(--paper); }
+.sl-gain .is-zh { font-family: var(--ming); font-size: 19px; font-weight: 900; line-height: 1.25; }
+.sl-gain.is-bump { animation: fx-paste 380ms var(--slap) backwards; }
+/* 叫了幾件、喊了幾件、還能賣幾件，右邊是開關 */
+.sl-lstate { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 11px; border-top: var(--rule) solid var(--text-1); }
+.sl-lstate .sl-open { flex-direction: column; align-items: center; gap: 0; }
+.sl-room { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: var(--fs-micro); font-weight: 700; line-height: 1.3; }
+.sl-room > span { display: flex; align-items: flex-end; gap: 6px; }
+.sl-room .fat { font-size: 40px; }
+.sl-room strong { flex-basis: 100%; font-size: var(--fs-name); }
+.sl-room .is-over { align-self: flex-start; }
+.sl-paused { margin-top: 14px; }
 
-/* 各平台的售價表：平台｜售價｜平台手續費｜實拿利潤 */
-.sl-ptable { overflow: hidden; }
-.sl-prow { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)); align-items: center; gap: var(--s2); min-height: 56px; padding: var(--s3) var(--s4); }
+.section.sl-lpage { gap: 16px; padding-top: 26px; padding-bottom: 30px; }
+.sl-ownprice { align-items: flex-start; padding-top: 14px; }
+.sl-fpick { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 58px; text-align: left; color: var(--text-1); }
+.sl-fpick .sl-fop { font-size: 44px; width: 100px; }
+.sl-listing .input.sl-own, .sl-ownitem .input.sl-money { min-height: 62px; padding-top: 8px; padding-bottom: 8px; font-family: var(--fat); font-size: 40px; line-height: 1; }
+.sl-own { text-align: center; }
+.sl-listing .field .stepper { height: 62px; }
+.sl-listing .field .stepper button { height: 62px; width: 50px; }
+
+/* 各平台：平台｜售價｜手續費｜實拿利潤（最大） */
+.sl-ptable { border-top: var(--rule) solid var(--text-1); }
+.sl-prow { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.25fr); align-items: center; gap: 6px; min-height: 58px; padding: 7px 0; border-bottom: 1px solid var(--hairline); font-size: var(--fs-caption); line-height: 1.35; }
+.sl-prow .num .num, .sl-prow .col .num { font-size: var(--fs-micro); }
 .sl-prow > :not(:first-child) { justify-self: end; text-align: right; }
-.sl-prow + .sl-prow { box-shadow: inset 0 1px 0 var(--hairline); }
-.sl-phead { min-height: 0; font-size: var(--fs-micro); font-weight: 700; line-height: 1.4; color: var(--text-2); background: var(--surface-2); }
+.sl-prow.sl-phead { min-height: 30px; padding: 5px 0; font-size: var(--fs-micro); font-weight: 900; }
+.sl-keep-n { display: inline-flex; align-items: center; gap: 3px; }
+.sl-keep-n .fat { font-size: 31px; }
+.sl-keep-n .fat.is-long { font-size: 25px; }
 
-.sl-copycard { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4); }
+/* 文案印在一張收據上，鋸齒是撕下來的邊 */
+.sl-copycard { display: flex; flex-direction: column; gap: 16px; padding-top: 18px; padding-bottom: 26px; }
 
-/* 開團圖示意：商品圖下面 15% 是白框，印著店名 */
-.sl-stamp { position: relative; width: 112px; aspect-ratio: 4 / 5; flex-shrink: 0; border-radius: var(--r-md); background: var(--tone, var(--tone-1)); overflow: hidden; box-shadow: inset 0 0 0 1px var(--hairline); }
-.sl-stamp { isolation: isolate; }   /* 混色關在圖框裡，玻璃才糊得到底下 */
-.sl-stamp img { width: 100%; height: 85%; padding: 8%; object-fit: contain; mix-blend-mode: multiply; }
-.sl-stamp.is-photo img { padding: 0; object-fit: cover; mix-blend-mode: normal; }
-.sl-stamp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 15%; min-height: 22px; display: grid; place-items: center; padding: 0 var(--s2); background: var(--surface-1); }
-.sl-stamp-pill { max-width: 100%; padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--action-soft); color: var(--action-text); font-size: var(--fs-badge); font-weight: 800; line-height: 1.6; }
-.btn.sl-danger { color: var(--hot-ink); }
+/* 開團圖示意：商品圖下面 15% 是白條，印著店名 */
+.sl-left.btn { align-self: flex-start; padding: 0; }
+.sl-promo { display: flex; align-items: center; gap: 18px; }
+.sl-stamp { position: relative; display: block; flex-shrink: 0; width: 158px; height: 198px; transform: rotate(-2deg); }
+.sl-stamp-pic { position: absolute; inset: 12px 12px 40px; }
+.sl-stamp-pic .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; border: 0; }
+.sl-stamp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; padding: 0 8px; background: var(--ink); color: var(--paper); font-family: var(--ming); font-size: 16px; font-weight: 900; line-height: 30px; text-align: center; }
+
+/* 這款的喊單：正字和一個大數字 */
+.sl-said { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; text-align: left; color: var(--text-1); }
+.sl-said > .fat { font-size: 84px; }
+.sl-said .tally svg { width: 32px; height: 32px; }
+.sl-said > .ic { width: 20px; height: 20px; }
+.sl-lend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; padding-top: 6px; }
+.sl-lend .btn { padding: 0; }
+.sl-lend small { font-size: var(--fs-micro); font-weight: 500; }
+
+/* ================================================================ 窄的手機（360） */
+@media (max-width: 374px) {
+  .sl-ob-no .fat { font-size: 104px; }
+  .sl-ob-no .t-heading { font-size: 20px; }
+  .sl-goods { grid-template-columns: 118px minmax(0, 1fr); }
+  .sl-goods-pic { padding-left: 9px; padding-right: 9px; }
+  .sl-from { font-size: var(--fs-caption); }
+  .sl-to { width: 13px; }
+  .sl-gain { --d: 100px; right: -6px; }
+  .sl-goods-act .sl-list-btn { min-width: 78px; }
+  .sl-fop { width: 62px; font-size: 28px; }
+}
