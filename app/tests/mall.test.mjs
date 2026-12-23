@@ -895,6 +895,15 @@ test("文案的尺寸表：尺寸不管叫什麼名字，有在賣、表裡有�
   const part = { id: "w-test", line: "women", name: "測試褲", sizes: ["S", "M", "L"], colors: ["藍"], chart: { cols: ["褲長"], rows: [{ size: "S", v: [98] }, { size: "M", v: [99] }] } };
   assert.deepEqual(C.specLines(part, { have: ["藍・L"] }), []);
   assert.deepEqual(C.specLines(part, { have: ["藍・L", "藍・M"] }), ["M：褲長 99 公分"]);
+  // 店面那張表用的是同一份：貼文寫哪幾個尺寸，店面就列哪幾個
+  assert.equal(C.soldChart(part, ["藍・L"]), null, "一列都不剩就不放表");
+  assert.equal(C.soldChart({ name: "帆布袋" }, ["M"]), null, "沒有尺寸表的商品");
+  for (const have of [[], ["黑"], ["XL"], ["xl", "S"], ["黑・L-XL", "米白・S"], ["F"]]) {
+    const table = C.soldChart(many, have);
+    assert.deepEqual(Z.sizeLines({ ...many, chart: table }), C.specLines(many, { have }), JSON.stringify(have));
+    assert.deepEqual(table.cols, Z.chartOf(many).cols, "欄位不變");
+  }
+  assert.equal(C.soldChart(many).rows.length, Z.chartOf(many).rows.length, "沒說賣哪幾個：整張表");
 });
 
 test("文案的標籤：分類是「其他」、或沒有分類，就不放分類的標籤；有分類的照舊", () => {

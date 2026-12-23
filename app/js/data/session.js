@@ -2,6 +2,7 @@
 // 這是示範版：資料存在這台裝置。接上正式系統時，這個檔的函式改成呼叫伺服器，畫面不用動。
 
 import { createStore } from "../core/store.js";
+import { lastFive } from "../core/number.js";
 import { getItem, getPool, listItems, listPools } from "./catalog.js";
 import { sizeOf } from "./size.js";
 import { priceOf, unitOf, snapQty, cartCheck, effectiveTier, getPlan, TIERS, VIP_CREDIT, NON_MIN, GEN_MIN_QTY, dgCost, ORIGIN, STATUS, CANCELLED } from "./rules.js";
@@ -403,8 +404,7 @@ export const getOrder = (id) => S().orders.find((o) => o.id === id);
 
 /** 回報付款（後五碼）。示範：幾秒後自動對帳成功 */
 export function reportPayment(id, last5, now = Date.now()) {
-  // 中文輸入法打出來的全形數字（１２３４５）也認得
-  const five = String(last5 || "").replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/\D/g, "").slice(-5);
+  const five = lastFive(last5);
   if (five.length !== 5) throw new Error("請輸入 5 個數字（你匯款帳號的後五碼）");
   patchOrder(id, (o) => (o.status === "待付款" ? { ...setStatus(o, "已回報匯款", now), paid5: five } : o));
   return getOrder(id);

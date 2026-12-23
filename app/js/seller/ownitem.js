@@ -1,13 +1,14 @@
 // 我自己的商品：加一個、改一個、刪掉（可以復原）。
 // 第一頁左邊是照片格（四個相角），右邊是客人會看到的商品卡，填什麼就跟著印什麼；往下照「賣多少、賺多少、什麼時候寄、有幾件、分類和介紹」一段一段填。
 // 照片從手機選，沒有照片就用一張畫好的小卡；進貨價只有自己看得到，填了才算得出賺多少，也能請公式幫忙算售價。
-// 存好馬上上架，跟批發商品一起出現在商城、喊單、文案裡，但永遠不會算進要向 ZOARÉ 叫的貨。
+// 新的存好馬上上架，跟批發商品一起出現在商城、喊單、文案裡，但永遠不會算進要向 ZOARÉ 叫的貨。已經下架的改了再存，還是下架的，要上架在「上架商品」那一頁按。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, pct } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake, afterPress } from "../core/motion.js";
+import { tidy } from "../core/number.js";
 import { Yen } from "../core/print.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { applyFormula } from "../data/formula.js";
@@ -22,7 +23,6 @@ import { OWN_CATS, tileOf } from "./tile.js";
 // 新商品的分類先放最後一個「其他」，不幫他挑一個他沒選的（以前預設第一個「吊飾・鑰匙圈」，沒去改分類的毛衣，貼文就帶了 #吊飾鑰匙圈）
 const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[OWN_CATS.length - 1], colors: [], sizes: [], material: "" };
 const SHIP = { now: ["1 天內", "3 天內", "一週內"], pre: ["約 2 週後", "約 3 週後", "約 1 個月後"] };
-const digits = (s) => String(s).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 
 export default function OwnItemScreen({ params }) {
   if (!ready()) return Loading("我自己的商品");
@@ -57,10 +57,9 @@ export default function OwnItemScreen({ params }) {
   /* ---------- 一格文字 ---------- */
   const Text = (key, label, { hint = "", max, money = false, placeholder = "", onInput } = {}) => {
     let hintEl;
-    const input = html`<input id=${`own-${key}`} class="input ${money ? "sl-money" : ""}" value=${d[key]} maxlength=${max} placeholder=${placeholder} autocomplete="off" enterkeyhint="done" inputmode=${money ? "numeric" : null}
+    const input = html`<input id=${`own-${key}`} class="input ${money ? "sl-money" : ""}" value=${d[key]} maxlength=${money ? null : max} placeholder=${placeholder} autocomplete="off" enterkeyhint="done" inputmode=${money ? "numeric" : null}
       @input=${(e) => {
-        if (money) { const v = digits(e.currentTarget.value); if (v !== e.currentTarget.value) e.currentTarget.value = v; }
-        d[key] = e.currentTarget.value; box.classList.remove("is-error"); hintEl.textContent = hint; onInput?.(); paintCard();
+        d[key] = money ? tidy(e.currentTarget, { max, last: d[key] }) : e.currentTarget.value; box.classList.remove("is-error"); hintEl.textContent = hint; onInput?.(); paintCard();
       }}>`;
     const box = html`<div class="field"><label for=${`own-${key}`}>${label}</label>${money ? html`<div class="input-affix">${input}<span class="affix">元</span></div>` : input}<p class="field-hint" ref=${(x) => { hintEl = x; }}>${hint}</p></div>`;
     fields[key] = { input, fail: (text) => { box.classList.add("is-error"); hintEl.textContent = text; reveal(box, { center: true }); shake(box); input.focus({ preventScroll: true }); } };
@@ -96,7 +95,7 @@ export default function OwnItemScreen({ params }) {
     let out, minus;
     const set = (n) => { d.stock = Math.min(LIMIT.qty, Math.max(0, n)); out.value = String(d.stock); minus.disabled = !d.stock; paintCard(); };
     mount(stockHost, none ? null : html`<span class="stepper sl-count-step" role="group" aria-label="庫存"><button type="button" aria-label="少一件" ref=${(x) => { minus = x; }} @click=${() => { set(d.stock - 1); bump(out); }}>${icon("minus")}</button>
-      <input class="input" type="text" inputmode="numeric" maxlength="4" aria-label="庫存幾件" value=${d.stock} ref=${(x) => { out = x; }} @input=${(e) => { const v = digits(e.currentTarget.value); d.stock = Number(v || 0); e.currentTarget.value = v; minus.disabled = !d.stock; paintCard(); }} @blur=${() => set(d.stock)}>
+      <input class="input" type="text" inputmode="numeric" aria-label="庫存幾件" value=${d.stock} ref=${(x) => { out = x; }} @input=${(e) => { d.stock = Number(tidy(e.currentTarget, { max: 4, last: String(d.stock) }) || 0); minus.disabled = !d.stock; paintCard(); }} @blur=${() => set(d.stock)}>
       <button type="button" class="is-plus" aria-label="多一件" @click=${() => { set(d.stock + 1); bump(out); }}>${icon("plus")}</button></span>`);
   };
 
@@ -155,11 +154,11 @@ export default function OwnItemScreen({ params }) {
     let own;
     try { own = saveOwn({ ...d, cost: d.cost || 0, size: spec.size, chart: spec.chart }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
     const before = picOf(own.id), put = pic === before ? { ok: true } : pic ? savePic(own.id, pic) : (dropPic(own.id), { ok: true });
-    if (!listingOf(own.id)) listOne(own.id);
+    if (!had) listOne(own.id);
     saved = true;
     // 照片放不下：商品還是存好了，先用小卡，把原因講清楚
     if (!put.ok) toast(`商品存好了，但照片沒存進去：${put.why}`, { icon: "alert", ms: 5200 });
-    else toast(had ? "改好了" : `「${own.name}」上架了`, { icon: "check" });
+    else toast(!had ? `「${own.name}」上架了` : listingOf(own.id) ? "改好了" : "改好了，這款現在沒有上架", { icon: "check" });
     nav.pop();
   }
   async function remove() {

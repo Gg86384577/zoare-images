@@ -9,6 +9,7 @@ import { nt, mdhm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, reduced } from "../core/motion.js";
+import { lastFive } from "../core/number.js";
 import { Shot, hasCut, shotRatio } from "../core/shot.js";
 import { Yen, Stamp } from "../core/print.js";
 import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder, cancelBlock } from "../data/session.js";
@@ -209,19 +210,19 @@ export function GroupCard(order, group) {
   return el;
 }
 
-/** 後五碼輸入：一格一個數字（其實是一個輸入框蓋在五個格子上） */
+/** 後五碼輸入：一格一個數字（其實是一個輸入框蓋在五個格子上）。整個帳號貼進來也可以，會拿最後五個 */
 function FiveInput({ id, label, hint }) {
-  let input, box, hintEl;
+  let input, box, hintEl, v = "";
   const el = html`<div class="field">
     <label for=${id}>${label}</label>
     <div class="sb-five" ref=${(n) => { box = n; }}>
-      <input id=${id} class="sb-five-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" aria-describedby=${`${id}-hint`} ref=${(n) => { input = n; }} @input=${() => paint()} />
+      <input id=${id} class="sb-five-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-describedby=${`${id}-hint`} ref=${(n) => { input = n; }} @input=${() => paint()} />
       <div class="sb-five-cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
     <p class="field-hint" id=${`${id}-hint`} ref=${(n) => { hintEl = n; }}>${hint}</p>
   </div>`;
   function paint(error) {
-    const v = input.value.replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/\D/g, "").slice(0, 5);     // 全形數字也收
+    v = lastFive(input.value, v);
     if (input.value !== v) input.value = v;
     [...box.querySelectorAll("i")].forEach((c, i) => { c.textContent = v[i] || ""; c.classList.toggle("is-on", i === Math.min(4, v.length)); });
     el.classList.toggle("is-error", !!error);

@@ -8,6 +8,7 @@ import { nt, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
+import { mobileOf } from "../core/number.js";
 import { Pic } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, placeOrder, listOrders } from "../data/session.js";
@@ -17,14 +18,14 @@ import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
 
 const smooth = () => (reduced() ? "auto" : "smooth");
 
-/** 一個輸入欄：離開欄位就檢查；錯了把下面那行小字換成「怎麼改」，對了右邊打勾 */
-function Field({ id, label, value = "", hint, bad, type = "text", inputmode, autocomplete, placeholder, maxlength = 40 }) {
+/** 一個輸入欄：離開欄位就檢查；錯了把下面那行小字換成「怎麼改」，對了右邊打勾。neat(字)＝離開的時候順便排整齊（看不懂回空字串，就不動他打的） */
+function Field({ id, label, value = "", hint, bad, neat, type = "text", inputmode, autocomplete, placeholder, maxlength = 40 }) {
   let input, hintEl, okEl;
   const el = html`<div class="field">
     <label for=${id}>${label}</label>
     <div class="input-affix">
       <input class="input" id=${id} type=${type} inputmode=${inputmode} autocomplete=${autocomplete} placeholder=${placeholder} maxlength=${maxlength} value=${value}
-        aria-describedby=${`${id}-hint`} ref=${(n) => { input = n; }} @blur=${() => check(true)} @input=${() => check(el.classList.contains("is-error"))} />
+        aria-describedby=${`${id}-hint`} ref=${(n) => { input = n; }} @blur=${() => { input.value = neat?.(input.value) || input.value; check(true); }} @input=${() => check(el.classList.contains("is-error"))} />
       <span class="affix sb-field-ok" hidden ref=${(n) => { okEl = n; }}>${icon("check", "ic-sm")}</span>
     </div>
     <p class="field-hint" id=${`${id}-hint`} ref=${(n) => { hintEl = n; }}>${hint}</p>
@@ -41,7 +42,7 @@ function Field({ id, label, value = "", hint, bad, type = "text", inputmode, aut
     return !why;
   }
   check(false);
-  return { el, check, get input() { return input; }, get value() { return input.value.trim(); } };
+  return { el, check, get input() { return input; }, get value() { return neat?.(input.value) || input.value.trim(); } };
 }
 
 /** 購物車空了或還沒過門檻就進來：說清楚為什麼，給一條回去的路 */
@@ -75,8 +76,8 @@ export default function Checkout({ params }) {
   /* ---------- 取貨門市 ---------- */
   const fName = Field({ id: "co-name", label: "收件人", value: last.name || user.name || "", autocomplete: "name", placeholder: "真實姓名", maxlength: 20,
     hint: ships ? "要跟取貨證件上的名字一樣。" : "訂單上要顯示的名字。", bad: (v) => (v.trim().length >= 2 ? "" : "請填收件人的姓名（至少 2 個字）。") });
-  const fPhone = Field({ id: "co-phone", label: "手機", value: last.phone || "", type: "tel", inputmode: "tel", autocomplete: "tel", placeholder: "09xx-xxx-xxx", maxlength: 13,
-    hint: ships ? "貨到門市時，7-11 會傳簡訊到這支手機。" : "有問題時聯絡你用。", bad: (v) => (/^09\d{8}$/.test(v.replace(/\D/g, "")) ? "" : "手機號碼是 09 開頭、一共 10 個數字。") });
+  const fPhone = Field({ id: "co-phone", label: "手機", value: last.phone || "", type: "tel", inputmode: "tel", autocomplete: "tel", placeholder: "09xx-xxx-xxx", maxlength: 24, neat: mobileOf,
+    hint: ships ? "貨到門市時，7-11 會傳簡訊到這支手機。" : "有問題時聯絡你用。", bad: (v) => (mobileOf(v) ? "" : "手機號碼是 09 開頭、一共 10 個數字。") });
   const fStore = ships ? Field({ id: "co-store", label: "7-11 取貨門市", value: last.store || "", placeholder: "例：中山門市 或 店號 123456", maxlength: 30,
     hint: "門市名稱或店號都可以。", bad: (v) => (v.trim().length >= 2 ? "" : "請填 7-11 的門市名稱或店號。") }) : null;
   const fields = [fName, fPhone, fStore].filter(Boolean);

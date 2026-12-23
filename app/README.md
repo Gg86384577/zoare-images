@@ -41,7 +41,7 @@ css/motion.css          進場與換頁動畫
 css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小、尺寸表）
 css/shop*.css seller*.css store.css console*.css bot-face.css tree.css launcher.css     各組畫面自己的樣式
 js/main.js              註冊兩個 app、啟動頁
-js/core/                共用程式：dom icons format store motion sheet app print shot sizes colorpick figure speech
+js/core/                共用程式：dom icons format number store motion sheet app keepfocus print shot sizes colorpick figure speech compat
 js/data/                資料層（見下）
 js/shop/                客人版畫面        一個 route 一個檔，檔名＝route 名
 js/seller/              我的商城畫面
@@ -103,6 +103,7 @@ import { html, svg, $, $$, on, cls, wait, nextFrame, clamp, uid, mount } from ".
 // html`<button class="btn" @click=${fn} ref=${el => …}>${text}</button>`  → 回傳真正的 DOM 節點；${} 裡的字串自動跳脫；可放節點、陣列、null
 import { icon } from "../core/icons.js";                 // icon("bag", "ic-sm")；有哪些圖示看 icons.js 最上面的清單
 import { nt, num, pct, md, mdw, hm, mdhm, rel, countdown, dur } from "../core/format.js";
+import { tidy, lastFive, mobileOf } from "../core/number.js";  // 打數字的格子（見下）、匯款後五碼、台灣手機
 import { createStore, clearAll } from "../core/store.js"; // store.get() / set(patch|fn) / subscribe(fn) → unsubscribe / reset()
 import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag, afterPress } from "../core/motion.js";
 // afterPress(fn)：手指還按著時先不要動版面（不然正要點的那一下會點空），放開後才做
@@ -120,6 +121,8 @@ import { ColorPicker } from "../core/colorpick.js";
   `hero`：下一頁把大圖標上 `data-hero`，被點的小圖就會「長」成那張大圖。
 - 畫面要跟著資料變：`const el = Screen({...}); el.onDestroy = store.subscribe(() => nav.refresh()); return el;`（畫面被換掉時 app.js 會呼叫 `onDestroy`；`el.onShow` 則是放上畫面之後呼叫，適合啟動數字跳動、計時器）。
   會一直跑的計時器（倒數、示範時間）一定要在 `onDestroy` 清掉。只改一小塊時直接改 DOM，不要整頁 `nav.refresh()`（輸入框會失焦）。
+- 打數字的格子（`inputmode="numeric"`、`"decimal"`）**不寫 `maxlength`**，`@input` 用 `tidy(input, { places, max, last })`：貼上「約 12.5 公分」「NT$1,290」、全形數字都讀得對，太長的不收。寫了 `maxlength`，貼上的字會先被切短，12.5 就變成 12、1,290 就變成 1（`tests/number.test.mjs` 會擋）。
+- 旁白、鍵盤的游標不用畫面自己管：點了之後那一塊重畫、按鈕換成新的一顆，`js/core/keepfocus.js` 會停到新的那一顆；換頁停在新畫面的大標，返回停回剛剛點的那一顆。用手指點的人看不出差別。
 - 面板：`const s = openSheet({ title, body, foot }); s.close()`；`await confirmSheet({ title, text, yes, no })` → boolean；`toast("已加入購物車", { icon: "check" })`。
 
 ## 資料層（`js/data/`）
@@ -198,7 +201,7 @@ tablePlan(chart, { letters?, fit? }) → { px, gap, slim, stack, fold, wrap, wid
 - 衣服示意圖、表頭、「量哪裡」三個地方的字母是同一份（`wearPlan` 發的），所以表上有的字母圖上一定找得到；右上角「示意圖」的牌子會蓋到衣服或量線時，整件往下挪。
 - 「比大小」那排按鈕只做一次，換的時候只改哪一顆亮著，鍵盤和旁白的游標才會留在剛按的那一顆。
 - 小賣家：ZOARÉ 的商品廠商沒給尺寸時可以自己量了補上（`seller.js` 的 `setMeasure`），畫面上會標「店家自己量的」；廠商有給的以廠商為準。自己的商品在商品資料填（寬深高或尺寸表、材質）。
-- 自己的商品的表單（`seller/ownitem.js`＋`seller/sizeform.js`）：新商品的分類先放「其他」（文案不會有「#其他」）；顏色、尺寸打了字沒按「加上」，存的時候一樣算；寬深高和尺寸表只存一種：現在選的那一種有填就存它，沒填的話另一種填過的照舊留著（`specToSave`），會留還是會換掉先寫在切換鈕下面；數字超過上限（`SIZE_MAX`）那一格會框起來、旁邊講「最多 400 公分，這格先不算」；寬深高的數字打到四位數字會自動小一號，格子裡才看得完。
+- 自己的商品的表單（`seller/ownitem.js`＋`seller/sizeform.js`）：新的存好就上架；已經下架的改了再存，還是下架的。新商品的分類先放「其他」（文案不會有「#其他」）；顏色、尺寸打了字沒按「加上」，存的時候一樣算；寬深高和尺寸表只存一種：現在選的那一種有填就存它，沒填的話另一種填過的照舊留著（`specToSave`），會留還是會換掉先寫在切換鈕下面；數字超過上限（`SIZE_MAX`）那一格會框起來、旁邊講「最多 400 公分，這格先不算」；寬深高的數字打到四位數字會自動小一號，格子裡才看得完。
 - 文案（`copy.js`）自動帶「尺寸／材質／說明」各一行；LINE、IG、Threads 這種短貼文只帶尺寸。
 
 ### 規則 `rules.js`（純函式，照現有商城）
@@ -249,6 +252,7 @@ applyFormula(formula, { cost, platform? }) → { price, cost, fee, profit, margi
 sourceOf(item)   formulaText(formula)   MODES   ROUNDS   DEFAULT_FORMULAS / DEFAULT_PLATFORMS / DEFAULT_SOURCES
 // copy.js
 postCopy({ item, price, deadlineText?, choices? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
+soldChart(item, have) → 尺寸表只留客人買得到的那幾列（店面、貼文都用這個，兩邊才會一樣）
 specLines(item, { short?, have?, most? }) → ["尺寸：約寬 8 × 高 12 公分", "材質：帆布"]      // 文案裡的規格，一行一件事；short＝只留尺寸、容量；have＝客人買得到的款式（衣服只列那幾個尺寸，尺寸的名字整個比、不拆開）；
                                                                                     // most＝一組好幾種大小的最多寫幾種（貼文給 2，後面接「…等 3 種大小」；沒給就全部寫）。有「尺寸：S、M」可以選的商品，量出來的那一行叫「大小」
 arriveText(item) → 給小賣家的客人看的交期（批發商品從「叫貨後」算，不從結單算；只有批發的角色商品會寫「正版」）

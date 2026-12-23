@@ -45,20 +45,22 @@ const arriveNoClose = (item, badge) => arriveAfter(item, badge).replace(/^結單
 // ZOARÉ 自己的批發條件（幾件起批、整箱叫貨、拍賣專區…）是寫給小賣家看的，不能印給小賣家的客人
 const WHOLESALE = /批發|叫貨|整箱|一箱|專區|拍賣|售完為止|滿\s*\d+\s*[件個]|[件個]起|起訂|起批|最低訂購|拆賣|混搭|湊|進貨|廠商|會員價|VIP/i;
 /**
- * 衣服的尺寸表，一個尺寸一行。have 有寫客人買得到哪幾個尺寸的話，只留那幾列（賣完、沒進的不寫）。
+ * 衣服的尺寸表，只留客人買得到的那幾列（賣完、沒進的不列）；一列都不剩回 null。have＝客人可以選的款式，沒給就整張表。
  * 尺寸的名字整個拿來比，只去掉前後空白，不拆開、不猜：「L-XL」「2xl」「S*」「加大」都是一個尺寸；表裡的「F」印出來是「單一尺寸」，比的時候還是「F」。
  * have 的每一項可能就是尺寸（自己的商品填的「M」），也可能是女裝叫貨的款式「顏色・尺寸」（「黑・M」：最後一個「・」後面那段是尺寸；尺寸自己有「・」的，整段結尾對得上也算）。
  */
-function wearLines(item, have) {
+export function soldChart(item, have = []) {
   const c = chartOf(item);
-  if (!c) return [];
+  if (!c) return null;
   const names = have.map((x) => String(x).trim());
   const sold = (size) => { const s = String(size).trim(); return names.some((t) => t === s || t.endsWith(`・${s}`) || t.slice(t.lastIndexOf("・") + 1).trim() === s); };
   // have 裡一個尺寸都認不出來（沒給，或只有顏色、款式）：不知道哪幾個買得到，整張表照寫
-  if (![...(item.sizes || []), ...c.rows.map((r) => r.size)].some(sold)) return sizeLines(item);
+  if (![...(item.sizes || []), ...c.rows.map((r) => r.size)].some(sold)) return c;
   const rows = c.rows.filter((r) => sold(r.size));
-  return rows.length ? sizeLines({ ...item, chart: { ...c, rows } }) : [];
+  return rows.length ? { ...c, rows } : null;
 }
+/** 尺寸表寫成文字，一個尺寸一行 */
+const wearLines = (item, have) => { const chart = soldChart(item, have); return chart ? sizeLines({ ...item, chart }) : []; };
 
 /**
  * 一組好幾件、每件不一樣大的（三件組）：全部列出來，那一行會長到沒人看完。

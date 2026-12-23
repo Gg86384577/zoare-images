@@ -9,6 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { countUp, glint, shake, reduced } from "../core/motion.js";
 import { nt, num } from "../core/format.js";
+import { tidy } from "../core/number.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { desk, clockNow } from "../data/console.js";
 import { crew, listAis, chiefName } from "../data/crew.js";
@@ -395,7 +396,7 @@ export function openLook(aiId, at = "") {
   const a = monthReport().ais.find((x) => x.id === aiId);
   if (!a || a.gone) return;
   const now = clockNow(), w = whereToLook(a), o = a.look && !a.look.demo ? a.look : null, live = o && o.state !== "stale" ? o : null;      // 過期的數字不幫他填好：要重看一次才對
-  const form = { pct: live ? String(w.left ? live.left : live.used) : "", left: w.left, ago: 0, cycle: o?.cycle || w.cycle, days: null, day: null };
+  const form = { pct: live ? String(w.left ? live.left : live.used) : "", left: w.left, ago: 0, cycle: o?.cycle || w.cycle, days: null, day: null, fee: a.feeDemo || a.fee === null ? "" : String(a.fee) };
   if (live) { if (live.cycle === "week") form.days = Math.round((live.reset - now) / 86400e3); else form.day = new Date(live.reset + 8 * 3600e3).getUTCDate(); }
   const f = {};
   const el = (k) => (x) => { f[k] = x; };
@@ -456,7 +457,7 @@ export function openLook(aiId, at = "") {
         <p>${w.look}${w.known ? "選單的名字可能會跟著改版換。" : ""}</p></div>
       <div class="field" ref=${el("pctField")}>
         <div class="us-fhead"><span class="field-label">頁面上寫幾 %</span>${seg("left", [[false, "已經用掉"], [true, "還剩下"]], "那個數字是什麼")}</div>
-        <div class="input-affix"><input class="input num" type="text" inputmode="decimal" maxlength="6" placeholder="例如 40" aria-label="頁面上寫的百分比" value=${form.pct} @input=${(e) => { form.pct = e.target.value; ok("pct"); preview(); }} ref=${el("pct")}><span class="affix">%</span></div>
+        <div class="input-affix"><input class="input num" type="text" inputmode="decimal" placeholder="例如 40" aria-label="頁面上寫的百分比" value=${form.pct} @input=${(e) => { form.pct = tidy(e.target, { places: 1, max: 5, last: form.pct }); ok("pct"); preview(); }} ref=${el("pct")}><span class="affix">%</span></div>
         <p class="field-hint" ref=${el("pctHint")}></p></div>
       <div class="field" ref=${el("resetField")}>
         <div class="us-fhead"><span class="field-label">下一次重置</span>${seg("cycle", [["week", "每週一次"], ["month", "每月一次"]], "多久重置一次")}</div>
@@ -464,7 +465,7 @@ export function openLook(aiId, at = "") {
         ${Math.abs(now - Date.now()) > 12 * 3600e3 ? html`<p class="field-hint">調度台的示範時間走得比較快，現在是 ${dayText(now, 0)}。照「還有幾天重置」選就對了。</p>` : null}</div>
       <div class="us-fhead"><span class="field-label">哪一天看的</span>${seg("ago", AGO.map((t, i) => [i, t]), "哪一天看的")}</div>
       <div class="field" ref=${el("feeField")}><label for="us-fee">月費（可以不填）</label>
-        <div class="input-affix"><input class="input num" id="us-fee" type="text" inputmode="numeric" maxlength="9" placeholder="例如 650" value=${a.feeDemo || a.fee === null ? "" : a.fee} @input=${() => ok("fee")} ref=${el("fee")}><span class="affix">元</span></div>
+        <div class="input-affix"><input class="input num" id="us-fee" type="text" inputmode="numeric" placeholder="例如 650" value=${form.fee} @input=${(e) => { form.fee = tidy(e.target, { max: 7, last: form.fee }); ok("fee"); }} ref=${el("fee")}><span class="affix">元</span></div>
         <p class="field-hint" ref=${el("feeHint")}>${HINTS.fee}</p></div>`,
     foot: html`<button class="btn btn-primary btn-lg" type="button" @click=${save}>存好</button>`,
   });

@@ -4,6 +4,7 @@
 import { html } from "./dom.js";
 import { icon } from "./icons.js";
 import { drag, reduced } from "./motion.js";
+import { markFocus, backTo } from "./keepfocus.js";
 
 const device = () => document.getElementById("device");
 function host(cls) {
@@ -28,7 +29,7 @@ export function openSheet({ title, body, foot, onClose, dismissible = true, clas
     <div class="sheet-body">${body}</div>
     ${foot ? html`<footer class="sheet-foot">${foot}</footer>` : null}
   </section>`;
-  const prevFocus = document.activeElement;
+  const prevFocus = document.activeElement, opener = markFocus(prevFocus);       // 關掉以後游標回到打開它的那一顆（面板開著的時候重畫過，就找新的那一顆）
   let closed = false;
 
   function close(result) {
@@ -43,7 +44,7 @@ export function openSheet({ title, body, foot, onClose, dismissible = true, clas
     const done = () => { el.remove(); scrim.remove(); };
     if (reduced()) done(); else setTimeout(done, 280);
     document.removeEventListener("keydown", onKey);
-    try { prevFocus?.focus?.({ preventScroll: true }); } catch { /* 忽略 */ }
+    try { if (prevFocus?.isConnected) prevFocus.focus?.({ preventScroll: true }); else if (!backTo(opener)) backTo(opener, device().querySelector(".stack > .screen:last-child")); } catch { /* 忽略 */ }
     onClose?.(result);
   }
   const onKey = (e) => { if (e.key === "Escape" && dismissible && open[open.length - 1] === api) close(); };

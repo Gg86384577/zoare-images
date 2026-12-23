@@ -16,6 +16,7 @@ import { html } from "./dom.js";
 import { icon } from "./icons.js";
 import { closeAllSheets } from "./sheet.js";
 import { heroTransition, reduced } from "./motion.js";
+import { markFocus, backTo, standAt } from "./keepfocus.js";
 
 const apps = new Map();
 let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, locked }
@@ -164,7 +165,7 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
   const el = await render(entry);
   if (active !== mine || token !== active.token) return;
   const st = stackEl();
-  const old = active.shown;
+  const old = active.shown, held = !!old?.contains(document.activeElement);
   el.__entry = entry;
   entry.title = el.screenTitle || "";
   if (kind === "pop" && old) st.insertBefore(el, old); else st.append(el);
@@ -187,6 +188,8 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
     const to = el.querySelector("[data-hero]");
     if (to) heroTransition(hero.img, to);
   }
+  // 游標（旁白、鍵盤）本來停在舊的畫面裡：往回走停回剛剛點的那一顆，往前走停到新畫面的大標，旁白會唸出現在是哪一頁
+  if (held && !(kind === "pop" && backTo(entry.mark, el))) standAt(el);
   el.onShow?.();
 }
 
@@ -204,6 +207,7 @@ export const nav = {
     closeAllSheets();
     saveScroll();
     const entry = { route, params, scrollTop: 0 };
+    top().mark = markFocus();
     stack().push(entry);
     const hero = opts.hero instanceof HTMLImageElement && opts.hero.currentSrc ? { img: opts.hero } : null;
     return show(entry, "push", { hero });
@@ -255,7 +259,7 @@ export const nav = {
     el.classList.add("no-fx");
     el.__entry = entry;
     entry.title = el.screenTitle || "";
-    const old = active.shown;
+    const old = active.shown, mark = old?.contains(document.activeElement) ? markFocus() : null;
     if (old) { old.replaceWith(el); old.onDestroy?.(); } else stackEl().append(el);
     if (el.scrollEl) {
       el.scrollEl.scrollTop = entry.scrollTop || 0;
@@ -263,6 +267,7 @@ export const nav = {
     }
     active.shown = el;
     chrome();
+    backTo(mark, el);
     el.onShow?.();
   },
   /** 分頁上的數字（購物車幾件、等你幾件）；0 或空＝不顯示 */

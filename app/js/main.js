@@ -2,6 +2,7 @@
 // 一個畫面一個檔（js/shop、js/seller、js/console），第一次用到才載入。
 import "./core/compat.js";      // 要排第一個：先把舊 iPhone 沒有的東西補上
 import { registerApp, openApp, nav } from "./core/app.js";
+import { watchFocus } from "./core/keepfocus.js";
 import { dumpAll, hydrateFrom } from "./core/store.js";
 import { applyPrefs } from "./data/prefs.js";
 
@@ -122,6 +123,9 @@ addEventListener("hashchange", async () => {
   const id = HASH[location.hash] || "launcher";
   if (nav.appId && nav.appId !== id) openApp(id).catch((err) => console.error(err));
 });
+
+// 按鈕重畫了，旁白、鍵盤的游標停到新的那一顆
+watchFocus(document.getElementById("device"));
 
 // 換到另一個 app 的當下，換上那一個 app 自己的顏色
 addEventListener("zoare:theme", applyPrefs);

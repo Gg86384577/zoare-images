@@ -8,7 +8,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { badgeFor, groupNotice, notesOf, shareText, specLines } from "../data/copy.js";
+import { badgeFor, groupNotice, notesOf, shareText, soldChart, specLines } from "../data/copy.js";
 import { seller, updateStore, addPlusOnes, removePlusOne, choicesOf, stockOf, sized } from "../data/seller.js";
 import { sizeOf, chartOf } from "../data/size.js";
 import { SizeBoard, SizeTable } from "../core/sizes.js";
@@ -120,9 +120,10 @@ export default function Storefront() {
       if (word.id === "dm") openMessage("私訊下單", [`你好，我想買「${store.name}」的：`, "", `📌 ${item.name}`, ...(pick ? [`📌 ${pick}`] : []), `📌 ${qty} 件，共 ${nt(v.price * qty)}`, "", "請告訴我怎麼付款，謝謝！"].join("\n"));
       else record(v, { qty, pick });
     };
-    const notes = notesOf(item), info = sized(item), wearing = !!chartOf(info);
+    // 尺寸表只列這家店真的有賣的尺寸（跟可以選的、貼文裡寫的一樣）
+    const notes = notesOf(item), info = sized(item), wearing = !!chartOf(info), have = kinds.flatMap((k) => k.options), chart = soldChart(info, have);
     // 規格一行一個（尺寸、材質、包裝…）；衣服的尺寸排成表，不再一行一行寫
-    const specs = specLines(info, { have: kinds.flatMap((k) => k.options) }).filter((x) => !wearing || /^(材質|說明|包裝|配件長度|容量)：/.test(x));
+    const specs = specLines(info, { have }).filter((x) => !wearing || /^(材質|說明|包裝|配件長度|容量)：/.test(x));
     const wide = Math.min(480, document.getElementById("device")?.clientWidth || 390) - 36;
     const board = sizeOf(info) ? SizeBoard(info, { width: wide, chipClass: "store-cat" }) : null;
     const s = dress(openSheet({
@@ -138,7 +139,7 @@ export default function Storefront() {
             ${out ? null : room.left === null ? null : html`<li>${icon("box")}<span>${room.left <= 5 ? `剩 ${room.left} 件` : "還有貨"}${room.promised ? `，已經有人${word.id === "plus" ? "喊" : "訂"}了 ${room.promised} 件` : ""}</span></li>`}
           </ul>
           ${board ? html`<div class="store-size">${board}</div>` : null}
-          ${wearing ? html`<div class="store-size">${SizeTable(info)}<p class="store-size-note">單位公分，衣服平放量的（不是身體的尺寸），手工量會差一點。</p></div>` : null}
+          ${chart ? html`<div class="store-size">${SizeTable({ ...info, chart })}<p class="store-size-note">單位公分，衣服平放量的（不是身體的尺寸），手工量會差一點。</p></div>` : null}
         </div>
         ${kinds.map((k, i) => { const r = html`<div class="store-choice"><span>${k.label}</span><div role="radiogroup" aria-label=${k.label}>${k.options.map((o) => html`<button class="store-cat ${picked[i] === o ? "is-on" : ""}" type="button" role="radio" aria-checked=${String(picked[i] === o)} @click=${(e) => {
           picked[i] = o; r.classList.remove("is-miss");

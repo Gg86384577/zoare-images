@@ -10,12 +10,13 @@
 
 import { html, mount } from "../core/dom.js";
 import { shake } from "../core/motion.js";
+import { tidy } from "../core/number.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { fixSize, fixChart, sizeText, PLACES, SIZE_MAX } from "../data/size.js";
 import { measureOf, setMeasure } from "../data/seller.js";
 
-/** 只留數字和一個小數點，最多到小數一位（12.5） */
-const num = (s) => { const [a, ...b] = String(s).replace(/[^\d.]/g, "").split("."); return (b.length ? `${a}.${b.join("").slice(0, 1)}` : a).slice(0, 5); };
+/** 尺寸的格子：小數一位，最多五個字（120.5） */
+const CM = { places: 1, max: 5 };
 
 /** 最多填到幾公分（side＝寬深高，wear＝衣服的尺寸表）：就是 data/size.js 的 fixSize、fixChart 收的上限，寫在那邊，這裡只是拿來用 */
 export { SIZE_MAX };
@@ -63,8 +64,8 @@ export function DimFields({ value, onChange } = {}) {
     say(seen, s ? `客人會看到：${sizeText(s)}` : big.length ? "" : "填幾個都可以，沒量的那一邊空著。");
   };
   const Cell = ([k, label]) => html`<label class="sl-dim"><span>${label}</span>
-    <span class="input-affix"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength="5" placeholder="—" value=${d[k]} ref=${(x) => { inputs[k] = x; }}
-      @input=${(e) => { const v = num(e.currentTarget.value); if (v !== e.currentTarget.value) e.currentTarget.value = v; d[k] = v; paint(); onChange?.(out()); }}><span class="affix">公分</span></span></label>`;
+    <span class="input-affix"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="—" value=${d[k]} ref=${(x) => { inputs[k] = x; }}
+      @input=${(e) => { d[k] = tidy(e.currentTarget, { ...CM, last: d[k] }); paint(); onChange?.(out()); }}><span class="affix">公分</span></span></label>`;
   const el = html`<div class="col g3"><div class="sl-dims" role="group" aria-label="寬、深、高">${SIDES.map(Cell)}</div>
     <p class="field-hint" aria-live="polite"><strong class="t-warn sl-over" id=${`sl-over-${++seq}`} ref=${(x) => { warn = x; }}></strong><span ref=${(x) => { seen = x; }}></span></p></div>`;
   paint();
@@ -105,9 +106,9 @@ export function ChartFields({ sizes = () => [], value, onChange } = {}) {
       paintChips(); paintTable(); onChange?.(out());
     }}>${c}</button>`;
   }));
-  const Row = (s) => html`<div role="row"><b role="rowheader">${head(s)}</b>${cols.map((c) => html`<span role="cell"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="5" placeholder="—"
+  const Row = (s) => html`<div role="row"><b role="rowheader">${head(s)}</b>${cols.map((c) => html`<span role="cell"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="—"
     aria-label=${`${s === "F" ? "單一尺寸" : s} 的${c}（公分）`} data-size=${s} data-col=${c} value=${cells.get(`${s}|${c}`) || ""}
-    @input=${(e) => { const v = num(e.currentTarget.value); if (v !== e.currentTarget.value) e.currentTarget.value = v; if (v) cells.set(`${s}|${c}`, v); else cells.delete(`${s}|${c}`); check(); onChange?.(out()); }}></span>`)}</div>`;
+    @input=${(e) => { const at = `${s}|${c}`, v = tidy(e.currentTarget, { ...CM, last: cells.get(at) }); if (v) cells.set(at, v); else cells.delete(at); check(); onChange?.(out()); }}></span>`)}</div>`;
   /**
    * 尺寸多一個、少一個：只加、只拿掉那一列，其他列不動（整張重畫的話，正在打字的那一格會不見、鍵盤會收起來）。
    * 正在打字的那一列剛好要拿掉（原本沒分尺寸、只有「單一」一列，現在有 S、M 了）：游標移到第一列的同一欄，不用再點一次。

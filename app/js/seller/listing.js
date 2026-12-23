@@ -9,6 +9,7 @@ import { icon } from "../core/icons.js";
 import { nt, pct } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake } from "../core/motion.js";
+import { tidy } from "../core/number.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { getPlan } from "../data/rules.js";
 import { hasPack } from "../data/session.js";
@@ -135,8 +136,8 @@ export default function Listing({ params }) {
         <label for="own-price">你要賣多少（新台幣）</label>
         <div class="row g2">
           <span class="stepper"><button type="button" aria-label="減 10 元" @click=${() => nudge(-10)}>${icon("minus")}</button></span>
-          <div class="input-affix grow"><input id="own-price" class="input sl-own" inputmode="numeric" autocomplete="off" maxlength=${String(LIMIT.price).length} value=${String(l.priceOverride)} ref=${(x) => { input = x; }}
-            @input=${(e) => { const v = e.currentTarget.value.replace(/[^\d]/g, ""); if (v !== e.currentTarget.value) e.currentTarget.value = v; apply(Number(v)); }}><span class="affix">元</span></div>
+          <div class="input-affix grow"><input id="own-price" class="input sl-own" inputmode="numeric" autocomplete="off" value=${String(l.priceOverride)} ref=${(x) => { input = x; }}
+            @input=${(e) => apply(Number(tidy(e.currentTarget, { max: String(LIMIT.price).length, last: String(L().priceOverride || "") })))}><span class="affix">元</span></div>
           <span class="stepper"><button type="button" class="is-plus" aria-label="加 10 元" @click=${() => nudge(10)}>${icon("plus")}</button></span>
         </div>
         <p class="field-hint" ref=${(x) => { hint = x; }}></p>

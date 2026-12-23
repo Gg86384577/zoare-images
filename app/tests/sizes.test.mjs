@@ -101,6 +101,35 @@ test("示意圖：表格上有字母的每一欄，圖上都有同一個字母�
   }
 });
 
+test("示意圖：量線真的照比例畫（「圍」是平放的寬度，一圈的一半），左右對稱，從肩膀到下擺由上往下排", () => {
+  // 每一欄在圖上應該多長（公分）：[最短, 最長]。長度從領口的弧線量起、臀圍往裡縮一點點，是為了線不要跟外框黏在一起
+  const about = (n, less = 0) => [n - less - 0.5, n + 0.5];
+  const want = { 肩寬: (n) => about(n), 胸圍: (n) => about(n / 2), 胸寬: (n) => about(n), 袖長: (n) => about(n), 腰圍: (n) => about(n / 2), 臀圍: (n) => about(n / 2, 3), 下擺: (n) => about(n / 2),
+    衣長: (n) => about(n, 4.2), 裙長: (n) => about(n), 褲長: (n) => about(n), 褲襠: (n) => about(n), 褲口: (n) => about(n), 大腿圍: (n) => [n / 6, n / 2 + 0.5] };
+  const down = ["肩寬", "胸圍", "腰圍", "臀圍", "下擺"], tall = ["衣長", "裙長", "褲長", "褲襠"], legs = (name) => /褲/.test(name);
+  const seen = new Set();
+  for (const W of [360, 390]) for (const [name, m] of [...CASES, ["針織背心", { 衣長: 56, 胸寬: 46 }]]) {
+    const cols = Object.keys(m), p = wearPlan(wearShape({ name }, cols), cols, Object.values(m), W), at = Object.fromEntries(p.marks.map((x) => [x.k, x]));
+    for (const x of p.marks) {
+      const cm = Math.hypot(x.x2 - x.x1, x.y2 - x.y1) / p.s, [lo, hi] = want[x.k](m[x.k]), what = `${name} @${W} ${x.k} ${m[x.k]}`;
+      seen.add(x.k);
+      assert.ok(cm >= lo && cm <= hi, `${what}：圖上是 ${cm.toFixed(1)} 公分，應該在 ${lo}–${hi}`);
+      if (tall.includes(x.k)) assert.equal(x.x1, x.x2, `${what}：長度的線要是直的`);
+      else if (!["袖長", "大腿圍", "褲口"].includes(x.k) && !(x.k === "下擺" && legs(name))) {
+        assert.equal(x.y1, x.y2, `${what}：寬度的線要是平的`);
+        assert.ok(Math.abs((x.x1 + x.x2) / 2 - p.ox) < 0.6, `${what}：沒有對準衣服正中間`);
+      }
+    }
+    const ys = down.filter((k) => at[k]).map((k) => at[k].y1);
+    assert.deepEqual(ys, [...ys].sort((a, b) => a - b), `${name} @${W}：量線的上下順序不對`);
+    // 外形左右對稱：每一個點，對面都有一個一樣高的
+    const nums = p.d.match(/-?\d+(?:\.\d+)?/g).map(Number), mid = (p.ox - p.x0) / p.s, pts = [];
+    for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i] - mid, nums[i + 1]]);
+    for (const [x, y] of pts) assert.ok(pts.some(([a, b]) => Math.abs(a + x) < 0.1 && Math.abs(b - y) < 0.05), `${name} @${W}：外形的點（${x.toFixed(1)}, ${y}）對面沒有`);
+  }
+  assert.deepEqual(Object.keys(want).filter((k) => !seen.has(k)), [], "每一種量法都要驗到");
+});
+
 test("示意圖：字母都在紙上、不互相疊到，量線不超出紙", () => {
   for (const W of [360, 390, 332]) for (const [name, m] of CASES) {
     const cols = Object.keys(m), p = wearPlan(wearShape({ name }, cols), cols, Object.values(m), W);
@@ -153,4 +182,56 @@ test("示意圖：右上角那塊「示意圖」牌子不會蓋到衣服（寬�
   // 蓋不到的不用往下挪：只量了褲長的褲子，牌子只寫「示意圖」三個字、比較短，碰不到褲頭
   assert.equal(wearPlan(wearShape({ name: "直筒牛仔褲" }, ["褲長"]), ["褲長"], [100], 360).y0, 18);
   assert.equal(wearPlan(wearShape({ name: "毛領寬鬆羽絨大衣" }, ["衣長", "胸圍"]), ["衣長", "胸圍"], [74, 146], 360).y0, 28);
+});
+
+test("示意圖：隨便配的 800 件衣服（尺寸都在合理範圍）也不會畫出紙、被牌子蓋住、字母疊在一起", () => {
+  // 每一種衣服可以量哪裡、合理的範圍（公分）
+  const KINDS = [
+    [["針織上衣", "雪紡襯衫", "寬鬆衛衣", "短版T恤"], { 衣長: [38, 78], 肩寬: [32, 62], 胸圍: [76, 150], 袖長: [12, 68], 腰圍: [60, 130], 臀圍: [80, 140], 下擺: [70, 160] }],
+    [["針織背心", "毛領鋪棉背心", "細肩帶背心"], { 衣長: [35, 80], 肩寬: [28, 50], 胸寬: [35, 65], 腰圍: [60, 120], 下擺: [70, 140] }],
+    [["毛領寬鬆羽絨大衣", "長版風衣", "落肩寬版毛衣"], { 衣長: [50, 130], 肩寬: [36, 75], 胸圍: [90, 170], 袖長: [40, 70], 下擺: [90, 190] }],
+    [["直筒牛仔褲", "高腰闊腿褲", "西裝褲"], { 腰圍: [56, 110], 臀圍: [80, 130], 大腿圍: [44, 80], 褲襠: [22, 40], 褲長: [80, 115], 褲口: [12, 45] }],
+    [["牛仔短褲", "運動短褲"], { 腰圍: [56, 110], 臀圍: [80, 130], 大腿圍: [50, 80], 褲襠: [24, 36], 褲長: [24, 50], 褲口: [24, 42], 下擺: [50, 84] }],
+    [["百褶半身裙", "包臀短裙", "A字長裙"], { 腰圍: [56, 110], 臀圍: [80, 130], 裙長: [30, 100], 下擺: [80, 300] }],
+    [["碎花洋裝", "針織連身裙", "細肩帶連身裙", "背心裙"], { 衣長: [75, 140], 裙長: [40, 135], 肩寬: [30, 50], 胸圍: [76, 130], 袖長: [15, 64], 腰圍: [60, 120], 臀圍: [84, 130], 下擺: [90, 300] }],
+    [["牛仔連身褲", "牛仔吊帶褲", "連身短褲"], { 衣長: [70, 160], 肩寬: [32, 48], 胸圍: [80, 130], 袖長: [15, 62], 腰圍: [60, 120], 臀圍: [84, 130], 大腿圍: [48, 76], 褲襠: [24, 40], 褲長: [28, 110], 褲口: [14, 40] }],
+  ];
+  let seed = 20261223;           // 固定的種子：錯了重跑會是同一件衣服
+  const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const pick = (a) => a[Math.floor(rnd() * a.length)], half = ([a, b]) => Math.round((a + rnd() * (b - a)) * 2) / 2;
+  // 外形展開成一點一點（px）：直線切 12 段、弧線切 16 段
+  const outline = (p) => {
+    const pts = []; let at = null;
+    for (const [, c, ...n] of p.d.matchAll(/([MLQ])(-?[\d.]+) (-?[\d.]+)(?: (-?[\d.]+) (-?[\d.]+))?/g)) {
+      const [a, b, e, f] = n.map(Number);
+      if (c === "M") pts.push([a, b]);
+      else if (c === "L") for (let k = 1; k <= 12; k++) pts.push([at[0] + ((a - at[0]) * k) / 12, at[1] + ((b - at[1]) * k) / 12]);
+      else for (let k = 1; k <= 16; k++) { const t = k / 16, u = 1 - t; pts.push([u * u * at[0] + 2 * u * t * a + t * t * e, u * u * at[1] + 2 * u * t * b + t * t * f]); }
+      at = c === "Q" ? [e, f] : [a, b];
+    }
+    return pts.map(([x, y]) => [p.x0 + x * p.s, p.y0 + y * p.s]);
+  };
+  const away = (o, x, y) => { const dx = o.x2 - o.x1, dy = o.y2 - o.y1, t = Math.max(0, Math.min(1, ((x - o.x1) * dx + (y - o.y1) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - o.x1 - dx * t, y - o.y1 - dy * t); };
+  for (let i = 0; i < 800; i++) {
+    const [names, spec] = pick(KINDS), name = pick(names), W = pick([360, 390]);
+    const cols = Object.keys(spec).map((k) => [k, rnd()]).sort((a, b) => a[1] - b[1]).slice(0, 1 + Math.floor(rnd() * 6)).map(([k]) => k).sort((a, b) => Object.keys(spec).indexOf(a) - Object.keys(spec).indexOf(b));
+    const vals = cols.map((k) => half(spec[k])), p = wearPlan(wearShape({ name }, cols), cols, vals, W), what = `第 ${i} 件 ${name}（${cols.map((k, n) => k + vals[n]).join("、")}）@${W}`;
+    const left = W - (p.exact ? 142.7 : 58.8), covered = (x, y, r = 0) => x + r > left && y - r < 23.6;       // 右上角那塊牌子，瀏覽器量到的大小
+    const pts = outline(p), off = pts.find(([x, y]) => !(x >= 0 && x <= W && y >= 0 && y <= p.H)), hid = pts.find(([x, y]) => covered(x, y, 0.9));
+    assert.ok(pts.length > 20 && !off, `${what}：衣服畫到紙外面了（${off}）`);
+    assert.ok(!hid, `${what}：衣服有一段在牌子下面（${hid}）`);
+    assert.deepEqual(p.letters.filter(Boolean), ABC(p.marks.length), `${what}：字母沒有照順序發`);
+    assert.equal(new Set(p.marks.map((m) => m.k)).size, p.marks.length, `${what}：同一欄標了兩次`);
+    for (const a of p.marks) {
+      assert.equal(a.letter, p.letters[cols.indexOf(a.k)], `${what}：${a.k} 的字母跟表格對不上`);
+      assert.ok([a.x1, a.x2].every((v) => v >= 0 && v <= W) && [a.y1, a.y2].every((v) => v >= 0 && v <= p.H), `${what}：${a.k} 的線超出紙`);
+      assert.ok(a.cx >= 9.5 && a.cx <= W - 9.5 && a.cy >= 9.5 && a.cy <= p.H - 9.5, `${what}：${a.letter} 在紙外`);
+      for (let k = 0; k <= 20; k++) assert.ok(!covered(a.x1 + ((a.x2 - a.x1) * k) / 20, a.y1 + ((a.y2 - a.y1) * k) / 20, 0.6), `${what}：${a.k} 的線在牌子下面`);
+      assert.ok(Math.hypot(a.cx - Math.max(left, Math.min(W, a.cx)), a.cy - Math.min(23.6, a.cy)) >= 9.5, `${what}：${a.letter} 碰到牌子`);
+      for (const b of p.marks) if (a !== b) {
+        assert.ok(Math.hypot(a.cx - b.cx, a.cy - b.cy) >= 19, `${what}：${a.letter} 和 ${b.letter} 疊在一起`);
+        if (away(b, a.x1, a.y1) > 1 || away(b, a.x2, a.y2) > 1) assert.ok(away(b, a.cx, a.cy) >= 9.5, `${what}：${a.letter} 壓在 ${b.letter} 的線上`);
+      }
+    }
+  }
 });
