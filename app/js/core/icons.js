@@ -72,6 +72,7 @@ const P = {
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
   target: '<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"/><path d="M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z"/><path d="M12 12h.01"/>',
+  bot: '<path d="M12 6.5V4"/><path d="M12 3.2h.01"/><path d="M7.5 6.5h9A2.5 2.5 0 0 1 19 9v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5V9a2.5 2.5 0 0 1 2.5-2.5z"/><path d="M9.3 11.5v1.6M14.7 11.5v1.6"/><path d="M9.5 15.8h5"/><path d="M2.5 11.5v3.5M21.5 11.5v3.5"/>',
   cpu: '<path d="M7 7h10v10H7z"/><path d="M10 10h4v4h-4z"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   lock: '<path d="M6 11h12v9H6z"/><path d="M8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>',
   wand: '<path d="M5 19 16 8"/><path d="M18 3v3M16.500 4.500h3M20 10v2M19 11h2M9 3v2M8 4h2"/>',
