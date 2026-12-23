@@ -24,6 +24,8 @@ const plain = (s) => String(s || "").normalize("NFKC").replace(/[×✕✖╳*]/g
 const print = (s) => s.replace(/\(/g, "（").replace(/\)/g, "）").replace(/\+/g, "＋").replace(/(\d)\s*~\s*(\d)/g, "$1–$2").replace(/\s+/g, " ").trim();
 /** 公分，最多一位小數；整數就不寫 .0 */
 const cm = (n) => Math.round(n * 10) / 10;
+/** 小賣家自己填的尺寸最多到幾公分：side＝寬深高，wear＝衣服的尺寸表。超過的當作打錯、不收（表單在格子旁邊講，seller/sizeform.js） */
+export const SIZE_MAX = { side: 400, wear: 300 };
 /** 填進來的數字：只收真的數字（「12」「12.5」「.5」），「1e2」「0x10」、true 這種不算 */
 const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*(?:\d+(?:\.\d*)?|\.\d+)\s*$/.test(v.normalize("NFKC")) ? +v.normalize("NFKC") : NaN);
 
@@ -139,7 +141,7 @@ function sides(letters, v, all, done) {
 export function fixSize(x) {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
   const out = {};
-  for (const k of ["w", "d", "h"]) { const n = numOf(x[k]); if (n > 0 && n <= 400 && cm(n) > 0) out[k] = cm(n); }
+  for (const k of ["w", "d", "h"]) { const n = numOf(x[k]); if (n > 0 && n <= SIZE_MAX.side && cm(n) > 0) out[k] = cm(n); }
   return Object.keys(out).length ? out : null;
 }
 
@@ -287,10 +289,10 @@ export function fixChart(c, sizes) {
   const seen = new Set();
   const sold = Array.isArray(sizes) && sizes.length ? sizes.map((x) => String(x).trim()) : null;
   const rows = c.rows.filter((r) => r && (typeof r.size === "string" || typeof r.size === "number") && String(r.size).trim() && (!sold || sold.includes(String(r.size).trim())))
-    .map((r) => ({ size: String(r.size).trim().slice(0, 12), v: at.map((i) => { const n = numOf(r.v?.[i]); return n > 0 && n <= 300 && cm(n) > 0 ? cm(n) : null; }) }))
+    .map((r) => ({ size: String(r.size).trim().slice(0, 12), v: at.map((i) => { const n = numOf(r.v?.[i]); return n > 0 && n <= SIZE_MAX.wear && cm(n) > 0 ? cm(n) : null; }) }))
     .filter((r) => r.v.some(Boolean) && !seen.has(r.size) && seen.add(r.size));
   const keep = cols.map((_, i) => rows.some((r) => r.v[i]));
-  const to = Array.isArray(c.to) ? at.map((i) => { const n = numOf(c.to[i]); return n > 0 && n <= 300 ? cm(n) : 0; }).filter((_, i) => keep[i]) : [];      // 廠商寫範圍的那幾欄（chartOf 讀出來的）跟著留
+  const to = Array.isArray(c.to) ? at.map((i) => { const n = numOf(c.to[i]); return n > 0 && n <= SIZE_MAX.wear ? cm(n) : 0; }).filter((_, i) => keep[i]) : [];      // 廠商寫範圍的那幾欄（chartOf 讀出來的）跟著留
   return rows.length ? { cols: cols.filter((_, i) => keep[i]), rows: rows.map((r) => ({ ...r, v: r.v.filter((_, i) => keep[i]) })), ...(to.some(Boolean) ? { to } : {}) } : null;
 }
 

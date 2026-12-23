@@ -436,7 +436,7 @@ button.store-buy:active { transform: translateY(2px); }
 .store-size .sz-vs { font-family: var(--hei); font-size: 14px; font-weight: 700; }
 .store-size .sz-chart { border-top-color: currentColor; font-family: var(--hei); }
 .store-size .sz-chart th, .store-size .sz-chart td { border-bottom-color: var(--st-line); }
-.store-size .sz-chart td { font-family: inherit; font-size: 19px; font-weight: 700; line-height: 1.3; }
+/* 店面的尺寸表數字多大，由 sizes.css 的 .sz-chart.is-plain 管（照欄數縮放）；這裡不要再寫死字的大小，寫了六欄的表會比面板寬 */
 .store-size-note { font-family: var(--hei); font-size: 13px; line-height: 1.55; }
 .store-facts .ic { flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; }
 .store-choice { display: flex; flex-direction: column; gap: 8px; font-size: 15px; }

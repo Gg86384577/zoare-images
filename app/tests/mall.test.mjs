@@ -851,3 +851,130 @@ test("尺寸規格：示範商城打開就有帶尺寸的商品，文案和店�
     assert.ok(C.copyIsClean(text, { skip: [store.name, store.lineId, v.item.name] }) && !FORBIDDEN.test(text), `${v.item.id}／${p.id}`);
   }
 });
+
+test("文案的尺寸表：尺寸不管叫什麼名字，有在賣、表裡有填的每一列都要印出來；沒在賣的不印", async () => {
+  const Z = await import("../js/data/size.js");
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  const store = M.seller.get().store;
+  const rowsIn = (text) => text.split("\n").filter((l) => /公分$/.test(l)).map((l) => l.replace(/^(📌|•) /, ""));
+  const make = (sizes, more = {}) => M.itemOf(M.saveOwn({ name: `針織衫 ${sizes.join("＋") || "不分尺寸"}`, price: 390, cat: "衣服", sizes,
+    chart: { cols: ["衣長", "胸圍"], rows: (sizes.length ? sizes : ["F"]).map((s, i) => ({ size: s, v: [60 + i, 96 + i] })) }, ...more }, NOW).id);
+  // 尺寸的名字裡有橫線、小寫、數字開頭、星號、中文、「・」、空白：每個平台的貼文都是一個尺寸一行，一列都不能少
+  for (const sizes of [["M", "L-XL"], ["xl"], ["m", "xl"], ["2xl", "3xl"], ["S*", "M"], ["F", "加大"], ["均碼"], ["x"], ["S・M", "L"], ["36 號", "38 號"], ["M（偏大）", "L,XL"], ["S", "M", "L", "XL"], []]) {
+    const it = make(sizes, { colors: ["黑", "米白"] }), all = Z.sizeLines(it);
+    assert.equal(all.length, sizes.length || 1, `尺寸表每個尺寸都有一列：${sizes}`);
+    assert.deepEqual(C.specLines(it, { short: true, have: M.choicesOf(it).flatMap((c) => c.options) }), all, sizes.join("、"));
+    for (const p of F.DEFAULT_PLATFORMS) assert.deepEqual(rowsIn(C.postCopy({ item: it, price: 390, choices: M.choicesOf(it) }, p, store)), all, `${p.id}：${sizes.join("、")}`);
+  }
+  // 量到的那兩個例子，字要一模一樣；「F」那一列印出來是「單一尺寸」
+  assert.deepEqual(rowsIn(C.postCopy({ item: make(["M", "L-XL"]), price: 390, choices: [{ label: "尺寸", options: ["M", "L-XL"] }] }, F.DEFAULT_PLATFORMS[0], store)), ["M：衣長 60、胸圍 96 公分", "L-XL：衣長 61、胸圍 97 公分"]);
+  assert.deepEqual(rowsIn(C.postCopy({ item: make(["F", "加大"]), price: 390, choices: [{ label: "尺寸", options: ["F", "加大"] }] }, F.DEFAULT_PLATFORMS[0], store)), ["單一尺寸：衣長 60、胸圍 96 公分", "加大：衣長 61、胸圍 97 公分"]);
+
+  // 只賣其中幾個尺寸：只印那幾列。名字整個比，「XL」不會對到「L-XL」、大小寫不一樣就是不同的尺寸
+  const many = make(["S", "L-XL", "XL", "xl", "F"]), row = (...names) => Z.sizeLines({ ...many, chart: { ...many.chart, rows: many.chart.rows.filter((r) => names.includes(r.size)) } });
+  assert.equal(row("L-XL").length, 1);
+  assert.deepEqual(C.specLines(many, { have: ["L-XL"] }), row("L-XL"));
+  assert.deepEqual(C.specLines(many, { have: ["XL"] }), row("XL"));
+  assert.deepEqual(C.specLines(many, { have: ["xl", "S"] }), row("S", "xl"), "照表的順序");
+  assert.deepEqual(C.specLines(many, { have: [" L-XL "] }), row("L-XL"), "前後的空白不算");
+  assert.deepEqual(C.specLines(many, { have: ["F"] }), row("F"));
+  assert.match(C.specLines(many, { have: ["F"] })[0], /^單一尺寸：/);
+  // 女裝叫貨的款式是「顏色・尺寸」：尺寸是最後那一段
+  assert.deepEqual(C.specLines(many, { have: ["黑・L-XL", "米白・S"] }), row("S", "L-XL"));
+  assert.deepEqual(C.specLines(many, { have: ["黑・F"] }), row("F"));
+  // 顏色、尺寸自己就有「・」也對得到
+  const dots = { id: "w-dots", line: "women", name: "測試上衣", sizes: ["S・M", "L"], colors: ["黑・白條紋"], chart: { cols: ["衣長"], rows: [{ size: "S・M", v: [58] }, { size: "L", v: [62] }] } };
+  assert.deepEqual(C.specLines(dots, { have: ["黑・白條紋・S・M"] }), ["S・M：衣長 58 公分"]);
+  assert.deepEqual(C.specLines(dots, { have: ["黑・白條紋・L"] }), ["L：衣長 62 公分"]);
+  assert.deepEqual(C.specLines(dots, { have: ["黑・白條紋・S・M", "黑・白條紋・L"] }), ["S・M：衣長 58 公分", "L：衣長 62 公分"]);
+  // 認不出尺寸（沒給、只有顏色、不是這款的尺寸）：不知道哪幾個買得到，整張表照寫
+  for (const have of [[], ["黑", "米白"], ["3XL"], ["L"]]) assert.deepEqual(C.specLines(many, { have }), Z.sizeLines(many), JSON.stringify(have));
+  // 沒分尺寸的衣服只有顏色可以選：那一列「單一尺寸」照寫
+  assert.deepEqual(C.specLines(make([], { colors: ["紅"] }), { have: ["紅"] }).length, 1);
+  // 買得到的那個尺寸表裡沒填（只量了 S、M，客人只買得到 L）：不能拿別的尺寸的數字來充數
+  const part = { id: "w-test", line: "women", name: "測試褲", sizes: ["S", "M", "L"], colors: ["藍"], chart: { cols: ["褲長"], rows: [{ size: "S", v: [98] }, { size: "M", v: [99] }] } };
+  assert.deepEqual(C.specLines(part, { have: ["藍・L"] }), []);
+  assert.deepEqual(C.specLines(part, { have: ["藍・L", "藍・M"] }), ["M：褲長 99 公分"]);
+});
+
+test("文案的標籤：分類是「其他」、或沒有分類，就不放分類的標籤；有分類的照舊", () => {
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  const store = M.seller.get().store, plat = (id) => F.DEFAULT_PLATFORMS.find((p) => p.id === id);
+  const tail = (item, id) => C.postCopy({ item, price: 200 }, plat(id), store).split("\n").pop();
+  const mine = (data) => M.itemOf(M.saveOwn({ name: "手作小物", price: 200, ...data }, NOW).id);
+  // 自己的商品：其他、沒選（存起來也是其他）
+  for (const it of [mine({ cat: "其他" }), mine({}), mine({ cat: "亂填的分類" })]) {
+    assert.equal(it.type, "其他");
+    assert.equal(tail(it, "ig"), "#團購 #台灣現貨");
+    assert.equal(tail(it, "shopee"), "#台灣現貨");
+    assert.equal(tail(it, "myship"), "#台灣現貨");
+  }
+  for (const type of ["", undefined, null]) assert.equal(tail({ ...mine({}), type }, "ig"), "#團購 #台灣現貨", String(type));
+  // 自己的商品有選分類：照他選的
+  assert.equal(tail(mine({ cat: "衣服" }), "ig"), "#衣服 #團購 #台灣現貨");
+  assert.equal(tail(mine({ cat: "吊飾・鑰匙圈" }), "shopee"), "#吊飾鑰匙圈 #台灣現貨");
+  // ZOARÉ 的商品：分類的標籤都還在
+  let seen = 0;
+  for (const it of listItems({}).filter((i) => !i.quote && i.type && i.type !== "其他")) {
+    const want = "#" + it.type.replace(/[\s・×（）()／/]+/g, "");
+    for (const id of ["ig", "shopee", "myship"]) assert.ok(tail(it, id).split(" ").includes(want), `${it.id}／${id}：${tail(it, id)}`);
+    seen++;
+  }
+  assert.ok(seen > 20);
+  for (const p of F.DEFAULT_PLATFORMS) assert.ok(!/#其他/.test(C.postCopy({ item: { ...getItem("p001"), type: "其他" }, price: 200 }, p, store)), p.id);
+});
+
+test("文案的尺寸：一組三種大小以上只寫前兩種，後面接「…等 N 種大小」；兩種以內照舊，店面的商品介紹和商品頁全部列出來", async () => {
+  const Z = await import("../js/data/size.js");
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  const store = M.seller.get().store, base = getItem("p070");
+  const set = (n) => ({ ...base, spec: `${["H16xW21xD2cm(パッケージ)", "H13xW18xD2cm(パッケージ)", "H10xW15xD2cm(パッケージ)", "H8xW12xD2cm(パッケージ)"].slice(0, n).join(" ")}・PVC` });
+  const sizeLine = (item, p) => (C.postCopy({ item, price: 300 }, p, store).split("\n").find((l) => /尺寸：/.test(l)) || "").replace(/^(📌|•) /, "");
+  for (const n of [3, 4]) {
+    const it = set(n), s = Z.sizeOf(it), full = Z.sizeText(s);
+    assert.equal(1 + s.also.length, n, "讀得出這一組有幾種大小");
+    const two = Z.sizeText({ ...s, also: s.also.slice(0, 1) }), third = Z.sizeText(s.also[1]);
+    for (const p of F.DEFAULT_PLATFORMS) {
+      const line = sizeLine(it, p);
+      assert.equal(line, `尺寸：${two}…等 ${n} 種大小`, p.id);
+      assert.ok(!line.includes(third) && [...line].length < [...full].length, `${p.id} 第三種以後不寫：${line}`);
+    }
+    // 不是貼文的地方（店面的商品介紹、商品頁的規格表）照舊全部列出來
+    assert.equal(C.specLines(it)[0], `尺寸：${full}`);
+    assert.equal(C.specLines(it, { short: true, have: [] })[0], `尺寸：${full}`);
+    assert.equal(Z.specRows(it).find((r) => r[0] === "尺寸")[1], full);
+    assert.ok(full.includes(third));
+    assert.ok(C.copyIsClean(C.postCopy({ item: it, price: 300 }, F.DEFAULT_PLATFORMS[1], store), { skip: [store.name, store.lineId, it.name] }));
+  }
+  // 量到的那一行：三種大小全部列出來是 83 個字、四種 109 個字；現在不管幾種都是 64 個字
+  assert.equal(sizeLine(set(3), F.DEFAULT_PLATFORMS[1]), "尺寸：約寬 21 × 深 2 × 高 16 公分（含包裝）；約寬 18 × 深 2 × 高 13 公分（含包裝）…等 3 種大小");
+  assert.deepEqual([3, 4].map((n) => [...`尺寸：${Z.sizeText(Z.sizeOf(set(n)))}`].length), [83, 109]);
+  assert.deepEqual([3, 4].map((n) => [...sizeLine(set(n), F.DEFAULT_PLATFORMS[1])].length), [64, 64]);
+  // 一樣大的不重複算：三件裡兩件一樣大，其實只有兩種，照原本的寫；四件裡三種，才寫「等 3 種大小」
+  const same = (spec) => sizeLine({ ...base, spec }, F.DEFAULT_PLATFORMS[1]);
+  assert.equal(same("H16xW21xD2cm H16xW21xD2cm H10xW15xD2cm"), `尺寸：${Z.sizeText(Z.sizeOf({ ...base, spec: "H16xW21xD2cm H16xW21xD2cm H10xW15xD2cm" }))}`);
+  assert.equal(same("H16xW21xD2cm H16xW21xD2cm H13xW18xD2cm H10xW15xD2cm"), "尺寸：約寬 21 × 深 2 × 高 16 公分；約寬 18 × 深 2 × 高 13 公分…等 3 種大小");
+  // 一種、兩種：一個字都不改
+  for (const n of [1, 2]) for (const p of F.DEFAULT_PLATFORMS) assert.equal(sizeLine(set(n), p), `尺寸：${Z.sizeText(Z.sizeOf(set(n)))}`, `${n} 種／${p.id}`);
+  assert.ok(!/種大小/.test(sizeLine(set(2), F.DEFAULT_PLATFORMS[0])));
+  // 自己的商品填的寬深高只有一種，不受影響
+  const own = M.itemOf(M.saveOwn({ name: "手作托特包", price: 680, size: { w: 32, h: 28 } }, NOW).id);
+  assert.equal(sizeLine(own, F.DEFAULT_PLATFORMS[0]), "尺寸：約寬 32 × 高 28 公分");
+});
+
+test("文案的尺寸：有「尺寸：S、M」可以選的商品，量出來的那一行叫「大小」，一則文案不會有兩行都叫「尺寸」", () => {
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  const store = M.seller.get().store;
+  const bag = { id: "o-bag", own: true, name: "帆布托特包", cat: "包袋・收納", price: 390, stock: "now", origin: "tw", colors: ["米白"], sizes: ["S", "M"], size: { w: 30, h: 40 }, material: "棉" };
+  const choices = [{ label: "顏色", options: bag.colors }, { label: "尺寸", options: bag.sizes }];
+  for (const p of F.DEFAULT_PLATFORMS) {
+    const lines = C.postCopy({ item: bag, price: 390, choices }, p, store).split("\n").map((l) => l.replace(/^(📌|•) /, ""));
+    assert.deepEqual(lines.filter((l) => l.startsWith("尺寸：")), ["尺寸：S、M"], p.id);
+    assert.deepEqual(lines.filter((l) => l.startsWith("大小：")), ["大小：約寬 30 × 高 40 公分"], p.id);
+  }
+  // 店面的商品介紹也是同一個叫法；沒有尺寸可以選的照舊叫「尺寸」
+  assert.deepEqual(C.specLines(bag), ["大小：約寬 30 × 高 40 公分", "材質：棉"]);
+  assert.deepEqual(C.specLines({ ...bag, sizes: [] }), ["尺寸：約寬 30 × 高 40 公分", "材質：棉"]);
+  assert.deepEqual(C.specLines({ ...bag, sizes: [] }, { short: true }), ["尺寸：約寬 30 × 高 40 公分"]);
+  assert.deepEqual(C.specLines(bag, { short: true }), ["大小：約寬 30 × 高 40 公分"]);
+});

@@ -70,13 +70,20 @@
 .sz-way circle { fill: var(--ink); stroke: none; }
 .sz-draw .sz-way text { fill: var(--paper); stroke: none; font-size: 12px; font-weight: 900; }
 .sz-wear .sz-scale { left: auto; right: 0; padding: 4px var(--s6) 4px 8px; }
-.sz-chart { width: 100%; border-collapse: collapse; border-top: var(--rule) solid var(--text-1); text-align: right; }
-.sz-chart th, .sz-chart td { padding: 9px 0 9px 8px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
-.sz-chart thead th { font-size: var(--fs-caption); font-weight: 900; line-height: 1.3; white-space: nowrap; }
+/* 尺寸表：永遠跟外面一樣寬（table-layout: fixed），不會把畫面撐寬。每一欄佔多寬、數字多大（--sz-n）、欄跟欄中間留多少（--sz-g）是 sizes.js 的 tablePlan 照內容算好的：
+   .is-stack 字母疊在欄名上面｜.is-fold 欄名折行｜.is-wrap 尺寸名稱折行｜.is-slim 數字換成窄的字｜.is-plain 樸素版（店面） */
+.sz-chart { table-layout: fixed; width: 100%; border-collapse: collapse; border-top: var(--rule) solid var(--text-1); text-align: right; }
+.sz-chart th, .sz-chart td { padding: 9px 0 9px var(--sz-g, 8px); border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+.sz-chart thead th { font-size: var(--fs-caption); font-weight: 900; line-height: 1.3; word-break: keep-all; overflow-wrap: break-word; }
+.sz-chart.is-fold thead th { word-break: normal; }
 .sz-chart thead .no { margin-right: 5px; vertical-align: -4px; }
+.sz-chart.is-stack thead .no { display: grid; margin: 0 0 4px auto; }
 .sz-chart th:first-child { padding-left: 0; text-align: left; }
-.sz-chart tbody th { font-size: var(--fs-body); font-weight: 900; white-space: nowrap; }
-.sz-chart td { font-family: var(--fat); font-size: 30px; line-height: .9; }
+.sz-chart tbody th { font-size: var(--fs-body); font-weight: 900; overflow-wrap: break-word; }
+.sz-chart.is-wrap tbody th { font-size: var(--fs-caption); line-height: 1.3; }
+.sz-chart td { font-family: var(--fat); font-size: var(--sz-n, 30px); line-height: .9; white-space: nowrap; }
+.sz-chart.is-slim td { font-family: var(--slim); font-weight: 800; line-height: 1.2; }
+.sz-chart.is-plain tbody td { font-family: inherit; font-size: var(--sz-n, 19px); font-weight: 700; line-height: 1.3; }
 .sz-how { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-caption); line-height: 1.45; }
 .sz-how li { display: grid; grid-template-columns: 22px 4.2em 1fr; align-items: baseline; gap: 0 6px; }
 .sz-how .no { align-self: center; }

@@ -312,7 +312,10 @@
 /* 填尺寸：寬深高三格一排；衣服的尺寸表一個尺寸一列 */
 .sl-dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sl-dim { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; font-size: var(--fs-name); font-weight: 900; line-height: 1.4; }
-.sl-dim .input { min-height: 54px; padding-left: 10px; padding-right: 40px; font-family: var(--fat); font-size: 28px; line-height: 1; }
+.sl-dim .input { height: 60px; padding-left: 7px; padding-right: 35px; font-family: var(--fat); font-size: 28px; line-height: 1; }
+/* 四個數字（120.5）、五個數字在 360 寬的手機放不下 28px：小一號。不能小於 16px，iPhone 點進去會自動放大畫面 */
+.sl-dim .input[data-long="1"] { font-size: 21px; }
+.sl-dim .input[data-long="2"] { font-size: 18px; }
 .sl-dim .affix { right: 8px; font-size: var(--fs-micro); }
 .sl-chart { display: grid; gap: 6px; }
 .sl-chart > [role="row"] { display: grid; grid-template-columns: 46px repeat(var(--n), minmax(0, 1fr)); align-items: center; gap: 6px; }
@@ -320,6 +323,13 @@
 .sl-chart [role="columnheader"]:first-child { text-align: left; }
 .sl-chart [role="rowheader"] { font-size: var(--fs-body); font-weight: 900; overflow-wrap: anywhere; }
 .sl-chart .input { min-height: var(--tap); padding: 0 4px; text-align: center; font-family: var(--slim); font-size: 19px; font-weight: 800; }
+/* 數字打太大、存的時候不會算的那一格：紅框（跟填錯的格子一樣）；旁邊那句話自己一行 */
+.sl-dim .input[aria-invalid="true"], .sl-chart .input[aria-invalid="true"] { box-shadow: inset 0 0 0 3px var(--stamp); }
+.sl-over { display: block; }
+/* 面板是描圖紙，後面的東西會透上來，紅字壓在比較暗的地方只剩 4.2:1：面板裡這句照描圖紙的規矩用黑字，是哪一格看紅框 */
+.sl-measure .sl-over { color: var(--text-1); }
+/* 寬深高、尺寸表只存一種：另一種會留著還是換掉，寫在切換鈕下面（沒話要講的時候不佔位置） */
+.sl-own-keep:not(:empty) { margin-top: var(--s3); }
 .sl-lsize .sz-none { gap: 6px; }
 .sheet-foot .btn.sl-measure-drop { flex: 0 0 auto; }
 .sl-listing .field .stepper button { height: 62px; width: 50px; }

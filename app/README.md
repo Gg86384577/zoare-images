@@ -79,7 +79,7 @@ tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
 8. Logo 用圖檔（`LOGO_DARK`／`LOGO_WHITE`），不重打字。
 9. 動態：進場用 `.fx-rise`／`.fx-place`／`.fx-pop`（一載入就看得到，不靠捲動觸發）；互動回饋用 `js/core/motion.js`；尊重「減少動態」。
 10. 不用 `alert/confirm/prompt`（用 `confirmSheet`、`toast`）；不用 `100vh`；不連外部圖片與字型；連結只用畫面內導覽。
-11. 舊 iPhone 也要能跑：不用正規式的「前面不能是」（lookbehind）、`color-mix`、`:has()`。
+11. 舊 iPhone 也要能跑：不用正規式的「前面不能是」（lookbehind）、`color-mix`、`:has()`。`xs.at(-1)` 可以用（iOS 15.0–15.3 沒有，`js/core/compat.js` 補上了，`main.js` 第一個載入它）。
 12. 給旁白（螢幕朗讀）用的名字要包含畫面上看得到的字：按鈕裡有字就不要另外寫 `aria-label`，要補充的話放在 `.sr-only` 裡（`tools/a11y.cjs` 會檢查）。
 13. 註解與介面文字用繁體中文，寫給不懂程式的人也看得懂。
 
@@ -181,16 +181,24 @@ sizeOf(item) → null | { w?, d?, h?, len?, dia?, box?, lo?, hi?, sit?, foot?, f
 sizeText(size) → "約寬 8 × 深 5 × 高 12 公分"   sizeShort(item) → "高 12 cm"｜"S–XL"（商品卡角落用）   longest(size)   bandOf(item) → "s" | "m" | "l" | ""   BANDS
 chartOf(item) → null | { cols: ["衣長", "胸圍"], rows: [{ size: "M", v: [62, 100] }], to?, note? }   // 衣服的尺寸表（平放量、公分）；to＝廠商寫範圍的那幾欄寫到多少   PLACES（可以量的地方）
 specRows(item) → [["尺寸", …], ["容量", …], ["材質", …], ["說明", …]]   sizeLines(item) → ["M：衣長 62、胸圍 100 公分"]
-fixSize(x) / fixChart(c, sizes)      // 把別人填的資料整理乾淨（亂填、負的、太大的都不收）
+fixSize(x) / fixChart(c, sizes)      // 把別人填的資料整理乾淨（亂填、負的、太大的都不收）   SIZE_MAX → { side: 400, wear: 300 }（寬深高、尺寸表最多到幾公分）
 // js/core/sizes.js（畫面）
 SizeBlock(item, { bleed, onAsk })    // 方格紙上照實際大小擺出來＋旁邊放硬幣／卡片／手機／A4／人來比＋大數字＋規格表
 SizeChart(item, { bleed })           // 衣服：示意圖（標 A、B…）＋尺寸表＋每一欄怎麼量
-SizeTable(item)   SizeBoard(item, { width })   SizeMark(item)（商品卡上的小標）   SpecTable(rows)
+SizeTable(item, { letters?, width? })   SizeBoard(item, { width })   SizeMark(item)（商品卡上的小標）   SpecTable(rows)
+// 只算、不碰畫面的三個（tests/sizes.test.mjs）：
+wearShape(item, cols) → { up, low: "skirt"|"legs"|"", arms }      // 這是什麼衣服：洋裝＝上半身接裙子、連身褲＝上半身接褲管
+wearPlan(shape, cols, vals, W, own?) → { d, marks, letters, exact, H, … }   // 示意圖怎麼畫、字母標在哪；圖上標不到的欄位不發字母
+tablePlan(chart, { letters?, fit? }) → { px, gap, slim, stack, fold, wrap, widths }   // 尺寸表怎麼排才不會比手機寬
 ```
 
 - 方格紙上的商品：有去背、而且寬高都知道 → 照實際比例放；只知道一邊 → 只有標數字的那一邊照實放；沒去背 → 畫一個照尺寸的虛線框，照片放進去對照。圖下面那行小字會照實說是哪一種。
 - 比大小的東西（十元硬幣 2.6、卡片 8.6×5.4、手機約 7×15、A4、160 公分的人）和衣服示意圖都是示意。
+- 尺寸表永遠跟外面一樣寬，不左右捲：最多 6 欄、數字到 300.5、尺寸名稱 12 個字都排得下。放不下的時候照順序：字母疊到欄名上面 → 長的尺寸名稱折兩行 → 數字縮小（型錄版 30px 起、店面版 19px 起，最小 12px）。
+- 衣服示意圖、表頭、「量哪裡」三個地方的字母是同一份（`wearPlan` 發的），所以表上有的字母圖上一定找得到；右上角「示意圖」的牌子會蓋到衣服或量線時，整件往下挪。
+- 「比大小」那排按鈕只做一次，換的時候只改哪一顆亮著，鍵盤和旁白的游標才會留在剛按的那一顆。
 - 小賣家：ZOARÉ 的商品廠商沒給尺寸時可以自己量了補上（`seller.js` 的 `setMeasure`），畫面上會標「店家自己量的」；廠商有給的以廠商為準。自己的商品在商品資料填（寬深高或尺寸表、材質）。
+- 自己的商品的表單（`seller/ownitem.js`＋`seller/sizeform.js`）：新商品的分類先放「其他」（文案不會有「#其他」）；顏色、尺寸打了字沒按「加上」，存的時候一樣算；寬深高和尺寸表只存一種：現在選的那一種有填就存它，沒填的話另一種填過的照舊留著（`specToSave`），會留還是會換掉先寫在切換鈕下面；數字超過上限（`SIZE_MAX`）那一格會框起來、旁邊講「最多 400 公分，這格先不算」；寬深高的數字打到四位數字會自動小一號，格子裡才看得完。
 - 文案（`copy.js`）自動帶「尺寸／材質／說明」各一行；LINE、IG、Threads 這種短貼文只帶尺寸。
 
 ### 規則 `rules.js`（純函式，照現有商城）
@@ -241,7 +249,8 @@ applyFormula(formula, { cost, platform? }) → { price, cost, fee, profit, margi
 sourceOf(item)   formulaText(formula)   MODES   ROUNDS   DEFAULT_FORMULAS / DEFAULT_PLATFORMS / DEFAULT_SOURCES
 // copy.js
 postCopy({ item, price, deadlineText?, choices? }, platform, store) → 排好版的文案   groupNotice([{ item, price }], store)   copyIsClean(text)
-specLines(item, { short?, have? }) → ["尺寸：約寬 8 × 高 12 公分", "材質：帆布"]      // 文案裡的規格，一行一件事；short＝只留尺寸、容量；have＝客人買得到的款式（衣服只列那幾個尺寸）
+specLines(item, { short?, have?, most? }) → ["尺寸：約寬 8 × 高 12 公分", "材質：帆布"]      // 文案裡的規格，一行一件事；short＝只留尺寸、容量；have＝客人買得到的款式（衣服只列那幾個尺寸，尺寸的名字整個比、不拆開）；
+                                                                                    // most＝一組好幾種大小的最多寫幾種（貼文給 2，後面接「…等 3 種大小」；沒給就全部寫）。有「尺寸：S、M」可以選的商品，量出來的那一行叫「大小」
 arriveText(item) → 給小賣家的客人看的交期（批發商品從「叫貨後」算，不從結單算；只有批發的角色商品會寫「正版」）
 // seller.js：seller.get() → { store: { name, lineId, intro, open }, formulas, sources, platforms, pickups, listings, plusOnes, deadlineText, own, sold, look }（照片另外存在 store `pics`）
 setupStore({ name, lineId, intro, presetId?, platformIds? })   updateStore(patch)   setDeadline(text)   setPickup(id, patch)   resetSeller()   seedSeller()（示範商城）

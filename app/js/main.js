@@ -1,5 +1,6 @@
 // ZOARÉ app — 入口：註冊「入口頁、客人版、調度台」三個 app，然後打開入口頁。
 // 一個畫面一個檔（js/shop、js/seller、js/console），第一次用到才載入。
+import "./core/compat.js";      // 要排第一個：先把舊 iPhone 沒有的東西補上
 import { registerApp, openApp, nav } from "./core/app.js";
 import { dumpAll, hydrateFrom } from "./core/store.js";
 import { applyPrefs } from "./data/prefs.js";

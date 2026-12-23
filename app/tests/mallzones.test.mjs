@@ -284,6 +284,82 @@ test("自己的商品：存檔會檢查，馬上能上架，售價就是他填�
   assert.equal(M.isListed(o.id), true);
 });
 
+test("自己的商品的尺寸規格：寬深高和尺寸表只存一種；現在選的那一種沒填，另一種填過的要留著，不能切過去看一眼就不見", async () => {
+  const { specToSave } = await import("../js/seller/sizeform.js");
+  const box = { w: 8, d: 6, h: 12 }, chart = { cols: ["衣長", "胸圍"], rows: [{ size: "S", v: [60, 96] }, { size: "M", v: [62, 100] }] }, sizes = ["S", "M"];
+  // 現在選的那一種有數字：存它；另一種有填過的會換掉（畫面先講），沒填過的就沒事
+  assert.deepEqual(specToSave({ wear: false, size: box, chart, sizes }), { size: box, chart: null, other: "drop" });
+  assert.deepEqual(specToSave({ wear: true, size: box, chart, sizes }), { size: null, chart, other: "drop" });
+  assert.deepEqual(specToSave({ wear: false, size: box, chart: null, sizes }), { size: box, chart: null, other: "" });
+  assert.deepEqual(specToSave({ wear: true, size: null, chart, sizes }), { size: null, chart, other: "" });
+  // 現在選的那一種是空的：另一種照舊留著
+  assert.deepEqual(specToSave({ wear: true, size: box, chart: null, sizes }), { size: box, chart: null, other: "keep" });
+  assert.deepEqual(specToSave({ wear: true, size: box, chart: { cols: ["衣長"], rows: [] }, sizes }), { size: box, chart: null, other: "keep" }, "只點了要量哪裡、一個數字都沒填，不算有填");
+  assert.deepEqual(specToSave({ wear: true, size: box, chart: { cols: ["胸圍"], rows: [{ size: "S", v: [350] }] }, sizes }), { size: box, chart: null, other: "keep" }, "打太大、不會存的數字也不算有填");
+  assert.deepEqual(specToSave({ wear: false, size: null, chart, sizes }), { size: null, chart, other: "keep" });
+  assert.deepEqual(specToSave({ wear: false, size: { w: "" , d: "0", h: "999" }, chart, sizes }), { size: null, chart, other: "keep" });
+  // 兩種都沒有：什麼都不存（自己把數字清掉，就是要拿掉）
+  for (const wear of [true, false]) assert.deepEqual(specToSave({ wear, size: null, chart: null, sizes }), { size: null, chart: null, other: "" });
+  assert.deepEqual(specToSave(), { size: null, chart: null, other: "" });
+  // 尺寸表只算現在還有的尺寸；沒分尺寸的是「F」那一列
+  assert.deepEqual(specToSave({ wear: false, size: null, chart, sizes: ["M"] }).chart, { cols: ["衣長", "胸圍"], rows: [{ size: "M", v: [62, 100] }] });
+  assert.deepEqual(specToSave({ wear: false, size: box, chart, sizes: ["XL"] }), { size: box, chart: null, other: "" }, "那幾個尺寸都拿掉了，表也就沒有了");
+  assert.deepEqual(specToSave({ wear: true, size: null, chart: { cols: ["衣長"], rows: [{ size: "F", v: [55] }] }, sizes: [] }).chart, { cols: ["衣長"], rows: [{ size: "F", v: [55] }] });
+
+  // 跟表單一樣存一次（saveOwn({ ...畫面上的資料, size, chart })）：存進去的就是上面說的
+  const form = (had, wear, d = {}) => { const now = { ...had, ...d }, spec = specToSave({ wear, size: now.size, chart: now.chart, sizes: now.sizes }); return M.saveOwn({ ...now, size: spec.size, chart: spec.chart }, NOW); };
+  const cup = own({ name: "陶杯", size: box });
+  assert.deepEqual(form(cup, true).size, box, "原本有寬深高，切到衣服什麼都沒填就存：還在");
+  assert.equal(form(cup, true).chart, undefined);
+  const knit = own({ name: "針織衫", cat: "衣服", sizes, chart });
+  assert.deepEqual(form(knit, false).chart, chart, "原本有尺寸表，切到一般商品什麼都沒填就存：還在");
+  assert.equal(form(knit, false).size, undefined);
+  const swapped = form(cup, true, { chart: { cols: ["衣長"], rows: [{ size: "F", v: [55] }] } });
+  assert.deepEqual([swapped.size, swapped.chart], [undefined, { cols: ["衣長"], rows: [{ size: "F", v: [55] }] }], "真的填了尺寸表才換掉寬深高");
+  const pot = own({ name: "花盆", size: box }), cleared = form(pot, false, { size: null });
+  assert.deepEqual([M.getOwn(pot.id).size, cleared.size, cleared.chart], [undefined, undefined, undefined], "自己把三格清空再存，就是拿掉");
+});
+
+test("尺寸打太大：格子旁邊那句話寫得出是哪一格、最多多少；講的上限跟存的時候真的收的一樣", async () => {
+  const { SIZE_MAX, overText } = await import("../js/seller/sizeform.js");
+  const Z = await import("../js/data/size.js");
+  assert.equal(overText([], 400), "");
+  assert.equal(overText(["寬"], SIZE_MAX.side), "寬最多 400 公分，這格先不算。");
+  assert.equal(overText(["寬", "高"], SIZE_MAX.side), "寬、高最多 400 公分，這 2 格先不算。");
+  assert.equal(overText(["寬", "深", "高"], SIZE_MAX.side), "寬、深、高最多 400 公分，這 3 格先不算。");
+  assert.equal(overText(["胸圍"], SIZE_MAX.wear), "胸圍最多 300 公分，這格先不算。");
+  assert.equal(overText(["S 的胸圍", "M 的胸圍"], SIZE_MAX.wear), "S 的胸圍、M 的胸圍最多 300 公分，這 2 格先不算。");
+  assert.equal(overText(["S 的衣長", "S 的胸圍", "M 的衣長", "M 的胸圍", "L 的衣長"], SIZE_MAX.wear), "S 的衣長、S 的胸圍、M 的衣長等 5 格最多 300 公分，都先不算。");
+  for (const text of [overText(["寬"], 400), overText(["寬", "深"], 400), overText(["a", "b", "c", "d"], 300)]) assert.ok(!FORBIDDEN.test(text) && !SIMPLIFIED.test(text), text);
+  // 格子裡打得出來的數字（最多五個字、小數一位）一個一個試：會講「太大」的，就是存的時候不收的；沒講的，存的時候都有收
+  const typed = [];
+  for (let i = 1; i <= 9999; i++) typed.push(String(i / 10));
+  for (const n of [1000, 1234, 4000, 9999, 10000, 99999]) typed.push(String(n));
+  for (const v of typed) {
+    assert.equal(Z.fixSize({ w: v }) === null, Number(v) > SIZE_MAX.side, `寬 ${v}`);
+    assert.equal(Z.fixSize({ h: v, w: 5 }).h === undefined, Number(v) > SIZE_MAX.side, `高 ${v}`);
+    assert.equal(Z.fixChart({ cols: ["胸圍"], rows: [{ size: "F", v: [v] }] }, ["F"]) === null, Number(v) > SIZE_MAX.wear, `胸圍 ${v}`);
+  }
+  assert.deepEqual([Z.fixSize({ w: "400" }), Z.fixSize({ w: "400.1" })], [{ w: 400 }, null]);
+  assert.deepEqual([Z.fixChart({ cols: ["胸圍"], rows: [{ size: "F", v: ["300"] }] }, ["F"]).rows[0].v, Z.fixChart({ cols: ["胸圍"], rows: [{ size: "F", v: ["300.1"] }] }, ["F"])], [[300], null]);
+});
+
+test("自己的商品沒選分類就是「其他」：不會幫他挑一個他沒選的分類，貼文也不會多一個標籤", () => {
+  assert.equal(OWN_CATS[OWN_CATS.length - 1], "其他");
+  assert.equal(own({}).cat, "其他");
+  assert.equal(own({ name: "亂填分類", cat: "不存在的分類" }).cat, "其他");
+  // 新商品那張空白表單，分類先放「其他」（以前放第一個「吊飾・鑰匙圈」，沒去改的毛衣貼文就帶了 #吊飾鑰匙圈）
+  const src = readFileSync(ROOT + "js/seller/ownitem.js", "utf8"), blank = src.split("\n").find((l) => l.startsWith("const BLANK"));
+  assert.match(blank, /cat: OWN_CATS\[OWN_CATS\.length - 1\]/);
+  const o = own({ name: "沒選分類的毛衣" }), store = M.seller.get().store;
+  for (const p of F.DEFAULT_PLATFORMS) {
+    const text = P.postCopy({ item: M.itemOf(o.id), price: o.price, choices: M.choicesOf(M.itemOf(o.id)) }, p, store);
+    assert.ok(!/#其他|#吊飾/.test(text), `${p.id}：\n${text}`);
+  }
+  const picked = own({ name: "有選分類的毛衣", cat: "衣服" });
+  assert.match(P.postCopy({ item: M.itemOf(picked.id), price: 480 }, F.DEFAULT_PLATFORMS.find((p) => p.id === "ig"), store), /#衣服 #團購 #台灣現貨$/);
+});
+
 test("自己的商品：沒填進貨價不能寫成全賺；沒填庫存就是不限量", () => {
   const o = own({ cost: "", stock: "" });
   const l = M.listOne(o.id, {}, NOW);

@@ -15,10 +15,12 @@ import { WHERE, arriveText, badgeFor, copyIsClean } from "../data/copy.js";
 import { LIMIT, seller, getFormula, getOwn, newOwnId, listOne, listingOf, picOf, dropPic, saveOwn, savePic, removeOwn, restoreOwn } from "../data/seller.js";
 import { Loading, Seg, lightOnly, pickFormula, ready, reveal, undoToast } from "./kit.js";
 import { pickPhoto } from "./photo.js";
-import { DimFields, ChartFields } from "./sizeform.js";
+import { sizeText } from "../data/size.js";
+import { DimFields, ChartFields, specToSave, say } from "./sizeform.js";
 import { OWN_CATS, tileOf } from "./tile.js";
 
-const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[0], colors: [], sizes: [], material: "" };
+// 新商品的分類先放最後一個「其他」，不幫他挑一個他沒選的（以前預設第一個「吊飾・鑰匙圈」，沒去改分類的毛衣，貼文就帶了 #吊飾鑰匙圈）
+const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[OWN_CATS.length - 1], colors: [], sizes: [], material: "" };
 const SHIP = { now: ["1 天內", "3 天內", "一週內"], pre: ["約 2 週後", "約 3 週後", "約 1 個月後"] };
 const digits = (s) => String(s).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 
@@ -32,9 +34,9 @@ export default function OwnItemScreen({ params }) {
   const d = had ? { ...had, price: String(had.price), cost: had.cost ? String(had.cost) : "" } : { ...BLANK, id: newOwnId() };
   let pic = had ? picOf(had.id) : "", saved = false;
   const first = JSON.stringify([d, pic]), dirty = () => !saved && JSON.stringify([d, pic]) !== first;
-  let photoEl, photoBtns, cardEl, profitEl, askEl, shipEl, shipInput, shipChips, stockHost, descNote, countEl, specHost, chartEl;
+  let photoEl, photoBtns, cardEl, profitEl, askEl, shipEl, shipInput, shipChips, stockHost, descNote, countEl, specHost, chartEl, keepEl;
   let wear = !!d.chart || (!d.size && d.cat === "衣服");           // 尺寸怎麼填：衣服填尺寸表，其他填寬深高
-  const fields = {};
+  const fields = {}, pending = [];                                  // pending：顏色、尺寸那兩格「打了字還沒加上」的，存之前要收進來
 
   /* ---------- 照片 ---------- */
   /** 旁邊那張商品卡：客人在店裡會看到的樣子 */
@@ -99,29 +101,47 @@ export default function OwnItemScreen({ params }) {
   };
 
   /* ---------- 顏色、尺寸：打一個加一個，用頓號隔開可以一次加好幾個 ---------- */
+  // 打了字沒按「加上」就去點別的東西：字一離開輸入框就先收進資料（take），畫面等手指放開、那一下點完才更新（show）。
+  // 兩件事不能綁在一起做：馬上畫的話，籌碼長出來把下面的東西往下推一排，正要點的那一下會點空；
+  // 等放開才收的話，「存」那一下跑得比它早，剛打的字就沒存到。
   const Words = (key, label, placeholder, onChange) => {
     let host, input, hint;
     const text = () => { hint.textContent = d[key].length >= LIMIT.ownKinds ? `最多 ${LIMIT.ownKinds} 個` : "沒有就不用填"; };
-    const paint = () => { mount(host, d[key].map((w) => html`<button class="chip is-soft" type="button" aria-label=${`拿掉「${w}」`} @click=${() => { d[key] = d[key].filter((x) => x !== w); paint(); }}>${w}${icon("x")}</button>`)); host.hidden = !d[key].length; text(); onChange?.(); };
-    const add = () => {
-      const words = input.value.split(/[、,，/／;；\s]+/).map((w) => [...w.trim()].slice(0, LIMIT.ownKind).join("")).filter(Boolean);
-      if (!words.length) { shake(input); return; }
+    const paint = () => { mount(host, d[key].map((w) => html`<button class="chip is-soft" type="button" @click=${() => { d[key] = d[key].filter((x) => x !== w); paint(); }}><span class="sr-only">拿掉</span>${w}${icon("x")}</button>`)); host.hidden = !d[key].length; text(); onChange?.(); };
+    /** 把輸入框裡的字收進資料，畫面先不動。回傳收了哪一段字（沒有可以收的回空字串） */
+    const take = () => {
+      const typed = input.value, words = typed.split(/[、,，/／;；\s]+/).map((w) => [...w.trim()].slice(0, LIMIT.ownKind).join("")).filter(Boolean);
+      if (!words.length) return "";
       d[key] = [...new Set([...d[key], ...words])].slice(0, LIMIT.ownKinds);
-      input.value = ""; paint();
+      return typed;
     };
+    /** 收好的字畫成籌碼、輸入框清空（這中間又打了別的字就不清） */
+    const show = (typed) => { if (input.value === typed) input.value = ""; paint(); };
+    const add = () => { const typed = take(); if (typed) show(typed); return !!typed; };
+    pending.push(add);
     const el = html`<div class="field"><label for=${`own-${key}`}>${label}</label>
       <div class="chips" role="group" aria-label=${`已經加的${label}`} ref=${(x) => { host = x; }}></div>
-      <div class="row g3"><input id=${`own-${key}`} class="input grow" placeholder=${placeholder} autocomplete="off" enterkeyhint="done" ref=${(x) => { input = x; }} @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } }} @blur=${() => { if (input.value.trim()) afterPress(() => { if (input.value.trim()) add(); }); }}>
-        <button class="btn btn-ghost" type="button" @mousedown=${(e) => e.preventDefault()} @click=${add}>加上</button></div>
+      <div class="row g3"><input id=${`own-${key}`} class="input grow" placeholder=${placeholder} autocomplete="off" enterkeyhint="done" ref=${(x) => { input = x; }} @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!add()) shake(input); } }}
+        @blur=${() => { const typed = take(); if (typed) setTimeout(() => afterPress(() => show(typed)), 0); }}>
+        <button class="btn btn-ghost" type="button" @mousedown=${(e) => e.preventDefault()} @click=${() => { if (!add()) shake(input); }}>加上</button></div>
       <p class="field-hint" ref=${(x) => { hint = x; }}></p></div>`;
     paint();
     return el;
   };
+  /** 顏色、尺寸打了字還沒按「加上」的，現在就收進來、畫出來（存、離開之前都先做） */
+  const addPending = () => { for (const add of pending) add(); };
 
   /* ---------- 尺寸規格：衣服填尺寸表（一個尺寸一列），其他填寬深高；兩種只會存一種 ---------- */
+  // 存哪一種：現在選的這一種有填數字就存它；這一種沒填，另一種填過的照舊留著（specToSave）。會留著還是會換掉，先寫在切換鈕下面。
+  const specNow = () => specToSave({ wear, size: d.size, chart: d.chart, sizes: d.sizes });
+  const paintKeep = () => {
+    const { other } = specNow(), theirs = wear ? `寬深高（${sizeText(d.size)}）` : "尺寸表";
+    say(keepEl, other === "keep" ? `這邊沒填的話，另一邊填的${theirs}會留著。` : other === "drop" ? `寬深高和尺寸表只會存一種。這邊有填，存的時候另一邊的${theirs}會拿掉。` : "");
+  };
   const paintSpec = () => {
-    chartEl = wear ? ChartFields({ sizes: () => d.sizes, value: d.chart, onChange: (v) => { d.chart = v; } }) : null;
-    mount(specHost, wear ? chartEl : DimFields({ value: d.size, onChange: (v) => { d.size = v; } }));
+    chartEl = wear ? ChartFields({ sizes: () => d.sizes, value: d.chart, onChange: (v) => { d.chart = v; paintKeep(); } }) : null;
+    mount(specHost, wear ? chartEl : DimFields({ value: d.size, onChange: (v) => { d.size = v; paintKeep(); } }));
+    paintKeep();
   };
   const pickSpec = (id) => { wear = id === "wear"; paintSpec(); };
 
@@ -130,8 +150,10 @@ export default function OwnItemScreen({ params }) {
 
   /* ---------- 存、刪 ---------- */
   function save() {
+    addPending();
+    const spec = specNow();
     let own;
-    try { own = saveOwn({ ...d, cost: d.cost || 0, size: wear ? null : d.size, chart: wear ? d.chart : null }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
+    try { own = saveOwn({ ...d, cost: d.cost || 0, size: spec.size, chart: spec.chart }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
     const before = picOf(own.id), put = pic === before ? { ok: true } : pic ? savePic(own.id, pic) : (dropPic(own.id), { ok: true });
     if (!listingOf(own.id)) listOne(own.id);
     saved = true;
@@ -148,7 +170,7 @@ export default function OwnItemScreen({ params }) {
     nav.pop();
     undoToast("刪掉了", () => restoreOwn(pack), { icon: "trash" });
   }
-  const leave = async () => { if (!dirty() || (await confirmSheet({ title: "還沒存，要離開嗎？", text: "剛剛填的不會留下來。", yes: "離開", no: "繼續填" }))) nav.pop(); };
+  const leave = async () => { addPending(); if (!dirty() || (await confirmSheet({ title: "還沒存，要離開嗎？", text: "剛剛填的不會留下來。", yes: "離開", no: "繼續填" }))) nav.pop(); };
 
   const Head = (title, note) => html`<div class="section-head"><h2 class="t-h1">${title}</h2>${note ? html`<span class="t-caption">${note}</span>` : null}</div>`;
   const body = html`
@@ -188,11 +210,11 @@ export default function OwnItemScreen({ params }) {
           <p class="field-hint row between g3"><span>前三行會放在商品頁和文案裡</span><span class="num" ref=${(x) => { countEl = x; }}></span></p>
           <div class="notice notice-need" ref=${(x) => { descNote = x; }}>${icon("alert")}<span>裡面有「進貨價」「批發」這類的字，客人看得到，確定要寫嗎？</span></div></div>
         ${Words("colors", "顏色", "例：奶茶、雪白")}
-        ${Words("sizes", "尺寸", "例：S、M、L", () => chartEl?.refresh())}
+        ${Words("sizes", "尺寸", "例：S、M、L", () => { chartEl?.refresh(); if (keepEl) paintKeep(); })}
       </div>
       ${Head("尺寸規格", "可以不填")}
       <div class="ruled col g5 sl-own-spec">
-        ${Seg([{ id: "box", name: "一般商品" }, { id: "wear", name: "衣服" }], wear ? "wear" : "box", pickSpec, "尺寸怎麼填")}
+        <div>${Seg([{ id: "box", name: "一般商品" }, { id: "wear", name: "衣服" }], wear ? "wear" : "box", pickSpec, "尺寸怎麼填")}<p class="field-hint sl-own-keep" aria-live="polite" ref=${(x) => { keepEl = x; }}></p></div>
         <div ref=${(x) => { specHost = x; }}></div>
         ${Text("material", "材質", { max: LIMIT.ownMaterial, placeholder: "例：棉、毛線", hint: "客人會在店面和文案看到" })}
       </div>

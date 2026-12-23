@@ -3,10 +3,12 @@
 // 只寫給小賣家的客人看的字：新台幣售價、出貨國、交期。不會出現進貨價、廠商名。
 
 import { badgeOf, leadText } from "./rules.js";
-import { specRows, sizeLines, chartOf } from "./size.js";
+import { specRows, sizeLines, chartOf, sizeOf, sizeText } from "./size.js";
 
 const nt = (n) => "NT$" + Math.round(n).toLocaleString("en-US");
 const tag = (s) => "#" + String(s || "").replace(/[\s・×（）()／/]+/g, "");
+/** 分類的標籤。「其他」不算分類（自己的商品沒選分類也是放在「其他」），印成「#其他」沒有人會搜，不放 */
+const typeTag = (item) => (item.type && item.type !== "其他" ? tag(item.type) : "");
 
 /** 有授權的角色商品（批發那條線）才能寫「正版」；女裝、代購、小賣家自己的商品都不寫 */
 const licensed = (item) => item.line === "jp";
@@ -43,16 +45,45 @@ const arriveNoClose = (item, badge) => arriveAfter(item, badge).replace(/^結單
 // ZOARÉ 自己的批發條件（幾件起批、整箱叫貨、拍賣專區…）是寫給小賣家看的，不能印給小賣家的客人
 const WHOLESALE = /批發|叫貨|整箱|一箱|專區|拍賣|售完為止|滿\s*\d+\s*[件個]|[件個]起|起訂|起批|最低訂購|拆賣|混搭|湊|進貨|廠商|會員價|VIP/i;
 /**
- * 給客人看的規格，一行一個重點：「尺寸：約寬 8 × 深 5 × 高 12 公分」「材質：聚酯纖維」；衣服的尺寸表一個尺寸一行「M：衣長 60、胸圍 96 公分」。
- * short＝短貼文（LINE、IG、Threads）只帶尺寸和容量；have＝客人真的買得到的款式（有寫的話，尺寸表只留那幾個尺寸）。講批發條件的字會拿掉。
+ * 衣服的尺寸表，一個尺寸一行。have 有寫客人買得到哪幾個尺寸的話，只留那幾列（賣完、沒進的不寫）。
+ * 尺寸的名字整個拿來比，只去掉前後空白，不拆開、不猜：「L-XL」「2xl」「S*」「加大」都是一個尺寸；表裡的「F」印出來是「單一尺寸」，比的時候還是「F」。
+ * have 的每一項可能就是尺寸（自己的商品填的「M」），也可能是女裝叫貨的款式「顏色・尺寸」（「黑・M」：最後一個「・」後面那段是尺寸；尺寸自己有「・」的，整段結尾對得上也算）。
  */
-export function specLines(item, { short = false, have = [] } = {}) {
+function wearLines(item, have) {
+  const c = chartOf(item);
+  if (!c) return [];
+  const names = have.map((x) => String(x).trim());
+  const sold = (size) => { const s = String(size).trim(); return names.some((t) => t === s || t.endsWith(`・${s}`) || t.slice(t.lastIndexOf("・") + 1).trim() === s); };
+  // have 裡一個尺寸都認不出來（沒給，或只有顏色、款式）：不知道哪幾個買得到，整張表照寫
+  if (![...(item.sizes || []), ...c.rows.map((r) => r.size)].some(sold)) return sizeLines(item);
+  const rows = c.rows.filter((r) => sold(r.size));
+  return rows.length ? sizeLines({ ...item, chart: { ...c, rows } }) : [];
+}
+
+/**
+ * 一組好幾件、每件不一樣大的（三件組）：全部列出來，那一行會長到沒人看完。
+ * most＝最多寫幾種；超過就只寫前面幾種，後面接「…等 3 種大小」。沒超過（或 most 是 0）回空字串，照原本的寫。
+ */
+function fewSizes(item, most) {
+  const s = sizeOf(item), seen = new Set();
+  // 一件一件看印出來長怎樣：印不出來的不算，印出來一模一樣的算同一種（「等 3 種」不能把一樣大的數兩次）
+  const kinds = s ? [s, ...(s.also || [])].filter((x) => { const t = sizeText({ ...x, also: [] }); return t && !seen.has(t) && seen.add(t); }) : [];
+  return most > 0 && kinds.length > most ? `${sizeText({ ...kinds[0], also: kinds.slice(1, most) })}…等 ${kinds.length} 種大小` : "";
+}
+/** 貼文裡一組最多寫幾種大小（店面的商品介紹、商品頁不限，全部列出來） */
+const POST_SIZES = 2;
+
+/**
+ * 給客人看的規格，一行一個重點：「尺寸：約寬 8 × 深 5 × 高 12 公分」「材質：聚酯纖維」；衣服的尺寸表一個尺寸一行「M：衣長 60、胸圍 96 公分」。
+ * short＝短貼文（LINE、IG、Threads）只帶尺寸和容量；have＝客人真的買得到的款式（有寫的話，尺寸表只留那幾個尺寸）；
+ * most＝一組好幾種大小的最多寫幾種（貼文給 2，沒給就全部寫）。講批發條件的字會拿掉。
+ */
+export function specLines(item, { short = false, have = [], most = 0 } = {}) {
   const keep = (v) => String(v).split("、").filter((x) => x && !WHOLESALE.test(x)).join("、");
-  const rows = specRows(item).map(([k, v]) => [k, keep(v)]).filter(([k, v]) => v && (!short || k === "尺寸" || k === "容量"));
-  let wear = chartOf(item) ? sizeLines(item) : [];
-  const mine = wear.filter((line) => { const size = line.split("：")[0]; return have.some((x) => String(x).split(/[\s・／/、,，x×*-]+/).includes(size)); });
-  if (mine.length) wear = mine;
-  return [...wear, ...rows.map(([k, v]) => `${k}：${v}`)];
+  const rows = specRows(item).map(([k, v]) => [k, keep((k === "尺寸" && fewSizes(item, most)) || v)]).filter(([k, v]) => v && (!short || k === "尺寸" || k === "容量"));
+  // 有「尺寸：S、M」可以選的商品，量出來的那一行叫「大小」，貼文裡才不會有兩行都叫「尺寸」（跟 size.js 的 sizeLines 一樣）
+  const name = (k) => (k === "尺寸" && item?.sizes?.length ? "大小" : k);
+  return [...wearLines(item, have), ...rows.map(([k, v]) => `${name(k)}：${v}`)];
 }
 
 const closing = (l) => (l.deadlineText ? `結單：${l.deadlineText}` : "結單：__/__");
@@ -76,9 +107,9 @@ export function postCopy(listing, platform, store = {}) {
   const have = (listing.choices || []).flatMap((c) => c.options);
   // 女裝沒有寫他叫了哪幾款的時候，至少把有哪些顏色寫出來
   const colors = !kinds.length && item.packText && item.line === "women" && item.colors?.length ? [`顏色：${item.colors.join("、")}`] : [];
-  const points = (mark) => [...notes, ...specLines(item, { have }), ...colors, ...kinds].map((x) => `${mark} ${x}`);
+  const points = (mark) => [...notes, ...specLines(item, { have, most: POST_SIZES }), ...colors, ...kinds].map((x) => `${mark} ${x}`);
   // LINE、IG、Threads 的貼文短：介紹、尺寸、款式自己一段（沒有就不空行），材質那些不放
-  const extra = [...notes, ...specLines(item, { short: true, have }), ...kinds].map((x) => `• ${x}`);
+  const extra = [...notes, ...specLines(item, { short: true, have, most: POST_SIZES }), ...kinds].map((x) => `• ${x}`);
   const block = extra.length ? ["", ...extra] : [];
   const idLines = lineId ? ["LINE ID", lineId] : [];
 
@@ -93,7 +124,7 @@ export function postCopy(listing, platform, store = {}) {
       licensed(item) ? "📌 正版商品，收到有問題請先拍照聯絡" : "📌 收到有問題請先拍照聯絡",
       "📌 下單前可以先聊聊確認數量",
       "",
-      [tag(item.series), tag(item.type), licensed(item) ? "#正版" : "", "#" + badge].filter((t) => t.length > 1).join(" "),
+      [tag(item.series), typeTag(item), licensed(item) ? "#正版" : "", "#" + badge].filter((t) => t.length > 1).join(" "),
     ].join("\n");
   }
   if (style === "ig") {
@@ -109,7 +140,7 @@ export function postCopy(listing, platform, store = {}) {
       "留言「+1」或私訊喊單",
       ...(idLines.length ? ["", ...idLines] : []),
       "",
-      [tag(item.series), tag(item.type), "#團購", "#" + badge].filter((t) => t.length > 1).join(" "),
+      [tag(item.series), typeTag(item), "#團購", "#" + badge].filter((t) => t.length > 1).join(" "),
     ].join("\n");
   }
   if (style === "threads") {

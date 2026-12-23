@@ -106,7 +106,9 @@ export function heroTransition(from, to, host = document.getElementById("device"
 
 /** 按住拖曳的小工具：drag(el, { move(dx, dy), end(dx, dy, vy) }) */
 /* 手指（或滑鼠）還按著的時候，先不要動版面：東西一移位，正要點的那一下就點空了。
-   afterPress(fn)：沒有人按著就馬上做；按著的話等放開、那一下點完才做 */
+   afterPress(fn)：沒有人按著就馬上做；按著的話等放開、那一下點完才做。
+   在 blur 裡用的話，外面要先包一層 setTimeout(…, 0)：手指點的時候順序是「放開 → blur → click」，blur 來的時候已經沒有人按著，
+   馬上做的話版面一動，後面那個 click 就點空了（seller/ownitem.js 的顏色、尺寸那兩格就是這樣用） */
 let pressing = false;
 if (typeof window !== "undefined") {
   window.addEventListener("pointerdown", () => { pressing = true; }, true);
