@@ -87,12 +87,13 @@ export function postCopy(listing, platform, store = {}) {
     return [
       `${item.name}`,
       "",
-      `💰 ${nt(price)}`,
-      `📦 ${badge}・${arriveAfter(item, badge)}`,
-      `⏰ ${closing(listing)}`,
+      nt(price),
+      "",
+      `📌 ${badge}・${arriveAfter(item, badge)}`,
+      `📌 ${closing(listing)}`,
       ...block,
       "",
-      "👉 留言「+1」或私訊喊單",
+      "留言「+1」或私訊喊單",
       ...(idLines.length ? ["", ...idLines] : []),
       "",
       [tag(item.series), tag(item.type), "#團購", "#" + badge].filter((t) => t.length > 1).join(" "),
@@ -114,7 +115,7 @@ export function postCopy(listing, platform, store = {}) {
     return [
       `【${shop}開團】${item.name}`,
       "",
-      `💰 售價 ${nt(price)}`,
+      `售價 ${nt(price)}`,
       "",
       `📌 ${badge}${abroad(item) ? "（不是台灣現貨）" : ""}`,
       `📌 ${arrive(item)}`,
@@ -128,14 +129,15 @@ export function postCopy(listing, platform, store = {}) {
   }
   // LINE 社群（預設）
   return [
-    `📣 ${item.name}`,
+    item.name,
     "",
-    `💰 ${nt(price)}`,
-    `📦 ${badge}・${arriveAfter(item, badge)}`,
-    `⏰ ${closing(listing)}`,
+    nt(price),
+    "",
+    `📌 ${badge}・${arriveAfter(item, badge)}`,
+    `📌 ${closing(listing)}`,
     ...block,
     "",
-    "👉 回覆「+1」喊單，要幾個就 +幾",
+    "回覆「+1」喊單，要幾個就 +幾",
     ...(idLines.length ? ["", ...idLines] : []),
   ].join("\n");
 }
@@ -150,15 +152,16 @@ export function whereText(items) {
 /** 一則群組公告：把這次開團的商品整理成一則 */
 export function groupNotice(listings, store = {}) {
   const rows = (listings || []).filter((l) => l && l.item);
-  const head = `📣 ${store.name ? store.name + " " : ""}本週開團（${rows.length} 款）`;
+  const head = `${store.name ? store.name + " " : ""}本週開團（${rows.length} 款）`;
   return [
     head,
     "",
     ...rows.map((l, i) => `${i + 1}. ${l.item.name}｜${nt(l.price)}`),
     "",
-    `📅 ${closing(rows[0] || {})}`,
-    `📦 ${whereText(rows.map((l) => l.item))}`,
-    "👉 回覆「+1＋品名」或私訊喊單",
+    `📌 ${closing(rows[0] || {})}`,
+    `📌 ${whereText(rows.map((l) => l.item))}`,
+    "",
+    "回覆「+1＋品名」或私訊喊單",
     ...(store.lineId ? ["", "LINE ID", store.lineId] : []),
   ].join("\n");
 }

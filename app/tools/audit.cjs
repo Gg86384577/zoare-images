@@ -105,7 +105,7 @@ async function measure({ shot, mode, vw, vh }) {
   };
   const out = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], checked: 0 };
   // 浮在內容上面的玻璃列：被它們壓到的字是模糊的，不量（捲開之後會量到）
-  const bars = [...root.querySelectorAll(".navbar, .tabbar, .screen-cta, .sticky-bar, .cta-bar")].filter((b) => shown(b)).map((b) => [b, b.getBoundingClientRect()]);
+  const bars = [...root.querySelectorAll(".navbar, .tabbar, .sticky-bar, .cta-bar, .line-switch, .sl-zones, .bt-dock, .cc-composer")].filter((b) => shown(b)).map((b) => [b, b.getBoundingClientRect()]);
   const underBar = (el, r) => bars.some(([b, br]) => !b.contains(el) && br.width > 0 && r.bottom > br.top && r.top < br.bottom && r.right > br.left && r.left < br.right);
 
   // 1. 文字對比

@@ -538,7 +538,13 @@ test("文案：Threads 也有交期，結單日和「留言 +1」各一行；徽
       if (p.style === "shopee" || p.style === "myship") assert.ok(!/結單/.test(text), `${p.id} 沒有結單日，不能寫「結單後」：${text}`);
     }
   }
-  assert.match(C.postCopy({ item: pre, price: 500 }, plat("line"), store), new RegExp(`📦 ${pre.origin === "kr" ? "韓國" : "日本"}預購・${pre.shipText}出貨，到貨再通知`));
+  assert.match(C.postCopy({ item: pre, price: 500 }, plat("line"), store), new RegExp(`📌 ${pre.origin === "kr" ? "韓國" : "日本"}預購・${pre.shipText}出貨，到貨再通知`));
+  // 貼文排版：重點前面只用 📌 或 •，不要一行一個不一樣的圖案；標題自己一行，後面空一行
+  for (const p of F.DEFAULT_PLATFORMS) {
+    const post = C.postCopy({ item: pre, price: 500, deadlineText: "週日 23:59" }, p, store);
+    assert.ok(!/[\u{1F300}-\u{1FAFF}\u23F0]/u.test(post.replace(/📌/g, "")), p.id); assert.equal(post.split("\n")[1], "", p.id);
+  }
+  assert.ok(!/[\u{1F300}-\u{1FAFF}\u23F0]/u.test(C.groupNotice([{ item: pre, price: 500 }], store).replace(/📌/g, "")));
   assert.match(C.postCopy({ item: dg, price: 500 }, plat("shopee"), store), /代購，買到後約 2–4 週到貨/);
   assert.match(C.postCopy({ item: getItem("w01"), price: 500 }, plat("shopee"), store), /現貨，下單後約 2–3 週到貨/);
   assert.match(C.arriveText(pre), /^預購，/, "單獨用的交期（店面預覽）照舊");

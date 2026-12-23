@@ -23,6 +23,8 @@
 /* 切換列（黏住時的描圖紙由 .sticky-bar.is-stuck 管） */
 .cc-segbar { padding-top: 8px; padding-bottom: 8px; }
 .cc-segbar > .seg { background: var(--page); }
+.cc-segbar.is-stuck > .seg { background: var(--paper); }              /* 黏住時字會變黑，底跟著換成白的（封面選深色才看得到） */
+.cc-segbar.is-stuck > .seg button { transition: none; }
 .btn.cc-danger { align-self: flex-start; color: var(--hot-ink); }
 /* 管到哪些功能：一排負責的 bot 的臉＋功能的名字 */
 .cc-scope { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }

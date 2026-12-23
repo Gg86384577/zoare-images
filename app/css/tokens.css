@@ -105,7 +105,7 @@
   --wait: #8b8782;
 
   /* 描圖紙 */
-  --vellum: rgba(255, 255, 255, .62);
+  --vellum: rgba(255, 255, 255, .7);
   --vellum-thick: rgba(255, 255, 255, .9);
   --vellum-line: 0 0 0 .5px rgba(20, 17, 15, .35);
   --vellum-drop: 0 12px 22px -10px rgba(20, 17, 15, .45);
