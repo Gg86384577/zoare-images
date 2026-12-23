@@ -11,7 +11,7 @@ import { ColorPicker } from "../core/colorpick.js";
 import { countUp, bump, flyTo, retrigger, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { choicesOf as colorsOf } from "../data/prefs.js";
-import { cartQty } from "../data/session.js";
+import { cartQty, isLive } from "../data/session.js";
 import { applyFormula, formulaText } from "../data/formula.js";
 import { seller, LIMIT, setupStore, updateStore, seedSeller, canList, costOf, stats, rollup, rollupToCart, listingsView, listMany, listingOf, toggleListing, readyItems, waitingItems, ownItems } from "../data/seller.js";
 import { openItem } from "../shop/parts.js";
@@ -157,7 +157,7 @@ function Onboarding() {
   function celebrate() {
     const goods = readyItems(), name = seller.get().store.name;
     ob.step = 3; paintRail();
-    demoBtn.hidden = true;
+    if (demoBtn) demoBtn.hidden = true;
     head.classList.add("is-open");
     print();
     head.append(Stamp("開張", { size: "lg", slam: true, tilt: -11 }));
@@ -184,9 +184,9 @@ function Onboarding() {
     <div class="section pg-paper sl-ob-body">
       <ol class="sl-ob-steps" ref=${(x) => { rail = x; }}>${STEPS.map((t, i) => html`<li>${i + 1}　${t}</li>`)}</ol>
       <div class="sl-ob-card" ref=${(x) => { card = x; }}></div>
-      <div class="ruled sl-ob-demo" ref=${(x) => { demoBtn = x; }}>
+      ${isLive() ? null : html`<div class="ruled sl-ob-demo" ref=${(x) => { demoBtn = x; }}>
         <button class="btn btn-plain" type="button" @click=${() => { seedSeller(); nav.refresh(); }}>${icon("eye")}先看示範商城（虛構的店）</button>
-      </div>
+      </div>`}
     </div>`;
   print();
   go(ob.step);

@@ -7,7 +7,7 @@ import { html } from "../core/dom.js";
 import { md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { flip, retrigger } from "../core/motion.js";
-import { session, listOrders } from "../data/session.js";
+import { session, mainOrders } from "../data/session.js";
 import { nextAction } from "../data/rules.js";
 import { etaOf } from "../data/trips.js";
 import { lineOf } from "./parts.js";
@@ -23,7 +23,7 @@ const FILTERS = [
 
 export default function Orders({ params }) {
   const isNeed = (o) => statusView(o).tone === "need";
-  const all = listOrders(), orders = [...all.filter(isNeed), ...all.filter((o) => !isNeed(o))];      // 等你處理的排最上面
+  const all = mainOrders(), orders = [...all.filter(isNeed), ...all.filter((o) => !isNeed(o))];      // 等你處理的排最上面
   const open = (o) => nav.push("order", { id: o.id });
   const inFilter = (o, f) => f === "all" || statusView(o).bucket === f;
   const count = (f) => orders.filter((o) => inFilter(o, f)).length;
@@ -54,7 +54,7 @@ export default function Orders({ params }) {
         ${MiniSteps(o)}<span class="sr-only">，看這張訂單</span>
       </button>
       <div class="sb-ocard-foot">
-        <span class="t-caption grow">${o.status === "已出貨" && o.track ? html`寄件單號<br><span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : html`${etaOf(o) ? html`<b class="t-title sb-geta">${etaOf(o)}</b>` : null}${nextAction(o)}。`}</span>
+        <span class="t-caption grow">${o.status === "已出貨" && o.track ? html`寄件單號<br><span class="num sb-select" ref=${(n) => { codeEl = n; }}>${o.track}</span>` : html`${etaOf(o) ? html`<b class="t-title sb-geta">${etaOf(o)}</b>` : null}${o.line === "daigou" && o.status === "已到貨" ? v.next.replace(/。$/, "") : nextAction(o)}。`}</span>
         ${act}
       </div>
     </article>`;
@@ -101,7 +101,7 @@ export default function Orders({ params }) {
   show(false);
 
   // 訂單狀態有變（例如付款對到了）就重畫一次；只是湊單百分比在動不用管
-  const shape = () => listOrders().map((o) => `${o.id}:${o.status}:${o.ship || ""}`).join();
+  const shape = () => mainOrders().map((o) => `${o.id}:${o.status}:${o.ship || ""}`).join();
   let seen = shape();
   el.onDestroy = session.subscribe(() => {
     if (shape() === seen || !el.isConnected) return;

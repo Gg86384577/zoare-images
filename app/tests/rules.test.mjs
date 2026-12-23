@@ -1,7 +1,7 @@
 // 規則：價格、訂購單位、門檻、徽章與交期、運費、代購費用、訂單進度（都照現有商城）
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOW, HOUR, FORBIDDEN, ready } from "./helpers.mjs";
+import { NOW, HOUR, DAY, FORBIDDEN, ready } from "./helpers.mjs";
 import { getItem, getPool, listItems, clearance } from "../js/data/catalog.js";
 import * as R from "../js/data/rules.js";
 
@@ -389,4 +389,30 @@ test("購物車分組：不用湊單的現貨寫從哪一國；預購另外一�
   assert.equal(later.shipText, pre.shipText);
   assert.doesNotMatch(later.label, /現貨/);
   assert.doesNotMatch(now.label + later.label, FORBIDDEN);
+});
+
+test("取消、退款的進度：只寫走過的幾步和結果，不留還沒走到的站", () => {
+  const o = { line: "jp", at: NOW - DAY, status: "已取消", times: { 待付款: NOW - DAY }, lines: [{ id: "x", qty: 1 }], groups: [{ pool: "A", state: "wait" }] };
+  assert.deepEqual(R.orderProgress(o).map((s) => [s.label, s.state]), [["下單", "done"], ["已取消", "done"]]);
+  const dg = { line: "daigou", at: NOW - DAY, status: "已取消", times: { 待付款: NOW - DAY, 已付款: NOW - HOUR }, lines: [{ id: "d", qty: 1, mode: "buy" }], groups: [] };
+  assert.deepEqual(R.orderProgress({ ...dg, refund: "wait" }).map((s) => [s.label, s.state]), [["下單", "done"], ["確認收款", "done"], ["沒有買到", "done"], ["退款", "now"]]);
+  assert.deepEqual(R.orderProgress({ ...dg, refund: "done" }).at(-1).label, "已退款");
+  assert.match(R.nextAction({ ...dg, refund: "wait" }), /全額退給你/);
+  assert.match(R.nextAction({ ...dg, refund: "done" }), /已經全額退款/);
+});
+
+test("補運費的金額：從老闆寫的那段話抓得出來；抓不準就讓客人自己填", () => {
+  for (const [text, n] of [["2 公斤，國際 NT$800＋賣貨便 NT$38，共 NT$838", 838], ["運費 1,238 元", 1238], ["NT$338", 338], ["共 2 公斤 = 838", 838], ["ZD261223YQTR 運費 500", 500], ["12/25 到，2 公斤", 0], ["800 加 38", 0], ["", 0], ["運費 99999", 0]]) assert.equal(R.feeAmount(text), n, text);
+});
+
+test("只能自己買、只能幫買的代購，說法跟著走；老闆有寫規則就用老闆的", () => {
+  assert.deepEqual(R.dgRules({ dg: { rules: ["老闆寫的"] } }), ["老闆寫的"]);
+  assert.match(R.dgRules({ dg: { mode: "self" } }).join(), /只收代購費/);
+  assert.match(R.dgRules({ dg: { mode: "buy" } }).join(), /沒買到，已付的全額退/);
+  assert.equal(R.dgState({ quote: true, dg: {} }, NOW), "soon", "價格還沒公布，還不能買");
+  const g = (state) => ({ pool: "direct-kr", state, origin: "kr" });
+  assert.equal(R.isComing({ status: "已到貨", groups: [{ state: "arr" }] }, g("direct")), true);
+  assert.equal(R.isComing({ status: "已到貨", groups: [g("direct")] }, g("direct")), false);
+  assert.equal(R.isComing({ status: "已出貨", groups: [] }, g("direct")), false);
+  assert.equal(R.isComing({ status: "已付款", groups: [] }, g("sh")), false);
 });

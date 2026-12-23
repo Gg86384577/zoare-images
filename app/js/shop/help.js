@@ -11,7 +11,8 @@ import { Yen, No } from "../core/print.js";
 import { session } from "../data/session.js";
 import { TIERS, PLANS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, shipFee } from "../data/rules.js";
 import { LINES, tierNow } from "./parts.js";
-import { LINE_ID, openLineSheet } from "./home.js";
+import { openLineSheet } from "./home.js";
+import { LINE_ID } from "./lineapp.js";
 
 /* 三條線各四步：標題、一句話 */
 const STEPS = {

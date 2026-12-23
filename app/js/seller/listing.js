@@ -12,7 +12,7 @@ import { bump, shake } from "../core/motion.js";
 import { tidy } from "../core/number.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { getPlan } from "../data/rules.js";
-import { hasPack } from "../data/session.js";
+import { hasPack, isLive, shopInfo } from "../data/session.js";
 import { formulaText } from "../data/formula.js";
 import { postCopy, copyIsClean } from "../data/copy.js";
 import { LIMIT, seller, costOf, getFormula, getPlatform, platformsOf, getListing, itemOf, choicesOf, stockOf, pausedOf, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline, sized } from "../data/seller.js";
@@ -214,8 +214,8 @@ export default function Listing({ params }) {
   /* ---------- 整頁一起更新（換公式、切換自己訂價時） ---------- */
   function repaint() { paintHead(); paintMode(); paintTable(); paintCopy(); }
 
-  /* ---------- 開團圖：ZOARÉ 的商品才有。誰可以用照會員資料，存圖只有安裝版有 ---------- */
-  const can = hasPack();
+  /* ---------- 開團圖：ZOARÉ 的商品才有。誰可以用照會員資料；正式版直接打開素材包那一頁，預覽版只給看樣子 ---------- */
+  const can = hasPack(), live = isLive();
   const Promo = () => html`<div class="sl-promo">
     <div class=${`sl-stamp pg-${pageOf(item)}`} role="img" aria-label="開團圖示意：商品圖下面印著你的店名">
       <span class="sl-stamp-pic">${Shot(item)}</span>
@@ -224,9 +224,9 @@ export default function Listing({ params }) {
     <div class="col g3 grow">
       <span class="t-over">${can ? "你可以用" : "還沒開通"}</span>
       <p class="t-caption">${can
-        ? "開團圖下面會自動印上你的店名和 LINE ID。這裡是預覽，存到相簿要用安裝版的 app。"
+        ? (live ? "每週新品的宣傳圖和 FB、IG、Threads 文案都在素材包裡，圖上會自動印你的團名。" : "開團圖下面會自動印上你的店名和 LINE ID。這裡是預覽，存到相簿要用安裝版的 app。")
         : `印好店名的開團圖，是 VIP 和買了「開團素材包」的人才能用（單週 ${nt(getPlan("pack-week").price)}、包月 ${nt(getPlan("pack-month").price)}，VIP 免費）。`}</p>
-      <span class="t-caption t-strong">存圖：安裝版才有</span>
+      ${live ? html`<a class="btn ${can ? "btn-dark" : "btn-ghost"} sl-left" href=${shopInfo().pack} target="_blank" rel="noopener">${can ? "打開素材包" : "先看免費試用"}</a>` : html`<span class="t-caption t-strong">存圖：安裝版才有</span>`}
       ${can ? null : html`<button class="btn btn-plain sl-left" type="button" @click=${() => nav.push("member")}>看會員方案${icon("chev-r")}</button>`}
     </div>
   </div>`;

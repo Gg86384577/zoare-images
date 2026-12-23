@@ -1,6 +1,7 @@
 // 客人看到的店：照裝潢頁調好的樣子畫出來，每顆按鈕都能真的按按看。
 // 深色的框（上面的標題列、下面兩顆按鈕）是給賣家自己用的工具，框裡面才是客人看到的畫面。
-// 下單會用一位示範客人（虛構的名字）記一筆喊單，方便把整個流程試一遍；分享、檢舉都是示範，畫面上會寫清楚。
+// 預覽版下單會用一位示範客人（虛構的名字）記一筆喊單，方便把整個流程試一遍；正式版只給看，不會記，免得混進真的喊單。
+// 檢舉是示範；店還沒有自己的網址，分享出去的是排好的文字。這些畫面上都會寫清楚。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -14,6 +15,7 @@ import { sizeOf, chartOf } from "../data/size.js";
 import { SizeBoard, SizeTable } from "../core/sizes.js";
 import { Face, Photo, Price, lookClass, paintLook, shopNow, whenText } from "./face.js";
 import { wordOf } from "./looks.js";
+import { isLive } from "../data/session.js";
 import { ready, Loading, Seg, copyText, lightOnly, undoToast } from "./kit.js";
 
 const DEMO = ["小晴", "阿凱", "Momo", "雯雯", "大雄"];        // 示範客人（虛構）
@@ -51,13 +53,13 @@ function openReport(name) {
 export function openShare(shop) {
   const { store, look, views, deadlineText } = shop, open = views.filter((v) => v.room.left !== 0);
   const TEXT = {
-    shop: () => shareText({ store, count: open.length, deadlineText, word: look.word, url: URL }),
+    shop: () => shareText({ store, count: open.length, deadlineText, word: look.word, url: isLive() ? "" : URL }),
     round: () => groupNotice(open.map((v) => ({ item: v.item, price: v.price, deadlineText })), store),
   };
   let which = "shop", box, note;
   const paint = () => {
     box.textContent = TEXT[which]();
-    note.textContent = which === "shop" ? "這段文字裡的網址是示範，還不能打開。正式版才會給你自己的網址。" : "把還有貨的商品列成一則，貼到群組就能開團。";
+    note.textContent = which === "shop" ? (isLive() ? "介紹你的店、怎麼買、LINE ID，貼到群組或限動就好。" : "這段文字裡的網址是示範，還不能打開。正式版才會給你自己的網址。") : "把還有貨的商品列成一則，貼到群組就能開團。";
   };
   openSheet({
     title: "分享給客人", className: "sl-share",
@@ -82,6 +84,7 @@ export default function Storefront() {
   /* ---------- 下單、私訊、問補貨 ---------- */
   let face;
   const record = (v, { qty = 1, pick = "", card } = {}) => {
+    if (isLive()) { toast(`這是預覽。客人${look.word === "plus" ? "喊單" : "下單"}之後，到「整理喊單」記下來就好`, { icon: "eye", ms: 3600 }); return; }
     const who = DEMO[demoAt++ % DEMO.length];
     addPlusOnes([{ who, listingId: v.listing.id, qty, ...(pick ? { pick } : {}) }]);
     const id = seller.get().plusOnes.at(-1)?.id;
@@ -167,7 +170,7 @@ export default function Storefront() {
     : !seller.get().listings.length ? ["還沒有商品", "客人看到的是空的，先放幾款上去。", "去上架", () => nav.push("library")]
       : !views.length ? ["現在沒有在賣的商品", "上架的都暫停或關掉了。", "去打開", () => nav.tab("mall")]
         : !store.lineId ? ["還沒填 LINE ID", "客人找不到你，填一下比較好。", "去填", () => nav.push("decorate", { tab: "text" })]
-          : ["都能按按看", "下單會記成示範客人，可以復原。"];
+          : isLive() ? ["這是預覽", "你的客人看到的就是這個樣子。"] : ["都能按按看", "下單會記成示範客人，可以復原。"];
   const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip[0]}</b>　${strip[1]}</span>${strip[2] ? html`<button class="btn btn-soft" type="button" @click=${strip[3]}>${strip[2]}</button>` : null}</div>${face}`;
 
   const el = Screen({

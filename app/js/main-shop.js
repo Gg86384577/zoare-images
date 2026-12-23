@@ -28,6 +28,7 @@ startApp({
     me: () => import("./shop/me.js"),
     member: () => import("./shop/member.js"),
     help: () => import("./shop/help.js"),
+    login: () => import("./shop/login.js"),
     // 我的商城
     mall: () => import("./seller/mall.js"),
     library: () => import("./seller/library.js"),

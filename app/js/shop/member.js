@@ -18,9 +18,10 @@ import { reveal } from "./order.js";
 
 /** VIP 每件實際省多少：用現在架上的批發商品算（跳樓大拍賣大家同價，不算） */
 function saveRange() {
-  const xs = listItems({ line: "jp" }).filter((it) => !it.clr).map((it) => vipSave(it)).filter((n) => n > 0);
+  const xs = listItems({ line: "jp" }).filter((it) => !it.clr).map((it) => vipSave(it)).filter((n) => n > 0).sort((a, b) => a - b);
   if (!xs.length) return { min: 10, max: 30, avg: 20 };
-  return { min: Math.min(...xs), max: Math.max(...xs), avg: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) };
+  const at = (p) => xs[Math.round((xs.length - 1) * p)], many = xs.length > 1000;      // 商品很多的時候，頭尾各 5% 不算（少數很貴的會把範圍拉歪）
+  return { min: at(many ? 0.05 : 0), max: at(many ? 0.95 : 1), avg: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) };
 }
 
 export default function Member() {

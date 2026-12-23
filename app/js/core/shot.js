@@ -16,13 +16,23 @@ import { EDGES } from "../data/edges.js";
 /** 有去背照的商品：media/cut/<代號>.webp */
 export const hasCut = (item) => !!CUTS[item?.id];
 export const shotSrc = (item) => (hasCut(item) ? `media/cut/${item.id}.webp` : item?.img);
-/** 這個商品放在哪一頁的顏色最清楚：lemon｜sky｜pink｜alt */
-export const pageOf = (item) => CUTS[item?.id]?.[2] || "lemon";
+/** 這個商品放在哪一頁的顏色最清楚：lemon｜sky｜pink｜alt。沒有去背照的照角色分：同一個角色同一個顏色 */
+const PAGES = ["lemon", "sky", "pink", "alt"];
+export const pageOf = (item) => CUTS[item?.id]?.[2] || PAGES[[...String(item?.series || item?.id || "")].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 0) % 4];
 /** 去背照的寬高比（沒有去背照的回 1） */
 export const shotRatio = (item) => { const c = CUTS[item?.id]; return c ? c[0] / c[1] : 1; };
 
+/** 圖讀不到（網路斷了、廠商把圖拿掉）：換成店裡的標誌，不留一張破圖 */
+function noBroken(e) {
+  const i = e.currentTarget;
+  if (i.classList.contains("is-miss")) return;
+  i.classList.add("is-miss");
+  i.src = LOGO;
+}
+const LOGO = "media/logo-cat.png", miss = (src) => (src === LOGO ? "is-miss" : "");      // 一開始就沒有圖的，也用同一種放法
+
 /** 清單、表格裡的一小格圖。item 可以是商品，也可以是訂單裡的一行（{ id, img, photo }） */
-export const Pic = (item, cls = "", { alt = "" } = {}) => html`<img class="thumb ${hasCut(item) ? "" : "is-photo"} ${cls}" style=${`--thumb:var(--${pageOf(item)})`} src=${shotSrc(item)} alt=${alt} loading="lazy" decoding="async" draggable="false">`;
+export const Pic = (item, cls = "", { alt = "" } = {}) => html`<img class="thumb ${hasCut(item) ? "" : "is-photo"} ${miss(shotSrc(item))} ${cls}" style=${`--thumb:var(--${pageOf(item)})`} src=${shotSrc(item)} alt=${alt} loading="lazy" decoding="async" draggable="false" @error=${noBroken}>`;
 
 const DPR = () => Math.min(2, Math.max(1, Math.round(globalThis.devicePixelRatio || 1)));
 
@@ -91,7 +101,7 @@ const seen = typeof IntersectionObserver === "function" ? new IntersectionObserv
 export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false, edge = false } = {}) {
   const cut = hasCut(item);
   let img;
-  const el = html`<span class="shot ${cut ? "" : "is-photo"} ${cls}"><img class="shot-i" src=${shotSrc(item)} alt=${alt} loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }}></span>`;
+  const el = html`<span class="shot ${cut ? "" : "is-photo"} ${cls}"><img class=${`shot-i ${miss(shotSrc(item))}`} src=${shotSrc(item)} alt=${alt} loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }} @error=${noBroken}></span>`;
   ref?.(img);
   if (cut && edge && EDGES[item.id]) { el.classList.add("is-edge"); el.prepend(edgeOf(item)); return el; }
   if (cut && shadow) {

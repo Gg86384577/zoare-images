@@ -10,9 +10,10 @@ import { Shot } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { SizeMark } from "../core/sizes.js";
 import { session, setLine, liveTier, leftNow } from "../data/session.js";
+import { famCount } from "../data/catalog.js";
 import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
-import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView } from "../data/rules.js";
+import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView, dgState } from "../data/rules.js";
 
 /** 三條線：批發｜代購｜女裝批發 */
 export const LINES = [
@@ -76,7 +77,7 @@ export function Countdown(deadline, { prefix = "", done = "已結單", cls = "" 
 
 /** 價格：雜誌大數字。size＝"card" 照卡片的大小、"big" 商品頁那種超大的，或直接給 px；會員不是 VIP 時在旁邊提示 VIP 價 */
 export function PriceText(item, { tier = tierNow(), small = false, size = "card", vipHint = true } = {}) {
-  if (item.quote) return html`<span class="is-words ${size === "big" ? "is-big" : ""}">私訊報價</span>`;
+  if (item.quote) return html`<span class="is-words ${size === "big" ? "is-big" : ""}">${item.line === "daigou" ? "價格還沒公布" : "私訊報價"}</span>`;
   const save = tier === "vip" ? 0 : vipSave(item, { small });
   const main = Yen(priceOf(item, tier, { small }), { size: size === "big" ? 132 : Number(size) || undefined });
   if (!vipHint || !save || item.line === "daigou") return main;
@@ -86,11 +87,17 @@ export function PriceText(item, { tier = tierNow(), small = false, size = "card"
 /** 一次要買幾個，或現在該注意的事：倒數、剩幾個、代購怎麼收費 */
 export function lineTwo(item) {
   if (item.deadline) return Countdown(item.deadline, { prefix: "結單 " });
-  if (item.line === "daigou") return item.dg?.mode === "self" ? "代購費／個" : "含代買";
+  if (item.line === "daigou") {
+    const s = dgState(item), end = item.dg?.closeAt;
+    if (s !== "open") return s === "closed" ? "已結單" : item.quote ? "價格公布後開放" : "還沒開放";
+    if (end && end - Date.now() < 3 * 86400000) return Countdown(end, { prefix: "結單 " });
+    return item.dg?.mode === "self" ? "代購費／個" : "含代買";
+  }
   const left = item.clr ? leftNow(item) : null;                    // 跳樓大拍賣：扣掉已經下單的，才是現在剩的
   if (left != null) return left > 0 ? `剩 ${left} 個` : "賣完了";
   if (item.line === "women") return `每款 ${item.min || 2} 件起`;
-  return item.packText.replace(/，.*$/, "").replace(/・隨機出貨$/, "");
+  const pack = item.packText.replace(/，.*$/, "").replace(/・隨機出貨$/, ""), n = famCount(item);
+  return n > 1 ? `${pack}・共 ${n} 款` : pack;
 }
 
 /**
@@ -135,7 +142,8 @@ export function PoolBar(pool, { compact = false } = {}) {
   const full = v.pct >= 100;
   const bar = html`<span class="progress ${full ? "is-ok" : "is-live"} ${compact ? "" : "progress-lg"}" role="progressbar" aria-valuenow=${v.pct} aria-valuemin="0" aria-valuemax="100" aria-label=${`${v.label} 湊單進度`}><i style=${`width:${Math.max(4, v.pct)}%`}></i></span>`;
   const pct = html`<b class="fat num-pct"><span class="num">${v.pct}</span>%</b>`;
-  if (compact) return html`<span class="pool-bar is-row" data-pool=${v.id}><b class="pool-code">${v.label.replace(/^湊單組\s*/, "")}</b>${bar}${pct}</span>`;
+  const code = v.label.replace(/^湊單組\s*/, "");
+  if (compact) return html`<span class=${`pool-bar is-row ${code.length > 3 ? "is-long" : ""}`} data-pool=${v.id}><b class="pool-code">${code}</b>${bar}${pct}</span>`;
   return html`<div class="pool-bar col g2" data-pool=${v.id}>
     <div class="row between g2 end"><span class="t-name t-strong clamp-1">${v.label}</span>${pct}</div>
     ${bar}

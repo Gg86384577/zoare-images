@@ -6,6 +6,7 @@ import { listItems } from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
 import { tripsOf, etaOf, myGoods, LEAD } from "../js/data/trips.js";
 import { md } from "../js/core/format.js";
+import { ORIGIN } from "../js/data/rules.js";
 
 await ready();
 const jp = listItems({ line: "jp" }).filter((i) => i.pool && !i.clr), a = jp[0], b = jp.find((i) => i.pool !== a.pool);
@@ -66,7 +67,7 @@ test("預購照廠商給的時間，不推日期；還沒給時間就說在等",
   assert.equal(t.when, "2 月中旬以後");
   assert.equal(t.from, undefined);
   assert.match(t.why, /日本廠商 2 月中旬出貨/);
-  assert.equal(one(g("出貨時間確認後")).when, "等廠商給時間");
+  assert.equal(one(g("廠商確認時間後")).when, "等廠商給時間");
 });
 
 test("代購：還沒買到不寫日期，買到了從那天算；到台灣要先補運費", () => {
@@ -75,7 +76,7 @@ test("代購：還沒買到不寫日期，買到了從那天算；到台灣要�
   const got = NOW - DAY;
   assert.equal(one({ ...base, status: "已叫貨", times: { 已付款: NOW - 2 * DAY, 已叫貨: got } }).when, days(got + 7 * DAY, got + 14 * DAY));
   assert.equal(one({ ...base, status: "已到貨", times: { 已到貨: NOW } }).when, "補完運費就寄");
-  assert.equal(one({ ...base, lines: [line(dg, { mode: "self", pool: undefined })] }).when, "日本收到後約 1–2 週");
+  assert.equal(one({ ...base, lines: [line(dg, { mode: "self", pool: undefined })] }).when, `${ORIGIN[dg.origin]}收到後約 1–2 週`);
 });
 
 test("寄出了寫日期；會員方案、取消的訂單沒有東西要寄", () => {
@@ -112,4 +113,57 @@ test("示範資料的每一張訂單都拆得出來，每一批都有字、有�
   }
   const g = myGoods(S.listOrders(), NOW);
   assert.ok(g.pools.length >= 2 && g.ships.length >= 3 && g.unpaid.length === 1);
+});
+
+test("預購的出貨日過了：從那天開始算，不再叫客人等「1 月下旬以後」", () => {
+  const out = NOW - DAY - HOUR, pre = (more) => ({ groups: [{ pool: "direct-kr-pre", label: "韓國預購", state: "direct", origin: "kr", ship: "12 月中旬", shipAt: out, ...more }], lines: [line(a, { pool: undefined, grp: "direct-kr-pre" })] });
+  assert.equal(one(pre()).when, days(out + 7 * DAY, out + 14 * DAY));
+  assert.equal(one(pre({ shipAt: NOW + 5 * DAY })).when, "12 月中旬以後");
+  assert.equal(one(pre({ shipAt: NOW - 9 * DAY })).when, days(NOW + 5 * DAY, NOW + 12 * DAY), "出貨日之後才付款的，從付款那天算");
+  // 湊單組裡有預購的：已經叫貨，但廠商還沒出貨 → 照廠商的時間；出貨日過了 → 從出貨日算
+  const po = (shipAt) => one({ status: "已叫貨", groups: [grp(a, "po", { at: NOW - 10 * DAY })], lines: [line(a, { ship: "12 月中旬", shipAt })] });
+  assert.equal(po(NOW + 5 * DAY).when, "12 月中旬以後");
+  assert.equal(po(out).when, days(out + 14 * DAY, out + 21 * DAY));
+});
+
+test("一張單有湊單的、也有韓國寄的：日本的到了，韓國的還是在路上", () => {
+  const kr = { pool: "direct-kr", label: "韓國現貨", state: "direct", origin: "kr" };
+  const o = order({ status: "已到貨", times: { 已付款: NOW - 5 * DAY, 已到貨: NOW }, lines: [line(a), line(b, { pool: undefined, grp: "direct-kr" })], groups: [grp(a, "arr", { at: NOW }), kr] });
+  assert.deepEqual(tripsOf(o, NOW).map((t) => t.step), ["ask", "way"]);
+  assert.equal(tripsOf(o, NOW)[1].when, days(NOW + 2 * DAY, NOW + 9 * DAY));
+  const all = order({ status: "已到貨", times: { 已到貨: NOW }, lines: [line(b, { pool: undefined, grp: "direct-kr" })], groups: [kr] });
+  assert.deepEqual(tripsOf(all, NOW).map((t) => t.step), ["here"], "整張單都到了，就準備寄");
+  assert.match(one({ lines: [line(b, { pool: undefined, grp: "direct-kr" })], groups: [{ ...kr, po: NOW - 4 * DAY }] }).why, /向韓國叫貨/);
+});
+
+test("同一張單、同一句話的合成一列；組多的寫「等 N 組」；排第幾位取最前面的", () => {
+  const c = jp.find((i) => i.pool !== a.pool && i.pool !== b.pool), at = NOW - 2 * DAY, two = order({ status: "已叫貨", lines: [line(a), line(b)], groups: [grp(a, "po", { at }), grp(b, "po", { at })] });
+  let g = myGoods([two], NOW);
+  assert.equal(g.ships.length, 1);
+  assert.equal(g.ships[0].label, `湊單組 ${a.pool}、${b.pool}`);
+  assert.equal(g.ships[0].lines.length, 2);
+  g = myGoods([order({ status: "已叫貨", lines: [line(a), line(b), line(c)], groups: [grp(a, "po", { at }), grp(b, "po", { at }), grp(c, "po", { at })] })], NOW);
+  assert.equal(g.ships[0].label, `湊單組 ${a.pool} 等 3 組`);
+  assert.equal(myGoods([order({ status: "已叫貨", lines: [line(a), line(b)], groups: [grp(a, "po", { at }), grp(b, "po", { at: NOW - 6 * DAY })] })], NOW).ships.length, 2, "不同天叫貨的分開");
+  g = myGoods([order({ id: "A", groups: [grp(a, "pool", { nth: 4 })] }), order({ id: "B", groups: [grp(a, "pool", { nth: 2 })] }), order({ id: "C", groups: [grp(b, "pool")] })], NOW);
+  assert.deepEqual(g.pools.map((p) => [p.pool, p.nth]), [[a.pool, 2], [b.pool, Infinity]]);
+  assert.equal(one({ groups: [grp(a, "pool", { defer: true })] }).tag, "下一批");
+});
+
+test("代購：官方幾月出貨照寫；買到了也要等出貨；運費付了沒，寫得清楚", async () => {
+  const { dg: d } = dg, it = { ...dg, shipText: "3 月下旬", shipAt: NOW + 90 * DAY, dg: d }, buy = (o, fee) => tripsOf({ ...order({ line: "daigou", groups: [], lines: [line(dg, { mode: "buy", pool: undefined })] }), ...o }, NOW, fee)[0];
+  const raw = JSON.parse(JSON.stringify((await import("./helpers.mjs")).RAW));
+  const put = async (more) => { const x = raw.items.find((i) => i.id === dg.id); delete x.shipIn; Object.assign(x, more); await (await import("../js/data/catalog.js")).loadCatalog(raw, NOW); };
+  await put({ shipText: it.shipText, shipAt: it.shipAt });
+  assert.equal(buy({}).when, "3 月下旬以後");
+  assert.match(buy({ status: "已叫貨", times: { 已付款: NOW - 3 * DAY, 已叫貨: NOW - DAY } }).why, /已經買到.+官方 3 月下旬出貨/);
+  await put({ shipAt: NOW - 2 * DAY });
+  assert.equal(buy({ status: "已叫貨", times: { 已付款: NOW - 9 * DAY, 已叫貨: NOW - 8 * DAY } }).when, days(NOW + 5 * DAY, NOW + 12 * DAY), "出貨日過了，從那天算");
+  await ready();
+  const here = { status: "已到貨", times: { 已到貨: NOW }, feeNote: "2 公斤，共 NT$838" }, fee = (status) => ({ id: "F", ref: "ZO1", status, total: 838 });
+  assert.equal(buy(here).when, "等你補運費");
+  assert.equal(buy(here, fee("待付款")).when, "等你付運費");
+  assert.match(buy(here, fee("待付款")).why, /838/);
+  assert.equal(buy(here, fee("已回報匯款")).when, "對到帳就寄");
+  assert.equal(buy(here, fee("已付款")).step, "here");
 });

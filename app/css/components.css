@@ -542,3 +542,4 @@ button.ticket:active { transform: translateY(2px); }
 .shot-s { position: absolute; pointer-events: none; max-width: none; }
 /* 沒有去背的照片：像貼上去的相片，白邊 */
 .shot.is-photo .shot-i { inset: 5% 8%; width: 84%; height: 90%; object-fit: cover; border: 5px solid var(--paper); }
+.shot-i.is-miss, .thumb.is-miss { object-fit: contain !important; padding: 14%; background: var(--paper); }      /* 圖讀不到：店裡的標誌放在白紙上 */

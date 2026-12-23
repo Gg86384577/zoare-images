@@ -12,7 +12,7 @@ import { countUp, bump, shake, reduced } from "../core/motion.js";
 import { No, Stamp, Tally, Yen } from "../core/print.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { Pic, Shot } from "../core/shot.js";
-import { cartQty } from "../data/session.js";
+import { cartQty, isLive } from "../data/session.js";
 import { seller, itemOf, getListing, listingsView, parsePlusOnes, addPlusOnes, removePlusOne, clearPlusOnes, closeRound, samplePlusOnes, rollup, rollupToCart } from "../data/seller.js";
 import { openItem } from "../shop/parts.js";
 import { follow, ready, Loading, Seg, needText, copyText, undoToast, ntNum, reveal } from "./kit.js";
@@ -63,7 +63,7 @@ export default function PlusOne() {
   }
   function parse() {
     if (!draft.text.trim()) {
-      textField.classList.add("is-error"); textHint.textContent = "先貼上留言，或按「貼上示範留言」試試。";
+      textField.classList.add("is-error"); textHint.textContent = isLive() ? "先把群組裡的留言貼上來。" : "先貼上留言，或按「貼上示範留言」試試。";
       shake(textEl);
       return;
     }
@@ -273,7 +273,7 @@ export default function PlusOne() {
         <p class="field-hint" ref=${(x) => { textHint = x; }}>${HINT}</p>
       </div>
       <div class="row g3">
-        <button class="btn btn-ghost grow" type="button" @click=${fillSample}>貼上示範留言</button>
+        ${isLive() ? null : html`<button class="btn btn-ghost grow" type="button" @click=${fillSample}>貼上示範留言</button>`}
         <button class="btn btn-dark grow" type="button" ref=${(x) => { parseBtn = x; }} @click=${parse}>自動整單${icon("arrow-r")}</button>
       </div>
     </section>` : html`<section class="section pg-lemon grain"><h2 class="t-h1">先上架商品，才能整單</h2>

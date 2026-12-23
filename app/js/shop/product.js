@@ -10,7 +10,8 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { glint, countUp, bump } from "../core/motion.js";
 import { Shot, pageOf } from "../core/shot.js";
-import { Yen, No, Lead, FlipClock } from "../core/print.js";
+import { Yen, fitYen, No, Lead, FlipClock } from "../core/print.js";
+import { openSheet } from "../core/sheet.js";
 import { SizeBlock, SpecTable } from "../core/sizes.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
 import { getItem, listItems, familyOf } from "../data/catalog.js";
@@ -47,7 +48,7 @@ export function Gallery(item, { tall = false } = {}) {
 
 /** 大標的字級：只在空格的地方斷行，最多三行，放得下多大就多大 */
 export function titleSize(name, width = 362) {
-  const em = (w) => [...w].reduce((k, c) => k + (/[\u2e80-\uffef]/.test(c) ? 0.955 : 0.56), 0), words = name.split(/\s+/).map(em);
+  const em = (w) => [...w].reduce((k, c) => k + (/[\u2e80-\uffef]/.test(c) ? 0.955 : /[WM]/.test(c) ? 0.95 : /[A-Z]/.test(c) ? 0.72 : 0.56), 0), words = name.split(/\s+/).map(em);
   for (const size of [46, 42, 38, 35, 32]) {
     let lines = 1, x = 0, fits = true;
     for (const w of words) { const px = w * size; if (px > width) { fits = false; break; } if (x && x + size * 0.25 + px > width) { lines += 1; x = px; } else x += (x ? size * 0.25 : 0) + px; }
@@ -62,7 +63,7 @@ export { SpecTable };
 export function AskSize(item, { who = "廠商", lead } = {}) {
   const ask = () => openLineSheet({
     title: "用 LINE 問尺寸",
-    lead: lead || `這款${who}還沒提供尺寸。加我們 LINE、把下面這段話貼過去，我們問到再回你。`,
+    lead: lead || `這款${who}還沒提供尺寸。用 LINE 問我們，話已經幫你寫好，我們問到再回你。`,
     message: `想問尺寸：${item.name}`,
   });
   return html`<span class="pd-nosize">${who}還沒提供<button class="btn btn-plain" type="button" @click=${ask}>用 LINE 問</button></span>`;
@@ -88,6 +89,9 @@ export function MissingScreen(text = "可能已經下架或結單了。") {
 }
 
 /* ================================================================== 批發商品頁 */
+
+const FAM = 12;                                       // 同款超過這麼多，其他的收進面板
+const pageW = () => Math.min(document.getElementById("device")?.clientWidth || 390, 480);
 
 /** 「一次要買幾個」的白話：標題一句、說明一句 */
 function unitWords(item, small) {
@@ -127,6 +131,13 @@ export default function Product({ params }) {
   const closed = !!item.deadline && item.deadline <= Date.now();     // 結單時間過了：不能再加入（下單檢查也會擋）
   const family = familyOf(item);
   const more = listItems({ line: "jp", series: item.series }).filter((x) => x.id !== item.id && !family.includes(x)).slice(0, 10);
+  // 同款很多的（最多一百多款）：這裡只放這一款前後的幾個，其他的打開面板看
+  const at = family.findIndex((f) => f.id === item.id), from = Math.max(0, Math.min(at - 2, family.length - FAM)), near = family.slice(from, from + FAM);
+  const FamCard = (f, close) => html`<button class=${`pd-famcard ${f.id === item.id ? "is-on" : ""}`} type="button" aria-current=${f.id === item.id ? "true" : null} @click=${() => { close?.(); if (f.id !== item.id) nav.replace("product", { id: f.id }); }}>
+    <span class=${`pd-famimg pg-${pageOf(f)}`}>${Shot(f, { shadow: false })}</span>
+    <b class="clamp-2">${f.variant || f.name}</b><span class="num">${nt(priceOf(f, tier))}</span>
+  </button>`;
+  const allFamily = () => { const s = openSheet({ title: `${item.fam}，共 ${family.length} 款`, body: html`<div class="pd-famall"></div>` }); s.body.firstElementChild.append(...family.map((f) => FamCard(f, s.close))); };
   const opts = () => ({ small });
   const price = () => priceOf(item, tier, opts());
   const poolId = () => (small && item.small ? item.small.pool : item.pool);
@@ -144,7 +155,7 @@ export default function Product({ params }) {
     const sticker = item.clr ? html`<span class="sticker pd-vip">不分會員<b>同價</b>跳樓大拍賣</span>`
       : tier === "vip" ? (save ? html`<span class="sticker pd-vip">你的 VIP 價<b>省 ${nt(save).slice(3)}</b><s>${nt(priceOf(item, "none", opts()))}</s></span>` : null)
       : save ? html`<button class="sticker pd-vip" type="button" @click=${() => nav.push("member")}>VIP <b>${nt(priceOf(item, "vip", opts()))}</b> 每個省 ${nt(save)}<span class="sr-only">，看會員方案</span></button>` : null;
-    const big = Yen(p, { size: p > 999 ? 88 : 128, tag: "每個" });
+    const big = Yen(p, { size: fitYen(p, pageW() - 28 - 32 - (sticker ? 106 : 0), 128), tag: "每個" });      // 扣掉左右留白、NT$、右邊的圓貼紙
     priceHost.replaceChildren(html`${big}${sticker}
       ${planned ? html`<p class="t-caption t-strong pd-planned">購物車裡有會員方案，這裡先用新等級的價格</p>` : null}`);
     if (shownPrice != null && shownPrice !== p) bump(big);
@@ -174,7 +185,7 @@ export default function Product({ params }) {
       return html`<button class="choice ${small === isSmall ? "is-on" : ""}" type="button" aria-pressed=${String(small === isSmall)} @click=${() => pickLot(isSmall)}>
         <span class="t-title">${isSmall ? "少量叫貨" : "整箱叫貨"}</span>
         ${Yen(priceOf(item, tier, o), { size: 40 })}
-        <span class="t-micro">${unitShort(item, o)}<br>${pool ? `湊滿${pool.target}，現在 ${pool.pct}%` : "不用湊單"}</span>
+        <span class="t-micro pd-lot"><span>${unitShort(item, o)}</span>${pool ? html`<span>湊滿${pool.target}</span><span>現在 ${pool.pct}%</span>` : html`<span>不用湊單</span>`}</span>
       </button>`;
     };
     const diff = priceOf(item, tier, { small: true }) - priceOf(item, tier, {});
@@ -231,7 +242,7 @@ export default function Product({ params }) {
     if (!pool) {
       poolShown = "";
       poolHost.replaceChildren(html`${SectionHead("不用湊單", { big: true })}
-        <p class="t-body"><b>${item.stock === "pre" ? leadText(item) : item.clr ? "付款後直接寄出。" : "付款後就安排出貨。"}</b>${item.clr ? "限量現貨，不用等別人一起湊；賣完就沒有了。" : `${stockNote(item)}。`}</p>`);
+        <p class="t-body"><b>${item.stock === "pre" ? `${leadText(item)}。` : item.clr ? "付款後直接寄出。" : "付款後就安排出貨。"}</b>${item.clr ? "限量現貨，不用等別人一起湊；賣完就沒有了。" : `${stockNote(item)}。`}</p>`);
       return;
     }
     const mine = myPools().get(pool.id);
@@ -366,13 +377,8 @@ export default function Product({ params }) {
       ${poolHost}
 
       ${family.length > 1 ? html`<section class="section pd-page pg-paper">
-        ${SectionHead("同款其他款", { big: true, sub: `${item.fam}，共 ${family.length} 款` })}
-        <div class="hscroll pd-fam">
-          ${family.map((f) => html`<button class=${`pd-famcard ${f.id === item.id ? "is-on" : ""}`} type="button" aria-current=${f.id === item.id ? "true" : null} @click=${() => { if (f.id !== item.id) nav.replace("product", { id: f.id }); }}>
-            <span class=${`pd-famimg pg-${pageOf(f)}`}>${Shot(f, { shadow: false })}</span>
-            <b class="clamp-1">${f.variant || f.name}</b><span class="num">${nt(priceOf(f, tier))}</span>
-          </button>`)}
-        </div>
+        ${SectionHead("同款其他款", { big: true, sub: `${item.fam}，共 ${family.length} 款`, ...(family.length > FAM ? { more: "看全部", onMore: allFamily } : {}) })}
+        <div class="hscroll pd-fam">${near.map((f) => FamCard(f))}</div>
       </section>` : null}
 
       ${more.length ? html`<section class="section pd-page pg-pink grain">
@@ -383,7 +389,11 @@ export default function Product({ params }) {
       <section class="section pd-page pg-paper">${sellHost}</section>`,
   });
 
-  el.onShow = () => { if (!el.classList.contains("no-fx")) growBars(el); };
+  el.onShow = () => {
+    const on = el.querySelector(".pd-fam .is-on");
+    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 14;      // 同款那一排先捲到現在看的這一款
+    if (!el.classList.contains("no-fx")) growBars(el);
+  };
 
   // 湊單進度、購物車、會員等級、我的商城有變，就更新對應的那一小塊
   let last = session.get();

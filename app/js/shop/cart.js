@@ -13,7 +13,7 @@ import { bump, shake, glint, countUp, flip, reduced } from "../core/motion.js";
 import { Shot } from "../core/shot.js";
 import { Yen, Stamp, No } from "../core/print.js";
 import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, dgRoom } from "../data/session.js";
-import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText } from "../data/rules.js";
+import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText, NO_DATE } from "../data/rules.js";
 import { hotItems } from "../data/catalog.js";
 import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
 
@@ -69,7 +69,7 @@ function ruleOf(line, check) {
 /** 湊單組的名字：代號用雜誌數字放大（「湊單組 T6」）；少量叫貨沒有代號，直接寫 */
 function PoolName(label) {
   const code = /^湊單組\s*(.+)$/.exec(label)?.[1];
-  return html`<h3 class="sb-code">${code ? html`<span class="t-caption">湊單組</span> <b class="fat">${code}</b>` : html`<span class="t-heading clamp-2">${label}</span>`}</h3>`;
+  return html`<h3 class=${`sb-code ${code?.length > 4 ? "is-long" : ""}`}>${code ? html`<span class="t-caption">湊單組</span> <b class="fat">${code}</b>` : html`<span class="t-heading clamp-2">${label}</span>`}</h3>`;
 }
 
 /** 一列商品下面那行小字：單價＋一次買幾個（或款式） */
@@ -77,7 +77,7 @@ function metaOf(l) {
   const it = l.item;
   if (it.line === "daigou") {
     const v = it.dg?.variants?.find((x) => x.id === l.variant);
-    return [v && v.name !== it.name ? v.name : "", l.mode === "self" ? `代購費 ${nt(l.price)}／個，商品你自己在官網買` : `${nt(l.price)}／個，我們幫你買`].filter(Boolean).join("・");
+    return [v && v.name !== it.name ? v.name : "", l.mode === "self" ? `代購費 ${nt(l.price)}／個` : `${nt(l.price)}／個・含代買`].filter(Boolean).join("・");
   }
   if (it.line === "women") return [l.variant, `${nt(l.price)}／件`].filter(Boolean).join("・");
   return `${nt(l.price)}／個・${l.small ? `少量叫貨，每次 ${unitOf(it, { small: true })} 個` : it.packText}`;
@@ -332,7 +332,7 @@ export default function Cart({ params }) {
     const head = g.kind === "pool" ? gauge(PoolName(g.label), 100, `${g.label} 湊單進度`)
       : g.kind === "clr" ? gauge(html`<h3 class="t-heading">跳樓大拍賣</h3>`, CLR_MIN, "跳樓大拍賣滿 20 件的進度")
       // 現貨和預購各自一組，標題要分得出來（兩組都寫「從韓國出貨」會像重複了）
-      : g.kind === "direct" ? flat(`${ORIGIN[first?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || "出貨時間確認後"}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。")
+      : g.kind === "direct" ? flat(`${ORIGIN[first?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。")
       : g.kind === "women" ? flat("女裝・每款\u00a02\u00a0件起，可以混色", "付款後約 1–2 週到台灣。")
       : g.kind === "daigou" ? flat(daigouText(g.lines).title, daigouText(g.lines).text)
       : flat("會員方案", "跟這張單一起結帳，送出訂單就先升級。");
@@ -463,7 +463,7 @@ export default function Cart({ params }) {
       </div>
       <p class="t-caption t-2">${shipNote}</p>
       <div class="sb-total"><span class="t-title">合計<small>不含運費</small></span>${Yen(check.total, { size: 78 })}</div>
-      <ul class="sb-perks t-caption"><li>${coupon}</li><li>${credit}</li></ul>
+      ${line === "daigou" ? null : html`<ul class="sb-perks t-caption"><li>${coupon}</li><li>${credit}</li></ul>`}
     </section>`;
   }
 

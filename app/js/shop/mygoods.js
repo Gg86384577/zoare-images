@@ -34,7 +34,8 @@ export function MyGoods() {
       <span class="progress pl-bar is-live" aria-hidden="true" ref=${(n) => { bar = n; }}><i style=${`width:${Math.max(2, p.pct)}%`}></i></span>
       <span class="pl-cap"><b class="t-title pl-name">${p.label}</b><span class="t-caption pl-state" ref=${(n) => { leftEl = n; }}></span><span class="t-caption nowrap pl-n">${qtyOf(p.lines)}${icon("chev-r", "ic-xs")}</span></span>
     </button>`;
-    const say = (pct) => { leftEl.textContent = pct >= 100 ? "湊滿了，準備叫貨" : `還差 ${100 - pct}% 就叫貨`; bar.classList.toggle("is-live", pct < 100); };
+    const place = p.nth < Infinity ? `・排第 ${p.nth} 位` : "";                 // 先付款的排前面，先寄
+    const say = (pct) => { leftEl.textContent = pct >= 100 ? "湊滿了，準備叫貨" : `還差 ${100 - pct}%${place || " 就叫貨"}`; bar.classList.toggle("is-live", pct < 100); };
     say(p.pct);
     live.set(p.pool, { pct: p.pct, set(pct, moving) {
       if (pct === this.pct) return;
@@ -64,7 +65,7 @@ export function MyGoods() {
   function paint(moving) {
     const orders = listOrders(), g = myGoods(orders);
     for (const p of g.pools) p.pct = Math.max(p.pct, Math.round(poolNow(p.pool)?.pct ?? 0));
-    const key = JSON.stringify([g.pools.map((p) => [p.pool, p.pct >= 100, p.lines.length]), g.unpaid.map((o) => o.id), g.ships.map((t) => [t.id, t.step, t.when]), orders.length > 0]);
+    const key = JSON.stringify([g.pools.map((p) => [p.pool, p.pct >= 100, p.lines.length, p.nth]), g.unpaid.map((o) => o.id), g.ships.map((t) => [t.id, t.step, t.when]), orders.length > 0]);
     if (key === shown) { for (const p of g.pools) live.get(p.pool)?.set(p.pct, moving); return; }
     shown = key;
     live.clear();

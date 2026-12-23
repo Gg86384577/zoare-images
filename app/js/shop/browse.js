@@ -2,6 +2,7 @@
 // 由上到下：搜尋（往下滑會黏在最上面）→ 批發｜代購｜女裝 → 目錄頁：找到幾款（大數字）、分類的索引標籤、篩選、這條線的規則一句話
 //          → 一頁一頁的商品：六個一頁，每頁一塊顏色，第一個滿版放大，其他一大一小錯開排，角落有頁碼
 // 條件會記住（切到別頁再回來還在）；從首頁、商品頁帶條件進來時，會先清掉舊的再套上新的。
+// 商品可能有兩萬款：每一頁先佔好位子（高度固定），滑到附近才把商品排進去。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -11,7 +12,7 @@ import { openSheet } from "../core/sheet.js";
 import { Shot, Pic, hasCut, pageOf } from "../core/shot.js";
 import { No } from "../core/print.js";
 import { session, setLine } from "../data/session.js";
-import { listItems, catsOf, seriesOf, catalogReady } from "../data/catalog.js";
+import { listItems, catsOf, seriesOf, getPool, catalogReady } from "../data/catalog.js";
 import { ORIGIN, TIERS, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
 import { BANDS, bandOf, sizeShort } from "../data/size.js";
 import { LINES, lineOf, lineTwo, tierNow, TierTag, Badge, PriceText, ProductCard, LineSwitch, openItem, titleParts } from "./parts.js";
@@ -27,18 +28,18 @@ const SORTS = [
 const STOCKS = [["now", "現貨"], ["pre", "預購"]];
 
 // 記住的條件：關鍵字全部共用；分類、篩選、排序每條線各記各的
-const blank = () => ({ cat: "", stock: "", origin: "", band: "", size: "", sort: "hot" });
+const blank = () => ({ cat: "", stock: "", origin: "", band: "", size: "", pool: "", sort: "hot" });
 const WEAR = ["XS", "S", "M", "L", "XL", "XXL", "F"];                    // 衣服的尺寸照這個順序排；F＝單一尺寸
 const wearName = (s) => (s === "F" ? "單一尺寸" : s);
 const memo = { q: "", jp: blank(), daigou: blank(), women: blank() };
 
-/** 從別頁帶條件進來：{ cat, q, clr, sort }。有帶就先清掉舊條件；只用一次 */
+/** 從別頁帶條件進來：{ cat, q, clr, sort, pool 只看這個湊單組 }。有帶就先清掉舊條件；只用一次 */
 function takeParams(p) {
   if (!p) return false;
-  const given = ["cat", "q", "clr", "sort"].some((k) => k in p);
+  const given = ["cat", "q", "clr", "sort", "pool"].some((k) => k in p);
   if (given) {
     const cat = p.clr ? "clr" : p.cat || "";
-    const home = catsOf().find((c) => c.id === cat)?.line;
+    const home = p.pool ? "jp" : catsOf().find((c) => c.id === cat)?.line;
     if (home && home !== session.get().line) setLine(home);
     memo.q = String(p.q || "").trim();
     // 帶關鍵字來、但現在這條線找不到：換到找得到的那條線
@@ -46,10 +47,10 @@ function takeParams(p) {
       const other = LINES.find((l) => listItems({ line: l.id, q: memo.q }).length);
       if (other) setLine(other.id);
     }
-    memo[session.get().line] = { ...blank(), cat, sort: SORTS.some((s) => s.id === p.sort) ? p.sort : "hot" };
+    memo[session.get().line] = { ...blank(), cat, pool: p.pool || "", sort: SORTS.some((s) => s.id === p.sort) ? p.sort : "hot" };
   }
   const focus = !!p.focus;
-  for (const k of ["cat", "q", "clr", "sort", "focus"]) delete p[k];
+  for (const k of ["cat", "q", "clr", "sort", "pool", "focus"]) delete p[k];
   return focus;
 }
 
@@ -90,21 +91,26 @@ function Hero(item, { tier, no, right = false, wide = false, eager = false }) {
   </button>`;
 }
 
-/** 型錄的一頁 */
+/** 型錄的一頁：先給一張佔好位子的空白頁，fill() 才把商品排進去 */
 function Leaf(items, { pg, i, total, from, tier, book }) {
+  const el = document.createElement("section"), n = items.length;
+  el.className = `section hm-page bw-page pg-${pg} grain${items[0].line === "women" ? " is-women" : ""}`;
+  el.style.setProperty("--rows", String((n - 1) >> 1));
+  el.style.setProperty("--tail", String((n - 1) % 2));
+  let made = false;
+  el.fill = () => { if (!made) { made = true; el.append(...Sheet(items, { i, total, from, tier, book })); } };
+  return el;
+}
+/** 一頁裡面的東西：滿版的一個、一大一小的幾排、頁碼 */
+function Sheet(items, { i, total, from, tier, book }) {
   const [first, ...more] = items, last = more.length % 2 ? more.pop() : null, pairs = [];
   for (let k = 0; k < more.length; k += 2) {
     const left = (i + k / 2) % 2 === 1;                                  // 大的那個跟上一排錯開
     pairs.push(html`<div class=${`hm-pair ${left ? "" : "is-r"}`}>${more.slice(k, k + 2).map((it, j) => { const c = ProductCard(it, { tier, no: from + 1 + k + j }); c.classList.toggle("is-big", (j === 0) === left); return c; })}</div>`);
   }
-  const women = first.line === "women";
-  const el = html`<section class=${`section hm-page bw-page pg-${pg} grain ${women ? "is-women" : ""}`} style=${`--rows:${pairs.length};--tail:${last ? 1 : 0}`}>
-    ${Hero(first, { tier, no: from, right: i % 2 === 1, eager: i === 0 })}
-    ${pairs}
-    ${last ? Hero(last, { tier, no: from + items.length - 1, right: i % 2 === 0, wide: true }) : null}
-    <span class="hm-folio" aria-hidden="true">${book}<b class="fat">${i + 1}</b>／${total}</span>
-  </section>`;
-  return el;
+  return [Hero(first, { tier, no: from, right: i % 2 === 1, eager: i === 0 }), ...pairs,
+    ...(last ? [Hero(last, { tier, no: from + items.length - 1, right: i % 2 === 0, wide: true })] : []),
+    html`<span class="hm-folio" aria-hidden="true">${book}<b class="fat">${i + 1}</b>／${total}</span>`];
 }
 
 export default function Browse({ params }) {
@@ -114,18 +120,20 @@ export default function Browse({ params }) {
   const tier = tierNow();
   const line = () => session.get().line;
   const f = () => memo[line()];
-  let input, clearBtn, bar, top, catHost, filterHost, noteHost, headHost, book, emptyHost, timer = 0;
+  let el, input, clearBtn, bar, top, catHost, filterHost, noteHost, headHost, book, emptyHost, timer = 0;
 
   const found = (over = {}) => {
     const c = { ...f(), q: memo.q, ...over };
-    return listItems({ line: over.line || line(), cat: c.cat || undefined, stock: c.stock || undefined, origin: c.origin || undefined, band: c.band || undefined, size: c.size || undefined, q: c.q || undefined, sort: c.sort });
+    return listItems({ line: over.line || line(), cat: c.cat || undefined, stock: c.stock || undefined, origin: c.origin || undefined, band: c.band || undefined, size: c.size || undefined, pool: c.pool || undefined, q: c.q || undefined, sort: c.sort, fold: true });
   };
-  const hasFilter = () => !!(f().cat || f().stock || f().origin || f().band || f().size);
+  const hasFilter = () => !!(f().cat || f().stock || f().origin || f().band || f().size || f().pool);
+  const poolName = () => getPool(f().pool)?.label.replace(/^少量・/, "") || "";
 
   /* ---- 分類：型錄邊上的索引標籤，選到的那一張是黑的、往上抽出來一點 ---- */
   function paintCats() {
+    const all = listItems({ line: line(), fold: true }).length;
     const tab = (id, name, c) => html`<button class="chip bw-cat ${f().cat === id ? "is-on" : ""}" type="button" data-cat=${id} aria-pressed=${String(f().cat === id)} @click=${() => pickCat(id)}>
-      ${c ? Pic({ id: c.img.replace(/^.*\/|\.\w+$/g, ""), img: c.img }, "bw-cat-img") : html`<b class="fat bw-cat-img bw-cat-all" aria-hidden="true">${listItems({ line: line() }).length}</b>`}<span>${name}</span>
+      ${c ? Pic({ id: c.img.replace(/^.*\/|\.\w+$/g, ""), img: c.img }, "bw-cat-img") : html`<b class="fat bw-cat-img bw-cat-all" style=${`--n:${all > 9999 ? 20 : all > 999 ? 25 : 30}px`} aria-hidden="true">${all}</b>`}<span>${name}</span>
     </button>`;
     catHost.replaceChildren(tab("", "全部", null), ...catsOf(line()).map((c) => tab(c.id, c.name, c)));
     top.className = top.className.replace(/pg-\w+/, `pg-${lineOf(line()).pg}`);
@@ -155,13 +163,14 @@ export default function Browse({ params }) {
     if (women) f().band = ""; else f().size = "";
     const pick = women ? f().size : f().band;
     filterHost.replaceChildren(
+      f().pool ? html`<button class="chip is-on bw-pool" type="button" aria-label=${`不要只看${poolName()}`} @click=${() => { f().pool = ""; paintFilters(); apply(true); }}><span class="clamp-1">${poolName()}</span>${icon("x", "ic-sm")}</button>` : "",
       html`<button class="chip is-soft" type="button" aria-haspopup="dialog" @click=${openSort}>${icon("sort")}${SORTS.find((s) => s.id === f().sort).name}${icon("chev-d")}</button>`,
-      sized ? html`<button class="chip bw-size ${pick ? "is-on" : "is-soft"}" type="button" aria-haspopup="dialog" @click=${openSize}>${pick ? (women ? `尺寸 ${wearName(pick)}` : BANDS.find(([id]) => id === pick)[1]) : women ? "尺寸" : "大小"}${icon("chev-d")}</button>` : null,
+      sized ? html`<button class="chip bw-size ${pick ? "is-on" : "is-soft"}" type="button" aria-haspopup="dialog" @click=${openSize}>${pick ? (women ? `尺寸 ${wearName(pick)}` : BANDS.find(([id]) => id === pick)[1]) : women ? "尺寸" : "大小"}${icon("chev-d")}</button>` : "",
       ...(line() !== "daigou" && stocks.length > 1 ? stocks.map(([id, name]) => toggle("stock", id, name)) : []),
       ...(origins.length > 1 ? origins.map((o) => toggle("origin", o, `${ORIGIN[o]}出貨`)) : []),
     );
   }
-  const sortsHere = () => SORTS.filter((s) => s.id !== "closing" || listItems({ line: line() }).some((it) => it.deadline));
+  const sortsHere = () => SORTS.filter((s) => s.id !== "closing" || listItems({ line: line() }).some((it) => it.deadline || it.dg?.closeAt));
   function openSort() {
     const sheet = openSheet({
       title: "要怎麼排",
@@ -208,24 +217,23 @@ export default function Browse({ params }) {
   }
 
   /* ---- 結果 ---- */
-  let shownCount = -1, shownKey = "";
+  let shownCount = -1, shown = [], shownLine = "", pages = [];
   function apply(animate) {
     const list = found();
     const cat = catsOf(line()).find((c) => c.id === f().cat);
-    const title = memo.q ? `「${memo.q}」` : cat ? cat.name : `全部${lineOf(line()).name}`;
+    const title = memo.q ? `「${memo.q}」` : cat ? cat.name : f().pool ? poolName() : `全部${lineOf(line()).name}`;
     let countEl;
     headHost.replaceChildren(html`
       <div class="col grow"><h2 class="bw-t clamp-2" style=${`--t:${Math.max(27, Math.min(44, Math.floor((Math.min(480, document.getElementById("device").clientWidth) - 176) / [...title].length)))}px`}>${title}</h2>
         ${memo.q && cat ? html`<span class="t-name">在「${cat.name}」裡找</span>` : null}
         ${hasFilter() || memo.q ? html`<button class="btn btn-plain bw-reset" type="button" @click=${clearAll}>清除條件</button>` : null}</div>
-      <p class="bw-n" aria-live="polite"><span class="sr-only">找到 </span><b class="fat" ref=${(x) => { countEl = x; }}>${list.length}</b> 款</p>`);
+      <p class="bw-n" aria-live="polite"><span class="sr-only">找到 </span><b class="fat" style=${`--n:${[104, 104, 104, 104, 82, 64][String(list.length).length] || 52}px`} ref=${(x) => { countEl = x; }}>${list.length}</b> 款</p>`);
     if (animate && shownCount !== list.length) bump(countEl);
     shownCount = list.length;
     paintNote();
 
-    const key = `${line()}|${list.map((it) => it.id).join()}`;
-    if (key === shownKey && list.length) return;                          // 結果一樣就不重排（打字打到一半）
-    shownKey = key;
+    if (list.length && shownLine === line() && list.length === shown.length && list.every((it, i) => it.id === shown[i].id)) return;      // 結果一樣就不重排（打字打到一半）
+    shown = list; shownLine = line();
     const total = Math.ceil(list.length / PER), leaves = [];
     let pg = lineOf(line()).pg;
     for (let i = 0; i < total; i++) {
@@ -233,15 +241,26 @@ export default function Browse({ params }) {
       pg = colorOf(items, i, pg);
       leaves.push(Leaf(items, { pg, i, total, from: i * PER + 1, tier, book: lineOf(line()).name }));
     }
+    pages = leaves;
+    for (const x of leaves.slice(0, 2)) { x.fill(); if (animate) x.classList.add("is-new"); }
     book.replaceChildren(...leaves);
-    if (animate) for (const x of leaves.slice(0, 2)) x.classList.add("is-new");
     emptyHost.replaceChildren(list.length ? "" : Empty());
+    fillNear();
+  }
+  /** 把看得到的、快滑到的那幾頁排出來 */
+  function fillNear() {
+    if (!el?.isConnected) return;
+    const h = el.scrollEl.clientHeight || 800, near = [];
+    let lo = 0, hi = pages.length;                                         // 找第一個還沒滑過頭的頁
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pages[mid].getBoundingClientRect().bottom < -h) lo = mid + 1; else hi = mid; }
+    for (let i = lo; i < pages.length && pages[i].getBoundingClientRect().top < h * 3; i++) near.push(pages[i]);
+    for (const p of near) p.fill();
   }
 
   /** 找不到：說為什麼，給出路（清條件、別條線有、常找的角色） */
   function Empty() {
-    const elsewhere = memo.q ? LINES.filter((l) => l.id !== line()).map((l) => ({ l, n: listItems({ line: l.id, q: memo.q }).length })).filter((x) => x.n) : [];
-    const loose = hasFilter() ? found({ cat: "", stock: "", origin: "", band: "", size: "" }).length : 0;
+    const elsewhere = memo.q ? LINES.filter((l) => l.id !== line()).map((l) => ({ l, n: listItems({ line: l.id, q: memo.q, fold: true }).length })).filter((x) => x.n) : [];
+    const loose = hasFilter() ? found({ cat: "", stock: "", origin: "", band: "", size: "", pool: "" }).length : 0;
     const ideas = seriesOf(line()).slice(0, 4);
     return html`<section class="section hm-page bw-none pg-lemon grain">
       <h2 class="t-display">${memo.q ? html`找不到<br>「${memo.q}」` : html`這個條件下<br>沒有商品`}</h2>
@@ -276,7 +295,7 @@ export default function Browse({ params }) {
     timer = setTimeout(() => { memo.q = input.value.trim(); apply(true); }, 150);
   }
 
-  const el = Screen({
+  el = Screen({
     root: true,
     navbar: false,
     className: "sb sb-browse",
@@ -308,8 +327,13 @@ export default function Browse({ params }) {
 
   paintCats(); paintFilters(); apply(false);
 
-  el.scrollEl.addEventListener("scroll", () => bar.classList.toggle("is-stuck", el.scrollEl.scrollTop > 4), { passive: true });
+  let waiting = 0;
+  el.scrollEl.addEventListener("scroll", () => {
+    bar.classList.toggle("is-stuck", el.scrollEl.scrollTop > 4);
+    waiting ||= requestAnimationFrame(() => { waiting = 0; fillNear(); });
+  }, { passive: true });
   el.onShow = () => {
+    fillNear();
     centerOn(catHost.querySelector(".is-on"), false);
     if (wantFocus && !el.classList.contains("no-fx")) input.focus({ preventScroll: true });
   };
@@ -317,6 +341,7 @@ export default function Browse({ params }) {
   // 會員等級變了，價格要重畫
   let lastTier = tier;
   const off = session.subscribe((s) => { if (el.isConnected && s.user.tier !== lastTier) { lastTier = s.user.tier; nav.refresh(); } });
-  el.onDestroy = () => { off(); clearTimeout(timer); };
+  addEventListener("resize", fillNear);
+  el.onDestroy = () => { off(); clearTimeout(timer); cancelAnimationFrame(waiting); removeEventListener("resize", fillNear); };
   return el;
 }

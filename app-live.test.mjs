@@ -1,7 +1,7 @@
 // 新版 app 接上現有的後台：app 下的單就是後台的單；客人看到的進度跟後台一致；不該給客人看的不會出現
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleShop, shopOwnerCommand, sign, mergeOrders } from "./shop.js";
+import { handleShop, shopOwnerCommand, sign, mergeOrders, specText } from "./shop.js";
 import { handleAppApi, serveApp, appOrder, appDaigou, appCredit, ms, DESK_ONLY } from "./app-live.js";
 import { buildData } from "./admin.js";
 import { handleWomen } from "./women.js";
@@ -154,4 +154,17 @@ test("用 LINE 登入完，回到新版 app", async () => {
     assert.equal(r.status, 302); assert.match(r.headers.get("location"), new RegExp(`/app/\\?t=${UID}\\.`));
     const j = await (await handleShop(new Request("https://x/shop/liff-auth", { method: "POST", body: JSON.stringify({ id: "x", at: "y", g: "APP" }) }), s.env, {}, s.deps)).json(); assert.match(String(j.url), /\/app\/\?t=/);
   } finally { globalThis.fetch = old; }
+});
+
+test("尺寸規格：只留尺寸、材質；交期、庫存、進價、過期的商品都不給", async () => {
+  assert.equal(specText({ n: "測試杯", spec: "約 8×9 cm・陶瓷・在庫 20・進價 ¥300・約 2–3 週到貨" }), "約 8×9 cm・陶瓷");
+  assert.equal(specText({ n: "測試杯 約 8 cm", spec: "約 8 cm" }), "", "品名裡已經有寫的不重複");
+  assert.equal(specText({ n: "沒寫" }), "");
+  const s = setup(), items = [{ ...ITEMS[0], spec: "15×8×4 cm・批發限定" }, { ...ITEMS[1], spec: "已過期 5 cm", old: true }];
+  const deps = { ...s.deps, loadCatalog: async () => items, isExpired: (x) => !!x.old, catStamp: async () => "v1" }, jobs = [];
+  const ask = async () => { const r = await handleShop(new Request("https://x/shop/specs"), s.env, { waitUntil: (p) => jobs.push(p) }, deps); await Promise.all(jobs.splice(0)); return { cache: r.headers.get("cache-control"), text: await r.text() }; };
+  const a = await ask();
+  assert.deepEqual(JSON.parse(a.text), { [K.a]: "15×8×4 cm" }); assert.match(a.cache, /max-age/);
+  items.length = 0;
+  assert.equal((await ask()).text, a.text, "商品清單沒換版，就用存起來的那一份");
 });

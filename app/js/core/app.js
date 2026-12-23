@@ -18,7 +18,7 @@ import { closeAllSheets } from "./sheet.js";
 import { heroTransition, reduced } from "./motion.js";
 import { markFocus, backTo, standAt } from "./keepfocus.js";
 
-let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, locked }
+let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, locked, gate }
 
 const device = () => document.getElementById("device");
 const stackEl = () => device().querySelector(":scope > .stack");
@@ -144,7 +144,7 @@ function chrome() {
   const def = active.def;
   const depth = stack().length;
   d.classList.add("has-tabbar");
-  d.classList.toggle("tabbar-hidden", depth > 1);
+  d.classList.toggle("tabbar-hidden", depth > 1 || !!active.gate);
   const bar = tabbarEl(), i = def.tabs.findIndex((t) => t.id === active.tabId);
   bar.querySelector(".tab-lens")?.style.setProperty("--i", String(Math.max(0, i)));
   for (const b of bar.querySelectorAll(".tab")) {
@@ -161,6 +161,7 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
   if (active !== mine || token !== active.token) return;
   const st = stackEl();
   const old = active.shown, held = !!old?.contains(document.activeElement);
+  st.querySelector(":scope > .boot")?.remove();            // 一開始的載入畫面（寫在入口頁裡）
   el.__entry = entry;
   entry.title = el.screenTitle || "";
   if (kind === "pop" && old) st.insertBefore(el, old); else st.append(el);
@@ -298,6 +299,7 @@ function buildTabbar(def) {
 
 /**
  * 打開 app：openApp({ id, tabs: [{ id, label, icon, route, main? }], routes: { 名字: () => import(...) }, onOpen? }, { tab })
+ * onOpen 回傳 { route, params } 就是「還不能進去」（沒登入、連不上）：只開那一頁，沒有分頁列。
  * 客人的商城和老闆的調度台是兩個 app，各有自己的入口頁（js/main-shop.js、js/main-desk.js），一頁只開一個。
  */
 export async function openApp(def, { tab } = {}) {
@@ -305,7 +307,9 @@ export async function openApp(def, { tab } = {}) {
   const old = active?.shown, first = def.tabs.find((t) => t.id === tab) || def.tabs[0];
   active = { def, stacks: { [first.id]: [{ route: first.route, params: {}, scrollTop: 0 }] }, tabId: first.id, shown: old || null, token: 0, locked: false };
   buildTabbar(def);
-  await def.onOpen?.();
+  const mine = active, gate = await def.onOpen?.();
+  if (active !== mine) return;                                       // 等的時候又重開了一次，讓後面那次來
+  if (gate?.route) { mine.gate = true; mine.stacks[first.id] = [{ route: gate.route, params: gate.params || {}, scrollTop: 0 }]; }
   await show(top(), old ? "app" : null);
   // 背景預先載入其他畫面，之後換頁才順
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));

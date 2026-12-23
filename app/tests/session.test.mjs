@@ -172,12 +172,12 @@ test("跳樓大拍賣不能買超過剩下的數量", () => {
   assert.ok(S.cartAdd(c.id, 999) <= c.left);
 });
 
-test("示範訂單：六張、狀態各不同、單號開頭對；打開後不會自己跑完", () => {
+test("示範訂單：七張、狀態各不同、單號開頭對；打開後不會自己跑完", () => {
   assert.equal(S.seedSession(NOW), true);
   assert.equal(S.seedSession(NOW), false, "不會重複塞");
   const orders = S.listOrders();
-  assert.equal(orders.length, 6);
-  assert.deepEqual(orders.map((o) => o.status).sort(), ["已付款", "已付款", "已出貨", "已到貨", "已叫貨", "待付款"].sort());
+  assert.equal(orders.length, 7);
+  assert.deepEqual(orders.map((o) => o.status).sort(), ["已付款", "已付款", "已出貨", "已到貨", "已到貨", "已叫貨", "待付款"].sort());
   for (const o of orders) {
     assert.match(o.id, { jp: /^ZO\d{6}/, women: /^ZW\d{6}/, daigou: /^ZD\d{6}/ }[o.line]);
     assert.equal(o.total, o.lines.reduce((n, l) => n + l.sub, 0));
@@ -188,7 +188,8 @@ test("示範訂單：六張、狀態各不同、單號開頭對；打開後不�
   for (let i = 0; i < 30; i++) S.demoTick(NOW + i * 3500);
   assert.equal(JSON.stringify(S.getOrder(pooling.id).groups), before);
   assert.equal(S.listOrders({ status: "待付款" }).length, 1);
-  const arrived = orders.find((o) => o.status === "已到貨");
+  assert.ok(orders.find((o) => o.status === "已到貨" && o.line === "daigou").feeNote.includes("＝NT$438"), "代購那張：秤好了，等客人補運費");
+  const arrived = orders.find((o) => o.status === "已到貨" && o.line === "jp");
   assert.ok(arrived.groups.some((g) => g.state === "arr") && arrived.groups.some((g) => g.state === "po"), "部分到貨：可以選先寄或等齊");
   S.chooseShip(arrived.id, "first");
   assert.equal(S.getOrder(arrived.id).ship, "first");

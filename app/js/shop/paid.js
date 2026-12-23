@@ -86,6 +86,7 @@ export default function Paid({ params }) {
       <section class="section pg-cover grain sb-top sb-got">
         <h1 class="sb-huge fx-print" data-title aria-live="polite" ref=${(n) => { titleEl = n; }}></h1>
         <p class="t-body t-strong" ref=${(n) => { subEl = n; }}></p>
+        ${params.notice ? html`<p class="notice notice-need" role="status">${icon("alert")}<span>${params.notice}</span></p>` : null}
         <span ref=${(n) => { flowHost = n; }}></span>
         <div class="sb-got-b">
           ${stackOf(first, { max: 4, h: 112, room: pageWidth() - 24 })}

@@ -71,13 +71,19 @@ export function badgeOf(item) {
   return item.stock === "pre" ? { kind: "pre", text: `${where}預購` } : { kind: "now", text: `${where}現貨` };
 }
 
+/** 只能自己在官網買的代購 */
+const selfOnly = (item) => !!item.dg?.only && item.dg.mode === "self";
+
+/** 預購還沒有出貨時間時的說法（後面接「出貨」「從韓國出貨」） */
+export const NO_DATE = "廠商確認時間後";
+
 /** 交期，一句白話 */
 export function leadText(item) {
   if (!item) return "";
   const where = ORIGIN[item.origin] || "日本";
-  if (item.line === "daigou") return "買到後從" + where + "寄回，到貨秤重後補運費";
+  if (item.line === "daigou") return (selfOnly(item) ? `${where}收到後寄回台灣` : `買到後從${where}寄回`) + "，到貨秤重後補運費";
   if (item.clr) return `數量有限，不用湊單；付款後從${where}寄出`;
-  if (item.stock === "pre") return `${item.shipText || "出貨時間確認後"}從${where}出貨`;
+  if (item.stock === "pre") return `${item.shipText || NO_DATE}從${where}出貨`;
   if (item.origin === "jp") return "廠商湊滿後約 2–3 週";
   return "付款後約 1–2 週到台灣";
 }
@@ -86,9 +92,9 @@ export function leadText(item) {
 export function stockNote(item) {
   if (!item) return "";
   const where = ORIGIN[item.origin] || "日本";
-  if (item.line === "daigou") return `幫你在${where}買，不是台灣現貨`;
+  if (item.line === "daigou") return selfOnly(item) ? `你自己在官網買，寄到我們${where}的地址；不是台灣現貨` : `幫你在${where}買，不是台灣現貨`;
   if (item.clr) return `隨意搭配滿 ${CLR_MIN} 件就能下單，不用會員、不用湊單；賣完就沒有了`;
-  if (item.stock === "pre") return `現在可以先下單，${item.shipText || "到標示的時間"}才從${where}出貨`;
+  if (item.stock === "pre") return `現在可以先下單，${item.shipText ? `${item.shipText}才` : "等廠商確認出貨時間，再"}從${where}出貨`;
   if (item.origin === "jp") return "日本廠商有庫存，湊滿就向日本叫貨（不是台灣現貨）";
   return `${where}有庫存，付款後從${where}寄出（不是台灣現貨）`;
 }
@@ -204,7 +210,7 @@ export function cartCheck(lines, tier = "none", { getPool, now = Date.now(), bou
       const g = pre ? group(`direct-${it.origin}-pre`, "", "direct") : group("direct-" + it.origin, `${where}現貨・不用湊單`, "direct");
       g.lines.push(row); g.sub += sub; g.qty += l.qty; from(g, it);
       if (pre && (!g.pre || (it.shipAt || 0) > g.shipAt)) {       // 同一組有好幾款預購：照最晚出貨的那一款寫
-        Object.assign(g, { pre: true, shipAt: it.shipAt || 0, shipText: it.shipText || "", label: `${where}預購・${it.shipText || "出貨時間確認後"}從${where}出貨` });
+        Object.assign(g, { pre: true, shipAt: it.shipAt || 0, shipText: it.shipText || "", label: `${where}預購・${it.shipText || NO_DATE}從${where}出貨` });
       }
     }
   }
@@ -238,6 +244,23 @@ export function shipFee({ kind = "dom", kg = 1 } = {}) {
   return w * 300 + (w < 5 ? w * 100 : 0);
 }
 
+/** 補運費（代購的第二筆）：一次最多收多少、付之前要看的說明。正式版的說明是老闆後台寫的那幾條 */
+export const FEE_MAX = 20000;
+export const FEE_RULES = ["照我們通知你的金額付，不另外加代購費。", "國際運費每公斤 NT$300，未滿 1 公斤算 1 公斤；總重未滿 5 公斤，每公斤多 NT$100。", "7-11 賣貨便 NT$38。", "確認收款後就幫你寄出。"];
+/**
+ * 老闆寫的運費通知裡，總共要付多少：「國際運費 400＋賣貨便 38＝438」→ 438。
+ * 看不出總數（好幾個數字、沒寫總共）回 0，讓客人自己填。
+ */
+export function feeAmount(note) {
+  const t = String(note || "").replace(/Z[OWD][0-9A-Z]{6,}|\d{1,4}\/\d{1,2}(?:\/\d{1,2})?/gi, " ").replace(/(\d)[,，](?=\d{3}(?!\d))/g, "$1"), found = [];
+  // 一個一個數字看：前面有沒有寫「共、合計、＝」，後面接的是不是別的單位（公斤、件、日期）
+  t.replace(/(共|計|總額|[=＝])?\s*[:：]?\s*(?:NT\$?|\$|新台幣|台幣)?\s*(\d+(?:\.\d+)?)\s*(公斤|公克|克|kg|g|件|個|款|樣|箱|包|天|週|日|號|月|\/|%)?/gi, (_, sum, n, unit) => {
+    if (!unit && Number.isInteger(+n) && +n > 0 && +n <= FEE_MAX) found.push({ n: +n, sum: !!sum });
+  });
+  const sums = found.filter((x) => x.sum);
+  return sums.length ? sums[sums.length - 1].n : found.length === 1 ? found[0].n : 0;
+}
+
 /* ---------- 代購 ---------- */
 
 /**
@@ -253,11 +276,19 @@ export function dgCost(item, variantId, mode, qty = 1) {
   return { mode: m, goods: v.buy * qty, fee: 0, total: v.buy * qty, official: 0, later: "到貨秤重後補運費" };
 }
 
+/** 代購下單前要看的注意事項：老闆在後台寫的那幾條；沒寫就用店裡固定的 */
+export function dgRules(item) {
+  const dg = item?.dg;
+  if (dg?.rules?.length) return dg.rules;
+  return [dg?.note, dg?.mode === "self" ? "這裡只收代購費，商品你自己在官網下單。沒搶到，代購費全額退。" : "沒買到，已付的全額退。買到之後不能退換，款式和數量請再看一次。",
+    "運費等商品到台灣秤重後，另外通知你補。", "到貨後用 7-11 賣貨便寄出。"].filter(Boolean);
+}
+
 /** 代購商品現在的狀態：還沒開放／可以下單／已結單 */
 export function dgState(item, now = Date.now()) {
   const dg = item?.dg;
   if (!dg) return "open";
-  if (dg.openAt && dg.openAt > now) return "soon";
+  if (item.quote || (dg.openAt && dg.openAt > now)) return "soon";      // 價格還沒公布的也算還沒開放
   if (dg.closeAt && dg.closeAt <= now) return "closed";
   return "open";
 }
@@ -269,6 +300,14 @@ export const CANCELLED = "已取消";
 
 const UNPAID = ["待付款", "已回報匯款"];
 const ON_THE_WAY = ["wait", "pool", "po"];       // 這一組還沒到台灣
+/**
+ * 訂單裡的這一組還沒到台灣嗎。不用湊單的（direct）自己沒有記，要看整張單：
+ * 別組都標「到了」、它沒有標，就是還在路上；整張單寫到貨、沒有哪一組特別標的，就是全部都到了。
+ */
+export const isComing = (o, g) => ON_THE_WAY.includes(g.state) || (g.state === "direct" && o.status !== "已出貨" && (o.status !== "已到貨" || (o.groups || []).some((x) => x.state === "arr")));
+
+/** 預購的出貨日還沒到。x：訂單的一組或一列 { ship 給人看的字, shipAt 那天的日期 }；日子過了，貨已經出來，就照一般的算 */
+export const shipAhead = (x, now = Date.now()) => !!x?.ship && !(x.shipAt && x.shipAt + 24 * HOUR < now);
 
 /** 不用湊單的那一組從哪一國出貨（新訂單記在 origin；舊訂單從代號 direct-kr 看） */
 export const originOfGroup = (g) => g.origin || (String(g.pool || "").startsWith("direct-") ? String(g.pool).split("-")[1] : "");
@@ -279,25 +318,26 @@ export const originOfGroup = (g) => g.origin || (String(g.pool || "").startsWith
  *   pool   批發、有要湊單的組
  *   direct 批發、都不用湊單（現貨、預購、跳樓大拍賣）；from＝從哪裡出貨、ship＝預購的出貨時間
  *   women  女裝｜daigou 代購（buy＝"buy" 幫買｜"self" 自己買｜"mixed" 都有）
+ *   fee    代購補運費（ref＝原本那張單；不用寄東西）
  * 只給 { line } 而沒有明細時，批發當成要湊單的（最常見的那一種）。
  */
 export function orderKind(order) {
   const o = order || {}, lines = o.lines || [], groups = o.groups || [];
-  if (o.line === "daigou") return { kind: "daigou", buy: daigouText(lines).all };
+  if (o.line === "daigou") return lines.length && lines.every((l) => l.fee) ? { kind: "fee", what: "運費", ref: o.ref || "" } : { kind: "daigou", buy: daigouText(lines).all };
   if (o.line === "women") return { kind: "women" };
   if (lines.length && lines.every((l) => l.plan)) {
     const kinds = new Set(lines.map((l) => getPlan(l.plan)?.kind || "tier"));
     return { kind: "plan", tier: kinds.has("tier"), what: kinds.size > 1 ? "會員和素材包" : kinds.has("pack") ? "素材包" : "會員" };
   }
   if (!groups.length || groups.some((g) => g.state !== "direct")) return { kind: "pool", many: groups.length > 1 };
-  const pre = groups.filter((g) => g.ship);
+  const pre = groups.filter((g) => shipAhead(g));
   return { kind: "direct", many: groups.length > 1, from: [...new Set(groups.map((g) => ORIGIN[originOfGroup(g)]).filter(Boolean))].join("、"),
     ship: pre[0]?.ship || "", allPre: pre.length === groups.length, clrOnly: groups.every((g) => g.pool === "clr") };
 }
 
 /** 有的到了、有的還在路上，而且客人還沒選：要問「先寄」還是「等齊再寄」 */
 export const needsShipChoice = (o) => !!o && o.status === "已到貨" && !o.ship
-  && (o.groups || []).some((g) => g.state === "arr") && (o.groups || []).some((g) => ON_THE_WAY.includes(g.state));
+  && (o.groups || []).some((g) => g.state === "arr") && (o.groups || []).some((g) => isComing(o, g));
 
 /**
  * 每一步的名字和一句說明。可以給一條線（"jp"｜"women"｜"daigou"），也可以直接給訂單：
@@ -312,6 +352,7 @@ export function orderSteps(order = "jp") {
   ];
   const sent = { key: "已出貨", label: "寄出", note: "7-11 賣貨便，到店取貨" };
   if (k.kind === "plan") return [...pay, { key: "已付款", label: k.what === "會員和素材包" ? "方案開通" : `${k.what}開通`, note: `確認收款後${k.what}就生效，不用寄送` }];
+  if (k.kind === "fee") return [{ ...pay[0], note: "代購的第二筆：到貨秤重後的運費" }, pay[1], { key: "已付款", label: "收到運費", note: "確認收款後就安排寄出" }];
   if (k.kind === "daigou") return [...pay,
     { key: "已付款", label: "確認收款", note: "開賣後代買，或把購買教學傳給你" },
     { key: "已叫貨", label: "買到了", note: "從當地寄回台灣" },
@@ -341,7 +382,12 @@ export function orderSteps(order = "jp") {
 export function orderProgress(order) {
   if (!order) return [];
   const steps = orderSteps(order);
-  if (order.status === CANCELLED) return steps.map((s, i) => ({ ...s, state: i === 0 ? "done" : "todo", at: i === 0 ? order.at : undefined }));
+  if (order.status === CANCELLED) {                                 // 取消的：只寫走過的那幾步，最後寫結果（沒有買到的要寫退款）
+    const been = steps.filter((s, i) => i === 0 || order.times?.[s.key]).map((s, i) => ({ ...s, state: "done", at: i ? order.times[s.key] : order.at }));
+    if (!order.refund) return [...been, { key: CANCELLED, label: "已取消", note: "這張訂單取消了", state: "done", at: order.times?.[CANCELLED] }];
+    const back = order.refund === "done";
+    return [...been, { key: "沒有買到", label: "沒有買到", note: "這次沒有搶到", state: "done" }, { key: "退款", label: back ? "已退款" : "退款", note: back ? "已經全額退給你" : "會全額退給你，退好了這裡會更新", state: back ? "done" : "now" }];
+  }
   const last = steps.length - 1;                                    // 只買會員方案的單只有三步，走到「已付款」就是做完了
   const idx = Math.min(last, Math.max(0, STATUS.indexOf(order.status)));
   return steps.map((s, i) => ({ ...s, state: i < idx || (i === idx && idx === last) ? "done" : i === idx ? "now" : "todo", at: order.times?.[s.key] }));
@@ -350,10 +396,11 @@ export function orderProgress(order) {
 /** 下一步客人要做什麼（一句話）。照訂單實際的內容說：不用湊單的不講湊單、只買會員方案的不講商品 */
 export function nextAction(order) {
   if (!order) return "";
-  if (order.status === CANCELLED) return "這張訂單已取消";
+  if (order.status === CANCELLED) return { wait: "這次沒有買到，款項會全額退給你", done: "這次沒有買到，已經全額退款" }[order.refund] || "這張訂單已取消";
   const k = orderKind(order);
   const where = k.from ? `從${k.from}` : "";
   if (k.kind === "plan") return UNPAID.includes(order.status) ? (order.status === "待付款" ? `付款後回報後五碼，確認收款後${k.what}就生效` : "已收到你的回報，我們正在核對") : `已確認收款，${k.what}已開通`;
+  if (k.kind === "fee") return order.status === "待付款" ? "付完運費，我們就幫你寄出" : order.status === "已回報匯款" ? "已收到你的回報，我們正在核對" : "運費收到了，正在安排寄出";
   switch (order.status) {
     case "待付款": return "付款後回報後五碼，我們確認了就開始處理";
     case "已回報匯款": return "已收到你的回報，我們正在核對";
@@ -370,7 +417,7 @@ export function nextAction(order) {
     case "已到貨":
       if (needsShipChoice(order)) return "已到台灣，請選要先寄還是等到齊一起寄";       // 只有「到了一部分」才有得選
       if (k.kind === "daigou") return "已到台灣，秤重後通知你補運費";
-      if (order.ship === "together" && (order.groups || []).some((g) => ON_THE_WAY.includes(g.state))) return "已到的先幫你留著，等其他到齊一起寄";
+      if (order.ship === "together" && (order.groups || []).some((g) => isComing(order, g))) return "已到的先幫你留著，等其他到齊一起寄";
       return "已到台灣，正在包裝";
     case "已出貨": return "已寄到 7-11，記得去取貨";
     default: return "這張訂單已取消";
@@ -387,7 +434,7 @@ export { HOUR };
  */
 export function daigouText(lines) {
   const modes = new Set((lines || []).map((l) => (l?.mode === "self" ? "self" : "buy")));
-  if (modes.size > 1) return { all: "mixed", title: "代購", text: "幫你買的，買到後寄回台灣；你自己買的，寄到我們的日本收件地址後再轉寄。到貨秤重後再補運費。" };
-  if (modes.has("self")) return { all: "self", title: "代購・你自己在官網買", text: "你買好寄到我們的日本收件地址，我們再寄回台灣；到貨秤重後再補運費。" };
+  if (modes.size > 1) return { all: "mixed", title: "代購", text: "幫你買的，買到後寄回台灣；你自己買的，寄到我們當地的收件地址後再轉寄。到貨秤重後再補運費。" };
+  if (modes.has("self")) return { all: "self", title: "代購・你自己在官網買", text: "你買好寄到我們當地的收件地址，我們再寄回台灣；到貨秤重後再補運費。" };
   return { all: "buy", title: "代購・我們幫你買", text: "買到後寄回台灣，到貨秤重後再補運費。" };
 }

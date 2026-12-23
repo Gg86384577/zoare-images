@@ -13,9 +13,10 @@ import { reduced, bump, countUp, flyTo, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { Shot, shotRatio } from "../core/shot.js";
 import { Yen, No, Lead, Stamp, FlipClock } from "../core/print.js";
-import { session, setLine, poolNow, poolsNow, listOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow } from "../data/session.js";
+import { session, setLine, poolNow, poolsNow, listOrders, mainOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow, isLive, shopInfo } from "../data/session.js";
 import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog } from "../data/catalog.js";
 import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
+import { LINE_ID, LineLink } from "./lineapp.js";
 import { tierNow, openItem, onTick, TierTag, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, SectionHead } from "./parts.js";
 
 const DAY = 86400000;
@@ -36,6 +37,7 @@ export default function Home() {
         <h1 class="hm-logo"><img class="logo" src=${LOGO_DARK} alt="ZOARÉ"></h1>
         <button class="hm-find" type="button" @click=${() => nav.tab("browse", { focus: true })}><span>找商品、角色</span>${icon("search")}</button>
       </header>
+      ${News()}
       ${LineSwitch({ onChange: (id, side) => swap(id, side) })}
       <div class="hm-body" ref=${(x) => { host = x; }}></div>`,
   });
@@ -98,6 +100,14 @@ export default function Home() {
   return el;
 }
 
+/** 店裡的公告（老闆在後台發的）：一條，點開看全部；沒有就不出現 */
+function News() {
+  const list = shopInfo().news;
+  if (!list.length) return null;
+  const open = () => openSheet({ title: "公告", body: html`<ul class="list">${list.map((n) => html`<li class="list-row"><span class="col g1 grow"><span class="t-caption t-2 num">${n.d}</span><span class="t-body is-lines">${n.t}</span></span></li>`)}</ul>` });
+  return html`<button class="hm-news pg-lemon" type="button" @click=${open}><b class="t-caption">公告</b><span class="t-name clamp-1 grow">${list[0].t.split("\n")[0]}</span>${icon("chev-r", "ic-sm")}</button>`;
+}
+
 /** 型錄的一頁：一整塊顏色，右下角有頁碼。Page("lemon", "批發", 2, 內容) */
 const Page = (pg, book, n, body, cls = "") => html`<section class=${`section hm-page pg-${pg} grain ${cls}`}>${body}${n ? html`<span class="hm-folio" aria-hidden="true">${book}<b class="fat">${n}</b></span>` : null}</section>`;
 
@@ -105,7 +115,7 @@ const Page = (pg, book, n, body, cls = "") => html`<section class=${`section hm-
 
 /** 腰帶那句「現在的狀況」：有訂單就講訂單，沒有就請他去逛 */
 function statusOf() {
-  const orders = listOrders();
+  const orders = mainOrders();
   const pooling = orders.filter((o) => o.status === "已付款" && o.groups?.some((g) => g.state === "pool")).length;
   const unpaid = orders.filter((o) => o.status === "待付款").length;
   const arrived = orders.filter((o) => o.status === "已到貨").length;
@@ -212,7 +222,7 @@ function Spread(list, { from = 2, tier } = {}) {
 
 function Wholesale({ onPatch }) {
   const tier = tierNow();
-  const all = listItems({ line: "jp" });
+  const all = listItems({ line: "jp", fold: true });
   const closing = closingSoon(9);
   const fresh = freshItems("jp", 10);
   const hot = hotItems("jp", 6);
@@ -227,7 +237,7 @@ function Wholesale({ onPatch }) {
   const isWeek = week.length >= 3;
   const recent = isWeek ? week : all.filter((it) => Date.now() - it.added <= 30 * DAY);
   const saves = all.map((it) => vipSave(it)).filter((x) => x > 0);
-  const best = saves.length ? Math.max(...saves) : 0;
+  const best = saves.reduce((a, b) => Math.max(a, b), 0);
   const eg = best && (hot.slice(1).find((it) => vipSave(it) === best) || all.find((it) => vipSave(it) === best && it !== front));
   const top = hot[0];
   let topImg;
@@ -242,7 +252,7 @@ function Wholesale({ onPatch }) {
 
     ${fresh.length ? page("sky", html`
       <div class="hm-new">
-        <b class="fat hm-new-n" data-count=${recent.length}>${recent.length}</b>
+        <b class=${`fat hm-new-n ${recent.length > 999 ? "is-many" : ""}`} data-count=${recent.length}>${recent.length}</b>
         <h2 class="t-h1">款${isWeek ? "這週" : "最近"}<br>新上架</h2>
         <button class="btn btn-plain" type="button" aria-label="新品：看全部" @click=${() => nav.tab("browse", { sort: "new" })}>看全部</button>
       </div>
@@ -325,7 +335,7 @@ function Daigou() {
         <span class="row g2 wrap">
           ${state === "open" && it.dg.closeAt ? html`<span class="badge badge-pre">${Countdown(it.dg.closeAt, { prefix: "結單 " })}</span>` : null}
           ${state === "open" && !it.dg.closeAt ? html`<span class="badge badge-pre">開放中</span>` : null}
-          ${state === "soon" ? html`<span class="badge badge-pre">${Countdown(it.dg.openAt, { prefix: "再 ", done: "開放了" })} 開放</span>` : null}
+          ${state === "soon" ? html`<span class="badge badge-pre">${it.quote ? "價格公布後開放" : html`${Countdown(it.dg.openAt, { prefix: "再 ", done: "開放了" })} 開放`}</span>` : null}
           ${limit && state !== "closed" ? html`<span class="badge">${limit}</span>` : null}
           ${inCart ? html`<span class="badge">已選 ${inCart} 個</span>` : null}
         </span>
@@ -582,15 +592,20 @@ function selectFor(el) {
   toast("幫你選起來了，長按就能複製", { icon: "info" });
 }
 
-/** ZOARÉ 官方 LINE */
-export const LINE_ID = "@475fizio";
-
 /**
- * 用 LINE 找我們的面板：複製官方 LINE ID，再複製一段寫好的話貼過去。
+ * 用 LINE 找我們的面板。正式版：按一下就打開 LINE，話先幫他打好；預覽版：複製官方 LINE ID，再複製一段寫好的話貼過去。
  * openLineSheet({ title, lead: 最上面那句說明, message: 幫客人寫好的話（可以不給） })
  */
 export function openLineSheet({ title = "用 LINE 找我們", lead = "在 LINE 加我們好友，直接跟我們說。", message = "" } = {}) {
   let idEl, msgEl;
+  if (isLive()) return openSheet({
+    title,
+    body: html`
+      <p class="t-body">${lead}</p>
+      ${message ? html`<div class="field"><label for="line-msg">幫你寫好的話（可以改）</label>
+        <textarea class="textarea" id="line-msg" rows="4" ref=${(x) => { msgEl = x; x.value = message; }}></textarea></div>` : null}
+      ${LineLink("打開 LINE", () => msgEl?.value || "")}`,
+  });
   return openSheet({
     title,
     body: html`

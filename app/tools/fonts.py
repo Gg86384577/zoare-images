@@ -36,6 +36,11 @@ SHOP = ("小美選物店鋪屋坊舍室館社家所本日韓東京大阪首爾�
 RARE = "舖喵啾粿糬囍囡尛啥啵唄噠哞咘嘎嗶嚕糰芃芊芮苡菈蓁蕎萓蒔芯沄瑀瑄瑋璇玥玹珮琁婕婧媞嫚姵姸婗倢甯宥緋翊鑫淼焱犇槿梣栞楡峯峮擼旮旯町辻畑凪雫絆榭朶莯蒞薏苺鮭鱈鯖虱鰻麂獺犽貉蔴鈊鉅鋐霈霓靚餡餃饃麭麴魷蚵蚋蜊裎褓襁繃絎縐緻緹綉繐籐籃筊箸簑粧糝"
 
 
+# 真的商品名裡出現過、常用字表沒有的字（日文漢字、少見的角色名、符號）
+NAMES = ("哆卍伎桜変焼楽黒亜国着婭挎菇凪堀冴胺収寝坂嚓竈気踊茜々歩氷読窓緑顔沢廻姫毎蛍鰐硅蝟貘広咲竜薫畳鎧転総悪禰隼萩説鉄会斎鴞蛸珂猻縁団俵仮咔横凛巻鮎鶲"
+         "黄猫画様険絵椪猗狛蠑螈昴関区庄亀灯弥瀬戱殭隈応獏椿鯢鰩袴売体昼蹭続単梶万胆条兎実浜蔵鉢満摂楕雑発粘歴繍隠獴剣溏涙眯毘諏頼戸♡♥☆★†Ⅰ")
+
+
 def used_text():
     """app 裡出現過的每一個字"""
     s = set()
@@ -58,6 +63,13 @@ def common_text():
             except UnicodeDecodeError:
                 pass
     return out + [c for c in dict.fromkeys(RARE) if c not in out]
+
+
+def japanese():
+    """真的商品名常常有日文：[假名和商品名裡看過的字, 其他 JIS 第一水準的漢字]。畫面上出現才會下載"""
+    kana = [chr(c) for c in (*range(0x3041, 0x3097), *range(0x309B, 0x309F), *range(0x30A1, 0x30FF))]
+    kanji = [bytes([hi, lo]).decode("euc_jp", "ignore") for hi in range(0xB0, 0xD0) for lo in range(0xA1, 0xFF)]
+    return [kana + list(NAMES), [c for c in kanji if c]]
 
 
 def ranges(chars):
@@ -94,8 +106,15 @@ def cut(job):
 def main():
     t0 = time.time()
     os.makedirs(OUT, exist_ok=True)
+    only = set(sys.argv[2:])                                  # 只重做其中幾套：python3 tools/fonts.py 資料夾 zo-hei zo-ming
+
+    def wanted(file):
+        tag = file.split(".")[0]
+        return not only or tag in only or tag.rsplit("-", 1)[0] in only
+
     for old in glob.glob(os.path.join(OUT, "*.woff2")):
-        os.remove(old)
+        if wanted(os.path.basename(old)):
+            os.remove(old)
     used, common = used_text() | set(ASCII) | set(MARKS), common_text()
     jobs, css = [], ["/* 由 tools/fonts.py 產生，不要手改。字型授權：SIL OFL 1.1，見 fonts/OFL.txt */"]
 
@@ -103,7 +122,7 @@ def main():
         extra = f" unicode-range: {uni};" if uni else ""
         css.append(f'@font-face {{ font-family: "{name}"; src: url("{file}") format("woff2"); font-weight: {weight}; font-display: swap;{extra} }}')
 
-    def family(name, src, tag, weight, first, n, axes=None):
+    def family(name, src, tag, weight, first, n, axes=None, japan=False):
         """第一份放 first，其他常用字切 n 份"""
         have = set(TTFont(os.path.join(SRC, src), lazy=True).getBestCmap())
         head = sorted(c for c in first if ord(c) in have)
@@ -113,11 +132,18 @@ def main():
             part = rest[i * size:(i + 1) * size]
             jobs.append((src, "".join(part), f"{tag}-{i + 2}.woff2", axes))
             face(name, f"{tag}-{i + 2}.woff2", weight, ranges(part))
+        if japan:
+            seen = set(first) | set(common)
+            for i, part in enumerate(japanese()):
+                part = [c for c in dict.fromkeys(part) if c not in seen and ord(c) in have]
+                seen |= set(part)
+                jobs.append((src, "".join(part), f"{tag}-j{i + 1}.woff2", axes))
+                face(name, f"{tag}-j{i + 1}.woff2", weight, ranges(part))
         jobs.append((src, "".join(head), f"{tag}.woff2", axes))
         face(name, f"{tag}.woff2", weight, ranges(head))      # 寫在最後：重複的字以這份為準
 
-    family("ZO Hei", "hei.ttf", "zo-hei", "500 900", used, 8, {"wght": (500, 900)})
-    family("ZO Ming", "ming.ttf", "zo-ming", "100 900", used, 8, {"wght": 900})
+    family("ZO Hei", "hei.ttf", "zo-hei", "500 900", used, 8, {"wght": (500, 900)}, japan=True)
+    family("ZO Ming", "ming.ttf", "zo-ming", "100 900", used, 8, {"wght": 900}, japan=True)
     sign = set(SHOP) | set(ASCII) | set(MARKS)
     family("ZO Retro", "lubri.ttf", "zo-retro", "100 900", sign, 9)
     family("ZO Round", "huninn.ttf", "zo-round", "100 900", sign, 9)
@@ -129,10 +155,9 @@ def main():
     jobs.append(("archivo.ttf", ASCII + "–−×", "zo-tall.woff2", {"wdth": 62, "wght": 900}))
     face("ZO Tall", "zo-tall.woff2", "100 900")
 
-    only = set(sys.argv[2:])                                  # 只重做其中幾套：python3 tools/fonts.py 資料夾 zo-hei zo-ming
     total = 0
     with Pool(4) as pool:
-        for dst, n, kb in pool.imap_unordered(cut, [j for j in jobs if not only or j[2].split(".")[0].rsplit("-", 1)[0] in only or j[2].split(".")[0] in only]):
+        for dst, n, kb in pool.imap_unordered(cut, [j for j in jobs if wanted(j[2])]):
             total += kb
             print(dst, n, "字", kb, "KB", round(time.time() - t0), "秒", flush=True)
     open(os.path.join(OUT, "fonts.css"), "w", encoding="utf-8").write("\n".join(css) + "\n")

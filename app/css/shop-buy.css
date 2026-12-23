@@ -105,8 +105,9 @@
 .sb-gh-t { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .sb-gh-t > .fat { font-size: 42px; }
 .sb-code { display: flex; align-items: flex-end; gap: 7px; min-width: 0; }
-.sb-code > .t-caption { font-weight: 900; line-height: 1.1; }
+.sb-code > .t-caption { font-weight: 900; line-height: 1.1; white-space: nowrap; }
 .sb-code > .fat { font-size: 42px; }
+.sb-code.is-long > .fat { font-size: 36px; }          /* 正式的代號有六、七個字 */
 .sb-line { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr) var(--tap); gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--hairline); }
 .sb-pic { position: relative; z-index: 1; grid-row: 1 / 3; width: 92px; height: 112px; margin-top: -20px; align-self: start; }
 .sb-pic:active .shot-i { transform: scale(1.05) rotate(-2deg); }
@@ -182,7 +183,16 @@
 .sb-ogroup { display: flex; flex-direction: column; gap: 10px; padding: 14px 0 16px; }
 .sb-ogroup + .sb-ogroup { border-top: 1px solid var(--hairline); }
 .sb-ogroup .sb-code > .fat, .sb-ogroup .sb-gh-t > .fat { font-size: 58px; }
+.sb-ogroup .sb-code.is-long > .fat { font-size: 42px; }
 .sb-ogroup .t-caption { line-height: 1.55; }
+.sb-trk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: 2px 0 -10px; font-size: var(--fs-micro); font-weight: 700; }
+.sb-trk .num { border-bottom: 1.5px solid; }
+.sb-trk[hidden] { display: none; }
+
+/* 代購：什麼時候寄（黑底一條，跟「我的」的時刻表同一種寫法） */
+.section.sb-soon { gap: 6px; padding-top: 20px; padding-bottom: 20px; }
+.sb-soon .ming { font-size: 38px; font-weight: 900; line-height: 1.14; letter-spacing: -.04em; }
+.sb-soon .fat { font-size: 58px; line-height: .9; }
 
 /* ================================================================== 匯款單 */
 
@@ -190,10 +200,12 @@
 .sb-pay-amt { display: flex; flex-direction: column; gap: 9px; padding-top: 12px; border-top: var(--rule) solid var(--text-1); }
 .sb-copy { flex: none; min-width: 60px; padding: 0 12px; font-size: var(--fs-name); }
 .sb-bank { display: flex; flex-direction: column; font-size: var(--fs-name); border-bottom: 1px solid var(--hairline); }
-.sb-bank > div { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; min-height: 40px; border-top: 1px solid var(--hairline); }
-.sb-bank dt { font-weight: 900; }
+.sb-bank > div { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0; border-top: 1px solid var(--hairline); }
+.sb-bank dt { flex: none; min-width: 40px; max-width: 40%; font-weight: 900; }
+.sb-bank dd { min-width: 0; overflow-wrap: anywhere; }
 .sb-bank dd { font-weight: 700; }
-.sb-bank .is-acct { grid-template-columns: minmax(0, 1fr); padding: 10px 0; border-top: var(--rule) solid var(--text-1); }
+.sb-bank .is-acct { display: block; padding: 10px 0; border-top: var(--rule) solid var(--text-1); }
+.sb-bank .is-acct dt { max-width: none; }
 .sb-bank .is-acct dd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sb-pay .badge-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
 /* 撕線：上面給客人留著，下面是回報的那一截 */
@@ -321,3 +333,20 @@
 .sb-ocard-goods { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-bottom: 9px; border-bottom: var(--rule) solid var(--text-1); }
 .sb-ocard-foot { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .sb-ocard-foot .btn { flex: none; }
+
+/* 代購：下單前要看的注意事項，看過打勾 */
+.sb-rule-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.sb-rule-card ul, .pd-rules { display: flex; flex-direction: column; font-size: var(--fs-name); line-height: 1.5; }
+.sb-rule-card li, .pd-rules li { padding: 8px 0; border-top: 1px solid var(--hairline); }
+.sb-agree { display: flex; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
+.sb-agree input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sb-agree i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 2.5px var(--ink); }
+.sb-agree i .ic { width: 22px; height: 22px; opacity: 0; transform: scale(.4); transition: opacity 120ms linear, transform 200ms var(--turn); }
+.sb-agree input:checked + i { background: var(--ink); color: var(--paper); }
+.sb-agree input:checked + i .ic { opacity: 1; transform: none; }
+.sb-agree input:focus-visible + i { outline: 3px solid var(--text-1); outline-offset: 3px; }
+.sb-rules.is-miss .sb-agree i { background: var(--lemon); }
+/* 伺服器回的話、公告可能有好幾行 */
+.is-lines { white-space: pre-line; }
+/* 付款資料裡沒有標題的那一行、付款連結：佔滿一整行 */
+.sb-bank > .is-wide { display: block; }

@@ -1,6 +1,7 @@
 // 客人版 — 我的
 // 最上面是「我的貨」（mygoods.js）：湊單湊到幾成、什麼時候寄出——客人打開這一頁最想知道的就是這個。
 // 往下：訂單的四個大數字＋三個入口 → 會員票券（等級、運費券和購物金；撕下來那截是有效期限）→ 折角收藏 → 顏色 → 示範用的切換身分 → 設定清單。
+// 正式版沒有「切換身分」那一塊，設定多一個登出。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -11,19 +12,21 @@ import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
 import { Shot, pageOf } from "../core/shot.js";
 import { Yen } from "../core/print.js";
-import { session, setTier, listOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier } from "../data/session.js";
+import { session, setTier, mainOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier, isLive, logout, feeOf } from "../data/session.js";
 import { favs, favItems } from "../data/favs.js";
 import { TIERS, priceOf } from "../data/rules.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { openItem } from "./parts.js";
 import { statusView, openLine } from "./order.js";
+import { openLineSheet, myPools } from "./home.js";
 import { MyGoods } from "./mygoods.js";
 
 const DAY = 86400000;
 
 export default function Me() {
   let tierSeg, tierNote, tiles;
+  const live = isLive();
   const passHost = html`<div class="me-pass"></div>`;
   const goods = MyGoods();
 
@@ -42,7 +45,7 @@ export default function Me() {
     const stat = (num, label, long) => html`<span><b class=${`fat ${long ? "is-long" : ""}`}>${num}</b><span>${label}</span></span>`;
     return html`<button class=${`ticket me-tk ${u.tier === "vip" ? "pg-ink" : "pg-paper"}`} type="button" @click=${() => nav.push("member")}>
       <span class="me-tk-main">
-        <span class="t-name">${u.name}</span>
+        <span class="t-name">${u.name || "你的會員"}</span>
         <b class="me-tier">${t.name}</b>
         <span class="t-name me-rule">${u.tier === "none" ? "整張訂單滿 NT$3,000 才能下單" : t.rule.split("，")[0]}</span>
         <span class="me-nums">${stat(tickets.dom, "國內運費券")}${stat(tickets.intl, "國際運費券")}${stat(html`<small>NT$</small>${nt(money).replace("NT$", "")}`, "購物金", money > 999)}</span>
@@ -57,9 +60,9 @@ export default function Me() {
 
   /* ---------- 捷徑上的數字 ---------- */
   function Tiles() {
-    const orders = listOrders();
+    const orders = mainOrders();
     const n = (bucket) => orders.filter((o) => statusView(o).bucket === bucket).length;
-    const pools = new Set(orders.flatMap((o) => o.groups.filter((g) => g.state === "wait" || g.state === "pool").map((g) => g.pool))).size;
+    const mine = [...myPools().values()], pools = mine.filter((x) => x === "paid").length;
     const u = session.get().user;
     const stat = (label, num, status, need) => html`<button class=${`me-stat ${need && num ? "pg-lemon" : ""}`} type="button" @click=${() => nav.push("orders", { status })}><b class="fat">${num}</b><span>${label}</span></button>`;
     const row = (title, text, go) => html`<button class="list-row" type="button" @click=${go}><b class="t-title grow">${title}</b><span class="t-caption">${text}</span>${icon("chev-r", "chev")}</button>`;
@@ -72,7 +75,7 @@ export default function Me() {
         ${stat("全部訂單", orders.length, "all")}
       </div>
       <div class="list is-plain">
-        ${row("湊單進度", pools ? `你有 ${pools} 組正在湊` : "看每一組湊到哪", () => nav.push("pools"))}
+        ${row("湊單進度", pools ? `你有 ${pools} 組正在湊` : mine.length ? "你的單付款後開始湊" : "看每一組湊到哪", () => nav.push("pools"))}
         ${row("會員方案", u.tier === "vip" ? "你是 VIP" : "比一比、算一算", () => nav.push("member"))}
         ${row("怎麼買", "第一次買先看", () => nav.push("help"))}
       </div>`;
@@ -101,9 +104,11 @@ export default function Me() {
   const ORDER = ["none", "gen", "vip"];
   function paintTier(animate) {
     const tier = liveTier();                     // 會員過期了就是非會員：上面的卡片、這一排、下面那句話要講同一件事
-    tierSeg.style.setProperty("--i", String(ORDER.indexOf(tier)));
-    for (const b of tierSeg.querySelectorAll("button")) { const on = b.dataset.t === tier; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
-    tierNote.textContent = `現在用「${TIERS[tier].name}」看：${TIERS[tier].rule}。`;
+    if (tierSeg) {
+      tierSeg.style.setProperty("--i", String(ORDER.indexOf(tier)));
+      for (const b of tierSeg.querySelectorAll("button")) { const on = b.dataset.t === tier; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
+      tierNote.textContent = `現在用「${TIERS[tier].name}」看：${TIERS[tier].rule}。`;
+    }
     mount(passHost, Pass());
     mount(tiles, Tiles());
     paintFavs();
@@ -114,15 +119,23 @@ export default function Me() {
   function openPrivacy() {
     openSheet({
       title: "隱私權政策",
-      body: html`<div class="notice notice-need"><span>這是設計預覽版。正式的隱私權政策條文，會在送審 App Store 之前補上。</span></div>
+      body: html`${live ? null : html`<div class="notice notice-need"><span>這是設計預覽版。正式的隱私權政策條文，會在送審 App Store 之前補上。</span></div>
         <p class="t-body">現在的示範版不會把你的資料傳到任何地方：購物車、訂單、會員資料都只存在這台裝置上。</p>
-        <p class="t-body">正式版會在這裡說清楚四件事：</p>
-        <table class="spec"><tbody>${[["收集什麼", "LINE 名稱、收件人、手機、取貨門市、訂單內容。"], ["拿來做什麼", "出貨、對帳、客服聯絡，不會賣給別人。"], ["保存多久", "訂單資料依法保存，之後刪除。"], ["怎麼刪除", "在「我的 → 刪除帳號」就能刪掉帳號和資料。"]]
+        <p class="t-body">正式版會在這裡說清楚四件事：</p>`}
+        <table class="spec"><tbody>${[["收集什麼", "LINE 名稱、收件人、手機、取貨門市、訂單內容。"], ["拿來做什麼", "出貨、對帳、客服聯絡，不會賣給別人。"], ["保存多久", "訂單資料依法保存，之後刪除。"], ["怎麼刪除", live ? "在「我的 → 刪除帳號」用 LINE 跟我們說一聲，我們就刪掉。" : "在「我的 → 刪除帳號」就能刪掉帳號和資料。"]]
           .map(([a, b]) => html`<tr><th scope="row">${a}</th><td>${b}</td></tr>`)}</tbody></table>`,
     });
   }
 
+  async function leave() {
+    if (await confirmSheet({ title: "登出？", text: "訂單都還在，下次用同一個 LINE 登入就看得到。購物車和「我的商城」留在這支手機上。", yes: "登出", no: "先不要" })) logout();
+  }
+
   async function deleteAccount() {
+    if (live) {
+      openLineSheet({ title: "刪除帳號", lead: "帳號、會員和訂單資料要由我們幫你刪。用 LINE 跟我們說一聲，話已經幫你寫好。還沒出貨的訂單會先處理完。", message: "你好，我想刪除我在 ZOARÉ 的帳號和資料。" });
+      return;
+    }
     const ok = await confirmSheet({ title: "刪除帳號？",
       text: "正式版會永久刪除你的帳號、訂單紀錄和會員資料，不能復原。現在是示範：只會清掉這台裝置上的購物車、訂單和會員資料，然後回到首頁。", yes: "刪除帳號", no: "先不要" });
     if (!ok) return;
@@ -154,30 +167,32 @@ export default function Me() {
         <h2 class="t-h1">顏色</h2>
         ${colors}
       </section>
-      <section class="section me-page me-demo pg-sky grain">
+      ${live ? null : html`<section class="section me-page me-demo pg-sky grain">
         <div class="row between g3"><h2 class="t-heading">切換身分</h2><span class="badge badge-need">示範用</span></div>
         <div class="seg" role="group" aria-label="示範：切換會員身分" style="--n:3" ref=${(n) => { tierSeg = n; }}>
           <i class="seg-thumb"></i>
           ${ORDER.map((t) => html`<button type="button" data-t=${t} @click=${() => switchTier(t)}>${TIERS[t].name}</button>`)}
         </div>
         <p class="t-caption" ref=${(n) => { tierNote = n; }}></p>
+        <button class="btn btn-ghost" type="button" @click=${() => nav.push("login")}>看還沒登入的封面</button>
         <button class="btn btn-ghost" type="button" @click=${resetDemo}>${icon("refresh")}重設示範資料</button>
-      </section>
+      </section>`}
       <section class="section me-page pg-paper">
         <h2 class="t-h1">設定</h2>
         <div class="list">
           ${row("客服 LINE", "有問題直接問我們", () => openLine())}
-          ${row("到貨通知", "貨到 7-11 時提醒你", () => toast("通知要安裝版才有", { icon: "bell" }), html`<span class="badge badge-mute">安裝版才有</span>`)}
+          ${live ? null : row("到貨通知", "貨到 7-11 時提醒你", () => toast("通知要安裝版才有", { icon: "bell" }), html`<span class="badge badge-mute">安裝版才有</span>`)}
           ${row("隱私權政策", "", openPrivacy)}
+          ${live ? row("登出", session.get().user.name, leave) : null}
           ${row("刪除帳號", "", deleteAccount)}
         </div>
-        <p class="t-micro t-2">ZOARÉ app 設計預覽・商品是真的，訂單和會員是示範資料</p>
+        ${live ? null : html`<p class="t-micro t-2">ZOARÉ app 設計預覽・商品是真的，訂單和會員是示範資料</p>`}
       </section>`,
   });
   paintTier(false);
 
   // 訂單數字有變（付款對到了、出貨了）就更新捷徑；不整頁重畫
-  const shape = () => { const s = session.get(); return listOrders().map((o) => o.status).join() + s.user.tier + s.user.until + s.user.credit.length; };
+  const shape = () => { const s = session.get(); return mainOrders().map((o) => o.status + (feeOf(o.id)?.status || "")).join() + s.user.tier + s.user.until + s.user.credit.length; };
   let seen = shape();
   const off = session.subscribe(() => {
     if (!el.isConnected) return;

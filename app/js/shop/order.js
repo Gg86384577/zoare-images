@@ -12,19 +12,19 @@ import { bump, shake, reduced } from "../core/motion.js";
 import { lastFive } from "../core/number.js";
 import { Shot, hasCut, shotRatio } from "../core/shot.js";
 import { Yen, Stamp } from "../core/print.js";
-import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder, cancelBlock } from "../data/session.js";
-import { ORIGIN, orderProgress, orderKind, needsShipChoice, shipFee, daigouText } from "../data/rules.js";
+import { session, getOrder, poolNow, groupText, sendPay, sendShip, sendCancel, cancelBlock, feeOf, isLive, shopInfo } from "../data/session.js";
+import { ORIGIN, orderProgress, orderKind, isComing, needsShipChoice, shipAhead, shipFee, daigouText } from "../data/rules.js";
 import { getItem } from "../data/catalog.js";
-import { tripsOf, etaOf } from "../data/trips.js";
+import { tripsOf, etaOf, linesOf } from "../data/trips.js";
+import { payRows } from "../data/paytext.js";
 import { lineOf } from "./parts.js";
+import { LINE_ID, LineLink } from "./lineapp.js";
+import { FeeSection } from "./fee.js";
 
 /* ================================================================== 訂單共用零件 */
 
-/** 客服的官方 LINE 帳號 */
-export const LINE_ID = "@475fizio";
-
-/** 付款資料：示範用的假資料。正式版由後台設定，這裡絕對不放真的帳號 */
-const DEMO_PAY = { bank: "示範銀行（代碼 000）", account: "0000-0000-0000-00", holder: "示範戶名", linepay: "ZOARÉ（示範收款方）" };
+/** 付款資料：示範用的假資料。正式版是老闆在後台設定的那一段（shopInfo），這裡絕對不放真的帳號 */
+const DEMO_PAY = { bank: "帳號：0000-0000-0000-00\n銀行：示範銀行（代碼 000）\n戶名：示範戶名", linepay: "收款方：ZOARÉ（示範收款方）" };
 
 export const smooth = () => (reduced() ? "auto" : "smooth");
 
@@ -56,16 +56,18 @@ export async function copyText(text, { done = "已複製", from } = {}) {
   }
 }
 
-/** 客服 LINE：面板裡放 ID，可以複製（預覽版不能直接跳去 LINE） */
+/** 客服 LINE：正式版直接打開對話；預覽版不能跳去 LINE，給 ID 複製 */
 export function openLine(orderId) {
   let idEl;
+  const live = isLive();
   openSheet({
     title: "客服 LINE",
-    body: html`<p class="t-body">在 LINE 用 ID 搜尋、加我們好友，有問題直接問。${orderId ? "把訂單編號一起貼給客服，會查得比較快。" : ""}</p>
+    body: html`<p class="t-body">${live ? `有問題直接問。${orderId ? "訂單編號會先幫你打好，加上你的問題就可以傳。" : ""}` : `在 LINE 用 ID 搜尋、加我們好友，有問題直接問。${orderId ? "把訂單編號一起貼給客服，會查得比較快。" : ""}`}</p>
+      ${live ? LineLink("打開 LINE", orderId ? `訂單 ${orderId}，想問：` : "") : null}
       <div class="sb-idbox"><span class="col grow"><span class="t-caption t-strong">LINE ID</span><span class="sb-code-no sb-select" ref=${(n) => { idEl = n; }}>${LINE_ID}</span></span>
-        <button class="btn btn-line" type="button" @click=${() => copyText(LINE_ID, { done: "已複製 LINE ID", from: idEl })}>${icon("copy")}複製 ID</button></div>
+        <button class=${`btn ${live ? "btn-ghost" : "btn-line"}`} type="button" @click=${() => copyText(LINE_ID, { done: "已複製 LINE ID", from: idEl })}>${icon("copy")}複製 ID</button></div>
       ${orderId ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => copyText(orderId, { done: "已複製訂單編號" })}>${icon("copy")}複製訂單編號 ${orderId}</button>` : null}
-      <p class="t-caption t-2">直接幫你打開 LINE 的按鈕，安裝版才有。</p>`,
+      ${live ? null : html`<p class="t-caption t-2">直接幫你打開 LINE 的按鈕，安裝版才有。</p>`}`,
   });
 }
 
@@ -88,6 +90,11 @@ export function statusView(o) {
   const opened = { label: "已開通", tone: "now", icon: "crown", bucket: "done", head: `${k.what}已開通`, act: "看明細",
     next: `已確認收款，不用寄送。${k.tier ? "到「我的」可以看運費券和購物金。" : ""}` };
   if (plan && ["已叫貨", "已到貨", "已出貨"].includes(o.status)) return opened;
+  // 代購沒買到：訂單取消、錢退回去
+  if (o.refund) return o.refund === "wait" ? { label: "退款中", tone: "pre", icon: "coin", bucket: "doing", head: "這次沒有買到", act: "看明細", next: `${nt(o.total)} 會全額退給你，退好了這裡會更新。` }
+    : { label: "已退款", tone: "mute", icon: "coin", bucket: "off", head: "這次沒有買到", act: "看明細", next: `${nt(o.total)} 已經全額退給你了。` };
+  if (k.kind === "fee" && o.status !== "已取消" && o.status !== "已回報匯款") return o.status === "待付款" ? { label: "待付運費", tone: "need", icon: "coin", bucket: "pay", head: "等你付運費", act: "去付運費", next: "付款後回報後五碼，確認收款就幫你寄出。" }
+    : { label: "運費收到了", tone: "now", icon: "truck", bucket: "done", head: "運費收到了", act: "看明細", next: `${k.ref ? `訂單 ${k.ref} ` : "你的貨"}會接著寄出。` };
   switch (o.status) {
     case "待付款": return { label: "待付款", tone: "need", icon: "coin", bucket: "pay", head: "等你付款", act: "去付款",
       next: plan ? `付款後回報後五碼，確認收款後${k.what}就生效。` : `付款後回報後五碼，確認收款就${pool ? "開始湊單" : "開始處理"}。` };
@@ -101,16 +108,20 @@ export function statusView(o) {
         : k.clrOnly ? `限量現貨，不用湊單，備好貨就${from}寄來台灣。`
         : `備好貨就${from}寄來台灣，大約 1–2 週。${k.ship ? `預購的 ${k.ship}出貨。` : ""}` };
     case "已叫貨": return { label: pool ? "已向日本叫貨" : self ? "日本已收到" : dg ? "已買到" : "備貨中", tone: "action", icon: "plane", bucket: "doing",
-      head: pool ? "已經向日本叫貨" : self ? "日本收到了，正在寄回台灣" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度",
+      head: pool ? "已經向日本叫貨" : self ? "收到了，正在寄回台灣" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度",
       next: pool || dg ? `貨在路上，大約 ${pool ? "2–3" : "1–2"} 週到台灣，到了這裡會更新。`
         : k.clrOnly ? `備好貨就${from}寄來台灣，到了這裡會更新。` : `備好貨就${from}寄來台灣，大約 1–2 週，到了這裡會更新。` };
-    case "已到貨": { const ask = needsShipChoice(o); const waiting = o.ship === "together" && o.groups.some((g) => ["wait", "pool", "po"].includes(g.state));
+    case "已到貨": { const fee = dg ? feeOf(o.id) : null;
+      if (fee?.status === "待付款") return { label: "待付運費", tone: "need", icon: "coin", bucket: "pay", head: "到台灣了，等你付運費", act: "去付運費", next: `運費 ${nt(fee.total)}，付完回報後五碼就幫你寄。` };
+      if (fee) return { label: "準備寄出", tone: "now", icon: "box", bucket: "doing", head: "到台灣了，準備寄出", act: "看進度", next: fee.status === "已回報匯款" ? "正在核對你付的運費，對到帳就幫你寄。" : "運費收到了，包好就用 7-11 賣貨便寄給你。" };
+      if (dg && o.feeNote) return { label: "等你補運費", tone: "need", icon: "coin", bucket: "pay", head: "到台灣了，等你補運費", act: "付運費", next: "秤好重量了，付完運費就用 7-11 賣貨便寄給你。" };
+      const ask = needsShipChoice(o); const waiting = o.ship === "together" && o.groups.some((g) => isComing(o, g));
       return { label: ask ? "等你選寄法" : "已到台灣", tone: ask ? "need" : "now", icon: "box", bucket: "doing",
       head: ask ? "有一部分到台灣了" : "到台灣了", act: ask ? "選寄送方式" : "看進度",
       next: ask ? "選一下：已到的先寄，還是等全部到齊再一起寄。" : waiting ? "先幫你留著，等其他的到齊再一起寄。"
         : dg ? "秤重後會通知你補運費，補完就用 7-11 賣貨便寄給你。" : "正在包裝，接著用 7-11 賣貨便寄給你。" }; }
     case "已出貨": return { label: "已寄出", tone: "now", icon: "truck", bucket: "done", head: "已經寄到 7-11", act: "看取貨資訊", next: "到店會收到簡訊，記得帶證件去取貨。" };
-    default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細", next: "沒有扣任何款項。想買的話可以重新下單。" };
+    default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細", next: o.times?.已付款 || o.times?.已回報匯款 ? "付過的款項，我們會用 LINE 跟你確認怎麼退。" : "沒有扣任何款項。想買的話可以重新下單。" };
   }
 }
 
@@ -123,14 +134,16 @@ export function PhotoStack(items, { max = 4, h = 60, room = Infinity } = {}) {
   const ratio = (x) => (hasCut(x) ? shotRatio(x) : 0.78), wide = (x) => (x.img ? Math.min(h * 1.12, h * ratio(x)) : h * 0.72);
   h *= Math.min(1, room / (show.reduce((n, x) => n + wide(x) - 7, 7) + (more > 0 ? 40 : 0)));
   const one = (x) => {
-    if (!x.img) return html`<span class="mono sb-stand-w" style=${`width:${h * .72}px;height:${h * .72}px`}>會</span>`;
+    if (!x.img) return html`<span class="mono sb-stand-w" style=${`width:${h * .72}px;height:${h * .72}px`}>${x.fee ? "運" : "會"}</span>`;
     const r = ratio(x), w = wide(x);
     return html`<span class="sb-stand" style=${`width:${w.toFixed(1)}px;height:${(w / r).toFixed(1)}px`}>${Shot(x)}</span>`;
   };
   return html`<span class="sb-stack" aria-hidden="true">${show.map(one)}${more > 0 ? html`<span class="sb-stack-n">+${more}</span>` : null}</span>`;
 }
+/** 訂單的一列 → 畫圖要的樣子。沒有圖的：會員方案、運費各用一個字，商品先放店裡的標誌 */
+const shownAs = (l) => (l.plan || (l.fee && !l.img) ? { plan: !!l.plan, fee: !!l.fee } : { ...getItem(l.id), id: l.id, img: l.img || getItem(l.id)?.img || "media/logo-cat.png" });
 /** 一張訂單的商品 */
-export const stackOf = (o, opts) => PhotoStack(o.lines.map((l) => (l.img ? { ...getItem(l.id), id: l.id, img: l.img } : { plan: true })), opts);
+export const stackOf = (o, opts) => PhotoStack(o.lines.map(shownAs), opts);
 
 /** 買東西的三步：購物車 → 結帳 → 付款（now＝現在在第幾步，從 0 算） */
 export function FlowSteps(now) {
@@ -153,12 +166,13 @@ export function StepStrip(o) {
       <span>${names[i]}</span></li>`)}</ol>`;
 }
 
-/** 存根上的進度：六段粗線，走過的是黑的、現在這段在跑，旁邊寫現在這一步 */
+/** 存根上的進度：六段粗線，走過的是黑的、現在這段在跑，旁邊寫現在這一步。取消的單沒有下一步，不畫 */
 export function MiniSteps(o) {
+  if (o.status === "已取消") return null;
   const steps = orderProgress(o);
   const at = steps.findIndex((s) => s.state === "now");
-  const n = o.status === "已取消" ? 0 : at < 0 ? steps.length : at + 1;
-  const name = o.status === "已取消" ? "已取消" : steps[Math.min(steps.length, n) - 1]?.label || "";
+  const n = at < 0 ? steps.length : at + 1;
+  const name = steps[Math.min(steps.length, n) - 1]?.label || "";
   return html`<span class="sb-mini" role="img" aria-label=${`進度第 ${n} 步，共 ${steps.length} 步：${name}`}>
     <span class="sb-mini-bar" style=${colsOf(steps)}>${steps.map((s) => html`<i class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}></i>`)}</span>
     <span class="t-caption t-strong nowrap">${n}／${steps.length}　${name}</span>
@@ -171,7 +185,7 @@ export const groupTitle = (g) => (String(g.pool).startsWith("direct-") ? `從${O
 /** 湊單組的代號要放大：「湊單組 T6」→ 小字＋雜誌數字；其他的（從韓國出貨、少量叫貨）直接當標題 */
 function GroupName(group) {
   const t = groupTitle(group), code = /^湊單組\s*(.+)$/.exec(t)?.[1];
-  return html`<h3 class="sb-code">${code ? html`<span class="t-caption">湊單組</span> <b class="fat">${code}</b>` : html`<span class="t-heading clamp-2">${t}</span>`}</h3>`;
+  return html`<h3 class=${`sb-code ${code?.length > 4 ? "is-long" : ""}`}>${code ? html`<span class="t-caption">湊單組</span> <b class="fat">${code}</b>` : html`<span class="t-heading clamp-2">${t}</span>`}</h3>`;
 }
 
 /**
@@ -179,20 +193,24 @@ function GroupName(group) {
  * 回傳的元素有 .paint(order, group)，資料變了呼叫它就會原地更新（進度條會滑過去）。
  */
 export function GroupCard(order, group) {
-  let tagEl, barEl, textEl, etaEl;
-  // 這一組有哪些商品：新訂單每一列記著自己的組（grp）；舊訂單沒記，不用湊單的就全部算同一組
-  const mine = order.lines.filter((l) => !l.plan && (group.state === "direct" ? (l.grp ? l.grp === group.pool : !l.pool) : l.pool === group.pool));
+  let tagEl, barEl, textEl, etaEl, trkEl;
+  const mine = linesOf(order, group);
   const el = html`<article class="sb-ogroup">
     <div class="sb-gh-t">${GroupName(group)}<span ref=${(n) => { tagEl = n; }}></span></div>
     <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label=${`${groupTitle(group)} 的進度`} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
-    <div class="row between g3 end"><p class="t-caption grow"><b class="t-title sb-geta" ref=${(n) => { etaEl = n; }}></b><span ref=${(n) => { textEl = n; }}></span>${mine.length ? html`<br>${mine.length} 樣・${mine.reduce((n, l) => n + l.qty, 0)} 件` : null}</p>
+    <div class="row between g3 end"><p class="t-caption grow"><b class="t-title sb-geta" ref=${(n) => { etaEl = n; }}></b><span ref=${(n) => { textEl = n; }}></span>${mine.length ? html`<br>${mine.length} 樣・${mine.reduce((n, l) => n + l.qty, 0)} 件` : null}
+      <button class="sb-trk" type="button" ref=${(n) => { trkEl = n; }} hidden></button></p>
       ${mine.length ? PhotoStack(mine.map((l) => ({ ...getItem(l.id), id: l.id, img: l.img })), { max: 3, h: 56, room: 128 }) : null}</div>
   </article>`;
-  let last = "";
+  let last = "", trk = "";
+  trkEl.addEventListener("click", () => copyText(trk, { done: "已複製寄件單號", from: trkEl }));
   el.paint = (o, g) => {
+    trk = g.state === "sh" && g.track && g.track !== o.track ? g.track : "";      // 分批寄的，每一批有自己的單號；整張一起寄的寫在上面那張取貨單
+    trkEl.hidden = !trk;
+    trkEl.replaceChildren(trk ? html`寄件單號 <b class="num">${trk}</b>${icon("copy", "ic-xs")}` : "");
     const pooling = g.state === "wait" || g.state === "pool";
     const pct = g.state === "wait" ? poolNow(g.pool)?.pct ?? g.pct : g.state === "pool" ? g.pct : 100;
-    const tag = pooling ? `${pct}%` : { po: "已叫貨", arr: "已到台灣", sh: "已寄出", direct: g.ship ? "預購" : "不用湊單" }[g.state] || "";
+    const tag = pooling ? `${pct}%` : { po: "已叫貨", arr: "已到台灣", sh: "已寄出", direct: shipAhead(g) ? "預購" : "不用湊單" }[g.state] || "";
     if (tag !== last) {
       tagEl.className = pooling ? "fat" : "badge";
       tagEl.textContent = tag;
@@ -207,8 +225,8 @@ export function GroupCard(order, group) {
     const tail = g.state !== "arr" ? "" : o.ship === "first" ? "，會先寄出" : o.ship === "together" ? "，先幫你留著，等其他到齊一起寄" : needsShipChoice(o) ? "，等你選要不要先寄" : "，準備寄出";
     const t = tripsOf(o).find((x) => x.group === g), going = !!t && (t.step === "way" || t.step === "late");
     textEl.textContent = `${going && g.state === "direct" ? t.why : `${groupText(g)}${tail}`}。`;
-    etaEl.hidden = !going || !t.from;                          // 推得出日期的寫出來：預計 12/31–1/7 寄出
-    etaEl.textContent = etaEl.hidden ? "" : t.step === "late" ? "比預計的日子晚" : `預計 ${t.when} 寄出`;
+    etaEl.hidden = !going;                                     // 推得出日期的寫出來：預計 12/31–1/7 寄出；推不出來的：等廠商給時間
+    etaEl.textContent = !going ? "" : t.step === "late" ? "比預計的日子晚" : t.from ? `預計 ${t.when} 寄出` : t.when;
   };
   el.paint(order, group);
   return el;
@@ -239,8 +257,8 @@ function FiveInput({ id, label, hint }) {
 
 /**
  * 付款區塊：一張匯款單（白紙，下緣撕開的），照訂單狀態換樣子。要放在有顏色的那一頁上。
- *   待付款 → 金額、帳號（示範資料）＋後五碼＋「回報匯款」
- *   已回報 → 核對中（會自己變成已付款）
+ *   待付款 → 金額、帳號＋後五碼＋「回報匯款」（正式版的帳號是老闆在後台設定的那一段，一行一行排好）
+ *   已回報 → 核對中（對到帳會自己變成已付款）
  *   之後   → 一行「已確認收款」
  */
 export function PayBlock(order) {
@@ -248,39 +266,50 @@ export function PayBlock(order) {
   if (order.status === "已回報匯款") return html`<section class="slip pg-paper sb-pay" aria-live="polite">
       <h2 class="t-h1">正在核對<br>你的付款</h2>
       <span class="progress progress-lg sb-wait" role="progressbar" aria-label="核對中"><i></i></span>
-      <div class="sb-paid5"><div><span class="t-caption t-strong">後五碼</span><b class="fat">${order.paid5}</b></div><div><span class="t-caption t-strong">金額</span><b class="fat">${nt(order.total)}</b></div></div>
-      <p class="t-caption t-2">對到帳就會自動變成「已付款」，你不用再做什麼。（示範大約 5 秒）</p>
+      <div class="sb-paid5">${order.paid5 ? html`<div><span class="t-caption t-strong">後五碼</span><b class="fat">${order.paid5}</b></div>` : null}<div><span class="t-caption t-strong">金額</span><b class="fat">${nt(order.total)}</b></div></div>
+      ${isLive() ? (order.shot ? html`<p class="t-caption t-2">付款截圖也收到了。對到帳，這裡就會變成「已付款」。</p>`
+        : html`<p class="t-caption t-2">對到帳，這裡就會變成「已付款」。把${order.pay === "linepay" ? "付款" : "轉帳"}截圖傳到我們的 LINE，會自動核對，比較快。</p>${LineLink("打開 LINE 傳截圖")}`)
+        : html`<p class="t-caption t-2">對到帳就會自動變成「已付款」，你不用再做什麼。（示範大約 5 秒）</p>`}
     </section>`;
   if (order.status !== "待付款") return html`<div class="notice notice-ok">${icon("check")}<span>已確認收款 <b class="num">${nt(order.total)}</b>${order.paid5 ? `（後五碼 ${order.paid5}）` : ""}。</span></div>`;
 
-  const bank = order.pay !== "linepay";
-  let acctEl, amtEl;
+  const live = isLive(), bank = order.pay !== "linepay", rows = payRows((live ? shopInfo().pay : DEMO_PAY)[bank ? "bank" : "linepay"]);
+  const demo = live ? "" : "示範：隨便填 5 個數字就可以。";
+  let amtEl, btn, busy = false;
   const five = FiveInput({ id: `five-${order.id}`, label: bank ? "你匯款帳號的後五碼" : "LINE Pay 交易號碼的後五碼",
-    hint: bank ? "轉帳後，填「你轉出的那個帳號」最後 5 個數字，我們用它對帳。示範：隨便填 5 個數字就可以。" : "付款完成後，填 LINE Pay 交易號碼最後 5 個數字。示範：隨便填 5 個數字就可以。" });
-  const report = () => {
+    hint: bank ? `轉帳後，填「你轉出的那個帳號」最後 5 個數字，我們用它對帳。${demo}` : `付款完成後，填 LINE Pay 交易號碼最後 5 個數字${live ? "；找不到可以不填" : ""}。${demo}` });
+  const report = async () => {
+    if (busy) return;
+    busy = true;
+    btn.classList.toggle("is-disabled", live);
     try {
-      reportPayment(order.id, five.value);
+      await sendPay(order.id, five.value);
       toast("已回報，正在核對", { icon: "send" });
     } catch (err) {
       five.fail(String(err?.message || "請輸入 5 個數字"));
       five.focus();
     }
+    busy = false;
+    btn.classList.remove("is-disabled");
   };
   const copyBtn = (label, text, from, done) => html`<button class="btn btn-ghost sb-copy" type="button" aria-label=${label} @click=${() => copyText(text, { done, from: from() })}>複製</button>`;
+  /** 付款資料的一行：帳號最大、可以複製；付款連結變成按鈕 */
+  const payRow = (r) => {
+    let el;
+    if (r.href) return html`<div class="is-wide"><dt>${r.k}</dt><dd><a class="btn btn-ghost btn-block" href=${r.href} target="_blank" rel="noopener">打開付款頁</a></dd></div>`;
+    if (r.copy) return html`<div class="is-acct"><dt>${r.k || "帳號"}</dt><dd><span class="sb-code-no sb-select" ref=${(n) => { el = n; }}>${r.v}</span>${copyBtn(`複製${r.k || "帳號"}`, r.copy, () => el, `已複製${r.k || "帳號"}`)}</dd></div>`;
+    return r.k ? html`<div><dt>${r.k}</dt><dd>${r.v}</dd></div>` : html`<div class="is-wide"><dd>${r.v}</dd></div>`;
+  };
   return html`<section class="slip pg-paper sb-pay">
-    <div class="row between g3"><h2 class="t-heading">${bank ? "銀行轉帳" : "LINE Pay"}</h2><span class="badge badge-need">示範資料</span></div>
+    <div class="row between g3"><h2 class="t-heading">${bank ? "銀行轉帳" : "LINE Pay"}</h2>${live ? null : html`<span class="badge badge-need">示範資料</span>`}</div>
     <div class="sb-pay-amt"><span class="t-caption t-strong">要付的金額</span>
       <div class="row between g3 end"><span class="sb-select" ref=${(n) => { amtEl = n; }}>${Yen(order.total, { size: 76 })}</span>${copyBtn("複製金額", String(order.total), () => amtEl.querySelector("b"), "已複製金額")}</div></div>
-    <dl class="sb-bank">
-      ${bank ? html`<div class="is-acct"><dt>帳號</dt><dd><span class="sb-code-no sb-select" ref=${(n) => { acctEl = n; }}>${DEMO_PAY.account}</span>${copyBtn("複製帳號", DEMO_PAY.account.replace(/-/g, ""), () => acctEl, "已複製帳號")}</dd></div>
-        <div><dt>銀行</dt><dd>${DEMO_PAY.bank}</dd></div>
-        <div><dt>戶名</dt><dd>${DEMO_PAY.holder}</dd></div>`
-      : html`<div><dt>收款方</dt><dd>${DEMO_PAY.linepay}</dd></div>`}
-    </dl>
-    <p class="notice"><span>${bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "預覽版不會真的扣款。直接開 LINE Pay 付款的按鈕，安裝版才有。"}</span></p>
+    ${rows.length ? html`<dl class="sb-bank">${rows.map(payRow)}</dl>` : null}
+    ${live ? html`<p class="notice"><span>${rows.length ? "付款資料也會傳到你的 LINE。" : "付款資料會傳到你的 LINE，照上面的金額付款就可以。"}</span></p>`
+      : html`<p class="notice"><span>${bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "預覽版不會真的扣款。直接開 LINE Pay 付款的按鈕，安裝版才有。"}</span></p>`}
     <hr class="sb-tear">
     ${five.el}
-    <button class="btn btn-primary btn-lg btn-block" type="button" @click=${report}>${bank ? "回報匯款" : "回報付款"}</button>
+    <button class="btn btn-primary btn-lg btn-block" type="button" ref=${(n) => { btn = n; }} @click=${report}>${bank ? "回報匯款" : "回報付款"}</button>
   </section>`;
 }
 
@@ -289,7 +318,7 @@ export function Missing() {
   return html`<section class="section pg-sky grain sb-top sb-none">
     <b class="fat sb-none-0" aria-hidden="true">?</b>
     <h1 class="sb-huge" data-title>找不到<br>這張訂單</h1>
-    <p class="t-body">可能是示範資料重設過了。到訂單查詢看看目前有哪些訂單。</p>
+    <p class="t-body">${isLive() ? "可能是比較早以前的訂單" : "可能是示範資料重設過了"}。到訂單查詢看看目前有哪些訂單。</p>
     <button class="btn btn-primary btn-lg" type="button" @click=${() => nav.replace("orders")}>看全部訂單</button>
   </section>`;
 }
@@ -305,7 +334,7 @@ function HeadLine(text) {
 }
 
 /** 會影響整頁長相的部分（狀態、寄法、每一組走到哪）；這些變了才整頁重畫，百分比變動只改進度條 */
-const shapeOf = (o) => (o ? [o.status, o.ship || "", ...o.groups.map((g) => g.state)].join("|") : "");
+const shapeOf = (o) => (o ? [o.status, o.ship || "", o.feeNote || "", o.shipDue || 0, !!o.shot, feeOf(o.id)?.status || "", ...o.groups.map((g) => g.state)].join("|") : "");
 
 export default function Order({ params }) {
   const order = getOrder(params.id);
@@ -314,17 +343,21 @@ export default function Order({ params }) {
   const v = statusView(order);
   const steps = orderProgress(order);
   const arrived = order.groups.filter((g) => g.state === "arr");
-  const coming = order.groups.filter((g) => ["wait", "pool", "po"].includes(g.state));
+  const coming = order.groups.filter((g) => isComing(order, g));
   const cards = new Map(order.groups.map((g) => [g.pool, GroupCard(order, g)]));
-  const plansOnly = order.lines.every((l) => l.plan);
-  const pooled = orderKind(order).kind === "pool";           // 有要湊單的組，才講「湊滿」
+  const kind = orderKind(order), pooled = kind.kind === "pool";           // 有要湊單的組，才講「湊滿」
+  const nothing = kind.kind === "plan" || kind.kind === "fee";           // 會員方案、補運費：不用寄東西
+  const soon = order.groups.length ? null : tripsOf(order).find((t) => t.step === "way" || t.step === "late");      // 代購沒有分組：直接寫什麼時候寄
   let idEl, trackEl;
 
   /* ---------- 先寄／等齊再寄 ---------- */
-  const pickShip = (how) => {
-    if (order.ship === how) return;
-    chooseShip(order.id, how);
-    toast(how === "first" ? "好，已到的會先寄出" : "好，等全部到齊再一起寄");
+  let picking = false;
+  const pickShip = async (how) => {
+    if (order.ship === how || picking) return;
+    picking = true;
+    try { await sendShip(order.id, how); toast(how === "first" ? "好，已到的會先寄出" : "好，等全部到齊再一起寄"); }
+    catch (err) { toast(String(err?.message || "沒有選成功，請再按一次"), { icon: "alert", ms: 4200 }); }
+    picking = false;
   };
   const shipBox = order.status === "已到貨" && arrived.length && coming.length ? html`<section class="section pg-lemon grain">
       <h2 class="t-h1">先到的要先寄嗎？</h2>
@@ -353,8 +386,8 @@ export default function Order({ params }) {
     if (why) { toast(why, { icon: "alert", ms: 5200 }); return; }
     const ok = await confirmSheet({ title: "取消這張訂單？", text: "還沒付款的訂單可以自己取消，取消後不能復原。", yes: "取消訂單", no: "先留著" });
     if (!ok) return;
-    if (cancelOrder(order.id)?.status !== "已取消") { toast(cancelBlock(order.id) || "這張訂單現在不能取消", { icon: "alert", ms: 5200 }); return; }
-    toast("訂單已取消", { icon: "x" });
+    try { await sendCancel(order.id); toast("訂單已取消", { icon: "x" }); }
+    catch (err) { toast(String(err?.message || "這張訂單現在不能取消"), { icon: "alert", ms: 5200 }); }
   };
 
   const plansFee = order.lines.filter((l) => l.plan).reduce((n, l) => n + l.sub, 0);
@@ -375,23 +408,26 @@ export default function Order({ params }) {
         ${trackBox}
       </section>
       ${shipBox}
-      ${order.groups.length ? html`<section class=${`section ${pg === "sky" ? "pg-paper" : "pg-sky grain"}`}>
+      ${FeeSection(order)}
+      ${v.bucket === "off" ? null : order.groups.length ? html`<section class=${`section ${pg === "sky" ? "pg-paper" : "pg-sky grain"}`}>
         <div class="col g1"><h2 class="t-h1">${pooled ? "每一組的進度" : "出貨進度"}</h2>${order.groups.length > 1 ? html`<p class="t-caption">${pooled ? "各自湊滿、各自到貨" : "各自出貨、各自到貨"}</p>` : null}</div>
-        <div class="sb-ogroups">${[...cards.values()]}</div></section>` : null}
+        <div class="sb-ogroups">${[...cards.values()]}</div></section>` : soon ? html`<section class="section pg-ink sb-soon">
+        <span class="t-caption t-strong">${soon.tag}</span><b class=${/^[\d/–]+$/.test(soon.when) ? "fat" : "ming"}>${soon.when}</b><p class="t-caption">${soon.why}。</p></section>` : null}
       <section class="section pg-pink grain">
         <div class="section-head"><h2 class="t-h1">買了什麼</h2><span class="t-caption t-strong">${order.lines.length} 樣</span></div>
         <ul class="list sb-items">${order.lines.map((l) => html`<li>
-          ${l.img ? html`<span class="sb-item-pic">${Shot({ ...getItem(l.id), id: l.id, img: l.img })}</span>` : html`<span class="mono mono-lg">會</span>`}
+          ${shownAs(l).img ? html`<span class="sb-item-pic">${Shot(shownAs(l))}</span>` : html`<span class="mono mono-lg">${l.fee ? "運" : "會"}</span>`}
           <span class="col g1"><span class="t-name clamp-2">${l.name}</span>
             <span class="t-caption">${[l.variant, l.small ? "少量叫貨" : "", l.plan ? "" : `${nt(l.price)}\u00a0×\u00a0${l.qty}`].filter(Boolean).join("・")}</span></span>
           <b class="fat">${nt(l.sub)}</b></li>`)}</ul>
         <div class="sb-kvs">
-          ${order.goods ? html`<div class="kv"><span>商品</span><span>${nt(order.goods)}</span></div>` : null}
+          ${order.goods ? html`<div class="kv"><span>${kind.kind === "fee" ? "運費" : "商品"}</span><span>${nt(order.goods)}</span></div>` : null}
           ${plansFee ? html`<div class="kv"><span>會員方案</span><span>${nt(plansFee)}</span></div>` : null}
           ${order.discount ? html`<div class="kv"><span>購物金折抵</span><span>−${nt(order.discount)}</span></div>` : null}
           <div class="kv"><span>付款方式</span><span>${order.pay === "linepay" ? "LINE Pay" : "銀行轉帳"}${order.paid5 ? `・後五碼 ${order.paid5}` : ""}</span></div>
         </div>
-        <div class="sb-total"><span class="t-title">合計<small>不含運費</small></span>${Yen(order.total, { size: 78 })}</div>
+        <div class="sb-total"><span class="t-title">合計<small>${kind.kind === "fee" ? "" : "不含運費"}</small></span>${Yen(order.total, { size: 78 })}</div>
+        ${order.shipDue || order.shipPend ? html`<p class="notice">${icon("truck")}<span>已寄出的運費 <b class="num">${nt(order.shipDue || 0)}</b>${order.shipPend ? "，國際運費確定後另外通知" : ""}。我們會用 LINE 跟你確認付款。</span></p>` : null}
       </section>
       <section class="section pg-paper">
         <h2 class="t-h1">進度紀錄</h2>
@@ -399,7 +435,7 @@ export default function Order({ params }) {
           <div class="row between g3 top"><p class="t-name t-strong">${s.label}</p>${s.at && s.state !== "todo" ? html`<span class="t-caption num nowrap">${mdhm(s.at)}</span>` : null}</div>
           <p class="t-caption">${s.note}</p></li>`)}</ol>
         <div class="list">
-          ${plansOnly ? null : html`<div class="list-row"><span class="mono mono-lg sb-pickup">取貨</span>
+          ${nothing ? null : html`<div class="list-row"><span class="mono mono-lg sb-pickup">取貨</span>
             <span class="col grow"><span class="t-title">${order.pickup?.store || "還沒填取貨門市"}</span><span class="t-caption t-2">${order.pickup?.name || ""}・${order.pickup?.phone || ""}・7-11 賣貨便</span></span></div>`}
           <button class="list-row" type="button" @click=${() => openLine(order.id)}><span class="mono mono-lg sb-line-mono">${icon("chat")}</span>
             <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).full}・下單時間 ${mdhm(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>

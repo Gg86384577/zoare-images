@@ -13,6 +13,15 @@ export function Yen(n, { size, cls = "", tag } = {}) {
   return html`<span class="pr ${cls}" style=${`${size ? `--pr:${size}px;` : ""}--k:${k.toFixed(3)}`}><small aria-hidden="true">NT$${tag ? html`<em>${tag}</em>` : null}</small><b aria-hidden="true">${text}</b><span class="sr-only">${nt(n)}</span></span>`;
 }
 
+/** 雜誌數字每個字有多寬（字高的幾倍），量出來的 */
+const WIDE = { 0: 0.664, 1: 0.425, 2: 0.552, 3: 0.573, 4: 0.603, 5: 0.54, 6: 0.616, 7: 0.51, 8: 0.611, 9: 0.616, ",": 0.262 };
+/** 這個價格在 room 這麼寬的地方，字高最大可以到多少（不超過 max）。給 Yen 的 size 用 */
+export function fitYen(n, room, max) {
+  const text = nt(n).replace(/^NT\$/, ""), em = [...text].reduce((s, c) => s + (WIDE[c] || 0.62) - 0.012, 0), long = [...text].reduce((s, c) => s + (c === "," ? 0.45 : 1), 0);
+  const k = long > 3.6 ? Math.max(0.56, 3.9 / long) : 1;                 // Yen 自己還會再縮這麼多
+  return Math.max(28, Math.min(max, Math.floor(room / (em * k))));
+}
+
 /** 印章：Stamp("完成")；slam＝蓋下去的動畫；ink＝放在色塊上時用黑的 */
 export function Stamp(text, { size = "", slam = false, ink = false, tilt = -9 } = {}) {
   return html`<span class="stamp ${size ? `stamp-${size}` : ""} ${ink ? "stamp-ink" : ""} ${slam ? "is-slam" : ""}" style=${`--tilt:${tilt}deg`}>${text}</span>`;

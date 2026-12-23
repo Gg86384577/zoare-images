@@ -235,6 +235,8 @@ const COST = new WeakMap();
 const costOf = (x) => (COST.has(x) ? COST.get(x) : x.g - 80);
 // 款式額外圖（選填欄位 gi：這個款式的更多商品圖）。沒填就是空陣列，舊資料完全不受影響。
 export const giOf = (it) => (Array.isArray(it && it.gi) ? it.gi.map((u) => String(u || "").trim()).filter((u) => /^https:\/\/\S+$/.test(u)).slice(0, 5) : []);
+const SPEC_TRADE = /叫貨|週到|天到|到貨|湊|在庫|庫存|寄出|售完|批發|專區|限量款|廠商|入數|個起|整箱|不保證|洽詢|現貨|預購|出貨|品番|JAN|進價|成本|日幣|人民幣/;
+export const specText = (it) => { const t = it.spec ? scrub(String(it.spec).split("・").map((x) => x.trim()).filter((x) => x && !SPEC_TRADE.test(x)).join("・")) : ""; return t && !String(it.n || "").includes(t) ? t.slice(0, 160) : ""; };
 function slim(items, isExpired) {
   if (SLIM && SLIM_SRC === items) return SLIM;
   const out = [];
@@ -429,6 +431,19 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
       if (key && env.SESSIONS) { const put = env.SESSIONS.put(key, txt, { expirationTtl: 7200 }).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
     }
     if (key) { SLIM_TXT = txt; SLIM_TXT_KEY = key; }
+    return new Response(txt, { headers: hdr });
+  }
+  // 尺寸規格（新版 app 用）：商品清單不帶這一欄，另外拿。只留尺寸、材質；交期、庫存、批發條件那幾段不放
+  if (p === "/shop/specs") {
+    const hdr = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=1800" };
+    let key = "", txt = null;
+    try { if (deps.catStamp) key = "specs1:" + hashStr(await deps.catStamp(env)); if (key) txt = await env.SESSIONS.get(key); } catch (e) {}
+    if (!txt) {
+      const out = {};
+      for (const it of await deps.loadCatalog(env)) { const t = specText(it); if (t && !deps.isExpired(it)) out[pubKey(keyOf(it))] = t; }
+      txt = JSON.stringify(out);
+      if (key && ctx && ctx.waitUntil) ctx.waitUntil(env.SESSIONS.put(key, txt, { expirationTtl: 7200 }).catch(() => {}));
+    }
     return new Response(txt, { headers: hdr });
   }
   if (p.startsWith("/shop/i/")) {

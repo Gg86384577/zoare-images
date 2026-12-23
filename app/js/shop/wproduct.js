@@ -126,7 +126,7 @@ export default function WProduct({ params }) {
     const lines = [...picks].map(([key, qty]) => `${key} × ${qty} 件`);
     openLineSheet({
       title: "用 LINE 問報價",
-      lead: "這款還沒標價。加我們 LINE、把下面這段話貼過去，我們會回你價格，確認後再下單。",
+      lead: "這款還沒標價。用 LINE 問我們，話已經幫你寫好。我們回你價格，確認後再下單。",
       message: [`想問女裝報價：${item.name}`, ...(lines.length ? lines : ["顏色／尺寸／件數："]), `（每款 ${WOMEN_MIN} 件起）`].join("\n"),
     });
   }
@@ -160,7 +160,7 @@ export default function WProduct({ params }) {
             ["建議售價", item.retail && !item.quote ? html`<b>${nt(item.retail)}</b>，照這個價賣，一件賺 ${nt(item.retail - price)}` : ""],
             ["顏色", colors.join("、")],
             ["尺寸", sizes.length > 1 ? `${sizesText(sizes)}（${sizes.join("、")}）` : sizeName(sizes[0])],
-            ["量起來", chart ? `${chart.cols.map((c, i) => `${c} ${chart.rows[0].v[i]}`).join("、")} 公分${chart.rows.length > 1 ? "起" : ""}` : AskSize(item, { lead: "這款廠商還沒提供量起來的數字。加我們 LINE、把下面這段話貼過去，我們問到再回你。" })],
+            ["量起來", chart ? `${chart.cols.map((c, i) => `${c} ${chart.rows[0].v[i]}`).join("、")} 公分${chart.rows.length > 1 ? "起" : ""}` : AskSize(item, { lead: "這款廠商還沒提供量起來的數字。用 LINE 問我們，話已經幫你寫好，我們問到再回你。" })],
             ...(chart ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}

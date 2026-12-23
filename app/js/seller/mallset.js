@@ -7,6 +7,7 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
+import { isLive } from "../data/session.js";
 import { Screen, nav } from "../core/app.js";
 import { No } from "../core/print.js";
 import { confirmSheet, toast } from "../core/sheet.js";
@@ -135,7 +136,7 @@ export default function MallSettings() {
   async function restart() {
     const n = S().listings.length, own = S().own.length;
     const ok = await confirmSheet({
-      title: "重新體驗開店？",
+      title: isLive() ? "清掉商城，重新開店？" : "重新體驗開店？",
       text: `會清掉這台裝置上的商城資料：店名、裝潢、${n ? `上架的 ${n} 款商品、` : ""}${own ? `你自己的 ${own} 款商品和照片、` : ""}自己改過的公式和喊單紀錄。向 ZOARÉ 叫貨的訂單不會動。清掉之後不能復原。`,
       yes: "清掉重來", no: "先留著",
     });
@@ -157,8 +158,8 @@ export default function MallSettings() {
     ${Part(4, "我在哪裡賣", "點了改手續費", html`${plats}<p class="t-caption t-2">手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。</p>`)}
     ${Part(5, "商城守則", "", rules, "pink")}
     <section class="section pg-paper ms-last">
-      <button class="btn btn-plain ms-reset" type="button" @click=${restart}>${icon("refresh")}重新體驗開店</button>
-      <p class="t-caption t-2">示範版：商城資料只存在這台裝置。</p>
+      <button class="btn btn-plain ms-reset" type="button" @click=${restart}>${icon("refresh")}${isLive() ? "清掉商城，重新開店" : "重新體驗開店"}</button>
+      <p class="t-caption t-2">${isLive() ? "商城的資料存在這支手機裡。換手機、刪掉 app 之後要重新設定。" : "示範版：商城資料只存在這台裝置。"}</p>
     </section>`;
 
   return Screen({

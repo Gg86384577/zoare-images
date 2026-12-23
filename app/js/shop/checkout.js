@@ -1,8 +1,9 @@
 // 客人版 — 結帳＝訂購單的第二頁
 // 最上面先看「買了什麼、多少錢」，接著確認三件事：去哪裡取貨（像包裹上的寄件標籤）、怎麼付款、要不要折抵。最後一顆「送出訂單」。
 // 欄位先幫客人填好上次用的資料；填錯了在欄位下面用一句話說怎麼改，不會等到送出才跳錯。
+// 代購多一格：每個商品的注意事項，看過打勾才能送出。
 
-import { html, wait } from "../core/dom.js";
+import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
@@ -11,8 +12,8 @@ import { shake, bump, countUp, reduced } from "../core/motion.js";
 import { mobileOf } from "../core/number.js";
 import { Pic } from "../core/shot.js";
 import { Yen } from "../core/print.js";
-import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, placeOrder, listOrders } from "../data/session.js";
-import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText } from "../data/rules.js";
+import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, sendOrder, listOrders, isLive } from "../data/session.js";
+import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText, dgRules, NO_DATE } from "../data/rules.js";
 import { LINES, lineOf } from "./parts.js";
 import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
 
@@ -67,14 +68,14 @@ export default function Checkout({ params }) {
   const last = s.pickup?.name ? s.pickup : listOrders()[0]?.pickup || {};
   const mine = creditsUsable(Infinity, now).sort((a, b) => a.exp - b.exp);      // 現在可以用的購物金（不看這張單金額到了沒）
   const waiting = creditsWaiting(now);                                         // 會員方案送的，要等那張方案訂單確認收款才能用
-  const usable = creditsUsable(check.goods, now).sort((a, b) => a.exp - b.exp);
+  const usable = line === "daigou" ? [] : creditsUsable(check.goods, now).sort((a, b) => a.exp - b.exp);      // 代購不能用購物金
   let pay = "bank";
   let credit = usable[0] || null;                                // 能折就先幫客人選好，可以自己改成不用
   let busy = false;
   let shownTotal = check.total - (credit?.amt || 0);
 
   /* ---------- 取貨門市 ---------- */
-  const fName = Field({ id: "co-name", label: "收件人", value: last.name || user.name || "", autocomplete: "name", placeholder: "真實姓名", maxlength: 20,
+  const fName = Field({ id: "co-name", label: "收件人", value: last.name || (isLive() ? "" : user.name) || "", autocomplete: "name", placeholder: "真實姓名", maxlength: 20,
     hint: ships ? "要跟取貨證件上的名字一樣。" : "訂單上要顯示的名字。", bad: (v) => (v.trim().length >= 2 ? "" : "請填收件人的姓名（至少 2 個字）。") });
   const fPhone = Field({ id: "co-phone", label: "手機", value: last.phone || "", type: "tel", inputmode: "tel", autocomplete: "tel", placeholder: "09xx-xxx-xxx", maxlength: 24, neat: mobileOf,
     hint: ships ? "貨到門市時，7-11 會傳簡訊到這支手機。" : "有問題時聯絡你用。", bad: (v) => (mobileOf(v) ? "" : "手機號碼是 09 開頭、一共 10 個數字。") });
@@ -82,6 +83,16 @@ export default function Checkout({ params }) {
     hint: "門市名稱或店號都可以。", bad: (v) => (v.trim().length >= 2 ? "" : "請填 7-11 的門市名稱或店號。") }) : null;
   const fields = [fName, fPhone, fStore].filter(Boolean);
   let noteEl;
+
+  /* ---------- 代購：下單前要看的注意事項 ---------- */
+  const dgs = line === "daigou" ? [...new Map(lines.map((l) => [l.id, l.item])).values()] : [];
+  let agree, agreeBox;
+  const rulesBox = dgs.length ? html`<section class="section pg-alt grain sb-rules" ref=${(n) => { agreeBox = n; }}>
+      <h2 class="t-h1">下單前先看</h2>
+      ${dgs.length > 1 ? html`<p class="t-body">一個代購商品是一張訂單，送出後會有 ${dgs.length} 張，請分別付款。</p>` : null}
+      ${dgs.map((it) => html`<div class="pg-paper sb-rule-card"><h3 class="t-title">${it.name}</h3><ul>${dgRules(it).map((t) => html`<li>${t}</li>`)}</ul></div>`)}
+      <label class="sb-agree"><input type="checkbox" ref=${(n) => { agree = n; }} @change=${() => agreeBox.classList.remove("is-miss")}><i aria-hidden="true">${icon("check")}</i><span class="t-title">我看過了，同意以上注意事項</span></label>
+    </section>` : null;
 
   /* ---------- 付款方式、購物金：大的選項 ---------- */
   const radios = (group, value, onPick) => {
@@ -152,16 +163,21 @@ export default function Checkout({ params }) {
   const whenRow = (big, title, text, extra) => html`<li><span class="sb-when-n">${big}</span>
     <span class="col g1"><span class="t-name t-strong">${title}</span><span class="t-caption t-2">${text}</span>${extra || null}</span></li>`;
   const pools = kinds("pool");
+  /** 代購：官方寫了出貨時間的，照那個時間分開寫；沒寫的就是買到後寄回來 */
+  function proxyRows() {
+    const lines = kinds("daigou").flatMap((g) => g.lines), times = [...new Set(lines.map((l) => l.item?.shipText || ""))];
+    return times.map((t) => { const mine = lines.filter((l) => (l.item?.shipText || "") === t), all = daigouText(mine);
+      return whenRow(html`<b class="ming is-words">${t || (all.all === "self" ? "收到後" : "買到後")}</b>`, t ? "代購・預購" : "代購", t ? `官方 ${t}出貨，再約 1–2 週到台灣；到貨秤重後再補運費。` : all.text); });
+  }
   const whenRows = [
     pools.length ? whenRow(weeks("2–3"), pools.length > 1 ? `要湊單的商品・分成 ${pools.length} 組` : "要湊單的商品", `${pools.length > 1 ? "每一組各自" : ""}湊滿就向日本叫貨，之後約 2–3 週到台灣。`,
       html`<span class="row wrap g3 t-caption t-strong">${pools.map((g) => html`<span>${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}　${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
     ...kinds("direct").map((g) => {
-      const pre = g.lines.find((l) => l.item?.stock === "pre" && l.item.shipText)?.item;
-      return whenRow(pre ? html`<b class="ming is-words">${pre.shipText}</b>` : weeks("1–2"), `${ORIGIN[g.lines[0]?.item?.origin] || "當地"}${pre ? "預購" : "現貨"}・不用湊單`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
+      return whenRow(g.pre ? html`<b class="ming is-words">${g.shipText || "等通知"}</b>` : weeks("1–2"), `${ORIGIN[g.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
     }),
     kinds("clr").length ? whenRow(html`<b class="ming is-words">付款後</b>`, "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。") : null,
     kinds("women").length ? whenRow(weeks("1–2"), "女裝", "付款後約 1–2 週到台灣。") : null,
-    kinds("daigou").length ? whenRow(html`<b class="ming is-words">買到後</b>`, "代購", daigouText(kinds("daigou").flatMap((g) => g.lines)).text) : null,
+    ...proxyRows(),
   ].filter(Boolean);
   const whenNote = !ships ? "會員方案確認收款後就生效，不用寄送。"
     : whenRows.length > 1 || pools.length > 1 ? `各自到貨。先到的可以選「先寄」（多一次運費 ${nt(shipFee({ kind: "dom" }))}）或「等齊再寄」。` : "到台灣後用 7-11 賣貨便寄到你選的門市，到店會收到簡訊。";
@@ -169,7 +185,7 @@ export default function Checkout({ params }) {
   /* ---------- 送出 ---------- */
   const fail = (text) => {
     errBox.hidden = false;
-    errBox.replaceChildren(icon("alert"), html`<span class="col g2 grow"><span>${text}</span>
+    errBox.replaceChildren(icon("alert"), html`<span class="col g2 grow"><span class="is-lines">${text}</span>
       <button class="btn btn-ghost" type="button" @click=${() => (nav.depth > 1 ? nav.pop() : nav.tab("cart"))}>回購物車調整</button></span>`);
     errBox.scrollIntoView({ block: "center", behavior: smooth() });
     shake(btn);
@@ -184,16 +200,28 @@ export default function Checkout({ params }) {
       bad[0].input.focus({ preventScroll: true });
       return;
     }
+    if (agree && !agree.checked) {
+      agreeBox.classList.add("is-miss");
+      agreeBox.scrollIntoView({ block: "end", behavior: smooth() });
+      shake(btn);
+      toast("看過注意事項之後打個勾", { icon: "alert" });
+      return;
+    }
     busy = true;
     errBox.hidden = true;
     btn.classList.add("is-disabled");
     btn.replaceChildren(icon("refresh", "is-spinning"), "送出中…");
-    await wait(520);          // 正式版：這段時間是把訂單送到伺服器
+    const pickup = { name: fName.value, phone: fPhone.value, store: fStore ? fStore.value : "不用寄送（會員方案）" };
+    if (fStore) session.set({ pickup });                       // 就算沒送成，下次進來也不用重打
     try {
-      const order = placeOrder({ line, pay, creditId: credit?.id, note: noteEl.value.trim(),
-        pickup: { name: fName.value, phone: fPhone.value, store: fStore ? fStore.value : "不用寄送（會員方案）" } });
-      nav.replace("paid", { id: order.id });
+      const { orders, error, notice } = await sendOrder({ line, pay, creditId: credit?.id, note: noteEl.value.trim(), pickup });
+      const one = orders.length === 1 && !error;
+      if (!el.isConnected) toast(one ? "訂單送出了" : error || `送出了 ${orders.length} 張訂單`, { icon: "check", ms: 4200 });      // 等的時候離開了這一頁：不要把他現在看的畫面換掉
+      else if (one) nav.replace("paid", { id: orders[0].id, notice });
+      else { nav.replace("orders", { status: "pay" }); toast(error || `送出了 ${orders.length} 張訂單，請分別付款`, { icon: error ? "alert" : "check", ms: 5200 }); }
     } catch (err) {
+      if (!el.isConnected) { toast(String(err?.message || "訂單沒有送出去"), { icon: "alert", ms: 5200 }); return; }
+      if (err?.data?.reload) { nav.replace("checkout", { line, why: err.message }); return; }      // 注意事項剛改過：整頁換成新的，再看一次
       busy = false;
       btn.classList.remove("is-disabled");
       btn.replaceChildren("送出訂單");
@@ -220,7 +248,8 @@ export default function Checkout({ params }) {
         <h2 class="t-h1">付款方式</h2>
         ${payBox}
       </section>
-      ${ships ? html`<section class="section pg-pink grain">
+      ${rulesBox}
+      ${ships && line !== "daigou" ? html`<section class="section pg-pink grain">
         <h2 class="t-h1">折抵</h2>
         ${creditBox}
         <div class="grid-2">${coupon(c.dom, "國內")}${coupon(c.intl, "國際")}</div>
@@ -234,11 +263,11 @@ export default function Checkout({ params }) {
           <label for="co-note">備註（選填）</label>
           <input class="input" id="co-note" maxlength="80" placeholder="有想先說的事可以寫在這裡" ref=${(n) => { noteEl = n; }} />
         </div>
-        <p class="t-caption t-2">${TIERS[check.tier].name}${check.tier === "vip" ? "・已經用 VIP 價計算" : "・用一般價計算"}。送出後到付款頁，付款並回報才算完成。</p>
+        <p class="t-caption t-2">${line === "daigou" ? "" : `${TIERS[check.tier].name}${check.tier === "vip" ? "・已經用 VIP 價計算" : "・用一般價計算"}。`}送出後到付款頁，付款並回報才算完成。</p>
       </section>`,
   });
   repaint();
   sumEl.textContent = nt(0);
-  el.onShow = () => countUp(sumEl, shownTotal, { fmt: nt });
+  el.onShow = () => { countUp(sumEl, shownTotal, { fmt: nt }); if (params.why) fail(params.why); };
   return el;
 }

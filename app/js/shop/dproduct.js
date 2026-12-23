@@ -11,7 +11,7 @@ import { countUp, glint, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
-import { ORIGIN, badgeOf, dgCost, dgState, shipFee, leadText, stockNote } from "../data/rules.js";
+import { ORIGIN, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
 import { hasCut, pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { MiniCard, QtyStepper, SectionHead, FoldCorner, titleParts } from "./parts.js";
@@ -24,13 +24,14 @@ import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
 function modeOpen(item, mode) {
   const dg = item.dg;
   if (mode === dg.mode) return true;
+  if (dg.only) return false;                                              // 老闆在後台指定了買法
   if (mode === "self") return dg.variants.every((v) => v.official);     // 有官網價，才有辦法自己下單
   return !dg.variants.some((v) => v.limit);                               // 官方每人限購的，我們沒辦法替每個人買
 }
 
 export default function DProduct({ params }) {
   const item = getItem(params?.id);
-  if (!item || item.line !== "daigou" || !item.dg) return MissingScreen("這個代購可能已經結束了。");
+  if (!item || item.line !== "daigou" || !item.dg?.variants?.length) return MissingScreen("這個代購可能已經結束了。");
 
   const dg = item.dg;
   const where = ORIGIN[item.origin] || "日本";
@@ -62,16 +63,20 @@ export default function DProduct({ params }) {
   ];
   const modeHost = html`<section class="section pd-page pg-paper"></section>`;
   function paintMode() {
-    const locked = MODES.find((m) => !modeOpen(item, m.id));
+    if (MODES.some((m) => !modeOpen(item, m.id))) {
+      const m = MODES.find((x) => x.id === dg.mode);
+      modeHost.replaceChildren(html`${SectionHead(m.name, { big: true })}<p class="t-body">${m.text}</p>${dg.note ? html`<p class="t-name">${dg.note}</p>` : null}`);
+      return;
+    }
     modeHost.replaceChildren(html`
       ${SectionHead("這款怎麼買", { big: true })}
       <div class="choices choices-2" role="group" aria-label="這款怎麼買">
-        ${MODES.map((m) => html`<button class="choice ${mode === m.id ? "is-on" : ""}" type="button" disabled=${!modeOpen(item, m.id)} aria-pressed=${String(mode === m.id)} @click=${() => pickMode(m.id)}>
+        ${MODES.map((m) => html`<button class="choice ${mode === m.id ? "is-on" : ""}" type="button" aria-pressed=${String(mode === m.id)} @click=${() => pickMode(m.id)}>
           <span class="t-title">${m.name}</span>
           <span class="t-caption">${m.text}</span>
         </button>`)}
       </div>
-      ${dg.note ? html`<p class="t-name">${locked ? html`<b>這款只能「${MODES.find((m) => m.id === dg.mode).name}」：</b>` : null}${dg.note}</p>` : null}`);
+      ${dg.note ? html`<p class="t-name">${dg.note}</p>` : null}`);
   }
   function pickMode(id) {
     if (mode === id) return;
@@ -171,7 +176,8 @@ export default function DProduct({ params }) {
     addBtn.disabled = !open || !n;
     if (!open) {
       sumEl.textContent = nt(dgCost(item, variants[0].id, mode, 1).total);
-      noteEl.textContent = state === "soon" ? `${mdhm(dg.openAt)} 開放下單` : "這一批已經結單";
+      if (item.quote) sumEl.textContent = "還沒公布";
+      noteEl.textContent = item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhm(dg.openAt)} 開放下單` : "這一批已經結單";
       addBtn.textContent = state === "soon" ? "還沒開放" : "已結單";
       return;
     }
@@ -201,10 +207,11 @@ export default function DProduct({ params }) {
   const others = listItems({ line: "daigou" }).filter((x) => x.id !== item.id && dgState(x) !== "closed");
   const limitText = dgLimitText(item);
 
-  const badge = badgeOf(item), pg = hasCut(item) ? pageOf(item) : "sky", { t, rest } = titleParts(item);
+  const badge = badgeOf(item), pg = pageOf(item), { t, rest } = titleParts(item);
   /* ---- 價格：這裡要先付的那一筆，一個多少 ---- */
   const priceHost = html`<div class="pd-pricebox"></div>`;
   function paintPrice() {
+    if (item.quote) { priceHost.replaceChildren(html`<p class="pd-ask">價格還沒公布</p>`); return; }
     const one = dgCost(item, variants[0].id, mode, 1);
     priceHost.replaceChildren(html`${Yen(one.total, { size: one.total > 999 ? 88 : 128, tag: "每個" })}<span class="sticker pd-vip">${mode === "self" ? html`只收<b>代購費</b>商品你在官網買` : html`商品款<b>含代買</b>沒買到全退`}</span>`);
   }
@@ -221,16 +228,17 @@ export default function DProduct({ params }) {
       <section class=${`pd-first pg-${pg} grain has-gutter`}>
         <div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div>
         <div class="pd-head">
-          ${open && dg.closeAt ? ClockRow(dg.closeAt) : state === "soon" ? ClockRow(dg.openAt, "開放") : null}
+          ${open && dg.closeAt ? ClockRow(dg.closeAt) : state === "soon" && dg.openAt ? ClockRow(dg.openAt, "開放") : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
           <p class="pd-by"><button type="button" @click=${() => nav.tab("browse", { q: item.series })}>${item.series}</button>${rest.map((x) => html`<span>${x}</span>`)}<span>${state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "開放中"}</span></p>
           ${priceHost}
           ${SpecTable([
             [badge.text, html`<b>${leadText(item)}</b><br>${stockNote(item)}`],
-            ["開放", state === "soon" ? html`<b>${mdhm(dg.openAt)}</b>，現在可以先看款式和費用` : ""],
+            ["開放", item.quote ? "價格公布後開放下單，現在可以先看款式" : state === "soon" ? html`<b>${mdhm(dg.openAt)}</b>，現在可以先看款式和費用` : ""],
             ["結單", state === "closed" ? "這一批已經結單了" : dg.closeAt ? html`<b>${mdhm(dg.closeAt)}</b>，結單前都可以下單` : "買完為止，沒有寫結單時間"],
+            ["出貨時間", item.shipText ? html`<b>${item.shipText}以後</b>從${where}出貨，再約 1–2 週到台灣` : ""],
             ["限購", limitText],
-            ["尺寸", size ? sizeText(size) : specs.some(([k]) => k === "容量") ? "" : AskSize(item, { who: "官方", lead: "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，加我們 LINE、把下面這段話貼過去，我們問到再回你。" })],
+            ["尺寸", size ? sizeText(size) : specs.some(([k]) => k === "容量") ? "" : AskSize(item, { who: "官方", lead: "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，用 LINE 問我們，話已經幫你寫好，我們問到再回你。" })],
             ...(size ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
@@ -250,12 +258,17 @@ export default function DProduct({ params }) {
         ${variantHost}
       </section>` : null}
 
-      ${costHost}
+      ${item.quote ? null : costHost}
 
       <section class="section pd-page pg-lemon grain">
         ${SectionHead("接下來會怎樣", { big: true })}
         ${stepsHost}
       </section>
+
+      ${dg.rules?.length ? html`<section class="section pd-page pg-paper">
+        ${SectionHead("注意事項", { big: true })}
+        <ul class="pd-rules">${dgRules(item).map((t) => html`<li>${t}</li>`)}</ul>
+      </section>` : null}
 
       ${others.length ? html`<section class="section pd-page pg-sky grain">
         ${SectionHead("其他代購", { big: true })}
