@@ -7,8 +7,8 @@ import { icon } from "../core/icons.js";
 import { nt, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { glint, countUp } from "../core/motion.js";
-import { session, getOrder } from "../data/session.js";
-import { TIERS } from "../data/rules.js";
+import { session, getOrder, liveTier } from "../data/session.js";
+import { TIERS, orderKind } from "../data/rules.js";
 import { lineOf } from "./parts.js";
 import { FlowSteps, PayBlock, GroupCard, StatusChip, Missing, copyText, reveal, stackOf, statusView } from "./order.js";
 
@@ -33,18 +33,19 @@ export default function Paid({ params }) {
   let orbHost, titleEl, subEl, flowHost, chipHost, amtLabel, amtEl, idEl, stageHost, receipt;
 
   const words = (o) => {
-    const jp = o.line === "jp";
-    if (stage === "pay") return ["訂單送出了", plansOnly ? "還差一步：付款後回報後五碼，確認後會員就生效。" : `還差一步：付款後回報後五碼，我們確認就${jp ? "開始湊單" : "開始處理"}。`];
+    const k = orderKind(o);                       // 照訂單實際的內容說：有要湊單的才講湊單
+    if (stage === "pay") return ["訂單送出了", plansOnly ? `還差一步：付款後回報後五碼，確認後${k.what}就生效。` : `還差一步：付款後回報後五碼，我們確認就${k.kind === "pool" ? "開始湊單" : "開始處理"}。`];
     if (stage === "wait") return ["收到你的回報了", "正在核對這筆款項，對到帳這一頁會自己往下走。"];
     if (stage === "off") return ["這張訂單已取消", statusView(o).next];
-    return ["付款確認了", statusView(o).next];
+    return ["付款確認了", plansOnly ? "已確認收款，不用寄送。" : statusView(o).next];       // 方案的細節在下面那一格說
   };
 
   /** 已確認收款之後要看的東西：批發是每一組的湊單進度，其他是一句接下來會怎樣 */
   function After(o) {
     if (plansOnly) {
       const u = session.get().user;
-      return html`<div class="notice notice-ok">${icon("crown")}<span>${TIERS[u.tier].name}已經生效${u.until ? `，有效到 ${md(u.until)}` : ""}。到「我的」可以看運費券和購物金。</span></div>`;
+      if (!orderKind(o).tier) return html`<div class="notice notice-ok">${icon("crown")}<span>開團素材包已經開通，不用寄送。</span></div>`;      // 只買素材包：不講會員等級
+      return html`<div class="notice notice-ok">${icon("crown")}<span>${TIERS[liveTier()].name}已經生效${u.until ? `，有效到 ${md(u.until)}` : ""}。到「我的」可以看運費券和購物金。</span></div>`;
     }
     if (!o.groups.length) return html`<div class="notice notice-ok">${icon("sparkle")}<span>${statusView(o).next}有新進度會出現在訂單裡。</span></div>`;
     cards.clear();

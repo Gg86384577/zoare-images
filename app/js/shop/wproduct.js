@@ -10,7 +10,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp, glint } from "../core/motion.js";
 import { getItem, listItems } from "../data/catalog.js";
-import { session, tierNow, cartAdd, cartStyleQty } from "../data/session.js";
+import { session, liveTier, cartAdd, cartStyleQty } from "../data/session.js";
 import { priceOf, vipSave, badgeOf, leadText, stockNote, WOMEN_MIN } from "../data/rules.js";
 import { Badge, MiniCard, QtyStepper, SectionHead } from "./parts.js";
 import { Gallery, MissingScreen } from "./product.js";
@@ -22,7 +22,7 @@ export default function WProduct({ params }) {
   const item = getItem(params?.id);
   if (!item || item.line !== "women") return MissingScreen("這個款式可能已經下架了。");
 
-  const tier = tierNow();
+  const tier = liveTier();                           // 女裝用你自己現在的等級算（會員方案是跟批發的單一起結，送出後這裡才會變）
   const price = item.quote ? 0 : priceOf(item, tier);
   const save = item.quote ? 0 : vipSave(item);
   const colors = item.colors?.length ? item.colors : ["單一顏色"];

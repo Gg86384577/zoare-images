@@ -28,9 +28,15 @@ VENDOR = re.compile(
     r"|萬代南夢宮|萬代|バンダイ|三英貿易|三英|畠山|森本產業|森本|中央煽賣|フリュー|リーメント", re.I)
 
 
+# 量詞「只」是簡體寫法帶過來的（雙只、兩只）；台灣寫「隻」。只改數量詞後面的那個字，「只有」「只要」不動
+LEAD_WORDS = re.compile(r"叫貨|週到|天到|到貨|湊")     # 規格裡講交期、叫貨的那一段
+COUNTER_ZHI = re.compile(r"(?:(?<=[雙兩二三四五六七八九十幾每0-9])|(?<=(?<!唯)一))只(?![有要能是需賣剩限會收做可用在好])")
+
+
 def scrub(s):
     s = VENDOR.sub("", str(s or ""))
     s = re.sub(r"（\s*）|\(\s*\)|【\s*】", "", s)
+    s = COUNTER_ZHI.sub("隻", s)
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
@@ -238,7 +244,8 @@ def build_wholesale(cat, picks):
             it["v"] = it["g"]
             if r.get("stk"):
                 it["left"] = int(r["stk"])
-        spec = scrub(r.get("spec") or "")
+        # 規格只留商品本身的事；交期、叫貨方式由標示和湊單進度來講（示範的出貨時間是另外給的，留著兩邊會打架）
+        spec = "・".join(x for x in scrub(r.get("spec") or "").split("・") if x and not LEAD_WORDS.search(x))
         if spec and spec not in name:
             it["spec"] = spec
         # 日本商品才要湊單（同一家廠商一組）；韓國、中國現貨和跳樓大拍賣不用

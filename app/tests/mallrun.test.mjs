@@ -45,9 +45,20 @@ function check(label) {
   const r = M.rollup();
   assert.equal(r.byBuyer.reduce((n, b) => n + b.total, 0), r.total, `${label}：每個客人加起來 ≠ 營業額`);
   assert.equal(r.byItem.reduce((n, x) => n + x.qty, 0), r.pieces, `${label}：件數對不上`);
-  for (const x of r.byItem) { assert.ok(x.box >= x.qty && x.box % x.unit === 0 && x.short === x.box - x.qty && x.short < x.unit, `${label}：湊單位算錯`); }
+  // 要訂的數量：批發湊成訂購單位；女裝每款至少 min 件（所以可以差到 min − 1 件）；數量有限的最多訂到剩下的，訂不到的算在 lack
+  for (const x of r.byItem) {
+    const can = x.qty - x.lack;
+    assert.ok(x.lack >= 0 && x.box >= can && x.box % x.unit === 0 && x.short === x.box - can && (x.short < x.unit || x.box === x.min), `${label}：湊單位算錯（${x.item.id} 喊 ${x.qty} 訂 ${x.box} 差 ${x.short} 訂不到 ${x.lack}）`);
+    if (x.item.left != null) assert.ok(x.box <= x.item.left && (x.lack === 0 || x.box === x.left), `${label}：訂的比 ZOARÉ 剩下的多`);
+    if (x.item.line === "women") assert.ok(x.box >= (x.item.min || 2), `${label}：女裝沒照每款 2 件起`);
+  }
+  assert.equal(r.byItem.reduce((n, x) => n + x.box, 0), r.toOrder, `${label}：要訂的總數對不上`);
+  assert.equal(r.byItem.reduce((n, x) => n + x.lack, 0), r.lack, `${label}：訂不到的總數對不上`);
+  for (const p of s.plusOnes) assert.ok(Number.isInteger(p.qty) && p.qty > 0 && Number.isFinite(p.price) && p.price >= 0, `${label}：喊單的數量或價格壞了`);
   const st = M.stats();
   for (const k of ["listed", "on", "pieces", "sales", "profit", "buyers"]) assert.ok(Number.isFinite(st[k]), `${label}：統計 ${k} 壞了`);
+  assert.equal(st.listed, M.listingsView().length, `${label}：統計的上架數和清單不一樣`);
+  assert.equal(st.sales, r.total, `${label}：統計的營業額和彙總不一樣`);
 }
 
 for (const seed of [5, 61, 808]) {
@@ -86,7 +97,8 @@ for (const seed of [5, 61, 808]) {
 
 test("整理喊單：亂七八糟的留言也不會壞掉", () => {
   M.seedSeller(NOW);
-  const junk = ["", "+", "+++", "＋９９９９", "取消", "：：：", "小安", "🙂🙂 +2", "a".repeat(500) + " +1", "小安 +0 美樂蒂", "x99999", "+1\n\n\n+2\r\n取消", "<script>alert(1)</script> +1", "小安：+1：+2：取消", "１２３個", "null", "undefined +1"];
+  const junk = ["", "+", "+++", "＋９９９９", "取消", "：：：", "小安", "🙂🙂 +2", "a".repeat(500) + " +1", "小安 +0 美樂蒂", "x99999", "+1\n\n\n+2\r\n取消", "<script>alert(1)</script> +1", "小安：+1：+2：取消", "１２３個", "null", "undefined +1",
+    "＋", "＋２", "ｘ３", "×", "14:05", "[14:05]", "下午 2:05 +1", "取消取消取消", "不用取消", "小安 取消 0個", "+1 +2 +3 +4", "1個2個3個", "、、、 +1", "小安 +1 、", "： +1", "+1：", "小安\t\t+1", "　　＋１　　", "+00000", "x0", "*", "小安 +1 x2 3個 取消"];
   for (const j of junk) {
     const rows = M.parsePlusOnes(j);
     assert.ok(Array.isArray(rows));
@@ -116,4 +128,69 @@ test("文案：每一款、每個平台都乾淨；只有批發的角色商品�
     if (v.item.line === "jp" && v.item.pool && !v.item.clr && v.item.stock !== "pre") assert.match(a, /叫貨後約 3–4 週/, "批發商品是湊滿才叫貨，交期從叫貨算");
   }
   assert.ok(n > 200, `檢查了 ${n} 則文案`);
+});
+
+test("貼上示範留言：不管上架哪幾款，每一句都對到它本來要講的那一款", () => {
+  const all = C.listItems({}).filter((i) => M.canList(i).ok);
+  const rand = rng(7);
+  let lines = 0, wrong = 0, unknown = 0;
+  for (let t = 0; t < 150; t++) {
+    S.resetSession(); M.resetSeller(); M.setupStore({ name: "測試小舖" });
+    const picks = new Set();
+    const k = 1 + Math.floor(rand() * 6);
+    while (picks.size < k) picks.add(all[Math.floor(rand() * all.length)].id);
+    for (const id of picks) M.listOne(id, {}, NOW);
+    const v = M.listingsView({ onlyOn: true });
+    const a = v[0], b = v[1] || v[0], c = v[2] || v[0];
+    const meant = [a, b, a, c, a, b, a];
+    const text = M.samplePlusOnes().split("\n");
+    const rows = M.parsePlusOnes(text.join("\n"));
+    assert.equal(rows.length, 9, `一句留言一列：\n${text.join("\n")}`);
+    assert.deepEqual(rows.slice(0, 7).map((r) => r.who), ["小安", "阿哲", "Mia", "糖糖媽", "阿哲", "Vivi", "小安"]);
+    meant.forEach((m, i) => { lines += 1; if (rows[i].unknown) unknown += 1; else if (rows[i].listingId !== m.listing.id) { wrong += 1; assert.fail(`「${text[i]}」對到 ${rows[i].itemName}，應該是 ${m.item.name}`); } });
+    assert.equal(rows[8].unknown, true, "恐龍造型杯店裡沒有");
+  }
+  assert.equal(wrong, 0);
+  assert.ok(unknown <= lines * 0.02, `示範留言有 ${unknown}／${lines} 句對不到商品`);
+});
+
+test("亂喊單、亂取消、下架又上架又復原（種子 404）：同一款只會有一筆上架，女裝和數量有限的照 ZOARÉ 的規矩訂", () => {
+  M.seedSeller(NOW);
+  const rand = rng(404);
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const some = [...C.listItems({ line: "women" }).filter((i) => M.canList(i).ok).slice(0, 3), ...C.listItems({ clr: true }).filter((i) => M.canList(i).ok), ...C.listItems({ line: "jp" }).filter((i) => !i.clr).slice(0, 6)];
+  const names = ["小安", "阿哲", "Amy Chen", "Amy Lin", "（沒寫名字）"];
+  const undo = [];                                // 下架時留下來、之後可能會按復原的
+  for (let i = 0; i < 400; i++) {
+    const r = rand();
+    const s = M.seller.get();
+    if (r < 0.2) M.listOne(pick(some).id, {}, NOW);
+    else if (r < 0.5 && s.listings.length) M.addPlusOnes([{ who: pick(names), listingId: pick(s.listings).id, qty: 1 + Math.floor(rand() * 12) }], NOW);
+    else if (r < 0.62 && s.listings.length) M.addPlusOnes([{ who: pick(names), listingId: pick(s.listings).id, qty: 1, cancel: true, ...(rand() < 0.5 ? { less: 1 + Math.floor(rand() * 5) } : {}) }], NOW);
+    else if (r < 0.72 && s.listings.length) {
+      const l = pick(s.listings);
+      undo.push({ keep: l, rows: s.plusOnes.filter((p) => p.listingId === l.id && p.state !== "cancelled").map((p) => ({ who: p.who, qty: p.qty, price: p.price })) });
+      M.unlist(l.id);
+    }
+    else if (r < 0.82 && undo.length) {
+      const u = undo.splice(Math.floor(rand() * undo.length), 1)[0];
+      const back = M.restoreListing(u.keep);
+      assert.equal(back.itemId, u.keep.itemId);
+      M.addPlusOnes(u.rows.map((x) => ({ ...x, listingId: back.id })), NOW);
+    }
+    else if (r < 0.9) {
+      const out = M.rollupToCart(), roll = M.rollup();
+      assert.equal(out.lack, roll.byItem.filter((x) => x.item.line === "jp").reduce((n, x) => n + x.lack, 0));
+      for (const x of roll.byItem.filter((y) => y.item.line === "jp")) {
+        assert.ok(S.cartQty(x.item.id) >= x.box, `第 ${i} 步：購物車的數量比要訂的少`);
+        if (x.item.left != null) assert.ok(S.cartQty(x.item.id) <= Math.max(1, x.item.left), `第 ${i} 步：購物車放得比 ZOARÉ 剩下的多`);
+      }
+    }
+    else if (r < 0.94) S.setTier(pick(["none", "gen", "vip"]), NOW);
+    else if (r < 0.97 && s.listings.length) M.toggleListing(pick(s.listings).id);
+    else S.cartClear();
+    check(`第 ${i} 步`);
+    const anon = M.seller.get().plusOnes.filter((p) => p.who === "（沒寫名字）");
+    assert.ok(anon.every((p) => p.state !== "cancelled"), `第 ${i} 步：沒寫名字的取消不能劃掉任何單`);
+  }
 });

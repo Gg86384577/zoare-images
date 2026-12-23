@@ -10,7 +10,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { glint, countUp, bump } from "../core/motion.js";
 import { getItem, listItems, familyOf } from "../data/catalog.js";
-import { session, tierNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
+import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, isListed, canList, priceOfListing, preview } from "../data/seller.js";
 import { toneOf, Badge, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead } from "./parts.js";
@@ -90,10 +90,12 @@ export default function Product({ params }) {
   if (!item || item.line !== "jp") return MissingScreen();
 
   const tier = checkCart("jp").tier;                  // 購物車裡有會員方案時，照結帳會用的等級顯示
-  const planned = tier !== tierNow();
+  const planned = tier !== liveTier();                // 車裡的方案讓這張單的等級跟你現在的不一樣
   let small = false;                                  // false＝整箱叫貨（一般）｜true＝少量叫貨
   let qty = snapQty(item, 1);                         // 預設一組
-  const soldOut = item.left != null && item.left < unitOf(item);
+  const stockLeft = leftNow(item);                    // 限量商品現在剩幾個（扣掉已經下單的）；不限量是 null
+  const soldOut = stockLeft != null && stockLeft < unitOf(item);
+  const closed = !!item.deadline && item.deadline <= Date.now();     // 結單時間過了：不能再加入（下單檢查也會擋）
   const family = familyOf(item);
   const more = listItems({ line: "jp", series: item.series }).filter((x) => x.id !== item.id && !family.includes(x)).slice(0, 10);
   const opts = () => ({ small });
@@ -176,6 +178,7 @@ export default function Product({ params }) {
   /** 下單門檻（照會員等級），連同「加入後還差多少」一起講 */
   function paintRule() {
     if (!ruleHost) return;
+    if (soldOut || closed) { ruleHost.replaceChildren(); return; }      // 賣完、結單了就不用再講「加入後還差多少」
     const lines = cartLines("jp").filter((l) => l.item);
     const mine = lines.find((l) => l.id === item.id && !!l.small === small);
     const others = lines.filter((l) => l !== mine);
@@ -243,7 +246,9 @@ export default function Product({ params }) {
     const can = canList(item);
     const open = seller.get().store.open;
     const listed = isListed(item.id);
-    const est = can.ok ? preview(item) : null;
+    // 上過架、現在「先不賣」的：點上架是把那一筆重新打開，所以這裡先給那一筆的售價（它自己的公式或改過的價），點之前和點之後才會一樣
+    const had = seller.get().listings.find((l) => l.itemId === item.id);
+    const est = !can.ok ? null : had ? priceOfListing(had) : preview(item);
     let right, text;
     if (!can.ok) { text = can.why; right = null; }
     else if (!open) {
@@ -253,7 +258,7 @@ export default function Product({ params }) {
       text = "已經在你的商城裡了，售價可以到我的商城改。";
       right = html`<button class="btn btn-soft shrink0 pd-listed" type="button" @click=${() => nav.tab("mall")}>${icon("check")}已上架</button>`;
     } else {
-      text = `照你的公式賣 ${nt(est.price)}，一個賺 ${nt(est.profit)}。`;
+      text = `${had?.priceOverride ? "照你之前訂的售價賣" : "照你的公式賣"} ${nt(est.price)}，一個賺 ${nt(est.profit)}。`;
       right = html`<button class="btn btn-soft shrink0" type="button" @click=${listIt}>${icon("store")}上架</button>`;
     }
     sellHost.replaceChildren(html`<div class="card card-pad row g4">
@@ -282,23 +287,24 @@ export default function Product({ params }) {
     </div>
     <div class="row g3">
       <span ref=${(x) => { stepHost = x; }}></span>
-      <button class="btn btn-primary btn-lg" type="button" disabled=${soldOut} ref=${(x) => { addBtn = x; }} @click=${add}></button>
+      <button class="btn btn-primary btn-lg" type="button" disabled=${soldOut || closed} ref=${(x) => { addBtn = x; }} @click=${add}></button>
     </div>
   </div>`;
   function paintStepper() {
-    stepHost.replaceChildren(soldOut ? "" : QtyStepper({ item, small, value: qty, min: unitOf(item, opts()), onChange: (n) => { qty = n; syncQty(); paintDots(); paintRule(); } }));
+    stepHost.replaceChildren(soldOut || closed ? "" : QtyStepper({ item, small, value: qty, min: unitOf(item, opts()), onChange: (n) => { qty = n; syncQty(); paintDots(); paintRule(); } }));
   }
   function syncQty() {
     const sub = qty * price();
     const have = cartQty(item.id, opts());
     if (soldOut) { subEl.textContent = nt(0); noteEl.textContent = "這款賣完了"; addBtn.textContent = "賣完了"; return; }
+    if (closed) { subEl.textContent = nt(0); noteEl.textContent = "這款已經結單，不能下單"; addBtn.textContent = "已結單"; return; }
     countUp(subEl, sub, { from: shownSub, ms: 320, fmt: nt });
     shownSub = sub;
     noteEl.textContent = have ? `購物車裡已經有 ${have} 個` : `${qty} 個 × ${nt(price())}`;
     addBtn.replaceChildren(icon("bag"), `加入（${qty} 件）`);
   }
   function add() {
-    if (soldOut) return;
+    if (soldOut || closed || (item.deadline && item.deadline <= Date.now())) return;
     addWithFx(gallery.img, cartBtn, () => {
       const total = cartAdd(item.id, qty, opts());
       return total > qty ? `已加入 ${qty} 個，購物車裡這款共 ${total} 個` : `已加入 ${qty} 個`;
@@ -324,7 +330,7 @@ export default function Product({ params }) {
         <div class="row g2 wrap">
           ${Badge(item)}
           ${item.clr ? html`<span class="badge badge-${badge.kind}">${badge.text}</span>` : null}
-          ${item.clr && item.left != null ? html`<span class="badge badge-mute">剩 ${item.left} 個</span>` : null}
+          ${item.clr && stockLeft != null ? html`<span class="badge badge-mute">${stockLeft > 0 ? `剩 ${stockLeft} 個` : "賣完了"}</span>` : null}
           ${item.deadline ? html`<span class="badge badge-hot">${icon("clock")}${Countdown(item.deadline, { prefix: "結單倒數 " })}</span>` : null}
         </div>
         <h2 class="t-heading">${item.name}</h2>
@@ -375,10 +381,13 @@ export default function Product({ params }) {
     last = s;
     if (!el.isConnected) return;
     if (s.user.tier !== prev.user.tier || (s.cart !== prev.cart && checkCart("jp").tier !== tier)) { nav.refresh(); return; }
+    if (s.orders !== prev.orders && leftNow(item) !== stockLeft) { nav.refresh(); return; }       // 下單或取消後，剩餘數量變了
     if (s.pools !== prev.pools || s.orders !== prev.orders) paintPool();
     if (s.cart !== prev.cart) { cartBtn.sync(); syncQty(); paintRule(); }
   });
   const offSeller = seller.subscribe(() => { if (el.isConnected) paintSell(); });
-  el.onDestroy = () => { offSession(); offSeller(); };
+  // 結單時間一到，整頁重畫成「已結單」
+  const closeTimer = item.deadline && !closed ? setTimeout(() => { if (el.isConnected) nav.refresh(); }, Math.min(item.deadline - Date.now() + 500, 2 ** 31 - 1)) : 0;
+  el.onDestroy = () => { offSession(); offSeller(); clearTimeout(closeTimer); };
   return el;
 }

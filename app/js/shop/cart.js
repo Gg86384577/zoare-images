@@ -9,7 +9,7 @@ import { nt, num } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flip, reduced } from "../core/motion.js";
-import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable } from "../data/session.js";
+import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, dgRoom } from "../data/session.js";
 import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText } from "../data/rules.js";
 import { hotItems } from "../data/catalog.js";
 import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem, toneOf } from "./parts.js";
@@ -51,6 +51,8 @@ function ruleOf(line, check) {
   // 個別商品的問題（數量不是單位的倍數、超過限購…）；女裝「每款 2 件」已經算在上面
   const bad = [...new Set(check.issues.filter((i) => i.item && !(line === "women" && i.code === "wmin")).map((i) => i.item.id))];
   if (bad.length) todos.push({ text: `有 ${bad.length} 樣商品要調整`, item: bad[0] });
+  // 車裡的會員方案現在不能買（例如 VIP 還沒到期又放了一般會員）：要先拿掉
+  for (const i of check.issues.filter((x) => x.code === "plan")) todos.push({ text: `${i.text}，先把它拿掉`, group: "plan" });
 
   const met = r.mode === "free" || r.have >= r.need;
   const pct = r.mode === "free" ? 100 : Math.min(100, Math.round((r.have / Math.max(1, r.need)) * 100));
@@ -77,9 +79,9 @@ function problemOf(l, issues) {
   if (!i) return "";
   const u = unitOf(l.item, { small: l.small });
   if (i.code === "unit") return `這款一次要買 ${u} 個（或 ${u} 的倍數），按 ＋ 或 － 就會調好。`;
-  if (i.code === "stock") return `只剩 ${l.item.left} 個，請減少數量。`;
+  if (i.code === "stock") return i.left > 0 ? `只剩 ${i.left} 個，請減少數量。` : "已經賣完了，先拿掉才能結帳。";
   if (i.code === "wmin") return `這款還差 ${i.need} 件（每款 ${l.item.min || WOMEN_MIN} 件起，可以混色）。`;
-  if (i.code === "closed") return "現在不能下單（還沒開放或已經結單），先拿掉才能結帳。";
+  if (i.code === "closed") return l.item.line === "jp" ? "已經結單，不能下單，先拿掉才能結帳。" : "現在不能下單（還沒開放或已經結單），先拿掉才能結帳。";
   if (i.code === "quote") return "這款要私訊報價，不能直接下單，先拿掉才能結帳。";
   return i.text.replace(/^「[^」]*」/, "") + "。";
 }
@@ -87,7 +89,7 @@ function problemOf(l, issues) {
 /* ------------------------------------------------------------------ 說明面板 */
 
 function openRules() {
-  const tier = session.get().user.tier;
+  const tier = liveTier();
   const row = (t) => html`<li class="sb-rule ${t.id === tier ? "is-on" : ""}">
     <span class="col g1 grow"><span class="row g2"><span class="t-name">${t.name}</span>${t.id === tier ? html`<span class="badge badge-action">你現在</span>` : null}</span>
       <span class="t-caption t-2">${t.rule}</span></span>
@@ -143,7 +145,8 @@ export default function Cart({ params }) {
   const bar = el.querySelector(".cta-bar");
   bar.classList.add("glass-float");
 
-  const snapshot = () => { const s = session.get(); return JSON.stringify([s.cart, s.user.tier, s.user.coupons, s.user.credit, s.pools]); };
+  // 訂單狀態也要看：方案訂單確認收款後購物金才能用；下單、取消會改變限購和剩餘數量
+  const snapshot = () => { const s = session.get(); return JSON.stringify([s.cart, s.user.tier, s.user.until, s.user.coupons, s.user.credit, s.pools, s.orders.map((o) => o.status)]); };
   const linesNow = () => LINES.filter((l) => cartLines(l.id).length);
 
   /* ---------- 外框：大標題＋切換三張單；空的時候是空狀態 ---------- */
@@ -250,8 +253,7 @@ export default function Cart({ params }) {
       <button class="btn btn-soft btn-block" type="button" ref=${(n) => { more = n; }} @click=${() => nav.tab("browse")}></button>
     </section>`;
     function set(vm, first) {
-      const user = session.get().user;
-      tag.replaceChildren(TierTag(vm.tier), vm.tier !== user.tier ? html`<span class="t-micro t-2">車裡有這個方案，這張單先用它算</span>` : "");
+      tag.replaceChildren(TierTag(vm.tier), vm.tier !== liveTier() ? html`<span class="t-micro t-2">車裡有這個方案，這張單先用它算</span>` : "");
       card.classList.toggle("is-ok", vm.ok);
       ring.classList.toggle("is-met", vm.met && vm.ok);
       ring.classList.toggle("is-todo", vm.met && !vm.ok);
@@ -292,7 +294,8 @@ export default function Cart({ params }) {
         <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax=${CLR_MIN} aria-label="跳樓大拍賣滿 20 件的進度" data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
         <p class="t-micro t-2" ref=${(n) => { textEl = n; }}></p>
       </div>`
-      : g.kind === "direct" ? flat("plane", 5, `從${ORIGIN[first?.origin] || "當地"}出貨・不用湊單`, "付款後約 1–2 週到台灣。")
+      // 現貨和預購各自一組，標題要分得出來（兩組都寫「從韓國出貨」會像重複了）
+      : g.kind === "direct" ? flat("plane", 5, `${ORIGIN[first?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || "出貨時間確認後"}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。")
       : g.kind === "women" ? flat("hanger", 2, "女裝・每款 2 件起，可以混色", "付款後約 1–2 週到台灣。")
       : g.kind === "daigou" ? flat("sparkle", 4, daigouText(g.lines).title, daigouText(g.lines).text)
       : flat("crown", 1, "會員方案", "跟這張單一起結帳，送出訂單就先升級。");
@@ -342,7 +345,8 @@ export default function Cart({ params }) {
   function Row(l0) {
     let cur = l0, img, subEl, metaEl, issueEl, step;
     const it = l0.item, opts = { small: l0.small, variant: l0.variant, mode: l0.mode };
-    const cap = it.line === "daigou" ? it.dg?.variants?.find((x) => x.id === l0.variant)?.limit || Infinity : Infinity;
+    // 代購最多可以放幾個：每人限購扣掉以前買過的、車裡的其他款（跟下單檢查用同一個數字）；其他商品不限
+    const capNow = () => (it.line === "daigou" ? dgRoom(it, l0.variant) : Infinity);
     const openIt = () => openItem(it, img);
     const dead = it.deadline || it.dg?.closeAt;
     const row = html`<li class="sb-line" data-key=${l0.key}>
@@ -356,7 +360,7 @@ export default function Cart({ params }) {
         <p class="t-micro t-2 clamp-2" ref=${(n) => { metaEl = n; }}></p>
         ${dead ? html`<p class="t-micro row g1">${icon("clock", "ic-xs")}${Countdown(dead, { prefix: "結單倒數 " })}</p>` : null}
         <div class="row between g2 sb-line-buy">
-          ${(step = QtyStepper({ item: it, small: l0.small, value: l0.qty, min: it.line === "jp" ? unitOf(it, { small: l0.small }) : 1, max: cap, onChange: (n) => cartSet(l0.id, n, opts) }))}
+          ${(step = QtyStepper({ item: it, small: l0.small, value: l0.qty, min: it.line === "jp" ? unitOf(it, { small: l0.small }) : 1, max: capNow(), onChange: (n) => cartSet(l0.id, n, opts) }))}
           <span class="t-title num" ref=${(n) => { subEl = n; }}></span>
         </div>
       </div>
@@ -364,6 +368,7 @@ export default function Cart({ params }) {
     </li>`;
     function set(l, issues) {
       cur = l;
+      step.setMax(capNow());
       step.setValue(l.qty);
       metaEl.textContent = metaOf(l);
       if (subEl.textContent !== nt(l.sub)) { const had = subEl.textContent; subEl.textContent = nt(l.sub); if (had) bump(subEl); }
@@ -407,14 +412,16 @@ export default function Cart({ params }) {
 
   /* ---------- 小計、運費怎麼算、可以用的券 ---------- */
   function Summary(check) {
-    const u = session.get().user, now = Date.now();
+    const now = Date.now(), tickets = couponsNow(now);
     const plans = check.total - check.goods;
-    const mine = (u.credit || []).filter((c) => !c.used && c.exp > now);
+    const mine = creditsUsable(Infinity, now);                 // 現在可以用的購物金（不看這張單金額到了沒）
+    const waiting = creditsWaiting(now);                       // 會員方案送的，要等那張方案訂單確認收款
     const usable = creditsUsable(check.goods, now);
     const credit = usable.length ? `購物金：這張單可以折 ${nt(usable[0].amt)}，結帳時選（你有 ${mine.length} 張）。`
       : mine.length ? `購物金：再買 ${nt(mine[0].min - check.goods)} 就能用一張 ${nt(mine[0].amt)}（單筆滿 ${nt(mine[0].min)}）。`
-      : u.tier === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`;
-    const coupon = u.coupons.dom + u.coupons.intl > 0 ? `運費券：國內 ${u.coupons.dom} 張・國際 ${u.coupons.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。";
+      : waiting.length ? `購物金：你有 ${waiting.length} 張 ${nt(waiting[0].amt)}，會員方案確認收款後就能用。`
+      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`;
+    const coupon = tickets.dom + tickets.intl > 0 ? `運費券：國內 ${tickets.dom} 張・國際 ${tickets.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。";
     const shipNote = line === "daigou" ? "代購的運費要等到貨秤重才知道，到時候通知你再補。" : `7-11 賣貨便每次出貨 ${nt(shipFee({ kind: "dom" }))}；從國外來的再加國際運費，到貨秤重後通知。`;
     return html`<section class="card card-pad col g3" aria-label="這張單的金額">
       ${check.qty ? html`<div class="kv"><span class="t-body">商品 ${check.qty} 件</span><span class="t-body num">${nt(check.goods)}</span></div>` : null}

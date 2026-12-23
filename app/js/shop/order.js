@@ -8,8 +8,8 @@ import { nt, mdhm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, reduced } from "../core/motion.js";
-import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder } from "../data/session.js";
-import { ORIGIN, orderProgress, shipFee, daigouText } from "../data/rules.js";
+import { session, getOrder, poolNow, groupText, reportPayment, chooseShip, cancelOrder, cancelBlock } from "../data/session.js";
+import { ORIGIN, orderProgress, orderKind, needsShipChoice, shipFee, daigouText } from "../data/rules.js";
 import { getItem } from "../data/catalog.js";
 import { lineOf } from "./parts.js";
 
@@ -61,8 +61,8 @@ export function openLine(orderId) {
   });
 }
 
-/** 有的到了、有的還在路上，而且客人還沒選：要問「先寄」還是「等齊再寄」 */
-export const needsShipChoice = (o) => o.status === "已到貨" && !o.ship && o.groups.some((g) => g.state === "arr") && o.groups.some((g) => ["wait", "pool", "po"].includes(g.state));
+/** 有的到了、有的還在路上，而且客人還沒選：要問「先寄」還是「等齊再寄」（規則在 data/rules.js） */
+export { needsShipChoice };
 
 /**
  * 訂單狀態 → 給客人看的說法。
@@ -70,23 +70,37 @@ export const needsShipChoice = (o) => o.status === "已到貨" && !o.ship && o.g
  * head 現在在哪（一句大字）｜next 接下來會怎樣（一句話）｜act 這個狀態客人最可能要做的事
  */
 export function statusView(o) {
-  const dg = o.line === "daigou";
-  const self = dg && daigouText(o.lines).all === "self";                           // 整張都是客人自己在官網買的
-  const pool = o.line === "jp" && o.groups.some((g) => g.state !== "direct");      // 這張單有要湊單的組
+  const k = orderKind(o);                                                          // 這張單實際上是哪一種（照內容，不是只看哪條線）
+  const dg = k.kind === "daigou";
+  const self = dg && k.buy === "self";                                             // 整張都是客人自己在官網買的
+  const pool = k.kind === "pool";                                                  // 這張單有要湊單的組
+  const plan = k.kind === "plan";                                                  // 只買會員方案／素材包：不用寄東西
+  const from = k.from ? `從${k.from}` : "";                                        // 不用湊單的：從哪一國出貨
+  // 只買方案的單，確認收款就結束了：後面不管資料上寫到哪一站，都是「已開通」（不會出現備貨、寄送）
+  const opened = { label: "已開通", tone: "now", icon: "crown", bucket: "done", head: `${k.what}已開通`, act: "看明細",
+    next: `已確認收款，不用寄送。${k.tier ? "到「我的」可以看運費券和購物金。" : ""}` };
+  if (plan && ["已叫貨", "已到貨", "已出貨"].includes(o.status)) return opened;
   switch (o.status) {
     case "待付款": return { label: "待付款", tone: "need", icon: "coin", bucket: "pay", head: "等你付款", act: "去付款",
-      next: `付款後回報後五碼，確認收款就${pool ? "開始湊單" : "開始處理"}。` };
+      next: plan ? `付款後回報後五碼，確認收款後${k.what}就生效。` : `付款後回報後五碼，確認收款就${pool ? "開始湊單" : "開始處理"}。` };
     case "已回報匯款": return { label: "核對付款中", tone: "pre", icon: "hourglass", bucket: "doing", head: "正在核對你的付款", act: "看進度",
       next: "對到帳就會變成「已付款」，你不用再做什麼。" };
-    case "已付款": return { label: pool ? "湊單中" : self ? "等你下單" : dg ? "準備代買" : "安排出貨", tone: "action", icon: pool ? "users" : dg ? "sparkle" : "box", bucket: "doing",
+    case "已付款": if (plan) return opened;
+      return { label: pool ? "湊單中" : self ? "等你下單" : dg ? "準備代買" : "安排出貨", tone: "action", icon: pool ? "users" : dg ? "sparkle" : "box", bucket: "doing",
       head: pool ? "正在湊單" : self ? "換你到官網下單" : dg ? "準備幫你買" : "正在安排出貨", act: pool ? "看湊單進度" : "看進度",
-      next: pool ? "每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" : dg ? daigouText(o.lines).text : "備好貨就寄來台灣，大約 1–2 週。" };
+      next: pool ? "每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" : dg ? daigouText(o.lines).text
+        : k.ship && k.allPre ? `預購：${k.ship}${from}出貨，之後約 1–2 週到台灣。`
+        : k.clrOnly ? `限量現貨，不用湊單，備好貨就${from}寄來台灣。`
+        : `備好貨就${from}寄來台灣，大約 1–2 週。${k.ship ? `預購的 ${k.ship}出貨。` : ""}` };
     case "已叫貨": return { label: pool ? "已向日本叫貨" : self ? "日本已收到" : dg ? "已買到" : "備貨中", tone: "action", icon: "plane", bucket: "doing",
       head: pool ? "已經向日本叫貨" : self ? "日本收到了，正在寄回台灣" : dg ? "買到了，正在寄回台灣" : "備貨中，準備寄來台灣", act: "看進度",
-      next: `貨在路上，大約 ${pool ? "2–3" : "1–2"} 週到台灣，到了這裡會更新。` };
-    case "已到貨": { const ask = needsShipChoice(o); return { label: ask ? "等你選寄法" : "已到台灣", tone: ask ? "need" : "now", icon: "box", bucket: "doing",
+      next: pool || dg ? `貨在路上，大約 ${pool ? "2–3" : "1–2"} 週到台灣，到了這裡會更新。`
+        : k.clrOnly ? `備好貨就${from}寄來台灣，到了這裡會更新。` : `備好貨就${from}寄來台灣，大約 1–2 週，到了這裡會更新。` };
+    case "已到貨": { const ask = needsShipChoice(o); const waiting = o.ship === "together" && o.groups.some((g) => ["wait", "pool", "po"].includes(g.state));
+      return { label: ask ? "等你選寄法" : "已到台灣", tone: ask ? "need" : "now", icon: "box", bucket: "doing",
       head: ask ? "有一部分到台灣了" : "到台灣了", act: ask ? "選寄送方式" : "看進度",
-      next: ask ? "選一下：已到的先寄，還是等全部到齊再一起寄。" : o.ship === "together" ? "先幫你留著，等其他的到齊再一起寄。" : "正在包裝，接著用 7-11 賣貨便寄給你。" }; }
+      next: ask ? "選一下：已到的先寄，還是等全部到齊再一起寄。" : waiting ? "先幫你留著，等其他的到齊再一起寄。"
+        : dg ? "秤重後會通知你補運費，補完就用 7-11 賣貨便寄給你。" : "正在包裝，接著用 7-11 賣貨便寄給你。" }; }
     case "已出貨": return { label: "已寄出", tone: "now", icon: "truck", bucket: "done", head: "已經寄到 7-11", act: "看取貨資訊", next: "到店會收到簡訊，記得帶證件去取貨。" };
     default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細", next: "沒有扣任何款項。想買的話可以重新下單。" };
   }
@@ -118,11 +132,15 @@ export function FlowSteps(now) {
 
 const SHORT = { jp: ["下單", "回報", "收款", "叫貨", "到台灣", "寄出"], women: ["下單", "回報", "收款", "備貨", "到台灣", "寄出"], daigou: ["下單", "回報", "收款", "買到", "到台灣", "寄出"] };
 const STEP_ICON = ["receipt", "send", "coin", "plane", "box", "truck"];
+/** 六站下面的短字：不用湊單的批發單用「備貨」那一組（不是向日本叫貨）；只買會員方案的單只有前三站 */
+const shortOf = (o) => { const k = orderKind(o).kind; return k === "direct" ? SHORT.women : k === "plan" ? ["下單", "回報", "開通"] : SHORT[o.line] || SHORT.jp; };
+/** 站數不是六站時（只買會員方案是三站），格子照實際站數平分 */
+const colsOf = (steps) => (steps.length === 6 ? null : `grid-template-columns:repeat(${steps.length},minmax(0,1fr))`);
 
 /** 訂單的六站（有字）：做完的打勾、現在這站會發亮 */
 export function StepStrip(o) {
-  const steps = orderProgress(o), names = SHORT[o.line] || SHORT.jp;
-  return html`<ol class="sb-strip" aria-label="訂單進度">${steps.map((s, i) => html`
+  const steps = orderProgress(o), names = shortOf(o);
+  return html`<ol class="sb-strip" style=${colsOf(steps)} aria-label="訂單進度">${steps.map((s, i) => html`
     <li class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""} aria-current=${s.state === "now" ? "step" : null}>
       <span class="station ${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}">${s.state === "done" ? icon("check", "ic-xs") : icon(STEP_ICON[i], "ic-xs")}</span>
       <span class="t-badge">${names[i]}</span></li>`)}</ol>`;
@@ -135,13 +153,13 @@ export function MiniSteps(o) {
   const n = o.status === "已取消" ? 0 : at < 0 ? steps.length : at + 1;
   const name = o.status === "已取消" ? "已取消" : steps[Math.min(steps.length, n) - 1]?.label || "";
   return html`<span class="sb-mini" role="img" aria-label=${`進度第 ${n} 步，共 ${steps.length} 步：${name}`}>
-    <span class="sb-mini-bar">${steps.map((s) => html`<i class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}></i>`)}</span>
+    <span class="sb-mini-bar" style=${colsOf(steps)}>${steps.map((s) => html`<i class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}></i>`)}</span>
     <span class="t-micro t-2 num nowrap">${n}／${steps.length}・${name}</span>
   </span>`;
 }
 
-/** 分組的名字：湊單組用代號；不用湊單的寫從哪裡出貨 */
-export const groupTitle = (g) => (String(g.pool).startsWith("direct-") ? `從${ORIGIN[g.pool.slice(7)] || "當地"}出貨` : g.pool === "clr" ? "跳樓大拍賣" : g.label);
+/** 分組的名字：湊單組用代號；不用湊單的寫從哪裡出貨（代號是 direct-kr、預購是 direct-kr-pre） */
+export const groupTitle = (g) => (String(g.pool).startsWith("direct-") ? `從${ORIGIN[g.origin || g.pool.split("-")[1]] || "當地"}出貨` : g.pool === "clr" ? "跳樓大拍賣" : g.label);
 
 /**
  * 訂單裡的一個湊單組：名字、進度條、一句現在的狀態、這組有哪些商品。
@@ -149,7 +167,8 @@ export const groupTitle = (g) => (String(g.pool).startsWith("direct-") ? `從${O
  */
 export function GroupCard(order, group) {
   let tagEl, barEl, textEl;
-  const mine = order.lines.filter((l) => !l.plan && (group.state === "direct" ? !l.pool : l.pool === group.pool));
+  // 這一組有哪些商品：新訂單每一列記著自己的組（grp）；舊訂單沒記，不用湊單的就全部算同一組
+  const mine = order.lines.filter((l) => !l.plan && (group.state === "direct" ? (l.grp ? l.grp === group.pool : !l.pool) : l.pool === group.pool));
   const el = html`<article class="card card-pad col g3 sb-ogroup">
     <div class="row between g3"><span class="t-name t-strong clamp-1">${groupTitle(group)}</span><span ref=${(n) => { tagEl = n; }}></span></div>
     <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label=${`${groupTitle(group)} 的進度`} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
@@ -160,7 +179,7 @@ export function GroupCard(order, group) {
   el.paint = (o, g) => {
     const pooling = g.state === "wait" || g.state === "pool";
     const pct = g.state === "wait" ? poolNow(g.pool)?.pct ?? g.pct : g.state === "pool" ? g.pct : 100;
-    const tag = pooling ? `${pct}%` : { po: "已叫貨", arr: "已到台灣", sh: "已寄出", direct: "不用湊單" }[g.state] || "";
+    const tag = pooling ? `${pct}%` : { po: "已叫貨", arr: "已到台灣", sh: "已寄出", direct: g.ship ? "預購" : "不用湊單" }[g.state] || "";
     if (tag !== last) {
       tagEl.className = pooling ? `t-title num ${pct >= 100 ? "t-ok" : "t-action"}` : `badge ${g.state === "direct" ? "badge-mute" : g.state === "po" ? "badge-action" : "badge-now"}`;
       tagEl.textContent = tag;
@@ -191,7 +210,7 @@ function FiveInput({ id, label, hint }) {
     <p class="field-hint" id=${`${id}-hint`} ref=${(n) => { hintEl = n; }}>${hint}</p>
   </div>`;
   function paint(error) {
-    const v = input.value.replace(/\D/g, "").slice(0, 5);
+    const v = input.value.replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/\D/g, "").slice(0, 5);     // 全形數字也收
     if (input.value !== v) input.value = v;
     [...box.querySelectorAll("i")].forEach((c, i) => { c.textContent = v[i] || ""; c.classList.toggle("is-on", i === Math.min(4, v.length)); });
     el.classList.toggle("is-error", !!error);
@@ -272,6 +291,7 @@ export default function Order({ params }) {
   const coming = order.groups.filter((g) => ["wait", "pool", "po"].includes(g.state));
   const cards = new Map(order.groups.map((g) => [g.pool, GroupCard(order, g)]));
   const plansOnly = order.lines.every((l) => l.plan);
+  const pooled = orderKind(order).kind === "pool";           // 有要湊單的組，才講「湊滿」
   let idEl, trackEl;
 
   /* ---------- 先寄／等齊再寄 ---------- */
@@ -302,9 +322,12 @@ export default function Order({ params }) {
     </section>` : null;
 
   const cancel = async () => {
+    // 這張單買的會員等級，後面還有沒付款的單在用：先說清楚為什麼不能取消
+    const why = cancelBlock(order.id);
+    if (why) { toast(why, { icon: "alert", ms: 5200 }); return; }
     const ok = await confirmSheet({ title: "取消這張訂單？", text: "還沒付款的訂單可以自己取消，取消後不能復原。", yes: "取消訂單", no: "先留著" });
     if (!ok) return;
-    cancelOrder(order.id);
+    if (cancelOrder(order.id)?.status !== "已取消") { toast(cancelBlock(order.id) || "這張訂單現在不能取消", { icon: "alert", ms: 5200 }); return; }
     toast("訂單已取消", { icon: "x" });
   };
 
@@ -324,7 +347,7 @@ export default function Order({ params }) {
         ${order.status === "待付款" || order.status === "已回報匯款" ? PayBlock(order) : null}
         ${shipBox}
         ${trackBox}
-        ${order.groups.length ? html`<div class="col g3"><div class="section-head"><h2 class="t-heading">${order.line === "jp" ? "每一組的進度" : "出貨進度"}</h2>${order.groups.length > 1 ? html`<span class="t-caption t-2">各自湊滿、各自到貨</span>` : null}</div>
+        ${order.groups.length ? html`<div class="col g3"><div class="section-head"><h2 class="t-heading">${pooled ? "每一組的進度" : "出貨進度"}</h2>${order.groups.length > 1 ? html`<span class="t-caption t-2">${pooled ? "各自湊滿、各自到貨" : "各自出貨、各自到貨"}</span>` : null}</div>
           ${[...cards.values()]}</div>` : null}
         <div class="col g3"><h2 class="t-heading">進度紀錄</h2>
           <ol class="timeline card card-pad">${steps.map((s) => html`<li class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}>

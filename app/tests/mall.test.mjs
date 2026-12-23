@@ -229,3 +229,498 @@ test("文案：有排版、只有新台幣、沒有不能給客人看的字", ()
   const notice = C.groupNotice(M.listingsView().slice(0, 3).map((v) => ({ item: v.item, price: v.price })), store);
   assert.ok(C.copyIsClean(notice) && notice.split("\n").length >= 5);
 });
+
+/* ---------- 邏輯檢查後補的回歸測試（M1–M16） ---------- */
+
+// 固定六款來測喊單（品名寫死在測試裡，才看得出留言對到哪一款）
+const SHOP = ["p043", "p011", "p032", "p059", "p039", "p001"];
+function shop() {
+  M.setupStore({ name: "測試小舖", lineId: "@test" });
+  for (const id of SHOP) M.listOne(id, {}, NOW);
+  return Object.fromEntries(SHOP.map((id) => [id, M.listingOf(id).id]));
+}
+const idOf = (row) => M.getListing(row.listingId)?.itemId;
+const buyers = () => Object.fromEntries(M.rollup().byBuyer.map((b) => [b.who, b.qty]));
+const record = (text) => M.addPlusOnes(M.parsePlusOnes(text).filter((r) => !r.unknown), NOW);
+
+test("整理喊單：全形的數字和加號（＋２、ｘ３、２個）數量和名字都算對", () => {
+  shop();
+  const rows = M.parsePlusOnes(["小安 +２ 拉拉熊 串珠雙吊飾", "阿哲 ＋３ 拉拉熊 串珠雙吊飾", "Mia ＋１２ 史努比 矽膠小收納包", "Vivi 拉拉熊吊飾 ｘ３", "糖糖媽 拉拉熊吊飾 ２個"].join("\n"));
+  assert.deepEqual(rows.map((r) => [r.who, r.qty, idOf(r)]), [["小安", 2, "p043"], ["阿哲", 3, "p043"], ["Mia", 12, "p032"], ["Vivi", 3, "p043"], ["糖糖媽", 2, "p043"]]);
+  assert.ok(rows.every((r) => !r.unknown));
+});
+
+test("整理喊單：一行喊兩款會拆成兩筆；拆不開就整行標出來，不會記成一筆錯的", () => {
+  shop();
+  const front = M.parsePlusOnes("小安 +1 拉拉熊 串珠雙吊飾 +3 三麗鷗雙隻毛絨掛件");
+  assert.deepEqual(front.map((r) => [r.who, r.qty, idOf(r)]), [["小安", 1, "p043"], ["小安", 3, "p011"]], "「+1 品名 +3 品名」");
+  const back = M.parsePlusOnes("阿哲 拉拉熊 串珠雙吊飾 2個 寶可夢 扁平束口袋 5個\nVivi：拉拉熊吊飾+1 史努比收納包+2");
+  assert.deepEqual(back.map((r) => [r.who, r.qty, idOf(r)]), [["阿哲", 2, "p043"], ["阿哲", 5, "p039"], ["Vivi", 1, "p043"], ["Vivi", 2, "p032"]], "「品名 2個 品名 5個」「品名+1 品名+2」");
+  for (const line of ["小安 +1 拉拉熊 串珠雙吊飾 +2 恐龍造型杯", "Mia +2 動物森友會 呂游、寶可夢 束口袋", "Mia +2 拉拉熊吊飾 寶可夢束口袋", "小安 取消 拉拉熊 1個 寶可夢束口袋 2個"]) {
+    const rows = M.parsePlusOnes(line);
+    assert.equal(rows.length, 1, line);
+    assert.equal(rows[0].unknown, true, line);
+    assert.equal(rows[0].noPick, true, "這種要重寫，選商品救不了");
+    assert.match(rows[0].why, /一行不只一款/, line);
+    assert.equal(rows[0].listingId, undefined);
+    assert.equal(M.addPlusOnes(rows, NOW), 0, "標出來的不會被記下");
+  }
+  assert.equal(M.parsePlusOnes("Mia +2 動物森友會 呂游、寶可夢 束口袋")[0].who, "Mia", "標出來的也看得出是誰的留言");
+  assert.equal(M.rollup().pieces, 0);
+});
+
+test("整理喊單：名字有空格、黏著 +2、寫 x2、前面帶時間，都認得出是誰", () => {
+  shop();
+  const who = (line) => { const r = M.parsePlusOnes(line); assert.equal(r.length, 1, line); assert.equal(idOf(r[0]), "p043", line); return [r[0].who, r[0].qty]; };
+  assert.deepEqual(who("Amy Chen +1 拉拉熊 串珠雙吊飾"), ["Amy Chen", 1]);
+  assert.deepEqual(who("Amy Lin 拉拉熊 串珠雙吊飾 x2"), ["Amy Lin", 2]);
+  assert.deepEqual(who("王 小明 拉拉熊吊飾 2個"), ["王 小明", 2]);
+  assert.deepEqual(who("小安+2 拉拉熊 串珠雙吊飾"), ["小安", 2]);
+  assert.deepEqual(who("阿哲 拉拉熊 串珠雙吊飾*3"), ["阿哲", 3]);
+  assert.deepEqual(who("Max 拉拉熊 3個"), ["Max", 3], "英文名字裡的 x 不是數量");
+  assert.deepEqual(who("14:05 小安 +1 拉拉熊 串珠雙吊飾"), ["小安", 1]);
+  assert.deepEqual(who("[14:05] 小安 +1 拉拉熊 串珠雙吊飾"), ["小安", 1]);
+  assert.deepEqual(who("下午 2:05 小安 +2 拉拉熊 串珠雙吊飾"), ["小安", 2]);
+  assert.deepEqual(who("14:07\t阿哲\t+2 拉拉熊 串珠雙吊飾"), ["阿哲", 2]);
+  assert.deepEqual(who("拉拉熊 串珠雙吊飾 +2"), ["（沒寫名字）", 2], "品名不會被當成名字");
+  assert.deepEqual(who("阿哲：拉拉熊+1"), ["阿哲", 1]);
+  assert.equal(M.parsePlusOnes("14:05").length, 0, "只有時間的那一行不算留言");
+  // 名字只差後半的兩個人，各算各的
+  record("Amy Chen +1 拉拉熊 串珠雙吊飾\nAmy Lin +3 拉拉熊 串珠雙吊飾\n小安+2 拉拉熊 串珠雙吊飾\n阿哲 拉拉熊 串珠雙吊飾 x2\nMia 史努比 矽膠小收納包*3");
+  assert.deepEqual(buyers(), { "Amy Chen": 1, "Amy Lin": 3, 小安: 2, 阿哲: 2, Mia: 3 });
+});
+
+test("取消：只動同一個人的那一款；「不用取消」不是取消；「取消1個」只少算 1 個；不知道是誰喊的不動任何人", () => {
+  shop();
+  record("Amy Chen +1 拉拉熊 串珠雙吊飾\nAmy Lin +3 拉拉熊 串珠雙吊飾\n小安 +3 拉拉熊 串珠雙吊飾\n小安 +2 史努比收納包\n阿哲 +1 拉拉熊 串珠雙吊飾");
+  record("Amy Lin 取消 拉拉熊 串珠雙吊飾");
+  assert.deepEqual(buyers(), { "Amy Chen": 1, 小安: 5, 阿哲: 1 }, "Amy Lin 取消，Amy Chen 的還在");
+  const polite = M.parsePlusOnes("阿哲 +1 拉拉熊 串珠雙吊飾 不用取消");
+  assert.equal(polite[0].cancel, undefined);
+  assert.deepEqual([polite[0].who, polite[0].qty, idOf(polite[0])], ["阿哲", 1, "p043"]);
+  for (const no of ["小安 不取消 拉拉熊 +1", "小安 別取消 拉拉熊 +1"]) assert.equal(M.parsePlusOnes(no)[0].cancel, undefined, no);
+  const part = M.parsePlusOnes("小安 拉拉熊 串珠雙吊飾 取消1個");
+  assert.deepEqual([part[0].who, part[0].cancel, part[0].less], ["小安", true, 1]);
+  M.addPlusOnes(part, NOW);
+  assert.deepEqual(buyers(), { "Amy Chen": 1, 小安: 4, 阿哲: 1 }, "只少 1 個，其他款不受影響");
+  const line = M.rollup().byBuyer.find((b) => b.who === "小安").lines.find((l) => /拉拉熊/.test(l.name));
+  assert.equal(line.qty, 2);
+  const anon = M.parsePlusOnes("取消 拉拉熊 串珠雙吊飾");
+  assert.equal(anon[0].unknown, true);
+  assert.match(anon[0].why, /不知道是誰/);
+  assert.equal(M.addPlusOnes(anon, NOW), 0);
+  // 就算有人把沒有名字的取消硬記進來，也不會劃掉任何人的單
+  M.addPlusOnes([{ who: "+3 沒名字", listingId: M.listingOf("p043").id, qty: 3 }], NOW);
+  M.addPlusOnes([{ who: "（沒寫名字）", listingId: M.listingOf("p043").id, qty: 1, cancel: true }, { who: "", listingId: M.listingOf("p043").id, qty: 1, cancel: true }], NOW);
+  assert.deepEqual(buyers(), { "Amy Chen": 1, 小安: 4, 阿哲: 1, "+3 沒名字": 3 });
+  record("小安 取消 拉拉熊 串珠雙吊飾");
+  assert.deepEqual(buyers(), { "Amy Chen": 1, 小安: 2, 阿哲: 1, "+3 沒名字": 3 }, "沒寫數量就是這款整個取消，他的另一款還在");
+  record("小安 取消3個 史努比收納包");
+  assert.equal(buyers().小安, undefined, "取消的比喊的多，就全部取消");
+});
+
+test("整理喊單：店裡沒有的商品要說找不到，不會掛到只撞一兩個字的商品上", () => {
+  shop();
+  for (const line of ["小安 +2 美樂蒂吊飾", "阿哲 +1 寶可夢 卡牌", "Mia +1 動物森友會 西施惠 娃娃", "阿哲 +1 小熊餅乾", "Mia +2 八寶粥", "Ken +1 恐龍造型杯", "Ken 恐龍造型杯 x2"]) {
+    const r = M.parsePlusOnes(line)[0];
+    assert.equal(r.unknown, true, line);
+    assert.match(r.why, /找不到這個商品/, line);
+    assert.equal(r.listingId, undefined, line);
+    assert.notEqual(r.who, "（沒寫名字）", line);
+  }
+  // 講得夠清楚的簡稱還是對得到
+  for (const [line, id] of [["小安 +1 塔米", "p001"], ["小安 +1 拉拉熊吊飾", "p043"], ["小安 +1 史努比收納包", "p032"], ["小安 +2 呂游", "p059"], ["小安 寶可夢束口袋 2個", "p039"]]) {
+    const r = M.parsePlusOnes(line)[0];
+    assert.equal(idOf(r), id, line);
+  }
+  // 兩款一樣像：不猜，請小賣家選
+  M.listOne("p031", {}, NOW);                    // 牛仔布蝴蝶結掛件 · 史努比 · 紅色
+  const tie = M.parsePlusOnes("小安 +1 史努比")[0];
+  assert.equal(tie.unknown, true);
+  assert.match(tie.why, /不確定是哪一款/);
+  assert.equal(tie.noPick, undefined, "這種選一下商品就能記");
+  assert.equal(idOf(M.parsePlusOnes("小安 +1 史努比 蝴蝶結")[0]), "p031");
+  assert.match(M.parsePlusOnes("小安 +9999 拉拉熊")[0].why, /數量太大/);
+});
+
+test("整理喊單：暱稱裡有商品的字（拉拉熊媽媽、史努比迷、Kitty媽）還是認得出名字，各算各的，也取消得到", () => {
+  shop();
+  const who = (line, id) => { const r = M.parsePlusOnes(line); assert.equal(r.length, 1, line); assert.equal(r[0].unknown, undefined, line); if (id) assert.equal(idOf(r[0]), id, line); return [r[0].who, r[0].qty]; };
+  assert.deepEqual(who("拉拉熊媽媽 +2 拉拉熊 串珠雙吊飾", "p043"), ["拉拉熊媽媽", 2]);
+  assert.deepEqual(who("史努比迷 +1 史努比 矽膠小收納包", "p032"), ["史努比迷", 1]);
+  assert.deepEqual(who("寶可夢訓練家 +1 寶可夢 束口袋", "p039"), ["寶可夢訓練家", 1]);
+  assert.deepEqual(who("拉拉熊媽媽 拉拉熊 串珠雙吊飾 2個", "p043"), ["拉拉熊媽媽", 2], "數量寫在最後也一樣");
+  assert.deepEqual(who("拉拉熊媽媽 +1 史努比 矽膠小收納包", "p032"), ["拉拉熊媽媽", 1], "暱稱是這一款的字，買的是另一款");
+  assert.deepEqual(who("Kitty媽 +5 塔米 掌心玩偶", "p001"), ["Kitty媽", 5], "品名本身有 Kitty，他沒寫出來");
+  assert.deepEqual(who("拉拉熊 串珠雙吊飾 +2", "p043"), ["（沒寫名字）", 2], "整段都是品名：沒有名字");
+  assert.deepEqual(who("拉拉熊吊飾組 藍色 +1", "p043"), ["（沒寫名字）", 1], "品名多打一個字，也不會被當成名字");
+  record("拉拉熊媽媽 +2 拉拉熊 串珠雙吊飾\n史努比迷 +1 史努比 矽膠小收納包\n寶可夢訓練家 +1 寶可夢 束口袋");
+  assert.deepEqual(buyers(), { 拉拉熊媽媽: 2, 史努比迷: 1, 寶可夢訓練家: 1 }, "三個人，不會併成一個「沒寫名字」");
+  record("拉拉熊媽媽 取消 拉拉熊 串珠雙吊飾");
+  assert.deepEqual(buyers(), { 史努比迷: 1, 寶可夢訓練家: 1 });
+  // 系列和款式重複講（酷洛米 酷洛米裝）：兩個詞都是品名，名字只有前面那個
+  M.listOne("p023", {}, NOW);                    // 吉伊卡哇×三麗鷗 絨毛珠鏈吊飾 酷洛米裝
+  assert.deepEqual(who("Vivi 酷洛米 酷洛米裝 2個", "p023"), ["Vivi", 2]);
+});
+
+test("整理喊單：一個數量前面寫了兩款，整行標出來；名字像商品名也標出來，不會把商品吃進名字裡", () => {
+  shop();
+  for (const [line, name] of [["小安 拉拉熊 串珠雙吊飾 史努比 矽膠小收納包 2個", "小安"], ["小安 拉拉熊 串珠雙吊飾 寶可夢 束口袋 +1", "小安"], ["Amy 寶可夢 束口袋 動物森友會 呂游 x3", "Amy"], ["阿哲 呂游、塔米 各+1", "阿哲"]]) {
+    const rows = M.parsePlusOnes(line);
+    assert.equal(rows.length, 1, line);
+    assert.deepEqual([rows[0].who, rows[0].unknown, rows[0].noPick, rows[0].listingId], [name, true, true, undefined], line);
+    assert.match(rows[0].why, /一行不只一款/, line);
+    assert.equal(M.addPlusOnes(rows, NOW), 0, line);
+  }
+  // 第一個詞是店裡另一款的名字，後面講的是別款：可能是暱稱（小八、塔米），也可能是兩款。不猜
+  for (const line of ["塔米 +1 拉拉熊 串珠雙吊飾", "呂游 史努比 矽膠小收納包 2個", "拉拉熊 史努比收納包 +1"]) {
+    const rows = M.parsePlusOnes(line);
+    assert.equal(rows.length, 1, line);
+    assert.deepEqual([rows[0].unknown, rows[0].noPick, rows[0].listingId], [true, true, undefined], line);
+    assert.match(rows[0].why, /名字像商品名|一行不只一款/, line);
+  }
+  assert.match(M.parsePlusOnes("塔米 +1 拉拉熊 串珠雙吊飾")[0].why, /名字後請加冒號/);
+  assert.equal(M.parsePlusOnes("塔米 +1 拉拉熊 串珠雙吊飾")[0].who, "塔米", "畫面上看得出是哪一則留言");
+  // 照提示加了冒號就記得下來
+  assert.deepEqual(M.parsePlusOnes("塔米：+1 拉拉熊 串珠雙吊飾").map((r) => [r.who, r.qty, idOf(r)]), [["塔米", 1, "p043"]]);
+  // 同一款的字重複講不算兩款
+  assert.deepEqual(M.parsePlusOnes("拉拉熊 +2 拉拉熊 串珠雙吊飾").map((r) => [r.who, r.qty, idOf(r)]), [["（沒寫名字）", 2, "p043"]]);
+  assert.equal(M.rollup().pieces, 0);
+});
+
+test("整理喊單：同一個系列、但店裡沒賣的那一款，要說找不到，不會掛到有賣的那一款上", () => {
+  M.setupStore({ name: "測試小舖" });
+  M.listOne("p021", {}, NOW);                    // 吉伊卡哇 絨毛公仔 小八
+  M.listOne("p043", {}, NOW);                    // 拉拉熊 串珠雙吊飾 藍色
+  assert.match(getItem("p021").name, /吉伊卡哇.*小八/);
+  for (const line of ["阿哲 +2 吉伊卡哇 卡牌", "阿哲 +1 吉伊卡哇 絨毛吊飾", "阿哲 +1 吉伊卡哇 絨毛公仔 烏薩奇", "阿哲 +1 吉伊卡哇 吊飾", "阿哲 +1 吉伊卡哇卡牌", "阿哲 +1 吉伊卡哇 馬克杯", "阿哲 +1 拉拉熊 吊飾 紅色"]) {
+    const r = M.parsePlusOnes(line)[0];
+    assert.deepEqual([r.who, r.unknown, r.listingId], ["阿哲", true, undefined], line);
+    assert.match(r.why, /找不到這個商品/, line);
+    assert.equal(r.noPick, undefined, "這種選一下商品就能記");
+  }
+  for (const [line, id] of [["阿哲 +1 吉伊卡哇 小八", "p021"], ["阿哲 +1 吉伊卡哇 公仔", "p021"], ["阿哲 +1 小八公仔", "p021"], ["阿哲 +1 吉伊卡哇的小八", "p021"], ["阿哲 +1 拉拉熊 吊飾 藍色", "p043"], ["阿哲 +1 拉拉熊吊飾組", "p043"]]) {
+    const r = M.parsePlusOnes(line)[0];
+    assert.equal(idOf(r), id, line);
+  }
+  // 女裝：客人會在品名後面寫顏色、尺寸，這些不算「這款沒有的詞」
+  M.listOne("w01", {}, NOW);
+  const w = getItem("w01");
+  for (const tail of [`${w.colors[0]}色 ${w.sizes[1]}`, `${w.colors[0]} ${w.sizes[0]}號`]) assert.equal(idOf(M.parsePlusOnes(`小安 +2 ${w.name} ${tail}`)[0]), "w01", tail);
+});
+
+test("整理喊單：國字數量、少算幾個、看不出幾個的、太長的一行", () => {
+  shop();
+  const one = (line) => { const r = M.parsePlusOnes(line); assert.equal(r.length, 1, line); return r[0]; };
+  for (const [line, qty] of [["小安 拉拉熊 串珠雙吊飾 +二", 2], ["小安 +三 拉拉熊 串珠雙吊飾", 3], ["小安 拉拉熊 串珠雙吊飾 +兩個", 2], ["小安 ＋十 拉拉熊 串珠雙吊飾", 10]]) {
+    const r = one(line);
+    assert.deepEqual([r.who, r.qty, idOf(r)], ["小安", qty, "p043"], line);
+  }
+  assert.deepEqual([one("小安 +三麗鷗雙隻毛絨掛件").qty, idOf(one("小安 +三麗鷗雙隻毛絨掛件"))], [1, "p011"], "品名開頭的「三」不是 3 個");
+  // 「少1個」是少算，不是再加一個；「最少」不是
+  record("Ken +3 拉拉熊 串珠雙吊飾");
+  const less = one("Ken 拉拉熊 串珠雙吊飾 少1個");
+  assert.deepEqual([less.who, less.cancel, less.less, idOf(less)], ["Ken", true, 1, "p043"]);
+  M.addPlusOnes([less], NOW);
+  assert.deepEqual(buyers(), { Ken: 2 });
+  assert.equal(one("Ken 拉拉熊 串珠雙吊飾 最少2個").cancel, undefined);
+  // 看不出幾個：選商品也救不了，要改寫
+  for (const line of ["小安 拉拉熊 串珠雙吊飾 兩個", "小安 拉拉熊 串珠雙吊飾 2~3個", "小安 拉拉熊 串珠雙吊飾 2到3個", "小安 拉拉熊 串珠雙吊飾"]) {
+    const r = one(line);
+    assert.deepEqual([r.unknown, r.noPick, r.qty], [true, true, 0], line);
+    assert.match(r.why, /看不出要幾個/, line);
+  }
+  // 很長的一行：不比對（不會卡住），標出來
+  const long = one(`小安 ${"拉拉熊 串珠雙吊飾 ".repeat(60)}+1`);
+  assert.deepEqual([long.unknown, long.noPick], [true, true]);
+  assert.match(long.why, /太長/);
+  assert.ok(long.key.length < 60, "畫面上只顯示開頭");
+  const t0 = Date.now();
+  M.parsePlusOnes(Array.from({ length: 40 }, (_, i) => `客人${i} ${"字 ".repeat(70)}+1`).join("\n"));
+  assert.ok(Date.now() - t0 < 2000, "四十行很長的留言也是一下子就整理完");
+});
+
+test("整理喊單：時間、日期、編號、@ 都不會跑進名字裡；Amy 不會被當成 AM", () => {
+  shop();
+  const who = (line) => { const r = M.parsePlusOnes(line); assert.equal(r.length, 1, line); assert.equal(idOf(r[0]), "p043", line); return r[0].who; };
+  assert.equal(who("14:05 Amy Chen ＋２ 拉拉熊 串珠雙吊飾"), "Amy Chen");
+  assert.equal(who("2:05 PM Pam +1 拉拉熊 串珠雙吊飾"), "Pam");
+  assert.equal(who("2:05pm 小安 +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("小安 14:05 +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("小安 (14:05) +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("12/22 小安 +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("2026/12/22 14:05 小安 +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("1. 小安 +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("3) 小安：拉拉熊 串珠雙吊飾 +1"), "小安");
+  assert.equal(who("@小安 +1 拉拉熊 串珠雙吊飾"), "小安");
+  assert.equal(who("小安 · 拉拉熊 串珠雙吊飾 x2"), "小安");
+  assert.equal(who("Amy2: +1 拉拉熊 串珠雙吊飾"), "Amy2", "名字最後是數字、後面接冒號，還是名字");
+});
+
+test("文案：規格那一行不會印出 ZOARÉ 的批發條件；混進去的話畫面會提醒", () => {
+  const store = { name: "測試小舖", lineId: "@test" };
+  const TERMS = /批發|叫貨|整箱|專區|拍賣|售完為止|滿\s*\d+\s*件|件起|起訂|混搭|湊/;
+  const OWN = /叫貨後約 3–4 週到貨/g;                // 我們自己寫的交期，不是批發條件
+  const fb = F.DEFAULT_PLATFORMS.find((p) => p.id === "fb");
+  // 商品庫裡每一款、每個平台
+  for (const item of listItems({}).filter((i) => M.canList(i).ok)) {
+    for (const p of F.DEFAULT_PLATFORMS) {
+      const text = C.postCopy({ item, price: 299, deadlineText: "週日 23:59" }, p, store);
+      assert.ok(!TERMS.test(text.replace(OWN, "")), `${item.id}／${p.id}：\n${text}`);
+      assert.ok(C.copyIsClean(text), `${item.id}／${p.id}`);
+    }
+  }
+  // 規格裡混著批發條件：尺寸留著，講批發的那幾段拿掉
+  const clr = { ...getItem("p070"), spec: "6.0x 4.0x 12.0cm・跳樓大拍賣限量款・專區隨意搭配滿 20 件即可批發・售完為止" };
+  assert.match(C.postCopy({ item: clr, price: 249 }, fb, store), /📌 規格：6\.0x 4\.0x 12\.0cm\n/);
+  const kr = { ...getItem("p019"), spec: "韓國正版・透明塞頭連角色吊墜・湊整箱叫貨，約 2～3 週到" };
+  for (const p of F.DEFAULT_PLATFORMS.filter((x) => ["fb", "shopee", "myship"].includes(x.id))) assert.match(C.postCopy({ item: kr, price: 299 }, p, store), /📌 規格：韓國正版・透明塞頭連角色吊墜\n/, p.id);
+  const only = C.postCopy({ item: { ...clr, spec: "專區隨意搭配滿 20 件即可批發・售完為止" }, price: 249 }, fb, store);
+  assert.ok(!/規格/.test(only), "整段都是批發條件就不寫規格這一行");
+  assert.match(C.postCopy({ item: { ...getItem("w01"), spec: "內刷毛加絨・每款 2 件起" }, price: 1490 }, fb, store), /📌 規格：內刷毛加絨｜/, "女裝的顏色照舊接在後面");
+  // 萬一還是混進去了，畫面上的提醒會亮
+  for (const bad of ["滿 20 件即可批發", "湊整箱叫貨", "跳樓大拍賣限量款", "專區隨意搭配", "售完為止", "3 件起", "可以混搭"]) assert.equal(C.copyIsClean(`📣 好物\n\n📌 規格：${bad}`), false, bad);
+  assert.equal(C.copyIsClean("📦 日本現貨・日本正版，叫貨後約 3–4 週到貨"), true, "我們自己寫的交期不算");
+  // 店名是小賣家自己取的，裡面有「批發」「專區」不該讓每一則文案都跳提醒；但規格裡混進批發條件還是要提醒
+  const mine = { name: "小美批發專區", lineId: "@pai-mai" };
+  const post = C.postCopy({ item: getItem("p001"), price: 939, deadlineText: "週日 23:59" }, fb, mine);
+  assert.match(post, /【小美批發專區開團】/);
+  assert.equal(C.copyIsClean(post, { skip: [mine.name, mine.lineId] }), true);
+  assert.equal(C.copyIsClean(`${post}\n📌 滿 20 件即可批發`, { skip: [mine.name, mine.lineId] }), false);
+  assert.equal(C.copyIsClean(`${post}\n進貨價 NT$669`, { skip: [mine.name, "進貨價"] }), false, "成本、外幣那一類的字怎樣都不能出現");
+  // 結單日是小賣家自己填的（售完為止、湊滿就結單）：畫面檢查時跳過它，不會每一則都跳提醒
+  for (const dl of ["售完為止", "湊滿就結單", "專區商品 12/28 截止", "12/28 或額滿為止"]) {
+    const t = C.postCopy({ item: getItem("p001"), price: 939, deadlineText: dl }, fb, store);
+    assert.match(t, new RegExp(`結單：${dl.replace(/[/]/g, "\\/")}`));
+    assert.equal(C.copyIsClean(t, { skip: [store.name, store.lineId, getItem("p001").name, dl] }), true, dl);
+    assert.equal(C.copyIsClean(`${t}\n📌 規格：滿 20 件即可批發`, { skip: [store.name, store.lineId, dl] }), false, "規格混進批發條件還是會提醒");
+  }
+  // 別種批發說法也不會印出去；真的混進去了會提醒
+  for (const seg of ["24 個起批", "一箱 24 入", "最低訂購 6 個", "會員價另計", "VIP 再折 30 元", "6 個一組，不拆賣", "廠商湊滿後約 2–3 週", "6 個起"]) {
+    const t = C.postCopy({ item: { ...getItem("p001"), spec: `8cm・${seg}` }, price: 939 }, fb, store);
+    assert.match(t, /📌 規格：8cm\n/, seg);
+    assert.equal(C.copyIsClean(`${t}\n📌 ${seg}`, { skip: [store.name, store.lineId] }), false, seg);
+  }
+});
+
+test("文案：Threads 也有交期，結單日和「留言 +1」各一行；徽章後面不重複「預購」「代購商品」；蝦皮和賣貨便不寫「結單後」", () => {
+  const store = { name: "測試小舖", lineId: "@test" };
+  const plat = (id) => F.DEFAULT_PLATFORMS.find((p) => p.id === id);
+  const pre = jp.find((i) => i.stock === "pre"), now = jp.find((i) => i.stock === "now" && !i.pool) || getItem("w01"), dg = getItem("d01");
+  for (const item of [pre, now, dg, getItem("w01"), jp.find((i) => i.pool && i.stock === "now")]) {
+    const th = C.postCopy({ item, price: 500, deadlineText: "週日 23:59" }, plat("threads"), store).split("\n");
+    assert.ok(th.some((l) => /出貨|到貨/.test(l)), `Threads 要寫交期：${th.join("／")}`);
+    assert.ok(th.includes("結單：週日 23:59") && th.includes("留言 +1"), th.join("／"));
+    assert.ok(th.includes("NT$500"), "售價自己一行");
+    for (const p of F.DEFAULT_PLATFORMS) {
+      const text = C.postCopy({ item, price: 500, deadlineText: "週日 23:59" }, p, store);
+      assert.ok(!/預購[・，]預購|代購[・，]代購商品/.test(text), `${p.id}：${text}`);
+      if (p.style === "shopee" || p.style === "myship") assert.ok(!/結單/.test(text), `${p.id} 沒有結單日，不能寫「結單後」：${text}`);
+    }
+  }
+  assert.match(C.postCopy({ item: pre, price: 500 }, plat("line"), store), new RegExp(`📦 ${pre.origin === "kr" ? "韓國" : "日本"}預購・${pre.shipText}出貨，到貨再通知`));
+  assert.match(C.postCopy({ item: dg, price: 500 }, plat("shopee"), store), /代購，買到後約 2–4 週到貨/);
+  assert.match(C.postCopy({ item: getItem("w01"), price: 500 }, plat("shopee"), store), /現貨，下單後約 2–3 週到貨/);
+  assert.match(C.arriveText(pre), /^預購，/, "單獨用的交期（店面預覽）照舊");
+});
+
+test("喊單記下當時的售價：之後升等、換公式，已經喊單的客人要付的錢不變；上架的售價還是跟著公式走", () => {
+  const L = shop();
+  const it = getItem("p001");
+  const p0 = M.priceOfListing(M.getListing(L.p001)).price;
+  M.addPlusOnes([{ who: "小安", listingId: L.p001, qty: 2 }], NOW);
+  assert.equal(M.seller.get().plusOnes[0].price, p0, "喊單上記著當時的售價");
+  S.setTier("vip", NOW);
+  const p1 = M.priceOfListing(M.getListing(L.p001)).price;
+  assert.ok(p1 < p0, "進貨價變便宜，上架的售價照公式跟著變（這是設計）");
+  let r = M.rollup();
+  assert.equal(r.byBuyer[0].total, 2 * p0, "小安要付的還是當時的價格");
+  assert.equal(r.total, 2 * p0);
+  assert.equal(r.profit, 2 * (p0 - M.costOf(it)), "利潤＝當時的售價 − 現在的進貨價");
+  M.addPlusOnes([{ who: "阿哲", listingId: L.p001, qty: 1 }], NOW);
+  r = M.rollup();
+  assert.equal(r.byBuyer.find((b) => b.who === "阿哲").total, p1, "之後才喊的用新的價格");
+  assert.equal(r.total, 2 * p0 + p1);
+  assert.equal(M.stats().sales, r.total);
+  M.setPrice(L.p001, p0 + 300);
+  assert.equal(M.rollup().total, 2 * p0 + p1, "自己改價也不會動到已經喊的");
+  // 復原時把當初的價格帶回來
+  const row = M.seller.get().plusOnes[0];
+  M.removePlusOne(row.id);
+  M.addPlusOnes([{ who: row.who, listingId: row.listingId, qty: row.qty, price: row.price }], NOW);
+  assert.equal(M.rollup().byBuyer.find((b) => b.who === "小安").total, 2 * p0);
+  // 舊資料沒記價格：用現在的售價
+  M.seller.set((s) => ({ ...s, plusOnes: s.plusOnes.map(({ price, ...p }) => p) }));
+  assert.equal(M.rollup().total, 3 * (p0 + 300));
+  // 示範商城的喊單也都有價格
+  M.resetSeller(); M.seedSeller(NOW);
+  assert.ok(M.seller.get().plusOnes.length > 0 && M.seller.get().plusOnes.every((p) => Number.isInteger(p.price) && p.price > 0));
+});
+
+test("目標利潤遇到有手續費的平台：扣掉手續費後，利潤真的是售價的那個百分比", () => {
+  const f = { mode: "margin", value: 30, round: "none" };
+  const r = F.applyFormula(f, { cost: 700, platform: SHOPEE });
+  assert.deepEqual([r.price, r.fee, r.profit], [1207, 145, 362]);      // 700 ÷ (1 − 30% − 12%) = 1206.9
+  assert.ok(r.steps[0].includes("進貨價 NT$700 ÷ (1 − 30% − 蝦皮手續費 12%) = NT$1,207"), r.steps[0]);
+  for (const cost of [57, 350, 700, 1010, 2710]) for (const [feePct, feeFix] of [[12, 0], [5, 10], [20, 30], [0, 15]]) for (const value of [10, 30, 45]) {
+    const x = F.applyFormula({ mode: "margin", value, round: "none" }, { cost, platform: { name: "某平台", feePct, feeFix } });
+    assert.ok(x.profit >= (x.price * value) / 100 - 1, `進貨價 ${cost}、利潤 ${value}%、手續費 ${feePct}%＋${feeFix}：售價 ${x.price} 只賺 ${x.profit}`);
+    assert.ok(x.profit <= ((x.price + 1) * value) / 100 + 1, "也不會多加");
+  }
+  const fixed = F.applyFormula(f, { cost: 700, platform: { name: "某平台", feePct: 20, feeFix: 30 } });
+  assert.ok(fixed.steps[0].includes("（進貨價 NT$700 ＋ 固定費用 NT$30）÷ (1 − 30% − 某平台手續費 20%) = NT$1,460"), fixed.steps[0]);
+  // 沒有手續費：照舊
+  const plain = F.applyFormula(f, { cost: 350, platform: F.DEFAULT_PLATFORMS.find((p) => p.id === "line") });
+  assert.equal(plain.price, 500);
+  assert.equal(plain.steps[0], "進貨價 NT$350 ÷ (1 − 30%) = NT$500（售價的 30% 是利潤）");
+  // 手續費加利潤超過售價：不會變成負的或天價，算式也老實說
+  const over = F.applyFormula({ mode: "margin", value: 80, round: "none" }, { cost: 100, platform: { name: "某平台", feePct: 60, feeFix: 0 } });
+  assert.equal(over.price, 2000);
+  assert.ok(over.profit > 0 && /超過售價/.test(over.steps[0]), over.steps[0]);
+  // 每個至少賺多少：扣完手續費還是賺得到
+  const floor = F.applyFormula({ mode: "margin", value: 5, round: "none", minProfit: 100 }, { cost: 100, platform: SHOPEE });
+  assert.ok(floor.profit >= 100 && floor.profit <= 102, `賺 ${floor.profit}`);
+  assert.ok(floor.steps.some((s) => /至少要賺 NT\$100/.test(s)));
+  // 乘倍率、固定加價：手續費照舊補回去
+  assert.equal(F.applyFormula({ mode: "plus", value: 60, round: "none" }, { cost: 320, platform: SHOPEE }).price, 432);   // 380 ÷ 0.88 = 431.8
+  assert.equal(F.applyFormula({ mode: "times", value: 1.4, round: "none" }, { cost: 320, platform: SHOPEE }).price, 510);
+});
+
+test("公式的數字壞掉（負的、空的、文字）也不會算出負的售價或 NaN；「不調整」那一步寫「取整數」", () => {
+  const price = (f, opt = { cost: 320 }) => F.applyFormula(f, opt);
+  assert.equal(price({ mode: "times", value: -2, round: "none" }).price, 320, "倍率至少 1");
+  assert.equal(price({ mode: "times", value: undefined, round: "none" }).price, 320);
+  assert.equal(price({ mode: "times", value: "abc", round: "up10" }).price, 320);
+  assert.equal(price({ mode: "plus", value: -500, round: "none" }).price, 320, "加價至少 0");
+  assert.equal(price({ mode: "plus", value: "60", round: "none" }).price, 380, "文字的 60 當數字 60，不是接成 32060");
+  assert.equal(price({ mode: "margin", value: NaN, round: "none" }).price, 320);
+  assert.equal(price({ mode: "times", value: 1.4, round: "none", minProfit: "abc" }).price, 448);
+  for (const f of [{ mode: "times", value: -2 }, { mode: "plus", value: -500 }, { mode: "margin", value: NaN }, { mode: "times" }, { mode: "plus", value: "x" }, { mode: "margin", value: 400 }, {}]) {
+    for (const platform of [undefined, SHOPEE, { name: "怪平台", feePct: 95, feeFix: -3 }]) for (const round of ["none", "up10", "end9", "end90", "怪"]) {
+      const r = price({ ...f, round }, { cost: 320, platform });
+      assert.ok(Number.isInteger(r.price) && r.price >= 320, `${JSON.stringify(f)} ${round} → ${r.price}`);
+      for (const s of r.steps) assert.ok(!/NaN|undefined|Infinity|NT\$-/.test(s), s);
+    }
+  }
+  const none = price({ mode: "times", value: 1.4, round: "none" }, { cost: 320, platform: SHOPEE });
+  assert.equal(none.steps.at(-1), "取整數 → NT$510");
+  assert.ok(!none.steps.some((s) => /不調整/.test(s)));
+  assert.equal(price({ mode: "times", value: 1.4, round: "none" }).steps.length, 1, "本來就是整數，不多一步");
+  assert.equal(price({ mode: "times", value: 1.4, round: "end9" }).steps.at(-1), "尾數 9 → NT$449");
+  assert.ok(!/NaN/.test(F.profitAt("abc", { cost: 320 }).steps[0]));
+});
+
+test("喊單彙總：女裝照 ZOARÉ 每款 2 件起，只喊 1 件會說還差 1 件", () => {
+  M.setupStore({ name: "測試小舖" });
+  const w = getItem("w01");
+  const l = M.listOne(w.id, {}, NOW);
+  const row = () => M.rollup().byItem[0];
+  M.addPlusOnes([{ who: "小安", listingId: l.id, qty: 1 }], NOW);
+  assert.deepEqual([row().qty, row().min, row().box, row().short], [1, 2, 2, 1]);
+  assert.equal(M.rollup().toOrder, 2);
+  M.addPlusOnes([{ who: "阿哲", listingId: l.id, qty: 1 }], NOW);
+  assert.deepEqual([row().qty, row().box, row().short], [2, 2, 0]);
+  M.addPlusOnes([{ who: "Mia", listingId: l.id, qty: 1 }], NOW);
+  assert.deepEqual([row().qty, row().box, row().short], [3, 3, 0]);
+  assert.deepEqual(M.rollupToCart(), { added: 0, skipped: 1, lack: 0 }, "女裝要自己選顏色，不會自動加");
+});
+
+test("喊單彙總：數量有限的商品最多訂到 ZOARÉ 剩下的，訂不到的會講出來", () => {
+  M.setupStore({ name: "測試小舖" });
+  const it = getItem("p072");
+  assert.ok(it.clr && it.left > 0);
+  const l = M.listOne(it.id, {}, NOW);
+  M.addPlusOnes([{ who: "小安", listingId: l.id, qty: it.left - 1 }], NOW);
+  assert.deepEqual([M.rollup().byItem[0].box, M.rollup().byItem[0].lack, M.rollup().lack], [it.left - 1, 0, 0]);
+  M.addPlusOnes([{ who: "阿哲", listingId: l.id, qty: 3 }], NOW);
+  const r = M.rollup(), x = r.byItem[0];
+  assert.deepEqual([x.qty, x.box, x.lack, x.left, x.short], [it.left + 2, it.left, 2, it.left, 0]);
+  assert.equal(r.toOrder, it.left);
+  assert.equal(r.lack, 2);
+  assert.equal(r.pieces, it.left + 2, "客人喊的數量照實算");
+  assert.deepEqual(M.rollupToCart(), { added: 1, skipped: 0, lack: 2 });
+  assert.equal(S.cartQty(it.id), it.left);
+  assert.ok(S.cartQty(it.id) >= M.rollup().byItem[0].box, "畫面用這個判斷「已經在購物車了」");
+  assert.deepEqual(M.rollupToCart(), { added: 1, skipped: 0, lack: 2 });
+  assert.equal(S.cartQty(it.id), it.left);
+});
+
+test("先不賣的商品：商品庫先給人看的價格，就是再點上架之後的價格", () => {
+  M.setupStore({ name: "測試小舖" });
+  const it = jp.find((i) => i.origin === "jp" && i.stock === "now");
+  assert.equal(M.quote(it).price, M.preview(it).price, "沒上過架：照貨源的公式試算");
+  const l = M.listOne(it.id, {}, NOW);
+  M.toggleListing(l.id);                          // 先不賣
+  M.setSourceFormula("jp-now", "f-thin");          // 之後把這種貨源換成別的公式
+  assert.notEqual(M.preview(it).price, M.priceOfListing(l).price);
+  const shown = M.quote(it);
+  assert.equal(shown.formula.id, "f-std", "那一筆上架還是套原本的公式");
+  assert.equal(M.priceOfListing(M.listOne(it.id, {}, NOW)).price, shown.price);
+  assert.equal(M.quote(it, { platformId: "shopee" }).price, M.priceOfListing(M.getListing(l.id), "shopee").price);
+  // 之前自己改過價的也一樣
+  M.setPrice(l.id, 700);
+  M.toggleListing(l.id);
+  assert.equal(M.quote(it).price, 700);
+  assert.equal(M.quote(it).formula, null);
+  assert.equal(M.priceOfListing(M.listOne(it.id, {}, NOW)).price, 700);
+});
+
+test("平台關掉之後，已經上架的商品也不再算它的售價和文案；再打開就回來", () => {
+  M.setupStore({ name: "測試小舖" });
+  const l = M.listOne(jp[0].id, {}, NOW);
+  const ids = () => M.platformsOf(M.getListing(l.id)).map((p) => p.id);
+  assert.deepEqual(ids(), ["line", "fb", "ig", "shopee"]);
+  M.setPlatform("shopee", { on: false });
+  M.setPlatform("threads", { on: true });
+  assert.deepEqual(ids(), ["line", "fb", "ig"], "蝦皮關掉了；Threads 這款本來沒勾，不會自己多出來");
+  assert.deepEqual(M.getListing(l.id).platforms, ["line", "fb", "ig", "shopee"], "這款勾過的平台還記著");
+  M.setPlatform("shopee", { on: true });
+  assert.deepEqual(ids(), ["line", "fb", "ig", "shopee"]);
+  assert.deepEqual(M.platformsOf(undefined), []);
+});
+
+test("復原下架：這段時間又上架了同一款，不會變成兩筆，喊單接到現在那一筆", () => {
+  M.setupStore({ name: "測試小舖" });
+  const it = jp.find((i) => i.unit === 1 && !i.clr);
+  const old = M.listOne(it.id, {}, NOW);
+  M.addPlusOnes([{ who: "小安", listingId: old.id, qty: 2 }], NOW);
+  const kept = M.getListing(old.id);
+  const rows = M.seller.get().plusOnes.map((p) => ({ who: p.who, qty: p.qty, price: p.price }));
+  M.unlist(old.id);
+  const again = M.listOne(it.id, {}, NOW);         // 復原之前，又從商品庫上架了一次
+  assert.notEqual(again.id, old.id);
+  M.addPlusOnes([{ who: "阿哲", listingId: again.id, qty: 1 }], NOW);
+  const back = M.restoreListing(kept);
+  assert.equal(back.id, again.id, "用現在那一筆");
+  M.addPlusOnes(rows.map((r) => ({ ...r, listingId: back.id })), NOW);
+  assert.equal(M.seller.get().listings.filter((l) => l.itemId === it.id).length, 1);
+  assert.equal(M.stats().listed, 1);
+  const r = M.rollup();
+  assert.deepEqual(r.byItem.map((x) => x.qty), [3]);
+  M.rollupToCart();
+  assert.equal(S.cartQty(it.id), 3, "購物車的數量＝要訂的數量");
+  assert.equal(M.restoreListing(kept).id, again.id, "再按一次復原也一樣");
+  assert.equal(M.seller.get().listings.length, 1);
+  // 沒有重新上架：整筆放回去
+  M.unlist(again.id);
+  assert.equal(M.restoreListing(kept).id, old.id);
+  assert.equal(M.getListing(old.id).itemId, it.id);
+  assert.equal(M.restoreListing(null), undefined);
+});
+
+test("商品庫少了一款之後：統計只算還看得到的上架", async () => {
+  M.setupStore({ name: "測試小舖" });
+  const gone = jp[0].id;
+  M.listMany([gone, jp[1].id, jp[2].id], NOW);
+  assert.deepEqual([M.stats().listed, M.stats().on], [3, 3]);
+  try {
+    const { RAW } = await import("./helpers.mjs");
+    const { loadCatalog } = await import("../js/data/catalog.js");
+    await loadCatalog({ ...RAW, items: RAW.items.filter((i) => i.id !== gone) }, NOW);
+    assert.equal(M.listingsView().length, 2);
+    assert.deepEqual([M.stats().listed, M.stats().on], [2, 2], "統計和畫面上看到的一樣多");
+    M.toggleListing(M.listingOf(jp[1].id).id);
+    assert.deepEqual([M.stats().listed, M.stats().on], [2, 1]);
+  } finally { await ready(); }
+  assert.equal(M.stats().listed, 3);
+});

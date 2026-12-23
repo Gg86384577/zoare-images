@@ -225,3 +225,168 @@ test("代購照買法說清楚：幫我買、我自己買、兩種都有", () =>
   assert.match(mixed.text, /幫你買的.*你自己買的/);
   for (const t of [self, mixed, R.daigouText([])]) { assert.match(t.text, /秤重後再補運費/); assert.doesNotMatch(t.title + t.text, FORBIDDEN); }
 });
+
+/* ---------- 邏輯檢查後補的：訂單的說法照內容、結單、限購、剩餘數量 ---------- */
+
+const TIMES = { 待付款: NOW - 3 * HOUR, 已回報匯款: NOW - 2 * HOUR, 已付款: NOW - HOUR };
+const says = (o) => R.nextAction(o) + R.orderProgress(o).map((x) => x.label + x.note).join("");
+
+test("會員好處的文字不寫死便宜多少錢", () => {
+  for (const t of Object.values(R.TIERS)) for (const p of t.perks) assert.doesNotMatch(p, /NT\$\s*30|便宜約/, p);
+  assert.match(R.TIERS.vip.perks[0], /VIP 價/);
+});
+
+test("訂單是哪一種看內容：只買方案、要湊單、不用湊單、女裝、代購", () => {
+  assert.equal(R.orderKind({ line: "jp", lines: [{ plan: "vip" }], groups: [] }).kind, "plan");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ plan: "vip" }], groups: [] }).what, "會員");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ plan: "pack-week" }], groups: [] }).what, "素材包");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ id: "p001" }], groups: [{ pool: "g01", state: "wait" }] }).kind, "pool");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ id: "p001" }, { id: "p063" }], groups: [{ pool: "g01", state: "po" }, { pool: "direct-kr", state: "direct" }] }).kind, "pool", "有一組要湊單就照湊單說");
+  const kr = R.orderKind({ line: "jp", lines: [{ id: "p063" }], groups: [{ pool: "direct-kr", state: "direct", origin: "kr" }] });
+  assert.equal(kr.kind, "direct");
+  assert.equal(kr.from, "韓國");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ id: "p063" }], groups: [{ pool: "direct-kr", state: "direct" }] }).from, "韓國", "舊訂單沒記國家，照代號看");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ id: "p070" }], groups: [{ pool: "clr", state: "direct" }] }).clrOnly, true);
+  assert.equal(R.orderKind({ line: "women", lines: [{ id: "w01" }], groups: [{ pool: "women", state: "direct" }] }).kind, "women");
+  assert.equal(R.orderKind({ line: "daigou", lines: [{ id: "d01", mode: "self" }], groups: [] }).buy, "self");
+  assert.equal(R.orderKind({ line: "jp", lines: [{ id: "p001" }] }).kind, "pool", "沒有分組資料的舊單當成要湊單");
+});
+
+test("不用湊單的批發單：不講湊單、不講向日本叫貨，講從哪一國寄和大約多久", () => {
+  const o = { line: "jp", lines: [{ id: "p063", qty: 2 }], groups: [{ pool: "direct-kr", label: "韓國現貨・不用湊單", state: "direct", origin: "kr" }], times: TIMES };
+  for (const status of R.STATUS) {
+    const t = says({ ...o, status });
+    assert.doesNotMatch(t, /(?<!不用)湊單|湊滿|向日本叫貨|2–3 週/, `${status}：${t}`);
+    assert.doesNotMatch(t, FORBIDDEN);
+  }
+  assert.equal(R.nextAction({ ...o, status: "已付款" }), "已確認收款，正在安排從韓國出貨");
+  // 這一站在訂單頁叫「備貨中」，清單上那一行也講備貨中（不能一邊說備貨、一邊說已寄出）
+  assert.equal(R.nextAction({ ...o, status: "已叫貨" }), "備貨中，從韓國寄來台灣約 1–2 週");
+  assert.equal(R.orderSteps(o)[3].label, "備貨中");
+  assert.match(R.orderSteps(o).map((x) => x.note).join(), /從韓國出貨/);
+  assert.match(R.orderSteps(o).map((x) => x.note).join(), /1–2 週/);
+  assert.equal(R.orderSteps(o).length, 6);
+  // 跳樓大拍賣（日本現貨）：也不講湊單
+  const clr = { line: "jp", lines: [{ id: "p070", qty: 20 }], groups: [{ pool: "clr", label: "跳樓大拍賣", state: "direct", origin: "jp" }], times: TIMES };
+  for (const status of R.STATUS) assert.doesNotMatch(says({ ...clr, status }), /(?<!不用)湊單|湊滿|向日本叫貨|2–3 週/, status);
+  assert.equal(R.nextAction({ ...clr, status: "已付款" }), "已確認收款，正在安排從日本出貨");
+  // 要湊單的維持原本的說法
+  const pool = { line: "jp", lines: [{ id: "p001", qty: 3 }], groups: [{ pool: "g01", state: "wait" }], times: TIMES };
+  assert.match(says({ ...pool, status: "已付款" }), /湊單/);
+  assert.match(R.orderSteps(pool).map((x) => x.note).join(), /2–3 週/);
+  assert.deepEqual(R.orderSteps("jp").slice(0, 4), R.orderSteps(pool).slice(0, 4), "只給哪條線＝一般要湊單的流程");
+  assert.match(R.orderSteps({ ...pool, groups: [{ pool: "g01", state: "wait" }, { pool: "g02", state: "wait" }] })[4].note, /先寄.*到齊/, "兩組以上才提先寄還是等齊");
+  assert.doesNotMatch(R.orderSteps(pool)[4].note, /先寄|到齊/, "只有一組不用選");
+});
+
+test("不用湊單的預購：付款後說什麼時候出貨", () => {
+  const o = { line: "jp", lines: [{ id: "p019", qty: 18 }], groups: [{ pool: "direct-kr-pre", label: "韓國預購・1 月下旬從韓國出貨", state: "direct", origin: "kr", ship: "1 月下旬" }], times: TIMES };
+  assert.equal(R.nextAction({ ...o, status: "已付款" }), "已確認收款，1 月下旬從韓國出貨");
+  assert.match(R.orderSteps(o).map((x) => x.note).join(), /預購，1 月下旬從韓國出貨/);
+  const k = R.orderKind(o);
+  assert.equal(k.ship, "1 月下旬");
+  assert.equal(k.allPre, true);
+  assert.doesNotMatch(says({ ...o, status: "已付款" }), /(?<!不用)湊單|湊滿|現貨/);
+});
+
+test("只買會員方案的單：不講湊單、叫貨、寄送，付款確認就是完成", () => {
+  const o = { line: "jp", lines: [{ plan: "vip", name: "VIP", qty: 1 }], groups: [], times: TIMES };
+  const steps = R.orderSteps(o);
+  assert.equal(steps.length, 3);
+  assert.equal(steps[2].label, "會員開通");
+  for (const status of ["待付款", "已回報匯款", "已付款"]) assert.doesNotMatch(says({ ...o, status }), /湊單|湊滿|叫貨|到台灣|出貨|7-11|賣貨便/, status);
+  assert.equal(R.nextAction({ ...o, status: "已付款" }), "已確認收款，會員已開通");
+  assert.match(R.nextAction({ ...o, status: "待付款" }), /確認收款後會員就生效/);
+  const p = R.orderProgress({ ...o, status: "已付款" });
+  assert.equal(p.length, 3);
+  assert.ok(p.every((x) => x.state !== "todo"), "沒有還沒走到的站");
+  const pack = { ...o, lines: [{ plan: "pack-week", name: "開團素材包（一週）", qty: 1 }] };
+  assert.equal(R.orderSteps(pack)[2].label, "素材包開通");
+  assert.match(R.nextAction({ ...pack, status: "已付款" }), /素材包已開通/);
+});
+
+test("已到貨：只有「一部分到了」才問要先寄還是等齊；全部到了就說在包裝；代購說秤重補運費", () => {
+  const base = { status: "已到貨", times: { ...TIMES, 已到貨: NOW } };
+  const part = { ...base, line: "jp", lines: [{ id: "p001" }, { id: "p002" }], groups: [{ pool: "g01", state: "arr" }, { pool: "g02", state: "pool" }] };
+  assert.equal(R.needsShipChoice(part), true);
+  assert.equal(R.nextAction(part), "已到台灣，請選要先寄還是等到齊一起寄");
+  assert.equal(R.nextAction({ ...part, ship: "together" }), "已到的先幫你留著，等其他到齊一起寄");
+  assert.equal(R.nextAction({ ...part, ship: "first" }), "已到台灣，正在包裝");
+  const all = { ...part, groups: [{ pool: "g01", state: "arr" }, { pool: "g02", state: "arr" }] };
+  assert.equal(R.needsShipChoice(all), false);
+  assert.equal(R.nextAction(all), "已到台灣，正在包裝");
+  assert.equal(R.nextAction({ ...all, ship: "together" }), "已到台灣，正在包裝", "都到齊了就不用再等");
+  const women = { ...base, line: "women", lines: [{ id: "w01" }], groups: [{ pool: "women", state: "arr" }] };
+  assert.equal(R.nextAction(women), "已到台灣，正在包裝");
+  assert.doesNotMatch(R.nextAction(women), /先寄|到齊/);
+  const dg = { ...base, line: "daigou", lines: [{ id: "d01", mode: "buy" }], groups: [] };
+  assert.equal(R.nextAction(dg), "已到台灣，秤重後通知你補運費");
+  assert.doesNotMatch(R.nextAction(dg), /先寄|到齊/);
+});
+
+test("代購訂單照買法說：自己買的不說「幫你買」", () => {
+  const o = { line: "daigou", groups: [], times: TIMES };
+  assert.equal(R.nextAction({ ...o, status: "已付款", lines: [{ id: "d02", mode: "self" }] }), "已確認收款，換你到官網下單");
+  assert.equal(R.nextAction({ ...o, status: "已付款", lines: [{ id: "d01", mode: "buy" }] }), "已確認收款，準備幫你買");
+  assert.match(R.nextAction({ ...o, status: "已付款", lines: [{ id: "d01", mode: "buy" }, { id: "d02", mode: "self" }] }), /幫你買的.*自己買的/);
+  assert.doesNotMatch(R.nextAction({ ...o, status: "已叫貨", lines: [{ id: "d02", mode: "self" }] }), /買到了/);
+  for (const status of R.STATUS) assert.doesNotMatch(says({ ...o, status, lines: [{ id: "d01", mode: "buy" }] }), FORBIDDEN);
+});
+
+test("批發商品過了結單時間：下單檢查會擋", () => {
+  const it = reg.filter((i) => i.deadline).sort((x, y) => x.deadline - y.deadline)[0];
+  const lines = [{ id: it.id, item: it, qty: R.unitOf(it) }];
+  assert.equal(R.cartCheck(lines, "vip", { getPool, now: it.deadline - 1 }).ok, true);
+  const c = R.cartCheck(lines, "vip", { getPool, now: it.deadline });
+  assert.equal(c.ok, false);
+  assert.equal(c.issues[0].code, "closed");
+  assert.equal(c.issues[0].text, `「${it.name}」已經結單，不能下單`);
+});
+
+test("代購限購：買過的數量算進去；有款式的商品一定要選款式", () => {
+  const d = getItem("d02"), v = d.dg.variants[0];
+  const line = [{ id: d.id, item: d, qty: 1, variant: v.id, mode: "self" }];
+  assert.equal(R.cartCheck(line, "none", { now: NOW }).ok, true);
+  const c = R.cartCheck(line, "none", { now: NOW, bought: (item, vid) => (vid === v.id ? 1 : 0) });
+  assert.equal(c.ok, false);
+  assert.equal(c.issues[0].code, "limit");
+  assert.match(c.issues[0].text, /每人限 1 個，你已經買過 1 個/);
+  const none = R.cartCheck([{ id: d.id, item: d, qty: 5, mode: "self" }], "none", { now: NOW });
+  assert.equal(none.ok, false);
+  assert.equal(none.issues[0].code, "variant");
+  assert.match(none.issues[0].text, /要先選款式/);
+  const t = getItem("d04"), open = t.dg.openAt + 1;
+  const two = [{ id: t.id, item: t, qty: 15, variant: "v1", mode: "buy" }, { id: t.id, item: t, qty: 10, variant: "v2", mode: "buy" }];
+  assert.equal(R.cartCheck(two, "none", { now: open }).ok, true);
+  const over = R.cartCheck(two, "none", { now: open, bought: (item, vid) => (vid ? 0 : 10) });
+  assert.equal(over.ok, false);
+  assert.match(over.issues[0].text, /每人最多 30 個，你已經買過 10 個/);
+});
+
+test("跳樓大拍賣的剩餘數量可以由外面給（扣掉已經下單的）；賣完就說賣完", () => {
+  const it = clearance().find((i) => i.left >= 40);
+  const lines = [{ id: it.id, item: it, qty: 20 }];
+  assert.equal(R.cartCheck(lines, "none", { getPool, now: NOW }).ok, true);
+  const few = R.cartCheck(lines, "none", { getPool, now: NOW, leftOf: () => 12 });
+  assert.equal(few.ok, false);
+  assert.equal(few.issues[0].code, "stock");
+  assert.equal(few.issues[0].left, 12);
+  assert.match(few.issues[0].text, /只剩 12 個/);
+  const gone = R.cartCheck(lines, "none", { getPool, now: NOW, leftOf: () => 0 });
+  assert.match(gone.issues[0].text, /已經賣完了/);
+  assert.equal(R.snapQty(it, 50, { left: 12 }), 12);
+  assert.equal(R.snapQty(it, 50), 50);
+});
+
+test("購物車分組：不用湊單的現貨寫從哪一國；預購另外一組、寫什麼時候出貨", () => {
+  const kr = reg.find((i) => !i.pool && i.origin === "kr" && i.stock === "now"), pre = reg.find((i) => !i.pool && i.stock === "pre");
+  const c = R.cartCheck([{ id: kr.id, item: kr, qty: R.unitOf(kr) }, { id: pre.id, item: pre, qty: R.unitOf(pre) }], "vip", { getPool, now: NOW });
+  assert.equal(c.groups.length, 2);
+  const now = c.groups.find((g) => !g.pre), later = c.groups.find((g) => g.pre);
+  assert.equal(now.label, "韓國現貨・不用湊單");
+  assert.equal(now.origin, "kr");
+  assert.equal(later.label, `韓國預購・${pre.shipText}從韓國出貨`);
+  assert.equal(later.shipText, pre.shipText);
+  assert.doesNotMatch(later.label, /現貨/);
+  assert.doesNotMatch(now.label + later.label, FORBIDDEN);
+});

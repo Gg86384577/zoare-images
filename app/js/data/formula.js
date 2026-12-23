@@ -72,38 +72,68 @@ export function formulaText(f) {
 export function applyFormula(formula, { cost, platform } = {}) {
   const c = Math.max(0, Number(cost) || 0);
   const f = formula || DEFAULT_FORMULAS[0];
-  const steps = [];
-  let base;
-  if (f.mode === "plus") {
-    base = c + f.value;
-    steps.push(`進貨價 ${nt(c)} ＋ ${nt(f.value)} = ${nt(base)}`);
-  } else if (f.mode === "margin") {
-    const m = Math.min(95, Math.max(0, f.value)) / 100;
-    base = c / (1 - m);
-    steps.push(`進貨價 ${nt(c)} ÷ (1 − ${f.value}%) = ${nt(base)}（售價的 ${f.value}% 是利潤）`);
-  } else {
-    base = c * f.value;
-    steps.push(`進貨價 ${nt(c)} × ${f.value} = ${nt(base)}`);
-  }
-  if (f.minProfit && base - c < f.minProfit) {
-    base = c + f.minProfit;
-    steps.push(`每個至少要賺 ${nt(f.minProfit)} → ${nt(base)}`);
-  }
+  // 公式的數字只讀一次、一定當數字用：壞掉的值（空的、文字、負的）不能算出負的售價或 NaN
+  let v = Number(f.value);
+  if (f.mode === "plus") v = Number.isFinite(v) ? Math.max(0, v) : 0;
+  else if (f.mode === "margin") v = Number.isFinite(v) ? Math.min(95, Math.max(0, v)) : 0;
+  else v = Number.isFinite(v) ? Math.max(1, v) : 1;
+  const least = Number(f.minProfit) > 0 ? Number(f.minProfit) : 0;
   const pct = platform ? Math.max(0, Number(platform.feePct) || 0) : 0;
   const fix = platform ? Math.max(0, Number(platform.feeFix) || 0) : 0;
-  let raw = base;
-  if (pct || fix) {
-    raw = (base + fix) / (1 - Math.min(90, pct) / 100);
-    steps.push(`${platform.name}手續費 ${pct}%${fix ? ` ＋ ${nt(fix)}` : ""}，把它補回去 → ${nt(raw)}`);
+  const keep = 1 - Math.min(90, pct) / 100;          // 扣掉平台抽成後，售價還剩幾成
+  const steps = [];
+  let raw;
+  if (f.mode === "margin" && (pct || fix)) {
+    // 目標利潤遇到有手續費的平台：利潤要是「客人付的售價」的幾 %，所以手續費和利潤一起從售價裡扣
+    const share = keep - v / 100;
+    const feeWord = `${platform.name}手續費 ${pct}%`;
+    if (share >= 0.05) {
+      raw = (c + fix) / share;
+      steps.push(`${fix ? `（進貨價 ${nt(c)} ＋ 固定費用 ${nt(fix)}）` : `進貨價 ${nt(c)} `}÷ (1 − ${v}% − ${feeWord}) = ${nt(raw)}（扣掉手續費，售價的 ${v}% 是利潤）`);
+    } else {
+      // 手續費加利潤快要等於（或超過）售價，照算會變成天價或負的：最多算到進貨價的 20 倍
+      raw = (c + fix) / 0.05;
+      steps.push(`${feeWord}${fix ? ` ＋ ${nt(fix)}` : ""}，再留 ${v}% 利潤已經超過售價，改用算得出來的最高價 → ${nt(raw)}`);
+    }
+    if (least && raw * keep - fix - c < least) {
+      raw = (c + least + fix) / keep;
+      steps.push(`每個至少要賺 ${nt(least)} → ${nt(raw)}`);
+    }
+  } else {
+    let base;
+    if (f.mode === "plus") {
+      base = c + v;
+      steps.push(`進貨價 ${nt(c)} ＋ ${nt(v)} = ${nt(base)}`);
+    } else if (f.mode === "margin") {
+      base = c / (1 - v / 100);
+      steps.push(`進貨價 ${nt(c)} ÷ (1 − ${v}%) = ${nt(base)}（售價的 ${v}% 是利潤）`);
+    } else {
+      base = c * v;
+      steps.push(`進貨價 ${nt(c)} × ${v} = ${nt(base)}`);
+    }
+    if (least && base - c < least) {
+      base = c + least;
+      steps.push(`每個至少要賺 ${nt(least)} → ${nt(base)}`);
+    }
+    raw = base;
+    if (pct || fix) {
+      raw = (base + fix) / keep;
+      steps.push(`${platform.name}手續費 ${pct}%${fix ? ` ＋ ${nt(fix)}` : ""}，把它補回去 → ${nt(raw)}`);
+    }
   }
-  const price = roundPrice(raw, f.round);
-  if (price !== Math.round(raw) || f.round !== "none") steps.push(`${ROUNDS[f.round]?.name || "取整數"} → ${nt(price)}`);
+  const how = ROUNDS[f.round] && f.round !== "none" ? f.round : "none";
+  const rounded = roundPrice(raw, how);
+  const price = Number.isFinite(rounded) ? Math.max(0, rounded) : 0;
+  // 「不調整」其實還是會把小數進位成整數，所以這一步叫「取整數」，不能寫「不調整」又改了數字
+  if (how !== "none") steps.push(`${ROUNDS[how].name} → ${nt(price)}`);
+  else if (price !== Math.round(raw)) steps.push(`取整數 → ${nt(price)}`);
   return finish(price, c, platform, steps);
 }
 
 /** 已經有售價（例如自己改的價），算手續費和利潤 */
 export function profitAt(price, { cost, platform } = {}) {
-  return finish(Math.max(0, Math.round(Number(price) || 0)), Math.max(0, Number(cost) || 0), platform, [`你自己訂的售價 ${nt(price)}`]);
+  const p = Math.max(0, Math.round(Number(price) || 0));   // 壞掉的數字當 0，算式裡也不會印出 NaN
+  return finish(p, Math.max(0, Number(cost) || 0), platform, [`你自己訂的售價 ${nt(p)}`]);
 }
 
 function finish(price, cost, platform, steps) {

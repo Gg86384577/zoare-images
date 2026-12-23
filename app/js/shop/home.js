@@ -11,7 +11,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { reduced, bump, countUp, flyTo, flip } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { session, setLine, poolNow, poolsNow, listOrders, cartCount, cartQty } from "../data/session.js";
+import { session, setLine, poolNow, poolsNow, listOrders, cartCount, cartQty, dgLeft as dgLeftNow } from "../data/session.js";
 import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog } from "../data/catalog.js";
 import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
 import { lineOf, tierNow, openItem, toneOf, TierTag, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, SectionHead } from "./parts.js";
@@ -277,13 +277,8 @@ function Wholesale({ onPatch }) {
 
 /* ================================================================== 代購 */
 
-/** 這個款式（或整個商品）你還能買幾個；沒限量回傳 null */
-export function dgLeft(item, variantId) {
-  const v = item.dg?.variants?.find((x) => x.id === variantId);
-  const bought = (test) => listOrders({ line: "daigou" }).filter((o) => o.status !== "已取消").flatMap((o) => o.lines).filter((l) => l.id === item.id && test(l)).reduce((n, l) => n + l.qty, 0);
-  if (variantId) return v?.limit ? Math.max(0, v.limit - bought((l) => l.variant === v.name)) : null;
-  return item.dg?.totalLimit ? Math.max(0, item.dg.totalLimit - bought(() => true)) : null;
-}
+/** 這個款式（或整個商品）你還能買幾個；沒限量回傳 null。算法在 data/session.js，購物車和下單檢查用的是同一個數字 */
+export const dgLeft = (item, variantId) => dgLeftNow(item, variantId);
 
 /** 限量的一句話：「每人每款限 1 個」「這次每人最多 30 個」；沒限量就空字串 */
 export function dgLimitText(item) {

@@ -8,7 +8,7 @@ import { nt, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
-import { session, checkCart, creditsUsable, placeOrder, listOrders } from "../data/session.js";
+import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, placeOrder, listOrders } from "../data/session.js";
 import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText } from "../data/rules.js";
 import { LINES, lineOf } from "./parts.js";
 import { PhotoStack, FlowSteps } from "./order.js";
@@ -62,7 +62,8 @@ export default function Checkout({ params }) {
   const lines = check.groups.flatMap((g) => g.lines);
   const ships = check.qty > 0;                                   // 有實體商品才需要取貨門市（只買會員方案不用寄）
   const last = s.pickup?.name ? s.pickup : listOrders()[0]?.pickup || {};
-  const mine = (user.credit || []).filter((c) => !c.used && c.exp > now).sort((a, b) => a.exp - b.exp);
+  const mine = creditsUsable(Infinity, now).sort((a, b) => a.exp - b.exp);      // 現在可以用的購物金（不看這張單金額到了沒）
+  const waiting = creditsWaiting(now);                                         // 會員方案送的，要等那張方案訂單確認收款才能用
   const usable = creditsUsable(check.goods, now).sort((a, b) => a.exp - b.exp);
   let pay = "bank";
   let credit = usable[0] || null;                                // 能折就先幫客人選好，可以自己改成不用
@@ -110,10 +111,11 @@ export default function Checkout({ params }) {
         <span class="t-name">這次先不用</span></button>
     </div>`
     : mine.length ? html`<div class="notice">${icon("lock")}<span>你有 ${mine.length} 張 ${nt(mine[0].amt)} 購物金，但商品要滿 ${nt(mine[0].min)} 才能用一張，這張單還差 <b class="num">${nt(mine[0].min - check.goods)}</b>。</span></div>`
-    : html`<div class="notice">${icon("coin")}<span>${user.tier === "vip" ? "這個月的購物金已經用完了。" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。`}</span></div>`;
+    : waiting.length ? html`<div class="notice">${icon("lock")}<span>你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等會員方案確認收款後才能用。</span></div>`
+    : html`<div class="notice">${icon("coin")}<span>${liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。`}</span></div>`;
   if (usable.length) radios(creditBox, "use");
 
-  const c = user.coupons;
+  const c = couponsNow(now);
   const couponRule = c.dom + c.intl === 0 ? "加入會員才有運費券：一般會員每月 5 張國內，VIP 每月國內、國際各 10 張。"
     : !c.intl ? "出貨時自動折抵國內運費，不用現在選。國際運費券是 VIP 才有（每月 10 張）。"
     : "出貨時自動折抵運費，不用現在選。";
@@ -152,7 +154,7 @@ export default function Checkout({ params }) {
       html`<span class="row wrap g2">${pools.map((g) => html`<span class="badge badge-action num">${g.label.startsWith("少量") ? "少量叫貨" : g.label.replace(/^湊單組\s*/, "")}・${poolView(g.pool)?.pct ?? 0}%</span>`)}</span>`) : null,
     ...kinds("direct").map((g) => {
       const pre = g.lines.find((l) => l.item?.stock === "pre" && l.item.shipText)?.item;
-      return whenRow("plane", `從${ORIGIN[g.lines[0]?.item?.origin] || "當地"}出貨・不用湊單`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
+      return whenRow("plane", `${ORIGIN[g.lines[0]?.item?.origin] || "當地"}${pre ? "預購" : "現貨"}・不用湊單`, pre ? `預購：${pre.shipText}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。");
     }),
     kinds("clr").length ? whenRow("tag", "跳樓大拍賣", "限量現貨，不用湊單，付款後安排出貨。") : null,
     kinds("women").length ? whenRow("hanger", "女裝", "付款後約 1–2 週到台灣。") : null,

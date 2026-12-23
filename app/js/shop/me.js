@@ -8,7 +8,7 @@ import { nt, md } from "../core/format.js";
 import { Screen, nav, openApp, LOGO_DARK, LOGO_WHITE } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
-import { session, setTier, listOrders, resetSession } from "../data/session.js";
+import { session, setTier, listOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier } from "../data/session.js";
 import { TIERS } from "../data/rules.js";
 import { ACCENTS, prefs, setAccent } from "../data/prefs.js";
 import { statusView, openLine } from "./order.js";
@@ -20,10 +20,13 @@ export default function Me() {
 
   /* ---------- 會員卡 ---------- */
   function Pass() {
-    const u = session.get().user, now = Date.now();
+    const now = Date.now(), u = { ...session.get().user, tier: liveTier(now) };      // 會員過期了，卡片就顯示非會員
     const t = TIERS[u.tier] || TIERS.none;
     const days = u.until > now ? Math.ceil((u.until - now) / DAY) : 0;
-    const credit = (u.credit || []).filter((c) => !c.used && c.exp > now);
+    const credit = creditsUsable(Infinity, now);               // 現在可以用的購物金
+    const waiting = creditsWaiting(now);                       // 會員方案送的，要等那張方案訂單確認收款才能用
+    const later = waiting.reduce((n, c) => n + c.amt, 0);
+    const tickets = couponsNow(now);                           // 會員過期就沒有運費券了
     const money = credit.reduce((n, c) => n + c.amt, 0);
     const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
     const stat = (num, unit, label, off) => html`<span class="col sb-pass-stat ${off ? "is-off" : ""}"><span class="t-title num">${num}<span class="t-micro">${unit}</span></span><span class="t-micro">${label}</span></span>`;
@@ -34,11 +37,11 @@ export default function Me() {
       <span class="col g1"><span class="t-h1">${u.name}</span>
         <span class="t-caption sb-pass-sub">${u.tier === "none" ? "還沒加入會員・整張訂單滿 NT$3,000 才能下單" : `${t.rule.split("，")[0]}・${days ? `有效到 ${md(u.until)}（還有 ${days} 天）` : "已到期"}`}</span></span>
       <span class="sb-pass-stats">
-        ${stat(u.coupons.dom, " 張", "國內運費券", !u.coupons.dom)}
-        ${stat(u.coupons.intl, " 張", "國際運費券", !u.coupons.intl)}
+        ${stat(tickets.dom, " 張", "國內運費券", !tickets.dom)}
+        ${stat(tickets.intl, " 張", "國際運費券", !tickets.intl)}
         ${stat(nt(money), "", "購物金", !money)}
       </span>
-      <span class="row between g3 t-micro sb-pass-more"><span>${money ? `購物金 ${md(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券"}</span><span class="row g1 nowrap">看方案${icon("chev-r", "ic-xs")}</span></span>
+      <span class="row between g3 t-micro sb-pass-more"><span>${later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${md(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券"}</span><span class="row g1 nowrap">看方案${icon("chev-r", "ic-xs")}</span></span>
     </button>`;
   }
 
@@ -77,7 +80,7 @@ export default function Me() {
 
   const ORDER = ["none", "gen", "vip"];
   function paintTier(animate) {
-    const tier = session.get().user.tier;
+    const tier = liveTier();                     // 會員過期了就是非會員：上面的卡片、這一排、下面那句話要講同一件事
     tierSeg.style.setProperty("--i", String(ORDER.indexOf(tier)));
     for (const b of tierSeg.querySelectorAll("button")) { const on = b.dataset.t === tier; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
     tierNote.textContent = `現在用「${TIERS[tier].name}」看：${TIERS[tier].rule}。`;
@@ -85,7 +88,7 @@ export default function Me() {
     mount(tiles, Tiles());
     if (animate) { glint(passHost.firstElementChild); bump(tierNote); }
   }
-  const switchTier = (t) => { if (t !== session.get().user.tier) { setTier(t); paintTier(true); toast(`已切換成${TIERS[t].name}（示範）`, { icon: "swap" }); } };
+  const switchTier = (t) => { if (t !== liveTier()) { setTier(t); paintTier(true); toast(`已切換成${TIERS[t].name}（示範）`, { icon: "swap" }); } };
 
   function openPrivacy() {
     openSheet({
@@ -144,7 +147,7 @@ export default function Me() {
   paintTier(false);
 
   // 訂單數字有變（付款對到了、出貨了）就更新捷徑；不整頁重畫
-  const shape = () => { const s = session.get(); return listOrders().map((o) => o.status).join() + s.user.tier + s.user.credit.length; };
+  const shape = () => { const s = session.get(); return listOrders().map((o) => o.status).join() + s.user.tier + s.user.until + s.user.credit.length; };
   let seen = shape();
   el.onDestroy = session.subscribe(() => { if (shape() !== seen && el.isConnected) { seen = shape(); paintTier(false); } });
   return el;

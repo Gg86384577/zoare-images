@@ -8,9 +8,9 @@ import { nt, pct } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp, bump, glint, flyTo, shake } from "../core/motion.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
-import { listItems, catsOf } from "../data/catalog.js";
+import { getItem, listItems, catsOf } from "../data/catalog.js";
 import { formulaText, sourceOf } from "../data/formula.js";
-import { seller, costOf, canList, preview, getFormula, getPlatform, platformsOn, setSourceFormula, listOne, listMany, unlist, toggleListing, listingOf, isListed, priceOfListing } from "../data/seller.js";
+import { seller, costOf, canList, quote, getFormula, getPlatform, platformsOn, setSourceFormula, listOne, listMany, unlist, toggleListing, listingOf, isListed } from "../data/seller.js";
 import { Badge, toneOf } from "../shop/parts.js";
 import { ready, Loading, openHow, pickFormula, shortWarn, sourceName, feeText, undoToast } from "./kit.js";
 
@@ -26,17 +26,16 @@ export default function Library() {
   const recs = new Map();                      // 商品 id → 卡片上要更新的那幾個元素
   let el, grid, catHost, bulkHost, f1, f2, fAct, countEl, countNum, srcHost;
 
-  const listedCount = () => S().listings.filter((l) => l.on).length;
+  const listedCount = () => S().listings.filter((l) => l.on && getItem(l.itemId)).length;   // 商品已經不在商品庫的不算
   const inSource = (it) => view.source === "all" || sourceOf(it) === view.source;
   const shownItems = () => all.filter((it) => inSource(it) && (!view.cat || (it.cats || [it.cat]).includes(view.cat)));
   const platform = () => getPlatform(view.platformId);
 
-  /** 這個商品現在的數字：已經上架的用那筆上架自己的公式或改過的價，還沒上架的用貨源的公式試算 */
-  function numbers(item) {
-    const l = listingOf(item.id);
-    if (l?.on) return { ...priceOfListing(l, view.platformId || undefined), formula: l.priceOverride ? null : getFormula(l.formulaId) };
-    return preview(item, { platformId: view.platformId || undefined });
-  }
+  /**
+   * 這個商品現在的數字：上過架的（包含「先不賣」的）用那筆上架自己的公式或改過的價，
+   * 因為再點「上架」是把那一筆重新打開；從來沒上過的才用貨源的公式試算。點之前看到的價格＝點了之後的價格。
+   */
+  const numbers = (item) => quote(item, { platformId: view.platformId || undefined });
 
   /* ---------- 吸頂列：套哪個公式、看哪個平台 ---------- */
 
@@ -60,7 +59,7 @@ export default function Library() {
     const cur = S().sources.find((x) => x.id === sourceId);
     pickFormula({
       title: `${cur.name}用哪個公式`,
-      note: "之後上架的會照這個公式算。已經上架的不會變，可以到那個商品裡個別換。",
+      note: "之後新上架的會照這個公式算。上過架的（包含先不賣的）不會變，可以到那個商品裡個別換。",
       currentId: cur.formulaId, cost: medianCost(sourceId),
       onPick: (id) => {
         if (id === cur.formulaId) return;
@@ -142,7 +141,7 @@ export default function Library() {
 
   function how(rec) {
     const r = numbers(rec.item);
-    openHow(rec.item, { result: r, formula: r.formula, platform: platform(), onChange: isListed(rec.item.id) ? null : () => changeFormula(sourceOf(rec.item)) });
+    openHow(rec.item, { result: r, formula: r.formula, platform: platform(), onChange: listingOf(rec.item.id) ? null : () => changeFormula(sourceOf(rec.item)) });
   }
 
   function Card(item) {

@@ -263,10 +263,10 @@ function Dashboard() {
     : html`<button class="btn btn-soft btn-block" type="button" @click=${(e) => addToCart(e.currentTarget)}>${icon("bag")}把這 ${jp.length} 款加進購物車</button>`);
   const addToCart = (btn) => {
     const from = orderCard.querySelector(".thumb");
-    const { added, skipped } = rollupToCart();
+    const { added, skipped, lack } = rollupToCart();
     flyTo(from, nav.tabEl("cart"));
     glint(orderCard);
-    toast(`已加進購物車：${added} 款${skipped ? `（${skipped} 款要自己選款式）` : ""}`, { icon: "bag" });
+    toast(`已加進購物車：${added} 款${skipped ? `（${skipped} 款要自己選款式）` : ""}${lack ? `；ZOARÉ 數量不夠，有 ${lack} 個訂不到` : ""}`, { icon: lack ? "alert" : "bag" });
     paintOrderBtn();
   };
   const orderCard = roll.byItem.length ? html`<div class="card card-pad col g4 sl-order fs3-flat">
@@ -279,8 +279,8 @@ function Dashboard() {
         <img class="thumb thumb-sm ${r.item.photo ? "is-photo" : ""}" src=${r.item.img} alt="" loading="lazy">
         <div class="col grow g1">
           <div class="row between g3"><span class="t-caption t-strong clamp-1">${r.item.name}</span><span class="t-caption num nowrap">${r.qty}／${r.box}</span></div>
-          <span class="progress ${r.short ? "is-need" : "is-ok"}" role="progressbar" aria-valuemin="0" aria-valuemax=${r.box} aria-valuenow=${r.qty} aria-label=${`${r.item.name} 喊單數量`} data-v=${Math.round((r.qty / r.box) * 100)}><i></i></span>
-          <span class="t-micro ${r.item.line !== "jp" ? "t-2" : r.short ? "t-need" : "t-ok"}">${r.item.line !== "jp" ? "顏色款式要自己到商品頁選，這裡不會自動加" : shortText(r)}</span>
+          <span class="progress ${r.short || r.lack ? "is-need" : "is-ok"}" role="progressbar" aria-valuemin="0" aria-valuemax=${r.box} aria-valuenow=${Math.min(r.qty, r.box)} aria-label=${`${r.item.name} 喊單數量`} data-v=${r.box ? Math.min(100, Math.round((r.qty / r.box) * 100)) : 100}><i></i></span>
+          <span class="t-micro ${r.short || r.lack ? "t-need" : r.item.line !== "jp" ? "t-2" : "t-ok"}">${r.item.line !== "jp" ? `${r.short ? `${shortText(r)}；` : ""}顏色款式要自己到商品頁選，這裡不會自動加` : shortText(r)}</span>
         </div>
       </li>`)}
     </ul>

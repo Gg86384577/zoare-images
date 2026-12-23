@@ -11,6 +11,7 @@ import { catalogReady, loadCatalog, listItems } from "../data/catalog.js";
 import { applyFormula, formulaText, sourceOf } from "../data/formula.js";
 import { seller, costOf, canList, preview, getPlatform, setPlatform } from "../data/seller.js";
 import { Badge } from "../shop/parts.js";
+import { badgeOf } from "../data/rules.js";
 
 /* ---------- 跟著資料重畫 ---------- */
 
@@ -72,7 +73,7 @@ export function PlatDot(p, extra = "") {
 }
 /** 一排平台小圓章（給上架清單用），會念出平台名字 */
 export function PlatDots(ids = []) {
-  const ps = ids.map(getPlatform).filter(Boolean);
+  const ps = ids.map(getPlatform).filter((p) => p && p.on);    // 整個關掉的平台不算（再打開就回來）
   if (!ps.length) return html`<span class="t-micro t-2">還沒選平台</span>`;
   return html`<span class="sl-plats" role="img" aria-label=${`在 ${ps.map((p) => p.name).join("、")} 賣`}>${ps.map((p) => PlatDot(p))}</span>`;
 }
@@ -82,10 +83,12 @@ export const feeText = (p) => (!p || (!p.feePct && !p.feeFix) ? "免手續費" :
 export const sourceName = (id) => seller.get().sources.find((s) => s.id === id)?.name || "";
 export const sourceNameOf = (item) => sourceName(sourceOf(item));
 
-/** ZOARÉ 一次要訂幾個的白話：「再 2 個湊滿 1 盒」「剛好 1 組」 */
+/** ZOARÉ 一次要訂幾個的白話：「再 2 個湊滿 1 盒」「剛好 1 組」；女裝每款 2 件起；數量有限的會說還剩幾個、幾個訂不到 */
 export const boxWord = (item) => (item.boxed ? "盒" : "組");
 export function shortText(r) {
   const n = r.box / r.unit, w = boxWord(r.item);
+  if (r.lack > 0) return `ZOARÉ 只剩 ${r.left} 個，有 ${r.lack} 個訂不到`;
+  if (r.min > 1) return r.short > 0 ? `再 ${r.short} 件湊滿 ${r.min} 件（每款 ${r.min} 件起）` : `夠 ${r.min} 件了，可以訂`;
   if (r.unit <= 1) return "1 個就能訂，不用湊";
   return r.short > 0 ? `再 ${r.short} 個湊滿 ${n} ${w}` : `剛好 ${n} ${w}`;
 }
@@ -147,7 +150,7 @@ export function openHow(item, { result, formula, platform, onChange } = {}) {
     body: html`
       <div class="row g4">
         <img class="thumb ${item.photo ? "is-photo" : ""}" src=${item.img} alt="">
-        <div class="col g1 grow"><span class="t-name clamp-2">${item.name}</span><span class="row g2 wrap">${Badge(item)}<span class="tag">${sourceNameOf(item)}</span></span></div>
+        <div class="col g1 grow"><span class="t-name clamp-2">${item.name}</span><span class="row g2 wrap">${Badge(item)}${sourceNameOf(item) === badgeOf(item).text ? null : html`<span class="tag">${sourceNameOf(item)}</span>`}</span></div>
       </div>
       ${f ? html`<div class="row between g3"><span class="t-caption t-2">${sourceNameOf(item)}用的公式</span><span class="badge badge-action">${icon("calc")}${f.name}・${formulaText(f)}</span></div>` : null}
       ${StepsList(r.steps)}

@@ -9,7 +9,7 @@ import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { bump, shake, glint, flyTo, countUp } from "../core/motion.js";
-import { session, cartLines, cartCount, joinPlan, planInCart } from "../data/session.js";
+import { session, cartLines, cartCount, joinPlan, canJoinPlan, planInCart, liveTier } from "../data/session.js";
 import { TIERS, NON_MIN, GEN_MIN_QTY, VIP_CREDIT, getPlan, vipSave } from "../data/rules.js";
 import { listItems } from "../data/catalog.js";
 import { reveal } from "./order.js";
@@ -22,16 +22,16 @@ function saveRange() {
 }
 
 export default function Member() {
-  const user = session.get().user;
+  const own = liveTier();                                          // 你現在的身分（會員過期就是非會員）
   const range = saveRange();
   const even = Math.ceil(TIERS.vip.fee / range.avg);              // 每月買幾件，VIP 的價差剛好等於月費
   const cart = cartLines().filter((l) => l.item && l.item.line !== "daigou");
   const cartQty = cart.reduce((n, l) => n + l.qty, 0);
   const cartSave = cart.reduce((n, l) => n + vipSave(l.item, { small: l.small }) * l.qty, 0);
 
-  let tier = user.tier === "vip" ? "vip" : planInCart("gen") ? "gen" : "vip";     // 選了哪個等級（可以不選）
+  let tier = own === "vip" ? "vip" : planInCart("gen") ? "gen" : "vip";            // 選了哪個等級（可以不選）
   let pack = planInCart("pack-week") ? "pack-week" : planInCart("pack-month") ? "pack-month" : null;
-  let table, tierBox, packBox, packNote, sumLabel, sumEl, btn, bagBtn, shown = 0;
+  let table, tierBox, tierNote, packBox, packNote, sumLabel, sumEl, btn, bagBtn, shown = 0;
 
   /* ---------- 三種身分的比較表 ---------- */
   const COLS = ["none", "gen", "vip"];
@@ -47,7 +47,7 @@ export default function Member() {
   const cmp = html`<div class="card sb-cmp-wrap"><table class="sb-cmp" ref=${(n) => { table = n; }}>
     <caption class="sr-only">非會員、一般會員、VIP 的比較</caption>
     <thead><tr><td></td>${COLS.map((id) => html`<th scope="col" data-c=${id}><span class="col g1"><span class="t-name">${TIERS[id].name}</span>
-      ${id === user.tier ? html`<span class="badge badge-action">你現在</span>` : id === "vip" ? html`<span class="badge badge-vip">${icon("crown")}全部都有</span>` : html`<span class="badge badge-mute">${id === "none" ? "不用錢" : "入門"}</span>`}</span></th>`)}</tr></thead>
+      ${id === own ? html`<span class="badge badge-action">你現在</span>` : id === "vip" ? html`<span class="badge badge-vip">${icon("crown")}全部都有</span>` : html`<span class="badge badge-mute">${id === "none" ? "不用錢" : "入門"}</span>`}</span></th>`)}</tr></thead>
     <tbody>${ROWS.map(([label, ...cells]) => html`<tr><th scope="row" class="t-micro t-2">${label}</th>${cells.map((c, i) => html`<td data-c=${COLS[i]}>${c()}</td>`)}</tr>`)}</tbody>
   </table></div>`;
 
@@ -89,8 +89,8 @@ export default function Member() {
     <span class="t-micro t-2">${text}</span></button>`; };
   const inCart = (id) => (planInCart(id) ? html`<span class="badge badge-now">${icon("check")}已在購物車</span>` : null);
   const tierChoices = html`<div class="choices" role="group" aria-label="會員等級" ref=${(n) => { tierBox = n; }}>
-    ${choice("vip", "tier", user.tier === "vip" ? "VIP・續約一個月" : "VIP", "VIP 價、沒有門檻、運費券國內＋國際各 10 張、購物金、素材包免費。", inCart("vip"))}
-    ${choice("gen", "tier", user.tier === "gen" ? "一般會員・續約一個月" : "一般會員", `混搭滿 ${GEN_MIN_QTY} 件就能下單（不看金額），每月 5 張國內運費券。`, inCart("gen"))}
+    ${choice("vip", "tier", own === "vip" ? "VIP・續約一個月" : "VIP", "VIP 價、沒有門檻、運費券國內＋國際各 10 張、購物金、素材包免費。", inCart("vip"))}
+    ${choice("gen", "tier", own === "gen" ? "一般會員・續約一個月" : "一般會員", `混搭滿 ${GEN_MIN_QTY} 件就能下單（不看金額），每月 5 張國內運費券。`, inCart("gen"))}
   </div>`;
   const packChoices = html`<div class="choices choices-2" role="group" aria-label="開團素材包" ref=${(n) => { packBox = n; }}>
     ${choice("pack-week", "pack", "單週", "這週新品的宣傳圖，加上三個平台的開團文案。", inCart("pack-week"))}
@@ -101,14 +101,19 @@ export default function Member() {
     if (kind === "tier") tier = tier === id ? null : id; else pack = pack === id ? null : id;
     paint(true);
   }
-  const chosen = () => [tier, tier === "vip" ? null : pack].filter(Boolean);       // VIP 已經包含素材包
+  const packFree = () => tier === "vip" || own === "vip" || planInCart("vip");     // VIP 已經包含素材包（選了、已經是、或車裡有 VIP 方案）
+  const chosen = () => [tier, packFree() ? null : pack].filter(Boolean);
 
+  const TIER_NOTE = "方案會放進批發的購物車，跟商品一起結帳。送出訂單就先升級，那張單直接用新的身分算；3 天內沒付款會恢復原本的身分。";
   function paint(animate) {
-    for (const b of tierBox.children) { const on = b.dataset.p === tier; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); }
-    const free = tier === "vip" || user.tier === "vip";
+    // 比現在還有效的等級低的方案不能選（VIP 還沒到期不能換成一般會員），原因寫在下面那行小字
+    const blocked = [...tierBox.children].map((b) => ({ b, can: canJoinPlan(b.dataset.p) })).filter((x) => !x.can.ok);
+    for (const b of tierBox.children) { const off = blocked.some((x) => x.b === b), on = !off && b.dataset.p === tier; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); b.classList.toggle("is-disabled", off); b.disabled = off; }
+    tierNote.textContent = blocked.length ? `${blocked[0].can.why}。${TIER_NOTE}` : TIER_NOTE;
+    const free = packFree();
     for (const b of packBox.children) { const on = !free && b.dataset.p === pack; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); b.classList.toggle("is-disabled", free); b.disabled = free; }
     packNote.textContent = free ? "VIP 已經包含素材包，不用另外買。" : "給要在 FB、IG、Threads 開團的人：圖和文案都幫你準備好。付款確認後開通。";
-    for (const c of table.querySelectorAll("[data-c]")) c.classList.toggle("is-on", c.dataset.c === (tier || user.tier));
+    for (const c of table.querySelectorAll("[data-c]")) c.classList.toggle("is-on", c.dataset.c === (tier || own));
     const ids = chosen(), total = ids.reduce((n, id) => n + getPlan(id).price, 0);
     const todo = ids.filter((id) => !planInCart(id));
     sumLabel.textContent = !ids.length ? "還沒選方案" : ids.map((id) => (getPlan(id).kind === "pack" ? "素材包" : getPlan(id).name)).join("＋");
@@ -126,10 +131,14 @@ export default function Member() {
     if (!ids.length) { shake(btn); toast("先選一個方案", { icon: "alert" }); tierBox.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     if (!todo.length) { nav.tab("cart", { line: "jp" }); return; }
     const from = (todo.includes(tier) ? tierBox : packBox).querySelector(".choice.is-on") || e.currentTarget;
-    for (const id of todo) joinPlan(id);
+    const hadPack = planInCart("pack-week") || planInCart("pack-month");
+    const no = todo.map((id) => joinPlan(id)).find((r) => !r.ok);          // 不能買的方案不會放進購物車，把原因說出來
+    if (no) { shake(btn); toast(no.why, { icon: "alert", ms: 3200 }); paint(true); mountTags(); return; }
     flyTo(from, bagBtn);
     glint(btn);
-    toast(todo.length > 1 ? "兩個方案都加進購物車了" : `「${getPlan(todo[0]).name}」已加入購物車`, { icon: "check" });
+    const dropped = todo.includes("vip") && hadPack;                       // VIP 已經包含素材包：車裡的素材包自動拿掉
+    if (dropped) pack = null;
+    toast(dropped ? "「VIP」已加入購物車；VIP 已經包含素材包，車裡的素材包拿掉了" : todo.length > 1 ? "兩個方案都加進購物車了" : `「${getPlan(todo[0]).name}」已加入購物車`, { icon: "check", ms: dropped ? 3600 : undefined });
     paint(true);
     mountTags();
     bump(bagBtn.querySelector(".count"));
@@ -151,7 +160,7 @@ export default function Member() {
       <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { btn = n; }} @click=${add}></button>`,
     body: html`
       <header class="section sb-title fx-rise">
-        <p class="t-over">你現在是${TIERS[user.tier].name}</p>
+        <p class="t-over">你現在是${TIERS[own].name}</p>
         <h1 class="t-display">差在<span class="t-grad">最少要買多少</span></h1>
         <p class="t-body t-2">三種身分買的是同樣的商品。會員每月付一點錢，換來比較低的門檻、運費券；VIP 連價格都比較便宜。</p>
       </header>
@@ -160,7 +169,7 @@ export default function Member() {
       <div class="section fx-rise" style="--i:3">
         <div class="section-head"><h2 class="t-heading">選一個方案</h2><span class="t-caption t-2">一次一個月，不會自動扣款</span></div>
         ${tierChoices}
-        <p class="t-micro t-2">方案會放進批發的購物車，跟商品一起結帳。送出訂單就先升級，那張單直接用新的身分算；3 天內沒付款會恢復原本的身分。</p>
+        <p class="t-micro t-2" ref=${(n) => { tierNote = n; }}></p>
       </div>
       <div class="section fx-rise" style="--i:4">
         <div class="section-head"><h2 class="t-heading">開團素材包</h2><span class="badge badge-vip">${icon("crown")}VIP 免費</span></div>

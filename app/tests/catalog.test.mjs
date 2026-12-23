@@ -108,3 +108,16 @@ test("快結單：有結單時間、由近到遠", () => {
   assert.deepEqual(ts, [...ts].sort((a, b) => a - b));
   assert.equal(getItem(list[0].id).deadline, list[0].deadline);
 });
+
+test("數量詞用「隻」：品名和湊單組名稱不會出現「雙只」「兩只」", () => {
+  const bad = /[雙兩]只/;
+  for (const it of listItems()) assert.doesNotMatch(it.name, bad, `${it.id} ${it.name}`);
+  for (const p of listPools()) assert.doesNotMatch(p.label, bad, `${p.id} ${p.label}`);
+  for (const it of RAW.items) assert.doesNotMatch(it.name, bad, `${it.id} ${it.name}`);
+  for (const p of RAW.pools) assert.doesNotMatch(p.label, bad, `${p.id} ${p.label}`);
+  assert.ok(RAW.items.some((it) => /雙隻/.test(it.name)), "原本寫「雙只」的品名改成「雙隻」了");
+});
+
+test("規格那一行只講商品本身：交期、叫貨方式由標示和湊單進度來講，兩邊才不會打架", () => {
+  for (const it of listItems({ line: "jp" })) assert.doesNotMatch(it.spec || "", /叫貨|週到|天到|到貨|湊/, `${it.id}：${it.spec}`);
+});

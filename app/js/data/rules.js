@@ -18,7 +18,7 @@ export const TIERS = {
   gen: { id: "gen", name: "一般會員", fee: 100, rule: "混搭滿 21 件就能下單，不看金額", coupons: { dom: 5, intl: 0 },
     perks: ["一般價", "混搭滿 21 件就能下單", "每月 5 張國內運費券"] },
   vip: { id: "vip", name: "VIP", fee: 1000, rule: "沒有門檻，1 件也能下單", coupons: { dom: 10, intl: 10 },
-    perks: ["VIP 價（每件最多再便宜 NT$30）", "沒有門檻", "每月 10 張國內＋10 張國際運費券", "購物金 NT$1,000（5 張 NT$200）", "開團素材包免費"] },
+    perks: ["VIP 價（跳樓大拍賣和代購大家同價）", "沒有門檻", "每月 10 張國內＋10 張國際運費券", "購物金 NT$1,000（5 張 NT$200）", "開團素材包免費"] },
 };
 
 export const PLANS = [
@@ -46,11 +46,15 @@ export function unitOf(item, { small = false } = {}) {
   return Math.max(1, (small && item.small ? item.small.unit : item.unit) || 1);
 }
 
-/** 把數量調成合法的：至少一個單位、而且是單位的倍數（往上湊）；有剩餘數量就不超過 */
+/**
+ * 把數量調成合法的：至少一個單位、而且是單位的倍數（往上湊）；有剩餘數量就不超過。
+ * opts.left：現在真正剩幾個（扣掉已經下單的）；沒給就用商品資料上的數字。
+ */
 export function snapQty(item, qty, opts = {}) {
   const u = unitOf(item, opts);
   let n = Math.max(u, Math.ceil((Number(qty) || 0) / u) * u);
-  if (item && item.left != null) n = Math.min(n, Math.max(u, Math.floor(item.left / u) * u));
+  const left = opts.left ?? item?.left;
+  if (left != null) n = Math.min(n, Math.max(u, Math.floor(left / u) * u));
   return n;
 }
 
@@ -119,9 +123,13 @@ export function effectiveTier(lines, tier = "none") {
 /**
  * 檢查一條線（批發／女裝／代購）的購物車能不能下單。
  * lines: [{ item, qty, small?, variant?, mode? } | { plan, qty }]
+ * 第三個參數（都可以不給）：
+ *   getPool(id) 湊單組現在的進度｜now 現在的時間（看結單、開放時間）
+ *   bought(item, variantId?) 這個客人以前買過幾個（代購的每人限購要一起算）
+ *   leftOf(item) 跳樓大拍賣現在真正剩幾個（扣掉已經下單的）
  * 回傳 { ok, tier, total, goods, qty, issues, groups, vipSaves }
  */
-export function cartCheck(lines, tier = "none", { getPool, now = Date.now() } = {}) {
+export function cartCheck(lines, tier = "none", { getPool, now = Date.now(), bought, leftOf } = {}) {
   lines = (lines || []).filter((l) => l && (l.item || l.plan) && l.qty > 0);
   const t = effectiveTier(lines, tier);
   const issues = [];
@@ -131,6 +139,8 @@ export function cartCheck(lines, tier = "none", { getPool, now = Date.now() } = 
     if (!groups.has(id)) groups.set(id, { id, label, kind, pool: pool || null, lines: [], sub: 0, qty: 0 });
     return groups.get(id);
   };
+  /** 這一組從哪一國出貨（同一組有兩國的就不寫） */
+  const from = (g, it) => { g.origin = g.origin === undefined || g.origin === it.origin ? it.origin : ""; };
   const styleQty = new Map();     // 女裝：每款合計件數
   const dgQty = new Map();        // 代購：每個商品合計
 
@@ -150,15 +160,21 @@ export function cartCheck(lines, tier = "none", { getPool, now = Date.now() } = 
 
     if (it.line === "daigou") {
       const g = group("dg", "代購", "daigou"); g.lines.push(row); g.sub += sub; g.qty += l.qty;
-      const v = (it.dg?.variants || []).find((x) => x.id === l.variant);
+      const vs = it.dg?.variants || [];
+      const v = vs.find((x) => x.id === l.variant);
       if (dgState(it, now) !== "open") issues.push({ code: "closed", item: it, text: `「${it.name}」現在不能下單（還沒開放或已經結單）` });
-      if (v?.limit && l.qty > v.limit) issues.push({ code: "limit", item: it, text: `「${it.name}・${v.name}」每款最多 ${v.limit} 個` });
+      // 沒選款式就不知道是哪一款，限購也算不了：不能下單
+      if (vs.length && !v) issues.push({ code: "variant", item: it, text: `「${it.name}」要先選款式` });
+      // 每人限購：這次要買的＋以前買過的（沒取消的訂單）一起算
+      const had = v && bought ? bought(it, v.id) : 0;
+      if (v?.limit && l.qty + had > v.limit) issues.push({ code: "limit", item: it, text: had ? `「${it.name}・${v.name}」每人限 ${v.limit} 個，你已經買過 ${had} 個` : `「${it.name}・${v.name}」每款最多 ${v.limit} 個` });
       dgQty.set(it.id, (dgQty.get(it.id) || 0) + l.qty);
-      if (it.dg?.totalLimit && dgQty.get(it.id) > it.dg.totalLimit) issues.push({ code: "limit", item: it, text: `「${it.name}」這次最多 ${it.dg.totalLimit} 個` });
+      const hadAll = bought ? bought(it) : 0;
+      if (it.dg?.totalLimit && dgQty.get(it.id) + hadAll > it.dg.totalLimit) issues.push({ code: "limit", item: it, text: hadAll ? `「${it.name}」每人最多 ${it.dg.totalLimit} 個，你已經買過 ${hadAll} 個` : `「${it.name}」這次最多 ${it.dg.totalLimit} 個` });
       continue;
     }
     if (it.line === "women") {
-      const g = group("women", "女裝", "women"); g.lines.push(row); g.sub += sub; g.qty += l.qty;
+      const g = group("women", "女裝", "women"); g.lines.push(row); g.sub += sub; g.qty += l.qty; from(g, it);
       styleQty.set(it.id, { item: it, n: (styleQty.get(it.id)?.n || 0) + l.qty });
       if (it.quote) issues.push({ code: "quote", item: it, text: `「${it.name}」要私訊報價，不能直接下單` });
       continue;
@@ -166,10 +182,13 @@ export function cartCheck(lines, tier = "none", { getPool, now = Date.now() } = 
     // 批發
     const u = unitOf(it, { small: l.small });
     if (l.qty < u || l.qty % u !== 0) issues.push({ code: "unit", item: it, text: `「${it.name}」一次要買 ${u} 個（或 ${u} 的倍數），現在是 ${l.qty} 個` });
+    // 有結單時間的商品，時間過了就不能再下單（畫面上也已經寫「已結單」）
+    if (it.deadline && it.deadline <= now) issues.push({ code: "closed", item: it, text: `「${it.name}」已經結單，不能下單` });
     if (it.clr) {
       clrQty += l.qty;
-      if (it.left != null && l.qty > it.left) issues.push({ code: "stock", item: it, text: `「${it.name}」只剩 ${it.left} 個` });
-      const g = group("clr", "跳樓大拍賣", "clr"); g.lines.push(row); g.sub += sub; g.qty += l.qty;
+      const left = leftOf ? leftOf(it) : it.left;
+      if (left != null && l.qty > left) issues.push({ code: "stock", item: it, left, text: left > 0 ? `「${it.name}」只剩 ${left} 個` : `「${it.name}」已經賣完了` });
+      const g = group("clr", "跳樓大拍賣", "clr"); g.lines.push(row); g.sub += sub; g.qty += l.qty; from(g, it);
       continue;
     }
     regQty += l.qty; regAmount += sub;
@@ -179,7 +198,14 @@ export function cartCheck(lines, tier = "none", { getPool, now = Date.now() } = 
       const pool = getPool ? getPool(poolId) : null;
       const g = group(poolId, pool?.label || "湊單組", "pool", pool); g.lines.push(row); g.sub += sub; g.qty += l.qty;
     } else {
-      const g = group("direct-" + it.origin, `${ORIGIN[it.origin] || ""}現貨・不用湊單`, "direct"); g.lines.push(row); g.sub += sub; g.qty += l.qty;
+      // 不用湊單的：現貨一組、預購自己一組（預購不是現貨，要寫什麼時候出貨）
+      const where = ORIGIN[it.origin] || "";
+      const pre = it.stock === "pre";
+      const g = pre ? group(`direct-${it.origin}-pre`, "", "direct") : group("direct-" + it.origin, `${where}現貨・不用湊單`, "direct");
+      g.lines.push(row); g.sub += sub; g.qty += l.qty; from(g, it);
+      if (pre && (!g.pre || (it.shipAt || 0) > g.shipAt)) {       // 同一組有好幾款預購：照最晚出貨的那一款寫
+        Object.assign(g, { pre: true, shipAt: it.shipAt || 0, shipText: it.shipText || "", label: `${where}預購・${it.shipText || "出貨時間確認後"}從${where}出貨` });
+      }
     }
   }
 
@@ -241,53 +267,112 @@ export function dgState(item, now = Date.now()) {
 export const STATUS = ["待付款", "已回報匯款", "已付款", "已叫貨", "已到貨", "已出貨"];
 export const CANCELLED = "已取消";
 
-/** 每一步的名字和一句說明（照訂單是哪一條線換說法） */
-export function orderSteps(line = "jp") {
-  if (line === "daigou") return [
-    { key: "待付款", label: "下單", note: "先付第一筆（商品款或代購費）" },
+const UNPAID = ["待付款", "已回報匯款"];
+const ON_THE_WAY = ["wait", "pool", "po"];       // 這一組還沒到台灣
+
+/** 不用湊單的那一組從哪一國出貨（新訂單記在 origin；舊訂單從代號 direct-kr 看） */
+const originOfGroup = (g) => g.origin || (String(g.pool || "").startsWith("direct-") ? String(g.pool).split("-")[1] : "");
+
+/**
+ * 這張訂單「實際上」是哪一種。訂單的說法照這個換，不是只看它在哪一條線：
+ *   plan   只買會員方案或素材包（不用寄東西）；what＝「會員」「素材包」「會員和素材包」
+ *   pool   批發、有要湊單的組
+ *   direct 批發、都不用湊單（現貨、預購、跳樓大拍賣）；from＝從哪裡出貨、ship＝預購的出貨時間
+ *   women  女裝｜daigou 代購（buy＝"buy" 幫買｜"self" 自己買｜"mixed" 都有）
+ * 只給 { line } 而沒有明細時，批發當成要湊單的（最常見的那一種）。
+ */
+export function orderKind(order) {
+  const o = order || {}, lines = o.lines || [], groups = o.groups || [];
+  if (o.line === "daigou") return { kind: "daigou", buy: daigouText(lines).all };
+  if (o.line === "women") return { kind: "women" };
+  if (lines.length && lines.every((l) => l.plan)) {
+    const kinds = new Set(lines.map((l) => getPlan(l.plan)?.kind || "tier"));
+    return { kind: "plan", tier: kinds.has("tier"), what: kinds.size > 1 ? "會員和素材包" : kinds.has("pack") ? "素材包" : "會員" };
+  }
+  if (!groups.length || groups.some((g) => g.state !== "direct")) return { kind: "pool", many: groups.length > 1 };
+  const pre = groups.filter((g) => g.ship);
+  return { kind: "direct", many: groups.length > 1, from: [...new Set(groups.map((g) => ORIGIN[originOfGroup(g)]).filter(Boolean))].join("、"),
+    ship: pre[0]?.ship || "", allPre: pre.length === groups.length, clrOnly: groups.every((g) => g.pool === "clr") };
+}
+
+/** 有的到了、有的還在路上，而且客人還沒選：要問「先寄」還是「等齊再寄」 */
+export const needsShipChoice = (o) => !!o && o.status === "已到貨" && !o.ship
+  && (o.groups || []).some((g) => g.state === "arr") && (o.groups || []).some((g) => ON_THE_WAY.includes(g.state));
+
+/**
+ * 每一步的名字和一句說明。可以給一條線（"jp"｜"women"｜"daigou"），也可以直接給訂單：
+ * 給訂單時會照它實際的內容換說法（韓國現貨不會寫「向日本叫貨」、只買會員方案只有三步）。
+ */
+export function orderSteps(order = "jp") {
+  const o = typeof order === "string" ? { line: order } : order || {};
+  const k = orderKind(o);
+  const pay = [
+    { key: "待付款", label: "下單", note: k.kind === "daigou" ? "先付第一筆（商品款或代購費）" : "銀行轉帳或 LINE Pay" },
     { key: "已回報匯款", label: "回報付款", note: "我們核對後五碼" },
+  ];
+  const sent = { key: "已出貨", label: "寄出", note: "7-11 賣貨便，到店取貨" };
+  if (k.kind === "plan") return [...pay, { key: "已付款", label: k.what === "會員和素材包" ? "方案開通" : `${k.what}開通`, note: `確認收款後${k.what}就生效，不用寄送` }];
+  if (k.kind === "daigou") return [...pay,
     { key: "已付款", label: "確認收款", note: "開賣後代買，或把購買教學傳給你" },
     { key: "已叫貨", label: "買到了", note: "從當地寄回台灣" },
     { key: "已到貨", label: "到台灣", note: "秤重後通知補運費" },
-    { key: "已出貨", label: "寄出", note: "7-11 賣貨便，到店取貨" },
-  ];
-  if (line === "women") return [
-    { key: "待付款", label: "下單", note: "銀行轉帳或 LINE Pay" },
-    { key: "已回報匯款", label: "回報付款", note: "我們核對後五碼" },
+    sent];
+  if (k.kind === "women") return [...pay,
     { key: "已付款", label: "確認收款", note: "安排出貨" },
     { key: "已叫貨", label: "備貨中", note: "約 1–2 週到台灣" },
     { key: "已到貨", label: "到台灣", note: "檢查後包裝" },
-    { key: "已出貨", label: "寄出", note: "7-11 賣貨便，到店取貨" },
-  ];
-  return [
-    { key: "待付款", label: "下單", note: "銀行轉帳或 LINE Pay" },
-    { key: "已回報匯款", label: "回報付款", note: "我們核對後五碼" },
+    sent];
+  if (k.kind === "direct") {
+    const where = k.from ? `從${k.from}` : "";
+    return [...pay,
+      { key: "已付款", label: "確認收款", note: k.ship && k.allPre ? `預購，${k.ship}${where}出貨` : `不用湊單，安排${where}出貨${k.ship ? `（預購的 ${k.ship}出貨）` : ""}` },
+      { key: "已叫貨", label: "備貨中", note: k.clrOnly ? `${where || "從當地"}寄來台灣` : "約 1–2 週到台灣" },
+      { key: "已到貨", label: "到台灣", note: k.many ? "可以先寄，或等全部到齊一起寄" : "檢查後包裝" },
+      sent];
+  }
+  return [...pay,
     { key: "已付款", label: "確認收款", note: "開始湊單，先付款的排前面" },
     { key: "已叫貨", label: "向日本叫貨", note: "湊滿就叫貨，約 2–3 週到台灣" },
-    { key: "已到貨", label: "到台灣", note: "可以先寄，或等全部到齊一起寄" },
-    { key: "已出貨", label: "寄出", note: "7-11 賣貨便，到店取貨" },
-  ];
+    { key: "已到貨", label: "到台灣", note: (o.groups || []).length === 1 ? "檢查後包裝" : "可以先寄，或等全部到齊一起寄" },
+    sent];
 }
 export const ORDER_STEPS = orderSteps("jp");
 
 /** 訂單走到哪一步：done 做完了／now 現在這步／todo 還沒 */
 export function orderProgress(order) {
   if (!order) return [];
-  const steps = orderSteps(order.line);
+  const steps = orderSteps(order);
   if (order.status === CANCELLED) return steps.map((s, i) => ({ ...s, state: i === 0 ? "done" : "todo", at: i === 0 ? order.at : undefined }));
-  const idx = Math.max(0, STATUS.indexOf(order.status));
-  return steps.map((s, i) => ({ ...s, state: i < idx || (i === idx && idx === STATUS.length - 1) ? "done" : i === idx ? "now" : "todo", at: order.times?.[s.key] }));
+  const last = steps.length - 1;                                    // 只買會員方案的單只有三步，走到「已付款」就是做完了
+  const idx = Math.min(last, Math.max(0, STATUS.indexOf(order.status)));
+  return steps.map((s, i) => ({ ...s, state: i < idx || (i === idx && idx === last) ? "done" : i === idx ? "now" : "todo", at: order.times?.[s.key] }));
 }
 
-/** 下一步客人要做什麼（一句話） */
+/** 下一步客人要做什麼（一句話）。照訂單實際的內容說：不用湊單的不講湊單、只買會員方案的不講商品 */
 export function nextAction(order) {
   if (!order) return "";
+  if (order.status === CANCELLED) return "這張訂單已取消";
+  const k = orderKind(order);
+  const where = k.from ? `從${k.from}` : "";
+  if (k.kind === "plan") return UNPAID.includes(order.status) ? (order.status === "待付款" ? `付款後回報後五碼，確認收款後${k.what}就生效` : "已收到你的回報，我們正在核對") : `已確認收款，${k.what}已開通`;
   switch (order.status) {
     case "待付款": return "付款後回報後五碼，我們確認了就開始處理";
     case "已回報匯款": return "已收到你的回報，我們正在核對";
-    case "已付款": return order.line === "jp" ? "已確認收款，正在湊單" : "已確認收款，正在安排";
-    case "已叫貨": return order.line === "jp" ? "已向日本叫貨，約 2–3 週到台灣" : "已在路上，約 1–2 週到台灣";
-    case "已到貨": return order.ship ? "已到台灣，正在包裝" : "已到台灣，請選要先寄還是等到齊一起寄";
+    case "已付款":
+      if (k.kind === "pool") return "已確認收款，正在湊單";
+      if (k.kind === "direct") return k.ship && k.allPre ? `已確認收款，${k.ship}${where}出貨` : `已確認收款，正在安排${where}出貨${k.ship ? `（預購的 ${k.ship}出貨）` : ""}`;
+      if (k.kind === "daigou") return k.buy === "self" ? "已確認收款，換你到官網下單" : k.buy === "mixed" ? "已確認收款，幫你買的準備代買，自己買的換你到官網下單" : "已確認收款，準備幫你買";
+      return "已確認收款，正在安排";
+    case "已叫貨":
+      if (k.kind === "pool") return "已向日本叫貨，約 2–3 週到台灣";
+      if (k.kind === "direct") return k.clrOnly ? `備貨中，備好就${where}寄來台灣` : `備貨中，${where}寄來台灣約 1–2 週`;      // 跟訂單頁的「備貨中」講同一件事
+      if (k.kind === "daigou") return k.buy === "self" ? "收到你買的了，正在寄回台灣" : k.buy === "mixed" ? "正在寄回台灣" : "買到了，正在寄回台灣";
+      return "已在路上，約 1–2 週到台灣";
+    case "已到貨":
+      if (needsShipChoice(order)) return "已到台灣，請選要先寄還是等到齊一起寄";       // 只有「到了一部分」才有得選
+      if (k.kind === "daigou") return "已到台灣，秤重後通知你補運費";
+      if (order.ship === "together" && (order.groups || []).some((g) => ON_THE_WAY.includes(g.state))) return "已到的先幫你留著，等其他到齊一起寄";
+      return "已到台灣，正在包裝";
     case "已出貨": return "已寄到 7-11，記得去取貨";
     default: return "這張訂單已取消";
   }

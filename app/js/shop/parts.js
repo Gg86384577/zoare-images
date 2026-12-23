@@ -6,7 +6,7 @@ import { icon } from "../core/icons.js";
 import { nt, countdown } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
-import { session, setLine, cartCount } from "../data/session.js";
+import { session, setLine, cartCount, liveTier, leftNow } from "../data/session.js";
 import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView } from "../data/rules.js";
 
 /** 三條線：批發｜代購｜女裝批發 */
@@ -17,8 +17,8 @@ export const LINES = [
 ];
 export const lineOf = (id) => LINES.find((l) => l.id === id) || LINES[0];
 
-/** 現在的會員等級 */
-export const tierNow = () => session.get().user.tier;
+/** 現在的會員等級（會員過期就是非會員） */
+export const tierNow = () => liveTier();
 
 /** 商品要開哪一種商品頁 */
 export const routeOf = (item) => (item.line === "daigou" ? "dproduct" : item.line === "women" ? "wproduct" : "product");
@@ -92,9 +92,10 @@ export function PriceText(item, { tier = tierNow(), small = false, size = "card"
 export function ProductCard(item, { tier = tierNow(), onOpen, meta } = {}) {
   let img;
   const open = () => (onOpen ? onOpen(item, img) : openItem(item, img));
+  const left = item.clr ? leftNow(item) : null;                    // 跳樓大拍賣：扣掉已經下單的，才是現在剩的
   const line2 = meta ?? (item.deadline ? Countdown(item.deadline, { prefix: "結單 " })
     : item.line === "daigou" ? (item.dg?.mode === "self" ? "代購費／個" : "含代買")
-    : item.clr && item.left != null ? `剩 ${item.left} 個` : item.packText);
+    : left != null ? (left > 0 ? `剩 ${left} 個` : "賣完了") : item.packText);
   return html`<button class="pcard" type="button" data-id=${item.id} @click=${open}>
     <span class="pcard-img tone-${toneOf(item)} ${item.photo ? "is-photo" : ""} ${item.line === "women" ? "is-tall" : ""}">
       <img src=${item.img} alt="" loading="lazy" decoding="async" ref=${(el) => { img = el; }} />
@@ -171,15 +172,18 @@ export function LineSwitch({ value = session.get().line, onChange } = {}) {
 /**
  * 數量加減。批發會照訂購單位跳（一次加一個單位）。
  * QtyStepper({ item, small, value, min: 0, max, onChange(n) })；min 0 表示可以減到 0（＝拿掉）
+ * 上限變了（例如代購的限購被別的款式用掉）呼叫 el.setMax(n)。
  */
 export function QtyStepper({ item, small = false, value = 0, min = 0, max = Infinity, onChange } = {}) {
   const u = item.line === "jp" ? unitOf(item, { small }) : 1;
-  const top = Math.min(max, item.left != null ? Math.floor(item.left / u) * u : Infinity);
+  const stock = leftNow(item);                                    // 限量商品現在剩幾個（扣掉已經下單的）
+  const topOf = (m) => Math.min(m, stock != null ? Math.floor(stock / u) * u : Infinity);
+  let top = topOf(max);
   let n = value;
   let out, minus, plus;
   const paint = () => { out.textContent = String(n); minus.disabled = n <= min; plus.disabled = n + u > top; };
   const set = (next) => {
-    let v = next <= 0 ? 0 : item.line === "jp" ? snapQty(item, next, { small }) : Math.round(next);
+    let v = next <= 0 ? 0 : item.line === "jp" ? snapQty(item, next, { small, left: stock ?? undefined }) : Math.round(next);
     v = Math.max(min, Math.min(top, v));
     if (v === n) return;
     n = v; paint(); bump(out); onChange?.(n);
@@ -191,6 +195,7 @@ export function QtyStepper({ item, small = false, value = 0, min = 0, max = Infi
   </span>`;
   paint();
   el.setValue = (v) => { n = v; paint(); };
+  el.setMax = (m) => { top = topOf(m); paint(); };
   return el;
 }
 

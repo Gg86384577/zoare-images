@@ -3,10 +3,11 @@
 
 import { createStore } from "../core/store.js";
 import { getItem, getPool, listItems, listPools } from "./catalog.js";
-import { priceOf, snapQty, cartCheck, effectiveTier, getPlan, TIERS, VIP_CREDIT, dgCost, STATUS, CANCELLED } from "./rules.js";
+import { priceOf, unitOf, snapQty, cartCheck, effectiveTier, getPlan, TIERS, VIP_CREDIT, NON_MIN, GEN_MIN_QTY, dgCost, ORIGIN, STATUS, CANCELLED } from "./rules.js";
 
 const DAY = 86400000;
 const HOUR = 3600000;
+const UNPAID = ["待付款", "已回報匯款"];          // 還沒確認收款的兩個狀態
 
 const INITIAL = {
   user: { name: "小美", tier: "gen", until: 0, coupons: { dom: 5, intl: 0 }, credit: [], pack: 0 },
@@ -18,7 +19,20 @@ const INITIAL = {
   seeded: false,
 };
 
-export const session = createStore("session", INITIAL, { version: 3 });
+/**
+ * 存下來的資料裡壞掉的列先拿掉，畫面才開得起來：
+ * 購物車的列要有商品代號和數量；訂單要有編號、狀態、明細；購物金要有金額。
+ */
+function clean(s) {
+  const rows = (a) => (Array.isArray(a) ? a.filter((x) => x && typeof x === "object") : []);
+  return { ...s,
+    cart: rows(s.cart).filter((l) => typeof l.id === "string" && l.id && l.qty > 0),
+    orders: rows(s.orders).filter((o) => typeof o.id === "string" && typeof o.status === "string" && Array.isArray(o.lines))
+      .map((o) => ({ ...o, lines: rows(o.lines).filter((l) => typeof l.id === "string"), groups: rows(o.groups), times: o.times && typeof o.times === "object" ? o.times : {} })),
+    user: { ...s.user, credit: rows(s.user.credit).filter((c) => c.amt > 0) } };
+}
+
+export const session = createStore("session", INITIAL, { version: 3, clean });
 
 const S = () => session.get();
 const uid = (n = 4) => Array.from({ length: n }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
@@ -34,11 +48,21 @@ export function setTier(tier, now = Date.now()) {
   session.set((s) => ({ ...s, user: { ...s.user, tier, until: tier === "none" ? 0 : now + 30 * DAY, coupons: { ...TIERS[tier].coupons }, credit, pack: tier === "vip" ? now + 30 * DAY : s.user.pack } }));
 }
 
-/** 現在這張單用哪個等級算（購物車裡有會員方案就先升級） */
-export const tierNow = () => effectiveTier(cartLines("jp"), S().user.tier);
+const RANK = { none: 0, gen: 1, vip: 2 };
+/** 這份會員資料在 now 這個時間算哪個等級：過了到期日就是非會員（until 是 0 表示沒記到期日，照等級算） */
+const tierAt = (u, now) => (u.until > 0 && u.until <= now ? "none" : TIERS[u.tier] ? u.tier : "none");
+
+/** 客人自己現在的等級（會員過期就回到非會員）。價格、門檻都用這個，不要直接讀 user.tier */
+export const liveTier = (now = Date.now()) => tierAt(S().user, now);
+
+/** 現在手上的運費券（會員過期就沒有了） */
+export const couponsNow = (now = Date.now()) => { const u = S().user; return liveTier(now) === u.tier ? { dom: u.coupons?.dom || 0, intl: u.coupons?.intl || 0 } : { dom: 0, intl: 0 }; };
+
+/** 批發這張單用哪個等級算（購物車裡有會員方案就先升級）。會員方案只跟批發的單一起結，女裝、代購用 liveTier() */
+export const tierNow = (now = Date.now()) => effectiveTier(cartLines("jp", now), liveTier(now));
 
 /** 可以拿開團素材（宣傳圖）嗎：VIP 或買了素材包 */
-export const hasPack = (now = Date.now()) => S().user.tier === "vip" || (S().user.pack || 0) > now;
+export const hasPack = (now = Date.now()) => liveTier(now) === "vip" || (S().user.pack || 0) > now;
 
 /* ---------- 湊單進度（商品資料的進度＋這台裝置上的變化） ---------- */
 
@@ -67,11 +91,16 @@ function resolve(l, tier) {
   return { key: keyOf(l.id, l), id: l.id, item, qty: l.qty, small: !!l.small, variant: l.variant, mode: l.mode, price, sub: price * l.qty, line: item.line };
 }
 
-/** 購物車內容。可以只看一條線 */
-export function cartLines(line) {
+/**
+ * 購物車內容。可以只看一條線。
+ * 會員方案放在批發的購物車、跟批發的單一起結，所以「車裡有方案就先用新等級」只算批發；
+ * 女裝、代購用客人自己現在的等級（商品頁、購物車、送出的訂單才會是同一個價）。
+ */
+export function cartLines(line, now = Date.now()) {
   const raw = S().cart;
-  const tier = effectiveTier(raw.filter((l) => l.id.startsWith("plan:")).map((l) => ({ plan: getPlan(l.id.slice(5)), qty: 1 })).filter((l) => l.plan), S().user.tier);
-  return raw.map((l) => resolve(l, tier)).filter((r) => r && (!line || r.line === line));
+  const own = liveTier(now);
+  const jpTier = effectiveTier(raw.filter((l) => l.id.startsWith("plan:")).map((l) => ({ plan: getPlan(l.id.slice(5)), qty: 1 })).filter((l) => l.plan), own);
+  return raw.map((l) => resolve(l, lineOfCart(l) === "jp" ? jpTier : own)).filter((r) => r && (!line || r.line === line));
 }
 
 /** 購物車有幾樣（分頁列的小數字） */
@@ -83,19 +112,56 @@ export const cartQty = (id, opts = {}) => S().cart.find((l) => sameLine(l, id, o
 /** 這一款女裝全部顏色加起來幾件（每款 2 件起） */
 export const cartStyleQty = (id) => S().cart.filter((l) => l.id === id).reduce((n, l) => n + l.qty, 0);
 
+/* ---------- 以前買過的也要算：代購的每人限購、跳樓大拍賣的剩餘數量 ---------- */
+
+const liveOrders = () => S().orders.filter((o) => o.status !== CANCELLED);
+
+/** 代購：這個客人在沒取消的訂單裡買過幾個。給了款式就只算那一款 */
+export function dgBought(item, variantId) {
+  const v = variantId ? item?.dg?.variants?.find((x) => x.id === variantId) : null;
+  if (!item || (variantId && !v)) return 0;
+  return liveOrders().flatMap((o) => o.lines).filter((l) => l.id === item.id && (!v || (l.vid ? l.vid === v.id : l.variant === v.name))).reduce((n, l) => n + l.qty, 0);
+}
+
+/** 代購：這個款式（沒給款式就是整個商品）你還能買幾個＝限購 − 買過的；沒限量回傳 null */
+export function dgLeft(item, variantId) {
+  if (variantId) { const v = item?.dg?.variants?.find((x) => x.id === variantId); return v?.limit ? Math.max(0, v.limit - dgBought(item, variantId)) : null; }
+  return item?.dg?.totalLimit ? Math.max(0, item.dg.totalLimit - dgBought(item)) : null;
+}
+
+/** 代購：購物車裡這一款最多可以放幾個（款式限購、整個商品限購都算，扣掉買過的和車裡的其他款）；不限量回傳 Infinity */
+export function dgRoom(item, variantId) {
+  const mine = dgLeft(item, variantId), all = dgLeft(item);
+  const others = S().cart.filter((l) => l.id === item.id && (l.variant || "") !== (variantId || "")).reduce((n, l) => n + l.qty, 0);
+  return Math.min(mine ?? Infinity, all == null ? Infinity : Math.max(0, all - others));
+}
+
+/** 跳樓大拍賣：現在還剩幾個＝商品資料上的數量 − 這台裝置上沒取消的訂單買走的；不是限量商品回傳 null */
+export function leftNow(item) {
+  if (!item || item.left == null) return null;
+  const sold = liveOrders().flatMap((o) => o.lines).filter((l) => l.id === item.id).reduce((n, l) => n + l.qty, 0);
+  return Math.max(0, item.left - sold);
+}
+
+/** 這一列最多、最少可以是幾個；回 0 表示現在不能放進購物車（賣完了、買到上限了、沒選款式） */
 function fixQty(id, qty, opts) {
   const item = getItem(id);
   if (!item) return 0;
-  if (item.line === "jp") return snapQty(item, qty, opts);
+  if (item.line === "jp") {
+    const left = leftNow(item);
+    if (left != null && left < unitOf(item, opts)) return 0;
+    return snapQty(item, qty, { ...opts, left: left ?? undefined });
+  }
   let n = Math.max(1, Math.round(qty));
   if (item.line === "daigou") {
-    const v = item.dg?.variants?.find((x) => x.id === opts.variant);
-    if (v?.limit) n = Math.min(n, v.limit);
+    const vs = item.dg?.variants || [];
+    if (vs.length && !vs.some((x) => x.id === opts.variant)) return 0;
+    n = Math.min(n, dgRoom(item, opts.variant));
   }
   return n;
 }
 
-/** 加進購物車（批發會自動湊成訂購單位的倍數）。回傳這一列現在的數量 */
+/** 加進購物車（批發會自動湊成訂購單位的倍數）。回傳這一列現在的數量（0＝沒加進去：賣完了、買到上限了） */
 export function cartAdd(id, qty = 1, opts = {}) {
   const item = getItem(id);
   if (!item || item.quote) return 0;
@@ -109,6 +175,7 @@ export function cartSet(id, qty, opts = {}) {
   const item = getItem(id);
   if (!item) return 0;
   const n = fixQty(id, qty, opts);
+  if (n <= 0) { cartRemove(id, opts); return 0; }
   const o = { id, qty: n };
   if (opts.small) o.small = true;
   if (opts.variant) o.variant = opts.variant;
@@ -126,22 +193,60 @@ export const cartRemove = (id, opts = {}) => session.set((s) => ({ ...s, cart: s
 /** 清空購物車（可以只清一條線） */
 export const cartClear = (line) => session.set((s) => ({ ...s, cart: line ? s.cart.filter((l) => lineOfCart(l) !== line) : [] }));
 
-/** 會員方案是放進購物車的品項。同一類（等級／素材包）只留一個 */
-export function joinPlan(planId) {
-  const plan = getPlan(planId);
-  if (!plan) return;
-  session.set((s) => ({ ...s, cart: [...s.cart.filter((l) => !(l.id.startsWith("plan:") && getPlan(l.id.slice(5))?.kind === plan.kind)), { id: "plan:" + planId, qty: 1 }] }));
-}
-export const leavePlan = (planId) => session.set((s) => ({ ...s, cart: s.cart.filter((l) => l.id !== "plan:" + planId) }));
 export const planInCart = (planId) => S().cart.some((l) => l.id === "plan:" + planId);
 
-/** 檢查這條線的購物車能不能下單（門檻、單位、湊單分組、VIP 可以省多少） */
-export const checkCart = (line = S().line, now = Date.now()) => cartCheck(cartLines(line), S().user.tier, { getPool: poolNow, now });
-
-/** 這張單可以用的購物金（沒用過、沒過期、金額有到） */
-export function creditsUsable(amount, now = Date.now()) {
-  return (S().user.credit || []).filter((c) => !c.used && c.exp > now && amount >= c.min);
+/**
+ * 這個方案現在能不能買。回 { ok, why }，why 是要給客人看的那句話。
+ * 兩種不行：比現在還有效的等級低（VIP 還沒到期不能換成一般會員）；已經是 VIP 或車裡有 VIP 方案還買素材包（VIP 已經包含）。
+ */
+export function canJoinPlan(planId, now = Date.now()) {
+  const plan = getPlan(planId);
+  if (!plan) return { ok: false, why: "沒有這個方案" };
+  const u = S().user, own = liveTier(now);
+  if (plan.kind === "tier" && RANK[plan.id] < RANK[own]) {
+    const days = u.until > now ? Math.ceil((u.until - now) / DAY) : 0;
+    return { ok: false, why: `你的 ${TIERS[own].name} ${days ? `還有 ${days} 天` : "還有效"}，到期後再換成${plan.name}` };
+  }
+  if (plan.kind === "pack" && (own === "vip" || planInCart("vip"))) return { ok: false, why: "VIP 已經包含素材包，不用另外買" };
+  return { ok: true, why: "" };
 }
+
+/**
+ * 會員方案是放進購物車的品項。同一類（等級／素材包）只留一個；放進 VIP 會把車裡的素材包拿掉（VIP 已經包含）。
+ * 回 { ok, why }：不能買的時候不會放進去，why 是原因。
+ */
+export function joinPlan(planId, now = Date.now()) {
+  const can = canJoinPlan(planId, now);
+  if (!can.ok) return can;
+  const plan = getPlan(planId);
+  const out = (l) => { const k = l.id.startsWith("plan:") ? getPlan(l.id.slice(5))?.kind : ""; return k === plan.kind || (planId === "vip" && k === "pack"); };
+  session.set((s) => ({ ...s, cart: [...s.cart.filter((l) => !out(l)), { id: "plan:" + planId, qty: 1 }] }));
+  return can;
+}
+export const leavePlan = (planId) => session.set((s) => ({ ...s, cart: s.cart.filter((l) => l.id !== "plan:" + planId) }));
+
+/** 檢查這條線的購物車能不能下單（門檻、單位、限購、剩餘數量、結單時間、湊單分組、VIP 可以省多少） */
+export function checkCart(line = S().line, now = Date.now()) {
+  const r = cartCheck(cartLines(line, now), liveTier(now), { getPool: poolNow, now, bought: dgBought, leftOf: leftNow });
+  // 車裡的會員方案現在還能不能買（放進去之後身分可能變了）
+  for (const l of r.groups.filter((g) => g.kind === "plan").flatMap((g) => g.lines)) {
+    const can = canJoinPlan(l.plan.id, now);
+    if (!can.ok) r.issues.push({ code: "plan", plan: l.plan.id, text: can.why });
+  }
+  if (r.issues.length) r.ok = false;
+  return r;
+}
+
+/** 這張購物金現在能不能用：會員方案送的，要等那張方案訂單確認收款（已付款）才生效 */
+const creditLive = (c) => { const st = c.from ? getOrder(c.from)?.status : ""; return !UNPAID.includes(st) && st !== CANCELLED; };
+
+/** 這張單可以用的購物金（沒用過、沒過期、金額有到、送它的方案訂單已經確認收款） */
+export function creditsUsable(amount, now = Date.now()) {
+  return (S().user.credit || []).filter((c) => !c.used && c.exp > now && amount >= c.min && creditLive(c));
+}
+
+/** 還不能用的購物金：送它的那張方案訂單還沒確認收款 */
+export const creditsWaiting = (now = Date.now()) => (S().user.credit || []).filter((c) => !c.used && c.exp > now && !creditLive(c));
 
 /* ---------- 訂單 ---------- */
 
@@ -161,7 +266,12 @@ export function groupText(g) {
     case "po": return `已向日本叫貨（${md(g.at)}），約 2–3 週到台灣`;
     case "arr": return `已到台灣（${md(g.at)}）`;
     case "sh": return `已寄出（${md(g.at)}）`;
-    case "direct": return "不用湊單，付款後安排出貨";
+    case "direct": {
+      // 不用湊單的：寫從哪一國寄；預購寫什麼時候出貨（舊訂單沒記國家就照代號 direct-kr 看）
+      const where = ORIGIN[g.origin || (String(g.pool).startsWith("direct-") ? String(g.pool).split("-")[1] : "")] || "";
+      if (g.ship) return `預購，${g.ship}${where ? `從${where}` : ""}出貨`;
+      return where ? `不用湊單，付款後從${where}寄出` : "不用湊單，付款後安排出貨";
+    }
     default: return "";
   }
 }
@@ -177,36 +287,105 @@ export function placeOrder({ line = S().line, pay = "bank", pickup, creditId, no
   if (!p?.name?.trim() || !p?.phone?.trim() || !p?.store?.trim()) throw new Error("請填寫收件人、電話與 7-11 取貨門市");
   const credit = creditId ? creditsUsable(check.goods, now).find((c) => c.id === creditId) : null;
   const discount = credit ? credit.amt : 0;
+  // 每一列記著它在哪一組：湊單的記 pool；不用湊單的記 grp（訂單頁才知道這組有哪些商品）；代購多記款式代號 vid（算限購用）
   const lines = check.groups.flatMap((g) => g.lines.map((l) => (l.plan
     ? { id: "plan:" + l.plan.id, name: l.plan.name + "（" + (l.plan.per ? "1 個月" : l.plan.days + " 天") + "）", qty: 1, price: l.price, sub: l.sub, plan: l.plan.id }
-    : { id: l.item.id, name: l.item.name, img: l.item.img, variant: variantName(l.item, l.variant), small: l.small || undefined, mode: l.mode,
-        qty: l.qty, price: l.price, sub: l.sub, pool: g.kind === "pool" ? g.id : undefined })));
+    : { id: l.item.id, name: l.item.name, img: l.item.img, variant: variantName(l.item, l.variant), vid: l.item.line === "daigou" ? l.variant : undefined, small: l.small || undefined, mode: l.mode,
+        qty: l.qty, price: l.price, sub: l.sub, pool: g.kind === "pool" ? g.id : undefined, grp: g.kind === "direct" || g.kind === "clr" ? g.id : undefined })));
+  // 不用湊單的組：記下從哪一國出貨（origin）；預購再記什麼時候出貨（ship），訂單上才不會寫成「現貨、付款後安排出貨」
   const groups = check.groups.filter((g) => g.kind === "pool" || g.kind === "direct" || g.kind === "clr").map((g) => (g.kind === "pool"
     ? { pool: g.id, label: g.label, pct: g.pool?.pct ?? 0, state: "wait" }
-    : { pool: g.id, label: g.label, pct: 100, state: "direct" }));
+    : { pool: g.id, label: g.label, pct: 100, state: "direct", origin: g.origin || undefined, ship: g.pre ? g.shipText || "出貨時間確認後" : undefined }));
   const order = { id: orderId(line, now), line, at: now, status: "待付款", times: { 待付款: now }, lines, total: Math.max(0, check.total - discount), goods: check.goods,
     discount, pay, pickup: { ...p }, note, groups, tier: check.tier };
   if (credit) order.creditId = credit.id;
   // 這張單有買會員方案或素材包：記下原本的樣子，沒付款就取消的話要還原
-  if (lines.some((l) => l.plan)) { const u = S().user; order.before = { tier: u.tier, until: u.until, coupons: { ...u.coupons }, pack: u.pack }; }
+  const plans = plansOf(order);
+  if (plans.length) order.before = memberOf(S().user);
   const ids = new Set(check.groups.flatMap((g) => g.lines.map((l) => l.key)));
   session.set((s) => {
     let user = s.user;
-    // 買會員方案：送出訂單就先升級（3 天沒付款會恢復，跟現有商城一樣）
-    for (const l of lines) {
-      if (l.plan === "gen" || l.plan === "vip") {
-        const t = TIERS[l.plan];
-        user = { ...user, tier: l.plan, until: now + 30 * DAY, coupons: { ...t.coupons },
-          credit: l.plan === "vip" ? [...user.credit, ...Array.from({ length: VIP_CREDIT.n }, (_, i) => ({ id: "c" + uid(5) + i, amt: VIP_CREDIT.amt, min: VIP_CREDIT.min, exp: now + VIP_CREDIT.days * DAY, used: false, from: order.id }))] : user.credit,
-          pack: l.plan === "vip" ? now + 30 * DAY : user.pack };
-      }
-      if (l.plan === "pack-week") user = { ...user, pack: Math.max(user.pack || 0, now) + 7 * DAY };
-      if (l.plan === "pack-month") user = { ...user, pack: Math.max(user.pack || 0, now) + 28 * DAY };
+    // 買會員方案：送出訂單就先升級（3 天沒付款會恢復，跟現有商城一樣）。購物金先發下來，但要等這張單確認收款才能用（creditsUsable）
+    if (plans.length) {
+      user = { ...user, ...grant(user, plans, now) };
+      if (plans.includes("vip")) user = { ...user, credit: [...(user.credit || []), ...Array.from({ length: VIP_CREDIT.n }, (_, i) => ({ id: "c" + uid(5) + i, amt: VIP_CREDIT.amt, min: VIP_CREDIT.min, exp: now + VIP_CREDIT.days * DAY, used: false, from: order.id }))] };
     }
     if (credit) user = { ...user, credit: user.credit.map((c) => (c.id === credit.id ? { ...c, used: true } : c)) };
     return { ...s, user, pickup: { ...p }, orders: [order, ...s.orders], cart: s.cart.filter((l) => !ids.has(l.id.startsWith("plan:") ? l.id : keyOf(l.id, l))) };
   });
   return order;
+}
+
+/* ---------- 會員方案怎麼算進會員資料 ---------- */
+
+/** 會員資料裡跟方案有關的四樣：等級、到期日、運費券、素材包到期日 */
+const memberOf = (u) => ({ tier: u.tier, until: u.until || 0, coupons: { dom: u.coupons?.dom || 0, intl: u.coupons?.intl || 0 }, pack: u.pack || 0 });
+/** 這張訂單買了哪些方案（方案代號） */
+const plansOf = (o) => o.lines.filter((l) => l.plan).map((l) => l.plan);
+
+/**
+ * 在 now 這個時間買了這些方案之後，會員資料變成什麼樣。
+ * 先算等級、再算素材包，結果才不會看購物車裡誰先放誰後放。
+ *   續約（買的就是現在還有效的等級）：從原本的到期日再加 30 天，運費券是剩下的＋這個月的。
+ *   升級或重新加入：從今天起算 30 天，運費券是那個等級一個月的張數。
+ *   VIP 已經包含素材包：素材包跟著 VIP 一起到期。
+ */
+function grant(member, plans, now) {
+  let m = memberOf(member);
+  for (const id of plans.filter((x) => getPlan(x)?.kind === "tier")) {
+    const t = TIERS[id], own = tierAt(m, now);
+    if (RANK[id] < RANK[own]) continue;                 // 比現在低的方案不會把人降級（正常在購物車就擋掉了）
+    const renew = id === own;
+    const until = (renew ? Math.max(m.until, now) : now) + 30 * DAY;
+    m = { tier: id, until, coupons: renew ? { dom: m.coupons.dom + t.coupons.dom, intl: m.coupons.intl + t.coupons.intl } : { ...t.coupons },
+      pack: id === "vip" ? Math.max(m.pack, until) : m.pack };
+  }
+  for (const id of plans.filter((x) => getPlan(x)?.kind === "pack")) m = { ...m, pack: Math.max(m.pack, now) + getPlan(id).days * DAY };
+  return m;
+}
+
+/**
+ * x 這張訂單的價格或門檻，是不是「要有比 low 高的等級」才成立：換成 low 這個等級重算一次，
+ * 有商品變貴、或會員門檻變成過不了，才算有靠。
+ * 不算的：代購（不分會員價、沒有會員門檻）、女裝的一般會員（跟非會員同價、沒有會員門檻）、
+ * 跳樓大拍賣（大家同價，只看自己的 20 件）。這些單跟會員方案無關，不該擋住人家取消方案單。
+ */
+function leansOn(x, low) {
+  if (x.line === "daigou") return false;
+  let regQty = 0, regAmount = 0;
+  for (const l of x.lines) {
+    if (l.plan) continue;
+    const it = getItem(l.id);
+    if (!it) continue;                                           // 商品已經不在商品庫了，算不出來就不擋
+    const p = priceOf(it, low, { small: !!l.small });
+    if (p > l.price) return true;                                // 降回去會變貴：這張單是照會員價算的
+    if (it.line === "jp" && !it.clr) { regQty += l.qty; regAmount += p * l.qty; }
+  }
+  if (!regQty) return false;
+  return low === "none" ? regAmount < NON_MIN : low === "gen" ? regQty < GEN_MIN_QTY : false;
+}
+
+/**
+ * 如果把 o 這張方案訂單拿掉：從它送出前的樣子（o.before）開始，把比它晚、沒取消的方案訂單照順序重算一次。
+ * 回 { member 重算後的會員資料, befores 那些訂單新的「送出前的樣子」, blocker 擋住不能取消的那張單 }
+ * blocker：比它晚的訂單，價格或門檻是靠「這張單給的等級」才成立的（leansOn）；拿掉這張，那張單的錢就不對了。
+ *   那張單還沒付款 → 請客人先取消那張；那張單已經付款 → 這張不能自己取消（不然等於沒付會員費卻拿到會員價），請他找客服。
+ *   兩種都有的時候回已經付款的那張：先取消別張也沒用，直接請他找客服。
+ */
+function withoutOrder(o) {
+  const all = S().orders;
+  const later = all.slice(0, all.findIndex((x) => x.id === o.id)).filter((x) => x.status !== CANCELLED).reverse();      // 從早到晚
+  const gave = RANK[tierAt(grant(o.before, plansOf(o), o.at), o.at)];
+  let m = memberOf(o.before), blocker = null;
+  const befores = {};
+  for (const x of later) {
+    if (x.before) { befores[x.id] = m; m = grant(m, plansOf(x), x.at); }
+    const need = RANK[x.tier] || 0, low = tierAt(m, x.at);
+    if (!x.lines.some((l) => !l.plan) || need > gave || RANK[low] >= need || !leansOn(x, low)) continue;
+    const paid = !UNPAID.includes(x.status);
+    if (!blocker || (paid && UNPAID.includes(blocker.status))) blocker = x;
+  }
+  return { member: m, befores, blocker };
 }
 
 function variantName(item, variant) {
@@ -223,7 +402,8 @@ export const getOrder = (id) => S().orders.find((o) => o.id === id);
 
 /** 回報付款（後五碼）。示範：幾秒後自動對帳成功 */
 export function reportPayment(id, last5, now = Date.now()) {
-  const five = String(last5 || "").replace(/\D/g, "").slice(-5);
+  // 中文輸入法打出來的全形數字（１２３４５）也認得
+  const five = String(last5 || "").replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0)).replace(/\D/g, "").slice(-5);
   if (five.length !== 5) throw new Error("請輸入 5 個數字（你匯款帳號的後五碼）");
   patchOrder(id, (o) => (o.status === "待付款" ? { ...setStatus(o, "已回報匯款", now), paid5: five } : o));
   return getOrder(id);
@@ -240,17 +420,35 @@ export function confirmPaid(id, now = Date.now()) {
 export const chooseShip = (id, how) => patchOrder(id, (o) => ({ ...o, ship: how === "first" ? "first" : "together" }));
 
 /**
- * 取消訂單（只有還沒付款的可以自己取消）。
- * 這張單用掉的購物金會還回來；這張單買的會員方案、素材包也一起取消（等級回到原本的，送的購物金收回）。
+ * 這張單現在為什麼不能取消（要給客人看的那句話）；可以取消就回空字串。
+ * 只有這張單買了會員等級、而且後面有訂單是靠這個等級算的才會擋：
+ *   那張還沒付款 → 先取消那張；那張已經付款 → 這張不能自己取消，請他用 LINE 找我們。
+ */
+export function cancelBlock(id) {
+  const o = getOrder(id);
+  const b = o && o.status === "待付款" && o.before ? withoutOrder(o).blocker : null;
+  if (!b) return "";
+  const what = b.tier === "vip" ? "會員價" : "會員身分";
+  return UNPAID.includes(b.status) ? `另一張訂單 ${b.id} 是用這個${what}算的。先取消那張，才能取消這張。`
+    : `訂單 ${b.id} 已經用這個${what}付款了，這張要取消請用 LINE 找我們。`;
+}
+
+/**
+ * 取消訂單（只有還沒付款的可以自己取消）。回傳這張訂單；沒取消成（已經付款、或 cancelBlock 說不行）就是原樣。
+ * 這張單用掉的購物金會還回來；這張單送的購物金收回。
+ * 這張單買的會員方案、素材包只收回「它自己給的」：後面如果還有別張方案訂單（例如先下一般會員沒付、又下 VIP 付了），
+ * 那些照樣算數，等級不會被打回原形；那張單改記這張單送出前的樣子，之後取消它才回得到最原本的身分。
  */
 export function cancelOrder(id, now = Date.now()) {
   const o = getOrder(id);
   if (!o || o.status !== "待付款") return o;
+  const undo = o.before ? withoutOrder(o) : null;
+  if (undo?.blocker) return o;
   session.set((s) => {
     let user = s.user;
     if (o.creditId) user = { ...user, credit: user.credit.map((c) => (c.id === o.creditId ? { ...c, used: false } : c)) };
-    if (o.before) user = { ...user, ...o.before, coupons: { ...o.before.coupons }, credit: user.credit.filter((c) => c.from !== o.id || c.used) };
-    return { ...s, user, orders: s.orders.map((x) => (x.id === id ? setStatus(x, CANCELLED, now) : x)) };
+    if (undo) user = { ...user, ...undo.member, credit: (user.credit || []).filter((c) => c.from !== o.id) };
+    return { ...s, user, orders: s.orders.map((x) => (x.id === id ? setStatus(x, CANCELLED, now) : undo?.befores[x.id] ? { ...x, before: undo.befores[x.id] } : x)) };
   });
   return getOrder(id);
 }

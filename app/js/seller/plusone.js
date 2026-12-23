@@ -109,8 +109,8 @@ export default function PlusOne() {
         <span class="row g2 wrap"><span class="t-name t-strong">${r.who}</span>
           ${state === "cancel" ? html`<span class="badge badge-hot">${icon("x")}取消</span>` : state === "unknown" ? html`<span class="badge badge-need">${icon("alert")}${r.why}</span>` : null}</span>
         <span class="t-caption t-2 clamp-1">${state === "unknown" ? (r.key ? `他寫：「${r.key}」` : "只寫了數量，沒寫品名") : r.itemName}</span>
-        ${state === "cancel" ? html`<span class="t-micro t-2">會把他這款之前的喊單劃掉</span>` : null}
-        ${state === "unknown" ? html`<button class="btn btn-soft sl-po-fix" type="button" @click=${() => fixRow(r)}>${icon("search")}選商品</button>` : null}
+        ${state === "cancel" ? html`<span class="t-micro t-2">${r.less ? `會把他這款的喊單少算 ${r.less} 個` : "會把他這款之前的喊單劃掉"}</span>` : null}
+        ${state === "unknown" && !r.noPick ? html`<button class="btn btn-soft sl-po-fix" type="button" @click=${() => fixRow(r)}>${icon("search")}選商品</button>` : null}
       </span>
       ${state === "ok" ? html`<b class="t-title num t-action nowrap">+${r.qty}</b>` : null}
       <button class="icon-btn is-plain" type="button" aria-label=${`不算 ${r.who} 這一筆`} @click=${() => dropRow(r)}>${icon("x")}</button>
@@ -129,7 +129,9 @@ export default function PlusOne() {
         ${bad ? html`<span class="badge badge-need">${icon("alert")}要你看一下 ${bad} 筆</span>` : null}
       </div>
       <ul class="card list ${animate ? "fx-stagger" : ""}">${rows.map(DraftRow)}</ul>
-      ${bad ? html`<p class="t-caption t-2">看不懂的不會記。幫它選好商品就能記，不要的按 ×。</p>` : null}
+      ${bad ? html`<p class="t-caption t-2">${rows.some((r) => r.unknown && r.noPick)
+        ? "看不懂的不會記。有「選商品」的，選好就能記；沒有的，把那一行改寫再整一次。不要的按 ×。"
+        : "看不懂的不會記。幫它選好商品就能記，不要的按 ×。"}</p>` : null}
       ${can ? html`<button class="btn btn-dark btn-block" type="button" @click=${record}>${icon("check")}記下這 ${can} 筆</button>
         <p class="t-caption t-2 t-center">同一批留言記一次就好，重複貼會重複算。</p>` : null}
     </div>`);
@@ -147,10 +149,10 @@ export default function PlusOne() {
       <img class="thumb ${r.item.photo ? "is-photo" : ""}" src=${r.item.img} alt="" loading="lazy">
       <div class="col grow g1">
         <div class="row between g3"><span class="t-name clamp-1">${r.item.name}</span><b class="t-title num nowrap">${r.qty}<small class="t-caption t-2">／${r.box}</small></b></div>
-        <span class="progress is-live ${r.short ? "is-need" : "is-ok"}" role="progressbar" aria-valuemin="0" aria-valuemax=${r.box} aria-valuenow=${r.qty} aria-label=${`${r.item.name} 喊單數量`} data-v=${Math.round((r.qty / r.box) * 100)}><i></i></span>
+        <span class="progress is-live ${r.short || r.lack ? "is-need" : "is-ok"}" role="progressbar" aria-valuemin="0" aria-valuemax=${r.box} aria-valuenow=${Math.min(r.qty, r.box)} aria-label=${`${r.item.name} 喊單數量`} data-v=${r.box ? Math.min(100, Math.round((r.qty / r.box) * 100)) : 100}><i></i></span>
         ${r.item.line === "jp"
-          ? html`<div class="row between g3 t-micro"><span class="${r.short ? "t-need" : "t-ok"} t-strong">${shortText(r)}</span><span class="t-2 num nowrap">向 ZOARÉ 訂 ${r.box} 個</span></div>`
-          : html`<button class="btn btn-plain sl-po-go" type="button" @click=${() => openItem(r.item)}>顏色款式要自己選，去商品頁下單${icon("chev-r")}</button>`}
+          ? html`<div class="row between g3 t-micro"><span class="${r.short || r.lack ? "t-need" : "t-ok"} t-strong">${shortText(r)}</span><span class="t-2 num nowrap">向 ZOARÉ 訂 ${r.box} 個</span></div>`
+          : html`${r.min > 1 ? html`<span class="t-micro ${r.short ? "t-need" : "t-ok"} t-strong">${shortText(r)}</span>` : null}<button class="btn btn-plain sl-po-go" type="button" @click=${() => openItem(r.item)}>顏色款式要自己選，去商品頁下單${icon("chev-r")}</button>`}
       </div>
     </li>`)}
   </ul>`;
@@ -188,7 +190,7 @@ export default function PlusOne() {
           return html`<li class="row g2"><span class="t-caption grow clamp-1">${it.name}</span><b class="t-caption num nowrap">× ${p.qty}</b>
             <button class="icon-btn is-plain" type="button" aria-label=${`拿掉 ${b.who} 的 ${it.name}`} @click=${() => {
               removePlusOne(p.id);
-              undoToast("拿掉了", () => addPlusOnes([{ who: p.who, listingId: p.listingId, qty: p.qty }]), { icon: "trash" });
+              undoToast("拿掉了", () => addPlusOnes([{ who: p.who, listingId: p.listingId, qty: p.qty, price: p.price }]), { icon: "trash" });
             }}>${icon("x", "ic-sm")}</button></li>`;
         })}</ul>
         ${pickups.length > 1 ? html`<div class="chips" role="group" aria-label=${`${b.who} 的取貨方式`}>
@@ -220,7 +222,7 @@ export default function PlusOne() {
   async function clearAll() {
     const ok = await confirmSheet({ title: "清空這次的喊單？", text: `會把記下的 ${roll.pieces} 個喊單全部清掉，通常是這一團結束、要開下一團的時候用。`, yes: "清空", no: "先不要" });
     if (!ok) return;
-    const keep = S.plusOnes.filter((p) => p.state !== "cancelled").map((p) => ({ who: p.who, listingId: p.listingId, qty: p.qty }));
+    const keep = S.plusOnes.filter((p) => p.state !== "cancelled").map((p) => ({ who: p.who, listingId: p.listingId, qty: p.qty, price: p.price }));   // 帶著當初的售價，復原後客人要付的不變
     clearPlusOnes();
     undoToast("清空了", () => addPlusOnes(keep), { icon: "trash" });
   }
@@ -284,8 +286,8 @@ export default function PlusOne() {
     ${inCart
       ? html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("cart")}>去購物車結帳${icon("chev-r")}</button>`
       : html`<button class="btn btn-primary btn-lg" type="button" @click=${() => {
-        const { added, skipped } = rollupToCart();
-        toast(`加進購物車了：${added} 款${skipped ? `，另外 ${skipped} 款要自己選款式` : ""}`, { icon: "bag" });
+        const { added, skipped, lack } = rollupToCart();
+        toast(`加進購物車了：${added} 款${skipped ? `，另外 ${skipped} 款要自己選款式` : ""}${lack ? `；ZOARÉ 數量不夠，有 ${lack} 個訂不到` : ""}`, { icon: lack ? "alert" : "bag" });
         nav.tab("cart");
       }}>${icon("bag")}加進 ZOARÉ 購物車</button>`}` : null;
 

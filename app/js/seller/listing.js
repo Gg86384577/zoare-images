@@ -13,7 +13,7 @@ import { getPlan } from "../data/rules.js";
 import { hasPack } from "../data/session.js";
 import { formulaText } from "../data/formula.js";
 import { postCopy, copyIsClean } from "../data/copy.js";
-import { seller, costOf, getFormula, getPlatform, platformsOn, getListing, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline } from "../data/seller.js";
+import { seller, costOf, getFormula, getPlatform, platformsOn, platformsOf, getListing, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline } from "../data/seller.js";
 import { Badge, toneOf, openItem } from "../shop/parts.js";
 import { ready, Loading, PlatDot, ProfitChip, StepsList, pickFormula, feeText, sourceNameOf, copyText, undoToast } from "./kit.js";
 
@@ -108,7 +108,7 @@ export default function Listing({ params }) {
 
   function paintPlats() {
     const mine = new Set(L().platforms);
-    const all = seller.get().platforms.filter((p) => p.on || mine.has(p.id));
+    const all = seller.get().platforms.filter((p) => p.on);      // 整個關掉的平台不出現；這款原本有勾的，平台再打開就回來
     mount(platHost, all.map((p) => html`<button class="chip ${mine.has(p.id) ? "is-soft" : ""}" type="button" aria-pressed=${String(mine.has(p.id))}
       @click=${() => {
         const cur = new Set(L().platforms);
@@ -119,7 +119,7 @@ export default function Listing({ params }) {
   }
 
   function paintTable() {
-    const ps = L().platforms.map(getPlatform).filter(Boolean);
+    const ps = platformsOf(L());                                 // 整個關掉的平台不算售價
     if (!ps.length) { mount(tableHost, html`<div class="notice">${icon("info")}<span>上面點一個平台，就會算出那個平台的售價和你實拿多少。</span></div>`); return; }
     mount(tableHost, html`<div class="card sl-ptable" role="table" aria-label="各平台的售價">
       <div class="sl-prow sl-phead" role="row"><span role="columnheader">平台</span><span role="columnheader">售價</span><span role="columnheader">平台手續費</span><span role="columnheader">實拿利潤</span></div>
@@ -138,7 +138,7 @@ export default function Listing({ params }) {
   /* ---------- 開團文案 ---------- */
 
   function paintCopy(fade = true) {
-    const ps = L().platforms.map(getPlatform).filter(Boolean);
+    const ps = platformsOf(L());                                 // 整個關掉的平台也不出文案
     if (!ps.length) { mount(copyHost, html`<div class="notice">${icon("info")}<span>先選至少一個平台，才有那個平台的文案。</span></div>`); return; }
     if (!ps.some((p) => p.id === copyTab.get(id))) copyTab.set(id, ps[0].id);
     const p = getPlatform(copyTab.get(id));
@@ -150,7 +150,7 @@ export default function Listing({ params }) {
       </div>
       <div class="card sl-copycard">
         <pre class="sl-copy ${fade ? "fx-fade" : ""}" ref=${(x) => { pre = x; }}>${text}</pre>
-        ${copyIsClean(text) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
+        ${copyIsClean(text, { skip: [store().name, store().lineId, item.name, seller.get().deadlineText] }) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
         <button class="btn btn-primary btn-block" type="button" @click=${(e) => { copyText(text, { box: pre, done: `${p.name}的文案複製好了` }); glint(e.currentTarget.parentElement); }}>${icon("copy")}複製文案</button>
       </div>`);
   }
@@ -180,10 +180,11 @@ export default function Listing({ params }) {
     const ok = await confirmSheet({ title: "下架這款？", text: `「${item.name}」會從你的商城拿掉${n ? `，這款的 ${n} 個喊單紀錄也會一起清掉` : ""}。只是想暫停，把上面的開關關掉就好。`, yes: "下架", no: "先不要" });
     if (!ok) return;
     const keep = L();
-    const rows = plusRows().map((p) => ({ who: p.who, listingId: id, qty: p.qty }));
+    const rows = plusRows().map((p) => ({ who: p.who, qty: p.qty, price: p.price }));
     unlist(id);
     nav.pop();
-    undoToast("已下架", () => { restoreListing(keep); if (rows.length) addPlusOnes(rows); }, { icon: "trash" });
+    // 復原：這段時間如果又從商品庫上架了同一款，喊單就接到現在那一筆上（同一個商品只會有一筆上架）
+    undoToast("已下架", () => { const back = restoreListing(keep); if (back && rows.length) addPlusOnes(rows.map((r) => ({ ...r, listingId: back.id }))); }, { icon: "trash" });
   }
 
   const plus = plusRows();
