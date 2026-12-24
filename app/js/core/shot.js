@@ -3,7 +3,7 @@
 //   Shot(item)                         → 去背照＋影子（沒有去背照的，放原本的照片）
 //   Shot(item, { shadow: false })      → 不要影子（小縮圖）
 //   Shot(item, { edge: true })         → 外面留一圈手剪的白邊，像剪下來貼上去的（賣家店面用）
-//   Pic(item, "thumb-sm")              → 清單裡的一小格：淡底上放去背的商品（照片就填滿）
+//   Pic(item, "thumb-sm")              → 清單裡的一小格：淡底上放去背的商品（照片就整張放進去，不裁）
 //   shotSrc(item)                      → 只要圖檔的網址（縮圖、飛進購物車的分身）
 //
 // 影子是當場算的：把商品的外形暈開、往下移一點、調很淡。畫面上看得到的才算，一格畫面只算一點點。
@@ -31,7 +31,11 @@ function noBroken(e) {
 const LOGO = "media/logo-cat.png", miss = (src) => (src === LOGO ? "is-miss" : "");      // 一開始就沒有圖的，也用同一種放法
 
 /** 清單、表格裡的一小格圖。item 可以是商品，也可以是訂單裡的一行（{ id, img, photo }） */
-export const Pic = (item, cls = "", { alt = "" } = {}) => html`<img class="thumb ${hasCut(item) ? "" : "is-photo"} ${miss(shotSrc(item))} ${cls}" style=${`--thumb:var(--${pageOf(item)})`} src=${shotSrc(item)} alt=${alt} loading="lazy" decoding="async" draggable="false" @error=${noBroken}>`;
+export function Pic(item, cls = "", { alt = "" } = {}) {
+  const cut = hasCut(item), src = shotSrc(item);
+  const img = html`<img class=${cut ? `thumb ${cls}` : miss(src)} src=${src} alt=${alt} loading="lazy" decoding="async" draggable="false" @error=${noBroken}>`;
+  return cut ? img : html`<span class="thumb is-photo ${cls}">${img}</span>`;
+}
 
 /** 畫影子：img（圖或畫布）放在 w×h 的框裡（contain），影子往下 (dx, dy)、暈開 blur、濃淡 k；回傳 canvas（比框大一圈，多出來的是 pad） */
 export function softShadow(img, w, h, { dx = 0, dy, blur, k = 0.2, color = "#14110f" } = {}) {

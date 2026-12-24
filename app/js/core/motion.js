@@ -85,7 +85,7 @@ function drawn(img) {
 export function heroTransition(from, to, host = document.getElementById("device")) {
   if (!from?.isConnected || !to || !host || reduced()) return Promise.resolve();
   const hb = host.getBoundingClientRect(), a = drawn(from), same = to.complete && to.naturalWidth;
-  const b = same ? drawn(to) : (() => { const r = to.getBoundingClientRect(), k = a.w / a.h, w = Math.min(r.width, r.height * k); return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - w / k) / 2, w, h: w / k }; })();
+  const b = same ? drawn(to) : (() => { const r = (to.closest(".shot") || to).getBoundingClientRect(), k = a.w / a.h, w = Math.min(r.width, r.height * k); return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - w / k) / 2, w, h: w / k }; })();
   if (!a.w || !b.w) return Promise.resolve();
   const ghost = document.createElement("img"), box = to.closest(".shot") || to, src = from.closest(".shot") || from;
   ghost.src = from.currentSrc;

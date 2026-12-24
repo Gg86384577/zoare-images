@@ -33,12 +33,12 @@ export function Gallery(item, { tall = false } = {}) {
   let first;
   const main = html`<span class="pd-shot is-main">${Shot(item, { eager: true, alt: item.name, ref: (x) => { first = x; x.setAttribute("data-hero", "true"); } })}</span>`;
   const extra = more.map((src) => {
-    const img = html`<img src=${src} alt="" loading="lazy" decoding="async">`;
+    const img = html`<img class="shot-i" src=${src} alt="" loading="lazy" decoding="async">`;
     img.addEventListener("error", () => img.replaceWith(html`<span class="pd-noimg">${icon("image")}<span class="t-caption">圖片準備中</span></span>`));
-    return html`<span class="pd-shot is-print">${img}</span>`;
+    return html`<span class="pd-shot is-print"><span class="shot is-photo">${img}</span></span>`;
   });
   first.addEventListener("error", () => main.replaceChildren(html`<span class="pd-noimg">${icon("image")}<span class="t-caption">圖片準備中</span></span>`));
-  const rail = html`<div class=${`pd-rail ${tall ? "is-tall" : ""}`} aria-label=${more.length ? "商品圖，可以左右滑" : "商品圖"}>${main}${extra}</div>`;
+  const rail = html`<div class=${`pd-rail ${tall ? "is-tall" : ""} ${more.length ? "" : "is-one"}`} aria-label=${more.length ? "商品圖，可以左右滑" : "商品圖"}>${main}${extra}</div>`;
   const dots = Pager(rail, { label: "商品圖" });
   const el = html`<div class="pd-gallery">${rail}${dots ? html`<div class="pd-dots">${dots}</div>` : null}</div>`;
   el.img = first;

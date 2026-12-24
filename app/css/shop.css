@@ -24,7 +24,6 @@
 .pcard-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-variant-numeric: tabular-nums; }
 .pcard-meta .badge { flex-shrink: 0; }
 .pcard .pr { min-height: calc(var(--fs-price) * .8); }
-.pcard-img.is-tall .shot.is-photo .shot-i { object-fit: cover; }
 
 /* 湊單進度：一行的那種 */
 .pool-bar.is-row { display: grid; grid-template-columns: 34px 1fr 52px; align-items: center; gap: 0; height: 32px; }
@@ -83,6 +82,7 @@
 .hm-cover-b > .btn { min-width: 132px; margin-top: 2px; }
 .hm-cover-item { position: relative; align-self: stretch; min-height: 250px; margin: 0 8px 0 -4px; }
 .hm-cover-item > .shot { position: absolute; inset: 0; width: auto; height: auto; }
+.hm-cover-item > .shot.is-photo { inset: 0 8px 0 12px; border-radius: 20px; }
 /* 商品慢慢地浮上浮下，影子留在原地 */
 .hm-cover-item .shot-i { animation: float 6s ease-in-out infinite; }
 .hm-cover-item:active .shot-i { animation-play-state: paused; }
@@ -163,17 +163,15 @@
 .pd-rail { display: flex; height: clamp(272px, 42vh, 360px); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .pd-rail::-webkit-scrollbar { display: none; }
 .pd-shot { position: relative; flex: 0 0 100%; scroll-snap-align: center; overflow: hidden; }
-.pd-shot.is-main .shot { position: absolute; left: 32px; right: 32px; top: 4px; bottom: 36px; width: auto; height: auto; }
-/* 批發的照片很多是廠商的款式圖，整張都要看得到，不裁 */
-.pd-rail:not(.is-tall) .is-main .shot.is-photo .shot-i { inset: 0; margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r3); }
-/* 女裝：直式的大照片，滿版 */
-.pd-rail.is-tall { height: clamp(400px, 58vh, 520px); }
-.pd-rail.is-tall .is-main .shot.is-photo { inset: 0; }
-.pd-rail.is-tall .is-main .shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
-/* 第二張以後：原本的照片 */
-.pd-shot.is-print { display: grid; place-items: center; padding: 4px 28px 36px; }
-.pd-shot.is-print img { max-width: 100%; max-height: 100%; border-radius: var(--r3); }
-.is-tall .pd-shot.is-print { padding: 0 20px 36px; }
+.pd-shot > .shot { position: absolute; left: 32px; right: 32px; top: 4px; bottom: 36px; width: auto; height: auto; }
+/* 照片（第一張沒有去背的、第二張以後的）：放在一樣大的白卡片上，每一張都整張看得到，不裁 */
+.pd-shot > .shot.is-photo { left: 28px; right: 28px; border-radius: var(--r3); background: var(--paper); }
+.pd-shot > .shot.is-photo > .shot-i { inset: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); border-radius: 10px; }
+.pd-rail.is-one .shot.is-photo { bottom: 24px; }      /* 只有一張：下面不用留頁點的位置 */
+/* 女裝：直的照片，高一點；照片自己就是卡片 */
+.pd-rail.is-tall { height: clamp(360px, 54vh, 520px); }
+.is-tall > .pd-shot > .shot.is-photo { background: none; }
+.is-tall > .pd-shot > .shot.is-photo > .shot-i { inset: 0; max-width: 100%; max-height: 100%; border-radius: inherit; }
 .pd-noimg { display: grid; place-items: center; align-content: center; gap: 6px; width: 100%; height: 100%; }
 .pd-dots { position: absolute; left: 0; right: 0; bottom: 4px; }
 .section.pd-head { gap: 0; padding-top: 24px; padding-bottom: 0; }
@@ -237,6 +235,7 @@ button.pd-vip:active { transform: scale(.97); }
 .pd-cta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
 .pd-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-caption); font-weight: 700; line-height: 1.2; }
 .pd-sum .fat { margin-left: 7px; font-size: 24px; line-height: .8; }
+.pd-cta.is-empty .pd-sum { display: none; }      /* 還沒選：只剩一顆寫著「先選…」的按鈕，上面的價格才不會被擋到 */
 .pd-act { display: flex; gap: 10px; }
 .pd-act .stepper { height: 52px; }
 .pd-act .stepper button { width: 44px; height: 52px; }

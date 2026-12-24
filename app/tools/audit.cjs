@@ -57,7 +57,7 @@ const ROUTES = {
     { route: "library" }, { route: "formulas" },
     { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },
     { route: "listing", params: "({ id: M.seller.get().listings[0].id })" },
-    { route: "storefront" }, { route: "plusone" }, { route: "mallset" }, { route: "ownitem" }, { route: "decorate" },
+    { route: "storefront" }, ...["cute", "mag", "market", "menu"].map((s) => ({ route: "storefront", js: `M.seedSeller(); M.setLook({ style: "${s}" })`, name: "storefront-" + s })), { route: "plusone" }, { route: "mallset" }, { route: "ownitem" }, { route: "decorate" },
     // 尺寸規格：廠商有給的、衣服的尺寸表、小賣家自己的商品、填尺寸的表單
     { route: "listing", params: "({ id: M.seller.get().listings.find((l) => !M.itemOf(l.itemId).own && Z.sizeOf(M.itemOf(l.itemId))).id })", name: "listing-有尺寸" },
     { route: "listing", params: "({ id: M.seller.get().listings.find((l) => Z.chartOf(M.itemOf(l.itemId))).id })", name: "listing-尺寸表" },
@@ -154,7 +154,8 @@ async function measure({ shot, mode, vw, vh }) {
       const cs = getComputedStyle(el);
       const fgRaw = parse(cs.color);
       if (fgRaw[3] === 0 || /text/.test(cs.webkitBackgroundClip || cs.backgroundClip || "")) continue;   // 漸層字另外看
-      const bg = bgOf(rect, fgRaw);
+      const edge = parseFloat(cs.webkitTextStrokeWidth) >= 3 && /^stroke/.test(cs.paintOrder) ? parse(cs.webkitTextStrokeColor) : null;      // 描了粗邊的字：字跟那一圈邊比
+      const bg = edge?.[3] === 1 ? edge.slice(0, 3) : bgOf(rect, fgRaw);
       if (!bg) continue;
       const fg = fgRaw[3] < 1 ? fgRaw.slice(0, 3).map((c, i) => c * fgRaw[3] + bg[i] * (1 - fgRaw[3])) : fgRaw;
       const size = parseFloat(cs.fontSize), weight = +cs.fontWeight || 400;
@@ -266,6 +267,28 @@ async function measure({ shot, mode, vw, vh }) {
   // 7. 破圖
   for (const im of screen.querySelectorAll("img")) if (im.complete && im.naturalWidth === 0) out.images.push(im.getAttribute("src"));
 
+  // 7a. 商品照片要整張看得到：不能被「填滿」裁掉，也不能被外面的框切掉（左右可以滑的那一排，還沒滑到的不算；整個店面的縮小預覽只露出上半部，也不算）；也不能拉扁
+  out.crop = [];
+  for (const i of screen.querySelectorAll(".shot-i, .pd-shot img, .thumb, .thumb img, .sl-own-pic img, .sz-obj img")) {
+    if (i.tagName !== "IMG" || !i.complete || !i.naturalWidth || i.classList.contains("is-miss")) continue;
+    const r = i.getBoundingClientRect(), cs = getComputedStyle(i), nr = i.naturalWidth / i.naturalHeight;
+    if (r.width < 8 || r.height < 8 || !shown(i)) continue;
+    const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), cw = i.clientWidth - pad, ch = i.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), br = cw / ch;
+    let lost = 0, by = "";
+    if (cs.objectFit === "cover") { lost = 1 - Math.min(nr, br) / Math.max(nr, br); by = "填滿"; }
+    else if (cs.objectFit === "fill" && Math.abs(nr / br - 1) > 0.04) { lost = Math.abs(nr / br - 1); by = "拉扁"; }
+    const w = cs.objectFit === "contain" ? Math.min(r.width, r.height * nr) : r.width, h = cs.objectFit === "contain" ? w / nr : r.height, x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    for (let e = i.parentElement; e && e !== screen && !e.matches(".screen-scroll, .store-thumb, .sl-stage"); e = e.parentElement) {
+      const o = getComputedStyle(e), q = e.getBoundingClientRect();
+      if (/auto|scroll/.test(o.overflowX)) { if (o.overflowY !== "visible" && q.height && Math.max(0, q.top - (y - h / 2), y + h / 2 - q.bottom) / h > lost + 0.02) { lost = Math.max(0, q.top - (y - h / 2), y + h / 2 - q.bottom) / h; by = where(e); } break; }
+      if (o.overflowX === "visible" && o.overflowY === "visible") continue;
+      const off = Math.max(Math.max(0, q.left - (x - w / 2)) / w, Math.max(0, x + w / 2 - q.right) / w, Math.max(0, q.top - (y - h / 2)) / h, Math.max(0, y + h / 2 - q.bottom) / h);
+      if (off > lost + 0.02) { lost = off; by = where(e); }
+    }
+    if (lost > 0.02) out.crop.push({ src: (i.getAttribute("src") || "").slice(0, 40), lost: Math.round(lost * 100), by, el: where(i.parentElement) });
+  }
+  out.crop = out.crop.slice(0, 6);
+
   // 7b. 混色（mix-blend-mode）一定要關在自己的框裡：沒關的話，整個畫面的霧面玻璃都會糊不到底下的內容
   out.blend = [];
   for (const n of screen.querySelectorAll("*")) {
@@ -341,9 +364,11 @@ async function main() {
       }, { step, app, accent: opt.accent && opt.accent !== true ? opt.accent : "" });
       await pg.waitForTimeout(+(opt.wait || 1300));
       // 整個畫面由上往下一段一段量
-      const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], blend: [], checked: 0 };
+      const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], blend: [], crop: [], checked: 0 };
       const key = (x) => JSON.stringify(x);
       const total = await pg.evaluate(() => { const s = document.querySelector("#device .stack > .screen:last-child"); const sc = s?.scrollEl || s?.querySelector(".screen-scroll"); return sc ? sc.scrollHeight - sc.clientHeight : 0; });
+      // 左右可以滑的照片（商品頁第二張以後）平常滑到才下載，先叫它們都載好再量
+      await pg.evaluate(() => Promise.race([Promise.all([...document.querySelectorAll("#device .stack > .screen:last-child .pd-rail img")].map((i) => { i.loading = "eager"; return i.decode?.().catch(() => {}); })), new Promise((ok) => setTimeout(ok, 1500))]));
       const stops = [0];
       for (let y = Math.round(H * 0.6); y < total; y += Math.round(H * 0.6)) stops.push(y);
       if (total > 0) stops.push(total);
@@ -353,7 +378,7 @@ async function main() {
         const buf = await pg.screenshot();
         if (opt.shots && opt.shots !== true) { fs.mkdirSync(opt.shots, { recursive: true }); fs.writeFileSync(path.join(opt.shots, `${mode}-${name}-${i}.png`), buf); }
         const r = await pg.evaluate(measure, { shot: buf.toString("base64"), mode, vw: W, vh: H });
-        for (const k of ["contrast", "tap", "overflow", "price", "sizes", "images", "words", "blend"]) for (const x of r[k] || []) if (!merged[k].some((y) => key(y) === key(x))) merged[k].push(x);
+        for (const k of ["contrast", "tap", "overflow", "price", "sizes", "images", "words", "blend", "crop"]) for (const x of r[k] || []) if (!merged[k].some((y) => key(y) === key(x))) merged[k].push(x);
         merged.primary = Math.max(merged.primary, r.primary);
         merged.checked += r.checked;
       }
@@ -378,6 +403,7 @@ async function main() {
       for (const p of r.price) lines.push(`  商品卡「${p.card}」：「${p.other}」${p.otherSize}px 不比價格 ${p.priceSize}px 小`);
       for (const s of r.sizes) lines.push(`  字級 ${s.sizes.length} 種 ${s.sizes.join("/")}：${s.text} ${s.block}`);
       for (const i of r.images) lines.push(`  破圖：${i}`);
+      for (const c of r.crop) lines.push(`  商品照片${c.by === "拉扁" ? "變形" : "被切掉"} ${c.lost}%（${c.by}）：${c.src} ${c.el}`);
       for (const m of r.pushed) lines.push(`  框會跑掉：${m}`);
       for (const m of r.blend || []) lines.push(`  混色沒有關在框裡（玻璃會糊不到）：${m}`);
       if (r.words.length) lines.push(`  不能給客人看的字：${r.words.join("、")}`);

@@ -103,12 +103,13 @@ export default function WProduct({ params }) {
     const left = need();
     paintRule();
     const hint = color && size ? "按上面的「加 1 件」，把這個組合加進來" : "先選顏色和尺寸";
+    cta.classList.toggle("is-empty", !n);
     if (item.quote) { noteEl.textContent = n ? `會幫你把選的 ${n} 件寫進詢問內容` : `${hint}，報價會比較快`; return; }
     countUp(subEl, n * price, { from: shownSub, ms: 320, fmt: nt });
     shownSub = n * price;
     addBtn.disabled = !n || left > 0;
     noteEl.textContent = !n ? hint : left > 0 ? `還差 ${left} 件（每款 ${WOMEN_MIN} 件起）` : `${n} 件 × ${nt(price)}`;
-    addBtn.textContent = n ? `加入（${n} 件）` : "加入";
+    addBtn.textContent = n ? `加入（${n} 件）` : hint;
   }
   function add() {
     const n = count();

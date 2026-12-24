@@ -293,7 +293,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; }
 .pcard { position: relative; display: flex; flex-direction: column; text-align: left; width: 100%; min-width: 0; color: var(--text-1); }
 .pcard-img { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r3); background: var(--surface-2); overflow: hidden; }
-.pcard-img.is-tall { aspect-ratio: 4 / 5; }
+.pcard-img.is-tall { aspect-ratio: 3 / 4; }
 .pcard-img > .shot { position: absolute; inset: 11%; width: auto; height: auto; }
 .pcard-img > .shot.is-photo { inset: 0; }
 .pcard:active .shot-i { transform: scale(1.04); }
@@ -302,7 +302,8 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .pcard-meta { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); }
 /* 小圖（訂單、購物車的列）：一小格色塊，商品去背壓上去 */
 .thumb { width: 60px; height: 60px; padding: 4px; border-radius: 10px; object-fit: contain; background: var(--surface-2); flex-shrink: 0; }
-.thumb.is-photo { padding: 0; object-fit: cover; }
+.thumb.is-photo { position: relative; display: block; padding: 0; overflow: hidden; }
+.thumb.is-photo > img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
 .thumb-lg { width: 76px; height: 76px; }
 .thumb-sm { width: 44px; height: 44px; }
 
@@ -326,6 +327,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .panel:active { transform: scale(.985); }
 .panel-b { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .panel-i { position: relative; height: 136px; }
+.panel-i > .shot.is-photo { border-radius: 14px; }
 .panel-go { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: var(--fs-name); font-weight: 700; line-height: 1.4; }
 
 /* ---------- 提示：一塊顏色 ---------- */
@@ -527,7 +529,12 @@ button.ticket:active { transform: scale(.985); }
 .shot { position: relative; display: block; width: 100%; height: 100%; }
 .shot-i { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform var(--t-base) var(--ease-out); }
 .shot-s { position: absolute; pointer-events: none; max-width: none; }
-/* 沒有去背的照片：填滿那一格 */
-.shot.is-photo .shot-i { inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-.shot-i.is-miss, .thumb.is-miss { object-fit: contain !important; padding: 14%; background: var(--paper); }      /* 圖讀不到：店裡的標誌放在白紙上 */
-.thumb.is-miss { padding: 6px; }      /* 小格圖的留白要寫死：% 是照外面那一排的寬度算，會把格子撐大 */
+/* 沒有去背的照片：整張都看得到，不裁（tools/audit.cjs 會量）。圖多寬就多寬，圓角才會剛好在照片的角上 */
+.shot.is-photo { border-radius: inherit; }
+.shot.is-photo .shot-i { margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: inherit; }
+/* 放在淡灰格子裡的：白底會融進格子，看不到一塊白 */
+.pcard-img > .shot.is-photo, .tiles .shot.is-photo, .hm-ip-i .shot.is-photo, .sl-goods-pic .shot.is-photo, .store-mini .store-photo > .shot.is-photo, .thumb.is-photo { background: var(--surface-2); isolation: isolate; }
+.pcard-img > .shot.is-photo > img, .tiles .shot.is-photo > img, .hm-ip-i .shot.is-photo > img, .sl-goods-pic .shot.is-photo > img, .store-mini .store-photo > .shot.is-photo > img, .thumb.is-photo > img { mix-blend-mode: multiply; }
+/* 圖讀不到：店裡的標誌放在白紙上 */
+.shot > .shot-i.is-miss, .thumb.is-photo > .is-miss { width: 100% !important; height: 100% !important; object-fit: contain; padding: 14%; background: var(--paper); mix-blend-mode: normal !important; }
+.thumb.is-photo > .is-miss { padding: 6px; }      /* 小格圖的留白要寫死：% 是照外面那一排的寬度算，會把格子撐大 */

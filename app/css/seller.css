@@ -114,7 +114,7 @@
 /* 試算：真的商品和算出來的價格 */
 .sl-ob-ex { display: flex; align-items: center; gap: 16px; }
 .sl-ob-shot { flex: none; width: 88px; height: 88px; }
-.sl-ob-shot .shot.is-photo .shot-i { border-radius: var(--r2); }
+.sl-ob-shot .shot.is-photo { border-radius: var(--r2); }
 /* 平台：兩欄，右邊打勾 */
 .sl-ob-plats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .sl-ob-plat { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 60px; padding: 8px 10px; border-radius: var(--r3); background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline-strong); text-align: left; color: var(--text-1); transition: box-shadow var(--t-fast) linear; }
@@ -209,11 +209,12 @@
 
 .sl-lstage { position: relative; height: clamp(250px, 38vh, 330px); }
 .sl-lstage .shot { position: absolute; inset: 8px 44px 36px; width: auto; height: auto; }
-.sl-lstage .shot.is-photo .shot-i { inset: 0; margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 20px; }
+.sl-lstage .shot.is-photo { border-radius: 20px; background: var(--paper); }
+.sl-lstage .shot.is-photo > .shot-i { inset: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); border-radius: 14px; }
 /* 女裝：直的照片填滿 */
 .sl-lstage.is-tall { height: clamp(380px, 54vh, 480px); }
-.sl-lstage.is-tall .shot.is-photo { inset: 0; }
-.sl-lstage.is-tall .shot.is-photo .shot-i { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.sl-lstage.is-tall .shot.is-photo { inset: 4px 28px 24px; background: none; }
+.sl-lstage.is-tall .shot.is-photo > .shot-i { inset: 0; max-width: 100%; max-height: 100%; border-radius: inherit; }
 
 .sl-lby { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
 .sl-lprice-xl { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 22px 0 10px; }

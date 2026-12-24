@@ -174,6 +174,7 @@ export default function DProduct({ params }) {
   function syncCta() {
     const n = total();
     addBtn.disabled = !open || !n;
+    cta.classList.toggle("is-empty", open && !n);
     if (!open) {
       sumEl.textContent = nt(dgCost(item, variants[0].id, mode, 1).total);
       if (item.quote) sumEl.textContent = "還沒公布";
@@ -187,7 +188,7 @@ export default function DProduct({ params }) {
     const full = variants.every((v) => Math.min(roomOf(v), totalRoom()) <= 0);
     const have = multi ? 0 : inCart(variants[0]);
     noteEl.textContent = n ? (have ? `購物車裡已經有 ${have} 個` : "運費到貨秤重後另外補") : full ? (variants.some((v) => inCart(v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了") : "先選款式和數量";
-    addBtn.textContent = n ? `加入代購（${n} 件）` : "加入代購";
+    addBtn.textContent = n ? `加入代購（${n} 件）` : noteEl.textContent;
   }
   let adding = false;                                // 自己正在加入購物車時，先不要被「購物車變了」打斷
   function add() {
