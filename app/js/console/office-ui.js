@@ -107,10 +107,10 @@ function noData(s, at) {
 /** 還沒連上：去 LINE 拿連結，點了就連上；加到主畫面或安裝的 app 拿不到瀏覽器裡的鑰匙，可以把連結貼進來 */
 function NoKey() {
   let input, hint;
-  const go = () => { if (!connect(input.value)) { hint.textContent = input.value.trim() ? "這不是調度台的連結，回 LINE 把整段連結複製過來" : "先把連結貼上來"; hint.parentNode.classList.add("is-error"); } };
+  const go = () => { if (!connect(input.value)) { hint.textContent = input.value.trim() ? "這不是 QBI bot 的連結，回 LINE 把整段連結複製過來" : "先把連結貼上來"; hint.parentNode.classList.add("is-error"); } };
   return html`<ol class="of-steps">
       <li><b class="no">1</b><span>到官方帳號的 LINE 對話，傳「後台」</span></li>
-      <li><b class="no">2</b><span>點回覆裡「調度台」的連結，就連上了</span></li>
+      <li><b class="no">2</b><span>點回覆裡「QBI bot」的連結，就連上了</span></li>
     </ol>
     <a class="btn btn-line btn-lg btn-block" href=${lineUrl()} target="_blank" rel="noopener">${icon("chat")}去 LINE 傳「後台」</a>
     <div class="field"><label for="of-link">點了還是這一頁？把連結貼在這裡</label>
@@ -122,7 +122,7 @@ function NoKey() {
 /* ------------------------------------------------------------------ 動手前的確認 */
 
 /** 會不會傳 LINE 給客人。true｜false｜自己寫一句（「不會」開頭的當成不會傳） */
-function LineNote(v) {
+export function LineNote(v) {
   const text = typeof v === "string" ? v : v ? "會傳 LINE 通知客人" : "不會傳訊息給客人", sends = !text.startsWith("不會");
   return html`<p class="of-line ${sends ? "" : "is-off"}">${icon(sends ? "chat" : "eye")}<span>${text}${sends && isDemo ? "（示範不會真的傳）" : ""}</span></p>`;
 }

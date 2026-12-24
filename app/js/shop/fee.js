@@ -22,7 +22,7 @@ export function FeeSection(order) {
   if (fee?.status === "待付款") return box("運費還沒付", Yen(fee.total, { size: 38 }), html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => see(fee)}>去付運費</button>`);
   if (fee) return box(fee.status === "已回報匯款" ? "正在核對運費" : "運費收到了", html`<p class="t-body">${fee.status === "已回報匯款" ? "對到帳就幫你寄。" : "包好就用 7-11 賣貨便寄給你。"}</p>`,
     html`<button class="btn btn-ghost" type="button" @click=${() => see(fee)}>看運費單　${nt(fee.total)}</button>`);
-  if (!shopInfo().fee) return box("補運費", html`<p class="t-body is-lines">${order.feeNote || "秤好重量，我們會用 LINE 告訴你運費多少、怎麼付。"}</p>`, isLive() ? LineLink("用 LINE 問運費", `訂單 ${order.id}，想問運費：`) : null);
+  if (!shopInfo().fee) return box("補運費", html`<p class="t-body is-lines">${order.feeNote || "秤好重量，我們會用 LINE 告訴你運費多少、怎麼付。"}</p>`, isLive() ? LineLink("用 LINE 問運費", `訂單 ${order.id}，想問運費：`, "btn-block", "daigou") : null);
   return order.feeNote ? box("補運費", html`<p class="t-body is-lines">${order.feeNote}</p>`, html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => openFee(order)}>付運費</button>`)
     : box("補運費", html`<p class="t-body">秤好重量，我們會用 LINE 告訴你運費多少。收到通知再付就好。</p>`, html`<button class="btn btn-ghost" type="button" @click=${() => openFee(order)}>我收到通知了</button>`);
 }

@@ -192,3 +192,21 @@
 .of-say { white-space: pre-line; overflow-wrap: anywhere; }
 .of-fee-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .of-ask .stepper output { min-width: 56px; }
+
+/* ---------- 客人的許願 ---------- */
+.of-wishes { list-style: none; margin: 0; padding: 0; }
+.of-wish { display: flex; flex-direction: column; gap: 6px; padding: 17px 0; border-bottom: 1px solid var(--hairline); }
+.of-wish-b { display: flex; align-items: flex-start; gap: 14px; margin-top: 4px; }
+.of-wish-b > .col { gap: 4px; min-width: 0; }
+.of-wish-t { font-size: var(--fs-name); font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; }
+.of-wish-pic { flex: none; width: 64px; height: 64px; padding: 0; border-radius: var(--r2); background: var(--surface-2); overflow: hidden; }
+.of-wish-pic > img { width: 100%; height: 100%; object-fit: contain; }
+.of-wish-nopic { flex: none; align-self: center; max-width: 64px; text-align: center; }   /* 照片過期或被拿掉：放一句話，不放破圖 */
+.of-wish-big { display: block; width: 100%; max-height: 62vh; object-fit: contain; border-radius: var(--r2); background: var(--surface-2); }
+.of-wish-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; min-height: var(--tap); font-size: var(--fs-caption); font-weight: 600; color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
+.of-wish-link .ic { flex: none; width: 15px; height: 15px; }
+.of-wish .of-cart-f { margin-top: 2px; }
+.of-wish-ask { display: flex; flex-direction: column; gap: 18px; }
+.of-wish-ask > [hidden], .of-wish-ask .field-hint[hidden] { display: none; }
+.of-wish-sum { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; }
+.of-wish-ask .choice { min-height: 62px; }

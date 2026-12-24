@@ -18,17 +18,18 @@ import { seller, costOf, readyItems, preview, getPlatform, setPlatform } from ".
 /* ---------- 跟著資料重畫 ---------- */
 
 /**
- * 畫面跟著「我的商城」的資料重畫。回傳 { quiet(fn), stop() }：
+ * 畫面跟著「我的商城」的資料重畫（more：還要跟著哪幾份資料，例如客人從連結下的單）。回傳 { quiet(fn), stop() }：
  * 自己已經把畫面改好的動作，用 quiet(() => …) 包起來，就不會再整頁重畫一次（開關的動畫才不會被打斷）。
  */
-export function follow(el) {
+export function follow(el, more = []) {
   let muted = 0, queued = false, alive = true;
-  const off = seller.subscribe(() => {
+  const again = () => {
     if (muted || queued || !alive) return;
     queued = true;
     requestAnimationFrame(() => { queued = false; if (alive) nav.refresh(); });
-  });
-  const stop = () => { alive = false; off(); };
+  };
+  const offs = [seller, ...more].map((s) => s.subscribe(again));
+  const stop = () => { alive = false; offs.forEach((off) => off()); };
   el.onDestroy = stop;
   return { stop, quiet(fn) { muted += 1; try { return fn(); } finally { muted -= 1; } } };
 }

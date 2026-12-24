@@ -310,7 +310,7 @@ export default function UsageScreen({ params = {} }) {
     const li = (ic, title, text) => html`<li>${icon(ic)}<span><b>${title}</b>${text}</span></li>`;
     return html`<details class="acc us-note"><summary>這些數字怎麼來的</summary><div>
       <ul>
-        ${li("check", "這裡數得到的", "調度台上每一站做完就記一件，記在那時候負責的 bot 和它的 AI 名下。之後換人做，以前的不會變。退回重做的會再記一次，因為它真的又做了一次。")}
+        ${li("check", "這裡數得到的", "這裡每一站做完就記一件，記在那時候負責的 bot 和它的 AI 名下。之後換人做，以前的不會變。退回重做的會再記一次，因為它真的又做了一次。")}
         ${li("x", "這裡數不到的", "你自己打開 Claude、ChatGPT、Grok 用掉的。所以這裡的件數，不等於官方算的用量。")}
         ${li("edit", "官方用量要你自己填", "Claude、ChatGPT、Grok Bot 的個人方案，官方說明裡都找不到讓別的 app 讀用量的辦法（2026 年 12 月查的）。去它的用量頁看一眼，填進來就好。")}
         ${li("clock", "什麼時候會用完是估的", "用你填的數字，照這一輪到現在的速度往後推。")}
@@ -450,7 +450,7 @@ export function openLook(aiId, at = "") {
       <div class="field" ref=${el("resetField")}>
         <div class="us-fhead"><span class="field-label">下一次重置</span>${seg("cycle", [["week", "每週一次"], ["month", "每月一次"]], "多久重置一次")}</div>
         <div ref=${el("days")}></div><p class="field-hint" ref=${el("resetHint")}>${HINTS.reset}</p>
-        ${Math.abs(now - Date.now()) > 12 * 3600e3 ? html`<p class="field-hint">調度台的示範時間走得比較快，現在是 ${dayText(now, 0)}。照「還有幾天重置」選就對了。</p>` : null}</div>
+        ${Math.abs(now - Date.now()) > 12 * 3600e3 ? html`<p class="field-hint">示範時間走得比較快，現在是 ${dayText(now, 0)}。照「還有幾天重置」選就對了。</p>` : null}</div>
       <div class="us-fhead"><span class="field-label">哪一天看的</span>${seg("ago", AGO.map((t, i) => [i, t]), "哪一天看的")}</div>
       <div class="field" ref=${el("feeField")}><label for="us-fee">月費（可以不填）</label>
         <div class="input-affix"><input class="input num" id="us-fee" type="text" inputmode="numeric" placeholder="例如 650" value=${form.fee} @input=${(e) => { form.fee = tidy(e.target, { max: 7, last: form.fee }); ok("fee"); }} ref=${el("fee")}><span class="affix">元</span></div>

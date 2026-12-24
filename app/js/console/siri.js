@@ -55,7 +55,7 @@ export default function SiriScreen() {
       <section class="section part" aria-label="三種用講的方法">
         ${SectionHead("三種用講的方法")}
         <ol class="list">
-          ${Way(1, "打開調度台，按麥克風", "邊說邊出字，馬上看到派誰做", mic ? Badge("", "可以試") : Badge("", "這裡看示範"))}
+          ${Way(1, "打開 QBI bot，按麥克風", "邊說邊出字，馬上看到派誰做", mic ? Badge("", "可以試") : Badge("", "這裡看示範"))}
           ${Way(2, `「嘿 Siri，${NAME}」`, "用 iPhone 的「捷徑」設定一次就好", at.why ? Badge("", "上線後能用") : Badge("", "可以設定"))}
           ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開就接著做", Badge("", "安裝版才有"))}
         </ol>
@@ -75,7 +75,7 @@ export default function SiriScreen() {
               <button class="btn btn-plain" type="button" @click=${newKey}>換一組密碼</button></div>
             <p class="sr-p">網址裡那一串是這台手機的密碼，有它才知道是你說的。不要傳給別人；不小心傳出去了，就換一組。</p>`}`)}
           ${Step(4, `把名字改成「${NAME}」`, "點最上面的名字就能改。名字就是你要對 Siri 說的話", html`<div class="sr-phone is-name" aria-hidden="true">${NAME}<i></i></div>`)}
-          ${Step(5, `說「嘿 Siri，${NAME}」`, `講完會打開調度台，${me}說給你聽。「以後都…」直接記住；自動執行開著，事情也直接開始`, null)}
+          ${Step(5, `說「嘿 Siri，${NAME}」`, `講完會打開 QBI bot，${me}說給你聽。「以後都…」直接記住；自動執行開著，事情也直接開始`, null)}
         </ol>
         <p class="sr-p">名字照 Apple 的中文說明寫的，還沒在真的手機上一個一個對過。差一兩個字的話，看圖示和位置比較準。</p>
       </section>
@@ -101,20 +101,20 @@ export default function SiriScreen() {
       <section class="section part" aria-label="安裝版多了什麼">
         ${SectionHead("裝成 app 以後", { sub: "還沒推出" })}
         <ul class="list">
-          ${[["不用自己做捷徑", "裝好就能說「嘿 Siri，用 ZOARÉ 交代事情」"], ["手機鎖著也能講", "Siri 幫你記下來。鎖著時說的，不確定是不是你，打開後看過再開始"], ["一次講好幾件", "先幫你收著，打開以後一句一句給你看"]].map(([t, n]) => html`<li class="list-row"><span class="col grow"><b class="t-title">${t}</b><span class="t-caption t-2">${n}</span></span></li>`)}
+          ${[["不用自己做捷徑", "裝好就能說「嘿 Siri，用 QBI bot 交代事情」"], ["手機鎖著也能講", "Siri 幫你記下來。鎖著時說的，不確定是不是你，打開後看過再開始"], ["一次講好幾件", "先幫你收著，打開以後一句一句給你看"]].map(([t, n]) => html`<li class="list-row"><span class="col grow"><b class="t-title">${t}</b><span class="t-caption t-2">${n}</span></span></li>`)}
         </ul>
       </section>
 
       <section class="section part" aria-label="常見問題">
         ${SectionHead("常見問題")}
         <div>${[
-          ["調度台的麥克風沒反應", "按「改用打字」，再點 iPhone 鍵盤上的麥克風，一樣能用講的。鍵盤上沒有麥克風的話，到「設定」，點「一般」，點「鍵盤」，打開「啟用聽寫」。"],
+          ["麥克風沒反應", "按「改用打字」，再點 iPhone 鍵盤上的麥克風，一樣能用講的。鍵盤上沒有麥克風的話，到「設定」，點「一般」，點「鍵盤」，打開「啟用聽寫」。"],
           ["手機鎖著，Siri 沒有打開", "Siri 會先請你解鎖，才打開畫面。這是 iPhone 的保護。"],
           ["打開來是空的", "多半是還沒開口就結束了。到「聽寫文字」裡，把「停止聆聽」改成「點一下時」，說完自己點一下。"],
           ["打不開，或字變成亂碼", "在「打開 URL」前面，多加一個把文字轉成網址格式的動作，搜尋「URL」找得到。這個動作的中文名字，我們還沒在真的手機上對過。"],
           ["不想喊 Siri", "有動作按鈕的 iPhone：到「設定」，點「動作按鈕」，滑到「捷徑」，點「選擇捷徑」，選「交代事情」。以後按住側邊那顆就能講。"],
-          ["會不會錄音", "不會。聲音交給 iPhone 變成文字，調度台只收到文字。"],
-          ["跟主畫面圖示打開的不一樣", "捷徑打開的是 Safari 裡的調度台。跟加到主畫面的那一個，資料和密碼可能是分開存的。要在 Safari 裡打開這一頁再複製網址，說完才會直接開始。"],
+          ["會不會錄音", "不會。聲音交給 iPhone 變成文字，QBI bot 只收到文字。"],
+          ["跟主畫面圖示打開的不一樣", "捷徑打開的是 Safari 裡的 QBI bot。跟加到主畫面的那一個，資料和密碼可能是分開存的。要在 Safari 裡打開這一頁再複製網址，說完才會直接開始。"],
         ].map(([q, a]) => html`<details class="acc"><summary>${q}</summary><div>${a}</div></details>`)}</div>
         <p class="sr-safe">${icon("shield")}<span>不怕別人亂傳：別人傳來的連結沒有你的密碼，只會先給你看，沒有按「照這樣做」，什麼都不會開始。</span></p>
       </section>`,

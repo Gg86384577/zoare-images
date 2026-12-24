@@ -48,6 +48,7 @@
 }
 .navbar.is-titled .nav-title { opacity: 1; transform: none; }
 .nav-brand { display: flex; align-items: center; gap: var(--s3); padding-left: var(--s6); }
+.wordmark { font-family: var(--ming); font-weight: 800; font-size: 22px; line-height: 36px; letter-spacing: -.01em; white-space: nowrap; }   /* 還沒有 logo 圖檔的 app 名字（QBI bot） */
 /* 返回：箭頭＋上一頁叫什麼 */
 .nav-back { display: inline-flex; align-items: center; gap: 7px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; min-width: 0; max-width: 34vw; }
 .nav-back .ic { width: 20px; height: 20px; transition: transform var(--t-base) var(--ease-out); }

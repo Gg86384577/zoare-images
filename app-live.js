@@ -6,6 +6,8 @@
 //   /shop/pay     回報付款（後五碼）
 //   /shop/ship    有一部分到貨時，選先寄還是等到齊一起寄
 //   /shop/cancel  取消還沒付款的訂單
+//   /shop/mall…   VIP 自己的商城：給他的客人看、客人下單（app-mall.js）
+//   /shop/wish…   許願代購、批發商品（app-wish.js）
 //
 // 下單還是走原本的 /shop/order 和 /daigou/api/order，訂單跟原本存在同一個地方，
 // 所以 app 下的單，現在的後台、LINE 指令、自動對帳都看得到、都能處理。
@@ -14,6 +16,8 @@
 import { readMany } from "./kv-read.js";
 import { pubKey, pubGroup, pubImg, scrub } from "./mask.js";
 import { styleOf } from "./women.js";
+import { MALL_ID, mallIdOf, mallCard } from "./app-mall.js";
+import { wishesOf } from "./app-wish.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
   earlyShipReply, verifyToken, getCoupons, saveCoupons, revertMem, pushTo, nowMin,
@@ -26,6 +30,23 @@ import {
 const livePage = (t) => t.replace("<html ", '<html data-live="" ').replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
 export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|dispatch|figures|floor|halt|handover|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/**
+ * VIP 商城的連結（/app/?m=代號&p=商品）貼到 LINE、FB 的時候，預覽卡片要顯示那家店、那個商品和售價，
+ * 不是「ZOARÉ 商城」。那家店不能看（休息、找不到）就照原本的。這種頁面不給搜尋引擎收。
+ */
+async function withCard(env, url, page) {
+  const m = url.searchParams.get("m") || "", p = url.searchParams.get("p") || "";
+  if (!MALL_ID.test(m) || !env.SESSIONS) return page;
+  let card = null;
+  try { card = await mallCard(env, m, /^L[a-z0-9]{4,12}$/.test(p) ? p : ""); } catch (e) { card = null; }
+  if (!card) return page.replace("</title>", '</title>\n<meta name="robots" content="noindex">');
+  const img = card.img ? (card.img.startsWith("/") ? url.origin + card.img : card.img) : "";
+  const tags = [`<title>${esc(card.title)}</title>`, '<meta name="robots" content="noindex">', `<meta property="og:title" content="${esc(card.title)}">`, `<meta property="og:description" content="${esc(card.text)}">`,
+    '<meta property="og:type" content="website">', img ? `<meta property="og:image" content="${esc(img)}">` : ""].filter(Boolean).join("\n");
+  return page.replace(/<title>[^<]*<\/title>/, () => tags);
+}
 
 export async function serveApp(request, env) {
   const url = new URL(request.url), m = /^\/(app|desk)(\/.*)?$/.exec(url.pathname);
@@ -44,7 +65,9 @@ export async function serveApp(request, env) {
   if (!page) return new Response(r.body, { status: r.status, headers: h });
   h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex");
   h.delete("etag"); h.delete("content-length");            // 內容改過了，不能用原檔的
-  return new Response(request.method === "HEAD" ? null : livePage(await r.text()), { status: r.status, headers: h });
+  if (request.method === "HEAD") return new Response(null, { status: r.status, headers: h });
+  const html = livePage(await r.text());
+  return new Response(m[1] === "app" && url.searchParams.has("m") ? await withCard(env, url, html) : html, { status: r.status, headers: h });
 }
 
 /* ------------------------------------------------------------------ 訂單 → app 看得懂的樣子 */
@@ -143,17 +166,18 @@ const save = (env, o) => env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expi
 const read = async (env, id) => { try { return JSON.parse((await env.SESSIONS.get("o:" + id)) || "null"); } catch (e) { return null; } };
 
 async function appData(env, deps, uid) {
-  const [mine, dg, G, info, sc, pack, name, bank, linepay, news] = await Promise.all([
+  const [mine, dg, G, info, sc, pack, name, bank, linepay, news, wishes] = await Promise.all([
     ids(env, "ou:" + uid, 40), ids(env, "dgu:" + uid, 30), getPools(env), memberInfo(env, uid), shipCoupons(env, uid), packAccess(env, uid),
-    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3)]);
+    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3), wishesOf(env, uid).catch(() => [])]);      // 許願讀不到不擋整頁
+  const mall = info.tier === "vip" ? await mallIdOf(env, uid) : "";          // 只有 VIP 有自己的商城（連結裡的代號）
   const orders = (await readMany(env, [...new Set([...mine, ...dg])].map((id) => "o:" + id))).filter((o) => o.uid === uid);
   const cps = await couponView(env, uid, new Map(orders.map((o) => [o.id, o])));
   const pools = {}; for (const m in G.pools) pools[pubGroup(m)] = G.pools[m].pct;
   const out = [];
   for (const o of orders) { try { out.push(appOrder(o, G.pools)); } catch (e) { console.log("app order", o.id, String(e).slice(0, 200)); } }      // 一張壞掉的舊訂單不會讓整頁打不開
   return { ok: true, now: Date.now(),
-    user: { name: name || (await deps.displayName(env, uid)) || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0 },
-    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })) };
+    user: { name: name || (await deps.displayName(env, uid)) || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0, mall },
+    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes };
 }
 
 const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });

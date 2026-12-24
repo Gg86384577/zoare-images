@@ -1,4 +1,4 @@
-// 客人版 — 共用的小零件（商品卡、徽章、湊單進度、倒數、切換批發／代購／女裝、數量）
+// 客人版 — 共用的小零件（商品卡、徽章、湊單進度、倒數、切換 IP批發／女裝批發／各國代購、數量）
 // 每個畫面都從這裡拿，樣子才會一致。只管畫，資料從 js/data/ 來。
 
 import { html } from "../core/dom.js";
@@ -16,11 +16,14 @@ import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
 import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView, dgState } from "../data/rules.js";
 
-/** 三條線：批發｜代購｜女裝批發 */
+/**
+ * 三區，名字和順序跟 LINE 官方帳號選單上面那一排一樣（老闆 12/24）：IP批發｜女裝批發｜各國代購。
+ * name 是分頁、標籤上的字；short 是放在句子裡的（「全部批發」「代購的商品沒有載入成功」）。id 是程式用的，沒有改
+ */
 export const LINES = [
-  { id: "jp", name: "批發", full: "日韓雜貨批發", hint: "跟大家一起湊單，湊滿就向日本叫貨", icon: "box", pg: "cover" },
-  { id: "daigou", name: "代購", full: "日韓代購", hint: "限定、搶購的商品，我們幫你買", icon: "plane", pg: "sky" },
-  { id: "women", name: "女裝批發", full: "韓系女裝批發", hint: "每款 2 件起，可以混色", icon: "hanger", pg: "pink" },
+  { id: "jp", name: "IP批發", short: "批發", full: "日韓雜貨批發", hint: "跟大家一起湊單，湊滿就向日本叫貨", icon: "box", pg: "cover" },
+  { id: "women", name: "女裝批發", short: "女裝批發", full: "韓系女裝批發", hint: "每款 2 件起，可以混色", icon: "hanger", pg: "pink" },
+  { id: "daigou", name: "各國代購", short: "代購", full: "日韓代購", hint: "限定、搶購的商品，我們幫你買", icon: "plane", pg: "sky" },
 ];
 export const lineOf = (id) => LINES.find((l) => l.id === id) || LINES[0];
 
@@ -152,10 +155,10 @@ export function PoolBar(pool, { compact = false } = {}) {
   </div>`;
 }
 
-/* ---------- 切換批發／代購／女裝 ---------- */
+/* ---------- 切換三區：IP批發／女裝批發／各國代購 ---------- */
 
 /**
- * 型錄的三個分頁標籤：批發＝封面色、代購＝天空藍、女裝＝粉紅。現在這一個最寬、字最大。
+ * 型錄的三個分頁標籤：IP批發＝封面色、女裝批發＝粉紅、各國代購＝天空藍。現在這一個最寬、字最大。
  * 換線會記在 session，回呼 onChange(line, 從哪一邊來：1 右邊／-1 左邊)
  */
 export function LineSwitch({ value = session.get().line, onChange } = {}) {

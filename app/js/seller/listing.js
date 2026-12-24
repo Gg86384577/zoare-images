@@ -15,6 +15,7 @@ import { getPlan } from "../data/rules.js";
 import { hasPack, isLive, shopInfo } from "../data/session.js";
 import { formulaText } from "../data/formula.js";
 import { postCopy, copyIsClean } from "../data/copy.js";
+import { LinkBox } from "./linkbox.js";
 import { LIMIT, seller, costOf, getFormula, getPlatform, platformsOf, getListing, itemOf, choicesOf, stockOf, pausedOf, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline, sized } from "../data/seller.js";
 import { sizeOf, chartOf } from "../data/size.js";
 import { SizeBlock, SizeChart } from "../core/sizes.js";
@@ -184,7 +185,7 @@ export default function Listing({ params }) {
     if (!ps.length) { mount(copyHost, html`<div class="notice">${icon("info")}<span>先選至少一個平台，才有那個平台的文案。</span></div>`); return; }
     if (!ps.some((p) => p.id === copyTab.get(id))) copyTab.set(id, ps[0].id);
     const p = getPlatform(copyTab.get(id));
-    const text = postCopy({ item: sized(item), price: priceOfListing(L(), p.id).price, deadlineText: seller.get().deadlineText, choices: choicesOf(item) }, p, store());
+    const text = postCopy({ item: sized(item), price: priceOfListing(L(), p.id).price, deadlineText: seller.get().deadlineText, choices: choicesOf(item), link: linkUrl }, p, store());
     let pre;
     mount(copyHost, html`
       <div class="chips hscroll" role="group" aria-label="看哪個平台的文案">
@@ -192,7 +193,7 @@ export default function Listing({ params }) {
       </div>
       <div class="soft-box col g4 sl-copycard">
         <pre class="sl-copy is-bare ${fade ? "fx-fade" : ""}" ref=${(x) => { pre = x; }}>${text}</pre>
-        ${copyIsClean(text, { skip: [store().name, store().lineId, item.name, seller.get().deadlineText] }) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
+        ${copyIsClean(text, { skip: [store().name, store().lineId, item.name, seller.get().deadlineText, linkUrl] }) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
         <button class="btn btn-primary btn-block" type="button" @click=${() => copyText(text, { box: pre, done: `${p.name}的文案複製好了` })}>${icon("copy")}複製文案</button>
       </div>`);
   }
@@ -247,6 +248,7 @@ export default function Listing({ params }) {
   const plus = plusRows();
   const plusQty = plus.reduce((a, p) => a + p.qty, 0);
   const Head = (title, sub) => SectionHead(title, { sub });
+  let linkUrl = "";                               // 這個商品的連結（正式版發布好才有）：有了就寫進貼文
   const pg = pageOf(item), { t, rest } = titleParts(item), tall = item.line === "women";
   const body = html`
     <section class=${`pd-first pg-${pg} has-gutter`}><div class=${`sl-lstage ${tall ? "is-tall" : ""}`}>${Shot(item, { eager: true, alt: item.name, ref: (x) => x.setAttribute("data-hero", "true") })}</div></section>
@@ -258,6 +260,11 @@ export default function Listing({ params }) {
       <p class="t-caption t-warn sl-lwarn" ref=${(x) => { warnEl = x; }}></p>
       ${paused ? Paused() : html`<div class="soft-box row g4 sl-lstate">${Stock()}${Switch()}</div>`}
     </section>
+
+    ${paused ? null : html`<section class="section part">
+      ${Head("這個商品的連結", "丟給客人，點開就能直接下單")}
+      ${LinkBox({ listingId: id, onUrl: (u) => { linkUrl = u; paintCopy(false); } })}
+    </section>`}
 
     <section class="section part">
       ${Head("售價怎麼來")}

@@ -16,6 +16,7 @@ import { toast } from "../core/sheet.js";
 import { useOwner } from "../core/store.js";
 import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem, getPool, setPools, setLeft } from "../data/catalog.js";
 import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, lastPickup } from "../data/session.js";
+import { setWishes, setWishesIf, useWishRemote, wishMark } from "../data/wish.js";
 import { ask, at, tokenBox } from "./api.js";
 import { buildCatalog } from "./goods.js";
 import { fitOrder, mergeRecent, sendLine, cannotSend } from "./orders.js";
@@ -23,6 +24,8 @@ import { fitOrder, mergeRecent, sendLine, cannotSend } from "./orders.js";
 const MIN = 60000;
 const RANK = { none: 0, gen: 1, vip: 2 };
 const box = tokenBox("zo_t");                 // 跟原本的商城共用同一個登入
+/** 現在登入的代號（我的商城發布、拿客人的單要用；live/mall.js） */
+export const token = () => box.value;
 const recent = new Map();                     // 剛送出、剛改過的訂單（mergeRecent）
 let member = null;                            // 剛買會員方案時手上的會員資料：{ user, until }
 let info = { pay: { bank: "", linepay: "" }, news: [] };
@@ -62,21 +65,22 @@ function fetchMissed(n = 0) {
 
 const account = () => ask(`/shop/app?t=${encodeURIComponent(box.value)}`);
 
-/** 伺服器給的會員、訂單 → 放進畫面用的資料 */
-function take(j, now = Date.now()) {
+/** 伺服器給的會員、訂單 → 放進畫面用的資料。mark＝開始拿的時候許願動到第幾次（data/wish.js 的 wishMark）：拿的途中送出、拿掉過許願，這一份的許願就不用 */
+function take(j, now = Date.now(), mark = wishMark()) {
   last = now;
   info = { pay: { bank: "", linepay: "", ...j.pay }, news: j.news || [] };
   setPools(j.pools);
   const orders = mergeRecent(j.orders.map((o) => fitOrder(o, getItem, getPool)), recent, now);
   const u = j.user, user = member && now < member.until && RANK[u.tier] < RANK[member.user.tier] ? { ...u, tier: member.user.tier, until: member.user.until, coupons: member.user.coupons, pack: member.user.pack } : u;
   syncAccount({ user: { credit: [], ...user }, orders });
+  if (Array.isArray(j.wishes)) setWishesIf(mark, j.wishes);
   claim();
 }
 
 /** 更新會員和訂單；同時只跑一個 */
 export function refresh() {
-  const who = box.value;
-  busy ||= account().then((j) => { if (box.value === who) take(j); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
+  const who = box.value, mark = wishMark();
+  busy ||= account().then((j) => { if (box.value === who) take(j, Date.now(), mark); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
   return busy;
 }
 const quiet = () => refresh().catch(() => {});
@@ -86,10 +90,24 @@ const refreshLeft = () => ask(`/shop/clr?v=${Date.now()}`).then((r) => setLeft(r
 
 /* ---------- 打開、登入、登出 ---------- */
 
-/** 用 LINE 登入：到 LINE 同意之後，會帶著登入代號回到這裡 */
-export const login = () => { location.href = at("/shop/login?g=APP"); };
+/** 用 LINE 登入：到 LINE 同意之後，會帶著登入代號回到這裡。to＝從連結來的要去哪（data/startlink.js 的 carryOf），伺服器登入完帶回來 */
+export const login = (to = "") => { location.href = at(`/shop/login?g=APP${to ? `&to=${encodeURIComponent(to)}` : ""}`); };
 
 function expire() { box.drop(); restart(); }
+
+/* ---------- 許願（data/wish.js 透過這三個跟伺服器講話） ---------- */
+/** 伺服器回的清單是這個人的才收（送到一半換人登入就不收） */
+const wishCall = async (path, body) => {
+  const who = box.value;
+  const j = await ask(path, { body: { t: who, ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(); throw e; });
+  if (box.value === who && Array.isArray(j.wishes)) setWishes(j.wishes);
+  return j;
+};
+const wishRemote = {
+  send: async (w) => (await wishCall("/shop/wish", w)).wish,
+  drop: async (id) => { await wishCall("/shop/wish/drop", { id }); },
+  pic: (id) => at(`/shop/wish/pic?t=${encodeURIComponent(box.value)}&id=${encodeURIComponent(id)}`),
+};
 function logout() {
   signOut();                                  // 他的購物車留在這支手機，會員、訂單、收件資料清掉
   box.drop();
@@ -104,6 +122,7 @@ export async function open() {
   const token = box.take();
   useOwner(box.who);
   connect({ order, pay, ship, cancel, fee, logout, info: () => ({ ...info, fee: feeDesk, pack: at(`/shop/pack?t=${encodeURIComponent(box.value)}`) }) });
+  useWishRemote(wishRemote);
   if (!token) return { route: "login" };
   useSource(fetchAll);
   try {

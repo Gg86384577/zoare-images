@@ -17,7 +17,8 @@
 /* 黏在最上面的時候：換成玻璃，現在這一個變成一塊圓角 */
 .line-switch.is-stuck { background: var(--vellum); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 .5px 0 rgba(20, 17, 15, .12), 0 16px 22px -20px rgba(20, 17, 15, .35); }
 .line-switch.is-stuck::before { background: var(--vellum); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
-.line-switch.is-stuck button { height: 44px; margin-bottom: 2px; border-radius: 14px; }
+/* 玻璃底下會滑過深色的商品照片，沒選到的那兩個字也用最深的墨色才看得清楚（選到的靠那一塊底色分） */
+.line-switch.is-stuck button { height: 44px; margin-bottom: 2px; border-radius: 14px; color: var(--ink); }
 .line-switch.is-stuck button::before, .line-switch.is-stuck button::after { opacity: 0; }
 
 /* 商品卡：徽章那一行 */
@@ -119,6 +120,11 @@
 
 /* 第一次來 */
 .hm-how { display: flex; flex-direction: column; gap: 18px; }
+/* 每一區最下面：找不到想要的 → 許願 */
+.hm-wish { display: flex; align-items: center; gap: var(--s4); width: 100%; padding: 16px 14px 16px 18px; border-radius: 20px; background: var(--paper); box-shadow: var(--card-line); text-align: left; transition: transform var(--t-fast) var(--ease-out); }
+.hm-wish:active { transform: scale(.985); }
+.hm-wish-go { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 20px; background: var(--surface-2); font-size: var(--fs-name); font-weight: 700; white-space: nowrap; }
+.hm-wish-go .ic { width: 16px; height: 16px; }
 .hm-how li { display: flex; align-items: center; gap: 14px; }
 .hm-how li > span:last-child { display: flex; flex-direction: column; gap: 1px; }
 

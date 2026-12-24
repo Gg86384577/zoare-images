@@ -64,9 +64,9 @@ export function hiddenWhy(id, shop) {
 const waysOf = (pickups) => pickups.map((p) => `${p.name}${p.fee ? ` ${nt(p.fee)}` : ""}`).join("、");
 /** 「怎麼買」三步：照按鈕的字、結單日、取貨方式寫，改了設定這裡就跟著變 */
 export function howSteps({ look, pickups, deadlineText }) {
-  const first = { plus: "選好商品，按「喊 +1」，要幾件就選幾件", dm: "選好商品，按「私訊下單」，把訊息傳給我們", want: "選好商品，按「我要買」，選好要幾件" }[wordOf(look.word).id];
+  const first = `選好商品，按「${wordOf(look.word).name}」，選要幾件`;
   const ways = pickups.map((p) => `${p.name}（${p.fee ? `運費 ${nt(p.fee)}` : "免運費"}）`).join("、");
-  return [first, `${deadlineText ? `${deadlineText} 結單。` : ""}結單後會告訴你金額和付款方式`, ways ? `商品到了就通知你：${ways}` : "商品到了就通知你怎麼拿"];
+  return [first, "填名字和聯絡方式，送出訂單", `${deadlineText ? `${deadlineText} 結單。` : ""}店家會聯絡你，告訴你金額和付款方式`, ways ? `商品到了就通知你：${ways}` : "商品到了就通知你怎麼拿"];
 }
 
 /* ------------------------------------------------------------------ 招牌字、招牌、封面 */
@@ -142,7 +142,7 @@ const tap = (live, cls, label, fn, inner) => (live
 
 /**
  * Face(shop, { live, peek }) → 店面（一個元素）
- *   live：{ open(v), buy(v, 按鈕, 卡片), ask(v), copyLine(按鈕), report() }；沒給就是縮圖
+ *   live：{ open(v), buy(v, 按鈕, 卡片), ask(v), copyLine(按鈕), report(), room(v) }；沒給就是縮圖。room 沒給就看這台手機上的庫存
  *   peek：只畫門面和前幾款商品（「一鍵換風格」的小圖用）
  * 回傳的元素上有 .sync()（喊單後把「剩幾件」換成新的數字）和 .at(段落代號)（拿到某一段，預覽要捲過去用）
  */
@@ -161,7 +161,7 @@ export function Face(shop, { live = null, peek = false } = {}) {
       <i class="store-lead" aria-hidden="true"></i>${Price(v.price)}${When(item)}<span class="store-said" ref=${(x) => { said = x; }}></span></span>`);
     root = html`<article class="store-card is-${kind} ${ntNum(v.price).length > 3 ? "is-long" : ""}" style=${box}>${main}<div class="store-act" ref=${(x) => { buy = x; }}></div></article>`;
     const sync = (first) => {
-      const room = live ? stockOf(item) : v.room, out = room.left === 0, low = room.left > 0 && room.left <= 5;
+      const room = !live ? v.room : live.room ? live.room(v) : stockOf(item), out = room.left === 0, low = room.left > 0 && room.left <= 5;
       root.classList.toggle("is-out", out);
       few.textContent = out ? "已完售" : low ? `剩 ${room.left} 件` : "";
       few.hidden = !out && !low;

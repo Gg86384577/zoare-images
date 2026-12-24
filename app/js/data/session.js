@@ -92,6 +92,9 @@ export const couponsNow = (now = Date.now()) => { const u = S().user; return liv
 /** 批發這張單用哪個等級算（購物車裡有會員方案就先升級）。會員方案只跟批發的單一起結，女裝、代購用 liveTier() */
 export const tierNow = (now = Date.now()) => effectiveTier(cartLines("jp", now), liveTier(now));
 
+/** 可以開自己的商城嗎：只有 VIP（老闆 12/24）。會員過期就不行；伺服器那邊發商城、收客人的單也會再看一次 */
+export const canMall = (now = Date.now()) => liveTier(now) === "vip";
+
 /** 可以拿開團素材（宣傳圖）嗎：VIP 或買了素材包 */
 export const hasPack = (now = Date.now()) => liveTier(now) === "vip" || (S().user.pack || 0) > now;
 

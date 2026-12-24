@@ -8,13 +8,13 @@ import { toast } from "../core/sheet.js";
 import { SectionHead } from "../core/section.js";
 import { nt, num } from "../core/format.js";
 import { Yen, fitYen, Stamp } from "../core/print.js";
-import { office, refresh, todoOf, waitOf, rowsOf, salesOf, daysOf, oldLinks, demoOrder, orderOf, isDemo, STAGES } from "../data/office.js";
+import { office, refresh, todoOf, waitOf, rowsOf, salesOf, daysOf, oldLinks, demoOrder, orderOf, isDemo, STAGES, wishesOf } from "../data/office.js";
 import { live, FreshBtn, DemoTag } from "./office-ui.js";
 import { Bars } from "./office-sales.js";
 import { paint } from "./inbox.js";
 
 /** 最急的那一件，按鈕上寫的字 */
-const VERB = { check: "去對帳", refund: "去退款", match: "去對單", ship: "去寄貨", po: "去叫貨", direct: "看要調哪些", buy: "去買", pack: "去傳資源包", intl: "去填運費", diff: "去處理", mem: "去標記", cost: "去填進價" };
+const VERB = { check: "去對帳", refund: "去退款", match: "去對單", ship: "去寄貨", po: "去叫貨", direct: "看要調哪些", buy: "去買", pack: "去傳資源包", wish: "去看許願", intl: "去填運費", diff: "去處理", mem: "去標記", cost: "去填進價" };
 
 const go = ([route, params]) => nav.push(route, params);
 
@@ -77,18 +77,20 @@ export default function OfficeScreen() {
   function draw(d) {
     const list = todoOf(d), wait = waitOf(d);
     paint(hero, JSON.stringify([list[0] || 0, !!d.warn]), () => Hero(list[0], !!d.warn));
-    paint(main, JSON.stringify([list, wait, d.stats, d.daily, rowsOf(d).length, (d.customers || []).length]), () => html`
+    const wish = wishesOf(d);
+    paint(main, JSON.stringify([list, wait, d.stats, d.daily, rowsOf(d).length, (d.customers || []).length, wish.open.length, wish.all.length]), () => html`
       ${Tiles(d)}
       ${list.length > 1 ? Todos("其他等你做的", list.slice(1)) : null}
       ${wait.length ? Todos("在等別人", wait) : null}
       ${Sales(d)}
-      ${Rows()}`);
+      ${Rows(wish)}`);
   }
 
   /** 最下面：不用每天看的 */
-  function Rows() {
+  function Rows(wish) {
     const old = oldLinks();
     return html`<section class="section part of-rows" aria-label="其他">${SectionHead("其他")}<div class="list">
+      <button class="list-row" type="button" @click=${() => nav.push("wishes")}>${icon("star")}<span class="col grow"><b class="t-title">客人的許願</b><span class="t-caption t-2">${wish.open.length ? `${num(wish.open.length)} 個還沒有結果` : "客人想要什麼、大概幾個、什麼時候訂"}</span></span>${icon("chev-r", "chev")}</button>
       <button class="list-row" type="button" @click=${() => nav.push("payset")}>${icon("card")}<span class="col grow"><b class="t-title">收款資料、公告</b><span class="t-caption t-2">客人付款時看到的帳號、逛逛那頁的公告</span></span>${icon("chev-r", "chev")}</button>
       ${old ? html`<a class="list-row" href=${old.daigou} target="_blank" rel="noopener">${icon("tag")}<span class="col grow"><b class="t-title">代購商品</b><span class="t-caption t-2">上架、改價、匯率，在代購後台做</span></span>${icon("arrow-ur", "chev")}</a>
         <a class="list-row" href=${old.admin} target="_blank" rel="noopener">${icon("grid")}<span class="col grow"><b class="t-title">原本的後台</b><span class="t-caption t-2">同一份訂單，兩邊都能用</span></span>${icon("arrow-ur", "chev")}</a>` : null}

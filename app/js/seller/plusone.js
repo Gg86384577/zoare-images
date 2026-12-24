@@ -16,6 +16,7 @@ import { cartQty, isLive } from "../data/session.js";
 import { seller, itemOf, getListing, listingsView, parsePlusOnes, addPlusOnes, removePlusOne, clearPlusOnes, closeRound, samplePlusOnes, rollup, rollupToCart } from "../data/seller.js";
 import { SectionHead, openItem } from "../shop/parts.js";
 import { follow, ready, Loading, Seg, needText, copyText, undoToast, ntNum, reveal } from "./kit.js";
+import { mallsync, readNews, dropLost } from "../data/mallsync.js";
 
 const draft = { text: "", rows: null, read: "" };          // 貼到一半的留言、整理好但還沒記下的列、那些列是從哪一段留言整理的
 const view = { by: "item", jump: false };                  // 彙總看商品還是看客人；記下後要不要捲到彙總
@@ -26,8 +27,10 @@ let done = null;                                           // 剛結束的那一
 const STEPS = ["貼留言", "記下來", "補不夠的貨"];
 const HINT = "一行一則。看得懂「名字 +2 品名」「名字：品名 +1」「名字 取消 品名」。";
 
-export default function PlusOne() {
+let cameWith = null;                                       // 上一次帶著什麼進來（從「新訂單」進來先看「照客人」，只算一次）
+export default function PlusOne({ params = {} } = {}) {
   if (!ready()) return Loading("整理喊單");
+  if (params.by && params !== cameWith) { cameWith = params; view.by = params.by; }
   const S = seller.get();
   const views = listingsView({ onlyOn: true });
   const roll = rollup();
@@ -142,6 +145,8 @@ export default function PlusOne() {
 
   /* ---------- 3 彙總 ---------- */
 
+  // 客人從連結下單時自己選了取貨方式：先照他選的
+  for (const b of roll.byBuyer) { const id = b.links.map((l) => l.howId).find((x) => pickups.some((p) => p.id === x)); if (id && !pickOf.has(b.who)) pickOf.set(b.who, id); }
   const feeOf = (who) => pickups.find((p) => p.id === pickOf.get(who)) || pickups[0];
   const growBars = () => requestAnimationFrame(() => el.querySelectorAll(".progress[data-v]").forEach((p) => p.style.setProperty("--v", p.dataset.v)));
 
@@ -188,17 +193,21 @@ export default function PlusOne() {
     };
     const card = html`<details class="acc sl-po-buyer" open=${openWho.has(b.who)} @toggle=${(e) => { if (e.currentTarget.open) openWho.add(b.who); else openWho.delete(b.who); }}>
       <summary>
-        <span class="col grow g1"><span class="t-title clamp-1">${b.who}</span><span class="t-caption clamp-2 po-wants">${b.lines.map((l) => `${l.name} ×${l.qty}`).join("、")}</span></span>
+        <span class="col grow g1"><span class="row g2"><span class="t-title clamp-1">${b.who}</span>${b.links.length ? html`<span class="badge">連結下單</span>` : null}</span><span class="t-caption clamp-2 po-wants">${b.lines.map((l) => `${l.name} ×${l.qty}`).join("、")}</span></span>
         <span class="col sl-po-sum"><span ref=${(x) => { sumEl = x; }}></span><span class="t-caption num" ref=${(x) => { noteEl = x; }}></span></span>
       </summary>
       <div class="col g4">
         <p class="t-caption num">${b.qty} 件・商品 ${nt(b.total)}</p>
+        ${b.links.length ? html`<ul class="sl-po-links">${[...new Map(b.links.map((l) => [l.contact, l])).values()].filter((l) => l.contact).map((l) => html`<li class="row g3">
+          <span class="col grow g1"><span class="t-micro t-2">他留的聯絡方式</span><b class="t-name sl-po-contact">${l.contact}</b></span>
+          <button class="btn btn-soft shrink0" type="button" aria-label=${`複製 ${b.who} 的聯絡方式`} @click=${() => copyText(l.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button></li>`)}
+          ${b.links.filter((l) => l.note).map((l) => html`<li class="t-caption"><span class="t-2">備註：</span>${l.note}</li>`)}</ul>` : null}
         <ul class="sl-po-lines">${mine.map((p) => {
           const it = itemOf(getListing(p.listingId).itemId);
           return html`<li class="row g2"><span class="t-name grow clamp-1">${it.name}${p.pick ? `・${p.pick}` : ""}</span><b class="t-name num nowrap">× ${p.qty}</b>
             <button class="icon-btn is-plain" type="button" aria-label=${`拿掉 ${b.who} 的 ${it.name}`} @click=${() => {
               removePlusOne(p.id);
-              undoToast("拿掉了", () => addPlusOnes([{ who: p.who, listingId: p.listingId, qty: p.qty, price: p.price, pick: p.pick }]), { icon: "trash" });
+              undoToast("拿掉了", () => addPlusOnes([{ who: p.who, listingId: p.listingId, qty: p.qty, price: p.price, pick: p.pick, ...(p.link ? { link: p.link, at: p.at } : {}) }]), { icon: "trash" });
             }}>${icon("x", "ic-sm")}</button></li>`;
         })}</ul>
         ${pickups.length > 1 ? html`<div class="chips" role="group" aria-label=${`${b.who} 的取貨方式`}>
@@ -263,6 +272,18 @@ export default function PlusOne() {
       ${views.length ? html`<button class="btn btn-soft" type="button" @click=${() => { reveal(textField, { center: true }); textEl.focus({ preventScroll: true }); }}>去貼留言</button>` : null}
     </div>`;
 
+  /* 客人從連結下單，可是那個商品你已經下架了：沒辦法記進喊單，請直接聯絡他 */
+  const lost = mallsync.get().lost;
+  const lostBlock = lost.length ? html`<section class="section part sl-po-lost">
+    ${SectionHead(`${lost.length} 張單的商品已經下架`, { sub: "客人從連結下的單，請直接聯絡他" })}
+    <ul class="list is-plain">${lost.map((o) => html`<li class="list-row">
+      <span class="col grow g1"><span class="t-name">${o.who}：${o.name}${o.pick ? `（${o.pick}）` : ""} × ${o.qty}</span>
+        <span class="t-caption t-2 sl-po-contact">${[o.contact, o.how, o.note].filter(Boolean).join("・")}</span></span>
+      <button class="btn btn-soft shrink0" type="button" aria-label=${`複製 ${o.who} 的聯絡方式`} @click=${() => copyText(o.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button>
+      <button class="icon-btn is-plain" type="button" aria-label=${`${o.who} 這張處理好了，收起來`} @click=${() => dropLost(o.id)}>${icon("check")}</button>
+    </li>`)}</ul>
+  </section>` : null;
+
   const body = html`
     ${views.length ? html`<section class="section po-paste">
       <div class="field" ref=${(x) => { textField = x; }}>
@@ -279,6 +300,7 @@ export default function PlusOne() {
       <p class="t-name t-2">整單是拿你上架的商品去對留言裡的品名。現在沒有在賣的商品。</p>
       <div><button class="btn btn-primary" type="button" @click=${() => nav.push("library")}>去上架商品${icon("arrow-r")}</button></div></section>`}
 
+    ${lostBlock}
     <div ref=${(x) => { draftHost = x; }}></div>
 
     <section class="section part po-roll" ref=${(x) => { rollEl = x; }}>
@@ -301,8 +323,10 @@ export default function PlusOne() {
         nav.tab("cart");
       }}>${icon("bag")}加進購物車</button>`}` : null;
 
+  if (isLive()) import("../live/mall.js").then((m) => { m.start(); return m.sync(); }).catch(() => {});
   const el = Screen({ title: "整理喊單", sub: "留言貼上來，自動整理好", mast: html`<ol class="po-steps" ref=${(x) => { railHost = x; }}></ol>`, pg: "pink", back: true, className: "sl sl-plus", body, cta });
-  follow(el);
+  follow(el, [mallsync]);
+  readNews();                                               // 新單看到了，首頁的提醒收起來
   if (!openWho.size && roll.byBuyer.length) openWho.add(roll.byBuyer[0].who);
   paintRail(); paintDraft(); paintList();
   el.onShow = () => {

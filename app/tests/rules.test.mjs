@@ -416,3 +416,27 @@ test("只能自己買、只能幫買的代購，說法跟著走；老闆有寫�
   assert.equal(R.isComing({ status: "已出貨", groups: [] }, g("direct")), false);
   assert.equal(R.isComing({ status: "已付款", groups: [] }, g("sh")), false);
 });
+
+test("只有批發分 VIP／非 VIP；代購價格大家一樣（老闆 12/24）", () => {
+  const tiers = ["none", "gen", "vip"];
+  // 代購：每一個商品、每一種買法，三種身分算出來一模一樣，旁邊也不會提示 VIP 省多少
+  const dgs = listItems({ line: "daigou" });
+  assert.ok(dgs.length >= 3);
+  for (const it of dgs) {
+    assert.equal(R.priceOf(it, "vip"), R.priceOf(it, "none"), `${it.id} 代購不能有 VIP 價`);
+    assert.equal(R.vipSave(it), 0, `${it.id} 代購不提示 VIP 省多少`);
+    if (it.quote || R.dgState(it, NOW) !== "open") continue;
+    const mode = it.dg.mode === "self" ? "self" : "buy", variant = it.dg.variants?.[0]?.id;
+    const sums = tiers.map((t) => { const c = check([{ item: it, qty: 1, variant, mode }], t); return [c.total, c.goods, c.ok, c.issues.length]; });
+    assert.ok(sums[0][0] > 0 && sums[0][2] === true, `${it.id} 算得出金額、非會員也能下單（代購沒有門檻）`);
+    assert.deepEqual(sums[1], sums[0], `${it.id} 一般會員和非會員一樣`);
+    assert.deepEqual(sums[2], sums[0], `${it.id} VIP 和非會員一樣`);
+  }
+  // 批發：IP 和女裝都有 VIP 價（有標價的），而且真的比較便宜
+  assert.ok(reg.some((it) => R.priceOf(it, "vip") < R.priceOf(it, "none")), "IP 批發有 VIP 價");
+  assert.ok(listItems({ line: "women" }).some((it) => !it.quote && R.priceOf(it, "vip") < R.priceOf(it, "none")), "女裝批發有 VIP 價");
+  // 寫給客人看的字：VIP 的好處要說是批發，而且說到代購同價
+  assert.match(R.TIERS.vip.perks[0], /^批發用 VIP 價/);
+  assert.match(R.TIERS.vip.perks[0], /代購.*同價/);
+  assert.match(R.getPlan("vip").text, /^批發用 VIP 價/);
+});

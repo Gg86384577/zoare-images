@@ -44,7 +44,7 @@ const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: 
  *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper（不寫就照分頁）
  *  - mast: false：不要大標；"own"：內容裡自己有大標（商品頁、店面）；給一個節點＝大標下面再放東西（跟大標同一塊顏色）
  *  - root: 分頁的第一層（看得到分頁列）
- *  - back: 左上角放「← 上一頁的名字」；brand: 左上角放 ZOARÉ 字標（圖檔）
+ *  - back: 左上角放「← 上一頁的名字」；brand: 左上角放 ZOARÉ 字標（圖檔）。app 自己有名字的（openApp 的 def.brand，例如 QBI bot）就放那個字
  *  - right: 右上角的節點（通常是 .icon-btn）
  *  - cta: 貼底的購買單裡的內容（這個畫面唯一的主要按鈕放這裡）
  */
@@ -62,7 +62,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
     const leftNode = back
       ? html`<button class="nav-back" type="button" aria-label=${from === "返回" ? "返回" : `返回${from}`} @click=${() => (onBack ? onBack() : nav.pop())}>${icon("arrow-l")}<span>${from}</span></button>`
       : brand
-        ? html`<span class="nav-brand"><img class="logo" src=${LOGO} alt="ZOARÉ"></span>`
+        ? html`<span class="nav-brand">${active?.def.brand ? html`<b class="wordmark">${active.def.brand}</b>` : html`<img class="logo" src=${LOGO} alt="ZOARÉ">`}</span>`
         : left;
     const name = big || mast === "own" ? html`<div class="nav-title" aria-hidden="true">${title}</div>` : title ? html`<h1 class="nav-title">${title}</h1>` : html`<div class="nav-title"></div>`;
     bar = html`<header class=${`navbar ${big || pg ? `pg-${page}` : ""}`}>
@@ -332,6 +332,8 @@ export async function openApp(def, { tab } = {}) {
   const mine = active, gate = await def.onOpen?.();
   if (active !== mine) return;                                       // 等的時候又重開了一次，讓後面那次來
   if (gate?.route) { mine.gate = true; mine.stacks[first.id] = [{ route: gate.route, params: gate.params || {}, scrollTop: 0 }]; }
+  // 從連結進來、要直接看某一頁（某個商品、許願）：疊在第一個分頁上面，按返回就回到首頁
+  else if (gate?.push && def.routes[gate.push.route]) mine.stacks[first.id].push({ route: gate.push.route, params: gate.push.params || {}, scrollTop: 0 });
   await show(top(), old ? "app" : null);
   // 背景預先載入其他畫面，之後換頁才順
   const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));

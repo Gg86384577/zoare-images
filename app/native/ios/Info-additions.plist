@@ -4,7 +4,7 @@
 <dict>
 	<!-- Siri 認的就是這個名字 -->
 	<key>CFBundleDisplayName</key>
-	<string>ZOARÉ</string>
+	<string>QBI bot</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh-Hant</string>
 	<!-- Siri 聽不懂上面那個名字的時候，還可以認的別名：最多三個，要跟 app 的名字有關 -->
@@ -12,7 +12,13 @@
 	<array>
 		<dict>
 			<key>INAlternativeAppName</key>
-			<string>Zoare</string>
+			<string>QBI</string>
+			<key>INAlternativeAppNamePronunciationHint</key>
+			<string>Q B I</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>QBI 自動化平台</string>
 		</dict>
 	</array>
 	<!-- 下面兩段會出現在 iPhone 問「要不要允許」的時候。給調度台裡的麥克風按鈕用，只用 Siri 的話不會問 -->

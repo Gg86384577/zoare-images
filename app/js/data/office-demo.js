@@ -47,9 +47,21 @@ function proxy(h, who, id, vi, q, more = {}) {
     form: { name, phone: `0912-000-${String(101 + i)}`, ship: "7-11 賣貨便", addr: STORE[i % STORE.length], note: "", pay: "轉帳" }, ...more, ...(more.paid ? { status: more.status || "已付款", paidAt: at(D.now - more.paid * HOUR) } : {}) };
 }
 
+/** 示範的許願：跟正式的長得一樣（app-wish.js 給後台的那一份） */
+function wishes(now) {
+  const one = (id, who, h, more) => ({ id, uid: uid(who), name: PEOPLE[who][0], at: now - h * HOUR, zone: "jp", from: "", text: "", link: "", qty: 1, when: "now", pic: 0, st: "new", reply: "", rat: 0, pid: "", ...more });
+  return [
+    one("WQBA2222", "mi", 1.5, { text: "史努比 皇冠系列 毛絨掛件，想要照片這款的其他顏色", qty: 60, when: "week", link: "https://example.com/item/crown-charm", pic: 1, img: getItem("p029")?.img || "" }),
+    one("WQBB2222", "kuan", 5, { zone: "women", text: "短版針織外套，米白、淺灰各一半", qty: 10, when: "month" }),
+    one("WQBC2222", "yu", 26, { zone: "daigou", from: "kr", text: "韓國限定保溫杯 500ml 奶油白", qty: 5, when: "now", st: "look", reply: "在問韓國那邊了", rat: now - 20 * HOUR }),
+    one("WQBD2222", "an", 80, { text: "三麗鷗 大耳狗 文具組", qty: 30, when: "later", st: "found", reply: "找到了，下週開放下單", rat: now - 50 * HOUR }),
+  ];
+}
+
 function boot(now) {
   D = { now, orders: [], batches: [], past: {}, carts: [], friends: ["bear", "ting"].map(uid), bank: "銀行：示範銀行（代碼 000）\n帳號：000-000-000000\n戶名：示範帳戶", linepay: "收款人：示範帳戶\nLINE ID：demo", news: [{ d: md(day(now - 2 * DAY)), t: "聖誕新品上架，批發區往下滑就看得到" }, { d: md(day(now - 9 * DAY)), t: "年底出貨到 12/30，1/4 恢復" }], tiers: {} };
   seq = 0;
+  D.wishes = wishes(now);
   const day0 = (n) => at(now - n * DAY);
   const batch = (id, m, ago, extra = {}) => { D.batches.push({ id, m, at: day0(ago), status: "已叫貨", ...extra }); return { at: day0(ago), bid: id }; };
   const h8 = batch("B1212-7QK", "湊單組 H8", 11), a9 = batch("B1203-2MD", "湊單組 A9", 20, { status: "已到貨", arrAt: day0(0.8) });
@@ -183,7 +195,9 @@ function snapshot() {
   for (const u of D.friends) if (!cust[u]) { const [name, tier] = PEOPLE[u.slice(5)]; cust[u] = { uid: u, name, orders: 0, spent: 0, last: "", tier: D.tiers[u]?.tier || tier }; }
   const customers = Object.values(cust).map((c) => ({ ...c, until: c.tier === "none" ? "" : D.tiers[c.uid]?.until || md(day(D.now + 18 * DAY)) })).sort((a, b) => b.spent - a.spent);
   const counts = {}; for (const o of orders) counts[o.status] = (counts[o.status] || 0) + 1;
-  return { ok: true, carts: D.carts, orders, stats, daily, counts, customers, top: Object.values(top).sort((a, b) => b.q - a.q).slice(0, 20), dgMissingList: [], dg: {},
+  const open = (w) => w.st === "new" || w.st === "look";
+  const wishList = [...D.wishes].sort((a, b) => open(b) - open(a) || (open(a) ? b.at - a.at : (b.rat || b.at) - (a.rat || a.at)));
+  return { ok: true, carts: D.carts, orders, wishes: wishList, stats, daily, counts, customers, top: Object.values(top).sort((a, b) => b.q - a.q).slice(0, 20), dgMissingList: [], dg: {},
     pools: { need: NEED, rate: 4.9, list, waiting: [], P: {}, ready, hold, batches: D.batches.map((b) => { const os = b.orders ? b.orders.map((id) => byId.get(id)).filter(Boolean) : D.orders.filter((o) => o.po?.[b.m]?.bid === b.id); return { ...b, orders: os.map((o) => o.id), n: os.length, nt: Math.round(os.reduce((n, o) => n + o.lines.filter((l) => l.m === b.m).reduce((a, l) => a + costOf(l) * l.q, 0), 0)) }; }) },
     members: { vip: { q: 14, amt: 14000, m: 3, mamt: 3000 }, member: { q: 41, amt: 4100, m: 9, mamt: 900 }, active: { vip: customers.filter((c) => c.tier === "vip").length, member: customers.filter((c) => c.tier === "member").length } },
     settings: { bank: D.bank, linepay: D.linepay, news: D.news } };
@@ -323,6 +337,15 @@ export async function tier(who, t) {
   await load(); await think();
   D.tiers[who] = { tier: t, until: t === "none" ? "" : md(day(D.now + 30 * DAY)) };
   return `已設定為 ${TIER[t]}${t === "none" ? "" : `，有效到 ${D.tiers[who].until}`}`;
+}
+/** 回客人的許願（示範：不會真的傳 LINE） */
+export async function wish({ uid: who, id, st, reply = "", pid = "", was }) {
+  await load(); await think();
+  const w = D.wishes.find((x) => x.uid === who && x.id === id);
+  if (!w) throw Object.assign(new Error("這個許願不在了，客人可能自己拿掉了"), { known: true, data: { stale: true } });
+  if (was && was !== `${w.st}|${w.rat || 0}`) throw Object.assign(new Error("這個許願剛剛有變動，先看一下最新的再回"), { known: true, data: { stale: true } });
+  Object.assign(w, { st, reply, rat: Date.now(), pid: st === "none" ? "" : pid });
+  return { ok: true, sent: st !== "look", wish: { ...w } };
 }
 /** 示範：有客人剛下了一張單 */
 export function arrive() {

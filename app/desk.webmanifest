@@ -1,6 +1,6 @@
 {
-  "name": "ZOARÉ 調度台",
-  "short_name": "調度台",
+  "name": "QBI bot｜自動化平台",
+  "short_name": "QBI bot",
   "description": "交代事情、派 bot 工作、看訂單",
   "lang": "zh-Hant",
   "start_url": "./desk.html",

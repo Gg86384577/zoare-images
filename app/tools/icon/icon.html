@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>兩個 app 的圖示</title><style>
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>兩個 app 的圖示</title><link rel="stylesheet" href="../../fonts/fonts.css"><style>
 /* 兩個 app 圖示的原稿。logo 用貓咪那一版的圖檔（media/logo-cat.png、logo-cat-w.png），不重畫、不重打字。
    出圖：node app/tools/icon/make.cjs → app/media/icon-shop-*.png、icon-desk-*.png
    注意：手上的 logo 圖檔只有 357×123，1024 那張是放大的。送 App Store 之前換成原始的大圖，這裡不用改。 */
@@ -8,9 +8,12 @@ html,body{margin:0;background:#000}
 .icon img{position:absolute;left:50%;top:356px;width:904px;transform:translateX(-50%)}
 /* 客人的商城：檸檬黃 */
 #shop{background:#ffdc0a}
-/* 老闆的調度台：切割墊的綠和格線 */
+/* 老闆的 QBI bot｜自動化平台（調度台）：切割墊的綠和格線。這個名字還沒有 logo 圖檔，先用字排一個；有正式的 logo 再換成圖 */
 #desk{--g:rgba(255,255,255,.16);background:linear-gradient(var(--g) 4px,transparent 4px) -2px -2px/128px 128px,linear-gradient(90deg,var(--g) 4px,transparent 4px) -2px -2px/128px 128px,#0f6b4f}
+#desk{color:#fff}
+#desk .q{position:absolute;left:0;right:0;top:170px;text-align:center;font-family:"ZO Fat","ZO Ming",serif;font-weight:400;font-size:452px;line-height:1;letter-spacing:-.012em}
+#desk .p{position:absolute;right:104px;top:632px;background:#ffdc0a;color:#0b3d2e;border-radius:999px;padding:26px 74px 30px;font-family:"ZO Hei",sans-serif;font-weight:900;font-size:118px;line-height:1;letter-spacing:.06em}
 </style></head><body><div class="row">
 <div class="icon" id="shop"><img src="../../media/logo-cat.png"></div>
-<div class="icon" id="desk"><img src="../../media/logo-cat-w.png"></div>
+<div class="icon" id="desk"><div class="q">QBI</div><div class="p">bot</div></div>
 </div></body></html>

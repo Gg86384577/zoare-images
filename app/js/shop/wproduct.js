@@ -16,6 +16,7 @@ import { Yen } from "../core/print.js";
 import { SizeChart } from "../core/sizes.js";
 import { chartOf, specRows, sizesText } from "../data/size.js";
 import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, SpecTable, AskSize, titleSize } from "./product.js";
 import { CartButton, addWithFx, openLineSheet } from "./home.js";
 
@@ -129,6 +130,7 @@ export default function WProduct({ params }) {
       title: "用 LINE 問報價",
       lead: "這款還沒標價。用 LINE 問我們，話已經幫你寫好。我們回你價格，確認後再下單。",
       message: [`想問女裝報價：${item.name}`, ...(lines.length ? lines : ["顏色／尺寸／件數："]), `（每款 ${WOMEN_MIN} 件起）`].join("\n"),
+      zone: "women",
     });
   }
 
@@ -146,7 +148,7 @@ export default function WProduct({ params }) {
     pg: "pink",
     back: true,
     className: "sb sb-wproduct",
-    right: html`${cartBtn}${SaveButton(item)}`,
+    right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
       <section class="pd-first is-tall pg-pink">${gallery}</section>

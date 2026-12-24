@@ -1,6 +1,6 @@
 // 客人版 — 怎麼買（一本說明書）
 // 八章，白底，靠留白分開：章節數字＋一句大標，下面用圖或可以點的小東西講一件事。
-// 步驟（批發｜代購｜女裝）→ 湊單是什麼（會動的進度條）→ 現貨和預購（真的徽章）→ 運費（可以試算）
+// 步驟（IP批發｜女裝批發｜各國代購）→ 湊單是什麼（會動的進度條）→ 現貨和預購（真的徽章）→ 運費（可以試算）
 // → 付款和回報後五碼 → 會員差在哪 → 收到有問題 → 用 LINE 找我們。目錄黏在最上面，現在看到哪一章就反白。
 
 import { html } from "../core/dom.js";
@@ -43,7 +43,7 @@ export default function Help() {
   let line = session.get().line;
   let el;
 
-  /* ---- 步驟：批發｜代購｜女裝 ---- */
+  /* ---- 步驟：IP批發｜女裝批發｜各國代購 ---- */
   const stepsHost = html`<ol class="hp-steps"></ol>`;
   const seg = html`<div class="seg" role="group" aria-label="看哪一種的步驟" style=${`--n:${LINES.length}`}><i class="seg-thumb"></i>
     ${LINES.map((l) => html`<button type="button" data-line=${l.id} @click=${() => showSteps(l.id, true)}>${l.name}</button>`)}
@@ -178,8 +178,9 @@ export default function Help() {
         <ul class="hp-tiers">
           ${tierRow("none", html`<b class="t-title">免費</b>`, `整張訂單滿 ${nt(NON_MIN)} 才能下單，用一般價，沒有運費券。`)}
           ${tierRow("gen", html`<span class="hp-fee">${Yen(plan("gen").price, { size: 24 })}<span class="t-caption t-2">／${plan("gen").per}</span></span>`, `混搭滿 ${GEN_MIN_QTY} 件就能下單，不看金額。用一般價，每月 ${TIERS.gen.coupons.dom} 張國內運費券。`)}
-          ${tierRow("vip", html`<span class="hp-fee">${Yen(plan("vip").price, { size: 24 })}<span class="t-caption t-2">／${plan("vip").per}</span></span>`, `沒有門檻，1 件也能買。每件用 VIP 價，每月國內 ${TIERS.vip.coupons.dom} 張＋國際 ${TIERS.vip.coupons.intl} 張運費券。`)}
+          ${tierRow("vip", html`<span class="hp-fee">${Yen(plan("vip").price, { size: 24 })}<span class="t-caption t-2">／${plan("vip").per}</span></span>`, `沒有門檻，1 件也能買。批發每件用 VIP 價，每月國內 ${TIERS.vip.coupons.dom} 張＋國際 ${TIERS.vip.coupons.intl} 張運費券。`)}
         </ul>
+        <p class="t-caption t-2">會員價只有批發（IP、女裝）有。代購價格大家一樣，不分會員。</p>
         <button class="btn btn-ghost" type="button" @click=${() => nav.push("member")}>看會員方案</button>`)}
 
       ${sec("defect", 7, "收到有問題，跟我們說", html`
@@ -190,7 +191,7 @@ export default function Help() {
 
       ${sec("contact", 8, "還是不確定？直接問", html`
         <div class="soft-box col g1"><span class="t-caption t-2">ZOARÉ 官方 LINE</span><b class="num hp-line">${LINE_ID}</b></div>
-        <button class="btn btn-line btn-lg btn-block" type="button" @click=${() => openLineSheet()}>用 LINE 找我們</button>`)}`,
+        <button class="btn btn-line btn-lg btn-block" type="button" @click=${() => openLineSheet({ zone: "ask" })}>用 LINE 找我們</button>`)}`,
   });
 
   /** 目錄：現在看到哪一章，那一格反白、捲到看得到的地方 */

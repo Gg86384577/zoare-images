@@ -21,7 +21,10 @@ const opt = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--
 const PORT = opt.port || 8787;
 const W = +(opt.w || 390), H = +(opt.h || 844);
 
-// 每個畫面要帶什麼參數（要用到資料的，就在畫面裡現查）
+// 每個畫面要帶什麼參數（要用到資料的，就在畫面裡現查）。
+// act＝畫面打開之後再做的動作（點開面板之類的），做完才量：["click", 選擇器]｜["fill", 選擇器, 字]｜["wait", 毫秒]｜["js", 程式]
+const TOP = "#device .stack > .screen:last-child ";
+const PICK = ["js", "document.querySelectorAll('.sheet .store-choice').forEach((r) => r.querySelector('.store-cat').click())"];   // 商品面板上每一種款式先選第一個
 const ROUTES = {
   shop: [
     { tab: "home" }, { tab: "home", js: "S.setLine('daigou')", name: "home-代購" }, { tab: "home", js: "S.setLine('women')", name: "home-女裝" },
@@ -50,10 +53,21 @@ const ROUTES = {
     { route: "order", params: "({ id: S.listOrders({ status: '已到貨' }).find((o) => o.line === 'daigou').id })", name: "order-補運費" },
     { route: "order", params: "({ id: S.listOrders({ line: 'women' })[0].id })", name: "order-女裝" },
     { tab: "me" }, { route: "member" }, { route: "login" },
+    // 許願（先問數量、時間）、把商品分享出去、用 LINE 找我們（分三區）
+    { route: "wish", params: "({ tab: 'new' })", name: "wish-表單" },
+    { route: "wish", params: "({ tab: 'new' })", name: "wish-沒填就送", act: [["click", TOP + ".cta-bar .btn-primary"]] },
+    { route: "wish", params: "({ tab: 'mine' })", name: "wish-我的許願" },
+    { route: "wish", params: "({ tab: 'mine' })", name: "wish-用LINE說要訂", act: [["click", TOP + ".ws-card .btn-soft:has-text('LINE')"]] },
+    { route: "product", params: "({ id: 'p001' })", name: "product-分享", act: [["click", TOP + "[aria-label^='分享：']"]] },
+    { route: "help", name: "help-LINE三區", act: [["click", TOP + "button:has-text('用 LINE 找我們')"]] },
+    { tab: "me", name: "me-客服LINE", act: [["click", TOP + ".list-row:has-text('客服 LINE')"]] },
   ],
   seller: [
-    { tab: "mall", name: "mall-還沒開店", js: "M.resetSeller()" },
-    { tab: "mall", js: "M.seedSeller()" },
+    // 只有 VIP 可以開自己的商城：不是 VIP 看到的那一頁、VIP 到期（開過店）看到的那一頁，也都要量
+    { tab: "mall", name: "mall-VIP才能開", js: "M.resetSeller(); S.setTier('gen')" },
+    { tab: "mall", name: "mall-還沒開店", js: "M.resetSeller(); S.setTier('vip')" },
+    { tab: "mall", name: "mall-VIP到期", js: "M.seedSeller(); S.setTier('gen')" },
+    { tab: "mall", js: "S.setTier('vip'); M.seedSeller()" },
     { route: "library" }, { route: "formulas" },
     { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },
     { route: "listing", params: "({ id: M.seller.get().listings[0].id })" },
@@ -63,6 +77,13 @@ const ROUTES = {
     { route: "listing", params: "({ id: M.seller.get().listings.find((l) => Z.chartOf(M.itemOf(l.itemId))).id })", name: "listing-尺寸表" },
     { route: "listing", params: "({ id: M.seller.get().listings.find((l) => M.itemOf(l.itemId).own && Z.sizeOf(M.itemOf(l.itemId))).id })", name: "listing-自己的" },
     { route: "ownitem", params: "({ id: M.ownItems().find((o) => Z.sizeOf(o)).id })", name: "ownitem-有尺寸" },
+    // 每個商品自己的連結：VIP 的客人點開看到的店、直接打開那個商品、填單、送出之後
+    { route: "visit", params: "({ m: 'demo' })", js: "S.setTier('vip'); M.seedSeller()", name: "visit-客人點開" },
+    { route: "visit", params: "({ m: 'demo', p: M.seller.get().listings[0].id })", name: "visit-直接開商品" },
+    { route: "visit", params: "({ m: 'demo', p: M.seller.get().listings[0].id })", name: "visit-沒選款式就下單", act: [["click", ".sheet .store-buy >> nth=-1"]] },
+    { route: "visit", params: "({ m: 'demo', p: M.seller.get().listings[0].id })", name: "visit-填單", act: [PICK, ["click", ".sheet .store-buy >> nth=-1"], ["wait", 500]] },
+    { route: "visit", params: "({ m: 'demo', p: M.seller.get().listings[0].id })", name: "visit-沒填就送", act: [PICK, ["click", ".sheet .store-buy >> nth=-1"], ["wait", 500], ["fill", "#vo-name", ""], ["click", ".sheet .store-buy >> nth=-1"]] },
+    { route: "visit", params: "({ m: 'demo', p: M.seller.get().listings[0].id })", name: "visit-送出了", act: [PICK, ["click", ".sheet .store-buy >> nth=-1"], ["wait", 500], ["js", "document.querySelector('.sheet .store-ways .store-cat')?.click()"], ["click", ".sheet .store-buy >> nth=-1"], ["wait", 900]] },
   ],
   console: [
     { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "bots" }, { route: "modules" }, { route: "usage" }, { route: "siri" },
@@ -77,6 +98,11 @@ const ROUTES = {
     ...["check", "buy", "pack", "coming", "fee", "refund"].map((s) => ({ route: "order", params: `({ id: O.rowsOf(O.office.get().data).find((r) => r.stage === '${s}' && r.o.plat === 'daigou').o.id })`, name: `order-代購-${s}` })),
     { route: "pools" }, { route: "pool", params: "({ m: O.office.get().data.pools.list.find((p) => p.ready).m })", name: "pool-湊滿了" }, { route: "pool", params: "({ m: O.office.get().data.pools.list.find((p) => !p.ready).m })", name: "pool-還在湊" },
     { route: "ship" }, { route: "people" }, { route: "sales" }, { route: "payset" },
+    // 客人的許願：還沒有結果的、回過的、回覆的面板（選「上架了」會多一格貼商品）、客人附的照片
+    { route: "wishes" }, { route: "wishes", params: "({ tab: 'done' })", name: "wishes-回過的" },
+    { route: "wishes", name: "wishes-回覆", act: [["click", TOP + ".of-wish .btn-soft"], ["click", ".sheet .choice >> nth=2"]] },
+    { route: "wishes", name: "wishes-沒選就送", act: [["click", TOP + ".of-wish .btn-soft"], ["click", ".sheet .sheet-foot .btn-dark"]] },
+    { route: "wishes", name: "wishes-照片", act: [["click", TOP + ".of-wish-pic"]] },
   ],
 };
 // 兩個 app 各有自己的網頁：客人的商城（逛街＋我的商城）、老闆的調度台
@@ -348,6 +374,7 @@ async function main() {
     const name = step.name || step.route || step.tab || "screen";
     const before = errs.length;
     try {
+      for (let i = 0; i < 3 && (await pg.locator(".sheet").count()); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(450); }   // 上一個打開的面板先關掉
       await pg.evaluate(async ({ step, app, accent }) => {
         const [C, S, M, K, Z] = await Promise.all([import("/js/data/catalog.js"), import("/js/data/session.js"), import("/js/data/seller.js"), import("/js/data/console.js"), import("/js/data/size.js")]);
         if (accent) (await import("/js/data/prefs.js")).setColor(app === "console" ? "console" : "shop", accent);   // --accent=代號：換一個顏色再量
@@ -364,6 +391,12 @@ async function main() {
         if (step.route) await nav.push(step.route, params); else await nav.refresh();
       }, { step, app, accent: opt.accent && opt.accent !== true ? opt.accent : "" });
       await pg.waitForTimeout(+(opt.wait || 1300));
+      for (const [what, a, b2] of step.act || []) {
+        if (what === "wait") await pg.waitForTimeout(a);
+        else if (what === "fill") await pg.locator(a).fill(b2);
+        else if (what === "js") await pg.evaluate(a);
+        else { await pg.locator(a).first().click({ timeout: 8000 }); await pg.waitForTimeout(750); }
+      }
       // 整個畫面由上往下一段一段量
       const merged = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], blend: [], crop: [], checked: 0 };
       const key = (x) => JSON.stringify(x);

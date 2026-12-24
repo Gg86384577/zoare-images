@@ -209,6 +209,18 @@ export function parseTypeChoice(text) {
   return null;
 }
 
+// ---------- app 的三區（老闆 12/24：LINE 官方一樣分三區）----------
+// app 裡「用 LINE 問」幫客人寫好的話，開頭帶著是從哪一區問的：【IP批發】【女裝批發】【各國代購】（app/js/shop/lineapp.js）。
+// 有帶就照它算線別（前兩個是批發、第三個是代購），不用再問「批發還是代購」；記號拿掉之後才去比對常見問題。
+export const LINE_ZONES = { jp: ["IP批發", "wholesale"], women: ["女裝批發", "wholesale"], daigou: ["各國代購", "daigou"] };
+/** 開頭有三區的記號 → { zone, label, type, rest（記號後面的話） }；沒有 → null */
+export function zoneTag(text) {
+  const s = String(text || ""), m = /^\s*【\s*((?:IP|ＩＰ|ip)批發|女裝批發|各國代購)\s*】\s*/.exec(s);
+  if (!m) return null;
+  const label = m[1].replace(/^(?:ＩＰ|ip)/, "IP"), zone = Object.keys(LINE_ZONES).find((z) => LINE_ZONES[z][0] === label);
+  return { zone, label, type: LINE_ZONES[zone][1], rest: s.slice(m[0].length).trim() };
+}
+
 // 客人這句明確講到哪一線：只提代購 → daigou；只提批發 → wholesale；都提或都沒提 → null
 export function explicitType(text) {
   const t = String(text || "");

@@ -40,7 +40,7 @@ function ruleOf(line, check) {
     r = { mode: "count", have: styles - short, need: styles, unit: "款", gap: `還有 ${short} 款沒滿 ${WOMEN_MIN} 件`,
       rule: `女裝每款 ${WOMEN_MIN} 件起，可以混色（同一款不同顏色加起來算）。` };
   } else if (line === "daigou") {
-    r = { mode: "free", title: "代購沒有門檻", rule: "照每款的限購數量就好。運費等到貨秤重後再補。" };
+    r = { mode: "free", flat: true, title: "代購沒有門檻", rule: "價格大家一樣，不分會員。照每款的限購數量就好，運費等到貨秤重後再補。" };      // 只有批發分 VIP／非 VIP（老闆 12/24）
   } else {
     const qty = of(["pool", "direct"], "qty"), amount = of(["pool", "direct"], "sub"), clr = of(["clr"], "qty");
     const also = clr ? "跳樓大拍賣另外算。" : "";
@@ -109,6 +109,7 @@ function openRules() {
       <ol class="sb-notes">
         <li>${No(1)}<span>每款商品有自己的「一次買幾個」，按 ＋ － 會自動照單位加減。</span></li>
         <li>${No(2)}<span>跳樓大拍賣是另一區：專區自己湊滿 ${CLR_MIN} 件就能下單，不算進上面的門檻。</span></li>
+        <li>${No(3)}<span>上面是批發的門檻。代購沒有門檻，價格大家一樣，不分會員。</span></li>
       </ol>`,
     foot: html`<button class="btn btn-ghost" type="button" @click=${() => { s.close(); nav.push("member"); }}>看會員方案</button>`,
   });
@@ -281,7 +282,8 @@ export default function Cart({ params }) {
     }
 
     function set(vm, first) {
-      tag.replaceChildren(TierTag(vm.tier), vm.tier !== liveTier() ? html`<span class="t-micro">車裡有這個方案，這張單先用它算</span>` : "");
+      if (vm.flat) tag.replaceChildren(html`<span class="tag">不分會員</span>`);          // 代購：會員等級不影響價格和門檻，不掛等級
+      else tag.replaceChildren(TierTag(vm.tier), vm.tier !== liveTier() ? html`<span class="t-micro">車裡有這個方案，這張單先用它算</span>` : "");
       el.className = `sb-hero is-${vm.mode} ${vm.met && vm.ok ? "is-ok" : ""} ${el.classList.contains("fx-rise") ? "fx-rise" : ""}`;
       if (vm.mode === "free") { mount(gauge, null); stampAt.replaceChildren(); big.textContent = ""; unit.textContent = ""; }
       else {

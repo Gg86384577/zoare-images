@@ -91,3 +91,21 @@
 .sl-count-step { align-self: flex-start; height: 56px; }
 .sl-count-step button { height: 56px; width: 50px; }
 .sl-count-step .input { width: 100px; min-height: 56px; padding: 6px 4px; font-family: var(--fat); font-size: 28px; line-height: 1; text-align: center; background: none; box-shadow: none; }
+
+/* ---------- 連結：這個商品（或整家店）的網址 ---------- */
+.sl-link-url { min-width: 0; font-size: var(--fs-name); font-weight: 700; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.sl-share .sl-link { flex-shrink: 0; }
+/* ---------- 客人從連結下的單 ---------- */
+.sl-newsrow > i { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
+.sl-newsrow > i .ic { width: 22px; height: 22px; }
+.sl-po-links { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r2); background: var(--surface-2); }
+.sl-po-contact { overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.sl-po-lost .list-row { align-items: flex-start; }
+/* ---------- 客人點連結看到的店（沒有 app 的分頁列） ---------- */
+.sl-visit.no-navbar .screen-scroll { padding-top: 0; }
+.sl-visit.no-navbar .screen-scroll > .sl-visit-host > .store { border-radius: 0; box-shadow: none; padding-top: var(--safe-t); padding-bottom: calc(var(--safe-b) + 24px); }
+.sl-visit-host { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 100%; }
+.sl-visit-host > .store { flex: 1 0 auto; border-radius: 26px 26px 0 0; padding-bottom: calc(var(--safe-b) + 24px); }
+.sl-visit-wait { display: flex; flex-direction: column; gap: var(--s5); padding: calc(var(--safe-t) + var(--s6)) var(--s6) var(--s6); }
+.sl-visit-card { display: flex; flex-direction: column; align-items: center; gap: var(--s4); margin: auto; padding: var(--s8) var(--s7); text-align: center; }
+.sl-visit-card > .ic { width: 44px; height: 44px; }

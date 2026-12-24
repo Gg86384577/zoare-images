@@ -35,6 +35,8 @@ const MORE = {
   seller: [
     { name: "listing-自己量", route: "listing", params: "({ id: M.seller.get().listings.find((l) => !M.itemOf(l.itemId).own && !Z.sizeOf(M.itemOf(l.itemId)) && !Z.chartOf(M.itemOf(l.itemId)) && !M.itemOf(l.itemId).sizes?.length).id })", act: [["click", TOP + ".sl-lsize .btn"]] },
     { name: "storefront-商品", route: "storefront", act: [["click", TOP + ".store-card"]] },
+    { name: "mall-到期看客人的單", tab: "mall", js: "S.setTier('gen')", act: [["click", TOP + ".sl-lock .btn-soft"]] },
+    { name: "mall-續了", tab: "mall", js: "S.setTier('vip')" },
     { name: "ownitem-衣服尺寸表", route: "ownitem", act: [["fill", TOP + "#own-sizes", "S、M"], ["click", TOP + ".sl-own-spec .seg button >> nth=1"], ["click", TOP + ".sl-own-spec .chips .chip >> nth=0"], ["click", TOP + ".sl-own-spec .chips .chip >> nth=2"]] },
   ],
   console: [

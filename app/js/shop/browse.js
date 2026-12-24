@@ -1,5 +1,5 @@
 // 客人版 — 逛逛
-// 由上到下：搜尋（往下滑會黏在最上面）→ 批發｜代購｜女裝 → 一塊淡色：現在在看什麼、幾款、分類 → 篩選、這條線的規則一句話
+// 由上到下：搜尋（往下滑會黏在最上面）→ IP批發｜女裝批發｜各國代購 → 一塊淡色：現在在看什麼、幾款、分類 → 篩選、這條線的規則一句話
 //          → 商品：九個一組，第一個寬寬的一塊（淡色底），其他兩個一排，格子都一樣大
 // 條件會記住（切到別頁再回來還在）；從首頁、商品頁帶條件進來時，會先清掉舊的再套上新的。
 // 商品可能有兩萬款：每一頁先佔好位子（高度固定），滑到附近才把商品排進去。
@@ -202,7 +202,7 @@ export default function Browse({ params }) {
   function apply(animate) {
     const list = found();
     const cat = catsOf(line()).find((c) => c.id === f().cat);
-    const title = memo.q ? `「${memo.q}」` : cat ? cat.name : f().pool ? poolName() : `全部${lineOf(line()).name}`;
+    const title = memo.q ? `「${memo.q}」` : cat ? cat.name : f().pool ? poolName() : `全部${lineOf(line()).short}`;
     let countEl;
     headHost.replaceChildren(html`
       <div class="col grow"><h2 class="t-display clamp-2">${title}</h2>
@@ -254,6 +254,7 @@ export default function Browse({ params }) {
         <button class="btn btn-primary" type="button" @click=${clearAll}>看全部商品</button>
         ${loose ? html`<button class="btn btn-ghost" type="button" @click=${() => { Object.assign(f(), blank(), { sort: f().sort }); paintCats(); paintFilters(); apply(true); }}>拿掉篩選（${loose} 款）</button>` : null}
         ${elsewhere.map(({ l, n }) => html`<button class="btn btn-ghost" type="button" @click=${() => switchLine(l.id)}>看${l.name}的 ${n} 款</button>`)}
+        ${memo.q ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("wish", { zone: line(), q: memo.q })}>${icon("star")}許願這個商品</button>` : null}
       </div>
       ${memo.q && ideas.length ? html`<div class="col g3 bw-ideas"><b class="t-title">大家常找</b><div class="chips">${ideas.map((s) => html`<button class="chip" type="button" @click=${() => setQuery(s.name)}>${s.name}</button>`)}</div></div>` : null}
     </section>`;

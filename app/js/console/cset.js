@@ -236,8 +236,8 @@ export default function ConsoleSettingsScreen() {
       </section>
 
       <section class="section part" aria-label="顏色">
-        ${SectionHead("調度台的顏色", { sub: "點了馬上換。每個 bot 的顏色在「bot」那一頁改" })}
-        ${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), label: "調度台的顏色", onPick: (id) => setColor("console", id) })}
+        ${SectionHead("QBI bot 的顏色", { sub: "點了馬上換。每個 bot 的顏色在「bot」那一頁改" })}
+        ${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), label: "QBI bot 的顏色", onPick: (id) => setColor("console", id) })}
       </section>
 
       ${isDemo ? html`<section class="section part" aria-label="示範">

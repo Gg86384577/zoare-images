@@ -13,7 +13,10 @@ import { handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
 import { serveApp, handleAppApi } from "./app-live.js";
-import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText } from "./line-guard.js";
+import { handleMallApi, setMallOff } from "./app-mall.js";
+import { handleWishApi } from "./app-wish.js";
+import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
+import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
 const VIP = "{會員連結}";
@@ -574,6 +577,16 @@ async function rememberName(env, uid) {
   return name;
 }
 // 圖文選單：用 API 建立並設為預設（優先於 LINE 官方帳號後台設定的選單）
+/** VIP 商城的客人下單不用登入：同一個網路位址、同一家店，十分鐘最多 6 張（擋手滑連點和亂灌的；這層沒作用的環境還有每天的上限擋著） */
+async function mallLimit(request, m) {
+  try {
+    const ip = request.headers.get("cf-connecting-ip") || "", key = new Request(`https://limit.invalid/mall/${m}/${encodeURIComponent(ip)}`), box = caches.default;
+    const hit = await box.match(key), n = hit ? Number(await hit.text()) || 0 : 0;
+    if (n >= 6) return false;
+    await box.put(key, new Response(String(n + 1), { headers: { "cache-control": "max-age=600" } }));
+    return true;
+  } catch (e) { return true; }
+}
 const RICHMENU_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_v13.jpg";
 const RICHMENU_VER = "v15-20261212"; // 改選單時換這個，排程會自動重建選單
 const RICHMENU_OWNER_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_owner_v13.jpg";
@@ -594,7 +607,9 @@ async function setupRichMenu(env) {
   const msg = (t) => ({ type: "message", label: t, text: t });
   const uri = (label, u) => ({ type: "uri", label, uri: u });
   // v12（2026-12-04 貓咪選單）：IP批發、女裝批發、各國代購（賣貨便）／圖片詢價、聯絡客服、訂單查詢（老闆是商家後台）
-  const base = [uri("IP批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/shop"), uri("女裝批發", "https://shiny-mud-319f.ojason90816-a70.workers.dev/women"), uri("各國代購", "https://shiny-mud-319f.ojason90816-a70.workers.dev/daigou"), msg("圖片詢價"), msg("聯絡客服")];
+  // 上面三格開哪裡：老闆傳「選單接新商城」之後開新 app 的三區，沒傳之前跟原本一樣（line-menu.js）
+  const toApp = !!(env.SESSIONS && (await env.SESSIONS.get("menuapp")));
+  const base = [...menuLinks("https://shiny-mud-319f.ojason90816-a70.workers.dev", toApp).map((x) => uri(x.label, x.uri)), msg("圖片詢價"), msg("聯絡客服")];
   const auth = { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}` };
   try {
     const id = await createMenu(env, RICHMENU_IMG, "ZOARE v3", [...base, msg("訂單查詢")]);
@@ -614,8 +629,8 @@ async function setupRichMenu(env) {
       for (const m of list.richmenus || []) if (!keep.includes(m.richMenuId) && /^ZOARE/.test(m.name))
         await fetch(`https://api.line.me/v2/bot/richmenu/${m.richMenuId}`, { method: "DELETE", headers: auth });
     } catch (e) {}
-    if (env.SESSIONS) await env.SESSIONS.put("menuver", RICHMENU_VER);
-    return "好👌 圖文選單已經更新囉（客人看到：IP批發、女裝批發、各國代購、圖片詢價、聯絡客服、訂單查詢）" + ownerNote + "\n關掉聊天室再打開就會看到";
+    if (env.SESSIONS) await env.SESSIONS.put("menuver", menuVersion(RICHMENU_VER, toApp));
+    return "好👌 圖文選單已經更新囉（客人看到：IP批發、女裝批發、各國代購、圖片詢價、聯絡客服、訂單查詢）" + (toApp ? "\n上面三格現在開的是新的 app（各自那一區）。要換回舊商城請傳「選單接舊商城」" : "") + ownerNote + "\n關掉聊天室再打開就會看到";
   } catch (e) { return String(e.message || e); }
 }
 async function findUid(env, who) {
@@ -639,6 +654,10 @@ async function ownerCommand(env, text) {
     return "目前停止回覆的客人：\n" + names.map((n) => "・" + n).join("\n");
   }
   if (/^#?更新選單$/.test(text.trim())) return await setupRichMenu(env);
+  // 選單上面三格接到新 app 的三區／換回舊商城（老闆確認新 app 沒問題之後才傳）
+  { const sw = menuSwitch(text); if (sw !== null && env.SESSIONS) { if (sw) await env.SESSIONS.put("menuapp", "1"); else await env.SESSIONS.delete("menuapp"); return await setupRichMenu(env); } }
+  // VIP 的商城被檢舉：「關商城 代號」先停掉（客人看到休息中），「開商城 代號」恢復
+  { const mc = text.trim().match(/^#?(關|開)商城\s+([a-z2-9]{12})$/); if (mc && env.SESSIONS) { const name = await setMallOff(env, mc[2], mc[1] === "關"); return name == null ? `找不到商城 ${mc[2]}，代號再對一次` : mc[1] === "關" ? `好👌 已經暫停「${name}」，客人點連結會看到休息中。\n要恢復請傳「開商城 ${mc[2]}」` : `好👌「${name}」恢復了，客人可以下單了`; } }
   const dm = text.trim().match(/^#?結單(?:日)?(?:\s+(.+?))?(?:\s+(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2})(?:\s+(\d{1,2}:\d{2}))?|\s+(每.+|長期接單|清除|刪除))?$/);
   if (dm && env.SESSIONS) {
     const rules = await getDlRules(env);
@@ -711,7 +730,7 @@ async function ownerCommand(env, text) {
   if (/^#?(錯誤|錯誤紀錄)$/.test(text.trim())) return (await env.SESSIONS.get("lasterr")) || "最近沒有傳送失敗的紀錄👌";
   if (/^#?(照片辨識|辨識紀錄)$/.test(text.trim())) return "📷 最近一次照片辨識結果：\n" + ((await env.SESSIONS.get("lastphoto")) || "（還沒有紀錄）");
   if (/^#?(代購後台|代購管理)$/.test(text.trim())) return `🔐 ZOARÉ 日韓代購後台（只有你的帳號能用，請不要轉傳）：\n${await daigouAdminLink(env, (await env.SESSIONS.get("owner")))}`;
-  if (/^#?(後台|商家後台|管理後台)$/.test(text.trim())) { const link = await adminLink(env, (await env.SESSIONS.get("owner"))); return `🔐 ZOARÉ 商家後台（只有你的帳號能用，請不要轉傳）：\n${link}\n\n🆕 新的調度台 app（裡面有新後台，看的是同一批訂單）：\n${link.replace("/admin?", "/desk/?")}\n\n💡 傳「#更新選單」後，你的圖文選單右下角會變成「商家後台」按鈕，之後點一下就能開`; }
+  if (/^#?(後台|商家後台|管理後台)$/.test(text.trim())) { const link = await adminLink(env, (await env.SESSIONS.get("owner"))); return `🔐 ZOARÉ 商家後台（只有你的帳號能用，請不要轉傳）：\n${link}\n\n🆕 QBI bot｜自動化平台（你的調度台 app，裡面有新後台，看的是同一批訂單）：\n${link.replace("/admin?", "/desk/?")}\n\n💡 傳「#更新選單」後，你的圖文選單右下角會變成「商家後台」按鈕，之後點一下就能開`; }
   const shopR = await shopOwnerCommand(env, text.trim(), { lineApi, loadCatalog, isExpired, claude });
   if (shopR) return shopR;
   if (/^#?(會員名單|會員列表|所有會員|會員清單)$/.test(t)) {
@@ -758,6 +777,22 @@ async function ownerCommand(env, text) {
   return `好👌 「${target}」我開始回覆囉`;
 }
 // ---------- 主流程 ----------
+
+// 客人問的是批發還是代購，記 30 天（老闆 12/18 的分流）。
+// 原本記在 ct:<uid>，跟商城「誰的購物車還沒結帳」（shop.js 的 saveCartTrack，也用 ct:<uid>）撞名，兩邊互相蓋掉：
+// 機器人忘記線別又問一次；客人的購物車存不進去（/shop/cart 讀到「wholesale」當成資料就壞了）、老闆的「還沒結帳」名單少人。
+// 現在線別改記在 cty:<uid>。改名之前記的還認得：讀到就搬過去、把舊的拿掉（舊的最多留 30 天，2027 年 2 月之後這一段可以刪）。
+const isType = (v) => v === "wholesale" || v === "daigou";
+async function saveType(env, uid, type) { await env.SESSIONS.put("cty:" + uid, type, { expirationTtl: 30 * 86400 }); }
+async function savedType(env, uid) {
+  const v = await env.SESSIONS.get("cty:" + uid);
+  if (isType(v)) return v;
+  const old = await env.SESSIONS.get("ct:" + uid);
+  if (!isType(old)) return null;
+  await saveType(env, uid, old);
+  await env.SESSIONS.delete("ct:" + uid);
+  return old;
+}
 async function handleEvent(env, ev) {
   // 新朋友加入（或解除封鎖）→ 歡迎訊息：商城連結、LINE 查報價教學、會員制度＋VIP 方案卡片
   if (ev.type === "follow" && ev.replyToken && ev.source && ev.source.userId) {
@@ -788,6 +823,9 @@ async function handleEvent(env, ev) {
   const uid = ev.source && ev.source.userId;
   let msg = ev.message;
   let text = msg.type === "text" ? msg.text.trim() : "";
+  // app 的「用 LINE 問」開頭帶著是哪一區（【女裝批發】…）：後面有話就先把記號拿掉，下面的關鍵字、常見問題才對得到；線別在下面分流那一段記
+  const zone = msg.type === "text" ? zoneTag(text) : null;
+  if (zone && zone.rest) text = zone.rest;
   // 客人有再傳訊息 → 取消之前排好的「請問有興趣嗎」
   if (uid && env.SESSIONS) await env.SESSIONS.delete("f:" + uid);
 
@@ -993,32 +1031,43 @@ async function handleEvent(env, ev) {
     const choice = msg.type === "text" ? parseTypeChoice(text) : null;
     let pending = null;
     try { pending = JSON.parse((await env.SESSIONS.get("ctq:" + uid)) || "null"); } catch (e) {}
-    if (choice && pending) {
+    if (zone) {
+      // 從 app 某一區問過來的：線別照那一區，不用再問
+      customerType = zone.type;
+      await saveType(env, uid, zone.type);
+      if (pending) await env.SESSIONS.delete("ctq:" + uid);
+      if (!zone.rest) {
+        // 只傳了哪一區、後面沒有話。剛剛被問「批發還是代購」的那一題還在等：這就是他的答案，照這一區接著回那一題；
+        // 沒有在等的才說「請說」。（記號後面有話＝他問的是新的，之前暫存的那一題就不接了）
+        if (pending && pending.type === "image" && pending.id) { msg = { ...msg, type: "image", id: pending.id }; text = ""; }
+        else if (pending && String(pending.text || "").trim()) { msg = { ...msg, type: "text" }; text = String(pending.text).trim(); }
+        else return reply(env, ev.replyToken, [{ type: "text", text: `好的 ${zone.label}的問題請說～` }], uid);
+      }
+    } else if (choice && pending) {
       // 客人選了線別 → 記下，接續回答原本暫存的問題
       customerType = choice;
-      await env.SESSIONS.put("ct:" + uid, choice, { expirationTtl: 30 * 86400 });
+      await saveType(env, uid, choice);
       await env.SESSIONS.delete("ctq:" + uid);
       if (pending.type === "image" && pending.id) { msg = { ...msg, type: "image", id: pending.id }; text = ""; }
       else { msg = { ...msg, type: "text" }; text = String(pending.text || "").trim(); }
       if (msg.type === "text" && !text) return reply(env, ev.replyToken, [{ type: "text", text: choice === "daigou" ? "好的 代購的問題請說～" : "好的 批發的問題請說～" }], uid);
     } else if (choice) {
       customerType = choice;
-      await env.SESSIONS.put("ct:" + uid, choice, { expirationTtl: 30 * 86400 });
+      await saveType(env, uid, choice);
       return reply(env, ev.replyToken, [{ type: "text", text: choice === "daigou" ? "好的 代購的問題請說～" : "好的 批發的問題請說～" }], uid);
     } else {
       const explicit = msg.type === "text" ? explicitType(text) : null;
       if (explicit) {
         // 當句明確提到代購或批發（含改問另一線）→ 直接記錄並使用
         customerType = explicit;
-        await env.SESSIONS.put("ct:" + uid, explicit, { expirationTtl: 30 * 86400 });
+        await saveType(env, uid, explicit);
       } else {
-        const saved = await env.SESSIONS.get("ct:" + uid);
-        if (saved === "wholesale" || saved === "daigou") customerType = saved;
+        customerType = await savedType(env, uid);
         if (!customerType) {
           let dg = []; try { dg = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]"); } catch (e) {}
           if (Array.isArray(dg) && dg.length) customerType = "daigou";
           else if (await env.SESSIONS.get("org:" + uid)) customerType = "wholesale";
-          if (customerType) await env.SESSIONS.put("ct:" + uid, customerType, { expirationTtl: 30 * 86400 });
+          if (customerType) await saveType(env, uid, customerType);
         }
       }
       if (!customerType) {
@@ -1122,7 +1171,8 @@ async function handleEvent(env, ev) {
 
     const typeNote = customerType === "daigou" ? "【客人類型】這位客人已確認是「代購」客人：請依代購流程與代購運費回答（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤另加 NT$100；國內 7-11 賣貨便 NT$38），不要套用批發的運費、運費券、會員或起批規則。\n"
       : customerType === "wholesale" ? "【客人類型】這位客人已確認是「批發」客人：請依批發規則回答。\n" : "";
-    const messages = [...sanitizeHistory(session.history), { role: "user", content: typeof userContent === "string" ? typeNote + userContent : [{ type: "text", text: typeNote.trim() || "請看照片" }, ...userContent] }];
+    const zoneNote = zone ? `【從哪一區問的】客人是在 app 的「${zone.label}」區按「用 LINE 問」傳來的。\n` : "";
+    const messages = [...sanitizeHistory(session.history), { role: "user", content: typeof userContent === "string" ? typeNote + zoneNote + userContent : [{ type: "text", text: (typeNote + zoneNote).trim() || "請看照片" }, ...userContent] }];
     // AI 關閉時：照片只有「品番/JAN 直接對到目錄」才自動跳商品卡，其他都留給真人回
     if (!AI_CHAT && !hits.length) return;
     const out = AI_CHAT ? parseJson(await claude(env, RULES.replaceAll("{客人名稱}", name), messages, 2500, undefined, 0)) : { reply: "", show: [] };
@@ -2327,7 +2377,7 @@ export default {
       }
       if (Math.floor(hm / 5) % 288 === 7) { try { await threadsRefresh(env); } catch (e) { console.log("thrRefresh", e); } }
       try { await runBootTasks(env); } catch (e) { console.log("boot", e); }
-      try { if ((await env.SESSIONS.get("menuver")) !== RICHMENU_VER && env.LINE_CHANNEL_ACCESS_TOKEN) { const r2 = await setupRichMenu(env); console.log("richmenu", r2); if (!/^好/.test(r2)) await env.SESSIONS.put("menuver", RICHMENU_VER + "-fail"); } } catch (e) { console.log("richmenu", e); }
+      try { const wantVer = menuVersion(RICHMENU_VER, !!(await env.SESSIONS.get("menuapp"))); if ((await env.SESSIONS.get("menuver")) !== wantVer && env.LINE_CHANNEL_ACCESS_TOKEN) { const r2 = await setupRichMenu(env); console.log("richmenu", r2); if (!/^好/.test(r2)) await env.SESSIONS.put("menuver", wantVer + "-fail"); } } catch (e) { console.log("richmenu", e); }
       if (hm >= 9 * 60 + 15 && (!r || r.date !== today)) { try { await updateRates(env, true); } catch (e) { console.log("rate update failed", e); } }
     })());
   },
@@ -2407,7 +2457,7 @@ export default {
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
+      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

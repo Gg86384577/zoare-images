@@ -164,6 +164,7 @@ const cache = new WeakMap();
 /** 商品多大（公分）。先看填好的、再看規格、最後看品名有沒有寫；衣服看尺寸表，不看這個 */
 export function sizeOf(item) {
   if (!item) return null;
+  if (item.dim) return item.dim;                 // 客人點連結看到的店：尺寸是店家那邊讀好、整理過才送來的（data/malldoc.js 的 fixDim）
   if (item.size) return fixSize(item.size);
   if (item.line === "women") return null;
   const had = cache.get(item);

@@ -377,3 +377,50 @@ test("示範：會員、購物車提醒、進價、收款資料、公告、重�
   assert.equal(D().customers.find((x) => x.uid === c.uid).tier, "none");
   assert.notEqual(D().settings.bank, "銀行：甲\n帳號：1");
 });
+
+test("客人的許願：新的算在等你做的事裡；回覆之後清單、首頁的數字照著變；別的地方剛改過就不做", async () => {
+  await fresh();
+  const W = () => O.wishesOf(D()), todo = () => O.todoOf(D()).find((x) => x.id === "wish");
+  assert.deepEqual([W().all.length, W().fresh.length, W().open.length, W().done.length], [4, 2, 3, 1]);
+  assert.deepEqual(W().all.map((w) => w.st), ["new", "new", "look", "found"], "還沒有結果的在前面（新的先），回過的在後面");
+  assert.equal(todo().n, 2); assert.deepEqual(todo().go, ["wishes"]); assert.match(todo().text, /^客人想要：史努比 皇冠系列/);
+  for (const w of W().all) {
+    assert.match(w.id, /^W[A-Z2-9]{7}$/); assert.equal(typeof w.name, "string"); assert.ok(w.qty >= 1 && w.when, "每一筆都有大概幾個、什麼時候訂");
+    assert.deepEqual(Object.keys(w).filter((k) => !["id", "uid", "name", "at", "zone", "from", "text", "link", "qty", "when", "pic", "img", "st", "reply", "rat", "pid"].includes(k)), []);
+    assert.doesNotMatch(JSON.stringify(w), SIMPLIFIED);
+  }
+  assert.equal(O.wishPic(W().all[0]), W().all[0].img); assert.equal(O.wishPic(W().all[1]), ""); assert.equal(O.wishPic(null), "");
+
+  // 上架了：會通知客人；從「還沒有結果」搬到「回過的」最前面
+  const a = W().fresh[0], seen = { ...a };
+  const r = await did(O.replyWish(a, { st: "listed", reply: "上架了", pid: "p029" }));
+  assert.equal(r.told, true); assert.equal(r.wish.st, "listed");
+  assert.equal(W().done[0].id, a.id); assert.equal(W().done[0].pid, "p029"); assert.equal(todo().n, 1);
+  // 拿舊的畫面再回一次：不做，說剛剛有變動，清單換成最新的
+  await assert.rejects(O.replyWish(seen, { st: "none", reply: "", pid: "" }), (e) => e.known && e.stale && /剛剛有變動/.test(e.message));
+  assert.equal(W().done[0].st, "listed");
+  // 在找了：不通知；還留在「還沒有結果」，但不再算新的
+  const b = W().fresh[0], r2 = await did(O.replyWish(b, { st: "look", reply: "", pid: "" }));
+  assert.equal(r2.told, false); assert.equal(todo(), undefined); assert.equal(W().open.length, 2); assert.equal(W().fresh.length, 0);
+  // 找不到：商品代號會清掉
+  const c = W().done[0], r3 = await did(O.replyWish(c, { st: "none", reply: "這次沒有", pid: "p029" }));
+  assert.equal(r3.wish.pid, ""); assert.equal(W().done[0].reply, "這次沒有");
+  // 客人已經拿掉的
+  await assert.rejects(O.replyWish({ ...c, id: "WZZZZZZZ" }, { st: "none", reply: "", pid: "" }), (e) => e.known && e.stale);
+  await fresh();
+  assert.equal(todo().n, 2, "重設之後回到一開始");
+});
+
+test("後台的許願頁真的有接上：路線、首頁的按鈕、正式的網址", () => {
+  const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  assert.match(read("js/main-desk.js"), /wishes: \(\) => import\("\.\/console\/office-wish\.js"\)/);
+  assert.match(read("js/console/office.js"), /wish: "去看許願"/);
+  assert.match(read("js/console/office.js"), /nav\.push\("wishes"\)/);
+  const live = read("js/live/office.js");
+  assert.match(live, /push\("\/admin\/api\/wish", body\)/); assert.match(live, /\/admin\/api\/wishpic\?t=/);
+  const page = read("js/console/office-wish.js");
+  assert.match(page, /planText\(w\)/, "每一筆都寫大概幾個、什麼時候訂");
+  assert.match(page, /fixLink\(w\.link\)/, "客人給的連結再檢查一次才放上去");
+  assert.match(page, /rel="noopener noreferrer"/);
+  assert.doesNotMatch(read("js/main-shop.js"), /office-wish/, "客人的 app 不會帶到後台的頁");
+});

@@ -1,5 +1,5 @@
 // 客人版 — 首頁
-// 最上面三個一樣大的分頁「批發｜代購｜女裝批發」，現在這一個跟下面那一塊顏色連在一起；一頁只有那一塊顏色，其他都是白底：
+// 最上面三個一樣大的分頁「IP批發｜女裝批發｜各國代購」（跟 LINE 官方選單同名、同順序），現在這一個跟下面那一塊顏色連在一起；一頁只有那一塊顏色，其他都是白底：
 //   批發：最快結單（左邊字、右邊商品）→ 湊單進度、你的訂單 → 角色 → 快結單 → 跳樓大拍賣 → 新品 → 熱賣排行 → VIP → 第一次來
 //   代購：說明 → 開放中／即將開放 → 兩種買法 → 費用怎麼算 → 已結束
 //   女裝批發：說明 → 有標價／私訊報價 → 兩欄穿搭照
@@ -17,13 +17,14 @@ import { Yen, No, Stamp, FlipClock } from "../core/print.js";
 import { session, setLine, poolNow, poolsNow, listOrders, mainOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow, isLive, shopInfo } from "../data/session.js";
 import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog, reloadCatalog, lineMissing } from "../data/catalog.js";
 import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
-import { LINE_ID, LineLink } from "./lineapp.js";
+import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
+import { zoneSay } from "../data/linezone.js";
 import { tierNow, openItem, onTick, lineOf, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, stickSwitch, SectionHead, Badge, lineTwo } from "./parts.js";
 
 const DAY = 86400000;
 
 export default function Home() {
-  let host;                    // 跟著「批發｜代購｜女裝」換的那一本
+  let host;                    // 跟著三區換的那一本
   let head;                    // 最上面放字標和搜尋的那一條
   let patchers = [];           // 訂單、湊單進度有變時，要原地更新的小塊
   let boundary = 0;            // 下一個「開放／結單」的時間點，到了就重畫
@@ -49,7 +50,7 @@ export default function Home() {
     patchers = [];
     clearTimeout(boundary);
     const ctx = { onPatch: (fn) => patchers.push(fn) };
-    const book = html`<div class="hm-book">${line === "daigou" ? Daigou(ctx) : line === "women" ? Women(ctx) : Wholesale(ctx)}</div>`;
+    const book = html`<div class="hm-book">${line === "daigou" ? Daigou(ctx) : line === "women" ? Women(ctx) : Wholesale(ctx)}${lineMissing(line) ? null : WishRow(line)}</div>`;
     // 代購照時間分組、批發的封面是最快結單的那一個：到了下一個時間點就重畫一次
     const now = Date.now();
     const next = (line === "daigou" ? listItems({ line }).flatMap((it) => [it.dg?.openAt, it.dg?.closeAt]) : line === "jp" ? closingSoon(1).map((it) => it.deadline) : [])
@@ -112,6 +113,10 @@ function News() {
 
 /** 首頁的一段：白底，段跟段之間靠留白分開 */
 const Part = (body, cls = "") => html`<section class=${`section hm-part ${cls}`}>${body}</section>`;
+/** 每一區最下面：這裡沒有想要的，可以許願（批發、女裝、代購都可以） */
+const WishRow = (line) => Part(html`<button class="hm-wish" type="button" @click=${() => nav.push("wish", { zone: line })}>
+  <span class="col g1 grow"><b class="t-title">找不到想要的？</b><span class="t-caption t-2">許願給我們：想要什麼、大概幾個，找到了用 LINE 通知你。</span></span>
+  <span class="hm-wish-go">${icon("star")}許願</span></button>`, "hm-wishpart");
 /** 白底上的一塊淡色：左邊字、右邊商品，整塊可以點。Panel("lemon", "hm-clr", 左邊的內容, 商品, () => …) */
 const Panel = (pg, cls, body, item, go) => html`<section class="section hm-part"><button class=${`panel pg-${pg} ${cls}`} type="button" @click=${go}><span class="panel-b">${body}</span><span class="panel-i">${item ? Shot(item) : null}</span></button></section>`;
 
@@ -466,7 +471,7 @@ export function EmptyCatalog(line) {
     btn.disabled = false;
     toast("還是載不到，等一下再試", { icon: "alert" });
   };
-  return html`<div class="section"><div class="empty">${icon("alert")}<p class="t-title">${line ? `${lineOf(line).name}的商品沒有載入成功` : "商品載入不了"}</p><p class="t-caption">可能是網路不穩，商品還在，等一下再試一次。</p>
+  return html`<div class="section"><div class="empty">${icon("alert")}<p class="t-title">${line ? `${lineOf(line).short}的商品沒有載入成功` : "商品載入不了"}</p><p class="t-caption">可能是網路不穩，商品還在，等一下再試一次。</p>
     <button class="btn btn-soft" type="button" ref=${(x) => { btn = x; }} @click=${retry}>${icon("refresh")}再試一次</button></div></div>`;
 }
 
@@ -567,17 +572,25 @@ export const copyText = (text, el, done = "已複製") => copy(text, done, el);
 
 /**
  * 用 LINE 找我們的面板。正式版：按一下就打開 LINE，話先幫他打好；預覽版：複製官方 LINE ID，再複製一段寫好的話貼過去。
- * openLineSheet({ title, lead: 最上面那句說明, message: 幫客人寫好的話（可以不給） })
+ * openLineSheet({ title, lead: 最上面那句說明, message: 幫客人寫好的話（可以不給）, zone: 哪一區 })
+ * zone（老闆 12/24：LINE 官方一樣分三區）：
+ *   "jp"｜"women"｜"daigou"＝從那一區的商品、許願問的，寫好的話最前面直接帶【女裝批發】這種記號（客人看得到、可以改）；
+ *   "ask"＝一般的入口，多一排「想問哪一區？」讓他選，選的那一區會帶在最前面；
+ *   不給＝跟哪一區沒關係的事（例如刪除帳號），什麼都不帶。
  */
-export function openLineSheet({ title = "用 LINE 找我們", lead = "在 LINE 加我們好友，直接跟我們說。", message = "" } = {}) {
+export function openLineSheet({ title = "用 LINE 找我們", lead = "在 LINE 加我們好友，直接跟我們說。", message = "", zone = "" } = {}) {
   let idEl, msgEl;
+  const pick = zone === "ask" ? ZonePick(session.get().line) : null;
+  if (!pick && message) message = zoneSay(zone, message);
+  const said = () => (pick ? zoneSay(pick.zone(), msgEl?.value || "") : msgEl?.value || "");
   if (isLive()) return openSheet({
     title,
     body: html`
       <p class="t-body">${lead}</p>
+      ${pick ? pick.el : null}
       ${message ? html`<div class="field"><label for="line-msg">幫你寫好的話（可以改）</label>
         <textarea class="textarea" id="line-msg" rows="4" ref=${(x) => { msgEl = x; x.value = message; }}></textarea></div>` : null}
-      ${LineLink("打開 LINE", () => msgEl?.value || "")}`,
+      ${LineLink("打開 LINE", said, "btn-block", message || pick ? "" : zone)}`,
   });
   return openSheet({
     title,
@@ -588,10 +601,11 @@ export function openLineSheet({ title = "用 LINE 找我們", lead = "在 LINE �
         <button class="btn btn-line" type="button" @click=${() => copyText(LINE_ID, idEl, "已複製 LINE ID")}>${icon("copy")}複製 ID</button>
       </div>
       ${Steps([{ label: "複製 ID" }, { label: "打開 LINE", note: "加好友 → 搜尋 ID" }, { label: "傳訊息給我們" }])}
+      ${pick ? pick.el : null}
       ${message ? html`<div class="field">
         <label for="line-msg">幫你寫好的話（可以改）</label>
         <textarea class="textarea" id="line-msg" rows="4" ref=${(x) => { msgEl = x; x.value = message; }}></textarea>
-        <button class="btn btn-soft" type="button" @click=${() => copyText(msgEl.value, msgEl, "已複製，貼到 LINE 就好")}>${icon("copy")}複製這段話</button>
+        <button class="btn btn-soft" type="button" @click=${() => copyText(said(), msgEl, "已複製，貼到 LINE 就好")}>${icon("copy")}複製這段話</button>
       </div>` : null}
       <p class="t-caption t-2">預覽版不能直接打開 LINE；安裝版才有「一鍵開啟 LINE」。</p>`,
   });

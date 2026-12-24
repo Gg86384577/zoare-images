@@ -1,7 +1,7 @@
 // 新版 app 接上現有的後台：app 下的單就是後台的單；客人看到的進度跟後台一致；不該給客人看的不會出現
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleShop, shopOwnerCommand, sign, mergeOrders, specText } from "./shop.js";
+import { handleShop, shopOwnerCommand, sign, mergeOrders, specText, appTo, appBack } from "./shop.js";
 import { handleAppApi, serveApp, appOrder, appDaigou, appCredit, ms, DESK_ONLY } from "./app-live.js";
 import { buildData } from "./admin.js";
 import { handleWomen } from "./women.js";
@@ -167,6 +167,50 @@ test("用 LINE 登入完，回到新版 app", async () => {
     const r = await handleShop(new Request("https://x/shop/callback?code=1&state=" + encodeURIComponent(st)), s.env, {}, s.deps);
     assert.equal(r.status, 302); assert.match(r.headers.get("location"), new RegExp(`/app/\\?t=${UID}\\.`));
     const j = await (await handleShop(new Request("https://x/shop/liff-auth", { method: "POST", body: JSON.stringify({ id: "x", at: "y", g: "APP" }) }), s.env, {}, s.deps)).json(); assert.match(String(j.url), /\/app\/\?t=/);
+  } finally { globalThis.fetch = old; }
+});
+
+test("從連結來的（某個商品、某一區、許願）：登入完直接回到那裡；亂帶的字不會被接到網址後面", async () => {
+  const s = setup(), old = globalThis.fetch; s.env.LINE_LOGIN_ID = "1"; s.env.LINE_LOGIN_SECRET = "2";
+  globalThis.fetch = async (u) => Response.json(String(u).includes("/token") ? { id_token: "x" } : { sub: UID, name: "小明", aud: "2011841725", client_id: "2011841725", expires_in: 100 });
+  const { carryOf, parseStart } = await import("./app/js/data/startlink.js");
+  try {
+    // app 組出來的字，伺服器看得懂；登入完的網址，app 也讀得回同一個地方
+    for (const [link, back] of [["?p=p1a2b3c4d5e6f7", "&p=p1a2b3c4d5e6f7"], ["?p=R01", "&p=R01"], ["?z=women", "&z=women"], ["?z=dg", "&z=daigou"], ["?go=wish&z=daigou", "&go=wish&z=daigou"], ["?go=wish", "&go=wish&z=jp"]]) {
+      const to = carryOf(parseStart(link)); assert.equal(appTo(to), to, link); assert.equal(appBack(to), back, link);
+      // 去 LINE 之前：要去哪一起簽進 state
+      const go = await handleShop(new Request("https://x/shop/login?g=APP&to=" + encodeURIComponent(to)), s.env, {}, s.deps);
+      const st = new URL(go.headers.get("location")).searchParams.get("state"); assert.equal(st.split(".").length, 4); assert.equal(st.split(".")[3], to);
+      const r = await handleShop(new Request("https://x/shop/callback?code=1&state=" + encodeURIComponent(st)), s.env, {}, s.deps);
+      assert.equal(r.status, 302);
+      const loc = new URL(r.headers.get("location")); assert.equal(loc.pathname, "/app/"); assert.match(loc.searchParams.get("t"), new RegExp("^" + UID + "\\."));
+      loc.searchParams.delete("t"); assert.deepEqual(parseStart(loc.search), parseStart(link.replace("z=dg", "z=daigou").replace(/^\?go=wish$/, "?go=wish&z=jp")), link);
+      // 沒設 LINE Login 的時候走 LIFF：一樣帶得回來
+      const j = await (await handleShop(new Request("https://x/shop/liff-auth", { method: "POST", body: JSON.stringify({ id: "x", at: "y", g: "APP", to }) }), s.env, {}, s.deps)).json();
+      assert.ok(String(j.url).endsWith(back), j.url);
+    }
+    // 改過的 state：簽名對不起來
+    const good = new URL((await handleShop(new Request("https://x/shop/login?g=APP&to=p-abc"), s.env, {}, s.deps)).headers.get("location")).searchParams.get("state");
+    const bad = await handleShop(new Request("https://x/shop/callback?code=1&state=" + encodeURIComponent(good.replace(/p-abc$/, "p-zzz"))), s.env, {}, s.deps);
+    assert.equal(bad.status, 400);
+    // 亂帶的：當作沒帶，回 app 首頁；舊商城的登入（g 不是 APP）不看 to，state 還是三段
+    for (const to of ["https://evil.example", "p-a/b", "p-" + "a".repeat(41), "x-1", "z-women&t=1", "p-a.b"]) {
+      assert.equal(appTo(to), ""); assert.equal(appBack(to), "");
+      const st = new URL((await handleShop(new Request("https://x/shop/login?g=APP&to=" + encodeURIComponent(to)), s.env, {}, s.deps)).headers.get("location")).searchParams.get("state");
+      assert.equal(st.split(".").length, 3, to);
+      const j = await (await handleShop(new Request("https://x/shop/liff-auth", { method: "POST", body: JSON.stringify({ id: "x", at: "y", g: "APP", to }) }), s.env, {}, s.deps)).json();
+      assert.match(String(j.url), /\/app\/\?t=[^&]+$/, to);
+    }
+    const oldSt = new URL((await handleShop(new Request("https://x/shop/login?g=ABCD12&to=p-abc"), s.env, {}, s.deps)).headers.get("location")).searchParams.get("state");
+    assert.equal(oldSt.split(".").length, 3);
+    const ts = oldSt.split(".")[0]; assert.equal(oldSt, `${ts}.ABCD12.${await sign(s.env, "ll:" + ts + ".ABCD12")}`, "舊商城的 state 跟以前一模一樣");
+    const r0 = await handleShop(new Request("https://x/shop/callback?code=1&state=" + encodeURIComponent(oldSt)), s.env, {}, s.deps);
+    assert.match(r0.headers.get("location"), /\/shop\?t=[^&]+&cart=ABCD12$/);
+    // 沒設 LINE Login：轉去 LIFF 的網址也帶著
+    delete s.env.LINE_LOGIN_ID;
+    const liff = (await handleShop(new Request("https://x/shop/login?g=APP&to=z-women"), s.env, {}, s.deps)).headers.get("location");
+    assert.match(liff, /\?g=APP&to=z-women$/);
+    assert.match((await handleShop(new Request("https://x/shop/login?g=APP"), s.env, {}, s.deps)).headers.get("location"), /\?g=APP$/);
   } finally { globalThis.fetch = old; }
 });
 

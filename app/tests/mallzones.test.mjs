@@ -13,7 +13,7 @@ import * as L from "../js/seller/looks.js";
 import { tileOf, OWN_CATS } from "../js/seller/tile.js";
 
 await ready();
-beforeEach(() => { S.resetSession(); M.resetSeller(); M.setupStore({ name: "測試小舖", lineId: "@test" }); });
+beforeEach(() => { S.resetSession(); S.setTier("vip"); M.resetSeller(); M.setupStore({ name: "測試小舖", lineId: "@test" }); });      // 只有 VIP 可以開自己的商城（老闆 12/24）
 
 let nth = 0;
 /** 直接放一張訂單進去。rows：[[商品代號, 件數, 其他欄位], …] */
@@ -135,7 +135,7 @@ test("開關和復原也守同一條規則：不能賣的打不開，放回去�
   assert.deepEqual(M.toggleListing(l.id), { ok: true, code: "ok", on: true });
   const kept = M.getListing(l.id);
   M.unlist(l.id);
-  S.resetSession();
+  S.resetSession(); S.setTier("vip");             // 訂單清掉了（人還是 VIP）
   assert.equal(M.restoreListing(kept).id, l.id);
   assert.equal(M.isListed("p001"), false, "放得回去，但沒有訂單就不能賣");
   assert.equal(M.listingsView({ onlyOn: true }).length, 0);
@@ -156,7 +156,7 @@ test("暫停：訂單清掉了，上架自己暫停、從店面消失、不會�
   M.seedSeller(NOW);
   const before = M.listingsView({ onlyOn: true }).length, pieces = M.rollup(NOW).pieces;
   assert.ok(before >= 8);
-  S.resetSession();
+  S.resetSession(); S.setTier("vip");             // 訂單清掉了（人還是 VIP）
   const views = M.listingsView();
   assert.equal(views.length, before, "清單裡還在，才看得到原因");
   const zoare = views.filter((v) => !v.item.own);
@@ -250,6 +250,7 @@ test("這團結束：賣掉的記起來，還能賣的件數不會跳回去；�
 
 test("進貨價＝他真的付的單價：先叫的用當時的價，再叫就照最近一次；等付款的先給看那張單的價", () => {
   const it = JP.find((i) => i.v < i.g);
+  S.setTier("gen");                               // 還是一般會員的時候叫的貨
   assert.equal(M.costOf(it), it.g);
   const o = order([[it.id, 1, { price: it.g + 7 }]], "待付款");
   assert.equal(M.costOf(it), it.g + 7);
@@ -627,12 +628,25 @@ test("客人看到的文案：各平台、公告、分享，兩種商品都沒�
   assert.match(P.groupNotice(rows, store), /有些從國外來，不是台灣現貨/);
   assert.ok(!/台灣現貨/.test(P.groupNotice(rows.filter((r) => r.item.own && r.item.origin === "tw"), store)));
   for (const word of L.WORDS) {
-    const text = P.shareText({ store, count: 3, deadlineText, word: word.id, url: "https://my-shop.example" });
+    const link = "https://shop.test/app/?m=abcdefghjkmn";
+    const text = P.shareText({ store, count: 3, deadlineText, word: word.id, url: link });
     clean(text, word.id);
     const lines = text.split("\n");
     assert.equal(lines[0], store.name, "店名自己一行");
     assert.equal(lines[lines.indexOf("LINE ID") + 1], store.lineId, "LINE ID 自己一行");
-    assert.match(lines[lines.indexOf("https://my-shop.example") - 1], /示範，還不能打開/, "網址一定要寫明是示範");
+    assert.equal(lines.at(-1), link, "商城連結自己一行、放最後");
+    assert.equal(lines.at(-2), "直接逛、直接下單");
+    assert.ok(!/https?:/.test(P.shareText({ store, count: 3, deadlineText, word: word.id })), "沒有真的連結就不放網址（示範網址不寫進要貼出去的文字）");
+  }
+  // 開團公告、各平台的貼文：有這個商品的連結就放最後一段；蝦皮、賣貨便、IG 不放（那些平台不給放外面的連結，或點不了）
+  const link = "https://shop.test/app/?m=abcdefghjkmn&p=Labc1234";
+  assert.deepEqual(P.groupNotice(rows, store, { url: link }).split("\n").slice(-2), ["直接下單", link]);
+  assert.ok(!/https?:/.test(P.groupNotice(rows, store)));
+  for (const p of M.seller.get().platforms) {
+    const text = P.postCopy({ ...rows[0], link }, p, store), has = text.includes(link), want = !["shopee", "myship", "ig"].includes(p.style || p.id);
+    assert.equal(has, want, `${p.name} 的貼文${want ? "要有" : "不放"}連結`);
+    if (has) assert.deepEqual(text.split("\n").slice(-2), ["直接下單", link]);
+    assert.ok(!/https?:/.test(P.postCopy(rows[0], p, store)), "沒有連結就不放");
   }
 });
 

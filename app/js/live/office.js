@@ -46,5 +46,9 @@ export async function cmd(text, expect) {
 }
 export const dg = (body) => push("/daigou/admin/api/order", body);
 export const tier = async (uid, t) => (await push("/admin/api/tier", { uid, tier: t })).result;
+/** 回客人的許願（app-wish.js）。回 { sent, wish } */
+export const wish = (body) => push("/admin/api/wish", body);
+/** 客人附的照片：只有老闆的鑰匙拿得到 */
+export const wishPic = (uid, id) => at(`/admin/api/wishpic?t=${encodeURIComponent(box.value)}&u=${encodeURIComponent(uid)}&id=${encodeURIComponent(id)}`);
 
 export const links = () => ({ admin: at(`/admin?t=${box.value}`), daigou: at(`/daigou/admin?t=${box.value}`) });

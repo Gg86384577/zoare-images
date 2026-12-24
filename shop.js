@@ -383,6 +383,15 @@ export async function newsReply(env, deps, link) {
   return newsText(env, slim(await deps.loadCatalog(env), deps.isExpired), link);
 }
 // ---------- 主處理 ----------
+// 新 app 的連結（/app/?p=商品｜?z=哪一區｜?go=wish 許願）：還沒登入的人，登入時把要去哪帶著（to），登入完接回 /app/ 的網址後面。
+// 規則跟 app/js/data/startlink.js 的 carryOf 一樣：p-<代號>｜z-<區>｜wish-<區>。其他的字一律不收，不會被拿去組網址。
+const APP_TO = /^(p|z|wish)-([A-Za-z0-9_-]{1,40})$/;
+export const appTo = (v) => (APP_TO.test(String(v || "")) ? String(v) : "");
+export function appBack(to) {
+  const m = APP_TO.exec(String(to || ""));
+  return !m ? "" : m[1] === "p" ? `&p=${m[2]}` : m[1] === "z" ? `&z=${m[2]}` : `&go=wish&z=${m[2]}`;
+}
+
 export async function handleShop(request, env, ctx, deps) {
   const url = new URL(request.url);
   const p = url.pathname;
@@ -393,11 +402,13 @@ export async function handleShop(request, env, ctx, deps) {
   // ---------- 網頁版用 LINE 登入（LINE Login channel：env LINE_LOGIN_ID / LINE_LOGIN_SECRET） ----------
   if (p === "/shop/login") {
     const cid = env.LINE_LOGIN_ID, g = String(url.searchParams.get("g") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    const to = g === "APP" ? appTo(url.searchParams.get("to")) : "";
     if (!cid || !env.LINE_LOGIN_SECRET) {
       // 沒設 LINE Login 密鑰：改走 LIFF 登入（只用 ID Token 驗證，不需要 channel secret）
-      return Response.redirect(`https://liff.line.me/${LIFF_ID(env)}${g ? "?g=" + g : ""}`, 302);
+      return Response.redirect(`https://liff.line.me/${LIFF_ID(env)}${g ? "?g=" + g : ""}${to ? "&to=" + to : ""}`, 302);
     }
-    const ts = Date.now().toString(36), st = `${ts}.${g || "-"}.${await sign(env, "ll:" + ts + "." + g)}`;
+    // to 有帶才多一段（也一起簽進去，改不了）；沒帶的時候 state 跟以前一模一樣
+    const ts = Date.now().toString(36), st = `${ts}.${g || "-"}.${await sign(env, "ll:" + ts + "." + g + (to ? "." + to : ""))}${to ? "." + to : ""}`;
     const q = new URLSearchParams({ response_type: "code", client_id: cid, redirect_uri: SHOP_BASE + "/shop/callback", state: st, scope: "profile openid", bot_prompt: "aggressive" });
     return Response.redirect("https://access.line.me/oauth2/v2.1/authorize?" + q, 302);
   }
@@ -409,8 +420,8 @@ export async function handleShop(request, env, ctx, deps) {
 (async()=>{const m=document.getElementById("m");const fail=t=>{m.innerHTML=t+'<br><br><a href="/shop/login">再試一次</a>'};
 try{await liff.init({liffId:${JSON.stringify(lid)}});
 if(!liff.isLoggedIn()){liff.login({redirectUri:location.href});return}
-const g=(new URLSearchParams(location.search).get("g")||"");
-const r=await fetch("/shop/liff-auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:liff.getIDToken(),at:liff.getAccessToken(),g})}).then(r=>r.json());
+const q=new URLSearchParams(location.search),g=(q.get("g")||""),to=(q.get("to")||"");
+const r=await fetch("/shop/liff-auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:liff.getIDToken(),at:liff.getAccessToken(),g,to})}).then(r=>r.json());
 if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+r.error:""))}catch(e){fail("登入失敗："+(e&&e.message||e))}})();
 </script></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
@@ -436,7 +447,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) { console.log("liff-auth fail", why); return Response.json({ ok: false, error: "LINE 身分驗證沒通過（" + why.trim().slice(0, 80) + "）" }, { status: 401 }); }
     const id = { name };
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
-    if (g === "APP") return Response.json({ ok: true, url: `${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}` });
+    if (g === "APP") return Response.json({ ok: true, url: `${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}${appBack(appTo(b.to))}` });
     if (g.startsWith("DG")) return Response.json({ ok: true, url: `${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}` });
     if (g.startsWith("WM")) return Response.json({ ok: true, url: `${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}` });
     return Response.json({ ok: true, url: `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}` });
@@ -444,8 +455,8 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
   if (p === "/shop/callback") {
     const bad = (m) => new Response(`<meta charset=utf-8><meta name=viewport content="width=device-width"><div style="font:16px sans-serif;padding:24px;line-height:1.7">${m}<br><br><a href="/shop/login">重新用 LINE 登入</a>｜<a href="/shop">先逛逛</a></div>`, { status: 400, headers: { "content-type": "text/html; charset=utf-8" } });
     if (url.searchParams.get("error")) return bad("LINE 登入取消了");
-    const [ts, g0, sg] = String(url.searchParams.get("state") || "").split("."), g = g0 === "-" ? "" : g0;
-    if (!ts || !sg || Date.now() - parseInt(ts, 36) > 1800e3 || sg !== (await sign(env, "ll:" + ts + "." + g))) return bad("登入連結過期了");
+    const [ts, g0, sg, to0] = String(url.searchParams.get("state") || "").split("."), g = g0 === "-" ? "" : g0, to = g === "APP" ? appTo(to0) : "";
+    if (!ts || !sg || Date.now() - parseInt(ts, 36) > 1800e3 || sg !== (await sign(env, "ll:" + ts + "." + g + (to ? "." + to : "")))) return bad("登入連結過期了");
     const tr = await fetch("https://api.line.me/oauth2/v2.1/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: SHOP_BASE + "/shop/callback", client_id: env.LINE_LOGIN_ID, client_secret: env.LINE_LOGIN_SECRET }) });
     const tk = await tr.json().catch(() => ({}));
@@ -455,7 +466,7 @@ if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+
     const uid = id.sub;
     if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) return bad("LINE 登入失敗，請再試一次");
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
-    if (g === "APP") return Response.redirect(`${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}`, 302);
+    if (g === "APP") return Response.redirect(`${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}${appBack(to)}`, 302);
     if (g.startsWith("DG")) return Response.redirect(`${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}`, 302);
     if (g.startsWith("WM")) return Response.redirect(`${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}`, 302);
     return Response.redirect(`${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}`, 302);
@@ -835,10 +846,14 @@ export async function couponText(env, uid, link) {
   if (camp) t += `\n\n🎀 ${camp.name}進行中（${camp.from.slice(5).replace("-", "/")}～${camp.to.slice(5).replace("-", "/")}）\n${[].concat(camp.cat).join("、")}商品訂單滿額：${camp.tiers.slice().reverse().map(([a, b]) => `滿 $${a.toLocaleString()} 送 $${b.toLocaleString()}`).join("、")}`;
   return t + `\n\n下單時在購物車選擇折抵券就會自動扣除👇\n${link}`;
 }
+/** 這位客人的購物車紀錄；沒有、或這個名字底下放的不是購物車（以前機器人把「批發／代購」也記在 ct:），都回 null */
+export async function cartTrack(env, uid) {
+  try { const c = JSON.parse((await env.SESSIONS.get("ct:" + uid)) || "null"); return c && typeof c === "object" && Array.isArray(c.lines) ? c : null; } catch (e) { return null; }
+}
 async function saveCartTrack(env, uid, lines, name, tier) {
   const idx = JSON.parse((await env.SESSIONS.get("carts")) || "[]").filter((u) => u !== uid);
   if (!lines.length) { await env.SESSIONS.delete("ct:" + uid); await env.SESSIONS.put("carts", JSON.stringify(idx)); return; }
-  const prev = JSON.parse((await env.SESSIONS.get("ct:" + uid)) || "null");
+  const prev = await cartTrack(env, uid);
   const now = Date.now();
   await env.SESSIONS.put("ct:" + uid, JSON.stringify({ uid, name: name || "", tier, lines, total: lines.reduce((a, l) => a + l.price * l.q, 0), qty: lines.reduce((a, l) => a + l.q, 0), at: now, since: prev ? prev.since : now, reminded: prev && prev.reminded && prev.sig === sigOf(lines) ? prev.reminded : 0, sig: sigOf(lines) }), { expirationTtl: 30 * 86400 });
   idx.unshift(uid); await env.SESSIONS.put("carts", JSON.stringify(idx.slice(0, 300)));

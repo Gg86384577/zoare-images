@@ -14,11 +14,13 @@ import { Yen, fitYen, No, FlipClock } from "../core/print.js";
 import { openSheet } from "../core/sheet.js";
 import { SizeBlock, SpecTable } from "../core/sizes.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
+import { zoneOfLine } from "../data/linezone.js";
 import { getItem, listItems, familyOf } from "../data/catalog.js";
-import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart } from "../data/session.js";
+import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart, canMall } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
 import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { ShareButton } from "./share.js";
 import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, openLineSheet } from "./home.js";
 
 /* ================================================================== 三種商品頁共用 */
@@ -65,6 +67,7 @@ export function AskSize(item, { who = "廠商", lead } = {}) {
     title: "用 LINE 問尺寸",
     lead: lead || `這款${who}還沒提供尺寸。用 LINE 問我們，話已經幫你寫好，我們問到再回你。`,
     message: `想問尺寸：${item.name}`,
+    zone: zoneOfLine(item.line),
   });
   return html`<span class="pd-nosize">${who}還沒提供<button class="btn btn-plain" type="button" @click=${ask}>用 LINE 問</button></span>`;
 }
@@ -265,7 +268,11 @@ export default function Product({ params }) {
   function paintSell(justListed) {
     const can = canList(item), had = listingOf(item.id), soft = "btn btn-ghost shrink0";
     let right = null, text;
-    if (!seller.get().store.name) {
+    if (!canMall()) {
+      // 只有 VIP 可以開自己的商城：先說清楚，一顆按鈕去看會員方案
+      text = seller.get().store.name ? "VIP 到期了，你的商城先休息。續 VIP 就能繼續上架。" : "VIP 可以開自己的商城：叫過的貨點一下就上架，每個商品都有連結可以丟給客人。";
+      right = html`<button class=${soft} type="button" @click=${() => nav.push("member")}>看 VIP</button>`;
+    } else if (!seller.get().store.name) {
       text = "開一家自己的商城，叫過的貨點一下就能上架，售價照你的公式算。";
       right = html`<button class=${soft} type="button" @click=${() => nav.tab("mall")}>去開店</button>`;
     } else if (isListed(item.id)) {
@@ -345,7 +352,7 @@ export default function Product({ params }) {
     pg,
     back: true,
     className: "sb sb-product",
-    right: html`${cartBtn}${SaveButton(item)}`,
+    right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
       <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}</div></section>

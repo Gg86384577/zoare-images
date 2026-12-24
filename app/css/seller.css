@@ -79,6 +79,15 @@
 .sl-guide ol { display: flex; flex-direction: column; gap: 18px; }
 .sl-guide li { display: flex; align-items: flex-start; gap: 14px; }
 .sl-guide li > .no { margin-top: 2px; }
+/* 「VIP 才能開」那一頁：三件事各一個小圖示 */
+.sl-lock-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); }
+.sl-lock-ic .ic { width: 20px; height: 20px; }
+.sl-lock-orders { display: flex; flex-direction: column; margin-bottom: 14px; }
+.sl-lock-orders > li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+.sl-lock-orders > li:last-child { border-bottom: 0; }
+.sl-lock-orders > li.col { align-items: stretch; }
+.sl-lock-who { align-items: flex-start; }
+.sl-lock-contact { align-items: center; padding: var(--s4); border-radius: var(--r2); background: var(--surface-2); }
 
 /* 載入中的骨架 */
 .sl-skel-hero { height: 132px; }
@@ -143,6 +152,7 @@
 .sl-more { font-size: 26px; }
 .sl-waitrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 14px 14px 16px; text-align: left; color: var(--text-1); }
 .sl-waitrow:active { opacity: .7; }
+.sl-cutrow:active { opacity: 1; }                                   /* 這一列只是告訴店家一件事，不能按 */
 .sl-waitrow .tiles > * { background: var(--paper); }
 
 /* 上架的商品：一款一列 */

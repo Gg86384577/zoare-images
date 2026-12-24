@@ -1,4 +1,4 @@
-// 「嘿 Siri，用 ZOARÉ 交代事情」
+// 「嘿 Siri，用 QBI bot 交代事情」（app 的名字是 QBI bot｜自動化平台）
 // Siri 問一句、你說一句，先收在手機裡。手機鎖著、放在口袋也能講，不用打開 app。
 // 這裡只負責「收」，做事都在調度台：手機沒鎖的時候說的，打開調度台就接著做；
 // 鎖著的時候說的，不確定是不是你（誰都可以對著手機說），要你在調度台按「照這樣做」才開始。
@@ -51,7 +51,7 @@ enum SayInbox {
 
 struct SayIntent: AppIntent {
     static let title: LocalizedStringResource = "交代事情"
-    static let description: IntentDescription? = "說一句話，先幫你記下來。打開調度台就接著做。"
+    static let description: IntentDescription? = "說一句話，先幫你記下來。打開 QBI bot 就接著做。"
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed      // 鎖著也能講：只記下來，不會動手
 
     /// iOS 26 以後：先在背景記好，手機沒鎖就順便打開給你看。更早的 iOS 只在背景記
@@ -68,15 +68,15 @@ struct SayIntent: AppIntent {
         do {
             try SayInbox.add(said, locked: !UIApplication.shared.isProtectedDataAvailable)
         } catch is SayInbox.Full {
-            return .result(dialog: "已經收了很多句，先打開調度台看過再說。")
+            return .result(dialog: "已經收了很多句，先打開 QBI bot 看過再說。")
         } catch {
             return .result(dialog: "這句沒有記到。先把手機解鎖，再說一次。")
         }
         if #available(iOS 26.0, *), systemContext.currentMode.canContinueInForeground,
            (try? await continueInForeground(alwaysConfirm: false)) != nil {
-            return .result(dialog: "交給調度台了。")
+            return .result(dialog: "交給 QBI bot 了。")
         }
-        return .result(dialog: "記下來了：\(said)。打開調度台就接著做。")
+        return .result(dialog: "記下來了：\(said)。打開 QBI bot 就接著做。")
     }
 }
 

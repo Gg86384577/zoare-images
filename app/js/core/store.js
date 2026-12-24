@@ -78,6 +78,8 @@ export function useOwner(who = "") {
   owner = who;
   for (const store of registry.values()) store.belongTo(who);
 }
+/** 現在是誰在用（還沒登入、預覽版是空字串）。寫到一半的東西要分人的時候用這個認人，不要用名字：名字會晚一點才到、也會改 */
+export const ownerNow = () => owner;
 
 /* 頁面換新版會自動重新載入。重新載入前把所有狀態交出去（dumpAll），載入後再放回來（hydrateFrom），
    這樣就算這台裝置不能存資料，打到一半的東西也不會不見。 */

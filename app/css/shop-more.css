@@ -306,3 +306,47 @@
 .lg-star { position: relative; width: 100%; animation: float 7s ease-in-out calc(var(--i, 0) * -1.9s) infinite; }
 .lg-foot { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px; padding: 24px var(--s6) calc(var(--safe-b) + 20px); }
 .lg-foot .btn { margin-top: 14px; }
+
+/* 分享這個商品（商品頁右上角）：連結整段可以選起來 */
+.share-foot { min-width: 0; align-items: stretch; }
+.share-foot > .row > .btn { flex: 1 1 0; min-width: 0; }
+.share-url { min-width: 0; font-size: var(--fs-name); font-weight: 700; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+
+/* ================================================================== 許願 */
+
+/* 上面那塊顏色裡切「我要許願／我的許願」；有新回覆的時候「我的許願」旁邊一個小紅點 */
+.ws-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ws-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--stamp); }
+.ws-form[hidden], .ws-mine[hidden], .ws-q[hidden] { display: none; }
+/* 一題：題號＋題目。答好的那一題，題號變黑底 */
+.ws-q > label, .ws-q > .field-label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); }
+.ws-q .no { flex: none; transition: background-color var(--t-fast) linear, color var(--t-fast) linear; }
+.ws-q.is-done .no { background: var(--btn); color: var(--btn-ink); }
+/* 數量：字大一點 */
+.ws-qty { max-width: 220px; }
+.ws-qty > .input { font-size: 20px; font-weight: 700; }
+/* 沒有輸入框的題目（選時間）沒答：整排籌碼框起來 */
+.ws-q.is-error:not([data-q="qty"]) > .chips { margin: 0; padding: 0 6px; border-radius: 14px; box-shadow: 0 0 0 2px var(--stamp); }
+/* 照片：整張放進格子裡，不裁 */
+.ws-photo { display: flex; align-items: center; gap: var(--s5); min-width: 0; transition: opacity var(--t-fast) linear; }
+.ws-photo.is-busy { opacity: .55; }
+.ws-photo .btn { align-self: flex-start; }
+.ws-pic { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--r2); background: var(--surface-2); overflow: hidden; color: var(--text-2); }
+.ws-pic[hidden] { display: none; }
+.ws-pic > img { width: 100%; height: 100%; object-fit: contain; }
+.ws-pic.is-lg { width: 96px; height: 96px; border-radius: var(--r3); }
+.ws-pic .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+/* 我的許願：一個一張，白底。找到了、上架了＝等你：徽章和我們的回覆那一塊是淡黃色 */
+.ws-list { gap: var(--s4); }
+.ws-card { display: flex; flex-direction: column; gap: var(--s4); padding: 16px 16px 8px; min-width: 0; }
+.ws-card.is-good .ws-reply { background: var(--lemon-pg); color: var(--ink); }
+.ws-what { align-items: flex-start; min-width: 0; }
+.ws-what > .col { min-width: 0; }
+.ws-text { font-size: var(--fs-body); font-weight: 700; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.ws-link { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; max-width: 100%; min-height: var(--tap); font-weight: 600; color: var(--text-1); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--hairline-strong); text-underline-offset: 4px; }
+.ws-link .ic { flex: none; width: 15px; height: 15px; }
+.ws-reply { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--r2); background: var(--surface-2); }
+.ws-reply > p { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; }
+.ws-acts { align-items: center; min-width: 0; margin-top: -4px; }
+.ws-acts > p { min-width: 0; }
+.ws-acts > .btn-plain { flex: none; margin-left: auto; min-width: var(--tap); }

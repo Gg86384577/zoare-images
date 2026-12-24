@@ -19,7 +19,8 @@ import { getItem } from "../data/catalog.js";
 import { tripsOf, etaOf, linesOf } from "../data/trips.js";
 import { payRows } from "../data/paytext.js";
 import { lineOf } from "./parts.js";
-import { LINE_ID, LineLink } from "./lineapp.js";
+import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
+import { zoneOfLine } from "../data/linezone.js";
 import { FeeSection } from "./fee.js";
 
 /* ================================================================== 訂單共用零件 */
@@ -38,14 +39,18 @@ export const reveal = (root) => nextFrame().then(() => { for (const b of root.qu
 /** 複製文字。要在「點按鈕的當下」直接呼叫；這台裝置不給自動複製時，把 from 那段字選起來，讓客人自己長按複製 */
 export const copyText = (text, { done = "已複製", from } = {}) => copy(text, done, from);
 
-/** 客服 LINE：正式版直接打開對話；預覽版不能跳去 LINE，給 ID 複製 */
-export function openLine(orderId) {
+/**
+ * 客服 LINE：正式版直接打開對話；預覽版不能跳去 LINE，給 ID 複製。
+ * 從訂單問的：帶訂單編號和那張單是哪一區（zone）；一般的入口：多一排「想問哪一區？」讓他選。
+ */
+export function openLine(orderId, zone) {
   let idEl;
-  const live = isLive();
+  const live = isLive(), pick = orderId ? null : ZonePick(session.get().line);
   openSheet({
     title: "客服 LINE",
     body: html`<p class="t-body">${live ? `有問題直接問。${orderId ? "訂單編號會先幫你打好，加上你的問題就可以傳。" : ""}` : `在 LINE 用 ID 搜尋、加我們好友，有問題直接問。${orderId ? "把訂單編號一起貼給客服，會查得比較快。" : ""}`}</p>
-      ${live ? LineLink("打開 LINE", orderId ? `訂單 ${orderId}，想問：` : "") : null}
+      ${pick ? pick.el : null}
+      ${live ? LineLink("打開 LINE", orderId ? `訂單 ${orderId}，想問：` : "", "btn-block", pick ? pick.zone : zone) : null}
       <div class="sb-idbox"><span class="col grow"><span class="t-caption t-strong">LINE ID</span><span class="sb-code-no sb-select" ref=${(n) => { idEl = n; }}>${LINE_ID}</span></span>
         <button class=${`btn ${live ? "btn-ghost" : "btn-line"}`} type="button" @click=${() => copyText(LINE_ID, { done: "已複製 LINE ID", from: idEl })}>${icon("copy")}複製 ID</button></div>
       ${orderId ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => copyText(orderId, { done: "已複製訂單編號" })}>${icon("copy")}複製訂單編號 ${orderId}</button>` : null}
@@ -406,7 +411,7 @@ export default function Order({ params }) {
         <div class="list">
           ${nothing ? null : html`<div class="list-row"><span class="mono sb-pickup">${icon("store")}</span>
             <span class="col grow"><span class="t-title">${order.pickup?.store || "還沒填取貨門市"}</span><span class="t-caption t-2">${order.pickup?.name || ""}・${order.pickup?.phone || ""}・7-11 賣貨便</span></span></div>`}
-          <button class="list-row" type="button" @click=${() => openLine(order.id)}><span class="mono sb-line-mono">${icon("chat")}</span>
+          <button class="list-row" type="button" @click=${() => openLine(order.id, zoneOfLine(order.line))}><span class="mono sb-line-mono">${icon("chat")}</span>
             <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).full}・下單時間 ${mdhm(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
         </div>
         ${order.status === "待付款" ? html`<button class="btn btn-plain sb-danger" type="button" @click=${cancel}>取消這張訂單</button>` : null}

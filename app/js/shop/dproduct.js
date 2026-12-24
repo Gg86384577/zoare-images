@@ -15,6 +15,7 @@ import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, s
 import { pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
@@ -223,7 +224,7 @@ export default function DProduct({ params }) {
     pg,
     back: true,
     className: "sb sb-dproduct",
-    right: html`${cartBtn}${SaveButton(item)}`,
+    right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
       <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div></section>

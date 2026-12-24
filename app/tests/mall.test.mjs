@@ -12,11 +12,11 @@ import { priceOf } from "../js/data/rules.js";
 await ready();
 const jp = listItems({ line: "jp" }).filter((i) => !i.clr);
 const SHOPEE = F.DEFAULT_PLATFORMS.find((p) => p.id === "shopee");
-beforeEach(() => { S.resetSession(); M.resetSeller(); });
-/** 上架要先叫過貨：直接放一張已經確認收款的訂單進去（每款 qty 件，價格照現在的會員等級） */
-function paid(ids, qty = 24) {
+beforeEach(() => { S.resetSession(); S.setTier("vip"); M.resetSeller(); });      // 只有 VIP 可以開自己的商城（老闆 12/24），所以這裡的人都是 VIP
+/** 上架要先叫過貨：直接放一張已經確認收款的訂單進去（每款 qty 件，價格照現在的會員等級；unit 有給就用那個單價） */
+function paid(ids, qty = 24, unit = 0) {
   S.session.set((s) => { const at = NOW + s.orders.length; return { ...s, orders: [{ id: `ZT${s.orders.length}`, line: getItem(ids[0]).line, at, status: "已付款", times: {}, groups: [], total: 0,
-    lines: ids.map((id) => { const price = priceOf(getItem(id), S.liveTier()); return { id, name: getItem(id).name, qty, price, sub: price * qty }; }) }, ...s.orders] }; });
+    lines: ids.map((id) => { const price = unit || priceOf(getItem(id), S.liveTier()); return { id, name: getItem(id).name, qty, price, sub: price * qty }; }) }, ...s.orders] }; });
 }
 /** 叫好貨、直接上架 */
 const put = (id) => { paid([id]); return M.listOne(id, {}, NOW); };
@@ -95,10 +95,14 @@ test("開店：要取店名；選公式和平台", () => {
 });
 
 test("一鍵上架：照貨源套公式，進貨價就是他叫貨時真的付的價格", () => {
-  M.setupStore({ name: "測試小舖" });
   const it = jp.find((i) => i.origin === "jp" && i.stock === "now" && i.v < i.g);
+  S.setTier("gen");                                // 還是一般會員的時候就叫過貨（那時候還不能開商城）
   assert.equal(M.costOf(it), it.g, "還沒叫貨：先給看現在去叫要多少（一般會員是一般價）");
   paid([it.id]);
+  assert.throws(() => M.setupStore({ name: "測試小舖" }), /VIP 才能開自己的商城/, "一般會員開不了店");
+  assert.equal(M.canList(it, NOW).code, "vip", "叫過貨也一樣，要 VIP 才能上架");
+  S.setTier("vip");                                // 升 VIP 才能開店；之前用一般價付的貨照樣可以上架
+  M.setupStore({ name: "測試小舖" });
   const l = M.listOne(it.id, {}, NOW);
   assert.equal(l.on, true);
   assert.equal(M.isListed(it.id), true);
@@ -109,7 +113,6 @@ test("一鍵上架：照貨源套公式，進貨價就是他叫貨時真的付�
   assert.equal(view.profit, view.price - it.g);
   assert.equal(M.listOne(it.id).id, l.id, "同一個商品不會上兩次");
   assert.equal(M.seller.get().listings.length, 1);
-  S.setTier("vip");
   assert.equal(M.costOf(it), it.g, "升 VIP 不會讓已經付過錢的貨變便宜");
   paid([it.id]);
   assert.equal(M.costOf(it), it.v, "用 VIP 價再叫一次，進貨價就照最近這次的");
@@ -550,14 +553,13 @@ test("文案：Threads 也有交期，結單日和「留言 +1」各一行；徽
   assert.match(C.arriveText(pre), /^預購，/, "單獨用的交期（店面預覽）照舊");
 });
 
-test("喊單記下當時的售價：之後升等、換公式，已經喊單的客人要付的錢不變；上架的售價還是跟著公式走", () => {
+test("喊單記下當時的售價：之後進貨價變了、換公式，已經喊單的客人要付的錢不變；上架的售價還是跟著公式走", () => {
   const L = shop();
   const it = getItem("p001");
   const p0 = M.priceOfListing(M.getListing(L.p001)).price;
   M.addPlusOnes([{ who: "小安", listingId: L.p001, qty: 2 }], NOW);
   assert.equal(M.seller.get().plusOnes[0].price, p0, "喊單上記著當時的售價");
-  S.setTier("vip");
-  paid(["p001"]);                                 // 升 VIP 後又叫了一次，進貨價變便宜
+  paid(["p001"], 24, M.costOf(it) - 30);          // 後來又叫了一次，這次比較便宜（進貨價照最近一次算）
   const p1 = M.priceOfListing(M.getListing(L.p001)).price;
   assert.ok(p1 < p0, "進貨價變便宜，上架的售價照公式跟著變（這是設計）");
   let r = M.rollup(NOW);

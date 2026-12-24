@@ -12,6 +12,7 @@ import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
 import { session, setTier, mainOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier, isLive, logout, feeOf } from "../data/session.js";
 import { favs, favItems } from "../data/favs.js";
+import { wishes, listWishes, unreadWishes, waitingWishes } from "../data/wish.js";
 import { TIERS } from "../data/rules.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
@@ -39,7 +40,7 @@ export default function Me() {
     const tickets = couponsNow(now);                           // 會員過期就沒有運費券了
     const money = credit.reduce((n, c) => n + c.amt, 0);
     const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
-    const more = later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券";
+    const more = later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：批發每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券";
     const stat = (num, label) => html`<span><b class="fat">${num}</b><span>${label}</span></span>`;
     return html`<button class=${`ticket me-tk ${u.tier === "vip" ? "pg-ink" : "pg-cover"}`} type="button" @click=${() => nav.push("member")}>
       <span class="me-tk-main">
@@ -75,8 +76,17 @@ export default function Me() {
       <div class="list is-plain">
         ${row("湊單進度", pools ? `你有 ${pools} 組正在湊` : mine.length ? "你的單付款後開始湊" : "看每一組湊到哪", () => nav.push("pools"))}
         ${row("會員方案", u.tier === "vip" ? "你是 VIP" : "比一比、算一算", () => nav.push("member"))}
+        ${WishRow()}
         ${row("怎麼買", "第一次買先看", () => nav.push("help"))}
       </div>`;
+  }
+
+  /* ---------- 許願：有新回覆的時候亮起來 ---------- */
+  function WishRow() {
+    const all = listWishes().length, fresh = unreadWishes().length, wait = waitingWishes().length;
+    const text = fresh ? `有 ${fresh} 個新回覆` : wait ? `${wait} 個在等回覆` : all ? "看我們回了什麼" : "想要的商品跟我們說";
+    return html`<button class="list-row" type="button" @click=${() => nav.push("wish", all ? { tab: "mine" } : {})}><b class="t-body t-strong grow">我的許願</b>
+      ${fresh ? html`<span class="badge badge-need">${text}</span>` : html`<span class="t-caption t-2">${text}</span>`}${icon("chev-r", "chev")}</button>`;
   }
 
   /* ---------- 收藏 ---------- */
@@ -192,7 +202,8 @@ export default function Me() {
     if (shape() !== seen) { seen = shape(); paintTier(false); }
   });
   const offFavs = favs.subscribe(paintFavs);
+  const offWish = wishes.subscribe(() => { if (el.isConnected) mount(tiles, Tiles()); });      // 回覆進來了、看過了：那一列跟著變
   el.onShow = () => { if (!el.classList.contains("no-fx")) goods.show(); };
-  el.onDestroy = () => { off(); offFavs(); };
+  el.onDestroy = () => { off(); offFavs(); offWish(); };
   return el;
 }

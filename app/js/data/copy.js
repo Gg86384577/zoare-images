@@ -114,6 +114,8 @@ export function postCopy(listing, platform, store = {}) {
   const extra = [...notes, ...specLines(item, { short: true, have, most: POST_SIZES }), ...kinds].map((x) => `• ${x}`);
   const block = extra.length ? ["", ...extra] : [];
   const idLines = lineId ? ["LINE ID", lineId] : [];
+  // 這個商品的連結（正式版才有）：LINE、FB、Threads 的貼文最後放一段，客人點了直接下單
+  const linkLines = listing.link ? ["", "直接下單", listing.link] : [];
 
   if (style === "shopee" || style === "myship") {
     return [
@@ -155,6 +157,7 @@ export function postCopy(listing, platform, store = {}) {
       ...block, ...(block.length ? [""] : []),
       "留言 +1",
       ...(idLines.length ? ["", ...idLines] : []),
+      ...linkLines,
     ].join("\n");
   }
   if (style === "fb") {
@@ -171,6 +174,7 @@ export function postCopy(listing, platform, store = {}) {
       "喊單方式：留言「+1」或「+數量」，例：+2",
       "要取消請留言「取消」",
       ...(idLines.length ? ["", ...idLines] : []),
+      ...linkLines,
     ].join("\n");
   }
   // LINE 社群（預設）
@@ -185,6 +189,7 @@ export function postCopy(listing, platform, store = {}) {
     "",
     "回覆「+1」喊單，要幾個就 +幾",
     ...(idLines.length ? ["", ...idLines] : []),
+    ...linkLines,
   ].join("\n");
 }
 
@@ -196,7 +201,7 @@ export function whereText(items) {
 }
 
 /** 一則群組公告：把這次開團的商品整理成一則 */
-export function groupNotice(listings, store = {}) {
+export function groupNotice(listings, store = {}, { url = "" } = {}) {
   const rows = (listings || []).filter((l) => l && l.item);
   const head = `${store.name ? store.name + " " : ""}本週開團（${rows.length} 款）`;
   return [
@@ -209,6 +214,7 @@ export function groupNotice(listings, store = {}) {
     "",
     "回覆「+1＋品名」或私訊喊單",
     ...(store.lineId ? ["", "LINE ID", store.lineId] : []),
+    ...(url ? ["", "直接下單", url] : []),
   ].join("\n");
 }
 
@@ -216,8 +222,8 @@ export function groupNotice(listings, store = {}) {
 const HOW = { plus: "看到喜歡的，回覆「+1＋品名」就好", dm: "看到喜歡的，私訊我下單", want: "看到喜歡的，私訊我說要買哪一款" };
 
 /**
- * 分享整個商城的文字：店名、介紹、有幾款、結單、怎麼買、LINE ID、網址。
- * 網址只是示範（正式版才有自己的網址），那一行一定要寫明，不能讓人以為點得開。
+ * 分享整個商城的文字：店名、介紹、有幾款、結單、怎麼買、LINE ID、商城連結。
+ * url 只放真的連結（正式版發布好才有）；示範網址不寫進要貼出去的文字，免得有人以為點得開。
  */
 export function shareText({ store = {}, count = 0, deadlineText = "", word = "plus", url = "" } = {}) {
   return [
@@ -228,7 +234,7 @@ export function shareText({ store = {}, count = 0, deadlineText = "", word = "pl
     ...(deadlineText ? [`📌 結單：${deadlineText}`] : []),
     `📌 ${HOW[word] || HOW.plus}`,
     ...(store.lineId ? ["", "LINE ID", store.lineId] : []),
-    ...(url ? ["", "商城網址（示範，還不能打開）", url] : []),
+    ...(url ? ["", "直接逛、直接下單", url] : []),
   ].join("\n");
 }
 

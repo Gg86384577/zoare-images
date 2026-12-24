@@ -482,3 +482,25 @@ button.store-buy:active { transform: translateY(2px); }
 .store.is-still { min-height: 0; pointer-events: none; }
 .store.is-peek { min-height: calc(100% / var(--k)); }
 @media (prefers-reduced-motion: reduce) { .store.is-live .store-name > span, .store.is-live .is-star .store-photo, .store-tally .is-new { animation: none; } }
+
+/* ================================================================ 客人下單：填資料、訂單明細（面板裡；黑板那種深色的樣子也要看得清楚） */
+
+.store-bill { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 14px 16px; box-shadow: inset 0 0 0 1.5px var(--st-ink); font-family: var(--hei); font-size: 14px; line-height: 1.5; }
+.store-bill > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.store-bill dt { min-width: 0; overflow-wrap: anywhere; }
+.store-bill dd { flex-shrink: 0; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.store-bill .is-total { padding-top: 9px; border-top: 1.5px solid var(--st-line); font-size: 16px; font-weight: 800; }
+.store-bill .is-total dd { font-size: 24px; font-weight: 800; }
+.store-fine { font-family: var(--hei); font-size: 13px; line-height: 1.6; }
+.store-done { display: flex; flex-direction: column; gap: 14px; font-family: var(--hei); font-size: 15px; line-height: 1.65; }
+.store-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.store-ways .store-cat { flex-direction: column; gap: 0; min-height: 52px; padding: 6px 16px; line-height: 1.3; }
+.store-ways .store-cat small { font-size: 12px; font-weight: 500; }
+.store-form .field > label, .store-form .field-label { font-family: var(--hei); color: var(--st-ink); }
+.store-form .field > label small { font-weight: 500; }
+.store-form .field-hint { color: var(--st-ink-2); }
+.store-form .field.is-error .field-hint { color: var(--st-ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.store-sheet .notice { background: #ffffff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.store-sheet .notice-hot { background: var(--alt-pg); }
+.store-sheet .notice-need { background: var(--lemon-pg); }
+.store-sheet .store-buy:disabled { background: #dcd8cf; color: #4a4540; box-shadow: none; }

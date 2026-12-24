@@ -24,6 +24,8 @@ function check(label) {
   for (const src of s.sources) assert.ok(s.formulas.some((f) => f.id === src.formulaId), `${label}：貨源「${src.id}」指到不存在的公式`);
   const ids = s.listings.map((l) => l.itemId);
   assert.equal(new Set(ids).size, ids.length, `${label}：同一個商品上架了兩次`);
+  // 只有 VIP 可以開自己的商城：不是 VIP 的時候，店面上一件都不能有（上架的資料留著，續了就恢復）
+  if (!S.canMall()) { assert.equal(M.listingsView({ onlyOn: true }).length, 0, `${label}：不是 VIP，店面上還有商品`); assert.equal(M.stats().on, 0, `${label}：不是 VIP，統計還算有在賣`); }
   for (const l of s.listings) {
     const item = M.itemOf(l.itemId);
     assert.ok(item);
@@ -154,7 +156,7 @@ test("貼上示範留言：不管上架哪幾款，每一句都對到它本來�
   const rand = rng(7);
   let lines = 0, wrong = 0, unknown = 0;
   for (let t = 0; t < 150; t++) {
-    S.resetSession(); M.resetSeller(); M.setupStore({ name: "測試小舖" });
+    S.resetSession(); S.setTier("vip"); M.resetSeller(); M.setupStore({ name: "測試小舖" });      // 只有 VIP 可以開店
     const picks = new Set();
     const k = 1 + Math.floor(rand() * 6);
     while (picks.size < k) picks.add(all[Math.floor(rand() * all.length)].id);
@@ -185,7 +187,11 @@ test("亂喊單、亂取消、下架又上架又復原（種子 404）：同一�
   for (let i = 0; i < 400; i++) {
     const r = rand();
     const s = M.seller.get();
-    if (r < 0.2) M.listOne(pick(some).id, {}, NOW);
+    if (r < 0.2) {
+      const id = pick(some).id, n = s.listings.length;
+      if (S.canMall(NOW)) M.listOne(id, {}, NOW);
+      else { assert.throws(() => M.listOne(id, {}, NOW), (e) => e.code === "vip", `第 ${i} 步：不是 VIP 不能上架`); assert.equal(M.seller.get().listings.length, n, `第 ${i} 步：被擋下來就不能多一筆上架`); }
+    }
     else if (r < 0.5 && s.listings.length) M.addPlusOnes([{ who: pick(names), listingId: pick(s.listings).id, qty: 1 + Math.floor(rand() * 12) }], NOW);
     else if (r < 0.62 && s.listings.length) M.addPlusOnes([{ who: pick(names), listingId: pick(s.listings).id, qty: 1, cancel: true, ...(rand() < 0.5 ? { less: 1 + Math.floor(rand() * 5) } : {}) }], NOW);
     else if (r < 0.72 && s.listings.length) {

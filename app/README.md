@@ -6,7 +6,7 @@
 | app | 給誰 | 入口 | 分頁 |
 | --- | --- | --- | --- |
 | 商城 `shop` | 批發客、代購客、女裝批發客（多半是小賣家、團購主） | `index.html` → `js/main-shop.js` | 首頁／逛逛／我的商城／購物車／我的 |
-| 調度台 `console` | 老闆 | `desk.html` → `js/main-desk.js` | 總覽／後台／交代／進度（樹狀圖・排程）／bot |
+| 調度台 `console`，名字叫 **QBI bot｜自動化平台**（老闆 12/24 定的；桌面圖示下面的字是「QBI bot」） | 老闆 | `desk.html` → `js/main-desk.js` | 總覽／後台／交代／進度（樹狀圖・排程）／bot |
 
 資料從哪裡來看 `js/config.js` 的 `LIVE`：
 
@@ -226,6 +226,8 @@ tablePlan(chart, { letters?, fit? }) → { px, gap, slim, stack, fold, wrap, wid
 
 ### 規則 `rules.js`（純函式，照現有商城）
 
+**只有批發（IP批發、女裝批發）分 VIP／非 VIP 的價格；代購大家同一個價錢**，沒有門檻、不能折購物金（老闆 12/24）。畫面上代購那一區不寫「VIP 價」「會員價」。
+
 ```js
 TIERS.none | gen | vip → { id, name, fee, rule, coupons, perks }     PLANS / getPlan(id)   // gen、vip、pack-week、pack-month
 priceOf(item, tier, { small })   unitOf(item, { small })   snapQty(item, qty, { small })   vipSave(item)
@@ -296,6 +298,56 @@ priceOfListing(listing, platformId?)   listingsView({ onlyOn? }) → [{ listing,
 parsePlusOnes(text) → [{ who, key, qty, cancel?, listingId?, itemName?, unknown?, why? }]   addPlusOnes(rows)   removePlusOne(id)   clearPlusOnes()   samplePlusOnes()
 rollup() → { byItem: [{ listing, item, qty, room, more, box, lack, price, profit, noCost, picks }], byBuyer: [{ who, lines, qty, total }], pieces, total, profit, toOrder }
 rollupToCart() → { added, skipped }   stats() → { listed, on, pieces, sales, profit, buyers }
+```
+
+### 只有 VIP 可以開店、每個商品自己的連結（老闆 12/24）
+
+- **只有 VIP 可以開自己的商城。** 不是 VIP 的人從哪裡進來都先看到 `seller/gate.js` 那一頁（能做什麼、現在的身分、去升級）。開過店、VIP 到期的：店先休息，資料都留著，客人已經下的單還看得到，續了就恢復。伺服器也會再查一次（`app-mall.js`）。
+- **每個商品都有自己的連結**，兩種：
+  - VIP 商城裡上架的商品：`/app/?m=<商城代號>&p=<上架代號>`（只給 `m` 就是整家店）。客人**不用登入、不用下載**，點開就是那個商品，選款式、件數，留名字和聯絡方式、怎麼取貨就下單；店家收到 LINE 通知，打開 app 單就進來（`data/mallsync.js`）。這一頁（`seller/visit.js`）沒有 ZOARÉ 的字、分頁和價格以外的任何東西：進貨價、公式、利潤、ZOARÉ 的商品代號都不會存到伺服器。
+  - ZOARÉ 商城的商品：`/app/?p=<商品代號>`（商品頁右上角的分享，`shop/share.js`）。還沒登入的先看到封面，登入完直接回到這個商品。分享出去的字只有品名和連結，不寫價格。
+- 連結怎麼讀、怎麼組都在 `data/startlink.js`（純函式）：`?z=jp|women|daigou`（直接到那一區）、`?p=`、`?go=wish`、`?m=&p=`。`shop/boot.js` 打開 app 的時候照這個走。
+- 上架頁的「連結」那一塊是 `seller/linkbox.js`：正式版先把店面發布出去、確定客人打得開才說「可以用了」；預覽版的網址是示範的（`.example`），可以按「看客人點開的樣子」把流程走一遍，下的單是示範的。
+- 客人下單的整段流程在 `seller/buyflow.js`，賣家自己的預覽（`storefront`）和客人點連結看到的（`visit`）共用同一份，所以兩邊一模一樣。
+- 客人不用登入就能下單，所以沒辦法認人，用上限擋亂來的：一家店一天 60 張、全部的店一天 120 張、同一瞬間一家店只處理 8 張（全部的店 16 張，多的請客人等幾秒再按）、店家一小時最多收到一次 LINE 通知、單留 60 天。
+- **很多人同一秒下單也不出錯、不超賣**（`app-mall.js` 的「這台機器自己的帳本」）：資料庫（KV）不能「先看再寫」一次做完，同一個名字一秒也只能寫一次。所以每張單寫在自己的名字底下（`mlo:`），全站一天幾張用一張單一張號碼牌數（`mlt:`）；同一台機器同時進來的單先在記憶體裡記帳再寫；不同機器搶同一個有限量的商品，寫完再列一次，排不進去的那一張自己退掉。摘要（`mlq:`）只是給「客人打開」「店家平常收單」省額度用的，寫不進去就晚點補，算數的永遠是一張一張的單。
+- 一張單花的額度：存 3 次（單、號碼牌、摘要）、列 2 次（有限量的商品多 1 次對帳）。被擋下來的（滿了、賣完了、太多人同時）不存、不列。
+- 做不到的：兩台不同的機器在同一瞬間收到、資料庫又還沒讓它們互相看到的時候，可能多收一兩張（這種資料庫的極限）；店家收單時兩張都看得到。
+- 連結上最多放 120 款。超過的客人看不到，伺服器會回放了幾款、少了幾款，「我的商城」首頁會提醒店家。
+
+### 許願 `wishrules.js`（純）、`wish.js`（store `wishes`）
+
+客人想要、商城還沒有的商品（代購、批發都可以）。**一定先問「大概想批幾個」和「預計什麼時候訂」**（老闆 12/24），這兩題沒填不收，伺服器也不收。
+
+```js
+// wishrules.js：客人的 app（填）和老闆的 app（回）共用；跟伺服器的 app-wish.js 是同一套規則，測試會對
+WISH_ZONES   WISH_FROM   WISH_WHEN   WISH_QUICK   WISH_STATE   WISH_LIMIT
+checkWish(draft) → { ok, wish } | { ok: false, field, error }      checkReply({ st, reply, pid }) → 老闆回覆前的檢查
+fixLink(text) → 整理好的 https 網址，不像網址就是 ""      linkLong(text) → 是網址但太長      planText(w) → "大概 30 個・一週內訂"      whereText(w)
+// wish.js
+listWishes()   unreadWishes()   waitingWishes()   readWishes()   sendWish(draft)   dropWish(id)   wishPic(w)   wishMark() / setWishesIf(mark, list)
+```
+
+- 畫面：`shop/wish.js`（route `wish` `{ zone?, q?, tab? }`）。題目順序：①哪一區 ②大概想批幾個 ③預計什麼時候訂 ④想要什麼商品，再來是連結、照片（可以不放）。入口有三個：首頁每一區最下面、逛逛找不到商品的時候、「我的」。
+- 老闆在 QBI bot 的後台看：首頁「要你做的」多一條「N 個新許願」，「其他」第一列「客人的許願」（`console/office-wish.js`，route `wishes`）。回覆四種：在找了（不傳 LINE）、找到了、上架了（貼商品連結）、找不到；後三種會用 LINE 告訴客人，客人的 app 裡「我的許願」也看得到，上架了可以直接點去那個商品。
+- 上限：一個人一天 5 個、同時最多 10 個還沒回的；照片留 180 天；新許願最多一小時通知老闆一次。送出又拿掉的也算在今天的 5 個裡（清單空了，那一筆還會留到隔天，只為了記「今天送過幾個」）。
+- 連結：貼上的字最多 2,000 個，整理好（中文會變成一長串 %E5…）最多 1,500 個。蝦皮、淘寶那種帶中文品名的網址整理後常常五六百個字，所以輸入框不設字數上限（以前設 300 會把網址尾巴切掉，客人看不出來）；太長的會說「連結太長了」。只收 http、https，網域最後一段要是字母（`192.168…`、只有數字的不收）。
+- 照片：送上來的內容解不開就不收；資料庫裡萬一有壞的，照片的網址回「找不到」，老闆的後台會寫「照片讀不到了」，不會出現破圖。
+- 資料庫同一個名字一秒只能寫一次：兩位客人同一秒許願、同一位客人一秒內送出又拿掉，伺服器會等一下再寫一次；真的寫不進去（額度用完、暫時壞掉）回「現在存不進去，等幾秒再試一次」，app 留著原本的送出代號，客人再按一次不會變成兩個。
+- 寫到一半離開再回來，字還在（草稿照帳號記，換人登入不會看到別人的）。背景更新拿回來的舊清單不會把剛送出的蓋掉（`wishMark()`）。
+
+### 官方 LINE 分三區 `linezone.js`（純）
+
+LINE 官方帳號、app 都是同樣的三區，同名同順序：**IP批發｜女裝批發｜各國代購**（老闆 12/24）。
+
+- **選單**：圖文選單上面三格現在開的是原本的商城。新 app 上線、老闆確認之後，老闆在 LINE 傳「選單接新商城」，三格就改開 `/app/?z=jp`、`?z=women`、`?z=daigou`；傳「選單接舊商城」換回來。沒傳之前什麼都不會變（`line-menu.js`）。
+- **app 裡的「用 LINE 問」**：幫客人寫好的話最前面帶著是哪一區，例如「【女裝批發】想問女裝報價：…」。從商品、訂單、許願問的直接帶那一區；一般的入口（說明頁、「我的」的客服 LINE）多一排「想問哪一區？」讓他選；跟哪一區無關的（刪除帳號、檢舉商城）不帶。
+- **機器人**：看到開頭的記號就知道是批發還是代購，不再問「請問您想詢問批發，還是代購呢？」；記號拿掉之後才去比對常見問題（`line-guard.js` 的 `zoneTag`）。
+
+```js
+LINE_ZONES   zoneMark("women") → "【女裝批發】"   zoneSay(zone, text)   zoneOfLine(item.line)
+// shop/lineapp.js
+LineLink(label, getText, cls, zone)   ZonePick(start) → { el, zone() }      // shop/home.js：openLineSheet({ title, lead, message, zone: "jp"|"women"|"daigou"|"ask" })
 ```
 
 ### 調度台：`dispatch.js`（純）與 `console.js`（store `desk`）
@@ -453,9 +505,16 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | 付款回報、先寄或等齊、取消 | `POST /shop/pay`、`/shop/ship`、`/shop/cancel` |
 | 老闆登入 | LINE 傳「後台」拿到的 `/desk/?t=…`；鑰匙存在 `zo_admin`，跟原本的 `/admin` 共用 |
 | 老闆的後台 | 原本的 `/admin/api/*`、`/daigou/admin/api/*` |
+| VIP 自己的商城（`app-mall.js`） | `POST /shop/mall` 發布（只有 VIP）、`GET /shop/mall?m=` 客人看店、`GET /shop/mall/pic` 店家的照片、`POST /shop/mall/order` 客人下單（不用登入）、`GET /shop/mall/orders` 店家拿單 |
+| 許願（`app-wish.js`） | `POST /shop/wish`、`POST /shop/wish/drop`、`GET /shop/wish/pic`（只有本人）；老闆：`POST /admin/api/wish`、`GET /admin/api/wishpic` |
+| 開 app 的連結 | `/app/?z=`、`?p=`、`?go=wish`、`?m=&p=`（VIP 商城的連結貼到 LINE 會有品名、售價、照片的預覽卡片） |
+
+資料庫（KV）裡這次多的名字：`ml:` 商城、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 許願、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購。
+（`cty:` 原本叫 `ct:`，跟「誰的購物車還沒結帳」撞名，兩邊互相蓋掉，12/24 改開；舊的讀到會自己搬過去。）
 
 - 沒登入只看得到封面，要先用 LINE 登入（老闆定的規矩，跟原本的商城一樣）。
-- 還沒接上的：bot（任務、技能、自動執行、排程、記憶、用量都只在這台裝置上）、「我的商城」（資料只存在小賣家自己的手機，還沒有公開網址）。
+- 還沒接上的：bot（任務、技能、自動執行、排程、記憶、用量都只在這台裝置上）。「我的商城」的公式、進貨價、喊單只存在小賣家自己的手機；發布出去的是客人看得到的那一面。
+- 發布、客人下單、許願都會寫資料庫，Cloudflare 免費方案一天能寫的次數有限（寫這段的時候記得是 1,000 次，上線前要再查一次），用的人多了要換付費方案。
 - 包成安裝版（`--live=網址`）時網址不一樣：伺服器要另外允許 app 的來源（CORS），LINE 登入也要能跳回 app。這兩樣還沒做。
 
 ### 畫面共用零件
@@ -484,12 +543,14 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | `me` | shop/me.js | 我的：最上面是湊單狀況和寄出時間（`mygoods.js`）、要補的運費（`fee.js`），再來是會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀、客服、隱私權、刪除帳號 |
 | `member` | shop/member.js | 會員方案比較與加入 |
 | `help` | shop/help.js | 怎麼買（湊單、徽章、運費、付款、瑕疵）白話圖解 |
+| `wish` `{zone?, q?, tab?}` | shop/wish.js | 許願：先問哪一區、大概幾個、什麼時候訂，再問想要什麼；「我的許願」看回覆 |
 | `mall` | seller/mall.js | 我的商城：還沒開店 → 三步驟開店；開店後 → 店卡、數字、上架中的商品、要向 ZOARÉ 下的單 |
 | `library` `{zone?}` | seller/library.js | 商品庫，分兩區：ZOARÉ 批發商品（叫過貨才能上架）、我自己的商品（`zone:"own"`）。每張卡有進貨價／套公式後的售價／利潤，一顆「上架」點一下就好；可以整個系列一次上 |
 | `formulas` | seller/formulas.js | 我的公式＋「貨源 × 平台」對照表 |
 | `formula` `{id}` | seller/formula.js | 編輯公式：即時試算、白話算式 |
 | `listing` `{id}` | seller/listing.js | 上架的商品：各平台售價、尺寸規格（廠商沒給的可以自己量了補上）、各平台文案（一鍵複製，自動帶尺寸）、開關、改價 |
 | `storefront` | seller/storefront.js | 預覽：客人看到的我的商城 |
+| `visit` `{m, p?}` | seller/visit.js | 客人點連結看到的店（不用登入）：直接打開那個商品、下單；VIP 到期是「休息中」 |
 | `plusone` | seller/plusone.js | 整理喊單：貼上留言 → 自動整單 → 差幾個湊一盒 → 加進購物車 |
 | `mallset` | seller/mallset.js | 商城設定：店名、LINE ID、平台、取貨方式 |
 | `ownitem` `{id?}` | seller/ownitem.js | 加／改我自己的商品：照片、價格、庫存、出貨方式、尺寸規格（寬深高或衣服的尺寸表、材質） |
@@ -520,6 +581,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | `pools` `pool` `{m}` | console/office-pools.js、office-pool.js | 叫貨：湊滿了、還在湊、不用湊的、叫了的貨；一組要叫哪些貨（整份複製給廠商）、誰在等、客人看到的代號 |
 | `ship` | console/office-ship.js | 寄貨：可以寄的、要調貨的；很多張一起貼代碼 |
 | `people` | console/office-people.js | 客人名單、會員等級、還沒結帳的購物車 |
+| `wishes` `{tab?}` | console/office-wish.js | 客人的許願：還沒有結果的、回過的；回覆（在找了／找到了／上架了／找不到） |
 | `sales` | console/office-sales.js | 營業額、淨利、最近 14 天、賣最好的 |
 | `payset` | console/office-set.js | 客人付款時看到的帳號、公告 |
 

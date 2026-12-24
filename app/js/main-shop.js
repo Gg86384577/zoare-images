@@ -3,6 +3,9 @@
 import "./core/compat.js";      // 要排第一個：先把舊 iPhone 沒有的東西補上
 import { startApp } from "./core/start.js";
 
+/** 我的商城的畫面：只有 VIP 可以用（老闆 12/24）。不是 VIP 的，每一個入口都先看到「VIP 才能開」那一頁（seller/gate.js） */
+const vip = (load) => async () => (await import("./seller/gate.js")).vipOnly(await load());
+
 startApp({
   id: "shop",
   tabs: [
@@ -28,18 +31,21 @@ startApp({
     me: () => import("./shop/me.js"),
     member: () => import("./shop/member.js"),
     help: () => import("./shop/help.js"),
+    wish: () => import("./shop/wish.js"),
     login: () => import("./shop/login.js"),
-    // 我的商城
-    mall: () => import("./seller/mall.js"),
-    library: () => import("./seller/library.js"),
-    formulas: () => import("./seller/formulas.js"),
-    formula: () => import("./seller/formula.js"),
-    listing: () => import("./seller/listing.js"),
-    storefront: () => import("./seller/storefront.js"),
-    plusone: () => import("./seller/plusone.js"),
-    mallset: () => import("./seller/mallset.js"),
-    ownitem: () => import("./seller/ownitem.js"),
-    decorate: () => import("./seller/decorate.js"),
+    // 我的商城（VIP 才能用）
+    mall: vip(() => import("./seller/mall.js")),
+    library: vip(() => import("./seller/library.js")),
+    formulas: vip(() => import("./seller/formulas.js")),
+    formula: vip(() => import("./seller/formula.js")),
+    listing: vip(() => import("./seller/listing.js")),
+    storefront: vip(() => import("./seller/storefront.js")),
+    plusone: vip(() => import("./seller/plusone.js")),
+    mallset: vip(() => import("./seller/mallset.js")),
+    ownitem: vip(() => import("./seller/ownitem.js")),
+    decorate: vip(() => import("./seller/decorate.js")),
+    // VIP 的客人點連結看到的店：不用登入、不用是會員
+    visit: () => import("./seller/visit.js"),
   },
   // 打開時：載入商品、接上購物車的數字
   onOpen: async () => (await import("./shop/boot.js")).default(),

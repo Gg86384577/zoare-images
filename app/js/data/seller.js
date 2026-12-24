@@ -7,7 +7,7 @@
 import { createStore } from "../core/store.js";
 import { getItem, catalogReady } from "./catalog.js";
 import { priceOf, dgCost, dgState, unitOf, WOMEN_MIN, STATUS } from "./rules.js";
-import { session, cartSet, cartQty, liveTier, leftNow, dgLeft, seedSession } from "./session.js";
+import { session, cartSet, cartQty, liveTier, leftNow, dgLeft, seedSession, canMall, setTier } from "./session.js";
 import { applyFormula, profitAt, sourceOf, MODES, ROUNDS, DEFAULT_FORMULAS, DEFAULT_PLATFORMS, DEFAULT_SOURCES } from "./formula.js";
 import { WHERE } from "./copy.js";
 import { CUTS } from "./cuts.js";
@@ -32,13 +32,13 @@ const INITIAL = {
   own: [],                                     // 他自己的商品 [{ id: "own-…", name, price, cost（0＝沒填）, stock（null＝不限量）, kind: "now"｜"pre", from, shipText, desc, cat, colors, sizes, size?（寬深高，公分）, chart?（衣服的尺寸表）, material, at }]
   measures: {},                                // ZOARÉ 的商品廠商沒給尺寸時，他自己量了補上的 { 商品代號: { size?: { w, d, h }, chart?: { cols, rows } } }
   listings: [],                                // [{ id, itemId, formulaId, priceOverride?, platforms: [id], on, at }]
-  plusOnes: [],                                // [{ id, who, listingId, qty, price（喊單當下的售價）, pick?（顏色、款式）, at, state: "ok" | "cancelled" }]
+  plusOnes: [],                                // [{ id, who, listingId, qty, price（喊單當下的售價）, pick?（顏色、款式）, at, state: "ok" | "cancelled", link?（客人從連結下的單：{ oid, contact, how, howId, fee, note }） }]
   sold: {},                                    // 前幾團賣掉的 { 商品代號: { qty, order：那時最早付款的那張訂單 } }
   deadlineText: "",                            // 這次開團的結單日（寫在文案裡）
   look: DEFAULT_LOOK,                          // 裝潢（能選什麼在 seller/looks.js）
 };
 
-const uid = () => Math.random().toString(36).slice(2, 9);
+const uid = () => Math.random().toString(36).slice(2, 9).padEnd(7, "0");      // 一定 7 個字（伺服器認上架的代號要夠長）
 const ANON = "（沒寫名字）";
 const isOwn = (id) => String(id || "").startsWith("own-");
 const str = (x) => (typeof x === "string" ? x : "");
@@ -82,7 +82,7 @@ function clean(s) {
     .map(({ priceOverride, ...l }) => ({ ...l, formulaId: formula(l.formulaId), on: l.on !== false, platforms: (Array.isArray(l.platforms) ? l.platforms : []).filter((id) => platforms.some((p) => p.id === id)),
       ...(whole(priceOverride, 0, LIMIT.price) ? { priceOverride: whole(priceOverride, 0, LIMIT.price) } : {}) }));
   const plusOnes = rows(s.plusOnes).filter(once("id")).filter((p) => listings.some((l) => l.id === p.listingId) && whole(p.qty, 0, LIMIT.qty))
-    .map(({ price, ...p }) => ({ ...p, who: str(p.who) || ANON, qty: whole(p.qty, 1, LIMIT.qty), state: p.state === "cancelled" ? "cancelled" : "ok", ...(Number.isFinite(price) && price >= 0 ? { price } : {}) }));
+    .map(({ price, link, ...p }) => ({ ...p, who: str(p.who) || ANON, qty: whole(p.qty, 1, LIMIT.qty), state: p.state === "cancelled" ? "cancelled" : "ok", ...(Number.isFinite(price) && price >= 0 ? { price } : {}), ...(fixLink(link) ? { link: fixLink(link) } : {}) }));
   return { ...s, formulas, platforms, own, listings, plusOnes,
     store: { ...s.store, name: cut(str(s.store.name).trim(), LIMIT.name), lineId: cut(str(s.store.lineId).trim(), LIMIT.lineId), intro: cut(str(s.store.intro).trim(), LIMIT.intro), open: s.store.open === true },
     sources: DEFAULT_SOURCES.map((d) => ({ ...d, formulaId: formula(saved(s.sources, d.id).formulaId ?? d.formulaId) })),
@@ -102,6 +102,7 @@ const CUT = { name: LIMIT.name, lineId: LIMIT.lineId, intro: LIMIT.intro };
 
 /** 開店：取店名（必填）、LINE ID、選公式和平台、選裝潢 */
 export function setupStore({ name, lineId = "", intro = "", presetId, platformIds, look } = {}) {
+  if (!canMall()) throw Object.assign(new Error("VIP 才能開自己的商城"), { code: "vip" });
   const n = cut(String(name || "").trim(), LIMIT.name);
   if (!n) throw new Error("先幫你的商城取個名字");
   seller.set((s) => ({
@@ -307,8 +308,16 @@ function roomOf(item, now = Date.now()) {
  * 可以：{ ok: true, code: "ok"（ZOARÉ 的）｜"own"（自己的）, qty 付款確認的件數, orderId }
  * 不行：{ ok: false, code, why 給小賣家看的那句話, orderId?, qty? }。畫面用 code 帶他去下一步：
  *   unpaid 叫了、等付款確認 → 看那張訂單｜order 還沒叫過 → 去叫貨｜quote 要先問價｜self 要自己在官網買｜soon 還沒開放｜closed 結單｜soldout 賣完｜missing 找不到
+ *   vip 不是 VIP（只有 VIP 可以開自己的商城）→ 去看會員方案。上架、重新打開、「現在有沒有在賣」都從這裡算，所以 VIP 一到期全部自己暫停，續了自己恢復。
+ *       這時候 under 是「如果他是 VIP」會是哪一種（qty、orderId 也照那個給），畫面才說得出「你叫了幾件，升 VIP 就能上架」
  */
 export function canList(item, now = Date.now()) {
+  const base = stockRule(item, now);
+  if (item && !canMall(now)) return { ok: false, code: "vip", why: "VIP 才能在自己的商城上架", under: base.code, ...(base.qty != null ? { qty: base.qty } : {}), ...(base.orderId ? { orderId: base.orderId } : {}) };
+  return base;
+}
+/** 貨的規則（先不管是不是 VIP）：叫過、付款確認了才算有貨；自己的商品隨時可以 */
+function stockRule(item, now) {
   const no = (code, why, more) => ({ ok: false, code, why, ...more });
   if (!item) return no("missing", "找不到商品");
   if (item.own) return { ok: true, code: "own", qty: item.left };
@@ -385,7 +394,7 @@ export const listingOf = (itemId) => S().listings.find((l) => l.itemId === itemI
 export function pausedOf(listing) {
   const can = canList(itemOf(listing?.itemId));
   if (can.ok) return null;
-  return { code: can.code, orderId: can.orderId, why: can.code === "unpaid" ? "訂單在等付款確認，確認後會自己恢復" : can.code === "missing" ? "這款已經不在商品庫了" : "找不到你叫這款貨的訂單，先幫你暫停" };
+  return { code: can.code, orderId: can.code === "vip" ? undefined : can.orderId, why: can.code === "vip" ? "VIP 到期了，續 VIP 就恢復" : can.code === "unpaid" ? "訂單在等付款確認，確認後會自己恢復" : can.code === "missing" ? "這款已經不在商品庫了" : "找不到你叫這款貨的訂單，先幫你暫停" };
 }
 /** 真的在賣嗎（開著、而且沒有被暫停） */
 export const isListed = (itemId) => { const l = listingOf(itemId); return !!l?.on && !pausedOf(l); };
@@ -831,7 +840,9 @@ export function addPlusOnes(rows, now = Date.now()) {
       }
       if (!(r.qty > 0)) continue;
       const price = Number.isFinite(r.price) && r.price >= 0 ? r.price : priceNow.get(r.listingId);
-      list.push({ id: "P" + uid(), who: r.who, listingId: r.listingId, qty: r.qty, price, ...(r.pick ? { pick: String(r.pick) } : {}), at: now, state: "ok" });
+      const link = fixLink(r.link);
+      if (link && list.some((p) => p.link?.oid === link.oid)) continue;          // 同一張單不記兩次
+      list.push({ id: "P" + uid(), who: r.who, listingId: r.listingId, qty: r.qty, price, ...(r.pick ? { pick: String(r.pick) } : {}), at: link && r.at > 0 ? r.at : now, state: "ok", ...(link ? { link } : {}) });
       n += 1;
     }
     return { ...s, plusOnes: list };
@@ -839,6 +850,12 @@ export function addPlusOnes(rows, now = Date.now()) {
   return n;
 }
 export const removePlusOne = (id) => seller.set((s) => ({ ...s, plusOnes: s.plusOnes.filter((p) => p.id !== id) }));
+/** 客人從連結下的單帶來的那幾格：單號、聯絡方式、取貨方式、備註。格式不對回 null */
+function fixLink(x) {
+  if (!x || typeof x !== "object" || typeof x.oid !== "string" || !/^M[A-Z2-9]{8}$/.test(x.oid)) return null;
+  const t = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  return { oid: x.oid, contact: t(x.contact, 40), how: t(x.how, 20), howId: t(x.howId, 12), fee: whole(x.fee, 0, 9999) || 0, note: t(x.note, 100) };
+}
 /** 喊單整個清掉重來（不算賣掉，還能賣的件數會加回來） */
 export const clearPlusOnes = () => seller.set({ plusOnes: [] });
 /** 這團結束：喊走的件數記成賣掉了（還能賣幾件才會對），喊單清空。回傳結束前的樣子，復原用 seller.set(…) 放回去 */
@@ -905,8 +922,9 @@ export function rollup(now = Date.now()) {
     byItem.push({ listing: l, item, qty, room, ...need, price: r.price, profit: gain, noCost: !!r.noCost, picks: [...picks].map(([name, n]) => ({ name, qty: n })) });
     sum.total += sales; sum.profit += gain; sum.pieces += qty; sum.more += need.more; sum.toOrder += need.box; sum.lack += need.lack; if (r.noCost) sum.noCost += qty;
     for (const p of mine) {
-      const b = buyers.get(p.who) || { who: p.who, lines: [], qty: 0, total: 0 };
+      const b = buyers.get(p.who) || { who: p.who, lines: [], qty: 0, total: 0, links: [] };
       b.lines.push({ name: item.name, pick: p.pick || "", qty: p.qty, price: paid(p), sub: paid(p) * p.qty });
+      if (p.link) b.links.push(p.link);
       b.qty += p.qty; b.total += paid(p) * p.qty;
       buyers.set(p.who, b);
     }
@@ -949,10 +967,11 @@ const DEMO_OWN = [
 const DEMO_LOOK = { ...withPreset(DEFAULT_LOOK, "select"), word: "plus", sections: DEFAULT_LOOK.sections.map((s) => ({ ...s, on: true })), notice: "週日晚上結單，平日晚上 8 點後回訊息。",
   about: "我是小美，喜歡收集可愛的小東西。\n挑自己也想帶回家的，每週開一次團。" };
 
-/** 示範商城：直接開一家有商品、有喊單、裝潢好的店。商品都是示範訂單裡真的付過款的，再加兩件自己的 */
+/** 示範商城：直接開一家有商品、有喊單、裝潢好的店。商品都是示範訂單裡真的付過款的，再加兩件自己的。只有 VIP 能開店，所以示範的人也先變成 VIP */
 export function seedSeller(now = Date.now()) {
   if (!catalogReady() || (S().store.open && S().listings.length)) return false;
   seedSession(now);
+  if (!canMall(now)) setTier("vip", now);
   if (!S().store.open) setupStore({ name: "小美選物", lineId: "@demo-shop", intro: "日本正版小物＋手作小熊，每週開團。", look: DEMO_LOOK });
   const [bear, ribbon] = S().own.length ? [] : DEMO_OWN.map((o, i) => saveOwn(o, now - i).id);
   const have = (it) => orderBook().get(it.id).paid;

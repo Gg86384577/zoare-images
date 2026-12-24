@@ -181,6 +181,13 @@ export const sumOf = (rows) => rows.reduce((n, r) => n + (Number(r.o.total) || 0
 /* ------------------------------------------------------------------ 今天要做什麼 */
 
 const names = (list, n = 3) => (list.length > n ? `${list.slice(0, n).join("、")}…` : list.join("、"));
+const clip = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
+
+/** 客人的許願分三堆：fresh＝還沒看過的｜open＝還沒有結果的（新的＋在找了）｜done＝回過結果的 */
+export function wishesOf(d) {
+  const all = d?.wishes || [], open = all.filter((w) => w.st === "new" || w.st === "look");
+  return { all, fresh: all.filter((w) => w.st === "new"), open, done: all.filter((w) => !open.includes(w)) };
+}
 
 /**
  * 等你做的事，一種一列：n 幾件、unit＋word 念起來就是「3 筆要對帳」、go＝點了去哪一頁
@@ -193,7 +200,7 @@ export function todoOf(d) {
   const n = (s) => (by[s] || []).length, to = (stage) => ["orders", { stage }];
   const po = (P.list || []).filter((p) => p.ready && !isDirect(p)), fees =      // 不用湊的算在「要調貨」，不要講兩次
     d.orders.filter((o) => o.intlPend), diff = d.orders.filter((o) => o.diff);
-  const cost = (P.batches || []).filter((b) => b.status === "已到貨" && !b.cost);
+  const cost = (P.batches || []).filter((b) => b.status === "已到貨" && !b.cost), wish = wishesOf(d).fresh;
   return [
     { id: "check", n: n("check"), unit: "筆", word: "要對帳", text: "客人說付了，看錢進來了沒", sum: sumOf(by.check || []), cls: "is-need", go: to("check") },
     { id: "refund", n: n("refund"), unit: "筆", word: "要退款", text: "代購沒買到，把錢退給客人", sum: sumOf(by.refund || []), cls: "is-stuck", go: to("refund") },
@@ -203,6 +210,7 @@ export function todoOf(d) {
     { id: "direct", n: n("direct"), unit: "筆", word: "要調貨", text: "女裝、跳樓大拍賣，付款就調", cls: "is-need", go: to("direct") },
     { id: "buy", n: n("buy"), unit: "筆", word: "代購要去買", text: names([...new Set((by.buy || []).map((r) => r.o.dg?.pname).filter(Boolean))], 2), cls: "is-need", go: to("buy") },
     { id: "pack", n: n("pack"), unit: "筆", word: "要傳資源包", text: "限購的代購，客人等著自己下單", cls: "is-need", go: to("pack") },
+    { id: "wish", n: wish.length, unit: "個", word: "新許願", text: `客人想要：${names(wish.map((w) => clip(w.text, 14)), 2)}`, cls: "is-need", go: ["wishes"] },
     { id: "intl", n: fees.length, unit: "筆", word: "運費沒填", text: "寄出了，國際運費還沒跟客人說", cls: "", go: ["orders", { only: "intl" }] },
     { id: "diff", n: diff.length, unit: "筆", word: "有差額", text: "付款後改過單，要補收或退錢", cls: "", go: ["orders", { only: "diff" }] },
     { id: "mem", n: n("mem"), unit: "筆", word: "會員費收到了", text: "沒有東西要寄，標記完成就好", cls: "", go: to("mem") },
@@ -450,6 +458,13 @@ export const actDg = (o, patch, notify = true) => {
     return { ok: true, told: !!r.sent, text: r.sent ? "已更新，也通知客人了" : "已更新", order: r.order };
   }, { mark: patch.status ? { id, now: patch.status } : null, touch: [id] });
 };
+/** 回客人的許願。w＝畫面上那一筆；reply＝{ st, reply, pid }（js/data/wishrules.js 的 checkReply 整理過的）。別的地方剛改過就不做 */
+export const replyWish = (w, reply) => send(async (api) => {
+  const r = await api.wish({ uid: w.uid, id: w.id, was: `${w.st}|${w.rat || 0}`, ...reply });
+  return { ok: true, told: !!r.sent, wish: r.wish };
+});
+/** 客人附的照片（沒有就空的） */
+export const wishPic = (w) => (w?.pic ? w.img || src?.wishPic?.(w.uid, w.id) || "" : "");
 /** 改會員等級（設成會員從今天算一個月） */
 export const setTier = (uid, tier) => send(async (api) => ({ ok: true, text: await api.tier(uid, tier) }));
 /** 示範資料回到一開始的樣子（正式的訂單不會動到） */

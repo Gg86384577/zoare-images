@@ -8,6 +8,7 @@ const out = path.join(__dirname, "..", "..", "media");
   const b = await chromium.launch();
   const pg = await b.newPage({ viewport: { width: 2048, height: 1024 }, deviceScaleFactor: 1 });
   await pg.goto("file://" + path.join(__dirname, "icon.html"));
+  await pg.evaluate(() => document.fonts.ready);
   await pg.waitForTimeout(400);
   for (const id of ["shop", "desk"]) await pg.locator("#" + id).screenshot({ path: path.join(out, `icon-${id}-1024.png`) });
   await b.close();
@@ -22,5 +23,5 @@ for k in ("shop", "desk"):
     for n in (512, 192, 180):
         im.resize((n, n), Image.LANCZOS).save(f"{d}/icon-{k}-{n}.png", optimize=True)
 `, out]);
-  console.log("出好了：icon-shop-*.png（客人的商城）、icon-desk-*.png（老闆的調度台）");
+  console.log("出好了：icon-shop-*.png（客人的商城）、icon-desk-*.png（老闆的 QBI bot）");
 })();

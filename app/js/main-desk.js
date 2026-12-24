@@ -1,10 +1,11 @@
-// ZOARÉ 調度台（老闆用的 app）— 入口：desk.html
+// QBI bot｜自動化平台（老闆用的調度台 app）— 入口：desk.html
 // 一個畫面一個檔（js/console），第一次用到才載入。
 import "./core/compat.js";      // 要排第一個：先把舊 iPhone 沒有的東西補上
 import { startApp } from "./core/start.js";
 
 const opened = startApp({
   id: "console",
+  brand: "QBI bot",              // 左上角的名字（商城放 ZOARÉ 的 logo 圖檔；這個 app 還沒有 logo，先用字）
   tabs: [
     { id: "overview", label: "總覽", icon: "radar", route: "overview" },
     { id: "office", label: "後台", icon: "store", route: "office" },
@@ -36,6 +37,7 @@ const opened = startApp({
     pool: () => import("./console/office-pool.js"),
     ship: () => import("./console/office-ship.js"),
     people: () => import("./console/office-people.js"),
+    wishes: () => import("./console/office-wish.js"),
     sales: () => import("./console/office-sales.js"),
     payset: () => import("./console/office-set.js"),
   },

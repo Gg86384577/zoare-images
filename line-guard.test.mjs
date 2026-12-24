@@ -160,7 +160,7 @@ test("worker 接上 FAQ、AI_CHAT 與紅線，沒有改掉簽章和 notifyOwner"
 // ---------- 批發／代購分流（老闆 2026-12-18 23:12）＋系統忙碌中防護 ----------
 import {
   ASK_TYPE_REPLY, TYPE_QUICK_REPLY, explicitType, faqReplyForType, historyAssistantText,
-  needsCustomerType, parseTypeChoice, sanitizeHistory,
+  needsCustomerType, parseTypeChoice, sanitizeHistory, zoneTag, LINE_ZONES,
 } from "./line-guard.js";
 import { handleEvent } from "./worker.js";
 
@@ -265,13 +265,14 @@ test("整合：未確認問運費先問線別；選代購後接續回代購運�
   assert.equal(JSON.parse(store.get("ctq:" + uid)).text, "這樣運費是多少");
   out = await say(env, state, uid, "代購");
   assert.match(out[0].text, /國際運費每公斤 NT\$300/);
-  assert.equal(store.get("ct:" + uid), "daigou");
+  assert.equal(store.get("cty:" + uid), "daigou");
   assert.equal(store.has("ctq:" + uid), false);
   out = await say(env, state, uid, "運費多少");
   assert.match(out[0].text, /NT\$300/);
   out = await say(env, state, uid, "批發運費多少");
   assert.match(out[0].text, /國內運費每出貨一次 NT\$38/);
-  assert.equal(store.get("ct:" + uid), "wholesale");
+  assert.equal(store.get("cty:" + uid), "wholesale");
+  assert.equal(store.has("ct:" + uid), false, "線別不再記在 ct:（那是商城放購物車紀錄的地方）");
   assert.equal(state.claude.length, 0);
 });
 
@@ -282,7 +283,7 @@ test("整合：有代購訂單（dgu）視為代購；AI 提示注入線別；�
   const uid = "U" + "2".repeat(32);
   store.set("dgu:" + uid, JSON.stringify(["ZD1"]));
   await say(env, state, uid, "吉伊卡哇有嗎");
-  assert.equal(store.get("ct:" + uid), "daigou");
+  assert.equal(store.get("cty:" + uid), "daigou");
   assert.equal(state.claude.length, 1);
   assert.match(state.claude[0].messages.at(-1).content, /已確認是「代購」客人/);
   const s = JSON.parse(store.get("s:" + uid));
@@ -397,4 +398,119 @@ test("未上架紅線：不誤殺已上架商品查詢、規則數字與 5 條�
   }
   assert.equal(asksUnlistedEstimate("請問酷洛米吊飾有貨嗎"), false);
   assert.equal(routeText("請問酷洛米吊飾多少錢").kind, "ai");
+});
+
+// ---- 線別（批發／代購）和購物車紀錄以前共用 ct:<uid> 這個名字，互相蓋掉（12/24 修）----
+test("線別記在 cty:，不再跟商城的購物車紀錄（ct:）搶同一個名字：兩邊都還在", async () => {
+  const { handleShop, sign, cartList, cartTrack } = await import("./shop.js");
+  const { store, env } = fakeEnv();
+  env.LINE_CHANNEL_SECRET = "t";
+  const state = { sent: [], claude: [] };
+  mockFetch(state);
+  const uid = "U" + "5".repeat(32), t = uid + "." + (await sign(env, uid));
+  const item = { n: "測試吊飾", b: "測試品牌", g: 300, v: 280, moq: "1", pack: "入數 1", st: "現貨", code: "T-1", img: "https://img.test/t.jpg", pb: { c: "JPY", a: 1000 } };
+  const deps = { loadCatalog: async () => [{ ...item }], isExpired: () => false, catStamp: async () => "x", displayName: async () => "小明" };
+  const key = (await (await handleShop(new Request("https://x/shop/catalog"), { SESSIONS: null }, {}, deps)).json())[0].k;
+  const cart = (q) => handleShop(new Request("https://x/shop/cart", { method: "POST", body: JSON.stringify({ t, cart: q ? { [key]: q } : {} }) }), env, {}, deps);
+
+  // 1. 先問過機器人（記了線別），再把東西放進購物車：以前 /shop/cart 會壞掉（讀到「wholesale」當成購物車）
+  await say(env, state, uid, "批發");
+  assert.equal(store.get("cty:" + uid), "wholesale");
+  let r = await cart(3);
+  assert.equal(r.status, 200); assert.equal((await r.json()).ok, true);
+  assert.equal(JSON.parse(store.get("ct:" + uid)).qty, 3);
+  assert.equal((await cartList(env)).length, 1, "老闆的「還沒結帳」名單有他");
+  // 2. 購物車有東西，再跟機器人講話：以前機器人讀到購物車的資料不認得線別，會再問一次、還把購物車紀錄蓋成「wholesale」
+  let out = await say(env, state, uid, "運費多少");
+  assert.match(out[0].text, /國內運費每出貨一次 NT\$38/, "還記得他是批發，不會再問");
+  assert.equal(JSON.parse(store.get("ct:" + uid)).qty, 3, "購物車紀錄沒被蓋掉");
+  out = await say(env, state, uid, "代購運費多少");
+  assert.equal(store.get("cty:" + uid), "daigou");
+  assert.equal(JSON.parse(store.get("ct:" + uid)).qty, 3);
+
+  // 3. 改名之前記在 ct: 的線別還認得：讀到就搬到 cty:、把舊的拿掉
+  const old = "U" + "6".repeat(32);
+  store.set("ct:" + old, "daigou");
+  out = await say(env, state, old, "運費多少");
+  assert.match(out[0].text, /NT\$300/);
+  assert.equal(store.get("cty:" + old), "daigou"); assert.equal(store.has("ct:" + old), false);
+  // 4. 舊的線別還佔著 ct: 的時候客人先動了購物車：不會壞，照樣存得進去
+  const both = "U" + "7".repeat(32), t2 = both + "." + (await sign(env, both));
+  store.set("ct:" + both, "wholesale");
+  assert.equal(await cartTrack(env, both), null, "那不是購物車，當作沒有");
+  r = await handleShop(new Request("https://x/shop/cart", { method: "POST", body: JSON.stringify({ t: t2, cart: { [key]: 2 } }) }), env, {}, deps);
+  assert.equal(r.status, 200); assert.equal(JSON.parse(store.get("ct:" + both)).qty, 2);
+  assert.equal((await cartList(env)).length, 2);
+  // 5. 清空購物車：紀錄拿掉，線別還在
+  r = await cart(0);
+  assert.equal(store.has("ct:" + uid), false); assert.equal(store.get("cty:" + uid), "daigou");
+});
+
+// ---- app 的三區（老闆 12/24：LINE 官方一樣分三區）----
+test("三區的記號：【IP批發】【女裝批發】【各國代購】開頭 → 知道是哪一區、哪一線，後面的話原樣留著", () => {
+  assert.deepEqual(zoneTag("【女裝批發】想問女裝報價：短版外套\n米白 M × 2 件"), { zone: "women", label: "女裝批發", type: "wholesale", rest: "想問女裝報價：短版外套\n米白 M × 2 件" });
+  assert.deepEqual(zoneTag("【IP批發】想問尺寸：吉伊卡哇 吊飾"), { zone: "jp", label: "IP批發", type: "wholesale", rest: "想問尺寸：吉伊卡哇 吊飾" });
+  assert.deepEqual(zoneTag(" 【 各國代購 】 \n我許願的「韓國保溫杯」，大概 2 個："), { zone: "daigou", label: "各國代購", type: "daigou", rest: "我許願的「韓國保溫杯」，大概 2 個：" });
+  assert.equal(zoneTag("【ＩＰ批發】運費多少").label, "IP批發", "全形的 IP 也認得");
+  assert.deepEqual(zoneTag("【各國代購】"), { zone: "daigou", label: "各國代購", type: "daigou", rest: "" });
+  for (const x of ["想問【女裝批發】的報價", "【批發】運費", "【日本代購】運費", "女裝批發 運費", "", null, undefined, "【VIP】"]) assert.equal(zoneTag(x), null, String(x));
+  assert.deepEqual(Object.values(LINE_ZONES).map((z) => z[0]), ["IP批發", "女裝批發", "各國代購"], "名字、順序跟 LINE 選單一樣");
+});
+
+test("整合：從 app 某一區「用 LINE 問」過來的，不會再問批發還是代購；記號不影響常見問題、也告訴 AI 是哪一區", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [], claudeText: JSON.stringify({ reply: "幫您問一下喔", show: [] }) };
+  mockFetch(state);
+  const uid = "U" + "8".repeat(32);
+  // 女裝批發區問運費：直接回批發的運費，沒有先問線別
+  let out = await say(env, state, uid, "【女裝批發】運費多少");
+  assert.notEqual(out[0].text, ASK_TYPE_REPLY);
+  assert.match(out[0].text, /國內運費每出貨一次 NT\$38/);
+  assert.equal(store.get("cty:" + uid), "wholesale"); assert.equal(store.has("ctq:" + uid), false);
+  // 代購區問運費：切成代購
+  out = await say(env, state, uid, "【各國代購】運費多少");
+  assert.match(out[0].text, /國際運費每公斤 NT\$300/);
+  assert.equal(store.get("cty:" + uid), "daigou");
+  // 只有記號（把寫好的話刪光了）：請他說
+  out = await say(env, state, uid, "【IP批發】");
+  assert.equal(out[0].text, "好的 IP批發的問題請說～");
+  assert.equal(store.get("cty:" + uid), "wholesale");
+  // 之前有一題還在等他選線別；他改從 app 問新的：舊的那題不接了
+  const u2 = "U" + "9".repeat(32);
+  out = await say(env, state, u2, "這樣運費是多少");
+  assert.equal(out[0].text, ASK_TYPE_REPLY); assert.ok(store.has("ctq:" + u2));
+  out = await say(env, state, u2, "【各國代購】運費多少");
+  assert.match(out[0].text, /NT\$300/); assert.equal(store.has("ctq:" + u2), false);
+  // 有一題還在等他選線別；他只傳了哪一區（沒有別的話）：那就是他的答案，照那一區把原本那一題回完，不是叫他再問一次
+  const u3 = "U" + "7".repeat(32);
+  out = await say(env, state, u3, "這樣運費是多少");
+  assert.equal(out[0].text, ASK_TYPE_REPLY);
+  out = await say(env, state, u3, "【各國代購】");
+  assert.match(out[0].text, /國際運費每公斤 NT\$300/); assert.doesNotMatch(out[0].text, /請說/);
+  assert.equal(store.get("cty:" + u3), "daigou"); assert.equal(store.has("ctq:" + u3), false);
+  const u4 = "U" + "6".repeat(32);
+  await say(env, state, u4, "這樣運費是多少");
+  out = await say(env, state, u4, " 【女裝批發】 ");
+  assert.match(out[0].text, /國內運費每出貨一次 NT\$38/); assert.equal(store.get("cty:" + u4), "wholesale");
+  // 交給 AI 的問題：AI 看得到是哪一區問的，客人原本的話前面沒有記號
+  state.claude.length = 0;
+  await say(env, state, uid, "【女裝批發】這件外套還會再進貨嗎");
+  assert.equal(state.claude.length, 1);
+  const asked = state.claude[0].messages.at(-1).content;
+  assert.match(asked, /已確認是「批發」客人/); assert.match(asked, /客人是在 app 的「女裝批發」區按「用 LINE 問」傳來的/);
+  assert.doesNotMatch(asked, /【女裝批發】這件外套/);
+  assert.match(asked, /這件外套還會再進貨嗎/);
+});
+
+test("app 的三區記號跟機器人認的是同一組：app 寫出來的每一種，機器人都看得懂是哪一區", async () => {
+  const app = await import("./app/js/data/linezone.js");
+  assert.deepEqual(app.LINE_ZONES.map(([id, name]) => [id, name]), Object.entries(LINE_ZONES).map(([id, v]) => [id, v[0]]));
+  for (const [id, name] of app.LINE_ZONES) {
+    for (const said of ["", "運費多少", "想問尺寸：吉伊卡哇 吊飾", "訂單 ZA12345，想問："]) {
+      const got = zoneTag(app.zoneSay(id, said));
+      assert.equal(got.zone, id); assert.equal(got.label, name); assert.equal(got.rest, said);
+      assert.equal(got.type, id === "daigou" ? "daigou" : "wholesale");
+    }
+  }
+  assert.equal(zoneTag(app.zoneSay("", "運費多少")), null, "沒帶哪一區：機器人照原本的問法");
 });

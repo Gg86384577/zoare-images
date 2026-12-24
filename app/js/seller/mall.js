@@ -24,6 +24,10 @@ import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, StartGuide, Thum
 import { MiniFace, shopNow } from "./face.js";
 import { PresetRow } from "./lookpick.js";
 import { DEFAULT_LOOK, withPreset } from "./looks.js";
+import { mallsync } from "../data/mallsync.js";
+
+/** 正式版：打開我的商城就接上伺服器——商城有改會自己發布，客人從連結下的單會收進來 */
+const goLive = () => { if (isLive()) import("../live/mall.js").then((m) => { m.start(); return m.sync(); }).catch(() => {}); };
 
 /** 右上角那張縮小的店面有多寬（店裡是照 390 寬排的） */
 const MINI = 0.31, MINI_W = Math.round(390 * MINI);
@@ -228,6 +232,18 @@ function Dashboard() {
     ${PhotoStack(waiting, { max: 2, h: 44 })}
     <span class="col grow"><span class="t-name t-strong">${waiting.length} 款等付款確認</span><span class="t-caption t-2">確認後就能上架</span></span>${icon("chev-r", "ic-sm")}</button>` : null;
 
+  /* 客人從連結下的新單：有留聯絡方式，點了去看 */
+  const news = mallsync.get().news;
+  const newsRow = news ? html`<button class="soft-box sl-waitrow sl-newsrow" type="button" @click=${() => nav.push("plusone", { by: "buyer" })}>
+    <i class="pg-lemon">${icon("bag")}</i>
+    <span class="col grow"><span class="t-name t-strong">${news} 張新訂單</span><span class="t-caption t-2">客人從連結下的，有留聯絡方式</span></span>${icon("chev-r", "ic-sm")}</button>` : null;
+
+  /* 連結上放不下的：連結上的款數有上限，超過的客人看不到，要讓店家知道 */
+  const cutN = mallsync.get().pubCut, cutMax = mallsync.get().pubMax;
+  const cutRow = cutN ? html`<div class="soft-box sl-waitrow sl-newsrow sl-cutrow" role="note">
+    <i class="pg-pink">${icon("alert")}</i>
+    <span class="col grow"><span class="t-name t-strong">有 ${cutN} 款客人在連結上看不到</span><span class="t-caption t-2">${cutMax ? `連結上最多放 ${cutMax} 款，` : ""}先下架幾款，其他的才放得上去</span></span></div>` : null;
+
   /* 常用的入口：一格一個圖示，兩排三個 */
   const tool = (pg, ic, title, sub, route, params) => html`<button class="sl-tool" type="button" @click=${() => nav.push(route, params)}><i class=${`pg-${pg}`}>${icon(ic)}</i><b>${title}</b><small>${sub}</small></button>`;
   const tools = html`<div class="section sl-tools">
@@ -236,7 +252,7 @@ function Dashboard() {
     ${tool("alt", "box", "自己的商品", own ? `${own} 款` : "放上自己的貨", "library", { zone: "own" })}
     ${tool("pink", "store", "裝潢店面", "招牌、顏色", "decorate")}
     ${tool("cover", "sliders", "商城設定", "取貨、運費", "mallset")}
-    ${tool("lemon", "share", "分享店面", "傳給客人", "storefront")}
+    ${tool("lemon", "share", "分享店面", "連結丟給客人", "storefront")}
   </div>`;
 
   /* 還要再叫的貨：客人喊的比手上多才需要 */
@@ -298,14 +314,15 @@ function Dashboard() {
     ${cover}
     ${fresh ? StartGuide() : listCta}
     ${tools}
-    ${need || waitRow ? html`<section class="section part">${need}${waitRow}</section>` : null}
+    ${newsRow || cutRow || need || waitRow ? html`<section class="section part">${newsRow}${cutRow}${need}${waitRow}</section>` : null}
     ${fresh ? null : html`<section class="section part sl-goodslist">
       ${SectionHead("我上架的商品", { sub: views.length ? listNote : "" })}
       ${listBlock}
     </section>`}`;
 
   const el = Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-mall", body });
-  quiet = follow(el).quiet;
+  quiet = follow(el, [mallsync]).quiet;
+  goLive();
   el.onShow = () => {
     if (fresh) return;
     countUp(kOn, st.on, { from: shown.on });

@@ -1,9 +1,10 @@
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
-import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR, verOf, staleText } from "./shop.js";
+import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, cartTrack, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR, verOf, staleText } from "./shop.js";
 import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin-daigou.js";
 import { getMany, readMany } from "./kv-read.js";
 import { pubGroup } from "./mask.js";
+import { wishList, wishAdmin } from "./app-wish.js";
 
 export async function adminLink(env, uid) {
   return `${SHOP_BASE}/admin?t=${uid}.${await sign(env, "admin:" + uid)}`;
@@ -88,7 +89,7 @@ export async function buildData(env) {
   // 其他的一區一區讀：哪一區讀不到就只少那一區，並寫在 warn 給老闆看
   const warn = [];
   const part = async (name, fn, empty) => { try { return await fn(); } catch (e) { console.log("admin 讀不到", name, String((e && e.stack) || e).slice(0, 400)); warn.push(name + "（" + adminErr(e) + "）"); return empty; } };
-  const [dgs, dgProducts, batches, carts, friends, members, cfg] = await Promise.all([
+  const [dgs, dgProducts, batches, carts, friends, members, cfg, wishes] = await Promise.all([
     part("代購訂單", async () => (await loadDgOrders(env, 200)).map(tidy), []), // 代購（/daigou）訂單：另外讀 dg:orders，不混進批發的 orders 索引
     part("代購商品", () => loadDgProducts(env), {}),
     part("叫貨批次", () => listBatches(env, 200), []),
@@ -96,6 +97,7 @@ export async function buildData(env) {
     part("好友名單", () => friendList(env), []),
     part("會員等級", () => memberMap(env), new Map()),
     part("設定", () => getMany(env, ["owner", "bank", "linepay", "news"]), new Map()),
+    part("許願", () => wishList(env), []), // 客人在 app 許願的商品（app-wish.js）；舊的後台網頁不顯示，新的後台（QBI bot）有一頁
   ]);
   const CF = await costFactors(env, batches);
   const mk = (o) => o.uid + "|" + platOf(o); // 女裝和日本批發分開寄，不建議合併在一起
@@ -162,7 +164,7 @@ export async function buildData(env) {
       total: o.total, qty: o.qty, pay: o.form.pay || "轉帳", paid5: o.paid5 || "", track: o.track || "", tier: TIER_NAME[o.tier], diff: payDiff(o).trim(), memOnly: (o.lines || []).length > 0 && o.lines.every((l) => l.mem), mst: mfrStatusSync(o, (pools && pools.P) || {}, pools && pools.need), shipDue: o.shipDue || 0, intlPend: Object.values(o.sh || {}).some((v) => v.fee && v.fee.intl === null),
       mergeWith: canMerge(o) && (mgroups[mk(o)] || []).length > 1 ? mgroups[mk(o)] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, ...pic(l), ...(l.mem ? {} : { m: l.m || mfrOf(l.b) }), sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes }))), ...dgs.map((o) => one(o, () => ({ ...dgView(o, dgProfits[o.id]), v: verOf(o) })))].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     dg: dgPend, dgMissingList,
-    customers: custList,
+    customers: custList, wishes,
     settings: cfg.size ? { bank: cfg.get("bank") || "", linepay: cfg.get("linepay") || "", news: Array.isArray(news) ? news : [] } : null, // 沒讀到就給 null，網頁不會顯示空白欄位讓人誤存
   };
   if (warn.length) data.warn = warn;
@@ -189,7 +191,7 @@ async function changed(env, expect) {
   const off = list.filter((x) => !now.has(x.id) || verOf(now.get(x.id)) !== x.v);
   if (off.length) return staleText(now.get(off[0].id), list.length > 1 ? "訂單 " + off[0].id : "這張單");
   if (expect.cart) {
-    const c = JSON.parse((await env.SESSIONS.get("ct:" + expect.cart)) || "null");
+    const c = await cartTrack(env, expect.cart);
     if (!c || !(c.lines || []).length) return "他剛剛結帳了，或把購物車清空了，不用提醒了。";
     if (c.reminded) return "剛剛已經提醒過他了。";
   }
@@ -216,6 +218,7 @@ async function adminApi(request, env, deps, url) {
     catch (e) { if (e && e.stale) return no(e.message); throw e; }
     return Response.json({ ok: !!r, result: Array.isArray(r) ? r.join("\n\n") : r || "指令沒有執行" });
   }
+  if (url.pathname === "/admin/api/wish" || url.pathname === "/admin/api/wishpic") return wishAdmin(request, env, deps, url);
   if (request.method === "POST" && url.pathname === "/admin/api/tier") {
     const { uid, tier } = await request.json();
     if (!/^U[0-9a-f]{32}$/.test(uid || "")) return Response.json({ ok: false });
