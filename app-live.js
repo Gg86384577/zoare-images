@@ -17,7 +17,7 @@ import { readMany } from "./kv-read.js";
 import { pubKey, pubGroup, pubImg, scrub } from "./mask.js";
 import { styleOf } from "./women.js";
 import { MALL_ID, mallIdOf, mallCard } from "./app-mall.js";
-import { wishesOf } from "./app-wish.js";
+import { wishState } from "./app-wish.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
   earlyShipReply, verifyToken, getCoupons, saveCoupons, revertMem, pushTo, nowMin,
@@ -168,7 +168,7 @@ const read = async (env, id) => { try { return JSON.parse((await env.SESSIONS.ge
 async function appData(env, deps, uid) {
   const [mine, dg, G, info, sc, pack, name, bank, linepay, news, wishes] = await Promise.all([
     ids(env, "ou:" + uid, 40), ids(env, "dgu:" + uid, 30), getPools(env), memberInfo(env, uid), shipCoupons(env, uid), packAccess(env, uid),
-    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3), wishesOf(env, uid).catch(() => [])]);      // 許願讀不到不擋整頁
+    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3), wishState(env, uid).catch(() => null)]);      // 許願讀不到不擋整頁；回 null（不是空清單）：app 看到 null 就留著手上的，不會以為許願都不見了
   const mall = info.tier === "vip" ? await mallIdOf(env, uid) : "";          // 只有 VIP 有自己的商城（連結裡的代號）
   const orders = (await readMany(env, [...new Set([...mine, ...dg])].map((id) => "o:" + id))).filter((o) => o.uid === uid);
   const cps = await couponView(env, uid, new Map(orders.map((o) => [o.id, o])));
@@ -177,7 +177,7 @@ async function appData(env, deps, uid) {
   for (const o of orders) { try { out.push(appOrder(o, G.pools)); } catch (e) { console.log("app order", o.id, String(e).slice(0, 200)); } }      // 一張壞掉的舊訂單不會讓整頁打不開
   return { ok: true, now: Date.now(),
     user: { name: name || (await deps.displayName(env, uid)) || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0, mall },
-    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes };
+    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0 };
 }
 
 const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });

@@ -4,12 +4,13 @@
 import { createStore } from "../core/store.js";
 import { WISH_LIMIT, WISH_ZONES, WISH_WHEN, WISH_STATE, checkWish, isOpen } from "./wishrules.js";
 
-const DAY = 86400e3;
+const DAY = 86400e3, LAG = 120e3;
 const INITIAL = {
   list: [],          // 我的許願，新的在前面
   read: {},          // { 編號: 看過的那一次回覆的時間 }：有新回覆時「我的」那一列會提醒
   day: "", n: 0,     // 預覽版：今天許了幾個（正式版伺服器在數）
   seeded: false,     // 預覽版：示範的許願放過了
+  ver: 0, got: 0,    // 正式版：手上這份是伺服器什麼時候寫的、這支手機什麼時候拿到的
 };
 const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
 const when = (x) => (Number.isFinite(x) && x > 0 ? x : 0);
@@ -17,15 +18,20 @@ const when = (x) => (Number.isFinite(x) && x > 0 ? x : 0);
 function fit(w) {
   if (!w || typeof w.id !== "string" || !/^W[A-Z2-9]{7}$/.test(w.id) || typeof w.text !== "string" || !WISH_STATE[w.st] || !WISH_ZONES.some((z) => z[0] === w.zone)) return null;
   const img = typeof w.img === "string" && w.img.length <= WISH_LIMIT.pic && /^(?:data:image\/(?:jpeg|png|webp);base64,|https:\/\/|media\/|\/)/.test(w.img) ? w.img : "";
-  return { id: w.id, at: when(w.at), zone: w.zone, from: str(w.from, 8), text: str(w.text, WISH_LIMIT.text), link: /^https?:\/\//.test(w.link || "") ? str(w.link, 400) : "",
+  return { id: w.id, at: when(w.at), zone: w.zone, from: str(w.from, 8), text: str(w.text, WISH_LIMIT.text), link: /^https?:\/\//.test(w.link || "") && w.link.length <= WISH_LIMIT.link ? w.link : "",
     qty: Number.isInteger(w.qty) && w.qty > 0 ? Math.min(w.qty, WISH_LIMIT.qty) : 0, when: WISH_WHEN.some((x) => x[0] === w.when) ? w.when : "", pic: w.pic || img ? 1 : 0, ...(img ? { img } : {}),
     st: w.st, reply: str(w.reply, WISH_LIMIT.reply), rat: when(w.rat), pid: /^[A-Za-z0-9_-]{1,40}$/.test(w.pid || "") ? w.pid : "" };
 }
+/**
+ * 看過的記號：留最近的 READ_KEEP 個。清單裡暫時沒有的也留著——伺服器一時讀不到、清單晚一步回來的時候，
+ * 看過的回覆才不會又變回「還沒看」（以前清單一空，記號就跟著丟掉）。
+ */
+const READ_KEEP = 120;
+const keepRead = (read) => Object.fromEntries(Object.entries(read && typeof read === "object" ? read : {})
+  .filter(([k, v]) => /^W[A-Z2-9]{7}$/.test(k) && when(v)).sort((a, b) => b[1] - a[1]).slice(0, READ_KEEP));
 const clean = (s) => {
-  const list = (Array.isArray(s.list) ? s.list : []).map(fit).filter(Boolean).slice(0, WISH_LIMIT.kept), ids = new Set(list.map((w) => w.id));
-  const read = {};
-  for (const [k, v] of Object.entries(s.read && typeof s.read === "object" ? s.read : {})) if (ids.has(k) && when(v)) read[k] = v;
-  return { list, read, day: str(s.day, 10), n: Number.isInteger(s.n) && s.n > 0 ? Math.min(s.n, 99) : 0, seeded: s.seeded === true };
+  const list = (Array.isArray(s.list) ? s.list : []).map(fit).filter(Boolean).slice(0, WISH_LIMIT.kept);
+  return { list, read: keepRead(s.read), day: str(s.day, 10), n: Number.isInteger(s.n) && s.n > 0 ? Math.min(s.n, 99) : 0, seeded: s.seeded === true, ver: when(s.ver), got: when(s.got) };
 };
 export const wishes = createStore("wishes", INITIAL, { version: 1, mine: true, clean });
 const S = () => wishes.get();
@@ -35,25 +41,37 @@ let remote = null;
 export const useWishRemote = (r) => { remote = r; };
 
 export const listWishes = () => S().list;
-/** 伺服器給的清單（整份換掉；這台裝置看過哪些回覆照舊記著） */
-export function setWishes(list) {
-  const next = (Array.isArray(list) ? list : []).map(fit).filter(Boolean).slice(0, WISH_LIMIT.kept), ids = new Set(next.map((w) => w.id));
-  wishes.set((s) => ({ ...s, list: next, read: Object.fromEntries(Object.entries(s.read).filter(([k]) => ids.has(k))) }));
+/** 伺服器給的清單（整份換掉；這台裝置看過哪些回覆照舊記著）。ver＝伺服器什麼時候寫的 */
+export function setWishes(list, ver = 0, now = Date.now()) {
+  const next = (Array.isArray(list) ? list : []).map(fit).filter(Boolean).slice(0, WISH_LIMIT.kept);
+  wishes.set((s) => ({ ...s, list: next, read: keepRead(s.read), ...(when(ver) > s.ver ? { ver, got: now } : {}) }));
 }
 /* 送出、拿掉的前後各記一次（seq）。背景更新會員資料時先記下現在是第幾次（wishMark），回來時用 setWishesIf：
    中間動過許願，那一份的許願可能是改之前的，就不用——不然晚一步回來會把剛送出的那個蓋掉。 */
 let seq = 0;
 export const wishMark = () => seq;
-/** 背景更新拿回來的清單：開始拿之後沒動過許願才收。有收回 true */
-export function setWishesIf(mark, list) {
-  if (mark !== seq) return false;
-  setWishes(list);
+/**
+ * 背景更新拿回來的清單：開始拿之後沒動過許願、也不比手上的舊才收。有收回 true。
+ * 伺服器剛存好的東西，別的機房最慢一分鐘才看得到：剛許完願馬上更新，拿到的可能還沒有它，收了那個許願會閃不見。
+ */
+export function setWishesIf(mark, list, ver = 0, now = Date.now()) {
+  const s = S();
+  if (mark !== seq || (when(ver) < s.ver && Math.abs(now - s.got) < LAG)) return false;
+  setWishes(list, ver, now);
   return true;
 }
-/** 跟伺服器講話的前後各記一次 */
-async function touching(job) {
-  seq++;
-  try { return await job(); } finally { seq++; }
+/** 手上的是哪一版：送出、拿掉的時候一起告訴伺服器。它讀到更舊的就先不寫，不然會把剛剛那個蓋掉 */
+export const wishSeen = () => S().ver;
+/**
+ * 跟伺服器講話：前後各記一次，而且一次只做一件，前一件有結果了才做下一件。
+ * 連續拿掉兩個的時候，第二個要等第一個回來才知道伺服器寫到哪一版（wishSeen）；兩個一起送，後到的會照舊的清單寫，把剛拿掉的那個寫回去。
+ */
+let turn = Promise.resolve();
+function touching(job) {
+  seq++;                                       // 一按就記一次，排隊等的時候也算
+  const mine = turn.catch(() => {}).then(job).finally(() => { seq++; });
+  turn = mine;
+  return mine;
 }
 /** 有新回覆、還沒看過的 */
 export const unreadWishes = () => S().list.filter((w) => w.rat > (S().read[w.id] || 0) && w.st !== "new");

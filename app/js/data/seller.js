@@ -5,11 +5,12 @@
 // 示範版：資料存在這台裝置。
 
 import { createStore } from "../core/store.js";
-import { getItem, catalogReady } from "./catalog.js";
+import { getItem, catalogReady, lineMissing } from "./catalog.js";
 import { priceOf, dgCost, dgState, unitOf, WOMEN_MIN, STATUS } from "./rules.js";
 import { session, cartSet, cartQty, liveTier, leftNow, dgLeft, seedSession, canMall, setTier } from "./session.js";
 import { applyFormula, profitAt, sourceOf, MODES, ROUNDS, DEFAULT_FORMULAS, DEFAULT_PLATFORMS, DEFAULT_SOURCES } from "./formula.js";
 import { WHERE } from "./copy.js";
+import { keepApart } from "./malldoc.js";
 import { CUTS } from "./cuts.js";
 import { fixSize, fixChart, sizeOf, chartOf } from "./size.js";
 import { DEFAULT_LOOK, LOOK_LIMIT, fixLook, withPreset, cut } from "../seller/looks.js";
@@ -260,14 +261,16 @@ export function removeOwn(id) {
   if (pack.pic) dropPic(id);
   return pack;
 }
+/** 放回去了回傳 true；已經在了（或沒東西可放）是 false */
 export function restoreOwn(pack) {
-  if (!pack?.own || getOwn(pack.own.id)) return;
+  if (!pack?.own || getOwn(pack.own.id)) return false;
   if (pack.pic) savePic(pack.own.id, pack.pic);
   seller.set((s) => {
     const back = pack.at.featured >= 0 && s.look.featured.length < LOOK_LIMIT.featured;                       // 這段時間主打又挑滿了就不擠掉別款
     return { ...s, own: putBack(s.own, pack.own, pack.at.own), listings: pack.listing ? putBack(s.listings, pack.listing, pack.at.listing) : s.listings,
-      plusOnes: [...s.plusOnes, ...pack.plusOnes], look: back ? { ...s.look, featured: putBack(s.look.featured, pack.own.id, pack.at.featured) } : s.look };
+      plusOnes: [...keepApart(s.plusOnes, pack.plusOnes), ...pack.plusOnes], look: back ? { ...s.look, featured: putBack(s.look.featured, pack.own.id, pack.at.featured) } : s.look };
   });
+  return true;
 }
 
 /** 客人可以選的款式：自己的商品照他填的顏色、尺寸；女裝和代購照他真的叫過的那幾種（沒叫的不能給客人選） */
@@ -824,7 +827,7 @@ export function addPlusOnes(rows, now = Date.now()) {
     if (l) priceNow.set(l.id, priceOfListing(l).price);
   }
   seller.set((s) => {
-    const list = [...s.plusOnes];
+    const list = [...keepApart(s.plusOnes, (rows || []).filter((r) => r && r.link && r.qty > 0 && priceNow.has(r.listingId)))];      // 復原放回來的客人留原名，這段時間同名的另一位分開記
     for (const r of rows || []) {
       if (!r || !r.listingId || r.unknown || !priceNow.has(r.listingId)) continue;
       if (r.cancel) {
@@ -854,19 +857,42 @@ export const removePlusOne = (id) => seller.set((s) => ({ ...s, plusOnes: s.plus
 function fixLink(x) {
   if (!x || typeof x !== "object" || typeof x.oid !== "string" || !/^M[A-Z2-9]{8}$/.test(x.oid)) return null;
   const t = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
-  return { oid: x.oid, contact: t(x.contact, 40), how: t(x.how, 20), howId: t(x.howId, 12), fee: whole(x.fee, 0, 9999) || 0, note: t(x.note, 100) };
+  return { oid: x.oid, contact: t(x.contact, 40), how: t(x.how, 20), howId: t(x.howId, 12), fee: whole(x.fee, 0, 9999) || 0, note: t(x.note, 100), name: t(x.name, 80) };
 }
-/** 喊單整個清掉重來（不算賣掉，還能賣的件數會加回來） */
-export const clearPlusOnes = () => seller.set({ plusOnes: [] });
-/** 這團結束：喊走的件數記成賣掉了（還能賣幾件才會對），喊單清空。回傳結束前的樣子，復原用 seller.set(…) 放回去 */
+/** 客人從連結下的、還算數的單 */
+export const linkedRows = () => S().plusOnes.filter((p) => p.link && p.state !== "cancelled");
+/** 有的商品這次沒載入成功（女裝、代購）：找不到不代表真的沒了 */
+export const halfLoaded = () => !catalogReady() || lineMissing("women") || lineMissing("daigou");
+/** 上架的商品有這次沒載入到的：這時候把店面發布出去，客人會以為那幾款下架了 */
+export const notLoaded = () => halfLoaded() && S().listings.some((l) => !itemOf(l.itemId));
+const noItem = (p) => !itemOf(getListing(p.listingId)?.itemId);
+/** 客人從連結下的單，可是找不到那個商品（從商品庫拿掉了，或這次沒載入到）：喊單彙總裡看不到它，要另外列出來，店家才知道要聯絡誰 */
+export const strayRows = () => linkedRows().filter(noItem);
+/** 把拿掉的喊單放回去（復原用）：這段時間新進來的單留著，不會被蓋掉；剛好同名的另一位，名字分開 */
+export const putRows = (rows) => seller.set((s) => { const had = new Set(rows.map((p) => p.id)); return { ...s, plusOnes: [...rows, ...keepApart(s.plusOnes.filter((p) => !had.has(p.id)), rows)] }; });
+/**
+ * 自己記的喊單整個清掉重來（不算賣掉，還能賣的件數會加回來）。回傳原本的，復原用 putRows 放回去。
+ * 留著的：客人從連結下的（那是真的訂單，不是整理錯的留言）；商品這次沒載入到的（畫面上看不到，不能偷偷清掉）
+ */
+export function clearPlusOnes() {
+  const was = S().plusOnes, half = halfLoaded();
+  seller.set({ plusOnes: was.filter((p) => p.state !== "cancelled" && (p.link || (half && noItem(p)))) });
+  return was;
+}
+/** 這團結束：喊走的件數記成賣掉了（還能賣幾件才會對），喊單清空。回傳結束前的樣子，復原用 reopenRound 放回去 */
 export function closeRound() {
-  const { plusOnes, sold, own, listings } = S();
-  const gone = new Map(listings.map((l) => [l.itemId, plusQty(l.id)]).filter(([, n]) => n > 0));
-  const next = { ...sold };
+  const { plusOnes, sold, own } = S(), next = { ...sold }, gone = new Map();
+  // 商品找不到的單沒有算進這一團（彙總裡看不到）：連結下的留著；商品只是這次沒載入的，自己記的也留著
+  const half = halfLoaded(), stays = (p) => p.state !== "cancelled" && noItem(p) && (p.link || half);
+  for (const p of plusOnes) {
+    const id = p.state === "cancelled" || stays(p) ? "" : getListing(p.listingId)?.itemId;
+    if (id) gone.set(id, (gone.get(id) || 0) + p.qty);
+  }
   for (const [id, n] of gone) if (!isOwn(id)) next[id] = { qty: soldOf(id) + n, order: orderBook().get(id)?.first || "" };
-  seller.set({ plusOnes: [], sold: next, own: own.map((o) => (gone.has(o.id) && o.stock != null ? { ...o, stock: Math.max(0, o.stock - gone.get(o.id)) } : o)) });
+  seller.set({ plusOnes: plusOnes.filter(stays), sold: next, own: own.map((o) => (gone.has(o.id) && o.stock != null ? { ...o, stock: Math.max(0, o.stock - gone.get(o.id)) } : o)) });
   return { plusOnes, sold, own };
 }
+export function reopenRound({ plusOnes, sold, own }) { seller.set({ sold, own }); putRows(plusOnes); }
 
 /** 示範留言：照現在上架的商品編幾句（名字都是虛構的）。糖糖媽故意喊得比手上的貨多一點，看得到「還要再叫」 */
 export function samplePlusOnes() {

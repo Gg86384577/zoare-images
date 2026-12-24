@@ -411,6 +411,21 @@ test("客人的許願：新的算在等你做的事裡；回覆之後清單、�
   assert.equal(todo().n, 2, "重設之後回到一開始");
 });
 
+test("剛回完許願馬上重新整理，伺服器給的還是舊的：畫面上還是剛剛回的那樣（一分半內），不會又變成「還沒回」再回一次", async () => {
+  await fresh();
+  const old = JSON.parse(JSON.stringify(D())), a = O.wishesOf(D()).fresh[0], at = (d) => d.wishes.find((w) => w.id === a.id && w.uid === a.uid);
+  assert.equal(at(O.settle(old)).st, "new", "還沒回：照伺服器給的");
+  const { wish } = await did(O.replyWish(a, { st: "listed", reply: "上架了", pid: "p029" }));
+  assert.deepEqual([at(O.settle(old)).st, at(O.settle(old)).reply, at(O.settle(old)).pid, at(O.settle(old)).rat], ["listed", "上架了", "p029", wish.rat]);
+  assert.deepEqual(O.settle(old).wishes.filter((w) => w.id !== a.id), old.wishes.filter((w) => w.id !== a.id), "別的不動");
+  // 伺服器給的比較新（別的地方後來又回了一次）：照伺服器的
+  const newer = JSON.parse(JSON.stringify(old)); Object.assign(at(newer), { st: "none", reply: "沒貨了", rat: wish.rat + 1000 }); assert.equal(at(O.settle(newer)).reply, "沒貨了");
+  // 沒有許願那一格的資料（舊版伺服器）不會出錯；過了一分半就照伺服器的
+  const { wishes, ...bare } = old; assert.ok(!("wishes" in O.settle(bare))); assert.ok(wishes.length);
+  assert.equal(at(O.settle(old, Date.now() + 91e3)).st, "new");
+  await fresh();
+});
+
 test("後台的許願頁真的有接上：路線、首頁的按鈕、正式的網址", () => {
   const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.match(read("js/main-desk.js"), /wishes: \(\) => import\("\.\/console\/office-wish\.js"\)/);
@@ -423,4 +438,12 @@ test("後台的許願頁真的有接上：路線、首頁的按鈕、正式的�
   assert.match(page, /fixLink\(w\.link\)/, "客人給的連結再檢查一次才放上去");
   assert.match(page, /rel="noopener noreferrer"/);
   assert.doesNotMatch(read("js/main-shop.js"), /office-wish/, "客人的 app 不會帶到後台的頁");
+});
+
+test("回完客人的許願，就算接下來拿不到新資料：畫面上那一個也馬上變成回好的樣子（不用等重新整理）", async () => {
+  await fresh();
+  const a = O.wishesOf(D()).fresh[0], log = [], off = O.office.subscribe((s) => { log.push([s.busy, s.data?.wishes.find((w) => w.id === a.id)?.st]); });
+  try { await did(O.replyWish(a, { st: "found", reply: "有貨", pid: "" })); } finally { off(); }
+  assert.deepEqual(log[0], [false, "found"], "還沒開始重新拿資料，就已經是回好的樣子");
+  await fresh();
 });

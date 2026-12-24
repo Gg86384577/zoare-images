@@ -13,10 +13,10 @@ import { Stamp, Tally, Yen } from "../core/print.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { Pic } from "../core/shot.js";
 import { cartQty, isLive } from "../data/session.js";
-import { seller, itemOf, getListing, listingsView, parsePlusOnes, addPlusOnes, removePlusOne, clearPlusOnes, closeRound, samplePlusOnes, rollup, rollupToCart } from "../data/seller.js";
+import { seller, itemOf, getListing, listingsView, parsePlusOnes, addPlusOnes, removePlusOne, clearPlusOnes, putRows, closeRound, reopenRound, linkedRows, samplePlusOnes, rollup, rollupToCart } from "../data/seller.js";
 import { SectionHead, openItem } from "../shop/parts.js";
 import { follow, ready, Loading, Seg, needText, copyText, undoToast, ntNum, reveal } from "./kit.js";
-import { mallsync, readNews, dropLost } from "../data/mallsync.js";
+import { mallsync, mallview, readNews, lostOrders, doneLost, LOST_KEEP } from "../data/mallsync.js";
 
 const draft = { text: "", rows: null, read: "" };          // 貼到一半的留言、整理好但還沒記下的列、那些列是從哪一段留言整理的
 const view = { by: "item", jump: false };                  // 彙總看商品還是看客人；記下後要不要捲到彙總
@@ -234,24 +234,26 @@ export default function PlusOne({ params = {} } = {}) {
     growBars();
   }
 
+  // 客人從連結下的有幾件（算在彙總裡的那些）；其他是自己貼留言記的
+  const fromLink = linkedRows().filter((p) => itemOf(getListing(p.listingId)?.itemId)).reduce((n, p) => n + p.qty, 0), typed = roll.pieces - fromLink;
+
   /** 這團結束：喊走的件數記成賣掉了，喊單清空，開始收下一團 */
   async function finish() {
     const ok = await confirmSheet({
       title: "這團結束了？",
-      text: `${roll.pieces} 件會記成賣掉，「還能賣幾件」照這個扣；喊單清空，可以開始收下一團。${roll.more ? `還沒叫的 ${roll.more} 件會繼續留在這裡提醒你。` : ""}`,
+      text: `${roll.pieces} 件會記成賣掉，「還能賣幾件」照這個扣；喊單清空，可以開始收下一團。${fromLink ? "客人從連結下單留的聯絡方式也會一起清掉，先確認都聯絡過了。" : ""}${roll.more ? `還沒叫的 ${roll.more} 件會繼續留在這裡提醒你。` : ""}`,
       yes: "結束這一團", no: "還沒",
     });
     if (!ok) return;
     done = { pieces: roll.pieces, total: roll.total, slam: true };
     const keep = closeRound();
-    undoToast("這團結束了，可以開始收下一團", () => { done = null; seller.set(keep); }, { icon: "check" });
+    undoToast("這團結束了，可以開始收下一團", () => { done = null; reopenRound(keep); }, { icon: "check" });
   }
   async function clearAll() {
-    const ok = await confirmSheet({ title: "喊單清掉重來？", text: `會把記下的 ${roll.pieces} 件全部清掉，當作沒賣過，還能賣的件數會加回來。`, yes: "清掉重來", no: "先不要" });
+    const ok = await confirmSheet({ title: "喊單清掉重來？", text: `會把你貼留言記下的 ${typed} 件清掉，當作沒賣過，還能賣的件數會加回來。${fromLink ? `客人從連結下的 ${fromLink} 件會留著；不要的到「照客人」一筆一筆拿掉。` : ""}`, yes: "清掉重來", no: "先不要" });
     if (!ok) return;
-    const keep = S.plusOnes;
-    clearPlusOnes();
-    undoToast("清掉了", () => seller.set({ plusOnes: keep }), { icon: "trash" });
+    const keep = clearPlusOnes();
+    undoToast("清掉了", () => putRows(keep), { icon: "trash" });
   }
 
   /* ---------- 整頁 ---------- */
@@ -272,15 +274,17 @@ export default function PlusOne({ params = {} } = {}) {
       ${views.length ? html`<button class="btn btn-soft" type="button" @click=${() => { reveal(textField, { center: true }); textEl.focus({ preventScroll: true }); }}>去貼留言</button>` : null}
     </div>`;
 
-  /* 客人從連結下單，可是那個商品你已經下架了：沒辦法記進喊單，請直接聯絡他 */
-  const lost = mallsync.get().lost;
+  /* 客人從連結下單，可是那個商品已經不在了（你下架了，或 ZOARÉ 拿掉了）：沒辦法算進喊單，請直接聯絡他 */
+  const away = lostOrders(), lost = away.filter((o) => !o.wait), waits = away.length - lost.length;
+  const waitNote = waits ? html`<p class="notice">${icon("refresh")}<span>有 ${waits} 張單的商品這次沒有載入，先不算在下面。連線好了會自己出現。</span></p>` : null;
   const lostBlock = lost.length ? html`<section class="section part sl-po-lost">
     ${SectionHead(`${lost.length} 張單的商品已經下架`, { sub: "客人從連結下的單，請直接聯絡他" })}
+    ${mallsync.get().lostCut ? html`<p class="notice">${icon("alert")}<span>另外有 ${mallsync.get().lostCut} 張更舊的放不下（最多留 ${LOST_KEEP} 張），已經不在這裡了。處理好的請收起來，新的才放得下。</span></p>` : null}
     <ul class="list is-plain">${lost.map((o) => html`<li class="list-row">
-      <span class="col grow g1"><span class="t-name">${o.who}：${o.name}${o.pick ? `（${o.pick}）` : ""} × ${o.qty}</span>
+      <span class="col grow g1"><span class="t-name">${o.who}：${o.name}${o.pick ? `（${o.pick}）` : ""}\u00a0×\u00a0${o.qty}</span>
         <span class="t-caption t-2 sl-po-contact">${[o.contact, o.how, o.note].filter(Boolean).join("・")}</span></span>
       <button class="btn btn-soft shrink0" type="button" aria-label=${`複製 ${o.who} 的聯絡方式`} @click=${() => copyText(o.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button>
-      <button class="icon-btn is-plain" type="button" aria-label=${`${o.who} 這張處理好了，收起來`} @click=${() => dropLost(o.id)}>${icon("check")}</button>
+      <button class="icon-btn is-plain" type="button" aria-label=${`${o.who} 這張處理好了，收起來`} @click=${() => undoToast("收起來了", doneLost(o))}>${icon("check")}</button>
     </li>`)}</ul>
   </section>` : null;
 
@@ -300,7 +304,7 @@ export default function PlusOne({ params = {} } = {}) {
       <p class="t-name t-2">整單是拿你上架的商品去對留言裡的品名。現在沒有在賣的商品。</p>
       <div><button class="btn btn-primary" type="button" @click=${() => nav.push("library")}>去上架商品${icon("arrow-r")}</button></div></section>`}
 
-    ${lostBlock}
+    ${lostBlock}${waitNote}
     <div ref=${(x) => { draftHost = x; }}></div>
 
     <section class="section part po-roll" ref=${(x) => { rollEl = x; }}>
@@ -310,7 +314,7 @@ export default function PlusOne({ params = {} } = {}) {
     ${roll.byItem.length ? html`<section class="section po-sheet">
       ${roll.byBuyer.length ? Seg([{ id: "item", name: `照商品（${roll.byItem.length} 款）` }, { id: "buyer", name: `照客人（${roll.byBuyer.length} 位）` }], view.by, (id) => { view.by = id; paintList(true); }, "彙總怎麼看") : null}
       <div ref=${(x) => { listHost = x; }}></div>
-      ${roll.pieces ? html`<div class="row g3"><button class="btn btn-ghost grow" type="button" @click=${finish}>這團結束</button><button class="btn btn-plain sl-danger" type="button" @click=${clearAll}>清掉重來</button></div>` : null}
+      ${roll.pieces ? html`<div class="row g3"><button class="btn btn-ghost grow" type="button" @click=${finish}>這團結束</button>${typed ? html`<button class="btn btn-plain sl-danger" type="button" @click=${clearAll}>清掉重來</button>` : null}</div>` : null}
     </section>` : null}`;
 
   const cta = jp.length ? html`
@@ -325,7 +329,7 @@ export default function PlusOne({ params = {} } = {}) {
 
   if (isLive()) import("../live/mall.js").then((m) => { m.start(); return m.sync(); }).catch(() => {});
   const el = Screen({ title: "整理喊單", sub: "留言貼上來，自動整理好", mast: html`<ol class="po-steps" ref=${(x) => { railHost = x; }}></ol>`, pg: "pink", back: true, className: "sl sl-plus", body, cta });
-  follow(el, [mallsync]);
+  follow(el, [mallview]);
   readNews();                                               // 新單看到了，首頁的提醒收起來
   if (!openWho.size && roll.byBuyer.length) openWho.add(roll.byBuyer[0].who);
   paintRail(); paintDraft(); paintList();

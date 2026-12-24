@@ -14,7 +14,9 @@ import { confirmSheet, toast } from "../core/sheet.js";
 import { applyFormula } from "../data/formula.js";
 import { WHERE, arriveText, badgeFor, copyIsClean } from "../data/copy.js";
 import { SectionHead } from "../shop/parts.js";
+import { isLive } from "../data/session.js";
 import { LIMIT, seller, getFormula, getOwn, newOwnId, listOne, listingOf, picOf, dropPic, saveOwn, savePic, removeOwn, restoreOwn } from "../data/seller.js";
+import { keepLost, dropLost } from "../data/mallsync.js";
 import { Loading, Seg, lightOnly, pickFormula, ready, reveal, undoToast } from "./kit.js";
 import { pickPhoto } from "./photo.js";
 import { sizeText } from "../data/size.js";
@@ -163,12 +165,12 @@ export default function OwnItemScreen({ params }) {
     nav.pop();
   }
   async function remove() {
-    const n = seller.get().plusOnes.filter((p) => p.listingId === listingOf(had.id)?.id && p.state !== "cancelled").reduce((a, p) => a + p.qty, 0);
-    if (!(await confirmSheet({ title: `刪掉「${had.name}」？`, text: `會從你的商城拿掉${n ? `，這款的 ${n} 件喊單也會一起清掉` : ""}。只是暫時不賣，把上架關掉就好。`, yes: "刪掉", no: "先不要" }))) return;
-    const pack = removeOwn(had.id);
+    const rows = () => seller.get().plusOnes.filter((p) => p.listingId === listingOf(had.id)?.id && p.state !== "cancelled"), n = rows().filter((p) => !p.link).reduce((a, p) => a + p.qty, 0), links = rows().filter((p) => p.link).length;
+    if (!(await confirmSheet({ title: `刪掉「${had.name}」？`, text: `會從你的商城拿掉${n ? `，你記下的 ${n} 件喊單也會一起清掉` : ""}。${links ? `客人從連結下的 ${links} 張單不會不見，會移到喊單頁的「商品已經下架」那一區，聯絡方式還在。` : ""}只是暫時不賣，把上架關掉就好。`, yes: "刪掉", no: "先不要" }))) return;
+    const linked = rows().filter((p) => p.link), pack = removeOwn(had.id), moved = keepLost(linked, had.name);      // 連結下的單不跟著消失：客人以為訂到了，店家要聯絡得到他
     saved = true;
     nav.pop();
-    undoToast("刪掉了", () => restoreOwn(pack), { icon: "trash" });
+    undoToast("刪掉了", () => { if (restoreOwn(pack)) moved.forEach(dropLost); }, { icon: "trash" });
   }
   const leave = async () => { addPending(); if (!dirty() || (await confirmSheet({ title: "還沒存，要離開嗎？", text: "剛剛填的不會留下來。", yes: "離開", no: "繼續填" }))) nav.pop(); };
 
@@ -179,7 +181,7 @@ export default function OwnItemScreen({ params }) {
         <div class="sl-own-card" aria-hidden="true" ref=${(x) => { cardEl = x; }}></div>
       </div>
       <div class="row g3 wrap" ref=${(x) => { photoBtns = x; }}></div>
-      <p class="t-caption t-2">沒有照片也可以，先用這張小卡。照片只存在這台裝置。</p>
+      <p class="t-caption t-2">沒有照片也可以，先用這張小卡。${isLive() ? "放了照片，客人點你的連結就看得到。" : "照片只存在這台裝置。"}</p>
     </div>`;
   const body = html`
     <section class="section part">${Head("賣多少")}

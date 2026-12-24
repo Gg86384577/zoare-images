@@ -68,6 +68,11 @@ const ROUTES = {
     { tab: "mall", name: "mall-還沒開店", js: "M.resetSeller(); S.setTier('vip')" },
     { tab: "mall", name: "mall-VIP到期", js: "M.seedSeller(); S.setTier('gen')" },
     { tab: "mall", js: "S.setTier('vip'); M.seedSeller()" },
+    // 清掉重來、還沒重新開店（之前客人下的單還看得到）；網路上放的是別支手機的那一份
+    { tab: "mall", name: "mall-清掉重來後", js: "S.setTier('vip'); M.seedSeller(); const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset(); Y.demoOrder({ listingId: M.listingsView({ onlyOn: true })[0].listing.id, name: '示範商品', price: 320, qty: 2, who: '小晴', contact: '@sunny-demo' }); Y.keepLinked(); M.resetSeller()", act: [["click", TOP + ".sl-newsrow"]] },
+    { tab: "mall", name: "mall-另一支手機的", js: "const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset(); M.seedSeller(); Y.mallsync.set({ other: Date.now(), news: 2 })" },
+    { tab: "mall", name: "mall-問要不要換", act: [["click", TOP + ".sl-other .btn"]] },
+    { tab: "mall", name: "mall-平常", js: "const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset()" },
     { route: "library" }, { route: "formulas" },
     { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },
     { route: "listing", params: "({ id: M.seller.get().listings[0].id })" },
@@ -222,6 +227,23 @@ async function measure({ shot, mode, vw, vh }) {
     for (let n = el.parentElement; n && n !== screen; n = n.parentElement) { const ox = getComputedStyle(n).overflowX; if (ox !== "visible") { clipped = true; break; } }
     if (!clipped && shown(el)) out.overflow.push({ what: label(el), right: Math.round(r.right), el: where(el) });
   }
+  const none = (x) => /rgba\(.*, 0\)|transparent/.test(x);
+  const filled = (el, bg) => { if (none(bg)) return false; for (let n = el.parentElement; n; n = n.parentElement) { const b = getComputedStyle(n); if (b.backgroundImage !== "none") return true; if (!none(b.backgroundColor)) return b.backgroundColor !== bg; } return true; };
+  // 按鈕上的字：碰到、超出按鈕自己的邊（窄的手機上最容易發生；整個畫面沒有超出，上面那一段量不到）
+  for (const el of screen.querySelectorAll("button, a.btn, .btn")) {
+    if (!shown(el)) continue;
+    const c = getComputedStyle(el), r = el.getBoundingClientRect(), edge = / 0px 0px 0px [1-9][\d.]*px inset/.test(" " + c.boxShadow) || parseFloat(c.borderLeftWidth) > 0 || filled(el, c.backgroundColor);      // 有外框、底色跟後面不一樣的才算（只有一條底線的、跟紙同色的不算）
+    if (!edge || r.width < 2 || r.bottom < 0 || r.top > vh) continue;
+    let left = Infinity, right = -Infinity;
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.data.trim() || !shown(n.parentElement) || n.parentElement.closest(".sr-only, [aria-hidden=true]")) continue;
+      const g = document.createRange(); g.selectNodeContents(n);
+      for (const q of g.getClientRects()) if (q.width > 1) { left = Math.min(left, q.left); right = Math.max(right, q.right); }
+    }
+    const gap = Math.min(left - r.left, r.right - right);
+    if (gap < 5) out.overflow.push({ what: `「${label(el)}」的字離按鈕邊只有 ${Math.round(gap)}px`, lap: true, el: where(el) });
+  }
   out.overflow = out.overflow.slice(0, 8);
   // 3b. 最上面那條：標題不能跟旁邊的按鈕疊在一起（往下捲、標題出現之後才量得到）
   const navbar = screen.querySelector(".navbar"), navTitle = navbar && navbar.querySelector(".nav-title");
@@ -366,6 +388,7 @@ async function main() {
   const [nth, parts] = String(opt.part || "1/1").split("/").map(Number);      // --part=2/3：分成三份只跑第二份（同時開三個比較快）
   const list = group ? ROUTES[group].filter((_, i, a) => Math.floor((i * parts) / a.length) === nth - 1) : [{ tab: opt.tab === true ? undefined : opt.tab, route: opt.route, params: opt.params ? `(${opt.params})` : undefined, js: opt.js }];
   if (!list) { console.error("沒有這一組：" + group); process.exit(2); }
+  if (group === "seller" && nth > 1 && list[0]) list[0] = { ...list[0], js: "S.setTier('vip'); M.seedSeller(); " + (list[0].js || "") };      // 從中間開始量：先把示範商城準備好
 
   await pg.goto(`http://localhost:${PORT}/${PAGE_OF[app]}`, { waitUntil: "load" });
   await pg.waitForTimeout(1500);
@@ -432,7 +455,7 @@ async function main() {
     else {
       for (const c of r.contrast) lines.push(`  對比 ${c.ratio}:1（要 ${c.need}:1）「${c.text}」 字 ${c.fg} 底 ${c.bg} ${c.size}px/${c.weight} ${c.el}`);
       for (const t of r.tap) lines.push(`  太小 ${t.w}×${t.h}「${t.what}」 ${t.el}`);
-      for (const o of r.overflow) lines.push(o.lap ? `  ${o.what.startsWith("位置") ? "" : "疊在一起："}${o.what} ${o.el || ""}` : `  超出畫面：${o.what}${o.right ? `（右邊到 ${o.right}px）` : ""} ${o.el || ""}`);
+      for (const o of r.overflow) lines.push(o.lap ? `  ${/^位置|離按鈕邊/.test(o.what) ? "" : "疊在一起："}${o.what} ${o.el || ""}` : `  超出畫面：${o.what}${o.right ? `（右邊到 ${o.right}px）` : ""} ${o.el || ""}`);
       if (r.primary > 1) lines.push(`  主要按鈕有 ${r.primary} 顆（只能一顆）`);
       for (const p of r.price) lines.push(`  商品卡「${p.card}」：「${p.other}」${p.otherSize}px 不比價格 ${p.priceSize}px 小`);
       for (const s of r.sizes) lines.push(`  字級 ${s.sizes.length} 種 ${s.sizes.join("/")}：${s.text} ${s.block}`);

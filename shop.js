@@ -384,12 +384,12 @@ export async function newsReply(env, deps, link) {
 }
 // ---------- 主處理 ----------
 // 新 app 的連結（/app/?p=商品｜?z=哪一區｜?go=wish 許願）：還沒登入的人，登入時把要去哪帶著（to），登入完接回 /app/ 的網址後面。
-// 規則跟 app/js/data/startlink.js 的 carryOf 一樣：p-<代號>｜z-<區>｜wish-<區>。其他的字一律不收，不會被拿去組網址。
+// 規則跟 app/js/data/startlink.js 的 carryOf 一樣：p-<代號>｜z-<區>｜wish-<區>｜wish-all（許願，沒指定區）。其他的字一律不收，不會被拿去組網址。
 const APP_TO = /^(p|z|wish)-([A-Za-z0-9_-]{1,40})$/;
 export const appTo = (v) => (APP_TO.test(String(v || "")) ? String(v) : "");
 export function appBack(to) {
   const m = APP_TO.exec(String(to || ""));
-  return !m ? "" : m[1] === "p" ? `&p=${m[2]}` : m[1] === "z" ? `&z=${m[2]}` : `&go=wish&z=${m[2]}`;
+  return !m ? "" : m[1] === "p" ? `&p=${m[2]}` : m[1] === "z" ? `&z=${m[2]}` : m[2] === "all" ? "&go=wish" : `&go=wish&z=${m[2]}`;
 }
 
 export async function handleShop(request, env, ctx, deps) {

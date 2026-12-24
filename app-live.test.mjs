@@ -176,7 +176,7 @@ test("從連結來的（某個商品、某一區、許願）：登入完直接�
   const { carryOf, parseStart } = await import("./app/js/data/startlink.js");
   try {
     // app 組出來的字，伺服器看得懂；登入完的網址，app 也讀得回同一個地方
-    for (const [link, back] of [["?p=p1a2b3c4d5e6f7", "&p=p1a2b3c4d5e6f7"], ["?p=R01", "&p=R01"], ["?z=women", "&z=women"], ["?z=dg", "&z=daigou"], ["?go=wish&z=daigou", "&go=wish&z=daigou"], ["?go=wish", "&go=wish&z=jp"]]) {
+    for (const [link, back] of [["?p=p1a2b3c4d5e6f7", "&p=p1a2b3c4d5e6f7"], ["?p=R01", "&p=R01"], ["?z=women", "&z=women"], ["?z=dg", "&z=daigou"], ["?go=wish&z=daigou", "&go=wish&z=daigou"], ["?go=wish", "&go=wish"]]) {
       const to = carryOf(parseStart(link)); assert.equal(appTo(to), to, link); assert.equal(appBack(to), back, link);
       // 去 LINE 之前：要去哪一起簽進 state
       const go = await handleShop(new Request("https://x/shop/login?g=APP&to=" + encodeURIComponent(to)), s.env, {}, s.deps);
@@ -184,7 +184,7 @@ test("從連結來的（某個商品、某一區、許願）：登入完直接�
       const r = await handleShop(new Request("https://x/shop/callback?code=1&state=" + encodeURIComponent(st)), s.env, {}, s.deps);
       assert.equal(r.status, 302);
       const loc = new URL(r.headers.get("location")); assert.equal(loc.pathname, "/app/"); assert.match(loc.searchParams.get("t"), new RegExp("^" + UID + "\\."));
-      loc.searchParams.delete("t"); assert.deepEqual(parseStart(loc.search), parseStart(link.replace("z=dg", "z=daigou").replace(/^\?go=wish$/, "?go=wish&z=jp")), link);
+      loc.searchParams.delete("t"); assert.deepEqual(parseStart(loc.search), parseStart(link.replace("z=dg", "z=daigou")), link);
       // 沒設 LINE Login 的時候走 LIFF：一樣帶得回來
       const j = await (await handleShop(new Request("https://x/shop/liff-auth", { method: "POST", body: JSON.stringify({ id: "x", at: "y", g: "APP", to }) }), s.env, {}, s.deps)).json();
       assert.ok(String(j.url).endsWith(back), j.url);

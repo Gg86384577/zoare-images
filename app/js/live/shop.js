@@ -16,7 +16,7 @@ import { toast } from "../core/sheet.js";
 import { useOwner } from "../core/store.js";
 import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem, getPool, setPools, setLeft } from "../data/catalog.js";
 import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, lastPickup } from "../data/session.js";
-import { setWishes, setWishesIf, useWishRemote, wishMark } from "../data/wish.js";
+import { setWishesIf, useWishRemote, wishMark, wishSeen } from "../data/wish.js";
 import { ask, at, tokenBox } from "./api.js";
 import { buildCatalog } from "./goods.js";
 import { fitOrder, mergeRecent, sendLine, cannotSend } from "./orders.js";
@@ -73,7 +73,7 @@ function take(j, now = Date.now(), mark = wishMark()) {
   const orders = mergeRecent(j.orders.map((o) => fitOrder(o, getItem, getPool)), recent, now);
   const u = j.user, user = member && now < member.until && RANK[u.tier] < RANK[member.user.tier] ? { ...u, tier: member.user.tier, until: member.user.until, coupons: member.user.coupons, pack: member.user.pack } : u;
   syncAccount({ user: { credit: [], ...user }, orders });
-  if (Array.isArray(j.wishes)) setWishesIf(mark, j.wishes);
+  if (Array.isArray(j.wishes)) setWishesIf(mark, j.wishes, j.wishVer);
   claim();
 }
 
@@ -99,8 +99,8 @@ function expire() { box.drop(); restart(); }
 /** 伺服器回的清單是這個人的才收（送到一半換人登入就不收） */
 const wishCall = async (path, body) => {
   const who = box.value;
-  const j = await ask(path, { body: { t: who, ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(); throw e; });
-  if (box.value === who && Array.isArray(j.wishes)) setWishes(j.wishes);
+  const j = await ask(path, { body: { t: who, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(); throw e; });
+  if (box.value === who && Array.isArray(j.wishes)) setWishesIf(wishMark(), j.wishes, j.ver);      // 比手上的還舊就不收（那個機房還沒看到剛剛改的）
   return j;
 };
 const wishRemote = {

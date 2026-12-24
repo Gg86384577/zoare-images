@@ -94,8 +94,12 @@
 
 /* ---------- 連結：這個商品（或整家店）的網址 ---------- */
 .sl-link-url { min-width: 0; font-size: var(--fs-name); font-weight: 700; line-height: 1.45; color: var(--text-1); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.sl-link .row > .btn { flex: 1 1 auto; padding-inline: 10px; }          /* 兩顆的字數不一樣：照字數分寬度，窄的手機上長的那顆才不會貼到邊 */
 .sl-share .sl-link { flex-shrink: 0; }
 /* ---------- 客人從連結下的單 ---------- */
+.section.sl-othersec { padding-top: 20px; padding-bottom: 0; }
+.sl-other { padding: 16px; }
+.sl-other > .row { align-items: flex-start; }
 .sl-newsrow > i { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
 .sl-newsrow > i .ic { width: 22px; height: 22px; }
 .sl-po-links { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r2); background: var(--surface-2); }

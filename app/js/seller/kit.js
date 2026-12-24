@@ -11,9 +11,23 @@ import { bump, countUp, reduced } from "../core/motion.js";
 import { No, Yen } from "../core/print.js";
 import { Pic } from "../core/shot.js";
 import { catalogReady, loadCatalog, listItems } from "../data/catalog.js";
+import { isLive } from "../data/session.js";
 import { badgeFor } from "../data/copy.js";
 import { applyFormula, formulaText, sourceOf } from "../data/formula.js";
 import { seller, costOf, readyItems, preview, getPlatform, setPlatform } from "../data/seller.js";
+
+/* ---------- 開店、休息 ---------- */
+
+/**
+ * 營業中／休息中切換了：網路上那一份幾秒內就換，不用等平常的一分半（連續切換只送最後一次）。
+ * 沒送成要老實說——畫面上寫著休息中，客人其實還下得了單。
+ */
+export function tellNow(open) {
+  if (!isLive()) return;
+  const say = (e) => toast(e?.data?.other ? "客人看到的是你另一支手機上的商城，這裡的開關管不到那一份"
+    : open ? "還沒連上，客人看到的還是「休息中」。連上網路會自己再試" : "還沒連上，客人現在還是可以下單。連上網路會自己再試", { icon: "alert", ms: 5200 });
+  import("../live/mall.js").then((m) => m.publishSoon(3000, { onFail: say })).catch(() => {});
+}
 
 /* ---------- 跟著資料重畫 ---------- */
 
@@ -26,7 +40,8 @@ export function follow(el, more = []) {
   const again = () => {
     if (muted || queued || !alive) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; if (alive) nav.refresh(); });
+    // 翻頁的那半秒，正在離開的這一頁還活著：資料變了也不能叫重畫，重畫的會是剛翻過去的那一頁
+    requestAnimationFrame(() => { queued = false; if (alive && nav.shown === el) nav.refresh(); });
   };
   const offs = [seller, ...more].map((s) => s.subscribe(again));
   const stop = () => { alive = false; offs.forEach((off) => off()); };

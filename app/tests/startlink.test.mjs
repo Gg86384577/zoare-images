@@ -46,7 +46,7 @@ test("組連結：順序固定，組出來的自己讀得回來；不認得的�
 test("還沒登入就點了連結：要去哪變成一小段字交給伺服器，回來讀得出同一個地方；VIP 商城的連結不用登入，不帶", () => {
   for (const [s, text, back] of [
     [{ p: "p1a2b3c4" }, "p-p1a2b3c4", { p: "p1a2b3c4" }], [{ p: "R01" }, "p-R01", { p: "R01" }], [{ z: "women" }, "z-women", { z: "women" }], [{ z: "dg" }, "z-daigou", { z: "daigou" }],
-    [{ go: "wish", z: "daigou" }, "wish-daigou", { go: "wish", z: "daigou" }], [{ go: "wish" }, "wish-jp", { go: "wish", z: "jp" }],
+    [{ go: "wish", z: "daigou" }, "wish-daigou", { go: "wish", z: "daigou" }], [{ go: "wish" }, "wish-all", { go: "wish" }],      // 沒指定區的許願（LINE 通知「打開 app 看」）：不硬塞一區，登入完看到的是回覆、不是空表單
   ]) { assert.equal(carryOf(s), text); assert.deepEqual(fromCarry(text), back); }
   for (const s of [null, undefined, {}, { m: "abcdefghjkmn" }, { m: "abcdefghjkmn", p: "Labc1234" }, { p: "a/b" }, { z: "tw" }]) assert.equal(carryOf(s), "", JSON.stringify(s));
   for (const t of ["", "p-", "p-a/b", "p-a.b", "x-1", "z-tw", "wish-tw", "z-women&t=1", "p-" + "a".repeat(41), "https://evil.example", null, undefined, 5]) assert.equal(fromCarry(t), null, String(t));

@@ -20,11 +20,13 @@ import { PhotoStack } from "../shop/order.js";
 import { titleSize } from "../shop/product.js";
 import { Stamp, Yen } from "../core/print.js";
 import { Shot } from "../core/shot.js";
-import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, StartGuide, Thumb, YenNum, feeText, needText, opOf, roomText, sampleItems } from "./kit.js";
+import { follow, ready, Loading, PlatDot, PlatDots, ProfitChip, StartGuide, Thumb, YenNum, feeText, needText, opOf, roomText, sampleItems, tellNow } from "./kit.js";
 import { MiniFace, shopNow } from "./face.js";
 import { PresetRow } from "./lookpick.js";
 import { DEFAULT_LOOK, withPreset } from "./looks.js";
-import { mallsync } from "../data/mallsync.js";
+import { mallsync, mallview, lostOrders, everOut } from "../data/mallsync.js";
+import { openOrders } from "./gate.js";
+import { askTakeOver } from "./linkbox.js";
 
 /** 正式版：打開我的商城就接上伺服器——商城有改會自己發布，客人從連結下的單會收進來 */
 const goLive = () => { if (isLive()) import("../live/mall.js").then((m) => { m.start(); return m.sync(); }).catch(() => {}); };
@@ -46,7 +48,7 @@ function Onboarding() {
   const s = seller.get();
   if (!ob.presetId) ob.presetId = s.formulas[0].id;
   if (!ob.platformIds) ob.platformIds = s.platforms.filter((p) => p.on).map((p) => p.id);
-  let card, rail, say, titleEl, proof, demoBtn, frame = 0;
+  let card, rail, say, titleEl, proof, demoBtn, keptEl, frame = 0;
   const foot = html`<div class="row g3 grow sl-ob-foot"></div>`;           // 上一步、下一步：一直在畫面最下面，內容再長也找得到
   /** 開店填到現在的樣子：右上角的小店面照這個畫 */
   const draft = () => ({ name: ob.name.trim() || "你的店名", lineId: ob.lineId.trim(), intro: "", open: true });
@@ -182,13 +184,25 @@ function Onboarding() {
     <div class="section sl-ob-body">
       <ol class="sl-ob-steps" ref=${(x) => { rail = x; }}>${STEPS.map((t, i) => html`<li>${i + 1}　${t}</li>`)}</ol>
       <div class="sl-ob-card" ref=${(x) => { card = x; }}></div>
+      <div ref=${(x) => { keptEl = x; }}></div>
       ${isLive() ? null : html`<div class="sl-ob-demo" ref=${(x) => { demoBtn = x; }}>
         <button class="btn btn-plain sl-left" type="button" @click=${() => { seedSeller(); nav.refresh(); }}>${icon("eye")}先看示範商城（虛構的店）</button>
       </div>`}
     </div>`;
+  // 清掉重來之前客人下的單：聯絡方式都還在，還沒重新開店也看得到
+  const paintKept = () => {
+    const lost = lostOrders(), n = lost.reduce((a, o) => a + o.qty, 0);
+    mount(keptEl, n ? html`<button class="soft-box sl-waitrow sl-newsrow" type="button" @click=${() => openOrders(null, lost, "這裡只能看。開好店之後，在「整理喊單」頁可以一張一張收起來。")}>
+      <i class="pg-lemon">${icon("bag")}</i>
+      <span class="col grow"><span class="t-name t-strong">之前客人下的單（${n} 件）</span><span class="t-caption t-2">商品和聯絡方式都還在，點開來看</span></span>${icon("chev-r", "ic-sm")}</button>` : null);
+  };
+  paintKept();
   print();
   go(ob.step);
-  return Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-onboard", body, cta: foot });
+  const el = Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-onboard", body, cta: foot });
+  el.onDestroy = mallview.subscribe(paintKept);
+  if (isLive() && everOut()) import("../live/mall.js").then((m) => m.sync()).catch(() => {});             // 關店前後一分鐘內可能還有人下單：再收一次
+  return el;
 }
 
 /* ================================================================ 開店之後 */
@@ -208,6 +222,7 @@ function Dashboard() {
     quiet(() => updateStore({ open }));
     statusEl.textContent = open ? "營業中" : "休息中";
     toast(open ? "開門了，客人可以下單" : "先休息，客人看得到商品但不能下單", { icon: open ? "check" : "pause" });
+    tellNow(open);
   };
   const cover = html`<section class="section sb-top pg-pink sl-head is-shop">
     <div class="sl-head-row">
@@ -243,6 +258,12 @@ function Dashboard() {
   const cutRow = cutN ? html`<div class="soft-box sl-waitrow sl-newsrow sl-cutrow" role="note">
     <i class="pg-pink">${icon("alert")}</i>
     <span class="col grow"><span class="t-name t-strong">有 ${cutN} 款客人在連結上看不到</span><span class="t-caption t-2">${cutMax ? `連結上最多放 ${cutMax} 款，` : ""}先下架幾款，其他的才放得上去</span></span></div>` : null;
+
+  /* 網路上放的是別支手機（別的瀏覽器）的那一份：要他自己決定換不換，不會自己蓋掉 */
+  const otherRow = mallsync.get().other ? html`<div class="soft-box col g4 sl-other" role="note">
+    <div class="row g4 sl-newsrow"><i class="pg-pink">${icon("alert")}</i>
+      <span class="col grow g1"><span class="t-name t-strong">客人現在看到的是另一份商城</span><span class="t-caption t-2">你在另一支手機（或另一個瀏覽器）上放的。這支手機上改的東西，客人還看不到。</span></span></div>
+    <button class="btn btn-soft btn-block" type="button" @click=${askTakeOver}>換成這支手機上的</button></div>` : null;
 
   /* 常用的入口：一格一個圖示，兩排三個 */
   const tool = (pg, ic, title, sub, route, params) => html`<button class="sl-tool" type="button" @click=${() => nav.push(route, params)}><i class=${`pg-${pg}`}>${icon(ic)}</i><b>${title}</b><small>${sub}</small></button>`;
@@ -312,6 +333,7 @@ function Dashboard() {
 
   const body = html`
     ${cover}
+    ${otherRow ? html`<section class="section sl-othersec">${otherRow}</section>` : null}
     ${fresh ? StartGuide() : listCta}
     ${tools}
     ${newsRow || cutRow || need || waitRow ? html`<section class="section part">${newsRow}${cutRow}${need}${waitRow}</section>` : null}
@@ -321,7 +343,7 @@ function Dashboard() {
     </section>`}`;
 
   const el = Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-mall", body });
-  quiet = follow(el, [mallsync]).quiet;
+  quiet = follow(el, [mallview]).quiet;
   goLive();
   el.onShow = () => {
     if (fresh) return;

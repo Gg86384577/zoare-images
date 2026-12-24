@@ -98,11 +98,22 @@ export function checkReply(d = {}) {
   if (st === "listed" && !pid) return { ok: false, field: "pid", error: "上架了要貼是哪一個商品，客人才點得到" };
   return { ok: true, reply: { st, reply, pid: st === "none" ? "" : pid } };
 }
-/** 老闆貼商品連結（…/app/?p=代號）或直接打代號 → 代號。沒填回 ""；不對回 null */
+/**
+ * 老闆貼商品連結（…/app/?p=代號，連品名一起貼也可以）或直接打代號 → 代號。沒填回 ""；不對回 null。
+ * 只收商城自己的商品連結：VIP 自己商城的連結（有 m=，那個 p 是別人店裡的上架代號）、別的網站的網址（剛好也有 p=）都不收，
+ * 不然客人收到「上架了」點進去是找不到的商品。
+ */
 export function pidIn(x) {
-  const s = cleanText(x).replace(/\s+/g, "");
+  const text = cleanText(x), s = text.replace(/\s+/g, "");
   if (!s) return "";
-  const m = /[?&]p=([A-Za-z0-9_-]{1,40})(?:[&#]|$)/.exec(s);
-  if (m) return m[1];
-  return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : null;
+  const PID = /^[A-Za-z0-9_-]{1,40}$/;
+  if (PID.test(s)) return s;
+  // 有寫 https:// 的照那個網址；沒寫的（?p=代號、/app/?p=代號、shop.tw/app/?p=代號）接在一個假的網域後面看
+  const hit = /https?:\/\/[^\s]+/i.exec(text);
+  const word = text.split(/\s+/).find((w) => /[?&]p=/.test(w)) || s;              // 後面接著品名、價格的，只看連結那一段
+  let u;
+  try { u = hit ? new URL(hit[0]) : new URL(word, "https://app.invalid/app/"); } catch { return null; }
+  if (!/\/app\/(?:index\.html)?$/.test(u.pathname) || u.searchParams.has("m")) return null;
+  const p = u.searchParams.get("p") || "";
+  return PID.test(p) ? p : null;
 }

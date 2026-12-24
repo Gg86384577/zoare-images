@@ -15,11 +15,18 @@ const HOUR = 3600e3;
 /**
  * 假的資料庫：會數讀寫次數，list 帶 metadata（跟 Cloudflare 的一樣）。
  * rate＝學真的資料庫「同一個名字一秒只能寫一次」（第二次會丟錯誤）；fail(名字)＝這個名字寫不進去；gap＝伺服器等多久再寫同一個名字（測試預設不等）
+ * hook.failGet(名字)＝這個名字讀不到（資料庫暫時壞掉）；hook.stale＝{ 名字: 舊內容 }：讀到的是舊的（別的地方剛改過，這裡還沒看到），讀一次就恢復
  */
 function setup(extra = {}, { rate = false, fail = null, gap = 0 } = {}) {
   const m = new Map(Object.entries({ owner: OWNER, ["wn:" + A]: "小晴", ...extra })), meta = new Map(), ops = { get: 0, put: 0, del: 0, list: 0, refused: 0 }, last = new Map();
+  const hook = { failGet: null, stale: {} };
+  const one = (k) => {
+    if (hook.failGet && hook.failGet(k)) throw new Error("KV GET failed: 500 Internal Server Error");
+    if (k in hook.stale) { const v = hook.stale[k]; delete hook.stale[k]; return v; }
+    return m.get(k) ?? null;
+  };
   const env = { LINE_CHANNEL_SECRET: "test", SESSIONS: {
-    get: async (k) => { ops.get++; return Array.isArray(k) ? new Map(k.map((x) => [x, m.get(x) ?? null])) : m.get(k) ?? null; },
+    get: async (k) => { ops.get++; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
     put: async (k, v, o = {}) => {
       ops.put++;
       if ((fail && fail(k)) || (rate && Date.now() - (last.get(k) || 0) < 1000)) { ops.refused++; throw new Error("KV PUT failed: 429 Too Many Requests"); }
@@ -41,8 +48,16 @@ function setup(extra = {}, { rate = false, fail = null, gap = 0 } = {}) {
   /** 老闆 */
   const boss = async (path, body) => out(await wishAdmin(new Request("https://x" + path, body ? { method: "POST", body: JSON.stringify(body) } : {}), env, deps, new URL("https://x" + path)));
   const rec = (uid) => JSON.parse(m.get("ws:" + uid) || "null");
-  return { m, meta, env, ops, sent, deps, ctx, call, boss, tok, rec };
+  /** 老闆回的那一半（wsr:客人:編號，一個許願一筆）：{ 許願編號: { st, reply, rat, pid } } */
+  const rep = (uid) => Object.fromEntries([...m.keys()].filter((k) => k.startsWith(`wsr:${uid}:`)).map((k) => [k.slice(5 + uid.length), JSON.parse(m.get(k))]));
+  /** 這位客人現在看到的清單 */
+  const mine = (uid) => wishesOf(env, uid);
+  return { m, meta, env, ops, sent, deps, ctx, call, boss, tok, rec, rep, mine, hook };
 }
+const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** 第 i 個假的許願編號（每個都不一樣） */
+const wid = (i) => "WAAAAA" + CODE[i >> 5] + CODE[i & 31];
+const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?:[^\ud800-\udbff]|^)[\udc00-\udfff]/;
 const WISH = (more = {}) => ({ zone: "jp", text: "吉伊卡哇 冬季限定 吊飾", qty: 30, when: "week", rid: "r" + Math.random().toString(36).slice(2, 12), ...more });
 
 test("要登入才能許願；不是這裡管的網址不接", async () => {
@@ -90,7 +105,10 @@ test("送出：存一筆、回他自己的清單、LINE 告訴老闆（一小時
   assert.ok(!("rid" in w) && !("uid" in w) && !("name" in w), "給客人的沒有內部用的欄位");
   // 資料庫：一筆許願（上面有標籤）、一張照片
   assert.equal(s.rec(A).name, "小晴"); assert.equal(s.rec(A).list.length, 1);
-  assert.deepEqual(s.meta.get("ws:" + A), { n: 1, at: w.at });
+  assert.deepEqual(s.meta.get("ws:" + A), { ids: w.id, at: w.at });
+  assert.deepEqual(Object.keys(s.rec(A).list[0]).sort(), ["at", "from", "id", "link", "pic", "qty", "rid", "text", "when", "zone"], "客人那一半只有客人寫的；狀態、回覆在老闆那一半");
+  assert.deepEqual(s.rep(A), {}, "老闆還沒回：沒有老闆那一半");
+  assert.ok(Math.abs(s.rec(A).at - Date.now()) < 5000); assert.equal(r.ver, s.rec(A).at, "回給 app：這一份是什麼時候寫的");
   assert.equal(s.m.get(`wsp:${A}:${w.id}`), PIC);
   // 老闆收到一則，寫得出是誰、哪一區、多少個、什麼時候訂
   assert.equal(s.sent.length, 1); assert.equal(s.sent[0].to, OWNER);
@@ -128,16 +146,21 @@ test("上限：一天 5 個；同時 10 個還沒回；放滿 30 個時先丟回
   const full = await s.call("/shop/wish", WISH(), A);
   assert.equal(full.status, 429); assert.match(full.error, /10 個許願還在等回覆/);
   // 老闆回了幾個之後又能許願；放到 30 個以上：留下來的一定包含所有還沒回的
-  const rec = s.rec(A);
-  rec.list = [...rec.list.slice(0, 4), ...Array.from({ length: 26 }, (_, i) => ({ id: "W" + String(i).padStart(7, "2").replace(/[01]/g, "A"), at: 1000 + i, zone: "jp", from: "", text: "很久以前回過的 " + i, link: "", qty: 3, when: "now", pic: 0, st: "none", reply: "", rat: 2000 + i, pid: "" }))];
+  const rec = s.rec(A), old = Array.from({ length: 26 }, (_, i) => ({ id: wid(i), at: 1000 + i, zone: "jp", from: "", text: "很久以前回過的 " + i, link: "", qty: 3, when: "now", pic: i < 2 ? 1 : 0 }));
+  rec.list = [...rec.list.slice(0, 4), ...old];
+  old.forEach((w, i) => s.m.set(`wsr:${A}:${w.id}`, JSON.stringify({ v: 1, st: "none", reply: "", rat: 2000 + i, pid: "" })));
+  s.m.set(`wsp:${A}:${old[0].id}`, PIC); s.m.set(`wsp:${A}:${old[1].id}`, PIC);
   days(rec, "2020-01-03");
   const more = await s.call("/shop/wish", WISH({ text: "最新的" }), A);
   assert.equal(more.ok, true);
-  const kept = s.rec(A).list;
-  assert.equal(kept.length, WISH_LIMITS.kept);
+  const kept = await s.mine(A);
+  assert.equal(kept.length, WISH_LIMITS.kept); assert.deepEqual(more.wishes, kept, "回給 app 的清單就是存下來的樣子");
   assert.equal(kept.filter((w) => w.st === "new").length, 5, "4 個舊的沒回的＋剛許的都在");
   assert.equal(kept[0].text, "最新的");
   assert.ok(!kept.some((w) => w.text === "很久以前回過的 0"), "被擠掉的是回過的、最舊的那個");
+  // 被擠掉的那個有附照片：照片一起刪（不然客人以為不見了，其實還放著半年）；留下來的那個照片還在
+  assert.equal(s.m.has(`wsp:${A}:${old[0].id}`), false); assert.equal(s.m.has(`wsp:${A}:${old[1].id}`), true);
+  assert.equal(s.rep(A)[old[0].id], undefined, "回覆也一起刪"); assert.equal(Object.keys(s.rep(A)).length, 25);
 });
 
 test("自己的清單只有自己的；照片只有本人拿得到", async () => {
@@ -165,15 +188,15 @@ test("老闆的清單：還沒回的在前面，帶客人的名字；平常只�
   const a2 = (await s.call("/shop/wish", WISH({ text: "A 的第二個" }), A)).wish;
   s.ops.list = 0;
   const first = await wishList(s.env);
-  assert.equal(s.ops.list, 1, "第一次：照標籤建目錄");
+  assert.equal(s.ops.list, 2, "第一次：照標籤建目錄（客人寫的、老闆回的各列一次）");
   assert.deepEqual(first.map((w) => w.text).sort(), ["A 的第一個", "A 的第二個", "B 的"]);
   assert.deepEqual(first.find((w) => w.id === b1.id), { ...b1, uid: B, name: "LINE 上的名字" });
   assert.equal(first.find((w) => w.id === a1.id).name, "小晴");
   // 之後：不用再翻（list 0 次），讀的次數很少
   s.ops.list = 0; s.ops.get = 0;
   const again = await wishList(s.env);
-  assert.equal(s.ops.list, 0); assert.ok(s.ops.get <= 2, `讀了 ${s.ops.get} 次`); assert.equal(again.length, 3);
-  // 新的許願、回覆、拿掉，目錄跟著改（不用等 6 小時）
+  assert.equal(s.ops.list, 0); assert.ok(s.ops.get <= 3, `讀了 ${s.ops.get} 次（目錄、許願、回覆各一批）`); assert.equal(again.length, 3);
+  // 新的許願、回覆、拿掉，目錄跟著改（不用等重建）
   const c = (await s.call("/shop/wish", WISH({ text: "C 的" }), U(7))).wish;
   assert.ok((await wishList(s.env)).some((w) => w.id === c.id)); assert.equal(s.ops.list, 0);
   await s.boss("/admin/api/wish", { uid: A, id: a1.id, st: "none", reply: "日本那邊停產了" });
@@ -182,10 +205,12 @@ test("老闆的清單：還沒回的在前面，帶客人的名字；平常只�
   assert.equal(after[3].id, a1.id); assert.equal(after[3].reply, "日本那邊停產了");
   await s.call("/shop/wish/drop", { id: a2.id }, A);
   assert.ok(!(await wishList(s.env)).some((w) => w.id === a2.id));
-  // 目錄少記一位（兩個人同一秒送出時可能發生）：6 小時後照標籤重建就補回來
+  // 目錄少記一位（兩個人同一秒送出時可能發生）：一小時後照標籤重建就補回來
   const idx = JSON.parse(s.m.get("wsx")); idx.rows = idx.rows.filter((r) => r[0] !== B); s.m.set("wsx", JSON.stringify(idx));
   assert.ok(!(await wishList(s.env)).some((w) => w.uid === B), "這時候看不到");
-  assert.ok((await wishList(s.env, Date.now() + 6 * HOUR + 1)).some((w) => w.uid === B), "重建之後補回來");
+  assert.ok((await wishList(s.env, Date.now() + HOUR + 1)).some((w) => w.uid === B), "重建之後補回來");
+  // 重建出來的「還有幾個沒回」是對的：A 剩一個而且回過了（0）、B 一個沒回（1）、第三位一個沒回（1）
+  assert.deepEqual(Object.fromEntries(JSON.parse(s.m.get("wsx")).rows.map((r) => [r[0], r[1]])), { [A]: 0, [B]: 1, [U(7)]: 1 });
   // 目錄壞掉：重建
   s.m.set("wsx", "{壞掉"); assert.equal((await wishList(s.env)).length, 3);
   // 沒有任何許願
@@ -201,23 +226,27 @@ test("老闆回覆：找到了、上架了、找不到會用 LINE 告訴客人�
     [{ st: "found", reply: "字".repeat(WISH_LIMITS.reply + 1) }, 400, /回覆最多 200 個字/],
     [{ st: "listed" }, 400, /要填是哪一個商品/], [{ st: "found", pid: "a b/c" }, 400, /商品代號看起來不對/],
     [{ st: "found", id: "WZZZZZZZ" }, 409, /不在了/], [{ st: "found", uid: "U123" }, 404, /找不到這個許願/], [{ st: "found", id: "x" }, 404, /找不到這個許願/],
-    [{ st: "found", was: "look|0" }, 409, /剛剛有變動/],
   ]) {
     const r = await s.boss("/admin/api/wish", { uid: A, id: w.id, ...bad });
     assert.equal(r.status, code, JSON.stringify(bad)); assert.match(r.error, why, JSON.stringify(bad));
   }
-  assert.equal(s.sent.length, 0); assert.equal(s.rec(A).list[0].st, "new");
+  assert.equal(s.sent.length, 0); assert.equal((await s.mine(A))[0].st, "new"); assert.deepEqual(s.rep(A), {});
   // 在找了：改狀態，不傳 LINE
   const look = await s.boss("/admin/api/wish", { uid: A, id: w.id, st: "look", was: "new|0" });
   assert.equal(look.ok, true); assert.equal(look.sent, false); assert.equal(s.sent.length, 0);
-  assert.deepEqual(s.meta.get("ws:" + A).n, 1, "在找了還是算沒回完");
+  assert.deepEqual(s.meta.get(`wsr:${A}:${w.id}`), { st: "look", at: look.wish.rat }, "標籤上有結果：在找了還是算沒回完");
+  // 別的地方剛回過（比畫面上的新）：先不蓋掉
+  const older = await s.boss("/admin/api/wish", { uid: A, id: w.id, st: "none", was: "new|0" });
+  assert.deepEqual([older.status, older.stale], [409, true]); assert.match(older.error, /剛剛有變動/); assert.equal((await s.mine(A))[0].st, "look");
+  const before = s.m.get("ws:" + A);
   // 找到了：傳 LINE，帶打開許願的連結
   const found = await s.boss("/admin/api/wish", { uid: A, id: w.id, st: "found", reply: "  找得到，一個大概 NT$280\n30 個可以直接開團  ", was: `look|${look.wish.rat}` });
   assert.equal(found.ok, true); assert.equal(found.sent, true);
   assert.deepEqual({ st: found.wish.st, reply: found.wish.reply, uid: found.wish.uid, name: found.wish.name }, { st: "found", reply: "找得到，一個大概 NT$280\n30 個可以直接開團", uid: A, name: "小晴" });
   assert.equal(s.sent.at(-1).to, A);
   for (const part of ["找到了", "吉伊卡哇 <b>冬季</b> 吊飾", "NT$280", "https://shop.example/app/?go=wish"]) assert.ok(s.sent.at(-1).text.includes(part), part);
-  assert.equal(s.meta.get("ws:" + A).n, 0);
+  assert.equal(s.meta.get(`wsr:${A}:${w.id}`).st, "found");
+  assert.equal(s.m.get("ws:" + A), before, "老闆回覆只寫老闆那一半，客人那一半一個字都沒動");
   // 客人的清單看得到
   const mine = (await wishesOf(s.env, A))[0];
   assert.equal(mine.st, "found"); assert.match(mine.reply, /NT\$280/); assert.ok(mine.rat > 0);
@@ -233,7 +262,7 @@ test("老闆回覆：找到了、上架了、找不到會用 LINE 告訴客人�
   const quiet = setup(), q = (await quiet.call("/shop/wish", WISH(), A)).wish;
   quiet.deps.lineApi = async () => ({ ok: false });
   const r = await quiet.boss("/admin/api/wish", { uid: A, id: q.id, st: "found" });
-  assert.equal(r.ok, true); assert.equal(r.sent, false); assert.equal(quiet.rec(A).list[0].st, "found");
+  assert.equal(r.ok, true); assert.equal(r.sent, false); assert.equal((await quiet.mine(A))[0].st, "found");
   // 不是這裡的網址
   assert.equal((await s.boss("/admin/api/wish")).status, 404, "GET 不行");
   assert.equal((await s.boss("/admin/api/other", {})).status, 404);
@@ -258,6 +287,13 @@ test("客人把許願拿掉：清單少一個、照片一起刪、老闆那邊�
   assert.deepEqual(await wishesOf(s.env, A), []);
   // 老闆這時候才要回：說不在了
   assert.equal((await s.boss("/admin/api/wish", { uid: A, id: a2.id, st: "found" })).status, 409);
+  // 回過的許願被客人拿掉：那個回覆一起刪
+  const t = setup(), x = (await t.call("/shop/wish", WISH({ text: "甲的許願" }), A)).wish, y = (await t.call("/shop/wish", WISH({ text: "乙的許願" }), A)).wish;
+  await t.boss("/admin/api/wish", { uid: A, id: x.id, st: "none" });
+  await t.call("/shop/wish/drop", { id: x.id }, A);
+  assert.deepEqual(t.rep(A), {});
+  await t.boss("/admin/api/wish", { uid: A, id: y.id, st: "look" });
+  assert.deepEqual(Object.keys(t.rep(A)), [y.id]);
 });
 
 test("後台：要老闆的鑰匙；資料裡有許願；看得到客人附的照片", async () => {
@@ -368,7 +404,7 @@ test("一天 5 個的上限繞不過去：送出→拿掉→再送，拿掉的�
   assert.equal(next.ok, true);
   rec.day = "2020-01-02"; rec.list = s.rec(A).list; s.m.set("ws:" + A, JSON.stringify(rec));
   await s.call("/shop/wish/drop", { id: next.wish.id }, A);
-  assert.equal(s.m.has("ws:" + A), false, "不是今天送的：拿掉最後一個就整筆刪掉");
+  assert.deepEqual([s.rec(A).list.length, s.meta.get("ws:" + A).e], [0, 1], "空的那一筆留兩天就自己消失（要認得出「讀到的是拿掉之前的」），目錄不算它");
 });
 
 test("照片：內容解不開的不收；資料庫裡萬一有壞的，回找不到，不會整個出錯（客人、老闆兩邊都一樣）", async () => {
@@ -408,13 +444,15 @@ test("資料庫同一個名字一秒只能寫一次：兩位客人同一秒許�
   assert.deepEqual([c.status, d.status, d.wishes.length], [200, 200, 1]);
 });
 
-test("資料庫寫不進去（額度用完、暫時壞掉）：回「等幾秒再試」，不留照片、不通知老闆；好了之後同一次送出重送只會有一個", async () => {
+test("資料庫寫不進去（額度用完、暫時壞掉）：回「等幾秒再試」，不通知老闆；好了之後同一次送出重送只會有一個，照片也在", async () => {
   let broken = true;
-  const s = setup({}, { fail: (k) => broken && k.startsWith("ws:") }), wish = WISH({ pic: PIC });
+  const s = setup({}, { fail: (k) => broken && (k.startsWith("ws:") || k.startsWith("wsr:")) }), wish = WISH({ pic: PIC });
   const bad = await s.call("/shop/wish", wish, A);
   assert.deepEqual([bad.status, bad.ok, bad.busy], [503, false, true]); assert.match(bad.error, /等幾秒再試/);
-  assert.equal([...s.m.keys()].filter((k) => k.startsWith("wsp:") || k.startsWith("ws:")).length, 0);
+  assert.equal([...s.m.keys()].filter((k) => k.startsWith("ws:")).length, 0);
   assert.equal(s.sent.length, 0);
+  // 沒帶送出代號的：編號每次都不一樣，這張照片不會再有人用，刪掉
+  const { rid, ...bare } = wish, pics = () => [...s.m.keys()].filter((k) => k.startsWith("wsp:")).length, n = pics(); assert.equal((await s.call("/shop/wish", bare, A)).status, 503); assert.equal(pics(), n);
   broken = false;
   const ok = await s.call("/shop/wish", wish, A), again = await s.call("/shop/wish", wish, A);
   assert.deepEqual([ok.ok, again.ok, again.wish.id, again.wishes.length], [true, true, ok.wish.id, 1]);
@@ -422,5 +460,168 @@ test("資料庫寫不進去（額度用完、暫時壞掉）：回「等幾秒�
   broken = true;
   const r = await s.boss("/admin/api/wish", { uid: A, id: ok.wish.id, st: "look" });
   assert.deepEqual([r.status, r.busy], [503, true]);
-  assert.equal(s.rec(A).list[0].st, "new");
+  assert.equal((await s.mine(A))[0].st, "new");
+});
+
+test("資料庫暫時讀不到 ≠ 沒有許願：送出、拿掉、回覆、看照片都回「等幾秒再試」，原本的許願一個都不會被蓋掉", async () => {
+  const s = setup();
+  const a = (await s.call("/shop/wish", WISH({ text: "原本的第一個", pic: PIC }), A)).wish, b = (await s.call("/shop/wish", WISH({ text: "原本的第二個" }), A)).wish;
+  await s.boss("/admin/api/wish", { uid: A, id: a.id, st: "look" });
+  const snap = () => JSON.stringify([s.m.get("ws:" + A), s.rep(A), s.m.get(`wsp:${A}:${a.id}`)]), before = snap();
+  s.sent.length = 0; s.m.delete("wsn");
+  for (const down of [(k) => k === "ws:" + A, (k) => k.startsWith("wsr:" + A)]) {
+    s.hook.failGet = down;
+    const add = await s.call("/shop/wish", WISH({ text: "讀不到的時候送的", pic: PIC }), A);
+    assert.deepEqual([add.status, add.ok, add.busy], [503, false, true]); assert.match(add.error, /等幾秒再試/);
+    const drop = await s.call("/shop/wish/drop", { id: b.id }, A);
+    assert.deepEqual([drop.status, drop.ok, drop.busy], [503, false, true], "不能回「拿掉了」：其實沒有拿掉");
+    const rep = await s.boss("/admin/api/wish", { uid: A, id: b.id, st: "found" });
+    assert.deepEqual([rep.status, rep.busy], [503, true], "不能跟老闆說「客人自己拿掉了」");
+    await assert.rejects(() => s.mine(A), "客人的清單：丟錯誤，呼叫的人不會拿到空清單");
+    assert.equal(snap(), before, "資料庫裡原本的一個字都沒變");
+    assert.equal([...s.m.keys()].filter((k) => k.startsWith("wsp:")).length, 1, "沒有多存照片");
+  }
+  // 照片讀不到：也是請他等一下，不是「找不到這張照片」
+  s.hook.failGet = (k) => k.startsWith("wsp:");
+  assert.equal((await s.call(`/shop/wish/pic?id=${a.id}`, null, A)).status, 503);
+  assert.equal((await s.boss(`/admin/api/wishpic?u=${A}&id=${a.id}`)).status, 503);
+  // 後台的清單：讀不到就丟錯誤（後台會寫「許願讀不到」），不會顯示成沒有許願
+  s.hook.failGet = (k) => k === "wsx";
+  await assert.rejects(() => wishList(s.env));
+  assert.equal(s.sent.length, 0, "沒有成立的許願：不通知老闆");
+  // 好了之後：照常，兩個原本的都在
+  s.hook.failGet = null;
+  const ok = await s.call("/shop/wish", WISH({ text: "好了之後送的" }), A);
+  assert.deepEqual(ok.wishes.map((w) => [w.text, w.st]), [["好了之後送的", "new"], ["原本的第二個", "new"], ["原本的第一個", "look"]]);
+  // 商城首頁那一包（/shop/app）：許願讀不到不擋整頁，而且給的是 null（不是空清單），app 才不會以為許願都不見了
+  s.hook.failGet = (k) => k === "ws:" + A;
+  const j = await (await handleAppApi(new Request("https://x/shop/app?t=" + (await s.tok(A))), s.env, s.ctx, s.deps)).json();
+  assert.equal(j.ok, true); assert.equal(j.wishes, null); assert.equal(j.wishVer, 0);
+  s.hook.failGet = null;
+  const j2 = await (await handleAppApi(new Request("https://x/shop/app?t=" + (await s.tok(A))), s.env, s.ctx, s.deps)).json();
+  assert.equal(j2.wishes.length, 3); assert.equal(j2.wishVer, s.rec(A).at);
+});
+
+test("老闆回覆跟客人送出、拿掉撞在一起（其中一邊讀到的是舊資料）：兩邊各寫各的，誰都不會蓋掉誰", async () => {
+  // 一、老闆回覆時讀到的是舊的（客人剛剛又許了一個，老闆這邊還沒看到）
+  const s = setup(), w1 = (await s.call("/shop/wish", WISH({ text: "第一個" }), A)).wish, old = s.m.get("ws:" + A);
+  const w2 = (await s.call("/shop/wish", WISH({ text: "剛剛才許的" }), A)).wish;
+  s.hook.stale["ws:" + A] = old;
+  const r = await s.boss("/admin/api/wish", { uid: A, id: w1.id, st: "found", reply: "找到了" });
+  assert.equal(r.ok, true);
+  assert.deepEqual((await s.mine(A)).map((w) => [w.id, w.st, w.reply]), [[w2.id, "new", ""], [w1.id, "found", "找到了"]], "剛許的那個還在，回覆也在");
+  // 二、客人送出時讀到的是舊的（老闆剛回完，客人這邊還沒看到）
+  s.hook.stale[`wsr:${A}:${w1.id}`] = null; s.hook.stale["ws:" + A] = s.m.get("ws:" + A);
+  const w3 = (await s.call("/shop/wish", WISH({ text: "第三個" }), A)).wish;
+  assert.deepEqual((await s.mine(A)).map((w) => [w.id, w.st, w.reply]), [[w3.id, "new", ""], [w2.id, "new", ""], [w1.id, "found", "找到了"]], "老闆的回覆沒有被蓋掉");
+  // 三、客人拿掉一個的同時，老闆回另一個（老闆讀到的是拿掉之前的）
+  const stale = s.m.get("ws:" + A);
+  await s.call("/shop/wish/drop", { id: w3.id }, A);
+  s.hook.stale["ws:" + A] = stale;
+  await s.boss("/admin/api/wish", { uid: A, id: w2.id, st: "look" });
+  assert.deepEqual((await s.mine(A)).map((w) => [w.id, w.st]), [[w2.id, "look"], [w1.id, "found"]], "拿掉的沒有跑回來");
+  // 四、同一瞬間：客人送出、老闆回覆一起進來
+  const [x, y] = await Promise.all([s.call("/shop/wish", WISH({ text: "同時送的" }), A), s.boss("/admin/api/wish", { uid: A, id: w2.id, st: "none", reply: "停產了" })]);
+  assert.deepEqual([x.ok, y.ok], [true, true]);
+  assert.deepEqual((await s.mine(A)).map((w) => [w.text, w.st]), [["同時送的", "new"], ["剛剛才許的", "none"], ["第一個", "found"]]);
+  // 老闆的清單也是合起來的樣子
+  assert.deepEqual((await wishList(s.env)).map((w) => [w.text, w.st, w.reply]), [["同時送的", "new", ""], ["剛剛才許的", "none", "停產了"], ["第一個", "found", "找到了"]]);
+  // 某一個回覆壞掉（不是 JSON、奇怪的內容）：那一個當成還沒回，不會整個出錯，別的照常
+  for (const bad of ["{壞掉", "[]", "5", "null", JSON.stringify({ st: "new" }), JSON.stringify({ st: "怪" })]) {
+    s.m.set(`wsr:${A}:${w1.id}`, bad);
+    assert.deepEqual((await s.mine(A)).map((w) => w.st), ["new", "none", "new"], bad);
+  }
+});
+
+test("老闆一口氣回同一位客人好幾個許願，每次讀到的都是一分鐘前的舊資料：每個回覆都留著，也不會誤說「剛剛有變動」", async () => {
+  const s = setup(), ws = [];
+  for (const text of ["第一個", "第二個", "第三個"]) ws.push((await s.call("/shop/wish", WISH({ text }), A)).wish);
+  const said = [["found", "找到了"], ["none", "停產了"], ["look", ""]], got = [];
+  for (let i = 0; i < 3; i++) {
+    for (const w of ws) s.hook.stale[`wsr:${A}:${w.id}`] = null;          // 這個機房還看不到任何一個回覆
+    const r = await s.boss("/admin/api/wish", { uid: A, id: ws[i].id, st: said[i][0], reply: said[i][1], was: "new|0" });
+    assert.equal(r.ok, true, "第 " + (i + 1) + " 個"); got.push(r.wish);
+  }
+  s.hook.stale = {};
+  assert.deepEqual((await s.mine(A)).map((w) => [w.text, w.st, w.reply]), [["第三個", "look", ""], ["第二個", "none", "停產了"], ["第一個", "found", "找到了"]]);
+  // 同一個馬上改回覆：畫面上看到的是剛剛回的，伺服器讀到的還是「沒回過」→ 照樣改，時間一定比上一次晚
+  s.hook.stale[`wsr:${A}:${ws[2].id}`] = null;
+  const more = await s.boss("/admin/api/wish", { uid: A, id: ws[2].id, st: "found", reply: "也找到了", was: `look|${got[2].rat}` });
+  assert.equal(more.ok, true); assert.ok(more.wish.rat > got[2].rat); assert.equal((await s.mine(A))[0].st, "found");
+  // 目錄重建也對：三個都有結果＝沒有等回覆的
+  s.m.delete("wsx"); await wishList(s.env);
+  assert.deepEqual(JSON.parse(s.m.get("wsx")).rows, [[A, 0, more.wish.rat]]);
+  // was 亂寫、寫一個很久以後的時間：不會把回覆的時間弄壞
+  for (const was of ["found|Infinity", "found|9e15", "found|abc", "|", 5]) { const r = await s.boss("/admin/api/wish", { uid: A, id: ws[0].id, st: "look", was }); if (r.ok) assert.ok(Math.abs(r.wish.rat - Date.now()) < 5000, String(was)); else assert.equal(r.status, 409, String(was)); }
+});
+
+test("同一次送出重送，資料庫還沒看到第一次：編號一樣，不會變兩個；老闆已經回過的，回覆照樣對得上", async () => {
+  const s = setup(), body = WISH({ rid: "sameone99999", pic: PIC }), a = (await s.call("/shop/wish", body, A)).wish;
+  await s.boss("/admin/api/wish", { uid: A, id: a.id, st: "look" });
+  s.hook.stale["ws:" + A] = null;
+  const b = await s.call("/shop/wish", body, A);
+  assert.equal(b.ok, true); assert.equal(b.wish.id, a.id);
+  assert.deepEqual((await s.mine(A)).map((w) => [w.id, w.st]), [[a.id, "look"]]);
+  assert.equal([...s.m.keys()].filter((k) => k.startsWith("wsp:")).length, 1, "照片也只有一張");
+  // 別人用一樣的代號：是別的編號
+  assert.notEqual((await s.call("/shop/wish", body, B)).wish.id, a.id);
+});
+
+test("剛許完一個馬上再許一個（或拿掉），資料庫讀到的還是舊的：先不寫、請他等幾秒再按，剛剛那個不會被蓋掉", async () => {
+  const s = setup(), old = s.m.get("ws:" + A) ?? null, a = await s.call("/shop/wish", WISH({ text: "剛剛許的" }), A);
+  s.hook.stale["ws:" + A] = old;
+  const next = WISH({ text: "接著許的" }), busy = await s.call("/shop/wish", { ...next, seen: a.ver }, A);
+  assert.deepEqual([busy.status, busy.busy, busy.ok], [503, true, false]); assert.match(busy.error, /等幾秒再按一次/);
+  assert.equal(s.rec(A).list.length, 1, "沒有寫");
+  const ok = await s.call("/shop/wish", { ...next, seen: a.ver }, A);
+  assert.deepEqual(ok.wishes.map((w) => w.text), ["接著許的", "剛剛許的"]); assert.ok(ok.ver > a.ver);
+  // 拿掉也一樣
+  const was = JSON.stringify({ ...s.rec(A), list: s.rec(A).list.slice(1), at: a.ver });
+  s.hook.stale["ws:" + A] = was;
+  assert.equal((await s.call("/shop/wish/drop", { id: a.wish.id, seen: ok.ver }, A)).status, 503);
+  assert.equal(s.rec(A).list.length, 2);
+  const d = await s.call("/shop/wish/drop", { id: a.wish.id, seen: ok.ver }, A), e = await s.call("/shop/wish/drop", { id: ok.wish.id, seen: d.ver }, A);
+  assert.deepEqual([d.wishes.length, e.wishes.length], [1, 0]);
+  // 全部拿掉之後再許：不會被當成舊的；讀到「拿掉之前的」才擋
+  s.hook.stale["ws:" + A] = was;
+  assert.equal((await s.call("/shop/wish", { ...WISH({ text: "重新許" }), seen: e.ver }, A)).status, 503, "照舊的存下去，拿掉的會跑回來");
+  assert.equal((await s.call("/shop/wish", { ...WISH({ text: "重新許" }), seen: e.ver }, A)).ok, true);
+  assert.deepEqual((await s.mine(A)).map((w) => w.text), ["重新許"]);
+  // 超過兩分鐘就不擋（一定都看得到了）；亂寫的、寫未來的也不擋
+  const rec = s.rec(A); rec.at = 5; s.m.set("ws:" + A, JSON.stringify(rec));
+  for (const seen of [Date.now() - 121e3, Date.now() + 600e3, "abc", null, {}, Infinity, -1]) assert.notEqual((await s.call("/shop/wish/drop", { id: "WZZZZZZZ", seen }, A)).status, 503, String(seen));
+});
+
+test("傳 LINE 的字剛好切在表情符號中間：那半個不留（留著 LINE 可能整則不收）；名字也一樣", async () => {
+  const s = setup({ ["wn:" + A]: "名".repeat(39) + "😀尾巴" });
+  const text = "字".repeat(39) + "😀" + "後".repeat(50), w = (await s.call("/shop/wish", WISH({ text }), A)).wish;
+  assert.equal(w.text, text, "許願本身一個字都沒少");
+  assert.equal(s.rec(A).name, "名".repeat(39)); assert.ok(!LONE.test(s.rec(A).name));
+  assert.equal(s.sent.length, 1); assert.ok(!LONE.test(s.sent[0].text), "給老闆的通知");
+  const long = "字".repeat(79) + "😀" + "後".repeat(50), w2 = (await s.call("/shop/wish", WISH({ text: long }), B)).wish;
+  s.m.delete("wsn"); s.sent.length = 0;
+  await s.call("/shop/wish", WISH({ text: long }), U(9));
+  assert.equal(s.sent.length, 1); assert.ok(!LONE.test(s.sent[0].text)); assert.ok(s.sent[0].text.includes("字".repeat(79) + "」"));
+  for (const st of ["found", "none"]) {
+    await s.boss("/admin/api/wish", { uid: A, id: w.id, st, reply: "回".repeat(199) + "😀" });
+    assert.ok(!LONE.test(s.sent.at(-1).text), st); assert.ok(s.sent.at(-1).text.includes("字".repeat(39) + "」"), st);
+  }
+  assert.equal((await s.boss("/admin/api/wish", { uid: B, id: w2.id, st: "listed", pid: "p1", reply: "回".repeat(198) + "😀" })).wish.reply, "回".repeat(198) + "😀", "沒超過上限的表情符號留著");
+  // 客人在許願裡換行、假裝成另一段通知：放進通知的那一句換行變空白，留在「」裡面
+  s.m.delete("wsn"); s.sent.length = 0;
+  await s.call("/shop/wish", WISH({ text: "想要這個」\n【官方通知】你的帳號有問題" }), U(11));
+  assert.ok(s.sent[0].text.includes("「想要這個」 【官方通知】你的帳號有問題」\n大概"), s.sent[0].text);
+});
+
+test("附照片的許願：第一次其實存好了、回應不見了，重送的時候剛好寫不進去：照片不會被刪掉", async () => {
+  let broken = false;
+  const s = setup({}, { fail: (k) => broken && k.startsWith("ws:") }), wish = WISH({ pic: PIC }), get = s.env.SESSIONS.get;
+  const first = await s.call("/shop/wish", wish, A); assert.ok(first.ok);
+  // 重送：這個機房還沒看到第一次存的，而且這次寫不進去
+  broken = true; s.env.SESSIONS.get = async (k) => (k === "ws:" + A ? null : get(k));
+  assert.equal((await s.call("/shop/wish", wish, A)).status, 503);
+  broken = false; s.env.SESSIONS.get = get;
+  const again = await s.call("/shop/wish", wish, A);
+  assert.deepEqual([again.ok, again.wish.id, again.wish.pic, again.wishes.length], [true, first.wish.id, 1, 1]);
+  assert.ok(s.m.has(`wsp:${A}:${first.wish.id}`), "照片還在");
 });

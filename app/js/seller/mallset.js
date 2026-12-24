@@ -12,9 +12,10 @@ import { No } from "../core/print.js";
 import { confirmSheet, toast } from "../core/sheet.js";
 import { shake } from "../core/motion.js";
 import { SectionHead } from "../shop/parts.js";
-import { LIMIT, seller, updateStore, setDeadline, setPickup, resetSeller } from "../data/seller.js";
+import { LIMIT, seller, updateStore, setDeadline, setPickup, resetSeller, linkedRows } from "../data/seller.js";
+import { mallsync, keepLinked } from "../data/mallsync.js";
 import { MiniFace, shopNow } from "./face.js";
-import { ready, Loading, PlatDot, feeText, NumStep, editPlatform } from "./kit.js";
+import { ready, Loading, PlatDot, feeText, NumStep, editPlatform, tellNow } from "./kit.js";
 
 export default function MallSettings() {
   if (!ready()) return Loading("商城設定");
@@ -24,7 +25,7 @@ export default function MallSettings() {
       <button class="btn btn-soft" type="button" @click=${() => nav.tab("mall")}>去開店</button></div></div>` });
   }
   const store = S().store;
-  let nameField, nameHint, openWord, openText, countEl, platHost;
+  let nameField, nameHint, openBox, openWord, openText, countEl, platHost;
   const saved = (what) => toast(`${what}存好了`, { icon: "check", ms: 1600 });
 
   /* ---------- 商城的基本資料 ---------- */
@@ -54,7 +55,7 @@ export default function MallSettings() {
   };
   const open = html`<div class="ms-open">
     <span class="col grow g1"><b class="t-h1" aria-live="polite" ref=${(x) => { openWord = x; }}></b><span class="t-caption t-2" ref=${(x) => { openText = x; }}></span></span>
-    <label class="switch"><input type="checkbox" checked=${!!store.open} aria-label="營業中" @change=${(e) => { updateStore({ open: e.currentTarget.checked }); paintOpen(); toast(e.currentTarget.checked ? "開店了，客人可以喊單" : "先休息，客人不能喊單", { icon: e.currentTarget.checked ? "play" : "pause" }); }}><i></i></label>
+    <label class="switch"><input type="checkbox" checked=${!!store.open} aria-label="營業中" ref=${(x) => { openBox = x; }} @change=${(e) => { updateStore({ open: e.currentTarget.checked }); paintOpen(); tellNow(e.currentTarget.checked); toast(e.currentTarget.checked ? "開店了，客人可以喊單" : "先休息，客人不能喊單", { icon: e.currentTarget.checked ? "play" : "pause" }); }}><i></i></label>
   </div>`;
   paintOpen();
 
@@ -131,14 +132,31 @@ export default function MallSettings() {
     <button class="btn btn-soft btn-block" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人看到的樣子</button>`;
 
   /* ---------- 重新體驗開店 ---------- */
+  let resetBtn;
+  /** 清掉重來要跟伺服器講三次話，網路慢的時候會等一下：按鈕上說正在做什麼，也不會按兩次 */
+  const working = (on) => { resetBtn.disabled = on; mount(resetBtn, on ? "正在收最後的單、關掉連結…" : RESET()); };
+  const RESET = () => html`${icon("refresh")}${isLive() ? "清掉商城，重新開店" : "重新體驗開店"}`;
   async function restart() {
-    const n = S().listings.length, own = S().own.length;
+    const n = S().listings.length, own = S().own.length, links = isLive() ? linkedRows().length : 0;
     const ok = await confirmSheet({
       title: isLive() ? "清掉商城，重新開店？" : "重新體驗開店？",
-      text: `會清掉這台裝置上的商城資料：店名、裝潢、${n ? `上架的 ${n} 款商品、` : ""}${own ? `你自己的 ${own} 款商品和照片、` : ""}自己改過的公式和喊單紀錄。向 ZOARÉ 叫貨的訂單不會動。清掉之後不能復原。`,
+      text: `會清掉這台裝置上的商城資料：店名、裝潢、${n ? `上架的 ${n} 款商品、` : ""}${own ? `你自己的 ${own} 款商品和照片、` : ""}自己改過的公式和喊單紀錄。${links ? `客人從連結下的 ${links} 張單會留在喊單頁，你才聯絡得到他。` : ""}向 ZOARÉ 叫貨的訂單不會動。清掉之後不能復原。`,
       yes: "清掉重來", no: "先留著",
     });
     if (!ok) return;
+    if (isLive()) {
+      const stop = (text) => { working(false); toast(text, { icon: "alert", ms: 5200 }); };
+      working(true);
+      // 順序：先收一次單（連不上的話什麼都還沒動）→ 把網路上那一份關掉（不然客人還能一直下單）→ 再收最後的單 → 才清
+      let live, shut = false;
+      try { live = await import("../live/mall.js"); await live.sync({ full: true }); } catch { return stop("現在連不上，先沒有清，商城跟原本一樣。等一下再試一次。"); }
+      try { shut = await live.closeNow(); } catch { return stop("你的商城連結還關不掉，先沒有清，商城跟原本一樣。等一下再試一次。"); }
+      try { await live.sync({ full: true }); } catch {
+        openBox.checked = !!S().store.open; paintOpen();                 // 上面那顆開關跟著變（真的關了）
+        return stop(`${shut ? "商城先關了，可是" : ""}最後的單還沒收完，所以還沒清。等一下再按一次「清掉商城」。`);
+      }
+      keepLinked();
+    } else mallsync.reset();
     resetSeller();
     toast("清掉了，重新幫商城取個名字吧", { icon: "refresh" });
     nav.tab("mall");
@@ -153,7 +171,7 @@ export default function MallSettings() {
     ${Part("我在哪裡賣", "點進去可以改手續費", html`${plats}<p class="t-caption t-2">手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。</p>`)}
     ${Part("商城守則", "", rules)}
     <section class="section part ms-last">
-      <button class="btn btn-plain ms-reset" type="button" @click=${restart}>${icon("refresh")}${isLive() ? "清掉商城，重新開店" : "重新體驗開店"}</button>
+      <button class="btn btn-plain ms-reset" type="button" ref=${(x) => { resetBtn = x; }} @click=${restart}>${RESET()}</button>
       <p class="t-caption t-2">${isLive() ? "商城的資料存在這支手機裡。換手機、刪掉 app 之後要重新設定。" : "示範版：商城資料只存在這台裝置。"}</p>
     </section>`;
 

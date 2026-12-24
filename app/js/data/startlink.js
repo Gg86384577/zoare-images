@@ -45,12 +45,13 @@ export const lineShareUrl = (text) => `https://line.me/R/share?text=${encodeURIC
 
 /**
  * 還沒登入就點了連結：登入時把「要去哪」交給伺服器，登入完它帶回來（在別的瀏覽器登入完也回得來）。
- * 寫成一小段字：p-<代號>｜z-<區>｜wish-<區>。VIP 商城的連結不用登入，不會走到這裡。
+ * 寫成一小段字：p-<代號>｜z-<區>｜wish-<區>｜wish-all（許願，沒指定哪一區）。VIP 商城的連結不用登入，不會走到這裡。
+ * 沒指定區的許願連結（LINE 通知「打開 app 看」用的就是這個）不能硬塞一區：帶了區會直接開表單，客人要看的是我們的回覆。
  */
 export function carryOf(s) {
   if (!s || s.m) return "";
   if (s.p) return idOf(s.p) ? `p-${s.p}` : "";
-  if (s.go === "wish") return `wish-${zoneOf(s.z) || "jp"}`;
+  if (s.go === "wish") return `wish-${zoneOf(s.z) || "all"}`;
   return zoneOf(s.z) ? `z-${zoneOf(s.z)}` : "";
 }
 /** 伺服器帶回來的那一小段字 → { p }｜{ z }｜{ go, z }；看不懂就是 null */
@@ -58,6 +59,7 @@ export function fromCarry(text) {
   const m = /^(p|z|wish)-([A-Za-z0-9_-]{1,40})$/.exec(String(text ?? ""));
   if (!m) return null;
   if (m[1] === "p") return { p: m[2] };
+  if (m[1] === "wish" && m[2] === "all") return { go: "wish" };
   const z = zoneOf(m[2]);
   return !z ? null : m[1] === "wish" ? { go: "wish", z } : { z };
 }

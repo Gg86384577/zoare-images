@@ -10,6 +10,7 @@ import { ColorPicker } from "../core/colorpick.js";
 import { bump, flip, shake } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { choicesOf as colorsOf } from "../data/prefs.js";
+import { isLive } from "../data/session.js";
 import { LIMIT, applyPreset, dropPic, listingsView, picOf, resetLook, savePic, seller, setLook, updateStore } from "../data/seller.js";
 import { Cover, Mark, MiniFace, hiddenWhy, paintLook, shopNow } from "./face.js";
 import { Loading, Seg, Thumb, lightOnly, ready, undoToast } from "./kit.js";
@@ -88,7 +89,7 @@ export default function DecorateScreen({ params }) {
         }}>${icon("camera")}${url ? "換一張" : `選${what}的照片`}</button>
         ${url ? html`<button class="btn btn-plain" type="button" @click=${() => { dropPic(key); paint(); paintStage(); undoToast("照片拿掉了", () => { savePic(key, url); if (host.isConnected) paint(); paintStage(); }, { icon: "trash" }); }}>拿掉</button>` : null}`);
     };
-    const el = html`<div class="col g2"><div class="row g3 wrap" ref=${(x) => { host = x; }}></div><p class="t-caption t-2">照片會自動縮小，只存在這台裝置。還沒選照片時，先用${key === "logo" ? "店名的字" : "圖案"}。</p></div>`;
+    const el = html`<div class="col g2"><div class="row g3 wrap" ref=${(x) => { host = x; }}></div><p class="t-caption t-2">照片會自動縮小${isLive() ? "，客人打開你的商城就看得到" : "，只存在這台裝置"}。還沒選照片時，先用${key === "logo" ? "店名的字" : "圖案"}。</p></div>`;
     paint();
     return el;
   }

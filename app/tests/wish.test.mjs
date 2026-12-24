@@ -80,6 +80,11 @@ test("老闆回覆前的檢查：要選結果；上架了要有商品（貼連�
   assert.equal(R.checkReply({ st: "none", pid: "R01", reply: "廠商停產了" }).reply.pid, "", "找不到的不帶商品");
   assert.equal(R.checkReply({ st: "found", reply: "字".repeat(201) }).field, "reply"); assert.equal(R.checkReply({ st: "found", reply: "字".repeat(200) }).ok, true);
   assert.equal(R.pidIn(""), ""); assert.equal(R.pidIn("a".repeat(41)), null); assert.equal(R.pidIn("?p=abc&x=1"), "abc");
+  // 貼的是「分享」出來的那兩行（品名＋連結）、沒寫 https 的、/app/index.html：都讀得到
+  for (const [text, want] of [["史努比 冬季 吊飾\nhttps://shop.example/app/?p=p029", "p029"], ["shop.example/app/?p=p029", "p029"], ["/app/?p=p029", "p029"], ["https://shop.example/app/index.html?p=p029&z=jp", "p029"], ["p 029", "p029"]]) assert.equal(R.pidIn(text), want, text);
+  // 不是商城自己的商品連結：VIP 自己商城的連結（那個 p 是別人店裡的上架代號）、別的網站剛好也有 p=、不是 /app/ 的網址，都不收
+  for (const bad of ["https://shop.example/app/?m=abcdefghjkmn&p=Labc1234", "?m=abcdefghjkmn&p=Labc1234", "https://shopee.tw/item?sp=1&p=5", "https://shop.example/shop/?p=p029", "https://shop.example/app/?p=a.b", "https://shop.example/app/?z=jp", "W:12", "a/b"]) assert.equal(R.pidIn(bad), null, bad);
+  assert.equal(R.checkReply({ st: "listed", pid: "https://shop.example/app/?m=abcdefghjkmn&p=Labc1234" }).field, "pid");
 });
 
 test("示範版：送出、排在最上面、一天 5 個、同時 10 個還沒回、拿掉", async () => {
@@ -131,7 +136,21 @@ test("伺服器給的清單：壞掉的列不收、欄位對過格式；看過�
   W.setWishes([row("WAAAAAAA", { st: "found", reply: "找到了", rat: NOW + HOUR }), row("WBBBBBBB")]); assert.equal(W.unreadWishes().length, 0, "同一則回覆不會再提醒");
   W.setWishes([row("WAAAAAAA", { st: "listed", reply: "上架了", rat: NOW + 2 * HOUR, pid: "d01" }), row("WBBBBBBB", { st: "look", rat: NOW + 2 * HOUR })]);
   assert.deepEqual(W.unreadWishes().map((w) => w.id), ["WAAAAAAA", "WBBBBBBB"], "又回了一次（或改成在找了）會再提醒");
-  W.readWishes(); W.setWishes([row("WBBBBBBB")]); assert.deepEqual(Object.keys(W.wishes.get().read), ["WBBBBBBB"], "不在了的許願，記號一起清掉");
+  W.readWishes(); W.setWishes([row("WBBBBBBB")]); assert.deepEqual(Object.keys(W.wishes.get().read).sort(), ["WAAAAAAA", "WBBBBBBB"], "清單裡暫時沒有的，看過的記號也留著");
+  // 伺服器一時讀不到、回了空清單（或清單晚一步回來）：看過的回覆不會又變回「還沒看」
+  const replied = [row("WAAAAAAA", { st: "listed", reply: "上架了", rat: NOW + 2 * HOUR, pid: "d01" }), row("WBBBBBBB", { st: "look", rat: NOW + 2 * HOUR })];
+  W.setWishes(replied); assert.equal(W.unreadWishes().length, 0);
+  W.setWishes([]); W.setWishes(replied); assert.equal(W.unreadWishes().length, 0, "中間空了一次：還是看過的");
+  W.wishes.load(JSON.parse(JSON.stringify(W.wishes.get()))); assert.equal(W.unreadWishes().length, 0, "關掉 app 再打開也一樣");
+  // 記號不會越記越多：只留最近的 120 個，壞的不留
+  W.wishes.load({ list: [], read: { ...Object.fromEntries(Array.from({ length: 200 }, (_, i) => ["WAAAAA" + "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[i >> 5] + "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[i & 31], NOW + i])), 亂寫: 5, WZZZZZZZ: "x", WYYYYYYY: -1 } });
+  const kept = Object.entries(W.wishes.get().read);
+  assert.equal(kept.length, 120); assert.equal(Math.min(...kept.map((x) => x[1])), NOW + 80, "留的是最近看的");
+  // 很長的連結（伺服器收到 1,500 個字）：整條留著，不會被切一半變成打不開的網址；超過的整條不要
+  const long = "https://shopee.tw/" + "%E4%B8%AD".repeat(160) + "-i.1.2", tooLong = "https://shopee.tw/" + "a".repeat(1500);
+  assert.ok(long.length > 400 && long.length <= R.WISH_LIMIT.link);
+  W.setWishes([row("WAAAAAAA", { link: long }), row("WBBBBBBB", { link: tooLong }), row("WCCCCCCC", { link: "javascript:alert(1)" })]);
+  assert.deepEqual(W.listWishes().map((w) => w.link), [long, "", ""]); assert.equal(decodeURIComponent(W.listWishes()[0].link).includes("中".repeat(160)), true);
   W.setWishes("亂給"); assert.equal(W.listWishes().length, 0);
   W.setWishes(Array.from({ length: 40 }, (_, i) => row("W" + String(i).padStart(7, "2").replace(/[01]/g, "A")))); assert.equal(W.listWishes().length <= 30, true, "最多留 30 個");
   fresh();
@@ -160,7 +179,7 @@ test("畫面真的照這個順序問，而且三個入口都接著（首頁每�
   assert.equal(at("zoneBox") < at("qtyBox") && at("qtyBox") < at("whenBox") && at("whenBox") < at("textBox") && at("textBox") < at("linkBox") && at("linkBox") < at("picBox"), true, "先問數量、時間，再問想要什麼；連結和照片在最後");
   assert.match(page, /checkWish\(d\)/); assert.match(page, /no: 2[^\n]*\n?/); assert.match(src("main-shop.js"), /\bwish: \(\) => import\("\.\/shop\/wish\.js"\)/);
   assert.match(src("shop/home.js"), /nav\.push\("wish", \{ zone: line \}\)/); assert.match(src("shop/browse.js"), /nav\.push\("wish", \{ zone: line\(\), q: memo\.q \}\)/); assert.match(src("shop/me.js"), /nav\.push\("wish", all \? \{ tab: "mine" \} : \{\}\)/);
-  assert.match(src("live/shop.js"), /useWishRemote\(wishRemote\)/); assert.match(src("live/shop.js"), /setWishes\(j\.wishes\)/); assert.match(src("shop/boot.js"), /seedWishes\(/);
+  assert.match(src("live/shop.js"), /useWishRemote\(wishRemote\)/); assert.match(src("live/shop.js"), /setWishesIf\(wishMark\(\), j\.wishes, j\.ver\)/); assert.match(src("live/shop.js"), /setWishesIf\(mark, j\.wishes, j\.wishVer\)/); assert.match(src("live/shop.js"), /seen: wishSeen\(\)/); assert.match(src("shop/boot.js"), /seedWishes\(/);
 });
 
 test("背景更新拿回來的舊清單不會把剛送出的許願蓋掉；之後才開始的更新照常用", async () => {
@@ -179,6 +198,7 @@ test("背景更新拿回來的舊清單不會把剛送出的許願蓋掉；之�
     const sending = W.sendWish({ zone: "jp", text: "吉伊卡哇 吊飾", qty: 30, when: "week" });
     const during = W.wishMark();                                  // 送到一半又開始一次更新
     assert.notEqual(during, before, "送出一開始就記一次");
+    while (!hold) await new Promise((r) => setTimeout(r, 0));
     hold(); await sending;
     assert.deepEqual(W.listWishes().map((w) => w.id), ["WBBBBBB2", "WAAAAAA2"]);
     assert.equal(W.setWishesIf(before, stale), false, "送出之前開始的更新：不用");
@@ -197,4 +217,48 @@ test("背景更新拿回來的舊清單不會把剛送出的許願蓋掉；之�
     assert.equal(W.setWishesIf(m2, []), false);
     assert.equal(W.listWishes().length, 1);
   } finally { W.useWishRemote(null); W.wishes.reset(); }
+});
+
+test("伺服器給的許願清單帶著版本：兩分鐘內拿到比手上還舊的不用；過了就照伺服器的；送出、拿掉都帶著手上是哪一版", async () => {
+  const W = await import("../js/data/wish.js"), T = 1.8e12;
+  const row = (id) => ({ id, at: T, zone: "jp", from: "", text: "吉伊卡哇 吊飾", link: "", qty: 30, when: "week", pic: 0, st: "new", reply: "", rat: 0, pid: "" }), ids = () => W.listWishes().map((w) => w.id).join();
+  try {
+    W.wishes.reset(); assert.equal(W.wishSeen(), 0);
+    W.setWishes([row("WBBBBBB2"), row("WAAAAAA2")], T, T); assert.equal(W.wishSeen(), T);
+    // 別的機房還沒看到最新的那一份
+    assert.equal(W.setWishesIf(W.wishMark(), [row("WAAAAAA2")], T - 5000, T + 30e3), false); assert.equal(ids(), "WBBBBBB2,WAAAAAA2", "剛許的那個不會閃不見");
+    assert.equal(W.setWishesIf(W.wishMark(), [], 0, T + 30e3), false, "還沒有任何許願的那一份也一樣");
+    assert.equal(W.setWishesIf(W.wishMark(), [row("WBBBBBB2"), row("WAAAAAA2")], T, T + 30e3), true, "同一版：照常用");
+    assert.equal(W.setWishesIf(W.wishMark(), [row("WCCCCCC2")], T + 9000, T + 30e3), true); assert.deepEqual([ids(), W.wishSeen()], ["WCCCCCC2", T + 9000]);
+    assert.equal(W.setWishesIf(W.wishMark(), [row("WAAAAAA2")], T, T + 30e3 + 121e3), true, "兩分鐘後還是這樣：照伺服器的"); assert.equal(ids(), "WAAAAAA2");
+    // 存起來再打開：版本還記得；亂七八糟的版本不收
+    W.wishes.load(JSON.parse(JSON.stringify(W.wishes.get()))); assert.equal(W.wishSeen(), T + 9000);
+    W.setWishes([row("WAAAAAA2")], "x"); assert.equal(W.wishSeen(), T + 9000);
+  } finally { W.wishes.reset(); }
+});
+
+test("連續拿掉兩個（第一個還沒回來就按第二個）：排隊一個一個送，第二個送出時手上已經是最新的那一版；前一個失敗，後面的照樣做", async () => {
+  const W = await import("../js/data/wish.js"), T = Date.now();
+  const row = (id) => ({ id, at: T, zone: "jp", from: "", text: "吉伊卡哇 吊飾", link: "", qty: 30, when: "week", pic: 0, st: "new", reply: "", rat: 0, pid: "" });
+  let server = ["WAAAAAA2", "WBBBBBB2", "WCCCCCC2"].map(row), ver = T, now = 0, most = 0, broken = "";
+  const log = [];
+  W.useWishRemote({ send: async () => null, pic: () => "", drop: async (id) => {
+    log.push([id, W.wishSeen()]); now++; most = Math.max(most, now);
+    const read = [...server]; await new Promise((r) => setTimeout(r, 15)); now--;      // 讀到的是送出那一刻的；寫回去的時候照讀到的寫
+    if (id === broken) throw Object.assign(new Error("沒連上"), { known: true });
+    server = read.filter((w) => w.id !== id); W.setWishesIf(W.wishMark(), server, ++ver);
+  } });
+  try {
+    W.wishes.reset(); W.setWishes(server, T);
+    await Promise.all([W.dropWish("WAAAAAA2"), W.dropWish("WBBBBBB2")]);
+    assert.deepEqual(server.map((w) => w.id), ["WCCCCCC2"], "兩個都真的拿掉了（以前第一個會跑回來）");
+    assert.equal(most, 1, "一次只送一個"); assert.deepEqual(log, [["WAAAAAA2", T], ["WBBBBBB2", T + 1]], "第二個帶的是第一個回來之後的版本");
+    server = ["WAAAAAA2", "WCCCCCC2"].map(row); broken = "WAAAAAA2";
+    const [x, y] = await Promise.allSettled([W.dropWish("WAAAAAA2"), W.dropWish("WCCCCCC2")]);
+    assert.deepEqual([x.status, y.status, server.map((w) => w.id)], ["rejected", "fulfilled", ["WAAAAAA2"]]);
+  } finally { W.useWishRemote(null); W.wishes.reset(); }
+});
+
+test("老闆貼商品連結，後面接著品名、價格（沒有 https:// 的也一樣）：只看連結那一段，不會黏在一起", () => {
+  for (const [text, id] of [["s.tw/app/?p=ab1 NT280", "ab1"], ["?p=ab1 New", "ab1"], ["這款 /app/?p=ab1 有貨", "ab1"], ["https://s.tw/app/?p=ab1 NT280", "ab1"], [" ab1 ", "ab1"], ["https://s.tw/app/?m=abcdefghijkm&p=ab1 x", null], ["s.tw/other/?p=ab1 x", null]]) assert.equal(R.pidIn(text), id, text);
 });

@@ -21,6 +21,7 @@ import { openItem } from "./parts.js";
 
 const blank = (zone = "jp") => ({ zone, from: "jp", text: "", qty: "", when: "", link: "", pic: "", rid: "" });
 let draft = null, draftOf = "";            // 寫到一半先去看別的再回來，字還在（送出去就清掉；換人登入也清掉）
+const applied = new WeakSet();             // 進這一頁時帶的區（從某一區、某個連結來）只套一次：之後他自己改了區，畫面重畫、看完別頁再回來，都不會被改回去
 const newRid = () => (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 14).padEnd(12, "0");
 /** 多久以前：六小時內說「2 小時前」，再久就寫日期 */
 const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : md(t));
@@ -33,8 +34,9 @@ export default function WishScreen({ params = {} } = {}) {
   if (!draft || draftOf !== who) { draft = blank(); draftOf = who; }
   const d = draft;
   const zoneIn = WISH_ZONES.some((z) => z[0] === params.zone) ? params.zone : "";
-  const writing = !!(d.text.trim() || d.qty || d.when || d.link || d.pic);
-  if (zoneIn) d.zone = zoneIn;
+  const writing = !!(d.text.trim() || d.qty || d.when || d.link || d.pic), fresh = !applied.has(params);
+  applied.add(params);
+  if (zoneIn) { if (fresh && d.zone !== zoneIn) { d.zone = zoneIn; d.rid = ""; } }      // 區換了＝內容改了：算新的一次送出
   else if (!writing) d.zone = WISH_ZONES.some((z) => z[0] === session.get().line) ? session.get().line : "jp";
   if (typeof params.q === "string" && params.q.trim() && !d.text) d.text = [...params.q.trim()].slice(0, WISH_LIMIT.text).join("");
   // 先看哪一邊：指定的照指定；從某一區、某個找不到的字進來，或寫到一半的，看表單；有新回覆還沒看的，先看回覆

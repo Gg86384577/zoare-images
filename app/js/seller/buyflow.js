@@ -11,6 +11,7 @@ import { shake } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { lineUrl } from "../shop/lineapp.js";
 import { dress, openItemSheet } from "./itemsheet.js";
+import { ridFor, newRid, willSend, didSend } from "../data/sendonce.js";
 import { copyText, lightOnly } from "./kit.js";
 
 const ME = "zo/visit/me";
@@ -20,8 +21,6 @@ function readMe() {
   return { name: "", contact: "" };
 }
 const saveMe = (me) => { try { localStorage.setItem(ME, JSON.stringify(me)); } catch { /* 存不了就下次再打一次 */ } };
-/** 這一次送出的代號：網路斷了重送、手滑按兩下，伺服器看到同一個代號只會開一張單 */
-const newRid = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const DEMO = [["小晴", "@sunny-demo"], ["阿凱", "0912-000-111"], ["Momo", "@momo-demo"], ["雯雯", "@wen-demo"]];        // 示範客人（虛構）
 let demoAt = 0;
 const REASONS = ["假貨或仿冒品", "跟圖片、說明不一樣", "收了錢沒有出貨", "騷擾或不當的內容", "其他"];
@@ -34,7 +33,8 @@ export const linkShop = (shop) => (shop.look.word === "dm" ? { ...shop, look: { 
  *   shop：這家店（face.js 的 shopNow()，或伺服器給的那一份）　m：商城代號（檢舉時帶著）
  *   mode："real" 客人真的在買｜"demo" 預覽版示範（名字先幫他填假的）｜"mine" 店家看自己的店（不會真的送出）
  *   roomOf(v) → { left, promised }　kindsOf(v) → 可以選的款式　infoOf(v) → 帶著尺寸的商品
- *   send({ v, qty, pick, picks, name, contact, how, note, rid }) → 訂單（{ id, name, pick, qty, price, total, how, store }）；不行就丟錯誤
+ *   send({ v, qty, pick, picks, name, contact, how, note, rid }) → 訂單（{ id, name, pick, qty, price, total, how, store, changed }）；不行就丟錯誤
+ *     changed＝上一次其實已經送到了，店家收到的是上一次填的內容（跟這次填的不一樣）
  *   sync()：件數變了，請店面重畫「剩幾件」
  * live 直接交給 Face(shop, { live })
  */
@@ -48,6 +48,7 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
       title: "訂單送出了",
       body: html`<div class="store-done">
         <p>「${store.name}」收到你的訂單了。店家會用你留的聯絡方式，跟你確認付款和取貨。</p>
+        ${o.changed ? html`<div class="notice notice-hot">${icon("info")}<span>你上一次其實已經送出了，店家收到的是下面這一張，不是剛剛改的內容。要改請直接跟店家說；還要再買，回店裡再按一次就好。</span></div>` : null}
         <dl class="store-bill">
           <div><dt>訂單編號</dt><dd>${o.id}</dd></div>
           <div><dt>${o.name}${o.pick ? `（${o.pick}）` : ""} × ${o.qty}</dt><dd>${nt(o.total)}</dd></div>
@@ -65,7 +66,10 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
   /* ---------- 填名字、聯絡方式、怎麼取貨 ---------- */
   function openOrder(v, { qty, pick, picks }) {
     const me = mode === "demo" ? { name: DEMO[demoAt % DEMO.length][0], contact: DEMO[demoAt++ % DEMO.length][1] } : readMe();
-    let how = pickups.length === 1 ? pickups[0].id : "", rid = newRid(), busy = false;
+    // 這張表單從頭到尾用同一個代號：伺服器說不行的，改好再送就是照新的收；其實已經收到的，不會變兩張。
+    // 只有一種要換新的：收了又退掉（跟別人搶輸了，fresh），那個代號已經用掉了
+    const key = `${m}|${v.listing.id}`;
+    let how = pickups.length === 1 ? pickups[0].id : "", rid = ridFor(key), busy = false;
     let nameEl, contactEl, noteEl, feeRow, sumEl, errEl, btn, btnText, nameField, contactField, howField;
     const feeOf = () => pickups.find((p) => p.id === how) || null;
     const paintSum = () => {
@@ -91,8 +95,9 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
       if (pickups.length && !how) return bad(howField, "請選怎麼取貨");
       busy = true; btn.disabled = true; btnText.textContent = "送出中…";
       try {
+        if (mode === "real") willSend(key, rid);
         const o = await send({ v, qty, pick, picks, name, contact, how, note, rid });
-        if (mode === "real") saveMe({ name, contact });
+        if (mode === "real") { didSend(key); saveMe({ name, contact }); }
         s.close(); sync();
         openDone({ ...o, store: o.store || { name: store.name, lineId: store.lineId } });
       } catch (e) {
@@ -100,7 +105,7 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
         const d = e.data || {}, field = { name: nameField, contact: contactField, how: howField }[d.field];
         if (field) bad(field, e.message);
         else { errEl.lastElementChild.textContent = e.known || d.left != null ? e.message : "沒有送出去，請再試一次。"; errEl.hidden = false; shake(btn); }
-        if (!e.net) rid = newRid();             // 伺服器清楚說不行：改好再送就是新的一次。網路斷掉的話留著同一個代號，重送不會變兩張
+        if (d.fresh) { didSend(key); rid = newRid(); }
         if (d.left != null) sync();
       }
     };

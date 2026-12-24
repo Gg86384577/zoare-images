@@ -414,7 +414,7 @@ button.store-buy:active { transform: translateY(2px); }
 .store-menu .store-item { font-size: 18px; font-weight: 700; }
 .store-menu .store-when, .store-menu .store-said { font-family: var(--hei); }
 .store-menu .store-buy { --d: 48px; background: none; box-shadow: inset 0 0 0 2px var(--c-chalk); color: var(--c-chalk); }
-.store-menu .store-buy.is-ask { box-shadow: inset 0 0 0 1.5px var(--st-line); color: var(--st-ink); }
+.store-menu .store-buy.is-ask { --d: 50px; font-size: 13px; box-shadow: inset 0 0 0 1.5px var(--st-line); color: var(--st-ink); }      /* 三個字放進圓圈，兩邊要留一點空 */
 .store-menu .store-card.is-two .store-buy, .store-menu .store-card.is-one .store-buy, .store-menu .store-card.is-big .store-buy { background: var(--c-board); }
 .store-menu .store-badge { background: #f7f3e9; color: var(--ink); }
 .store-menu .store-photo.is-pic > .shot { border: 4px solid #f7f3e9; background: #f7f3e9; }

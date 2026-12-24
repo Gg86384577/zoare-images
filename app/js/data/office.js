@@ -356,12 +356,13 @@ export function connect(text) {
 }
 
 /* 改完狀態馬上重讀，伺服器有時候給的還是舊的（最多一分鐘）。先記住剛剛改成什麼，免得同一張按兩次、客人收到兩次通知 */
-const seen = new Map();
+const seen = new Map(), told = new Map();        // 訂單改成什麼了；許願剛剛怎麼回的（客人|編號 → { w, at }）
 const FRESH = 90 * 1000;
-function settle(d, now = Date.now()) {
-  for (const [id, x] of seen) if (now - x.at > FRESH) seen.delete(id);
-  if (!seen.size) return d;
-  return { ...d, orders: d.orders.map((o) => { const x = seen.get(o.id); return x && o.status === x.was ? { ...o, status: x.now } : o; }) };
+export function settle(d, now = Date.now()) {
+  for (const m of [seen, told]) for (const [id, x] of m) if (now - x.at > FRESH) m.delete(id);
+  if (!seen.size && !told.size) return d;
+  return { ...d, orders: d.orders.map((o) => { const x = seen.get(o.id); return x && o.status === x.was ? { ...o, status: x.now } : o; }),
+    ...(d.wishes ? { wishes: d.wishes.map((w) => { const x = told.get(`${w.uid}|${w.id}`)?.w; return x && x.rat > (w.rat || 0) ? { ...w, st: x.st, reply: x.reply, rat: x.rat, pid: x.pid } : w; }) } : {}) };
 }
 
 /** 重新拿一次。同時叫好幾次只會去拿一次；force＝剛改完，一定要拿新的 */
@@ -461,6 +462,10 @@ export const actDg = (o, patch, notify = true) => {
 /** 回客人的許願。w＝畫面上那一筆；reply＝{ st, reply, pid }（js/data/wishrules.js 的 checkReply 整理過的）。別的地方剛改過就不做 */
 export const replyWish = (w, reply) => send(async (api) => {
   const r = await api.wish({ uid: w.uid, id: w.id, was: `${w.st}|${w.rat || 0}`, ...reply });
+  if (r.wish) {
+    told.set(`${w.uid}|${w.id}`, { w: r.wish, at: Date.now() });
+    if (S().data) office.set({ data: settle(S().data) });          // 接下來要是拿不到新資料（網路斷了），畫面上這一個也已經是回好的樣子
+  }
   return { ok: true, told: !!r.sent, wish: r.wish };
 });
 /** 客人附的照片（沒有就空的） */
@@ -471,7 +476,7 @@ export const setTier = (uid, tier) => send(async (api) => ({ ok: true, text: awa
 /** 示範的訂單重來。回傳：拿回重設之前的 */
 export async function resetOffice() {
   if (LIVE) return () => {};
-  const back = (await open()).reset(), again = () => { seen.clear(); didAt.clear(); return refresh({ force: true }); };
+  const back = (await open()).reset(), again = () => { seen.clear(); told.clear(); didAt.clear(); return refresh({ force: true }); };
   await again();
   return () => { back(); return again(); };
 }

@@ -286,6 +286,8 @@ export const nav = {
   get route() { return active ? top().route : null; },
   get params() { return active ? top().params : null; },
   get tabId() { return active?.tabId || null; },
+  /** 現在看到的那個畫面（翻頁的時候，正在離開的那一頁就不是了） */
+  get shown() { return active?.shown || null; },
   get depth() { return active ? stack().length : 0; },
 };
 

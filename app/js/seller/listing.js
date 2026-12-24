@@ -16,6 +16,7 @@ import { hasPack, isLive, shopInfo } from "../data/session.js";
 import { formulaText } from "../data/formula.js";
 import { postCopy, copyIsClean } from "../data/copy.js";
 import { LinkBox } from "./linkbox.js";
+import { keepLost, dropLost } from "../data/mallsync.js";
 import { LIMIT, seller, costOf, getFormula, getPlatform, platformsOf, getListing, itemOf, choicesOf, stockOf, pausedOf, toggleListing, setPrice, setListingFormula, setListingPlatforms, priceOfListing, unlist, restoreListing, addPlusOnes, setDeadline, sized } from "../data/seller.js";
 import { sizeOf, chartOf } from "../data/size.js";
 import { SizeBlock, SizeChart } from "../core/sizes.js";
@@ -72,6 +73,7 @@ export default function Listing({ params }) {
         const r = toggleListing(id);
         e.currentTarget.checked = r.on;
         word.textContent = r.on ? "在賣" : "先不賣";
+        if (linkBox) linkBox.refresh();
         if (!r.ok) { shake(el); toast(r.why, { icon: "alert", ms: 3200 }); return; }
         toast(r.on ? "開始賣了，客人看得到" : "先不賣，喊單紀錄還留著", { icon: r.on ? "check" : "pause" });
       }}><i></i></label>
@@ -234,21 +236,28 @@ export default function Listing({ params }) {
 
   /* ---------- 下架（可以復原，連喊單紀錄一起放回去） ---------- */
   async function remove() {
-    const n = plusRows().reduce((a, p) => a + p.qty, 0);
-    const ok = await confirmSheet({ title: "下架這款？", text: `「${item.name}」會從你的商城拿掉${n ? `，這款的 ${n} 件喊單也會一起清掉` : ""}${mine ? "，商品資料還會留著" : ""}。${paused ? "" : "只是想暫停，把上面的開關關掉就好。"}`, yes: "下架", no: "先不要" });
+    const linked = plusRows().filter((p) => p.link), n = plusRows().filter((p) => !p.link).reduce((a, p) => a + p.qty, 0);
+    const ok = await confirmSheet({ title: "下架這款？", text: `「${item.name}」會從你的商城拿掉${n ? `，你記下的 ${n} 件喊單也會一起清掉` : ""}${mine ? "，商品資料還會留著" : ""}。${linked.length ? `客人從連結下的 ${linked.length} 張單不會不見，會移到喊單頁的「商品已經下架」那一區，聯絡方式還在。` : ""}${paused ? "" : "只是想暫停，把上面的開關關掉就好。"}`, yes: "下架", no: "先不要" });
     if (!ok) return;
-    const keep = L(), at = seller.get().listings.indexOf(keep);
-    const rows = plusRows().map(({ who, qty, price, pick }) => ({ who, qty, price, pick }));
+    const keep = L(), at = seller.get().listings.indexOf(keep), linkedNow = plusRows().filter((p) => p.link);      // 問的這段時間可能又進來一張：重新拿一次
+    // 復原要放得回原本的樣子：客人從連結下的單帶著單號、聯絡方式、取貨方式（link）和下單時間
+    const rows = plusRows().map(({ who, qty, price, pick, link, at: when }) => ({ who, qty, price, pick, ...(link ? { link, at: when } : {}) }));
     unlist(id);
+    const moved = keepLost(linkedNow, item.name);      // 連結下的單不跟著消失：客人以為訂到了，店家要聯絡得到他
     nav.pop();
     // 復原：這段時間如果又從商品庫上架了同一款，喊單就接到現在那一筆上（同一個商品只會有一筆上架）
-    undoToast("已下架", () => { const back = restoreListing(keep, at); if (back && rows.length) addPlusOnes(rows.map((r) => ({ ...r, listingId: back.id }))); }, { icon: "trash" });
+    undoToast("已下架", () => {
+      const back = restoreListing(keep, at);
+      if (!back) return;
+      moved.forEach(dropLost);
+      if (rows.length) addPlusOnes(rows.map((r) => ({ ...r, listingId: back.id })));
+    }, { icon: "trash" });
   }
 
   const plus = plusRows();
   const plusQty = plus.reduce((a, p) => a + p.qty, 0);
   const Head = (title, sub) => SectionHead(title, { sub });
-  let linkUrl = "";                               // 這個商品的連結（正式版發布好才有）：有了就寫進貼文
+  let linkUrl = "", linkBox = null;               // 這個商品的連結（正式版發布好才有）：有了就寫進貼文
   const pg = pageOf(item), { t, rest } = titleParts(item), tall = item.line === "women";
   const body = html`
     <section class=${`pd-first pg-${pg} has-gutter`}><div class=${`sl-lstage ${tall ? "is-tall" : ""}`}>${Shot(item, { eager: true, alt: item.name, ref: (x) => x.setAttribute("data-hero", "true") })}</div></section>
@@ -263,7 +272,7 @@ export default function Listing({ params }) {
 
     ${paused ? null : html`<section class="section part">
       ${Head("這個商品的連結", "丟給客人，點開就能直接下單")}
-      ${LinkBox({ listingId: id, onUrl: (u) => { linkUrl = u; paintCopy(false); } })}
+      ${(linkBox = LinkBox({ listingId: id, onUrl: (u) => { linkUrl = u; paintCopy(false); } }))}
     </section>`}
 
     <section class="section part">

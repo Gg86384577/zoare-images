@@ -9,7 +9,7 @@ import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
 import { ask, at } from "../live/api.js";
-import { shopOf } from "../data/malldoc.js";
+import { shopOf, roomAfter } from "../data/malldoc.js";
 import { demoOrder } from "../data/mallsync.js";
 import { choicesOf, stockOf, sized } from "../data/seller.js";
 import { Face, shopNow } from "./face.js";
@@ -71,9 +71,8 @@ export default function Visit({ params = {} } = {}) {
         let r;
         try { r = await ask("/shop/mall/order", { body: { m, p: v.listing.id, qty, picks, name: who, contact, how, note, rid }, ms: 25000 }); }
         catch (e) { if (e.data?.left != null) v.room = { ...v.room, left: e.data.left }; throw e; }
-        // again＝同一次送出重送，拿到原本那一張：件數不用再加；伺服器沒說還剩幾件（left 沒給）就照原本的
-        v.room = { left: r.left === undefined ? v.room.left : r.left, promised: v.room.promised + (r.again ? 0 : qty) };
-        return r.order;
+        v.room = roomAfter(v.room, r, qty);      // 重送拿到同一張單（again）也要算進去，見 data/malldoc.js
+        return { ...r.order, changed: !!r.changed };
       } });
   }
 

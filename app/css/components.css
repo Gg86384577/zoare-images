@@ -316,6 +316,8 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 /* ---------- 一塊淡灰（或加 pg-＝淡色）：裡面放一件事 ---------- */
 .soft-box { --tag-bg: var(--paper); padding: 18px; border-radius: 20px; background: var(--grey); min-width: 0; }
 .soft-box[class*="pg-"] { background: var(--page); }
+.soft-box .btn-soft { background: var(--paper); }
+.soft-box .btn-soft:active { background: var(--surface-3); }          /* 灰底方塊裡的灰底按鈕會看不出來是按鈕 */
 
 /* ---------- 一排小格子：一格一樣商品，格子都一樣大（js/shop/order.js 的 PhotoStack） ---------- */
 .tiles { display: inline-flex; gap: 6px; min-width: 0; }

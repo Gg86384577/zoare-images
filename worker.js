@@ -657,7 +657,13 @@ async function ownerCommand(env, text) {
   // 選單上面三格接到新 app 的三區／換回舊商城（老闆確認新 app 沒問題之後才傳）
   { const sw = menuSwitch(text); if (sw !== null && env.SESSIONS) { if (sw) await env.SESSIONS.put("menuapp", "1"); else await env.SESSIONS.delete("menuapp"); return await setupRichMenu(env); } }
   // VIP 的商城被檢舉：「關商城 代號」先停掉（客人看到休息中），「開商城 代號」恢復
-  { const mc = text.trim().match(/^#?(關|開)商城\s+([a-z2-9]{12})$/); if (mc && env.SESSIONS) { const name = await setMallOff(env, mc[2], mc[1] === "關"); return name == null ? `找不到商城 ${mc[2]}，代號再對一次` : mc[1] === "關" ? `好👌 已經暫停「${name}」，客人點連結會看到休息中。\n要恢復請傳「開商城 ${mc[2]}」` : `好👌「${name}」恢復了，客人可以下單了`; } }
+  { const mc = text.trim().match(/^#?(關|開)商城\s+([a-z2-9]{12})$/); if (mc && env.SESSIONS) {
+    let name = null;
+    // 資料庫剛好讀不到、寫不進去：老實說沒改到（不能回「找不到」，更不能回「已經暫停」）
+    try { name = await setMallOff(env, mc[2], mc[1] === "關"); } catch (e) { console.log("mall off", String(e).slice(0, 160)); return "系統忙線中，剛剛沒有改到，等幾秒再傳一次"; }
+    const shop = name ? `「${name}」` : `商城 ${mc[2]} `;      // 那家店的資料已經不在了（很久沒發布）：只有暫停的記號，沒有店名
+    return name == null ? `找不到商城 ${mc[2]}，代號再對一次` : mc[1] === "關" ? `好👌 已經暫停${shop}，客人點連結會看到休息中。\n要恢復請傳「開商城 ${mc[2]}」` : `好👌${shop}恢復了，客人可以下單了`;
+  } }
   const dm = text.trim().match(/^#?結單(?:日)?(?:\s+(.+?))?(?:\s+(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2})(?:\s+(\d{1,2}:\d{2}))?|\s+(每.+|長期接單|清除|刪除))?$/);
   if (dm && env.SESSIONS) {
     const rules = await getDlRules(env);
