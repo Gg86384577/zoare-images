@@ -75,6 +75,7 @@
 [data-phase="listen"] .vo-live:not(.is-empty)::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 4px; vertical-align: -.12em; border-radius: 1px; background: var(--text-1); animation: blink 1s steps(2, jump-none) infinite; }
 .vo-tip { font-size: var(--fs-name); font-weight: 500; line-height: 1.6; color: var(--text-2); text-align: center; text-wrap: balance; }
 .is-hearing[data-phase="listen"] .vo-tip { opacity: 0; }
+.vo-lines { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-name); font-weight: 500; line-height: 1.6; text-align: center; text-wrap: balance; color: var(--text-2); }
 .vo-kick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 22px; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
 .vo-title { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 800; line-height: 1.35; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
 [data-phase="done"] .vo-title, [data-phase="kept"] .vo-title { margin-bottom: 8px; font-size: var(--fs-display); }
@@ -121,6 +122,7 @@
 @keyframes sr-far { from { transform: scale(1.14); } to { transform: scale(1.36); } }
 @keyframes sr-bar { from { transform: scaleY(.28); } to { transform: scaleY(.95); } }
 
+.sr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .sr-p { font-size: var(--fs-name); line-height: 1.65; color: var(--text-2); text-wrap: pretty; }
 /* 編號：一個小圓 */
 .sr-n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); font-size: var(--fs-caption); font-weight: 700; line-height: 1; }

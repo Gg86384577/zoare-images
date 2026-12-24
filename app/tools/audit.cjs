@@ -68,6 +68,7 @@ const ROUTES = {
     { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "bots" }, { route: "modules" }, { route: "usage" }, { route: "siri" },
     { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
     { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
+    { route: "projects" }, { route: "project", params: "({ id: 'poster' })" }, { route: "project", params: "({ id: 'all' })", name: "project-大家都要知道" }, { route: "mind", params: "({ ai: 'chatgpt' })" },
   ],
   // 後台：每一種訂單各開一張（不同的單要按的不一樣）
   office: [

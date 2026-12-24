@@ -8,11 +8,11 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm, mdw, sp } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { openSheet, confirmSheet, toast } from "../core/sheet.js";
+import { openSheet, toast } from "../core/sheet.js";
 import { bump, glint, flip, reduced } from "../core/motion.js";
 import { FlipClock } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
-import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring } from "../data/console.js";
+import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring, restoreRecurring } from "../data/console.js";
 import { matrix, MIN, DAY } from "../data/dispatch.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, botOf } from "../data/crew.js";
@@ -568,12 +568,10 @@ function RecurView(ctx) {
   function openRecur(id) {
     const r = desk.get().recurring.find((x) => x.id === id);
     if (!r) return;
-    async function del() {
-      const ok = await confirmSheet({ title: "刪除這個固定排程？", text: `刪掉之後，「${r.title}」不會再自動做。已經在做的那一次不受影響。`, yes: "刪除", no: "先留著" });
-      if (!ok) return;
+    function del() {
       s.close();
-      removeRecurring(id);
-      toast("刪掉了，之後不會自動做", { icon: "trash" });
+      const gone = removeRecurring(id);
+      toast("刪掉了，之後不會自動做", { icon: "trash", action: "復原", onAction: () => { restoreRecurring(gone); toast("復原了，時間到照樣自動做", { icon: "undo" }); } });
     }
     const s = openSheet({
       title: r.title,

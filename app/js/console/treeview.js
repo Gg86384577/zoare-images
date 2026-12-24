@@ -60,15 +60,25 @@ export function TreeMap({ branches, dispatcher, busy = [], onBranch, onChief }) 
 
 /* ------------------------------------------------------------------ 樹 */
 
-/** 一站：哪個 bot、做什麼、做到哪 */
-function Node(s, { ready, half, onStep }) {
-  const bot = botOf(s.module), ai = getAi(bot?.ai), st = ready ? "ready" : s.state;
+/** 一站的小標。遇到問題、有別的 bot 來幫的時候寫「一起解決」 */
+function NodeTag(s, ready) {
+  if (ready) return s.gate ? StateTag("is-need", "先問你") : s.freed ? StateTag("", "不用問你") : null;
+  if (s.fix) return StateTag("is-run", s.fix.who === s.module ? "正在改" : "一起解決");
+  return s.soon ? StateTag("is-wait", "等人來幫") : StateTag(STEP_CLS[s.state] || "is-wait", STEP_WORD[s.state] || STEP_WORD.todo);
+}
+
+/** 一站：哪個 bot、做什麼、做到哪；遇到問題的，下面多一行誰來幫、怎麼解決 */
+function Node(s, { ready, half, onStep, look }) {
+  const bot = botOf(s.module), ai = getAi(bot?.ai), st = ready ? "ready" : s.state, fix = ready ? null : s.fix, solved = ready || fix ? null : s.fixed[s.fixed.length - 1];
   const who = [bot && bot.name !== s.name ? bot.name : "", ai?.name && ai.name !== bot?.name ? ai.name : ""].filter(Boolean).join("・");
-  const note = ready || s.state === "run" || s.state === "todo" ? s.when || "" : s.state === "wait" ? s.gateText || "" : s.state === "done" ? s.out || s.when || "" : s.out || "";
+  const note = fix ? `遇到問題：${fix.why}` : s.soon ? `遇到問題：${s.out}` : ready || s.state === "run" || s.state === "todo" ? s.when || "" : s.state === "wait" ? s.gateText || "" : s.state === "done" ? s.out || s.when || "" : s.out || "", at = ready || fix || s.soon ? "" : look?.(s) || "";
   const inner = html`<span class="st-face">${FaceOf(s.module, { state: ready ? "idle" : s.state, size: "" })}</span>
     <span class="st-t"><b class="st-fn">${s.name}</b>${who ? html`<span class="st-ai">${who}</span>` : null}</span>
-    ${ready ? (s.gate ? StateTag("is-need", "先問你") : null) : StateTag(STEP_CLS[s.state] || "is-wait", STEP_WORD[s.state] || STEP_WORD.todo)}
+    ${NodeTag(s, ready)}
     ${note ? html`<span class="st-note ${half ? "clamp-2" : "clamp-3"}">${note}</span>` : null}
+    ${at ? html`<span class="st-note st-at">${icon("folder", "ic-xs")}<span>${at}</span></span>` : null}
+    ${fix ? html`<span class="st-fix">${FaceOf(fix.who, { state: "run", size: "" })}<span>${fix.text}</span></span>` : null}
+    ${solved ? html`<span class="st-note st-solved">${icon("check", "ic-xs")}<span>遇到問題，自己解決了：${solved.done}</span></span>` : null}
     ${st === "run" ? html`<span class="st-bar" aria-hidden="true"><i></i></span>` : null}`;
   const cls = `st-node is-${st}`, style = `--p:${s.pct || 0}`;
   return onStep
@@ -85,8 +95,9 @@ const stageState = (stage) => ["stuck", "wait", "run"].find((k) => stage.some((s
  *   chief   最上面要不要畫調度員（預設要）
  *   fresh   剛剛做完的站的代號（Set）：小標會彈一下
  *   onStep  點一站
+ *   look    這一站去哪個專案找、東西放哪（一句小字，沒有就不寫）
  */
-export function StepTree(task, { ready = false, chief = true, fresh = null, onStep } = {}) {
+export function StepTree(task, { ready = false, chief = true, fresh = null, onStep, look } = {}) {
   const stages = [];
   task.steps.forEach((s, i) => { (stages[s.stage ?? i] ||= []).push(s); });
   const team = new Set(task.steps.map((s) => botOf(s.module)?.id).filter(Boolean)).size;
@@ -96,7 +107,7 @@ export function StepTree(task, { ready = false, chief = true, fresh = null, onSt
       const many = stage.length > 1, going = stage.filter((s) => s.state === "run").length;
       return html`<li class=${`st-stage is-${ready ? "todo" : stageState(stage)} ${many ? "is-many" : ""} ${stage.some((s) => fresh?.has(s.id)) ? "is-fresh" : ""}`}>
         ${many ? html`<span class="st-with">${going > 1 ? "同時在做" : "同時做"}</span>` : null}
-        ${stage.map((s) => Node(s, { ready, half: many, onStep }))}
+        ${stage.map((s) => Node(s, { ready, half: many, onStep, look }))}
       </li>`;
     })}</ol>
   </div>`;
@@ -120,25 +131,26 @@ export const Segs = (t) => html`<span class="tv-segs" aria-hidden="true">${t.ste
 
 /** 一件事的一行（放在按鈕裡） */
 export function JobLine(t, { chev = "chev-r" } = {}) {
-  const st = stateOf(t), x = faceOfTask(t);
+  const st = stateOf(t), x = faceOfTask(t), fix = t.steps.find((s) => s.fix)?.fix;
   return html`<span class="tv-face" aria-hidden="true">${x ? BotFace(x.bot, { state: FACE[x.state] || "idle", size: "" }) : null}</span>
     <span class="tv-txt">
       <span class="tv-meta"><span class="clamp-1">${t.recur || (LEVEL[t.level] || LEVEL.P4).label}・<span data-eta=${t.id}>${t.etaText || st.label}</span></span>${StateTag(st.cls, st.label)}</span>
       <b class="tv-title clamp-2">${t.title}</b>
-      <span class="tv-sub">${teamText(t) || st.label}</span>
+      <span class="tv-sub">${fix ? fix.text : teamText(t) || st.label}</span>
       ${Segs(t)}
     </span>${icon(chev, "ic-sm tv-go")}`;
 }
 
-/** o＝{ expanded:Set, fresh, first（第一件等你的事）, raw(t), onToggle, onOpen } */
+/** o＝{ expanded:Set, fresh, first（第一件等你的事）, raw(t), look(站), onToggle, onOpen, onAlways } */
 export function Job(t, o) {
   const open = o.expanded.has(t.id), ask = t.state === "waiting", raw = o.raw?.(t) || t.title;
   return html`<li class=${`tv-task ${stateOf(t).cls} ${open ? "is-open" : ""}`} data-task=${t.id}>
     <button class="tv-main" type="button" aria-expanded=${String(open)} @click=${() => o.onToggle?.(t.id)}>${JobLine(t, { chev: "chev-d" })}</button>
     ${open ? html`<div class="tv-paper soft-box">
       <p class="tv-said"><span class="t-caption t-2">${t.recur ? "固定排程" : "你說"}</span><q>${raw}</q></p>
-      ${StepTree(t, { fresh: o.fresh })}
-      <button class="btn ${ask && o.first === t.id ? "btn-primary" : "btn-soft"} btn-block" type="button" @click=${() => o.onOpen?.(t)}>${ask ? "看過再同意" : t.state === "stuck" ? "看哪裡卡住" : "看細節"}</button>
+      ${StepTree(t, { fresh: o.fresh, look: o.look })}
+      <div class="tv-acts">${ask ? html`<button class="btn btn-soft" type="button" @click=${() => o.onAlways?.(t)}>以後都同意</button>` : null}
+        <button class="btn ${ask && o.first === t.id ? "btn-primary" : "btn-soft"}" type="button" @click=${() => o.onOpen?.(t)}>${ask ? "看過再同意" : t.state === "stuck" ? "看哪裡卡住" : "看細節"}</button></div>
     </div>` : null}
   </li>`;
 }

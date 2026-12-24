@@ -303,7 +303,8 @@ export async function load() {
   D.now = Date.now();
   return JSON.parse(JSON.stringify(snapshot()));
 }
-export const reset = () => { D = null; };
+/** 重來。回傳：拿回重設之前的 */
+export const reset = () => { const old = D; D = null; return () => { D = old; }; };
 export async function cmd(text) { await load(); await think(); return run(text); }
 export async function dg({ id, status, track, fee, memo, ref, notify }) {
   await load(); await think();

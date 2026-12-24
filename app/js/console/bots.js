@@ -59,7 +59,7 @@ export default function BotsScreen({ params }) {
     return html`<button class="bt-tile" type="button" data-bot=${b.id} @click=${() => nav.push("task", { id: j.taskId })}>
       <span class="bt-tile-top">${BotFace(b, { state: "work", size: "" })}<b class="fat" data-pct>${j.pct}%</b></span>
       <span class="bt-who"><b class="clamp-1">${b.name}</b>${AiTag(getAi(b.ai))}</span>
-      <span class="bt-do"><b class="clamp-1">${j.text}</b><span class="clamp-2">${j.title}</span>${b.also.length ? html`<span class="clamp-1">同時還在：${b.also.map((x) => x.text).join("、")}</span>` : null}</span>
+      <span class="bt-do"><b class=${j.fix ? "clamp-2" : "clamp-1"}>${j.text}</b><span class="clamp-2">${j.title}</span>${b.also.length ? html`<span class="clamp-1">同時還在：${b.also.map((x) => x.text).join("、")}</span>` : null}</span>
       <span class="progress is-live" aria-hidden="true" style=${`--v:${j.pct}`} data-start=${j.start} data-end=${j.end}><i></i></span>
       <span class="bt-note">${j.note}${more(b)}<span class="sr-only">，看這個案子</span></span>
     </button>`;
@@ -141,6 +141,7 @@ export default function BotsScreen({ params }) {
         <div class="bt-seats">${f.bots.filter((b) => b.ai === ai.id).map((b) => Seat(b, () => BotSheet(b.id)))}${AddSeat(() => BotEditor(null, { ai: ai.id }))}</div>
       </section>`)}
       <section class="section part"><div class="list">
+        <button class="list-row" type="button" @click=${() => nav.push("projects")}>${icon("folder")}<span class="col grow"><b class="t-name">專案與記憶</b><span class="t-caption t-2">每個 AI 記得什麼、東西放在哪</span></span>${icon("chev-r", "ic-sm chev")}</button>
         <button class="list-row" type="button" @click=${() => AiEditor()}>${icon("plus")}<span class="col grow"><b class="t-name">加一個 AI</b><span class="t-caption t-2">還有別的 AI 在幫你做事，也放進來</span></span>${icon("chev-r", "ic-sm chev")}</button>
         <button class="list-row" type="button" @click=${() => nav.push("modules")}>${icon("sliders")}<span class="col grow"><b class="t-name">功能開關與技能</b><span class="t-caption t-2">哪些功能要開、你說過的「以後都…」</span></span>${icon("chev-r", "ic-sm chev")}</button>
       </div></section>`;

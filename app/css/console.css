@@ -16,9 +16,9 @@
 .ap-num { display: flex; align-items: baseline; gap: 5px; line-height: 1; }
 .ap-num .pr { --pr: 34px; }
 .ap-num > .pr > small { font-size: var(--fs-caption); }
-.ap-spec { border-top: 0; }
+.ap-spec { table-layout: fixed; border-top: 0; }
 .ap-spec th { width: 78px; padding: 8px 8px 0 0; }
-.ap-spec td { padding: 8px 0 0; font-weight: 600; }
+.ap-spec td { padding: 8px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .ap-spec tr { border-bottom: 0; }
 /* 貼文：左邊一張小宣傳圖；完整的那種是一張印好的貼文 */
 .ap-preview.is-side { flex-direction: row; gap: 14px; }
@@ -44,8 +44,9 @@
 .ap-why { display: block; color: var(--text-2); }
 .ap-ask-why { color: var(--text-2); }
 .ap-lock > span, .ap-after > span, .ap-ask-why, .ap-stuck-tip { text-wrap: pretty; }
-.ap-acts { display: flex; gap: 8px; }
-.ap-acts .btn { flex: 1; padding: 0 12px; }
+.ap-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-acts .btn { flex: 1 1 auto; padding: 0 8px; }
+.ap-acts .btn-soft { background: var(--paper); color: var(--ink); }
 .ap-acts .btn-ghost { background: var(--surface-2); box-shadow: none; }
 /* 卡住：原因放大 */
 .ap-stuck { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; background: var(--paper); --text-2: var(--ink-2); }
@@ -55,10 +56,10 @@
 .stamp.ap-stamp { position: absolute; z-index: 4; left: 50%; top: 40%; width: 150px; margin: -46px 0 0 -75px; background: var(--paper); font-size: 46px; border-width: 4px; border-radius: 12px; text-align: center; pointer-events: none; }
 .cx-list > .is-leaving.is-agreed { z-index: 5; animation: ap-off 860ms cubic-bezier(.6, 0, .9, .5) forwards; }
 @keyframes ap-off { 0%, 58% { transform: none; opacity: 1; } 100% { transform: translateX(-112%); opacity: 0; } }
-/* 不能反悔的再確認 */
-.ap-sures { border-top: 1px solid var(--hairline); }
-.ap-sure { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
-.ap-sure-note { display: flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 700; color: var(--hot-ink); }
+/* 等你處理最下面：不想一件一件按 */
+.ib-tip { margin-top: 26px; }
+.ib > .cta-bar .cta-sum { flex: 1; min-width: 0; }
+.ib-tip .ic:first-child { width: 24px; height: 24px; }
 
 /* ---------- 總覽：最上面 ---------- */
 .ov-hero { padding-top: calc(var(--navbar-h) + var(--safe-t) + 2px); }

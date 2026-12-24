@@ -133,11 +133,11 @@ export function collect({ fresh = false } = {}) {
   const base = fresh || renewed || !s.since;
   renewed = false;
   const had = new Set(s.seen), seen = [], add = [];
+  const see = (id, x) => { seen.push(id); if (!base && !had.has(id)) add.push(x); };
   for (const t of d.tasks) for (const x of t.steps) {
-    if (x.state !== "done") continue;
-    const id = `${t.id}/${x.id}/${x.end || 0}`;
-    seen.push(id);
-    if (!base && !had.has(id)) add.push(x);
+    // 去幫別的 bot 解決問題也是用量，算在來幫忙的那個 bot 和它的 AI 名下
+    (x.fixed || []).forEach((f, i) => see(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, { module: f.who, start: f.at, end: f.end, minutes: 12 }));
+    if (x.state === "done") see(`${t.id}/${x.id}/${x.end || 0}`, x);
   }
   if (!base && !add.length && seen.length === s.seen.length) return 0;
   const now = clockNow(), nowKey = monthKey(now);

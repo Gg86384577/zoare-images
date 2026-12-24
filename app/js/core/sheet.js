@@ -96,11 +96,17 @@ export function confirmSheet({ title, text, yes = "確定", no = "取消" } = {}
 }
 
 /** 上方滑下來的玻璃提示：toast("已加入購物車", { icon: "check" })；要讓人反悔的加一顆按鈕：toast("刪掉了", { action: "復原", onAction: fn }) */
+/** 手指還在原地的第二下，吃掉：提示不見了，才不會按到底下的東西 */
+function swallow(ms = 360) {
+  const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+  document.addEventListener("click", stop, true);
+  setTimeout(() => document.removeEventListener("click", stop, true), ms);
+}
 export function toast(text, { icon: ic = "check", action, onAction, ms = action ? 6000 : 2200 } = {}) {
   const h = host("toast-host");
   const out = () => { el.classList.add("is-out"); setTimeout(() => el.remove(), 280); };
   const el = html`<div class="toast vellum ${action ? "has-act" : ""}" role="status">${ic ? icon(ic) : null}<span>${text}</span>${action
-    ? html`<button class="toast-act" type="button" @click=${() => { out(); onAction?.(); }}>${action}</button>` : null}</div>`;
+    ? html`<button class="toast-act" type="button" @click=${() => { out(); swallow(); onAction?.(); }}>${action}</button>` : null}</div>`;
   h.append(el);
   while (h.children.length > 2) h.firstElementChild.remove();
   setTimeout(out, ms);

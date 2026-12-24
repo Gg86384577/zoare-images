@@ -123,6 +123,7 @@ import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag
 import { openSheet, closeAllSheets, confirmSheet, toast } from "../core/sheet.js";
 import { Screen, nav, LOGO, restart } from "../core/app.js";
 import { copyText } from "../core/copy.js";              // 複製；手機不給複製的時候，把字選起來讓他自己按
+import { toHant } from "../core/hant.js";              // 簡體換成台灣的繁體（用講的常常變成簡體）；本來就是繁體的一個字都不動。對照表選自 OpenCC（Apache-2.0）
 import { Yen, Stamp, No } from "../core/print.js";       // 價格（粗胖數字）、印章、黑圓編號
 import { Shot, hasCut } from "../core/shot.js";          // 商品圖：有去背就直接站在格子裡
 import { SizeBlock, SizeChart, SizeTable, SizeBoard, SizeMark, SpecTable } from "../core/sizes.js";   // 尺寸規格的畫面零件（見下）
@@ -301,7 +302,9 @@ rollupToCart() → { added, skipped }   stats() → { listed, on, pieces, sales,
 ```ts
 // 程式裡叫 module 的，畫面上叫「功能」（做什麼事）；做這件事的是哪一個 bot、哪一家的 AI，在 crew.js
 Module = { id, name, mono, tone, lane: "cs" | "ops" | "content" | "data", minutes, desc, does, done, keywords, gate?: { text, hard }, out? }
-Skill  = { id, name, when, then, scope: moduleId[], effect: "ask" | "auto" | "time" | "mute" | "prefer" | "note", raw, clock?, at, on, uses }
+Skill  = { id, name, when, then, scope: moduleId[], effect: "ask" | "auto" | "time" | "mute" | "prefer" | "note", raw, clock?, at, on, uses,
+           kinds?: 只管哪幾種事（ASKS 的代號）| "all", except?: 例外, who?: 只管這個人, never?: 以後都不做（places? 只管這幾個平台｜sends? 不主動發東西給這個人）, avoid?: 不做的時段,
+           tell?: "when" 有這種事就說一聲 | "done" 做好就說一聲, fix?: 卡住時自己解決嗎, by?: "tap"（按「以後都同意」、設定頁的開關）| "switch"（自動執行）, seq: 誰先誰後 }
 Task   = { id, kind: "given" | "scheduled", title, raw, at, due, eta?, priority: { level: "P1".."P4", urgent, important, reason },
            steps: [{ id, module, text, minutes, gate?, approved?, notBefore?, note?, state: "todo" | "run" | "wait" | "done" | "stuck", start?, end?, out?, why? }],
            state: "draft" | "queued" | "running" | "waiting" | "stuck" | "paused" | "done" | "cancelled", applied: skillId[], why: string[], recur?, doneAt? }
@@ -310,6 +313,11 @@ Task   = { id, kind: "given" | "scheduled", title, raw, at, due, eta?, priority:
 ```js
 // dispatch.js
 MODULES（19 個）  getModule(id)  LANES  EFFECTS  QUADRANTS  matchModules(text)
+ASKS（8 種）→ [{ id, text, hard }]        // 平常會先問你的事：發文、報價、群發、下單付款、付其他的錢、退款、傳廠商原檔、刪檔案（hard＝收不回來）
+reasonsOf(task) → string[]                 // 「為什麼這樣分配」。哪些會先問、哪些直接做照現在的規矩算，不存在 task.why 裡（規矩會變）
+remindOf(text) → 「提醒我…」要提醒的內容 | null      // 事情是他自己要做的：時間到了提醒他，不派 bot 去做
+tellWhen(text) → { when } | { when, done } | { when, first }  // 「貨到了跟我說」「做好了跟我說」記起來等它發生，不派 bot 去做；「退款的時候通知我」是要先問他
+askStateOf(skills, moduleId, kind) / kindStateOf(skills, kind) → { auto, skill, except }     // 這一種事現在直接做還是先問、照哪一條、有什麼例外
 detectSkill(text) → null | { name, when, then, scope, effect, raw }        // 「以後…都…」「往後」「一律」「凡是」「記住」「不要再」「每次…都」「只要…就」…
 planTask(text, { skills, modulesOn, now }) → { title, kind, modules, steps, priority, due, recur?, startAt?, applied, why: string[], minutes }
 triage(text, { now }) → { level, urgent, important, reason, due }
@@ -317,10 +325,13 @@ schedule(tasks, { now, windows, modulesOn }) → { slots: [{ taskId, stepId, mod
 matrix(tasks) → { q1, q2, q3, q4 }   taskState(task)   taskView(task, { now })   treeOf(state, { now })   parseRecur(text)   nextRun(rule, now)
 // console.js：desk.get() → { tasks, skills, modulesOn, recurring, feed, settings: { window, quiet, speed }, clock, playing, rev }
 clockNow()（調度台的示範時間，畫面上的時間都用它算）   getTask(id)   getSkill(id)   tree()   plan()   inbox() → [{ task, step, kind: "approve" | "stuck", module }]   moduleLoad()
-give(text) → { skills, skill, task（草稿）, plan }       // 聽到「以後都…」會直接存成技能；要做的事先是草稿
+askedRule(text) → { kinds } | null        // 「發文會先問我嗎」「哪些事會先問我」：在問現在的規矩；kinds 空的＝問全部。這種話不會變成規矩，也不會派人去做
+give(text, { asked, asJob }) → { skills, skill, task（草稿）, plan, back }       // asJob：他按了「這是要交代的事」。聽到「以後都…」會直接存成技能、馬上算數；要做的事先是草稿。畫面請用 handover.js 的 handOver（它還會換人做、開專案、記住事情）
+agreeAlways(taskId, stepId?) → { names, back }   setAsk(kind, auto) → back   setAuto(on) → back   isAuto()   fixesItself()       // 見下面〈自動執行〉
+undoRules(back) → 幾件停下來再等你                         // 改規則的動作都回傳 back，提示上才能「復原」
 confirmPlan(taskId) → { task } | { recurring }   discard(taskId)   dropStep(taskId, stepId)
-approve(taskId, stepId)   reject(taskId, stepId, why)   retry(taskId, stepId)   pause(taskId)   resume(taskId)   cancel(taskId)   bump(taskId, "P1".."P4")   reassign(taskId, stepId, moduleId)
-toggleModule(id)   toggleSkill(id)   editSkill(id, patch)   removeSkill(id)   restoreSkill(skill)   toggleRecurring(id)   removeRecurring(id)   setSettings(patch)   setPlaying(on)
+approve(taskId, stepId)   reject(taskId, stepId, why)   retry(taskId, stepId)   pause(taskId)   resume(taskId)   cancel(taskId) → back   bump(taskId, "P1".."P4")   reassign(taskId, stepId, moduleId)
+toggleModule(id)   toggleSkill(id) → back   editSkill(id, patch)   removeSkill(id) → back   toggleRecurring(id)   removeRecurring(id) → restoreRecurring(它)   startsNow()   setSettings(patch)   setPlaying(on)
 tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()       // boot.js 會處理。示範時間會快轉（1 秒＝30 秒），任務一站一站往前走
 // 固定排程：上一次還沒做完（例如還在等你同意），這次會先跳過並寫在動態裡，不會每天堆一件一樣的
 // 做完、取消的事只留最近 KEEP_FINISHED（24）件
@@ -329,6 +340,55 @@ tick(ms)   startClock() / stopClock() / syncClock() / seedDesk() / resetDesk()  
 正式版第一次打開是空的（`openDesk()`，不放示範的事），時間照真的走，做完的也不算進用量；`view.js` 的 `SimNote()` 會在每一頁寫清楚「bot 還沒接上」。
 
 `desk` 每秒都會因為時間在走而通知一次；**只有 `rev` 變了才代表內容有變**。畫面請用 `console/view.js` 的 `follow(el, { onClock }, refresh)`，不要每秒整頁重畫。
+
+### 自動執行：說一次、按一次就算數
+
+老闆的要求：「以後都…」說了就算，不要一直要他本人確認。所以規則只有一套（技能），三個地方改的都是它：
+
+- **說的**：「以後發文都直接發」→ 存成技能，正在等他的同一種事馬上開始。
+- **按的**：「以後都同意」（等你處理、樹狀圖、任務頁）＝ `agreeAlways`；設定頁、功能頁的開關 ＝ `setAsk`。
+- **全部**：設定最上面的「自動執行」＝ `setAuto`，什麼都直接做，收不回來的也是。之後又說「以後…都先問我」，聽後說的那一句。
+
+**交代完直接開始**（`settings.go`，平常開著）：聽懂就開始，不用再按「照這樣做」；要先問他的事（ASKS），做到那一步才問。關掉的話，先給他看怎麼分、按了才開始。
+
+**開著自動執行，他後來說的話照樣算**：「大單先問我」「退款先問我」「不要群發」還是會停（`stillAsks(skills)` 列得出是哪幾條，設定頁寫出來）；打開之前說過的「先問我」先不照（`sleeping(skill, skills)` 回 `auto`；後來改了說法、被蓋過去的回 `later`；技能清單上寫的字在 `ASLEEP`）。
+「不要發 FB」「不要發給小安」不用停下來問：沒點名的直接跳過、其他照做，備註寫「你說過：不發 FB」；點名了才問。
+
+不跳「確定嗎」，改成**做了之後可以復原**：`view.js` 的 `undoable(字, back)`，提示留 6 秒。取消任務、清空、重設也是。已經做完的收不回來，照實說。
+按掉一張「等你處理」，後面那張滑好之前不收下一下（`inbox.js` 的 `steady`），連點兩下才不會連下一件也一起同意；「復原」連點也一樣（`sheet.js` 的 `swallow`）。
+只有三種還會停下來：聽不出要交給誰、要用的功能關著（真的要他決定，不是要他同意）；別人傳來的連結（`voice.js` 的 `from:"link"`，一定要他自己按）。
+iPhone 捷徑的網址帶著這支手機的密碼（`#k=…&say=…`），對得上才算他本人說的；可以在「嘿 Siri」那一頁換一組。
+
+卡住的時候（`teamwork.js`）：先自己改好再試，不行就找最會的那個 bot 來一起看，最多 3 次；怎麼解決的寫在那一站，也記進記憶，下次同樣的問題先用上次的辦法。都不行才留給老闆。
+
+**在問的不會變成一件事**（`say.js` 的 `askedIn`）：「昨天的貼文在哪」直接說在哪個專案、最近一份是什麼；「文案好了沒」說做到哪。跟規矩、要記的事一起說的（「以後發文都直接發，文案好了沒」）也一樣，回答放在另外一張（`readBack` 的 `also`）。查得到的（「訂單到哪了」）照樣派人去查；他按「這是要交代的事」就照做。
+
+**問規矩的只回答，不算同意**（`askedRule`）：「發文會先問我嗎」「群發要不要經過我」照現在的設定回答，附一句點下去就會改的話（`readBack` 的 `tip`）。跟一件事一起說的（「把新品發到 IG，可以直接發嗎」）：事照做，但問句不算同意，發之前還是先問；跟規矩一起說的，回答的是改好之後的樣子（`understand` 的 `after`）。客氣地說規矩（「以後發文都不用問我好嗎」）、念它的（「刪檔案不是跟你說要先問我嗎」）不是在問，照記。
+
+**叫停的停到對的那一件**：「取消群發」「小安那件先停一下」「匯款那件先不要」先對內容，對不到才看是哪一種事；「小安的訂單取消」是要去取消訂單，不是叫停。說得出是哪一件、但現在沒有在做，就老實說，不會多派一件。每一種都能復原。
+**說客人的不是在說 bot**：「客人要自己付運費」「廠商自己寄過來」只是記下來，不會變成 bot 可以自己付錢（`asking.js` 的 `veil`）。
+
+**正式版裡 bot 還沒接上，這些只管 bot 的事**：後台的按鈕（真的訂單、錢、傳 LINE）不會因為開了自動執行就自己按。
+
+### 共用的記憶、自動開的專案 `memory.js`（store `memory`）
+
+每個 AI 各記各的，所以記憶放在調度台這一份，大家開工前都來同一個地方看。這個 app **讀不到** ChatGPT、Claude、Grok 自己的記憶，要靠搬進來、帶過去。
+
+```js
+PLACES → 11 個會自動開的專案（文案、製圖、社群、客人、訂單出貨、叫貨…）   homeOf(moduleId) → 這個功能的東西放哪個專案   COMMON（id "all"）→「大家都要知道」
+fileAway()                       // 調度台有變就跑一次：第一次有那種工作就開專案；做完的、學到的、他退回時說的話，各放到對的專案
+openProject(name) → { project, isNew }   takeProjects(text) → { names, rest, open? }       // 「開文案和製圖兩個專案」「開個專案放聖誕節的東西」；open＝要看一個已經有的（「打開文案專案」）
+takeNotes(text, { into }) → { notes: [{ project, text, again? }], rest }      // 「記住我們不賣仿冒品」「讓所有 AI 都知道…」：只聽、不存。「記得明天出貨」「記住…一律…」（規矩）留在 rest
+keepNotes(notes) → { added, same, places, back }   undoBring(back)      whereIs(text) → { project, note, text } | null      // 「昨天的貼文在哪」「去哪找退貨的規矩」
+listProjects()   rulesOf(id)   notesOf(id, { kind, ai })   aiMemory()   memoryCount()      // kind：learn 學到的｜ref 參考｜made 做好的。規矩就是技能，不另外存一份
+briefOf(task, stepId) / briefText(…) → 「先看「製圖」專案：2 條規矩、3 件記住的事；文案去「文案」拿」
+bringIn(ai, 貼上的字) → { added, same, skipped, places, back }      carryText(id?) → 整份帶去給別的 AI 的那一段字
+addNote   editNote   removeNote → restoreNote(它)   closeProject → restoreProject(它)
+```
+
+- 存進來之前先過 `mask()`：簡體換繁體，電話、email、連結、長號碼遮掉（這份東西會拿去給別的 AI 看）。
+- 從別的 AI 搬進來的**只當參考**：裡面寫「以後都不用問我」也不會變成規矩，不會放行任何事。
+- 存在這台裝置。清空 bot 的事（`resetDesk`）不會清掉專案和記憶。
 
 ### 後台 `office.js`（store `office`）
 
@@ -368,7 +428,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | 老闆的後台 | 原本的 `/admin/api/*`、`/daigou/admin/api/*` |
 
 - 沒登入只看得到封面，要先用 LINE 登入（老闆定的規矩，跟原本的商城一樣）。
-- 還沒接上的：bot（任務、技能、排程、用量都只在這台裝置上模擬）、「我的商城」（資料只存在小賣家自己的手機，還沒有公開網址）。
+- 還沒接上的：bot（任務、技能、自動執行、排程、記憶、用量都只在這台裝置上）、「我的商城」（資料只存在小賣家自己的手機，還沒有公開網址）。
 - 包成安裝版（`--live=網址`）時網址不一樣：伺服器要另外允許 app 的來源（CORS），LINE 登入也要能跳回 app。這兩樣還沒做。
 
 ### 畫面共用零件
@@ -412,18 +472,21 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 
 | route | 檔案 | 內容 |
 | --- | --- | --- |
-| `overview` | console/overview.js | 總覽：等你處理、後台有幾件、進行中、今天排程、最近存的技能、動態 |
+| `overview` | console/overview.js | 總覽：等你處理、後台有幾件、進行中、今天排程、專案與記憶、最近存的技能、動態 |
 | `tree` | console/tree.js | 樹狀圖：你 → 調度員 → 交代的任務／排程任務 → 每件事走到哪一站 |
-| `give` | console/give.js | 交代：打一句話或用講的 → 調度員的分配方案（哪些 bot、順序、輕重緩急、何時完成）；說「以後都…」自動存成技能 |
+| `give` | console/give.js | 交代：打一句話或用講的 → 調度員的分配方案（哪些 bot、順序、輕重緩急、何時完成）；說「以後都…」自動存成技能、馬上算數；說「開一個…專案」就開 |
 | `schedule` | console/schedule.js | 排程：輕重緩急四象限、今天的時間軸、固定排程、會來不及的提醒 |
 | `bots` | console/bots.js | bot：誰正在做（同時幾個）、誰在等你、誰待命；照案子看、看全部的 bot；每個 AI 有幾個 bot |
 | `usage` | console/usage.js | 每月用量：每個 AI 用了多少、哪個 bot 最忙、跟上個月比、月費（數字由老闆自己填） |
 | `siri` | console/siri.js | 用講的交代：「嘿 Siri」怎麼設定、試講一次 |
 | `modules` | console/modules.js | 功能（開關、忙不忙）與技能（開關、編輯、刪除） |
-| `task` `{id}` | console/task.js | 一件事的細節：路線、每站的時間與產出、同意／退回、暫停、改派、調整輕重緩急 |
-| `inbox` | console/inbox.js | 等你處理 |
-| `module` `{id}` | console/module.js | 一個功能：哪個 bot 在做、在做什麼、排隊、相關技能 |
-| `cset` | console/cset.js | 設定：安靜時段、哪些事一定要問、重設示範資料 |
+| `projects` | console/projects.js | 專案與記憶：開好的專案、每個 AI 記得什麼、從別的 AI 搬進來、整份帶過去 |
+| `project` `{id}` | console/project.js | 一個專案：誰會來看、規矩、記住的事、做好的東西（`id:"all"`＝大家都要知道） |
+| `mind` `{ai}` | console/mind.js | 一個 AI：它放進來的、開工前看哪裡、做過什麼 |
+| `task` `{id}` | console/task.js | 一件事的細節：路線、每站的時間與產出、同意／以後都同意／退回、暫停、改派、調整輕重緩急 |
+| `inbox` | console/inbox.js | 等你處理：同意、以後都同意、退回；卡住的 |
+| `module` `{id}` | console/module.js | 一個功能：哪個 bot 在做、在做什麼、排隊、要不要先問你、相關技能 |
+| `cset` | console/cset.js | 設定：自動執行、哪些事直接做哪些先問、安靜時段、重設示範資料 |
 | `office` | console/office.js | 後台首頁：最急的一件最大，其他一種一條；在等別人的、這個月賣了多少 |
 | `orders` `{stage?, plat?, q?}` | console/office-orders.js | 全部訂單：搜尋、照平台和現在走到哪篩選 |
 | `order` `{id}` | console/office-order.js | 一張訂單：輪到誰、每一組走到哪、買了什麼、寄到哪、帳；最下面是現在該按的那一顆 |

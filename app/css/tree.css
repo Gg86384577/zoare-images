@@ -77,6 +77,8 @@
 /* ---------- 攤開的那一塊 ---------- */
 .tv-paper { display: flex; flex-direction: column; gap: 16px; margin-bottom: 18px; transform-origin: 50% 0; }
 .tv-paper .btn-soft { background: var(--paper); }
+.tv-acts { display: flex; gap: 8px; }
+.tv-acts .btn { flex: 1; padding: 0 10px; }
 .tv-said { display: flex; flex-direction: column; gap: 2px; }
 .tv-said q { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.4; quotes: "「" "」"; }
 
@@ -108,6 +110,11 @@
 .st-fn { font-size: var(--fs-body); font-weight: 700; line-height: 1.35; }
 .st-ai { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
 .st-note { grid-column: 2 / -1; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+/* 遇到問題：來幫忙的那個 bot 的臉＋怎麼解決 */
+.st-fix { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--sky-pg); font-size: var(--fs-caption); font-weight: 600; line-height: 1.45; color: var(--ink); }
+.st-fix .bf { flex: none; --d: 34px; }
+.st-solved, .st-at { display: flex; align-items: flex-start; gap: 6px; }
+.st-solved .ic, .st-at .ic { flex: none; margin-top: 3px; }
 .st-bar { grid-column: 1 / -1; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--track); overflow: hidden; }
 .st-bar i { display: block; width: calc(var(--p) * 100%); height: 100%; border-radius: 2px; background: var(--ink); transition: width 1s linear; }
 .is-many > .st-node { grid-template-columns: 36px minmax(0, 1fr); align-content: start; gap: 6px; padding: 11px 10px 12px; }

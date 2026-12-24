@@ -46,6 +46,8 @@ def used_text():
     s = set()
     for f in glob.glob(os.path.join(APP, "**", "*"), recursive=True):
         rel = os.path.relpath(f, APP)
+        if rel == os.path.join("js", "core", "hant.js"):      # 簡體對繁體的對照表：不是畫面上的字
+            continue
         if f.endswith((".js", ".html", ".css", ".json")) and rel.split(os.sep)[0] not in ("tests", "tools", "shots", "native", "fonts"):
             s |= set(open(f, encoding="utf-8").read())
     return {c for c in s if ord(c) >= 0x20 and not 0xE000 <= ord(c) <= 0xF8FF and ord(c) < 0x1F000}

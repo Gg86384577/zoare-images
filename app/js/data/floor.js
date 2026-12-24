@@ -11,7 +11,7 @@
 //
 // 誰是哪個 bot 在 crew.js；一站是哪個功能在 dispatch.js。這裡只算資料、不碰畫面，所以可以直接測。
 
-import { getModule, earliestStart } from "./dispatch.js";
+import { getModule, earliestStart, fixText } from "./dispatch.js";
 import { activeOf, beforeOf, stagesOf } from "./stages.js";
 import { seatOrder, botOf, getAi, teamOf, teamCount, dutyText, chiefName, listAis } from "./crew.js";
 import { hm, rel } from "../core/format.js";
@@ -53,9 +53,11 @@ function waitingWhy(job, { now, window, busy }) {
 function jobView(job, zone, ctx) {
   const { task: t, step: x } = job, { now } = ctx;
   const base = { taskId: t.id, stepId: x.id, module: x.module, title: t.title, text: x.text, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", first: job.first };
+  // 正在排除問題：做事的那一格寫「在幫誰、怎麼解決」；來幫忙的那個 bot 也是正在做
+  if (zone === "work" && x.fix) return { ...base, module: job.help ? x.fix.who : x.module, text: job.help ? `幫「${getModule(x.module)?.name}」${x.fix.how}` : fixText(x), fix: x.fix.why, help: !!job.help, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 解決` : "正在解決" };
   if (zone === "work") return { ...base, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 好` : "正在做" };
   if (zone === "wait") return { ...base, since: x.since, hard: !!x.gate?.hard, gateText: x.gate?.text || x.text, note: `等你同意：${x.gate?.text || x.text}` };
-  if (zone === "stuck") return { ...base, note: x.why || "需要你看一下" };
+  if (zone === "stuck") return { ...base, note: x.soon ? "等有空的 bot 來一起解決" : x.why || "需要你看一下" };
   return { ...base, note: waitingWhy(job, ctx) };
 }
 
@@ -85,6 +87,7 @@ export function floorOf(state, { now = state?.clock || Date.now() } = {}) {
       const row = rows.get(botOf(x.module)?.id);
       if (!row) return;
       const job = { task: t, step: x, i, first: active.has(i) };
+      if (x.fix && x.fix.who !== x.module) rows.get(botOf(x.fix.who)?.id)?.run.push({ ...job, help: true });
       if (x.state === "todo") { if (on[x.module] === false) row.held += 1; else row.next.push(job); }
       else row[x.state]?.push(job);
     });
@@ -122,7 +125,7 @@ export function lineOf(c) {
 /**
  * 照案子看：每一件還在走的事派了哪些 bot、現在各在做什麼。有 bot 正在做的排最前面，再來是等你的、卡住的。
  * 回傳 [{ id, title, level, kind, state, count（teamCount）, pct, team: [[一起做的 { bot, ai, state, text, note, hard }…], …] }]
- * team 是一段一段的：同一段裡的 bot 可以同時做，整段做完才輪到下一段。
+ * team 是一段一段的：同一段裡的 bot 可以同時做，整段做完才輪到下一段。help＝來幫這一站解決問題的 bot。
  */
 export function casesOf(state, { now = state?.clock || Date.now() } = {}) {
   const window = state?.settings?.window, on = state?.modulesOn || {};
@@ -134,7 +137,10 @@ export function casesOf(state, { now = state?.clock || Date.now() } = {}) {
       const x = t.steps[i], bot = botOf(x.module), zone = { run: "work", todo: "next" }[x.state] || x.state;
       const job = { task: t, step: x, i, first: active.has(i) };
       const note = x.state === "done" ? x.out || "做完了" : on[x.module] === false && x.state === "todo" ? "這個功能關著" : jobView(job, zone, { now, window, busy: running.has(x.module) }).note;
-      return { bot, ai: getAi(bot?.ai), stepId: x.id, module: x.module, state: zone, text: x.text, note, hard: !!x.gate?.hard && x.state === "wait", start: x.start, end: x.end };
+      // 有別的 bot 來幫忙解決問題：兩個都在這一格
+      const mate = x.fix && x.fix.who !== x.module ? botOf(x.fix.who) : null;
+      return { bot, ai: getAi(bot?.ai), stepId: x.id, module: x.module, state: zone, text: x.fix ? fixText(x) : x.text, note, hard: !!x.gate?.hard && x.state === "wait", start: x.start, end: x.end,
+        help: mate ? { bot: mate, ai: getAi(mate.ai), module: x.fix.who } : null };
     };
     const parts = t.steps.reduce((n, x) => n + (x.state === "done" ? 1 : x.state === "run" ? pctOf(x, now) / 100 : 0), 0);
     return { id: t.id, title: t.title, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", recur: t.recur?.text || "", state: t.state,
@@ -157,6 +163,6 @@ export function rollCall(task) {
   });
   const pace = { P1: "急件排最前面", P2: "重要的事排好時間做", P3: "會盡快做" }[task.priority?.level] || "有空檔就做";
   const asks = team.filter((x) => x.gate);
-  const ask = asks.length ? `，${asks.some((x) => x.hard) ? "不能反悔的那一步" : "要送出去之前"}會先問你` : "";
+  const ask = asks.length ? `，${asks.some((x) => x.hard) ? "不能反悔的那一步" : "要送出去之前"}會先問你` : (task.steps || []).some((x) => x.freed) ? "，全程不用問你" : "";
   return `${chiefName()}會派 ${team.length} 個 bot 去做：${who.join("、")}。${pace}${ask}。`;
 }

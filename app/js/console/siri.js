@@ -4,13 +4,15 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { Screen } from "../core/app.js";
+import { Screen, nav } from "../core/app.js";
+import { toast } from "../core/sheet.js";
 import { SectionHead } from "../core/section.js";
 import { copyText } from "../core/copy.js";
 import { canListen, canSpeak } from "../core/speech.js";
+import { isAuto } from "../data/console.js";
 import { chiefName } from "../data/crew.js";
 import { sayAddress } from "../data/say.js";
-import { openVoice, voice, inFrame, Orb, Speaker, Sample, EXAMPLES } from "./voice.js";
+import { openVoice, voice, myKey, inFrame, Orb, Speaker, Sample, examples } from "./voice.js";
 
 const NAME = "交代事情";                // 捷徑的名字，也就是對 Siri 說的話
 
@@ -27,11 +29,18 @@ const Step = (n, title, note, art) => html`<li class="sr-step">${N(n)}
   <div><h3>${title}</h3>${note ? html`<p class="sr-p">${note}</p>` : null}${art}</div></li>`;
 
 export default function SiriScreen() {
-  const framed = inFrame(), at = sayAddress(location, framed), mic = canListen() && !framed, me = chiefName();
+  const framed = inFrame(), at = sayAddress(location, framed, framed ? "" : myKey()), mic = canListen() && !framed, me = chiefName();
   const url = framed ? "https://上線後的網址/#say=" : at.url;      // 預覽框裡沒有自己的網址：不給複製，免得貼了一個打不開的
   const spell = `做一個捷徑，名字叫「${NAME}」。先聽寫我說的話，語言用中文（台灣）。把聽到的文字做網址編碼，接在 ${url} 後面。最後打開這個網址。`;
   let urlBox, spellBox;
-  const talk = () => openVoice({ from: "siri" });
+  const talk = () => openVoice();
+  /** 換一組密碼：舊網址就不能直接開始了。按錯了可以換回來 */
+  const newKey = () => {
+    const old = myKey();
+    myKey(true);
+    nav.refresh();
+    toast("換好了，捷徑裡的網址要重新貼一次", { icon: "lock", action: "復原", onAction: () => { voice.set({ key: old }); nav.refresh(); } });
+  };
 
   return Screen({
     title: "嘿 Siri", back: true, pg: "cover", mast: "own", className: "sr",
@@ -39,7 +48,7 @@ export default function SiriScreen() {
     body: html`
       <header class="mast pg-cover grain sr-top">
         <h1 class="mast-t" data-title>手沒空，用講的就好</h1>
-        <p class="mast-sub">說一句話，${me}聽懂、說給你聽，你點頭才會開始。</p>
+        <p class="mast-sub">${isAuto() ? `說一句話，${me}聽懂就直接去做。` : `說一句話，${me}聽懂、說給你聽。說「以後都…」會直接記住。`}</p>
         <div class="sr-call" data-phase="idle">${orb()}<p><span class="fx-print">「嘿 Siri，</span><span class="fx-print" style="--i:4">${NAME}」</span></p></div>
       </header>
 
@@ -48,7 +57,7 @@ export default function SiriScreen() {
         <ol class="list">
           ${Way(1, "打開調度台，按麥克風", "邊說邊出字，馬上看到派誰做", mic ? Badge("", "可以試") : Badge("", "這裡看示範"))}
           ${Way(2, `「嘿 Siri，${NAME}」`, "用 iPhone 的「捷徑」設定一次就好", at.why ? Badge("", "上線後能用") : Badge("", "可以設定"))}
-          ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開再點頭", Badge("", "安裝版才有"))}
+          ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開就接著做", Badge("", "安裝版才有"))}
         </ol>
         <p class="sr-p">現在 bot 還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>
       </section>
@@ -62,9 +71,11 @@ export default function SiriScreen() {
             ${Block("globe", "打開", html`${Slot("這個網址")}${Slot("聽寫的結果", "is-var")}`)}
             ${at.why ? html`<p class="notice">${icon("info")}<span>${framed ? "現在是預覽，還沒有自己的網址。上線以後，回來這裡複製" : "這個網址只有這台電腦打得開。上線以後，再回來複製一次"}</span></p>` : null}
             <p class="sr-code num" ref=${(x) => { urlBox = x; }}>${url}</p>
-            ${framed ? null : html`<button class="btn btn-soft" type="button" @click=${() => copyText(url, "網址複製好了", urlBox)}>${icon("copy")}複製網址</button>`}`)}
+            ${framed ? null : html`<div class="sr-acts"><button class="btn btn-soft" type="button" @click=${() => copyText(url, "網址複製好了", urlBox)}>${icon("copy")}複製網址</button>
+              <button class="btn btn-plain" type="button" @click=${newKey}>換一組密碼</button></div>
+            <p class="sr-p">網址裡那一串是這台手機的密碼，有它才知道是你說的。不要傳給別人；不小心傳出去了，就換一組。</p>`}`)}
           ${Step(4, `把名字改成「${NAME}」`, "點最上面的名字就能改。名字就是你要對 Siri 說的話", html`<div class="sr-phone is-name" aria-hidden="true">${NAME}<i></i></div>`)}
-          ${Step(5, `說「嘿 Siri，${NAME}」`, `講完會打開調度台，${me}說回來，你再按「照這樣做」`, null)}
+          ${Step(5, `說「嘿 Siri，${NAME}」`, `講完會打開調度台，${me}說給你聽。「以後都…」直接記住；自動執行開著，事情也直接開始`, null)}
         </ol>
         <p class="sr-p">名字照 Apple 的中文說明寫的，還沒在真的手機上一個一個對過。差一兩個字的話，看圖示和位置比較準。</p>
       </section>
@@ -84,13 +95,13 @@ export default function SiriScreen() {
 
       <section class="section part" aria-label="可以這樣說">
         ${SectionHead("可以這樣說", { sub: "點一句看示範" })}
-        <div class="cx-says">${EXAMPLES.map((x) => Sample(x, () => openVoice({ text: x.text, from: "demo" })))}</div>
+        <div class="cx-says">${examples().map((x) => Sample(x, () => openVoice({ text: x.text, from: "demo" })))}</div>
       </section>
 
       <section class="section part" aria-label="安裝版多了什麼">
         ${SectionHead("裝成 app 以後", { sub: "還沒推出" })}
         <ul class="list">
-          ${[["不用自己做捷徑", "裝好就能說「嘿 Siri，用 ZOARÉ 交代事情」"], ["手機鎖著也能講", "Siri 問你要做什麼、幫你記下來。打開調度台再點頭"], ["一次講好幾件", "先幫你收著，打開以後一句一句給你看"]].map(([t, n]) => html`<li class="list-row"><span class="col grow"><b class="t-title">${t}</b><span class="t-caption t-2">${n}</span></span></li>`)}
+          ${[["不用自己做捷徑", "裝好就能說「嘿 Siri，用 ZOARÉ 交代事情」"], ["手機鎖著也能講", "Siri 幫你記下來。鎖著時說的，不確定是不是你，打開後看過再開始"], ["一次講好幾件", "先幫你收著，打開以後一句一句給你看"]].map(([t, n]) => html`<li class="list-row"><span class="col grow"><b class="t-title">${t}</b><span class="t-caption t-2">${n}</span></span></li>`)}
         </ul>
       </section>
 
@@ -103,9 +114,9 @@ export default function SiriScreen() {
           ["打不開，或字變成亂碼", "在「打開 URL」前面，多加一個把文字轉成網址格式的動作，搜尋「URL」找得到。這個動作的中文名字，我們還沒在真的手機上對過。"],
           ["不想喊 Siri", "有動作按鈕的 iPhone：到「設定」，點「動作按鈕」，滑到「捷徑」，點「選擇捷徑」，選「交代事情」。以後按住側邊那顆就能講。"],
           ["會不會錄音", "不會。聲音交給 iPhone 變成文字，調度台只收到文字。"],
-          ["跟主畫面圖示打開的不一樣", "捷徑打開的是 Safari 裡的調度台。跟加到主畫面的那一個，資料可能是分開存的，先固定用其中一個。"],
+          ["跟主畫面圖示打開的不一樣", "捷徑打開的是 Safari 裡的調度台。跟加到主畫面的那一個，資料和密碼可能是分開存的。要在 Safari 裡打開這一頁再複製網址，說完才會直接開始。"],
         ].map(([q, a]) => html`<details class="acc"><summary>${q}</summary><div>${a}</div></details>`)}</div>
-        <p class="sr-safe">${icon("shield")}<span>不怕別人亂傳：外面帶進來的話只會先給你看，沒有按「照這樣做」，什麼都不會開始。</span></p>
+        <p class="sr-safe">${icon("shield")}<span>不怕別人亂傳：別人傳來的連結沒有你的密碼，只會先給你看，沒有按「照這樣做」，什麼都不會開始。</span></p>
       </section>`,
   });
 

@@ -7,8 +7,10 @@ import { Screen, nav } from "../core/app.js";
 import { bump, reduced } from "../core/motion.js";
 import { tree, inbox, clockNow, desk, getTask, setPlaying } from "../data/console.js";
 import { floorOf } from "../data/floor.js";
+import { placeText } from "../data/memory.js";
 import { TreeMap, TreeList, Job, tickSteps } from "./treeview.js";
 import { Faces, follow, clockText, viewsOf, viewOf, SimNote, isLive } from "./view.js";
+import { agreeFromNow } from "./inbox.js";
 
 // 記住展開了哪些（換頁回來還在）
 const expanded = new Set();
@@ -51,9 +53,11 @@ export default function TreeScreen() {
     expanded, collapsed, fresh,
     first: all.find((t) => t.state === "waiting")?.id,
     raw: (t) => getTask(t.id)?.raw,
+    look: placeText,
     onToggle: toggle,
     onBranch: (id) => { collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); nav.refresh(); },
     onOpen: (t) => nav.push("task", { id: t.id }),
+    onAlways: (t) => agreeFromNow({ task: t }),
   };
 
   const el = Screen({

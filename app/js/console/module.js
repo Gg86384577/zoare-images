@@ -1,35 +1,30 @@
 // 調度台 — 一個功能的細節：它是做什麼的、誰負責（可以換別的 bot）、開著還是關著、現在在做什麼、後面排了什麼、
-// 今天做完什麼、它的哪些動作一定先問你、哪些技能管到它。開著的時候會跟著示範時間更新。
+// 今天做完什麼、哪幾種事直接做還是先問你（可以改）、哪些技能管到它。開著的時候會跟著示範時間更新。
 // 最上面一塊淡色：名字、現在怎樣、三個數字；下面全白，一段一個標題。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
+import { SectionHead } from "../core/section.js";
 import { bump, countUp } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, plan, toggleModule } from "../data/console.js";
-import { getModule, LANES, effectName, skillTouches } from "../data/dispatch.js";
+import { getModule, ASKS, LANES, effectName, skillTouches, sleeping, ASLEEP } from "../data/dispatch.js";
 import { crew, chiefName, listAis, listBots, getBot, botOf, getAi, dutyText, moveModule } from "../data/crew.js";
 import { follow, StateTag } from "./view.js";
 import { BotFace } from "./botface.js";
 import { FaceOf, AiTag } from "./team.js";
 import { undoToast } from "./botsheets.js";
-import { sure, paint, patchLive, clockAt, noUndoText, setText } from "./inbox.js";
+import { AskRow } from "./askrow.js";
+import { paint, patchLive, clockAt, setText } from "./inbox.js";
 
 const OPEN = (t) => !["draft", "cancelled", "done"].includes(t.state);
 
-/** 交代裡提到特定的事時，這幾個功能也會先問（照調度員的規則） */
-const EXTRA_GATES = {
-  archive: [{ text: "刪除檔案", hard: true, when: "交代裡有說要刪的時候" }],
-  vendor: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
-  catalog: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
-  cs: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
-  ship: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
-  post: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
-  blast: [{ text: "把廠商原檔傳出去", hard: true, when: "要把原檔傳給別人的時候" }],
-  recon: [{ text: "付款／退款", hard: true, when: "要退款或付錢出去的時候" }],
-};
+/** 這個功能會碰到哪幾種「平常會先問你」的事，什麼情況才會碰到 */
+const RAW = new Set(["vendor", "catalog", "cs", "ship", "post", "blast"]);      // 可能把廠商原檔傳出去的
+const WHEN = { erase: "交代裡有說要刪的時候", raw: "要把原檔傳給別人的時候", back: "要退款的時候", cost: "要付錢出去的時候" };
+const asksIn = (id) => ASKS.filter((a) => a.home.includes(id) || (a.id === "raw" && RAW.has(id)));
 
 /** 這個功能手上的事：正在做的、排著的（等你同意、卡住的排前面）、今天做完的 */
 function workOf(id, now) {
@@ -92,21 +87,16 @@ export default function ModuleScreen({ params }) {
     });
   }
 
-  let faceHost, stHost, whoHost, swInput, swLabel, swNote, nowHost, queueHost, queueCount, doneHost, doneCount, skillHost, gateHost;
+  let faceHost, stHost, whoHost, swInput, swLabel, swNote, nowHost, queueHost, queueCount, doneHost, doneCount, skillHost, outHost;
+  const asks = asksIn(id).map((a) => AskRow(a, { module: id, when: WHEN[a.id] }));
   const nums = {};
   let shown = null;       // 畫面上那三個數字現在是多少（有變才彈一下）
 
   const isOn = () => desk.get().modulesOn[id] !== false;
 
-  /** 開／關這個功能；關掉前如果手上有事，先說清楚會怎樣 */
-  async function flipSwitch() {
-    const on = isOn();
-    const w = workOf(id, clockNow());
-    const n = w.queue.length + (w.running ? 1 : 0);
-    if (on && n) {
-      const ok = await sure({ title: `關掉「${m.name}」？`, text: `手上的 ${n} 站會先停住，等你打開或換別的 bot 做才會繼續。`, yes: "關掉" });
-      if (!ok) { swInput.checked = true; return; }
-    }
+  /** 開／關這個功能，順便說清楚會怎樣（下面那行字平常就寫著，按錯了再按一次） */
+  function flipSwitch() {
+    const on = isOn(), w = workOf(id, clockNow()), n = w.queue.length + (w.running ? 1 : 0);
     toggleModule(id);
     if (on) toast(n ? `「${m.name}」關掉了，手上的 ${n} 站先停住` : `「${m.name}」關掉了，之後先不做`, { icon: "pause" });
     else toast(`「${m.name}」打開了${n ? `，接著做手上的 ${n} 站` : ""}`, { icon: "play" });
@@ -206,7 +196,7 @@ export default function ModuleScreen({ params }) {
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.scope?.length])), () => (list.length
       ? html`<div class="list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
           <span class="col grow g1">
-            <span class="t-caption t-2">${effectName(k)}・${k.on === false ? "關著，不會套用" : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span>
+            <span class="t-caption t-2">${effectName(k)}・${k.on === false ? "關著，不會套用" : sleeping(k, desk.get().skills) ? ASLEEP[sleeping(k, desk.get().skills)] : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span>
             <b class="t-title clamp-2">${k.name}</b>
           </span>
           ${icon("chev-r", "ic-sm chev")}
@@ -216,18 +206,9 @@ export default function ModuleScreen({ params }) {
   }
 
   function drawGates() {
-    const [from, to] = desk.get().settings.window;
-    const gates = [...(m.gate ? [{ ...m.gate }] : []), ...(EXTRA_GATES[id] || [])];
-    const span = `${String(from).padStart(2, "0")}:00–${String(to).padStart(2, "0")}:00`;
-    paint(gateHost, JSON.stringify([gates, m.out, span]), () => html`
-      ${gates.length ? html`<ul class="list">${gates.map((g) => html`<li class="list-row mo-gate">
-        ${icon(g.hard ? "lock" : "bell")}
-        <span class="col grow g1">
-          <span class="mo-gate-h"><b class="t-title">${g.text}</b><span class="tag">${g.hard ? "一定先問" : "預設先問"}</span></span>
-          <span class="t-caption t-2">${g.hard ? `不能反悔：${noUndoText(g)}。${g.when || "每次"}都會先問你，關不掉。` : "預設先問你；交代「以後都直接做」就不再問。"}</span>
-        </span>
-      </li>`)}</ul>` : html`<p class="mo-none">「${m.name}」做的事都收得回來，不會另外停下來問你。做完會寫在動態裡。</p>`}
-      ${m.out ? html`<button class="mo-out soft-box" type="button" @click=${() => nav.push("cset")}><b class="fat">${span}</b><span>它會把東西送到外面，只在這段時間做，其他時間先排著。</span>${icon("chev-r", "ic-sm chev")}</button>` : null}`);
+    const [from, to] = desk.get().settings.window, span = `${String(from).padStart(2, "0")}:00–${String(to).padStart(2, "0")}:00`;
+    for (const k of asks) k.sync(desk.get().skills);
+    if (m.out) paint(outHost, span, () => html`<button class="mo-out soft-box" type="button" @click=${() => nav.push("cset")}><b class="fat">${span}</b><span>它會把東西送到外面，只在這段時間做，其他時間先排著。</span>${icon("chev-r", "ic-sm chev")}</button>`);
   }
 
   function draw() {
@@ -272,7 +253,11 @@ export default function ModuleScreen({ params }) {
       ${Part("現在在做", null, html`<div ref=${(x) => { nowHost = x; }}></div>`)}
       ${Part("排隊中", (x) => { queueCount = x; }, html`<div ref=${(x) => { queueHost = x; }}></div>`)}
       ${Part("今天做完的", (x) => { doneCount = x; }, html`<div ref=${(x) => { doneHost = x; }}></div>`)}
-      ${Part("做之前會先問你的事", null, html`<div class="col g5" ref=${(x) => { gateHost = x; }}></div>`)}
+      <section class="section part" aria-label="要不要先問你">
+        ${SectionHead("要不要先問你", { sub: asks.length ? "打開是直接做，關掉是先問你" : "" })}
+        ${asks.length ? html`<div class="list">${asks.map((k) => k.el)}</div>` : html`<p class="mo-none">「${m.name}」做的事都收得回來，不會另外停下來問你。做完會寫在動態裡。</p>`}
+        ${m.out ? html`<div ref=${(x) => { outHost = x; }}></div>` : null}
+      </section>
       ${Part("會影響它的技能", null, html`<div ref=${(x) => { skillHost = x; }}></div>`)}`,
   });
 

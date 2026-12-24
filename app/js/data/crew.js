@@ -9,7 +9,7 @@
 // 功能的開關還是在調度台（desk.modulesOn），這裡不另外記一份，兩邊才不會打架。
 
 import { createStore } from "../core/store.js";
-import { MODULES, getModule } from "./dispatch.js";
+import { MODULES, getModule, matchModules } from "./dispatch.js";
 import { BOT_COLORS, isBotColor } from "./palette.js";
 import { LOOKS, isLook, isMat, isPic } from "./figures.js";
 import { MINE } from "./crew-mine.js";
@@ -187,6 +187,66 @@ export function moveModule(moduleId, botId) {
   crew.set({ bots: S().bots.map((b) => (b.id === botId ? { ...b, mods: [...b.mods, moduleId] } : { ...b, mods: b.mods.filter((m) => m !== moduleId) })) });
   return getBot(botId);
 }
+/* ------------------------------------------------------------------ 「以後文案都給 Claude 寫」 */
+
+const DUTY = { copy: /寫?文案|寫文(?![件案])|貼文內容/, poster: /圖(?!書)|美編|海報|畫/, cs: /客服|回(?:覆)?(?:客人|訊息|私訊)/, quote: /報價/, ship: /出貨|寄件|寄貨/, blast: /群發|推播/, post: /發文|貼文(?!內容)|社群|小編/, report: /報表|數字/, recon: /對帳|帳/, patrol: /海巡|找客源/,
+  stock: /庫存/, member: /會員/, pool: /叫貨|湊單|拼單|下單/, vendor: /廠商/, catalog: /上架|商品資料/, arrive: /點貨|到貨/, gig: /接案/, archive: /歸檔|備份|檔案/, order: /查?訂單/ };
+const GIVE_TO = "(?:交給|改給|換給|派給|轉給|改由|改成|換成|給|叫|讓|由|請|換|派|找|用|歸)";
+const FROM_NOW = /以後|往後|今後|從?(?:現在|今天)(?:起|開始)|都|改(?:給|由|成)|換(?:給|成)?|交給|負責|專門|歸/, THIS_ONE = /[這那](?:篇|張|件|個|次|批|則|一)|今天(?!起|開始)|明天|剛剛|剛才|幫我|[嗎?？]/, NOT_TO = /不要|不用|不能|不准|別|不給/;
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
+const AI_ALSO = [[/grok/i, "grok\\s*(?:bot)?|gork\\s*(?:bot)?"], [/gpt/i, "chat\\s*gpt|gpt"], [/claude/i, "claude|克勞德"], [/gemini/i, "gemini"]];
+/** 名單上的名字 → 一條規則。AI 的簡稱也認得（grok、GPT） */
+const nameOfAi = (a) => [esc(a.name), ...AI_ALSO.filter(([re]) => re.test(a.name)).map(([, x]) => x)].join("|");
+/** 這個功能交給這個 AI 的話，給它底下哪一個 bot：做同一類事的先，再來是手上最少的 */
+function seatIn(aiId, moduleId) {
+  const lane = getModule(moduleId).lane, kin = (b) => b.mods.filter((m) => getModule(m)?.lane === lane).length;
+  return [...S().bots.filter((b) => b.ai === aiId)].sort((a, b) => (kin(b) > 0) - (kin(a) > 0) || a.mods.length - b.mods.length)[0] || null;
+}
+/**
+ * 話裡有沒有「哪個功能以後給誰做」：「以後文案都給 Claude 寫」「客服交給 Grok 的小安」「ChatGPT 負責做圖」。只看懂，不會動到名單。
+ * 回傳 { moves: [{ module, ai, bot, was }], rest: 拿掉這幾句之後剩下的話 }。bot 是空的＝那個 AI 底下還沒有 bot；was＝原本是誰（一樣就是本來就這樣）
+ * 有別的條件（新品的文案才給 Claude）、只講這一次（這篇叫 Claude 寫）、叫它不要的，都不算
+ */
+export function takeDuty(text) {
+  const bits = String(text || "").split(/([，,。；;！!\n]+)/), moves = [];
+  let rest = "";
+  const ais = S().ais.map((a) => ({ ai: a, re: nameOfAi(a) })), bots = S().bots.map((b) => ({ bot: b, re: esc(b.name) })).sort((a, b) => b.bot.name.length - a.bot.name.length);
+  const anyAi = ais.map((x) => x.re).join("|"), anyBot = bots.map((x) => x.re).join("|");
+  const to = new RegExp(`${GIVE_TO}\\s*(?:(${anyAi})\\s*(?:的)?\\s*(${anyBot})?|(${anyBot}))`, "i"), does = new RegExp(`(${anyAi})\\s*(?:以後|往後)?(?:都|就|來|去|要|專門)*(?:負責|專門|管)`, "i"), same = (re, x) => new RegExp(`^(?:${re})$`, "i").test(String(x || "").trim());
+  for (let i = 0; i < bits.length; i += 2) {
+    const c = bits[i] || "", m = FROM_NOW.test(c) && !THIS_ONE.test(c) && !NOT_TO.test(c) ? to.exec(c) || does.exec(c) : null, sep = bits[i + 1] || "";
+    const ai = m && m[1] ? ais.find((x) => same(x.re, m[1]))?.ai : null, named = m && (m[2] || m[3]) ? bots.find((x) => same(x.re, m[2] || m[3]) && (!ai || x.bot.ai === ai.id))?.bot : null;
+    const others = m ? c.replace(m[0], " ") : "", ids = m ? Object.keys(DUTY).filter((id) => DUTY[id].test(others)) : [], mods = ids.length ? ids : m ? matchModules(others) : [];
+    // 還剩別的字：有條件的（新品的文案…），名單上記不了，當成一般的規矩
+    const more = others.replace(FROM_NOW, " ").replace(new RegExp(Object.values(DUTY).map((x) => x.source).join("|"), "g"), " ").replace(/以後|往後|今後|從?(?:現在|今天)(?:起|開始)|專門|負責|處理|[都就也把的來去做寫畫弄發回算管跑查找和跟與及、會要請了吧喔啦好寄件貨單客人它他她\s]/g, "");
+    if (!m || !mods.length || !(ai || named) || more) { rest += c + sep; continue; }
+    for (const module of mods) { const was = botOf(module), bot = named || (was?.ai === ai.id ? was : seatIn(ai.id, module)); moves.push({ module, ai: ai || getAi(named.ai), bot, was }); }
+  }
+  return { moves, rest: moves.length ? rest.replace(/^[，,。；;！!\s]+|[，,；;\s]+$/g, "") : String(text || "") };
+}
+/** 照 takeDuty 看懂的換人做。那個 AI 底下還沒有 bot 的，幫它開一個。回傳 { moves, back: 復原用的（undoDuty） } */
+export function giveDuty(moves) {
+  const done = [], back = [];
+  for (const x of moves) {
+    if (sameSeat(x)) { done.push({ ...x, bot: x.was }); continue; }
+    const name = getModule(x.module).name, bot = x.bot ? moveModule(x.module, x.bot.id) : saveBot({ name: [name, `${name}2`].find((n) => !sameName(n)) || x.ai.name, ai: x.ai.id, mods: [x.module] });
+    back.unshift({ module: x.module, from: x.was?.id || "", made: x.bot ? "" : bot.id });
+    done.push({ ...x, bot });
+  }
+  return { moves: done, back };
+}
+const sameSeat = ({ ai, bot, was }) => !!was && (bot ? was.id === bot.id : was.ai === ai.id);
+/** 換人做的復原：功能還給原本的 bot，為了這件事開的 bot 收掉 */
+export function undoDuty(back = []) {
+  for (const x of back) { if (getBot(x.from)) moveModule(x.module, x.from); if (x.made && getBot(x.made) && !getBot(x.made).mods.length) removeBot(x.made); }
+}
+/** 換人做這件事，用說的：「以後「寫文案」給 Claude 的「…」做」 */
+export function dutySay({ module, ai, bot, was }) {
+  const what = getModule(module).name, who = bot ? `${ai.name} 的「${bot.name}」` : ai.name;
+  if (sameSeat({ ai, bot, was })) return { text: `「${what}」本來就是 ${ai.name} 的「${was.name}」在做`, hint: "不用換", icon: "check" };
+  return { text: `以後「${what}」給 ${who}做`, hint: was ? `原本是 ${getAi(was.ai)?.name || ""} 的「${was.name}」；到「bot」可以再換` : "到「bot」可以再換", icon: "swap" };
+}
+
 /** 把 bot 換到別的 AI（之後它做的事算那個 AI 的用量） */
 export const setBotAi = (botId, aiId) => { if (getAi(aiId)) crew.set({ bots: S().bots.map((b) => (b.id === botId ? { ...b, ai: aiId } : b)) }); };
 
@@ -214,22 +274,26 @@ export const resetCrew = () => crew.reset();
 const RANK = { run: 0, stuck: 1, wait: 2, todo: 3, done: 4 };
 
 /**
- * 一件事（案子）派了哪些 bot，照上場的順序；同一個 bot 做兩站只列一次。
+ * 一件事（案子）派了哪些 bot，照上場的順序；同一個 bot 做兩站只列一次。有站卡住、來幫忙解決的 bot 也算在裡面。
  * 回傳 [{ bot, ai, state, texts: [做什麼…], gate, hard }]
  *   state：它在這個案子裡現在的樣子 run 在做｜stuck 卡住｜wait 等你同意｜todo 還沒輪到｜done 做完了
  */
 export function teamOf(task) {
   const seen = new Map();
-  for (const x of task?.steps || []) {
-    const bot = botOf(x.module);
-    if (!bot) continue;
-    const asks = !!x.gate && !x.approved && x.state !== "done";
+  const add = (moduleId, state, text, asks = false, hard = false) => {
+    const bot = botOf(moduleId);
+    if (!bot) return;
     const row = seen.get(bot.id) || { bot, ai: getAi(bot.ai), state: "done", texts: [], gate: false, hard: false };
-    if (RANK[x.state] < RANK[row.state]) row.state = x.state;
-    row.texts.push(x.text);
+    if (RANK[state] < RANK[row.state]) row.state = state;
+    row.texts.push(text);
     row.gate = row.gate || asks;
-    row.hard = row.hard || (asks && !!x.gate.hard);
+    row.hard = row.hard || (asks && hard);
     seen.set(bot.id, row);
+  };
+  for (const x of task?.steps || []) {
+    const asks = !!x.gate && !x.approved && x.state !== "done";
+    add(x.module, x.state, x.text, asks, !!x.gate?.hard);
+    for (const f of [...(x.fixed || []), ...(x.fix ? [x.fix] : [])]) if (f.who !== x.module) add(f.who, f === x.fix ? "run" : "done", f.how);
   }
   return [...seen.values()];
 }

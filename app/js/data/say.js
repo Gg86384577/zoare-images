@@ -1,16 +1,19 @@
 // ZOARÉ 調度台 — 用講的交代：聽到一句話之後的事（純邏輯：不碰畫面，也不存任何東西）
 //
 //   cleanSay、sayFromUrl  外面帶進來的字先洗乾淨：一律當純文字、限長度、拿掉看不見的控制字元
-//   understand            先看懂、不動手。跟打字交代（data/console.js 的 give）同一套規則，但什麼都不存；
-//                         按了「照這樣做」才真的 give。所以取消不會留下東西，外面的連結也不能偷偷存規則或開始做事。
-//                         （測試會拿一堆句子跟 give 比，兩邊不一樣就會抓到）
+//   understand            先看懂、不動手。跟打字交代（data/handover.js）同一套規則，但什麼都不存；真的要做的時候才 handOver。
+//                         alone＝不用他按，直接去做：話裡有「以後都…」「記住…」、只是開專案，或開著「自動執行」。
+//                         別人傳來的連結永遠要他按（ask），所以連結不能偷偷存規則或開始做事。
+//                         （測試會拿一堆句子跟真的交代比，兩邊不一樣就會抓到）
 //   readBack              把看懂的事說回來：大字一句、幾個重點、唸出來的整段
 //   sayAddress            iPhone 捷徑要貼的網址
 
-import { getModule, matchModules, detectSkill, splitSay, justPolite, planTask, stepsFor, applySkills, parseRecur, sameRule, monthText, recurJob, nextRun, schedule, treeOf, effectHint, MIN, DAY } from "./dispatch.js";
+import { getModule, matchModules, detectSkill, planTask, stepsFor, applySkills, parseRecur, sameRule, monthText, recurJob, nextRun, schedule, treeOf, effectHint, learn, autoRule, MIN, DAY, sortSay, switchAuto, ASKS, askedRule, kindNoun, kindStateOf } from "./dispatch.js";
 import { stagesOf } from "./stages.js";
-import { chiefName, teamOf, teamCount } from "./crew.js";
+import { takeProjects, takeNotes, whereIs, getProject, PLACES } from "./memory.js";
+import { chiefName, teamOf, teamCount, takeDuty, dutySay } from "./crew.js";
 import { dur } from "../core/format.js";
+import { toHant } from "../core/hant.js";
 
 export const SAY_MAX = 300;             // 一次最多幾個字，跟打字的上限一樣
 
@@ -18,7 +21,7 @@ export const SAY_MAX = 300;             // 一次最多幾個字，跟打字的�
 
 /** 洗乾淨：換行當句號；看不見的控制字元（包含會把字倒過來排的那種）拿掉；太長就切掉 */
 export function cleanSay(text) {
-  const t = String(text ?? "").normalize("NFC")
+  const t = toHant(String(text ?? "").normalize("NFC"))
     .replace(/\s*[\r\n\u2028\u2029]+\s*/g, "。").replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, "")
     .replace(/。{2,}/g, "。").replace(/^[\s。，,、；;.]+/, "");
   return [...t].slice(0, SAY_MAX).join("").replace(/[\s。]+$/, "");
@@ -33,9 +36,10 @@ function decode(s) {
 
 /**
  * 網址裡有沒有帶一句話。兩種寫法都認：
- *   desk.html#say=…   say= 後面全部都是那句話（這種不會送到網站主機，建議用這種）
+ *   desk.html#say=…            say= 後面全部都是那句話（這種不會送到網站主機，建議用這種）
+ *   desk.html#k=密碼&say=…      他自己的捷徑：k 是這台手機的密碼，對得上才算是他說的（對不對由 main-desk.js 看）
  *   desk.html?say=…
- * 有的話回傳 { text, clean }：洗乾淨的那句話、把它拿掉之後的網址；沒有就是 null
+ * 有的話回傳 { text, key, clean }：洗乾淨的那句話、帶來的密碼、把它們拿掉之後的網址；沒有就是 null
  */
 export function sayFromUrl(href) {
   const [front, ...tail] = String(href || "").split("#");
@@ -44,15 +48,16 @@ export function sayFromUrl(href) {
   const pairs = query.split("&").filter(Boolean), isSay = (p) => /^say=/i.test(p);
   const inQuery = pairs.find(isSay);
   if (!inHash && inQuery == null) return null;
-  const rest = pairs.filter((p) => !isSay(p)).join("&"), at = inHash ? inHash[1] || "" : hash;
-  return { text: cleanSay(decode(inHash ? inHash[2] : inQuery.slice(4))), clean: path + (rest ? "?" + rest : "") + (at ? "#" + at : "") };
+  const lead = inHash?.[1] || "", key = /^k=([\w-]{8,64})$/.exec(lead)?.[1] || "";
+  const rest = pairs.filter((p) => !isSay(p)).join("&"), at = key ? "" : inHash ? lead : hash;
+  return { text: cleanSay(decode(inHash ? inHash[2] : inQuery.slice(4))), key, clean: path + (rest ? "?" + rest : "") + (at ? "#" + at : "") };
 }
 
-/** iPhone 捷徑要打開的網址，後面接你說的話。why 有東西＝這個網址不能拿去用：frame 在預覽框裡｜local 只在這台電腦上 */
-export function sayAddress(loc, inFrame = false) {
+/** iPhone 捷徑要打開的網址，後面接你說的話。key＝這台手機的密碼（有帶才不用再按一次）。why 有東西＝這個網址不能拿去用：frame 在預覽框裡｜local 只在這台電腦上 */
+export function sayAddress(loc, inFrame = false, key = "") {
   const host = loc?.hostname || "";
   const local = loc?.protocol !== "https:" || !host || /^(?:localhost|127\.|10\.|192\.168\.|\[)|\.local$/i.test(host);
-  return { url: `${loc?.origin || ""}${loc?.pathname || ""}#say=`, why: inFrame ? "frame" : local ? "local" : "" };
+  return { url: `${loc?.origin || ""}${loc?.pathname || ""}#${key ? `k=${key}&` : ""}say=`, why: inFrame ? "frame" : local ? "local" : "" };
 }
 
 /* ------------------------------------------------------------------ 這句話像什麼 */
@@ -72,30 +77,36 @@ export const seemsCut = (text) => CUT.test(String(text || "").trim());
 const POLITE_ASK = /^(?:你|妳)?(?:可不可以|能不能|可以|可否|方便|能)/;
 const PLEASE = /幫我|幫忙|麻煩|拜託|一下|然後|順便|^\s*(?:請|把|去|叫|跟|給|查|看|問|找|確認|通知|提醒)/;      // 一定是在叫人做事
 const START = /^\s*(?:再|先|要|做|寫|發|寄|回|算|整理|更新|準備|上架|下架|記)/;                              // 動詞開頭：「發一篇文」是交代，「發文了沒」是在問
-const ASKING = /[?？]\s*$|(?:嗎|呢)[\s。.]*$|(?:了|好|完|過)沒有?[\s。.]*$|什麼|哪[些裡個一位]|到哪|誰|幾[點個件張筆天位]|多少|多久|為什麼|怎麼|是不是|有沒有|進度/;
+const ASKING = /[?？]\s*$|(?:嗎|呢)[\s。.]*$|(?:了|好|完|過)沒有?[\s。.]*$|什麼|哪(?:[些裡個一位]|(?=[\s?？。.]*$))|到哪|誰|幾[點個件張筆天位]|多少|多久|為什麼|怎麼|是不是|有沒有|進度|幹(?:嘛|什麼)/;
 const IS_DONE = /(?:了|好|完|過)(?:沒有?|嗎)[\s?？。.]*$/;
+const ORDERS = /[，,。；;！!]\s*(?:就|再|先|那|你|妳)*(?:請|把|將|去|叫|跟|給|幫|查|找|回|報|傳|寄|發|送|改|通知|提醒|告訴)/;      // 「小美在問外套多少錢，把報價傳給她」：後半句是在叫人做事
 /** 是在問事情，不是叫人去做（「可以幫我查訂單嗎」是客氣的交代，不算問） */
 export function isQuestion(text) {
   const t = String(text || "").replace(POLITE_ASK, "");
-  return ASKING.test(text) && !PLEASE.test(t) && (IS_DONE.test(t) || !START.test(t));
+  return ASKING.test(text) && !PLEASE.test(t) && !ORDERS.test(t) && (IS_DONE.test(t) || !START.test(t));
 }
 
-const ABOUT_DESK = /(?:做|忙|弄|處理|進行)到哪|進度|(?:等|要)我(?!們)|在(?:忙|做)什麼|卡住|幾件事|做完了?幾|還有(?:什麼|哪些)事/;
+const ABOUT_DESK = /(?:做|忙|弄|處理|進行|寫|畫|整理|準備)到哪|進度|(?:等|要)我(?!們)|在(?:忙|做|跑|處理|幹)(?:什麼|嘛|哪)|卡住|(?:幾|多少)[件事]|做完了?幾|(?:什麼|哪些)(?:工作|任務|事)|(?:做|忙|完成|處理)了(?:什麼|哪些|幾|多少)|(?:目前|現在|今天|今日|整體)(?:的)?(?:工作)?(?:狀況|情況|情形|狀態)|(?:誰|哪[個隻幾些](?:\s*bot)?)[^，,]{0,6}在(?:忙|做|跑|工作)/i;
 const LOOKS_UP = new Set(["order", "recon", "report", "member", "stock"]);      // 本來就是去查、去對的：問「好了沒」就是叫它去查
 /**
- * 在問調度員，不是要交代事情：desk 問現在做得怎麼樣（「做到哪了」「文案好了沒」）｜other 問別的（「現在幾點」）｜"" 不是在問
- * 「今天有幾張訂單？」這種查得到的，照樣是一件事：派人去查
+ * 在問調度員，不是要交代事情：desk 問現在做得怎麼樣（「做到哪了」「文案好了沒」）｜other 問別的（「現在幾點」「昨天的貼文在哪」）｜"" 不是在問
+ * 「今天有幾張訂單？」這種查得到的，照樣是一件事：派人去查。要寫、要發、要寄的不會因為一句問話就開始做，開著自動執行也一樣
  */
-function asksChief(text) {
+export function asksChief(text) {
   if (!isQuestion(text)) return "";
-  const mods = matchModules(text.replace(/(?:做|忙|弄|處理|進行)到哪了?/g, ""));
+  const mods = matchModules(text.replace(/(?:做|忙|弄|處理|進行|寫|畫|整理|準備)到哪了?/g, ""));
   if (!mods.length) return ABOUT_DESK.test(text) || IS_DONE.test(text) ? "desk" : "other";
-  return IS_DONE.test(text) && mods.some((m) => !LOOKS_UP.has(m)) ? "desk" : "";
+  if (mods.every((m) => LOOKS_UP.has(m))) return "";
+  return IS_DONE.test(text) || ABOUT_DESK.test(text) || /誰|哪(?:個|一個|隻)/.test(text) ? "desk" : "other";
+}
+
+/** 這一段是在問我，不是一件要做的事 → { text, ask: rule 規矩怎麼樣｜where 東西在哪｜desk 做得怎麼樣｜other 別的, where, kinds 問的是哪幾種規矩 }；不是在問是 null */
+export function askedIn(text) {
+  const rule = text ? askedRule(text) : null, where = text && !rule ? whereIs(text) : null, ask = rule ? "rule" : where ? "where" : text ? asksChief(text) : "";
+  return ask ? { text, ask, where, kinds: rule?.kinds || [] } : null;
 }
 
 /* ------------------------------------------------------------------ 看懂，但先不動手 */
-
-const sameSkill = (a, b) => (a.when || "每次") === (b.when || "每次") && a.then === b.then && (a.scope || []).join() === (b.scope || []).join();
 
 /** 聽不出要交給誰、他自己指定了：換成那個功能，再套一次規則（跟 console.js 的 reassign 一樣） */
 function handTo(task, moduleId, skills, now) {
@@ -106,29 +117,30 @@ function handTo(task, moduleId, skills, now) {
 
 /**
  * 看懂一句話。state＝調度台現在的狀態（desk.get()）。
- * asJob＝他說了「這是要交代的事」，就不當成問題；pick＝聽不出要交給誰的時候，他指定的功能。
- * 回傳 { kind, text, skills, task, ask, lookup }
- *   kind   job 要做的事（可能順便有規則）｜rule 只有規則｜unsure 聽不出要交給誰｜ask 在問我｜huh 聽不懂
- *   skills 聽到的規則，again＝本來就記著了；task 分配好的草稿（還沒存），already＝這個固定排程本來就有
+ * asJob＝他說了「這是要交代的事」，就不當成問題；pick＝聽不出要交給誰的時候，他指定的功能；ask＝別人傳來的，一定要他按。
+ * 回傳 { kind, text, projects, open, notes, skills, task, ask, where, lookup, alone }
+ *   kind     job 要做的事（可能順便有規則）｜rule 只有規則（或收回規則、開關自動執行）｜note 只是叫我記住一件事｜project 只是開專案｜open 要看一個已經有的專案
+ *            ｜unsure 聽不出要交給誰｜ask 在問我（ask：desk 做得怎麼樣｜rule 規矩怎麼樣，kinds 是哪幾種｜where 東西在哪｜other 別的）｜vague 是規矩，但聽不出在說哪一種事｜huh 聽不懂
+ *   asked    跟規矩、要記的事一起說的那個問題（askedIn）：不會變成一件事，另外回答
+ *   projects 要開的專案（名字）；open 要打開的專案（代號）；notes 要記住的事 [{ project 放哪, text, again }]；where 東西在哪（memory.js 的 whereIs）；skills 聽到的規則，again＝本來就記著了；task 分配好的草稿（還沒存），already＝這個固定排程本來就有
+ *   after    照這句話改過之後的規矩（問「會先問我嗎」的時候，照這份回答）
+ *   alone    不用他按，直接去做（跟 console.js 的 goesAlone 一樣）
  */
-export function understand(text, state, now, { asJob = false, pick = "" } = {}) {
-  const raw = cleanSay(text);
-  const out = { kind: "huh", text: raw, skills: [], task: null, ask: "", lookup: false };
-  if (!makesSense(raw)) return out;
-
+export function understand(text, state, now, { asJob = false, pick = "", ask = false } = {}) {
+  const raw = cleanSay(text), { moves, rest: said } = takeDuty(raw), { names, rest: told, open = "" } = takeProjects(said), { notes, rest: words } = takeNotes(told, { into: names.length ? "new" : "" });
+  const out = { kind: "huh", text: raw, duty: moves, projects: names, open, notes, skills: [], task: null, ask: "", where: null, kinds: [], asked: null, lookup: false, alone: false, drop: [], auto: null, vague: [], stopped: [], missed: [] };
   // 規則歸規則、要做的事歸要做的事；規則先假裝存好，這件事才套得到
-  const found = [], rest = [];
-  for (const p of splitSay(raw)) { const k = detectSkill(p); if (k) found.push(k); else rest.push(p); }
-  const todo = found.length ? rest.filter((p) => !justPolite(p)) : rest;
-  let skills = state.skills || [], seq = skills.reduce((n, k) => Math.max(n, k.seq || 0), 0);
-  for (const k of found) {
-    const old = skills.find((x) => sameSkill(x, k));
-    const kept = old ? { ...old, on: true, at: now, seq: ++seq } : { id: `say${seq + 1}`, ...k, at: now, seq: ++seq, on: true, uses: 0 };
-    skills = old ? skills.map((x) => (x.id === old.id ? kept : x)) : [kept, ...skills];
-    out.skills.push({ ...kept, again: !!old });
-  }
-  const recurText = found.map((k) => k.raw).find((r) => parseRecur(r) && matchModules(r).length);
-  const job = todo.join("，") || recurText || "";
+  const { found, todo: jobs, asks, drop, auto, vague, stopped, missed } = sortSay(words, state), todo = asJob || pick ? [...jobs, ...asks] : jobs;
+  if (!makesSense(raw) && !stopped.length && !missed.length && !moves.length && !notes.length) return out;
+  const kept = state.skills.map((k) => (drop.includes(k) ? { ...k, on: false } : k));
+  const { skills, saved } = learn(auto === null ? kept : switchAuto(kept, auto, now), found, now, (n) => `say${n}`);
+  Object.assign(out, { skills: saved, after: skills, drop, auto, vague, stopped, missed });
+  const recurText = found.find((k) => parseRecur(k.raw) && (k.effect === "time" || matchModules(k.raw).length))?.raw;
+  const changed = moves.length + drop.length + stopped.length + missed.length > 0 || auto !== null;
+  const only = !out.skills.length && !names.length && !notes.length && !open && !changed && !(asks.length && todo.length);      // only＝除了這一句，沒有別的
+  const q = asJob || pick ? null : asks.length ? askedIn(asks[0]) : askedIn(only ? raw : todo.join("，"));
+  if (!only) out.asked = q;
+  const job = q && !asks.length && !only ? "" : todo.join("，") || recurText || "";
   if (job.length >= 3) {
     const p = planTask(job, { skills, modulesOn: state.modulesOn, now, window: state.settings.window });
     out.task = { id: "say", kind: p.kind, title: p.title, raw: job, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };
@@ -137,10 +149,12 @@ export function understand(text, state, now, { asJob = false, pick = "" } = {}) 
   }
 
   const known = out.task && matchModules(out.task.raw).length > 0;
-  out.ask = !asJob && out.task && !out.skills.length ? asksChief(raw) : "";
+  if (only && q && (q.where || q.ask === "rule" || out.task)) { out.ask = q.ask; out.where = q.where; out.kinds = q.kinds; }
   out.lookup = !!known && !out.ask && isQuestion(raw);
-  out.kind = out.ask ? "ask" : out.task ? (known ? "job" : "unsure") : out.skills.length ? "rule" : "huh";
+  out.kind = out.ask ? "ask" : out.task ? (known ? "job" : "unsure") : out.skills.length || changed ? "rule" : names.length ? "project" : notes.length ? "note" : open ? "open" : vague.length ? "vague" : "huh";
   if (out.kind === "unsure" && getModule(pick)) { out.task = handTo(out.task, pick, skills, now); out.kind = "job"; }
+  const goes = state.settings.go !== false || out.skills.length > 0 || !!autoRule(skills);      // 順便叫我記一件事的，照設定：該先看方案的還是先看
+  out.alone = !ask && (["rule", "note", "project", "open"].includes(out.kind) || (out.kind === "job" && goes && out.task.steps.every((x) => state.modulesOn?.[x.module] !== false)));
   return out;
 }
 
@@ -164,11 +178,47 @@ function sayRule(rule) {
 
 /** 他說的「先問我」，換調度員唸回去就是「先問你」 */
 const toYou = (text) => String(text || "").replace(/我(?!們)/g, "你");
+// 前面已經說了是誰、是什麼事的（客人自付運費、退款不用問你、什麼事都直接做）：不用再加「都」
+const HAS_WHO = /^(?:客人|會員|廠商|大家|有人|我們|[小阿][\u4e00-\u9fff])|一律|^(?:全部|什麼|任何|所有|通通|統統|每[件種一]|只有|除了)|^(?![不直先自要給跟等用寫標加附放改把])[^，,]{2,10}?(?:都|全部|通通|不用|不要|不必|不准|先問|先給|先跟|要先|直接|自動|可以)/;
 /** 一條規則：「以後新品，先給你看過再發」 */
 function sayRuleOf(k) {
   const then = toYou(k.then).replace(/^都/, "");
-  return k.when && k.when !== "每次" ? `以後${toYou(k.when)}，${then}` : /^(?:以後|往後|每)/.test(then) ? then : `以後都${then}`;
+  return k.when && k.when !== "每次" ? `以後${toYou(k.when)}，${then}` : /^(?:以後|往後|每)/.test(then) ? then : HAS_WHO.test(then) ? `以後${then}` : `以後都${then}`;
 }
+
+/** 專案的名字；還沒開過的也說得出來（new＝同一句話剛要開的那一個） */
+const placeOf = (id) => getProject(id) || PLACES.find((p) => p.id === id);
+const placeName = (id, u) => placeOf(id)?.name || u.projects?.[0]?.project?.name || u.projects?.[0] || "";
+/** 叫我記住的事，一件一列（跟規則排在一起說）。will＝還沒記，等他按了才記 */
+export const sayNotes = (u, { will = false } = {}) => (u.notes || []).map((n) => ({ text: `「${n.text}」`, note: true, again: !!n.again, icon: placeOf(n.project)?.icon || "folder",
+  hint: n.again ? "這件本來就記著了" : `${will ? "會" : ""}記在「${placeName(n.project, u)}」，${n.project === "all" ? "每個" : "做這種事的"} AI 都會先看` }));
+
+/** 停下來的事、收回的規矩、開關自動執行：各是一句（跟規則排在一起說） */
+const WILL = { cancel: (t) => `取消「${t}」`, drop: (t) => `「${t}」不做了`, off: (t) => `「${t}」不再自動做`, pause: (t) => `先停下「${t}」` };
+const STOPPED = { cancel: ["取消了", "按「復原」就接著做"], drop: ["不做了", "還沒開始，直接拿掉了"], off: ["不會再自動做了", "固定排程先關掉，要用再打開"], pause: ["停下來了", "按「復原」就接著做，或到「進度」打開它按「繼續」"] };
+/** will＝還沒做，等他按了才做：說「要做什麼」，不說成已經做好了 */
+export const sayChanges = ({ drop = [], auto = null, stopped = [], missed = [], duty = null }, { will = false } = {}) => [
+  ...((Array.isArray(duty) ? duty : duty?.moves) || []).map(dutySay),
+  ...(will && stopped.length > 3 ? [{ text: stoppedText(stopped, true), hint: `${stopped.slice(0, 2).map((h) => `「${h.title}」`).join("")}等，都先停`, icon: "pause" }]
+    : will ? stopped.map((h) => ({ text: h.how === "skip" ? `「${h.title}」不${h.what}` : WILL[h.how](h.title), hint: "其他的照做", icon: h.how === "skip" || h.how === "drop" ? "x" : "pause" }))
+    : stopped.length > 3 ? [{ text: stoppedText(stopped), hint: "按「復原」就全部接著做；要一件一件來，到「進度」打開它按「繼續」", icon: "pause" }]
+    : stopped.map((h) => (h.how === "skip" ? { text: `「${h.title}」不${h.what}了`, hint: "其他的照做", icon: "x" } : { text: `「${h.title}」${STOPPED[h.how][0]}`, hint: STOPPED[h.how][1], icon: h.how === "drop" ? "x" : "pause" }))),
+  ...missed.map((t) => (/^(?:算了|不用了|不必了|沒事|免了|先不用|當我沒說)/.test(t) ? { text: "好，那就不動", hint: "沒有動到任何東西", icon: "check" } : { text: "現在沒有這種事在做", hint: `你說的「${t}」：已經做完、送出去的收不回來`, icon: "info" })),
+  ...drop.map((k) => ({ text: will ? `收回「${k.name}」` : `「${k.name}」收回了`, hint: "這條先關掉，要用再到技能裡打開", icon: "undo" })),
+  ...(auto === null ? [] : [auto ? { text: will ? "打開自動執行" : "自動執行打開了", hint: "以後全部直接做，不再問你", icon: "bolt" } : { text: will ? "關掉自動執行" : "自動執行關掉了", hint: "該問的，先問你", icon: "pause" }]),
+];
+/** 一次停了好幾件：「6 件事都停下來了，3 條固定排程也先關掉」；will＝還沒停：「停下 6 件事，關掉 3 條固定排程」 */
+function stoppedText(stopped, will = false) {
+  const daily = stopped.filter((h) => h.rid).length, n = stopped.length - daily;
+  if (will) return [n && `停下 ${n} 件事`, daily && `關掉 ${daily} 條固定排程`].filter(Boolean).join("，");
+  return [n && `${n} 件事都停下來了`, daily && `${daily} 條固定排程${n ? "也" : ""}先關掉`].filter(Boolean).join("，");
+}
+/** 是規矩，但聽不出在說哪一種事：跟他說怎麼講 */
+export const VAGUE = { title: "這句我對不上是在說哪一種事", note: "講清楚是哪一種，例：「以後發文都直接發」「發文那條取消」。要全部都不問，就說「打開自動執行」。" };
+/** 聽不懂的時候，跟他說怎麼講 */
+export const HUH = "直接說要做的事就好。想讓我記住，就說「記住…」或「以後都…」。";
+/** 規矩可以這樣說：對不上的時候，給他點 */
+export const RULE_TIPS = ["以後發文都直接發", "以後付款都先問我", "打開自動執行"];
 
 /** 做什麼、照什麼順序：「先寫文案，同時做宣傳圖，都好了再發到 IG」。要等到某個時間的，時間寫在那一段前面（固定排程開頭就說過時間了，不用） */
 function sayOrder({ steps, recur }, now) {
@@ -191,13 +241,10 @@ function sayTeam(task) {
   return n.byAi.length === 1 ? `派 ${n.total} 個 bot，都是 ${n.byAi[0].ai.name} 的` : `派 ${n.total} 個 bot，${n.byAi.map((x) => `${x.ai.name} ${x.n} 個`).join("、")}`;
 }
 
-/** 哪些事會停下來先問他：不能反悔的說「一定」 */
-function sayAsks(task) {
-  const names = (hard) => [...new Set(task.steps.filter((s) => s.gate && !!s.gate.hard === hard).map((s) => s.gate.text))];
-  const hard = names(true), soft = names(false).filter((x) => !hard.includes(x));
-  const list = (xs) => (xs.length > 1 ? xs.map((x) => `「${x}」`).join("") : xs[0]);
-  return [hard.length ? `${list(hard)}之前，一定先問你` : "", soft.length ? `${list(soft)}之前，會先問你` : ""].filter(Boolean);
-}
+const quoted = (xs) => (xs.length > 1 ? xs.map((x) => `「${x}」`).join("") : xs[0]);
+/** 哪些事會停下來先問他；哪些本來要問、照他說過的規矩不用問了 */
+const sayAsks = (task) => { const xs = [...new Set(task.steps.filter((s) => s.gate).map((s) => s.gate.text))]; return xs.length ? `${quoted(xs)}之前，會先問你` : ""; };
+const sayFree = (task) => { const xs = [...new Set(task.steps.filter((s) => s.freed && !s.gate).map((s) => s.freed.text))]; return xs.length ? `${quoted(xs)}直接做，不用問你` : ""; };
 
 /** 什麼時候好（照現在排隊的情況算）：{ at, late 晚幾分鐘, off 關著的模組 }；固定排程是下一次什麼時候開始 */
 function timing(task, state, now) {
@@ -214,6 +261,18 @@ function deskNow(state, now) {
   const open = [n.waiting ? `${n.waiting} 件事在等你同意` : "", n.stuck ? `${n.stuck} 件卡住了` : "", busy ? `${busy} 件在做` : ""].filter(Boolean);
   return { text: `現在${open.length ? `有 ${open.join("，")}` : "沒有事情在做"}${n.doneToday ? `，今天做完 ${n.doneToday} 件` : ""}`, go: n.waiting + n.stuck ? "inbox" : busy ? "overview" : "" };
 }
+/** 他問的規矩現在怎麼樣（「發文會先問我嗎」「自動執行開著嗎」）→ { title, note, tip 想改的話可以這樣說 } */
+function ruleNow(kinds, skills) {
+  const all = (kinds.length ? kinds : ASKS.map((a) => a.id)).map((id) => ({ id, name: kindNoun(id), ...kindStateOf(skills, id) })), asks = all.filter((x) => !x.auto), free = all.filter((x) => x.auto), names = (xs) => xs.map((x) => x.name).join("、");
+  const odd = [...new Set(all.flatMap((x) => x.except.filter((e) => !e.mix && e.label).map((e) => `${e.label.replace(/的$/, "")}的${x.name}${e.auto ? "直接做" : "會先問你"}`)))].slice(0, 3);
+  if (!kinds.length) {
+    const on = autoRule(skills);
+    return on ? { title: asks.length ? `自動執行開著，還有 ${asks.length} 種事會先問你` : "自動執行開著，全部直接做", note: [asks.length ? names(asks) : "", ...odd].filter(Boolean).join("；"), tip: "關掉自動執行" }
+      : { title: asks.length ? `自動執行關著，有 ${asks.length} 種事會先問你` : "現在全部直接做，不會問你", note: [asks.length ? names(asks) : "", asks.length && free.length ? `${names(free)}直接做` : "", ...odd].filter(Boolean).join("；"), tip: "打開自動執行" };
+  }
+  const title = asks.length && free.length ? `${names(asks)}會先問你，${names(free)}直接做` : asks.length ? `${names(asks)}現在會先問你` : `${names(free)}現在直接做，不會問你`;
+  return { title, note: odd.join("；"), tip: asks.length ? `以後${names(asks)}都直接做` : `以後${names(free)}都先問我` };
+}
 /** 他問的那種事做得怎麼樣（「文案好了沒」）：看最近交代的、有這一站的那件 */
 function stepNow(mods, state, now) {
   const has = (t) => t.steps.find((s) => mods.includes(s.module));
@@ -226,19 +285,38 @@ function stepNow(mods, state, now) {
 
 /**
  * 把看懂的事說回來。回傳
- *   title 大字那一句｜note 補一句小字｜rules 規則（[{ text, hint, again }]）｜say 唸出來的整段
- *   asks 會先問他的事（[文字]，hard＝有不能反悔的）｜when { at 幾點好, tone, stop 會停在哪, lateBy 會晚多久 }
- *   go 可以去哪裡看（inbox 有事等他｜overview 有事在做）｜taskId 他問的那件事
+ *   title 大字那一句｜note 補一句小字｜rules 規則（[{ text, hint, again }]）｜projects 要開的專案（名字）｜say 唸出來的整段
+ *   asks 會先問他什麼（hard＝裡面有收不回來的）｜free 不用問了的｜when { at 幾點好, tone, stop 會停在哪, lateBy 會晚多久 }
+ *   go 可以去哪裡看（inbox 有事等他｜overview 有事在做｜cset 設定）｜tip 想改規矩的話可以這樣說｜taskId 他問的那件事｜projectId 他問的東西在哪個專案｜also 順便問的那一句的回答（一樣是這種樣子）
  */
 export function readBack(u, state, now) {
   const me = chiefName();
-  const rules = u.skills.map((k) => ({ text: sayRuleOf(k), hint: effectHint(k), again: k.again }));
-  const told = rules.map((r) => r.text + (r.again ? "，這條本來就記著" : "")).join("；");
-  const out = { title: "", note: "", rules, asks: [], hard: false, when: null, go: "", taskId: "", say: "" };
+  const will = !u.alone && ["rule", "note", "project"].includes(u.kind);
+  const rules = [...sayChanges(u, { will: will && u.kind === "rule" }), ...u.skills.map((k) => ({ text: sayRuleOf(k), hint: effectHint(k), again: k.again })), ...sayNotes(u, { will })];
+  const opens = u.projects.length ? `${u.projects.map((x) => `「${x}」`).join("、")}專案` : "";
+  const told = [...rules.map((r) => (r.note ? `${will ? "要記住" : "記住"}：${toYou(r.text)}` : r.text) + (r.again ? `，這${r.note ? "件" : "條"}本來就記著` : "")), opens && u.kind !== "project" ? `開${opens}` : ""].filter(Boolean).join("；");
+  const out = { title: "", note: "", rules, projects: u.projects, asks: "", free: "", hard: false, when: null, go: "", taskId: "", projectId: "", tip: "", also: null, say: "" };
+  if (u.asked) out.also = readBack({ ...u, ...u.asked, kind: "ask", asked: null, skills: [], notes: [], projects: [], duty: [], drop: [], stopped: [], missed: [], auto: null }, state, now);
   // 唸的時候不唸引號；每一句後面都要有標點，聲音才會停頓
-  const say = (...parts) => ({ ...out, say: parts.filter(Boolean).map((x) => x.replace(/[「」]/g, "").replace(/／/g, "或").replace(/[。.]*$/, (e) => (/[？?]$/.test(x) ? e : "。"))).join("") });
+  const say = (...parts) => ({ ...out, say: [...parts, out.also?.say].filter(Boolean).map((x) => x.replace(/[「」]/g, "").replace(/／/g, "或").replace(/[。.]*$/, (e) => (/[？?]$/.test(x) ? e : "。"))).join("") });
 
-  if (u.kind === "huh") { out.title = "這句我聽不出要做什麼"; out.note = "直接說要做的事就好；想讓我記住規矩，就說「以後…都…」。"; return say(out.title, "再說一次好嗎？"); }
+  if (u.kind === "huh") { out.title = "這句我聽不出要做什麼"; out.note = HUH; return say(out.title, "再說一次好嗎？"); }
+  if (u.kind === "vague") { Object.assign(out, VAGUE); return say(VAGUE.title, "再說清楚一點好嗎？"); }
+  if (u.ask === "where") {
+    const { text, project } = u.where, cut = text.indexOf("。") + 1;      // 「在「文案」專案。最近一份：…」：在哪放大字，哪一份放下面
+    out.title = cut ? text.slice(0, cut - 1) : text; out.note = cut ? text.slice(cut) : "";
+    out.projectId = project?.id || "";
+    return say(...text.split("。"));
+  }
+  if (u.ask === "rule") {
+    const d = ruleNow(u.kinds, u.after || state.skills);
+    Object.assign(out, { title: d.title, note: d.note, tip: d.tip, go: "cset" });
+    return say(d.title, d.note, `想改的話，說：${d.tip}`);
+  }
+  if (u.kind === "open") {
+    out.title = `打開「${placeName(u.open, u)}」專案`; out.projectId = u.open;
+    return say(out.title);
+  }
   if (u.kind === "ask") {
     const d = (u.ask === "desk" && stepNow(matchModules(u.text), state, now)) || deskNow(state, now);
     out.go = d.go || ""; out.taskId = d.taskId || "";
@@ -246,10 +324,16 @@ export function readBack(u, state, now) {
     out.note = u.ask === "desk" ? d.note || "要派人去做的話，直接說要做什麼。" : `不是要交代的事，所以我沒有派人。${d.text}。`;
     return u.ask === "desk" ? say(d.text) : say("這句比較像在問我，不是要交代的事", d.text);
   }
-  if (u.kind === "rule") {
-    out.title = rules.length === 1 ? rules[0].text : `${rules.length} 條規矩，我都記住`;
-    out.note = rules.length === 1 ? (rules[0].again ? "這條本來就記著了，按一下就照這條做。" : rules[0].hint) : "";
-    return say(`${me}聽到了`, told, "要這樣記住嗎？");
+  if (u.kind === "project") {
+    out.title = u.alone ? `${opens}開好了` : `開${opens}`;
+    out.note = "之後提到它的事、它的規矩，都會收在一起。";
+    return u.alone ? say(out.title, told) : say(`${me}聽到了`, told, `要開${opens}嗎？`);
+  }
+  if (u.kind === "rule" || u.kind === "note") {
+    const kept = u.skills.length + u.notes.length > 0;
+    out.title = rules.length === 1 ? rules[0].text : `${rules.length} ${u.skills.length && !u.notes.length ? "條規矩" : "件事"}${kept ? (u.alone ? "，我都記住" : "") : "，一起改"}`;
+    out.note = rules.length !== 1 ? "" : rules[0].again && !rules[0].note ? "這條本來就記著了。" : rules[0].hint;
+    return u.alone ? say(rules.every((x) => x.again) ? `${me}聽到了` : kept ? `${me}記住了` : "好", kept && rules.every((x) => x.note) ? told.replace(/(^|；)記住：/g, "$1") : told) : say(`${me}聽到了`, told, "要這樣記住嗎？");
   }
   if (u.kind === "unsure") {
     const keep = u.task.recur ? "排進固定排程" : "記下來";
@@ -259,12 +343,13 @@ export function readBack(u, state, now) {
   }
 
   const t = u.task, w = timing(t, state, now), order = sayOrder(t, now);
-  out.asks = sayAsks(t); out.hard = t.steps.some((s) => s.gate?.hard);
+  out.asks = sayAsks(t); out.free = sayFree(t); out.hard = t.steps.some((s) => s.gate?.hard);
   out.title = t.recur ? `${sayRule(t.recur)}，${order}` : u.lookup ? `我派人去看：${order}` : order;
   if (t.already) out.note = t.already === "on" ? "這個固定排程本來就有了，不會多排一次。" : "這個固定排程之前關掉了，會幫你重新打開。";
   const stop = w.off.length ? `${w.off.map((x) => `「${x}」`).join("")}現在關著，做到那裡會停下來` : "";
   const lateBy = w.late ? `會晚${dur(w.late).replace("約", "大約")}` : "";
   out.when = { at: w.at, tone: stop ? "need" : lateBy ? "late" : "", stop, lateBy };
-  return say(`${me}聽到了`, told, out.title, sayTeam(t), ...out.asks,
-    stop ? `不過${stop}` : t.recur ? `下一次是${sayTime(w.at, now)}` : `${out.asks.length ? "你馬上同意的話，" : ""}大約${sayTime(w.at, now)}做完${lateBy ? `，${lateBy}` : ""}`, "這樣可以嗎？");
+  return say(`${me}聽到了`, told, out.title, sayTeam(t), out.asks,
+    stop ? `不過${stop}` : t.recur ? `下一次是${sayTime(w.at, now)}` : `${out.asks ? "你馬上同意的話，" : ""}大約${sayTime(w.at, now)}做完${lateBy ? `，${lateBy}` : ""}`,
+    u.alone ? (t.recur ? "時間到就自己做" : "這就去做") : "這樣可以嗎？");
 }

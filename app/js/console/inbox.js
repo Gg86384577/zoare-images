@@ -1,6 +1,6 @@
 // 調度台 — 等你處理：要你同意的、卡住的，一件一張卡片，寫清楚「同意之後到底會發生什麼」。
-// 這個檔也放了總覽、任務細節、功能頁會一起用的零件（同意卡、退回面板、不能反悔的再確認、
-// 清單同步、跟著時間變的小字），所以那幾個畫面會從這裡 import。
+// 按一次就算數，不再問「確定嗎」；提示上可以復原。「以後都同意」＝這一種事以後直接做，不再來問。
+// 這個檔也放了總覽、任務細節、功能頁會一起用的零件（同意卡、退回面板、清單同步、跟著時間變的小字），所以那幾個畫面會從這裡 import。
 
 import { html, mount, uid } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -12,11 +12,11 @@ import { Shot, pageOf } from "../core/shot.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
 import { badgeOf, leadText } from "../data/rules.js";
-import { desk, clockNow, inbox, plan, getSkill, approve, reject, rejectText, retry } from "../data/console.js";
-import { getModule, earliestStart } from "../data/dispatch.js";
+import { desk, clockNow, inbox, plan, getTask, getSkill, approveAll, agreeAlways, reject, rejectText, retry, helpNow, fixesItself, isAuto } from "../data/console.js";
+import { getModule, earliestStart, kindsOf, askName } from "../data/dispatch.js";
 import { chiefName } from "../data/crew.js";
 import { ChiefFace } from "./botface.js";
-import { viewOf, LEVEL, clockText, when, follow } from "./view.js";
+import { viewOf, LEVEL, clockText, when, follow, undoable } from "./view.js";
 import { FaceOf, whoText } from "./team.js";
 
 const MIN = 60000;
@@ -66,6 +66,7 @@ export function paint(host, sig, render) {
 export const OFF_MS = 860;      // 蓋章＋滑出去一共多久（和 css 的 ap-off 一樣）
 function vanish(box, host, r, hr) {
   box.__gone = true;
+  steady(host, box.classList.contains("is-agreed") ? OFF_MS : 420);
   Object.assign(box.style, { position: "absolute", left: `${r.left - hr.left + host.scrollLeft}px`, top: `${r.top - hr.top + host.scrollTop}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0" });
   box.classList.add("is-leaving");
   const done = () => box.remove();
@@ -73,6 +74,13 @@ function vanish(box, host, r, hr) {
   setTimeout(done, box.classList.contains("is-agreed") ? OFF_MS + 80 : 600);
 }
 
+/** 剛按掉一張，後面那張會滑到手指底下：等它滑好再收下一下，連點兩下才不會連下一件也一起同意 */
+function steady(host, ms) {
+  host.__until = Math.max(host.__until || 0, performance.now() + ms);
+  if (host.__steady) return;
+  host.__steady = true;
+  host.addEventListener("click", (e) => { if (performance.now() < host.__until) { e.preventDefault(); e.stopPropagation(); } }, true);
+}
 /**
  * 把一排卡片同步成最新的資料：還在的留著（內容有變才換）、新來的浮出來、不見的淡出、順序變了就滑過去。
  * host 要有 .cx-list；o＝{ key, sig, render, wrap?, onChange? }
@@ -148,11 +156,21 @@ export function patchLive(root, now = clockNow()) {
 }
 
 
+/** 動態的一列：幾點、發生什麼事；那件事還在的話點了去看 */
+export function FeedRow(f) {
+  const [head, ...rest] = String(f.text).split("："), far = dayWord(f.at) !== "今天", open = f.taskId && getTask(f.taskId);
+  const inner = html`<span class="ov-feed-at num">${far ? html`<span>${dayWord(f.at)}</span>` : null}${hm(f.at)}</span>
+    <span class="grow">${rest.length ? html`<b>${head}</b>，${rest.join("：")}` : head}</span>${open ? icon("chev-r", "ic-xs") : null}`;
+  return open ? html`<button class="ov-feed-row" type="button" @click=${() => nav.push("task", { id: f.taskId })}>${inner}</button>` : html`<div class="ov-feed-row">${inner}</div>`;
+}
+/** 動態那一列的「指紋」 */
+export const feedSig = (f) => `${f.text}|${dayWord(f.at)}|${f.taskId && getTask(f.taskId) ? 1 : 0}`;
+
 /* ================================================================== 同意之後會怎樣 */
 
 export const needKey = (it) => `${it.task.id}/${it.step.id}`;
 /** 一張卡的「指紋」：這些有變才需要重畫 */
-export const needSig = (it, full = false) => JSON.stringify([it.kind, it.step.state, it.step.module, it.step.gate, it.step.why, it.task.title, it.task.priority?.level, shopState, full]);
+export const needSig = (it, full = false) => JSON.stringify([it.kind, it.step.state, it.step.module, it.step.gate, it.step.why, it.step.tries, it.kind === "stuck" && fixesItself(), it.task.title, it.task.priority?.level, shopState, full]);
 /** 排順序：要你同意的在前、卡住的在後；同一種裡面越急越前面、等越久越前面 */
 export const sortNeeds = (items) => [...items].sort((a, b) =>
   (a.kind === "approve" ? 0 : 1) - (b.kind === "approve" ? 0 : 1)
@@ -179,7 +197,7 @@ export function afterOf({ task, step }, now = clockNow(), p = plan()) {
   return { soon, start, act, why, text: soon ? `同意後，馬上${act}。` : `同意後，${clockAt(start, now)} ${act}。` };
 }
 
-/** 不能反悔的事：收不回來的是什麼 */
+/** 收不回來的事：收不回來的是什麼 */
 const NO_UNDO = [
   [/下單|付款|退款|匯/, "錢付出去、單下了就收不回來"],
   [/群發/, "訊息發出去就收不回來"],
@@ -188,14 +206,10 @@ const NO_UNDO = [
 ];
 export const noUndoText = (gate) => (NO_UNDO.find(([re]) => re.test(gate?.text || "")) || [null, "做了就收不回來"])[1];
 
-/** 為什麼這一站要先問你 */
+/** 為什麼這一站要先問你，怎麼樣就不會再問 */
 function whyAsk(step) {
-  if (step.gate?.hard) return "不能反悔的事，不管有什麼技能，都一定先問你。";
-  if (step.gate?.skill) {
-    const k = getSkill(step.gate.skill);
-    return k ? `照你的技能「${k.name}」，做之前先問你。` : "照你的技能，做之前先問你。";
-  }
-  return `「${getModule(step.module)?.name || "這一站"}」會把東西送到外面，預設先問你；想省掉可以交代「以後都直接做」。`;
+  const k = step.gate?.skill ? getSkill(step.gate.skill) : null, kinds = `「${kindsOf(step).map(askName).join("、")}」`;
+  return `${k ? `照你的技能「${k.name}」，做之前先問你。` : `${kinds}預設先問你。`}按「以後都同意」，${k ? kinds : ""}就不會再來問。`;
 }
 
 /* ================================================================== 草稿預覽（示範內容） */
@@ -308,59 +322,21 @@ export function Preview(item, full = false) {
 
 /* ================================================================== 你的決定：同意、退回、再試一次 */
 
-/** 問一句「確定嗎」。回傳 Promise（true＝確定）。調度台的確認都用這個：確定鍵是深色的，不搶「交代」的主色 */
-export function sure({ title, text, yes = "確定", no = "先不要" }) {
-  return new Promise((resolve) => {
-    let ok = false;
-    const s = openSheet({
-      title,
-      body: html`<p class="t-body">${text}</p>`,
-      foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>${no}</button>
-        <button class="btn btn-dark" type="button" @click=${() => { ok = true; s.close(); }}>${yes}</button>`,
-      onClose: () => resolve(ok),
-    });
-  });
+/** 按下去：成功就跳可以復原的提示。回傳有沒有成功（沒成功，畫面把剛蓋的章收回來） */
+function press(go) {
+  try { go(); return true; } catch (err) { console.error(err); toast("沒有成功，請再試一次", { icon: "alert" }); return false; }
 }
-
-/** 不能反悔的事：同意前再確認一次，把會發生什麼一件一件列出來。回傳 Promise（true＝確定同意） */
-export function confirmNoUndo(items) {
-  return new Promise((resolve) => {
-    let ok = false;
-    const s = openSheet({
-      title: items.length > 1 ? `這 ${items.length} 件不能反悔` : "這個不能反悔",
-      body: html`<p class="t-body">同意之後就收不回來。看清楚再決定：</p>
-        <ul class="ap-sures">${items.map((it) => html`<li class="ap-sure">
-          ${FaceOf(it.step.module, { state: "wait", size: "" })}
-          <div class="col grow g2">
-            <b class="t-title">${it.step.gate?.text || it.step.text}</b>
-            <span class="t-name">${it.task.title}</span>
-            ${Facts(draftOf(it.task, it.step).facts.slice(0, 2))}
-            <span class="ap-sure-note">${icon("lock", "ic-xs")}${noUndoText(it.step.gate)}</span>
-          </div>
-        </li>`)}</ul>`,
-      foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
-        <button class="btn btn-dark" type="button" @click=${() => { ok = true; s.close(); }}>確定同意</button>`,
-      onClose: () => resolve(ok),
-    });
-  });
-}
-
-/** 同意這一站。不能反悔的會先再問一次。before() 在真的同意前呼叫（給畫面蓋章用） */
-export async function agree(item, { before } = {}) {
-  const { task, step } = item;
-  if (step.gate?.hard && !(await confirmNoUndo([item]))) return false;
+/** 同意這一站，馬上開始做 */
+export const agree = (item) => press(() => {
   const a = afterOf(item);
-  before?.();
-  try {
-    approve(task.id, step.id);
-  } catch (err) {
-    console.error(err);
-    toast("沒有成功，請再試一次", { icon: "alert" });
-    return false;
-  }
-  toast(a.soon ? `已同意，馬上${a.act}` : `已同意，${clockAt(a.start)} ${a.act}`);
-  return true;
-}
+  undoable(a.soon ? `已同意，馬上${a.act}` : `已同意，${clockAt(a.start)} ${a.act}`, approveAll([{ taskId: item.task.id, stepId: item.step.id }]));
+});
+/** 「以後都同意」：這一件馬上做，以後同一種事直接做、不再問。沒給是哪一站：這件事裡等你的全部 */
+export const agreeFromNow = ({ task, step }) => press(() => {
+  const got = agreeAlways(task.id, step?.id);
+  if (!got) throw new Error("沒有在等你同意的站");
+  undoable(`以後「${got.names.join("、")}」都直接做，不再問你${got.more ? `。另外 ${got.more} 件也開始了` : ""}`, got.back);
+});
 
 /** 退回時常用的原因（照功能的種類給） */
 const REASONS = {
@@ -412,17 +388,33 @@ export function tryAgain({ task, step }) {
   retry(task.id, step.id);
   toast(`再試一次了，「${whoText(step.module)}」重新開始`, { icon: "refresh" });
 }
+/** 叫別的 bot 來一起解決（平常它們會自己來；在設定關掉的時候，這裡可以單獨叫一次） */
+function callHelp({ task, step }) {
+  const fix = helpNow(task.id, step.id), soon = getTask(task.id)?.steps.find((x) => x.id === step.id)?.soon;
+  toast(fix ? (fix.who === step.module ? `「${whoText(step.module)}」去改了` : `「${whoText(fix.who)}」去幫「${whoText(step.module)}」了`) : soon ? "大家手上都有事，一有空就去幫" : "現在沒有別的 bot 幫得上忙", { icon: fix || soon ? "users" : "alert" });
+}
+/** 卡住的下面那行小字：誰來幫過了、接下來可以怎麼做 */
+export function stuckTip(step) {
+  const who = [...new Set((step.tries || []).filter((id) => id !== step.module))].map((id) => `「${whoText(id)}」`).join("");
+  if (desk.get().modulesOn[step.module] === false) return `「${getModule(step.module)?.name}」關著。打開它，或換別的 bot 做。`;
+  if (who) return `${who}來幫過了，還是不行，要你看一下。`;
+  return fixesItself() ? "沒有別的 bot 幫得上忙，要你看一下。" : "叫別的 AI 來一起看，或換別的 bot 做。";
+}
+/** 卡住的那幾顆按鈕。first＝最左邊那一顆（看細節、改派） */
+export const StuckActs = (item, first) => (fixesItself()
+  ? html`${first}<button class="btn btn-dark" type="button" @click=${() => tryAgain(item)}>再試一次</button>`
+  : html`${first}<button class="btn btn-soft" type="button" @click=${() => tryAgain(item)}>再試一次</button><button class="btn btn-dark" type="button" @click=${() => callHelp(item)}>叫 bot 解決</button>`);
 
 /* ================================================================== 一張等你處理的卡片 */
 
-/** 要你同意的那一站：草稿預覽＋同意後會怎樣＋不能反悔的提醒（總覽、等你處理、任務頁都用這一塊） */
+/** 要你同意的那一站：草稿預覽＋同意後會怎樣＋收不回來的提醒（總覽、等你處理、任務頁都用這一塊） */
 export function AskBody(item, { full = false } = {}) {
   const id = needKey(item);
   const a = afterOf(item);
   return html`${Preview(item, full)}
     <div class="ap-then">
       <p class="ap-after">${icon("arrow-r", "ic-sm")}<span><b data-after=${id}>${a.text}</b><span class="ap-why" data-afterwhy=${id} hidden=${!a.why}>${a.why}</span></span></p>
-      ${item.step.gate?.hard ? html`<p class="ap-lock">${icon("lock", "ic-sm")}<span><b>這個不能反悔</b>：${noUndoText(item.step.gate)}</span></p>` : null}
+      ${item.step.gate?.hard ? html`<p class="ap-lock">${icon("alert", "ic-sm")}<span>${noUndoText(item.step.gate)}</span></p>` : null}
       ${full ? html`<p class="ap-ask-why">${whyAsk(item.step)}</p>` : null}
     </div>`;
 }
@@ -435,11 +427,12 @@ export function stampOn(sheet) {
   return () => mark.remove();
 }
 
-/** 「退回／同意」兩顆按鈕。before() 是同意那一下要放的動畫，可以回傳一個「沒成功就收回來」的函式 */
+/** 「退回／以後都同意／同意」三顆按鈕。before() 是同意那一下要放的動畫，可以回傳一個「沒成功就收回來」的函式 */
 export function AskActs(item, { before } = {}) {
-  let undo;
+  const tap = (go) => () => { const lift = before?.(); if (!go(item)) lift?.(); };
   return html`<button class="btn btn-ghost" type="button" @click=${() => sendBack(item)}>退回</button>
-    <button class="btn btn-dark" type="button" @click=${async () => { if (!(await agree(item, { before: () => { undo = before?.(); } }))) undo?.(); }}>同意</button>`;
+    <button class="btn btn-soft" type="button" @click=${tap(agreeFromNow)}>以後都同意</button>
+    <button class="btn btn-dark" type="button" @click=${tap(agree)}>同意</button>`;
 }
 
 /**
@@ -462,12 +455,11 @@ export function NeedCard(item, { full = false, before } = {}) {
       </button>
       ${stuck
         ? html`<div class="ap-stuck"><span class="ap-label">卡在這裡</span><p class="ap-reason">${step.why || "這一站需要你看一下"}</p>
-            <p class="ap-stuck-tip">可以再試一次；還是不行，就到細節裡換別的 bot 做。</p></div>`
+            <p class="ap-stuck-tip">${stuckTip(step)}</p></div>`
         : AskBody(item, { full })}
       <footer class="ap-acts">
         ${stuck
-          ? html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("task", { id: task.id })}>看細節</button>
-              <button class="btn btn-dark" type="button" @click=${() => tryAgain(item)}>再試一次</button>`
+          ? StuckActs(item, html`<button class="btn btn-ghost" type="button" @click=${() => nav.push("task", { id: task.id })}>看細節</button>`)
           : AskActs(item, { before: () => {
             const lift = stampOn(card), box = card.parentElement;
             box?.classList.add("is-agreed");
@@ -483,51 +475,15 @@ export function NeedCard(item, { full = false, before } = {}) {
 
 let only = "all";       // 只看哪一種：all 全部｜approve 要你同意｜stuck 卡住了
 
-/** 全部同意：可以直接同意的一起同意；不能反悔的要一件一件打開，而且送出前再確認一次 */
-function approveAll() {
+/** 全部同意：畫面上等你的每一件一次同意，提示上可以復原 */
+const agreeAll = () => press(() => {
   const asks = sortNeeds(inbox()).filter((x) => x.kind === "approve");
-  const soft = asks.filter((x) => !x.step.gate?.hard);
-  const hard = asks.filter((x) => x.step.gate?.hard);
-  const picked = new Set();
-  let btn;
-  const sync = () => { const n = soft.length + picked.size; btn.textContent = `同意這 ${n} 件`; btn.disabled = !n; };
-  const row = (it, tail) => html`<li class="list-row">
-    ${FaceOf(it.step.module, { state: "wait" })}
-    <span class="col grow">
-      <span class="t-name clamp-1">${it.task.title}</span>
-      <span class="t-caption">${afterOf(it).text}</span>
-      ${it.step.gate?.hard ? html`<span class="ap-sure-note">${icon("lock", "ic-xs")}${noUndoText(it.step.gate)}</span>` : null}
-    </span>
-    ${tail}
-  </li>`;
-  const s = openSheet({
-    title: "全部同意",
-    body: html`
-      ${soft.length ? html`<div class="col g3">
-        <h3 class="t-title">這 ${soft.length} 件會一起同意</h3>
-        <ul class="list">${soft.map((it) => row(it, html`<span class="station is-done">${icon("check", "ic-xs")}</span>`))}</ul>
-      </div>` : null}
-      ${hard.length ? html`<div class="col g3">
-        <h3 class="t-title">不能反悔的 ${hard.length} 件，要自己一件一件打開</h3>
-        <ul class="list">${hard.map((it) => row(it, html`<label class="switch"><input type="checkbox" aria-label=${`一起同意：${it.step.gate.text}`} @change=${(e) => { if (e.target.checked) picked.add(it); else picked.delete(it); sync(); }}><i></i></label>`))}</ul>
-        <p class="t-caption t-2">沒打開的會留在這裡，等你一件一件看。</p>
-      </div>` : null}`,
-    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
-      <button class="btn btn-dark" type="button" ref=${(x) => { btn = x; }} @click=${async () => {
-        const hards = [...picked];
-        s.close();
-        if (hards.length && !(await confirmNoUndo(hards))) return;       // 不能反悔的：第二次確認
-        const all = [...soft, ...hards];
-        for (const it of all) approve(it.task.id, it.step.id);
-        toast(`已同意 ${all.length} 件，${chiefName()}接手了`);
-      }}></button>`,
-  });
-  sync();
-}
+  undoable(`已同意 ${asks.length} 件，${chiefName()}接手了`, approveAll(asks.map((x) => ({ taskId: x.task.id, stepId: x.step.id }))));
+});
 
 export default function InboxScreen({ params }) {
   if (params.only) { only = params.only; delete params.only; }    // 從總覽點「等你／卡住」進來：先只看那一種
-  let subEl, tiles, list, empty, sumEl, allBtn;
+  let subEl, tiles, list, empty, emptySay, tip, sumEl, allBtn;
   const KINDS = [["all", "", "全部"], ["approve", "is-need", "要同意"], ["stuck", "is-stuck", "卡住了"]];
 
   function draw() {
@@ -545,17 +501,19 @@ export default function InboxScreen({ params }) {
       return html`<button class="${cls} ${only === id ? "is-on" : ""}" type="button" disabled=${!n} aria-pressed=${String(only === id)} @click=${() => { only = id; draw(); }}><b class="fat">${n}</b><span>${label}</span></button>`;
     })) && list.__synced) for (const b of tiles.querySelectorAll(".is-on .fat")) bump(b);
     tiles.hidden = !all.length;
-    setText(subEl, all.length ? "你點頭了才會動。不能反悔的，同意前會再問你一次。" : `有需要你決定的事，${chiefName()}才會來找你。`);
+    setText(subEl, asks.length ? (isAuto() ? "這幾件，是你說過要先問的。" : "按「以後都同意」，同一種事就不會再來問你。") : isAuto() ? "「自動執行」開著，事情都直接做，不會來問你。" : `有需要你決定的事，${chiefName()}才會來找你。`);
     syncList(list, items, {
       key: needKey,
       sig: (it) => needSig(it, true),
       render: (it) => NeedCard(it, { full: true }),
     });
     empty.hidden = items.length > 0;
+    setText(emptySay, isAuto() ? "做了什麼、怎麼解決的，樹狀圖和設定裡都看得到。" : "同意過的事，可以到樹狀圖看它走到哪一站。");
+    tip.hidden = !asks.length || isAuto();
     const bar = el.querySelector(".cta-bar");
     bar.hidden = !asks.length;
     el.classList.toggle("has-cta", asks.length > 0);
-    setText(sumEl, hardN ? `其中 ${hardN} 件不能反悔，會另外再問你` : `同意後${chiefName()}馬上接手`);
+    setText(sumEl, hardN ? `其中 ${hardN} 件做了收不回來` : `同意後${chiefName()}馬上接手`);
     setText(allBtn.lastChild, `全部同意（${asks.length} 件）`);
     patchLive(el);
   }
@@ -567,14 +525,15 @@ export default function InboxScreen({ params }) {
     sub: html`<span ref=${(x) => { subEl = x; }}></span>`,
     mast: html`<div class="cx-nums" role="group" aria-label="只看某一種" ref=${(x) => { tiles = x; }}></div>`,
     cta: html`<span class="cta-sum t-caption" ref=${(x) => { sumEl = x; }}></span>
-      <button class="btn btn-ghost" type="button" ref=${(x) => { allBtn = x; }} @click=${approveAll}><span></span></button>`,
+      <button class="btn btn-ghost" type="button" ref=${(x) => { allBtn = x; }} @click=${agreeAll}><span></span></button>`,
     body: html`
       <div class="ib-desk">
         <div class="cx-list ib-list fx-stagger" ref=${(x) => { list = x; }}></div>
+        <div class="list ib-tip" hidden ref=${(x) => { tip = x; }}><button class="list-row" type="button" @click=${() => nav.push("cset")}>${icon("bolt")}<span class="col grow"><b class="t-title">不想一件一件按？</b><span class="t-caption t-2">到設定打開「自動執行」，全部直接做</span></span>${icon("chev-r", "ic-sm chev")}</button></div>
         <div class="ib-empty" hidden ref=${(x) => { empty = x; }}>
           ${ChiefFace({ state: "idle", size: "xl" })}
           <p class="t-h1">都處理完了</p>
-          <p class="t-body t-2">同意過的事，可以到樹狀圖看它走到哪一站。</p>
+          <p class="t-body t-2" ref=${(x) => { emptySay = x; }}></p>
           <button class="btn btn-primary" type="button" @click=${() => nav.tab("tree")}>看樹狀圖</button>
         </div>
       </div>`,

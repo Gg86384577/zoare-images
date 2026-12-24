@@ -9,19 +9,21 @@ import { Screen, nav } from "../core/app.js";
 import { bump, countUp, reduced } from "../core/motion.js";
 import { Stamp } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
-import { openSheet, toast } from "../core/sheet.js";
-import { desk, tree, inbox, clockNow, getTask, setPlaying, toggleSkill } from "../data/console.js";
+import { openSheet } from "../core/sheet.js";
+import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto } from "../data/console.js";
 import { effectName } from "../data/dispatch.js";
 import { chiefName } from "../data/crew.js";
 import { floorOf } from "../data/floor.js";
+import { memory, listProjects, memoryCount } from "../data/memory.js";
 import { BotFace, ChiefFace } from "./botface.js";
 import { FaceOf } from "./team.js";
 import { office, todoCount } from "../data/office.js";
-import { viewsOf, clockText, when, follow, SimNote, isLive } from "./view.js";
+import { viewsOf, clockText, when, follow, SimNote, isLive, flipSkill } from "./view.js";
 import { JobLine } from "./treeview.js";
 import { UsageStrip, DigestCard } from "./usage.js";
+import { Folder, folderSig } from "./memo.js";
 import { OfficeStrip } from "./office-ui.js";
-import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText, OFF_MS } from "./inbox.js";
+import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText, FeedRow, feedSig, OFF_MS } from "./inbox.js";
 
 const DAY = 86400000;
 let shown = null;        // 上次畫面上的數字：回到這頁時從上次的數字接著跳，不會每次都從 0 開始
@@ -44,8 +46,8 @@ function greet(now) {
 /** 調度員現在在忙什麼（一句話） */
 function liveLine(sum, playing) {
   if (!playing) return `${chiefName()}先停在這裡（示範時間暫停中）`;
-  const busy = sum.running + sum.queued;
-  return busy ? `${chiefName()}在線，正在分配 ${busy} 件事` : `${chiefName()}在線，目前沒有事情在排隊`;
+  const busy = sum.running + sum.queued, on = isAuto() ? "自動執行中" : "在線";
+  return busy ? `${chiefName()}${on}，正在分配 ${busy} 件事` : `${chiefName()}${on}，目前沒有事情在排隊`;
 }
 
 /** 進行中的事：正在跑的排前面，再來是排隊中、暫停中 */
@@ -80,7 +82,7 @@ function learnedText(at, now) {
 }
 
 export default function OverviewScreen() {
-  let firstEl, needEl, deck, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, clockSay, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, skillHost, feedHost, feedMore;
+  let firstEl, needEl, deck, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, clockSay, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, memHost, memSay, skillHost, feedHost, feedMore;
   const nums = {};
   let settle = 0, lift = 0, raf = 0, wasPlaying = null;
   let live = false;      // 畫面放上去、數字跳完之後才開始「有變就彈一下」
@@ -221,6 +223,15 @@ export default function OverviewScreen() {
           <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
   }
 
+  /* ---------------------------------------------------------------- 專案與記憶：最近有動靜的兩個，像兩個資料夾 */
+
+  function drawMemory() {
+    const c = memoryCount(), ps = listProjects().slice(0, 2);
+    setText(memSay, `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`);
+    paint(memHost, folderSig(ps), () => ps.map((p) => Folder(p)));
+    memHost.hidden = !ps.length;
+  }
+
   /* ---------------------------------------------------------------- 最近學會的技能 */
 
   function drawSkills() {
@@ -228,33 +239,28 @@ export default function OverviewScreen() {
     const list = [...desk.get().skills].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.uses])), () => (list.length
       ? html`<div class="list">${list.map((k) => {
-          const row = html`<div class="list-row ov-skill ${k.on === false ? "is-off" : ""}">
+          return html`<div class="list-row ov-skill" data-skill=${k.id}>
             <button class="col grow" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
               <b class="t-name">${k.name}</b>
               <span class="t-caption t-2">${effectName(k)}・${learnedText(k.at, now)}，用過 ${k.uses || 0} 次</span>
             </button>
-            <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`技能「${k.name}」`} @change=${(e) => {
-              toggleSkill(k.id);
-              row.classList.toggle("is-off", !e.target.checked);
-              toast(e.target.checked ? "技能打開了，之後的事會照做" : "技能先關掉，之後的事不會套用", { icon: e.target.checked ? "check" : "pause" });
-            }}><i></i></label>
+            <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`技能「${k.name}」`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
           </div>`;
-          return row;
         })}</div>`
       : html`<div class="soft-box ov-none"><p class="t-title">還沒有學到技能</p><p class="t-caption t-2">交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代</button></div>`));
   }
 
-  /* ---------------------------------------------------------------- 動態 */
-
-  function FeedRow(f) {
-    const [head, ...rest] = String(f.text).split("："), far = dayWord(f.at) !== "今天";
-    const text = html`<span class="grow">${rest.length ? html`<b>${head}</b>，${rest.join("：")}` : head}</span>`;
-    const time = html`<span class="ov-feed-at num">${far ? html`<span>${dayWord(f.at)}</span>` : null}${hm(f.at)}</span>`;
-    return f.taskId && getTask(f.taskId)
-      ? html`<button class="ov-feed-row" type="button" @click=${() => nav.push("task", { id: f.taskId })}>${time}${text}${icon("chev-r", "ic-xs")}</button>`
-      : html`<div class="ov-feed-row">${time}${text}</div>`;
+  /** 開關只改開關、不重畫：在別的地方改了、按了復原，這裡也跟著對 */
+  function syncSwitches() {
+    for (const row of skillHost.querySelectorAll("[data-skill]")) {
+      const on = desk.get().skills.find((k) => k.id === row.dataset.skill)?.on !== false, sw = row.querySelector("input");
+      row.classList.toggle("is-off", !on);
+      if (sw.checked !== on) sw.checked = on;
+    }
   }
+
+  /* ---------------------------------------------------------------- 動態 */
 
   function drawFeed() {
     const all = desk.get().feed;
@@ -262,7 +268,7 @@ export default function OverviewScreen() {
     feedHost.nextElementSibling.hidden = !!list.length;
     syncList(feedHost, list, {
       key: (f) => f.id,
-      sig: (f) => `${f.text}|${dayWord(f.at)}|${f.taskId && getTask(f.taskId) ? 1 : 0}`,
+      sig: feedSig,
       render: FeedRow,
       wrap: () => html`<li></li>`,
     });
@@ -287,7 +293,7 @@ export default function OverviewScreen() {
 
   /** 正式版第一次打開、還沒交代過任何事：不要一整排「還沒有…」，只留一張「說一句話」 */
   function drawBare() {
-    const s = desk.get(), bare = isLive && !s.tasks.length && !s.skills.length && !s.recurring.length;
+    const s = desk.get(), c = memoryCount(), bare = isLive && !s.tasks.length && !s.skills.length && !s.recurring.length && !c.projects && !c.notes;
     firstEl.hidden = !bare;
     for (const x of el.querySelectorAll("[data-more]")) x.hidden = bare;
   }
@@ -301,7 +307,9 @@ export default function OverviewScreen() {
     drawCrew();
     drawRunning();
     drawNext();
+    drawMemory();
     drawSkills();
+    syncSwitches();
     drawFeed();
     patchLive(el);
   }
@@ -360,6 +368,11 @@ export default function OverviewScreen() {
 
       <section class="section part" data-more aria-label="AI 用量">${SectionHead("AI 用量")}${DigestCard()}${UsageStrip()}</section>
 
+      <section class="section part" data-more aria-label="專案與記憶">
+        <div class="section-head"><div class="col grow"><h2 class="t-h1">專案與記憶</h2><span class="t-caption t-2" ref=${(x) => { memSay = x; }}></span></div><button class="sec-more" type="button" @click=${() => nav.push("projects")}>全部${icon("chev-r", "ic-xs")}</button></div>
+        <div class="pj-grid" ref=${(x) => { memHost = x; }}></div>
+      </section>
+
       <section class="section part" data-more aria-label="最近學會的技能">
         ${SectionHead("最近學會的技能", { more: "全部技能", onMore: () => nav.push("modules", { tab: "skills" }) })}
         <div ref=${(x) => { skillHost = x; }}></div>
@@ -375,7 +388,7 @@ export default function OverviewScreen() {
 
   needShop(() => { if (el.isConnected) drawNeed(); });
   draw();
-  const offOffice = office.subscribe(() => drawSay(inbox().length, tree().summary.running));
+  const offs = [office.subscribe(() => drawSay(inbox().length, tree().summary.running)), memory.subscribe(() => { drawBare(); drawMemory(); })];
 
   el.onShow = () => {
     const sum = tree().summary;
@@ -386,7 +399,7 @@ export default function OverviewScreen() {
     // 進場動畫播完就拿掉，之後紙換位置才不會又閃一次
     settle = setTimeout(() => { for (const h of el.querySelectorAll(".fx-stagger")) h.classList.remove("fx-stagger"); sayEl.classList.remove("fx-print"); }, 900);
   };
-  el.onDestroy = () => { offOffice(); clearTimeout(settle); clearTimeout(lift); cancelAnimationFrame(raf); };
+  el.onDestroy = () => { offs.forEach((f) => f()); clearTimeout(settle); clearTimeout(lift); cancelAnimationFrame(raf); };
 
   return follow(el, { onClock: () => { drawHero(tree().summary); patchLive(el); } }, draw);
 }

@@ -5,6 +5,7 @@
 
 import { LIVE } from "../config.js";
 import { createStore } from "../core/store.js";
+import { toHant } from "../core/hant.js";
 import { poolLabels, feeAmount } from "./rules.js";
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -158,11 +159,14 @@ export function rowsOf(d) {
 
 /** 訂單列表：平台、哪一步、搜尋（客人、收件人、電話、訂單編號、商品）。only：intl 運費沒填｜diff 有差額 */
 export function findOrders(d, { plat = "all", stage = "all", q = "", only = "" } = {}) {
-  const k = q.trim().toLowerCase();
+  const ks = searchWords(q);
   return rowsOf(d).filter(({ o, stage: s }) => (plat === "all" || o.plat === plat)
     && (stage === "all" || s === stage) && (!only || (only === "intl" ? !!o.intlPend : !!o.diff))
-    && (!k || [o.id, o.name, o.form?.name, o.form?.phone, o.dg?.pname, ...(o.lines || []).map((l) => l.n)].join("\n").toLowerCase().includes(k)));
+    && has([o.id, o.name, o.form?.name, o.form?.phone, o.dg?.pname, ...(o.lines || []).map((l) => l.n)].join("\n"), ks));
 }
+/** 找東西：照你打的找，也用換成繁體的找一次 */
+export const searchWords = (q) => [...new Set([q, toHant(q)].map((x) => x.trim().toLowerCase()).filter(Boolean))];
+export const has = (text, words) => !words.length || words.some((w) => String(text).toLowerCase().includes(w));
 
 /** 每一步各有幾張（只算這個平台的） */
 export function countStages(d, plat = "all") {
@@ -449,12 +453,12 @@ export const actDg = (o, patch, notify = true) => {
 /** 改會員等級（設成會員從今天算一個月） */
 export const setTier = (uid, tier) => send(async (api) => ({ ok: true, text: await api.tier(uid, tier) }));
 /** 示範資料回到一開始的樣子（正式的訂單不會動到） */
+/** 示範的訂單重來。回傳：拿回重設之前的 */
 export async function resetOffice() {
-  if (LIVE) return;
-  (await open()).reset();
-  seen.clear();
-  didAt.clear();
-  await refresh({ force: true });
+  if (LIVE) return () => {};
+  const back = (await open()).reset(), again = () => { seen.clear(); didAt.clear(); return refresh({ force: true }); };
+  await again();
+  return () => { back(); return again(); };
 }
 /** 示範：假裝有客人剛下了一張單 */
 export const demoOrder = async () => { const api = await open(); const id = api.arrive?.(); await refresh({ force: true }); return id; };

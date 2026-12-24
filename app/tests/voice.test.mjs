@@ -5,6 +5,8 @@ import { NOW, HOUR, DAY, SIMPLIFIED } from "./helpers.mjs";
 import * as K from "../js/data/console.js";
 import { MODULES, schedule } from "../js/data/dispatch.js";
 import { nameChief, resetCrew, saveBot, chiefName } from "../js/data/crew.js";
+import { handOver, takeBack } from "../js/data/handover.js";
+import { memory, listProjects } from "../js/data/memory.js";
 import { SAY_MAX, cleanSay, sayFromUrl, sayAddress, makesSense, seemsCut, isQuestion, understand, readBack, sayTime } from "../js/data/say.js";
 import * as Speech from "../js/core/speech.js";
 
@@ -12,6 +14,7 @@ const MIN = 60e3;
 /** 乾淨的調度台：沒有示範任務，時間固定在 14:00 */
 function clean() {
   K.resetDesk();
+  memory.reset();
   K.desk.set({ clock: NOW, playing: false, seeded: true, modulesOn: Object.fromEntries(MODULES.map((m) => [m.id, true])) });
 }
 const hear = (text, opt) => understand(text, K.desk.get(), NOW, opt);
@@ -34,14 +37,24 @@ test("外面帶進來的字：控制字元、倒著排的字元、換行、太�
 
 test("網址裡帶的那句話：放前面、放 # 後面都認，讀完會把它從網址拿掉", () => {
   const say = "把新品發到 IG，然後回覆客人", e = encodeURIComponent(say);
-  assert.deepEqual(sayFromUrl(`https://x.tw/app/desk.html#say=${e}`), { text: say, clean: "https://x.tw/app/desk.html" });
-  assert.deepEqual(sayFromUrl(`https://x.tw/app/desk.html?say=${e}#top`), { text: say, clean: "https://x.tw/app/desk.html#top" });
-  assert.deepEqual(sayFromUrl(`https://x.tw/?a=1&say=${e}&b=2#console`), { text: say, clean: "https://x.tw/?a=1&b=2#console" });
-  assert.deepEqual(sayFromUrl(`https://x.tw/#?say=${e}`), { text: say, clean: "https://x.tw/" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/app/desk.html#say=${e}`), { text: say, key: "", clean: "https://x.tw/app/desk.html" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/app/desk.html?say=${e}#top`), { text: say, key: "", clean: "https://x.tw/app/desk.html#top" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/?a=1&say=${e}&b=2#console`), { text: say, key: "", clean: "https://x.tw/?a=1&b=2#console" });
+  assert.deepEqual(sayFromUrl(`https://x.tw/#?say=${e}`), { text: say, key: "", clean: "https://x.tw/" });
   assert.equal(sayFromUrl("https://x.tw/desk.html#top"), null);
   assert.equal(sayFromUrl("https://x.tw/?essay=abc"), null, "別的參數不會誤認");
   assert.equal(sayFromUrl(""), null);
-  assert.deepEqual(sayFromUrl("https://x.tw/#say="), { text: "", clean: "https://x.tw/" }, "空的也要把網址清乾淨");
+  assert.deepEqual(sayFromUrl("https://x.tw/#say="), { text: "", key: "", clean: "https://x.tw/" }, "空的也要把網址清乾淨");
+});
+
+test("自己的捷徑：網址裡帶著這台手機的密碼，讀得出來，也會從網址拿掉；放錯地方、格式不對的都不算", () => {
+  const key = "a1b2c3d4e5f6", loc = { origin: "https://x.tw", pathname: "/desk.html", hostname: "x.tw", protocol: "https:" };
+  const at = sayAddress(loc, false, key).url;
+  assert.equal(at, `https://x.tw/desk.html#k=${key}&say=`);
+  assert.deepEqual(sayFromUrl(at + encodeURIComponent("以後發文都不用問我")), { text: "以後發文都不用問我", key, clean: "https://x.tw/desk.html" });
+  assert.equal(sayFromUrl(`https://x.tw/desk.html?k=${key}&say=查訂單`).key, "", "放在 ? 後面會送到網站主機，不認");
+  assert.equal(sayFromUrl("https://x.tw/desk.html#k=短&say=查訂單").key, "");
+  assert.equal(sayFromUrl(`https://x.tw/desk.html#say=查訂單&k=${key}`).key, "", "接在話後面的，是話的一部分");
 });
 
 test("捷徑傳來的字：沒編碼的中文、編碼兩次、被切斷、有 & 和 +1 都讀得出來", () => {
@@ -93,6 +106,7 @@ test("用講的跟打字的結果一模一樣：同一句話、同樣的調度�
     const r = K.give(text);
     const real = JSON.stringify({ skills: r.skills.map(plain), again: r.skills.map((k) => !!k.again), task: plan(r.task, K.desk.get().skills) });
     assert.equal(mine, real, `${name}：${text}`);
+    if (u.kind === "job" || u.kind === "rule") assert.equal(u.alone, r.task ? K.goesAlone(r) : r.skills.length > 0, `${name}：${text} 要不要按`);
     if (!eta || r.task.recur) continue;
     // 說的完成時間，就是按下去之後排程算出來的時間
     const after = schedule(K.desk.get().tasks.map((t) => (t.id === r.task.id ? { ...t, state: "queued" } : t)), { now, windows: { out: K.desk.get().settings.window }, modulesOn: K.desk.get().modulesOn });
@@ -102,7 +116,7 @@ test("用講的跟打字的結果一模一樣：同一句話、同樣的調度�
 
 test("聽不出要交給誰、你自己指定：方案跟打字那邊改派之後的一樣", () => {
   const shape = (t, skills) => t.steps.map(({ module, text, minutes, state, gate, note, avoid, notBefore }) => ({ module, text, minutes, state, gate: gate && { ...gate, skill: skills.find((k) => k.id === gate.skill)?.raw }, note, avoid, notBefore }));
-  for (const [name, setup] of Object.entries(STATES)) for (const text of ["幫我記得買咖啡", "明天早上十點提醒我這個", "把那個弄一弄", "通知阿美那件事改到週五"]) for (const pick of MODULES.map((m) => m.id)) {
+  for (const [name, setup] of Object.entries(STATES)) for (const text of ["幫我記得買咖啡", "明天早上十點把這個弄好", "把那個弄一弄", "那件事改到週五再說"]) for (const pick of MODULES.map((m) => m.id)) {
     clean(); setup();
     const s = K.desk.get(), now = K.clockNow(), u = understand(text, s, now, { pick });
     assert.equal(u.kind, "job", text);
@@ -152,17 +166,70 @@ test("說回來：一站、好幾站、可以一起做的、指定時間的，�
   assert.equal(title("以後每天九點都先對帳"), "每天早上 9 點，核對匯款", "固定排程的時間只說一次");
 });
 
-test("說回來：誰去做、什麼時候好、哪裡會先問；不能反悔的說「一定」", () => {
+test("不用按、直接去做：平常都是；設定關掉的話，話裡有「以後都…」、只是開專案、開著自動執行才是；別人傳來的一定要按", () => {
+  const alone = (t, opt) => hear(t, opt).alone;
+  assert.equal(alone("把新品發到 IG"), true, "一般的事：聽懂就開始");
+  assert.match(back("把新品發到 IG").say, /這就去做。$/);
+  K.setSettings({ go: false });
+  assert.equal(alone("把新品發到 IG"), false, "設定關掉了：先給你看方案");
+  assert.equal(alone("以後發文都直接發，不用問我"), true);
+  assert.equal(alone("以後群發都先問我，幫我把新品發到 IG"), true);
+  assert.equal(alone("開一個雙 11 專案"), true);
+  assert.equal(alone("幫我記得買咖啡"), false, "聽不出要交給誰：還是要問一下");
+  K.setAuto(true);
+  assert.equal(alone("把新品發到 IG"), true);
+  assert.equal(alone("幫我記得買咖啡"), false);
+  for (const t of ["把新品發到 IG", "以後都直接做不用問我", "開一個雙 11 專案"]) assert.equal(alone(t, { ask: true }), false, `連結：${t}`);
+  assert.match(back("把新品發到 IG").say, /這就去做。$/);
+  assert.match(back("把新品發到 IG", { ask: true }).say, /這樣可以嗎？$/);
+  assert.match(back("每天早上九點給我昨天的報表").say, /時間到就自己做。$/);
+  assert.equal(back("把新品發到 IG").free, "發文直接做，不用問你");
+});
+
+test("交代一句話從頭到尾：開專案、存規矩、排方案；復原會全部收回來", () => {
+  const seen = back("開一個雙 11 專案，以後群發都先問我，幫我把新品發到 IG");
+  assert.match(seen.say, /以後群發，先問你；開雙 11專案。先寫文案，再發到 IG。/);
+  const got = handOver("開一個雙 11 專案，以後群發都先問我，幫我把新品發到 IG");
+  assert.deepEqual([got.projects.map((p) => [p.project.name, p.isNew]), got.skills.length, got.task.steps.at(-1).module, got.alone], [[["雙 11", true]], 1, "post", true]);
+  got.started = K.confirmPlan(got.task.id);
+  assert.equal(K.getTask(got.task.id).state, "running");
+  assert.equal(takeBack(got), "復原了");
+  assert.deepEqual([K.getTask(got.task.id).state, K.desk.get().skills.length, listProjects().some((p) => p.name === "雙 11")], ["cancelled", 0, false]);
+  // 固定排程也收得回來；本來就有的不會被拿掉
+  const every = handOver("每天早上九點給我昨天的報表");
+  assert.equal(every.alone, true);
+  every.started = K.confirmPlan(every.task.id);
+  const twice = handOver("每天早上九點給我昨天的報表");
+  twice.started = K.confirmPlan(twice.task.id);
+  takeBack(twice);
+  assert.equal(K.desk.get().recurring.length, 1);
+  takeBack(every);
+  assert.equal(K.desk.get().recurring.length, 0);
+  // 只有開專案、後面是客氣話：不會多一件事
+  const p = handOver("開一個聖誕節專案，麻煩你了");
+  assert.deepEqual([p.task, p.skills.length, p.projects.length, hear("開一個聖誕節專案，麻煩你了").kind], [null, 0, 1, "project"]);
+  assert.equal(back("開一個聖誕節專案").title, "「聖誕節」專案開好了");
+  // 規矩放行了正在等你的：復原就停下來再等你
+  const t = K.confirmPlan(K.give("把結單倒數文案發到 IG").task.id).task;
+  K.tick(HOUR);
+  assert.equal(K.getTask(t.id).state, "waiting");
+  const free = handOver("以後發文都直接發，不用問我");
+  assert.deepEqual([free.back.steps.length, K.getTask(t.id).state], [1, "running"]);
+  assert.equal(takeBack(free), "復原了，1 件停下來再等你");
+  assert.equal(K.getTask(t.id).state, "waiting");
+});
+
+test("說回來：誰去做、什麼時候好、哪裡會先問", () => {
   const post = back("把這週新品寫文案、做宣傳圖，發到 FB 和 IG");
-  assert.deepEqual(post.asks, ["發文之前，會先問你"]);
+  assert.equal(post.asks, "發文之前，會先問你");
   assert.equal(post.hard, false);
   assert.match(post.say, /派 3 個 bot，Grok Bot 1 個、ChatGPT 2 個。/);
   assert.match(post.say, /你馬上同意的話，大約下午 2 點 25 分做完。/);
   const buy = back("跟廠商叫貨，湊單滿了的那一組");
-  assert.deepEqual([buy.asks, buy.hard], [["向廠商下單、付款之前，一定先問你"], true]);
+  assert.deepEqual([buy.asks, buy.hard], ["向廠商下單、付款之前，會先問你", true]);
   const plainJob = back("查一下今天的訂單");
-  assert.deepEqual(plainJob.asks, []);
-  assert.match(plainJob.say, /派 1 個 bot，是 Grok Bot 的。大約下午 2 點 6 分做完。這樣可以嗎？$/);
+  assert.equal(plainJob.asks, "");
+  assert.match(plainJob.say, /派 1 個 bot，是 Grok Bot 的。大約下午 2 點 6 分做完。這就去做。$/);
   assert.match(back("每天早上九點給我昨天的報表").say, /下一次是明天早上 9 點。/);
 });
 
@@ -180,7 +247,8 @@ test("說回來：會卡住、會來不及的，先講清楚", () => {
 test("說回來：規矩用「你」說回去，本來就有的會說本來就記著", () => {
   const r = back("以後新品都先給我看過再發");
   assert.equal(r.title, "以後新品，先給你看過再發");
-  assert.match(r.say, /要這樣記住嗎？$/);
+  assert.equal(r.say, "調度員記住了。以後新品，先給你看過再發。", "說了就記住，不再問一次");
+  assert.match(back("以後新品都先給我看過再發", { ask: true }).say, /要這樣記住嗎？$/, "別人傳來的才要按");
   K.give("以後新品都先給我看過再發");
   assert.match(back("以後新品都先給我看過再發").say, /本來就記著/);
   const both = back("以後群發都先問我，幫我把新品發到 IG");
@@ -215,8 +283,8 @@ test("說回來的字：用調度員的名字、bot 自己的名字，沒有簡�
   assert.match(back("昨天賣了多少").say, /派 Claude 的小表去做。/);
   assert.equal(chiefName(), "阿財");
   for (const text of SENTENCES) {
-    const r = back(text), all = [r.title, r.note, r.say, ...r.asks, ...r.rules.map((x) => x.text + x.hint)].join("｜");
-    assert.ok(!/undefined|null|NaN|\[object|「」/.test(all), `${text} → ${all}`);
+    const r = back(text), all = [r.title, r.note, r.say, r.asks, r.free, ...r.rules.map((x) => x.text + x.hint)].join("｜");
+    assert.ok(!/undefined|null|NaN|\[object|「」|一定先問/.test(all), `${text} → ${all}`);
     assert.ok(!SIMPLIFIED.test(all), `${text} → ${all}`);
     assert.ok(!/。。|，，|，。/.test(r.say), r.say);
     assert.ok(r.title.length <= 60, `太長了：${r.title}`);

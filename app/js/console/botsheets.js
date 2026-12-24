@@ -5,16 +5,18 @@
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nav } from "../core/app.js";
-import { openSheet, confirmSheet, toast } from "../core/sheet.js";
+import { openSheet, toast } from "../core/sheet.js";
 import { shake, retrigger } from "../core/motion.js";
 import { desk, clockNow, toggleModule } from "../data/console.js";
 import { MODULES, LANES, getModule } from "../data/dispatch.js";
 import { BOT_COLORS } from "../data/palette.js";
 import { crew, SHAPES, CHIEF_IDEAS, CHIEF_NAME, chiefName, chiefNamed, nameChief, listAis, listBots, getAi, getBot, botOf, dutyText, saveBot, removeBot, restoreCrew, heirIf, saveAi, removeAi, nextLook, chiefLook, dressChief } from "../data/crew.js";
 import { floorOf, ZONES } from "../data/floor.js";
+import { homeOf, listProjects } from "../data/memory.js";
 import { BotFace, ChiefFace, AiMark } from "./botface.js";
 import { LookSheet, randomLook } from "./lookpick.js";
 import { AiTag } from "./team.js";
+import { ProjectRow, holdText } from "./memo.js";
 import { StateTag } from "./treeview.js";
 
 /** 面板最上面那塊顏色：角色站在上面，旁邊放字 */
@@ -32,7 +34,7 @@ export function BotSheet(id) {
   function Body() {
     const b = now(id), me = getBot(id);
     const say = b.zone === "idle" ? "待命中，隨時可以出動" : b.zone === "off" ? "關著，先不接事" : b.zone === "spare" ? "還沒分工作給它。按「改它」選它要負責什麼" : b.job.title;
-    const ai = getAi(me.ai);
+    const ai = getAi(me.ai), homes = new Set(me.mods.map(homeOf)), places = listProjects().filter((p) => homes.has(p.id));
     return html`
       ${Stage(html`
         <button class="bt-face-btn" type="button" aria-label="換角色" @click=${() => DressBot(id)}>${BotFace(me, { state: b.zone, size: "" })}</button>
@@ -50,7 +52,8 @@ export function BotSheet(id) {
             toast(e.currentTarget.checked ? `「${mod.name}」打開了` : `「${mod.name}」關掉了，先不派事給它`, { icon: e.currentTarget.checked ? "play" : "pause" });
           }}><i></i></label>
         </div>`;
-      })}</div></div>` : null}`;
+      })}</div></div>` : null}
+      ${places.length ? html`<div class="col g3"><p class="field-label">開工前先看哪裡</p><div class="list">${places.map((p) => ProjectRow(p, holdText(p), () => { s.close(); nav.push("project", { id: p.id }); }))}</div></div>` : null}`;
   }
   s = openSheet({
     title: "bot",
@@ -113,13 +116,10 @@ export function BotEditor(id, { ai } = {}) {
       nameEl.focus();
     }
   }
-  async function del() {
-    const to = heirIf(old.id);
-    const ok = await confirmSheet({ title: `拿掉「${old.name}」？`, text: old.mods.length ? `它負責的${old.mods.map((m) => `「${getModule(m).name}」`).join("")}會交給「${to?.name}」。做到一半的事不會不見。` : "它沒有負責什麼，拿掉不影響任何事。", yes: "拿掉", no: "先留著" });
-    if (!ok) return;
-    const before = removeBot(old.id);
+  function del() {
+    const to = old.mods.length ? heirIf(old.id)?.name : "", before = removeBot(old.id);
     s.close();
-    undoToast(`「${old.name}」拿掉了`, () => restoreCrew(before));
+    undoToast(`「${old.name}」拿掉了${to ? `，工作交給「${to}」` : ""}`, () => restoreCrew(before));
   }
 
   s = openSheet({

@@ -111,7 +111,24 @@ test("退回：前一站照你的意見重做，做好再問你一次", () => {
   assert.match(K.desk.get().feed.map((f) => f.text).join("\n"), /你退回了：.*標題太小/);
 });
 
-test("第一站就被退回：停下來等你處理，可以再試一次", () => {
+test("第一站就被退回：自己照你的意見改好，再拿來問你；不能反悔的事不會自己做掉", () => {
+  const id = K.give("湊單滿了，向廠商叫貨").task.id;
+  K.confirmPlan(id);
+  K.reject(id, "s1", "先叫一半就好");
+  let x = K.getTask(id).steps[0];
+  assert.deepEqual([stateOf(id), x.state, x.fix.who, x.fix.how, K.inbox().length], ["running", "run", "pool", "照你的意見改", 0], "不用你再按什麼");
+  assert.deepEqual(K.getTask(id).heard.map((h) => [h.text, h.module]), [["先叫一半就好", "pool"]], "你說的話留著，之後記進共用記憶");
+  K.tick(30 * MIN);
+  x = K.getTask(id).steps[0];
+  assert.deepEqual([x.state, !!x.approved, x.note], ["wait", false, "照你的意見改好了：先叫一半就好"]);
+  // 再退回一次：再改一次，一樣會再問你
+  K.reject(id, "s1", "還是先不要好了");
+  K.tick(30 * MIN);
+  assert.deepEqual([K.getTask(id).steps[0].state, K.getTask(id).steps[0].note], ["wait", "照你的意見改好了：還是先不要好了"]);
+});
+
+test("「卡住時自己解決」關著：第一站被退回就停下來等你處理，可以再試一次", () => {
+  K.setSettings({ fix: false });
   const r = K.give("湊單滿了，向廠商叫貨");
   K.confirmPlan(r.task.id);
   const id = r.task.id;
@@ -208,7 +225,12 @@ test("說「每天…」會變成固定排程，時間到自動開一件新的",
   K.toggleRecurring(out.recurring.id);
   K.tick(2 * DAY);
   assert.equal(K.desk.get().tasks.filter((t) => t.kind === "scheduled").length, 1, "關掉之後不會再自動開");
-  K.removeRecurring(out.recurring.id);
+  const gone = K.removeRecurring(out.recurring.id);
+  assert.deepEqual([gone.id, K.desk.get().recurring.some((r) => r.id === gone.id), K.removeRecurring("沒有這個")], [out.recurring.id, false, null]);
+  K.restoreRecurring(gone); K.restoreRecurring(gone);
+  assert.equal(K.desk.get().recurring.filter((r) => r.id === gone.id).length, 1, "復原，按兩次也只有一條");
+  assert.ok(K.desk.get().recurring.find((r) => r.id === gone.id).next > K.clockNow(), "下一次從現在算");
+  K.removeRecurring(gone.id);
   assert.equal(K.desk.get().recurring.length, 0);
 });
 
@@ -257,7 +279,7 @@ test("正式版第一次打開是空的：沒有示範的事，交代了就照�
   K.resetDesk();
 });
 
-test("示範資料：有等你同意的、進行中的、卡住的、完成的，也有固定排程和技能", () => {
+test("示範資料：有等你同意的、進行中的、bot 正在自己解決的、完成的，也有固定排程和技能", () => {
   K.resetDesk();
   assert.equal(K.seedDesk(NOW), true);
   assert.equal(K.seedDesk(NOW), false);
@@ -266,11 +288,14 @@ test("示範資料：有等你同意的、進行中的、卡住的、完成的�
   assert.equal(s.recurring.length, 5);
   const tr = K.tree();
   assert.equal(tr.branches.length, 2);
-  assert.ok(tr.summary.waiting >= 2 && tr.summary.running >= 2 && tr.summary.stuck === 1 && tr.summary.doneToday >= 1);
+  assert.ok(tr.summary.waiting >= 2 && tr.summary.running >= 2 && tr.summary.doneToday >= 1);
+  assert.equal(tr.summary.stuck, 0, "少一箱那件不用你管：bot 自己在解決");
+  const fixing = tr.branches.flatMap((b) => b.tasks).flatMap((t) => t.steps).filter((x) => x.fix);
+  assert.deepEqual(fixing.map((x) => [x.module, x.state, x.fix.who, x.fix.text]), [["arrive", "run", "archive", "「歸檔」在幫「到貨」：翻出叫貨單，一箱一箱對"]]);
   assert.match(tr.dispatcher, /有 \d+ 件事在等你同意/);
   const box = K.inbox();
   assert.equal(box.filter((x) => x.kind === "approve").length, 2);
-  assert.equal(box.filter((x) => x.kind === "stuck").length, 1);
+  assert.equal(box.filter((x) => x.kind === "stuck").length, 0);
   assert.ok(box.some((x) => x.step.gate?.hard), "有一件是不能反悔的（向廠商下單、付款）");
   const load = K.moduleLoad();
   assert.ok(Object.values(load).some((m) => m.running));
@@ -675,6 +700,7 @@ test("只說「明天…」「半小時後…」：就算發文不用問，也�
 });
 
 test("只有卡住的事在等你：調度員那句話會講，不會說沒有事情在排隊", () => {
+  K.setSettings({ fix: false });
   const r = K.give("湊單滿了，向廠商叫貨");
   K.confirmPlan(r.task.id);
   K.reject(r.task.id, K.inbox()[0].step.id, "先不要");
@@ -759,13 +785,16 @@ test("改派其中一站：後面還沒做的站也重新套技能，跟直接�
   const start = K.getTask(d).steps[1].notBefore;
   K.reassign(d, "s1", "poster");
   assert.equal(K.getTask(d).steps[1].notBefore, start, "後面那一站照樣等到明天三點");
-  // 不能反悔的關卡不會因為改派不見
-  clean();
-  K.give("全部同意不要再問我");
-  const e = go("私訊所有客人說新品到了");
-  K.reassign(e, "s2", "cs");
-  K.tick(HOUR);
-  assert.deepEqual([states(e), K.getTask(e).steps[1].gate.hard], [["copy:done", "cs:wait"], true]);
+  // 不能反悔的關卡不會因為改派不見；你說過全部同意的，改派之後也一樣不問
+  for (const all of [false, true]) {
+    clean();
+    if (all) K.give("全部同意不要再問我");
+    const e = go("私訊所有客人說新品到了");
+    K.reassign(e, "s2", "cs");
+    K.tick(HOUR);
+    const x = K.getTask(e).steps[1];
+    assert.deepEqual([states(e), !!x.gate?.hard, x.freed?.text], all ? [["copy:done", "cs:done"], false, "群發給客人"] : [["copy:done", "cs:wait"], true, undefined]);
+  }
 });
 
 test("規則後面的客氣話不會多出一件事，也不會把桌上的草稿換掉；真的有事的會排", () => {
@@ -829,10 +858,12 @@ test("退回之後說的跟真的發生的一樣：有重做的才說重做，�
   const step = K.getTask(b).steps[1];
   assert.deepEqual([step.state, step.start], ["wait", undefined], "真的就是馬上又在等你，中間什麼都沒做");
   assert.match(step.note, /價格太高/);
-  // 第一站：整件先停著
+  // 第一站：自己照意見改；「卡住時自己解決」關著的話，整件先停著
   clean();
-  const c = go("湊單滿了，向廠商叫貨");
-  assert.deepEqual([K.rejectText(K.getTask(c), "s1").kind, K.rejectText(K.getTask(c), "s1").done], ["stop", "已退回，這件事先停著"]);
+  const c = go("湊單滿了，向廠商叫貨"), first = () => { const x = K.rejectText(K.getTask(c), "s1"); return [x.kind, x.done]; };
+  assert.deepEqual(first(), ["again", "已退回，「拼單」正在照你的意見改"]);
+  K.setSettings({ fix: false });
+  assert.deepEqual(first(), ["stop", "已退回，這件事先停著"]);
 });
 
 test("固定排程換個寫法再說一次（九點十五分、9:15）：還是同一條", () => {
@@ -844,9 +875,10 @@ test("固定排程換個寫法再說一次（九點十五分、9:15）：還是�
   assert.equal(K.desk.get().recurring.length, n + 2);
 });
 
-test("叫它先不要做：記下來就好，不會叫貨、不會群發，也不會來問你", () => {
+test("叫它先不要做：現在沒有這種事在做，就記下來；不會叫貨、不會群發，也不會來問你", () => {
   for (const text of ["先不要跟廠商下單", "不要私訊所有客人"]) {
     demo();
+    K.desk.set({ tasks: [], recurring: [] });
     const waits = K.desk.get().feed.filter((x) => x.kind === "need").length, id = go(text);
     K.tick(HOUR);
     const t = K.getTask(id);
@@ -856,7 +888,7 @@ test("叫它先不要做：記下來就好，不會叫貨、不會群發，也�
 });
 
 test("付錢、退錢沒有講到廠商也會停；你同意了才做；換成別的功能做，一樣要先問", () => {
-  for (const [text, gate] of [["付掉那筆尾款", "向廠商下單、付款"], ["退費給小安", "付款／退款"], ["跟廠商說可以", "付款或訂貨"]]) {
+  for (const [text, gate] of [["付掉那筆尾款", "向廠商下單、付款"], ["退費給小安", "退款"], ["房租這個月先付", "付款"], ["跟廠商說可以", "付款或訂貨"]]) {
     demo();
     const id = go(text);
     K.tick(HOUR);

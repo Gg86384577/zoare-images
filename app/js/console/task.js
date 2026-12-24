@@ -7,15 +7,16 @@ import { hm } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { desk, clockNow, getTask, getSkill, plan, moduleLoad, pause, resume, cancel, bump as setLevel, reassign } from "../data/console.js";
-import { MODULES, getModule, LANES, QUADRANTS } from "../data/dispatch.js";
+import { desk, clockNow, getTask, getSkill, plan, moduleLoad, pause, resume, cancel, undoRules, bump as setLevel, reassign, fixesItself } from "../data/console.js";
+import { MODULES, getModule, fixText, reasonsOf, LANES, QUADRANTS } from "../data/dispatch.js";
+import { briefOf, briefText, placeText } from "../data/memory.js";
 import { chiefName, botOf, getAi } from "../data/crew.js";
 import { BotFace } from "./botface.js";
 import { FaceOf, FACE, AiTag, whoText } from "./team.js";
 import { StepTree, StateTag, Segs, tickSteps, faceOfTask, STEP_CLS } from "./treeview.js";
 import { BotSheet } from "./botsheets.js";
 import { viewOf, when, warningsOf, follow, LEVEL, TASK_STATE } from "./view.js";
-import { AskBody, AskActs, stampOn, tryAgain, sure, paint, patchLive, needShop, clockAt, dayWord, howLong } from "./inbox.js";
+import { AskBody, AskActs, StuckActs, stuckTip, stampOn, paint, patchLive, needShop, clockAt, dayWord, howLong } from "./inbox.js";
 
 /** 每一站的狀態怎麼說 */
 const STEP = { done: "完成", run: "進行中", wait: "等你同意", stuck: "卡住了", todo: "還沒輪到" };
@@ -92,7 +93,7 @@ export default function TaskScreen({ params }) {
             ${FaceOf(m.id, { state: here ? "run" : off ? "off" : l.running ? "run" : "idle" })}
             <span class="col grow">
               <b class="t-name">${whoText(m.id)}</b>
-              <span class="t-micro">${m.gate ? (m.gate.hard ? "一定先問你　" : "預設先問你　") : ""}${m.desc}</span>
+              <span class="t-micro">${m.desc}</span>
             </span>
             ${here ? html`<b class="t-over nowrap">現在這一站</b>` : html`<span class="t-micro">${off ? "已關閉" : busy}</span>`}
           </button>`;
@@ -102,11 +103,9 @@ export default function TaskScreen({ params }) {
     draw();
   }
 
-  async function askCancel() {
-    const ok = await sure({ title: "取消這件事？", text: "還沒做的站都不會做了；已經做完的不會收回。", yes: "取消這件事" });
-    if (!ok) return;
-    cancel(id);
-    toast("已取消", { icon: "x" });
+  function askCancel() {
+    const back = cancel(id);
+    toast("取消了，還沒做的都不做了", { icon: "x", action: "復原", onAction: () => { undoRules(back); toast("復原了，接著做", { icon: "undo" }); } });
     nav.pop();
   }
 
@@ -158,25 +157,32 @@ export default function TaskScreen({ params }) {
   const activeNow = (t) => !OVER.includes(t.state) && t.state !== "paused";
   const itemOf = (t, s) => ({ task: t, step: s, kind: s.state === "stuck" ? "stuck" : "approve", module: getModule(s.module) });
 
-  /** 樹：等你的那一站下面直接接著草稿和「退回／同意」；卡住的那一站接著兩條路 */
+  /** 樹：等你的那一站下面直接接著草稿和「退回／以後都同意／同意」；卡住的那一站接著怎麼辦 */
   function Route(t, v, fresh) {
     const active = activeNow(t);
     const steps = v.steps.map((s) => { const slot = s.state === "todo" && !s.when && active && slotOf(s); return slot ? { ...s, when: `預計 ${clockAt(slot.start)} 開始` } : s.state === "stuck" && active ? { ...s, out: "" } : s; });      // 卡住的原因下面會印大的
-    const tree = StepTree({ ...v, steps }, { fresh, onStep: (s) => openStep(s.id) });
+    const tree = StepTree({ ...v, steps }, { fresh, onStep: (s) => openStep(s.id), look: placeText });
     for (const s of t.steps) {
-      if (s.state !== "wait" && s.state !== "stuck") continue;
+      if ((s.state !== "wait" && s.state !== "stuck") || s.soon) continue;      // soon＝有空的 bot 馬上就來幫，不用你看
       const item = itemOf(t, s);
       const block = !active ? (t.state === "paused" ? html`<div class="tk-ask ${STEP_PG[s.state]}"><p>這件事暫停中，按下面的「繼續」才能處理這一站。</p></div>` : null)
         : s.state === "wait" ? html`<div class="tk-ask pg-lemon">${AskBody(item, { full: true })}<div class="ap-acts">${AskActs(item, { before: () => { const lift = stampOn(content); setTimeout(lift, 1500); return lift; } })}</div></div>`
-        : html`<div class="tk-ask pg-alt"><p class="ap-reason">${s.why || "這一站需要你看一下"}</p>
-            <div class="ap-acts"><button class="btn btn-ghost" type="button" @click=${() => openReassign(s.id)}>改派</button><button class="btn btn-dark" type="button" @click=${() => tryAgain(item)}>再試一次</button></div></div>`;
+        : html`<div class="tk-ask pg-alt"><p class="ap-reason">${s.why || "這一站需要你看一下"}</p><p class="ap-stuck-tip">${stuckTip(s)}</p>
+            <div class="ap-acts">${StuckActs(item, html`<button class="btn btn-ghost" type="button" @click=${() => openReassign(s.id)}>改派</button>`)}</div></div>`;
       const node = tree.querySelector(`[data-step="${s.id}"]`);
       if (block && node) { node.classList.add("has-ask"); node.after(block); }
     }
     return tree;
   }
 
-  /** 點一站：誰做的、什麼時候、做了什麼、做出什麼 */
+  /** 這一站要不要問你：還沒做的寫會不會停、照哪一條；做完的寫是不是直接做的 */
+  function asked(s) {
+    if (s.freed) { const k = getSkill(s.freed.by); return ["問你嗎", `${s.state === "done" ? "直接做完，沒有問你" : "不用，直接做"}${k ? `（照「${k.name}」）` : ""}`]; }
+    if (!s.gate || s.state !== "todo") return null;
+    return ["問你嗎", s.approved ? "你已經同意了，時間到就做" : `${s.gate.text}之前會先問你`];
+  }
+
+  /** 點一站：誰做的、什麼時候、做了什麼、做出什麼、去哪個專案找東西 */
   function openStep(stepId) {
     const t = getTask(id), s = t?.steps.find((x) => x.id === stepId);
     if (!s) return;
@@ -188,11 +194,13 @@ export default function TaskScreen({ params }) {
       : s.notBefore && s.notBefore > now ? ["開始", `${clockAt(s.notBefore)} 才做`]
       : slot && activeNow(t) ? ["開始", `預計 ${clockAt(slot.start)}`] : null;
     const rows = [["做什麼", s.text], time, s.note ? ["交代", s.note] : null, s.out && s.state === "done" ? ["做出來的", s.out] : null, s.state === "stuck" ? ["卡在哪", s.why || "這一站需要你看一下"] : null,
-      s.gate && s.state === "todo" ? ["先問你", s.approved ? "你已經同意了，時間到就做" : `做之前會先問你：${s.gate.text}${s.gate.hard ? "（不能反悔）" : ""}`] : null].filter(Boolean);
+      s.fix ? ["怎麼解決", fixText(s)] : null, ...(s.fixed || []).map((f) => ["解決過", `${f.why}：${f.done}（「${whoText(f.who)}」${f.who === s.module ? "自己改好" : "來幫忙"}）`]), asked(s)].filter(Boolean);
+    const at = briefOf(t, s.id)?.project, place = at ? html`<div class="list"><button class="list-row" type="button" @click=${() => { sheet.close(); nav.push("project", { id: at.id }); }}>${icon(at.icon || "folder")}<span class="col grow"><b class="t-name">「${at.name}」專案</b><span class="t-caption t-2">${briefText(t, s.id)}</span></span>${icon("chev-r", "ic-sm chev")}</button></div>` : null;
     const sheet = openSheet({
       title: `第 ${t.steps.indexOf(s) + 1} 站`,
-      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s.module, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s.module)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(STEP_CLS[s.state] || "", STEP[s.state] || STEP.todo)}</div>
-        <table class="spec"><tbody>${rows.map(([k, x]) => html`<tr><th scope="row">${k}</th><td>${x}</td></tr>`)}</tbody></table>`,
+      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s.module, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s.module)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(STEP_CLS[s.soon ? "todo" : s.state] || "", s.fix ? "正在解決" : s.soon ? "等人來幫" : STEP[s.state] || STEP.todo)}</div>
+        <table class="spec"><tbody>${rows.map(([k, x]) => html`<tr><th scope="row">${k}</th><td>${x}</td></tr>`)}</tbody></table>
+        ${place}`,
       foot: html`<button class="btn btn-ghost" type="button" @click=${() => { sheet.close(); bot ? BotSheet(bot.id) : nav.push("module", { id: s.module }); }}>看這個 bot</button>
         ${s.state !== "done" && !OVER.includes(t.state) ? html`<button class="btn btn-ghost" type="button" @click=${() => { sheet.close(); openReassign(s.id); }}>改派</button>` : null}`,
     });
@@ -202,7 +210,7 @@ export default function TaskScreen({ params }) {
     const skills = (t.applied || []).map(getSkill).filter(Boolean);
     return html`<details class="acc" open>
         <summary>${chiefName()}為什麼這樣排</summary>
-        <ol class="tk-why">${(t.why?.length ? t.why : ["照你說的順序，一站一站做。"]).map((w, i) => html`<li><span class="no" aria-hidden="true">${i + 1}</span><span>${w}</span></li>`)}</ol>
+        <ol class="tk-why">${(reasonsOf(t).length ? reasonsOf(t) : ["照你說的順序，一站一站做。"]).map((w, i) => html`<li><span class="no" aria-hidden="true">${i + 1}</span><span>${w}</span></li>`)}</ol>
       </details>
       <details class="acc">
         <summary>照這些技能做${skills.length ? `（${skills.length}）` : ""}</summary>
@@ -244,12 +252,12 @@ export default function TaskScreen({ params }) {
     }
     paint(said, JSON.stringify([t.raw, t.kind]), () => Said(t));
     paint(judge, JSON.stringify([v.state, t.priority, t.due, t.eta, t.doneAt, warningsOf(id)]), () => Judge(t, v));
-    if (paint(route, JSON.stringify([t.state, t.steps, plan().slots.filter((x) => x.taskId === id).map((x) => clockAt(x.start)), desk.get().skills.length]), () => Route(t, v, fresh))) {
+    if (paint(route, JSON.stringify([t.state, t.steps, plan().slots.filter((x) => x.taskId === id).map((x) => clockAt(x.start)), desk.get().skills.length, fixesItself()]), () => Route(t, v, fresh))) {
       for (const s of moved) if (!fresh.has(s.id)) bump(route.querySelector(`.st-node[data-step="${s.id}"] .st-face`));
     }
     last = Object.fromEntries(t.steps.map((s) => [s.id, s.state]));
     lastState = v.state;
-    paint(why, JSON.stringify([t.why, t.applied, (t.applied || []).map((k) => getSkill(k)?.name)]), () => Why(t));
+    paint(why, JSON.stringify([reasonsOf(t), t.applied, (t.applied || []).map((k) => getSkill(k)?.name)]), () => Why(t));
 
     const paused = t.state === "paused";
     mount(pauseBtn, html`${icon(paused ? "play" : "pause")}<span>${paused ? "繼續" : "暫停"}</span>`);

@@ -22,9 +22,11 @@ catch { console.error("找不到 axe-core。先在這個資料夾（或上層）
 // 這幾條是「整個網站」的規則，單頁 app 的一個畫面不適用；對比另外量
 const OFF = { "color-contrast": { enabled: false }, region: { enabled: false }, "landmark-one-main": { enabled: false }, "page-has-heading-one": { enabled: false } };
 
-// 要點了才會出現的畫面：打開之後再做幾個動作，也掃一次。keep＝接著上一個畫面做，不重開
+// 要點了才會出現的畫面：打開之後再做幾個動作，也掃一次。keep＝接著上一個畫面做，不重開；next＝重開，但要用到上一個留下來的東西
 const TOP = "#device .stack > .screen:last-child ";
 const one = (stage, plat) => `({ id: O.rowsOf(O.office.get().data).find((r) => r.stage === '${stage}'${plat ? ` && r.o.plat === '${plat}'` : ""}).o.id })`;   // 後台裡走到這一步的一張單
+const say = (text) => [["fill", TOP + "#cc-say", text], ["click", TOP + ".cc-send"], ["wait", 1700]];                                    // 在「交代」打一句話送出去
+const hear = (text, from) => [["js", `import("/js/console/voice.js").then((v) => { v.openVoice({ text: ${JSON.stringify(text)}, from: "${from}" }); })`], ["wait", 2600]];   // 用講的
 const MORE = {
   shop: [
     { name: "browse-挑大小", tab: "browse", js: "S.setLine('jp')", act: [["click", TOP + ".bw-size"]] },
@@ -36,10 +38,18 @@ const MORE = {
     { name: "ownitem-衣服尺寸表", route: "ownitem", act: [["fill", TOP + "#own-sizes", "S、M"], ["click", TOP + ".sl-own-spec .seg button >> nth=1"], ["click", TOP + ".sl-own-spec .chips .chip >> nth=0"], ["click", TOP + ".sl-own-spec .chips .chip >> nth=2"]] },
   ],
   console: [
-    { name: "give-分配方案", tab: "give", act: [["fill", TOP + "#cc-say", "把這週新品寫文案、做宣傳圖，發到 FB 和 IG"], ["click", TOP + ".cc-send"], ["wait", 2400]] },
+    { name: "give-分配方案", tab: "give", js: "K.setSettings({ go: false })", act: [["fill", TOP + "#cc-say", "把這週新品寫文案、做宣傳圖，發到 FB 和 IG"], ["click", TOP + ".cc-send"], ["wait", 2400]] },
     { name: "give-調整", keep: true, act: [["click", TOP + ".cc-plan .btn-ghost"]] },
-    { name: "give-交出去之後", tab: "give", act: [["click", TOP + ".cc-plan .btn-dark"], ["wait", 3200], ["js", "window.__zoare.nav.tab('give')"], ["wait", 1200]] },
-    { name: "give-存成技能", tab: "give", act: [["fill", TOP + "#cc-say", "以後新品都先給我看過再發"], ["click", TOP + ".cc-send"], ["wait", 1600]] },
+    { name: "give-交出去之後", tab: "give", next: true, act: [["click", TOP + ".cc-plan .btn-dark"], ["wait", 3200], ["js", "window.__zoare.nav.tab('give')"], ["wait", 1200]] },
+    { name: "give-存成技能", tab: "give", js: "K.setSettings({ go: true })", act: say("以後新品都先給我看過再發") },
+    { name: "give-聽不出給誰", tab: "give", act: say("把那個弄一弄") },
+    { name: "give-問現在怎樣", tab: "give", act: say("現在做到哪了") },
+    { name: "give-規矩講不清楚", tab: "give", act: say("以後都這樣") },
+    { name: "give-停下來", tab: "give", act: say("先不要發文") },
+    { name: "voice-存好了", tab: "give", act: hear("以後報價都直接傳", "siri") },
+    { name: "voice-問現在怎樣", tab: "give", act: hear("現在做到哪了", "siri") },
+    { name: "voice-講不清楚", tab: "give", act: hear("以後都這樣", "siri") },
+    { name: "voice-別人傳來的", tab: "give", act: hear("把新品發到 IG", "link") },
     { name: "schedule-一件事", tab: "schedule", act: [["click", TOP + ".cc-qchip"]] },
     { name: "schedule-時間軸", tab: "schedule", act: [["click", TOP + ".cc-segbar button >> nth=1"], ["wait", 500]] },
     { name: "schedule-固定排程", tab: "schedule", act: [["click", TOP + ".cc-segbar button >> nth=2"]] },
@@ -47,6 +57,12 @@ const MORE = {
     { name: "inbox-全部同意", route: "inbox", act: [["click", TOP + ".cta-bar .btn"]] },
     { name: "modules-技能", tab: "bots", route: "modules", params: "({ tab: 'skills' })", act: [] },
     { name: "modules-改技能", keep: true, act: [["click", TOP + ".cc-sk-main"]] },
+    { name: "projects-搬進來", route: "projects", act: [["click", TOP + ".gv-acts .btn-primary"]] },
+    { name: "projects-帶過去", route: "projects", act: [["click", TOP + ".gv-acts .btn-soft"]] },
+    { name: "projects-開一個", route: "projects", act: [["click", TOP + ".pj-dir.is-add"]] },
+    { name: "project-改一件", route: "project", params: "({ id: 'copy' })", act: [["click", TOP + ".pj-note .cc-sk-main"]] },
+    { name: "cset-自動執行", route: "cset", act: [["click", TOP + ".cs-rule"], ["wait", 500]] },
+    { name: "cset-重設好了", route: "cset", act: [["click", TOP + ".btn:has-text('重設示範資料')"], ["wait", 500]] },
     { name: "module-換人", route: "module", params: "({ id: 'copy' })", act: [["click", TOP + ".mo-who .btn"]] },
   ],
   office: [
@@ -74,7 +90,9 @@ const MORE = {
     await pg.waitForTimeout(1500);
     await pg.evaluate(AXE);
     const all = [...ROUTES[group], ...(MORE[group] || [])];
-    for (const step of all.filter((_, i) => Math.floor((i * parts) / all.length) === nth - 1)) {
+    const runs = [];                                        // 要接著上一個做的（keep、next），分成幾份跑的時候不能跟上一個拆開
+    for (const s of all) if ((s.keep || s.next) && runs.length) runs[runs.length - 1].push(s); else runs.push([s]);
+    for (const step of runs.filter((_, i) => Math.floor((i * parts) / runs.length) === nth - 1).flat()) {
       const name = `${group}/${step.name || step.route || step.tab}`;
       try {
       if (!step.keep) for (let i = 0; i < 3 && (await pg.locator(".sheet").count()); i++) { await pg.keyboard.press("Escape"); await pg.waitForTimeout(450); }   // 上一個打開的面板先關掉

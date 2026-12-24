@@ -39,11 +39,9 @@
 .cc-sk { position: relative; border-bottom: 1px solid var(--hairline); }
 .cc-sk-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 14px 68px 14px 0; text-align: left; font-size: var(--fs-caption); line-height: 1.5; color: var(--text-2); }
 .cc-sk-main:active { opacity: .6; }
-.cc-sk-main .t-title { color: var(--text-1); line-height: 1.4; text-wrap: pretty; }
+.cc-sk-main .t-title { max-width: 100%; overflow-wrap: anywhere; color: var(--text-1); line-height: 1.4; text-wrap: pretty; }
 .cc-sk-switch { position: absolute; right: 0; top: 50%; margin-top: -22px; }
 .cc-sk.is-off .t-title { color: var(--text-2); }
-.cc-undo { display: flex; align-items: center; gap: 10px; margin: 16px var(--s6) 0; padding: 4px 8px 4px 18px; font-size: var(--fs-name); font-weight: 600; }
-.mm-undo:empty { display: none; }
 
 /* ---------- 面板：挑誰來做、編輯技能 ---------- */
 .mm-pick { display: flex; flex-direction: column; gap: 10px; }
@@ -130,13 +128,21 @@
 .cs-lead b { color: var(--text-1); }
 .cs-who { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-name); }
 
-/* 一定先問／預設先問 */
-.cs-rule { min-height: 66px; }
+/* 自動執行：開著的時候整塊變淡藍（跟「進行中」同一個顏色） */
+.cs-auto { padding: 4px 18px; transition: background-color var(--t-base) linear; }
+.cs-auto > .cs-rule:last-child { border-bottom: 0; }
+.cs-auto .switch i { background: rgba(20, 17, 15, .16); }
+.cs-auto .switch input:checked + i { background: var(--ink); }
+.cs-auto .switch input:checked + i::after { background: var(--paper); }
+.cs-auto.pg-sky { --text-2: var(--ink-3); --hairline: rgba(20, 17, 15, .14); }
+.cs-master { min-height: 92px; }
+.cs-master .t-title { font-size: var(--fs-h1); }
+.cs-autos { gap: 14px; }
+/* 一種事一列開關 */
+.cs-rule { min-height: 66px; cursor: pointer; }
 .cs-rule .t-title { line-height: 1.4; }
-.cs-rule .t-caption { color: var(--text-2); }
-.cs-rule .t-caption b { color: var(--text-1); }
-.cs-change { flex-shrink: 0; padding: 0 14px; font-size: var(--fs-caption); }
-.cs-siri > .ic:first-child { width: 24px; height: 24px; }
+.cs-rule .t-caption { color: var(--text-2); text-wrap: pretty; }
+.cs-go > .ic:first-child { width: 24px; height: 24px; }
 
 /* 示範時間 */
 .cs-demo-box { display: flex; flex-direction: column; gap: 16px; --surface-2: var(--paper); }

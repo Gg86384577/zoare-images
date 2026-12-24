@@ -19,8 +19,8 @@ final class ZoareViewController: CAPBridgeViewController {
         busy = true
         Task { @MainActor in
             defer { busy = false }
-            while let words = SayInbox.waiting.first {
-                guard await show(words, left: SayInbox.waiting.count - 1, in: webView), (try? SayInbox.removeFirst()) != nil else { return }
+            while let said = SayInbox.waiting.first {
+                guard await show(said, left: SayInbox.waiting.count - 1, in: webView), (try? SayInbox.removeFirst()) != nil else { return }
                 try? await Task.sleep(for: .seconds(2))         // 先讓他看一眼 bot 出門，再拿下一句
             }
         }
@@ -28,11 +28,12 @@ final class ZoareViewController: CAPBridgeViewController {
 
     /// 話用「參數」帶進去，不拼進程式碼裡：裡面有引號、有符號都只是字。
     /// 剛打開的時候網頁還在載入，會等它好；中途網頁重新載入，也會再給他看一次。
-    private func show(_ words: String, left: Int, in webView: WKWebView) async -> Bool {
-        let script = "return window.__zoare?.say ? await window.__zoare.say(words, left) : null;"
+    /// 鎖著的時候說的（mine 是 false），網頁會先給他看，等他按了才開始。
+    private func show(_ said: Said, left: Int, in webView: WKWebView) async -> Bool {
+        let script = "return window.__zoare?.say ? await window.__zoare.say(words, left, mine) : null;"
         for _ in 0..<60 {
             if !webView.isLoading {
-                let answer = try? await webView.callAsyncJavaScript(script, arguments: ["words": words, "left": left], contentWorld: .page)
+                let answer = try? await webView.callAsyncJavaScript(script, arguments: ["words": said.words, "left": left, "mine": !said.locked], contentWorld: .page)
                 if let seen = answer as? Bool { return seen }
             }
             try? await Task.sleep(for: .milliseconds(250))

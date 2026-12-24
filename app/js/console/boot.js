@@ -1,14 +1,15 @@
-// 調度台 — 打開時要做的事：準備示範資料、把時間對上、開始自動往前走、分頁列的「等你」數字跟著變、做完的事記進每月用量
-// 正式版（LIVE）：後台是真的訂單，但 bot 還沒接上。所以不放示範的事、時間照真的走、模擬做完的也不算進用量，
+// 調度台 — 打開時要做的事：準備示範資料、把時間對上、開始自動往前走、分頁列的「等你」數字跟著變、做完的事記進每月用量和共用記憶
+// 正式版（LIVE）：後台是真的訂單，但 bot 還沒接上。所以不放示範的事、時間照真的走、模擬做完的也不算進用量、不記成成果，
 // 免得假的跟真的混在一起；畫面上用 SimNote() 講清楚。
 import { nav } from "../core/app.js";
 import { LIVE } from "../config.js";
-import { desk, seedDesk, openDesk, syncClock, startClock, inbox } from "../data/console.js";
+import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, inbox, tell } from "../data/console.js";
+import { memory, fileAway, seedMemory, settle } from "../data/memory.js";
 import { collect, seedUsage } from "../data/usage.js";
-import { office, todoCount, wake } from "../data/office.js";
+import { office, todoCount, wake, resetOffice } from "../data/office.js";
 
 const HALF = 30 * 60e3, HALF_DAY = 12 * 3600e3;
-let wired = false;
+let wired = false, quiet = false;      // quiet＝正在放示範資料，等放好再一起算
 let lastRev = -1;
 
 /** 分頁列：「總覽」上顯示 bot 有幾件等你、「後台」上顯示客人的訂單有幾件等你 */
@@ -19,9 +20,10 @@ export function syncBadges() {
 
 /** 內容有變才會進來（時鐘每秒走一格不算）：數字更新、剛做完的記進用量 */
 function changed(s) {
-  if (s.rev === lastRev) return;
+  if (quiet || s.rev === lastRev) return;
   lastRev = s.rev;
   if (!LIVE) collect();
+  for (const p of fileAway({ made: !LIVE }).opened) tell("project", `自動開了「${p.name}」專案：${p.holds}都放這裡`);
   syncBadges();
 }
 
@@ -36,8 +38,52 @@ function catchUp(now = Date.now()) {
   else syncClock(now);
 }
 
+/** 放好示範的事和記憶（已經放過的不會再放一次） */
+function lay() {
+  const fresh = seedDesk();
+  collect({ fresh });
+  settle();
+  seedMemory();
+  fileAway({ fresh });
+}
+/** 重設示範資料：事情、共用記憶、後台的示範訂單都回到一開始 */
+export function startOver() {
+  const back = keep(), shop = resetOffice();
+  quiet = true;
+  resetDesk();
+  memory.reset();
+  lay();
+  quiet = false;
+  lastRev = desk.get().rev;
+  syncClock();
+  syncBadges();
+  return () => { back(); shop.then((undo) => undo()); };
+}
+/** 正式版：把交代過的事清空，客人的訂單在後台，不會動到。回傳：全部拿回來 */
+export function emptyDesk() {
+  const back = keep();
+  resetDesk();
+  openDesk();
+  syncBadges();
+  return back;
+}
+/** 記住調度台和共用記憶現在的樣子。回傳：換回這個樣子（時間照現在的走） */
+function keep() {
+  const was = JSON.stringify([desk.get(), memory.get()]);
+  return () => {
+    const [d, m] = JSON.parse(was);
+    quiet = true;
+    memory.set(m);
+    desk.set(d);
+    quiet = false;
+    lastRev = desk.get().rev;
+    catchUp(LIVE ? Date.now() : d.clock);
+    syncBadges();
+  };
+}
+
 export default async function boot() {
-  if (LIVE) openDesk(); else collect({ fresh: seedDesk() });
+  if (LIVE) openDesk(); else lay();
   if (!wired) { wired = true; desk.subscribe(changed); office.subscribe(syncBadges); }
   catchUp();
   if (!LIVE) seedUsage();

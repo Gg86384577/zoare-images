@@ -59,7 +59,10 @@ function saneCases(list, label = "") {
     const t = K.getTask(c.id), cells = c.team.flat();
     assert.equal(cells.length, t.steps.length, `${label}「${t.title}」每一站都看得到`);
     assert.deepEqual(cells.map((x) => x.stepId), t.steps.map((x) => x.id), "順序不變");
-    assert.equal(c.count.total, new Set(cells.map((x) => x.bot.id)).size, "同一個 bot 做兩站只算一個");
+    // 來幫忙解決問題的 bot 也算在這個案子裡（現在正在幫的、之前幫過的）
+    const helped = t.steps.flatMap((x) => [...(x.fixed || []), ...(x.fix ? [x.fix] : [])]).map((f) => C.botOf(f.who).id);
+    assert.equal(c.count.total, new Set([...cells.map((x) => x.bot.id), ...helped]).size, "同一個 bot 做兩站只算一個");
+    for (const [i, x] of cells.entries()) assert.equal(x.help?.bot.id, t.steps[i].fix && t.steps[i].fix.who !== t.steps[i].module ? C.botOf(t.steps[i].fix.who).id : undefined, "有人來幫忙的那一格，兩個 bot 都看得到");
     assert.equal(c.count.run + c.count.wait + c.count.stuck + c.count.todo + c.count.done, c.count.total);
     assert.equal(c.count.byAi.reduce((n, x) => n + x.n, 0), c.count.total);
     assert.ok(c.pct >= 0 && c.pct < 100, `還在跑的案子進度 ${c.pct}`);
@@ -214,13 +217,18 @@ test("時間還沒到、安靜時段、被關掉：等著上場的 bot 說得出
   assert.match(post.job.note, /^安靜時段不對外發送，.*繼續$/);
 });
 
-test("示範資料：卡住的說得出原因、等你同意的不會顯示成待命；暫停的事不佔 bot", () => {
+test("示範資料：有問題的 bot 自己在解決、等你同意的不會顯示成待命；暫停的事不佔 bot", () => {
   seed();
   const f = floor();
   sane(f, "示範資料");
   saneCases(cases(), "示範資料");
-  assert.equal(bot("arrive").zone, "stuck");
-  assert.match(bot("arrive").job.note, /箱數/);
+  // 少一箱：到貨（Grok Bot）和來幫忙的歸檔（Claude）都在做，兩邊都說得出在幹嘛
+  const [me, mate] = [bot("arrive"), bot("archive")];
+  assert.notEqual(me.ai, mate.ai, "找另一家 AI 的來幫，換個腦袋看");
+  assert.deepEqual([me.zone, me.job.help, me.job.text], ["work", false, "「歸檔」在幫「到貨」：翻出叫貨單，一箱一箱對"]);
+  assert.match(me.job.fix, /少 1 箱/);
+  assert.deepEqual([mate.zone, mate.job.help, mate.job.module, mate.job.text], ["work", true, "archive", "幫「到貨」翻出叫貨單，一箱一箱對"]);
+  assert.match(me.job.note, /^約 \d\d:\d\d 解決$/);
   for (const it of K.inbox()) assert.ok(["wait", "stuck", "work"].includes(bot(C.botOf(it.step.module).id).zone), `${it.module.name} 有事等你，不會顯示成待命`);
   const load = K.moduleLoad();
   for (const b of f.bots) assert.equal(b.zone === "work", b.mods.some((m) => load[m].running), b.name);
@@ -235,6 +243,19 @@ test("示範資料：卡住的說得出原因、等你同意的不會顯示成�
   assert.equal(cases().length, n - 1, "暫停的案子先不列");
   K.resume(running.job.taskId);
   assert.equal(cases().length, n);
+});
+
+test("沒有 bot 能幫的時候：卡住的那個說得出原因，也算在「卡住了」", () => {
+  seed();
+  K.setSettings({ fix: false });
+  const t = K.desk.get().tasks.find((x) => x.steps[0].module === "arrive");
+  K.stuck(t.id, "s1", "箱數跟叫貨單對不上，少 1 箱");
+  const f = floor();
+  sane(f, "自己解決關著");
+  saneCases(cases(), "自己解決關著");
+  assert.deepEqual([bot("arrive").zone, bot("arrive").job.note], ["stuck", "箱數跟叫貨單對不上，少 1 箱"]);
+  assert.notEqual(bot("archive").job?.taskId, t.id, "來幫忙的回去做自己的事");
+  assert.match(f.line, /1 個卡住/);
 });
 
 test("調度員點名的那句話：用你取的名字、說是哪一家的哪個 bot、哪一步會先問你", () => {

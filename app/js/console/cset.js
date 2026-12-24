@@ -1,5 +1,5 @@
-// 調度台 — 設定：幫調度員取名字、什麼時候可以對外發送（其他時間是安靜時段）、哪些事一定先問我、
-// 調度台的顏色、示範時間走多快、重設示範資料。最上面一塊淡色放幫你派工的那一位，下面全白，一段一個標題。
+// 調度台 — 設定。最上面一塊淡色放幫你派工的那一位；下面第一段就是「自動執行」：打開之後全部直接做，不再來問。
+// 再來是哪幾種事直接做、bot 自己做完了什麼、對外發送的時段、顏色、示範時間。一段一個標題，全部按了馬上算數（提示上可以復原）。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -8,18 +8,22 @@ import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { FlipClock } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
-import { desk, clockNow, plan, setSettings, setPlaying, resetDesk, seedDesk, openDesk, syncClock } from "../data/console.js";
-import { isDemo, resetOffice } from "../data/office.js";
-import { MODULES, getModule, askStateOf, SOFT_ASKS } from "../data/dispatch.js";
+import { desk, clockNow, plan, setSettings, setPlaying, setAuto, isAuto, startsNow, fixesItself } from "../data/console.js";
+import { isDemo } from "../data/office.js";
+import { MODULES, ASKS, getModule, stillAsks } from "../data/dispatch.js";
 import { crew, chiefName, chiefNamed } from "../data/crew.js";
-import { clockText, follow } from "./view.js";
-import { sure, paint, clockAt, setText } from "./inbox.js";
+import { memoryCount } from "../data/memory.js";
+import { clockText, follow, undoable, isLive } from "./view.js";
+import { paint, clockAt, setText, FeedRow, feedSig } from "./inbox.js";
+import { Toggle, AskRow } from "./askrow.js";
 import { ScopeMonos } from "./modules.js";
 import { ChiefFace } from "./botface.js";
 import { ChiefSheet } from "./botsheets.js";
-import { syncBadges } from "./boot.js";
+import { emptyDesk, startOver } from "./boot.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
+
+let before = null;         // 剛剛重設／清空掉的：拿回來用
 
 const pad = (h) => `${String(h).padStart(2, "0")}:00`;
 const FROM = [5, 12];      // 「幾點開始可以發」能調的範圍
@@ -32,23 +36,40 @@ const SPEEDS = [
   { v: 120, name: "快", text: "1 秒走 2 分鐘" },
 ];
 
-/** 不能反悔的事：一定先問，關不掉 */
-const ALWAYS = [
-  { text: "付款／退款", note: "錢付出去就收不回來" },
-  { text: "向廠商下單", note: "單下了就收不回來" },
-  { text: "群發給客人", note: "訊息發出去就收不回來" },
-  { text: "刪除檔案", note: "刪掉就救不回來" },
-  { text: "把廠商原檔傳出去", note: "檔案傳出去就收不回來" },
-];
-/** 預設先問、但可以用一句話改掉的事。按鈕幫你填的那句話放在 data/dispatch.js（SOFT_ASKS），測試會檢查每一句調度員都聽得懂 */
-const SOFT = SOFT_ASKS;
-
-/** 這個功能現在是「先問你」還是「直接做」，是哪一條技能決定的（跟調度員套用技能用同一套規則） */
-const askState = (moduleId) => askStateOf(desk.get().skills, moduleId);
+/** 設定裡可以點進去的一列 */
+const Go = (ic, title, note, go) => html`<button class="list-row cs-go" type="button" @click=${go}>${icon(ic)}<span class="col grow"><b class="t-title">${title}</b><span class="t-caption t-2">${note}</span></span>${icon("chev-r", "ic-sm chev")}</button>`;
 
 export default function ConsoleSettingsScreen() {
-  let chiefHost, stateEl, dayOn, dayNow, nowText, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, softHost, clockState, clock, clockSay, playBtn, segEl, speedNote;
+  let bringBtn, chiefHost, autoBox, didHost, brainHost, stateEl, dayOn, dayNow, nowText, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, clockState, clock, clockSay, playBtn, segEl, speedNote;
   let lastSpan = null;
+
+  /* ---------------------------------------------------------------- 自動執行 */
+
+  const master = Toggle("自動執行", "自動執行：全部直接做，不問我", (on) => {
+    const back = setAuto(on), n = back.steps.length;
+    undoable(on ? `自動執行打開了${n ? `，等你的 ${n} 件也開始做了` : ""}` : `自動執行關掉了，${back.stopped ? `${back.stopped} 件停下來再等你` : "該問的會先問你"}`, back, on ? "bolt" : "pause");
+  }, "cs-master");
+  const goer = Toggle("交代完直接開始", "交代完直接開始，不用再按一次", (on) => { setSettings({ go: on }); toast(on ? "以後交代完就直接開始" : "以後先給你看怎麼分，按了才開始", { icon: on ? "bolt" : "eye", action: "復原", onAction: () => { setSettings({ go: !on }); toast("改回來了", { icon: "undo" }); } }); });
+  const fixer = Toggle("卡住時自己想辦法", "卡住時自己想辦法", (on) => { setSettings({ fix: on }); toast(on ? "以後卡住了，bot 會先互相幫忙" : "以後卡住了，會先停下來等你", { icon: on ? "users" : "pause" }); });
+  const kinds = ASKS.map((a) => AskRow(a));
+
+  function drawAuto() {
+    const { skills, feed } = desk.get(), on = isAuto(), helps = fixesItself(), goes = startsNow();
+    for (const k of kinds) k.sync(skills);
+    const left = stillAsks(skills), but = left.length ? `除了你說過的${left.slice(0, 4).map((k) => `「${k.name}」`).join("")}${left.length > 4 ? `等 ${left.length} 條` : ""}，其他都直接做` : "";
+    autoBox.classList.toggle("pg-sky", on);
+    master.set(on, !on ? "打開後全部直接做，不會再問你。" : `開著。${but || "發文、報價、群發、下單、付款、退款都直接做"}。`);
+    goer.set(goes, on ? "自動執行開著，聽懂就開始。" : goes ? "聽懂就開始，不用再按一次。要先問你的，做到那一步才問。" : "先給你看怎麼分，按「照這樣做」才開始。", on);
+    fixer.set(helps, on ? "自動執行開著，一定會自己想辦法。試了 3 次還不行才找你。" : helps ? "別的 AI 會來一起解決，試了 3 次還不行才找你。" : "關著。卡住了就停下來等你。", on);
+    const did = feed.filter((f) => f.kind === "auto" || f.kind === "fix").slice(0, 5);
+    paint(didHost, JSON.stringify(did.map((f) => [f.id, feedSig(f)])), () => (did.length ? html`<ol class="ov-feed">${did.map((f) => html`<li>${FeedRow(f)}</li>`)}</ol>` : html`<p class="t-body t-2">還沒有。之後沒問你就做的、自己解決的，都會列在這裡。</p>`));
+    const c = memoryCount();
+    paint(brainHost, JSON.stringify([c, skills.length]), () => html`<div class="list">
+      ${Go("layers", "專案與記憶", `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`, () => nav.push("projects"))}
+      ${Go("sliders", "功能與技能", `你說過的「以後都…」有 ${skills.length} 條`, () => nav.push("modules", { tab: "skills" }))}
+      ${Go("mic", "嘿 Siri", "怎麼用講的交代事情、要不要唸出來", () => nav.push("siri"))}
+    </div>`);
+  }
 
   const win = () => desk.get().settings.window;
   const flipParts = (now) => { const [h, m] = clockText(now).split(":"); return [[h, "時"], [m, "分"]]; };
@@ -99,6 +120,7 @@ export default function ConsoleSettingsScreen() {
 
   function draw() {
     drawChief();
+    drawAuto();
     const now = clockNow();
     const [from, to] = win();
     const span = `${pad(from)}–${pad(to)}`;
@@ -121,17 +143,6 @@ export default function ConsoleSettingsScreen() {
       ? `現在排著 ${outs.length} 件要對外送的事，最早 ${clockAt(outs[0].start, now)} 送出。改了時段，${chiefName()}會馬上重排。`
       : "現在沒有要對外送的事在排。之後有的話，都會照這個時段。");
 
-    paint(softHost, JSON.stringify(SOFT.map((g) => { const st = askState(g.module); return [st.auto, st.skill?.id, st.skill?.name, st.except.map((x) => [x.label, x.auto])]; })), () => html`<ul class="list">${SOFT.map((g) => {
-      const st = askState(g.module);
-      return html`<li class="list-row cs-rule">
-        <span class="col grow">
-          <b class="t-title">${g.text}</b>
-          <span class="t-caption">現在：<b>${st.auto ? "直接做" : "先問你"}</b>${st.skill ? `（照技能「${st.skill.name}」）` : "（預設）"}${st.except.length ? `；${st.except.map((x) => `${x.label}${x.auto ? "直接做" : "還是先問你"}`).join("，")}` : ""}</span>
-        </span>
-        <button class="btn btn-soft cs-change" type="button" @click=${() => nav.tab("give", { prefill: st.auto ? g.ask : g.auto })}>${st.auto ? "改成先問" : "改成直接做"}</button>
-      </li>`;
-    })}</ul>`);
-
     if (!isDemo) { tick(); return; }
     const speed = desk.get().settings.speed || 30;
     const i = Math.max(0, SPEEDS.findIndex((s) => s.v === speed));
@@ -141,29 +152,21 @@ export default function ConsoleSettingsScreen() {
     tick();
   }
 
-  /** 正式版：把交代過的事清空，客人的訂單在後台，不會動到 */
-  async function empty() {
-    const ok = await sure({ title: "清空 bot 的事？", text: "你交代過的事、學到的技能、排程、改過的設定都會清掉；取的名字和選的顏色會留著。客人的訂單不會動到。", yes: "清空" });
-    if (!ok) return;
-    resetDesk();
-    openDesk();
-    syncBadges();
-    toast("清空了", { icon: "refresh" });
-    nav.pop();
+  /** 清空、重設：按了就做，提示留久一點；關掉 app 之前，這裡都可以拿回來 */
+  function wipe(go, text) {
+    before = go();
+    toast(text, { icon: "refresh", action: "復原", ms: 10000, onAction: bring });
+    drawBring();
   }
-
-  async function reset() {
-    const ok = await sure({ title: "重設示範資料？", text: `會回到一開始的 9 件事和 6 條技能。你交代過的事、學到的技能、改過的設定都會清掉；取的名字和選的顏色會留著。後台的示範訂單也會重來。`, yes: "重設" });
-    if (!ok) return;
-    resetDesk();
-    resetOffice();
-    seedDesk();
-    syncClock();
-    syncBadges();
-    toast("示範資料重設好了", { icon: "refresh" });
-    nav.pop();
+  function bring() {
+    before?.();
+    before = null;
+    drawBring();
+    toast("全部拿回來了", { icon: "undo" });
   }
+  const drawBring = () => { bringBtn.hidden = !before; };
 
+  const Bring = () => html`<button class="btn btn-ghost btn-block" type="button" hidden=${!before} ref=${(x) => { bringBtn = x; }} @click=${bring}>${icon("undo")}把剛剛的拿回來</button>`;
   const Stepper = (label, which, keep) => html`<div class="cs-time">
     <span>${label}</span>
     <output aria-live="polite" ref=${(x) => { keep.out = x; }}></output>
@@ -184,9 +187,29 @@ export default function ConsoleSettingsScreen() {
     body: html`
       <header class="mast pg-cover grain cs-top">
         <h1 class="mast-t" data-title>設定</h1>
-        <p class="mast-sub">什麼時候可以對外發、哪些事一定先問你，都在這裡。</p>
+        <p class="mast-sub">要不要問你、什麼時候可以對外發，都在這裡。</p>
         <div ref=${(x) => { chiefHost = x; }}></div>
       </header>
+
+      <section class="section part cs-autos" aria-label="自動執行">
+        <div class="soft-box cs-auto" ref=${(x) => { autoBox = x; }}>${master.el}${goer.el}${fixer.el}</div>
+        <p class="cs-lead">${isLive ? html`<b>bot 還沒接上。</b>現在打開，也不會真的發文、下單、傳訊息。` : "安靜時段照樣不吵客人，你關掉的功能也不會動。後台真的訂單，還是你自己按。"}</p>
+      </section>
+
+      <section class="section part" aria-label="哪些事直接做">
+        ${SectionHead("哪些事直接做", { sub: "打開是直接做，關掉是先問你。按了馬上算數" })}
+        <div class="list">${kinds.map((k) => k.el)}</div>
+      </section>
+
+      <section class="section part" aria-label="沒問你就做好的事">
+        ${SectionHead("沒問你就做好的事")}
+        <div ref=${(x) => { didHost = x; }}></div>
+      </section>
+
+      <section class="section part" aria-label="讓 AI 更懂你">
+        ${SectionHead("讓 AI 更懂你")}
+        <div ref=${(x) => { brainHost = x; }}></div>
+      </section>
 
       <section class="section part" aria-label="對外發送的時段">
         ${SectionHead("對外發送的時段", { sub: "寄件、發文、群發、到貨通知，只在這段時間送出去" })}
@@ -208,26 +231,6 @@ export default function ConsoleSettingsScreen() {
         <div class="cs-who"><b>照這個時段的功能</b>${ScopeMonos(MODULES.filter((m) => m.out).map((m) => m.id))}</div>
       </section>
 
-      <section class="section part" aria-label="這些事一定先問我">
-        ${SectionHead("這些事一定先問我", { sub: "做了就收不回來，一定等你點頭，這幾項關不掉" })}
-        <ul class="list">
-          ${ALWAYS.map((g) => html`<li class="list-row cs-rule">
-            <span class="col grow"><b class="t-title">${g.text}</b><span class="t-caption">${g.note}</span></span>
-            <span class="tag">一定先問</span>
-          </li>`)}
-        </ul>
-      </section>
-
-      <section class="section part" aria-label="預設先問，可以改">
-        ${SectionHead("預設先問，可以改", { sub: "這些事收得回來。嫌一直問很煩，說一句「以後都直接做」就會記成技能" })}
-        <div ref=${(x) => { softHost = x; }}></div>
-      </section>
-
-      <section class="section part" aria-label="用講的交代">
-        ${SectionHead("用講的交代")}
-        <div class="list"><button class="list-row cs-siri" type="button" @click=${() => nav.push("siri")}>${icon("mic")}<span class="col grow"><b class="t-title">嘿 Siri</b><span class="t-caption t-2">怎麼用講的交代事情、要不要唸出來</span></span>${icon("chev-r", "ic-sm chev")}</button></div>
-      </section>
-
       <section class="section part" aria-label="顏色">
         ${SectionHead("調度台的顏色", { sub: "點了馬上換。每個 bot 的顏色在「bot」那一頁改" })}
         ${ColorPicker({ choices: choicesOf("console"), value: colorOf("console"), label: "調度台的顏色", onPick: (id) => setColor("console", id) })}
@@ -246,10 +249,14 @@ export default function ConsoleSettingsScreen() {
           </div>
           <p class="t-caption t-2" ref=${(x) => { speedNote = x; }}></p>
         </div>
-        <button class="btn btn-soft btn-block" type="button" @click=${reset}>${icon("refresh")}重設示範資料</button>
+        <button class="btn btn-soft btn-block" type="button" @click=${() => wipe(startOver, "示範資料重設好了")}>${icon("refresh")}重設示範資料</button>
+        <p class="t-caption t-2">回到一開始的樣子。取的名字和選的顏色會留著。</p>
+        ${Bring()}
       </section>` : html`<section class="section part" aria-label="bot">
         ${SectionHead("bot 還沒接上", { sub: "你交代的事會照流程走給你看，不會真的發文、下單、傳訊息。客人的訂單在「後台」，那邊是真的" })}
-        <button class="btn btn-soft btn-block" type="button" @click=${empty}>${icon("refresh")}清空 bot 的事</button>
+        <button class="btn btn-soft btn-block" type="button" @click=${() => wipe(emptyDesk, "清空了")}>${icon("refresh")}清空 bot 的事</button>
+        <p class="t-caption t-2">交代過的事、學到的技能、排程會清掉。專案和記憶、名字、顏色會留著，客人的訂單不會動到。</p>
+        ${Bring()}
       </section>`}`,
   });
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;

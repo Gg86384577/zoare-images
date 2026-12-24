@@ -1,9 +1,17 @@
 // 「嘿 Siri，用 ZOARÉ 交代事情」
 // Siri 問一句、你說一句，先收在手機裡。手機鎖著、放在口袋也能講，不用打開 app。
-// 這裡只負責「收」：要不要做，一定等你在調度台按「照這樣做」。
+// 這裡只負責「收」，做事都在調度台：手機沒鎖的時候說的，打開調度台就接著做；
+// 鎖著的時候說的，不確定是不是你（誰都可以對著手機說），要你在調度台按「照這樣做」才開始。
 
 import AppIntents
 import Foundation
+import UIKit
+
+/// 收著的一句話。locked＝說的時候手機是鎖著的
+struct Said: Codable {
+    let words: String
+    let locked: Bool
+}
 
 /// 收著、還沒給你看過的話。寫成一個檔案，app 沒開著也不會弄丟；寫不進去就會出錯，不假裝記好了。
 @MainActor
@@ -15,12 +23,12 @@ enum SayInbox {
 
     struct Full: Error {}
 
-    static var waiting: [String] { (try? load()) ?? [] }
+    static var waiting: [Said] { (try? load()) ?? [] }
 
-    static func add(_ words: String) throws {
+    static func add(_ words: String, locked: Bool) throws {
         let list = try load()
         guard list.count < room else { throw Full() }
-        try save(list + [String(words.prefix(limit))])
+        try save(list + [Said(words: String(words.prefix(limit)), locked: locked)])
         NotificationCenter.default.post(name: arrived, object: nil)
     }
 
@@ -29,13 +37,13 @@ enum SayInbox {
         try save(Array(try load().dropFirst()))
     }
 
-    private static func load() throws -> [String] {
+    private static func load() throws -> [Said] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }
         let data = try Data(contentsOf: file)
-        return (try? JSONDecoder().decode([String].self, from: data)) ?? []
+        return (try? JSONDecoder().decode([Said].self, from: data)) ?? []
     }
 
-    private static func save(_ list: [String]) throws {
+    private static func save(_ list: [Said]) throws {
         try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         try JSONEncoder().encode(list).write(to: file, options: .atomic)
     }
@@ -43,7 +51,7 @@ enum SayInbox {
 
 struct SayIntent: AppIntent {
     static let title: LocalizedStringResource = "交代事情"
-    static let description: IntentDescription? = "說一句話，先幫你記下來。打開調度台按「照這樣做」才會開始。"
+    static let description: IntentDescription? = "說一句話，先幫你記下來。打開調度台就接著做。"
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed      // 鎖著也能講：只記下來，不會動手
 
     /// iOS 26 以後：先在背景記好，手機沒鎖就順便打開給你看。更早的 iOS 只在背景記
@@ -58,7 +66,7 @@ struct SayIntent: AppIntent {
         let said = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { throw $words.needsValueError("沒聽到，再說一次好嗎？") }
         do {
-            try SayInbox.add(said)
+            try SayInbox.add(said, locked: !UIApplication.shared.isProtectedDataAvailable)
         } catch is SayInbox.Full {
             return .result(dialog: "已經收了很多句，先打開調度台看過再說。")
         } catch {
@@ -66,9 +74,9 @@ struct SayIntent: AppIntent {
         }
         if #available(iOS 26.0, *), systemContext.currentMode.canContinueInForeground,
            (try? await continueInForeground(alwaysConfirm: false)) != nil {
-            return .result(dialog: "看一下對不對，按「照這樣做」就開始。")
+            return .result(dialog: "交給調度台了。")
         }
-        return .result(dialog: "記下來了：\(said)。打開調度台，按「照這樣做」就開始。")
+        return .result(dialog: "記下來了：\(said)。打開調度台就接著做。")
     }
 }
 

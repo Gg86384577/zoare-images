@@ -6,7 +6,7 @@ import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet } from "../core/sheet.js";
 import { md, nt, num, rel, sp } from "../core/format.js";
-import { office, CMD, TIERS, act, setTier, ms, rowsOf, dueCarts, remindCarts, STAGES } from "../data/office.js";
+import { office, CMD, TIERS, act, setTier, ms, rowsOf, dueCarts, remindCarts, STAGES, has, searchWords } from "../data/office.js";
 import { live, FreshBtn, DemoTag, ask } from "./office-ui.js";
 import { Seg } from "./modules.js";
 import { paint } from "./inbox.js";
@@ -81,7 +81,7 @@ export default function PeopleScreen({ params: p }) {
 
   function draw(d) {
     if (!d) return;
-    const carts = p.tab === "carts", list = carts ? [...(d.carts || [])].sort((a, b) => b.total - a.total) : (d.customers || []).filter((c) => c.name.toLowerCase().includes(p.q.trim().toLowerCase()));
+    const carts = p.tab === "carts", list = carts ? [...(d.carts || [])].sort((a, b) => b.total - a.total) : (d.customers || []).filter((c) => has(c.name, searchWords(p.q)));
     paint(host, JSON.stringify([carts, shown, list, d.orders.length]), () => (list.length
       ? carts ? html`<section class="section part">${dueCarts(d).length > 1 ? html`<button class="btn btn-dark btn-lg btn-block" type="button" @click=${() => remindAll(dueCarts(office.get().data))}>${icon("bell")}一次提醒 ${dueCarts(d).length} 位</button>` : null}<ul class="of-carts">${list.map(Cart)}</ul></section>`
         : html`<section class="section of-people"><div class="list is-plain">${list.slice(0, shown).map((c) => Row(c, d))}</div>

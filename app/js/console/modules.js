@@ -7,22 +7,21 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { openSheet, confirmSheet, toast } from "../core/sheet.js";
+import { openSheet, toast } from "../core/sheet.js";
 import { bump, shake, countUp, flip } from "../core/motion.js";
-import { desk, clockNow, getSkill, inbox, moduleLoad, toggleModule, toggleSkill, editSkill, removeSkill, restoreSkill } from "../data/console.js";
-import { MODULES, DAY, effectName, effectHint } from "../data/dispatch.js";
+import { desk, clockNow, getSkill, inbox, moduleLoad, toggleModule, editSkill, removeSkill } from "../data/console.js";
+import { MODULES, DAY, effectName, effectHint, sleeping, ASLEEP } from "../data/dispatch.js";
 import { chiefName, botOf } from "../data/crew.js";
 import { SectionHead } from "../core/section.js";
-import { follow, StateTag, SayRow, EFFECTS, LANES, getModule } from "./view.js";
+import { follow, flipSkill, undoable, StateTag, SayRow, EFFECTS, LANES, getModule } from "./view.js";
 import { FaceOf } from "./team.js";
 
 // 記住上次看的是哪一邊（換分頁回來還在）
 let tab = 0;                // 0 功能｜1 技能
 let usedParams = null;      // 別的畫面帶過來的指示（直接看技能），只照做一次；從下一層回來時還停在剛才那一邊
-let justDeleted = null;     // 剛刪掉的技能，讓你可以馬上復原
 
 /** 教你怎麼存技能的兩句範例（點了會帶到「交代」） */
-const SKILL_EXAMPLES = ["以後新品都先給我看過再發", "以後客人問價格，都先給我看過再回"];
+const SKILL_EXAMPLES = ["以後發文都直接發，不用問我", "以後客人問價格，都先給我看過再回"];
 
 export default function ModulesScreen({ params }) {
   if (params !== usedParams) { usedParams = params; tab = params?.tab === "skills" ? 1 : 0; }
@@ -198,14 +197,15 @@ function put(n, v) { if (n && n.textContent !== String(v)) { n.textContent = Str
 
 /* ------------------------------------------------------------------ 技能 */
 
-const skillSig = (k) => JSON.stringify([k.name, k.when, k.then, k.effect, k.scope, k.uses]);
+const asleep = (k) => sleeping(k, desk.get().skills);
+const skillSig = (k) => JSON.stringify([k.name, k.when, k.then, k.effect, k.scope, k.uses, asleep(k)]);
 /** 沒改過名字的技能，名字就是「什麼時候：怎麼做」：大字只寫怎麼做，不重複 */
 const plainName = (k) => !k.name || k.name === k.then || (k.name.startsWith(`${k.when}：`) && k.then.startsWith(k.name.slice(k.when.length + 1).replace(/…$/, "")));
 
 /** 這條管到誰：最多寫三個功能的名字 */
 function scopeText(k) {
   const names = (k.scope || []).map((id) => getModule(id)?.name).filter(Boolean);
-  if (!names.length) return k.effect === "ask" ? "對外發出去的站" : "全部功能";
+  if (!names.length) return k.who || (k.when && k.when !== "每次") ? "符合的才管" : k.effect === "ask" && !k.kinds ? "對外發出去的站" : "全部功能";
   return `管${names.slice(0, 3).join("、")}${names.length > 3 ? `等 ${names.length} 個功能` : ""}`;
 }
 /** 一條技能一列：什麼時候、怎麼做、管到誰、用過幾次；右邊是開關，點字的地方可以改 */
@@ -216,13 +216,23 @@ function SkillRow(k) {
       <span>${k.when || "每次"}</span>
       <b class="t-title">${auto ? k.then : k.name}</b>
       ${auto ? null : html`<span class="clamp-3">${k.then}</span>`}
-      <span>${scopeText(k)}・用過 ${k.uses || 0} 次</span>
+      <span>${asleep(k) ? ASLEEP[asleep(k)] : `${scopeText(k)}・用過 ${k.uses || 0} 次`}</span>
     </button>
-    <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => {
-      toggleSkill(k.id);
-      toast(e.currentTarget.checked ? "打開了，之後照這條做" : "先關掉，之後不照這條做", { icon: e.currentTarget.checked ? "check" : "pause" });
-    }}><i></i></label>
+    <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
   </article>`;
+}
+
+/** 一排技能（沒有分組）：專案那一頁也用。開關只改開關、不重畫 */
+export function drawSkills(host, skills) {
+  keyed(host, skills, { ...SKILL_LIST, animate: host.isConnected });
+  syncSwitches(host, skills);
+}
+function syncSwitches(host, skills) {
+  for (const k of skills) {
+    const card = host.querySelector(`[data-key="${k.id}"]`), sw = card.querySelector("input");
+    card.classList.toggle("is-off", k.on === false);
+    if (sw.checked !== (k.on !== false)) sw.checked = k.on !== false;
+  }
 }
 
 /** 照「會改變什麼」分組：每一組前面放一列組名，跟技能排在同一個清單裡，增減時才會一起滑 */
@@ -238,14 +248,6 @@ const SKILL_LIST = {
   render: (k) => (k.group ? html`<h3 class="cc-sk-group"><b>${k.group.name}</b><span class="num">${k.n}</span><small>${k.group.hint.replace("調度員", chiefName())}</small></h3>` : SkillRow(k)),
 };
 
-/** 剛刪掉的技能：給一條可以按「復原」的提示（15 秒內） */
-function undoBar() {
-  if (!justDeleted || Date.now() - justDeleted.at > 15000) { justDeleted = null; return null; }
-  const k = justDeleted.skill;
-  return html`<div class="cc-undo soft-box fx-drop"><span class="grow">剛刪掉「${k.name}」</span>
-    <button class="btn btn-plain" type="button" @click=${() => { justDeleted = null; restoreSkill(k); toast("復原了", { icon: "undo" }); }}>${icon("undo")}復原</button></div>`;
-}
-
 function SkillsTop() {
   const skills = desk.get().skills;
   return html`<h2><b class="fat" data-count=${skills.length} data-total>0</b><span class="t-heading">條你說過的規矩</span></h2><p class="t-name" data-uses>${usesText(skills)}</p>`;
@@ -258,7 +260,6 @@ function SkillsView() {
   const list = html`<div class="cc-skills" data-skills></div>`;
   keyed(list, skillItems(skills), { ...SKILL_LIST, animate: false });
   return html`
-    <div class="mm-undo" data-undo>${undoBar()}</div>
     <section class="section part mm-skills" aria-label="你存過的技能">
       ${list}
       <div class="empty" data-none hidden=${skills.length > 0}><p class="t-title">還沒有技能</p><p class="t-body t-2">到「交代」說一句「以後…都…」，${chiefName()}就會記住。</p>
@@ -276,14 +277,8 @@ function syncSkills(top, host) {
   const skills = desk.get().skills;
   host.classList.add("no-fx");
   keyed(list, skillItems(skills), SKILL_LIST);
-  for (const k of skills) {
-    const card = list.querySelector(`[data-key="${k.id}"]`);
-    card.classList.toggle("is-off", k.on === false);
-    const sw = card.querySelector("input");
-    if (sw.checked !== (k.on !== false)) sw.checked = k.on !== false;
-  }
+  syncSwitches(list, skills);
   host.querySelector("[data-none]").hidden = skills.length > 0;
-  mount(host.querySelector("[data-undo]"), undoBar());
   put(top.querySelector("[data-total]"), skills.length);
   top.querySelector("[data-uses]").textContent = usesText(skills);
 }
@@ -373,7 +368,7 @@ export const SkillFacts = (k) => html`<dl class="cc-kv">
   <div><dt>什麼時候</dt><dd>${k.when || "每次"}</dd></div>
   <div><dt>怎麼做</dt><dd>${k.then}</dd></div>
   <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope, 5, k.effect)}</dd></div>
-  <div><dt>會改變</dt><dd>${effectName(k)}<br><span class="t-caption t-2">${effectHint(k)}</span></dd></div>
+  <div><dt>會改變</dt><dd>${effectName(k)}<br><span class="t-caption t-2">${asleep(k) ? `${ASLEEP[asleep(k)]}${asleep(k) === "auto" ? "。關掉自動執行，又會照做" : ""}` : effectHint(k)}</span></dd></div>
 </dl>`;
 
 /** 挑誰來做的面板：一格一個功能，坐著負責的 bot。taken＝已經在用的（不能再選）；關著的也不能選 */
@@ -407,13 +402,9 @@ export function openSkillEditor(id) {
     <button class="chip ${draft.scope.size ? "" : "is-on"}" type="button" aria-pressed=${String(!draft.scope.size)} @click=${() => { draft.scope.clear(); drawScope(); }}>全部功能</button>
     ${MODULES.map((m) => html`<button class="chip ${draft.scope.has(m.id) ? "is-on" : ""}" type="button" aria-pressed=${String(draft.scope.has(m.id))} @click=${() => { draft.scope.has(m.id) ? draft.scope.delete(m.id) : draft.scope.add(m.id); drawScope(); }}>${m.name}</button>`)}`);
 
-  async function del() {
-    const ok = await confirmSheet({ title: "刪除這條技能？", text: `刪掉「${k.name}」之後，${chiefName()}就不會再照這條做。`, yes: "刪除", no: "先留著" });
-    if (!ok) return;
-    justDeleted = { skill: getSkill(id) || k, at: Date.now() };
-    removeSkill(id);
+  function del() {
     s.close();
-    toast("刪掉了", { icon: "trash" });
+    undoable(`「${k.name}」刪掉了，不再照這條做`, removeSkill(id), "trash");
   }
   function save() {
     const then = thenEl.value.trim();
