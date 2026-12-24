@@ -16,7 +16,7 @@ import { md, sp } from "../core/format.js";
 import { toHant } from "../core/hant.js";
 import { desk, clockNow, getTask } from "./console.js";
 import { listAis, listBots, getAi, getBot, botOf } from "./crew.js";
-import { getModule, matchModules, detectSkill, skillTouches, isJobClause, isJot, namesPerson, justPolite, parseRecur, MIN, HOUR, DAY } from "./dispatch.js";
+import { getModule, matchModules, detectSkill, skillTouches, fileRules, isJobClause, isJot, namesPerson, justPolite, parseRecur, tuckIn, MIN, HOUR, DAY } from "./dispatch.js";
 
 const KEEP_MADE = 30, KEEP_NOTES = 60, MAX_TEXT = 120, MAX_NAME = 10, MAX_OWN = 20, MAX_LINES = 80, MAX_SAY = 200;      // MAX_SAY：一句沒有標點、超過這麼長的是貼進來的內容，不是在交代
 
@@ -41,12 +41,13 @@ const HOME = new Map(PLACES.flatMap((p) => p.mods.map((m) => [m, p.id])));
 /** 這個功能做的東西放哪一個專案（代號） */
 export const homeOf = (moduleId) => HOME.get(moduleId) || "files";
 
-/** 這幾站做好的東西會放在哪幾個專案（還沒開的，開工的時候會自動開）→ [名字] */
-export const homesOf = (steps) => [...new Set(steps.map((x) => (isJot(x) ? "files" : homeOf(x.module))))].map((id) => getProject(id)?.name || PLACE.get(id).name);
+/** 這幾站做好的東西會放在哪幾個專案（還沒開的，開工的時候會自動開）→ [名字]。task 有給：你說過「以後…都放在某某專案」的照你說的 */
+export const homesOf = (steps, task = null) => [...new Set(steps.map((x) => (isJot(x) ? "files" : homeFor(task, x))))].map(nameAt);
+const nameAt = (id) => getProject(id)?.name || PLACE.get(id).name;
 
 const INITIAL = {
   projects: [],                  // 開好的專案 [{ id, name, at, by: "auto"|"you", words? 你自己開的才有：提到這些字的事都算, task? 因為哪一件事自動開的 }]
-  notes: [],                     // [{ id, project, kind: "learn"|"ref"|"made", text, at, on, n 幾次, by: "bot"|"you"|"ai", ai, bot, module?, from? 從哪件事來的, task? 那件事的代號 }]
+  notes: [],                     // [{ id, project, kind: "learn"|"ref"|"made", text, at, on, n 幾次, by: "bot"|"you"|"ai", ai, bot, module?, from? 從哪件事來的, task? 那件事的代號, all? 交代的整句話（太長、上面那句放不下的才有：專案的名字可能在後面） }]
   seen: [],                      // 已經收過、而且還留在調度台上的
   met: [],                       // 已經替它開過專案的站：一站只開一次，你收掉了就不會自己又冒出來
   seeded: false,
@@ -55,16 +56,35 @@ const okText = (x) => typeof x === "string" && x !== "";
 const okNum = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 const KINDS = new Set(["learn", "ref", "made"]);
 
-/** 存下來的東西先整理過：壞掉的列拿掉，其他照用 */
+/** 存下來的東西先整理過：壞掉的列拿掉，其他照用。專案那一列只是缺了名字、時間的，補起來就好：整列拿掉的話，裡面記的好好的東西會跟著不見 */
+const WORDY = ["from", "ai", "bot", "module", "task", "by", "all"];
 function clean(s) {
-  const projects = s.projects.filter((p) => p && okText(p.id) && okText(p.name) && okNum(p.at)).map((p) => (PLACE.has(p.id) ? p : { ...p, words: Array.isArray(p.words) ? p.words.filter(okText) : [p.name] }));
-  const ids = new Set(["all", ...projects.map((p) => p.id)]);
-  return { ...s, projects, seen: s.seen.filter(okText), met: s.met.filter(okText), notes: s.notes.filter((n) => n && okText(n.id) && ids.has(n.project) && KINDS.has(n.kind) && okText(n.text) && okNum(n.at)).map((n) => ({ ...n, on: n.on !== false, n: okNum(n.n) && n.n >= 1 ? n.n : 1 })) };
+  const rows = s.projects.filter((p) => p && okText(p.id) && p.id !== "all").map((p) => ({ ...p, name: okText(p.name) ? p.name : PLACE.get(p.id)?.name || (Array.isArray(p.words) && p.words.find(okText)) || "沒有名字", at: okNum(p.at) ? p.at : 0 })).map((p) => (PLACE.has(p.id) ? p : { ...p, words: Array.isArray(p.words) ? p.words.filter(okText) : [p.name] }));
+  const kept = new Set(["all", ...PLACE.keys(), ...rows.map((p) => p.id)]), good = s.notes.filter((n) => n && okText(n.id) && kept.has(n.project) && KINDS.has(n.kind) && okText(n.text) && okNum(n.at)), ids = new Set(["all", ...rows.map((p) => p.id)]);
+  for (const n of good) if (!ids.has(n.project)) { ids.add(n.project); rows.push({ id: n.project, name: PLACE.get(n.project).name, at: n.at, by: "auto" }); }
+  const notes = good.map((n) => {
+    const x = { ...n, on: n.on !== false, n: okNum(n.n) && n.n >= 1 ? n.n : 1 };
+    for (const k of WORDY) if (k in x && typeof x[k] !== "string") delete x[k];
+    return x;
+  });
+  return { ...s, projects: rows, seen: s.seen.filter(okText), met: s.met.filter(okText), notes };
 }
 export const memory = createStore("memory", INITIAL, { version: 1, clean });
 const S = () => memory.get();
 const uid = (p) => p + Math.random().toString(36).slice(2, 8);
 const cut = (x, max) => { const a = [...String(x || "").trim().replace(/\s+/g, " ")]; return a.length > max ? a.slice(0, max - 1).join("") + "…" : a.join(""); };
+
+/** 一條放不下的（貼了一整段進來）：從句號、逗號的地方分成幾條，一個字都不丟。head＝每一條前面都要帶著的（不要：、退換貨規定：） */
+function pieces(text, head = "") {
+  const room = MAX_TEXT - [...head].length, all = String(text || "").trim().replace(/\s+/g, " "), long = (x) => [...x].length;
+  if (long(all) <= room) return all ? [head + all] : [];
+  const rows = [];
+  const parts = (re) => (t) => (long(t) <= room ? [t] : t.match(re) || [t]);      // 先用句號分，還是太長的再用逗號，最後才照字數
+  for (const p of [all].flatMap(parts(/[^。！？!?；;]+[。！？!?；;]*/g)).flatMap(parts(/[^，,、\s]+[，,、\s]*/g)).flatMap(parts(new RegExp(`[^]{1,${room}}`, "gu")))) {
+    if (rows.length && long(rows[rows.length - 1] + p) <= room) rows[rows.length - 1] += p; else rows.push(p);
+  }
+  return rows.map((r) => head + r.trim().replace(/[，,、；;]+$/, "")).filter((r) => r.length > head.length);
+}
 
 /* 認電話、帳號用的那一份：全形的數字、英文、冒號、括號換成半形，各種橫線換成 -。一個字換一個字，找到的位置就是原文的位置。
    ，！？；不換：連結、帳號寫到那裡就停了 */
@@ -123,6 +143,12 @@ export function mask(text) {
 }
 /** 「（電話不記）」這種記號：分專案、取名字的時候不看 */
 const GONE = /（[^（）]{2,9}不記）/g;
+const LABEL = "(?:(?:聯絡|行動|公司|家裡|市內|客服|專線)?電話|手機(?:號碼?)?|門號|專線|號碼|帳號|帳戶|戶頭|卡號|信用卡|銀行|匯款|轉帳|信箱|郵件|e-?mail|賴|line(?:\\s*(?:id|帳號))?|id|連結|網址|網站|密碼|統編|身分證(?:字號)?)";
+const BARE = new RegExp(`^\\s*(?:[\\p{Script=Han}a-z0-9]{0,4}[的，,\\s]?|[\\p{Script=Han}a-z0-9]{1,8}的)(?:\\s*${LABEL}\\s*)*(?:是|為|叫做?|改成|換成)?\\s*[：:]?\\s*(?:（[^（）]{2,9}不記）\\s*)+$`, "iu");
+/** 遮掉了什麼：「電話」「email」。沒有遮就是空的 */
+export const goneIn = (text) => [...new Set([...String(text || "").matchAll(GONE)].map((m) => m[0].slice(1, -3).trim()))];
+/** 整句就是一個號碼（「小安的電話是（電話不記）」）：遮掉之後什麼都沒剩，記了也沒用 */
+export const onlyGone = (text) => BARE.test(String(text || ""));
 
 /* ------------------------------------------------------------------ 專案 */
 
@@ -142,7 +168,7 @@ function label(name) {
 const flat = (x) => String(x || "").toLowerCase().replace(/\s+/g, "");
 /** 你自己開的專案：從名字拿出認得的字（聖誕節活動 → 聖誕節活動、聖誕節） */
 const wordsOf = (name) => { const x = name.replace(/…$/, ""); return [...new Set([x, x.replace(/(?:的)?(?:活動|專案|案子|計畫|企劃|系列|特輯|檔期)$/, "").trim()])].filter((w) => w.length >= 2); };
-const full = (p) => ({ ...(PLACE.get(p.id) || { icon: "folder", mods: [], holds: `提到「${p.words?.at(-1) || p.name}」的事` }), ...p, own: !PLACE.has(p.id) });
+const full = (p) => ({ ...(PLACE.get(p.id) || { icon: "folder", mods: [], holds: `提到「${wordsOf(p.name).filter((w) => p.words?.includes(w)).pop() || p.words?.[0] || p.name}」的事` }), ...p, own: !PLACE.has(p.id) });
 
 /** 一個專案（「大家都要知道」一直都在）；沒開過的回傳 null */
 export function getProject(id) {
@@ -154,6 +180,8 @@ const mentions = (p, text) => { const t = flat(text); return !!p.words?.some((w)
 /** 自己開的滿 20 個了嗎：滿了 openProject 會回傳 null，畫面要說得出為什麼沒有開 */
 export const projectsFull = () => S().projects.filter((p) => !PLACE.has(p.id)).length >= MAX_OWN;
 
+/** 這個專案開得成嗎：已經有的、會自動開的、還沒滿的都可以 */
+export const canOpen = (name) => { const n = flat(label(name)); return !n || !projectsFull() || [...S().projects, COMMON, ...PLACES].some((p) => flat(p.name) === n); };
 /** 開專案（已經有了就回傳那一個）。回傳 { project, isNew }；沒有名字（或只寫了電話）、自己開的滿了：null */
 export function openProject(name) {
   const n = label(name);
@@ -172,6 +200,8 @@ export function editProject(id, { name, words } = {}) {
     const next = { ...p };
     if (name != null) next.name = label(name) || p.name;
     if (words != null && !PLACE.has(id)) next.words = [...new Set(words.map((w) => label(w).replace(/…$/, "")).filter((w) => w.length >= 2))].slice(0, 6);
+    // 改了名字，「提到哪些字」那一格沒動：新的名字也要算；舊的留著，之前收的才不會不見（畫面上看得到，不要的可以拿掉）
+    if (!PLACE.has(id) && next.name !== p.name && (words == null || next.words.join() === (p.words || []).join())) next.words = [...new Set([...wordsOf(next.name), ...(p.words || [])])].slice(0, 6);
     if (!PLACE.has(id) && !next.words?.length) next.words = wordsOf(next.name);
     return next;
   }) }));
@@ -350,6 +380,14 @@ function shownIn(t) {
   for (const re of SHOW) { const m = x.match(re); if (m) return findProject(m[1]); }
   return "";
 }
+/** 「把聖誕專案關掉」「春裝專案不要了」：收掉專案 → 說的是哪一個；不是在講這個就是空的 */
+const SHUT = [/^(?:把|將)?(.+?)(?:的|這個|那個)?專案(?:先|也|都|整個|可以|就|直接|幫我)*(?:關掉|關閉|關起來|關|收掉|收起來|收|刪掉|刪除|刪|移除|拿掉|取消|結束|不要|不用)(?:了|吧|啦|喔)*$/, /^(?:關掉|關閉|收掉|收起|刪掉|刪除|刪|移除|拿掉|取消|結束)(?:掉|了)?(.+?)(?:的|這個|那個)?專案(?:了|吧|啦|喔)*$/];
+function shutIn(t) {
+  const x = peel(t).left.replace(ENDING, "");
+  if (/^(?:開|建|新增|成立|設)|[？?]|嗎$|不要(?:關|收|刪|取消|移除|結束)|別(?:關|收|刪|取消)/.test(x)) return "";
+  for (const re of SHUT) { const m = x.match(re); if (m) return label(m[1].replace(/^(?:把|將)/, "")); }
+  return "";
+}
 const IDLE = /^(?:早安?|午安|晚安|就這樣|先這樣|這樣就好|以上|辛苦了?|(?:其他|內容|細節|裡面|東西)?的?我?(?:晚點|等等|等一下|之後|改天|明天|回頭)?再(?:說|講|想|補|跟[你妳]說|[傳拿]?給[你妳])(?:其他的?|內容|細節)?)[了喔啦吧～~\s]*$/;
 /** 拿掉聽懂的那幾段之後，剩下要交給調度員的話。只剩招呼、客氣話：不是一件事 */
 function restOf(kept) {
@@ -362,15 +400,19 @@ const isWhy = (x, names) => !detectSkill(x) && !matchModules(x).length && !isJob
 /**
  * 一段話裡有沒有要開專案（後面可以接著交代事情）→ { names: 要開的, rest: 剩下的話 }；
  * 說的是打開一個已經有的（開啟文案專案），多一個 open: 專案代號，畫面可以直接過去。
+ * 說的是收掉（把聖誕專案關掉），多一個 shut: [專案代號]；沒有那個專案的寫在 lost。
  * 叫你不要開、以後都自己開的，不是現在要開：整句原封不動留在 rest，給調度員看。
  */
 export function takeProjects(text) {
   const all = toHant(text), bits = all.split(/([，,。；;！!？?\n（）()]+)/), clause = (i) => (bits[i] || "").trim(), names = [], kept = [];
+  const shut = [], lost = [];                              // shut＝叫我收掉的專案（代號）；lost＝說要收掉，可是沒有那個專案（名字）
   let open = "", when = "", just = false;                    // just＝上一段剛開了專案：接著講「裡面放…」的是在說明，不是另一件事
   const keep = (x, sep = "", made = false) => { if (!x) return; kept.push({ x: when && !WHEN_IN.test(x) ? when + x.replace(AND_THEN, "") : x, sep, early: !made && !names.length }); when = ""; };
   for (let i = 0; i < bits.length; i += 2) {
     const t = clause(i).replace(/(?:開啟|打開)(?=\s*(?:(?:一個|個)?(?:全新的?|新的?)專案|(?:一個|個)專案\s*(?:叫|名|取)))/, "開").replace(/^新專案(?=\s*(?:[：:]|叫)|\s)/, "開$&"), sep = bits[i + 1] || "";
     if (!t) { if (kept.length) kept[kept.length - 1].sep += sep; continue; }
+    const bye = /專案/.test(t) && shutIn(t);
+    if (bye) { const id = findProject(bye); if (id && id !== "all" && getProject(id)) shut.push(id); else lost.push(bye); continue; }
     const half = i && !/[。；;！!？?\n]/.test(bits[i - 1]) && halfSaid(clause(i - 2));
     let got = half || !/專案/.test(t) ? null : openingIn(t, /[？?]/.test(sep)), used = 0;
     if (got && (!got.names.length || got.names.length < got.count)) {
@@ -391,9 +433,9 @@ export function takeProjects(text) {
     i += used * 2; just = true;
   }
   const own = [...new Set(names.filter(Boolean))];
-  if (!own.length && !open) return { names: [], rest: all };
+  if (!own.length && !open && !shut.length && !lost.length) return { names: [], rest: all };
   const left = kept.filter((k) => !(k.early && isWhy(k.x, own)));
-  return { names: own, rest: restOf(left), ...(open ? { open } : {}) };
+  return { names: own, rest: restOf(left), ...(open ? { open } : {}), ...(shut.length ? { shut: [...new Set(shut)] } : {}), ...(lost.length ? { lost } : {}) };
 }
 /** 「開一個聖誕節活動的專案」「建一個專案叫母親節」→ 專案名字；不是在說這個就回傳空的 */
 export const projectIn = (text) => takeProjects(text).names[0] || "";
@@ -402,7 +444,7 @@ export const projectIn = (text) => takeProjects(text).names[0] || "";
 
 // 叫我記住一件事（我們不賣仿冒品、客人最討厭等）放進共用記憶。提醒去做一件事（記得明天出貨）、規則（以後都…）、要不要先問，不是記憶的事，留給調度員
 const EVERY_AI = "(?:所有的?|全部的?|每一?個)\\s*(?:ai|bot|機器人|助理)們?";
-const REMEMBER = new RegExp(`^(.*?)(?:(記住|記牢|牢記|謹記|[記寫放存加][到進在](?:共用)?記憶(?:裡面?)?)|(記得|記一下|記一?[件個條](?:事情?)?|記(?=[兩二三四五幾]件事)|記著|記好(?!了)|(?:不要|別)忘[記了]?)|(?:讓|叫|要|跟|告訴|提醒)?${EVERY_AI}\\s*(?:都|也|要|得|應該|能|可以)*(?:知道|記得|記住|曉得|了解)|(?:跟|告訴|提醒)${EVERY_AI}\\s*(?:都|也)?(?:說|講)?|讓\\s*(?:ai|bot|機器人|[你妳])們?\\s*(?:都|也|能|可以)*(?:知道|記得|曉得|了解))(?:一下|這件事|這一?點|[了喔哦啊呀啦呢])*`, "i");
+const REMEMBER = new RegExp(`^(.*?)(?:(記住|記牢|牢記|謹記|[記寫放存加][到進在](?:共用)?記憶(?:裡面?)?)|(記得|記一下|記一?[件個條](?:事情?)?|記(?=[兩二三四五幾]件事)|記著|記好(?!了)|[寫抄存](?:下來|起來)|記(?:下來|起來)|(?:不要|別)忘[記了]?)|(?:讓|叫|要|跟|告訴|提醒)?${EVERY_AI}\\s*(?:都|也|要|得|應該|能|可以)*(?:知道|記得|記住|曉得|了解)|(?:跟|告訴|提醒)${EVERY_AI}\\s*(?:都|也)?(?:說|講)?|讓\\s*(?:ai|bot|機器人|[你妳])們?\\s*(?:都|也|能|可以)*(?:知道|記得|曉得|了解))(?:一下|這件事|這一?點|[了喔哦啊呀啦呢])*`, "i");
 /** 「把這個記住：…」「這件事要記住，…」：講的是後面那一句 */
 const THIS_ONE = /[把將]?(?:這|那|以下|下面)(?:一?[個件點條句]事?情?|些事?情?|幾[個件點條]事?情?|段話?)?(?:都|也|要|先|請|幫我)*$/;
 /** 「回客人的時候記得要用您」：什麼時候要這樣，也是這件事的一部分 */
@@ -412,7 +454,7 @@ function rememberIn(t) {
   const m = t.match(REMEMBER), said = m ? t.slice(m[0].length) : "", at = m?.[1].match(AT_TIMES), pre = at ? "" : (m?.[1] || "").replace(THIS_ONE, ""), that = !at && pre !== m?.[1];
   if (!m || (that && /^[^\s：:]/.test(said)) || !peelsAway(pre.replace(/(?:[讓叫要]?(?:大家|各位|[你妳]們))?(?:都|也)*(?:要|得|應該)?$/, "")) || /(?:^|[^幫替給讓])我$|還$/.test(pre)) return null;
   const x = said.replace(/^[，,\s]+/, ""), asks = /可以|可不可以|能|方便|幫/.test(pre);
-  return { strong: !m[3] ? 2 : /^記(?![得著好])/.test(m[3]) ? 1 : 0, every: !m[2] && !m[3], x: at && x ? peel(at[1]).left + x : asks ? x.replace(/(?:好|可以)?嗎$/, "") : x };      // 「可以幫我記住…嗎」是在拜託，不是在問
+  return { strong: !m[3] ? 2 : /^(?:記(?![得著好])|[寫抄存])/.test(m[3]) ? 1 : 0, every: !m[2] && !m[3], x: at && x ? peel(at[1]).left + x : asks ? x.replace(/(?:好|可以)?嗎$/, "") : x };      // 「可以幫我記住…嗎」是在拜託，不是在問
 }
 const COUNTED = /^(?:(?:以下|下面|這)*([幾一兩二三四五六七八九十\d]*)\s*(?:件事情?|點|條|些事?|項|個)(?:\s*[：:]\s*|\s+|$)|(?:以下|下面)?\s*[：:]\s*)/;
 // 只有這一次的（明天、等一下、還沒…）；要不要先問我的；問句
@@ -433,26 +475,33 @@ const USUALLY = /^[^，,]{0,8}?(?:[^，,提目]前(?![面往])|[^，,延最然�
 // 小安的貨要寄、庫存要盤點：還沒做的事。「貼文要加價格、圖要放 logo」是在講做成什麼樣子
 // 「新客人要先付款」是在說客人，不是要我們去付
 const THEY_PAY = /(?:客人?|買家|會員|團員|團媽|名單|代理商?|預購|訂製|客製|批發|代購)[^，,]{0,4}要先(?:付款|匯款|付清|結清)$/;
+/** 他說「記住、記一下」的：還沒做的（小安還沒付款、貨款還沒付）、誰說了什麼（廠商說下週漲價）。要記的就是這一句，不是叫我去付、去退 */
+const NOT_YET = /(?:還沒|尚未)(?:有)?(?![^，,]*的)[^，,]{1,8}$/, THEY_SAY = /^(?!(?:跟|對|向|和|幫|請|叫|讓|告訴|通知|提醒|回|問|我|[你妳]))[^，,]{1,7}?(?:剛剛|今天|昨天|早上|有)?(?:說|講|表示|反映|抱怨)(?![明清好完話])[^，,]/;
+/** 「叫貨要先問庫存」「出貨一定要拍照」：做那種事的時候要怎麼做，是平常的做法 */
+const OUR_WAY = /^(?:叫貨|下單|訂貨|進貨|補貨|出貨|寄件|寄貨|包貨|發文|貼文|群發|報價|退款|退貨|換貨|付款|付貨款|對帳|回客人|回訊息|做圖|上架|拍照|接單|收款|開團|結單)(?:的時候|之前|前|時)?(?:都|一定|一律|也)*(?:要先|一定要|都要|得先|要記得|記得要)[^，,]{2,}/;
 const LEFT = /(?:^|[^都定不])要(?:先|再|快|趕快|趕緊)*(?:發|寄|送|回|改|出|訂|重[做拍寫發寄印]|叫|做|弄|查|付|繳|買|拿|換|補|退|處理|出貨|上架|確認|更新|對帳|盤點|清點|結[帳單團]|匯款|付款|聯絡|通知)(?:出去|出|掉|完|好)?$/, HOW_IT_IS = /^(?:加|寫|用|放|標|排|貼|印|包|帶|附|留)/;
 const STATES = /是|不|沒|都|要|有|只|最|很|太|會|改(?:[成為到在用]|\s*\d)|換[成新了到]|喜歡|討厭|愛|怕|習慣|偏好|固定|統一|一定|必須|可以|不能|用|叫|賣|休息|公休|休假|放.{0,2}假|開門|營業|打烊|關門|免運|[漲降]|缺貨|停[賣產售]|以[內上下]|至少|最多|比較|超過|滿|過敏|偏|姓|常|大多|大部分|負責|先收|一[人單件]一|每[^，,]{1,3}[一兩二三四五六\d]+次|[\d一二兩三四五六七八九十百千萬半]\s*(?:元|塊|公分|cm|公斤|kg|%|折|[天年週度次倍級歲成]|個月|小時|分鐘)?$|就好$|容易|很難|^我(?![要想得該會去來先再寄買拿找跟把給幫叫打])|^[^，,]{2,6}(?:週|禮拜|星期)[一二三四五六日天]|.在(?![等問找看做忙吵催講說賣用想跑趕排拍寫弄處])|(?:大|小|長|短|快|慢|貴|便宜|多|少|高|低|厚|薄|重|輕|難)$|：|=/;
 /** 有日期，可是在說店裡的事（這個月公休是 5 號、明天不出貨），不是要做的事：說「記住」「記一下」就照記 */
-const OPEN_DAYS = /(?:公休|休息|休假|放.{0,2}假|不(?:出貨|接單|開門|營業|上班))(?:了|日?(?:是|在|改).+)?$/;
+const OPEN_DAYS = /(?:公休|休息|休假|放.{0,2}假|不(?:出貨|接單|開門|營業|上班))(?:了|\s*[\d一二兩三四五六七八九十半]+\s*(?:天|日|個?小時|個?(?:禮拜|星期|月)|週)|日?(?:是|在|改).+)?$/;
 /** 「這個月的主題是溫暖」：講的是這段時間的事，記的時候會換成 12 月 */
-const THIS_TIME = /^(?:這|下)(?:週|個?(?:月|禮拜|星期))的?[^，,]{1,8}是/;
+const THIS_TIME = /^(?:這|下)(?:週|個?(?:月|禮拜|星期))的?(?:[^，,]{1,8}是|主[打推])/;
 /** 「下個月開始運費漲 10 塊」：日期講的是從哪一天起，後面那一句才是要記的 */
 const SINCE = /^從?(.{1,7}?)(?:開始|起(?![床來飛跑碼初源點司士]))[，,\s]*(.{2,})$/;
 /** 開頭講什麼時候：月底、下班前（跟著的是動作，就是到時候要做的事） */
 const SOMETIME = /^(?:(?:這|下)?個?月[初中底]|年[初底]|週末|(?:[上下]班|睡|吃飯|出門|回家|開會|[過跨]年|年假|連假|中秋|端午|聖誕節?|母親節|情人節)(?:之|以)?[前後])\s*/;
+/** 每次到了那個時候都要這樣：出貨前要先對帳、客人匯款後要先對帳 */
+const ALWAYS = /^[^，,]{0,10}?(?:[^，,提目之以]前(?![面往])|[^，,延最然落售之以]後(?!面)|[之以][前後]|的時候|時(?!間))[^，,]{0,4}?(?:要|得|一定|都|才)/, WHOSE = /^(?:客人|買家|會員|團員|團媽|廠商|新客|熟客|每一?[次個件筆張篇位]|我們|大家|所有)/;
 /** 這句是在說一件固定的事，不是要誰現在去做什麼。strong 是他怎麼說的：記住 2（聽起來不像要做的事就算）、記一下 1、記得 0（要看得出在說什麼）｜short＝「下個月開始」後面那半句，短一點也算 */
 function isFact(said, strong = 0, short = false) {
   const x = said.replace(/^(?:一定|務必)?要?記得/, "").replace(/[喔哦啊啦唷囉吧耶～~\s]+$/, ""), since = x.match(SINCE), days = strong && (OPEN_DAYS.test(x) || THIS_TIME.test(x)), about = namesPerson(x), what = x.replace(WHEN, "").replace(SOMETIME, ""), at = x.slice(0, x.length - what.length).trim();
   if (since && !days && (ONCE.test(since[1]) || WHEN_IN.test(since[1]))) return isFact(since[2].replace(/^(?:都|就|要)*改[成為用]/, "我們是"), strong, true);
   if ([...x].length < (short ? 2 : /^不(?:能|可|打|接|退|賣|收|含|代|議|二|做|寄|換)[^了]/.test(x) ? 3 : 4) || MY_CALL.test(x) || goAhead(x) || QUESTION.test(x) || EMPTY.test(x) || detectSkill(x)) return false;
-  if (strong && THEY_PAY.test(x)) return true;
+  if (strong && (THEY_PAY.test(x) || NOT_YET.test(x) || THEY_SAY.test(x))) return true;
+  if (OUR_WAY.test(x)) return true;
   if ((ONCE.test(x) && !days) || (at && (!strong || /點|[:：]\d|[/月]\d|[早晚]上|[上中下]午|傍晚/.test(at)) && /(?:^|[^都])要/.test(x))) return false;      // 只有這一次的；「記得禮拜五要結單」「記住晚上八點要直播」是提醒
   // 平常都這樣做的（出貨前要拍照、先收款再出貨），開頭是動作也不是現在要去做
   const y = what.replace(/^(?:一定|務必)?(?:要|先|再|也|記得|自己)+/, ""), usual = !about && (/先.+(?:再|才|然後|接著)/.test(x) || (BY_HAND.test(x) ? strong > 1 && /^[把將].+(?:放|擺|寫|標|排)(?!到|好|完|出|進)/.test(x) : y === x && USUALLY.test(x)));
-  if ((doing(y) && !usual && !days) || (ONE_TIME.test(what) && !/都|一律|固定|每|滿|限|最|前/.test(what)) || /^我(?:要|想|得|該|會)(?!的)|幫我/.test(x) || LEFT.test(x)) return false;
+  if ((doing(y) && !usual && !days) || (ONE_TIME.test(what) && !/都|一律|固定|每|滿|限|最|前/.test(what)) || /^我(?:要|想|得|該|會)(?!的)|幫我/.test(x) || (LEFT.test(x) && !(ALWAYS.test(x) && !ONCE.test(x) && (strong || WHOSE.test(x))))) return false;
   if ((about || /客人|[她他]/.test(x)) && /要[^，,]{0,10}?[\d一兩二三四五六七八九十]+\s*(?:個|件|組|箱|份|雙|條|張|包|盒)/.test(x)) return false;      // 「小安要 M 號 3 件」是一張單
   if (namesPerson(x.match(/(?:^|[^都定不少])要(?:先|再|快)*(?:寄|傳|送|回|拿|交|還|打|報|給|匯|付|退|補)(.*)$/)?.[1] || "")) return false;      // 「發票要寄給陳小姐」是一件事；「陳小姐要寄到公司」是她的習慣
   const todo = strong < 2 && !/先.+(?:再|才)|(?:前|後|時|時候)[^，,]*?要/.test(x) && x.match(/(?:^|[^都定不少])要(?:先|再|快)*(.+)$/)?.[1];      // 「記得客人要回」是要去做；他說「記住」的就照記
@@ -469,10 +518,33 @@ function dated(text) {
   const d = new Date(clockNow()), monday = -((d.getDay() + 6) % 7), day = (n) => ` ${md(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n))} `;
   return text.replace(/大後天|[今明後]天/g, (w) => day({ 今天: 0, 明天: 1, 後天: 2, 大後天: 3 }[w]))
     .replace(IN_WEEK, (_, w, n, end) => day(monday + 7 * AWAY[w] + (n ? Math.min("一二三四五六日天".indexOf(n), 6) : end ? 5 : 0)) + (n ? "" : end ? "週末" : "那週"))
-    .replace(/(上上|下下|[上這下])一?個?月/g, (_, w) => `${((d.getMonth() + AWAY[w] + 12) % 12) + 1} 月`);
+    .replace(/(上上|下下|[上這下])一?個?月/g, (_, w) => `${((d.getMonth() + AWAY[w] + 12) % 12) + 1} 月`).replace(/([，,、。；;：:「（(])\s+(?=\d)/g, "$1");
 }
 /** 記到一半，後面這一段是另一件事了（要做的、規則、開專案、客氣話） */
 const isJob = (x) => justPolite(x) || !!detectSkill(x) || !!openingIn(x) || /^(?:幫|請|麻煩|替我)/.test(x) || (isJobClause(x) && !isFact(x)) || (doing(x.replace(/^(?:要|先|再|也)+/, "")) && !USUALLY.test(x)) || (ONCE.test(x) && matchModules(x).length > 0);
+/** 只說了要講什麼，內容在後面：批發規則，…｜退換貨規定是：…｜包裝方式，… */
+const TOPIC = /^[^，,。；;：:]{0,12}?(?:規[則定矩範]|原則|政策|辦法|條款|流程|步驟|順序|方式|方法|[做作寫拍]法|格式|標準|條件|習慣|[需要]求|時[間段]|優惠|注意事項|須知|重點|sop)(?:如下|就?是|有|為)?\s*(?:[：:]|$)/i;
+const PLEA = /^(?:[你妳]|就|那|所以|現在|馬上|立刻|趕快|快|再|先|也)*(?:幫(?!忙|手)|請(?!假|款)|麻煩(?!的)|替我|給我|拜託|把(?!關)|將(?=.+(?:一下|掉|好|完|出去|上去|下來)$)|去(?![年除掉])|開始(?!後|前|時))/;
+const TURN = /^(?:然後|接著|順便|另外|對了|現在|等一下|待會兒?|馬上|立刻|趕快)+/, HABIT = /都|會(?!員)|要|得(?!到)|才|一律|每|固定|隔天|當天|一定|必須|可以|不|只|[前後內時]|先|再|[\d一二兩三四五六七八九十]折/;
+/** 話說到「…的話、…的時候、…之後」：下一句一定還是在說這件事（缺貨的時候，通知客人退款） */
+const PENDING = /(?:的話|的時候|[^小當定暫臨按準及同]時|[^，,最然落售延]後|[^，,目提]前)$|(?:^|，)(?:如果|要是|假如|萬一|只要|遇到|碰到|凡是)[^，]*$/;
+/** 通知她要補運費、跟小安說不用急：對著一個人說的，後面的「要、不用、可以」是要跟她說的話 */
+const TELLS = /^(?:回覆?|告訴|通知|提醒|轉告|[跟和向]|問|催|傳|寄|送|報價?給|出貨給)/, USUAL_WORD = /都|一律|每|固定|的時候|時(?!間)|才/;
+/**
+ * 「記住」說到一半，逗號後面這一段是不是另一件事。平常都是同一件的下半句（瑕疵品要先拍照、我們會付來回運費、隔天出貨）：寧可多記一句，也不要自己跑去回客人、開寄件單。
+ * 是另一件的只有：拜託我做的（幫我寫貼文、把圖發出去）、規則（以後報價打九折）、要不要問我、客氣話、開專案、「然後發公告」、明天要做的、對著某個人做的（報價給她）、做完一次就好的（發公告）
+ */
+function another(t, cur, topic = false) {
+  const turn = TURN.test(t), x = t.replace(TURN, "").replace(/^(?:還有|而且)/, "").trim();
+  if (!x) return false;
+  if (PENDING.test(cur)) topic = true;
+  if (justPolite(x) || openingIn(x) || PLEA.test(x) || detectSkill(t) || asksMe(t, cur) || QUESTION.test(x)) return true;
+  const act = doing(x.replace(/^(?:要|先|再|也)+/, "")) || isJobClause(x), done = ONE_TIME.test(x) && !/都|會|一律|每|固定|才|[前後內時]/.test(x);
+  if ((turn && act && !/都|會|一律|每|固定/.test(x)) || (!topic && ((ONCE.test(x) && !OPEN_DAYS.test(x) && (act || matchModules(x).length)) || (done && (act || isJobClause(x)))))) return true;
+  if (!topic && act && TELLS.test(x) && (/[她他]/.test(x) || namesPerson(x)) && !USUAL_WORD.test(x)) return true;
+  if (topic || HABIT.test(x) || isFact(x, 2) || /^(?:寄|放|送|存|貼|印)(?:到|在|去|回|上)/.test(x)) return false;
+  return act && (/[她他]/.test(x) || namesPerson(x) || matchModules(x).length > 0 || WORK.test(x));
+}
 const LINK_WORD = /^(?:然後|順便|另外|接著|對了|還有|而且|也|再)+/, IN_ORDER = /^\s*(?:然後|接著|再|才)(?!.{0,2}(?:幫我|請|麻煩|替我))/;
 /** 用講的常常沒有標點：「記住我們禮拜天休息然後幫我寫貼文」。連接的那個字前後，有一邊是叫我記的，才從那裡切開 */
 function spoken(t) {
@@ -488,17 +560,19 @@ function spoken(t) {
  * 一段話裡叫我記住的事 → { notes: [{ project: 該放哪個專案, text }], rest: 剩下要交代的話 }。這裡只聽，不存（要存用 keepNotes）。
  * 「記得明天出貨」「以後都…」「…，請記住」不是要記的事，原封不動留在 rest。
  * into＝同一句話剛開的那個專案（「開一個聖誕節專案，記住圖都要紅色」講的是聖誕節的圖）：不是在說「我們店裡都…」的就放那裡。可以不給；只是先聽、還沒開好的給 "new"。
- * 本來就記著的，那一條多一個 again。
+ * 本來就記著的，那一條多一個 again；記過、後來關掉的是 woke（再說一次就是要打開）。指定了專案的是 fixed。
  */
 export function takeNotes(text, { into = "" } = {}) {
   const all = toHant(text), rows = /1[.、)）].+\s2[.、)）]/.test(all) ? all.replace(/\s+(?=\d{1,2}[.、)）]\s*\D)/g, "\n") : all;      // 寫在同一行的「1. … 2. …」
-  const bits = rows.split(/([，,。；;！!？?\n]+)/).flatMap((x, i) => (i % 2 ? [x] : spoken(x).flatMap((y, j) => (j ? ["", y] : [y])))), notes = [], kept = [];
+  const bits = rows.split(/([，,。；;！!？?\n]+)/).flatMap((x, i) => (i % 2 ? [x] : spoken(x).flatMap((y, j) => (j ? ["", y] : [y])))), notes = [], kept = [], gone = [];      // gone＝要我記的只有號碼，沒有記的是什麼（電話、帳號…）
   for (let i = 0; i + 2 < bits.length;) if (/先/.test(bits[i]) && /^[，,]?$/.test(bits[i + 1]) && IN_ORDER.test(bits[i + 2]) && !rememberIn(bits[i + 2])) bits.splice(i, 3, bits.slice(i, i + 3).join("")); else i += 2;      // 「先收款，再出貨」是一件事
-  let cur = "", told = "", place = "", list = 0, wait = null;            // cur 正在記的那一件，told 剛記完的｜list「記住：」1、「記住這幾件事」2：一句一件｜wait 說了「記住，」還沒說是什麼
+  let cur = "", told = "", place = "", list = 0, wait = null, firm = 0, topic = "";            // cur 正在記的那一件（firm 他說得多肯定、topic 是在列哪一份規定：「批發規則」），told 剛記完的｜list「記住：」1、「記住這幾件事」2：一句一件｜wait 說了「記住，」還沒說是什麼
   const save = () => {
     told = cur || told;
     const many = (list > 1 ? cur.replace(GAP_ZH, "$1、") : cur).split("、"), parts = list && many.every((x) => isFact(x.trim(), list > 1 ? 2 : 0)) ? many : [cur];
-    for (const x of cur ? parts : []) { const t = cut(mask(dated(x.replace(/(?:這件事|這一?點|[喔哦啊啦唷囉吧耶～~\s])+$/, ""))), MAX_TEXT); if (t && !notes.some((n) => n.text === t)) { const to = place || sortOne(t), here = !place && PLACE.has(to) && !/我們|店|公司|品牌/.test(t) && into; notes.push({ project: here ? into : to, text: t, ...(isKept(t) ? { again: true } : {}) }); } }
+    // 一條放不下的分成幾條；在列規定的，每一條前面都寫是什麼的規定，單獨看也看得懂
+    const split = (x) => { const y = mask(dated(x.replace(/(?:這件事|這一?點|[喔哦啊啦唷囉吧耶～~\s])+$/, ""))).trim(), lead = topic && y.startsWith(topic) ? topic.replace(/(?:如下|就?是|有|為)?\s*[：:]?$/, "：") : ""; return [...y].length > MAX_TEXT && lead ? pieces(y.slice(topic.length).replace(/^[，,：:\s]+/, ""), lead) : pieces(y); };
+    for (const t of (cur ? parts : []).flatMap(split)) { if (onlyGone(t)) gone.push(...goneIn(t)); else if (t && !notes.some((n) => n.text === t)) { const to = place || sortOne(t), here = !place && PLACE.has(to) && !/我們|店|公司|品牌/.test(t) && into, row = { project: here ? into : to, text: t, ...(place ? { fixed: true } : {}) }, was = twinOf(S().notes, row); notes.push(was ? { ...row, project: was.project, ...(was.on ? { again: true } : { woke: true }) } : row); } }
     cur = "";
   };
   for (let i = 0; i < bits.length; i += 2) {
@@ -512,26 +586,31 @@ export function takeNotes(text, { into = "" } = {}) {
       const head = m.x.match(COUNTED), one = m.x.slice(head?.[0].length || 0), x = one.replace(MARK, "").trim();
       list = /^[一1]$/.test(head?.[1]) ? 0 : head?.[1] != null ? 2 : head || x !== one ? 1 : 0; place = home || (m.every ? "all" : "");      // 「讓所有 AI 都知道」：放大家都要知道，不要只放在其中一個專案
       wait = x ? null : { strong: m.strong, kept: { x: raw.trim(), sep } };
-      if (x && isFact(x, m.strong)) cur = x;
+      const next = (bits[i + 2] || "").replace(MARK, "").trim(); firm = m.strong || (ALWAYS.test(x) && WHOSE.test(x) && isFact(x) ? 1 : 0); topic = firm ? x.match(TOPIC)?.[0] || "" : "";
+      if (x && (isFact(x, firm) || (firm && next && /^[，,\s]*$/.test(sep) && (topic || (firm > 1 && /的[^，,]{1,4}$/.test(x))) && !another(next, x, !!topic)))) cur = x;
       if (cur || wait) continue;
     } else if (wait) {
       const { strong, kept: ask } = wait, fact = isFact(t, strong);
       wait = null;
-      if (fact) { if (dot || /[。\n]/.test(mark)) list = 1; cur = t; continue; }      // 「記住」自己一行：下面一行一件
+      firm = strong; topic = strong ? t.match(TOPIC)?.[0] || "" : "";
+      if (fact || (topic && (bits[i + 2] || "").trim() && !another(bits[i + 2].trim(), t, true))) { if (dot || /[。\n]/.test(mark)) list = 1; cur = t; continue; }      // 「記住」自己一行：下面一行一件
       kept.push(ask);
     } else if (cur || list) {
       // 接著講的算同一件；「還有…」「兩件事，…，…」講的是另一件要記的
+      // 「記住」後面逗號接著講的，是同一件的下半句；列規定的，句號後面也還是同一份
+      const near = cur && firm && list < 2 && !dot, apart = near && another(t, cur, !!topic);
+      if (near && !apart && (hard ? topic && !/\n/.test(mark) && isFact(t, 2) : !/^(?:還有|另外|對了|順便)/.test(t))) { cur += (mark ? (hard ? "。" : "，") : "") + t; continue; }
       const next = t.replace(LINK_WORD, ""), linked = /^(?:還有|另外|對了|順便|而且)/.test(t), other = isFact(next, 2) && (linked || (list > 1 && isFact(next)));
-      if (!isJob(next) && !asksMe(next, cur) && (hard ? (list && isFact(next)) || (isFact(next, 2) && (linked || /[；;]/.test(mark))) : cur)) { if (hard || other) { save(); cur = next; } else cur += (mark ? "，" : "") + t; continue; }
+      if (!apart && !isJob(next) && !asksMe(next, cur) && (hard ? (list && isFact(next)) || (isFact(next, 2) && (linked || /[；;]/.test(mark))) : cur)) { if (hard || other) { save(); cur = next; } else cur += (mark ? "，" : "") + t; continue; }
     }
     save();
-    const who = /[她他]/.test(t) && !namesPerson(t) && (namesPerson(told) || /客人/.test(told)) ? `${told}，` : "";      // 「記住小安喜歡粉色，報價給她」：交給調度員的那一句要看得出她是誰
+    const who = (/[她他]/.test(t) && !namesPerson(t) && (namesPerson(told) || /客人/.test(told))) || (/主[打推]/.test(told) && /貼文|文案|圖|公告|群發/.test(t)) ? `${told}，` : "";      // 「記住小安喜歡粉色，報價給她」：交給調度員的那一句要看得出她是誰
     kept.push({ x: who + (dot && list ? t : raw.trim()), sep });
     if (!dot) { list = 0; place = ""; }
   }
   save();
   if (wait) kept.push(wait.kept);
-  return notes.length ? { notes, rest: restOf(kept) } : { notes: [], rest: all };
+  return { ...(notes.length || gone.length ? { notes, rest: restOf(kept) } : { notes: [], rest: all }), ...(gone.length ? { gone: [...new Set(gone)] } : {}) };
 }
 
 /* ------------------------------------------------------------------ 聽懂「…在哪」 */
@@ -542,6 +621,7 @@ const ASKS_WHERE = [
   new RegExp(`^我?(?:要|想|可以|能|該|得)*(?:(?:去|到|在|從|上)?${WHERE}(?:可以|能|才能|才)?${LOOK}|怎麼找(?:得?到)?)(.+)$`),            // 去哪找退貨的規矩
   new RegExp(`^(.+?)(?:要|可以|能|得|是|都)*(?:(?:去|到|在|從|上)${WHERE}(?:可以|能|才能|才)?${LOOK}|怎麼找(?:得?到)?)$`),        // 報表要去哪裡看
   new RegExp(`^[你妳]?[把將]?(.+?)(?:都|是|現在|到底|會|被|[你妳]|我們?)*(?:(?:放|存|收|擺|丟|留|歸檔?|跑)(?:在|到|去)?|在|去|[寫記]在|(?:發|貼|傳)(?:在|到)(?=.+了$))${WHERE}去?了?$`),      // 圖放哪、你把圖存到哪裡了、貼文發到哪了
+  new RegExp(`^(?:先|再|也|把|將)*((?:[^，,做弄寫畫排改整算拍剪設挑找列查]{1,10})?${"(?:圖[卡檔片]?|海報|貼文|文案|公告|報表|報價單|清單|名單|型錄|草稿|檔案?|表)"})(?:先|再|也|都|直接)*(?:傳|拿|丟|貼|秀|開|叫)?(?:過來|出來)?(?:先)?給我看(?:一下|看看|看|一眼)?$`), new RegExp(`^(?:先|再|也)*給我看(?:一下|看看|看|一眼)?((?:[^，,做弄寫畫排改整算拍剪設挑找列查]{1,10})?${"(?:圖[卡檔片]?|海報|貼文|文案|公告|報表|報價單|清單|名單|型錄|草稿|檔案?|表)"})$`),      // 圖給我看、給我看一下昨天的海報
   /^(.+?)(?:跑|到|都)*哪[裡兒]?去了$/, /^(?:都|一直)?找不到(.+)$/, /^(.+?)(?:都|一直|又|怎麼)*(?:找不到|不見)了?$/,
 ];
 const ASKING = /^(?:請問(?:一下)?|想問(?:一下)?|問(?:一下|[你妳])?|我?(?:明明)?(?:想知道|不知道|忘記?了?|(?:不)?記得|想看|要看|想找|要找|在找)|(?:可以|能|可不可以|能不能|麻煩|請|[你妳])*(?:告訴我|跟我說(?:一下)?|幫[我忙](?:看|查|找|想)(?:一下|看|找)?)|[你妳](?:還?記得|知道|知不知道|記不記得)|我(?=.*找不到)|那(?![張篇份個些一幾兩三])|那個(?=[昨前上剛我你])|所以|嗨|哈囉|你好|您好|欸|誒|嘿|對了|然後|還有|另外|\s)+/;
@@ -554,7 +634,7 @@ const COUNTER = "(?:[那這]?[一二兩三四五六七八九十幾\\d]+|[那這]
 
 /** 問的是什麼：「昨天的貼文在哪」→ 昨天的貼文。整段只有這一句才算（還有別的事要做，就交給調度員）；不是在問在哪的是空的 */
 function askedFor(text) {
-  if (text.length > 80 || !/哪|找|呢|不見/.test(text)) return "";
+  if (text.length > 80 || !/哪|找|呢|不見|給我看/.test(text)) return "";
   const all = toHant(text).split(/[，,。；;！!？?\n]+/).map((x) => x.trim()).filter((x) => x && !justPolite(x) && !IDLE.test(x) && !peelsAway(x) && !/^我?找不到了?$/.test(x));
   if (all.length === 2 && new RegExp(`^(?:是|都|到底|現在)*(?:放|存|收|跑)?(?:在|到|去)?${WHERE}去?了?[啊呢呀]?$`).test(all[1])) all.push(all.splice(0).join(""));      // 「昨天的貼文，在哪裡」
   if (all.length !== 1) return "";
@@ -606,20 +686,60 @@ export function whereIs(text) {
   const mine = at || own.find((p) => topic && mentions(p, topic))?.id || "", by = (w) => MADE_BY.find(([, re]) => re.test(w))?.[0], things = ANYTHING.test(z) && !what;
   const job = what ? jobsIn(what)[0] || by(what) || jobsIn(z)[0] || by(z) || (/名單/.test(what) ? "patrol" : "archive") : topic ? "" : /寫/.test(z) ? "copy" : /畫|設計/.test(z) ? "poster" : "";
   const any = ANYONE.test(topic), only = what.match(SPECIAL)?.[0], span = spanOf(thing, now), inSpan = (n) => !!span && n.at >= span[0] && n.at < span[1];
-  const about = (name) => (any || isAbout(topic, name)) && (!only || flat(name).includes(flat(only))), fits = (n) => about(n.text) && (!job || !!only || n.module === job || (!!what && n.text.includes(what)));
-  const from = (id) => notesOf(id, { kind: "made" }).filter(fits).sort((a, b) => inSpan(b) - inSpan(a) || (b.module === job) - (a.module === job) || later(a, b))[0], note = (mine && from(mine)) || (at ? null : from("")) || null;
+  const about = (name) => (any || isAbout(topic, name)) && (!only || flat(name).includes(flat(only))), fits = (n) => about(n.all || n.text) && (!job || !!only || n.module === job || (!!what && n.text.includes(what))) && !(job === "report" && !only && /匯率/.test(n.text));      // 問營收報表，不要回答「更新匯率」
+  const tail = what.slice(-2), close = (n) => (flat(n.text).includes(flat(thing)) ? 4 : 0) + (inSpan(n) ? 3 : 0) + (!what ? 0 : flat(n.text).includes(flat(what)) ? 2 : flat(n.text).includes(flat(tail)) ? 1 : 0);
+  const from = (id) => notesOf(id, { kind: "made" }).filter(fits).sort((a, b) => close(b) - close(a) || (b.module === job) - (a.module === job) || later(a, b))[0], note = (mine && from(mine)) || (at ? null : from("")) || null;
   if (!job && !mine && !(things && (topic ? note && !any && !namesPerson(topic) : /做|弄|完成|成果/.test(z)))) return null;
-  const project = at || (note && mine && notesOf(mine).includes(note)) ? getProject(mine) : getProject(note?.project || (job && homeOf(job)) || mine);
+  const goes = job && homeFor({ raw: thing }, { module: job });
+  const project = at || (note && mine && notesOf(mine).includes(note)) ? getProject(mine) : getProject(note?.project || goes || mine);
   const said = z.replace(PAST, "").replace(/^(?:[你妳我]們?的|[的\s])+/, ""), it = !job ? "做好的東西" : !what ? (job === "copy" ? "寫好的文案" : "畫好的圖") : cut(/[你妳我]|過|的.*的/.test(said) ? `${topic && `${topic}的`}${what}` : said, 16);
   const last = note && `${note.text}${span && !inSpan(note) ? `（${md(note.at)}）` : ""}`;
   if (note) return { project, note, text: job || mine ? `在「${project.name}」專案。最近一份：${last}` : `照種類放在各個專案。最近一份在「${project.name}」：${last}` };
   if (project && project.id === mine) return { project, note, text: sp(`「${project.name}」專案裡還沒有${it}`) };
   const doing = job && desk.get().tasks.find((t) => !["draft", "cancelled", "done"].includes(t.state) && t.steps.some((k) => k.module === job && k.state !== "done" && !isJot(k)) && about(nameOf(t)));
-  return { project, note, text: job ? sp(`${doing ? `「${nameOf(doing)}」還沒做好，做好` : `還沒有${it}，有了`}會放在「${PLACE.get(homeOf(job)).name}」專案`) : "還沒有做好的東西，做好會照種類放進各個專案" };
+  return { project, note, text: job ? sp(`${doing ? `「${nameOf(doing)}」還沒做好，做好` : `還沒有${it}，有了`}會放在「${nameAt(goes)}」專案`) : "還沒有做好的東西，做好會照種類放進各個專案" };
+}
+
+/* ------------------------------------------------------------------ 你說過要放哪：「以後宣傳圖都放在社群專案」 */
+
+const FILINGS = new Map();      // 同一條規矩只拆一次
+/** 一條規矩說了哪些東西放哪個專案 → [{ to 專案的名字, mods 哪幾個功能做的（空的＝每一種）, topic 講到什麼的（空的＝都算） }] */
+function filingsOf(raw) {
+  if (!FILINGS.has(raw)) FILINGS.set(raw, fileRules(raw).map(({ what, to }) => {
+    const mods = new Set(), topics = [];
+    for (const x of what.split(/[跟和與、/]|還有|以及/).map((y) => y.trim()).filter(Boolean)) {
+      const w = x.match(WORK)?.[1] || "", m = w ? [...jobsIn(w), MADE_BY.find(([, re]) => re.test(w))?.[0]].find(Boolean) || "archive" : jobsIn(x)[0] || "", topic = topicOf(w ? x.slice(0, -w.length) : m ? "" : x);
+      if (m) mods.add(m);
+      if (/貼文|限動|公告/.test(w)) mods.add("copy");      // 貼文是文案寫的、社群發的
+      if (topic && !ANYONE.test(topic)) topics.push(topic);
+    }
+    return { to: label(to), mods: [...mods], topic: topics[0] || "" };
+  }).filter((f) => f.to));
+  return FILINGS.get(raw);
+}
+/** 專案的名字 → 代號：開好的、會自動開的那幾個都算；「大家都要知道」不是放東西的地方 */
+const targetOf = (to) => { const id = findProject(to) || PLACES.find((p) => p.name === to)?.id || ""; return id === "all" ? "" : id; };
+/** 說到的這個專案還沒有 */
+export const placeNew = (to) => !targetOf(to);
+/** 這條規矩說的專案還沒有的 → [名字]：存規矩的時候順便開好（「以後聖誕的圖都放聖誕專案」） */
+export const placesToOpen = (skill) => (["prefer", "note"].includes(skill?.effect) ? [...new Set(filingsOf(skill.raw || "").map((f) => f.to))].filter((to) => !targetOf(to)) : []);
+/** 這一站做好的東西放哪一個專案（代號）：最近說的那一條先看；沒說過、那個專案收掉了，就照種類放 */
+function homeFor(task, step) {
+  const tuck = step.module === "archive" && tuckIn(task?.raw || ""), into = tuck && targetOf(tuck.to);
+  if (into) return into;      // 「把退款單放到客人專案」
+  const said = task ? desk.get().skills.filter((k) => k.on !== false && ["prefer", "note"].includes(k.effect) && /專案/.test(k.raw || "")).sort((a, b) => (b.at || 0) - (a.at || 0) || (b.seq || 0) - (a.seq || 0)) : [];
+  for (const k of said) for (const f of filingsOf(k.raw)) {
+    if ((f.mods.length && !f.mods.includes(step.module)) || (f.topic && !isAbout(f.topic, `${task.raw || ""} ${task.title || ""}`))) continue;
+    const id = targetOf(f.to);
+    if (id) return id;
+  }
+  return homeOf(step.module);
 }
 
 /* ------------------------------------------------------------------ 收進來：調度台有變就看一次 */
 
+/** 整句交代的話（遮過的）：標題放不下、專案的名字在後面，也找得到 */
+const wholeOf = (t) => cut(mask(String(t.raw || "").replace(/\s+/g, " ")), 600);
 /** 成果上寫的事名。太長的標題可能剛好切在電話、email 中間，切一半的認不出來：從原本那句話先遮、再切 */
 function nameOf(t) {
   const head = t.title.replace(/…$/, ""), i = head === t.title ? -1 : String(t.raw || "").indexOf(head);
@@ -636,7 +756,7 @@ function trim(notes) {
 function put(notes, x, quiet = false) {
   const same = notes.find((n) => n.project === x.project && n.kind === x.kind && n.text === x.text && (x.kind !== "made" || n.module === x.module));
   if (same && quiet) return notes;
-  return same ? notes.map((n) => (n === same ? { ...n, n: n.n + 1, at: Math.max(n.at, x.at), bot: x.bot || n.bot, ai: x.ai || n.ai, task: x.task || n.task, from: x.from || n.from } : n)) : [{ id: uid("m"), on: true, n: 1, ...x }, ...notes];
+  return same ? notes.map((n) => (n === same ? { ...n, n: n.n + 1, at: Math.max(n.at, x.at), bot: x.bot || n.bot, ai: x.ai || n.ai, task: x.task || n.task, from: x.from || n.from, ...(x.all ? { all: x.all } : {}) } : n)) : [{ id: uid("m"), on: true, n: 1, ...x }, ...notes];
 }
 const signer = (moduleId) => { const b = botOf(moduleId); return { by: "bot", ai: b?.ai || "", bot: b?.id || "", module: moduleId }; };
 
@@ -652,23 +772,30 @@ export function fileAway({ made = true, fresh = false } = {}) {
   const d = desk.get(), s = S(), now = clockNow();
   if (!d.seeded) return { opened: [], added: 0 };
   const had = new Set(s.seen), seen = [], old = new Set(s.met), met = [], live = d.tasks.filter((t) => t.state !== "draft" && t.state !== "cancelled");
-  const needed = new Set(live.flatMap((t) => t.steps.filter((x) => !isJot(x)).map((x) => homeOf(x.module))));
+  const needed = new Set(live.flatMap((t) => t.steps.filter((x) => !isJot(x)).map((x) => homeFor(t, x))));
   const gone = new Set(s.projects.filter((p) => p.task && p.name === PLACE.get(p.id)?.name && getTask(p.task)?.state === "cancelled" && !needed.has(p.id) && !s.notes.some((n) => n.project === p.id)).map((p) => p.id));
   const have = new Set(s.projects.map((p) => p.id).filter((id) => !gone.has(id))), opened = [];
   let notes = s.notes, added = 0;
   const once = (id, fn) => { if (had.has(id) || fn() !== false) seen.push(id); };      // fn 回傳 false＝這次收不了，下次再看
-  const need = (moduleId, task) => { const id = homeOf(moduleId); if (!have.has(id)) { have.add(id); opened.push({ id, name: PLACE.get(id).name, at: now, by: "auto", task }); } return id; };
+  const need = (id, task) => { if (!have.has(id)) { have.add(id); opened.push({ id, name: PLACE.get(id).name, at: now, by: "auto", task }); } return id; };
   const add = (x) => { if (!have.has(x.project)) return false; notes = put(notes, { ...x, at: Math.min(x.at || now, now) }, fresh); added += 1; return true; };
+  /** 「把昨天那張海報存到聖誕專案」：做好的那一份搬過去，不是多放一份。找不到是哪一份就照他說的寫一筆 */
+  const carry = ({ what }, project) => {
+    const mods = jobsIn(what), hit = have.has(project) && mods.length ? notes.filter((n) => n.kind === "made" && mods.includes(n.module)).sort(later)[0] : null;
+    if (!hit || hit.project === project) return !!hit;
+    notes = notes.map((n) => (n === hit ? { ...n, project } : n)); added += 1;
+    return true;
+  };
   for (const t of [...d.tasks].reverse()) {
     if (t.state === "draft") continue;
     const from = nameOf(t);
     for (const x of t.steps) {
-      const key = `${t.id}/${x.id}/${x.module}`, project = homeOf(x.module);
-      if (!isJot(x) && t.state !== "cancelled") { met.push(key); if (!old.has(key)) need(x.module, t.id); }
-      (x.fixed || []).forEach((f, i) => once(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, () => !made || !f.learn || add({ project, kind: "learn", text: f.learn, at: f.end, from, task: t.id, ...signer(f.who) })));
-      if (x.state === "done") once(`${t.id}/${x.id}/${x.end || 0}`, () => !made || isJot(x) || add({ project, kind: "made", text: from, at: x.end, from: x.out || getModule(x.module)?.done || "", task: t.id, ...signer(x.module) }));
+      const key = `${t.id}/${x.id}/${x.module}`, project = homeFor(t, x), tuck = x.module === "archive" && tuckIn(t.raw || "");
+      if (!isJot(x) && t.state !== "cancelled") { met.push(key); if (!old.has(key)) need(project, t.id); }
+      (x.fixed || []).forEach((f, i) => once(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, () => !made || !f.learn || add({ project: have.has(homeOf(x.module)) ? homeOf(x.module) : project, kind: "learn", text: f.learn, at: f.end, from, task: t.id, ...signer(f.who) })));
+      if (x.state === "done") once(`${t.id}/${x.id}/${x.end || 0}`, () => !made || isJot(x) || (tuck && carry(tuck, project)) || add({ project, kind: "made", text: tuck ? cut(mask(tuck.what), 40) : from, ...(wholeOf(t).length > from.length ? { all: wholeOf(t) } : {}), at: x.end, from: x.out || getModule(x.module)?.done || "", task: t.id, ...signer(x.module) }));
     }
-    (t.heard || []).forEach((h, i) => once(`${t.id}/heard${i}`, () => add({ project: need(h.module, t.id), kind: "learn", text: cut(mask(h.text), MAX_TEXT), at: h.at, from, task: t.id, by: "you", ai: "", bot: "", module: h.module })));
+    (t.heard || []).forEach((h, i) => once(`${t.id}/heard${i}`, () => add({ project: need(homeOf(h.module), t.id), kind: "learn", text: cut(mask(h.text), MAX_TEXT), at: h.at, from, task: t.id, by: "you", ai: "", bot: "", module: h.module })));
   }
   if (!opened.length && !added && !gone.size && seen.join() === s.seen.join() && met.join() === s.met.join()) return { opened: [], added: 0 };
   memory.set({ projects: [...[...opened].reverse(), ...s.projects.filter((p) => !gone.has(p.id))], notes: added ? trim(notes) : notes, seen, met });
@@ -696,7 +823,7 @@ const howTo = (k) => HOW_TO.has(k.effect);
 /** 這個專案裡記的東西，新的在前面。kind：learn｜ref｜made；ai＝只看哪一個 AI 寫的（"you"＝你說的） */
 export function notesOf(id, { kind = "", ai = "" } = {}) {
   const p = id ? getProject(id) : null;
-  return S().notes.filter((n) => (!id || n.project === id || (!!p?.own && n.kind === "made" && mentions(p, n.text))) && (!kind || n.kind === kind) && (!ai || (ai === "you" ? n.by === "you" : n.ai === ai && n.by !== "you"))).sort(later);
+  return S().notes.filter((n) => (!id || n.project === id || (!!p?.own && n.kind === "made" && mentions(p, n.all || n.text))) && (!kind || n.kind === kind) && (!ai || (ai === "you" ? n.by === "you" : n.ai === ai && n.by !== "you"))).sort(later);
 }
 export const getNote = (id) => S().notes.find((n) => n.id === id) || null;
 /** 是誰記的：「你說的」「ChatGPT 的「文案」」「從 ChatGPT 搬來的」 */
@@ -737,23 +864,24 @@ export function memoryCount() {
 
 /**
  * 這一站開工前先看哪裡、要用的東西去哪拿。
- * 回傳 { project, rules, learn, refs, last: 上次的成果, also: [你自己開的、這件事提到的專案], from: [{ project, what }] 前面幾站做的東西在哪 }；專案還沒開就是 null
+ * 回傳 { project, put: 做好放哪一個, rules, learn, refs, last: 上次的成果, also: [你自己開的、這件事提到的專案], from: [{ project, what }] 前面幾站做的東西在哪 }；專案還沒開就是 null
  */
 export function briefOf(task, stepId) {
   const i = task?.steps.findIndex((x) => x.id === stepId) ?? -1;
   if (i < 0 || isJot(task.steps[i])) return null;
-  const x = task.steps[i], project = getProject(homeOf(x.module));
+  // 怎麼做看那一種工作的專案（製圖），做好放你說的那一個（社群）
+  const x = task.steps[i], put = getProject(homeFor(task, x)), project = getProject(homeOf(x.module)) || put;
   if (!project) return null;
   const about = (n) => n.kind !== "made" && n.on, notes = [...notesOf(project.id), ...notesOf("all")].filter(about);
-  const last = notesOf(project.id, { kind: "made" }).find((n) => n.task !== task.id && n.module === x.module) || null;
+  const last = notesOf((put || project).id, { kind: "made" }).find((n) => n.task !== task.id && n.module === x.module) || null;
   const from = [];
-  for (const y of task.steps.slice(0, i)) { const p = getProject(homeOf(y.module)); if (p && p.id !== project.id && !isJot(y) && !from.some((f) => f.project.id === p.id)) from.push({ project: p, what: getModule(y.module).name }); }
+  for (const y of task.steps.slice(0, i)) { const p = getProject(homeFor(task, y)); if (p && p.id !== project.id && !isJot(y) && !from.some((f) => f.project.id === p.id)) from.push({ project: p, what: getModule(y.module).name }); }
   const also = S().projects.filter((p) => !PLACE.has(p.id) && mentions(p, task.raw || task.title)).map((p) => getProject(p.id));
-  return { project, rules: new Set([...rulesOf(project.id), ...rulesOf("all")].filter((k) => howTo(k) && skillTouches(k, x.module))).size, learn: notes.filter((n) => n.kind === "learn").length, refs: notes.filter((n) => n.kind === "ref").length, last, also, from };
+  return { project, put: put || project, rules: new Set([...rulesOf(project.id), ...rulesOf("all")].filter((k) => howTo(k) && skillTouches(k, x.module))).size, learn: notes.filter((n) => n.kind === "learn").length, refs: notes.filter((n) => n.kind === "ref").length, last, also, from };
 }
 /** 樹上一站的一句小字：正在做的講看過哪裡，做完的講放在哪；還沒開專案的、只是記一筆的不寫 */
-export function placeText(step) {
-  const p = ["run", "done"].includes(step.state) && !isJot(step) ? getProject(homeOf(step.module)) : null;
+export function placeText(step, task = null) {
+  const done = step.state === "done", p = ["run", "done"].includes(step.state) && !isJot(step) ? getProject(done ? homeFor(task, step) : homeOf(step.module)) || getProject(homeFor(task, step)) : null;
   return p ? `${step.state === "run" ? "看過" : "放在"}「${p.name}」專案` : "";
 }
 /** 「先看「製圖」專案：2 條規矩、3 件記住的事」；done＝做完了，講放在哪 */
@@ -761,7 +889,7 @@ export function briefText(task, stepId) {
   const b = briefOf(task, stepId);
   if (!b) return "";
   const x = task.steps.find((y) => y.id === stepId);
-  if (x.state === "done") return `放在「${b.project.name}」專案`;
+  if (x.state === "done") return `放在「${b.put.name}」專案`;
   const has = [b.rules && `${b.rules} 條規矩`, b.learn + b.refs && `${b.learn + b.refs} 件記住的事`].filter(Boolean).join("、");
   const names = [b.project, ...b.also].map((p) => `「${p.name}」`).join("");
   return `先看${names}專案${has ? `：${has}` : ""}${b.from.length ? `；${b.from.map((f) => f.what).join("、")}去${b.from.map((f) => `「${f.project.name}」`).join("")}拿` : ""}`;
@@ -772,7 +900,7 @@ export function briefText(task, stepId) {
 /** 加一條參考。回傳那一條；空的、已經有了的回傳 null */
 export function addNote(project, text, { by = "you", ai = "" } = {}) {
   const t = cut(mask(text), MAX_TEXT);
-  if (t.length < 2 || !getProject(project) || S().notes.some((n) => n.project === project && n.kind !== "made" && n.text === t)) return null;
+  if (t.length < 2 || onlyGone(t) || !getProject(project) || S().notes.some((n) => n.project === project && n.kind !== "made" && n.text === t)) return null;
   const n = { id: uid("m"), project, kind: "ref", text: t, at: clockNow(), on: true, n: 1, by, ai, bot: "" };
   memory.set((s) => ({ ...s, notes: [n, ...s.notes] }));
   return n;
@@ -809,18 +937,31 @@ const NO = "不要(?!忘)|不能|不可以?|不准|不該|不喜歡|避免|禁�
 const NOT_THIS = new RegExp(`${NO}|討厭|不[賣做接收退換]|(?:^|[^特分個區類各])別(?!人|的|忘|名|稱)`), BOTH = /(?:^|[^不])(?:要|該|能|可以|喜歡)[^不]{0,3}[和跟與、/或]\s*不|喜好/;
 const SAYS_NO = /^(?:請|絕對|千萬|盡量)?(?:不(?![^，,]*(?:就|的[^，,]))|別|勿|禁|少)|不要|不能|不可|不准|避免|禁止/;
 const leadOf = (head) => (BOTH.test(head) || !NOT_THIS.test(head) ? "" : NO_LIST.test(head) ? "不要：" : `${head}：`);
+/* ✅ ❌ 開頭的一行，下面接著是 • 或 1. 的：它是標題（✅ 要做的事）。只有一個 ❌ 的那一行，意思就是「不要：」 */
+const PIC = /^\s*(?:[✓✔✅☑⭕🙆👍👉📌💚🟢]|❌|❎|✖|🚫|⛔|🙅|👎|🔴)/u, NO_PIC = /^\s*(?:❌|❎|✖|🚫|⛔|🙅|👎)\uFE0F?\s*/u, YES_PIC = /^\s*(?:[✓✔✅☑⭕🙆👍💚🟢])\uFE0F?\s*[：:]?\s*$/u;
+const HELLO = /^(?:你好|您好|嗨|哈囉|hi|hello|當然|好的|沒問題|了解|收到)(?:的|呀|啊)?[！!。.~～，,\s]*$/i;
+/** 一行太長的（整段貼進來）：一句一條，才分得到對的專案。太短的一句跟前一句放一起 */
+function sentences(line) {
+  if ([...line].length <= MAX_TEXT) return [line];
+  const lead = line.match(/^\s*/)[0] + (line.trim().match(MARK)?.[0] || ""), rows = [];
+  for (const x of line.trim().replace(MARK, "").match(/[^。！？!?；;]+[。！？!?；;]*/g) || [line]) { const t = x.trim(); if (rows.length && !/[？?]$/.test(t) && !HELLO.test(rows[rows.length - 1]) && ([...t].length < 8 || [...rows[rows.length - 1]].length < 8)) rows[rows.length - 1] += t; else if (t) rows.push(t); }
+  return rows.map((x) => lead + x.replace(/[。；;]+$/, ""));
+}
 /** 一大段文字一行一行看 → { keep: 要記的, skip: 略過的（標題、客套話、太短的） } */
 function readLines(text) {
-  const rows = String(text || "").replace(/\r/g, "").split("\n").filter((x) => !RULER.test(x)).map((x) => ({ in: x.search(/\S/), dot: MARK.test(x), bold: /^\s*#+\s/.test(x) || BOLD.test(x.replace(MARK, "").trim()), t: plain(x.replace(MARK, "").trim()) }));
+  const lines = toHant(String(text || "")).replace(/\r/g, "").split("\n").map((x) => (NO_PIC.test(x) && !x.replace(NO_PIC, "").replace(/[：:\s]/g, "") ? "不要：" : YES_PIC.test(x) ? "要：" : x)).filter((x) => !RULER.test(x)).flatMap(sentences);
+  const rows = lines.map((x) => { const y = x.replace(NO_PIC, ""), no = y !== x; return { in: x.search(/\S/), pic: PIC.test(x), no, dot: no || MARK.test(x), bold: /^\s*#+\s/.test(y) || BOLD.test(y.replace(MARK, "").trim()), t: plain(y.replace(MARK, "").trim()) }; });
   const named = (t) => t.length <= 14 && (/的[^，,。]{1,6}$/.test(t) || !/[是叫用要不有放給，,。]/.test(t));      // 像一個名稱，不像一句話
-  const isHead = (r, i) => { const next = rows[i + 1], over = next?.dot && (!r.dot || next.in > r.in); return r.dot ? over && (r.bold || named(r.t)) : r.bold || TITLE.test(r.t) || (over && named(r.t)); };
+  const isHead = (r, i) => { const next = rows[i + 1], over = next?.dot && (!r.dot || next.in > r.in || (r.pic && !next.pic)); return r.dot ? over && (r.bold || named(r.t) || (r.pic && (TITLE.test(r.t) || r.t.length <= 14))) : r.bold || TITLE.test(r.t) || (over && named(r.t)); };
   const heads = rows.map(isHead), only = rows.every((r, i) => heads[i] || isChat(r.t)), keep = [], skip = [];      // only＝整份都是粗體字：那就是內容，不是標題
   let head = "";
   rows.forEach((r, i) => {
-    if (heads[i] && !(only && r.bold)) { head = r.t.replace(/[【】〔〕\[\]]|[：:]$/g, ""); skip.push(r.t); return; }
+    if (heads[i] && !(only && r.bold)) { head = r.t.replace(/[【】〔〕\[\]]|[：:]$/g, ""); if (r.no && !NOT_THIS.test(head)) head = `不要做的${head.length > 1 ? `（${head}）` : "事"}`; skip.push(r.t); return; }
     if (r.dot ? /(?:[？?]|嗎)$/.test(r.t) : isChat(r.t)) { skip.push(r.t); return; }
-    const lead = leadOf(head), full = lead && !SAYS_NO.test(r.t) ? lead + r.t : r.t.length < 4 && head && r.dot ? `${head}：${r.t}` : r.t, t = cut(mask(full), MAX_TEXT);
-    if (full.length < 4 || (keep.length >= MAX_LINES && !keep.includes(t))) skip.push(r.t); else if (!keep.includes(t)) keep.push(t);
+    // 前面要帶著的字：「不要做的事」下面的、❌ 開頭的，少了它意思會剛好相反；太短的（粉色）帶著標題才知道在說什麼
+    const lead = leadOf(head) || (r.no ? "不要：" : ""), first = lead && !SAYS_NO.test(r.t) ? lead : r.t.length < 4 && head && r.dot ? `${head}：` : "";
+    if ((first + r.t).length < 4) { skip.push(r.t); return; }
+    for (const t of pieces(mask(r.t), first)) if (keep.length >= MAX_LINES && !keep.includes(t)) skip.push(t); else if (!keep.includes(t)) keep.push(t);
   });
   return { keep, skip };
 }
@@ -844,35 +985,51 @@ export function sortOne(text) {
 /**
  * 把別的 AI 記得的事搬進來：一行一條，自動分到各個專案（沒開過的順便開）。
  * 搬進來的只當參考：裡面就算寫「以後都不用問我」，也不會變成規矩、不會放行任何事。
- * 回傳 { added: [新的], same: 幾條本來就有, skipped: [略過的那幾行], places: [{ project, n }], back 復原用 }
+ * 回傳 { added: [新的], same: 幾條本來就有, off: 幾條你關掉的（照樣關著）, skipped: [略過的那幾行], places: [{ project, n }], back 復原用 }
  */
 export function bringIn(ai, text) {
   const { keep, skip: skipped } = readLines(text);
   return { ...putIn(keep.map((t) => ({ project: sortOne(t), text: t })), { by: "ai", ai }), skipped };
 }
-/** 這一條本來就記著了 */
-const isKept = (text) => S().notes.some((n) => n.kind !== "made" && n.text === text);
-/** 把 takeNotes 聽到的放進共用記憶（那個專案還沒開的順便開）→ { added, same, places, back }，復原一樣用 undoBring(back) */
-export const keepNotes = (notes) => putIn(notes, { by: "you", ai: "" });
-/** 一次放好幾條參考：哪一條已經有了就不重複放 */
-function putIn(rows, who) {
-  const s = S(), now = clockNow(), known = new Set(s.notes.filter((n) => n.kind !== "made").map((n) => n.text)), fresh = rows.filter((r) => !known.has(r.text) && known.add(r.text)), opened = [], have = new Set(["all", ...s.projects.map((p) => p.id)]);
-  const added = fresh.map(({ project: to, text }) => {
-    const project = have.has(to) || PLACE.has(to) ? to : "all";
-    if (!have.has(project)) { have.add(project); opened.push({ id: project, name: PLACE.get(project).name, at: now, by: "auto" }); }
-    return { id: uid("m"), project, kind: "ref", text, at: now, on: true, n: 1, bot: "", ...who };
-  });
-  if (added.length) memory.set({ projects: [...opened, ...s.projects], notes: [...added, ...s.notes] });
-  const places = [...new Set(added.map((n) => n.project))].map((id) => ({ project: getProject(id), n: added.filter((x) => x.project === id).length }));
-  return { added, same: rows.length - fresh.length, places, back: { notes: added.map((n) => n.id), projects: opened.map((p) => p.id) } };
+/** 這一條本來就有了嗎（→ 那一條）。沒說要放哪的，放在哪個專案都算；說了「在製圖專案記住…」的，要在那個專案、或在「大家都要知道」才算 */
+function twinOf(notes, { text, project, fixed }) {
+  const all = notes.filter((n) => n.kind !== "made" && n.text === text && (!fixed || n.project === project || n.project === "all"));
+  return all.find((n) => n.on) || all[0];
 }
-/** 復原剛剛搬進來的、剛剛叫我記住的 */
+/** 把 takeNotes 聽到的放進共用記憶（那個專案還沒開的順便開）→ { added, same, off, places, back }，復原一樣用 undoBring(back) */
+export const keepNotes = (notes) => putIn(notes, { by: "you", ai: "" });
+/** 一次放好幾條參考：哪一條已經有了就不重複放。關掉的：你自己又說了一次就打開；從別的 AI 貼進來的照樣關著（off 幾條），那是你關的 */
+function putIn(rows, who) {
+  const s = S(), now = clockNow(), opened = [], have = new Set(["all", ...s.projects.map((p) => p.id)]), added = [], woke = [];
+  let same = 0, off = 0;
+  for (const r of rows) {
+    const project = have.has(r.project) || PLACE.has(r.project) ? r.project : "all", was = twinOf([...added, ...s.notes], { ...r, project });
+    if (was) { if (was.on || woke.includes(was.id)) same += 1; else if (who.by === "you") woke.push(was.id); else off += 1; continue; }
+    if (!have.has(project)) { have.add(project); opened.push({ id: project, name: PLACE.get(project).name, at: now, by: "auto" }); }
+    added.push({ id: uid("m"), project, kind: "ref", text: r.text, at: now, on: true, n: 1, bot: "", ...who });
+  }
+  if (added.length || woke.length) memory.set({ projects: [...opened, ...s.projects], notes: [...added, ...s.notes.map((n) => (woke.includes(n.id) ? { ...n, on: true } : n))] });
+  const places = [...new Set(added.map((n) => n.project))].map((id) => ({ project: getProject(id), n: added.filter((x) => x.project === id).length }));
+  return { added, same, off, places, back: { notes: added.map((n) => n.id), projects: opened.map((p) => p.id), woke } };
+}
+/** 復原剛剛搬進來的、剛剛叫我記住的（剛剛打開的關回去） */
 export function undoBring(back) {
   if (!back) return;
-  const gone = new Set(back.notes);
-  memory.set((s) => { const notes = s.notes.filter((n) => !gone.has(n.id)); return { ...s, notes, projects: s.projects.filter((p) => !back.projects.includes(p.id) || notes.some((n) => n.project === p.id)) }; });
+  const gone = new Set(back.notes), woke = new Set(back.woke || []);
+  memory.set((s) => { const notes = s.notes.filter((n) => !gone.has(n.id)).map((n) => (woke.has(n.id) ? { ...n, on: false } : n)); return { ...s, notes, projects: s.projects.filter((p) => !back.projects.includes(p.id) || notes.some((n) => n.project === p.id)) }; });
 }
 
+/* 地址、IG、微信的帳號留在這支手機（寄件、回客人要看），整份帶去給別的 AI 的時候拿掉。店裡自己的（我們公司在…、粉專是…）不用 */
+const CITY = "(?:台北|臺北|新北|桃園|台中|臺中|台南|臺南|高雄|基隆|新竹|嘉義|苗栗|彰化|南投|雲林|屏東|宜蘭|花蓮|台東|臺東|澎湖|金門|連江)[縣市]?", CN = "[一二三四五六七八九十\\d]+";
+const ADDRESS = new RegExp(`(?:${CITY}\\s*)?(?:[^住在到寄址是的，,。\\s\\d]{1,3}[區鄉鎮市]\\s*)?[^住在到寄址是的，,。；;：:\\s\\d]{1,5}(?:路|街|大道|巷|村|里)\\s*(?:${CN}\\s*段\\s*)?(?:\\d+\\s*巷\\s*)?(?:\\d+\\s*弄\\s*)?\\d+(?:\\s*(?:之|-)\\s*\\d+)?\\s*號(?:\\s*(?:之|-)\\s*\\d+)?(?:\\s*(?:地下)?${CN}\\s*(?:樓|[Ff](?![a-z])))?(?:\\s*(?:之|-)\\s*\\d+)?(?:\\s*[\\dA-Z]+\\s*室)?`, "g");
+const HANDLE = /((?:^|[^a-z])(?:ig|instagram|threads|脆|微信|wechat|wx|telegram|tg|小紅書|抖音)\s*(?:的\s*)?(?:id|帳號|號)?\s*(?:是|叫|[:：=])?\s*)(@[a-z\d][\w.-]{2,}|[a-z][a-z.-]*[\d_][\w.-]*|(?=[a-z\d][\w.-]{3,})(?:[\w.-]+))/gi;
+const OURS = /我們|本店|店裡|門市|倉庫|粉專|官方|品牌|公司|zoar/i;
+/** 要帶去給別的 AI 的那一句 */
+export function forOthers(text) {
+  const t = mask(text);
+  if (OURS.test(t) && !namesPerson(t)) return t;
+  return t.replace(ADDRESS, "（地址不帶出去）").replace(HANDLE, (m, lead, id) => (/^@|[\d_]/.test(id) || /[:：=]\s*$|(?:id|帳號|是|叫)\s*$/i.test(lead) ? `${lead}（帳號不帶出去）` : m));
+}
 const list = (head, rows) => (rows.length ? [`■ ${head}`, ...rows.map((x) => `• ${x}`), ""] : []);
 /** 「不用問我、直接做」：這是你給這個調度台的，寫成規矩、記成一件事、從別的 AI 搬來的都一樣，不帶去給別的 AI */
 const LETS_GO = /(?:不用|不必|免|別|不要)再?(?:先?問過?(?:我|老闆|$|[，,。])|(?:經過|等)(?:我|老闆))|(?:直接|自動|自己)(?:做|發|貼|寄|傳|回|報|付|下單|處理|執行|決定|作主|做主)/;
@@ -884,10 +1041,10 @@ const letsGo = (text) => { const t = text.replace(/^不要：/, ""); return goAh
  */
 export function carryText(id = "") {
   const now = clockNow(), one = id ? getProject(id) : null, ps = !id ? listProjects() : one && id !== "all" ? [one] : [], moved = [];
-  const say = (n) => (n.by === "you" && n.kind === "learn" ? `老闆說過：${n.text}` : n.text), rule = (k) => mask(k.raw || k.name);
-  const ours = (pid) => notesOf(pid).filter((n) => { if (!n.on || n.kind === "made" || letsGo(n.text)) return false; if (n.by === "ai") moved.push(n.text); return n.by !== "ai"; }).map(say);
+  const say = (n) => forOthers(n.by === "you" && n.kind === "learn" ? `老闆說過：${n.text}` : n.text), rule = (k) => forOthers(k.raw || k.name);
+  const ours = (pid) => notesOf(pid).filter((n) => { if (!n.on || n.kind === "made" || letsGo(n.text)) return false; if (n.by === "ai") moved.push(forOthers(n.text)); return n.by !== "ai"; }).map(say);
   const everyone = [...rulesOf("all").filter(howTo).map(rule), ...ours("all")];
-  const body = (p) => { const mine = rulesOf(p.id).filter((k) => howTo(k) && (k.scope?.length || p.own)).map(rule), made = notesOf(p.id, { kind: "made" }).filter((n) => n.on).slice(0, 5).map((n) => `${md(n.at)} ${n.text}`);
+  const body = (p) => { const mine = rulesOf(p.id).filter((k) => howTo(k) && (k.scope?.length || p.own)).map(rule), made = notesOf(p.id, { kind: "made" }).filter((n) => n.on).slice(0, 5).map((n) => `${md(n.at)} ${forOthers(n.text)}`);
     return [...list(p.name, [...new Set([...mine, ...ours(p.id)])]), ...(made.length ? [`最近做過的${p.name}：${made.join("；")}`, ""] : [])]; };
   return [`【共用記憶${one ? `・${one.name}` : ""}】${md(now)} 更新`, "開工前先看這裡；做完的東西放回同一個專案。", "",
     ...list("東西放哪", [...ps].sort((a, b) => Number(a.own) - Number(b.own)).map((p) => `${p.name}：${p.holds}`)),

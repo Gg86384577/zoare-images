@@ -5,7 +5,7 @@
 //   openVoice()                          要在「點一下」的當下直接呼叫（手機只有這樣才給麥克風）
 //   openVoice({ text, from: "siri" })    話已經在手上，確定是他自己說的（他的捷徑、安裝版的 Siri）：跟對著麥克風說一樣
 //   openVoice({ text, from: "link" })    不確定是誰說的（別人傳來的連結）：一定要他按「照這樣做」才算數
-//   openVoice({ text, from: "demo" })    示範：像真的在說一樣，把這句話跑一遍
+//   openVoice({ text, from: "demo" })    示範：像真的在說一樣跑一遍，給他看會怎麼做；按「照這樣做」才真的去做
 //   left＝後面還有幾句在等（安裝版幫他收著的）；onClose＝面板關掉的時候通知
 
 import { html, mount } from "../core/dom.js";
@@ -20,7 +20,7 @@ import { desk, clockNow, confirmPlan, isAuto } from "../data/console.js";
 import { handOver, takeBack } from "../data/handover.js";
 import { getProject } from "../data/memory.js";
 import { chiefName } from "../data/crew.js";
-import { SAY_MAX, cleanSay, seemsCut, understand, readBack, RULE_TIPS, sayChanges, sayNotes } from "../data/say.js";
+import { SAY_MAX, cleanSay, seemsCut, understand, readBack, RULE_TIPS, HALT_ALL, sayChanges, sayNotes, noRoomSay } from "../data/say.js";
 import { viewOf, LevelBadge, tellStarted } from "./view.js";
 import { TeamLine } from "./team.js";
 import { StepTree } from "./treeview.js";
@@ -38,7 +38,7 @@ export function myKey(renew = false) {
   return voice.get().key;
 }
 
-/** 示範句：麥克風不能用的時候，點一句就會像真的在說一樣，一個字一個字跑出來。會不會先問你，看「自動執行」開著沒有 */
+/** 示範句：麥克風不能用的時候，點一句就會像真的在說一樣，一個字一個字跑出來，再給你看會怎麼做（還沒有真的做）。說明那一行照「自動執行」開著沒有 */
 export const examples = () => [
   { text: "客人在催了，馬上查訂單到哪了，然後回覆客人", note: "急的事，幾步一次說完", icon: "bolt", tone: "hot" },
   { text: "把這週新品寫文案、做宣傳圖，發到 FB 和 IG", note: isAuto() ? "兩個 bot 一起做，做好直接發" : "兩個 bot 一起做，發文前先問你", icon: "layers", tone: "action" },
@@ -217,7 +217,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   }
   const again = () => (deaf === "unavailable" ? fail(deaf) : hear());
 
-  /** 示範：一句話一個字一個字跑出來，後面跟真的一樣 */
+  /** 示範：一句話一個字一個字跑出來，後面跟真的一樣，只差停在「照這樣做」：看示範不會動到真的東西 */
   function play(sentence) {
     calm();
     stopSpeaking(); talking = false;
@@ -243,7 +243,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     show("think", { now: "想一下…", words: html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${phrases(said)}</p>`, hint: "正在想" });
     later(answer, reduced() && !outside ? 250 : 850);      // 外面帶進來的一定停這一下：畫面突然換掉的時候，才不會剛好按到「照這樣做」
   }
-  function read(now = clockNow()) { u = understand(said, desk.get(), now, { ...opt, ask: outside }); r = readBack(u, desk.get(), now); }
+  function read(now = clockNow()) { u = understand(said, desk.get(), now, { ...opt, ask: outside || demo }); r = readBack(u, desk.get(), now); }
   const VIEW = { job: Plan, rule: Rule, note: Rule, project: Rule, open: Open, unsure: Unsure, ask: Answer, vague: Vague, huh: Huh };
   function answer() {
     read();
@@ -286,6 +286,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
 
   /** 最上面：你剛剛說的那句。很長的話先露三行，方案才看得到（要看全部就按「改用打字」） */
   const Said = (redo = false) => html`<div class="vo-said fx-fade">
+    ${demo && ["job", "rule", "note", "project", "open", "unsure"].includes(u?.kind) ? html`<p class="notice">${icon("eye")}<span>這是示範，什麼都還沒動。真的要做再按下面的按鈕</span></p>` : null}
     ${outside ? html`<p class="notice">${icon("link")}<span>這句是別人的連結帶進來的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}</span></p>` : null}
     ${cut || full() ? html`<p class="notice notice-need">${icon("info")}<span>${full() ? "有點長，先收到這裡。後面的等一下再說一次" : "先聽到這裡，後面的按「接著說」"}</span></p>` : null}
     <div class="gv-said pg-cover"><span class="sr-only">${demo ? "示範：" : "你說："}</span><q class=${[...said].length > 90 ? "clamp-3" : ""}>${said}</q></div>
@@ -357,8 +358,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function Answer() {
     const to = wayTo(r);
     show("ask", {
-      now: "回你一句", side: true, head: Said(), words: Words({ desk: "現在的狀況", where: "找到了", rule: "現在的規矩" }[u.ask] || "先問你一下"),
-      list: [r.tip ? Btn(`改成「${r.tip}」`, "btn-plain vo-alone", () => { hush(); said = r.tip; opt = {}; outside = demo = cut = false; answer(); }, "swap") : null, Btn("這是要交代的事", "btn-plain vo-alone", () => { opt = { asJob: true }; answer(); }, "arrow-r")],
+      now: "回你一句", side: true, head: Said(), words: Words({ desk: "現在的狀況", where: "找到了", rule: "現在的規矩", private: "這個不能放" }[u.ask] || "先問你一下"),
+      list: [r.tip ? Btn(`改成「${r.tip}」`, "btn-plain vo-alone", () => { hush(); said = r.tip; opt = {}; outside = demo = cut = false; answer(); }, "swap") : null, r.plain ? null : Btn("這是要交代的事", "btn-plain vo-alone", () => { opt = { asJob: true }; answer(); }, "arrow-r")],
       acts: to ? [Again(), Btn(r.go === "cset" ? "到設定改" : "去看看", "btn-primary", to)] : Btn("再說一次", "btn-primary", again, "mic"),
     });
   }
@@ -402,7 +403,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     show("deaf", {
       now: quiet ? "沒聽到" : "改看示範，或用打字的", side: true,
       words: html`<h2 class="vo-title">${title}</h2><p class="t-name">${note}</p>`,
-      list: Tries(quiet ? "不知道怎麼說？點一句看看" : "點一句，當作是你說的", quiet ? examples().slice(0, 3) : examples()),
+      list: Tries(quiet ? "不知道怎麼說？點一句看看" : "點一句，看看會怎麼做", quiet ? examples().slice(0, 3) : examples()),
       acts: kind === "unavailable" ? type("btn-primary") : [type("btn-soft"), Btn(quiet ? "再說一次" : "再試一次", "btn-primary", () => hear(), "mic")],
       hint: "再試一次",
     });
@@ -471,17 +472,18 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   /** 沒有要馬上做的事：記住了規矩、停下來了、開關換了、換人做了、專案開好了。改到什麼一條一條說清楚，說錯了按「復原」 */
   function Kept(got) {
     const rules = got.skills.length > 0, fresh = [...got.skills, ...got.notes].some((k) => !k.again), opened = got.projects.some((p) => p.isNew);
-    const all = [...sayChanges(got), ...r.rules.filter((k) => !k.icon), ...sayNotes(got)], changed = all.filter((k) => k.icon && !k.note);      // 已經做好了：說「記在哪」「停下來了」，不說「會」
-    const touched = got.stopped.length + got.drop.length + (got.duty?.back.length || 0) > 0 || got.auto !== null, n = (got.back?.steps.length || 0) + (got.back?.begun?.length || 0);
-    const title = fresh ? "記住了" : got.stopped.length ? "停下來了" : got.auto !== null ? (got.auto ? "自動執行打開了" : "自動執行關掉了") : got.duty?.back.length ? "換好了" : got.drop.length ? "收回了" : opened ? "開好了" : got.missed.length ? "沒有要停的" : rules || got.notes.length ? `這${rules ? "條" : "件"}本來就記著` : "本來就是這樣";
-    const rows = [...all.filter((k) => !(changed.length === 1 && k === changed[0] && title === k.text)), ...got.projects.map((p) => ({ text: `「${p.project.name}」專案`, hint: "提到它的事，都收在一起" }))];
+    const all = [...sayChanges(got, { now: clockNow() }), ...r.rules.filter((k) => !k.icon), ...sayNotes(got)], changed = all.filter((k) => k.icon && !k.note);      // 已經做好了：說「記在哪」「停下來了」，不說「會」
+    const touched = got.stopped.length + got.drop.length + got.shut.length + (got.duty?.back.length || 0) > 0 || got.auto !== null, n = (got.back?.steps.length || 0) + (got.back?.begun?.length || 0);
+    const title = !fresh && !touched && !opened && got.noRoom.length ? noRoomSay(got.noRoom).title : fresh ? "記住了" : got.stopped.length ? (got.stopped.every((h) => h.how === "yes") ? "同意了" : got.stopped.every((h) => h.how === "go") ? "接著做了" : got.stopped.every((h) => h.how === "ask") ? "會先問你" : got.stopped.some((h) => ["move", "shift", "rule", "fix"].includes(h.how)) ? "改好了" : "停下來了") : got.auto !== null ? (got.auto ? "自動執行打開了" : "自動執行關掉了") : got.duty?.back.length ? "換好了" : got.drop.length ? "收回了" : got.shut.length ? "收掉了" : opened ? "開好了" : got.missed.length ? (got.missed.some((x) => x.on) ? "好，照樣做" : got.missed.some((x) => x.doing?.length) ? "沒有停下任何一件" : got.missed.some((x) => x.idle) ? "沒有停著的事" : "沒有要停的") : rules || got.notes.length ? `這${rules ? "條" : "件"}本來就記著` : "本來就是這樣";
+    const rows = [...all.filter((k) => !(changed.length === 1 && k === changed[0] && title === k.text)), ...got.projects.map((p) => ({ text: `「${p.project.name}」專案`, hint: "提到它的事，都收在一起" })), ...(got.noRoom.length ? [{ text: noRoomSay(got.noRoom).note, hint: "" }] : [])];
     const See = (label, fn, ic) => Btn(label, "btn-plain vo-alone", fn, ic), { also } = r;      // also＝順便問的那一句，回答放在下面
     show("kept", {
-      now: fresh ? (rules ? "已存成技能" : "放進共用記憶了") : touched ? "改好了" : opened ? "專案開好了" : got.missed.length ? "沒有動到任何東西" : "這個本來就有",
+      now: fresh ? (rules ? "已存成技能" : "放進共用記憶了") : touched ? "改好了" : opened ? "專案開好了" : got.noRoom.length || got.missed.length ? "沒有動到任何東西" : "這個本來就有",
       words: html`<h2 class="vo-title">${title}</h2>${rows.length || changed.length < 2 ? html`<p class="t-name">${rows.length === 1 ? rows[0].text : rows.length ? "" : changed[0]?.hint || ""}</p>` : null}`,
       list: html`<ul class="vo-lines">${[...(rows.length > 1 ? rows.map((k) => k.text) : rows[0]?.hint && !rules ? [rows[0].hint] : []), n ? `正在等你的 ${n} 件，也直接開始了` : ""].filter(Boolean).map((x) => html`<li>${x}</li>`)}</ul>
         ${also ? Paper("你問的", html`<span class="vo-kick">${u.asked.text}</span><h3 class="t-title">${also.title}</h3>${also.note ? html`<p class="t-name">${also.note}</p>` : null}`) : null}
-        ${also ? wayTo(also) && See("去看看", wayTo(also), "arrow-r") : got.stopped.length ? See("看進度", () => nav.tab("tree"), "branch") : got.auto !== null ? See("看設定", () => nav.push("cset"), "sliders") : got.duty ? See("看 bot", () => nav.tab("bots"), "bot") : rules || got.drop.length ? See("看全部技能", () => nav.push("modules", { tab: "skills" }), "book") : got.notes.length && !got.projects.length ? See("打開專案", () => nav.push("project", { id: got.notes[0].project }), "folder") : got.projects.length ? See("打開專案", () => nav.push("project", { id: got.projects[0].project.id }), "folder") : null}`,
+        ${all.some((k) => k.halt) ? See(`改說「${HALT_ALL}」`, () => { hush(); said = HALT_ALL; opt = {}; outside = demo = cut = false; think(); }, "pause") : null}
+        ${also ? wayTo(also) && See("去看看", wayTo(also), "arrow-r") : got.stopped.length ? See("看進度", () => nav.tab("tree"), "branch") : got.shut.length ? See("看專案", () => nav.push("projects"), "folder") : got.auto !== null ? See("看設定", () => nav.push("cset"), "sliders") : got.duty ? See("看 bot", () => nav.tab("bots"), "bot") : rules || got.drop.length ? See("看全部技能", () => nav.push("modules", { tab: "skills" }), "book") : got.notes.length && !got.projects.length ? See("打開專案", () => nav.push("project", { id: got.notes[0].project }), "folder") : got.projects.length ? See("打開專案", () => nav.push("project", { id: got.projects[0].project.id }), "folder") : null}`,
       acts: [fresh || opened || touched ? Btn("復原", "btn-soft", () => undo(got), "undo") : Btn("再說一件", "btn-soft", again, "mic"), Btn("好了", "btn-primary", () => s.close())],
       hint: "再說一件",
     });

@@ -116,7 +116,7 @@ test("用講的跟打字的結果一模一樣：同一句話、同樣的調度�
 
 test("聽不出要交給誰、你自己指定：方案跟打字那邊改派之後的一樣", () => {
   const shape = (t, skills) => t.steps.map(({ module, text, minutes, state, gate, note, avoid, notBefore }) => ({ module, text, minutes, state, gate: gate && { ...gate, skill: skills.find((k) => k.id === gate.skill)?.raw }, note, avoid, notBefore }));
-  for (const [name, setup] of Object.entries(STATES)) for (const text of ["幫我記得買咖啡", "明天早上十點把這個弄好", "把那個弄一弄", "那件事改到週五再說"]) for (const pick of MODULES.map((m) => m.id)) {
+  for (const [name, setup] of Object.entries(STATES)) for (const text of ["幫我記得買咖啡", "明天早上十點把這個弄好", "把那個弄一弄", "週五把那個弄一弄"]) for (const pick of MODULES.map((m) => m.id)) {
     clean(); setup();
     const s = K.desk.get(), now = K.clockNow(), u = understand(text, s, now, { pick });
     assert.equal(u.kind, "job", text);

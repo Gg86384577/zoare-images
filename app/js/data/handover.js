@@ -7,29 +7,35 @@
 
 import { toHant } from "../core/hant.js";
 import { give, goesAlone, reassign, undoRules, cancel, getTask, removeRecurring } from "./console.js";
-import { takeProjects, openProject, closeProject, takeNotes, keepNotes, undoBring } from "./memory.js";
-import { matchModules } from "./dispatch.js";
+import { takeProjects, openProject, closeProject, restoreProject, takeNotes, keepNotes, undoBring, placesToOpen, placeNew } from "./memory.js";
+import { matchModules, tuckIn } from "./dispatch.js";
 import { takeDuty, giveDuty, undoDuty } from "./crew.js";
 import { askedIn } from "./say.js";
 
 /** 交代一句話。pick＝聽不出要交給誰的時候，他指定的功能；asJob＝他說了「這是要交代的事」，問句也照做。started 由畫面填（confirmPlan 回傳的），復原才知道要收回哪一件 */
 export function handOver(text, pick = "", { asJob = false } = {}) {
   const say = takeDuty(toHant(text)), duty = say.moves.length ? giveDuty(say.moves) : null;
-  const { names, rest: words, open = "" } = takeProjects(say.rest), projects = names.map(openProject).filter(Boolean);
+  const { names, rest: words, open = "", shut: ids = [], lost = [] } = takeProjects(say.rest), projects = [], noRoom = [], shut = ids.map(closeProject).filter(Boolean);      // noRoom＝自己開的滿 20 個了，沒開成的
+  const openAll = (list) => { for (const n of list) { const r = openProject(n); if (r) projects.push(r); else noRoom.push(n); } };
+  openAll(names);
   const { notes, rest } = takeNotes(words, { into: projects[0]?.project.id }), noted = notes.length ? keepNotes(notes).back : null;
   const got = rest ? give(rest, { asked: asJob || pick ? null : askedIn, asJob: asJob || !!pick }) : { skills: [], task: null, back: null, drop: [], auto: null, vague: [], stopped: [], missed: [] };
+  const to = got.task && tuckIn(got.task.raw)?.to;
+  if (to && placeNew(to)) openAll([to]);                  // 「把退款單放到聖誕專案」：那個專案還沒有，順便開好
+  openAll(got.skills.flatMap(placesToOpen));      // 「以後聖誕的圖都放聖誕專案」：那個專案還沒有，順便開好
   if (got.task && pick) reassign(got.task.id, got.task.steps[0].id, pick);
   const task = got.task ? getTask(got.task.id) : null, unsure = !!task && !pick && !matchModules(task.raw).length;
-  return { duty, projects, open, notes, noted, skills: got.skills, back: got.back || null, task, unsure, alone: goesAlone(got) && !unsure, started: null, drop: got.drop, auto: got.auto, vague: got.vague, stopped: got.stopped, missed: got.missed };
+  return { duty, projects, noRoom, open, shut, lost, notes, noted, skills: got.skills, back: got.back || null, task, unsure, alone: goesAlone(got) && !unsure, started: null, drop: got.drop, auto: got.auto, vague: got.vague, stopped: got.stopped, missed: got.missed };
 }
 
 /** 復原。回傳要跟他說的那一句 */
-export function takeBack({ projects = [], back = null, started = null, duty = null, noted = null }) {
+export function takeBack({ projects = [], back = null, started = null, duty = null, noted = null, shut = [] }) {
   undoDuty(duty?.back);
   const t = started?.task && getTask(started.task.id), late = t?.state === "done";
   if (t && !late && t.state !== "cancelled") cancel(t.id);
   if (started?.recurring && !started.again) removeRecurring(started.recurring.id);
   undoBring(noted);
+  for (const p of shut) restoreProject(p);
   for (const p of projects) if (p.isNew) closeProject(p.project.id);
   const n = undoRules(back);
   return late ? "改回來了，已經做完的收不回來" : n ? `復原了，${n} 件停下來再等你` : "復原了";

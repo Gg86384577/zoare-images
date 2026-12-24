@@ -19,11 +19,12 @@ import { Toggle, AskRow } from "./askrow.js";
 import { ScopeMonos } from "./modules.js";
 import { ChiefFace } from "./botface.js";
 import { ChiefSheet } from "./botsheets.js";
-import { emptyDesk, startOver } from "./boot.js";
+import { emptyDesk, startOver, madeByYou } from "./boot.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 
 let before = null;         // 剛剛重設／清空掉的：拿回來用
+let after = [];            // 重設完那一刻有的東西：再按一次的時候，比得出你後來有沒有再加新的
 
 const pad = (h) => `${String(h).padStart(2, "0")}:00`;
 const FROM = [5, 12];      // 「幾點開始可以發」能調的範圍
@@ -152,14 +153,17 @@ export default function ConsoleSettingsScreen() {
     tick();
   }
 
-  /** 清空、重設：按了就做，提示留久一點；關掉 app 之前，這裡都可以拿回來 */
+  /** 清空、重設：按了就做，提示留久一點；關掉 app 之前，這裡都可以拿回來。連按兩次的，拿回來的是第一次之前的樣子（第二次之前已經是空的） */
   function wipe(go, text) {
-    before = go();
+    const mine = before && madeByYou().some((x) => !after.includes(x)), back = go();
+    if (!before || mine) before = back;
+    after = madeByYou();
     toast(text, { icon: "refresh", action: "復原", ms: 10000, onAction: bring });
     drawBring();
   }
   function bring() {
-    before?.();
+    if (!before) return;
+    before();
     before = null;
     drawBring();
     toast("全部拿回來了", { icon: "undo" });

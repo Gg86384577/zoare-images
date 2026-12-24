@@ -53,7 +53,7 @@ export default function TreeScreen() {
     expanded, collapsed, fresh,
     first: all.find((t) => t.state === "waiting")?.id,
     raw: (t) => getTask(t.id)?.raw,
-    look: placeText,
+    look: (s, t) => placeText(s, getTask(t.id) || t),
     onToggle: toggle,
     onBranch: (id) => { collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); nav.refresh(); },
     onOpen: (t) => nav.push("task", { id: t.id }),

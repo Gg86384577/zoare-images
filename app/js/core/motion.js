@@ -18,16 +18,22 @@ export const shake = (el) => retrigger(el, "is-shake");
 export const glint = (el) => { if (el) { el.classList.add("glint"); retrigger(el, "is-on"); } };
 
 /** 數字跳動到目標值：countUp(el, 1280, { fmt: nt }) */
+const counting = new WeakMap();      // 每個數字現在是哪一次在跳
 export function countUp(el, to, { from = 0, ms = 700, fmt = (n) => String(Math.round(n)) } = {}) {
   if (!el) return;
+  const me = {};
+  counting.set(el, me);
   if (reduced() || from === to) { el.textContent = fmt(to); return; }
   const t0 = performance.now();
+  let last = el.textContent;
+  const write = (n) => { el.textContent = fmt(n); last = el.textContent; };
   const step = (t) => {
+    if (counting.get(el) !== me || el.textContent !== last) return;      // 還在跳，數字又變了：以新的為準，不會停在舊的金額
     const k = Math.min(1, (t - t0) / ms);
     const e = 1 - Math.pow(1 - k, 4);
-    el.textContent = fmt(from + (to - from) * e);
+    write(from + (to - from) * e);
     if (k < 1 && el.isConnected) requestAnimationFrame(step);
-    else el.textContent = fmt(to);
+    else write(to);
   };
   requestAnimationFrame(step);
 }

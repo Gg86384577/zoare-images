@@ -147,7 +147,8 @@ export default function TaskScreen({ params }) {
       : v.state === "paused" ? ["預計做完", 0, "暫停中"]
       : v.state === "stuck" ? ["預計做完", 0, "先解決卡住的"]
       : ["預計做完", t.eta, "排程中"];
-    return html`<p><b>${lv.label}，${lv.hint}</b>　${t.priority?.reason || ""}</p>
+    const why = String(t.priority?.reason || "").split(" → "), said = why.length > 1 || t.priority?.manual ? why[0] : "";      // 「你說要快、跟錢有關」；沒有特別原因的，前面那幾個字就夠了
+    return html`<p><b>${lv.label}，${lv.hint}</b>${said ? `　${said}` : ""}</p>
       <dl class="tk-facts">${At("期限", t.due, "沒有期限")}${At(end[0], end[1], end[2], late)}</dl>
       ${v.state === "waiting" ? html`<p class="t-caption t-2">這是假設你馬上同意算出來的時間。</p>` : null}
       ${late ? html`<p class="notice notice-hot">${icon("alert")}<span>${late.text}。想趕上，可以把它調成更急，或把某一站改派給有空的 bot。</span></p>` : null}`;
@@ -161,7 +162,7 @@ export default function TaskScreen({ params }) {
   function Route(t, v, fresh) {
     const active = activeNow(t);
     const steps = v.steps.map((s) => { const slot = s.state === "todo" && !s.when && active && slotOf(s); return slot ? { ...s, when: `預計 ${clockAt(slot.start)} 開始` } : s.state === "stuck" && active ? { ...s, out: "" } : s; });      // 卡住的原因下面會印大的
-    const tree = StepTree({ ...v, steps }, { fresh, onStep: (s) => openStep(s.id), look: placeText });
+    const tree = StepTree({ ...v, steps }, { fresh, onStep: (s) => openStep(s.id), look: (s) => placeText(s, t) });
     for (const s of t.steps) {
       if ((s.state !== "wait" && s.state !== "stuck") || s.soon) continue;      // soon＝有空的 bot 馬上就來幫，不用你看
       const item = itemOf(t, s);
@@ -195,7 +196,7 @@ export default function TaskScreen({ params }) {
       : slot && activeNow(t) ? ["開始", `預計 ${clockAt(slot.start)}`] : null;
     const rows = [["做什麼", s.text], time, s.note ? ["交代", s.note] : null, s.out && s.state === "done" ? ["做出來的", s.out] : null, s.state === "stuck" ? ["卡在哪", s.why || "這一站需要你看一下"] : null,
       s.fix ? ["怎麼解決", fixText(s)] : null, ...(s.fixed || []).map((f) => ["解決過", `${f.why}：${f.done}（「${whoText(f.who)}」${f.who === s.module ? "自己改好" : "來幫忙"}）`]), asked(s)].filter(Boolean);
-    const at = briefOf(t, s.id)?.project, place = at ? html`<div class="list"><button class="list-row" type="button" @click=${() => { sheet.close(); nav.push("project", { id: at.id }); }}>${icon(at.icon || "folder")}<span class="col grow"><b class="t-name">「${at.name}」專案</b><span class="t-caption t-2">${briefText(t, s.id)}</span></span>${icon("chev-r", "ic-sm chev")}</button></div>` : null;
+    const brief = briefOf(t, s.id), at = s.state === "done" ? brief?.put : brief?.project, place = at ? html`<div class="list"><button class="list-row" type="button" @click=${() => { sheet.close(); nav.push("project", { id: at.id }); }}>${icon(at.icon || "folder")}<span class="col grow"><b class="t-name">「${at.name}」專案</b><span class="t-caption t-2">${briefText(t, s.id)}</span></span>${icon("chev-r", "ic-sm chev")}</button></div>` : null;
     const sheet = openSheet({
       title: `第 ${t.steps.indexOf(s) + 1} 站`,
       body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s.module, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s.module)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(STEP_CLS[s.soon ? "todo" : s.state] || "", s.fix ? "正在解決" : s.soon ? "等人來幫" : STEP[s.state] || STEP.todo)}</div>

@@ -4,14 +4,14 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { hm } from "../core/format.js";
+import { hm, md } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, countUp, reduced } from "../core/motion.js";
 import { Stamp } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
 import { openSheet } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto } from "../data/console.js";
-import { effectName } from "../data/dispatch.js";
+import { effectName, periodText, isOn, nextWork } from "../data/dispatch.js";
 import { chiefName } from "../data/crew.js";
 import { floorOf } from "../data/floor.js";
 import { memory, listProjects, memoryCount } from "../data/memory.js";
@@ -70,7 +70,7 @@ function upcoming(now) {
     if (t.from) taken.add(`${t.from}@${x.notBefore}`);
   }
   for (const r of s.recurring) {
-    if (r.on && !taken.has(`${r.id}@${r.next}`)) rows.push({ id: r.id, at: r.next, title: r.title, sub: r.cron, mods: r.modules || [] });
+    if (r.on && !taken.has(`${r.id}@${r.next}`)) rows.push({ id: r.id, at: nextWork(r, s.skills).at, title: r.title, sub: r.rule?.until ? `${r.cron.replace(/（[^）]*）$/, "")}・到 ${md(r.rule.until - 1)} 為止` : r.cron, mods: r.modules || [] });
   }
   return rows.sort((a, b) => a.at - b.at).slice(0, 5);
 }
@@ -237,14 +237,14 @@ export default function OverviewScreen() {
   function drawSkills() {
     const now = clockNow();
     const list = [...desk.get().skills].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
-    paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.uses])), () => (list.length
+    paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.from, k.until, k.uses])), () => (list.length
       ? html`<div class="list">${list.map((k) => {
           return html`<div class="list-row ov-skill" data-skill=${k.id}>
             <button class="col grow" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
               <b class="t-name">${k.name}</b>
-              <span class="t-caption t-2">${effectName(k)}・${learnedText(k.at, now)}，用過 ${k.uses || 0} 次</span>
+              <span class="t-caption t-2">${effectName(k)}・${periodText(k) || `${learnedText(k.at, now)}，用過 ${k.uses || 0} 次`}</span>
             </button>
-            <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`技能「${k.name}」`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
+            <label class="switch"><input type="checkbox" checked=${isOn(k)} aria-label=${`技能「${k.name}」`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
           </div>`;
         })}</div>`
       : html`<div class="soft-box ov-none"><p class="t-title">還沒有學到技能</p><p class="t-caption t-2">交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。</p>
@@ -254,7 +254,7 @@ export default function OverviewScreen() {
   /** 開關只改開關、不重畫：在別的地方改了、按了復原，這裡也跟著對 */
   function syncSwitches() {
     for (const row of skillHost.querySelectorAll("[data-skill]")) {
-      const on = desk.get().skills.find((k) => k.id === row.dataset.skill)?.on !== false, sw = row.querySelector("input");
+      const on = isOn(desk.get().skills.find((k) => k.id === row.dataset.skill)), sw = row.querySelector("input");
       row.classList.toggle("is-off", !on);
       if (sw.checked !== on) sw.checked = on;
     }

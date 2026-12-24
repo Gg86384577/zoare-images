@@ -16,10 +16,10 @@ import { bump, shake, glint, countUp, flyTo, reduced } from "../core/motion.js";
 import { Stamp } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
 import { desk, clockNow, tree, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, restoreSkill, undoRules, isAuto, startsNow, goesAlone, setSettings } from "../data/console.js";
-import { schedule, nextRun, reasonsOf } from "../data/dispatch.js";
+import { schedule, nextRun, reasonsOf, isOn } from "../data/dispatch.js";
 import { handOver, takeBack } from "../data/handover.js";
-import { understand, readBack, sayChanges, sayNotes, VAGUE, HUH, RULE_TIPS } from "../data/say.js";
-import { getProject, openProject, closeProject, restoreProject, notesOf, homesOf, getNote, undoBring } from "../data/memory.js";
+import { understand, readBack, sayChanges, sayNotes, noRoomSay, VAGUE, HUH, RULE_TIPS, HALT_ALL } from "../data/say.js";
+import { memory, getProject, openProject, closeProject, restoreProject, notesOf, homesOf, getNote, undoBring } from "../data/memory.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, teamCount } from "../data/crew.js";
 import { viewOf, LevelBadge, StateTag, SayRow, follow, SimNote, flipSkill, tellStarted, TASK_STATE, LEVEL, getModule } from "./view.js";
@@ -60,14 +60,15 @@ function respond(text, asJob = false) {
   const at = clockNow(), out = [], add = (kind, x) => { const m = { id: newId(), kind, at, ...x }; out.push(m); return m; }, u = understand(text, desk.get(), at, { asJob });
   const me = add("me", { text });
   if (u.kind === "huh" || u.kind === "vague") { add(u.kind); return { out, got: null }; }
-  const answer = ({ title, note, go, taskId, projectId, tip }, base, x = {}) => add("answer", { base, title, note, go, taskId, projectId, tip, ...x });
+  const answer = ({ title, note, go, taskId, projectId, tip, plain }, base, x = {}) => add("answer", { base, title, note, go, taskId, projectId, tip, plain, ...x });
   if (u.kind === "ask") { answer(readBack(u, desk.get(), at), text, { me: me.id }); return { out, got: null }; }
-  const got = handOver(text, "", { asJob }), back = got.back || { rules: [], steps: [], begun: [] }, rows = sayChanges(got), own = (r) => got.skills.some((k) => k.id === r.id);
+  const got = handOver(text, "", { asJob }), back = got.back || { rules: [], steps: [], begun: [] }, rows = sayChanges(got, { now: at }), own = (r) => got.skills.some((k) => k.id === r.id);
   for (const p of got.projects) add("project", { projectId: p.project.id, name: p.project.name, isNew: p.isNew });
+  if (got.noRoom.length) answer({ ...noRoomSay(got.noRoom), plain: true }, text);
   if (got.open) add("project", { projectId: got.open, name: getProject(got.open).name, isNew: false, go: true });
   if (got.notes.length) add("note", { rows: sayNotes(got), back: got.noted, places: [...new Set(got.notes.map((n) => n.project))] });
   // 每一張各自可以復原：技能那張只收回那一條，其他改到的（停下來的、收回的、開關、換人做）都算在「改了什麼」那一張
-  if (rows.length) add("change", { rows, freed: got.auto ? back.steps.length + back.begun.length : 0, back: { ...back, rules: back.rules.filter((r) => !own(r)) }, duty: got.duty?.back || [] });
+  if (rows.length) add("change", { rows, freed: got.auto ? back.steps.length + back.begun.length : 0, back: { ...back, rules: back.rules.filter((r) => !own(r)) }, duty: got.duty?.back || [], shut: got.shut });
   let freed = rows.length && got.auto ? 0 : back.steps.length, rest = rows.length ? [] : back.rules.filter((r) => !own(r));      // freed＝正在等你的，因為這句話直接開始了幾件
   for (const k of got.skills) {
     add("skill", { skillId: k.id, snap: getSkill(k.id) || k, again: !!k.again, freed: k.effect === "auto" ? freed : 0, back: { rules: [...back.rules.filter((r) => r.id === k.id), ...rest], steps: back.steps } });
@@ -186,7 +187,7 @@ export default function GiveScreen({ params }) {
 
   /** 一張卡片「內容的指紋」：指紋沒變就不重畫（開關那種小變化另外直接改） */
   function sigOf(m) {
-    if (m.kind === "skill") { const k = getSkill(m.skillId); return k ? JSON.stringify([k.name, k.when, k.then, k.effect, k.scope]) : `gone${m.undone ? 1 : 0}`; }
+    if (m.kind === "skill") { const k = getSkill(m.skillId); return k ? JSON.stringify([k.name, k.when, k.from, k.until, k.then, k.effect, k.scope]) : `gone${m.undone ? 1 : 0}`; }
     if (m.kind === "project") return `${m.kind}|${getProject(m.projectId)?.name || ""}|${notesOf(m.projectId).length > 0}`;
     if (m.kind === "change") return `${m.kind}|${m.undone ? 1 : 0}`;
     if (m.kind === "note") return `${m.kind}|${m.undone ? 1 : 0}|${(m.back?.notes || []).filter(getNote).length}|${m.places.filter(getProject).length}`;
@@ -233,9 +234,9 @@ export default function GiveScreen({ params }) {
       if (m.kind !== "skill") continue;
       const k = getSkill(m.skillId);
       if (!k) continue;
-      node.classList.toggle("is-off", k.on === false);
+      node.classList.toggle("is-off", !isOn(k));
       const sw = node.querySelector(".switch input");
-      if (sw && sw.checked !== (k.on !== false)) sw.checked = k.on !== false;
+      if (sw && sw.checked !== isOn(k)) sw.checked = isOn(k);
       if (JSON.stringify(k) !== JSON.stringify(m.snap)) patchMsg(m.id, { snap: k });     // 記住最新的樣子，之後「存回來」才是對的
     }
     tickLive();
@@ -285,8 +286,8 @@ export default function GiveScreen({ params }) {
     return html`<div class="cc-answer gv-note soft-box ${fresh ? "fx-rise" : ""}">
       <div class="gv-note-top">${ChiefFace({ size: "sm" })}<div class="col grow g1"><h2 class="t-title">${m.title}</h2>${m.note ? html`<p class="t-caption t-2">${m.note}</p>` : null}</div></div>
       ${m.tip ? Picks([m.tip]) : null}
-      <footer class="gv-acts">${to ? html`<button class="btn btn-soft" type="button" @click=${to}>${m.go === "cset" ? "到設定改" : "去看看"}</button>` : null}
-        <button class="btn btn-soft" type="button" @click=${() => send(m.base, m)}>這是要交代的事</button></footer>
+      ${m.plain ? null : html`<footer class="gv-acts">${to ? html`<button class="btn btn-soft" type="button" @click=${to}>${m.go === "cset" ? "到設定改" : "去看看"}</button>` : null}
+        <button class="btn btn-soft" type="button" @click=${() => send(m.base, m)}>這是要交代的事</button></footer>`}
     </div>`;
   }
   function Vague(fresh) {
@@ -318,7 +319,7 @@ export default function GiveScreen({ params }) {
       node.classList.toggle("is-shut", off);
       node.querySelector(".st-ai")?.classList.add("ai-tag");
       node.querySelector(".st-note")?.remove();
-      const ask = !s.gate ? (s.freed ? `「${s.freed.text}」直接做，不用問你` : "") : s.gate.hard ? `「${s.gate.text}」之前會先問你，做了收不回來` : s.gate.skill ? "照你的技能，做好先給你看" : `「${s.gate.text}」之前會先問你`;
+      const ask = !s.gate ? (s.freed ? `「${s.freed.text}」直接做，不用問你` : "") : s.gate.doubt ? `${s.gate.doubt}，所以「${s.gate.text}」之前先問你` : s.gate.hard ? `「${s.gate.text}」之前會先問你，做了收不回來` : s.gate.skill ? "照你的技能，做好先給你看" : `「${s.gate.text}」之前會先問你`;
       node.append(html`<span class="st-note gv-do">${s.text}・${dur(s.minutes || getModule(s.module)?.minutes || 10)}${s.notBefore && s.notBefore > clockNow() ? `，${dayTime(s.notBefore)} 才做` : ""}</span>
         ${s.note ? html`<span class="st-note gv-do">${s.note}</span>` : null}
         ${ask ? html`<span class="st-note gv-do">${ask}</span>` : null}
@@ -358,7 +359,7 @@ export default function GiveScreen({ params }) {
     const on = desk.get().modulesOn;
     const applied = (t.applied || []).map(getSkill).filter(Boolean);
     const gates = t.steps.filter((s) => s.gate).length;
-    const tips = [t.once && `「${t.once}」還不會自動重複，這次先做一次`, stagesOf(t.steps).some((x) => x.length > 1) && "並排的可以同時做", gates && `有 ${gates} 站要你同意`, `做好的放在${homesOf(t.steps).map((x) => `「${x}」`).join("")}專案`].filter(Boolean);
+    const tips = [t.once && `「${t.once}」還不會自動重複，這次先做一次`, stagesOf(t.steps).some((x) => x.length > 1) && "並排的可以同時做", gates && `有 ${gates} 站要你同意`, `做好的放在${homesOf(t.steps, t).map((x) => `「${x}」`).join("")}專案`].filter(Boolean);
     // 你那句話就在上面：標題跟它一樣的話不用再寫一次
     const all = msgs(), said = all.slice(0, all.findIndex((x) => x.id === m.id)).reverse().find((x) => x.kind === "me")?.text || "";
     const same = said.startsWith(t.title.replace(/…$/, "")), why = t.recur ? "固定會做的事：放進排程，時間到自動做。" : t.priority?.reason || LEVEL[v.level].hint;
@@ -474,9 +475,10 @@ export default function GiveScreen({ params }) {
       if (row) glint(row.querySelector(".cc-glint"));
       if (m.alone && r.recurring) tell();
     }, dots.length * 90 + 140);
-    // 最後一個飛到了才換頁。這中間你自己去了別頁、或在打下一句，就不拉你走
+    // 最後一個飛到了才換頁。這中間你自己去了別頁、在打下一句、或又說了一句（要看那一句的回答），就不拉你走
     if (!r.recurring) later(() => {
-      if (nav.route === "give" && !thinking && !input.value.trim()) nav.tab("bots", { launch: m.taskId });
+      const all = msgs(), more = all.slice(all.findIndex((x) => x.id === m.id) + 1).some((x) => x.kind === "me");
+      if (nav.route === "give" && !thinking && !more && !input.value.trim()) nav.tab("bots", { launch: m.taskId });
       if (m.alone) tell();             // 沒按就開始的：說一聲，不想做可以馬上收回
     }, reduced() ? 200 : dots.length * 90 + 640);
   }
@@ -579,10 +581,10 @@ export default function GiveScreen({ params }) {
   /* ---------- 調度員的回應：改了什麼（停下來、收回、開關自動執行、換人做） ---------- */
 
   function ChangeCard(m, fresh) {
-    const { back = {}, duty = [], rows } = m, can = !!(duty.length || back.rules?.length || back.begun?.length || back.halt);
+    const { back = {}, duty = [], shut = [], rows } = m, can = !!(duty.length || shut.length || back.rules?.length || back.begun?.length || back.halt);
     const undo = () => {
       patchMsg(m.id, { undone: true });
-      const say = takeBack({ back, duty: { back: duty } });
+      const say = takeBack({ back, duty: { back: duty }, shut });
       redraw(m.id, true);
       toast(say, { icon: "undo" });
     };
@@ -590,15 +592,16 @@ export default function GiveScreen({ params }) {
       ${m.undone ? html`<p class="cc-freed">${icon("undo", "ic-sm")}<span>復原了，跟原本一樣</span></p>` : null}
       <ul class="cc-rows">${rows.map((x) => html`<li>${icon(x.icon || "check")}<span class="col grow g1"><b class="t-title">${x.text}</b>${m.undone ? null : html`<span class="t-caption t-2">${x.hint}</span>`}</span></li>`)}</ul>
       ${m.freed && !m.undone ? html`<p class="cc-freed">${icon("bolt", "ic-sm")}<span>正在等你的 ${m.freed} 件，也直接開始了</span></p>` : null}
+      ${rows.some((x) => x.halt) ? Picks([HALT_ALL]) : null}
       ${can && !m.undone ? html`<footer class="gv-acts"><button class="btn btn-soft" type="button" @click=${undo}>復原</button>
-        ${back.halt ? html`<button class="btn btn-soft" type="button" @click=${() => nav.tab(back.halt.tasks.length ? "tree" : "schedule")}>看進度</button>` : duty.length ? html`<button class="btn btn-soft" type="button" @click=${() => nav.tab("bots")}>看 bot</button>` : html`<button class="btn btn-soft" type="button" @click=${() => nav.push("cset")}>看設定</button>`}</footer>` : null}
+        ${back.halt ? html`<button class="btn btn-soft" type="button" @click=${() => nav.tab(back.halt.tasks.length ? "tree" : "schedule")}>看進度</button>` : duty.length ? html`<button class="btn btn-soft" type="button" @click=${() => nav.tab("bots")}>看 bot</button>` : shut.length ? html`<button class="btn btn-soft" type="button" @click=${() => nav.push("projects")}>看專案</button>` : html`<button class="btn btn-soft" type="button" @click=${() => nav.push("cset")}>看設定</button>`}</footer>` : null}
     </article>`;
   }
 
   /* ---------- 調度員的回應：記住了一件事 ---------- */
 
   function NoteCard(m, fresh) {
-    const left = (m.back?.notes || []).filter(getNote).length, gone = m.undone || (!left && m.back?.notes.length > 0), [one] = m.places;
+    const left = [...(m.back?.notes || []), ...(m.back?.woke || [])].filter(getNote).length, gone = m.undone || (!left && m.back?.notes.length > 0), [one] = m.places;
     const undo = () => { patchMsg(m.id, { undone: true }); undoBring(m.back); redraw(m.id, true); toast("復原了，沒有記下來", { icon: "undo" }); };
     return html`<article class="cc-change gv-note soft-box ${fresh ? "fx-rise" : ""} ${gone ? "is-off" : ""}" aria-label=${gone ? "沒有記下來" : "記住了"}>
       ${gone ? html`<p class="cc-freed">${icon("undo", "ic-sm")}<span>${m.undone ? "復原了，沒有記下來" : "後來拿掉了"}</span></p>` : null}
@@ -619,11 +622,11 @@ export default function GiveScreen({ params }) {
       toast(n ? `復原了，${n} 件停下來再等你` : "復原了，沒有存這條技能", { icon: "undo" });
     };
     if (!k) return Folded(m.undone ? "復原了，沒有存這條技能" : "這條技能已經刪掉了", m.snap?.name || "", "存回來", () => { patchMsg(m.id, { undone: false }); restoreSkill(m.snap); redraw(m.id, true); }, fresh);
-    return html`<article class="cc-skill soft-box ${fresh ? "fx-rise" : ""} ${k.on === false ? "is-off" : ""}" aria-label=${`技能：${k.name}`}>
+    return html`<article class="cc-skill soft-box ${fresh ? "fx-rise" : ""} ${isOn(k) ? "" : "is-off"}" aria-label=${`技能：${k.name}`}>
       <span class="cc-glint" aria-hidden="true"></span>
       <header class="gv-head">
         <div class="gv-k1">${StateTag("is-done", m.again ? "這條之前就存過了" : "已存成技能")}
-          <label class="switch"><input type="checkbox" checked=${k.on !== false} aria-label="照這條技能做" @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label></div>
+          <label class="switch"><input type="checkbox" checked=${isOn(k)} aria-label="照這條技能做" @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label></div>
         <div class="row between g4"><h2 class="t-heading">${k.name}</h2>${fresh && !m.again ? Stamp("記住了", { size: "sm", slam: true, tilt: -5 }) : null}</div>
       </header>
       ${SkillFacts(k)}
@@ -764,6 +767,7 @@ export default function GiveScreen({ params }) {
     if (list && el.scrollEl.scrollTop === 0) el.scrollEl.scrollTop = el.scrollEl.scrollHeight;     // 對話預設看最新的
     if (wantFocus) { wantFocus = false; input.focus({ preventScroll: true }); input.setSelectionRange(typed.length, typed.length); bump(sendBtn); }
   };
-  el.onDestroy = () => { for (const t of timers) clearTimeout(t); };
+  const off = memory.subscribe(() => { if (el.isConnected) sync(); });      // 專案、記的事在別的地方收掉、拿回來，這裡的卡片跟著換
+  el.onDestroy = () => { off(); for (const t of timers) clearTimeout(t); };
   return follow(el, { onClock: tickLive }, sync);
 }

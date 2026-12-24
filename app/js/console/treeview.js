@@ -148,7 +148,7 @@ export function Job(t, o) {
     <button class="tv-main" type="button" aria-expanded=${String(open)} @click=${() => o.onToggle?.(t.id)}>${JobLine(t, { chev: "chev-d" })}</button>
     ${open ? html`<div class="tv-paper soft-box">
       <p class="tv-said"><span class="t-caption t-2">${t.recur ? "固定排程" : "你說"}</span><q>${raw}</q></p>
-      ${StepTree(t, { fresh: o.fresh, look: o.look })}
+      ${StepTree(t, { fresh: o.fresh, look: o.look && ((s) => o.look(s, t)) })}
       <div class="tv-acts">${ask ? html`<button class="btn btn-soft" type="button" @click=${() => o.onAlways?.(t)}>以後都同意</button>` : null}
         <button class="btn ${ask && o.first === t.id ? "btn-primary" : "btn-soft"}" type="button" @click=${() => o.onOpen?.(t)}>${ask ? "看過再同意" : t.state === "stuck" ? "看哪裡卡住" : "看細節"}</button></div>
     </div>` : null}

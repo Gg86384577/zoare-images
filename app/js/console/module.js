@@ -10,7 +10,7 @@ import { SectionHead } from "../core/section.js";
 import { bump, countUp } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, plan, toggleModule } from "../data/console.js";
-import { getModule, ASKS, LANES, effectName, skillTouches, sleeping, ASLEEP } from "../data/dispatch.js";
+import { getModule, ASKS, LANES, effectName, skillTouches, sleeping, periodText, isOn, ASLEEP } from "../data/dispatch.js";
 import { crew, chiefName, listAis, listBots, getBot, botOf, getAi, dutyText, moveModule } from "../data/crew.js";
 import { follow, StateTag } from "./view.js";
 import { BotFace } from "./botface.js";
@@ -56,7 +56,7 @@ const STATE = {
   wait: ["is-need", "等你同意", "wait"],
   idle: ["", "待命", "idle"],
 };
-const stateOf = (on, w) => (!on ? "off" : w.running ? "run" : w.queue.some((r) => r.step.state === "stuck") ? "stuck" : w.queue.some((r) => r.step.state === "wait") ? "wait" : "idle");
+const stateOf = (on, w) => (!on ? "off" : w.running ? "run" : w.queue.some((r) => r.step.state === "stuck" && !r.paused) ? "stuck" : w.queue.some((r) => r.step.state === "wait" && !r.paused) ? "wait" : "idle");
 
 /** 沒在做事的時候，說一句為什麼 */
 function idleText(on, w) {
@@ -64,7 +64,7 @@ function idleText(on, w) {
   const wait = w.queue.filter((r) => r.step.state === "wait" && !r.paused).length;
   if (wait) return `有 ${wait} 站在等你同意，你點頭它就接著做。`;
   if (w.queue.some((r) => r.step.state === "stuck" && !r.paused)) return "有一站卡住了，等你處理。";
-  return w.queue.length ? "排著的事輪到了就會開始。" : "有事交代下來，馬上就能做。";
+  return w.queue.some((r) => !r.paused) ? "排著的事輪到了就會開始。" : w.queue.length ? "手上的事先停著。" : "有事交代下來，馬上就能做。";
 }
 
 /** 排著的那一站現在是什麼狀況 → 小標（預計幾點的只寫字） */
@@ -193,10 +193,10 @@ export default function ModuleScreen({ params }) {
 
   function drawSkills() {
     const list = desk.get().skills.filter((k) => skillTouches(k, id)).sort((a, b) => (b.scope?.includes(id) ? 1 : 0) - (a.scope?.includes(id) ? 1 : 0) || (b.at || 0) - (a.at || 0));
-    paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.scope?.length])), () => (list.length
-      ? html`<div class="list">${list.map((k) => html`<button class="list-row mo-skill ${k.on === false ? "is-off" : ""}" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
+    paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.from, k.until, k.scope?.length])), () => (list.length
+      ? html`<div class="list">${list.map((k) => html`<button class="list-row mo-skill ${isOn(k) ? "" : "is-off"}" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
           <span class="col grow g1">
-            <span class="t-caption t-2">${effectName(k)}・${k.on === false ? "關著，不會套用" : sleeping(k, desk.get().skills) ? ASLEEP[sleeping(k, desk.get().skills)] : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span>
+            <span class="t-caption t-2">${effectName(k)}・${!isOn(k) ? "關著，不會套用" : periodText(k) ? periodText(k) : sleeping(k, desk.get().skills) ? ASLEEP[sleeping(k, desk.get().skills)] : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}</span>
             <b class="t-title clamp-2">${k.name}</b>
           </span>
           ${icon("chev-r", "ic-sm chev")}

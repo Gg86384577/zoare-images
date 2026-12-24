@@ -97,3 +97,27 @@ test("別人傳來的連結：要記的、要打開的都要你按；說回來�
     if (u.notes.length) assert.match(r.say, /要記住/, say);
   }
 });
+
+test("叫它記電話、帳號、密碼：不放進大家共用的記憶，老實說沒有記；一起說的事照做", () => {
+  const kept = M.memory.get().notes.length, see = (t) => { const u = hear(t); return { u, r: back(u) }; };
+  for (const [t, title] of [["幫我記一下廠商電話0912345678", "電話沒有記"], ["記住小安的電話是0912-345-678", "電話沒有記"], ["記住我的信箱是 test@example.com", "email 沒有記"], ["記住密碼是abc12345", "密碼沒有記"], ["記住小安的手機 0912345678", "電話沒有記"]]) {
+    const { u, r } = see(t), got = handOver(t);
+    assert.deepEqual([u.kind, u.ask, r.title, r.plain, got.notes.length, got.task, M.memory.get().notes.length], ["ask", "private", title, true, 0, null, kept], t);
+    assert.match(r.note, /每個 AI 都看得到/);
+  }
+  // 還有別的內容：那一部分照記，下面寫清楚電話沒放
+  let got = handOver("記住小安住高雄，電話0912345678");
+  assert.deepEqual(got.notes.map((n) => n.text), ["小安住高雄，電話（電話不記）"]);
+  assert.match(see("記住小安住高雄，電話0912345678").r.rules[0].hint, /電話沒有放進去$/);
+  assert.doesNotMatch(JSON.stringify(M.memory.get()), /0912/);
+  // 跟要做的事、規矩、別的要記的一起說：各做各的，電話那一件另外回答
+  const both = see("記住小安的電話是0912345678，然後報價給小安 30 個吊飾");
+  assert.deepEqual([both.u.kind, both.r.also.title], ["job", "電話沒有記"]);
+  assert.equal(handOver("記住小安的電話是0912345678，然後報價給小安 30 個吊飾").task.title, "報價給小安 30 個吊飾");
+  const rule = see("以後發文都直接發，記住廠商電話0912345678");
+  assert.deepEqual([rule.u.kind, rule.u.skills.map((k) => k.name), rule.r.also.title], ["rule", ["發文：直接發"], "電話沒有記"]);
+  // 自己在專案裡寫：一樣不收
+  M.openProject("客人的事");
+  assert.equal(M.addNote("guest", "小安 0912345678"), null);
+  for (const t of ["小安住高雄電話 0912345678", "客服專線 0800123456 週一到週五", "尺寸 200x300 的圖"]) assert.ok(!M.onlyGone(M.mask(t)), t);
+});

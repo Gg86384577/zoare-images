@@ -12,7 +12,7 @@ import { clockNow } from "../data/console.js";
 import { getAi, listAis, getBot } from "../data/crew.js";
 import {
   COMMON, ASK_AI, getProject, listProjects, getNote, addNote, editNote, removeNote, restoreNote, stillThere,
-  notesOf, usersOf, openProject, projectsFull, editProject, closeProject, restoreProject, linesOf, skippedOf, bringIn, undoBring, carryText,
+  notesOf, usersOf, openProject, projectsFull, editProject, closeProject, restoreProject, linesOf, skippedOf, bringIn, undoBring, carryText, onlyGone, mask,
 } from "../data/memory.js";
 import { keyed } from "./modules.js";
 import { BotFace, AiMark } from "./botface.js";
@@ -86,7 +86,7 @@ export function AddNote(project) {
   let input;
   const add = () => {
     const text = input.value.trim();
-    if (!addNote(project, text)) { shake(input); toast(!getProject(project) ? "這個專案收掉了，沒有記進去" : text.length < 2 ? "先寫一句要記住的事" : "這一條本來就有了", { icon: "info" }); return; }
+    if (!addNote(project, text)) { shake(input); toast(!getProject(project) ? "這個專案收掉了，沒有記進去" : text.length < 2 ? "先寫一句要記住的事" : onlyGone(mask(text)) ? "電話、帳號、密碼不放進 AI 的記憶" : "這一條本來就有了", { icon: "info" }); return; }
     input.value = "";
     toast("記住了");
   };
@@ -191,6 +191,7 @@ export function BringSheet(ai = "") {
     const back = () => { undoBring(r.back); s.close(); toast("復原了，剛剛搬進來的都拿掉了", { icon: "undo" }); };
     mount(host, html`<div class="pj-got"><b class="fat">${r.added.length}</b><span class="t-heading">件搬進來了</span></div>
       ${r.same ? html`<p class="t-caption t-2">有 ${r.same} 件本來就記著，沒有重複放。</p>` : null}
+      ${r.off ? html`<p class="t-caption t-2">有 ${r.off} 件是你之前關掉的，照樣關著。</p>` : null}
       <div class="list">${r.places.map(({ project, n }) => ProjectRow(project, `放進 ${n} 件`, () => { s.close(); nav.push("project", { id: project.id }); }))}</div>
       <p class="t-caption t-2">分錯的點進去可以改放別的專案。</p>
       ${Skipped(r.skipped)}`);
@@ -217,7 +218,7 @@ export function BringSheet(ai = "") {
       <p class="t-caption t-2">搬進來的只當參考，不會變成規矩。電話、email、長的號碼會先遮掉。</p>`);
     mount(foot, html`<button class="btn btn-soft" type="button" @click=${() => s.close()}>取消</button><button class="btn btn-primary" type="button" ref=${(x) => { go = x; }} @click=${() => {
       const r = bringIn(who, textEl.value);
-      if (r.added.length) done(r); else toast("這些本來就記著了", { icon: "info" });
+      if (r.added.length) done(r); else toast(r.off && !r.same ? "這些是你之前關掉的，照樣關著" : "這些本來就記著了", { icon: "info" });
     }}>搬進來</button>`);
     look();
   }
@@ -232,7 +233,7 @@ export function CarrySheet(id = "") {
   let box;
   const s = openSheet({
     title: p ? `帶「${p.name}」給別的 AI` : "整份帶給別的 AI",
-    body: html`<p class="t-body t-2">複製起來，貼到 ChatGPT 的專案說明、Claude 的專案、Grok 的 bot 設定，它就跟這裡記得一樣的事。這裡改了，再帶一次就好。</p>
+    body: html`<p class="t-body t-2">複製起來，貼到 ChatGPT 的專案說明、Claude 的專案、Grok 的 bot 設定，它就跟這裡記得一樣的事。這裡改了，再帶一次就好。${text.includes("不帶出去）") ? "客人的地址、IG、微信帳號已經拿掉。" : ""}</p>
       <div class="soft-box pj-carry" tabindex="0" ref=${(x) => { box = x; }}>${text}</div>`,
     foot: html`<button class="btn btn-soft" type="button" @click=${() => s.close()}>關閉</button><button class="btn btn-primary" type="button" @click=${() => copyText(text, "複製好了，貼給它就行", box)}>${icon("copy")}複製</button>`,
   });

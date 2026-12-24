@@ -191,7 +191,7 @@ export function afterOf({ task, step }, now = clockNow(), p = plan()) {
   if (!soon) {
     if (step.notBefore && step.notBefore > now) why = "照指定的時間做，時間到才動。";
     else if (step.avoid?.length && earliestStart(step, now) > now) why = "你說這個時段不做，時段過了才動。";
-    else if (mod?.out && !inWindow(now)) why = `現在是安靜時段，${hm(start)} 才會對外發送。`;
+    else if (mod?.out && !step.back && !inWindow(now)) why = `現在是安靜時段，${hm(start)} 才會對外發送。`;
     else why = `「${whoText(step.module)}」前面還有事在排隊。`;
   }
   return { soon, start, act, why, text: soon ? `同意後，馬上${act}。` : `同意後，${clockAt(start, now)} ${act}。` };

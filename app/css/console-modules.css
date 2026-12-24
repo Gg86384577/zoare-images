@@ -55,6 +55,8 @@
 .mm-pick-btn[disabled] { opacity: .5; pointer-events: none; }
 .mm-edit .choice { gap: 1px; }
 .mm-edit .t-title { line-height: 1.35; }
+.mm-dates { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.mm-dates .btn { flex: none; }
 
 /* ============================================================ 單一功能 */
 .mast.mo-top > .mo-state { display: flex; align-items: center; gap: 9px; min-height: 24px; margin: 0; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }

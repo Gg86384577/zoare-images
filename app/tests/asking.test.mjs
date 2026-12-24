@@ -84,6 +84,28 @@ test("在問規矩的（發文會先問我嗎、群發要不要經過我）：�
   for (const t of ["客人可以直接付款嗎", "客人要自己付運費嗎", "昨天的貼文有先給我看過嗎", "可以直接幫我發文嗎", "文案可以直接給 Claude 寫嗎"]) assert.equal(D.askedRule(t), null, t);
 });
 
+test("在問怎麼弄的（要怎麼設定才不用問我、自動執行在哪裡開）：告訴他按哪一顆，不會自己改，也不會派人去做", () => {
+  const WAYS = [["以後怎麼樣才能不用問我", ""], ["要怎麼讓你不要問我", ""], ["如何讓你不要一直問我", ""], ["要怎麼設定才不用問我", ""], ["怎麼叫你不要一直問我", ""], ["教我怎麼設定不用問我", ""], ["怎樣才能全部自動", ""], ["怎麼樣才可以自動執行", ""], ["自動執行在哪裡開", ""], ["要怎麼打開自動執行", ""], ["怎麼關掉自動執行", ""], ["怎麼取消以後都同意", ""],
+    ["怎麼讓退款不用問我", "退款"], ["要怎麼樣發文才可以不用問我", "發文"], ["如何設定發文直接發", "發文"], ["以後怎麼樣才可以直接發", "發文"]];
+  for (const [t, kind] of WAYS) {
+    clean();
+    const u = understand(t, K.desk.get(), NOW), r = readBack(u, K.desk.get(), NOW), got = say(t);
+    assert.deepEqual([u.kind, u.ask, got.skills.length, got.task, jobs().length, freeKinds()], ["ask", "rule", 0, null, 0, ""], t);
+    assert.equal(r.tip, kind ? `以後${kind}都直接做` : "打開自動執行", t);
+    assert.match(r.note, /按下面那顆/, t);
+    say(r.tip); assert.ok(freeKinds().includes({ 退款: "back", 發文: "post" }[kind] || "erase"), `${t}：按下去就改好了`);
+  }
+  // 「怎麼做你決定」不是在問；叫它寫文章、別人在問的，也不是他要改
+  for (const [t, now] of [["以後怎麼做都不用問我", KINDS.join(" ")], ["怎麼做你決定，不用問我", KINDS.join(" ")], ["以後你決定怎麼做就好，不用問我", KINDS.join(" ")], ["怎麼發都可以，不用問我", "post"], ["怎麼發文你自己決定", "post"], ["發文要怎麼寫你決定", ""], ["客人問怎麼讓你直接出貨", ""], ["客人說要怎麼設定以後才不用問", ""]]) { clean(); say(t); assert.equal(freeKinds(), now, t); }
+  clean(); say("幫我寫一篇怎麼開自動執行的文章"); assert.equal(jobs().length, 1); assert.equal(freeKinds(), "");
+});
+
+test("老闆自己的話：「我提要求說以後都怎麼樣的時候也是完全自動，不要一直要本人確認」＝全部直接做", () => {
+  for (const t of ["以後都同意", "以後都同意，不要問過我自動執行", "不問過我自動執行", "我提要求說以後都怎麼樣的時候也是完全自動，不要一直要本人確認", "以後都怎麼樣的時候也是完全自動，不要一直要本人確認", "我說以後都怎麼樣，就直接做，不要問我", "以後都怎麼樣的，都不用問我", "以後怎樣都不用問我"]) { clean(); say(t); assert.equal(freeKinds(), KINDS.join(" "), t); }
+  for (const t of ["以後怎麼樣都要先問我", "以後不管怎麼樣都先問我"]) { clean(); K.setAuto(true); say(t); assert.equal(freeKinds(), "", t); }
+  clean(); say("不要不問過我就發文"); assert.equal(skills()[0].effect, "ask");
+});
+
 test("規矩、要做的事後面順便問一句：規矩照記、事照做，問的另外回答", () => {
   let u = understand("以後發文都直接發，退款會先問我嗎", K.desk.get(), NOW);
   assert.deepEqual([u.kind, u.skills.map((k) => k.name), u.task, readBack(u, K.desk.get(), NOW).also.title], ["rule", ["發文：直接發"], null, "退款現在會先問你"]);
@@ -194,4 +216,49 @@ test("存壞的、以前存的規矩：讀得進來，不會因此少問", () =>
   assert.deepEqual([free("post"), free("quote"), free("buy"), free("every"), free("back")], [true, true, false, false, false]);
   assert.doesNotThrow(() => { for (const k of [null, {}, { id: "x" }, { id: "y", effect: "auto" }, { id: "z", effect: "ask", scope: "post", kinds: 3 }]) { D.kindStateOf([k, ...old].filter(Boolean).map((x) => ({ scope: [], ...x, ...(Array.isArray(x.scope) ? {} : { scope: [] }), ...(Array.isArray(x.kinds) || x.kinds === "all" ? {} : { kinds: undefined }) })), "post"); } });
   K.tick(HOUR);
+});
+
+test("停了再繼續：「繼續」把剛才停的全部接著做（固定排程也打開）；只說一種的只動那一種；兩邊都能復原", () => {
+  const state = () => K.desk.get().tasks.map((t) => `${t.title}｜${t.state}`).join() + K.desk.get().recurring.map((r) => `${r.title}｜${r.on !== false}`).join(), open = () => K.desk.get().tasks.filter((t) => t.state !== "paused").length;
+  for (const auto of [false, true]) {
+    clean(); K.desk.set({ tasks: [], recurring: [], skills: [] }); K.setAuto(auto);
+    for (const t of ["把這件外套的照片發到 IG", "退款 800 元給小美", "每天早上九點給我報表", "報價給小安，30 個吊飾"]) { const g = say(t); if (g.task?.state === "draft") K.confirmPlan(g.task.id); }
+    say("全部先停"); assert.deepEqual([open(), K.desk.get().recurring[0].on], [0, false]);
+    const held = state(), on = say("繼續"); assert.deepEqual([open(), K.desk.get().recurring[0].on, on.stopped.length, on.task], [3, true, 4, null]);
+    takeBack(on); assert.equal(state(), held, "「繼續」說錯了，復原就還是停著");
+    say("退款可以繼續了"); assert.deepEqual([open(), K.desk.get().recurring[0].on], [1, false]);
+    say("都可以繼續了"); say("發文先停一下"); assert.deepEqual(K.desk.get().tasks.filter((t) => t.state === "paused").map((t) => t.title), ["把這件外套的照片發到 IG"]);
+    const was = state(), all = say("全部先停"); takeBack(all); assert.equal(state(), was);
+    say("發文那件繼續"); assert.equal(open(), 3);
+  }
+  // 沒有停著的事：老實說，不會多出一件事
+  clean(); K.desk.set({ tasks: [], recurring: [] }); const none = say("繼續"); assert.deepEqual([none.task, none.stopped.length, none.missed.length], [null, 0, 1]);
+});
+
+test("以後誰來做：製圖、宣傳圖、客人的訊息、記帳…平常的叫法都聽得懂；一句講兩種的，兩種都換", () => {
+  for (const [t, module, ai] of [["以後製圖都給Claude做", "poster", "Claude"], ["以後宣傳圖都給 Claude 做", "poster", "Claude"], ["以後圖都給 Claude 做", "poster", "Claude"], ["以後客人的訊息都給 Claude 回", "cs", "Claude"], ["以後記帳給 ChatGPT", "recon", "ChatGPT"], ["以後寫貼文都給 Claude", "copy", "Claude"]]) {
+    clean(); const g = say(t);
+    assert.deepEqual([aiOf(module).name, g.task, g.skills.length], [ai, null, 0], t); const now = botOf(module).id;
+    takeBack(g); assert.notEqual(botOf(module).id, now, `${t}：復原換回原本的`);
+  }
+  clean(); const two = say("以後文案給 Claude 寫，圖給 ChatGPT 做"); assert.deepEqual([aiOf("copy").name, aiOf("poster").name, two.task], ["Claude", "ChatGPT", null]);
+  clean(); const was = botOf("poster").id; say("以後新品的圖給 Claude 做"); assert.equal(botOf("poster").id, was, "有條件的（只有新品）不換人，記成規矩");
+});
+
+test("「…的時候通知我」是先跟你說、等你點頭；「…完通知我」是做完說一聲，平常要先問的照樣先問", () => {
+  for (const [t, kind] of [["以後叫貨的時候通知我", "buy"], ["以後發文的時候告訴我", "post"], ["以後退款通知我一下", "back"]]) {
+    clean(); K.desk.set({ skills: [] }); K.setAuto(true); const g = say(t);
+    assert.equal(g.skills[0].effect, "ask", t); assert.equal(asks(JOB[kind]), true, `${t}：自動執行開著也先停下來`); assert.match(D.effectHint(g.skills[0]), /停下來等你同意/, t);
+  }
+  for (const t of ["以後叫貨完通知我", "以後發完文跟我說"]) { clean(); K.desk.set({ skills: [] }); K.setAuto(true); const g = say(t); assert.equal(g.skills[0].effect, "note", t); assert.equal(asks(JOB.buy) || asks(JOB.post), false, `${t}：不會因此停下來`); }
+  clean(); K.desk.set({ skills: [] }); const g = say("以後叫貨完通知我"); assert.equal(asks(JOB.buy), true, "平常要先問的，照樣先問"); assert.match(D.effectHint(g.skills[0]), /照樣先問/);
+});
+
+test("這一件你自己說了「先給我看」：按「以後都同意」就接著做，以後同一種也不問；下次又說先給我看，還是停", () => {
+  clean(); K.desk.set({ skills: [], tasks: [] });
+  const g = say("把新品發到 IG，先給我看"), step = () => K.getTask(g.task.id).steps.find((x) => x.module === "post");
+  for (let i = 0; i < 12 && step().state !== "wait"; i++) K.tick(HOUR);
+  assert.equal(step().state, "wait"); K.agreeAlways(g.task.id, step().id);
+  assert.deepEqual([step().state === "wait", asks("把新品發到 FB"), asks("把新品發到 FB，先給我看")], [false, false, true]);
+  for (let i = 0; i < 24; i++) K.tick(HOUR); assert.equal(K.getTask(g.task.id).state, "done");
 });

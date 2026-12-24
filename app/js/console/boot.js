@@ -67,6 +67,11 @@ export function emptyDesk() {
   syncBadges();
   return back;
 }
+/** 你自己加的東西：交代的事、固定排程、規矩、記的事、開的專案（每一件一個字串） */
+export function madeByYou() {
+  const d = desk.get(), m = memory.get(), turns = new Set(d.recurring.map((r) => r.text));
+  return [...d.skills.map((k) => `規矩 ${k.raw || k.name}`), ...turns, ...d.tasks.filter((t) => !turns.has(t.raw)).map((t) => `交代 ${t.raw}`), ...m.notes.filter((n) => n.by === "you").map((n) => `記住 ${n.text}`), ...m.projects.map((p) => `專案 ${p.name}`)];
+}
 /** 記住調度台和共用記憶現在的樣子。回傳：換回這個樣子（時間照現在的走） */
 function keep() {
   const was = JSON.stringify([desk.get(), memory.get()]);

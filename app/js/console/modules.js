@@ -10,7 +10,7 @@ import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, shake, countUp, flip } from "../core/motion.js";
 import { desk, clockNow, getSkill, inbox, moduleLoad, toggleModule, editSkill, removeSkill } from "../data/console.js";
-import { MODULES, DAY, effectName, effectHint, sleeping, ASLEEP } from "../data/dispatch.js";
+import { MODULES, DAY, effectName, effectHint, whenText, periodText, isOn, sleeping, ASLEEP } from "../data/dispatch.js";
 import { chiefName, botOf } from "../data/crew.js";
 import { SectionHead } from "../core/section.js";
 import { follow, flipSkill, undoable, StateTag, SayRow, EFFECTS, LANES, getModule } from "./view.js";
@@ -198,7 +198,7 @@ function put(n, v) { if (n && n.textContent !== String(v)) { n.textContent = Str
 /* ------------------------------------------------------------------ 技能 */
 
 const asleep = (k) => sleeping(k, desk.get().skills);
-const skillSig = (k) => JSON.stringify([k.name, k.when, k.then, k.effect, k.scope, k.uses, asleep(k)]);
+const skillSig = (k) => JSON.stringify([k.name, whenText(k), k.then, k.effect, k.scope, k.uses, !!k.from, asleep(k)]);
 /** 沒改過名字的技能，名字就是「什麼時候：怎麼做」：大字只寫怎麼做，不重複 */
 const plainName = (k) => !k.name || k.name === k.then || (k.name.startsWith(`${k.when}：`) && k.then.startsWith(k.name.slice(k.when.length + 1).replace(/…$/, "")));
 
@@ -211,14 +211,14 @@ function scopeText(k) {
 /** 一條技能一列：什麼時候、怎麼做、管到誰、用過幾次；右邊是開關，點字的地方可以改 */
 function SkillRow(k) {
   const auto = plainName(k);
-  return html`<article class="cc-sk ${k.on === false ? "is-off" : ""}">
+  return html`<article class="cc-sk ${isOn(k) ? "" : "is-off"}">
     <button class="cc-sk-main" type="button" @click=${() => openSkillEditor(k.id)}>
-      <span>${k.when || "每次"}</span>
+      <span>${whenText(k)}</span>
       <b class="t-title">${auto ? k.then : k.name}</b>
       ${auto ? null : html`<span class="clamp-3">${k.then}</span>`}
-      <span>${asleep(k) ? ASLEEP[asleep(k)] : `${scopeText(k)}・用過 ${k.uses || 0} 次`}</span>
+      <span>${asleep(k) ? ASLEEP[asleep(k)] : `${scopeText(k)}・${k.from ? "日子到了才開始" : `用過 ${k.uses || 0} 次`}`}</span>
     </button>
-    <label class="switch cc-sk-switch"><input type="checkbox" checked=${k.on !== false} aria-label=${`照「${k.name}」做`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
+    <label class="switch cc-sk-switch"><input type="checkbox" checked=${isOn(k)} aria-label=${`照「${k.name}」做`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
   </article>`;
 }
 
@@ -230,8 +230,8 @@ export function drawSkills(host, skills) {
 function syncSwitches(host, skills) {
   for (const k of skills) {
     const card = host.querySelector(`[data-key="${k.id}"]`), sw = card.querySelector("input");
-    card.classList.toggle("is-off", k.on === false);
-    if (sw.checked !== (k.on !== false)) sw.checked = k.on !== false;
+    card.classList.toggle("is-off", !isOn(k));
+    if (sw.checked !== isOn(k)) sw.checked = isOn(k);
   }
 }
 
@@ -365,10 +365,10 @@ export function ScopeMonos(scope, max = 5, effect = "") {
 
 /** 一條技能攤開來看：什麼時候、怎麼做、管到誰、會改變什麼（「交代」存好的那張、用講的都用這個） */
 export const SkillFacts = (k) => html`<dl class="cc-kv">
-  <div><dt>什麼時候</dt><dd>${k.when || "每次"}</dd></div>
+  <div><dt>什麼時候</dt><dd>${whenText(k)}</dd></div>
   <div><dt>怎麼做</dt><dd>${k.then}</dd></div>
   <div><dt>管到誰</dt><dd>${ScopeMonos(k.scope, 5, k.effect)}</dd></div>
-  <div><dt>會改變</dt><dd>${effectName(k)}<br><span class="t-caption t-2">${asleep(k) ? `${ASLEEP[asleep(k)]}${asleep(k) === "auto" ? "。關掉自動執行，又會照做" : ""}` : effectHint(k)}</span></dd></div>
+  <div><dt>會改變</dt><dd>${effectName(k)}<br><span class="t-caption t-2">${asleep(k) ? `${ASLEEP[asleep(k)]}${asleep(k) === "auto" ? "。關掉自動執行，又會照做" : ""}` : effectHint({ ...k, from: undefined, until: undefined })}</span></dd></div>
 </dl>`;
 
 /** 挑誰來做的面板：一格一個功能，坐著負責的 bot。taken＝已經在用的（不能再選）；關著的也不能選 */
@@ -394,7 +394,7 @@ export function openSkillEditor(id) {
   const k = getSkill(id);
   if (!k) return null;
   const draft = { name: k.name, when: k.when, then: k.then, effect: k.effect, scope: new Set(k.scope || []) };
-  let nameEl, whenEl, thenEl, effectsEl, scopeEl, thenField;
+  let nameEl, whenEl, thenEl, effectsEl, scopeEl, thenField, always = false;
 
   const drawEffects = () => mount(effectsEl, Object.entries(EFFECTS).map(([key, e]) => html`<button class="choice ${draft.effect === key ? "is-on" : ""}" type="button" aria-pressed=${String(draft.effect === key)} @click=${() => { draft.effect = key; drawEffects(); }}>
     <b class="t-title">${e.name}</b><span class="t-micro">${e.hint.replace("調度員", chiefName())}</span></button>`));
@@ -409,7 +409,7 @@ export function openSkillEditor(id) {
   function save() {
     const then = thenEl.value.trim();
     if (!then) { thenField.classList.add("is-error"); shake(thenEl); thenEl.focus(); return; }
-    editSkill(id, { name: nameEl.value.trim() || then, when: whenEl.value, then, effect: draft.effect, scope: MODULES.map((m) => m.id).filter((x) => draft.scope.has(x)) });
+    editSkill(id, { name: nameEl.value.trim() || then, when: whenEl.value, then, effect: draft.effect, scope: MODULES.map((m) => m.id).filter((x) => draft.scope.has(x)), always });
     s.close();
     toast("技能改好了", { icon: "check" });
   }
@@ -419,7 +419,8 @@ export function openSkillEditor(id) {
     className: "mm-edit",
     body: html`
       <div class="field"><label for="sk-name">名字</label><input id="sk-name" class="input" maxlength="24" value=${k.name} ref=${(x) => { nameEl = x; }}></div>
-      <div class="field"><label for="sk-when">什麼時候</label><input id="sk-when" class="input" maxlength="40" value=${k.when} placeholder="例如：新品、宣傳圖、每次" ref=${(x) => { whenEl = x; }}></div>
+      <div class="field"><label for="sk-when">什麼時候</label><input id="sk-when" class="input" maxlength="40" value=${k.when} placeholder="例如：新品、宣傳圖、每次" ref=${(x) => { whenEl = x; }}>
+        ${periodText(k) ? html`<div class="mm-dates"><span class="t-name">${periodText(k)}</span><button class="btn btn-soft" type="button" @click=${(e) => { always = true; mount(e.currentTarget.parentElement, html`<span class="t-name">以後一直都算，按「存好」就改</span>`); }}>改成一直都算</button></div>` : null}</div>
       <div class="field" ref=${(x) => { thenField = x; }}><label for="sk-then">怎麼做</label>
         <textarea id="sk-then" class="textarea" maxlength="80" ref=${(x) => { thenEl = x; x.value = k.then; }} @input=${() => thenField.classList.remove("is-error")}></textarea>
         <p class="field-hint">一句話就好，${chiefName()}每次分配都會照做。</p></div>

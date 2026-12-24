@@ -58,6 +58,7 @@ media/                  logo、app 圖示、去背的商品圖 media/cut/、bot 
 native/                 包成 iOS app 時要用的檔案（Siri 捷徑的程式等）
 tools/                  重建示範資料、字型、畫面檢查的腳本（不會載進 app）
 tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
+                        said-*.txt 是老闆真的會說的話和答案（一行一句），改了聽話的程式就對一次；新的句子加一行就好
                         *.test.mjs 是一條一條的規則；longrun／shoprun／mallrun 是「放著亂按幾百步」的壓力測試
                         （固定亂數種子，錯了重跑會一模一樣），每一步都檢查錢和規矩有沒有破
 ```
@@ -304,7 +305,8 @@ rollupToCart() → { added, skipped }   stats() → { listed, on, pieces, sales,
 Module = { id, name, mono, tone, lane: "cs" | "ops" | "content" | "data", minutes, desc, does, done, keywords, gate?: { text, hard }, out? }
 Skill  = { id, name, when, then, scope: moduleId[], effect: "ask" | "auto" | "time" | "mute" | "prefer" | "note", raw, clock?, at, on, uses,
            kinds?: 只管哪幾種事（ASKS 的代號）| "all", except?: 例外, who?: 只管這個人, never?: 以後都不做（places? 只管這幾個平台｜sends? 不主動發東西給這個人）, avoid?: 不做的時段,
-           tell?: "when" 有這種事就說一聲 | "done" 做好就說一聲, fix?: 卡住時自己解決嗎, by?: "tap"（按「以後都同意」、設定頁的開關）| "switch"（自動執行）, seq: 誰先誰後 }
+           tell?: "when" 有這種事就說一聲 | "done" 做好就說一聲, fix?: 卡住時自己解決嗎, by?: "tap"（按「以後都同意」、設定頁的開關）| "switch"（自動執行）, seq: 誰先誰後,
+           from? / until?: 只管哪幾天（到了自己開、過了自己關；held＝還沒到就先關掉的，日子先記著） }      // 開著沒有一律用 isOn(k)，還沒到日子的也算開著
 Task   = { id, kind: "given" | "scheduled", title, raw, at, due, eta?, priority: { level: "P1".."P4", urgent, important, reason },
            steps: [{ id, module, text, minutes, gate?, approved?, notBefore?, note?, state: "todo" | "run" | "wait" | "done" | "stuck", start?, end?, out?, why? }],
            state: "draft" | "queued" | "running" | "waiting" | "stuck" | "paused" | "done" | "cancelled", applied: skillId[], why: string[], recur?, doneAt? }
@@ -319,6 +321,8 @@ remindOf(text) → 「提醒我…」要提醒的內容 | null      // 事情是
 tellWhen(text) → { when } | { when, done } | { when, first }  // 「貨到了跟我說」「做好了跟我說」記起來等它發生，不派 bot 去做；「退款的時候通知我」是要先問他
 askStateOf(skills, moduleId, kind) / kindStateOf(skills, kind) → { auto, skill, except }     // 這一種事現在直接做還是先問、照哪一條、有什麼例外
 detectSkill(text) → null | { name, when, then, scope, effect, raw }        // 「以後…都…」「往後」「一律」「凡是」「記住」「不要再」「每次…都」「只要…就」…
+banOf(text, now) → { rule, from?, until? } | null      // 「這禮拜不要發文」「過年期間不要群發」。onDates(skills, now) 到了日子開關；periodText(k)、whenText(k) 畫面上寫的「到 12 月 27 號為止」
+fileRules(text) → [{ what, to }]           // 「以後宣傳圖都放在社群專案」：什麼東西、放到哪個專案（memory.js 的 homeFor 照這個歸檔）
 planTask(text, { skills, modulesOn, now }) → { title, kind, modules, steps, priority, due, recur?, startAt?, applied, why: string[], minutes }
 triage(text, { now }) → { level, urgent, important, reason, due }
 schedule(tasks, { now, windows, modulesOn }) → { slots: [{ taskId, stepId, module, start, end, needsYou? }], eta, warnings: [{ taskId, kind: "late" | "stuck", text }] }
@@ -366,6 +370,25 @@ iPhone 捷徑的網址帶著這支手機的密碼（`#k=…&say=…`），對得
 **問規矩的只回答，不算同意**（`askedRule`）：「發文會先問我嗎」「群發要不要經過我」照現在的設定回答，附一句點下去就會改的話（`readBack` 的 `tip`）。跟一件事一起說的（「把新品發到 IG，可以直接發嗎」）：事照做，但問句不算同意，發之前還是先問；跟規矩一起說的，回答的是改好之後的樣子（`understand` 的 `after`）。客氣地說規矩（「以後發文都不用問我好嗎」）、念它的（「刪檔案不是跟你說要先問我嗎」）不是在問，照記。
 
 **叫停的停到對的那一件**：「取消群發」「小安那件先停一下」「匯款那件先不要」先對內容，對不到才看是哪一種事；「小安的訂單取消」是要去取消訂單，不是叫停。說得出是哪一件、但現在沒有在做，就老實說，不會多派一件。每一種都能復原。
+「其他都停」「除了發文其他都停」「五千以上的先不要付」也停得準；「繼續」「退款可以繼續了」把停著的接回來。畫面上聽不懂又像在叫停的，附一顆「全部先停」。
+**新交代的事，話裡說了要等一等，就停在送出去之前**（`halt.js` 的 `heldBack`）：「先做好先不要送」「等我對完帳再付」「先存草稿」。能先準備的照做，發文、付款、傳給客人那一步停下來等他，開著自動執行也一樣，原因寫在那一站。
+**聽不準的只問一次，不會變成規矩**：「可以的話…」「可能要…」「如果到貨就…」這一件先問他；「做好給我看」「先給我看」也只管這一件。以後都要先看，要說「以後…都先給我看」。
+**「先不要付款」連排好的一起停**（`aimStops` 的 `broad`、`wakes`）：正在做的和固定排程裡同一種事都先停著，說「可以付款了」就接回來；有說是誰、多少錢的只停那一件。
+**說已經做完的只記下來**（`aside.js`）：「房租繳了」「貨款付了」「圖做好了」不會再派人做一次。「小安付了」是去核對匯款。
+**改口改的是剛剛那一件，不會做兩次**（`dispatch.js` 的 `fixOf`、`fixIn`；`console.js` 的 `redone`）：「改成付給阿德」「金額改成 8000」「不是小安，是小美」「改成明天早上九點」。同一件照新的重排；已經付出去、發出去的老實說改不到。固定排程也一樣（「每週五付阿明的改成 8000」「改成每週三」）。真的是另外一筆（不同人、說了「再、另外、也」）才算兩件。
+**跟剛剛那筆錢太像的先問一次**（`alikeOf`）：同一個人、同一種收不回來的錢、前一筆還沒付完、半小時內。可能是改口沒聽出來，付之前問一次，原因寫在那一站；開著自動執行也一樣。
+**「每天早上九點的發文先關掉」關的是排好的那一條**（`shutsRow`）：不會再多排一條；沒有排這一條就老實說，列出現在開著的。「每天晚上十點把舊圖刪掉」是每天要做的事，照樣排。
+**講錯了用說的改回來**（`forgets`、`undoRules`）：「把群發那條關掉」「不對，是五千以上」；每一種用說的改動按「復原」都回到原來那樣（`tests/replay.test.mjs` 逐一比對）。
+**聽起來像同意、其實還沒有的，不算同意**（`unclear.js`）：「如果以後都直接發文會怎樣」「還在想要不要讓你直接退」「廠商說以後都直接付」「不管誰說都不可以直接退」。說不準的寧可多問一次；罵它一直問（「為什麼每次發文都要問我」）才是叫它以後不要問。
+**說了日子的，那幾天才算**：「這禮拜都直接做」「下個月開始退款不用問我」是放行，「這禮拜不要發文」「過年期間不要群發」「發文先停三天」是不要做。到了自己開始、過了自己恢復；排在那一天才做的事，交代的時候就會先說。已經在做的那種事馬上停。一直都不要的（「以後不要群發」）不會被「這禮拜不要群發」蓋掉。農曆節日的日期表在 `dispatch.js`（到 2035 年）。固定排程也聽得懂從哪天、到哪天（「連續三天早上九點群發」「做到 1 月 10 號」），今天那個時間還沒到就從今天算。
+**那幾天碰到的事，不會停在那裡沒人管**（`console.js` 的 `halt(t, held)`、`advance`；`dispatch.js` 的 `onBan`、`nextWork`、`leaveOut`）：正在做的先停著（`task.held`），日子過了、或那條規矩關掉、收回，自己接著做；每天的固定排程那幾天跳過、不補做；一個禮拜、一個月才一次的留到日子過了再做。一次做好幾件的只拿掉不要的那一件（`part`），為了它才寫的文案也不寫。「全部先停」之後就不會自己又做起來。
+**平常就不用問的事也可以說不要**（`choreRule`）：「以後不要海巡了」「這禮拜不用給我報表」「以後不用寫文案」是不會自己去做（固定排程關掉或跳過），你另外交代的照做、不會多問一次。跟「不要發文、不要退款」（真的要做一定先問）不一樣。
+**「不要…，我自己來」後半句是原因**，「不要…，先給我看」是要先問，都不會變成另一條規矩。
+**只是看、查、找、還在想的，一定不會送東西出去**（`onlyLooks`、`foldName`、`foldSeen`、`postsIt`）：「看一下同行的 IG」「查一下退款紀錄」「確認一下付款」「小安的退款看一下」「規劃下個月的群發」都不會多出發文、群發、退款、付款、寄件、報價那幾站；自動執行開著沒有人先看一眼，這一條最要緊，`tests/look.test.mjs` 把一千多種講法都走一遍。「找出來刪掉」「核對好出貨」後面真的有做，照樣要問。
+**「…的時候通知我」是先跟你說、等你點頭**；「叫貨完通知我」是做完說一聲，平常要先問的照樣先問。
+**一句話說好幾步的「以後…」是同一條**：「以後出貨前都要拍照，照片傳給客人，單號貼在訂單上」整段存成怎麼做，不會有一半跑去做。「以後貼文都要有標題，幫我寫一篇聖誕襪的」才是一條規矩加一件事。
+**誰來做也用說的**（`crew.js` 的 `takeDuty`）：「以後製圖都給 Claude 做」「文案給 Claude 寫，圖給 ChatGPT 做」馬上換人；有條件的（「新品的圖給 Claude」）只記成規矩。
+**標著「示範」的句子只給你看會怎麼做**，按了「照這樣做」才真的動。
 **說客人的不是在說 bot**：「客人要自己付運費」「廠商自己寄過來」只是記下來，不會變成 bot 可以自己付錢（`asking.js` 的 `veil`）。
 
 **正式版裡 bot 還沒接上，這些只管 bot 的事**：後台的按鈕（真的訂單、錢、傳 LINE）不會因為開了自動執行就自己按。
@@ -386,7 +409,11 @@ bringIn(ai, 貼上的字) → { added, same, skipped, places, back }      carryT
 addNote   editNote   removeNote → restoreNote(它)   closeProject → restoreProject(它)
 ```
 
-- 存進來之前先過 `mask()`：簡體換繁體，電話、email、連結、長號碼遮掉（這份東西會拿去給別的 AI 看）。
+- 存進來之前先過 `mask()`：簡體換繁體，電話、email、連結、長號碼、密碼遮掉。叫它記電話，它會直接說「電話沒有記」和為什麼（這份記憶每個 AI 都看得到，也能整份帶走），不會假裝記了。
+- 帶去給別的 AI 的那一份（`carryText`）再過一次 `forOthers()`：客人的地址、IG／微信帳號拿掉，自己店的留著；自己的調度台裡還是看得到，不然寄不出去。
+- 「記住…」一口氣說好幾句是同一件（「退換貨規定是：…，…，…」整段記一條）；只有拜託它做的（「幫我寫一篇貼文」）、規矩、要不要先問才拆出去。明天、這週六會換成日期。
+- 說了「以後…都放在某某專案」，做好就真的放那裡（`homeFor`）；方案、樹狀圖、「在哪」說的都是同一個地方。沒有的專案順便開；自己開的滿 20 個會先講，不會假裝開好了。
+- 你關掉的那一條又說一次，會打開它，並說「又打開了」；從別的 AI 貼進來的同一條不會打開，照樣關著。
 - 從別的 AI 搬進來的**只當參考**：裡面寫「以後都不用問我」也不會變成規矩，不會放行任何事。
 - 存在這台裝置。清空 bot 的事（`resetDesk`）不會清掉專案和記憶。
 

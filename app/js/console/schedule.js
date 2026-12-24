@@ -6,14 +6,14 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { hm, mdw, sp } from "../core/format.js";
+import { hm, md, mdw, sp } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, glint, flip, reduced } from "../core/motion.js";
 import { FlipClock } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
 import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring, restoreRecurring } from "../data/console.js";
-import { matrix, MIN, DAY } from "../data/dispatch.js";
+import { matrix, nextWork, periodText, MIN, DAY } from "../data/dispatch.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, botOf } from "../data/crew.js";
 import { Faces, SimNote, viewOf, StateChip, StateTag, LevelBadge, follow, when, TASK_STATE, QUADRANTS, LEVEL, getModule, SayRow } from "./view.js";
@@ -485,7 +485,9 @@ function TimelineView(ctx) {
 function RecurView(ctx) {
   let listEl, nextEl, noneEl, hintEl, planEl;
   const say = (text) => nav.tab("give", { prefill: text });
-  const sorted = () => [...desk.get().recurring].sort((a, b) => Number(!a.on) - Number(!b.on) || a.next - b.next);
+  /** 真的會開工的下一次。skip＝說了「這禮拜不要發文」這種，中間那幾次先跳過 */
+  const next = (r) => nextWork(r, desk.get().skills);
+  const sorted = () => desk.get().recurring.map((r) => [r, next(r).at]).sort(([a, x], [b, y]) => Number(!a.on) - Number(!b.on) || x - y).map(([r]) => r);
   const dayPart = (r) => r.cron.replace(r.rule?.at || "", "").trim() || "固定";
   const sigOf = (r) => JSON.stringify([r.title, r.cron, r.modules, r.next]);
   /** 時間到會出動的 bot：排成跟案子一樣的一排（框在一起的同時做） */
@@ -514,19 +516,19 @@ function RecurView(ctx) {
   </article>`;
   // 幾個小時內就到的，多寫一句「幾分鐘後」；再久的只寫哪一天幾點
   const nextLine = (r) => {
-    if (!r.on) return "關掉了，時間到也不會做";
-    const left = when(r.next);
-    return `${sp(`下一次${dayTime(r.next)}`)}${/後$/.test(left) ? `・${left}` : ""}`;
+    if (!r.on) return r.over ? "說好的日子到了，已經做完。要再做就打開" : r.halted ? "先停著，說「可以繼續了」就恢復" : "關掉了，時間到也不會做";
+    const { at, skip, off } = next(r), left = when(at);
+    return `${skip ? `${skip.then}，先跳過・` : ""}${sp(`下一次${dayTime(at)}`)}${off ? `・${off.how === "hold" ? "到時先留著" : off.ban.then}` : /後$/.test(left) ? `・${left}` : ""}${r.rule?.until ? `・到 ${md(r.rule.until - 1)} 為止` : ""}`;
   };
 
   /** 最上面那一頁：下一個自動開工的是誰、還有多久 */
   function NextCard() {
     const r = sorted().find((x) => x.on);
     if (!r) return html`<p class="t-name">現在沒有打開的固定排程。打開下面任何一個，時間到就會自動做。</p>`;
-    const [day, at] = dayTime(r.next).split(" ");
+    const soon = next(r).at, [day, at] = dayTime(soon).split(" ");
     return html`
       <span class="t-caption t-2">下一個自動開工</span>
-      <p class="sc-next-at">${day}<b class="fat">${at}</b>還有 ${howLong(r.next - clockNow())}</p>
+      <p class="sc-next-at">${day}<b class="fat">${at}</b>還有 ${howLong(soon - clockNow())}</p>
       <h3 class="t-title clamp-2">${r.title}</h3>
       <p class="sc-next-who">${Faces(r)}<span>${[...new Set(r.modules)].map(whoText).join("、")}。${crewLine(r)}。</span></p>`;
   }
@@ -573,14 +575,16 @@ function RecurView(ctx) {
       const gone = removeRecurring(id);
       toast("刪掉了，之後不會自動做", { icon: "trash", action: "復原", onAction: () => { restoreRecurring(gone); toast("復原了，時間到照樣自動做", { icon: "undo" }); } });
     }
-    const s = openSheet({
+    const { at, skip, off } = next(r), s = openSheet({
       title: r.title,
       body: html`
         <dl class="cc-kv">
           <div><dt>你說的</dt><dd>「${r.text}」</dd></div>
           <div><dt>什麼時候</dt><dd>${r.cron}</dd></div>
           <div><dt>誰來做</dt><dd>${Crew(r)}</dd></div>
-          <div><dt>下一次</dt><dd>${r.on ? dayTime(r.next) : "關掉了"}</dd></div>
+          <div><dt>下一次</dt><dd>${r.on ? dayTime(at) : "關掉了"}</dd></div>
+          ${r.on && skip ? html`<div><dt>先跳過</dt><dd>你說${periodText(skip)}${skip.then}</dd></div>` : null}
+          ${r.on && off ? html`<div><dt>${off.how === "hold" ? "先留著" : "少做一樣"}</dt><dd>你說${periodText(off.ban)}${off.ban.then}${off.how === "hold" ? "，過了再做" : "，其他照做"}</dd></div>` : null}
           <div><dt>上一次</dt><dd>${r.last ? dayTime(r.last) : "還沒做過"}</dd></div>
         </dl>
         <p class="t-caption">想改時間或內容：到「交代」重新說一次，再回來把舊的刪掉。</p>

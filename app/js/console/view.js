@@ -7,9 +7,9 @@ import { hm, rel } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
-import { desk, clockNow, getTask, plan, undoRules, toggleSkill } from "../data/console.js";
+import { desk, clockNow, getTask, getSkill, plan, undoRules, toggleSkill } from "../data/console.js";
 import { takeBack } from "../data/handover.js";
-import { getModule, taskView, taskState, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
+import { getModule, taskView, taskState, periodText, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, StateTag } from "./treeview.js";
 
 export { TASK_STATE, LEVEL, StateTag, EFFECTS, QUADRANTS, LANES };
@@ -19,7 +19,7 @@ export function viewOf(taskOrId, now = clockNow()) {
   const t = typeof taskOrId === "string" ? getTask(taskOrId) : taskOrId;
   return t ? taskView(t, ctx(now)) : null;
 }
-const ctx = (now) => ({ now, window: desk.get().settings.window, modulesOn: desk.get().modulesOn });
+const ctx = (now) => ({ now, window: desk.get().settings.window, modulesOn: desk.get().modulesOn, skills: desk.get().skills });
 
 /** 全部的事（不含草稿、取消的），可以只看某種狀態 */
 export function viewsOf({ state, kind } = {}, now = clockNow()) {
@@ -61,8 +61,8 @@ export function undoable(text, back, ic = "check") {
 }
 /** 技能的開關：按了馬上算數（因此不用問的馬上開始），提示上可以復原 */
 export function flipSkill(k, on) {
-  const back = toggleSkill(k.id), n = on ? back.steps.length : 0;
-  undoable(on ? `「${k.name}」照著做${n ? `，等你的 ${n} 件也開始了` : ""}` : `「${k.name}」先不照做`, back, "book");
+  const back = toggleSkill(k.id), n = on ? back.steps.length : 0, later = on && getSkill(k.id)?.from ? periodText(getSkill(k.id)) : "";
+  undoable(on ? `「${k.name}」${later ? `${later}，` : ""}照著做${n ? `，等你的 ${n} 件也開始了` : ""}` : `「${k.name}」先不照做`, back, "book");
 }
 /** 沒按就開始的：說一聲「開始做了」；說錯了，提示上可以馬上收回。got＝handOver 的結果（started 填好了）；then＝收回之後畫面要做的事 */
 export function tellStarted(got, then) {

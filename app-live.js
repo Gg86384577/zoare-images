@@ -25,7 +25,7 @@ import {
 // 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
 const livePage = (t) => t.replace("<html ", '<html data-live="" ').replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
-export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:asking|console|crew|crew-mine|dispatch|figures|floor|handover|memory|office|office-demo|say|stages|teamwork|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|dispatch|figures|floor|halt|handover|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
 export async function serveApp(request, env) {
   const url = new URL(request.url), m = /^\/(app|desk)(\/.*)?$/.exec(url.pathname);

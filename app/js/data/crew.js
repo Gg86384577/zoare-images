@@ -10,6 +10,7 @@
 
 import { createStore } from "../core/store.js";
 import { MODULES, getModule, matchModules } from "./dispatch.js";
+import { askParts, plainWords } from "./asking.js";
 import { BOT_COLORS, isBotColor } from "./palette.js";
 import { LOOKS, isLook, isMat, isPic } from "./figures.js";
 import { MINE } from "./crew-mine.js";
@@ -189,8 +190,11 @@ export function moveModule(moduleId, botId) {
 }
 /* ------------------------------------------------------------------ 「以後文案都給 Claude 寫」 */
 
-const DUTY = { copy: /寫?文案|寫文(?![件案])|貼文內容/, poster: /圖(?!書)|美編|海報|畫/, cs: /客服|回(?:覆)?(?:客人|訊息|私訊)/, quote: /報價/, ship: /出貨|寄件|寄貨/, blast: /群發|推播/, post: /發文|貼文(?!內容)|社群|小編/, report: /報表|數字/, recon: /對帳|帳/, patrol: /海巡|找客源/,
-  stock: /庫存/, member: /會員/, pool: /叫貨|湊單|拼單|下單/, vendor: /廠商/, catalog: /上架|商品資料/, arrive: /點貨|到貨/, gig: /接案/, archive: /歸檔|備份|檔案/, order: /查?訂單/ };
+const DUTY = { copy: /寫?文案|寫文(?![件案])|貼文內容|文章|寫稿|寫貼文/, poster: /圖(?!書)(?:片|卡|檔)?|美編|美術|海報|封面|設計|畫/, cs: /客服|回(?:覆)?(?:客人|訊息|私訊)|客人的?(?:訊息|私訊|問題|留言)/, quote: /報價單?|估價/, ship: /出貨|寄件|寄貨|包貨|理貨/, blast: /群發|推播/, post: /發文|貼文(?!內容)|社群|小編|(?:發到?)?(?:fb|ig|threads|臉書|社團|粉專)/i, report: /(?:銷售|業績|營業)?報表|業績|統計|數字/, recon: /[對記查]帳|帳(?!號)|核對匯款/, patrol: /海巡|找客源/,
+  stock: /庫存/, member: /會員/, pool: /叫貨|湊單|拼單|下單|訂貨|補貨/, vendor: /廠商|貨源/, catalog: /上架|商品資料|型錄|建檔/, arrive: /點貨|到貨|驗貨/, gig: /接案|提案/, archive: /歸檔|備份|檔案/, order: /查?訂單|查單/ };
+const ON = "(?:(?:fb|ig|threads|臉書|社團|粉專|限動|貼文|社群|商品|產品)的?)*";
+/** 「IG 的圖」「社群圖」「商品文案」說的是那張圖、那篇文案，不是發文；「貼文給他寫」說的是寫，不是發 */
+const plainDuty = (t) => { const x = t.replace(new RegExp(`${ON}(?:製|做|作|修|畫|宣傳|倒數|廣告|主視覺|行銷|活動)*圖(?!書)`, "gi"), "圖").replace(new RegExp(`${ON}(?:文案|文章)`, "gi"), "文案"); return /寫/.test(x) && !/發/.test(x) ? x.replace(/貼文(?!內容)/g, "文案") : x; };
 const GIVE_TO = "(?:交給|改給|換給|派給|轉給|改由|改成|換成|給|叫|讓|由|請|換|派|找|用|歸)";
 const FROM_NOW = /以後|往後|今後|從?(?:現在|今天)(?:起|開始)|都|改(?:給|由|成)|換(?:給|成)?|交給|負責|專門|歸/, THIS_ONE = /[這那](?:篇|張|件|個|次|批|則|一)|今天(?!起|開始)|明天|剛剛|剛才|幫我|[嗎?？]/, NOT_TO = /不要|不用|不能|不准|別|不給/;
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
@@ -209,21 +213,27 @@ function seatIn(aiId, moduleId) {
  */
 export function takeDuty(text) {
   const bits = String(text || "").split(/([，,。；;！!\n]+)/), moves = [];
-  let rest = "";
+  let about = "";                 // 「圖都給 ChatGPT 做，不用問我」：後半句沒說是哪一種，講的還是圖
+  let rest = "", on = false;      // on＝上一句才說了誰負責什麼：「以後文案給 Claude 寫，圖給 ChatGPT 做」後半句也算以後
   const ais = S().ais.map((a) => ({ ai: a, re: nameOfAi(a) })), bots = S().bots.map((b) => ({ bot: b, re: esc(b.name) })).sort((a, b) => b.bot.name.length - a.bot.name.length);
   const anyAi = ais.map((x) => x.re).join("|"), anyBot = bots.map((x) => x.re).join("|");
   const to = new RegExp(`${GIVE_TO}\\s*(?:(${anyAi})\\s*(?:的)?\\s*(${anyBot})?|(${anyBot}))`, "i"), does = new RegExp(`(${anyAi})\\s*(?:以後|往後)?(?:都|就|來|去|要|專門)*(?:負責|專門|管)`, "i"), same = (re, x) => new RegExp(`^(?:${re})$`, "i").test(String(x || "").trim());
   for (let i = 0; i < bits.length; i += 2) {
-    const c = bits[i] || "", m = FROM_NOW.test(c) && !THIS_ONE.test(c) && !NOT_TO.test(c) ? to.exec(c) || does.exec(c) : null, sep = bits[i + 1] || "";
+    const c = bits[i] || "", m = (on || FROM_NOW.test(c)) && !THIS_ONE.test(c) && !NOT_TO.test(c) ? to.exec(c) || does.exec(c) : null, sep = bits[i + 1] || "";
     const ai = m && m[1] ? ais.find((x) => same(x.re, m[1]))?.ai : null, named = m && (m[2] || m[3]) ? bots.find((x) => same(x.re, m[2] || m[3]) && (!ai || x.bot.ai === ai.id))?.bot : null;
-    const others = m ? c.replace(m[0], " ") : "", ids = m ? Object.keys(DUTY).filter((id) => DUTY[id].test(others)) : [], mods = ids.length ? ids : m ? matchModules(others) : [];
+    const others = m ? plainDuty(c.replace(m[0], " ")) : "", ids = m ? Object.keys(DUTY).filter((id) => DUTY[id].test(others)) : [], mods = ids.length ? ids : m ? matchModules(others) : [];
     // 還剩別的字：有條件的（新品的文案…），名單上記不了，當成一般的規矩
-    const more = others.replace(FROM_NOW, " ").replace(new RegExp(Object.values(DUTY).map((x) => x.source).join("|"), "g"), " ").replace(/以後|往後|今後|從?(?:現在|今天)(?:起|開始)|專門|負責|處理|[都就也把的來去做寫畫弄發回算管跑查找和跟與及、會要請了吧喔啦好寄件貨單客人它他她\s]/g, "");
-    if (!m || !mods.length || !(ai || named) || more) { rest += c + sep; continue; }
+    const more = others.replace(FROM_NOW, " ").replace(new RegExp(Object.values(DUTY).map((x) => x.source).join("|"), "gi"), " ").replace(/以後|往後|今後|從?(?:現在|今天)(?:起|開始)|專門|負責|處理|所有|全部|一律|[都就也把的來去做寫畫弄發回算管跑查找和跟與及、會要請了吧喔啦好寄件貨單客人它他她\s]/g, "");
+    on = !!m && !!mods.length && !!(ai || named) && !more;
+    if (!on) { rest += (about && stillThat(c) ? `以後${about}${c.trim().replace(/^(?:以後|往後|今後)/, "")}` : c) + sep; if (!stillThat(c)) about = ""; else if (about) about = " "; continue; }
+    about = [...new Set(mods.map((id) => DUTY[id]?.exec(others)?.[0] || getModule(id).name))].join("、");
     for (const module of mods) { const was = botOf(module), bot = named || (was?.ai === ai.id ? was : seatIn(ai.id, module)); moves.push({ module, ai: ai || getAi(named.ai), bot, was }); }
   }
   return { moves, rest: moves.length ? rest.replace(/^[，,。；;！!\s]+|[，,；;\s]+$/g, "") : String(text || "") };
 }
+/** 接在「…給 Claude 做」後面、只說要不要問的半句：不用問我｜寫好先給我看｜不要直接發。有說「全部、什麼都」的是另外一件事 */
+const WIDER = /全部|全都|通通|統統|所有|一切|什麼|任何|每一?件|其他|其餘/;
+const stillThat = (c) => { const ps = WIDER.test(c) ? [] : askParts(c); return ps.length > 0 && ps.every((p) => !plainWords(p.what.replace(/^(?:以後|往後|今後)?(?:寫|做|畫|弄|回|用|處理|發|排|整理|算)(?:好|完)(?:了|之後|以後|後)?/, ""))); };
 /** 照 takeDuty 看懂的換人做。那個 AI 底下還沒有 bot 的，幫它開一個。回傳 { moves, back: 復原用的（undoDuty） } */
 export function giveDuty(moves) {
   const done = [], back = [];
