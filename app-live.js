@@ -2,6 +2,7 @@
 //
 //   /app/         客人的商城（app/index.html）
 //   /desk/        老闆的調度台（app/desk.html）
+//   /app/privacy、/desk/privacy  隱私權政策（app-legal.js）
 //   /shop/app     客人自己的資料，一次拿齊：會員、購物金、訂單、湊單進度、付款資料
 //   /shop/pay     回報付款（後五碼）
 //   /shop/ship    有一部分到貨時，選先寄還是等到齊一起寄
@@ -26,6 +27,7 @@ import { isLine } from "./who-id.js";
 import { linksOf, waysOf, waysNow, due, settle, tokenOf } from "./app-who.js";
 import { notesOf, markSeen } from "./app-inbox.js";
 import { tally } from "./app-tally.js";
+import { legal } from "./app-legal.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
   earlyShipReply, verifyToken, getCoupons, saveCoupons, revertMem, pushTo, nowMin,
@@ -81,6 +83,8 @@ export async function serveApp(request, env) {
   const none = () => new Response("找不到這個頁面", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   if (request.method !== "GET" && request.method !== "HEAD") return none();
   if (m[1] === "app" ? DESK_ONLY.test(path) : path === "/index.html") return none();
+  const law = legal(m[1], path);                          // 隱私權政策：App Store、Google 登入要填的網址
+  if (law) return request.method === "HEAD" ? new Response(null, law) : law;
   if (m[1] === "app" && path === "/store.webmanifest") return storeManifest(env, url);
   if (!env.ASSETS) return new Response("app 的檔案還沒放上來", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   const page = /\.html$/.test(path), r = await env.ASSETS.fetch(page ? new Request(url.origin + path) : new Request(url.origin + path, request));

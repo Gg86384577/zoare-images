@@ -29,7 +29,7 @@ test("對外發送的時段：一次一小時、到底就不能再按；照這�
   for (let i = 0; i < 9; i++) { await p.act("hour", { id: "from", by: -1 }); await p.act("hour", { id: "to", by: 1 }); } assert.deepEqual([h().from, h().to], [5, 24]); assert.deepEqual(h().ends.map((e) => [e.less, e.more]), [[false, true], [true, false]]); over(p);
 });
 test("示範時間：暫停、繼續、換速度；重設之後拿得回來", async () => {
-  const p = await open(), d = () => p.view("cset").demo; await p.act("play", { on: false }); assert.ok(!d().playing && d().btn === "繼續"); await p.act("speed", { id: "120" }); assert.equal(d().at, "120"); await p.act("speed", { id: "7" }); assert.equal(d().at, "120", "沒有這種速度");
+  const p = await open(), d = () => p.view("cset").demo; assert.equal(p.view("cset").law, null); await p.act("play", { on: false }); assert.ok(!d().playing && d().btn === "繼續"); await p.act("speed", { id: "120" }); assert.equal(d().at, "120"); await p.act("speed", { id: "7" }); assert.equal(d().at, "120", "沒有這種速度");
   const ids = () => p.view("tree", { open: ["-"] }).branches.flatMap((b) => b.tasks).map((t) => t.id).sort(); await p.act("say", { text: "把這週新品寫文案，發到 IG" }); const mine = ids(); assert.equal(p.view("cset").wipe.bring, "");
   await p.act("wipe"); assert.notDeepEqual(ids(), mine); assert.ok(p.view("cset").wipe.bring, "拿得回來"); await p.act("bring"); assert.deepEqual(ids(), mine); assert.equal(p.view("cset").wipe.bring, ""); await p.act("bring"); over(p);
 });

@@ -94,12 +94,14 @@ struct WaysSheet: View {
 
 struct PrivacySheet: View {
     @Environment(Shell.self) private var shell
+    @Environment(\.openURL) private var openURL
     var body: some View {
         Load("privacy") { (m: Privacy) in
             Sheet(title: m.title) {
                 if !m.need.isEmpty { Text(m.need).font(.note.weight(.medium)).padding(14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(shell.theme["lemon"].soft) } }
                 ForEach(m.lead, id: \.self) { Text($0).font(.body) }
                 VStack(spacing: 0) { ForEach(m.rows, id: \.self) { r in KV(k: r.first ?? "", v: r.last ?? ""); Hair() } }
+                if let u = URL(string: m.url) { Button(m.more) { openURL(u) }.buttonStyle(.softWide) }
             }
         }
     }

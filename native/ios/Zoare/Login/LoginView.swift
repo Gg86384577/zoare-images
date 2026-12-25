@@ -6,6 +6,7 @@ struct LoginView: View {
     @Environment(Shell.self) private var shell
     @State private var up = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.openURL) private var openURL
 
     /// 封面上的三樣：中間那個大一點，左右各一個，互不壓到
     private static let stars: [(src: String, r: Double, share: CGFloat, dip: CGFloat, turn: Double)] = [("media/cut/p035.webp", 0.827, 0.26, 26, -5), ("media/cut/p016.webp", 0.93, 0.46, 0, 0), ("media/cut/p082.webp", 0.72, 0.24, 30, 6)]
@@ -48,7 +49,13 @@ struct LoginView: View {
             }
             .padding(.top, 14)
             if !c.demo.isEmpty { Text(c.demo).font(.tiny).foregroundStyle(Color.ink2).frame(maxWidth: .infinity).padding(.top, 8) }
+            if let l = c.law, let u = URL(string: l.url) { law(l, u) }
         }
+    }
+    /// 「登入就是同意隱私權政策」：整行都按得到
+    private func law(_ l: Cover.Law, _ u: URL) -> some View {
+        Button { openURL(u) } label: { (Text(l.agree) + Text(l.name).underline()).font(.tiny).foregroundStyle(Color.ink2).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+            .buttonStyle(.card).accessibilityAddTraits(.isLink)
     }
     /// 正式版去登入（Shared/Door.swift）；示範版按哪一個都直接進去
     private func enter(_ way: String) {

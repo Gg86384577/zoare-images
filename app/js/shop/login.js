@@ -11,7 +11,8 @@ import { Screen, restart, LOGO } from "../core/app.js";
 import { Shot, shotRatio } from "../core/shot.js";
 import { isLive } from "../data/session.js";
 import { carryOf, startSay } from "../data/startlink.js";
-import { loginView, lastWay, PASTE } from "../data/who.js";
+import { loginView, lastWay, LAW, PASTE } from "../data/who.js";
+import { at } from "../live/api.js";
 import { WayButtons, haveNow, demoIn } from "./who.js";
 
 /** 封面上的三樣：中間那個大一點，左右各一個，互不壓到 */
@@ -47,6 +48,7 @@ export default function Login({ params }) {
         ${v.retry ? html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${() => restart()}>${icon("refresh")}${v.retry}</button>` : WayButtons(v.ways, go)}
         ${v.paste ? html`<button class="btn btn-plain" type="button" @click=${paste}>${v.paste}</button>` : null}
         ${v.hint || v.demo ? html`<p class="t-caption t-2 lg-hint">${(v.hint || v.demo).match(/[^，]+，?/g).map((t) => html`<span>${t}</span>`)}</p>` : null}
+        ${live ? html`<a class="lg-law t-caption" href=${at(LAW.path)} target="_blank" rel="noopener">${LAW.agree}<u>${LAW.name}</u></a>` : null}
       </section>`,
   });
   if (home) {

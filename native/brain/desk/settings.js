@@ -6,6 +6,7 @@ import { clockText, isLive } from "../../../app/js/console/view.js";
 import { feedOf } from "../../../app/js/console/inbox.js";
 import { askOf, flipAsk } from "../../../app/js/console/askrow.js";
 import * as S from "../../../app/js/console/cset.js";
+import { at } from "../../../app/js/live/api.js";
 import { chiefFace, facesOf } from "./kit.js";
 
 const { SET } = S;
@@ -38,7 +39,7 @@ export function cset() {
     asks: { ...part(SET.asks), rows: ASKS.map((a) => askOf(a)) },
     did: { title: SET.did, none: SET.didNone, rows: S.didRows().map((f) => ({ id: f.id, ...feedOf(f) })) },
     brain: { title: SET.brain, rows: S.brainRows().map(([id, icon, title, text]) => ({ id, icon, title, text })) },
-    hours: hours(now), color: { title: SET.color[0], text: SET.color[1] }, demo: isLive ? null : demo(now), wipe: wipe(),
+    hours: hours(now), color: { title: SET.color[0], text: SET.color[1] }, demo: isLive ? null : demo(now), wipe: wipe(), law: isLive ? { name: SET.law[0], url: at(SET.law[1]) } : null,
   };
 }
 

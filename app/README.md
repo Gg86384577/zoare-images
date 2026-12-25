@@ -676,6 +676,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 
 - iPhone 上架改用原生的那一份（`native/`）：還差 Apple 開發者帳號、真的 iPhone 上試過，清單在 `native/README.md`。
 - 登入：三種登入寫好了，要設定才會開（見〈三種登入〉）；要讓審查的人看得到裡面（示範帳號或訪客模式）。
-- 刪除帳號做好了；還要一頁正式的隱私權政策（Google 的登入設定、App Store 都要填它的網址）、小賣家上架內容的檢舉／封鎖。
+- 刪除帳號做好了。隱私權政策也寫好了：`/app/privacy`（商城）、`/desk/privacy`（QBI bot），在伺服器的 `app-legal.js`，Google 的登入設定、App Store 都填這個網址。上面寫的天數、資料交給誰，`app-legal.test.mjs` 會跟程式對；老闆看過、補上登記的公司名稱再送審。
+- 還沒做：小賣家上架內容的檢舉／封鎖。
 - 賣的是實體商品，付款走站外（轉帳／LINE Pay）；會員月費、素材包算不算要走 Apple 內購，送審前要再查一次。
 - 伺服器允許 app 的來源（CORS）。

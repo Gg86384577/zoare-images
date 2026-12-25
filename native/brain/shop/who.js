@@ -12,7 +12,7 @@ import { wait } from "../../../app/js/core/dom.js";
 import { toast } from "../../../app/js/core/sheet.js";
 import { ask, at } from "../../../app/js/live/api.js";
 import { session, logout } from "../../../app/js/data/session.js";
-import { ASK_OLD, CANT_MERGE, GOING, WAYS, dropSay, goneSay, lastWay, leaveSay, loginView, mergeSay, mergedSay, privacySay, settingsRows, waysOf, waysView, whySay } from "../../../app/js/data/who.js";
+import { ASK_OLD, CANT_MERGE, GOING, LAW, WAYS, dropSay, goneSay, lastWay, leaveSay, loginView, mergeSay, mergedSay, privacySay, settingsRows, waysOf, waysView, whySay } from "../../../app/js/data/who.js";
 import { listNotes, unreadNotes, readNotes, noteTo, noteDay, noteParts, NOTE_SAY } from "../../../app/js/data/notes.js";
 import { haveNow, demoSign, demoAdd, demoDrop, demoOld, demoGone } from "../../../app/js/shop/who.js";
 import * as door from "../../../app/js/live/who.js";
@@ -40,7 +40,7 @@ export function knowWays() {
 /** 封面上的字和按鈕 */
 function cover({ why = "", say = "", offline = "" } = {}) {
   const v = loginView({ have: haveNow(), last: lastWay(), why, say, offline, live: !!LIVE });
-  return { title: v.title, note: v.note, ways: v.ways.map(({ way, label, busy }) => ({ way, label, busy })), retry: v.retry, demo: v.demo };
+  return { title: v.title, note: v.note, ways: v.ways.map(({ way, label, busy }) => ({ way, label, busy })), retry: v.retry, demo: v.demo, law: LIVE ? { agree: LAW.agree, name: LAW.name, url: at(LAW.path) } : null };
 }
 
 /* ------------------------------------------------------------------ 兩個帳號合在一起 */
@@ -69,7 +69,7 @@ export const whoViews = {
   cover,
   notes: () => ({ title: NOTE_SAY.title, none: NOTE_SAY.none, list: listNotes().map(noteOf) }),
   ways: () => { const v = waysView({ mine: waysOf(session.get().user), have: haveNow() }); return { title: v.title, note: v.note, rows: v.rows.map((r) => ({ ...r, drop: r.act === "drop" ? (({ title, text, yes, no }) => ({ title, text, yes, no }))(dropSay(r.way)) : null })) }; },
-  privacy: () => privacySay(!!LIVE),
+  privacy: () => ({ ...privacySay(!!LIVE), more: LAW.more, url: LIVE ? at(LAW.path) : "" }),
   leave: () => leaveSay(waysOf(session.get().user)),
 };
 

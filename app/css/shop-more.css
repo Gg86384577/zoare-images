@@ -317,6 +317,7 @@ button.nt-row:active { opacity: .6; }
 .lg-foot > .btn { margin-top: 14px; }
 .lg-foot > .btn-plain { margin-top: 4px; }
 .lg-hint { margin-top: 8px; text-align: center; }
+.lg-law { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-bottom: -10px; color: var(--ink-2); }
 .lg-hint span { display: inline-block; }      /* 放不下的時候在逗號換行，不會把「登入」拆成兩半 */
 /* 三顆登入一樣大：矮的手機把封面縮一點，三顆才都在畫面裡 */
 @media (max-height: 760px) { .lg-cover { min-height: 370px; } .lg-t { margin-top: 18px; } }

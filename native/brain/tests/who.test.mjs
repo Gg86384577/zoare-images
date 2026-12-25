@@ -35,7 +35,7 @@ function app(s, kept = {}) {
 test("第一次打開：封面照伺服器開了哪幾種；沒開 Google、Apple 的只有 LINE；連不上請他再試", async () => {
   const a = app(server()); await a.open();
   assert.equal(a.p.now.login, true); assert.deepEqual(a.cover().ways.map((w) => [w.way, w.label]), [["line", "使用 LINE 登入"], ["apple", "使用 Apple 登入"], ["google", "使用 Google 登入"]]); assert.deepEqual([a.cover().retry, a.cover().demo], ["", ""]);
-  a.p.off();
+  assert.deepEqual(a.cover().law, { agree: "登入就是同意", name: "隱私權政策", url: `${HOST}/app/privacy` }); assert.equal(a.p.view("privacy").url, `${HOST}/app/privacy`); assert.equal(a.p.view("privacy").need, ""); a.p.off();
   const b = app(server({ ways: false })); await b.open(); assert.deepEqual(b.cover().ways.map((w) => w.way), ["line"]); b.p.off();
   // 有登入過、這次沒有網路：不是要他重新登入
   const s = server(), c = app(s, { zo_t: await s.token() }); s.how = () => "dead"; await c.open(); assert.equal(c.p.now.login, true); assert.ok(c.cover().retry); assert.ok(c.me()); s.how = () => ""; await c.open(); assert.equal(c.p.now.login, false); c.p.off();
@@ -135,7 +135,7 @@ test("刪除帳號：有沒完成的訂單先不行；刪了回到封面，這�
 
 test("示範版：三種都進得去，登入方式、通知、刪除帳號都能走一遍，不會真的連出去", async () => {
   const p = phone(), open = async () => { p.told.length = 0; return p.boot(); }; let n = await open();
-  assert.equal(n.login, true); assert.equal(p.view("cover", {}).ways.length, 3); assert.ok(p.view("cover", {}).demo);
+  assert.equal(n.login, true); assert.equal(p.view("cover", {}).ways.length, 3); assert.ok(p.view("cover", {}).demo); assert.equal(p.view("cover", {}).law, null, "示範版沒有接上伺服器，沒有那一頁"); assert.equal(p.view("privacy").url, "");
   await p.act("demoLogin", { way: "google" }); n = await open(); assert.equal(n.login, false); assert.ok(n.old); assert.ok(p.view("me").notes.list.length); assert.deepEqual(p.view("ways").rows.map((r) => [r.way, r.act]), [["line", "add"], ["apple", "add"], ["google", ""]]);
   assert.match((await p.act("signIn", { way: "line", want: "old" })).say, /LINE/); assert.match((await p.act("signIn", { way: "apple", want: "join" })).say, /Apple/); assert.equal(p.view("ways").rows.filter((r) => r.act === "add").length, 0);
   assert.match((await p.act("dropWay", { way: "apple" })).say, /Apple/); assert.equal((await open()).old, null);

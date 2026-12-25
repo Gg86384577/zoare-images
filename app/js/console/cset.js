@@ -27,6 +27,7 @@ import { dailyOn } from "../data/daily.js";
 import { EVERY, everyNote, flipDaily } from "./everyday.js";
 import { LINK, linkShort } from "./link.js";
 import { linkedAis } from "../data/work.js";
+import { at } from "../live/api.js";
 
 let before = null;         // 剛剛重設／清空掉的：拿回來用
 let after = [];            // 重設完那一刻有的東西：再按一次的時候，比得出你後來有沒有再加新的
@@ -67,6 +68,7 @@ export const SET = {
   color: ["QBI bot 的顏色", "點了馬上換。每個 bot 的顏色在「bot」那一頁改"],
   demo: ["示範時間", "這裡的任務、技能、排程都是示範用的，時間走得比真的快，方便你看事情怎麼一站一站往下走"], reset: ["重設示範資料", "回到一開始的樣子。取的名字和選的顏色會留著。"],
   empty: ["清空 bot 的事", "交代過的事、學到的技能、排程會清掉。專案和記憶、名字、顏色會留著，客人的訂單不會動到。"], bring: "把剛剛的拿回來",
+  law: ["隱私權政策", "/desk/privacy"],      // 整頁在伺服器（app-legal.js），示範版沒有
 };
 /** 幫你派工的那一位：上面那行小字、右邊那顆 */
 export const chiefSay = () => (chiefNamed() ? ["幫你派工的是", "改名字"] : ["還沒取名字，先叫它", "取名字"]);
@@ -333,6 +335,7 @@ export default function ConsoleSettingsScreen() {
         <button class="btn btn-soft btn-block" type="button" @click=${() => wipe(drawBring)}>${icon("refresh")}${SET.empty[0]}</button>
         <p class="t-caption t-2">${SET.empty[1]}</p>
         ${Bring()}
+        <a class="btn btn-plain" href=${at(SET.law[1])} target="_blank" rel="noopener">${SET.law[0]}</a>
       </section>`}`,
   });
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;

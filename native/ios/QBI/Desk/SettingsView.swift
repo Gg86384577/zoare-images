@@ -15,11 +15,14 @@ struct SettingsPage: Decodable, Equatable {
     struct Demo: Decodable, Equatable { var title: String, sub: String, clock: String, playing: Bool, state: String, btn: String, speeds: [Named], at: String, note: String }
     struct Wipe: Decodable, Equatable { var title: String, sub: String, btn: String, text: String, bring: String }
     var title: String, sub: String, chief: Chief, autos: [Auto], lead: String, asks: Asks, did: Did, brain: Brain, hours: Hours, color: Words, wipe: Wipe
+    struct Law: Decodable, Equatable { var name: String, url: String }
     var demo: Demo?                              // 正式版照真的時間走，沒有這一段
+    var law: Law?                                // 隱私權政策整頁的網址；示範版沒有
 }
 
 struct SettingsView: View {
     @Environment(Shell.self) private var shell
+    @Environment(\.openURL) private var openURL
     @Environment(Desk.self) private var desk
     var body: some View {
         Load("cset") { (p: SettingsPage) in
@@ -35,6 +38,7 @@ struct SettingsView: View {
                 HoursPart(h: p.hours)
                 Part(title: p.color.title, sub: p.color.text) { ColorPick(list: shell.theme.choices, at: shell.theme.id) { id in Task { await shell.act("color", ["id": .str(id)]) } } }
                 if let d = p.demo { DemoPart(d: d, w: p.wipe) } else { Part(title: p.wipe.title, sub: p.wipe.sub) { WipeBox(w: p.wipe) } }
+                if let l = p.law, let u = URL(string: l.url) { UnderLink(l.name) { openURL(u) }.accessibilityAddTraits(.isLink) }
             }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)

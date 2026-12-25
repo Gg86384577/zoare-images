@@ -15,7 +15,8 @@ import { session, setTier, mainOrders, creditsUsable, creditsWaiting, couponsNow
 import { favs, favItems } from "../data/favs.js";
 import { wishes, listWishes, unreadWishes, waitingWishes } from "../data/wish.js";
 import { notes, listNotes, unreadNotes } from "../data/notes.js";
-import { DEMO, waysOf, settingsRows, privacySay, leaveSay } from "../data/who.js";
+import { DEMO, LAW, waysOf, settingsRows, privacySay, leaveSay } from "../data/who.js";
+import { at } from "../live/api.js";
 import { TIERS } from "../data/rules.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
@@ -137,7 +138,8 @@ export default function Me() {
   function openPrivacy() {
     const v = privacySay(live);
     openSheet({ title: v.title, body: html`${v.need ? html`<div class="notice notice-need"><span>${v.need}</span></div>` : null}${v.lead.map((t) => html`<p class="t-body">${t}</p>`)}
-        <table class="spec"><tbody>${v.rows.map(([a, b]) => html`<tr><th scope="row">${a}</th><td>${b}</td></tr>`)}</tbody></table>` });
+        <table class="spec"><tbody>${v.rows.map(([a, b]) => html`<tr><th scope="row">${a}</th><td>${b}</td></tr>`)}</tbody></table>
+        ${live ? html`<a class="btn btn-soft btn-block" href=${at(LAW.path)} target="_blank" rel="noopener">${LAW.more}</a>` : null}` });
   }
 
   async function leave() { if (await confirmSheet(leaveSay(waysOf(session.get().user)))) logout(); }

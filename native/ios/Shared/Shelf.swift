@@ -13,6 +13,8 @@ final class Shelf {
         self.secrets = secrets
         service = "\(Bundle.main.bundleIdentifier ?? "tw.zoare").\(name)"
         folder = URL.applicationSupportDirectory.appending(path: "shelf-\(name)", directoryHint: .isDirectory)
+        // iPhone 刪掉 app 的時候，鑰匙圈裡的東西會留著。資料夾不在＝剛裝好（或刪掉重裝）：上一次的登入先清掉，不然一打開就是上一個人
+        if !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { for k in secrets { writeSecret(k, nil) } }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 

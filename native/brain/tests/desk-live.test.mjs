@@ -64,7 +64,7 @@ test("正式版走一輪：接上 → 交代 → AI 來領 → 問你 → 用講
 });
 
 test("老闆的鑰匙過期、換一支手機：說得出該怎麼辦，不會當作做好了", async () => {
-  const s = await shop(), p = await s.phone(); await urlOf(p, "claude"); p.off();
+  const s = await shop(), p = await s.phone(); await urlOf(p, "claude"); assert.deepEqual(p.view("cset").law, { name: "隱私權政策", url: `${HOST}/desk/privacy` }); p.off();
   const q = await s.phone({}); assert.equal(await q.act("linkUrl", { ai: "claude" }), false); const one = q.view("link", { ai: "claude" }).one; assert.ok(one.login && !one.ready); const x = await q.act("siriTell", { said: "幫我寫一篇新年的文案" }); assert.match(x.say, /後台還沒連上/); q.off();
 });
 
