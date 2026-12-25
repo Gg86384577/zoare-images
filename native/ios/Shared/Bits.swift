@@ -1,0 +1,208 @@
+import SwiftUI
+
+/// 價格：NT$ 小小的在左上角，數字很大
+struct Price: View {
+    let n: Int
+    var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text("NT$").font(.slim(sign)).baselineOffset(lift)
+            Text(comma(n)).font(.fat(size)).contentTransition(.numericText(value: Double(n)))
+            if let tag { Text("／\(tag)").font(.subheadline.weight(.semibold)).padding(.leading, 4) }
+            if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
+            if let vip {
+                VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9)
+            }
+        }
+        .lineLimit(1).fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(said)
+    }
+    private var sign: CGFloat { max(12, size * 0.36) }
+    private var lift: CGFloat { size * 0.34 }
+    private var said: String {
+        var s = nt(n)
+        if let tag { s += "，一\(tag)" }
+        if let was { s += "，原價 \(nt(was))" }
+        if let vip { s += "，VIP 價 \(nt(vip))" }
+        return s
+    }
+}
+
+/// 徽章：現貨是灰的、預購是黃的、跳樓大拍賣用最顯眼的
+struct Mark: Decodable, Equatable, Hashable { var k: String, t: String }
+struct Badge: View {
+    let mark: Mark
+    @Environment(Shell.self) private var shell
+    var body: some View {
+        let hot = mark.k == "hot"
+        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 4)
+            .foregroundStyle(hot ? shell.theme.cover.ink : .ink)
+            .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? shell.theme.cover.vivid : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
+    }
+}
+
+/// 倒數：每一秒自己跳
+struct Countdown: View {
+    let end: Double                    // 1970 年起算的毫秒（大腦給的）
+    var word = "結單 "
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in Text(Self.text(end, t.date, word)).monospacedDigit() }
+            .accessibilityLabel(Self.text(end, .now, word))
+    }
+    static func text(_ end: Double, _ now: Date, _ word: String) -> String {
+        let s = Int(max(0, end / 1000 - now.timeIntervalSince1970))
+        guard s > 0 else { return "已結單" }
+        let hms = String(format: "%02d:%02d:%02d", s / 3600 % 24, s / 60 % 60, s % 60)
+        return word + (s >= 86400 ? "\(s / 86400) 天 \(hms)" : hms)
+    }
+}
+
+/// 翻頁鐘：04 時 59 分 57 秒，一個數字一格，跳的時候往下翻
+struct FlipClock: View {
+    let end: Double
+    var size: CGFloat = 20, word: String?
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            HStack(spacing: 5) {
+                ForEach(Self.parts(end, t.date), id: \.u) { p in
+                    HStack(spacing: 2) { ForEach(Array(p.n.enumerated()), id: \.offset) { _, c in digit(String(c)) } }
+                    Text(p.u).font(.caption.weight(.semibold))
+                }
+                if let word { Text(word).font(.subheadline.weight(.bold)).padding(.leading, 3) }
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(Countdown.text(end, .now, "結單倒數 "))
+    }
+    private func digit(_ d: String) -> some View {
+        Text(d).font(.fat(size)).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
+            .frame(width: size * 0.86, height: size * 1.36)
+            .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.08), radius: 2, y: 1) }
+    }
+    struct Part { var n: String, u: String }
+    static func parts(_ end: Double, _ now: Date) -> [Part] {
+        let s = Int(max(0, end / 1000 - now.timeIntervalSince1970)), p = { (n: Int) in String(format: "%02d", n) }
+        return s >= 86400 ? [Part(n: p(s / 86400), u: "天"), Part(n: p(s / 3600 % 24), u: "時"), Part(n: p(s / 60 % 60), u: "分")] : [Part(n: p(s / 3600), u: "時"), Part(n: p(s / 60 % 60), u: "分"), Part(n: p(s % 60), u: "秒")]
+    }
+}
+
+/// 一段的標題：大字、下面一句小字、右邊「看全部」
+struct Head: View {
+    let title: String
+    var sub: String?, more: String?, go: (() -> Void)?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.ming(23)).accessibilityAddTraits(.isHeader)
+                if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
+            }
+            Spacer(minLength: 12)
+            if let more, let go {
+                Button(action: go) { HStack(spacing: 3) { Text(more); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) }.font(.note.weight(.medium)).foregroundStyle(Color.ink2).frame(minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.card)
+            }
+        }
+    }
+}
+
+/// 進度條：第一次出現的時候從頭長出來
+struct Bar: View {
+    let pct: Int
+    var height: CGFloat = 8, color = Color.ink, back = Color.track
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        GeometryReader { g in
+            Capsule().fill(back).overlay(alignment: .leading) { Capsule().fill(color).frame(width: max(height, g.size.width * CGFloat(shown || still ? min(100, max(0, pct)) : 0) / 100)) }
+        }
+        .frame(height: height)
+        .animation(.spring(response: 0.9, dampingFraction: 0.86), value: pct)
+        .onAppear { withAnimation(.spring(response: 1, dampingFraction: 0.86).delay(0.12)) { shown = true } }
+        .accessibilityElement().accessibilityLabel("進度").accessibilityValue("百分之 \(pct)")
+    }
+}
+
+/// 1、2、3 的圓圈
+struct Num: View {
+    let n: Int
+    var size: CGFloat = 30
+    var body: some View { Text("\(n)").font(.slim(size * 0.46)).frame(width: size, height: size).background { Circle().fill(Color.shelf) }.accessibilityHidden(true) }
+}
+
+/// 灰底、圓角的一塊
+struct Box<C: View>: View {
+    var fill = Color.shelf, pad: CGFloat = 16
+    @ViewBuilder let content: C
+    var body: some View { content.padding(pad).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(fill) } }
+}
+
+/// 規格表的一列
+struct SpecRow<V: View>: View {
+    let k: String
+    @ViewBuilder let v: V
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(k).font(.note).foregroundStyle(Color.ink2).frame(width: 66, alignment: .leading)
+            v.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 12).overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 跳出來的一句話：玻璃膠囊，可以帶一顆按鈕，往下滑就收掉
+struct ToastView: View {
+    @Environment(Shell.self) private var shell
+    @State private var pull: CGFloat = 0
+    var body: some View {
+        if let t = shell.toast {
+            HStack(spacing: 10) {
+                Image(systemName: Icon.name(t.icon)).font(.system(size: 15, weight: .bold))
+                Text(t.text).font(.subheadline.weight(.semibold)).lineLimit(3)
+                if let a = t.action { Button(a) { shell.tapToast(t) }.font(.subheadline.weight(.bold)).buttonStyle(.card).padding(.leading, 6).frame(minHeight: 44).underline() }
+            }
+            .padding(.horizontal, 18).padding(.vertical, t.action == nil ? 13 : 3)
+            .glass(Capsule())
+            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, 66)
+            .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
+            .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
+            .id(t.id)
+            .task(id: t.id) { AccessibilityNotification.Announcement(t.text).post(); try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
+        }
+    }
+}
+
+/// 大腦用的圖示名字 → iPhone 內建的圖示
+enum Icon {
+    private static let map = ["check": "checkmark.circle.fill", "alert": "exclamationmark.triangle.fill", "cart": "cart.fill", "store": "storefront.fill", "eye": "eye.fill", "heart": "heart.fill", "chat": "message.fill", "star": "star.fill", "x": "xmark", "refresh": "arrow.clockwise", "trash": "trash.fill", "copy": "doc.on.doc.fill", "box": "shippingbox.fill", "clock": "clock.fill", "user": "person.fill", "undo": "arrow.uturn.backward"]
+    static func name(_ n: String) -> String { map[n] ?? "info.circle.fill" }
+}
+
+/// 加入購物車：商品從畫面中間飛進下面的購物車，愈飛愈小
+struct FlightView: View {
+    var seat: CGFloat = 0.7            // 購物車在分頁列的哪個位置（0 最左、1 最右）
+    @Environment(Shell.self) private var shell
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var t = 0.0
+    var body: some View {
+        GeometryReader { g in
+            if let f = shell.flight, !still {
+                Pic(shot: f.shot, size: 150).frame(width: 150, height: 150)
+                    .modifier(Arc(t: t, room: g.size, seat: seat))
+                    .task(id: f.id) { t = 0; withAnimation(.easeIn(duration: 0.55)) { t = 1 }; try? await Task.sleep(for: .milliseconds(600)); shell.landed(f) }
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+/// 拋物線：每一格畫面都重新算位置，才會走弧線，不是直直地滑過去
+private struct Arc: ViewModifier, Animatable {
+    var t: Double
+    let room: CGSize, seat: CGFloat
+    var animatableData: Double { get { t } set { t = newValue } }
+    func body(content: Content) -> some View {
+        let x = room.width * (0.5 + (seat - 0.5) * t)
+        let y = room.height * 0.55 + (room.height * 0.45 - 34) * t * t - 70 * sin(t * .pi)
+        content.scaleEffect(1 - 0.84 * t).rotationEffect(.degrees(t * 24)).opacity(t > 0.96 ? 0 : 1).position(x: x, y: y)
+    }
+}

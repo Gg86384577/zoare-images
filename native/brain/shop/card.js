@@ -1,0 +1,41 @@
+// 給 Swift 畫的小零件：商品卡、照片、價格、湊單進度。每一頁都從這裡拿，長相才會一樣。
+// 這裡只決定「寫什麼」，規則（價格、門檻、交期）一律用網頁版那一份。
+import { hasCut, shotSrc, shotRatio, pageOf } from "../../../app/js/core/shot.js";
+import { cardLine } from "../../../app/js/data/cardline.js";
+import { priceOf, vipSave, badgeOf, poolView, unitOf } from "../../../app/js/data/rules.js";
+import { sizeShort } from "../../../app/js/data/size.js";
+import { liveTier } from "../../../app/js/data/session.js";
+import { isFav } from "../../../app/js/data/favs.js";
+
+/** 商品要開哪一種商品頁 */
+export const routeOf = (item) => (item.line === "daigou" ? "dproduct" : item.line === "women" ? "wproduct" : "product");
+
+/** 照片：src 圖檔、cut 去了背（直接壓在底色上、有影子）、r 寬高比、pg 放在哪一頁的顏色最清楚 */
+export const shot = (item) => ({ src: shotSrc(item) || "", cut: hasCut(item), r: Math.round(shotRatio(item) * 1000) / 1000, pg: pageOf(item) });
+/** 訂單、購物車的一行只有圖檔（{ id, img }）也可以用 */
+export const pic = (x) => (x ? shot(x) : { src: "", cut: false, r: 1, pg: "lemon" });
+
+/** 價格：n 多少錢；沒有標價的寫 words。vip＝旁邊提示的 VIP 價（自己就是 VIP、代購、拍賣不寫） */
+export function price(item, { tier = liveTier(), small = false, hint = true } = {}) {
+  if (item.quote) return { n: null, words: item.line === "daigou" ? "價格還沒公布" : "私訊報價", vip: null };
+  const save = tier === "vip" || !hint || item.line === "daigou" ? 0 : vipSave(item, { small });
+  return { n: priceOf(item, tier, { small }), words: null, vip: save ? priceOf(item, "vip", { small }) : null };
+}
+
+/** 徽章：日本現貨／日本預購／韓國現貨／中國現貨／代購；跳樓大拍賣另外標 */
+export const badge = (item) => (item.clr ? { k: "hot", t: "跳樓大拍賣" } : (({ kind, text }) => ({ k: kind, t: text }))(badgeOf(item)));
+
+/** 商品卡 */
+export function card(item, { tier, hint = true } = {}) {
+  const l = cardLine(item);
+  return { id: item.id, route: routeOf(item), line: item.line, name: item.name, series: item.series || "", shot: shot(item), price: price(item, { tier, hint }), badge: badge(item), meta: l.text || null, end: l.end || null, size: sizeShort(item) || null, fav: isFav(item.id) };
+}
+
+/** 一條湊單進度；沒有這一組就是 null */
+export function pool(p) {
+  const v = poolView(p);
+  return v ? { id: v.id, label: v.label, code: v.label.replace(/^湊單組\s*/, ""), pct: v.pct, text: v.text, target: v.target } : null;
+}
+
+/** 一次要買幾個，短的說法：「3 個起」「整箱 48 個」「整盒 10 個」 */
+export const unitShort = (item, opts) => (item.boxed ? `${item.type === "盒玩・盲盒" ? "整盒" : "整箱"} ${unitOf(item, opts)} 個` : `${unitOf(item, opts)} 個起`);

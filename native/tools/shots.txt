@@ -1,0 +1,13 @@
+# 名字 | 打開 app 帶的參數（-signed 示範登入、-screen 哪一頁、-params 帶什麼、-do 先做什麼、-scroll 捲到第幾段）
+login        |
+home-jp      | -signed
+home-jp2     | -signed -scroll 2
+home-jp3     | -signed -scroll 4
+home-women   | -signed -do '[["line",{"line":"women"}]]'
+home-daigou  | -signed -do '[["line",{"line":"daigou"}]]'
+home-daigou2 | -signed -do '[["line",{"line":"daigou"}]]' -scroll 2
+browse       | -signed -screen browse
+browse-q     | -signed -screen browse -params '{"q":"沒有這個東西"}'
+product      | -signed -screen product -params '{"id":"p046"}'
+product2     | -signed -screen product -params '{"id":"p046"}' -scroll 1
+product3     | -signed -screen product -params '{"id":"p046"}' -scroll 2

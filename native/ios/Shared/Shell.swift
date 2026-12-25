@@ -1,0 +1,188 @@
+import Observation
+import SwiftUI
+
+/// 一頁：叫什麼、帶什麼。zoom＝從哪張卡片點進來的（照片會從那張卡片長大成這一頁）
+struct Route: Hashable, Identifiable {
+    var name: String
+    var params: Args = [:]
+    var zoom: String?
+    var id: Self { self }
+    init(_ name: String, _ params: Args = [:], zoom: String? = nil) { self.name = name; self.params = params; self.zoom = zoom }
+}
+
+/// 跳出來的一句話
+struct Toast: Equatable, Identifiable {
+    let id = UUID()
+    var text: String, icon = "check", action: String? = nil, tap: Int? = nil, ms = 2200.0
+    /// 這一頁自己放的按鈕（去看看、復原…）
+    var run: (@MainActor () -> Void)?
+    static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
+}
+
+/// 打開 app 之後大腦說的：要不要先登入、要直接去哪
+struct Opening: Decodable, Equatable {
+    struct Go: Decodable, Equatable { var route: String?, params: Args?, say: String? }
+    var login: Bool, why: String, offline: String, say: String, go: Go?
+}
+
+/// 整個 app 現在的樣子：在哪個分頁、每個分頁疊了幾頁、顏色、跳出來的話。畫面都看這一個。
+@MainActor @Observable final class Shell {
+    enum Stage: Equatable { case opening, login(Opening), inside }
+
+    private(set) var stage: Stage = .opening
+    private(set) var theme = Theme.plain
+    /// 資料變了幾次：每一頁看著它，變了就重新問大腦
+    private(set) var tick = 0
+    private(set) var badges: [String: Int] = [:]
+    var tab: String
+    var paths: [String: [Route]] = [:]
+    var toast: Toast?
+    /// 正在飛進購物車的那一樣
+    private(set) var flight: Flight?
+    struct Flight: Equatable, Identifiable { let id = UUID(); var shot: Shot }
+    func fly(_ shot: Shot) { flight = Flight(shot: shot) }
+    func landed(_ f: Flight) { if flight == f { flight = nil } }
+    /// 帶去別的分頁的東西（例如從首頁帶著分類去逛逛）
+    var parcel: [String: Args] = [:]
+    /// 從連結打開的：登入完直接去那裡
+    private var start = ""
+
+    /// 整個 app 只有一個
+    static private(set) weak var current: Shell?
+    @ObservationIgnored private(set) var brain: Brain!
+    @ObservationIgnored private var warmed: [String: Data] = [:]
+    let live: Bool
+
+    init(home: String, pack: String, live: String?, secrets: Set<String>) {
+        tab = home
+        self.live = live != nil
+        let shelf = Shelf(name: live == nil ? "demo" : "live", secrets: secrets)
+        if Launch.fresh { shelf.wipe() }
+        Self.current = self
+        brain = Brain(pack: Pack.url(pack), live: live, shelf: shelf) { [weak self] name, data in Task { @MainActor in self?.heard(name, data) } }
+    }
+
+    // MARK: 打開、登入
+
+    func open(token: String = "") async {
+        do {
+            let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["token": .str(token), "start": .str(start)]))
+            await repaint()
+            if o.login { withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
+            await warm(Route("home"))
+            withAnimation(.smooth(duration: 0.5)) { stage = .inside }
+            start = ""
+            if let say = o.go?.say { self.say(say, icon: "alert") }
+            if let r = o.go?.route { push(Route(r, o.go?.params ?? [:])) }
+        } catch {
+            withAnimation { stage = .login(Opening(login: true, why: "", offline: error.localizedDescription, say: "", go: nil)) }
+        }
+    }
+    /// 有人點了連結（https://…/app/?p=商品，或 zoare://…）
+    func link(_ url: URL) async {
+        guard let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery, !q.isEmpty else { return }
+        guard stage == .inside else { start = "?\(q)"; if case .login = stage { await open() }; return }
+        if let go = try? await brain.act("land", ["query": .str("?\(q)")], as: Opening.Go?.self) {
+            if let say = go.say { self.say(say, icon: "alert") }
+            if let r = go.route { push(Route(r, go.params ?? [:])) }
+        }
+    }
+
+    // MARK: 換頁
+
+    var path: [Route] { get { paths[tab] ?? [] } set { paths[tab] = newValue } }
+
+    /// 打開一頁：先問好這一頁要寫什麼再推進去，一進去就是滿的，不會先閃一下空白
+    func push(_ r: Route) { Task { await warm(r); path.append(r); tellPlace() } }
+    func go(_ name: String, _ params: Args = [:], zoom: String? = nil) {
+        if Self.roots.contains(name) { toTab(name, params) } else { push(Route(name, params, zoom: zoom)) }
+    }
+    static let roots: Set<String> = ["home", "browse", "mall", "cart", "me"]
+    /// 換到那個分頁的第一頁
+    func toTab(_ name: String, _ params: Args = [:]) {
+        if !params.isEmpty { parcel[name] = params }
+        paths[name] = []
+        tab = name
+        tellPlace()
+    }
+    /// 換成另一頁（同款的另一款），上一頁還是原本的上一頁
+    func swap(_ r: Route) { Task { await warm(r); var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { if !path.isEmpty { path.removeLast() }; path.append(r) }; tellPlace() } }
+    func back() { if !path.isEmpty { path.removeLast(); tellPlace() } }
+    func tellPlace() { let r = path.last ?? Route(tab); brain.stand(r.name, r.params, depth: path.count + 1) }
+
+    /// 先把那一頁的內容問好放著
+    func warm(_ r: Route) async {
+        guard let page = Self.pages[r.name], let d = try? await brain.view(page.view, page.args(r.params)) else { return }
+        warmed[page.view + page.args(r.params).text] = d
+    }
+    func peek<T: Decodable>(_ view: String, _ args: Args) -> T? { warmed.isEmpty ? nil : warmed[view + args.text].flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    func forget(_ view: String, _ args: Args) { if !warmed.isEmpty { warmed[view + args.text] = nil } }
+    /// 每一頁問大腦哪一個 view（名字不一樣、參數要改的才寫）；app 開始時各自填好
+    struct Page { var view: String, args: (Args) -> Args = { $0 } }
+    static var pages: [String: Page] = [:]
+
+    // MARK: 說話、做事
+
+    func say(_ text: String, icon: String = "check", action: String? = nil, run: (@MainActor () -> Void)? = nil) {
+        toast = Toast(text: text, icon: icon, action: action, ms: action == nil ? 2400 : 5000, run: run)
+    }
+    /// 做一件事，不行的話把大腦說的原因跳出來。回傳有沒有做成
+    @discardableResult func act(_ name: String, _ args: Args = [:]) async -> Data? {
+        do { return try await brain.act(name, args) } catch { say(error.localizedDescription, icon: "alert"); return nil }
+    }
+    func act<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async -> T? { await act(name, args).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    func tapToast(_ t: Toast) {
+        toast = nil
+        if let run = t.run { run() } else if let id = t.tap { Task { await act("toastTap", ["id": .int(id)]) } }
+    }
+
+    // MARK: 大腦說的話
+
+    private struct Nav: Decodable { var how: String, route: String?, tab: String?, params: Args? }
+    private struct Said: Decodable { var id: Int, text: String, icon: String?, action: String?, ms: Double? }
+
+    private func heard(_ name: String, _ data: Data) {
+        switch name {
+        case "changed": Task { await repaint() }
+        case "restart": paths = [:]; Task { await open() }
+        case "toast":
+            guard let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
+            toast = Toast(text: t.text, icon: t.icon ?? "check", action: t.action, tap: t.id, ms: t.ms ?? 2400)
+        case "nav":
+            guard let n = try? JSONDecoder().decode(Nav.self, from: data) else { return }
+            switch n.how {
+            case "push": if let r = n.route { go(r, n.params ?? [:]) }
+            case "replace": if let r = n.route { swap(Route(r, n.params ?? [:])) }
+            case "tab": if let t = n.tab { toTab(t, n.params ?? [:]) }
+            case "back": back()
+            default: tick += 1
+            }
+        default: break
+        }
+    }
+    /// 資料變了：顏色、分頁上的數字重拿一次，然後叫每一頁重新問
+    private func repaint() async {
+        if let t = try? await brain.view("theme", as: Theme.Raw.self) { let next = Theme(t); if next != theme { withAnimation(.smooth) { theme = next } } }
+        if let b = try? await brain.view("tabs", as: [String: Int].self), b != badges { badges = b }
+        tick += 1
+    }
+}
+
+/// 用電腦打開時帶的參數（自動截圖用）：-screen product -params '{"id":"p046"}' -signed -fresh
+enum Launch {
+    static let args = ProcessInfo.processInfo.arguments
+    static func value(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+    static let screen = value("-screen"), params = value("-params").flatMap { try? JSONDecoder().decode(Args.self, from: Data($0.utf8)) } ?? [:]
+    static let signed = args.contains("-signed"), fresh = args.contains("-fresh")
+    /// 進來之後先做幾件事（放東西進購物車、換一區…）：-do '[["line",{"line":"women"}]]'
+    static let first: [(String, Args)] = (value("-do").flatMap { try? JSONDecoder().decode([[JSON]].self, from: Data($0.utf8)) } ?? []).compactMap { a in a.first?.string.map { ($0, a.count > 1 ? a[1].object ?? [:] : [:]) } }
+    /// 要自己往下捲多少（自動截圖用）
+    static let scroll = value("-scroll").flatMap(Double.init) ?? 0
+}
+
+/// app 裡帶著的資料夾：商品資料、照片、規則
+enum Pack {
+    nonisolated(unsafe) private static var root = Bundle.main.bundleURL
+    static func url(_ name: String) -> URL { root = Bundle.main.bundleURL.appending(path: name, directoryHint: .isDirectory); return root }
+    static func file(_ path: String) -> URL { root.appending(path: path) }
+}

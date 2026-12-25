@@ -1,0 +1,5 @@
+node_modules
+# 打包出來的東西：npm run build 會重做
+ios/Packs/
+ios/build/
+xcuserdata/

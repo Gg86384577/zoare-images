@@ -11,10 +11,10 @@ import { Yen } from "../core/print.js";
 import { SizeMark } from "../core/sizes.js";
 export { SectionHead } from "../core/section.js";
 import { session, setLine, liveTier, leftNow } from "../data/session.js";
-import { famCount } from "../data/catalog.js";
+import { cardLine } from "../data/cardline.js";
 import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
-import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView, dgState } from "../data/rules.js";
+import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView } from "../data/rules.js";
 
 /**
  * 三區，名字和順序跟 LINE 官方帳號選單上面那一排一樣（老闆 12/24）：IP批發｜女裝批發｜各國代購。
@@ -88,20 +88,10 @@ export function PriceText(item, { tier = tierNow(), small = false, size = "card"
   return html`<span class="price-row">${main}<span class="vip">VIP<br>${nt(priceOf(item, "vip", { small }))}</span></span>`;
 }
 
-/** 一次要買幾個，或現在該注意的事：倒數、剩幾個、代購怎麼收費 */
+/** 一次要買幾個，或現在該注意的事：倒數、剩幾個、代購怎麼收費（寫什麼由 data/cardline.js 決定，手機原生版也用那一份） */
 export function lineTwo(item) {
-  if (item.deadline) return Countdown(item.deadline, { prefix: "結單 " });
-  if (item.line === "daigou") {
-    const s = dgState(item), end = item.dg?.closeAt;
-    if (s !== "open") return s === "closed" ? "已結單" : item.quote ? "價格公布後開放" : "還沒開放";
-    if (end && end - Date.now() < 3 * 86400000) return Countdown(end, { prefix: "結單 " });
-    return item.dg?.mode === "self" ? "代購費／個" : "含代買";
-  }
-  const left = item.clr ? leftNow(item) : null;                    // 跳樓大拍賣：扣掉已經下單的，才是現在剩的
-  if (left != null) return left > 0 ? `剩 ${left} 個` : "賣完了";
-  if (item.line === "women") return `每款 ${item.min || 2} 件起`;
-  const pack = item.packText.replace(/，.*$/, "").replace(/・隨機出貨$/, ""), n = famCount(item);
-  return n > 1 ? `${pack}・共 ${n} 款` : pack;
+  const x = cardLine(item);
+  return x.end ? Countdown(x.end, { prefix: "結單 " }) : x.text;
 }
 
 /**

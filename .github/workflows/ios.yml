@@ -1,8 +1,9 @@
+# iPhone 原生 app：規則用同一份 → 跑測試；畫面用 Swift 寫 → 在雲端的 Mac 編譯、模擬器打開拍照
 name: iPhone app
 on:
   push:
     branches: ["claude/modest-feynman-4vc1t7"]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
+    paths: ["native/**", "app/js/**", "app/data/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,17 +11,31 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  look:
-    runs-on: macos-26
+  brain:
+    name: 規則
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: What is on this machine
-        run: |
-          sw_vers
-          xcodebuild -version
-          ls /Applications | grep -i xcode
-          swift --version
-          which xcodegen tuist swiftlint swiftformat magick ffmpeg cwebp || true
-          xcrun simctl list runtimes
-          xcrun simctl list devices available | head -40
-          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - run: npm ci --no-audit --no-fund
+        working-directory: native
+      - run: npm test
+        working-directory: native
+  app:
+    name: 畫面
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: native
+      - run: tools/shots.sh
+        working-directory: native
