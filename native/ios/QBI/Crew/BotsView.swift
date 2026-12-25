@@ -102,7 +102,12 @@ private struct BotsBody: View {
             .buttonStyle(.card)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(p.n)").font(.fat(62, .largeTitle)).contentTransition(.numericText(value: Double(p.n))).animation(.slap, value: p.n)
-                Text(p.tail).font(.ming(27, .title)).lineLimit(2).minimumScaleFactor(0.7).contentTransition(.opacity)
+                ViewThatFits(in: .horizontal) {          // 差一個字就換行很難看：先縮一點點，真的放不下才兩行
+                    Text(p.tail).font(.ming(27, .title)).lineLimit(1)
+                    Text(p.tail).font(.ming(24, .title)).lineLimit(1)
+                    Text(p.tail).font(.ming(27, .title)).lineLimit(2).minimumScaleFactor(0.7)
+                }
+                .contentTransition(.opacity)
             }
             .frame(minHeight: 60, alignment: .leading).padding(.trailing, 92).accessibilityElement(children: .combine).headline(past)
             Text(p.line).font(.note).foregroundStyle(Color.ink3).padding(.top, 4).padding(.trailing, 92).contentTransition(.opacity)

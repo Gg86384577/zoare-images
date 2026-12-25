@@ -2567,10 +2567,16 @@ const bigSum = (x) => x.r === "money" || x.r === "part" || (x.r === "num" && (PR
 /* 一個字有兩種用法的，看前一個（p）、後一個（n、n2）、整句（a）再決定：還錢／還沒、要 30 個／要出貨、叫他來／叫一批 */
 const act = (y) => VERB.has(y?.r), who = (y) => PARTY.has(y?.r) || ["land", "all", "heads"].includes(y?.r), sum = (y) => ["cash", "money", "num", "part"].includes(y?.r);
 const orElse = (other, strict) => (p, n, n2) => (who(n) || (n?.r === "prep" && who(n2)) || (n?.raw && !strict) || n?.r === "me" ? "tell" : other);
+/** 「叫吉伊卡哇的貨」「叫史努比那批貨」：從下一個字到「貨」（或娃娃、吊飾）都在說是哪一種，後面也沒有要誰去做什麼 → 是叫貨，不是叫一個人（「叫小安的貨先不要寄」後面還有事，不是） */
+function whichGoods(l) {
+  const k = l.findIndex((y) => y.r === "goods"); if (k < 2 || !l[0].raw || !(l[k - 1].r === "de" || /^[那這]/.test(l[k - 1].t))) return false;
+  const rest = l.slice(k + 1), then = rest.findIndex((y) => y.r === "then");      // 「叫吉伊卡哇的貨再發文」：再後面是下一件
+  return l.slice(0, k).every((y) => y.raw || ["x", "de"].includes(y.r) || y.t === "比") && (then < 0 ? rest : rest.slice(0, then)).every((y) => ["num", "count", "bit", "done", "late"].includes(y.r));
+}
 const TWO = {
   還: (p, n) => (!n || who(n) || ["掉", "清", "了"].includes(n.t) || n.r === "send" || sum(p) || sum(n) ? "back" : "lead"),
   對: (p, n) => (who(n) ? "prep" : "look"),
-  叫: orElse("weak"), 請: orElse("lead"), 讓: orElse("lead", true),
+  叫: (p, n, n2, a, i) => (whichGoods(a.slice(i + 1)) ? "weak" : orElse("weak")(p, n, n2)), 請: orElse("lead"), 讓: orElse("lead", true),
   要: (p, n) => (act(n) || ["lead", "time", "prep", "ba", "then", "bad", "dir"].includes(n?.r) ? "lead" : "weak"),
   回: (p) => (act(p) ? "dir" : "tell"),
   // 「匯給他」「寫好給客人」的給接在動作後面；前面沒有動作，給就是送出去
