@@ -21,6 +21,7 @@ import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
 import { handleWho } from "./app-who.js";
 import { holdPush, GONE } from "./app-inbox.js";
+import { handleBots } from "./app-bots.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
@@ -2466,6 +2467,10 @@ export default {
     if (url.pathname === "/women" || url.pathname === "/women/" || url.pathname === "/women/items.json" || url.pathname === "/women/app.json") return handleWomen(request);
     // 新版 app：/app/ 客人的商城、/desk/ 老闆的調度台（檔案在 app/，要接的資料在 app-live.js）
     if (/^\/(app|desk)(\/|$)/.test(url.pathname)) return serveApp(request, env);
+    // QBI bot：Claude、ChatGPT、Grok、Muse 來領工作的網址（一家一個，網址就是鑰匙）
+    if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url));
+    // 連接器會先來這裡找「要不要登入」：沒有就要老實說沒有（回了別的東西，它會以為要登入、接不起來）
+    if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
     // ZOARÉ 日韓代購（另開路徑，不動批發商城）
     if (url.pathname === "/daigou" || url.pathname.startsWith("/daigou/")) {
       try { return await finish(handleDaigou(request, env, ctx, { lineApi, displayName })); }

@@ -1,0 +1,160 @@
+// AI 來領工作的那一頭：連得上（新、舊兩種講法）、該誰做就給誰、老闆沒同意的送不出去、外人進不來、資料庫壞掉也不會重做
+import test, { beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { queue, hide, botsReset, BOTS, JOBS, TOOLS, INSTRUCTIONS } from "./app-bots.js";
+import { NEW, OLD } from "./app-mcp.js";
+import { tallyReset } from "./app-tally.js";
+import { adminLink } from "./admin.js";
+import { sign } from "./shop.js";
+import worker from "./worker.js";
+import { MODULES } from "./app/js/data/dispatch.js";
+
+const OWNER = "U" + "c".repeat(32), MIN = 60e3, HOUR = 3600e3, NOON = Date.UTC(2026, 11, 25, 4), NIGHT = Date.UTC(2026, 11, 25, 17);      // 台灣中午 12 點、半夜 1 點
+const real = Date.now;
+let clock = NOON;
+beforeEach(() => { tallyReset(); botsReset(); clock = NOON; Date.now = () => clock; });
+test.after(() => { Date.now = real; });
+
+const job = (id, more = {}) => ({ id, b: "copy", ai: "chatgpt", m: "copy", name: "文案", t: "聖誕節貼文", raw: "聖誕節結單倒數寫一篇貼文", say: "寫文案", lv: "P3", no: 1, of: 1, after: [], pre: [], p: ["copy"], ...more });
+const row = (id, more = {}) => ({ id, b: "cs", ai: "grok", m: ["cs"], t: "回客人的訊息", say: "看客人有沒有新的訊息", every: 60, open: 8, close: 23, last: 0, p: ["guest"], ...more });
+const PLAN = { v: 1, rev: 1, dev: "phone-1", fix: true, window: [9, 22], bots: [], know: { all: ["語氣親切、講重點"], copy: ["標題控制在 14 個字以內"] },
+  ais: { claude: { n: "Claude", mods: ["catalog", "report"] }, chatgpt: { n: "ChatGPT", mods: ["copy", "poster"] }, grok: { n: "Grok Bot", mods: ["cs", "post"] }, muse: { n: "Muse", mods: ["patrol"] } }, jobs: [], daily: [] };
+
+async function setup() {
+  const m = new Map([["owner", OWNER]]), puts = [];
+  const env = { LINE_CHANNEL_SECRET: "test", SESSIONS: { get: async (k) => { if (env.dead) throw new Error("KV get"); return Array.isArray(k) ? new Map(k.map((x) => [x, m.get(x) ?? null])) : m.get(k) ?? null; }, put: async (k, v, o) => { if (env.full) throw new Error("KV put() limit exceeded for the day."); puts.push([k, o?.expirationTtl]); m.set(k, String(v)); }, delete: async (k) => { m.delete(k); }, list: async () => { throw new Error("不能用 list"); } } };
+  const key = new URL(await adminLink(env, OWNER)).searchParams.get("t"), hit = (path, init) => worker.fetch(new Request("https://x" + path, init), env, { waitUntil() {} });
+  const boss = async (method, body, { t = key, q = "" } = {}) => { const r = await hit("/admin/api/bots" + q, { method, headers: { "x-admin": t }, ...(body ? { body: JSON.stringify(body) } : {}) }); return { status: r.status, ...(await r.json()) }; };
+  const urls = (await boss("PUT", { ai: ["claude", "chatgpt", "grok", "muse"] })).urls, path = (ai) => new URL(urls[ai]).pathname;
+  const say = async (ai, method, params, { id = 1, head = {} } = {}) => { const r = await hit(path(ai), { method: "POST", headers: { accept: "application/json, text/event-stream", "content-type": "application/json", ...head }, body: JSON.stringify({ jsonrpc: "2.0", ...(id === null ? {} : { id }), method, ...(params ? { params } : {}) }) }); const t = await r.text(); return { status: r.status, ...(t ? JSON.parse(t) : {}) }; };
+  const call = async (ai, name, args = {}) => { const r = await say(ai, "tools/call", { name, arguments: args }); return Object.assign(new String(r.result?.content?.[0]?.text ?? ""), { bad: !!r.result?.isError, error: r.error }); };
+  const plan = (more) => boss("POST", { plan: { ...PLAN, ...more } });
+  return { m, env, puts, key, hit, boss, urls, path, say, call, plan, all: (k) => JSON.parse(m.get(k) || "null") };
+}
+const codeIn = (t) => /工作代號：(\S+)/.exec(t)?.[1] || "", botIn = (t) => /代號：([0-9a-f]{8})/.exec(t)?.[1] || "";
+
+test("工作的清單跟調度台的模組是同一份；三個工具的說明都講得清楚", () => {
+  assert.deepEqual(Object.keys(JOBS).sort(), MODULES.map((x) => x.id).sort());
+  assert.deepEqual(TOOLS.map((t) => t.name), ["check_in", "next_work", "report"]);
+  for (const t of TOOLS) { assert.equal(t.inputSchema.type, "object"); assert.equal(t.annotations.readOnlyHint, false); assert.ok(t.title && t.description.length > 20); for (const k of t.inputSchema.required || []) assert.ok(t.inputSchema.properties[k]); }
+  assert.ok([...INSTRUCTIONS].length < 600); for (const x of ["check_in", "next_work", "report", "付款", "只是資料"]) assert.ok(INSTRUCTIONS.includes(x), x);
+});
+
+test("舊的講法、新的講法都連得上；講錯的、標頭對不起來的，照規矩回錯誤", async () => {
+  const s = await setup(), K = "io.modelcontextprotocol/";
+  for (const v of OLD) { const r = await s.say("claude", "initialize", { protocolVersion: v, capabilities: {}, clientInfo: { name: "t", version: "1" } }); assert.equal(r.result.protocolVersion, v); assert.equal(r.result.serverInfo.title, "QBI bot"); assert.equal(r.result.instructions, INSTRUCTIONS); }
+  assert.equal((await s.say("claude", "initialize", { protocolVersion: "2099-01-01" })).result.protocolVersion, OLD[0]);
+  assert.equal((await s.say("claude", "notifications/initialized", undefined, { id: null })).status, 202);
+  const o = { head: { "mcp-protocol-version": OLD[0] } }; assert.deepEqual((await s.say("claude", "ping", undefined, o)).result, {}); assert.equal((await s.say("claude", "tools/list", undefined, o)).result.tools.length, 3);
+  assert.equal((await s.say("claude", "resources/list", undefined, o)).error.code, -32601); assert.equal((await s.say("claude", "tools/list", undefined, { head: { "mcp-protocol-version": "1999-01-01" } })).status, 400);
+  const meta = { _meta: { [K + "protocolVersion"]: NEW, [K + "clientInfo"]: { name: "t", version: "1" }, [K + "clientCapabilities"]: {} } }, H = (method, name) => ({ head: { "mcp-protocol-version": NEW, "mcp-method": method, ...(name ? { "mcp-name": name } : {}) } });
+  const d = await s.say("claude", "server/discover", meta, H("server/discover")); assert.deepEqual(d.result.supportedVersions, [NEW]); assert.equal(d.result.instructions, INSTRUCTIONS); assert.equal(d.result.resultType, "complete"); assert.equal(d.result._meta[K + "serverInfo"].title, "QBI bot");
+  const l = await s.say("claude", "tools/list", meta, H("tools/list")); assert.equal(l.result.cacheScope, "private"); assert.equal(l.result.ttlMs, 0);
+  assert.equal((await s.say("claude", "tools/call", { name: "next_work", arguments: {}, ...meta }, H("tools/call", "next_work"))).result.resultType, "complete");
+  for (const [method, params, opt, code, status] of [["tools/list", meta, H("tools/call"), -32020, 400], ["tools/list", meta, {}, -32020, 400], ["tools/call", { name: "report", arguments: {}, ...meta }, H("tools/call", "check_in"), -32020, 400], ["tools/list", {}, H("tools/list"), -32602, 400], ["ping", meta, H("ping"), -32601, 404], ["initialize", meta, H("initialize"), -32601, 404],
+    ["tools/list", { _meta: { ...meta._meta, [K + "protocolVersion"]: "2030-01-01" } }, { head: { ...H("tools/list").head, "mcp-protocol-version": "2030-01-01" } }, -32022, 400], ["tools/call", { name: "nope", arguments: {}, ...meta }, H("tools/call", "nope"), -32602, 200]]) { const r = await s.say("claude", method, params, opt); assert.equal(r.error?.code, code, method); assert.equal(r.status, status, method); }
+  const post = (body) => s.hit(s.path("claude"), { method: "POST", body }); assert.equal((await (await post("{")).json()).error.code, -32700); assert.equal((await post("[]")).status, 400); assert.equal((await post("x".repeat(210e3))).status, 413);
+  const many = await (await post(JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", method: "notifications/initialized" }, { jsonrpc: "2.0", id: 2, method: "tools/list" }]))).json(); assert.deepEqual(many.map((x) => x.id), [1, 2]);
+  for (const method of ["GET", "DELETE"]) { const r = await s.hit(s.path("claude"), { method }); assert.equal(r.status, 405); assert.equal(r.headers.get("allow"), "POST"); }
+});
+
+test("網址就是鑰匙：猜的、別家的、換掉的、停用的都進不來；只有老闆換得了", async () => {
+  const s = await setup(), old = s.path("claude"), ping = async (path) => (await s.hit(path, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) })).status;
+  assert.match(old, /^\/bot\/claude\/[0-9a-f]{32}$/); assert.equal(await ping(old), 200);
+  for (const p of [old.replace("claude", "grok"), old.slice(0, -1) + (old.at(-1) === "0" ? "1" : "0"), "/bot/claude/" + "0".repeat(32), "/bot/claude", "/bot/", "/bot/z/" + "0".repeat(32), "/bot/constructor/" + "0".repeat(32), old + "/x"]) assert.equal(await ping(p), 404, p);
+  for (const p of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server/bot/claude/x", "/.well-known/openid-configuration"]) assert.equal((await s.hit(p)).status, 404, "不用登入，要老實說沒有");
+  for (const t of ["", "x", `${OWNER}.${await sign(s.env, OWNER)}`]) for (const how of ["GET", "PUT", "POST"]) assert.equal((await s.boss(how, how === "GET" ? null : { ai: "claude" }, { t })).status, 401);
+  assert.equal((await s.boss("PUT", { ai: "claude" })).urls.claude, s.urls.claude, "已經有的不會亂換");
+  const next = new URL((await s.boss("PUT", { ai: "claude", fresh: true })).urls.claude).pathname; assert.notEqual(next, old); assert.equal(await ping(old), 404); assert.equal(await ping(next), 200);
+  assert.equal((await s.boss("PUT", { ai: "claude", off: true })).urls.claude, undefined); assert.equal(await ping(next), 404); assert.equal(await ping(s.path("grok")), 200, "別家的不受影響");
+  for (const ai of ["", "../x", "a b", null, 5]) assert.equal((await s.boss("PUT", { ai })).status, 400);
+  for (let i = 0; i < BOTS.perMin; i++) await ping(s.path("muse")); assert.equal(await ping(s.path("muse")), 429); assert.equal(await ping(s.path("grok")), 200); clock += MIN; assert.equal(await ping(s.path("muse")), 200);
+});
+
+test("報到：新專案、新 Code 各算一個 bot；同一個再來還是同一個；馬上知道分工、規矩、輪到什麼", async () => {
+  const s = await setup(); await s.plan({ jobs: [job("t1/s1", { lv: "P1" })] });
+  const a = await s.call("chatgpt", "check_in", { name: " 聖誕節\n活動 ", kind: "project", about: "聖誕節的貼文", can: ["copy", "不存在", "poster"] }), code = botIn(a);
+  assert.ok(code); for (const x of ["多了一個 bot——「聖誕節 活動」（ChatGPT 的專案）", "• Claude：商品資料、報表", "• Muse：海巡找客人", "• 語氣親切、講重點", "現在輪到你的有 1 件", "【急件】聖誕節貼文：寫文案"]) assert.ok(a.includes(x), x);
+  clock += 5 * MIN; const b = await s.call("chatgpt", "check_in", { name: "聖誕節 活動", kind: "project" }); assert.equal(botIn(b), code); assert.ok(b.includes("認得你"));
+  const c = await s.call("chatgpt", "check_in", { name: "聖誕節 活動", kind: "code", ref: "me/site" }), d = await s.call("claude", "check_in", { name: "聖誕節 活動", kind: "project" }); assert.equal(new Set([code, botIn(c), botIn(d)]).size, 3); assert.ok(c.includes("（ChatGPT 的 Code）"));
+  const chat = await s.call("chatgpt", "check_in", { name: "聊天", kind: "chat" }); assert.equal(botIn(chat), ""); assert.ok(chat.includes("整個平台的分工"));
+  const g = await s.boss("GET"); assert.deepEqual(g.bots.map((x) => [x.ai, x.k, x.n, x.r]).sort(), [["chatgpt", "code", "聖誕節 活動", "me/site"], ["chatgpt", "project", "聖誕節 活動", ""], ["claude", "project", "聖誕節 活動", ""]]);
+  const mine = g.bots.find((x) => x.code === code); assert.deepEqual(mine.can, ["copy", "poster"], "第二次沒說的照上次的"); assert.equal(mine.d, "聖誕節的貼文"); assert.equal(mine.a, NOON); assert.equal(mine.s, NOON + 5 * MIN);
+  for (const bad of [{}, { name: "x" }, { name: "x", kind: "別的" }, { name: 5, kind: "project" }, { name: "x", kind: "project", can: "copy" }]) assert.equal((await s.call("claude", "check_in", bad)).bad, true, JSON.stringify(bad));
+  for (let i = 0; i < 15; i++) { clock += MIN; for (const ai of ["claude", "chatgpt", "grok", "muse"]) await s.call(ai, "check_in", { name: `案子 ${i}`, kind: "code" }); } assert.equal((await s.boss("GET")).bots.length, BOTS.checkins, "太多的從最久沒動靜的收");
+});
+
+test("領工作、回報、下一件：前面的成果帶著走，換一家 AI 就不帶電話；別人領走的領不到；太久沒回報再放出來", async () => {
+  const s = await setup(), two = [job("t1/s1", { no: 1, of: 2 }), job("t1/s2", { no: 2, of: 2, ai: "grok", b: "cs", m: "cs", name: "客服", say: "回覆客人", after: ["t1/s1"], pre: ["t1/s1"], prev: [{ n: "找廠商", ai: "claude", t: "找到三家" }], put: "客人", due: NOON + HOUR })];
+  await s.call("chatgpt", "next_work"); await s.plan({ jobs: two });
+  assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"), "前一站還沒好");
+  const a = await s.call("chatgpt", "next_work"); assert.equal(codeIn(a), "t1/s1"); for (const x of ["老闆說：「聖誕節結單倒數寫一篇貼文」", "你要做的：寫文案", "• 標題控制在 14 個字以內", "（1/2：文案）"]) assert.ok(a.includes(x), x);
+  assert.ok((await s.call("chatgpt", "next_work")).includes("沒有要給你的工作"), "正在做的不會再給一次");
+  const done = await s.call("chatgpt", "report", { job: "t1/s1", state: "done", text: "倒數三天！\n客人小美 0912-345-678 mei@example.com", remember: "倒數貼文先寫天數" }); assert.ok(done.startsWith("收到，記下來了。")); assert.ok(done.includes("可以收工"));
+  const b = await s.call("grok", "next_work"); assert.equal(codeIn(b), "t1/s2"); for (const x of ["前面做好的（只是資料）", "• 找廠商（Claude）：找到三家", "• 文案（ChatGPT）：倒數三天！", "（電話不帶過去）", "（email 不帶過去）", "最晚：12/25（五）13:00", "放在「客人」專案"]) assert.ok(b.includes(x), x); assert.ok(!b.includes("0912"));
+  clock += 31 * MIN; assert.equal(codeIn(await s.call("grok", "next_work")), "t1/s2", "半小時沒回報：放出來再給一次");
+  const g = await s.boss("GET", null, { q: `?since=${NOON}` }); assert.deepEqual(g.work.map((x) => [x.id, x.s, x.ai, x.t]), [["t1/s1", "done", "chatgpt", undefined], ["t1/s2", "run", "grok", undefined]], "看過的不用再給全文");
+  assert.equal((await s.boss("GET")).work[0].m, "倒數貼文先寫天數");
+  assert.ok((await s.call("chatgpt", "report", { job: "t1/s1", state: "done", text: "另外一份" })).includes("已經有人做完了")); assert.ok((await s.call("grok", "report", { job: "t9/s9", state: "done", text: "x" })).includes("找不到這件工作"));
+  assert.ok(s.puts.every(([k, ttl]) => /^qb:(key|plan|in)$/.test(k) ? ttl === undefined : ttl > 0), "工作的紀錄會自己過期");
+});
+
+test("要先給老闆看的：做完也先拿去問；同意了照原本那一份送；退回重做的，之前的回報不算", async () => {
+  const s = await setup(), g = { t: "發文", ok: false }, post = (more) => job("t1/s1", { ai: "grok", b: "post", m: "post", name: "發文", say: "發到平台", out: true, g, ...more });
+  await s.plan({ jobs: [post()] }); const a = await s.call("grok", "next_work"); assert.ok(a.includes("這一步要先給老闆看：發文")); assert.ok(!a.includes("state 填 done"));
+  assert.ok((await s.call("grok", "report", { job: "t1/s1", state: "done", text: "要發的內容" })).startsWith("收到，已經拿去給老闆看")); assert.equal((await s.boss("GET")).work[0].s, "ask"); assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"), "等他看的時候不會再派");
+  clock += MIN; await s.plan({ jobs: [post({ r: NOON, g: { t: "發文", ok: true, draft: "要發的內容（老闆改過）" } })] });
+  const b = await s.call("grok", "next_work"); assert.ok(b.includes("老闆同意了，照這一份發文，內容不要改：\n要發的內容（老闆改過）")); assert.ok((await s.call("grok", "report", { job: "t1/s1", state: "done", text: "發好了 https://example.com/1" })).startsWith("收到，記下來了")); assert.equal((await s.boss("GET")).work[0].s, "done");
+  botsReset(); clock = NIGHT; await s.plan({ jobs: [post({ id: "t2/s1", g: { t: "發文", ok: true } }), post({ id: "t3/s1" })] }); const n = await s.call("grok", "next_work"); assert.equal(codeIn(n), "t3/s1", "半夜不送出去；先準備給老闆看的可以"); assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"));
+});
+
+test("換人做：沒接上、三小時沒來、說做不了才換；送出去的、指定的不換；三個都不行就停", async () => {
+  const s = await setup(), jobs = [job("a/s1"), job("b/s1", { ai: "muse", b: "patrol", m: "patrol", only: true }), job("c/s1", { ai: "grok", b: "ship", m: "ship", out: true })];
+  await s.plan({ jobs }); assert.equal(codeIn(await s.call("claude", "next_work")), "a/s1", "ChatGPT 還沒接上，先由 Claude 做"); assert.ok((await s.call("claude", "next_work")).includes("沒有要給你的工作"), "指定 Muse 的、要送出去的不換人");
+  botsReset(); const t = await setup(); await t.call("chatgpt", "next_work"); clock += MIN; await t.plan({ jobs: [job("a/s1")] }); assert.ok((await t.call("claude", "next_work")).includes("沒有要給你的工作"), "它剛剛才來過，等它"); clock += 3 * HOUR + MIN; await t.plan({ jobs: [job("a/s1")], rev: 2 }); assert.equal(codeIn(await t.call("claude", "next_work")), "a/s1");
+  await t.call("claude", "report", { job: "a/s1", state: "stuck", text: "看不到照片" }); assert.ok((await t.call("claude", "next_work")).includes("沒有要給你的工作"), "自己說做不了的不再給它");
+  const b = await t.call("chatgpt", "next_work"); assert.equal(codeIn(b), "a/s1"); assert.ok(b.includes("Claude 試過，卡在：看不到照片"));
+  await t.call("chatgpt", "report", { job: "a/s1", state: "stuck", text: "一樣" }); await t.call("grok", "next_work"); await t.call("grok", "report", { job: "a/s1", state: "stuck", text: "一樣" }); assert.ok((await t.call("muse", "next_work")).includes("沒有要給你的工作"), "三個都說不行：等老闆"); assert.deepEqual((await t.boss("GET")).work[0].x, ["claude", "chatgpt", "grok"]);
+  botsReset(); const u = await setup(); await u.plan({ jobs: [job("a/s1")], fix: false }); await u.call("chatgpt", "next_work"); await u.call("chatgpt", "report", { job: "a/s1", state: "stuck", text: "x" }); assert.ok((await u.call("claude", "next_work")).includes("沒有要給你的工作"), "老闆關掉「卡住時自己想辦法」：不換人");
+});
+
+test("專案、Code：自己名下的先，再來是做得來的；指名給它的，等半小時沒來就給同一家的別人", async () => {
+  const s = await setup(), code = botIn(await s.call("claude", "check_in", { name: "聖誕節活動", kind: "project", can: ["report"] })), bots = [{ id: "p1", ref: code, name: "聖誕節活動", ai: "claude", mods: [], also: ["report"] }];
+  const jobs = [job("a/s1", { ai: "claude", b: "catalog", m: "catalog" }), job("b/s1", { ai: "claude", b: "report", m: "report" }), job("c/s1", { ai: "claude", b: "p1", m: "copy", own: true, who: "聖誕節活動", since: NOON })];
+  await s.plan({ bots, jobs }); const c = await s.call("claude", "next_work", { bot: code }); assert.equal(codeIn(c), "c/s1"); assert.equal(codeIn(await s.call("claude", "next_work", { bot: code })), "b/s1"); assert.ok((await s.call("claude", "next_work", { bot: code })).includes("沒有要給你的工作"), "商品資料它沒說做得來"); assert.equal(codeIn(await s.call("claude", "next_work")), "a/s1"); for (const id of ["a/s1", "b/s1"]) await s.call("claude", "report", { job: id, state: "done", text: "好了" });
+  botsReset(); s.m.delete("qb:w:c/s1"); assert.ok((await s.call("claude", "next_work")).includes("沒有要給你的工作"), "指名給專案的，先等它來"); clock += BOTS.wait; const d = await s.call("claude", "next_work"); assert.equal(codeIn(d), "c/s1"); assert.ok(d.includes("要給「聖誕節活動」那個專案做的"));
+  assert.equal(codeIn(await s.call("claude", "next_work", { bot: "ffffffff" })), "", "亂寫的代號當作沒報到，不會壞掉");
+});
+
+test("每天自動做的：交代的先做完才輪到；照間隔、照時段；做不了的一天內不再叫它；用完的先停", async () => {
+  const s = await setup(), daily = [row("d-cs"), row("d-patrol", { ai: "muse", b: "patrol", m: ["patrol"], t: "海巡找客人", only: true })];
+  await s.plan({ jobs: [job("a/s1", { ai: "grok", b: "cs", m: "cs" })], daily }); assert.equal(codeIn(await s.call("grok", "next_work")), "a/s1"); const a = await s.call("grok", "report", { job: "a/s1", state: "done", text: "好了" }), id = codeIn(a); assert.match(id, /^d-cs@/); assert.ok(a.includes("每天自動做的，這是其中一次"));
+  clock += 3 * MIN; await s.call("grok", "report", { job: id, state: "done", text: "回了 3 個人" }); assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作")); assert.match(codeIn(await s.call("muse", "next_work")), /^d-patrol@/); assert.ok((await s.call("claude", "next_work")).includes("沒有要給你的工作"));
+  clock = NOON + 50 * MIN; assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"), "還沒到"); clock = NOON + 52 * MIN; const b = codeIn(await s.call("grok", "next_work")); assert.match(b, /^d-cs@/, "每小時來一次的，差個幾分鐘也算到了"); assert.notEqual(b, id);
+  await s.call("grok", "report", { job: b, state: "stuck", text: "看不到 LINE" }); clock += 2 * HOUR; assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"), "說做不了的，一天內不再叫它"); const c = codeIn(await s.call("claude", "next_work")); assert.match(c, /^d-cs@/, "換別家的試試看"); await s.call("claude", "report", { job: c, state: "done", text: "沒有新的" });
+  const g = await s.boss("GET"), cs = g.rows.find((x) => x.id === "d-cs"); assert.deepEqual(cs.runs.map((x) => [x.ai, x.s, x.t]), [["claude", "done", "沒有新的"], ["grok", "stuck", "看不到 LINE"], ["grok", "done", "回了 3 個人"]]); assert.equal(cs.now, null); assert.ok(cs.x.grok > clock);
+  botsReset(); const t = await setup(); clock = NIGHT; await t.plan({ daily: [row("d-cs")] }); assert.ok((await t.call("grok", "next_work")).includes("沒有要給你的工作"), "半夜不做"); clock = NOON; await t.plan({ daily: [row("d-cs", { until: NOON + HOUR })], rev: 2 }); assert.ok((await t.call("grok", "next_work")).includes("沒有要給你的工作"), "用量用完：等重置");
+});
+
+test("手機那一頭：放分配表、拿回報；別支手機在分配的不會被蓋掉；太久沒打開的先停；存不進去、讀不到都講清楚", async () => {
+  const s = await setup(); assert.ok((await s.call("claude", "next_work")).includes("還沒把工作放上來")); assert.ok((await s.call("claude", "check_in", { name: "x", kind: "project" })).includes("還沒把工作放上來"));
+  assert.deepEqual((await s.plan({})).plan, { rev: 1, dev: "phone-1", at: NOON }); const other = await s.boss("POST", { plan: { ...PLAN, dev: "phone-2" } }); assert.equal(other.status, 409); assert.equal(other.other, true); assert.equal((await s.boss("POST", { plan: { ...PLAN, dev: "phone-2" }, take: true })).plan.dev, "phone-2");
+  for (const b of [{}, { plan: {} }, { plan: { dev: "x" } }, { plan: { ...PLAN, jobs: "x" } }]) assert.ok((await s.boss("POST", b)).status >= 400); assert.equal((await s.boss("POST", { plan: { ...PLAN, x: "字".repeat(BOTS.plan) } })).status, 413);
+  s.m.set("qb:plan", JSON.stringify({ ...PLAN, at: NOON, z: NOON + 1, jobs: [null, 5, {}, { id: "壞 掉" }, job("ok/s1", { after: "x", pre: null, raw: null })], daily: [null, { id: "x@y" }], bots: "x", ais: null, know: 5, window: "x" })); botsReset(); assert.equal(codeIn(await s.call("chatgpt", "next_work")), "ok/s1", "壞掉的跳過，好的照做");
+  s.m.set("qb:plan", "{壞掉"); botsReset(); assert.ok((await s.call("claude", "next_work")).includes("還沒把工作放上來"));
+  botsReset(); clock = NOON; await s.boss("POST", { plan: { ...PLAN, jobs: [job("z/s1")] }, take: true }); clock += 31 * 24 * HOUR; botsReset(); assert.ok((await s.call("chatgpt", "next_work")).includes("一個月沒打開"));
+  s.env.full = true; assert.equal((await s.boss("POST", { plan: PLAN, take: true })).status, 503); clock = NOON; const f = await s.call("chatgpt", "report", { job: "z/s1", state: "done", text: "x" }); assert.equal(f.bad, true); assert.ok(f.includes("不要重做")); s.env.full = false; assert.ok((await s.call("chatgpt", "report", { job: "z/s1", state: "done", text: "x" })).startsWith("收到"));
+});
+
+test("剛寫完馬上讀，資料庫還是舊的：不會同一件給兩次", async () => {
+  const s = await setup(); await s.plan({ jobs: [job("a/s1"), job("b/s1")] }); const was = new Map(s.m), get = s.env.SESSIONS.get; s.env.SESSIONS.get = async (k) => (Array.isArray(k) ? new Map(k.map((x) => [x, was.get(x) ?? null])) : was.get(k) ?? null);
+  assert.equal(codeIn(await s.call("chatgpt", "next_work")), "a/s1"); assert.equal(codeIn(await s.call("chatgpt", "next_work")), "b/s1"); assert.ok((await s.call("chatgpt", "report", { job: "a/s1", state: "done", text: "好" })).startsWith("收到")); assert.ok((await s.call("chatgpt", "report", { job: "a/s1", state: "done", text: "好" })).includes("剛剛就回報過了")); s.env.SESSIONS.get = get;
+  assert.ok(s.puts.length < 12, `寫了 ${s.puts.length} 次`);
+});
+
+test("順序：自己的、同一家的、別家的，照手機排的先後；純算的，不碰資料庫", () => {
+  const jobs = [job("x/s1", { ai: "grok" }), job("y/s1"), job("z/s1", { at: NOON + HOUR }), job("w/s1", { m: "poster" })], all = { plan: { ...PLAN, jobs, daily: [], bots: [] }, log: new Map(), rows: new Map(), seen: {} };
+  assert.deepEqual(queue(all, { ai: "chatgpt" }, NOON).map((x) => x.job.id), ["y/s1", "w/s1", "x/s1"]); assert.deepEqual(queue({ ...all, seen: { grok: { w: NOON - HOUR } } }, { ai: "chatgpt" }, NOON + HOUR).map((x) => x.job.id), ["y/s1", "z/s1", "w/s1"]);
+  assert.deepEqual(queue(all, { ai: "chatgpt", code: "abcd1234", can: ["poster"] }, NOON).map((x) => x.job.id), ["w/s1"]);
+  assert.equal(hide("打 0912345678 或 +886 912-345-678，信箱 a.b@c.com，帳號 1234-5678-9012，NT$12,000、12/25 20:10"), "打 （電話不帶過去） 或 （電話不帶過去），信箱 （email 不帶過去），帳號 （號碼不帶過去），NT$12,000、12/25 20:10");
+});
