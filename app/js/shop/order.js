@@ -18,6 +18,7 @@ import { ORIGIN, orderProgress, orderKind, isComing, needsShipChoice, shipAhead,
 import { getItem } from "../data/catalog.js";
 import { tripsOf, etaOf, linesOf } from "../data/trips.js";
 import { payRows } from "../data/paytext.js";
+import { byLine } from "../data/who.js";
 import { lineOf } from "./parts.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneOfLine } from "../data/linezone.js";
@@ -108,7 +109,7 @@ export function statusView(o) {
       next: ask ? "選一下：已到的先寄，還是等全部到齊再一起寄。" : waiting ? "先幫你留著，等其他的到齊再一起寄。"
         : dg ? "秤重後會通知你補運費，補完就用 7-11 賣貨便寄給你。" : "正在包裝，接著用 7-11 賣貨便寄給你。" }; }
     case "已出貨": return { label: "已寄出", tone: "now", icon: "truck", bucket: "done", head: "已經寄到 7-11", act: "看取貨資訊", next: "到店會收到簡訊，記得帶證件去取貨。" };
-    default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細", next: o.times?.已付款 || o.times?.已回報匯款 ? "付過的款項，我們會用 LINE 跟你確認怎麼退。" : "沒有扣任何款項。想買的話可以重新下單。" };
+    default: return { label: "已取消", tone: "mute", icon: "x", bucket: "off", head: "這張訂單已取消", act: "看明細", next: o.times?.已付款 || o.times?.已回報匯款 ? "付過的款項，我們會跟你確認怎麼退。" : "沒有扣任何款項。想買的話可以重新下單。" };
   }
 }
 
@@ -173,17 +174,17 @@ export function groupView(o, g) {
 /** 付款這一段：ask 等你付（rows 付款資料一行一行）｜check 核對中｜paid 收到了｜null 不用付。live＝正式版（資料是老闆在後台設定的） */
 export function payOf(order) {
   if (order.status === "已取消") return null;
-  const live = isLive(), bank = order.pay !== "linepay";
-  if (order.status === "已回報匯款") return { state: "check", title: "正在核對你的付款", five: order.paid5 || "", total: order.total, line: live && !order.shot,
+  const live = isLive(), bank = order.pay !== "linepay", chat = live && byLine(session.get().user);      // chat＝他是用 LINE 登入的：付款資料會傳給他，傳截圖來才認得出是誰
+  if (order.status === "已回報匯款") return { state: "check", title: "正在核對你的付款", five: order.paid5 || "", total: order.total, line: chat && !order.shot,
     text: !live ? "對到帳就會自動變成「已付款」，你不用再做什麼。（示範大約 5 秒）" : order.shot ? "付款截圖也收到了。對到帳，這裡就會變成「已付款」。"
-      : `對到帳，這裡就會變成「已付款」。把${bank ? "轉帳" : "付款"}截圖傳到我們的 LINE，會自動核對，比較快。` };
+      : `對到帳，這裡就會變成「已付款」。${chat ? `把${bank ? "轉帳" : "付款"}截圖傳到我們的 LINE，會自動核對，比較快。` : ""}` };
   if (order.status !== "待付款") return { state: "paid", total: order.total, five: order.paid5 || "" };
   const rows = payRows((live ? shopInfo().pay : DEMO_PAY)[bank ? "bank" : "linepay"]), demo = live ? "" : "示範：隨便填 5 個數字就可以。";
   return {
     state: "ask", live, bank, rows, total: order.total, title: bank ? "銀行轉帳" : "LINE Pay", go: bank ? "回報匯款" : "回報付款",
     label: bank ? "你匯款帳號的後五碼" : "LINE Pay 交易號碼的後五碼",
     hint: bank ? `轉帳後，填「你轉出的那個帳號」最後 5 個數字，我們用它對帳。${demo}` : `付款完成後，填 LINE Pay 交易號碼最後 5 個數字${live ? "；找不到可以不填" : ""}。${demo}`,
-    text: live ? (rows.length ? "付款資料也會傳到你的 LINE。" : "付款資料會傳到你的 LINE，照上面的金額付款就可以。")
+    text: chat ? (rows.length ? "付款資料也會傳到你的 LINE。" : "付款資料會傳到你的 LINE，照上面的金額付款就可以。") : live ? (rows.length ? "照上面的金額付款就可以。" : "付款資料還沒放上來，用 LINE 問我們。")
       : bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "這是預覽，不會真的扣款。正式上線後，這裡會是 ZOARÉ 的 LINE Pay 付款連結。",
   };
 }
@@ -454,7 +455,7 @@ export default function Order({ params }) {
           ${moneyOf(order).map(([k, v]) => html`<div class="kv"><span>${k}</span><span>${v}</span></div>`)}
         </div>
         <div class="sb-total"><span class="t-title">合計<small>${kind.kind === "fee" ? "" : "不含運費"}</small></span>${Yen(order.total, { size: 38 })}</div>
-        ${order.shipDue || order.shipPend ? html`<p class="notice">${icon("truck")}<span>已寄出的運費 <b class="num">${nt(order.shipDue || 0)}</b>${order.shipPend ? "，國際運費確定後另外通知" : ""}。我們會用 LINE 跟你確認付款。</span></p>` : null}
+        ${order.shipDue || order.shipPend ? html`<p class="notice">${icon("truck")}<span>已寄出的運費 <b class="num">${nt(order.shipDue || 0)}</b>${order.shipPend ? "，國際運費確定後另外通知" : ""}。我們會跟你確認付款。</span></p>` : null}
       </section>
       <section class="section part">
         <h2 class="t-h1">進度紀錄</h2>

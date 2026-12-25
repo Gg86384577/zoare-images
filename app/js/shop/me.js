@@ -1,7 +1,8 @@
 // 客人版 — 我的
 // 最上面是「我的貨」（mygoods.js）：湊單湊到幾成、什麼時候寄出——客人打開這一頁最想知道的就是這個。
+// 只用 Google、Apple 登入的客人沒有 LINE 可以通知，還沒看的通知放在它前面（shop/notes.js）。
 // 往下都是白底：訂單的四個數字＋三個入口 → 會員票券（等級、運費券和購物金；撕下來那截是有效期限）→ 收藏 → 顏色 → 示範用的切換身分 → 設定清單。
-// 正式版沒有「切換身分」那一塊，設定多一個登出。
+// 設定有哪幾列、每一句話在 data/who.js（手機原生 app 用同一份）。正式版沒有「切換身分」那一塊，設定多一個登出。
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
@@ -10,16 +11,20 @@ import { Screen, nav, restart } from "../core/app.js";
 import { clearAll } from "../core/store.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { glint, bump } from "../core/motion.js";
-import { session, setTier, mainOrders, resetSession, creditsUsable, creditsWaiting, couponsNow, liveTier, isLive, logout, feeOf } from "../data/session.js";
+import { session, setTier, mainOrders, creditsUsable, creditsWaiting, couponsNow, liveTier, isLive, logout, feeOf } from "../data/session.js";
 import { favs, favItems } from "../data/favs.js";
 import { wishes, listWishes, unreadWishes, waitingWishes } from "../data/wish.js";
+import { notes, listNotes, unreadNotes } from "../data/notes.js";
+import { DEMO, waysOf, settingsRows, privacySay, leaveSay } from "../data/who.js";
 import { TIERS } from "../data/rules.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { MiniCard } from "./parts.js";
 import { statusView, openLine } from "./order.js";
-import { openLineSheet, myPools } from "./home.js";
+import { myPools } from "./home.js";
 import { MyGoods } from "./mygoods.js";
+import { NoteBoard, openNotes } from "./notes.js";
+import { haveNow, openWays, openDelete } from "./who.js";
 import { offerApp } from "../core/getapp.js";
 
 const DAY = 86400000;
@@ -46,10 +51,10 @@ export function poolsSay() {
 }
 
 export default function Me() {
-  let tierSeg, tierNote, tiles;
+  let tierSeg, tierNote, tiles, setHost;
   const live = isLive();
   const passHost = html`<div class="me-pass"></div>`;
-  const goods = MyGoods();
+  const goods = MyGoods(), board = NoteBoard();
 
   /* ---------- 會員票券 ---------- */
   function Pass() {
@@ -130,46 +135,31 @@ export default function Me() {
   const switchTier = (t) => { if (t !== liveTier()) { setTier(t); paintTier(true); toast(`已切換成${TIERS[t].name}（示範）`, { icon: "swap" }); } };
 
   function openPrivacy() {
-    openSheet({
-      title: "隱私權政策",
-      body: html`${live ? null : html`<div class="notice notice-need"><span>這是設計預覽版。正式的隱私權政策條文，會在送審 App Store 之前補上。</span></div>
-        <p class="t-body">現在的示範版不會把你的資料傳到任何地方：購物車、訂單、會員資料都只存在這台裝置上。</p>
-        <p class="t-body">正式版會在這裡說清楚四件事：</p>`}
-        <table class="spec"><tbody>${[["收集什麼", "LINE 名稱、收件人、手機、取貨門市、訂單內容。"], ["拿來做什麼", "出貨、對帳、客服聯絡，不會賣給別人。"], ["保存多久", "訂單資料依法保存，之後刪除。"], ["怎麼刪除", live ? "在「我的 → 刪除帳號」用 LINE 跟我們說一聲，我們就刪掉。" : "在「我的 → 刪除帳號」就能刪掉帳號和資料。"]]
-          .map(([a, b]) => html`<tr><th scope="row">${a}</th><td>${b}</td></tr>`)}</tbody></table>`,
-    });
+    const v = privacySay(live);
+    openSheet({ title: v.title, body: html`${v.need ? html`<div class="notice notice-need"><span>${v.need}</span></div>` : null}${v.lead.map((t) => html`<p class="t-body">${t}</p>`)}
+        <table class="spec"><tbody>${v.rows.map(([a, b]) => html`<tr><th scope="row">${a}</th><td>${b}</td></tr>`)}</tbody></table>` });
   }
 
-  async function leave() {
-    if (await confirmSheet({ title: "登出？", text: "訂單都還在，下次用同一個 LINE 登入就看得到。購物車和「我的商城」留在這支手機上。", yes: "登出", no: "先不要" })) logout();
-  }
-
-  async function deleteAccount() {
-    if (live) {
-      openLineSheet({ title: "刪除帳號", lead: "帳號、會員和訂單資料要由我們幫你刪。用 LINE 跟我們說一聲，話已經幫你寫好。還沒出貨的訂單會先處理完。", message: "你好，我想刪除我在 ZOARÉ 的帳號和資料。" });
-      return;
-    }
-    const ok = await confirmSheet({ title: "刪除帳號？",
-      text: "正式版會永久刪除你的帳號、訂單紀錄和會員資料，不能復原。現在是示範：只會清掉這台裝置上的購物車、訂單和會員資料，然後回到首頁。", yes: "刪除帳號", no: "先不要" });
-    if (!ok) return;
-    resetSession();
-    toast("已刪除這台裝置上的資料（示範）", { icon: "trash" });
-    restart();
-  }
+  async function leave() { if (await confirmSheet(leaveSay(waysOf(session.get().user)))) logout(); }
 
   async function resetDemo() {
-    const ok = await confirmSheet({ title: "重設示範資料？", text: "購物車、訂單、我的商城都會回到一開始的樣子；你選的顏色會留著。", yes: "重設", no: "先不要" });
-    if (!ok) return;
+    if (!(await confirmSheet(DEMO.reset))) return;
     clearAll({ keep: ["prefs"] });
-    toast("已重設，全部回到一開始的樣子", { icon: "refresh" });
+    toast(DEMO.reset.done, { icon: "refresh" });
     restart();
   }
 
-  const row = (title, text, go, extra) => html`<button class="list-row" type="button" @click=${go}>
-    <span class="grow col"><b class="t-body t-strong">${title}</b>${text ? html`<span class="t-caption t-2">${text}</span>` : null}</span>${extra || icon("chev-r", "chev")}</button>`;
+  /** 設定那幾列：登入方式、還沒看的通知會變，所以可以自己重畫 */
+  const GO = { install: () => nav.push("install"), notes: openNotes, ways: openWays, line: () => openLine(), privacy: openPrivacy, leave, gone: openDelete };
+  function paintSet() {
+    const u = session.get().user;
+    mount(setHost, settingsRows({ live, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, install: offerApp() })
+      .map((r) => html`<button class="list-row" type="button" data-set=${r.id} @click=${GO[r.id]}>
+        <span class="grow col"><b class="t-body t-strong">${r.title}</b>${r.text ? html`<span class="t-caption t-2">${r.text}</span>` : null}</span>${icon("chev-r", "chev")}</button>`));
+  }
 
   const el = Screen({
-    root: true, brand: true, title: "我的", className: "sb sb-me", mast: goods.board,
+    root: true, brand: true, title: "我的", className: "sb sb-me", mast: html`${board.el}${goods.board}`,
     right: html`<button class="icon-btn" type="button" aria-label="客服 LINE" @click=${() => openLine()}>${icon("chat")}</button>`,
     body: html`
       ${goods.times}
@@ -187,34 +177,30 @@ export default function Me() {
           ${ORDER.map((t) => html`<button type="button" data-t=${t} @click=${() => switchTier(t)}>${TIERS[t].name}</button>`)}
         </div>
         <p class="t-caption t-2" ref=${(n) => { tierNote = n; }}></p>
-        <button class="btn btn-plain" type="button" @click=${() => nav.push("login")}>看還沒登入的封面</button>
-        <button class="btn btn-plain" type="button" @click=${resetDemo}>重設示範資料</button>
+        <button class="btn btn-plain" type="button" @click=${() => nav.push("login")}>${DEMO.cover}</button>
+        <button class="btn btn-plain" type="button" @click=${resetDemo}>${DEMO.reset.row}</button>
       </div></section>`}
       <section class="section part">
         <h2 class="t-h1">設定</h2>
-        <div class="list is-plain">
-          ${offerApp() ? row("裝到手機", "主畫面多一個圖示，點一下就打開", () => nav.push("install")) : null}
-          ${row("客服 LINE", "有問題直接問我們", () => openLine())}
-          ${row("隱私權政策", "", openPrivacy)}
-          ${live ? row("登出", session.get().user.name, leave) : null}
-          ${row("刪除帳號", "", deleteAccount)}
-        </div>
+        <div class="list is-plain" ref=${(n) => { setHost = n; }}></div>
         ${live ? null : html`<p class="t-micro t-2">ZOARÉ app 設計預覽・商品是真的，訂單和會員是示範資料</p>`}
       </section>`,
   });
   paintTier(false);
+  paintSet();
 
   // 訂單數字有變（付款對到了、出貨了）就更新捷徑；不整頁重畫
-  const shape = () => { const s = session.get(); return mainOrders().map((o) => o.status + (feeOf(o.id)?.status || "")).join() + s.user.tier + s.user.until + s.user.credit.length; };
+  const shape = () => { const s = session.get(); return mainOrders().map((o) => o.status + (feeOf(o.id)?.status || "")).join() + s.user.tier + s.user.until + s.user.credit.length + s.user.name + waysOf(s.user); };
   let seen = shape();
   const off = session.subscribe(() => {
     if (!el.isConnected) return;
     goods.paint(true);                          // 湊單進度會自己動
-    if (shape() !== seen) { seen = shape(); paintTier(false); }
+    if (shape() !== seen) { seen = shape(); paintTier(false); paintSet(); }
   });
   const offFavs = favs.subscribe(paintFavs);
   const offWish = wishes.subscribe(() => { if (el.isConnected) mount(tiles, Tiles()); });      // 回覆進來了、看過了：那一列跟著變
-  el.onShow = () => { if (!el.classList.contains("no-fx")) goods.show(); };
-  el.onDestroy = () => { off(); offFavs(); offWish(); };
+  const offNotes = notes.subscribe(() => { if (el.isConnected) { board.paint(); paintSet(); } });
+  el.onShow = () => { board.seen(); if (!el.classList.contains("no-fx")) goods.show(); };
+  el.onDestroy = () => { off(); offFavs(); offWish(); offNotes(); };
   return el;
 }

@@ -46,8 +46,8 @@ test("每個「用 LINE 問」都接上了：商品、許願、訂單帶自己�
   assert.match(read("js/shop/order.js"), /openLine\(order\.id, zoneOfLine\(order\.line\)\)/);
   assert.match(read("js/shop/order.js"), /pick = orderId \? null : ZonePick\(session\.get\(\)\.line\)/);
   assert.match(read("js/shop/help.js"), /openLineSheet\(\{ zone: "ask" \}\)/);
-  // 刪除帳號、檢舉商城、老闆的後台：跟哪一區沒關係，不帶
-  assert.doesNotMatch(read("js/shop/me.js").split("\n").find((l) => l.includes("刪除我在 ZOARÉ 的帳號")), /zone/);
+  // 檢舉商城、老闆的後台：跟哪一區沒關係，不帶。刪除帳號在 app 裡面就能做，不用再傳 LINE 跟我們說
+  assert.doesNotMatch(read("js/shop/me.js") + read("js/shop/who.js"), /openLineSheet/);
   assert.doesNotMatch(read("js/seller/buyflow.js"), /zoneSay|ZonePick/);
   assert.doesNotMatch(read("js/console/office-ui.js"), /zoneSay|ZonePick/);
 });

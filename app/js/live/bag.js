@@ -55,8 +55,11 @@ export function bagOf({ id, path, header, parts, key, who, uid = who }) {
     look,
     /** 打開 app 的時候：該拿就去看（fresh＝剛從 LINE 換過來，網址帶著 b=1）。沒有、連不上都是 null，下次打開再問。要在讀購物車、我的商城之前叫 put() */
     async fetch(fresh = false) {
+      const early = `${id}@`;                                // 換過來的時候還沒登入（Google、Apple 的連結不帶登入）：先記在這裡，登入完再算他的
+      if (fresh && !place().home) note(key() ? mine() : early, { moved: Date.now() });
       if (!key()) return null;
-      if (fresh && !place().home) note(mine(), { moved: Date.now() });
+      const was = read()[early]?.moved;
+      if (was) { note(mine(), { moved: was }); note(early, { moved: 0 }); }
       const mark = read()[mine()];
       return shouldTake(place(), mark) ? look({ since: mark?.got, ms: 15000 }).catch(() => null) : null;
     },

@@ -1,6 +1,7 @@
 // ZOARÉ 商城（正式版）— 跟伺服器接起來：登入、商品、會員和訂單、送單、自己更新
 //
 //   open()     拿登入代號 → 讀商品和自己的訂單。沒登入、連不上：回 { route: "login" }，先停在封面
+//   登入、帳號  三種登入（signIn）、接上另一種（addWay、peek、join）、拿掉（dropWay）、刪除帳號（erase）。都不碰畫面，要說的話在 data/who.js
 //   送單       批發、女裝走 /shop/order，代購、補運費走 /daigou/api/order，跟原本的商城同一條路：
 //              後台、LINE 通知、自動對帳看到的是同一張訂單。每次送單有自己的編號，重送也只會成立一張
 //   換人登入   同一支手機換了人，購物車、收件資料、我的商城各用各的（core/store.js 的 useOwner）
@@ -19,11 +20,14 @@ import { useOwner } from "../core/store.js";
 import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem, getPool, setPools, setLeft } from "../data/catalog.js";
 import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, clockIs, lastPickup } from "../data/session.js";
 import { setWishesIf, useWishRemote, wishMark, wishSeen } from "../data/wish.js";
+import { setNotes, clearNotes, useNotesRemote } from "../data/notes.js";
+import { whySay, mergedSay, goneSay, keepWay, clearWay, lastWay } from "../data/who.js";
 import { ask, at, tokenBox } from "./api.js";
 import { bagOf, movedText } from "./bag.js";
-import { SHOP_PARTS } from "../data/bag.js";
+import { SHOP_PARTS, follow, wipe } from "../data/bag.js";
 import { buildCatalog } from "./goods.js";
 import { fitOrder, mergeRecent, sendLine, cannotSend } from "./orders.js";
+import * as who from "./who.js";
 
 const MIN = 60000;
 const RANK = { none: 0, gen: 1, vip: 2 };
@@ -40,6 +44,9 @@ let member = null;                            // 剛買會員方案時手上的�
 let info = { pay: { bank: "", linepay: "" }, news: [] };
 let feeDesk = null;                           // 補運費：老闆後台那個「運費補款」項目的說明和上限；沒開放就是 null
 let last = 0, busy = null, wired = false;
+let fresh = null;                             // 剛用 Google、Apple 第一次登入：那張票先留著，他說「以前用 LINE 買過」就用得到
+let next = null, hello = null, bye = "";      // 打開之後：要接著問他的（todo）、要說的一句；回到封面的時候要說的一句
+const past = new Set();                       // 帳號合起來之前用的登入代號：送到一半換掉的，還是同一個人
 
 /* ---------- 讀資料 ---------- */
 
@@ -85,7 +92,9 @@ function take(j, { now = Date.now(), mark = wishMark(), known = seenOrders() } =
   const orders = mergeRecent(j.orders.map((o) => fitOrder(o, getItem, getPool)), recent, now);
   const u = j.user, user = member && now < member.until && RANK[u.tier] < RANK[member.user.tier] ? { ...u, tier: member.user.tier, until: member.user.until, coupons: member.user.coupons, pack: member.user.pack } : u;
   syncAccount({ user: { credit: [], ...user }, orders });
+  if (!lastWay()) keepWay(u.ways?.[0]);
   if (Array.isArray(j.wishes)) setWishesIf(mark, j.wishes, j.wishVer);
+  if (Array.isArray(j.notes)) setNotes(j.notes, j.unread);
   boughtElsewhere(known);
   claim();
 }
@@ -101,10 +110,24 @@ function boughtElsewhere(known) {
   if (sum(session.get().cart) < sum(cart)) say("購物車裡有東西已經下過單了，幫你拿掉了", "info");
 }
 
+/**
+ * 帳號合在一起了（在這裡合的，或在另一支手機合的，伺服器給了新的登入代號）：換成留下來的那一個，這支手機上的購物車、收藏、我的商城跟著過去。
+ * 回傳兩邊都已經知道的訂單（boughtElsewhere 用：在這裡下過的單，不會再扣一次購物車）
+ */
+function adopt(t) {
+  const known = seenOrders(), old = box.value, was = box.who;
+  if (!t || t === old || !box.renew(t)) return known;
+  past.add(old);
+  if (box.who === was) return known;
+  follow(SHOP_PARTS, was, box.who);
+  sit();
+  return new Set([...known, ...seenOrders()]);
+}
+
 /** 更新會員和訂單；同時只跑一個 */
 export function refresh() {
-  const who = box.value, mark = wishMark();
-  busy ||= account().then((j) => { if (box.value === who) take(j, { mark }); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
+  const mine = box.value, mark = wishMark();
+  busy ||= account().then((j) => { if (box.value === mine) take(j, { mark, known: adopt(j.t) }); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
   return busy;
 }
 const quiet = () => refresh().catch(() => {});
@@ -116,16 +139,20 @@ const refreshLeft = () => ask(`/shop/clr?v=${Date.now()}`).then((r) => setLeft(r
 
 /** 用 LINE 登入：到 LINE 同意之後，會帶著登入代號回到這裡。to＝從連結來的要去哪（data/startlink.js 的 carryOf），伺服器登入完帶回來 */
 export const login = (to = "") => { location.href = at(`/shop/login?g=APP${to ? `&to=${encodeURIComponent(to)}` : ""}`); };
+/** 登入封面的三顆按鈕。LINE 走原本那條路；Google、Apple 走「票」（live/who.js）。不能登入會丟錯誤（訊息是給人看的） */
+export const signIn = async (way, to = "") => (way === "line" ? login(to) : who.begin(way, { to }));
 
 function expire() { box.drop(); restart(); }
+/** 換到別的瀏覽器的時候，連結帶不帶得到登入：LINE 的可以；Google、Apple 的登入代號不放在網址上，換過去要再登入一次 */
+export const carries = () => /^U/.test(box.who);
 /**
  * 換到手機的瀏覽器用的連結，帶著他的登入。go＝打開之後要去哪（空的就是首頁）；moved＝購物車那些打包好了。
  * LINE 看到網址帶著 OUT 就會跳出去；登入時 LINE 自己開的那種視窗（LIFF）不看這個，要請 LINE 的程式幫忙開（/shop/liff?ext=1，在 app-invite.js）。
  * direct＝要複製給他貼到瀏覽器的：一定給能直接打開的網址
  */
 export function homeLink({ go = "install", moved = false, direct = false } = {}) {
-  if (place().app === "liff" && !direct) return at(`/shop/liff?ext=${go ? "1" : "home"}${moved ? "&b=1" : ""}`);
-  const q = new URLSearchParams({ t: box.value, ...(go ? { go } : {}), ...(moved ? { b: "1" } : {}), [OUT]: "1" });
+  if (place().app === "liff" && !direct && carries()) return at(`/shop/liff?ext=${go ? "1" : "home"}${moved ? "&b=1" : ""}`);
+  const q = new URLSearchParams({ ...(carries() ? { t: box.value } : {}), ...(go ? { go } : {}), ...(moved ? { b: "1" } : {}), [OUT]: "1" });
   return `${LIVE.base || location.origin}/app/?${q}`;
 }
 /** 主畫面的 app：登入碼從剪貼簿、輸入框貼進來。對的話重新打開，回傳 true */
@@ -156,9 +183,9 @@ export const cameBack = () => { if (!box.came()) return false; restart(); return
 /* ---------- 許願（data/wish.js 透過這三個跟伺服器講話） ---------- */
 /** 伺服器回的清單是這個人的才收（送到一半換人登入就不收） */
 const wishCall = async (path, body) => {
-  const who = box.value;
-  const j = await ask(path, { body: { t: who, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(); throw e; });
-  if (box.value === who && Array.isArray(j.wishes)) setWishesIf(wishMark(), j.wishes, j.ver);      // 比手上的還舊就不收（那個機房還沒看到剛剛改的）
+  const mine = box.value;
+  const j = await ask(path, { body: { t: mine, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(); throw e; });
+  if (box.value === mine && Array.isArray(j.wishes)) setWishesIf(wishMark(), j.wishes, j.ver);      // 比手上的還舊就不收（那個機房還沒看到剛剛改的）
   return j;
 };
 const wishRemote = {
@@ -166,29 +193,122 @@ const wishRemote = {
   drop: async (id) => { await wishCall("/shop/wish/drop", { id }); },
   pic: (id) => at(`/shop/wish/pic?t=${encodeURIComponent(box.value)}&id=${encodeURIComponent(id)}`),
 };
-function logout() {
-  signOut();                                  // 他的購物車留在這支手機，會員、訂單、收件資料清掉
+function signedOut() {
+  signOut();                                  // 他的購物車留在這支手機，會員、訂單、收件資料、通知清掉
+  clearNotes();
   box.drop();
   useOwner("");
   resetSession();
   recent.clear();
-  member = null; told = ""; last = 0;
+  who.forget();
+  member = null; told = ""; last = 0; fresh = null; next = null;
+}
+function logout() { signedOut(); restart(); }
+
+/* ---------- 帳號：接上另一種登入、合在一起、拿掉、刪除（都不碰畫面，要說的話在 data/who.js） ---------- */
+
+/** 現在可以用哪幾種登入 */
+export const haveWays = who.haveWays;
+/** 登入過期的先回到封面，其他的錯誤交給畫面說 */
+const asked = (call) => call.catch((e) => { if (e.login) expire(); throw e; });
+
+/** 打開之後要接著問他的：{ ask: "old" } 第一次用 Google、Apple 來，問以前用 LINE 買過嗎｜{ join } 剛登入的那一個要跟現在這個帳號合在一起。拿過就沒了 */
+export const todo = () => { const x = next; next = null; return x; };
+/** 在「登入方式」按「加上」：去登入另一種，回來就接上 */
+export const addWay = (way) => who.begin(way, { want: "join" });
+/**
+ * 他說以前用 LINE 買過：去用 LINE 登入，回來就接上，跟「加上 LINE」是同一條路（在 LINE 的程式裡登入完，會回到原本的瀏覽器）。
+ * iPhone 主畫面的 app 例外：登入完會停在 Safari，帶不回來。先回封面再去，貼上登入碼之後，用剛剛 Google、Apple 給的那一張票反過來接
+ */
+export async function oldLine() {
+  const p = place(), ticket = fresh, self = box.who;
+  fresh = null;
+  if (!(p.home && p.os === "ios")) return addWay("line");
+  signedOut();
   restart();
+  if (ticket) who.park(ticket, self);
+  login("go-app");
+}
+/** 合起來會變怎樣，先看不動手：{ keep, join, empty 剛開的帳號沒東西要搬, same 本來就是同一個 }。不能合會丟錯誤，訊息說為什麼 */
+export async function peek(back) {
+  const r = await asked(who.link(box.value, back, true)).catch((e) => { if (e.data && !e.data.busy) who.forget(); throw e; });
+  if (r.same) who.forget();
+  return r;
+}
+/** 合在一起。成功就換成留下來的那個帳號，重新打開，打開之後說一聲 */
+export async function join(back) {
+  const r = await asked(who.link(box.value, back));
+  who.forget();
+  adopt(r.t);
+  hello = [mergedSay(r), "check"];
+  restart();
+  return r;
+}
+/** 先不合：剛登入的那一個就當作沒這回事 */
+export const skipJoin = who.forget;
+/** 拿掉一種登入。回傳剩下哪幾種 */
+export async function dropWay(way) {
+  const { ways } = await asked(who.unlink(box.value, way));
+  session.set((s) => ({ ...s, user: { ...s.user, ways } }));
+  return ways;
+}
+/** 刪除帳號。沒給 sure＝先看能不能刪，回 { open, member, mall }（data/who.js 的 goneSay 拿去說）；sure＝真的刪，這支手機上他的東西也全部拿掉，回到封面 */
+export async function erase(sure = false) {
+  const r = await asked(who.erase(box.value, sure));
+  if (!sure) return r;
+  const id = box.who;
+  signedOut();
+  wipe(id);
+  clearWay();
+  for (const k of ["zo_form", "zo_cart"]) try { localStorage.removeItem(k); } catch { /* 讀不到的瀏覽器，本來就沒有存 */ }      // 原本的商城記的收件資料、購物車
+  bye = goneSay().done;
+  restart();
+  return r;
+}
+
+/** 換成現在登入的這個人。還沒拿到他的資料之前什麼都沒有，不會把示範的會員、訂單當成真的 */
+function sit() {
+  useOwner(box.who);
+  connect({ order, pay, ship, cancel, fee, logout, info: () => ({ ...info, fee: feeDesk, pack: at(`/shop/pack?t=${encodeURIComponent(box.value)}`) }) });
 }
 
 /** moved＝剛從 LINE 換到手機的瀏覽器（網址帶著 b=1），購物車那些已經打包在伺服器上（live/bag.js） */
 export async function open({ moved = false } = {}) {
-  const token = box.take();
-  useOwner(box.who);
-  connect({ order, pay, ship, cancel, fee, logout, info: () => ({ ...info, fee: feeDesk, pack: at(`/shop/pack?t=${encodeURIComponent(box.value)}`) }) });
+  const back = who.landed(), viaLine = new URLSearchParams(location.search).has("t");
+  let why = bye;
+  bye = "";
+  box.take();
+  sit();
+  if (viaLine && box.value) keepWay("line");
+  if (back?.k && back.want !== "join" && !back.now && box.value) who.forget();      // 上次沒換成的票：後來已經用別的方式登入了，不要了
+  // 剛用 Google、Apple 登入回來：拿票換登入代號。換到一半斷線、伺服器在忙的，票還留著，按「再試一次」接著換
+  else if (back?.k && back.want !== "join") {
+    try {
+      const r = await who.trade(back);
+      box.put(r.t);
+      sit();
+      who.forget();
+      keepWay(r.way);
+      if (r.fresh && r.k) { fresh = { k: r.k, v: back.v, way: r.way }; next = { ask: "old", way: r.way }; }
+    } catch (e) {
+      if (e.net || e.data?.busy) return { route: "login", params: { offline: e.message } };
+      who.forget();
+      why = e.message;
+    }
+  } else if (back?.e) why = whySay(back.e, back.way, !!box.value);
   useWishRemote(wishRemote);
-  if (!token) return { route: "login" };
+  useNotesRemote({ seen: (at) => who.seen(box.value, at) });
+  if (!box.value) {
+    if (moved) bag.fetch(true);      // Google、Apple 的連結不帶登入：先記著是從 LINE 換過來的，登入完才去拿
+    return why ? { route: "login", params: { why } } : { route: "login" };
+  }
   useSource(fetchAll);
   try {
     const [j, , found] = await Promise.all([account(), loadCatalog(), bag.fetch(moved)]);
     let got = [];
     try { got = found?.put() || []; } catch { say("原本的購物車、我的商城太大，這裡放不下，先留在原本的地方", "alert"); }
-    take(j, got.includes("session") ? { known: seenOrders(found) } : {});      // 要在放進來之後：搬來的購物車裡，後來在 LINE 下過單的才會扣掉
+    const known = got.includes("session") ? seenOrders(found) : null, both = adopt(j.t);      // 要在放進來之後：搬來的購物車裡，後來在 LINE 下過單的才會扣掉
+    take(j, { known: known || both });
     const text = arrive(got);
     if (text) say(text, "check");
   } catch (e) {
@@ -197,6 +317,9 @@ export async function open({ moved = false } = {}) {
   }
   moveIn();
   dropGone();
+  if (back?.want === "join" && back.k && back.self !== box.who) next = { join: back };      // 要接在一起的：先把畫面打開，再問他
+  else if (why) say(why, "info");
+  if (hello) { say(...hello); hello = null; }
   const miss = [lineMissing("women") && "女裝", lineMissing("daigou") && "代購"].filter(Boolean);
   if (miss.length) { say(`${miss.join("、")}的商品剛剛沒有載入成功，等一下會自己再試`, "info"); fetchMissed(); }
   if (Object.keys(session.get().sending).length) soon(6000);       // 上次有一張單不知道成立了沒：過幾秒再看一次
@@ -280,15 +403,15 @@ const OFF = "已取消";
 
 /** 送出去，等伺服器回單號。回 { id, total }；有 real 就是「其實早就成立了」，內容以那一張為準 */
 async function send(key, path, body) {
-  const who = box.value, rid = session.get().sending[key] || newId();
+  const mine = box.value, rid = session.get().sending[key] || newId();
   setSending(key, rid);
   let r = null;
-  try { r = await ask(path, { body: { t: who, ...body, rid }, ms: 40000 }); } catch (e) {
+  try { r = await ask(path, { body: { t: mine, ...body, rid }, ms: 40000 }); } catch (e) {
     if (e.login) expire();
     else if (!e.net) setSending(key);                              // 伺服器清楚說不行：沒有成立，下次是新的一筆
     if (!e.net) throw e;
   }
-  if (box.value !== who) throw new Error("剛剛換了登入的人。這張單有沒有成立，用原本的 LINE 登入就看得到。");
+  if (box.value !== mine && !past.has(mine)) throw new Error("剛剛換了登入的人。這張單有沒有成立，用原本的帳號登入就看得到。");
   if (r && !r.again) { setSending(key); return r; }
   let looked = false;
   for (const gap of r ? [0, 2000] : [1500, 4000]) {

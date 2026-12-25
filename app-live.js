@@ -9,6 +9,8 @@
 //   /shop/mall…   VIP 自己的商城：給他的客人看、客人下單（app-mall.js）
 //   /shop/wish…   許願代購、批發商品（app-wish.js）
 //   /shop/bag     裝到手機、換手機時把購物車、我的商城帶過去（app-bag.js）
+//   /shop/auth/…  登入（LINE、Google、Apple）、把帳號合在一起、刪除帳號（app-who.js）
+//   /shop/seen    「我的」上面的通知看過了（app-inbox.js）
 //
 // 下單還是走原本的 /shop/order 和 /daigou/api/order，訂單跟原本存在同一個地方，
 // 所以 app 下的單，現在的後台、LINE 指令、自動對帳都看得到、都能處理。
@@ -20,6 +22,10 @@ import { styleOf } from "./women.js";
 import { MALL_ID, mallIdOf, mallCard } from "./app-mall.js";
 import { handleBag } from "./app-bag.js";
 import { wishState } from "./app-wish.js";
+import { isLine } from "./who-id.js";
+import { linksOf, waysOf, waysNow, due, settle, tokenOf } from "./app-who.js";
+import { notesOf, markSeen } from "./app-inbox.js";
+import { tally } from "./app-tally.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
   earlyShipReply, verifyToken, getCoupons, saveCoupons, revertMem, pushTo, nowMin,
@@ -29,7 +35,7 @@ import {
 
 // repo 裡的網頁是「示範」；從 /app/、/desk/ 打開的就是接上真的資料（data-live，見 app/js/config.js）。
 // 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
-const livePage = (t) => t.replace("<html ", '<html data-live="" ').replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
+const livePage = (t, ways) => t.replace(/<html ([^>]*)>/, `<html data-live="" $1${ways ? ` data-ways="${ways}"` : ""}>`).replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
 export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|dispatch|figures|floor|halt|handover|hints|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
@@ -86,7 +92,7 @@ export async function serveApp(request, env) {
   h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex");
   h.delete("etag"); h.delete("content-length");            // 內容改過了，不能用原檔的
   if (request.method === "HEAD") return new Response(null, { status: r.status, headers: h });
-  const html = livePage(await r.text());
+  const ways = waysNow(env), html = livePage(await r.text(), m[1] === "app" ? Object.keys(ways).filter((w) => ways[w]).join(" ") : "");      // 可以用哪幾種登入直接寫在網頁上：登入頁不用再問一次，按鈕不會晚一步才跳出來
   return new Response(m[1] === "app" && url.searchParams.has("m") ? await withCard(env, url, html) : html, { status: r.status, headers: h });
 }
 
@@ -186,9 +192,9 @@ const save = (env, o) => env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expi
 const read = async (env, id) => { try { return JSON.parse((await env.SESSIONS.get("o:" + id)) || "null"); } catch (e) { return null; } };
 
 async function appData(env, deps, uid) {
-  const [mine, dg, G, info, sc, pack, name, bank, linepay, news, wishes] = await Promise.all([
+  const [mine, dg, G, info, sc, pack, name, bank, linepay, news, wishes, inbox] = await Promise.all([
     ids(env, "ou:" + uid, 40), ids(env, "dgu:" + uid, 30), getPools(env), memberInfo(env, uid), shipCoupons(env, uid), packAccess(env, uid),
-    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3), wishState(env, uid).catch(() => null)]);      // 許願讀不到不擋整頁；回 null（不是空清單）：app 看到 null 就留著手上的，不會以為許願都不見了
+    env.SESSIONS.get("wn:" + uid), env.SESSIONS.get("bank"), env.SESSIONS.get("linepay"), ids(env, "news", 3), wishState(env, uid).catch(() => null), notesOf(env, uid).catch(() => null)]);      // 許願讀不到不擋整頁；回 null（不是空清單）：app 看到 null 就留著手上的，不會以為許願都不見了
   const mall = info.tier === "vip" ? await mallIdOf(env, uid) : "";          // 只有 VIP 有自己的商城（連結裡的代號）
   const orders = (await readMany(env, [...new Set([...mine, ...dg])].map((id) => "o:" + id))).filter((o) => o.uid === uid);
   const cps = await couponView(env, uid, new Map(orders.map((o) => [o.id, o])));
@@ -196,19 +202,36 @@ async function appData(env, deps, uid) {
   const out = [];
   for (const o of orders) { try { out.push(appOrder(o, G.pools)); } catch (e) { console.log("app order", o.id, String(e).slice(0, 200)); } }      // 一張壞掉的舊訂單不會讓整頁打不開
   return { ok: true, now: Date.now(),
-    user: { name: name || (await deps.displayName(env, uid)) || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0, mall },
-    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0 };
+    user: { name: name || (isLine(uid) ? await deps.displayName(env, uid) : "") || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0, mall },
+    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0,
+    notes: inbox && inbox.notes, unread: inbox ? inbox.unread : 0 };      // 通知：沒有 LINE 的客人才會有（app-inbox.js）；讀不到回 null，app 留著手上的
 }
 
 const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });
-const LOGIN = { ok: false, login: true, error: "登入過期了，請重新用 LINE 登入" };
+const LOGIN = { ok: false, login: true, error: "登入過期了，請重新登入" };
 
 /** 這幾個網址歸 app 管；其他的回 null，交給原本的商城處理 */
 export async function handleAppApi(request, env, ctx, deps) {
   const url = new URL(request.url), p = url.pathname;
   if (p === "/shop/app" && request.method === "GET") {
-    const uid = await verifyToken(env, url.searchParams.get("t"));
-    return uid ? J(await appData(env, deps, uid)) : J(LOGIN, 401);
+    const t = url.searchParams.get("t"), uid = await verifyToken(env, t);
+    if (!uid) return J(LOGIN, 401);
+    let [links, out] = await Promise.all([linksOf(env, uid).catch(() => null), appData(env, deps, uid)]);
+    // 帳號剛合在一起、東西還沒搬完：搬完再拿一次。搬不動也照樣給他看手上有的，下次再搬
+    if (due(links)) {
+      links = await settle(env, deps, ctx, uid, links).catch((e) => { console.log("app settle", String((e && e.stack) || e).slice(0, 300)); return links; });
+      out = await appData(env, deps, uid);
+    }
+    out.user.ways = waysOf(uid, links);                                    // 可以用哪幾種登入，第一個是主要的
+    if (!t.startsWith(uid)) out.t = await tokenOf(env, uid);               // 他手機裡存的是合起來之前的登入代號：給新的
+    return J(out);
+  }
+  if (p === "/shop/seen" && request.method === "POST") {
+    let b; try { b = await request.json(); } catch (e) { b = null; }
+    const uid = await verifyToken(env, b && b.t);
+    if (!uid) return J(LOGIN, 401);
+    if (tally("seen/" + uid, 60, 3600e3)) await markSeen(env, uid, b.at).catch((e) => console.log("seen", String(e).slice(0, 160)));      // 沒記到就下次再記，不用讓客人看到錯誤
+    return J({ ok: true });
   }
   if (p === "/shop/bag") {
     const uid = await verifyToken(env, request.headers.get("x-shop"));

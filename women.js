@@ -259,7 +259,7 @@ const byId=Object.fromEntries(ITEMS.map(x=>[x.id,x]));
 const ORDK=${JSON.stringify(ORDK)};
 const okey=l=>ORDK[l.id+"|"+l.c];
 const colors=x=>String(x.co||"").split(/[、／\\/]/).map(s=>s.trim()).filter(Boolean);
-let T="",CID="";try{const u=new URLSearchParams(location.search);T=u.get("t")||"";CID=u.get("cart")||"";if(T)localStorage.setItem("zo_t",T);else T=localStorage.getItem("zo_t")||"";if(u.has("t")||u.has("cart")){u.delete("t");u.delete("cart");history.replaceState(null,"",location.pathname+(u.toString()?"?"+u:"")+location.hash)}}catch(e){}
+let T="",CID="";try{const u=new URLSearchParams(location.search);T=(u.get("t")||"").replace(/^[GA].*/,"");CID=u.get("cart")||"";if(T)localStorage.setItem("zo_t",T);else T=localStorage.getItem("zo_t")||"";if(u.has("t")||u.has("cart")){u.delete("t");u.delete("cart");history.replaceState(null,"",location.pathname+(u.toString()?"?"+u:"")+location.hash)}}catch(e){}
 let cart=[];try{cart=JSON.parse(localStorage.getItem("zw_cart")||"[]").filter(l=>l.k?["MEMBER|VIP","MEMBER|GEN","PACK|WEEK","PACK|MONTH"].includes(l.k):byId[l.id])}catch(e){}
 const save=()=>{try{localStorage.setItem("zw_cart",JSON.stringify(cart))}catch(e){}};
 let cat="all";try{const h=location.hash.slice(1);if(CATS.some(c=>c.k===h))cat=h}catch(e){}

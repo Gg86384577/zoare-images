@@ -2,6 +2,7 @@ import { brandLogo, brandMotion } from "./brand-visuals.js";
 import { scrub, pubKey, pubGroup, pubBrand, pubImg, imgSource, pubItem, pubLookup } from "./mask.js";
 import { readMany } from "./kv-read.js";
 import { outPage } from "./app-invite.js";
+import { isUid, isLine, whoNow, unseal, ticketFor, landing, LINE_STATE } from "./who-id.js";
 // ZOARÉ 線上訂購網站：客人在 LINE 裡點個人連結 → 瀏覽商品、加入購物車、送出訂單
 // 價格一律由伺服器依目錄與會員等級重新計算，客人改網頁也改不了價格。
 
@@ -30,10 +31,11 @@ async function sign(env, uid) {
 export async function shopLink(env, uid) {
   return `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}`;
 }
+/** 登入代號 → 是誰（LINE、Google、Apple 登入的都收，見 who-id.js）。後來跟別的帳號合在一起的，回合起來之後的那一個，手機裡存的舊代號不用重新登入 */
 async function verifyToken(env, t) {
   const [uid, sig] = String(t || "").split(".");
-  if (!uid || !sig || !/^U[0-9a-f]{32}$/.test(uid)) return null;
-  return (await sign(env, uid)) === sig ? uid : null;
+  if (!isUid(uid) || !sig) return null;
+  return (await sign(env, uid)) === sig ? await whoNow(env, uid) : null;
 }
 export async function getTier(env, uid) {
   if (!env.SESSIONS) return "none";
@@ -393,6 +395,29 @@ export function appBack(to) {
   return !m ? "" : m[3] ? `&go=${m[4]}` : m[1] === "p" ? `&p=${m[2]}` : m[1] === "z" ? `&z=${m[2]}` : m[2] === "all" ? "&go=wish" : `&go=wish&z=${m[2]}`;
 }
 
+/** LINE 給的 access token（at）、ID token（id）→ 是誰：{ uid, name, why 沒通過的原因 }；順便記住他的名字。只收我們自己那個登入頻道發的 */
+export async function lineWho(env, { at, id } = {}) {
+  const cid = String(LIFF_ID(env)).split("-")[0];
+  const J = (r) => r && r.json ? r.json().catch(() => ({})) : {};
+  let uid = "", name = "", why = "";
+  // 1) Access token：確認是這個登入頻道發的，再拿 userId（最穩，LINE App 內外都有）
+  if (at) {
+    const v = await J(await fetch("https://api.line.me/oauth2/v2.1/verify?access_token=" + encodeURIComponent(String(at))).catch(() => null));
+    if (String(v.client_id) === cid) {
+      const pr = await J(await fetch("https://api.line.me/v2/profile", { headers: { authorization: "Bearer " + at } }).catch(() => null));
+      if (pr.userId) { uid = pr.userId; name = pr.displayName || ""; } else why = "profile " + (pr.message || "");
+    } else why = "at " + (v.error_description || v.error || v.client_id || "");
+  }
+  // 2) 退而求其次：ID Token
+  if (!uid && id) {
+    const v = await J(await fetch("https://api.line.me/oauth2/v2.1/verify", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id_token: String(id), client_id: cid }) }).catch(() => null));
+    if (String(v.aud) === cid && v.sub) { uid = v.sub; name = v.name || ""; } else why += " / id " + (v.error_description || v.error || "");
+  }
+  if (!isLine(uid)) { console.log("liff-auth fail", why); return { uid: "", name: "", why }; }
+  if (env.SESSIONS && name) await env.SESSIONS.put("wn:" + uid, String(name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
+  return { uid, name, why: "" };
+}
+
 export async function handleShop(request, env, ctx, deps) {
   const url = new URL(request.url);
   const p = url.pathname;
@@ -416,58 +441,56 @@ export async function handleShop(request, env, ctx, deps) {
   // ---------- LIFF 登入：LINE 內直接授權，外部瀏覽器會先跳 LINE 登入 ----------
   if (p === "/shop/liff" && url.searchParams.has("ext")) return outPage(LIFF_ID(env));       // 已經登入、要換到手機的瀏覽器（裝到手機用）
   if (p === "/shop/liff") {
-    const lid = LIFF_ID(env);
+    // w＝從「票」那條路來的（app-who.js）：登入完把票帶回他原本的瀏覽器或 app。LINE 轉來轉去的時候會把 w 包在別的參數裡（liff.state、liffRedirectUri），所以每一個都看
+    const lid = LIFF_ID(env), w = url.searchParams.has("w") || [...url.searchParams.values()].some((v) => /[?&]w=/.test(v));
     return new Response(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZOARÉ 登入中…</title><style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F6F5F2;color:#151515;font:15px/1.7 "Songti TC","Noto Serif TC",serif;text-align:center;padding:24px;box-sizing:border-box}img{width:180px;margin-bottom:18px}a{color:#151515}</style></head><body><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"><div id="m">正在用 LINE 登入…</div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script><script>
-(async()=>{const m=document.getElementById("m");const fail=t=>{m.innerHTML=t+'<br><br><a href="/shop/login">再試一次</a>'};
+(async()=>{const m=document.getElementById("m");const fail=t=>{m.innerHTML=t+'<br><br>${w ? "回到剛剛的畫面，再按一次" : `<a href="/shop/login">再試一次</a>`}'};
 try{await liff.init({liffId:${JSON.stringify(lid)}});
 if(!liff.isLoggedIn()){liff.login({redirectUri:location.href});return}
-const q=new URLSearchParams(location.search),g=(q.get("g")||""),to=(q.get("to")||"");
-const r=await fetch("/shop/liff-auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:liff.getIDToken(),at:liff.getAccessToken(),g,to})}).then(r=>r.json());
-if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+r.error:""))}catch(e){fail("登入失敗："+(e&&e.message||e))}})();
+const q=new URLSearchParams(location.search),g=(q.get("g")||""),to=(q.get("to")||"")${w ? `,w=(q.get("w")||"")` : ""};
+const r=await fetch("/shop/liff-auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:liff.getIDToken(),at:liff.getAccessToken(),g,to${w ? ",w" : ""}})}).then(r=>r.json());
+${w ? `if(r&&r.url&&r.out&&liff.isInClient()){liff.openWindow({url:r.url,external:true});m.textContent="登入好了，回到剛剛的瀏覽器繼續"}
+else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.error?"："+r.error:""))}catch(e){fail("登入失敗："+(e&&e.message||e))}})();
 </script></body></html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
   if (p === "/shop/liff-auth" && request.method === "POST") {
     const b = await request.json().catch(() => ({}));
     const g = String(b.g || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-    const cid = String(LIFF_ID(env)).split("-")[0];
-    const J = (r) => r && r.json ? r.json().catch(() => ({})) : {};
-    let uid = "", name = "", why = "";
-    // 1) Access token：確認是這個登入頻道發的，再拿 userId（最穩，LINE App 內外都有）
-    if (b.at) {
-      const v = await J(await fetch("https://api.line.me/oauth2/v2.1/verify?access_token=" + encodeURIComponent(String(b.at))).catch(() => null));
-      if (String(v.client_id) === cid) {
-        const pr = await J(await fetch("https://api.line.me/v2/profile", { headers: { authorization: "Bearer " + b.at } }).catch(() => null));
-        if (pr.userId) { uid = pr.userId; name = pr.displayName || ""; } else why = "profile " + (pr.message || "");
-      } else why = "at " + (v.error_description || v.error || v.client_id || "");
+    const { uid, name, why } = await lineWho(env, b);
+    if (!uid) return Response.json({ ok: false, error: "LINE 身分驗證沒通過（" + why.trim().slice(0, 80) + "）" }, { status: 401 });
+    // 從「票」那條路來的（app-who.js）：不直接給登入代號，給一張只有那支手機能用的票。out＝是從手機的瀏覽器按的，票要帶回那個瀏覽器，不能停在 LINE 裡面
+    if (b.w) {
+      const st = await unseal(env, "state", b.w);
+      if (!st || st.w !== "line") return Response.json({ ok: false, error: "登入的時間太久了" }, { status: 400 });
+      return Response.json({ ok: true, url: landing(st, { k: await ticketFor(env, { u: uid, w: "line", n: name }, st.c) }, SHOP_BASE), ...(st.a || st.i ? {} : { out: true }) });
     }
-    // 2) 退而求其次：ID Token
-    if (!uid && b.id) {
-      const v = await J(await fetch("https://api.line.me/oauth2/v2.1/verify", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id_token: String(b.id), client_id: cid }) }).catch(() => null));
-      if (String(v.aud) === cid && v.sub) { uid = v.sub; name = v.name || ""; } else why += " / id " + (v.error_description || v.error || "");
-    }
-    if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) { console.log("liff-auth fail", why); return Response.json({ ok: false, error: "LINE 身分驗證沒通過（" + why.trim().slice(0, 80) + "）" }, { status: 401 }); }
-    const id = { name };
-    if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
     if (g === "APP") return Response.json({ ok: true, url: `${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}${appBack(appTo(b.to))}` });
     if (g.startsWith("DG")) return Response.json({ ok: true, url: `${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}` });
     if (g.startsWith("WM")) return Response.json({ ok: true, url: `${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}` });
     return Response.json({ ok: true, url: `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}` });
   }
   if (p === "/shop/callback") {
-    const bad = (m) => new Response(`<meta charset=utf-8><meta name=viewport content="width=device-width"><div style="font:16px sans-serif;padding:24px;line-height:1.7">${m}<br><br><a href="/shop/login">重新用 LINE 登入</a>｜<a href="/shop">先逛逛</a></div>`, { status: 400, headers: { "content-type": "text/html; charset=utf-8" } });
-    if (url.searchParams.get("error")) return bad("LINE 登入取消了");
-    const [ts, g0, sg, to0] = String(url.searchParams.get("state") || "").split("."), g = g0 === "-" ? "" : g0, to = g === "APP" ? appTo(to0) : "";
-    if (!ts || !sg || Date.now() - parseInt(ts, 36) > 1800e3 || sg !== (await sign(env, "ll:" + ts + "." + g + (to ? "." + to : "")))) return bad("登入連結過期了");
-    const tr = await fetch("https://api.line.me/oauth2/v2.1/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: SHOP_BASE + "/shop/callback", client_id: env.LINE_LOGIN_ID, client_secret: env.LINE_LOGIN_SECRET }) });
+    // 從「票」那條路來的（app-who.js）：成功、取消、過期都回到 app，不停在這一頁
+    const raw = String(url.searchParams.get("state") || ""), way = raw.startsWith(LINE_STATE), st = way ? await unseal(env, "state", raw.slice(LINE_STATE.length)) : null;
+    const back = (got) => new Response(null, { status: 302, headers: { location: landing(st, got), "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    const bad = (m, e = "fail") => way ? back({ e }) : new Response(`<meta charset=utf-8><meta name=viewport content="width=device-width"><div style="font:16px sans-serif;padding:24px;line-height:1.7">${m}<br><br><a href="/shop/login">重新用 LINE 登入</a>｜<a href="/shop">先逛逛</a></div>`, { status: 400, headers: { "content-type": "text/html; charset=utf-8" } });
+    if (url.searchParams.get("error")) return bad("LINE 登入取消了", "cancel");
+    const [ts, g0, sg, to0] = raw.split("."), g = g0 === "-" ? "" : g0, to = g === "APP" ? appTo(to0) : "";
+    if (way ? !st || st.w !== "line" : !ts || !sg || Date.now() - parseInt(ts, 36) > 1800e3 || sg !== (await sign(env, "ll:" + ts + "." + g + (to ? "." + to : "")))) return bad("登入連結過期了", "expired");
+    const line = (path, body) => { const r = fetch("https://api.line.me/oauth2/v2.1/" + path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(body) }); return way ? r.catch(() => null) : r; };
+    const tr = await line("token", { grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: SHOP_BASE + "/shop/callback", client_id: env.LINE_LOGIN_ID, client_secret: env.LINE_LOGIN_SECRET });
+    if (!tr) return back({ e: "busy" });
     const tk = await tr.json().catch(() => ({}));
     if (!tk.id_token) return bad("LINE 登入失敗，請再試一次");
-    const vr = await fetch("https://api.line.me/oauth2/v2.1/verify", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id_token: tk.id_token, client_id: env.LINE_LOGIN_ID }) });
+    const vr = await line("verify", { id_token: tk.id_token, client_id: env.LINE_LOGIN_ID });
+    if (!vr) return back({ e: "busy" });
     const id = await vr.json().catch(() => ({}));
     const uid = id.sub;
-    if (!uid || !/^U[0-9a-f]{32}$/.test(uid)) return bad("LINE 登入失敗，請再試一次");
+    if (!isLine(uid)) return bad("LINE 登入失敗，請再試一次");
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
+    if (way) return back({ k: await ticketFor(env, { u: uid, w: "line", n: id.name }, st.c) });
     if (g === "APP") return Response.redirect(`${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}${appBack(to)}`, 302);
     if (g.startsWith("DG")) return Response.redirect(`${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}`, 302);
     if (g.startsWith("WM")) return Response.redirect(`${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}`, 302);
@@ -912,7 +935,7 @@ export async function runPoolReminders(env, deps, opt = {}) {
   uids.delete(owner); uids.delete(null); uids.delete(undefined);
   const top = ms.slice(0, 3); let sent = 0; const RT = await mfrRatios(env, deps);
   for (const uid of uids) {
-    if (!/^U[0-9a-f]{32}$/.test(uid)) continue;
+    if (!isLine(uid)) continue;                  // LINE 的邀請（寫的是廠商、給的是原本商城的連結）；用 Google、Apple 登入的，app 裡本來就看得到湊到幾成
     if (!opt.force && Date.now() - Number((await env.SESSIONS.get("pr:u:" + uid)) || 0) < 86400e3) continue;
     const mine = new Set(orders.filter((o) => o.uid === uid && o.status === "已付款").map((o) => o.id)), ut = await getTier(env, uid);
     const parts = [];
@@ -978,7 +1001,8 @@ export async function computePools(env, deps = {}) {
         o.ask = o.ask || {}; o.ask[m] = { at: now, ans: "" };
         await saveOrder(env, o);
         const its = o.lines.filter((l) => !l.mem && (l.m || mfrOf(l.b)) === m);
-        await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `🎉 ${m} 已經湊滿發貨金額囉！\n您的訂單 ${id} 裡這家的商品：\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n\n要這批一起向日本叫貨、到貨就寄出嗎？\n${SHIP_RULE}\n\n想等其他廠商一起寄可以選「順延」，這批會先讓排下一位的客人出貨，下一批湊滿再問您～`, quickReply: { items: [{ type: "action", action: { type: "message", label: "✅ 這次出貨", text: `這次出貨 ${id} ${m}` } }, { type: "action", action: { type: "message", label: "⏸ 順延下一批", text: `順延 ${id} ${m}` } }] } }] }).catch(() => {});
+        if (!isLine(o.uid)) await pushTo(deps, env, o.uid, `您的訂單 ${id} 湊滿了，這批會去叫貨，約 2–3 週到\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n想等下一批一起寄，用 LINE 跟我們說`);
+        else await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `🎉 ${m} 已經湊滿發貨金額囉！\n您的訂單 ${id} 裡這家的商品：\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n\n要這批一起向日本叫貨、到貨就寄出嗎？\n${SHIP_RULE}\n\n想等其他廠商一起寄可以選「順延」，這批會先讓排下一位的客人出貨，下一批湊滿再問您～`, quickReply: { items: [{ type: "action", action: { type: "message", label: "✅ 這次出貨", text: `這次出貨 ${id} ${m}` } }, { type: "action", action: { type: "message", label: "⏸ 順延下一批", text: `順延 ${id} ${m}` } }] } }] }).catch(() => {});
       }
     }
   }
@@ -1321,7 +1345,8 @@ async function batchArrived(env, deps, key) {
     if (st.waiting.length && !o.early) {
       o.early = ""; o.earlyAsk = now;
       const its = o.lines.filter((l) => !l.mem && st.arrived.includes(l.m || mfrOf(l.b)));
-      const r = await deps.lineApi?.(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的訂單 ${id} 有商品到貨囉！\n已到貨（${st.arrived.join("、")}）：\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n\n還在等：${st.waiting.join("、")}\n\n要先寄已到貨的商品嗎？\n・先寄：這次出貨運費 NT$${SHIP_DOM}（會員可用運費券折抵），國際運費另計\n・等齊再寄：先幫您留著，其他商品到了再一起寄，只算一次運費`, quickReply: { items: [{ type: "action", action: { type: "message", label: "🚚 先寄", text: `先寄 ${id}` } }, { type: "action", action: { type: "message", label: "⏳ 等齊再寄", text: `等齊再寄 ${id}` } }] } }] }).catch(() => null);
+      const r = !isLine(o.uid) ? { ok: await pushTo(deps, env, o.uid, `您的訂單 ${id} 有商品到貨了\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n要先寄，還是等到齊一起寄？打開訂單就可以選`) }
+        : await deps.lineApi?.(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的訂單 ${id} 有商品到貨囉！\n已到貨（${st.arrived.join("、")}）：\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n\n還在等：${st.waiting.join("、")}\n\n要先寄已到貨的商品嗎？\n・先寄：這次出貨運費 NT$${SHIP_DOM}（會員可用運費券折抵），國際運費另計\n・等齊再寄：先幫您留著，其他商品到了再一起寄，只算一次運費`, quickReply: { items: [{ type: "action", action: { type: "message", label: "🚚 先寄", text: `先寄 ${id}` } }, { type: "action", action: { type: "message", label: "⏳ 等齊再寄", text: `等齊再寄 ${id}` } }] } }] }).catch(() => null);
       if (r && r.ok) asked++; else quiet.push(`${o.lineName || "客人"} ${id}`);
     } else ready++;
     await saveOrder(env, o);
@@ -1375,7 +1400,7 @@ async function shipPart(env, deps, id, rest) {
   const sc = await shipCoupons(env, o.uid);
   const items = o.lines.filter((l) => !l.mem && group.includes(l.m || mfrOf(l.b)));
   const pend = fee.intl === null;
-  const msg = `🚚 您的訂單 ${id} ${left.length ? "有商品先出貨囉！" : ms.length > group.length ? "最後一批商品出貨囉！" : "出貨囉！"}\n${ms.length > 1 ? "廠商：" + group.join("、") + "\n" : ""}${items.slice(0, 15).map((l) => `・${l.n} ×${l.q}`).join("\n")}${items.length > 15 ? `\n…共 ${items.length} 款` : ""}${track ? `\n\n📮 7-11 賣貨便寄件代碼：${track}\n🏪 取貨門市：${o.form.addr}\n到店後會收到簡訊，請帶證件 7 天內取貨` : ""}\n\n本次運費\n・國內：${domCp ? "已用國內運費券折抵 ✅" : "NT$" + SHIP_DOM}\n・國際：${intlCp ? "已用國際運費券折抵 ✅" : pend ? "依物流公司報價，確定後另外通知您" : "NT$" + fee.intl.toLocaleString()}${due ? `\n本次運費${pend ? "（目前）" : ""}合計 NT$${due.toLocaleString()}，客服會跟您確認付款～` : ""}\n${shipCouponLine(sc)}${left.length ? `\n\n其他廠商的商品（${left.join("、")}）到貨後會再寄出，可以傳「我的訂單」查看進度～` : ""}`;
+  const msg = `🚚 您的訂單 ${id} ${left.length ? "有商品先出貨囉！" : ms.length > group.length ? "最後一批商品出貨囉！" : "出貨囉！"}\n${ms.length > 1 && isLine(o.uid) ? "廠商：" + group.join("、") + "\n" : ""}${items.slice(0, 15).map((l) => `・${l.n} ×${l.q}`).join("\n")}${items.length > 15 ? `\n…共 ${items.length} 款` : ""}${track ? `\n\n📮 7-11 賣貨便寄件代碼：${track}\n🏪 取貨門市：${o.form.addr}\n到店後會收到簡訊，請帶證件 7 天內取貨` : ""}\n\n本次運費\n・國內：${domCp ? "已用國內運費券折抵 ✅" : "NT$" + SHIP_DOM}\n・國際：${intlCp ? "已用國際運費券折抵 ✅" : pend ? "依物流公司報價，確定後另外通知您" : "NT$" + fee.intl.toLocaleString()}${due ? `\n本次運費${pend ? "（目前）" : ""}合計 NT$${due.toLocaleString()}，客服會跟您確認付款～` : ""}\n${shipCouponLine(sc)}${left.length ? `\n\n其他廠商的商品${isLine(o.uid) ? `（${left.join("、")}）` : ""}到貨後會再寄出，可以傳「我的訂單」查看進度～` : ""}`;
   const sent = await pushTo(deps, env, o.uid, msg);
   return `好👌 ${id}「${group.join("、")}」已標記出貨${track ? "（賣貨便寄件代碼 " + track + "）" : ""}\n運費：國內 ${domCp ? "用券" : "NT$" + SHIP_DOM}・國際 ${intlCp ? "用券" : pend ? "❓待填" : "NT$" + fee.intl}${due ? `，目前要跟客人收 NT$${due}` : ""}${left.length ? "\n還沒出貨：" + left.join("、") : "\n整張訂單都出貨了，狀態改成「已出貨」"}${sent ? "\n已通知客人" : ""}${pend ? `\n\n❓ 這次國際運費要收多少？請回覆：\n${id} 國際運費 金額\n例如：${id} 國際運費 440` : ""}`;
 }
@@ -1389,7 +1414,7 @@ async function setIntlFee(env, deps, id, amt, mName) {
   if (f.intlCp) return `訂單 ${id} 這次出貨已用國際運費券折抵，不用收國際運費`;
   f.intl = amt; o.shipDue = (o.shipDue || 0) - old + amt;
   await env.SESSIONS.put("o:" + id, JSON.stringify(o), { expirationTtl: 180 * 86400 });
-  const sent = await pushTo(deps, env, o.uid, `📦 訂單 ${id}（${tgt[1].batch || tgt[0]}）的國際運費：NT$${amt.toLocaleString()}\n這次出貨運費合計 NT$${(f.dom + amt).toLocaleString()}（國內 ${f.domCp ? "用券" : "NT$" + f.dom}）\n客服會跟您確認付款，謝謝🙏`);
+  const sent = await pushTo(deps, env, o.uid, `📦 訂單 ${id}${isLine(o.uid) ? `（${tgt[1].batch || tgt[0]}）` : " "}的國際運費：NT$${amt.toLocaleString()}\n這次出貨運費合計 NT$${(f.dom + amt).toLocaleString()}（國內 ${f.domCp ? "用券" : "NT$" + f.dom}）\n客服會跟您確認付款，謝謝🙏`);
   return `好👌 ${id} 國際運費 NT$${amt}，這次出貨要跟客人收 NT$${f.dom + amt}${sent ? "\n已通知客人" : ""}`;
 }
 export async function shopOwnerCommand(env, text, deps = {}) {
@@ -1413,7 +1438,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
     return n ? `好👌 ${m} 已標記叫貨，批次 ${bid}，共 ${n} 筆訂單\n貨備好／到貨時按後台「這批到貨了」，或傳「到貨 ${bid}」` : `找不到「${m}」已付款、待叫貨的訂單（廠商名稱要跟「叫貨」清單上的一樣）`;
   }
   if (/^(購物車|客人購物車|誰加購物車)$/.test(text)) return await cartReport(env);
-  const crm = text.match(/^購物車提醒\s*(全部|U[0-9a-f]{32})$/);
+  const crm = text.match(/^購物車提醒\s*(全部|[UGA][0-9a-f]{32})$/);
   if (crm) {
     const miss = [], n = await runCartReminders(env, deps, { force: true, uid: crm[1] === "全部" ? "" : crm[1], miss }), no = miss.length ? `LINE 沒有傳到：${miss.join("、")}（這個月的則數用完了，或客人封鎖了）` : "";
     return n ? `好👌 已發購物車結帳提醒給 ${n} 位客人${no && "\n" + no}` : no || "目前沒有可以提醒的購物車";
@@ -1899,7 +1924,7 @@ body.gate .hcta{opacity:1!important}body.gate .hero{height:auto}body.gate .hs{po
 <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
 <div class="lb" id="lb"><button class="lbc" id="lbc">×</button><img id="lbi" alt=""><div class="lbt" id="lbt"></div><div class="lbb"><button id="lbp">‹</button><button class="lbs" id="lbs">📦 要宣傳圖？看開團素材包</button><button id="lbn">›</button></div><small>商品圖不開放下載・宣傳圖＋開團文案請用「開團素材包」，VIP 免費</small></div>
 <script>
-const T=(()=>{const u=new URLSearchParams(location.search).get("t")||"";try{if(u){localStorage.setItem("zo_t",u);try{const q=new URLSearchParams(location.search);q.delete("t");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash)}catch(_){};return u}return localStorage.getItem("zo_t")||""}catch(e){return u}})();
+const T=(()=>{const u=(new URLSearchParams(location.search).get("t")||"").replace(/^[GA].*/,"");try{if(u){localStorage.setItem("zo_t",u);try{const q=new URLSearchParams(location.search);q.delete("t");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash)}catch(_){};return u}return localStorage.getItem("zo_t")||""}catch(e){return u}})();
 if(!T)document.body.classList.add("gate"); // 沒登入只看封面，往下要先登入（老闆 11/24）
 function logout(){try{localStorage.removeItem("zo_t")}catch(e){};try{document.cookie="zo_in=; path=/app/; max-age=0";}catch(e){};location.href="/shop"}
 const $=s=>document.querySelector(s);
@@ -2684,7 +2709,7 @@ async function ownerOrders(env, t, deps) {
 }
 
 // 給商家後台用
-export { TIER_NAME, sign, verifyToken, allOrders, saveOrder, deleteOrder, lineCost, situation, OPEN, payDiff, slim, catsOf, getCoupons, saveCoupons, revertMem, pushTo, nowMin };
+export { LIFF_ID, TIER_NAME, sign, verifyToken, allOrders, saveOrder, deleteOrder, lineCost, situation, OPEN, payDiff, slim, catsOf, getCoupons, saveCoupons, revertMem, pushTo, nowMin };
 export const CAT_NAMES = () => CATS.concat(WEB_CATS).map((c) => c.k);
 
 // AI 報價時用的商品卡片

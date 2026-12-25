@@ -40,11 +40,19 @@ function carrier({ name, path }, here) {
   };
 }
 
-/** 登入代號：登入回來時在網址上（?t=…），收進這台裝置、把網址清乾淨，重新整理或把網址傳給別人都不會帶到。carry：{ name, path } 見上面；desk＝這是調度台的鑰匙（不是商城的登入） */
+/** 登入代號長什麼樣子：U＝LINE 的｜G＝Google｜A＝Apple */
+const LINE = /^U[0-9a-f]{32}\.[\w-]{16,64}$/, ANY = /^[UGA][0-9a-f]{32}\.[\w-]{16,64}$/;
+/**
+ * 登入代號：用 LINE 登入回來時在網址上（?t=…），收進這台裝置、把網址清乾淨，重新整理或把網址傳給別人都不會帶到。
+ * 網址、貼上來的連結只收 LINE 的：Google、Apple 登入走的是「票」（live/who.js），網址上不會有登入代號，有的話就是別人做的。
+ * carry：{ name, path } 見上面；desk＝這是調度台的鑰匙（不是商城的登入），只有 LINE 的才進得去
+ */
 export function tokenBox(key, carry = null, { desk = false } = {}) {
   let mine = "", other = false;
   const jar = () => (carry ? carrier(carry, place()) : null);
-  const good = (t) => /^U[0-9a-f]{32}\.[\w-]{16,64}$/.test(t || "");
+  const line = (t) => LINE.test(t || ""), good = desk ? line : (t) => ANY.test(t || "");
+  /** 換成這一個，存到這台裝置；順便看上次登入的是不是別人 */
+  const hold = (t) => { mine = t; try { const was = localStorage.getItem(key); other = good(was) && was.split(".")[0] !== t.split(".")[0]; localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ } };
   return {
     take() {
       const q = new URLSearchParams(location.search), t = q.get("t");
@@ -52,7 +60,7 @@ export function tokenBox(key, carry = null, { desk = false } = {}) {
         q.delete("t");
         try { history.replaceState(history.state, "", `${location.pathname}${q.toString() ? `?${q}` : ""}${location.hash}`); } catch { /* 有的地方不給改網址 */ }
       }
-      if (good(t)) { mine = t; try { const was = localStorage.getItem(key); other = good(was) && was.split(".")[0] !== t.split(".")[0]; localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ } }
+      if (line(t)) hold(t);
       else if (!mine) { try { const kept = localStorage.getItem(key); if (good(kept)) mine = kept; } catch { /* 讀不到就當作沒登入 */ } }
       const j = jar();
       if (j?.home) {
@@ -68,10 +76,17 @@ export function tokenBox(key, carry = null, { desk = false } = {}) {
      */
     put(text) {
       const links = [...String(text || "").matchAll(/(\S*)[?&]t=([^&#\s]+)/g)].map((m) => ({ desk: /\/(?:desk|admin)\b/.test(m[1]), t: m[2] }));      // 商家後台、代購後台、調度台是同一把鑰匙
-      const t = links.length ? links.find((x) => x.desk === desk && good(x.t))?.t : String(text || "").trim();
+      const t = links.length ? links.find((x) => x.desk === desk && line(x.t))?.t : String(text || "").trim();
       if (!good(t)) return false;
+      hold(t);
+      return true;
+    },
+    /** 伺服器換了一個新的給他（兩個帳號合在一起）。別的視窗已經登出、換人登入的，就不動存著的那一份 */
+    renew(t) {
+      if (!good(t)) return false;
+      const was = mine;
       mine = t;
-      try { localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ }
+      try { if (localStorage.getItem(key) === was) localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ }
       return true;
     },
     get value() { return mine; },

@@ -11,7 +11,7 @@
 資料從哪裡來看 `js/config.js` 的 `LIVE`：
 
 - `null`：**示範**。商品、訂單、任務都是編的，存在這台裝置的瀏覽器裡。直接開檔案、預覽都是這種（網頁的 `<html>` 沒有 `data-live`）。
-- `{ base: "" }`：**正式**。從 Worker 的 `/app/`、`/desk/` 打開時，伺服器會在網頁上寫 `data-live`（見〈接上正式系統〉）。
+- `{ base: "", ways: ["line", …] }`：**正式**。從 Worker 的 `/app/`、`/desk/` 打開時，伺服器會在網頁上寫 `data-live`（見〈接上正式系統〉）；商城的還會寫 `data-ways`＝現在可以用哪幾種登入。
 
 ## 怎麼跑
 
@@ -148,7 +148,7 @@ import { SectionHead } from "../core/section.js";       // 一段最上面那一
 ## 資料層（`js/data/`）
 
 所有模組都是純 ES module，**Node 也能直接 import**（不碰 DOM；`fetch`／`localStorage`／計時器只在函式裡用），所以能用 `node --test` 測。
-純函式：`rules.js`、`trips.js`、`formula.js`、`copy.js`、`dispatch.js`、`live/goods.js`、`live/orders.js`。有狀態（用 `createStore`）：`session.js`（store 叫 `session`）、`seller.js`（`seller`）、`console.js`（**store 叫 `desk`**，不叫 console）、`prefs.js`（`prefs`）、`office.js`（`office`，不存在裝置裡，每次打開都拿新的）。
+純函式：`rules.js`、`trips.js`、`formula.js`、`copy.js`、`dispatch.js`、`who.js`（登入、帳號要說的話）、`live/goods.js`、`live/orders.js`。有狀態（用 `createStore`）：`session.js`（store 叫 `session`）、`seller.js`（`seller`）、`console.js`（**store 叫 `desk`**，不叫 console）、`prefs.js`（`prefs`）、`notes.js`（`notes`，通知）、`office.js`（`office`，不存在裝置裡，每次打開都拿新的）。
 時間一律是毫秒時間戳；要測試的函式都可以把 `now` 傳進去。**以實際檔案的匯出為準**，下面是速查。
 
 ### 商品 `catalog.js`（資料在 `data/catalog.json`，只有客人可以看的欄位）
@@ -376,7 +376,7 @@ listWishes()   unreadWishes()   waitingWishes()   readWishes()   sendWish(draft)
 LINE 官方帳號、app 都是同樣的三區，同名同順序：**IP批發｜女裝批發｜各國代購**（老闆 12/24）。
 
 - **選單**：圖文選單上面三格現在開的是原本的商城。新 app 上線、老闆確認之後，老闆在 LINE 傳「選單接新商城」，三格就改開 `/app/?z=jp`、`?z=women`、`?z=daigou`；傳「選單接舊商城」換回來。沒傳之前什麼都不會變（`line-menu.js`）。
-- **app 裡的「用 LINE 問」**：幫客人寫好的話最前面帶著是哪一區，例如「【女裝批發】想問女裝報價：…」。從商品、訂單、許願問的直接帶那一區；一般的入口（說明頁、「我的」的客服 LINE）多一排「想問哪一區？」讓他選；跟哪一區無關的（刪除帳號、檢舉商城）不帶。
+- **app 裡的「用 LINE 問」**：幫客人寫好的話最前面帶著是哪一區，例如「【女裝批發】想問女裝報價：…」。從商品、訂單、許願問的直接帶那一區；一般的入口（說明頁、「我的」的客服 LINE）多一排「想問哪一區？」讓他選；跟哪一區無關的（檢舉商城）不帶。
 - **機器人**：看到開頭的記號就知道是批發還是代購，不再問「請問您想詢問批發，還是代購呢？」；記號拿掉之後才去比對常見問題（`line-guard.js` 的 `zoneTag`）。
 
 ```js
@@ -533,7 +533,9 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 
 | 做什麼 | 網址 |
 | --- | --- |
-| 客人登入 | 原本的 LINE 登入，回到 `/app/?t=…`；代號存在 `localStorage` 的 `zo_t` |
+| 客人登入 | LINE：原本的那一條，回到 `/app/?t=…`。Google、Apple：`GET /shop/auth/google|apple` → 回到 `/app/?k=…`，再用 `POST /shop/auth/enter` 換代號（見〈三種登入〉）。代號存在 `localStorage` 的 `zo_t` |
+| 帳號（`app-who.js`） | `GET /shop/auth/ways` 可以用哪幾種、`POST /shop/auth/link` 合在一起、`/unlink` 拿掉一種、`/delete` 刪除帳號 |
+| 通知（`app-inbox.js`） | 沒有 LINE 的客人，本來要傳到 LINE 的話放在 `GET /shop/app` 的 `notes`；`POST /shop/seen` 看過了 |
 | 商品 | `/shop/catalog`、`/shop/hot`、`/shop/clr`、`/shop/pools`、`/shop/specs`、`/women/app.json`、`/daigou/api/products` |
 | 客人自己的資料 | `GET /shop/app`：會員、購物金、訂單、湊單進度、付款資料（不含進價、廠商名、品番） |
 | 下單 | 原本的 `/shop/order`、`/daigou/api/order`，所以訂單直接進現在的後台 |
@@ -545,10 +547,10 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | 裝到手機（`app-bag.js`、`app-live.js`） | `/shop/bag`（`?for=mall` 是店家搬商城的另一包）、`/admin/api/bag`：打包的東西放三天；`/app/store.webmanifest?m=`：VIP 的店自己的名字和圖示；`/app/sw.js`、`/desk/sw.js`：沒有網路時的那一頁 |
 | 開 app 的連結 | `/app/?z=`、`?go=install`、`?p=`、`?go=wish`、`?m=&p=`（VIP 商城的連結貼到 LINE 會有品名、售價、照片的預覽卡片） |
 
-資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購、`bag:shop:`／`bag:mall:`／`bag:desk:` 裝到手機、搬商城時打包的東西。
+資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購、`bag:shop:`／`bag:mall:`／`bag:desk:` 裝到手機、搬商城時打包的東西、`idl:` 這個帳號合到誰那裡了、`idr:` 有誰接在這個帳號上、`mla:` 合過來的商城（舊的連結還打得開）、`inbox:` 通知、`ibs:` 通知看到哪了、`ar:` 刪帳號時跟 Apple 取消授權要用的。
 （`cty:` 原本叫 `ct:`，跟「誰的購物車還沒結帳」撞名，兩邊互相蓋掉，12/24 改開；舊的讀到會自己搬過去。）
 
-- 沒登入只看得到封面，要先用 LINE 登入（老闆定的規矩，跟原本的商城一樣）。
+- 沒登入只看得到封面，要先登入（老闆定的規矩，跟原本的商城一樣）。
 - 還沒接上的：bot（任務、技能、自動執行、排程、記憶、用量都只在這台裝置上）。「我的商城」的公式、進貨價、喊單只存在小賣家自己的手機；發布出去的是客人看得到的那一面。
 - 發布、客人下單、許願、搬東西都會寫資料庫。Cloudflare 免費方案一天能讀 100,000 次，寫、刪、列清單各 1,000 次，台灣早上 8 點重算（[官方說明](https://developers.cloudflare.com/kv/platform/pricing/)，12/25 查的）。用的人多了要換付費方案。
 - 「一個人一天最多幾次」這種上限記在伺服器的記憶體裡（`app-tally.js`）：每台伺服器各記各的、重開就歸零，擋得住按太多次，不是精準的帳。原本用的快取（Cache API）在 `workers.dev` 的網址上沒有作用（[官方說明](https://developers.cloudflare.com/r2/examples/cache-api/)），12/25 換掉。真的不能超過的（VIP 商城一天幾張單）另外記在資料庫。
@@ -575,6 +577,30 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 - 額度：搬一次寫一次、刪一次資料庫，跟訂單用同一個每天的額度，所以客人的一人一天最多 `BAG.perUser` 次、全部一天最多 `BAG.perDay` 次，超過的先不搬（東西還在原本那邊）。別叫所有客人同一天裝，分幾天。
 - 還沒在真的 iPhone、真的 LINE 裡按過：上線後第一件事就是各走一遍（LINE → Safari → 主畫面 → 打開還是登入好的）。
 
+### 三種登入：LINE、Google、Apple（老闆 12/25）
+
+客人選平常用的帳號登入就好；同一個人用了兩種，可以合成一個帳號。伺服器在 `app-who.js`（代號和「票」在 `who-id.js`），網址、規矩都寫在那兩支的開頭。
+
+**要先設定，按鈕才會出現**（Cloudflare 的 Worker → Settings → Variables）。沒設的那一種，封面上沒有那顆按鈕，網址也會好好地拒絕：
+
+| 設定 | 是什麼 | 在他們那裡要填的回傳網址 |
+| --- | --- | --- |
+| `GOOGLE_CLIENT_ID` | Google Cloud 的 OAuth 用戶端，類型選「網頁應用程式」 | `<網站>/shop/auth/google/back` |
+| `APPLE_WEB_ID` | Apple 的 Services ID（網頁上的 Apple 登入） | `<網站>/shop/auth/apple/back` |
+| `APPLE_APP_IDS` | 手機原生 app 的 bundle id，兩個以上用逗號隔開 | 不用 |
+| `APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_KEY` | 可以不設。設了，客人刪除帳號時會一起跟 Apple 取消授權（`APPLE_KEY` 是密鑰，要用 Secret） | 不用 |
+
+- **登入的路**：手機想一個密碼 `v` 留著，把它的一半 `c`（sha256）帶去登入；回來的網址上是一張 5 分鐘的「票」，要拿票和 `v` 才換得到登入代號。票被別人看到、拿走都沒有用。沒登入成（自己取消、太久、連不上）一定回到封面說原因，不會停在白頁。
+- **代號**：`U…` LINE、`G…` Google、`A…` Apple。網址上的 `?t=`、貼上的登入碼只認 LINE 的。**老闆、後台、QBI bot 永遠只認老闆的 LINE。**
+- 在 LINE、FB、IG 裡面打開的不放 Google（Google 不讓人在別的 app 裡面登入）。封面會寫上次用哪一種，才不會多出一個空的帳號。
+- **合在一起**：第一次用 Google、Apple 來的問一次「以前用 LINE 買過嗎？」，之後在「我的 → 登入方式」也可以加上。剛開的空帳號直接接上；兩邊都有東西的，先看清楚誰搬到誰那邊再按。有 LINE 的留 LINE；會員等級一樣天數加起來，不一樣留高的。會員費還沒付清、兩邊各有一家商城的，先不能合（會說為什麼）。
+- 搬到一半斷線也不會不見、不會變兩份：先記下要搬什麼（`idr:`），每一步先放好新的才刪舊的，下次打開 app 接著搬。這支手機上的購物車、收藏也合成一份（`data/bag.js` 的 `follow`）。
+- **沒有 LINE 的客人**：本來要傳到 LINE 的話，在送出去的最後一關（`worker.js` 的 `lineApi`）攔下來，改放在 app 裡（`app-inbox.js`，最近 50 則）。「我的」最上面看得到還沒看的，看過就收起來，全部在「設定 → 通知」。
+- **刪除帳號**：有還沒寄出的訂單先不能刪（列出是哪幾張）。刪了，名字、收件資料、許願、商城、通知都清掉；訂單只留金額和品項對帳，看不出是誰。
+- **程式放哪**：要說的話、什麼時候可以按在 `data/who.js`、`data/notes.js`（純函式，手機原生 app 用同一份）；跟伺服器講話在 `live/who.js`、`live/shop.js`（`signIn`、`addWay`、`peek`、`join`、`dropWay`、`erase`…，都不碰畫面）；畫面在 `shop/login.js`、`shop/who.js`、`shop/notes.js`。
+- 示範版三顆都能按，進去看到的是示範資料。
+- 還沒用真的 Google、Apple 帳號按過：設定好之後，三種各走一遍（Safari、Chrome、LINE 裡面、主畫面的 app）再告訴客人。
+
 ### 畫面共用零件
 
 - 客人版 `js/shop/parts.js`：`LINES`、`lineOf`、`tierNow`、`routeOf`、`openItem(item, img)`、`toneOf`、`Badge`、`TierTag`、`Countdown(deadline, { prefix })`、`PriceText`、`ProductCard`、`MiniCard`、`PoolBar(pool, { compact })`、`LineSwitch({ onChange })`、`QtyStepper({ item, small, value, min, onChange })`、`SectionHead(title, { sub, more, onMore })`、`syncCartBadge()`。
@@ -597,10 +623,10 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | `orders` | shop/orders.js | 訂單查詢 |
 | `order` `{id}` | shop/order.js | 訂單進度（時間軸、每個湊單組的進度、先寄／等齊再寄、物流單號） |
 | `pools` | shop/pools.js | 全部湊單進度 |
-| `login` | shop/login.js | 還沒登入時的封面：用 LINE 登入（只有正式版）；主畫面的 app 可以貼登入碼 |
+| `login` | shop/login.js | 還沒登入時的封面：LINE、Apple、Google 三顆一樣大（伺服器開了哪幾種就放哪幾種）；主畫面的 app 可以貼登入碼 |
 | `install` | shop/install.js | 裝到手機：在哪裡打開就教哪幾步（畫面在 core/getapp.js，調度台同一支） |
 | `signed` | shop/signed.js | 登入好了：從主畫面的 app 去登入、停在別的地方的人，把登入帶回去 |
-| `me` | shop/me.js | 我的：最上面是湊單狀況和寄出時間（`mygoods.js`）、要補的運費（`fee.js`），再來是會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀、客服、隱私權、刪除帳號 |
+| `me` | shop/me.js | 我的：最上面是還沒看的通知（`notes.js`，沒有 LINE 的客人才有）、湊單狀況和寄出時間（`mygoods.js`）、要補的運費（`fee.js`），再來是會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀；設定有通知、登入方式、客服、隱私權、登出、刪除帳號（`who.js`） |
 | `member` | shop/member.js | 會員方案比較與加入 |
 | `help` | shop/help.js | 怎麼買（湊單、徽章、運費、付款、瑕疵）白話圖解 |
 | `wish` `{zone?, q?, tab?}` | shop/wish.js | 許願：先問哪一區、大概幾個、什麼時候訂，再問想要什麼；「我的許願」看回覆 |
@@ -649,7 +675,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 ## 上架 App Store 前要補的（老闆確認畫面後才做；只上架商城，調度台自己用）
 
 - 用 Capacitor 包成 iOS 專案（需要 Mac＋Xcode＋Apple 開發者帳號）；圖示要一張夠大的原始 logo。
-- 登入：LINE 登入之外要有「使用 Apple 登入」；登入完要能跳回 app；要讓審查的人看得到裡面（示範帳號或訪客模式）。
-- 帳號刪除、隱私權政策、小賣家上架內容的檢舉／封鎖。
+- 登入：三種登入寫好了，要設定才會開（見〈三種登入〉）；要讓審查的人看得到裡面（示範帳號或訪客模式）。
+- 刪除帳號做好了；還要一頁正式的隱私權政策（Google 的登入設定、App Store 都要填它的網址）、小賣家上架內容的檢舉／封鎖。
 - 賣的是實體商品，付款走站外（轉帳／LINE Pay）；會員月費、素材包算不算要走 Apple 內購，送審前要再查一次。
 - 伺服器允許 app 的來源（CORS）。

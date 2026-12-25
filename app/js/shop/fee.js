@@ -18,13 +18,13 @@ const see = (o) => nav.push("order", { id: o.id });
 /** 「補運費」那一塊現在要說什麼（代購、貨已經到台灣才有，不然是 null）。act：pay 去付那張運費單｜see 看運費單｜line 用 LINE 問｜open 填金額；main＝這一塊的主要按鈕 */
 export function feeView(order) {
   if (orderKind(order).kind !== "daigou" || order.status !== "已到貨") return null;
-  const fee = feeOf(order.id), wait = "秤好重量，我們會用 LINE 告訴你運費多少";
+  const fee = feeOf(order.id), wait = "秤好重量，我們會通知你運費多少";
   if (fee?.status === "待付款") return { title: "運費還沒付", total: fee.total, act: "pay", go: "去付運費", main: true, fee };
   if (fee) return { title: fee.status === "已回報匯款" ? "正在核對運費" : "運費收到了", text: fee.status === "已回報匯款" ? "對到帳就幫你寄。" : "包好就用 7-11 賣貨便寄給你。", act: "see", go: `看運費單　${nt(fee.total)}`, fee };
   if (!shopInfo().fee) return { title: "補運費", text: order.feeNote || `${wait}、怎麼付。`, ...(isLive() ? { act: "line", go: "用 LINE 問運費", ask: `訂單 ${order.id}，想問運費：` } : {}) };
   return order.feeNote ? { title: "補運費", text: order.feeNote, act: "open", go: "付運費", main: true } : { title: "補運費", text: `${wait}。收到通知再付就好。`, act: "open", go: "我收到通知了" };
 }
-export const FEE_SAY = { hint: "照 LINE 通知的金額填，整數就好。", bad: "請填我們通知你的運費金額。", agree: "我看過了，同意以上說明", go: "開運費單，去付款" };
+export const FEE_SAY = { hint: "照我們通知的金額填，整數就好。", bad: "請填我們通知你的運費金額。", agree: "我看過了，同意以上說明", go: "開運費單，去付款" };
 /** 打進來的字 → 只留數字，最多五位 */
 export const feeTidy = (v) => String(v || "").replace(/\D/g, "").slice(0, 5);
 

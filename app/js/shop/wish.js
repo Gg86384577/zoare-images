@@ -1,6 +1,6 @@
 // 客人版 — 許願：想要的商品這裡沒有，跟我們說。
 // 先問兩件事（老闆 12/24）：大概想批幾個、預計什麼時候訂。這兩題排在最前面，沒填送不出去；再問想要什麼。連結和照片可以不放。
-// 上面切「我要許願／我的許願」：我們回覆了會用 LINE 通知，回來這裡看得到回覆；上架了可以直接點去那個商品。
+// 上面切「我要許願／我的許願」：我們回覆了會通知他（LINE，或 app 裡的通知），回來這裡看得到回覆；上架了可以直接點去那個商品。
 
 import { html, mount } from "../core/dom.js";
 import { ownerNow } from "../core/store.js";
@@ -28,18 +28,18 @@ export const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) 
 
 /** 表單和清單上的字 */
 export const WISH_SAY = {
-  lead: ["想要的商品這裡沒有？", "跟我們說，找到了用 LINE 通知你。"], zone: "哪一區的商品？", from: "想從哪一國買？", qty: ["例如 30", "抓個大概就好，不是下單，之後可以改。"],
+  lead: ["想要的商品這裡沒有？", "跟我們說，找到了就通知你。"], zone: "哪一區的商品？", from: "想從哪一國買？", qty: ["例如 30", "抓個大概就好，不是下單，之後可以改。"],
   when: ["預計什麼時候訂？", "知道數量和時間，我們才好跟廠商談。"], text: ["想要什麼商品？", "品名、角色、款式、顏色，知道多少寫多少"], link: ["參考連結（可以不填）", "貼商品的網址", "在別的網站、IG 看到的，把網址貼過來最清楚。"],
-  pic: ["照片（可以不放）", "有截圖或照片，我們找得比較準。"], demo: "設計預覽：許願只存在這台裝置，不會真的送出。", none: ["還沒有許願", "想要的商品這裡沒有？跟我們說，找到了用 LINE 通知你。"],
+  pic: ["照片（可以不放）", "有截圖或照片，我們找得比較準。"], demo: "設計預覽：許願只存在這台裝置，不會真的送出。", none: ["還沒有許願", "想要的商品這裡沒有？跟我們說，找到了就通知你。"],
   foot: `最多留 ${WISH_LIMIT.kept} 個。還在等回覆的最多 ${WISH_LIMIT.open} 個，一天可以許 ${WISH_LIMIT.perDay} 個。`,
 };
-export const wishDone = (live) => (live ? "收到了，有消息會用 LINE 通知你" : "收到了（示範：只存在這台裝置）");
+export const wishDone = (live) => (live ? "收到了，有消息會通知你" : "收到了（示範：只存在這台裝置）");
 /** 一個許願要怎麼寫。said＝我們的回覆（還在等就是 null）、item 上架了可以去看的商品、ask 可以用 LINE 說要訂、drop 拿掉之前要問的話 */
 export function wishView(w) {
   const st = stateOf(w), item = w.pid ? getItem(w.pid) : null, open = isOpen(w);
   return {
     st, item, open, src: wishPic(w), where: `${whereText(w)}・${ago(w.at)}`, plan: planText(w), host: w.link ? hostOf(w.link) || "連結" : "",
-    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${md(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，細節用 LINE 跟你說。") },
+    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${md(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，用 LINE 問我們細節。") },
     ask: w.st === "found" || (w.st === "listed" && !item) ? { title: "用 LINE 跟我們說", lead: "要訂、想改數量，或是還有問題，直接跟我們說。", message: `我許願的「${w.text.slice(0, 60)}」${w.qty ? `，大概 ${w.qty} 個` : ""}：`, zone: w.zone } : null,
     drop: { title: "拿掉這個許願？", text: open ? "拿掉之後我們就不會幫你找這個商品了。" : "拿掉之後這裡就看不到這一則回覆了。", yes: "拿掉", no: "留著" },
   };

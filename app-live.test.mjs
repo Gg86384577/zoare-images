@@ -157,6 +157,9 @@ test("打開 app：網頁寫明接上真的資料；程式、樣式、圖片都�
     for (const x of own) assert.ok(free.some((f) => f[0] === "!" && x.startsWith(f.slice(1, -1))), x + " 會叫醒伺服器");
   }
   const { LIVE } = await import("./app/js/config.js"); assert.equal(LIVE, null, "直接打開檔案、預覽是示範");
+  // 可以用哪幾種登入寫在網頁上：設定好的才有；調度台只有老闆的 LINE，不寫
+  const ways = async (p, more) => /<html [^>]*data-ways="([^"]*)"/.exec(await (await serveApp(new Request("https://x" + p), { ...env, ...more })).text())?.[1], all = { GOOGLE_CLIENT_ID: "g", APPLE_WEB_ID: "a", APPLE_APP_IDS: "b" };
+  assert.deepEqual([await ways("/app/"), await ways("/app/", { GOOGLE_CLIENT_ID: "g" }), await ways("/app/", all), await ways("/app/", { APPLE_APP_IDS: "b" }), await ways("/desk/", all)], ["line", "line google", "line google apple", "line", undefined], "只有手機 app 的 Apple 設定，網頁不能用");
 });
 
 test("用 LINE 登入完，回到新版 app", async () => {

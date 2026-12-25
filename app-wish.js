@@ -28,9 +28,10 @@
 import { getMany } from "./kv-read.js";
 import { SHOP_BASE, verifyToken, pushTo } from "./shop.js";
 import { clean, int, goodPic, picBytes } from "./app-mall.js";
+import { isUid, isLine, whoNow } from "./who-id.js";
 
 const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });
-const LOGIN = { ok: false, login: true, error: "登入過期了，請重新用 LINE 登入" };
+const LOGIN = { ok: false, login: true, error: "登入過期了，請重新登入" };
 const HOUR = 3600e3, DAY = 86400e3;
 
 export const WISH_LIMITS = { text: 200, link: 1500, linkRaw: 2000, qty: 9999, reply: 200, perDay: 5, open: 10, kept: 30, pic: 170000, body: 260000, people: 60, recent: 20, rows: 400 };
@@ -42,7 +43,7 @@ export const WISH_WHEN = { now: "找到就訂", week: "一週內", month: "這�
 /** new 剛送出｜look 在找了｜found 找到了｜listed 上架了｜none 找不到。前兩種算「還沒回」 */
 export const WISH_STATES = ["new", "look", "found", "listed", "none"];
 const OPEN = ["new", "look"];
-const WISH_ID = /^W[A-Z2-9]{7}$/, RID = /^[a-z0-9]{8,24}$/, UID = /^U[0-9a-f]{32}$/, PID = /^[A-Za-z0-9_-]{1,40}$/;
+const WISH_ID = /^W[A-Z2-9]{7}$/, RID = /^[a-z0-9]{8,24}$/, PID = /^[A-Za-z0-9_-]{1,40}$/;
 const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** 目錄多久照標籤重新對一次 */
 const REBUILD = HOUR;
@@ -144,25 +145,25 @@ const rowOf = (uid, list) => (list.length ? [uid, openOf(list), lastOf(list)] : 
  * 客人那一半存起來（只有客人送出、拿掉許願的時候會寫），並把目錄上他那一列改成最新的。存不進去會丟錯誤（呼叫的人回「等幾秒再試」）。
  * 目錄晚一點改，客人不用等。
  */
-async function saveMine(env, deps, rec, rep, ctx) {
+async function saveMine(env, deps, rec, rep, ctx, gone) {
   const key = "ws:" + rec.uid;
   rec.at = Math.max(Date.now(), rec.at + 1);                             // 這一版是什麼時候寫的：app 記著，下次送出時帶回來（behind）
   if (rec.list.length) await put(env, deps, key, JSON.stringify(rec), { metadata: { ids: rec.list.map((w) => w.id).join(","), at: rec.list.reduce((t, w) => Math.max(t, w.at), 0) } });
   // 許願都拿掉了：這一筆還要留一下，兩天後自己消失。今天送過幾個要記著（不然「送出→拿掉→再送」可以一直送，一天 5 個的上限就沒用了），
   // 也要認得出「讀到的是拿掉之前的」。e＝空的，重建目錄的時候不算
   else await put(env, deps, key, JSON.stringify(rec), { expirationTtl: 2 * 86400, metadata: { ids: "", at: 0, e: 1 } });
-  ctx.waitUntil(touchIndex(env, deps, rec.uid, rowOf(rec.uid, rec.list.map((w) => full(w, rep)))));
+  ctx.waitUntil(touchIndex(env, deps, rec.uid, rowOf(rec.uid, rec.list.map((w) => full(w, rep))), gone));
 }
 /** 許願不在了（客人拿掉、或太舊被擠掉）：附的照片、老闆的回覆一起刪 */
 const forget = (env, uid, w) => Promise.all([...(w.pic ? [`wsp:${uid}:${w.id}`] : []), ansKey(uid, w.id)].map((k) => env.SESSIONS.delete(k).catch(() => {})));
-/** 目錄（wsx）上這位客人的那一列。寫不進去（別人同一秒剛寫過）、讀不到就等一下重來，試三次；還是不行就算了，重建的時候會補回來。不會丟錯誤 */
-async function touchIndex(env, deps, uid, row) {
+/** 目錄（wsx）上這位客人的那一列。寫不進去（別人同一秒剛寫過）、讀不到就等一下重來，試三次；還是不行就算了，重建的時候會補回來。不會丟錯誤。gone＝跟他合在一起、不見了的那個帳號，那一列順便拿掉 */
+async function touchIndex(env, deps, uid, row, gone) {
   for (let i = 0; i < 3; i++) {
     try {
       const idx = await readJson(env, "wsx");
       if (!idx || !Array.isArray(idx.rows)) return;                      // 還沒有目錄：老闆下次打開後台時會照標籤建一份
-      const rows = idx.rows.filter((r) => Array.isArray(r) && r[0] !== uid);
-      if (row) rows.unshift(row);
+      const rows = idx.rows.filter((r) => Array.isArray(r) && r[0] !== uid && r[0] !== gone);
+      if (row) rows.unshift(row); else if (rows.length === idx.rows.length) return;      // 本來就沒有他：不用寫
       await env.SESSIONS.put("wsx", JSON.stringify({ at: idx.at, rows: trimRows(rows) }));
       return;
     } catch (e) { await sleep(((deps && deps.gap) ?? 1100) + 50); }
@@ -210,7 +211,7 @@ async function add(request, env, ctx, deps, b, uid) {
 
   const w = { id: await idFor(uid, rid), at: now, zone, from, text, link, qty, when, pic: pic ? 1 : 0, ...(rid ? { rid } : {}) };
   while (rec.list.some((x) => x.id === w.id)) w.id = newId();
-  if (!rec.name) { let name = ""; try { name = (await env.SESSIONS.get("wn:" + uid)) || (deps.displayName ? await deps.displayName(env, uid) : "") || ""; } catch (e) { name = ""; } rec.name = clean(name === "老闆" ? "" : name, 40); }
+  if (!rec.name) { let name = ""; try { name = (isLine(uid) && (await env.SESSIONS.get("wn:" + uid))) || (deps.displayName ? await deps.displayName(env, uid) : "") || ""; } catch (e) { name = ""; } rec.name = clean(name === "老闆" ? "" : name, 40); }
   // 放不下的時候先丟回覆過的、最舊的；還沒回的不會被擠掉
   const all = [w, ...rec.list], open = (x) => OPEN.includes(full(x, rep).st);
   const keep = [...all].sort((a, c) => open(c) - open(a) || c.at - a.at).slice(0, WISH_LIMITS.kept).sort((a, c) => c.at - a.at);
@@ -259,9 +260,43 @@ async function drop(env, ctx, deps, b, uid) {
 }
 
 async function picOf(env, uid, id) {
-  const v = typeof uid === "string" && typeof id === "string" && UID.test(uid) && WISH_ID.test(id) ? await kvGet(env, `wsp:${uid}:${id}`) : null, hit = picBytes(v);
+  const v = isUid(uid) && typeof id === "string" && WISH_ID.test(id) ? await kvGet(env, `wsp:${uid}:${id}`) : null, hit = picBytes(v);
   if (!hit) return new Response("找不到這張照片", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   return new Response(hit.bin, { headers: { "content-type": hit.type, "cache-control": "private, max-age=604800", "x-content-type-options": "nosniff" } });
+}
+
+/* ------------------------------------------------------------------ 帳號合在一起、刪掉（app-who.js） */
+
+/** 這位客人的許願、照片、回覆都刪掉。清單最後才刪：刪到一半斷掉，再叫一次還知道有哪些 */
+async function wipe(env, uid, list) {
+  await Promise.all(list.flatMap((w) => [`wsp:${uid}:${w.id}`, ansKey(uid, w.id)]).map((k) => env.SESSIONS.delete(k)));
+  await env.SESSIONS.delete("ws:" + uid);
+}
+/** from 的許願（連照片、我們的回覆）搬給 to（name＝他叫什麼）。先放好新的才刪舊的：做到一半斷掉，再叫一次會接著做，不會變兩個、也不會不見。讀不到、存不進去會丟錯誤 */
+export async function moveWishes(env, deps, from, to, ctx, name = "") {
+  const a = await load(env, from);
+  if (!a.rec.at && !a.rec.list.length) return 0;
+  const b = await load(env, to), mine = b.rec.list, more = a.rec.list.filter((w) => !mine.some((x) => x.id === w.id));
+  if (more.length) {
+    const rep = { ...a.rep, ...b.rep }, open = (x) => OPEN.includes(full(x, rep).st), day = a.rec.day > b.rec.day ? a.rec.day : b.rec.day;
+    // 放不下的時候先丟回覆過的、最舊的，跟平常許願一樣
+    const keep = [...more, ...mine].sort((x, y) => open(y) - open(x) || y.at - x.at).slice(0, WISH_LIMITS.kept).sort((x, y) => y.at - x.at);
+    for (const w of more.filter((x) => keep.includes(x))) {
+      const pic = w.pic ? await kvGet(env, `wsp:${from}:${w.id}`) : null, ans = a.rep[w.id];
+      if (pic) await put(env, deps, `wsp:${to}:${w.id}`, pic, { expirationTtl: 180 * 86400 });
+      if (ans) await put(env, deps, ansKey(to, w.id), JSON.stringify({ v: 1, ...ans }), { metadata: { st: ans.st, at: ans.rat } });
+    }
+    Object.assign(b.rec, { list: keep, name: clean(name, 40) || b.rec.name || a.rec.name, day, n: [a.rec, b.rec].reduce((n, r) => n + (r.day === day ? r.n : 0), 0) });
+    await saveMine(env, deps, b.rec, rep, ctx, from);
+    for (const w of mine.filter((x) => !keep.includes(x))) ctx.waitUntil(forget(env, to, w));
+  } else ctx.waitUntil(touchIndex(env, deps, from, null));
+  await wipe(env, from, a.rec.list);
+  return more.length;
+}
+/** 一位客人的許願全部刪掉（照片、回覆、目錄上那一列） */
+export async function dropWishes(env, deps, uid, ctx) {
+  await wipe(env, uid, (await load(env, uid)).rec.list);
+  ctx.waitUntil(touchIndex(env, deps, uid, null));
 }
 
 /** /shop/wish…：歸這裡管的回 Response，其他的回 null */
@@ -301,7 +336,7 @@ async function listMeta(env, prefix) {
 async function rebuild(env, now) {
   const [mine, theirs] = await Promise.all([listMeta(env, "ws:"), listMeta(env, "wsr:")]), rows = [];
   for (const [uid, m] of mine) {
-    if (!UID.test(uid) || (m && m.e)) continue;                        // e＝許願都拿掉了，只是留著記今天送過幾個
+    if (!isUid(uid) || (m && m.e)) continue;                        // e＝許願都拿掉了，只是留著記今天送過幾個
     const ids = m && typeof m.ids === "string" ? m.ids.split(",").filter(Boolean) : null, ans = (ids || []).map((id) => theirs.get(`${uid}:${id}`));
     // 沒標籤的當成有沒回的，讀了就知道
     rows.push([uid, ids ? ans.filter((a) => !a || !WISH_STATES.includes(a.st) || OPEN.includes(a.st)).length : 1, ans.reduce((t, a) => Math.max(t, a && Number.isFinite(a.at) ? a.at : 0), m && Number.isFinite(m.at) ? m.at : now)]);
@@ -316,7 +351,7 @@ export async function wishList(env, now = Date.now()) {
   if (!env.SESSIONS) return [];
   let idx = await readJson(env, "wsx");
   if (!idx || !Array.isArray(idx.rows) || !(now - idx.at < REBUILD)) idx = await rebuild(env, now);
-  const rows = idx.rows.filter((r) => Array.isArray(r) && UID.test(r[0])).sort((a, b) => b[2] - a[2]);
+  const rows = idx.rows.filter((r) => Array.isArray(r) && isUid(r[0])).sort((a, b) => b[2] - a[2]);
   const uids = [...rows.filter((r) => r[1] > 0).slice(0, WISH_LIMITS.people), ...rows.filter((r) => !(r[1] > 0)).slice(0, WISH_LIMITS.recent)].map((r) => r[0]);
   if (!uids.length) return [];
   const got = await getMany(env, uids.map((u) => "ws:" + u)), recs = uids.map((u) => tidy(parse(got.get("ws:" + u)), u)), rep = await answersOf(env, recs), out = [];
@@ -332,8 +367,9 @@ const SAY = {
 };
 
 async function reply(env, deps, b) {
-  const uid = typeof b.uid === "string" ? b.uid : "", id = typeof b.id === "string" ? b.id : "";
-  if (!UID.test(uid) || !WISH_ID.test(id)) return J({ ok: false, error: "找不到這個許願" }, 404);
+  // 用 Google、Apple 的客人後來跟 LINE 合在一起，而老闆的畫面還是合之前的：回到合起來之後的那一個
+  const uid = isUid(b.uid) ? await whoNow(env, b.uid).catch(() => { throw new Down("read"); }) : "", id = typeof b.id === "string" ? b.id : "";
+  if (!isUid(uid) || !WISH_ID.test(id)) return J({ ok: false, error: "找不到這個許願" }, 404);
   const st = WISH_STATES.includes(b.st) && b.st !== "new" ? b.st : "";
   if (!st) return J({ ok: false, error: "請選一個結果：在找了、找到了、上架了、找不到" }, 400);
   const text = clean(b.reply, WISH_LIMITS.reply + 1);

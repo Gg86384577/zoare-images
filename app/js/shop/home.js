@@ -115,7 +115,7 @@ function News() {
 const Part = (body, cls = "") => html`<section class=${`section hm-part ${cls}`}>${body}</section>`;
 /** 每一區最下面：這裡沒有想要的，可以許願（批發、女裝、代購都可以） */
 const WishRow = (line) => Part(html`<button class="hm-wish" type="button" @click=${() => nav.push("wish", { zone: line })}>
-  <span class="col g1 grow"><b class="t-title">找不到想要的？</b><span class="t-caption t-2">許願給我們：想要什麼、大概幾個，找到了用 LINE 通知你。</span></span>
+  <span class="col g1 grow"><b class="t-title">找不到想要的？</b><span class="t-caption t-2">許願給我們：想要什麼、大概幾個，找到了就通知你。</span></span>
   <span class="hm-wish-go">${icon("star")}許願</span></button>`, "hm-wishpart");
 /** 白底上的一塊淡色：左邊字、右邊商品，整塊可以點。Panel("lemon", "hm-clr", 左邊的內容, 商品, () => …) */
 const Panel = (pg, cls, body, item, go) => html`<section class="section hm-part"><button class=${`panel pg-${pg} ${cls}`} type="button" @click=${go}><span class="panel-b">${body}</span><span class="panel-i">${item ? Shot(item) : null}</span></button></section>`;
@@ -576,7 +576,7 @@ export const copyText = (text, el, done = "已複製") => copy(text, done, el);
  * zone（老闆 12/24：LINE 官方一樣分三區）：
  *   "jp"｜"women"｜"daigou"＝從那一區的商品、許願問的，寫好的話最前面直接帶【女裝批發】這種記號（客人看得到、可以改）；
  *   "ask"＝一般的入口，多一排「想問哪一區？」讓他選，選的那一區會帶在最前面；
- *   不給＝跟哪一區沒關係的事（例如刪除帳號），什麼都不帶。
+ *   不給＝跟哪一區沒關係的事，什麼都不帶。
  */
 export function openLineSheet({ title = "用 LINE 找我們", lead = "在 LINE 加我們好友，直接跟我們說。", message = "", zone = "" } = {}) {
   let idEl, msgEl;

@@ -6,8 +6,10 @@
 //   unpack(bag, parts, who, over)   放進來：這裡還空著的才放，已經有東西的不動（over 裡列的例外，整個換掉）。回傳搬了哪幾樣 [名字]
 //   holds(bag, parts, who, name)    這一包裡有沒有這一樣（空的不算）
 //   inside(bag, parts, who, name)   這一包裡的這一樣長什麼樣子；沒有就是 null
+//   follow(parts, from, to)         兩個帳號合在一起了：這支手機上 from 的東西，改放到 to 那一份去
+//   wipe(who)                       帳號刪掉了：這支手機上他的東西全部拿掉
 //
-// parts：{ store 的名字: { blank(內容) → 還空著嗎, with: 跟著誰一起搬, main: 最要緊的那一份, fix(搬來的, 現在的) → 要存的, all: 這一樣不分人 } }
+// parts：{ store 的名字: { blank(內容) → 還空著嗎, with: 跟著誰一起搬, main: 最要緊的那一份, fix(搬來的, 現在的) → 要存的, all: 這一樣不分人, both(搬來的, 現在的) → 兩邊都有東西的時候怎麼合 } }
 //   跟著別人搬的是一整套：帶頭的、還有跟著的（有寫 blank 的）都空著，才算這一套是空的
 // who：分人存的那幾樣是誰的（store 的 key 後面的 @）；調度台都不分人，給空字串
 import { PREFIX, reread } from "../core/store.js";
@@ -61,15 +63,49 @@ export function unpack(bag, parts, who = "", over = []) {
   return take;
 }
 
+/** 這幾格換成新的樣子：rows＝[key, 要存的字（null＝拿掉）]。先全部拿掉再放，放不下就全部退回去 */
+function swap(rows) {
+  const was = rows.map(([key]) => [key, localStorage.getItem(key)]);
+  const lay = (set) => { for (const [key] of set) localStorage.removeItem(key); for (const [key, v] of set) if (v != null) localStorage.setItem(key, v); };
+  try { lay(rows); return true; } catch { lay(was); return false; }
+}
+/** 兩個帳號合在一起：這支手機上 from 的購物車、收藏、我的商城放到 to 那一份去，原本那一份拿掉。兩邊都有、又不能混在一起的（兩家商城）就不動。叫完要 useOwner(to) */
+export function follow(parts, from, to) {
+  if (!from || !to || from === to) return;
+  let a, b;
+  try { a = here(parts, from); b = here(parts, to); } catch { return; }      // 不能存資料的瀏覽器：本來就沒有東西
+  for (const n of heads(parts)) {
+    const set = Object.keys(parts).filter((x) => lead(parts, x) === n && a[x] && !parts[x].all);
+    if (!set.length || (!bare(parts, n, b) && !parts[n].both)) continue;
+    swap(set.flatMap((x) => {
+      const key = a[x].key.slice(0, -from.length) + to;
+      return [[a[x].key, null], [key, JSON.stringify(parts[x].both ? parts[x].both(a[x].state, b[x]?.state || {}) : a[x].state)]];
+    }));
+  }
+}
+/** 帳號刪掉了：這支手機上他的東西全部拿掉（包括這次還沒打開過的那幾頁存的） */
+export function wipe(who) {
+  if (!who) return;
+  try { for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))) if (KEY.exec(k)?.[3] === who) localStorage.removeItem(k); } catch { /* 不能存資料的瀏覽器：本來就沒有東西 */ }
+}
+
 const some = (x) => Array.isArray(x) && x.length > 0;
 /** 只拿這幾格，其他照這裡現在的（會員、訂單以伺服器的為準） */
 const only = (...keys) => (theirs, mine) => ({ ...mine, ...Object.fromEntries(keys.filter((k) => k in theirs).map((k) => [k, theirs[k]])) });
 
+/**
+ * 兩個帳號的購物車合成一個。a＝剛剛在用的：一樣的東西照它的數量；b 那一車多出來的加進去。收件資料、還不知道成立了沒的單也都留著。
+ * 訂單也合起來：這兩邊下過的單都算「已經知道的」，不會被當成在別的地方買的、從車裡扣掉（live/shop.js 的 boughtElsewhere）；會員以伺服器的為準
+ */
+function carts(a, b) {
+  const list = (x) => (Array.isArray(x) ? x.filter(Boolean) : []), key = (l) => JSON.stringify([l.id, l.small || 0, l.variant ?? l.vid ?? "", l.plan || 0]), join = (x, y, k) => { const have = new Set(x.map(k)); return [...x, ...y.filter((l) => !have.has(k(l)))]; };
+  return { ...a, ...b, cart: join(list(a.cart), list(b.cart), key), orders: join(list(b.orders), list(a.orders), (o) => o.id), cartAt: { ...b.cartAt, ...a.cartAt }, sending: { ...b.sending, ...a.sending }, pickup: a.pickup?.name ? a.pickup : b.pickup || a.pickup, line: a.line || b.line };
+}
 /** 客人的商城。sending＝送出去還不知道成立了沒的單，一定要跟著購物車走，不然會重複下單；cartAt＝購物車裡每一樣是什麼時候放的，後來下過的單才知道要扣掉（live/shop.js） */
 export const SHOP_PARTS = {
-  session: { blank: (s) => !some(s.cart), fix: only("cart", "cartAt", "pickup", "sending", "line") },
-  favs: { blank: (s) => !some(s.ids) },
-  wishes: { blank: (s) => !Object.keys(s.read || {}).length, fix: only("read") },
+  session: { blank: (s) => !some(s.cart), fix: only("cart", "cartAt", "pickup", "sending", "line"), both: carts },
+  favs: { blank: (s) => !some(s.ids), both: (a, b) => ({ ...a, ...b, ids: [...new Set([...(b.ids || []), ...(a.ids || [])])] }) },
+  wishes: { blank: (s) => !Object.keys(s.read || {}).length, fix: only("read"), both: (a, b) => ({ ...a, ...b, read: { ...a.read, ...b.read } }) },
   seller: { main: true, blank: (s) => !s.store?.name },
   sellerpics: { with: "seller" },
   mallsync: { with: "seller", fix: (s) => ({ ...s, by: "" }) },          // 搬過來就是另外一份了，代號要重新取；不然原本那邊再發布，伺服器分不出來是舊的（data/mallsync.js）
