@@ -1,5 +1,5 @@
 // 總覽：一打開就知道哪些事等你、哪些在跑、哪裡卡住。
-import { clockNow, desk, inbox, isAuto, setPlaying, tree } from "../../../app/js/data/console.js";
+import { clockNow, desk, isAuto, setPlaying, tree } from "../../../app/js/data/console.js";
 import { isOn } from "../../../app/js/data/dispatch.js";
 import { listProjects, usersOf } from "../../../app/js/data/memory.js";
 import { office } from "../../../app/js/data/office.js";
@@ -9,7 +9,7 @@ import { clockText, flipSkill, isLive } from "../../../app/js/console/view.js";
 import { dayWord, feedOf, inboxOf, needShop } from "../../../app/js/console/inbox.js";
 import { linkNote } from "../../../app/js/data/work.js";
 import { EVERY, everyLine } from "../../../app/js/console/everyday.js";
-import { stripSay } from "../../../app/js/console/office-ui.js";
+import { stripSay } from "../../../app/js/console/officesay.js";
 import { holdText, lastText } from "../../../app/js/console/memo.js";
 import { colorsOf, digestName, stripOf } from "../../../app/js/console/usage.js";
 import { EMPTY, TILES, crewOf, doneToday, freshSkills, greet, isBare, liveLine, memorySay, movingViews, nextSub, nextTitleOf, sayOf, skillSay, upcoming } from "../../../app/js/console/overview.js";

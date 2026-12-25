@@ -206,7 +206,7 @@
 .of-wish-link { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; min-height: var(--tap); font-size: var(--fs-caption); font-weight: 600; color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; }
 .of-wish-link .ic { flex: none; width: 15px; height: 15px; }
 .of-wish .of-cart-f { margin-top: 2px; }
-.of-wish-ask { display: flex; flex-direction: column; gap: 18px; }
-.of-wish-ask > [hidden], .of-wish-ask .field-hint[hidden] { display: none; }
+.of-ask .field[hidden] { display: none; }
+.of-ask .field.is-error .textarea { box-shadow: inset 0 0 0 2px var(--stamp); }
 .of-wish-sum { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; }
-.of-wish-ask .choice { min-height: 62px; }
+.of-ask .choices-2 .choice { min-height: 62px; }

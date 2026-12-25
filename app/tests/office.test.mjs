@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ROOT, ready, SIMPLIFIED } from "./helpers.mjs";
 import * as O from "../js/data/office.js";
-import { niceTop } from "../js/console/office-sales.js";
+import { niceTop, restOf, wishRow } from "../js/console/officesay.js";
+import { planText } from "../js/data/wishrules.js";
 import { feeAmount } from "../js/data/rules.js";
 
 const { CMD } = O;
@@ -429,12 +430,14 @@ test("剛回完許願馬上重新整理，伺服器給的還是舊的：畫面�
 test("後台的許願頁真的有接上：路線、首頁的按鈕、正式的網址", () => {
   const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   assert.match(read("js/main-desk.js"), /wishes: \(\) => import\("\.\/console\/office-wish\.js"\)/);
-  assert.match(read("js/console/office.js"), /wish: "去看許願"/);
-  assert.match(read("js/console/office.js"), /nav\.push\("wishes"\)/);
+  assert.match(read("js/console/officesay.js"), /wish: "去看許願"/);
+  assert.equal(restOf(D())[0][0], "wishes", "首頁最下面有一列去許願");
+  assert.match(read("js/console/office.js"), /restOf\(d\)\.map\(\(\[route, \.\.\.x\]\) => html`<button class="list-row" type="button" @click=\$\{\(\) => nav\.push\(route\)\}>/);
   const live = read("js/live/office.js");
   assert.match(live, /push\("\/admin\/api\/wish", body\)/); assert.match(live, /\/admin\/api\/wishpic\?t=/);
   const page = read("js/console/office-wish.js");
-  assert.match(page, /planText\(w\)/, "每一筆都寫大概幾個、什麼時候訂");
+  const w = O.wishesOf(D()).all[0];
+  assert.equal(wishRow(w).plan, planText(w), "每一筆都寫大概幾個、什麼時候訂"); assert.match(page, /<b class="t-name">\$\{x\.plan\}<\/b>/);
   assert.match(page, /fixLink\(w\.link\)/, "客人給的連結再檢查一次才放上去");
   assert.match(page, /rel="noopener noreferrer"/);
   assert.doesNotMatch(read("js/main-shop.js"), /office-wish/, "客人的 app 不會帶到後台的頁");

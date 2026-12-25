@@ -105,7 +105,6 @@ export function lookup(d) {
     lost: new Set(fees.filter((o) => !ids.has(refOf(o)) && waits.some((g) => g.uid === o.uid && String(o.at) >= String(g.dg?.arrAt || ""))).map((o) => o.id)),      // 通知他付運費之前就付的，不是這張的
   };
 }
-/** 這張代購單的補運費單（取消的不算） */
 /** 這張代購單要收多少運費（「…＝438」）；看不出來是 0 */
 export const dueOf = (o) => feeAmount(o.dg?.fee) || 0;
 /** 這筆運費可能是補哪一張：同一位客人的代購單，在等運費的在前面，金額一樣的更前面；已經寄出的也列，舊單的運費才有地方記 */
