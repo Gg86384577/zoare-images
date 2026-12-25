@@ -16,6 +16,7 @@ import SwiftUI
         WindowGroup {
             Root().environment(shell)
                 .tint(.ink)
+                .typesettingLanguage(Locale.Language(identifier: "zh-Hant-TW"))          // 手機設簡體、英文的人也看到正體的字形和標點
                 .onOpenURL { url in Task { await shell.link(url) } }
         }
         .onChange(of: phase) { _, now in shell.brain.awake(now == .active) }

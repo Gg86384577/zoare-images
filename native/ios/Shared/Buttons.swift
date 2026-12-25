@@ -12,11 +12,10 @@ struct ZoButton: ButtonStyle {
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, tall ? 22 : 18)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: tall ? 54 : 44)
-            .foregroundStyle(kind == .ink ? Color.paper : .ink)
-            .background { shape.fill(fill) }
+            .foregroundStyle(!on ? Color.ink2 : kind == .ink ? .paper : .ink)
+            .background { shape.fill(on || kind == .ghost ? fill : .shelf2) }          // 還不能按：實心的灰，字照樣看得清楚（寫的是還差什麼）
             .overlay { if kind == .ghost { shape.stroke(Color.hair2, lineWidth: 1) } }
             .contentShape(shape)
-            .opacity(on ? 1 : 0.38)
             .scaleEffect(c.isPressed ? 0.965 : 1)
             .animation(.slap, value: c.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: c.isPressed) { _, down in down }

@@ -6,7 +6,7 @@ struct Price: View {
     var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("NT$").font(.slim(sign)).baselineOffset(lift)
+            Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05)
             Text(comma(n)).font(.fat(size)).contentTransition(.numericText(value: Double(n)))
             if let tag { Text("／\(tag)").font(.subheadline.weight(.semibold)).padding(.leading, 4) }
             if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
@@ -61,7 +61,7 @@ struct Countdown: View {
 /// 翻頁鐘：04 時 59 分 57 秒，一個數字一格，跳的時候往下翻
 struct FlipClock: View {
     let end: Double
-    var size: CGFloat = 20, word: String?
+    var size: CGFloat = 20, word: String?, box = Color.paper      // box＝一格的底色：放在色塊上是白的，放在白底上是淡灰的
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { t in
             HStack(spacing: 5) {
@@ -77,7 +77,7 @@ struct FlipClock: View {
     private func digit(_ d: String) -> some View {
         Text(d).font(.fat(size)).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
             .frame(width: size * 0.86, height: size * 1.36)
-            .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.08), radius: 2, y: 1) }
+            .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(box).shadow(color: .ink.opacity(box == .paper ? 0.08 : 0), radius: 2, y: 1) }
     }
     struct Part { var n: String, u: String }
     static func parts(_ end: Double, _ now: Date) -> [Part] {

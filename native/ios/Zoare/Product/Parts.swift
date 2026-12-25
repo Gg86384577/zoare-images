@@ -72,7 +72,7 @@ struct ProductPage<Top: View, Rest: View, Foot: View>: View {
                     rest
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .crispTop().scrollDismissesKeyboard(.interactively)
             .onChange(of: look.wrappedValue) { _, i in if i != nil { withAnimation(.glide) { reader.scrollTo("photo", anchor: .top) } } }
         }
         .dock { foot }

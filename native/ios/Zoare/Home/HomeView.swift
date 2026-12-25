@@ -18,7 +18,7 @@ private struct HomeBody: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                    top.id("top").onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { y in let on = y <= safeTop + 0.5; if on != stuck { withAnimation(.easeOut(duration: 0.2)) { stuck = on } } }
+                    top.id("top")
                     Section {
                         zone.padding(.bottom, 40)
                     } header: {
@@ -29,7 +29,9 @@ private struct HomeBody: View {
                             Task { await shell.act("line", ["line": .str(id)]) }
                         }
                         .padding(.horizontal, Gap.side)
-                        .background { if stuck { Rectangle().fill(.ultraThinMaterial).overlay(alignment: .bottom) { Rectangle().fill(Color.ink.opacity(0.06)).frame(height: 1) }.ignoresSafeArea(edges: .top) } }
+                        .background { if stuck { TopSlab(up: safeTop) } }
+                        // 量它自己：黏住的時候剛好停在狀態列下面。上面那一條捲出去就被收起來了，量不到
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in let on = y <= safeTop + 1; if on != stuck { withAnimation(.easeOut(duration: 0.2)) { stuck = on } } }
                     }
                 }
             }
@@ -219,7 +221,7 @@ private struct WomenHome: View {
             if let f = m.front {
                 HStack(alignment: .center, spacing: 0) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("每款 \(m.min) 件起\n可以混色").font(.ming(32, .largeTitle)).lineSpacing(4).minimumScaleFactor(0.7)
+                        Text("每款 \(m.min) 件起\n可以混色").font(.ming(32, .largeTitle)).lineSpacing(4).lineLimit(2).minimumScaleFactor(0.7)
                         Text("韓國、中國現貨，付款後約 1–2 週到台灣。有標價的直接下單，沒標價的私訊問。").font(.subheadline.weight(.medium))
                         if let n = f.price.n { VStack(alignment: .leading, spacing: 0) { Price(n: n, size: 38); Text(f.name).font(.note) } }
                     }
@@ -253,7 +255,7 @@ private struct ProxyHome: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("限定、搶購款\n幫你買").font(.ming(32, .largeTitle)).lineSpacing(4).minimumScaleFactor(0.7)
+                    Text("限定、搶購款\n幫你買").font(.ming(32, .largeTitle)).lineSpacing(4).lineLimit(2).minimumScaleFactor(0.7)
                     Text("日本、韓國都可以。先付第一筆，買到後寄回台灣；到貨秤重再補運費，7-11 取貨。").font(.subheadline.weight(.medium))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

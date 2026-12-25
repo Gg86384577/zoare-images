@@ -26,7 +26,7 @@ struct Paged<Top: View, Rest: View>: View {
                     VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 34).padding(.bottom, 44)
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .crispTop().scrollDismissesKeyboard(.interactively)
             .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: .center) }; jump.wrappedValue = nil } }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)

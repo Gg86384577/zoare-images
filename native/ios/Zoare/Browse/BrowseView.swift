@@ -57,6 +57,8 @@ private struct BrowseBody: View {
     @Environment(Shell.self) private var shell
     @State private var sorting = false
     @State private var sizing = false
+    @State private var safeTop: CGFloat = 0
+    @State private var stuck = false            // 往下滑了：搜尋那一條底下畫一條線
 
     private var page: String { m.lines.first { $0.id == m.line }?.pg ?? "cover" }
     /// 九個一組：第一個寬寬的一塊，其他兩個一排
@@ -68,6 +70,7 @@ private struct BrowseBody: View {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                     Section {
                         LineTabs(lines: m.lines, at: m.line) { id in clear(); Task { await shell.act("line", ["line": .str(id)]) } }.padding(.horizontal, Gap.side).id("top")
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { stuck = $0 < safeTop + 60 }
                         head
                         tools
                         if let e = m.empty { EmptyBox(m: m, e: e, want: $want, typed: $typed, clear: clear) }
@@ -83,6 +86,7 @@ private struct BrowseBody: View {
                     } header: { search }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
             .scrollDismissesKeyboard(.immediately)
             .onChange(of: want) { withAnimation(.glide) { reader.scrollTo("top", anchor: .bottom) } }
         }
@@ -91,7 +95,7 @@ private struct BrowseBody: View {
         .sheet(isPresented: $sizing) { if let s = m.sizes { SizeSheet(s: s, at: want.value(s.key)) { id in if want.value(s.key) != id { want.toggle(s.key, id.isEmpty ? want.value(s.key) : id) }; sizing = false } } }
     }
 
-    /// 搜尋：黏在最上面的一條玻璃
+    /// 搜尋：黏在最上面，商品從底下捲過去
     private var search: some View {
         HStack(spacing: 9) {
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
@@ -99,8 +103,9 @@ private struct BrowseBody: View {
             if !typed.isEmpty { Button { typed = ""; typing.wrappedValue = true } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Color.waiting).frame(width: 40, height: 44) }.buttonStyle(.card).accessibilityLabel("清除搜尋") }
         }
         .padding(.leading, 16).padding(.trailing, typed.isEmpty ? 16 : 4).frame(height: 48)
-        .glass(Capsule(), tap: true)
+        .background { Capsule().fill(Color.shelf) }
         .padding(.horizontal, Gap.side).padding(.top, 6).padding(.bottom, 12)
+        .background { TopSlab(up: safeTop, line: stuck) }
     }
 
     private var head: some View {

@@ -5,7 +5,7 @@ import Foundation
 struct Proxy: Decodable, Equatable {
     struct Until: Decodable, Equatable { var at: Double, word: String }
     struct Bold: Decodable, Equatable { var b: String, t: String }
-    struct Variant: Decodable, Equatable, Identifiable { var id: String, name: String, img: String?, at: Int, note: String, full: Bool, n: Int, step: Bool, plus: Bool, tag: String, lit: Bool }
+    struct Variant: Decodable, Equatable, Identifiable { var id: String, name: String, img: String?, at: Int, note: String, full: Bool, n: Int, step: Bool, plus: Bool, most: String, tag: String, lit: Bool }
     struct One: Decodable, Equatable { var id: String, n: Int, minus: Bool, plus: Bool }
     struct Fee: Decodable, Equatable { var title: String, n: Int?, about: Bool, word: String, text: String, main: Bool }
     struct Fees: Decodable, Equatable { var sub: String, parts: [Fee], note: String? }

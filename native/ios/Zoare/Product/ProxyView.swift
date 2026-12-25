@@ -25,10 +25,10 @@ private struct ProxyBody: View {
 
     var body: some View {
         ProductPage(id: m.id, title: m.title, series: m.series, by: m.by + [m.stateName], line: "daigou", shots: m.shots, page: m.pg, fav: m.fav, share: m.share, look: $look) {
-            if let u = m.until { FlipClock(end: u.at, size: 19, word: u.word) }
+            if let u = m.until { FlipClock(end: u.at, size: 19, word: u.word, box: .shelf) }
         } rest: {
             VStack(alignment: .leading, spacing: 14) {
-                if let n = m.price { HStack(alignment: .center) { Price(n: n, size: 56, tag: "／個").minimumScaleFactor(0.6); Spacer(minLength: 8); if let s = m.priceSay { SideNote(title: s.b, text: s.t) } } } else { Text("價格還沒公布").font(.ming(27)) }
+                if let n = m.price { HStack(alignment: .center) { Price(n: n, size: 56, tag: "個").minimumScaleFactor(0.6); Spacer(minLength: 8); if let s = m.priceSay { SideNote(title: s.b, text: s.t) } } } else { Text("價格還沒公布").font(.ming(27)) }
                 SpecTable(rows: m.rows) { ask = m.ask }.padding(.top, 4)
             }
             .padding(.horizontal, Gap.side).padding(.top, 14)
@@ -64,7 +64,7 @@ private struct ProxyBody: View {
                         else { Text(v.name.prefix(1)).font(.ming(20)).frame(width: 46, height: 46).background { Circle().fill(Color.shelf) }.accessibilityHidden(true) }
                         VStack(alignment: .leading, spacing: 2) { Text(v.name).font(.subheadline.weight(.bold)).lineLimit(2); Text(v.note).font(.caption.weight(v.full ? .bold : .regular)).foregroundStyle(v.full ? Color.ink : .ink2) }
                         Spacer(minLength: 6)
-                        if v.step { Counter(n: v.n, unit: "個", minus: v.n > 0, plus: true, tall: 44) { d in if d > 0, !v.plus { shell.say("這個商品最多只能買這麼多", icon: "info") } else { pick(v.id, v.n + d) } } }
+                        if v.step { Counter(n: v.n, unit: "個", minus: v.n > 0, plus: true, tall: 44) { d in if d > 0, !v.plus { shell.say(v.most, icon: "info") } else { pick(v.id, v.n + d) } } }
                         else { Text(v.tag).font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 6).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(v.lit ? shell.theme["lemon"].vivid : .shelf) } }
                     }
                     .padding(.vertical, 13)

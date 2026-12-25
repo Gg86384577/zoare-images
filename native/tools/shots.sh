@@ -18,6 +18,7 @@ echo "編好了 $(date +%T)"
 wait $BOOT
 echo "模擬器開好了 $(date +%T)"
 xcrun simctl install "$SIM" ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app || exit 1
+xcrun simctl launch "$SIM" $APP -fresh >/dev/null 2>&1 </dev/null; sleep 6          # 剛開好的模擬器第一次打開特別慢，先開一次當暖身，不拍
 BAD=0
 snap() { xcrun simctl io "$SIM" screenshot --type=png "$OUT/$1.png" >/dev/null 2>&1; }
 while IFS='|' read -r name args more; do
@@ -29,7 +30,8 @@ while IFS='|' read -r name args more; do
   for ((i = 2; i <= ${more:-1}; i++)); do
     xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null; sleep "${STEP:-0.9}"; snap "$name-$i"
   done
-  xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null | grep -q "$APP" || { echo "當掉了：${name}"; BAD=1; }
+  RUN="$(xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null)"          # 先整份收下來再找（接 grep -q 會把前面那支打斷，誤判成當掉）
+  [[ "$RUN" == *"$APP"* ]] || { echo "當掉了：${name}"; BAD=1; }
 done < tools/shots.txt
 echo "拍完了 $(date +%T)"
 xcrun simctl spawn "$SIM" log show --style compact --last 15m --predicate "subsystem == \"$APP\"" 2>/dev/null | grep -E " (E|F) " | cut -c1-300 | sort | uniq -c | head -30

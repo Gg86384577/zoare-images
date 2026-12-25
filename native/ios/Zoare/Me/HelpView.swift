@@ -21,7 +21,6 @@ private struct HelpBody: View {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                     VStack(alignment: .leading, spacing: 4) { Text("怎麼買").font(.ming(35, .largeTitle)).accessibilityAddTraits(.isHeader); ForEach(m.lead, id: \.self) { Text($0).font(.subheadline.weight(.medium)) } }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 26).block("cover")
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { y in let on = y <= safeTop + 0.5; if on != stuck { withAnimation(.easeOut(duration: 0.2)) { stuck = on } } }
                     Section {
                         VStack(alignment: .leading, spacing: 50) { ForEach(m.chapters) { c in chapter(c).id(c.id).onGeometryChange(for: Bool.self) { let f = $0.frame(in: .global); return f.minY < 260 && f.maxY > 260 } action: { if $0 { at = c.id } } } }
                             .padding(.horizontal, Gap.side).padding(.top, 26).padding(.bottom, 60)
@@ -39,7 +38,8 @@ private struct HelpBody: View {
                 .scrollIndicators(.hidden).padding(.vertical, 9)
                 .onChange(of: at) { _, id in withAnimation(.glide) { bar.scrollTo(id, anchor: .center) } }
         }
-        .background { if stuck { Rectangle().fill(.ultraThinMaterial).overlay(alignment: .bottom) { Hair(color: .ink.opacity(0.06)) }.ignoresSafeArea(edges: .top) } }
+        .background { if stuck { TopSlab(up: safeTop) } }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in let on = y <= safeTop + 1; if on != stuck { withAnimation(.easeOut(duration: 0.2)) { stuck = on } } }
     }
 
     private func chapter(_ c: Help.Chapter) -> some View {

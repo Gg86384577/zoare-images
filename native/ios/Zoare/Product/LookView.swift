@@ -28,7 +28,7 @@ private struct LookBody: View {
     var body: some View {
         ProductPage(id: m.id, title: m.title, series: m.series, by: m.by, line: "women", shots: m.shots, page: m.pg, fav: m.fav, share: m.share, height: 455) {} rest: {
             VStack(alignment: .leading, spacing: 14) {
-                if let n = m.price { HStack(alignment: .center) { Price(n: n, size: 56, tag: "／件").minimumScaleFactor(0.6); Spacer(minLength: 8); if let v = m.vip { SideNote(title: v.title, text: v.text, go: v.go ? { shell.go("member") } : nil) } } }
+                if let n = m.price { HStack(alignment: .center) { Price(n: n, size: 56, tag: "件").minimumScaleFactor(0.6); Spacer(minLength: 8); if let v = m.vip { SideNote(title: v.title, text: v.text, go: v.go ? { shell.go("member") } : nil) } } }
                 else if let q = m.quote { VStack(alignment: .leading, spacing: 6) { Text("私訊報價").font(.ming(27)); Text(q).font(.subheadline).foregroundStyle(Color.ink2) } }
                 SpecTable(rows: m.rows) { ask = m.ask }.padding(.top, 4)
             }
