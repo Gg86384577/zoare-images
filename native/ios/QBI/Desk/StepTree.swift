@@ -5,7 +5,7 @@ import SwiftUI
 struct Branch: Decodable, Equatable {
     struct Fix: Decodable, Equatable { var text: String; var face: Face? }
     struct Node: Decodable, Equatable, Identifiable {
-        var id: String, name: String, st: String, who: String, note: String, at: String, solved: String, pct: Double
+        var id: String, name: String, st: String, who: String, note: String, at: String, solved: String, pct: Double, lines: [String], hot: String
         var tag: Mark?
         var fix: Fix?
         var face: Face?
@@ -14,10 +14,14 @@ struct Branch: Decodable, Equatable {
     var chief: Face, name: String, team: String, say: String, stages: [Stage]
 }
 
+/// 方案上的 bot 坐在哪（等一下要從那裡飛出去）。arrive＝剛出來的：一個一個從調度員那裡走到自己的位子
+struct Seats { let spots: Spots, key: String; var arrive = false, wait = 0.0 }
+
 /// under＝某一站下面要接著放的東西（等你同意的草稿和按鈕）
 struct StepTree<Under: View>: View {
     let b: Branch
     var tap: ((String) -> Void)?
+    var seats: Seats?
     @ViewBuilder var under: (Branch.Node) -> Under
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,8 +29,9 @@ struct StepTree<Under: View>: View {
                 .frame(minHeight: 42).accessibilityElement(children: .ignore).accessibilityLabel("\(b.name)，\(b.say)")
             ForEach(Array(b.stages.enumerated()), id: \.offset) { i, s in stage(s, i, last: i == b.stages.count - 1) }
         }
-        .animation(.glide, value: b)
+        .animation(.glide, value: b).coordinateSpace(.named("tree"))
     }
+    private func nth(_ n: Branch.Node) -> Int { b.stages.flatMap(\.nodes).firstIndex { $0.id == n.id } ?? 0 }
     private func stage(_ s: Branch.Stage, _ i: Int, last: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if !s.with.isEmpty { Text(s.with).font(.caption.weight(.semibold)).foregroundStyle(Color.paper).padding(.horizontal, 10).frame(minHeight: 24).background { Capsule().fill(Color.ink) } }
@@ -45,13 +50,30 @@ struct StepTree<Under: View>: View {
     private func wide(_ n: Branch.Node) -> Bool { Under.self != EmptyView.self && (n.st == "wait" || n.st == "stuck") }
     private func card(_ n: Branch.Node, half: Bool = false) -> some View {
         VStack(spacing: 0) {
-            if let tap { Button { tap(n.id) } label: { NodeFace(n: n, half: half) }.buttonStyle(.card).accessibilityHint("看這一站的細節") } else { NodeFace(n: n, half: half) }
+            if let tap { Button { tap(n.id) } label: { NodeFace(n: n, half: half) }.buttonStyle(.card).accessibilityHint("看這一站的細節") } else { NodeFace(n: n, half: half, seats: seats, nth: nth(n)) }
             under(n)
         }
         .frame(maxWidth: .infinity, maxHeight: half ? .infinity : nil, alignment: .top).background { NodeBack(st: n.st) }
     }
 }
-extension StepTree where Under == EmptyView { init(b: Branch, tap: ((String) -> Void)? = nil) { self.init(b: b, tap: tap) { _ in EmptyView() } } }
+extension StepTree where Under == EmptyView { init(b: Branch, tap: ((String) -> Void)? = nil, seats: Seats? = nil) { self.init(b: b, tap: tap, seats: seats) { _ in EmptyView() } } }
+/// 從調度員那裡走過來坐好
+private struct Seat: ViewModifier {
+    let seats: Seats?, id: String, nth: Int
+    @State private var there = false
+    @State private var way = CGSize.zero
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        if let s = seats {
+            let away = s.arrive && !there && !still
+            content
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { s.spots.at["\(s.key)/\(id)"] = $0 }
+                .onGeometryChange(for: CGSize.self) { let f = $0.frame(in: .named("tree")); return CGSize(width: 21 - f.midX, height: 21 - f.midY) } action: { way = $0 }
+                .offset(away ? way : .zero).scaleEffect(away ? 0.7 : 1).opacity(away ? 0 : 1)
+                .onAppear { withAnimation(.spring(response: 0.62, dampingFraction: 0.8).delay(0.26 + s.wait + Double(nth) * 0.13)) { there = true } }
+        } else { content }
+    }
+}
 
 private struct NodeBack: View {
     let st: String
@@ -61,6 +83,8 @@ private struct NodeBack: View {
 /// 一站：哪個 bot、做什麼、做到哪；遇到問題的，下面多一行誰來幫、怎麼解決
 private struct NodeFace: View {
     let n: Branch.Node, half: Bool
+    var seats: Seats?
+    var nth = 0
     @Environment(Shell.self) private var shell
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -82,11 +106,13 @@ private struct NodeFace: View {
         }
         .multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
-    @ViewBuilder private func face(_ d: CGFloat) -> some View { if let f = n.face { BotFace(f, size: d).opacity(n.st == "todo" ? 0.5 : 1) } }
+    @ViewBuilder private func face(_ d: CGFloat) -> some View { if let f = n.face { BotFace(f, size: d).opacity(n.st == "todo" ? 0.5 : 1).modifier(Seat(seats: seats, id: n.id, nth: nth)) } }
     @ViewBuilder private var tag: some View { if let t = n.tag { StateTag(mark: t, white: n.st == "wait" || n.st == "stuck") } }
     private var names: some View { VStack(alignment: .leading, spacing: 1) { Text(n.name).font(.subheadline.weight(n.st == "todo" ? .semibold : .bold)); if !n.who.isEmpty { Text(n.who).font(.caption).foregroundStyle(grey) } } }
     @ViewBuilder private var notes: some View {
-        if !n.note.isEmpty { Text(n.note).font(.footnote).foregroundStyle(grey).lineLimit(half ? 2 : 3).fixedSize(horizontal: false, vertical: true) }
+        if !n.note.isEmpty { Text(n.note).font(.footnote).foregroundStyle(grey).lineLimit(n.st == "ready" ? nil : half ? 2 : 3).fixedSize(horizontal: false, vertical: true) }
+        ForEach(n.lines, id: \.self) { Text($0).font(.footnote).foregroundStyle(grey).fixedSize(horizontal: false, vertical: true) }
+        if !n.hot.isEmpty { Text(n.hot).font(.footnote.weight(.semibold)).foregroundStyle(Color.stamp).fixedSize(horizontal: false, vertical: true) }
         if !n.at.isEmpty { line("folder", n.at) }
         if !n.solved.isEmpty { line("checkmark", n.solved) }
     }

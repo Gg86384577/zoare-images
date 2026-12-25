@@ -5,18 +5,22 @@ enum Pages {
     /// 每一頁要先問大腦哪一份內容
     @MainActor static func register() {
         let id: (Args) -> Args = { ["id": $0["id"] ?? .null] }
+        Shell.alias = { name, p in name == "schedule" ? ("tree", p.merging(["face": "schedule"]) { _, new in new }) : (name, p) }          // 排程是「進度」的另一面
         Shell.pages = [
             "overview": .init(view: "overview") { _ in [:] },
             "inbox": .init(view: "needs") { ["only": $0["only"] ?? "all"] },
             "task": .init(view: "task", args: id),
+            "give": .init(view: "give") { _ in [:] },
             // 面板：打開之前先問好（Desk.open）
             "back": .init(view: "back"), "levels": .init(view: "levels"), "moves": .init(view: "moves"), "step": .init(view: "step"), "doneList": .init(view: "doneList"),
+            "adjust": .init(view: "adjust"), "picks": .init(view: "picks"), "skill": .init(view: "skill"),
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {
         switch tab {
         case "overview": OverviewView()
         case "tree": TreeView()
+        case "give": GiveView()
         default: Soon(name: tab)
         }
     }

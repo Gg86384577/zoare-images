@@ -4,6 +4,7 @@ import SwiftUI
 @main struct QBIApp: App {
     @State private var shell: Shell
     @State private var desk = Desk()
+    @State private var talk = Talk()
     @Environment(\.scenePhase) private var phase
 
     init() {
@@ -14,7 +15,7 @@ import SwiftUI
     }
 
     var body: some Scene {
-        WindowGroup { Root().environment(shell).environment(desk).tint(.ink).hant() }
+        WindowGroup { Root().environment(shell).environment(desk).environment(talk).tint(.ink).hant() }
             .onChange(of: phase) { _, now in shell.brain.awake(now == .active) }
     }
 }
@@ -33,6 +34,7 @@ struct Root: View {
             case .inside: Tabs().transition(.opacity.combined(with: .scale(scale: 1.02)))
             }
         }
+        .overlay { BotFlights() }
         .sheet(item: $desk.panel) { PanelView(panel: $0) }
         .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
         .task {

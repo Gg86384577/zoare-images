@@ -300,6 +300,11 @@ test("「快一點、短一點」的「一點」是一些，不是一點鐘；�
   assert.deepEqual(hm("一點到三點顧店"), [13, 0]);
   assert.deepEqual(hm("訂單一點開始出貨"), [13, 0]);
   assert.deepEqual(hm("寫簡單一點，三點前給我"), [15, 0], "前面那個「一點」跳過，後面真的時間照讀");
+  // 數字中間有空格（手機打字、用講的常常這樣）：分鐘不會被漏掉
+  for (const t of ["今天中午 11 點 10 分前寫三篇文案", "中午 11 點10 分前寫三篇文案", "中午11點10分前寫三篇文案"]) assert.deepEqual(hm(t), [11, 10], t);
+  assert.deepEqual(hm("早上 九 點 三十 分發文"), [9, 30]);
+  assert.deepEqual(hm("下午 3 點 2 箱要寄"), [15, 0], "後面是兩箱，不是兩分");
+  assert.deepEqual(hm("早上 9 點 10 分鐘內回覆"), [9, 0], "十分鐘內不是九點十分");
   // 「快一點」是在催：現在就做，算急
   const p = plan("幫我快一點回覆客人");
   assert.equal(p.kind, "given");

@@ -113,10 +113,12 @@ struct Opening: Decodable, Equatable {
     /// 打開一頁：先問好這一頁要寫什麼再推進去，一進去就是滿的，不會先閃一下空白
     func push(_ r: Route) { Task { await warm(r); path.append(r); tellPlace() } }
     func go(_ name: String, _ params: Args = [:], zoom: String? = nil) {
+        let (name, params) = Self.alias(name, params)
         if roots.contains(name) { toTab(name, params) } else { push(Route(name, params, zoom: zoom)) }
     }
     /// 換到那個分頁的第一頁
     func toTab(_ name: String, _ params: Args = [:]) {
+        let (name, params) = Self.alias(name, params)
         if !params.isEmpty { parcel[name] = params }
         paths[name] = []
         tab = name
@@ -143,6 +145,8 @@ struct Opening: Decodable, Equatable {
         var args: (Args) -> Args = { $0 }
     }
     static var pages: [String: Page] = [:]
+    /// 大腦叫它這個名字、在手機上是另一頁的某一面（排程＝進度的第二面）
+    static var alias: (String, Args) -> (String, Args) = { ($0, $1) }
 
     /// 大腦手上的照片（自己拍的商品、店的招牌）：平常只給代號，真的要畫了才來拿整張
     func picture(_ ref: String) async -> String? {

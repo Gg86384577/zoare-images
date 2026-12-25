@@ -16,6 +16,8 @@ import { doneList, overview, overviewActs } from "./overview.js";
 import { back, needActs, needs } from "./needs.js";
 import { tree } from "./tree.js";
 import { levels, moves, step, task, taskActs } from "./task.js";
+import { adjust, give, giveActs, picks, skill } from "./give.js";
+import { chat } from "../../../app/js/console/chat.js";
 
 /** 這個 app 選的顏色 */
 function theme() {
@@ -32,9 +34,9 @@ async function boot() {
 }
 
 host({
-  views: { theme, tabs, picture, overview, doneList, needs, back, tree, task, step, levels, moves },
-  acts: { ...overviewActs, ...needActs, ...taskActs, color: ({ id }) => { setColor("console", id); } },
-  stores: [prefs, crew, memory, usage, office],
+  views: { theme, tabs, picture, overview, doneList, needs, back, tree, task, step, levels, moves, give, adjust, picks, skill },
+  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, color: ({ id }) => { setColor("console", id); } },
+  stores: [prefs, crew, memory, usage, office, chat],
   boot,
 });
 

@@ -7,6 +7,9 @@ import SwiftUI
     var panel: Panel?
     /// 先問好面板要寫什麼再打開：一出來就是剛好的高度，不會先閃一下空白
     func open(_ p: Panel) { Task { await Shell.current?.warm(p.ask); panel = p } }
+    /// 正在飛去做事的 bot（Give/BotFlight.swift）
+    var hops: [Hop] = []
+    func fly(_ who: [(Face, CGRect)], to tab: String) { hops += who.enumerated().map { i, x in Hop(face: x.0, from: x.1, to: tab, wait: Double(i) * 90) } }
 }
 enum Panel: Identifiable, Hashable {
     case back(String)                   // 退回：哪一站（任務/站）
@@ -14,6 +17,10 @@ enum Panel: Identifiable, Hashable {
     case moves(String, String)          // 改派：哪件事、哪一站
     case step(String, String)           // 一站的細節
     case done                           // 今天做完的
+    case says                           // 可以這樣說
+    case adjust(String)                 // 調整方案：對話裡的哪一張
+    case pick(String)                   // 指定 bot：哪一張
+    case skill(String)                  // 編輯一條做法
     var id: Self { self }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
@@ -23,6 +30,10 @@ enum Panel: Identifiable, Hashable {
         case .moves(let id, let step): Route("moves", ["id": .str(id), "step": .str(step)])
         case .step(let id, let step): Route("step", ["id": .str(id), "step": .str(step)])
         case .done: Route("doneList")
+        case .says: Route("give")
+        case .adjust(let id): Route("adjust", ["id": .str(id), "swap": [:]])
+        case .pick: Route("picks", ["taken": []])
+        case .skill(let id): Route("skill", ["id": .str(id)])
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -33,6 +44,10 @@ enum Panel: Identifiable, Hashable {
         case "moves": self = .moves(id, step)
         case "step": self = .step(id, step)
         case "done": self = .done
+        case "says": self = .says
+        case "adjust": self = .adjust(id)
+        case "pick": self = .pick(id)
+        case "skill": self = .skill(id)
         default: return nil
         }
     }
@@ -46,6 +61,10 @@ struct PanelView: View {
         case .moves(let id, let step): MoveSheet(id: id, step: step)
         case .step(let id, let step): StepSheet(id: id, step: step)
         case .done: DoneSheet()
+        case .says: SaysSheet()
+        case .adjust(let id): AdjustSheet(id: id)
+        case .pick(let id): HandSheet(id: id)
+        case .skill(let id): SkillSheet(id: id)
         }
     }
 }
@@ -215,7 +234,8 @@ struct CountIcon: View {
     let icon: String, n: Int
     var body: some View {
         Image(systemName: icon).overlay(alignment: .topTrailing) {
-            if n > 0 { Text("\(n)").font(.slim(11)).foregroundStyle(.white).padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17).background { Capsule().fill(Color.ink) }.offset(x: 9, y: -8).transition(.scale).contentTransition(.numericText(value: Double(n))) }
+            if n > 0 { Text("\(n)").font(.slim(11)).foregroundStyle(.white).padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16).background { Capsule().fill(Color.ink) }.offset(x: 5, y: -5).transition(.scale)          // 再往外就會被圓形的玻璃切掉
+                    .contentTransition(.numericText(value: Double(n))) }
         }
         .animation(.slap, value: n)
     }

@@ -44,6 +44,7 @@ function node(s, opt) {
   return {
     id: s.id, name: s.name, st: ready ? "ready" : s.state, who: x.who, tag: tag(x.tag), note: x.note, at: x.at, solved: x.solved,
     fix: x.fix ? { face: faceOf(x.fix.who, "run"), text: x.fix.text } : null, face: faceOf(s.module, ready ? "idle" : s.state), pct: Math.round((s.pct || 0) * 1000) / 1000,
+    lines: [], hot: "",                 // 方案裡多寫的幾行、要注意的那一行（紅字）
   };
 }
 /** 一件事的整棵樹：調度員 → 一段一段（同一段的並排） */
