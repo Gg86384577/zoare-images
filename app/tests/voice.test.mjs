@@ -364,6 +364,25 @@ test("沒有允許麥克風、連不上、沒聽到聲音，各說各的原因",
   assert.deepEqual(quiet.log, ["start", "error:silent"]);
 });
 
+test("一個字都沒有：除了原因，也說是怎麼停的（沒再出聲、你按停、切到別的 app），畫面才知道要不要回去再問一次", async () => {
+  const once = async (act, opt = {}) => {
+    fakeRecognizer([[]]);
+    const got = [];
+    let end;
+    const over = new Promise((r) => { end = r; });
+    const h = Speech.listen({ pause: 30, grace: 20, first: 60, ...opt, onFinal: (t, x) => { got.push(`final:${t}:${x.why}`); end(); }, onError: (kind, x) => { got.push(`${kind}:${x?.why}`); end(); } });
+    await wait(10);
+    act?.(h);
+    await over;
+    return got;
+  };
+  assert.deepEqual(await once(), ["silent:done"]);
+  assert.deepEqual(await once((h) => h.stop(), { first: 5000 }), ["silent:stopped"]);
+  let hid;
+  G.document = { hidden: false, addEventListener: (name, fn) => { if (name === "visibilitychange") hid = fn; }, removeEventListener() {} };
+  try { assert.deepEqual(await once(() => { G.document.hidden = true; hid(); }, { first: 5000 }), ["silent:away"]); } finally { delete G.document; }
+});
+
 test("邊說邊出字，停下來就算說完；停一下又接著說，不會被切斷", async () => {
   fakeRecognizer([[[5, ["把新品"]], [15, ["把新品發到 IG"]], [60, ["把新品發到 IG", "回覆客人"]]]]);
   const a = listenWith();

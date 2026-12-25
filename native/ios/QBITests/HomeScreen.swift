@@ -117,13 +117,20 @@ import XCTest
         w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
         sleep(3); then()
         // 沒有跳出來就還停在桌面上。慢的機器要多等一下才算
+        let ids = ["tw.zoare.qbibot", "tw.zoare.mall"]
+        let apps = ids.map { XCUIApplication(bundleIdentifier: $0) }
         var front: String?
         for _ in 0..<20 where front == nil {
-            front = ["tw.zoare.qbibot", "tw.zoare.mall"].first { XCUIApplication(bundleIdentifier: $0).state == .runningForeground }
+            front = zip(ids, apps).first { $0.1.state == .runningForeground }?.0
             if front == nil { usleep(500_000) }
         }
+        // 「誰在前面」有時候問不出來（照片上明明已經是 app 了）。再看桌面上剛剛按的那一塊：
+        // 被 app 蓋住就不在畫面上、按不到了；沒有東西擋著、還按得到，才是真的沒有跳出來
+        let covered = front == nil && !board.alerts.firstMatch.exists && !(w.exists && w.isHittable)
         sleep(1); snap(as_)
-        if let front { say("按了「\(as_)」，在前面的是：\(front)") } else { say("按了「\(as_)」，沒有跳出來") }
+        if let front { say("按了「\(as_)」，在前面的是：\(front)") }
+        else if covered { say("按了「\(as_)」，桌面已經被 app 蓋住了（問不出是哪一個，各自的狀態：\(zip(ids, apps).map { "\($0.0) \($0.1.state.rawValue)" })）") }
+        else { say("按了「\(as_)」，沒有跳出來") }
     }
     /// 從小工具的清單裡找到我們的 app，往左滑 page 次，加到桌面
     private func add(_ typed: String, _ label: String, _ page: Int, _ name: String) -> Bool {
