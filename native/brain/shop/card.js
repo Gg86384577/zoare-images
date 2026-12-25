@@ -21,6 +21,8 @@ export function light(src) {
   held.set(ref, src);
   return ref;
 }
+/** 網址不能到處留的照片（後台的，裡面有老闆的鑰匙）：一樣只給代號 */
+export const hide = (name, src) => { const ref = `pic:${name}`; held.set(ref, src); return ref; };
 export const picture = ({ ref }) => ({ src: held.get(ref) || "" });
 
 /** 照片：src 圖檔、cut 去了背（直接壓在底色上、有影子）、r 寬高比、pg 放在哪一頁的顏色最清楚 */
