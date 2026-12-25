@@ -64,7 +64,9 @@ async function mall(name) {
 test("VIP 的店加到主畫面：名字是他的店、圖示不是 ZOARÉ 的、點開還是那家店；奇怪的店名不會變成網頁程式", async () => {
   const s = await mall('小美"><script>alert(1)</script>'), page = await (await s.get(`/app/?m=${s.m}`)).text();
   assert.match(page, new RegExp(`<link rel="manifest" href="store\\.webmanifest\\?m=${s.m}">`)); assert.match(page, /apple-mobile-web-app-title" content="小美&quot;&gt;&lt;script/); assert.doesNotMatch(page, /<script>alert/); assert.match(page, /apple-touch-icon" href="\/media\/icon-store-180\.png"/); assert.doesNotMatch(page.slice(0, page.indexOf("<body")), /ZOARÉ/);
-  const man = await (await s.get(`/app/store.webmanifest?m=${s.m}`)).json(); assert.equal(man.name, '小美"><script>alert(1)</script>'); assert.equal(man.start_url, `/app/?m=${s.m}`); assert.equal(man.id, man.start_url); assert.equal(man.scope, "/app/"); assert.ok(man.icons.every((i) => /icon-store/.test(i.src)) && man.icons.some((i) => i.purpose === "maskable"));
+  // 打開的那一瞬間（程式還沒跑）看到的也是他的店，不是 ZOARÉ 的 logo
+  assert.match(page, /<b class="boot-name">小美&quot;&gt;&lt;script/); for (const x of [page, await (await s.get("/app/?m=zzzzzzzzzzzz")).text()]) assert.doesNotMatch(x.replace(/<script[\s\S]*?<\/script>/g, ""), /logo-cat|ZOARÉ/);
+  const man = await (await s.get(`/app/store.webmanifest?m=${s.m}`)).json(); assert.equal(man.name, '小美"><script>alert(1)</script>'); assert.equal(man.start_url, `/app/?m=${s.m}`); assert.equal(man.id, man.start_url); assert.equal(man.scope, "/app/"); assert.equal(man.display, "browser", "用瀏覽器打開：不會跟客人自己裝的 ZOARÉ 搶同一個 app"); assert.ok(man.icons.every((i) => /icon-store/.test(i.src)) && man.icons.some((i) => i.purpose === "maskable"));
   for (const q of ["?m=zzzzzzzzzzzz", "?m=a/b", ""]) { const x = await (await s.get("/app/store.webmanifest" + q)).json(); assert.equal(x.name, "商店", q); assert.doesNotMatch(JSON.stringify(x), /ZOAR|a\/b/); }
   const gone = await (await s.get("/app/?m=zzzzzzzzzzzz")).text(); assert.match(gone, /<title>商店<\/title>/); assert.doesNotMatch(gone.slice(0, gone.indexOf("<body")), /ZOARÉ/);
 });

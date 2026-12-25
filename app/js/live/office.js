@@ -4,7 +4,7 @@ import { ask, at, tokenBox } from "./api.js";
 import { bagOf } from "./bag.js";
 import { DESK_PARTS } from "../data/bag.js";
 
-const box = tokenBox("zo_admin", { name: "zo_desk", path: "/desk/" });
+const box = tokenBox("zo_admin", { name: "zo_desk", path: "/desk/" }, { desk: true });
 /** 搬家（裝到手機的時候）：交代過的事、規矩、記憶、bot 的名字一起帶過去。調度台存的東西不分人，伺服器認的是老闆的鑰匙 */
 export const bag = bagOf({ id: "desk", path: "/admin/api/bag", header: "x-admin", parts: DESK_PARTS, key: () => box.value, who: () => "", uid: () => box.who });
 const keyed = () => ({ "x-admin": box.value });

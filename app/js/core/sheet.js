@@ -16,6 +16,11 @@ function host(cls) {
 }
 
 const open = [];
+const subs = new Set(), changed = () => { for (const fn of subs) fn(); };
+/** 開了、關了一個面板的時候叫 fn（core/back.js：手機的返回鍵先關面板） */
+export const onSheet = (fn) => { subs.add(fn); return () => subs.delete(fn); };
+export const sheetCount = () => open.length;
+export const closeTopSheet = () => open[open.length - 1]?.close();
 
 /**
  * const s = openSheet({ title: "選款式", body: node, foot: node, onClose });
@@ -47,6 +52,7 @@ export function openSheet({ title, body, foot, onClose, dismissible = true, clas
     document.removeEventListener("keydown", onKey);
     try { if (prevFocus?.isConnected) prevFocus.focus?.({ preventScroll: true }); else if (!backTo(opener)) backTo(opener, device().querySelector(".stack > .screen:last-child")); } catch { /* 忽略 */ }
     onClose?.(result);
+    changed();
   }
   const onKey = (e) => { if (e.key === "Escape" && dismissible && open[open.length - 1] === api) close(); };
 
@@ -76,6 +82,7 @@ export function openSheet({ title, body, foot, onClose, dismissible = true, clas
   const api = { el, body: el.querySelector(".sheet-body"), close };
   near(api.body);
   open.push(api);
+  changed();
   return api;
 }
 

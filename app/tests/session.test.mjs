@@ -514,3 +514,16 @@ test("送出後從購物車扣掉：照數量扣，後來加的留著；不同�
   assert.equal(left([{ id: "SHIPPING", fee: true, qty: 1 }]).length, 7); assert.equal(left([{ id: "a", qty: 99 }])[0][0], "a|S", "訂單比車裡多：扣到沒有為止");
   S.session.set({ cart: [] });
 });
+
+test("購物車裡每一樣記得是什麼時候放的：在別的地方下過的單，只扣下單之前就放著的；之後又放的、不知道什麼時候放的不扣", () => {
+  const MIN = 60000, at = () => S.session.get().cartAt, near = (t, want) => assert.ok(Math.abs(t - want) < 5000, `${t - want}`);
+  S.cartClear(); S.clockIs(NOW); S.cartSet(a.id, 6); S.clockIs(NOW + 10 * MIN); S.cartSet(b.id, 3); near(at()[a.id], NOW); near(at()[b.id], NOW + 10 * MIN);
+  S.cartSet(a.id, 6); near(at()[a.id], NOW); assert.equal(S.cartQty(a.id), 6, "數量沒變：不算又動過");
+  S.cartTake([{ id: a.id, qty: 3 }, { id: b.id, qty: 3 }], NOW + 5 * MIN); assert.deepEqual([S.cartQty(a.id), S.cartQty(b.id)], [3, 3], "那張單之後才放的不扣"); near(at()[a.id], NOW);
+  S.cartTake([{ id: a.id, qty: 3 }], NOW + 6 * MIN); assert.deepEqual([S.cartQty(a.id), S.cartQty(b.id)], [0, 3], "第二張單接著扣"); S.cartTake([{ id: b.id, qty: 3 }], NOW + 5 * MIN); assert.equal(S.cartQty(b.id), 3); S.cartTake([{ id: b.id, qty: 3 }]); assert.equal(S.cartQty(b.id), 0, "沒說時間：照扣");
+  // 自己在這裡下單、又改數量：記的是最後一次；登出之後購物車留著，時間也留著
+  S.cartSet(a.id, 9); S.clockIs(NOW + 20 * MIN); S.cartSet(a.id, 12); near(at()[a.id], NOW + 20 * MIN); assert.deepEqual(Object.keys(at()), [a.id], "拿掉的不留"); S.signOut(); near(at()[a.id], NOW + 20 * MIN);
+  // 存的東西壞掉：不知道什麼時候放的就不扣
+  S.session.load({ cart: [{ id: a.id, qty: 3 }, { id: b.id, qty: 3 }], cartAt: { [a.id]: "x", [b.id]: 5 } }); assert.deepEqual(at(), { [b.id]: 5 }); S.cartTake([{ id: a.id, qty: 3 }, { id: b.id, qty: 3 }], NOW); assert.deepEqual([S.cartQty(a.id), S.cartQty(b.id)], [3, 0]);
+  S.session.load({ cart: [{ id: a.id, qty: 3 }], cartAt: [1] }); assert.deepEqual(at(), {}); S.clockIs(Date.now()); S.clockIs(undefined); S.cartSet(a.id, 6); near(at()[a.id], Date.now()); S.cartClear();
+});

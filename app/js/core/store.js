@@ -6,8 +6,9 @@ export const PREFIX = "zoare-app";
 function read(key) {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : undefined; } catch { return undefined; }
 }
+/** 存起來。存不了（滿了、不給存）回 false，畫面照常 */
 function write(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 存不了就算了，畫面照常 */ }
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 }
 
 /** 這個值是哪一種：a 陣列｜o 物件｜p 其他（字、數字、真假、空） */
@@ -39,7 +40,7 @@ export function createStore(name, initial, { version = 1, persist = true, clean,
   const clone = (x) => JSON.parse(JSON.stringify(x));
   // 從外面進來的資料（瀏覽器裡存的、重新載入時帶回來的）都先對過格式；clean 再把清單裡壞掉的列拿掉（每個 store 自己知道一列該長怎樣）
   const tidy = (x) => { const s = fit(x, initial); try { return clean ? clean(s) : s; } catch { return clone(initial); } };
-  let state = tidy(carried[base] ?? (persist ? read(key) : undefined));
+  let state = tidy(carried[base] ?? (persist ? read(key) : undefined)), kept = true;      // kept＝手上的這一份有存進去
   const subs = new Set();
   const emit = () => { for (const fn of [...subs]) { try { fn(state); } catch (e) { console.error(e); } } };
   const api = {
@@ -48,28 +49,47 @@ export function createStore(name, initial, { version = 1, persist = true, clean,
     get: () => state,
     set(patch) {
       state = typeof patch === "function" ? patch(state) : { ...state, ...patch };
-      if (persist) write(key, state);
+      if (persist) kept = write(key, state);
       emit();
       return state;
     },
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
-    reset() { state = clone(initial); if (persist) write(key, state); emit(); return state; },
+    reset() { state = clone(initial); if (persist) kept = write(key, state); emit(); return state; },
     /** 換上從外面帶回來的整份狀態（一樣先對過格式） */
     load(data) { return api.set(() => tidy(data)); },
+    /* 下面三個只換手上的，不通知；有換就回傳「通知」那一步，由 together 等全部都換好再一起叫 */
     /** 存在手機裡的被換過了（搬家，data/bag.js）：重新讀一次 */
-    reread() { if (persist) { state = tidy(read(key)); emit(); } },
+    reread() { if (!persist) return null; state = tidy(read(key)); kept = true; return emit; },
+    /** 另一個視窗存了新的：換成那一份。手上這份沒存進去的（手機滿了）不換，不然剛改的會不見 */
+    catchUp() {
+      if (!persist || !kept) return null;
+      const now = JSON.stringify(state);
+      let raw = null;
+      try { raw = localStorage.getItem(key); } catch { return null; }
+      if (raw == null || raw === now) return null;
+      const next = tidy(read(key));
+      if (JSON.stringify(next) === now) return null;      // 只是存的寫法不一樣（舊版存的）就不用重畫
+      state = next;
+      return emit;
+    },
     /** 換成這個人的那一份（useOwner 會呼叫） */
     belongTo(who) {
       const next = base + (who ? `@${who}` : "");
-      if (!mine || next === key) return;
-      key = next;
+      if (!mine || next === key) return null;
+      key = next; kept = true;
       state = tidy(persist ? read(key) : undefined);
-      emit();
+      return emit;
     },
   };
   registry.set(base, api);
   return api;
 }
+
+/**
+ * 好幾個 store 一起換：全部換好才通知畫面。一個換好就通知的話，聽到「商城變了」的人會順手去存「發布記錄」，
+ * 那時候手上的發布記錄還是舊的，一存就把剛放好的那一份蓋掉。
+ */
+const together = (swap) => { for (const tell of [...registry.values()].map(swap)) if (tell) tell(); };
 
 let owner = "";
 /**
@@ -78,12 +98,22 @@ let owner = "";
  */
 export function useOwner(who = "") {
   owner = who;
-  for (const store of registry.values()) store.belongTo(who);
+  together((s) => s.belongTo(who));
 }
 /** 這幾個名字的 store，已經打開的重新讀一次（搬家進來之後） */
-export const reread = (names) => { for (const s of [...registry.values()]) if (names.includes(s.name)) s.reread(); };
+export const reread = (names) => together((s) => (names.includes(s.name) ? s.reread() : null));
 /** 現在是誰在用（還沒登入、預覽版是空字串）。寫到一半的東西要分人的時候用這個認人，不要用名字：名字會晚一點才到、也會改 */
 export const ownerNow = () => owner;
+
+/* 同一支手機開了兩個視窗（安卓主畫面的 app 跟 Chrome 的分頁共用同一份、電腦開兩個分頁）：每個視窗手上都有自己的一份，
+   那邊改過、這邊不知道的話，這邊一存就把那邊的蓋掉（剛放進購物車的、剛改的商城就不見了）。
+   那邊一存，瀏覽器會通知這邊；停在背後收不到通知的，回到前面的時候再對一次。 */
+if (typeof window !== "undefined" && window.addEventListener && typeof document !== "undefined" && document.addEventListener) {
+  const all = () => together((s) => s.catchUp());
+  window.addEventListener("storage", (e) => { if (!e.key || e.key.startsWith(PREFIX)) all(); });
+  window.addEventListener("pageshow", (e) => { if (e.persisted) all(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) all(); }, true);      // 比畫面上其他「回到前面就更新」的先做
+}
 
 /* 頁面換新版會自動重新載入。重新載入前把所有狀態交出去（dumpAll），載入後再放回來（hydrateFrom），
    這樣就算這台裝置不能存資料，打到一半的東西也不會不見。 */

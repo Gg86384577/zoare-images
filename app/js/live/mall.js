@@ -6,6 +6,7 @@
 //   linkOf(上架代號)  這個商品的連結；不給代號就是整家店的連結
 //   closeNow()       把網路上那一份換成「休息中」（要清掉商城重新開店之前）
 //   takeOver()       網路上放的是別支手機的那一份：店家說要換成這支手機上的
+//   carryOn()        商城剛搬到這支手機：網路上那一份由這裡接手
 //   elsewhere()      這支手機上沒有商城：他的店是不是在另一支手機（或 LINE、瀏覽器）裡
 //
 // 商城的資料在店家的手機裡，網路上只有一份。同一個人在兩支手機（或 LINE 裡的瀏覽器和主畫面的 app）各開過一家的時候，
@@ -115,6 +116,8 @@ const later = (e) => { if ((e?.net || e?.data?.busy) && tries < AGAIN.length && 
 
 /** 換成這支手機上的這一份（店家在畫面上按了才換） */
 export const takeOver = () => publish({ force: true, over: true });
+/** 商城剛搬到這裡（裝到手機、換手機）：以前發布過的，網路上那一份就由這裡接手，原本那邊再改就不會蓋過來。搬來的不是網路上那一份（他在第三支手機還有一份更新的）：伺服器不收，畫面上會問他 */
+export const carryOn = () => (everOut() ? publish({ force: true }) : Promise.resolve());
 /** 收店：把網路上那一份換成「休息中」，客人才不會再下單。回傳有沒有真的去關：沒發布過、或網路上放的是別支手機的那一份，就不用（那是另一支手機的店）。沒成功會丟錯誤（店還是開著的） */
 export async function closeNow() {
   const was = seller.get().store.open;
@@ -125,7 +128,7 @@ export async function closeNow() {
 
 /** 這支手機上沒有商城，可是網路上有他的店（在另一支手機、LINE 或瀏覽器裡開的）：回店名；沒有就是空字串。只問有沒有店，不拿單 */
 export async function elsewhere() {
-  if (!LIVE || !token() || !mallId() || !canMall() || seller.get().store.name || everOut()) return "";
+  if (!LIVE || !token() || !mallId() || !canMall() || seller.get().store.name) return "";      // 這支開過、清掉了也要問：後來搬到新手機去的，還可以搬回來
   const r = await ask(`/shop/mall/orders?t=${encodeURIComponent(token())}&full=0&by=${copyId()}&after=${Date.now() + MIN}`);
   return r.other > 0 ? r.shop || "你的商城" : "";
 }

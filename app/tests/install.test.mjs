@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { placeOf, guideOf, asPhone, webOf, APP_NAME } from "../js/core/place.js";
-import { topColor, isStale } from "../js/core/homescreen.js";
+import { topColor, isStale, typing } from "../js/core/homescreen.js";
 import { parseStart, startQuery, carryOf, fromCarry, startSay } from "../js/data/startlink.js";
 
 const IOS = (os, rest) => `Mozilla/5.0 (iPhone; CPU iPhone OS ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${rest}`;
@@ -25,11 +25,11 @@ const UA = {
 
 test("認得出是哪一種手機、哪一個瀏覽器、是不是在別的 app 裡面", () => {
   for (const [ua, os, app, inside, more] of [
-    ["safari26", "ios", "safari", false, { ver: 2600, carries: true, pad: false }], ["safari18", "ios", "safari", false, { ver: 1805, carries: true }], ["safari172", "ios", "safari", false, { ver: 1702, carries: true }], ["safari171", "ios", "safari", false, { ver: 1701, carries: false }], ["safari15", "ios", "safari", false, { ver: 1500, carries: false }],
+    ["safari26", "ios", "safari", false, { ver: 2600, carries: "yes", pad: false }], ["safari18", "ios", "safari", false, { ver: 1805, carries: "yes" }], ["safari172", "ios", "safari", false, { ver: 1702, carries: "yes" }], ["safari171", "ios", "safari", false, { ver: 1701, carries: "no" }], ["safari15", "ios", "safari", false, { ver: 1500, carries: "no" }],
     ["crios", "ios", "chrome", false], ["edgios", "ios", "edge", false], ["fxios", "ios", "firefox", false], ["gsa", "ios", "other", false],
     ["lineIos", "ios", "line", true], ["liffIos", "ios", "liff", true], ["igIos", "ios", "ig", true], ["fbIos", "ios", "fb", true], ["threadsIos", "ios", "threads", true], ["wechatIos", "ios", "wechat", true], ["webIos", "ios", "web", true],
     ["ipadOld", "ios", "safari", false, { pad: true, ver: 1704 }],
-    ["chrome", "android", "chrome", false, { ver: 0, carries: true }], ["samsung", "android", "samsung", false], ["edgeA", "android", "edge", false], ["firefoxA", "android", "firefox", false],
+    ["chrome", "android", "chrome", false, { ver: 0, carries: "yes" }], ["samsung", "android", "samsung", false], ["edgeA", "android", "edge", false], ["firefoxA", "android", "firefox", false],
     ["lineA", "android", "line", true], ["liffA", "android", "liff", true], ["igA", "android", "ig", true], ["fbA", "android", "fb", true], ["webA", "android", "web", true],
     ["win", "pc", "chrome", false], ["edge", "pc", "edge", false],
   ]) { const p = placeOf({ ua: UA[ua], touch: os === "pc" ? 0 : 5 }); assert.deepEqual([p.os, p.app, p.inside], [os, app, inside], ua); for (const [k, v] of Object.entries(more || {})) assert.equal(p[k], v, `${ua} ${k}`); if (inside) assert.ok(APP_NAME[p.app], ua); }
@@ -37,7 +37,10 @@ test("認得出是哪一種手機、哪一個瀏覽器、是不是在別的 app 
   const pad = placeOf({ ua: UA.ipad, touch: 5 }); assert.deepEqual([pad.os, pad.app, pad.pad, pad.inside], ["ios", "safari", true, false]);
   assert.equal(placeOf({ ua: UA.ipad, touch: 0 }).os, "pc");
   // 從主畫面打開的：字串裡沒有 Safari，也不能當成在別的 app 裡面；安裝版也一樣
-  const home = placeOf({ ua: UA.webIos, touch: 5, home: true }); assert.deepEqual([home.home, home.inside, home.carries], [true, false, true]);
+  const home = placeOf({ ua: UA.webIos, touch: 5, home: true }); assert.deepEqual([home.home, home.inside, home.carries], [true, false, "yes"]);
+  // 登入帶不帶得過去：Safari 看版本；在 LINE、IG 裡面的會先換到 Safari，一樣看版本；別的瀏覽器不一定；安卓本來就共用
+  for (const [ua, want] of [["safari18", "yes"], ["lineIos", "yes"], ["igIos", "yes"], ["crios", "maybe"], ["fxios", "maybe"], ["gsa", "maybe"], ["ipadOld", "yes"], ["lineA", "yes"]]) assert.equal(placeOf({ ua: UA[ua], touch: 5 }).carries, want, ua);
+  assert.equal(placeOf({ ua: IOS("16_6", "Mobile/15E148 Safari Line/15.20.0"), touch: 5 }).carries, "no"); assert.equal(placeOf({ ua: "Mozilla/5.0 (iPhone) Safari/604.1", touch: 5 }).carries, "maybe", "看不出版本");
   assert.equal(placeOf({ ua: UA.webA, packed: true }).inside, false);
   // 沒有字串的地方也不會壞
   assert.equal(placeOf({}).os, "pc"); assert.equal(placeOf().inside, false);
@@ -46,8 +49,11 @@ test("認得出是哪一種手機、哪一個瀏覽器、是不是在別的 app 
 test("每一種該教什麼：LINE 先換瀏覽器、IG 自己換、安卓按一下、iPhone 照步驟、裝好了就不用、電腦請他用手機", () => {
   const how = (ua, o = {}, ask) => guideOf(placeOf({ ua: UA[ua], touch: 5, ...o }), ask).how;
   for (const [ua, want] of [["lineIos", "open"], ["liffIos", "open"], ["lineA", "open"], ["liffA", "open"], ["igIos", "leave"], ["fbA", "leave"], ["webIos", "leave"], ["safari26", "steps"], ["safari15", "steps"], ["crios", "steps"], ["chrome", "steps"], ["samsung", "steps"]]) assert.equal(how(ua), want, ua);
-  assert.equal(how("chrome", {}, { canAsk: true }), "ask"); assert.equal(how("win", { touch: 0 }), "pc"); assert.equal(how("win", { touch: 0 }, { canAsk: true }), "ask", "電腦的 Chrome 給安裝就能裝");
+  assert.equal(how("chrome", {}, { canAsk: true }), "ask"); assert.equal(how("win", { touch: 0 }), "pc"); assert.equal(how("win", { touch: 0 }, { canAsk: true }), "pc", "電腦：先請他用手機，裝在電腦的是另外一顆按鈕");
   assert.equal(how("webIos", { home: true }), "done"); assert.equal(how("lineA", {}, { canAsk: true }), "open", "在 LINE 裡面，不管怎樣都要先換過去");
+  // iPhone 的 16.4 以前，只有 Safari 能加到主畫面：別的瀏覽器請他換過去
+  const old = guideOf(placeOf({ ua: IOS("16_1", "CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1"), touch: 5 })); assert.equal(old.how, "leave"); assert.match(old.steps[0].t, /改用 Safari/); assert.equal(old.next.length, 3);
+  assert.equal(guideOf(placeOf({ ua: IOS("16_4", "CriOS/143.0.7499.92 Mobile/15E148 Safari/604.1"), touch: 5 })).how, "steps"); assert.equal(guideOf(placeOf({ ua: UA.safari15, touch: 5 })).how, "steps");
   const first = (ua, o) => guideOf(placeOf({ ua: UA[ua], touch: 5, ...o })).steps[0];
   assert.match(first("safari26").t, /網址旁邊的「⋯」/); assert.match(first("safari18").t, /最下面的分享/); assert.match(first("crios").t, /網址右邊的分享/); assert.match(first("ipad").t, /網址右邊的分享/); assert.match(first("fxios").n, /改用 Safari/);
   assert.match(first("samsung").n, /右下角/); assert.match(first("chrome").n, /右上角/);
@@ -69,6 +75,7 @@ test("狀態列的底色：跟畫面最上面那一塊一樣；透明的往裡�
 
 test("放很久再打開才重新載入；做到一半的事、剛離開一下都不動", () => {
   const H = 3600e3, now = 1e12;
+  const box = (type, value) => ({ type, value }); assert.equal(typing([box("text", ""), box("checkbox", "on"), box("textarea", " \n")]), false); for (const t of ["textarea", "search", "tel", "url", "email", "text"]) assert.equal(typing([box("text", ""), box(t, "訂 50 個")]), true, t);
   assert.equal(isStale(now - 7 * H, now, false), true); assert.equal(isStale(now - 5 * H, now, false), false); assert.equal(isStale(now - 7 * H, now, true), false); assert.equal(isStale(0, now, false), false, "沒離開過");
 });
 
@@ -84,7 +91,7 @@ test("連結：go=install、b=1、go=app 看得懂、組得回來、登入完帶
 
 const run = promisify(execFile), API = new URL("../js/live/api.js", import.meta.url).href, TOKEN = `U${"a".repeat(32)}.${"b".repeat(22)}`, OTHER = `U${"c".repeat(32)}.${"d".repeat(22)}`;
 /** 假的瀏覽器：只寫得進自己網址範圍的 cookie；做完把看到的東西印出來 */
-async function phone({ ua, home = false, search = "", kept = {}, cookie = {}, noStore = false }, body) {
+async function phone({ ua, home = false, search = "", kept = {}, cookie = {}, noStore = false, desk = false }, body) {
   const src = `const kept = new Map(Object.entries(${JSON.stringify(kept)})), jar = new Map(Object.entries(${JSON.stringify(cookie)})), wrote = []; let shown = "";
 const def = (k, value) => Object.defineProperty(globalThis, k, { configurable: true, writable: true, value });
 def("navigator", { userAgent: ${JSON.stringify(ua)}, maxTouchPoints: 5, standalone: ${home} });
@@ -92,7 +99,7 @@ def("window", { matchMedia: () => ({ matches: false }) }); window.self = window.
 def("location", { search: ${JSON.stringify(search)}, pathname: "/app/", hash: "" }); def("history", { state: null, replaceState: (a, b, u) => { shown = u; } });
 def("localStorage", { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { if (${noStore}) throw new Error("no"); kept.set(k, String(v)); }, removeItem: (k) => kept.delete(k) });
 def("document", { documentElement: { dataset: { live: "" } }, get cookie() { return [...jar].map(([k, v]) => k + "=" + v).join("; "); }, set cookie(line) { wrote.push(line); const [, k, v] = /^([^=]+)=([^;]*)/.exec(line); if (/max-age=0/.test(line)) jar.delete(k); else jar.set(k, v); } });
-const { tokenBox } = await import(${JSON.stringify(API)}), box = tokenBox("zo_t", { name: "zo_app", path: "/app/" }), out = {};
+const { tokenBox } = await import(${JSON.stringify(API)}), box = tokenBox("zo_t", { name: "zo_app", path: "/app/" }, { desk: ${desk} }), out = {};
 ${body}
 console.log(JSON.stringify({ ...out, kept: Object.fromEntries(kept), jar: Object.fromEntries(jar), wrote, shown }));`;
   return JSON.parse((await run(process.execPath, ["--input-type=module", "-e", src])).stdout);
@@ -117,8 +124,20 @@ test("安卓共用同一份，不放 cookie；登出的時候 cookie 也清掉",
 });
 
 test("貼上登入碼、整條連結、整則 LINE 回覆都看得懂；不是的不收；別的地方登入好了看得出來", async () => {
-  const say = `🔐 後台：\nhttps://x.example/admin?t=${OTHER}\n\n🆕\nhttps://x.example/desk/?t=${OTHER}\n📱`;
+  const say = `點連結👇\nhttps://x.example/app/?t=${OTHER}&go=install`;
   const r = await phone({ ua: UA.webIos, home: true }, `out.bad = [box.put(""), box.put(null), box.put("你好"), box.put("https://x.example/?t=abc")]; out.came0 = box.came(); localStorage.setItem("zo_t", ${JSON.stringify(TOKEN)}); out.came1 = box.came(); out.code = box.put(" ${TOKEN}\\n"); out.v1 = box.value; out.came2 = box.came(); out.link = box.put(${JSON.stringify(say)}); out.v2 = box.value;`);
   assert.deepEqual(r.bad, [false, false, false, false]); assert.deepEqual([r.came0, r.came1, r.came2], [false, true, false], "已經登入的就不用再看"); assert.equal(r.v1, TOKEN); assert.equal(r.v2, OTHER);
   assert.equal((await phone({ ua: UA.webIos, home: true, cookie: { zo_app: TOKEN } }, "out.came = box.came();")).came, true, "在 iPhone 的瀏覽器登入的：從 cookie 看得到");
+});
+
+test("老闆的 LINE 回覆裡有好幾條連結：商城拿商城的、調度台拿後台的（商家後台、代購後台都是同一把鑰匙）；只有另一邊的不收", async () => {
+  const SHOP = `📱 把 ZOARÉ 裝到手機\n點連結👇\nhttps://x.example/app/?t=${TOKEN}&go=install\n`, DESK = `🤖 你的 QBI bot👇\nhttps://x.example/desk/?t=${OTHER}&go=install\n`, OLD = `🔐 商家後台：\nhttps://x.example/admin?t=${OTHER}\n`, PROXY = `🔐 代購後台：\nhttps://x.example/daigou/admin?t=${OTHER}\n`;
+  const see = async (desk, text) => { const r = await phone({ ua: UA.webIos, home: true, desk }, `out.ok = box.put(${JSON.stringify(text)}); out.v = box.value;`); return r.ok ? r.v : ""; };
+  assert.deepEqual(await Promise.all([see(true, SHOP + DESK), see(true, OLD + DESK), see(true, OLD), see(false, SHOP + DESK), see(false, DESK + SHOP)]), [OTHER, OTHER, OTHER, TOKEN, TOKEN]);
+  assert.deepEqual(await Promise.all([see(true, SHOP), see(false, DESK), see(true, PROXY), see(false, PROXY)]), ["", "", OTHER, ""]);
+});
+
+test("在原本的商城登出了：之前要帶進主畫面 app 的那一份登入也丟掉，不會裝好變成登入上一個人", async () => {
+  const a = await phone({ ua: UA.safari26, cookie: { zo_app: TOKEN } }, "out.took = box.take();"); assert.equal(a.took, ""); assert.deepEqual(a.jar, {});
+  const b = await phone({ ua: UA.safari26, kept: { zo_t: OTHER }, cookie: { zo_app: TOKEN } }, "out.took = box.take();"); assert.equal(b.took, OTHER); assert.equal(b.jar.zo_app, OTHER, "換了人登入：換成現在這個人的");
 });

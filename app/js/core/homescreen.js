@@ -9,24 +9,27 @@ import { place } from "./place.js";
 
 /* ---------- 直接安裝 ---------- */
 
-let offer = null, done = false;
+let offer = null, done = false, coming = false;
 const subs = new Set(), tell = () => { for (const fn of [...subs]) fn(); };
 if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); offer = e; tell(); });
-  window.addEventListener("appinstalled", () => { offer = null; done = true; tell(); });
+  window.addEventListener("appinstalled", () => { offer = null; done = true; coming = false; tell(); });
 }
 /** 瀏覽器現在能不能「按一下就裝」 */
 export const canAsk = () => !!offer;
 /** 這一次打開的時候裝好了 */
 export const justInstalled = () => done;
+/** 他按了「安裝」，手機還在裝（安卓要幾秒到半分鐘，圖示才會出現） */
+export const installing = () => coming;
 /** 能不能裝、裝好了沒，有變的時候叫 fn */
 export const onInstall = (fn) => { subs.add(fn); return () => subs.delete(fn); };
-/** 跳出手機的安裝視窗。回傳他按了沒（true＝按了安裝） */
+/** 跳出手機的安裝視窗，等他按（按了安裝，installing() 就是 true） */
 export async function askInstall() {
   const e = offer;
-  if (!e) return false;
+  if (!e) return;
   offer = null;                                   // 同一個機會只能問一次；他按了取消，瀏覽器之後會再給新的
-  try { e.prompt(); return (await e.userChoice)?.outcome === "accepted"; } catch { return false; } finally { tell(); }
+  try { e.prompt(); coming = (await e.userChoice)?.outcome === "accepted" && !done; } catch { /* 跳不出來：教他自己裝 */ }
+  tell();
 }
 
 /* ---------- 狀態列的底色 ---------- */
@@ -61,13 +64,15 @@ function colorFollows() {
 /* ---------- 放很久再打開 ---------- */
 
 const LONG = 6 * 3600e3;
+/** 有沒有打到一半的字（交代的事、許願、搜尋）：重新載入會不見 */
+export const typing = (boxes) => [...boxes].some((x) => /^(?:text|search|tel|email|url|textarea)$/.test(x.type) && !!x.value.trim());
 /** 離開多久了、現在有沒有做到一半的事 → 要不要重新載入 */
 export const isStale = (leftAt, now, busy) => leftAt > 0 && now - leftAt > LONG && !busy;
 function freshAfterLong() {
   let left = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { left = Date.now(); return; }
-    const busy = nav.depth > 1 || !!document.querySelector("#device .sheet") || navigator.onLine === false;      // 正在看某一頁、面板開著、沒有網路：先不動
+    const busy = nav.depth > 1 || !!document.querySelector("#device .sheet") || navigator.onLine === false || typing(document.querySelectorAll("#device input, #device textarea"));      // 正在看某一頁、面板開著、沒有網路、字打到一半：先不動
     if (isStale(left, Date.now(), busy)) location.reload();
     left = 0;
   });

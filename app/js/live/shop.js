@@ -17,7 +17,7 @@ import { lastFive } from "../core/number.js";
 import { toast } from "../core/sheet.js";
 import { useOwner } from "../core/store.js";
 import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem, getPool, setPools, setLeft } from "../data/catalog.js";
-import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, lastPickup } from "../data/session.js";
+import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, clockIs, lastPickup } from "../data/session.js";
 import { setWishesIf, useWishRemote, wishMark, wishSeen } from "../data/wish.js";
 import { ask, at, tokenBox } from "./api.js";
 import { bagOf, movedText } from "./bag.js";
@@ -28,8 +28,11 @@ import { fitOrder, mergeRecent, sendLine, cannotSend } from "./orders.js";
 const MIN = 60000;
 const RANK = { none: 0, gen: 1, vip: 2 };
 const box = tokenBox("zo_t", { name: "zo_in", path: "/app/" });      // 跟原本的商城共用同一個登入
+const bagAt = (id, path) => bagOf({ id, path, header: "x-shop", parts: SHOP_PARTS, key: () => box.value, who: () => box.who });
 /** 搬家（裝到手機的時候）：購物車、收藏、我的商城一起帶過去 */
-export const bag = bagOf({ id: "shop", path: "/shop/bag", header: "x-shop", parts: SHOP_PARTS, key: () => box.value, who: () => box.who });
+export const bag = bagAt("shop", "/shop/bag");
+/** 店家自己按「搬到別支手機」的：另外放一包，一定要在新手機按「搬過來」才拿（不然這支手機自己的 app 一打開就先拿走了） */
+export const mallBag = bagAt("mall", "/shop/bag?for=mall");
 /** 現在登入的代號（我的商城發布、拿客人的單要用；live/mall.js） */
 export const token = () => box.value;
 const recent = new Map();                     // 剛送出、剛改過的訂單（mergeRecent）
@@ -71,22 +74,37 @@ function fetchMissed(n = 0) {
 
 const account = () => ask(`/shop/app?t=${encodeURIComponent(box.value)}`);
 
-/** 伺服器給的會員、訂單 → 放進畫面用的資料。mark＝開始拿的時候許願動到第幾次（data/wish.js 的 wishMark）：拿的途中送出、拿掉過許願，這一份的許願就不用 */
-function take(j, now = Date.now(), mark = wishMark()) {
+/** 已經知道的單：這裡的；found 有給就是那一包裡記著的（購物車從那邊搬過來的時候用） */
+const seenOrders = (found) => new Set((found ? [].concat(found.get("session")?.orders || []) : listOrders()).map((o) => o?.id));
+/** 伺服器給的會員、訂單 → 放進畫面用的資料。mark＝開始拿的時候許願動到第幾次（data/wish.js 的 wishMark）：拿的途中送出、拿掉過許願，這一份的許願就不用。known 見 boughtElsewhere */
+function take(j, { now = Date.now(), mark = wishMark(), known = seenOrders() } = {}) {
   last = now;
+  clockIs(j.now);
   info = { pay: { bank: "", linepay: "", ...j.pay }, news: j.news || [] };
   setPools(j.pools);
   const orders = mergeRecent(j.orders.map((o) => fitOrder(o, getItem, getPool)), recent, now);
   const u = j.user, user = member && now < member.until && RANK[u.tier] < RANK[member.user.tier] ? { ...u, tier: member.user.tier, until: member.user.until, coupons: member.user.coupons, pack: member.user.pack } : u;
   syncAccount({ user: { credit: [], ...user }, orders });
   if (Array.isArray(j.wishes)) setWishesIf(mark, j.wishes, j.wishVer);
+  boughtElsewhere(known);
   claim();
+}
+/**
+ * 同一個人在別的地方（LINE 裡面、主畫面的 app、另一支手機、原本的商城）下的單，這裡的購物車還放著一樣的：扣掉，不然會再買一次。
+ * 只扣下單之前就放著的；下單之後又放進來的，是還要再買的。訂單的時間只記到幾分，所以多算一分鐘。
+ * known＝放這些東西的那支手機已經知道、已經扣過的單。還在等結果的那一張不算，由 claim 處理。
+ */
+function boughtElsewhere(known) {
+  const { cart, cartAt, sending } = session.get(), waiting = new Set(Object.values(sending)), sum = (c) => c.reduce((n, l) => n + l.qty, 0);
+  const first = Math.min(...Object.values(cartAt).filter(Boolean));      // 最早放進來的那一樣（空的購物車是無限大）：更早的單都不用看
+  for (const o of listOrders()) if (o.at + MIN > first && !known.has(o.id) && o.status !== OFF && !waiting.has(o.rid)) cartTake(o.lines, o.at + MIN);
+  if (sum(session.get().cart) < sum(cart)) say("購物車裡有東西已經下過單了，幫你拿掉了", "info");
 }
 
 /** 更新會員和訂單；同時只跑一個 */
 export function refresh() {
   const who = box.value, mark = wishMark();
-  busy ||= account().then((j) => { if (box.value === who) take(j, Date.now(), mark); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
+  busy ||= account().then((j) => { if (box.value === who) take(j, { mark }); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
   return busy;
 }
 const quiet = () => refresh().catch(() => {});
@@ -112,11 +130,25 @@ export function homeLink({ go = "install", moved = false, direct = false } = {})
 }
 /** 主畫面的 app：登入碼從剪貼簿、輸入框貼進來。對的話重新打開，回傳 true */
 export function enter(text) { if (!box.put(text)) return false; restart(); return true; }
-/** 店家自己按「搬過來」：另一支手機打包好的（商城設定的「搬到別支手機」）拿進來。回傳搬了哪幾樣（說給人聽的一句）；還沒有東西就是空字串 */
+/** 搬進來之後：商城搬過來了，網路上那一份就由這裡接手。回傳說給人聽的一句（什麼都沒搬、購物車裡的都已經買過了，就不提） */
+function arrive(got) {
+  if (got.includes("seller")) setTimeout(() => import("./mall.js").then((m) => m.carryOn()).catch(() => { /* 沒換成：打開我的商城會問他 */ }), 1500);
+  return movedText(got.filter((x) => x !== "session" || session.get().cart.length));
+}
+/**
+ * 店家按「搬過來」：先看他在別支手機按「搬到別支手機」的那一包，沒有的話再看裝到手機時打包的。連不上會丟錯誤。
+ * 回傳 null（還沒有）；有就回一個函式：叫了才放進來，回傳說給人聽的一句。over＝這裡已經有的商城整個換掉（要先問過他）
+ */
 export async function moveHere() {
-  const got = movedText((await bag.fetch(false, true))());
-  if (got) dropGone();
-  return got;
+  for (const b of [mallBag, bag]) {
+    const found = await b.look();
+    if (found?.has("seller")) return (over = false) => {
+      const got = found.put(over ? ["seller"] : []);
+      if (got.includes("session")) { boughtElsewhere(seenOrders(found)); dropGone(); }
+      return arrive(got);
+    };
+  }
+  return null;
 }
 /** 在別的地方登入好了（登入跳到瀏覽器去做的）：主畫面的 app 回到前面時看一下，有就直接進去 */
 export const cameBack = () => { if (!box.came()) return false; restart(); return true; };
@@ -153,9 +185,12 @@ export async function open({ moved = false } = {}) {
   if (!token) return { route: "login" };
   useSource(fetchAll);
   try {
-    const [j, , bring] = await Promise.all([account(), loadCatalog(), bag.fetch(moved)]);
-    try { const got = movedText(bring()); if (got) say(got, "check"); } catch { say("原本的購物車、我的商城太大，這裡放不下，先留在原本的地方", "alert"); }
-    take(j);
+    const [j, , found] = await Promise.all([account(), loadCatalog(), bag.fetch(moved)]);
+    let got = [];
+    try { got = found?.put() || []; } catch { say("原本的購物車、我的商城太大，這裡放不下，先留在原本的地方", "alert"); }
+    take(j, got.includes("session") ? { known: seenOrders(found) } : {});      // 要在放進來之後：搬來的購物車裡，後來在 LINE 下過單的才會扣掉
+    const text = arrive(got);
+    if (text) say(text, "check");
   } catch (e) {
     if (e.login) { box.drop(); return { route: "login", params: { why: "登入過期了，請再登入一次。" } }; }
     return { route: "login", params: { offline: e.known ? e.message : "商品沒有載入成功，請再試一次。" } };

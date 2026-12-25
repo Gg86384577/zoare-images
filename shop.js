@@ -1901,7 +1901,7 @@ body.gate .hcta{opacity:1!important}body.gate .hero{height:auto}body.gate .hs{po
 <script>
 const T=(()=>{const u=new URLSearchParams(location.search).get("t")||"";try{if(u){localStorage.setItem("zo_t",u);try{const q=new URLSearchParams(location.search);q.delete("t");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash)}catch(_){};return u}return localStorage.getItem("zo_t")||""}catch(e){return u}})();
 if(!T)document.body.classList.add("gate"); // 沒登入只看封面，往下要先登入（老闆 11/24）
-function logout(){try{localStorage.removeItem("zo_t")}catch(e){};location.href="/shop"}
+function logout(){try{localStorage.removeItem("zo_t")}catch(e){};try{document.cookie="zo_in=; path=/app/; max-age=0";}catch(e){};location.href="/shop"}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let ME=null,ALL=[],VIEW=[],NEWV=[],shown=0,brand="新品上架",cart={},lastAd=null;
@@ -1923,7 +1923,7 @@ async function init(){
   }else{
   try{
     const [me,cat]=await Promise.all([fetch("/shop/me?t="+encodeURIComponent(T)).then(r=>r.json()),fetch("/shop/catalog?v=__CV__").then(r=>r.json())]);
-    if(!me.ok){try{if(!new URLSearchParams(location.search).get("t")){localStorage.removeItem("zo_t");location.replace("/shop");return}}catch(_){};$("#grid").innerHTML='<div class="err">'+esc(me.error)+'</div>';$("#who").textContent="";return}
+    if(!me.ok){try{if(!new URLSearchParams(location.search).get("t")){localStorage.removeItem("zo_t");document.cookie="zo_in=; path=/app/; max-age=0";location.replace("/shop");return}}catch(_){};$("#grid").innerHTML='<div class="err">'+esc(me.error)+'</div>';$("#who").textContent="";return}
     ME=me;ALL=cat;
   }catch(e){$("#grid").innerHTML='<div class="err">載入失敗，請稍後再試</div>';return}
   }

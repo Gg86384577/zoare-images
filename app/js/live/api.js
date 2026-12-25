@@ -40,8 +40,8 @@ function carrier({ name, path }, here) {
   };
 }
 
-/** 登入代號：登入回來時在網址上（?t=…），收進這台裝置、把網址清乾淨，重新整理或把網址傳給別人都不會帶到。carry：{ name, path } 見上面 */
-export function tokenBox(key, carry = null) {
+/** 登入代號：登入回來時在網址上（?t=…），收進這台裝置、把網址清乾淨，重新整理或把網址傳給別人都不會帶到。carry：{ name, path } 見上面；desk＝這是調度台的鑰匙（不是商城的登入） */
+export function tokenBox(key, carry = null, { desk = false } = {}) {
   let mine = "", other = false;
   const jar = () => (carry ? carrier(carry, place()) : null);
   const good = (t) => /^U[0-9a-f]{32}\.[\w-]{16,64}$/.test(t || "");
@@ -59,11 +59,16 @@ export function tokenBox(key, carry = null) {
         const came = mine ? "" : j.get();
         if (good(came)) { mine = came; try { localStorage.setItem(key, came); j.drop(); } catch { /* 存不了：cookie 那一份先留著，下次打開還有 */ } } else if (mine) j.drop();
       } else if (j && mine) j.put(mine);
+      else if (j?.get()) j.drop();                     // 這裡沒登入，之前那個人的還留著（在原本的商城登出的）：丟掉，不然加到主畫面會登入成他
       return mine;
     },
-    /** 從貼上來的連結、登入碼裡拿（主畫面的 app 裡沒有登入、又是在別的瀏覽器登入的，要自己貼一次）；拿到了回傳 true */
+    /**
+     * 從貼上來的連結、登入碼裡拿（主畫面的 app 裡沒有登入、又是在別的瀏覽器登入的，要自己貼一次）；拿到了回傳 true。
+     * 老闆的 LINE 回覆裡商城和調度台的連結都有：挑對的那一條；只有另一邊的連結就不收（收了也進不去）
+     */
     put(text) {
-      const t = /[?&]t=([^&#\s]+)/.exec(String(text || ""))?.[1] || String(text || "").trim();
+      const links = [...String(text || "").matchAll(/(\S*)[?&]t=([^&#\s]+)/g)].map((m) => ({ desk: /\/(?:desk|admin)\b/.test(m[1]), t: m[2] }));      // 商家後台、代購後台、調度台是同一把鑰匙
+      const t = links.length ? links.find((x) => x.desk === desk && good(x.t))?.t : String(text || "").trim();
       if (!good(t)) return false;
       mine = t;
       try { localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ }

@@ -56,6 +56,7 @@ const P = {
   kebab: '<path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3"/>',
   addbox: '<path d="M4 4h16v16H4z"/><path d="M12 8.500v7M8.500 12h7"/>',
   phone: '<path d="M7 2.500h10v19H7z"/><path d="M10.500 18.500h3"/>',
+  download: '<path d="M12 3.500v11"/><path d="M7.500 10l4.500 4.500 4.500-4.500"/><path d="M4 16v4.500h16V16"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
   undo: '<path d="M4 9h10a5.5 5.5 0 0 1 0 11H8"/><path d="M8 5 4 9l4 4"/>',
   mic: '<path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M6 11.5a6 6 0 0 0 12 0"/><path d="M12 17.5V21"/>',

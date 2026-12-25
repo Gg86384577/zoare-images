@@ -137,8 +137,8 @@ export default function MallSettings() {
     if (!isLive()) { toast("這是預覽，正式上線後才能搬", { icon: "info" }); return; }
     moveBtn.disabled = true; mount(moveBtn, "正在打包…");
     try {
-      const { bag } = await import("../live/shop.js");
-      await bag.pack(true);
+      const { mallBag } = await import("../live/shop.js");
+      await mallBag.pack(true);
       moveNote.textContent = "打包好了，放三天。用新手機登入，打開「我的商城」，按「搬過來」。";
       toast("打包好了，去新手機打開「我的商城」", { icon: "check", ms: 4200 });
     } catch (e) { toast(e.known ? e.message : "現在連不上，等一下再試一次。", { icon: "alert", ms: 4200 }); }

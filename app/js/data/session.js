@@ -20,6 +20,7 @@ const INITIAL = {
   user: { name: "小美", tier: "gen", until: 0, coupons: { dom: 5, intl: 0 }, credit: [], pack: 0 },
   line: "jp",                       // 現在逛哪一條線：jp 批發｜daigou 代購｜women 女裝批發
   cart: [],                         // [{ id, qty, small?, variant?, mode? }]；會員方案的 id 是 "plan:vip"
+  cartAt: {},                       // 購物車裡每一樣最後一次動是什麼時候 { nameOf(那一列): 伺服器的時間 }：之後在別的地方下的單，這裡才知道要扣掉（live/shop.js）
   orders: [],
   pickup: { name: "", phone: "", store: "" },
   pools: {},                        // 湊單進度的變化（示範：付款後會往前走）
@@ -28,7 +29,7 @@ const INITIAL = {
   live: false,                      // 這份資料是伺服器給的（不是示範）
 };
 /** 正式版還沒拿到資料之前：什麼都沒有，絕對不會把示範的會員、訂單當成真的 */
-const NOBODY = { user: { name: "", tier: "none", until: 0, coupons: { dom: 0, intl: 0 }, credit: [], pack: 0 }, cart: [], orders: [], pickup: { name: "", phone: "", store: "" }, pools: {}, sending: {}, seeded: true, live: true };
+const NOBODY = { user: { name: "", tier: "none", until: 0, coupons: { dom: 0, intl: 0 }, credit: [], pack: 0 }, cart: [], cartAt: {}, orders: [], pickup: { name: "", phone: "", store: "" }, pools: {}, sending: {}, seeded: true, live: true };
 
 /**
  * 存下來的資料裡壞掉的列先拿掉，畫面才開得起來：
@@ -37,7 +38,7 @@ const NOBODY = { user: { name: "", tier: "none", until: 0, coupons: { dom: 0, in
 function clean(s) {
   const rows = (a) => (Array.isArray(a) ? a.filter((x) => x && typeof x === "object") : []);
   return { ...s,
-    cart: rows(s.cart).filter((l) => typeof l.id === "string" && l.id && l.qty > 0),
+    cart: rows(s.cart).filter((l) => typeof l.id === "string" && l.id && l.qty > 0), cartAt: Object.fromEntries(Object.entries(s.cartAt).filter(([, t]) => Number.isFinite(t) && t > 0)),
     orders: rows(s.orders).filter((o) => typeof o.id === "string" && typeof o.status === "string" && Array.isArray(o.lines))
       .map((o) => ({ ...o, lines: rows(o.lines).filter((l) => typeof l.id === "string"), groups: rows(o.groups), times: o.times && typeof o.times === "object" ? o.times : {} })),
     sending: Object.fromEntries(Object.entries(s.sending).filter(([, rid]) => typeof rid === "string" && rid)),
@@ -47,6 +48,15 @@ function clean(s) {
 export const session = createStore("session", INITIAL, { version: 3, mine: true, clean });
 
 const S = () => session.get();
+
+let skew = 0;
+/** 伺服器說現在幾點（手機的時鐘可能不準，訂單的時間是伺服器記的，兩邊要用同一個鐘才比得出先後） */
+export const clockIs = (now) => { if (now > 0) skew = now - Date.now(); };
+/** 購物車換成這樣，順便記下哪一樣是什麼時候動的（數量沒變的照舊） */
+function withCart(s, cart) {
+  const was = new Map(s.cart.map((l) => [nameOf(l), l.qty])), now = Date.now() + skew;
+  return { ...s, cart, cartAt: Object.fromEntries(cart.map((l) => { const k = nameOf(l); return [k, was.get(k) === l.qty ? s.cartAt[k] || 0 : now]; })) };
+}
 
 /* ---------- 接上伺服器（正式版） ---------- */
 
@@ -219,16 +229,15 @@ export function cartSet(id, qty, opts = {}) {
   if (item.line === "daigou") o.mode = opts.mode || item.dg?.mode || "buy";
   session.set((s) => {
     const i = s.cart.findIndex((l) => sameLine(l, id, opts));
-    const cart = i >= 0 ? s.cart.map((l, j) => (j === i ? o : l)) : [...s.cart, o];
-    return { ...s, cart };
+    return withCart(s, i >= 0 ? s.cart.map((l, j) => (j === i ? o : l)) : [...s.cart, o]);
   });
   return n;
 }
 
-export const cartRemove = (id, opts = {}) => session.set((s) => ({ ...s, cart: s.cart.filter((l) => !sameLine(l, id, opts)) }));
+export const cartRemove = (id, opts = {}) => session.set((s) => withCart(s, s.cart.filter((l) => !sameLine(l, id, opts))));
 
 /** 清空購物車（可以只清一條線） */
-export const cartClear = (line) => session.set((s) => ({ ...s, cart: line ? s.cart.filter((l) => lineOfCart(l) !== line) : [] }));
+export const cartClear = (line) => session.set((s) => withCart(s, line ? s.cart.filter((l) => lineOfCart(l) !== line) : []));
 
 export const planInCart = (planId) => S().cart.some((l) => l.id === "plan:" + planId);
 
@@ -257,10 +266,10 @@ export function joinPlan(planId, now = Date.now()) {
   if (!can.ok) return can;
   const plan = getPlan(planId);
   const out = (l) => { const k = l.id.startsWith("plan:") ? getPlan(l.id.slice(5))?.kind : ""; return k === plan.kind || (planId === "vip" && k === "pack"); };
-  session.set((s) => ({ ...s, cart: [...s.cart.filter((l) => !out(l)), { id: "plan:" + planId, qty: 1 }] }));
+  session.set((s) => withCart(s, [...s.cart.filter((l) => !out(l)), { id: "plan:" + planId, qty: 1 }]));
   return can;
 }
-export const leavePlan = (planId) => session.set((s) => ({ ...s, cart: s.cart.filter((l) => l.id !== "plan:" + planId) }));
+export const leavePlan = (planId) => session.set((s) => withCart(s, s.cart.filter((l) => l.id !== "plan:" + planId)));
 
 /** 檢查這條線的購物車能不能下單（門檻、單位、限購、剩餘數量、結單時間、湊單分組、VIP 可以省多少） */
 export function checkCart(line = S().line, now = Date.now()) {
@@ -351,18 +360,18 @@ const plain = (v) => { const s = String(v || ""), i = s.lastIndexOf("・"); retu
 /** 購物車的一列、訂單的一列，用同一個名字才對得起來（代購看款式代號，不看款式名稱） */
 const nameOf = (l) => { const v = l.vid ?? l.variant; return l.plan ? `plan:${l.plan.id || l.plan}` : l.id + (l.small ? "|S" : "") + (v ? `|${plain(v)}` : ""); };
 /** 照數量扣：送出之後才又加的、改多的，都還留在車裡 */
-function without(cart, bought) {
+function without(cart, bought, may = () => true) {
   const n = new Map();
   for (const l of bought) if (!l.fee) n.set(nameOf(l), (n.get(nameOf(l)) || 0) + l.qty);
   return cart.flatMap((l) => {
-    const k = nameOf(l), used = Math.min(l.qty, n.get(k) || 0);
+    const k = nameOf(l), used = may(k) ? Math.min(l.qty, n.get(k) || 0) : 0;
     if (!used) return [l];
     n.set(k, n.get(k) - used);
     return l.qty > used ? [{ ...l, qty: l.qty - used }] : [];
   });
 }
-/** 這張訂單買走的，從購物車扣掉（伺服器說這張早就成立了的時候用） */
-export const cartTake = (lines) => session.set((s) => ({ ...s, cart: without(s.cart, lines) }));
+/** 這張訂單買走的，從購物車扣掉（伺服器說這張早就成立了的時候用）。before 有給：只扣這個時間之前放的，之後又放進來的是還要再買的；不知道什麼時候放的不扣 */
+export const cartTake = (lines, before = 0) => session.set((s) => ({ ...s, cart: without(s.cart, lines, before ? (k) => s.cartAt[k] > 0 && s.cartAt[k] < before : undefined) }));
 
 /* ---------- 上次用的收件資料 ---------- */
 
@@ -387,7 +396,7 @@ export function commitOrder({ order, rows, credit }, now = Date.now()) {
     }
     if (credit) user = { ...user, credit: user.credit.map((c) => (c.id === credit.id ? { ...c, used: true } : c)) };
     const { name, phone, store } = order.pickup, pickup = hasGoods(order) ? { name, phone, store } : { ...s.pickup, name, phone };      // 只買會員方案的不用寄：上次的門市留著
-    return { ...s, user, pickup, orders: [order, ...s.orders.filter((o) => o.id !== order.id)], cart: without(s.cart, rows) };
+    return { ...withCart(s, without(s.cart, rows)), user, pickup, orders: [order, ...s.orders.filter((o) => o.id !== order.id)] };
   });
   return order;
 }
@@ -685,6 +694,6 @@ export function seedSession(now = Date.now()) {
 /** 刪除帳號／重設：這台裝置上的客人資料全部清掉 */
 export function resetSession() { if (remote) nobody(); else session.reset(); }
 /** 登出：會員、訂單、收件資料清掉；購物車留著，下次同一個人登入還在 */
-export const signOut = () => session.set((s) => ({ ...s, ...JSON.parse(JSON.stringify(NOBODY)), cart: s.cart, sending: s.sending }));
+export const signOut = () => session.set((s) => ({ ...s, ...JSON.parse(JSON.stringify(NOBODY)), cart: s.cart, cartAt: s.cartAt, sending: s.sending }));
 
 export { STATUS };

@@ -47,7 +47,7 @@ css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小�
 css/shop*.css seller*.css store.css     商城自己的樣式      css/console*.css bot-face.css tree.css     調度台自己的樣式
 js/main-shop.js main-desk.js    每個 app 有哪些分頁、哪些畫面，打開時先做什麼（都交給 js/core/start.js）
 js/config.js            接到哪裡：示範或正式（看網頁上有沒有 data-live）
-js/core/                共用程式：start landing place homescreen getapp app dom icons format number store motion sheet keepfocus print shot sizes colorpick copy figure speech compat
+js/core/                共用程式：start landing place homescreen getapp back app dom icons format number store motion sheet keepfocus print shot sizes colorpick copy figure speech compat
 js/data/                資料層（見下）
 js/live/                接正式系統：拿資料、把伺服器的樣子換成 app 的樣子、送單送指令
 js/shop/                客人版畫面        一個 route 一個檔，檔名＝route 名
@@ -542,15 +542,16 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | 老闆的後台 | 原本的 `/admin/api/*`、`/daigou/admin/api/*` |
 | VIP 自己的商城（`app-mall.js`） | `POST /shop/mall` 發布（只有 VIP）、`GET /shop/mall?m=` 客人看店、`GET /shop/mall/pic` 店家的照片、`POST /shop/mall/order` 客人下單（不用登入）、`GET /shop/mall/orders` 店家拿單 |
 | 許願（`app-wish.js`） | `POST /shop/wish`、`POST /shop/wish/drop`、`GET /shop/wish/pic`（只有本人）；老闆：`POST /admin/api/wish`、`GET /admin/api/wishpic` |
-| 裝到手機（`app-bag.js`、`app-live.js`） | `/shop/bag`、`/admin/api/bag`：打包的東西放三天；`/app/store.webmanifest?m=`：VIP 的店自己的名字和圖示；`/app/sw.js`、`/desk/sw.js`：沒有網路時的那一頁 |
+| 裝到手機（`app-bag.js`、`app-live.js`） | `/shop/bag`（`?for=mall` 是店家搬商城的另一包）、`/admin/api/bag`：打包的東西放三天；`/app/store.webmanifest?m=`：VIP 的店自己的名字和圖示；`/app/sw.js`、`/desk/sw.js`：沒有網路時的那一頁 |
 | 開 app 的連結 | `/app/?z=`、`?go=install`、`?p=`、`?go=wish`、`?m=&p=`（VIP 商城的連結貼到 LINE 會有品名、售價、照片的預覽卡片） |
 
-資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購、`bag:` 裝到手機時打包的東西。
+資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購、`bag:shop:`／`bag:mall:`／`bag:desk:` 裝到手機、搬商城時打包的東西。
 （`cty:` 原本叫 `ct:`，跟「誰的購物車還沒結帳」撞名，兩邊互相蓋掉，12/24 改開；舊的讀到會自己搬過去。）
 
 - 沒登入只看得到封面，要先用 LINE 登入（老闆定的規矩，跟原本的商城一樣）。
 - 還沒接上的：bot（任務、技能、自動執行、排程、記憶、用量都只在這台裝置上）。「我的商城」的公式、進貨價、喊單只存在小賣家自己的手機；發布出去的是客人看得到的那一面。
-- 發布、客人下單、許願都會寫資料庫，Cloudflare 免費方案一天能寫的次數有限（寫這段的時候記得是 1,000 次，上線前要再查一次），用的人多了要換付費方案。
+- 發布、客人下單、許願、搬東西都會寫資料庫。Cloudflare 免費方案一天能讀 100,000 次，寫、刪、列清單各 1,000 次，台灣早上 8 點重算（[官方說明](https://developers.cloudflare.com/kv/platform/pricing/)，12/25 查的）。用的人多了要換付費方案。
+- 「一個人一天最多幾次」這種上限記在伺服器的記憶體裡（`app-tally.js`）：每台伺服器各記各的、重開就歸零，擋得住按太多次，不是精準的帳。原本用的快取（Cache API）在 `workers.dev` 的網址上沒有作用（[官方說明](https://developers.cloudflare.com/r2/examples/cache-api/)），12/25 換掉。真的不能超過的（VIP 商城一天幾張單）另外記在資料庫。
 - 包成安裝版（`--live=網址`）時網址不一樣：伺服器要另外允許 app 的來源（CORS），LINE 登入也要能跳回 app。這兩樣還沒做。
 
 ### 裝到手機：不用上架，主畫面就有圖示（老闆 12/25）
@@ -558,17 +559,20 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 手機的瀏覽器可以把網站「加到主畫面」，點開就是整個螢幕的 app。兩個 app 都能這樣裝；上架 App Store 是以後的另一條路。
 入口：客人在 LINE 傳「裝到手機」（`app-invite.js` 回他自己的連結；老闆傳的話多一個 QBI bot 的），或 app 裡「我的」、調度台「總覽」和「設定」的那一列。
 
-- **在哪裡打開就教哪幾步**（`core/place.js` 的 `placeOf`、`guideOf`，純函式；畫面在 `core/getapp.js`）：LINE 裡面不能裝，按一下換到 Safari／Chrome；IG、FB 裡面教他自己用瀏覽器打開；iPhone 沒有「按一下就裝」，畫出三步；安卓的 Chrome 按一下就裝。
+- **在哪裡打開就教哪幾步**（`core/place.js` 的 `placeOf`、`guideOf`，純函式；畫面在 `core/getapp.js`）：LINE 裡面不能裝，按一下換到 Safari／Chrome；IG、FB 裡面教他自己用瀏覽器打開；iPhone 沒有「按一下就裝」，畫出三步（16.4 以前只有 Safari 能裝，別的瀏覽器請他換過去）；安卓的 Chrome 按一下就裝；電腦請他用手機的 LINE 傳「裝到手機」。
 - **iPhone 主畫面的 app 跟 Safari 各存各的**，加過去的那一刻只有 cookie 會跟著走（iOS 17.2 起；[WebKit 的說明](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/)）。所以：
-  - 登入：在 iPhone 的瀏覽器登入時，登入代號另外放一份在 cookie（`live/api.js` 的 `carrier`：只給 `/app/` 或 `/desk/`、七天），主畫面的 app 拿到就丟掉。舊的 iPhone 帶不過去，會先講明要再登入一次。
-  - 購物車、收藏、我的商城（調度台是交代過的事、規矩、記憶）：看到「裝到手機」那一頁就打包放到伺服器（`data/bag.js` 說什麼要搬，`live/bag.js` 說誰打包、誰拿，伺服器那一半是 `app-bag.js`），主畫面的 app 第一次打開時拿走。只有本人登入拿得到，拿走就刪，沒人拿放三天；只放進還空著的地方，放不下就全部退回去。
-  - 安卓的瀏覽器跟主畫面的 app 共用同一份，只有從 LINE 換到 Chrome 那一次要搬。
+  - 登入：在 iPhone 的瀏覽器登入時，登入代號另外放一份在 cookie（`live/api.js` 的 `carrier`：只給 `/app/` 或 `/desk/`、七天），主畫面的 app 拿到就丟掉；登出、換人登入也一起丟（原本的商城 `shop.js`、`women.js` 登出也會丟）。舊的 iPhone 帶不過去，會先講明要再登入一次；Safari 以外的瀏覽器不一定帶得過去，會說「可能」。
+  - 購物車、收藏、我的商城（調度台是交代過的事、規矩、記憶）：看到「裝到手機」那一頁就打包放到伺服器（`data/bag.js` 說什麼要搬，`live/bag.js` 說誰打包、誰拿，伺服器那一半是 `app-bag.js`），主畫面的 app 打開時看一下有沒有新的一包，有就拿走。只有本人登入拿得到，拿走就刪，沒人拿放三天；只放進還空著的地方，放不下就全部退回去。好幾樣一起換的時候，`core/store.js` 全部換好才通知畫面。
+  - 安卓的瀏覽器跟主畫面的 app 共用同一份，只有從 LINE 換到 Chrome 那一次要搬（沒搬到的，三天內每次打開再試）。
+  - **搬是抄一份過去，原本那邊的還在**。所以購物車每一樣記得是什麼時候放的（`session` 的 `cartAt`）：在另一邊下過單的，回到這邊會自己拿掉，不會被買第二次；那張單之後才放的留著。商城搬過去之後，網路上那一份由新的那邊接手。
+  - 同一支手機開兩個視窗（安卓的 app 和 Chrome、電腦兩個分頁）：一邊存了，另一邊馬上換成新的（`core/store.js` 的 `catchUp`），不會互相蓋掉。
 - **從 LINE 換到手機的瀏覽器**：網址帶 `openExternalBrowser=1`，LINE 會跳出去；用 LINE 登入時它自己開的視窗（LIFF）不看這個，走 `/shop/liff?ext=1` 請 LINE 的程式幫忙開。跳不出去就教他複製連結。LINE 回的那條連結**先在 LINE 裡面打開**，放在 LINE 裡的購物車、商城才搬得走。
 - **主畫面的 app 按「用 LINE 登入」，登入完常常停在別的地方**：那邊會打開「登入好了」（`shop/signed.js`），複製登入碼、回 app 貼上。同一份儲存的（安卓）自己就進去了。調度台是把 LINE 的「後台」回覆整則複製、按「貼上」。
-- **VIP 換手機**：商城的資料存在他手機裡。新手機打開「我的商城」會說「你的店不在這裡」，舊手機在「商城設定」按「搬到別支手機」，新手機按「搬過來」。
-- **VIP 的客人把店加到主畫面**：名字是那家店、圖示是中性的，點開還是那家店，看不到 ZOARÉ（`app-live.js` 的 `withCard`、`storeManifest`）。
-- 主畫面的 app 才做的三件事（`core/homescreen.js`）：狀態列的底色跟著畫面最上面那一塊；放六個小時以上再打開會自己換新；打開時沒有網路給一頁看得懂的（`sw.js`，不存程式、不存資料）。
-- 額度：搬一次寫一次資料庫，跟訂單用同一個每天的額度，所以客人的一天最多收 `BAG.perDay` 次，超過的先不搬（東西還在原本那邊）。
+- **VIP 換手機**：商城的資料存在他手機裡。新手機打開「我的商城」會說「你的店不在這裡」，舊手機在「商城設定」按「搬到別支手機」，新手機按「搬過來」（`seller/movein.js`；這一包跟購物車那一包分開放，不會互相蓋掉）。要搬回來也是同一條路，這支手機上已經有一家的會先問過才換掉。
+- **VIP 的客人把店加到主畫面**：名字是那家店、圖示是中性的，點開還是那家店，看不到 ZOARÉ，載入中的那一頁也是（`app-live.js` 的 `withCard`、`storeManifest`）。安卓上點開是瀏覽器，不是整個螢幕：不然會跟客人自己裝的 ZOARÉ 搶同一個 app。
+- 主畫面的 app 才做的三件事（`core/homescreen.js`）：狀態列的底色跟著畫面最上面那一塊；放六個小時以上再打開會自己換新（正在打字的不換）；打開時沒有網路給一頁看得懂的（`sw.js`，不存程式、不存資料）。
+- **安卓的返回鍵**（`core/back.js`，iPhone 沒有這個鍵就不動）：一次退一步，先關面板、再退一頁、再回第一個分頁，最後才離開。瀏覽器的規矩是「沒碰過畫面就多出來的紀錄，返回鍵會跳過」（[說明](https://chromium.googlesource.com/chromium/src/+/127.0.6533.99/docs/history_manipulation_intervention.md)），所以從連結直接打開某一頁、還沒碰過畫面就按返回，會直接離開。
+- 額度：搬一次寫一次、刪一次資料庫，跟訂單用同一個每天的額度，所以客人的一人一天最多 `BAG.perUser` 次、全部一天最多 `BAG.perDay` 次，超過的先不搬（東西還在原本那邊）。別叫所有客人同一天裝，分幾天。
 - 還沒在真的 iPhone、真的 LINE 裡按過：上線後第一件事就是各走一遍（LINE → Safari → 主畫面 → 打開還是登入好的）。
 
 ### 畫面共用零件

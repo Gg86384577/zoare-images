@@ -8,7 +8,7 @@
 //   /shop/cancel  取消還沒付款的訂單
 //   /shop/mall…   VIP 自己的商城：給他的客人看、客人下單（app-mall.js）
 //   /shop/wish…   許願代購、批發商品（app-wish.js）
-//   /shop/bag     裝到手機時把購物車、我的商城帶過去（app-bag.js）
+//   /shop/bag     裝到手機、換手機時把購物車、我的商城帶過去（app-bag.js）
 //
 // 下單還是走原本的 /shop/order 和 /daigou/api/order，訂單跟原本存在同一個地方，
 // 所以 app 下的單，現在的後台、LINE 指令、自動對帳都看得到、都能處理。
@@ -47,7 +47,8 @@ async function withCard(env, url, page) {
   const card = await cardOf(env, m, /^L[a-z0-9]{4,12}$/.test(p) ? p : ""), shop = (card && card.shop) || ANY;
   page = page.replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/media/icon-store-192.png">').replace(/<link rel="apple-touch-icon"[^>]*>/, '<link rel="apple-touch-icon" href="/media/icon-store-180.png">')
     .replace(/<link rel="manifest"[^>]*>/, `<link rel="manifest" href="store.webmanifest?m=${encodeURIComponent(MALL_ID.test(m) ? m : "")}">`)
-    .replace(/<meta name="apple-mobile-web-app-title"[^>]*>/, () => `<meta name="apple-mobile-web-app-title" content="${esc(shop)}">`).replace(/<meta name="claude:search"[^>]*>\n?/, "");
+    .replace(/<meta name="apple-mobile-web-app-title"[^>]*>/, () => `<meta name="apple-mobile-web-app-title" content="${esc(shop)}">`).replace(/<meta name="(?:claude:search|(?:apple-)?mobile-web-app-capable)"[^>]*>\n?/g, "")
+    .replace(/<img src="[^"]*logo-cat\.png"[^>]*>/, () => `<b class="boot-name">${esc(shop)}</b>`);      // 載入中的那一頁
   if (!card) return page.replace(/<title>[^<]*<\/title>/, `<title>${ANY}</title>\n<meta name="robots" content="noindex">`);
   const img = card.img ? (card.img.startsWith("/") ? url.origin + card.img : card.img) : "";
   const tags = [`<title>${esc(card.title)}</title>`, '<meta name="robots" content="noindex">', `<meta property="og:title" content="${esc(card.title)}">`, `<meta property="og:description" content="${esc(card.text)}">`,
@@ -55,11 +56,14 @@ async function withCard(env, url, page) {
   return page.replace(/<title>[^<]*<\/title>/, () => tags);
 }
 
-/** 那家店自己的安裝資料：從主畫面點開就是那家店 */
+/**
+ * 那家店加到主畫面時的名字和圖示，點開就是那家店。
+ * display 是 browser（用瀏覽器打開），不裝成一個 app：每家店的網址都在 /app/ 底下，裝成 app 的話，安卓會把 ZOARÉ 和別家店的連結也交給它開。
+ */
 async function storeManifest(env, url) {
   const m = MALL_ID.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : "", card = await cardOf(env, m), name = (card && card.shop) || ANY;
   const icons = [192, 512].map((n) => ({ src: `/media/icon-store-${n}.png`, sizes: `${n}x${n}`, type: "image/png" }));
-  return new Response(JSON.stringify({ id: `/app/?m=${m}`, name, short_name: name, lang: "zh-Hant", start_url: `/app/?m=${m}`, scope: "/app/", display: "standalone", orientation: "portrait", background_color: "#ffffff", theme_color: "#ffffff",
+  return new Response(JSON.stringify({ id: `/app/?m=${m}`, name, short_name: name, lang: "zh-Hant", start_url: `/app/?m=${m}`, scope: "/app/", display: "browser", background_color: "#ffffff", theme_color: "#ffffff",
     icons: [...icons, { ...icons[1], purpose: "maskable" }] }), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
 }
 
@@ -208,7 +212,7 @@ export async function handleAppApi(request, env, ctx, deps) {
   }
   if (p === "/shop/bag") {
     const uid = await verifyToken(env, request.headers.get("x-shop"));
-    return uid ? handleBag(request, env, "shop", uid, deps.limit && ((who) => deps.limit(request, who))) : J(LOGIN, 401);
+    return uid ? handleBag(request, env, url.searchParams.get("for") === "mall" ? "mall" : "shop", uid) : J(LOGIN, 401);
   }
   if (!["/shop/pay", "/shop/ship", "/shop/cancel"].includes(p) || request.method !== "POST") return null;
   let b; try { b = await request.json(); } catch (e) { return J({ ok: false, error: "資料格式錯誤" }, 400); }

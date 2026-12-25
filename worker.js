@@ -13,6 +13,7 @@ import { handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
 import { serveApp, handleAppApi } from "./app-live.js";
+import { tally } from "./app-tally.js";
 import { wantsApp, appInvite } from "./app-invite.js";
 import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
@@ -578,16 +579,8 @@ async function rememberName(env, uid) {
   return name;
 }
 // 圖文選單：用 API 建立並設為預設（優先於 LINE 官方帳號後台設定的選單）
-/** VIP 商城的客人下單不用登入：同一個網路位址、同一家店，十分鐘最多 6 張（擋手滑連點和亂灌的；這層沒作用的環境還有每天的上限擋著）。裝到手機時搬東西（app-bag.js）也用這個擋 */
-async function mallLimit(request, m) {
-  try {
-    const ip = request.headers.get("cf-connecting-ip") || "", key = new Request(`https://limit.invalid/mall/${m}/${encodeURIComponent(ip)}`), box = caches.default;
-    const hit = await box.match(key), n = hit ? Number(await hit.text()) || 0 : 0;
-    if (n >= 6) return false;
-    await box.put(key, new Response(String(n + 1), { headers: { "cache-control": "max-age=600" } }));
-    return true;
-  } catch (e) { return true; }
-}
+/** VIP 商城的客人下單不用登入：同一個網路位址、同一家店，十分鐘最多 12 張（擋手滑連點和亂灌的，見 app-tally.js；一天最多幾張另外記在資料庫，app-mall.js）。手機上網常常很多人共用一個位址，所以不能訂太少 */
+const mallLimit = (request, m) => tally(`mall/${m}/${request.headers.get("cf-connecting-ip") || ""}`, 12, 600e3);
 const RICHMENU_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_v13.jpg";
 const RICHMENU_VER = "v15-20261212"; // 改選單時換這個，排程會自動重建選單
 const RICHMENU_OWNER_IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/img/richmenu_owner_v13.jpg";
@@ -834,7 +827,7 @@ async function handleEvent(env, ev) {
   const zone = msg.type === "text" ? zoneTag(text) : null;
   if (zone && zone.rest) text = zone.rest;
   // 客人有再傳訊息 → 取消之前排好的「請問有興趣嗎」
-  if (uid && env.SESSIONS) await env.SESSIONS.delete("f:" + uid);
+  if (uid && env.SESSIONS) await env.SESSIONS.delete("f:" + uid).catch(() => {});      // 一天能刪幾次有額度：用完了也要照常回客人，不能整則訊息都不處理
 
   // 老闆綁定通知：第一個傳「#我是老闆」的帳號會被記成老闆（只能綁一次）
   if (text === "#我是老闆" && uid && env.SESSIONS) {
@@ -2420,7 +2413,7 @@ export default {
     if (url.pathname === "/threads/vid-status") { const s = JSON.parse((await env.SESSIONS.get("thr:vid:" + VID_POST.id)) || "{}"); return Response.json({ done: !!s.done, postId: s.postId || "", tries: s.tries || 0, err: s.err || "", pending: !!s.cid }); }
     if (url.pathname === "/privacy" || url.pathname === "/data-deletion") return legalPage(url.pathname);
     { const pm = url.pathname.match(/^\/promo\/([a-z0-9]{6,20})\.jpg$/); if (pm) { const b = env.SESSIONS && (await env.SESSIONS.get("promo:img:" + pm[1])); if (!b) return new Response("Not found", { status: 404 }); const bin = Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0)); return new Response(bin, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=2592000" } }); } }
-    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude, limit: mallLimit }));
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude }));
     // 公開推廣連結：/go?q=小丸子 → 打開 LINE 官方帳號聊天室並帶入關鍵字，客人按送出就收到商品卡片（含個人下單按鈕）
     // 介紹影片（LINE 影片訊息要 https＋正確的 content-type）
     if (url.pathname === "/xfer") {
@@ -2469,7 +2462,7 @@ export default {
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi, limit: mallLimit }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
+      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

@@ -6,13 +6,14 @@
 //   IG、FB 裡面      教他用瀏覽器打開，或複製連結
 //   iPhone          三步，每一步畫出手機上看到的那一排；iPhone 沒有「按一下就裝」這種按鈕
 //   安卓的 Chrome    按一下就裝；瀏覽器沒給那個機會的，教三步
+//   電腦             請他用手機的 LINE 傳「裝到手機」，步驟先給他看；電腦的 Chrome 也能裝一個在電腦上
 import { html, mount } from "./dom.js";
 import { icon } from "./icons.js";
 import { Screen } from "./app.js";
 import { SectionHead } from "./section.js";
 import { copyText } from "./copy.js";
 import { place, guideOf, asPhone, webOf, APP_NAME } from "./place.js";
-import { canAsk, askInstall, onInstall, justInstalled } from "./homescreen.js";
+import { canAsk, askInstall, onInstall, justInstalled, installing } from "./homescreen.js";
 
 /** 要不要放「裝到手機」的入口：已經是從主畫面打開的、App Store 那種安裝版，就不用 */
 export const offerApp = () => !place().home;
@@ -34,6 +35,7 @@ function Art([kind, label = ""], name) {
     top: () => row("is-web", url, hit("share")),
     corner: () => row("is-web", icon("x"), url, hit(label || "dots")),
     kebab: () => row("is-web", url, hit("kebab")),
+    paste: () => row("is-web", html`<b class="ga-hit is-text grow">${label}</b>`),
     row: () => row("is-row", label, icon("addbox")),
     add: () => row("is-head", html`<span>取消</span>`, html`<b>${label}</b>`, html`<b class="ga-hit is-text">加入</b>`),
     ok: () => row("is-head", html`<span>取消</span>`, html`<b class="ga-hit is-text">${label}</b>`),
@@ -51,16 +53,15 @@ const Line = (ic, title, note) => html`<li class="list-row">${icon(ic)}<span cla
  *   params.tried：剛剛已經請 LINE 跳出去過、還是在 LINE 裡面｜params.moved：剛從 LINE 換過來，東西已經打包好了
  */
 export function InstallScreen({ params = {}, name, img, brings, link, pack, live }) {
-  const here = place(), pick = !live || here.framed || here.os === "pc";      // 預覽、電腦：自己選看哪一種手機的
+  const here = place(), pc = live && here.os === "pc" && !here.framed, pick = !live || here.framed || pc;      // 預覽、電腦：自己選看哪一種手機的
   let os = here.os === "android" ? "android" : "ios", tried = !!params.tried, busy = false, warned = false, err = "";
   let packed = params.moved ? "yes" : "";      // 東西打包了沒："yes" 放好了｜"none" 這裡沒有東西要搬｜"" 還沒
   let stepsHost, bringHost, segEl, offAsk = null;
   const foot = html`<div class="ga-foot grow"></div>`;
   const real = () => (pick ? asPhone(here, os) : here);
   const guide = () => {
-    if (live && justInstalled()) return { how: "done", steps: [], next: [] };
-    if (live && canAsk()) return guideOf(here, { canAsk: true });
-    const g = guideOf(real());
+    if (!pick && (justInstalled() || installing())) return { how: justInstalled() ? "done" : "wait", steps: [], next: [] };
+    const g = guideOf(real(), { canAsk: !pick && canAsk() });
     return g.how === "open" && tried ? { how: "leave", next: g.next, steps: [{ t: "點畫面角落的「⋮」，選用瀏覽器開啟", n: `找不到的話，複製連結，貼到 ${webOf(here)}。`, art: ["corner", "kebab"] }] } : g;
   };
 
@@ -73,34 +74,34 @@ export function InstallScreen({ params = {}, name, img, brings, link, pack, live
     location.href = link({ moved: packed === "yes" });
     setTimeout(() => { busy = false; tried = true; paint(); }, 2600);      // 還看得到這一頁＝沒有跳出去：教他自己開
   }
-  const ask = async () => { if (await askInstall()) paint(); };
-
-  const TOP = { open: `先換到 ${webOf(here)}`, leave: "先用瀏覽器打開", ask: "按一下就好", done: "裝好了", pc: "在手機上裝", steps: "照著做" };
+  const TOP = { open: `先換到 ${webOf(here)}`, leave: `先用 ${webOf(here)} 打開`, ask: "按一下就好", wait: "正在安裝", done: "裝好了", pc: "在手機上裝", steps: "照著做" };
+  const LOGIN = { yes: ["登入一起帶過去", "打開就是登入好的。"], no: ["第一次打開，要再登入一次", "這支 iPhone 的系統比較舊，登入帶不過去。"], maybe: ["第一次打開，可能要再登入一次", "有的瀏覽器不會把登入帶過去。"] };
   function paint() {
-    const g = guide(), p = real(), app = APP_NAME[here.app] || "這裡";
+    const g = guide(), p = real(), app = APP_NAME[here.app] || "這裡", how = pc ? "pc" : g.how;
     mount(stepsHost, html`
-      ${SectionHead(TOP[g.how], { sub: { open: `${app} 裡面沒辦法裝。按下面的按鈕換過去，再三步就好。`, leave: `${app} 裡面沒辦法裝，要換到 ${webOf(here)}。`, ask: `手機會問你要不要安裝 ${name}，按「安裝」。`,
-        done: `到手機的主畫面，找 ${name} 的圖示。`, pc: "用手機的 LINE 傳「裝到手機」給我們，會回你連結。" }[g.how] })}
+      ${SectionHead(TOP[how], { sub: { open: `${app} 裡面沒辦法裝。按下面的按鈕換過去，再三步就好。`, leave: `${app} 裡面沒辦法裝，要換到 ${webOf(here)}。`, ask: `手機會問你要不要安裝 ${name}，按「安裝」。`,
+        wait: `等一下，手機的主畫面就會出現 ${name} 的圖示。`, done: `到手機的主畫面，找 ${name} 的圖示。`, pc: "用手機的 LINE 傳「裝到手機」給 ZOARÉ，會回你連結。點開以後照著做：" }[how] })}
       ${g.steps.length ? Steps(g.steps, name) : null}
       ${g.next.length ? html`<div class="col g3 ga-then"><h3 class="t-title">換過去之後</h3><ol class="ga-next">${g.next.map((t, i) => html`<li><b class="ga-n">${i + 1}</b><span>${t}</span></li>`)}</ol></div>` : null}
       ${err ? html`<p class="notice notice-hot" role="alert">${icon("alert")}<span>${err}</span></p>` : null}`);
     const same = p.os !== "ios" && !p.inside;      // 安卓：主畫面的 app 跟瀏覽器共用同一份
-    const bag = packed === "none" ? (p.inside ? null : Line("bag", "在 LINE 裡放過的，也要搬？", `從 LINE 裡打開這一頁，${brings}才會一起搬過去。`))      // 這裡是空的
+    const bag = pc ? Line("bag", `${brings}一起搬過去`, "手機的 LINE 裡放過的會跟著過去，電腦上放的不會。") : packed === "none" ? (p.inside ? null : Line("bag", "在 LINE 裡放過的，也要搬？", `從 LINE 裡打開這一頁，${brings}才會一起搬過去。`))      // 這裡是空的
       : same ? null : Line("bag", `${brings}一起搬過去`, packed === "yes" ? "打包好了，裝好打開就看得到。" : "先放在雲端，搬好就刪掉，最多放三天。");
     mount(bringHost, html`
       ${same ? Line("check", `登入、${brings.split("、")[0]}都在`, "跟瀏覽器裡的是同一份，不用重新登入。")
-        : Line("user", p.carries ? "登入一起帶過去" : "第一次打開，要再登入一次", p.carries ? "打開就是登入好的。" : "這支 iPhone 的系統比較舊，登入帶不過去。")}
+        : Line("user", ...LOGIN[p.carries])}
       ${bag}
       ${Line("refresh", "不用更新", "每次打開都是最新的。")}`);
     const btn = { open: () => html`<button class="btn btn-primary btn-lg grow" type="button" disabled=${busy} @click=${out}>${busy ? "打包中…" : [icon("arrow-ur"), `用 ${webOf(here)} 打開`]}</button>`,
       leave: () => html`<button class="btn btn-primary btn-lg grow" type="button" @click=${copy}>${icon("copy")}複製連結</button>`,
-      ask: () => html`<button class="btn btn-primary btn-lg grow" type="button" @click=${ask}>${icon("phone")}安裝</button>` }[g.how];
+      ask: () => html`<button class="btn btn-primary btn-lg grow" type="button" @click=${askInstall}>${icon("phone")}安裝</button>`,
+      pc: canAsk() || installing() || justInstalled() ? () => html`<button class="btn btn-soft btn-lg grow" type="button" disabled=${!canAsk()} @click=${askInstall}>${justInstalled() ? [icon("check"), "這台電腦裝好了"] : installing() ? "正在安裝…" : [icon("download"), "也裝在這台電腦"]}</button>` : null }[how];
     mount(foot, btn ? btn() : null);
     foot.closest(".cta-bar")?.toggleAttribute("hidden", !btn);
     el?.classList.toggle("has-cta", !!btn);
   }
   /** 連結帶著他的登入：貼到瀏覽器就是登入好的 */
-  const copy = () => copyText(link({ moved: packed === "yes", direct: true }), "複製好了，貼到瀏覽器打開。這是你專用的，不要傳給別人");
+  const copy = () => copyText(link({ moved: packed === "yes", direct: true }), `複製好了，貼到 ${webOf(here)} 打開。這是你專用的，不要傳給別人`);
 
   let el = null;
   el = Screen({

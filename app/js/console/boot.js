@@ -94,9 +94,10 @@ function keep() {
 async function bringOver(moved) {
   const o = await import("../live/office.js");
   if (!o.ready()) return;
-  const put = await o.bag.fetch(moved);
+  const found = await o.bag.fetch(moved);
+  if (!found) return;
   let say = "", icon = "check";
-  try { say = (await import("../live/bag.js")).movedText(put()); } catch { say = "原本交代過的事太多，這裡放不下，先留在原本的地方"; icon = "alert"; }
+  try { say = (await import("../live/bag.js")).movedText(found.put()); } catch { say = "原本交代過的事太多，這裡放不下，先留在原本的地方"; icon = "alert"; }
   if (say) setTimeout(() => toast(say, { icon, ms: 4200 }), 900);
 }
 

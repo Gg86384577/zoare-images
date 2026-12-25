@@ -23,6 +23,9 @@ let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, lock
 const watchers = new Set();
 /** 換到新的一頁（或原地重畫）之後叫一次，給 fn(畫面)。主畫面的 app 用它換狀態列的顏色（core/homescreen.js） */
 export const onPage = (fn) => { watchers.add(fn); return () => watchers.delete(fn); };
+const movers = new Set();
+/** 疊了幾層、在哪個分頁有變的那一刻叫（畫面還在準備）。手機的返回鍵用（core/back.js） */
+export const onMove = (fn) => { movers.add(fn); return () => movers.delete(fn); };
 const paged = (el) => { for (const fn of watchers) { try { fn(el); } catch (err) { console.error(err); } } };
 
 const device = () => document.getElementById("device");
@@ -162,6 +165,7 @@ function chrome() {
 }
 
 async function show(entry, kind, { hero, side = 1 } = {}) {
+  for (const fn of movers) fn();
   const token = ++active.token;
   const mine = active;
   const el = await render(entry);

@@ -305,7 +305,7 @@ const isM=l=>!!l.k;
 const RK=Object.fromEntries(Object.entries(ORDK).map(e=>[e[1],e[0]]));
 function totals(){const t={};cart.forEach(l=>{if(!isM(l))t[l.id]=(t[l.id]||0)+l.q});return t}
 let ME=null;
-async function me(){if(!T)return null;if(ME)return ME;try{const r=await fetch("/shop/me?t="+encodeURIComponent(T)).then(r=>r.json());if(r&&r.ok){ME=r;return r}T="";try{localStorage.removeItem("zo_t")}catch(e){}}catch(e){}return null}
+async function me(){if(!T)return null;if(ME)return ME;try{const r=await fetch("/shop/me?t="+encodeURIComponent(T)).then(r=>r.json());if(r&&r.ok){ME=r;return r}T="";try{localStorage.removeItem("zo_t");document.cookie="zo_in=; path=/app/; max-age=0";}catch(e){}}catch(e){}return null}
 function effTier(){const m=(ME&&ME.tier)||"none";if(cart.some(l=>l.k==="MEMBER|VIP"))return "vip";if(cart.some(l=>l.k==="MEMBER|GEN")&&m==="none")return "member";return m}
 const canBuy=l=>isM(l)||!!byId[l.id].p;
 const lp=l=>isM(l)?MEMI[l.k].p:((effTier()==="vip"?byId[l.id].v:byId[l.id].p)||0);

@@ -27,6 +27,7 @@ import { DEFAULT_LOOK, withPreset } from "./looks.js";
 import { mallsync, mallview, lostOrders, everOut } from "../data/mallsync.js";
 import { openOrders } from "./gate.js";
 import { askTakeOver } from "./linkbox.js";
+import { moveIn } from "./movein.js";
 
 /** 正式版：打開我的商城就接上伺服器——商城有改會自己發布，客人從連結下的單會收進來 */
 const goLive = () => { if (isLive()) import("../live/mall.js").then((m) => { m.start(); return m.sync(); }).catch(() => {}); };
@@ -203,16 +204,6 @@ function Onboarding() {
     <div class="row g4 sl-newsrow"><i class="pg-lemon">${icon("store")}</i>
       <span class="col grow g1"><span class="t-name t-strong">「${name}」不在這裡</span><span class="t-caption t-2">它在你另一支手機，或 LINE、瀏覽器裡。到那邊打開「商城設定」，按「搬到別支手機」，再回來按這顆。</span></span></div>
     <button class="btn btn-soft btn-block" type="button" @click=${bringHere}>搬過來</button></div>` : null);
-  async function bringHere(e) {
-    const b = e.currentTarget, tellMe = (text, ic) => toast(text, { icon: ic, ms: 4200 });
-    b.disabled = true; b.textContent = "正在拿…";
-    try {
-      const got = await (await import("../live/shop.js")).moveHere();
-      if (seller.get().store.name) { tellMe(got, "check"); nav.refresh(); return; }
-      tellMe("還沒收到。在那邊按過了的話，過一分鐘再試", "hourglass");
-    } catch (err) { tellMe(err.name === "QuotaExceededError" ? "這裡放不下，先留在原本那邊" : "現在連不上，等一下再試一次", "alert"); }
-    b.disabled = false; b.textContent = "搬過來";
-  }
   if (isLive()) import("../live/mall.js").then((m) => m.elsewhere()).then((name) => { if (name && el.isConnected && !seller.get().store.name) paintElse(name); }).catch(() => {});
   print();
   go(ob.step);
@@ -226,6 +217,13 @@ function Onboarding() {
 
 // 上一次畫面上的數字（重畫時從舊的數字跳到新的，不會每次都從 0 開始）
 const shown = { on: 0, pieces: 0, profit: 0 };
+/** 「搬過來」那一顆：拿的時候按鈕上說正在做什麼，搬好了整頁換新 */
+async function bringHere(e) {
+  const b = e.currentTarget, text = b.textContent;
+  b.disabled = true; b.textContent = "正在拿…";
+  if (await moveIn()) { nav.refresh(); return; }
+  b.disabled = false; b.textContent = text;
+}
 
 function Dashboard() {
   const s = seller.get(), st = stats(), roll = rollup(), views = listingsView();
@@ -280,7 +278,8 @@ function Dashboard() {
   const otherRow = mallsync.get().other ? html`<div class="soft-box col g4 sl-other" role="note">
     <div class="row g4 sl-newsrow"><i class="pg-pink">${icon("alert")}</i>
       <span class="col grow g1"><span class="t-name t-strong">客人現在看到的是另一份商城</span><span class="t-caption t-2">你在另一支手機（或另一個瀏覽器）上放的。這支手機上改的東西，客人還看不到。</span></span></div>
-    <button class="btn btn-soft btn-block" type="button" @click=${askTakeOver}>換成這支手機上的</button></div>` : null;
+    <button class="btn btn-soft btn-block" type="button" @click=${askTakeOver}>換成這支手機上的</button>
+    <button class="btn btn-plain" type="button" @click=${bringHere}>把那一份搬過來這裡</button></div>` : null;
 
   /* 常用的入口：一格一個圖示，兩排三個 */
   const tool = (pg, ic, title, sub, route, params) => html`<button class="sl-tool" type="button" @click=${() => nav.push(route, params)}><i class=${`pg-${pg}`}>${icon(ic)}</i><b>${title}</b><small>${sub}</small></button>`;
