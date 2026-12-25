@@ -22,6 +22,7 @@ import { ear, hear, hearOther, mic, voiceActs } from "./voice.js";
 import { ai, aiEdit, bot, botActs, botEdit, bots, chief, duties, looks, wearing } from "./bots.js";
 import { every, job, quad, repeat, schedule, scheduleActs } from "./schedule.js";
 import { link, linkActs } from "./link.js";
+import { siri, siriActs } from "./siri.js";
 import { tint } from "../tint.js";
 import { chat } from "../../../app/js/console/chat.js";
 import { voice } from "../../../app/js/console/heard.js";
@@ -41,8 +42,8 @@ async function boot() {
 }
 
 host({
-  views: { theme, tabs, picture, overview, doneList, needs, back, again, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint, schedule, job, quad, repeat, every, link },
-  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, ...scheduleActs, ...linkActs, color: ({ id }) => { setColor("console", id); } },
+  views: { theme, tabs, picture, overview, doneList, needs, back, again, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint, schedule, job, quad, repeat, every, link, siri },
+  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, ...scheduleActs, ...linkActs, ...siriActs, color: ({ id }) => { setColor("console", id); } },
   stores: [prefs, crew, memory, usage, office, chat, voice, linked],
   boot,
 });

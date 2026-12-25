@@ -26,6 +26,18 @@ export const examples = () => [
   { text: "跟廠商叫貨，湊單滿了的那一組", note: isAuto() ? "開著自動執行，直接下單" : "花錢的事，下單前先問你", icon: "shield", tone: "need" },
 ];
 
+/** 手機 app 裝好就能對 Siri 說的四句（Apple 規定每一句都要有 app 的名字）。say＝怎麼說，does＝會怎樣，ask＝Siri 接著問的 */
+export const SIRI = [
+  { id: "tell", say: "用 QBI bot 交代事情", does: "Siri 問你要做什麼，說完就派 bot 去做", ask: "要交代什麼事？" },
+  { id: "now", say: "QBI bot 做到哪了", does: "幾件在做、幾件等你、今天做完幾件，說給你聽" },
+  { id: "wait", say: "QBI bot 有什麼等我", does: "一件一件說，用講的就能同意，或先放著" },
+  { id: "go", say: "叫 QBI bot 去海巡", does: "不等下一次，現在就去。也能換成回客人、看訂單、看新品" },
+];
+/** 鎖著的時候：只有交代可以先記下來，其他的會唸出生意上的事，要先解鎖 */
+export const SIRI_LOCKED = "手機鎖著的時候，交代的事 Siri 會先記下來，打開以後你看過再開始。其他三句會說到生意上的事，要先解鎖。";
+/** 哪些不能用講的同意 */
+export const SIRI_HARD = "會花錢的、要傳給很多人的、收不回來的，不能用講的同意，一定要打開 QBI bot 看過再按。";
+
 /** 不出聲的時候，直接開始的那張停多久給他看（毫秒） */
 export const LOOK = 2600;
 /** 在聽的時候寫的字 */

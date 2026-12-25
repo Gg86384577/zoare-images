@@ -36,6 +36,10 @@
 			<key>INAlternativeAppName</key>
 			<string>QBI 自動化平台</string>
 		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>調度員</string>
+		</dict>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

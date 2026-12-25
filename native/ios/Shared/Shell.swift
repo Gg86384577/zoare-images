@@ -1,5 +1,6 @@
 import Observation
 import SwiftUI
+import UIKit
 
 /// 一頁：叫什麼、帶什麼。zoom＝從哪張卡片點進來的（照片會從那張卡片長大成這一頁）
 struct Route: Hashable, Identifiable {
@@ -56,8 +57,10 @@ struct Opening: Decodable, Equatable {
     /// 從連結打開的：登入完直接去那裡
     private var start = ""
 
-    /// 整個 app 只有一個
-    static private(set) weak var current: Shell?
+    /// 不在畫面上（Siri 在背後做的）：提示沒有人看得到，不要留到下次打開才跳出來
+    private static var away: Bool { UIApplication.shared.applicationState == .background }
+    /// 整個 app 只有一個。Siri 在背後叫醒 app 的時候還沒有畫面，也從這裡拿
+    static private(set) var current: Shell?
     @ObservationIgnored private(set) var brain: Brain!
     @ObservationIgnored private var warmed: [String: Data] = [:]
     let live: Bool, home: String, roots: Set<String>
@@ -78,7 +81,21 @@ struct Opening: Decodable, Equatable {
 
     // MARK: 打開、登入
 
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    /// 打開。正在開的時候又叫一次（Siri 剛叫醒、他也剛好點開），就等同一次
     func open() async {
+        if let opening { return await opening.value }
+        let go = Task { await begin() }
+        opening = go
+        await go.value
+        opening = nil
+    }
+    /// 還沒打開就先打開，開好了嗎
+    @discardableResult func ready() async -> Bool {
+        if stage != .inside { await open() }
+        return stage == .inside
+    }
+    private func begin() async {
         do {
             let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["start": .str(start)]))
             Watch.mark("資料好了")
@@ -181,9 +198,9 @@ struct Opening: Decodable, Equatable {
     private func heard(_ name: String, _ data: Data) {
         switch name {
         case "changed": Task { await repaint() }
-        case "restart": paths = [:]; Task { await open() }
+        case "restart": paths = [:]; Task { await opening?.value; await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次
         case "toast":
-            guard let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
+            guard !Self.away, let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
             toast = Toast(text: t.text, icon: t.icon ?? "check", action: t.action, tap: t.id, ms: t.ms ?? 2400)
         case "nav":
             guard let n = try? JSONDecoder().decode(Nav.self, from: data) else { return }

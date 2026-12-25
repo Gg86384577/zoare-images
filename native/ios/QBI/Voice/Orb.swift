@@ -6,6 +6,7 @@ struct Orb: View {
     enum Look { case idle, listen, pause, think, done, half, deaf }
     let look: Look
     var size: CGFloat = 156, talking = false, power = 0.0
+    var fill: Color?                 // 放在封面色上面的時候用白的
     @State private var bars: [Double] = Orb.rest
     @State private var glow = 0.0
     @State private var dot = 0
@@ -14,6 +15,7 @@ struct Orb: View {
     @Environment(Shell.self) private var shell
     @Environment(\.accessibilityReduceMotion) private var still
     static let rest = [0.3, 0.62, 1, 0.62, 0.3]
+    private var tone: Color { fill ?? shell.theme.cover.soft }
     private var lively: Bool { !still && (talking || look == .listen) }
     private var dots: Bool { [.think, .pause, .half, .deaf].contains(look) }
     private var busy: Bool { look == .think || look == .pause }
@@ -21,15 +23,15 @@ struct Orb: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(shell.theme.cover.soft).opacity(near ? 0.26 : 0).scaleEffect(near ? 1.34 + glow * 0.4 : 1)
-            Circle().fill(shell.theme.cover.soft).opacity(near ? 0.5 : look == .pause ? 0.4 : 0).scaleEffect(near ? 1.16 + glow * 0.2 : look == .pause ? 1.1 : 1)
+            Circle().fill(tone).opacity(near ? 0.26 : 0).scaleEffect(near ? 1.34 + glow * 0.4 : 1)
+            Circle().fill(tone).opacity(near ? 0.5 : look == .pause ? 0.4 : 0).scaleEffect(near ? 1.16 + glow * 0.2 : look == .pause ? 1.1 : 1)
             if busy {
                 Circle().trim(from: 0, to: 0.22).stroke(Color.ink, style: StrokeStyle(lineWidth: max(2, size * 0.02), lineCap: .round))
                     .rotationEffect(.degrees(spin ? 360 : 0)).padding(-size * 0.09)
                     .onAppear { if !still { withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { spin = true } } }.onDisappear { spin = false }
                     .transition(.opacity)
             }
-            Circle().fill(black ? Color.ink : look == .deaf ? .shelf2 : shell.theme.cover.soft)
+            Circle().fill(black ? Color.ink : look == .deaf ? .shelf2 : tone)
                 .overlay { if !black, look != .deaf { Circle().fill(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0)], startPoint: .top, endPoint: .center)).blendMode(.softLight) } }
                 .overlay { Circle().strokeBorder(Color.ink.opacity(black || look == .deaf ? 0 : 0.07), lineWidth: 1) }
                 .shadow(color: .ink.opacity(0.1), radius: size * 0.09, y: size * 0.05)

@@ -28,7 +28,9 @@ struct Root: View {
     @State private var soon = false
     /// 對 Siri 說的話先收在口袋裡，打開之後一句一句給他看。別的面板開著就先等，關掉了再說
     private func next() {
-        guard shell.stage == .inside, phase == .active, desk.panel == nil, !soon, !Pocket.waiting.isEmpty else { return }
+        guard shell.stage == .inside, phase == .active, desk.panel == nil, !soon else { return }
+        if let place = Pocket.place { Pocket.place = nil; if shell.path.last?.name != place { shell.go(place) } }          // 對 Siri 說「打開看」的那一頁
+        guard !Pocket.waiting.isEmpty else { return }
         soon = true
         Task {
             try? await Task.sleep(for: .milliseconds(450))
@@ -56,7 +58,7 @@ struct Root: View {
         .onChange(of: shell.stage) { _, now in if now == .inside { next() } }
         .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
         .task {
-            await shell.open()
+            await shell.ready()          // Siri 剛剛已經在背後打開過的，不會再開一次
             #if DEBUG && canImport(Darwin)
             defer { Shoot.listen() }
             #endif

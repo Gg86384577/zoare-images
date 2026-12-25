@@ -313,8 +313,10 @@ function timing(task, state, now) {
   return { at, late: Math.max(0, Math.round((at - (task.due || at)) / MIN)), off };
 }
 
+/** 幾句話接成唸出來的一段：不唸引號，金額、範圍換成唸得順的說法；每一句後面都要有標點，聲音才會停頓 */
+export const spoken = (...parts) => parts.filter(Boolean).map((x) => x.replace(/[「」]/g, "").replace(/／/g, "或").replace(/｜/g, "，").replace(/NT\$\s*([\d,]+)/g, "$1 元").replace(/(\d)\s*[–～]\s*(\d)/g, "$1 到 $2").replace(/[。.]*$/, (e) => (/[？?]$/.test(x) ? e : "。"))).join("");
 /** 現在調度台怎麼樣 */
-function deskNow(state, now) {
+export function deskNow(state, now) {
   const n = treeOf(state, { now }).summary, busy = n.running + n.queued;
   const open = [n.waiting ? `${n.waiting} 件事在等你同意` : "", n.stuck ? `${n.stuck} 件卡住了` : "", busy ? `${busy} 件在做` : ""].filter(Boolean);
   return { text: `現在${open.length ? `有 ${open.join("，")}` : "沒有事情在做"}${n.doneToday ? `，今天做完 ${n.doneToday} 件` : ""}`, go: n.waiting + n.stuck ? "inbox" : busy ? "overview" : "" };
@@ -360,8 +362,7 @@ export function readBack(u, state, now) {
   const told = [...rules.map((r) => (r.note ? `${will ? "要記住" : "記住"}：${toYou(r.text)}` : r.text) + (r.again ? `，這${r.note ? "件" : "條"}本來就記著` : "")), opens && u.kind !== "project" ? `開${opens}` : ""].filter(Boolean).join("；");
   const out = { title: "", note: "", rules, projects: u.projects, asks: "", free: "", hard: false, when: null, go: "", taskId: "", projectId: "", tip: "", also: null, say: "" };
   if (u.asked) out.also = readBack({ ...u, ...u.asked, kind: "ask", asked: null, skills: [], notes: [], projects: [], duty: [], daily: [], drop: [], stopped: [], missed: [], shut: [], lost: [], auto: null }, state, now);
-  // 唸的時候不唸引號；每一句後面都要有標點，聲音才會停頓
-  const say = (...parts) => ({ ...out, say: [...parts, out.also?.say].filter(Boolean).map((x) => x.replace(/[「」]/g, "").replace(/／/g, "或").replace(/[。.]*$/, (e) => (/[？?]$/.test(x) ? e : "。"))).join("") });
+  const say = (...parts) => ({ ...out, say: spoken(...parts, out.also?.say) });
 
   if (u.kind === "huh") { out.title = "這句我聽不出要做什麼"; out.note = HUH; return say(out.title, "再說一次好嗎？"); }
   if (u.kind === "vague") { Object.assign(out, VAGUE); return say(VAGUE.title, "再說清楚一點好嗎？"); }

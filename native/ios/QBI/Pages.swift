@@ -12,6 +12,7 @@ enum Pages {
             "task": .init(view: "task", args: id),
             "give": .init(view: "give") { _ in [:] },
             "link": .init(view: "link") { ["ai": $0["ai"] ?? ""] },
+            "siri": .init(view: "siri") { ["id": $0["id"] ?? "tell", "what": "patrol"] },
             // 面板：打開之前先問好（Desk.open）
             "back": .init(view: "back"), "levels": .init(view: "levels"), "moves": .init(view: "moves"), "step": .init(view: "step"), "doneList": .init(view: "doneList"),
             "adjust": .init(view: "adjust"), "picks": .init(view: "picks"), "skill": .init(view: "skill"), "mic": .init(view: "mic"),
@@ -35,6 +36,7 @@ enum Pages {
         case "inbox": NeedsView(only: r.params["only"]?.string ?? "all")
         case "task": TaskView(id: r.params["id"]?.string ?? "")
         case "link": LinkView(ai: r.params["ai"]?.string ?? "")
+        case "siri": SiriView(at: r.params["id"]?.string ?? "tell")
         default: Soon(name: r.name)
         }
     }

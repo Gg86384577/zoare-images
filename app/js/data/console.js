@@ -653,6 +653,16 @@ export function toggleRecurring(id) {
   const s = { ...S(), recurring: S().recurring.map((r) => (r.id === id ? { ...r, on: !r.on, halted: undefined, ...(r.on ? { next: r.next } : r.rule.kind === "often" ? { ...again(r, now), next: firstRun(r.rule, now) } : again(r, now)) } : r)) };
   commit(s.recurring.find((r) => r.id === id)?.rule.kind === "often" ? advance(s, now) : s);
 }
+/** 固定排程的一條，不等下一次，現在就做一次（「叫 QBI 去海巡」「現在做一次」）：開一件急的。一天好幾次的從現在重新算時間，不會剛做完又來一輪。回傳新開的那一件 */
+export function nowOf(id, raw = "") {
+  const now = clockNow(), s = S(), r = s.recurring.find((x) => x.id === id);
+  if (!r) return null;
+  const { round, recur, from, ...t } = turnTask(s, r, now);
+  const task = { ...t, kind: "given", raw: raw || r.text, now: r.id, priority: { ...t.priority, level: "P3", urgent: true, important: false, manual: true, reason: "你說現在就做" } };
+  const rows = r.rule.kind === "often" ? s.recurring.map((x) => (x.id === id ? { ...x, asked: now, next: Math.max(x.next, now + gapOf(r, now).every * MIN) } : x)) : s.recurring;
+  commit(advance(withFeed({ ...s, tasks: [task, ...s.tasks], recurring: rows }, "info", `現在就做：${r.title}`, task.id), now));
+  return getTask(task.id) || task;
+}
 /** 拿掉一個固定排程，回傳復原用的（restoreRecurring） */
 export function removeRecurring(id) {
   const r = S().recurring.find((x) => x.id === id);
@@ -745,7 +755,7 @@ function advance(s, now) {
     // 一天好幾次的：用量用完了，先等重置（過一會再看一次）；上一次還沒做完，做完再說。都不用一直講
     const many = r.rule.kind === "often", gap = many ? gapOf(r, now) : null;
     if (many && real) continue;                           // 真的在做的：AI 照這個間隔自己來領，做了幾次看它的回報（work.js）
-    if (many && (gap.stop || st.tasks.some((t) => t.from === r.id && !["done", "cancelled"].includes(t.state)))) { st = set(r, { next: now + (gap.stop ? 30 : Math.min(5, gap.every)) * MIN }); continue; }
+    if (many && (gap.stop || st.tasks.some((t) => (t.from === r.id || t.now === r.id) && !["done", "cancelled"].includes(t.state)))) { st = set(r, { next: now + (gap.stop ? 30 : Math.min(5, gap.every)) * MIN }); continue; }
     // 「明天的發文取消」：只有這一次不做。「明天的貨款先不要付」：開好放著，等你說可以
     const miss = missOf(r, r.next);
     if (miss && !miss.hold) {

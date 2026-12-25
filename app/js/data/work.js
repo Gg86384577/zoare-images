@@ -141,7 +141,7 @@ function dailyJob(s, r, now) {
   if (!mods.length || !bot) return null;
   const shut = (r.modules || []).filter((m) => !mods.includes(m)).map((m) => getModule(m).name), home = placesOf({ id: r.id, title: r.title, raw: r.text, steps: stepsFor(mods, r.text) }, stepsFor(mods, r.text)[0]);
   return tight({
-    id: r.id, b: bot.id, ai: bot.ai, m: mods, t: r.title, say: d?.what || r.text, note: shut.length ? `「${shut.join("、")}」關著，這一部分不用做` : "", p: home.ids, every: p.every, open: r.rule.open, close: r.rule.close, last: r.last,
+    id: r.id, b: bot.id, ai: bot.ai, m: mods, t: r.title, say: d?.what || r.text, note: shut.length ? `「${shut.join("、")}」關著，這一部分不用做` : "", p: home.ids, every: p.every, open: r.rule.open, close: r.rule.close, last: Math.max(r.last || 0, r.asked || 0),
     until: Math.max(p.stop ? p.until || 0 : 0, off && off.how !== "part" ? off.ban.until || nightOf(now) : 0), only: mods.some((m) => ONLY.has(m)), min: mods.reduce((n, m) => n + getModule(m).minutes, 0), r: r.r,
     free: mods.every((m) => goesFree(m, s) || (m === "cs" && kindStateOf(s.skills, "cs").auto)),      // 回客人平常就是直接回；其他的說過「以後都同意」才直接傳
   });

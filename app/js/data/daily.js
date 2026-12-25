@@ -10,7 +10,7 @@
 // 回客人、海巡是老闆要最常做的（often）：要省的時候先省別的，這兩件最多只慢一半。
 
 import { sp } from "../core/format.js";
-import { desk, clockNow, setPacer, setSettings, gapOf, ranToday } from "./console.js";
+import { desk, clockNow, nowOf, turnTask, setPacer, setSettings, gapOf, ranToday } from "./console.js";
 import { MIN, HOUR, DAY, DAY_OPEN, DAY_CLOSE, everyText, oftenText, firstRun } from "./dispatch.js";
 import { botOf, aiOf, getAi, getBot, matesOf } from "./crew.js";
 import { outlook, latestLook, dayText } from "./usage.js";
@@ -126,7 +126,7 @@ export const dailyOn = () => desk.get().settings.daily !== false;
 export function listDaily(now = clockNow()) {
   const s = desk.get(), at = (r) => (r.daily ? DAILY.findIndex((d) => d.key === r.daily) : 90);
   return s.recurring.filter((r) => r.rule.kind === "often").sort((a, b) => at(a) - at(b) || (a.at || 0) - (b.at || 0)).map((r) => {
-    const p = paceOf(r, now), open = s.tasks.find((t) => t.from === r.id && !["done", "cancelled"].includes(t.state)), on = r.on !== false && (!r.daily || dailyOn());
+    const p = paceOf(r, now), open = s.tasks.find((t) => (t.from === r.id || t.now === r.id) && !["done", "cancelled"].includes(t.state)), on = r.on !== false && (!r.daily || dailyOn());
     const step = open?.steps.find((x) => x.state === "run" || x.state === "wait"), bot = (step?.bot && getBot(step.bot)) || (p.bot && getBot(p.bot)) || botOf(r.modules[0]);
     return { r, id: r.id, title: r.title, does: dailyOf(r)?.does || "", icon: dailyOf(r)?.icon || "clock", bot, ai: getAi(bot?.ai), on, n: ranToday(r, now), last: r.last || 0, next: r.next, pace: p, task: open || null, state: !on ? "off" : step?.state === "wait" ? "need" : step ? "run" : p.stop ? "stop" : "idle" };
   });
@@ -161,6 +161,14 @@ export function setHours(id, open, close) {
     const text = oftenText(r.rule.every, open, close), next = { ...r, cron: text, rule: { ...r.rule, open, close, text } };
     return { ...next, next: firstRun(next.rule, Math.max(now, (r.last || 0) + gapOf(next, now).every * MIN)) };
   }), rev: (s.rev || 0) + 1 });
+}
+/** 不等下一次，現在就去做一次。id 是哪一條（或 cs、patrol…）。回傳 { x 那一條, made 新開的那一件 }；已經在做、在排的不多開（busy 那一件）；功能關著的不開（shut 哪一個功能）。dry＝只看會怎樣，不真的開 */
+export function dailyNow(id, { dry = false, now = clockNow() } = {}) {
+  const x = listDaily(now).find((y) => y.id === id || y.r.daily === id);
+  if (!x) return null;
+  const shut = (x.r.modules || []).find((m) => desk.get().modulesOn[m] === false);
+  if (shut) return { x, shut };
+  return x.task && (x.task.now || x.state === "run") ? { x, busy: x.task } : { x, made: dry ? turnTask(desk.get(), x.r, now) : nowOf(x.id, `現在做一次：${dailyOf(x.r)?.what || x.r.text}`) };
 }
 /** 「每 20 分鐘」：現在真的隔多久 */
 export const gapText = (p) => sp(everyText(p.every));

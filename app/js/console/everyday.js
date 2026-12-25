@@ -7,10 +7,10 @@ import { icon } from "../core/icons.js";
 import { sp } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { desk, clockNow, toggleRecurring, putBack, isReal } from "../data/console.js";
-import { rowWaits } from "../data/work.js";
-import { DAY_OPEN, DAY_CLOSE, everyText } from "../data/dispatch.js";
-import { PACES, dailyOf, dailyOn, gapText, listDaily, paceNow, ranAll, setDaily, setEvery, setHours, setPace, usageWhy } from "../data/daily.js";
+import { desk, clockNow, getTask, cancel, toggleRecurring, putBack, isReal } from "../data/console.js";
+import { onceHere, rowWaits } from "../data/work.js";
+import { DAY_OPEN, DAY_CLOSE, everyText, getModule } from "../data/dispatch.js";
+import { PACES, dailyNow, dailyOf, dailyOn, gapText, listDaily, paceNow, ranAll, setDaily, setEvery, setHours, setPace, usageWhy } from "../data/daily.js";
 import { spanOf } from "../data/dailysay.js";
 import { AiMark, BotFace } from "./botface.js";
 import { Seg, keyed, dayTime } from "./modules.js";
@@ -18,7 +18,7 @@ import { Seg, keyed, dayTime } from "./modules.js";
 export const EVERY = {
   title: "每天自動做", sub: "沒交代的時候自己做，你交代的事永遠先做", label: "沒交代的時候，自己做每天的事",
   off: "先關著。只做你交代的和下面的固定排程，沒交代就不動。",
-  pace: "要做多勤", often: "多久做一次", hours: "幾點到幾點做", auto: "看用量", see: "看這一輪做到哪",
+  pace: "要做多勤", often: "多久做一次", hours: "幾點到幾點做", auto: "看用量", now: "現在做一次", see: "看這一輪做到哪",
   fill: "去填", say: "也可以用說的：「海巡多做幾次」「回客人做到晚上十二點」。",
 };
 
@@ -28,6 +28,8 @@ const dayAt = (t, now) => dayTime(t, now).replace(/^今天 /, "");
 const nameOf = (x) => dailyOf(x.r)?.short || x.title;
 /** 真的有 AI 在做：時間到了還要等它來領，所以寫「幾點以後」 */
 const nextAt = (t, now, at = dayAt) => `${at(t, now)}${isReal() ? " 以後" : ""}`;
+/** 你叫它現在做的，還沒有 AI 來領：「Muse 一來領就做」 */
+const onceSoon = (t) => { const s = t.steps.find((y) => y.state !== "done"); return s ? onceHere(s, "做") : ""; };
 /** 一件一列：gap 多久一次、line 今天做了幾次（正在做的那一次還沒算進去，所以是第 n＋1 次）、why 只有這一件才有的原因（看用量的寫在上面，寫一次就好）、st 那個 bot 現在的樣子 */
 export function everyRows(now = clockNow()) {
   return listDaily(now).filter((x) => dailyOn() || !x.r.daily).map((x) => {
@@ -35,7 +37,7 @@ export function everyRows(now = clockNow()) {
     return {
       id: x.id, title: x.title, bot: x.bot, on: x.on, taskId: x.task?.id || "", n: x.n, st: !x.on ? "idle" : run ? "work" : need ? "wait" : "idle",
       gap: !x.on ? "關著" : stop ? "先停一下" : gapText(x.pace),
-      line: sp(!x.on ? "你交代的時候才做" : run ? `正在做第 ${x.n + 1} 次` : need ? "等你看一下" : first ? `等 ${first} 接上` : x.n ? `今天 ${x.n} 次` : `下一次 ${nextAt(x.next, now)}`),
+      line: sp(!x.on ? "你交代的時候才做" : x.task?.now && !need ? (run ? "正在做，你剛剛叫的" : isReal() && onceSoon(x.task) || "排好了，等一下就做") : run ? `正在做第 ${x.n + 1} 次` : need ? "等你看一下" : first ? `等 ${first} 接上` : x.n ? `今天 ${x.n} 次` : `下一次 ${nextAt(x.next, now)}`),
       why: x.on && ["own", "lean", "swap", "stop"].includes(x.pace.by) ? x.pace.why : "",
     };
   });
@@ -81,6 +83,20 @@ const rowOf = (id) => desk.get().recurring.find((r) => r.id === id);
 
 /* ------------------------------------------------------------------ 動手（按了馬上算數，提示上可以復原） */
 
+/** 「現在做一次」按了（或對 Siri 說了）要回的那一句 */
+export function nowSay({ x, made, busy, shut }) {
+  const name = dailyOf(x.r)?.short || x.title, step = (made || busy)?.steps.find((s) => s.state !== "done");
+  if (shut) return `「${getModule(shut).name}」現在關著，先到設定打開`;
+  if (busy) return busy.steps.some((s) => s.state === "run") ? sp(`${name}正在做，做完就看得到`) : sp(isReal() && step ? `已經排好了，${onceHere(step, `去${name}`)}` : `已經排好了，等一下就去${name}`);
+  return isReal() && step ? `好，${onceHere(step, `去${name}`)}` : sp(`好，這就去${name}`);
+}
+/** 不等下一次，現在就去做一次 */
+export function pickNow(id) {
+  const was = rowOf(id), got = dailyNow(id);
+  if (!got) return null;
+  toast(nowSay(got), got.made ? { icon: "play", action: "復原", onAction: () => { const t = getTask(got.made.id); if (t && t.state !== "done") cancel(t.id); putBack(was); toast("收回了", { icon: "undo" }); } } : { icon: got.shut ? "pause" : "clock" });
+  return got;
+}
 const back = (was) => ({ action: "復原", onAction: () => { putBack(was); toast("改回來了", { icon: "undo" }); } });
 export function flipEvery(id) {
   const was = rowOf(id);
@@ -163,7 +179,8 @@ export function EverySheet(id) {
       <p class="t-caption t-2 ev-why">${x.why}</p>
       ${Chips(EVERY.hours, hourPicks(id), (p) => pickHours(id, p.open, p.close))}
       <dl class="cc-kv">${x.facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
-      ${x.taskId ? html`<button class="btn btn-soft btn-block" type="button" @click=${() => { s.close(); nav.push("task", { id: x.taskId }); }}>${EVERY.see}</button>` : null}
+      ${x.taskId ? html`<button class="btn btn-soft btn-block" type="button" @click=${() => { s.close(); nav.push("task", { id: x.taskId }); }}>${EVERY.see}</button>`
+        : html`<button class="btn btn-soft btn-block" type="button" @click=${() => { pickNow(id); draw(); }}>${icon("play", "ic-sm")}${EVERY.now}</button>`}
       <p class="t-caption t-2">${EVERY.say}</p>
     </div>`);
   }
