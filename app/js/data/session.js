@@ -417,6 +417,7 @@ export async function sendFee({ id, amount, pay = "bank" }) {
   if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`請填運費金額（1～${max.toLocaleString("en-US")} 的整數）`);
   if (remote) return remote.fee({ order: o, amount: n, pay });
   await wait(520);
+  if (feeOf(id)) return feeOf(id);                           // 已經開過一張了：就是那一張，不再開第二張
   return putOrder(feeOrder(o, { id: orderId("daigou", Date.now()), amount: n, pay }));
 }
 /** 運費單長什麼樣子（只有一行、不用寄東西） */

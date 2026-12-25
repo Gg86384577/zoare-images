@@ -33,7 +33,9 @@ final class Brain: @unchecked Sendable {
         conf = ["live": JSON.maybe(live), "web": JSON.maybe(live)].text
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 25
-        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        // 商品清單有好幾 MB：伺服器說可以留幾分鐘的就留著（訂單、會員那些伺服器都寫了不能留）
+        c.requestCachePolicy = .useProtocolCachePolicy
+        c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 200 << 20)
         c.httpShouldSetCookies = false
         net = URLSession(configuration: c)
         line.async { self.open() }

@@ -104,9 +104,9 @@ export const productActs = {
   cartAdd: ({ id, qty = 1, small, variant, mode }) => {
     const item = getItem(id);
     if (item?.deadline && item.deadline <= Date.now()) throw new Error("這款已經結單了");
-    const total = cartAdd(id, qty, { ...(small ? { small } : {}), ...(variant ? { variant } : {}), ...(mode ? { mode } : {}) });
-    if (!total) throw new Error("現在加不進去，可能賣完或買到上限了");
-    return { total, text: total > qty ? `已加入 ${qty} 個，購物車裡這款共 ${total} 個` : `已加入 ${qty} 個` };
+    const opts = { ...(small ? { small } : {}), ...(variant ? { variant } : {}), ...(mode ? { mode } : {}) }, have = cartQty(id, opts), total = cartAdd(id, qty, opts), more = total - have;
+    if (more <= 0) throw new Error("現在加不進去，可能賣完或買到上限了");
+    return { total, text: have ? `已加入 ${more} 個，購物車裡這款共 ${total} 個` : `已加入 ${more} 個` };
   },
   fav: ({ id }) => ({ on: toggleFav(id) }),
   list: ({ id }) => ({ text: `已上架，售價 ${nt(priceOfListing(listOne(id)).price)}` }),

@@ -13,7 +13,7 @@ xcodebuild -project ios/Zoare.xcodeproj -scheme ZOARE -configuration Debug -sdk 
   -derivedDataPath ios/build/dd CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > ios/build/log.txt 2>&1
 CODE=$?
 grep -E "(error|warning): " ios/build/log.txt | grep -v "appintentsmetadataprocessor" | sort -u | head -120
-if [ $CODE != 0 ]; then echo "編不過（$CODE）"; tail -25 ios/build/log.txt; exit $CODE; fi
+if [ $CODE != 0 ]; then echo "編不過（${CODE}）"; tail -25 ios/build/log.txt; exit "${CODE}"; fi
 echo "編好了 $(date +%T)"
 wait $BOOT
 echo "模擬器開好了 $(date +%T)"
@@ -23,13 +23,13 @@ snap() { xcrun simctl io "$SIM" screenshot --type=png "$OUT/$1.png" >/dev/null 2
 while IFS='|' read -r name args more; do
   name=$(echo $name) more=$(echo $more); [ -z "$name" ] || [ "${name:0:1}" = "#" ] && continue
   [ -n "$ONLY" ] && ! [[ "$name" =~ $ONLY ]] && continue
-  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $args" >/dev/null </dev/null || { echo "打不開：$name"; BAD=1; continue; }
+  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $args" >/dev/null </dev/null || { echo "打不開：${name}"; BAD=1; continue; }
   sleep "${WAIT:-3.5}"
   snap "$name"
   for ((i = 2; i <= ${more:-1}; i++)); do
     xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null; sleep "${STEP:-0.9}"; snap "$name-$i"
   done
-  xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null | grep -q "$APP" || { echo "當掉了：$name"; BAD=1; }
+  xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null | grep -q "$APP" || { echo "當掉了：${name}"; BAD=1; }
 done < tools/shots.txt
 echo "拍完了 $(date +%T)"
 xcrun simctl spawn "$SIM" log show --style compact --last 15m --predicate "subsystem == \"$APP\"" 2>/dev/null | grep -E " (E|F) " | cut -c1-300 | sort | uniq -c | head -30

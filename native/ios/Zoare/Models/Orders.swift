@@ -1,6 +1,7 @@
 import Foundation
 
 // 購物車、結帳、訂單：大腦給的內容（native/brain/shop/cart.js、checkout.js、order.js）
+// 一行 var 寫好幾個的時候，第一個不要放「可以沒有」的（String?）：Swift 6.3 會編不過
 
 /// 有的頁可能找不到（訂單不見了、商品下架了）：找不到只有 gone 一句話，找得到就整份都有
 struct Maybe<T: Decodable & Equatable>: Decodable, Equatable {
@@ -64,12 +65,12 @@ struct CheckoutPage: Decodable, Equatable {
 struct Checkout: Decodable, Equatable {
     struct Line: Decodable, Equatable, Identifiable { var key: String, thumb: Mini, name: String, text: String, n: Int; var id: String { key } }
     struct Field: Decodable, Equatable, Identifiable { var id: String, label: String, place: String, max: Int, value: String, hint: String, bad: String? }
-    struct Credit: Decodable, Equatable { var id: String?, amt: Int, title: String?, text: String }
+    struct Credit: Decodable, Equatable { var amt: Int, id: String?, title: String?, text: String }
     struct Coupon: Decodable, Equatable { var dom: Int, intl: Int, text: String }
     struct Rule: Decodable, Equatable { var name: String, rules: [String] }
     struct Notes: Decodable, Equatable { var list: [Rule], many: String? }
     struct Group: Decodable, Equatable { var name: String, pct: Int }
-    struct When: Decodable, Equatable { var n: String?, word: String?, title: String, text: String, pools: [Group]? }
+    struct When: Decodable, Equatable { var title: String, text: String, n: String?, word: String?, pools: [Group]? }
 
     var line: String, ships: Bool, head: String, thumbs: [Mini], lines: [Line], money: [[String]], total: Int
     var fields: [Field], ways: [Option], credit: Credit?, coupon: Coupon?, notes: Notes?, when: [When], whenNote: String, last: String
@@ -86,7 +87,7 @@ struct Batch: Decodable, Equatable, Identifiable {
     var id: String, title: String, num: Bool, pct: Int, bar: Bool, live: Bool, tag: String, eta: String?, text: String, trk: String?, count: String?, thumbs: [Mini]
 }
 struct Paid: Decodable, Equatable {
-    struct After: Decodable, Equatable { var say: String?, title: String?, sub: String?, note: String?, groups: [Batch] }
+    struct After: Decodable, Equatable { var groups: [Batch], say: String?, title: String?, sub: String?, note: String? }
     var id: String, at: String, title: String, text: String, step: Int, seal: String, label: String, total: Int, stub: String, thumbs: [Mini], pay: Pay?, after: After?
 }
 struct Orders: Decodable, Equatable {
@@ -109,4 +110,4 @@ struct Order: Decodable, Equatable {
     var track: Track?, pay: Pay?, ask: Ship?, fee: Fee?, parts: Parts?, soon: Soon?, lines: [Line], money: [[String]], total: Int, noShip: String?, due: String?
     var log: [Log], pickup: Words?, help: String, cancel: Sure?
 }
-struct FeeForm: Decodable, Equatable { var note: String?, amount: String, rules: [String], hint: String, agree: String, go: String }
+struct FeeForm: Decodable, Equatable { var amount: String, note: String?, rules: [String], hint: String, agree: String, go: String }

@@ -38,7 +38,12 @@ export function phone({ pack = PACK, kept = {}, conf = { live: null }, net = nul
   };
   const ctx = createContext({ NATIVE });
   codeOf(pack).runInContext(ctx);
-  const wait = (go) => new Promise((ok, no) => { const id = `a${++seq}`; waits.set(id, { ok, no }); go(id); });
+  // 等一件事做完：最多等 15 秒（規則裡的計時不會撐著測試，所以這裡自己撐著）
+  const wait = (go) => new Promise((ok, no) => {
+    const id = `a${++seq}`, late = setTimeout(() => { waits.delete(id); no(new Error("等太久了")); }, 15000), end = (fn) => (x) => { clearTimeout(late); fn(x); };
+    waits.set(id, { ok: end(ok), no: end(no) });
+    go(id);
+  });
   return {
     kept, logs, told, ctx,
     boot: (args = {}) => wait((id) => ctx.ZO_BOOT(id, JSON.stringify(args))),

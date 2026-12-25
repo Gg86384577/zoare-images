@@ -28,7 +28,7 @@ struct PoolSheet: Decodable, Equatable {
 
 struct Member: Decodable, Equatable {
     struct Col: Decodable, Equatable, Identifiable { var id: String, name: String, sub: String, on: Bool }
-    struct Cell: Decodable, Equatable { var n: Int?, big: String?, unit: String?, text: String?, sub: String?, no: Bool, strong: Bool }
+    struct Cell: Decodable, Equatable { var no: Bool, strong: Bool, n: Int?, big: String?, unit: String?, text: String?, sub: String? }
     struct Line: Decodable, Equatable { var k: String, cells: [Cell] }
     struct Step: Decodable, Equatable { var n: Int, save: Int, pct: Double, say: String }
     struct Calc: Decodable, Equatable { var avg: String, fee: String, start: Int, steps: [Step], bag: String? }

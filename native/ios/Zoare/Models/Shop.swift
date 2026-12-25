@@ -29,12 +29,12 @@ struct Home: Decodable, Equatable {
         struct Sale: Decodable, Equatable { var shot: Shot, text: String }
         struct Fresh: Decodable, Equatable { var title: String, n: Int, items: [Card] }
         struct Vip: Decodable, Equatable { var `is`: Bool, shot: Shot, n: Int, was: Int, title: String, text: String, go: String }
-        var cover: Cover?, belt: Belt, total: Int, cats: [Cat], closing: [Card], clr: Sale?, fresh: Fresh, hot: [Card], vip: Vip?
+        var total: Int, cover: Cover?, belt: Belt, cats: [Cat], closing: [Card], clr: Sale?, fresh: Fresh, hot: [Card], vip: Vip?
     }
     struct Proxy: Decodable, Equatable {
         struct Row: Decodable, Equatable, Identifiable { var id: String, route: String, name: String, series: String, shot: Shot, price: Cost, badge: Mark, state: String, how: String, openAt: Double?, closeAt: Double?, tags: [String] }
         struct Fee: Decodable, Equatable { var buy: [[String]], `self`: [[String]], note: String }
-        var front: Card?, open: [Row], soon: [Row], closed: [Row], ways: [[String]], fee: Fee
+        var open: [Row], front: Card?, soon: [Row], closed: [Row], ways: [[String]], fee: Fee
     }
     struct Women: Decodable, Equatable {
         var min: Int, front: Card?, items: [Look]
@@ -79,7 +79,7 @@ struct Product: Decodable, Equatable {
     struct Unit: Decodable, Equatable { var title: String, text: String, u: Int, groups: Int, next: String }
     struct Lot: Decodable, Equatable { var small: Bool, title: String, n: Int, lines: [String] }
     struct Rule: Decodable, Equatable { var text: String, ok: Bool, pct: Int?, sum: String?, tail: String?, vip: Bool }
-    struct PoolPart: Decodable, Equatable { var pool: Pool?, title: String, lead: String?, text: String?, notes: [String] }
+    struct PoolPart: Decodable, Equatable { var title: String, pool: Pool?, lead: String?, text: String?, notes: [String] }
     struct Family: Decodable, Equatable { struct One: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int, shot: Shot }; var title: String, n: Int, items: [One] }
     struct Sell: Decodable, Equatable { var text: String, label: String?, go: String?, params: Args }
     struct Cta: Decodable, Equatable { var ok: Bool, note: String, sum: Int, label: String, minus: Bool, plus: Bool }
