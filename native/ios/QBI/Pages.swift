@@ -13,7 +13,7 @@ enum Pages {
             "give": .init(view: "give") { _ in [:] },
             // 面板：打開之前先問好（Desk.open）
             "back": .init(view: "back"), "levels": .init(view: "levels"), "moves": .init(view: "moves"), "step": .init(view: "step"), "doneList": .init(view: "doneList"),
-            "adjust": .init(view: "adjust"), "picks": .init(view: "picks"), "skill": .init(view: "skill"),
+            "adjust": .init(view: "adjust"), "picks": .init(view: "picks"), "skill": .init(view: "skill"), "mic": .init(view: "mic"),
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {

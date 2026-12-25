@@ -21,6 +21,7 @@ enum Panel: Identifiable, Hashable {
     case adjust(String)                 // 調整方案：對話裡的哪一張
     case pick(String)                   // 指定 bot：哪一張
     case skill(String)                  // 編輯一條做法
+    case voice(String, String, Int)     // 用講的：話（空的就開始聽）、誰說的（Voice.from）、後面還有幾句在等
     var id: Self { self }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
@@ -34,6 +35,7 @@ enum Panel: Identifiable, Hashable {
         case .adjust(let id): Route("adjust", ["id": .str(id), "swap": [:]])
         case .pick: Route("picks", ["taken": []])
         case .skill(let id): Route("skill", ["id": .str(id)])
+        case .voice: Route("mic")
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -48,6 +50,7 @@ enum Panel: Identifiable, Hashable {
         case "adjust": self = .adjust(id)
         case "pick": self = .pick(id)
         case "skill": self = .skill(id)
+        case "voice": self = .voice(p["text"]?.string ?? "", p["from"]?.string ?? "", p["left"]?.int ?? 0)
         default: return nil
         }
     }
@@ -65,6 +68,7 @@ struct PanelView: View {
         case .adjust(let id): AdjustSheet(id: id)
         case .pick(let id): HandSheet(id: id)
         case .skill(let id): SkillSheet(id: id)
+        case .voice(let text, let from, let left): VoiceSheet(text: text, from: from, left: left)
         }
     }
 }

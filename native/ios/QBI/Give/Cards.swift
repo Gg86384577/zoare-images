@@ -7,7 +7,7 @@ struct CardView: View {
     let say: (String, String) -> Void               // 再說一句｜這是要交代的事（第二個是哪一則）
     var body: some View {
         switch c.kind {
-        case "me": Said(text: c.text ?? "")
+        case "me": MyWords(text: c.text ?? "")
         case "plan": if let p = c.plan { PlanCard(c: c, p: p, nth: nth) }
         case "line": if let l = c.line { LineCard(id: c.id, l: l) }
         case "fold": if let f = c.fold { OffCard(id: c.id, f: f) }
@@ -19,11 +19,12 @@ struct CardView: View {
 }
 
 /// 你說的那一句：靠右，跟最上面同一個顏色
-private struct Said: View {
+struct MyWords: View {
     let text: String
+    var lines: Int?
     @Environment(Shell.self) private var shell
     var body: some View {
-        Text(text).font(.ming(17.5, .headline)).lineSpacing(5).textSelection(.enabled).padding(.horizontal, 17).padding(.vertical, 13)
+        Text(text).font(.ming(17.5, .headline)).lineSpacing(5).lineLimit(lines).textSelection(.enabled).padding(.horizontal, 17).padding(.vertical, 13)
             .background { UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20, style: .continuous).fill(shell.theme.cover.soft) }
             .padding(.leading, 44).frame(maxWidth: .infinity, alignment: .trailing).accessibilityLabel("你說：\(text)")
     }

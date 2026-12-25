@@ -14,7 +14,7 @@ struct GiveView: View {
             Framed(title: "交代", page: "cover", jump: $talk.jump, jumpAt: .top) { past in top(g, first, past) } rest: {
                 if first { Part(title: "可以這樣說", sub: "點一句，馬上試") { SayList(list: g.says) { send($0) } } } else { chat(g) }
             }
-            .dock(float: true) { Composer(text: $talk.typed, max: g.max, busy: talk.busy, typing: $typing, send: { send(talk.typed) }, mic: { typing = false; desk.open(.voice("")) }) }
+            .dock(float: true) { Composer(text: $talk.typed, max: g.max, busy: talk.busy, typing: $typing, send: { send(talk.typed) }, mic: { typing = false; desk.open(.voice("", "", 0)) }) }
             .onChange(of: g, initial: true) { _, now in talk.page = now }
             .onAppear {                                                 // 回到聊到一半的對話：從你最後說的那一句看起
                 guard !opened else { return }

@@ -24,6 +24,21 @@ import SwiftUI
 struct Root: View {
     @Environment(Shell.self) private var shell
     @Environment(Desk.self) private var desk
+    @Environment(\.scenePhase) private var phase
+    @State private var soon = false
+    /// 對 Siri 說的話先收在口袋裡，打開之後一句一句給他看。別的面板開著就先等，關掉了再說
+    private func next() {
+        guard shell.stage == .inside, phase == .active, desk.panel == nil, !soon, !Pocket.waiting.isEmpty else { return }
+        soon = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            soon = false
+            let all = Pocket.waiting
+            guard phase == .active, desk.panel == nil, let one = all.first else { return }
+            Pocket.reading = true
+            desk.open(.voice(one.words, one.locked ? "locked" : "siri", all.count - 1))
+        }
+    }
     var body: some View {
         @Bindable var desk = desk
         ZStack {
@@ -35,7 +50,10 @@ struct Root: View {
             }
         }
         .overlay { BotFlights() }
-        .sheet(item: $desk.panel) { PanelView(panel: $0) }
+        .sheet(item: $desk.panel, onDismiss: { Pocket.seen(); next() }) { PanelView(panel: $0) }
+        .onReceive(NotificationCenter.default.publisher(for: Pocket.arrived)) { _ in next() }
+        .onChange(of: phase) { _, now in if now == .active { next() } }
+        .onChange(of: shell.stage) { _, now in if now == .inside { next() } }
         .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
         .task {
             await shell.open()
@@ -53,6 +71,7 @@ struct Root: View {
             if let n = Launch.value("-job").flatMap(Int.init), let got = try? await shell.brain.view("overview", as: Over.self), got.moving.rows.indices.contains(n) { params["id"] = .str(got.moving.rows[n].id) }
             if let s = Launch.screen { shell.go(s, params) }
             if let p = Launch.value("-panel") { try? await Task.sleep(for: .milliseconds(500)); if let go = Panel(p, params) { desk.open(go) } }
+            if let ms = Launch.value("-hold").flatMap(Int.init) { try? await Task.sleep(for: .milliseconds(ms)) }          // 會動的畫面：等它演完再拍
             #endif
         }
     }
