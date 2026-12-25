@@ -66,7 +66,7 @@ struct DecorateView: View {
 
     @ViewBuilder private func panel(_ m: Deco) -> some View {
         if let x = m.style { style(x) }
-        if let x = m.color { Part(title: "商城的顏色", sub: "只換你的商城，不會動到這個 app。字的顏色會自動調到看得清楚。") { InkPicker(list: x.list, at: x.at) { pick("color", $0) }.padding(.top, 6) } }
+        if let x = m.color { Part(title: "商城的顏色", sub: "只換你的商城，不會動到這個 app。字的顏色會自動調到看得清楚。") { ColorPick(list: x.list, at: x.at) { pick("color", $0) }.padding(.top, 6) } }
         if let x = m.front { front(x) }
         if let x = m.goods { goods(x) }
         if let x = m.text { says(x) }

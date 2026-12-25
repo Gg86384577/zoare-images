@@ -61,7 +61,10 @@ struct Root: View {
             defer { Shoot.listen() }
             #endif
             guard shell.stage == .inside else { return }
-            for (name, args) in Launch.first { await shell.act(name, args) }
+            /// 剛交代的那件事是哪一件（拍 bot 跳出去的畫面用）
+            struct Did: Decodable { struct Go: Decodable { var task: String? }; var go: Go? }
+            var born: String?
+            for (name, args) in Launch.first { if let d = await shell.act(name, args), let did = try? JSONDecoder().decode(Did.self, from: d) { born = did.go?.task ?? born } }
             #if DEBUG && canImport(Darwin)
             // 示範資料每次的代號都不一樣，拍照時用「第幾件」找：-need 0（等你處理的第幾件）、-job 0（在做的第幾件）
             struct Asks: Decodable { struct One: Decodable { var key: String, task: String }; var list: [One] }
@@ -69,6 +72,7 @@ struct Root: View {
             var params = Launch.params
             if let n = Launch.value("-need").flatMap(Int.init), let got = try? await shell.brain.view("needs", as: Asks.self), got.list.indices.contains(n) { params["id"] = .str(got.list[n].task); params["key"] = .str(got.list[n].key) }
             if let n = Launch.value("-job").flatMap(Int.init), let got = try? await shell.brain.view("overview", as: Over.self), got.moving.rows.indices.contains(n) { params["id"] = .str(got.moving.rows[n].id) }
+            if let born, Launch.value("-launch") != nil { params["launch"] = .str(born) }
             if let s = Launch.screen { shell.go(s, params) }
             if let p = Launch.value("-panel") { try? await Task.sleep(for: .milliseconds(500)); if let go = Panel(p, params) { desk.open(go) } }
             if let ms = Launch.value("-hold").flatMap(Int.init) { try? await Task.sleep(for: .milliseconds(ms)) }          // 會動的畫面：等它演完再拍

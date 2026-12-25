@@ -21,7 +21,7 @@ export function miniBar(r) {
   const c = colorsOf(r);
   return r.ais.filter((a) => a.jobs).map((a) => ({ name: a.name, color: c[a.id], shape: a.shape, n: a.jobs }));
 }
-function usageBox() {
+export function usageBox() {
   const { r, sub, alert, n, unit } = stripOf();
   return { sub, alert, text: r.headline.text, n, unit, bar: miniBar(r) };
 }

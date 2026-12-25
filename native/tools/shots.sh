@@ -2,6 +2,7 @@
 # 在 Mac 上編好兩個 app、打開模擬器、一頁一頁拍下來（每頁一路往下拍）。
 #   tools/shots.sh [要拍哪些]     → 照片在 ios/build/shots/*.png；在 GitHub 上跑的時候也會印在紀錄裡（縮小過的）
 # 要拍的頁：商城寫在 tools/shots.txt、QBI bot 寫在 tools/shots-desk.txt（名字都是 q- 開頭）。一行：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。
+# 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
 # 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -44,8 +45,9 @@ shoot() {
     case $? in 1) echo "打不開：${name}"; BAD=1; continue ;; 2) echo "25 秒還沒開好：${name}"; SLOW=$((SLOW + 1)) ;; esac
     sleep "${WAIT:-2.2}"
     snap "$name"
-    for ((i = 2; i <= ${more:-1}; i++)); do
-      xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null; sleep "${STEP:-1.2}"; snap "$name-$i"
+    for ((i = 2; i <= ${more#x} + 0; i++)); do
+      [ "${more:0:1}" = x ] || xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null
+      sleep "${STEP:-1.2}"; snap "$name-$i"
     done
     RUN="$(xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null)"          # 先整份收下來再找（接 grep -q 會把前面那支打斷，誤判成當掉）
     [[ "$RUN" == *"$APP"* ]] || { echo "當掉了：${name}"; BAD=1; }

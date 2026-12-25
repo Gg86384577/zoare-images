@@ -31,8 +31,16 @@ struct Card: Decodable, Equatable, Identifiable {
     var box: Reply?
 }
 
-/// bot 的臉現在在螢幕的哪裡（要從那裡飛出去）。只是記著，不會讓畫面重畫
-@MainActor final class Spots { var at: [String: CGRect] = [:] }
+/// bot 的臉現在在螢幕的哪裡（要從那裡飛出去、跳過去）。只是記著，不會讓畫面重畫
+@MainActor final class Spots {
+    var at: [String: CGRect] = [:]
+    /// 待命的架子可以左右滑：捲到看不見的，就當作在那一排的邊邊
+    func place(_ key: String) -> CGRect? {
+        guard var r = at[key] else { return nil }
+        if key.hasPrefix("idle/"), let row = at["row"] { r.origin.x = min(max(row.minX, row.maxX - r.width), max(row.minX, r.minX)) }
+        return r
+    }
+}
 
 /// 對話現在演到哪。整個 app 一份：範例句的面板、別的頁、Siri 都可以叫它說一句話
 @MainActor @Observable final class Talk {

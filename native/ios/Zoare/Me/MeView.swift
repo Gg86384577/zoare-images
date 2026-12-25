@@ -233,8 +233,8 @@ struct PassTicket: View {
 struct Colors: View {
     @Environment(Shell.self) private var shell
     var body: some View {
-        Part(title: "顏色", sub: "現在是\(shell.theme.choices.first { $0.id == shell.theme.id }?.name ?? "自己調的")") {
-            InkPicker(list: shell.theme.choices, at: shell.theme.id) { id in Task { await shell.act("color", ["id": .str(id)]) } }
+        Part(title: "顏色") {
+            ColorPick(list: shell.theme.choices, at: shell.theme.id) { id in Task { await shell.act("color", ["id": .str(id)]) } }
         }
     }
 }

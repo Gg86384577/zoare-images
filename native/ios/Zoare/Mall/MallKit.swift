@@ -134,30 +134,6 @@ struct WayRow: View {
     }
 }
 
-/// 選一個顏色（商城自己的顏色，不會動到整個 app）
-struct InkPicker: View {
-    let list: [Theme.Choice], at: String
-    let pick: (String) -> Void
-    private static let cols = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 6)
-    var body: some View {
-        LazyVGrid(columns: Self.cols, spacing: 14) {
-            ForEach(list) { c in
-                let on = c.id == at
-                Button { pick(c.id) } label: {
-                    VStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: c.bg)).aspectRatio(1, contentMode: .fit)
-                            .overlay { if on { Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy)).foregroundStyle(Color(hex: c.ink)).transition(.scale) } }
-                            .padding(on ? 3 : 0).overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.ink, lineWidth: on ? 2 : 0) }
-                        Text(c.name).font(.caption2.weight(on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                }
-                .buttonStyle(.card).accessibilityLabel(c.name).accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .animation(.slap, value: at).sensoryFeedback(.selection, trigger: at)
-    }
-}
-
 /// 一鍵換風格：每一格都是真的店面縮小，左右滑
 struct LookRow: View {
     let looks: Looks

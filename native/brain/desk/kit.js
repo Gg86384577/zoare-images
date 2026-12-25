@@ -18,6 +18,8 @@ function face({ look, mat, pic }, fig, id, st) {
   const l = getLook(look), r = (n) => Math.round(n * 1e4) / 1e4;
   return { look: l.id, mat: mat || "matte", fig, pic: pic ? light(pic) : "", k: phase(id), ex: r((l.ex[0] + l.ex[1]) / 2), gap: r(l.ex[1] - l.ex[0]), ey: r(l.ey), es: l.size, eye: l.eye, st };
 }
+/** 還沒存的樣子（挑角色的時候） */
+export const faceWith = (wear, fig, id, st = "idle") => face(wear, fig, id, st);
 export const botFace = (bot, st = "idle") => (bot ? face(bot, botColor(bot.color).fig, bot.id, st) : null);
 export const chiefFace = (st = "idle", as = chiefLook()) => face(as, chiefFig(as.color), "chief", st);
 /** 這個功能的 bot 的臉（st＝那一站的狀態） */

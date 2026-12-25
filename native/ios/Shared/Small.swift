@@ -21,13 +21,22 @@ struct OptionRow: View {
     }
 }
 /// 從下面升上來的面板：標題＋內容，高度剛好
-struct Sheet<C: View>: View {
+/// foot＝一直貼在最下面的按鈕：長的面板不用滑到底才按得到
+struct Sheet<C: View, F: View>: View {
     let title: String
     @ViewBuilder let content: C
+    @ViewBuilder let foot: F
     @Environment(\.dismiss) private var dismiss
     @Environment(Shell.self) private var shell
     @State private var tall: CGFloat = 320
+    @State private var low: CGFloat = 0
+    private var plain: Bool { F.self == EmptyView.self }
     var body: some View {
+        page.overlay(alignment: .bottom) { ToastView(up: 14 + low).animation(.slap, value: shell.toast) }.hant()
+            .presentationDetents([.height(min(tall + low, 640)), .large]).presentationDragIndicator(.visible).milkySheet()
+    }
+    @ViewBuilder private var page: some View { if plain { scroll } else { scroll.dock { SheetFoot { foot }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { low = $0 } } } }
+    private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack { Text(title).font(.ming(22)).accessibilityAddTraits(.isHeader); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
@@ -36,9 +45,14 @@ struct Sheet<C: View>: View {
             .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize).overlay(alignment: .bottom) { ToastView(up: 14).animation(.slap, value: shell.toast) }.hant()
-        .presentationDetents([.height(min(tall, 640)), .large]).presentationDragIndicator(.visible).milkySheet()
+        .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
     }
+}
+extension Sheet where F == EmptyView { init(title: String, @ViewBuilder content: () -> C) { self.init(title: title, content: content, foot: { EmptyView() }) } }
+/// 面板最下面那一排按鈕
+struct SheetFoot<C: View>: View {
+    @ViewBuilder let content: C
+    var body: some View { HStack(spacing: 10) { content }.padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity) }
 }
 
 /// 大腦給的字（變數）跟直接寫在程式裡的字（"…"）走同一條路：系統只有走這條路的才會用正體的標點、字形。

@@ -18,6 +18,7 @@ order-go   | -signed -screen order -nth 6 | 2
 paid       | -signed -screen paid -nth 0 | 2
 me         | -signed -screen me | 4
 ask-old    | -way google | 1
+me-tune    | -signed -do '[["color",{"id":"c:265:soft"}]]' -screen me | 4
 me-notes   | -way google -screen me | 1
 notes      | -way google -screen me -open notes | 1
 ways       | -way google -screen me -open ways | 1
@@ -54,6 +55,7 @@ own-edit   | -signed -do '[["demoMall",{}]]' -screen ownitem -params '{"id":"own
 own-ask    | -signed -do '[["demoMall",{}]]' -screen ownitem -params '{"id":"own-demo-1"}' -open pick | 1
 deco       | -signed -do '[["demoMall",{}]]' -screen decorate | 3
 deco-color | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"color"}' | 1
+deco-tune  | -signed -do '[["demoMall",{}],["lookSet",{"key":"color","value":"c:210:vivid"}]]' -screen decorate -params '{"tab":"color"}' | 1
 deco-front | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"front"}' | 3
 deco-goods | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"goods"}' | 3
 deco-picks | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"goods"}' -open picks | 1

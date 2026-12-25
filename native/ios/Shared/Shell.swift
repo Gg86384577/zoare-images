@@ -217,6 +217,8 @@ enum Launch {
     static let first: [(String, Args)] = (value("-do").flatMap { try? JSONDecoder().decode([[JSON]].self, from: Data($0.utf8)) } ?? []).compactMap { a in a.first?.string.map { ($0, a.count > 1 ? a[1].object ?? [:] : [:]) } }
     /// 看示範資料裡的第幾張單（單號每次都不一樣）
     static let nth = value("-nth").flatMap(Int.init)
+    /// 拍會動的畫面：-slow 6＝慢六倍，中途才拍得到
+    static let slow = value("-slow").flatMap(Double.init) ?? 1
 }
 
 /// app 裡帶著的資料夾：商品資料、照片、規則

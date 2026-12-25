@@ -42,6 +42,7 @@ import { mallset, mallsetActs } from "./mallset.js";
 import { decoFace, decorate, decorateActs } from "./decorate.js";
 import { ownActs, ownForm, ownSay } from "./ownitem.js";
 import { mallview } from "../../../app/js/data/mallsync.js";
+import { tint } from "../tint.js";
 
 /** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
 function theme() {
@@ -85,7 +86,7 @@ async function boot({ start = "" } = {}) {
 }
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, ...whoViews },
+  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, tint, ...whoViews },
   acts: {
     ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...storeActs, ...libraryActs, ...formulaActs, ...listingActs, ...plusActs, ...mallsetActs, ...decorateActs, ...ownActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },

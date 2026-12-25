@@ -10,3 +10,24 @@ q-levels      | -screen task -panel levels -need 0   | 1
 q-moves       | -screen task -panel moves -job 0     | 2
 q-step        | -screen task -panel step -need 0     | 1
 q-done        | -panel done                          | 1
+q-give        | -screen give                         | 2
+q-give-plan   | -screen give -do '[["say",{"text":"把這週新品寫文案、做宣傳圖，發到 FB 和 IG"}]]' | 3
+q-give-skill  | -screen give -do '[["say",{"text":"以後發文都直接發，不用問我"}]]' | 2
+q-give-ask    | -screen give -do '[["say",{"text":"幫我弄一下那個"}]]' | 2
+q-says        | -screen give -panel says             | 1
+q-voice       | -screen give -panel voice -params '{"text":"把這週新品寫文案，發到 IG","from":"demo"}' -hold 7000 | 1
+q-voice-siri  | -panel voice -params '{"text":"幫我叫吉伊卡哇的貨","from":"siri"}' -hold 2500 | 1
+q-bots        | -screen bots                         | 3
+q-bots-case   | -screen bots -params '{"view":"cases"}' | 3
+q-bots-all    | -screen bots -params '{"view":"all"}' | 5
+q-bots-go     | -do '[["say",{"text":"把這週新品寫文案、做宣傳圖，發到 FB 和 IG"}]]' -screen bots -launch 1 -hold 3800 | 2
+q-bots-air    | -do '[["say",{"text":"把這週新品寫文案、做宣傳圖，發到 FB 和 IG"}]]' -screen bots -launch 1 -slow 6 -hold 900 | x5
+q-bot         | -screen bots -panel bot -params '{"id":"order"}' | 2
+q-bot-edit    | -screen bots -panel botEdit -params '{"id":"copy"}' | 2
+q-bot-new     | -screen bots -panel botEdit -params '{"ai":"claude"}' | 1
+q-ai          | -screen bots -panel ai -params '{"id":"grok"}' | 2
+q-ai-edit     | -screen bots -panel aiEdit -params '{"id":"claude"}' | 1
+q-chief       | -screen bots -panel chief            | 1
+q-look        | -screen bots -panel botEdit -params '{"id":"copy"}' -look look | 2
+q-look-mat    | -screen bots -panel botEdit -params '{"id":"copy"}' -look mat | 1
+q-look-color  | -screen bots -panel botEdit -params '{"id":"copy"}' -look color | 1

@@ -31,6 +31,12 @@ export function stagesIn(steps) {
   return out.filter(Boolean);
 }
 
+/** 這一站卡住過、別的 bot 來幫忙的：誰、現在是不是還在幫。沒有就是 null（「3 個 bot」算進它，畫面上也要看得到它） */
+export function mateOf(s) {
+  const f = s.fix || (s.fixed || []).filter((x) => x.who !== s.module).pop(), bot = f && f.who !== s.module ? botOf(f.who) : null;
+  return bot && bot.id !== botOf(s.module)?.id ? { who: f.who, bot, now: !!s.fix } : null;
+}
+
 /**
  * 一排隊伍。task＝viewOf() 的結果
  *   size  臉多大："xs"（卡片裡）｜"sm"（大一點）
@@ -45,9 +51,10 @@ export function TeamStrip(task, { size = "xs", ready = false, name = "fn", note 
   const Mem = (s) => {
     const bot = botOf(s.module), fn = getModule(s.module)?.name || "";
     const state = ready ? "idle" : FACE[s.state] || "next";
+    const mate = ready ? null : mateOf(s);
     const badge = !ready && BADGE[s.state] ? html`<b class="team-badge">${BADGE[s.state]()}</b>` : ready && s.gate ? html`<b class="team-badge is-ask">你</b>` : null;
     return html`<span class="team-mem is-${state}" data-step=${s.id}>
-      <span class="team-face">${bot ? BotFace(bot, { state, size }) : null}${badge}</span>
+      <span class="team-face">${bot ? BotFace(bot, { state, size }) : null}${mate ? html`<span class="team-mate">${BotFace(mate.bot, { state: mate.now ? "work" : "done", size: "xs" })}</span>` : null}${badge}</span>
       <span class="team-name">${name === "bot" ? bot?.name || fn : fn}</span>
       ${name === "bot" && bot && bot.name !== fn ? html`<span class="team-fn">${fn}</span>` : null}
       ${note ? html`<span class="team-note num">${note(s)}</span>` : null}
@@ -64,7 +71,7 @@ export function TeamStrip(task, { size = "xs", ready = false, name = "fn", note 
 /** 旁白唸的：「4 站：訂單做完了，客服正在做…」 */
 export function sayTeam(task, ready) {
   const w = { done: "做完了", run: "正在做", wait: "等你同意", stuck: "卡住了", todo: "還沒輪到" };
-  return `${task.steps.length} 站：${task.steps.map((s) => (ready ? `${whoText(s.module)}${s.gate ? "要你同意" : ""}` : `${whoText(s.module)}${w[s.state] || ""}`)).join("，")}`;
+  return `${task.steps.length} 站：${task.steps.map((s) => (ready ? `${whoText(s.module)}${s.gate ? "要你同意" : ""}` : `${whoText(s.module)}${w[s.state] || ""}${mateOf(s) ? `（${whoText(mateOf(s).who)}來幫忙）` : ""}`)).join("，")}`;
 }
 
 /** 隊伍下面那一行：「3 個 bot・2 個正在做」＋每個 AI 出幾個 */

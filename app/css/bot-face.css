@@ -101,6 +101,9 @@
 .team-badge .ic { width: 10px; height: 10px; stroke-width: 3.4; }
 .is-wait > .team-face > .team-badge, .team-badge.is-ask { background: var(--lemon); color: var(--ink); }
 .is-stuck > .team-face > .team-badge { background: var(--stamp); }
+/* 卡住的時候來幫忙的那一個：小小一隻站在旁邊 */
+.team-mate { position: absolute; left: -8px; bottom: -4px; display: block; }
+.team-mate .bf { --d: 24px; --ez: 1.5; }
 /* 中間的線接在臉的正中央 */
 .team-go { flex: 0 1 18px; min-width: 6px; height: 2px; margin: calc(var(--fh) / 2 - 1px) 1px 0; border-radius: 1px; background: var(--hairline-strong); }
 .team-go.is-done { background: var(--text-1); }

@@ -338,7 +338,7 @@ struct Standing: View {
 
 /// 兩三個裡面選一個：白色那塊會滑過去
 struct Seg: View {
-    struct One: Identifiable, Equatable { var id: String, name: String; var dot = false }
+    struct One: Identifiable, Equatable { var id: String, name: String; var dot = false; var n = 0 }          // n＝名字旁邊的小數字
     let list: [One], at: String
     var back = Color.shelf
     let pick: (String) -> Void
@@ -347,7 +347,7 @@ struct Seg: View {
         HStack(spacing: 0) {
             ForEach(list) { x in
                 Button { pick(x.id) } label: {
-                    HStack(spacing: 6) { Text(x.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8); if x.dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }
+                    HStack(spacing: 6) { Text(x.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8); if x.n > 0 { Text("\(x.n)").font(.slim(15)).foregroundStyle(Color.ink2).contentTransition(.numericText(value: Double(x.n))) }; if x.dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }
                         .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(x.id == at ? Color.ink : .ink2)
                         .background { if x.id == at { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.12), radius: 5, y: 2).matchedGeometryEffect(id: "on", in: space) } }
                         .contentShape(Rectangle())
@@ -422,7 +422,7 @@ struct FiveBox: View {
 }
 /// 排不下就換行（一顆一顆的選項）
 struct Flow: Layout {
-    var gap: CGFloat = 8
+    var gap: CGFloat = 8, line: CGFloat? = nil          // line＝上下兩排隔多開（沒寫就跟左右一樣）
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { spots(subviews, proposal.width ?? 320).size }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (v, p) in zip(subviews, spots(subviews, b.width).at) { v.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), anchor: .topLeading, proposal: .unspecified) }
@@ -431,11 +431,33 @@ struct Flow: Layout {
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0, at: [CGPoint] = []
         for v in views {
             let s = v.sizeThatFits(.unspecified)
-            if x > 0, x + s.width > width { x = 0; y += row + gap; row = 0 }
+            if x > 0, x + s.width > width { x = 0; y += row + (line ?? gap); row = 0 }
             at.append(CGPoint(x: x, y: y))
             x += s.width + gap; row = Swift.max(row, s.height); wide = Swift.max(wide, x - gap)
         }
         return (CGSize(width: Swift.min(wide, width), height: y + row), at)
+    }
+}
+
+/// 一排幾個、每個一樣寬、同一排一樣高。line＝上下隔多開；middle＝最後一排不滿的放中間
+struct Even: Layout {
+    var per: Int, gap: CGFloat = 0, line: CGFloat? = nil, middle = false
+    private func wide(_ w: CGFloat) -> CGFloat { Swift.max(0, (w - gap * CGFloat(per - 1)) / CGFloat(per)) }
+    private func rows(_ v: Subviews, _ w: CGFloat) -> [CGFloat] {
+        stride(from: 0, to: v.count, by: per).map { i in v[i..<Swift.min(i + per, v.count)].map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }.max() ?? 0 }
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 320, h = rows(subviews, wide(w))
+        return CGSize(width: w, height: h.reduce(0, +) + (line ?? gap) * CGFloat(Swift.max(0, h.count - 1)))
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let w = wide(b.width)
+        var y = b.minY
+        for (r, tall) in rows(subviews, w).enumerated() {
+            let from = r * per, n = Swift.min(per, subviews.count - from), used = CGFloat(n) * w + gap * CGFloat(n - 1), x = b.minX + (middle ? (b.width - used) / 2 : 0)
+            for k in 0..<n { subviews[from + k].place(at: CGPoint(x: x + CGFloat(k) * (w + gap), y: y), anchor: .topLeading, proposal: ProposedViewSize(width: w, height: tall)) }
+            y += tall + (line ?? gap)
+        }
     }
 }
 

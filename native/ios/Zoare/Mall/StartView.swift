@@ -117,7 +117,7 @@ private struct LookStep: View {
             Load("looks", ["from": "new", "name": .str(name), "preset": .str(preset), "color": .str(color)]) { (l: Looks) in
                 VStack(alignment: .leading, spacing: 26) {
                     LookRow(looks: l) { preset = $0; color = "" }
-                    VStack(alignment: .leading, spacing: 14) { Text("換成自己的顏色").font(.ming(21, .title2)).accessibilityAddTraits(.isHeader); InkPicker(list: colors, at: l.color) { color = $0 } }
+                    VStack(alignment: .leading, spacing: 14) { Text("換成自己的顏色").font(.ming(21, .title2)).accessibilityAddTraits(.isHeader); ColorPick(list: colors, at: l.color) { color = $0 } }
                 }
             }
         }

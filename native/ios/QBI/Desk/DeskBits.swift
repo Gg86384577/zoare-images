@@ -8,8 +8,16 @@ import SwiftUI
     /// 先問好面板要寫什麼再打開：一出來就是剛好的高度，不會先閃一下空白
     func open(_ p: Panel) { Task { await Shell.current?.warm(p.ask); panel = p } }
     /// 正在飛去做事的 bot（Give/BotFlight.swift）
-    var hops: [Hop] = []
-    func fly(_ who: [(Face, CGRect)], to tab: String) { hops += who.enumerated().map { i, x in Hop(face: x.0, from: x.1, to: tab, wait: Double(i) * 90) } }
+    private(set) var hops: [Hop] = []
+    /// 還沒落地的是誰：他的新位子先空著
+    private(set) var air: Set<String> = []
+    @ObservationIgnored let spots = Spots()
+    func fly(_ who: [(Face, CGRect)], to tab: String) { hops += who.enumerated().map { i, x in Hop(face: x.0, from: x.1, to: .tab(tab), wait: Double(i) * 90) } }
+    /// 在同一頁裡面換位子
+    func leap(_ list: [Hop]) { let who = Set(list.map(\.bot)); hops.removeAll { who.contains($0.bot) }; hops += list; air.formUnion(who) }
+    func landed(_ h: Hop) { hops.removeAll { $0.id == h.id }; if !h.bot.isEmpty { withAnimation(.slap) { _ = air.remove(h.bot) } } }
+    /// 離開那一頁了：還在空中的直接到位
+    func settle() { hops.removeAll { !$0.bot.isEmpty }; air = [] }
 }
 enum Panel: Identifiable, Hashable {
     case back(String)                   // 退回：哪一站（任務/站）
@@ -22,6 +30,11 @@ enum Panel: Identifiable, Hashable {
     case pick(String)                   // 指定 bot：哪一張
     case skill(String)                  // 編輯一條做法
     case voice(String, String, Int)     // 用講的：話（空的就開始聽）、誰說的（Voice.from）、後面還有幾句在等
+    case bot(String)                    // 看一個 bot
+    case botEdit(String, String)        // 改一個 bot；空的＝加一個新的（後面是先放在哪一家 AI）
+    case ai(String)                     // 看一家 AI
+    case aiEdit(String)                 // 改一家 AI；空的＝加一個新的
+    case chief                          // 幫調度員取名字、換角色
     var id: Self { self }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
@@ -36,6 +49,11 @@ enum Panel: Identifiable, Hashable {
         case .pick: Route("picks", ["taken": []])
         case .skill(let id): Route("skill", ["id": .str(id)])
         case .voice: Route("mic")
+        case .bot(let id): Route("bot", ["id": .str(id)])
+        case .botEdit(let id, let ai): Route("botEdit", ["id": .str(id), "ai": .str(ai)])
+        case .ai(let id): Route("ai", ["id": .str(id)])
+        case .aiEdit(let id): Route("aiEdit", ["id": .str(id)])
+        case .chief: Route("chief")
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -51,6 +69,11 @@ enum Panel: Identifiable, Hashable {
         case "pick": self = .pick(id)
         case "skill": self = .skill(id)
         case "voice": self = .voice(p["text"]?.string ?? "", p["from"]?.string ?? "", p["left"]?.int ?? 0)
+        case "bot": self = .bot(id)
+        case "botEdit": self = .botEdit(id, p["ai"]?.string ?? "")
+        case "ai": self = .ai(id)
+        case "aiEdit": self = .aiEdit(id)
+        case "chief": self = .chief
         default: return nil
         }
     }
@@ -69,6 +92,11 @@ struct PanelView: View {
         case .pick(let id): HandSheet(id: id)
         case .skill(let id): SkillSheet(id: id)
         case .voice(let text, let from, let left): VoiceSheet(text: text, from: from, left: left)
+        case .bot(let id): BotSheet(id: id)
+        case .botEdit(let id, let ai): BotEditSheet(id: id, ai: ai)
+        case .ai(let id): AiSheet(id: id)
+        case .aiEdit(let id): AiEditSheet(id: id)
+        case .chief: ChiefSheet()
         }
     }
 }

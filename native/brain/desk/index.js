@@ -18,6 +18,8 @@ import { tree } from "./tree.js";
 import { levels, moves, step, task, taskActs } from "./task.js";
 import { adjust, give, giveActs, picks, skill } from "./give.js";
 import { ear, hear, hearOther, mic, voiceActs } from "./voice.js";
+import { ai, aiEdit, bot, botActs, botEdit, bots, chief, duties, looks, wearing } from "./bots.js";
+import { tint } from "../tint.js";
 import { chat } from "../../../app/js/console/chat.js";
 import { voice } from "../../../app/js/console/heard.js";
 
@@ -36,8 +38,8 @@ async function boot() {
 }
 
 host({
-  views: { theme, tabs, picture, overview, doneList, needs, back, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther },
-  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, color: ({ id }) => { setColor("console", id); } },
+  views: { theme, tabs, picture, overview, doneList, needs, back, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint },
+  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, color: ({ id }) => { setColor("console", id); } },
   stores: [prefs, crew, memory, usage, office, chat, voice],
   boot,
 });

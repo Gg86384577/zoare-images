@@ -14,6 +14,7 @@ enum Pages {
             // 面板：打開之前先問好（Desk.open）
             "back": .init(view: "back"), "levels": .init(view: "levels"), "moves": .init(view: "moves"), "step": .init(view: "step"), "doneList": .init(view: "doneList"),
             "adjust": .init(view: "adjust"), "picks": .init(view: "picks"), "skill": .init(view: "skill"), "mic": .init(view: "mic"),
+            "bot": .init(view: "bot"), "botEdit": .init(view: "botEdit"), "ai": .init(view: "ai"), "aiEdit": .init(view: "aiEdit"), "chief": .init(view: "chief"),
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {
@@ -21,6 +22,7 @@ enum Pages {
         case "overview": OverviewView()
         case "tree": TreeView()
         case "give": GiveView()
+        case "bots": BotsView()
         default: Soon(name: tab)
         }
     }

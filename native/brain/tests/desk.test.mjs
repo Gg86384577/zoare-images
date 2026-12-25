@@ -11,6 +11,7 @@ const FIT = {
   theme: "Theme.Raw", overview: "Overview", doneList: "DoneSheet.Page", needs: "NeedsView.Page", back: "BackSheet.Words", tree: "TreePage", task: (v) => (v.gone ? null : "TaskPage"),
   step: (v) => (v ? "StepSheet.Page" : null), levels: (v) => (v ? "LevelSheet.Page" : null), moves: (v) => (v ? "MoveSheet.Page" : null),
   give: "GivePage", adjust: (v) => (v ? "AdjustSheet.Page" : null), picks: "PickSheet.Page", skill: (v) => (v ? "SkillSheet.Page" : null), mic: "MicPage", ear: "EarText", hear: "Understood", hearOther: "Heard",
+  bots: "BotsPage", bot: (v) => (v ? "BotSheet.Page" : null), ai: (v) => (v ? "AiSheet.Page" : null), botEdit: (v) => (v ? "BotEditSheet.Page" : null), aiEdit: (v) => (v ? "AiEditSheet.Page" : null), looks: "LookSheet.Book", wearing: "Outfit", chief: "ChiefSheet.Page", tint: "ColorPick.Tint",
 };
 const open = async (kept = {}) => { const p = phone({ pack: DESK, kept }); await p.boot(); return p; };
 const tasks = (p) => p.view("tree", { open: ["-"] }).branches.flatMap((b) => b.tasks);
@@ -33,6 +34,10 @@ test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", asy
     for (const only of ["", "approve", "stuck"]) for (const n of see("needs", { only }).list) if (n.ask) see("back", { key: n.key });
     const all = tasks(p); see("tree", { open: all.map((t) => t.id) }); see("task", { id: "沒有這件" });
     for (const t of all) { see("levels", { id: t.id }); see("moves", { id: t.id }); for (const s of steps(see("task", { id: t.id }))) { see("step", { id: t.id, step: s.id }); see("moves", { id: t.id, step: s.id }); } }
+    // bot 區：三種看法、每個 bot、每家 AI 的面板
+    see("bots", { view: "work" }); see("bots", { view: "cases" }); const every = see("bots", { view: "all" }).all; see("chief"); see("looks", { chief: true }); see("looks"); see("tint", { id: "c:210:vivid", mode: "dark" }); see("tint", { id: "tomato", mode: "light" });
+    for (const id of ["沒有這個", ...every.groups.flatMap((g) => g.seats.map((s) => s.id))]) { see("bot", { id }); see("botEdit", { id, ai: "" }); } for (const id of ["沒有這家", "", ...every.groups.map((g) => g.id)]) { see("ai", { id }); see("aiEdit", { id }); see("botEdit", { id: "", ai: id }); }
+    see("wearing", { look: "prism", mat: "holo", color: "c:20:soft", pic: "", id: "" });
     assert.deepEqual(p.errors(), []);
   };
   const p = await open(); walk(p);
@@ -123,4 +128,34 @@ test("用講的：聽到的字接起來；還沒說完就多等一下；太長�
   assert.equal(ear("", "把新品寫文案，", "然後發到 IG").text, "把新品寫文案，然後發到 IG"); assert.ok(ear("", "把新品寫文案，然後").more); assert.ok(ear("", "把新品寫文案，然後").cut); assert.ok(!ear("", "把新品寫文案").cut);
   const long = ear("", "客".repeat(400)); assert.equal(long.text.length, 300); assert.ok(long.full); assert.equal(ear("", "").text, "");
   await p.act("aloud", { on: false }); assert.equal(p.view("mic").aloud, false); p.off(); const q = await open(p.kept); assert.equal(q.view("mic").aloud, false); q.off();
+});
+
+// ---- bot 區 ----
+const crewOf = (p, view = "work", more = {}) => p.view("bots", { view, ...more });
+const toasts = (p) => p.told.filter((x) => x.name === "toast");
+test("bot 區：人數對得上；交代一件事，被點名的先站在架子上，再跳到自己那一格", async () => {
+  const p = await open(), v = crewOf(p), out = v.zones.flatMap((z) => z.list), work = v.zones.find((z) => z.id === "work").list;
+  assert.equal(v.n, work.length); assert.equal(new Set(out.map((b) => b.id)).size, out.length); assert.ok(!v.idle.some((b) => out.some((o) => o.id === b.id))); assert.equal(v.ais.reduce((n, a) => n + a.total, 0), out.length + v.idle.length); assert.equal(v.ais.reduce((n, a) => n + a.work, 0), v.n); assert.equal(v.segs.length, 3);
+  const said = await p.act("say", { text: SAYS[0] }), id = said.go.task, held = crewOf(p, "work", { launch: id, hold: true }), gone = crewOf(p, "work", { launch: id });
+  assert.ok(held.call.who.length); const mine = (x) => x.zones.flatMap((z) => z.list).filter((b) => b.task === id).map((b) => b.id), jump = mine(gone); assert.ok(jump.length);
+  for (const b of jump) { assert.ok(held.idle.some((i) => i.id === b), "還沒跳：站在架子上"); assert.ok(!gone.idle.some((i) => i.id === b), "跳出去了：架子上沒有"); } assert.equal(mine(held).length, 0); assert.equal(gone.zones.find((z) => z.id === "work").list[0].task, id, "剛交代的排最前面");
+  const cases = crewOf(p, "cases").cases; assert.ok(cases.list.some((c) => c.id === id)); assert.ok(cases.list.every((c) => c.n === new Set(c.team.flatMap((s) => s.list.flatMap((m) => [JSON.stringify([m.face.look, m.face.fig]), ...(m.mate ? [JSON.stringify([m.mate.look, m.mate.fig])] : [])]))).size && c.team.every((s) => new Set(s.list.map((m) => m.id)).size === s.list.length))); p.off();
+});
+test("bot：關掉、打開它的功能；換角色；加一個、改名、拿掉、復原；名字不對會說為什麼", async () => {
+  const p = await open(), all = () => crewOf(p, "all").all.groups.flatMap((g) => g.seats), first = all().find((s) => p.view("bot", { id: s.id }).mods.length), b = p.view("bot", { id: first.id }), m = b.mods[0];
+  await p.act("duty", { id: m.id, on: !m.on }); assert.equal(p.view("bot", { id: b.id }).mods[0].on, !m.on); await p.act("duty", { id: m.id, on: m.on }); assert.equal(p.view("bot", { id: b.id }).mods[0].on, m.on);
+  await p.act("botWear", { id: b.id, look: "cat", mat: "metal", color: "c:200:deep", pic: "" }); const w = p.view("bot", { id: b.id }).on; assert.deepEqual([w.wear.look, w.wear.mat, w.wear.color], ["cat", "metal", "c:200:deep"]);
+  const fresh = p.view("botEdit", { id: "", ai: "claude" }), on = fresh.on.wear, make = (name, id = "") => p.act("botSave", { id, name, ai: "claude", mods: [], ...on });
+  await assert.rejects(make("  "), /名字/); await assert.rejects(make(b.name), /[\u4e00-\u9fff]/); const n = all().length, id = await make("小幫手"); assert.equal(all().length, n + 1); assert.equal(p.view("bot", { id }).name, "小幫手");
+  await make("大幫手", id); assert.equal(p.view("bot", { id }).name, "大幫手"); assert.equal(all().length, n + 1);
+  await p.act("botDrop", { id }); assert.equal(p.view("bot", { id }), null); const undo = toasts(p).at(-1); assert.equal(undo.action, "復原"); await p.act("toastTap", { id: undo.id }); assert.equal(p.view("bot", { id }).name, "大幫手");
+  const dice = await p.act("dice", { id }); assert.ok(dice.name && dice.wear.look); assert.deepEqual(misfit(ALL, "Outfit", dice), []); assert.deepEqual(p.errors(), []); p.off();
+});
+test("調度員取名字、換角色；AI 加一家、改顏色，底下還有 bot 的不能拿掉；自己的圖不會整張傳來傳去", async () => {
+  const p = await open(), c = p.view("chief"), w = c.on.wear; assert.ok(!c.named && c.place && c.ideas.length > 2);
+  await p.act("chiefSave", { name: "阿寶", ...w, look: "fox" }); const now = p.view("chief"); assert.ok(now.named && now.name === "阿寶" && now.on.wear.look === "fox"); assert.equal(crewOf(p).name, "阿寶"); await p.act("chiefSave", { name: "", ...w }); assert.ok(!p.view("chief").named);
+  const e = p.view("aiEdit", { id: "" }), id = await p.act("aiSave", { id: "", name: "Gemini", shape: e.shapes[1].id, color: e.dots[3].id }); assert.equal(p.view("ai", { id }).ai.name, "Gemini"); await assert.rejects(p.act("aiSave", { id: "", name: "Gemini", shape: e.shape, color: e.color }), /[\u4e00-\u9fff]/);
+  await assert.rejects(p.act("aiDrop", { id: "claude" }), /bot/); await p.act("aiDrop", { id }); assert.equal(p.view("ai", { id }), null);
+  const pic = "data:image/png;base64," + "A".repeat(4000), mine = p.view("wearing", { ...w, pic, id: "chief" }); assert.ok(mine.wear.pic.startsWith("pic:") && mine.face.pic.startsWith("pic:")); assert.ok(p.raw("wearing", { ...w, pic, id: "chief" }).length < 1200);
+  await p.act("chiefSave", { name: "阿寶", ...mine.wear }); assert.ok(p.view("chief").on.face.pic.startsWith("pic:")); assert.equal(p.view("picture", { ref: p.view("chief").on.face.pic }).src, pic); p.off();
 });
