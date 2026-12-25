@@ -6,7 +6,8 @@ import UIKit
 
 struct GivePage: Decodable, Equatable {
     struct Say: Decodable, Equatable { var text: String, tag: String, note: String }
-    var name: String, chief: Face, disp: String, inbox: Int, sim: Bool, title: String, how: String, says: [Say], think: [String], stamp: String, list: [Card], max: Int
+    var note: Notice?
+    var name: String, chief: Face, disp: String, inbox: Int, title: String, how: String, says: [Say], think: [String], stamp: String, list: [Card], max: Int
 }
 /// 對話裡的一張卡片。kind：me 你說的｜plan 分配方案｜line 交出去了、排好了｜fold 沒有做、復原了｜skill 記住的做法｜unsure 聽不出要給誰｜box 其他（回答你、改了什麼、專案）
 struct Card: Decodable, Equatable, Identifiable {

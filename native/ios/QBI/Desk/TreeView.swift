@@ -11,22 +11,24 @@ struct TreePage: Decodable, Equatable {
         var job: Job { Job(id: id, lead: lead, eta: eta, title: title, sub: sub, segs: segs, st: st, tag: tag, face: face) }
     }
     struct Side: Decodable, Equatable, Identifiable { var id: String, label: String, hint: String, tasks: [Item] }
-    var name: String, chief: Face, run: Bool, say: String, busy: String, clock: String, playing: Bool, inbox: Int, sim: Bool
+    var name: String, chief: Face, run: Bool, say: String, busy: String, clock: String, playing: Bool, inbox: Int
+    var note: Notice?
     var map: [Row], filters: [Kind], first: String, branches: [Side]
 }
 
 /// 進度：樹狀圖｜排程，兩面
 struct TreeView: View {
     @State private var face = "tree"
+    @State private var view = "matrix"                 // 排程看哪一種：輕重緩急｜時間軸｜固定排程
     @Environment(Shell.self) private var shell
     var body: some View {
-        Group { if face == "tree" { TreeFace() } else { ScheduleFace() } }
+        Group { if face == "tree" { TreeFace() } else { ScheduleFace(view: $view) } }
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker("看哪一面", selection: $face.animation(.glide)) { Text("樹狀圖").tag("tree"); Text("排程").tag("schedule") }.pickerStyle(.segmented).frame(width: 168)
                 }
             }
-            .onChange(of: shell.parcel["tree"], initial: true) { _, p in if let p { face = p["face"]?.string ?? "tree"; shell.parcel["tree"] = nil } }
+            .onChange(of: shell.parcel["tree"], initial: true) { _, p in if let p { face = p["face"]?.string ?? "tree"; view = p["view"]?.string ?? view; shell.parcel["tree"] = nil } }
     }
 }
 
@@ -43,7 +45,7 @@ struct TreeFace: View {
             Framed(title: "", page: "cover", jump: $jump, jumpAt: .top) { past in
                 HStack { Text("樹狀圖").font(.ming(35, .largeTitle)).headline(past); Spacer(minLength: 8); ClockButton(clock: p.clock, playing: p.playing) }
                 TreeMap(p: p) { id in kind = "all"; withAnimation(.glide) { _ = closed.remove(id) }; jump = "side-\(id)" }.padding(.top, 12)
-                SimNote(on: p.sim).padding(.top, 12)
+                SimNote(note: p.note).padding(.top, 12)
             } bar: {
                 ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(p.filters) { f in Chip(text: "\(f.name) \(f.n)", on: kind == f.id) { withAnimation(.glide) { kind = f.id } } } } }
                     .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, Gap.side, for: .scrollContent).padding(.horizontal, -Gap.side)

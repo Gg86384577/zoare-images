@@ -11,10 +11,12 @@ enum Pages {
             "inbox": .init(view: "needs") { ["only": $0["only"] ?? "all"] },
             "task": .init(view: "task", args: id),
             "give": .init(view: "give") { _ in [:] },
+            "link": .init(view: "link") { ["ai": $0["ai"] ?? ""] },
             // 面板：打開之前先問好（Desk.open）
             "back": .init(view: "back"), "levels": .init(view: "levels"), "moves": .init(view: "moves"), "step": .init(view: "step"), "doneList": .init(view: "doneList"),
             "adjust": .init(view: "adjust"), "picks": .init(view: "picks"), "skill": .init(view: "skill"), "mic": .init(view: "mic"),
             "bot": .init(view: "bot"), "botEdit": .init(view: "botEdit"), "ai": .init(view: "ai"), "aiEdit": .init(view: "aiEdit"), "chief": .init(view: "chief"),
+            "again": .init(view: "again"), "job": .init(view: "job"), "quad": .init(view: "quad"), "repeat": .init(view: "repeat"), "every": .init(view: "every"),
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {
@@ -32,9 +34,8 @@ enum Pages {
         switch r.name {
         case "inbox": NeedsView(only: r.params["only"]?.string ?? "all")
         case "task": TaskView(id: r.params["id"]?.string ?? "")
+        case "link": LinkView(ai: r.params["ai"]?.string ?? "")
         default: Soon(name: r.name)
         }
     }
 }
-/// 排程那一面（接著寫）
-struct ScheduleFace: View { var body: some View { Soon(name: "schedule") } }

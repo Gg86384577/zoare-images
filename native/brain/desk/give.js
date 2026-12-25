@@ -1,12 +1,12 @@
 // 交代：跟調度員說一句話，它的回應一張一張排好。它怎麼回應、每張寫什麼字、按下去會怎樣，都在 app/js/console/chat.js（跟網頁同一份）。
 // 動畫（想一下、先給你看一眼、bot 飛走）是 Swift 的事：say、chatGo 把「接著要演什麼」一起交回去，畫面演完了再照 give 這一份畫。
-import { LIVE } from "../../../app/js/config.js";
 import { dur } from "../../../app/js/core/format.js";
 import { toHant } from "../../../app/js/core/hant.js";
 import { toast } from "../../../app/js/core/sheet.js";
 import { desk, getSkill, getTask, inbox, tree } from "../../../app/js/data/console.js";
 import { MODULES, isOn, periodText } from "../../../app/js/data/dispatch.js";
 import { HUH, RULE_TIPS, SAY_MAX, VAGUE } from "../../../app/js/data/say.js";
+import { linkNote } from "../../../app/js/data/work.js";
 import * as T from "../../../app/js/console/chat.js";
 import { LEVEL, getModule, tellStarted, viewOf } from "../../../app/js/console/view.js";
 import { dayTime, dropSkill, effectList, factsOf, pickLanes, saveSkill, thenHint, ALWAYS, SKILL_SAVED, WHEN_EG } from "../../../app/js/console/modules.js";
@@ -67,7 +67,7 @@ export function card(m) {
 export function give() {
   const list = T.msgs(), name = chiefName();
   return {
-    name, chief: chiefFace("idle"), disp: tree().dispatcher, inbox: inbox().length, sim: !!LIVE, title: list.length ? "交代" : `說一句話，\n交給${name}`, how: list.length ? "" : T.howItWorks(),
+    name, chief: chiefFace("idle"), disp: tree().dispatcher, inbox: inbox().length, note: linkNote(), title: list.length ? "交代" : `說一句話，\n交給${name}`, how: list.length ? "" : T.howItWorks(),
     says: T.examples(), think: T.thoughts(), stamp: list.length ? dayTime(list[0].at) : "", list: list.map(card), max: SAY_MAX,
   };
 }

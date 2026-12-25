@@ -3,12 +3,12 @@
 import { aiOf, botOf, chiefLook, chiefName, getAi, whoDoes } from "../../../app/js/data/crew.js";
 import { getLook } from "../../../app/js/data/figures.js";
 import { botColor } from "../../../app/js/data/palette.js";
-import { clockNow, fixesItself, getTask, inbox } from "../../../app/js/data/console.js";
+import { clockNow, getTask, inbox } from "../../../app/js/data/console.js";
 import { getModule } from "../../../app/js/data/dispatch.js";
 import { chiefFig, phase } from "../../../app/js/console/botface.js";
 import { FACE, sayTeam, stagesIn, whoText } from "../../../app/js/console/team.js";
 import { jobOf, nodeOf, stageState, teamSize, withText } from "../../../app/js/console/treeview.js";
-import { afterOf, draftOf, moneyIn, needHead, needKey, noUndoText, stuckTip, stuckWhy, whyAsk } from "../../../app/js/console/inbox.js";
+import { afterOf, againWords, canCall, draftOf, moneyIn, needHead, needKey, noUndoText, stuckTip, stuckWhy, whyAsk } from "../../../app/js/console/inbox.js";
 import { light, shot } from "../shop/card.js";
 
 /* ---------- 臉 ---------- */
@@ -28,6 +28,9 @@ export const faceOf = (x, st = "todo") => botFace(typeof x === "string" ? botOf(
 export const aiMark = (ai) => (ai ? { name: ai.name, shape: ai.shape, color: botColor(ai.color).a } : null);
 export const aiOfMod = (moduleId) => aiMark(aiOf(moduleId));
 export { chiefName, getAi };
+
+/** 一條固定排程、一個方案會派出去的：最多幾張臉、還有幾個沒畫 */
+export const facesOf = (modules, max = 3) => { const ids = [...new Set(modules)]; return { faces: ids.slice(0, max).map((id) => faceOf(id, "idle")), more: Math.max(0, ids.length - max) }; };
 
 /* ---------- 小標、一件事的一行 ---------- */
 
@@ -73,8 +76,8 @@ export function askBlock(item, full = false) {
   const a = afterOf(item);
   return { key: needKey(item), draft: draft(item, full), after: a.text, why: a.why, lock: item.step.gate?.hard ? noUndoText(item.step.gate) : "", ask: full ? whyAsk(item.step) : "" };
 }
-/** 卡住的那一塊：卡在哪、可以怎麼做；help＝要不要放「叫 bot 解決」 */
-export const stuckBlock = (item) => ({ key: needKey(item), why: stuckWhy(item.step), tip: stuckTip(item.step), help: !fixesItself() });
+/** 卡住的那一塊：卡在哪、可以怎麼做；help＝要不要放「叫 bot 解決」；more＝按「再試一次」先開一張面板，讓你補一句 */
+export const stuckBlock = (item) => ({ key: needKey(item), why: stuckWhy(item.step), tip: stuckTip(item.step, item.task.round), help: canCall(item), more: !!againWords(item) });
 export function need(item, full = false) {
   const { task, step, kind } = item, h = needHead(item, clockNow()), stuck = kind === "stuck";
   return {

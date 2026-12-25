@@ -50,7 +50,7 @@ export const LINK = {
   fresh: "換一個新的", off: "先不要接", check: "看看接上了沒", wait: "正在準備你的網址…",
   fail: "網址還沒拿到。", again: "再試一次", login: "先連上後台，才拿得到你的網址。", enter: "去連上",
   names: "按鈕的名字照各家的英文畫面寫。你的畫面是中文的話，找意思一樣的那一個。", demo: "現在是示範，還不能真的接。上線以後，這裡會換成你自己的網址，按一下就複製。",
-  tries: ["看它接上的樣子", "試試看：開一個新的"],
+  tries: ["看它接上的樣子", "試試看：開一個新的"], show: 6, more: (n) => `看全部 ${n} 個`,
 };
 /** 最上面那兩行 */
 export function linkSay(rows = linkRows()) {
@@ -192,7 +192,8 @@ function All() {
     if (ask) return JSON.stringify([rows.map((x) => [x.id, x.name, x.k, x.line]), got.map((x) => [x.id, x.line])]);
     mount(top, [html`<h1 class="mast-t" data-title>${say.title}</h1>`, html`<p class="mast-sub">${say.sub}</p>`, Way(rows.slice(0, 5))]);
     mount(list, rows.map(Row));
-    mount(mine, [got.length ? html`<div class="list">${got.slice(0, 6).map(Joined)}</div>` : html`<p class="t-body t-2">${LINK.none}</p>`,
+    mount(mine, [got.length ? html`<div class="list">${got.slice(0, LINK.show).map(Joined)}</div>` : html`<p class="t-body t-2">${LINK.none}</p>`,
+      got.length > LINK.show ? html`<button class="btn btn-plain" type="button" @click=${() => nav.tab("bots", { view: "all" })}>${LINK.more(got.length)}${icon("chev-r", "ic-xs")}</button>` : null,
       LIVE ? null : html`<button class="btn btn-soft" type="button" @click=${linkTry}>${icon("plus")}${LINK.tries[1]}</button>`]);
     return "";
   }

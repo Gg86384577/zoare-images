@@ -56,6 +56,7 @@ struct BotSheet: View {
         struct Mod: Decodable, Equatable, Identifiable { var id: String, name: String, desc: String, on: Bool }
         struct Place: Decodable, Equatable, Identifiable { var id: String, icon: String, name: String, text: String }
         var id: String, name: String, face: Face, ai: AiMark, duty: String, say: String, held: String, mods: [Mod], places: [Place], on: Outfit
+        var kind: String, facts: [Fact], call: String          // 自己報到的專案、Code：是哪一種、在做什麼、「交代「它」」那一顆寫什麼
         var job: Job?
     }
     let id: String
@@ -75,14 +76,21 @@ struct BotSheet: View {
             VStack(alignment: .leading, spacing: 22) {
                 Stand {
                     Button { dress = true } label: { BotFace(b.face, size: 104).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("換角色")
-                    VStack(alignment: .leading, spacing: 6) { Text(b.name).font(.ming(23, .title2)); if b.ai.name != b.name { AiTag(ai: b.ai) }; Text(b.duty).font(.note).fixedSize(horizontal: false, vertical: true) }
+                    VStack(alignment: .leading, spacing: 6) { Text(b.name).font(.ming(23, .title2)); if b.ai.name != b.name || !b.kind.isEmpty { HStack(spacing: 8) { AiTag(ai: b.ai); if !b.kind.isEmpty { StateTag(mark: Mark(k: "", t: b.kind), white: true) } } }; Text(b.duty).font(.note).fixedSize(horizontal: false, vertical: true) }
                 }
                 if let j = b.job { job(j) } else { Text(b.say).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
+                if !b.facts.isEmpty { VStack(spacing: 0) { ForEach(b.facts, id: \.k) { f in SpecRow(k: f.k) { Text(f.v).fixedSize(horizontal: false, vertical: true) } }; Hair() } }
                 if !b.held.isEmpty { Label(b.held, systemImage: "exclamationmark.triangle.fill").font(.note.weight(.medium)).padding(14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(shell.theme["lemon"].soft) } }
                 if !b.mods.isEmpty { Labeled(title: "它負責的功能") { VStack(spacing: 0) { ForEach(b.mods) { m in mod(m) }; Hair() } } }
                 if !b.places.isEmpty { Labeled(title: "開工前先看哪裡", gap: 6) { VStack(spacing: 0) { ForEach(b.places) { p in IconRow(icon: Icon.name(p.icon), title: p.name, text: p.text) { leave { shell.go("project", ["id": .str(p.id)]) } } }; Hair() } } }
             }
-        } foot: { Button("改它") { leave { desk.open(.botEdit(id, "")) } }.buttonStyle(.inkTall) }
+        } foot: {
+            if b.call.isEmpty { Button("改它") { leave { desk.open(.botEdit(id, "")) } }.buttonStyle(.inkTall) }
+            else {
+                Button("改它") { leave { desk.open(.botEdit(id, "")) } }.buttonStyle(ZoButton(kind: .soft, tall: true, wide: true))
+                Button(b.call) { leave { shell.toTab("give", ["prefill": .str("叫\(b.name)")]) } }.buttonStyle(.inkTall)
+            }
+        }
         .sheet(isPresented: $dress) { LookSheet(title: "「\(b.name)」的角色", id: id, boss: false, start: b.on) { o in Task { await shell.act("botWear", o.args.merging(["id": .str(id)]) { _, new in new }) } } }
     }
     private func job(_ j: Page.Job) -> some View {
@@ -110,7 +118,7 @@ struct BotEditSheet: View {
     struct Page: Decodable, Equatable {
         struct Maker: Decodable, Equatable, Identifiable { var id: String, ai: AiMark }
         struct Lane: Decodable, Equatable, Identifiable { var id: String, name: String, mods: [Named] }
-        var id: String, old: Bool, name: String, ai: String, mods: [String], on: Outfit, ais: [Maker], can: Bool, lanes: [Lane]
+        var id: String, old: Bool, name: String, ai: String, mods: [String], on: Outfit, ais: [Maker], can: Bool, lanes: [Lane], home: String, hint: String
     }
     let id: String, ai: String
     var body: some View {
@@ -138,8 +146,8 @@ private struct BotForm: View {
             Sheet(title: p.old ? "改這個 bot" : "加一個 bot") {
                 VStack(alignment: .leading, spacing: 24) {
                     Dresser(on: $on, id: p.id, name: called).id("top")
-                    FieldBox(label: "名字", place: "例如：設計總監", text: $name, hint: "最多 8 個字", bad: bad, max: 8).onChange(of: name) { bad = nil }
-                    Labeled(title: "它是哪一家的") { Flow { ForEach(p.ais) { a in home(a) } } }
+                    FieldBox(label: "名字", place: "例如：設計總監", text: $name, hint: p.hint, bad: bad, max: 12).onChange(of: name) { bad = nil }
+                    if p.home.isEmpty { Labeled(title: "它是哪一家的") { Flow { ForEach(p.ais) { a in home(a) } } } } else { Text(p.home).font(.subheadline).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }
                     Labeled(title: "負責什麼（可以選好幾個，也可以先不選）", gap: 14) {
                         ForEach(p.lanes) { l in
                             VStack(alignment: .leading, spacing: 6) {
@@ -177,7 +185,7 @@ private struct BotForm: View {
 // MARK: 看一家 AI
 
 struct AiSheet: View {
-    private struct Page: Decodable, Equatable { var id: String, ai: AiMark, n: Int, say: String, hint: String, seats: [BotSeat] }
+    private struct Page: Decodable, Equatable { struct Way: Decodable, Equatable { var line: String, tag: Mark }; var id: String, ai: AiMark, n: Int, say: String, hint: String, seats: [BotSeat], link: Way }
     let id: String
     @Environment(Shell.self) private var shell
     @Environment(Desk.self) private var desk
@@ -196,6 +204,15 @@ struct AiSheet: View {
                         }
                         .accessibilityElement(children: .combine)
                         if !a.hint.isEmpty { Text(a.hint).font(.subheadline).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }
+                        Button { leave { shell.go("link", ["ai": .str(id)]) } } label: {
+                            HStack(spacing: 13) {
+                                Image(systemName: "link").font(.system(size: 17, weight: .semibold)).frame(width: 42, height: 42).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.shelf) }
+                                VStack(alignment: .leading, spacing: 2) { Text("怎麼接上").font(.ming(17, .headline)); Text(a.link.line).font(.note).foregroundStyle(Color.ink2) }.multilineTextAlignment(.leading)
+                                Spacer(minLength: 6); StateTag(mark: a.link.tag); Chev()
+                            }
+                            .padding(.vertical, 13).contentShape(Rectangle()).overlay(alignment: .top) { Hair() }.overlay(alignment: .bottom) { Hair() }
+                        }
+                        .buttonStyle(.card).accessibilityElement(children: .combine)
                         SeatGrid(list: a.seats, pick: { b in leave { desk.open(.bot(b)) } }, add: { leave { desk.open(.botEdit("", id)) } })
                     }
                 } foot: {

@@ -42,7 +42,7 @@ struct GiveView: View {
             }
             if first, !g.how.isEmpty { Text(g.how).font(.subheadline).foregroundStyle(Color.ink3).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) { Blink(size: 8, color: shell.theme["sky"].vivid); Text(g.disp).font(.footnote.weight(.semibold)).contentTransition(.opacity) }.accessibilityElement(children: .combine)
-            SimNote(on: g.sim).padding(.top, 2)
+            SimNote(note: g.note).padding(.top, 2)
         }
     }
     private func chat(_ g: GivePage) -> some View {

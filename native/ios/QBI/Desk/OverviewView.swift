@@ -12,12 +12,14 @@ struct Overview: Decodable, Equatable {
     struct Skills: Decodable, Equatable { struct Row: Decodable, Equatable, Identifiable { var id: String, name: String, sub: String, on: Bool }; var rows: [Row], empty: Words }
     struct Feed: Decodable, Equatable { struct Row: Decodable, Equatable, Identifiable { var id: String, day: String, at: String, head: String, rest: String, task: String }; var n: Int, rows: [Row], empty: String }
     struct Office: Decodable, Equatable { var head: String, text: String }
+    struct Every: Decodable, Equatable { var title: String, text: String, on: Bool, n: Int }
 
     var greet: String, clock: String, playing: Bool, live: String, n: Int, say: String, chief: Face
-    var tiles: [Three], inbox: Int, sim: Bool, auto: Bool, needs: [Need]
+    var tiles: [Three], inbox: Int, auto: Bool, needs: [Need]
+    var note: Notice?
     var office: Office?
     var bare: Words?
-    var crew: Crew, moving: Moving, next: Next
+    var crew: Crew, moving: Moving, next: Next, every: Every
     var digest: Digest?
     var usage: Usage, memory: String, folders: [Folder], skills: Skills, feed: Feed, done: Int
 }
@@ -29,7 +31,7 @@ struct OverviewView: View {
     var body: some View {
         Load("overview") { (o: Overview) in
             Framed(title: "總覽", page: "cover", jump: $jump, jumpAt: .top) { past in hero(o, past) } rest: {
-                if o.sim { SimNote(on: true) }
+                if o.note != nil { SimNote(note: o.note) }
                 if !o.needs.isEmpty { NeedDeck(list: o.needs) }
                 if let f = o.office { office(f) }
                 if let b = o.bare { EmptyBox(words: b, go: "交代第一件事", big: true) { shell.toTab("give") } } else { more(o) }
@@ -62,6 +64,21 @@ struct OverviewView: View {
         }
     }
 
+    /// 沒交代的事，今天自己做了幾次
+    private func every(_ e: Overview.Every) -> some View {
+        Button { shell.toTab("tree", ["face": "schedule", "view": "recur"]) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 19, weight: .semibold)).frame(width: 60, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) { Text(e.title).font(.subheadline.weight(.bold)); Text(e.text).font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if e.on { HStack(alignment: .firstTextBaseline, spacing: 2) { Text("\(e.n)").font(.slim(20)).contentTransition(.numericText(value: Double(e.n))); Text("次").font(.caption.weight(.semibold)) }.fixedSize() }
+                Chev()
+            }
+            .padding(.vertical, 12).contentShape(Rectangle())
+        }
+        .buttonStyle(.card).overlay(alignment: .top) { Hair() }.accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private func more(_ o: Overview) -> some View {
         CrewBox(c: o.crew)
         VStack(alignment: .leading, spacing: 10) {
@@ -72,7 +89,7 @@ struct OverviewView: View {
         .id("moving")
         VStack(alignment: .leading, spacing: 10) {
             HeadRow(title: o.next.title, more: "全部排程") { shell.toTab("tree", ["face": "schedule"]) }
-            if o.next.rows.isEmpty { EmptyBox(words: o.next.empty) { shell.toTab("give") } } else { VStack(spacing: 0) { ForEach(o.next.rows) { r in NextRow(r: r).overlay(alignment: .top) { Hair() } }; Hair() } }
+            if o.next.rows.isEmpty, !o.every.on { EmptyBox(words: o.next.empty) { shell.toTab("give") } } else { VStack(spacing: 0) { every(o.every); ForEach(o.next.rows) { r in NextRow(r: r).overlay(alignment: .top) { Hair() } }; Hair() } }
         }
         VStack(alignment: .leading, spacing: 14) {
             Text("AI 用量").font(.ming(23)).accessibilityAddTraits(.isHeader)

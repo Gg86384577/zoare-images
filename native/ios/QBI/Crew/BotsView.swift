@@ -21,11 +21,12 @@ struct BotsPage: Decodable, Equatable {
         var id: String, title: String, meta: String, tag: Mark, team: [TeamStage], n: Int, sum: String, ais: [Share], say: String
     }
     struct Cases: Decodable, Equatable { var say: String, list: [Case]; var empty: Words? }
-    struct Group: Decodable, Equatable, Identifiable { var id: String, ai: AiMark, say: String, seats: [BotSeat] }
+    struct Group: Decodable, Equatable, Identifiable { var id: String, ai: AiMark, say: String, note: String, seats: [BotSeat] }
     struct Way: Decodable, Equatable { var to: String, icon: String, title: String, text: String }
     struct All: Decodable, Equatable { var usage: Overview.Usage, groups: [Group], ways: [Way] }
 
-    var name: String, named: Bool, chief: Face, n: Int, tail: String, line: String, clock: String, playing: Bool, sim: Bool
+    var name: String, named: Bool, chief: Face, n: Int, tail: String, line: String, clock: String, playing: Bool
+    var note: Notice?
     var ais: [Maker], segs: [Side], zones: [Zone], rest: Words, idle: [Idle]
     var call: Call?
     var cases: Cases?
@@ -73,7 +74,7 @@ private struct BotsBody: View {
         Framed(title: "bot", page: "cover") { past in hero(past) } bar: {
             Seg(list: p.segs.map { Seg.One(id: $0.id, name: $0.name, n: $0.n) }, at: at, pick: pick)
         } rest: {
-            if p.sim { SimNote(on: true) }
+            if p.note != nil { SimNote(note: p.note) }
             if let c = p.cases { CasesPart(c: c) } else if let a = p.all { AllPart(a: a) } else { work }
         }
         .dock(float: true) { if at == "work", p.cases == nil, p.all == nil, !p.idle.isEmpty { IdleDock(list: p.idle) { pick("all") }.transition(.move(edge: .bottom).combined(with: .opacity)) } }

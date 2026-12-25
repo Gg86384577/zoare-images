@@ -35,14 +35,14 @@ export function step({ id, step: sid }) {
   const t = alive(id), s = t?.steps.find((x) => x.id === sid);
   if (!s) return null;
   const x = stepOf(t, s), bot = whoDoes(s);
-  return { title: x.title, who: whoText(s), face: faceOf(s, s.state), ai: aiMark(getAi(bot?.ai)), tag: tag(x.tag), st: s.state, rows: x.rows.map(([k, v]) => ({ k, v })), place: x.place, move: x.move, bot: bot?.id || "", module: s.module };
+  return { title: x.title, who: whoText(s), face: faceOf(s, s.state), ai: aiMark(getAi(bot?.ai)), tag: tag(x.tag), st: s.state, rows: x.rows.map(([k, v]) => ({ k, v })), full: x.full, place: x.place, move: x.move, bot: bot?.id || "", module: s.module };
 }
 /** 輕重緩急那個面板 */
 export const levels = ({ id }) => { const t = alive(id); return t ? { say: levelNow(t), hint: levelHint(), list: levelsOf(t) } : null; };
-/** 改派那個面板。step＝先選哪一站 */
+/** 改派那個面板。step＝先選哪一站。bot＝點名某一個專案、Code，其他的是功能 */
 export function moves({ id, step: sid }) {
   const x = movesOf(alive(id), sid);
-  return x ? { ...x, lanes: x.lanes.map((l) => ({ name: l.name, mods: l.mods.map((m) => ({ ...m, face: faceOf(m.id, m.state) })) })) } : null;
+  return x ? { ...x, lanes: x.lanes.map((l) => ({ name: l.name, mods: l.mods.map(({ bot, ...m }) => ({ ...m, face: bot ? botFace(bot, "idle") : faceOf(m.id, m.state) })) })) } : null;
 }
 
 export const taskActs = {

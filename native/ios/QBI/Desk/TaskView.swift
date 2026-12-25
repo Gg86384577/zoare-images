@@ -136,7 +136,7 @@ struct StepSheet: View {
     let id: String, step: String
     private struct Row: Decodable, Equatable { var k: String, v: String }
     private struct Place: Decodable, Equatable { var id: String, icon: String, name: String, text: String }
-    private struct Page: Decodable, Equatable { var title: String, who: String, st: String, rows: [Row], move: Bool, bot: String, module: String; var face: Face?; var ai: AiMark?; var tag: Mark?; var place: Place? }
+    private struct Page: Decodable, Equatable { var title: String, who: String, st: String, rows: [Row], full: String, move: Bool, bot: String, module: String; var face: Face?; var ai: AiMark?; var tag: Mark?; var place: Place? }
     @Environment(Shell.self) private var shell
     @Environment(Desk.self) private var desk
     @Environment(\.dismiss) private var dismiss
@@ -153,6 +153,12 @@ struct StepSheet: View {
                     }
                     .padding(.horizontal, 16).padding(.vertical, 14).background { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(hot ? shell.theme.soft(p.st) : .shelf) }
                     VStack(spacing: 0) { ForEach(Array(p.rows.enumerated()), id: \.offset) { _, r in SpecRow(k: r.k) { Text(r.v).fixedSize(horizontal: false, vertical: true) } }; Hair() }
+                    if !p.full.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack { Text("整份內容").font(.ming(19, .title3)).accessibilityAddTraits(.isHeader); Spacer(minLength: 8); Button { copy(p.full, shell, say: "整份複製好了") } label: { Label("複製", systemImage: "doc.on.doc") }.buttonStyle(.soft) }
+                            LongText(list: p.full.components(separatedBy: "\n")).textSelection(.enabled)
+                        }
+                    }
                     if let at = p.place { IconRow(icon: Icon.name(at.icon), title: at.name, text: at.text) { dismiss(); later { shell.go("project", ["id": .str(at.id)]) } } }
                     HStack(spacing: 10) {
                         Button("看這個 bot") { dismiss(); later { if p.bot.isEmpty { shell.go("module", ["id": .str(p.module)]) } else { shell.toTab("bots", ["id": .str(p.bot)]) } } }.buttonStyle(ZoButton(kind: .ghost, wide: true))

@@ -10,15 +10,18 @@ import { office, todoCount } from "../../../app/js/data/office.js";
 import { bookOf } from "../../../app/js/data/palette.js";
 import { choicesOf, colorOf, prefs, setColor } from "../../../app/js/data/prefs.js";
 import { usage } from "../../../app/js/data/usage.js";
+import { link as linked } from "../../../app/js/data/work.js";
 import openUp from "../../../app/js/console/boot.js";
 import { picture } from "../shop/card.js";
 import { doneList, overview, overviewActs } from "./overview.js";
-import { back, needActs, needs } from "./needs.js";
+import { again, back, needActs, needs } from "./needs.js";
 import { tree } from "./tree.js";
 import { levels, moves, step, task, taskActs } from "./task.js";
 import { adjust, give, giveActs, picks, skill } from "./give.js";
 import { ear, hear, hearOther, mic, voiceActs } from "./voice.js";
 import { ai, aiEdit, bot, botActs, botEdit, bots, chief, duties, looks, wearing } from "./bots.js";
+import { every, job, quad, repeat, schedule, scheduleActs } from "./schedule.js";
+import { link, linkActs } from "./link.js";
 import { tint } from "../tint.js";
 import { chat } from "../../../app/js/console/chat.js";
 import { voice } from "../../../app/js/console/heard.js";
@@ -38,9 +41,9 @@ async function boot() {
 }
 
 host({
-  views: { theme, tabs, picture, overview, doneList, needs, back, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint },
-  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, color: ({ id }) => { setColor("console", id); } },
-  stores: [prefs, crew, memory, usage, office, chat, voice],
+  views: { theme, tabs, picture, overview, doneList, needs, back, again, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint, schedule, job, quad, repeat, every, link },
+  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, ...scheduleActs, ...linkActs, color: ({ id }) => { setColor("console", id); } },
+  stores: [prefs, crew, memory, usage, office, chat, voice, linked],
   boot,
 });
 

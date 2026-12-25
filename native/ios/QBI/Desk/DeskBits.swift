@@ -35,6 +35,11 @@ enum Panel: Identifiable, Hashable {
     case ai(String)                     // 看一家 AI
     case aiEdit(String)                 // 改一家 AI；空的＝加一個新的
     case chief                          // 幫調度員取名字、換角色
+    case again(String)                  // 再試一次之前補一句：哪一站
+    case job(String)                    // 排程那一頁點一件事：看細節、移到另一格
+    case quad(String)                   // 一格裡全部的事
+    case turn(String)                   // 一條固定班表
+    case every(String)                  // 一件每天自動做的
     var id: Self { self }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
@@ -54,6 +59,11 @@ enum Panel: Identifiable, Hashable {
         case .ai(let id): Route("ai", ["id": .str(id)])
         case .aiEdit(let id): Route("aiEdit", ["id": .str(id)])
         case .chief: Route("chief")
+        case .again(let key): Route("again", ["key": .str(key)])
+        case .job(let id): Route("job", ["id": .str(id)])
+        case .quad(let id): Route("quad", ["id": .str(id)])
+        case .turn(let id): Route("repeat", ["id": .str(id)])
+        case .every(let id): Route("every", ["id": .str(id)])
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -74,6 +84,11 @@ enum Panel: Identifiable, Hashable {
         case "ai": self = .ai(id)
         case "aiEdit": self = .aiEdit(id)
         case "chief": self = .chief
+        case "again": self = .again(p["key"]?.string ?? "")
+        case "job": self = .job(id)
+        case "quad": self = .quad(id)
+        case "repeat": self = .turn(id)
+        case "every": self = .every(id)
         default: return nil
         }
     }
@@ -97,6 +112,11 @@ struct PanelView: View {
         case .ai(let id): AiSheet(id: id)
         case .aiEdit(let id): AiEditSheet(id: id)
         case .chief: ChiefSheet()
+        case .again(let key): AgainSheet(key: key)
+        case .job(let id): JobSheet(id: id)
+        case .quad(let id): QuadSheet(id: id)
+        case .turn(let id): TurnSheet(id: id)
+        case .every(let id): EverySheet(id: id)
         }
     }
 }
@@ -292,11 +312,23 @@ struct ClockButton: View {
         }
     }
 }
-/// 正式版：bot 還沒接上，講清楚
+/// 正式版才有的提醒：還沒有 AI 接上、很久沒人來領工作、別支手機在分配。旁邊一顆帶他去處理；沒事就什麼都沒有
+struct Notice: Decodable, Equatable { var b: String, t: String, go: String, label: String }
 struct SimNote: View {
-    let on: Bool
+    let note: Notice?
+    @State private var busy = false
+    @Environment(Shell.self) private var shell
     var body: some View {
-        if on { HStack(alignment: .firstTextBaseline, spacing: 8) { Image(systemName: "info.circle").imageScale(.small); rich("**bot 還沒接上。**只走流程，不會真的發文、下單。").fixedSize(horizontal: false, vertical: true) }.font(.note).foregroundStyle(Color.ink2).accessibilityElement(children: .combine) }
+        if let n = note {
+            HStack(spacing: 10) {
+                Image(systemName: n.go == "mine" ? "iphone" : "info.circle").font(.system(size: 15, weight: .semibold))
+                (Text(n.b).bold() + Text(n.t)).font(.footnote).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(n.label) { if n.go == "mine" { busy = true; Task { await shell.act("linkMine"); busy = false } } else { shell.go("link") } }.buttonStyle(ZoButton(kind: .soft, back: .shelf)).fixedSize().disabled(busy)
+            }
+            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
+            .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(Color.hair, lineWidth: 1) }
+        }
     }
 }
 /// 還沒有東西的時候：一句話＋一條路

@@ -176,6 +176,7 @@ struct AllPart: View {
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.card)
+                if !g.note.isEmpty { Text(g.note).font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true).padding(.top, -10) }
                 SeatGrid(list: g.seats, pick: { desk.open(.bot($0)) }, add: { desk.open(.botEdit("", g.id)) })
             }
         }

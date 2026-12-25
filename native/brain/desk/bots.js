@@ -1,13 +1,15 @@
 // bot 區：誰正在做、誰等你、誰在待命；一個案子派了幾個 bot；名單上每一個 bot。還有它們的面板：看一個、改它、換角色、一家 AI、調度員。
 import { clockNow, desk, getTask, viewCtx } from "../../../app/js/data/console.js";
 import { LANES, MODULES, getModule } from "../../../app/js/data/dispatch.js";
-import { CHIEF_IDEAS, CHIEF_NAME, SHAPES, chiefLook, chiefName, chiefNamed, getAi, getBot, listAis, listBots, nextLook, saveBot, teamOf, whoDoes } from "../../../app/js/data/crew.js";
+import { CHIEF_IDEAS, CHIEF_NAME, SHAPES, chiefLook, chiefName, chiefNamed, getAi, getBot, kindName, listAis, listBots, nextLook, saveBot, teamOf, whoDoes } from "../../../app/js/data/crew.js";
 import { OUT_ZONES, ZONES, casesOf, floorOf } from "../../../app/js/data/floor.js";
 import { FIG_KINDS, FIG_MATS, LOOKS, isPic } from "../../../app/js/data/figures.js";
 import { BOT_COLORS, botColor } from "../../../app/js/data/palette.js";
 import { clockText, isLive, viewOf } from "../../../app/js/console/view.js";
-import { NO_CASES, REST, ROW_GO, VIEW_NAMES, WAYS, alsoSay, bigOf, callOf, caseSay, casesSay, groupSay, moreSay, restOf, rowSay, segCount } from "../../../app/js/console/bots.js";
-import { CHIEF_SAY, aiCount, dressSay, dropAi, dropBot, dutyLine, dutyNotes, flipDuty, heldSay, keepAi, keepBot, keepChief, nextColor, placesOf, seatDoes, seatTag, wornBy, zoneSay } from "../../../app/js/console/botsheets.js";
+import { linkNote } from "../../../app/js/data/work.js";
+import { linkOf } from "../../../app/js/console/link.js";
+import { NO_CASES, REST, ROW_GO, VIEW_NAMES, WAYS, alsoSay, bigOf, callOf, caseSay, casesSay, groupNote, groupSay, moreSay, restOf, rowSay, segCount } from "../../../app/js/console/bots.js";
+import { CHIEF_SAY, NAME_HINT, aiCount, callHim, dressSay, dropAi, dropBot, dutyLine, dutyNotes, flipDuty, fromFacts, heldSay, homeSay, keepAi, keepBot, keepChief, nextColor, placesOf, seatDoes, seatSay, seatTag, wornBy, zoneSay } from "../../../app/js/console/botsheets.js";
 import { FOLLOW, OWN_PIC, TABS, figFor, randomLook, wearSay } from "../../../app/js/console/lookpick.js";
 import { holdText } from "../../../app/js/console/memo.js";
 import { FACE, mateOf, stagesIn } from "../../../app/js/console/team.js";
@@ -54,7 +56,7 @@ function caseBox(c) {
 
 /* ---------------------------------------------------------------- 全部 bot */
 
-const seat = (b) => ({ id: b.id, name: b.name, face: botFace(b, b.zone), does: seatDoes(b), tag: tag(seatTag(b)), say: `${b.name}，${ZONES[b.zone].label}。負責${b.duty}` });
+const seat = (b) => ({ id: b.id, name: b.name, face: botFace(b, b.zone), does: seatDoes(b), tag: tag(seatTag(b)), say: seatSay(b) });
 
 /** 還沒跳出去：剛交代的那件事點到的 bot 先當作待命（大數字照真的算） */
 function wait(f, id) {
@@ -66,13 +68,13 @@ export function bots({ view = "work", launch = "", hold = false } = {}) {
   const real = floor(), f = launch && hold ? wait(real, launch) : real, now = clockNow(), t = launch ? getTask(launch) : null, call = callOf(t), mine = (b) => Number(b.job?.taskId === launch), [n, tail] = bigOf(view, f.counts);
   const lead = OUT_ZONES.find((z) => (z === "wait" || z === "stuck") && f.zones[z].length) || "", cases = view === "cases" ? casesOf(desk.get(), viewCtx(now)) : null;
   return {
-    name: chiefName(), named: chiefNamed(), chief: chiefFace(f.counts.work ? "work" : "idle"), n, tail, line: restOf(f.counts), clock: isLive ? "" : clockText(now), playing: !!desk.get().playing, sim: isLive,
+    name: chiefName(), named: chiefNamed(), chief: chiefFace(f.counts.work ? "work" : "idle"), n, tail, line: restOf(f.counts), clock: isLive ? "" : clockText(now), playing: !!desk.get().playing, note: linkNote(),
     ais: f.byAi.map(({ ai, total, work }) => ({ id: ai.id, ai: aiMark(ai), total, work })), segs: VIEWS.map((id, i) => ({ id, name: VIEW_NAMES[i], n: segCount(id, f) })),
     call: call ? { ...call, who: [...new Set(teamOf(t).map((x) => x.bot.id))] } : null,
     zones: view === "work" ? OUT_ZONES.filter((z) => f.zones[z].length).map((z) => ({ id: z, label: ZONES[z].label, hint: ZONES[z].hint || "", lead: z === lead, list: [...f.zones[z]].sort((a, b) => mine(b) - mine(a)).map(out) })) : [],
     rest: words(REST(!!call)), idle: f.bots.filter((b) => b.zone === "idle").map((b) => ({ id: b.id, name: b.name, face: botFace(b, "idle") })),
     cases: cases ? { say: casesSay(cases), list: cases.map(caseBox), empty: cases.length ? null : words(NO_CASES) } : null,
-    all: view === "all" ? { usage: usageBox(), groups: f.byAi.map((x) => ({ id: x.ai.id, ai: aiMark(x.ai), say: groupSay(x), seats: f.bots.filter((b) => b.ai === x.ai.id).map(seat) })), ways: WAYS } : null,
+    all: view === "all" ? { usage: usageBox(), groups: f.byAi.map((x) => ({ id: x.ai.id, ai: aiMark(x.ai), say: groupSay(x), note: groupNote(x.ai), seats: f.bots.filter((b) => b.ai === x.ai.id).map(seat) })), ways: WAYS } : null,
   };
 }
 
@@ -86,13 +88,14 @@ export function bot({ id }) {
     job: j ? { task: j.taskId, inbox: b.zone === "wait" || b.zone === "stuck", k: { wait: "need", stuck: "stuck" }[b.zone] || "", label: ZONES[b.zone].label, text: j.text, sub: `${zoneSay(b)}，${j.note}` } : null,
     mods: me.mods.map((m) => ({ id: m, name: getModule(m).name, desc: getModule(m).desc, on: desk.get().modulesOn[m] !== false })),
     places: placesOf(me).map((p) => ({ id: p.id, icon: p.icon, name: p.name, text: holdText(p) })), on: wearing({ ...me, id }),
+    kind: me.from ? kindName(me) : "", facts: fromFacts(me).map(([k, v]) => ({ k, v })), call: callHim(me),      // 自己報到的專案、Code：是哪一種、在做什麼、「交代它」那一顆
   };
 }
 export function ai({ id }) {
   const a = getAi(id);
   if (!a) return null;
-  const list = floor().bots.filter((b) => b.ai === id);
-  return { id, ai: aiMark(a), n: list.length, say: aiCount(list.filter((b) => b.zone === "work").length, list.length), hint: a.hint || "", seats: list.map(seat) };
+  const list = floor().bots.filter((b) => b.ai === id), at = linkOf(id);
+  return { id, ai: aiMark(a), n: list.length, say: aiCount(list.filter((b) => b.zone === "work").length, list.length), hint: a.hint || "", seats: list.map(seat), link: { line: at.line, tag: tag(at.tag) } };
 }
 
 /* ---------------------------------------------------------------- 改 bot、加 bot */
@@ -108,7 +111,7 @@ export function botEdit({ id = "", ai: home = "" } = {}) {
   if (id && !old) return null;
   return {
     id, old: !!old, name: old?.name || "", ai: old?.ai || (getAi(home) ? home : listAis()[0].id), mods: old?.mods || [], on: wearing(old || { look: nextLook(), color: nextColor(), id: "new" }),
-    ais: listAis().map((a) => ({ id: a.id, ai: aiMark(a) })), can: !!old && listBots().length > 1,
+    home: old?.from ? homeSay(old) : "", hint: NAME_HINT, ais: listAis().map((a) => ({ id: a.id, ai: aiMark(a) })), can: !!old && listBots().length > 1,
     lanes: Object.entries(LANES).map(([lane, name]) => ({ id: lane, name, mods: MODULES.filter((m) => m.lane === lane).map((m) => ({ id: m.id, name: m.name })) })),
   };
 }

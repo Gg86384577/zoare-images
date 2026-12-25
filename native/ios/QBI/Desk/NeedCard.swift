@@ -10,7 +10,8 @@ struct Draft: Decodable, Equatable {
     var money: Money?
 }
 struct Ask: Decodable, Equatable { var key: String, draft: Draft, after: String, why: String, lock: String, ask: String }
-struct Stuck: Decodable, Equatable { var key: String, why: String, tip: String, help: Bool }
+/// help＝要不要放「叫 bot 解決」；more＝按「再試一次」先開面板，可以補一句
+struct Stuck: Decodable, Equatable { var key: String, why: String, tip: String, help: Bool, more: Bool }
 struct Need: Decodable, Equatable, Identifiable {
     var key: String, task: String, title: String, meta: String, say: String
     var face: Face?
@@ -87,9 +88,9 @@ struct AskBody: View {
                 if !a.lock.isEmpty { HStack(alignment: .firstTextBaseline, spacing: 8) { Image(systemName: "exclamationmark.triangle").font(.system(size: 12, weight: .bold)).frame(width: 16); Text(a.lock) } }
                 if !a.ask.isEmpty { Text(a.ask).foregroundStyle(Color.ink3).padding(.top, 2) }
             }
-            .font(.footnote.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            .font(.footnote.weight(.medium)).fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 /// 退回／以後都同意／同意。按下去先蓋章，再真的送出；沒成功就把章收回來
@@ -126,8 +127,9 @@ struct StuckBody: View {
 struct StuckActs: View {
     let s: Stuck
     @Environment(Shell.self) private var shell
+    @Environment(Desk.self) private var desk
     var body: some View {
-        Button("再試一次") { Task { await shell.act("tryAgain", ["key": .str(s.key)]) } }.buttonStyle(Pale(kind: s.help ? .white : .ink))
+        Button("再試一次") { if s.more { desk.open(.again(s.key)) } else { Task { await shell.act("tryAgain", ["key": .str(s.key)]) } } }.buttonStyle(Pale(kind: s.help ? .white : .ink))
         if s.help { Button("叫 bot 解決") { Task { await shell.act("callHelp", ["key": .str(s.key)]) } }.buttonStyle(Pale(kind: .ink)) }
     }
 }
@@ -157,9 +159,38 @@ struct DraftBox: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.paper) }
     }
     private var label: some View { Text(d.label).font(.note).foregroundStyle(Color.ink2) }
-    private var lines: some View {
-        ForEach(Array(d.lines.enumerated()), id: \.offset) { i, l in Text(l).font(.footnote.weight(i == 0 ? .bold : .regular)).lineLimit(full ? nil : i == 0 ? 2 : 1).fixedSize(horizontal: false, vertical: true) }
+    @ViewBuilder private var lines: some View {
+        if full { LongText(list: d.lines, lead: true) } else { ForEach(Array(d.lines.enumerated()), id: \.offset) { i, l in Text(l).font(.footnote.weight(i == 0 ? .bold : .regular)).lineLimit(i == 0 ? 2 : 1).fixedSize(horizontal: false, vertical: true) } }
     }
+}
+/// 一行一行的長文字：太長的先放一半，按了看全部（決定要不要同意之前，要看得到整份）。lead＝第一行是標題，粗一點
+struct LongText: View {
+    let list: [String]
+    var lead = false
+    @State private var all = false
+    private let keep = 14
+    var body: some View {
+        let long = list.count > keep + 2 && !all
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(Array((long ? Array(list.prefix(keep)) : list).enumerated()), id: \.offset) { i, l in linked(l).font(.footnote.weight(lead && i == 0 ? .bold : .regular)).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
+            if long { Button { withAnimation(.glide) { all = true } } label: { HStack(spacing: 5) { Text("看全部，還有 \(list.count - keep) 行"); Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)) }.font(.footnote.weight(.bold)).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+/// 一行字裡的網址點得開（只認 http 開頭的）
+func linked(_ s: String) -> Text {
+    guard s.contains("http"), let find = try? Regex("https?://[^\\s<>\"'）」』】]+") else { return Text(s) }
+    var out = AttributedString(), rest = Substring(s.kept)
+    while let hit = rest.firstMatch(of: find) {
+        out += AttributedString(rest[..<hit.range.lowerBound])
+        var word = AttributedString(rest[hit.range])
+        word.link = URL(string: String(rest[hit.range]).replacingOccurrences(of: "\u{2060}", with: "")); word.underlineStyle = .single; word.foregroundColor = .ink
+        out += word
+        rest = rest[hit.range.upperBound...]
+    }
+    out += AttributedString(rest); out.languageIdentifier = "zh-Hant-TW"          // 不寫的話，手機設英文、簡體的人看到的標點會跑掉
+    return Text(out)
 }
 /// 宣傳圖草稿：一小頁型錄。big＝整張（大標、價格、另外兩款）
 struct PosterView: View {
@@ -208,6 +239,28 @@ struct BackSheet: View {
                     HStack(spacing: 10) {
                         Button("先不要") { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true))
                         Button { let said = why; dismiss(); later { Task { await shell.act("sendBack", ["key": .str(key), "why": .str(said)]) } } } label: { Label(w.name, systemImage: "arrow.uturn.backward") }.buttonStyle(ZoButton(kind: .ink, wide: true))
+                    }
+                }
+            }
+        }
+        .presentationBackground(Color.paper)
+    }
+}
+/// 再試一次：有真的 AI 在做的時候，先讓你補一句（價格、日期…），來做的那個看得到
+struct AgainSheet: View {
+    let key: String
+    private struct Words: Decodable, Equatable { var name: String, body: String, label: String, hint: String, eg: String }
+    @Environment(Shell.self) private var shell
+    @Environment(\.dismiss) private var dismiss
+    @State private var more = ""
+    var body: some View {
+        Load("again", ["key": .str(key)]) { (got: Words?) in
+            Sheet(title: got?.name ?? "再試一次") {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let w = got { Text(w.body).font(.subheadline).fixedSize(horizontal: false, vertical: true); FieldBox(label: w.label, place: w.eg, text: $more, hint: w.hint, max: 200, lines: 3) }
+                    HStack(spacing: 10) {
+                        Button("先不要") { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true))
+                        Button { let said = more; dismiss(); later { Task { await shell.act("tryAgain", ["key": .str(key), "more": .str(said)]) } } } label: { Label(got?.name ?? "再試一次", systemImage: "arrow.clockwise") }.buttonStyle(ZoButton(kind: .ink, wide: true))
                     }
                 }
             }
