@@ -58,7 +58,7 @@ test("收了什麼資料：隱私申報跟隱私權政策寫的一樣", async ()
   const { legalHtml } = await import("../../../app-legal.js"), page = legalHtml("app");
   const told = (p) => [...read(p).matchAll(/<key>NSPrivacyCollectedDataType<\/key>\s*<string>NSPrivacyCollectedDataType(\w+)<\/string>/g)].map((m) => m[1]).sort();
   // 隱私權政策裡的哪幾個字 → Apple 叫它什麼
-  const MALL = [["顯示名稱", "UserID"], ["收件人", "Name"], ["手機", "PhoneNumber"], ["取貨門市", "PhysicalAddress"], ["匯款後五碼", "PaymentInfo"], ["買了什麼", "PurchaseHistory"], ["附的照片", "PhotosorVideos"], ["許願", "OtherUserContent"]];
+  const MALL = [["顯示名稱", "UserID"], ["收件人", "Name"], ["手機", "PhoneNumber"], ["取貨門市", "PhysicalAddress"], ["匯款後五碼", "PaymentInfo"], ["買了什麼", "PurchaseHistory"], ["附的照片", "PhotosorVideos"], ["許願", "OtherUserContent"], ["LINE ID", "OtherUserContactInfo"]];      // LINE ID＝VIP 放在自己商城上給客人找他的
   for (const [word, kind] of MALL) { assert.ok(page.includes(word), `隱私權政策沒有寫「${word}」`); assert.ok(told(APPS.ZOARE.say).includes(kind), `商城的隱私申報少了 ${kind}（${word}）`); }
   assert.deepEqual(told(APPS.ZOARE.say), MALL.map((m) => m[1]).sort(), "多寫了、少寫了");
   assert.deepEqual(told(APPS.QBI.say), ["OtherUserContent", "UserID"]);

@@ -153,12 +153,13 @@ export const halfScreen = (away) => screen("half", {
 });
 
 /** 一個字都沒聽到：用一句話說清楚為什麼，後面一定有路走（再試、打字、看示範）。why＝這台裝置自己的說法 [大字, 補充] */
-const FAIL = { empty: ["捷徑傳來的是空的", "可能還沒開口就結束了，再說一次就好"], silent: ["沒聽到聲音", "靠近手機一點，再說一次"], network: ["網路斷了一下", "聽懂說話要連網路。換個收訊好的地方再試一次"] };
+const FAIL = { empty: ["捷徑傳來的是空的", "可能還沒開口就結束了，再說一次就好"], silent: ["沒聽到聲音", "靠近手機一點，再說一次"], network: ["網路斷了一下", "聽懂說話要連網路。換個收訊好的地方再試一次"],
+  tap: ["點一下，開始說", "從別的地方打開的，不會自己開始聽。你點了才算"] };      // tap＝別的 app、網頁叫出來的（手機 app）：麥克風不會自己打開
 export function failScreen(kind, why = null) {
-  const quiet = kind === "silent" || kind === "empty", [title, note] = why || FAIL[kind] || FAIL.silent, off = kind === "unavailable";
+  const tap = kind === "tap", quiet = tap || kind === "silent" || kind === "empty", [title, note] = why || FAIL[kind] || FAIL.silent, off = kind === "unavailable";
   return screen("deaf", {
-    now: quiet ? "沒聽到" : "改看示範，或用打字的", title, note, tries: { title: quiet ? "不知道怎麼說？點一句看看" : "點一句，看看會怎麼做", list: quiet ? examples().slice(0, 3) : examples() },
-    acts: off ? [{ ...TYPE, kind: "ink" }] : [TYPE, act(quiet ? "再說一次" : "再試一次", "ink", "again", "mic")], hint: "再試一次",
+    now: tap ? "還沒開始聽" : quiet ? "沒聽到" : "改看示範，或用打字的", title, note, tries: { title: quiet ? "不知道怎麼說？點一句看看" : "點一句，看看會怎麼做", list: quiet ? examples().slice(0, 3) : examples() },
+    acts: off ? [{ ...TYPE, kind: "ink" }] : [TYPE, act(tap ? "開始說" : quiet ? "再說一次" : "再試一次", "ink", "again", "mic")], hint: tap ? "開始說" : "再試一次",
   });
 }
 /** 改用打字。deaf＝這裡不能用麥克風 */

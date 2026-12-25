@@ -28,7 +28,8 @@ const SHOP = {
       ["登入", "你選 LINE、Google 或 Apple 登入時，它們給我們一組代號和你的顯示名稱，用來認得是你。我們拿不到你的密碼，也不會讀你的信箱、聯絡人或好友名單。"],
       ["訂單", "收件人、手機、取貨門市、備註、買了什麼、金額、匯款後五碼。用來出貨、對帳、通知你。"],
       ["購物車、許願、會員", "你放進購物車的、你許願的內容和附的照片、會員等級和到期日。只用來做這幾個功能。"],
-      ["我的商城（VIP）", "你放上去給客人看的店名、商品、售價、照片。成本和公式只留在你的手機，只有你要搬到別支手機的時候，才會跟著暫存在伺服器。"],
+      ["我的商城（VIP）", "你放上去給客人看的店名、介紹、LINE ID、商品、售價、照片。成本和公式平常只留在你的手機。"],
+      ["裝到手機、換手機", "你打開「裝到手機」，或要搬到別支手機的時候，購物車、收藏和整個商城（連成本、公式、客人的單）會暫存一份在伺服器，讓另一邊接過去，拿走就刪。"],
       ["在 VIP 的商城下單", "你留的名字、聯絡方式、取貨方式和買了什麼，會交給那一家店的老闆處理。"],
       ["LINE 官方帳號", "你傳來的文字和照片，用來回覆你。也會記下你問過哪些商品和系列，有相關的新品時通知你。"],
     ], p: ["不收集：位置、通訊錄、廣告識別碼。照片只有你自己選的那幾張。信用卡資料不會經過我們。", "瀏覽器和 app 裡只記登入、購物車和你的設定，沒有追蹤用的。"] },
@@ -44,7 +45,7 @@ const SHOP = {
     { h: "放多久", rows: [
       ["批發、女裝的訂單", `${day(D.order)}，之後自動刪除`], ["代購的訂單", `${day(D.daigou)}，之後自動刪除`], ["購物車", `${day(D.cart)}沒有動就刪除`], ["會員等級", `到期後 ${day(D.tier)}`],
       ["許願", `留到你拿掉為止；附的照片 ${day(D.wishPic)}`], ["我的商城", `${day(D.mall)}沒有更新就刪除`], ["從 VIP 商城下的單", day(D.mallOrder)], ["app 裡的通知", day(D.note)],
-      ["你的名字", `最後一次登入之後 ${day(D.name)}；跟我們在 LINE 說過話的，暱稱留到你刪除帳號`], ["LINE 的對話", `給自動回覆看的最近幾句 ${day(D.talk)}；你問過什麼 ${day(D.asked)}；問過哪些系列 ${day(D.tags)}`], ["換手機的暫存", `拿走就刪，沒拿走 ${day(D.move)}`],
+      ["你的名字", `最後一次登入之後 ${day(D.name)}；跟我們在 LINE 說過話的，暱稱留到你刪除帳號`], ["LINE 的對話", `給自動回覆看的最近幾句 ${day(D.talk)}；你問過什麼 ${day(D.asked)}；問過哪些系列 ${day(D.tags)}`], ["裝到手機、換手機的暫存", `拿走就刪，沒拿走 ${day(D.move)}`],
     ], p: ["法律規定要留的帳，照法律規定的時間留。"] },
     { h: "你可以做的事", li: [
       ["刪除帳號", "在 app「我的」最下面按「刪除帳號」。名字、收件資料、購物車、許願、會員、商城和 LINE 的對話紀錄馬上刪除；買過的紀錄只留金額和品項對帳，看不出是誰。還有沒完成的訂單，要先收到或取消。"],
@@ -56,7 +57,7 @@ const SHOP = {
     { h: "內容有改的時候", p: ["會改最上面的日期；有大的改變，會在 app 或 LINE 告訴你。"] },
   ],
   en: ["ZOARÉ is a wholesale and personal-shopping service in Taiwan. This policy covers the ZOARÉ shop app and website and our LINE Official Account.",
-    "What we collect: an identifier and display name from the sign-in provider you choose (LINE, Google or Apple); order details (recipient name, phone, pick-up store, items, amounts, last five digits of the transfer account); cart, wish requests and the photo you attach; membership status; the shop content VIP members choose to publish; and messages you send to our LINE Official Account. We do not collect location, contacts or advertising identifiers, we do not show ads and we do not track you across apps or websites. We request only basic profile information from Google and Apple and never read your email.",
+    "What we collect: an identifier and display name from the sign-in provider you choose (LINE, Google or Apple); order details (recipient name, phone, pick-up store, items, amounts, last five digits of the transfer account); cart, wish requests and the photo you attach; membership status; the shop content VIP members choose to publish (shop name, introduction, LINE ID, products, prices and photos); and messages you send to our LINE Official Account. We do not collect location, contacts or advertising identifiers, we do not show ads and we do not track you across apps or websites. We request only basic profile information from Google and Apple and never read your email.",
     "Who receives it: Cloudflare (hosting), LINE, Google and Apple (sign-in; LINE messages), Anthropic (its Claude model reads your LINE display name and the messages, product photos and payment screenshots you send to our LINE account so we can reply), Grok Bot (hosted by Cursor; when enabled, it reads the text of messages sent to our LINE account to help us reply), GitHub and similar image hosts (product photos load from them, so they see your IP address, but not who you are or what you buy), 7-ELEVEN (delivery), the owner of a VIP member's shop if you order from that shop, and authorities where the law requires it. We never sell your data.",
     `Retention: wholesale orders ${D.order} days, personal-shopping orders ${D.daigou} days, cart ${D.cart} days, shop orders ${D.mallOrder} days, notifications ${D.note} days, display name ${D.name} days after the last sign-in.`,
     `Deletion: in the app, open 我的 (Me) and tap 刪除帳號 (Delete account). Your name, delivery details, cart, wishes, membership, shop and LINE chat records are deleted at once; past purchases keep only items and amounts and can no longer be linked to you. For any other request, message our LINE Official Account; we reply within ${LEGAL.answer} days.`],
@@ -69,6 +70,7 @@ const DESK = {
     { h: "誰看得到", p: ["真的訂單和客人資料，只有 ZOARÉ 老闆本人的鑰匙打得開。"] },
     { h: "收集什麼，拿來做什麼", li: [
       ["交代的事", "你打的字、分配給哪個 bot、排程和記憶，存在這支手機上。接上 AI 之後，要給它們做的工作會放一份在我們的伺服器。"],
+      ["裝到手機", "在網頁版打開「裝到手機」的時候，交代過的事、規矩和記憶會暫存一份在伺服器，讓手機上的 app 接過去，拿走就刪。"],
       ["聲音", "按了麥克風才會聽。聲音由 iPhone 的語音辨識變成文字，QBI bot 不錄音、不保存聲音。"],
       ["後台", "訂單、客人和收件資料，只用來對帳、叫貨、寄貨。客人的權利寫在 ZOARÉ 商城的隱私權政策。"],
       ["小工具、嘿 Siri", "只用這支手機上的資料。鎖定畫面的小工具只寫有幾件，不寫內容。"],
@@ -78,12 +80,12 @@ const DESK = {
       ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱和長號碼會先遮掉；你同意照著送出去的那一份，會原樣交給它。"],
       ["Apple", "iPhone 的語音辨識和 Siri，照你在 iPhone 裡的設定。"],
     ] },
-    { h: "放多久", rows: [["手機上的", "留到你清掉，或刪掉 app"], ["要給 AI 做的工作", "伺服器上只留最新的一份"], ["AI 做完的結果", `伺服器上 ${day(D.job)}；每天自動做的 ${day(D.row)}`], ["訂單和客人", "跟 ZOARÉ 商城的隱私權政策一樣"]] },
+    { h: "放多久", rows: [["手機上的", "留到你清掉，或刪掉 app"], ["要給 AI 做的工作", "伺服器上只留最新的一份"], ["裝到手機的暫存", `拿走就刪，沒拿走 ${day(D.move)}`], ["AI 做完的結果", `伺服器上 ${day(D.job)}；每天自動做的 ${day(D.row)}`], ["訂單和客人", "跟 ZOARÉ 商城的隱私權政策一樣"]] },
     { h: "你可以做的事", li: [["停掉一家 AI", "在「接上 AI」點那一家，按「先不要接」，它的網址馬上不能用。"], ["清掉手機上的資料", "在「設定」最下面按「清空 bot 的事」。刪掉 app，手機上的就不見了；重新裝的時候要再登入一次。"]] },
     { h: "內容有改的時候", p: ["會改最上面的日期。"] },
   ],
   en: ["QBI bot is an internal work app used by ZOARÉ to manage orders and assign work to AI assistants. Real orders and customer data can be opened only with the owner's own key.",
-    "Tasks, schedules and notes are kept on the device; work meant for a connected AI service is also placed on our server. Speech is captured only after the microphone button is tapped and is turned into text by iOS speech recognition; audio is never recorded or stored. Order and customer data is used only for bookkeeping, purchasing and shipping. We do not collect location, contacts or advertising identifiers, show ads or track users.",
+    "Tasks, schedules and notes are kept on the device; work meant for a connected AI service is also placed on our server. When the owner moves from the web version to the phone app, a copy is held on our server for up to ${D.move} days so the app can pick it up, and is deleted once collected. Speech is captured only after the microphone button is tapped and is turned into text by iOS speech recognition; audio is never recorded or stored. Order and customer data is used only for bookkeeping, purchasing and shipping. We do not collect location, contacts or advertising identifiers, show ads or track users.",
     `Data is hosted on Cloudflare. Work is shared only with the AI services the owner connects (Claude, ChatGPT, Grok, Muse). When a different service takes a task over, phone numbers, e-mail addresses and long numbers are removed first, except in text the owner has approved to be sent as written. Their results are kept on the server for ${D.job} days.`],
 };
 

@@ -69,6 +69,8 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         var say = "", went: Heard.Way?, leaving = false, gone = false
         /// 聽：接著哪一句說、已經收下的幾段、正在變的這一段、第幾段、為什麼收工
         var before = "", parts: [String] = [], live = "", heard = false, began = false, closing = "", rounds = 0
+        /// 「接著說」是從「好像還沒說完」那一張按的：沒有再講就回那一張（是哪一種：away 離開過）｜現在這一張「還沒說完」是哪一種
+        var half: String?, asked2 = ""
         var quiet: Task<Void, Never>?, first: Task<Void, Never>?, skip: (() -> Void)?
     }
 
@@ -87,7 +89,8 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
 
     func begin(_ text: String, _ from: String) {
         self.from = from; said = text
-        if text.isEmpty { if from.isEmpty { hear() } else { fail("empty") } } else if demo { play(text) } else { think() }
+        // 別的 app、網頁叫出來的（link）：不會自己開始聽，要他點了才聽
+        if text.isEmpty { if from.isEmpty { hear() } else { fail(from == "link" ? "tap" : "empty") } } else if demo { play(text) } else { think() }
     }
 
     // MARK: 等一下再做
@@ -110,7 +113,10 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
 
     /// 開始聽。keep＝接著剛剛那句說（不是重說）
     func hear(keep: Bool = false) {
+        let half = keep && page?.phase == "half" ? my.asked2 : nil
         calm()
+        owe()
+        my.half = half
         my.before = keep ? said : ""
         if !keep { from = ""; my.mod = ""; my.job = false } else if demo { from = "" }
         cut = false; my.parts = []; my.live = ""; my.heard = false; my.began = false; my.rounds = 0; full = false
@@ -128,7 +134,7 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         do {
             try ear.open { [weak self] in self?.news($0) }
             if !my.began {
-                my.began = true; now = mic.words.on
+                my.began = true; my.deaf = ""; now = mic.words.on                    // 開得起來了：之前「這裡不能用麥克風」就不算了
                 UIImpactFeedbackGenerator(style: .soft).impactOccurred()
                 my.first = wait(8000) { $0.close("done") }
                 later(60_000) { [weak self] in self?.close("long") }
@@ -186,8 +192,14 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         guard phase == .listen else { return }
         calm()
         if my.heard { cut = why == "long"; Task { await ended(why) } }
-        else if !my.before.isEmpty { said = my.before; if kind != .silent { my.deaf = kind.rawValue }; think() }
+        else if !my.before.isEmpty { said = my.before; if kind != .silent { my.deaf = kind.rawValue }; unsaid(why) }
         else { fail(kind.rawValue) }
+    }
+    /// 按了「接著說」之後一個字都沒有再講（安靜、離開、麥克風開不起來）。他說過後面還有：前半句不能就這樣拿去做，回到剛剛那一張再問一次
+    private func unsaid(_ why: String) {
+        if let h = my.half { Task { await other("half", why == "away" ? "away" : h) } }
+        else if why == "away" { Task { await other("half", "away") } }
+        else { think() }
     }
     /// 聽完了：聽起來只說一半（或說到一半離開了）就先問一下，不然就去看懂
     private func ended(_ why: String) async {
@@ -224,7 +236,8 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
 
     // MARK: 想 → 說回來
 
-    private var asking: Args { ["said": .str(said), "pick": .str(my.mod), "asJob": .bool(my.job), "from": .str(from), "left": .int(left)] }
+    /// cut＝說太久、說到滿了，後面的沒聽到：這一句一定要他看過再按，不能自己去做
+    private var asking: Args { ["said": .str(said), "pick": .str(my.mod), "asJob": .bool(my.job), "from": .str(from), "left": .int(left), "cut": .bool(cut || full)] }
 
     func think() {
         calm()
@@ -251,11 +264,12 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     private func other(_ kind: String, _ why: String = "") async {
         let mine = my.turn
         guard let x = try? await shell.brain.view("hearOther", ["kind": .str(kind), "why": .str(why)], as: Heard.self), my.turn == mine else { return }
+        if kind == "half" { my.asked2 = why == "away" ? "away" : "" }
         show(kind == "type" ? .type : .page, x.now, x)
     }
     private func fail(_ kind: String) {
         calm()
-        if kind != "silent", kind != "empty" { my.deaf = kind }
+        if kind != "silent", kind != "empty", kind != "tap" { my.deaf = kind }
         said = ""; my.say = ""
         Task { await other("fail", kind) }
     }
@@ -309,6 +323,13 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         my.went = w
         if r.alone { speak { [weak self] in self?.see() } } else { later(still ? 350 : 1000) { [weak self] in self?.see() } }
     }
+    /// 剛開始做的那一件還沒帶他去看，他就又說下一件了：現在就說一聲（可以收回），不然等一下會把他從正在說的這一句帶走
+    private func owe() {
+        guard my.went != nil else { return }
+        my.went = nil
+        let s = shell
+        Task { await s.act("hearSeen", ["closed": true]) }
+    }
     /// 帶他去看 bot 開工（固定排程去看排程）；到了那一頁再說一聲，不想做可以馬上收回
     private func see() {
         guard let w = my.went else { return }
@@ -334,6 +355,8 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     func tap() {
         if phase == .listen { if let go = my.skip { go() } else { close("stopped") }; return }
         if phase == .think || page?.phase == "done" { return }
+        if page?.phase == "half" { hear(keep: true); return }                // 這一張的圓寫的是「接著說」：前半句留著
+        if page?.phase == "deaf" { hear(); return }                          // 「再試一次」就真的再試：聽寫打開了、電話講完了，現在可能可以了
         again()
     }
     func stop() { close("stopped") }

@@ -6,7 +6,7 @@
 //   3. 都沒有，或這個地方不給用麥克風 → onError("unavailable")，畫面改成打字或示範
 // 唸：安裝版自己的聲音，沒有就用瀏覽器的 speechSynthesis，挑台灣中文的聲音。
 //
-//   const s = listen({ onStart, onPartial(字), onPause(字), onFinal(字, { why }), onError(原因), onLevel(0 到 1) });
+//   const s = listen({ onStart, onPartial(字), onPause(字), onFinal(字, { why }), onError(原因, { why }), onLevel(0 到 1) });
 //   s.stop()    說完了：把聽到的交出來
 //   s.cancel()  不要了：什麼都不回
 //
@@ -115,7 +115,7 @@ export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, o
   function settle(why, kind = "silent") {
     if (!on) return;
     off(); drop();
-    if (text) onFinal?.(text, { why }); else onError?.(kind);
+    if (text) onFinal?.(text, { why }); else onError?.(kind, { why });
   }
   /** 說完了：請辨識收工，再等一下最後幾個字 */
   function close(why) {

@@ -46,8 +46,76 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     while Ear.last == nil { await nap(1) }
     await nap(5); got["第一次問"] = ["\(first)", "\(k.permit)"]; k.leave()
 
+    got.merge(await more()) { $1 }
+
     await nap(3600)
     for (k, v, s) in waits { got[k] = s.brain.got + (s.brain.got.isEmpty || v.said == s.brain.got.last ? [] : ["畫面上寫的是：\(v.said)"]) }
+    return got
+}
+/// 麥克風重新開好（接著說、再說一次之後）
+@MainActor func ear() async -> Ear { Ear.last = nil; for _ in 0..<300 { if let e = Ear.last { return e }; await nap(5) }; return Ear() }
+@MainActor func until(_ v: Voice, _ ok: @MainActor (Voice) -> Bool) async { for _ in 0..<300 { if ok(v) { return }; await nap(10) } }
+/// 一張面板，按了「照這樣做」會真的做
+@MainActor func desk(aloud: Bool = false, _ text: String = "", _ from: String = "") async -> (Voice, Ear, Shell, Desk) {
+    let shell = Shell(), d = Desk(), m = MicPage(name: "", chief: Face(), aloud: aloud, words: mic.words, full: "", cut: "", long: "", look: 1000, eg: "", max: 300, hints: [])
+    shell.brain.works = true
+    let v = Voice(mic: m, shell: shell, desk: d, left: 0)
+    Ear.last = nil; v.begin(text, from)
+    if text.isEmpty, from.isEmpty, !Ear.broken { for _ in 0..<600 where Ear.last == nil { await nap(5) } }
+    return (v, Ear.last ?? Ear(), shell, d)
+}
+/// 說一句、按說完了
+@MainActor func say(_ v: Voice, _ e: Ear, _ words: String) async { e.done = { e.hear(.over(nil)) }; e.hear(.words(words)); await nap(60); v.stop() }
+@MainActor func press(_ v: Voice, _ run: String) { if let a = v.page?.acts.first(where: { $0.run == run }) { v.run(a) } }
+@MainActor func look(_ v: Voice, _ s: Shell) -> String { "\(v.phase == .listen ? "在聽" : v.phase == .think ? "在想" : v.page?.phase ?? "打字")，做了\(s.did)" }
+
+/// 複查找到的那幾種：接著說之後沒有再講、圓鈕接著說、又按一次麥克風、說太長、麥克風好了、別人的連結
+@MainActor func more() async -> [String: [String]] {
+    var got: [String: [String]] = [:]
+    // 只說了一半 → 按「接著說」→ 沒有再說話｜切到別的 app｜麥克風開不起來：都不能就這樣去做，要再問一次
+    var half: [String] = []
+    for how in ["沒再說話", "離開", "麥克風壞了"] {
+        let (v, e, s, _) = await desk(); await say(v, e, "直接把新品發到"); await until(v) { $0.page?.phase == "half" }
+        if how == "麥克風壞了" { Ear.broken = true; press(v, "more"); await nap(120) }
+        else { Ear.last = nil; press(v, "more"); let e2 = await ear(); await nap(30); if how == "離開" { v.away() } else { e2.hear(.over(.silent)) } }
+        await nap(1300); Ear.broken = false
+        half.append("\(how)：\(look(v, s))"); v.leave()
+    }
+    // 看得懂、等他點頭的那一句 → 接著說 → 沒有再說話：回到原本那一張，一樣等他點頭
+    let (p, pe, ps, _) = await desk(); await say(p, pe, "幫我發文"); await until(p) { $0.page?.phase == "plan" }
+    Ear.last = nil; p.hear(keep: true); let pe2 = await ear(); await nap(30); pe2.hear(.over(.silent)); await nap(1300)
+    half.append("等他點頭的：\(look(p, ps))"); p.leave()
+    got["接著說沒再講"] = half
+
+    // 「好像還沒說完」那一張，按中間那顆圓（寫的是「接著說」）：前半句留著
+    let (c, ce, cs, _) = await desk(); await say(c, ce, "直接把新品發到"); await until(c) { $0.page?.phase == "half" }
+    Ear.last = nil; c.tap(); let ce2 = await ear(); await nap(30); await say(c, ce2, "FB"); await until(c) { $0.page?.phase == "done" }
+    got["圓鈕接著說"] = [look(c, cs)]; c.leave()
+
+    // 沒按就開始做的那一件正在唸：又按一次麥克風說下一件，再把聲音關掉。面板不能自己關掉、跑去看第一件；第一件要說一聲（可以收回）
+    let (w, we, ws, wd) = await desk(aloud: true); await say(w, we, "直接查訂單"); await until(w) { $0.page?.phase == "done" }
+    let free = w.free
+    Ear.last = nil; w.hear(); let we2 = await ear(); await nap(30); we2.hear(.words("幫我")); w.toggleAloud(); await nap(1500)
+    got["又按一次麥克風"] = ["可以重新聽：\(free)", wd.panel == nil ? "面板自己關掉了" : "面板還開著", "帶他去了\(ws.went)", ws.acts.contains("hearSeen") ? "第一件說了一聲" : "第一件沒有說", "畫面上：\(w.said)"]; w.leave()
+
+    // 說到滿了（300 個字）：後面的沒聽到，不能直接去做，要給他看過再按
+    let (f, fe, fs, _) = await desk(); fe.done = { fe.hear(.over(nil)) }; fe.hear(.words(String(repeating: "直接做", count: 100))); await until(f) { $0.phase == .page }; await nap(200)
+    got["說太長"] = ["\(f.page?.phase ?? "")，做了 \(fs.did.count) 件，有寫只聽到這裡：\(f.full || f.cut)"]; f.leave()
+
+    // 麥克風本來開不起來，後來好了：按圓鈕（再試一次）要真的再試；聽得到之後「再說一次」也不能又說用不了
+    Ear.broken = true
+    let (u, _, us, _) = await desk(); await until(u) { $0.page?.phase == "deaf" }
+    Ear.broken = false; Ear.last = nil; u.tap(); let ue = await ear(); await nap(30)
+    var deaf = ["圓鈕：\(u.phase == .listen ? "在聽" : "沒有聽")"]
+    await say(u, ue, "做到哪"); await until(u) { $0.page?.phase == "ask" }
+    Ear.last = nil; press(u, "again"); _ = await ear(); await nap(30)
+    deaf.append("再說一次：\(u.phase == .listen ? "在聽" : "沒有聽")"); got["麥克風好了"] = deaf; u.leave(); _ = us
+
+    // 別的 app、網頁叫出來的「用講的」：不會自己開始聽，要他點了才聽
+    let (l, _, ls, _) = await desk("", "link"); await nap(300)
+    var link = ["打開：\(Ear.last == nil ? "沒有開麥克風" : "開了麥克風")，\(l.phase == .listen ? "在聽" : l.page?.phase ?? "")"]
+    Ear.last = nil; l.tap(); _ = await ear(); await nap(30)
+    link.append("點了圓鈕：\(l.phase == .listen ? "在聽" : "沒有聽")，算他自己說的：\(l.from.isEmpty)"); got["別人的連結"] = link; l.leave(); _ = ls
     return got
 }
 let out = await all()

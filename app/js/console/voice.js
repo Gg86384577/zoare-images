@@ -75,6 +75,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   let skip = null;                        // 示範中：直接跳到結果
   let picker = null;                      // 「指定 bot」的那一張：這張關掉，它也一起關
   let went = null;                        // 沒按就開始的那一件，還沒帶他去看
+  let halfWhy = "";                       // 現在這一張「好像還沒說完」是哪一種（"away"＝說到一半離開了）
   let last = null;                        // 剛剛做的那一句（復原用）
   let live, status, aloudBtn;
   const timers = new Set();
@@ -125,6 +126,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function tap() {
     if (phase === "listen") { if (skip) skip(); else ear?.stop(); return; }
     if (phase === "think" || phase === "done") return;
+    if (phase === "half") { hush(); hear(true); return; }      // 這一張的圓寫的是「接著說」：前半句留著
     if (phase === "deaf") shake(orb);
     again();
   }
@@ -183,7 +185,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   /** 開始聽。keep＝接著剛剛那句說（不是重說） */
   function hear(keep = false) {
     calm();
-    const before = keep ? said : "";
+    const before = keep ? said : "", half = keep && phase === "half" ? halfWhy : null;      // half＝從「好像還沒說完」那一張按的
     ear?.cancel();
     if (!keep) { outside = far = false; opt = {}; }
     demo = cut = false;
@@ -195,7 +197,14 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
       onPause: () => { el.classList.add("is-pause"); },
       onLevel: (n) => { power = Math.max(power, n); },
       onFinal: (t, { why }) => { ear = null; said = cleanSay(joinHeard([before, t])); cut = why === "long"; heard(why); },
-      onError: (kind) => { ear = null; if (before) { said = before; if (kind !== "silent") deaf = kind; think(); } else fail(kind); },
+      onError: (kind, { why } = {}) => {
+        ear = null;
+        if (!before) { fail(kind); return; }
+        said = before;
+        if (kind !== "silent") deaf = kind;
+        // 按了「接著說」之後一個字都沒有再講（安靜、離開、麥克風開不起來）。他說過後面還有：前半句不能就這樣拿去做，回到剛剛那一張再問一次
+        if (half !== null || why === "away") Half(why === "away" ? "away" : half); else think();
+      },
     });
   }
   /** 聽完了：聽起來只說一半（或說到一半離開了）就先問一下，不然就去看懂 */
@@ -230,7 +239,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     show("think", { now: HEARING.think, words: html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${phrases(said)}</p>`, hint: "正在想" });
     later(answer, reduced() && !outside ? 250 : 850);      // 外面帶進來的一定停這一下：畫面突然換掉的時候，才不會剛好按到「照這樣做」
   }
-  function read(now = clockNow()) { ({ u, r, look } = readSaid(said, { ...opt, ask: outside || demo, far: far || outside }, now)); }
+  // cut、full＝說太久、說到滿了，後面的沒聽到：這一句一定要他看過再按，不能自己去做
+  function read(now = clockNow()) { ({ u, r, look } = readSaid(said, { ...opt, ask: outside || demo || cut || full(), far: far || outside }, now)); }
   function answer() {
     read();
     if (u.alone) { go(); return; }        // 聽懂了：不用按，直接做
@@ -324,6 +334,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function Half(why) {
     calm();
     r = null;
+    halfWhy = why === "away" ? "away" : "";
     draw(halfScreen(why === "away"));
   }
 

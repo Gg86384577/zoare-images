@@ -92,13 +92,17 @@ test("交代：說完就開始做；不想做可以收回；聽不出要給誰�
 test("用講的：每一張都放得進 Swift 的 struct；聽懂了直接做，做完可以收回", async () => {
   const p = await open(), bad = new Set(), see = (type, v) => { for (const x of misfit(ALL, type, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; }, runs = new Set("again more type think go pick tip say job way see undo close done".split(" "));
   see("MicPage", p.view("mic"));
-  for (const kind of ["half", "type", "fail"]) for (const why of ["", "away", "denied", "unavailable", "silent", "empty", "network"]) see("Heard", p.view("hearOther", { kind, why }));
+  for (const kind of ["half", "type", "fail"]) for (const why of ["", "away", "denied", "unavailable", "silent", "empty", "network", "tap"]) see("Heard", p.view("hearOther", { kind, why }));
+  // 別的 app、網頁叫出來的：不會自己聽，畫面上要寫清楚，按了才開始
+  const tap = p.view("hearOther", { kind: "fail", why: "tap" }); assert.equal(tap.title, "點一下，開始說"); assert.equal(tap.hint, "開始說"); assert.deepEqual(tap.acts.map((a) => [a.text, a.run]), [["改用打字", "type"], ["開始說", "again"]]);
   for (const said of [...SAYS, "客人在催了，馬上查訂單到哪了，然後回覆客人", "跟廠商叫貨，湊單滿了的那一組", "上架的時候以後都先給我看", "好"]) for (const from of ["", "siri", "demo", "link", "locked"]) {
     const u = see("Understood", p.view("hear", { said, from, left: 1 })); assert.ok(u.screen.title && u.say, said); for (const x of [...u.screen.acts, ...u.screen.asides]) assert.ok(runs.has(x.run), x.run);
     if (["demo", "link", "locked"].includes(from)) assert.ok(!u.alone, `${from} 一定要他按了才算：${said}`);
     assert.equal(u.warn.length > 0, from === "link" || from === "locked" || (from === "demo" && u.warn.length > 0));
   }
   const n = tasks(p).length, u = p.view("hear", { said: SAYS[0] }); assert.ok(u.alone); assert.equal(tasks(p).length, n, "看懂還沒動手");
+  // 說太久、說到滿了，後面的沒聽到：這一句不能自己去做，要他看過再按
+  const clipped = p.view("hear", { said: SAYS[0], cut: true }); assert.equal(clipped.alone, false); assert.ok(clipped.screen.acts.some((a) => a.run === "go"), "給他一顆「照這樣做」");
   const r = see("Went", await p.act("hearGo", { said: SAYS[0] })); see("Heard", r.screen); assert.ok(r.alone && r.go.route); assert.equal(tasks(p).length, n + 1);
   await p.act("hearSeen"); const undo = p.told.filter((x) => x.name === "toast").at(-1); assert.equal(undo.action, "復原"); await p.act("toastTap", { id: undo.id }); assert.equal(tasks(p).length, n);
   assert.deepEqual([...bad], []); assert.deepEqual(p.errors(), []); p.off();

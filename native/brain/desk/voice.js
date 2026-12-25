@@ -43,9 +43,12 @@ export function ear({ before = "", parts = [] }) {
 const must = (from) => ["demo", "link", "locked"].includes(from);
 /** 說的時候沒在看 QBI bot 的畫面：會花錢、群發、收不回來的，也要按了才算 */
 const away = (from) => ["link", "locked", "siri"].includes(from);
-/** 看懂這句話，還沒動手。from：demo 示範｜link 別人的連結帶來的｜locked 手機鎖著的時候說的｜siri 對 Siri 說的。alone＝不用按，直接去做（接著叫 hearGo）；left＝後面還有幾句在等 */
-export function hear({ said = "", pick = "", asJob = false, from = "", left = 0 }) {
-  const { u, r, look } = H.readSaid(said, { pick, asJob, ask: must(from), far: away(from) });
+/**
+ * 看懂這句話，還沒動手。from：demo 示範｜link 別人的連結帶來的｜locked 手機鎖著的時候說的｜siri 對 Siri 說的。alone＝不用按，直接去做（接著叫 hearGo）；left＝後面還有幾句在等。
+ * cut＝說太久、說到滿了，後面的沒聽到：一定要他看過再按
+ */
+export function hear({ said = "", pick = "", asJob = false, from = "", left = 0, cut = false }) {
+  const { u, r, look } = H.readSaid(said, { pick, asJob, ask: must(from) || !!cut, far: away(from) });
   const warn = from === "demo" ? (H.stillDemo(u) ? H.CAUTION.demo : "") : must(from) ? H.CAUTION[from](left) : "";
   return { alone: !!u.alone, say: r.say, screen: draw(H.heardScreen(u, r)), warn: [warn && { icon: { demo: "eye", locked: "lock" }[from] || "link", text: warn }, look.length && from !== "demo" && { icon: "shield", text: H.CAUTION.look(look) }].filter(Boolean) };
 }
@@ -64,8 +67,8 @@ let last = null;               // 剛剛做的那一句：{ got, u }（復原、
 
 export const voiceActs = {
   /** 到這裡才真的交代：規矩存起來、專案開好、方案排好、開始做 */
-  hearGo({ said = "", pick = "", asJob = false, from = "" }) {
-    const { u, r } = H.readSaid(said, { pick, asJob, ask: must(from), far: away(from) });
+  hearGo({ said = "", pick = "", asJob = false, from = "", cut = false }) {
+    const { u, r } = H.readSaid(said, { pick, asJob, ask: must(from) || !!cut, far: away(from) });
     if (u.kind === "open") return { screen: null, go: { route: "project", params: { id: u.open } }, alone: false };
     const got = handOver(said, pick, { asJob });
     got.started = got.task ? confirmPlan(got.task.id) : null;
