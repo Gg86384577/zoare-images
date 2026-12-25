@@ -40,6 +40,11 @@ enum Panel: Identifiable, Hashable {
     case quad(String)                   // 一格裡全部的事
     case turn(String)                   // 一條固定班表
     case every(String)                  // 一件每天自動做的
+    case mover(String)                  // 一個功能換人做
+    case note(String)                   // 記住的一件事：改內容、換專案、刪掉
+    case folder(String)                 // 改一個專案；空的＝開一個新的
+    case bring(String)                  // 從別的 AI 搬進來（先選好哪一家）
+    case carry(String)                  // 帶去給別的 AI：一個專案；空的＝整份
     var id: Self { self }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
@@ -64,6 +69,11 @@ enum Panel: Identifiable, Hashable {
         case .quad(let id): Route("quad", ["id": .str(id)])
         case .turn(let id): Route("repeat", ["id": .str(id)])
         case .every(let id): Route("every", ["id": .str(id)])
+        case .mover(let id): Route("movers", ["id": .str(id)])
+        case .note(let id): Route("noteEdit", ["id": .str(id)])
+        case .folder(let id): Route("projectEdit", ["id": .str(id)])
+        case .bring(let ai): Route("bring", ["ai": .str(ai)])
+        case .carry(let id): Route("carry", ["id": .str(id)])
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -89,6 +99,11 @@ enum Panel: Identifiable, Hashable {
         case "quad": self = .quad(id)
         case "repeat": self = .turn(id)
         case "every": self = .every(id)
+        case "mover": self = .mover(id)
+        case "note": self = .note(id)
+        case "folder": self = .folder(id)
+        case "bring": self = .bring(p["ai"]?.string ?? "")
+        case "carry": self = .carry(id)
         default: return nil
         }
     }
@@ -117,6 +132,11 @@ struct PanelView: View {
         case .quad(let id): QuadSheet(id: id)
         case .turn(let id): TurnSheet(id: id)
         case .every(let id): EverySheet(id: id)
+        case .mover(let id): MoverSheet(id: id)
+        case .note(let id): NoteSheet(id: id)
+        case .folder(let id): FolderSheet(id: id)
+        case .bring(let ai): BringSheet(ai: ai)
+        case .carry(let id): CarrySheet(id: id)
         }
     }
 }

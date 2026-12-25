@@ -13,6 +13,8 @@ export const FIT = {
   give: "GivePage", adjust: (v) => (v ? "AdjustSheet.Page" : null), picks: "PickSheet.Page", skill: (v) => (v ? "SkillSheet.Page" : null), mic: "MicPage", ear: "EarText", hear: "Understood", hearOther: "Heard",
   bots: "BotsPage", bot: (v) => (v ? "BotSheet.Page" : null), ai: (v) => (v ? "AiSheet.Page" : null), botEdit: (v) => (v ? "BotEditSheet.Page" : null), aiEdit: (v) => (v ? "AiEditSheet.Page" : null), looks: "LookSheet.Book", wearing: "Outfit", chief: "ChiefSheet.Page", tint: "ColorPick.Tint",
   again: (v) => (v ? "AgainSheet.Words" : null), schedule: "SchedulePage", job: (v) => (v ? "JobSheet.Page" : null), quad: "QuadSheet.Page", repeat: (v) => (v ? "TurnSheet.Page" : null), every: (v) => (v ? "EverySheet.Page" : null), link: "LinkPage", siri: "SiriPage",
+  cset: "SettingsPage", modules: "ModulesPage", module: "ModulePage", movers: (v) => (v ? "MoverSheet.Page" : null), projects: "ProjectsPage", project: "ProjectPage", mind: "MindPage",
+  noteEdit: (v) => (v ? "NoteSheet.Page" : null), projectEdit: (v) => (v ? "FolderSheet.Page" : null), bring: "BringSheet.Page", bringSee: "BringForm.See", carry: "CarrySheet.Page",
 };
 
 /** bad＝放不進去的欄位；seen＝看過哪幾頁；said＝畫面上出現過的每一句話 */
@@ -37,6 +39,11 @@ export function walker() {
     // 接上 AI、嘿 Siri
     for (const ai of ["沒有這家", ...see("link").all.rows.map((x) => x.id)]) see("link", { ai });
     for (const s of see("siri").says) for (const c of see("siri", { id: s.id }).chores) assert.ok(see("siri", { id: s.id, what: c.id }).talk.every((x) => x.t), `${s.id} ${c.id}`);
+    // 設定、功能與技能、專案與記憶
+    see("cset"); see("modules", { tab: "skills" }); for (const id of ["沒有這個", ...see("modules").works.lanes.flatMap((l) => l.mods.map((m) => m.id))]) { see("module", { id }); see("movers", { id }); }
+    const file = see("projects"); see("projectEdit"); see("bringSee", { text: "- 標題短一點\n好的，以下是整理：" }); see("bringSee"); see("carry");
+    for (const id of ["沒有這個", "all", ...file.folders.map((f) => f.id)]) { const { one } = see("project", { id }); see("projectEdit", { id }); see("carry", { id }); for (const n of ["沒有這件", ...(one?.notes.rows || []).map((x) => x.id)]) see("noteEdit", { id: n }); }
+    for (const ai of ["沒有這家", ...file.ais.rows.map((x) => x.id)]) { see("mind", { ai }); see("bring", { ai }); }
     assert.deepEqual(p.errors(), []);
   };
   return { walk, bad, seen, said };

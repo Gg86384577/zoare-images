@@ -80,10 +80,13 @@ export function queueState(r, now, on) {
   return { text: r.start ? `約 ${clockAt(r.start, now)}` : "排隊中", tag: null };
 }
 
+/** 正在做的那一站下面那句：真的 AI 在做的只寫幾點開始，不猜幾點好 */
+export const runSay = (step) => (isReal() ? `${hm(step.start)} 開始` : `大約 ${hm(step.end)} 好`);
+
 /** 這一頁的標題和沒有東西的時候寫的（iPhone 版也用這一份） */
 export const MOD = {
   gone: ["找不到這個功能", "它可能改名或拿掉了。"], who: "負責的 bot", nobody: "還沒有人", swap: "換人", swapSay: "換了之後，新的和排著的都交給那個 bot。", mine: "現在是它",
-  nums: ["站在排隊", "站今天做完", "分鐘做一站"], now: "現在在做", free: "現在有空", shut: "關著，沒有在做事", queue: "排隊中", give: "交代一件事", done: "今天做完的", doneNone: "今天還沒有做完的事，做完的會列在這裡。",
+  nums: ["站在排隊", "站今天做完", "分鐘做一站", "條技能管它"], now: "現在在做", free: "現在有空", shut: "關著，沒有在做事", queue: "排隊中", give: "交代一件事", done: "今天做完的", doneNone: "今天還沒有做完的事，做完的會列在這裡。",
   asks: "要不要先問你", asksSub: "打開是直接做，關掉是先問你", out: "它會把東西送到外面，只在這段時間做，其他時間先排著。", skills: "會影響它的技能", tell: "去交代",
 };
 export const queueNone = (m) => `現在沒有。交代的事需要「${m.name}」時，${chiefName()}會自動排進來。`;
@@ -98,6 +101,8 @@ export const switchWord = (on) => (on ? "開著" : "關著");
 export const spanText = () => { const [from, to] = desk.get().settings.window; return `${String(from).padStart(2, "0")}:00–${String(to).padStart(2, "0")}:00`; };
 /** 管得到這個功能的技能：專門管它的排前面 */
 export const skillsOn = (id) => desk.get().skills.filter((k) => skillTouches(k, id)).sort((a, b) => (b.scope?.includes(id) ? 1 : 0) - (a.scope?.includes(id) ? 1 : 0) || (b.at || 0) - (a.at || 0));
+/** 大標下面三格數字的第三格：示範是一站做幾分鐘；真的 AI 在做的時候要多久不猜，改寫有幾條技能管它 */
+export const lastNum = (id) => (isReal() ? { n: skillsOn(id).length, text: MOD.nums[3] } : { n: getModule(id).minutes, text: MOD.nums[2] });
 /** 技能上面那行小字：會改變什麼、為什麼管得到它 */
 export const skillKick = (k, id) => `${effectName(k)}・${!isOn(k) ? "關著，不會套用" : periodText(k) ? periodText(k) : sleeping(k, desk.get().skills) ? ASLEEP[sleeping(k, desk.get().skills)] : { scoped: "專門管這個功能", out: "對外發出去的站都適用", face: "給客人看的站都適用", all: "所有功能都適用", via: `有${(k.scope || []).map((x) => getModule(x)?.name).filter(Boolean).join("、")}的事，從這一站發出去之前會先問` }[skillTouches(k, id)]}`;
 /** 可以交給誰：照每家 AI 分開列，現在負責的那一家排最前面 → [{ ai, bots: [{ bot, does, mine }] }] */
@@ -179,7 +184,7 @@ export default function ModuleScreen({ params }) {
       ? html`<button class="mo-now soft-box" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
           <b class="t-title clamp-3">${r.task.title}</b><span class="t-name t-2">${r.step.text}</span>
           ${r.step.lease ? html`<span class="progress is-open"><i></i></span>` : html`<span class="progress is-live" data-run=${`${r.step.start},${r.step.end}`} style="--v:0"><i></i></span>`}
-          <span class="t-caption t-2">${isReal() ? `${hm(r.step.start)} 開始` : `大約 ${hm(r.step.end)} 好`}</span>
+          <span class="t-caption t-2">${runSay(r.step)}</span>
         </button>`
       : html`<div class="mo-idle soft-box"><b class="t-title">${on ? MOD.free : MOD.shut}</b><span class="t-name t-2">${idleText(on, w)}</span></div>`));
   }
@@ -213,6 +218,7 @@ export default function ModuleScreen({ params }) {
 
   function drawSkills() {
     const list = skillsOn(id);
+    setText(nums.last, String(lastNum(id).n));
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.on, k.from, k.until, k.scope?.length])), () => (list.length
       ? html`<div class="list">${list.map((k) => html`<button class="list-row mo-skill ${isOn(k) ? "" : "is-off"}" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
           <span class="col grow g1">
@@ -260,7 +266,7 @@ export default function ModuleScreen({ params }) {
         <div class="cx-nums">
           <div><b class="fat" ref=${(x) => { nums.queue = x; }}>0</b><span>${MOD.nums[0]}</span></div>
           <div><b class="fat" ref=${(x) => { nums.done = x; }}>0</b><span>${MOD.nums[1]}</span></div>
-          <div><b class="fat">${m.minutes}</b><span>${MOD.nums[2]}</span></div>
+          <div><b class="fat" ref=${(x) => { nums.last = x; }}>${lastNum(id).n}</b><span>${lastNum(id).text}</span></div>
         </div>
       </header>
       <section class="section" aria-label="誰負責、開著還是關著"><div class="list is-plain">

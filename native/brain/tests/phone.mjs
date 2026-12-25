@@ -1,10 +1,11 @@
 // 假的 iPhone：在一個空的環境（跟 JavaScriptCore 一樣，沒有瀏覽器、沒有 Node 的東西）裡跑打包好的大腦。
 // NATIVE 那幾個函式照 native/ios/Shared/Brain.swift 的約定做一份。
-import { createContext, Script } from "node:vm";
+import { createContext, runInContext, Script } from "node:vm";
 import { readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { winds } from "./clock.mjs";
 
 const PACKS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios/Packs");
 export const PACK = join(PACKS, "shop"), DESK = join(PACKS, "desk");
@@ -38,6 +39,7 @@ export function phone({ pack = PACK, kept = {}, conf = { live: null }, net = nul
     done: (id, json, error) => { const w = waits.get(id); waits.delete(id); if (!w) return; if (error) w.no(Object.assign(new Error(error), { say: error })); else w.ok(JSON.parse(json ?? "null")); },
   };
   const ctx = createContext({ NATIVE });
+  winds((code) => runInContext(code, ctx));
   codeOf(pack).runInContext(ctx);
   // 等一件事做完：最多等 15 秒（規則裡的計時不會撐著測試，所以這裡自己撐著）
   const wait = (go) => new Promise((ok, no) => {

@@ -293,14 +293,15 @@ private struct LineRow: View {
         .padding(.vertical, 12).frame(minHeight: 76).contentShape(Rectangle())
     }
 }
-/// 現在幾點：一格一個數字，換了分鐘就翻過去
-private struct NowClock: View {
+/// 現在幾點：一格一個數字，換了分鐘就翻過去。size＝數字多大、back＝一格的底色（放在灰底上是白的）
+struct NowClock: View {
     let at: String
+    var size: CGFloat = 21, back = Color.shelf
     var body: some View {
         let two = at.split(separator: ":").map(String.init)
-        HStack(spacing: 4) {
+        HStack(alignment: .lastTextBaseline, spacing: 4) {
             ForEach(Array(two.enumerated()), id: \.offset) { i, n in
-                HStack(spacing: 2) { ForEach(Array(n.enumerated()), id: \.offset) { _, c in Text(String(c)).font(.fat(21)).contentTransition(.numericText()).frame(width: 19, height: 30).background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.shelf) } } }
+                HStack(spacing: 2) { ForEach(Array(n.enumerated()), id: \.offset) { _, c in Text(String(c)).font(.fat(size)).contentTransition(.numericText()).frame(width: size * 0.9, height: size * 1.42).background { RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(back) } } }
                 Text(i == 0 ? "時" : "分").font(.caption.weight(.semibold))
             }
         }
@@ -374,7 +375,7 @@ private struct RecurPart: View {
     }
 }
 /// 時間到會出動的 bot：最多三張臉
-private struct Faces: View {
+struct Faces: View {
     let list: [Face], more: Int, size: CGFloat
     var body: some View { HStack(spacing: 4) { ForEach(Array(list.enumerated()), id: \.offset) { _, f in BotFace(f, size: size, calm: size < 40) }; if more > 0 { Text("+\(more)").font(.slim(13)) } }.fixedSize().accessibilityHidden(true) }
 }

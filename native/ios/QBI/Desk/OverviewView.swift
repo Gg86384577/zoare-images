@@ -299,12 +299,17 @@ struct FeedPart: View {
             HeadRow(title: "動態", more: "今天完成 \(done) 件") { desk.open(.done) }
             if f.rows.isEmpty { Text(f.empty).font(.subheadline).foregroundStyle(Color.ink2) }
             else {
-                VStack(spacing: 0) { ForEach(f.rows.prefix(all ? 20 : 5)) { r in row(r).overlay(alignment: .top) { Hair() }.transition(.move(edge: .top).combined(with: .opacity)) }; Hair() }
+                VStack(spacing: 0) { ForEach(f.rows.prefix(all ? 20 : 5)) { r in FeedLine(r: r).overlay(alignment: .top) { Hair() }.transition(.move(edge: .top).combined(with: .opacity)) }; Hair() }
                 if f.n > 5 { Button { withAnimation(.glide) { all.toggle() } } label: { HStack(spacing: 6) { Text(all ? "收起來" : "看更多動態"); Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(all ? 180 : 0)) } }.buttonStyle(.softWide).padding(.top, 6) }
             }
         }
     }
-    @ViewBuilder private func row(_ r: Overview.Feed.Row) -> some View {
+}
+/// 動態的一列：幾點、什麼事；那件事還在的話點了去看（設定那一頁也用）
+struct FeedLine: View {
+    let r: Overview.Feed.Row
+    @Environment(Shell.self) private var shell
+    var body: some View {
         let inner = HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 0) { if !r.day.isEmpty { Text(r.day) }; Text(r.at).monospacedDigit() }.font(.note).foregroundStyle(Color.ink2).frame(width: 46, alignment: .leading)
             (r.rest.isEmpty ? Text(r.head) : Text(r.head).bold() + Text("，\(r.rest)")).font(.subheadline).lineSpacing(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

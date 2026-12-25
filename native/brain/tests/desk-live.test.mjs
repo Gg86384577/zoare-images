@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import worker from "../../../worker.js";
 import { adminLink } from "../../../admin.js";
 import { DESK, phone } from "./phone.mjs";
+import { clock } from "./clock.mjs";
 import { misfit } from "./swift.mjs";
 import { ALL, FIT, walker } from "./walk.mjs";
 
+clock("14:00");      // 晚上不發文：這一輪要走到發出去，所以固定在下午
 const HOST = "https://desk.test", OWNER = "U" + "c".repeat(32);
 /** 一間空的店：伺服器、老闆的手機、來領工作的 AI */
 async function shop() {
@@ -44,8 +46,8 @@ test("正式版走一輪：接上 → 交代 → AI 來領 → 問你 → 用講
   const send = await s.ai(await urlOf(p, "grok"), "next_work"); assert.match(send, /聖誕禮物先準備好/); assert.match(send, /同意/); await s.ai(p.view("link", { ai: "grok" }).one.url, "report", { job: code(send), state: "done", text: "發好了" });
   await p.act("siriNow"); assert.ok(p.view("task", { id }).over || nodes(p, id).every((n) => n.st === "done"));
 
-  // 現在就去海巡：排成急件，只給 Muse；卡住了會說。（白天跑測試的話，Muse 剛剛已經領了平常的那一次，先做完）
-  if (code(early)) { assert.match((await p.act("siriChore", { what: "patrol" })).say, /正在做/); await s.ai(muse, "report", { job: code(early), state: "done", text: "找到兩位在問批發的" }); await p.act("siriNow"); }
+  // 現在就去海巡：排成急件，只給 Muse；卡住了會說。（下午是海巡的時間，Muse 剛剛已經領了平常的那一次，先做完）
+  assert.match((await p.act("siriChore", { what: "patrol" })).say, /正在做/); await s.ai(muse, "report", { job: code(early), state: "done", text: "找到兩位在問批發的" }); await p.act("siriNow");
   const go = await p.act("siriChore", { what: "patrol" }); assert.match(go.say, /Muse/); assert.ok(!/海巡/.test(await s.ai(claude, "next_work")), "海巡只給 Muse");
   const sea = await s.ai(muse, "next_work"); assert.match(sea, /海巡|找/); await s.ai(muse, "report", { job: code(sea), state: "stuck", text: "Instagram 要重新登入" }); await p.act("siriNow"); walk(p);
 

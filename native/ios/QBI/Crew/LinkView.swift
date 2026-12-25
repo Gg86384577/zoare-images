@@ -34,7 +34,7 @@ struct LinkView: View {
     }
 }
 /// AI 的標誌放在一格裡；還沒接上的只有一圈線
-private struct MarkTile: View {
+struct MarkTile: View {
     let ai: AiMark
     var on = true, back = Color.paper
     var body: some View {

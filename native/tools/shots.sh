@@ -9,6 +9,11 @@ cd "$(dirname "$0")/.."
 SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
 OUT=ios/build/shots; mkdir -p "$OUT"
 xcodebuild -version; uname -m; xcrun simctl list runtimes | tail -n +2; xcrun simctl list devices available | grep -E "iPhone" | head -20
+# 每一種 Mac 主機裝的東西不太一樣：沒有這一支 iPhone 就用第一支有的；沒有縮照片的工具就裝一個
+xcrun simctl list devices available | grep -qF "    $SIM (" || SIM="$(xcrun simctl list devices available | sed -nE 's/^ +(iPhone.*) \([0-9A-F-]{36}\).*/\1/p' | head -1)"
+[ -n "$SIM" ] || { echo "這台 Mac 沒有 iPhone 模擬器"; exit 1; }
+[ -z "${GITHUB_ACTIONS:-}" ] || command -v cwebp >/dev/null || brew install --quiet webp >/dev/null 2>&1
+echo "用這一支拍：${SIM}"
 ( xcrun simctl boot "$SIM" 2>/dev/null; xcrun simctl bootstatus "$SIM" -b >/dev/null; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
 BROKE=0
@@ -22,13 +27,14 @@ done
 wait $BOOT
 echo "模擬器開好了 $(date +%T)"
 BAD=0 SLOW=0
-# 打開 app，等它自己說「開好了」（最多等 25 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
+# 打開 app，等它自己說「開好了」（最多等 25 秒；舊款的 Mac 沒有顯示卡，等 60 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
+[ "$(uname -m)" = arm64 ] && LONG=50 || LONG=120
 start() {
   xcrun simctl spawn "$SIM" notifyutil -1 tw.zoare.ready >/dev/null 2>&1 </dev/null &
   local ear=$! t
   sleep 0.5
   eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $1" >/dev/null </dev/null || { kill $ear 2>/dev/null; return 1; }
-  for ((t = 0; t < 50; t++)); do kill -0 $ear 2>/dev/null || return 0; sleep 0.5; done
+  for ((t = 0; t < LONG; t++)); do kill -0 $ear 2>/dev/null || return 0; sleep 0.5; done
   kill $ear 2>/dev/null; return 2
 }
 snap() { xcrun simctl io "$SIM" screenshot --type=png "$OUT/$1.png" >/dev/null 2>&1; }
@@ -42,7 +48,7 @@ shoot() {
     name=$(echo $name) more=$(echo $more); [ -z "$name" ] || [ "${name:0:1}" = "#" ] && continue
     [ -n "$ONLY" ] && ! [[ "$name" =~ $ONLY ]] && continue
     start "$args"
-    case $? in 1) echo "打不開：${name}"; BAD=1; continue ;; 2) echo "25 秒還沒開好：${name}"; SLOW=$((SLOW + 1)) ;; esac
+    case $? in 1) echo "打不開：${name}"; BAD=1; continue ;; 2) echo "$((LONG / 2)) 秒還沒開好：${name}"; SLOW=$((SLOW + 1)) ;; esac
     sleep "${WAIT:-2.2}"
     snap "$name"
     for ((i = 2; i <= ${more#x} + 0; i++)); do

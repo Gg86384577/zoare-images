@@ -42,3 +42,17 @@ q-link        | -screen link                         | 3
 q-link-muse   | -screen link -params '{"ai":"muse"}' | 3
 q-siri        | -screen siri                         | 4
 q-siri-go     | -screen siri -params '{"id":"go"}'   | 1
+q-set         | -screen cset                         | 4
+q-mods        | -screen modules                      | 5
+q-skills      | -screen modules -params '{"tab":"skills"}' | 2
+q-mod         | -screen module -params '{"id":"post"}' | 3
+q-mod-run     | -screen module -params '{"id":"patrol"}' | 1
+q-mover       | -screen module -panel mover -params '{"id":"copy"}' | 2
+q-projs       | -screen projects                     | 3
+q-proj        | -screen project -params '{"id":"copy"}' | 3
+q-mind        | -screen mind -params '{"ai":"chatgpt"}' | 2
+q-note        | -screen projects -panel note -params '{"id":"l1"}' | 1
+q-folder      | -screen project -panel folder -params '{"id":"copy"}' | 1
+q-folder-new  | -screen projects -panel folder       | 1
+q-bring       | -screen projects -panel bring        | 2
+q-carry       | -screen projects -panel carry        | 1
