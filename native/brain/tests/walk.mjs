@@ -15,6 +15,7 @@ export const FIT = {
   again: (v) => (v ? "AgainSheet.Words" : null), schedule: "SchedulePage", job: (v) => (v ? "JobSheet.Page" : null), quad: "QuadSheet.Page", repeat: (v) => (v ? "TurnSheet.Page" : null), every: (v) => (v ? "EverySheet.Page" : null), link: "LinkPage", siri: "SiriPage",
   cset: "SettingsPage", modules: "ModulesPage", module: "ModulePage", movers: (v) => (v ? "MoverSheet.Page" : null), projects: "ProjectsPage", project: "ProjectPage", mind: "MindPage",
   noteEdit: (v) => (v ? "NoteSheet.Page" : null), projectEdit: (v) => (v ? "FolderSheet.Page" : null), bring: "BringSheet.Page", bringSee: "BringForm.See", carry: "CarrySheet.Page",
+  usage: "UsagePage", useTeam: (v) => (v ? "UseTeamSheet.Page" : null), useLook: (v) => (v ? "UseLookSheet.Page" : null), useNow: "UseLookForm.Now",
 };
 
 /** bad＝放不進去的欄位；seen＝看過哪幾頁；said＝畫面上出現過的每一句話 */
@@ -44,6 +45,9 @@ export function walker() {
     const file = see("projects"); see("projectEdit"); see("bringSee", { text: "- 標題短一點\n好的，以下是整理：" }); see("bringSee"); see("carry");
     for (const id of ["沒有這個", "all", ...file.folders.map((f) => f.id)]) { const { one } = see("project", { id }); see("projectEdit", { id }); see("carry", { id }); for (const n of ["沒有這件", ...(one?.notes.rows || []).map((x) => x.id)]) see("noteEdit", { id: n }); }
     for (const ai of ["沒有這家", ...file.ais.rows.map((x) => x.id)]) { see("mind", { ai }); see("bring", { ai }); }
+    // 用量：這個月、每一個以前的月份、每一家的面板
+    let u = see("usage"); for (const a of ["沒有這家", ...u.ais.list.map((x) => x.id)]) { see("useTeam", { ai: a }); const x = see("useLook", { ai: a }); if (x) for (const f of [x.form, { ...x.form, pct: "40", cycle: "week", days: 2 }, { ...x.form, pct: "300" }, { ...x.form, pct: "90", cycle: "month", day: 31 }]) see("useNow", { form: f }); }
+    while (u.head.before) { u = see("usage", { month: u.head.before }); for (const a of u.ais.list) see("useTeam", { ai: a.id, month: u.key }); }
     assert.deepEqual(p.errors(), []);
   };
   return { walk, bad, seen, said };

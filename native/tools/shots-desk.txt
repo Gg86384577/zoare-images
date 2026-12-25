@@ -56,3 +56,6 @@ q-folder      | -screen project -panel folder -params '{"id":"copy"}' | 1
 q-folder-new  | -screen projects -panel folder       | 1
 q-bring       | -screen projects -panel bring        | 2
 q-carry       | -screen projects -panel carry        | 1
+q-use         | -screen usage                        | 6
+q-use-look    | -screen usage -panel useLook -params '{"ai":"claude"}' | 2
+q-use-team    | -screen usage -panel useTeam -params '{"ai":"grok"}' | 1

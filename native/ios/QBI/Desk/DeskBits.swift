@@ -45,6 +45,8 @@ enum Panel: Identifiable, Hashable {
     case folder(String)                 // 改一個專案；空的＝開一個新的
     case bring(String)                  // 從別的 AI 搬進來（先選好哪一家）
     case carry(String)                  // 帶去給別的 AI：一個專案；空的＝整份
+    case useTeam(String, String)        // 一個 AI 的 bot 誰做最多（哪個月）
+    case useLook(String, Bool)          // 填一個 AI 的官方用量；true＝直接帶到月費那一格
     var id: Self { self }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
@@ -74,6 +76,8 @@ enum Panel: Identifiable, Hashable {
         case .folder(let id): Route("projectEdit", ["id": .str(id)])
         case .bring(let ai): Route("bring", ["ai": .str(ai)])
         case .carry(let id): Route("carry", ["id": .str(id)])
+        case .useTeam(let ai, let month): Route("useTeam", ["ai": .str(ai), "month": .str(month)])
+        case .useLook(let ai, _): Route("useLook", ["ai": .str(ai)])
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -104,6 +108,8 @@ enum Panel: Identifiable, Hashable {
         case "folder": self = .folder(id)
         case "bring": self = .bring(p["ai"]?.string ?? "")
         case "carry": self = .carry(id)
+        case "useTeam": self = .useTeam(p["ai"]?.string ?? "", p["month"]?.string ?? "")
+        case "useLook": self = .useLook(p["ai"]?.string ?? "", p["fee"] == .bool(true))
         default: return nil
         }
     }
@@ -137,6 +143,8 @@ struct PanelView: View {
         case .folder(let id): FolderSheet(id: id)
         case .bring(let ai): BringSheet(ai: ai)
         case .carry(let id): CarrySheet(id: id)
+        case .useTeam(let ai, let month): UseTeamSheet(ai: ai, month: month)
+        case .useLook(let ai, let fee): UseLookSheet(ai: ai, fee: fee)
         }
     }
 }
