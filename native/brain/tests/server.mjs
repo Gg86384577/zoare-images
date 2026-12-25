@@ -1,5 +1,6 @@
 // 真的伺服器程式（資料放記憶體），給假的 iPhone（phone.mjs）連。Google、Apple、LINE 是假的：憑證真的簽名，伺服器真的驗。
 import { handleShop, sign } from "../../../shop.js";
+import { adminLink, handleAdmin } from "../../../admin.js";
 import { handleDaigou } from "../../../daigou.js";
 import { handleWomen } from "../../../women.js";
 import { handleAppApi } from "../../../app-live.js";
@@ -34,11 +35,13 @@ export function server({ ways = true } = {}) {
     getWithMetadata: async (k) => ({ value: m.has(k) ? new Response(m.get(k)).body : null, metadata: meta.get(k) || null }),
     list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
   const jobs = [], ctx = { waitUntil: (p) => jobs.push(p.catch(() => {})) };
-  const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => (await holdPush(env, path, body))?.res || { ok: true }, ver: "t", catStamp: async () => "t", gap: 0 };
+  /** 真的傳出去的 LINE：給誰、寫什麼 */
+  const sent = [], say = (body) => { if (body?.to) sent.push({ to: body.to, text: (body.messages || []).map((x) => x.text || x.altText || "").join("\n") }); };
+  const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => { const held = await holdPush(env, path, body); if (!held) say(body); return held?.res || { ok: true }; }, ver: "t", catStamp: async () => "t", gap: 0 };
   /** LINE 這一次登入的是誰；how(路徑)：""＝正常｜"dead"＝沒送到｜"lost"＝做完了、回應沒回來｜"busy"＝在忙 */
-  const s = { m, env, line: ANN, how: () => "", asked: [], ids: () => [...m.keys()] };
+  const s = { m, env, sent, line: ANN, how: () => "", asked: [], ids: () => [...m.keys()] };
   const serve = async (rq) => {
-    const p = new URL(rq.url).pathname, r = p.startsWith("/women") ? handleWomen(rq) : p.startsWith("/daigou") ? await handleDaigou(rq, env, ctx, deps)
+    const p = new URL(rq.url).pathname, r = p.startsWith("/admin") ? await handleAdmin(rq, env, ctx, deps) : p.startsWith("/women") ? handleWomen(rq) : p.startsWith("/daigou") ? await handleDaigou(rq, env, ctx, deps)
       : (await handleAppApi(rq.clone(), env, ctx, deps)) || (await handleWho(rq.clone(), env, ctx, deps)) || (await handleMallApi(rq.clone(), env, ctx, deps)) || (await handleWishApi(rq.clone(), env, ctx, deps)) || (await handleShop(rq, env, ctx, deps));
     while (jobs.length) await Promise.all(jobs.splice(0));
     return r;
@@ -66,6 +69,8 @@ export function server({ ways = true } = {}) {
     return back.headers.get("location");
   };
   s.token = async (uid = ANN) => `${uid}.${await sign(env, uid)}`;
+  /** 老闆傳「後台」拿到的那把鑰匙 */
+  s.key = async () => new URL(await adminLink(env, OWNER)).searchParams.get("t");
   WAIT.ms = 1; forgetKeys(); tallyReset(); forgetRecent();
   return s;
 }

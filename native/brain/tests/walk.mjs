@@ -16,12 +16,20 @@ export const FIT = {
   cset: "SettingsPage", modules: "ModulesPage", module: "ModulePage", movers: (v) => (v ? "MoverSheet.Page" : null), projects: "ProjectsPage", project: "ProjectPage", mind: "MindPage",
   noteEdit: (v) => (v ? "NoteSheet.Page" : null), projectEdit: (v) => (v ? "FolderSheet.Page" : null), bring: "BringSheet.Page", bringSee: "BringForm.See", carry: "CarrySheet.Page",
   glance: "Glance",
+  // 後台：外面一層都一樣（on＝有沒有資料、d＝那一頁）
+  officeKey: "OfficeKey", office: "OfficeBox", orders: "OrdersBox", order: "OrderBox", pools: "PoolsBox", pool: "PoolBox", ship: "ShipBox", people: "PeopleBox", person: (v) => (v ? "PersonPage" : null), wishes: "WishesBox", sales: "SalesBox", payset: "PaySetBox",
+  officeAsk: (v) => (v ? "AskPage" : null), officeNow: (v) => (v ? "AskState" : null),
   usage: "UsagePage", useTeam: (v) => (v ? "UseTeamSheet.Page" : null), useLook: (v) => (v ? "UseLookSheet.Page" : null), useNow: "UseLookForm.Now",
 };
 
+/** 這一份裡面的每一顆後台按鈕：開確認面板的、換頁的 */
+export const presses = (v, out = []) => { if (v && typeof v === "object") { if ("ask" in v && "more" in v && "params" in v) out.push(v); else for (const x of Object.values(v)) presses(x, out); } return out; };
+const OFFICE = new Set(["orders", "order", "pools", "pool", "ship", "people", "wishes", "sales", "payset"]);
+let no = 1000;
+
 /** bad＝放不進去的欄位；seen＝看過哪幾頁；said＝畫面上出現過的每一句話 */
 export function walker() {
-  const bad = new Set(), seen = {}, said = new Set(), hear = (v) => { if (typeof v === "string") said.add(v); else if (v && typeof v === "object") for (const x of Object.values(v)) hear(x); };
+  const bad = new Set(), seen = {}, said = new Set(), kinds = new Set(), hear = (v) => { if (typeof v === "string") said.add(v); else if (v && typeof v === "object") for (const x of Object.values(v)) hear(x); };
   const walk = (p) => {
     const see = (name, args = {}) => { const v = p.view(name, args), fit = typeof FIT[name] === "function" ? FIT[name](v) : FIT[name]; seen[name] = 1; hear(v); if (fit) for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; };
     see("theme"); see("glance"); see("overview"); see("doneList"); see("tree"); see("mic"); see("picks", { taken: ["copy"] }); see("adjust", { id: "沒有這張" }); see("skill", { id: "沒有這條" }); see("ear", { before: "", parts: ["好"] }); see("hear", { said: "今天有幾件訂單" }); see("hearOther", { kind: "half" });
@@ -46,10 +54,24 @@ export function walker() {
     const file = see("projects"); see("projectEdit"); see("bringSee", { text: "- 標題短一點\n好的，以下是整理：" }); see("bringSee"); see("carry");
     for (const id of ["沒有這個", "all", ...file.folders.map((f) => f.id)]) { const { one } = see("project", { id }); see("projectEdit", { id }); see("carry", { id }); for (const n of ["沒有這件", ...(one?.notes.rows || []).map((x) => x.id)]) see("noteEdit", { id: n }); }
     for (const ai of ["沒有這家", ...file.ais.rows.map((x) => x.id)]) { see("mind", { ai }); see("bring", { ai }); }
+    // 後台：每一頁、每一張單、每一組湊單、每一顆按鈕開出來的確認面板
+    const done = new Set(), press = (v) => {
+      for (const x of presses(v)) {
+        const key = [x.ask, x.at, x.more, x.go].join("|"); if (done.has(key)) continue; done.add(key);
+        if (!x.ask) { assert.ok(OFFICE.has(x.go), `按鈕要去的「${x.go}」沒有這一頁`); continue; }
+        kinds.add(x.ask); const a = see("officeAsk", { no: ++no, kind: x.ask, at: x.at, more: x.more }); assert.ok(a, `${key} 開不出來`); assert.ok(a.title && a.yes && a.no, key); assert.deepEqual(see("officeNow", { no, form: a.start }), a.now, `${key}：一打開跟邊填邊變的要一樣`);
+      }
+      return v;
+    }, box = (name, args) => press(see(name, args)).d;
+    see("officeKey"); box("office"); box("order", { id: "沒有這張" }); box("pool", { m: "沒有這組" }); see("person", { uid: "沒有這位" }); see("officeAsk", { no: ++no, kind: "paid", at: "沒有這張", more: "" }); see("officeNow", { no: 1, form: {} });
+    const book = box("orders", { shown: 500 }); if (book) press({ ask: "news", at: "", more: "", go: "", params: {} }); if (book) for (const x of book.plats) for (const c of box("orders", { plat: x.id, stage: x.stage }).chips) box("orders", { plat: x.id, stage: c.id }); box("orders", { q: "沒有這個人" });
+    for (const x of book?.rows || []) { box("order", { id: x.id }); box("order", { id: x.id, was: "ready" }); }
+    for (const x of (box("pools")?.parts || []).flatMap((y) => y.rows)) box("pool", { m: x.m }); box("ship"); box("people", { tab: "carts" }); box("people", { q: "沒有這個人" });
+    for (const x of box("people", { shown: 500 })?.rows || []) press(see("person", { uid: x.uid })); box("wishes"); box("wishes", { tab: "done" }); box("payset"); for (const x of box("sales")?.periods || []) box("sales", { period: x.id });
     // 用量：這個月、每一個以前的月份、每一家的面板
     let u = see("usage"); for (const a of ["沒有這家", ...u.ais.list.map((x) => x.id)]) { see("useTeam", { ai: a }); const x = see("useLook", { ai: a }); if (x) for (const f of [x.form, { ...x.form, pct: "40", cycle: "week", days: 2 }, { ...x.form, pct: "300" }, { ...x.form, pct: "90", cycle: "month", day: 31 }]) see("useNow", { form: f }); }
     while (u.head.before) { u = see("usage", { month: u.head.before }); for (const a of u.ais.list) see("useTeam", { ai: a.id, month: u.key }); }
     assert.deepEqual(p.errors(), []);
   };
-  return { walk, bad, seen, said };
+  return { walk, bad, seen, said, kinds };
 }
