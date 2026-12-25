@@ -115,10 +115,15 @@ import XCTest
     private func press(_ name: String, _ which: ([XCUIElement]) -> XCUIElement?, _ x: CGFloat, _ y: CGFloat, _ as_: String, _ then: () -> Void = {}) {
         guard let w = which(widgets(name)) else { say("桌面上找不到要按的那一塊：\(as_)"); snap("lost"); return }
         w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
-        sleep(3); then(); snap(as_)
-        // 沒有跳出來就還停在桌面上
-        let front = ["tw.zoare.qbibot", "tw.zoare.mall"].first { XCUIApplication(bundleIdentifier: $0).state == .runningForeground }
-        say("按了「\(as_)」，在前面的是：\(front ?? "還是桌面")")
+        sleep(3); then()
+        // 沒有跳出來就還停在桌面上。慢的機器要多等一下才算
+        var front: String?
+        for _ in 0..<20 where front == nil {
+            front = ["tw.zoare.qbibot", "tw.zoare.mall"].first { XCUIApplication(bundleIdentifier: $0).state == .runningForeground }
+            if front == nil { usleep(500_000) }
+        }
+        sleep(1); snap(as_)
+        if let front { say("按了「\(as_)」，在前面的是：\(front)") } else { say("按了「\(as_)」，沒有跳出來") }
     }
     /// 從小工具的清單裡找到我們的 app，往左滑 page 次，加到桌面
     private func add(_ typed: String, _ label: String, _ page: Int, _ name: String) -> Bool {

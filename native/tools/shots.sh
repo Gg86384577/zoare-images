@@ -94,6 +94,7 @@ home() {
   local job=$! t over=0; for ((t = 0; t < 150 && over < 6; t++)); do kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed 3 tests" ios/build/home.txt && over=$((over + 1)); done
   kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "放小工具花太久，先停"; }
   grep -E "桌面：|error: |\*\* TEST|with [0-9]+ failure" ios/build/home.txt | cut -c1-260 | head -160
+  grep -q "，沒有跳出來" ios/build/home.txt && { echo "小工具按了，app 沒有跳出來"; BAD=1; }
   local id d
   for id in tw.zoare.qbibot tw.zoare.mall; do
     echo "小工具和 app 共用的資料夾：${id}"; d="$(xcrun simctl get_app_container "$SIM" "$id" groups 2>/dev/null | awk '{ print $NF }' | head -1)"; [ -d "$d/glance" ] && ls -la "$d/glance" | head -20
