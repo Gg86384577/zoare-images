@@ -384,7 +384,7 @@ test("客人的許願：新的算在等你做的事裡；回覆之後清單、�
   const W = () => O.wishesOf(D()), todo = () => O.todoOf(D()).find((x) => x.id === "wish");
   assert.deepEqual([W().all.length, W().fresh.length, W().open.length, W().done.length], [4, 2, 3, 1]);
   assert.deepEqual(W().all.map((w) => w.st), ["new", "new", "look", "found"], "還沒有結果的在前面（新的先），回過的在後面");
-  assert.equal(todo().n, 2); assert.deepEqual(todo().go, ["wishes"]); assert.match(todo().text, /^客人想要：史努比 皇冠系列/);
+  assert.equal(todo().n, 2); assert.deepEqual(todo().go, ["wishes"]); assert.equal(todo().text, "客人想要：史努比 皇冠系列 毛絨掛件、短版針織外套", "只寫想要什麼，不把一整段切一半");
   for (const w of W().all) {
     assert.match(w.id, /^W[A-Z2-9]{7}$/); assert.equal(typeof w.name, "string"); assert.ok(w.qty >= 1 && w.when, "每一筆都有大概幾個、什麼時候訂");
     assert.deepEqual(Object.keys(w).filter((k) => !["id", "uid", "name", "at", "zone", "from", "text", "link", "qty", "when", "pic", "img", "st", "reply", "rat", "pid"].includes(k)), []);

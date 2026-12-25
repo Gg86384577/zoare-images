@@ -91,13 +91,18 @@ struct MineView: View {
             Stood(list: r.shots, g: p.g, w: 32, h: 34, most: 1).frame(width: 32)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) { if r.need { Circle().fill(skin.ink).frame(width: 6, height: 6) }; Text(r.pct == nil ? r.title : "\(r.tag) \(r.title)").font(.system(size: 13.5, weight: .bold)).foregroundStyle(skin.ink).minimumScaleFactor(0.85) }
-                Text(r.pct == nil && !r.need ? "\(r.tag)・\(r.sub)" : r.sub).font(.system(size: 11)).foregroundStyle(skin.soft)
+                fits(r.pct == nil && !r.need ? "\(r.tag)・\(r.sub)" : r.sub).font(.system(size: 11)).foregroundStyle(skin.soft)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading).contentShape(Rectangle())
         .accessibilityElement(children: .ignore).accessibilityLabel(spoken(r))
+    }
+    /// 「預計寄出・女裝・2 樣 3 件」：放不下就從後面整段拿掉，不會切在字中間
+    private func fits(_ s: String) -> some View {
+        let parts = s.components(separatedBy: "・")
+        return ViewThatFits(in: .horizontal) { ForEach((1...max(1, parts.count)).reversed(), id: \.self) { n in Text(parts.prefix(n).joined(separator: "・")) } }
     }
     /// 點哪一批就打開那張訂單
     @ViewBuilder private func hit<V: View>(_ r: Glance.Row, @ViewBuilder _ v: () -> V) -> some View { if p.inside { v() } else { Link(destination: Way.order(r.order)) { v().privacySensitive() } } }

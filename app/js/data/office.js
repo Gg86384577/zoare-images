@@ -179,6 +179,8 @@ export const sumOf = (rows) => rows.reduce((n, r) => n + (Number(r.o.total) || 0
 
 /* ------------------------------------------------------------------ 今天要做什麼 */
 
+/** 客人打的一整段 → 前面說想要什麼的那一句（「你好」「請問」這種太短的跳過） */
+const wantOf = (s) => { const parts = String(s || "").split(/[，。；！？、,;!?\n]+/).map((x) => x.trim()).filter(Boolean); return clip(parts.find((x) => [...x].length >= 4) || parts[0] || s, 14); };
 const names = (list, n = 3) => (list.length > n ? `${list.slice(0, n).join("、")}…` : list.join("、"));
 const clip = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 
@@ -209,7 +211,7 @@ export function todoOf(d) {
     { id: "direct", n: n("direct"), unit: "筆", word: "要調貨", text: "女裝、跳樓大拍賣，付款就調", cls: "is-need", go: to("direct") },
     { id: "buy", n: n("buy"), unit: "筆", word: "代購要去買", text: names([...new Set((by.buy || []).map((r) => r.o.dg?.pname).filter(Boolean))], 2), cls: "is-need", go: to("buy") },
     { id: "pack", n: n("pack"), unit: "筆", word: "要傳資源包", text: "限購的代購，客人等著自己下單", cls: "is-need", go: to("pack") },
-    { id: "wish", n: wish.length, unit: "個", word: "新許願", text: `客人想要：${names(wish.map((w) => clip(w.text, 14)), 2)}`, cls: "is-need", go: ["wishes"] },
+    { id: "wish", n: wish.length, unit: "個", word: "新許願", text: `客人想要：${names(wish.map((w) => wantOf(w.text)), 2)}`, cls: "is-need", go: ["wishes"] },
     { id: "intl", n: fees.length, unit: "筆", word: "運費沒填", text: "寄出了，國際運費還沒跟客人說", cls: "", go: ["orders", { only: "intl" }] },
     { id: "diff", n: diff.length, unit: "筆", word: "有差額", text: "付款後改過單，要補收或退錢", cls: "", go: ["orders", { only: "diff" }] },
     { id: "mem", n: n("mem"), unit: "筆", word: "會員費收到了", text: "沒有東西要寄，標記完成就好", cls: "", go: to("mem") },

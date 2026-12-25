@@ -41,7 +41,7 @@ struct OfficeView: View {
                 }
                 .frame(minHeight: 60, alignment: .leading).accessibilityElement(children: .combine).headline(past)
             } else { Text(h.word).font(.ming(35, .largeTitle)).headline(past) }
-            (Text(h.text) + Text(h.sum.isEmpty ? "" : "共 \(h.sum)").bold()).font(.subheadline).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            (Text(h.text) + Text(h.sum.isEmpty ? "" : "。") + Text(h.sum.isEmpty ? "" : "共 \(h.sum)").bold()).font(.subheadline).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             if h.miss { Button(h.btn) { Task { await shell.act("officeFresh") } }.buttonStyle(.inkTall).padding(.top, 18) }
             else if !h.btn.isEmpty { Button { desk.press(h.press, shell) } label: { HStack(spacing: 7) { Text(h.btn); Image(systemName: "arrow.right").font(.system(size: 14, weight: .bold)) } }.buttonStyle(.inkTall).padding(.top, 18) }
         }

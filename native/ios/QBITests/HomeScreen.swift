@@ -2,6 +2,7 @@ import XCTest
 
 // 小工具真的放到桌面上，再真的按一下。這件事只有在 iPhone 自己的桌面上看得出來：
 // 找得到嗎、畫得出來嗎、內容有沒有傳過去、按了是不是一打開就在聽。
+// 最後看「嘿 Siri」的句子有沒有登記到手機裡：搜尋找得到嗎、按了會不會動、真的叫 Siri 會怎樣。
 // 雲端 Mac 的 tools/shots.sh 會叫它（提交說明的「拍照：」裡寫了「桌面」才做），照片存到 SHOTS 那個資料夾。
 
 @MainActor final class HomeScreen: XCTestCase {
@@ -19,7 +20,7 @@ import XCTest
         for (page, name) in [(1, "tell"), (2, "wait"), (4, "run")] { if !add("QBI", "QBI bot", page, name) { break } }
         done()
         // 後放的會排在上面：最早放的「用講的交代」是最下面那一塊寬的
-        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.4, 0.22, "talk") { self.allow(); sleep(1); self.allow(); sleep(3) }
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.4, 0.22, "talk") { self.allow(15); self.allow(10); sleep(3) }
         say("按麥克風之後 QBI bot 在前面嗎：\(app.state == .runningForeground)")
         home()
         // 右邊四格：看新品（沒在做的，按了馬上去）、海巡（正在做的，打開來看）
@@ -46,6 +47,53 @@ import XCTest
         say("按小工具之後商城在前面嗎：\(app.state == .runningForeground)")
     }
 
+    /// 嘿 Siri：裝好就能說的那幾句。搜尋和「捷徑」裡看得到，就是登記好了；按下去跟用講的是同一件事
+    func testC_Siri() {
+        continueAfterFailure = true
+        mark = "q-siri"
+        let words = ["交代事情", "做到哪了", "有什麼等我", "現在就去做"]
+        home()
+        // 桌面往下拉就是搜尋
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)))
+        let look = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        sleep(3)
+        if let field = [look.textFields.firstMatch, look.searchFields.firstMatch].first(where: { $0.exists }) {
+            field.tap(); sleep(1); field.typeText("QBI"); sleep(5)
+            snap("search")
+            say("搜尋裡看得到的句子：\(words.filter { seen(look, $0) != nil })")
+            if let hit = seen(look, "做到哪了") { hit.tap(); sleep(7); snap("search-now"); say("按了「做到哪了」：\(talk())") }
+        } else { say("找不到搜尋的那一格"); snap("lost") }
+        home()
+        let cuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+        cuts.launch(); sleep(5)
+        for n in ["繼續", "Continue"] where cuts.buttons[n].exists { cuts.buttons[n].tap(); sleep(3); break }
+        snap("cuts")
+        if let ours = seen(cuts, "QBI") { ours.tap(); sleep(4); snap("cuts-ours") } else { for _ in 0..<2 { cuts.swipeUp(); sleep(1) }; snap("cuts-2") }
+        say("「捷徑」裡看得到的句子：\(words.filter { seen(cuts, $0) != nil })")
+        home()
+        // 真的叫 Siri：把字直接給它，當作聽到了。模擬器的 Siri 不一定開得起來、連得上，叫不動只留照片，不算沒過
+        let loose = XCTExpectedFailure.Options(); loose.isStrict = false
+        for (n, s) in ["QBI bot 做到哪了", "用 QBI bot 交代事情"].enumerated() {
+            XCTExpectFailure("模擬器的 Siri 不一定叫得動", options: loose) { XCUIDevice.shared.siriService.activate(voiceRecognitionText: s) }
+            sleep(8); allow(); snap("ask-\(n + 1)"); say("跟 Siri 說「\(s)」：\(talk())")
+            home()
+        }
+    }
+    /// 畫面上寫著那幾個字、按得到的東西
+    private func seen(_ app: XCUIApplication, _ text: String) -> XCUIElement? {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", argumentArray: [text])).allElementsBoundByIndex.last { $0.exists && $0.isHittable && $0.frame.height < 200 }
+    }
+    /// Siri 和捷徑回的話在桌面那一層：有字的都記下來
+    private func talk() -> [String] {
+        var out: [String] = []
+        for id in ["com.apple.springboard", "com.apple.siri", "com.apple.SiriViewService", "com.apple.shortcuts"] {
+            let one = XCUIApplication(bundleIdentifier: id)
+            guard one.state == .runningForeground else { continue }
+            for t in one.staticTexts.allElementsBoundByIndex.prefix(30) where t.exists && t.label.count > 1 { out.append(String(t.label.prefix(60))) }
+        }
+        return out
+    }
+
     // MARK: 桌面
 
     /// 打開 app，等它把小工具要的那一份存好，再回桌面
@@ -56,7 +104,7 @@ import XCTest
         home(); home()
         snap("home")
     }
-    private func home() { XCUIDevice.shared.press(.home); sleep(2) }
+    private func home() { allow(); XCUIDevice.shared.press(.home); sleep(2) }
     private func done() { tap(["完成", "Done"], "完成"); sleep(3); snap("placed") }
     /// 桌面上我們的小工具，從上到下（圖示很小，小工具很高）
     private func widgets(_ name: String) -> [XCUIElement] {
@@ -110,12 +158,12 @@ import XCTest
         if b.isHittable { b.tap() } else { b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         return true
     }
-    /// 「要不要讓 QBI bot 用麥克風」這種系統的詢問
-    private func allow() {
+    /// 「要不要讓 QBI bot 用麥克風」這種系統的詢問：app 打開之後過幾秒才會跳出來，最多等 most 秒。沒有按掉，後面什麼都按不到
+    private func allow(_ most: Double = 0) {
         let a = board.alerts.firstMatch
-        guard a.exists else { return }
+        guard most > 0 ? a.waitForExistence(timeout: most) : a.exists else { return }
         snap("ask")
-        for n in ["允許", "好", "Allow", "OK"] where a.buttons[n].exists { a.buttons[n].tap(); return }
+        for n in ["允許", "好", "Allow", "OK"] where a.buttons[n].exists { a.buttons[n].tap(); sleep(2); return }
         say("沒看過的詢問：\(a.label)｜\(a.buttons.allElementsBoundByIndex.map(\.label))")
     }
 
