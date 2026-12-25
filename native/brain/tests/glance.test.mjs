@@ -39,10 +39,10 @@ test("每天做的四件：代號跟 Swift 的 Chore 一樣；按了就去，再
   assert.equal(await p.act("everyNow", { id: "沒有這件" }), false); assert.equal(await p.act("glanceSync"), true); assert.deepEqual(p.errors(), []); p.off();
 });
 
-test("小工具點了會去的地方，QBI bot 都認得；連結只會打開，不會叫 bot 做事", () => {
+test("小工具點了會去的地方，QBI bot 都認得；連結先分清楚是誰叫的，才輪得到 bot 做事（knock.test.mjs）", () => {
   const spots = /enum Spot: String, AppEnum \{\s*case ([a-z, ]+)/.exec(swift("QBIGlance/Glance.swift"))[1].split(",").map((x) => x.trim()), app = swift("QBI/QBIApp.swift"), hey = swift("QBI/Voice/Hey.swift");
   for (const s of spots) assert.ok(app.includes(`case .spot(.${s})`), s);
-  const link = /static func link\(_ url: URL\) \{[\s\S]*?\n {4}\}\n/.exec(hey)[0]; assert.ok(link.includes(".task(")); assert.ok(!link.includes(".chore("), "別的 app、網頁也叫得出這種連結");
+  const link = /static func link\(_ url: URL\) \{[\s\S]*?\n {4}\}\n/.exec(hey)[0]; assert.ok(link.includes("switch Knock(url, pass: Slate.pass()) {")); assert.deepEqual(link.split("\n").filter((l) => l.includes(".chore(")).map((l) => l.trim().slice(0, 9)), ["case .go("], "別的 app、網頁也叫得出這種連結");
   assert.match(swift("Config/QBI-Info.plist"), /<string>qbibot<\/string>/); assert.ok(swift("Config/QBI-Info.plist").includes("<string>tw.zoare.qbibot.refresh</string>"), "背後看一下的代號（Shared/Keeper.swift 的 look）沒寫進 Info.plist");
   for (const f of ["QBI", "QBIWidgets"]) assert.ok(swift(`Config/${f}.entitlements`).includes("group.tw.zoare.qbibot"), f);
 });

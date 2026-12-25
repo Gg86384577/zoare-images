@@ -32,9 +32,7 @@ enum Spot: String, AppEnum {
     case talk, inbox, tree, chores
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "QBI bot 的哪裡"
     static let caseDisplayRepresentations: [Spot: DisplayRepresentation] = [.talk: "用講的交代", .inbox: "等你處理", .tree: "做到哪了", .chores: "每天自動做的"]
-    /// 連結只會打開頁面，不會叫 QBI bot 做任何事：別的 app、網頁也叫得出這種連結
-    var link: URL { URL(string: "qbibot://\(rawValue)")! }
-    static func task(_ id: String) -> URL { URL(string: "qbibot://task?id=\(id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")") ?? Spot.tree.link }
+    var link: URL { Knock.open(at: rawValue) }
 }
 
 /// 控制中心、鎖定畫面下面那兩顆、動作按鈕：按一下打開 QBI bot 的那個地方
@@ -66,7 +64,6 @@ enum Chore: String, AppEnum {
     /// 小格子裡放得下的：寬的圖示會把旁邊的字擠掉
     var small: String { self == .cs ? "message.fill" : icon }
 
-    /// 小工具上那一格：打開 QBI bot，馬上就去（可以復原）。要用連結：小工具上的按鈕只會在背後叫醒 app，畫面不會出來。
-    /// 這個連結會真的動手，所以帶著暗號；暗號不對，就只打開「每天自動做的」那一頁
-    var link: URL { URL(string: "qbibot://go?what=\(rawValue)&k=\(Slate.pass())") ?? Spot.chores.link }
+    /// 小工具上那一格：打開 QBI bot，馬上就去（可以復原）。要用連結：小工具上的按鈕只會在背後叫醒 app，畫面不會出來
+    var link: URL { Knock.send(rawValue, pass: Slate.pass()) }
 }

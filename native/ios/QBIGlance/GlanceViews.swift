@@ -206,7 +206,7 @@ struct RunView: View {
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, w in
                 let last = i == rows.count - 1
-                Group { if p.inside { twig(w, last, skin) } else { Link(destination: Spot.task(w.id)) { twig(w, last, skin) } } }
+                Group { if p.inside { twig(w, last, skin) } else { Link(destination: Knock.see(task: w.id)) { twig(w, last, skin) } } }
             }
             if rows.count < 3 { Spacer(minLength: 0) }
         }
