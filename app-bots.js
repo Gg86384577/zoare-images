@@ -158,14 +158,16 @@ const LEVEL = { P1: "急件", P2: "重要", P3: "要快", P4: "" }, two = (n) =>
 const when = (ms) => { const d = new Date(ms + 8 * HOUR); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${"日一二三四五六"[d.getUTCDay()]}）${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
 /* 換一家 AI 做的時候，不跟著過去的：email、電話、身分證號、帳號和卡號那種長號碼。
    留著的是做事要用的：商品的網址、條碼、貨號、尺寸、價錢、日期、幾點、訂單編號（ZO…）、寄件代碼（E…）。遮掉了，接手的那一家就做不下去。
-   先把全形的字、各種橫線、看不見的字元換成一般的再找：一個字換一個字，找到的位置就是原文的位置。每一條的第一組是「前面要留著的字」 */
+   先把全形的字、各種橫線、看不見的字元換成一般的再找：一個字換一個字，找到的位置就是原文的位置。每一條的第一組是「前面要留著的字」。
+   （手機那邊存記憶用的是 app/js/data/memory.js 的 mask：認法一樣，另外連網址、LINE 帳號也遮） */
 const plain = (t) => t.replace(/[\uff02-\uff0b\uff0d-\uff1a\uff1c-\uff1e\uff20-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u3000\u00a0\u200b-\u200f\u2060\ufeff]/g, " ");
-const GAP = "[-./_\\s]{0,3}", CODED = "[A-Za-z\\d]";      // 一個英文字母緊接著一長串數字的是寄件代碼、訂單編號；兩個字母以上（Amy0912…、LINE0912…）可能是人名，照樣當電話看
+const GAP = "[-./_\\s]{0,3}";
+// 前面緊接著一個英文字母的是寄件代碼（E0912…），不是電話；兩個字母以上（Amy0912…、LINE0912…）是人名，照樣算
 const TEL = new RegExp(`(^|[^\\dA-Za-z-]|[^\\d]-|[A-Za-z]{2})(?:(?:\\(?(?:\\+|00)?886\\)?${GAP}(?:\\(?0\\)?)?|\\(?0)(?:9${GAP}(?:\\d{4}${GAP}\\d{4}|\\d\\d${GAP}\\d{3}${GAP}\\d{3}|(?:\\d\\d${GAP}){3}\\d\\d)|800${GAP}\\d{3}${GAP}\\d{3}|[2-8]\\)?${GAP}\\d{3,4}${GAP}\\d{4}|[2-8]\\d\\)?${GAP}\\d{3}${GAP}\\d{3,4}|[2-8]\\d\\d\\)?${GAP}\\d{5})|\\+\\d{1,3}(?:[-.\\s()]{0,2}\\d){7,12})(?!-?\\d)(?:\\s*(?:#|分機)\\s*\\d{1,5})?`, "g");
 const TEL_CN = /(^|[^\dA-Za-z-]|[^\d]-|[A-Za-z]{2})(?:\(?(?:\+|00)?86\)?[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4}(?!-?\d)/g, TEL_WORDS = /()[零〇一二三四五六七八九]{8,}/g;
 const TEL_NAMED = /((?:(?:電話|手機|市話|門號|專線)|(?:^|[^a-z])(?:tel|phone|mobile|cell))(?:號碼?|是|為|[:(\s.=])*)\d(?:[-./_\s()]{0,2}\d){6,}/gi;
 const MAIL = /()(?:[\w.+-]{1,64}|[\u4e00-\u9fff]{1,8})\s?(?:@|\(at\)|\[at\])\s?(?:[\w-]+(?:\.[\w-]+)+|(?:gmail|yahoo|hotmail|outlook|icloud)(?![\w-]))/gi;
-const ID_NO = new RegExp(`(^|[^A-Za-z\\d])[A-Za-z][1289]\\d{8}(?!${CODED})`, "g");
+const ID_NO = /(^|[^A-Za-z\d])[A-Za-z][1289]\d{8}(?![A-Za-z\d])/g;
 const NUM_NAMED = /((?:帳號|帳戶|戶頭|卡號|統編|統一編號|身[分份]證|居留證|護照|健保卡)[^\d(，。；、\n]{0,6})\(?\d(?:[-./_\s()]{0,2}\d){5,}/g;
 const JOINED = /(^|\D)\(?\d+(?:\)?[-./_]{1,2}\d+|\)\d+)*/g, SPACED = /(^|[^\d./_-])\d+(?:\s{1,3}\d+)+(?![./_-]?\d)/g;
 // 日期、幾點到幾點、多少錢：先放一邊，不要當成帳號
@@ -210,7 +212,7 @@ function sweep(text) {
   };
   const skip = (re) => { b = b.replace(re, (m, lead) => lead + "·".repeat(m.length - lead.length)); };
   gone(MAIL, NO_MAIL); skip(DATE);
-  gone(TEL, NO_TEL); gone(TEL_CN, NO_TEL, (x) => !/\s/.test(x) || x.split(/\D+/).some((n) => Number(n) % 10)); gone(TEL_WORDS, NO_TEL); gone(ID_NO, NO_NUM);
+  gone(TEL, NO_TEL); gone(TEL_CN, NO_TEL, (x, after, before) => !GOODS.test(before.slice(-120)) && (!/\s/.test(x) || x.split(/\D+/).some((n) => Number(n) % 10))); gone(TEL_WORDS, NO_TEL); gone(ID_NO, NO_NUM);
   gone(NUM_NAMED, NO_NUM, (x, after) => !PAID.test(after)); skip(MONEY); gone(TEL_NAMED, NO_TEL, (x, after) => !PAID.test(after)); skip(DAY8); skip(HOURS);
   gone(SPACED, NO_NUM, longRow); gone(JOINED, NO_NUM, longRun);
   if (/…\s*$/.test(b)) { gone(TAIL_MAIL, NO_MAIL); gone(TAIL_NUM, NO_NUM, (x, after, before) => x.replace(/\D/g, "").length > 5 && !/^(?:19|20)\d\d-/.test(x) && !GOODS.test(before.slice(-120))); }
