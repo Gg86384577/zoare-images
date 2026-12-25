@@ -238,14 +238,14 @@ function jobText({ plan, log }, j, me, now) {
   const e = noteOf(j, log), byId = new Map(plan.jobs.map((x) => [x.id, x])), other = (ai) => ai && ai !== me.ai;
   const before = [...list(j.prev), ...list(j.pre).map((id) => { const x = byId.get(id), n = x && noteOf(x, log); return n?.s === "done" ? { n: x.name, ai: n.ai, t: n.t } : null; }).filter(Boolean)];
   const g = j.g || null, lv = LEVEL[j.lv] ? `【${LEVEL[j.lv]}】` : "", same = (x) => !!(g?.ok && g.draft && x.t && g.draft.includes(x.t));      // 要送出去的那一份下面會整份寫，前面就不用再寫一次
-  // 這一件原本是分給別家的：老闆那句話、這一步的說明裡的電話、email、長號碼，也不跟著到另一家公司去。
+  // 這一件原本是分給別家的：老闆那句話、這一步的說明裡的電話、email、帳號、證件號碼，也不跟著到另一家公司去。
   // 老闆同意照著送出去的那一份（g.draft）不遮：遮了送出去的就是壞的，隱私權政策（app-legal.js）也是這樣寫
   let cut0 = false; const mine = !other(j.ai), safe = (x) => { if (mine) return x; const y = hide(x); if (y !== String(x || "")) cut0 = true; return y; };
   const head = [`${lv}${line(safe(j.t), 80)}${j.of > 1 ? `（${j.no}/${j.of}：${line(j.name, 20)}）` : ""}`, `工作代號：${j.id}`, "",
     `老闆說：「${cut(safe(j.raw || j.t), 1200)}」`, `你要做的：${line(safe(j.say), 200)}`,
     ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(safe(j.note), 200)}`] : [])];
   const draft = g?.draft || "";
-  return [...head, ...(cut0 ? [`這一件原本是分給 ${nameOf(plan, j.ai)} 的：電話、email、長號碼沒有帶過來。少了它就做不了的話，填 stuck，說缺哪一個。`] : []),
+  return [...head, ...(cut0 ? [`這一件原本是分給 ${nameOf(plan, j.ai)} 的：電話、email、帳號、證件號碼沒有帶過來。少了它就做不了的話，填 stuck，說缺哪一個。`] : []),
     ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
     ...(e?.s === "run" && really(j) ? ["注意：這一件你之前領走過，沒有收到回報。先去看是不是已經送出去了：已經送了就不要再送一次，直接用 report 回報 done；真的沒有送，才送。"] : []),
     ...(list(e?.x).length ? [`${nameOf(plan, e.x.at(-1))} 試過，卡在：${line(other(e.x.at(-1)) ? hide(e.w) : e.w, 200)}`] : []),
