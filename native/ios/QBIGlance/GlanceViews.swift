@@ -32,7 +32,7 @@ struct TellView: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
-            case .systemMedium: HStack(spacing: 16) { call(skin); Chores(p: p, skin: skin).frame(maxWidth: .infinity) }
+            case .systemMedium: HStack(spacing: 12) { call(skin); Chores(p: p, skin: skin).frame(width: 158) }
             default: call(skin)
             }
         }
@@ -56,9 +56,9 @@ struct TellView: View {
 /// 每天做的四件：沒在做的，按了馬上去；正在做、關著的，按了打開來看
 private struct Chores: View {
     let p: Peek, skin: Coat
-    private let two = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+    private let two = [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)]
     var body: some View {
-        LazyVGrid(columns: two, spacing: 8) {
+        LazyVGrid(columns: two, spacing: 7) {
             ForEach(Chore.allCases, id: \.self) { c in
                 let d = p.g?.chores.first { $0.id == c.rawValue }
                 if p.inside { cell(c, d) }
@@ -71,14 +71,14 @@ private struct Chores: View {
         let name = d?.name ?? "", busy = d?.busy == true, off = d?.on == false, late = !(p.g?.fresh(p.now) ?? false)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 0) {
-                Text(name.isEmpty ? Self.plain[c] ?? "" : name).font(.system(size: 14, weight: .bold))
+                Text(name.isEmpty ? Self.plain[c] ?? "" : name).font(.system(size: 14, weight: .bold)).layoutPriority(1)
                 Spacer(minLength: 2)
-                Image(systemName: c.icon).font(.system(size: 11, weight: .semibold)).opacity(0.8)
+                Image(systemName: c.small).font(.system(size: 10, weight: .semibold)).opacity(0.8)
             }
             Text(d == nil || late && !off ? "現在就去" : d!.note).font(.system(size: 11)).foregroundStyle(skin.soft).invalidatableContent()
         }
         .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(skin.ink).opacity(off ? 0.55 : 1)
-        .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 59, alignment: .leading)
+        .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 59, alignment: .leading)
         .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(busy && !skin.flat ? p.g.page("sky") : skin.box) }
         .contentShape(Rectangle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }

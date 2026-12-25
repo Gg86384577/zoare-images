@@ -65,13 +65,13 @@ struct Chip: View {
 /// 加減數量：照訂購單位跳。長按會一直加
 struct Counter: View {
     let n: Int, unit: String, minus: Bool, plus: Bool
-    var tall: CGFloat = 54
+    var tall: CGFloat = 54, each = "組"          // each＝一次加減的是什麼（旁白念「少一組」）
     let change: (Int) -> Void        // -1｜+1
     var body: some View {
         HStack(spacing: 0) {
-            side("minus", minus, "少一組") { change(-1) }
+            side("minus", minus, "少一\(each)") { change(-1) }
             Text("\(n)").font(.fat(22)).contentTransition(.numericText(value: Double(n))).frame(minWidth: 40).animation(.slap, value: n)
-            side("plus", plus, "多一組") { change(1) }
+            side("plus", plus, "多一\(each)") { change(1) }
         }
         .frame(height: tall)
         .background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }

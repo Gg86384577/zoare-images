@@ -63,6 +63,8 @@ enum Chore: String, AppEnum {
         .news: DisplayRepresentation(title: "看新品", subtitle: "看廠商有沒有上新品", image: .init(systemName: "sparkles"), synonyms: ["看廠商新品", "找新品", "檢查新品"]),
     ]
     var icon: String { switch self { case .cs: "bubble.left.and.bubble.right.fill"; case .patrol: "dot.radiowaves.left.and.right"; case .order: "list.clipboard.fill"; case .news: "sparkles" } }
+    /// 小格子裡放得下的：寬的圖示會把旁邊的字擠掉
+    var small: String { self == .cs ? "message.fill" : icon }
 }
 
 /// 小工具上「海巡」那一格：打開 QBI bot，馬上就去（可以復原）

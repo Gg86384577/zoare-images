@@ -105,7 +105,7 @@ export function AddNote(project) {
 }
 
 /** 可以放在哪裡：大家都要知道＋每一個專案 */
-export const notePlaces = () => [COMMON, ...listProjects()].map((p) => ({ id: p.id, name: p.name }));
+export const notePlaces = () => [COMMON, ...listProjects().sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))].map((p) => ({ id: p.id, name: p.name }));      // 照開的先後排：挑到一半順序不能自己換（不是照最近用過的）
 /** 這件事是怎麼來的、哪一天 */
 export const noteFrom = (n) => `${sourceOf(n)}・${dayOf(n.at)}`;
 /** 存好改過的。內容太短回傳 false（不存） */

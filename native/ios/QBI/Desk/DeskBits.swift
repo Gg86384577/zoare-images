@@ -7,6 +7,8 @@ import SwiftUI
     var panel: Panel?
     /// 先問好面板要寫什麼再打開：一出來就是剛好的高度，不會先閃一下空白
     func open(_ p: Panel) { Task { await Shell.current?.warm(p.ask); panel = p } }
+    /// 後台開過幾張確認面板：每一張一個號碼，大腦照號碼記住那時候的那張單
+    @ObservationIgnored var asked = 0
     /// 正在飛去做事的 bot（Give/BotFlight.swift）
     private(set) var hops: [Hop] = []
     /// 還沒落地的是誰：他的新位子先空著
@@ -47,11 +49,15 @@ enum Panel: Identifiable, Hashable {
     case carry(String)                  // 帶去給別的 AI：一個專案；空的＝整份
     case useTeam(String, String)        // 一個 AI 的 bot 誰做最多（哪個月）
     case useLook(String, Bool)          // 填一個 AI 的官方用量；true＝直接帶到月費那一格
+    case office(Press, Int)             // 後台動手前的確認：哪一顆按鈕、第幾張
+    case person(String)                 // 後台的一位客人
+    case photo(Shot, String, String)    // 客人附的照片：標題、讀不到的時候寫什麼
+    case said(String)                   // 做好之後要慢慢看的結果
     var id: Self { self }
     /// 裡面有正在打的字：不能自己把它收起來
     var holds: Bool {
         switch self {
-        case .back, .adjust, .pick, .skill, .voice, .botEdit, .aiEdit, .chief, .again, .note, .folder, .bring, .useLook: true
+        case .back, .adjust, .pick, .skill, .voice, .botEdit, .aiEdit, .chief, .again, .note, .folder, .bring, .useLook, .office: true
         default: false
         }
     }
@@ -85,6 +91,9 @@ enum Panel: Identifiable, Hashable {
         case .carry(let id): Route("carry", ["id": .str(id)])
         case .useTeam(let ai, let month): Route("useTeam", ["ai": .str(ai), "month": .str(month)])
         case .useLook(let ai, _): Route("useLook", ["ai": .str(ai)])
+        case .office(let x, let no): Route("officeAsk", AskSheet.args(x, no))
+        case .person(let uid): Route("person", ["uid": .str(uid)])
+        case .photo, .said: Route("")
         }
     }
     init?(_ name: String, _ p: Args) {
@@ -117,6 +126,9 @@ enum Panel: Identifiable, Hashable {
         case "carry": self = .carry(id)
         case "useTeam": self = .useTeam(p["ai"]?.string ?? "", p["month"]?.string ?? "")
         case "useLook": self = .useLook(p["ai"]?.string ?? "", p["fee"] == .bool(true))
+        case "office": self = .office(Press(ask: p["ask"]?.string ?? "", at: p["at"]?.string ?? id, more: p["more"]?.string ?? "", go: "", params: [:]), 0)
+        case "person": self = .person(p["uid"]?.string ?? "")
+        case "said": self = .said(p["text"]?.string ?? "")
         default: return nil
         }
     }
@@ -152,6 +164,10 @@ struct PanelView: View {
         case .carry(let id): CarrySheet(id: id)
         case .useTeam(let ai, let month): UseTeamSheet(ai: ai, month: month)
         case .useLook(let ai, let fee): UseLookSheet(ai: ai, fee: fee)
+        case .office(let x, let no): AskSheet(x: x, no: no)
+        case .person(let uid): PersonSheet(uid: uid)
+        case .photo(let shot, let title, let gone): PhotoSheet(shot: shot, title: title, gone: gone)
+        case .said(let text): SaidSheet(text: text)
         }
     }
 }

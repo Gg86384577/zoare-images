@@ -164,7 +164,7 @@ export const order = page((d, { id, was = "" }) => {
     fee: o.dg?.fee && !off ? { title: ORDER.fee, text: o.dg.fee } : null,
     ref: fee ? { title: ORDER.feeFor, id: fee.id, text: fee.text } : null,
     lines: fee ? null : { title: o.memOnly ? ORDER.mem : ORDER.lines, n: o.memOnly ? "" : `${num(o.qty)} 件`, icon: o.memOnly ? "crown" : "box", rows: linesOf(o).map((x) => ({ name: x.name, size: x.size || "", price: x.price, sub: x.sub, shot: photo(x.l), press: press(x) })) },
-    where: o.memOnly || fee ? null : { title: ORDER.where, rows: kv(whereOf(o)), copy: whereCopy(o), said: ORDER.copied },
+    place: o.memOnly || fee ? null : { title: ORDER.where, rows: kv(whereOf(o)), copy: whereCopy(o), said: ORDER.copied },
     book: { title: ORDER.book, rows: kv(bookOf(o)) }, memo: { title: o.memo ? ORDER.memo[0] : ORDER.memo[1], text: o.memo || ORDER.memo[2], own: !!o.memo, press: tap("memo", o) },
     more: { title: ORDER.more, rows: moreOf(o, stage, d).map((x) => ({ icon: x.icon, name: x.name, text: x.text, press: press(x) })) }, to: refOf(o),
   } };

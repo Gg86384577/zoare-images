@@ -397,17 +397,19 @@ struct FieldBox: View {
     var hint: String?, bad: String?, ok = false, max = 60, lines = 1
     var keys: UIKeyboardType = .default, kind: UITextContentType?
     var back = Color.clear                   // 放在有顏色的底上時，格子裡面要白的
+    var unit = "", caps = false, mono = false, quiet = false          // 後面的單位｜自動大寫｜等寬字（編號、代碼）｜上面不寫名字（旁白還是會念）
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(label).font(.subheadline.weight(.bold)).accessibilityHidden(true)
+            if !quiet { Text(label).font(.subheadline.weight(.bold)).accessibilityHidden(true) }
             HStack(alignment: .top, spacing: 8) {
                 TextField(place, text: $text, axis: lines > 1 ? .vertical : .horizontal).lineLimit(lines > 1 ? lines...(lines + 4) : 1...1)
-                    .font(.body).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
+                    .font(mono ? .body.monospaced() : .body).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).textInputAutocapitalization(caps || mono ? .characters : keys == .URL ? .never : .sentences).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
+                if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 1).accessibilityHidden(true) }
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
             .padding(.horizontal, 15).padding(.vertical, 14).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(back) }
             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
-            if let bad { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) }
+            if let bad { if !bad.isEmpty { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
             else if let hint, !hint.isEmpty { Text(hint).font(.note).foregroundStyle(Color.ink2) }
         }
         .animation(.slap, value: bad).animation(.slap, value: ok)

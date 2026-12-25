@@ -17,6 +17,8 @@ final class Pics: @unchecked Sendable {
     static let shared = Pics()
     private let kept = NSCache<NSString, UIImage>()
     private let net: URLSession
+    /// 客人附給老闆看的照片：網址裡有後台的鑰匙，拿過就算了，不留在手機的硬碟裡
+    private let quiet: URLSession
 
     init() {
         kept.totalCostLimit = 120 << 20
@@ -25,6 +27,9 @@ final class Pics: @unchecked Sendable {
         c.requestCachePolicy = .returnCacheDataElseLoad
         c.timeoutIntervalForRequest = 20
         net = URLSession(configuration: c)
+        let q = URLSessionConfiguration.ephemeral
+        q.urlCache = nil; q.requestCachePolicy = .reloadIgnoringLocalCacheData; q.timeoutIntervalForRequest = 20
+        quiet = URLSession(configuration: q)
     }
     private func key(_ src: String, _ px: Int) -> NSString { "\(px)|\(src)" as NSString }
     /// 已經準備好的（第一格畫面就放得出來，不會閃）
@@ -42,11 +47,11 @@ final class Pics: @unchecked Sendable {
         if let image { kept.setObject(image, forKey: key(src, px), cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4)) }
         return image
     }
-    private func bytes(_ src: String) async -> Data? {
-        if src.hasPrefix("pic:") { guard let own = await Shell.current?.picture(src), !own.isEmpty else { return nil }; return await bytes(own) }
+    private func bytes(_ src: String, own hidden: Bool = false) async -> Data? {
+        if src.hasPrefix("pic:") { guard let own = await Shell.current?.picture(src), !own.isEmpty, !own.hasPrefix("pic:") else { return nil }; return await bytes(own, own: true) }
         if src.hasPrefix("data:") { return src.firstIndex(of: ",").flatMap { Data(base64Encoded: String(src[src.index(after: $0)...])) } }
         if src.hasPrefix("https://") {
-            guard let u = URL(string: src), let (d, r) = try? await net.data(from: u), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            guard let u = URL(string: src), let (d, r) = try? await (hidden ? quiet : net).data(from: u), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return d
         }
         return src.hasPrefix("http") ? nil : try? Data(contentsOf: Pack.file(src))
