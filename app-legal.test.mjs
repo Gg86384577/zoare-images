@@ -44,6 +44,20 @@ test("上面寫的每一個天數，都是程式真的存的天數", () => {
   const own = text(legalHtml("desk")); for (const n of [D.job, D.row]) assert.ok(own.includes(`${n} 天`), String(n));
 });
 
+test("兩頁從頭到尾（中文、英文）和 app 裡的重點，都沒有漏換的記號、壞掉的數字；英文那一半寫的天數也是程式真的存的", () => {
+  const D = LEGAL.days, broken = /\$\{|\bundefined\b|\bNaN\b|\[object|\bnull\b/;
+  for (const kind of ["app", "desk"]) {
+    assert.ok(!broken.test(legalHtml(kind)), `${kind} 整頁：${legalHtml(kind).match(broken)}`);
+    const [zh, en] = halves(kind); assert.ok(zh.length > 300 && en.length > 300, `${kind}：中文、英文都要有`);
+    for (const [, n] of en.matchAll(/(\d+)\s+days?\b/g)) assert.ok([...Object.values(D), LEGAL.answer].includes(Number(n)), `${kind} 英文寫 ${n} 天，程式裡沒有這個天數`);
+  }
+  for (const live of [true, false]) assert.ok(!broken.test(JSON.stringify(privacySay(live))), "商城 app 裡的重點"); assert.ok(!broken.test(JSON.stringify(SET.law)), "QBI bot 設定裡的連結");
+  const [, shop] = halves("app"), [, desk] = halves("desk");
+  for (const n of [D.order, D.daigou, D.cart, D.mallOrder, D.note, D.name]) assert.ok(shop.includes(`${n} days`), `商城英文少了 ${n} 天`);
+  assert.ok(new RegExp(`within\\s+${LEGAL.answer}\\s+days`).test(shop), "幾天內回覆");
+  assert.ok(desk.includes(`for up to ${D.move} days`), "搬到手機的暫存"); assert.ok(desk.includes(`for ${D.job} days`), "AI 做完的結果");
+});
+
 test("資料會到哪些地方：程式連出去的每一家，政策裡都有寫；新接一家要先來這裡", () => {
   // 右邊是政策裡的名字；null＝不會帶客人的資料（匯率、老闆自己帳號的貼文、宣傳文案）
   const KNOWN = { "api.anthropic.com": "Anthropic", "api.line.me": "LINE", "api-data.line.me": "LINE", "access.line.me": "LINE", "liff.line.me": "LINE", "line.me": "LINE", "accounts.google.com": "Google", "www.googleapis.com": "Google", "appleid.apple.com": "Apple",
