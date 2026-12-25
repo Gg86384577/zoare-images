@@ -49,3 +49,16 @@ listing-wear | -signed -do '[["demoMall",{}]]' -screen listing -params '{"id":"w
 plus       | -signed -do '[["demoMall",{}],["plusRead",{"text":"小安 +2 手縫毛線小熊\n小魚 +1\n小安 取消 手縫毛線小熊"}]]' -screen plusone | 4
 plus-buyer | -signed -do '[["demoMall",{}]]' -screen plusone -params '{"by":"buyer"}' | 3
 mallset    | -signed -do '[["demoMall",{}]]' -screen mallset | 5
+own-new    | -signed -do '[["demoMall",{}]]' -screen ownitem | 5
+own-edit   | -signed -do '[["demoMall",{}]]' -screen ownitem -params '{"id":"own-demo-1"}' | 5
+own-ask    | -signed -do '[["demoMall",{}]]' -screen ownitem -params '{"id":"own-demo-1"}' -open pick | 1
+deco       | -signed -do '[["demoMall",{}]]' -screen decorate | 3
+deco-color | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"color"}' | 1
+deco-front | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"front"}' | 3
+deco-goods | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"goods"}' | 3
+deco-picks | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"goods"}' -open picks | 1
+deco-text  | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"text"}' | 3
+store-cute | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"cute"}],["lookSet",{"key":"color","value":"sakura"}]]' -screen storefront | 3
+store-mag  | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"mag"}],["lookSet",{"key":"color","value":"honey"}]]' -screen storefront | 3
+store-market | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"market"}],["lookSet",{"key":"color","value":"tomato"}],["lookSet",{"key":"pattern","value":"block"}]]' -screen storefront | 3
+store-menu | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"menu"}],["lookSet",{"key":"color","value":"forest"}],["lookSet",{"key":"layout","value":"list"}]]' -screen storefront | 3

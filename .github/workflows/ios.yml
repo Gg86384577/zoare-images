@@ -37,5 +37,6 @@ jobs:
             native
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: native
-      - run: tools/shots.sh
+      # 只想拍幾頁的時候，提交說明裡寫一行「拍照：名字|名字」（對 tools/shots.txt 的名字）；沒寫就全部拍
+      - run: tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
         working-directory: native

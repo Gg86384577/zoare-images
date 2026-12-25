@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 /// 許願：哪一區、大概幾個、什麼時候訂、想要什麼 → 送出；另一邊看我許過的願和回覆
@@ -148,47 +147,24 @@ private struct WishPic: View {
     }
 }
 
-/// 選一張照片：縮小、壓到放得進去的大小
+/// 許願附的一張照片
 struct PhotoField: View {
     @Binding var pic: String                     // data:image/jpeg;base64,…；空的就是沒有
     let hint: String, most: Int
-    @Environment(Shell.self) private var shell
-    @State private var item: PhotosPickerItem?
     @State private var seen: UIImage?
-    @State private var busy = false
     var body: some View {
         HStack(spacing: 16) {
             RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.shelf).frame(width: 96, height: 96)
-                .overlay { if let seen { Image(uiImage: seen).resizable().scaledToFill() } else if busy { ProgressView() } else { Image(systemName: "photo").font(.system(size: 23)).foregroundStyle(Color.ink2) } }
+                .overlay { if let seen { Image(uiImage: seen).resizable().scaledToFill() } else { Image(systemName: "photo").font(.system(size: 23)).foregroundStyle(Color.ink2) } }
                 .clipShape(RoundedRectangle(cornerRadius: Round.tile, style: .continuous)).accessibilityLabel(seen == nil ? "還沒選照片" : "選好的照片")
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
-                    PhotosPicker(selection: $item, matching: .images) { Label(seen == nil ? "選照片" : "換一張", systemImage: "camera") }.buttonStyle(.soft)
-                    if seen != nil { UnderLink("拿掉") { seen = nil; item = nil; pic = "" } }
+                    PhotoButton(kind: .wish, label: seen == nil ? "選照片" : "換一張", most: most) { r in seen = r.seen; pic = r.url }
+                    if seen != nil { UnderLink("拿掉") { seen = nil; pic = "" } }
                 }
                 Text(hint).font(.note).foregroundStyle(Color.ink2)
             }
         }
-        .onChange(of: item) { _, i in if let i { load(i) } }
-        .onChange(of: pic) { _, p in if p.isEmpty { seen = nil; item = nil } }
-    }
-    private func load(_ i: PhotosPickerItem) {
-        busy = true
-        Task {
-            if let d = try? await i.loadTransferable(type: Data.self), let im = UIImage(data: d), let out = Self.pack(im, most) { seen = out.0; pic = out.1 } else { shell.say("這張照片讀不出來，換一張試試", icon: "alert") }
-            busy = false
-        }
-    }
-    /// 長邊最多 1000，再一點一點壓，直到整串字放得進去
-    static func pack(_ im: UIImage, _ most: Int) -> (UIImage, String)? {
-        for side in [1000.0, 800, 600, 420] {
-            let k = min(1, side / max(im.size.width, im.size.height, 1)), size = CGSize(width: max(1, (im.size.width * k).rounded()), height: max(1, (im.size.height * k).rounded()))
-            let f = UIGraphicsImageRendererFormat()
-            f.scale = 1
-            f.opaque = true
-            let small = UIGraphicsImageRenderer(size: size, format: f).image { c in UIColor.white.setFill(); c.fill(CGRect(origin: .zero, size: size)); im.draw(in: CGRect(origin: .zero, size: size)) }
-            for q in [0.82, 0.68, 0.54] { if let d = small.jpegData(compressionQuality: q) { let s = "data:image/jpeg;base64," + d.base64EncodedString(); if s.count <= most { return (small, s) } } }
-        }
-        return nil
+        .onChange(of: pic) { _, p in if p.isEmpty { seen = nil } }
     }
 }

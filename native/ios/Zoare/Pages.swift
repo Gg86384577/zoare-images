@@ -26,6 +26,8 @@ enum Pages {
             "listing": .init(view: "listing", also: ["lock"]) { ["id": $0["id"] ?? .null, "at": ""] },
             "plusone": .init(view: "plusone", also: ["lock"]) { _ in ["ways": [:]] },
             "mallset": .init(view: "mallset", also: ["lock"]) { _ in [:] },
+            "decorate": .init(view: "decorate", also: ["lock", "decoFace"]) { ["tab": $0["tab"] ?? "style"] },
+            "ownitem": .init(view: "ownForm", also: ["lock"]) { ["id": $0["id"] ?? ""] },
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {
@@ -61,6 +63,8 @@ enum Pages {
         case "listing": MallOnly { ListingView(id: id) }
         case "plusone": MallOnly { PlusView(by: r.params["by"]?.string ?? "") }
         case "mallset": MallOnly { MallsetView() }
+        case "decorate": MallOnly { DecorateView(tab: r.params["tab"]?.string ?? "") }
+        case "ownitem": MallOnly { OwnItemView(id: id) }
         default: Soon(name: r.name)
         }
     }

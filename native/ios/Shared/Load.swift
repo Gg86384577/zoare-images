@@ -9,12 +9,13 @@ struct Load<Model: Decodable & Equatable, Content: View>: View {
     @State private var model: Model?
     @State private var fault: String?
 
-    init(_ name: String, _ args: Args = [:], @ViewBuilder content: @escaping (Model) -> Content) {
+    /// first：手上已經有的第一份（跟著上一層一起問好的），第一格畫面就用它
+    init(_ name: String, _ args: Args = [:], first: Model? = nil, @ViewBuilder content: @escaping (Model) -> Content) {
         self.name = name
         self.args = args
         self.content = content
         // 換頁之前先問好的那一份：第一格畫面就是滿的，不會先閃一下空白
-        _model = State(initialValue: Shell.current?.peek(name, args))
+        _model = State(initialValue: Shell.current?.peek(name, args) ?? first)
     }
 
     private struct Key: Equatable { var name: String, args: Args, tick: Int }

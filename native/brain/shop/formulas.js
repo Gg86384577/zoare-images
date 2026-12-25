@@ -46,13 +46,13 @@ export function formula({ id = "new", name = null, mode = "", value = null, roun
 
 /* ---------- 面板 ---------- */
 
-/** 選公式：every 一列附一個用 cost 算的例子。source＝這種貨源要用哪個；listing＝只改這一款 */
+/** 選公式：每一列附一個用 cost 算的例子。source＝這種貨源要用哪個；listing＝只改這一款；都沒有＝只是幫忙算一個售價 */
 export function formulaPick({ source = "", listing = "", cost = 0 } = {}) {
   const s = seller.get(), src = s.sources.find((x) => x.id === source), l = listing ? getListing(listing) : null;
   const all = src && !cost ? listItems({}).filter((it) => sourceOf(it) === source).map(costOf).filter(Boolean).sort((a, b) => a - b) : [], c = cost || (l ? costOf(itemOf(l.itemId)) : 0) || all[Math.floor(all.length / 2)] || 300;
   return {
-    title: l ? "這款用哪個公式" : `${src?.name || ""}用哪個公式`, at: l ? l.formulaId || "" : src?.formulaId || "",
-    note: `${l ? "只改這一款，不會動到其他商品。" : "之後新上架的會照這個公式算。上過架的（包含先不賣的）不會變，可以到那個商品裡個別換。"}右邊是進貨價 ${nt(c)} 的商品，套上去會賣多少。`,
+    title: l ? "這款用哪個公式" : src ? `${src.name}用哪個公式` : "用哪個公式算售價", at: l ? l.formulaId || "" : src?.formulaId || "",
+    note: !l && !src ? "只是幫你算一個數字，之後還是可以自己改。" : `${l ? "只改這一款，不會動到其他商品。" : "之後新上架的會照這個公式算。上過架的（包含先不賣的）不會變，可以到那個商品裡個別換。"}右邊是進貨價 ${nt(c)} 的商品，套上去會賣多少。`,
     rows: s.formulas.map((f) => { const r = applyFormula(f, { cost: c }); return { id: f.id, op: opOf(f), name: f.name, text: formulaText(f), price: r.price, gain: `賺 ${nt(r.profit)}` }; }),
   };
 }

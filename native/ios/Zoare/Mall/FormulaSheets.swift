@@ -62,13 +62,23 @@ struct PickSheet: View {
         Load("formulaPick", ["source": .str(source), "listing": .str(listing), "cost": .int(cost)]) { (m: FormulaPick) in
             Sheet(title: m.title) {
                 Text(m.note).font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 10) { ForEach(m.rows) { r in row(r, on: r.id == m.at) } }
+                VStack(spacing: 10) { ForEach(m.rows) { r in let on = r.id == m.at; FormulaLine(r: r, on: on) { pick(r, on) } } }
                 Button { dismiss(); later { shell.go("formula", ["id": "new"]) } } label: { Label("新增一個公式", systemImage: "plus") }.buttonStyle(.softWide)
             }
         }
     }
-    private func row(_ r: FormulaPick.Row, on: Bool) -> some View {
-        Button { pick(r, on) } label: {
+    private func pick(_ r: FormulaPick.Row, _ on: Bool) {
+        dismiss()
+        guard !on else { return }
+        Task { if let s = await shell.act(listing.isEmpty ? "sourceFormula" : "listingFormula", listing.isEmpty ? ["source": .str(source), "formula": .str(r.id)] : ["listing": .str(listing), "formula": .str(r.id)], as: Said.self) { shell.say(s.text, icon: "calc") } }
+    }
+}
+/// 選公式的一列：套上去會賣多少、賺多少
+struct FormulaLine: View {
+    let r: FormulaPick.Row, on: Bool
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) {
             HStack(spacing: 13) {
                 OpBox(op: r.op)
                 VStack(alignment: .leading, spacing: 3) { Text(r.name).font(.subheadline.weight(.bold)); Text(r.text).font(.tiny).foregroundStyle(Color.ink2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
@@ -78,11 +88,6 @@ struct PickSheet: View {
             .padding(13).overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }.contentShape(Rectangle())
         }
         .buttonStyle(.card).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
-    }
-    private func pick(_ r: FormulaPick.Row, _ on: Bool) {
-        dismiss()
-        guard !on else { return }
-        Task { if let s = await shell.act(listing.isEmpty ? "sourceFormula" : "listingFormula", listing.isEmpty ? ["source": .str(source), "formula": .str(r.id)] : ["listing": .str(listing), "formula": .str(r.id)], as: Said.self) { shell.say(s.text, icon: "calc") } }
     }
 }
 /// 先把面板收起來，再去別頁（一起動的話，面板會卡在半路）

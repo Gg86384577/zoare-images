@@ -16,6 +16,7 @@ const FIT = {
   mall: "Mall", lock: "Lock", mallStart: "MallStart", looks: "Looks", face: "Store",
   storefront: "Front", storeItem: "StoreItem", reasons: "Reasons", share: "ShareSay", link: "MallLink", library: "Library", locked: "Locked", sources: "Sources", formulas: "Formulas", formula: "FormulaEdit",
   formulaPick: "FormulaPick", platform: "PlatEdit", how: "HowTo", listing: "Listing", sizeForm: "SizeForm", measure: "Measure", plusone: "Plus", mallset: "Mallset",
+  decorate: "Deco", decoFace: "DecoFace", ownForm: "OwnForm", ownSay: "OwnSay",
 };
 /** 在下面「我的商城」那一輪看 */
 const MALL = new Set(Object.keys(FIT).slice(Object.keys(FIT).indexOf("mall")));
@@ -90,6 +91,14 @@ test("我的商城每一頁在每一種狀況下，內容都放得進 Swift 的 
   // 整理喊單：貼上、整理、記下、照客人看、補不夠的、這團結束；商城設定
   see("plusone"); see("mallset"); await p.act("plusRead", { text: (await p.act("plusSample")).text }); see("plusone"); await p.act("plusKeep"); const plus = see("plusone"); assert.ok(plus.draft.rows.length && plus.buyers.length > 2 && plus.fill);
   see("plusone", { ways: { [plus.buyers[0].who]: plus.pickups[1].id } }); await p.act("plusFill"); see("plusone"); await p.act("plusFinish"); assert.ok(see("plusone").closed); see("mallset");
+  // 加自己的商品、改商品；裝潢的五頁：照片放上去和沒放、每一種風格、主打換掉、段落關掉和沒寫
+  const MORE = [{}, { price: "99", cost: "180" }, { desc: "批發價很便宜", wear: true, sizes: ["S"], cols: ["胸圍"], cells: { "S|胸圍": "50" } }, { stock: 0, kind: "pre", from: "kr" }];
+  for (const id of ["", "own-demo-1", "own-demo-2", "own-gone"]) { const it = see("ownForm", { id }).it; if (it) for (const x of MORE) see("ownSay", { ...it.draft, ...x }); }
+  const deco = () => { for (const tab of ["", "style", "color", "front", "goods", "text", "x"]) see("decorate", { tab }); see("decoFace"); };
+  deco(); for (const key of ["logo", "cover"]) assert.deepEqual(await p.act("lookPic", { key, url: `data:image/jpeg;base64,${"A".repeat(3000)}` }), { ok: true, text: "" });
+  for (const id of LOOKS) { await p.act("lookPreset", { id }); deco(); }
+  await p.act("lookPicks", { ids: ["own-demo-1"] }); for (const key of ["notice", "about"]) await p.act("lookSet", { key, value: "" }); await p.act("lookPart", { id: "how", on: false }); deco();
+  await p.act("mallReset"); see("decorate"); see("decoFace"); see("mallset");
   p.off();
   assert.deepEqual([...bad], [], "放不進去的欄位");
   assert.deepEqual([...MALL].filter((n) => !seen[n]), [], "沒看到的頁");

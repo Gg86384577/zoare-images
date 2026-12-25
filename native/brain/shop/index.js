@@ -39,6 +39,8 @@ import { formula, formulaActs, formulaPick, formulas, how, platform } from "./fo
 import { listing, listingActs, measure, sizeForm } from "./listing.js";
 import { plusActs, plusone } from "./plusone.js";
 import { mallset, mallsetActs } from "./mallset.js";
+import { decoFace, decorate, decorateActs } from "./decorate.js";
+import { ownActs, ownForm, ownSay } from "./ownitem.js";
 import { mallview } from "../../../app/js/data/mallsync.js";
 
 /** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
@@ -83,9 +85,9 @@ async function boot({ start = "" } = {}) {
 }
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, ...whoViews },
+  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, ...whoViews },
   acts: {
-    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...storeActs, ...libraryActs, ...formulaActs, ...listingActs, ...plusActs, ...mallsetActs, ...whoActs,
+    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...storeActs, ...libraryActs, ...formulaActs, ...listingActs, ...plusActs, ...mallsetActs, ...decorateActs, ...ownActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },
     demoReset: () => { clearAll({ keep: ["prefs"] }); },
     land: ({ query }) => land(query),
