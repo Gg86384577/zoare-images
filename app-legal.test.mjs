@@ -45,9 +45,9 @@ test("上面寫的每一個天數，都是程式真的存的天數", () => {
 });
 
 test("資料會到哪些地方：程式連出去的每一家，政策裡都有寫；新接一家要先來這裡", () => {
-  // 右邊是政策裡的名字；null＝不會帶客人的資料（匯率、商品目錄、老闆自己帳號的貼文、宣傳文案）
+  // 右邊是政策裡的名字；null＝不會帶客人的資料（匯率、老闆自己帳號的貼文、宣傳文案）
   const KNOWN = { "api.anthropic.com": "Anthropic", "api.line.me": "LINE", "api-data.line.me": "LINE", "access.line.me": "LINE", "liff.line.me": "LINE", "line.me": "LINE", "accounts.google.com": "Google", "www.googleapis.com": "Google", "appleid.apple.com": "Apple",
-    "api.openai.com": null, "graph.threads.net": null, "threads.com": null, "www.threads.com": null, "rate.bot.com.tw": null, "raw.githubusercontent.com": null };
+    "api.openai.com": null, "graph.threads.net": null, "threads.com": null, "www.threads.com": null, "rate.bot.com.tw": null, "raw.githubusercontent.com": "GitHub" };
   const hosts = new Set(), both = halves("app"), says = (name, why = name) => both.forEach((t, i) => assert.ok(t.includes(name), `${i ? "英文" : "中文"}的沒有寫：${why}`));
   for (const s of Object.values(src)) for (const m of s.matchAll(/(?:fetch\(|Response\.redirect\(|\bgo\(|KEYS_AT|certs|jwks|keys:?\s)[^\n]{0,60}?["'`]https:\/\/([a-z0-9.-]+)\//g)) hosts.add(m[1]);
   assert.ok(hosts.has("api.anthropic.com") && hosts.has("api.line.me"), [...hosts].join(" "));
