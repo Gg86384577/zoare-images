@@ -57,6 +57,9 @@ private struct AskForm: View {
     @State private var busy = false
     @State private var wobble = 0
     @State private var my = Memo()
+    #if DEBUG
+    @State private var tried = 0
+    #endif
     @FocusState private var at: String?
     @Environment(Shell.self) private var shell
     @Environment(Desk.self) private var desk
@@ -82,7 +85,17 @@ private struct AskForm: View {
                     Button { go(reader) } label: { HStack(spacing: 8) { if busy { ProgressView().tint(.paper) }; Text(busy ? p.doing : p.yes) } }.buttonStyle(.inkTall).disabled(busy)
                 }
             }
+            #if DEBUG
+            .onChange(of: tried) { go(reader) }
+            #endif
         }
+        #if DEBUG
+        // 拍照用：-form '{"st":"listed"}' 先填好幾格、-go 直接按下去（看擋下來的樣子）
+        .task {
+            if let more = Launch.value("-form").flatMap({ try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }) { form.merge(more) { $1 } }
+            if Launch.args.contains("-go") { try? await Task.sleep(for: .milliseconds(600)); tried += 1 }
+        }
+        #endif
         .task(id: form) { if form != p.start || now != p.now, let n = try? await shell.brain.view("officeNow", args, as: AskState?.self) { withAnimation(.slap) { now = n } } }
         // 寄件代碼：離開那一格才整理（空白拿掉、變大寫），打到一半不會被改
         .onChange(of: at) { was, _ in if let was, p.fields.contains(where: { $0.id == was && $0.kind == "code" }), let c = now.rows[was]?.clean, !c.isEmpty, c != form[was] { form[was] = c } }

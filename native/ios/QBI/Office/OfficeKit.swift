@@ -21,11 +21,18 @@ struct OfficeLoad<P: OfficePage, C: View>: View {
     init(_ name: String, _ args: Args = [:], @ViewBuilder content: @escaping (P, P.Inside) -> C) { self.name = name; self.args = args; self.content = content }
     var body: some View {
         Load(name, args) { (p: P) in
-            Group { if let d = p.d { content(p, d) } else { NoOffice(on: p.on) } }.toolbar { OfficeTools(on: p.on, home: name == "office") }
+            Group { if let d = p.d, blank == nil { content(p, d) } else { NoOffice(on: blank ?? p.on) } }.toolbar { OfficeTools(on: blank ?? p.on, home: name == "office") }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)
         .refreshable { await shell.act("officeFresh") }
         .task { await shell.act("officeWake") }          // 放超過一分鐘的重新拿
+    }
+    /// 拍照用（-blank key｜err｜wait）：示範版一打開就有資料，看不到還沒連上、打不開的樣子
+    private var blank: OfficeOn? {
+        #if DEBUG
+        if let s = Launch.value("-blank") { return OfficeOn(state: s, fresh: "", busy: s == "wait", demo: false, miss: "", err: "連不上網路，訂單先拿不到。") }
+        #endif
+        return nil
     }
 }
 

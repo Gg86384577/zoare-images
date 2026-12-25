@@ -59,6 +59,40 @@ q-folder      | -screen project -panel folder -params '{"id":"copy"}' | 1
 q-folder-new  | -screen projects -panel folder       | 1
 q-bring       | -screen projects -panel bring        | 2
 q-carry       | -screen projects -panel carry        | 1
+# 後台：-order ship＝那一步的第一張單（daigou/coming＝只看代購的）、-pool 0＝第幾組湊單、-press paid＝那一頁第一顆會打開這張面板的按鈕、
+# -form '{"st":"listed"}'＝先填好幾格、-go＝直接按下去、-blank key｜err＝還沒連上、打不開的樣子
+q-office      | -screen office                       | 4
+q-office-key  | -screen office -blank key            | 2
+q-office-err  | -screen office -blank err            | 1
+q-orders      | -screen orders                       | 2
+q-orders-ship | -screen orders -params '{"stage":"ship"}' | 1
+q-order       | -screen order -order check           | 3
+q-order-ship  | -screen order -order ship            | 3
+q-order-pool  | -screen order -order pool            | 3
+q-order-fee   | -screen order -order fee             | 2
+q-order-done  | -screen order -order done            | 2
+q-pools       | -screen pools                        | 3
+q-pool        | -screen pool -pool 0                 | 3
+q-ship        | -screen ship                         | 3
+q-people      | -screen people                       | 2
+q-carts       | -screen people -params '{"tab":"carts"}' | 1
+q-person      | -screen people -panel person -params '{"uid":"demo-mi"}' | 1
+q-wishes      | -screen wishes                       | 3
+q-sales       | -screen sales                        | 4
+q-payset      | -screen payset                       | 2
+q-ask-paid    | -screen order -order check -press paid | 1
+q-ask-ship    | -screen order -order ship -press ship -form '{"code":"E63000000121","intl":"400"}' | 1
+q-ask-fee     | -screen order -order daigou/coming -press arrived -go | 1
+q-ask-qty     | -screen order -order pool -press qty | 1
+q-ask-add     | -screen order -order pool -press add -go | 1
+q-ask-cancel  | -screen order -order check -press cancel | 1
+q-ask-ordered | -screen pool -pool 0 -press ordered  | 1
+q-ask-cost    | -screen pools -press cost            | 1
+q-ask-many    | -screen ship -press many -form '{"many":"亂打的一行"}' | 1
+q-ask-wish    | -screen wishes -press wish -form '{"st":"listed"}' | 2
+q-ask-tier    | -screen people -panel office -params '{"ask":"tier","at":"demo-mi"}' | 1
+q-ask-news    | -screen payset -press news           | 1
+q-ask-pay     | -screen payset -panel office -params '{"ask":"pay","at":"bank","more":"銀行：測試銀行（代碼 000）\n帳號：000-0000-0000\n戶名：測試"}' | 1
 q-use         | -screen usage                        | 6
 q-use-look    | -screen usage -panel useLook -params '{"ai":"claude"}' | 2
 q-use-team    | -screen usage -panel useTeam -params '{"ai":"grok"}' | 1

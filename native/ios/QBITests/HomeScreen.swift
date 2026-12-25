@@ -6,76 +6,92 @@ import XCTest
 
 @MainActor final class HomeScreen: XCTestCase {
     private var board: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
-    private var count = 0
+    /// 照片的號碼：兩個 app 接著編
+    private static var count = 0
+    private var mark = "q-home"
 
-    func testPutOnHomeScreenAndTap() {
+    /// QBI bot：用講的交代、等你處理、做到哪了
+    func testA_Bot() {
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = ["-fresh"]
-        app.launch()
-        sleep(16)                                  // 等它開好、把小工具要的那一份存好
-        XCUIDevice.shared.press(.home)
-        sleep(3)
-        XCUIDevice.shared.press(.home)
-        sleep(2)
-        snap("home")
-
+        ready(app, ["-fresh"])
         // 第一次：大的那一排（用講的交代・中）。第二次：小的（等你處理）。第三次：做到哪了
-        for (page, name) in [(1, "tell"), (2, "wait"), (4, "run")] { if !add(page, name) { break } }
-        tap(["完成", "Done"], "完成")
-        sleep(3)
-        snap("placed")
+        for (page, name) in [(1, "tell"), (2, "wait"), (4, "run")] { if !add("QBI", "QBI bot", page, name) { break } }
+        done()
+        // 後放的會排在上面：最早放的「用講的交代」是最下面那一塊寬的
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.2, 0.5, "talk") { self.allow(); sleep(1); self.allow(); sleep(3) }
+        say("按麥克風之後 QBI bot 在前面嗎：\(app.state == .runningForeground)")
+        home()
+        // 右邊四格：看新品（沒在做的，按了馬上去）、海巡（正在做的，打開來看）
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.85, 0.615, "news") { sleep(1); self.snap("news-2") }
+        home()
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.85, 0.27, "patrol")
+        home()
+        press("QBI bot", { $0.first { $0.frame.width < 250 } }, 0.5, 0.5, "inbox")
+        home()
+        press("QBI bot", { $0.first { $0.frame.width > 250 } }, 0.5, 0.5, "tree")
+    }
 
-        // 按麥克風那一塊：QBI bot 打開就在聽
-        if let w = widgets().first {
-            w.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
-            sleep(3); allow(); sleep(1); allow(); sleep(3)
-            snap("talk")
-            say("按麥克風之後 QBI bot 在前面嗎：\(app.state == .runningForeground)")
-            XCUIDevice.shared.press(.home); sleep(2)
-        } else { say("桌面上找不到我們的小工具") }
-        // 按「海巡」那一格：打開，馬上就去
-        if let w = widgets().first(where: { $0.frame.width > 250 }) {
-            w.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.3)).tap()
-            sleep(2); snap("patrol"); sleep(2); snap("patrol-2")
-            XCUIDevice.shared.press(.home); sleep(2)
-        }
-        // 按「等你處理」：到那一頁
-        if let w = widgets().first(where: { $0.frame.width < 250 }) {
-            w.tap()
-            sleep(3); snap("inbox")
-        }
+    /// 商城：我的訂單、快結單
+    func testB_Mall() {
+        continueAfterFailure = true
+        mark = "home"
+        let app = XCUIApplication(bundleIdentifier: "tw.zoare.mall")
+        ready(app, ["-fresh", "-signed"])
+        for (page, name) in [(1, "mine"), (4, "soon")] { if !add("ZOAR", "ZOAR", page, name) { break } }
+        done()
+        press("ZOAR", { $0.last { $0.frame.width > 250 } }, 0.25, 0.45, "order")
+        home()
+        press("ZOAR", { $0.first { $0.frame.width > 250 } }, 0.25, 0.45, "closing")
+        say("按小工具之後商城在前面嗎：\(app.state == .runningForeground)")
     }
 
     // MARK: 桌面
 
-    /// 桌面上我們的小工具（圖示很小，小工具很高）
-    private func widgets() -> [XCUIElement] {
-        let all = board.icons.matching(NSPredicate(format: "label CONTAINS 'QBI'")).allElementsBoundByIndex.filter { $0.frame.height > 120 }
-        say("桌面上看得到 \(all.count) 個：\(all.map { "\($0.label)｜\($0.value ?? "")｜\(Int($0.frame.width))×\(Int($0.frame.height))" })")
+    /// 打開 app，等它把小工具要的那一份存好，再回桌面
+    private func ready(_ app: XCUIApplication, _ args: [String]) {
+        app.launchArguments = args
+        app.launch()
+        sleep(16)
+        home(); home()
+        snap("home")
+    }
+    private func home() { XCUIDevice.shared.press(.home); sleep(2) }
+    private func done() { tap(["完成", "Done"], "完成"); sleep(3); snap("placed") }
+    /// 桌面上我們的小工具，從上到下（圖示很小，小工具很高）
+    private func widgets(_ name: String) -> [XCUIElement] {
+        let all = board.icons.matching(NSPredicate(format: "label BEGINSWITH %@", argumentArray: [name])).allElementsBoundByIndex.filter { $0.frame.height > 120 && $0.frame.minX >= 0 && $0.frame.maxX <= board.frame.maxX + 1 }.sorted { $0.frame.minY < $1.frame.minY }
+        say("桌面上看得到 \(all.count) 個：\(all.map { "\($0.label)｜\(Int($0.frame.width))×\(Int($0.frame.height))｜上面 \(Int($0.frame.minY))" })")
         return all
     }
-    /// 從小工具的清單裡找到 QBI bot，往左滑 page 次，加到桌面
-    private func add(_ page: Int, _ name: String) -> Bool {
+    /// 按其中一塊的某一點（0～1），等它打開、拍下來
+    private func press(_ name: String, _ which: ([XCUIElement]) -> XCUIElement?, _ x: CGFloat, _ y: CGFloat, _ as_: String, _ then: () -> Void = {}) {
+        guard let w = which(widgets(name)) else { say("桌面上找不到要按的那一塊：\(as_)"); snap("lost"); return }
+        w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+        sleep(3)
+        if as_ == "talk" { then(); snap(as_) } else { snap(as_); then() }
+    }
+    /// 從小工具的清單裡找到我們的 app，往左滑 page 次，加到桌面
+    private func add(_ typed: String, _ label: String, _ page: Int, _ name: String) -> Bool {
         if !find(["編輯", "Edit"]).exists {
             board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 1.8)
             sleep(2)
-            snap("\(name)-1-edit")
+            if Self.count < 3 { snap("\(name)-1-edit") }
         }
         guard tap(["編輯", "Edit"], "編輯") else { return false }
         sleep(1)
-        snap("\(name)-2-menu")
+        if Self.count < 4 { snap("\(name)-2-menu") }
         guard tap(["加入小工具", "Add Widget"], "加入小工具") else { return false }
         sleep(4)
         let search = board.searchFields.firstMatch
         guard search.waitForExistence(timeout: 8) else { return lost("找不到搜尋的那一格") }
         search.tap()
         sleep(1)
-        search.typeText("QBI")
+        search.typeText(typed)
         sleep(3)
-        snap("\(name)-3-search")
-        let ours = board.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'QBI bot' AND NOT (label CONTAINS '搜尋')"))
-        guard let hit = ours.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable && $0.frame.minY > search.frame.maxY }) else { return lost("清單裡找不到 QBI bot") }
+        if Self.count < 6 || mark == "home" { snap("\(name)-3-search") }
+        let ours = board.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS '搜尋')", argumentArray: [label]))
+        guard let hit = ours.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable && $0.frame.minY > search.frame.maxY }) else { return lost("清單裡找不到 \(label)") }
         hit.tap()
         sleep(3)
         for _ in 0..<page { board.swipeLeft(); sleep(1) }
@@ -112,8 +128,8 @@ import XCTest
     }
     private func snap(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
-        count += 1
-        let url = URL(fileURLWithPath: dir).appendingPathComponent(String(format: "q-home-%02d-%@.png", count, name))
+        Self.count += 1
+        let url = URL(fileURLWithPath: dir).appendingPathComponent(String(format: "%@-%02d-%@.png", mark, Self.count, name))
         do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: url) } catch { say("照片存不起來：\(error)") }
     }
 }

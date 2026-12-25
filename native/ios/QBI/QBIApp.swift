@@ -100,13 +100,35 @@ struct Root: View {
             if let n = Launch.value("-need").flatMap(Int.init), let got = try? await shell.brain.view("needs", as: Asks.self), got.list.indices.contains(n) { params["id"] = .str(got.list[n].task); params["key"] = .str(got.list[n].key) }
             if let n = Launch.value("-job").flatMap(Int.init), let got = try? await shell.brain.view("overview", as: Over.self), got.moving.rows.indices.contains(n) { params["id"] = .str(got.moving.rows[n].id) }
             if let born, Launch.value("-launch") != nil { params["launch"] = .str(born) }
+            // 後台：-order ship（那一步的第一張單；daigou/coming＝只看代購的）、-pool 0（第幾組湊單）
+            if Launch.args.contains(where: { ["-order", "-pool", "-press"].contains($0) }) || Launch.value("-panel") == "office" { for _ in 0..<30 { if let got = try? await shell.brain.view("office", as: OfficeBox.self), got.d != nil { break }; try? await Task.sleep(for: .milliseconds(120)) } }
+            if let s = Launch.value("-order") { let x = s.split(separator: "/").map(String.init); if let got = try? await shell.brain.view("orders", OrdersView.ask(x.count > 1 ? x[0] : "all", x.last ?? "all", "", "", 0), as: OrdersBox.self), let one = got.d?.rows.first { params["id"] = .str(one.id) } }
+            if let n = Launch.value("-pool").flatMap(Int.init), let got = try? await shell.brain.view("pools", as: PoolsBox.self), let all = got.d?.parts.flatMap(\.rows), all.indices.contains(n) { params["m"] = .str(all[n].m) }
             if let s = Launch.screen { shell.go(s, params) }
+            // -press paid：這一頁第一顆會打開那張面板的按鈕
+            if let k = Launch.value("-press"), let s = Launch.screen, let page = Shell.pages[s], let d = try? await shell.brain.view(page.view, page.args(params)), let x = (try? JSONDecoder().decode(JSON.self, from: d))?.press(k) { try? await Task.sleep(for: .milliseconds(500)); desk.press(x, shell) }
             if let p = Launch.value("-panel") { try? await Task.sleep(for: .milliseconds(500)); if let go = Panel(p, params) { desk.open(go) } }
             if let ms = Launch.value("-hold").flatMap(Int.init) { try? await Task.sleep(for: .milliseconds(ms)) }          // 會動的畫面：等它演完再拍
             #endif
         }
     }
 }
+
+#if DEBUG
+private extension JSON {
+    /// 這一份裡第一顆會打開 kind 那張面板的按鈕（拍照用）
+    func press(_ kind: String) -> Press? {
+        switch self {
+        case .dict(let d):
+            if d["ask"]?.string == kind, let data = try? JSONEncoder().encode(self) { return try? JSONDecoder().decode(Press.self, from: data) }
+            for k in d.keys.sorted() { if let x = d[k]?.press(kind) { return x } }
+            return nil
+        case .list(let all): for v in all { if let x = v.press(kind) { return x } }; return nil
+        default: return nil
+        }
+    }
+}
+#endif
 
 /// 打開的那一下：跟主畫面圖示同一個綠色。開比較久的時候說一聲，不會像當掉
 private struct Splash: View {

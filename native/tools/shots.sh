@@ -4,7 +4,7 @@
 # 要拍的頁：商城寫在 tools/shots.txt、QBI bot 寫在 tools/shots-desk.txt（名字都是 q- 開頭）。一行：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。
 # 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
 # 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
-# 字裡有「桌面」：最後再把小工具真的放到模擬器的桌面上、真的按一下（ios/QBITests），照片是 q-home- 開頭。
+# 字裡有「桌面」：最後再把兩個 app 的小工具真的放到模擬器的桌面上、真的按一下（ios/QBITests），照片是 q-home-、home- 開頭。
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
@@ -74,14 +74,17 @@ home() {
   xcrun simctl spawn "$SIM" defaults write -g AppleLanguages -array zh-Hant-TW </dev/null; xcrun simctl spawn "$SIM" defaults write -g AppleLocale -string zh_TW </dev/null
   xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b >/dev/null
   xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+  local built=ios/build/dd/Build/Products/Debug-iphonesimulator; [ -d "$built/ZOARE.app" ] && xcrun simctl install "$SIM" "$built/ZOARE.app"
   xcrun simctl privacy "$SIM" grant microphone tw.zoare.qbibot
   TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" \
     -derivedDataPath ios/build/dd -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > ios/build/home.txt 2>&1 &
-  local job=$! t; for ((t = 0; t < 80; t++)); do kill -0 $job 2>/dev/null || break; sleep 6; done; kill $job 2>/dev/null && echo "放小工具花太久，先停"
+  local job=$! t; for ((t = 0; t < 120; t++)); do kill -0 $job 2>/dev/null || break; sleep 6; done; kill $job 2>/dev/null && echo "放小工具花太久，先停"
   grep -E "桌面：|error: |\*\* TEST|with [0-9]+ failure" ios/build/home.txt | cut -c1-260 | head -160
-  echo "小工具和 app 共用的資料夾："; xcrun simctl get_app_container "$SIM" tw.zoare.qbibot groups 2>&1 | head -3
-  local d; d="$(xcrun simctl get_app_container "$SIM" tw.zoare.qbibot groups 2>/dev/null | awk '{ print $NF }' | head -1)"; [ -d "$d/glance" ] && ls -la "$d/glance" | head -30
-  xcrun simctl spawn "$SIM" log show --style compact --last 8m --predicate 'process == "QBIWidgets" OR (process == "chronod" AND eventMessage CONTAINS "qbibot" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
+  local id d
+  for id in tw.zoare.qbibot tw.zoare.mall; do
+    echo "小工具和 app 共用的資料夾：${id}"; d="$(xcrun simctl get_app_container "$SIM" "$id" groups 2>/dev/null | awk '{ print $NF }' | head -1)"; [ -d "$d/glance" ] && ls -la "$d/glance" | head -20
+  done
+  xcrun simctl spawn "$SIM" log show --style compact --last 12m --predicate 'process == "QBIWidgets" OR process == "ZoareWidgets" OR (process == "chronod" AND eventMessage CONTAINS "tw.zoare" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
 }
 [[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
 echo "全部做完 $(date +%T)"
