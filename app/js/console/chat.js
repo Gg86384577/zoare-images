@@ -5,8 +5,9 @@
 import { dur } from "../core/format.js";
 import { createStore } from "../core/store.js";
 import { toast } from "../core/sheet.js";
-import { desk, clockNow, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, restoreSkill, undoRules, isAuto, startsNow, goesAlone, setSettings } from "../data/console.js";
-import { schedule, nextRun, reasonsOf } from "../data/dispatch.js";
+import { desk, clockNow, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, restoreSkill, undoRules, isAuto, startsNow, goesAlone, setSettings, isReal } from "../data/console.js";
+import { schedule, nextRun, reasonsOf, opensAt, bySelf } from "../data/dispatch.js";
+import { onceHere } from "../data/work.js";
 import { handOver, takeBack } from "../data/handover.js";
 import { understand, readBack, sayChanges, sayNotes, noRoomSay, HALT_ALL } from "../data/say.js";
 import { getProject, openProject, closeProject, restoreProject, notesOf, homesOf, getNote, undoBring } from "../data/memory.js";
@@ -118,16 +119,23 @@ function paceOf(task) {
   return `${n} 個 bot ${stagesOf(task.steps).length === 1 ? "同時做" : "接力"}`;
 }
 
+/** 真的有 AI 在做的：誰來了就開始（指定了時間、安靜時段的，先說幾點以後） */
+function comeSay(t, now) {
+  const x = t.steps.find((s) => !bySelf(s, t)), at = x ? opensAt(x, now, desk.get().settings.window) : 0;
+  return !x ? "時間到就提醒你" : at > now ? `${dayTime(at, now)} 以後，${onceHere(x, "開始")}` : onceHere(x, "開始");
+}
+
 /** 預計幾點做完（固定排程的寫下一次幾點開始）→「預計 今天 11:25 完成」分成幾塊，幾點那塊要放大。stop＝做到一半會停住（要用的功能關著），就不寫幾點完成 */
 export function etaSay(t, alone = false) {
   const now = clockNow(), split = (at) => { const [day, hour] = dayTime(at, now).split(" "); return { day, hour }; };
-  if (t.recur) return { tone: "", stop: "", head: "下一次", ...split(nextRun(t.recur, now)), tail: "開始", sub: `${t.recur.text}，時間到自動做，每次${dur(spanOf(t))}` };
-  const eta = etaOf(t), late = !!(eta && t.due && eta > t.due), off = t.steps.find((s) => desk.get().modulesOn[s.module] === false);
+  if (t.recur) return { tone: "", stop: "", head: "下一次", ...split(nextRun(t.recur, now)), tail: "開始", sub: `${t.recur.text}，時間到自動做${isReal() ? "" : `，每次${dur(spanOf(t))}`}` };
+  const real = isReal(), eta = real ? 0 : etaOf(t), late = !!(eta && t.due && eta > t.due), off = t.steps.find((s) => desk.get().modulesOn[s.module] === false);
   return {
     tone: off ? "need" : late ? "late" : "",
     stop: off ? `做到「${getModule(off.module).name}」會停住` : "",
-    head: "預計", ...split(eta || now), tail: "完成",
+    ...(real ? { head: "最晚", ...split(t.due || now), tail: "要好" } : { head: "預計", ...split(eta || now), tail: "完成" }),      // 幾點好要看 AI 什麼時候來：不猜，只寫期限
     sub: off ? "這個功能關著。按「調整」換別的 bot 做，或到「功能與技能」打開"
+      : real ? comeSay(t, now)
       : late ? `期限 ${dayTime(t.due, now)}，會晚${dur((eta - t.due) / 60000).replace("約", "")}${alone ? "" : "。按「調整」排前面一點"}`
       : `期限 ${dayTime(t.due, now)}，來得及`,
   };
@@ -136,7 +144,7 @@ export function etaSay(t, alone = false) {
 /** 方案的樹上，每一站寫什麼：做什麼、要多久／照哪條做法／會不會先問你／功能關著 */
 export function stopSay(s, on = desk.get().modulesOn) {
   return {
-    does: `${s.text}・${dur(s.minutes || getModule(s.module)?.minutes || 10)}${s.notBefore && s.notBefore > clockNow() ? `，${dayTime(s.notBefore)} 才做` : ""}`,
+    does: `${s.text}${isReal() ? "" : `・${dur(s.minutes || getModule(s.module)?.minutes || 10)}`}${s.notBefore && s.notBefore > clockNow() ? `，${dayTime(s.notBefore)} 才做` : ""}`,
     note: s.note || "",
     ask: !s.gate ? (s.freed ? `「${s.freed.text}」直接做，不用問你` : "") : s.gate.doubt ? `${s.gate.doubt}，所以「${s.gate.text}」之前先問你` : s.gate.hard ? `「${s.gate.text}」之前會先問你，做了收不回來` : s.gate.skill ? "照你的技能，做好先給你看" : `「${s.gate.text}」之前會先問你`,
     shut: on[s.module] === false ? "這個功能關著，打開才會做" : "",
@@ -153,7 +161,7 @@ export function planOf(m, t = getTask(m.taskId)) {
   return {
     level, recur: t.recur?.text || "",
     title: said.startsWith(t.title.replace(/…$/, "")) ? "" : t.title,
-    pace: paceOf(t), mins: spanOf(t),
+    pace: paceOf(t), mins: isReal() ? 0 : spanOf(t),      // 0＝不猜要多久
     say: `${[why.replace(/。$/, ""), ...tips].join("。")}。`,
     skills: (t.applied || []).map(getSkill).filter(Boolean),
     why: reasonsOf(t),
@@ -168,10 +176,10 @@ export const unsureSay = (t) => `「${t.title}」可以${t.recur ? `放進固定
 /** 方案處理完之後縮成一列。off＝沒有做的，旁邊可以再說一次；其他的寫現在的狀態，點了去看（stamp＝剛按下去蓋的章） */
 export function settledOf(m, t = getTask(m.taskId)) {
   const fate = fateOf(m, t);
-  if (fate === "recurring") return { head: "已排進固定排程", title: m.title, line: m.cron || recurOf(m)?.cron || "", stamp: "排好了", cls: "is-done", word: "排好了", see: "看排程", tab: "schedule", params: { view: "recur" } };
+  if (fate === "recurring") return { head: m.changed ? "固定排程改好了" : "已排進固定排程", title: m.title, line: m.cron || recurOf(m)?.cron || "", stamp: m.changed ? "改好了" : "排好了", cls: "is-done", word: m.changed ? "改好了" : "排好了", see: "看排程", tab: "schedule", params: { view: "recur" } };
   if (fate === "sent" && t && t.state !== "cancelled") {
     const v = viewOf(t), st = TASK_STATE[v.state] || TASK_STATE.queued;
-    return { head: `已交給${chiefName()}`, title: m.title, line: v.etaText || "", stamp: v.state === "done" ? "完成" : "開始了", cls: st.cls, word: st.label, see: "看樹狀圖", tab: "tree" };
+    return { head: `已交給${chiefName()}`, title: m.title, line: v.etaText || (isReal() ? v.nowText : ""), stamp: v.state === "done" ? "完成" : "開始了", cls: st.cls, word: st.label, see: "看樹狀圖", tab: "tree" };
   }
   const why = { dropped: "這件事沒有做", sent: t ? "這件事已經取消了" : "這件事已經結束了", off: "這個固定排程拿掉了" }[fate] || "這個方案沒有送出";
   return { off: true, why, title: m.title, label: "再說一次", again: m.base || m.title || "" };
@@ -180,7 +188,7 @@ export function settledOf(m, t = getTask(m.taskId)) {
 /** 真的開始：排進去、對話裡這一張記成已經開始。回傳 confirmPlan 的結果 */
 export function beginPlan(m) {
   const r = confirmPlan(m.taskId);
-  if (r) patchMsg(m.id, r.recurring ? { status: "recurring", rid: r.recurring.id, cron: r.recurring.cron, title: r.recurring.title } : { status: "sent" });
+  if (r) patchMsg(m.id, r.recurring ? { status: "recurring", rid: r.recurring.id, cron: r.recurring.cron, title: r.recurring.title, ...(r.was ? { changed: true } : {}) } : { status: "sent" });
   return r || null;
 }
 export function dropPlan(m) {

@@ -8,12 +8,12 @@ import { bump } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { FlipClock } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
-import { desk, clockNow, plan, setSettings, setPlaying, setAuto, isAuto, startsNow, fixesItself } from "../data/console.js";
+import { desk, clockNow, plan, setSettings, setPlaying, setAuto, isAuto, startsNow, fixesItself, isReal } from "../data/console.js";
 import { isDemo } from "../data/office.js";
 import { MODULES, ASKS, getModule, stillAsks } from "../data/dispatch.js";
 import { crew, chiefName, chiefNamed } from "../data/crew.js";
 import { memoryCount } from "../data/memory.js";
-import { clockText, follow, undoable, isLive } from "./view.js";
+import { clockText, follow, undoable } from "./view.js";
 import { paint, clockAt, setText, FeedRow, feedSig } from "./inbox.js";
 import { Toggle, AskRow } from "./askrow.js";
 import { ScopeMonos } from "./modules.js";
@@ -26,6 +26,7 @@ import { offerApp } from "../core/getapp.js";
 import { dailyOn } from "../data/daily.js";
 import { EVERY, everyNote, flipDaily } from "./everyday.js";
 import { LINK, linkShort } from "./link.js";
+import { linkedAis } from "../data/work.js";
 
 let before = null;         // 剛剛重設／清空掉的：拿回來用
 let after = [];            // 重設完那一刻有的東西：再按一次的時候，比得出你後來有沒有再加新的
@@ -41,11 +42,26 @@ const SPEEDS = [
   { v: 120, name: "快", text: "1 秒走 2 分鐘" },
 ];
 
+/** 自動執行下面那一句：接上 AI 之後、還沒有人接上 */
+export const AUTO_LEAD = "安靜時段照樣不吵客人，你關掉的功能也不會動。後台真的訂單，還是你自己按。";
+export const NONE_LEAD = "還沒有 AI 接上。現在打開也不會動，接上了才照這裡的設定做。";
+/** 最下面「清空」那一區：[標題, 說明] */
+export const WIPE = {
+  on: ["重新開始", "AI 正在做的也會停下來。客人的訂單在「後台」，不會動到"],
+  off: ["還沒有 AI 接上", "你交代的事先排好等著，接上就開始做。客人的訂單在「後台」，那邊是真的"],
+};
+/** 對外發送的時段下面那一句：現在有幾件要送、最早幾點 */
+export function outNote(now = clockNow()) {
+  const outs = plan().slots.filter((x) => getModule(x.module)?.out).sort((a, b) => a.start - b.start), n = outs.length;
+  if (!n) return "現在沒有要對外送的事在排。之後有的話，都會照這個時段。";
+  return `現在排著 ${n} 件要對外送的事${isReal() ? "" : `，最早 ${clockAt(outs[0].start, now)} 送出`}。改了時段，${chiefName()}會馬上重排。`;      // 真的有 AI 在做：幾點送要看它什麼時候來，不猜
+}
+
 /** 設定裡可以點進去的一列 */
 const Go = (ic, title, note, go) => html`<button class="list-row cs-go" type="button" @click=${go}>${icon(ic)}<span class="col grow"><b class="t-title">${title}</b><span class="t-caption t-2">${note}</span></span>${icon("chev-r", "ic-sm chev")}</button>`;
 
 export default function ConsoleSettingsScreen() {
-  let bringBtn, chiefHost, autoBox, didHost, brainHost, stateEl, dayOn, dayNow, nowText, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, clockState, clock, clockSay, playBtn, segEl, speedNote;
+  let bringBtn, chiefHost, autoBox, didHost, brainHost, stateEl, dayOn, dayNow, nowText, dayEl, noteEl, fromOut, toOut, fromBtns, toBtns, leadEl, wipeT, wipeS, clockState, clock, clockSay, playBtn, segEl, speedNote;
   let lastSpan = null;
 
   /* ---------------------------------------------------------------- 自動執行 */
@@ -147,13 +163,15 @@ export default function ConsoleSettingsScreen() {
       toBtns[0].disabled = to <= TO[0];
       toBtns[1].disabled = to >= TO[1];
     }
-    // 現在有幾件對外的事在排、最早幾點送
-    const outs = plan().slots.filter((x) => getModule(x.module)?.out).sort((a, b) => a.start - b.start);
-    setText(noteEl, outs.length
-      ? `現在排著 ${outs.length} 件要對外送的事，最早 ${clockAt(outs[0].start, now)} 送出。改了時段，${chiefName()}會馬上重排。`
-      : "現在沒有要對外送的事在排。之後有的話，都會照這個時段。");
+    setText(noteEl, outNote(now));
 
-    if (!isDemo) { tick(); return; }
+    if (!isDemo) {      // 接上 AI 之前、之後，寫的不一樣
+      const on = linkedAis().length > 0, [title, sub] = on ? WIPE.on : WIPE.off;
+      setText(leadEl, on ? AUTO_LEAD : NONE_LEAD);
+      setText(wipeT, title); setText(wipeS, sub);
+      tick();
+      return;
+    }
     const speed = desk.get().settings.speed || 30;
     const i = Math.max(0, SPEEDS.findIndex((s) => s.v === speed));
     segEl.querySelector(".seg-thumb").style.setProperty("--i", String(i));
@@ -206,7 +224,7 @@ export default function ConsoleSettingsScreen() {
 
       <section class="section part cs-autos" aria-label="自動執行">
         <div class="soft-box cs-auto" ref=${(x) => { autoBox = x; }}>${master.el}${goer.el}${fixer.el}${daily.el}</div>
-        <p class="cs-lead">${isLive ? html`<b>bot 還沒接上。</b>現在打開，也不會真的發文、下單、傳訊息。` : "安靜時段照樣不吵客人，你關掉的功能也不會動。後台真的訂單，還是你自己按。"}</p>
+        <p class="cs-lead" ref=${(x) => { leadEl = x; }}>${AUTO_LEAD}</p>
       </section>
 
       <section class="section part" aria-label="哪些事直接做">
@@ -265,8 +283,8 @@ export default function ConsoleSettingsScreen() {
         <button class="btn btn-soft btn-block" type="button" @click=${() => wipe(startOver, "示範資料重設好了")}>${icon("refresh")}重設示範資料</button>
         <p class="t-caption t-2">回到一開始的樣子。取的名字和選的顏色會留著。</p>
         ${Bring()}
-      </section>` : html`<section class="section part" aria-label="bot">
-        ${SectionHead("bot 還沒接上", { sub: "你交代的事會照流程走給你看，不會真的發文、下單、傳訊息。客人的訂單在「後台」，那邊是真的" })}
+      </section>` : html`<section class="section part" aria-label="重新開始">
+        <div class="section-head"><div class="col grow"><h2 class="t-h1" ref=${(x) => { wipeT = x; }}></h2><span class="t-caption t-2" ref=${(x) => { wipeS = x; }}></span></div></div>
         <button class="btn btn-soft btn-block" type="button" @click=${() => wipe(emptyDesk, "清空了")}>${icon("refresh")}清空 bot 的事</button>
         <p class="t-caption t-2">交代過的事、學到的技能、排程會清掉。專案和記憶、名字、顏色會留著，客人的訂單不會動到。</p>
         ${Bring()}

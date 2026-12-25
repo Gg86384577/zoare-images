@@ -9,7 +9,7 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { reduced, retrigger, countUp } from "../core/motion.js";
-import { desk, clockNow, getTask, setPlaying } from "../data/console.js";
+import { desk, getTask, setPlaying, viewCtx } from "../data/console.js";
 import { crew, chiefName, chiefNamed, getAi, teamOf } from "../data/crew.js";
 import { floorOf, casesOf, rollCall, pctOf, OUT_ZONES, ZONES } from "../data/floor.js";
 import { SectionHead } from "../core/section.js";
@@ -26,7 +26,7 @@ const VIEWS = ["work", "cases", "all"];
 export const VIEW_NAMES = ["正在做", "案子", "全部 bot"];
 /** 最上面的大數字跟著看法換：幾個 bot 在做、幾個案子在跑、名單上幾個 bot */
 export const bigOf = (view, c) => (view === "cases" ? [casesIn(), "個案子還在跑"] : view === "all" ? [c.total, "個 bot 在名單上"] : [c.work, "個 bot 正在做"]);
-const casesIn = () => casesOf(desk.get(), { now: clockNow() }).length;
+const casesIn = () => casesOf(desk.get(), viewCtx()).length;
 /** 大數字下面那一行：還有幾個在等 */
 export function restOf(c) {
   const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, c.next && `${c.next} 個等上場`].filter(Boolean);
@@ -78,7 +78,7 @@ export default function BotsScreen({ params }) {
 
   /** 現在的樣子；還沒「跳上去」的 bot 先當作待命 */
   function read() {
-    const f = floorOf(desk.get(), { now: clockNow() });
+    const f = floorOf(desk.get(), viewCtx());
     if (!callId) return f;
     const bots = hold.size ? f.bots.map((b) => (hold.has(b.id) && b.job?.taskId === callId ? { ...b, zone: "idle", job: null } : b)) : f.bots;
     // 剛交代的那件事排最前面，跳出去的 bot 才會落在看得到的地方
@@ -159,7 +159,7 @@ export default function BotsScreen({ params }) {
     </button>`;
   }
   function CasesView() {
-    const list = casesOf(desk.get(), { now: clockNow() });
+    const list = casesOf(desk.get(), viewCtx());
     if (!list.length) return html`<section class="section part"><div class="soft-box bt-rest"><p class="t-heading">${NO_CASES.title}</p><p class="t-body t-2">${NO_CASES.text}</p><button class="btn btn-primary" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div></section>`;
     return html`<section class="section part bt-cases" aria-label="案子">
       <p class="t-caption t-2">${casesSay(list)}</p>

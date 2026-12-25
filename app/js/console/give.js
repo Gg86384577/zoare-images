@@ -271,7 +271,7 @@ export default function GiveScreen({ params }) {
       </header>
       ${Route(t, v, on)}
       <div class="gv-sum">
-        <p class="t-title gv-pace">${p.pace}，約 <span data-mins>${p.mins}</span> 分鐘</p>
+        <p class="t-title gv-pace">${p.pace}${p.mins ? html`，約 <span data-mins>${p.mins}</span> 分鐘` : null}</p>
         <p class="t-caption">${p.say}</p>
       </div>
       <div class="gv-more">

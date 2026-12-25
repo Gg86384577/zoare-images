@@ -13,7 +13,7 @@ import { offerApp } from "../core/getapp.js";
 import { DeskInstall } from "./install.js";
 import { hints, hide } from "../data/hints.js";
 import { openSheet } from "../core/sheet.js";
-import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto } from "../data/console.js";
+import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto, viewCtx } from "../data/console.js";
 import { effectName, periodText, isOn, nextWork } from "../data/dispatch.js";
 import { chiefName } from "../data/crew.js";
 import { floorOf } from "../data/floor.js";
@@ -102,7 +102,7 @@ export function sayOf(n, running) {
 }
 /** 現在誰在做事：一排臉（放不下的寫「+N 還有」）、幾個等你、幾個待命 */
 export function crewOf() {
-  const { zones, counts: c } = floorOf(desk.get(), { now: clockNow() });
+  const { zones, counts: c } = floorOf(desk.get(), viewCtx());
   const out = [...zones.work, ...zones.wait, ...zones.stuck], most = out.length > 6 ? 5 : 6;
   return { title: `${c.work} 個 bot 正在做`, rest: [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, `${c.idle} 個待命`].filter(Boolean).join("　"), bots: out.slice(0, most), more: Math.max(0, out.length - most), out };
 }

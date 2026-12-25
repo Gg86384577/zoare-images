@@ -1,5 +1,5 @@
 // 樹狀圖：你 → 調度員 → 交代的事／排程的事 → 每件事走到哪一站。攤開哪幾件、只看哪一種由 Swift 記著，這裡每一件的樹都算好。
-import { clockNow, desk, getTask, inbox, tree as treeNow } from "../../../app/js/data/console.js";
+import { desk, getTask, inbox, tree as treeNow, viewCtx } from "../../../app/js/data/console.js";
 import { floorOf } from "../../../app/js/data/floor.js";
 import { chiefName } from "../../../app/js/data/crew.js";
 import { placeText } from "../../../app/js/data/memory.js";
@@ -10,7 +10,7 @@ import { branch, chiefFace, job } from "./kit.js";
 
 /** open＝攤開的那幾件（只有這幾件要給整棵樹） */
 export function tree({ open = [] } = {}) {
-  const data = treeNow(), all = data.branches.flatMap((b) => b.tasks), busy = floorOf(desk.get(), { now: clockNow() }).zones.work, run = mapRuns(data.branches);
+  const data = treeNow(), all = data.branches.flatMap((b) => b.tasks), busy = floorOf(desk.get(), viewCtx()).zones.work, run = mapRuns(data.branches);
   const kinds = FILTERS.filter(([id]) => id !== "all"), first = all.find((t) => t.state === "waiting") || all.find((t) => t.state === "running");
   const row = (t) => {
     const raw = getTask(t.id) || t, wide = open.includes(t.id) || (!open.length && first?.id === t.id);

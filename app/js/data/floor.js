@@ -11,7 +11,7 @@
 //
 // 誰是哪個 bot 在 crew.js；一站是哪個功能在 dispatch.js。這裡只算資料、不碰畫面，所以可以直接測。
 
-import { getModule, earliestStart, fixText, byTurn } from "./dispatch.js";
+import { getModule, earliestStart, opensAt, fixText, byTurn } from "./dispatch.js";
 import { activeOf, beforeOf, stagesOf } from "./stages.js";
 import { seatOrder, botOf, whoDoes, getAi, teamOf, teamCount, dutyText, chiefName, listAis } from "./crew.js";
 import { hm, rel } from "../core/format.js";
@@ -36,13 +36,14 @@ const startsAt = (t, now, tail = "開始") => { const r = rel(t, now); return r 
 /** 做到哪了：0～100 */
 export const pctOf = (step, now) => Math.round(Math.min(1, Math.max(0, (now - step.start) / Math.max(1, (step.end || 0) - step.start))) * 100);
 
-/** 還沒開始的那一站為什麼還沒開始（一句話） */
-function waitingWhy(job, { now, window, busy }) {
+/** 還沒開始的那一站為什麼還沒開始（一句話）。ready＝真的有 AI 在做的（console.js 的 viewCtx）：寫等誰來領，不說「馬上開始」 */
+function waitingWhy(job, { now, window, busy, ready }) {
   const { task, step, i, first } = job;
   if (!first) return `接在${beforeOf(task.steps, i).map((k) => `「${whoDoes(task.steps[k])?.name || getModule(task.steps[k].module)?.name || "前一站"}」`).join("")}後面`;
   if (step.notBefore && step.notBefore > now) return startsAt(step.notBefore, now);
-  const open = earliestStart(step, now, window);
+  const open = ready ? opensAt(step, now, window) : earliestStart(step, now, window);
   if (open > now) return step.avoid?.length && earliestStart(step, now) > now ? `你說這個時段不做，${startsAt(open, now, "繼續")}` : `安靜時段不對外發送，${startsAt(open, now, "繼續")}`;
+  if (ready) return ready(task, step, now);
   if (busy) return "忙完手上的就接";
   if (step.gate && !step.approved) return "準備好了，馬上問你";
   return "馬上開始";
@@ -54,9 +55,9 @@ function jobView(job, zone, ctx) {
   const base = { taskId: t.id, stepId: x.id, module: x.module, title: t.title, text: x.text, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", round: t.round || 0, first: job.first };
   // 正在排除問題：做事的那一格寫「在幫誰、怎麼解決」；來幫忙的那個 bot 也是正在做
   if (zone === "work" && x.fix) return { ...base, module: job.help ? x.fix.who : x.module, text: job.help ? `幫「${getModule(x.module)?.name}」${x.fix.how}` : fixText(x), fix: x.fix.why, help: !!job.help, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 解決` : "正在解決" };
-  if (zone === "work") return { ...base, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 好` : "正在做" };
+  if (zone === "work") return { ...base, start: x.start, end: x.end, pct: pctOf(x, now), note: ctx.ready ? `${hm(x.start)} 開始` : x.end ? `約 ${hm(x.end)} 好` : "正在做" };
   if (zone === "wait") return { ...base, since: x.since, hard: !!x.gate?.hard, gateText: x.gate?.text || x.text, note: `等你同意：${x.gate?.text || x.text}` };
-  if (zone === "stuck") return { ...base, note: x.soon ? "等有空的 bot 來一起解決" : x.why || "需要你看一下" };
+  if (zone === "stuck") return { ...base, note: x.soon ? (ctx.ready ? "等別的 AI 來接手" : "等有空的 bot 來一起解決") : x.why || "需要你看一下" };
   return { ...base, note: waitingWhy(job, ctx) };
 }
 
@@ -73,7 +74,7 @@ const liveTasks = (state) => (state?.tasks || []).filter((t) => !SKIP.has(t.stat
  *   byAi   — [{ ai, total, work, out }]：每個 AI 有幾個 bot、幾個正在做、幾個出動
  *   line   — 調度員的一句話
  */
-export function floorOf(state, { now = state?.clock || Date.now() } = {}) {
+export function floorOf(state, { now = state?.clock || Date.now(), ready = null } = {}) {
   const on = state?.modulesOn || {};
   const window = state?.settings?.window;
   const list = seatOrder();
@@ -97,7 +98,7 @@ export function floorOf(state, { now = state?.clock || Date.now() } = {}) {
     const next = [...r.next].sort((x, y) => Number(y.first) - Number(x.first));
     const zone = r.run.length ? "work" : r.stuck.length ? "stuck" : r.wait.length ? "wait" : next.length ? "next" : off ? "off" : spare ? "spare" : "idle";
     const main = r.run[0] || r.stuck[0] || r.wait[0] || next[0] || null;
-    const ctx = { now, window, busy: r.run.length > 0 };
+    const ctx = { now, window, ready, busy: r.run.length > 0 };
     const all = r.run.length + r.stuck.length + r.wait.length + next.length;
     return { id: b.id, name: b.name, ai: b.ai, color: b.color, look: b.look, mat: b.mat, pic: b.pic, mods: b.mods, from: b.from || null, duty: dutyText(b), zone, off, spare,
       job: main ? jobView(main, zone, ctx) : null, also: r.run.slice(1).map((j) => jobView(j, "work", ctx)), more: Math.max(0, all - Math.max(1, r.run.length)) * (main ? 1 : 0), held: r.held };
@@ -125,7 +126,7 @@ export function lineOf(c) {
  * 回傳 [{ id, title, level, kind, state, count（teamCount）, pct, team: [[一起做的 { bot, ai, state, text, note, hard }…], …] }]
  * team 是一段一段的：同一段裡的 bot 可以同時做，整段做完才輪到下一段。help＝來幫這一站解決問題的 bot。
  */
-export function casesOf(state, { now = state?.clock || Date.now() } = {}) {
+export function casesOf(state, { now = state?.clock || Date.now(), ready = null } = {}) {
   const window = state?.settings?.window, on = state?.modulesOn || {};
   const running = new Set(liveTasks(state).flatMap((t) => t.steps.filter((x) => x.state === "run").map((x) => x.module)));
   const rank = (c) => (c.count.run ? 0 : c.count.wait || c.count.stuck ? 1 : 2);
@@ -135,7 +136,7 @@ export function casesOf(state, { now = state?.clock || Date.now() } = {}) {
     const cell = (i) => {
       const x = t.steps[i], bot = whoDoes(x), zone = { run: "work", todo: "next" }[x.state] || x.state;
       const job = { task: t, step: x, i, first: active.has(i) };
-      const note = x.state === "done" ? x.out || "做完了" : on[x.module] === false && x.state === "todo" ? "這個功能關著" : jobView(job, zone, { now, window, busy: running.has(x.module) }).note;
+      const note = x.state === "done" ? x.out || "做完了" : on[x.module] === false && x.state === "todo" ? "這個功能關著" : jobView(job, zone, { now, window, ready, busy: running.has(x.module) }).note;
       // 有別的 bot 來幫忙解決問題：兩個都在這一格
       const mate = x.fix && x.fix.who !== x.module ? botOf(x.fix.who) : null;
       return { bot, ai: getAi(bot?.ai), stepId: x.id, module: x.module, state: zone, text: x.fix ? fixText(x) : x.text, note, hard: !!x.gate?.hard && x.state === "wait", start: x.start, end: x.end,

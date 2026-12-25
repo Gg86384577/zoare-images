@@ -5,8 +5,8 @@
 // 4. 自動排時間、算會不會來不及         schedule
 // 示範版用關鍵字判斷；接上正式的 AI 之後換掉這個檔，畫面不用動。
 
-import { hm, md, rel, dur } from "../core/format.js";
-import { stagesOf, activeOf } from "./stages.js";
+import { hm, md, rel, dur, sp } from "../core/format.js";
+import { stagesOf, activeOf, beforeOf } from "./stages.js";
 import { toNumber, askParts, limitIn, limitText, limitWords, flipLimit, within, plainWords, veil, OTHER_PEOPLE, negatedDirect, NO_ASKING, FREE_HAND, FREE_ALL, mend, asksMe } from "./asking.js";
 import { letsGo, nods, isHold, heldBack, calm, stopsAll, holdsLast, keepsOnly, goesOn, resumes, didIt, figuresIn } from "./halt.js";
 import { forgets, RESAID, restOf, dayOff, shaky, nagged, takesBack, spanWord, spanOf, banWords, awayOn, backOn, agrees, OUTSIDER } from "./unclear.js";
@@ -3783,6 +3783,30 @@ export function schedule(tasks, { now = Date.now(), windows = { out: [9, 22] }, 
   return { slots, eta, warnings };
 }
 
+/**
+ * 真的有 AI 在做的時候用這一份：幾點做、幾點好，要看它們什麼時候來領，所以不猜。格子跟 schedule 的一樣，不同的是：
+ *   start 正在做的是真的幾點開始；還沒做的是最早幾點才會做（指定的時間、安靜時段、你說不做的時段），沒有要等就是 0
+ *   turn  輪到這一站了，等人來領｜warnings 走不下去的，和過了期限還沒做完的（不說「會來不及」）
+ */
+export function lineUp(tasks, { now = Date.now(), windows = { out: [9, 22] }, modulesOn = {} } = {}) {
+  const slots = [], warnings = [];
+  for (const t of (tasks || []).filter(ACTIVE).sort(byTurn)) {
+    const steps = t.steps || [], turn = new Set(activeOf(steps)), opens = [];      // opens＝每一站最早幾點（後面的不會比前面的早）
+    let blocked = "";
+    steps.forEach((s, i) => {
+      if (s.state === "done") return;
+      const name = BY_ID.get(s.module)?.name, run = s.state === "run", open = opens[i] = run ? 0 : Math.max(opensAt(s, now, windows.out), ...beforeOf(steps, i).map((k) => opens[k] || 0));
+      slots.push({ taskId: t.id, stepId: s.id, module: s.module, start: run ? s.start : open > now ? open : 0, end: 0, turn: !run && turn.has(i), ...(s.state === "wait" || (s.gate && !s.approved) ? { needsYou: true } : {}) });
+      if (blocked) return;
+      if (s.state === "stuck" && !s.soon) blocked = `卡在「${name}」：${s.why || "需要你看一下"}`;
+      else if (modulesOn[s.module] === false) blocked = `「${name}」關著，這件事走不下去`;
+    });
+    if (blocked) warnings.push({ taskId: t.id, kind: "stuck", text: blocked });
+    else if (t.due && now > t.due && !t.round) warnings.push({ taskId: t.id, kind: "late", late: now - t.due, text: `過了期限${dur((now - t.due) / MIN)}，還沒做完` });
+  }
+  return { slots, eta: {}, warnings };
+}
+
 /** 輕重緩急四象限（做完的不算） */
 export function matrix(tasks) {
   const q = { q1: [], q2: [], q3: [], q4: [] };
@@ -3809,6 +3833,9 @@ export function taskState(t) {
   return "queued";
 }
 
+/** 真的有 AI 在做的時候，這一站最早幾點可以動手：要先給你看的先準備，不用等到可以對外發送的時段 */
+export const opensAt = (s, now, window) => earliestStart(s, Math.max(now, s.notBefore || 0), s.gate && !s.approved ? null : window);
+
 /** 一件事現在在做什麼（一句話）。ctx＝{ window: [9, 22], modulesOn }，有給才會提到安靜時段與關掉的模組 */
 export function nowTextOf(t, now, ctx = {}) {
   const st = taskState(t);
@@ -3825,12 +3852,12 @@ export function nowTextOf(t, now, ctx = {}) {
   if (!cur || !mod) return "";
   if (st === "running" && run.length > 1) return `${run.map((s) => `「${BY_ID.get(s.module)?.name || s.module}」`).join("")}同時在做`;
   if (cur.state === "wait") return `等你同意：${cur.gate?.text || cur.text}`;
-  if (cur.state === "stuck") return cur.soon ? `「${mod.name}」遇到問題，等有空的 bot 來一起解決` : `卡在「${mod.name}」：${cur.why || "需要你看一下"}`;
+  if (cur.state === "stuck") return cur.soon ? `「${mod.name}」遇到問題，等${ctx.ready ? "別的 AI 來接手" : "有空的 bot 來一起解決"}` : `卡在「${mod.name}」：${cur.why || "需要你看一下"}`;
   if (cur.state === "run") return cur.fix ? fixText(cur) : `「${mod.name}」正在${cur.text}`;
   if (ctx.modulesOn && ctx.modulesOn[cur.module] === false) return `「${mod.name}」關著，打開它或改派才會繼續`;
   if (cur.notBefore && cur.notBefore > now) return `「${mod.name}」${rel(cur.notBefore, now)}開始`;
   if (cur.avoid?.length && earliestStart(cur, now) > now) return `你說這個時段不做，「${mod.name}」${rel(earliestStart(cur, now, ctx.window), now)}繼續`;
-  if (mod.out && !cur.back && ctx.window) {
+  if (mod.out && !cur.back && ctx.window && !(ctx.ready && cur.gate && !cur.approved)) {
     const open = intoWindow(now, ctx.window);
     if (open > now) return `安靜時段不對外發送，「${mod.name}」${rel(open, now)}繼續`;
   }
@@ -3853,7 +3880,7 @@ export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills, 
     const mod = BY_ID.get(s.module) || { name: s.module, mono: "?" };
     let when = "";
     if (s.state === "done" && s.end) when = hm(s.end);
-    else if (s.state === "run" && s.end) when = s.lease && s.end <= now ? "還在做" : `約 ${hm(s.end)} 好`;
+    else if (s.state === "run" && s.end) when = ready ? `${hm(s.start)} 開始` : `約 ${hm(s.end)} 好`;
     else if (s.state === "wait") when = "等你";
     else if (s.notBefore && s.notBefore > now) when = rel(s.notBefore, now);
     else if (s.state === "todo" && s.avoid?.length && earliestStart(s, now) > now) when = rel(earliestStart(s, now, window), now);
@@ -3863,10 +3890,10 @@ export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills, 
   });
   stagesOf(t.steps || []).forEach((stage, n) => stage.forEach((i) => { steps[i].stage = n; }));      // 第幾段：同一段的可以同時做，畫面會排在一起
   const done = steps.filter((s) => s.state === "done").length;
-  const end = eta ?? t.eta;
-  const etaText = st === "done" ? (t.doneAt ? `${rel(t.doneAt, now)}完成` : "完成") : st === "paused" || (ready && st !== "running") ? "" : end ? `預計 ${rel(end, now)}` : "";      // ready＝真的在做的：要等 AI 來領，還沒開始的不猜幾點好
+  const end = ready ? 0 : eta ?? t.eta, live = !["done", "paused"].includes(st);      // ready＝真的有 AI 在做的：什麼時候好要看它們，不猜，只寫什麼時候開始的
+  const etaText = st === "done" ? (t.doneAt ? `${rel(t.doneAt, now)}完成` : "完成") : ready ? (st === "running" ? sp(`${rel(Math.min(...t.steps.filter((s) => s.state === "run").map((s) => s.start || now)), now)}開始`) : "") : live && end ? `預計 ${rel(end, now)}` : "";
   return { id: t.id, title: t.title, kind: t.kind, state: st, level: t.priority?.level || "P4", done, total: steps.length, etaText, nowText: nowTextOf(t, now, { window, modulesOn, skills, ready }),
-    recur: t.recur?.text, due: t.due, late: !!(end && t.due && end > t.due && st !== "done"), steps };
+    recur: t.recur?.text, due: t.due, late: !!(t.due && (ready ? live && now > t.due : end > t.due && st !== "done")), steps };
 }
 
 /**

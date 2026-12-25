@@ -25,6 +25,7 @@ test.after(() => { Date.now = realNow; globalThis.fetch = realFetch; });
 kv.set("owner", OWNER);
 box.set("zo_admin", new URL(await adminLink(env, OWNER)).searchParams.get("t"));
 const C = await import("./app/js/data/console.js"), W = await import("./app/js/data/crew.js"), D = await import("./app/js/data/daily.js"), M = await import("./app/js/data/memory.js"), U = await import("./app/js/data/usage.js"), X = await import("./app/js/data/dispatch.js");
+const I = await import("./app/js/console/inbox.js"), TK = await import("./app/js/console/task.js"), SC = await import("./app/js/console/schedule.js"), EV = await import("./app/js/console/everyday.js"), CS = await import("./app/js/console/cset.js"), LK = await import("./app/js/console/link.js"), HD = await import("./app/js/console/heard.js"), CH = await import("./app/js/console/chat.js"), SY = await import("./app/js/data/say.js"), FL = await import("./app/js/data/floor.js");
 const K = await import("./app/js/data/work.js"), O = await import("./app/js/live/office.js"), L = await import("./app/js/live/bots.js");
 O.ready();
 
@@ -57,8 +58,8 @@ test("交代一件事：放上去、AI 來領、看得到正在做；做完看�
   const id = await give("新品到了，寫一篇文案、做宣傳圖，發到 FB");
   assert.equal(view(id).nowText, "「文案」等 ChatGPT 接上"); assert.deepEqual(K.planForBots().jobs.map((j) => j.m), ["copy", "poster"], "發文要先給你看過，還沒放上去");
   const t = await ai("chatgpt", "next_work"); assert.ok(t.includes("老闆說：「新品到了，寫一篇文案、做宣傳圖，發到 FB」")); assert.equal(await ai("claude", "next_work").then(jobIn), "", "一次一個人做");
-  go(MIN); await L.sync(); assert.equal(step(id).state, "run"); assert.equal(view(id).nowText, "「文案」正在寫文案"); assert.ok(/^約 /.test(view(id).steps[0].when));
-  go(20 * MIN); assert.equal(view(id).steps[0].when, "還在做", "過了平常的時間還沒回報：不說好了"); assert.ok(view(id).steps[0].pct < 1);
+  go(MIN); await L.sync(); assert.equal(step(id).state, "run"); assert.equal(view(id).nowText, "「文案」正在寫文案"); assert.deepEqual([view(id).steps[0].when, view(id).etaText, C.plan().eta], ["12:00 開始", "1 分鐘前開始", {}], "只寫真的幾點開始的，不猜幾點好");
+  go(20 * MIN); assert.equal(view(id).steps[0].when, "12:00 開始", "過了平常的時間還沒回報：不說好了"); assert.ok(view(id).steps[0].pct < 1);
   const next = await ai("chatgpt", "report", { job: jobIn(t), state: "done", text: "做好了，內容如下：\n\n🎄 聖誕結單倒數\n📌 12/25 晚上 8 點結單", remember: "結單時間放第一行" });
   assert.ok(next.startsWith("收到，記下來了。") && next.includes("還有 1 件在等你：") && next.includes("做宣傳圖"), "後面還有什麼一起說"); await L.sync(); assert.equal(step(id, 1).state, "todo", "還沒領就不算它在做");
   const pic = await ai("chatgpt", "next_work"); assert.ok(pic.includes("聖誕結單倒數"), "前面寫好的一起給"); await L.sync();
@@ -88,7 +89,7 @@ test("做不了就換一家，不用找你；做好了看得到誰接手。三�
   await quiet();
   await met();
   const id = await give("做一張聖誕宣傳圖"); await does("chatgpt", "今天的圖片額度用完了", { state: "stuck", min: 1 });
-  assert.equal(step(id).soon, true); assert.equal(C.inbox().length, 0); assert.ok(view(id).nowText.includes("等有空的 bot 來一起解決"));
+  assert.equal(step(id).soon, true); assert.equal(C.inbox().length, 0); assert.ok(view(id).nowText.includes("等別的 AI 來接手"));
   const { t } = await does("claude", "https://example.com/x.png"); assert.ok(t.includes("ChatGPT 試過，卡在：今天的圖片額度用完了"));
   assert.deepEqual([step(id).state, step(id).fixed[0].why, step(id).fixed[0].done], ["done", "今天的圖片額度用完了", "Claude 接手做好了"]); assert.equal(W.whoDoes(step(id)).ai, "claude");
   const two = await give("對今天的匯款"); for (const who of ["grok", "claude", "chatgpt"]) await does(who, "登不進網銀", { state: "stuck", min: 1 });
@@ -190,4 +191,55 @@ test("兩支手機：不會互相蓋掉；要換這一支分配，自己按", as
 
 test("沒有網路：事情照排，不會不見；連上再放", async () => {
   await quiet(); net = false; const id = await give("寫一篇文案"); assert.ok(K.link.get().error); assert.equal(T(id).state, "queued"); net = true; assert.equal(await L.sync(), true); assert.equal(K.link.get().error, ""); assert.equal(JSON.parse(kv.get("qb:plan")).jobs.length, 1);
+});
+
+/** 這件事在每一頁上寫的字，全部接在一起 */
+function words(id) {
+  const t = T(id), v = view(id), m = SC.railModel(), out = [v.etaText, v.nowText, v.steps, TK.judgeOf(t, v), TK.routeSteps(t, v).map((s) => s.when), t.steps.map((s) => TK.stepOf(t, s).rows.map((r) => r.filter((x) => typeof x === "string"))), SC.lastSay(m), m.run.concat(m.todo).map((r) => [SC.timesOf(r), SC.waitsFor(r, m.now)]), m.hold.map(SC.holdSay), C.plan().warnings, EV.everyRows().map((r) => [r.gap, r.line]), EV.everyLine().text, CS.outNote()];
+  const f = FL.floorOf(S(), C.viewCtx()); out.push(f.line, f.bots.map((b) => b.job?.note || ""), FL.casesOf(S(), C.viewCtx()).map((c) => c.team.flat().map((b) => b.note)));
+  for (const n of C.inbox()) out.push(n.kind === "approve" ? [I.afterOf(n).text, I.draftOf(n.task, n.step)] : [I.stuckWhy(n.step), I.stuckTip(n.step, n.task.round)]);
+  return JSON.stringify(out);
+}
+const GUESS = /預計|大約|約 \d|還要 \d+ 分鐘|第 0 次|草稿|1970|NaN|undefined/;
+
+test("真的有 AI 在做：每一頁都不猜幾點好，也不放示範的內容；同意前看到的就是 AI 寫的那一份", async () => {
+  await quiet(); await met(); const id = await give("新品到了，寫一篇文案、做宣傳圖，發到 FB"), seen = [["剛交代", words(id)]];
+  const a = await ai("chatgpt", "next_work"); go(MIN); await L.sync(); seen.push(["正在做", words(id)]); go(40 * MIN); seen.push(["過了平常的時間", words(id)]);
+  await does("chatgpt", "🎄 倒數\n\n📌 12/25 晚上 8 點結單\nhttps://example.com/a.png"); seen.push(["做好一站", words(id)]); assert.equal(step(id).out, "🎄 倒數"); await does("chatgpt", "https://example.com/b.png"); assert.equal(step(id, 1).out, "做好了，連結在裡面", "網址不寫在列表上"); assert.equal(step(id, 1).full, "https://example.com/b.png", "點開看得到");
+  seen.push(["等同意", words(id)]); const n = C.inbox()[0], d = I.draftOf(n.task, n.step); assert.deepEqual([d.label, d.lines[0], d.facts], ["要發的貼文", "🎄 倒數", [["發到哪裡", "FB"]]]); assert.ok(d.lines.includes("📌 12/25 晚上 8 點結單") && d.lines.at(-1) === "https://example.com/b.png"); assert.equal(I.afterOf(n).text, "同意後，Grok Bot 一來領就發到 FB。");
+  C.agreeAlways(id, "s3"); await L.sync({ look: false }); seen.push(["以後都同意", words(id)]); const p = await ai("grok", "next_work"); assert.ok(p.includes("🎄 倒數") && p.includes("https://example.com/b.png"), "照你看過的那一份發");
+  go(MIN); await ai("grok", "report", { job: jobIn(p), state: "stuck", text: "FB 登入過期了" }); await L.sync(); seen.push(["卡住", words(id)]); assert.deepEqual(K.spareAis(step(id, 2)), [], "真的要送出去的不換人"); assert.ok(I.stuckTip(step(id, 2)).startsWith("真的要送出去的不換人，免得送兩次"));
+  go(MIN); C.retry(id, "s3", "我重新登入了"); await L.sync({ look: false }); const again = await does("grok", "發好了：https://example.com/p/1"); assert.ok(again.t.includes("注意：老闆補充的：我重新登入了") && again.t.includes("🎄 倒數")); assert.equal(step(id, 2).out, "發好了"); seen.push(["做完", words(id)]);
+  for (const [when, text] of seen) assert.equal(GUESS.exec(text)?.[0], undefined, `${when}：${text.slice(Math.max(0, (GUESS.exec(text)?.index || 0) - 60), (GUESS.exec(text)?.index || 0) + 60)}`);
+  assert.equal(jobIn(a).endsWith("/s1"), true);
+});
+
+test("要等時間的：寫幾點以後，後面的站跟著；過了期限說過了多久", async () => {
+  await quiet(); await met(); clock += 11 * HOUR; C.syncClock(clock); C.setAuto(true);      // 晚上 11 點：不對外發送
+  const id = await give("寫一篇開箱文案，發到 FB，再群發給所有客人"), at = Object.fromEntries(C.plan().slots.filter((x) => x.taskId === id).map((x) => [x.module, x.start ? new Date(x.start).getHours() : 0])); assert.equal(at.copy, 0); assert.equal(at.post, 9); assert.equal(at.blast, 9);
+  assert.ok(TK.routeSteps(T(id), view(id))[1].when.endsWith("09:00 以後")); assert.equal(I.clockAt(C.plan().slots.find((x) => x.module === "post").start, clock), "明天 09:00"); C.setAuto(false);
+  const two = await give("回客人的訊息，今天要回完"); clock = T(two).due + 90 * MIN; C.syncClock(clock); const w = C.plan().warnings.find((x) => x.taskId === two); assert.equal(w?.text, "過了期限約 1.5 小時，還沒做完"); assert.equal(SC.warnOf(w).tag, "過期了");
+});
+
+test("卡住的：還有別家就說得出誰試過、可以叫誰；按了「叫 bot 解決」一直等到有人來", async () => {
+  await quiet(); C.setSettings({ fix: false }); await met(); const id = await give("做一張聖誕宣傳圖"); await does("chatgpt", "額度用完了", { state: "stuck", min: 1 });
+  assert.deepEqual([step(id).tried, K.spareAis(step(id)).map((a) => a.name)], [["chatgpt"], ["Grok Bot", "Claude", "Muse"]]); assert.equal(I.stuckTip(step(id)), "ChatGPT 試過了。補上它缺的再試一次，或叫別的 AI 接手。");
+  C.helpNow(id, "s1"); await L.sync({ look: false }); clock += 5 * HOUR; await L.sync(); assert.equal(step(id).soon, true, "它們好幾個小時沒來，也還在等"); assert.equal(C.inbox().length, 0); assert.equal(TK.judgeOf(T(id), view(id)).end.words, "等別家接手");
+  await does("claude", "https://example.com/x.png"); assert.equal(T(id).state, "done"); assert.ok(TK.stepOf(T(id), step(id)).rows.some(([k, x]) => k === "解決過" && x === "額度用完了，Claude 接手做好了"));
+});
+
+test("用講的、方案卡：寫誰來了就開始，不猜幾分鐘；改海巡多久一次，說原本是多少", async () => {
+  await quiet(); await met();
+  const hear = (x) => { const u = SY.understand(x, S(), clock), r = SY.readBack(u, S(), clock); return [r.title, r.note, r.when ? HD.whenSay(u, r)[0] : "", r.say]; };
+  let r = hear("寫一篇開箱文案"); assert.equal(r[2], "ChatGPT 一來領就開始"); assert.ok(!GUESS.test(r.join()), r.join()); r = hear("下午五點提醒我付貨款"); assert.equal(r[2], "時間到就提醒你"); assert.ok(!r[3].includes("派 1 個 bot"), "提醒是手機自己做的");
+  D.setDaily(true); assert.equal(hear("每 30 分鐘海巡一次")[1], "原本看用量決定多久一次，改成固定每 30 分鐘一次。"); D.setEvery("d-patrol", 30); assert.equal(hear("每 45 分鐘海巡一次")[1], "原本每 30 分鐘一次，改成固定每 45 分鐘一次。"); assert.equal(hear("每 30 分鐘海巡一次")[1], "這個固定排程本來就有了，不會多排一次。");
+  C.setSettings({ go: false }); const g = C.give("寫一篇開箱文案"), p = CH.planOf({ id: "m", taskId: g.task.id }); assert.equal(p.mins, 0); assert.ok(!GUESS.test(JSON.stringify(p)), JSON.stringify(p)); C.setSettings({ go: true });
+});
+
+test("「接上 AI」：還沒接、接上了沒來、在線、停掉，每一種都說得清楚；停掉就不算接上", async () => {
+  const say = (id) => LK.linkOf(id, clock).tag[1]; assert.deepEqual(["claude", "muse"].map((x) => K.aiState(x, clock)), ["none", "none"]); assert.ok(LK.linkShort().startsWith("還沒有"));
+  const none = say("claude"); await hit(K.link.get().urls.claude, { method: "POST", headers: { accept: "application/json, text/event-stream", "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "x", version: "1" } } }) }); await L.sync();
+  assert.equal(K.aiState("claude", clock), "idle"); assert.notEqual(say("claude"), none); await ai("claude", "next_work"); await L.sync(); assert.equal(K.aiState("claude", clock), "on"); assert.ok(LK.linkShort().startsWith("Claude 接上了")); clock += 5 * HOUR; await L.sync(); assert.equal(K.aiState("claude", clock), "away");
+  const old = K.link.get().urls.claude; await L.address("claude", { fresh: true }); assert.notEqual(K.link.get().urls.claude, old); assert.equal(K.aiState("claude", clock), "none", "換了網址：要重新貼才算接上"); assert.ok((await hit(old, { method: "POST", headers: { accept: "application/json, text/event-stream", "content-type": "application/json" }, body: "{}" })).status >= 400, "舊的馬上不能用");
+  await L.address("claude", { off: true }); assert.equal(K.link.get().urls.claude, undefined); assert.equal(K.aiState("claude", clock), "none"); assert.equal(JSON.parse(kv.get("qb:in")).seen.claude, undefined, "以前來過的紀錄也清掉");
 });

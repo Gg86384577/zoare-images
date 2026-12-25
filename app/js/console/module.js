@@ -9,8 +9,9 @@ import { Screen, nav } from "../core/app.js";
 import { SectionHead } from "../core/section.js";
 import { bump, countUp } from "../core/motion.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { desk, clockNow, plan, toggleModule } from "../data/console.js";
-import { getModule, ASKS, LANES, effectName, skillTouches, sleeping, periodText, isOn, ASLEEP } from "../data/dispatch.js";
+import { desk, clockNow, plan, toggleModule, isReal } from "../data/console.js";
+import { comer } from "../data/work.js";
+import { getModule, ASKS, LANES, effectName, skillTouches, sleeping, periodText, ASLEEP } from "../data/dispatch.js";
 import { crew, chiefName, listAis, listBots, getBot, botOf, getAi, dutyText, moveModule } from "../data/crew.js";
 import { follow, StateTag } from "./view.js";
 import { BotFace } from "./botface.js";
@@ -39,7 +40,8 @@ function workOf(id, now) {
       if (s.state === "done") { if (t.state !== "cancelled" && (s.end || 0) >= day0) done.push({ task: t, step: s }); continue; }
       if (!OPEN(t)) continue;
       if (s.state === "run") { running = { task: t, step: s }; continue; }
-      queue.push({ task: t, step: s, start: slots.find((x) => x.taskId === t.id && x.stepId === s.id)?.start, paused: t.state === "paused" });
+      const slot = slots.find((x) => x.taskId === t.id && x.stepId === s.id);
+      queue.push({ task: t, step: s, start: slot?.start, turn: !!slot?.turn, paused: t.state === "paused" });
     }
   }
   const rank = (r) => (r.step.state === "wait" ? 0 : r.step.state === "stuck" ? 1 : r.paused ? 3 : 2);
@@ -73,6 +75,7 @@ function queueState(r, now, on) {
   if (r.step.state === "wait") return { text: "等你同意", tag: "is-need" };
   if (r.step.state === "stuck") return { text: "卡住了", tag: "is-stuck" };
   if (!on) return { text: "先停住", tag: "" };
+  if (isReal()) { const c = comer(r.step); return { text: r.start ? `${clockAt(r.start, now)} 以後` : r.turn ? (c.k === "none" ? `等 ${c.name} 接上` : `等 ${c.name || "AI"} 來領`) : "排隊中", tag: null }; }      // 真的有 AI 在做：不猜幾點
   return { text: r.start ? `約 ${clockAt(r.start, now)}` : "排隊中", tag: null };
 }
 
@@ -159,7 +162,7 @@ export default function ModuleScreen({ params }) {
       ? html`<button class="mo-now soft-box" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
           <b class="t-title clamp-3">${r.task.title}</b><span class="t-name t-2">${r.step.text}</span>
           <span class="progress is-live" data-run=${`${r.step.start},${r.step.end}`} style="--v:0"><i></i></span>
-          <span class="t-caption t-2">大約 ${hm(r.step.end)} 好</span>
+          <span class="t-caption t-2">${isReal() ? `${hm(r.step.start)} 開始` : `大約 ${hm(r.step.end)} 好`}</span>
         </button>`
       : html`<div class="mo-idle soft-box"><b class="t-title">${on ? "現在有空" : "關著，沒有在做事"}</b><span class="t-name t-2">${idleText(on, w)}</span></div>`));
   }

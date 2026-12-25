@@ -83,7 +83,7 @@ export function nodeOf(s, { ready = false, look } = {}) {
     tag: nodeTag(s, ready),
     note: fix ? `遇到問題：${fix.why}` : s.soon ? `遇到問題：${s.out}` : ready || s.state === "run" || s.state === "todo" ? s.when || "" : s.state === "wait" ? s.gateText || "" : s.state === "done" ? s.out || s.when || "" : s.out || "",
     at: ready || fix || s.soon ? "" : look?.(s) || "",
-    fix, solved: solved ? `遇到問題，自己解決了：${solved.done}` : "",
+    fix, solved: solved ? (solved.ai ? `遇到問題，換人做：${solved.done}` : `遇到問題，自己解決了：${solved.done}`) : "",
   };
 }
 

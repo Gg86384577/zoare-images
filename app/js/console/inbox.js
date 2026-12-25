@@ -4,7 +4,7 @@
 
 import { html, mount, uid } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, md, hm } from "../core/format.js";
+import { nt, md, hm, sp } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, flip } from "../core/motion.js";
 import { Stamp, Yen } from "../core/print.js";
@@ -12,9 +12,10 @@ import { Shot, pageOf } from "../core/shot.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
 import { badgeOf, leadText } from "../data/rules.js";
-import { desk, clockNow, inbox, plan, getTask, getSkill, approveAll, agreeAlways, reject, rejectText, retry, helpNow, fixesItself, isAuto } from "../data/console.js";
-import { getModule, earliestStart, kindsOf, askName } from "../data/dispatch.js";
-import { chiefName } from "../data/crew.js";
+import { desk, clockNow, inbox, plan, getTask, getSkill, approveAll, agreeAlways, reject, rejectText, retry, helpNow, fixesItself, isAuto, isReal } from "../data/console.js";
+import { getModule, earliestStart, opensAt, kindsOf, askName } from "../data/dispatch.js";
+import { onceHere, spareAis, staysWith } from "../data/work.js";
+import { chiefName, getAi } from "../data/crew.js";
 import { ChiefFace } from "./botface.js";
 import { viewOf, LEVEL, clockText, when, follow, undoable } from "./view.js";
 import { FaceOf, whoText } from "./team.js";
@@ -175,7 +176,7 @@ export const feedSig = (f) => `${f.text}|${dayWord(f.at)}|${f.taskId && getTask(
 
 export const needKey = (it) => `${it.task.id}/${it.step.id}`;
 /** 一張卡的「指紋」：這些有變才需要重畫 */
-export const needSig = (it, full = false) => JSON.stringify([it.kind, it.step.state, it.step.module, it.step.gate, it.step.why, it.step.tries, it.kind === "stuck" && fixesItself(), it.task.title, it.task.priority?.level, shopState, full]);
+export const needSig = (it, full = false) => JSON.stringify([it.kind, it.step.state, it.step.module, it.step.gate, it.step.why, it.step.tries, it.step.tried, it.step.draft, it.kind === "stuck" && [fixesItself(), isReal() && spareAis(it.step).length], it.task.title, it.task.priority?.level, shopState, full]);
 /** 排順序：要你同意的在前、卡住的在後；同一種裡面越急越前面、等越久越前面 */
 export const sortNeeds = (items) => [...items].sort((a, b) =>
   (a.kind === "approve" ? 0 : 1) - (b.kind === "approve" ? 0 : 1)
@@ -189,6 +190,12 @@ export const sortNeeds = (items) => [...items].sort((a, b) =>
 export function afterOf({ task, step }, now = clockNow(), p = plan()) {
   const mod = getModule(step.module);
   const act = step.module === "post" ? step.text : step.gate?.text || step.text;
+  if (isReal()) {      // 真的有 AI 在做：它來領了才會動。晚上不對外發送、你指定的時間，還是要等
+    const ok = { ...step, approved: true }, at = opensAt(ok, now, desk.get().settings.window), wait = at > now;
+    const why = !wait ? "" : step.notBefore > now ? "照指定的時間做，時間到才動。" : step.avoid?.length && earliestStart(ok, now) > now ? "你說這個時段不做，時段過了才動。" : `現在是安靜時段，${hm(at)} 才會對外發送。`;
+    const once = onceHere(ok, act);
+    return { soon: !wait, start: at, act: once, why, text: wait ? `同意後，${clockAt(at, now)} 以後 ${once}。` : `同意後，${once}。` };
+  }
   const slot = p.slots.find((x) => x.taskId === task.id && x.stepId === step.id);
   const start = slot ? slot.start : now;
   const soon = start - now < 2 * MIN;
@@ -234,12 +241,19 @@ export function needShop(redraw) {
     .then(() => { for (const fn of [...waiting]) { try { fn(); } catch (err) { console.error(err); } } waiting.clear(); });
 }
 
+/** 真的做好的那一份是什麼（正式版） */
+const DRAFT = { post: "要發的貼文", copy: "寫好的文案", poster: "做好的圖", blast: "要群發的訊息", quote: "要傳的報價", cs: "要回給客人的", patrol: "要傳給客人的", member: "要傳給會員的", pool: "要下的單", ship: "要寄出的", catalog: "要上架的", vendor: "問到的", code: "要改的地方" };
 /**
  * 這一站準備送出去的東西長什麼樣。
- * 示範版：照功能的種類配一份像樣的草稿；接上正式的 bot 後，換成它真正做出來的內容。
+ * 示範版：照功能的種類配一份像樣的草稿。正式版：AI 真的做出來的那一份，一個字都不加（沒有就只寫要做什麼）。
  * 回傳 { label, poster?: 商品[], lines: 一行一行的字, facts: [[名稱, 內容]] }
  */
 export function draftOf(task, step) {
+  if (isReal() && step.draft) {
+    const money = /退款/.test(step.gate?.text || "") ? "要退的錢" : /付款|匯/.test(step.gate?.text || "") ? "要付的錢" : "";
+    return { label: money || DRAFT[step.module] || "準備好的內容", lines: String(step.draft).trim().split("\n"), facts: step.module === "post" && /^發到/.test(step.text) ? [["發到哪裡", step.text.replace(/^發到\s*/, "")]] : [] };
+  }
+  if (isReal()) return planned(task, step);
   const fresh = catalogReady() ? freshItems("jp", 3) : [];
   const series = [...new Set(fresh.map((x) => x.series).filter(Boolean))].slice(0, 2).join("、");
   // 現貨標示與交期照商城的規則寫（跟商品頁同一套）
@@ -273,6 +287,10 @@ export function draftOf(task, step) {
   if (step.module === "quote") {
     return { label: "要傳的報價（草稿）", lines: ["您好，這次詢問的報價整理好了", "・品項與數量照您給的清單", "・金額一律新台幣", "・報價 3 天內有效"], facts: [] };
   }
+  return planned(task, step);
+}
+/** 沒有草稿可以看的：寫要做什麼、上一站做出了什麼 */
+function planned(task, step) {
   const i = task.steps.findIndex((x) => x.id === step.id);
   const prev = i > 0 ? task.steps[i - 1] : null;
   return {
@@ -304,6 +322,19 @@ export function moneyIn(d) {
   const [, about, n] = money[1].match(/^(.*?)NT\$([\d,]+)/);
   return { about, n: Number(n.replace(/,/g, "")), rest: d.facts.filter((x) => x !== money) };
 }
+/** 大字的一句話：在標點後面換行，不要把一個詞切成兩半（一小句比一行還長的，還是會自己斷） */
+export const phrases = (text) => (String(text).match(/[^，。；！？]+[，。；！？」）]*/g) || [String(text)]).map((x) => html`<span class="ph">${x}</span>`);
+/** 字裡面的網址可以點（圖、檔案、貼文的連結）：開新的分頁 */
+export const linked = (text) => String(text).split(/(https?:\/\/[^\s<>"'）」』】]+)/).map((x, i) => (i % 2 ? html`<a class="ap-link" href=${x} target="_blank" rel="noopener noreferrer">${x}</a>` : x));
+/** 很長的先收起來一半：按了看全部（決定要不要同意之前，要看得到整份） */
+const LONG = 14;
+export function Long(rows) {
+  if (rows.length <= LONG + 2) return html`<div class="ap-post-t">${rows}</div>`;
+  const rest = html`<div class="ap-post-t" hidden>${rows.slice(LONG)}</div>`;
+  const btn = html`<button class="btn btn-plain ap-more" type="button" @click=${() => { rest.hidden = false; btn.remove(); }}>看全部，還有 ${rows.length - LONG} 行${icon("chev-d", "ic-xs")}</button>`;
+  return html`<div class="ap-long"><div class="ap-post-t">${rows.slice(0, LONG)}</div>${rest}${btn}</div>`;
+}
+
 /** 草稿預覽：貼文排成真的貼文、訂單把金額印得最大（full＝全部列出來） */
 export function Preview(item, full = false) {
   const d = draftOf(item.task, item.step);
@@ -315,8 +346,8 @@ export function Preview(item, full = false) {
       ${Facts(money.rest.slice(0, full ? 9 : 1))}
     </div>`;
   }
-  const lines = full ? d.lines : d.lines.slice(0, 3);
-  const text = lines.map((l, i) => html`<span class="${i ? "" : "ap-line1"} ${full ? "" : i ? "clamp-1" : "clamp-2"}">${l}</span>`);
+  const lines = full ? d.lines : d.lines.filter((l) => l.trim()).slice(0, 3);
+  const text = lines.map((l, i) => html`<span class="${i ? "" : "ap-line1"} ${full ? "" : i ? "clamp-1" : "clamp-2"}">${full ? linked(l) : l}</span>`);
   if (d.poster) {
     return full
       ? html`<div class="ap-preview">${label}
@@ -326,7 +357,7 @@ export function Preview(item, full = false) {
       : html`<div class="ap-preview is-side">${Poster(d, false)}<div class="ap-side-t">${label}${text}</div></div>`;
   }
   return html`<div class="ap-preview">${label}
-    ${lines.length ? html`<div class="ap-post-t">${text}</div>` : null}
+    ${lines.length ? (full ? Long(text) : html`<div class="ap-post-t">${text}</div>`) : null}
     ${Facts(full || !lines.length ? d.facts : [])}
   </div>`;
 }
@@ -340,7 +371,7 @@ function press(go) {
 /** 同意這一站，馬上開始做 */
 export const agree = (item) => press(() => {
   const a = afterOf(item);
-  undoable(a.soon ? `已同意，馬上${a.act}` : `已同意，${clockAt(a.start)} ${a.act}`, approveAll([{ taskId: item.task.id, stepId: item.step.id }]));
+  undoable(isReal() ? `已同意，${a.soon ? "" : `${clockAt(a.start)} 以後 `}${a.act}` : a.soon ? `已同意，馬上${a.act}` : `已同意，${clockAt(a.start)} ${a.act}`, approveAll([{ taskId: item.task.id, stepId: item.step.id }]));
 });
 /** 「以後都同意」：這一件馬上做，以後同一種事直接做、不再問。沒給是哪一站：這件事裡等你的全部 */
 export const agreeFromNow = ({ task, step }) => press(() => {
@@ -360,7 +391,7 @@ const REASONS = {
 /** 退回那個面板要寫的字：退回之後真的會怎樣（重做、記下意見、或先停著）、常用的原因 */
 export function backWords({ task, step }) {
   const said = rejectText(task, step.id);
-  return { name: said.kind === "redo" ? "退回重做" : "退回", body: said.body, reasons: REASONS[getModule(step.module)?.lane] || REASONS.data, hint: `最多 60 個字，${chiefName()}會照著交代下去。` };
+  return { name: { redo: "退回重做", again: "退回重做", drop: "這次不送" }[said.kind] || "退回", body: said.body, reasons: REASONS[getModule(step.module)?.lane] || REASONS.data, hint: `最多 60 個字，${chiefName()}會照著交代下去。` };
 }
 /** 真的退回，跳一句「退回了，會怎樣」。why＝想改什麼（可以空白） */
 export function sendItBack({ task, step }, why = "") {
@@ -393,27 +424,61 @@ export function sendBack(item) {
   return s;
 }
 
-/** 卡住的那一站再試一次 */
-export function tryAgain({ task, step }) {
-  retry(task.id, step.id);
-  toast(`再試一次了，「${whoText(step)}」重新開始`, { icon: "refresh" });
+/** 卡住的那一站再試一次。more＝你補充的一句話 */
+export function tryAgain({ task, step }, more = "") {
+  retry(task.id, step.id, more);
+  const s = getTask(task.id)?.steps.find((x) => x.id === step.id);
+  toast(isReal() ? (more.trim() ? `記下來了，${onceHere(s || step, "接著做")}` : `好，${onceHere(s || step, "再試一次")}`) : `再試一次了，「${whoText(step)}」重新開始`, { icon: "refresh" });
+}
+/** 再試之前可以補一句（真的有 AI 在做、不是每天自動做的那種）：面板要寫的字。它缺什麼，補了再試才有用 */
+export const againWords = ({ task, step }) => (isReal() && !task.round ? { name: "再試一次", body: `它說：${stuckWhy(step)}`, label: "要補充什麼？（可以不寫）", hint: "最多 200 個字，來做的那個 AI 會看到。密碼不要寫在這裡。", eg: "例如：價格是 NT$320" } : null);
+export function askAgain(item) {
+  const w = againWords(item);
+  if (!w) { tryAgain(item); return null; }
+  const fid = uid("more");
+  let input;
+  const s = openSheet({
+    title: w.name,
+    body: html`<p class="t-body">${w.body}</p>
+      <div class="field"><label for=${fid}>${w.label}</label><textarea class="textarea" id=${fid} maxlength="200" placeholder=${w.eg} ref=${(x) => { input = x; }}></textarea><span class="field-hint">${w.hint}</span></div>`,
+    foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
+      <button class="btn btn-dark" type="button" @click=${() => { tryAgain(item, input.value); s.close(); }}>${icon("refresh")}${w.name}</button>`,
+  });
+  return s;
 }
 /** 叫別的 bot 來一起解決（平常它們會自己來；在設定關掉的時候，這裡可以單獨叫一次） */
 export function callHelp({ task, step }) {
+  if (isReal()) {
+    const other = spareAis(step);
+    if (other.length) helpNow(task.id, step.id);
+    toast(other.length ? `請別的 AI 接手了，${other.length > 1 ? "誰先來誰做" : `等 ${other[0].name} 來領`}` : "現在沒有別的 AI 可以接手", { icon: other.length ? "users" : "alert" });
+    return;
+  }
   const fix = helpNow(task.id, step.id), soon = getTask(task.id)?.steps.find((x) => x.id === step.id)?.soon;
   toast(fix ? (fix.who === step.module ? `「${whoText(step)}」去改了` : `「${whoText(fix.who)}」去幫「${whoText(step)}」了`) : soon ? "大家手上都有事，一有空就去幫" : "現在沒有別的 bot 幫得上忙", { icon: fix || soon ? "users" : "alert" });
 }
 /** 卡住的下面那行小字：誰來幫過了、接下來可以怎麼做 */
-export function stuckTip(step) {
+export function stuckTip(step, round = 0) {
+  if (isReal()) return realTip(step, round);
   const who = [...new Set((step.tries || []).filter((id) => id !== step.module))].map((id) => `「${whoText(id)}」`).join("");
   if (desk.get().modulesOn[step.module] === false) return `「${getModule(step.module)?.name}」關著。打開它，或換別的 bot 做。`;
   if (who) return `${who}來幫過了，還是不行，要你看一下。`;
   return fixesItself() ? "沒有別的 bot 幫得上忙，要你看一下。" : "叫別的 AI 來一起看，或換別的 bot 做。";
 }
+/** 真的有 AI 在做的：哪幾家試過了、還有沒有人可以接手、現在你可以做什麼 */
+function realTip(step, round) {
+  const names = (step.tried || []).map((id) => getAi(id)?.name).filter(Boolean), other = spareAis(step);
+  if (desk.get().modulesOn[step.module] === false) return `「${getModule(step.module)?.name}」關著。打開它，或換別的 bot 做。`;
+  if (round) return "今天先不做這一件了。處理好按「再試一次」，它就會再來。";
+  if (!other.length) return sp(`${staysWith(step) || (names.length > 1 ? `${names.join("、")} 都試過了` : `${names[0] || "它"} 試過了，沒有別的 AI 可以接手`)}。補上它缺的，再試一次。`);
+  return sp(`${names.length ? `${names.join("、")} 試過了。` : ""}補上它缺的再試一次，或叫別的 AI 接手。`);
+}
+/** 要不要放「叫 bot 解決」：平常它們自己會來，關掉的時候才要按；真的有 AI 在做的，還要有別家可以接手 */
+export const canCall = (item) => (isReal() ? !item.task.round && spareAis(item.step).length > 0 : !fixesItself());
 /** 卡住的那幾顆按鈕。first＝最左邊那一顆（看細節、改派） */
-export const StuckActs = (item, first) => (fixesItself()
-  ? html`${first}<button class="btn btn-dark" type="button" @click=${() => tryAgain(item)}>再試一次</button>`
-  : html`${first}<button class="btn btn-soft" type="button" @click=${() => tryAgain(item)}>再試一次</button><button class="btn btn-dark" type="button" @click=${() => callHelp(item)}>叫 bot 解決</button>`);
+export const StuckActs = (item, first) => (!canCall(item)
+  ? html`${first}<button class="btn btn-dark" type="button" @click=${() => askAgain(item)}>再試一次</button>`
+  : html`${first}<button class="btn btn-soft" type="button" @click=${() => askAgain(item)}>再試一次</button><button class="btn btn-dark" type="button" @click=${() => callHelp(item)}>叫 bot 解決</button>`);
 
 /* ================================================================== 一張等你處理的卡片 */
 
@@ -475,8 +540,8 @@ export function NeedCard(item, { full = false, before } = {}) {
         </span>
       </button>
       ${stuck
-        ? html`<div class="ap-stuck"><span class="ap-label">卡在這裡</span><p class="ap-reason">${stuckWhy(step)}</p>
-            <p class="ap-stuck-tip">${stuckTip(step)}</p></div>`
+        ? html`<div class="ap-stuck"><span class="ap-label">卡在這裡</span><p class="ap-reason">${phrases(stuckWhy(step))}</p>
+            <p class="ap-stuck-tip">${stuckTip(step, task.round)}</p></div>`
         : AskBody(item, { full })}
       <footer class="ap-acts">
         ${stuck
@@ -499,7 +564,7 @@ let only = "all";       // 只看哪一種：all 全部｜approve 要你同意�
 /** 全部同意：畫面上等你的每一件一次同意，提示上可以復原 */
 export const agreeAll = () => press(() => {
   const asks = sortNeeds(inbox()).filter((x) => x.kind === "approve");
-  undoable(`已同意 ${asks.length} 件，${chiefName()}接手了`, approveAll(asks.map((x) => ({ taskId: x.task.id, stepId: x.step.id }))));
+  undoable(`已同意 ${asks.length} 件，${isReal() ? "AI 來領就做" : `${chiefName()}接手了`}`, approveAll(asks.map((x) => ({ taskId: x.task.id, stepId: x.step.id }))));
 });
 
 /** 三格：[代號, 樣式, 名字] */
@@ -514,7 +579,7 @@ export function inboxOf(want = "all") {
     sub: asks.length ? (isAuto() ? "這幾件，是你說過要先問的。" : "按「以後都同意」，同一種事就不會再來問你。") : isAuto() ? "「自動執行」開著，事情都直接做，不會來問你。" : `有需要你決定的事，${chiefName()}才會來找你。`,
     empty: isAuto() ? "做了什麼、怎麼解決的，樹狀圖和設定裡都看得到。" : "同意過的事，可以到樹狀圖看它走到哪一站。",
     tip: !!asks.length && !isAuto(),
-    sum: hardN ? `其中 ${hardN} 件做了收不回來` : `同意後${chiefName()}馬上接手`, go: `全部同意（${asks.length} 件）`,
+    sum: hardN ? `其中 ${hardN} 件做了收不回來` : isReal() ? "同意後，AI 來領就做" : `同意後${chiefName()}馬上接手`, go: `全部同意（${asks.length} 件）`,
   };
 }
 

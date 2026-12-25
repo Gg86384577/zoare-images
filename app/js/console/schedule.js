@@ -6,13 +6,13 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { hm, md, mdw, sp } from "../core/format.js";
+import { hm, md, mdw, sp, dur } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, glint, flip, reduced } from "../core/motion.js";
 import { FlipClock } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
-import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring, restoreRecurring } from "../data/console.js";
+import { desk, clockNow, plan, reschedule, getTask, bump as setLevel, retry, toggleModule, toggleRecurring, removeRecurring, restoreRecurring, isReal, viewCtx } from "../data/console.js";
 import { matrix, nextWork, periodText, MIN, DAY } from "../data/dispatch.js";
 import { stagesOf } from "../data/stages.js";
 import { chiefName, botOf } from "../data/crew.js";
@@ -233,15 +233,22 @@ function MatrixView(ctx) {
 /* ------------------------------------------------------------------ 時間軸 */
 
 const DONE_SHOWN = 2;       // 做完的站先只放最近 2 站，其他收起來
-export const TIMELINE = { fact: "站還要做", title: "接下來的安排", redo: "重新排程", now: "現在", ask: "要你同意", ok: "都來得及，也沒有卡住的事" };
+export const TIMELINE = { fact: "站還要做", title: "接下來的安排", redo: "重新排程", now: "現在", ask: "要你同意", ok: "都來得及，也沒有卡住的事", clear: "沒有過期的，也沒有卡住的事" };
 const atHour = (t, h) => new Date(t).setHours(h, 0, 0, 0);
 const day0Of = (t) => atHour(t, 0);
 export const pctOf = (x, now) => Math.round(Math.min(1, Math.max(0, (now - x.start) / Math.max(1, x.end - x.start))) * 100);
 export const leftText = (end, now) => `還要 ${Math.max(1, Math.ceil((end - now) / MIN))} 分鐘`;
+/** 真的有 AI 在做的：幾點好不知道，寫已經做了多久 */
+export const spentText = (start, now) => (now - start < MIN ? "剛開始做" : sp(`已經做了${dur((now - start) / MIN)}`));
+/** 左邊那一格寫什麼：[大字, 小字]。真的有 AI 在做的只寫知道的（幾點開始的、最早幾點），不然寫輪到了沒 */
+export const timesOf = (r) => { const { start, end, turn } = r.sl; return !isReal() ? [hm(start), `到 ${hm(end)}`] : r.x.state === "run" ? [hm(start), "開始"] : start ? [hm(start), "以後"] : ["", turn ? "輪到了" : "接著做"]; };
+/** 輪到了、還沒有人領的：等誰（示範的時候沒有這一句） */
+export const waitsFor = (r, now) => (isReal() && r.sl.turn && !r.sl.start ? viewCtx(now).ready(r.t, r.x, now) : "");
 export const HOLD = {
   wait: { tag: "等你", cls: "is-need" },
   stuck: { tag: "卡住", cls: "is-stuck" },
   off: { tag: "關著", cls: "" },
+  soon: { tag: "解決中", cls: "" },      // 卡住了，別的 bot 正要來解決：不用等你
 };
 
 /** 把排程結果整理成時間軸要畫的東西：做完的、正在做的、停住的（等你／卡住／功能關著）、排好時間的 */
@@ -267,21 +274,21 @@ export function railModel() {
     const t = tasks.get(sl.taskId);
     const x = t?.steps.find((y) => y.id === sl.stepId);
     if (!x || stopped.has(t.id)) continue;
-    const why = x.state === "wait" ? "wait" : x.state === "stuck" ? "stuck" : s.modulesOn[x.module] === false ? "off" : "";
+    const why = x.state === "wait" ? "wait" : x.state === "stuck" ? (x.soon ? "soon" : "stuck") : s.modulesOn[x.module] === false ? "off" : "";
     if (x.state === "run") run.push({ t, x, sl });
     else if (why) { stopped.add(t.id); hold.push({ t, x, sl, why, rest: t.steps.length - t.steps.indexOf(x) - 1 }); }
     else todo.push({ t, x, sl });
   }
-  run.sort((a, b) => a.sl.end - b.sl.end);
+  run.sort((a, b) => a.sl.end - b.sl.end || a.sl.start - b.sl.start);
   hold.sort((a, b) => Object.keys(HOLD).indexOf(a.why) - Object.keys(HOLD).indexOf(b.why));
-  todo.sort((a, b) => a.sl.start - b.sl.start);
+  todo.sort((a, b) => a.sl.start - b.sl.start || Number(!!b.sl.turn) - Number(!!a.sl.turn));      // 沒有時間的（真的有 AI 在做）：輪到的在前面
   const last = Math.max(0, ...run.map((r) => r.sl.end), ...todo.map((r) => r.sl.end));
   return { now, from, to, qStart, qEnd, quietNow: now >= qStart, done, run, hold, todo, last, left: p.slots.length, warnings: p.warnings };
 }
 
 /** 停住的那一站：為什麼停、後面還有幾站在等 */
 export const holdSay = (r) => ({
-  why: r.why === "wait" ? `等你同意：${r.x.gate?.text || r.x.text}` : r.why === "stuck" ? r.x.why || "需要你看一下" : `「${getModule(r.x.module)?.name}」關著，打開才會做`,
+  why: r.why === "wait" ? `等你同意：${r.x.gate?.text || r.x.text}` : r.why === "stuck" ? r.x.why || "需要你看一下" : r.why === "soon" ? `${r.x.why ? `${r.x.why}。` : ""}${isReal() ? "等別的 AI 來接手" : "等有空的 bot 來一起解決"}` : `「${getModule(r.x.module)?.name}」關著，打開才會做`,
   rest: r.rest ? `後面還有 ${r.rest} 站在等` : "",
 });
 /** 晚上不對外發送的那一段 */
@@ -304,6 +311,7 @@ export function railRows(m, open = false) {
   for (const r of m.hold) add("hold", `s:${r.t.id}:${r.x.id}`, `${r.why}${r.rest}${r.x.why || ""}`, { r });
   for (const r of m.todo) {
     const st = r.sl.start;
+    if (!st) { add("todo", `s:${r.t.id}:${r.x.id}`, `todo${!!r.sl.turn}${!!r.sl.needsYou}${waitsFor(r, m.now)}`, { r }); continue; }      // 不知道幾點的：排在知道的前面
     if (!band && st >= m.qStart) { band = true; add("quiet", "quiet", `later${m.qEnd}`); }
     if (band && !resumed && st >= m.qEnd) { resumed = true; add("mark", "resume", m.qEnd, { text: `${dayWord(m.qEnd, m.now)} ${hm(m.qEnd)}・恢復對外發送` }); }
     else if (day0Of(st) !== lastDay) add("mark", `day:${day0Of(st)}`, dayWord(st, m.now), { text: `${dayWord(st, m.now)} ${mdw(st)}` });
@@ -328,13 +336,13 @@ export function warnOf(w) {
   else if (!late && off) { const mod = getModule(off.module); fix = { label: `打開「${mod.name}」`, icon: "play", run: () => toggleModule(mod.id), said: `「${mod.name}」打開了` }; }
   else if (late && t.steps.some((x) => x.state === "wait")) fix = { label: "去同意", icon: "check", go: true };
   else if (late && t.priority?.level !== "P1") fix = { label: "排到最前面", icon: "bolt", run: () => setLevel(t.id, "P1"), said: "排到最前面了" };
-  return { task: t, tag: late ? "來不及" : "卡住了", why: !late && !stuck && off ? `「${getModule(off.module).name}」關著，這件事走不下去` : w.text, at, state: off && !stuck ? "off" : at?.state, fix };
+  return { task: t, tag: late ? (isReal() ? "過期了" : "來不及") : "卡住了", why: !late && !stuck && off ? `「${getModule(off.module).name}」關著，這件事走不下去` : w.text, at, state: off && !stuck ? "off" : at?.state, fix };
 }
 /** 按下解法（「去同意」是帶他過去，不在這裡） */
 export function applyFix(id, fix) {
   fix.run();
   const v = viewOf(id);
-  toast(`${fix.said}，${v?.etaText ? `這件事${v.etaText}做完` : "重新排好了"}`, { icon: fix.icon });
+  toast(`${fix.said}，${v?.etaText && !isReal() ? `這件事${v.etaText}做完` : "重新排好了"}`, { icon: fix.icon });
 }
 
 /** 今天的時間條：每一段的位置都是「一整天的百分之幾」。k＝done｜run｜""（排好了） */
@@ -344,18 +352,21 @@ export function dayBar(m) {
   return {
     title: `今天 ${mdw(m.now)}`, sub: `${hm(atHour(m.now, m.from))}–${hm(atHour(m.now, m.to))} 可以對外發送`,
     say: `今天的時間條：現在 ${hm(m.now)}，${m.to} 點到隔天 ${m.from} 點不對外發送`, now: at(m.now), quiet: [{ l: 0, w: from }, { l: to, w: 100 - to }],
-    parts: [...m.done.map((d) => part(d.x.start || d.x.end, d.x.end, "done")), ...today(m.run).map((r) => part(r.sl.start, r.sl.end, "run")), ...today(m.todo).map((r) => part(r.sl.start, r.sl.end, ""))],
+    parts: [...m.done.map((d) => part(d.x.start || d.x.end, d.x.end, "done")), ...today(m.run).map((r) => part(r.sl.start, r.sl.end || m.now, "run")), ...(isReal() ? [] : today(m.todo).map((r) => part(r.sl.start, r.sl.end, "")))],
   };
 }
-export const DAY_KEYS = [["done", "做完了"], ["run", "正在做"], ["", "排好了"], ["quiet", "不對外發送"]];
+/** 時間條的顏色說明。真的有 AI 在做的沒有「排好了」那一段：幾點做要看它們什麼時候來 */
+export const dayKeys = () => [["done", "做完了"], ["run", "正在做"], ...(isReal() ? [] : [["", "排好了"]]), ["quiet", "不對外發送"]];
 /** 大標下面那一句：什麼時候全部做完、有幾件在等他 */
 export function lastSay(m) {
-  const waits = m.hold.length ? `有 ${m.hold.length} 件停著等你，處理了才會動。` : "";
+  const n = m.hold.filter((r) => r.why !== "soon").length, waits = n ? `有 ${n} 件停著等你，處理了才會動。` : "";
+  if (isReal() && m.run.length + m.todo.length + (m.hold.length - n)) return `AI 來領就開始做，急的先給。${waits}`;      // 幾點好要看它們：不猜
   return m.last ? `照現在的排法，最後一站 ${dayTime(m.last, m.now)} 做完。同一個功能一次只做一件，急的先排。${waits}` : waits || "現在沒有排任何事。";
 }
 /** 重新排程：重算一次，說全部幾點前做完 */
 export function redo() {
-  const last = Math.max(0, ...Object.values(reschedule().eta));
+  const p = reschedule(), last = Math.max(0, ...Object.values(p.eta));
+  if (isReal()) { toast(p.slots.length ? "重新排好了，急的先給 AI 領" : "重新排好了，現在沒有事情在排", { icon: "refresh" }); return; }
   toast(last ? `重新排好了，全部 ${dayTime(last)} 前做完` : "重新排好了，現在沒有事情在排", { icon: "refresh" });
 }
 
@@ -374,11 +385,11 @@ function TimelineView(ctx) {
     ${FaceOf(r.x, { state: r.why === "off" ? "off" : r.x.state, size: "sm" })}
     <span class="sc-what"><b>${r.x.text}</b><span class="clamp-1">${whoText(r.x)}・${r.t.title}</span>${extra}</span>
   </button></li>`;
-  const Times = (a, b) => html`<b class="num">${hm(a)}</b><span>到 ${hm(b)}</span>`;
+  const Times = (r) => { const [at, small] = timesOf(r); return at ? html`<b class="num">${at}</b><span>${small}</span>` : html`<b>${small}</b>`; };
 
-  const TodoRow = (r) => Line(r, Times(r.sl.start, r.sl.end), r.sl.needsYou ? html`<span class="cc-gate">${TIMELINE.ask}</span>` : null);
+  const TodoRow = (r, now) => { const wait = waitsFor(r, now); return Line(r, Times(r), html`${wait ? html`<span class="sc-why">${wait}</span>` : null}${r.sl.needsYou ? html`<span class="cc-gate">${TIMELINE.ask}</span>` : null}`); };
 
-  const RunRow = (r, now) => Line(r, Times(r.sl.start, r.sl.end), html`<span class="sc-run"><span class="progress is-live cc-row-bar" style=${`--v:${pctOf(r.sl, now)}`} data-start=${r.sl.start} data-end=${r.sl.end}><i></i></span><b data-left>${leftText(r.sl.end, now)}</b></span>`, "is-run");
+  const RunRow = (r, now) => Line(r, Times(r), isReal() ? html`<span class="sc-run"><b data-spent=${r.sl.start}>${spentText(r.sl.start, now)}</b></span>` : html`<span class="sc-run"><span class="progress is-live cc-row-bar" style=${`--v:${pctOf(r.sl, now)}`} data-start=${r.sl.start} data-end=${r.sl.end}><i></i></span><b data-left>${leftText(r.sl.end, now)}</b></span>`, "is-run");
 
   const HoldRow = (r) => {
     const hd = HOLD[r.why], { why, rest } = holdSay(r);
@@ -410,7 +421,7 @@ function TimelineView(ctx) {
   const NoneRow = () => html`<li>${Empty(EMPTY.timeline(), () => nav.tab("give"))}</li>`;
 
   /** 一列資料 → 畫面 */
-  const RowOf = (it, m) => ({ older: () => OlderRow(it.n), done: () => DoneRow(it.r), now: () => NowRow(m), quiet: () => QuietRow(m), run: () => RunRow(it.r, m.now), hold: () => HoldRow(it.r), todo: () => TodoRow(it.r), mark: () => MarkRow(it.text), none: NoneRow })[it.kind]();
+  const RowOf = (it, m) => ({ older: () => OlderRow(it.n), done: () => DoneRow(it.r), now: () => NowRow(m), quiet: () => QuietRow(m), run: () => RunRow(it.r, m.now), hold: () => HoldRow(it.r), todo: () => TodoRow(it.r, m.now), mark: () => MarkRow(it.text), none: NoneRow })[it.kind]();
 
   /* ---------- 最上面：會來不及、卡住的，旁邊放解法 ---------- */
 
@@ -441,7 +452,7 @@ function TimelineView(ctx) {
         <i class="cc-dnow" style=${`--l:${d.now.toFixed(2)}`} data-cursor></i>
       </div>
       <div class="cc-dayticks" aria-hidden="true">${[0, 6, 12, 18, 24].map((h) => html`<span style=${`--l:${(h / 24) * 100}`}>${h}</span>`)}</div>
-      <p class="cc-legend">${DAY_KEYS.map(([k, label]) => html`<span><i class=${`cc-key${k ? ` is-${k}` : ""}`}></i>${label}</span>`)}</p>`;
+      <p class="cc-legend">${dayKeys().map(([k, label]) => html`<span><i class=${`cc-key${k ? ` is-${k}` : ""}`}></i>${label}</span>`)}</p>`;
   }
 
   const node = html`
@@ -465,7 +476,7 @@ function TimelineView(ctx) {
     keyed(warnEl, m.warnings.length ? m.warnings : [null], {
       key: (w) => (w ? `${w.taskId}:${w.kind}` : "ok"),
       sig: (w) => (w ? `${w.text}${warnOf(w).fix?.label}` : "ok"),
-      render: (w) => (w ? WarnCard(w, w === m.warnings[0]) : html`<p class="sc-ok soft-box">${icon("check", "ic-sm")}${TIMELINE.ok}</p>`),
+      render: (w) => (w ? WarnCard(w, w === m.warnings[0]) : html`<p class="sc-ok soft-box">${icon("check", "ic-sm")}${isReal() ? TIMELINE.clear : TIMELINE.ok}</p>`),
       animate,
     });
     if (busy) return;
@@ -506,6 +517,7 @@ function TimelineView(ctx) {
       bar.style.setProperty("--v", String(pctOf({ start: Number(bar.dataset.start), end }, now)));
       bar.parentElement.querySelector("[data-left]").textContent = leftText(end, now);
     }
+    for (const b of railEl.querySelectorAll("[data-spent]")) b.textContent = spentText(Number(b.dataset.spent), now);
   }
 
   paint(false);

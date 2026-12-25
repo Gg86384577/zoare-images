@@ -8,7 +8,7 @@ import { nav } from "../core/app.js";
 import { sp } from "../core/format.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { shake, retrigger } from "../core/motion.js";
-import { desk, clockNow, toggleModule } from "../data/console.js";
+import { desk, clockNow, toggleModule, viewCtx } from "../data/console.js";
 import { MODULES, LANES, getModule } from "../data/dispatch.js";
 import { BOT_COLORS } from "../data/palette.js";
 import { crew, SHAPES, CHIEF_IDEAS, CHIEF_NAME, chiefName, chiefNamed, nameChief, listAis, listBots, getAi, getBot, botOf, dutyText, kindName, saveBot, removeBot, restoreCrew, heirIf, saveAi, removeAi, nextLook, chiefLook, dressChief } from "../data/crew.js";
@@ -80,7 +80,7 @@ export function keepChief(name, look) {
 /** 面板最上面那塊顏色：角色站在上面，旁邊放字 */
 const Stage = (inner, cls = "") => html`<div class="bt-stage pg-cover ${cls}">${inner}</div>`;
 
-const now = (id) => floorOf(desk.get(), { now: clockNow() }).bots.find((b) => b.id === id);
+const now = (id) => floorOf(desk.get(), viewCtx()).bots.find((b) => b.id === id);
 
 /* ------------------------------------------------------------------ 看一個 bot */
 
@@ -194,7 +194,7 @@ export function undoToast(text, undo) {
 export function AiSheet(id) {
   const ai = getAi(id);
   if (!ai) return null;
-  const bots = floorOf(desk.get(), { now: clockNow() }).bots.filter((b) => b.ai === id);
+  const bots = floorOf(desk.get(), viewCtx()).bots.filter((b) => b.ai === id);
   const work = bots.filter((b) => b.zone === "work").length, on = linkOf(id);
   let s;
   s = openSheet({

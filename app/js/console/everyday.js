@@ -4,10 +4,11 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { hm, sp } from "../core/format.js";
+import { sp } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
-import { desk, clockNow, toggleRecurring, putBack } from "../data/console.js";
+import { desk, clockNow, toggleRecurring, putBack, isReal } from "../data/console.js";
+import { rowWaits } from "../data/work.js";
 import { DAY_OPEN, DAY_CLOSE, everyText } from "../data/dispatch.js";
 import { PACES, dailyOf, dailyOn, gapText, listDaily, paceNow, ranAll, setDaily, setEvery, setHours, setPace, usageWhy } from "../data/daily.js";
 import { spanOf } from "../data/dailysay.js";
@@ -25,14 +26,16 @@ export const EVERY = {
 
 const dayAt = (t, now) => dayTime(t, now).replace(/^今天 /, "");
 const nameOf = (x) => dailyOf(x.r)?.short || x.title;
+/** 真的有 AI 在做：時間到了還要等它來領，所以寫「幾點以後」；正在做的那一次還沒算進今天的次數 */
+const nextAt = (t, now, at = dayAt) => `${at(t, now)}${isReal() ? " 以後" : ""}`;
 /** 一件一列：gap 多久一次、line 今天做了幾次、why 只有這一件才有的原因（看用量的寫在上面，寫一次就好）、st 那個 bot 現在的樣子 */
 export function everyRows(now = clockNow()) {
   return listDaily(now).filter((x) => dailyOn() || !x.r.daily).map((x) => {
-    const run = x.state === "run", need = x.state === "need", stop = x.state === "stop";
+    const run = x.state === "run", need = x.state === "need", stop = x.state === "stop", first = isReal() && x.on && !x.task ? rowWaits(x.r, x.ai) : "";
     return {
       id: x.id, title: x.title, bot: x.bot, on: x.on, taskId: x.task?.id || "", n: x.n, st: !x.on ? "idle" : run ? "work" : need ? "wait" : "idle",
       gap: !x.on ? "關著" : stop ? "先停一下" : gapText(x.pace),
-      line: sp(!x.on ? "你交代的時候才做" : run ? `正在做第 ${x.n} 次` : need ? "等你看一下" : x.n ? `今天 ${x.n} 次` : `下一次 ${dayAt(x.next, now)}`),
+      line: sp(!x.on ? "你交代的時候才做" : run ? `正在做第 ${x.n + (isReal() ? 1 : 0)} 次` : need ? "等你看一下" : first ? `等 ${first} 接上` : x.n ? `今天 ${x.n} 次` : `下一次 ${nextAt(x.next, now)}`),
       why: x.on && ["own", "lean", "swap", "stop"].includes(x.pace.by) ? x.pace.why : "",
     };
   });
@@ -45,7 +48,7 @@ export function everyPace(now = clockNow()) {
 /** 總覽、設定的那一行：{ on, n 今天自己做了幾次, text 哪幾件各幾次 } */
 export function everyLine(now = clockNow()) {
   const rows = listDaily(now).filter((x) => x.on), did = rows.filter((x) => x.n);
-  return { on: rows.length > 0, n: ranAll(now), text: rows.length ? sp(did.length ? did.map((x) => `${nameOf(x)} ${x.n}`).join("、") : `${rows.map(nameOf).join("、")}，等一下就開始`) : "關著，沒交代就不動" };
+  return { on: rows.length > 0, n: ranAll(now), text: rows.length ? sp(did.length ? did.map((x) => `${nameOf(x)} ${x.n}`).join("、") : `${rows.map(nameOf).join("、")}，${isReal() && rows.every((x) => rowWaits(x.r, x.ai)) ? "接上 AI 就開始" : "等一下就開始"}`) : "關著，沒交代就不動" };
 }
 export const everyNote = () => (dailyOn() ? sp(`${paceNow().name}：${listDaily().filter((x) => x.on && x.r.daily).slice(0, 2).map((x) => `${nameOf(x)}${x.pace.stop ? "先停" : gapText(x.pace)}`).join("、")}。你交代的事先做。`) : "關著。沒交代就不動，只做你交代的和固定排程。");
 /** 面板上的細節：[是什麼, 內容] */
@@ -56,7 +59,7 @@ export function everyFacts(id, now = clockNow()) {
   return {
     id, title: x.title, bot: x.bot, st: x.state === "run" ? "work" : x.state === "need" ? "wait" : "idle", who: `${x.bot.name}${x.ai && x.ai.name !== x.bot.name ? `・${x.ai.name}` : ""}`, does: x.does || `你說的「${r.text}」`,
     why: !x.on ? "關著，你交代的時候才做。" : x.pace.stop ? `${x.pace.why}。` : sp(`現在${gapText(x.pace)}一次。${x.pace.why}。`),
-    facts: [["今天", x.n ? sp(`做了 ${x.n} 次`) : "還沒做"], ["上一次", x.last ? dayTime(x.last, now) : "還沒做過"], ["下一次", !x.on ? "關掉了" : x.pace.stop ? "等用量重置" : x.task ? "這一輪做完再排" : dayTime(x.next, now)]],
+    facts: [["今天", x.n ? sp(`做了 ${x.n} 次`) : "還沒做"], ["上一次", x.last ? dayTime(x.last, now) : "還沒做過"], ["下一次", !x.on ? "關掉了" : x.pace.stop ? "等用量重置" : x.task ? "這一輪做完再排" : isReal() && rowWaits(r, x.ai) ? sp(`${rowWaits(r, x.ai)} 接上就開始`) : nextAt(x.next, now, dayTime)]],
     taskId: x.task?.id || "", daily: !!r.daily, on: x.on,
   };
 }
@@ -108,8 +111,6 @@ export function pickHours(id, open, close) {
 }
 
 /* ------------------------------------------------------------------ 畫面 */
-
-const Tag = (t) => html`<span class=${`cx-tag ${t[0]}`}>${t[1]}</span>`;
 
 function Row(x) {
   return html`<article class=${`sc-rc ev-rc${x.on ? "" : " is-off"}`}>

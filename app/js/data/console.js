@@ -6,7 +6,7 @@
 
 import { createStore } from "../core/store.js";
 import { toHant } from "../core/hant.js";
-import { alikeOf, onDates, bansOn, putOff, onBan, missOf, doesOne, periodText, isOn, MODULES, ASKS, AUTO_NOTE, ruleNote, askName, asksOf, kindsOf, kindStateOf, autoRule, learn, getModule, detectSkill, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, sameRule, recurJob, nextRun, matchModules, taskState, treeOf, isJot, bySelf, MIN, HOUR, DAY, sortSay, switchAuto, letAgain, leaveOut, handOf, handsOf, firstRun, pastBan, byTurn } from "./dispatch.js";
+import { alikeOf, onDates, bansOn, putOff, onBan, missOf, doesOne, periodText, isOn, MODULES, ASKS, AUTO_NOTE, ruleNote, askName, asksOf, kindsOf, kindStateOf, autoRule, learn, getModule, detectSkill, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, lineUp, parseRecur, sameRule, recurJob, nextRun, matchModules, taskState, treeOf, isJot, bySelf, MIN, HOUR, DAY, sortSay, switchAuto, letAgain, leaveOut, handOf, handsOf, firstRun, pastBan, byTurn } from "./dispatch.js";
 import { activeOf, beforeOf } from "./stages.js";
 import { helpFor } from "./teamwork.js";
 import { namedIn, matesByModule } from "./crew.js";
@@ -52,13 +52,14 @@ const commit = (s) => desk.set({ ...retime(prune(s)), rev: (s.rev || 0) + 1 });
 
 /** 重新排程：算每件事預計幾點做完，寫回任務上 */
 function retime(s) {
+  if (real) return s.tasks.some((t) => t.eta) ? { ...s, tasks: s.tasks.map(({ eta, ...t }) => t) } : s;      // 真的有 AI 在做：幾點好要看它們，不猜
   const now = s.clock || Date.now();
   const plan = schedule(s.tasks, { now, windows: { out: s.settings.window }, modulesOn: s.modulesOn, mates: matesByModule() });
   return { ...s, tasks: s.tasks.map((t) => (plan.eta[t.id] && t.eta !== plan.eta[t.id] ? { ...t, eta: plan.eta[t.id] } : t)) };
 }
 
 /** 現在的排程結果（時間軸、預計完成、會來不及的提醒） */
-export const plan = () => schedule(S().tasks, { now: clockNow(), windows: { out: S().settings.window }, modulesOn: S().modulesOn, mates: matesByModule() });
+export const plan = () => (real ? lineUp : schedule)(S().tasks, { now: clockNow(), windows: { out: S().settings.window }, modulesOn: S().modulesOn, mates: matesByModule() });
 export const reschedule = () => { commit(S()); return plan(); };
 
 /* ---------- 正式版：真的有 AI 在做 ---------- */
@@ -206,6 +207,8 @@ export function confirmPlan(taskId) {
   commit(r.recurring && r.recurring.rule.kind !== "often" ? r.s : advance(r.s, clockNow()));      // 一天好幾次的：馬上做第一輪
   return r.recurring ? { recurring: r.recurring, ...(r.again ? { again: true } : {}), ...(r.was ? { was: r.was } : {}) } : { task: getTask(taskId) };
 }
+/** 一天好幾次的、做同一件事的那一條：「每 30 分鐘海巡一次」要改的是本來就在做的海巡。沒有就是 undefined */
+export const twinOf = (rows, rule, mods) => (rule?.kind === "often" ? (rows || []).find((x) => x.rule.kind === "often" && [...x.modules].sort().join() === [...mods].sort().join()) : undefined);
 /** 改了多久一次：一天好幾次的，從上一次做完開始算（剛做完的不用馬上再做一次）；其他的照平常算 */
 const soonest = (r, rule, now) => firstRun(rule, rule.kind === "often" && r.last ? Math.max(now, r.last + rule.every * MIN) : now);
 /** 草稿開始做之後的樣子（還沒存） */
@@ -214,7 +217,7 @@ function begin(s0, taskId, now) {
   if (!t || t.state !== "draft") return null;
   if (t.recur) {
     // 「每 30 分鐘海巡一次」：每天自動做的事裡本來就有海巡，只改多久一次，不會變成兩個人在巡
-    const same = t.recur.kind === "often" && s0.recurring.find((x) => x.rule.kind === "often" && [...x.modules].sort().join() === t.steps.map((y) => y.module).sort().join());
+    const same = twinOf(s0.recurring, t.recur, t.steps.map((y) => y.module));
     if (same && !(same.on && same.own && sameRule(same.rule, t.recur))) {
       const next = { ...same, on: true, over: undefined, halted: undefined, rule: t.recur, cron: t.recur.text, own: true, lean: undefined, next: soonest(same, t.recur, now) };
       return { again: true, was: same, recurring: next, s: withFeed({ ...s0, recurring: s0.recurring.map((x) => (x.id === same.id ? next : x)), tasks: s0.tasks.filter((x) => x.id !== taskId) }, "info", `「${same.title}」改成${t.recur.text}做一次`) };
@@ -486,11 +489,12 @@ export function reject(taskId, stepId, why = "") {
   commit(advance(s, s.clock || Date.now()));
 }
 
-/** 卡住的站再試一次 */
-export function retry(taskId, stepId) {
+/** 卡住的站再試一次。more＝你補充的一句話（缺的東西、怎麼做），來做的那個 AI 看得到 */
+export function retry(taskId, stepId, more = "") {
   const old = real && getTask(taskId);
   if (old?.round) { const x = old.steps.find((y) => y.id === stepId); commit({ ...S(), tasks: S().tasks.filter((t) => t.id !== taskId), recurring: S().recurring.map((r) => (r.id === old.from ? { ...r, r: x?.log || r.r } : r)) }); return; }      // 每天自動做的：那一輪收掉，下次照樣讓它來領
-  const s = mapTask(S(), taskId, (t) => mapStep(t, stepId, (x) => ({ ...x, state: "todo", why: undefined, tries: undefined, ask: undefined, soon: undefined, ...(real ? { r: x.log || x.r, ...(/^你退回了/.test(x.why || "") ? { note: x.why.replace(/^你退回了：?/, "照你的意見重做：").replace(/：$/, "") } : {}) } : {}) })));
+  const add = toHant(more).trim().slice(0, 200);
+  const s = mapTask(S(), taskId, (t) => mapStep(t, stepId, (x) => ({ ...x, state: "todo", why: undefined, tries: undefined, tried: undefined, ask: undefined, soon: undefined, ...(real ? { r: x.log || x.r, ...(add ? { note: [x.note === AUTO_NOTE ? "" : x.note, `你補充的：${add}`].filter(Boolean).join("；") } : /^你退回了/.test(x.why || "") ? { note: x.why.replace(/^你退回了：?/, "照你的意見重做：").replace(/：$/, "") } : {}) } : {}) })));
   commit(advance(s, s.clock || Date.now()));
 }
 /** 正在做的先放下：回到還沒做；正在排除問題的，回到卡住的樣子（之後再找人幫）。真的有人在做的：它手上那一份不算了，再開始的時候重新派 */
@@ -565,7 +569,7 @@ export function reassign(taskId, stepId, moduleId, botId = "") {
       if (j === i) {
         const done = x.state === "done";
         next = { ...x, module: moduleId, ...who, text: done ? mod.does : f.text, minutes: mod.minutes, state: done ? "done" : "todo", why: undefined, approved: false,
-          gate: f.gate, freed: f.freed, note: f.note, avoid: f.avoid, notBefore: f.notBefore, fix: undefined, tries: undefined, soon: undefined, ask: undefined, asked: undefined, draft: undefined, lease: undefined, r: x.log || x.r };
+          gate: f.gate, freed: f.freed, note: f.note, avoid: f.avoid, notBefore: f.notBefore, fix: undefined, tries: undefined, tried: undefined, soon: undefined, ask: undefined, asked: undefined, draft: undefined, lease: undefined, r: x.log || x.r };
         if (!done) { next.start = undefined; next.end = undefined; }
       } else {
         if (x.state === "done" || x.state === "run") return x;

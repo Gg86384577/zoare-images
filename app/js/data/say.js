@@ -8,12 +8,14 @@
 //   readBack              把看懂的事說回來：大字一句、幾個重點、唸出來的整段
 //   sayAddress            iPhone 捷徑要貼的網址
 
-import { getModule, matchModules, detectSkill, planTask, stepsFor, applySkills, parseRecur, sameRule, monthText, recurJob, nextRun, schedule, treeOf, effectHint, learn, autoRule, MIN, DAY, sortSay, switchAuto, ASKS, askedRule, kindNoun, kindStateOf, dateWord } from "./dispatch.js";
+import { getModule, matchModules, detectSkill, planTask, stepsFor, applySkills, parseRecur, sameRule, monthText, recurJob, nextRun, schedule, treeOf, effectHint, learn, autoRule, MIN, DAY, sortSay, switchAuto, ASKS, askedRule, kindNoun, kindStateOf, dateWord, bySelf, opensAt, everyText } from "./dispatch.js";
 import { eitherOf } from "./aside.js";
 import { stagesOf } from "./stages.js";
 import { takeProjects, takeNotes, whereIs, getProject, PLACES, goneIn, placesToOpen, canOpen } from "./memory.js";
 import { chiefName, teamOf, teamCount, takeDuty, dutySay, namedIn, matesByModule } from "./crew.js";
 import { takeDaily, dailySay } from "./dailysay.js";
+import { isReal, twinOf } from "./console.js";
+import { onceHere } from "./work.js";
 import { dur } from "../core/format.js";
 import { toHant } from "../core/hant.js";
 
@@ -130,7 +132,7 @@ function handTo(task, moduleId, skills, now) {
  *   kind     job 要做的事（可能順便有規則）｜rule 只有規則（或收回規則、開關自動執行）｜note 只是叫我記住一件事｜project 只是開專案｜open 要看一個已經有的專案
  *            ｜unsure 聽不出要交給誰｜ask 在問我（ask：desk 做得怎麼樣｜rule 規矩怎麼樣，kinds 是哪幾種｜where 東西在哪｜private 只叫我記號碼，gone 是沒記的那幾種｜other 別的）｜vague 是規矩，但聽不出在說哪一種事｜huh 聽不懂
  *   asked    跟規矩、要記的事一起說的那個問題（askedIn）：不會變成一件事，另外回答
- *   projects 要開的專案（名字）；open 要打開的專案（代號）；notes 要記住的事 [{ project 放哪, text, again }]；where 東西在哪（memory.js 的 whereIs）；skills 聽到的規則，again＝本來就記著了；task 分配好的草稿（還沒存），already＝這個固定排程本來就有
+ *   projects 要開的專案（名字）；open 要打開的專案（代號）；notes 要記住的事 [{ project 放哪, text, again }]；where 東西在哪（memory.js 的 whereIs）；skills 聽到的規則，again＝本來就記著了；task 分配好的草稿（還沒存），already＝on｜off｜改成多久一次的那一句：這個固定排程本來就有
  *   noRoom   自己開的專案滿了，開不成的那幾個名字
  *   after    照這句話改過之後的規矩（問「會先問我嗎」的時候，照這份回答）
  *   alone    不用他按，直接去做（跟 console.js 的 goesAlone 一樣）
@@ -156,6 +158,8 @@ export function understand(text, state, now, { asJob = false, pick = "", ask = f
     out.task = { id: "say", kind: p.kind, title: p.title, raw: job, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };
     const old = p.recur && (state.recurring || []).find((x) => sameRule(x.rule, p.recur) && recurJob(x.text) === recurJob(job));
     if (old) out.task.already = old.on === false ? "off" : "on";
+    const twin = twinOf(state.recurring, p.recur, p.steps.map((x) => x.module));      // 「每 30 分鐘海巡一次」：改的是本來就在做的那一條
+    if (twin) out.task.already = twin.on && twin.own && sameRule(twin.rule, p.recur) ? "on" : `${twin.on === false ? "這件事之前關掉了，會幫你打開" : `原本${twin.own ? `${everyText(twin.rule.every)}一次` : "看用量決定多久一次"}`}，改成固定${everyText(p.recur.every)}一次。`;
   }
 
   const known = out.task && matchModules(out.task.raw).length > 0;
@@ -293,10 +297,17 @@ const quoted = (xs) => (xs.length > 1 ? xs.map((x) => `「${x}」`).join("") : x
 const sayAsks = (task) => { const xs = [...new Set(task.steps.filter((s) => s.gate).map((s) => s.gate.text))]; return xs.length ? `${quoted(xs)}之前，會先問你` : ""; };
 const sayFree = (task) => { const xs = [...new Set(task.steps.filter((s) => s.freed && !s.gate).map((s) => s.freed.text))]; return xs.length ? `${quoted(xs)}直接做，不用問你` : ""; };
 
-/** 什麼時候好（照現在排隊的情況算）：{ at, late 晚幾分鐘, off 關著的模組 }；固定排程是下一次什麼時候開始 */
+/** 真的有 AI 在做的：幾點好要看它什麼時候來，所以說誰來了就開始。提醒你、記下來的，手機自己會做 */
+function comeSay(task, state, now) {
+  const x = task.steps.find((s) => !bySelf(s, task)), at = x ? opensAt(x, now, state.settings?.window) : 0;
+  if (!x) return task.steps.some((s) => s.notBefore > now) ? "時間到就提醒你" : "馬上記好";
+  return at > now ? `${sayTime(at, now)}以後，${onceHere(x, "開始")}` : onceHere(x, "開始");
+}
+/** 什麼時候好（照現在排隊的情況算）：{ at, late 晚幾分鐘, off 關著的模組, come 真的有 AI 在做的時候說這一句 }；固定排程是下一次什麼時候開始 */
 function timing(task, state, now) {
   const off = [...new Set(task.steps.filter((s) => state.modulesOn?.[s.module] === false).map((s) => getModule(s.module).name))];
   if (task.recur) return { at: nextRun(task.recur, now), late: 0, off };
+  if (isReal()) return { at: 0, late: 0, off, come: comeSay(task, state, now) };
   const p = schedule([{ ...task, state: "queued" }, ...state.tasks], { now, windows: { out: state.settings.window }, modulesOn: state.modulesOn, mates: matesByModule() });
   const at = p.eta[task.id] || now;
   return { at, late: Math.max(0, Math.round((at - (task.due || at)) / MIN)), off };
@@ -331,7 +342,7 @@ function stepNow(mods, state, now) {
   const t = [...state.tasks].filter((x) => !["draft", "cancelled"].includes(x.state) && has(x)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
   if (!t) return null;
   const s = has(t), name = getModule(s.module).name;
-  const how = { done: "做好了", run: s.end ? `正在做，大約${sayTime(s.end, now)}好` : "正在做", wait: "在等你同意", stuck: "卡住了，要你看一下" }[s.state] || "還沒輪到";
+  const how = { done: "做好了", run: s.end && !isReal() ? `正在做，大約${sayTime(s.end, now)}好` : "正在做", wait: "在等你同意", stuck: "卡住了，要你看一下" }[s.state] || "還沒輪到";
   return { text: `${name}${how}`, note: `最近交代的：「${t.title}」`, taskId: t.id };
 }
 
@@ -405,11 +416,11 @@ export function readBack(u, state, now) {
   const t = u.task, w = timing(t, state, now), order = sayOrder(t, now);
   out.asks = sayAsks(t); out.free = sayFree(t); out.hard = t.steps.some((s) => s.gate?.hard);
   out.title = t.recur ? `${sayRule(t.recur)}，${order}` : u.lookup ? `我派人去看：${order}` : order;
-  if (t.already) out.note = t.already === "on" ? "這個固定排程本來就有了，不會多排一次。" : "這個固定排程之前關掉了，會幫你重新打開。";
+  if (t.already) out.note = t.already.length > 3 ? t.already : t.already === "on" ? "這個固定排程本來就有了，不會多排一次。" : "這個固定排程之前關掉了，會幫你重新打開。";
   const stop = w.off.length ? `${w.off.map((x) => `「${x}」`).join("")}現在關著，做到那裡會停下來` : "";
   const lateBy = w.late ? `會晚${dur(w.late).replace("約", "大約")}` : "";
-  out.when = { at: w.at, tone: stop ? "need" : lateBy ? "late" : "", stop, lateBy };
-  return say(`${me}聽到了`, told, out.title, sayTeam(t), out.asks,
-    stop ? `不過${stop}` : t.recur ? `下一次是${sayTime(w.at, now)}` : `${out.asks ? "你馬上同意的話，" : ""}大約${sayTime(w.at, now)}做完${lateBy ? `，${lateBy}` : ""}`,
+  out.when = { at: w.at, tone: stop ? "need" : lateBy ? "late" : "", stop, lateBy, come: w.come || "" };
+  return say(`${me}聽到了`, told, out.title, isReal() && t.steps.every((s) => bySelf(s, t)) ? "" : sayTeam(t), out.asks,
+    stop ? `不過${stop}` : t.recur ? `下一次是${sayTime(w.at, now)}` : w.come || `${out.asks ? "你馬上同意的話，" : ""}大約${sayTime(w.at, now)}做完${lateBy ? `，${lateBy}` : ""}`,
     u.alone ? (t.recur ? "時間到就自己做" : "這就去做") : "這樣可以嗎？");
 }

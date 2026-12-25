@@ -11,7 +11,7 @@ import { createStore } from "../core/store.js";
 import { nt, num, sp } from "../core/format.js";
 import { desk, clockNow, isReal } from "./console.js";
 import { listAis, listBots, getAi, getBot, botOf, whoDoes, moveModule } from "./crew.js";
-import { MODULES, getModule, bySelf, MIN, HOUR, DAY } from "./dispatch.js";
+import { MODULES, getModule, bySelf, MIN, HOUR, DAY, everyText, DAY_OPEN, DAY_CLOSE } from "./dispatch.js";
 import { botColor, lchOf, hexFrom } from "./palette.js";
 
 const KEEP = 13;            // 留幾個月：這個月，加上前面一整年
@@ -637,13 +637,17 @@ function moveTip(x, { module, cut, use, from, to, y }, now) {
 function slowDown(x) {
   let top = null;
   for (const r of desk.get().recurring) {
-    if (!r.on || r.rule?.kind !== "daily") continue;
-    const cut = (r.modules || []).reduce((n, id) => n + (x.bots.some((b) => b.mods.includes(id)) ? getModule(id)?.minutes || 0 : 0), 0) / x.work;
-    if (!top || cut > top.cut) top = { r, cut };
+    const often = r.rule?.kind === "often";      // 一天好幾次的：你自己指定多久一次的才要提醒，沒指定的會看用量自己慢下來
+    if (!r.on || (often ? !r.own : r.rule?.kind !== "daily")) continue;
+    const runs = often ? Math.max(1, Math.floor((((r.rule.close ?? DAY_CLOSE) - (r.rule.open ?? DAY_OPEN)) * 60) / r.rule.every)) : 1;
+    const cut = runs * (r.modules || []).reduce((n, id) => n + (x.bots.some((b) => b.mods.includes(id)) ? getModule(id)?.minutes || 0 : 0), 0) / x.work;
+    if (!top || cut > top.cut) top = { r, cut, often };
   }
   if (!top || top.cut < 0.1) return null;
-  const share = Math.min(100, Math.round(top.cut * 100)), save = Math.round(share * (4 / 7));
-  return { kind: "ease", id: `ease/${top.r.id}`, ai: x.ai, title: `「${top.r.title}」可以少跑幾次`, text: `它每天跑，大約佔${x.ai.name}${/[a-z0-9]$/i.test(x.ai.name) ? " " : ""}${share}%的時間。改成一週三次，大約省${save}%。`, share, save };
+  const share = Math.min(100, Math.round(top.cut * 100)), name = `${x.ai.name}${/[a-z0-9]$/i.test(x.ai.name) ? " " : ""}`;
+  if (top.often) return { kind: "ease", id: `ease/${top.r.id}`, ai: x.ai, title: `「${top.r.title}」可以少跑幾次`, text: `你指定${everyText(top.r.rule.every)}一次，大約佔${name}${share}%的時間。改成「看用量」，快不夠用的時候它會自己慢下來。`, share, save: 0 };
+  const save = Math.round(share * (4 / 7));
+  return { kind: "ease", id: `ease/${top.r.id}`, ai: x.ai, title: `「${top.r.title}」可以少跑幾次`, text: `它每天跑，大約佔${name}${share}%的時間。改成一週三次，大約省${save}%。`, share, save };
 }
 
 /** 照建議換過去：功能交給另一個 bot。中間有人動過名單就不換，請他重看一次建議 */

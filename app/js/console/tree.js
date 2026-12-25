@@ -5,7 +5,7 @@ import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, reduced } from "../core/motion.js";
-import { tree, inbox, clockNow, desk, getTask, setPlaying } from "../data/console.js";
+import { tree, inbox, desk, getTask, setPlaying, viewCtx } from "../data/console.js";
 import { floorOf } from "../data/floor.js";
 import { placeText } from "../data/memory.js";
 import { TreeMap, TreeList, Job, tickSteps } from "./treeview.js";
@@ -47,7 +47,7 @@ export default function TreeScreen() {
   const test = (FILTERS.find((f) => f[0] === filter) || FILTERS[0])[2];
   const shown = data.branches.map((b) => ({ ...b, tasks: b.tasks.filter(test) }));
   const need = inbox().length, playing = desk.get().playing;
-  const busy = floorOf(desk.get(), { now: clockNow() }).zones.work;
+  const busy = floorOf(desk.get(), viewCtx()).zones.work;
   let clockEl;
 
   const o = {

@@ -46,15 +46,26 @@ export function linkNote(now = Date.now()) {
   if (!ks.includes("on")) return { b: ks.includes("away") ? "三小時沒有 AI 來領工作了" : "接上了，還沒有 AI 來領工作", t: "去跟它說一聲「領工作」", go: "link", label: "看哪一家" };
   return null;
 }
+/* ------------------------------------------------------------------ 誰會來做（什麼時候做要看它們，所以寫等誰，不寫幾點） */
+
 /** 老闆點名要這一家做的：等它來，不自動換人（它說做不了才換） */
 const picked = (x) => !!x.pick;
 const free = (x) => { const m = getModule(x.module); return !ONLY.has(x.module) && !(m?.out && !(x.gate && !x.approved)) && !(x.approved && x.gate?.hard); };      // 別家也可以接手的（真的要送出去的不換人）
-/** 輪到了、還沒有人領的那一站寫什麼 */
-setReady((t, x) => {
-  const ai = getAi(ownerOf(x)?.ai), name = ai?.name || "AI";
-  if (aiState(ai?.id) !== "none") return `等 ${name} 來領`;
-  return free(x) && !picked(x) && linkedAis().length ? "等 AI 來領" : `等 ${name} 接上`;
-});
+/** 這一站會是誰來領：{ id, name, k 它現在怎樣（aiState） }。它還沒接上、別家又可以先做的：name 是空的（誰先來誰做） */
+export function comer(x) {
+  const ai = getAi(x.ai) || getAi(ownerOf(x)?.ai), k = aiState(ai?.id);
+  return k === "none" && free(x) && !picked(x) && linkedAis().length ? { id: "", name: "", k: "on" } : { id: ai?.id || "", name: ai?.name || "AI", k };
+}
+/** 輪到了、還沒有人領的那一站寫什麼：「等 Claude 來領」「等 Muse 接上」 */
+setReady((t, x) => { const c = comer(x); return c.k === "none" ? `等 ${c.name} 接上` : `等 ${c.name || "AI"} 來領`; });
+/** 還沒發生的說法：「Grok Bot 一來領就發文」 */
+export const onceHere = (x, act) => { const c = comer(x); return sp(c.k === "none" ? `${c.name} 接上就${act}` : c.name ? `${c.name} 一來領就${act}` : `有 AI 來領就${act}`); };
+/** 每天自動做的一條，要等哪一家先接上（別家可以先做的就不用等）：名字，不用等是空的 */
+export const rowWaits = (r, ai) => (!ai || aiState(ai.id) !== "none" || (linkedAis().length && !(r.modules || []).some((m) => ONLY.has(m))) ? "" : ai.name);
+/** 這一站為什麼不換別家做（可以換的是空的） */
+export const staysWith = (x) => (ONLY.has(x.module) ? sp(`「${getModule(x.module).name}」只有 ${getAi(ownerOf(x)?.ai)?.name || "負責的 AI"} 做`) : free(x) ? "" : "真的要送出去的不換人，免得送兩次");
+/** 卡住的那一站，還有哪幾家可以接手：接上了、還沒試過的（三家為止；海巡只有 Muse 做，真的要送出去的不換人） */
+export const spareAis = (x) => (free(x) && (x.tried || []).length < 3 ? linkedAis().filter((a) => !(x.tried || []).includes(a.id)) : []);
 
 /* ------------------------------------------------------------------ 放上去的 */
 
@@ -65,7 +76,7 @@ const cut = (x, max) => { const a = [...String(x || "")]; return a.length > max 
 /** 空的格子拿掉：表小一點，也不會因為「沒有」有兩種寫法就以為變了 */
 const tight = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== false && v !== 0 && !(Array.isArray(v) && !v.length)));
 /** 步驟上的備註是寫給老闆看的：「不用問你」AI 另外會看到，其他的把「你」換成「老闆」 */
-const noteFor = (note) => (!note || note === AUTO_NOTE || note === ONCE_NOTE ? "" : cut(note.replace(/照你的意見/g, "照老闆的意見").replace(/你(?=說|交代|退回|的)/g, "老闆"), 200));
+const noteFor = (note) => (!note || note === AUTO_NOTE || note === ONCE_NOTE ? "" : cut(noSecret(note).replace(/照你的意見/g, "照老闆的意見").replace(/你(?=說|交代|退回|補充|的)/g, "老闆"), 200));
 const gateOf = (x) => (x.gate ? tight({ t: x.gate.text, hard: !!x.gate.hard, ok: !!x.approved, draft: x.approved ? x.draft : "" }) : x.freed ? { t: x.freed.text || "", ok: true, always: true } : null);
 
 /** 一件事現在可以做的站：一段一段看，有一站要等老闆（或手機自己）的，後面的都先不放 */
@@ -183,10 +194,10 @@ export const stale = (marks, was = link.get().sent, now = clockNow()) => Object.
 
 /* ------------------------------------------------------------------ 拿回來的 */
 
-/** 成果的第一句：列表、樹狀圖上寫這一句，點開才看整份。「做好了，內容如下：」這種只是開頭，看下一句 */
+/** 成果的第一句：列表、樹狀圖上寫這一句，點開才看整份。「做好了，內容如下：」這種只是開頭，看下一句；網址不寫出來（點開看得到、按得到） */
 export function firstLine(x) {
-  const all = String(x || "").split("\n").map((l) => l.replace(/^[\s#>*•・\-–—]+|[*\s]+$/g, "").trim()).filter((l) => /[\p{L}\p{N}]/u.test(l));
-  return cut(all.find((l) => !/[：:]$/.test(l)) || all[0] || "做好了", 60);
+  const said = String(x || ""), all = said.split("\n").map((l) => l.replace(/[：:（(「\s]*https?:\/\/\S+/g, "").replace(/^[\s#>*•・\-–—]+|[*\s]+$/g, "").trim()).filter((l) => /[\p{L}\p{N}]/u.test(l));
+  return cut(all.find((l) => !/[：:]$/.test(l)) || all[0] || (/https?:\/\//.test(said) ? "做好了，連結在裡面" : "做好了"), 60);
 }
 /** AI 自己說要先問你的，沒有寫是什麼事：照功能寫一句 */
 const ASKS = { cs: "回給客人", quote: "把報價傳給客人", patrol: "傳給客人", member: "傳給會員", vendor: "照這樣做", post: "發文", blast: "群發給客人", ship: "寄出去", code: "改上去" };
@@ -197,23 +208,23 @@ function runner(x, e) {
   const mine = ownerOf(x), bot = (e.b && listBots(e.ai).find((b) => codeOf(b) === e.b)) || (mine?.ai === e.ai ? mine : seatIn(e.ai, x.module));
   return bot && bot.id !== mine?.id ? bot.id : x.pick ? x.bot : undefined;
 }
-const clean = (x) => { for (const k of ["why", "tries", "soon", "ask", "lease", "bot", "since", "fix"]) if (x[k] === undefined) delete x[k]; return x; };
+const clean = (x) => { for (const k of ["why", "tries", "tried", "soon", "ask", "lease", "bot", "since", "fix"]) if (x[k] === undefined) delete x[k]; return x; };
 
 /** 一站收到一筆回報之後的樣子。看過的、比較舊的不算，回傳原本那一份 */
 function heard(s, t, x, e, { T, now, got }) {
   if (!(e.a > (x.r || 0)) || x.state === "done" || x.state === "wait") return x;
-  const base = { ...x, bot: runner(x, e), log: e.a, why: undefined, tries: undefined, soon: undefined, ask: undefined, lease: undefined, since: undefined, fix: undefined }, from = T(e.f || e.a);
+  const base = { ...x, bot: runner(x, e), log: e.a, why: undefined, tries: undefined, tried: undefined, soon: undefined, ask: undefined, lease: undefined, since: undefined, fix: undefined }, from = T(e.f || e.a);
   if (e.s === "run") {
     const u = T(e.u);
     if (x.state === "run" && x.log === e.a) return x;
     return u > now ? clean({ ...base, ask: x.ask, state: "run", start: from, end: from + (x.minutes || 10) * MIN, lease: u }) : x;
   }
   if (e.s === "stuck") {
-    // 別家的還可以試（三家為止、最近有來的才算）：先不用找你
-    const left = linkedAis().filter((a) => !e.x?.includes(a.id) && ["on", "idle"].includes(aiState(a.id, now))), soon = (fixesItself(s) || !!x.ask) && free(x) && (e.x || []).length < 3 && left.length > 0 && now - T(e.a) < SEEN;
+    // 別家的還可以試（三家為止、最近有來的才算）：先不用找你。ask＝你自己按了「叫 bot 解決」：等得久一點也沒關係
+    const asked = !!x.ask, left = linkedAis().filter((a) => !e.x?.includes(a.id) && (asked || ["on", "idle"].includes(aiState(a.id, now)))), soon = (fixesItself(s) || asked) && free(x) && (e.x || []).length < 3 && left.length > 0 && (asked || now - T(e.a) < SEEN);
     if (x.state === "stuck" && x.log === e.a && !!x.soon === soon) return x;
     if (x.log !== e.a && !soon) got.notes.push(["stuck", `卡住了：${t.title}（${cut(e.w || e.t, 40)}）`, t.id, T(e.a)]);
-    return clean({ ...base, ask: x.ask, state: "stuck", start: from, end: undefined, why: cut(e.w || e.t || "需要你看一下", 60), soon: soon || undefined });
+    return clean({ ...base, bot: x.pick ? x.bot : undefined, ask: x.ask, state: "stuck", start: from, end: undefined, why: cut(e.w || e.t || "需要你看一下", 60), soon: soon || undefined, tried: e.x?.length ? e.x : [e.ai] });      // tried＝哪幾家試過了
   }
   if (e.t === undefined) { got.again = true; return x; }      // 手機沒記到這一份的全文：整份再拿一次
   if (e.s === "ask") {
@@ -240,7 +251,7 @@ function round(s, r, w, { T, now }) {
   const steps = base.steps.map((x, i) => {
     const y = { id: x.id, module: x.module, text: x.text, minutes: x.minutes, bot: runner(x, w), start: from, r: w.a, log: w.a || w.f };
     if (!to) return clean({ ...y, state: "run", end: from + (x.minutes || 10) * n * MIN, lease: T(w.u) });
-    if (w.s === "stuck") return clean({ ...y, state: i ? "todo" : "stuck", why: i ? undefined : cut(w.t || "需要你看一下", 60) });
+    if (w.s === "stuck") return clean({ ...y, state: i ? "todo" : "stuck", why: i ? undefined : cut(w.t || "需要你看一下", 60), tried: i ? undefined : [w.ai] });
     return clean({ ...y, state: "done", start: from + part * i, end: from + part * (i + 1), out: i === n - 1 ? (w.s === "ask" ? "準備好了，等你同意" : line) : `跟「${getModule(base.steps[n - 1].module).name}」一起做好了`, ...(i === n - 1 && w.s !== "ask" && w.t !== line ? { full: w.t } : {}), ...(i === n - 1 && w.m ? { learn: w.m } : {}) });
   });
   // 要先給你看的：多一站，同意了才真的送出去（還是同一個 AI 去送）

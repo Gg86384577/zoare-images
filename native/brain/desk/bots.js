@@ -1,5 +1,5 @@
 // bot 區：誰正在做、誰等你、誰在待命；一個案子派了幾個 bot；名單上每一個 bot。還有它們的面板：看一個、改它、換角色、一家 AI、調度員。
-import { clockNow, desk, getTask } from "../../../app/js/data/console.js";
+import { clockNow, desk, getTask, viewCtx } from "../../../app/js/data/console.js";
 import { LANES, MODULES, getModule } from "../../../app/js/data/dispatch.js";
 import { CHIEF_IDEAS, CHIEF_NAME, SHAPES, chiefLook, chiefName, chiefNamed, getAi, getBot, listAis, listBots, nextLook, saveBot, teamOf, whoDoes } from "../../../app/js/data/crew.js";
 import { OUT_ZONES, ZONES, casesOf, floorOf } from "../../../app/js/data/floor.js";
@@ -16,7 +16,7 @@ import { usageBox } from "./overview.js";
 import { aiMark, botFace, chiefFace, faceWith, faceOf, tag } from "./kit.js";
 
 const VIEWS = ["work", "cases", "all"];
-const floor = () => floorOf(desk.get(), { now: clockNow() });
+const floor = () => floorOf(desk.get(), viewCtx());
 const words = ({ title, text }) => ({ title, text });
 /** 自己放的圖有十幾萬個字：跟 Swift 來回都用代號，存的時候再換回來 */
 const whole = (pic) => { const src = String(pic || "").startsWith("pic:") ? picture({ ref: pic }).src : pic; return isPic(src) ? src : ""; };
@@ -64,7 +64,7 @@ function wait(f, id) {
 /** view＝看哪一種（work｜cases｜all）；launch＝剛交代的那件事：它的 bot 排最前面；hold＝先讓它們站在架子上，等一下再跳出去 */
 export function bots({ view = "work", launch = "", hold = false } = {}) {
   const real = floor(), f = launch && hold ? wait(real, launch) : real, now = clockNow(), t = launch ? getTask(launch) : null, call = callOf(t), mine = (b) => Number(b.job?.taskId === launch), [n, tail] = bigOf(view, f.counts);
-  const lead = OUT_ZONES.find((z) => (z === "wait" || z === "stuck") && f.zones[z].length) || "", cases = view === "cases" ? casesOf(desk.get(), { now }) : null;
+  const lead = OUT_ZONES.find((z) => (z === "wait" || z === "stuck") && f.zones[z].length) || "", cases = view === "cases" ? casesOf(desk.get(), viewCtx(now)) : null;
   return {
     name: chiefName(), named: chiefNamed(), chief: chiefFace(f.counts.work ? "work" : "idle"), n, tail, line: restOf(f.counts), clock: isLive ? "" : clockText(now), playing: !!desk.get().playing, sim: isLive,
     ais: f.byAi.map(({ ai, total, work }) => ({ id: ai.id, ai: aiMark(ai), total, work })), segs: VIEWS.map((id, i) => ({ id, name: VIEW_NAMES[i], n: segCount(id, f) })),

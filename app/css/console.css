@@ -25,6 +25,11 @@
 .ap-side-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .ap-line1 { font-weight: 700; }
 .ap-post-t { display: flex; flex-direction: column; gap: 4px; }
+.ap-post-t > span { min-height: .7em; overflow-wrap: anywhere; }
+.ap-link { display: inline-block; max-width: 100%; padding: 13px 0; margin: -13px 0; color: inherit; text-decoration: underline 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ap-long { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ap-more { margin: 0 0 -8px -10px; }
+.tk-full { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--grey); font-size: var(--fs-body); line-height: 1.65; }
 .ap-poster { position: relative; display: block; flex: none; width: 96px; height: 120px; border-radius: 14px; overflow: hidden; }
 .ap-poster-t { position: absolute; z-index: 1; left: 10px; top: 9px; font-family: var(--ming); font-size: 15px; font-weight: 800; line-height: 1.2; white-space: nowrap; }
 .ap-poster-a { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 80px; }
@@ -51,6 +56,7 @@
 /* 卡住：原因放大 */
 .ap-stuck { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; background: var(--paper); --text-2: var(--ink-2); }
 .ap-reason { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 800; line-height: 1.35; text-wrap: balance; }
+.ap-reason .ph { display: inline-block; max-width: 100%; }
 .ap-stuck-tip { color: var(--text-2); }
 /* 同意：蓋章 → 整張卡滑走 */
 .stamp.ap-stamp { position: absolute; z-index: 4; left: 50%; top: 40%; width: 150px; margin: -46px 0 0 -75px; background: var(--paper); font-size: 46px; border-width: 4px; border-radius: 12px; text-align: center; pointer-events: none; }

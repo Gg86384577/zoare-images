@@ -10,7 +10,7 @@ import { LIVE } from "../config.js";
 import { desk, clockNow, getTask, getSkill, plan, undoRules, toggleSkill, viewCtx } from "../data/console.js";
 import { takeBack } from "../data/handover.js";
 import { link, linkNote } from "../data/work.js";
-import { getModule, taskView, taskState, periodText, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
+import { getModule, taskView, taskState, periodText, EFFECTS, QUADRANTS, LANES, everyText } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, StateTag } from "./treeview.js";
 
 export { TASK_STATE, LEVEL, StateTag, EFFECTS, QUADRANTS, LANES };
@@ -85,7 +85,7 @@ export function flipSkill(k, on) {
 /** 沒按就開始的：說一聲「開始做了」；說錯了，提示上可以馬上收回。got＝handOver 的結果（started 填好了）；then＝收回之後畫面要做的事 */
 export function tellStarted(got, then) {
   const r = got.started, fresh = got.skills?.some((k) => !k.again), noted = got.notes?.some((n) => !n.again);
-  toast(r.recurring ? (r.again ? "這個固定排程本來就有" : "排好了，時間到自己做") : fresh ? "規矩記住了，事也開始做了" : noted ? "記住了，事也開始做了" : "開始做了",
+  toast(r.recurring ? (r.was ? `改好了，${everyText(r.recurring.rule.every)}做一次` : r.again ? "這個固定排程本來就有" : "排好了，時間到自己做") : fresh ? "規矩記住了，事也開始做了" : noted ? "記住了，事也開始做了" : "開始做了",
     { icon: r.recurring ? "calendar" : "bolt", action: "復原", onAction: () => { toast(takeBack(got), { icon: "undo" }); then?.(); } });
 }
 

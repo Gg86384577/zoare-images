@@ -56,9 +56,10 @@ export function readSaid(said, { pick, asJob, ask = false } = {}, now = clockNow
 const rulesOf = (r) => [...r.rules.map((k) => fact(k.icon || "book", "ok", k.text, k.again && !k.note ? "本來就記著了" : k.hint)), ...r.projects.map((x) => fact("folder", "ok", `開「${x}」專案`, "之後提到它的事，都收在一起"))];
 /** 幾點好：大字＋一句補充 */
 export function whenSay(u, r) {
-  const w = r.when, at = dayTime(w.at);
+  const w = r.when, at = w.come ? "" : dayTime(w.at);
   if (u.task.recur) return [sp(`下一次${at}`), w.stop || "時間到自動開始，不用再說一次"];
   if (w.stop) return ["做到一半會停下來", w.stop];
+  if (w.come) return [w.come, r.asks ? "要你點頭的，會來問你" : "做到哪了，樹狀圖看得到"];      // 真的有 AI 在做：不猜幾點好
   return [sp(`大約${at}做完`), w.lateBy ? `照現在排的，${w.lateBy}` : r.asks ? "你馬上同意的話" : "照現在排隊的情況算"];
 }
 function whenFact(u, r) {
@@ -147,7 +148,7 @@ export const TYPE_EG = "例如：查一下今天的訂單，然後回覆客人";
 export function doneScreen(got, u, r) {
   const c = got.started, alone = u.alone, fresh = got.skills.some((k) => !k.again), noted = got.notes.some((n) => !n.again);
   return screen("done", {
-    now: alone ? "直接開始了" : "收到", title: c.recurring ? (c.again ? "本來就有排了" : "排好了") : "收到，這就去做", note: alone ? r.title : fresh || noted ? `${fresh ? "你的規矩" : "要記的事"}也記住了` : "",
+    now: alone ? "直接開始了" : "收到", title: c.recurring ? (c.was ? "改好了" : c.again ? "本來就有排了" : "排好了") : "收到，這就去做", note: alone ? r.title : fresh || noted ? `${fresh ? "你的規矩" : "要記的事"}也記住了` : "",
     lines: alone ? [whenSay(u, r)[0], r.asks, r.free, ...r.rules.map((k) => (k.icon && !k.note ? k.text : `記住了：${k.text}`)), ...r.projects.map((x) => `「${x}」專案開好了`)].filter(Boolean) : [],
     acts: alone ? [act("復原", "soft", "undo", "undo"), act("去看看", "ink", "see")] : [], hint: "收到了",
   });
