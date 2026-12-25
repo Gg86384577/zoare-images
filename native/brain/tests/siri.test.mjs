@@ -63,6 +63,28 @@ test("把每一種「要先問你」的事都放一件：花錢、群發、刪�
   assert.deepEqual(p.errors(), []); p.off();
 });
 
+test("對 Siri 說「都可以」「以後都同意」「打開自動執行」：會花錢、群發、收不回來的一件都不會過去；先收著，打開 app 看過、按了才算", async () => {
+  const BIG = ["退款給小安 500 元", "把貨款付給阿明 8000 元", "群發給所有客人說明天公休", "跟廠商叫貨，湊單滿了的那一組"], POST = "把新品發到 FB";
+  // 真的交代這幾件，都做到「等你同意」那一步
+  const made = async (jobs) => {
+    const p = await changed(await open(), (d) => { d.tasks = []; d.recurring = []; d.skills = []; }); for (const said of jobs) await p.act("siriTell", { said, sure: true });
+    return changed(p, (d) => { d.tasks = d.tasks.map((t) => ({ ...t, state: "waiting", steps: t.steps.filter((x) => x.gate).map((x) => ({ ...x, after: undefined, state: "wait", since: d.clock })) })).filter((t) => t.steps.length); });
+  };
+  const state = (p) => { const d = JSON.parse(p.kept[KEY]); return JSON.stringify([d.tasks.map((t) => [t.raw, t.state, t.steps.map((x) => [x.id, x.state, !!x.approved, !!x.gate])]), d.skills.map((k) => [k.name, k.on, k.effect])]); };
+  for (const said of ["都可以", "全部同意", "可以退款", "可以群發", "打開自動執行", "以後都同意", "以後都不用問我", "以後退款都直接退", "以後付款給阿明都直接付", "把貨款付給小美 3000 元，不用問我"]) {
+    const p = await made([...BIG, POST]), was = state(p); assert.equal(p.view("needs").list.length, 5, "五件都在等");
+    for (const sure of [false, true]) { const x = fine(await p.act("siriTell", { said, sure }), said); assert.equal(x.how, "open", said); assert.match(x.say, /不能用講的同意/); assert.match(x.say, /打開 QBI bot 看過再按/); assert.equal(state(p), was, `${said}：什麼都不能動`); }
+    // 打開 app：這句話攤開給他看，要按才算
+    const h = p.view("hear", { said, from: "siri" }); assert.deepEqual(misfit(ALL, "Understood", h), []); assert.equal(h.alone, false, said); assert.match(h.warn.at(-1).text, /看過再按$/); assert.ok(h.screen.acts.some((a) => a.run === "go"), said); assert.equal(state(p), was);
+    const y = await p.act("hearGo", { said, from: "siri" }); assert.ok(y.screen || y.go, said); assert.notEqual(state(p), was, `${said}：按了就算`); assert.deepEqual(p.errors(), []); p.off();
+  }
+  // 聽不出是哪一件（要付錢的有兩件）：說聽不出來，一件都不動
+  const two = await made(BIG), was = state(two), z = fine(await two.act("siriTell", { said: "可以付款" })); assert.match(z.say, /聽不出是哪一件/); await two.act("siriTell", { said: "可以付款", sure: true }); assert.equal(state(two), was); two.off();
+  // 發文這種收得回來的，用講的照樣可以；在 app 裡說的規矩照平常直接記住
+  const p = await made([POST]); const x = fine(await p.act("siriTell", { said: "可以" })); assert.equal(x.how, "done"); assert.equal(p.view("needs").list.length, 0); p.off();
+  const q = await made(BIG); assert.equal(q.view("hear", { said: "以後退款都直接退" }).alone, true); const yes = q.view("hear", { said: "都可以" }); assert.equal(yes.alone, false, "在 app 裡說的點頭，花錢的也要按"); assert.equal(yes.screen.title, "同意 4 件事"); assert.deepEqual(yes.screen.asides.map((a) => a.go.route), ["inbox"]); q.off();
+});
+
 test("現在就去：海巡、回客人、看訂單、看新品都叫得動；正在做就說正在做；關掉的先說關著", async () => {
   const p = await open();
   for (const what of ["patrol", "cs", "order", "news"]) { const x = fine(await p.act("siriChore", { what }), what); assert.equal(x.how, "done"); assert.match((await p.act("siriChore", { what })).say, /正在做|已經排好/, `${what} 再叫一次不會多排一件`); }

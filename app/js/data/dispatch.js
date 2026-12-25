@@ -3435,7 +3435,7 @@ const liveAt = (skills, at) => ((skills || []).some((k) => k.from || k.until) ? 
  * 回傳 { applied: 用到的技能 id, why: 給老闆看的說明, by: { 站 id: 決定這一站「問不問」的技能 id } }
  * 本來要問、現在不用問的站會記在 step.freed（{ text 什麼事, kinds 哪幾種, hard, by 哪一條技能 }），做完會寫進「自動做了什麼」。
  */
-export function applySkills(steps, skills, text, { now = Date.now(), start = 0, alike = "" } = {}) {
+export function applySkills(steps, skills, text, { now = Date.now(), start = 0, alike = "", plain = false } = {}) {
   skills = liveAt(skills, Math.max(start || 0, now));
   const raw = String(text || "");
   const low = raw.toLowerCase();
@@ -3578,7 +3578,7 @@ export function applySkills(steps, skills, text, { now = Date.now(), start = 0, 
     if (kept.length) why.push(`照技能「${k.name}」的例外，「${[...new Set(kept.map((s) => modOf(s).name))].join("」「")}」還是先問你`);
   }
   // 交代的時候就說了這一件要不要問：只算這一件，比平常的規矩優先（開著自動執行，說了「先給我看」照樣停）
-  const once = alike ? { ask: true, soft: true, why: alike } : onceOf(raw);      // 太像剛剛那一件：收不回來的那一步先問一次
+  const once = plain ? null : alike ? { ask: true, soft: true, why: alike } : onceOf(raw);      // 太像剛剛那一件：收不回來的那一步先問一次。plain＝不管這一句自己說的，只看規矩
   if (once) for (const s of steps) {
     const { rows, own } = books.get(s.id);
     if (once.ask) { for (const r of rows) if (once.soft ? r.was && r.hard : r.was || (r === own && (outward(s) || (once.why && s.module === "cs")))) { r.ask = true; r.by = "once"; r.doubt = once.why; } if (rows.some((r) => r.ask)) hush(s); }
@@ -3592,6 +3592,16 @@ export function applySkills(steps, skills, text, { now = Date.now(), start = 0, 
   }
   for (const s of steps) if (skips.has(s.id)) s.note = `${SKIPS}${skips.get(s.id).join("、")}${s.note && !ruleNote(s.note) ? `。${s.note}` : ""}`;
   return { applied, why, by };
+}
+
+/** 用講的就能同意的：發文、回客人、報價這種收得回來的。其他的（花錢、群發、刪檔、改網站、寄貨…）一定要看過再按 */
+const BY_SAY = new Set(["post", "quote", "cs", "patrol", "member", "copy", "poster", "catalog"]);
+export const sayable = (kind) => BY_SAY.has(kind);
+/** 這件事（mods 哪幾個功能、text 怎麼說的）：照 was 的規矩要看過再按、照 now 的規矩就不問了的，是哪幾種。said＝text 是現在要交代的事，它自己說的「不用問我」也算 */
+export function unasked(mods, text, was, now, { said = false, ...opt } = {}) {
+  const asks = (skills, plain) => { const steps = stepsFor(mods, text); applySkills(steps, skills, text, { ...opt, plain }); return steps.flatMap((s, i) => (s.gate?.parts || []).filter((p) => p.hard || !sayable(p.kind)).map((p) => [`${i}/${p.kind}`, p.kind])); };
+  const left = new Set(asks(now, !said).map(([key]) => key));
+  return [...new Set(asks(was, true).filter(([key]) => !left.has(key)).map(([, kind]) => kind))];
 }
 
 const MAX_TITLE = 30;                                      // 手機上兩行剛好

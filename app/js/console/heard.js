@@ -9,7 +9,7 @@
 
 import { createStore } from "../core/store.js";
 import { sp } from "../core/format.js";
-import { clockNow, desk, isAuto } from "../data/console.js";
+import { clockNow, desk, isAuto, slips } from "../data/console.js";
 import { getProject } from "../data/memory.js";
 import { HALT_ALL, RULE_TIPS, noRoomSay, readBack, sayChanges, sayNotes, understand } from "../data/say.js";
 import { dayTime } from "./modules.js";
@@ -50,7 +50,14 @@ export const CAUTION = {
   demo: "這是示範，什麼都還沒動。真的要做再按下面的按鈕", full: "有點長，先收到這裡。後面的等一下再說一次", cut: "先聽到這裡，後面的按「接著說」",
   link: (left) => `這句是別人的連結帶進來的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}`,
   locked: (left) => `這句是手機鎖著的時候說的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}`,        // 鎖著的時候誰都可以對著手機說
+  look: (kinds) => `${lookWord(kinds)}，看過再按`,
 };
+/** 為什麼要看過再按：「會花錢」「會傳給很多人、收不回來」。kinds＝哪幾種事（dispatch.js 的 ASKS） */
+export function lookWord(kinds) {
+  const word = { buy: "會花錢", cost: "會花錢", back: "會花錢", every: "會傳給很多人" };
+  return [...new Set(kinds.map((k) => word[k] || "收不回來"))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join("、");
+}
+const ORDER = ["會花錢", "會傳給很多人", "收不回來"];
 /** 太長、只聽到前面：唸的時候先說一聲 */
 export const LONG_SAY = "有點長，我先聽到這裡。";
 
@@ -59,10 +66,16 @@ const AGAIN = act("再說一次", "soft", "again", "mic"), GO = act("照這樣�
 const fact = (icon, tone, text, hint, key = "") => ({ icon, tone, text, hint, key });
 const screen = (phase, x) => ({ phase, now: "", said: null, kick: "", level: "", title: "", note: "", tip: "", paper: null, tries: null, lines: [], also: null, asides: [], acts: [], hint: "再說一次", ...x });
 
-/** 看懂一句話：u＝要做什麼（還沒動手），r＝怎麼說回去。ask＝一定要他按了才算（別人的連結、示範） */
-export function readSaid(said, { pick, asJob, ask = false } = {}, now = clockNow()) {
-  const u = understand(said, desk.get(), now, { ...(pick ? { pick } : {}), ...(asJob ? { asJob } : {}), ask });
-  return { u, r: readBack(u, desk.get(), now) };
+/**
+ * 看懂一句話：u＝要做什麼（還沒動手），r＝怎麼說回去。ask＝一定要他按了才算（別人的連結、示範）。
+ * look＝有「要看過再按」的事會因為這句話就這樣過去（哪幾種），沒有就是空的：
+ *   點頭（「都可以」「可以退款」）用講的不算，攤開給他看，按了才算；
+ *   規矩（「以後退款都直接退」）在 app 裡說的照平常直接記住，far（對 Siri 說的，沒在看畫面）也要按了才算。
+ */
+export function readSaid(said, { pick, asJob, ask = false, far = false } = {}, now = clockNow()) {
+  const u = understand(said, desk.get(), now, { ...(pick ? { pick } : {}), ...(asJob ? { asJob } : {}), ask }), got = slips(u), look = got.yes || far ? got.kinds : [];
+  if (look.length) u.alone = false;
+  return { u, r: readBack(u, desk.get(), now), look };
 }
 
 const rulesOf = (r) => [...r.rules.map((k) => fact(k.icon || "book", "ok", k.text, k.again && !k.note ? "本來就記著了" : k.hint)), ...r.projects.map((x) => fact("folder", "ok", `開「${x}」專案`, "之後提到它的事，都收在一起"))];
@@ -94,14 +107,15 @@ function plan(u, r) {
     acts: [AGAIN, GO],
   });
 }
-/** 別人的連結帶來的規矩、專案：他按了才存。他自己說的不會走到這裡，直接記住（keptScreen） */
+/** 別人的連結帶來的規矩、專案，還有「都可以」這種點頭：他按了才算。他自己說的規矩不會走到這裡，直接記住（keptScreen） */
 function rule(u, r) {
   const notes = u.notes.length > 0 && !u.skills.length, rules = u.skills.length > 0 || notes, what = notes ? "件要記的事" : "條規矩";
-  const single = r.rules.length === 1 && !u.projects.length, one = single && u.skills.length === 1, old = rules && !u.projects.length && r.rules.every((k) => k.again);
+  const single = r.rules.length === 1 && !u.projects.length, one = single && u.skills.length === 1, old = rules && !u.projects.length && r.rules.every((k) => k.again), nods = u.stopped.length > 0 && u.stopped.every((h) => h.how === "yes");
   return screen("plan", {
-    now: rules ? "要這樣記住嗎？" : "要這樣做嗎？", said: "", kick: old ? "這個記過了" : u.kind === "project" ? "要開專案" : !rules ? "按了才會改" : `聽到${r.rules.length === 1 ? "一" : "幾"}${what}`,
+    now: rules ? "要這樣記住嗎？" : "要這樣做嗎？", said: "", kick: old ? "這個記過了" : u.kind === "project" ? "要開專案" : !rules ? `按了才會${nods ? "同意" : "改"}` : `聽到${r.rules.length === 1 ? "一" : "幾"}${what}`,
     title: r.title, note: old || (notes && single) ? r.note : "",
     paper: notes && single ? null : { label: notes ? "要記住的事" : rules ? "要記住的規矩" : "要改的", task: null, skill: one ? u.skills[0] : null, facts: one ? [] : rulesOf(r) },
+    asides: nods ? [act("一件一件看", "plain", "way", "arrow-r", { route: "inbox" })] : [],
     acts: [AGAIN, GO],
   });
 }

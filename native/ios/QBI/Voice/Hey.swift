@@ -116,12 +116,13 @@ struct TellChief: AppIntent {
         let said = words.trimmingCharacters(in: .whitespacesAndNewlines), locked = !UIApplication.shared.isProtectedDataAvailable
         guard !said.isEmpty else { throw $words.needsValueError("沒聽到，再說一次好嗎？") }
         var end: Answer?
-        if !locked, let x = await Hey.brain("siriTell", ["said": .str(said)]) {
+        if !locked, var x = await Hey.brain("siriTell", ["said": .str(said)]) {
+            if x.how == "sure" {
+                if await nods(x) { x = await Hey.brain("siriTell", ["said": .str(said), "sure": .bool(true)]) ?? Hey.lost } else { x = Answer("好，先不做。") }
+            }
             switch x.how {
             case "again": throw $words.needsValueError("\(x.say)")
-            case "sure":
-                if await nods(x) { end = await Hey.brain("siriTell", ["said": .str(said), "sure": .bool(true)]) ?? Hey.lost } else { end = Answer("好，先不做。") }
-            case "open": break
+            case "open": end = await keep(said, locked: false, x)          // 聽不出給誰的、會花錢要看過再按的
             default: end = x
             }
         }
@@ -129,13 +130,13 @@ struct TellChief: AppIntent {
         let x = end ?? Hey.lost
         return .result(dialog: "\(x.say)", view: SiriCard(x.card))
     }
-    /// 先收在手機裡：鎖著的時候說的、大腦打不開、要看畫面才能接著做的。打開就接著做
-    @MainActor private func keep(_ said: String, locked: Bool) async -> Answer {
+    /// 先收在手機裡：鎖著的時候說的、大腦打不開、要看畫面才能接著做的（x＝大腦說為什麼）。打開就接著做
+    @MainActor private func keep(_ said: String, locked: Bool, _ x: Answer? = nil) async -> Answer {
         do { try Pocket.add(said, locked: locked) }
         catch is Pocket.Full { return Answer("已經收了很多句，先打開 QBI bot 看過再說。", title: "收了很多句") }
         catch { return Answer("這句沒有記到。先把手機解鎖，再說一次。", title: "沒有記到") }
-        if !locked, #available(iOS 26.0, *), systemContext.currentMode.canContinueInForeground, (try? await continueInForeground(alwaysConfirm: false)) != nil { return Answer("交給 QBI bot 了。", title: said) }
-        return Answer("記下來了：\(said)。打開 QBI bot 就接著做。", title: said)
+        if !locked, #available(iOS 26.0, *), systemContext.currentMode.canContinueInForeground, (try? await continueInForeground(alwaysConfirm: false)) != nil { return Answer(x == nil ? "交給 QBI bot 了。" : "打開了。", title: said) }
+        return x ?? Answer("記下來了：\(said)。打開 QBI bot 就接著做。", title: said)
     }
 }
 

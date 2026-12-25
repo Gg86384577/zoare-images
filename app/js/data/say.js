@@ -403,9 +403,9 @@ export function readBack(u, state, now) {
   }
   if (u.kind === "rule" || u.kind === "note") {
     const mine = u.skills.length + u.notes.length, kept = mine > 0;
-    out.title = rules.length === 1 ? rules[0].text : kept && rules.length > mine ? `${rules.length} 件事，${u.alone ? "都照你說的改好了" : "一起改"}` : `${rules.length} ${u.skills.length && !u.notes.length ? "條規矩" : "件事"}${kept ? (u.alone ? "，我都記住" : "") : u.stopped.length === rules.length && u.stopped.every((x) => x.how === "pause") ? "都停下來了" : "，一起改"}`;
+    out.title = rules.length === 1 ? rules[0].text : !u.alone && rules.length === u.stopped.length && u.stopped.every((x) => x.how === "yes") ? `同意 ${rules.length} 件事` : kept && rules.length > mine ? `${rules.length} 件事，${u.alone ? "都照你說的改好了" : "一起改"}` : `${rules.length} ${u.skills.length && !u.notes.length ? "條規矩" : "件事"}${kept ? (u.alone ? "，我都記住" : "") : u.stopped.length === rules.length && u.stopped.every((x) => x.how === "pause") ? "都停下來了" : "，一起改"}`;
     out.note = rules.length !== 1 ? "" : rules[0].again && !rules[0].note ? "這條本來就記著了。" : rules[0].hint;
-    return u.alone ? say(rules.every((x) => x.again) ? `${me}聽到了` : kept ? `${me}記住了` : "好", kept && rules.every((x) => x.note) ? told.replace(/(^|；)記住：/g, "$1") : told) : say(`${me}聽到了`, told, "要這樣記住嗎？");
+    return u.alone ? say(rules.every((x) => x.again) ? `${me}聽到了` : kept ? `${me}記住了` : "好", kept && rules.every((x) => x.note) ? told.replace(/(^|；)記住：/g, "$1") : told) : say(`${me}聽到了`, told, kept ? "要這樣記住嗎？" : "要這樣做嗎？");
   }
   if (u.kind === "unsure") {
     const keep = u.task.recur ? "排進固定排程" : "記下來";

@@ -9,6 +9,7 @@ import { handOver, takeBack } from "../js/data/handover.js";
 import { memory, listProjects } from "../js/data/memory.js";
 import { SAY_MAX, cleanSay, sayFromUrl, sayAddress, makesSense, seemsCut, isQuestion, understand, readBack, sayTime } from "../js/data/say.js";
 import * as Speech from "../js/core/speech.js";
+import { CAUTION, heardScreen, lookWord, readSaid } from "../js/console/heard.js";
 
 const MIN = 60e3;
 /** 乾淨的調度台：沒有示範任務，時間固定在 14:00 */
@@ -452,6 +453,64 @@ test("iPhone 的規矩：點的當下先開過口，後面才能自己唸；沒�
   assert.deepEqual(said, ["調度員聽到了"], "先開口的那一次是空的，不會卡在前面，也不會唸出東西");
   delete G.speechSynthesis; delete G.SpeechSynthesisUtterance;
   assert.doesNotThrow(() => Speech.wakeVoice(), "沒有聲音可以用的地方，什麼都不做");
+});
+
+/* ------------------------------------------------------------------ 會花錢、群發、收不回來的：不能只用講的 */
+
+/** 交代這幾件，都做到「等你同意」那一步 */
+function waiting(...jobs) {
+  clean();
+  for (const j of jobs) K.confirmPlan(K.give(j).task.id);
+  K.desk.set({ tasks: K.desk.get().tasks.map((t) => ({ ...t, state: "waiting", steps: t.steps.filter((x) => x.gate).map((x) => ({ ...x, after: undefined, state: "wait", since: NOW })) })).filter((t) => t.steps.length) });
+}
+const BIG = ["退款給小安 500 元", "把貨款付給阿明 8000 元", "群發給所有客人說明天公休", "跟廠商叫貨，湊單滿了的那一組", "把客服資料夾裡的舊檔案刪掉"], POST = "把新品發到 FB";
+/** 還在等他點頭、要看過才能按的有哪幾站 */
+const held = () => K.desk.get().tasks.flatMap((t) => t.steps.filter((x) => x.gate && !x.approved && x.state === "wait" && K.mustSee(x)).map((x) => `${t.raw}/${x.id}`)).sort();
+const read = (said, far = false) => readSaid(said, { far }, NOW);
+
+test("「都可以」用講的點頭：裡面有會花錢、群發、收不回來的，攤開給他看，按了才算；只有發文、報價這種的照樣馬上做", () => {
+  waiting(...BIG, POST);
+  assert.equal(held().length, BIG.length, "五件都在等");
+  for (const [said, n] of [["都可以", 6], ["全部同意", 6], ["可以退款", 1]]) for (const far of [false, true]) {
+    const { u, r, look } = read(said, far), x = heardScreen(u, r);
+    assert.equal(u.alone, false, said); assert.ok(look.length, said); assert.equal(u.stopped.length, n, said);
+    assert.ok(x.acts.some((a) => a.run === "go"), "要有一顆按了才算的"); assert.equal(x.kick, "按了才會同意"); assert.deepEqual(x.asides.map((a) => a.arg), [{ route: "inbox" }], "想一件一件看也可以");
+    assert.match(CAUTION.look(look), /看過再按$/); assert.match(r.say, /要這樣做嗎？$/); assert.equal(held().length, BIG.length, "還沒按，什麼都沒動");
+  }
+  waiting(POST);
+  const one = read("可以", true);
+  assert.deepEqual([one.u.alone, one.look], [true, []], "發文收得回來：用講的就能同意");
+});
+
+test("規矩：在 app 裡說的照平常直接記住；對 Siri 說的，會讓花錢、群發、刪檔不再問的，要按了才算", () => {
+  const FREE = { "以後退款都直接退": "back", "以後五百塊以下的退款直接退": "back", "以後付款給阿明都直接付": "buy", "以後房租直接付": "cost", "以後群發都直接發，不用問我": "every", "以後刪檔案都直接刪": "erase", "以後都不用問我": "every", "打開自動執行": "buy", "明天開始退款直接退": "back", "以後只有發文才問": "every" };
+  for (const [said, kind] of Object.entries(FREE)) {
+    waiting(...BIG, POST);
+    const near = read(said), far = read(said, true);
+    assert.deepEqual([near.u.alone, near.look], [true, []], `${said}：他正在用 app，說了就算`);
+    assert.equal(far.u.alone, false, said); assert.ok(far.look.includes(kind), `${said}：${far.look}`);
+  }
+  for (const said of ["以後發文都直接發，不用問我", "以後報價算好就直接傳給客人", "以後新品都直接發", "以後退款都先問我", "以後寄件直接寄", "關掉自動執行", "海巡多做幾次", "以後文案都給 Claude 寫"]) { waiting(...BIG, POST); const { u, look } = read(said, true); assert.deepEqual([u.alone, look], [true, []], said); }
+  // 一件事自己說了不用問：一樣
+  waiting(); assert.deepEqual(read("把貨款付給阿明，不用問我", true).look, ["buy"]); assert.equal(read("把貨款付給阿明，不用問我").u.alone, true);
+  const asks = read("把貨款付給阿明", true); assert.deepEqual([asks.u.alone, asks.look], [true, []], "會先問他的，照平常先去準備");
+  // 收回「先問我」的那條：開著自動執行的話，等於放行
+  clean(); K.setAuto(true); K.give("以後退款都先問我"); assert.ok(read("退款那條規矩不要了", true).look.includes("back"));
+  assert.equal(lookWord(["back", "every", "buy", "erase"]), "會花錢、會傳給很多人、收不回來"); assert.equal(lookWord(["code"]), "收不回來");
+});
+
+test("不管怎麼說：沒有叫他看過再按的那些話，照著做完，在等的付款、退款、群發、刪檔一件都不會自己過去", () => {
+  const SAID = ["可以", "同意", "好", "可以了", "發文可以發了", "可以發文", "都先等等", "可以繼續了", "退款改成 800", "可以，改成付給阿德", "金額改成 9000", "群發改到明天早上十點", "不用群發了，其他照做", "以後付款都先問我", "付款那條規矩不要了", "把所有規矩清掉", "剛剛那句當我沒說", "以後卡住都自己解決", "以後發文都直接發", "以後新品都直接發", "查一下今天的訂單", "全部先停", "取消群發", "那就照你說的", "沒問題", "OK", "就這樣", "你決定", "交給你", "以後寄件直接寄", "以後退款給 Claude 做", "記住我們不賣仿冒品", "以後群發都先給我看過再發", "可以群發嗎", "退款了嗎", "可以付款了嗎"];
+  let some = 0;
+  for (const said of SAID) for (const far of [true, false]) {
+    waiting(...BIG, POST);
+    const was = held(), { u, look } = read(said, far);
+    if (!u.alone || look.length || (!far && u.skills.some((k) => k.effect === "auto"))) { some += 1; continue; }      // 在 app 裡說的「以後都…」是他定的規矩，照平常
+    const got = handOver(said); if (got.task) K.confirmPlan(got.task.id);
+    const now = K.desk.get(), let_go = was.filter((key) => { const [raw, id] = key.split("/"), t = now.tasks.find((x) => x.raw === raw), x = t?.steps.find((y) => y.id === id); return x && t.state !== "cancelled" && (x.approved || !x.gate) && x.state !== "stuck"; });
+    assert.deepEqual(let_go, [], `「${said}」（${far ? "Siri" : "在 app 裡"}）`);
+  }
+  assert.ok(some < SAID.length, `每一句試兩種，大部分照樣不用按（${some}）`);
 });
 
 test("比較舊的 iPhone 也打得開：不用「往回看」的正規表示式（iOS 16.4 以前讀到就整頁空白）", async () => {

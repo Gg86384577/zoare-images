@@ -3,7 +3,7 @@
 // 跟打字交代是同一套規則：先用 data/say.js 看懂、不動手；要做了才叫 data/handover.js。所以說到一半關掉、再說一次都不會留下東西。
 //
 //   openVoice()                          要在「點一下」的當下直接呼叫（手機只有這樣才給麥克風）
-//   openVoice({ text, from: "siri" })    話已經在手上，確定是他自己說的（他的捷徑、安裝版的 Siri）：跟對著麥克風說一樣
+//   openVoice({ text, from: "siri" })    話已經在手上，確定是他自己說的（他的捷徑、安裝版的 Siri）：跟對著麥克風說一樣；只有會花錢、群發、收不回來的，他沒在看畫面，要按了才算
 //   openVoice({ text, from: "link" })    不確定是誰說的（別人傳來的連結）：一定要他按「照這樣做」才算數
 //   openVoice({ text, from: "demo" })    示範：像真的在說一樣跑一遍，給他看會怎麼做；按「照這樣做」才真的去做
 //   left＝後面還有幾句在等（安裝版幫他收著的）；onClose＝面板關掉的時候通知
@@ -67,10 +67,10 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   opened?.close();
   let phase = "";                         // 現在是哪一種畫面（data-phase，聲音記號的樣子也看這個）
   let said = cleanSay(text);              // 他說的那句話
-  let demo = false, outside = from === "link";      // 這句是示範的｜從外面帶進來的
+  let demo = false, outside = from === "link", far = from === "siri";      // 這句是示範的｜從外面帶進來的｜對 Siri 說的
   let cut = false;                        // 說太久了，只聽到前面
   const full = () => [...said].length >= SAY_MAX;
-  let u = null, r = null, opt = {};       // 看懂的結果、要說回去的話、他補充的（asJob、pick）
+  let u = null, r = null, look = [], opt = {};       // 看懂的結果、要說回去的話、裡面有哪幾種「看過再按」的事、他補充的（asJob、pick）
   let ear = null, deaf = "";              // 正在聽的那一個；deaf＝這裡不能用麥克風
   let skip = null;                        // 示範中：直接跳到結果
   let picker = null;                      // 「指定 bot」的那一張：這張關掉，它也一起關
@@ -185,7 +185,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     calm();
     const before = keep ? said : "";
     ear?.cancel();
-    if (!keep) { outside = false; opt = {}; }
+    if (!keep) { outside = far = false; opt = {}; }
     demo = cut = false;
     Ear(before);
     later(() => { status.textContent = HEARING.ask; }, 4000);
@@ -208,7 +208,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function play(sentence) {
     calm();
     stopSpeaking(); talking = false;
-    demo = true; outside = cut = false; opt = {}; said = sentence;
+    demo = true; outside = far = cut = false; opt = {}; said = sentence;
     const bits = sentence.match(/[，、。]|[^，、。]{1,2}/g);
     let i = 0;
     Ear("");
@@ -230,7 +230,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     show("think", { now: HEARING.think, words: html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${phrases(said)}</p>`, hint: "正在想" });
     later(answer, reduced() && !outside ? 250 : 850);      // 外面帶進來的一定停這一下：畫面突然換掉的時候，才不會剛好按到「照這樣做」
   }
-  function read(now = clockNow()) { ({ u, r } = readSaid(said, { ...opt, ask: outside || demo }, now)); }
+  function read(now = clockNow()) { ({ u, r, look } = readSaid(said, { ...opt, ask: outside || demo, far: far || outside }, now)); }
   function answer() {
     read();
     if (u.alone) { go(); return; }        // 聽懂了：不用按，直接做
@@ -274,6 +274,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   const Said = (redo = false) => html`<div class="vo-said fx-fade">
     ${demo && stillDemo(u) ? html`<p class="notice">${icon("eye")}<span>${CAUTION.demo}</span></p>` : null}
     ${outside ? html`<p class="notice">${icon("link")}<span>${CAUTION.link(left)}</span></p>` : null}
+    ${look.length && !demo ? html`<p class="notice notice-need">${icon("shield")}<span>${CAUTION.look(look)}</span></p>` : null}
     ${cut || full() ? html`<p class="notice notice-need">${icon("info")}<span>${full() ? CAUTION.full : CAUTION.cut}</span></p>` : null}
     <div class="gv-said pg-cover"><span class="sr-only">${demo ? "示範：" : "你說："}</span><q class=${[...said].length > 90 ? "clamp-3" : ""}>${said}</q></div>
     <div class="vo-fix">
@@ -293,7 +294,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     <div class="cx-says">${list.map((x) => Sample(x, () => play(x.text)))}</div></section>`;
   const Lines = (list) => html`<ul class="vo-lines">${list.map((x) => html`<li>${x}</li>`)}</ul>`;
   /** 每一顆按鈕做什麼（名字見 heard.js） */
-  const swap = (text) => { hush(); said = text; opt = {}; outside = demo = cut = false; };
+  const swap = (text) => { hush(); said = text; opt = {}; outside = far = demo = cut = false; };
   const RUN = {
     again: () => again(), think: () => think(), more: () => { hush(); hear(true); }, type: () => Type(), go: () => go(),
     tip(text) { swap(text); answer(); }, say(text) { swap(text); think(); },
@@ -348,7 +349,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     const done = () => {
       const t = cleanSay(box.value);
       if (!t) { shake(box); box.focus(); return; }
-      if (t !== said) { said = t; opt = {}; outside = demo = cut = false; }
+      if (t !== said) { said = t; opt = {}; outside = far = demo = cut = false; }
       think();
     };
     const x = typeScreen(deaf);

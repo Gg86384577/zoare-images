@@ -5,19 +5,17 @@
 //   say   Siri 整句唸出來的話
 //   card  同一件事的小卡片：{ kick 小標, title 大字, rows: [{ k 哪一種顏色, t }] }
 //
-// 會花錢的、傳給很多人的、收不回來的，不管怎麼說都不能用講的同意。
-import { clockNow, confirmPlan, desk, inbox, isReal } from "../../../app/js/data/console.js";
+// 會花錢的、傳給很多人的、收不回來的，不管怎麼說都不能用講的同意：一件一件問的時候不會問這種；交代事情的時候說「都可以」「以後退款都直接退」「打開自動執行」也一樣，先收著，打開 app 看過再按。
+import { clockNow, confirmPlan, desk, inbox, isReal, mustSee } from "../../../app/js/data/console.js";
 import { chiefName } from "../../../app/js/data/crew.js";
 import { DAILY, dailyNow, dailyOf, listDaily } from "../../../app/js/data/daily.js";
 import { handOver } from "../../../app/js/data/handover.js";
-import { kindsOf } from "../../../app/js/data/dispatch.js";
 import { deskNow, spoken } from "../../../app/js/data/say.js";
 import { link, linkNote } from "../../../app/js/data/work.js";
 import { sync } from "../../../app/js/live/bots.js";
 import { sp } from "../../../app/js/core/format.js";
-import { toHant } from "../../../app/js/core/hant.js";
 import { nowSay, pickNow } from "../../../app/js/console/everyday.js";
-import { SIRI, SIRI_HARD, SIRI_LOCKED, examples, readSaid, voice } from "../../../app/js/console/heard.js";
+import { SIRI, SIRI_HARD, SIRI_LOCKED, examples, lookWord, readSaid, voice } from "../../../app/js/console/heard.js";
 import { afterOf, agree, callHelp, canCall, draftOf, needKey, sortNeeds, stuckTip, stuckWhy } from "../../../app/js/console/inbox.js";
 import { itemOf } from "./kit.js";
 
@@ -39,11 +37,12 @@ const card = (kick, title, rows = []) => ({ kick, title: sp(title), rows: rows.f
 
 /** 聽懂了嗎、會怎麼做。還沒動手 */
 function heard(said) {
-  const { u, r } = readSaid(said), kick = `${chiefName()}聽到了`;
+  const { u, r, look } = readSaid(said, { far: true }), kick = `${chiefName()}聽到了`;
   if (["huh", "vague"].includes(u.kind)) return { u, how: "again", say: spoken(r.title, "再說一次好嗎？"), card: card(kick, r.title) };
   if (u.kind === "ask") return { u, how: "done", say: r.say, card: card("回你一句", r.title) };
   if (u.kind === "unsure") return { u, how: "open", say: spoken("這句我沒聽出要交給誰", "先幫你記下來了，打開 QBI bot 選一個來做"), card: card(kick, r.title) };
   if (u.kind === "open") return { u, how: "open", say: "打開 QBI bot 就帶你去看。", card: card(kick, r.title) };
+  if (look.length) return { u, how: "open", say: spoken(`${lookWord(look)}的，不能用講的同意`, "先幫你記下來了，打開 QBI bot 看過再按"), card: card(kick, r.title, [row("need", `${lookWord(look)}，看過再按`), ...r.rules.map((x) => row("", x.text))]) };
   return { u, how: u.alone ? "go" : "sure", say: r.say, card: card(kick, r.title, [row("need", r.asks), row("done", r.free), ...r.rules.map((x) => row("done", x.text))]) };
 }
 const YES = { yes: "開始", no: "先不要" };
@@ -79,9 +78,8 @@ function sample(d, max = 70) {
   const cut = t.slice(0, max).join(""), at = Math.max(...["，", "。", "！", "；", "、"].map((c) => cut.lastIndexOf(c)));
   return `${at > max / 2 ? cut.slice(0, at) : cut}，後面還有`;
 }
-/** 可以用講的決定的：發文、回客人、報價這種收得回來的，還有叫別的 bot 來解決。其他的（花錢、群發、刪檔、改網站、寄貨…）一定要看過。AI 自己說要先問的，裡面提到錢也要看過 */
-const SAYABLE = new Set(["post", "quote", "cs", "patrol", "member", "copy", "poster", "catalog"]), MONEY = /付款|付錢|匯款|轉帳|下單|退款|退錢|刪除|刪掉/;
-const bySay = ({ kind, step, task }) => (kind === "stuck" ? canCall({ step, task }) : !step.gate?.hard && kindsOf(step).every((k) => SAYABLE.has(k)) && !(step.asked && MONEY.test(toHant(step.draft || ""))));
+/** 可以用講的決定的：發文、回客人、報價這種收得回來的，還有叫別的 bot 來解決。其他的（花錢、群發、刪檔、改網站、寄貨…）一定要看過 */
+const bySay = ({ kind, step, task }) => (kind === "stuck" ? canCall({ step, task }) : !mustSee(step));
 /** 說一件，問他要不要 */
 function askOne(it, before, left) {
   const { task, step } = it, key = needKey(it), more = left > 1 ? `一共 ${left} 件在等你` : "";

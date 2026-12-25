@@ -6,7 +6,7 @@
 
 import { createStore } from "../core/store.js";
 import { toHant } from "../core/hant.js";
-import { alikeOf, onDates, bansOn, putOff, onBan, missOf, doesOne, periodText, isOn, MODULES, ASKS, AUTO_NOTE, ruleNote, askName, asksOf, kindsOf, kindStateOf, saidFree, autoRule, learn, getModule, detectSkill, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, lineUp, parseRecur, sameRule, recurJob, nextRun, matchModules, taskState, treeOf, isJot, bySelf, MIN, HOUR, DAY, sortSay, switchAuto, letAgain, leaveOut, handOf, handsOf, firstRun, pastBan, byTurn } from "./dispatch.js";
+import { alikeOf, onDates, bansOn, putOff, onBan, missOf, doesOne, periodText, isOn, MODULES, ASKS, AUTO_NOTE, ruleNote, askName, asksOf, kindsOf, kindStateOf, unasked, saidFree, sayable, autoRule, learn, getModule, detectSkill, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, lineUp, parseRecur, sameRule, recurJob, nextRun, matchModules, taskState, treeOf, isJot, bySelf, MIN, HOUR, DAY, sortSay, switchAuto, letAgain, leaveOut, handOf, handsOf, firstRun, pastBan, byTurn } from "./dispatch.js";
 import { activeOf, beforeOf } from "./stages.js";
 import { helpFor } from "./teamwork.js";
 import { namedIn, matesByModule } from "./crew.js";
@@ -418,6 +418,40 @@ export const goesFree = (kind, s = S()) => saidFree(s.skills, kind);
 /** 要送出去的這一份，講到付錢、退錢、下單、刪東西：不管說過什麼「以後都」，都要你自己看過才算 */
 const RISKY = /付款|付錢|匯款|轉帳|下單|退款|退錢|退費|刪除|刪掉|退\s*(?:NT\$|\$)?\s*[\d,，]+/;
 export const risky = (draft) => RISKY.test(toHant(draft || ""));
+/** 這一站不能用講的同意，一定要看過再按：花錢、群發、刪檔、改網站、寄貨這種；AI 自己拿來問、裡面講到錢的也是 */
+export const mustSee = (x) => !!x.gate?.hard || !kindsOf(x).every(sayable) || (!!x.asked && risky(x.draft));
+/**
+ * 照這句話做，有沒有「要看過再按」的事就這樣過去了。還沒動手，只是看（u＝say.js 的 understand）。
+ *   yes    他用講的點頭的有幾件（「都可以」「可以退款」）
+ *   kinds  哪幾種事會因為這句話不用他看過：點頭的那幾件是什麼事，加上新的規矩放行的（「以後退款都直接退」「打開自動執行」「把貨款付給阿明，不用問我」）
+ */
+export function slips(u, s = S()) {
+  const now = s.clock || Date.now(), kinds = new Set(), add = (list) => { for (const k of list) kinds.add(k); };
+  let yes = 0;
+  for (const h of u.stopped) {
+    const t = s.tasks.find((x) => x.id === h.id), plan = () => planTask(h.text, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window }).steps;
+    const nod = !t ? [] : h.how === "yes" ? t.steps.filter((x) => h.steps.includes(x.id)) : !h.ok ? [] : h.how === "go" ? t.steps.filter((x) => x.state !== "done" && x.gate && doesOne(x, h.ok)) : h.how === "fix" ? plan().filter((x) => x.gate) : [];
+    const look = nod.filter(mustSee);
+    if (!look.length) continue;
+    yes += 1; add(look.flatMap((x) => { const own = kindsOf(x).filter((k) => !sayable(k)); return own.length ? own : ["cost"]; }));      // AI 自己拿來問的，講到錢：算花錢
+  }
+  // 規矩變了：用那幾條規矩自己說的話，每一種功能都試一次；正在等他點頭的每一站也照新的規矩看一次（跟 regate 一樣）
+  const was = s.skills, after = u.after || was, rules = after.filter((k) => !was.includes(k)), gone = was.filter((k) => k.on !== false && !after.some((x) => x.id === k.id && x.on !== false));
+  if (rules.length || gone.length) {
+    const all = MODULES.map((m) => m.id), free = (k) => saidFree(after, k);
+    add(ASKS.filter((a) => a.hard && kindStateOf(after, a.id).auto && !kindStateOf(was, a.id).auto).map((a) => a.id));
+    for (const k of [...rules, ...gone]) if (k.kinds !== "all" || !kinds.size) add(unasked(all, k.raw || "", was, after, { now, start: k.from || 0 }));      // 只管某個人、某個金額的：上面看不出來
+    for (const t of s.tasks) {
+      const at = ["done", "cancelled"].includes(t.state) ? [] : t.steps.map((x, i) => i).filter((i) => { const x = t.steps[i]; return x.state !== "done" && x.gate && !x.approved && mustSee(x); });
+      if (!at.length) continue;
+      const fresh = stepsFor(t.steps.map((x) => x.module), t.raw || "");
+      applySkills(fresh, after, t.raw || "", { now, start: t.startAt, alike: t.alike });
+      for (const i of at) { const x = t.steps[i], own = kindsOf(x).filter((k) => !sayable(k)); add(x.asked ? (own.every(free) ? own : []) : own.filter((k) => !kindsOf(fresh[i]).includes(k))); }
+    }
+  }
+  if (u.task) add(unasked(u.task.steps.map((x) => x.module), u.task.raw, was, after, { now, start: u.task.startAt, said: true }));
+  return { yes, kinds: [...kinds] };
+}
 /** 「自動執行」開著嗎：什麼都直接做，不問 */
 export const isAuto = () => !!autoRule(S().skills);
 const onFix = (k) => typeof k.fix === "boolean";
