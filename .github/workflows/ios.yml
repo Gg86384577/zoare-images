@@ -1,0 +1,26 @@
+name: iPhone app
+on:
+  push:
+    branches: ["claude/modest-feynman-4vc1t7"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: What is on this machine
+        run: |
+          sw_vers
+          xcodebuild -version
+          ls /Applications | grep -i xcode
+          swift --version
+          which xcodegen tuist swiftlint swiftformat magick ffmpeg cwebp || true
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | head -40
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
