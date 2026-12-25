@@ -7,6 +7,8 @@
 //   ANTHROPIC_API_KEY          （Secret）Anthropic Console 的 API Key
 //   CATALOG_URL                （Text）  catalog.json 的公開網址
 //   MODEL                      （Text，可不填）預設 claude-haiku-5-5
+// 商城 app 要多開 Google、Apple 登入才要設（沒設就只有 LINE，說明在 app-who.js 最上面）：
+//   GOOGLE_CLIENT_ID、APPLE_WEB_ID、APPLE_APP_IDS（Text）；APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_KEY（Secret，可不填）
 // 可選：綁定一個 KV namespace，名稱叫 SESSIONS（記住對話與「真人客服」狀態）
 
 import { handleAdmin, adminLink } from "./admin.js";
@@ -17,6 +19,9 @@ import { tally } from "./app-tally.js";
 import { wantsApp, appInvite } from "./app-invite.js";
 import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
+import { handleWho } from "./app-who.js";
+import { holdPush, GONE } from "./app-inbox.js";
+import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
@@ -377,6 +382,10 @@ async function verifySignature(secret, body, signature) {
   return expected === signature;
 }
 async function lineApi(env, path, payload, host = "api.line.me") {
+  // 用 Google、Apple 登入的客人沒有 LINE：不送出去，放進他 app 裡的通知（app-inbox.js）
+  const held = payload ? await holdPush(env, path, payload) : null;
+  if (held && held.res) return held.res;
+  if (held) payload = held.payload;
   return fetch(`https://${host}${path}`, {
     method: payload ? "POST" : "GET",
     headers: { Authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN}`, "Content-Type": "application/json" },
@@ -407,6 +416,10 @@ async function reply(env, token, messages, to) {
   } catch (e) {}
 }
 async function displayName(env, userId) {
+  // 用 Google、Apple 登入的：名字後面寫是哪一種，老闆才知道這位沒辦法用 LINE 找
+  const way = WAYS[wayOf(userId)];
+  if (way && wayOf(userId) !== "line") { const n = await env.SESSIONS.get("wn:" + userId).catch(() => ""); return n ? `${n}（${way}）` : `${way} 客人`; }
+  if (GONE.test(userId)) return "已刪除帳號";
   try {
     const r = await lineApi(env, `/v2/bot/profile/${userId}`);
     if (r.ok) return (await r.json()).displayName || "老闆";
@@ -2388,7 +2401,7 @@ export default {
   },
   async fetch(request, env, ctx) {
     // 去掉金鑰前後不小心多貼的空白或換行
-    for (const k of ["LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN", "ANTHROPIC_API_KEY", "CATALOG_URL", "MODEL", "THREADS_APP_SECRET", "OPENAI_API_KEY", "OPENAI_IMAGE_MODEL", "OPENAI_TEXT_MODEL"])
+    for (const k of ["LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN", "ANTHROPIC_API_KEY", "CATALOG_URL", "MODEL", "THREADS_APP_SECRET", "OPENAI_API_KEY", "OPENAI_IMAGE_MODEL", "OPENAI_TEXT_MODEL", "GOOGLE_CLIENT_ID", "APPLE_WEB_ID", "APPLE_APP_IDS", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_KEY"])
       if (typeof env[k] === "string") env[k] = env[k].trim();
     const url = new URL(request.url);
     // 送出之後馬上關掉畫面、網路斷掉，Cloudflare 會把做到一半的停掉；先登記要做完，訂單才不會只寫一半
@@ -2462,7 +2475,7 @@ export default {
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
+      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleWho(request, env, ctx, { lineApi, displayName }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

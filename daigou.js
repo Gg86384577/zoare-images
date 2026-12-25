@@ -1,5 +1,6 @@
 import { brandLogo, brandLogoDark, brandMotion } from "./brand-visuals.js";
-import { ridOf, sign, SHOP_BASE, verOf, staleText } from "./shop.js";
+import { ridOf, sign, verifyToken, SHOP_BASE, verOf, staleText } from "./shop.js";
+import { isLine } from "./who-id.js";
 import { readMany } from "./kv-read.js";
 import { CATALOG, CATALOG_VER } from "./daigou-catalog.js";
 // ZOARÉ 日韓代購官網（/daigou）：客人先下單登記，只先收「代購費」；運費到貨秤重後另收。
@@ -67,14 +68,9 @@ const J = (o, status = 200, extra = {}) => Response.json(o, { status, headers: {
 const H = (s, status = 200) => new Response(s, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 
 // ---------- 身分 ----------
-async function verifyToken(env, t) {
-  const [uid, sig] = String(t || "").split(".");
-  if (!uid || !sig || !/^U[0-9a-f]{32}$/.test(uid)) return null;
-  return (await sign(env, uid)) === sig ? uid : null;
-}
 async function isOwner(env, t) {
   const [uid, sig] = String(t || "").split(".");
-  if (!uid || !sig) return false;
+  if (!isLine(uid) || !sig) return false;                       // 後台只認老闆的 LINE
   const owner = await env.SESSIONS.get("owner");
   return uid === owner && sig === (await sign(env, "admin:" + uid));
 }
@@ -261,7 +257,7 @@ const orderBody = (o) => `訂單編號：${o.id}\n商品：${o.pname}\n` + o.lin
 async function createOrder(request, env, ctx, deps) {
   let b; try { b = await request.json(); } catch (e) { return J({ ok: false, error: "資料格式錯誤" }, 400); }
   const uid = await verifyToken(env, b.t);
-  if (!uid) return J({ ok: false, error: "請先用 LINE 登入再下單", login: true }, 401);
+  if (!uid) return J({ ok: false, error: "請先登入再下單", login: true }, 401);
   const rid = ridOf(b.rid), mine = await myOrders(env, uid, 50), was = rid && mine.find((o) => o.rid === rid && o.status !== "已取消"); // 同一次送單又送來：回原本那一張
   if (was) return J({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, pay: was.form.pay, bank: await payText(env, was.form.pay), how: payHow(was.form.pay), feeName: was.feeName, after: afterNote(was.mode) });
   const raw = await env.SESSIONS.get(pk(String(b.pid || "")));
@@ -369,7 +365,7 @@ export async function handleDaigou(request, env, ctx, deps) {
   }
   if (p === "/daigou/api/orders") {
     const uid = await verifyToken(env, url.searchParams.get("t"));
-    if (!uid) return J({ ok: false, error: "請先用 LINE 登入" }, 401);
+    if (!uid) return J({ ok: false, error: "請先登入" }, 401);
     const list = await myOrders(env, uid, 30);
     return J({ ok: true, orders: list.map((o) => ({ id: o.id, at: o.at, status: o.status, pname: o.pname, mode: o.mode || "buy", feeName: o.feeName || "代購費", total: o.total, qty: o.qty, pay: o.form.pay, paid5: o.paid5 || "", track: o.track || "", lines: o.lines.map((l) => ({ n: l.vn, q: l.q, sub: l.sub })) })) });
   }
@@ -544,7 +540,7 @@ var PID0=__PID__, FEES=__FEES__, OA="__OA__";
 var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})};
 var money=function(n){return "NT$"+Number(n).toLocaleString("en-US")};
-var T="";try{var u=new URLSearchParams(location.search).get("t")||"";if(u){localStorage.setItem("zo_t",u);var q=new URLSearchParams(location.search);q.delete("t");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:""))}T=localStorage.getItem("zo_t")||""}catch(e){}
+var T="";try{var u=(new URLSearchParams(location.search).get("t")||"").replace(/^[GA].*/,"");if(u){localStorage.setItem("zo_t",u);var q=new URLSearchParams(location.search);q.delete("t");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:""))}T=localStorage.getItem("zo_t")||""}catch(e){}
 var S={list:[],counts:{},off:0,name:"",login:false,cur:null,qty:{},country:"",cat:""};
 var tmr=null;
 function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove("on")},2600)}

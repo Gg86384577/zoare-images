@@ -28,7 +28,7 @@ import { readMany } from "./kv-read.js";
 import { SHOP_BASE, verifyToken, getTier, pushTo } from "./shop.js";
 
 const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });
-const LOGIN = { ok: false, login: true, error: "登入過期了，請重新用 LINE 登入" };
+const LOGIN = { ok: false, login: true, error: "登入過期了，請重新登入" };
 const DAY = 86400e3;
 
 export const MALL_ID = /^[a-z2-9]{12}$/;
@@ -54,8 +54,17 @@ const ORIGINS = ["tw", "jp", "kr", "cn", "th", "us"];
 
 const enc = (s) => new TextEncoder().encode(s);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-/** 商城代號：從 LINE 代號算出來的 12 個字（小寫英數，去掉容易看錯的 0、1、l、o）。同一個人永遠同一個；別人猜不到，也推不回是誰 */
+/** 剛記下的「這個人的商城是哪一個」（mla）：資料庫別的地方最慢一分鐘才讀得到，這台機器先記著 */
+const MOVED = new Map();
+/**
+ * 商城代號：從客人的代號算出來的 12 個字（小寫英數，去掉容易看錯的 0、1、l、o）。同一個人永遠同一個；別人猜不到，也推不回是誰。
+ * 兩個帳號合在一起、商城跟著搬過來的（moveMall），用原本那個代號：給出去的連結才不會壞掉。那個代號另外記在 mla:<誰>。
+ */
 export async function mallIdOf(env, uid) {
+  const kept = MOVED.get(uid) || (env.SESSIONS ? await kvGet(env, "mla:" + uid) : null);
+  return MALL_ID.test(kept || "") ? kept : await codeOf(env, uid);
+}
+async function codeOf(env, uid) {
   const key = await crypto.subtle.importKey("raw", enc(env.LINE_CHANNEL_SECRET + ":mall"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc(uid)));
   let out = "";
@@ -304,7 +313,7 @@ async function flush(env, deps, m, b, doc) {
   return false;
 }
 /** 測試用：把這台機器記的東西清空（每個測試都從乾淨的開始） */
-export function forgetMallBooks() { BOOKS.clear(); FLIGHTS.clear(); Object.assign(TODAY, { day: "", own: new Set(), fullUntil: 0 }); }
+export function forgetMallBooks() { BOOKS.clear(); MOVED.clear(); FLIGHTS.clear(); Object.assign(TODAY, { day: "", own: new Set(), fullUntil: 0 }); }
 
 /* ------------------------------------------------------------------ 發布 */
 
@@ -657,6 +666,38 @@ export async function setMallOff(env, m, off) {
   const was = await blocked(env, m);
   await env.SESSIONS.delete("mlb:" + m);        // 不管剛剛讀到什麼都刪：才停掉一分鐘內就恢復的話，這裡讀到的可能還是「沒有暫停」，不刪就會說恢復了、其實還關著
   return name == null ? (was ? "" : null) : name;
+}
+
+/* ------------------------------------------------------------------ 帳號合在一起、刪掉（app-who.js） */
+
+/** 這兩個帳號是不是各有一家商城（各有的話不能自動合成一家，要先問過店家留哪一家） */
+export async function twoMalls(env, a, b) {
+  const [m, n] = [await mallIdOf(env, a), await mallIdOf(env, b)];
+  return m !== n && !!(await readJson(env, "ml:" + m)) && !!(await readJson(env, "ml:" + n));
+}
+/** from 的商城換成 to 的：代號不變，客人手上的連結照樣能用。做到一半斷掉，再叫一次會接著做 */
+export async function moveMall(env, deps, from, to) {
+  const m = await mallIdOf(env, from), doc = await readJson(env, "ml:" + m);
+  if (!doc) return false;
+  const mark = async (uid, id) => { await save(env, deps, "mla:" + uid, id); MOVED.set(uid, id); };
+  if ((await mallIdOf(env, to)) !== m) await mark(to, m);
+  if (doc.uid !== to) await save(env, deps, "ml:" + m, JSON.stringify({ ...doc, uid: to }), { expirationTtl: 120 * 86400 });
+  await mark(from, await codeOf(env, from + "/moved"));      // 之後要是又分開了：他再開店就是另外一家，不會蓋到這一家
+  return true;
+}
+/** 帳號刪掉：商城、照片、他的客人留的訂單都刪掉（店的內容最後才刪，做到一半斷掉可以再來一次）。平台暫停的記號留著 */
+export async function dropMall(env, deps, uid) {
+  const m = await mallIdOf(env, uid), doc = await readJson(env, "ml:" + m), wipe = (keys) => Promise.all(keys.map((k) => env.SESSIONS.delete(k)));
+  if (doc) {
+    await wipe(Object.keys({ ...doc.pics, ...doc.drop }).filter((h) => PIC_ID.test(h)).map((h) => `mlp:${m}:${h}`));
+    await wipe((await listOrders(env, m)).slice(0, 500).map((o) => `mlo:${m}:${o.id}`));
+    await wipe(["mlq:" + m, "mln:" + m]);
+    await env.SESSIONS.delete("ml:" + m);
+    BOOKS.delete(m);
+  }
+  await env.SESSIONS.delete("mla:" + uid);
+  MOVED.delete(uid);
+  return !!doc;
 }
 
 /** 連結貼到 LINE 的時候，預覽卡片要顯示的字和圖（店名、商品名、售價）。這家店不能看就回 null */

@@ -1,3 +1,4 @@
+import { isUid, isLine } from "./who-id.js";
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
 import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, cartTrack, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR, verOf, staleText } from "./shop.js";
@@ -12,7 +13,7 @@ export async function adminLink(env, uid) {
 }
 async function isOwner(env, t) {
   const [uid, sig] = String(t || "").split(".");
-  if (!uid || !sig) return false;
+  if (!isLine(uid) || !sig) return false;                       // 後台、QBI bot 只認老闆的 LINE
   const owner = await env.SESSIONS.get("owner");
   return uid === owner && sig === (await sign(env, "admin:" + uid));
 }
@@ -223,7 +224,7 @@ async function adminApi(request, env, deps, url) {
   if (url.pathname === "/admin/api/wish" || url.pathname === "/admin/api/wishpic") return wishAdmin(request, env, deps, url);
   if (request.method === "POST" && url.pathname === "/admin/api/tier") {
     const { uid, tier } = await request.json();
-    if (!/^U[0-9a-f]{32}$/.test(uid || "")) return Response.json({ ok: false });
+    if (!isUid(uid)) return Response.json({ ok: false });
     const r = await setMembership(env, uid, tier === "vip" || tier === "member" ? tier : "none", { months: 1 }, false);
     return Response.json({ ok: true, result: `已設定為 ${TIER_NAME[r.tier] || "非會員"}${r.until ? `，有效到 ${fmtDay(r.until)}` : ""}` });
   }
