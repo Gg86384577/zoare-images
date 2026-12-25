@@ -42,9 +42,11 @@ const ART = {
   plain: () => "",
 };
 
+/** 圖案裡面的那幾筆（SVG 的一段字；手機 app 照這個自己畫），畫布是 400 × 240 */
+export const artOf = (id) => (ART[id] || ART.plain)();
 /** 封面圖案：coverArt("wave") → 一個填滿容器的 SVG */
 export function coverArt(id) {
   const t = document.createElement("template");
-  t.innerHTML = `<svg class="store-art store-art-${id}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${(ART[id] || ART.plain)()}</svg>`;
+  t.innerHTML = `<svg class="store-art store-art-${id}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${artOf(id)}</svg>`;
   return t.content.firstChild;
 }

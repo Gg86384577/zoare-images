@@ -17,7 +17,7 @@ import { MiniFace, shopNow } from "./face.js";
 import { DEFAULT_LOOK } from "./looks.js";
 
 const MINI = 0.31;
-const WHAT = [
+export const WHAT = [
   ["store", "叫過的貨，點一下就上架", "售價照你的公式算，不用一個一個打"],
   ["link", "每個商品都有自己的連結", "丟給客人，點開就能直接下單"],
   ["list", "客人下的單自動整理", "誰買了什麼、還要再叫幾件，一次看完"],
@@ -28,44 +28,57 @@ const contacts = (links) => [...new Map(links.filter((l) => l.contact).map((l) =
   <span class="col grow g1"><span class="t-micro t-2">他留的聯絡方式${l.how ? `・${l.how}` : ""}</span><b class="t-name sl-po-contact">${l.contact}</b>${l.note ? html`<span class="t-caption t-2">備註：${l.note}</span>` : null}</span>
   <button class="btn btn-ghost shrink0" type="button" aria-label=${`複製聯絡方式 ${l.contact}`} @click=${() => copyText(l.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button></span>`);
 
-const piecesOf = (roll, lost) => (roll?.pieces || 0) + lost.reduce((n, o) => n + o.qty, 0);
+export const piecesOf = (roll, lost) => (roll?.pieces || 0) + lost.reduce((n, o) => n + o.qty, 0);
+/** 這一頁寫的字：had＝開過店、VIP 到期（說「先休息」）；tier＝現在的身分 */
+export const lockSay = (had, tier) => ({
+  title: had ? ["VIP 到期了", "商城先休息"] : ["VIP 才能開", "自己的商城"],
+  sub: had ? "續 VIP 就恢復。商品、售價、裝潢都還在。" : "把叫過的貨放上去賣，客人點連結就能下單。",
+  part: had ? "休息的時候" : "開了可以做什麼",
+  text: had ? "客人點你的連結會看到「休息中」，不能下單。已經下的單都還在。" : `你現在是${tier.name}。升級 VIP 就能開，每月 ${nt(TIERS.vip.fee)}。`,
+  foot: had ? "這裡只能看。續 VIP 之後可以繼續整理、算運費。" : "這裡只能看。開好商城之後，「整理喊單」頁也找得到。",
+  go: `${had ? "續 VIP" : "升級 VIP"}　${nt(TIERS.vip.fee)}／月`,
+});
+/** 已經下的單，一位一列：{ who, what, total, links } */
+export const heldOrders = (roll, lost) => [
+  ...(roll?.byBuyer || []).map((b) => ({ who: b.who, what: b.lines.map((l) => `${l.name}${l.pick ? `（${l.pick}）` : ""} ×${l.qty}`).join("、"), total: b.total, links: b.links || [] })),
+  ...lost.map((o) => ({ who: o.who || "（沒寫名字）", what: `${o.name}${o.pick ? `（${o.pick}）` : ""} ×${o.qty}・${o.wait ? "商品資料這次沒有載入" : "這個商品已經下架了"}`, total: o.price * o.qty, links: [o] })),
+];
+/** 沒開過店的人看的那家樣品店 */
+export const SAMPLE_STORE = { name: "你的店名", lineId: "", intro: "", open: true };
 /** VIP 到期、或商城清掉重來的時候，客人已經下的單還是要看得到（只能看）：他才知道要出貨給誰、怎麼聯絡。roll＝喊單彙總（沒有店就是 null） */
 export function openOrders(roll, lost, foot) {
   openSheet({ title: `客人已經下的單（${piecesOf(roll, lost)} 件）`, body: html`
-    <ul class="sl-lock-orders">${(roll?.byBuyer || []).map((b) => html`<li class="col g3">
-      <span class="row g4 sl-lock-who"><span class="col grow g1"><span class="t-title clamp-1">${b.who}</span><span class="t-caption t-2">${b.lines.map((l) => `${l.name}${l.pick ? `（${l.pick}）` : ""} ×${l.qty}`).join("、")}</span></span>
-      <b class="num shrink0">${nt(b.total)}</b></span>${contacts(b.links || [])}</li>`)}
-      ${lost.map((o) => html`<li class="col g3">
-      <span class="row g4 sl-lock-who"><span class="col grow g1"><span class="t-title clamp-1">${o.who || "（沒寫名字）"}</span><span class="t-caption t-2">${o.name}${o.pick ? `（${o.pick}）` : ""} ×${o.qty}・${o.wait ? "商品資料這次沒有載入" : "這個商品已經下架了"}</span></span>
-      <b class="num shrink0">${nt(o.price * o.qty)}</b></span>${contacts([o])}</li>`)}</ul>
+    <ul class="sl-lock-orders">${heldOrders(roll, lost).map((x) => html`<li class="col g3">
+      <span class="row g4 sl-lock-who"><span class="col grow g1"><span class="t-title clamp-1">${x.who}</span><span class="t-caption t-2">${x.what}</span></span>
+      <b class="num shrink0">${nt(x.total)}</b></span>${contacts(x.links)}</li>`)}</ul>
     <p class="t-caption t-2">${foot}</p>` });
 }
 
 /** 「VIP 才能開」那一頁。開過店的（VIP 到期）說的是「先休息」 */
 export function Locked({ nav }) {
   if (!ready()) return Loading("我的商城");
-  const had = !!seller.get().store.name, root = nav.depth <= 1, tier = TIERS[liveTier()], roll = had ? rollup() : null;
+  const had = !!seller.get().store.name, root = nav.depth <= 1, say = lockSay(had, TIERS[liveTier()]), roll = had ? rollup() : null;
   const lost = lostOrders(), pieces = piecesOf(roll, lost);
   const proof = html`<span class="sl-proof" aria-hidden="true"></span>`;
-  mount(proof, MiniFace(shopNow(had ? { samples: true } : { look: DEFAULT_LOOK, store: { name: "你的店名", lineId: "", intro: "", open: true }, samples: true }), MINI));
+  mount(proof, MiniFace(shopNow(had ? { samples: true } : { look: DEFAULT_LOOK, store: SAMPLE_STORE, samples: true }), MINI));
   const body = html`
     <header class="section sb-top pg-pink sl-head">
       <div class="sl-head-say">
-        <h1 class="sl-head-t" data-title>${had ? html`VIP 到期了<br>商城先休息` : html`VIP 才能開<br>自己的商城`}</h1>
-        <div class="t-caption t-2 sl-keep">${had ? "續 VIP 就恢復。商品、售價、裝潢都還在。" : "把叫過的貨放上去賣，客人點連結就能下單。"}</div>
+        <h1 class="sl-head-t" data-title>${say.title[0]}<br>${say.title[1]}</h1>
+        <div class="t-caption t-2 sl-keep">${say.sub}</div>
       </div>
       ${proof}
     </header>
     <section class="section part sl-guide sl-lock">
-      <div class="col g1"><h2 class="t-h1">${had ? "休息的時候" : "開了可以做什麼"}</h2>
-        <p class="t-body t-2">${had ? "客人點你的連結會看到「休息中」，不能下單。已經下的單都還在。" : `你現在是${tier.name}。升級 VIP 就能開，每月 ${nt(TIERS.vip.fee)}。`}</p></div>
-      ${pieces ? html`<button class="btn btn-soft" type="button" @click=${() => openOrders(roll, lost, had ? "這裡只能看。續 VIP 之後可以繼續整理、算運費。" : "這裡只能看。開好商城之後，「整理喊單」頁也找得到。")}>${icon("list")}看客人已經下的單（${pieces} 件）</button>` : null}
+      <div class="col g1"><h2 class="t-h1">${say.part}</h2>
+        <p class="t-body t-2">${say.text}</p></div>
+      ${pieces ? html`<button class="btn btn-soft" type="button" @click=${() => openOrders(roll, lost, say.foot)}>${icon("list")}看客人已經下的單（${pieces} 件）</button>` : null}
       <ol>${WHAT.map(([ic, a, b]) => html`<li><span class="sl-lock-ic" aria-hidden="true">${icon(ic)}</span><span class="col grow"><span class="t-title">${a}</span><span class="t-caption t-2">${b}</span></span></li>`)}</ol>
       ${isLive() ? null : html`<button class="btn btn-plain sl-left" type="button" @click=${() => { setTier("vip"); toast("示範：已經切成 VIP。到「我的」可以切回來", { icon: "eye", ms: 3600 }); nav.refresh(); }}>${icon("eye")}示範：用 VIP 身分看看</button>`}
     </section>`;
   const el = Screen({
     title: "我的商城", mast: "own", pg: "pink", brand: root, root, back: !root, className: "sl sl-locked", body,
-    cta: html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.push("member")}>${icon("crown")}${had ? "續 VIP" : "升級 VIP"}　${nt(TIERS.vip.fee)}／月</button>`,
+    cta: html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.push("member")}>${icon("crown")}${say.go}</button>`,
   });
   // 開過店的：到期前客人從連結下的單可能還沒收進來，這裡收一次（收到了畫面跟著更新）
   if ((had || everOut()) && isLive()) { follow(el, [mallview]); import("../live/mall.js").then((m) => m.sync()).catch(() => {}); }

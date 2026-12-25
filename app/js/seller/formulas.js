@@ -17,7 +17,7 @@ import { ready, Loading, PlatDot, ProfitChip, pickFormula, editPlatform, feeText
 /** 算法的記號：跟價格的數字同一種畫法，一筆粗、一筆細 */
 export const Glyph = (mode) => (mode === "margin" ? html`<b class="sf-g is-margin" aria-hidden="true">%</b>`
   : html`<svg class="sf-g" viewBox="0 0 100 100" aria-hidden="true">${svg`<g transform=${mode === "times" ? "rotate(-45 50 50)" : ""}><path d="M38 0H62V100H38Z" /><path d="M0 46.500H100V53.500H0Z" /></g>`}</svg>`);
-const COSTS = [100, 300, 800];
+export const COSTS = [100, 300, 800];
 let sample = 300;                      // 用哪個進貨價試算（離開再回來還在）
 
 /** 會跳的價格：從上次的數字跳到現在的；字的大小固定，換數字時版面不會動 */
@@ -28,7 +28,14 @@ function JumpYen(n, size, before, ms = 420) {
   return el;
 }
 /** 這個公式做的那一步，寫成一小句 */
-const opText = (f) => (f.mode === "times" ? `× ${f.value}` : f.mode === "plus" ? `＋ ${nt(f.value)}` : `留 ${f.value}% 利潤`);
+export const opText = (f) => (f.mode === "times" ? `× ${f.value}` : f.mode === "plus" ? `＋ ${nt(f.value)}` : `留 ${f.value}% 利潤`);
+
+/** 在這個平台賣：補了多少手續費、實際賺多少 */
+export const platSay = (p, r) => `${p.feePct || p.feeFix ? `補回手續費 ${feeText(p)}，` : "免手續費，"}你實際賺 ${nt(r.profit)}`;
+/** 這個公式現在是哪幾種貨源在用 */
+export const usedSay = (used) => (used.length ? `${used.map((x) => x.name).join("、")}在用` : "還沒有貨源在用");
+/** 對照表一格下面那行小字 */
+export const gainSay = (r) => (r.profit < 0 ? `賠 ${ntNum(-r.profit)}` : `賺 ${ntNum(r.profit)}`);
 
 export default function Formulas() {
   if (!ready()) return Loading("我的公式");
@@ -48,7 +55,7 @@ export default function Formulas() {
       <div class="sf-line"><span>收尾數</span><b>${ROUNDS[f.round]?.name || ROUNDS.none.name}</b></div>
       <div class="sf-total"><span class="t-title">售價</span>${jump("base", base.price, 40)}</div>
       ${fin ? html`<div class="sf-plat">
-        <span class="col g1 grow"><b class="t-name">在${p.name}賣</b><span class="t-caption t-2">${p.feePct || p.feeFix ? `補回手續費 ${feeText(p)}，` : "免手續費，"}你實際賺 ${nt(fin.profit)}</span></span>
+        <span class="col g1 grow"><b class="t-name">在${p.name}賣</b><span class="t-caption t-2">${platSay(p, fin)}</span></span>
         ${jump("fin", fin.price, 24)}</div>` : null}`);
   }
 
@@ -63,7 +70,7 @@ export default function Formulas() {
           <span class="sl-fop fat" aria-hidden="true">${opOf(f)}</span>
           <span class="col grow g1"><b class="t-title clamp-1">${f.name}</b>
             <span class="t-caption t-2">${formulaText(f)}${f.minProfit ? `，至少賺 ${nt(f.minProfit)}` : ""}</span>
-            <span class="t-micro t-2">${used.length ? `${used.map((x) => x.name).join("、")}在用` : "還沒有貨源在用"}</span></span>
+            <span class="t-micro t-2">${usedSay(used)}</span></span>
           <span class="sl-fex">${jump(f.id, r.price, 24)}${ProfitChip(r, { withPct: false })}</span>
         </button>`;
       })}</div>
@@ -98,7 +105,7 @@ export default function Formulas() {
                 </button>`,
                 ...ps.map((p) => {
                   const r = applyFormula(f, { cost: sample, platform: p });
-                  return html`<span class="sl-mcell">${jump(`${src.id}|${p.id}`, r.price, 20)}<span class="num ${r.profit <= 0 ? "t-warn" : ""}">${r.warn ? icon("alert", "ic-xs") : null}${r.profit < 0 ? `賠 ${ntNum(-r.profit)}` : `賺 ${ntNum(r.profit)}`}</span></span>`;
+                  return html`<span class="sl-mcell">${jump(`${src.id}|${p.id}`, r.price, 20)}<span class="num ${r.profit <= 0 ? "t-warn" : ""}">${r.warn ? icon("alert", "ic-xs") : null}${gainSay(r)}</span></span>`;
                 }),
               ];
             })}

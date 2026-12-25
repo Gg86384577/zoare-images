@@ -27,6 +27,46 @@ let done = null;                                           // 剛結束的那一
 const STEPS = ["貼留言", "記下來", "補不夠的貨"];
 const HINT = "一行一則。看得懂「名字 +2 品名」「名字：品名 +1」「名字 取消 品名」。";
 
+/* ---------- 這一頁寫的字：網頁和手機 app 共用 ---------- */
+export { STEPS as PLUS_STEPS, HINT as PLUS_HINT };
+/** 走到第幾步（0 貼留言｜1 記下來｜2 補不夠的貨｜3 都好了） */
+export const plusStep = (roll, hasDraft) => (roll.byItem.length ? (roll.more ? 2 : 3) : hasDraft ? 1 : 0);
+/** 整理好的一筆：state ok 看懂｜cancel 他要取消｜unknown 看不懂；fix＝可以幫他選商品 */
+export function draftRow(r) {
+  const state = r.unknown ? "unknown" : r.cancel ? "cancel" : "ok";
+  return { state, who: r.who, qty: r.qty, mark: state === "cancel" ? "取消" : state === "unknown" ? r.why : "",
+    what: state === "unknown" ? (r.key ? `他寫：「${r.key}」` : "只寫了數量，沒寫品名") : `${r.itemName}${r.pick ? `・${r.pick}` : ""}`,
+    more: state === "cancel" ? (r.less ? `會把他這款的喊單少算 ${r.less} 件` : "會把他這款之前的喊單劃掉") : "", fix: state === "unknown" && !r.noPick };
+}
+/** 整理好的整批：can 記得下幾筆；title、sub 標題；bad 有看不懂的時候怎麼辦 */
+export function draftSay(rows) {
+  const ok = rows.filter((r) => !r.unknown && !r.cancel).length, cancel = rows.filter((r) => !r.unknown && r.cancel).length, bad = rows.filter((r) => r.unknown).length, can = ok + cancel;
+  return { can, title: can ? `整理好 ${rows.length} 則留言` : `有 ${rows.length} 則還是看不懂`, sub: [can ? `看懂 ${ok} 筆` : "", cancel ? `取消 ${cancel} 筆` : "", bad ? `要你看一下 ${bad} 筆` : ""].filter(Boolean).join("・"),
+    bad: !bad ? "" : rows.some((r) => r.unknown && r.noPick) ? "看不懂的不會記。有「選商品」的，選好就能記；沒有的，把那一行改寫再整一次。不要的按 ×。" : "看不懂的不會記。幫它選好商品就能記，不要的按 ×。" };
+}
+/** 他要的是哪一款：把看不懂的那一筆改成這一款 */
+export function pickFor(r, v) { Object.assign(r, { listingId: v.listing.id, itemName: v.item.name, qty: Math.max(1, r.qty) }); delete r.unknown; delete r.why; }
+/** 給一位客人的訊息（品名、款式、金額、取貨方式；LINE ID 自己一行） */
+export const buyerText = (b, fee, lineId) => [
+  `${b.who} 你好，這次的喊單整理好了：`,
+  "",
+  ...b.lines.map((l, i) => `${i + 1}. ${l.name}${l.pick ? `（${l.pick}）` : ""} × ${l.qty}｜${nt(l.sub)}`),
+  "",
+  `商品 ${nt(b.total)}`,
+  ...(fee ? [`${fee.name}${fee.fee ? ` ${nt(fee.fee)}` : "（免運費）"}`, `一共 ${nt(b.total + fee.fee)}`] : []),
+  ...(lineId ? ["", "LINE ID", lineId] : []),
+].join("\n");
+export const feeSay = (fee) => (!fee ? "還沒算運費" : fee.fee ? `含運費 ${nt(fee.fee)}` : "免運費");
+/** 客人從連結下的有幾件（算在彙總裡的那些）；其他是自己貼留言記的 */
+export const linkPieces = () => linkedRows().filter((p) => itemOf(getListing(p.listingId)?.itemId)).reduce((n, p) => n + p.qty, 0);
+export const finishSay = (roll, fromLink) => `${roll.pieces} 件會記成賣掉，「還能賣幾件」照這個扣；喊單清空，可以開始收下一團。${fromLink ? "客人從連結下單留的聯絡方式也會一起清掉，先確認都聯絡過了。" : ""}${roll.more ? `還沒叫的 ${roll.more} 件會繼續留在這裡提醒你。` : ""}`;
+export const clearSay = (typed, fromLink) => `會把你貼留言記下的 ${typed} 件清掉，當作沒賣過，還能賣的件數會加回來。${fromLink ? `客人從連結下的 ${fromLink} 件會留著；不要的到「照客人」一筆一筆拿掉。` : ""}`;
+/** 不夠的加進購物車之後說的話 */
+export const fillSay = ({ added, skipped, lack }) => `加進購物車了：${added} 款${skipped ? `，另外 ${skipped} 款要自己選款式` : ""}${lack ? `；ZOARÉ 不夠，有 ${lack} 件叫不到` : ""}`;
+export const lostCutSay = (n) => `另外有 ${n} 張更舊的放不下（最多留 ${LOST_KEEP} 張），已經不在這裡了。處理好的請收起來，新的才放得下。`;
+export const lostSay = (o) => [o.contact, o.how, o.note].filter(Boolean).join("・");
+export const waitSay = (n) => `有 ${n} 張單的商品這次沒有載入，先不算在下面。連線好了會自己出現。`;
+
 let cameWith = null;                                       // 上一次帶著什麼進來（從「新訂單」進來先看「照客人」，只算一次）
 export default function PlusOne({ params = {} } = {}) {
   if (!ready()) return Loading("整理喊單");
@@ -42,7 +82,7 @@ export default function PlusOne({ params = {} } = {}) {
 
   /* ---------- 走到第幾步 ---------- */
   function paintRail() {
-    const step = roll.byItem.length ? (roll.more ? 2 : 3) : draft.rows ? 1 : 0;
+    const step = plusStep(roll, draft.rows);
     mount(railHost, STEPS.map((t, i) => html`<li class=${i < step ? "is-done" : i === step ? "is-now" : ""} aria-current=${i === step ? "step" : null}>${i + 1}　${t}</li>`));
   }
 
@@ -89,8 +129,7 @@ export default function PlusOne({ params = {} } = {}) {
       body: html`
         ${r.key ? html`<p class="t-caption t-2">他寫的是「${r.key}」。</p>` : null}
         <ul class="list">${views.map((v) => html`<li><button class="list-row" type="button" @click=${() => {
-          Object.assign(r, { listingId: v.listing.id, itemName: v.item.name, qty: Math.max(1, r.qty) });
-          delete r.unknown; delete r.why;
+          pickFor(r, v);
           s.close(); paintDraft();
         }}>
           ${Pic(v.item, "thumb-sm")}
@@ -113,14 +152,14 @@ export default function PlusOne({ params = {} } = {}) {
     paintDraft(); paintRail();
   }
   const DraftRow = (r) => {
-    const state = r.unknown ? "unknown" : r.cancel ? "cancel" : "ok";
+    const { state, mark, what, more, fix } = draftRow(r);
     return html`<li class="sl-po-row is-${state} ${state === "unknown" ? "pg-lemon" : ""}">
       <span class="col grow g1">
         <span class="row g2 wrap"><b class="t-name">${r.who}</b>
-          ${state === "cancel" ? html`<span class="badge">取消</span>` : state === "unknown" ? html`<b class="t-caption">${r.why}</b>` : null}</span>
-        <span class="t-caption clamp-2 po-what">${state === "unknown" ? (r.key ? `他寫：「${r.key}」` : "只寫了數量，沒寫品名") : `${r.itemName}${r.pick ? `・${r.pick}` : ""}`}</span>
-        ${state === "cancel" ? html`<span class="t-caption">${r.less ? `會把他這款的喊單少算 ${r.less} 件` : "會把他這款之前的喊單劃掉"}</span>` : null}
-        ${state === "unknown" && !r.noPick ? html`<button class="btn btn-ghost sl-po-fix" type="button" @click=${() => fixRow(r)}>${icon("search")}選商品</button>` : null}
+          ${state === "cancel" ? html`<span class="badge">${mark}</span>` : state === "unknown" ? html`<b class="t-caption">${mark}</b>` : null}</span>
+        <span class="t-caption clamp-2 po-what">${what}</span>
+        ${more ? html`<span class="t-caption">${more}</span>` : null}
+        ${fix ? html`<button class="btn btn-ghost sl-po-fix" type="button" @click=${() => fixRow(r)}>${icon("search")}選商品</button>` : null}
       </span>
       ${state === "ok" ? html`<b class="fat">+${r.qty}</b>` : null}
       <button class="icon-btn is-plain" type="button" aria-label=${`不算 ${r.who} 這一筆`} @click=${() => dropRow(r)}>${icon("x")}</button>
@@ -130,14 +169,11 @@ export default function PlusOne({ params = {} } = {}) {
     const rows = draft.rows;
     fitNote();
     if (!rows) { mount(draftHost, null); return; }
-    const ok = rows.filter((r) => !r.unknown && !r.cancel).length, cancel = rows.filter((r) => !r.unknown && r.cancel).length, bad = rows.filter((r) => r.unknown).length;
-    const can = ok + cancel;
+    const { can, title, sub, bad } = draftSay(rows);
     mount(draftHost, html`<section class="section part po-draft">
-      ${SectionHead(can ? `整理好 ${rows.length} 則留言` : `有 ${rows.length} 則還是看不懂`, { sub: [can ? `看懂 ${ok} 筆` : "", cancel ? `取消 ${cancel} 筆` : "", bad ? `要你看一下 ${bad} 筆` : ""].filter(Boolean).join("・") })}
+      ${SectionHead(title, { sub })}
       <ul class="po-rows ${animate ? "fx-stagger" : ""}">${rows.map(DraftRow)}</ul>
-      ${bad ? html`<p class="t-caption t-2">${rows.some((r) => r.unknown && r.noPick)
-        ? "看不懂的不會記。有「選商品」的，選好就能記；沒有的，把那一行改寫再整一次。不要的按 ×。"
-        : "看不懂的不會記。幫它選好商品就能記，不要的按 ×。"}</p>` : null}
+      ${bad ? html`<p class="t-caption t-2">${bad}</p>` : null}
       ${can ? html`<button class="btn btn-dark btn-lg btn-block" type="button" @click=${record}>記下這 ${can} 筆</button>
         <p class="t-caption t-2">同一批留言記一次就好，重複貼會重複算。</p>` : null}
     </section>`);
@@ -169,17 +205,6 @@ export default function PlusOne({ params = {} } = {}) {
     })}
   </ul>`;
 
-  // 給一位客人的訊息（品名、款式、金額、取貨方式；LINE ID 自己一行）
-  const buyerText = (b, fee) => [
-    `${b.who} 你好，這次的喊單整理好了：`,
-    "",
-    ...b.lines.map((l, i) => `${i + 1}. ${l.name}${l.pick ? `（${l.pick}）` : ""} × ${l.qty}｜${nt(l.sub)}`),
-    "",
-    `商品 ${nt(b.total)}`,
-    ...(fee ? [`${fee.name}${fee.fee ? ` ${nt(fee.fee)}` : "（免運費）"}`, `一共 ${nt(b.total + fee.fee)}`] : []),
-    ...(S.store.lineId ? ["", "LINE ID", S.store.lineId] : []),
-  ].join("\n");
-
   // 照客人：一位一列，點開看明細、選取貨方式、複製給他的訊息
   const Buyer = (b) => {
     const mine = S.plusOnes.filter((p) => p.who === b.who && p.state !== "cancelled" && itemOf(getListing(p.listingId)?.itemId));
@@ -189,7 +214,7 @@ export default function PlusOne({ params = {} } = {}) {
       const y = Yen(to, { size: 24 });
       if (animate) countUp(y.querySelector("b"), to, { from: Number(sumEl.dataset.n) || 0, ms: 320, fmt: ntNum });
       mount(sumEl, y); sumEl.dataset.n = String(to);
-      noteEl.textContent = !fee ? "還沒算運費" : fee.fee ? `含運費 ${nt(fee.fee)}` : "免運費";
+      noteEl.textContent = feeSay(fee);
     };
     const card = html`<details class="acc sl-po-buyer" open=${openWho.has(b.who)} @toggle=${(e) => { if (e.currentTarget.open) openWho.add(b.who); else openWho.delete(b.who); }}>
       <summary>
@@ -217,7 +242,7 @@ export default function PlusOne({ params = {} } = {}) {
             paintSum(true);
           }}>${p.name}${p.fee ? html`<span class="num">${nt(p.fee)}</span>` : null}</button>`)}
         </div>` : null}
-        <button class="btn btn-ghost btn-block" type="button" @click=${() => copyText(buyerText(b, feeOf(b.who)), { done: `給 ${b.who} 的訊息複製好了` })}>${icon("copy")}複製給他的訊息</button>
+        <button class="btn btn-ghost btn-block" type="button" @click=${() => copyText(buyerText(b, feeOf(b.who), S.store.lineId), { done: `給 ${b.who} 的訊息複製好了` })}>${icon("copy")}複製給他的訊息</button>
       </div>
     </details>`;
     paintSum(false);
@@ -234,14 +259,13 @@ export default function PlusOne({ params = {} } = {}) {
     growBars();
   }
 
-  // 客人從連結下的有幾件（算在彙總裡的那些）；其他是自己貼留言記的
-  const fromLink = linkedRows().filter((p) => itemOf(getListing(p.listingId)?.itemId)).reduce((n, p) => n + p.qty, 0), typed = roll.pieces - fromLink;
+  const fromLink = linkPieces(), typed = roll.pieces - fromLink;
 
   /** 這團結束：喊走的件數記成賣掉了，喊單清空，開始收下一團 */
   async function finish() {
     const ok = await confirmSheet({
       title: "這團結束了？",
-      text: `${roll.pieces} 件會記成賣掉，「還能賣幾件」照這個扣；喊單清空，可以開始收下一團。${fromLink ? "客人從連結下單留的聯絡方式也會一起清掉，先確認都聯絡過了。" : ""}${roll.more ? `還沒叫的 ${roll.more} 件會繼續留在這裡提醒你。` : ""}`,
+      text: finishSay(roll, fromLink),
       yes: "結束這一團", no: "還沒",
     });
     if (!ok) return;
@@ -250,7 +274,7 @@ export default function PlusOne({ params = {} } = {}) {
     undoToast("這團結束了，可以開始收下一團", () => { done = null; reopenRound(keep); }, { icon: "check" });
   }
   async function clearAll() {
-    const ok = await confirmSheet({ title: "喊單清掉重來？", text: `會把你貼留言記下的 ${typed} 件清掉，當作沒賣過，還能賣的件數會加回來。${fromLink ? `客人從連結下的 ${fromLink} 件會留著；不要的到「照客人」一筆一筆拿掉。` : ""}`, yes: "清掉重來", no: "先不要" });
+    const ok = await confirmSheet({ title: "喊單清掉重來？", text: clearSay(typed, fromLink), yes: "清掉重來", no: "先不要" });
     if (!ok) return;
     const keep = clearPlusOnes();
     undoToast("清掉了", () => putRows(keep), { icon: "trash" });
@@ -276,13 +300,13 @@ export default function PlusOne({ params = {} } = {}) {
 
   /* 客人從連結下單，可是那個商品已經不在了（你下架了，或 ZOARÉ 拿掉了）：沒辦法算進喊單，請直接聯絡他 */
   const away = lostOrders(), lost = away.filter((o) => !o.wait), waits = away.length - lost.length;
-  const waitNote = waits ? html`<p class="notice">${icon("refresh")}<span>有 ${waits} 張單的商品這次沒有載入，先不算在下面。連線好了會自己出現。</span></p>` : null;
+  const waitNote = waits ? html`<p class="notice">${icon("refresh")}<span>${waitSay(waits)}</span></p>` : null;
   const lostBlock = lost.length ? html`<section class="section part sl-po-lost">
     ${SectionHead(`${lost.length} 張單的商品已經下架`, { sub: "客人從連結下的單，請直接聯絡他" })}
-    ${mallsync.get().lostCut ? html`<p class="notice">${icon("alert")}<span>另外有 ${mallsync.get().lostCut} 張更舊的放不下（最多留 ${LOST_KEEP} 張），已經不在這裡了。處理好的請收起來，新的才放得下。</span></p>` : null}
+    ${mallsync.get().lostCut ? html`<p class="notice">${icon("alert")}<span>${lostCutSay(mallsync.get().lostCut)}</span></p>` : null}
     <ul class="list is-plain">${lost.map((o) => html`<li class="list-row">
       <span class="col grow g1"><span class="t-name">${o.who}：${o.name}${o.pick ? `（${o.pick}）` : ""}\u00a0×\u00a0${o.qty}</span>
-        <span class="t-caption t-2 sl-po-contact">${[o.contact, o.how, o.note].filter(Boolean).join("・")}</span></span>
+        <span class="t-caption t-2 sl-po-contact">${lostSay(o)}</span></span>
       <button class="btn btn-soft shrink0" type="button" aria-label=${`複製 ${o.who} 的聯絡方式`} @click=${() => copyText(o.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button>
       <button class="icon-btn is-plain" type="button" aria-label=${`${o.who} 這張處理好了，收起來`} @click=${() => undoToast("收起來了", doneLost(o))}>${icon("check")}</button>
     </li>`)}</ul>
@@ -322,8 +346,8 @@ export default function PlusOne({ params = {} } = {}) {
     ${inCart
       ? html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("cart")}>去購物車結帳${icon("chev-r")}</button>`
       : html`<button class="btn btn-primary btn-lg" type="button" @click=${() => {
-        const { added, skipped, lack } = rollupToCart();
-        toast(`加進購物車了：${added} 款${skipped ? `，另外 ${skipped} 款要自己選款式` : ""}${lack ? `；ZOARÉ 不夠，有 ${lack} 件叫不到` : ""}`, { icon: lack ? "alert" : "bag" });
+        const did = rollupToCart();
+        toast(fillSay(did), { icon: did.lack ? "alert" : "bag" });
         nav.tab("cart");
       }}>${icon("bag")}加進購物車</button>`}` : null;
 

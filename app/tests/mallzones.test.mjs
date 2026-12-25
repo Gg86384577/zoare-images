@@ -350,7 +350,7 @@ test("自己的商品沒選分類就是「其他」：不會幫他挑一個他�
   assert.equal(own({}).cat, "其他");
   assert.equal(own({ name: "亂填分類", cat: "不存在的分類" }).cat, "其他");
   // 新商品那張空白表單，分類先放「其他」（以前放第一個「吊飾・鑰匙圈」，沒去改的毛衣貼文就帶了 #吊飾鑰匙圈）
-  const src = readFileSync(ROOT + "js/seller/ownitem.js", "utf8"), blank = src.split("\n").find((l) => l.startsWith("const BLANK"));
+  const src = readFileSync(ROOT + "js/seller/ownitem.js", "utf8"), blank = src.split("\n").find((l) => /^(export )?const BLANK/.test(l));
   assert.match(blank, /cat: OWN_CATS\[OWN_CATS\.length - 1\]/);
   const o = own({ name: "沒選分類的毛衣" }), store = M.seller.get().store;
   for (const p of F.DEFAULT_PLATFORMS) {

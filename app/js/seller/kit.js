@@ -174,36 +174,43 @@ export function YenNum(n = 0, { size, cls = "", tag } = {}) {
 /** 提醒的短版（放在小標籤裡）：「利潤只有 13%」「這樣賣會賠錢」 */
 export const shortWarn = (warn) => String(warn || "").split("，")[0];
 
-/** 賺多少：淡灰的一小條；利潤太低會換成黃的、賠錢換成紅的，並加上驚嘆號（不只靠顏色）；沒填進貨價就說沒填，不能寫成全賺 */
-export function ProfitChip(r, { withPct = true } = {}) {
-  if (r.noCost) return html`<span class="sl-profit is-none">沒填進貨價</span>`;
-  const tone = r.profit <= 0 ? "hot" : r.warn ? "need" : "now";
-  return html`<span class="sl-profit is-${tone}">${r.warn ? icon("alert") : null}<span>${r.profit < 0 ? "賠" : "賺"} <span class="num">${nt(Math.abs(r.profit))}</span>${withPct && r.profit > 0 ? html`<span class="num">・${pct(r.margin)}</span>` : null}</span></span>`;
+/** 賺多少那一條寫什麼：tone 顏色｜warn 要不要驚嘆號｜word 賺或賠｜n 多少｜pct 幾成。沒填進貨價就說沒填，不能寫成全賺 */
+export function chipOf(r, { withPct = true } = {}) {
+  if (r.noCost) return { tone: "none", warn: false, word: "沒填進貨價", n: "", pct: "" };
+  return { tone: r.profit <= 0 ? "hot" : r.warn ? "need" : "now", warn: !!r.warn, word: r.profit < 0 ? "賠" : "賺", n: nt(Math.abs(r.profit)), pct: withPct && r.profit > 0 ? pct(r.margin) : "" };
+}
+/** 賺多少：淡灰的一小條；利潤太低會換成黃的、賠錢換成紅的，並加上驚嘆號（不只靠顏色） */
+export function ProfitChip(r, opt) {
+  const c = chipOf(r, opt);
+  if (!c.n) return html`<span class="sl-profit is-none">${c.word}</span>`;
+  return html`<span class="sl-profit is-${c.tone}">${c.warn ? icon("alert") : null}<span>${c.word} <span class="num">${c.n}</span>${c.pct ? html`<span class="num">・${c.pct}</span>` : null}</span></span>`;
 }
 
 /* ---------- 怎麼算的 ---------- */
 
 // 把「進貨價 NT$440 × 1.4 = NT$616」拆成：左邊的話、結果、後面的補充
 const STEP = /^(.*?)\s*(?:=|→)\s*(NT\$[\d,]+)(.*)$/;
+export const stepsOf = (steps = []) => steps.map((s) => { const m = STEP.exec(s); return m ? { text: m[1], n: m[2].slice(3), more: m[3] } : { text: s, n: "", more: "" }; });
 
 /** 一步一步的白話算式：編號、做了什麼、變成多少；最後一步的數字大一點 */
 export function StepsList(steps = []) {
-  return html`<ol class="sl-steps">${steps.map((s, i) => {
-    const m = STEP.exec(s);
-    return html`<li class=${i === steps.length - 1 ? "is-last" : ""}>
+  return html`<ol class="sl-steps">${stepsOf(steps).map((s, i) => html`<li class=${i === steps.length - 1 ? "is-last" : ""}>
       ${No(i + 1)}
-      <span class="grow">${m ? m[1] : s}${m && m[3] ? html`<span class="t-2">${m[3]}</span>` : null}</span>
-      ${m ? html`<b class="fat"><span class="sr-only">NT$</span>${m[2].slice(3)}</b>` : null}
-    </li>`;
-  })}</ol>`;
+      <span class="grow">${s.text}${s.more ? html`<span class="t-2">${s.more}</span>` : null}</span>
+      ${s.n ? html`<b class="fat"><span class="sr-only">NT$</span>${s.n}</b>` : null}
+    </li>`)}</ol>`;
 }
 
+/** 售價 − 平台收走 − 進貨價，一行一行：[[是什麼, 多少]] */
+export const resultRows = (r, { platform, own = false } = {}) => [
+  [`售價${platform ? `（${platform.name}）` : ""}`, nt(r.price)],
+  ...(r.fee ? [[`${platform?.name || "平台"}收走的手續費`, `− ${nt(r.fee)}`]] : []),
+  ...(r.noCost ? [] : [[`進貨價${own ? "（你自己填的）" : "（你向 ZOARÉ 買的價格）"}`, `− ${nt(r.cost)}`]]),
+];
 /** 算完之後的總結：售價 − 平台收走 − 進貨價，線下面是你賺多少 */
 export function ResultBox(r, { platform, own = false } = {}) {
   return html`<div class="sl-result">
-    <div class="kv"><span>售價${platform ? `（${platform.name}）` : ""}</span><b class="num">${nt(r.price)}</b></div>
-    ${r.fee ? html`<div class="kv"><span>${platform?.name || "平台"}收走的手續費</span><b class="num">− ${nt(r.fee)}</b></div>` : null}
-    ${r.noCost ? null : html`<div class="kv"><span>進貨價${own ? "（你自己填的）" : "（你向 ZOARÉ 買的價格）"}</span><b class="num">− ${nt(r.cost)}</b></div>`}
+    ${resultRows(r, { platform, own }).map(([k, v]) => html`<div class="kv"><span>${k}</span><b class="num">${v}</b></div>`)}
     <div class="sl-result-sum"><span class="t-title">你實際${r.profit < 0 ? "賠" : "賺"}</span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 34 })}`}</div>
   </div>`;
 }
@@ -275,18 +282,18 @@ export function NumStep({ value = 0, step = 1, min = 0, max = 999, unit = "", mo
   return el;
 }
 
+/** 手續費改成這樣，實際會差多少（用想實拿 500 元舉例） */
+export function feeExample(p, d) {
+  const r = applyFormula({ mode: "plus", value: 0, round: "none" }, { cost: 500, platform: { ...p, ...d } });
+  return d.feePct || d.feeFix ? `想實拿 ${nt(500)} 的話，在「${p.name}」要賣 ${nt(r.price)}（平台收走 ${nt(r.fee)}）。套公式時會自動幫你補上。` : `「${p.name}」不收手續費，售價就是公式算出來的價格。`;
+}
 /** 平台手續費面板：這是小賣家自己的數字，要自己照平台的實際費率填 */
 export function editPlatform(id, onDone) {
   const p = getPlatform(id);
   if (!p) return null;
   const d = { feePct: p.feePct, feeFix: p.feeFix, on: p.on };
   let ex;
-  const example = () => {
-    const r = applyFormula({ mode: "plus", value: 0, round: "none" }, { cost: 500, platform: { ...p, ...d } });
-    ex.textContent = d.feePct || d.feeFix
-      ? `想實拿 ${nt(500)} 的話，在「${p.name}」要賣 ${nt(r.price)}（平台收走 ${nt(r.fee)}）。套公式時會自動幫你補上。`
-      : `「${p.name}」不收手續費，售價就是公式算出來的價格。`;
-  };
+  const example = () => { ex.textContent = feeExample(p, d); };
   const s = openSheet({
     title: `${p.name}的手續費`,
     body: html`
@@ -323,9 +330,11 @@ export function undoToast(text, onUndo, { icon: ic = "check", label = "復原" }
 
 /* ---------- 還沒有貨可以上架的時候 ---------- */
 
+/** 怎麼開始賣：三步 */
+export const START_STEPS = [["叫貨", "到「首頁」挑想賣的商品，照平常下單"], ["等付款確認", "匯款後回報，對到帳訂單就會變成「已付款」"], ["點一下上架", "叫過的貨會出現在商品庫，售價照你的公式算"]];
 /** 怎麼開始：還沒叫過貨的人，商城首頁和商品庫都放這一頁；按鈕直接帶他去做 */
 export function StartGuide() {
-  const steps = [["叫貨", "到「首頁」挑想賣的商品，照平常下單"], ["等付款確認", "匯款後回報，對到帳訂單就會變成「已付款」"], ["點一下上架", "叫過的貨會出現在商品庫，售價照你的公式算"]];
+  const steps = START_STEPS;
   return html`<section class="section part sl-guide">
     <div class="col g1"><h2 class="t-h1">怎麼開始賣</h2><p class="t-body t-2">向 ZOARÉ 叫過的貨，才能放進你的商城。</p></div>
     <ol>${steps.map(([a, b], i) => html`<li>${No(i + 1, "no-lg")}<span class="col grow"><span class="t-title">${a}</span><span class="t-caption t-2">${b}</span></span></li>`)}</ol>

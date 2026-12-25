@@ -15,10 +15,25 @@ import { SectionHead } from "../shop/parts.js";
 import { Glyph } from "./formulas.js";
 import { ready, Loading, ProfitChip, NumStep, ntNum, sampleItems, reveal, shortWarn } from "./kit.js";
 
-const START = { times: 1.4, plus: 60, margin: 30 };       // 每種算法一開始的數字
-const SIZE = ["便宜的", "中間的", "貴的"];
+export const START = { times: 1.4, plus: 60, margin: 30 };   // 每種算法一開始的數字
+export const SIZE = ["便宜的", "中間的", "貴的"];
 const EX_COST = 300;                                       // 尺下面那個小例子用的進貨價
 const RULER = { times: 1, plus: 500, margin: 20 };          // 拉桿下面隔多少寫一個數字
+export const DIAL = { times: "倍率", plus: "每個加多少", margin: "利潤佔售價的幾 %" };
+/** 拉桿下面要寫哪幾個數字 */
+export function marksOf(mode) {
+  const { min, max } = MODES[mode], step = RULER[mode], out = [];
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(v);
+  return out;
+}
+/** 調到這個數字，300 元的商品會先算到多少 */
+export const dialSay = (mode, value) => `進貨價 ${nt(EX_COST)} 的商品，先算到 ${nt(applyFormula({ mode, value, round: "none" }, { cost: EX_COST }).price)}（還沒收尾數）。`;
+/** 誰在用這個公式、存了會動到幾款 */
+export const usingSay = (sources, listings) => `${sources.length ? `${sources.map((x) => x.name).join("、")}在用這個公式。` : ""}${listings ? `儲存後，${listings} 款上架商品會跟著改價（自己訂價的不會變）。` : ""}`;
+export const savedSay = (name, isNew, listings) => (isNew ? `「${name}」存好了，到「貨源 × 平台」點貨源就能套用` : `「${name}」存好了${listings ? `，${listings} 款商品跟著改價` : ""}`);
+export const dropSay = (inUse, next) => (inUse ? `用到它的貨源和商品會改用「${next}」，售價會跟著變。` : "現在沒有貨源在用它，刪掉不會影響售價。");
+/** 在用這個公式的上架商品有幾款（自己訂價的不算） */
+export const listedWith = (id) => seller.get().listings.filter((l) => l.formulaId === id && !l.priceOverride).length;
 let draft = null;                                          // 改到一半的內容（切到別的分頁再回來還在）
 
 const fix2 = (n) => Math.round(n * 100) / 100;
@@ -26,9 +41,8 @@ const fix2 = (n) => Math.round(n * 100) / 100;
 const BigValue = (mode, v) => html`<span class="fm-big">${mode === "plus" ? html`<small>NT$</small>` : null}<b>${mode === "plus" ? ntNum(v) : v}${mode === "margin" ? "%" : ""}</b>${mode === "times" ? html`<small class="is-unit">倍</small>` : null}</span>`;
 /** 拉桿下面的數字：f＝在拉桿上的位置（0–1） */
 function Ruler(mode) {
-  const { min, max } = MODES[mode], step = RULER[mode], marks = [];
-  for (let v = Math.ceil(min / step) * step; v <= max; v += step) marks.push(v);
-  return html`<div class="fm-ruler" aria-hidden="true">${marks.map((v) => html`<i style=${`--f:${((v - min) / (max - min)).toFixed(4)}`}><b>${mode === "plus" ? ntNum(v) : v}${mode === "margin" ? "%" : ""}</b></i>`)}</div>`;
+  const { min, max } = MODES[mode];
+  return html`<div class="fm-ruler" aria-hidden="true">${marksOf(mode).map((v) => html`<i style=${`--f:${((v - min) / (max - min)).toFixed(4)}`}><b>${mode === "plus" ? ntNum(v) : v}${mode === "margin" ? "%" : ""}</b></i>`)}</div>`;
 }
 
 export default function Formula({ params }) {
@@ -48,7 +62,7 @@ export default function Formula({ params }) {
   const samples = sampleItems();
   const mid = samples[Math.min(1, samples.length - 1)];
   const shown = new Map();                                 // 每個試算商品上次顯示的售價
-  const usedBy = saved ? seller.get().listings.filter((l) => l.formulaId === saved.id && !l.priceOverride).length : 0;
+  const usedBy = saved ? listedWith(saved.id) : 0;
   const usedSources = saved ? seller.get().sources.filter((x) => x.formulaId === saved.id) : [];
   let liveHost, nameField, nameHint, modeHost, valueHost, valueField, valueHint, roundHost, roundHint, previewHost, sumEl, saveBtn;
 
@@ -83,7 +97,7 @@ export default function Formula({ params }) {
   function paintValue() {
     const m = MODES[d.mode];
     let out, range, minus, plus;
-    const label = { times: "倍率", plus: "每個加多少", margin: "利潤佔售價的幾 %" }[d.mode];
+    const label = DIAL[d.mode];
     const sync = () => {
       mount(out, BigValue(d.mode, d.value));
       range.value = String(d.value);
@@ -98,10 +112,7 @@ export default function Formula({ params }) {
       valueField.classList.remove("is-error"); valueHint.textContent = hintOf();
       refresh();
     };
-    const hintOf = () => {
-      const base = applyFormula({ mode: d.mode, value: d.value, round: "none" }, { cost: EX_COST });
-      return `進貨價 ${nt(EX_COST)} 的商品，先算到 ${nt(base.price)}（還沒收尾數）。`;
-    };
+    const hintOf = () => dialSay(d.mode, d.value);
     mount(valueHost, html`
       <div class="field" ref=${(x) => { valueField = x; }}>
         <span class="field-label" id="val-label">${label}</span>
@@ -163,7 +174,7 @@ export default function Formula({ params }) {
       const f = saveFormula({ ...formulaNow(), id: d.id });
       draft = null;
       nav.pop();
-      toast(isNew ? `「${f.name}」存好了，到「貨源 × 平台」點貨源就能套用` : `「${f.name}」存好了${usedBy ? `，${usedBy} 款商品跟著改價` : ""}`, { icon: "check", ms: 3200 });
+      toast(savedSay(f.name, isNew, usedBy), { icon: "check", ms: 3200 });
     } catch (err) {
       const msg = String(err.message || err);
       const onName = /名字/.test(msg);
@@ -177,7 +188,7 @@ export default function Formula({ params }) {
   }
   async function remove() {
     const rest = seller.get().formulas.filter((f) => f.id !== saved.id);
-    const ok = await confirmSheet({ title: `刪掉「${saved.name}」？`, text: usedBy || usedSources.length ? `用到它的貨源和商品會改用「${rest[0].name}」，售價會跟著變。` : "現在沒有貨源在用它，刪掉不會影響售價。", yes: "刪掉", no: "先不要" });
+    const ok = await confirmSheet({ title: `刪掉「${saved.name}」？`, text: dropSay(usedBy || usedSources.length, rest[0].name), yes: "刪掉", no: "先不要" });
     if (!ok) return;
     try { removeFormula(saved.id); draft = null; nav.pop(); toast(`「${saved.name}」刪掉了`, { icon: "trash" }); } catch (err) { toast(String(err.message || err), { icon: "alert" }); }
   }
@@ -212,7 +223,7 @@ export default function Formula({ params }) {
       <div class="col" ref=${(x) => { previewHost = x; }}></div>
       <p class="t-caption t-2">在有手續費的平台賣，會再把手續費補上去，利潤不會被吃掉。</p>
       ${saved ? html`<div class="fm-end">
-        ${usedSources.length || usedBy ? html`<p class="t-caption t-2">${usedSources.length ? `${usedSources.map((x) => x.name).join("、")}在用這個公式。` : ""}${usedBy ? `儲存後，${usedBy} 款上架商品會跟著改價（自己訂價的不會變）。` : ""}</p>` : null}
+        ${usedSources.length || usedBy ? html`<p class="t-caption t-2">${usingSay(usedSources, usedBy)}</p>` : null}
         ${onlyOne
           ? html`<p class="t-caption t-2">至少要留一個公式，所以這個不能刪。</p>`
           : html`<button class="btn btn-plain sl-danger" type="button" @click=${remove}>${icon("trash")}刪掉這個公式</button>`}

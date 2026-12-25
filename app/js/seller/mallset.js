@@ -17,6 +17,38 @@ import { mallsync, keepLinked } from "../data/mallsync.js";
 import { MiniFace, shopNow } from "./face.js";
 import { ready, Loading, PlatDot, feeText, NumStep, editPlatform, tellNow } from "./kit.js";
 
+/* ---------- 這一頁寫的字：網頁和手機 app 共用 ---------- */
+export const openSay = (on) => ({ word: on ? "營業中" : "休息中", text: on ? "客人可以看到商品、可以喊單。" : "客人看到的是「休息中」，不能喊單。", done: on ? "開店了，客人可以喊單" : "先休息，客人不能喊單" });
+export const feeLine = (p) => (p.feePct || p.feeFix ? `手續費 ${feeText(p)}` : "免手續費");
+export const RULES = [
+  "可以上架兩種：向 ZOARÉ 叫過、付款確認的貨，和你自己的商品。",
+  "自己的商品由你負責，照片和介紹要是真的，不能賣仿冒品。",
+  "店名、介紹不能寫不實的內容；從國外寄來的，不能寫成台灣現貨。",
+  "客人可以檢舉或封鎖商城，ZOARÉ 會看過並處理。",
+  "確認違規的商品會下架，嚴重的會停用商城。",
+];
+/** 清掉重來之前問的那一段：會清掉什麼、什麼會留著 */
+export function restartSay(live) {
+  const { listings, own } = seller.get(), links = live ? linkedRows().length : 0;
+  return { title: live ? "清掉商城，重新開店？" : "重新體驗開店？",
+    text: `會清掉這台裝置上的商城資料：店名、裝潢、${listings.length ? `上架的 ${listings.length} 款商品、` : ""}${own.length ? `你自己的 ${own.length} 款商品和照片、` : ""}自己改過的公式和喊單紀錄。${links ? `客人從連結下的 ${links} 張單會留在喊單頁，你才聯絡得到他。` : ""}向 ZOARÉ 叫貨的訂單不會動。清掉之後不能復原。` };
+}
+/**
+ * 清掉重來。正式版的順序：先收一次單（連不上的話什麼都還沒動）→ 把網路上那一份關掉（不然客人還能一直下單）→ 再收最後的單 → 才清。
+ * 卡在哪一步就丟出那一句話（known），商城還在
+ */
+export async function restartMall() {
+  if (isLive()) {
+    const stop = (text) => { throw Object.assign(new Error(text), { known: true }); };
+    let live, shut = false;
+    try { live = await import("../live/mall.js"); await live.sync({ full: true }); } catch { stop("現在連不上，先沒有清，商城跟原本一樣。等一下再試一次。"); }
+    try { shut = await live.closeNow(); } catch { stop("你的商城連結還關不掉，先沒有清，商城跟原本一樣。等一下再試一次。"); }
+    try { await live.sync({ full: true }); } catch { stop(`${shut ? "商城先關了，可是" : ""}最後的單還沒收完，所以還沒清。等一下再按一次「清掉商城」。`); }
+    keepLinked();
+  } else mallsync.reset();
+  resetSeller();
+}
+
 export default function MallSettings() {
   if (!ready()) return Loading("商城設定");
   const S = () => seller.get();
@@ -49,13 +81,13 @@ export default function MallSettings() {
     saved(label);
   };
   const paintOpen = () => {
-    const on = S().store.open;
-    openWord.textContent = on ? "營業中" : "休息中";
-    openText.textContent = on ? "客人可以看到商品、可以喊單。" : "客人看到的是「休息中」，不能喊單。";
+    const say = openSay(S().store.open);
+    openWord.textContent = say.word;
+    openText.textContent = say.text;
   };
   const open = html`<div class="ms-open">
     <span class="col grow g1"><b class="t-h1" aria-live="polite" ref=${(x) => { openWord = x; }}></b><span class="t-caption t-2" ref=${(x) => { openText = x; }}></span></span>
-    <label class="switch"><input type="checkbox" checked=${!!store.open} aria-label="營業中" ref=${(x) => { openBox = x; }} @change=${(e) => { updateStore({ open: e.currentTarget.checked }); paintOpen(); tellNow(e.currentTarget.checked); toast(e.currentTarget.checked ? "開店了，客人可以喊單" : "先休息，客人不能喊單", { icon: e.currentTarget.checked ? "play" : "pause" }); }}><i></i></label>
+    <label class="switch"><input type="checkbox" checked=${!!store.open} aria-label="營業中" ref=${(x) => { openBox = x; }} @change=${(e) => { updateStore({ open: e.currentTarget.checked }); paintOpen(); tellNow(e.currentTarget.checked); toast(openSay(e.currentTarget.checked).done, { icon: e.currentTarget.checked ? "play" : "pause" }); }}><i></i></label>
   </div>`;
   paintOpen();
 
@@ -111,7 +143,6 @@ export default function MallSettings() {
   const pickups = html`<ul class="ms-rows">${S().pickups.map(PickRow)}</ul>`;
 
   /* ---------- 我在哪些平台賣 ---------- */
-  const feeLine = (p) => (p.feePct || p.feeFix ? `手續費 ${feeText(p)}` : "免手續費");
   const PlatRow = (p) => html`<button class="ms-plat ${p.on ? "" : "is-off"}" type="button" aria-label=${`${p.name}：${p.on ? `有在賣，${feeLine(p)}` : "沒在賣"}。點了可以改`} @click=${() => editPlatform(p.id, paintPlats)}>
     ${PlatDot(p, "is-lg")}
     <b class="t-name grow">${p.name}</b>
@@ -122,13 +153,7 @@ export default function MallSettings() {
   paintPlats();
 
   /* ---------- 商城守則：客人可以檢舉、封鎖 ---------- */
-  const rules = html`<ol class="ms-rules">${[
-    "可以上架兩種：向 ZOARÉ 叫過、付款確認的貨，和你自己的商品。",
-    "自己的商品由你負責，照片和介紹要是真的，不能賣仿冒品。",
-    "店名、介紹不能寫不實的內容；從國外寄來的，不能寫成台灣現貨。",
-    "客人可以檢舉或封鎖商城，ZOARÉ 會看過並處理。",
-    "確認違規的商品會下架，嚴重的會停用商城。",
-  ].map((t, i) => html`<li>${No(i + 1)}<span>${t}</span></li>`)}</ol>
+  const rules = html`<ol class="ms-rules">${RULES.map((t, i) => html`<li>${No(i + 1)}<span>${t}</span></li>`)}</ol>
     <button class="btn btn-soft btn-block" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人看到的樣子</button>`;
 
   /* ---------- 搬到別支手機：打包放在雲端等，新手機打開「我的商城」按「搬過來」（live/bag.js） ---------- */
@@ -154,27 +179,13 @@ export default function MallSettings() {
   const working = (on) => { resetBtn.disabled = on; mount(resetBtn, on ? "正在收最後的單、關掉連結…" : RESET()); };
   const RESET = () => html`${icon("refresh")}${isLive() ? "清掉商城，重新開店" : "重新體驗開店"}`;
   async function restart() {
-    const n = S().listings.length, own = S().own.length, links = isLive() ? linkedRows().length : 0;
-    const ok = await confirmSheet({
-      title: isLive() ? "清掉商城，重新開店？" : "重新體驗開店？",
-      text: `會清掉這台裝置上的商城資料：店名、裝潢、${n ? `上架的 ${n} 款商品、` : ""}${own ? `你自己的 ${own} 款商品和照片、` : ""}自己改過的公式和喊單紀錄。${links ? `客人從連結下的 ${links} 張單會留在喊單頁，你才聯絡得到他。` : ""}向 ZOARÉ 叫貨的訂單不會動。清掉之後不能復原。`,
-      yes: "清掉重來", no: "先留著",
-    });
-    if (!ok) return;
-    if (isLive()) {
-      const stop = (text) => { working(false); toast(text, { icon: "alert", ms: 5200 }); };
-      working(true);
-      // 順序：先收一次單（連不上的話什麼都還沒動）→ 把網路上那一份關掉（不然客人還能一直下單）→ 再收最後的單 → 才清
-      let live, shut = false;
-      try { live = await import("../live/mall.js"); await live.sync({ full: true }); } catch { return stop("現在連不上，先沒有清，商城跟原本一樣。等一下再試一次。"); }
-      try { shut = await live.closeNow(); } catch { return stop("你的商城連結還關不掉，先沒有清，商城跟原本一樣。等一下再試一次。"); }
-      try { await live.sync({ full: true }); } catch {
-        openBox.checked = !!S().store.open; paintOpen();                 // 上面那顆開關跟著變（真的關了）
-        return stop(`${shut ? "商城先關了，可是" : ""}最後的單還沒收完，所以還沒清。等一下再按一次「清掉商城」。`);
-      }
-      keepLinked();
-    } else mallsync.reset();
-    resetSeller();
+    if (!(await confirmSheet({ ...restartSay(isLive()), yes: "清掉重來", no: "先留著" }))) return;
+    if (isLive()) working(true);
+    try { await restartMall(); } catch (e) {
+      working(false); openBox.checked = !!S().store.open; paintOpen();   // 商城可能已經先關了：上面那顆開關跟著變
+      toast(e.known ? e.message : "沒有清成功，等一下再試一次。", { icon: "alert", ms: 5200 });
+      return;
+    }
     toast("清掉了，重新幫商城取個名字吧", { icon: "refresh" });
     nav.tab("mall");
   }

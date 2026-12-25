@@ -30,6 +30,65 @@ import { ready, Loading, ItemBadge, PlatDot, ProfitChip, StepsList, YenNum, opOf
 // 每筆上架上次看的是哪個平台的文案
 const copyTab = new Map();
 
+/* ---------- 這一頁寫的字：網頁和手機 app 共用 ---------- */
+/** 還有幾件，拆開來講：你叫了幾件、賣掉幾件、喊了幾件（自己的商品不限量就沒有） */
+export const stockRows = (room, mine) => (room.have === null ? [] : [[room.have, mine ? "庫存" : "你叫了"], room.sold ? [room.sold, "賣掉"] : null, room.promised ? [room.promised, "喊單"] : null].filter(Boolean));
+export const stockSay = (room, mine) => stockRows(room, mine).map(([n, word]) => `${word} ${n} 件`).join("・");
+/** 售價下面那一行：進貨價多少、照哪個公式 */
+export const priceSay = (l, { cost, mine }) => [cost ? `進貨價 ${nt(cost)}` : "", mine || l.priceOverride ? "自己訂的售價" : `套「${getFormula(l.formulaId).name}」`].filter(Boolean).join("・");
+export const pausedSay = (paused) => `${paused.why}。這段時間客人看不到這款，喊單還留著。`;
+/** 開關切了之後說的話 */
+export const switchSay = (on) => (on ? "開始賣了，客人看得到" : "先不賣，喊單紀錄還留著");
+export const ownPriceSay = (cost) => `這是你自己的商品，售價、照片、庫存、介紹都在商品資料裡改。${cost ? "" : "填了進貨價，就能看到賺多少。"}`;
+/** 自己訂價那一格下面 */
+export const ownSay = (r) => r.warn || `每賣一個賺 ${nt(r.profit)}。`;
+export const DAIGOU_SAY = "寄回台灣的運費要到貨秤重後才知道，還沒算在進貨價裡，售價記得留一點。";
+/** 各平台賣多少、收多少、拿多少。noCost＝沒填進貨價：算不出賺多少，改寫扣掉手續費拿到多少 */
+export const platRows = (l, noCost) => platformsOf(l).map((p) => {
+  const r = priceOfListing(l, p.id), keep = noCost ? r.price - r.fee : r.profit;
+  return { p, fee: feeText(p), price: r.price, cut: r.fee, keep: Math.abs(keep), minus: !noCost && r.profit < 0, low: !noCost && !!r.warn };
+});
+/** 這個平台的開團文案；ok＝裡面沒有不該給客人看的字 */
+export function copyFor(l, item, p, link = "") {
+  const s = seller.get(), text = postCopy({ item: sized(item), price: priceOfListing(l, p.id).price, deadlineText: s.deadlineText, choices: choicesOf(item), link }, p, s.store);
+  return { text, ok: copyIsClean(text, { skip: [s.store.name, s.store.lineId, item.name, s.deadlineText, link] }) };
+}
+/** 尺寸那一段：衣服排成尺寸表（ZOARÉ 的女裝還沒有表也算衣服），其他放方格紙 */
+export function sizeState(item) {
+  const it = sized(item), mine = !!item.own, wearing = !!chartOf(it) || (!mine && !!it.sizes?.length), has = wearing ? !!chartOf(it) : !!sizeOf(it), own = it.sizeBy === "shop";
+  return { it, wearing, has, own, none: mine ? "這款還沒填尺寸。" : "這款廠商還沒提供尺寸。",
+    say: has ? `${own ? "這是你自己量的。" : mine ? "" : "廠商給的尺寸。"}各平台的文案會自動帶上。` : "有尺寸的商品，客人比較敢下單、也比較少來問。",
+    edit: mine ? (has ? "改尺寸" : "到商品資料填尺寸") : has && !own ? "" : has ? "改我量的尺寸" : "自己量了，補上去" };
+}
+/** 開團圖：誰可以用、怎麼用 */
+export const promoSay = (can, live) => (can
+  ? (live ? "每週新品的宣傳圖和 FB、IG、Threads 文案都在素材包裡，圖上會自動印你的團名。" : "開團圖下面會自動印上你的店名和 LINE ID。")
+  : `印好店名的開團圖，是 VIP 和買了「開團素材包」的人才能用（單週 ${nt(getPlan("pack-week").price)}、包月 ${nt(getPlan("pack-month").price)}，VIP 免費）。`);
+/** 這一款現在有誰喊（取消的不算） */
+export const plusOf = (id) => seller.get().plusOnes.filter((p) => p.listingId === id && p.state !== "cancelled");
+export const saidLine = (rows) => (rows.length ? `${rows.length} 筆，一共 ${rows.reduce((a, p) => a + p.qty, 0)} 件` : "還沒有人喊單，貼上留言就能整理");
+/** 下架之前問的那一段 */
+export function dropListingSay(item, rows, paused) {
+  const linked = rows.filter((p) => p.link).length, n = rows.filter((p) => !p.link).reduce((a, p) => a + p.qty, 0);
+  return `「${item.name}」會從你的商城拿掉${n ? `，你記下的 ${n} 件喊單也會一起清掉` : ""}${item.own ? "，商品資料還會留著" : ""}。${linked ? `客人從連結下的 ${linked} 張單不會不見，會移到喊單頁的「商品已經下架」那一區，聯絡方式還在。` : ""}${paused ? "" : "只是想暫停，把上面的開關關掉就好。"}`;
+}
+/** 下架。連結下的單不跟著消失：客人以為訂到了，店家要聯絡得到他。回傳「復原」要做的事 */
+export function dropListing(id) {
+  const keep = getListing(id), at = seller.get().listings.indexOf(keep), linked = plusOf(id).filter((p) => p.link);
+  // 復原要放得回原本的樣子：客人從連結下的單帶著單號、聯絡方式、取貨方式（link）和下單時間
+  const rows = plusOf(id).map(({ who, qty, price, pick, link, at: when }) => ({ who, qty, price, pick, ...(link ? { link, at: when } : {}) }));
+  const name = itemOf(keep.itemId).name;
+  unlist(id);
+  const moved = keepLost(linked, name);
+  // 這段時間如果又從商品庫上架了同一款，喊單就接到現在那一筆上（同一個商品只會有一筆上架）
+  return () => {
+    const back = restoreListing(keep, at);
+    if (!back) return;
+    moved.forEach(dropLost);
+    if (rows.length) addPlusOnes(rows.map((r) => ({ ...r, listingId: back.id })));
+  };
+}
+
 export default function Listing({ params }) {
   if (!ready()) return Loading("上架的商品");
   const id = params.id;
@@ -42,7 +101,7 @@ export default function Listing({ params }) {
   const L = () => getListing(id), mine = !!item.own;
   const cost = costOf(item);
   const store = () => seller.get().store;
-  const plusRows = () => seller.get().plusOnes.filter((p) => p.listingId === id && p.state !== "cancelled");
+  const plusRows = () => plusOf(id);
   const priceEl = YenNum(0, { size: 46 });
   let profitEl, subEl, warnEl, modeHost, tableHost, copyHost, platHost, sizeHost;
 
@@ -55,15 +114,14 @@ export default function Listing({ params }) {
     mount(profitEl, ProfitChip(r));
     if (animate) bump(profitEl);
     warnEl.textContent = r.noCost ? "" : shortWarn(r.warn);
-    subEl.textContent = [cost ? `進貨價 ${nt(cost)}` : "", mine || L().priceOverride ? "自己訂的售價" : `套「${getFormula(L().formulaId).name}」`].filter(Boolean).join("・");
+    subEl.textContent = priceSay(L(), { cost, mine });
   }
 
   /* ---------- 還有幾件、在不在賣 ---------- */
 
   function Stock() {
-    const room = stockOf(item);
-    const rows = room.have === null ? [] : [[room.have, mine ? "庫存" : "你叫了"], room.sold ? [room.sold, "賣掉"] : null, room.promised ? [room.promised, "喊單"] : null].filter(Boolean);
-    return html`<div class="col g1 grow"><b class=${`t-title ${room.over ? "t-warn" : ""}`}>${roomText(room)}</b>${rows.length ? html`<span class="t-caption t-2 num">${rows.map(([n, word]) => `${word} ${n} 件`).join("・")}</span>` : null}</div>`;
+    const room = stockOf(item), more = stockSay(room, mine);
+    return html`<div class="col g1 grow"><b class=${`t-title ${room.over ? "t-warn" : ""}`}>${roomText(room)}</b>${more ? html`<span class="t-caption t-2 num">${more}</span>` : null}</div>`;
   }
   /** 開關：現在不能賣的（沒有付款確認的訂單）打不開，開關彈回去並說原因 */
   function Switch() {
@@ -75,21 +133,21 @@ export default function Listing({ params }) {
         word.textContent = r.on ? "在賣" : "先不賣";
         if (linkBox) linkBox.refresh();
         if (!r.ok) { shake(el); toast(r.why, { icon: "alert", ms: 3200 }); return; }
-        toast(r.on ? "開始賣了，客人看得到" : "先不賣，喊單紀錄還留著", { icon: r.on ? "check" : "pause" });
+        toast(switchSay(r.on), { icon: r.on ? "check" : "pause" });
       }}><i></i></label>
       <b class="t-name" ref=${(x) => { word = x; }}>${first.on ? "在賣" : "先不賣"}</b>
     </div>`;
     return el;
   }
   const paused = pausedOf(first);
-  const Paused = () => html`<div class="col g3 sl-paused"><div class="notice notice-need">${icon("clock")}<span class="grow">${paused.why}。這段時間客人看不到這款，喊單還留著。</span></div>
+  const Paused = () => html`<div class="col g3 sl-paused"><div class="notice notice-need">${icon("clock")}<span class="grow">${pausedSay(paused)}</span></div>
     ${paused.orderId ? html`<button class="btn btn-soft" type="button" @click=${() => nav.push("order", { id: paused.orderId })}>看訂單</button>` : html`<button class="btn btn-soft" type="button" @click=${() => openItem(item)}>去叫貨</button>`}</div>`;
 
   /* ---------- 售價怎麼來 ---------- */
 
   // 自己的商品：售價就是他填的數字，回商品資料改
   const OwnPrice = () => html`<div class="col g4 sl-ownprice">
-    <p class="t-body t-2">這是你自己的商品，售價、照片、庫存、介紹都在商品資料裡改。${cost ? "" : "填了進貨價，就能看到賺多少。"}</p>
+    <p class="t-body t-2">${ownPriceSay(cost)}</p>
     <button class="btn btn-ghost" type="button" @click=${() => nav.push("ownitem", { id: item.id })}>${icon("edit")}改商品資料</button></div>`;
 
   // 兩種方式的切換鈕只建立一次（滑塊才會滑過去），下面的內容跟著換
@@ -125,7 +183,7 @@ export default function Listing({ params }) {
     }
     let input, hint, field;
     const formulaPrice = priceOfListing({ ...l, priceOverride: undefined }).price;
-    const say = (r) => { hint.textContent = r.warn || `每賣一個賺 ${nt(r.profit)}。`; hint.classList.toggle("t-warn", !!r.warn); };
+    const say = (r) => { hint.textContent = ownSay(r); hint.classList.toggle("t-warn", !!r.warn); };
     const apply = (n) => {
       if (!(n > 0)) { field.classList.add("is-error"); hint.textContent = "輸入大於 0 的金額"; return; }
       field.classList.remove("is-error");
@@ -164,19 +222,16 @@ export default function Listing({ params }) {
   }
 
   function paintTable() {
-    const ps = platformsOf(L()), noCost = mine && !cost;         // 整個關掉的平台不算售價；沒填進貨價的算不出賺多少，改寫扣掉手續費拿到多少
+    const noCost = mine && !cost, ps = platRows(L(), noCost);    // 整個關掉的平台不算售價
     if (!ps.length) { mount(tableHost, html`<div class="notice">${icon("info")}<span>上面點一個平台，就會算出那個平台的售價和你實拿多少。</span></div>`); return; }
     mount(tableHost, html`<div class="sl-ptable" role="table" aria-label="各平台的售價">
       <div class="sl-prow sl-phead" role="row"><span role="columnheader">平台</span><span role="columnheader">售價</span><span role="columnheader">手續費</span><span role="columnheader">${noCost ? "你拿到" : "實拿利潤"}</span></div>
-      ${ps.map((p) => {
-        const r = priceOfListing(L(), p.id);
-        return html`<div class="sl-prow" role="row">
-          <span class="row g3" role="cell">${PlatDot(p)}<span class="col"><b class="clamp-1">${p.name}</b><span class="num t-2">${feeText(p)}</span></span></span>
-          <b class="num" role="cell">${nt(r.price)}</b>
-          <span class="num" role="cell">${r.fee ? `− ${nt(r.fee)}` : "沒有"}</span>
-          <b class="sl-keep-n ${!noCost && r.warn ? "is-low" : ""}" role="cell">${!noCost && r.warn ? icon("alert", "ic-xs") : null}${!noCost && r.profit < 0 ? "−" : null}<span class="sr-only">NT$</span><span class="fat ${Math.abs(noCost ? r.price - r.fee : r.profit) > 9999 ? "is-long" : ""}">${nt(Math.abs(noCost ? r.price - r.fee : r.profit)).slice(3)}</span></b>
-        </div>`;
-      })}
+      ${ps.map(({ p, fee, price, cut, keep, minus, low }) => html`<div class="sl-prow" role="row">
+          <span class="row g3" role="cell">${PlatDot(p)}<span class="col"><b class="clamp-1">${p.name}</b><span class="num t-2">${fee}</span></span></span>
+          <b class="num" role="cell">${nt(price)}</b>
+          <span class="num" role="cell">${cut ? `− ${nt(cut)}` : "沒有"}</span>
+          <b class="sl-keep-n ${low ? "is-low" : ""}" role="cell">${low ? icon("alert", "ic-xs") : null}${minus ? "−" : null}<span class="sr-only">NT$</span><span class="fat ${keep > 9999 ? "is-long" : ""}">${nt(keep).slice(3)}</span></b>
+        </div>`)}
     </div>`);
   }
 
@@ -187,7 +242,7 @@ export default function Listing({ params }) {
     if (!ps.length) { mount(copyHost, html`<div class="notice">${icon("info")}<span>先選至少一個平台，才有那個平台的文案。</span></div>`); return; }
     if (!ps.some((p) => p.id === copyTab.get(id))) copyTab.set(id, ps[0].id);
     const p = getPlatform(copyTab.get(id));
-    const text = postCopy({ item: sized(item), price: priceOfListing(L(), p.id).price, deadlineText: seller.get().deadlineText, choices: choicesOf(item), link: linkUrl }, p, store());
+    const { text, ok } = copyFor(L(), item, p, linkUrl);
     let pre;
     mount(copyHost, html`
       <div class="chips hscroll" role="group" aria-label="看哪個平台的文案">
@@ -195,21 +250,19 @@ export default function Listing({ params }) {
       </div>
       <div class="soft-box col g4 sl-copycard">
         <pre class="sl-copy is-bare ${fade ? "fx-fade" : ""}" ref=${(x) => { pre = x; }}>${text}</pre>
-        ${copyIsClean(text, { skip: [store().name, store().lineId, item.name, seller.get().deadlineText, linkUrl] }) ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
+        ${ok ? null : html`<div class="notice notice-need">${icon("alert")}<span>文案裡出現了不該給客人看的字，複製前請先檢查。</span></div>`}
         <button class="btn btn-primary btn-block" type="button" @click=${() => copyText(text, { box: pre, done: `${p.name}的文案複製好了` })}>${icon("copy")}複製文案</button>
       </div>`);
   }
 
   /* ---------- 尺寸規格：客人在店面、文案看到的就是這一塊。廠商沒給的可以自己量了補；自己的商品回商品資料改 ---------- */
   function paintSize(fade = false) {
-    // 衣服（有尺寸表，或是 ZOARÉ 的女裝還沒有表）排成尺寸表；其他的放方格紙
-    const it = sized(item), wearing = !!chartOf(it) || (!mine && !!it.sizes?.length), has = wearing ? !!chartOf(it) : !!sizeOf(it), own = it.sizeBy === "shop";
+    const { it, wearing, has, none, say, edit: word } = sizeState(item);
     const fill = () => openMeasure(item, { onDone: () => { paintSize(true); paintCopy(false); } });
-    const edit = mine ? html`<button class="btn btn-soft" type="button" @click=${() => nav.push("ownitem", { id: item.id })}>${icon("edit")}${has ? "改尺寸" : "到商品資料填尺寸"}</button>`
-      : has && !own ? null : html`<button class="btn btn-soft" type="button" @click=${fill}>${icon(has ? "edit" : "plus")}${has ? "改我量的尺寸" : "自己量了，補上去"}</button>`;
+    const edit = word ? html`<button class="btn btn-soft" type="button" @click=${mine ? () => nav.push("ownitem", { id: item.id }) : fill}>${icon(mine || has ? "edit" : "plus")}${word}</button>` : null;
     mount(sizeHost, html`<div class=${`col g4 ${fade ? "fx-fade" : ""}`}>
-      ${wearing ? SizeChart(it) : SizeBlock(it, { none: mine ? "這款還沒填尺寸。" : "這款廠商還沒提供尺寸。" })}
-      ${has ? html`<p class="t-caption t-2">${own ? "這是你自己量的。" : mine ? "" : "廠商給的尺寸。"}各平台的文案會自動帶上。</p>` : html`<p class="t-caption t-2">有尺寸的商品，客人比較敢下單、也比較少來問。</p>`}
+      ${wearing ? SizeChart(it) : SizeBlock(it, { none })}
+      <p class="t-caption t-2">${say}</p>
       ${edit}
     </div>`);
   }
@@ -226,9 +279,7 @@ export default function Listing({ params }) {
     </div>
     <div class="col g3 grow">
       <span class="t-over">${can ? "你可以用" : "還沒開通"}</span>
-      <p class="t-caption t-2">${can
-        ? (live ? "每週新品的宣傳圖和 FB、IG、Threads 文案都在素材包裡，圖上會自動印你的團名。" : "開團圖下面會自動印上你的店名和 LINE ID。")
-        : `印好店名的開團圖，是 VIP 和買了「開團素材包」的人才能用（單週 ${nt(getPlan("pack-week").price)}、包月 ${nt(getPlan("pack-month").price)}，VIP 免費）。`}</p>
+      <p class="t-caption t-2">${promoSay(can, live)}</p>
       ${live ? html`<a class="btn ${can ? "btn-dark" : "btn-ghost"} sl-left" href=${shopInfo().pack} target="_blank" rel="noopener">${can ? "打開素材包" : "先看免費試用"}</a>` : html`<span class="t-caption t-strong">這是預覽，正式上線後打開素材包就能存圖</span>`}
       ${can ? null : html`<button class="btn btn-plain sl-left" type="button" @click=${() => nav.push("member")}>看會員方案${icon("chev-r")}</button>`}
     </div>
@@ -236,22 +287,10 @@ export default function Listing({ params }) {
 
   /* ---------- 下架（可以復原，連喊單紀錄一起放回去） ---------- */
   async function remove() {
-    const linked = plusRows().filter((p) => p.link), n = plusRows().filter((p) => !p.link).reduce((a, p) => a + p.qty, 0);
-    const ok = await confirmSheet({ title: "下架這款？", text: `「${item.name}」會從你的商城拿掉${n ? `，你記下的 ${n} 件喊單也會一起清掉` : ""}${mine ? "，商品資料還會留著" : ""}。${linked.length ? `客人從連結下的 ${linked.length} 張單不會不見，會移到喊單頁的「商品已經下架」那一區，聯絡方式還在。` : ""}${paused ? "" : "只是想暫停，把上面的開關關掉就好。"}`, yes: "下架", no: "先不要" });
-    if (!ok) return;
-    const keep = L(), at = seller.get().listings.indexOf(keep), linkedNow = plusRows().filter((p) => p.link);      // 問的這段時間可能又進來一張：重新拿一次
-    // 復原要放得回原本的樣子：客人從連結下的單帶著單號、聯絡方式、取貨方式（link）和下單時間
-    const rows = plusRows().map(({ who, qty, price, pick, link, at: when }) => ({ who, qty, price, pick, ...(link ? { link, at: when } : {}) }));
-    unlist(id);
-    const moved = keepLost(linkedNow, item.name);      // 連結下的單不跟著消失：客人以為訂到了，店家要聯絡得到他
+    if (!(await confirmSheet({ title: "下架這款？", text: dropListingSay(item, plusRows(), paused), yes: "下架", no: "先不要" }))) return;
+    const back = dropListing(id);                    // 問的這段時間可能又進來一張：這裡面會重新拿一次
     nav.pop();
-    // 復原：這段時間如果又從商品庫上架了同一款，喊單就接到現在那一筆上（同一個商品只會有一筆上架）
-    undoToast("已下架", () => {
-      const back = restoreListing(keep, at);
-      if (!back) return;
-      moved.forEach(dropLost);
-      if (rows.length) addPlusOnes(rows.map((r) => ({ ...r, listingId: back.id })));
-    }, { icon: "trash" });
+    undoToast("已下架", back, { icon: "trash" });
   }
 
   const plus = plusRows();
@@ -278,7 +317,7 @@ export default function Listing({ params }) {
     <section class="section part">
       ${Head("售價怎麼來")}
       ${mine ? OwnPrice() : html`${seg}<div class="col g4" ref=${(x) => { modeHost = x; }}></div>
-        ${item.line === "daigou" ? html`<div class="notice">${icon("scale")}<span>寄回台灣的運費要到貨秤重後才知道，還沒算在進貨價裡，售價記得留一點。</span></div>` : null}`}
+        ${item.line === "daigou" ? html`<div class="notice">${icon("scale")}<span>${DAIGOU_SAY}</span></div>` : null}`}
     </section>
 
     <section class="section part">
@@ -305,7 +344,7 @@ export default function Listing({ params }) {
 
     <section class="section part">
       <button class="soft-box row g4 sl-said" type="button" @click=${() => nav.push("plusone")}>
-        <span class="col g1 grow"><span class="t-title">這款的喊單</span><span class="t-caption t-2">${plusQty ? `${plus.length} 筆，一共 ${plusQty} 件` : "還沒有人喊單，貼上留言就能整理"}</span></span>
+        <span class="col g1 grow"><span class="t-title">這款的喊單</span><span class="t-caption t-2">${saidLine(plus)}</span></span>
         ${plusQty ? Tally(plusQty) : null}${icon("chev-r", "ic-sm")}
       </button>
       <div class="sl-lend">

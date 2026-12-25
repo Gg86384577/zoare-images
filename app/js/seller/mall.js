@@ -34,6 +34,16 @@ const goLive = () => { if (isLive()) import("../live/mall.js").then((m) => { m.s
 
 /** 右上角那張縮小的店面有多寬（店裡是照 390 寬排的） */
 const MINI = 0.31, MINI_W = Math.round(390 * MINI);
+/** 上架清單上面那一句：幾款在賣、幾款先不賣、幾款暫停 */
+export const listSay = (st) => [`${st.on} 款在賣`, st.listed - st.on - st.paused > 0 ? `${st.listed - st.on - st.paused} 款先不賣` : "", st.paused ? `${st.paused} 款暫停` : ""].filter(Boolean).join("・");
+/** 上架的一款：還能賣幾件、喊了幾件 */
+export const rowSay = (v) => `${roomText(v.room)}${v.plus && !v.room.over ? `・喊了 ${v.plus} 件` : ""}`;
+/** 連結上的款數有上限，超過的客人看不到 */
+export const cutSay = (n, max) => [`有 ${n} 款客人在連結上看不到`, `${max ? `連結上最多放 ${max} 款，` : ""}先下架幾款，其他的才放得上去`];
+/** 把不夠的加進購物車之後說的話 */
+export const cartSay = ({ added, lack }) => `已加進購物車：${added} 款${lack ? `；ZOARÉ 不夠，有 ${lack} 件叫不到` : ""}`;
+/** 開門、休息切換之後說的話 */
+export const openSay = (open) => (open ? "開門了，客人可以下單" : "先休息，客人看得到商品但不能下單");
 /** 店名旁邊還剩多寬 */
 const nameRoom = () => Math.min(document.getElementById("device")?.clientWidth || 390, 480) - 40 - MINI_W - 16;
 
@@ -42,8 +52,8 @@ const nameRoom = () => Math.min(document.getElementById("device")?.clientWidth |
 // 開店填到哪一步（切到別的分頁再回來還在）
 const EMPTY = { step: 0, name: "", lineId: "", look: DEFAULT_LOOK, presetId: "", platformIds: null };
 const ob = { ...EMPTY };
-const STEPS = ["取店名", "選樣子", "怎麼賣"];
-const MODE_HINT = { times: "進貨價乘上倍率，最多人用", plus: "每個固定加一筆，薄利多銷", margin: "售價裡固定留幾成當利潤" };
+export const STEPS = ["取店名", "選樣子", "怎麼賣"];
+export const MODE_HINT = { times: "進貨價乘上倍率，最多人用", plus: "每個固定加一筆，薄利多銷", margin: "售價裡固定留幾成當利潤" };
 
 function Onboarding() {
   const s = seller.get();
@@ -236,7 +246,7 @@ function Dashboard() {
   const setOpen = (open) => {
     quiet(() => updateStore({ open }));
     statusEl.textContent = open ? "營業中" : "休息中";
-    toast(open ? "開門了，客人可以下單" : "先休息，客人看得到商品但不能下單", { icon: open ? "check" : "pause" });
+    toast(openSay(open), { icon: open ? "check" : "pause" });
     tellNow(open);
   };
   const cover = html`<section class="section sb-top pg-pink sl-head is-shop">
@@ -272,7 +282,7 @@ function Dashboard() {
   const cutN = mallsync.get().pubCut, cutMax = mallsync.get().pubMax;
   const cutRow = cutN ? html`<div class="soft-box sl-waitrow sl-newsrow sl-cutrow" role="note">
     <i class="pg-pink">${icon("alert")}</i>
-    <span class="col grow"><span class="t-name t-strong">有 ${cutN} 款客人在連結上看不到</span><span class="t-caption t-2">${cutMax ? `連結上最多放 ${cutMax} 款，` : ""}先下架幾款，其他的才放得上去</span></span></div>` : null;
+    <span class="col grow"><span class="t-name t-strong">${cutSay(cutN, cutMax)[0]}</span><span class="t-caption t-2">${cutSay(cutN, cutMax)[1]}</span></span></div>` : null;
 
   /* 網路上放的是別支手機（別的瀏覽器）的那一份：要他自己決定換不換，不會自己蓋掉 */
   const otherRow = mallsync.get().other ? html`<div class="soft-box col g4 sl-other" role="note">
@@ -302,7 +312,7 @@ function Dashboard() {
   function addToCart() {
     const { added, lack } = rollupToCart();
     flyTo(orderCard.querySelector(".thumb"), nav.tabEl("cart"));
-    toast(`已加進購物車：${added} 款${lack ? `；ZOARÉ 不夠，有 ${lack} 件叫不到` : ""}`, { icon: lack ? "alert" : "bag" });
+    toast(cartSay({ added, lack }), { icon: lack ? "alert" : "bag" });
     paintOrderBtn();
   }
   const need = lacking.length ? html`<div class="col g4" ref=${(x) => { orderCard = x; }}>
@@ -325,7 +335,7 @@ function Dashboard() {
           <span class="t-name clamp-1">${item.name}</span>
           <span class="sl-lprice">${Yen(v.price, { size: 24 })}${ProfitChip(v, { withPct: false })}</span>
           <span class="sl-lmeta t-micro">${paused ? html`<span class="badge badge-need">暫停中</span><span>${paused.why}</span>`
-            : html`<span class="badge" ref=${(x) => { tag = x; }} hidden=${listing.on}>先不賣</span>${PlatDots(listing.platforms)}<span class="num ${room.over ? "t-warn" : ""}">${roomText(room)}${v.plus && !room.over ? `・喊了 ${v.plus} 件` : ""}</span>`}</span>
+            : html`<span class="badge" ref=${(x) => { tag = x; }} hidden=${listing.on}>先不賣</span>${PlatDots(listing.platforms)}<span class="num ${room.over ? "t-warn" : ""}">${rowSay(v)}</span>`}</span>
         </span>
       </button>
       ${paused ? (paused.code === "unpaid" ? html`<button class="btn btn-soft shrink0" type="button" @click=${() => nav.push("order", { id: paused.orderId })}>看訂單</button>`
@@ -341,7 +351,6 @@ function Dashboard() {
     </li>`;
     return row;
   };
-  const listNote = [`${st.on} 款在賣`, st.listed - st.on - st.paused > 0 ? `${st.listed - st.on - st.paused} 款先不賣` : "", st.paused ? `${st.paused} 款暫停` : ""].filter(Boolean).join("・");
   const listBlock = views.length ? html`<ul class="list is-plain">${views.map(Row)}</ul>` : html`<div class="soft-box col g1">
     <p class="t-title">還沒有上架的商品</p>
     <p class="t-caption t-2">${goods.length ? `你叫過的貨有 ${goods.length} 款可以上，點一下就進你的商城。` : "付款確認後的貨會出現在商品庫；也可以先放自己的商品。"}</p>
@@ -354,7 +363,7 @@ function Dashboard() {
     ${tools}
     ${newsRow || cutRow || need || waitRow ? html`<section class="section part">${newsRow}${cutRow}${need}${waitRow}</section>` : null}
     ${fresh ? null : html`<section class="section part sl-goodslist">
-      ${SectionHead("我上架的商品", { sub: views.length ? listNote : "" })}
+      ${SectionHead("我上架的商品", { sub: views.length ? listSay(st) : "" })}
       ${listBlock}
     </section>`}`;
 

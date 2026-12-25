@@ -16,28 +16,38 @@ import { LinkBox } from "./linkbox.js";
 import { isLive } from "../data/session.js";
 import { ready, Loading, Seg, copyText } from "./kit.js";
 
+export const SHARE_KINDS = [{ id: "shop", name: "介紹我的商城" }, { id: "round", name: "開團公告" }];
+/** 要貼出去的字：shop 介紹整家店｜round 開團公告。url 正式版發布好才有（示範網址只給看，不寫進要貼出去的文字） */
+export function shareSay(shop, which, { url = "", real = false } = {}) {
+  const { store, look, views, deadlineText } = shop, open = views.filter((v) => v.room.left !== 0);
+  return which === "round"
+    ? { text: groupNotice(open.map((v) => ({ item: v.item, price: v.price, deadlineText })), store, { url }), note: "把還有貨的商品列成一則，貼到群組就能開團。" }
+    : { text: shareText({ store, count: open.length, deadlineText, word: look.word, url }), note: `介紹你的店、怎麼買、LINE ID${real ? "和商城連結" : ""}，貼到群組或限動就好。${real ? "" : "正式版會把你的商城連結也寫進去。"}` };
+}
+/** 預覽最上面那一條：現在是什麼狀況、還有什麼要補。go＝按鈕要做的事：open 開店｜library｜mall｜line 去填 LINE ID */
+export function stripOf({ store, views }, live) {
+  return !store.open ? { title: "你現在關店中", text: "客人看到「休息中」，不能下單。", word: "開店", go: "open" }
+    : !seller.get().listings.length ? { title: "還沒有商品", text: "客人看到的是空的，先放幾款上去。", word: "去上架", go: "library" }
+      : !views.length ? { title: "現在沒有在賣的商品", text: "上架的都暫停或關掉了。", word: "去打開", go: "mall" }
+        : !store.lineId ? { title: "還沒填 LINE ID", text: "客人找不到你，填一下比較好。", word: "去填", go: "line" }
+          : live ? { title: "這是預覽", text: "客人點連結看到的就是這個樣子。" } : { title: "都能按按看", text: "送出會記成一張示範的單。" };
+}
 /** 分享：介紹整家店，或貼一則開團公告。文字都排好了，複製就能貼 */
 export function openShare(shop) {
-  const { store, look, views, deadlineText } = shop, open = views.filter((v) => v.room.left !== 0), real = isLive();
-  let url = "";                                   // 正式版：發布好才有；預覽版不放（示範網址只給看，不寫進要貼出去的文字）
-  const TEXT = {
-    shop: () => shareText({ store, count: open.length, deadlineText, word: look.word, url }),
-    round: () => groupNotice(open.map((v) => ({ item: v.item, price: v.price, deadlineText })), store, { url }),
-  };
+  const real = isLive();
+  let url = "";
   let which = "shop", box, note;
-  const paint = () => {
-    box.textContent = TEXT[which]();
-    note.textContent = which === "shop" ? `介紹你的店、怎麼買、LINE ID${real ? "和商城連結" : ""}，貼到群組或限動就好。${real ? "" : "正式版會把你的商城連結也寫進去。"}` : "把還有貨的商品列成一則，貼到群組就能開團。";
-  };
+  const now = () => shareSay(shop, which, { url, real });
+  const paint = () => { const { text, note: say } = now(); box.textContent = text; note.textContent = say; };
   openSheet({
     title: "分享給客人", className: "sl-share",
     body: html`
       ${LinkBox({ onUrl: (u) => { url = u; paint(); } })}
-      ${Seg([{ id: "shop", name: "介紹我的商城" }, { id: "round", name: "開團公告" }], which, (id) => { which = id; paint(); }, "要分享什麼")}
+      ${Seg(SHARE_KINDS, which, (id) => { which = id; paint(); }, "要分享什麼")}
       <pre class="sl-copy" ref=${(x) => { box = x; }}></pre>
       <div class="notice">${icon("info")}<span ref=${(x) => { note = x; }}></span></div>`,
-    foot: html`${typeof navigator.share === "function" ? html`<button class="btn btn-ghost" type="button" @click=${() => navigator.share({ text: TEXT[which]() }).catch(() => {})}>${icon("share")}傳到別的 app</button>` : null}
-      <button class="btn btn-primary" type="button" @click=${() => copyText(TEXT[which](), { box, done: "複製好了，貼上就能傳" })}>${icon("copy")}複製文字</button>`,
+    foot: html`${typeof navigator.share === "function" ? html`<button class="btn btn-ghost" type="button" @click=${() => navigator.share({ text: now().text }).catch(() => {})}>${icon("share")}傳到別的 app</button>` : null}
+      <button class="btn btn-primary" type="button" @click=${() => copyText(now().text, { box, done: "複製好了，貼上就能傳" })}>${icon("copy")}複製文字</button>`,
   });
   paint();
 }
@@ -65,12 +75,9 @@ export default function Storefront({ params = {} } = {}) {
   face = Face(shop, { live: flow.live });
 
   /* ---------- 外框：說明現在是預覽，還有什麼要補 ---------- */
-  const strip = !store.open ? ["你現在關店中", "客人看到「休息中」，不能下單。", "開店", () => { updateStore({ open: true }); toast("開店了，客人可以下單", { icon: "store" }); nav.refresh(); }]
-    : !seller.get().listings.length ? ["還沒有商品", "客人看到的是空的，先放幾款上去。", "去上架", () => nav.push("library")]
-      : !views.length ? ["現在沒有在賣的商品", "上架的都暫停或關掉了。", "去打開", () => nav.tab("mall")]
-        : !store.lineId ? ["還沒填 LINE ID", "客人找不到你，填一下比較好。", "去填", () => nav.push("decorate", { tab: "text" })]
-          : isLive() ? ["這是預覽", "客人點連結看到的就是這個樣子。"] : ["都能按按看", "送出會記成一張示範的單。"];
-  const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip[0]}</b>，${strip[1]}</span>${strip[2] ? html`<button class="btn btn-soft" type="button" @click=${strip[3]}>${strip[2]}</button>` : null}</div>${face}`;
+  const strip = stripOf(shop, isLive());
+  const GO = { open: () => { updateStore({ open: true }); toast("開店了，客人可以下單", { icon: "store" }); nav.refresh(); }, library: () => nav.push("library"), mall: () => nav.tab("mall"), line: () => nav.push("decorate", { tab: "text" }) };
+  const body = html`<div class="sl-preview-tip"><span class="grow"><b>${strip.title}</b>，${strip.text}</span>${strip.word ? html`<button class="btn btn-soft" type="button" @click=${GO[strip.go]}>${strip.word}</button>` : null}</div>${face}`;
 
   const el = Screen({
     title: "預覽：客人看到的樣子", back: true, mast: false, className: "sl sl-preview", body,

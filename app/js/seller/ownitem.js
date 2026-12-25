@@ -24,8 +24,52 @@ import { DimFields, ChartFields, specToSave, say } from "./sizeform.js";
 import { OWN_CATS, tileOf } from "./tile.js";
 
 // 新商品的分類先放最後一個「其他」，不幫他挑一個他沒選的（以前預設第一個「吊飾・鑰匙圈」，沒去改分類的毛衣，貼文就帶了 #吊飾鑰匙圈）
-const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[OWN_CATS.length - 1], colors: [], sizes: [], material: "" };
-const SHIP = { now: ["1 天內", "3 天內", "一週內"], pre: ["約 2 週後", "約 3 週後", "約 1 個月後"] };
+export const BLANK = { name: "", price: "", cost: "", stock: null, kind: "now", from: "tw", shipText: "3 天內", desc: "", cat: OWN_CATS[OWN_CATS.length - 1], colors: [], sizes: [], material: "" };
+export const SHIP = { now: ["1 天內", "3 天內", "一週內"], pre: ["約 2 週後", "約 3 週後", "約 1 個月後"] };
+
+/* ---------- 這一頁寫的字和規則：網頁和手機 app 共用 ---------- */
+/** 客人會看到的那張卡：哪裡寄、多久到、剩幾件 */
+export function cardSay(d) {
+  const it = { own: true, stock: d.kind, origin: d.from, shipText: String(d.shipText || "").trim() }, badge = badgeFor(it).text, when = arriveText(it);
+  return { badge, when, left: d.stock === null ? "" : d.stock ? `剩 ${d.stock} 件` : "已完售", ship: `客人會看到：${badge}・${when}` };
+}
+/** 一個賺多少：有填售價和進貨價才算。n＝多少（沒得算是 null），bad＝不賺或賠 */
+export function gainSay(price, cost) {
+  const gain = price - cost;
+  return cost && price ? { title: `一個${gain < 0 ? "賠" : "賺"}`, sub: gain <= 0 ? "這樣賣會賠錢" : `利潤 ${pct(gain / price)}`, n: Math.abs(gain), bad: gain <= 0 }
+    : { title: "一個賺多少", sub: cost ? "填了售價就算得出來" : "填了進貨價就算得出來", n: null, bad: false };
+}
+/** 顏色、尺寸那兩格打的字 → 一個一個（頓號、逗號、空白都能隔開） */
+export const wordsOf = (typed) => typed.split(/[、,，/／;；\s]+/).map((w) => [...w.trim()].slice(0, LIMIT.ownKind).join("")).filter(Boolean);
+export const addWords = (list, typed) => [...new Set([...list, ...wordsOf(typed)])].slice(0, LIMIT.ownKinds);
+export const kindsSay = (n) => (n >= LIMIT.ownKinds ? `最多 ${LIMIT.ownKinds} 個` : "沒有就不用填");
+/** 寬深高和尺寸表只存一種：另一種會留著還是會換掉，先講清楚 */
+export function keepSay(d, wear) {
+  const { other } = specToSave({ wear, size: d.size, chart: d.chart, sizes: d.sizes }), theirs = wear ? `寬深高（${sizeText(d.size)}）` : "尺寸表";
+  return other === "keep" ? `這邊沒填的話，另一邊填的${theirs}會留著。` : other === "drop" ? `寬深高和尺寸表只會存一種。這邊有填，存的時候另一邊的${theirs}會拿掉。` : "";
+}
+export const DESC_WARN = "裡面有「進貨價」「批發」這類的字，客人看得到，確定要寫嗎？";
+/** 存好之後說的話。put＝照片存得進去嗎（{ ok, why }） */
+export const savedSay = (own, isNew, put) => (!put.ok ? `商品存好了，但照片沒存進去：${put.why}` : isNew ? `「${own.name}」上架了` : listingOf(own.id) ? "改好了" : "改好了，這款現在沒有上架");
+/** 存：商品、照片；新的存好馬上上架。沒填好會丟出錯誤（error.field＝哪一格）。回傳 { own, put } */
+export function saveItem(d, { pic = "", wear = false, isNew = false } = {}) {
+  const spec = specToSave({ wear, size: d.size, chart: d.chart, sizes: d.sizes });
+  const own = saveOwn({ ...d, cost: d.cost || 0, size: spec.size, chart: spec.chart });
+  const put = pic === picOf(own.id) ? { ok: true } : pic ? savePic(own.id, pic) : (dropPic(own.id), { ok: true });
+  if (isNew) listOne(own.id);
+  return { own, put };
+}
+const rowsOf = (id) => seller.get().plusOnes.filter((p) => p.listingId === listingOf(id)?.id && p.state !== "cancelled");
+/** 刪掉之前問的那一段 */
+export function dropItemSay(id) {
+  const rows = rowsOf(id), n = rows.filter((p) => !p.link).reduce((a, p) => a + p.qty, 0), links = rows.filter((p) => p.link).length;
+  return `會從你的商城拿掉${n ? `，你記下的 ${n} 件喊單也會一起清掉` : ""}。${links ? `客人從連結下的 ${links} 張單不會不見，會移到喊單頁的「商品已經下架」那一區，聯絡方式還在。` : ""}只是暫時不賣，把上架關掉就好。`;
+}
+/** 刪掉。連結下的單不跟著消失：客人以為訂到了，店家要聯絡得到他。回傳「復原」要做的事 */
+export function dropItem(id) {
+  const name = getOwn(id).name, linked = rowsOf(id).filter((p) => p.link), pack = removeOwn(id), moved = keepLost(linked, name);
+  return () => { if (restoreOwn(pack)) moved.forEach(dropLost); };
+}
 
 export default function OwnItemScreen({ params }) {
   if (!ready()) return Loading("我自己的商品");
@@ -44,9 +88,9 @@ export default function OwnItemScreen({ params }) {
   /* ---------- 照片 ---------- */
   /** 旁邊那張商品卡：客人在店裡會看到的樣子 */
   const paintCard = () => {
-    const it = { own: true, stock: d.kind, origin: d.from, shipText: d.shipText.trim() }, name = d.name.trim(), price = Number(d.price);
-    mount(cardEl, html`<span class="t-over">${badgeFor(it).text}</span>${Yen(price || 0, { size: 32, cls: price ? "" : "is-blank" })}
-      <b class="t-name clamp-2 ${name ? "" : "is-blank"}">${name || "商品名稱"}</b><span class="t-micro clamp-2">${arriveText(it)}</span>${d.stock === null ? null : html`<span class="t-micro t-strong">${d.stock ? `剩 ${d.stock} 件` : "已完售"}</span>`}`);
+    const say = cardSay(d), name = d.name.trim(), price = Number(d.price);
+    mount(cardEl, html`<span class="t-over">${say.badge}</span>${Yen(price || 0, { size: 32, cls: price ? "" : "is-blank" })}
+      <b class="t-name clamp-2 ${name ? "" : "is-blank"}">${name || "商品名稱"}</b><span class="t-micro clamp-2">${say.when}</span>${say.left ? html`<span class="t-micro t-strong">${say.left}</span>` : null}`);
   };
   const paintPhoto = () => {
     mount(photoEl, html`<img src=${pic || tileOf(d)} alt="">`);
@@ -71,10 +115,8 @@ export default function OwnItemScreen({ params }) {
 
   /* ---------- 賺多少：有填進貨價才算 ---------- */
   const paintProfit = (jump) => {
-    const price = Number(d.price), cost = Number(d.cost);
-    const gain = price - cost;
-    mount(profitEl, cost && price ? html`<span class="col grow"><b class="t-title">一個${gain < 0 ? "賠" : "賺"}</b><span class=${`t-caption ${gain <= 0 ? "t-warn" : "t-2"}`}>${gain <= 0 ? "這樣賣會賠錢" : `利潤 ${pct(gain / price)}`}</span></span>${Yen(Math.abs(gain), { size: 34 })}`
-      : html`<span class="col grow"><b class="t-title">一個賺多少</b><span class="t-caption t-2">${cost ? "填了售價就算得出來" : "填了進貨價就算得出來"}</span></span>`);
+    const cost = Number(d.cost), g = gainSay(Number(d.price), cost);
+    mount(profitEl, html`<span class="col grow"><b class="t-title">${g.title}</b><span class=${`t-caption ${g.bad ? "t-warn" : "t-2"}`}>${g.sub}</span></span>${g.n === null ? null : Yen(g.n, { size: 34 })}`);
     askEl.disabled = !cost;
     if (jump) bump(profitEl);
   };
@@ -86,9 +128,8 @@ export default function OwnItemScreen({ params }) {
 
   /* ---------- 什麼時候寄 ---------- */
   const paintShip = () => {
-    const it = { own: true, stock: d.kind, origin: d.from, shipText: d.shipText.trim() };
     paintCard();
-    shipEl.textContent = `客人會看到：${badgeFor(it).text}・${arriveText(it)}`;
+    shipEl.textContent = cardSay(d).ship;
     mount(shipChips, SHIP[d.kind].map((t) => html`<button class="chip ${d.shipText === t ? "is-on" : ""}" type="button" aria-pressed=${String(d.shipText === t)} @click=${() => { d.shipText = t; shipInput.value = t; paintShip(); }}>${t}</button>`));
   };
 
@@ -108,13 +149,13 @@ export default function OwnItemScreen({ params }) {
   // 等放開才收的話，「存」那一下跑得比它早，剛打的字就沒存到。
   const Words = (key, label, placeholder, onChange) => {
     let host, input, hint;
-    const text = () => { hint.textContent = d[key].length >= LIMIT.ownKinds ? `最多 ${LIMIT.ownKinds} 個` : "沒有就不用填"; };
+    const text = () => { hint.textContent = kindsSay(d[key].length); };
     const paint = () => { mount(host, d[key].map((w) => html`<button class="chip is-soft" type="button" @click=${() => { d[key] = d[key].filter((x) => x !== w); paint(); }}><span class="sr-only">拿掉</span>${w}${icon("x")}</button>`)); host.hidden = !d[key].length; text(); onChange?.(); };
     /** 把輸入框裡的字收進資料，畫面先不動。回傳收了哪一段字（沒有可以收的回空字串） */
     const take = () => {
-      const typed = input.value, words = typed.split(/[、,，/／;；\s]+/).map((w) => [...w.trim()].slice(0, LIMIT.ownKind).join("")).filter(Boolean);
-      if (!words.length) return "";
-      d[key] = [...new Set([...d[key], ...words])].slice(0, LIMIT.ownKinds);
+      const typed = input.value;
+      if (!wordsOf(typed).length) return "";
+      d[key] = addWords(d[key], typed);
       return typed;
     };
     /** 收好的字畫成籌碼、輸入框清空（這中間又打了別的字就不清） */
@@ -135,11 +176,7 @@ export default function OwnItemScreen({ params }) {
 
   /* ---------- 尺寸規格：衣服填尺寸表（一個尺寸一列），其他填寬深高；兩種只會存一種 ---------- */
   // 存哪一種：現在選的這一種有填數字就存它；這一種沒填，另一種填過的照舊留著（specToSave）。會留著還是會換掉，先寫在切換鈕下面。
-  const specNow = () => specToSave({ wear, size: d.size, chart: d.chart, sizes: d.sizes });
-  const paintKeep = () => {
-    const { other } = specNow(), theirs = wear ? `寬深高（${sizeText(d.size)}）` : "尺寸表";
-    say(keepEl, other === "keep" ? `這邊沒填的話，另一邊填的${theirs}會留著。` : other === "drop" ? `寬深高和尺寸表只會存一種。這邊有填，存的時候另一邊的${theirs}會拿掉。` : "");
-  };
+  const paintKeep = () => say(keepEl, keepSay(d, wear));
   const paintSpec = () => {
     chartEl = wear ? ChartFields({ sizes: () => d.sizes, value: d.chart, onChange: (v) => { d.chart = v; paintKeep(); } }) : null;
     mount(specHost, wear ? chartEl : DimFields({ value: d.size, onChange: (v) => { d.size = v; paintKeep(); } }));
@@ -153,24 +190,19 @@ export default function OwnItemScreen({ params }) {
   /* ---------- 存、刪 ---------- */
   function save() {
     addPending();
-    const spec = specNow();
-    let own;
-    try { own = saveOwn({ ...d, cost: d.cost || 0, size: spec.size, chart: spec.chart }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
-    const before = picOf(own.id), put = pic === before ? { ok: true } : pic ? savePic(own.id, pic) : (dropPic(own.id), { ok: true });
-    if (!had) listOne(own.id);
+    let did;
+    try { did = saveItem(d, { pic, wear, isNew: !had }); } catch (err) { (fields[err.field] || fields.name).fail(err.message); return; }
     saved = true;
     // 照片放不下：商品還是存好了，先用小卡，把原因講清楚
-    if (!put.ok) toast(`商品存好了，但照片沒存進去：${put.why}`, { icon: "alert", ms: 5200 });
-    else toast(!had ? `「${own.name}」上架了` : listingOf(own.id) ? "改好了" : "改好了，這款現在沒有上架", { icon: "check" });
+    toast(savedSay(did.own, !had, did.put), did.put.ok ? { icon: "check" } : { icon: "alert", ms: 5200 });
     nav.pop();
   }
   async function remove() {
-    const rows = () => seller.get().plusOnes.filter((p) => p.listingId === listingOf(had.id)?.id && p.state !== "cancelled"), n = rows().filter((p) => !p.link).reduce((a, p) => a + p.qty, 0), links = rows().filter((p) => p.link).length;
-    if (!(await confirmSheet({ title: `刪掉「${had.name}」？`, text: `會從你的商城拿掉${n ? `，你記下的 ${n} 件喊單也會一起清掉` : ""}。${links ? `客人從連結下的 ${links} 張單不會不見，會移到喊單頁的「商品已經下架」那一區，聯絡方式還在。` : ""}只是暫時不賣，把上架關掉就好。`, yes: "刪掉", no: "先不要" }))) return;
-    const linked = rows().filter((p) => p.link), pack = removeOwn(had.id), moved = keepLost(linked, had.name);      // 連結下的單不跟著消失：客人以為訂到了，店家要聯絡得到他
+    if (!(await confirmSheet({ title: `刪掉「${had.name}」？`, text: dropItemSay(had.id), yes: "刪掉", no: "先不要" }))) return;
+    const back = dropItem(had.id);
     saved = true;
     nav.pop();
-    undoToast("刪掉了", () => { if (restoreOwn(pack)) moved.forEach(dropLost); }, { icon: "trash" });
+    undoToast("刪掉了", back, { icon: "trash" });
   }
   const leave = async () => { addPending(); if (!dirty() || (await confirmSheet({ title: "還沒存，要離開嗎？", text: "剛剛填的不會留下來。", yes: "離開", no: "繼續填" }))) nav.pop(); };
 
@@ -212,7 +244,7 @@ export default function OwnItemScreen({ params }) {
         <div class="field"><span class="field-label" id="own-cat">分類</span><div class="chips" role="group" aria-labelledby="own-cat">${OWN_CATS.map((c) => html`<button class="chip ${d.cat === c ? "is-on" : ""}" type="button" aria-pressed=${String(d.cat === c)} @click=${(e) => { d.cat = c; lightOnly(e.currentTarget); if (!pic) paintPhoto(); }}>${c}</button>`)}</div></div>
         <div class="field"><label for="own-desc">介紹（可以不填）</label><textarea id="own-desc" class="textarea" rows="3" maxlength=${LIMIT.ownDesc} placeholder="一行寫一個重點，例：手工縫的，高約 12 公分" ref=${(x) => { x.value = d.desc; }} @input=${(e) => { d.desc = e.currentTarget.value; paintDesc(); }}></textarea>
           <p class="field-hint row between g3"><span>前三行會放在商品頁和文案裡</span><span class="num" ref=${(x) => { countEl = x; }}></span></p>
-          <div class="notice notice-need" ref=${(x) => { descNote = x; }}>${icon("alert")}<span>裡面有「進貨價」「批發」這類的字，客人看得到，確定要寫嗎？</span></div></div>
+          <div class="notice notice-need" ref=${(x) => { descNote = x; }}>${icon("alert")}<span>${DESC_WARN}</span></div></div>
         ${Words("colors", "顏色", "例：奶茶、雪白")}
         ${Words("sizes", "尺寸", "例：S、M、L", () => { chartEl?.refresh(); if (keepEl) paintKeep(); })}
       </div>

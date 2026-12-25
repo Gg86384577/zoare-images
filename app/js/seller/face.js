@@ -24,7 +24,8 @@ import { coverArt } from "./paint.js";
 /** 商品多到這個數字，才放搜尋框 */
 const SEARCH_FROM = 8;
 /** 直排的字：一個字一格自己往下排（有些裝置的字型直排會擠在一起）；英文數字連在一起放一格 */
-const upright = (text) => (String(text).match(/[\x21-\x7e]+|\s+|./gu) || []).filter((c) => c.trim()).map((c) => html`<i class=${c.length > 1 ? "is-run" : ""}>${c}</i>`);
+export const cellsOf = (text) => (String(text).match(/[\x21-\x7e]+|\s+|./gu) || []).filter((c) => c.trim());
+const upright = (text) => cellsOf(text).map((c) => html`<i class=${c.length > 1 ? "is-run" : ""}>${c}</i>`);
 
 /* ------------------------------------------------------------------ 要畫的資料 */
 
@@ -41,12 +42,12 @@ export function shopNow({ look, store, samples = false } = {}) {
 
 /** 客人看到的分類：女裝和自己賣的衣服放一起，代購自己一類，其他照商品種類 */
 export const catOf = (item) => (item.line === "women" ? "衣服" : item.line === "daigou" ? "代購" : item.type || "其他");
-const catsOfShop = (shop) => [...new Set(shop.views.map((v) => catOf(v.item)))];
+export const catsOfShop = (shop) => [...new Set(shop.views.map((v) => catOf(v.item)))];
 const soldOut = (v) => v.room.left === 0;
 /** 還有貨的排前面，賣完的排最後 */
-const inOrder = (views) => [...views.filter((v) => !soldOut(v)), ...views.filter(soldOut)];
+export const inOrder = (views) => [...views.filter((v) => !soldOut(v)), ...views.filter(soldOut)];
 /** 主打：他自己挑的優先；沒挑就放最新的三款（商品太少就不重複放） */
-function picksOf(shop) {
+export function picksOf(shop) {
   const chosen = shop.look.featured.map((id) => shop.views.find((v) => v.item.id === id)).filter(Boolean);
   return chosen.length ? inOrder(chosen) : shop.views.length >= 4 ? inOrder(shop.views).slice(0, 3) : [];
 }
@@ -62,6 +63,17 @@ export function hiddenWhy(id, shop) {
 }
 
 const waysOf = (pickups) => pickups.map((p) => `${p.name}${p.fee ? ` ${nt(p.fee)}` : ""}`).join("、");
+/** 門面上那一小張表：結單、取貨、LINE（沒有的不寫） */
+export const infoOf = (shop) => [["結單", shop.deadlineText], ["取貨", waysOf(shop.pickups)], ["LINE", shop.store.lineId]].filter(([, v]) => v);
+/** 圖上那一小條：完售、剩幾件（剩 5 件以內才寫） */
+export const fewSay = (room) => (room.left === 0 ? "已完售" : room.left > 0 && room.left <= 5 ? `剩 ${room.left} 件` : "");
+/** 已經喊了幾件；按鈕寫「喊 +1」的叫喊，其他的叫訂 */
+export const saidSay = (room, word) => (room.promised > 0 ? `已${word.id === "plus" ? "喊" : "訂"} ${room.promised} 件` : "");
+/** 最下面那兩句：從哪裡寄、誰負責 */
+export function footSay(views, name) {
+  const foreign = views.filter((v) => !(v.item.own && v.item.origin === "tw")).length;
+  return [...(views.length && foreign ? [`${foreign === views.length ? "商品都從國外寄來，不是台灣現貨" : "除了寫「台灣現貨」的，其他商品都從國外寄來"}。到貨時間寫在每個商品裡。`] : []), `商品、價格和寄送都由「${name}」負責。`];
+}
 /** 「怎麼買」三步：照按鈕的字、結單日、取貨方式寫，改了設定這裡就跟著變 */
 export function howSteps({ look, pickups, deadlineText }) {
   const first = `選好商品，按「${wordOf(look.word).name}」，選要幾件`;
@@ -90,12 +102,17 @@ function halve(name, sign) {
   }
   return best ? best.rows : [name];
 }
-/** 店名：字大到剛好貼滿 room 這麼寬（最大 max）；一行排下來太小（小於 split）就分兩行 */
-function Sign(name, look, { room, max, split = 0 }) {
-  const sign = signOfLook(look), size = (rows) => Math.min(max, ...rows.map((r) => room / Math.max(1, widthOf(r, sign))));
+/** 五種門面的店名各留多寬：[左右共留多少, 最大的字, 小於這個就分兩行] */
+export const SIGN_FIT = { zine: [14, 150, 74], cover: [24, 190, 82], flyer: [116, 92, 56], plain: [60, 36, 26], board: [96, 76, 46] };
+/** 店名：字大到剛好貼滿（最大 max）；一行排下來太小（小於 split）就分兩行。回傳 { rows, fs } */
+export function signFit(name, look, W, head = styleOfLook(look.style).head) {
+  const [side, max, split] = SIGN_FIT[head], room = W - side, sign = signOfLook(look), size = (rows) => Math.min(max, ...rows.map((r) => room / Math.max(1, widthOf(r, sign))));
   let rows = [name];
   if (split && size(rows) < split) { const two = halve(name, sign); if (size(two) > size(rows) * 1.15) rows = two; }
-  const fs = size(rows), el = html`<h2 class="store-name" style=${`--fs:${fs.toFixed(1)}px`}>${rows.map((r, i) => html`<span style=${`--i:${i}`}>${r}</span>`)}</h2>`;
+  return { rows, fs: size(rows) };
+}
+function Sign(name, look, W) {
+  const { rows, fs } = signFit(name, look, W), el = html`<h2 class="store-name" style=${`--fs:${fs.toFixed(1)}px`}>${rows.map((r, i) => html`<span style=${`--i:${i}`}>${r}</span>`)}</h2>`;
   el.fs = fs;
   return el;
 }
@@ -161,11 +178,11 @@ export function Face(shop, { live = null, peek = false } = {}) {
       <i class="store-lead" aria-hidden="true"></i>${Price(v.price)}${When(item)}<span class="store-said" ref=${(x) => { said = x; }}></span></span>`);
     root = html`<article class="store-card is-${kind} ${ntNum(v.price).length > 3 ? "is-long" : ""}" style=${box}>${main}<div class="store-act" ref=${(x) => { buy = x; }}></div></article>`;
     const sync = (first) => {
-      const room = !live ? v.room : live.room ? live.room(v) : stockOf(item), out = room.left === 0, low = room.left > 0 && room.left <= 5;
+      const room = !live ? v.room : live.room ? live.room(v) : stockOf(item), out = room.left === 0;
       root.classList.toggle("is-out", out);
-      few.textContent = out ? "已完售" : low ? `剩 ${room.left} 件` : "";
-      few.hidden = !out && !low;
-      mount(said, room.promised > 0 ? html`${Tally(room.promised, { max: 3, cls: "store-tally" })}<span>已${word.id === "plus" ? "喊" : "訂"} ${room.promised} 件</span>` : null);
+      few.textContent = fewSay(room);
+      few.hidden = !fewSay(room);
+      mount(said, saidSay(room, word) ? html`${Tally(room.promised, { max: 3, cls: "store-tally" })}<span>${saidSay(room, word)}</span>` : null);
       if (!first) { bump(few); said.querySelector(".is-last")?.classList.add("is-new"); }
       mount(buy, out ? tap(live, "store-buy is-ask", `問補貨：${item.name}`, () => live.ask(v), html`<span class="store-hand">補貨？</span><span class="store-word">問補貨</span>`)
         : opened ? tap(live, "store-buy", `${word.name}：${item.name}`, (b) => live.buy(v, b, root), html`<span class="store-hand">${word.id === "plus" ? PlusOne() : word.short}</span><span class="store-word">${word.name}</span>${icon("arrow-r")}`)
@@ -220,38 +237,35 @@ export function Face(shop, { live = null, peek = false } = {}) {
   const section = (id) => { const s = html`<section class="store-sec sec-${id}">${PART[id]()}</section>`; parts.set(id, s); return s; };
 
   /* ---------- 門面：五種各自排 ---------- */
-  const ways = waysOf(shop.pickups);
-  const info = [["結單", shop.deadlineText], ["取貨", ways], ["LINE", store.lineId]].filter(([, v]) => v);
+  const info = infoOf(shop);
   const Info = () => (info.length ? html`<dl class="store-info">${info.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : null);
   const Intro = () => (store.intro ? html`<p class="store-intro">${store.intro}</p>` : null);
   const Shut = () => (opened ? null : Stamp("休息中", { size: "lg", tilt: -12 }));
   const HEAD = {
     // 小誌：滿版的字、剪下來的商品壓在字上面、直排的品名、大大的價格、+1 貼紙
-    zine: (big = Sign(name, look, { room: W - 14, max: 150, split: 74 })) => html`${Cover(shop)}${Intro()}${big}
+    zine: (big = Sign(name, look, W)) => html`${Cover(shop)}${Intro()}${big}
       ${star ? Card(star, "star", starBox(star.item, W - 20, big.fs * 0.62)) : html`<div class="store-solo">${Logo(shop)}</div>`}
       <div class="store-slip">${Info()}${star ? Logo(shop) : null}</div>`,
     // 雜誌：店名當刊頭，商品是封面人物（頭蓋住刊頭一點點），右下角一塊條碼
-    cover: (big = Sign(name, look, { room: W - 24, max: 190, split: 82 })) => html`${Cover(shop)}<div class="store-top"><span class="store-issue">${new Date().getMonth() + 1} 月號</span>${views.length ? html`<span>本期 ${views.length} 款</span>` : null}</div>
+    cover: (big = Sign(name, look, W)) => html`${Cover(shop)}<div class="store-top"><span class="store-issue">${new Date().getMonth() + 1} 月號</span>${views.length ? html`<span>本期 ${views.length} 款</span>` : null}</div>
       ${big}
       ${star ? Card(star, "star", starBox(star.item, W, big.fs * 0.42)) : html`<div class="store-solo">${Logo(shop)}</div>`}
       <div class="store-foot-line">${Intro()}${Barcode(store.lineId || name)}</div>`,
     // 特賣傳單：放射線的底、粗黑的大字、一張框起來的資訊表
-    flyer: () => html`${Cover(shop)}${Intro()}<div class="store-sign">${Logo(shop)}${Sign(name, look, { room: W - 116, max: 92, split: 56 })}</div>${Shut()}${Info()}`,
+    flyer: () => html`${Cover(shop)}${Intro()}<div class="store-sign">${Logo(shop)}${Sign(name, look, W)}</div>${Shut()}${Info()}`,
     // 選物店：一塊淡淡的顏色，小小的招牌和店名，下面全部留白
-    plain: () => html`${Logo(shop)}${Sign(name, look, { room: W - 60, max: 36, split: 26 })}${Shut()}${Intro()}${Cover(shop)}${Info()}`,
+    plain: () => html`${Logo(shop)}${Sign(name, look, W)}${Shut()}${Intro()}${Cover(shop)}${Info()}`,
     // 黑板：粉筆畫的框
-    board: () => html`${Cover(shop)}<div class="store-frame">${Logo(shop)}${Sign(name, look, { room: W - 96, max: 76, split: 46 })}${Shut()}${Intro()}${Info()}</div>`,
+    board: () => html`${Cover(shop)}<div class="store-frame">${Logo(shop)}${Sign(name, look, W)}${Shut()}${Intro()}${Info()}</div>`,
   };
   const head = html`<header class="store-head">${HEAD[style.head]()}${["zine", "cover"].includes(style.head) ? Shut() : null}</header>`;
 
-  const foreign = views.filter((v) => !(v.item.own && v.item.origin === "tw")).length;
   const el = html`<div class="store ${lookClass(look)} cover-${coverIsPhoto(shop) ? "photo" : look.cover.pattern} ${star ? "has-star" : "no-star"} ${live ? "is-live" : "is-still"} ${peek ? "is-peek" : ""}" aria-hidden=${live ? null : "true"}>
     ${head}
     ${peek ? html`<section class="store-sec sec-all"><div class="store-grid is-${look.layout}">${views.slice(star ? 1 : 0, look.layout === "one" ? 2 : 5).map((v) => Card(v, look.layout))}</div></section>`
       : look.sections.filter((s) => s.on && !hiddenWhy(s.id, shop) && !(s.id === "pick" && !rest.length)).map((s) => section(s.id))}
     ${peek ? null : html`<footer class="store-foot">
-      ${views.length && foreign ? html`<p>${foreign === views.length ? "商品都從國外寄來，不是台灣現貨" : "除了寫「台灣現貨」的，其他商品都從國外寄來"}。到貨時間寫在每個商品裡。</p>` : null}
-      <p>商品、價格和寄送都由「${name}」負責。</p>
+      ${footSay(views, name).map((x) => html`<p>${x}</p>`)}
       ${tap(live, "store-report", `檢舉這家店：${name}`, () => live.report(), html`${icon("flag")}<span>檢舉這家店</span>`)}
     </footer>`}
   </div>`;
@@ -266,21 +280,23 @@ export function Face(shop, { live = null, peek = false } = {}) {
  *   --sw、--sh 商品多寬多高｜--lap 蓋住店名多少（寬的蓋少一點，店名才看得出來）
  *   --fs、--rows、--cols 直排品名的字多大、一欄幾個字、幾欄｜--h 整塊多高（商品矮、品名長的時候要留夠）｜--top 商品往下放多少
  */
-function starBox(item, room, lap) {
+export function starSize(item, room, lap) {
   const cut = hasCut(item), r = cut ? shotRatio(item) : item.line === "women" ? 0.75 : 1;
   const w = Math.min(room * (cut ? 0.87 : r < 1 ? 0.66 : 0.72), 440 * r), h = w / r;
   const over = Math.round(lap * (!cut ? 0.4 : r < 0.8 ? 1 : r < 1.05 ? 0.6 : 0.35)), cells = upright(titleParts(item).t).length;
   const cols = cells > 9 ? 2 : 1, rows = Math.ceil(cells / cols), BELOW = 190;                    // 品名底下要留給價格和到貨時間
   const size = Math.min(38, Math.max(26, Math.floor((h + 44 - over - 14 - BELOW) / rows / 1.04))), H = Math.max(h + 44, over + 14 + rows * size * 1.04 + BELOW);
-  return `--sw:${Math.round(w)}px;--sh:${Math.round(h)}px;--lap:${over}px;--fs:${size}px;--rows:${rows};--cols:${cols};--h:${Math.round(H)}px;--top:${Math.round((H - 44 - h) / 2)}px`;
+  return { sw: Math.round(w), sh: Math.round(h), lap: over, fs: size, rows, cols, h: Math.round(H), top: Math.round((H - 44 - h) / 2) };
 }
-/** 雜誌封面的條碼：照字算出來的，每家店不一樣（只是裝飾，掃不出東西） */
-function Barcode(text) {
+const starBox = (...a) => { const b = starSize(...a); return `--sw:${b.sw}px;--sh:${b.sh}px;--lap:${b.lap}px;--fs:${b.fs}px;--rows:${b.rows};--cols:${b.cols};--h:${b.h}px;--top:${b.top}px`; };
+/** 雜誌封面的條碼：照字算出來的，每家店不一樣（只是裝飾，掃不出東西）。一條一條：[從哪裡開始, 多寬] */
+export function barsOf(text) {
   let h = [...String(text)].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 11), x = 0;
   const bars = [];
-  while (x < 92) { h = (h * 16807) % 2147483647; const w = 1 + (h % 3), gap = 1 + ((h >> 3) % 3); bars.push(`M${x} 0h${w}v30h-${w}z`); x += w + gap; }
-  return html`<span class="store-code" aria-hidden="true">${svg`<svg viewBox="0 0 94 30"><path d=${bars.join("")} /></svg>`}<small>${text}</small></span>`;
+  while (x < 92) { h = (h * 16807) % 2147483647; const w = 1 + (h % 3), gap = 1 + ((h >> 3) % 3); bars.push([x, w]); x += w + gap; }
+  return bars;
 }
+const Barcode = (text) => html`<span class="store-code" aria-hidden="true">${svg`<svg viewBox="0 0 94 30"><path d=${barsOf(text).map(([x, w]) => `M${x} 0h${w}v30h-${w}z`).join("")} /></svg>`}<small>${text}</small></span>`;
 
 /**
  * 縮小的店面：照手機 390 寬排好再整個縮小，看到的比例跟客人一模一樣。

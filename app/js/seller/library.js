@@ -22,6 +22,34 @@ import { ready, Loading, ItemBadge, ProfitChip, Seg, StartGuide, Thumb, YenNum, 
 const FEW = 8;                                 // 還沒叫貨的先放幾款，要看再往下放
 const view = { zone: "zoare", platformId: "", source: "all", cat: "", q: "", more: FEW };
 
+/** 大標下面那一句：這一區的規則，一眼就要看到 */
+export const RULE = { zoare: "有叫貨才能上架：叫貨 → 付款確認 → 上架", own: "自己的貨隨時能上架：填資料 → 存好 → 上架" };
+/** 叫過的貨還有幾款沒上架：[大字, 小字] */
+export const bulkSay = (todo, all) => [todo ? `${todo} 款可以上架` : `${all} 款都上架了`, todo ? `叫過、付款確認的貨有 ${all} 款` : "叫過的貨都放上去了"];
+/** 商品庫的一款：你叫了幾件（自己的商品不寫）、還能賣幾件 */
+export const goodsSay = (item, room = stockOf(item)) => [item.own ? "" : `你叫了 ${room.have} 件`, roomText(room)];
+/**
+ * 還沒叫貨的那些：要自己在官網買的不能上架，不放；上架過、正在暫停的排最前面；現在能叫的排前面。
+ * 商品很多，一頁只排一次，之後找、換分類都從這一份挑
+ */
+export function lockedGoods() {
+  const mine = new Set([...readyItems(), ...waitingItems()].map((it) => it.id)), rank = (it) => (listingOf(it.id) ? 0 : canList(it).code === "order" ? 1 : 2);
+  return listItems({ sort: "hot" }).filter((it) => !mine.has(it.id) && canList(it).code !== "self").map((it, i) => [it, rank(it), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+}
+/** 從上面那一份挑：照貨源、分類、找的字。sources、cats＝可以選哪些、各有幾款；cat＝換了貨源之後那一類還在不在 */
+export function lockedView(all, { source = "all", cat = "", q = "" } = {}) {
+  const count = new Map(), of = new Map();
+  for (const it of all) { const s = sourceOf(it); of.set(it, s); count.set(s, (count.get(s) || 0) + 1); }
+  const pool = source === "all" ? all : all.filter((it) => of.get(it) === source), catIn = (it, id) => (it.cats || [it.cat]).includes(id);
+  const cats = catsOf().filter((c) => !["kr", "cn"].includes(c.id)).map((c) => ({ id: c.id, name: c.name, n: pool.filter((it) => catIn(it, c.id)).length })).filter((c) => c.n);
+  const at = cats.some((c) => c.id === cat) ? cat : "", word = q.trim().toLowerCase();
+  return {
+    sources: [{ id: "all", name: "全部" }, ...seller.get().sources].map((x) => ({ id: x.id, name: x.name, n: x.id === "all" ? all.length : count.get(x.id) || 0 })).filter((x) => x.n),
+    cats, total: pool.length, cat: at,
+    hits: pool.filter((it) => (!at || catIn(it, at)) && (!word || `${it.name}${it.series || ""}${it.type || ""}${it.brand || ""}`.toLowerCase().includes(word))),
+  };
+}
+
 export default function Library({ params }) {
   if (!ready()) return Loading("商品庫");
   if (params.zone) { view.zone = params.zone; delete params.zone; }       // 從別頁指定要看哪一區：只算第一次，之後照他自己切的
@@ -115,11 +143,11 @@ export default function Library({ params }) {
   }
 
   function Card(item) {
-    const rec = { item, price: YenNum(0, { size: 28 }) }, room = stockOf(item), had = item.own ? "" : `你叫了 ${room.have} 件`;
+    const rec = { item, price: YenNum(0, { size: 28 }) }, room = stockOf(item), [had, left] = goodsSay(item, room);
     rec.card = html`<article class="sl-goods" data-id=${item.id}>
       <span class="sl-goods-pic">${Shot(item, { shadow: false, ref: (x) => { rec.img = x; } })}</span>
       <div class="sl-goods-body">
-        <div class="sl-goods-top">${ItemBadge(item)}<span class="t-micro t-2">${had ? html`${had}・` : null}<b class=${room.left === 0 ? "t-warn" : ""}>${roomText(room)}</b></span>${item.own ? html`<button class="btn btn-plain" type="button" aria-label=${`改「${item.name}」`} @click=${() => nav.push("ownitem", { id: item.id })}>改</button>` : null}</div>
+        <div class="sl-goods-top">${ItemBadge(item)}<span class="t-micro t-2">${had ? html`${had}・` : null}<b class=${room.left === 0 ? "t-warn" : ""}>${left}</b></span>${item.own ? html`<button class="btn btn-plain" type="button" aria-label=${`改「${item.name}」`} @click=${() => nav.push("ownitem", { id: item.id })}>改</button>` : null}</div>
         <h3 class="t-name clamp-2">${item.name}</h3>
         <button class="sl-ledger sl-how" type="button" @click=${() => how(rec)}>
           <span class="t-caption t-2">進貨價 <b class="num" ref=${(x) => { rec.cost = x; }}></b></span>${icon("arrow-r", "ic-xs")}
@@ -138,8 +166,8 @@ export default function Library({ params }) {
 
   function paintBulk() {
     if (!bulkHost) return;
-    const todo = goods.filter((it) => !isListed(it.id)), n = todo.length;
-    mount(bulkHost, html`<div class="col g1"><h2 class="t-heading">${n ? `${n} 款可以上架` : `${goods.length} 款都上架了`}</h2><span class="t-caption t-2">${n ? `叫過、付款確認的貨有 ${goods.length} 款` : "叫過的貨都放上去了"}</span></div>
+    const todo = goods.filter((it) => !isListed(it.id)), n = todo.length, [big, small] = bulkSay(n, goods.length);
+    mount(bulkHost, html`<div class="col g1"><h2 class="t-heading">${big}</h2><span class="t-caption t-2">${small}</span></div>
       ${n > 1 ? html`<button class="btn btn-primary btn-lg btn-block" type="button" @click=${(e) => { glint(e.currentTarget); bulk(todo); }}>全部上架（${n} 款）</button>` : null}`);
   }
   function bulk(todo) {
@@ -175,24 +203,17 @@ export default function Library({ params }) {
   /** 還沒叫貨的那一區：可以找、可以照貨源和分類看 */
   function Locked() {
     let grid, srcHost, catHost, moreHost, noteEl;
-    const mine = new Set([...goods, ...waiting].map((it) => it.id));
-    // 要自己在官網買的不能上架，不放；上架過、正在暫停的排最前面；現在能叫的排前面
-    const rank = (it) => (listingOf(it.id) ? 0 : canList(it).code === "order" ? 1 : 2);
-    const all = listItems({ sort: "hot" }).filter((it) => !mine.has(it.id) && canList(it).code !== "self").map((it, i) => [it, rank(it), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
-    const inSource = (it) => view.source === "all" || sourceOf(it) === view.source;
-    const hits = () => { const q = view.q.trim().toLowerCase(); return all.filter((it) => inSource(it) && (!view.cat || (it.cats || [it.cat]).includes(view.cat)) && (!q || `${it.name}${it.series || ""}${it.type || ""}${it.brand || ""}`.toLowerCase().includes(q))); };
+    const all = lockedGoods();
     const chip = (on, name, n, fn) => html`<button class="chip ${on ? "is-on" : ""}" type="button" aria-pressed=${String(on)} @click=${fn}>${name}<span class="num">${n}</span></button>`;
     const paintChips = () => {
-      mount(srcHost, [{ id: "all", name: "全部" }, ...S().sources].map((x) => [x, all.filter((it) => x.id === "all" || sourceOf(it) === x.id).length]).filter(([, n]) => n)
-        .map(([x, n]) => chip(view.source === x.id, x.name, n, () => { view.source = x.id; view.cat = ""; view.more = FEW; paintChips(); paint(); })));
-      const pool = all.filter(inSource);
-      const cats = catsOf().filter((c) => !["kr", "cn"].includes(c.id)).map((c) => [c, pool.filter((it) => (it.cats || [it.cat]).includes(c.id)).length]).filter(([, n]) => n);
-      if (view.cat && !cats.some(([c]) => c.id === view.cat)) view.cat = "";
+      const { sources, cats, cat, total } = lockedView(all, view);
+      mount(srcHost, sources.map((x) => chip(view.source === x.id, x.name, x.n, () => { view.source = x.id; view.cat = ""; view.more = FEW; paintChips(); paint(); })));
+      view.cat = cat;
       catHost.hidden = cats.length < 2;
-      mount(catHost, [chip(!view.cat, "全部分類", pool.length, () => { view.cat = ""; view.more = FEW; paintChips(); paint(); }), ...cats.map(([c, n]) => chip(view.cat === c.id, c.name, n, () => { view.cat = c.id; view.more = FEW; paintChips(); paint(); }))]);
+      mount(catHost, [chip(!view.cat, "全部分類", total, () => { view.cat = ""; view.more = FEW; paintChips(); paint(); }), ...cats.map((c) => chip(view.cat === c.id, c.name, c.n, () => { view.cat = c.id; view.more = FEW; paintChips(); paint(); }))]);
     };
     const paint = () => {
-      const xs = hits(), few = xs.slice(0, view.more);
+      const xs = lockedView(all, view).hits, few = xs.slice(0, view.more);
       noteEl.textContent = `${xs.length} 款`;
       mount(grid, few.length ? few.map(LockedCard) : html`<div class="empty sl-lib-empty"><p class="t-title">找不到商品</p><p class="t-caption">換個字，或換一個貨源、分類看看。</p><button class="btn btn-ghost" type="button" @click=${() => { Object.assign(view, { source: "all", cat: "", q: "", more: FEW }); search.value = ""; paintChips(); paint(); }}>看全部</button></div>`);
       mount(moreHost, xs.length > few.length ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => { view.more += FEW * 2; paint(); }}>再看 ${Math.min(FEW * 2, xs.length - few.length)} 款</button>` : null);
@@ -233,8 +254,6 @@ export default function Library({ params }) {
 
   /* ---------- 畫面 ---------- */
 
-  /** 大標下面那一句：這一區的規則，一眼就要看到 */
-  const RULE = { zoare: "有叫貨才能上架：叫貨 → 付款確認 → 上架", own: "自己的貨隨時能上架：填資料 → 存好 → 上架" };
   const paintZone = () => { recs.clear(); bulkHost = null; ruleHost.textContent = RULE[view.zone] || RULE.zoare; mount(zoneHost, view.zone === "own" ? OwnZone() : ZoareZone()); paintBulk(); };
   const tabs = html`<div class="sticky-bar sl-zones">${Seg([{ id: "zoare", name: "ZOARÉ 批發商品" }, { id: "own", name: "我自己的商品" }], view.zone, (id) => { view.zone = id; paintZone(); const top = zoneHost.offsetTop - tabs.offsetHeight - 48; if (el.scrollEl.scrollTop > top) el.scrollEl.scrollTo({ top: Math.max(0, top) }); }, "看哪一區")}</div>`;
   el = Screen({
