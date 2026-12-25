@@ -77,7 +77,7 @@ export function askBlock(item, full = false) {
   return { key: needKey(item), draft: draft(item, full), after: a.text, why: a.why, lock: item.step.gate?.hard ? noUndoText(item.step.gate) : "", ask: full ? whyAsk(item.step) : "" };
 }
 /** 卡住的那一塊：卡在哪、可以怎麼做；help＝要不要放「叫 bot 解決」；more＝按「再試一次」先開一張面板，讓你補一句 */
-export const stuckBlock = (item) => ({ key: needKey(item), why: stuckWhy(item.step), tip: stuckTip(item.step, item.task.round), help: canCall(item), more: !!againWords(item) });
+export const stuckBlock = (item) => ({ key: needKey(item), why: stuckWhy(item.step), tip: stuckTip(item.step, item.task.round), help: canCall(item), more: !!againWords(item), sent: !!item.step.lost });
 export function need(item, full = false) {
   const { task, step, kind } = item, h = needHead(item, clockNow()), stuck = kind === "stuck";
   return {

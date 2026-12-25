@@ -1,7 +1,7 @@
 // 等你處理：要你同意的、卡住的。同意、以後都同意、退回、再試一次、叫 bot 解決，總覽、樹狀圖、任務那幾頁也用這裡的。
 import { getTask } from "../../../app/js/data/console.js";
 import { chiefName } from "../../../app/js/data/crew.js";
-import { KINDS, againWords, agree, agreeAll, agreeFromNow, backWords, callHelp, inboxOf, needShop, sendItBack, tryAgain } from "../../../app/js/console/inbox.js";
+import { KINDS, againWords, agree, agreeAll, agreeFromNow, backWords, callHelp, inboxOf, needShop, sendItBack, tryAgain, wasSent } from "../../../app/js/console/inbox.js";
 import { chiefFace, itemOf, need } from "./kit.js";
 
 /** only＝只看哪一種（那一種沒有了就看全部） */
@@ -27,4 +27,6 @@ export const needActs = {
   sendBack: ({ key, why = "" }) => did(sendItBack(itemOf(key), why)),
   tryAgain: ({ key, more = "" }) => tryAgain(itemOf(key), String(more).slice(0, 200)),
   callHelp: ({ key }) => callHelp(itemOf(key)),
+  /** 領走了沒有回報的：看過了，其實已經送出去了 */
+  wasSent: ({ key }) => wasSent(itemOf(key)),
 };

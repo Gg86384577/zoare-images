@@ -2139,6 +2139,7 @@ export function leaveOut(steps, kinds, text) {
 export const pastBan = (rule, at, until) => (rule.kind === "often" && until ? firstRun(rule, Math.max(at + 1, until)) : nextRun(rule, at));
 export function nextWork(r, skills) {
   let at = r.next, skip = null;
+  const rest = r.rule.kind === "often" ? breaksOf(r, skills, at) : [];
   for (let i = 0; i < 40 && (r.miss?.length || (skills || []).some((k) => k.never && k.until)); i++) {
     const m = missOf(r, at);
     if (m && !m.hold) { skip = { then: "不要做", from: m.from, until: m.until }; at = pastBan(r.rule, at, m.until); continue; }
@@ -2146,9 +2147,19 @@ export function nextWork(r, skills) {
     if (x?.how !== "skip") break;
     skip = x.ban; at = nextRun(r.rule, x.ban.until - 1);
   }
+  for (let i = 0; rest.length && i < 10; i++) { const n = firstRun(r.rule, earliestStart({ avoid: rest }, at)); if (n === at) break; at = n; }
   const m = missOf(r, at), off = m?.hold ? { how: "hold", ban: { then: "先不要做", from: m.from, until: m.until } } : onBan(r, skills || [], at);
   return { at, skip, off: off?.how === "skip" ? null : off };
 }
+/** 這一條說好不做的時段（「中午不要海巡」「假日不要海巡」）：[[從幾分, 到幾分, [星期幾…]]…]，一天從 0 點算起 */
+export function breaksOf(r, skills, now = Date.now()) {
+  if (!(skills || []).some((k) => k.on !== false && k.avoid)) return [];
+  const steps = stepsFor(r.modules || [], r.text);
+  applySkills(steps, skills, r.text, { now });
+  return [...new Map(steps.flatMap((x) => x.avoid || []).map((x) => [JSON.stringify(x), x])).values()];
+}
+/** 接下來七天，這一條說好哪幾段時間不做（「這禮拜天不要海巡」）：[[從, 到]…]。手機沒打開也要照，所以先算好 */
+export const bansAhead = (r, skills, now, far = now + 7 * DAY) => (skills || []).filter((k) => k.never && k.from > now && k.from < far).map((k) => [k.from, onBan(r, skills, k.from)]).filter(([, x]) => x && x.how !== "part").map(([from, x]) => [from, x.ban.until || atTime(from, 0) + DAY]);
 /** 到了日子的規矩：該開始的打開，過了期限的關掉。沒有要動的就回原本那份 */
 export const onDates = (skills, now) => (skills.some((k) => (k.from && k.from <= now) || (k.until && k.until <= now && k.on !== false))
   ? skills.map((k) => (k.from && k.from <= now ? { ...k, on: true, from: undefined } : k.until && k.until <= now && k.on !== false ? nextTurn(k, now) : k)) : skills);
@@ -2311,6 +2322,8 @@ export function autoRule(skills) {
   const wide = (skills || []).filter((k) => k.on !== false && (k.kinds === "all" || (k.effect === "ask" && !k.kinds && fineOf(k) === 0))).sort(inTime), k = wide[wide.length - 1];
   return k?.effect === "auto" && !keepsHard(k) ? k : null;
 }
+/** 老闆親口說過「這一種以後都直接做」、而且現在還算數。後來又說要先問的，只管一部分的（小安的、三千元以下的、新品的），都不算 */
+export const saidFree = (skills, kind) => (!!autoRule(skills) || (skills || []).some((k) => k.on !== false && k.effect === "auto" && fineOf(k) < 2 && (k.kinds === "all" || (k.kinds || k.scope || []).includes(kind)))) && kindStateOf(skills, kind).auto;
 /** 這條規則讓全部的事都直接做（可以有例外；「只有收不回來的才問」那種不算） */
 export const opensAll = (k) => k.kinds === "all" && k.effect === "auto" && !keepsHard(k);
 /** 真正的自動執行：開／關之後的規則。開是多一條「全部直接做」；關是把讓全部直接做的都關掉，回到一種一種看 */

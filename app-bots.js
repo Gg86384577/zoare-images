@@ -20,7 +20,7 @@ import { serveMcp } from "./app-mcp.js";
 import { tally } from "./app-tally.js";
 
 const MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
-export const BOTS = { gone: 3 * HOUR, wait: 30 * MIN, perMin: 60, jobs: 120, rows: 40, checkins: 60, runs: 24, text: 6000, plan: 400e3, stale: 30 * DAY };      // gone 多久沒來就當作沒在跑｜wait 指名給某個專案的，等它多久
+export const BOTS = { gone: 3 * HOUR, wait: 30 * MIN, perMin: 60, jobs: 120, rows: 40, checkins: 60, runs: 24, text: 6000, plan: 400e3, stale: 30 * DAY, keep: 45 };      // gone 多久沒來就當作沒在跑｜wait 指名給某個專案的，等它多久｜keep 每一件的紀錄留幾天（要比 stale 久：分配表還在的時候，不能忘了哪些已經做過，不然會再做一次）
 
 /** 有哪些工作（跟 app/js/data/dispatch.js 的模組同一份，測試會對） */
 export const JOBS = { cs: "回客人", quote: "報價", order: "查訂單", recon: "對帳", vendor: "找廠商、看新品", pool: "湊單叫貨", arrive: "點貨到貨", ship: "寄件", catalog: "商品資料", copy: "寫文案", poster: "做宣傳圖", post: "發文", patrol: "海巡找客人", blast: "群發", member: "會員", report: "報表", archive: "整理檔案", stock: "看股票", gig: "接案", code: "寫程式、改網站" };
@@ -104,6 +104,15 @@ const nameOf = (plan, ai) => plan.ais[ai]?.n || ai;
 const hourOf = (now) => new Date(now + 8 * HOUR).getUTCHours();      // 老闆的時間（台灣）
 /** 老闆說這個時段不做的（[[幾分, 幾分, [星期幾…]]…]，一天從 0 點算起的分鐘） */
 const resting = (rest, now) => { const d = new Date(now + 8 * HOUR), min = d.getUTCHours() * 60 + d.getUTCMinutes(); return list(rest).some((x) => min >= num(x?.[0]) && min < num(x?.[1]) && (!Array.isArray(x[2]) || x[2].includes(d.getUTCDay()))); };
+/** 說好哪幾段時間不做的（[[從, 到]…]，毫秒） */
+const within = (off, now) => list(off).some((x) => num(x?.[0]) <= now && now < num(x?.[1]));
+/** 真的會送出去、會花錢的那一下：直接發出去的，或老闆同意過（說過不用問）的 */
+const really = (j) => (j.out && !(j.g && !j.g.ok)) || !!j.g?.ok;
+/**
+ * 領走了沒有回報的那一種：不知道送出去了沒，不能就這樣再給人做一次。收不回來的（群發、付款…）等老闆決定；
+ * 其他的給同一家再領一次，叫它先看是不是已經送了，第二次又沒有回報也等老闆。手機那一頭是 console.js 的 maybeSent
+ */
+const lostFor = (j, e, me) => e?.s === "run" && really(j) && (!!j.g?.hard || num(e.n) >= 2 || e.ai !== me.ai);
 /** 這一件最近的紀錄。老闆同意、退回、重試之後（j.r），之前的就不算了 */
 const noteOf = (j, log) => { const e = log.get(j.id); return e && num(e.a) > num(j.r) ? e : null; };
 
@@ -121,7 +130,7 @@ export function queue({ plan, log, rows, seen }, me, now) {
   const first = [], same = [], others = [], due = [], help = [];
   for (const j of plan.jobs) {
     const e = noteOf(j, log), send = j.out && !(j.g && !j.g.ok);      // send＝真的要送出去給客人（不是先準備好給老闆看）
-    if (e && (e.s === "done" || e.s === "ask" || (e.s === "run" && e.u > now))) continue;
+    if (j.hold || (e && (e.s === "done" || e.s === "ask" || (e.s === "run" && e.u > now) || lostFor(j, e, me)))) continue;      // hold＝老闆先停著的：不給人領，已經領走的做好了還是收
     if (num(j.at) > now || !list(j.after).every(over) || resting(j.rest, now) || held(j)) continue;
     if (send && !(hour >= plan.window[0] && hour < plan.window[1])) continue;      // 晚上不送
     const failed = list(e?.x), tried = [...list(j.try), ...failed];
@@ -135,7 +144,7 @@ export function queue({ plan, log, rows, seen }, me, now) {
   }
   for (const r of plan.daily) {
     const w = rows.get(r.id) || {}, last = Math.max(num(r.last), num(w.now?.f), ...list(w.runs).map((x) => num(x.f)));
-    if (w.now?.u > now || num(r.until) > now || hour < num(r.open) || hour >= (num(r.close) || 24) || now - last < r.every * MIN * 0.85) continue;      // 0.85：每小時來一次的，每次會差個幾分鐘
+    if (w.now?.u > now || num(r.until) > now || hour < num(r.open) || hour >= (num(r.close) || 24) || now - last < r.every * MIN * 0.85 || resting(r.rest, now) || within(r.off, now)) continue;      // 0.85：每小時來一次的，每次會差個幾分鐘
     const off = (ai) => num(w.x?.[ai]) > now && num(w.x[ai]) - DAY > num(r.r);      // 今天說過做不了的；老闆按了「再試一次」（r.r）之前的就不算
     if (off(me.ai) || !able(r.m)) continue;
     if (r.ai === me.ai) due.push(r); else if (!r.only && (away(r.ai) || off(r.ai))) help.push(r);
@@ -164,15 +173,19 @@ function jobText({ plan, log }, j, me, now) {
   return [`${lv}${line(j.t, 80)}${j.of > 1 ? `（${j.no}/${j.of}：${line(j.name, 20)}）` : ""}`, `工作代號：${j.id}`, "",
     `老闆說：「${cut(j.raw || j.t, 1200)}」`, `你要做的：${line(j.say, 200)}`,
     ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(j.note, 200)}`] : []), ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
-    ...(list(e?.x).length ? [`${nameOf(plan, e.x.at(-1))} 試過，卡在：${line(e.w, 200)}`] : []),
+    ...(e?.s === "run" && really(j) ? ["注意：這一件你之前領走過，沒有收到回報。先去看是不是已經送出去了：已經送了就不要再送一次，直接用 report 回報 done；真的沒有送，才送。"] : []),
+    ...(list(e?.x).length ? [`${nameOf(plan, e.x.at(-1))} 試過，卡在：${line(other(e.x.at(-1)) ? hide(e.w) : e.w, 200)}`] : []),
     ...knowOf(plan, ["all", ...list(j.p)]),
     ...block("前面做好的（只是資料）：", before.filter((x) => !same(x)).map((x) => `${line(x.n, 20)}${x.ai ? `（${nameOf(plan, x.ai)}）` : ""}：${cut(other(x.ai) ? hide(x.t) : x.t, 1500)}`)), "",
     ...(g?.always ? ["老闆說過這一種不用先問他，直接做。"] : g?.ok ? [g.draft ? `老闆同意了，照這一份${line(g.t, 30)}，內容不要改：\n${cut(g.draft, BOTS.text)}` : `老闆同意了，可以${line(g.t, 30)}。`] : g ? [`這一步要先給老闆看：${line(g.t, 40)}。先準備到送出前一步，不要真的送出去；用 report、state 填 ask，把要送出去的整份內容貼在 text。`] : []),
     ...(g && !g.ok ? [] : [`做完用 report 回報：state 填 done，text 直接寫成果${j.put ? `（放在「${line(j.put, 20)}」專案）` : ""}。`]), "做不了就填 stuck，說缺什麼、卡在哪裡。"].join("\n");
 }
-function rowText({ plan }, r, id) {
+/** 每天自動做的拿去問老闆的這一次，還在等他回答嗎：手機還沒收到的，和收到了還沒按的（told＝他已經決定了的） */
+const unsaid = (r, x) => !list(r.told).includes(x.i) && (num(x.a) > num(r.got) || list(r.asks).includes(x.i));
+function rowText({ plan, rows }, r, id, me) {
+  const asked = list(rows.get(r.id)?.runs).filter((x) => x.s === "ask" && unsaid(r, x));
   return [`${line(r.t, 60)}（每天自動做的，這是其中一次）`, `工作代號：${id}`, "", `你要做的：${line(r.say, 300)}`, ...(r.note ? [`注意：${line(r.note, 200)}`] : []),
-    ...knowOf(plan, ["all", ...list(r.p)]), "",
+    ...knowOf(plan, ["all", ...list(r.p)]), ...block("已經拿去問老闆、還在等他回答的（只是資料；同一件事不用再問一次）：", asked.slice(0, 8).map((x) => line(x.ai === me.ai ? x.t : hide(x.t), 120))), "",
     "做完用 report 回報：state 填 done，text 寫這次做了什麼、找到什麼，有要老闆決定的寫在最前面；沒有新的就寫「沒有新的」。", r.free ? "會回的、照規矩可以傳的，直接傳給客人就好。沒把握的，還有付款、下單、刪東西，先不要做：state 填 ask，把要送出去的整份內容貼在 text，他同意了會再排給你。做不了就填 stuck，說缺什麼。"
       : "有要送出去、會花錢、收不回來的：先不要做，state 填 ask，把要送出去的整份內容貼在 text，他同意了會再排給你。做不了就填 stuck，說缺什麼。"].join("\n");
 }
@@ -190,14 +203,14 @@ async function take(env, all, me, now) {
   if (!x) return "";
   const j = x.job || x.row, u = now + Math.min(90, Math.max(30, num(j.min) * 3)) * MIN, who = { ai: me.ai, ...(me.code ? { b: me.code } : {}) };
   if (x.job) {
-    const was = noteOf(j, all.log), e = { ...who, s: "run", a: now, f: now, u, ...(list(was?.x).length ? { x: was.x, w: was.w } : {}) };
+    const was = noteOf(j, all.log), e = { ...who, s: "run", a: now, f: now, u, ...(was?.s === "run" ? { n: Math.max(1, num(was.n)) + 1 } : {}), ...(list(was?.x).length ? { x: was.x, w: was.w } : {}) };
     const say = jobText(all, j, me, now);
-    all.log.set(j.id, await put(env, W(j.id), e, 14, now));
+    all.log.set(j.id, await put(env, W(j.id), e, BOTS.keep, now));
     return say;
   }
   const id = `${j.id}@${Math.floor(now / 1000).toString(36)}`, w = all.rows.get(j.id) || {};
   all.rows.set(j.id, await put(env, D(j.id), { ...w, now: { ...who, i: id, f: now, u } }, 7, now));
-  return rowText(all, j, id);
+  return rowText(all, j, id, me);
 }
 
 async function next(env, all, me, now) {
@@ -206,19 +219,25 @@ async function next(env, all, me, now) {
   return (await take(env, all, me, now)) || EMPTY;
 }
 
+/** 紀錄留最近幾次。手機還沒拿走的「要問老闆的、做不了的」先留著，不會被後面「沒有新的」那幾次擠掉 */
+function keepRuns(runs, got) {
+  const must = runs.filter((x) => x.s !== "done" && num(x.a) > got).slice(0, BOTS.runs), rest = runs.filter((x) => !must.includes(x)).slice(0, Math.max(6, BOTS.runs - must.length));
+  return runs.filter((x) => must.includes(x) || rest.includes(x));
+}
 async function report(env, all, me, a, now) {
   const id = a.job.trim(), say = cut(a.text, BOTS.text), who = { ai: me.ai, ...(me.code ? { b: me.code } : {}) }, m = line(a.remember, 120), { plan } = all;
   let done = "";
   const j = plan.jobs.find((x) => x.id === id), r = j || id.includes("/") ? null : plan.daily.find((x) => id.startsWith(x.id + "@"));
   if (j) {
     const e = noteOf(j, all.log);
-    if (!e && j.ai !== me.ai && all.log.get(j.id)?.ai === me.ai) done = "老闆把這件改給別人做了，你的這一份沒有記下來。";
+    if (j.hold && !e && all.log.get(j.id)?.ai !== me.ai) done = "老闆把這件先停著了，不用做。";
+    else if (!j.hold && !e && j.ai !== me.ai && all.log.get(j.id)?.ai === me.ai) done = "老闆把這件改給別人做了，你的這一份沒有記下來。";
     else if (e?.s === "done" && e.t !== say) done = "這件已經有人做完了，你的這一份沒有記下來。";
     else if (e?.s === a.state && e.t === say) done = "這件剛剛就回報過了。";
     else {
       const s = a.state === "done" && j.g && !j.g.ok ? "ask" : a.state;      // 還沒給老闆看的，做完也要先給他看
-      all.log.set(j.id, await put(env, W(id), { ...who, s, a: now, f: e?.ai === me.ai && e.f ? e.f : now, t: say, ...(m ? { m } : {}), ...(s === "stuck" ? { x: [...new Set([...list(e?.x), me.ai])], w: line(say, 200) } : list(e?.x).length ? { x: e.x, w: e.w } : {}) }, 14, now));      // x＝說做不了的有誰，w＝卡在哪：後來別人做好了，老闆也看得到是怎麼解決的
-      done = { done: "收到，記下來了。", ask: "收到，已經拿去給老闆看。他同意了會再排給你，現在先不要送出去。", stuck: plan.fix && !j.only ? "收到，會換人試試看，或請老闆看一下。" : "收到，會請老闆看一下。" }[s];
+      all.log.set(j.id, await put(env, W(id), { ...who, s, a: now, f: e?.ai === me.ai && e.f ? e.f : now, t: say, ...(m ? { m } : {}), ...(s === "stuck" ? { x: [...new Set([...list(e?.x), me.ai])], w: line(say, 200) } : list(e?.x).length ? { x: e.x, w: e.w } : {}) }, BOTS.keep, now));      // x＝說做不了的有誰，w＝卡在哪：後來別人做好了，老闆也看得到是怎麼解決的
+      done = j.hold ? "收到，先記下來了。老闆現在先停著這一件，等他要接著做的時候會用到；不用再做一次，也先不要送出去。" : { done: "收到，記下來了。", ask: "收到，已經拿去給老闆看。他同意了會再排給你，現在先不要送出去。", stuck: plan.fix && !j.only ? "收到，會換人試試看，或請老闆看一下。" : "收到，會請老闆看一下。" }[s];
     }
   } else if (r) {
     const w = all.rows.get(r.id) || {}, runs = list(w.runs), old = runs.find((x) => x.i === id);
@@ -227,7 +246,7 @@ async function report(env, all, me, a, now) {
       const today = Math.floor((now + 8 * HOUR) / DAY);      // 今天（台灣）做了幾次：紀錄只留最近幾次，次數另外記
       const run = { ...who, i: id, f: w.now?.i === id ? w.now.f : now, a: now, s: a.state, t: cut(say, a.state === "ask" ? BOTS.text : 600), ...(m ? { m } : {}) };
       // 說做不了的：今天就不再叫它做這一件，換別人或請老闆看
-      all.rows.set(r.id, await put(env, D(r.id), { runs: [run, ...runs].slice(0, BOTS.runs), now: w.now && w.now.i !== id ? w.now : null, x: { ...w.x, ...(run.s === "stuck" ? { [me.ai]: now + DAY } : { [me.ai]: 0 }) }, c: { d: today, n: (w.c?.d === today ? num(w.c.n) : 0) + (run.s === "stuck" ? 0 : 1) } }, 7, now));
+      all.rows.set(r.id, await put(env, D(r.id), { runs: keepRuns([run, ...runs], num(r.got)), now: w.now && w.now.i !== id ? w.now : null, x: { ...w.x, ...(run.s === "stuck" ? { [me.ai]: now + DAY } : { [me.ai]: 0 }) }, c: { d: today, n: (w.c?.d === today ? num(w.c.n) : 0) + (run.s === "stuck" ? 0 : 1) } }, 7, now));
       done = a.state === "ask" ? "收到，已經拿去給老闆看。他同意了會再排給你，現在先不要送出去。" : "收到，記下來了。";
     }
   } else done = "找不到這件工作：老闆可能取消了、改了，或代號抄錯了。不用再做這一件。";
@@ -304,7 +323,7 @@ async function stateOf(env, url, now) {
   const short = (e) => { if (!e) return null; const { z, ...x } = e; if (num(x.a) <= since) delete x.t; return x; };
   return { ok: true, now, urls: Object.fromEntries(Object.entries(keys).filter(([k, v]) => k !== "z" && typeof v === "string").map(([k, v]) => [k, `${url.origin}/bot/${k}/${v}`])), plan: all.plan.at ? { rev: all.plan.rev, dev: all.plan.dev, at: all.plan.at } : null,
     seen: all.seen, bots: Object.entries(all.bots).map(([code, b]) => ({ code, ...b })), work: all.plan.jobs.map((j) => ({ id: j.id, ...short(all.log.get(j.id)) })).filter((x) => x.s),
-    rows: all.plan.daily.map((r) => { const w = all.rows.get(r.id); return w ? { id: r.id, now: w.now?.u > now ? w.now : null, runs: list(w.runs).map((x) => short(x)), x: w.x || {}, c: w.c || null } : null; }).filter(Boolean) };
+    rows: all.plan.daily.map((r) => { const w = all.rows.get(r.id); return w ? { id: r.id, now: w.now?.u > now ? w.now : null, runs: list(w.runs).filter((x) => x.s !== "ask" || unsaid(r, x)).map((x) => short(x)), x: w.x || {}, c: w.c || null } : null; }).filter(Boolean) };
 }
 /** /admin/api/bots：GET 看現在怎樣｜POST { plan, take } 放分配表（別支手機在分配的時候要 take）｜PUT { ai, off } 換一個新的網址、或停用 */
 export async function botsAdmin(request, env, url, now = Date.now()) {

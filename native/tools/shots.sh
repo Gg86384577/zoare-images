@@ -5,6 +5,7 @@
 # 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
 # 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
 # 字裡有「桌面」：最後再把兩個 app 的小工具真的放到模擬器的桌面上、真的按一下（ios/QBITests），照片是 q-home-、home- 開頭。
+# 字裡有「正式版」：最後再編一次真的 iPhone 用的正式版（不簽名、不能裝），看編不編得過、多大。
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
@@ -87,6 +88,19 @@ home() {
   xcrun simctl spawn "$SIM" log show --style compact --last 12m --predicate 'process == "QBIWidgets" OR process == "ZoareWidgets" OR (process == "chronod" AND eventMessage CONTAINS "tw.zoare" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
 }
 [[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
+# 真的 iPhone 用的正式版：跟上面拍照用的不一樣（最佳化、另一種晶片、拍照用的那幾段都拿掉），所以要另外編一次才知道過不過
+real() {
+  local scheme app code
+  for scheme in ZOARE QBI; do
+    xcodebuild -project ios/Zoare.xcodeproj -scheme "$scheme" -configuration Release -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath ios/build/rel \
+      COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build > "ios/build/$scheme-real.txt" 2>&1; code=$?
+    grep -E "(error|warning): " "ios/build/$scheme-real.txt" | grep -v "appintentsmetadataprocessor" | sort -u | head -60
+    [ $code = 0 ] || { echo "正式版：${scheme} 編不過（${code}）"; tail -25 "ios/build/$scheme-real.txt"; BROKE=$code; continue; }
+    app="ios/build/rel/Build/Products/Release-iphoneos/$scheme.app"
+    echo "正式版：${scheme} 編好了 $(date +%T)，$(du -sm "$app" | cut -f1) MB；裡面的小工具：$(ls "$app/PlugIns" 2>/dev/null | tr '\n' ' ')"; du -sm "$app"/* | sort -rn | head -6
+  done
+}
+[[ "正式版" =~ ${ONLY:-^$} ]] && real
 echo "全部做完 $(date +%T)"
 LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 25m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
 echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30

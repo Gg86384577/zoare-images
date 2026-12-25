@@ -12,7 +12,7 @@ import { Shot, pageOf } from "../core/shot.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { loadCatalog, catalogReady, freshItems, listPools } from "../data/catalog.js";
 import { badgeOf, leadText } from "../data/rules.js";
-import { desk, clockNow, inbox, plan, getTask, getSkill, approveAll, agreeAlways, reject, rejectText, retry, helpNow, fixesItself, isAuto, isReal } from "../data/console.js";
+import { desk, clockNow, inbox, plan, getTask, getSkill, approveAll, agreeAlways, reject, rejectText, retry, helpNow, alreadySent, fixesItself, isAuto, isReal } from "../data/console.js";
 import { getModule, earliestStart, opensAt, kindsOf, askName } from "../data/dispatch.js";
 import { onceHere, spareAis, staysWith } from "../data/work.js";
 import { chiefName, getAi } from "../data/crew.js";
@@ -430,8 +430,10 @@ export function tryAgain({ task, step }, more = "") {
   const s = getTask(task.id)?.steps.find((x) => x.id === step.id);
   toast(isReal() ? (more.trim() ? `記下來了，${onceHere(s || step, "接著做")}` : `好，${onceHere(s || step, "再試一次")}`) : `再試一次了，「${whoText(step)}」重新開始`, { icon: "refresh" });
 }
+/** 領走了沒有回報的：你去看過，其實已經送出去了 */
+export function wasSent({ task, step }) { alreadySent(task.id, step.id); toast("好，記成做完了", { icon: "check" }); }
 /** 再試之前可以補一句（真的有 AI 在做、不是每天自動做的那種）：面板要寫的字。它缺什麼，補了再試才有用 */
-export const againWords = ({ task, step }) => (isReal() && !task.round ? { name: "再試一次", body: `它說：${stuckWhy(step)}`, label: "要補充什麼？（可以不寫）", hint: "最多 200 個字，來做的那個 AI 會看到。密碼不要寫在這裡。", eg: "例如：價格是 NT$320" } : null);
+export const againWords = ({ task, step }) => (isReal() && !task.round && !step.lost ? { name: "再試一次", body: `它說：${stuckWhy(step)}`, label: "要補充什麼？（可以不寫）", hint: "最多 200 個字，來做的那個 AI 會看到。密碼不要寫在這裡。", eg: "例如：價格是 NT$320" } : null);
 export function askAgain(item) {
   const w = againWords(item);
   if (!w) { tryAgain(item); return null; }
@@ -469,6 +471,7 @@ export function stuckTip(step, round = 0) {
 function realTip(step, round) {
   const names = (step.tried || []).map((id) => getAi(id)?.name).filter(Boolean), other = spareAis(step);
   if (desk.get().modulesOn[step.module] === false) return `「${getModule(step.module)?.name}」關著。打開它，或換別的 bot 做。`;
+  if (step.lost) return "先去看一下送出去了沒：送了按「已經送了」，沒有送再按「再試一次」。";
   if (round) return "今天先不做這一件了。處理好按「再試一次」，它就會再來。";
   if (!other.length) return sp(`${staysWith(step) || (names.length > 1 ? `${names.join("、")} 都試過了` : `${names[0] || "它"} 試過了，沒有別的 AI 可以接手`)}。補上它缺的，再試一次。`);
   return sp(`${names.length ? `${names.join("、")} 試過了。` : ""}補上它缺的再試一次，或叫別的 AI 接手。`);
@@ -476,7 +479,9 @@ function realTip(step, round) {
 /** 要不要放「叫 bot 解決」：平常它們自己會來，關掉的時候才要按；真的有 AI 在做的，還要有別家可以接手 */
 export const canCall = (item) => (isReal() ? !item.task.round && spareAis(item.step).length > 0 : !fixesItself());
 /** 卡住的那幾顆按鈕。first＝最左邊那一顆（看細節、改派） */
-export const StuckActs = (item, first) => (!canCall(item)
+export const StuckActs = (item, first) => (item.step.lost
+  ? html`${first}<button class="btn btn-soft" type="button" @click=${() => askAgain(item)}>再試一次</button><button class="btn btn-dark" type="button" @click=${() => wasSent(item)}>已經送了</button>`
+  : !canCall(item)
   ? html`${first}<button class="btn btn-dark" type="button" @click=${() => askAgain(item)}>再試一次</button>`
   : html`${first}<button class="btn btn-soft" type="button" @click=${() => askAgain(item)}>再試一次</button><button class="btn btn-dark" type="button" @click=${() => callHelp(item)}>叫 bot 解決</button>`);
 

@@ -11,7 +11,7 @@
 
 import { sp } from "../core/format.js";
 import { desk, clockNow, nowOf, turnTask, setPacer, setSettings, gapOf, ranToday } from "./console.js";
-import { MIN, HOUR, DAY, DAY_OPEN, DAY_CLOSE, everyText, oftenText, firstRun } from "./dispatch.js";
+import { MIN, HOUR, DAY, DAY_OPEN, DAY_CLOSE, everyText, oftenText, firstRun, nextWork } from "./dispatch.js";
 import { botOf, aiOf, getAi, getBot, matesOf } from "./crew.js";
 import { outlook, latestLook, dayText } from "./usage.js";
 
@@ -128,7 +128,7 @@ export function listDaily(now = clockNow()) {
   return s.recurring.filter((r) => r.rule.kind === "often").sort((a, b) => at(a) - at(b) || (a.at || 0) - (b.at || 0)).map((r) => {
     const p = paceOf(r, now), open = s.tasks.find((t) => (t.from === r.id || t.now === r.id) && !["done", "cancelled"].includes(t.state)), on = r.on !== false && (!r.daily || dailyOn());
     const step = open?.steps.find((x) => x.state === "run" || x.state === "wait"), bot = (step?.bot && getBot(step.bot)) || (p.bot && getBot(p.bot)) || botOf(r.modules[0]);
-    return { r, id: r.id, title: r.title, does: dailyOf(r)?.does || "", icon: dailyOf(r)?.icon || "clock", bot, ai: getAi(bot?.ai), on, n: ranToday(r, now), last: r.last || 0, next: r.next, pace: p, task: open || null, state: !on ? "off" : step?.state === "wait" ? "need" : step ? "run" : p.stop ? "stop" : "idle" };
+    return { r, id: r.id, title: r.title, does: dailyOf(r)?.does || "", icon: dailyOf(r)?.icon || "clock", bot, ai: getAi(bot?.ai), on, n: ranToday(r, now), last: r.last || 0, next: nextWork(r, s.skills).at, pace: p, task: open || null, state: !on ? "off" : step?.state === "wait" ? "need" : step ? "run" : p.stop ? "stop" : "idle" };
   });
 }
 /** 換步調：下一次馬上照新的算，不用等上一個間隔過完 */

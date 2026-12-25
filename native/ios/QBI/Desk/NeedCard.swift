@@ -11,7 +11,7 @@ struct Draft: Decodable, Equatable {
 }
 struct Ask: Decodable, Equatable { var key: String, draft: Draft, after: String, why: String, lock: String, ask: String }
 /// help＝要不要放「叫 bot 解決」；more＝按「再試一次」先開面板，可以補一句
-struct Stuck: Decodable, Equatable { var key: String, why: String, tip: String, help: Bool, more: Bool }
+struct Stuck: Decodable, Equatable { var key: String, why: String, tip: String, help: Bool, more: Bool, sent: Bool }      // sent＝領走了沒有回報：可能已經送出去了，讓他說送了沒
 struct Need: Decodable, Equatable, Identifiable {
     var key: String, task: String, title: String, meta: String, say: String
     var face: Face?
@@ -129,7 +129,8 @@ struct StuckActs: View {
     @Environment(Shell.self) private var shell
     @Environment(Desk.self) private var desk
     var body: some View {
-        Button("再試一次") { if s.more { desk.open(.again(s.key)) } else { Task { await shell.act("tryAgain", ["key": .str(s.key)]) } } }.buttonStyle(Pale(kind: s.help ? .white : .ink))
+        Button("再試一次") { if s.more { desk.open(.again(s.key)) } else { Task { await shell.act("tryAgain", ["key": .str(s.key)]) } } }.buttonStyle(Pale(kind: s.help || s.sent ? .white : .ink))
+        if s.sent { Button("已經送了") { Task { await shell.act("wasSent", ["key": .str(s.key)]) } }.buttonStyle(Pale(kind: .ink)) }
         if s.help { Button("叫 bot 解決") { Task { await shell.act("callHelp", ["key": .str(s.key)]) } }.buttonStyle(Pale(kind: .ink)) }
     }
 }

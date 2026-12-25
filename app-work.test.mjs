@@ -123,9 +123,9 @@ test("AI 自己拿來問的（本來不用問的事）：一樣等你；說了�
   C.setSettings({ window: [9, 21] }); assert.equal(step(id).state, "wait", "改別的設定不會把它問的問題弄不見"); C.approve(id, "s1"); await L.sync({ look: false }); const { t } = await does("grok", "回好了"); assert.ok(t.includes("老闆同意了，照這一份回給客人")); assert.equal(T(id).state, "done");
 });
 
-test("暫停、取消、改派：手上那一份不算；繼續之後馬上有人可以領", async () => {
+test("暫停、取消、改派：先停著的沒有人領得到，繼續之後馬上有人可以領；取消的、改給別人的，手上那一份不算", async () => {
   await quiet();
-  const id = await give("寫一篇開箱文案"), t = await ai("chatgpt", "next_work"); await L.sync(); C.pause(id); await L.sync({ look: false }); clock += 1000; assert.ok((await ai("chatgpt", "report", { job: jobIn(t), state: "done", text: "x" })).startsWith("找不到這件工作"));
+  const id = await give("寫一篇開箱文案"), t = await ai("chatgpt", "next_work"); await L.sync(); C.pause(id); await L.sync({ look: false }); clock += 1000; for (const who of ["chatgpt", "claude", "grok"]) assert.equal(jobIn(await ai(who, "next_work")), "", "停著的不派");
   C.resume(id); await L.sync({ look: false }); const again = await ai("chatgpt", "next_work"); assert.equal(jobIn(again), jobIn(t)); await L.sync(); clock += 1000;
   C.reassign(id, "s1", "copy", W.listBots("claude")[0].id); await L.sync({ look: false }); assert.ok((await ai("chatgpt", "report", { job: jobIn(t), state: "done", text: "A" })).startsWith("老闆把這件改給別人做了")); await does("claude", "B"); assert.equal(step(id).out, "B");
   const two = await give("寫一段文案"), b = await ai("chatgpt", "next_work"); C.cancel(two); await L.sync({ look: false }); assert.ok((await ai("chatgpt", "report", { job: jobIn(b), state: "done", text: "x" })).startsWith("找不到這件工作"));
@@ -264,4 +264,101 @@ test("手機什麼時候放、什麼時候看：改完等 7 秒、按了復原�
     // 登入過期：不會一直敲門
     env.LINE_CHANNEL_SECRET = "換過了"; await wait(6 * MIN); assert.equal(K.link.get().error, "login"); took(); await wait(20 * MIN); assert.equal(took(), ""); env.LINE_CHANNEL_SECRET = "test"; await show(false); await show(true); assert.equal(K.link.get().error, "", "重新登入了就自己接回來");
   } finally { await show(false); globalThis.document = doc; globalThis.fetch = was; t.mock.timers.reset(); }
+});
+
+/* ------------------------------------------------------------------ 獨立複查找到的（2026-12-25）：每一條先寫成會失敗的測試，才改程式 */
+
+/** 一直領、把別的先做掉，直到領到開頭是 re 的那一件；沒有就是空字串 */
+async function until(who, re) { for (let i = 0; i < 8; i++) { const t = await ai(who, "next_work"); if (re.test(t)) return t; if (!jobIn(t)) return ""; await ai(who, "report", { job: jobIn(t), state: "done", text: "沒有新的" }); } return ""; }
+const GUEST = /^回客人的訊息/, PATROL = /^海巡找客人/, SENDS = "直接傳給客人就好", FIRST = "先不要做，state 填 ask", put = () => L.sync({ look: false });
+const say = async (who, t, text, state = "done", min = 1) => { clock += min * MIN; const back = await ai(who, "report", { job: jobIn(t), state, text }); C.syncClock(clock); await L.sync(); return back; };
+
+test("每天自動做的要不要先問：說過兩次的算後面那一次；只說小安的，不會變成每一個客人都直接傳", async () => {
+  await met();
+  C.give("以後回客人都直接回，不用問我"); await put(); assert.ok((await until("grok", GUEST)).includes(SENDS));
+  go(HOUR); C.give("以後回客人都先給我看過"); await put(); assert.ok((await until("grok", GUEST)).includes(FIRST), "後來說要先看過的");
+  C.give("以後海巡都直接傳，不用問我"); await put(); const p = await until("muse", PATROL); assert.ok(p.includes(SENDS)); await say("muse", p, "沒有新的"); go(HOUR + 5 * MIN); C.give("以後海巡找到人都先給我看過"); await put(); assert.ok((await until("muse", PATROL)).includes(FIRST), "海巡也一樣，照後面那一句");
+  C.desk.reset(); C.openDesk(clock); D.layDaily(clock); C.setAuto(true); go(MIN); C.give("以後海巡傳給客人都先問我"); assert.equal(C.goesFree("patrol"), false, "開了自動執行，後來又說這一種要先問"); assert.equal(C.goesFree("post"), true);
+  C.desk.reset(); C.openDesk(clock); D.layDaily(clock); for (const x of ["以後小安的訊息都直接回", "以後新品發文都直接發", "以後三千元以下的報價都直接報"]) C.give(x); assert.deepEqual(["cs", "post", "quote"].map((k) => C.goesFree(k)), [false, false, false], "只管一部分的");
+});
+
+test("AI 特地拿來問的（本來可以直接傳，還是來問）：改別的規矩不會自己變成同意；講到退錢、付款的也不會", async () => {
+  await met();
+  let t = await until("grok", GUEST); await say("grok", t, "回小美：有現貨", "ask"); C.agreeAlways(C.inbox()[0].task.id, C.inbox()[0].step.id); await put(); t = await until("grok", /照這一份/); assert.ok(t.includes("回小美：有現貨")); await say("grok", t, "傳好了"); go(25 * MIN);
+  t = await until("grok", GUEST); assert.ok(t.includes(SENDS)); await say("grok", t, "小美要退 3,000 元，要退嗎？同意我就退", "ask"); assert.equal(C.inbox().length, 1);
+  C.setAsk("poster", false); assert.deepEqual(C.inbox().map((x) => x.step.draft), ["小美要退 3,000 元，要退嗎？同意我就退"], "改宣傳圖的規矩，跟退錢沒有關係"); C.setSettings({ window: [9, 21] }); assert.equal(C.inbox().length, 1);
+});
+
+test("還沒說過「以後都同意」的時候拿來問的：說了之後，一般的回覆放行；講到錢的留著，要你自己看過", async () => {
+  await met(); let t = await until("muse", PATROL); await say("muse", t, "回 A：有現貨可以批", "ask"); go(HOUR); t = await until("muse", PATROL); await say("muse", t, "回 B：可以先幫您下單、付款", "ask"); go(HOUR); t = await until("muse", PATROL); await say("muse", t, "回 C：這款有三個顏色", "ask");
+  const three = C.inbox(); assert.equal(three.length, 3); const c = three.find((x) => x.step.draft.startsWith("回 C")); C.agreeAlways(c.task.id, c.step.id); assert.deepEqual(C.inbox().map((x) => x.step.draft), ["回 B：可以先幫您下單、付款"]);
+});
+
+test("「不是 8000，是 9000」：AI 照舊的數字寫好的那一份不算，重新給它做；手上那一份晚一點才交的也不算", async () => {
+  await quiet();
+  const id = await give("報價給小安 8000 元"); await does("grok", "小安您好，報價 8000 元", { state: "ask", min: 1 }); assert.equal(step(id).draft, "小安您好，報價 8000 元");
+  assert.equal(C.give("不是 8000，是 9000").stopped[0]?.how, "fix"); await put(); go(MIN); await L.sync(); assert.equal(C.inbox().length, 0, "舊的那一份不會又跑回來"); assert.ok(T(id).raw.includes("9000"));
+  const t = await ai("grok", "next_work"); assert.ok(t.includes("9000") && !t.includes("8000"), t); await L.sync(); assert.equal(step(id).state, "run");
+  C.give("不是 9000，是 9500"); await put(); await say("grok", t, "小安您好，報價 9000 元", "ask"); assert.equal(C.inbox().length, 0, "照舊的數字做的，晚交也不算");
+  await does("grok", "小安您好，報價 9500 元", { state: "ask", min: 1 }); assert.deepEqual(C.inbox().map((x) => x.step.draft), ["小安您好，報價 9500 元"]); C.approve(id, step(id).id); await put(); assert.ok((await ai("grok", "next_work")).includes("照這一份報價給客人".slice(0, 4)));
+});
+
+test("群發、付款同意之後，領走了沒有回報：不會自己再送一次，手機上說清楚、你決定；晚一點才回報的照樣收", async () => {
+  await quiet();
+  const id = await give("寫一篇結單文案，群發給所有客人"); await does("chatgpt", "今天晚上 8 點結單"); const n = C.inbox()[0]; C.approve(id, n.step.id); await put(); const who = K.planForBots().jobs[0].ai;
+  const t = await ai(who, "next_work"); assert.ok(t.includes("老闆同意了，照這一份")); await L.sync(); assert.equal(step(id, 1).state, "run");
+  go(40 * MIN); await L.sync(); for (let i = 0; i < 3; i++) { assert.equal(jobIn(await ai(who, "next_work")), "", "不知道送出去了沒：不能再送一次"); go(HOUR); await L.sync(); }
+  assert.deepEqual([step(id, 1).state, C.inbox().map((x) => x.kind).join()], ["stuck", "stuck"]); assert.ok(I.stuckWhy(step(id, 1)).includes("可能已經送出去了"), I.stuckWhy(step(id, 1))); assert.equal(I.canCall(C.inbox()[0]), false, "不換別家做"); assert.ok(I.stuckTip(step(id, 1)).includes("「已經送了」")); assert.equal(I.againWords(C.inbox()[0]), null, "不是缺東西：不用問要補充什麼");
+  await say(who, t, "群發好了，312 人"); assert.deepEqual([T(id).state, step(id, 1).out], ["done", "群發好了，312 人"], "晚一點才回報");
+  // 手機一直沒開的：打開的時候也一樣說得清楚；按了「再試一次」才會再給
+  const two = await give("寫一篇新品文案，群發給所有客人"); await does("chatgpt", "新品到了"); C.approve(two, "s2"); await put(); assert.ok(jobIn(await ai(who, "next_work"))); clock += 5 * HOUR; C.syncClock(clock); await L.sync(); assert.equal(step(two, 1).state, "stuck"); assert.equal(jobIn(await ai(who, "next_work")), "");
+  C.retry(two, "s2"); await put(); const again = await ai(who, "next_work"); assert.ok(again.includes("老闆同意了，照這一份")); await say(who, again, "群發好了"); assert.equal(T(two).state, "done");
+  // 你去看過，真的送了：記成做好了，後面接著做，也不會再派給誰
+  const three = await give("寫一篇補貨文案，群發給所有客人，再整理成一份報表"); await does("chatgpt", "補貨到了"); const at = T(three).steps.findIndex((x) => x.module === "blast"); C.approve(three, step(three, at).id); await put(); await ai(who, "next_work"); go(3 * HOUR); await L.sync(); assert.equal(step(three, at).state, "stuck");
+  C.alreadySent(three, step(three, at).id); await put(); assert.equal(step(three, at).state, "done"); assert.ok(!K.planForBots().jobs.some((j) => j.id === `${three}/${step(three, at).id}`)); await L.sync(); assert.equal(step(three, at).state, "done", "伺服器那一筆舊的不會又變回來"); assert.equal(C.inbox().length, 0);
+});
+
+test("發文、回一個客人，領走了沒有回報：同一家再領一次，叫它先看是不是已經送了；又沒有回報就來找你", async () => {
+  await quiet();
+  const id = await give("寫一篇文案發到 FB"); await does("chatgpt", "聖誕貼文"); C.approve(id, "s2"); await put(); const t = await ai("grok", "next_work"); assert.ok(!t.includes("已經送")); await L.sync(); go(40 * MIN); await L.sync(); assert.equal(step(id, 1).state, "todo");
+  assert.equal(jobIn(await ai("claude", "next_work")), "", "別家不接"); const b = await ai("grok", "next_work"); assert.equal(jobIn(b), jobIn(t)); assert.ok(b.includes("先去看是不是已經送出去了") && b.includes("不要再送一次"), b); await L.sync(); assert.equal(step(id, 1).state, "run");
+  go(40 * MIN); await L.sync(); assert.equal(jobIn(await ai("grok", "next_work")), ""); assert.equal(step(id, 1).state, "stuck"); await say("grok", b, "剛剛就發好了：https://example.com/p/1"); assert.equal(T(id).state, "done");
+  // 領走之後三個小時都沒有再來：不等它了，來找你
+  const two = await give("寫一篇文案發到 IG"); await does("chatgpt", "第二篇"); C.approve(two, "s2"); await put(); await ai("grok", "next_work"); go(2 * HOUR); await L.sync(); assert.equal(step(two, 1).state, "todo", "先等它再來"); go(3 * HOUR); await L.sync(); assert.equal(step(two, 1).state, "stuck");
+});
+
+test("做到一半改規矩、暫停、關掉功能：它做好的收下來，不會叫它重做、也不會又問一次", async () => {
+  await quiet();
+  const id = await give("寫一篇文案發到 FB"); await does("chatgpt", "第一篇"); C.agreeAlways(id, "s2"); await put(); const t = await ai("grok", "next_work"); assert.ok(t.includes("不用先問他")); await L.sync(); C.setAsk("post", false); await put(); assert.equal(step(id, 1).state, "run", "已經叫它去發了：這一次讓它做完");
+  await say("grok", t, "發好了：https://example.com/p/2"); assert.equal(T(id).state, "done"); assert.equal(C.inbox().length, 0); const next = await give("寫一篇文案發到 IG"); await does("chatgpt", "第二篇"); assert.equal(C.inbox()[0]?.task.id, next, "下一次照新的規矩先問");
+  C.cancel(next); await put(); const two = await give("寫一篇開箱文案"), a = await ai("chatgpt", "next_work"); await L.sync(); C.pause(two); await put(); const back = await say("chatgpt", a, "開箱文，寫好了"); assert.ok(back.startsWith("收到，先記下來了") && !back.includes("找不到"), back); assert.equal(T(two).state, "paused");
+  C.resume(two); await put(); await L.sync(); assert.deepEqual([T(two).state, step(two).out], ["done", "開箱文，寫好了"], "接著做的時候，做好的那一份還在"); assert.equal(jobIn(await ai("chatgpt", "next_work")), "");
+  assert.ok((await ai("claude", "report", { job: jobIn(a), state: "done", text: "別人亂報" })).startsWith("這件已經有人做完了"), "別人的不收"); await L.sync(); assert.equal(step(two).out, "開箱文，寫好了");
+});
+
+test("手機一整天沒打開：早上問的那一句還在，不會被後面「沒有新的」擠掉；還在等的它不會一直重複問", async () => {
+  await met(); clock += 20 * HOUR + 5 * MIN; C.syncClock(clock); await met(); await put();      // 隔天早上八點五分
+  let t = await until("grok", GUEST); await ai("grok", "report", { job: jobIn(t), state: "ask", text: "小美要退 3,000 元，要退嗎？" }); let n = 0; const end = clock + 13 * HOUR;
+  while (clock < end) { clock += 10 * MIN; t = await ai("grok", "next_work"); if (GUEST.test(t)) { n++; assert.ok(t.includes("已經拿去問老闆") && t.includes("小美要退 3,000 元"), "還在等他回答的，不用再問一次"); } if (jobIn(t)) await ai("grok", "report", { job: jobIn(t), state: "done", text: "沒有新的" }); }
+  assert.ok(n > 26, `${n} 輪`); C.syncClock(clock); await L.sync(); assert.deepEqual(C.inbox().map((x) => x.step.draft), ["小美要退 3,000 元，要退嗎？"]);
+  // 手機收到了、還沒按：一樣不重複問；按了就不再提
+  clock += 11.5 * HOUR; C.syncClock(clock); await put(); t = await until("grok", GUEST); assert.ok(t.includes("小美要退 3,000 元")); await say("grok", t, "沒有新的"); C.reject(C.inbox()[0].task.id, C.inbox()[0].step.id, "先不退"); await put(); go(25 * MIN); t = await until("grok", GUEST); assert.ok(t && !t.includes("小美要退 3,000 元"));
+  await say("grok", t, "回小華：可以幫您留兩件嗎？", "ask"); assert.equal(C.inbox().length, 1); await put(); C.desk.reset(); C.openDesk(clock); D.layDaily(clock); await L.sync(); assert.deepEqual(C.inbox().map((x) => x.step.draft), ["回小華：可以幫您留兩件嗎？"], "換一支手機、清空之後：還沒回答的看得到，回答過的不會又問一次");
+});
+
+test("「以後中午不要海巡」「假日不要海巡」：每天自動做的也照這個時段停，過了自己接著做", async () => {
+  await met(); C.give("以後中午不要海巡"); await put(); const at = (h, m = 0) => { const d = new Date(clock); d.setHours(h, m, 0, 0); clock = +d; C.syncClock(clock); };
+  assert.equal(await until("muse", PATROL), "", "中午 12 點"); const row = () => D.listDaily(clock).find((x) => x.id === "d-patrol"); assert.equal(new Date(row().next).getHours(), 13, "寫下一次的時間也要跳過"); at(13, 5); assert.ok(await until("muse", PATROL));
+  C.give("以後假日不要海巡"); await put(); const day = new Date(clock).getDay(); clock += ((6 - day + 7) % 7 || 7) * DAY; at(15); await put(); assert.equal(await until("muse", PATROL), "", "星期六"); assert.equal(new Date(row().next).getDay(), 1); clock += 2 * DAY; C.syncClock(clock); assert.ok(await until("muse", PATROL), "星期一");
+});
+
+test("「這禮拜天不要海巡」：說完就沒再打開手機，那一天也不會派；過了自己接著做", async () => {
+  await met(); const sun = new Date(clock); sun.setDate(sun.getDate() + ((7 - sun.getDay()) % 7 || 7)); sun.setHours(15, 0, 0, 0); clock = +sun - 3 * DAY; C.syncClock(clock); await met(); C.give("這禮拜天不要海巡"); await put();
+  assert.ok(await until("muse", PATROL), "今天照做"); clock = +sun; assert.equal(await until("muse", PATROL), "", "禮拜天"); clock += DAY; assert.ok(await until("muse", PATROL), "禮拜一");
+});
+
+test("每天自動做的拿來問、你改派給別家的：同意之後是新的那一家去送", async () => {
+  await met(); const t = await until("grok", GUEST); await say("grok", t, "回 A：有現貨", "ask"); const n = C.inbox()[0], b = W.listBots("claude")[0]; C.reassign(n.task.id, n.step.id, "cs", b.id); await put();
+  assert.deepEqual(C.inbox().map((x) => [x.kind, x.step.draft, W.botOf(x.step.module) && x.step.bot]), [["approve", "回 A：有現貨", b.id]], "問的那一份還在，等你按"); C.approve(n.task.id, n.step.id); await put(); const j = K.planForBots().jobs.find((x) => x.id.startsWith(n.task.id)); assert.deepEqual([j?.ai, j?.g.draft], ["claude", "回 A：有現貨"]);
+  assert.ok(!(await until("grok", /照這一份/)), "原本那一家領不到"); const c = await until("claude", /照這一份/); assert.ok(c.includes("回 A：有現貨")); await say("claude", c, "傳好了"); assert.equal(C.inbox().length, 0);
 });
