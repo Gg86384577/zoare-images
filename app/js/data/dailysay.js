@@ -24,7 +24,7 @@ const ABOUT = ROUTINE;
 const ONE = Object.values(ABOUT).join("|"), SOME = `(?:${ONE})(?:(?:、|和|跟|與|還有|及|，|,)(?:${ONE}))*`;
 /** 「每天自動做的」「沒交代的時候自己做的」：全部 */
 const ALL = "(?:(?:每天|平常)?(?:都)?(?:自動|自己)(?:會)?(?:在)?做的(?:那些|幾件)?(?:事情?|工作)?|每天(?:固定)?(?:自動|自己)做(?:的)?|每天的(?:事情?|工作))";
-const LEAD = "^(?:(?:以後|之後|往後|從?現在(?:起|開始)?|請|麻煩|幫我|把|讓|那|就|也|先|再|可以|平常|我要|我想|希望)\\s*)*", TAIL = "(?:就好了?|好了|吧|了|喔|哦|啦|唷|一下)*$";
+const LEAD = "^(?:(?:比如說?|例如|譬如|像是|尤其是?|特別是|以後|之後|往後|從?現在(?:起|開始)?|請|麻煩|幫我|把|讓|那|就|也|先|再|可以|平常|我要|我想|希望)\\s*)*", TAIL = "(?:就好了?|好了|吧|了|喔|哦|啦|唷|一下)*$";
 const DOES = "(?:做|跑|巡|回|看|查|執行)?", BIT = "(?:一點點?|一些|點|些|幾次|幾趟|幾輪|幾遍)", CAN = "(?:的|要|都|也|再|可以|能|能不能|請|幫我|應該)*";
 const MORE = `(?:${DOES}得?更?多${DOES}${BIT}|多${DOES}|${DOES}得?更?(?:勤勞?|勤快|常|頻繁|密集)${BIT}|更(?:勤勞?|勤快|常|頻繁|密集)${DOES}|(?:頻率|次數)(?:再|要|可以|都|調|拉|改|變|更)*(?:高|多|提高|增加|加高|加多)${BIT}?|(?:用|要|以)*(?:更|比較|再)?高(?:一點)?的?頻率(?:去|來)?${DOES})`;
 const LESS = `(?:${DOES}得?更?少${DOES}${BIT}|少${DOES}|${DOES}得?(?:慢|久)${BIT}(?:一次)?|(?:不用|不要|不必|不需要|別)${DOES}得?(?:那麼|這麼|太)(?:常|多次?|頻繁|勤勞?|密集)${DOES}|(?:頻率|次數)(?:再|要|可以|都|調|拉|改|變|更)*(?:低|少|降低|減少)${BIT}?|(?:用|要|以)*(?:更|比較|再)?低(?:一點)?的?頻率(?:去|來)?${DOES})`;
@@ -100,12 +100,13 @@ export function takeDaily(text, state = desk.get()) {
   if (!rows.length || /[?？嗎呢]\s*$/.test(none.rest.trim())) return none;      // 「海巡要多做幾次嗎」是在問
   const whole = readOne(none.rest, state, rows);
   if (whole) return { turns: whole, rest: "" };
-  const bits = none.rest.split(/([，,。；;！!\n]+)/), turns = [];
+  const bits = none.rest.split(/([，,。；;！!\n（）()]+)/), turns = [];
   let rest = "";
   for (let i = 0; i < bits.length; i += 2) {
     const got = readOne(bits[i], state, rows);
     if (got) turns.push(...got); else rest += (bits[i] || "") + (bits[i + 1] || "");
   }
+  if ((rest.match(/[（(]/g) || []).length !== (rest.match(/[）)]/g) || []).length) rest = rest.replace(/[（(）)]/g, "，");      // 括號裡的那一句拿走了，不要留半個括號
   return turns.length ? { turns, rest: rest.replace(/^[，,。；;！!\s]+|[，,；;\s]+$/g, "").replace(/^(?:然後|接著|再來|還有|另外|順便|並且|而且|同時)+/, "") } : none;
 }
 function readOne(said, state, rows) {

@@ -243,3 +243,25 @@ test("「接上 AI」：還沒接、接上了沒來、在線、停掉，每一�
   const old = K.link.get().urls.claude; await L.address("claude", { fresh: true }); assert.notEqual(K.link.get().urls.claude, old); assert.equal(K.aiState("claude", clock), "none", "換了網址：要重新貼才算接上"); assert.ok((await hit(old, { method: "POST", headers: { accept: "application/json, text/event-stream", "content-type": "application/json" }, body: "{}" })).status >= 400, "舊的馬上不能用");
   await L.address("claude", { off: true }); assert.equal(K.link.get().urls.claude, undefined); assert.equal(K.aiState("claude", clock), "none"); assert.equal(JSON.parse(kv.get("qb:in")).seen.claude, undefined, "以前來過的紀錄也清掉");
 });
+
+test("手機什麼時候放、什麼時候看：改完等 7 秒、按了復原就不放；離開畫面馬上放；忙的時候一分鐘看一次，平常三分鐘；不在畫面上就不動", async (t) => {
+  await quiet(); await met(); t.mock.timers.enable({ apis: ["setTimeout"] });
+  let busy = 0;
+  const flush = async () => { do { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); } while (busy); }, wait = async (ms) => { for (let left = ms; left > 0; left -= 500) { clock += Math.min(500, left); t.mock.timers.tick(Math.min(500, left)); await flush(); } };
+  const calls = [], was = globalThis.fetch; globalThis.fetch = (u, init) => { if (String(u).includes("/admin/api/bots")) calls.push(init?.method || (init?.body ? "POST" : "GET")); busy++; return was(u, init).finally(() => { busy--; }); };
+  let seen = null; const doc = globalThis.document; globalThis.document = { ...doc, hidden: false, addEventListener: (k, f) => { if (k === "visibilitychange") seen = f; } };
+  const show = async (on) => { globalThis.document.hidden = !on; seen(); await flush(); }, took = () => calls.splice(0).join();
+  try {
+    L.start(); L.start(); await flush(); assert.equal(took(), "GET", "打開就看一次");
+    await wait(59000); assert.equal(took(), ""); await wait(2000); assert.equal(took(), "GET", "剛打開：一分鐘看一次"); await wait(5 * MIN); took(); await wait(170e3); const slow = took().split(",").filter(Boolean).length; assert.ok(slow <= 1, `沒事的時候三分鐘一次（${slow}）`);
+    // 改了：等 7 秒才放；復原了就不放
+    const id = C.give("寫一篇開箱文案").task.id; C.confirmPlan(id); await wait(6500); assert.equal(took(), "", "還在可以復原的時間"); await wait(1000); assert.equal(took(), "POST"); await wait(1000);
+    const x = C.give("做一張宣傳圖"); C.confirmPlan(x.task.id); await wait(3000); C.discard(x.task.id); C.cancel(x.task.id); C.desk.set((s) => ({ ...s, tasks: s.tasks.filter((y) => y.id !== x.task.id), rev: s.rev + 1 })); await wait(8000); assert.ok(!took().includes("POST"), "按了復原，跟沒交代過一樣");
+    // 有 AI 正在做：一分鐘看一次
+    await ai("chatgpt", "next_work"); await wait(61000); took(); assert.equal(step(id).state, "run"); await wait(6 * MIN); assert.ok(took().split(",").length >= 5, "有人在做的時候看得勤一點");
+    // 離開畫面：沒放的馬上放，之後就不動；回來再看
+    C.setSettings({ fix: false }); await flush(); await show(false); assert.equal(took(), "POST", "離開的那一刻馬上放"); await wait(10 * MIN); assert.equal(took(), "", "不在畫面上就不動"); await show(true); assert.equal(took(), "GET", "回來馬上看");
+    // 登入過期：不會一直敲門
+    env.LINE_CHANNEL_SECRET = "換過了"; await wait(6 * MIN); assert.equal(K.link.get().error, "login"); took(); await wait(20 * MIN); assert.equal(took(), ""); env.LINE_CHANNEL_SECRET = "test"; await show(false); await show(true); assert.equal(K.link.get().error, "", "重新登入了就自己接回來");
+  } finally { await show(false); globalThis.document = doc; globalThis.fetch = was; t.mock.timers.reset(); }
+});

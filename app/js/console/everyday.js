@@ -26,16 +26,16 @@ export const EVERY = {
 
 const dayAt = (t, now) => dayTime(t, now).replace(/^今天 /, "");
 const nameOf = (x) => dailyOf(x.r)?.short || x.title;
-/** 真的有 AI 在做：時間到了還要等它來領，所以寫「幾點以後」；正在做的那一次還沒算進今天的次數 */
+/** 真的有 AI 在做：時間到了還要等它來領，所以寫「幾點以後」 */
 const nextAt = (t, now, at = dayAt) => `${at(t, now)}${isReal() ? " 以後" : ""}`;
-/** 一件一列：gap 多久一次、line 今天做了幾次、why 只有這一件才有的原因（看用量的寫在上面，寫一次就好）、st 那個 bot 現在的樣子 */
+/** 一件一列：gap 多久一次、line 今天做了幾次（正在做的那一次還沒算進去，所以是第 n＋1 次）、why 只有這一件才有的原因（看用量的寫在上面，寫一次就好）、st 那個 bot 現在的樣子 */
 export function everyRows(now = clockNow()) {
   return listDaily(now).filter((x) => dailyOn() || !x.r.daily).map((x) => {
     const run = x.state === "run", need = x.state === "need", stop = x.state === "stop", first = isReal() && x.on && !x.task ? rowWaits(x.r, x.ai) : "";
     return {
       id: x.id, title: x.title, bot: x.bot, on: x.on, taskId: x.task?.id || "", n: x.n, st: !x.on ? "idle" : run ? "work" : need ? "wait" : "idle",
       gap: !x.on ? "關著" : stop ? "先停一下" : gapText(x.pace),
-      line: sp(!x.on ? "你交代的時候才做" : run ? `正在做第 ${x.n + (isReal() ? 1 : 0)} 次` : need ? "等你看一下" : first ? `等 ${first} 接上` : x.n ? `今天 ${x.n} 次` : `下一次 ${nextAt(x.next, now)}`),
+      line: sp(!x.on ? "你交代的時候才做" : run ? `正在做第 ${x.n + 1} 次` : need ? "等你看一下" : first ? `等 ${first} 接上` : x.n ? `今天 ${x.n} 次` : `下一次 ${nextAt(x.next, now)}`),
       why: x.on && ["own", "lean", "swap", "stop"].includes(x.pace.by) ? x.pace.why : "",
     };
   });
