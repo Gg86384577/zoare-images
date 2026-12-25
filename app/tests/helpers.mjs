@@ -6,6 +6,9 @@ import { loadCatalog } from "../js/data/catalog.js";
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const RAW = JSON.parse(readFileSync(ROOT + "data/catalog.json", "utf8"));
 export const NOW = new Date(2026, 11, 22, 14, 0, 0).getTime();   // 2026/12/22（二）14:00，當地時間
+// 程式裡沒有指定時間的地方看的是 Date.now()：讓它也從這個「現在」往前走。不然過了示範商品的結單時間，測試就會自己壞掉
+const real = Date.now.bind(Date), began = real();
+Date.now = () => NOW + (real() - began);
 export const HOUR = 3600e3;
 export const DAY = 24 * HOUR;
 export const PICKUP = { name: "測試", phone: "0900000000", store: "7-11 示範門市" };

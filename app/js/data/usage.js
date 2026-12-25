@@ -10,7 +10,7 @@
 import { createStore } from "../core/store.js";
 import { nt, num, sp } from "../core/format.js";
 import { desk, clockNow } from "./console.js";
-import { listAis, listBots, getAi, getBot, botOf, moveModule } from "./crew.js";
+import { listAis, listBots, getAi, getBot, botOf, whoDoes, moveModule } from "./crew.js";
 import { MODULES, getModule, MIN, HOUR, DAY } from "./dispatch.js";
 import { botColor, lchOf, hexFrom } from "./palette.js";
 
@@ -145,7 +145,7 @@ export function collect({ fresh = false } = {}) {
   const months = recent(s.months, nowKey), touched = new Set();
   let n = 0;
   for (const x of add) {
-    const end = Math.min(x.end || now, now), key = monthKey(end), bot = botOf(x.module), ai = getAi(bot?.ai);
+    const end = Math.min(x.end || now, now), key = monthKey(end), bot = whoDoes(x), ai = getAi(bot?.ai);
     if (!ai || key <= shift(nowKey, -KEEP)) continue;
     if (!touched.has(key)) { touched.add(key); months[key] = draftOf(months[key]); }
     put(months[key].real, ai.id, bot.id, x.module, tp(end).getUTCDate(), 1, minutesOf(x));
@@ -183,7 +183,7 @@ function rewound(s, now) {
 /* ------------------------------------------------------------------ 示範數字 */
 
 // 示範用：每個功能平常一天大約做幾件（編的）
-const RATE = { cs: 3, quote: 1.1, order: 2.2, recon: 1, vendor: 0.4, pool: 0.3, arrive: 0.3, ship: 0.9, catalog: 0.9, copy: 1.6, poster: 1.2, post: 1.5, patrol: 1, blast: 0.9, member: 0.4, report: 1, archive: 0.5, stock: 0.7, gig: 1 };
+const RATE = { cs: 3, quote: 1.1, order: 2.2, recon: 1, vendor: 0.4, pool: 0.3, arrive: 0.3, ship: 0.9, catalog: 0.9, copy: 1.6, poster: 1.2, post: 1.5, patrol: 1, blast: 0.9, member: 0.4, report: 1, archive: 0.5, stock: 0.7, gig: 1, code: 0.5 };
 const GROW = [0.6, 0.7, 0.76, 0.88, 0.9, 1];       // 半年下來慢慢變多
 /** 0～1 之間、看起來隨機，但同一個字串永遠一樣：同一份名單在同一天打開，示範數字都一樣 */
 function roll(text) {
@@ -313,6 +313,7 @@ const WHERE = [
   { is: /claude/i, steps: ["Claude", "設定 Settings", "用量 Usage"], look: "看「Weekly limits」那一條，寫的是已經用掉幾\u00a0%。" },
   { is: /grok/i, steps: ["Grok Bot", "設定 Settings", "Usage & billing"], look: "看「Usage limits」那一格，寫的是這一週用掉幾\u00a0%。手機上叫 Usage。" },
   { is: /gpt|openai/i, steps: ["ChatGPT", "設定 Settings", "用量 Usage"], look: "看每週的那一條。它寫的是「還剩下」幾\u00a0%，不是用掉幾\u00a0%。有些帳號還沒有這一頁，找不到就先不填。", left: true },
+  { is: /muse/i, steps: ["Muse", "選單 Menu", "設定 Settings"], look: "看最上面用量那一條，每週算一次，寫的是「還剩下」幾\u00a0%。用完了會停到下一週，或自己加買。", left: true },
 ];
 export function whereToLook(ai) {
   const x = WHERE.find((w) => w.is.test(`${ai.id} ${ai.name}`));
@@ -351,6 +352,7 @@ export function outlook(look, now = clockNow()) {
   return out;
 }
 export const STATE_NAME = { full: "用完了", near: "快用完了", fast: "用太快", ok: "夠用", stale: "過期了" };
+export const latestLook = (aiId) => (S().looks[aiId] || []).filter(visible).at(-1);
 const latest = (aiId) => (S().looks[aiId] || []).filter(visible).at(-1);
 
 /* ------------------------------------------------------------------ 一個月的報告 */

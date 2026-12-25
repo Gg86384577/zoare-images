@@ -9,6 +9,7 @@ import { LIVE } from "../config.js";
 import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, inbox, tell } from "../data/console.js";
 import { memory, fileAway, seedMemory, settle } from "../data/memory.js";
 import { collect, seedUsage } from "../data/usage.js";
+import { dailyRows, layDaily } from "../data/daily.js";
 import { office, todoCount, wake, resetOffice } from "../data/office.js";
 
 const HALF = 30 * 60e3, HALF_DAY = 12 * 3600e3;
@@ -43,7 +44,8 @@ function catchUp(now = Date.now()) {
 
 /** 放好示範的事和記憶（已經放過的不會再放一次） */
 function lay() {
-  const fresh = seedDesk();
+  const fresh = seedDesk(Date.now(), { daily: dailyRows(Date.now(), { shown: true }) });
+  layDaily();
   collect({ fresh });
   settle();
   seedMemory();
@@ -67,6 +69,7 @@ export function emptyDesk() {
   const back = keep();
   resetDesk();
   openDesk();
+  layDaily();
   syncBadges();
   return back;
 }

@@ -39,8 +39,8 @@ function check(label, seenGate, ok = {}, ran = {}, moved = new Set()) {
       assert.ok(mod, `${label}：站「${x.id}」的模組不存在`);
       // 唯一的例外：前面準備的站被退回重做時，已經送出去、正在送出去的站（不能反悔的、對外發送的）不會收回來，也不會再做一次
       const sentAlready = (x.state === "done" || x.state === "run") && !!(x.gate?.hard || x.freed?.hard || mod.out);
-      // 本來可以同時做、已經做好的，另一個被你改派成別的功能：做好的留著
-      const early = x.state === "done" && moved.has(t.id);
+      // 本來可以同時做的，另一個被你改派成別的功能：已經做好的留著、正在做的做完，不會停下來
+      const early = (x.state === "done" || x.state === "run") && moved.has(t.id);
       if (openStage != null && stageOf[i] > openStage) assert.ok(["todo", "wait", "stuck"].includes(x.state) || sentAlready || early, `${label}：「${t.title}」前面還沒好，第 ${i + 1} 站卻是 ${x.state}`);
       // 要你同意的站：沒同意過，不會在做、也不會做完（被退回、正在照你的意見改的，是在改，還沒做）
       if (x.gate && ((x.state === "run" && !x.fix) || x.state === "done")) assert.ok(x.approved || seenGate.has(keyOf(t, x)), `${label}：「${t.title}」的「${mod.name}」沒問過就做了`);

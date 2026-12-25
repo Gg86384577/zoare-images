@@ -42,7 +42,7 @@ export function card(m) {
   if (m.kind === "me") return { id: m.id, kind: "me", text: m.text };
   if (m.kind === "plan") {
     const t = getTask(m.taskId);
-    if (T.fateOf(m, t) === "draft") return m.unsure ? { id: m.id, kind: "unsure", unsure: { title: "這句我聽不出要交給誰", say: T.unsureSay(t), jot: faceOf(t.steps[0].module, "idle"), chief: chiefFace("idle") } } : { id: m.id, kind: "plan", plan: planCard(m, t) };
+    if (T.fateOf(m, t) === "draft") return m.unsure ? { id: m.id, kind: "unsure", unsure: { title: "這句我聽不出要交給誰", say: T.unsureSay(t), jot: faceOf(t.steps[0], "idle"), chief: chiefFace("idle") } } : { id: m.id, kind: "plan", plan: planCard(m, t) };
     const x = T.settledOf(m, t);
     return x.off ? fold(m, x, false) : { id: m.id, kind: "line", line: { head: x.head, title: x.title, line: x.line, stamp: x.stamp, tag: { k: x.cls.replace(/^is-/, ""), t: x.word }, go: way({ ...x, label: x.see }) } };
   }
@@ -78,7 +78,7 @@ export function adjust({ id, swap = {} }) {
   return {
     recur: t.recur ? T.recurTip(t) : "", level: t.priority?.level || "P4", levels: T.LEVELS.map((lv) => ({ id: lv, name: LEVEL[lv].hint, note: LEVEL[lv].label })),
     time: m.adj?.time ? { mode: "start", ...m.adj.time } : null, times: T.timesOf().map((x) => ({ label: x.label, time: x.time ? { mode: "start", ...x.time } : null })), none: T.NO_TIME(), keep: T.KEEP_ONE,
-    steps: t.steps.map((s) => { const mod = getModule(swap[s.id] || s.module); return { id: s.id, module: mod.id, who: whoText(mod.id), face: faceOf(mod.id, "idle"), sub: `${swap[s.id] ? mod.does : s.text}・${dur(mod.minutes)}` }; }),
+    steps: t.steps.map((s) => { const mod = getModule(swap[s.id] || s.module), who = swap[s.id] || s; return { id: s.id, module: mod.id, who: whoText(who), face: faceOf(who, "idle"), sub: `${swap[s.id] ? mod.does : s.text}・${dur(mod.minutes)}` }; }),
   };
 }
 /** 挑一個 bot 來做。taken＝已經在用的（不能再選） */

@@ -197,7 +197,7 @@ export function afterOf({ task, step }, now = clockNow(), p = plan()) {
     if (step.notBefore && step.notBefore > now) why = "照指定的時間做，時間到才動。";
     else if (step.avoid?.length && earliestStart(step, now) > now) why = "你說這個時段不做，時段過了才動。";
     else if (mod?.out && !step.back && !inWindow(now)) why = `現在是安靜時段，${hm(start)} 才會對外發送。`;
-    else why = `「${whoText(step.module)}」前面還有事在排隊。`;
+    else why = `「${whoText(step)}」前面還有事在排隊。`;
   }
   return { soon, start, act, why, text: soon ? `同意後，馬上${act}。` : `同意後，${clockAt(start, now)} ${act}。` };
 }
@@ -396,12 +396,12 @@ export function sendBack(item) {
 /** 卡住的那一站再試一次 */
 export function tryAgain({ task, step }) {
   retry(task.id, step.id);
-  toast(`再試一次了，「${whoText(step.module)}」重新開始`, { icon: "refresh" });
+  toast(`再試一次了，「${whoText(step)}」重新開始`, { icon: "refresh" });
 }
 /** 叫別的 bot 來一起解決（平常它們會自己來；在設定關掉的時候，這裡可以單獨叫一次） */
 export function callHelp({ task, step }) {
   const fix = helpNow(task.id, step.id), soon = getTask(task.id)?.steps.find((x) => x.id === step.id)?.soon;
-  toast(fix ? (fix.who === step.module ? `「${whoText(step.module)}」去改了` : `「${whoText(fix.who)}」去幫「${whoText(step.module)}」了`) : soon ? "大家手上都有事，一有空就去幫" : "現在沒有別的 bot 幫得上忙", { icon: fix || soon ? "users" : "alert" });
+  toast(fix ? (fix.who === step.module ? `「${whoText(step)}」去改了` : `「${whoText(fix.who)}」去幫「${whoText(step)}」了`) : soon ? "大家手上都有事，一有空就去幫" : "現在沒有別的 bot 幫得上忙", { icon: fix || soon ? "users" : "alert" });
 }
 /** 卡住的下面那行小字：誰來幫過了、接下來可以怎麼做 */
 export function stuckTip(step) {
@@ -450,7 +450,7 @@ const sinceOf = ({ step, kind }) => (kind === "stuck" ? step.start : step.since)
 /** 卡片最上面那行小字：多急、等了多久；say＝旁白多唸的 */
 export function needHead(item, now = clockNow()) {
   const stuck = item.kind === "stuck", since = sinceOf(item);
-  return { level: (LEVEL[item.task.priority?.level] || LEVEL.P4).label, word: stuck ? "卡住" : "等你", ago: since ? howLong(now - since) : "", say: `「${whoText(item.step.module)}」${stuck ? "卡住了" : "要你同意"}，看細節` };
+  return { level: (LEVEL[item.task.priority?.level] || LEVEL.P4).label, word: stuck ? "卡住" : "等你", ago: since ? howLong(now - since) : "", say: `「${whoText(item.step)}」${stuck ? "卡住了" : "要你同意"}，看細節` };
 }
 /** 卡在哪裡 */
 export const stuckWhy = (step) => step.why || "這一站需要你看一下";
@@ -468,7 +468,7 @@ export function NeedCard(item, { full = false, before } = {}) {
   const head = needHead(item, now);
   const card = html`<article class="ap-card ${stuck ? "pg-alt" : "pg-lemon"} ${full ? "is-full" : ""}">
       <button class="ap-title" type="button" @click=${() => nav.push("task", { id: task.id })}>
-        ${FaceOf(step.module, { state: stuck ? "stuck" : "wait", size: "" })}
+        ${FaceOf(step, { state: stuck ? "stuck" : "wait", size: "" })}
         <span class="ap-head">
           <b class="ap-name clamp-2">${task.title}</b>
           <span class="ap-meta">${head.level}・${head.word} ${since ? html`<span data-ago=${since}>${head.ago}</span>` : null}了<span class="sr-only">，${head.say}</span></span>

@@ -4,8 +4,8 @@
 // 這裡只決定「找誰、怎麼做、解決之後記住什麼」，不碰畫面、不存東西；真的動手的是 console.js 的 advance。
 // 解決過的做法會記進共用記憶（memory.js），下次遇到同一種，直接照著做、快一半。
 
-import { getModule } from "./dispatch.js";
-import { botOf } from "./crew.js";
+import { getModule, handOf } from "./dispatch.js";
+import { botOf, whoDoes } from "./crew.js";
 
 export const MAX_TRY = 3;
 
@@ -37,8 +37,8 @@ export function helpFor(step, { on = {}, busy = new Set(), solved = {} } = {}) {
   if (tries.length >= MAX_TRY) return null;
   const again = (solved[c.id] || 0) > 0 && !!c.learn, minutes = Math.round((c.minutes || 12) / (again ? 2 : 1));
   const job = (who) => { const how = c.self || c.who[who] || TOGETHER; return { id: c.id, who, how: again ? `照上次的做法，${how}` : how, done: c.done, learn: c.learn || "", minutes, again }; };
-  if (c.self) return busy.has(step.module) ? { wait: true } : tries.includes(step.module) ? null : job(step.module);
-  const home = botOf(step.module), can = (id) => id !== step.module && !tries.includes(id) && !!getModule(id) && on[id] !== false && botOf(id)?.id !== home?.id;
+  if (c.self) return busy.has(handOf(step)) ? { wait: true } : tries.includes(step.module) ? null : job(step.module);
+  const home = whoDoes(step), can = (id) => id !== step.module && !tries.includes(id) && !!getModule(id) && on[id] !== false && botOf(id)?.id !== home?.id;
   const mine = Object.keys(c.who), fit = [...new Set([...mine, ...Object.keys(ANY.who)])].filter(can);
   if (!fit.length) return null;
   const free = fit.filter((id) => !busy.has(id));

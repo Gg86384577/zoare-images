@@ -58,7 +58,7 @@ function respond(text, asJob = false) {
   if (got.open) add("project", { projectId: got.open, name: getProject(got.open).name, isNew: false, go: true });
   if (got.notes.length) add("note", { rows: sayNotes(got), back: got.noted, places: [...new Set(got.notes.map((n) => n.project))] });
   // 每一張各自可以復原：技能那張只收回那一條，其他改到的（停下來的、收回的、開關、換人做）都算在「改了什麼」那一張
-  if (rows.length) add("change", { rows, freed: got.auto ? back.steps.length + back.begun.length : 0, back: { ...back, rules: back.rules.filter((r) => !own(r)) }, duty: got.duty?.back || [], shut: got.shut });
+  if (rows.length) add("change", { rows, freed: got.auto ? back.steps.length + back.begun.length : 0, back: { ...back, rules: back.rules.filter((r) => !own(r)) }, duty: got.duty?.back || [], daily: got.daily?.back || null, shut: got.shut });
   let freed = rows.length && got.auto ? 0 : back.steps.length, rest = rows.length ? [] : back.rules.filter((r) => !own(r));      // freed＝正在等你的，因為這句話直接開始了幾件
   for (const k of got.skills) {
     add("skill", { skillId: k.id, snap: getSkill(k.id) || k, again: !!k.again, freed: k.effect === "auto" ? freed : 0, back: { rules: [...back.rules.filter((r) => r.id === k.id), ...rest], steps: back.steps } });
@@ -260,19 +260,19 @@ export function answerTo(m) {
 
 /** 改了什麼（停下來、收回、開關自動執行、換人做）：can＝還可以復原 */
 export function changeOf(m) {
-  const { back = {}, duty = [], shut = [], rows } = m, can = !m.undone && !!(duty.length || shut.length || back.rules?.length || back.begun?.length || back.halt);
+  const { back = {}, duty = [], daily = null, shut = [], rows } = m, can = !m.undone && !!(duty.length || daily || shut.length || back.rules?.length || back.begun?.length || back.halt);
   return {
     can, gone: m.undone ? "復原了，跟原本一樣" : "",
     freed: m.undone ? "" : FREED(m.freed),
     picks: rows.some((x) => x.halt) ? [HALT_ALL] : [],
-    see: !can ? null : back.halt ? { label: "看進度", tab: back.halt.tasks.length ? "tree" : "schedule" } : duty.length ? { label: "看 bot", tab: "bots" } : shut.length ? { label: "看專案", route: "projects" } : { label: "看設定", route: "cset" },
+    see: !can ? null : back.halt ? { label: "看進度", tab: back.halt.tasks.length ? "tree" : "schedule" } : duty.length ? { label: "看 bot", tab: "bots" } : daily ? { label: "看排程", tab: "schedule", params: { view: "recur" } } : shut.length ? { label: "看專案", route: "projects" } : { label: "看設定", route: "cset" },
   };
 }
 /** 復原：回傳要說的那句話（下面幾個 undo 都一樣） */
 export function undoChange(m) {
-  const { back = {}, duty = [], shut = [] } = m;
+  const { back = {}, duty = [], daily = null, shut = [] } = m;
   patchMsg(m.id, { undone: true });
-  return takeBack({ back, duty: { back: duty }, shut });
+  return takeBack({ back, duty: { back: duty }, daily: { back: daily }, shut });
 }
 
 /** 記住了一件事 */

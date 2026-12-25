@@ -157,8 +157,8 @@ export function doneScreen(got, u, r) {
 export function keptScreen(got, u, r, now = clockNow()) {
   const rules = got.skills.length > 0, fresh = [...got.skills, ...got.notes].some((k) => !k.again), opened = got.projects.some((p) => p.isNew);
   const all = [...sayChanges(got, { now }), ...r.rules.filter((k) => !k.icon), ...sayNotes(got)], changed = all.filter((k) => k.icon && !k.note);      // 已經做好了：說「記在哪」「停下來了」，不說「會」
-  const touched = got.stopped.length + got.drop.length + got.shut.length + (got.duty?.back.length || 0) > 0 || got.auto !== null, n = (got.back?.steps.length || 0) + (got.back?.begun?.length || 0);
-  const title = !fresh && !touched && !opened && got.noRoom.length ? noRoomSay(got.noRoom).title : fresh ? "記住了" : got.stopped.length ? stopTitle(got.stopped) : got.auto !== null ? (got.auto ? "自動執行打開了" : "自動執行關掉了") : got.duty?.back.length ? "換好了" : got.drop.length ? "收回了" : got.shut.length ? "收掉了" : opened ? "開好了"
+  const touched = got.stopped.length + got.drop.length + got.shut.length + (got.duty?.back.length || 0) > 0 || got.auto !== null || !!got.daily?.back, n = (got.back?.steps.length || 0) + (got.back?.begun?.length || 0);
+  const title = !fresh && !touched && !opened && got.noRoom.length ? noRoomSay(got.noRoom).title : fresh ? "記住了" : got.stopped.length ? stopTitle(got.stopped) : got.auto !== null ? (got.auto ? "自動執行打開了" : "自動執行關掉了") : got.duty?.back.length ? "換好了" : got.daily?.back ? (got.daily.turns.every((x) => x.how === "off") ? "先關掉了" : "調好了") : got.drop.length ? "收回了" : got.shut.length ? "收掉了" : opened ? "開好了"
     : got.missed.length ? (got.missed.some((x) => x.on) ? "好，照樣做" : got.missed.some((x) => x.doing?.length) ? "沒有停下任何一件" : got.missed.some((x) => x.idle) ? "沒有停著的事" : "沒有要停的") : rules || got.notes.length ? `這${rules ? "條" : "件"}本來就記著` : "本來就是這樣";
   const rows = [...all.filter((k) => !(changed.length === 1 && k === changed[0] && title === k.text)), ...got.projects.map((p) => ({ text: `「${p.project.name}」專案`, hint: "提到它的事，都收在一起" })), ...(got.noRoom.length ? [{ text: noRoomSay(got.noRoom).note, hint: "" }] : [])];
   const { also } = r;                   // 他順便問的那一句，回答放在下面
@@ -180,6 +180,7 @@ function seeOf(got, also, rules) {
   if (got.shut.length) return see("看專案", "folder", { route: "projects" });
   if (got.auto !== null) return see("看設定", "sliders", { route: "cset" });
   if (got.duty) return see("看 bot", "bot", { tab: "bots" });
+  if (got.daily) return see("看排程", "calendar", { tab: "schedule", params: { view: "recur" } });
   if (rules || got.drop.length) return see("看全部技能", "book", { route: "modules", params: { tab: "skills" } });
   if (got.notes.length && !got.projects.length) return see("打開專案", "folder", { route: "project", params: { id: got.notes[0].project } });
   return got.projects.length ? see("打開專案", "folder", { route: "project", params: { id: got.projects[0].project.id } }) : null;

@@ -4,21 +4,23 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { botOf, teamCount, teamText } from "../data/crew.js";
+import { botOf, whoDoes, teamCount, teamText } from "../data/crew.js";
 import { getModule } from "../data/dispatch.js";
 import { BotFace, AiMark } from "./botface.js";
 
 /** 一站的狀態 → 臉的表情 */
 export const FACE = { run: "work", wait: "wait", stuck: "stuck", todo: "next", done: "done" };
 
-/** 這個功能是誰做的：「Q比（文案）」；名字跟功能一樣的（「客服」負責客服）只寫一次 */
-export function whoText(moduleId) {
-  const fn = getModule(moduleId)?.name || "這一站", bot = botOf(moduleId);
+/** 功能的代號 → 負責的 bot；一站 → 做這一站的 bot（可能是你點名的、分給它一起做的專案） */
+const seatOf = (x) => (typeof x === "string" ? botOf(x) : whoDoes(x));
+/** 是誰做的：「Q比（文案）」；名字跟功能一樣的（「客服」負責客服）只寫一次。給功能的代號或一站都可以 */
+export function whoText(x) {
+  const fn = getModule(x?.module || x)?.name || "這一站", bot = seatOf(x);
   return !bot || bot.name === fn ? fn : `${bot.name}（${fn}）`;
 }
-/** 這個功能的 bot 的臉（state＝那一站的狀態） */
-export const FaceOf = (moduleId, { state = "todo", size = "sm", cls = "" } = {}) => {
-  const bot = botOf(moduleId);
+/** 那個 bot 的臉（state＝那一站的狀態）。給功能的代號或一站都可以 */
+export const FaceOf = (x, { state = "todo", size = "sm", cls = "" } = {}) => {
+  const bot = seatOf(x);
   return bot ? BotFace(bot, { state: FACE[state] || state, size, cls }) : null;
 };
 
@@ -34,7 +36,7 @@ export function stagesIn(steps) {
 /** 這一站卡住過、別的 bot 來幫忙的：誰、現在是不是還在幫。沒有就是 null（「3 個 bot」算進它，畫面上也要看得到它） */
 export function mateOf(s) {
   const f = s.fix || (s.fixed || []).filter((x) => x.who !== s.module).pop(), bot = f && f.who !== s.module ? botOf(f.who) : null;
-  return bot && bot.id !== botOf(s.module)?.id ? { who: f.who, bot, now: !!s.fix } : null;
+  return bot && bot.id !== whoDoes(s)?.id ? { who: f.who, bot, now: !!s.fix } : null;
 }
 
 /**
@@ -49,7 +51,7 @@ export function TeamStrip(task, { size = "xs", ready = false, name = "fn", note 
   let left = max || Infinity, cut = 0;
   const stages = stagesIn(task.steps).map((st) => { const keep = st.slice(0, Math.max(0, left)); left -= keep.length; cut += st.length - keep.length; return keep; }).filter((x) => x.length);
   const Mem = (s) => {
-    const bot = botOf(s.module), fn = getModule(s.module)?.name || "";
+    const bot = whoDoes(s), fn = getModule(s.module)?.name || "";
     const state = ready ? "idle" : FACE[s.state] || "next";
     const mate = ready ? null : mateOf(s);
     const badge = !ready && BADGE[s.state] ? html`<b class="team-badge">${BADGE[s.state]()}</b>` : ready && s.gate ? html`<b class="team-badge is-ask">你</b>` : null;
@@ -71,7 +73,7 @@ export function TeamStrip(task, { size = "xs", ready = false, name = "fn", note 
 /** 旁白唸的：「4 站：訂單做完了，客服正在做…」 */
 export function sayTeam(task, ready) {
   const w = { done: "做完了", run: "正在做", wait: "等你同意", stuck: "卡住了", todo: "還沒輪到" };
-  return `${task.steps.length} 站：${task.steps.map((s) => (ready ? `${whoText(s.module)}${s.gate ? "要你同意" : ""}` : `${whoText(s.module)}${w[s.state] || ""}${mateOf(s) ? `（${whoText(mateOf(s).who)}來幫忙）` : ""}`)).join("，")}`;
+  return `${task.steps.length} 站：${task.steps.map((s) => (ready ? `${whoText(s)}${s.gate ? "要你同意" : ""}` : `${whoText(s)}${w[s.state] || ""}${mateOf(s) ? `（${whoText(mateOf(s).who)}來幫忙）` : ""}`)).join("，")}`;
 }
 
 /** 隊伍下面那一行：「3 個 bot・2 個正在做」＋每個 AI 出幾個 */

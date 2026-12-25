@@ -70,14 +70,14 @@ function saneCases(list, label = "") {
   }
 }
 
-test("名單：預設 19 個 bot（Grok Bot 14、Claude 3、ChatGPT 2），一開始都在待命", () => {
+test("名單：預設 20 個 bot（Grok Bot 13、Claude 4、ChatGPT 2、Muse 1），一開始都在待命", () => {
   const f = floor();
   sane(f);
-  assert.deepEqual(f.counts, { work: 0, wait: 0, stuck: 0, next: 0, idle: 19, off: 0, spare: 0, total: 19, out: 0 });
-  assert.deepEqual(f.byAi.map((x) => [x.ai.name, x.total, x.work]), [["Grok Bot", 14, 0], ["Claude", 3, 0], ["ChatGPT", 2, 0]]);
-  assert.equal(f.line, "現在沒有事在跑，19 個 bot 待命");
+  assert.deepEqual(f.counts, { work: 0, wait: 0, stuck: 0, next: 0, idle: 20, off: 0, spare: 0, total: 20, out: 0 });
+  assert.deepEqual(f.byAi.map((x) => [x.ai.name, x.total, x.work]), [["Grok Bot", 13, 0], ["Claude", 4, 0], ["ChatGPT", 2, 0], ["Muse", 1, 0]]);
+  assert.equal(f.line, "現在沒有事在跑，20 個 bot 待命");
   K.toggleModule("stock");
-  assert.equal(floor().line, "現在沒有事在跑，18 個 bot 待命、1 個關著");
+  assert.equal(floor().line, "現在沒有事在跑，19 個 bot 待命、1 個關著");
   assert.equal(bot("stock").zone, "off");
   const b = C.saveBot({ name: "設計總監", ai: "chatgpt" });
   assert.equal(bot(b.id).zone, "spare", "還沒給它工作");
@@ -97,7 +97,7 @@ test("交代一件事：被點名的 bot 離開待命，第一個馬上開始做
   assert.equal(bot("order").job.taskId, r.task.id);
   assert.match(bot("order").job.note, /^約 14:0\d 好$/);
   assert.equal(bot("cs").job.note, "接在「訂單」後面");
-  assert.equal(f.counts.idle, 17);
+  assert.equal(f.counts.idle, 18);
   assert.equal(f.line, "派了 2 個 bot 出去：1 個正在做、1 個等著上場");
   // 訂單做完：客服接手，訂單回去待命
   K.tick(7 * MIN);

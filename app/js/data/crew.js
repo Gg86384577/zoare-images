@@ -1,8 +1,11 @@
 // ZOARÉ 調度台 — AI 與 bot 的名單：誰是誰、誰負責什麼、什麼顏色；還有調度員叫什麼名字
 //
-// 三層：AI（Grok Bot、Claude、ChatGPT…）→ 底下的 bot → bot 負責的功能（dispatch.js 的模組）。
+// 三層：AI（Grok Bot、Claude、ChatGPT、Muse…）→ 底下的 bot → bot 負責的功能（dispatch.js 的模組）。
 // 每個功能一定剛好有一個 bot 負責；一個 bot 可以負責好幾個功能，也可以先不分工作（待命）。
 // 交代一件事時，調度員照功能分配站，畫面上看到的就是負責那個功能的 bot 出動。
+//
+// Claude、ChatGPT 每開一個新專案、新 Code，就自己加進來算一個 bot（checkIn）。它記得自己是哪個專案（from）、
+// 會幫忙哪些功能（also）：講到它的名字就派給它；負責的 bot 正在忙，也會分給它一起做。
 //
 // 每個 bot 有自己的角色：造型＋材質＋顏色（造型清單在 figures.js），也可以放自己的圖（pic）；調度員也有。
 // 名單可以改：改名、換角色、換顏色、換到別的 AI、加新的 bot、把功能交給別人。存在這台裝置。
@@ -26,14 +29,16 @@ const AIS = [
   { id: "grok", name: "Grok Bot", shape: "square", color: "ice", hint: "很多 bot 一起跑，每天的例行工作" },
   { id: "claude", name: "Claude", shape: "arch", color: "coral", hint: "網站、商品資料、報表和檔案" },
   { id: "chatgpt", name: "ChatGPT", shape: "round", color: "mint", hint: "寫文案、做圖" },
+  { id: "muse", name: "Muse", shape: "hex", color: "violet", hint: "自己上網海巡、找客人" },
 ];
-// 功能預設給誰、什麼顏色、什麼角色（分工照老闆現在的用法：圖和文字給 ChatGPT、網站和資料給 Claude，其他給 Grok Bot 的一群 bot）
+// 功能預設給誰、什麼顏色、什麼角色（分工照老闆現在的用法：圖和文字給 ChatGPT、網站和資料給 Claude、海巡給 Muse，其他給 Grok Bot 的一群 bot）
 const HOME = {
   cs: ["grok", "ice", "bubble", "matte"], quote: ["grok", "amber", "drop", "jelly"], order: ["grok", "blue", "bear", "matte"], recon: ["grok", "leaf", "owl", "matte"],
   vendor: ["grok", "orange", "fox", "matte"], pool: ["grok", "violet", "clover", "aurora"], arrive: ["grok", "teal", "whale", "jelly"], ship: ["grok", "sea", "rocket", "matte"],
   catalog: ["claude", "coral", "robo", "matte"], copy: ["chatgpt", "pink", "cat", "matte"], poster: ["chatgpt", "orchid", "bloom", "aurora"], post: ["grok", "grape", "bird", "matte"],
-  patrol: ["grok", "lime", "orbit", "matte"], blast: ["grok", "rose", "signal", "jelly"], member: ["grok", "lemon", "heart", "matte"], report: ["claude", "mint", "chip", "matte"],
+  patrol: ["muse", "lime", "orbit", "matte"], blast: ["grok", "rose", "signal", "jelly"], member: ["grok", "lemon", "heart", "matte"], report: ["claude", "mint", "chip", "matte"],
   archive: ["claude", "silver", "squircle", "holo"], stock: ["grok", "slate", "shark", "metal"], gig: ["grok", "orange", "bunny", "jelly"],
+  code: ["claude", "violet", "screen", "matte"],
 };
 const CHIEF_LOOK = { look: "phones", mat: "aurora", color: "", pic: "" };       // color 空的＝跟著調度台的主色
 /** 沒指定角色的 bot：先用它負責的功能的，再從還沒人用的造型裡照順序拿 */
@@ -46,6 +51,10 @@ function dress(b, used, i = 0) {
 }
 const LANE_ORDER = ["cs", "ops", "content", "data"];
 const BY_LANE = [...MODULES].sort((a, b) => LANE_ORDER.indexOf(a.lane) - LANE_ORDER.indexOf(b.lane));
+
+/** 自己加進來的：哪一種、原本的全名、在做什麼、什麼時候來的、最近一次什麼時候來領工作。不是的就是 null */
+const fromOf = (f) => (f && typeof f.key === "string" && f.key && typeof f.full === "string" && f.full ? { key: f.key, kind: f.kind === "code" ? "code" : "project", full: f.full, about: String(f.about || ""), at: Number(f.at) || 0, seen: Number(f.seen) || 0 } : null);
+const alsoOf = (b, mods) => [...new Set((Array.isArray(b.also) ? b.also : []).filter((m) => getModule(m) && !mods.includes(m)))];
 
 /** 一個 bot 的功能清單：認得的、還沒被別人拿走的、不重複；拿到的記進 taken */
 const own1 = (mods, taken) => (Array.isArray(mods) ? mods : []).filter((m) => getModule(m) && !taken.has(m) && taken.add(m));
@@ -74,8 +83,8 @@ function clean(s) {
   if (!ais.length) return build(MINE);
   const ids = new Set(ais.map((a) => a.id)), seen = new Set(), used = new Set();
   const bots = s.bots.filter((b) => b && typeof b.id === "string" && b.name && !used.has(b.id) && used.add(b.id)).map((b) => {
-    const mods = own1(b.mods, seen);
-    return { ...b, mods, ai: ids.has(b.ai) ? b.ai : ais[0].id };
+    const mods = own1(b.mods, seen), { from, also, ...rest } = b, f = fromOf(from);
+    return { ...rest, mods, ai: ids.has(b.ai) ? b.ai : ais[0].id, ...(f ? { from: f, also: alsoOf(b, mods) } : {}) };
   });
   // 沒人負責的功能：補回它預設的 bot
   for (const m of BY_LANE) if (!seen.has(m.id)) {
@@ -118,9 +127,12 @@ export const listBots = (ai) => (ai ? S().bots.filter((b) => b.ai === ai) : S().
 export const getBot = (id) => S().bots.find((b) => b.id === id);
 /** 這個功能是哪個 bot 負責（一定有一個） */
 export const botOf = (moduleId) => S().bots.find((b) => b.mods.includes(moduleId)) || null;
+/** 這一站是哪個 bot 在做：有指定的（你點名的、分給專案一起做的）就是它；它不在了，還是負責那個功能的 bot */
+export const whoDoes = (step) => (step?.bot && getBot(step.bot)) || botOf(step?.module);
 export const aiOf = (moduleId) => getAi(botOf(moduleId)?.ai) || null;
+const modText = (mods) => mods.map((m) => getModule(m).name).join("、");
 /** bot 名字旁邊要不要多寫功能：名字跟功能一樣的（「客服」負責客服）就不用重複 */
-export const dutyText = (bot) => (bot.mods.length ? bot.mods.map((m) => getModule(m).name).join("、") : "還沒分工作");
+export const dutyText = (bot) => (bot.mods.length ? modText(bot.mods) : bot.also?.length ? `幫忙${modText(bot.also)}` : bot.from ? "講到它就派給它" : "還沒分工作");
 /** 畫面上的順序：照 AI 的順序，一個 AI 接一個 */
 export const seatOrder = () => S().ais.flatMap((a) => S().bots.filter((b) => b.ai === a.id));
 
@@ -140,12 +152,14 @@ export function saveBot({ id, name, ai, color, look, mat, pic, mods, note } = {}
   const home = getAi(ai ?? old?.ai);
   if (!home) throw new Error("選一個 AI");
   const bot = { id: old?.id || uid(), name: n, ai: home.id, color: isBotColor(color) ? color : old?.color || "ice",
-    look: isLook(look) ? look : old?.look || nextLook(), mat: isMat(mat) ? mat : old?.mat || "matte", pic: pic === "" || isPic(pic) ? pic : old?.pic || "", mods: old ? [...old.mods] : [], note: note != null ? tidy(note, 40) : old?.note || "" };
+    look: isLook(look) ? look : old?.look || nextLook(), mat: isMat(mat) ? mat : old?.mat || "matte", pic: pic === "" || isPic(pic) ? pic : old?.pic || "", mods: old ? [...old.mods] : [], note: note != null ? tidy(note, 40) : old?.note || "",
+    ...(old?.from ? { from: old.from, also: old.also || [] } : {}) };
   let bots = old ? S().bots.map((b) => (b.id === old.id ? bot : b)) : [...S().bots, bot];
   if (mods) {
     const want = [...new Set(mods)].filter((m) => getModule(m));
     const dropped = bot.mods.filter((m) => !want.includes(m));
     bot.mods = want;
+    if (bot.from) bot.also = alsoOf(bot, want);
     bots = bots.map((b) => (b.id === bot.id ? bot : { ...b, mods: b.mods.filter((m) => !want.includes(m)) }));
     if (dropped.length) {
       const to = heirOf(bots, bot, dropTo);
@@ -188,17 +202,80 @@ export function moveModule(moduleId, botId) {
   crew.set({ bots: S().bots.map((b) => (b.id === botId ? { ...b, mods: [...b.mods, moduleId] } : { ...b, mods: b.mods.filter((m) => m !== moduleId) })) });
   return getBot(botId);
 }
+/* ------------------------------------------------------------------ 新專案、新 Code 自己加進來 */
+
+/** 這是哪一種：Claude 的叫 Code，ChatGPT 的叫 Codex，其他都是專案 */
+export const kindName = (bot) => (bot?.from?.kind !== "code" ? "專案" : /gpt/i.test(getAi(bot.ai)?.name || "") ? "Codex" : "Code");
+/** 自己加進來的（專案、Code），最近來的排前面 */
+export const listJoined = (ai) => listBots(ai).filter((b) => b.from).sort((a, b) => b.from.at - a.from.at);
+/** 還可以幫忙做這個功能的專案（負責的那個 bot 不算），手上功能少的先 */
+export const matesOf = (moduleId) => S().bots.filter((b) => b.from && b.also?.includes(moduleId)).sort((a, b) => a.also.length - b.also.length);
+
+// 名字縮短的時候先拿掉的字：「ZOARÉ 商城改版專案」→「商城改版」
+const PLAIN_NAME = /^(?:zoar[eé]|qbi\s*bot)[\s\-_:：｜|]*|[\s\-_:：｜|]*(?:專案|project|repo)$/gi;
+function shortName(full, kind) {
+  const base = tidy(full.replace(PLAIN_NAME, ""), BOT_MAX) || tidy(full, BOT_MAX) || (kind === "code" ? "新 Code" : "新專案");
+  for (let i = 1; i < 99; i++) { const n = i === 1 ? base : `${tidy(base, BOT_MAX - String(i).length)}${i}`; if (!sameName(n)) return n; }
+  return uid();
+}
+/** 看名字和在做什麼，猜它可以幫忙哪些功能。Code 一定會寫程式 */
+export const guessHelp = (text, kind = "project") => [...new Set([...(kind === "code" ? ["code"] : []), ...Object.keys(DUTY).filter((id) => DUTY[id].test(plainDuty(text)))])].slice(0, 4);
+/** 顏色：同一個 AI 底下還沒用過的先 */
+function freshColor(ai) { const used = new Set(S().bots.filter((b) => b.ai === ai).map((b) => b.color)), n = BOT_COLORS.length, at = (k) => BOT_COLORS[(S().bots.length * 5 + k * 7) % n]; for (let k = 0; k < n; k++) if (!used.has(at(k).id)) return at(k).id; return at(0).id; }
+/** 名單上的哪一個 AI：給代號、名字、簡稱都認得（claude、「Claude Code」「Codex」「GPT」） */
+export function aiNamed(x) {
+  const t = String(x || "").trim();
+  return getAi(t) || (t && S().ais.find((a) => new RegExp(`^(?:${nameOfAi(a)})`, "i").test(/codex/i.test(t) ? "ChatGPT" : t))) || null;
+}
+/**
+ * 一個專案、一個 Code 來報到：第一次來就變成一個 bot（名字、角色、顏色先幫它挑好，之後都能改）；來過的只更新在做什麼、什麼時候來的。
+ *   ai 哪一家｜kind project 專案、code Code｜name 它原本的名字｜about 在做什麼｜ref 它自己的代號（同一個專案改了名字也認得）
+ * 回傳 { bot, fresh 是不是第一次來 }
+ */
+export function checkIn({ ai, kind = "project", name, about = "", ref = "", at = Date.now(), also } = {}) {
+  const home = aiNamed(ai), full = tidy(name, 40), what = kind === "code" ? "code" : "project";
+  if (!home) throw new Error("名單上沒有這個 AI");
+  if (!full) throw new Error("它叫什麼名字");
+  const key = ref ? `${home.id}/${tidy(ref, 80)}` : `${home.id}/${what}/${full}`, old = S().bots.find((b) => b.from?.key === key), text = tidy(about, 120);
+  const can = (mods) => [...new Set((also || guessHelp(`${full}，${text}`, what)).filter((m) => getModule(m) && !mods.includes(m)))];
+  if (old) {
+    const bot = { ...old, from: { ...old.from, full, about: text || old.from.about, seen: at }, also: also || text ? can(old.mods) : old.also || [] };
+    crew.set({ bots: S().bots.map((b) => (b.id === old.id ? bot : b)) });
+    return { bot: getBot(old.id), fresh: false };
+  }
+  const bot = { id: uid(), name: shortName(full, what), ai: home.id, color: freshColor(home.id), look: nextLook(), mat: "matte", pic: "", mods: [], note: "", from: { key, kind: what, full, about: text, at, seen: at }, also: can([]) };
+  crew.set({ bots: [...S().bots, bot] });
+  return { bot: getBot(bot.id), fresh: true };
+}
+/** 它又來領工作了：記下時間 */
+export function sawBot(id, at = Date.now()) { const b = getBot(id); if (b?.from) crew.set({ bots: S().bots.map((x) => (x.id === id ? { ...x, from: { ...x.from, seen: Math.max(at, x.from.seen || 0) } } : x)) }); }
+/** 改它可以幫忙哪些功能 */
+export function setHelp(id, mods) { const b = getBot(id); if (b?.from) crew.set({ bots: S().bots.map((x) => (x.id === id ? { ...x, also: alsoOf({ also: mods }, x.mods) } : x)) }); return getBot(id); }
+
+// 跟功能同名的（「文案」專案）：平常講文案不是在叫它，後面有「專案、Code」才是
+const isPlainWord = (name) => MODULES.some((m) => m.name === name || m.keywords.some((k) => k.toLowerCase() === name.toLowerCase()));
+/** 話裡點名了哪一個專案、Code：「商城改版的首頁字放大」「叫商城改版那個 Code…」。名字長的先認；沒有就是 null */
+export function calledIn(text) {
+  const t = String(text || "").toLowerCase().replace(/\s+/g, ""), said = (n) => { const x = String(n || "").toLowerCase().replace(/\s+/g, ""); return x.length >= 2 && t.includes(x) && (!isPlainWord(n) || new RegExp(`${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[」』]?(?:的|那個|這個)?(?:專案|code|codex)`).test(t)) ? x.length : 0; };
+  return S().bots.filter((b) => b.from).map((b) => ({ b, n: Math.max(said(b.name), said(b.from.full)) })).filter((x) => x.n).sort((x, y) => y.n - x.n || y.b.from.seen - x.b.from.seen)[0]?.b || null;
+}
+
+/** 給分配方案用的：點名了誰、它會做什麼（planTask 的 named）；沒點名就是 null */
+export const namedIn = (text) => { const b = calledIn(text); return b ? { id: b.id, name: b.name, can: [...b.mods, ...(b.also || [])] } : null; };
+/** 每個功能還有誰可以一起做：{ 功能: [bot 代號…] }（schedule、advance 用） */
+export const matesByModule = () => { const out = {}; for (const b of S().bots) for (const m of (b.from && b.also) || []) out[m] ||= matesOf(m).map((x) => x.id); return out; };
+
 /* ------------------------------------------------------------------ 「以後文案都給 Claude 寫」 */
 
 const DUTY = { copy: /寫?文案|寫文(?![件案])|貼文內容|文章|寫稿|寫貼文/, poster: /圖(?!書)(?:片|卡|檔)?|美編|美術|海報|封面|設計|畫/, cs: /客服|回(?:覆)?(?:客人|訊息|私訊)|客人的?(?:訊息|私訊|問題|留言)/, quote: /報價單?|估價/, ship: /出貨|寄件|寄貨|包貨|理貨/, blast: /群發|推播/, post: /發文|貼文(?!內容)|社群|小編|(?:發到?)?(?:fb|ig|threads|臉書|社團|粉專)/i, report: /(?:銷售|業績|營業)?報表|業績|統計|數字/, recon: /[對記查]帳|帳(?!號)|核對匯款/, patrol: /海巡|找客源/,
-  stock: /庫存/, member: /會員/, pool: /叫貨|湊單|拼單|下單|訂貨|補貨/, vendor: /廠商|貨源/, catalog: /上架|商品資料|型錄|建檔/, arrive: /點貨|到貨|驗貨/, gig: /接案|提案/, archive: /歸檔|備份|檔案/, order: /查?訂單|查單/ };
+  stock: /庫存/, member: /會員/, pool: /叫貨|湊單|拼單|下單|訂貨|補貨/, vendor: /廠商|貨源/, catalog: /上架|商品資料|型錄|建檔/, arrive: /點貨|到貨|驗貨/, gig: /接案|提案/, archive: /歸檔|備份|檔案/, order: /查?訂單|查單/, code: /寫程式|程式|網站|網頁|\bapps?\b|後台/i };
 const ON = "(?:(?:fb|ig|threads|臉書|社團|粉專|限動|貼文|社群|商品|產品)的?)*";
 /** 「IG 的圖」「社群圖」「商品文案」說的是那張圖、那篇文案，不是發文；「貼文給他寫」說的是寫，不是發 */
 const plainDuty = (t) => { const x = t.replace(new RegExp(`${ON}(?:製|做|作|修|畫|宣傳|倒數|廣告|主視覺|行銷|活動)*圖(?!書)`, "gi"), "圖").replace(new RegExp(`${ON}(?:文案|文章)`, "gi"), "文案"); return /寫/.test(x) && !/發/.test(x) ? x.replace(/貼文(?!內容)/g, "文案") : x; };
 const GIVE_TO = "(?:交給|改給|換給|派給|轉給|改由|改成|換成|給|叫|讓|由|請|換|派|找|用|歸)";
 const FROM_NOW = /以後|往後|今後|從?(?:現在|今天)(?:起|開始)|都|改(?:給|由|成)|換(?:給|成)?|交給|負責|專門|歸/, THIS_ONE = /[這那](?:篇|張|件|個|次|批|則|一)|今天(?!起|開始)|明天|剛剛|剛才|幫我|[嗎?？]/, NOT_TO = /不要|不用|不能|不准|別|不給/;
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
-const AI_ALSO = [[/grok/i, "grok\\s*(?:bot)?|gork\\s*(?:bot)?"], [/gpt/i, "chat\\s*gpt|gpt"], [/claude/i, "claude|克勞德"], [/gemini/i, "gemini"]];
+const AI_ALSO = [[/grok/i, "grok\\s*(?:bot)?|gork\\s*(?:bot)?"], [/gpt/i, "chat\\s*gpt|gpt"], [/claude/i, "claude|克勞德"], [/gemini/i, "gemini"], [/muse/i, "(?:meta\\s*)?muse"]];
 /** 名單上的名字 → 一條規則。AI 的簡稱也認得（grok、GPT） */
 const nameOfAi = (a) => [esc(a.name), ...AI_ALSO.filter(([re]) => re.test(a.name)).map(([, x]) => x)].join("|");
 /** 這個功能交給這個 AI 的話，給它底下哪一個 bot：做同一類事的先，再來是手上最少的 */
@@ -290,8 +367,7 @@ const RANK = { run: 0, stuck: 1, wait: 2, todo: 3, done: 4 };
  */
 export function teamOf(task) {
   const seen = new Map();
-  const add = (moduleId, state, text, asks = false, hard = false) => {
-    const bot = botOf(moduleId);
+  const add = (bot, state, text, asks = false, hard = false) => {
     if (!bot) return;
     const row = seen.get(bot.id) || { bot, ai: getAi(bot.ai), state: "done", texts: [], gate: false, hard: false };
     if (RANK[state] < RANK[row.state]) row.state = state;
@@ -302,8 +378,8 @@ export function teamOf(task) {
   };
   for (const x of task?.steps || []) {
     const asks = !!x.gate && !x.approved && x.state !== "done";
-    add(x.module, x.state, x.text, asks, !!x.gate?.hard);
-    for (const f of [...(x.fixed || []), ...(x.fix ? [x.fix] : [])]) if (f.who !== x.module) add(f.who, f === x.fix ? "run" : "done", f.how);
+    add(whoDoes(x), x.state, x.text, asks, !!x.gate?.hard);
+    for (const f of [...(x.fixed || []), ...(x.fix ? [x.fix] : [])]) if (f.who !== x.module) add(botOf(f.who), f === x.fix ? "run" : "done", f.how);
   }
   return [...seen.values()];
 }

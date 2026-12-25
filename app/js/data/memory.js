@@ -15,7 +15,7 @@ import { createStore } from "../core/store.js";
 import { md, sp } from "../core/format.js";
 import { toHant } from "../core/hant.js";
 import { desk, clockNow, getTask } from "./console.js";
-import { listAis, listBots, getAi, getBot, botOf } from "./crew.js";
+import { listAis, listBots, getAi, getBot, botOf, whoDoes } from "./crew.js";
 import { getModule, matchModules, detectSkill, skillTouches, fileRules, isJobClause, isJot, namesPerson, justPolite, parseRecur, tuckIn, MIN, HOUR, DAY } from "./dispatch.js";
 
 const KEEP_MADE = 30, KEEP_NOTES = 60, MAX_TEXT = 120, MAX_NAME = 10, MAX_OWN = 20, MAX_LINES = 80, MAX_SAY = 200;      // MAX_SAY：一句沒有標點、超過這麼長的是貼進來的內容，不是在交代
@@ -29,6 +29,7 @@ export const PLACES = [
   { id: "order", name: "訂單出貨", icon: "box", mods: ["order", "recon", "arrive", "ship"], holds: "訂單、對帳、到貨、寄件" },
   { id: "maker", name: "叫貨", icon: "layers", mods: ["vendor", "pool"], holds: "廠商條件、叫貨單" },
   { id: "goods", name: "商品資料", icon: "grid", mods: ["catalog"], holds: "品名、尺寸、上架資料" },
+  { id: "site", name: "網站", icon: "globe", mods: ["code"], holds: "網站、app 改過什麼" },
   { id: "books", name: "報表", icon: "chart", mods: ["report"], holds: "營收、銷售、匯率" },
   { id: "files", name: "檔案", icon: "folder", mods: ["archive"], holds: "合約、備份、記下來的事" },
   { id: "invest", name: "股票", icon: "target", mods: ["stock"], holds: "看盤重點" },
@@ -758,7 +759,7 @@ function put(notes, x, quiet = false) {
   if (same && quiet) return notes;
   return same ? notes.map((n) => (n === same ? { ...n, n: n.n + 1, at: Math.max(n.at, x.at), bot: x.bot || n.bot, ai: x.ai || n.ai, task: x.task || n.task, from: x.from || n.from, ...(x.all ? { all: x.all } : {}) } : n)) : [{ id: uid("m"), on: true, n: 1, ...x }, ...notes];
 }
-const signer = (moduleId) => { const b = botOf(moduleId); return { by: "bot", ai: b?.ai || "", bot: b?.id || "", module: moduleId }; };
+const signer = (moduleId, step) => { const b = step ? whoDoes(step) : botOf(moduleId); return { by: "bot", ai: b?.ai || "", bot: b?.id || "", module: moduleId }; };
 
 /**
  * 把調度台上的事收進記憶：派到新的一種工作就開專案；做完的記成果；解決過的問題、你退回時說的話記成學到的。每一筆只收一次。
@@ -793,7 +794,7 @@ export function fileAway({ made = true, fresh = false } = {}) {
       const key = `${t.id}/${x.id}/${x.module}`, project = homeFor(t, x), tuck = x.module === "archive" && tuckIn(t.raw || "");
       if (!isJot(x) && t.state !== "cancelled") { met.push(key); if (!old.has(key)) need(project, t.id); }
       (x.fixed || []).forEach((f, i) => once(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, () => !made || !f.learn || add({ project: have.has(homeOf(x.module)) ? homeOf(x.module) : project, kind: "learn", text: f.learn, at: f.end, from, task: t.id, ...signer(f.who) })));
-      if (x.state === "done") once(`${t.id}/${x.id}/${x.end || 0}`, () => !made || isJot(x) || (tuck && carry(tuck, project)) || add({ project, kind: "made", text: tuck ? cut(mask(tuck.what), 40) : from, ...(wholeOf(t).length > from.length ? { all: wholeOf(t) } : {}), at: x.end, from: x.out || getModule(x.module)?.done || "", task: t.id, ...signer(x.module) }));
+      if (x.state === "done") once(`${t.id}/${x.id}/${x.end || 0}`, () => !made || isJot(x) || (tuck && carry(tuck, project)) || add({ project, kind: "made", text: tuck ? cut(mask(tuck.what), 40) : from, ...(wholeOf(t).length > from.length ? { all: wholeOf(t) } : {}), at: x.end, from: x.out || getModule(x.module)?.done || "", task: t.id, ...signer(x.module, x) }));
     }
     (t.heard || []).forEach((h, i) => once(`${t.id}/heard${i}`, () => add({ project: need(homeOf(h.module), t.id), kind: "learn", text: cut(mask(h.text), MAX_TEXT), at: h.at, from, task: t.id, by: "you", ai: "", bot: "", module: h.module })));
   }

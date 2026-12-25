@@ -370,8 +370,8 @@ function TimelineView(ctx) {
   /** 一列：左邊時間、中間誰在做、右邊做什麼＋是哪一件事 */
   const Line = (r, left, extra, cls = "") => html`<li class="sc-row ${cls}"><button class="sc-line" type="button" @click=${() => goTask(r.t.id)}>
     <span class="sc-time">${left}</span>
-    ${FaceOf(r.x.module, { state: r.why === "off" ? "off" : r.x.state, size: "sm" })}
-    <span class="sc-what"><b>${r.x.text}</b><span class="clamp-1">${whoText(r.x.module)}・${r.t.title}</span>${extra}</span>
+    ${FaceOf(r.x, { state: r.why === "off" ? "off" : r.x.state, size: "sm" })}
+    <span class="sc-what"><b>${r.x.text}</b><span class="clamp-1">${whoText(r.x)}・${r.t.title}</span>${extra}</span>
   </button></li>`;
   const Times = (a, b) => html`<b class="num">${hm(a)}</b><span>到 ${hm(b)}</span>`;
 
@@ -386,7 +386,7 @@ function TimelineView(ctx) {
 
   const DoneRow = (d) => html`<li class="sc-row is-done"><button class="sc-line" type="button" @click=${() => goTask(d.t.id)}>
     <span class="sc-time"><b class="num">${hm(d.x.end)}</b></span>
-    <span class="sc-what"><b class="clamp-1">${whoText(d.x.module)}做完了</b><span class="clamp-1">${d.t.title}</span></span>
+    <span class="sc-what"><b class="clamp-1">${whoText(d.x)}做完了</b><span class="clamp-1">${d.t.title}</span></span>
     ${StateTag("is-done", "完成")}</button></li>`;
 
   const OlderRow = (n) => html`<li class="sc-older">
@@ -417,7 +417,7 @@ function TimelineView(ctx) {
     const { task: t, tag, why, at, state, fix } = warnOf(w);
     const apply = () => { if (fix.go) { goTask(t.id); return; } applyFix(t.id, fix); glint(dayEl.querySelector(".cc-glint")); };
     return html`<article class="sc-warn soft-box pg-alt">
-      <div class="sc-warn-top">${at ? FaceOf(at.module, { state, size: "" }) : null}
+      <div class="sc-warn-top">${at ? FaceOf(at, { state, size: "" }) : null}
         <div class="col grow g1">${StateTag("is-stuck", tag)}
           <h3 class="t-title">${t.title}</h3><p class="t-name">${why}</p></div></div>
       <div class="sc-warn-acts">

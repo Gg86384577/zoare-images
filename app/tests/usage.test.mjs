@@ -335,8 +335,8 @@ test("真的數到的加在示範上面；示範收起來就只剩真的", () =>
 });
 
 test("示範照當時的名單產生：AI 換過、只剩一家都放得出來", () => {
-  for (const b of [...C.listBots("claude"), ...C.listBots("chatgpt")]) C.setBotAi(b.id, "grok");
-  C.removeAi("claude"); C.removeAi("chatgpt");
+  for (const b of [...C.listBots("claude"), ...C.listBots("chatgpt"), ...C.listBots("muse")]) C.setBotAi(b.id, "grok");
+  C.removeAi("claude"); C.removeAi("chatgpt"); C.removeAi("muse");
   U.seedUsage(NOW);
   const r = U.monthReport();
   assert.deepEqual(r.ais.map((a) => a.id), ["grok"]);
@@ -479,9 +479,10 @@ test("付了月費、那個月卻沒用到的 AI：也列出來，月費加起�
   assert.equal(ai(r, "claude").perJob, null);
 });
 
-test("去哪裡看官方數字：三家都有步驟；ChatGPT 寫的是還剩下；沒查過的老實說", () => {
+test("去哪裡看官方數字：四家都有步驟；ChatGPT、Muse 寫的是還剩下；沒查過的老實說", () => {
   for (const a of C.listAis()) { const w = U.whereToLook(a); assert.equal(w.known, true); assert.ok(w.steps.length >= 3); }
   assert.equal(U.whereToLook(C.getAi("chatgpt")).left, true);
+  assert.equal(U.whereToLook(C.getAi("muse")).left, true);
   assert.equal(U.whereToLook(C.getAi("claude")).left, false);
   const other = U.whereToLook({ id: "x1", name: "別家的" });
   assert.equal(other.known, false);
@@ -530,7 +531,7 @@ test("換過以後又看了一次還是太多：可以再建議下一個", () =>
   K.desk.set({ clock: later });
   look("grok", 97, 2, later);
   assert.equal(moveOf(), undefined, "Claude 剛接手，它之前的數字還沒把新工作算進去");
-  assert.ok(U.advise().some((t) => t.kind === "ask" && ["claude", "chatgpt"].includes(t.ai.id)));
+  assert.ok(U.advise().some((t) => t.kind === "ask" && ["claude", "chatgpt", "muse"].includes(t.ai.id)));
   look("claude", 20, 2, later);
   assert.equal(moveOf().module, "recon");
 });
@@ -614,7 +615,7 @@ test("少一個數字才算得出來的時候，請他補那一個", () => {
   assert.deepEqual(U.advise().map((t) => [t.kind, t.ai.id]), [["ask", "grok"]], "都沒填：先問用最多的");
   look("grok", 86, 3);
   const t = U.advise().find((x) => x.kind === "ask");
-  assert.ok(["claude", "chatgpt"].includes(t.ai.id), "知道 Grok 不夠了，再問誰還有空間");
+  assert.ok(["claude", "chatgpt", "muse"].includes(t.ai.id), "知道 Grok 不夠了，再問誰還有空間");
 });
 
 test("官方寫快用完，可是這裡幾乎沒交給它做事：說清楚換人沒有用", () => {
@@ -628,10 +629,10 @@ test("官方寫快用完，可是這裡幾乎沒交給它做事：說清楚換�
 
 test("每天固定跑、又很花時間的排程：建議少跑幾次", () => {
   busyMonth();
-  K.desk.set({ recurring: [{ id: "r1", title: "早上海巡", rule: { kind: "daily", at: "09:00" }, modules: ["patrol"], on: true }, { id: "r2", title: "停掉的", rule: { kind: "daily", at: "09:00" }, modules: ["patrol", "vendor"], on: false }] });
+  K.desk.set({ recurring: [{ id: "r1", title: "早上找廠商", rule: { kind: "daily", at: "09:00" }, modules: ["vendor"], on: true }, { id: "r2", title: "停掉的", rule: { kind: "daily", at: "09:00" }, modules: ["patrol", "vendor"], on: false }] });
   look("grok", 86, 3);
   const t = U.advise().find((x) => x.kind === "ease");
-  assert.match(t.title, /早上海巡/);
+  assert.match(t.title, /早上找廠商/);
   assert.ok(t.save < t.share && t.save > 0);
 });
 
@@ -688,7 +689,7 @@ test("第一個月什麼都還沒有：句子好好的，沒有奇怪的數字",
   const r = U.monthReport();
   assert.equal(r.empty, true);
   assert.equal(r.headline.text, "這個月還沒有做完的事");
-  assert.equal(r.ais.length, 3);
+  assert.equal(r.ais.length, 4);
   assert.deepEqual(r.tips, []);
   assert.equal(r.total.expect, 0);
   assert.ok(!/NaN|undefined|Infinity/.test(JSON.stringify(r)));
@@ -751,7 +752,7 @@ test("打開調度台：離開半天做完的都記到（中間被收掉的也�
     assert.equal(U.usage.get().demo.on, true);
     // 把調度台調回 11 小時前，放 60 件各自要做的事，讓它自己補上
     const now = Date.now(), from = now - 11 * HOUR, key = U.monthKey(now);
-    K.desk.set((s) => ({ ...s, clock: from, recurring: [], rev: s.rev + 1, tasks: Array.from({ length: 60 }, (_, i) => ({ id: `z${i}`, title: `z${i}`, kind: "given", raw: "", at: from, due: null, priority: 2, state: "queued", applied: [], why: [], steps: [{ id: "s1", module: MODULES[i % 5].id, text: "做", minutes: 40, state: "todo" }] })) }));
+    K.desk.set((s) => ({ ...s, clock: from, recurring: [], settings: { ...s.settings, daily: false }, rev: s.rev + 1, tasks: Array.from({ length: 60 }, (_, i) => ({ id: `z${i}`, title: `z${i}`, kind: "given", raw: "", at: from, due: null, priority: 2, state: "queued", applied: [], why: [], steps: [{ id: "s1", module: MODULES[i % 5].id, text: "做", minutes: 40, state: "todo" }] })) }));
     const before = Object.values(U.usage.get().months).reduce((a, m) => a + Object.values(m.real.days).flat().reduce((x, y) => x + y, 0), 0);
     await boot();
     K.stopClock();

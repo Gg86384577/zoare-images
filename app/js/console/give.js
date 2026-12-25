@@ -301,7 +301,7 @@ export default function GiveScreen({ params }) {
         <p class="t-caption t-2">${unsureSay(t)}</p></div></div>
       <footer class="gv-picks">
         <button class="btn btn-dark" type="button" @click=${() => pickModule({ onPick: (id) => handTo(m, id) })}><span>指定 bot</span>${icon("arrow-r", "ic-sm")}</button>
-        <button class="btn btn-ghost" type="button" @click=${() => onConfirm(m, card)}><span>先記下來</span><span class="gv-jot" data-fly>${FaceOf(t.steps[0].module, { state: "idle", size: "sm" })}</span></button>
+        <button class="btn btn-ghost" type="button" @click=${() => onConfirm(m, card)}><span>先記下來</span><span class="gv-jot" data-fly>${FaceOf(t.steps[0], { state: "idle", size: "sm" })}</span></button>
         <button class="btn btn-plain cc-no" type="button" @click=${() => onDrop(m)}>不用了</button>
       </footer>
     </article>`;
@@ -404,12 +404,12 @@ export default function GiveScreen({ params }) {
         : html`<p class="field-hint">${NO_TIME()}</p>`}`);
 
     const drawSteps = () => mount(stepsEl, t.steps.map((s) => {
-      const mod = getModule(st.swap[s.id] || s.module);
+      const mod = getModule(st.swap[s.id] || s.module), who = st.swap[s.id] || s;
       return html`<div class="cc-adj-step ${st.off.has(s.id) ? "is-off" : ""}">
-        ${FaceOf(mod.id, { state: "idle" })}
-        <span class="col grow"><span class="t-name t-strong clamp-1">${whoText(mod.id)}</span><span class="t-caption t-2 clamp-1">${st.swap[s.id] ? mod.does : s.text}・${dur(mod.minutes)}</span></span>
-        <button class="btn btn-plain" type="button" aria-label=${`把「${whoText(mod.id)}」換成別的 bot`} @click=${() => pickModule({ title: `「${whoText(mod.id)}」換成誰`, taken: t.steps.map((x) => st.swap[x.id] || x.module), onPick: (id) => { st.swap[s.id] = id; drawSteps(); } })}>換</button>
-        <label class="switch"><input type="checkbox" checked=${!st.off.has(s.id)} aria-label=${`這次要派「${whoText(mod.id)}」`} @change=${(e) => {
+        ${FaceOf(who, { state: "idle" })}
+        <span class="col grow"><span class="t-name t-strong clamp-1">${whoText(who)}</span><span class="t-caption t-2 clamp-1">${st.swap[s.id] ? mod.does : s.text}・${dur(mod.minutes)}</span></span>
+        <button class="btn btn-plain" type="button" aria-label=${`把「${whoText(who)}」換成別的 bot`} @click=${() => pickModule({ title: `「${whoText(who)}」換成誰`, taken: t.steps.map((x) => st.swap[x.id] || x.module), onPick: (id) => { st.swap[s.id] = id; drawSteps(); } })}>換</button>
+        <label class="switch"><input type="checkbox" checked=${!st.off.has(s.id)} aria-label=${`這次要派「${whoText(who)}」`} @change=${(e) => {
           const box = e.currentTarget;
           if (!box.checked && st.off.size >= t.steps.length - 1) { box.checked = true; shake(box.parentElement); toast(KEEP_ONE, { icon: "info" }); return; }
           box.checked ? st.off.delete(s.id) : st.off.add(s.id);

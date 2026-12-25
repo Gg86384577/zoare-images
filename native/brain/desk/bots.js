@@ -1,7 +1,7 @@
 // bot 區：誰正在做、誰等你、誰在待命；一個案子派了幾個 bot；名單上每一個 bot。還有它們的面板：看一個、改它、換角色、一家 AI、調度員。
 import { clockNow, desk, getTask } from "../../../app/js/data/console.js";
 import { LANES, MODULES, getModule } from "../../../app/js/data/dispatch.js";
-import { CHIEF_IDEAS, CHIEF_NAME, SHAPES, botOf, chiefLook, chiefName, chiefNamed, getAi, getBot, listAis, listBots, nextLook, saveBot, teamOf } from "../../../app/js/data/crew.js";
+import { CHIEF_IDEAS, CHIEF_NAME, SHAPES, chiefLook, chiefName, chiefNamed, getAi, getBot, listAis, listBots, nextLook, saveBot, teamOf, whoDoes } from "../../../app/js/data/crew.js";
 import { OUT_ZONES, ZONES, casesOf, floorOf } from "../../../app/js/data/floor.js";
 import { FIG_KINDS, FIG_MATS, LOOKS, isPic } from "../../../app/js/data/figures.js";
 import { BOT_COLORS, botColor } from "../../../app/js/data/palette.js";
@@ -39,7 +39,7 @@ export function team(steps, { ready = false } = {}) {
   return stagesIn(steps).map((st) => ({
     done: !ready && st.every((s) => s.state === "done"),
     list: st.map((s) => {
-      const fn = getModule(s.module)?.name || "", f = faceOf(s.module, ready ? "idle" : s.state), name = botOf(s.module)?.name || fn, mate = ready ? null : mateOf(s);
+      const fn = getModule(s.module)?.name || "", f = faceOf(s, ready ? "idle" : s.state), name = whoDoes(s)?.name || fn, mate = ready ? null : mateOf(s);
       return { id: s.id, name, fn: name === fn ? "" : fn, face: f, mate: mate ? faceOf(mate.who, mate.now ? "work" : "done") : null, st: ready ? "idle" : FACE[s.state] || "next" };
     }),
   }));

@@ -5,7 +5,7 @@
 //   StepTree  攤開後的樹：調度員往下長出一站一站，同一段的並排（同時在做）。任務頁、交代的方案也用這個
 import { html, svg } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { chiefName, getAi, botOf, teamOf, teamText } from "../data/crew.js";
+import { chiefName, getAi, whoDoes, teamOf, teamText } from "../data/crew.js";
 import { ChiefFace, BotFace } from "./botface.js";
 import { FaceOf, FACE, stagesIn } from "./team.js";
 
@@ -77,7 +77,7 @@ export function nodeTag(s, ready) {
 }
 /** 一站要寫的字：誰做的、小標、一行說明、去哪個專案、誰來幫、怎麼解決的 */
 export function nodeOf(s, { ready = false, look } = {}) {
-  const bot = botOf(s.module), ai = getAi(bot?.ai), fix = ready ? null : s.fix, solved = ready || fix ? null : s.fixed[s.fixed.length - 1];
+  const bot = whoDoes(s), ai = getAi(bot?.ai), fix = ready ? null : s.fix, solved = ready || fix ? null : s.fixed[s.fixed.length - 1];
   return {
     who: [bot && bot.name !== s.name ? bot.name : "", ai?.name && ai.name !== bot?.name ? ai.name : ""].filter(Boolean).join("・"),
     tag: nodeTag(s, ready),
@@ -90,7 +90,7 @@ export function nodeOf(s, { ready = false, look } = {}) {
 /** 一站：哪個 bot、做什麼、做到哪；遇到問題的，下面多一行誰來幫、怎麼解決 */
 function Node(s, { ready, half, onStep, look }) {
   const st = ready ? "ready" : s.state, { who, tag, note, at, fix, solved } = nodeOf(s, { ready, look });
-  const inner = html`<span class="st-face">${FaceOf(s.module, { state: ready ? "idle" : s.state, size: "" })}</span>
+  const inner = html`<span class="st-face">${FaceOf(s, { state: ready ? "idle" : s.state, size: "" })}</span>
     <span class="st-t"><b class="st-fn">${s.name}</b>${who ? html`<span class="st-ai">${who}</span>` : null}</span>
     ${tag ? StateTag(...tag) : null}
     ${note ? html`<span class="st-note ${half ? "clamp-2" : "clamp-3"}">${note}</span>` : null}
@@ -108,7 +108,7 @@ function Node(s, { ready, half, onStep, look }) {
 export const stageState = (stage) => ["stuck", "wait", "run"].find((k) => stage.some((s) => s.state === k)) || (stage.every((s) => s.state === "done") ? "done" : "todo");
 
 /** 分給幾個 bot、同一段的上面那行小字 */
-export const teamSize = (task) => new Set(task.steps.map((s) => botOf(s.module)?.id).filter(Boolean)).size;
+export const teamSize = (task) => new Set(task.steps.map((s) => whoDoes(s)?.id).filter(Boolean)).size;
 export const withText = (stage) => (stage.filter((s) => s.state === "run").length > 1 ? "同時在做" : "同時做");
 
 /**

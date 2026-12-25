@@ -10,7 +10,7 @@ import { openSheet, toast } from "../core/sheet.js";
 import { desk, clockNow, getTask, getSkill, plan, moduleLoad, pause, resume, cancel, undoRules, bump as setLevel, reassign, fixesItself } from "../data/console.js";
 import { MODULES, getModule, fixText, reasonsOf, LANES, QUADRANTS } from "../data/dispatch.js";
 import { briefOf, briefText, placeText } from "../data/memory.js";
-import { chiefName, botOf, getAi } from "../data/crew.js";
+import { chiefName, whoDoes, getAi } from "../data/crew.js";
 import { BotFace } from "./botface.js";
 import { FaceOf, FACE, AiTag, whoText } from "./team.js";
 import { StepTree, StateTag, Segs, tickSteps, faceOfTask, STEP_CLS } from "./treeview.js";
@@ -112,7 +112,7 @@ export function movesOf(t, stepId) {
   const open = (t?.steps || []).filter((x) => x.state !== "done"), step = open.find((x) => x.id === stepId) || open[0], load = moduleLoad(), on = desk.get().modulesOn;
   if (!step) return null;
   return {
-    cur: step.id, say: open.length > 1 ? "要改派哪一站？" : `現在是「${whoText(step.module)}」。換給誰做？`,
+    cur: step.id, say: open.length > 1 ? "要改派哪一站？" : `現在是「${whoText(step)}」。換給誰做？`,
     steps: open.length > 1 ? open.map((x) => ({ id: x.id, name: `第 ${t.steps.indexOf(x) + 1} 站・${getModule(x.module)?.name}` })) : [],
     lanes: Object.entries(LANES).map(([lane, name]) => ({ name, mods: MODULES.filter((m) => m.lane === lane).map((m) => {
       const here = m.id === step.module, off = on[m.id] === false, l = load[m.id] || { queue: 0 };
@@ -251,11 +251,11 @@ export default function TaskScreen({ params }) {
   function openStep(stepId) {
     const t = getTask(id), s = t?.steps.find((x) => x.id === stepId);
     if (!s) return;
-    const x = stepOf(t, s), bot = botOf(s.module), at = x.place;
+    const x = stepOf(t, s), bot = whoDoes(s), at = x.place;
     const place = at ? html`<div class="list"><button class="list-row" type="button" @click=${() => { sheet.close(); nav.push("project", { id: at.id }); }}>${icon(at.icon)}<span class="col grow"><b class="t-name">${at.name}</b><span class="t-caption t-2">${at.text}</span></span>${icon("chev-r", "ic-sm chev")}</button></div>` : null;
     const sheet = openSheet({
       title: x.title,
-      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s.module, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s.module)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(...x.tag)}</div>
+      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(...x.tag)}</div>
         <table class="spec"><tbody>${x.rows.map(([k, word]) => html`<tr><th scope="row">${k}</th><td>${word}</td></tr>`)}</tbody></table>
         ${place}`,
       foot: html`<button class="btn btn-ghost" type="button" @click=${() => { sheet.close(); bot ? BotSheet(bot.id) : nav.push("module", { id: s.module }); }}>看這個 bot</button>

@@ -12,7 +12,8 @@ import { getModule, matchModules, detectSkill, planTask, stepsFor, applySkills, 
 import { eitherOf } from "./aside.js";
 import { stagesOf } from "./stages.js";
 import { takeProjects, takeNotes, whereIs, getProject, PLACES, goneIn, placesToOpen, canOpen } from "./memory.js";
-import { chiefName, teamOf, teamCount, takeDuty, dutySay } from "./crew.js";
+import { chiefName, teamOf, teamCount, takeDuty, dutySay, namedIn, matesByModule } from "./crew.js";
+import { takeDaily, dailySay } from "./dailysay.js";
 import { dur } from "../core/format.js";
 import { toHant } from "../core/hant.js";
 
@@ -135,23 +136,23 @@ function handTo(task, moduleId, skills, now) {
  *   alone    不用他按，直接去做（跟 console.js 的 goesAlone 一樣）
  */
 export function understand(text, state, now, { asJob = false, pick = "", ask = false } = {}) {
-  const raw = cleanSay(text), { moves, rest: said } = takeDuty(raw), { names, rest: told, open = "", shut = [], lost = [] } = takeProjects(said), { notes, rest: words, gone = [] } = takeNotes(told, { into: names.length ? "new" : "" });
-  const out = { kind: "huh", text: raw, duty: moves, projects: names, open, shut, lost, notes, skills: [], task: null, ask: "", where: null, kinds: [], why: "", asked: null, lookup: false, alone: false, drop: [], auto: null, vague: [], stopped: [], missed: [] };
+  const raw = cleanSay(text), { moves, rest: said0 } = takeDuty(raw), { turns, rest: said } = asJob || pick ? { turns: [], rest: said0 } : takeDaily(said0, state), { names, rest: told, open = "", shut = [], lost = [] } = takeProjects(said), { notes, rest: words, gone = [] } = takeNotes(told, { into: names.length ? "new" : "" });
+  const out = { kind: "huh", text: raw, duty: moves, daily: turns, projects: names, open, shut, lost, notes, skills: [], task: null, ask: "", where: null, kinds: [], why: "", asked: null, lookup: false, alone: false, drop: [], auto: null, vague: [], stopped: [], missed: [] };
   // 規則歸規則、要做的事歸要做的事；規則先假裝存好，這件事才套得到
   const { found, todo: jobs, asks, drop, auto, vague, stopped, missed } = sortSay(words, { ...state, now }), todo = asJob || pick ? [...jobs, ...asks] : jobs;
-  if (!makesSense(raw) && !stopped.length && !missed.length && !shut.length && !lost.length && !moves.length && !notes.length && !gone.length) return out;
+  if (!makesSense(raw) && !stopped.length && !missed.length && !shut.length && !lost.length && !moves.length && !turns.length && !notes.length && !gone.length) return out;
   const kept = state.skills.map((k) => (drop.includes(k) ? { ...k, on: false } : k));
   const { skills, saved } = learn(auto === null ? kept : switchAuto(kept, auto, now), found, now, (n) => `say${n}`);
   Object.assign(out, { skills: saved, after: skills, drop, auto, vague, stopped, missed, projects: [...new Set([...names, ...saved.flatMap(placesToOpen)])] });
   out.noRoom = out.projects.filter((x) => !canOpen(x)); out.projects = out.projects.filter(canOpen);
   const recurText = found.find((k) => !k.avoid && !k.never && parseRecur(k.raw) && (k.effect === "time" || matchModules(k.raw).length))?.raw;
-  const changed = moves.length + drop.length + stopped.length + missed.length + shut.length + lost.length > 0 || auto !== null;
+  const changed = moves.length + turns.length + drop.length + stopped.length + missed.length + shut.length + lost.length > 0 || auto !== null;
   const only = !out.skills.length && !names.length && !notes.length && !open && !changed && !(asks.length && todo.length);      // only＝除了這一句，沒有別的
   const q = asJob || pick ? null : asks.length ? askedIn(asks[0]) : askedIn(only ? raw : todo.join("，"));
   if (!only) out.asked = q;
   const job = q && !asks.length && !only ? "" : todo.join("，") || recurText || "";
   if (job.length >= 3) {
-    const p = planTask(job, { skills, modulesOn: state.modulesOn, now, window: state.settings.window });
+    const p = planTask(job, { skills, modulesOn: state.modulesOn, now, window: state.settings.window, named: namedIn(job) });
     out.task = { id: "say", kind: p.kind, title: p.title, raw: job, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };
     const old = p.recur && (state.recurring || []).find((x) => sameRule(x.rule, p.recur) && recurJob(x.text) === recurJob(job));
     if (old) out.task.already = old.on === false ? "off" : "on";
@@ -180,6 +181,7 @@ export function sayTime(t, now) {
 }
 /** 用說的固定時間：「每天早上 9 點」「每週二、五中午 12 點」 */
 function sayRule(rule) {
+  if (rule.kind === "often") return `${rule.from ? `${dateWord(rule.from)}起` : ""}${rule.text.replace(/（[^）]*）$/, "").replace(/(\d+):(\d+)–(\d+):(\d+)/, (x, a, b, c, d) => `${oclock(+a, +b)}到${oclock(+c, +d)}`)}${rule.until ? `，做到${dateWord(rule.until - 1)}` : ""}`;
   const [h, m] = rule.at.split(":").map(Number);
   const every = rule.kind === "weekly" ? `${rule.every === 2 ? "隔週" : "每週"}${(rule.days || [1]).map((d) => "日一二三四五六"[d]).join("、")}`
     : rule.kind === "monthly" ? monthText(rule) : "每天";
@@ -236,10 +238,11 @@ export const HALT_ALL = "全部先停";
 /** will＝還沒做，等他按了才做：說「要做什麼」，不說成已經做好了 */
 const RETIMED = ["move", "shift", "rule", "fix"];
 const sayMove = (h, will, now) => (h.how === "fix" || h.swap ? { text: `${will ? "會改成" : "改好了："}「${h.name}」`, hint: `原本是「${h.title}」。${h.swap ? "之後都照新的做" : "同一件照新的做，不會做兩次"}`, icon: "check" } : { text: h.how === "rule" ? `「${h.title}」${will ? "" : "已經"}改成${sayRule(h.rule)}` : `「${h.title}」${h.how === "shift" ? "這一次" : ""}改到${sayTime(h.at, now)}`, hint: h.how === "rule" ? "之後都照新的時間做" : h.how === "shift" ? "只有這一次，之後照原本的時間" : "到時自己做，不會重複做", icon: "clock" });
-export const sayChanges = ({ drop = [], auto = null, stopped: moved = [], missed = [], duty = null, shut = [], lost = [] }, { will = false, now = Date.now() } = {}) => { const stopped = moved.filter((h) => !["go", "yes"].includes(h.how) && !RETIMED.includes(h.how)), woke = moved.filter((h) => h.how === "go"); return [
+export const sayChanges = ({ drop = [], auto = null, stopped: moved = [], missed = [], duty = null, daily = null, shut = [], lost = [] }, { will = false, now = Date.now() } = {}) => { const stopped = moved.filter((h) => !["go", "yes"].includes(h.how) && !RETIMED.includes(h.how)), woke = moved.filter((h) => h.how === "go"); return [
   ...moved.filter((h) => h.how === "yes").map((h) => ({ text: will ? WILL.yes(h.title) : `「${h.title}」${STOPPED.yes[0]}`, hint: will ? "同意之後馬上做" : STOPPED.yes[1], icon: "check" })),
   ...moved.filter((h) => RETIMED.includes(h.how)).map((h) => sayMove(h, will, now)),
   ...((Array.isArray(duty) ? duty : duty?.moves) || []).map(dutySay),
+  ...((Array.isArray(daily) ? daily : daily?.turns) || []).map((x) => dailySay(x, { will })),
   ...(woke.length > 3 ? [{ text: will ? `停著的 ${woke.length} 件接著做` : `停著的 ${woke.length} 件都接著做了`, hint: will ? "從停下來的地方接著做" : STOPPED.go[1], icon: "play" }] : woke.map((h) => ({ text: will ? WILL.go(h.title) : `「${h.title}」${STOPPED.go[0]}`, hint: will ? "從停下來的地方接著做" : STOPPED.go[1], icon: "play" }))),
   ...(will && stopped.length > 3 ? [{ text: stoppedText(stopped, true), hint: `${stopped.slice(0, 2).map((h) => `「${h.title}」`).join("")}等，都先停`, icon: "pause" }]
     : will ? stopped.map((h) => ({ text: h.how === "skip" ? `「${h.title}」不${h.what}` : h.once ? `「${h.title}」這次不做` : h.rid && h.all ? `「${h.title}」先停著` : WILL[h.how](h.title), hint: h.how === "ask" ? HOLDS(h) : backOnDay(h) || (h.rid && h.all ? BACK_ON : "其他的照做"), icon: h.how === "skip" || h.how === "drop" ? "x" : "pause" }))
@@ -294,7 +297,7 @@ const sayFree = (task) => { const xs = [...new Set(task.steps.filter((s) => s.fr
 function timing(task, state, now) {
   const off = [...new Set(task.steps.filter((s) => state.modulesOn?.[s.module] === false).map((s) => getModule(s.module).name))];
   if (task.recur) return { at: nextRun(task.recur, now), late: 0, off };
-  const p = schedule([{ ...task, state: "queued" }, ...state.tasks], { now, windows: { out: state.settings.window }, modulesOn: state.modulesOn });
+  const p = schedule([{ ...task, state: "queued" }, ...state.tasks], { now, windows: { out: state.settings.window }, modulesOn: state.modulesOn, mates: matesByModule() });
   const at = p.eta[task.id] || now;
   return { at, late: Math.max(0, Math.round((at - (task.due || at)) / MIN)), off };
 }
@@ -345,7 +348,7 @@ export function readBack(u, state, now) {
   const opens = u.projects.length ? `${u.projects.map((x) => `「${x}」`).join("、")}專案` : "";
   const told = [...rules.map((r) => (r.note ? `${will ? "要記住" : "記住"}：${toYou(r.text)}` : r.text) + (r.again ? `，這${r.note ? "件" : "條"}本來就記著` : "")), opens && u.kind !== "project" ? `開${opens}` : ""].filter(Boolean).join("；");
   const out = { title: "", note: "", rules, projects: u.projects, asks: "", free: "", hard: false, when: null, go: "", taskId: "", projectId: "", tip: "", also: null, say: "" };
-  if (u.asked) out.also = readBack({ ...u, ...u.asked, kind: "ask", asked: null, skills: [], notes: [], projects: [], duty: [], drop: [], stopped: [], missed: [], shut: [], lost: [], auto: null }, state, now);
+  if (u.asked) out.also = readBack({ ...u, ...u.asked, kind: "ask", asked: null, skills: [], notes: [], projects: [], duty: [], daily: [], drop: [], stopped: [], missed: [], shut: [], lost: [], auto: null }, state, now);
   // 唸的時候不唸引號；每一句後面都要有標點，聲音才會停頓
   const say = (...parts) => ({ ...out, say: [...parts, out.also?.say].filter(Boolean).map((x) => x.replace(/[「」]/g, "").replace(/／/g, "或").replace(/[。.]*$/, (e) => (/[？?]$/.test(x) ? e : "。"))).join("") });
 

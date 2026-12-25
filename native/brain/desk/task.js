@@ -1,7 +1,7 @@
 // 一件事的細節：你說了什麼 → 調度員怎麼判斷 → 整棵樹走到哪一站（等你的那一站直接在上面決定）→ 為什麼這樣排。
 import { getTask } from "../../../app/js/data/console.js";
 import { getModule } from "../../../app/js/data/dispatch.js";
-import { botOf, chiefName, getAi } from "../../../app/js/data/crew.js";
+import { chiefName, getAi, whoDoes } from "../../../app/js/data/crew.js";
 import { placeText } from "../../../app/js/data/memory.js";
 import { faceOfTask } from "../../../app/js/console/treeview.js";
 import { viewOf, when } from "../../../app/js/console/view.js";
@@ -34,8 +34,8 @@ export function task({ id }) {
 export function step({ id, step: sid }) {
   const t = alive(id), s = t?.steps.find((x) => x.id === sid);
   if (!s) return null;
-  const x = stepOf(t, s), bot = botOf(s.module);
-  return { title: x.title, who: whoText(s.module), face: faceOf(s.module, s.state), ai: aiMark(getAi(bot?.ai)), tag: tag(x.tag), st: s.state, rows: x.rows.map(([k, v]) => ({ k, v })), place: x.place, move: x.move, bot: bot?.id || "", module: s.module };
+  const x = stepOf(t, s), bot = whoDoes(s);
+  return { title: x.title, who: whoText(s), face: faceOf(s, s.state), ai: aiMark(getAi(bot?.ai)), tag: tag(x.tag), st: s.state, rows: x.rows.map(([k, v]) => ({ k, v })), place: x.place, move: x.move, bot: bot?.id || "", module: s.module };
 }
 /** 輕重緩急那個面板 */
 export const levels = ({ id }) => { const t = alive(id); return t ? { say: levelNow(t), hint: levelHint(), list: levelsOf(t) } : null; };

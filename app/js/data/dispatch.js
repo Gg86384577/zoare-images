@@ -61,6 +61,8 @@ export const MODULES = [
     keywords: ["股票", "台積電", "大盤", "股價", "持股", "ETF"] },
   { id: "gig", name: "接案", mono: "案", tone: 4, lane: "data", minutes: 30, desc: "整理案子、準備提案", does: "整理案子、準備提案", done: "提案準備好了",
     keywords: ["接案", "案子", "提案", "外包", "客戶需求"] },
+  { id: "code", name: "寫程式", mono: "碼", tone: 5, lane: "data", minutes: 30, desc: "改網站、改 app、做小工具", does: "改網站、改 app", done: "改好了，先放草稿，還沒上線",
+    keywords: ["寫程式", "改程式", "改網站", "修網站", "網站改版"] },
 ];
 /* 平常會先問你的事，一種一種分開。設定頁的開關、「以後都同意」、「自動執行」都照這張表。
    hard＝做了收不回來｜home＝哪些功能在做這種事｜auto、ask＝用說的話要怎麼講（每一句調度員都要聽得懂，測試會一句一句檢查） */
@@ -81,6 +83,10 @@ export const askName = (kind) => ASK_BY_ID.get(kind)?.text || BY_ID.get(kind)?.n
 export const LANES = { cs: "客人", ops: "貨與單", content: "內容", data: "數字與檔案" };
 const BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 export const getModule = (id) => BY_ID.get(id);
+
+/* 沒有別的功能認得，講的是網站、app 哪裡要改、哪裡壞了：交給「寫程式」（「網站上架新品」有人認得，還是型錄的） */
+const CODE_THING = "網站|網頁|官網|商城|系統|後台|首頁|頁面|畫面|介面|版面|排版|按鈕|選單|程式|小工具|外掛|\\b(?:bug|app|api|logo)s?\\b";
+const CODE_JOB = new RegExp(`(?:${CODE_THING})[^，,。；;]{0,14}(?:改|修|換|加|調|做|寫|弄|優化|更新|重做|設計|放大|縮小|移|拿掉|刪|新增|串|裝|壞|當|掛|打不開|開不了|跑不動|卡住|錯|怪)|(?:改|修|換|加|調|做|寫|弄|優化|更新|重做|設計|新增|開發|建|架|串|裝)[^，,。；;]{0,10}(?:${CODE_THING})`, "i");
 
 /** 中間夾著別的字的說法：「對一下今天的帳」「把帳對好」（「帳號、帳戶」不算） */
 const SPLIT_KEYS = { order: /(?:包裹|貨|東西|商品)(?:現在)?(?:有沒有收到|收到(?:了)?(?:沒有?|嗎)|到(?:了)?(?:沒有?|嗎|哪))/, cs: /怎麼(?:回(?:覆|應|答)?|跟(?:客人|[他她]|[小阿][\u4e00-\u9fff])(?:說|講))(?!事|家|來|去|收)|(?:客人|顧客|買家)(?:們)?(?:問)?的(?:問題|訊息|留言|私訊)[^，,。；;]{0,8}回|(?:看|查|整理|列|翻)[^，,。；;]{0,8}(?:客人|顧客|買家|會員|[小阿][\u4e00-\u9fff]|[他她])們?(?:的|有沒有|傳來的|昨天|今天|最近){0,2}(?:訊息|留言|對話|回了?沒|回我)|(?:客人|顧客|買家|會員|有人|[小阿][\u4e00-\u9fff]|[他她])(?:剛剛?|又|來|在|想)*(?:問|想知道)[^。；;]{1,16}[，,\s][^，,。；;]{0,4}(?:回(?:覆|一下)?(?:[他她]|客人)|(?:跟|告訴|答)(?:[他她]|客人))/, report: /營業額|業績|銷售額|(?:昨天|今天|前天|這週|上週|這個?月|上個?月|本月|今年|去年|這幾天|這一?季|上一?季)[^，,。；;]{0,8}(?:賣|賺)(?:了|得)?(?:多少|幾件|怎麼?樣|如何)/, quote: /(?:要|該|可以|能)報(?:給[^，,。；;]{1,6}?)?多少|(?:算|估)(?:一下|看看)?[^，,。；;]{0,12}(?:要|該|可以)(?:賣|收|報)[^，,。；;]{0,6}多少|報(?:一下|個|給)?[^，,。；;報]{0,12}(?:價錢|價格|的價)(?!值)|(?:客人|顧客|買家|會員|有人|[小阿][\u4e00-\u9fff]|[他她])(?:剛剛?|又|來|在|想|如果)*(?:問|想知道)[^，,。；;]{0,8}(?:價格|價錢|多少錢)/, archive: /(?:照片|圖片|圖檔|檔案|相簿|資料夾|截圖)[^，,。；;不別]{0,6}(?:整理|分類|歸類|挑出來|找出來|排好)|整理(?:一下)?[^，,。；;]{0,8}(?:照片|圖片|圖檔|相簿|資料夾|截圖)/, recon: /(?:匯|付|轉|繳)(?:錢|款|帳|好|過去)*了[，,\s]*(?:你|妳|幫我|麻煩|請|再|去|來)*(?:查|看|確認|核對|對)(?:一下|看看?)?|(?:錢|款|匯|付|轉)[^。；;]{0,10}有沒有(?:收到|入帳|到帳|進帳|進來)|對(?:(?!帳)[^，,。；;]){0,8}帳(?![號戶單篷棚])|帳(?:都|再|先|要|還?沒|全部)?(?:對|核對|整理)|(?:誰|哪些?人|哪幾個|哪位|有沒有人|客人|名單)[^，,。；;]{0,8}(?:還沒|沒有?|尚未|未)付|付款(?:狀況|狀態|紀錄|記錄|進度|名單|明細|了沒|了嗎)|(?:誰|哪些?人)[^，,。；;]{0,6}付(?:款|錢)?了/ };
@@ -104,7 +110,7 @@ const BLAST_DRAFT = new RegExp(`${DRAFTS}[^，,。；;]{0,6}?${BLAST_NOTE}|${BLA
 /** 這句話提到哪些模組（照出現的先後），只看關鍵字。job＝這是要做的事：平常的說法（PLAIN）也算 */
 const jobModules = (text) => keyModules(text, true);
 function keyModules(text, job = false) {
-  let low = fixTypo(text).toLowerCase().replace(/群發到/g, "群發〇");      // 「群發到貨通知」：是群發，不是「發到」哪裡
+  let low = fixTypo(text).toLowerCase().replace(/群發到/g, "群發〇").replace(/回(?:一次|一遍|一輪|一下)(?=客人|客服|顧客|訊息|私訊|留言)/g, "回");      // 「群發到貨通知」：是群發，不是「發到」哪裡｜「回一次客人」就是回客人
   if (job) low = low.replace(/寄給(?=[^，,。；;]{1,8}的(?:那)?(?:包裹|貨|東西|商品|件)[^，,。；;]{0,8}(?:收到|到了|到哪|在哪))/g, "〇〇").replace(BLAST_DRAFT, (m) => m.replace(/群發(?:用|要用|要發)?的?(?:內容|稿子?|訊息|文字|公告|文案?)/, (x) => "文案".padEnd(x.length, "〇")));      // 「群發的稿先擬好」：是寫文案
   const hits = [];
   for (const m of MODULES) {
@@ -420,7 +426,7 @@ const monthDay = (w) => (/底|最後/.test(w) ? LAST_DAY : /初/.test(w) ? 1 : /
 export const monthText = (rule) => `每月 ${(rule.days || [rule.day || 1]).map((d) => (d >= LAST_DAY ? "最後一天" : `${d} 號`)).join("、")}`.replace("月 最", "月最");
 /* 隔週、每兩週：後面可以接星期幾（「隔週五」「每兩週的週一」） */
 const BIWEEK = /(?:每\s*(?:隔)?\s*(?:兩|二|2)\s*個?\s*|每?\s*隔\s*(?:一\s*個?|1\s*個?)?\s*)(?:週|周|星期|禮拜)\s*(?:的)?\s*(?:週|周|星期|禮拜)?\s*([日天一二三四五六]?)/;
-/* 還不會自動重複的說法：每 3 天、每小時、每季、每年 */
+/* 還不會自動重複的說法：每 3 天、每季、每年 */
 const ODD_CYCLE = /每\s*隔?\s*(?:(?:\d+|[兩二三四五六七八九十半幾]+)\s*個?\s*(?:小時|鐘頭|分鐘|天|日|週|周|星期|禮拜|月|季|年)|(?:小時|鐘頭|季|年|半年))(?!級)/;
 const weekOf = (t) => { const d = new Date(t); return atTime(t - ((d.getDay() + 6) % 7) * DAY, 0); };      // 那一週的星期一
 
@@ -456,9 +462,10 @@ export function parseRecur(text, now = Date.now()) {
   const r = recurIn(text, now), span = r ? spanOfRule(String(text || ""), now, r.at) : null;
   return r && (span.from || span.until) ? { ...r, ...span, text: r.text + spanText(span) } : r;
 }
-/** 固定會重複的事：每天 9 點、每週二五中午、隔週一、每月 5 號和 20 號、每月最後一天 → { kind, days?, day?, every?, base?, at, text } */
+/** 固定會重複的事：每天 9 點、每週二五中午、隔週一、每月 5 號和 20 號、每月最後一天 → { kind, days?, day?, every?, base?, at, text }；一天好幾次的看 oftenIn */
 function recurIn(text, now) {
-  const t = String(text || "");
+  const t = String(text || ""), soon = oftenIn(t);
+  if (soon) return soon;
   const c = parseClock(t);
   const at = c ? `${String(c.h).padStart(2, "0")}:${String(c.m).padStart(2, "0")}` : "09:00";
   if (/每一?天|每日|天天|每晚|每個?早上/.test(t)) return { kind: "daily", at, text: `每天 ${at}` };
@@ -482,15 +489,51 @@ function recurIn(text, now) {
 }
 
 const CLOCK_AT = `(?:${PART})?\\s*(?:\\d{1,2}[:：]\\d{2}|${NUM}\\s*點(?:半|整(?![理批個箱套組包])|鐘|${MINS})?)`;      // 「早上十點」「十點半」；「十點整理報表」的整是整理
-const RECUR_WORDS = new RegExp(`${BIWEEK.source}|每一?天|每日|天天|每晚|每個?早上|每(?:一?個)?(?:週|周|星期|禮拜)[日天一二三四五六、,，和跟]*|${MONTHLY.source}|${CLOCK_AT}|${PART}`, "g");
+/* 一天裡好幾次：「每 30 分鐘海巡一次」「每半小時」「每隔兩小時」「一小時回一次客人」。「30 分鐘後再發一次」「一小時內回」不是 */
+const GAP = "(\\d+|[一二兩三四五六七八九十]+|半)?\\s*個?\\s*(半)?\\s*個?\\s*(分鐘|小時|鐘頭)", NOT_AFTER = "(?!\\s*(?:之|以)?[後内內前]|\\s*[再才就])";
+const OFTEN = [new RegExp(`(^|.)每\\s*隔?\\s*${GAP}${NOT_AFTER}`), new RegExp(`(^|[^\\d一二兩三四五六七八九十過等後內前])(?=[\\d一二兩三四五六七八九十半])${GAP}${NOT_AFTER}(?=[^，,。；;\\d點]{0,8}一次)`)];      // 第 1 格是前面那個字：拿掉的時候要留著
+const TIMES = /(?:每天|每日|一天|天天)[^，,。；;]{0,8}?(\d+|[兩二三四五六七八九十]+)\s*次|(\d+|[兩二三四五六七八九十]+)\s*次[^，,。；;]{0,4}(?:每天|一天)/;      // 「每天海巡三次」
+const SPREAD = new RegExp(`(?<from>${CLOCK_AT})\\s*(?:到|至|~|～|-)\\s*(?<to>${CLOCK_AT})`), ALL_DAY = /(?:24|二十四)\s*小時|整天|一整天|不(?:用|要)休息|半夜(?:也|都)/;
+/** 平常一天好幾次的事，從幾點做到幾點（晚上休息，客人在睡、也省用量） */
+export const DAY_OPEN = 8, DAY_CLOSE = 23;
+/** 「每 30 分鐘」「每 2 小時」 */
+export const everyText = (min) => (min % 60 ? (min > 60 ? `每 ${Math.floor(min / 60)} 小時 ${min % 60} 分` : `每 ${min} 分鐘`) : min === 60 ? "每小時" : `每 ${min / 60} 小時`);
+/** 多久一次、幾點到幾點：「每 30 分鐘」「每小時，09:00–18:00」。平常的時間（8–23 點）不用寫 */
+export const oftenText = (every, open = DAY_OPEN, close = DAY_CLOSE) => `${everyText(every)}${open === DAY_OPEN && close === DAY_CLOSE ? "" : open === 0 && close === 24 ? "，整天" : `，${hhmm(open * 60)}–${hhmm(close * 60)}`}`;
+function oftenIn(t) {
+  const m = OFTEN[0].exec(t) || OFTEN[1].exec(t), x = m ? null : TIMES.exec(t), n = x && cnToInt(x[1] || x[2]);
+  if (!m && !(n >= 2 && n <= 48)) return null;
+  const w = SPREAD.exec(t), a = w && parseClock(w.groups.from), b = w && parseClock(w.groups.to);
+  // 「早上九點到晚上十點」：只說「九點到十點」而且後面比較早的，後面那個是晚上
+  let open = a ? a.h + a.m / 60 : DAY_OPEN, close = b ? b.h + b.m / 60 : DAY_CLOSE;
+  if (b && /(?:晚上|半夜|午夜|凌晨)\s*(?:12|十二|0|零)\s*點/.test(w.groups.to)) close = 24 + b.m / 60;      // 「做到晚上十二點」
+  if (w && close <= open && close + 12 <= 24) close += 12;
+  if (ALL_DAY.test(t.replace((m || x)[0], m?.[1] || "")) || close <= open) { open = 0; close = 24; }
+  close = Math.min(24, close);
+  const [, , q, half, unit] = m || [], num = (q === "半" ? 0.5 : q ? cnToInt(q) : half ? 0 : 1) + (half ? 0.5 : 0);
+  const every = m ? Math.max(5, Math.round(num * (unit === "分鐘" ? 1 : 60))) : Math.max(5, Math.floor(((close - open) * 12) / n) * 5);      // 一天三次：把做事的時間平均分成三段
+  if (!(every > 0) || every > 720) return null;
+  return { kind: "often", every, open, close, text: oftenText(every, open, close) };
+}
+const RECUR_WORDS = new RegExp(`${SPREAD.source.replace(/\((?!\?)|\(\?<(?:from|to)>/g, "(?:")}|${BIWEEK.source}|每一?天|每日|天天|每晚|每個?早上|每(?:一?個)?(?:週|周|星期|禮拜)[日天一二三四五六、,，和跟]*|${MONTHLY.source}|${CLOCK_AT}|${PART}`, "g");
 /** 固定排程那句話拿掉「每天早上九點十五分」，剩下要做的事：比對是不是同一件用的（九點十五分、9:15 是同一個時間） */
-export const recurJob = (text) => String(text || "").replace(RECUR_WORDS, "").replace(/以後|往後|幫我|麻煩|請/g, "").replace(/[\s\p{P}\p{S}]/gu, "");
+export const recurJob = (text) => jobOnly(String(text || "")).replace(/以後|往後|幫我|麻煩|請/g, "").replace(/[\s\p{P}\p{S}]/gu, "");
+/** 拿掉講時間的字，剩下要做的事：「每 30 分鐘海巡一次」→「海巡」 */
+const jobOnly = (t) => (oftenIn(t) ? OFTEN.reduce((x, re) => x.replace(re, "$1"), t).replace(ALL_DAY, "").replace(/(?:每天|每日|一天|天天)|一次|一下|(?:\d+|[兩二三四五六七八九十]+)\s*次/g, "") : t).replace(RECUR_WORDS, "");
 
 /** 是不是同一條固定的時間 */
-export const sameRule = (a, b) => !!a && !!b && a.kind === b.kind && a.at === b.at && (a.days || []).join() === (b.days || []).join() && (a.day || 0) === (b.day || 0) && (a.every || 1) === (b.every || 1);
+export const sameRule = (a, b) => !!a && !!b && a.kind === b.kind && a.at === b.at && (a.days || []).join() === (b.days || []).join() && (a.day || 0) === (b.day || 0) && (a.every || 1) === (b.every || 1) && a.open === b.open && a.close === b.close;
 
+/** 一天好幾次的：t 這個時間可不可以做；不行就等到下一次開始的時間 */
+function inOpen(rule, t) {
+  const { open = DAY_OPEN, close = DAY_CLOSE } = rule, day0 = atTime(t, 0), h = (t - day0) / HOUR;
+  return h < open ? day0 + open * HOUR : h >= close ? atTime(t + DAY, 0) + open * HOUR : t;
+}
+/** 剛排進來的第一次：一天好幾次的，現在是做事的時間就馬上做一次；其他的等到那個時間 */
+export const firstRun = (rule, now) => (rule.kind === "often" && !(rule.from > now) ? inOpen(rule, now) : nextRun(rule, now));
 /** 固定排程的下一次是什麼時候 */
 export function nextRun(rule, now) {
+  if (rule.kind === "often") { const t = inOpen(rule, (rule.from > now ? rule.from - rule.every * MIN : now) + rule.every * MIN); return rule.until && t >= rule.until ? Infinity : t; }
   const [h, m] = String(rule.at || "09:00").split(":").map(Number);
   if (rule.from > now) now = rule.from - 1;
   for (let i = 0; i < 62; i++) {
@@ -1534,7 +1577,10 @@ function aimStops(stops, tasks, recurring) {
       const cut = extra ? t.steps.filter((s) => s.state !== "done" && x.mods.includes(s.module)) : [];
       if (cut.length && t.steps.length > cut.length) { gone.add(t.id); hits.push({ id: t.id, title: t.title, how: "skip", steps: cut.map((s) => s.id), what: PREP[cut[0].module] }); } else hit(t, how, x.did ? { did: true } : {});
     }
+    // 「不要海巡了」：停的是正在做的這一輪，可是它是每小時自己做的那一條來的，不關掉等一下又做。只說「這次」的才留著
+    const again = /這(?:一)?(?:次|輪|趟|回)/.test(x.text) || !["pause", "cancel"].includes(how) ? [] : recurring.filter((r) => r.on !== false && r.rule?.kind === "often" && !daily.includes(r) && !hits.some((h) => h.rid === r.id) && pick.some((t) => t.from === r.id));
     for (const r of daily) hits.push({ rid: r.id, title: r.title, how: "off", ...(x.all || broad || (theirs.length && x.how === "pause") ? { all: true } : {}) });
+    for (const r of again) hits.push({ rid: r.id, title: r.title, how: "off", ...(how === "pause" ? { all: true } : {}) });
     if (!pick.length && !daily.length && x.sure) missed.push(x.text);
   }
   return { hits, missed };
@@ -1984,8 +2030,8 @@ function rulesAbout(about, live) {
 function everyRow(r, rest, now) {
   const rule = parseRecur(rest, now);
   if (!rule) return null;
-  const keep = !parseClock(rest) ? r.rule.at : rule.at, job = recurJob(rest), whole = job.length >= 5 && keyModules(rest).length > 0, clean = rest.replace(/^(?:以後|往後|都)+/, ""), text = whole ? clean : `${clean.replace(new RegExp(`${DO_W}+$`), "")}${r.text.replace(RECUR_WORDS, "").replace(/^[\s，,的]+/, "")}`;
-  return [{ rid: r.id, title: r.title, how: "rule", rule: { ...rule, at: keep, text: rule.text.replace(rule.at, keep) }, text, name: cleanTitle(text) }];
+  const keep = !parseClock(rest) && r.rule.at ? r.rule.at : rule.at, job = recurJob(rest), whole = job.length >= 5 && keyModules(rest).length > 0, clean = rest.replace(/^(?:以後|往後|都)+/, ""), text = whole ? clean : `${clean.replace(new RegExp(`${DO_W}+$`), "")}${jobOnly(r.text).replace(/^[\s，,的]+/, "")}`;
+  return [{ rid: r.id, title: r.title, how: "rule", rule: rule.at ? { ...rule, at: keep, text: rule.text.replace(rule.at, keep) } : rule, text, name: r.daily ? r.title : cleanTitle(text) }];
 }
 /** 改時間 → 一列一列（跟叫停一樣）：move 那一件改到什麼時候｜shift 固定排程只有這一次改｜rule 固定排程以後都改；past＝那件已經做完了。不是在講改時間、或沒有這一件，就是 null */
 function movesIn(said, tasks, recurring, now, window) {
@@ -2024,7 +2070,7 @@ function whenRows(said, tasks, recurring, now, window) {
   const m = now && ONLY_WHEN.exec(said.replace(/[。.!！～~\s]+$/, "")), kinds = m && m[2] && !/^(?:做|處理|弄)$/.test(m[2]) ? offKinds(`不要${m[2]}`) : [];
   if (!m) return null;
   const fits = (steps) => !kinds.length || steps.some((s) => s.state !== "done" && doesOne(s, kinds)), [t] = tasks.filter((x) => ["draft", "queued", "running", "waiting", "stuck", "paused"].includes(x.state) && !x.held && fits(x.steps)).sort((a, b) => (b.at || 0) - (a.at || 0));
-  const { at, whole } = t ? startOf(startSource(`${m[1]}發`), now, window) : {}, r = lastRow(on.filter((x) => fits(stepsFor(x.modules, x.text)))), clock = parseClock(m[1]);
+  const { at, whole } = t ? startOf(startSource(`${m[1]}發`), now, window) : {}, r = lastRow(on.filter((x) => x.rule.at && fits(stepsFor(x.modules, x.text)))), clock = parseClock(m[1]);
   if (t && !(r?.at > (t.at || 0) && clock && !NOT_NOW.test(m[1]))) return at ? [{ id: t.id, title: t.title, name: retold(t.title, new RegExp(WHEN_ALL), m[1]), how: "move", at, whole }] : null;
   if (!r) return on.length > 1 && clock ? [{ row: on.map((x) => x.title) }] : null;
   if (!clock || NOT_NOW.test(m[1])) return null;
@@ -2071,11 +2117,13 @@ export function leaveOut(steps, kinds, text) {
   return sent(steps) && !sent(left) ? left.filter((s) => !PREP[s.module] || said.includes(s.module)) : left;
 }
 /** 固定排程下一次真的會開工是什麼時候：那幾天不要做的跳過去。skip＝因為哪一條規矩；off＝那一次還是會碰到不要做的（part 少做那一種｜hold 先留著） */
+/** 這次不做，下一次是什麼時候。一天好幾次的：直接跳到說好不做的那段時間過了以後 */
+export const pastBan = (rule, at, until) => (rule.kind === "often" && until ? firstRun(rule, Math.max(at + 1, until)) : nextRun(rule, at));
 export function nextWork(r, skills) {
   let at = r.next, skip = null;
   for (let i = 0; i < 40 && (r.miss?.length || (skills || []).some((k) => k.never && k.until)); i++) {
     const m = missOf(r, at);
-    if (m && !m.hold) { skip = { then: "不要做", from: m.from, until: m.until }; at = nextRun(r.rule, at); continue; }
+    if (m && !m.hold) { skip = { then: "不要做", from: m.from, until: m.until }; at = pastBan(r.rule, at, m.until); continue; }
     const x = onBan(r, skills, at);
     if (x?.how !== "skip") break;
     skip = x.ban; at = nextRun(r.rule, x.ban.until - 1);
@@ -3519,8 +3567,9 @@ const cleanTitle = (text) => {
  * 調度員：把一句話變成分配方案。
  * planTask("把這週新品發到 FB 和 IG", { skills, modulesOn, now })
  *   → { title, kind, modules, steps, priority, due, recur?, startAt?, applied, why, minutes }
+ * named＝話裡點名的專案、Code { id, name, can: 會做的功能, code }：它會做的那幾站都給它；聽不出是哪一種事，就照你說的整件交給它
  */
-export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), window = [9, 22], alike = "" } = {}) {
+export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), window = [9, 22], alike = "", named = null } = {}) {
   const raw = String(text || "").trim();
   const why = [], moved = [], say = hear(raw);
   // 整句都在說先不要做什麼（「先不要跟廠商下單」「廠商說缺貨，先別訂」）：沒有事情要派
@@ -3528,6 +3577,7 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
   const mind = remindOf(raw), tuck = tuckIn(raw);
   let mods = held || mind || tuck ? [] : route(say, moved);
   const said = mods.map((id) => BY_ID.get(id).name);
+  let asked = false;                                       // 點名交給專案、又聽不出是哪一種事：照你說的做
   let jot = "";                                            // 沒有模組要動手：「歸檔」只是把話記下來，那一站要老實寫
   if (mind) {
     jot = `提醒你：${mind}`;
@@ -3547,13 +3597,18 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
   } else if (!mods.length && jobModules(say.text).length && say.heard.some((x) => onlyLooks(x) || ["told", "ask"].includes(x.mood) || x.words.some((y) => y.r === "past"))) {
     jot = say.heard.some(thinks) ? "先記下來" : "找出之前的紀錄";
     why.push(jot === "先記下來" ? "你還在想，還沒有要做：先幫你記著" : "你在查之前的事，沒有東西會發出去 → 交給「歸檔」找紀錄");
+  } else if (!mods.length && !say.heard.some(thinks) && (named || CODE_JOB.test(say.text))) {
+    const web = CODE_JOB.test(say.text) && (!named || !named.can.length || named.can.includes("code"));
+    mods = [web ? "code" : named.can[0] || "archive"]; said.push(BY_ID.get(mods[0]).name);
+    asked = !!named;
   } else if (!mods.length) {
     jot = "先記下來";
     why.push("沒看到我認得的關鍵字，先記下來；你可以在下面改派給別的功能");
   }
   if (jot) mods = ["archive"];
   else {
-    why.push(`看到跟「${said.join("」「")}」有關 → 派給${said.length > 1 ? "這幾個功能" : "這個功能"}`);
+    if (named) why.push(`你點名「${named.name}」→ 交給它`);
+    if (!asked) why.push(`看到跟「${said.join("」「")}」有關 → 派給${said.length > 1 ? "這幾個功能" : "這個功能"}`);
     why.push(...moved);
     if (say.no.length) why.push(`記著你說的：${say.no.map((x) => x.text).join("、")}`);
   }
@@ -3575,6 +3630,9 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
 
   const steps = stepsFor(mods, raw);
   if (jot) steps[0].text = jot;
+  else if (asked) steps[0].text = AS_SAID;
+  // 點名的專案：會做的那幾站都是它的；沒說它會什麼的，不會送出去的都給它
+  if (named && !jot) for (const s of steps) if (named.can.length ? named.can.includes(s.module) : !s.gate && !BY_ID.get(s.module).out) { s.bot = named.id; s.pick = true; }
   if (startAt) {
     // 會對外的站、要先問你的站到那個時間才做，前面的先準備好；沒有這種站，就是最後一站等到那時
     const outs = whole ? steps : steps.filter((s) => BY_ID.get(s.module).out || s.gate);
@@ -3633,10 +3691,12 @@ export function earliestStart(step, t, window) {
   return at;
 }
 
+const AS_SAID = "照你說的做";
 /** 這一站做完的時候要記下的結果。到貨：貨隨時可以點，但通知客人是對外的，不在可以發送的時段就等早上再通知 */
 export function doneText(mod, at, window = [9, 22], step) {
   const what = step?.text || "";
   if (isJot(step)) return what.startsWith("先") ? "只是先記下來，還沒有人去做" : "記下來了";
+  if (what === AS_SAID) return mod?.id === "code" ? mod.done : "照你說的做好了";
   if (what === "找出之前的紀錄") return "紀錄找出來了";
   if (what.startsWith("看過一遍")) return "重點整理好了";
   if (what.startsWith("把客人的訊息整理")) return "整理好了，還沒有回";
@@ -3652,20 +3712,27 @@ const LV = { P1: 1, P2: 2, P3: 3, P4: 4 };
 export const isJot = (step) => /^先?記下來/.test(step?.text || "");
 
 const ACTIVE = (t) => !["done", "paused", "cancelled", "draft"].includes(t.state);
+/** 誰先做：你交代的先，每天自動做的（round）最後；再看輕重緩急、期限、先來的 */
+export const byTurn = (a, b) => (a.round ? 1 : 0) - (b.round ? 1 : 0) || (LV[a.priority?.level] || 4) - (LV[b.priority?.level] || 4) || (a.due || Infinity) - (b.due || Infinity) || (a.at || 0) - (b.at || 0);
+/** 這一站佔住誰的手：一隻手一次只做一件。有指定 bot 的（專案、Code）是它自己的手，不然就是那個功能的 */
+export const handOf = (s) => (s.bot ? `@${s.bot}` : s.module);
+/** 這一站可以交到哪些手上：負責的先，再來是能一起做的專案（mates＝{ 功能: [bot 代號…] }） */
+export const handsOf = (s, mates) => (s.bot ? [`@${s.bot}`] : [s.module, ...(mates?.[s.module] || []).map((id) => `@${id}`)]);
 
 /**
  * 把所有還沒做完的事排上時間。
- * 規則：一個模組一次只做一件；急又重要的先排；對外發送只排在 09:00–22:00；技能說不做的時段會避開；等你同意的站先假設你馬上同意。
+ * 規則：一個模組一次只做一件（有能一起做的專案就分給它）；急又重要的先排；對外發送只排在 09:00–22:00；技能說不做的時段會避開；等你同意的站先假設你馬上同意。
  * 回傳 { slots: [{ taskId, stepId, module, start, end, needsYou? }], eta: { 任務: 預計完成時間 }, warnings: [{ taskId, text, kind }] }
  */
-export function schedule(tasks, { now = Date.now(), windows = { out: [9, 22] }, modulesOn = {} } = {}) {
+export function schedule(tasks, { now = Date.now(), windows = { out: [9, 22] }, modulesOn = {}, mates = {} } = {}) {
   const free = {};
   const slots = [], eta = {}, warnings = [];
   const list = (tasks || []).filter(ACTIVE);
-  // 正在跑的站先佔住模組
-  for (const t of list) for (const s of t.steps) if (s.state === "run" && s.end) for (const m of [s.module, s.fix?.who]) if (m) free[m] = Math.max(free[m] || 0, s.end);
-  const order = [...list].sort((a, b) => (LV[a.priority?.level] || 4) - (LV[b.priority?.level] || 4) || (a.due || Infinity) - (b.due || Infinity) || (a.at || 0) - (b.at || 0));
-  for (const t of order) {
+  // 正在跑的站先佔住模組。每天自動做的（round）會讓開，不擋你交代的事：排到它們的時候才算
+  let aside = {};
+  for (const t of list) for (const s of t.steps) if (s.state === "run" && s.end) for (const m of [handOf(s), s.fix?.who]) if (m) { const at = t.round && !s.fix ? aside : free; at[m] = Math.max(at[m] || 0, s.end); }
+  for (const t of [...list].sort(byTurn)) {
+    if (t.round && aside) { for (const m in aside) free[m] = Math.max(free[m] || 0, aside[m]); aside = null; }
     let cur = now;
     let blocked = null;
     // 一段一段排：同一段的站同時開始，整段都做完才輪到下一段
@@ -3678,12 +3745,13 @@ export function schedule(tasks, { now = Date.now(), windows = { out: [9, 22] }, 
           const end = s.end + (s.fix ? (s.minutes || mod?.minutes || 10) * MIN : 0);      // 正在排除問題的：解決之後還要做它本來的事
           slots.push({ taskId: t.id, stepId: s.id, module: s.module, start: s.start, end }); done = Math.max(done, end); continue;
         }
-        const start = earliestStart(s, Math.max(cur, free[s.module] || 0, s.notBefore || 0), windows.out);
+        const hand = handsOf(s, mates).reduce((a, b) => ((free[b] || 0) < (free[a] || 0) && (free[a] || 0) > cur ? b : a));
+        const start = earliestStart(s, Math.max(cur, free[hand] || 0, s.notBefore || 0), windows.out);
         const end = start + (s.minutes || mod?.minutes || 10) * MIN;
         const slot = { taskId: t.id, stepId: s.id, module: s.module, start, end };
         if (s.state === "wait" || (s.gate && !s.approved)) slot.needsYou = true;
         slots.push(slot);
-        free[s.module] = end; done = Math.max(done, end);
+        free[hand] = end; done = Math.max(done, end);
         if (s.state === "stuck" && !s.soon && !blocked) blocked = `卡在「${mod?.name}」：${s.why || "需要你看一下"}`;
         if (modulesOn[s.module] === false && !blocked) blocked = `「${mod?.name}」關著，這件事走不下去`;
       }
@@ -3770,7 +3838,7 @@ export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills }
     else if (s.state === "wait") when = "等你";
     else if (s.notBefore && s.notBefore > now) when = rel(s.notBefore, now);
     else if (s.state === "todo" && s.avoid?.length && earliestStart(s, now) > now) when = rel(earliestStart(s, now, window), now);
-    return { id: s.id, module: s.module, mono: mod.mono, name: mod.name, tone: mod.tone, text: s.text + (s.note ? `（${s.note}）` : ""), state: s.soon ? "todo" : s.state, soon: !!s.soon,
+    return { id: s.id, module: s.module, bot: s.bot, mono: mod.mono, name: mod.name, tone: mod.tone, text: s.text + (s.note ? `（${s.note}）` : ""), state: s.soon ? "todo" : s.state, soon: !!s.soon,
       gate: !!s.gate && s.state !== "done", gateText: s.gate?.text, hard: !!s.gate?.hard, freed: !!s.freed, fix: s.fix ? { ...s.fix, text: fixText(s) } : null, fixed: s.fixed || [], pct: pctOf(s, now), when, out: s.out || (s.state === "stuck" ? s.why : "") };
   });
   stagesOf(t.steps || []).forEach((stage, n) => stage.forEach((i) => { steps[i].stage = n; }));      // 第幾段：同一段的可以同時做，畫面會排在一起

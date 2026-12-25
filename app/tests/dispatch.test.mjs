@@ -155,8 +155,8 @@ test("固定的時間：每月幾號、好幾個日子、月底、隔週，中�
   assert.ok(!D.sameRule(D.parseRecur("每週五對帳", now), D.parseRecur("隔週五對帳", now)));
 });
 
-test("還不會自動重複的（每 3 天、每小時、每季）：老實說只先做一次", () => {
-  for (const [say, w] of [["每 3 天海巡一次", "每 3 天"], ["每小時看一次訂單", "每小時"], ["每季給我報表", "每季"], ["每三個月整理一次檔案", "每三個月"]]) {
+test("還不會自動重複的（每 3 天、每季）：老實說只先做一次", () => {
+  for (const [say, w] of [["每 3 天海巡一次", "每 3 天"], ["每季給我報表", "每季"], ["每三個月整理一次檔案", "每三個月"]]) {
     assert.equal(D.oddCycle(say), w, say);
     const p = D.planTask(say, { now: NOW });
     assert.equal(p.recur, undefined, say); assert.equal(p.once, w, say);

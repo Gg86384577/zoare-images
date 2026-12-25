@@ -11,13 +11,12 @@
 //
 // 誰是哪個 bot 在 crew.js；一站是哪個功能在 dispatch.js。這裡只算資料、不碰畫面，所以可以直接測。
 
-import { getModule, earliestStart, fixText } from "./dispatch.js";
+import { getModule, earliestStart, fixText, byTurn } from "./dispatch.js";
 import { activeOf, beforeOf, stagesOf } from "./stages.js";
-import { seatOrder, botOf, getAi, teamOf, teamCount, dutyText, chiefName, listAis } from "./crew.js";
+import { seatOrder, botOf, whoDoes, getAi, teamOf, teamCount, dutyText, chiefName, listAis } from "./crew.js";
 import { hm, rel } from "../core/format.js";
 
 const SKIP = new Set(["draft", "cancelled", "paused", "done"]);
-const LV = { P1: 1, P2: 2, P3: 3, P4: 4 };
 
 /** 出動在外的四種狀態（照畫面由上到下的順序） */
 export const OUT_ZONES = ["work", "wait", "stuck", "next"];
@@ -40,7 +39,7 @@ export const pctOf = (step, now) => Math.round(Math.min(1, Math.max(0, (now - st
 /** 還沒開始的那一站為什麼還沒開始（一句話） */
 function waitingWhy(job, { now, window, busy }) {
   const { task, step, i, first } = job;
-  if (!first) return `接在${beforeOf(task.steps, i).map((k) => `「${botOf(task.steps[k].module)?.name || getModule(task.steps[k].module)?.name || "前一站"}」`).join("")}後面`;
+  if (!first) return `接在${beforeOf(task.steps, i).map((k) => `「${whoDoes(task.steps[k])?.name || getModule(task.steps[k].module)?.name || "前一站"}」`).join("")}後面`;
   if (step.notBefore && step.notBefore > now) return startsAt(step.notBefore, now);
   const open = earliestStart(step, now, window);
   if (open > now) return step.avoid?.length && earliestStart(step, now) > now ? `你說這個時段不做，${startsAt(open, now, "繼續")}` : `安靜時段不對外發送，${startsAt(open, now, "繼續")}`;
@@ -52,7 +51,7 @@ function waitingWhy(job, { now, window, busy }) {
 /** 一站 → 畫面要的樣子 */
 function jobView(job, zone, ctx) {
   const { task: t, step: x } = job, { now } = ctx;
-  const base = { taskId: t.id, stepId: x.id, module: x.module, title: t.title, text: x.text, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", first: job.first };
+  const base = { taskId: t.id, stepId: x.id, module: x.module, title: t.title, text: x.text, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", round: t.round || 0, first: job.first };
   // 正在排除問題：做事的那一格寫「在幫誰、怎麼解決」；來幫忙的那個 bot 也是正在做
   if (zone === "work" && x.fix) return { ...base, module: job.help ? x.fix.who : x.module, text: job.help ? `幫「${getModule(x.module)?.name}」${x.fix.how}` : fixText(x), fix: x.fix.why, help: !!job.help, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 解決` : "正在解決" };
   if (zone === "work") return { ...base, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 好` : "正在做" };
@@ -61,9 +60,8 @@ function jobView(job, zone, ctx) {
   return { ...base, note: waitingWhy(job, ctx) };
 }
 
-/** 還在走的事：急的排前面 */
-const liveTasks = (state) => (state?.tasks || []).filter((t) => !SKIP.has(t.state))
-  .sort((a, b) => (LV[a.priority?.level] || 4) - (LV[b.priority?.level] || 4) || (a.due || Infinity) - (b.due || Infinity) || (a.at || 0) - (b.at || 0));
+/** 還在走的事：急的排前面，每天自動做的排最後 */
+const liveTasks = (state) => (state?.tasks || []).filter((t) => !SKIP.has(t.state)).sort(byTurn);
 
 /**
  * bot 區現在的樣子。state＝調度台的狀態（desk.get()）；回傳：
@@ -84,7 +82,7 @@ export function floorOf(state, { now = state?.clock || Date.now() } = {}) {
     const steps = t.steps || [], active = new Set(activeOf(steps));
     steps.forEach((x, i) => {
       if (x.state === "done") return;
-      const row = rows.get(botOf(x.module)?.id);
+      const row = rows.get(whoDoes(x)?.id);
       if (!row) return;
       const job = { task: t, step: x, i, first: active.has(i) };
       if (x.fix && x.fix.who !== x.module) rows.get(botOf(x.fix.who)?.id)?.run.push({ ...job, help: true });
@@ -94,14 +92,14 @@ export function floorOf(state, { now = state?.clock || Date.now() } = {}) {
   }
   const bots = list.map((b) => {
     const r = rows.get(b.id);
-    const spare = !b.mods.length, off = !spare && b.mods.every((m) => on[m] === false);
+    const does = [...b.mods, ...(b.also || [])], spare = !does.length && !b.from, off = !!does.length && does.every((m) => on[m] === false);
     // 還沒開始的：已經輪到的排前面
     const next = [...r.next].sort((x, y) => Number(y.first) - Number(x.first));
     const zone = r.run.length ? "work" : r.stuck.length ? "stuck" : r.wait.length ? "wait" : next.length ? "next" : off ? "off" : spare ? "spare" : "idle";
     const main = r.run[0] || r.stuck[0] || r.wait[0] || next[0] || null;
     const ctx = { now, window, busy: r.run.length > 0 };
     const all = r.run.length + r.stuck.length + r.wait.length + next.length;
-    return { id: b.id, name: b.name, ai: b.ai, color: b.color, look: b.look, mat: b.mat, pic: b.pic, mods: b.mods, duty: dutyText(b), zone, off, spare,
+    return { id: b.id, name: b.name, ai: b.ai, color: b.color, look: b.look, mat: b.mat, pic: b.pic, mods: b.mods, from: b.from || null, duty: dutyText(b), zone, off, spare,
       job: main ? jobView(main, zone, ctx) : null, also: r.run.slice(1).map((j) => jobView(j, "work", ctx)), more: Math.max(0, all - Math.max(1, r.run.length)) * (main ? 1 : 0), held: r.held };
   });
   const zones = Object.fromEntries(OUT_ZONES.map((z) => [z, bots.filter((b) => b.zone === z)]));
@@ -131,10 +129,11 @@ export function casesOf(state, { now = state?.clock || Date.now() } = {}) {
   const window = state?.settings?.window, on = state?.modulesOn || {};
   const running = new Set(liveTasks(state).flatMap((t) => t.steps.filter((x) => x.state === "run").map((x) => x.module)));
   const rank = (c) => (c.count.run ? 0 : c.count.wait || c.count.stuck ? 1 : 2);
-  return liveTasks(state).filter((t) => t.steps?.length).map((t) => {
+  // 每天自動做的一輪一輪換很快，不算一個案子；要你看的那一輪才放進來
+  return liveTasks(state).filter((t) => t.steps?.length && (!t.round || ["waiting", "stuck"].includes(t.state))).map((t) => {
     const active = new Set(activeOf(t.steps));
     const cell = (i) => {
-      const x = t.steps[i], bot = botOf(x.module), zone = { run: "work", todo: "next" }[x.state] || x.state;
+      const x = t.steps[i], bot = whoDoes(x), zone = { run: "work", todo: "next" }[x.state] || x.state;
       const job = { task: t, step: x, i, first: active.has(i) };
       const note = x.state === "done" ? x.out || "做完了" : on[x.module] === false && x.state === "todo" ? "這個功能關著" : jobView(job, zone, { now, window, busy: running.has(x.module) }).note;
       // 有別的 bot 來幫忙解決問題：兩個都在這一格

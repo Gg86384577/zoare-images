@@ -4,9 +4,10 @@
 
 import { createStore } from "../core/store.js";
 import { toHant } from "../core/hant.js";
-import { alikeOf, onDates, bansOn, putOff, onBan, missOf, doesOne, periodText, isOn, MODULES, ASKS, AUTO_NOTE, ruleNote, askName, asksOf, kindsOf, kindStateOf, autoRule, learn, getModule, detectSkill, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, sameRule, recurJob, nextRun, matchModules, taskState, treeOf, isJot, MIN, HOUR, DAY, sortSay, switchAuto, letAgain, leaveOut } from "./dispatch.js";
+import { alikeOf, onDates, bansOn, putOff, onBan, missOf, doesOne, periodText, isOn, MODULES, ASKS, AUTO_NOTE, ruleNote, askName, asksOf, kindsOf, kindStateOf, autoRule, learn, getModule, detectSkill, planTask, stepsFor, applySkills, earliestStart, doneText, schedule, parseRecur, sameRule, recurJob, nextRun, matchModules, taskState, treeOf, isJot, MIN, HOUR, DAY, sortSay, switchAuto, letAgain, leaveOut, handOf, handsOf, firstRun, pastBan, byTurn } from "./dispatch.js";
 import { activeOf, beforeOf } from "./stages.js";
 import { helpFor } from "./teamwork.js";
+import { namedIn, matesByModule } from "./crew.js";
 
 const INITIAL = {
   tasks: [],
@@ -14,7 +15,7 @@ const INITIAL = {
   modulesOn: Object.fromEntries(MODULES.map((m) => [m.id, true])),
   recurring: [],                 // [{ id, title, text, cron（白話）, rule, modules, on, next }]
   feed: [],                      // [{ id, at, kind, text, taskId? }]
-  settings: { window: [9, 22], quiet: [22, 9], speed: 30, fix: true, go: true },   // 對外發送的時段、安靜時段、示範快轉倍數、卡住時 bot 自己互相幫忙、交代完直接開始
+  settings: { window: [9, 22], quiet: [22, 9], speed: 30, fix: true, go: true, daily: true, pace: "fit" },   // 對外發送的時段、安靜時段、示範快轉倍數、卡住時 bot 自己互相幫忙、交代完直接開始、沒交代的時候自己做每天的事、做多勤（daily.js）
   solved: {},                    // 哪一種問題解決過幾次（下次照著做，比較快）
   clock: 0,                      // 示範時間（毫秒）。快轉時會跑得比真實時間快
   playing: true,
@@ -41,18 +42,21 @@ const withFeed = (s, kind, text, taskId) => ({ ...s, feed: [{ id: uid("f"), at: 
 /** 動態加一句（別的檔有事要說的時候用：例如自動開了專案） */
 export const tell = (kind, text, taskId) => { const s = S(); desk.set({ ...withFeed(s, kind, text, taskId), rev: (s.rev || 0) + 1 }); };
 const mapTask = (s, id, fn) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? fn(t) : t)) });
+/** 每天自動做的（round）：一種一天只留一句，做一次改一次，動態才不會被洗掉 */
+const feedRound = (s, r, text, taskId) => { const day0 = dayStart(s.clock || Date.now()), n = withFeed({ ...s, feed: s.feed.filter((x) => !(x.round === r.id && x.at >= day0)) }, "round", text, taskId); return { ...n, feed: [{ ...n.feed[0], round: r.id }, ...n.feed.slice(1)] }; };
+const dayStart = (t) => new Date(t).setHours(0, 0, 0, 0);
 const mapStep = (t, stepId, fn) => ({ ...t, steps: t.steps.map((x) => (x.id === stepId ? fn(x) : x)) });
 const commit = (s) => desk.set({ ...retime(prune(s)), rev: (s.rev || 0) + 1 });
 
 /** 重新排程：算每件事預計幾點做完，寫回任務上 */
 function retime(s) {
   const now = s.clock || Date.now();
-  const plan = schedule(s.tasks, { now, windows: { out: s.settings.window }, modulesOn: s.modulesOn });
+  const plan = schedule(s.tasks, { now, windows: { out: s.settings.window }, modulesOn: s.modulesOn, mates: matesByModule() });
   return { ...s, tasks: s.tasks.map((t) => (plan.eta[t.id] && t.eta !== plan.eta[t.id] ? { ...t, eta: plan.eta[t.id] } : t)) };
 }
 
 /** 現在的排程結果（時間軸、預計完成、會來不及的提醒） */
-export const plan = () => schedule(S().tasks, { now: clockNow(), windows: { out: S().settings.window }, modulesOn: S().modulesOn });
+export const plan = () => schedule(S().tasks, { now: clockNow(), windows: { out: S().settings.window }, modulesOn: S().modulesOn, mates: matesByModule() });
 export const reschedule = () => { commit(S()); return plan(); };
 
 /** 樹狀圖的資料 */
@@ -65,7 +69,7 @@ export const getSkill = (id) => S().skills.find((k) => k.id === id);
 
 /** 講錯人、講錯金額，改好重新做：還是同一件，不會變成兩件 */
 function redone(t, h, s, now) {
-  const p = planTask(h.text, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window }), later = (x) => t.steps.find((o) => o.module === x.module)?.notBefore ?? x.notBefore;
+  const p = planTask(h.text, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window, named: namedIn(h.text) }), later = (x) => t.steps.find((o) => o.module === x.module)?.notBefore ?? x.notBefore;
   return { ...t, title: p.title, raw: h.text, applied: p.applied, why: p.why, state: ["paused", "draft"].includes(t.state) ? t.state : "queued", steps: p.steps.map((x) => ({ ...x, ...(later(x) ? { notBefore: later(x) } : {}), ...(h.ok && x.gate ? { approved: true } : {}) })) };
 }
 /**
@@ -89,7 +93,7 @@ export function give(text, { asked = null, asJob = false } = {}) {
     : h.how === "fix" ? withFeed(mapTask(s, h.id, (t) => redone(t, h, s, now)), "info", `改好了：${h.name}`, h.id)
     : h.how === "move" ? withFeed(mapTask(s, h.id, (t) => laterOn(t, h)), "info", `改時間：${h.name}`, h.id)
     : h.how === "shift" ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, next: h.at } : r)) }, "info", `這一次改時間：${h.title}`)
-    : h.how === "rule" ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, rule: h.rule, cron: h.rule.text, text: h.text, title: h.name, miss: undefined, next: nextRun(h.rule, now) } : r)) }, "info", `固定排程改了：${h.name}（${h.rule.text}）`)
+    : h.how === "rule" ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, rule: h.rule, cron: h.rule.text, ...(r.daily ? { own: true } : { text: h.text, title: h.name }), miss: undefined, next: soonest(r, h.rule, now) } : r)) }, "info", `固定排程改了：${h.name}（${h.rule.text}）`)
     : h.how === "miss" ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, miss: [...(r.miss || []).filter((m) => m.until > now), { from: h.from, until: h.until, hold: h.hold }] } : r)) }, "info", `${h.day}那次${h.hold ? "先停著" : "不做"}：${h.title}`)
     : h.how === "ask" ? withFeed(mapTask(s, h.id, (t) => ({ ...t, raw: `${t.raw}，${h.say}`, steps: t.steps.map((x) => (x.state === "done" || !x.approved ? x : { ...x, approved: false })) })), "info", `會先問你：${h.title}`, h.id)
     : h.how === "skip" ? withFeed(mapTask(s, h.id, (t) => ({ ...t, steps: t.steps.filter((x) => !h.steps.includes(x.id)) })), "info", `不${h.what}了，其他照做：${h.title}`, h.id) : h.rid ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, on: false, halted: h.all } : r)) }, "info", `固定排程${h.all ? "先停著" : "先關掉"}：${h.title}`)
@@ -110,7 +114,7 @@ export function give(text, { asked = null, asJob = false } = {}) {
   let task = null, p = null;
   if (taskText.length >= 3) {
     const alike = alikeOf(taskText, s.tasks, now);
-    p = planTask(taskText, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window, alike });
+    p = planTask(taskText, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window, alike, named: namedIn(taskText) });
     task = { id: uid("t"), kind: p.kind, title: p.title, raw: taskText, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", ...(alike ? { alike } : {}),
       applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };
     s = { ...s, tasks: [task, ...s.tasks.filter((t) => t.state !== "draft")] };
@@ -127,21 +131,29 @@ export const goesAlone = (got) => !!got?.task && (startsNow() || got.skills.leng
 export function confirmPlan(taskId) {
   const s0 = S(), r = begin(s0, taskId, clockNow());
   if (!r) return null;
-  commit(r.recurring ? r.s : advance(r.s, clockNow()));
-  return r.recurring ? { recurring: r.recurring, ...(r.again ? { again: true } : {}) } : { task: getTask(taskId) };
+  commit(r.recurring && r.recurring.rule.kind !== "often" ? r.s : advance(r.s, clockNow()));      // 一天好幾次的：馬上做第一輪
+  return r.recurring ? { recurring: r.recurring, ...(r.again ? { again: true } : {}), ...(r.was ? { was: r.was } : {}) } : { task: getTask(taskId) };
 }
+/** 改了多久一次：一天好幾次的，從上一次做完開始算（剛做完的不用馬上再做一次）；其他的照平常算 */
+const soonest = (r, rule, now) => firstRun(rule, rule.kind === "often" && r.last ? Math.max(now, r.last + rule.every * MIN) : now);
 /** 草稿開始做之後的樣子（還沒存） */
 function begin(s0, taskId, now) {
   const t = s0.tasks.find((x) => x.id === taskId);
   if (!t || t.state !== "draft") return null;
   if (t.recur) {
+    // 「每 30 分鐘海巡一次」：每天自動做的事裡本來就有海巡，只改多久一次，不會變成兩個人在巡
+    const same = t.recur.kind === "often" && s0.recurring.find((x) => x.rule.kind === "often" && [...x.modules].sort().join() === t.steps.map((y) => y.module).sort().join());
+    if (same && !(same.on && same.own && sameRule(same.rule, t.recur))) {
+      const next = { ...same, on: true, over: undefined, halted: undefined, rule: t.recur, cron: t.recur.text, own: true, lean: undefined, next: soonest(same, t.recur, now) };
+      return { again: true, was: same, recurring: next, s: withFeed({ ...s0, recurring: s0.recurring.map((x) => (x.id === same.id ? next : x)), tasks: s0.tasks.filter((x) => x.id !== taskId) }, "info", `「${same.title}」改成${t.recur.text}做一次`) };
+    }
     // 一模一樣的固定排程已經有了：不再加一條（不然每天會開兩件一樣的），關著的話幫你打開
     const old = s0.recurring.find((x) => sameRule(x.rule, t.recur) && recurJob(x.text) === recurJob(t.raw)), tasks = s0.tasks.filter((x) => x.id !== taskId);
     if (old) {
       const back = { ...old, on: true, ...(old.on ? {} : again(old, now)) };
       return { again: true, recurring: back, s: withFeed({ ...s0, recurring: s0.recurring.map((x) => (x.id === old.id ? back : x)), tasks }, "info", `固定排程裡本來就有「${old.title}」（${old.cron}），沒有再加一條${old.on ? "" : "，幫你重新打開了"}`) };
     }
-    const r = { id: uid("r"), title: t.title, text: t.raw, cron: t.recur.text, rule: t.recur, modules: t.steps.map((x) => x.module), on: true, at: now, next: nextRun(t.recur, now) };
+    const r = { id: uid("r"), title: t.title, text: t.raw, cron: t.recur.text, rule: t.recur, modules: t.steps.map((x) => x.module), on: true, at: now, next: firstRun(t.recur, now), ...(t.recur.kind === "often" ? { own: true } : {}) };
     return { recurring: r, s: withFeed({ ...s0, recurring: [r, ...s0.recurring], tasks }, "info", `排進固定排程：${r.title}（${r.cron.replace(/（(.+)）$/, "，$1")}）`) };
   }
   const s = withFeed(mapTask(s0, taskId, (x) => ({ ...x, state: "queued", at: now })), "info", `收到：${t.title}`, taskId);
@@ -400,7 +412,7 @@ export function retry(taskId, stepId) {
   commit(advance(s, s.clock || Date.now()));
 }
 /** 正在做的先放下：回到還沒做；正在排除問題的，回到卡住的樣子（之後再找人幫） */
-const putDown = (x) => { const y = { ...x, state: x.fix ? "stuck" : "todo", start: undefined, end: undefined }; if (x.fix) { y.why = x.fix.why; delete y.fix; } return y; };
+const putDown = (x) => { const y = { ...x, state: x.fix ? "stuck" : "todo", start: undefined, end: undefined }; if (x.fix) { y.why = x.fix.why; delete y.fix; } if (!y.pick) delete y.bot; return y; };
 /** 這一站卡住了（正式接上 bot 之後，它們自己會回報；示範按鈕也走這裡）：開著「卡住時自己解決」就馬上找人幫 */
 export function stuck(taskId, stepId, why) {
   const s = mapTask(S(), taskId, (t) => mapStep(t, stepId, (x) => { const y = { ...putDown(x), state: "stuck", why: String(why || "").trim().slice(0, 60) || "需要你看一下" }; if (x.fix) y.tries = [...(x.tries || []), x.fix.who]; return y; }));
@@ -447,9 +459,10 @@ const REDO_NOTE = /^(?:照你的意見重做|你退回了)/;
  * 把這一站改派給別的模組。要不要先問、帶什麼備註，跟重新交代一次、直接派給這個模組一樣（技能照樣算，舊模組留下的備註不留）。
  * 後面還沒做的站也一起重新算：文案改派成宣傳圖，「宣傳圖先給我看過再發」就要在發文那一站停下來。已經在做、做完的站不動。
  */
-export function reassign(taskId, stepId, moduleId) {
+export function reassign(taskId, stepId, moduleId, botId = "") {
   const mod = getModule(moduleId);
   if (!mod) return;
+  const who = botId ? { bot: botId, pick: true } : { bot: undefined, pick: undefined };      // 交給一個專案、Code；不寫就是負責那個功能的 bot
   const s0 = S(), now = s0.clock || Date.now();
   const s = mapTask(s0, taskId, (t) => {
     const i = t.steps.findIndex((x) => x.id === stepId);
@@ -467,7 +480,7 @@ export function reassign(taskId, stepId, moduleId) {
       let next;
       if (j === i) {
         const done = x.state === "done";
-        next = { ...x, module: moduleId, text: done ? mod.does : f.text, minutes: mod.minutes, state: done ? "done" : "todo", why: undefined, approved: false,
+        next = { ...x, module: moduleId, ...who, text: done ? mod.does : f.text, minutes: mod.minutes, state: done ? "done" : "todo", why: undefined, approved: false,
           gate: f.gate, freed: f.freed, note: f.note, avoid: f.avoid, notBefore: f.notBefore, fix: undefined, tries: undefined, soon: undefined, ask: undefined };
         if (!done) { next.start = undefined; next.end = undefined; }
       } else {
@@ -481,7 +494,7 @@ export function reassign(taskId, stepId, moduleId) {
         // 時間只會往後，不會因為別站改派就提早；已經等到時間的不再往後推
         if (!(x.notBefore <= now)) next.notBefore = Math.max(x.notBefore || 0, f.notBefore || 0) || undefined;
       }
-      for (const key of ["gate", "freed", "note", "avoid", "notBefore", "fix", "tries", "soon", "ask"]) if (next[key] === undefined) delete next[key];
+      for (const key of ["gate", "freed", "note", "avoid", "notBefore", "fix", "tries", "soon", "ask", "bot", "pick"]) if (next[key] === undefined) delete next[key];
       return next;
     });
     return { ...t, steps, applied: got.applied };
@@ -536,13 +549,21 @@ export function editSkill(id, patch) {
 export const removeSkill = (id) => change({ ...S(), skills: S().skills.filter((k) => k.id !== id) });
 /** 復原刪掉的技能 */
 export const restoreSkill = (skill) => { if (skill && !getSkill(skill.id)) change({ ...S(), skills: [skill, ...S().skills] }); };
+let pacer = null;
+/** 一天好幾次的，現在隔多久做一次：看那個 AI 還剩多少用量（daily.js 說了算）。{ every 幾分鐘, stop 先不做, bot 這次換誰做 } */
+export const setPacer = (fn) => { pacer = fn; };
+export const gapOf = (r, now = clockNow()) => pacer?.(r, now) || { every: r.rule.every };
+/** 今天做到第幾次 */
+export const ranToday = (r, now = clockNow()) => (r.ran?.d === dayStart(now) ? r.ran.n : 0);
+
 /** 固定排程的下一次。說好做到哪天的，過了那天就自己關掉（over） */
-const turn = (r, now) => { const next = nextRun(r.rule, now); return next < Infinity ? { next } : { next: r.rule.until || now, on: false, over: true }; };
+const turn = (r, now, until) => { const many = r.rule.kind === "often", next = until && many ? pastBan(r.rule, now, until) : nextRun(many ? { ...r.rule, every: gapOf(r, now).every } : r.rule, now); return next < Infinity ? { next } : { next: r.rule.until || now, on: false, over: true }; };
 /** 再打開：已經過了說好的那天，就照原本的時間繼續做，不再有結束的日子 */
 const again = (r, now) => { const { from, until, ...rule } = r.rule; return nextRun(r.rule, now) < Infinity ? { next: nextRun(r.rule, now), over: undefined } : { rule, cron: r.cron.replace(/（[^）]*(?:為止|開始)）$/, ""), next: nextRun(rule, now), over: undefined }; };
 export function toggleRecurring(id) {
   const now = clockNow();
-  commit({ ...S(), recurring: S().recurring.map((r) => (r.id === id ? { ...r, on: !r.on, halted: undefined, ...(r.on ? { next: r.next } : again(r, now)) } : r)) });
+  const s = { ...S(), recurring: S().recurring.map((r) => (r.id === id ? { ...r, on: !r.on, halted: undefined, ...(r.on ? { next: r.next } : r.rule.kind === "often" ? { ...again(r, now), next: firstRun(r.rule, now) } : again(r, now)) } : r)) };
+  commit(s.recurring.find((r) => r.id === id)?.rule.kind === "often" ? advance(s, now) : s);
 }
 /** 拿掉一個固定排程，回傳復原用的（restoreRecurring） */
 export function removeRecurring(id) {
@@ -550,6 +571,8 @@ export function removeRecurring(id) {
   if (r) commit({ ...S(), recurring: S().recurring.filter((x) => x.id !== id) });
   return r || null;
 }
+/** 改過多久一次的，換回原本那樣 */
+export const putBack = (r) => commit({ ...S(), recurring: S().recurring.map((x) => (x.id === r.id ? { ...r, ran: x.ran, last: x.last } : x)) });
 export function restoreRecurring(r) {
   if (r && !S().recurring.some((x) => x.id === r.id)) commit({ ...S(), recurring: [...S().recurring, { ...r, ...turn(r, clockNow()) }] });
 }
@@ -594,7 +617,8 @@ export function moduleLoad() {
 
 /* ---------- 時間往前走 ---------- */
 
-const LV = { P1: 1, P2: 2, P3: 3, P4: 4 };
+/** 每天自動做的，輕重緩急寫這句 */
+export const ROUND_WHY = "每天自動做的：你交代的事先做";
 const inWindow = (t, [from, to]) => { const h = new Date(t).getHours(); return h >= from && h < to; };
 
 /** 在某個時間點把能動的都動一下（回傳新的狀態；沒變就回原本那份） */
@@ -625,19 +649,23 @@ function advance(s, now) {
     changed = true;
   }
   // 固定排程：時間到就開一件新的
+  const set = (r, patch) => ({ ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, ...patch } : x)) });
   for (const r of st.recurring) {
-    if (!r.on || r.next > now) continue;
+    if (!r.on || r.next > now || (r.daily && st.settings.daily === false)) continue;
+    // 一天好幾次的：用量用完了，先等重置（過一會再看一次）；上一次還沒做完，做完再說。都不用一直講
+    const many = r.rule.kind === "often", gap = many ? gapOf(r, now) : null;
+    if (many && (gap.stop || st.tasks.some((t) => t.from === r.id && !["done", "cancelled"].includes(t.state)))) { st = set(r, { next: now + (gap.stop ? 30 : Math.min(5, gap.every)) * MIN }); continue; }
     // 「明天的發文取消」：只有這一次不做。「明天的貨款先不要付」：開好放著，等你說可以
     const miss = missOf(r, r.next);
     if (miss && !miss.hold) {
-      st = withFeed({ ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, ...turn(x, now) } : x)) }, "info", `「${r.title}」這次不做：你說過了`);
+      st = withFeed(set(r, turn(r, now, miss.until)), "info", `「${r.title}」這次不做：你說過了`);
       changed = true;
       continue;
     }
     // 這幾天說了不要做的：每天都有的跳過這次，過了自己恢復，不用來問
     const off = onBan(r, st.skills, now);
     if (off?.how === "skip") {
-      st = withFeed({ ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, ...turn(x, now) } : x)) }, "info", `「${r.title}」這次跳過：你說${periodText(off.ban)}${off.ban.then}`);
+      st = withFeed(set(r, turn(r, now, off.ban.until)), "info", `「${r.title}」這次跳過：你說${periodText(off.ban)}${off.ban.then}`);
       changed = true;
       continue;
     }
@@ -645,36 +673,51 @@ function advance(s, now) {
     const open = st.tasks.find((t) => t.from === r.id && !["done", "cancelled"].includes(t.state));
     // 先開好、排在這個時間的就是這一次（示範的「新品群發」下午就先寫好文案）：不是跳過，也不用再開一件
     if (open && open.steps.some((x) => x.notBefore && Math.floor(x.notBefore / MIN) === Math.floor(r.next / MIN))) {
-      st = { ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, ...turn(x, now) } : x)) };
+      st = set(r, turn(r, now));
       changed = true;
       continue;
     }
     if (open) {
-      st = withFeed({ ...st, recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, ...turn(x, now), skipped: (x.skipped || 0) + 1 } : x)) }, "info", `「${r.title}」上一次還沒做完，這次先跳過`, open.id);
+      st = withFeed(set(r, { ...turn(r, now), skipped: (r.skipped || 0) + 1 }), "info", `「${r.title}」上一次還沒做完，這次先跳過`, open.id);
       changed = true;
       continue;
     }
     // 開的那一刻才排、才套技能：排程訂好之後才存的技能也算數。技能給的時間（例：群發一律 20:10）要留著，期限跟著往後
-    const p = planTask(r.text, { skills: st.skills, modulesOn: st.modulesOn, now, window: st.settings.window });
+    const p = planTask(r.text, { skills: st.skills, modulesOn: st.modulesOn, now, window: st.settings.window, named: many ? null : namedIn(r.text) });
+    if (gap?.bot) for (const x of p.steps) x.bot = gap.bot;
     if (off?.how === "part") p.steps = leaveOut(p.steps, off.kinds, r.text);      // 「每天海巡完發一篇」：海巡照做，文先不發
     const held = Math.max(0, ...p.steps.map((x) => x.notBefore || 0));
-    const task = { id: uid("t"), kind: "scheduled", title: r.title, raw: r.text, at: now, due: Math.max(now + Math.max(HOUR, p.minutes * 2 * MIN), held ? held + HOUR : 0), priority: p.priority,
-      steps: p.steps, state: off?.how === "hold" || miss ? "paused" : "queued", held: off?.how === "hold" && !miss ? true : undefined, applied: p.applied, why: p.why, recur: { ...r.rule, text: r.cron }, from: r.id };
-    st = withFeed({ ...st, tasks: [task, ...st.tasks], recurring: st.recurring.map((x) => (x.id === r.id ? { ...x, ...turn(x, now), last: now } : x)) }, "info", `${miss ? "先停著，等你說可以再做" : off?.how === "hold" ? "先留著，日子過了再做" : "固定排程開始"}：${r.title}${off ? `（你說${periodText(off.ban)}${off.ban.then}）` : ""}`, task.id);
+    const task = { id: uid("t"), kind: "scheduled", title: r.title, raw: r.text, at: now, due: Math.max(now + Math.max(HOUR, p.minutes * 2 * MIN), held ? held + HOUR : 0), priority: many ? { ...p.priority, level: "P4", urgent: false, important: false, reason: ROUND_WHY } : p.priority,
+      steps: p.steps, state: off?.how === "hold" || miss ? "paused" : "queued", held: off?.how === "hold" && !miss ? true : undefined, applied: p.applied, why: p.why, recur: { ...r.rule, text: r.cron }, from: r.id, ...(many ? { round: ranToday(r, now) + 1 } : {}) };
+    st = { ...set(r, { ...turn(r, now), last: now }), tasks: [task, ...st.tasks] };
     changed = true;
+    if (many && !off && !miss) continue;                  // 每天自動做的：做完再講一句就好
+    st = withFeed(st, "info", `${miss ? "先停著，等你說可以再做" : off?.how === "hold" ? "先留著，日子過了再做" : "固定排程開始"}：${r.title}${off ? `（你說${periodText(off.ban)}${off.ban.then}）` : ""}`, task.id);
   }
-  const busy = new Set();
-  for (const t of st.tasks) if (!["draft", "cancelled", "paused"].includes(t.state)) for (const x of t.steps) if (x.state === "run" && x.end > now) { busy.add(x.module); if (x.fix) busy.add(x.fix.who); }
-  const order = st.tasks.filter((t) => !["draft", "cancelled", "paused", "done"].includes(t.state))
-    .sort((a, b) => (LV[a.priority?.level] || 4) - (LV[b.priority?.level] || 4) || (a.due || Infinity) - (b.due || Infinity) || (a.at || 0) - (b.at || 0));
+  // 誰的手正在忙（一隻手一次一件）；easy＝手上是每天自動做的，你交代的事來了就先讓開
+  const busy = new Set(), easy = new Map();
+  for (const t of st.tasks) if (!["draft", "cancelled", "paused"].includes(t.state)) for (const x of t.steps) if (x.state === "run" && x.end > now) { busy.add(handOf(x)); if (x.fix) busy.add(x.fix.who); else if (t.round) easy.set(handOf(x), [t.id, x.id]); }
+  const order = st.tasks.filter((t) => !["draft", "cancelled", "paused", "done"].includes(t.state)).sort(byTurn);
   const next = new Map(), solved = { ...st.solved }, helps = fixesItself(st);
-  const notes = [];
+  const notes = [], ran = [];
+  let mates = null;
+  /** 這一站現在可以交到誰手上：負責的 bot、能一起做的專案；都在忙的話，手上是每天自動做的那一個先讓開。都不行就是 null */
+  const handFor = (x, round) => {
+    const hands = handsOf(x, mates ||= matesByModule()), open = hands.find((h) => !busy.has(h));
+    if (open || round) return open || null;
+    const h = hands.find((y) => easy.has(y));
+    if (!h) return null;
+    const [tid, sid] = easy.get(h);
+    next.set(tid, { ...mapStep(next.get(tid) || st.tasks.find((t) => t.id === tid), sid, putDown), state: "queued" });
+    easy.delete(h); busy.delete(h);
+    return h;
+  };
   for (const t0 of order) {
-    let t = t0, touched = false;
+    let t = next.get(t0.id) || t0, touched = false;
     for (let guard = 0; guard < 8; guard++) {
       let moved = false;                            // 這一輪有沒有哪一站做完（有的話再看一次，下一段可能可以馬上開始）
       for (const x of t.steps) if (x.state === "run" && !(x.end > now)) {
-        busy.delete(x.module); touched = moved = true;
+        busy.delete(handOf(x)); touched = moved = true;
         if (x.fix) {
           // 問題排除了：這一站回去做它本來的事。誰幫的、怎麼解決的留在 fixed，會記進共用記憶
           busy.delete(x.fix.who);
@@ -684,7 +727,7 @@ function advance(s, now) {
           continue;
         }
         t = mapStep(t, x.id, (y) => ({ ...y, state: "done", out: y.out || doneText(getModule(x.module), y.end || now, st.settings.window, y) }));
-        if (x.freed) notes.push(["auto", `直接做完，沒有問你：${x.freed.text}（${t.title}）`, t.id]);
+        if (x.freed && !t.round) notes.push(["auto", `直接做完，沒有問你：${x.freed.text}（${t.title}）`, t.id]);
       }
       // 輪到的那一段：段裡的每一站彼此不用等，能開始的都開始（寫文案和做圖同時做）
       for (const i of activeOf(t.steps)) {
@@ -695,7 +738,7 @@ function advance(s, now) {
           if (!h || soon) { if (soon !== !!x.soon) { t = mapStep(t, x.id, (y) => { const z = { ...y, soon: true }; if (!soon) delete z.soon; return z; }); touched = true; } continue; }
           const { minutes, ...fix } = h;
           t = mapStep(t, x.id, (y) => { const z = { ...y, state: "run", start: now, end: now + minutes * MIN, fix: { ...fix, why: x.why || "需要看一下", at: now } }; delete z.soon; return z; });
-          busy.add(x.module); busy.add(h.who); touched = true;
+          busy.add(handOf(x)); busy.add(h.who); touched = true;
           notes.push(["fix", `${h.who === x.module ? `「${mod?.name}」在改` : `「${getModule(h.who).name}」去幫「${mod?.name}」`}：${x.why || t.title}`, t.id]);
           continue;
         }
@@ -709,15 +752,16 @@ function advance(s, now) {
           notes.push(["need", `等你同意：${t.title}（${x.gate.text}）`, t.id]);
           touched = true; continue;
         }
-        if (busy.has(x.module)) continue;
-        t = mapStep(t, x.id, (y) => ({ ...y, state: "run", start: now, end: now + (y.minutes || mod?.minutes || 10) * MIN }));
-        busy.add(x.module); touched = true;
+        const hand = handFor(x, !!t.round);
+        if (!hand) continue;
+        t = mapStep(t, x.id, (y) => ({ ...y, state: "run", start: now, end: now + (y.minutes || mod?.minutes || 10) * MIN, ...(hand[0] === "@" ? { bot: hand.slice(1) } : {}) }));
+        busy.add(hand); touched = true;
       }
       if (!moved) break;
     }
     if (touched) {
       const state = taskState(t);
-      if (state === "done" && t.state !== "done") { t = { ...t, state: "done", doneAt: now }; notes.push(["done", `${t.steps.every(isJot) ? "記下來了" : "完成"}：${t.title}`, t.id]); }
+      if (state === "done" && t.state !== "done") { t = { ...t, state: "done", doneAt: now }; if (t.round) ran.push(t); else notes.push(["done", `${t.steps.every(isJot) ? "記下來了" : "完成"}：${t.title}`, t.id]); }
       else if (state !== "done") t = { ...t, state: state === "queued" ? "queued" : state };
       next.set(t.id, t);
     }
@@ -725,6 +769,7 @@ function advance(s, now) {
   if (next.size) {
     st = { ...st, solved, tasks: st.tasks.map((t) => next.get(t.id) || t) };
     for (const [kind, text, id] of notes) st = withFeed(st, kind, text, id);
+    for (const t of ran) { const r = st.recurring.find((x) => x.id === t.from), n = r ? ranToday(r, now) + 1 : 0; if (r) st = feedRound(set(r, { ran: { d: dayStart(now), n } }), r, `${r.title}：今天做了 ${n} 次`, t.id); }
     changed = true;
   }
   return changed ? { ...prune(st), rev: (st.rev || 0) + 1 } : s;      // 沒變就回原本那一份（呼叫的人用 === 判斷）
@@ -732,11 +777,14 @@ function advance(s, now) {
 
 /** 做完、取消的事只留最近 KEEP_FINISHED 件，放久了才不會越積越多 */
 export const KEEP_FINISHED = 24;
+const ROUND_KEEP = 40 * MIN;
 function prune(st) {
-  const fin = st.tasks.filter((t) => t.state === "done" || t.state === "cancelled");
-  if (fin.length <= KEEP_FINISHED) return st;
-  const when = (t) => t.doneAt || t.at || 0;
-  const drop = new Set(fin.sort((a, b) => when(b) - when(a)).slice(KEEP_FINISHED).map((t) => t.id));
+  const over = st.tasks.filter((t) => t.state === "done" || t.state === "cancelled"), when = (t) => t.doneAt || t.at || 0, late = (a, b) => when(b) - when(a);
+  // 每天自動做的，每一種留最近那一次就好（剛做完的先留著，用量才記得到），不佔你交代的事的位子
+  const now = st.clock || Date.now(), newest = new Set(), rounds = over.filter((t) => t.round).sort(late).filter((t) => (newest.has(t.from) ? now - when(t) > ROUND_KEEP : (newest.add(t.from), false)));
+  const fin = over.filter((t) => !t.round);
+  if (fin.length <= KEEP_FINISHED && !rounds.length) return st;
+  const drop = new Set([...rounds, ...fin.sort(late).slice(KEEP_FINISHED)].map((t) => t.id));
   return { ...st, tasks: st.tasks.filter((t) => !drop.has(t.id)) };
 }
 
@@ -808,7 +856,8 @@ function seedFix(x, now) {
   return fix.who ? { ...x, state: "run", start: now - 6 * MIN, end: now + 44 * MIN, why, fix: { ...fix, why, at: now - 6 * MIN } } : { ...x, state: "stuck", why };
 }
 
-export function seedDesk(now = Date.now()) {
+/** daily＝每天自動做的那幾件（daily.js 給的）：海巡就算在裡面，不用再排一條「早上海巡」 */
+export function seedDesk(now = Date.now(), { daily = [] } = {}) {
   if (S().seeded) return false;
   const skills = SEED_SKILLS.map((raw, i) => ({ id: "k" + (i + 1), ...detectSkill(raw), at: now - (20 - i * 3) * DAY, seq: i + 1, on: true, uses: [41, 12, 18, 23, 57, 30][i] })).filter((k) => k.then);
   if (skills[0]) skills[0].name = "全部同意，不能反悔的才問";
@@ -845,7 +894,8 @@ export function seedDesk(now = Date.now()) {
     return patch(t);
   };
   if (h >= 9.5) tasks.push(sched(recurring[0], (t) => ({ ...t, state: "done", doneAt: now - Math.round((h - 9.5) * HOUR), steps: t.steps.map((x) => doneStep(x, Math.round((h - 9.5) * HOUR))) })));
-  tasks.push(sched(recurring[3], (t) => ({ ...t, state: "running", steps: t.steps.map((x, i) => (i === 0 ? { ...x, state: "run", start: now - 25 * MIN, end: now + 15 * MIN } : x)) })));
+  const patrol = daily.find((r) => r.daily === "patrol"), [morning] = patrol ? recurring.splice(3, 1, patrol) : [];
+  tasks.push(sched(recurring[3], (t) => ({ ...t, ...(morning ? { round: ranToday(patrol, now) + 1, priority: { ...t.priority, level: "P4", urgent: false, important: false, reason: ROUND_WHY } } : {}), state: "running", steps: t.steps.map((x, i) => (i === 0 ? { ...x, state: "run", start: now - 25 * MIN, end: now + 15 * MIN } : x)) })));
   tasks.push(sched(recurring[1], (t) => ({ ...t, due: recurring[1].next + HOUR, steps: t.steps.map((x, i, a) => (i === a.length - 1 ? { ...x, notBefore: recurring[1].next } : x)) })));
   const stepOf = (key) => tasks.flatMap((t) => t.steps.map((x) => ({ t, x }))).find(({ x }) => x[key]?.who || x[key]?.[0]?.who), helping = stepOf("fix"), solved = stepOf("fixed"), nameOf = (id) => getModule(id).name;
   const feed = [
@@ -856,7 +906,8 @@ export function seedDesk(now = Date.now()) {
     { id: "f3", at: now - 35 * MIN, kind: "need", text: "等你同意：叫貨（向廠商下單、付款）" },
     { id: "f5", at: now - 4 * HOUR, kind: "done", text: "完成：整理上個月的營收報表" },
   ];
-  const first = { ...S(), tasks, skills, recurring, feed, modulesOn, clock: now, seeded: true, rev: 1 };
+  if (morning) recurring.splice(3, 1);
+  const first = { ...S(), tasks, skills, recurring: [...recurring, ...daily], feed, modulesOn, clock: now, seeded: true, rev: 1 };
   desk.set(retime(advance(first, now)));       // 能開始的先開始（例如排隊中的對帳）
   return true;
 }

@@ -1,6 +1,6 @@
 // QBI bot 每一頁都會用到的小零件：bot 的臉、AI 的標誌、狀態小標、一件事的一行、整棵樹、一張「等你處理」的卡片。
 // 寫什麼字、什麼時候出現，一律用網頁版（app/js/console）那一份；這裡只把它排成 Swift 好讀的樣子。
-import { aiOf, botOf, chiefLook, chiefName, getAi } from "../../../app/js/data/crew.js";
+import { aiOf, botOf, chiefLook, chiefName, getAi, whoDoes } from "../../../app/js/data/crew.js";
 import { getLook } from "../../../app/js/data/figures.js";
 import { botColor } from "../../../app/js/data/palette.js";
 import { clockNow, fixesItself, getTask, inbox } from "../../../app/js/data/console.js";
@@ -22,8 +22,8 @@ function face({ look, mat, pic }, fig, id, st) {
 export const faceWith = (wear, fig, id, st = "idle") => face(wear, fig, id, st);
 export const botFace = (bot, st = "idle") => (bot ? face(bot, botColor(bot.color).fig, bot.id, st) : null);
 export const chiefFace = (st = "idle", as = chiefLook()) => face(as, chiefFig(as.color), "chief", st);
-/** 這個功能的 bot 的臉（st＝那一站的狀態） */
-export const faceOf = (moduleId, st = "todo") => botFace(botOf(moduleId), FACE[st] || st);
+/** 那個 bot 的臉（st＝那一站的狀態）。給功能的代號或一站都可以 */
+export const faceOf = (x, st = "todo") => botFace(typeof x === "string" ? botOf(x) : whoDoes(x), FACE[st] || st);
 /** AI 的小標誌：一家一種形狀＋顏色 */
 export const aiMark = (ai) => (ai ? { name: ai.name, shape: ai.shape, color: botColor(ai.color).a } : null);
 export const aiOfMod = (moduleId) => aiMark(aiOf(moduleId));
@@ -45,7 +45,7 @@ function node(s, opt) {
   const x = nodeOf(s, opt), ready = !!opt.ready;
   return {
     id: s.id, name: s.name, st: ready ? "ready" : s.state, who: x.who, tag: tag(x.tag), note: x.note, at: x.at, solved: x.solved,
-    fix: x.fix ? { face: faceOf(x.fix.who, "run"), text: x.fix.text } : null, face: faceOf(s.module, ready ? "idle" : s.state), pct: Math.round((s.pct || 0) * 1000) / 1000,
+    fix: x.fix ? { face: faceOf(x.fix.who, "run"), text: x.fix.text } : null, face: faceOf(s, ready ? "idle" : s.state), pct: Math.round((s.pct || 0) * 1000) / 1000,
     lines: [], hot: "",                 // 方案裡多寫的幾行、要注意的那一行（紅字）
   };
 }
@@ -78,7 +78,7 @@ export const stuckBlock = (item) => ({ key: needKey(item), why: stuckWhy(item.st
 export function need(item, full = false) {
   const { task, step, kind } = item, h = needHead(item, clockNow()), stuck = kind === "stuck";
   return {
-    key: needKey(item), task: task.id, title: task.title, face: faceOf(step.module, stuck ? "stuck" : "wait"), meta: `${h.level}・${h.word}${h.ago ? ` ${h.ago}` : ""}了`, say: h.say,
+    key: needKey(item), task: task.id, title: task.title, face: faceOf(step, stuck ? "stuck" : "wait"), meta: `${h.level}・${h.word}${h.ago ? ` ${h.ago}` : ""}了`, say: h.say,
     ask: stuck ? null : askBlock(item, full), stuck: stuck ? stuckBlock(item) : null,
   };
 }

@@ -11,15 +11,17 @@ beforeEach(() => C.resetCrew());
 const covered = () => { for (const m of MODULES) assert.equal(C.listBots().filter((b) => b.mods.includes(m.id)).length, 1, `${m.name} 要剛好一個 bot`); };
 const task = (...steps) => ({ id: "t1", steps: steps.map(([module, state, gate], i) => ({ id: `s${i}`, module, state, text: module, gate: gate || null })) });
 
-test("預設三個 AI：Grok Bot 一群 bot，Claude、ChatGPT 也是 bot；每個功能都有人做", () => {
-  assert.deepEqual(C.listAis().map((a) => a.name), ["Grok Bot", "Claude", "ChatGPT"]);
+test("預設四個 AI：Grok Bot 一群 bot，Claude、ChatGPT、Muse 也是 bot；每個功能都有人做", () => {
+  assert.deepEqual(C.listAis().map((a) => a.name), ["Grok Bot", "Claude", "ChatGPT", "Muse"]);
   covered();
   assert.ok(C.listBots("grok").length > 10);
   assert.deepEqual(C.listBots("chatgpt").map((b) => b.name), ["文案", "宣傳圖"]);
+  assert.deepEqual(C.listBots("muse").map((b) => b.name), ["海巡"], "海巡交給 Muse");
   assert.equal(C.aiOf("catalog").name, "Claude");
+  assert.equal(C.aiOf("code").name, "Claude");
   for (const b of C.listBots()) assert.ok(BOT_COLORS.some((c) => c.id === b.color), `${b.name} 的顏色`);
   assert.equal(new Set(C.listBots().map((b) => b.id)).size, C.listBots().length);
-  assert.equal(new Set(C.listAis().map((a) => a.shape)).size, 3, "三家長得不一樣，不看顏色也分得出來");
+  assert.equal(new Set(C.listAis().map((a) => a.shape)).size, 4, "四家長得不一樣，不看顏色也分得出來");
 });
 
 test("公開的程式裡沒有放老闆真實的 bot 名單", () => assert.equal(MINE, null));
@@ -80,11 +82,11 @@ test("功能換人做、AI 可以加改刪（底下還有 bot 的不能刪）", 
   assert.equal(C.dutyText(C.getBot("report")), "報表、股票");
   covered();
   const ai = C.saveAi({ name: "Gemini", color: "lemon", shape: "hex" });
-  assert.equal(C.listAis().length, 4);
+  assert.equal(C.listAis().length, 5);
   assert.throws(() => C.saveAi({ name: "Gemini" }), /已經有/);
   assert.throws(() => C.removeAi("grok"), /還有/);
   C.removeAi(ai.id);
-  assert.equal(C.listAis().length, 3);
+  assert.equal(C.listAis().length, 4);
   C.saveAi({ id: "grok", name: "gorkbot" });
   assert.equal(C.getAi("grok").name, "gorkbot");
 });
