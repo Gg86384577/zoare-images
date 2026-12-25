@@ -56,7 +56,7 @@
 /* 卡住：原因放大 */
 .ap-stuck { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 16px; background: var(--paper); --text-2: var(--ink-2); }
 .ap-reason { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 800; line-height: 1.35; text-wrap: balance; }
-.ap-reason .ph { display: inline-block; max-width: 100%; }
+.ph { display: inline-block; max-width: 100%; }
 .ap-stuck-tip { color: var(--text-2); }
 /* 同意：蓋章 → 整張卡滑走 */
 .stamp.ap-stamp { position: absolute; z-index: 4; left: 50%; top: 40%; width: 150px; margin: -46px 0 0 -75px; background: var(--paper); font-size: 46px; border-width: 4px; border-radius: 12px; text-align: center; pointer-events: none; }

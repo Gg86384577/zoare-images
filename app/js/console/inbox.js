@@ -322,8 +322,8 @@ export function moneyIn(d) {
   const [, about, n] = money[1].match(/^(.*?)NT\$([\d,]+)/);
   return { about, n: Number(n.replace(/,/g, "")), rest: d.facts.filter((x) => x !== money) };
 }
-/** 大字的一句話：在標點後面換行，不要把一個詞切成兩半（一小句比一行還長的，還是會自己斷） */
-export const phrases = (text) => (String(text).match(/[^，。；！？]+[，。；！？」）]*/g) || [String(text)]).map((x) => html`<span class="ph">${x}</span>`);
+/** 大字的一句話：在標點後面、括號前面換行，不要把一個詞切成兩半（一小句比一行還長的，還是會自己斷） */
+export const phrases = (text) => (String(text).match(/（[^（）]*）[，。；！？」]*|[^，。；！？（]+[，。；！？」）]*|（/g) || [String(text)]).map((x) => html`<span class="ph">${x}</span>`);
 /** 字裡面的網址可以點（圖、檔案、貼文的連結）：開新的分頁 */
 export const linked = (text) => String(text).split(/(https?:\/\/[^\s<>"'）」』】]+)/).map((x, i) => (i % 2 ? html`<a class="ap-link" href=${x} target="_blank" rel="noopener noreferrer">${x}</a>` : x));
 /** 很長的先收起來一半：按了看全部（決定要不要同意之前，要看得到整份） */

@@ -18,6 +18,7 @@ import { crew, checkIn, getAi, kindName, listAis, listJoined } from "../data/cre
 import { link, aiState } from "../data/work.js";
 import { AiMark, BotFace, ChiefFace } from "./botface.js";
 import { dayTime } from "./modules.js";
+import { phrases } from "./inbox.js";
 
 const MIN = 60e3, NAME = "QBI bot";
 
@@ -209,7 +210,7 @@ function One(id) {
     let box;
     const text = html`<p class=${`sr-code ${x.url ? "num" : ""}`} ref=${(e) => { box = e; }}>${x.copy}</p>`, can = LIVE || !x.key;
     return html`<li class="sr-step"><b class=${`sr-n num ${x.ok ? "is-ok" : ""}`}>${x.ok ? icon("check") : x.n}<span class="sr-only">${x.ok ? "，做好了" : ""}</span></b>
-      <div><h3>${x.t}</h3><p class="sr-p">${x.p}</p>
+      <div><h3>${phrases(x.t)}</h3><p class="sr-p">${x.p}</p>
         ${x.copy ? (x.key && !ready ? html`<p class="sr-code ln-none">${bad ? (login() ? LINK.login : LINK.fail) : LINK.wait}</p>${bad ? html`<button class="btn btn-soft" type="button" @click=${login() ? () => nav.tab("office") : fetch_}>${login() ? LINK.enter : LINK.again}</button>` : null}` : html`${text}${can || x.open ? html`<div class="sr-acts">${can ? html`<button class="btn btn-soft" type="button" @click=${() => copyText(x.copy, "複製好了", box)}>${icon("copy")}${x.label}</button>` : null}
           ${x.open ? html`<a class="btn btn-plain" href=${x.open[1]} target="_blank" rel="noopener noreferrer">${x.open[0]}${icon("arrow-ur", "ic-sm")}</a>` : null}
           ${x.bare && can ? html`<button class="btn btn-plain" type="button" @click=${() => copyText(urlOf(id), "網址複製好了", box)}>只複製網址</button>` : null}</div>` : null}`) : null}

@@ -282,7 +282,7 @@ export default function TaskScreen({ params }) {
     const place = at ? html`<div class="list"><button class="list-row" type="button" @click=${() => { sheet.close(); nav.push("project", { id: at.id }); }}>${icon(at.icon)}<span class="col grow"><b class="t-name">${at.name}</b><span class="t-caption t-2">${at.text}</span></span>${icon("chev-r", "ic-sm chev")}</button></div>` : null;
     const sheet = openSheet({
       title: x.title,
-      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${whoText(s)}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(...x.tag)}</div>
+      body: html`<div class="tk-who ${STEP_PG[s.state]}">${FaceOf(s, { state: s.state, size: "" })}<div class="col g1 grow"><b class="t-heading">${phrases(whoText(s))}</b>${AiTag(getAi(bot?.ai))}</div>${StateTag(...x.tag)}</div>
         <table class="spec"><tbody>${x.rows.map(([k, word]) => html`<tr><th scope="row">${k}</th><td>${word}</td></tr>`)}</tbody></table>
         ${x.full ? html`<section class="tk-full"><div class="row"><h3 class="t-title grow">${FULL.title}</h3><button class="btn btn-soft btn-sm" type="button" @click=${() => copyText(x.full, FULL.copied)}>${icon("copy")}${FULL.copy}</button></div>${Long(x.full.split("\n").map((l) => html`<span>${linked(l)}</span>`))}</section>` : null}
         ${place}`,
