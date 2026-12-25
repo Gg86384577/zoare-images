@@ -27,6 +27,14 @@ enum Slate {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? png.write(to: spot(k), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
+    /// 小工具上「現在就去」那幾格的暗號：只有這支手機的 app 和小工具讀得到。別的 app、網頁也叫得出我們的連結，但是不知道它，就叫不動 bot
+    static func pass() -> String {
+        let at = folder.appendingPathComponent("pass")
+        if let old = try? String(contentsOf: at, encoding: .utf8), old.count == 36 { return old }
+        let new = UUID().uuidString
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        do { try Data(new.utf8).write(to: at, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return new } catch { return "" }
+    }
     /// 用不到的圖清掉
     static func tidy(_ keep: Set<String>) {
         for f in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where f.pathExtension == "png" && !keep.contains(f.deletingPathExtension().lastPathComponent) { try? FileManager.default.removeItem(at: f) }

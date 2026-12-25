@@ -152,7 +152,7 @@ private struct FeeBody: View {
     @State private var why: String?
     @State private var busy = false
     var body: some View {
-        Sheet(title: "付運費") {
+        Sheet(title: "付運費", stay: busy || amount != f.amount) {
             if let n = f.note { Text(n).font(.subheadline).padding(14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.shelf) } }
             FieldBox(label: "運費金額（元）", place: "例如 460", text: Binding(get: { amount }, set: { amount = String($0.filter(\.isNumber).prefix(5)); why = nil }), hint: f.hint, bad: why, max: 5, keys: .numberPad)
             HStack(spacing: 10) { Choice(title: "銀行轉帳", text: nil, on: way == "bank") { way = "bank" }; Choice(title: "LINE Pay", text: nil, on: way == "linepay") { way = "linepay" } }.fixedSize(horizontal: false, vertical: true)

@@ -229,14 +229,16 @@ private struct PicksSheet: View {
     @Environment(Shell.self) private var shell
     @State private var on: [String]
     @State private var full = 0
+    private let was: [String]
     init(can: [Deco.Pick], now: [String], most: Int, done: @escaping ([String]) -> Void) {
         self.can = can
         self.most = most
         self.done = done
-        _on = State(initialValue: now.filter { id in can.contains { $0.item == id } })
+        was = now.filter { id in can.contains { $0.item == id } }
+        _on = State(initialValue: was)
     }
     var body: some View {
-        Sheet(title: "挑主打商品") {
+        Sheet(title: "挑主打商品", stay: on != was) {
             Text("已經挑 \(on.count) 款，最多 \(most) 款").font(.note).foregroundStyle(Color.ink2).contentTransition(.numericText(value: Double(on.count))).modifier(Shake(on: false, times: full))
             VStack(spacing: 0) { ForEach(can) { p in if p.id != can.first?.id { Hair() }; row(p) } }
             Button("選好了") { dismiss(); done(on) }.buttonStyle(.inkTall)

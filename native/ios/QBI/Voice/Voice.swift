@@ -24,7 +24,7 @@ struct Heard: Decodable, Equatable {
 struct Understood: Decodable, Equatable { struct Warn: Decodable, Equatable { var icon: String, text: String }; var alone: Bool, say: String, screen: Heard, warn: [Warn] }
 /// 打開面板先要知道的
 struct MicPage: Decodable, Equatable {
-    struct Words: Decodable, Equatable { var empty: String, ready: String, on: String, ask: String, demo: String, think: String, tip: String, more: String }
+    struct Words: Decodable, Equatable { var empty: String, ready: String, on: String, ask: String, allow: String, demo: String, think: String, tip: String, more: String }
     var name: String, chief: Face, aloud: Bool, words: Words, full: String, cut: String, long: String, look: Int, eg: String, max: Int, hints: [String]
 }
 struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, full: Bool }
@@ -77,7 +77,11 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     var demo: Bool { from == "demo" }
     private var outside: Bool { from == "link" || from == "locked" }
     /// 手上沒有還沒處理的話：桌面上的麥克風再按一次就重新開始聽
-    var free: Bool { switch phase { case .listen, .think: false; case .type: typed.isEmpty; case .page: ["done", "kept", "deaf"].contains(page?.phase ?? "") } }
+    var free: Bool { switch phase { case .listen, .think: demo; case .type: typed.isEmpty; case .page: demo || ["done", "kept", "deaf"].contains(page?.phase ?? "") } }
+    /// 收起來也不會弄丟什麼：按了別的小工具，就讓開給那一頁
+    var loose: Bool { free || phase == .listen && said.isEmpty }
+    /// 手機正在問能不能聽：還沒開始聽，不能寫「我在聽」
+    var permit: Bool { phase == .listen && now == mic.words.ask }
 
     func begin(_ text: String, _ from: String) {
         self.from = from; said = text

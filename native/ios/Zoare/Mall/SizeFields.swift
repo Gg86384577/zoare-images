@@ -106,7 +106,7 @@ struct MeasureSheet: View {
     @State private var typed: Typed?
     var body: some View {
         Load("measure", ["id": .str(id)]) { (m: Measure) in
-            Sheet(title: "自己量的尺寸") {
+            Sheet(title: "自己量的尺寸", stay: typed != nil) {
                 if let it = m.it {
                     Text("廠商還沒給這款的尺寸。貨到了你量一下填上去，你的客人在店面和文案就看得到。").font(.subheadline).lineSpacing(4)
                     SizeFields(wear: it.wear, sizes: it.sizes, typed: Binding(get: { typed ?? Typed(dims: it.dims, cols: it.cols, cells: it.cells) }, set: { typed = $0 }))

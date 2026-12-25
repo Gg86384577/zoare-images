@@ -24,6 +24,8 @@ struct OptionRow: View {
 /// foot＝一直貼在最下面的按鈕：長的面板不用滑到底才按得到
 struct Sheet<C: View, F: View>: View {
     let title: String
+    /// 裡面有打到一半、改到一半的：從小工具、連結進來的時候也留著
+    var stay = false
     @ViewBuilder let content: C
     @ViewBuilder let foot: F
     @Environment(\.dismiss) private var dismiss
@@ -33,7 +35,7 @@ struct Sheet<C: View, F: View>: View {
     private var plain: Bool { F.self == EmptyView.self }
     var body: some View {
         page.overlay(alignment: .bottom) { ToastView(up: 14 + low).animation(.slap, value: shell.toast) }.hant()
-            .presentationDetents([.height(min(tall + low, 640)), .large]).presentationDragIndicator(.visible).milkySheet()
+            .presentationDetents([.height(min(tall + low, 640)), .large]).presentationDragIndicator(.visible).milkySheet().folds(stay: stay)
     }
     @ViewBuilder private var page: some View { if plain { scroll } else { scroll.dock { SheetFoot { foot }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { low = $0 } } } }
     private var scroll: some View {
@@ -48,14 +50,22 @@ struct Sheet<C: View, F: View>: View {
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
     }
 }
-extension Sheet where F == EmptyView { init(title: String, @ViewBuilder content: () -> C) { self.init(title: title, content: content, foot: { EmptyView() }) } }
+extension Sheet where F == EmptyView { init(title: String, stay: Bool = false, @ViewBuilder content: () -> C) { self.init(title: title, stay: stay, content: content, foot: { EmptyView() }) } }
 /// 面板最下面那一排按鈕
 struct SheetFoot<C: View>: View {
     @ViewBuilder let content: C
     var body: some View { HStack(spacing: 10) { content }.padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity) }
 }
 
+/// 從小工具、連結進來的時候，這張面板自己收起來，才看得到要去的那一頁。stay＝留著：那一頁在它下面等，關掉就看得到
+private struct Folds: ViewModifier {
+    let stay: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Shell.self) private var shell
+    func body(content: Content) -> some View { content.onAppear { shell.sheets += 1 }.onDisappear { shell.sheets -= 1 }.onChange(of: shell.fold) { if !stay { dismiss() } } }
+}
 extension View {
+    func folds(stay: Bool = false) -> some View { modifier(Folds(stay: stay)) }
     /// 面板的底：白白的玻璃。系統自己的太透，後面的顏色會一塊一塊印在字的底下
     func milkySheet() -> some View { presentationBackground { Rectangle().fill(.regularMaterial).overlay { Color.paper.opacity(0.74) } } }
 }

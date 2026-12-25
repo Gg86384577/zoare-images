@@ -183,7 +183,7 @@ struct SoonView: View {
             Text(x.series.isEmpty ? x.name : x.series).font(.system(size: 11)).foregroundStyle(skin.soft).padding(.top, 2)
         }
         .lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(Rectangle())
-        .accessibilityElement(children: .combine).accessibilityLabel("\(x.name)，\(x.n.map { nt($0) } ?? x.words ?? "")，\(Ticking.text(x.until, p.now))結單")
+        .accessibilityElement(children: .combine).accessibilityLabel("\(x.name)，\(x.n.map { nt($0) } ?? x.words ?? "")，\(Ticking.day(x.until))結單")
     }
     private func none(_ skin: Coat) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -208,10 +208,12 @@ struct SoonView: View {
 
 // MARK: 小零件
 
-/// 倒數。一天以內 iPhone 自己一秒一秒跳；一天以上寫「1 天 3 小時」，半小時換一次（ZoareWidgets 的時間表）
+/// 倒數。一天以內 iPhone 自己一秒一秒跳；一天以上寫「1 天 3 小時」，每過一小時換一次（Turns）
 struct Ticking: View {
     let until: Date, now: Date
     var body: some View { if until > now, until.timeIntervalSince(now) < 86_400 { Text(timerInterval: now...until, countsDown: true).monospacedDigit() } else { Text(Self.text(until, now)) } }
+    /// 旁白唸的：放多久都對
+    static func day(_ until: Date) -> String { until.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_Hant_TW"))) }
     static func text(_ until: Date, _ now: Date) -> String {
         let h = Int(until.timeIntervalSince(now) / 3600)
         return until <= now ? "已經" : h >= 24 ? (h % 24 == 0 ? "\(h / 24) 天" : "\(h / 24) 天 \(h % 24) 小時") : h > 0 ? "\(h) 小時" : "不到 1 小時"

@@ -116,7 +116,7 @@ struct GoodbyeSheet: View {
     @State private var sure = false
     @State private var busy = false
     var body: some View {
-        Sheet(title: m?.title ?? "刪除帳號") {
+        Sheet(title: m?.title ?? "刪除帳號", stay: busy) {
             if let m { page(m) }
             else if let why { Text(why).font(.body); Button("再試一次") { self.why = nil; Task { await look() } }.buttonStyle(.softWide) }
             else { HStack(spacing: 10) { ProgressView(); Text("正在看有沒有還沒完成的訂單…").font(.body).foregroundStyle(Color.ink2) }.frame(minHeight: 90) }

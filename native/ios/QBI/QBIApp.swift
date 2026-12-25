@@ -36,7 +36,7 @@ struct Root: View {
         guard shell.stage == .inside, phase == .active, !soon else { return }
         if let p = desk.panel {
             if case .voice = p, Pocket.errand == .spot(.talk) { Pocket.errand = nil; NotificationCenter.default.post(name: Pocket.listen, object: nil) }          // 用講的那一張本來就開著：接著聽
-            else if Pocket.errand != nil, !p.holds, !Pocket.reading { desk.panel = nil }          // 只是在看的面板：先收起來，再去小工具按的那裡
+            else if Pocket.errand != nil, loose(p) { desk.panel = nil }          // 收起來也不會弄丟什麼的面板：先收，再去小工具按的那裡
             return
         }
         if let x = Pocket.errand { Pocket.errand = nil; if run(x) { return } }
@@ -50,6 +50,12 @@ struct Root: View {
             Pocket.reading = true
             desk.open(.voice(one.words, one.locked ? "locked" : "siri", all.count - 1))
         }
+    }
+    /// 收起來也不會弄丟東西嗎：只是在看的可以；用講的那一張，沒有說到一半、等你點頭的話才可以
+    private func loose(_ p: Panel) -> Bool {
+        if Pocket.reading { return false }
+        if case .voice = p { return Pocket.voice?.loose ?? true }
+        return !p.holds
     }
     /// 小工具、控制中心、Siri 要打開的那個地方。回 true＝已經開了一張面板，收著的話等一下再說
     private func run(_ x: Pocket.Errand) -> Bool {

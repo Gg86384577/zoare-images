@@ -119,9 +119,15 @@ struct Opening: Decodable, Equatable {
         guard stage == .inside else { start = "?\(q)"; if case .login = stage { await open() }; return }
         if let go = try? await brain.act("land", ["query": .str("?\(q)")], as: Opening.Go?.self) {
             if let say = go.say { self.say(say, icon: "alert") }
-            if let r = go.route { self.go(r, go.params ?? [:]) }
+            if let r = go.route { await folded(); self.go(r, go.params ?? [:]) }
         }
     }
+    /// 變了就是「開著的面板先收起來」（Small.swift 的 folds）
+    private(set) var fold = 0
+    /// 現在開著幾張面板
+    @ObservationIgnored var sheets = 0
+    /// 從小工具、連結進來：面板不收起來，會擋住要去的那一頁
+    private func folded() async { guard sheets > 0 else { return }; fold += 1; try? await Task.sleep(for: .milliseconds(420)) }
 
     // MARK: 換頁
 

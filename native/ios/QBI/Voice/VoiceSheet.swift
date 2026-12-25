@@ -22,7 +22,7 @@ private struct VoiceBody: View {
     private var side: Bool { if v.phase == .type { return true }; guard v.phase == .page, let p = v.page?.phase else { return false }; return !["half", "done", "kept"].contains(p) }
     private var look: Orb.Look {
         switch v.phase {
-        case .listen: v.paused ? .pause : .listen
+        case .listen: v.permit ? .idle : v.paused ? .pause : .listen
         case .think: .think
         case .type: .idle
         case .page: switch v.page?.phase ?? "" { case "done", "kept": .done; case "half": .half; case "deaf": .deaf; default: .idle }
@@ -31,8 +31,8 @@ private struct VoiceBody: View {
     var body: some View {
         VStack(spacing: 0) { head; middle; foot }
             .overlay(alignment: .bottom) { ToastView(up: 90).animation(.slap, value: shell.toast) }
-            .task { v.begin(text, from) }
-            .onDisappear { v.leave() }
+            .task { Pocket.voice = v; v.begin(text, from) }
+            .onDisappear { v.leave(); if Pocket.voice === v { Pocket.voice = nil } }
             .onChange(of: scene) { _, now in if now == .background { v.away() } }
             .onReceive(NotificationCenter.default.publisher(for: Pocket.listen)) { _ in if v.free { v.hear() } }
             .onChange(of: shell.tick) { v.refresh() }
@@ -114,7 +114,7 @@ private struct VoiceBody: View {
     @ViewBuilder private var words: some View {
         if v.phase == .listen || v.phase == .think || v.page?.phase == "half" {
             let none = v.said.isEmpty, long = v.said.count > 40
-            Text(none ? (v.demo ? "…" : v.mic.words.empty) : v.said + (v.page?.phase == "half" ? "…" : ""))
+            Text(none ? (v.demo ? "…" : v.permit ? v.mic.words.allow : v.mic.words.empty) : v.said + (v.page?.phase == "half" ? "…" : ""))
                 .font(.ming(long ? 20 : 26, .title)).lineSpacing(long ? 6 : 8).foregroundStyle(none ? Color.ink2 : .ink).contentTransition(.opacity)
                 .frame(minHeight: 80, alignment: .top).fixedSize(horizontal: false, vertical: true).transition(.opacity)
         } else if let p = v.page {

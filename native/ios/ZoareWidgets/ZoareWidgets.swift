@@ -19,15 +19,13 @@ private struct Daily: TimelineProvider {
         completion(Timeline(entries: [Moment(date: now, g: g), Moment(date: dawn, g: g)], policy: .after(dawn.addingTimeInterval(1800))))
     }
 }
-/// 快結單：半小時一張（「1 天 3 小時」要跟著變），再加上每一個結單的那一刻：時間一到就換下一個
+/// 快結單：字會變的時候、結單的那一刻各一張（Turns）
 private struct Ends: TimelineProvider {
     func placeholder(in context: Context) -> Moment { Moment(date: .now, g: Slate.read()) }
     func getSnapshot(in context: Context, completion: @escaping (Moment) -> Void) { completion(Moment(date: .now, g: Slate.read())) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
-        let g: Glance? = Slate.read(), now = Date.now, last = now.addingTimeInterval(12 * 3600)
-        let ends = (g?.soon ?? []).map(\.until).filter { $0 > now && $0 < last }
-        let all = Set((0..<24).map { now.addingTimeInterval(Double($0) * 1800) } + ends).sorted()
-        completion(Timeline(entries: all.map { Moment(date: $0, g: g) }, policy: .after(last)))
+        let g: Glance? = Slate.read(), turns = Turns.soon((g?.soon ?? []).map(\.until), now: .now)
+        completion(Timeline(entries: turns.at.map { Moment(date: $0, g: g) }, policy: .after(turns.next)))
     }
 }
 

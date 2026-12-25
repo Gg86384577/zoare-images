@@ -112,7 +112,7 @@ struct PlatSheet: View {
         if let pct { args["feePct"] = .num(pct) }
         if let fix { args["feeFix"] = .num(fix) }
         return Load("platform", args) { (m: PlatEdit) in
-            Sheet(title: "\(m.it?.plat.name ?? "平台")的手續費") { if let it = m.it { inside(it) } }
+            Sheet(title: "\(m.it?.plat.name ?? "平台")的手續費", stay: pct != nil || fix != nil || on != nil) { if let it = m.it { inside(it) } }
         }
     }
     @ViewBuilder private func inside(_ it: PlatEdit.It) -> some View {

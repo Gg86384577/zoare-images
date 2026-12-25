@@ -23,8 +23,8 @@ final class Ear: @unchecked Sendable {
     enum News { case words(String), level(Double), over(Why?) }
     enum Off: Error { case unavailable }
     nonisolated(unsafe) static var last: Ear?
-    static func allowed() async -> Bool { true }
-    static var unasked: Bool { false }
+    nonisolated(unsafe) static var unasked = false
+    static func allowed() async -> Bool { if unasked { try? await Task.sleep(for: .milliseconds(40)); unasked = false }; return true }
     var hints: [String] = [], done: (@MainActor () -> Void)?
     private var tell: (@MainActor (News) -> Void)?
     func open(_ t: @escaping @MainActor (News) -> Void) throws { tell = t; Ear.last = self }
@@ -40,7 +40,7 @@ final class Brain: @unchecked Sendable {
     func view<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async throws -> T {
         try? await Task.sleep(for: .milliseconds(25))
         let parts: [String] = if case .list(let x) = args["parts"] ?? .null { x.compactMap(\.string) } else { [] }, text = ([args["before"]?.string ?? ""] + parts).joined()
-        let screen = #"{"phase":"plan","now":"","said":true,"redo":true,"kick":"","title":"","note":"","tip":"","lines":[],"hint":"","asides":[],"acts":[]}"#
+        let screen = #"{"phase":"\#(args["said"]?.string == "查庫存" ? "done" : "plan")","now":"","said":true,"redo":true,"kick":"","title":"","note":"","tip":"","lines":[],"hint":"","asides":[],"acts":[]}"#
         if name == "hear" { let s = args["said"]?.string ?? ""; await MainActor.run { got.append(s) } }
         let json = name == "ear" ? Args(dictionaryLiteral: ("text", .str(text)), ("more", false), ("cut", false), ("full", false)).text : name == "hear" ? #"{"alone":false,"say":"","warn":[],"screen":\#(screen)}"# : screen
         return try JSONDecoder().decode(T.self, from: Data(json.utf8))

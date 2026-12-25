@@ -1,4 +1,3 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -62,9 +61,7 @@ private struct Chores: View {
         LazyVGrid(columns: two, spacing: 7) {
             ForEach(Chore.allCases, id: \.self) { c in
                 let d = p.g?.chores.first { $0.id == c.rawValue }
-                if p.inside { cell(c, d) }
-                else if d?.busy == true || d?.on == false { Link(destination: Spot.chores.link) { cell(c, d) } }
-                else { Button(intent: GoNow(c)) { cell(c, d) }.buttonStyle(.plain) }
+                if p.inside { cell(c, d) } else { Link(destination: d?.busy == true || d?.on == false ? Spot.chores.link : c.link) { cell(c, d) } }
             }
         }
     }
@@ -76,7 +73,7 @@ private struct Chores: View {
                 Spacer(minLength: 2)
                 Image(systemName: c.small).font(.system(size: 10, weight: .semibold)).opacity(0.8)
             }
-            Text(d == nil || late && !off ? "現在就去" : d!.note).font(.system(size: 11)).foregroundStyle(skin.soft).invalidatableContent()
+            Text(d == nil || late && !off ? "現在就去" : d!.note).font(.system(size: 11)).foregroundStyle(skin.soft)
         }
         .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(skin.ink).opacity(off ? 0.55 : 1)
         .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 59, alignment: .leading)

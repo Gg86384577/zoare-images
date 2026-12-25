@@ -188,9 +188,9 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     if (!keep) { outside = far = false; opt = {}; }
     demo = cut = false;
     Ear(before);
-    later(() => { status.textContent = HEARING.ask; }, 4000);
+    later(() => { status.textContent = HEARING.ask; if (!shown) live.textContent = HEARING.allow; }, 4000);          // 還沒開始聽，不能寫「我在聽」
     ear = listen({
-      onStart: () => { calm(); deaf = ""; status.textContent = HEARING.on; },
+      onStart: () => { calm(); deaf = ""; status.textContent = HEARING.on; if (live.textContent === HEARING.allow) write(""); },
       onPartial: (t) => { el.classList.remove("is-pause"); power = 1; write(cleanSay(joinHeard([before, t]))); },
       onPause: () => { el.classList.add("is-pause"); },
       onLevel: (n) => { power = Math.max(power, n); },

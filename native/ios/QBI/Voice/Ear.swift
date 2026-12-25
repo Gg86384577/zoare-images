@@ -23,7 +23,7 @@ final class Ear: @unchecked Sendable {
         return await AVAudioApplication.requestRecordPermission()
     }
     /// 還沒問過（等一下會跳出系統的問題）
-    static var unasked: Bool { SFSpeechRecognizer.authorizationStatus() == .notDetermined }
+    static var unasked: Bool { SFSpeechRecognizer.authorizationStatus() == .notDetermined || AVAudioApplication.shared.recordPermission == .undetermined }
 
     /// 開始聽一段。辨識自己停了、他還要說的時候再叫一次就接著聽（麥克風不用重開）。tell 都在主執行緒叫
     func open(_ tell: @escaping @MainActor (News) -> Void) throws {

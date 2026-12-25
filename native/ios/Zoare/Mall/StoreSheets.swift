@@ -99,6 +99,7 @@ struct BuySheet: View {
             if let it = m.it { steps(it) } else { StorePanel(title: "商品介紹", sk: sk) { Text(m.gone ?? "").font(sk.word(16)).lineSpacing(5) } foot: { StoreGo(text: "好", sk: sk) { dismiss() } } }
         }
         .presentationBackground { sk.sheet }.presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(sk.id == "mini" ? 28 : 20)
+        .folds(stay: step == .form)
     }
     @ViewBuilder private func steps(_ it: StoreItem.It) -> some View {
         let now = step ?? (buy.ask ? .ask : .item)

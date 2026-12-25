@@ -65,20 +65,8 @@ enum Chore: String, AppEnum {
     var icon: String { switch self { case .cs: "bubble.left.and.bubble.right.fill"; case .patrol: "dot.radiowaves.left.and.right"; case .order: "list.clipboard.fill"; case .news: "sparkles" } }
     /// 小格子裡放得下的：寬的圖示會把旁邊的字擠掉
     var small: String { self == .cs ? "message.fill" : icon }
-}
 
-/// 小工具上「海巡」那一格：打開 QBI bot，馬上就去（可以復原）
-struct GoNow: AppIntent {
-    static let title: LocalizedStringResource = "打開 QBI bot，現在就去"
-    static let isDiscoverable = false
-    static let openAppWhenRun = true
-    @Parameter(title: "哪一件") var what: Chore
-    init() {}
-    init(_ c: Chore) { what = c }
-    @MainActor func perform() async throws -> some IntentResult {
-        #if !WIDGET
-        Pocket.errand = .chore(what)
-        #endif
-        return .result()
-    }
+    /// 小工具上那一格：打開 QBI bot，馬上就去（可以復原）。要用連結：小工具上的按鈕只會在背後叫醒 app，畫面不會出來。
+    /// 這個連結會真的動手，所以帶著暗號；暗號不對，就只打開「每天自動做的」那一頁
+    var link: URL { URL(string: "qbibot://go?what=\(rawValue)&k=\(Slate.pass())") ?? Spot.chores.link }
 }

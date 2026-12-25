@@ -35,12 +35,21 @@ struct Kept: Codable, Equatable { var words: String, locked: Bool }
     /// 打開以後要直接做的那一件：小工具、控制中心按進來的，或 Siri 說「要打開看過才能按」、他說好
     enum Errand: Equatable { case spot(Spot), task(String), page(String), chore(Chore) }
     static var errand: Errand? { didSet { if errand != nil { NotificationCenter.default.post(name: arrived, object: nil) } } }
-    /// 小工具上點的連結（qbibot://talk）。只認得這幾個地方，而且只是打開：別的 app、網頁也叫得出這種連結，不能讓它們叫 bot 做事
+    /// 小工具上點的連結（qbibot://talk）。別的 app、網頁也叫得出這種連結，所以只會打開頁面；要叫 bot 去做事的（go）一定要帶著我們自己的暗號
     static func link(_ url: URL) {
         guard url.scheme == "qbibot", let host = url.host() else { return }
-        if host == "task" { errand = .task(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value ?? "") }
-        else if let s = Spot(rawValue: host) { errand = .spot(s) }
+        let said = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func part(_ k: String) -> String { said.first { $0.name == k }?.value ?? "" }
+        switch host {
+        case "task": errand = .task(part("id"))
+        case "go":
+            let ours = !part("k").isEmpty && part("k") == Slate.pass()
+            if ours, let c = Chore(rawValue: part("what")) { errand = .chore(c) } else { errand = .spot(.chores) }
+        default: if let s = Spot(rawValue: host) { errand = .spot(s) }
+        }
     }
+    /// 現在開著的「用講的」那一張
+    static weak var voice: Voice?
     /// 第一句正攤在面板上
     static var reading = false
     /// 做了，或看過、把面板關掉了：才從裡面拿掉。還沒看過的不會弄丟

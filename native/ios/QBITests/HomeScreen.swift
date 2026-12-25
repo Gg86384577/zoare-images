@@ -21,16 +21,16 @@ import XCTest
         done()
         // 後放的會排在上面：最早放的「用講的交代」是最下面那一塊寬的
         press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.4, 0.22, "talk") { self.allow(15); self.allow(10); sleep(3) }
-        say("按麥克風之後 QBI bot 在前面嗎：\(app.state == .runningForeground)")
         home()
-        // 右邊四格：看新品（沒在做的，按了馬上去）、海巡（正在做的，打開來看）
-        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.85, 0.615, "news") { sleep(1); self.snap("news-2") }
-        home()
-        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.85, 0.27, "patrol")
-        home()
+        // 語音頁還開著：按別的小工具，它要自己讓開
         press("QBI bot", { $0.first { $0.frame.width < 250 } }, 0.5, 0.5, "inbox")
         home()
         press("QBI bot", { $0.first { $0.frame.width > 250 } }, 0.5, 0.5, "tree")
+        home()
+        // 右邊四格：看新品（沒在做的，按了馬上去）、海巡（正在做的，打開來看）
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.85, 0.615, "news")
+        home()
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.85, 0.27, "patrol")
     }
 
     /// 商城：我的訂單、快結單
@@ -44,7 +44,6 @@ import XCTest
         press("ZOAR", { $0.last { $0.frame.width > 250 } }, 0.25, 0.45, "order")
         home()
         press("ZOAR", { $0.first { $0.frame.width > 250 } }, 0.25, 0.45, "closing")
-        say("按小工具之後商城在前面嗎：\(app.state == .runningForeground)")
     }
 
     /// 嘿 Siri：裝好就能說的那幾句。搜尋和「捷徑」裡看得到，就是登記好了；按下去跟用講的是同一件事
@@ -116,8 +115,10 @@ import XCTest
     private func press(_ name: String, _ which: ([XCUIElement]) -> XCUIElement?, _ x: CGFloat, _ y: CGFloat, _ as_: String, _ then: () -> Void = {}) {
         guard let w = which(widgets(name)) else { say("桌面上找不到要按的那一塊：\(as_)"); snap("lost"); return }
         w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
-        sleep(3)
-        if as_ == "talk" { then(); snap(as_) } else { snap(as_); then() }
+        sleep(3); then(); snap(as_)
+        // 沒有跳出來就還停在桌面上
+        let front = ["tw.zoare.qbibot", "tw.zoare.mall"].first { XCUIApplication(bundleIdentifier: $0).state == .runningForeground }
+        say("按了「\(as_)」，在前面的是：\(front ?? "還是桌面")")
     }
     /// 從小工具的清單裡找到我們的 app，往左滑 page 次，加到桌面
     private func add(_ typed: String, _ label: String, _ page: Int, _ name: String) -> Bool {

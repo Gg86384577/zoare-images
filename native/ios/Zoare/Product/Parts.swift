@@ -44,6 +44,7 @@ struct Loupe: View {
             .gesture(MagnifyGesture().onChanged { zoom = min(4, max(1, $0.magnification)) }.onEnded { _ in withAnimation(.slap) { zoom = 1 } })
             .simultaneousGesture(DragGesture(minimumDistance: 30).onChanged { if abs($0.translation.height) > abs($0.translation.width) * 1.5 { pull = max(0, $0.translation.height) } }.onEnded { if $0.translation.height > 120 { dismiss() } else { withAnimation(.slap) { pull = 0 } } })
             .overlay(alignment: .topTrailing) { Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 46, height: 46).glass(Circle(), tap: true) }.buttonStyle(.card).padding(18).accessibilityLabel("關閉") }
+            .folds()
     }
 }
 
@@ -175,7 +176,7 @@ struct LineSheet: View {
     @State private var text = ""
     private struct Out: Decodable { var url: String?, id: String }
     var body: some View {
-        Sheet(title: ask.title) {
+        Sheet(title: ask.title, stay: !text.isEmpty && text != ask.message) {
             Text(ask.lead).font(.body)
             VStack(alignment: .leading, spacing: 6) {
                 Text("幫你寫好的話（可以改）").font(.note.weight(.semibold))
