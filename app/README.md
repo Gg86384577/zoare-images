@@ -546,6 +546,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | 許願（`app-wish.js`） | `POST /shop/wish`、`POST /shop/wish/drop`、`GET /shop/wish/pic`（只有本人）；老闆：`POST /admin/api/wish`、`GET /admin/api/wishpic` |
 | 裝到手機（`app-bag.js`、`app-live.js`） | `/shop/bag`（`?for=mall` 是店家搬商城的另一包）、`/admin/api/bag`：打包的東西放三天；`/app/store.webmanifest?m=`：VIP 的店自己的名字和圖示；`/app/sw.js`、`/desk/sw.js`：沒有網路時的那一頁 |
 | 開 app 的連結 | `/app/?z=`、`?go=install`、`?p=`、`?go=wish`、`?m=&p=`（VIP 商城的連結貼到 LINE 會有品名、售價、照片的預覽卡片） |
+| 隱私權政策（`app-legal.js`） | `GET /app/privacy` 商城、`GET /desk/privacy` QBI bot：誰都看得到，App Store 和 Google 登入填這兩個。改了資料放多久、多接一家服務，先改這一支（測試會擋） |
 
 資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購、`bag:shop:`／`bag:mall:`／`bag:desk:` 裝到手機、搬商城時打包的東西、`idl:` 這個帳號合到誰那裡了、`idr:` 有誰接在這個帳號上、`mla:` 合過來的商城（舊的連結還打得開）、`inbox:` 通知、`ibs:` 通知看到哪了、`ar:` 刪帳號時跟 Apple 取消授權要用的。
 （`cty:` 原本叫 `ct:`，跟「誰的購物車還沒結帳」撞名，兩邊互相蓋掉，12/24 改開；舊的讀到會自己搬過去。）
