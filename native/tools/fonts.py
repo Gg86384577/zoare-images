@@ -1,4 +1,4 @@
-# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Shared/Fonts（兩個 app 都用）和 native/ios/Zoare/Fonts（小賣家的招牌字））。
+# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Common/Fonts（兩個 app 都用）和 native/ios/Zoare/Fonts（小賣家的招牌字））。
 #   python3 native/tools/fonts.py <放原始字型的資料夾>
 # 原始字型跟網頁版（app/tools/fonts.py）同一批，都是 SIL OFL 1.1：ming.ttf Noto Serif TC、fat.ttf Abril Fatface、archivo.ttf Archivo；
 # 小賣家店面的招牌字：lubri.ttf 復古、huninn.ttf 圓手寫、kai.ttf 楷書、hei.ttf 粗黑。只重做其中幾套：後面加檔名（ZORetro ZOKai）。
@@ -103,7 +103,7 @@ def make(src, file, family, style, chars, feats, axes=None, marks=""):
             n.removeNames(nameID=r.nameID)
     for i, v in ((1, f"{family} {style}"), (2, "Regular"), (3, ps), (4, f"{family} {style}"), (5, "Version 1.0"), (6, ps), (16, family), (17, style)):
         n.setName(v, i, 3, 1, 0x409)
-    out = os.path.join(IOS, "Shared/Fonts" if file in BOTH else "Zoare/Fonts", file)
+    out = os.path.join(IOS, "Common/Fonts" if file in BOTH else "Zoare/Fonts", file)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     f.save(out)
     print(file, os.path.getsize(out) // 1024, "KB", len(f.getBestCmap()), "字")

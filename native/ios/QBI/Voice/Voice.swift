@@ -76,6 +76,8 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     private var still: Bool { UIAccessibility.isReduceMotionEnabled }
     var demo: Bool { from == "demo" }
     private var outside: Bool { from == "link" || from == "locked" }
+    /// 手上沒有還沒處理的話：桌面上的麥克風再按一次就重新開始聽
+    var free: Bool { switch phase { case .listen, .think: false; case .type: typed.isEmpty; case .page: ["done", "kept", "deaf"].contains(page?.phase ?? "") } }
 
     func begin(_ text: String, _ from: String) {
         self.from = from; said = text

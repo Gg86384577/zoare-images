@@ -20,7 +20,7 @@ struct Kept: Codable, Equatable { var words: String, locked: Bool }
 
 /// 收著、還沒給你看過的話。寫成一個檔案，app 沒開著也不會弄丟；寫不進去就會出錯，不假裝記好了
 @MainActor enum Pocket {
-    static let arrived = Notification.Name("QBIKept")
+    static let arrived = Notification.Name("QBIKept"), listen = Notification.Name("QBIListen")
     private static let limit = 300, room = 20          // 一句最長幾個字（跟打字的一樣）、最多收幾句
     private static var file: URL { URL.applicationSupportDirectory.appendingPathComponent("kept.json") }
     struct Full: Error {}
@@ -32,8 +32,15 @@ struct Kept: Codable, Equatable { var words: String, locked: Bool }
         try save(list + [Kept(words: String(words.prefix(limit)), locked: locked)])
         NotificationCenter.default.post(name: arrived, object: nil)
     }
-    /// 打開以後要直接去的那一頁（Siri 說「要打開看過才能按」，他說好）
-    static var place: String? { didSet { if place != nil { NotificationCenter.default.post(name: arrived, object: nil) } } }
+    /// 打開以後要直接做的那一件：小工具、控制中心按進來的，或 Siri 說「要打開看過才能按」、他說好
+    enum Errand: Equatable { case spot(Spot), task(String), page(String), chore(Chore) }
+    static var errand: Errand? { didSet { if errand != nil { NotificationCenter.default.post(name: arrived, object: nil) } } }
+    /// 小工具上點的連結（qbibot://talk）。只認得這幾個地方，而且只是打開：別的 app、網頁也叫得出這種連結，不能讓它們叫 bot 做事
+    static func link(_ url: URL) {
+        guard url.scheme == "qbibot", let host = url.host() else { return }
+        if host == "task" { errand = .task(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value ?? "") }
+        else if let s = Spot(rawValue: host) { errand = .spot(s) }
+    }
     /// 第一句正攤在面板上
     static var reading = false
     /// 做了，或看過、把面板關掉了：才從裡面拿掉。還沒看過的不會弄丟
@@ -67,6 +74,7 @@ struct Answer: Decodable, Equatable {
     /// 問大腦一件事。app 沒開著就先在背後打開它；真的打不開回 nil
     static func brain(_ name: String, _ args: Args = [:]) async -> Answer? {
         guard let shell = Shell.current, await shell.ready() else { return nil }
+        defer { Task { await Keeper.keep(shell) } }          // 用講的也會變：桌面上的小工具跟著換
         return try? await shell.brain.act(name, args, as: Answer.self)
     }
     static let lost = Answer("現在打不開 QBI bot，等一下再試一次。", title: "現在打不開")
@@ -87,7 +95,7 @@ extension AppIntent {
     @MainActor func opens(_ x: Answer) async -> Bool {
         guard #available(iOS 26.0, *), systemContext.currentMode.canContinueInForeground else { return false }
         do { try await continueInForeground("\(x.say)要現在打開嗎？") } catch { return false }
-        Pocket.place = x.go
+        Pocket.errand = .page(x.go)
         return true
     }
 }
@@ -162,18 +170,6 @@ struct AskWaits: AppIntent {
         if x.how == "open", await opens(x) { x = Answer("打開了。") }
         return .result(dialog: "\(x.say)", view: SiriCard(x.card))
     }
-}
-
-/// 每天自動做的那幾件
-enum Chore: String, AppEnum {
-    case cs, patrol, order, news
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "每天做的事"
-    static let caseDisplayRepresentations: [Chore: DisplayRepresentation] = [
-        .cs: DisplayRepresentation(title: "回客人", subtitle: "看客人有沒有新的訊息，照平常的方式回", image: .init(systemName: "bubble.left.and.bubble.right"), synonyms: ["回客服", "回訊息", "回覆客人"]),
-        .patrol: DisplayRepresentation(title: "海巡", subtitle: "到社團和社群找正在問批發、代購的人", image: .init(systemName: "dot.radiowaves.left.and.right"), synonyms: ["海巡找客人", "找客人", "巡一下"]),
-        .order: DisplayRepresentation(title: "看訂單", subtitle: "看新的訂單，對一下匯款", image: .init(systemName: "list.clipboard"), synonyms: ["查訂單", "對匯款", "對帳"]),
-        .news: DisplayRepresentation(title: "看新品", subtitle: "看廠商有沒有上新品", image: .init(systemName: "sparkles"), synonyms: ["看廠商新品", "找新品", "檢查新品"]),
-    ]
 }
 
 struct DoChore: AppIntent {

@@ -132,5 +132,5 @@ export const scheduleActs = {
   everyMin: ({ id, min }) => pickEvery(id, min),
   everyHours: ({ id, open, close }) => pickHours(id, open, close),
   /** 不等下一次，現在就做一次 */
-  everyNow: ({ id }) => { pickNow(id); },
+  everyNow: ({ id }) => !!pickNow(id),
 };

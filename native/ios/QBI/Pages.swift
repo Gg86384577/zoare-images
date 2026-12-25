@@ -13,6 +13,7 @@ enum Pages {
             "give": .init(view: "give") { _ in [:] },
             "link": .init(view: "link") { ["ai": $0["ai"] ?? ""] },
             "siri": .init(view: "siri") { ["id": $0["id"] ?? "tell", "what": "patrol"] },
+            "widgets": .init(view: "glance") { _ in [:] },
             "cset": .init(view: "cset") { _ in [:] },
             "modules": .init(view: "modules") { ["tab": $0["tab"] ?? "works"] },
             "module": .init(view: "module", args: id),
@@ -45,6 +46,7 @@ enum Pages {
         case "task": TaskView(id: r.params["id"]?.string ?? "")
         case "link": LinkView(ai: r.params["ai"]?.string ?? "")
         case "siri": SiriView(at: r.params["id"]?.string ?? "tell")
+        case "widgets": WidgetsView(at: r.params["at"]?.string ?? "")
         case "cset": SettingsView()
         case "modules": ModulesView(first: r.params["tab"]?.string ?? "works")
         case "module": ModuleView(id: r.params["id"]?.string ?? "")

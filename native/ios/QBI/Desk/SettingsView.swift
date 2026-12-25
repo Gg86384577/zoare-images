@@ -31,7 +31,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 14) { AutoBox(list: p.autos); Text(p.lead).font(.footnote).foregroundStyle(Color.ink2).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                 Part(title: p.asks.title, sub: p.asks.sub) { AskList(list: p.asks.rows) }
                 Part(title: p.did.title) { did(p.did) }
-                Part(title: p.brain.title) { VStack(spacing: 0) { ForEach(p.brain.rows) { r in IconRow(icon: Icon.name(r.icon), title: r.title, text: r.text) { go(r.id) } }; Hair() } }
+                Part(title: p.brain.title) { VStack(spacing: 0) { ForEach(p.brain.rows) { r in IconRow(icon: Icon.name(r.icon), title: r.title, text: r.text) { go(r.id) } }; IconRow(icon: "square.grid.2x2.fill", title: "小工具", text: "放在桌面、鎖定畫面，按一下就在聽") { shell.go("widgets") }; Hair() } }
                 HoursPart(h: p.hours)
                 Part(title: p.color.title, sub: p.color.text) { ColorPick(list: shell.theme.choices, at: shell.theme.id) { id in Task { await shell.act("color", ["id": .str(id)]) } } }
                 if let d = p.demo { DemoPart(d: d, w: p.wipe) } else { Part(title: p.wipe.title, sub: p.wipe.sub) { WipeBox(w: p.wipe) } }

@@ -15,8 +15,12 @@ import SwiftUI
     }
 
     var body: some Scene {
-        WindowGroup { Root().environment(shell).environment(desk).environment(talk).tint(.ink).hant() }
-            .onChange(of: phase) { _, now in shell.brain.awake(now == .active) }
+        WindowGroup { Root().environment(shell).environment(desk).environment(talk).tint(.ink).hant().onOpenURL { Pocket.link($0) } }
+            .onChange(of: phase) { _, now in
+                shell.brain.awake(now == .active)
+                if now == .background { Keeper.leave(shell) }
+            }
+            .backgroundTask(.appRefresh(Keeper.look)) { await Keeper.wake() }
     }
 }
 
@@ -28,8 +32,13 @@ struct Root: View {
     @State private var soon = false
     /// 對 Siri 說的話先收在口袋裡，打開之後一句一句給他看。別的面板開著就先等，關掉了再說
     private func next() {
-        guard shell.stage == .inside, phase == .active, desk.panel == nil, !soon else { return }
-        if let place = Pocket.place { Pocket.place = nil; if shell.path.last?.name != place { shell.go(place) } }          // 對 Siri 說「打開看」的那一頁
+        guard shell.stage == .inside, phase == .active, !soon else { return }
+        if let p = desk.panel {
+            if case .voice = p, Pocket.errand == .spot(.talk) { Pocket.errand = nil; NotificationCenter.default.post(name: Pocket.listen, object: nil) }          // 用講的那一張本來就開著：接著聽
+            else if Pocket.errand != nil, !p.holds, !Pocket.reading { desk.panel = nil }          // 只是在看的面板：先收起來，再去小工具按的那裡
+            return
+        }
+        if let x = Pocket.errand { Pocket.errand = nil; if run(x) { return } }
         guard !Pocket.waiting.isEmpty else { return }
         soon = true
         Task {
@@ -41,6 +50,21 @@ struct Root: View {
             desk.open(.voice(one.words, one.locked ? "locked" : "siri", all.count - 1))
         }
     }
+    /// 小工具、控制中心、Siri 要打開的那個地方。回 true＝已經開了一張面板，收著的話等一下再說
+    private func run(_ x: Pocket.Errand) -> Bool {
+        switch x {
+        case .spot(.talk): desk.open(.voice("", "", 0)); return true
+        case .spot(.inbox): show("inbox")
+        case .spot(.tree): shell.toTab("tree")
+        case .spot(.chores): shell.toTab("tree", ["face": "schedule", "view": "recur"])
+        case .task(let id): if shell.path.last?.name != "task" || shell.path.last?.params["id"]?.string != id { shell.go("task", ["id": .str(id)]) }
+        case .page(let name): show(name)
+        case .chore(let c): Task { if await shell.act("everyNow", ["id": .str(c.rawValue)], as: Bool.self) == false { shell.say("這件不在「每天做的事」裡", icon: "alert") } }
+        }
+        return false
+    }
+    private func show(_ name: String) { if shell.path.last?.name != name { shell.go(name) } }
+
     var body: some View {
         @Bindable var desk = desk
         ZStack {

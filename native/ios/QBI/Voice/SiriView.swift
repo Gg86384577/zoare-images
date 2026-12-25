@@ -31,6 +31,7 @@ struct SiriView: View {
                     Flip(label: "把回答唸出來", on: p.aloud) { v in await shell.act("aloud", ["on": .bool(v)]) != nil ? v : !v }
                 }
                 .padding(.vertical, 15).overlay(alignment: .top) { Hair() }.overlay(alignment: .bottom) { Hair() }
+                VStack(spacing: 0) { IconRow(icon: "square.grid.2x2.fill", title: "小工具", text: "放一顆麥克風在桌面，按一下就在聽") { shell.go("widgets") }; Hair() }
                 Part(title: "可以這樣交代", sub: "點一句看示範，按了才會真的做") { TryList(list: p.eg) { desk.open(.voice($0, "demo", 0)) } }
                 Part(title: "常見問題") {
                     VStack(spacing: 0) { ForEach(p.faq, id: \.q) { f in Fold(title: f.q) { Text(f.a).font(.subheadline).foregroundStyle(Color.ink3).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) } }; Hair() }

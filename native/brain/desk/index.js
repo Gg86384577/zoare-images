@@ -28,6 +28,7 @@ import { module, moduleActs, modules, movers } from "./modules.js";
 import { bring, bringSee, carry, memoryActs, mind, noteEdit, project, projectEdit, projects } from "./memory.js";
 import { usageActs, usagePage, useLook, useNow, useTeam } from "./usage.js";
 import { officeActs, officeAsk, officeFee, officeHome, officeKey, officeNow, order, orders, payset, people, person, pool, pools, sales, ship, wishes } from "./office.js";
+import { glance, glanceSync } from "./glance.js";
 import { tint } from "../tint.js";
 import { chat } from "../../../app/js/console/chat.js";
 import { voice } from "../../../app/js/console/heard.js";
@@ -47,8 +48,8 @@ async function boot() {
 }
 
 host({
-  views: { theme, tabs, picture, overview, doneList, needs, back, again, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint, schedule, job, quad, repeat, every, link, siri, cset, modules, module, movers, projects, project, mind, noteEdit, projectEdit, bring, bringSee, carry, usage: usagePage, useTeam, useLook, useNow, office: officeHome, orders, order, pools, pool, ship, people, person, wishes, sales, payset, officeAsk, officeNow, officeFee, officeKey },
-  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, ...scheduleActs, ...linkActs, ...siriActs, ...settingActs, ...moduleActs, ...memoryActs, ...usageActs, ...officeActs, color: ({ id }) => { setColor("console", id); } },
+  views: { theme, tabs, picture, glance, overview, doneList, needs, back, again, tree, task, step, levels, moves, give, adjust, picks, skill, mic, ear, hear, hearOther, bots, bot, ai, botEdit, aiEdit, duties, looks, wearing, chief, tint, schedule, job, quad, repeat, every, link, siri, cset, modules, module, movers, projects, project, mind, noteEdit, projectEdit, bring, bringSee, carry, usage: usagePage, useTeam, useLook, useNow, office: officeHome, orders, order, pools, pool, ship, people, person, wishes, sales, payset, officeAsk, officeNow, officeFee, officeKey },
+  acts: { ...overviewActs, ...needActs, ...taskActs, ...giveActs, ...voiceActs, ...botActs, ...scheduleActs, ...linkActs, ...siriActs, ...settingActs, ...moduleActs, ...memoryActs, ...usageActs, ...officeActs, glanceSync, color: ({ id }) => { setColor("console", id); } },
   stores: [prefs, crew, memory, usage, office, chat, voice, linked],
   boot,
 });

@@ -48,6 +48,13 @@ enum Panel: Identifiable, Hashable {
     case useTeam(String, String)        // 一個 AI 的 bot 誰做最多（哪個月）
     case useLook(String, Bool)          // 填一個 AI 的官方用量；true＝直接帶到月費那一格
     var id: Self { self }
+    /// 裡面有正在打的字：不能自己把它收起來
+    var holds: Bool {
+        switch self {
+        case .back, .adjust, .pick, .skill, .voice, .botEdit, .aiEdit, .chief, .again, .note, .folder, .bring, .useLook: true
+        default: false
+        }
+    }
     /// 這個面板要先問大腦哪一份（參數要跟面板裡 Load 的一模一樣）
     var ask: Route {
         switch self {

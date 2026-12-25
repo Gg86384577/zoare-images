@@ -34,6 +34,7 @@ private struct VoiceBody: View {
             .task { v.begin(text, from) }
             .onDisappear { v.leave() }
             .onChange(of: scene) { _, now in if now == .background { v.away() } }
+            .onReceive(NotificationCenter.default.publisher(for: Pocket.listen)) { _ in if v.free { v.hear() } }
             .onChange(of: shell.tick) { v.refresh() }
             .onChange(of: v.phase) { _, now in typing = now == .type }
             .sheet(isPresented: $v.pick) { PickSheet(title: "指定 bot") { v.hand($0) } }
