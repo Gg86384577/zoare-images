@@ -42,6 +42,9 @@ q-link        | -screen link                         | 3
 q-link-muse   | -screen link -params '{"ai":"muse"}' | 3
 q-siri        | -screen siri                         | 4
 q-siri-go     | -screen siri -params '{"id":"go"}'   | 1
+q-widgets     | -screen widgets                      | 3
+q-widgets-lock | -screen widgets -params '{"at":"lock"}' | 2
+q-widgets-control | -screen widgets -params '{"at":"control"}' | 1
 q-set         | -screen cset                         | 4
 q-mods        | -screen modules                      | 5
 q-skills      | -screen modules -params '{"tab":"skills"}' | 2

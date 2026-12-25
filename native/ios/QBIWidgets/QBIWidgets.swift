@@ -7,7 +7,7 @@ import WidgetKit
 // 字從哪來：QBI bot 每次離開畫面、用 Siri 做完事、iPhone 讓它在背後看一下的時候，會存一份最新的，再叫這裡重畫（QBI/Voice/Keeper.swift）。
 // 這裡不連網路，也拿不到後台的鑰匙。
 
-@main struct QBIWidgets {
+@main struct Begin {
     /// 控制中心的按鈕 iOS 18 才有
     @MainActor static func main() { if #available(iOS 18.0, *) { Whole.main() } else { Early.main() } }
 }

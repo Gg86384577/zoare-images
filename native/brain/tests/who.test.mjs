@@ -9,7 +9,7 @@ import { server, jwt, HOST, ANN, BEA, PEN, CHARM } from "./server.mjs";
 import { addNotes } from "../../../app-inbox.js";
 
 console.log = () => {};                       // 伺服器自己的記錄
-const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Shared`, `${IOS}/Zoare`);
+const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Common`, `${IOS}/Shared`, `${IOS}/Zoare`);
 /** 大腦給的，Swift 的 struct 都放得進去 */
 const fits = (name, v) => assert.deepEqual(misfit(ALL, name, v), [], name);
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));

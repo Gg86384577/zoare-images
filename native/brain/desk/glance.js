@@ -1,5 +1,5 @@
 // 小工具看的那一份：放在主畫面、鎖定畫面，不用打開 app 就知道幾件等你、做到哪、每天的事做了沒。
-// app 離開畫面、Siri 或小工具在背後做完事的時候存一份（Shared/Keeper.swift），小工具只負責畫。
+// app 離開畫面、Siri 或小工具在背後做完事的時候存一份（QBI/Voice/Keeper.swift），小工具只負責畫。
 // 存好以後會放一陣子才更新，所以不寫「幾分鐘前」「還要多久」：寫了等一下就是錯的。要寫就寫幾點。
 import { clockNow, inbox, tree } from "../../../app/js/data/console.js";
 import { chiefName } from "../../../app/js/data/crew.js";

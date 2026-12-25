@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { phone } from "./phone.mjs";
 import { structs, misfit } from "./swift.mjs";
 
-const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Shared`, `${IOS}/Zoare`);
+const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Common`, `${IOS}/Shared`, `${IOS}/Zoare`);
 // 哪一頁放進哪個 struct。有兩種樣子的（空的購物車、找不到的訂單）看內容決定
 const FIT = {
   home: "Home", browse: "Browse", product: (v) => (v.gone ? null : "Product"), theme: "Theme.Raw", orders: "Orders", me: "Me", pools: "Pools", member: "Member", wish: "Wish", help: "Help",

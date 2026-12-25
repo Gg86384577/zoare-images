@@ -4,6 +4,7 @@
 # 要拍的頁：商城寫在 tools/shots.txt、QBI bot 寫在 tools/shots-desk.txt（名字都是 q- 開頭）。一行：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。
 # 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
 # 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
+# 字裡有「桌面」：最後再把小工具真的放到模擬器的桌面上、真的按一下（ios/QBITests），照片是 q-home- 開頭。
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
@@ -17,10 +18,15 @@ echo "用這一支拍：${SIM}"
 ( xcrun simctl boot "$SIM" 2>/dev/null; xcrun simctl bootstatus "$SIM" -b >/dev/null; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
 BROKE=0
+# 小工具跟 app 共用一個資料夾，要簽過名才拿得到：模擬器用「本機自己簽」就好，不用開發者帳號。這台 Mac 簽不起來就不簽（其他畫面照樣拍得到）
+SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
+build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
 for scheme in ZOARE QBI; do
-  xcodebuild -project ios/Zoare.xcodeproj -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" \
-    -derivedDataPath ios/build/dd CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > "ios/build/$scheme.txt" 2>&1
-  CODE=$?
+  build "$scheme"; CODE=$?
+  if [ $CODE != 0 ] && grep -qiE "development team|provisioning profile|signing certificate|requires signing|require signing|CodeSign failed|Command CodeSign" "ios/build/$scheme.txt"; then
+    echo "這台 Mac 簽不起來，改成不簽："; grep -iE "error: |CodeSign failed" "ios/build/$scheme.txt" | sort -u | head -5
+    SIGN=(CODE_SIGNING_ALLOWED=NO); build "$scheme"; CODE=$?
+  fi
   grep -E "(error|warning): " "ios/build/$scheme.txt" | grep -v "appintentsmetadataprocessor" | sort -u | head -120
   if [ $CODE != 0 ]; then echo "${scheme} 編不過（${CODE}）"; tail -25 "ios/build/$scheme.txt"; BROKE=$CODE; else echo "${scheme} 編好了 $(date +%T)"; fi
 done
@@ -63,6 +69,22 @@ shoot() {
 [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && shoot QBI tw.zoare.qbibot tools/shots-desk.txt
 echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
 [ $SLOW -gt 2 ] && BAD=1
+# 小工具真的放到桌面上（手機先換成繁體中文，跟客人的一樣）。桌面的樣子每一版 iPhone 都不同，找不到按鈕不算整份失敗，但會寫出來
+home() {
+  xcrun simctl spawn "$SIM" defaults write -g AppleLanguages -array zh-Hant-TW </dev/null; xcrun simctl spawn "$SIM" defaults write -g AppleLocale -string zh_TW </dev/null
+  xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b >/dev/null
+  xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+  xcrun simctl privacy "$SIM" grant microphone tw.zoare.qbibot
+  TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" \
+    -derivedDataPath ios/build/dd -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > ios/build/home.txt 2>&1 &
+  local job=$! t; for ((t = 0; t < 80; t++)); do kill -0 $job 2>/dev/null || break; sleep 6; done; kill $job 2>/dev/null && echo "放小工具花太久，先停"
+  grep -E "桌面：|error: |\*\* TEST|with [0-9]+ failure" ios/build/home.txt | cut -c1-260 | head -160
+  echo "小工具和 app 共用的資料夾："; xcrun simctl get_app_container "$SIM" tw.zoare.qbibot groups 2>&1 | head -3
+  local d; d="$(xcrun simctl get_app_container "$SIM" tw.zoare.qbibot groups 2>/dev/null | awk '{ print $NF }' | head -1)"; [ -d "$d/glance" ] && ls -la "$d/glance" | head -30
+  xcrun simctl spawn "$SIM" log show --style compact --last 8m --predicate 'process == "QBIWidgets" OR (process == "chronod" AND eventMessage CONTAINS "qbibot" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
+}
+[[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
+echo "全部做完 $(date +%T)"
 LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 25m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
 echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30
 echo "打開花多久（毫秒，中間那次／最慢那次）："
