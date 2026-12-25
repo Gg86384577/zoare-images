@@ -9,6 +9,8 @@ import SwiftUI
     func open(_ p: Panel) { Task { await Shell.current?.warm(p.ask); panel = p } }
     /// 後台開過幾張確認面板：每一張一個號碼，大腦照號碼記住那時候的那張單
     @ObservationIgnored var asked = 0
+    /// 面板上面還開著一張「換角色」：選好了還沒按「就用這個」，下面那張面板不能被小工具收掉
+    @ObservationIgnored var picking = 0
     /// 正在飛去做事的 bot（Give/BotFlight.swift）
     private(set) var hops: [Hop] = []
     /// 還沒落地的是誰：他的新位子先空著
@@ -54,10 +56,10 @@ enum Panel: Identifiable, Hashable {
     case photo(Shot, String, String)    // 客人附的照片：標題、讀不到的時候寫什麼
     case said(String)                   // 做好之後要慢慢看的結果
     var id: Self { self }
-    /// 裡面有正在打的字：不能自己把它收起來
+    /// 裡面有正在打的字，或關掉就再也看不到的結果（said：LINE 沒傳到的是哪幾位客人）：不能自己把它收起來
     var holds: Bool {
         switch self {
-        case .back, .adjust, .pick, .skill, .voice, .botEdit, .aiEdit, .chief, .again, .note, .folder, .bring, .useLook, .office: true
+        case .back, .adjust, .pick, .skill, .voice, .botEdit, .aiEdit, .chief, .again, .note, .folder, .bring, .useLook, .office, .said: true
         default: false
         }
     }

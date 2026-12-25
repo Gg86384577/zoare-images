@@ -36,6 +36,7 @@ struct Root: View {
         guard shell.stage == .inside, phase == .active, !soon else { return }
         if let p = desk.panel {
             if case .voice = p, Pocket.errand == .spot(.talk) { Pocket.errand = nil; NotificationCenter.default.post(name: Pocket.listen, object: nil) }          // 用講的那一張本來就開著：接著聽
+            else if case .voice = p, Pocket.errand == .quiet { Pocket.errand = nil }          // 別人的連結要打開的就是這一張：已經開著，不動它
             else if Pocket.errand != nil, loose(p) { desk.panel = nil }          // 收起來也不會弄丟什麼的面板：先收，再去小工具按的那裡
             return
         }
@@ -53,7 +54,7 @@ struct Root: View {
     }
     /// 收起來也不會弄丟東西嗎：只是在看的可以；用講的那一張，沒有說到一半、等你點頭的話才可以
     private func loose(_ p: Panel) -> Bool {
-        if Pocket.reading { return false }
+        if Pocket.reading || desk.picking > 0 { return false }
         if case .voice = p { return Pocket.voice?.loose ?? true }
         return !p.holds
     }
@@ -61,6 +62,7 @@ struct Root: View {
     private func run(_ x: Pocket.Errand) -> Bool {
         switch x {
         case .spot(.talk): desk.open(.voice("", "", 0)); return true
+        case .quiet: desk.open(.voice("", "link", 0)); return true
         case .spot(.inbox): show("inbox")
         case .spot(.tree): shell.toTab("tree")
         case .spot(.chores): shell.toTab("tree", ["face": "schedule", "view": "recur"])

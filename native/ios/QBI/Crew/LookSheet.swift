@@ -16,6 +16,7 @@ struct LookSheet: View {
     @State private var act = 0
     @State private var turn = 0
     @Environment(Shell.self) private var shell
+    @Environment(Desk.self) private var desk
     @Environment(\.dismiss) private var dismiss
     private static let acts = ["idle", "work", "wait", "done"]          // 點上面那隻：看它做事、等你、做完的樣子
 
@@ -38,6 +39,7 @@ struct LookSheet: View {
             .dock { SheetFoot { Button("取消") { dismiss() }.buttonStyle(ZoButton(kind: .soft, tall: true, wide: true)); Button("就用這個") { done(on); dismiss() }.buttonStyle(.inkTall) } }
         }
         .overlay(alignment: .bottom) { ToastView(up: 90).animation(.slap, value: shell.toast) }.hant()
+        .onAppear { desk.picking += 1 }.onDisappear { desk.picking -= 1 }
         .presentationDetents([.large]).presentationDragIndicator(.visible).presentationBackground(Color.paper)
     }
 

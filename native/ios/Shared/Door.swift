@@ -110,7 +110,7 @@ private struct MergeSheet: View {
     @State private var why: String?
     @State private var done = false
     var body: some View {
-        Sheet(title: m.title, stay: busy) {
+        Sheet(title: m.title, stay: true) {          // 小工具、連結不能把它收掉：收掉等於替他答了「先不要合」
             VStack(spacing: 0) { side(m.from); Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink2).padding(.vertical, 2).accessibilityHidden(true); side(m.to) }
             Text(m.text).font(.body)
             Text(m.note).font(.note).foregroundStyle(Color.ink2)

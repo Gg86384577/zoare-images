@@ -62,7 +62,13 @@ private struct Folds: ViewModifier {
     let stay: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(Shell.self) private var shell
-    func body(content: Content) -> some View { content.onAppear { shell.sheets += 1 }.onDisappear { shell.sheets -= 1 }.onChange(of: shell.fold) { if !stay { dismiss() } } }
+    /// 這一張算進「不能收的」了沒。stay 會變（打了字才算），開著的時候跟著加、跟著減
+    @State private var counted = false
+    private func count(_ on: Bool) { if on != counted { counted = on; shell.held += on ? 1 : -1 } }
+    func body(content: Content) -> some View {
+        content.onAppear { shell.sheets += 1; count(stay) }.onDisappear { shell.sheets -= 1; count(false) }
+            .onChange(of: shell.fold) { if !stay { dismiss() } }.onChange(of: stay) { _, now in count(now) }
+    }
 }
 extension View {
     func folds(stay: Bool = false) -> some View { modifier(Folds(stay: stay)) }

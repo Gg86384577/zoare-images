@@ -32,7 +32,8 @@ enum Spot: String, AppEnum {
     case talk, inbox, tree, chores
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "QBI bot 的哪裡"
     static let caseDisplayRepresentations: [Spot: DisplayRepresentation] = [.talk: "用講的交代", .inbox: "等你處理", .tree: "做到哪了", .chores: "每天自動做的"]
-    var link: URL { Knock.open(at: rawValue) }
+    /// 麥克風那一顆帶著暗號：是這支手機自己的小工具按的，才會一打開就聽
+    var link: URL { self == .talk ? Knock.hear(pass: Slate.pass()) : Knock.open(at: rawValue) }
 }
 
 /// 控制中心、鎖定畫面下面那兩顆、動作按鈕：按一下打開 QBI bot 的那個地方

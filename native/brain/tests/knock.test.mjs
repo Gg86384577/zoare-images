@@ -11,12 +11,13 @@ import { fileURLToPath } from "node:url";
 const SWIFTC = process.env.SWIFTC || "swiftc", has = spawnSync(SWIFTC, ["--version"]).status === 0;
 const at = (p) => fileURLToPath(new URL(p, import.meta.url)), swift = (p) => readFileSync(at(`../../ios/${p}`), "utf8");
 
-test("連結：暗號對才會叫 bot 去做；沒有暗號、暗號不對、這支手機還沒有暗號，都只打開那一頁", { skip: has ? false : "這台電腦沒有 Swift" }, () => {
+test("連結：暗號對才會叫 bot 去做、才會一打開就聽；沒有暗號、暗號不對、這支手機還沒有暗號，都只打開那一頁", { skip: has ? false : "這台電腦沒有 Swift" }, () => {
   const mine = "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0", go = "qbibot://go?what=patrol", want = [
     [mine, `${go}&k=${mine}`, "去做 patrol"], [mine, `qbibot://go?k=${mine}&what=cs`, "去做 cs"],
     [mine, go, "打開 chores"], [mine, `${go}&k=`, "打開 chores"], [mine, `${go}&k=${mine.toLowerCase()}`, "打開 chores"], [mine, `${go}&k=${mine.slice(1)}`, "打開 chores"],
     [mine, `${go}&k=1&k=${mine}`, "打開 chores"], ["", `${go}&k=`, "打開 chores"], ["", go, "打開 chores"], [mine, `${go}#k=${mine}`, "打開 chores"],
-    [mine, "qbibot://talk", "打開 talk"], [mine, "qbibot://task?id=a%20b", "看 a b"], [mine, "qbibot://task", "看 "],
+    [mine, "qbibot://talk", "打開 talk"], [mine, `qbibot://talk?k=${mine}`, "開始聽"], [mine, `qbibot://talk?k=${mine.slice(1)}`, "打開 talk"], [mine, "qbibot://talk?k=", "打開 talk"], ["", "qbibot://talk?k=", "打開 talk"], [mine, `qbibot://talk?say=x#k=${mine}`, "打開 talk"],
+    [mine, "qbibot://task?id=a%20b", "看 a b"], [mine, "qbibot://task", "看 "],
     [mine, `https://example.com/go?what=patrol&k=${mine}`, "不理它"], [mine, "qbibot:go", "不理它"],
   ];
   const box = mkdtempSync(join(tmpdir(), "knockcheck-"));
@@ -24,11 +25,19 @@ test("連結：暗號對才會叫 bot 去做；沒有暗號、暗號不對、這
     execFileSync(SWIFTC, [at("../../ios/QBIGlance/Knock.swift"), at("./knockcheck/main.swift"), "-o", join(box, "knockcheck")], { stdio: "pipe" });
     const got = execFileSync(join(box, "knockcheck"), { input: want.map(([p, u]) => `${p} ${u}\n`).join("") }).toString().trim().split("\n");
     assert.deepEqual(got.slice(0, want.length), want.map((w) => w[2]));
-    assert.deepEqual(got.slice(want.length), ["打開 inbox", "看 t-1&k=x 好", "去做 patrol"], "小工具自己寫的，自己看得懂");
+    assert.deepEqual(got.slice(want.length), ["打開 inbox", "看 t-1&k=x 好", "去做 patrol", "開始聽"], "小工具自己寫的，自己看得懂");
   } catch (e) { if (e.stderr?.length) console.error(e.stderr.toString().slice(0, 4000)); throw e; } finally { rmSync(box, { recursive: true, force: true }); }
 });
 
 test("小工具上會打開 app 的一律用連結：按鈕（intent）只會在背後叫醒 app，畫面不會出來", () => {
   for (const f of ["QBIGlance/GlanceViews.swift", "QBIWidgets/QBIWidgets.swift", "ZoareGlance/GlanceViews.swift", "ZoareWidgets/ZoareWidgets.swift"]) assert.ok(!swift(f).includes("Button(intent:"), f);
   assert.match(swift("QBIGlance/GlanceViews.swift"), /Link\(destination: [^{]*c\.link\)/);
+});
+
+test("別的 app、網頁叫出「用講的」：只打開那一張，不聽；自己的麥克風小工具帶著暗號，才會一打開就聽", () => {
+  const hey = swift("QBI/Voice/Hey.swift"), app = swift("QBI/QBIApp.swift"), glance = swift("QBIGlance/Glance.swift");
+  assert.match(hey, /case \.hear: errand = \.spot\(\.talk\)/); assert.match(hey, /case \.open\(let at\): if at == Spot\.talk\.rawValue \{ errand = \.quiet \}/);
+  assert.match(app, /case \.quiet: desk\.open\(\.voice\("", "link", 0\)\)/, "不聽：Voice.begin 收到 link 就只打開（voice.test.mjs 有跑）");
+  assert.match(glance, /self == \.talk \? Knock\.hear\(pass: Slate\.pass\(\)\)/);
+  assert.equal((app.match(/desk\.open\(\.voice\("", "", 0\)\)/g) || []).length, 1, "會一打開就聽的只有一個地方：暗號對的那一顆");
 });
