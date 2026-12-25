@@ -21,6 +21,40 @@ import { UsageStrip } from "./usage.js";
 import { Seat, AddSeat, BotSheet, BotEditor, AiSheet, AiEditor, ChiefSheet } from "./botsheets.js";
 
 const VIEWS = ["work", "cases", "all"];
+/* ---------------------------------------------------------------- 寫什麼字（手機 app 也用這幾個） */
+
+export const VIEW_NAMES = ["正在做", "案子", "全部 bot"];
+/** 最上面的大數字跟著看法換：幾個 bot 在做、幾個案子在跑、名單上幾個 bot */
+export const bigOf = (view, c) => (view === "cases" ? [casesIn(), "個案子還在跑"] : view === "all" ? [c.total, "個 bot 在名單上"] : [c.work, "個 bot 正在做"]);
+const casesIn = () => casesOf(desk.get(), { now: clockNow() }).length;
+/** 大數字下面那一行：還有幾個在等 */
+export function restOf(c) {
+  const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, c.next && `${c.next} 個等上場`].filter(Boolean);
+  return rest.length ? rest.join("・") : c.work ? "其他的都在待命" : `${c.idle} 個都在待命，隨時可以出動`;
+}
+/** 切換的那一排上面的小數字 */
+export const segCount = (view, f) => (view === "work" ? f.counts.work : view === "cases" ? new Set(f.bots.flatMap((x) => (x.job ? [x.job.taskId] : []))).size : 0);
+export const moreSay = (b) => (b.more ? `後面還有 ${b.more} 件` : "");
+export const alsoSay = (b) => (b.also.length ? `同時還在：${b.also.map((x) => x.text).join("、")}` : "");
+/** 等你同意、卡住了、等著上場的那一列：說明、右邊那顆按鈕 */
+export const rowSay = (b) => `${b.job.note}${b.more ? `，後面還有 ${b.more} 件` : ""}`;
+export const ROW_GO = { wait: "去同意", stuck: "去看看" };
+export const REST = (calling) => ({ title: calling ? "馬上出動…" : "大家都在待命", text: "說一句話交代，被點名的 bot 就會跳出來開始做。" });
+export const NO_CASES = { title: "現在沒有案子在跑", text: "交代一件事，這裡就會看到派了幾個 bot、各做到哪。" };
+export const casesSay = (list) => `${list.length} 個案子還在跑，${list.filter((c) => c.count.run).length} 個有 bot 正在做。放在同一塊底上的 bot 可以同時做。`;
+const COUNTS = [["run", "個正在做"], ["wait", "個等你同意"], ["stuck", "個卡住"], ["todo", "個還沒上場"], ["done", "個做完了"]];
+/** 一個案子的那一塊：上面的小字、幾個 bot 各在幹嘛、狀態。v＝viewOf() */
+export const caseSay = (c, v) => ({ meta: [c.recur || (LEVEL[c.level] || LEVEL.P4).label, v?.etaText].filter(Boolean).join("・"), sum: COUNTS.filter(([k]) => c.count[k]).map(([k, t]) => `${c.count[k]} ${t}`), st: TASK_STATE[v?.state] || TASK_STATE.queued });
+/** 全部 bot 最下面三條路 */
+export const WAYS = [
+  { to: "projects", icon: "folder", title: "專案與記憶", text: "每個 AI 記得什麼、東西放在哪" },
+  { to: "", icon: "plus", title: "加一個 AI", text: "還有別的 AI 在幫你做事，也放進來" },
+  { to: "modules", icon: "sliders", title: "功能開關與技能", text: "哪些功能要開、你說過的「以後都…」" },
+];
+export const groupSay = ({ total, work }) => `${total} 個${work ? `・${work} 個在做` : ""}`;
+/** 剛交代的那件事：調度員點了誰的名 */
+export const callOf = (t) => (!t || t.state === "draft" || t.state === "cancelled" ? null : { kick: `${chiefName()}剛派出去`, title: t.title, text: rollCall(t) });
+
 let view = 0;                   // 上次看的是哪一種（換分頁回來還在）
 let used = null;                // 別的畫面帶過來的指示（剛交代完、直接看案子），只照做一次
 const isOut = (zone) => OUT_ZONES.includes(zone);
@@ -51,7 +85,7 @@ export default function BotsScreen({ params }) {
 
   /* ---------------------------------------------------------------- 正在做 */
 
-  const more = (b) => (b.more ? html`<span class="bt-more">後面還有 ${b.more} 件</span>` : null);
+  const more = (b) => (b.more ? html`<span class="bt-more">${moreSay(b)}</span>` : null);
 
   /** 正在做的 bot：一格一個，做到幾成跟著時間長 */
   function Tile(b) {
@@ -59,7 +93,7 @@ export default function BotsScreen({ params }) {
     return html`<button class="bt-tile" type="button" data-bot=${b.id} @click=${() => nav.push("task", { id: j.taskId })}>
       <span class="bt-tile-top">${BotFace(b, { state: "work", size: "" })}<b class="fat" data-pct>${j.pct}%</b></span>
       <span class="bt-who"><b class="clamp-1">${b.name}</b>${AiTag(getAi(b.ai))}</span>
-      <span class="bt-do"><b class=${j.fix ? "clamp-2" : "clamp-1"}>${j.text}</b><span class="clamp-2">${j.title}</span>${b.also.length ? html`<span class="clamp-1">同時還在：${b.also.map((x) => x.text).join("、")}</span>` : null}</span>
+      <span class="bt-do"><b class=${j.fix ? "clamp-2" : "clamp-1"}>${j.text}</b><span class="clamp-2">${j.title}</span>${b.also.length ? html`<span class="clamp-1">${alsoSay(b)}</span>` : null}</span>
       <span class="progress is-live" aria-hidden="true" style=${`--v:${j.pct}`} data-start=${j.start} data-end=${j.end}><i></i></span>
       <span class="bt-note">${j.note}${more(b)}<span class="sr-only">，看這個案子</span></span>
     </button>`;
@@ -69,12 +103,12 @@ export default function BotsScreen({ params }) {
   function Row(b, lead) {
     const j = b.job, z = b.zone;
     const go = z === "next" ? () => nav.push("task", { id: j.taskId }) : () => nav.push("inbox");
-    const tail = z === "wait" ? "去同意" : z === "stuck" ? "去看看" : "";
+    const tail = ROW_GO[z];
     return html`<button class="list-row bt-row is-${z}" type="button" data-bot=${b.id} @click=${go}>
       ${BotFace(b, { state: z, size: "" })}
       <span class="col grow bt-row-main">
         <span class="bt-row-name"><b>${b.name}</b><span class="sr-only">，${ZONES[z].label}</span>${j.hard ? html`<span class="cc-gate">不能反悔</span>` : null}</span>
-        <span class="clamp-2">${j.note}${b.more ? `，後面還有 ${b.more} 件` : ""}</span>
+        <span class="clamp-2">${rowSay(b)}</span>
         <span class="clamp-1 t-2">${j.title}</span>
       </span>
       ${tail ? html`<span class="btn ${lead ? "btn-primary" : "btn-soft"} bt-row-go">${tail}</span>` : icon("chev-r", "ic-sm")}
@@ -93,10 +127,11 @@ export default function BotsScreen({ params }) {
     const lead = OUT_ZONES.find((z) => (z === "wait" || z === "stuck") && f.zones[z].length);
     const out = OUT_ZONES.map((z) => Zone(z, f.zones[z], z === lead));
     if (out.some(Boolean)) return out;
+    const none = REST(!!callId);
     return html`<section class="section part"><div class="soft-box bt-rest">
       <div class="bt-rest-row" aria-hidden="true">${f.bots.filter((b) => b.zone === "idle").slice(0, 4).map((b) => BotFace(b, { size: "" }))}</div>
-      <p class="t-heading">${callId ? "馬上出動…" : "大家都在待命"}</p>
-      <p class="t-body t-2">說一句話交代，被點名的 bot 就會跳出來開始做。</p>
+      <p class="t-heading">${none.title}</p>
+      <p class="t-body t-2">${none.text}</p>
       <button class="btn btn-primary" type="button" @click=${() => nav.tab("give")}>交代一件事</button>
     </div></section>`;
   }
@@ -110,11 +145,10 @@ export default function BotsScreen({ params }) {
 
   /* ---------------------------------------------------------------- 案子 */
 
-  const COUNTS = [["run", "個正在做"], ["wait", "個等你同意"], ["stuck", "個卡住"], ["todo", "個還沒上場"], ["done", "個做完了"]];
   function Case(c) {
-    const n = c.count, v = viewOf(c.id), sum = COUNTS.filter(([k]) => n[k]).map(([k, t]) => `${n[k]} ${t}`), st = TASK_STATE[v?.state] || TASK_STATE.queued;
+    const n = c.count, v = viewOf(c.id), { meta, sum, st } = caseSay(c, v);
     return html`<button class="soft-box bt-case" type="button" data-case=${c.id} aria-label=${`${c.title}。${st.label}。${n.total} 個 bot：${sum.join("、")}`} @click=${() => nav.push("task", { id: c.id })}>
-      <span class="tv-meta"><span>${[c.recur || (LEVEL[c.level] || LEVEL.P4).label, v?.etaText].filter(Boolean).join("・")}</span>${StateTag(st.cls, st.label)}</span>
+      <span class="tv-meta"><span>${meta}</span>${StateTag(st.cls, st.label)}</span>
       <b class="tv-title clamp-2">${c.title}</b>
       ${v ? TeamStrip(v, { size: "sm", name: "bot" }) : null}
       <span class="bt-case-sum"><span><b class="fat">${n.total}</b> 個 bot</span><span>${sum.join("・")}</span>
@@ -123,10 +157,9 @@ export default function BotsScreen({ params }) {
   }
   function CasesView() {
     const list = casesOf(desk.get(), { now: clockNow() });
-    if (!list.length) return html`<section class="section part"><div class="soft-box bt-rest"><p class="t-heading">現在沒有案子在跑</p><p class="t-body t-2">交代一件事，這裡就會看到派了幾個 bot、各做到哪。</p><button class="btn btn-primary" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div></section>`;
-    const busy = list.filter((c) => c.count.run).length;
+    if (!list.length) return html`<section class="section part"><div class="soft-box bt-rest"><p class="t-heading">${NO_CASES.title}</p><p class="t-body t-2">${NO_CASES.text}</p><button class="btn btn-primary" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div></section>`;
     return html`<section class="section part bt-cases" aria-label="案子">
-      <p class="t-caption t-2">${list.length} 個案子還在跑，${busy} 個有 bot 正在做。放在同一塊底上的 bot 可以同時做。</p>
+      <p class="t-caption t-2">${casesSay(list)}</p>
       ${list.map(Case)}
       <button class="btn btn-soft" type="button" @click=${() => nav.tab("tree")}>看樹狀圖</button>
     </section>`;
@@ -137,26 +170,21 @@ export default function BotsScreen({ params }) {
   function AllView(f) {
     return html`<section class="section part" aria-label="AI 用量">${UsageStrip()}</section>
       ${f.byAi.map(({ ai, total, work }) => html`<section class="section part bt-group" aria-label=${ai.name}>
-        <button class="section-head bt-group-head" type="button" @click=${() => AiSheet(ai.id)}>${AiMark(ai)}<b class="t-h1 clamp-1">${ai.name}</b><span class="sec-more">${total} 個${work ? `・${work} 個在做` : ""}${icon("chev-r", "ic-xs")}</span></button>
+        <button class="section-head bt-group-head" type="button" @click=${() => AiSheet(ai.id)}>${AiMark(ai)}<b class="t-h1 clamp-1">${ai.name}</b><span class="sec-more">${groupSay({ total, work })}${icon("chev-r", "ic-xs")}</span></button>
         <div class="bt-seats">${f.bots.filter((b) => b.ai === ai.id).map((b) => Seat(b, () => BotSheet(b.id)))}${AddSeat(() => BotEditor(null, { ai: ai.id }))}</div>
       </section>`)}
       <section class="section part"><div class="list">
-        <button class="list-row" type="button" @click=${() => nav.push("projects")}>${icon("folder")}<span class="col grow"><b class="t-name">專案與記憶</b><span class="t-caption t-2">每個 AI 記得什麼、東西放在哪</span></span>${icon("chev-r", "ic-sm chev")}</button>
-        <button class="list-row" type="button" @click=${() => AiEditor()}>${icon("plus")}<span class="col grow"><b class="t-name">加一個 AI</b><span class="t-caption t-2">還有別的 AI 在幫你做事，也放進來</span></span>${icon("chev-r", "ic-sm chev")}</button>
-        <button class="list-row" type="button" @click=${() => nav.push("modules")}>${icon("sliders")}<span class="col grow"><b class="t-name">功能開關與技能</b><span class="t-caption t-2">哪些功能要開、你說過的「以後都…」</span></span>${icon("chev-r", "ic-sm chev")}</button>
+        ${WAYS.map((w) => html`<button class="list-row" type="button" @click=${() => (w.to ? nav.push(w.to) : AiEditor())}>${icon(w.icon)}<span class="col grow"><b class="t-name">${w.title}</b><span class="t-caption t-2">${w.text}</span></span>${icon("chev-r", "ic-sm chev")}</button>`)}
       </div></section>`;
   }
 
   /* ---------------------------------------------------------------- 最上面：調度員、每家 AI */
 
   function paintHead(f, animate) {
-    const c = f.counts;
-    // 大數字跟著看法換：幾個 bot 在做、幾個案子在跑、名單上幾個 bot
-    const [n, tail] = view === 1 ? [casesIn(), "個案子還在跑"] : view === 2 ? [c.total, "個 bot 在名單上"] : [c.work, "個 bot 正在做"];
+    const c = f.counts, [n, tail] = bigOf(VIEWS[view], c);
     if (animate) countUp(countEl, n, { from: Number(countEl.textContent) || 0, ms: 420 }); else setText(countEl, String(n));
     setText(tailEl, tail);
-    const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, c.next && `${c.next} 個等上場`].filter(Boolean);
-    setText(lineEl, rest.length ? rest.join("・") : c.work ? "其他的都在待命" : `${c.idle} 個都在待命，隨時可以出動`);
+    setText(lineEl, restOf(c));
     setText(nameEl, chiefName());
     face.classList.toggle("is-work", c.work > 0);
     face.classList.toggle("is-idle", !c.work);
@@ -170,16 +198,13 @@ export default function BotsScreen({ params }) {
     aiHost.style.setProperty("--n", String(ais === 4 ? 2 : Math.min(3, ais)));
     aiHost.classList.toggle("is-4", ais === 4);
   }
-  const casesIn = () => casesOf(desk.get(), { now: clockNow() }).length;
 
-  /** 剛交代的那件事：調度員點了誰的名 */
   function Call() {
-    const t = callId ? getTask(callId) : null;
-    if (!t || t.state === "draft" || t.state === "cancelled") return null;
-    return html`<div class="bt-call fx-rise" role="status">
-      <p class="t-2">${chiefName()}剛派出去</p>
-      <p class="t-title clamp-2">${t.title}</p>
-      <p>${rollCall(t)}</p>
+    const c = callOf(callId ? getTask(callId) : null);
+    return c && html`<div class="bt-call fx-rise" role="status">
+      <p class="t-2">${c.kick}</p>
+      <p class="t-title clamp-2">${c.title}</p>
+      <p>${c.text}</p>
     </div>`;
   }
 
@@ -192,7 +217,7 @@ export default function BotsScreen({ params }) {
     dock.querySelector(".bt-dock-row").scrollLeft = left;
     dock.hidden = view !== 0 || !f.bots.some((b) => b.zone === "idle");
     el.classList.toggle("has-dock", !dock.hidden);
-    for (const [i, b] of [...seg.querySelectorAll("button")].entries()) { const n = i === 0 ? f.counts.work : i === 1 ? new Set(f.bots.flatMap((x) => (x.job ? [x.job.taskId] : []))).size : 0; b.querySelector(".bt-seg-n")?.remove(); if (n && i < 2) b.append(html`<i class="bt-seg-n">${n}</i>`); }
+    for (const [i, b] of [...seg.querySelectorAll("button")].entries()) { const n = segCount(VIEWS[i], f); b.querySelector(".bt-seg-n")?.remove(); if (n) b.append(html`<i class="bt-seg-n">${n}</i>`); }
   }
   function go(i) { seg.querySelectorAll("button")[i]?.click(); }
 
@@ -292,7 +317,7 @@ export default function BotsScreen({ params }) {
         <div class="bt-callbox" ref=${(x) => { callHost = x; }}></div>
       </header>
       ${SimNote()}
-      <div class="sticky-bar cc-segbar" ref=${(x) => { seg = x; }}>${Seg(["正在做", "案子", "全部 bot"], view, (i) => { view = i; paint(floor); paintHead(floor, true); }, "看正在做的、看案子、看全部的 bot")}</div>
+      <div class="sticky-bar cc-segbar" ref=${(x) => { seg = x; }}>${Seg(VIEW_NAMES, view, (i) => { view = i; paint(floor); paintHead(floor, true); }, "看正在做的、看案子、看全部的 bot")}</div>
       <div ref=${(x) => { host = x; }}></div>`,
   });
   dock = html`<div class="bt-dock vellum"></div>`;

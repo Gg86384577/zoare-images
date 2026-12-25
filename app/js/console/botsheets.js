@@ -19,6 +19,50 @@ import { AiTag } from "./team.js";
 import { ProjectRow, holdText } from "./memo.js";
 import { StateTag } from "./treeview.js";
 
+/* ------------------------------------------------------------------ 寫什麼字、按了會怎樣（手機 app 也用這幾個） */
+
+/** 看一個 bot：它現在怎樣（一句話） */
+export const zoneSay = (b) => (b.zone === "idle" ? "待命中，隨時可以出動" : b.zone === "off" ? "關著，先不接事" : b.zone === "spare" ? "還沒分工作給它。按「改它」選它要負責什麼" : b.job.title);
+export const dutyLine = (bot) => `負責${bot.mods.length ? "：" : ""}${dutyText(bot)}`;
+export const heldSay = (n) => `有 ${n} 站在等它，打開那個功能才會接著做。`;
+/** 它開工前要先看的專案 */
+export const placesOf = (bot) => { const homes = new Set(bot.mods.map(homeOf)); return listProjects().filter((p) => homes.has(p.id)); };
+/** 打開、關掉一個功能 */
+export function flipDuty(m, on) {
+  toggleModule(m);
+  toast(on ? `「${getModule(m).name}」打開了` : `「${getModule(m).name}」關掉了，先不派事給它`, { icon: on ? "play" : "pause" });
+}
+export const dressSay = (b) => toast(`「${b.name}」換好了`, { icon: "check" });
+/** 改 bot 的分工：誰的工作會換人，先說清楚。old＝原本的（加新的就沒有）、mods＝現在勾的 */
+export function dutyNotes(old, mods) {
+  const take = mods.filter((m) => botOf(m)?.id !== old?.id), drop = (old?.mods || []).filter((m) => !mods.includes(m));
+  return [
+    ...take.map((m) => `「${getModule(m).name}」現在是「${botOf(m).name}」在做，存好之後換它做。`),
+    ...(drop.length ? [`${drop.map((m) => `「${getModule(m).name}」`).join("")}會交給「${heirIf(old.id)?.name || "別的 bot"}」。`] : []),
+  ];
+}
+/** 加新的 bot 先幫它配一個顏色 */
+export const nextColor = () => BOT_COLORS[(listBots().length * 5) % BOT_COLORS.length].id;
+export function keepBot(old, x) { const b = saveBot({ id: old?.id, ...x }); toast(old ? `「${b.name}」改好了` : `「${b.name}」加進來了`, { icon: "check" }); return b; }
+export function dropBot(old) {
+  const to = old.mods.length ? heirIf(old.id)?.name : "", before = removeBot(old.id);
+  undoToast(`「${old.name}」拿掉了${to ? `，工作交給「${to}」` : ""}`, () => restoreCrew(before));
+}
+export const aiCount = (work, total) => (total ? `現在 ${work} 個正在做` : "還沒有 bot");
+/** 型錄上的一格：會做什麼（一個功能就寫它的說明，好幾個就列出來）、出動中的寫現在在幹嘛 */
+const SEAT_CLS = { work: "is-run", wait: "is-need", stuck: "is-stuck" };
+export const seatDoes = (b) => (b.mods.length === 1 ? getModule(b.mods[0]).desc.replace(/-/g, "\u2060-\u2060") : b.duty);
+export const seatTag = (b) => (b.zone === "idle" ? null : [SEAT_CLS[b.zone] || "", ZONES[b.zone].label]);
+export function keepAi(old, x) { const a = saveAi({ id: old?.id, ...x }); if (old) toast(`「${a.name}」改好了`, { icon: "check" }); return a; }
+export function dropAi(old) { removeAi(old.id); toast(`「${old.name}」拿掉了`, { icon: "trash" }); }
+export const CHIEF_SAY = "你交代的每件事都先給它，它再派 bot 去做。";
+/** 調度員的名字和角色一起存 */
+export function keepChief(name, look) {
+  const was = chiefName(), n = nameChief(name);
+  dressChief(look);
+  toast(n === was ? "換好了" : chiefNamed() ? `好，以後就叫「${n}」` : "改回「調度員」了", { icon: "check" });
+}
+
 /** 面板最上面那塊顏色：角色站在上面，旁邊放字 */
 const Stage = (inner, cls = "") => html`<div class="bt-stage pg-cover ${cls}">${inner}</div>`;
 
@@ -33,24 +77,20 @@ export function BotSheet(id) {
 
   function Body() {
     const b = now(id), me = getBot(id);
-    const say = b.zone === "idle" ? "待命中，隨時可以出動" : b.zone === "off" ? "關著，先不接事" : b.zone === "spare" ? "還沒分工作給它。按「改它」選它要負責什麼" : b.job.title;
-    const ai = getAi(me.ai), homes = new Set(me.mods.map(homeOf)), places = listProjects().filter((p) => homes.has(p.id));
+    const say = zoneSay(b), ai = getAi(me.ai), places = placesOf(me);
     return html`
       ${Stage(html`
         <button class="bt-face-btn" type="button" aria-label="換角色" @click=${() => DressBot(id)}>${BotFace(me, { state: b.zone, size: "" })}</button>
-        <div class="bt-me"><b class="t-h1">${me.name}</b>${AiTag(ai, me.name)}<p>負責${me.mods.length ? "：" : ""}${dutyText(me)}</p></div>`)}
+        <div class="bt-me"><b class="t-h1">${me.name}</b>${AiTag(ai, me.name)}<p>${dutyLine(me)}</p></div>`)}
       ${b.job ? html`<button class="soft-box bt-me-job ${{ wait: "pg-lemon", stuck: "pg-alt" }[b.zone] || ""}" type="button" @click=${() => { s.close(); nav.push(b.zone === "wait" || b.zone === "stuck" ? "inbox" : "task", { id: b.job.taskId }); }}>
           <span class="col grow g1"><span class="t-2">${ZONES[b.zone].label}</span><b class="t-title clamp-2">${b.job.text}</b><span class="t-2">${say}，${b.job.note}</span></span>${icon("chev-r", "ic-sm")}</button>`
         : html`<p class="t-body">${say}</p>`}
-      ${b.held ? html`<p class="notice notice-need">${icon("alert")}<span>有 ${b.held} 站在等它，打開那個功能才會接著做。</span></p>` : null}
+      ${b.held ? html`<p class="notice notice-need">${icon("alert")}<span>${heldSay(b.held)}</span></p>` : null}
       ${me.mods.length ? html`<div class="col g3"><p class="field-label">它負責的功能</p><div class="list">${me.mods.map((m) => {
         const mod = getModule(m), on = desk.get().modulesOn[m] !== false;
         return html`<div class="list-row">
           <button class="bt-fn-main" type="button" @click=${() => { s.close(); nav.push("module", { id: m }); }}><span class="col grow"><b class="t-name">${mod.name}</b><span class="t-caption t-2 clamp-1">${mod.desc}</span></span></button>
-          <label class="switch"><input type="checkbox" checked=${on} aria-label=${`${mod.name}開著`} @change=${(e) => {
-            toggleModule(m);
-            toast(e.currentTarget.checked ? `「${mod.name}」打開了` : `「${mod.name}」關掉了，先不派事給它`, { icon: e.currentTarget.checked ? "play" : "pause" });
-          }}><i></i></label>
+          <label class="switch"><input type="checkbox" checked=${on} aria-label=${`${mod.name}開著`} @change=${(e) => flipDuty(m, e.currentTarget.checked)}><i></i></label>
         </div>`;
       })}</div></div>` : null}
       ${places.length ? html`<div class="col g3"><p class="field-label">開工前先看哪裡</p><div class="list">${places.map((p) => ProjectRow(p, holdText(p), () => { s.close(); nav.push("project", { id: p.id }); }))}</div></div>` : null}`;
@@ -71,7 +111,7 @@ export function BotSheet(id) {
 export const wornBy = (id) => [chiefLook().look, ...listBots().filter((b) => b.id !== id).map((b) => b.look)];
 export function DressBot(id) {
   const b = getBot(id);
-  return b && LookSheet({ name: b.name, value: b, avoid: wornBy(id), onPick: (v) => { saveBot({ id, ...v }); toast(`「${b.name}」換好了`, { icon: "check" }); } });
+  return b && LookSheet({ name: b.name, value: b, avoid: wornBy(id), onPick: (v) => { saveBot({ id, ...v }); dressSay(b); } });
 }
 
 /* ------------------------------------------------------------------ 改一個 bot（或加一個新的） */
@@ -84,7 +124,7 @@ function Dots(value, onPick) {
 export function BotEditor(id, { ai } = {}) {
   const old = id ? getBot(id) : null;
   const d = { name: old?.name || "", ai: old?.ai || ai || listAis()[0].id, mods: new Set(old?.mods || []),
-    look: old?.look || nextLook(), mat: old?.mat || "matte", color: old?.color || BOT_COLORS[(listBots().length * 5) % BOT_COLORS.length].id, pic: old?.pic || "" };
+    look: old?.look || nextLook(), mat: old?.mat || "matte", color: old?.color || nextColor(), pic: old?.pic || "" };
   let face, homes, duties, note, nameEl, field, s;
 
   const drawFace = (v) => { if (v) Object.assign(d, v); mount(face, BotFace({ ...d, id: old?.id || "new" }, { size: "" })); if (v) retrigger(face.firstElementChild, "is-land"); };
@@ -94,21 +134,13 @@ export function BotEditor(id, { ai } = {}) {
   function drawDuties() {
     mount(duties, Object.entries(LANES).map(([lane, name]) => html`<div class="bt-lane"><p>${name}</p><div class="chips">${MODULES.filter((m) => m.lane === lane).map((m) => html`
       <button class="chip ${d.mods.has(m.id) ? "is-on" : ""}" type="button" aria-pressed=${String(d.mods.has(m.id))} @click=${() => { d.mods.has(m.id) ? d.mods.delete(m.id) : d.mods.add(m.id); drawDuties(); }}>${m.name}</button>`)}</div></div>`));
-    // 誰的工作會換人，先說清楚
-    const take = [...d.mods].filter((m) => botOf(m)?.id !== old?.id);
-    const drop = (old?.mods || []).filter((m) => !d.mods.has(m));
-    const lines = [
-      ...take.map((m) => `「${getModule(m).name}」現在是「${botOf(m).name}」在做，存好之後換它做。`),
-      ...(drop.length ? [`${drop.map((m) => `「${getModule(m).name}」`).join("")}會交給「${heirIf(old.id)?.name || "別的 bot"}」。`] : []),
-    ];
-    mount(note, lines.map((t) => html`<p class="t-caption t-2">${t}</p>`));
+    mount(note, dutyNotes(old, [...d.mods]).map((t) => html`<p class="t-caption t-2">${t}</p>`));
   }
 
   function save() {
     try {
-      const b = saveBot({ id: old?.id, name: nameEl.value, ai: d.ai, look: d.look, mat: d.mat, color: d.color, pic: d.pic, mods: [...d.mods] });
+      keepBot(old, { name: nameEl.value, ai: d.ai, look: d.look, mat: d.mat, color: d.color, pic: d.pic, mods: [...d.mods] });
       s.close();
-      toast(old ? `「${b.name}」改好了` : `「${b.name}」加進來了`, { icon: "check" });
     } catch (e) {
       field.classList.add("is-error");
       field.querySelector(".field-hint").textContent = e.message;
@@ -116,11 +148,7 @@ export function BotEditor(id, { ai } = {}) {
       nameEl.focus();
     }
   }
-  function del() {
-    const to = old.mods.length ? heirIf(old.id)?.name : "", before = removeBot(old.id);
-    s.close();
-    undoToast(`「${old.name}」拿掉了${to ? `，工作交給「${to}」` : ""}`, () => restoreCrew(before));
-  }
+  function del() { s.close(); dropBot(old); }
 
   s = openSheet({
     title: old ? "改這個 bot" : "加一個 bot",
@@ -156,7 +184,7 @@ export function AiSheet(id) {
   s = openSheet({
     title: ai.name,
     body: html`
-      ${Stage(html`<b class="fat">${bots.length}</b><p><b class="t-title">個 bot</b><br>${bots.length ? `現在 ${work} 個正在做` : "還沒有 bot"}</p>${AiMark(ai, "ai-mark-xl")}`, "is-count")}
+      ${Stage(html`<b class="fat">${bots.length}</b><p><b class="t-title">個 bot</b><br>${aiCount(work, bots.length)}</p>${AiMark(ai, "ai-mark-xl")}`, "is-count")}
       ${ai.hint ? html`<p class="t-body t-2">${ai.hint}</p>` : null}
       <div class="bt-seats">${bots.map((b) => Seat(b, () => { s.close(); BotSheet(b.id); }))}${AddSeat(() => { s.close(); BotEditor(null, { ai: id }); })}</div>`,
     foot: html`<button class="btn btn-soft" type="button" @click=${() => { s.close(); AiEditor(id); }}>改名字、顏色</button>
@@ -165,12 +193,11 @@ export function AiSheet(id) {
   return s;
 }
 
-/** 型錄上的一格：臉、名字、會做什麼（一個功能就寫它的說明，好幾個就列出來）、出動中的寫現在在幹嘛 */
-const SEAT_CLS = { work: "is-run", wait: "is-need", stuck: "is-stuck" };
+/** 型錄上的一格：臉、名字、會做什麼、出動中的寫現在在幹嘛 */
 export function Seat(b, onTap) {
-  const does = b.mods.length === 1 ? getModule(b.mods[0]).desc.replace(/-/g, "\u2060-\u2060") : b.duty, st = b.zone === "idle" ? "" : ZONES[b.zone].label;
+  const st = seatTag(b);
   return html`<button class="bt-seat is-${b.zone}" type="button" data-seat=${b.id} aria-label=${`${b.name}，${ZONES[b.zone].label}。負責${b.duty}`} @click=${onTap}>
-    <span class="bt-seat-i">${BotFace(b, { state: b.zone, size: "" })}${st ? StateTag(SEAT_CLS[b.zone] || "", st) : null}</span><b class="bt-seat-name clamp-2">${b.name}</b><span class="bt-seat-do clamp-2">${does}</span></button>`;
+    <span class="bt-seat-i">${BotFace(b, { state: b.zone, size: "" })}${st ? StateTag(...st) : null}</span><b class="bt-seat-name clamp-2">${b.name}</b><span class="bt-seat-do clamp-2">${seatDoes(b)}</span></button>`;
 }
 export const AddSeat = (onTap) => html`<button class="bt-seat is-add" type="button" @click=${onTap}><span class="bt-seat-i">${icon("plus")}</span><b class="bt-seat-name">加一個 bot</b></button>`;
 
@@ -183,13 +210,13 @@ export function AiEditor(id) {
   const drawShapes = () => mount(shapes, SHAPES.map((x) => html`<button class="chip ${d.shape === x.id ? "is-on" : ""}" type="button" aria-pressed=${String(d.shape === x.id)} @click=${() => { d.shape = x.id; drawShapes(); drawFace(); }}>${x.name}</button>`));
   function save() {
     try {
-      const a = saveAi({ id: old?.id, name: nameEl.value, color: d.color, shape: d.shape });
+      const a = keepAi(old, { name: nameEl.value, color: d.color, shape: d.shape });
       s.close();
-      if (old) toast(`「${a.name}」改好了`, { icon: "check" }); else BotEditor(null, { ai: a.id });
+      if (!old) BotEditor(null, { ai: a.id });
     } catch (e) { field.classList.add("is-error"); field.querySelector(".field-hint").textContent = e.message; shake(nameEl); }
   }
   async function del() {
-    try { removeAi(old.id); s.close(); toast(`「${old.name}」拿掉了`, { icon: "trash" }); } catch (e) { toast(e.message, { icon: "alert" }); }
+    try { dropAi(old); s.close(); } catch (e) { toast(e.message, { icon: "alert" }); }
   }
   s = openSheet({
     title: old ? `改「${old.name}」` : "加一個 AI",
@@ -213,19 +240,14 @@ export function ChiefSheet() {
   const drawFace = (v) => { if (v) Object.assign(d, v); mount(face, ChiefFace({ size: "", as: d })); if (v) retrigger(face.firstElementChild, "is-land"); };
   const dress = () => LookSheet({ name: nameEl.value.trim() || chiefName(), value: d, follow: true, avoid: others, onPick: drawFace });
   const drawIdeas = () => mount(chips, CHIEF_IDEAS.map((n) => html`<button class="chip ${nameEl.value.trim() === n ? "is-on" : ""}" type="button" @click=${() => { nameEl.value = n; drawIdeas(); retrigger(face.firstElementChild, "is-land"); }}>${n}</button>`));
-  function save(name) {
-    const was = chiefName(), n = nameChief(name);
-    dressChief(d);
-    s.close();
-    toast(n === was ? "換好了" : chiefNamed() ? `好，以後就叫「${n}」` : "改回「調度員」了", { icon: "check" });
-  }
+  function save(name) { keepChief(name, d); s.close(); }
   s = openSheet({
     title: "你的調度員",
     body: html`
       ${Stage(html`
         <button class="bt-face-btn" type="button" aria-label="換角色" ref=${(x) => { face = x; }} @click=${dress}></button>
         <div class="bt-stage-acts"><button class="btn btn-soft" type="button" @click=${dress}>換角色</button><button class="btn btn-soft" type="button" @click=${() => drawFace(randomLook(others))}>${icon("dice")}隨機</button></div>`)}
-      <p class="t-body t-2">你交代的每件事都先給它，它再派 bot 去做。</p>
+      <p class="t-body t-2">${CHIEF_SAY}</p>
       <div class="field"><label for="chief-name">名字</label><input id="chief-name" class="input" maxlength="8" value=${chiefNamed() ? chiefName() : ""} placeholder=${CHIEF_NAME} autocomplete="off" ref=${(x) => { nameEl = x; }} @input=${() => drawIdeas()} @keydown=${(e) => { if (e.key === "Enter" && !e.isComposing) save(nameEl.value); }}><p class="field-hint">最多 8 個字，隨時可以改</p></div>
       <div class="chips" ref=${(x) => { chips = x; }}></div>
       ${chiefNamed() ? html`<button class="btn btn-plain" type="button" @click=${() => save("")}>${icon("undo")}改回「調度員」</button>` : null}`,

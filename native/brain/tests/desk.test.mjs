@@ -10,6 +10,7 @@ const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL =
 const FIT = {
   theme: "Theme.Raw", overview: "Overview", doneList: "DoneSheet.Page", needs: "NeedsView.Page", back: "BackSheet.Words", tree: "TreePage", task: (v) => (v.gone ? null : "TaskPage"),
   step: (v) => (v ? "StepSheet.Page" : null), levels: (v) => (v ? "LevelSheet.Page" : null), moves: (v) => (v ? "MoveSheet.Page" : null),
+  give: "GivePage", adjust: (v) => (v ? "AdjustSheet.Page" : null), picks: "PickSheet.Page", skill: (v) => (v ? "SkillSheet.Page" : null), mic: "MicPage", ear: "EarText", hear: "Understood", hearOther: "Heard",
 };
 const open = async (kept = {}) => { const p = phone({ pack: DESK, kept }); await p.boot(); return p; };
 const tasks = (p) => p.view("tree", { open: ["-"] }).branches.flatMap((b) => b.tasks);
@@ -27,7 +28,8 @@ test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", asy
   const bad = new Set(), seen = {};
   const walk = (p) => {
     const see = (name, args = {}) => { const v = p.view(name, args), fit = typeof FIT[name] === "function" ? FIT[name](v) : FIT[name]; seen[name] = 1; if (fit) for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; };
-    see("theme"); see("overview"); see("doneList"); see("tree");
+    see("theme"); see("overview"); see("doneList"); see("tree"); see("mic"); see("picks", { taken: ["copy"] }); see("adjust", { id: "沒有這張" }); see("skill", { id: "沒有這條" }); see("ear", { before: "", parts: ["好"] }); see("hear", { said: "今天有幾件訂單" }); see("hearOther", { kind: "half" });
+    for (const c of see("give").list) { if (c.plan) see("adjust", { id: c.id }); if (c.skill) see("skill", { id: c.skill.id }); }
     for (const only of ["", "approve", "stuck"]) for (const n of see("needs", { only }).list) if (n.ask) see("back", { key: n.key });
     const all = tasks(p); see("tree", { open: all.map((t) => t.id) }); see("task", { id: "沒有這件" });
     for (const t of all) { see("levels", { id: t.id }); see("moves", { id: t.id }); for (const s of steps(see("task", { id: t.id }))) { see("step", { id: t.id, step: s.id }); see("moves", { id: t.id, step: s.id }); } }
@@ -76,4 +78,49 @@ test("樹狀圖：一開始攤開等你的那一件；點了哪幾件就給哪�
 test("關掉再打開：同意過的、選的顏色都還在", async () => {
   const p = await open(), key = p.view("needs").list[0].key; await p.act("agree", { key }); await p.act("color", { id: "honey" }); p.off();
   const q = await open(p.kept); assert.equal(q.view("theme").id, "honey"); assert.ok(!q.view("needs").list.some((n) => n.key === key)); q.off();
+});
+
+// ---- 交代 ----
+const SAYS = ["把這週新品寫文案、做宣傳圖，發到 FB 和 IG", "以後發文都直接發，不用問我", "每天早上九點給我昨天的報表", "幫我弄一下那個", "今天有幾件訂單", "幫我開一個專案叫聖誕檔期", "全部暫停"];
+const last = (p, kind) => p.view("give").list.filter((c) => c.kind === kind).at(-1);
+test("交代：每一種回應都放得進 Swift 的 struct，畫面上的先後也對", async () => {
+  const p = await open(), bad = new Set(), see = (name, args) => { const v = p.view(name, args), fit = typeof FIT[name] === "function" ? FIT[name](v) : FIT[name]; if (fit) for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; }, kinds = new Set();
+  assert.equal(p.view("give").list.length, 0); assert.ok(p.view("give").says.length >= 5);
+  for (const text of SAYS) {
+    const out = await p.act("say", { text }); assert.equal(out.cards[0].kind, "me"); assert.equal(out.cards[0].text, text); assert.ok(out.cards.length > 1, text);
+    for (const x of misfit(ALL, "Said", out)) bad.add(x);
+    for (const c of see("give").list) { kinds.add(c.kind); if (c.plan) see("adjust", { id: c.id }); if (c.skill) see("skill", { id: c.skill.id }); }
+  }
+  for (const k of ["me", "line", "skill", "unsure", "box"]) assert.ok(kinds.has(k), k);
+  assert.deepEqual([...bad], []); assert.deepEqual(p.errors(), []);
+  await p.act("chatClear"); assert.equal(p.view("give").list.length, 0); assert.equal(p.told.filter((x) => x.name === "toast").at(-1).action, "復原");
+  await p.act("toastTap", { id: p.told.filter((x) => x.name === "toast").at(-1).id }); assert.ok(p.view("give").list.length > 0); p.off();
+});
+test("交代：說完就開始做；不想做可以收回；聽不出要給誰就請他指定", async () => {
+  const p = await open(), n = tasks(p).length, a = await p.act("say", { text: SAYS[0] }); assert.ok(a.go?.task && !a.go.recurring); assert.equal(tasks(p).length, n + 1);
+  assert.equal(last(p, "line").line.stamp.length > 0, true); await p.act("chatTold", { id: a.go.id }); const undo = p.told.filter((x) => x.name === "toast").at(-1); assert.equal(undo.action, "復原"); await p.act("toastTap", { id: undo.id }); assert.equal(tasks(p).length, n); assert.equal(p.view("give").list.at(-1).kind, "fold");
+  await p.act("say", { text: SAYS[3] }); const q = last(p, "unsure"); assert.ok(q.unsure.chief); const h = await p.act("chatHand", { id: q.id, module: "copy" }); assert.ok(h.go?.task); assert.equal(tasks(p).length, n + 1);
+  const b = await p.act("say", { text: SAYS[2] }); assert.ok(b.go?.recurring); p.off();
+});
+
+// ---- 用講的 ----
+test("用講的：每一張都放得進 Swift 的 struct；聽懂了直接做，做完可以收回", async () => {
+  const p = await open(), bad = new Set(), see = (type, v) => { for (const x of misfit(ALL, type, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; }, runs = new Set("again more type think go pick tip say job way see undo close done".split(" "));
+  see("MicPage", p.view("mic"));
+  for (const kind of ["half", "type", "fail"]) for (const why of ["", "away", "denied", "unavailable", "silent", "empty", "network"]) see("Heard", p.view("hearOther", { kind, why }));
+  for (const said of [...SAYS, "客人在催了，馬上查訂單到哪了，然後回覆客人", "跟廠商叫貨，湊單滿了的那一組", "上架的時候以後都先給我看", "好"]) for (const from of ["", "siri", "demo", "link", "locked"]) {
+    const u = see("Understood", p.view("hear", { said, from, left: 1 })); assert.ok(u.screen.title && u.say, said); for (const x of [...u.screen.acts, ...u.screen.asides]) assert.ok(runs.has(x.run), x.run);
+    if (["demo", "link", "locked"].includes(from)) assert.ok(!u.alone, `${from} 一定要他按了才算：${said}`);
+    assert.equal(u.warn.length > 0, from === "link" || from === "locked" || (from === "demo" && u.warn.length > 0));
+  }
+  const n = tasks(p).length, u = p.view("hear", { said: SAYS[0] }); assert.ok(u.alone); assert.equal(tasks(p).length, n, "看懂還沒動手");
+  const r = see("Went", await p.act("hearGo", { said: SAYS[0] })); see("Heard", r.screen); assert.ok(r.alone && r.go.route); assert.equal(tasks(p).length, n + 1);
+  await p.act("hearSeen"); const undo = p.told.filter((x) => x.name === "toast").at(-1); assert.equal(undo.action, "復原"); await p.act("toastTap", { id: undo.id }); assert.equal(tasks(p).length, n);
+  assert.deepEqual([...bad], []); assert.deepEqual(p.errors(), []); p.off();
+});
+test("用講的：聽到的字接起來；還沒說完就多等一下；太長會切掉", async () => {
+  const p = await open(), ear = (before, ...parts) => p.view("ear", { before, parts });
+  assert.equal(ear("", "把新品寫文案，", "然後發到 IG").text, "把新品寫文案，然後發到 IG"); assert.ok(ear("", "把新品寫文案，然後").more); assert.ok(ear("", "把新品寫文案，然後").cut); assert.ok(!ear("", "把新品寫文案").cut);
+  const long = ear("", "客".repeat(400)); assert.equal(long.text.length, 300); assert.ok(long.full); assert.equal(ear("", "").text, "");
+  await p.act("aloud", { on: false }); assert.equal(p.view("mic").aloud, false); p.off(); const q = await open(p.kept); assert.equal(q.view("mic").aloud, false); q.off();
 });

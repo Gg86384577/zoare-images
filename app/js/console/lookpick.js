@@ -11,13 +11,16 @@ import { LOOKS, FIG_KINDS, FIG_MATS, getLook, matName, isPic, PIC_SIDE } from ".
 import { BOT_COLORS, FEELS, botColor, customColor, colorName } from "../data/palette.js";
 import { Figure, chiefFig } from "./botface.js";
 
-const TABS = [{ id: "look", name: "角色" }, { id: "mat", name: "材質" }, { id: "color", name: "顏色" }];
+export const TABS = [{ id: "look", name: "角色" }, { id: "mat", name: "材質" }, { id: "color", name: "顏色" }];
 const ACTS = ["idle", "work", "wait", "done"];
 const any = (xs) => xs[Math.floor(Math.random() * xs.length)];
-const FOLLOW = { id: "", name: "跟著主色" };
+export const FOLLOW = { id: "", name: "跟著主色" };
+/** 現在選的叫什麼：角色的名字、材質・顏色 */
+export const wearSay = (d) => (d.pic ? { name: "自己的圖", sub: "" } : { name: getLook(d.look).name, sub: `${matName(d.mat)}・${d.color ? colorName2(d.color) : FOLLOW.name}` });
+export const OWN_PIC = { title: "放自己的圖", text: "例如請 ChatGPT 畫的，正方形、去背最好看" };
 /** 色票：亮的、深的各印一半 */
 const half = (fig) => `linear-gradient(135deg, ${fig[0]} 50%, ${fig[1]} 50%)`;
-const figFor = (color) => (color ? botColor(color).fig : chiefFig(""));
+export const figFor = (color) => (color ? botColor(color).fig : chiefFig(""));
 
 /** 隨機一個：造型盡量不跟別人一樣（avoid＝已經有人用的），顏色三次有一次是自己調的 */
 export function randomLook(avoid = []) {
@@ -54,7 +57,8 @@ export function LookSheet({ name = "bot", value, follow = false, avoid = [], onP
 
   const drawFace = (pop = true) => {
     mount(face, Figure({ ...d, fig: figFor(d.color), id: "pick", state: ACTS[act], size: "" }));
-    now.replaceChildren(html`<b>${d.pic ? "自己的圖" : getLook(d.look).name}</b>`, d.pic ? "" : html`<span>${matName(d.mat)}・${d.color ? colorName2(d.color) : FOLLOW.name}</span>`);
+    const w = wearSay(d);
+    now.replaceChildren(html`<b>${w.name}</b>`, w.sub ? html`<span>${w.sub}</span>` : "");
     if (pop) retrigger(face.firstElementChild, "is-land");
   };
   const set = (patch) => { Object.assign(d, patch); drawFace(); mark(); };
@@ -75,7 +79,7 @@ export function LookSheet({ name = "bot", value, follow = false, avoid = [], onP
       cells.set(l.id, b);
       return b;
     })}</div></section>`)}
-      <button class="list-row lk-own" type="button" @click=${() => file.click()}>${icon("image")}<span class="col grow"><b class="t-name">放自己的圖</b><span class="t-caption t-2">例如請 ChatGPT 畫的，正方形、去背最好看</span></span>${icon("chev-r", "ic-sm")}</button></div>`;
+      <button class="list-row lk-own" type="button" @click=${() => file.click()}>${icon("image")}<span class="col grow"><b class="t-name">${OWN_PIC.title}</b><span class="t-caption t-2">${OWN_PIC.text}</span></span>${icon("chev-r", "ic-sm")}</button></div>`;
     for (const b of cells.values()) eye.observe(b);
     mark();
     return el;
