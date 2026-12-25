@@ -9,6 +9,8 @@ struct Route: Hashable, Identifiable {
     var zoom: String?
     var id: Self { self }
     init(_ name: String, _ params: Args = [:], zoom: String? = nil) { self.name = name; self.params = params; self.zoom = zoom }
+    /// 哪個分頁上的哪一頁。那一頁上有打到一半的字，就用這個名字記著（Shell.drafts）
+    func place(in tab: String) -> String { "\(tab)/\(name)\(params.text)" }
 }
 
 /// 跳出來的一句話
@@ -109,8 +111,8 @@ struct Opening: Decodable, Equatable {
             start = ""
             if late.isEmpty, let say = o.go?.say { self.say(say, icon: "alert") }
             if late.isEmpty, let r = o.go?.route { go(r, o.go?.params ?? [:], soft: true) }
+            if !late.isEmpty { await land(late) }          // 先去，再問要不要合帳號：問的時候他可能又點了一個更新的，舊的不能後到
             if o.join { await join() } else if let ask = o.old { try? await Task.sleep(for: .milliseconds(900)); old = ask }
-            if !late.isEmpty { await land(late) }
         } catch {
             withAnimation { stage = .login(Opening(login: true, why: "", offline: error.localizedDescription, say: "", go: nil)) }
         }
@@ -122,21 +124,28 @@ struct Opening: Decodable, Equatable {
         guard stage == .inside else { start = "?\(q)"; if case .login = stage { await open() }; return }
         await land("?\(q)")
     }
-    /// 已經在裡面了：問大腦這個連結要去哪，然後過去
+    /// 已經在裡面了：問大腦這個連結要去哪，然後過去。連著點兩個：去後面那一個，前面那個還在等的就不去了
     private func land(_ query: String) async {
-        if let go = try? await brain.act("land", ["query": .str(query)], as: Opening.Go?.self) {
-            if let say = go.say { self.say(say, icon: "alert") }
-            if let r = go.route { await folded(); self.go(r, go.params ?? [:], soft: true) }
-        }
+        landing += 1
+        let mine = landing
+        guard let go = try? await brain.act("land", ["query": .str(query)], as: Opening.Go?.self), mine == landing else { return }
+        if let say = go.say { self.say(say, icon: "alert") }
+        guard let r = go.route else { return }
+        await folded()
+        if mine == landing { self.go(r, go.params ?? [:], soft: true) }
     }
+    @ObservationIgnored private var landing = 0
     /// 變了就是「開著的面板先收起來」（Small.swift 的 folds）
     private(set) var fold = 0
     /// 現在開著幾張面板
     @ObservationIgnored var sheets = 0
     /// 其中幾張不能自己收（裡面有打到一半的字，Small.swift 的 folds(stay:)）
     @ObservationIgnored var held = 0
-    /// 這幾頁上面有他打到一半的字（許願、結帳、公式…）：連結、小工具要換到那個分頁的時候，疊著的頁留著不清掉。app 開始時填好
+    /// 這幾頁整頁都在填（結帳、公式…）：連結、小工具要換到那個分頁的時候，疊著的頁留著不清掉。app 開始時填好
     static var forms: Set<String> = []
+    /// 其他的頁，現在哪幾頁上面真的有他打到一半的字（Route.place）：那一頁自己說的（Small.swift 的 drafting）
+    @ObservationIgnored private var drafts: Set<String> = []
+    func draft(_ place: String, _ on: Bool) { if on { drafts.insert(place) } else { drafts.remove(place) } }
     /// 從小工具、連結進來：面板不收起來，會擋住要去的那一頁
     private func folded() async { guard sheets > 0 else { return }; fold += 1; try? await Task.sleep(for: .milliseconds(420)) }
 
@@ -145,17 +154,26 @@ struct Opening: Decodable, Equatable {
     var path: [Route] { get { paths[tab] ?? [] } set { paths[tab] = newValue } }
 
     /// 打開一頁：先問好這一頁要寫什麼再推進去，一進去就是滿的，不會先閃一下空白。最上面已經是同一頁就不再疊一張
-    func push(_ r: Route) { Task { await warm(r); if !Arrive.onTop(path.last.map { ($0.name, $0.params) }, (r.name, r.params)) { path.append(r) }; tellPlace() } }
+    func push(_ r: Route, soft: Bool = false) {
+        Task {
+            await warm(r)
+            let top = path.last
+            let typing = soft && drafts.contains(top?.place(in: tab) ?? "")
+            if !Arrive.onTop(top.map { ($0.name, $0.params) }, (r.name, r.params), typing: typing) { path.append(r) }
+            tellPlace()
+        }
+    }
     /// soft＝連結、小工具帶他來的（不是他自己在 app 裡按的）
     func go(_ name: String, _ params: Args = [:], zoom: String? = nil, soft: Bool = false) {
         let (name, params) = Self.alias(name, params)
-        if roots.contains(name) { toTab(name, params, soft: soft) } else { push(Route(name, params, zoom: zoom)) }
+        if roots.contains(name) { toTab(name, params, soft: soft) } else { push(Route(name, params, zoom: zoom), soft: soft) }
     }
     /// 換到那個分頁的第一頁。soft：那個分頁上有他打到一半的字就留著，回來還在
     func toTab(_ name: String, _ params: Args = [:], soft: Bool = false) {
         let (name, params) = Self.alias(name, params)
         if !params.isEmpty { parcel[name] = params }
-        let keep = soft && Arrive.keeps(stack: (paths[name] ?? []).map(\.name), forms: Self.forms, here: name == tab, held: held)
+        let stack = (paths[name] ?? []).map { (name: $0.name, place: $0.place(in: name)) }
+        let keep = soft && Arrive.keeps(stack: stack, forms: Self.forms, drafts: drafts, here: name == tab, held: held)
         if !keep { paths[name] = [] }
         tab = name
         tellPlace()

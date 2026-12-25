@@ -9,8 +9,8 @@ import SwiftUI
     func open(_ p: Panel) { Task { await Shell.current?.warm(p.ask); panel = p } }
     /// 後台開過幾張確認面板：每一張一個號碼，大腦照號碼記住那時候的那張單
     @ObservationIgnored var asked = 0
-    /// 面板上面還開著一張「換角色」：選好了還沒按「就用這個」，下面那張面板不能被小工具收掉
-    @ObservationIgnored var picking = 0
+    /// 面板上面還開著一張「換角色」：選好了還沒按「就用這個」，下面那張面板不能被小工具收掉。關掉的那一下，等著的那一件接著做（QBIApp.swift）
+    var picking = 0
     /// 正在飛去做事的 bot（Give/BotFlight.swift）
     private(set) var hops: [Hop] = []
     /// 還沒落地的是誰：他的新位子先空著

@@ -5,7 +5,7 @@ enum Pages {
     /// 每一頁要先問大腦哪一份內容
     @MainActor static func register() {
         let id: (Args) -> Args = { ["id": $0["id"] ?? .null] }
-        Shell.forms = ["wish", "checkout", "formula", "listing", "plusone", "mallset", "decorate", "ownitem"]          // 上面有要打字的格子
+        Shell.forms = ["checkout", "formula", "listing", "plusone", "mallset", "decorate", "ownitem"]          // 整頁都在填的。許願、訂單的後五碼，真的打了字才算（那兩頁自己用 drafting 說）
         Shell.pages = [
             "cover": .init(view: "cover"),
             "home": .init(view: "home"),

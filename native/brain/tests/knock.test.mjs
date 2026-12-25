@@ -34,6 +34,15 @@ test("小工具上會打開 app 的一律用連結：按鈕（intent）只會在
   assert.match(swift("QBIGlance/GlanceViews.swift"), /Link\(destination: [^{]*c\.link\)/);
 });
 
+test("按了小工具要去的地方，先等一下的都有人接著叫：面板關掉、「換角色」關掉、回到前面、打開好了", () => {
+  const app = swift("QBI/QBIApp.swift"), desk = swift("QBI/Desk/DeskBits.swift"), look = swift("QBI/Crew/LookSheet.swift");
+  // next() 停下來等的每一種，結束的時候都要再叫一次；少一個，那一件就會卡到不知道什麼時候才突然跳出來
+  assert.match(app, /if Pocket\.reading \|\| desk\.picking > 0 \{ return false \}/); assert.match(look, /\.onAppear \{ desk\.picking \+= 1 \}\.onDisappear \{ desk\.picking -= 1 \}/);
+  assert.match(app, /\.onChange\(of: desk\.picking\) \{ _, now in if now == 0 \{ next\(\) \} \}/);
+  assert.match(desk, /\n {4}var picking = 0\n/, "不能加 @ObservationIgnored：加了，上面那一行就不會動");
+  assert.match(app, /onDismiss: \{ Pocket\.seen\(\); next\(\) \}/); assert.match(app, /onChange\(of: phase\) \{ _, now in if now == \.active \{ next\(\) \} \}/); assert.match(app, /onChange\(of: shell\.stage\) \{ _, now in if now == \.inside \{ next\(\) \} \}/);
+});
+
 test("別的 app、網頁叫出「用講的」：只打開那一張，不聽；自己的麥克風小工具帶著暗號，才會一打開就聽", () => {
   const hey = swift("QBI/Voice/Hey.swift"), app = swift("QBI/QBIApp.swift"), glance = swift("QBIGlance/Glance.swift");
   assert.match(hey, /case \.hear: errand = \.spot\(\.talk\)/); assert.match(hey, /case \.open\(let at\): if at == Spot\.talk\.rawValue \{ errand = \.quiet \}/);

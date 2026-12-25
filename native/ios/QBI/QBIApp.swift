@@ -89,6 +89,7 @@ struct Root: View {
         .onReceive(NotificationCenter.default.publisher(for: Pocket.arrived)) { _ in next() }
         .onChange(of: phase) { _, now in if now == .active { next() } }
         .onChange(of: shell.stage) { _, now in if now == .inside { next() } }
+        .onChange(of: desk.picking) { _, now in if now == 0 { next() } }          // 「換角色」關掉了：剛剛按的小工具在等它
         .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
         .task {
             await shell.ready()          // Siri 剛剛已經在背後打開過的，不會再開一次

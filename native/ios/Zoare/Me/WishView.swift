@@ -47,6 +47,7 @@ private struct WishBody: View {
             Button(w.drop.yes, role: .destructive) { Task { if let o = await shell.act("wishDrop", ["id": .str(w.id)], as: Out.self) { shell.say(o.text ?? "拿掉了", icon: "trash") } } }
             Button(w.drop.no, role: .cancel) {}
         } message: { w in Text(w.drop.text) }
+        .drafting(![qty, when, text, link, pic].allSatisfy(\.isEmpty))          // 切去看「我的許願」，打的字還在，一樣算
         .onChange(of: tab, initial: true) { _, t in if t == "mine", m.fresh > 0 { Task { try? await Task.sleep(for: .seconds(1.5)); await shell.act("wishRead") } } }
         .sensoryFeedback(.error, trigger: no)
     }

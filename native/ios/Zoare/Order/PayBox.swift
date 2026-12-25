@@ -10,7 +10,8 @@ struct PayBox: View {
     @State private var busy = false
     @State private var turn = false
     @State private var line: Ask?
-    var body: some View {
+    var body: some View { which.drafting(!five.isEmpty && !["check", "paid"].contains(pay.state)) }
+    @ViewBuilder private var which: some View {
         switch pay.state {
         case "check": checking
         case "paid": Label("已確認收款 \(nt(pay.total))\(pay.five.map { "（後五碼 \($0)）" } ?? "")。", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).padding(15).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(shell.theme["alt"].soft) }

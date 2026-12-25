@@ -9,7 +9,7 @@ struct Stack: View {
     @Namespace private var zoom
     var body: some View {
         NavigationStack(path: Binding(get: { shell.paths[tab] ?? [] }, set: { shell.paths[tab] = $0; shell.tellPlace() })) {
-            Pages.root(tab).hant().navigationDestination(for: Route.self) { r in Pages.page(r).hant().zoomTo(r.zoom).environment(\.zoom, zoom) }
+            Pages.root(tab).hant().navigationDestination(for: Route.self) { r in Pages.page(r).hant().zoomTo(r.zoom).environment(\.zoom, zoom).environment(\.place, r.place(in: tab)) }
         }
         .environment(\.zoom, zoom)
     }

@@ -61,17 +61,36 @@ struct SheetFoot<C: View>: View {
 private struct Folds: ViewModifier {
     let stay: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.place) private var place
     @Environment(Shell.self) private var shell
-    /// 這一張算進「不能收的」了沒。stay 會變（打了字才算），開著的時候跟著加、跟著減
+    /// 這一張算進「不能收的」了沒。stay 會變（打了字才算），開著的時候跟著加、跟著減。也記在它下面那一頁的名下：連結先換到別的分頁、再換回來，那一頁才不會被清掉
     @State private var counted = false
-    private func count(_ on: Bool) { if on != counted { counted = on; shell.held += on ? 1 : -1 } }
+    private func count(_ on: Bool) {
+        guard on != counted else { return }
+        counted = on
+        shell.held += on ? 1 : -1
+        shell.draft(place + Arrive.sheet, on)
+    }
     func body(content: Content) -> some View {
         content.onAppear { shell.sheets += 1; count(stay) }.onDisappear { shell.sheets -= 1; count(false) }
             .onChange(of: shell.fold) { if !stay { dismiss() } }.onChange(of: stay) { _, now in count(now) }
     }
 }
+/// 現在在哪一頁上（Route.place）。疊上去的頁由 Frame.swift 放進來，那一頁開的面板也讀得到；分頁的第一頁是空的
+private struct PlaceKey: EnvironmentKey { static let defaultValue = "" }
+extension EnvironmentValues { var place: String { get { self[PlaceKey.self] } set { self[PlaceKey.self] = newValue } } }
+
+/// 這一頁有他打到一半的字：跟 Shell 說一聲，連結、小工具要換到這個分頁的時候先留著
+private struct Drafting: ViewModifier {
+    let on: Bool
+    @Environment(\.place) private var place
+    @Environment(Shell.self) private var shell
+    func body(content: Content) -> some View { content.onChange(of: on, initial: true) { _, now in shell.draft(place, now) } }
+}
 extension View {
     func folds(stay: Bool = false) -> some View { modifier(Folds(stay: stay)) }
+    /// 打了字、還沒送出去的時候是 true。送出去了、清空了就變回 false
+    func drafting(_ on: Bool) -> some View { modifier(Drafting(on: on)) }
     /// 面板的底：白白的玻璃。系統自己的太透，後面的顏色會一塊一塊印在字的底下
     func milkySheet() -> some View { presentationBackground { Rectangle().fill(.regularMaterial).overlay { Color.paper.opacity(0.74) } } }
 }
