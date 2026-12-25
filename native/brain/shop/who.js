@@ -94,7 +94,10 @@ export const whoActs = {
       if (!join) { door.keepProof(apple); return { open: true }; }
       try { const { k } = await door.trade({ ...mine, proof: apple }); holdJoin({ ...mine, k }); return { join: true }; } catch (e) { if (!again(e)) door.forget(); return { say: e.message }; }
     }
-    location.search = /\?[^#]*/.exec(url)?.[0] || "";
+    // 伺服器帶回手機的只有票（k）和沒成功的原因（e）。網址上直接帶著登入代號的是別人做的連結，不收：收了就會不知不覺換成別人的帳號
+    const got = new URLSearchParams(/\?([^#]*)/.exec(url)?.[1] || ""), only = new URLSearchParams();
+    for (const k of ["k", "e"]) if (got.get(k)) only.set(k, got.get(k));
+    location.search = String(only) && `?${only}`;
     if (!join) return { open: true };          // 打開的時候 live/shop.js 會拿票去換
     const back = door.landed();
     if (!back?.k) return { say: whySay(back?.e || "fail", mine.way, true) };

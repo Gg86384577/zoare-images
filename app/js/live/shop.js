@@ -21,7 +21,7 @@ import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem
 import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, clockIs, lastPickup } from "../data/session.js";
 import { setWishesIf, useWishRemote, wishMark, wishSeen } from "../data/wish.js";
 import { setNotes, clearNotes, useNotesRemote } from "../data/notes.js";
-import { whySay, mergedSay, goneSay, keepWay, clearWay, lastWay } from "../data/who.js";
+import { whySay, mergedSay, goneSay, switchedSay, keepWay, clearWay, lastWay } from "../data/who.js";
 import { ask, at, tokenBox } from "./api.js";
 import { bagOf, movedText } from "./bag.js";
 import { SHOP_PARTS, follow, wipe } from "../data/bag.js";
@@ -319,6 +319,7 @@ export async function open({ moved = false } = {}) {
   dropGone();
   if (back?.want === "join" && back.k && back.self !== box.who) next = { join: back };      // 要接在一起的：先把畫面打開，再問他
   else if (why) say(why, "info");
+  else if (viaLine && box.other) say(switchedSay(session.get().user.name), "user");
   if (hello) { say(...hello); hello = null; }
   const miss = [lineMissing("women") && "女裝", lineMissing("daigou") && "代購"].filter(Boolean);
   if (miss.length) { say(`${miss.join("、")}的商品剛剛沒有載入成功，等一下會自己再試`, "info"); fetchMissed(); }

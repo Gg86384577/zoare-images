@@ -82,6 +82,8 @@ export const mergeSay = ({ keep, join }) => ({
 export const CANT_MERGE = { title: "現在還不能合", yes: "知道了" };
 /** 合好了。r＝伺服器回的 { ways, same 本來就是同一個, late 東西還在搬 } */
 export const mergedSay = ({ ways = [], same = false, late = false } = {}) => (same ? "這兩個本來就是同一個帳號" : late ? "接好了，訂單還在搬，等一下就看得到" : `接好了，用 ${waysText(ways, " 或 ")} 登入都一樣`);
+/** 這個瀏覽器本來是別人登入的，點了一條帶著登入的連結（LINE 傳給他的）就換人了：說清楚現在是誰，才不會把資料填到別人的帳號 */
+export const switchedSay = (name) => `現在是「${name || "另一個人"}」的帳號`;
 /** 從主畫面的 app（iPhone）去 LINE 登入，會停在別的瀏覽器，接不回來：換個方向就可以 */
 export const lineFirst = (main) => ({ title: "先用 LINE 登入", text: `在這裡接不上 LINE。先登出，用 LINE 登入，再回到這裡加上 ${wayName(main)}，兩個帳號就會合在一起。`, yes: "登出", no: "先不要" });
 

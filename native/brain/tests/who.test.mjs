@@ -72,9 +72,18 @@ test("自己關掉、在對方那裡取消、別人的票、別的地方開始�
   const t = await a.p.act("signIn", { way: "google" }), url = await s.away(t.open, "sub-9"), b = app(s); await b.open();
   await b.back({ url }); assert.equal(b.me(), ""); assert.match(b.p.now.why, /別的地方/);
   await b.p.act("signIn", { way: "google" }); await b.back({ url }); assert.equal(b.me(), ""); assert.match(b.p.now.why, /對不起來/);
-  await b.back({ url: "zoare://login" }); assert.equal(b.me(), ""); await b.back({ url: "zoare://login?t=" + (await s.token()) }); assert.equal(b.me(), ANN, "LINE 原本那條路帶回來的登入，照舊收"); b.p.off();
+  await b.back({ url: "zoare://login" }); assert.equal(b.me(), ""); 
+  // 別人做的連結，直接帶著一個登入：不收，沒登入的還是沒登入，登入著的不會被換成別人
+  const theirs = "zoare://login?t=" + (await s.token(BEA)); await b.back({ url: theirs }); assert.equal(b.me(), ""); await b.p.act("signIn", { way: "google" }); await b.back({ url: theirs }); assert.equal(b.me(), ""); b.p.off();
+  const c = app(s, { zo_t: await s.token() }); await c.open(); for (const url of [theirs, theirs + "&k=x", theirs + "&e=lost"]) { await c.back({ url }); await c.open(); assert.equal(c.me(), ANN); assert.equal(c.p.now.login, false); } c.p.off();
   // 不是給這個 app 的 Apple 憑證
   const n = await a.p.act("signIn", { way: "apple" }); await a.back({ apple: { id: await jwt("apple", "sub-2", n.nonce, { aud: "tw.test.other" }) } }); assert.equal(a.me(), ""); assert.match(a.p.now.why, /沒有成功/); a.p.off();
+});
+
+test("網頁版：這個瀏覽器本來是別人登入的，點了 LINE 傳來的連結會換成連結那個人，換了要說現在是誰；自己的連結不用說", async () => {
+  const s = server(), heard = (a) => a.p.told.filter((t) => t.name === "toast").map((t) => t.text), enter = async (a, uid) => { a.p.ctx.location.search = "?t=" + (await s.token(uid)); await a.open(); await new Promise((ok) => setTimeout(ok, 1000)); };
+  const a = app(s, { zo_t: await s.token() }); await enter(a, ANN); assert.deepEqual(heard(a), []); await enter(a, BEA); assert.equal(a.me(), BEA); assert.deepEqual(heard(a), ["現在是「小貝」的帳號"]); a.p.off();
+  const b = app(s); await enter(b, BEA); assert.deepEqual(heard(b), [], "第一次登入，沒有換人"); b.p.off();
 });
 
 test("兩邊都有東西：先看會變怎樣，按了才合；先不要就什麼都沒變；斷線再按一次就好", async () => {
