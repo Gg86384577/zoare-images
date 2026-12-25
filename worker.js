@@ -22,6 +22,7 @@ import { handleWishApi } from "./app-wish.js";
 import { handleWho } from "./app-who.js";
 import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
+import { getMany } from "./kv-read.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { isManager, managerCommand } from "./line-manager.js";
@@ -1295,15 +1296,40 @@ async function noteContact(env, uid, interest) {
     if (interest.topic) for (const k of catsOf({ n: interest.topic })) cats.add(k);
     cats.delete("其他");
     if (cats.size) {
-      let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + uid)) || "{}"); } catch (e) {}
+      const tg = await tagsOf(env, uid);
       for (const k of cats) tg[k] = Date.now();
       await putTags(env, uid, tg);
     }
   }
 }
-/** 保留幾天是一筆一筆算的：常常來問的人，舊的也要會不見（隱私權政策寫的天數） */
+/** 保留幾天是一筆一筆算的：常常來問的人，舊的也要會不見（隱私權政策寫的天數）。讀的時候過期的就不算，每天再真的清掉一次（tidyAsked） */
 const tooOld = (at, days) => Date.now() - at > days * 86400e3;
-const putTags = (env, uid, tg) => env.SESSIONS.put("tg:" + uid, JSON.stringify(Object.fromEntries(Object.entries(tg).filter(([, at]) => !tooOld(at, 180)))), { expirationTtl: 180 * 86400 });
+const freshTags = (tg) => Object.fromEntries(Object.entries(tg && typeof tg === "object" ? tg : {}).filter(([, at]) => !tooOld(at, 180)));
+const freshAsked = (q) => (Array.isArray(q) ? q : []).filter((x) => x && !tooOld(x.at, 90));
+const parsed = (v) => { try { return JSON.parse(v || "null"); } catch (e) { return null; } };
+const tagsOf = async (env, uid) => freshTags(parsed(await env.SESSIONS.get("tg:" + uid)));
+const askedOf = async (env, uid) => freshAsked(parsed(await env.SESSIONS.get("iq:" + uid)));
+const putTags = (env, uid, tg) => env.SESSIONS.put("tg:" + uid, JSON.stringify(tg), { expirationTtl: 180 * 86400 });
+/** 每天清一次：滿 90 天的詢問、滿 180 天的系列真的刪掉。只重寫裡面有過期的那幾位，一天最多 max 位（資料庫一天能寫的次數有限，剩的明天再清） */
+async function tidyAsked(env, max = 100) {
+  let n = 0;
+  for (const [pre, keep, days, last] of [["iq:", freshAsked, 90, (q) => Math.max(...q.map((x) => x.at))], ["tg:", freshTags, 180, (tg) => Math.max(...Object.values(tg))]]) {
+    let cursor;
+    do {
+      const r = await env.SESSIONS.list({ prefix: pre, cursor }), names = r.keys.map((k) => k.name), got = await getMany(env, names);
+      for (const name of names) {
+        const was = parsed(got.get(name)), left = keep(was), size = Object.keys(left).length;
+        if (!was || size === Object.keys(was).length) continue;
+        if (n >= max) return n;
+        n++;
+        if (!size) await env.SESSIONS.delete(name);
+        else await env.SESSIONS.put(name, JSON.stringify(left), { expirationTtl: Math.max(60, Math.ceil((last(left) + days * 86400e3 - Date.now()) / 1000) || days * 86400) });
+      }
+      cursor = r.list_complete ? null : r.cursor;
+    } while (cursor);
+  }
+  return n;
+}
 // 依系列找客人：興趣標籤＋訂過該系列商品的客人
 async function audience(env) {
   const owner = await env.SESSIONS.get("owner");
@@ -1311,11 +1337,8 @@ async function audience(env) {
   const add = (k, uid) => { if (uid && uid !== owner && k !== "其他") (map[k] = map[k] || new Set()).add(uid); };
   let cursor;
   do {
-    const r = await env.SESSIONS.list({ prefix: "tg:", cursor });
-    for (const key of r.keys) {
-      let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get(key.name)) || "{}"); } catch (e) {}
-      for (const k of Object.keys(tg)) add(k, key.name.slice(3));
-    }
+    const r = await env.SESSIONS.list({ prefix: "tg:", cursor }), got = await getMany(env, r.keys.map((k) => k.name));      // 一批一批讀：一筆一筆讀，客人上千位就讀不完
+    for (const [name, v] of got) for (const k of Object.keys(freshTags(parsed(v)))) add(k, name.slice(3));
     cursor = r.list_complete ? null : r.cursor;
   } while (cursor);
   for (const o of await allOrders(env, 200)) for (const l of o.lines || []) if (!l.mem) for (const k of catsOf({ n: l.n, b: l.b })) add(k, o.uid);
@@ -1387,13 +1410,12 @@ async function runNewArrivals(env) {
 async function logInquiry(env, uid, line) {
   if (!env.SESSIONS || !line) return;
   if (!(await env.SESSIONS.get("nm:" + uid))) { try { await rememberName(env, uid); } catch (e) {} await env.SESSIONS.put("nm:" + uid, "1", { expirationTtl: 86400 }); }
-  let q = []; try { q = JSON.parse((await env.SESSIONS.get("iq:" + uid)) || "[]"); } catch (e) {}
-  q = q.filter((x) => !tooOld(x.at, 90)); q.unshift({ at: Date.now(), t: line.slice(0, 80) });
+  const q = await askedOf(env, uid); q.unshift({ at: Date.now(), t: line.slice(0, 80) });
   await env.SESSIONS.put("iq:" + uid, JSON.stringify(q.slice(0, 20)), { expirationTtl: 90 * 86400 });
   // 訊息裡提到的角色／系列也記成興趣（例如「酷洛米相框還有嗎」→ 三麗鷗）
   const cats = catsOf({ n: line }).filter((k) => k !== "其他");
   if (cats.length) {
-    let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + uid)) || "{}"); } catch (e) {}
+    const tg = await tagsOf(env, uid);
     for (const k of cats) tg[k] = Date.now();
     await putTags(env, uid, tg);
   }
@@ -1407,13 +1429,11 @@ async function inquiryCommand(env, t) {
     const rows = [];
     let cursor;
     do {
-      const r = await env.SESSIONS.list({ prefix: "iq:", cursor });
+      const r = await env.SESSIONS.list({ prefix: "iq:", cursor }), got = await getMany(env, r.keys.flatMap((k) => [k.name, "tg:" + k.name.slice(3)]));
       for (const k of r.keys) {
-        const uid = k.name.slice(3);
-        const q = JSON.parse((await env.SESSIONS.get(k.name)) || "[]");
+        const uid = k.name.slice(3), q = freshAsked(parsed(got.get(k.name)));
         if (!q.length) continue;
-        let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + uid)) || "{}"); } catch (e) {}
-        rows.push({ uid, at: q[0].at, last: q[0].t, n: q.length, tags: Object.keys(tg) });
+        rows.push({ uid, at: q[0].at, last: q[0].t, n: q.length, tags: Object.keys(freshTags(parsed(got.get("tg:" + uid)))) });
       }
       cursor = r.list_complete ? null : r.cursor;
     } while (cursor);
@@ -1426,8 +1446,7 @@ async function inquiryCommand(env, t) {
   const one = t.match(/^(.+?)\s+(詢問紀錄|問了什麼)$/);
   if (one) {
     const fr = await findUid(env, one[1]); if (fr.error) return fr.error;
-    const q = JSON.parse((await env.SESSIONS.get("iq:" + fr.uid)) || "[]");
-    let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + fr.uid)) || "{}"); } catch (e) {}
+    const q = await askedOf(env, fr.uid), tg = await tagsOf(env, fr.uid);
     return `💬 ${fr.name} 的詢問紀錄${Object.keys(tg).length ? `\n🏷 興趣：${Object.keys(tg).join("、")}` : ""}\n${q.length ? q.map((x) => `${fmtTW(x.at)}　${x.t}`).join("\n") : "（還沒有紀錄）"}`;
   }
   const tm = t.match(/^(.+?)\s+(標記|加標籤|貼標籤)\s+(.+)$/);
@@ -1436,7 +1455,7 @@ async function inquiryCommand(env, t) {
     const names = CAT_NAMES(), want = tm[3].split(/[,，、\s]+/).filter(Boolean);
     const bad = want.filter((k) => !names.includes(k));
     if (bad.length) return `找不到系列：${bad.join("、")}\n可以用：${names.join("、")}`;
-    let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + fr.uid)) || "{}"); } catch (e) {}
+    const tg = await tagsOf(env, fr.uid);
     for (const k of want) tg[k] = Date.now();
     await putTags(env, fr.uid, tg);
     return `好👌 ${fr.name} 已標記：${Object.keys(tg).join("、")}\n之後這些系列有新品，會自動傳給他`;
@@ -1444,7 +1463,7 @@ async function inquiryCommand(env, t) {
   const rm = t.match(/^(.+?)\s+(取消標記|刪標籤)\s+(.+)$/);
   if (rm) {
     const fr = await findUid(env, rm[1]); if (fr.error) return fr.error;
-    let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + fr.uid)) || "{}"); } catch (e) {}
+    const tg = await tagsOf(env, fr.uid);
     for (const k of rm[3].split(/[,，、\s]+/)) delete tg[k];
     await putTags(env, fr.uid, tg);
     return `好👌 ${fr.name} 目前標記：${Object.keys(tg).join("、") || "（無）"}`;
@@ -2396,6 +2415,7 @@ export default {
         }
       }
       if (Math.floor(hm / 5) % 288 === 7) { try { await threadsRefresh(env); } catch (e) { console.log("thrRefresh", e); } }
+      if (Math.floor(hm / 5) % 288 === 8) { try { await tidyAsked(env); } catch (e) { console.log("tidyAsked", e); } }
       try { await runBootTasks(env); } catch (e) { console.log("boot", e); }
       try { const wantVer = menuVersion(RICHMENU_VER, !!(await env.SESSIONS.get("menuapp"))); if ((await env.SESSIONS.get("menuver")) !== wantVer && env.LINE_CHANNEL_ACCESS_TOKEN) { const r2 = await setupRichMenu(env); console.log("richmenu", r2); if (!/^好/.test(r2)) await env.SESSIONS.put("menuver", wantVer + "-fail"); } } catch (e) { console.log("richmenu", e); }
       if (hm >= 9 * 60 + 15 && (!r || r.date !== today)) { try { await updateRates(env, true); } catch (e) { console.log("rate update failed", e); } }
@@ -2503,4 +2523,4 @@ export default {
 };
 
 // 測試用
-export { runFollowups, isExpired, search, norm, itemLine, RULES, MENU, verifySignature, handleEvent };
+export { runFollowups, isExpired, search, norm, itemLine, RULES, MENU, verifySignature, handleEvent, tidyAsked };

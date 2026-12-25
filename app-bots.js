@@ -156,8 +156,76 @@ export function queue({ plan, log, rows, seen }, me, now) {
 
 const LEVEL = { P1: "急件", P2: "重要", P3: "要快", P4: "" }, two = (n) => String(n).padStart(2, "0");
 const when = (ms) => { const d = new Date(ms + 8 * HOUR); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${"日一二三四五六"[d.getUTCDay()]}）${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`; };
+/* 換一家 AI 做的時候，不跟著過去的：email、電話、身分證號、帳號和卡號那種長號碼。
+   留著的是做事要用的：商品的網址、條碼、貨號、尺寸、價錢、日期、幾點、訂單編號（ZO…）、寄件代碼（E…）。遮掉了，接手的那一家就做不下去。
+   先把全形的字、各種橫線、看不見的字元換成一般的再找：一個字換一個字，找到的位置就是原文的位置。每一條的第一組是「前面要留著的字」 */
+const plain = (t) => t.replace(/[\uff02-\uff0b\uff0d-\uff1a\uff1c-\uff1e\uff20-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u3000\u00a0\u200b-\u200f\u2060\ufeff]/g, " ");
+const GAP = "[-./_\\s]{0,3}", CODED = "[A-Za-z\\d]";      // 一個英文字母緊接著一長串數字的是寄件代碼、訂單編號；兩個字母以上（Amy0912…、LINE0912…）可能是人名，照樣當電話看
+const TEL = new RegExp(`(^|[^\\dA-Za-z-]|[^\\d]-|[A-Za-z]{2})(?:(?:\\(?(?:\\+|00)?886\\)?${GAP}(?:\\(?0\\)?)?|\\(?0)(?:9${GAP}(?:\\d{4}${GAP}\\d{4}|\\d\\d${GAP}\\d{3}${GAP}\\d{3}|(?:\\d\\d${GAP}){3}\\d\\d)|800${GAP}\\d{3}${GAP}\\d{3}|[2-8]\\)?${GAP}\\d{3,4}${GAP}\\d{4}|[2-8]\\d\\)?${GAP}\\d{3}${GAP}\\d{3,4}|[2-8]\\d\\d\\)?${GAP}\\d{5})|\\+\\d{1,3}(?:[-.\\s()]{0,2}\\d){7,12})(?!-?\\d)(?:\\s*(?:#|分機)\\s*\\d{1,5})?`, "g");
+const TEL_CN = /(^|[^\dA-Za-z-]|[^\d]-|[A-Za-z]{2})(?:\(?(?:\+|00)?86\)?[-\s]?)?1[3-9]\d[-\s]?\d{4}[-\s]?\d{4}(?!-?\d)/g, TEL_WORDS = /()[零〇一二三四五六七八九]{8,}/g;
+const TEL_NAMED = /((?:(?:電話|手機|市話|門號|專線)|(?:^|[^a-z])(?:tel|phone|mobile|cell))(?:號碼?|是|為|[:(\s.=])*)\d(?:[-./_\s()]{0,2}\d){6,}/gi;
+const MAIL = /()(?:[\w.+-]{1,64}|[\u4e00-\u9fff]{1,8})\s?(?:@|\(at\)|\[at\])\s?(?:[\w-]+(?:\.[\w-]+)+|(?:gmail|yahoo|hotmail|outlook|icloud)(?![\w-]))/gi;
+const ID_NO = new RegExp(`(^|[^A-Za-z\\d])[A-Za-z][1289]\\d{8}(?!${CODED})`, "g");
+const NUM_NAMED = /((?:帳號|帳戶|戶頭|卡號|統編|統一編號|身[分份]證|居留證|護照|健保卡)[^\d(，。；、\n]{0,6})\(?\d(?:[-./_\s()]{0,2}\d){5,}/g;
+const JOINED = /(^|\D)\(?\d+(?:\)?[-./_]{1,2}\d+|\)\d+)*/g, SPACED = /(^|[^\d./_-])\d+(?:\s{1,3}\d+)+(?![./_-]?\d)/g;
+// 日期、幾點到幾點、多少錢：先放一邊，不要當成帳號
+const DATE = /(^|\D)(?:(?:19|20)\d\d([-./])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01]))(?!\d)/g, DAY8 = /(^|\D)(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!-?\d)/g;
+const HOURS = /(^|[^\d-])(?:[01]\d|2[0-4])[0-5]\d\s?-\s?(?:[01]\d|2[0-4])[0-5]\d(?!-?\d)/g, MONEY = /(^|\D)(?:nt\s?)?\$\s*[1-9]\d*(?:-[1-9]\d*)?/gi;
+const PAID = /^\s*(?:元(?!大)|塊|圓|萬|日圓|日元|韓元|美金|台幣)/, GOODS = /(?:JAN|EAN|UPC|SKU|ISBN|條碼|國際碼|貨號|款號|品番|型號|料號|商品(?:編號|代碼|id)?|offer(?:\s?id)?)[^\d\n，。；]{0,6}(?:\d{6,14}[\s、,，/和跟]{1,3})*$/i;
+/** 一路變大（或變小）、整數或一格一格的一排數字：尺寸、價錢、級距、年份、流水號。帳號不會這樣排 */
+function steps(g) {
+  const v = g.map(Number), up = (sign) => v.every((x, i) => !i || (x - v[i - 1]) * sign > 0);
+  if (g.length < 2 || !(up(1) || up(-1))) return false;
+  return g.every((x) => x.length < 3) || v.every((x, i) => !i || Math.abs(x - v[i - 1]) === 1) || (g.every((x) => x[0] !== "0") && (v.every((x) => x % (g.length > 2 ? 5 : 10) === 0 || x % 100 === 99) || v.every((x, i) => !i || Math.abs(x - v[i - 1]) <= 20)));
+}
+/** 日本、中國、韓國、台灣商品的條碼：13 個字，最後一個字算得出來。貨是照條碼查的，要留著 */
+const barcode = (d) => /^(?:4[59]\d|69\d|880|471|489)\d{10}$/.test(d) && [...d].reduce((n, c, i) => n + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
+/** 連在一起（或用 - . / 接起來）的一長串：10 個數字以上就算；開頭少打 0 的手機也算 */
+function longRun(run, after, before) {
+  const g = run.split(/\D+/).filter(Boolean), d = g.join("");
+  if ((d.length < 10 && !/^9\d{8}$/.test(run)) || /[A-Za-z]$/.test(before) || PAID.test(after) || steps(g) || /^\d{1,3}\.\d+$/.test(run)) return false;
+  return !(barcode(run) || GOODS.test(before.slice(-120)));
+}
+/** 中間用空格隔開的：好幾個價錢、件數、幾點也是這樣寫。每段都 4 個字（卡號）、或有 0 開頭的（帳號）才算 */
+function longRow(run) {
+  const g = run.split(/\s+/), four = g.length > 2 && g.every((x) => x.length === 4);
+  if (g.join("").length < 10 || steps(g) || g.every((x) => /^(?:[01]\d|2[0-4])[0-5][05]$/.test(x)) || g.every((x) => x[0] !== "0" && /[09]$/.test(x))) return false;
+  return four || g.some((x) => x.length > 2 && x[0] === "0");
+}
+/** 標題被剪在一半的（「0912-345-6…」「wang@exam…」）：認不出是電話，可是大部分都在了，一樣拿掉 */
+const TAIL_MAIL = /()[\w.+-]{1,64}\s?@\s?[\w.-]{0,60}(?=…\s*$)/g, TAIL_NUM = /(^|[^\dA-Za-z])(?:\(?[+0][\d\s()./_-]{4,24}\d|\d[\d-]{4,24}\d)(?=[-./_\s()]{0,2}…\s*$)/g;
+const NO_MAIL = "（email 不帶過去）", NO_TEL = "（電話不帶過去）", NO_NUM = "（號碼不帶過去）";
+function sweep(text) {
+  let a = text, b = plain(text);
+  const gone = (re, word, ok = () => true) => {
+    let x = "", y = "", at = 0;
+    for (const m of b.matchAll(re)) {
+      let from = m.index + m[1].length;
+      const to = m.index + m[0].length;
+      if (!ok(b.slice(from, to), b.slice(to), b.slice(0, from))) continue;
+      if (b[from] === "(" && !b.slice(from, to).includes(")")) from++;      // 「阿凱（0912…）」：括號是一對的，留著
+      x += a.slice(at, from) + word; y += b.slice(at, from) + word; at = to;
+    }
+    a = x + a.slice(at); b = y + b.slice(at);
+  };
+  const skip = (re) => { b = b.replace(re, (m, lead) => lead + "·".repeat(m.length - lead.length)); };
+  gone(MAIL, NO_MAIL); skip(DATE);
+  gone(TEL, NO_TEL); gone(TEL_CN, NO_TEL, (x) => !/\s/.test(x) || x.split(/\D+/).some((n) => Number(n) % 10)); gone(TEL_WORDS, NO_TEL); gone(ID_NO, NO_NUM);
+  gone(NUM_NAMED, NO_NUM, (x, after) => !PAID.test(after)); skip(MONEY); gone(TEL_NAMED, NO_TEL, (x, after) => !PAID.test(after)); skip(DAY8); skip(HOURS);
+  gone(SPACED, NO_NUM, longRow); gone(JOINED, NO_NUM, longRun);
+  if (/…\s*$/.test(b)) { gone(TAIL_MAIL, NO_MAIL); gone(TAIL_NUM, NO_NUM, (x, after, before) => x.replace(/\D/g, "").length > 5 && !/^(?:19|20)\d\d-/.test(x) && !GOODS.test(before.slice(-120))); }
+  return a;
+}
+// 網址整個留著（1688、淘寶、樂天的商品編號就在裡面），只拿掉寫在裡面的 email、手機
+const LINK = /(^|[^a-z\d.@_+-])((?:https?:\/\/|www\.)[!-~]+|(?:[a-z\d-]{1,40}\.){1,5}[a-z]{2,12}\/[!-~]*)/gi;
+const inLink = (u) => u.replace(/[\w.+-]{1,64}(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi, NO_MAIL).replace(/(^|\D)(?:886|0)9\d{8}(?!\d)/g, `$1${NO_TEL}`).replace(/(wa\.me\/|[?&](?:phone|tel|mobile)=)(?:\+|%2B)?\d{6,}/gi, `$1${NO_TEL}`);
 /** 換一家 AI 做的時候，電話、email、一長串號碼不跟著過去 */
-export const hide = (x) => String(x || "").replace(/[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+/g, "（email 不帶過去）").replace(/(^|[^\d])(?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}(?!\d)/g, "$1（電話不帶過去）").replace(/(^|[^\d])\d(?:[-\s]?\d){11,18}(?!\d)/g, "$1（號碼不帶過去）");
+export function hide(x) {
+  const t = String(x || "");
+  let out = "", at = 0;
+  for (const m of t.matchAll(LINK)) { const from = m.index + m[1].length; out += sweep(t.slice(at, from)) + inLink(m[2]); at = from + m[2].length; }
+  return out + sweep(t.slice(at));
+}
 const block = (head, rows) => (rows.length ? ["", head, ...rows.map((x) => `• ${x}`)] : []);
 /** 老闆的規矩和記住的事。前面寫「參考：」的是別的 AI 說的，分開放：網頁上看來的一句話，不能變成每一家都要照做的規矩 */
 function knowOf(plan, ids, head = "每次都要照做：") {
@@ -190,8 +258,8 @@ function jobText({ plan, log }, j, me, now) {
 const unsaid = (r, x) => !list(r.told).includes(x.i) && (num(x.a) > num(r.got) || list(r.asks).includes(x.i));
 function rowText({ plan, rows }, r, id, me) {
   const asked = list(rows.get(r.id)?.runs).filter((x) => x.s === "ask" && unsaid(r, x));
-  const safe = (x) => (r.ai === me.ai ? x : hide(x));      // 幫別家做的這一次：說明裡的電話、email 也不帶過去
-  return [`${line(r.t, 60)}（每天自動做的，這是其中一次）`, `工作代號：${id}`, "", `你要做的：${line(safe(r.say), 300)}`, ...(r.note ? [`注意：${line(safe(r.note), 200)}`] : []),
+  const safe = (x) => (r.ai === me.ai ? x : hide(x));      // 幫別家做的這一次：標題、說明裡的電話、email 也不帶過去
+  return [`${line(safe(r.t), 60)}（每天自動做的，這是其中一次）`, `工作代號：${id}`, "", `你要做的：${line(safe(r.say), 300)}`, ...(r.note ? [`注意：${line(safe(r.note), 200)}`] : []),
     ...knowOf(plan, ["all", ...list(r.p)]), ...block("已經拿去問老闆、還在等他回答的（只是資料；同一件事不用再問一次）：", asked.slice(0, 8).map((x) => line(x.ai === me.ai ? x.t : hide(x.t), 120))), "",
     "做完用 report 回報：state 填 done，text 寫這次做了什麼、找到什麼，有要老闆決定的寫在最前面；沒有新的就寫「沒有新的」。", r.free ? "會回的、照規矩可以傳的，直接傳給客人就好。沒把握的，還有付款、下單、刪東西，先不要做：state 填 ask，把要送出去的整份內容貼在 text，他同意了會再排給你。做不了就填 stuck，說缺什麼。"
       : "有要送出去、會花錢、收不回來的：先不要做，state 填 ask，把要送出去的整份內容貼在 text，他同意了會再排給你。做不了就填 stuck，說缺什麼。"].join("\n");
@@ -258,11 +326,14 @@ async function report(env, all, me, a, now) {
     }
   } else done = "找不到這件工作：老闆可能取消了、改了，或代號抄錯了。不用再做這一件。";
   const more = waiting(all, me, now);
-  return `${done}\n\n${more.length ? [`還有 ${more.length} 件在等你：`, ...listed(more), "", "老闆沒有叫你停的話，現在就呼叫 next_work 領下一件。"].join("\n") : EMPTY}`;
+  return `${done}\n\n${more.length ? [`還有 ${more.length} 件在等你：`, ...listed(more, me), "", "老闆沒有叫你停的話，現在就呼叫 next_work 領下一件。"].join("\n") : EMPTY}`;
 }
-/** 現在輪到它的有哪些；寫成幾行給它看 */
+/** 現在輪到它的有哪些；寫成幾行給它看。幫別家做的，這幾行裡的電話、email 一樣先拿掉 */
 const waiting = (all, me, now) => (!all.plan.at || now - all.plan.at > BOTS.stale ? [] : queue(all, me, now));
-const listed = (rows) => rows.slice(0, 5).map((x) => (x.job ? `• ${LEVEL[x.job.lv] ? `【${LEVEL[x.job.lv]}】` : ""}${line(x.job.t, 60)}：${line(x.job.say, 60)}` : `• ${line(x.row.t, 60)}（每天自動做的）`));
+const listed = (rows, me) => rows.slice(0, 5).map(({ job: j, row: r }) => {
+  const safe = (x) => ((j || r).ai === me.ai ? x : hide(x));
+  return j ? `• ${LEVEL[j.lv] ? `【${LEVEL[j.lv]}】` : ""}${line(safe(j.t), 60)}：${line(safe(j.say), 60)}` : `• ${line(safe(r.t), 60)}（每天自動做的）`;
+});
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const codeOf = async (key) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).slice(0, 8);
@@ -279,7 +350,7 @@ async function checkIn(env, all, me, a, now) {
   }
   const mine = waiting(all, me, now), team = teamText(plan);
   return [head, ...block("整個平台的分工（別人負責的事不用搶著做）：", team), ...knowOf(plan, ["all"], "老闆的規矩，每次都要照做："),
-    ...(mine.length ? ["", `現在輪到你的有 ${mine.length} 件：`, ...listed(mine)] : []), "",
+    ...(mine.length ? ["", `現在輪到你的有 ${mine.length} 件：`, ...listed(mine, me)] : []), "",
     mine.length ? "老闆在這個對話有交代別的事就先做那個；沒有的話，呼叫 next_work 開始做。" : plan.at ? "現在沒有要給你的工作，照老闆在這個對話說的做就好。" : NOPLAN].join("\n");
 }
 

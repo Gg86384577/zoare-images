@@ -232,6 +232,25 @@ test("換一家 AI 接手：老闆那句話、這一步要做什麼、標題裡�
   botsReset(); const plain = await setup(); await plain.plan({ jobs: [job("a/s1")] }); assert.doesNotMatch(String(await plain.call("claude", "next_work")), /沒有帶過來|不帶過去/);
 });
 
+test("報到、回報之後列出來的「還有哪幾件」：別家的工作一樣先遮，自己的看得到整句；每天自動做的連標題也遮", async () => {
+  const told = { t: "【客訴】王小姐 0912345678 沒收到", say: "回信到 wang@example.com 問王小姐，或打 02-2555-1234" }, secret = /0912|wang@|2555/, daily = { id: "d-call", ai: "grok", m: ["cs"], t: "看 0912345678 有沒有回", say: "看 0912345678 有沒有回訊息", every: 60, p: ["cs"] };
+  const s = await setup(); await s.plan({ jobs: [job("a/s1", { m: "copy" }), job("b/s1", { m: "copy", ...told })], daily: [daily] });
+  const hi = String(await s.call("claude", "check_in", { kind: "project", name: "幫忙", can: ["copy", "cs"] })); assert.match(hi, /現在輪到你的有 3 件/); assert.match(hi, /王小姐 （電話不帶過去） 沒收到：回信到 （email 不帶過去） 問王小姐，或打 （電話不帶過去）/); assert.match(hi, /看 （電話不帶過去） 有沒有回（每天自動做的）/); assert.doesNotMatch(hi, secret);
+  const bot = /你的代號：([0-9a-f]{8})/.exec(hi)[1]; assert.equal(codeIn(await s.call("claude", "next_work", { bot })), "a/s1");
+  const more = String(await s.call("claude", "report", { bot, job: "a/s1", state: "done", text: "好了" })); assert.match(more, /還有 2 件在等你/); assert.match(more, /王小姐 （電話不帶過去） 沒收到/); assert.doesNotMatch(more, secret);
+  await s.call("claude", "next_work", { bot }); const row = String(await s.call("claude", "next_work", { bot })); assert.match(row, /^看 （電話不帶過去） 有沒有回（每天自動做的，這是其中一次）/); assert.doesNotMatch(row, secret);
+  botsReset(); const mine = await setup(); await mine.plan({ jobs: [job("b/s1", { m: "copy", ...told })] }); assert.ok(String(await mine.call("chatgpt", "check_in", { kind: "project", name: "文案", can: ["copy"] })).includes(`${told.t}：${told.say}`), "本來就是它的，看得到整句");
+});
+
+test("遮哪些、留哪些：電話、email、帳號、身分證怎麼寫都遮；網址、條碼、尺寸、價錢、日期、幾點、訂單編號留著，接手的才做得下去", () => {
+  const T = "（電話不帶過去）", N = "（號碼不帶過去）", M = "（email 不帶過去）", BIG = "\uff10\uff19\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18";
+  for (const x of ["0912345678", "0912-345-678", "0912 345 678", "0912.345.678", "09-1234-5678", "0912–345–678", "0912－345－678", BIG, "0912\u200b345\u200b678", "+886 912 345 678", "(+886)912345678", "+886(0)912345678", "00886912345678", "02-2345-6789", "(02)2345-6789", "0223456789", "07-123-4567", "037-123456", "0800-123-456", "+81 90-1234-5678", "138 1234 5678", "零九一二三四五六七八"]) assert.equal(hide(`打 ${x} 找王小姐`), `打 ${T} 找王小姐`, x);
+  for (const x of ["wang@example.com", "wang＠example.com", "wang @ example.com", "wang(at)example.com", "王小明@example.com", "wang@gmail"]) assert.equal(hide(`寄到 ${x}`), `寄到 ${M}`, x);
+  for (const x of ["1234567890123456", "012-345678901234", "1234 5678 9012 3456", "4311　9522　2222　2222", "0012345 0123456", "912345678", "A123456789"]) assert.equal(hide(`對一下 ${x} 這筆`), `對一下 ${N} 這筆`, x);
+  for (const [x, y] of [["帳號 (822) 123456789012", `帳號 ${N}`], ["統編 12345678", `統編 ${N}`], ["電話：25551234", `電話：${T}`], ["阿凱（0912-345-678）", `阿凱（${T}）`], ["Amy0912345678", `Amy${T}`], ["https://wa.me/886912345678", `https://wa.me/${T}`], ["https://a.example/x?mail=wang%40example.com&p=0912345678", `https://a.example/x?mail=${M}&p=${T}`], ["查王小姐 0912-345-6…", `查王小姐 ${N}…`], ["回信到 tanaka.shop@exam…", `回信到 ${M}…`]]) assert.equal(hide(x), y);
+  for (const x of ["看 https://detail.1688.com/offer/712345678901.html 有沒有現貨", "淘寶 https://item.taobao.com/item.htm?id=712345678901 報價", "樂天 item.rakuten.co.jp/shop/4901234567894/ 查價", "JAN 4901234567894、4901234567900 各 24 個", "查 4901234567894 還有沒有貨", "貨號 712345678901 補貨", "尺寸 36 37 38 39 40 41 各兩雙", "手機殼 1200 1500 1800 三種價格", "手機吊飾 120 150 180 各 20 件", "報價 1290 1580 1380 1690", "數量 1000-2000-3000 三種級距", "預算 30000-50000", "2026-12-25 1500 元", "2026-12-25 2026-12-31 這段時間", "20261225 1030", "每週一 0900-1800", "0900 1200 1500 1800 各發一次", "訂單 ZO2612251234", "寄件代碼 E63045678901", "寄件代碼 E0912345678", "NT$1,234,567", "100000000000 日圓", "流水號 001 002 003 004", "2024 2025 2026 三年比較", "加 LINE @475fizio", "尺寸 36 37 38 39 4…"]) assert.equal(hide(x), x);
+});
+
 test("每一件的紀錄留得比分配表久；換人做的時候，卡住的原因也不帶電話", async () => {
   const s = await setup(); await s.plan({ jobs: [job("a/s1")] }); await s.call("claude", "next_work"); await s.call("claude", "report", { job: "a/s1", state: "stuck", text: "打 0912-345-678 沒人接" }); const t = await s.call("chatgpt", "next_work"); assert.ok(t.includes("Claude 試過，卡在：打 （電話不帶過去） 沒人接"));
   assert.ok(BOTS.keep * 24 * HOUR > BOTS.stale); for (const [k, ttl] of s.puts.filter(([k]) => k.startsWith("qb:w:"))) assert.equal(ttl, BOTS.keep * 86400, k);

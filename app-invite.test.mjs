@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { wantsApp, appInvite, outPage } from "./app-invite.js";
-import { handleEvent } from "./worker.js";
+import { handleEvent, tidyAsked } from "./worker.js";
 import { handleShop, sign } from "./shop.js";
 import { serveApp } from "./app-live.js";
 import { screenReply } from "./line-guard.js";
@@ -38,6 +38,28 @@ test("LINE 記的「問過什麼」只留 90 天、「問過哪些系列」只�
   const DAY = 86400e3, now = Date.now(), at = (d) => now - d * DAY, q = [{ at: at(89), t: "快三個月前" }, { at: at(91), t: "三個月以前" }, { at: at(240), t: "很久以前" }], tg = { 三麗鷗: at(181), 角落小夥伴: at(179) };
   const { store } = await line("吉伊卡哇還有嗎", UID, undefined, { ["iq:" + UID]: JSON.stringify(q), ["tg:" + UID]: JSON.stringify(tg) });
   assert.deepEqual(JSON.parse(store.get("iq:" + UID)).map((x) => x.t), ["吉伊卡哇還有嗎", "快三個月前"]); assert.deepEqual(Object.keys(JSON.parse(store.get("tg:" + UID))).sort(), ["吉伊卡哇", "角落小夥伴"].sort());
+});
+
+test("過期的就不算：後來沒有再來的客人，老闆查得到的、群發找得到的，都只有還沒滿的；每天真的清掉一次，沒過期的不動", async () => {
+  const DAY = 86400e3, now = Date.now(), at = (d) => now - d * DAY, U2 = "U" + "2".repeat(32), U3 = "U" + "3".repeat(32), store = new Map([["owner", OWNER], ["n:小明", UID], ["n:小美", U2], ["n:小安", U3]]), life = new Map(), sent = [], real = globalThis.fetch;
+  store.set("iq:" + UID, JSON.stringify([{ at: at(20), t: "哥斯拉有新的嗎" }, { at: at(120), t: "吉伊卡哇還有嗎" }])); store.set("tg:" + UID, JSON.stringify({ 三麗鷗: at(20), 吉伊卡哇: at(200) }));
+  store.set("iq:" + U2, JSON.stringify([{ at: at(100), t: "很久以前問的" }])); store.set("tg:" + U2, JSON.stringify({ 吉伊卡哇: at(181) }));
+  store.set("iq:" + U3, JSON.stringify([{ at: at(5), t: "寶可夢有嗎" }])); store.set("tg:" + U3, JSON.stringify({ 寶可夢: at(5) })); store.set("iq:壞的", "{壞掉"); store.set("tg:壞的", "null");
+  const env = { LINE_CHANNEL_SECRET: "test", LINE_CHANNEL_ACCESS_TOKEN: "x", ANTHROPIC_API_KEY: "x", CATALOG_URL: "https://example.com/catalog.json", SESSIONS: { get: async (k, t) => { const v = store.get(k) ?? null; return t === "json" && v != null ? JSON.parse(v) : v; }, put: async (k, v, o = {}) => { store.set(k, String(v)); life.set(k, o.expirationTtl); }, delete: async (k) => { store.delete(k); }, list: async ({ prefix }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
+  globalThis.fetch = async (url, o = {}) => { url = String(url); if (url.includes("api.line.me")) { if (o.body && url.includes("/message/")) sent.push(...(JSON.parse(o.body).messages || [])); return Response.json({ displayName: "小明", sentMessages: [] }); } return url.includes("catalog.json") ? new Response("[]") : new Response("{}"); };
+  const boss = async (text) => { sent.length = 0; await handleEvent(env, { type: "message", replyToken: "r1", source: { type: "user", userId: OWNER }, message: { type: "text", id: "m" + text, text } }); return sent.map((m) => m.text || "").join("\n"); };
+  try {
+    const list = await boss("詢問紀錄"); assert.match(list, /共 2 位/); assert.match(list, /哥斯拉有新的嗎/); assert.doesNotMatch(list, /很久以前|吉伊卡哇、|、吉伊卡哇|🏷 吉伊卡哇/);
+    const one = await boss("小明 詢問紀錄"); assert.match(one, /哥斯拉有新的嗎/); assert.match(one, /興趣：三麗鷗\n/); assert.doesNotMatch(one, /吉伊卡哇/);
+    const crowd = await boss("群發名單"); assert.match(crowd, /三麗鷗：1 位/); assert.match(crowd, /寶可夢：1 位/); assert.doesNotMatch(crowd, /吉伊卡哇：/);
+    assert.match(await boss("小明 標記 寶可夢"), /已標記：三麗鷗、寶可夢\n/); assert.deepEqual(Object.keys(JSON.parse(store.get("tg:" + UID))), ["三麗鷗", "寶可夢"], "說標記了哪些，就是真的存了哪些"); assert.match(await boss("小明 取消標記 寶可夢"), /目前標記：三麗鷗$/);
+    // 每天清一次：全部過期的整筆刪掉；還有沒過期的只拿掉過期的，留的時間照最新那一筆算，不會因為清了一次又多留一輪
+    store.set("tg:" + UID, JSON.stringify({ 三麗鷗: at(20), 吉伊卡哇: at(200) })); life.clear(); const kept = store.get("iq:" + U3);
+    assert.equal(await tidyAsked(env, 1), 1, "一天寫幾次有上限"); assert.equal(await tidyAsked(env), 3); assert.equal(await tidyAsked(env), 0, "清過就不再寫");
+    assert.deepEqual([store.has("iq:" + U2), store.has("tg:" + U2), store.get("iq:" + U3) === kept, store.has("iq:壞的")], [false, false, true, true]);
+    assert.deepEqual([JSON.parse(store.get("iq:" + UID)).map((x) => x.t), Object.keys(JSON.parse(store.get("tg:" + UID)))], [["哥斯拉有新的嗎"], ["三麗鷗"]]);
+    assert.deepEqual([...life].map(([k, t]) => [k.slice(0, 3), Math.round(t / 86400)]), [["iq:", 70], ["tg:", 160]]);
+  } finally { globalThis.fetch = real; }
 });
 
 test("LINE：客人只拿到自己的商城連結；老闆多拿到 QBI bot；群組裡不回（連結帶著登入，不能貼在群組）", async () => {
