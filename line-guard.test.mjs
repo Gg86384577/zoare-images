@@ -42,7 +42,8 @@ test("FAQ：運費／付款", () => {
   const body = filled("運費怎麼算 可以 LINE Pay 嗎");
   assert.match(body, /7-11 賣貨便/);
   assert.match(body, /NT\$38/);
-  assert.match(body, /NT\$220/);
+  assert.match(body, /國際運費每公斤 NT\$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT\$100/);      // 跟商城、代購同一句（老闆 12/25）
+  assert.doesNotMatch(body, /220/);
   assert.match(body, /銀行轉帳/);
   assert.equal(screenReply(body).ok, true);
 });
@@ -204,9 +205,12 @@ test("已確認代購的運費問題回代購運費；批發維持批發運費",
   assert.match(dg, /國際運費每公斤 NT\$300/);
   assert.match(dg, /每公斤另加 NT\$100/);
   assert.match(dg, /賣貨便運費 NT\$38/);
-  assert.doesNotMatch(dg, /NT\$220|運費券/);
+  assert.doesNotMatch(dg, /運費券/);
   assert.equal(screenReply(fillFaq(dg, { shop: SHOP, daigou: DAIGOU })).ok, true);
-  assert.match(faqReplyForType(ship, "wholesale"), /NT\$220/);
+  const wh = faqReplyForType(ship, "wholesale");
+  assert.match(wh, /國際運費每公斤 NT\$300/);
+  assert.match(wh, /每公斤另加 NT\$100/);
+  assert.match(wh, /運費券/);
 });
 
 test("空記憶防護：不存空字串、讀出濾掉空內容、第一則是 user、不連續同角色", () => {
@@ -379,10 +383,12 @@ test("未上架紅線：不誤殺已上架商品查詢、規則數字與 5 條�
   const ok = gateAiOutput({ reply: "這款一般價 NT$378、VIP NT$348，48 件起批喔", allowedPrices: pricesFromItems(items) });
   assert.equal(ok.action, "send");
   for (const legit of [
-    "國際運費約每公斤 NT$220，出貨時才確定再通知您",
+    "國際運費每公斤 NT$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT$100。出貨時秤重，再通知您金額。",
     "同一家廠商湊滿約 NT$30,000 就向日本叫貨，約 2～3 週到貨",
     "賣貨便運費 NT$38，國際運費每公斤 NT$300",
   ]) assert.equal(screenReply(legit).ok, true, legit);
+  // 舊的運費（12/25 之前寫的）：AI 照著以前的對話再講一次也擋下來
+  for (const old of ["國際運費約每公斤 NT$220", "國際運費每公斤 NT$220"]) assert.equal(screenReply(old).ok, false, old);
   for (const [msg, intent] of [
     ["請問 9090 第二彈怎麼登記", "daigou_9090"],
     ["小窩", "xiaowo"],
