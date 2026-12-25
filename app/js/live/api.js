@@ -94,7 +94,12 @@ export function tokenBox(key, carry = null, { desk = false } = {}) {
     get who() { return mine.split(".")[0]; },
     /** 這支手機上一次登入的是別人 */
     get other() { return other; },
-    drop() { mine = ""; try { localStorage.removeItem(key); } catch { /* 忽略 */ } jar()?.drop(); },
+    /** 忘掉。only＝伺服器不收的那一個：別的視窗已經換成新的，存著的新的要留下來（下次 take 就接得回去） */
+    drop(only = "") {
+      mine = "";
+      try { if (only && good(localStorage.getItem(key)) && localStorage.getItem(key) !== only) return; localStorage.removeItem(key); } catch { /* 忽略 */ }
+      jar()?.drop();
+    },
     /** 別的地方（登入跳出去的那一頁）剛剛登入好，存到這台裝置了嗎：主畫面的 app 回到前面的時候看一下 */
     came() { if (mine) return false; try { if (good(localStorage.getItem(key))) return true; } catch { /* 讀不到就看 cookie */ } return good(jar()?.get()); },
   };

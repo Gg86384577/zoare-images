@@ -306,9 +306,20 @@ test("登入代號：從網址收下來、把網址清乾淨；亂寫的不收�
   assert.equal(kept.get("t1"), good);
   box = go("");
   assert.equal(box.take(), good, "下次打開還記得");
+  // 伺服器不收這一個了，可是別的視窗已經換成新的：存著的新的要留下來，重新打開就接得回去
+  const newer = `${good}k3f9ab12`;
+  kept.set("t1", newer);
+  box.drop(good);
+  assert.equal(box.value, "");
+  assert.equal(box.take(), newer);
+  box.drop(newer);
+  assert.equal(kept.has("t1"), false, "存著的就是不收的那一個：忘掉");
+  box = go(`?t=${good}`);
+  box.take();
+  kept.set("t1", newer);
   box.drop();
   assert.equal(box.value, "");
-  assert.equal(kept.has("t1"), false);
+  assert.equal(kept.has("t1"), false, "自己按登出：不管存著的是哪一個都忘掉");
   assert.equal(go("?t=<script>").take(), "");
 });
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { handleWho, settle, linksOf, memberPlan, finished, forgetKeys, waysNow, WHO_LIMITS } from "./app-who.js";
 import { halfOf, seal, unseal, uidOf, ticketFor, whoNow, isUid, isLine } from "./who-id.js";
 import { handleAppApi } from "./app-live.js";
-import { handleShop, shopOwnerCommand, sign, verifyToken, memberInfo } from "./shop.js";
+import { handleShop, shopOwnerCommand, sign, shopLink, verifyToken, memberInfo } from "./shop.js";
 import { handleWishApi, wishAdmin, wishList } from "./app-wish.js";
 import { handleMallApi, mallIdOf, forgetMallBooks } from "./app-mall.js";
 import { handleDaigou } from "./daigou.js";
@@ -396,16 +396,30 @@ test("訂單很多的時候：清單放不下的先丟做完的、最舊的；�
 test("拿掉一種登入：之後用它登入是全新的帳號；主要的那一種不能拿掉", async () => {
   const f = await family(), { s, g } = f, x = await lineTicket(s), r = await g.post("/shop/auth/link", { k: x.k, v: x.v }), me = s.as(r.t);
   let no = await me.post("/shop/auth/unlink", { way: "line" }); assert.deepEqual([no.status, no.error], [409, "LINE 是這個帳號主要的登入方式，不能拿掉"]); no = await me.post("/shop/auth/unlink", { way: "apple" }); assert.match(no.error, /沒有接 Apple/); assert.equal((await me.post("/shop/auth/unlink", { way: "toString" })).status, 400); assert.equal((await s.post("/shop/auth/unlink", { t: "x", way: "google" })).status, 401);
-  const ok = await me.post("/shop/auth/unlink", { way: "google" }); assert.deepEqual([ok.ok, ok.ways], [true, ["line"]]); assert.deepEqual((await me.app()).user.ways, ["line"]); assert.equal((await me.app()).orders.length, 3, "東西都還在 LINE 這邊");
+  const ok = await me.post("/shop/auth/unlink", { way: "google" }), mine = s.as(ok.t); assert.deepEqual([ok.ok, ok.ways], [true, ["line"]]); assert.deepEqual((await mine.app()).user.ways, ["line"]); assert.equal((await mine.app()).orders.length, 3, "東西都還在 LINE 這邊");
   const again = await enter(s, "google", "sub-1"); assert.deepEqual([again.uid, again.linked, again.fresh], [f.me.uid, false, true]); assert.deepEqual((await s.as(again.t).app()).orders, []);
   // 分開之後他又有 VIP、又開店：是另外一家，不會蓋到 LINE 那邊的
-  s.m.set("tier:" + f.me.uid, "vip"); s.m.set("tx:" + f.me.uid, String(Date.now() + DAY)); const other = (await s.as(again.t).app()).user.mall; assert.notEqual(other, f.m); assert.equal((await me.app()).user.mall, f.m);
+  s.m.set("tier:" + f.me.uid, "vip"); s.m.set("tx:" + f.me.uid, String(Date.now() + DAY)); const other = (await s.as(again.t).app()).user.mall; assert.notEqual(other, f.m); assert.equal((await mine.app()).user.mall, f.m);
+});
+
+test("拿掉一種登入、刪除帳號：別支手機都要重新登入；拿掉的這一支換一個新的代號，照樣用", async () => {
+  const f = await family(), { s, g } = f, x = await lineTicket(s), r = await g.post("/shop/auth/link", { k: x.k, v: x.v }), out = async (t) => { const a = await s.ask("/shop/app?t=" + t); assert.deepEqual([a.status, (await a.json()).login], [401, true]); assert.equal((await s.as(t).post("/shop/wish", { zone: "jp", text: "我想要的", qty: 10, when: "week" })).status, 401); };
+  const link = async () => new URL(await shopLink(s.env, LINE)).searchParams.get("t"), phones = [r.t, x.t, g.t, await link()]; for (const t of phones) assert.equal((await s.as(t).app()).orders.length, 3, "本來每一支都看得到");
+  const ok = await s.as(r.t).post("/shop/auth/unlink", { way: "google" }); assert.equal(ok.ok, true); assert.match(ok.t, /^U[0-9a-f]{32}\.[\w-]{16,64}$/, "手機認得的樣子"); assert.equal((await s.as(ok.t).app()).orders.length, 3); for (const t of phones) await out(t);
+  // 重新登入、LINE 裡的連結：都是新的，進得去
+  for (const t of [(await lineTicket(s)).t, await link()]) assert.equal((await s.as(t).app()).orders.length, 3);
+  // 資料庫別的地方還沒看到換過了：剛換的那一個一樣收。版次是簽過名的，自己亂改沒有用
+  const key = s.has(/^tv:/); assert.equal(key.length, 2); const kept = key.map((k) => s.m.get(k)); key.forEach((k) => s.m.delete(k)); assert.equal((await s.as(ok.t).app()).ok, true); key.forEach((k, i) => s.m.set(k, kept[i]));
+  const [who, code] = ok.t.split("."), old = r.t.split(".")[1]; for (const t of [`${who}.${old}${code.slice(22)}`, `${who}.${code.slice(0, 22)}`, `${who}.${code.slice(0, 22)}zzzzzzzz`, `${who}.${old}zzzzzzzz`, `${who}.${old}-`, `${who}.`]) await out(t);
+  // 刪除：全部都登出；留著的那一筆看不出是誰
+  await s.boss(f.a + " 取消"); await s.boss(f.b + " 已出貨 E1"); await s.as(ok.t).post("/shop/cancel", { id: f.dg }); const again = await lineTicket(s); assert.equal((await s.as(ok.t).post("/shop/auth/delete", { sure: true })).ok, true); for (const t of [ok.t, again.t]) await out(t);
+  assert.deepEqual(s.has(new RegExp(LINE)), []); const back = await lineTicket(s); assert.deepEqual((await s.as(back.t).app()).orders, [], "再來就是新的客人");
 });
 
 test("還沒搬完就要拿掉：先搬完再拿掉，東西不會留在拿掉的那一個裡面", async () => {
   const f = await family(), { s, g } = f, x = await lineTicket(s); s.trip.get = (k) => k.startsWith("ws:" + f.me.uid); const r = await g.post("/shop/auth/link", { k: x.k, v: x.v }); assert.equal(r.late, true); const me = s.as(r.t);
   assert.equal((await me.post("/shop/auth/unlink", { way: "google" })).status, 503, "還搬不動：先不拿掉"); assert.deepEqual((await linksOf(s.env, LINE)).ids, [f.me.uid]); s.trip.get = null;
-  const ok = await me.post("/shop/auth/unlink", { way: "google" }); assert.deepEqual([ok.ok, ok.ways], [true, ["line"]]); const d = await me.app(); assert.equal(d.wishes.length, 2); assert.equal(d.user.mall, f.m); assert.equal((await enter(s, "google", "sub-1")).fresh, true);
+  const ok = await me.post("/shop/auth/unlink", { way: "google" }); assert.deepEqual([ok.ok, ok.ways], [true, ["line"]]); const d = await s.as(ok.t).app(); assert.equal(d.wishes.length, 2); assert.equal(d.user.mall, f.m); assert.equal((await enter(s, "google", "sub-1")).fresh, true);
 });
 
 test("刪除帳號：還有沒完成的訂單就不行，會說是哪幾張；要再確認一次才會真的刪", async () => {
@@ -448,7 +462,7 @@ test("Apple：有設金鑰的，登入時換一把留著，刪除帳號時通知
 test("一直試會先擋一下；資料庫讀不到說等一下，不會變成登入過期、也不會動到東西；亂打的網址有回應", async () => {
   let s = setup(), n = 0; while ((await leave(s, "google")).to.host === "accounts.google.com") n++; assert.equal(n, WHO_LIMITS.go); assert.equal((await leave(s, "google", "&to=z-jp")).to.search, "?e=busy&z=jp");
   s = setup(); const { k, v } = await login(s, "google", "1"); for (let i = 0; i < WHO_LIMITS.go; i++) await s.post("/shop/auth/enter", {}); assert.deepEqual([(await s.post("/shop/auth/enter", { k, v })).status, (await s.post("/shop/auth/enter", { k, v })).busy], [429, true]);
-  s = setup(); const z = await enter(s, "google", "9"), all = async (path, b, n) => { for (let i = 0; i < n; i++) assert.notEqual((await s.as(z.t).post(path, b)).status, 429); return (await s.as(z.t).post(path, b)).status; }; assert.equal(await all("/shop/auth/link", { k: "x" }, WHO_LIMITS.link), 429); assert.equal(await all("/shop/auth/delete", {}, WHO_LIMITS.link), 429); assert.equal(await all("/shop/auth/delete", { sure: true }, WHO_LIMITS.del), 429);
+  s = setup(); const z = await enter(s, "google", "9"), all = async (path, b, n) => { for (let i = 0; i < n; i++) assert.notEqual((await s.as(z.t).post(path, b)).status, 429); return (await s.as(z.t).post(path, b)).status; }; assert.equal(await all("/shop/auth/link", { k: "x" }, WHO_LIMITS.link), 429); assert.equal(await all("/shop/auth/delete", {}, WHO_LIMITS.link), 429); const del = async () => s.as((await enter(s, "google", "9")).t).post("/shop/auth/delete", { sure: true }); for (let i = 0; i < WHO_LIMITS.del; i++) assert.equal((await del()).ok, true, "刪了、再登入、再刪"); assert.equal((await del()).status, 429);
   s = setup(); const a = await enter(s, "google", "1"), t = await login(s, "google", "1"); s.trip.get = (key) => key.startsWith("idl:"); assert.deepEqual([(await s.post("/shop/auth/enter", { k: t.k, v: t.v })).status, (await s.as(a.t).post("/shop/auth/unlink", { way: "google" })).status], [503, 503]); await assert.rejects(s.as(a.t).app(), "讀不到「現在是誰」：丟錯誤（worker.js 回「系統暫時出錯」），不能當成沒登入");
   s.trip.get = null; for (const [p, i, status] of [["/shop/auth", {}, 404], ["/shop/auth/", {}, 404], ["/shop/auth/nope", {}, 404], ["/shop/auth/enter", {}, 404], ["/shop/auth/facebook?c=x", {}, 404], ["/shop/auth/ways/back", {}, 404], ["/shop/auth/link", { method: "POST", body: "{壞" }, 400], ["/shop/auth/link", { method: "POST", body: "[]" }, 400], ["/shop/auth/enter", { method: "POST", body: "x".repeat(20001) }, 413]]) { const r = await s.ask(p, i); assert.equal(r.status, status, p); assert.equal((await r.json()).ok, false); }
   assert.equal(await handleWho(new Request(HOST + "/shop/authx"), s.env, s.ctx, s.deps), null); s = setup({}, { LINE_CHANNEL_SECRET: "" }); assert.equal((await leave(s, "google")).to.search, "?e=fail", "沒有簽名用的密碼就不發票");

@@ -5,7 +5,7 @@
 //   POST /shop/auth/google/back|apple/back  對方登入完送回來的（LINE 走原本的 /shop/callback、/shop/liff-auth，見 shop.js）
 //   POST /shop/auth/enter   { k, v }        拿票換登入。原生 app 也可以給 Apple 的憑證 { way:"apple", id, v, name, code }、LINE SDK 的 { way:"line", at, id, v }
 //   POST /shop/auth/link    { t, k, v }     剛剛登入的那一個，跟現在這個帳號合在一起。look:true＝先看會變怎樣，不動手
-//   POST /shop/auth/unlink  { t, way }      拿掉其中一種登入
+//   POST /shop/auth/unlink  { t, way }      拿掉其中一種登入。別支手機都要重新登入；這一支換成回傳的 t
 //   POST /shop/auth/delete  { t, sure }     刪除帳號。沒給 sure:true＝先看能不能刪，不動手
 //
 // 登入的路：手機自己想一個密碼 v 留著，把 c＝sha256(v) 帶去登入；登入完拿到一張綁著 c 的「票」（who-id.js），再拿票和 v 來換登入代號。
@@ -24,7 +24,7 @@
 //   APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_KEY   可以不填。填了，客人刪除帳號時會一起通知 Apple 取消授權
 
 import { isUid, isLine, WAYS, wayOf, whoNow, uidOf, halfOf, goodHalf, goodKey, seal, unseal, ticketFor, landing, b64url, unb64, STATE_MS, LINE_STATE } from "./who-id.js";
-import { SHOP_BASE, LIFF_ID, sign, verifyToken, appTo, appBack, lineWho, memberInfo, setMembership, orderMfrs } from "./shop.js";
+import { SHOP_BASE, LIFF_ID, loginCode, kickOut, verifyToken, appTo, appBack, lineWho, memberInfo, setMembership, orderMfrs } from "./shop.js";
 import { clean, twoMalls, moveMall, dropMall, mallIdOf } from "./app-mall.js";
 import { moveWishes, dropWishes, wishState } from "./app-wish.js";
 import { moveNotes, dropNotes } from "./app-inbox.js";
@@ -53,7 +53,9 @@ async function put(env, deps, key, val, opt) {
 /** 讀一筆 JSON：沒有、壞掉回 null；資料庫讀不到會丟錯誤（不能當成沒有，不然接著一寫就把舊的蓋掉了） */
 const read = async (env, key) => { const raw = await env.SESSIONS.get(key); try { return JSON.parse(raw || "null"); } catch (e) { return null; } };
 const list = async (env, key) => { const v = await read(env, key); return Array.isArray(v) ? v : []; };
-export const tokenOf = async (env, uid) => `${uid}.${await sign(env, uid)}`;
+export const tokenOf = loginCode;
+/** 別支手機都登出（shop.js 的 kickOut）。uids 的最後一個是正在做這件事的那個帳號：前面的沒寫成，他手上的代號還能用，再按一次就好 */
+const kick = (env, deps, uids) => kickOut(env, uids, (k, v, o) => put(env, deps, k, v, o));
 /** 這個帳號叫什麼（登入時對方給的名字）；沒有就是空的 */
 const nameOf = async (env, uid) => (await env.SESSIONS.get("wn:" + uid)) || "";
 const keepName = (env, uid, name) => env.SESSIONS.put("wn:" + uid, name, { expirationTtl: NAME_DAYS * 86400 });
@@ -407,10 +409,11 @@ async function unlink(env, ctx, deps, b) {
   if (!gone.length) return wayOf(me) === way ? no(`${WAYS[way]} 是這個帳號主要的登入方式，不能拿掉`) : no(`這個帳號沒有接 ${WAYS[way]}`);
   if (rec.todo.length) rec = await settle(env, deps, ctx, me, rec, true);      // 還沒搬完的先搬完，不然東西會留在拿掉的那一個裡面
   await Promise.all(gone.map((id) => env.SESSIONS.delete("idl:" + id)));       // 先讓它進不來，再改清單：中間斷掉的話，再按一次就好
+  const code = await kick(env, deps, [...rec.ids, me]);                        // 用拿掉的那一種登入過的手機，手上多半是合起來之後的代號：全部換一版才算真的拿掉
   const next = { ids: rec.ids.filter((id) => !gone.includes(id)), todo: rec.todo.filter((x) => !gone.includes(x.id)) };
   await put(env, deps, "idr:" + me, JSON.stringify({ v: 1, ...next }));
   await Promise.all(gone.map((id) => env.SESSIONS.delete("wn:" + id).catch(() => {})));      // 之後再用它登入，就是全新的帳號
-  return J({ ok: true, ways: waysOf(me, next) });
+  return J({ ok: true, t: await code(me), ways: waysOf(me, next) });
 }
 
 /* ------------------------------------------------------------------ 刪除帳號 */
@@ -463,6 +466,7 @@ async function erase(env, ctx, deps, b) {
   }
   if (isLine(me)) for (const n of names) if ((await env.SESSIONS.get("n:" + n)) === me) await env.SESSIONS.delete("n:" + n);
   await each(uids.flatMap((u) => ["ou:" + u, "dgu:" + u, "wn:" + u, "idl:" + u, "idr:" + u]), (k) => env.SESSIONS.delete(k));
+  await kick(env, deps, [...rec.ids, me]);
   return J({ ok: true });
 }
 

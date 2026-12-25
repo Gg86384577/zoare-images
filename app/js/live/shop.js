@@ -127,7 +127,7 @@ function adopt(t) {
 /** 更新會員和訂單；同時只跑一個 */
 export function refresh() {
   const mine = box.value, mark = wishMark();
-  busy ||= account().then((j) => { if (box.value === mine) take(j, { mark, known: adopt(j.t) }); }).catch((e) => { if (e.login) expire(); throw e; }).finally(() => { busy = null; });
+  busy ||= account().then((j) => { if (box.value === mine) take(j, { mark, known: adopt(j.t) }); }).catch((e) => { if (e.login) expire(mine); throw e; }).finally(() => { busy = null; });
   return busy;
 }
 const quiet = () => refresh().catch(() => {});
@@ -142,7 +142,8 @@ export const login = (to = "") => { location.href = at(`/shop/login?g=APP${to ? 
 /** 登入封面的三顆按鈕。LINE 走原本那條路；Google、Apple 走「票」（live/who.js）。不能登入會丟錯誤（訊息是給人看的） */
 export const signIn = async (way, to = "") => (way === "line" ? login(to) : who.begin(way, { to }));
 
-function expire() { box.drop(); restart(); }
+/** 伺服器說 used 這個登入代號不能用了：回到封面。那一次用的已經不是現在這一個（剛剛換過新的）就不算；別的視窗換過新的，重新打開會接著用 */
+function expire(used) { if (used !== box.value) return; box.drop(used); restart(); }
 /** 換到別的瀏覽器的時候，連結帶不帶得到登入：LINE 的可以；Google、Apple 的登入代號不放在網址上，換過去要再登入一次 */
 export const carries = () => /^U/.test(box.who);
 /**
@@ -184,7 +185,7 @@ export const cameBack = () => { if (!box.came()) return false; restart(); return
 /** 伺服器回的清單是這個人的才收（送到一半換人登入就不收） */
 const wishCall = async (path, body) => {
   const mine = box.value;
-  const j = await ask(path, { body: { t: mine, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(); throw e; });
+  const j = await ask(path, { body: { t: mine, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(mine); throw e; });
   if (box.value === mine && Array.isArray(j.wishes)) setWishesIf(wishMark(), j.wishes, j.ver);      // 比手上的還舊就不收（那個機房還沒看到剛剛改的）
   return j;
 };
@@ -210,7 +211,7 @@ function logout() { signedOut(); restart(); }
 /** 現在可以用哪幾種登入 */
 export const haveWays = who.haveWays;
 /** 登入過期的先回到封面，其他的錯誤交給畫面說 */
-const asked = (call) => call.catch((e) => { if (e.login) expire(); throw e; });
+const asked = (call) => { const mine = box.value; return call.catch((e) => { if (e.login) expire(mine); throw e; }); };
 
 /** 打開之後要接著問他的：{ ask: "old" } 第一次用 Google、Apple 來，問以前用 LINE 買過嗎｜{ join } 剛登入的那一個要跟現在這個帳號合在一起。拿過就沒了 */
 export const todo = () => { const x = next; next = null; return x; };
@@ -246,9 +247,10 @@ export async function join(back) {
 }
 /** 先不合：剛登入的那一個就當作沒這回事 */
 export const skipJoin = who.forget;
-/** 拿掉一種登入。回傳剩下哪幾種 */
+/** 拿掉一種登入。回傳剩下哪幾種。別支手機都要重新登入，這一支換成新的代號 */
 export async function dropWay(way) {
-  const { ways } = await asked(who.unlink(box.value, way));
+  const { ways, t } = await asked(who.unlink(box.value, way));
+  adopt(t);
   session.set((s) => ({ ...s, user: { ...s.user, ways } }));
   return ways;
 }
@@ -408,7 +410,7 @@ async function send(key, path, body) {
   setSending(key, rid);
   let r = null;
   try { r = await ask(path, { body: { t: mine, ...body, rid }, ms: 40000 }); } catch (e) {
-    if (e.login) expire();
+    if (e.login) expire(mine);
     else if (!e.net) setSending(key);                              // 伺服器清楚說不行：沒有成立，下次是新的一筆
     if (!e.net) throw e;
   }
@@ -513,8 +515,7 @@ async function payFee({ order: o, amount, pay: how }) {
 /* ---------- 改訂單 ---------- */
 
 async function change(path, body) {
-  let j;
-  try { j = await ask(path, { body: { t: box.value, ...body } }); } catch (e) { if (e.login) expire(); throw e; }
+  const j = await asked(ask(path, { body: { t: box.value, ...body } }));
   const o = keep(fitOrder(j.order, getItem, getPool));
   putOrder(o);
   soon();

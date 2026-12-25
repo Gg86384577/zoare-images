@@ -108,6 +108,14 @@ test("不能合的：說為什麼，不會一直問；登入到一半關掉 app�
   const x = await b.sign("google", "x", { want: "join", why: "access_denied" }); assert.match(x.say, /沒有加上 Google/); assert.equal(b.me(), BEA); b.p.off();
 });
 
+test("拿掉一種登入：這支手機照樣用，剛好在更新的那一次不會把他登出；別支手機要重新登入，會說為什麼", async () => {
+  const s = server(), a = app(s, { zo_t: await s.token() }), b = app(s, { zo_t: await s.token() }); await a.open(); await b.open(); await a.sign("google", "sub-1", { want: "join" }); await a.p.act("joinLook"); await a.settle(); const was = a.kept.zo_t;
+  // 更新到一半（伺服器回得慢）剛好拿掉：那一次用的是舊的代號，被退回來也不算過期
+  s.how = (p) => (p === "/shop/app" ? "slow" : ""); const late = a.p.act("glanceSync").catch(() => {}); assert.match((await a.p.act("dropWay", { way: "google" })).say, /Google/); s.how = () => ""; await late; await nap(700);
+  assert.equal(a.p.told.some((t) => t.name === "restart"), false); assert.notEqual(a.kept.zo_t, was); assert.equal(a.me(), ANN); await a.open(); assert.equal(a.p.now.login, false); assert.deepEqual(a.p.view("ways").rows.map((r) => r.act), ["", "add", "add"]); a.p.off();
+  await b.open(); assert.equal(b.p.now.login, true); assert.match(b.p.now.why, /再登入一次/); assert.equal(b.me(), ""); b.p.off();
+});
+
 test("通知：放在「我的」最上面，看過了伺服器記得；打開那一則才拿掉", async () => {
   const s = server(), a = app(s); await a.open(); await a.sign("google", "sub-1"); const at = Date.now();
   await addNotes(s.env, a.me(), [1, 2, 3, 4].map((i) => ({ id: "n" + i, at: at - i * 1000, t: "通知 " + i, ...(i === 1 ? { x: "看這裡 https://shop.test/a 。" } : { go: "wish" }) })));

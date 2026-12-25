@@ -99,7 +99,7 @@ export function waysView({ mine = ["line"], have = ["line"], inside = false } = 
   });
   return { title: "登入方式", rows, note: mine[0] === "line" ? "加上之後，用哪一種登入都是同一個帳號。" : "加上 LINE，訂單和到貨的消息會傳到你的 LINE。" };
 }
-export const dropSay = (way) => ({ title: `拿掉 ${wayName(way)}？`, text: `之後用 ${wayName(way)} 登入，會是另一個新的帳號，看不到這裡的訂單。`, yes: "拿掉", no: "先不要", done: `${wayName(way)} 拿掉了` });
+export const dropSay = (way) => ({ title: `拿掉 ${wayName(way)}？`, text: `之後用 ${wayName(way)} 登入，會是另一個新的帳號，看不到這裡的訂單。別支手機會登出，要再登入一次。`, yes: "拿掉", no: "先不要", done: `${wayName(way)} 拿掉了` });
 
 /* ------------------------------------------------------------------ 我的 → 設定 */
 

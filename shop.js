@@ -28,14 +28,31 @@ async function sign(env, uid) {
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(uid));
   return b64url(sig).slice(0, 22);
 }
+// 登入代號＝誰.簽名，後面可能接著第幾版（之前發出去的都沒有版次，照樣能用）。
+// 拿掉一種登入、刪除帳號的時候換一版（kickOut），之前發出去的就都不能用了：別支手機要重新登入。
+// tv:<…> 記著現在是哪一版（換的那個時間）。名字是算出來的，看不出是誰，所以刪除帳號之後也可以留著
+const CUT = 22, verOf36 = (x) => (/^[0-9a-z]{1,10}$/.test(x || "") ? parseInt(x, 36) : 0);
+const codeWith = async (env, uid, ver) => `${uid}.${await sign(env, ver ? `${uid}#${ver}` : uid)}${ver ? ver.toString(36) : ""}`;
+const verKey = async (env, uid) => "tv:" + (await sign(env, "tv:" + uid));
+const verNow = async (env, uid) => (env.SESSIONS ? verOf36(await env.SESSIONS.get(await verKey(env, uid))) : 0);
+/** 這個人現在的登入代號 */
+export const loginCode = async (env, uid) => codeWith(env, uid, await verNow(env, uid));
+/** 之前發給這幾個帳號的登入代號都不能用了。put＝寫一筆。回傳 (uid) => 新的代號（不用再讀資料庫：剛寫的不一定馬上看得到） */
+export async function kickOut(env, uids, put, now = Date.now()) {
+  for (const uid of uids) await put(await verKey(env, uid), now.toString(36), { expirationTtl: 400 * 86400 });
+  return (uid) => codeWith(env, uid, now);
+}
 export async function shopLink(env, uid) {
-  return `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}`;
+  return `${SHOP_BASE}/shop?t=${await loginCode(env, uid)}`;
 }
 /** 登入代號 → 是誰（LINE、Google、Apple 登入的都收，見 who-id.js）。後來跟別的帳號合在一起的，回合起來之後的那一個，手機裡存的舊代號不用重新登入 */
 async function verifyToken(env, t) {
-  const [uid, sig] = String(t || "").split(".");
-  if (!isUid(uid) || !sig) return null;
-  return (await sign(env, uid)) === sig ? await whoNow(env, uid) : null;
+  const [uid, code] = String(t || "").split(".");
+  if (!isUid(uid) || !code) return null;
+  const ver = verOf36(code.slice(CUT));
+  if ((await codeWith(env, uid, ver)) !== `${uid}.${code}`) return null;
+  const [now, who] = await Promise.all([verNow(env, uid), whoNow(env, uid)]);
+  return ver >= now ? who : null;                      // 比資料庫看到的還新：剛剛才換的，那個機房還沒看到，一樣收
 }
 export async function getTier(env, uid) {
   if (!env.SESSIONS) return "none";
@@ -465,10 +482,10 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
       if (!st || st.w !== "line") return Response.json({ ok: false, error: "登入的時間太久了" }, { status: 400 });
       return Response.json({ ok: true, url: landing(st, { k: await ticketFor(env, { u: uid, w: "line", n: name }, st.c) }, SHOP_BASE), ...(st.a || st.i ? {} : { out: true }) });
     }
-    if (g === "APP") return Response.json({ ok: true, url: `${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}${appBack(appTo(b.to))}` });
-    if (g.startsWith("DG")) return Response.json({ ok: true, url: `${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}` });
-    if (g.startsWith("WM")) return Response.json({ ok: true, url: `${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}` });
-    return Response.json({ ok: true, url: `${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}` });
+    if (g === "APP") return Response.json({ ok: true, url: `${SHOP_BASE}/app/?t=${await loginCode(env, uid)}${appBack(appTo(b.to))}` });
+    if (g.startsWith("DG")) return Response.json({ ok: true, url: `${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${await loginCode(env, uid)}` });
+    if (g.startsWith("WM")) return Response.json({ ok: true, url: `${SHOP_BASE}/women?t=${await loginCode(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}` });
+    return Response.json({ ok: true, url: `${SHOP_BASE}/shop?t=${await loginCode(env, uid)}${g ? "&cart=" + g : ""}` });
   }
   if (p === "/shop/callback") {
     // 從「票」那條路來的（app-who.js）：成功、取消、過期都回到 app，不停在這一頁
@@ -491,10 +508,10 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     if (!isLine(uid)) return bad("LINE 登入失敗，請再試一次");
     if (env.SESSIONS && id.name) await env.SESSIONS.put("wn:" + uid, String(id.name).slice(0, 40), { expirationTtl: 400 * 86400 }).catch(() => {});
     if (way) return back({ k: await ticketFor(env, { u: uid, w: "line", n: id.name }, st.c) });
-    if (g === "APP") return Response.redirect(`${SHOP_BASE}/app/?t=${uid}.${await sign(env, uid)}${appBack(to)}`, 302);
-    if (g.startsWith("DG")) return Response.redirect(`${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${uid}.${await sign(env, uid)}`, 302);
-    if (g.startsWith("WM")) return Response.redirect(`${SHOP_BASE}/women?t=${uid}.${await sign(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}`, 302);
-    return Response.redirect(`${SHOP_BASE}/shop?t=${uid}.${await sign(env, uid)}${g ? "&cart=" + g : ""}`, 302);
+    if (g === "APP") return Response.redirect(`${SHOP_BASE}/app/?t=${await loginCode(env, uid)}${appBack(to)}`, 302);
+    if (g.startsWith("DG")) return Response.redirect(`${SHOP_BASE}/daigou${g.length > 2 ? "/p/" + g.slice(2) : ""}?t=${await loginCode(env, uid)}`, 302);
+    if (g.startsWith("WM")) return Response.redirect(`${SHOP_BASE}/women?t=${await loginCode(env, uid)}${g.length > 2 ? "&cart=" + g.slice(2) : ""}`, 302);
+    return Response.redirect(`${SHOP_BASE}/shop?t=${await loginCode(env, uid)}${g ? "&cart=" + g : ""}`, 302);
   }
   if (p === "/shop/catalog") {
     // 商品清單很大：算好的結果存成文字（記憶體＋KV），同一版本／匯率／結單規則只算一次，避免每台伺服器都重算而逾時
@@ -746,7 +763,7 @@ export async function packAccess(env, uid) {
   if ((await getTier(env, uid)) === "vip") return { ok: true, full: true, why: "vip" };
   return { ok: true, full: false, why: "free" };
 }
-export async function packLink(env, uid) { return `${SHOP_BASE}/shop/pack?t=${uid}.${await sign(env, uid)}`; }
+export async function packLink(env, uid) { return `${SHOP_BASE}/shop/pack?t=${await loginCode(env, uid)}`; }
 // 付款後開通：回傳要附在付款通知後面的文字
 async function grantPack(env, o) {
   const days = (o.lines || []).filter((l) => l.mem === "pack").reduce((a, l) => a + (l.pd || 7) * (l.q || 1), 0);
