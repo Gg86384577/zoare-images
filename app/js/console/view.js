@@ -1,7 +1,7 @@
 // 調度台 — 畫面共用的小工具：把資料層的任務變成畫面要的樣子、狀態與輕重緩急的說法、時間文字
 // 樹狀圖的畫法在 treeview.js；這裡管「資料 → 畫面要的資料」和幾個到處都會用到的小零件。
 
-import { html } from "../core/dom.js";
+import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { hm, rel } from "../core/format.js";
 import { nav } from "../core/app.js";
@@ -9,6 +9,7 @@ import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
 import { desk, clockNow, getTask, getSkill, plan, undoRules, toggleSkill, viewCtx } from "../data/console.js";
 import { takeBack } from "../data/handover.js";
+import { link, linkNote } from "../data/work.js";
 import { getModule, taskView, taskState, periodText, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, StateTag } from "./treeview.js";
 
@@ -43,8 +44,26 @@ export function LevelBadge(level) {
   return StateTag(level === "P1" ? "is-stuck" : "", (LEVEL[level] || LEVEL.P4).label);
 }
 
-/** 正式版才出現：bot 還沒接上，這裡的事是模擬的，不要讓他以為真的在做（預覽版整個都是示範，不用另外講） */
-export const SimNote = () => (LIVE ? html`<p class="sim-note">${icon("info")}<span><b>bot 還沒接上。</b>只走流程，不會真的發文、下單。</span></p>` : null);
+/**
+ * 正式版才出現的那一條：還沒有 AI 接上、很久沒人來領、別支手機在分配（什麼時候出現、寫什麼在 data/work.js 的 linkNote）。
+ * 接上了就自己不見；預覽版整個都是示範，不用另外講。
+ */
+export function SimNote() {
+  if (!LIVE) return null;
+  const box = html`<div class="sim-box"></div>`;
+  let was = "", seen = false;
+  const draw = () => {
+    if (box.isConnected) seen = true; else if (seen) { off(); clearInterval(timer); return; }      // 那一頁收掉了
+    const x = linkNote(), now = JSON.stringify(x);
+    if (now === was) return;
+    was = now;
+    mount(box, x && html`<div class="sim-note">${icon(x.go === "mine" ? "phone" : "info")}<span class="grow"><b>${x.b}</b>${x.t}</span>
+      <button class="btn btn-soft btn-sm" type="button" @click=${x.go === "link" ? () => nav.push("link") : (e) => { e.currentTarget.disabled = true; import("./link.js").then((m) => m.linkMine()).finally(() => { was = ""; draw(); }); }}>${x.label}</button></div>`);
+  };
+  const off = link.subscribe(draw), timer = setInterval(draw, 60e3);      // 「三小時沒來」是時間到了才變的，不會有人通知
+  draw();
+  return box;
+}
 /** 示範時間的按鈕（暫停、繼續）：正式版的時間就是真的時間，不用 */
 export const isLive = !!LIVE;
 

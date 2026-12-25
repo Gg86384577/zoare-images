@@ -18,6 +18,7 @@ import {
   usage, monthReport, monthlyDigest, markDigestSeen, listMonths, chartColors, hoursText, perJobText, dayText, sp, STATE_NAME,
   readLook, saveLook, saveFee, outlook, nextReset, whereToLook, lastMove, hideMove, undoMove, skipTip, showDemo,
 } from "../data/usage.js";
+import { linkedAis } from "../data/work.js";
 import { BotFace, AiMark } from "./botface.js";
 import { paint } from "./inbox.js";
 import { isLive, StateTag } from "./view.js";
@@ -314,7 +315,7 @@ export default function UsageScreen({ params = {} }) {
         ${li("x", "這裡數不到的", "你自己打開 Claude、ChatGPT、Grok 用掉的。所以這裡的件數，不等於官方算的用量。")}
         ${li("edit", "官方用量要你自己填", "Claude、ChatGPT、Grok Bot 的個人方案，官方說明裡都找不到讓別的 app 讀用量的辦法（2026 年 12 月查的）。去它的用量頁看一眼，填進來就好。")}
         ${li("clock", "什麼時候會用完是估的", "用你填的數字，照這一輪到現在的速度往後推。")}
-        ${isLive ? li("info", "為什麼現在是 0", "bot 還沒接上。接上之後，每做完一站就記一件；你填的官方用量和月費會留著。") : li("info", "哪些是示範", `標「示範」的數字是編出來給你看樣子的。調度台現在跑的事情也還是示範，接上你真的 bot 之後，數到的才是真的。${r.counted ? `${r.isNow ? "這個月" : r.name}有 ${num(r.counted)} 件是在這裡一站一站數到的。` : ""}`)}
+        ${isLive ? li("info", "為什麼現在是 0", `${linkedAis().length ? "還沒有做完的事" : "還沒有 AI 接上"}。每做完一站就記一件；你填的官方用量和月費會留著。`) : li("info", "哪些是示範", `標「示範」的數字是編出來給你看樣子的。調度台現在跑的事情也還是示範，接上你真的 bot 之後，數到的才是真的。${r.counted ? `${r.isNow ? "這個月" : r.name}有 ${num(r.counted)} 件是在這裡一站一站數到的。` : ""}`)}
       </ul>
       ${at ? html`<button class="btn btn-soft btn-block" type="button" @click=${() => { showDemo(!on); toast(on ? "示範數字收起來了，只留數到的和你填的" : "示範數字放回來了", { icon: "eye" }); }}>${icon("eye")}${on ? "把示範數字收起來" : "放回示範數字"}</button>` : null}
     </div></details>`;

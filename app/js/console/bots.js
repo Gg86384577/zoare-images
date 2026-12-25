@@ -47,10 +47,13 @@ const COUNTS = [["run", "個正在做"], ["wait", "個等你同意"], ["stuck", 
 export const caseSay = (c, v) => ({ meta: [c.recur || (LEVEL[c.level] || LEVEL.P4).label, v?.etaText].filter(Boolean).join("・"), sum: COUNTS.filter(([k]) => c.count[k]).map(([k, t]) => `${c.count[k]} ${t}`), st: TASK_STATE[v?.state] || TASK_STATE.queued });
 /** 全部 bot 最下面三條路 */
 export const WAYS = [
+  { to: "link", icon: "link", title: "接上 AI", text: "一家接一次，它們就自己來領工作" },
   { to: "projects", icon: "folder", title: "專案與記憶", text: "每個 AI 記得什麼、東西放在哪" },
   { to: "", icon: "plus", title: "加一個 AI", text: "還有別的 AI 在幫你做事，也放進來" },
   { to: "modules", icon: "sliders", title: "功能開關與技能", text: "哪些功能要開、你說過的「以後都…」" },
 ];
+/** 會自己長出 bot 的那兩家：標題下面寫一句 */
+export const groupNote = (ai) => (/claude/i.test(ai.name) ? "開新專案、新 Code，會自己加進來" : /gpt/i.test(ai.name) ? "開新專案、新 Codex，會自己加進來" : "");
 export const groupSay = ({ total, work }) => `${total} 個${work ? `・${work} 個在做` : ""}`;
 /** 剛交代的那件事：調度員點了誰的名 */
 export const callOf = (t) => (!t || t.state === "draft" || t.state === "cancelled" ? null : { kick: `${chiefName()}剛派出去`, title: t.title, text: rollCall(t) });
@@ -171,6 +174,7 @@ export default function BotsScreen({ params }) {
     return html`<section class="section part" aria-label="AI 用量">${UsageStrip()}</section>
       ${f.byAi.map(({ ai, total, work }) => html`<section class="section part bt-group" aria-label=${ai.name}>
         <button class="section-head bt-group-head" type="button" @click=${() => AiSheet(ai.id)}>${AiMark(ai)}<b class="t-h1 clamp-1">${ai.name}</b><span class="sec-more">${groupSay({ total, work })}${icon("chev-r", "ic-xs")}</span></button>
+        ${groupNote(ai) ? html`<p class="t-caption t-2 bt-grows">${groupNote(ai)}</p>` : null}
         <div class="bt-seats">${f.bots.filter((b) => b.ai === ai.id).map((b) => Seat(b, () => BotSheet(b.id)))}${AddSeat(() => BotEditor(null, { ai: ai.id }))}</div>
       </section>`)}
       <section class="section part"><div class="list">

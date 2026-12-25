@@ -376,7 +376,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .toast > .ic { box-sizing: border-box; width: 36px; height: 36px; padding: 9px; border-radius: 12px; background: var(--ink); color: var(--paper); }
 .toast > span { flex: 1; min-width: 0; }
 .toast.has-act { padding-right: 6px; }
-.toast-act { flex-shrink: 0; min-height: var(--tap); margin: calc(var(--s2) * -1) 0; padding: 0 12px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; pointer-events: auto; }
+.toast-act { flex-shrink: 0; min-width: var(--tap); min-height: var(--tap); margin: calc(var(--s2) * -1) 0; padding: 0 12px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; pointer-events: auto; }
 
 /* ---------- 骨架：還沒載好的淡灰塊 ---------- */
 .skeleton { border-radius: var(--r2); background: var(--surface-2); animation: breathe 1.8s ease-in-out infinite; }

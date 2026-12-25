@@ -94,6 +94,7 @@ button.list-row.bt-row:active { background: none; opacity: .65; }
 /* ---------- 全部 bot：一家 AI 一段，底下排成型錄 ---------- */
 .bt-group-head { align-items: center; min-height: var(--tap); text-align: left; }
 .bt-group-head > .t-h1 { flex: 1; min-width: 0; }
+.bt-grows { margin: -10px 0 0; }
 .bt-seats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; }
 .bt-seat { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; font-size: var(--fs-micro); font-weight: 500; line-height: 1.45; text-align: left; color: var(--text-1); }
 .bt-seat-i { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 108px; margin-bottom: 6px; border-radius: 20px; background: var(--grey); }
@@ -109,6 +110,8 @@ button.list-row.bt-row:active { background: none; opacity: .65; }
 .bt-face-btn .bf { --d: 104px; }
 .bt-stage-acts { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .bt-me { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-caption); line-height: 1.5; }
+.bt-me-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.bt-me-ai .cx-tag { background: var(--surface-2); }
 .bt-me-job { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font-size: var(--fs-caption); line-height: 1.5; color: var(--text-1); }
 .bt-fn-main { display: flex; align-items: center; flex: 1; min-width: 0; min-height: var(--tap); text-align: left; }
 .bt-stage.is-count p { flex: 1; font-size: var(--fs-caption); line-height: 1.5; }

@@ -8,6 +8,7 @@ import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { SectionHead } from "../core/section.js";
 import { copyText } from "../core/copy.js";
+import { LIVE } from "../config.js";
 import { canListen, canSpeak } from "../core/speech.js";
 import { isAuto } from "../data/console.js";
 import { chiefName } from "../data/crew.js";
@@ -59,7 +60,7 @@ export default function SiriScreen() {
           ${Way(2, `「嘿 Siri，${NAME}」`, "用 iPhone 的「捷徑」設定一次就好", at.why ? Badge("", "上線後能用") : Badge("", "可以設定"))}
           ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開就接著做", Badge("", "App Store 版才有"))}
         </ol>
-        <p class="sr-p">現在 bot 還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>
+        ${LIVE ? null : html`<p class="sr-p">現在 bot 還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>`}
       </section>
 
       <section class="section part" aria-label="設定步驟">

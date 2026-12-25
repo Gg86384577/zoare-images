@@ -321,6 +321,10 @@ export async function botsAdmin(request, env, url, now = Date.now()) {
       const { z, ...keys } = (await read(env, ["qb:key"], now)).get("qb:key") || {}, next = { ...keys };
       for (const ai of ais) { if (b.off) delete next[ai]; else if (!next[ai] || b.fresh) next[ai] = hex(crypto.getRandomValues(new Uint8Array(16))); }
       if (JSON.stringify(next) !== JSON.stringify(keys)) await put(env, "qb:key", next, 0, now);
+      if (b.fresh || b.off) {      // 換了新的、停用了：來過的時間從頭算，手機上才看得出新的貼好了沒
+        const into = (await read(env, ["qb:in"], now)).get("qb:in"), gone = ais.filter((ai) => into?.seen?.[ai]);
+        if (gone.length) await put(env, "qb:in", { ...into, seen: Object.fromEntries(Object.entries(into.seen).filter(([k]) => !gone.includes(k))) }, 0, now);
+      }
       return J(await stateOf(env, url, now));
     }
     if (how !== "POST" || !b.plan) return J({ ok: false, error: "找不到這個網址" }, 404);

@@ -153,3 +153,34 @@
 @media (prefers-reduced-motion: reduce) {
   .sr-call .vo-halo, .sr-call .vo-mark i, .sr-phone.is-name i { animation: none !important; }
 }
+
+/* ============ 「接上 AI」（js/console/link.js），步驟的樣子跟上面「嘿 Siri」共用 .sr- ============ */
+/* 小樹狀圖：調度員在上面，一家一條線。接上的是實線、有東西在往下跑；還沒接的是虛線 */
+.mast.ln-top > .ln-map { display: flex; flex-direction: column; align-items: center; margin: 20px auto 0; width: 100%; max-width: calc(var(--n) * 92px); }
+.ln-hub .bf { --d: 72px; }
+.ln-lines { display: block; width: 100%; height: auto; margin-top: 2px; overflow: visible; fill: none; stroke: var(--hairline-strong); stroke-width: 1.6; stroke-linecap: round; }
+.ln-lines .is-none { stroke-dasharray: 1 6; }
+.ln-lines .is-on, .ln-lines .is-idle, .ln-lines .is-away { stroke: var(--ink); }
+.ln-lines .ln-go { stroke: var(--paper); stroke-width: 5; stroke-dasharray: 0 100; stroke-dashoffset: 0; animation: ln-go 2.6s var(--ease-in-out) calc(var(--i) * 420ms) infinite backwards; }
+@keyframes ln-go { 0% { stroke-dashoffset: 0; opacity: 0; } 12% { opacity: 1; } 62% { opacity: 1; } 74%, 100% { stroke-dashoffset: -100; opacity: 0; } }
+.ln-ways { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: 100%; }
+.ln-ways > span { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; font-size: var(--fs-caption); font-weight: 600; line-height: 1.35; text-align: center; }
+.ln-ways .is-none { font-weight: 500; color: var(--text-2); }
+.ln-mark { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; background: var(--paper); }
+.ln-mark .ai-mark { transform: scale(1.35); }
+.ln-ways .is-none .ln-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
+.ln-row { gap: 14px; min-height: 74px; }
+.ln-row .ln-mark, .ln-one .ln-mark { background: var(--grey); }
+.ln-row .t-caption, .ln-joined .t-caption { line-height: 1.55; text-wrap: pretty; }
+.ln-one { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.mast.ln-top > .ln-one { margin-top: 4px; }
+.mast.ln-top > .ln-one .ln-mark { background: var(--paper); }
+.ln-joined { gap: 12px; min-height: 70px; }
+.ln-joined .bf { --d: 44px; flex: none; }
+.ln-mine { gap: 16px; align-items: flex-start; }
+.ln-mine > .list { width: 100%; }
+.sr-n.is-ok .ic { width: 16px; height: 16px; stroke-width: 3; animation: fx-pop var(--t-slow) var(--slap); }
+.sr-p.ln-hint { padding-left: 12px; border-left: 2px solid var(--hairline-strong); font-size: var(--fs-caption); }
+.ln .sr-code { overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { .ln-lines .ln-go { display: none; } }

@@ -12,6 +12,7 @@
 
 import { createStore } from "../core/store.js";
 import { sp } from "../core/format.js";
+import { LIVE } from "../config.js";
 import { desk, clockNow, rework, setReady, turnId, turnOf, turnTask, showsFirst, fixesItself, goesFree, ranToday } from "./console.js";
 import { getModule, stepsFor, nextRun, missOf, onBan, bySelf, isJot, byTurn, kindStateOf, AUTO_NOTE, ONCE_NOTE, MIN, HOUR, DAY } from "./dispatch.js";
 import { stagesOf } from "./stages.js";
@@ -31,10 +32,20 @@ export const link = createStore("link", { urls: {}, seen: {}, at: 0, dev: "", ot
 
 /** 這一家現在怎樣：none 還沒接上｜idle 接上了、還沒來領過工作｜on 最近有來｜away 很久沒來 */
 export function aiState(id, now = Date.now()) {
-  const x = link.get().seen[id];
+  const x = link.get().urls[id] && link.get().seen[id];      // 網址停用了，以前來過也不算
   return !x ? "none" : !x.w ? "idle" : now - x.w < SEEN ? "on" : "away";
 }
-export const linkedAis = () => listAis().filter((a) => link.get().seen[a.id]);
+export const linkedAis = () => listAis().filter((a) => aiState(a.id) !== "none");
+/** 每一頁最上面那一條（正式版）：沒有人接上、很久沒人來、別支手機在分配的時候才出現。go＝link 去「接上 AI」｜mine 改用這一支 */
+export function linkNote(now = Date.now()) {
+  const s = link.get();
+  if (!LIVE || !s.at) return null;      // 還沒跟伺服器對過：先不要嚇他
+  if (s.other) return { b: "另一支手機在分配工作", t: "要從這裡交代，就改用這一支", go: "mine", label: "改用這支" };
+  const ks = listAis().map((a) => aiState(a.id, now));
+  if (ks.every((k) => k === "none")) return { b: "還沒有 AI 接上", t: "交代的事先排好，接上就開始做", go: "link", label: "接上 AI" };
+  if (!ks.includes("on")) return { b: ks.includes("away") ? "三小時沒有 AI 來領工作了" : "接上了，還沒有 AI 來領工作", t: "去跟它說一聲「領工作」", go: "link", label: "看哪一家" };
+  return null;
+}
 /** 老闆點名要這一家做的：等它來，不自動換人（它說做不了才換） */
 const picked = (x) => !!x.pick;
 const free = (x) => { const m = getModule(x.module); return !ONLY.has(x.module) && !(m?.out && !(x.gate && !x.approved)) && !(x.approved && x.gate?.hard); };      // 別家也可以接手的（真的要送出去的不換人）

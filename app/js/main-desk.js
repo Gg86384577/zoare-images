@@ -29,6 +29,7 @@ const opened = startApp({
     mind: () => import("./console/mind.js"),
     usage: () => import("./console/usage.js"),
     siri: () => import("./console/siri.js"),
+    link: () => import("./console/link.js"),
     install: () => import("./console/install.js"),
     // 後台：客人的訂單、叫貨、寄貨、營業額
     office: () => import("./console/office.js"),

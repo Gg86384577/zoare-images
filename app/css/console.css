@@ -186,3 +186,6 @@ button.ov-feed-row:active { opacity: .6; }
 .sim-note { display: flex; align-items: flex-start; gap: 9px; margin: 14px var(--s6) 0; padding: 12px 14px; border-radius: 14px; background: var(--grey); color: var(--ink); font-size: var(--fs-caption); line-height: 1.55; }
 .sim-note .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 .sim-note b { font-weight: 700; }
+.sim-note > .grow b { display: block; }
+.sim-box > .sim-note { align-items: center; animation: fx-fade var(--t-base) linear; }
+.sim-box > .sim-note .btn { flex: none; background: var(--paper); }

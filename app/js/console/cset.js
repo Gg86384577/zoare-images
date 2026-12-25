@@ -25,6 +25,7 @@ import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { offerApp } from "../core/getapp.js";
 import { dailyOn } from "../data/daily.js";
 import { EVERY, everyNote, flipDaily } from "./everyday.js";
+import { LINK, linkShort } from "./link.js";
 
 let before = null;         // 剛剛重設／清空掉的：拿回來用
 let after = [];            // 重設完那一刻有的東西：再按一次的時候，比得出你後來有沒有再加新的
@@ -70,7 +71,8 @@ export default function ConsoleSettingsScreen() {
     const did = feed.filter((f) => f.kind === "auto" || f.kind === "fix").slice(0, 5);
     paint(didHost, JSON.stringify(did.map((f) => [f.id, feedSig(f)])), () => (did.length ? html`<ol class="ov-feed">${did.map((f) => html`<li>${FeedRow(f)}</li>`)}</ol>` : html`<p class="t-body t-2">還沒有。之後沒問你就做的、自己解決的，都會列在這裡。</p>`));
     const c = memoryCount();
-    paint(brainHost, JSON.stringify([c, skills.length]), () => html`<div class="list">
+    paint(brainHost, JSON.stringify([c, skills.length, linkShort()]), () => html`<div class="list">
+      ${Go("link", LINK.title, linkShort(), () => nav.push("link"))}
       ${Go("refresh", EVERY.title, "多久做一次、幾點到幾點、今天做了幾次", () => nav.tab("schedule", { view: "recur" }))}
       ${Go("layers", "專案與記憶", `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`, () => nav.push("projects"))}
       ${Go("sliders", "功能與技能", `你說過的「以後都…」有 ${skills.length} 條`, () => nav.push("modules", { tab: "skills" }))}
