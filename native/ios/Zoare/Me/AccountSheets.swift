@@ -1,0 +1,155 @@
+import SwiftUI
+
+// 我的 → 設定裡的面板：通知、登入方式、隱私權、刪除帳號
+
+/// 一則通知：有內容的按了展開來看，只有一句的直接去那張訂單、那個商品
+struct NoteRow: View {
+    let n: Note
+    /// 要去別頁之前（在面板裡的先把面板關掉）
+    var leave: (() -> Void)?
+    @Environment(Shell.self) private var shell
+    @State private var wide = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { if n.parts.isEmpty { go() } else { withAnimation(.glide) { wide.toggle() } } } label: {
+                HStack(spacing: 10) {
+                    Text(n.title).font(.body.weight(.bold)).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Text(n.day).font(.note).foregroundStyle(Color.ink2)
+                    if can { Image(systemName: n.parts.isEmpty ? "chevron.right" : "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2).rotationEffect(.degrees(wide ? 180 : 0)) }
+                }
+                .frame(minHeight: 52).contentShape(Rectangle())
+            }
+            .buttonStyle(.card).disabled(!can)
+            if wide {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(words).font(.subheadline).tint(.ink).textSelection(.enabled)
+                    if let g = n.go { Button(g.say) { go() }.buttonStyle(.soft) }
+                }
+                .padding(.bottom, 14).transition(.opacity)
+            }
+        }
+    }
+    private var can: Bool { !n.parts.isEmpty || n.go != nil }
+    /// 內容裡的網址可以點
+    private var words: AttributedString {
+        n.parts.reduce(into: AttributedString()) { all, p in
+            var one = AttributedString(p.text)
+            if p.link { one.link = URL(string: p.text); one.underlineStyle = Text.LineStyle(pattern: .solid) }
+            all += one
+        }
+    }
+    private func go() {
+        guard let g = n.go else { return }
+        leave?()
+        Task {
+            if leave != nil { try? await Task.sleep(for: .milliseconds(350)) }          // 面板收好再換頁
+            shell.go(g.name, g.params)
+            await shell.act("noteOpen", ["id": .str(n.id)])
+        }
+    }
+}
+struct NotesSheet: View {
+    @Environment(Shell.self) private var shell
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Load("notes") { (m: Notes) in
+            Sheet(title: m.title) {
+                if m.list.isEmpty { Text(m.none).font(.body).foregroundStyle(Color.ink2) }
+                VStack(spacing: 0) { ForEach(m.list) { n in NoteRow(n: n) { dismiss() }; if n.id != m.list.last?.id { Hair() } } }
+            }
+        }
+        .task { await shell.act("noteSeen") }
+    }
+}
+
+/// 登入方式：加上另一種、拿掉一種
+struct WaysSheet: View {
+    @Environment(Shell.self) private var shell
+    @Environment(\.dismiss) private var dismiss
+    @State private var drop: Sure?
+    @State private var way = ""
+    private struct Out: Decodable { var say: String }
+    var body: some View {
+        Load("ways") { (m: Ways) in
+            Sheet(title: m.title) {
+                VStack(spacing: 0) { ForEach(m.rows) { r in row(r); if r.id != m.rows.last?.id { Hair() } } }
+                Text(m.note).font(.note).foregroundStyle(Color.ink2)
+            }
+        }
+        .asks($drop, role: .destructive) { Task { let o = await shell.act("dropWay", ["way": .str(way)], as: Out.self); dismiss(); if let o { shell.say(o.say) } } }
+    }
+    private func row(_ r: Ways.One) -> some View {
+        HStack(spacing: 13) {
+            WayMark(way: r.way, size: 23)
+            VStack(alignment: .leading, spacing: 2) { Text(r.name).font(.body.weight(.bold)); if !r.note.isEmpty { Text(r.note).font(.note).foregroundStyle(Color.ink2) } }.accessibilityElement(children: .combine)
+            Spacer(minLength: 8)
+            if r.act == "add" { Button(r.go) { add(r.way) }.buttonStyle(.soft).accessibilityLabel("\(r.go) \(r.name)") }
+            if r.act == "drop" { UnderLink(r.go) { way = r.way; drop = r.drop }.accessibilityLabel("\(r.go) \(r.name)") }
+        }
+        .frame(minHeight: 64)
+    }
+    /// 登入視窗要從最外面打開，所以這一張先收起來
+    private func add(_ way: String) { dismiss(); Task { try? await Task.sleep(for: .milliseconds(450)); shell.sign = SignIn(way: way, want: "join") } }
+}
+
+struct PrivacySheet: View {
+    @Environment(Shell.self) private var shell
+    var body: some View {
+        Load("privacy") { (m: Privacy) in
+            Sheet(title: m.title) {
+                if !m.need.isEmpty { Text(m.need).font(.note.weight(.medium)).padding(14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(shell.theme["lemon"].soft) } }
+                ForEach(m.lead, id: \.self) { Text($0).font(.body) }
+                VStack(spacing: 0) { ForEach(m.rows, id: \.self) { r in KV(k: r.first ?? "", v: r.last ?? ""); Hair() } }
+            }
+        }
+    }
+}
+
+/// 刪除帳號：先看能不能刪、會不見什麼；同一顆按鈕要按兩次才真的刪
+struct GoodbyeSheet: View {
+    @Environment(Shell.self) private var shell
+    @Environment(\.dismiss) private var dismiss
+    @State private var m: Goodbye?
+    @State private var why: String?
+    @State private var sure = false
+    @State private var busy = false
+    var body: some View {
+        Sheet(title: m?.title ?? "刪除帳號") {
+            if let m { page(m) }
+            else if let why { Text(why).font(.body); Button("再試一次") { self.why = nil; Task { await look() } }.buttonStyle(.softWide) }
+            else { HStack(spacing: 10) { ProgressView(); Text("正在看有沒有還沒完成的訂單…").font(.body).foregroundStyle(Color.ink2) }.frame(minHeight: 90) }
+        }
+        .interactiveDismissDisabled(busy)
+        .task { await look() }
+        .sensoryFeedback(.warning, trigger: sure) { _, on in on }
+    }
+    @ViewBuilder private func page(_ m: Goodbye) -> some View {
+        Text(m.text).font(.body)
+        if m.ok {
+            VStack(alignment: .leading, spacing: 10) { ForEach(m.gone, id: \.self) { t in HStack(alignment: .firstTextBaseline, spacing: 10) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)); Text(t).font(.body.weight(.semibold)) }.accessibilityElement(children: .combine) } }
+            if !m.keep.isEmpty { Text(m.keep).font(.note).foregroundStyle(Color.ink2) }
+            if let why { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
+            HStack(spacing: 10) {
+                Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)).disabled(busy)
+                Button { press() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(sure ? m.sure : m.yes) } }.buttonStyle(ZoButton(kind: sure ? .stamp : .soft, wide: true)).disabled(busy)
+            }
+        } else {
+            VStack(spacing: 0) { ForEach(m.open, id: \.self) { id in Button { dismiss(); Task { try? await Task.sleep(for: .milliseconds(350)); shell.go("order", ["id": .str(id)]) } } label: { ListRow(title: "訂單 \(id)", text: "") }.buttonStyle(.card); Hair() } }
+            Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ink, wide: true))
+        }
+    }
+    private func look() async {
+        let r = await shell.attempt("gone", as: Goodbye.self)
+        withAnimation(.glide) { m = r.ok; why = r.why }
+    }
+    private func press() {
+        guard sure else { withAnimation(.slap) { sure = true }; return }
+        busy = true; why = nil
+        Task {
+            let r = await shell.attempt("gone", ["sure": true], as: Goodbye?.self)
+            busy = false; sure = false
+            if let w = r.why { withAnimation(.slap) { why = w } } else if let again = r.ok ?? nil { withAnimation(.glide) { m = again } } else { dismiss() }          // 刪好了：大腦會重新打開，回到封面
+        }
+    }
+}

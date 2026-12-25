@@ -190,7 +190,8 @@ Object.assign(doc, { hidden: false, cookie: "", documentElement: { dataset: conf
 globalThis.document = doc;
 globalThis.navigator = { userAgent: "ZOARE iPhone app", onLine: true, maxTouchPoints: 5, language: "zh-TW" };
 globalThis.location = { search: "", pathname: "/app/", hash: "", origin: conf.live || conf.web || "", href: "" };
-globalThis.history = { state: null, replaceState() {}, pushState() {} };
+const move = (state, _, url) => { globalThis.history.state = state; if (url != null) { const { pathname, search, hash } = new globalThis.URL(url, `https://app.local${globalThis.location.pathname}`); Object.assign(globalThis.location, { pathname, search, hash }); } };
+globalThis.history = { state: null, replaceState: move, pushState: move };
 /** app 到背後去、回到前面（Swift 會叫）：規則裡「回來就更新」「離開前先送出去」都看這個 */
 globalThis.ZO_AWAKE = (on) => { if (doc.hidden === !on) return; doc.hidden = !on; doc.dispatchEvent({ type: "visibilitychange" }); };
 globalThis.ZO_ONLINE = (on) => { globalThis.navigator.onLine = on; };

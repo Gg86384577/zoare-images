@@ -12,6 +12,7 @@ const FIT = {
   home: "Home", browse: "Browse", product: (v) => (v.gone ? null : "Product"), theme: "Theme.Raw", orders: "Orders", me: "Me", pools: "Pools", member: "Member", wish: "Wish", help: "Help",
   cart: (v) => (v.empty ? null : "Cart"), checkout: (v) => (v.blocked ? null : "Checkout"), paid: (v) => (v.gone ? null : "Paid"), order: (v) => (v.gone ? null : "Order"), fee: (v) => (v.gone ? null : "FeeForm"), pool: (v) => (v.gone ? null : "PoolSheet"),
   dproduct: (v) => (v.gone ? null : "Proxy"), wproduct: (v) => (v.gone ? null : "Look"),
+  cover: "Cover", notes: "Notes", ways: "Ways", privacy: "Privacy", leave: "Sure",
 };
 test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", async () => {
   const p = phone(), bad = new Set(), seen = {};
@@ -24,6 +25,8 @@ test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", asy
     for (const status of ["all", "pay", "doing", "done"]) for (const o of see("orders", { status }).list) { see("order", { id: o.id }); see("paid", { id: o.id }); see("fee", { id: o.id }); }
   };
   all();
+  for (const x of [{}, { why: "登入過期了", say: "" }, { offline: "連不上" }]) see("cover", x);
+  for (const way of ["google", "apple", "line"]) { await p.act("demoLogin", { way }); await p.boot(); for (const n of ["me", "notes", "ways", "privacy", "leave"]) see(n); if (way !== "line") { await p.act("signIn", { way: "line", want: "join" }); see("ways"); see("notes"); } }
   for (const line of ["jp", "women", "daigou"]) { await p.act("line", { line }); see("home"); see("browse"); see("browse", { q: "沒有這種東西" }); }
   for (const x of see("pools").parts.flatMap((b) => b.list).slice(0, 12)) see("pool", { id: x.id });
   for (const id of ["p031", "p046", "p079", "p035", "p006"]) { see("product", { id }); see("product", { id, qty: 24, small: true }); }

@@ -52,6 +52,10 @@ export function demoSign(way) {
   if (way === "line") clearNotes(); else seedNotes();
   return way === "line" ? null : { ask: "old", way };
 }
+/** 示範版：加上、拿掉一種登入，說以前用 LINE 買過。都只改這台裝置上的，回傳要說給他聽的那一句；不碰畫面 */
+export function demoAdd(way) { const mine = waysOf(session.get().user); demoWays(way === "line" ? ["line", ...mine] : [...mine, way]); if (way === "line") clearNotes(); return DEMO.add(way); }
+export function demoDrop(way) { demoWays(waysOf(session.get().user).filter((w) => w !== way)); return DEMO.drop(way); }
+export function demoOld() { demoWays(["line", ...waysOf(session.get().user).filter((w) => w !== "line")]); clearNotes(); return DEMO.old; }
 /** 示範版：刪除帳號，把這台裝置上 goneSay 寫的那些清掉；不碰畫面 */
 export function demoGone() { resetSession(); favs.reset(); wishes.reset(); clearNotes(); clearWay(); }
 export function demoIn(way) {
@@ -65,9 +69,7 @@ export async function follow(x) {
   if (x.join) return joinUp(x.join);
   if (x.ask !== "old" || !(await confirmSheet(ASK_OLD))) return;
   if (isLive()) return (await server()).oldLine().catch((e) => toast(e.message, { icon: "alert", ms: 5200 }));
-  demoWays(["line", ...waysOf(session.get().user).filter((w) => w !== "line")]);
-  clearNotes();
-  toast(DEMO.old, { icon: "info", ms: 4600 });
+  toast(demoOld(), { icon: "info", ms: 4600 });
 }
 
 /** 沒收到回應、太多人：再按一次就好；其他的是真的不行 */
@@ -109,7 +111,7 @@ export function openWays() {
   let host, note;
   const mine = () => waysOf(session.get().user), view = () => waysView({ mine: mine(), have: haveNow(), inside: !!LIVE && place().inside });
   async function add(w) {
-    if (!isLive()) { demoWays(w === "line" ? ["line", ...mine()] : [...mine(), w]); if (w === "line") clearNotes(); paint(); return toast(DEMO.add(w), { icon: "info", ms: 4600 }); }
+    if (!isLive()) { const text = demoAdd(w); paint(); return toast(text, { icon: "info", ms: 4600 }); }
     const live = await server(), p = place();
     if (w === "line" && p.home && p.os === "ios") { if (await confirmSheet(lineFirst(mine()[0]))) { s.close(); logout(); } return; }      // LINE 登入完會停在別的瀏覽器，接不回來
     try { await live.addWay(w); } catch (e) { toast(e.message, { icon: "alert", ms: 5200 }); }
@@ -117,7 +119,7 @@ export function openWays() {
   async function drop(w) {
     const say = dropSay(w);
     if (!(await confirmSheet(say))) return;
-    if (!isLive()) { demoWays(mine().filter((x) => x !== w)); paint(); return toast(DEMO.drop(w), { icon: "info", ms: 4600 }); }
+    if (!isLive()) { const text = demoDrop(w); paint(); return toast(text, { icon: "info", ms: 4600 }); }
     try { await (await server()).dropWay(w); paint(); toast(say.done); } catch (e) { if (e.login) s.close(); else toast(e.message, { icon: "alert", ms: 5200 }); }
   }
   function paint() {

@@ -8,9 +8,15 @@ struct Me: Decodable, Equatable {
     struct Ship: Decodable, Equatable, Identifiable { var id: String, need: Bool, tag: String, when: String, date: Bool, why: String, no: String, shots: [Shot], order: String }
     struct Stat: Decodable, Equatable { var label: String, n: Int, status: String, need: Bool }
     struct Row: Decodable, Equatable, Identifiable { var id: String, title: String, text: String, dot: Bool }
+    struct Setting: Decodable, Equatable, Identifiable { var id: String, title: String, text: String }
     struct Pass: Decodable, Equatable { var tier: String, who: String, name: String, rule: String, dom: Int, intl: Int, money: Int, until: String?, days: Int?, more: String }
-    struct Demo: Decodable, Equatable { var at: String, tiers: [Named], text: String }
+    struct Demo: Decodable, Equatable {
+        struct Reset: Decodable, Equatable { var row: String, title: String, text: String, yes: String, no: String, done: String }
+        var at: String, tiers: [Named], text: String, cover: String, reset: Reset
+    }
 
+    var notes: NoteBoard?
+    var settings: [Setting]
     var all: String, why: String?, any: Bool, note: String?, pools: [Group], unpaid: [Owe], ships: [Ship], stats: [Stat], rows: [Row], pass: Pass, favs: [Card], user: String, demo: Demo?
 }
 

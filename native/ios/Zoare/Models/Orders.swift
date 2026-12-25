@@ -12,11 +12,7 @@ struct Maybe<T: Decodable & Equatable>: Decodable, Equatable {
         it = gone == nil ? try T(from: d) : nil
     }
 }
-struct Words: Decodable, Equatable { var title: String, text: String }
-struct Named: Decodable, Equatable, Identifiable { var id: String, name: String }
 struct Option: Decodable, Equatable, Identifiable { var id: String, name: String, text: String }
-/// 再問一次「真的要嗎」的面板
-struct Sure: Decodable, Equatable { var title: String, text: String, yes: String, no: String }
 
 // MARK: 購物車
 

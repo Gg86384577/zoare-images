@@ -8,6 +8,8 @@ import { loadCatalog, reloadCatalog, getItem, listItems } from "../../../app/js/
 import { session, seedSession, startDemo, resetSession, cartCount, setLine } from "../../../app/js/data/session.js";
 import { wishes, seedWishes, unreadWishes } from "../../../app/js/data/wish.js";
 import { favs } from "../../../app/js/data/favs.js";
+import { notes } from "../../../app/js/data/notes.js";
+import { ASK_OLD } from "../../../app/js/data/who.js";
 import { seller } from "../../../app/js/data/seller.js";
 import { prefs, colorOf, choicesOf, setColor } from "../../../app/js/data/prefs.js";
 import { bookOf } from "../../../app/js/data/palette.js";
@@ -27,6 +29,7 @@ import { me, meActs } from "./me.js";
 import { member, memberActs } from "./member.js";
 import { wish, wishActs } from "./wish.js";
 import { help } from "./help.js";
+import { demoEnter, demoSigned, holdJoin, knowWays, whoActs, whoViews } from "./who.js";
 import { routeOf } from "./card.js";
 
 /** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
@@ -49,37 +52,37 @@ function land(query) {
 }
 
 let live = null;
-async function boot({ token = "", start = "" } = {}) {
+/** 打開、登入好、登出之後都從這裡重來。login：還沒登入（封面的字問 cover 那一頁）｜go：進來之後直接去哪｜old：問他以前用 LINE 買過嗎｜join：剛登入的那一個還沒合進來 */
+async function boot({ start = "" } = {}) {
+  const shut = (more = {}) => ({ login: true, why: "", offline: "", say: startSay(parseStart(start)), go: null, old: null, join: false, ...more });
+  const inside = (more = {}) => ({ login: false, why: "", offline: "", say: "", go: start ? land(start) : null, old: null, join: false, ...more });
   if (LIVE) {
     live ||= await import("../../../app/js/live/shop.js");
-    if (token) live.enter(token);
-    const gate = await live.open({});
-    if (gate) return { login: true, why: gate.params?.why || "", offline: gate.params?.offline || "", say: startSay(parseStart(start)), go: null };
-  } else {
-    if (session.get().live) resetSession();
-    await loadCatalog();
-    if (!token && !signed()) return { login: true, why: "", offline: "", say: startSay(parseStart(start)), go: null };
-    seedSession();
-    seedWishes(Date.now(), listItems({ line: "daigou" }));
-    startDemo();
+    const [gate] = await Promise.all([live.open({}), knowWays()]);
+    if (gate) return shut({ why: gate.params?.why || "", offline: gate.params?.offline || "" });
+    const next = live.todo();
+    if (next?.join) holdJoin(next.join);
+    return inside({ old: next?.ask === "old" ? ASK_OLD : null, join: !!next?.join });
   }
-  return { login: false, why: "", offline: "", say: "", go: start ? land(start) : null };
+  if (session.get().live) resetSession();
+  await loadCatalog();
+  if (!demoSigned()) return shut();
+  seedSession();
+  seedWishes(Date.now(), listItems({ line: "daigou" }));
+  startDemo();
+  return inside({ old: demoEnter() });
 }
-/** 示範：登入過就記著，跟真的一樣不用每次登入 */
-const DEMO = "zoare-app/demo-in";
-const signed = () => !!localStorage.getItem(DEMO);
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help },
+  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, ...whoViews },
   acts: {
-    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs,
+    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },
-    demoLogin: ({ way }) => { localStorage.setItem(DEMO, way || "line"); },
-    demoReset: () => { clearAll({ keep: ["prefs"] }); localStorage.removeItem(DEMO); },
+    demoReset: () => { clearAll({ keep: ["prefs"] }); },
     land: ({ query }) => land(query),
     reload: () => reloadCatalog().then(() => null),
   },
-  stores: [session, favs, wishes, seller, prefs],
+  stores: [session, favs, wishes, notes, seller, prefs],
   boot,
 });
 export { nav };

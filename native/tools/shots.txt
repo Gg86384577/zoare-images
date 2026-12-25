@@ -1,4 +1,4 @@
-# 名字 | 打開 app 帶的參數（-signed 示範登入、-screen 哪一頁、-params 帶什麼、-nth 第幾張單、-do 先做什麼）| 往下拍幾個畫面
+# 名字 | 打開 app 帶的參數（-signed 示範登入、-way 用哪一種登入、-screen 哪一頁、-params 帶什麼、-nth 第幾張單、-do 先做什麼、-open 打開哪個面板）| 往下拍幾個畫面
 login      | | 1
 home-jp    | -signed | 5
 home-women | -signed -do '[["line",{"line":"women"}]]' | 2
@@ -17,6 +17,13 @@ order-fee  | -signed -screen order -nth 1 | 2
 order-go   | -signed -screen order -nth 6 | 2
 paid       | -signed -screen paid -nth 0 | 2
 me         | -signed -screen me | 4
+ask-old    | -way google | 1
+me-notes   | -way google -screen me | 1
+notes      | -way google -screen me -open notes | 1
+ways       | -way google -screen me -open ways | 1
+privacy    | -signed -screen me -open privacy | 1
+gone       | -signed -screen me -open gone | 1
+merge      | -signed -screen me -merge '{"title":"兩個帳號合在一起？","from":{"way":"google","name":"王小明","note":"搬過去，之後用它登入也是同一個帳號"},"to":{"way":"line","name":"小安","note":"留下這一個"},"text":"訂單、會員、許願和購物車都會搬到留下的那一個。","note":"合起來之後不能分開。","yes":"合在一起","busy":"正在搬…","no":"先不要"}' | 1
 pools      | -signed -screen pools | 2
 member     | -signed -screen member | 4
 wish       | -signed -screen wish | 2

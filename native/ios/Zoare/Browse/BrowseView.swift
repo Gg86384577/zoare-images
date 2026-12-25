@@ -228,38 +228,6 @@ private struct EmptyBox: View {
     }
 }
 
-/// 面板裡的一個選項
-struct OptionRow: View {
-    let name: String, note: String, on: Bool
-    let run: () -> Void
-    var body: some View {
-        Button(action: run) {
-            HStack { VStack(alignment: .leading, spacing: 2) { Text(name).font(.ming(17, .headline)); Text(note).font(.note).foregroundStyle(Color.ink2) }; Spacer(minLength: 8); Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.ink : .hair2) }
-                .padding(.horizontal, 16).padding(.vertical, 12).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.shelf) }
-                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.ink, lineWidth: on ? 2 : 0) }
-        }
-        .buttonStyle(.card).accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-/// 從下面升上來的面板：標題＋內容，高度剛好
-struct Sheet<C: View>: View {
-    let title: String
-    @ViewBuilder let content: C
-    @Environment(\.dismiss) private var dismiss
-    @State private var tall: CGFloat = 320
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack { Text(title).font(.ming(22)).accessibilityAddTraits(.isHeader); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
-                content
-            }
-            .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(min(tall, 640)), .large]).presentationDragIndicator(.visible)
-    }
-}
 private struct SortSheet: View {
     let sorts: [Browse.Sort], at: String
     let pick: (String) -> Void

@@ -1,0 +1,71 @@
+// 真的伺服器程式（資料放記憶體），給假的 iPhone（phone.mjs）連。Google、Apple、LINE 是假的：憑證真的簽名，伺服器真的驗。
+import { handleShop, sign } from "../../../shop.js";
+import { handleDaigou } from "../../../daigou.js";
+import { handleWomen } from "../../../women.js";
+import { handleAppApi } from "../../../app-live.js";
+import { handleWho, forgetKeys } from "../../../app-who.js";
+import { handleMallApi } from "../../../app-mall.js";
+import { handleWishApi } from "../../../app-wish.js";
+import { holdPush, forgetRecent, WAIT } from "../../../app-inbox.js";
+import { tallyReset } from "../../../app-tally.js";
+import { pubKey } from "../../../mask.js";
+
+export const HOST = "https://shop.test", ANN = "U" + "a".repeat(32), BEA = "U" + "b".repeat(32), OWNER = "U" + "d".repeat(32);
+const ITEMS = [
+  { n: "Kamio 測試筆袋", b: "Kamio 文具", code: "K-1", g: 200, v: 180, c0: 120, moq: "6", pack: "6 個起", st: "", pb: { c: "JPY", d: 600 }, img: "https://img.test/k.jpg" },
+  { n: "測試吊飾", b: "Nakajima 吊飾", code: "N-1", g: 1000, v: 900, c0: 700, moq: "4", pack: "4 個起", st: "", pb: { c: "JPY", d: 3000 }, img: "https://img.test/n.jpg" },
+];
+export const PEN = pubKey("Kamio 文具|K-1"), CHARM = pubKey("Nakajima 吊飾|N-1");
+
+const keys = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const jwk = { ...(await crypto.subtle.exportKey("jwk", keys.publicKey)), kid: "k1", alg: "RS256", use: "sig" }, b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
+/** Google、Apple 簽過名的憑證 */
+export async function jwt(way, sub, nonce, more = {}) {
+  const now = Math.floor(Date.now() / 1000), body = `${b64({ alg: "RS256", kid: "k1" })}.${b64({ iss: way === "google" ? "https://accounts.google.com" : "https://appleid.apple.com", aud: way === "google" ? "g-client" : "tw.test.app", sub, nonce, iat: now, exp: now + 600, ...more })}`;
+  return `${body}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(body))).toString("base64url")}`;
+}
+
+export function server({ ways = true } = {}) {
+  const m = new Map(Object.entries({ owner: OWNER, bank: "測試銀行 000-0000-0000", linepay: "測試", rates: JSON.stringify({ JPY: 0.21, CNY: 4.9 }), "dg:seeded": "1", "dg:idx": "[]", "dg:rates": JSON.stringify({ manual: { JPY: 0.22 }, day: "2099-01-01" }),
+    ["tier:" + ANN]: "vip", ["tx:" + ANN]: String(Date.now() + 20 * 864e5), ["wn:" + ANN]: "小安", ["wn:" + BEA]: "小貝" })), meta = new Map();
+  const env = { LINE_CHANNEL_SECRET: "test", ...(ways ? { GOOGLE_CLIENT_ID: "g-client", APPLE_APP_IDS: "tw.test.app" } : {}), SESSIONS: {
+    get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
+    put: async (k, v, o) => { m.set(k, v instanceof ReadableStream ? await new Response(v).text() : String(v)); if (o?.metadata) meta.set(k, o.metadata); }, delete: async (k) => { m.delete(k); },
+    getWithMetadata: async (k) => ({ value: m.has(k) ? new Response(m.get(k)).body : null, metadata: meta.get(k) || null }),
+    list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
+  const jobs = [], ctx = { waitUntil: (p) => jobs.push(p.catch(() => {})) };
+  const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => (await holdPush(env, path, body))?.res || { ok: true }, ver: "t", catStamp: async () => "t", gap: 0 };
+  /** LINE 這一次登入的是誰；how(路徑)：""＝正常｜"dead"＝沒送到｜"lost"＝做完了、回應沒回來｜"busy"＝在忙 */
+  const s = { m, env, line: ANN, how: () => "", asked: [], ids: () => [...m.keys()] };
+  const serve = async (rq) => {
+    const p = new URL(rq.url).pathname, r = p.startsWith("/women") ? handleWomen(rq) : p.startsWith("/daigou") ? await handleDaigou(rq, env, ctx, deps)
+      : (await handleAppApi(rq.clone(), env, ctx, deps)) || (await handleWho(rq.clone(), env, ctx, deps)) || (await handleMallApi(rq.clone(), env, ctx, deps)) || (await handleWishApi(rq.clone(), env, ctx, deps)) || (await handleShop(rq, env, ctx, deps));
+    while (jobs.length) await Promise.all(jobs.splice(0));
+    return r;
+  };
+  globalThis.fetch = async (input) => {                     // 伺服器自己要連出去的：全部是假的
+    const u = new URL(String(input?.url || input));
+    if (u.host === "api.line.me") return Response.json(u.pathname === "/v2/profile" ? { userId: s.line, displayName: s.m.get("wn:" + s.line) } : { client_id: "2011841725" });
+    if (u.href === "https://www.googleapis.com/oauth2/v3/certs" || u.href === "https://appleid.apple.com/auth/keys") return Response.json({ keys: [jwk] });
+    throw new Error("沒有假的：" + u.href);
+  };
+  s.net = async (method, url, body, headers) => {
+    const p = new URL(url).pathname, how = s.how(p);
+    s.asked.push(p);
+    if (how === "dead") return null;
+    if (how === "busy") return { status: 503, text: JSON.stringify({ ok: false, busy: true, error: "系統忙線中，等幾秒再試一次" }) };
+    const r = await serve(new Request(url, { method, headers: { ...headers, ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}) }, body: method === "GET" ? undefined : body })), text = await r.text();
+    return how === "lost" ? null : { status: r.status, text };
+  };
+  /** 系統的登入視窗：打開 app 給的網址，在 Google／LINE 登入好（why＝按了取消），回傳 zoare://login?… */
+  s.away = async (open, sub, { why = "", name = "王小明" } = {}) => {
+    const way = new URL(open).pathname.split("/").at(-1), to = new URL((await serve(new Request(open))).headers.get("location"));
+    if (to.protocol === "zoare:") return to.href;
+    if (way === "line") return (await (await serve(new Request(`${HOST}/shop/liff-auth`, { method: "POST", body: JSON.stringify({ at: "x", w: to.searchParams.get("w") }) }))).json()).url;
+    const back = await serve(new Request(`${HOST}/shop/auth/${way}/back`, { method: "POST", body: new URLSearchParams({ state: to.searchParams.get("state"), ...(why ? { error: why } : { id_token: await jwt(way, sub, to.searchParams.get("nonce"), { name }) }) }) }));
+    return back.headers.get("location");
+  };
+  s.token = async (uid = ANN) => `${uid}.${await sign(env, uid)}`;
+  WAIT.ms = 1; forgetKeys(); tallyReset(); forgetRecent();
+  return s;
+}

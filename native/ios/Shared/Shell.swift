@@ -23,6 +23,10 @@ struct Toast: Equatable, Identifiable {
 struct Opening: Decodable, Equatable {
     struct Go: Decodable, Equatable { var route: String?, params: Args?, say: String? }
     var login: Bool, why: String, offline: String, say: String, go: Go?
+    /// 進來之後接著問：以前用 LINE 買過嗎｜剛登入的那一個還沒跟這個帳號合起來
+    var old: Sure?, join = false
+    /// 封面要寫什麼，大腦看這三個決定
+    var cover: Args { ["why": .str(why), "say": .str(say), "offline": .str(offline)] }
 }
 
 /// 整個 app 現在的樣子：在哪個分頁、每個分頁疊了幾頁、顏色、跳出來的話。畫面都看這一個。
@@ -37,6 +41,11 @@ struct Opening: Decodable, Equatable {
     var tab: String
     var paths: [String: [Route]] = [:]
     var toast: Toast?
+    /// 正在去登入的那一種（Shared/Door.swift）；登入完要問的、兩個帳號合在一起的那一張
+    var sign: SignIn?
+    var old: Sure?
+    var stop: Sure?
+    var merge: JoinStep.Merge?
     /// 正在飛進購物車的那一樣
     private(set) var flight: Flight?
     struct Flight: Equatable, Identifiable { let id = UUID(); var shot: Shot }
@@ -64,22 +73,24 @@ struct Opening: Decodable, Equatable {
 
     // MARK: 打開、登入
 
-    func open(token: String = "") async {
+    func open() async {
         do {
-            let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["token": .str(token), "start": .str(start)]))
+            let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["start": .str(start)]))
             await repaint()
-            if o.login { withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
+            if o.login { await warm(Route("cover", o.cover)); withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
             await warm(Route("home"))
             withAnimation(.smooth(duration: 0.5)) { stage = .inside }
             start = ""
             if let say = o.go?.say { self.say(say, icon: "alert") }
             if let r = o.go?.route { push(Route(r, o.go?.params ?? [:])) }
+            if o.join { await join() } else if let ask = o.old { try? await Task.sleep(for: .milliseconds(900)); old = ask }
         } catch {
             withAnimation { stage = .login(Opening(login: true, why: "", offline: error.localizedDescription, say: "", go: nil)) }
         }
     }
-    /// 有人點了連結（https://…/app/?p=商品，或 zoare://…）
+    /// 有人點了連結（https://…/app/?p=商品，或 zoare://…）。登入視窗跳到別的 app 去做的，會從 zoare://login 回來
     func link(_ url: URL) async {
+        if url.scheme == "zoare", url.host() == "login" { await signedIn(["url": .str(url.absoluteString)]); return }
         guard let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery, !q.isEmpty else { return }
         guard stage == .inside else { start = "?\(q)"; if case .login = stage { await open() }; return }
         if let go = try? await brain.act("land", ["query": .str("?\(q)")], as: Opening.Go?.self) {
@@ -172,12 +183,14 @@ struct Opening: Decodable, Equatable {
     }
 }
 
-/// 用電腦打開時帶的參數（自動截圖用）：-screen product -params '{"id":"p046"}' -signed -fresh
+/// 用電腦打開時帶的參數（自動截圖用）：-screen product -params '{"id":"p046"}' -signed -fresh -open ways
 enum Launch {
     static let args = ProcessInfo.processInfo.arguments
     static func value(_ k: String) -> String? { args.firstIndex(of: k).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
     static let screen = value("-screen"), params = value("-params").flatMap { try? JSONDecoder().decode(Args.self, from: Data($0.utf8)) } ?? [:]
-    static let signed = args.contains("-signed"), fresh = args.contains("-fresh")
+    static let fresh = args.contains("-fresh")
+    /// 示範版先登入好：-signed 用 LINE，-way google 用 Google
+    static let way = value("-way") ?? (args.contains("-signed") ? "line" : nil)
     /// 進來之後先做幾件事（放東西進購物車、換一區…）：-do '[["line",{"line":"women"}]]'
     static let first: [(String, Args)] = (value("-do").flatMap { try? JSONDecoder().decode([[JSON]].self, from: Data($0.utf8)) } ?? []).compactMap { a in a.first?.string.map { ($0, a.count > 1 ? a[1].object ?? [:] : [:]) } }
     /// 看示範資料裡的第幾張單（單號每次都不一樣）

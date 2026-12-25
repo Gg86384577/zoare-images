@@ -17,8 +17,14 @@ struct MeView: View {
 private struct MeBody: View {
     let m: Me
     @Environment(Shell.self) private var shell
+    @State private var panel: Panel?
+    @State private var reset: Sure?
+    @State private var leave: Sure?
+    /// 設定裡打開的面板
+    enum Panel: String, Identifiable { case notes, ways, line, privacy, gone; var id: String { rawValue } }
     var body: some View {
         Paged(title: "我的", page: "alt") {
+            if let n = m.notes { board(n) }
             HStack(alignment: .firstTextBaseline) { Text("湊單狀況").font(.ming(23)).accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if m.any { UnderLink(m.all) { shell.go("pools") } } }.padding(.top, 14)
             goods
         } rest: {
@@ -28,9 +34,32 @@ private struct MeBody: View {
             favs
             Colors().id("s4")
             if let d = m.demo { demo(d) }
-            SettingsPart(live: m.demo == nil).id("s5")
+            settings.id("s5")
         }
         .refreshable { await shell.act("reload") }
+        .sheet(item: $panel) { p in
+            switch p {
+            case .notes: NotesSheet()
+            case .ways: WaysSheet()
+            case .line: LineSheet(ask: MeView.ask)
+            case .privacy: PrivacySheet()
+            case .gone: GoodbyeSheet()
+            }
+        }
+        .onAppear { if panel == nil, let p = Launch.value("-open") { panel = Panel(rawValue: p) } }
+        .asks($reset, role: .destructive) { Task { await shell.act("demoReset"); shell.paths = [:]; await shell.open(); if let d = m.demo { shell.say(d.reset.done, icon: "undo") } } }
+        .task(id: m.notes) { guard m.notes != nil else { return }; try? await Task.sleep(for: .seconds(1.2)); if !Task.isCancelled { await shell.act("noteSeen") } }          // 這一頁看得到的都算看過了
+    }
+
+    // MARK: 還沒看的通知（只用 Google、Apple 登入的客人收不到 LINE，放在最前面）
+
+    private func board(_ b: NoteBoard) -> some View {
+        VStack(spacing: 0) {
+            ForEach(b.list) { n in NoteRow(n: n); if n.id != b.list.last?.id || b.more != nil { Hair() } }
+            if let t = b.more { Button { panel = .notes } label: { HStack { Text(t).font(.note).foregroundStyle(Color.ink2); Spacer(); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2) }.frame(minHeight: 48).contentShape(Rectangle()) }.buttonStyle(.card) }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 4).background { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.paper) }
+        .accessibilityElement(children: .contain).accessibilityLabel(b.label).padding(.top, 14)
     }
 
     // MARK: 湊單狀況
@@ -121,6 +150,19 @@ private struct MeBody: View {
             if m.favs.isEmpty { Box { HStack(spacing: 13) { Image(systemName: "heart").font(.system(size: 19)); Text("商品頁右上角的愛心按一下，就收在這裡。").font(.note) }.frame(maxWidth: .infinity, alignment: .leading) } } else { CardShelf(cards: m.favs, spot: "fav") }
         }
     }
+    /// 設定：通知、登入方式、客服、隱私權、登出、刪除帳號。有哪幾列、寫什麼由大腦決定（native/brain/shop/who.js）
+    private var settings: some View {
+        Part(title: "設定") {
+            VStack(spacing: 0) {
+                ForEach(m.settings) { r in
+                    Button { if let p = Panel(rawValue: r.id) { panel = p } else if r.id == "leave" { Task { leave = try? await shell.brain.view("leave", as: Sure.self) } } } label: { ListRow(title: r.title, text: r.text) }.buttonStyle(.card)
+                    if r.id != m.settings.last?.id { Hair() }
+                }
+            }
+            if m.demo != nil { Text("商品是真的，訂單和會員是示範資料").font(.tiny).foregroundStyle(Color.ink2) }
+        }
+        .asks($leave) { Task { await shell.act("leave") } }
+    }
     private func demo(_ d: Me.Demo) -> some View {
         Box {
             VStack(alignment: .leading, spacing: 12) {
@@ -130,6 +172,10 @@ private struct MeBody: View {
                     Task { if let s = await shell.act("tier", ["id": .str(id)], as: Said?.self) ?? nil { shell.say(s.text, icon: "swap") } }
                 }
                 Text(d.text).font(.note).foregroundStyle(Color.ink2)
+                HStack(spacing: 22) {
+                    UnderLink(d.cover) { Task { await shell.act("demoCover"); shell.paths = [:]; await shell.open() } }
+                    UnderLink(d.reset.row) { reset = Sure(title: d.reset.title, text: d.reset.text, yes: d.reset.yes, no: d.reset.no) }
+                }
             }
         }
     }

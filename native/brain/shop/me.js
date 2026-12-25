@@ -6,12 +6,15 @@ import { favItems } from "../../../app/js/data/favs.js";
 import { statusView } from "../../../app/js/shop/order.js";
 import { goodsNow, goodsOf, qtyOf, leftSay, unpaidSay, GOODS_NOTE } from "../../../app/js/shop/mygoods.js";
 import { passOf, wishSay, poolsSay } from "../../../app/js/shop/me.js";
+import { DEMO } from "../../../app/js/data/who.js";
 import { card, pic } from "./card.js";
+import { noteBoard, settings } from "./who.js";
 
 const pics = (lines) => goodsOf(lines).map(pic);
 export function me() {
   const g = goodsNow(), all = mainOrders(), n = (bucket) => all.filter((o) => statusView(o).bucket === bucket).length, w = wishSay(), p = passOf(), tier = liveTier(), favs = favItems();
   return {
+    notes: noteBoard(), settings: settings(),
     all: g.more ? `還有 ${g.more} 組` : "看每一組", why: g.top.length ? null : g.why, any: g.any, note: g.top.length ? GOODS_NOTE : null,
     pools: g.top.map((x) => ({ id: x.pool, name: x.label, pct: x.pct, n: qtyOf(x.lines), state: leftSay(x.pct, x.nth), shots: pics(x.lines), order: x.orders.length > 1 ? null : x.orders[0].id })),
     unpaid: g.unpaid.slice(0, 2).map((o) => ({ id: o.id, title: `${nt(o.total)} 還沒付款`, text: unpaidSay(o) })),
@@ -20,7 +23,7 @@ export function me() {
     rows: [{ id: "pools", title: "湊單進度", text: poolsSay(), dot: false }, { id: "member", title: "會員方案", text: tier === "vip" ? "你是 VIP" : "比一比、算一算", dot: false }, { id: "wish", title: "我的許願", text: w.text, dot: w.fresh > 0 }, { id: "help", title: "怎麼買", text: "第一次買先看", dot: false }],
     pass: { tier: p.tier, who: p.who, name: p.name, rule: p.rule, dom: p.dom, intl: p.intl, money: p.money, until: p.until, days: p.days, more: p.more },
     favs: favs.map((it) => card(it, { tier })), user: session.get().user.name || "",
-    demo: isLive() ? null : { at: tier, tiers: ["none", "gen", "vip"].map((id) => ({ id, name: TIERS[id].name })), text: `現在用「${TIERS[tier].name}」看：${TIERS[tier].rule}。` },
+    demo: isLive() ? null : { at: tier, tiers: ["none", "gen", "vip"].map((id) => ({ id, name: TIERS[id].name })), text: `現在用「${TIERS[tier].name}」看：${TIERS[tier].rule}。`, cover: DEMO.cover, reset: { row: DEMO.reset.row, title: DEMO.reset.title, text: DEMO.reset.text, yes: DEMO.reset.yes, no: DEMO.reset.no, done: DEMO.reset.done } },
   };
 }
 export const meActs = {

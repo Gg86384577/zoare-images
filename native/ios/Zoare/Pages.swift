@@ -6,6 +6,7 @@ enum Pages {
     @MainActor static func register() {
         let id: (Args) -> Args = { ["id": $0["id"] ?? .null] }
         Shell.pages = [
+            "cover": .init(view: "cover"),
             "home": .init(view: "home"),
             "product": .init(view: "product") { ["id": $0["id"] ?? .null, "qty": 0, "small": false] },
             "dproduct": .init(view: "dproduct") { ["id": $0["id"] ?? .null, "mode": "", "picks": [:], "fresh": true] },

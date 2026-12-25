@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 按鈕只有這幾種。一個畫面只有一顆 .ink（黑底白字）
 struct ZoButton: ButtonStyle {
-    enum Kind { case ink, soft, ghost, line }
+    enum Kind { case ink, soft, ghost, line, stamp }          // stamp：紅的，真的要刪掉才用
     var kind: Kind, tall = false, wide = false
     @Environment(\.isEnabled) private var on
 
@@ -12,7 +12,7 @@ struct ZoButton: ButtonStyle {
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, tall ? 22 : 18)
             .frame(maxWidth: wide ? .infinity : nil, minHeight: tall ? 54 : 44)
-            .foregroundStyle(!on ? Color.ink2 : kind == .ink ? .paper : .ink)
+            .foregroundStyle(!on ? Color.ink2 : kind == .ink || kind == .stamp ? .paper : .ink)
             .background { shape.fill(on || kind == .ghost ? fill : .shelf2) }          // 還不能按：實心的灰，字照樣看得清楚（寫的是還差什麼）
             .overlay { if kind == .ghost { shape.stroke(Color.hair2, lineWidth: 1) } }
             .contentShape(shape)
@@ -21,7 +21,7 @@ struct ZoButton: ButtonStyle {
             .sensoryFeedback(.impact(weight: .light), trigger: c.isPressed) { _, down in down }
     }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: tall ? 16 : Round.button, style: .continuous) }
-    private var fill: Color { switch kind { case .ink: .ink; case .soft: .shelf; case .ghost: .clear; case .line: .line } }
+    private var fill: Color { switch kind { case .ink: .ink; case .soft: .shelf; case .ghost: .clear; case .line: .line; case .stamp: .stamp } }
 }
 extension ButtonStyle where Self == ZoButton {
     static var ink: ZoButton { .init(kind: .ink) }

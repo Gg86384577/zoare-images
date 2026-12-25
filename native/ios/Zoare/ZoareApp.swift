@@ -35,19 +35,22 @@ struct Root: View {
             case .inside: Tabs().transition(.opacity.combined(with: .scale(scale: 1.02)))
             }
         }
+        .modifier(Doorway())
         .overlay { FlightView() }
         .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
         .task {
-            if Launch.signed { await shell.act("demoLogin", ["way": "line"]) }
+            if let w = Launch.way { await shell.act("demoLogin", ["way": .str(w)]) }
             await shell.open()
             guard shell.stage == .inside else { return }
             for (name, args) in Launch.first { await shell.act(name, args) }
             if let s = Launch.screen {
+                shell.old = nil
                 var params = Launch.params
                 if let n = Launch.nth, let all: Orders = try? await shell.brain.view("orders", ["status": "all"]), all.list.indices.contains(n) { params["id"] = .str(all.list[n].id) }
                 shell.go(s, params)
             }
             #if DEBUG && canImport(Darwin)
+            shell.merge = Launch.value("-merge").flatMap { try? JSONDecoder().decode(JoinStep.Merge.self, from: Data($0.utf8)) }
             Shoot.listen()
             #endif
         }

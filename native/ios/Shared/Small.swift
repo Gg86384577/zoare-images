@@ -1,0 +1,88 @@
+import SwiftUI
+
+// 兩個 app 都用得到的小東西：小結構、從下面出來的面板、再問一次的小視窗、照 SVG 的寫法畫線
+
+struct Words: Decodable, Equatable { var title: String, text: String }
+struct Named: Decodable, Equatable, Identifiable { var id: String, name: String }
+/// 再問一次「真的要嗎」。no 是空的就只有一顆按鈕
+struct Sure: Decodable, Equatable { var title: String, text: String, yes: String, no: String }
+
+/// 面板裡的一個選項
+struct OptionRow: View {
+    let name: String, note: String, on: Bool
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            HStack { VStack(alignment: .leading, spacing: 2) { Text(name).font(.ming(17, .headline)); Text(note).font(.note).foregroundStyle(Color.ink2) }; Spacer(minLength: 8); Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.ink : .hair2) }
+                .padding(.horizontal, 16).padding(.vertical, 12).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.shelf) }
+                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.ink, lineWidth: on ? 2 : 0) }
+        }
+        .buttonStyle(.card).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+/// 從下面升上來的面板：標題＋內容，高度剛好
+struct Sheet<C: View>: View {
+    let title: String
+    @ViewBuilder let content: C
+    @Environment(\.dismiss) private var dismiss
+    @State private var tall: CGFloat = 320
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack { Text(title).font(.ming(22)).accessibilityAddTraits(.isHeader); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
+                content
+            }
+            .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents([.height(min(tall, 640)), .large]).presentationDragIndicator(.visible)
+    }
+}
+
+/// 再問一次的小視窗。字先記著：關掉的那一下才不會閃成空的
+private struct AskAgain: ViewModifier {
+    @Binding var ask: Sure?
+    let role: ButtonRole?
+    let yes: () -> Void
+    @State private var kept: Sure?
+    func body(content: Content) -> some View {
+        content
+            .alert(kept?.title ?? "", isPresented: Binding(get: { ask != nil && kept != nil }, set: { if !$0 { ask = nil } })) {
+                Button(kept?.yes ?? "", role: role) { ask = nil; yes() }
+                if let no = kept?.no, !no.isEmpty { Button(no, role: .cancel) { ask = nil } }
+            } message: { Text(kept?.text ?? "") }
+            .onChange(of: ask, initial: true) { _, a in if let a { kept = a } }
+    }
+}
+extension View {
+    /// .asks($sure, role: .destructive) { 真的要做的事 }
+    func asks(_ ask: Binding<Sure?>, role: ButtonRole? = nil, yes: @escaping () -> Void) -> some View { modifier(AskAgain(ask: ask, role: role, yes: yes)) }
+}
+
+extension Path {
+    /// 只認得 M L H V Q C Z 的絕對座標（夠畫圖示、衣服的外形用）
+    init(svg d: String) {
+        self.init()
+        var nums: [CGFloat] = [], cmd: Character = "M", word = "", at = CGPoint.zero
+        func num() { if !word.isEmpty { nums.append(CGFloat(Double(word) ?? 0)); word = "" } }
+        func run(_ p: inout Path) {
+            num()
+            switch cmd {
+            case "M": if nums.count >= 2 { at = CGPoint(x: nums[0], y: nums[1]); p.move(to: at) }
+            case "L": for i in stride(from: 0, to: nums.count - 1, by: 2) { at = CGPoint(x: nums[i], y: nums[i + 1]); p.addLine(to: at) }
+            case "H": for x in nums { at.x = x; p.addLine(to: at) }
+            case "V": for y in nums { at.y = y; p.addLine(to: at) }
+            case "C": for i in stride(from: 0, to: nums.count - 5, by: 6) { let e = CGPoint(x: nums[i + 4], y: nums[i + 5]); p.addCurve(to: e, control1: CGPoint(x: nums[i], y: nums[i + 1]), control2: CGPoint(x: nums[i + 2], y: nums[i + 3])); at = e }
+            case "Q": for i in stride(from: 0, to: nums.count - 3, by: 4) { let e = CGPoint(x: nums[i + 2], y: nums[i + 3]); p.addQuadCurve(to: e, control: CGPoint(x: nums[i], y: nums[i + 1])); at = e }
+            case "Z": p.closeSubpath()
+            default: break
+            }
+            nums = []
+        }
+        for c in d {
+            if c.isLetter, c != "e" { run(&self); cmd = c } else if c == " " || c == "," { num() } else if c == "-", !word.isEmpty, word.last != "e" { num(); word = "-" } else { word.append(c) }
+        }
+        run(&self)
+    }
+}

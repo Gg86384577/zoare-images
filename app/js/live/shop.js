@@ -274,15 +274,15 @@ function sit() {
 
 /** moved＝剛從 LINE 換到手機的瀏覽器（網址帶著 b=1），購物車那些已經打包在伺服器上（live/bag.js） */
 export async function open({ moved = false } = {}) {
-  const back = who.landed(), viaLine = new URLSearchParams(location.search).has("t");
+  const back = who.landed(), came = who.ready(back) && back.want !== "join", viaLine = new URLSearchParams(location.search).has("t");
   let why = bye;
   bye = "";
   box.take();
   sit();
   if (viaLine && box.value) keepWay("line");
-  if (back?.k && back.want !== "join" && !back.now && box.value) who.forget();      // 上次沒換成的票：後來已經用別的方式登入了，不要了
+  if (came && !back.now && box.value) who.forget();      // 上次沒換成的票：後來已經用別的方式登入了，不要了
   // 剛用 Google、Apple 登入回來：拿票換登入代號。換到一半斷線、伺服器在忙的，票還留著，按「再試一次」接著換
-  else if (back?.k && back.want !== "join") {
+  else if (came) {
     try {
       const r = await who.trade(back);
       box.put(r.t);
