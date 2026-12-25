@@ -8,7 +8,11 @@ struct Shot: Decodable, Hashable {
     var ratio: CGFloat { r > 0.05 && r < 20 ? r : 1 }
 }
 
-/// 圖片：app 裡帶的、網路上的、客人自己拍的（data:）都從這裡拿。縮到剛好要用的大小才放進記憶體，用過的留著
+/// 大腦畫的圖案，一筆：d 路徑、f 填色、s 線的顏色、w 線多粗、r 線頭是圓的、o 濃淡
+struct ArtPen: Decodable, Equatable { var d: String, f: String?, s: String?, w: Double?, r: Bool?, o: Double? }
+struct ArtSheet: Decodable { var w: Double, h: Double, list: [ArtPen] }
+
+/// 圖片：app 裡帶的、網路上的、客人自己拍的（data:，太大的只給代號 pic:）、大腦畫的（art:）都從這裡拿。縮到剛好要用的大小才放進記憶體，用過的留著
 final class Pics: @unchecked Sendable {
     static let shared = Pics()
     private let kept = NSCache<NSString, UIImage>()
@@ -28,18 +32,44 @@ final class Pics: @unchecked Sendable {
 
     func load(_ src: String, _ px: Int) async -> UIImage? {
         if let had = ready(src, px) { return had }
-        guard !src.isEmpty, let data = await bytes(src), !Task.isCancelled else { return nil }
-        let image = await Task.detached(priority: .userInitiated) { Self.shrink(data, px) }.value
+        guard !src.isEmpty else { return nil }
+        let image: UIImage?
+        if src.hasPrefix("art:") { image = await Task.detached(priority: .userInitiated) { Self.draw(src, px) }.value }
+        else {
+            guard let data = await bytes(src), !Task.isCancelled else { return nil }
+            image = await Task.detached(priority: .userInitiated) { Self.shrink(data, px) }.value
+        }
         if let image { kept.setObject(image, forKey: key(src, px), cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4)) }
         return image
     }
     private func bytes(_ src: String) async -> Data? {
+        if src.hasPrefix("pic:") { guard let own = await Shell.current?.picture(src), !own.isEmpty else { return nil }; return await bytes(own) }
         if src.hasPrefix("data:") { return src.firstIndex(of: ",").flatMap { Data(base64Encoded: String(src[src.index(after: $0)...])) } }
         if src.hasPrefix("https://") {
             guard let u = URL(string: src), let (d, r) = try? await net.data(from: u), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
             return d
         }
         return src.hasPrefix("http") ? nil : try? Data(contentsOf: Pack.file(src))
+    }
+    /// 大腦畫的小圖（沒有照片的商品）：一筆一筆照著畫
+    private static func draw(_ src: String, _ px: Int) -> UIImage? {
+        guard let a = try? JSONDecoder().decode(ArtSheet.self, from: Data(src.dropFirst(4).utf8)), a.w > 0, a.h > 0 else { return nil }
+        let k = CGFloat(px) / CGFloat(max(a.w, a.h)), how = UIGraphicsImageRendererFormat()
+        how.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: CGFloat(a.w) * k, height: CGFloat(a.h) * k), format: how).image { c in
+            let g = c.cgContext
+            g.scaleBy(x: k, y: k)
+            for p in a.list {
+                let line = Path(svg: p.d).cgPath
+                g.setAlpha(CGFloat(p.o ?? 1))
+                if let f = p.f { g.addPath(line); g.setFillColor(UIColor(Color(hex: f)).cgColor); g.fillPath() }
+                if let s = p.s {
+                    g.addPath(line); g.setStrokeColor(UIColor(Color(hex: s)).cgColor); g.setLineWidth(CGFloat(p.w ?? 1))
+                    if p.r == true { g.setLineCap(.round); g.setLineJoin(.round) }
+                    g.strokePath()
+                }
+            }
+        }
     }
     /// 解開的時候就縮好，不會先把一張大圖整個放進記憶體
     private static func shrink(_ data: Data, _ px: Int) -> UIImage? {

@@ -28,7 +28,7 @@ struct Gallery: View {
         }
         .background(alignment: .bottom) { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme[page].soft).padding(.top, -900) }
         .accessibilityElement().accessibilityLabel("商品照片，共 \(shots.count) 張").accessibilityAddTraits([.isImage, .isButton])
-        .fullScreenCover(isPresented: $big) { Loupe(shots: shots, at: at ?? 0) }
+        .fullScreenCover(isPresented: $big) { Loupe(shots: shots, at: at ?? 0).hant() }
     }
 }
 /// 放大看：兩指放大、往下滑關掉

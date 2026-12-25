@@ -44,6 +44,16 @@ export const cutSay = (n, max) => [`有 ${n} 款客人在連結上看不到`, `$
 export const cartSay = ({ added, lack }) => `已加進購物車：${added} 款${lack ? `；ZOARÉ 不夠，有 ${lack} 件叫不到` : ""}`;
 /** 開門、休息切換之後說的話 */
 export const openSay = (open) => (open ? "開門了，客人可以下單" : "先休息，客人看得到商品但不能下單");
+/** 開張了：下一步做什麼。n＝叫過、付款確認、還沒上架的有幾款 */
+export const bornSay = (name, n) => ({ title: `「${name}」開張了`, text: n ? `你向 ZOARÉ 叫過、付款確認的貨有 ${n} 款，現在就能放上去賣。` : "再來把想賣的商品放上去。", go: n ? `全部上架（${n} 款）` : "看我的商城" });
+/** 還沒重新開店，之前客人下的單 */
+export const keptSay = (n) => ({ title: `之前客人下的單（${n} 件）`, text: "商品和聯絡方式都還在，點開來看", foot: "這裡只能看。開好店之後，在「整理喊單」頁可以一張一張收起來。" });
+/** 他的店在另一支手機（或 LINE、瀏覽器）裡 */
+export const awaySay = (name) => ({ title: `「${name}」不在這裡`, text: "它在你另一支手機，或 LINE、瀏覽器裡。到那邊打開「商城設定」，按「搬到別支手機」，再回來按這顆。", go: "搬過來" });
+/** 網路上放的是別支手機的那一份 */
+export const OTHER_SAY = { title: "客人現在看到的是另一份商城", text: "你在另一支手機（或另一個瀏覽器）上放的。這支手機上改的東西，客人還看不到。" };
+/** 還沒有上架的商品。n＝叫過的貨有幾款可以上 */
+export const emptySay = (n) => ({ title: "還沒有上架的商品", text: n ? `你叫過的貨有 ${n} 款可以上，點一下就進你的商城。` : "付款確認後的貨會出現在商品庫；也可以先放自己的商品。" });
 /** 店名旁邊還剩多寬 */
 const nameRoom = () => Math.min(document.getElementById("device")?.clientWidth || 390, 480) - 40 - MINI_W - 16;
 
@@ -164,7 +174,7 @@ function Onboarding() {
 
   /* 開張了：叫過的貨可以一次全部放上去 */
   function celebrate() {
-    const goods = readyItems(), name = seller.get().store.name;
+    const goods = readyItems(), name = seller.get().store.name, born = bornSay(name, goods.length);
     ob.step = 3; paintRail();
     if (demoBtn) demoBtn.hidden = true;
     rail.hidden = true;
@@ -174,13 +184,13 @@ function Onboarding() {
     titleEl.textContent = name;
     mount(say, Stamp("開張", { slam: true, ink: true, tilt: -5 }));
     mount(card, html`<div class="sl-ob-pane fx-pop">
-      <div class="col g1"><h2 class="t-h1 sl-keep">「${name}」開張了</h2><p class="t-body t-2">${goods.length ? `你向 ZOARÉ 叫過、付款確認的貨有 ${goods.length} 款，現在就能放上去賣。` : "再來把想賣的商品放上去。"}</p></div>
+      <div class="col g1"><h2 class="t-h1 sl-keep">${born.title}</h2><p class="t-body t-2">${born.text}</p></div>
       ${goods.length ? html`${PhotoStack(goods, { max: 4, h: 58 })}
         <button class="btn btn-plain sl-left" type="button" @click=${() => nav.push("library")}>我要一款一款挑${icon("chev-r")}</button>` : null}
     </div>`);
     card.closest(".screen-scroll")?.scrollTo({ top: 0 });
-    mount(foot, goods.length ? html`<button class="btn btn-primary btn-lg" type="button" @click=${() => { const n = listMany(goods.map((it) => it.id)); toast(`${n} 款都上架了，售價照你的公式算`, { icon: "check" }); nav.refresh(); }}>全部上架（${goods.length} 款）</button>`
-      : html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.refresh()}>看我的商城</button>`);
+    mount(foot, goods.length ? html`<button class="btn btn-primary btn-lg" type="button" @click=${() => { const n = listMany(goods.map((it) => it.id)); toast(`${n} 款都上架了，售價照你的公式算`, { icon: "check" }); nav.refresh(); }}>${born.go}</button>`
+      : html`<button class="btn btn-primary btn-lg" type="button" @click=${() => nav.refresh()}>${born.go}</button>`);
     Object.assign(ob, EMPTY);
   }
 
@@ -203,17 +213,17 @@ function Onboarding() {
     </div>`;
   // 清掉重來之前客人下的單：聯絡方式都還在，還沒重新開店也看得到
   const paintKept = () => {
-    const lost = lostOrders(), n = lost.reduce((a, o) => a + o.qty, 0);
-    mount(keptEl, n ? html`<button class="soft-box sl-waitrow sl-newsrow" type="button" @click=${() => openOrders(null, lost, "這裡只能看。開好店之後，在「整理喊單」頁可以一張一張收起來。")}>
+    const lost = lostOrders(), n = lost.reduce((a, o) => a + o.qty, 0), kept = keptSay(n);
+    mount(keptEl, n ? html`<button class="soft-box sl-waitrow sl-newsrow" type="button" @click=${() => openOrders(null, lost, kept.foot)}>
       <i class="pg-lemon">${icon("bag")}</i>
-      <span class="col grow"><span class="t-name t-strong">之前客人下的單（${n} 件）</span><span class="t-caption t-2">商品和聯絡方式都還在，點開來看</span></span>${icon("chev-r", "ic-sm")}</button>` : null);
+      <span class="col grow"><span class="t-name t-strong">${kept.title}</span><span class="t-caption t-2">${kept.text}</span></span>${icon("chev-r", "ic-sm")}</button>` : null);
   };
   paintKept();
   /* 他的店在另一支手機（或 LINE、瀏覽器）裡：這裡是空的，不是不見了。講清楚在哪裡、怎麼搬過來；不要了也可以直接往下開新的 */
   const paintElse = (name) => mount(elseEl, name ? html`<div class="soft-box col g4 sl-other" role="note">
     <div class="row g4 sl-newsrow"><i class="pg-lemon">${icon("store")}</i>
-      <span class="col grow g1"><span class="t-name t-strong">「${name}」不在這裡</span><span class="t-caption t-2">它在你另一支手機，或 LINE、瀏覽器裡。到那邊打開「商城設定」，按「搬到別支手機」，再回來按這顆。</span></span></div>
-    <button class="btn btn-soft btn-block" type="button" @click=${bringHere}>搬過來</button></div>` : null);
+      <span class="col grow g1"><span class="t-name t-strong">${awaySay(name).title}</span><span class="t-caption t-2">${awaySay(name).text}</span></span></div>
+    <button class="btn btn-soft btn-block" type="button" @click=${bringHere}>${awaySay(name).go}</button></div>` : null);
   if (isLive()) import("../live/mall.js").then((m) => m.elsewhere()).then((name) => { if (name && el.isConnected && !seller.get().store.name) paintElse(name); }).catch(() => {});
   print();
   go(ob.step);
@@ -287,7 +297,7 @@ function Dashboard() {
   /* 網路上放的是別支手機（別的瀏覽器）的那一份：要他自己決定換不換，不會自己蓋掉 */
   const otherRow = mallsync.get().other ? html`<div class="soft-box col g4 sl-other" role="note">
     <div class="row g4 sl-newsrow"><i class="pg-pink">${icon("alert")}</i>
-      <span class="col grow g1"><span class="t-name t-strong">客人現在看到的是另一份商城</span><span class="t-caption t-2">你在另一支手機（或另一個瀏覽器）上放的。這支手機上改的東西，客人還看不到。</span></span></div>
+      <span class="col grow g1"><span class="t-name t-strong">${OTHER_SAY.title}</span><span class="t-caption t-2">${OTHER_SAY.text}</span></span></div>
     <button class="btn btn-soft btn-block" type="button" @click=${askTakeOver}>換成這支手機上的</button>
     <button class="btn btn-plain" type="button" @click=${bringHere}>把那一份搬過來這裡</button></div>` : null;
 
@@ -352,8 +362,8 @@ function Dashboard() {
     return row;
   };
   const listBlock = views.length ? html`<ul class="list is-plain">${views.map(Row)}</ul>` : html`<div class="soft-box col g1">
-    <p class="t-title">還沒有上架的商品</p>
-    <p class="t-caption t-2">${goods.length ? `你叫過的貨有 ${goods.length} 款可以上，點一下就進你的商城。` : "付款確認後的貨會出現在商品庫；也可以先放自己的商品。"}</p>
+    <p class="t-title">${emptySay(goods.length).title}</p>
+    <p class="t-caption t-2">${emptySay(goods.length).text}</p>
   </div>`;
 
   const body = html`

@@ -232,24 +232,9 @@ struct PassTicket: View {
 /// 這個 app 的顏色：點一下整個 app 就換
 struct Colors: View {
     @Environment(Shell.self) private var shell
-    private static let cols = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 6)
     var body: some View {
         Part(title: "顏色", sub: "現在是\(shell.theme.choices.first { $0.id == shell.theme.id }?.name ?? "自己調的")") {
-            LazyVGrid(columns: Self.cols, spacing: 14) {
-                ForEach(shell.theme.choices) { c in
-                    let on = c.id == shell.theme.id
-                    Button { Task { await shell.act("color", ["id": .str(c.id)]) } } label: {
-                        VStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(hex: c.bg)).aspectRatio(1, contentMode: .fit)
-                                .overlay { if on { Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy)).foregroundStyle(Color(hex: c.ink)).transition(.scale) } }
-                                .padding(on ? 3 : 0).overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.ink, lineWidth: on ? 2 : 0) }
-                            Text(c.name).font(.caption2.weight(on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                    }
-                    .buttonStyle(.card).accessibilityLabel(c.name).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .animation(.slap, value: shell.theme.id).sensoryFeedback(.selection, trigger: shell.theme.id)
+            InkPicker(list: shell.theme.choices, at: shell.theme.id) { id in Task { await shell.act("color", ["id": .str(id)]) } }
         }
     }
 }

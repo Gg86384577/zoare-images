@@ -6,6 +6,8 @@ import SwiftUI
     @Environment(\.scenePhase) private var phase
 
     init() {
+        // 手機設成簡體、英文、日文的人，字形和標點也是正體的（只影響這個 app）
+        UserDefaults.standard.set(["zh-Hant-TW"], forKey: "AppleLanguages")
         // 正式伺服器的網址寫在 Info.plist 的 ZOLive；空的就是示範資料
         let live = (Bundle.main.object(forInfoDictionaryKey: "ZOLive") as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
         Pages.register()

@@ -54,6 +54,9 @@ extension Font {
     static func fat(_ size: CGFloat, _ style: TextStyle = .title3) -> Font { .custom("ZOFat-Regular", size: size, relativeTo: style) }
     /// NT$、代號、小數字：窄窄的
     static func slim(_ size: CGFloat, _ style: TextStyle = .caption) -> Font { .custom("ZOSlim-Bold", size: size, relativeTo: style) }
+    /// 店面上的字：大小固定（店面照 390 寬排好再縮放，不跟「文字大小」變）。id 是字型的名字：ming、retro、round、kai、hei、fat、slim、tall
+    static func cut(_ id: String, _ size: CGFloat) -> Font { .custom(cuts[id] ?? "ZOHei-Black", fixedSize: size) }
+    private static let cuts = ["ming": "ZOMing-Black", "retro": "ZORetro-Regular", "round": "ZORound-Regular", "kai": "ZOKai-Bold", "hei": "ZOHei-Black", "fat": "ZOFat-Regular", "slim": "ZOSlim-Bold", "tall": "ZOTall-Black"]
     /// 內文用手機本來的字（會跟著「文字大小」變）
     static let word = Font.subheadline, wordBold = Font.subheadline.weight(.semibold)
     static let note = Font.footnote, tiny = Font.caption

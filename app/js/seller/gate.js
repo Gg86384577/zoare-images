@@ -23,8 +23,10 @@ export const WHAT = [
   ["list", "客人下的單自動整理", "誰買了什麼、還要再叫幾件，一次看完"],
 ];
 
-/** 客人從連結下單時留的聯絡方式（同一個人留一樣的只寫一次），旁邊一顆複製 */
-const contacts = (links) => [...new Map(links.filter((l) => l.contact).map((l) => [l.contact, l])).values()].map((l) => html`<span class="row g3 sl-lock-contact">
+/** 客人從連結下單時留的聯絡方式（同一個人留一樣的只寫一次） */
+export const waysIn = (links = []) => [...new Map(links.filter((l) => l.contact).map((l) => [l.contact, l])).values()];
+/** 一條聯絡方式，旁邊一顆複製 */
+const contacts = (links) => waysIn(links).map((l) => html`<span class="row g3 sl-lock-contact">
   <span class="col grow g1"><span class="t-micro t-2">他留的聯絡方式${l.how ? `・${l.how}` : ""}</span><b class="t-name sl-po-contact">${l.contact}</b>${l.note ? html`<span class="t-caption t-2">備註：${l.note}</span>` : null}</span>
   <button class="btn btn-ghost shrink0" type="button" aria-label=${`複製聯絡方式 ${l.contact}`} @click=${() => copyText(l.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button></span>`);
 

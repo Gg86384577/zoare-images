@@ -30,7 +30,10 @@ import { member, memberActs } from "./member.js";
 import { wish, wishActs } from "./wish.js";
 import { help } from "./help.js";
 import { demoEnter, demoSigned, holdJoin, knowWays, whoActs, whoViews } from "./who.js";
-import { routeOf } from "./card.js";
+import { picture, routeOf } from "./card.js";
+import { face } from "./face.js";
+import { lock, looks, mall, mallActs, mallStart } from "./mall.js";
+import { mallview } from "../../../app/js/data/mallsync.js";
 
 /** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
 function theme() {
@@ -74,15 +77,15 @@ async function boot({ start = "" } = {}) {
 }
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, ...whoViews },
+  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, ...whoViews },
   acts: {
-    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...whoActs,
+    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },
     demoReset: () => { clearAll({ keep: ["prefs"] }); },
     land: ({ query }) => land(query),
     reload: () => reloadCatalog().then(() => null),
   },
-  stores: [session, favs, wishes, notes, seller, prefs],
+  stores: [session, favs, wishes, notes, seller, prefs, mallview],
   boot,
 });
 export { nav };

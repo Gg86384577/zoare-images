@@ -22,7 +22,7 @@ import { styleOfLook, wordOf, sectionOf, signOfLook, monoText } from "./looks.js
 import { coverArt } from "./paint.js";
 
 /** 商品多到這個數字，才放搜尋框 */
-const SEARCH_FROM = 8;
+export const SEARCH_FROM = 8;
 /** 直排的字：一個字一格自己往下排（有些裝置的字型直排會擠在一起）；英文數字連在一起放一格 */
 export const cellsOf = (text) => (String(text).match(/[\x21-\x7e]+|\s+|./gu) || []).filter((c) => c.trim());
 const upright = (text) => cellsOf(text).map((c) => html`<i class=${c.length > 1 ? "is-run" : ""}>${c}</i>`);
@@ -283,7 +283,7 @@ export function Face(shop, { live = null, peek = false } = {}) {
 export function starSize(item, room, lap) {
   const cut = hasCut(item), r = cut ? shotRatio(item) : item.line === "women" ? 0.75 : 1;
   const w = Math.min(room * (cut ? 0.87 : r < 1 ? 0.66 : 0.72), 440 * r), h = w / r;
-  const over = Math.round(lap * (!cut ? 0.4 : r < 0.8 ? 1 : r < 1.05 ? 0.6 : 0.35)), cells = upright(titleParts(item).t).length;
+  const over = Math.round(lap * (!cut ? 0.4 : r < 0.8 ? 1 : r < 1.05 ? 0.6 : 0.35)), cells = cellsOf(titleParts(item).t).length;
   const cols = cells > 9 ? 2 : 1, rows = Math.ceil(cells / cols), BELOW = 190;                    // 品名底下要留給價格和到貨時間
   const size = Math.min(38, Math.max(26, Math.floor((h + 44 - over - 14 - BELOW) / rows / 1.04))), H = Math.max(h + 44, over + 14 + rows * size * 1.04 + BELOW);
   return { sw: Math.round(w), sh: Math.round(h), lap: over, fs: size, rows, cols, h: Math.round(H), top: Math.round((H - 44 - h) / 2) };

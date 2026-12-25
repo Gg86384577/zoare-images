@@ -19,12 +19,14 @@ enum Pages {
             "member": .init(view: "member") { _ in [:] },
             "wish": .init(view: "wish") { ["zone": $0["zone"] ?? ""] },
             "help": .init(view: "help") { _ in [:] },
+            "library": .init(view: "lock") { _ in [:] },
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {
         switch tab {
         case "home": HomeView()
         case "browse": BrowseView()
+        case "mall": MallView()
         case "cart": CartView()
         case "me": MeView()
         default: Soon(name: tab)

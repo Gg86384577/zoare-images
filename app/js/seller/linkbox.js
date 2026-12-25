@@ -28,14 +28,19 @@ export function linkFor(listingId = "") {
   });
   return { url: "", real: true, live, ready };
 }
+export const TAKE = { title: "換成這支手機上的商城？", text: "客人點連結，看到的會變成這支手機上的商品、售價和裝潢。另一份不會不見，之後在那邊也可以再換回去。", yes: "換成這支的", no: "先不要" };
+/** 換成這支手機上的那一份（先問過店家才叫）：{ ok, text } */
+export async function takeIt() {
+  try { const r = await (await import("../live/mall.js")).takeOver(); if (!r.ok) throw new Error("現在還不能發布，請確認 VIP 還在期限內。"); }
+  catch (e) { return { ok: false, text: `還沒換：${e.known || !e.name || e.name === "Error" ? e.message : "發布沒有成功，等一下再試一次。"}` }; }
+  return { ok: true, text: "換好了，客人看到的是這支手機上的商城" };
+}
 /** 網路上放的是別支手機的那一份：問過店家，才換成這一份。換好了回傳 true */
 export async function askTakeOver() {
-  const ok = await confirmSheet({ title: "換成這支手機上的商城？", text: "客人點連結，看到的會變成這支手機上的商品、售價和裝潢。另一份不會不見，之後在那邊也可以再換回去。", yes: "換成這支的", no: "先不要" });
-  if (!ok) return false;
-  try { const r = await (await import("../live/mall.js")).takeOver(); if (!r.ok) throw new Error("現在還不能發布，請確認 VIP 還在期限內。"); }
-  catch (e) { toast(`還沒換：${e.known || !e.name || e.name === "Error" ? e.message : "發布沒有成功，等一下再試一次。"}`, { icon: "alert", ms: 4200 }); return false; }
-  toast("換好了，客人看到的是這支手機上的商城", { icon: "check" });
-  return true;
+  if (!(await confirmSheet(TAKE))) return false;
+  const { ok, text } = await takeIt();
+  toast(text, ok ? { icon: "check" } : { icon: "alert", ms: 4200 });
+  return ok;
 }
 
 /**

@@ -132,6 +132,12 @@ struct Opening: Decodable, Equatable {
     struct Page { var view: String, args: (Args) -> Args = { $0 } }
     static var pages: [String: Page] = [:]
 
+    /// 大腦手上的照片（自己拍的商品、店的招牌）：平常只給代號，真的要畫了才來拿整張
+    func picture(_ ref: String) async -> String? {
+        struct Got: Decodable { var src: String }
+        return (try? await brain.view("picture", ["ref": .str(ref)], as: Got.self))?.src
+    }
+
     // MARK: 說話、做事
 
     func say(_ text: String, icon: String = "check", action: String? = nil, run: (@MainActor () -> Void)? = nil) {

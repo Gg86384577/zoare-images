@@ -44,6 +44,11 @@
 		<string>ZOMing-Black.ttf</string>
 		<string>ZOFat-Regular.ttf</string>
 		<string>ZOSlim-Bold.ttf</string>
+		<string>ZOTall-Black.ttf</string>
+		<string>ZORetro-Regular.ttf</string>
+		<string>ZORound-Regular.ttf</string>
+		<string>ZOKai-Bold.ttf</string>
+		<string>ZOHei-Black.ttf</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

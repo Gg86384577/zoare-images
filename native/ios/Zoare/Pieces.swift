@@ -11,17 +11,26 @@ struct Paged<Top: View, Rest: View>: View {
     var jump: Binding<String?> = .constant(nil)   // 要捲到哪一塊
     @ViewBuilder let top: Top
     @ViewBuilder let rest: Rest
+    var body: some View {
+        Framed(title: title, page: page, jump: jump) { past in
+            Text(big ?? title).font(.ming(35, .largeTitle)).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).headline(past)
+            top
+        } rest: { rest }
+    }
+}
+/// 同一個架子，最上面那一塊自己排（大標要加 .headline(past)，捲過去之後導覽列中間才會出現小標題）
+struct Framed<Top: View, Rest: View>: View {
+    let title: String, page: String
+    var jump: Binding<String?> = .constant(nil)
+    @ViewBuilder let top: (Binding<Bool>) -> Top
+    @ViewBuilder let rest: Rest
     @State private var past = false
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(big ?? title).font(.ming(35, .largeTitle)).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                            .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 104 } action: { past = $0 }
-                        top
-                    }
+                    VStack(alignment: .leading, spacing: 0) { top($past) }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page)
                     VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 34).padding(.bottom, 44)
                 }
@@ -41,6 +50,8 @@ private struct Block: ViewModifier {
     }
 }
 extension View {
+    /// 這是這一頁的大標
+    func headline(_ past: Binding<Bool>) -> some View { accessibilityAddTraits(.isHeader).onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 104 } action: { past.wrappedValue = $0 } }
     /// 最上面那一塊顏色：往上長到螢幕外面，往下拉也不會露出白邊
     func block(_ page: String) -> some View { modifier(Block(page: page)) }
 }
@@ -178,20 +189,20 @@ struct Ticket<Main: View, Side: View>: View {
 /// 購物車 → 結帳 → 付款
 struct StepBars: View {
     let at: Int
-    private static let names = ["購物車", "結帳", "付款"]
+    var names = ["購物車", "結帳", "付款"], back = Color.white.opacity(0.72)
     @State private var shown = false
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
-            ForEach(0..<3, id: \.self) { i in
+            ForEach(0..<names.count, id: \.self) { i in
                 VStack(alignment: .leading, spacing: 6) {
-                    Capsule().fill(.white.opacity(0.72)).overlay(alignment: .leading) { if i < at, shown || i < at - 1 { Capsule().fill(Color.ink).transition(.scale(scale: 0, anchor: .leading)) } }.frame(height: 4)
-                    Text(Self.names[i]).font(.caption.weight(i == at - 1 ? .bold : .medium))
+                    Capsule().fill(back).overlay(alignment: .leading) { if i < at, shown || i < at - 1 { Capsule().fill(Color.ink).transition(.scale(scale: 0, anchor: .leading)) } }.frame(height: 4)
+                    Text(names[i]).font(.caption.weight(i == at - 1 ? .bold : .medium))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.9).delay(0.25)) { shown = true } }
-        .accessibilityElement(children: .ignore).accessibilityLabel("第 \(at) 步，共 3 步：\(Self.names[max(0, min(2, at - 1))])")
+        .accessibilityElement(children: .ignore).accessibilityLabel("第 \(at) 步，共 \(names.count) 步：\(names[max(0, min(names.count - 1, at - 1))])")
     }
 }
 struct Station: Decodable, Equatable { var name: String, state: String }      // done 走過了、now 現在、todo 還沒

@@ -108,10 +108,12 @@ export const Thumb = (item, cls = "") => Pic(item, cls);
 // 平台的代表字
 const PLAT = { line: "L", fb: "f", ig: "IG", threads: "@", shopee: "蝦", myship: "7" };
 
+/** 這個平台的代表字和顏色：[id（不認得的是 other）, 一個字] */
+export const platMark = (p) => { const id = p?.style || p?.id; return [PLAT[id] ? id : "other", PLAT[id] || String(p?.name || "?")[0]]; };
 /** 平台的小方塊：淡淡的圓角色塊、一個字 */
 export function PlatDot(p, extra = "") {
-  const id = p?.style || p?.id;
-  return html`<span class="sl-plat is-${PLAT[id] ? id : "other"} ${extra}" aria-hidden="true">${PLAT[id] || String(p?.name || "?")[0]}</span>`;
+  const [id, mark] = platMark(p);
+  return html`<span class="sl-plat is-${id} ${extra}" aria-hidden="true">${mark}</span>`;
 }
 /** 一排平台小方塊（給上架清單用），會念出平台名字 */
 export function PlatDots(ids = []) {

@@ -13,7 +13,10 @@ const FIT = {
   cart: (v) => (v.empty ? null : "Cart"), checkout: (v) => (v.blocked ? null : "Checkout"), paid: (v) => (v.gone ? null : "Paid"), order: (v) => (v.gone ? null : "Order"), fee: (v) => (v.gone ? null : "FeeForm"), pool: (v) => (v.gone ? null : "PoolSheet"),
   dproduct: (v) => (v.gone ? null : "Proxy"), wproduct: (v) => (v.gone ? null : "Look"),
   cover: "Cover", notes: "Notes", ways: "Ways", privacy: "Privacy", leave: "Sure",
+  mall: "Mall", lock: "Lock", mallStart: "MallStart", looks: "Looks", face: "Store",
 };
+/** 在下面「我的商城」那一輪看 */
+const MALL = new Set(["mall", "lock", "mallStart", "looks", "face"]);
 test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", async () => {
   const p = phone(), bad = new Set(), seen = {};
   await p.boot(); await p.act("demoLogin", { way: "line" }); await p.boot();
@@ -40,7 +43,29 @@ test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", asy
   await p.act("takePlans", { tier: "vip", pack: "" }); all();
   p.off();
   assert.deepEqual([...bad], [], "放不進去的欄位");
-  assert.deepEqual(Object.keys(FIT).filter((n) => !seen[n]), [], "沒看到的頁");
+  assert.deepEqual(Object.keys(FIT).filter((n) => !seen[n] && !MALL.has(n)), [], "沒看到的頁");
+  assert.deepEqual(p.errors(), []);
+});
+// 我的商城：還不能開、開店三步、剛開張、有喊單的、五種樣子的店面
+const LOOKS = ["select", "macaron", "story", "fair", "board", "soda", "library", "honey"];
+test("我的商城每一頁在每一種狀況下，內容都放得進 Swift 的 struct", async () => {
+  const p = phone(), bad = new Set(), seen = {};
+  await p.boot(); await p.act("demoLogin", { way: "line" }); await p.boot();
+  const fits = (fit, v) => { for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; };
+  const see = (name, args = {}) => { seen[name] = 1; return fits(FIT[name], p.view(name, args)); };
+  assert.ok(see("mall").gate); assert.ok(see("lock").gate); see("face", { from: "gate" });
+  await p.act("tier", { id: "vip" });
+  assert.equal(see("lock").gate, null); assert.deepEqual(see("mall"), { gate: null, shop: null });
+  for (const x of [{}, { name: "小安選物店", preset: "board", color: "sky", formula: "f-thin", platforms: ["line"] }, { platforms: [] }]) see("mallStart", x);
+  for (const preset of ["", ...LOOKS]) { see("looks", { from: "new", preset, name: "Mei" }); for (const color of ["", "ink"]) see("face", { from: "new", preset, color, name: "ZOE 日韓選物" }); }
+  fits("Opened", await p.act("openShop", { name: "小安選物店", lineId: "@an", formula: "f-thin", platforms: ["line", "shopee"], preset: "story", color: "" }));
+  see("mall"); await p.act("listAll"); see("mall"); see("looks", { preset: "fair" });
+  await p.act("demoMall"); see("mall"); await p.act("mallOpen", { open: false }); see("mall"); see("face", { live: true });
+  for (const preset of LOOKS) for (const x of [{}, { live: true, q: "沒有這種東西" }, { live: true, w: 402 }]) see("face", { preset, ...x });
+  await p.act("mallCart"); see("mall");
+  p.off();
+  assert.deepEqual([...bad], [], "放不進去的欄位");
+  assert.deepEqual([...MALL].filter((n) => !seen[n]), [], "沒看到的頁");
   assert.deepEqual(p.errors(), []);
 });
 test("找不到的東西只給一句話", async () => {

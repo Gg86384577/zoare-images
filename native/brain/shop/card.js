@@ -6,12 +6,25 @@ import { priceOf, vipSave, badgeOf, poolView, unitOf } from "../../../app/js/dat
 import { sizeShort } from "../../../app/js/data/size.js";
 import { liveTier } from "../../../app/js/data/session.js";
 import { isFav } from "../../../app/js/data/favs.js";
+import { artSrc } from "../svg.js";
 
 /** 商品要開哪一種商品頁 */
 export const routeOf = (item) => (item.line === "daigou" ? "dproduct" : item.line === "women" ? "wproduct" : "product");
 
+/* 手機裡存的照片（自己拍的商品、店的招牌）一張有十幾萬個字：先給 Swift 一個代號，真的要畫了再來拿 */
+const held = new Map();
+export function light(src) {
+  if (!src.startsWith("data:image/") || src.length < 2000) return src;
+  let h = 7;
+  for (let i = 0; i < src.length; i += 53) h = (h * 31 + src.charCodeAt(i)) >>> 0;
+  const ref = `pic:${src.length.toString(36)}-${h.toString(36)}`;
+  held.set(ref, src);
+  return ref;
+}
+export const picture = ({ ref }) => ({ src: held.get(ref) || "" });
+
 /** 照片：src 圖檔、cut 去了背（直接壓在底色上、有影子）、r 寬高比、pg 放在哪一頁的顏色最清楚 */
-export const shot = (item) => ({ src: shotSrc(item) || "", cut: hasCut(item), r: Math.round(shotRatio(item) * 1000) / 1000, pg: pageOf(item) });
+export const shot = (item) => ({ src: light(artSrc(shotSrc(item) || "")), cut: hasCut(item), r: Math.round(shotRatio(item) * 1000) / 1000, pg: pageOf(item) });
 /** 訂單、購物車的一行只有圖檔（{ id, img }）也可以用 */
 export const pic = (x) => (x ? shot(x) : { src: "", cut: false, r: 1, pg: "lemon" });
 

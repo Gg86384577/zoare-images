@@ -8,7 +8,7 @@ struct Price: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05)
             Text(comma(n)).font(.fat(size)).contentTransition(.numericText(value: Double(n)))
-            if let tag { Text("／\(tag)").font(.subheadline.weight(.semibold)).padding(.leading, 4) }
+            if let tag { Text("／\(tag)").font(.subheadline).foregroundStyle(Color.ink2).padding(.leading, 4) }
             if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
             if let vip {
                 VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9)
@@ -175,7 +175,8 @@ struct ToastView: View {
 /// 大腦用的圖示名字 → iPhone 內建的圖示
 enum Icon {
     private static let map = ["check": "checkmark.circle.fill", "alert": "exclamationmark.triangle.fill", "cart": "cart.fill", "store": "storefront.fill", "eye": "eye.fill", "heart": "heart.fill", "chat": "message.fill", "star": "star.fill", "x": "xmark", "refresh": "arrow.clockwise", "trash": "trash.fill", "copy": "doc.on.doc.fill", "box": "shippingbox.fill", "clock": "clock.fill", "user": "person.fill", "undo": "arrow.uturn.backward",
-                              "send": "paperplane.fill", "swap": "arrow.left.arrow.right", "truck": "truck.box.fill", "coin": "dollarsign.circle.fill", "info": "info.circle.fill", "globe": "globe.asia.australia.fill", "scale": "scalemass.fill", "bag": "bag.fill", "plus": "plus", "image": "photo", "link": "link", "plane": "airplane", "hourglass": "hourglass", "crown": "crown.fill"]
+                              "send": "paperplane.fill", "swap": "arrow.left.arrow.right", "truck": "truck.box.fill", "coin": "dollarsign.circle.fill", "info": "info.circle.fill", "globe": "globe.asia.australia.fill", "scale": "scalemass.fill", "bag": "bag.fill", "plus": "plus", "image": "photo", "link": "link", "plane": "airplane", "hourglass": "hourglass", "crown": "crown.fill",
+                              "calc": "plus.forwardslash.minus", "sliders": "slider.horizontal.3", "share": "square.and.arrow.up", "pause": "pause.circle.fill", "list": "list.bullet", "edit": "pencil", "megaphone": "megaphone.fill", "search": "magnifyingglass", "flag": "flag.fill", "phone": "iphone", "camera": "camera.fill", "tag": "tag.fill"]
     static func name(_ n: String) -> String { map[n] ?? "info.circle.fill" }
 }
 
