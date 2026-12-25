@@ -25,6 +25,7 @@ struct Sheet<C: View>: View {
     let title: String
     @ViewBuilder let content: C
     @Environment(\.dismiss) private var dismiss
+    @Environment(Shell.self) private var shell
     @State private var tall: CGFloat = 320
     var body: some View {
         ScrollView {
@@ -35,13 +36,29 @@ struct Sheet<C: View>: View {
             .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize).hant()
+        .scrollBounceBehavior(.basedOnSize).overlay(alignment: .bottom) { ToastView(up: 14).animation(.slap, value: shell.toast) }.hant()
         .presentationDetents([.height(min(tall, 640)), .large]).presentationDragIndicator(.visible).milkySheet()
     }
 }
 
+/// 大腦給的字（變數）也標明是正體。沒標的話，手機設成英文、簡體的人看到的逗號會跑到左下角、字形也不一樣。
+/// 直接寫在程式裡的字（"…"）系統自己會標，不會走到這裡
+extension String {
+    var hant: AttributedString {
+        var a = AttributedString(self)
+        if unicodeScalars.contains(where: { $0.value >= 0x2E80 }) { a.languageIdentifier = "zh-Hant-TW" }
+        return a
+    }
+}
+extension Text { @_disfavoredOverload init(_ s: String) { self.init(s.hant) } }
+extension Label where Title == Text, Icon == Image { @_disfavoredOverload init(_ s: String, systemImage: String) { self.init { Text(s) } icon: { Image(systemName: systemImage) } } }
+extension Button where Label == Text {
+    @_disfavoredOverload init(_ s: String, action: @escaping @MainActor () -> Void) { self.init(action: action) { Text(s) } }
+    @_disfavoredOverload init(_ s: String, role: ButtonRole?, action: @escaping @MainActor () -> Void) { self.init(role: role, action: action) { Text(s) } }
+}
+
 extension View {
-    /// 正體的字形和標點（手機設簡體、英文的人也一樣）。分頁和面板各自是一個新的畫面，最外面設的傳不進去，每一張都要加
+    /// 正體的斷行和行高（手機設簡體、英文的人也一樣）。分頁和面板各自是一個新的畫面，最外面設的傳不進去，每一張都要加
     func hant() -> some View { typesettingLanguage(Locale.Language(identifier: "zh-Hant-TW")) }
     /// 面板的底：白白的玻璃。系統自己的太透，後面的顏色會一塊一塊印在字的底下
     func milkySheet() -> some View { presentationBackground { Rectangle().fill(.regularMaterial).overlay { Color.paper.opacity(0.74) } } }

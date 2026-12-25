@@ -4,6 +4,7 @@ import SwiftUI
 struct ZoButton: ButtonStyle {
     enum Kind { case ink, soft, ghost, line, stamp }          // stamp：紅的，真的要刪掉才用
     var kind: Kind, tall = false, wide = false
+    var back: Color? = nil                                    // 放在灰色格子裡的時候，淡灰那顆改成白底
     @Environment(\.isEnabled) private var on
 
     func makeBody(configuration c: Configuration) -> some View {
@@ -21,7 +22,7 @@ struct ZoButton: ButtonStyle {
             .sensoryFeedback(.impact(weight: .light), trigger: c.isPressed) { _, down in down }
     }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: tall ? 16 : Round.button, style: .continuous) }
-    private var fill: Color { switch kind { case .ink: .ink; case .soft: .shelf; case .ghost: .clear; case .line: .line; case .stamp: .stamp } }
+    private var fill: Color { switch kind { case .ink: .ink; case .soft: back ?? .shelf; case .ghost: .clear; case .line: .line; case .stamp: .stamp } }
 }
 extension ButtonStyle where Self == ZoButton {
     static var ink: ZoButton { .init(kind: .ink) }

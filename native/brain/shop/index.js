@@ -33,6 +33,12 @@ import { demoEnter, demoSigned, holdJoin, knowWays, whoActs, whoViews } from "./
 import { picture, routeOf } from "./card.js";
 import { face } from "./face.js";
 import { lock, looks, mall, mallActs, mallStart } from "./mall.js";
+import { link, reasons, share, storeActs, storeItem, storefront } from "./storefront.js";
+import { library, libraryActs, locked, sources } from "./library.js";
+import { formula, formulaActs, formulaPick, formulas, how, platform } from "./formulas.js";
+import { listing, listingActs, measure, sizeForm } from "./listing.js";
+import { plusActs, plusone } from "./plusone.js";
+import { mallset, mallsetActs } from "./mallset.js";
 import { mallview } from "../../../app/js/data/mallsync.js";
 
 /** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
@@ -77,9 +83,9 @@ async function boot({ start = "" } = {}) {
 }
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, ...whoViews },
+  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, ...whoViews },
   acts: {
-    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...whoActs,
+    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...storeActs, ...libraryActs, ...formulaActs, ...listingActs, ...plusActs, ...mallsetActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },
     demoReset: () => { clearAll({ keep: ["prefs"] }); },
     land: ({ query }) => land(query),

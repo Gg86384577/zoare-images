@@ -8,6 +8,7 @@ import { badgeFor } from "../../../app/js/data/copy.js";
 import { seller } from "../../../app/js/data/seller.js";
 import { titleParts } from "../../../app/js/shop/parts.js";
 import { ntNum } from "../../../app/js/seller/kit.js";
+import { linkShop } from "../../../app/js/seller/buyflow.js";
 import { SAMPLE_STORE } from "../../../app/js/seller/gate.js";
 import { artOf } from "../../../app/js/seller/paint.js";
 import { DEFAULT_LOOK, monoText, sectionOf, signOfLook, styleOfLook, withPreset, wordOf } from "../../../app/js/seller/looks.js";
@@ -78,10 +79,10 @@ function shopFor({ from, preset, keep, color, name, samples }) {
 
 /**
  * w 店面多寬（縮圖一律 390 排好再縮小）｜live 真的能按：照開店、休息印字，不放樣品｜peek 只畫門面和前幾款（一鍵換風格的小圖）｜most 商品最多放幾款（縮圖看不到那麼下面）
- * cat、q 客人點了哪一類、正在找什麼｜from、preset、keep、color、name：換一套裝潢看看，還沒存
+ * cat、q 客人點了哪一類、正在找什麼｜link 客人點連結進來的（都是直接下單）｜from、preset、keep、color、name：換一套裝潢看看，還沒存
  */
-export function face({ w = 390, live = false, samples = !live, peek = false, most = 0, cat = "", q = "", from = "now", preset = "", keep = false, color = "", name: said = "" } = {}) {
-  const shop = shopFor({ from, preset, keep, color, name: said, samples }), { store, look } = shop;
+export function face({ w = 390, live = false, samples = !live, peek = false, most = 0, cat = "", q = "", from = "now", preset = "", keep = false, color = "", name: said = "", link = false } = {}) {
+  const now = shopFor({ from, preset, keep, color, name: said, samples }), shop = link ? linkShop(now) : now, { store, look } = shop;
   const style = styleOfLook(look.style), word = wordOf(look.word), name = store.name || "我的商城", W = Math.max(320, Math.min(480, w)), opened = store.open || !live;
   const views = inOrder(shop.views), cats = catsOfShop(shop), info = infoOf(shop).map(([k, v]) => ({ k, v })), big = signFit(name, look, W), photo = look.cover.mode === "photo" && shop.cover ? light(shop.cover) : null;
   const card = (v) => goods(v, { look, opened, edge: style.cut === "edge" });

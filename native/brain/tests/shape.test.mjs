@@ -14,9 +14,11 @@ const FIT = {
   dproduct: (v) => (v.gone ? null : "Proxy"), wproduct: (v) => (v.gone ? null : "Look"),
   cover: "Cover", notes: "Notes", ways: "Ways", privacy: "Privacy", leave: "Sure",
   mall: "Mall", lock: "Lock", mallStart: "MallStart", looks: "Looks", face: "Store",
+  storefront: "Front", storeItem: "StoreItem", reasons: "Reasons", share: "ShareSay", link: "MallLink", library: "Library", locked: "Locked", sources: "Sources", formulas: "Formulas", formula: "FormulaEdit",
+  formulaPick: "FormulaPick", platform: "PlatEdit", how: "HowTo", listing: "Listing", sizeForm: "SizeForm", measure: "Measure", plusone: "Plus", mallset: "Mallset",
 };
 /** 在下面「我的商城」那一輪看 */
-const MALL = new Set(["mall", "lock", "mallStart", "looks", "face"]);
+const MALL = new Set(Object.keys(FIT).slice(Object.keys(FIT).indexOf("mall")));
 test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", async () => {
   const p = phone(), bad = new Set(), seen = {};
   await p.boot(); await p.act("demoLogin", { way: "line" }); await p.boot();
@@ -63,6 +65,31 @@ test("我的商城每一頁在每一種狀況下，內容都放得進 Swift 的 
   await p.act("demoMall"); see("mall"); await p.act("mallOpen", { open: false }); see("mall"); see("face", { live: true });
   for (const preset of LOOKS) for (const x of [{}, { live: true, q: "沒有這種東西" }, { live: true, w: 402 }]) see("face", { preset, ...x });
   await p.act("mallCart"); see("mall");
+  // 客人看到的店、商品單、分享、商品庫、公式
+  for (const x of [{}, { w: 402, q: "沒有這種東西" }]) see("storefront", x);
+  const rows = p.view("mall").shop.list, ids = (rows.rows || rows).map((r) => r.id); assert.ok(ids.length > 3);
+  for (const id of [...ids, "L-gone"]) { see("storeItem", { id }); see("link", { id }); }
+  see("link", {}); see("reasons"); for (const which of ["shop", "line", "x"]) see("share", { which, url: "https://example.com/s/a" });
+  for (const zone of ["zoare", "own"]) for (const platform of ["", "shopee"]) see("library", { zone, platform });
+  for (const x of [{}, { q: "沒有這種東西" }, { source: "jp-now", more: 20 }]) see("locked", x);
+  see("sources"); see("formulas", { cost: 300 }); see("formulas", { cost: 1 });
+  const all = p.view("formulas", { cost: 300 }).rows.map((r) => r.id);
+  for (const id of [...all, "new", "gone"]) for (const mode of ["", "times", "plus", "margin"]) see("formula", { id, mode, vals: {} });
+  see("formulaPick", { source: "jp-now" }); see("formulaPick", { listing: ids[0] }); see("formulaPick", { cost: 200 });
+  for (const id of ["line", "fb", "ig", "shopee", "myship", "none"]) see("platform", { id });
+  for (const id of ["p031", "w12", "d01", "x"]) for (const platform of ["", "shopee"]) see("how", { id, platform });
+  // 上架的商品：每一款、每個平台的文案、自己訂價、關掉平台；自己量尺寸
+  for (const id of [...ids, "L-gone"]) {
+    const it = see("listing", { id }).it;
+    if (!it) continue;
+    for (const t of it.tabs) see("listing", { id, at: t.id });
+    if (!it.own) { await p.act("listPrice", { id, own: true }); see("listing", { id }); await p.act("listPrice", { id, price: 9 }); see("listing", { id }); await p.act("listPrice", { id }); }
+    await p.act("listPlat", { id, plat: "shopee" }); see("listing", { id }); see("measure", { id: it.item });
+  }
+  for (const x of [{ wear: false, dims: { w: "12", d: "4", h: "200" }, sizes: [], cols: [], cells: {} }, { wear: true, dims: {}, sizes: ["S", "M"], cols: [], cells: {} }, { wear: true, dims: {}, sizes: ["S", "M"], cols: ["胸圍", "衣長"], cells: { "S|胸圍": "4000", "M|衣長": "62" } }]) see("sizeForm", x);
+  // 整理喊單：貼上、整理、記下、照客人看、補不夠的、這團結束；商城設定
+  see("plusone"); see("mallset"); await p.act("plusRead", { text: (await p.act("plusSample")).text }); see("plusone"); await p.act("plusKeep"); const plus = see("plusone"); assert.ok(plus.draft.rows.length && plus.buyers.length > 2 && plus.fill);
+  see("plusone", { ways: { [plus.buyers[0].who]: plus.pickups[1].id } }); await p.act("plusFill"); see("plusone"); await p.act("plusFinish"); assert.ok(see("plusone").closed); see("mallset");
   p.off();
   assert.deepEqual([...bad], [], "放不進去的欄位");
   assert.deepEqual([...MALL].filter((n) => !seen[n]), [], "沒看到的頁");

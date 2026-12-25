@@ -11,6 +11,7 @@ import { MODE_HINT, OTHER_SAY, STEPS, awaySay, bornSay, cartSay, cutSay, emptySa
 import { SAMPLE_STORE, WHAT } from "../../../app/js/seller/gate.js";
 import { MOVE_WAIT, moveAsk, moveFail } from "../../../app/js/seller/movein.js";
 import { TAKE, takeIt } from "../../../app/js/seller/linkbox.js";
+import { switchSay } from "../../../app/js/seller/listing.js";
 import { DEFAULT_LOOK, PRESETS, presetOf, withPreset } from "../../../app/js/seller/looks.js";
 import { titleSize } from "../../../app/js/shop/product.js";
 import { toast } from "../../../app/js/core/sheet.js";
@@ -123,7 +124,7 @@ export const mallActs = {
     return { text: `${n} 款都上架了，售價照你的公式算`, n };
   },
   listOne: ({ id }) => { listOne(id); return null; },
-  listToggle: ({ id }) => { const r = toggleListing(id); return { on: !!r.on, why: r.why || null }; },
+  listToggle: ({ id }) => { const r = toggleListing(id); return { on: !!r.on, why: r.why || null, say: r.ok ? switchSay(!!r.on) : null }; },
   /** 把不夠的加進購物車 */
   mallCart: () => { const { added, lack } = rollupToCart(); return { text: cartSay({ added, lack }), warn: !!lack }; },
   /** 客人看到的換成這支手機上的這一份 */

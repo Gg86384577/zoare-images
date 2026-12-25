@@ -52,6 +52,14 @@ export function openShare(shop) {
   paint();
 }
 
+/** 送出示範的單：先看還剩幾件。不行就丟出看得懂的錯誤（data.left＝還剩幾件） */
+export function demoSend(shop, { v, qty, pick, name, contact, how, note }) {
+  const room = stockOf(v.item);
+  if (room.left != null && qty > room.left) throw Object.assign(new Error(room.left ? `只剩 ${room.left} 件` : "賣完了"), { known: true, data: { left: room.left } });
+  const way = shop.pickups.find((x) => x.id === how);
+  return demoOrder({ listingId: v.listing.id, name: v.item.name, price: v.price, qty, pick, who: name, contact, how: way ? { id: way.id, name: way.name, fee: way.fee } : null, note });
+}
+
 export default function Storefront({ params = {} } = {}) {
   if (!ready()) return Loading("客人看到的樣子");
   const shop = linkShop(shopNow()), { store, views } = shop;
@@ -65,12 +73,7 @@ export default function Storefront({ params = {} } = {}) {
   const flow = buyFlow({
     shop, mode: isLive() ? "mine" : "demo", sync: () => face.sync(),
     roomOf: (v) => stockOf(v.item), kindsOf: (v) => choicesOf(v.item), infoOf: (v) => sized(v.item),
-    send: async ({ v, qty, pick, name, contact, how, note }) => {
-      const room = stockOf(v.item);
-      if (room.left != null && qty > room.left) throw Object.assign(new Error(room.left ? `只剩 ${room.left} 件` : "賣完了"), { known: true, data: { left: room.left } });
-      const way = shop.pickups.find((x) => x.id === how);
-      return demoOrder({ listingId: v.listing.id, name: v.item.name, price: v.price, qty, pick, who: name, contact, how: way ? { id: way.id, name: way.name, fee: way.fee } : null, note });
-    },
+    send: async (x) => demoSend(shop, x),
   });
   face = Face(shop, { live: flow.live });
 

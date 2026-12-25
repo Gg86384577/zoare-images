@@ -152,6 +152,7 @@ struct SpecRow<V: View>: View {
 
 /// 跳出來的一句話：玻璃膠囊，可以帶一顆按鈕，往下滑就收掉
 struct ToastView: View {
+    var up: CGFloat = 66               // 離下面多高（分頁列上面；面板裡是貼近底部）
     @Environment(Shell.self) private var shell
     @State private var pull: CGFloat = 0
     var body: some View {
@@ -163,11 +164,11 @@ struct ToastView: View {
             }
             .padding(.horizontal, 18).padding(.vertical, t.action == nil ? 13 : 3)
             .glass(Capsule())
-            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, 66)
+            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, up)
             .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
             .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
             .id(t.id)
-            .task(id: t.id) { AccessibilityNotification.Announcement(t.text).post(); try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
+            .task(id: t.id) { try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
         }
     }
 }

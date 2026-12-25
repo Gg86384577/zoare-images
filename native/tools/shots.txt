@@ -34,3 +34,18 @@ mall-start | -signed -do '[["tier",{"id":"vip"}]]' -screen mall | 2
 mall-look  | -signed -do '[["tier",{"id":"vip"}]]' -screen mall -step 2 | 2
 mall-sell  | -signed -do '[["tier",{"id":"vip"}]]' -screen mall -step 3 | 2
 mall       | -signed -do '[["demoMall",{}]]' -screen mall | 5
+store      | -signed -do '[["demoMall",{}]]' -screen storefront | 4
+store-item | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"p":"own-demo-1"}' | 1
+store-share | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"share":true}' | 1
+library    | -signed -do '[["demoMall",{}]]' -screen library | 4
+library-own | -signed -do '[["demoMall",{}]]' -screen library -params '{"zone":"own"}' | 1
+how        | -signed -do '[["demoMall",{}]]' -screen library -open how:p031 | 1
+sources    | -signed -do '[["demoMall",{}]]' -screen library -open sources | 1
+formulas   | -signed -do '[["demoMall",{}]]' -screen formulas | 3
+formulas-plat | -signed -do '[["demoMall",{}]]' -screen formulas -open plat:shopee | 1
+formula    | -signed -do '[["demoMall",{}]]' -screen formula -params '{"id":"f-std"}' | 3
+listing    | -signed -do '[["demoMall",{}]]' -screen listing -params '{"id":"p079"}' | 5
+listing-wear | -signed -do '[["demoMall",{}]]' -screen listing -params '{"id":"w12"}' | 4
+plus       | -signed -do '[["demoMall",{}],["plusRead",{"text":"小安 +2 手縫毛線小熊\n小魚 +1\n小安 取消 手縫毛線小熊"}]]' -screen plusone | 4
+plus-buyer | -signed -do '[["demoMall",{}]]' -screen plusone -params '{"by":"buyer"}' | 3
+mallset    | -signed -do '[["demoMall",{}]]' -screen mallset | 5

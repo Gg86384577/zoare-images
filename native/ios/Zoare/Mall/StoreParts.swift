@@ -11,6 +11,8 @@ struct Skin {
     let pad: CGFloat, title: CGFloat
     static let cream = Color(hex: "#f7f3e9"), soft = Color(hex: "#3a3531"), off = Color(hex: "#dcd8cf"), offInk = Color(hex: "#4a4540")
 
+    /// 從店裡打開的面板的底色
+    var sheet: Color { id == "cute" ? c : bg }
     init(_ s: Store) {
         id = s.id; sign = s.sign
         c = Color(hex: s.ink.c); cInk = Color(hex: s.ink.cInk); c2 = Color(hex: s.ink.c2); c2Ink = Color(hex: s.ink.c2Ink); c2W = Color(hex: s.ink.c2W); cT = Color(hex: s.ink.cT)

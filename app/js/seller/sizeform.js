@@ -33,6 +33,12 @@ export function overText(names, max) {
   if (n === 1) return `${names[0]}最多 ${max} 公分，這格先不算。`;
   return n <= 3 ? `${names.join("、")}最多 ${max} 公分，這 ${n} 格先不算。` : `${names.slice(0, 3).join("、")}等 ${n} 格最多 ${max} 公分，都先不算。`;
 }
+const SIDES = [["w", "寬"], ["d", "深"], ["h", "高"]];
+/** 寬深高現在填的：value 整理好的（都沒填是 null）｜bad 哪幾格打太大｜warn 打太大要講的話｜seen 客人會看到什麼 */
+export function dimsSay(d) {
+  const value = fixSize(d), big = SIDES.filter(([k]) => over(d[k], SIZE_MAX.side));
+  return { value, bad: big.map(([k]) => k), warn: overText(big.map(([, label]) => label), SIZE_MAX.side), seen: value ? `客人會看到：${sizeText(value)}` : big.length ? "" : "填幾個都可以，沒量的那一邊空著。" };
+}
 /** 把打太大的那一格標起來（紅框；旁白會說這格不對，再唸 why 那個元素裡寫的原因），改回來就拿掉 */
 const flag = (input, bad, why) => { for (const [k, v] of [["aria-invalid", "true"], ["aria-describedby", why.id]]) if (bad) input.setAttribute(k, v); else input.removeAttribute(k); };
 let seq = 0;        // 每一組格子一個號碼，id 才不會撞（商品資料那一頁開著，上面又開「自己量的尺寸」面板的時候）
@@ -54,14 +60,14 @@ export function specToSave({ wear = false, size, chart, sizes = [] } = {}) {
 /** 寬、深、高。value＝{ w, d, h }（沒量的那一邊不用給）；每改一次呼叫 onChange(整理好的值；都沒填是 null) */
 export function DimFields({ value, onChange } = {}) {
   const d = { w: value?.w ? String(value.w) : "", d: value?.d ? String(value.d) : "", h: value?.h ? String(value.h) : "" };
-  const SIDES = [["w", "寬"], ["d", "深"], ["h", "高"]], inputs = {};
+  const inputs = {};
   let warn, seen;
   const out = () => fixSize(d);
   const paint = () => {
-    const s = out(), big = SIDES.filter(([k]) => over(d[k], SIZE_MAX.side));
-    for (const [k] of SIDES) { flag(inputs[k], big.some(([b]) => b === k), warn); inputs[k].dataset.long = longOf(d[k]); }
-    say(warn, overText(big.map(([, label]) => label), SIZE_MAX.side));
-    say(seen, s ? `客人會看到：${sizeText(s)}` : big.length ? "" : "填幾個都可以，沒量的那一邊空著。");
+    const now = dimsSay(d);
+    for (const [k] of SIDES) { flag(inputs[k], now.bad.includes(k), warn); inputs[k].dataset.long = longOf(d[k]); }
+    say(warn, now.warn);
+    say(seen, now.seen);
   };
   const Cell = ([k, label]) => html`<label class="sl-dim"><span>${label}</span>
     <span class="input-affix"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="—" value=${d[k]} ref=${(x) => { inputs[k] = x; }}
@@ -73,8 +79,21 @@ export function DimFields({ value, onChange } = {}) {
 }
 
 // 最常量的八個地方（其他的很少用，放太多反而難選）
-const COMMON = ["衣長", "肩寬", "胸圍", "袖長", "腰圍", "臀圍", "褲長", "裙長"];
-const MOST = 4;
+export const COMMON = ["衣長", "肩寬", "胸圍", "袖長", "腰圍", "臀圍", "褲長", "裙長"];
+export const MOST = 4;
+export const WEAR_NOTE = "單位是公分，衣服平放量。「圍」是一圈，所以是平放的寬度 × 2。";
+/** 要選哪幾個地方：常量的八個，加上他已經選的，照固定的順序排 */
+export const placesOf = (cols) => [...new Set([...COMMON, ...cols])].sort((a, b) => PLACES.indexOf(a) - PLACES.indexOf(b));
+export const inPlace = (cols) => [...cols].sort((a, b) => PLACES.indexOf(a) - PLACES.indexOf(b));
+/** 尺寸表那一列叫什麼：沒分尺寸的寫「單一」 */
+export const headOf = (s) => (s === "F" ? "單一" : s);
+/** 存起來的樣子。get(尺寸, 量哪裡) → 那一格打的字；都沒填是 null */
+export const chartNow = (cols, sizes, get) => { const rows = sizes.length ? sizes : ["F"]; return fixChart({ cols, rows: rows.map((s) => ({ size: s, v: cols.map((c) => Number(get(s, c)) || 0) })) }, rows); };
+/** 哪幾格打太大了：[{ size, col }]，和表下面要講的話 */
+export function chartOver(cols, sizes, get) {
+  const alone = !sizes.length, bad = (alone ? ["F"] : sizes).flatMap((size) => cols.filter((col) => over(get(size, col), SIZE_MAX.wear)).map((col) => ({ size, col })));
+  return { bad, warn: overText(bad.map(({ size, col }) => (alone ? col : `${headOf(size)} 的${col}`)), SIZE_MAX.wear) };
+}
 
 /**
  * 衣服的尺寸表。sizes＝() => 現在有哪些尺寸（沒有就當單一尺寸，只有一列）；value＝{ cols, rows }；
@@ -86,27 +105,22 @@ export function ChartFields({ sizes = () => [], value, onChange } = {}) {
   for (const r of value?.rows || []) (value.cols || []).forEach((c, i) => { if (r.v?.[i]) cells.set(`${r.size}|${c}`, String(r.v[i])); });
   let chipHost, tableHost, grid, note, warn;
   const no = ++seq, rowEls = new Map();          // rowEls：尺寸 → 畫面上那一列
-  const rowsNow = () => (sizes().length ? sizes() : ["F"]);
-  const head = (s) => (s === "F" ? "單一" : s);
-  const out = () => fixChart({ cols, rows: rowsNow().map((s) => ({ size: s, v: cols.map((c) => Number(cells.get(`${s}|${c}`)) || 0) })) }, rowsNow());
+  const rowsNow = () => (sizes().length ? sizes() : ["F"]), get = (s, c) => cells.get(`${s}|${c}`);
+  const out = () => chartNow(cols, sizes(), get);
   /** 哪幾格打太大了：那一格標起來，表下面講是哪一格 */
   const check = () => {
-    const alone = !sizes().length, big = [];
-    for (const input of tableHost.querySelectorAll("input")) {
-      const bad = over(input.value, SIZE_MAX.wear);
-      flag(input, bad, warn);
-      if (bad) big.push(alone ? input.dataset.col : `${head(input.dataset.size)} 的${input.dataset.col}`);
-    }
-    say(warn, overText(big, SIZE_MAX.wear));
+    const now = chartOver(cols, sizes(), get);
+    for (const input of tableHost.querySelectorAll("input")) flag(input, now.bad.some((b) => b.size === input.dataset.size && b.col === input.dataset.col), warn);
+    say(warn, now.warn);
   };
-  const paintChips = () => mount(chipHost, [...new Set([...COMMON, ...cols])].sort((a, b) => PLACES.indexOf(a) - PLACES.indexOf(b)).map((c) => {
+  const paintChips = () => mount(chipHost, placesOf(cols).map((c) => {
     const on = cols.includes(c);
     return html`<button class="chip ${on ? "is-on" : ""}" type="button" aria-pressed=${String(on)} disabled=${!on && cols.length >= MOST} @click=${() => {
-      cols = on ? cols.filter((x) => x !== c) : [...cols, c].sort((a, b) => PLACES.indexOf(a) - PLACES.indexOf(b));
+      cols = on ? cols.filter((x) => x !== c) : inPlace([...cols, c]);
       paintChips(); paintTable(); onChange?.(out());
     }}>${c}</button>`;
   }));
-  const Row = (s) => html`<div role="row"><b role="rowheader">${head(s)}</b>${cols.map((c) => html`<span role="cell"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="—"
+  const Row = (s) => html`<div role="row"><b role="rowheader">${headOf(s)}</b>${cols.map((c) => html`<span role="cell"><input class="input" inputmode="decimal" autocomplete="off" enterkeyhint="next" placeholder="—"
     aria-label=${`${s === "F" ? "單一尺寸" : s} 的${c}（公分）`} data-size=${s} data-col=${c} value=${cells.get(`${s}|${c}`) || ""}
     @input=${(e) => { const at = `${s}|${c}`, v = tidy(e.currentTarget, { ...CM, last: cells.get(at) }); if (v) cells.set(at, v); else cells.delete(at); check(); onChange?.(out()); }}></span>`)}</div>`;
   /**
@@ -140,7 +154,7 @@ export function ChartFields({ sizes = () => [], value, onChange } = {}) {
   const el = html`<div class="col g4">
     <div class="field"><span class="field-label" id=${`ch-cols-${no}`}>量哪裡</span><div class="chips" role="group" aria-labelledby=${`ch-cols-${no}`} ref=${(x) => { chipHost = x; }}></div></div>
     <div class="col g3"><div ref=${(x) => { tableHost = x; }}></div>
-      <p class="field-hint" aria-live="polite" ref=${(x) => { note = x; }}><strong class="t-warn sl-over" id=${`sl-over-${no}`} ref=${(x) => { warn = x; }}></strong>單位是公分，衣服平放量。「圍」是一圈，所以是平放的寬度 × 2。</p></div>
+      <p class="field-hint" aria-live="polite" ref=${(x) => { note = x; }}><strong class="t-warn sl-over" id=${`sl-over-${no}`} ref=${(x) => { warn = x; }}></strong>${WEAR_NOTE}</p></div>
   </div>`;
   paintChips(); paintTable();
   el.refresh = () => { syncRows(); onChange?.(out()); };

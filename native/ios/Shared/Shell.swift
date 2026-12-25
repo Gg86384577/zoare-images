@@ -40,7 +40,7 @@ struct Opening: Decodable, Equatable {
     private(set) var badges: [String: Int] = [:]
     var tab: String
     var paths: [String: [Route]] = [:]
-    var toast: Toast?
+    var toast: Toast? { didSet { if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
     /// 正在去登入的那一種（Shared/Door.swift）；登入完要問的、兩個帳號合在一起的那一張
     var sign: SignIn?
     var old: Sure?
@@ -123,13 +123,19 @@ struct Opening: Decodable, Equatable {
 
     /// 先把那一頁的內容問好放著
     func warm(_ r: Route) async {
-        guard let page = Self.pages[r.name], let d = try? await brain.view(page.view, page.args(r.params)) else { return }
-        warmed[page.view + page.args(r.params).text] = d
+        guard let page = Self.pages[r.name] else { return }
+        let args = page.args(r.params), none: Args = [:]
+        for v in page.also { if let d = try? await brain.view(v, none) { warmed[v + none.text] = d } }
+        if let d = try? await brain.view(page.view, args) { warmed[page.view + args.text] = d }
     }
     func peek<T: Decodable>(_ view: String, _ args: Args) -> T? { warmed.isEmpty ? nil : warmed[view + args.text].flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     func forget(_ view: String, _ args: Args) { if !warmed.isEmpty { warmed[view + args.text] = nil } }
     /// 每一頁問大腦哪一個 view（名字不一樣、參數要改的才寫）；app 開始時各自填好
-    struct Page { var view: String, args: (Args) -> Args = { $0 } }
+    struct Page {
+        var view: String
+        var also: [String] = []                     // 這一頁外面還包著的那一層（我的商城：能不能開）
+        var args: (Args) -> Args = { $0 }
+    }
     static var pages: [String: Page] = [:]
 
     /// 大腦手上的照片（自己拍的商品、店的招牌）：平常只給代號，真的要畫了才來拿整張

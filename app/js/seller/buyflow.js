@@ -23,7 +23,16 @@ function readMe() {
 const saveMe = (me) => { try { localStorage.setItem(ME, JSON.stringify(me)); } catch { /* 存不了就下次再打一次 */ } };
 const DEMO = [["小晴", "@sunny-demo"], ["阿凱", "0912-000-111"], ["Momo", "@momo-demo"], ["雯雯", "@wen-demo"]];        // 示範客人（虛構）
 let demoAt = 0;
-const REASONS = ["假貨或仿冒品", "跟圖片、說明不一樣", "收了錢沒有出貨", "騷擾或不當的內容", "其他"];
+/** 示範版先幫他填好的名字和聯絡方式，一次換一位 */
+export const demoGuest = () => { const [name, contact] = DEMO[demoAt++ % DEMO.length]; return { name, contact }; };
+export const REASONS = ["假貨或仿冒品", "跟圖片、說明不一樣", "收了錢沒有出貨", "騷擾或不當的內容", "其他"];
+/** 送出前看一次：缺哪一格、那一格寫什麼。都好了就是 null */
+export const formMiss = ({ name, contact, how }, pickups) => (!name ? { field: "name", text: "請填名字，店家才知道是誰訂的" }
+  : contact.length < 3 ? { field: "contact", text: "請留 LINE ID 或電話，店家才找得到你" }
+    : pickups.length && !how ? { field: "how", text: "請選怎麼取貨" } : null);
+export const fineSay = ({ store, deadlineText }) => `你填的資料只會交給「${store.name}」處理這張訂單。${deadlineText ? `${deadlineText} 結單。` : ""}付款方式店家會再跟你說。`;
+/** 賣完了，問店家什麼時候補貨的那段話 */
+export const askText = (name) => `你好，想問「${name}」還會補貨嗎？\n會的話幫我留 1 件，謝謝！`;
 
 /** 客人點連結看到的店：都是直接下單，所以選「私訊下單」的店，按鈕上的字換成「我要買」（私訊還是可以，LINE ID 就在店裡） */
 export const linkShop = (shop) => (shop.look.word === "dm" ? { ...shop, look: { ...shop.look, word: "want" } } : shop);
@@ -65,7 +74,7 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
 
   /* ---------- 填名字、聯絡方式、怎麼取貨 ---------- */
   function openOrder(v, { qty, pick, picks }) {
-    const me = mode === "demo" ? { name: DEMO[demoAt % DEMO.length][0], contact: DEMO[demoAt++ % DEMO.length][1] } : readMe();
+    const me = mode === "demo" ? demoGuest() : readMe();
     // 這張表單從頭到尾用同一個代號：伺服器說不行的，改好再送就是照新的收；其實已經收到的，不會變兩張。
     // 只有一種要換新的：收了又退掉（跟別人搶輸了，fresh），那個代號已經用掉了
     const key = `${m}|${v.listing.id}`;
@@ -90,9 +99,8 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
       if (busy) return;
       const name = nameEl.value.trim(), contact = contactEl.value.trim(), note = noteEl.value.trim();
       [nameField, contactField, howField].forEach((f) => f && clear(f)); errEl.hidden = true;
-      if (!name) return bad(nameField, "請填名字，店家才知道是誰訂的");
-      if (contact.length < 3) return bad(contactField, "請留 LINE ID 或電話，店家才找得到你");
-      if (pickups.length && !how) return bad(howField, "請選怎麼取貨");
+      const miss = formMiss({ name, contact, how }, pickups);
+      if (miss) return bad({ name: nameField, contact: contactField, how: howField }[miss.field], miss.text);
       busy = true; btn.disabled = true; btnText.textContent = "送出中…";
       try {
         if (mode === "real") willSend(key, rid);
@@ -138,7 +146,7 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
           <label for="vo-note">備註<small>（可以不填）</small></label>
           <input id="vo-note" class="input" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="例：要包裝、晚上才方便取貨" ref=${(x) => { noteEl = x; }}>
         </div>
-        <p class="store-fine">你填的資料只會交給「${store.name}」處理這張訂單。${shop.deadlineText ? `${shop.deadlineText} 結單。` : ""}付款方式店家會再跟你說。</p>
+        <p class="store-fine">${fineSay(shop)}</p>
         ${mode === "demo" ? html`<div class="notice">${icon("eye")}<span>這是示範，名字和聯絡方式先幫你填了假的。送出後會記成一張示範的單。</span></div>` : null}
         ${mode === "mine" ? html`<div class="notice">${icon("eye")}<span>你正在看自己的店，不會真的送出。客人看到的就是這個畫面。</span></div>` : null}
         <div class="notice notice-hot" role="alert" hidden ref=${(x) => { errEl = x; }}>${icon("alert")}<span></span></div>`,
@@ -150,7 +158,7 @@ export function buyFlow({ shop, m = "", mode = "real", roomOf, kindsOf, infoOf =
 
   /* ---------- 賣完了問補貨、檢舉 ---------- */
   function openAsk(v) {
-    const text = `你好，想問「${v.item.name}」還會補貨嗎？\n會的話幫我留 1 件，謝謝！`;
+    const text = askText(v.item.name);
     let box;
     dress(openSheet({
       title: "問什麼時候補貨",

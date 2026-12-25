@@ -18,28 +18,47 @@ struct Paged<Top: View, Rest: View>: View {
         } rest: { rest }
     }
 }
-/// 同一個架子，最上面那一塊自己排（大標要加 .headline(past)，捲過去之後導覽列中間才會出現小標題）
-struct Framed<Top: View, Rest: View>: View {
+/// 同一個架子，最上面那一塊自己排（大標要加 .headline(past)，捲過去之後導覽列中間才會出現小標題）。
+/// bar＝往下滑會黏在最上面的那一條（切換區、即時試算的結果）
+struct Framed<Top: View, Bar: View, Rest: View>: View {
     let title: String, page: String
     var jump: Binding<String?> = .constant(nil)
     @ViewBuilder let top: (Binding<Bool>) -> Top
+    @ViewBuilder let bar: Bar
     @ViewBuilder let rest: Rest
     @State private var past = false
+    @State private var stuck = false
+    @State private var safeTop: CGFloat = 0
+    private var plain: Bool { Bar.self == EmptyView.self }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) { top($past) }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page)
-                    VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 34).padding(.bottom, 44)
+                if plain { VStack(alignment: .leading, spacing: 0) { head; main.padding(.top, 34) } }
+                else {
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                        head
+                        Section { main.padding(.top, 20) } header: { sticky }
+                    }
                 }
             }
-            .crispTop().scrollDismissesKeyboard(.interactively)
+            .crispTop().scrollDismissesKeyboard(.interactively).onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
             .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: .center) }; jump.wrappedValue = nil } }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(past ? 1 : 0).animation(.easeOut(duration: 0.18), value: past).accessibilityHidden(true) } }
+    }
+    private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page) }
+    private var main: some View { VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.bottom, 44) }
+    private var sticky: some View {
+        bar.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.vertical, 10)
+            .background { if stuck { TopSlab(up: safeTop) } }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in let on = y <= safeTop + 1; if on != stuck { withAnimation(.easeOut(duration: 0.2)) { stuck = on } } }
+    }
+}
+extension Framed where Bar == EmptyView {
+    init(title: String, page: String, jump: Binding<String?> = .constant(nil), @ViewBuilder top: @escaping (Binding<Bool>) -> Top, @ViewBuilder rest: () -> Rest) {
+        self.init(title: title, page: page, jump: jump, top: top, bar: { EmptyView() }, rest: rest)
     }
 }
 private struct Block: ViewModifier {
@@ -366,6 +385,7 @@ struct FieldBox: View {
     @Binding var text: String
     var hint: String?, bad: String?, ok = false, max = 60, lines = 1
     var keys: UIKeyboardType = .default, kind: UITextContentType?
+    var back = Color.clear                   // 放在有顏色的底上時，格子裡面要白的
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(label).font(.subheadline.weight(.bold)).accessibilityHidden(true)
@@ -374,7 +394,7 @@ struct FieldBox: View {
                     .font(.body).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
-            .padding(.horizontal, 15).padding(.vertical, 14)
+            .padding(.horizontal, 15).padding(.vertical, 14).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(back) }
             .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
             if let bad { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) }
             else if let hint, !hint.isEmpty { Text(hint).font(.note).foregroundStyle(Color.ink2) }
