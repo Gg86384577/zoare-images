@@ -128,7 +128,8 @@ test("專案、Code：自己名下的先，再來是做得來的；指名給它�
 
 test("每天自動做的：交代的先做完才輪到；照間隔、照時段；做不了的一天內不再叫它；用完的先停", async () => {
   const s = await setup(), daily = [row("d-cs"), row("d-patrol", { ai: "muse", b: "patrol", m: ["patrol"], t: "海巡找客人", only: true })];
-  await s.plan({ jobs: [job("a/s1", { ai: "grok", b: "cs", m: "cs" })], daily }); assert.equal(codeIn(await s.call("grok", "next_work")), "a/s1"); const a = await s.call("grok", "report", { job: "a/s1", state: "done", text: "好了" }), id = codeIn(a); assert.match(id, /^d-cs@/); assert.ok(a.includes("每天自動做的，這是其中一次"));
+  await s.plan({ jobs: [job("a/s1", { ai: "grok", b: "cs", m: "cs" })], daily }); assert.equal(codeIn(await s.call("grok", "next_work")), "a/s1"); const done = await s.call("grok", "report", { job: "a/s1", state: "done", text: "好了" }); assert.ok(done.includes("還有 1 件在等你：\n• 回客人的訊息（每天自動做的）") && done.includes("next_work")); assert.equal(codeIn(done), "", "只說有，還沒有幫它領走"); assert.equal(s.m.has("qb:d:d-cs"), false);
+  const a = await s.call("grok", "next_work"), id = codeIn(a); assert.match(id, /^d-cs@/); assert.ok(a.includes("每天自動做的，這是其中一次"));
   clock += 3 * MIN; await s.call("grok", "report", { job: id, state: "done", text: "回了 3 個人" }); assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作")); assert.match(codeIn(await s.call("muse", "next_work")), /^d-patrol@/); assert.ok((await s.call("claude", "next_work")).includes("沒有要給你的工作"));
   clock = NOON + 50 * MIN; assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"), "還沒到"); clock = NOON + 52 * MIN; const b = codeIn(await s.call("grok", "next_work")); assert.match(b, /^d-cs@/, "每小時來一次的，差個幾分鐘也算到了"); assert.notEqual(b, id);
   await s.call("grok", "report", { job: b, state: "stuck", text: "看不到 LINE" }); clock += 2 * HOUR; assert.ok((await s.call("grok", "next_work")).includes("沒有要給你的工作"), "說做不了的，一天內不再叫它"); const c = codeIn(await s.call("claude", "next_work")); assert.match(c, /^d-cs@/, "換別家的試試看"); await s.call("claude", "report", { job: c, state: "done", text: "沒有新的" });
@@ -157,4 +158,35 @@ test("順序：自己的、同一家的、別家的，照手機排的先後；�
   assert.deepEqual(queue(all, { ai: "chatgpt" }, NOON).map((x) => x.job.id), ["y/s1", "w/s1", "x/s1"]); assert.deepEqual(queue({ ...all, seen: { grok: { w: NOON - HOUR } } }, { ai: "chatgpt" }, NOON + HOUR).map((x) => x.job.id), ["y/s1", "z/s1", "w/s1"]);
   assert.deepEqual(queue(all, { ai: "chatgpt", code: "abcd1234", can: ["poster"] }, NOON).map((x) => x.job.id), ["w/s1"]);
   assert.equal(hide("打 0912345678 或 +886 912-345-678，信箱 a.b@c.com，帳號 1234-5678-9012，NT$12,000、12/25 20:10"), "打 （電話不帶過去） 或 （電話不帶過去），信箱 （email 不帶過去），帳號 （號碼不帶過去），NT$12,000、12/25 20:10");
+});
+
+test("老闆的規矩一條一條都守：休息時段、點名的那一家、一次做一輪的固定排程、開頭寫「參考」的只當參考", async () => {
+  const s = await setup(); await s.call("claude", "next_work");
+  // 「中午不要海巡」這種：那段時間不派，過了就派
+  await s.plan({ jobs: [job("a/s1", { rest: [[12 * 60, 13 * 60]] })] }); assert.equal(codeIn(await s.call("chatgpt", "next_work")), ""); clock = NOON + HOUR; assert.equal(codeIn(await s.call("chatgpt", "next_work")), "a/s1");
+  // 點名要 ChatGPT 做的：它沒來就等它；它說做不了，才換別人
+  botsReset(); clock = NOON; const t = await setup(); await t.plan({ jobs: [job("p/s1", { pick: true })] }); assert.equal(codeIn(await t.call("claude", "next_work")), "", "老闆點名的，不自動換人"); await t.call("chatgpt", "next_work"); await t.call("chatgpt", "report", { job: "p/s1", state: "stuck", text: "額度用完了" }); assert.equal(codeIn(await t.call("claude", "next_work")), "p/s1");
+  // 固定排程先排好的：時間沒到不給；到了下一次都沒人開始的，這次跳過；上一次做到一半，下一次先等
+  botsReset(); const u = await setup(), each = (n, more = {}) => job(`r@${n}/s1`, { row: "r", at: NOON + n * 24 * HOUR, end: NOON + (n + 1) * 24 * HOUR, ...more }); await u.plan({ jobs: [each(0), each(1), each(2)] });
+  assert.equal(codeIn(await u.call("chatgpt", "next_work")), "r@0/s1"); clock = NOON + 24 * HOUR + MIN; assert.equal(codeIn(await u.call("chatgpt", "next_work")), "r@0/s1", "上一次還沒回報：先把它做完"); await u.call("chatgpt", "report", { job: "r@0/s1", state: "done", text: "好" }); assert.equal(codeIn(await u.call("chatgpt", "next_work")), "r@1/s1");
+  botsReset(); clock = NOON; const v = await setup(); await v.plan({ jobs: [each(0), each(1)] }); clock = NOON + 25 * HOUR; assert.equal(codeIn(await v.call("chatgpt", "next_work")), "r@1/s1", "昨天沒人做的那一次跳過，不補");
+  // 規矩分兩種：老闆說的每次照做，別的 AI 說的只當參考
+  await v.plan({ jobs: [job("k/s1")], know: { all: ["語氣親切"], copy: ["參考：標題放表情符號", "老闆說過：不要寫最低價"] } }); const k = String(await v.call("chatgpt", "next_work")), at = (x) => k.indexOf(x); assert.ok(at("每次都要照做：") < at("不要寫最低價") && at("不要寫最低價") < at("只當參考") && at("只當參考") < at("標題放表情符號")); assert.ok(!k.includes("參考：標題"));
+});
+
+test("每天自動做的：說過可以直接傳的就直接傳，沒說過的先拿來問；問了、做不了，再試一次都接得起來；自己的先做，再幫別人", async () => {
+  const s = await setup(), cs = row("d-cs", { free: true }), sea = row("d-patrol", { ai: "muse", b: "patrol", m: ["patrol"], t: "海巡找客人", only: true }); await s.plan({ daily: [cs, sea] });
+  const m = await s.call("muse", "next_work"); assert.ok(m.startsWith("海巡找客人"), "先做自己的"); assert.ok(m.includes("先不要做，state 填 ask")); const c = await s.call("muse", "next_work"); assert.ok(c.startsWith("回客人的訊息"), "Grok 沒接上：做完自己的再幫忙"); assert.ok(c.includes("直接傳給客人就好") && c.includes("還有付款、下單、刪東西"));
+  assert.ok((await s.call("muse", "report", { job: codeIn(m), state: "ask", text: "要回 A：有現貨" })).startsWith("收到，已經拿去給老闆看")); const g = await s.boss("GET"), run = g.rows.find((x) => x.id === "d-patrol").runs[0]; assert.deepEqual([run.s, run.t, run.i], ["ask", "要回 A：有現貨", codeIn(m)]); assert.equal(g.rows.find((x) => x.id === "d-patrol").c.n, 1);
+  // 老闆同意：照那一份傳，只有 Muse 能領
+  clock += MIN; const send = job(`${codeIn(m)}/s2`, { ai: "muse", b: "patrol", m: "patrol", name: "海巡", say: "傳給客人", out: true, only: true, r: run.a, g: { t: "傳給客人", ok: true, draft: "要回 A：有現貨" } }); await s.plan({ jobs: [send], daily: [cs, sea], rev: 2 }); assert.equal(codeIn(await s.call("claude", "next_work")), ""); const y = await s.call("muse", "next_work"); assert.equal(codeIn(y), send.id); assert.ok(y.includes("老闆同意了，照這一份傳給客人")); await s.call("muse", "report", { job: send.id, state: "done", text: "傳好了" }); assert.equal((await s.boss("GET")).work[0].s, "done");
+  // 說做不了的今天不再叫它；老闆按了「再試一次」馬上又可以領
+  clock += HOUR; const z = codeIn(await s.call("muse", "next_work")); assert.match(z, /^d-patrol@/); await s.call("muse", "report", { job: z, state: "stuck", text: "IG 要登入" }); const at = clock; clock += HOUR; assert.ok(!codeIn(await s.call("muse", "next_work")).startsWith("d-patrol")); await s.plan({ daily: [cs, { ...sea, r: at }], rev: 3 }); assert.match(codeIn(await s.call("muse", "next_work")), /^d-patrol@/);
+});
+
+test("同一件被改派、換人做好的：各自看得到是誰；別人做的那一份交給下一站，不帶電話", async () => {
+  const s = await setup(); await s.plan({ jobs: [job("t/s1", { of: 2 }), job("t/s2", { no: 2, of: 2, ai: "grok", b: "post", m: "post", name: "發文", say: "發到平台", out: true, g: { t: "發文", ok: true, always: true }, after: ["t/s1"], pre: ["t/s1"] })] });
+  await s.call("grok", "next_work"); await s.call("claude", "next_work"); await s.call("claude", "report", { job: "t/s1", state: "stuck", text: "寫不出來" }); await s.call("chatgpt", "next_work"); await s.call("chatgpt", "report", { job: "t/s1", state: "done", text: "貼文 0912345678" });
+  const e = (await s.boss("GET")).work[0]; assert.deepEqual([e.ai, e.s, e.x, e.w], ["chatgpt", "done", ["claude"], "寫不出來"], "看得到本來卡在哪、誰做好的"); const p = await s.call("grok", "next_work"); assert.ok(p.includes("老闆說過這一種不用先問他") && p.includes("（電話不帶過去）"));
+  botsReset(); const t = await setup(); await t.plan({ jobs: [job("a/s1")] }); await t.call("chatgpt", "next_work"); clock += MIN; await t.plan({ jobs: [job("a/s1", { ai: "claude", b: "catalog", r: clock })], rev: 2 }); assert.ok((await t.call("chatgpt", "report", { job: "a/s1", state: "done", text: "A" })).startsWith("老闆把這件改給別人做了")); assert.equal(codeIn(await t.call("claude", "next_work")), "a/s1");
 });

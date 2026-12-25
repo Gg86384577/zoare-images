@@ -1,12 +1,12 @@
 // 調度台 — 打開時要做的事：準備示範資料、把時間對上、開始自動往前走、分頁列的「等你」數字跟著變、做完的事記進每月用量和共用記憶
-// 正式版（LIVE）：後台是真的訂單，但 bot 還沒接上。所以不放示範的事、時間照真的走、模擬做完的也不算進用量、不記成成果，
-// 免得假的跟真的混在一起；畫面上用 SimNote() 講清楚。
+// 正式版（LIVE）：後台是真的訂單，事情由接上的 AI 真的去做（live/bots.js 放分配表、拿回報）。所以不放示範的事、時間照真的走；
+// 沒有 AI 回報就不會變成「做完」。還沒接上哪一家的時候，畫面上用 SimNote() 講清楚。
 import { nav } from "../core/app.js";
 import { takeStart } from "../core/landing.js";
 import { place } from "../core/place.js";
 import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
-import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, inbox, tell } from "../data/console.js";
+import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, setReal, inbox, tell } from "../data/console.js";
 import { memory, fileAway, seedMemory, settle } from "../data/memory.js";
 import { collect, seedUsage, usage } from "../data/usage.js";
 import { dailyRows, layDaily, replan } from "../data/daily.js";
@@ -26,8 +26,8 @@ export function syncBadges() {
 function changed(s) {
   if (quiet || s.rev === lastRev) return;
   lastRev = s.rev;
-  if (!LIVE) collect();
-  for (const p of fileAway({ made: !LIVE }).opened) tell("project", `自動開了「${p.name}」專案：${p.holds}都放這裡`);
+  collect();
+  for (const p of fileAway().opened) tell("project", `自動開了「${p.name}」專案：${p.holds}都放這裡`);
   syncBadges();
 }
 
@@ -66,10 +66,11 @@ export function startOver() {
 }
 /** 正式版：把交代過的事清空，客人的訂單在後台，不會動到。回傳：全部拿回來 */
 export function emptyDesk() {
-  const back = keep();
+  const back = keep(), got = new Map(desk.get().recurring.map((r) => [r.id, r.got]));      // got＝AI 的回報收到哪裡了：清空之後不要把以前做過的又收一次
   resetDesk();
   openDesk();
   layDaily();
+  desk.set({ recurring: desk.get().recurring.map((r) => (got.get(r.id) ? { ...r, got: got.get(r.id) } : r)) });
   syncBadges();
   return back;
 }
@@ -104,14 +105,25 @@ async function bringOver(moved) {
   if (say) setTimeout(() => toast(say, { icon, ms: 4200 }), 900);
 }
 
+/** 每天自動做的多久一次看用量：他填了新的用量，下一次馬上照新的算 */
+let looks = null;
+function lookAgain(s) {
+  if (s.looks === looks) return;
+  looks = s.looks;
+  replan();
+}
+
 export default async function boot() {
   const start = takeStart();
-  if (LIVE) { await bringOver(start?.b === "1").catch((err) => console.error(err)); openDesk(); } else lay();
-  if (!wired) { wired = true; desk.subscribe(changed); office.subscribe(syncBadges); }
+  setReal(!!LIVE);
+  if (LIVE) { await bringOver(start?.b === "1").catch((err) => console.error(err)); openDesk(); layDaily(); } else lay();
+  if (!wired) { wired = true; desk.subscribe(changed); office.subscribe(syncBadges); usage.subscribe(lookAgain); }
   catchUp();
   if (!LIVE) seedUsage();
+  lookAgain(usage.get());
   startClock({ real: !!LIVE });
   syncBadges();
   wake();                                                  // 訂單在背後先拿，不用等它
+  if (LIVE) import("../live/bots.js").then((m) => m.start(), (err) => console.error(err));      // 分配表、AI 的回報也是
   return start?.go === "install" && !place().home ? { push: { route: "install", params: { moved: start.b === "1", tried: !!start.tried } } } : null;
 }

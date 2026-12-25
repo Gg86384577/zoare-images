@@ -299,10 +299,10 @@ const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s
 const AI_ALSO = [[/grok/i, "grok\\s*(?:bot)?|gork\\s*(?:bot)?"], [/gpt/i, "chat\\s*gpt|gpt"], [/claude/i, "claude|克勞德"], [/gemini/i, "gemini"], [/muse/i, "(?:meta\\s*)?muse"]];
 /** 名單上的名字 → 一條規則。AI 的簡稱也認得（grok、GPT） */
 const nameOfAi = (a) => [esc(a.name), ...AI_ALSO.filter(([re]) => re.test(a.name)).map(([, x]) => x)].join("|");
-/** 這個功能交給這個 AI 的話，給它底下哪一個 bot：做同一類事的先，再來是手上最少的 */
+/** 這個功能交給這個 AI 的話，給它底下哪一個 bot：做同一類事的先，自己加進來的專案、Code 排後面，再來是手上最少的 */
 export function seatIn(aiId, moduleId) {
   const lane = getModule(moduleId).lane, kin = (b) => b.mods.filter((m) => getModule(m)?.lane === lane).length;
-  return [...S().bots.filter((b) => b.ai === aiId)].sort((a, b) => (kin(b) > 0) - (kin(a) > 0) || a.mods.length - b.mods.length)[0] || null;
+  return [...S().bots.filter((b) => b.ai === aiId)].sort((a, b) => (kin(b) > 0) - (kin(a) > 0) || !!a.from - !!b.from || a.mods.length - b.mods.length)[0] || null;
 }
 /**
  * 話裡有沒有「哪個功能以後給誰做」：「以後文案都給 Claude 寫」「客服交給 Grok 的小安」「ChatGPT 負責做圖」。只看懂，不會動到名單。

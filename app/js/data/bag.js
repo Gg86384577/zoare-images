@@ -113,7 +113,7 @@ export const SHOP_PARTS = {
 };
 /** 老闆的調度台：交代的事、規矩、記憶、bot 的名字是一整套，一起搬。只寫過記憶、只改過 bot 的也算有東西（bot 的名單沒改過就不會存，有存就是改過） */
 export const DESK_PARTS = {
-  desk: { main: true, blank: (s) => !some(s.tasks) && !some(s.skills) && !some(s.recurring) },
+  desk: { main: true, blank: (s) => !some(s.tasks) && !some(s.skills) && !(some(s.recurring) && s.recurring.some((r) => r && (!r.daily || r.own || r.lean || r.on === false))) },      // 每天自動做的那幾條本來就有，沒調過的不算
   memory: { with: "desk", blank: (s) => !some(s.projects) && !some(s.notes) }, crew: { with: "desk", blank: () => false },
   usage: { with: "desk" }, "give-chat": { with: "desk" }, voice: { with: "desk" },
   prefs: { all: true, blank: (s) => !s.console || s.console === FIRST.console, fix: only("console") },

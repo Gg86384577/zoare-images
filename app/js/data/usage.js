@@ -9,9 +9,9 @@
 
 import { createStore } from "../core/store.js";
 import { nt, num, sp } from "../core/format.js";
-import { desk, clockNow } from "./console.js";
+import { desk, clockNow, isReal } from "./console.js";
 import { listAis, listBots, getAi, getBot, botOf, whoDoes, moveModule } from "./crew.js";
-import { MODULES, getModule, MIN, HOUR, DAY } from "./dispatch.js";
+import { MODULES, getModule, bySelf, MIN, HOUR, DAY } from "./dispatch.js";
 import { botColor, lchOf, hexFrom } from "./palette.js";
 
 const KEEP = 13;            // 留幾個月：這個月，加上前面一整年
@@ -137,7 +137,7 @@ export function collect({ fresh = false } = {}) {
   for (const t of d.tasks) for (const x of t.steps) {
     // 去幫別的 bot 解決問題也是用量，算在來幫忙的那個 bot 和它的 AI 名下
     (x.fixed || []).forEach((f, i) => f.ai || see(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, { module: f.who, start: f.at, end: f.end, minutes: 12 }));
-    if (x.state === "done") see(`${t.id}/${x.id}/${x.end || 0}`, x);
+    if (x.state === "done" && !(isReal() && bySelf(x, t))) see(`${t.id}/${x.id}/${x.end || 0}`, x);      // 手機自己做完的（記下來、提醒你）沒有用到哪個 AI
   }
   if (!base && !add.length && seen.length === s.seen.length) return 0;
   const now = clockNow(), nowKey = monthKey(now);

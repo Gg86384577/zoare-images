@@ -37,7 +37,7 @@ import {
 // 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
 const livePage = (t, ways) => t.replace(/<html ([^>]*)>/, `<html data-live="" $1${ways ? ` data-ways="${ways}"` : ""}>`).replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
-export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|daily|dailysay|dispatch|figures|floor|halt|handover|hints|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|daily|dailysay|dispatch|figures|floor|halt|handover|hints|memory|office|office-demo|say|stages|teamwork|unclear|usage|work)\.js|js\/live\/(?:bots|office)\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /** 那家店叫什麼；休息、找不到、讀不到都叫「商店」（不能露出是跟誰批貨的） */

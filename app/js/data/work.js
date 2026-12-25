@@ -2,6 +2,7 @@
 // 伺服器那一頭是 app-bots.js，什麼時候放、什麼時候拿在 live/bots.js。預覽版沒有伺服器，事情照示範的時間自己走（console.js）。
 //
 //   planForBots(now)        現在的分配表
+//   marksOf(plan)、stale(marks)  上次放上去的跟現在的差在哪：伺服器自己就知道的變化（做完了、拿來問你了）不用再放一次
 //   applyWork(answer, now)  伺服器回來的：報到過的專案加進名單、每一站做到哪、每天自動做的做了幾次。
 //                           回傳 { fresh 新加進來的 bot, again 有一份成果沒拿到全文（要再拿一次整份的） }
 //   link                    連線的樣子：每一家的網址、什麼時候來過、是不是別支手機在分配
@@ -10,11 +11,12 @@
 // 時間有兩種：r、log 是伺服器記的那一刻（拿來對「這一份回報我看過了沒」，照原樣存）；畫面上的時間換成這支手機的。
 
 import { createStore } from "../core/store.js";
-import { desk, clockNow, rework, setReady, turnId, turnTask, showsFirst, fixesItself, goesFree, ranToday } from "./console.js";
-import { getModule, stepsFor, nextRun, missOf, onBan, bySelf, isJot, byTurn, kindStateOf, MIN, HOUR, DAY } from "./dispatch.js";
+import { sp } from "../core/format.js";
+import { desk, clockNow, rework, setReady, turnId, turnOf, turnTask, showsFirst, fixesItself, goesFree, ranToday } from "./console.js";
+import { getModule, stepsFor, nextRun, missOf, onBan, bySelf, isJot, byTurn, kindStateOf, AUTO_NOTE, ONCE_NOTE, MIN, HOUR, DAY } from "./dispatch.js";
 import { stagesOf } from "./stages.js";
 import { listAis, listBots, getAi, getBot, botOf, whoDoes, joinIn, seatIn } from "./crew.js";
-import { knowOf, placesOf } from "./memory.js";
+import { knowOf, placesOf, noSecret } from "./memory.js";
 import { dailyOf, paceOf } from "./daily.js";
 import { addJobs } from "./usage.js";
 
@@ -24,7 +26,8 @@ const ONLY = new Set(["patrol"]);
 
 /* ------------------------------------------------------------------ 連線的樣子 */
 
-export const link = createStore("link", { urls: {}, seen: {}, at: 0, dev: "", other: 0, error: "", rev: 0, sent: "", sentAt: 0 }, { version: 1 });
+/** urls 每一家的網址｜seen 每一家什麼時候來過｜at 上次拿的時間（伺服器的）｜dev 這支手機的代號｜other 別支手機在分配｜sent、sentAt、rev 上次放上去的 */
+export const link = createStore("link", { urls: {}, seen: {}, at: 0, dev: "", other: 0, error: "", rev: 0, sent: {}, sentAt: 0 }, { version: 1 });
 
 /** 這一家現在怎樣：none 還沒接上｜idle 接上了、還沒來領過工作｜on 最近有來｜away 很久沒來 */
 export function aiState(id, now = Date.now()) {
@@ -32,12 +35,14 @@ export function aiState(id, now = Date.now()) {
   return !x ? "none" : !x.w ? "idle" : now - x.w < SEEN ? "on" : "away";
 }
 export const linkedAis = () => listAis().filter((a) => link.get().seen[a.id]);
+/** 老闆點名要這一家做的：等它來，不自動換人（它說做不了才換） */
+const picked = (x) => !!x.pick;
 const free = (x) => { const m = getModule(x.module); return !ONLY.has(x.module) && !(m?.out && !(x.gate && !x.approved)) && !(x.approved && x.gate?.hard); };      // 別家也可以接手的（真的要送出去的不換人）
 /** 輪到了、還沒有人領的那一站寫什麼 */
 setReady((t, x) => {
   const ai = getAi(ownerOf(x)?.ai), name = ai?.name || "AI";
   if (aiState(ai?.id) !== "none") return `等 ${name} 來領`;
-  return free(x) && linkedAis().length ? "等 AI 來領" : `等 ${name} 接上`;
+  return free(x) && !picked(x) && linkedAis().length ? "等 AI 來領" : `等 ${name} 接上`;
 });
 
 /* ------------------------------------------------------------------ 放上去的 */
@@ -48,6 +53,8 @@ const codeOf = (bot) => (/^[^/]+\/([0-9a-f]{8})$/.exec(bot?.from?.key || "") || 
 const cut = (x, max) => { const a = [...String(x || "")]; return a.length > max ? `${a.slice(0, max - 1).join("")}…` : a.join(""); };
 /** 空的格子拿掉：表小一點，也不會因為「沒有」有兩種寫法就以為變了 */
 const tight = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== false && v !== 0 && !(Array.isArray(v) && !v.length)));
+/** 步驟上的備註是寫給老闆看的：「不用問你」AI 另外會看到，其他的把「你」換成「老闆」 */
+const noteFor = (note) => (!note || note === AUTO_NOTE || note === ONCE_NOTE ? "" : cut(note.replace(/照你的意見/g, "照老闆的意見").replace(/你(?=說|交代|退回|的)/g, "老闆"), 200));
 const gateOf = (x) => (x.gate ? tight({ t: x.gate.text, hard: !!x.gate.hard, ok: !!x.approved, draft: x.approved ? x.draft : "" }) : x.freed ? { t: x.freed.text || "", ok: true, always: true } : null);
 
 /** 一件事現在可以做的站：一段一段看，有一站要等老闆（或手機自己）的，後面的都先不放 */
@@ -63,10 +70,10 @@ function jobsOf(s, t, { at = 0, row = "", end = 0 } = {}) {
       const bot = ownerOf(x), mod = getModule(x.module), home = placesOf(t, x), named = !!(x.pick && bot?.from);
       if (!bot || !mod) { shut = true; continue; }
       now.push(tight({
-        id: `${t.id}/${x.id}`, b: bot.id, ai: x.ai && getAi(x.ai) ? x.ai : bot.ai, m: x.module, name: mod.name, t: cut(t.title, 80), raw: cut(t.raw || t.title, 1200), say: cut(x.text, 200), note: cut(x.note, 200),
-        lv: t.priority?.level, at: Math.max(at, x.notBefore || 0), since: t.at, due: t.due, after: [...ahead], pre: [...ahead], no: i + 1, of: t.steps.length,
-        prev: t.steps.slice(0, i).filter((y) => y.state === "done" && !isJot(y)).map((y) => ({ n: getModule(y.module)?.name || "", ai: whoDoes(y)?.ai || "", t: cut(y.full || y.out, 1500) })),
-        p: home.ids, put: home.put, g: gateOf(x), out: !!mod.out && !x.back, only: ONLY.has(x.module) || !!t.round || !!(x.approved && x.gate?.hard), own: named, who: named ? bot.from.full : "",
+        id: `${t.id}/${x.id}`, b: bot.id, ai: x.ai && getAi(x.ai) ? x.ai : bot.ai, m: x.module, name: mod.name, t: cut(noSecret(t.title), 80), raw: cut(noSecret(t.raw || t.title), 1200), say: cut(noSecret(x.text), 200), note: noteFor(x.note),
+        lv: t.priority?.level, at: Math.max(at, x.notBefore || 0), since: t.at, due: t.round ? 0 : t.due, after: [...ahead], pre: [...ahead, ...now.map((j) => j.id)], no: i + 1, of: t.steps.length,
+        prev: t.round ? [] : t.steps.slice(0, i).filter((y) => y.state === "done" && !isJot(y)).map((y) => ({ n: getModule(y.module)?.name || "", ai: whoDoes(y)?.ai || "", t: cut(y.full || y.out, 1500) })),
+        p: home.ids, put: home.put, g: gateOf(x), out: !!mod.out && !x.back, only: ONLY.has(x.module) || !!t.round || !!(x.approved && x.gate?.hard), own: named, pick: picked(x), who: named ? bot.from.full : "",
         r: x.r, min: x.minutes || mod.minutes, rest: x.avoid, fix: !!x.ask, row, end,
       }));
     }
@@ -77,17 +84,19 @@ function jobsOf(s, t, { at = 0, row = "", end = 0 } = {}) {
   return out;
 }
 
+/** 今天結束的那一刻。跟著時間一直變的都對齊到這裡：一天最多變一次，不會每過一會兒就要重放一次分配表 */
+const nightOf = (now) => new Date(now).setHours(24, 0, 0, 0);
 /* 固定排程先排好接下來七天的：手機沒打開，時間到了 AI 也會照做。每一次怎麼排要算好幾步，規矩沒有變就用上次算好的 */
 const drawn = new Map();
 let drawnBy = [];
 function aheadOf(s, now) {
   const by = [s.skills, s.modulesOn, s.settings.window];
   if (by.some((x, i) => x !== drawnBy[i])) { drawn.clear(); drawnBy = by; }
-  const out = [], used = new Set();
+  const out = [], used = new Set(), far = nightOf(now) + AHEAD;
   for (const r of s.recurring) {
     if (!r.on || r.rule.kind === "often" || (r.daily && s.settings.daily === false)) continue;
     let at = r.next > now ? r.next : nextRun(r.rule, now);
-    for (let n = 0; n < 14 && at < now + AHEAD; n++) {
+    for (let n = 0; n < 14 && at < far; n++) {
       const next = nextRun(r.rule, at), off = onBan(r, s.skills, at), id = turnId(r, at);
       if (!missOf(r, at) && (!off || off.how === "part") && !s.tasks.some((t) => t.id === id)) {
         const was = drawn.get(id), only = off?.how === "part" ? off.kinds : null;
@@ -111,7 +120,7 @@ function dailyJob(s, r, now) {
   const shut = (r.modules || []).filter((m) => !mods.includes(m)).map((m) => getModule(m).name), home = placesOf({ id: r.id, title: r.title, raw: r.text, steps: stepsFor(mods, r.text) }, stepsFor(mods, r.text)[0]);
   return tight({
     id: r.id, b: bot.id, ai: bot.ai, m: mods, t: r.title, say: d?.what || r.text, note: shut.length ? `「${shut.join("、")}」關著，這一部分不用做` : "", p: home.ids, every: p.every, open: r.rule.open, close: r.rule.close, last: r.last,
-    until: Math.max(p.stop ? p.until || 0 : 0, off && off.how !== "part" ? off.ban.until || now + DAY : 0), only: mods.some((m) => ONLY.has(m)), min: mods.reduce((n, m) => n + getModule(m).minutes, 0), r: r.r,
+    until: Math.max(p.stop ? p.until || 0 : 0, off && off.how !== "part" ? off.ban.until || nightOf(now) : 0), only: mods.some((m) => ONLY.has(m)), min: mods.reduce((n, m) => n + getModule(m).minutes, 0), r: r.r,
     free: mods.every((m) => goesFree(m, s) || (m === "cs" && kindStateOf(s.skills, "cs").auto)),      // 回客人平常就是直接回；其他的說過「以後都同意」才直接傳
   });
 }
@@ -119,7 +128,7 @@ function dailyJob(s, r, now) {
 /** 現在的分配表（app-bots.js 的 tidy 照這個樣子讀）。rev、dev 放上去的時候才填 */
 export function planForBots(now = clockNow()) {
   const s = desk.get(), open = s.tasks.filter((t) => !["draft", "cancelled", "paused", "done"].includes(t.state)).sort(byTurn);
-  const jobs = open.flatMap((t) => jobsOf(s, t, { row: !t.round && t.from ? t.from : "" }));
+  const jobs = open.flatMap((t) => jobsOf(s, t, t.round ? {} : { row: t.from, at: turnOf(t.id)?.at }));
   for (const x of aheadOf(s, now)) {
     const more = jobsOf(s, x.task, x);
     if (jobs.length + more.length > JOBS) break;
@@ -135,10 +144,39 @@ export function planForBots(now = clockNow()) {
   };
 }
 
+/** 短短的記號：一樣的東西一樣的字 */
+function mark(x) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const c of JSON.stringify(x)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (b >>> 0).toString(36) + (a >>> 0).toString(36);
+}
+/** 每一件一個記號。前面的成果、輪到第幾站、上次什麼時候做的，伺服器自己就算得出來，不算在裡面 */
+export function marksOf(plan) {
+  const out = { "@": mark([plan.fix, plan.window, plan.ais, plan.know, plan.bots]) };
+  for (const { prev, pre, after, since, end, ...j } of plan.jobs) out[j.id] = mark(j);
+  for (const { last, ...r } of plan.daily) out[`${r.id}@`] = mark(r);
+  return out;
+}
+/** 少掉的這一件，伺服器自己知道嗎：照它的回報做完、拿來問你、卡住的；固定排程時間過了的，沒有人做它自己會跳過 */
+function knows(k, now) {
+  const m = /^(.+)\/([^/]+)$/.exec(k), t = m && desk.get().tasks.find((y) => y.id === m[1]);
+  if (!m) return false;
+  if (!t) return turnOf(m[1])?.at <= now;
+  const x = ["cancelled", "paused"].includes(t.state) ? null : t.steps.find((y) => y.id === m[2]);
+  return !!x?.log && (x.state === "stuck" ? x.log > (x.r || 0) : ["done", "wait"].includes(x.state) && x.log === x.r);
+}
+/** 上次放的還能用嗎：多了、改了，或少了一件伺服器不知道的（取消、暫停），就要重放 */
+export const stale = (marks, was = link.get().sent, now = clockNow()) => Object.keys(marks).some((k) => was[k] !== marks[k]) || Object.keys(was).some((k) => !(k in marks) && !knows(k, now));
+
 /* ------------------------------------------------------------------ 拿回來的 */
 
-/** 成果的第一句：列表、樹狀圖上寫這一句，點開才看整份 */
-export const firstLine = (x) => cut(String(x || "").split("\n").map((l) => l.replace(/^[\s#>*•・\-–—]+/, "").trim()).find((l) => /[\p{L}\p{N}]/u.test(l)) || "做好了", 60);
+/** 成果的第一句：列表、樹狀圖上寫這一句，點開才看整份。「做好了，內容如下：」這種只是開頭，看下一句 */
+export function firstLine(x) {
+  const all = String(x || "").split("\n").map((l) => l.replace(/^[\s#>*•・\-–—]+|[*\s]+$/g, "").trim()).filter((l) => /[\p{L}\p{N}]/u.test(l));
+  return cut(all.find((l) => !/[：:]$/.test(l)) || all[0] || "做好了", 60);
+}
 /** AI 自己說要先問你的，沒有寫是什麼事：照功能寫一句 */
 const ASKS = { cs: "回給客人", quote: "把報價傳給客人", patrol: "傳給客人", member: "傳給會員", vendor: "照這樣做", post: "發文", blast: "群發給客人", ship: "寄出去", code: "改上去" };
 const askGate = (m) => ({ kind: m, text: ASKS[m] || "照這樣做", hard: false });
@@ -175,14 +213,14 @@ function heard(s, t, x, e, { T, now, got }) {
   delete y.draft;
   if (e.t.trim() !== line) y.full = e.t; else delete y.full;
   if (e.m) y.learn = e.m;
-  if (e.x?.length) y.fixed = [...(x.fixed || []), { id: "swap", who: x.module, ai: e.ai, how: "換人做", done: `${getAi(e.ai)?.name || "別家"}接手做好了`, learn: "", why: cut(e.w || "做不了", 60), at: from, end: T(e.a) }];
+  if (e.x?.length) y.fixed = [...(x.fixed || []), { id: "swap", who: x.module, ai: e.ai, how: "換人做", done: sp(`${getAi(e.ai)?.name || "別家"}接手做好了`), learn: "", why: cut(e.w || "做不了", 60), at: from, end: T(e.a) }];
   return y;
 }
 
 /** 固定排程的一次：手機沒打開的時候 AI 就做了，照當初放上去的樣子開出來 */
 function born(s, id) {
-  const m = /^(.+)@([0-9a-z]+)$/.exec(id), r = m && s.recurring.find((x) => x.id === m[1]);
-  return r && r.rule.kind !== "often" ? turnTask(s, r, parseInt(m[2], 36) * 1000, { id }) : null;
+  const m = turnOf(id), r = m && s.recurring.find((x) => x.id === m.row);
+  return r && r.rule.kind !== "often" ? turnTask(s, r, m.at, { id }) : null;
 }
 
 /** 每天自動做的一輪，變成一件看得到的事。w＝一次紀錄 { i 代號, ai, b, f 開始, a 做完, s, t }；還在做的沒有 a */
@@ -235,7 +273,7 @@ export function applyWork(a, now = clockNow()) {
         if (x.s === "ask" || x.s === "stuck" || end) s = { ...s, tasks: [round(s, next, x, kit), ...s.tasks.filter((t) => t.id !== x.i)] };
         else past.push(...(r.modules || []).map((module, k, all) => ({ step: { module, bot: runner({ module }, x) }, start: T(x.f), end: T(x.f) + ((x.a - x.f) / all.length) * (k + 1), minutes: (x.a - x.f) / all.length / MIN })));
         if (x.s === "ask") s = withFeed(s, "need", `等你同意：${r.title}（${askGate(r.modules.at(-1)).text}）`, x.i, T(x.a));
-        else if (x.s === "stuck") s = withFeed(s, "stuck", `${r.title}：${getAi(x.ai)?.name || "AI"}做不了（${cut(x.t, 40)}）`, x.i, T(x.a));
+        else if (x.s === "stuck") s = withFeed(s, "stuck", sp(`${r.title}：${getAi(x.ai)?.name || "AI"}做不了（${cut(x.t, 40)}）`), x.i, T(x.a));
         else if (end) s = feedRound(s, r, `${r.title}：${firstLine(x.t)}${n > 1 ? `（今天第 ${n} 次）` : ""}`, x.i);
       });
       if (live && !s.tasks.some((t) => t.id === live.i)) s = { ...s, tasks: [round(s, next, live, kit), ...s.tasks] };

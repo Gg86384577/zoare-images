@@ -81,6 +81,8 @@ export function rework(fn, now = clockNow()) {
 }
 /** 固定排程某一次的代號：手機和分配表都這樣寫，AI 在你沒打開手機的時候做的，回來也對得上是哪一次 */
 export const turnId = (r, at = r.next) => `${r.id}@${Math.floor(at / 1000).toString(36)}`;
+/** 反過來：代號 → { row 哪一條, at 什麼時候 }；不是固定排程開的回傳 null */
+export const turnOf = (id) => { const m = /^(.+)@([0-9a-z]{5,8})$/.exec(id || ""); return m && { row: m[1], at: parseInt(m[2], 36) * 1000 }; };
 /** 固定排程開一次：那一刻才排、才套技能，排程訂好之後才存的技能也算數。技能給的時間（例：群發一律 20:10）要留著，期限跟著往後 */
 export function turnTask(st, r, now, { id = uid("t"), bot = "", only = null } = {}) {
   const many = r.rule.kind === "often", p = planTask(r.text, { skills: st.skills, modulesOn: st.modulesOn, now, window: st.settings.window, named: many ? null : namedIn(r.text) });
@@ -491,7 +493,7 @@ export function retry(taskId, stepId) {
   const s = mapTask(S(), taskId, (t) => mapStep(t, stepId, (x) => ({ ...x, state: "todo", why: undefined, tries: undefined, ask: undefined, soon: undefined, ...(real ? { r: x.log || x.r, ...(/^你退回了/.test(x.why || "") ? { note: x.why.replace(/^你退回了：?/, "照你的意見重做：").replace(/：$/, "") } : {}) } : {}) })));
   commit(advance(s, s.clock || Date.now()));
 }
-/** 正在做的先放下：回到還沒做；正在排除問題的，回到卡住的樣子（之後再找人幫） */
+/** 正在做的先放下：回到還沒做；正在排除問題的，回到卡住的樣子（之後再找人幫）。真的有人在做的：它手上那一份不算了，再開始的時候重新派 */
 const putDown = (x) => { const y = { ...x, state: x.fix ? "stuck" : "todo", start: undefined, end: undefined }; if (x.fix) { y.why = x.fix.why; delete y.fix; } delete y.lease; if (!y.pick) delete y.bot; return y; };
 /** 這一站卡住了（正式接上 bot 之後，它們自己會回報；示範按鈕也走這裡）：開著「卡住時自己解決」就馬上找人幫 */
 export function stuck(taskId, stepId, why) {
@@ -508,11 +510,12 @@ export function helpNow(taskId, stepId) {
   return getTask(taskId).steps.find((y) => y.id === stepId).fix || null;
 }
 /** 停下來：做到一半的那一站先放下。held＝碰到「這禮拜不要發文」這種，日子過了自己接著做（advance） */
-const halt = (t, held) => ({ ...t, state: "paused", held: held || undefined, steps: t.steps.map((x) => (x.state === "run" ? putDown(x) : x)) });
+const letGo = (x) => ({ ...putDown(x), ...(real && x.log ? { r: x.log } : {}) });
+const halt = (t, held) => ({ ...t, state: "paused", held: held || undefined, steps: t.steps.map((x) => (x.state === "run" ? letGo(x) : x)) });
 /** 改到什麼時候才做：會送出去、會付錢的那幾站等到那時（沒有這種站，就是最後一站）；正在做的先放下 */
 function laterOn(t, { at, whole, name }) {
   const left = t.steps.filter((x) => x.state !== "done"), outs = whole ? left : left.filter((x) => x.gate || x.freed || x.notBefore || getModule(x.module).out), wait = new Set((outs.length ? outs : left.slice(-1)).map((x) => x.id));
-  const steps = t.steps.map((x) => { if (!wait.has(x.id)) return x; const y = { ...(x.state === "run" ? putDown(x) : x), notBefore: at }; if (y.state === "wait") { y.state = "todo"; delete y.since; } return y; }), six = new Date(at).setHours(18, 0, 0, 0);
+  const steps = t.steps.map((x) => { if (!wait.has(x.id)) return x; const y = { ...(x.state === "run" ? letGo(x) : x), notBefore: at }; if (y.state === "wait") { y.state = "todo"; delete y.since; } return y; }), six = new Date(at).setHours(18, 0, 0, 0);
   const n = { ...t, title: name || t.title, state: "queued", held: undefined, startAt: at, due: six > at ? six : at + HOUR, steps };
   return { ...n, state: taskState(n) };
 }
@@ -595,7 +598,7 @@ export function toggleModule(id) {
   // 關掉的時候，它手上正在做的那一站先放下（回到還沒做），等模組打開或改派再繼續；不然關了還是會做完、發出去
   if (off) {
     const on = (x) => x.state === "run" && (x.module === id || x.fix?.who === id);      // 正在幫別人的也放下，會另外找人
-    s = { ...s, tasks: s.tasks.map((t) => (t.steps.some(on) ? { ...t, steps: t.steps.map((x) => (on(x) ? putDown(x) : x)) } : t)) };
+    s = { ...s, tasks: s.tasks.map((t) => (t.steps.some(on) ? { ...t, steps: t.steps.map((x) => (on(x) ? letGo(x) : x)) } : t)) };
   }
   commit(advance(s, s.clock || Date.now()));
 }
@@ -767,13 +770,14 @@ function advance(s, now) {
       changed = true;
       continue;
     }
-    const made = turnTask(st, r, now, { id: real ? turnId(r) : undefined, bot: gap?.bot, only: off?.how === "part" ? off.kinds : null });
+    const made = turnTask(st, r, real ? r.next : now, { id: real ? turnId(r) : undefined, bot: gap?.bot, only: off?.how === "part" ? off.kinds : null });
     const task = { ...made, state: off?.how === "hold" || miss ? "paused" : "queued", held: off?.how === "hold" && !miss ? true : undefined };
-    st = { ...set(r, { ...turn(r, now), last: now }), tasks: [task, ...st.tasks] };
+    st = { ...set(r, { ...turn(r, now), last: real ? r.next : now }), tasks: [task, ...st.tasks] };
     changed = true;
     if (many && !off && !miss) continue;                  // 每天自動做的：做完再講一句就好
-    st = withFeed(st, "info", `${miss ? "先停著，等你說可以再做" : off?.how === "hold" ? "先留著，日子過了再做" : "固定排程開始"}：${r.title}${off ? `（你說${periodText(off.ban)}${off.ban.then}）` : ""}`, task.id);
+    st = withFeed(st, "info", `${miss ? "先停著，等你說可以再做" : off?.how === "hold" ? "先留著，日子過了再做" : "固定排程開始"}：${r.title}${off ? `（你說${periodText(off.ban)}${off.ban.then}）` : ""}`, task.id, real ? r.next : 0);
   }
+  if (real && st !== s && st.feed !== s.feed) st = { ...st, feed: [...st.feed].sort((a, b) => b.at - a.at) };
   if (real) { const n = stand(st, now); return n === s ? s : { ...prune(n), rev: (n.rev || 0) + 1 }; }
   // 誰的手正在忙（一隻手一次一件）；easy＝手上是每天自動做的，你交代的事來了就先讓開
   const busy = new Set(), easy = new Map();
@@ -904,6 +908,12 @@ export function stopClock() { if (timer) { clearInterval(timer); timer = null; }
 export function syncClock(now = Date.now()) {
   const c = S().clock;
   if (!c) { desk.set({ clock: now }); return; }
+  if (real) {      // 真的有人在做：不用一分鐘一分鐘模擬，看現在這一刻就好（手機的時間往回調過也照新的走）
+    if (Math.abs(now - c) < 500) return;
+    const base = { ...S(), clock: now }, n = advance(base, now);
+    desk.set(n === base ? { clock: now } : retime(n));
+    return;
+  }
   if (c < now) tick(Math.min(now - c, 12 * HOUR));
   if ((S().clock || 0) < now) desk.set({ clock: now });
 }

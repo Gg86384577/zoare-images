@@ -99,7 +99,7 @@ const EMAIL = /()[\w.+-]{1,64}\s?@\s?(?:[\w-]+(?:\.[\w-]+)+|(?:gmail|yahoo|hotma
 const LINK = /()(?:https?:\/\/|www\.|(?:[a-z\d-]{1,40}\.)+[a-z]{2,12}\/)[!-~]*[\w/~=#&%-]/gi;
 // 「LINE ID：」「賴是 @」後面的就是帳號；只隔一個空格的，要像帳號（字母開頭、裡面有數字或 _ .）才算，「LINE VOOM」「LINE 1080x1350」不是
 const LINE_ID = /((?:^|[^a-z])(?:line|賴)\s*(?:的\s*)?(?:id|帳號)\s*(?:是|[:=])?\s*|(?:^|[^a-z])(?:line|賴)\s*(?:是|[:=])?\s*(?=@|[a-z][\w.-]*[\d_.][\w.-]))@?[a-z\d][\w.-]{3,}/gi;
-const SECRET = /((?:密碼|驗證碼)\s*(?:是|[:=])?\s*)[!-~]{4,}/g;
+const SECRET = /((?:密碼|驗證碼|password|passwd|pwd)\s*(?:是|為|叫|改成|換成|改為|[:=])?\s*)[!-~]{4,}/gi;
 // 是日期、幾點到幾點、多少錢：先放一邊，不要當成帳號
 const DATE = /(^|\D)(?:(?:19|20)\d\d([-./])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01]))(?!\d)/g;
 const DAY8 = /(^|\D)(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!-?\d)/g;
@@ -121,6 +121,13 @@ function isNumber(run, spaced) {
   return g.some((x) => x.length > 2 && x[0] === "0") || g.every((x) => x.length === 4) || (n >= 12 && !g.every((x) => x % 10 === 0));
 }
 const TEL_GONE = "（電話不記）", NUM_GONE = "（號碼不記）";
+/** 派工作出去的那幾句：密碼、驗證碼拿掉（只留在這支手機），其他的號碼、連結是做事要用的，留著 */
+export function noSecret(text) {
+  const a = String(text || "");
+  let out = "", at = 0;
+  for (const m of thin(a).matchAll(SECRET)) { out += `${a.slice(at, m.index + m[1].length)}（密碼不帶出去）`; at = m.index + m[0].length; }
+  return out + a.slice(at);
+}
 /**
  * 存進來之前：簡體換成繁體；電話、email、連結、LINE 帳號、密碼、長的號碼（帳號、訂單編號、卡號）遮掉，因為記憶會拿去給別的 AI 看。
  * 日期、尺寸、價格、幾點到幾點不是號碼，留著。

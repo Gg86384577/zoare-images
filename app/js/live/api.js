@@ -8,12 +8,12 @@ export const at = (path) => (LIVE?.base || "") + path;
 /** login＝要重新登入；net＝沒收到回應，或伺服器做到一半出錯（500，不知道做了沒）。503 是伺服器清楚說現在不行，不算 */
 const fail = (message, more) => Object.assign(new Error(message), { known: true }, more);
 
-/** ask("/shop/app?t=…")；有給 body 就是送資料。回傳伺服器給的 JSON；伺服器說不行（ok: false）會丟出錯誤 */
-export async function ask(path, { body, headers, ms = 20000 } = {}) {
+/** ask("/shop/app?t=…")；有給 body 就是送資料（method 沒寫就是 POST）。回傳伺服器給的 JSON；伺服器說不行（ok: false）會丟出錯誤 */
+export async function ask(path, { body, headers, ms = 20000, method = "POST" } = {}) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   let r, j = null;
   try {
-    r = await fetch(at(path), { signal: ctl.signal, headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+    r = await fetch(at(path), { signal: ctl.signal, headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers }, ...(body ? { method, body: JSON.stringify(body) } : {}) });
     j = await r.json();
   } catch {
     if (!r || ctl.signal.aborted) throw fail(globalThis.navigator?.onLine === false ? "現在沒有網路，連上之後再試一次。" : "連不到伺服器，請再試一次。", { net: true });

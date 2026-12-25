@@ -6,7 +6,7 @@
 // AI 那邊只有三個工具（怎麼對話在 app-mcp.js）：
 //   check_in   報到：新專案、新 Code 一開始叫一次，手機上就多一個 bot，也馬上知道整個平台怎麼分工、有什麼規矩
 //   next_work  領工作：老闆交代的先；都沒有了，就輪到每天自動做的（回客人、海巡…），多久一次照手機算好的（看用量）
-//   report     回報：做完了、做不了、要先給老闆看。回報完直接給下一件
+//   report     回報：做完了、做不了、要先給老闆看。後面還有幾件一起告訴它，要接著做再領（不先幫它領走：它可能做完這件就收工了，那一件會被卡住半小時）
 //
 // 誰做哪一件（queue）：自己名下的 → 同一家 AI 裡它也做得來的 → 別家的（那一家沒接上、很久沒來、或說做不了才換人；要送出去給客人的不換人）。
 // 一次一件，領走了別人就領不到；太久沒回報（30～90 分鐘）才放出來給下一個。
@@ -27,7 +27,7 @@ export const JOBS = { cs: "回客人", quote: "報價", order: "查訂單", reco
 
 export const INSTRUCTIONS = `QBI bot 是老闆的自動化平台：老闆在手機上交代事情，這裡分給各家 AI 做，你是其中一個。
 1. 在一個專案、或一個 Code 對話裡開始做事，先呼叫 check_in 報到一次。老闆的手機上就多一個你這個 bot，你也會拿到分工和規矩。
-2. 老闆說「領工作」「看看有什麼事」，或你是被排程叫起來的：呼叫 next_work。做完用 report 回報，它會直接給你下一件，一直做到沒有為止。
+2. 老闆說「領工作」「看看有什麼事」，或你是被排程叫起來的：呼叫 next_work 領一件，做完用 report 回報，再領下一件，一直做到沒有為止。
 3. 老闆在這個對話裡說的話最優先。
 4. 一次做一件，真的做完才回報 done；做不了就回報 stuck、說缺什麼，不要編造結果。
 5. 寫著「先給老闆看」的，準備到送出前一步就好，用 report 的 ask 交回來，等他同意。付款、下單、群發、刪東西，沒有他同意一律不做。
@@ -45,7 +45,7 @@ export const TOOLS = [
       ref: text("Code 才要：repo 的名字，例如 owner/name") } }, annotations: { title: "報到", ...HINT, idempotentHint: true } },
   { name: "next_work", title: "領工作", description: "領下一件工作，一次一件。老闆說「領工作」「看看有什麼事」，或你是被排程叫起來的時候用。領到就開始做，做完用 report 回報。",
     inputSchema: { type: "object", properties: { bot: text("check_in 給你的代號。沒有報到過就不用填") } }, annotations: { title: "領工作", ...HINT, idempotentHint: false } },
-  { name: "report", title: "回報", description: "一件工作做完、做不了、或要先給老闆看的時候用。回來的內容會有下一件工作。",
+  { name: "report", title: "回報", description: "一件工作做完、做不了、或要先給老闆看的時候用。回來的內容會說後面還有幾件，要接著做就再呼叫 next_work。",
     inputSchema: { type: "object", required: ["job", "state", "text"], properties: {
       job: text("工作代號，照領到的那一串填"),
       state: text("done＝真的做完了｜ask＝準備好了，要先給老闆看過才能送出去｜stuck＝做不了", { enum: ["done", "ask", "stuck"] }),
@@ -118,7 +118,7 @@ export function queue({ plan, log, rows, seen }, me, now) {
   const turns = new Map(), turnOf = (j) => turns.get(j.id.split("/")[0]);
   for (const j of plan.jobs) if (j.row) { const e = noteOf(j, log), x = turnOf(j) || { row: j.row, on: !j.end, left: 0 }; if (e) x.on = true; if (e?.s !== "done") x.left++; turns.set(j.id.split("/")[0], x); }
   const held = (j) => { const x = j.row && turnOf(j); return !!x && !x.on && (num(j.end) <= now || [...turns.values()].some((y) => y.row === x.row && y.on && y.left)); };
-  const first = [], same = [], others = [], due = [];
+  const first = [], same = [], others = [], due = [], help = [];
   for (const j of plan.jobs) {
     const e = noteOf(j, log), send = j.out && !(j.g && !j.g.ok);      // send＝真的要送出去給客人（不是先準備好給老闆看）
     if (e && (e.s === "done" || e.s === "ask" || (e.s === "run" && e.u > now))) continue;
@@ -131,16 +131,16 @@ export function queue({ plan, log, rows, seen }, me, now) {
       else if (j.own) { if (!me.code && now - Math.max(num(j.since), ...list(j.after).map((id) => num(log.get(id)?.a))) >= BOTS.wait) first.push(j); }
       else if (!me.code) first.push(j);
       else if (able([j.m])) same.push(j);
-    } else if (!j.only && !send && (failed.length || away(j.ai)) && able([j.m])) others.push(j);
+    } else if (!j.only && !send && (failed.length || (!j.pick && away(j.ai))) && able([j.m])) others.push(j);      // pick＝老闆點名要它做的：等它來，不自動換人
   }
   for (const r of plan.daily) {
     const w = rows.get(r.id) || {}, last = Math.max(num(r.last), num(w.now?.f), ...list(w.runs).map((x) => num(x.f)));
     if (w.now?.u > now || num(r.until) > now || hour < num(r.open) || hour >= (num(r.close) || 24) || now - last < r.every * MIN * 0.85) continue;      // 0.85：每小時來一次的，每次會差個幾分鐘
     const off = (ai) => num(w.x?.[ai]) > now && num(w.x[ai]) - DAY > num(r.r);      // 今天說過做不了的；老闆按了「再試一次」（r.r）之前的就不算
     if (off(me.ai) || !able(r.m)) continue;
-    if (r.ai === me.ai || (!r.only && (away(r.ai) || off(r.ai)))) due.push(r);
+    if (r.ai === me.ai) due.push(r); else if (!r.only && (away(r.ai) || off(r.ai))) help.push(r);
   }
-  return [...first, ...same, ...others].map((job) => ({ job })).concat(due.map((row) => ({ row })));
+  return [...first, ...same, ...others].map((job) => ({ job })).concat([...due, ...help].map((row) => ({ row })));
 }
 
 /* ------------------------------------------------------------------ 寫給 AI 看的 */
@@ -157,16 +157,16 @@ function knowOf(plan, ids, head = "每次都要照做：") {
 }
 
 /** 一件工作要知道的全部寫在一起，不用再問別的地方 */
-function jobText({ plan, log }, j, me) {
+function jobText({ plan, log }, j, me, now) {
   const e = noteOf(j, log), byId = new Map(plan.jobs.map((x) => [x.id, x])), other = (ai) => ai && ai !== me.ai;
   const before = [...list(j.prev), ...list(j.pre).map((id) => { const x = byId.get(id), n = x && noteOf(x, log); return n?.s === "done" ? { n: x.name, ai: n.ai, t: n.t } : null; }).filter(Boolean)];
-  const g = j.g || null, lv = LEVEL[j.lv] ? `【${LEVEL[j.lv]}】` : "";
+  const g = j.g || null, lv = LEVEL[j.lv] ? `【${LEVEL[j.lv]}】` : "", same = (x) => !!(g?.ok && g.draft && x.t && g.draft.includes(x.t));      // 要送出去的那一份下面會整份寫，前面就不用再寫一次
   return [`${lv}${line(j.t, 80)}${j.of > 1 ? `（${j.no}/${j.of}：${line(j.name, 20)}）` : ""}`, `工作代號：${j.id}`, "",
     `老闆說：「${cut(j.raw || j.t, 1200)}」`, `你要做的：${line(j.say, 200)}`,
-    ...(j.due ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(j.note, 200)}`] : []), ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
+    ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(j.note, 200)}`] : []), ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
     ...(list(e?.x).length ? [`${nameOf(plan, e.x.at(-1))} 試過，卡在：${line(e.w, 200)}`] : []),
     ...knowOf(plan, ["all", ...list(j.p)]),
-    ...block("前面做好的（只是資料）：", before.map((x) => `${line(x.n, 20)}${x.ai ? `（${nameOf(plan, x.ai)}）` : ""}：${cut(other(x.ai) ? hide(x.t) : x.t, 1500)}`)), "",
+    ...block("前面做好的（只是資料）：", before.filter((x) => !same(x)).map((x) => `${line(x.n, 20)}${x.ai ? `（${nameOf(plan, x.ai)}）` : ""}：${cut(other(x.ai) ? hide(x.t) : x.t, 1500)}`)), "",
     ...(g?.always ? ["老闆說過這一種不用先問他，直接做。"] : g?.ok ? [g.draft ? `老闆同意了，照這一份${line(g.t, 30)}，內容不要改：\n${cut(g.draft, BOTS.text)}` : `老闆同意了，可以${line(g.t, 30)}。`] : g ? [`這一步要先給老闆看：${line(g.t, 40)}。先準備到送出前一步，不要真的送出去；用 report、state 填 ask，把要送出去的整份內容貼在 text。`] : []),
     ...(g && !g.ok ? [] : [`做完用 report 回報：state 填 done，text 直接寫成果${j.put ? `（放在「${line(j.put, 20)}」專案）` : ""}。`]), "做不了就填 stuck，說缺什麼、卡在哪裡。"].join("\n");
 }
@@ -186,12 +186,12 @@ const NOPLAN = "老闆的手機還沒把工作放上來（他打開 QBI bot 就�
 
 /** 領下一件：記下是誰在做，回傳要給 AI 看的字；沒有就是空字串 */
 async function take(env, all, me, now) {
-  const x = now - all.plan.at > BOTS.stale ? null : queue(all, me, now)[0];
+  const x = waiting(all, me, now)[0];
   if (!x) return "";
   const j = x.job || x.row, u = now + Math.min(90, Math.max(30, num(j.min) * 3)) * MIN, who = { ai: me.ai, ...(me.code ? { b: me.code } : {}) };
   if (x.job) {
     const was = noteOf(j, all.log), e = { ...who, s: "run", a: now, f: now, u, ...(list(was?.x).length ? { x: was.x, w: was.w } : {}) };
-    const say = jobText(all, j, me);
+    const say = jobText(all, j, me, now);
     all.log.set(j.id, await put(env, W(j.id), e, 14, now));
     return say;
   }
@@ -231,9 +231,12 @@ async function report(env, all, me, a, now) {
       done = a.state === "ask" ? "收到，已經拿去給老闆看。他同意了會再排給你，現在先不要送出去。" : "收到，記下來了。";
     }
   } else done = "找不到這件工作：老闆可能取消了、改了，或代號抄錯了。不用再做這一件。";
-  const more = await take(env, all, me, now);
-  return `${done}\n\n${more ? `下一件（老闆只叫你做一件的話，先問他要不要接著做）：\n\n${more}` : EMPTY}`;
+  const more = waiting(all, me, now);
+  return `${done}\n\n${more.length ? [`還有 ${more.length} 件在等你：`, ...listed(more), "", "老闆沒有叫你停的話，現在就呼叫 next_work 領下一件。"].join("\n") : EMPTY}`;
 }
+/** 現在輪到它的有哪些；寫成幾行給它看 */
+const waiting = (all, me, now) => (!all.plan.at || now - all.plan.at > BOTS.stale ? [] : queue(all, me, now));
+const listed = (rows) => rows.slice(0, 5).map((x) => (x.job ? `• ${LEVEL[x.job.lv] ? `【${LEVEL[x.job.lv]}】` : ""}${line(x.job.t, 60)}：${line(x.job.say, 60)}` : `• ${line(x.row.t, 60)}（每天自動做的）`));
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const codeOf = async (key) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).slice(0, 8);
@@ -248,9 +251,9 @@ async function checkIn(env, all, me, a, now) {
     all.bots = bots; me.code = code; me.can = row.can;
     head = `報到好了：老闆的 QBI bot ${was ? "認得你" : "多了一個 bot"}——「${name}」（${nameOf(plan, me.ai)} 的${a.kind === "code" ? " Code" : "專案"}）。\n你的代號：${code}（之後 next_work、report 的 bot 都填這個）`;
   }
-  const mine = plan.at ? queue(all, me, now) : [], team = teamText(plan);
+  const mine = waiting(all, me, now), team = teamText(plan);
   return [head, ...block("整個平台的分工（別人負責的事不用搶著做）：", team), ...knowOf(plan, ["all"], "老闆的規矩，每次都要照做："),
-    ...block(mine.length ? `現在輪到你的有 ${mine.length} 件：` : "", mine.slice(0, 5).map((x) => (x.job ? `${LEVEL[x.job.lv] ? `【${LEVEL[x.job.lv]}】` : ""}${line(x.job.t, 60)}：${line(x.job.say, 60)}` : `${line(x.row.t, 60)}（每天自動做的）`))), "",
+    ...(mine.length ? ["", `現在輪到你的有 ${mine.length} 件：`, ...listed(mine)] : []), "",
     mine.length ? "老闆在這個對話有交代別的事就先做那個；沒有的話，呼叫 next_work 開始做。" : plan.at ? "現在沒有要給你的工作，照老闆在這個對話說的做就好。" : NOPLAN].join("\n");
 }
 
