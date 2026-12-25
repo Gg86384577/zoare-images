@@ -70,5 +70,6 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 2. 登入：Google 的 Web Client ID、LINE Developers 填 iOS 的 Bundle id。
 3. App Store Connect 的 API 金鑰放進 GitHub 的 Secrets，才能從 GitHub 送到 TestFlight。
 4. 給審查用的示範帳號。隱私權政策的網頁做好了（伺服器的 `app-legal.js`：`/app/privacy`、`/desk/privacy`），老闆看過再填進 App Store Connect。
+   App Store Connect 上的「App 隱私」照 `PrivacyInfo.xcprivacy` 填。上傳時會被機器退件的幾樣（申報用途、權限說明、版本號、圖示），`ship.test.mjs` 每次都先對一次。
 5. 在真的 iPhone 上試過：麥克風、嘿 Siri、鎖定畫面和控制中心的小工具、三種登入、收得到更新。
    這幾樣模擬器做不到，到現在都**還沒有在真的 iPhone 上跑過**。
