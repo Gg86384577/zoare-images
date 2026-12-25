@@ -161,7 +161,7 @@ export default function ModuleScreen({ params }) {
     paint(nowHost, JSON.stringify([on, r && [r.task.id, r.step.id, r.task.title, r.step.text, r.step.start, r.step.end], idleText(on, w)]), () => (r
       ? html`<button class="mo-now soft-box" type="button" @click=${() => nav.push("task", { id: r.task.id })}>
           <b class="t-title clamp-3">${r.task.title}</b><span class="t-name t-2">${r.step.text}</span>
-          <span class="progress is-live" data-run=${`${r.step.start},${r.step.end}`} style="--v:0"><i></i></span>
+          ${r.step.lease ? html`<span class="progress is-open"><i></i></span>` : html`<span class="progress is-live" data-run=${`${r.step.start},${r.step.end}`} style="--v:0"><i></i></span>`}
           <span class="t-caption t-2">${isReal() ? `${hm(r.step.start)} 開始` : `大約 ${hm(r.step.end)} 好`}</span>
         </button>`
       : html`<div class="mo-idle soft-box"><b class="t-title">${on ? "現在有空" : "關著，沒有在做事"}</b><span class="t-name t-2">${idleText(on, w)}</span></div>`));

@@ -2,7 +2,7 @@
 import { clockNow, desk, getTask, viewCtx } from "../../../app/js/data/console.js";
 import { LANES, MODULES, getModule } from "../../../app/js/data/dispatch.js";
 import { CHIEF_IDEAS, CHIEF_NAME, SHAPES, chiefLook, chiefName, chiefNamed, getAi, getBot, kindName, listAis, listBots, nextLook, saveBot, teamOf, whoDoes } from "../../../app/js/data/crew.js";
-import { OUT_ZONES, ZONES, casesOf, floorOf } from "../../../app/js/data/floor.js";
+import { OUT_ZONES, ZONES, casesOf, floorOf, markOf } from "../../../app/js/data/floor.js";
 import { FIG_KINDS, FIG_MATS, LOOKS, isPic } from "../../../app/js/data/figures.js";
 import { BOT_COLORS, botColor } from "../../../app/js/data/palette.js";
 import { clockText, isLive, viewOf } from "../../../app/js/console/view.js";
@@ -29,7 +29,7 @@ const whole = (pic) => { const src = String(pic || "").startsWith("pic:") ? pict
 function out(b) {
   const j = b.job, work = b.zone === "work";
   return {
-    id: b.id, name: b.name, face: botFace(b, b.zone), ai: aiMark(getAi(b.ai)), task: j.taskId, pct: work ? j.pct : 0, text: j.text, title: j.title, also: alsoSay(b),
+    id: b.id, name: b.name, face: botFace(b, b.zone), ai: aiMark(getAi(b.ai)), task: j.taskId, pct: work ? j.pct : null, big: work ? markOf(j, clockNow()) : "", text: j.text, title: j.title, also: alsoSay(b),
     note: work ? j.note : rowSay(b), more: work ? moreSay(b) : "", hard: !!j.hard, fix: !!j.fix, go: ROW_GO[b.zone] || "",
   };
 }

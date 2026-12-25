@@ -48,7 +48,7 @@ function node(s, opt) {
   const x = nodeOf(s, opt), ready = !!opt.ready;
   return {
     id: s.id, name: s.name, st: ready ? "ready" : s.state, who: x.who, tag: tag(x.tag), note: x.note, at: x.at, solved: x.solved,
-    fix: x.fix ? { face: faceOf(x.fix.who, "run"), text: x.fix.text } : null, face: faceOf(s, ready ? "idle" : s.state), pct: Math.round((s.pct || 0) * 1000) / 1000,
+    fix: x.fix ? { face: faceOf(x.fix.who, "run"), text: x.fix.text } : null, face: faceOf(s, ready ? "idle" : s.state), pct: s.pct === null ? null : Math.round((s.pct || 0) * 1000) / 1000,
     lines: [], hot: "",                 // 方案裡多寫的幾行、要注意的那一行（紅字）
   };
 }

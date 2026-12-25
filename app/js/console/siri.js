@@ -14,6 +14,7 @@ import { isAuto } from "../data/console.js";
 import { chiefName } from "../data/crew.js";
 import { sayAddress } from "../data/say.js";
 import { openVoice, voice, myKey, inFrame, Orb, Speaker, Sample, examples } from "./voice.js";
+import { SIRI, SIRI_HARD, SIRI_LOCKED } from "./heard.js";
 
 const NAME = "交代事情";                // 捷徑的名字，也就是對 Siri 說的話
 
@@ -58,7 +59,7 @@ export default function SiriScreen() {
         <ol class="list">
           ${Way(1, "打開 QBI bot，按麥克風", "邊說邊出字，馬上看到派誰做", mic ? Badge("", "可以試") : Badge("", "這裡看示範"))}
           ${Way(2, `「嘿 Siri，${NAME}」`, "用 iPhone 的「捷徑」設定一次就好", at.why ? Badge("", "上線後能用") : Badge("", "可以設定"))}
-          ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開就接著做", Badge("", "App Store 版才有"))}
+          ${Way(3, "手機放口袋也能講", "不用打開 QBI bot：交代、問做到哪、同意", Badge("", "App Store 版才有"))}
         </ol>
         ${LIVE ? null : html`<p class="sr-p">現在 bot 還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>`}
       </section>
@@ -100,10 +101,10 @@ export default function SiriScreen() {
       </section>
 
       <section class="section part" aria-label="App Store 版多了什麼">
-        ${SectionHead("App Store 版會多什麼", { sub: "還沒上架。裝到手機主畫面的那一個沒有這些" })}
-        <ul class="list">
-          ${[["不用自己做捷徑", "裝好就能說「嘿 Siri，用 QBI bot 交代事情」"], ["手機鎖著也能講", "Siri 幫你記下來。鎖著時說的，不確定是不是你，打開後看過再開始"], ["一次講好幾件", "先幫你收著，打開以後一句一句給你看"]].map(([t, n]) => html`<li class="list-row"><span class="col grow"><b class="t-title">${t}</b><span class="t-caption t-2">${n}</span></span></li>`)}
-        </ul>
+        ${SectionHead("App Store 版會多什麼", { sub: "還沒上架。裝好就能說這四句，不用自己做捷徑，也不用打開 QBI bot" })}
+        <ul class="list">${SIRI.map((x) => html`<li class="list-row"><span class="col grow"><b class="t-title">「${x.say}」</b><span class="t-caption t-2">${x.does}</span></span></li>`)}</ul>
+        <p class="sr-p">${SIRI_LOCKED}</p>
+        <p class="sr-p">${SIRI_HARD}</p>
       </section>
 
       <section class="section part" aria-label="常見問題">

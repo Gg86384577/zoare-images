@@ -33,8 +33,11 @@ export const ZONES = {
 /** 「25 分鐘後開始」「今天 20:10 開始」：數字結尾的補一個空格，讀起來才不會黏在一起 */
 const startsAt = (t, now, tail = "開始") => { const r = rel(t, now); return r === "剛剛" ? `馬上${tail}` : `${r}${/\d$/.test(r) ? " " : ""}${tail}`; };
 
-/** 做到哪了：0～100 */
-export const pctOf = (step, now) => Math.round(Math.min(1, Math.max(0, (now - step.start) / Math.max(1, (step.end || 0) - step.start))) * 100);
+/** 做到哪了：0～100。真的有 AI 在做的（lease）不知道還要多久，回 null：只說做了多久，不猜 */
+export const pctOf = (step, now) => (step.lease ? null : Math.round(Math.min(1, Math.max(0, (now - step.start) / Math.max(1, (step.end || 0) - step.start))) * 100));
+/** 格子右上角的大字：做到幾成，或做了多久 */
+export const spentOf = (start, now) => { const m = Math.floor((now - start) / 60e3); return m < 1 ? "剛剛" : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 小時`; };
+export const markOf = (job, now) => (job.pct === null ? spentOf(job.start, now) : `${job.pct}%`);
 
 /** 還沒開始的那一站為什麼還沒開始（一句話）。ready＝真的有 AI 在做的（console.js 的 viewCtx）：寫等誰來領，不說「馬上開始」 */
 function waitingWhy(job, { now, window, busy, ready }) {
@@ -54,7 +57,7 @@ function jobView(job, zone, ctx) {
   const { task: t, step: x } = job, { now } = ctx;
   const base = { taskId: t.id, stepId: x.id, module: x.module, title: t.title, text: x.text, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", round: t.round || 0, first: job.first };
   // 正在排除問題：做事的那一格寫「在幫誰、怎麼解決」；來幫忙的那個 bot 也是正在做
-  if (zone === "work" && x.fix) return { ...base, module: job.help ? x.fix.who : x.module, text: job.help ? `幫「${getModule(x.module)?.name}」${x.fix.how}` : fixText(x), fix: x.fix.why, help: !!job.help, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end ? `約 ${hm(x.end)} 解決` : "正在解決" };
+  if (zone === "work" && x.fix) return { ...base, module: job.help ? x.fix.who : x.module, text: job.help ? `幫「${getModule(x.module)?.name}」${x.fix.how}` : fixText(x), fix: x.fix.why, help: !!job.help, start: x.start, end: x.end, pct: pctOf(x, now), note: x.end && !ctx.ready ? `約 ${hm(x.end)} 解決` : "正在解決" };
   if (zone === "work") return { ...base, start: x.start, end: x.end, pct: pctOf(x, now), note: ctx.ready ? `${hm(x.start)} 開始` : x.end ? `約 ${hm(x.end)} 好` : "正在做" };
   if (zone === "wait") return { ...base, since: x.since, hard: !!x.gate?.hard, gateText: x.gate?.text || x.text, note: `等你同意：${x.gate?.text || x.text}` };
   if (zone === "stuck") return { ...base, note: x.soon ? (ctx.ready ? "等別的 AI 來接手" : "等有空的 bot 來一起解決") : x.why || "需要你看一下" };
@@ -142,7 +145,7 @@ export function casesOf(state, { now = state?.clock || Date.now(), ready = null 
       return { bot, ai: getAi(bot?.ai), stepId: x.id, module: x.module, state: zone, text: x.fix ? fixText(x) : x.text, note, hard: !!x.gate?.hard && x.state === "wait", start: x.start, end: x.end,
         help: mate ? { bot: mate, ai: getAi(mate.ai), module: x.fix.who } : null };
     };
-    const parts = t.steps.reduce((n, x) => n + (x.state === "done" ? 1 : x.state === "run" ? pctOf(x, now) / 100 : 0), 0);
+    const parts = t.steps.reduce((n, x) => n + (x.state === "done" ? 1 : x.state === "run" ? (pctOf(x, now) || 0) / 100 : 0), 0);
     return { id: t.id, title: t.title, level: t.priority?.level || "P4", kind: t.kind === "scheduled" ? "scheduled" : "given", recur: t.recur?.text || "", state: t.state,
       count: teamCount(t), pct: Math.round((parts / t.steps.length) * 100), team: stagesOf(t.steps).map((stage) => stage.map(cell)) };
   }).sort((a, b) => rank(a) - rank(b));

@@ -20,7 +20,7 @@ struct ZonePart: View {
         .accessibilityElement(children: .contain)
     }
 }
-/// 正在做的 bot：一格一個，做到幾成跟著時間長
+/// 正在做的 bot：一格一個，做到幾成跟著時間長；真的 AI 在做的寫做了多久
 private struct WorkTile: View {
     let b: BotsPage.Out
     @Environment(Shell.self) private var shell
@@ -28,7 +28,7 @@ private struct WorkTile: View {
     var body: some View {
         Button { shell.go("task", ["id": .str(b.task)]) } label: {
             VStack(alignment: .leading, spacing: 9) {
-                HStack(spacing: 8) { Chair(zone: "work", bot: b.id, face: b.face, size: 58).padding(.leading, -3); Spacer(minLength: 0); Text("\(b.pct)%").font(.fat(26)).contentTransition(.numericText(value: Double(b.pct))).lineLimit(1).minimumScaleFactor(0.7) }
+                HStack(spacing: 8) { Chair(zone: "work", bot: b.id, face: b.face, size: 58).padding(.leading, -3); Spacer(minLength: 0); Text(b.big).font(.fat(b.pct == nil ? 21 : 26)).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7) }
                 VStack(alignment: .leading, spacing: 2) { Text(b.name).font(.ming(18, .headline)).lineLimit(1); AiTag(ai: b.ai) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(b.text).font(.note.weight(.bold)).lineLimit(b.fix ? 2 : 1)
@@ -36,7 +36,7 @@ private struct WorkTile: View {
                     if !b.also.isEmpty { Text(b.also).font(.note).foregroundStyle(Color.ink2).lineLimit(1) }
                 }
                 .frame(maxHeight: .infinity, alignment: .topLeading)
-                Bar(pct: b.pct, height: 6, back: .paper)
+                if let p = b.pct { Bar(pct: p, height: 6, back: .paper) } else { Going(height: 6, back: .paper) }
                 VStack(alignment: .leading, spacing: 1) { Text(b.note); if !b.more.isEmpty { Text(b.more) } }.font(.note).foregroundStyle(Color.ink2)
             }
             .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -10,7 +10,7 @@ import { hm } from "../../../app/js/core/format.js";
 import { LEVEL, TASK_STATE, clockText, isLive, viewOf } from "../../../app/js/console/view.js";
 import { whoText } from "../../../app/js/console/team.js";
 import * as S from "../../../app/js/console/schedule.js";
-import { EVERY, everyFacts, everyPace, everyPicks, everyRows, flipDaily, flipEvery, hourPicks, pickEvery, pickHours, pickPace } from "../../../app/js/console/everyday.js";
+import { EVERY, everyFacts, everyPace, everyPicks, everyRows, flipDaily, flipEvery, hourPicks, pickEvery, pickHours, pickNow, pickPace } from "../../../app/js/console/everyday.js";
 import { aiMark, botFace, facesOf, faceOf, tag } from "./kit.js";
 import { team } from "./bots.js";
 
@@ -106,7 +106,7 @@ export function every({ id }) {
   const x = everyFacts(id);
   return x ? {
     id, title: x.title, face: botFace(x.bot, x.st), who: x.who, does: x.does, why: x.why, facts: x.facts.map(([k, v]) => ({ k, v })), task: x.taskId, see: EVERY.see, say: EVERY.say,
-    often: EVERY.often, gaps: everyPicks(id), when: EVERY.hours, hours: hourPicks(id),
+    now: x.taskId ? "" : EVERY.now, often: EVERY.often, gaps: everyPicks(id), when: EVERY.hours, hours: hourPicks(id),
   } : null;
 }
 
@@ -131,4 +131,6 @@ export const scheduleActs = {
   pace: ({ id }) => pickPace(id),
   everyMin: ({ id, min }) => pickEvery(id, min),
   everyHours: ({ id, open, close }) => pickHours(id, open, close),
+  /** 不等下一次，現在就做一次 */
+  everyNow: ({ id }) => { pickNow(id); },
 };

@@ -1,18 +1,11 @@
 // QBI bot 的大腦：每一頁在各種狀況下都放得進 Swift 的 struct；每個按鈕按下去，事情真的有往下走
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { DESK, phone } from "./phone.mjs";
-import { misfit, structs } from "./swift.mjs";
+import { misfit } from "./swift.mjs";
+import { ALL, FIT, walker } from "./walk.mjs";
 
-const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Shared`, `${IOS}/QBI`), KEY = "zoare-app/desk/v4";
-const FIT = {
-  theme: "Theme.Raw", overview: "Overview", doneList: "DoneSheet.Page", needs: "NeedsView.Page", back: "BackSheet.Words", tree: "TreePage", task: (v) => (v.gone ? null : "TaskPage"),
-  step: (v) => (v ? "StepSheet.Page" : null), levels: (v) => (v ? "LevelSheet.Page" : null), moves: (v) => (v ? "MoveSheet.Page" : null),
-  give: "GivePage", adjust: (v) => (v ? "AdjustSheet.Page" : null), picks: "PickSheet.Page", skill: (v) => (v ? "SkillSheet.Page" : null), mic: "MicPage", ear: "EarText", hear: "Understood", hearOther: "Heard",
-  bots: "BotsPage", bot: (v) => (v ? "BotSheet.Page" : null), ai: (v) => (v ? "AiSheet.Page" : null), botEdit: (v) => (v ? "BotEditSheet.Page" : null), aiEdit: (v) => (v ? "AiEditSheet.Page" : null), looks: "LookSheet.Book", wearing: "Outfit", chief: "ChiefSheet.Page", tint: "ColorPick.Tint",
-};
+const KEY = "zoare-app/desk/v4";
 const open = async (kept = {}) => { const p = phone({ pack: DESK, kept }); await p.boot(); return p; };
 const tasks = (p) => p.view("tree", { open: ["-"] }).branches.flatMap((b) => b.tasks);
 const jams = (p) => p.view("needs").tiles.find((x) => x.id === "stuck").n;
@@ -26,20 +19,7 @@ async function jammed() {
 }
 
 test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", async () => {
-  const bad = new Set(), seen = {};
-  const walk = (p) => {
-    const see = (name, args = {}) => { const v = p.view(name, args), fit = typeof FIT[name] === "function" ? FIT[name](v) : FIT[name]; seen[name] = 1; if (fit) for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; };
-    see("theme"); see("overview"); see("doneList"); see("tree"); see("mic"); see("picks", { taken: ["copy"] }); see("adjust", { id: "沒有這張" }); see("skill", { id: "沒有這條" }); see("ear", { before: "", parts: ["好"] }); see("hear", { said: "今天有幾件訂單" }); see("hearOther", { kind: "half" });
-    for (const c of see("give").list) { if (c.plan) see("adjust", { id: c.id }); if (c.skill) see("skill", { id: c.skill.id }); }
-    for (const only of ["", "approve", "stuck"]) for (const n of see("needs", { only }).list) if (n.ask) see("back", { key: n.key });
-    const all = tasks(p); see("tree", { open: all.map((t) => t.id) }); see("task", { id: "沒有這件" });
-    for (const t of all) { see("levels", { id: t.id }); see("moves", { id: t.id }); for (const s of steps(see("task", { id: t.id }))) { see("step", { id: t.id, step: s.id }); see("moves", { id: t.id, step: s.id }); } }
-    // bot 區：三種看法、每個 bot、每家 AI 的面板
-    see("bots", { view: "work" }); see("bots", { view: "cases" }); const every = see("bots", { view: "all" }).all; see("chief"); see("looks", { chief: true }); see("looks"); see("tint", { id: "c:210:vivid", mode: "dark" }); see("tint", { id: "tomato", mode: "light" });
-    for (const id of ["沒有這個", ...every.groups.flatMap((g) => g.seats.map((s) => s.id))]) { see("bot", { id }); see("botEdit", { id, ai: "" }); } for (const id of ["沒有這家", "", ...every.groups.map((g) => g.id)]) { see("ai", { id }); see("aiEdit", { id }); see("botEdit", { id: "", ai: id }); }
-    see("wearing", { look: "prism", mat: "holo", color: "c:20:soft", pic: "", id: "" });
-    assert.deepEqual(p.errors(), []);
-  };
+  const { walk, bad, seen } = walker();
   const p = await open(); walk(p);
   const [a, b] = p.view("needs").list;
   await p.act("always", { key: a.key }); walk(p); await p.act("sendBack", { key: b.key, why: "語氣太硬" }); walk(p);

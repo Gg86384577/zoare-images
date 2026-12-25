@@ -49,6 +49,7 @@ export const LINK = {
   how: "怎麼接", howSub: "照順序做一次就好，之後不用再管", keep: "網址要收好", keepSub: "有這個網址，就能領你的工作、看到你的規矩",
   fresh: "換一個新的", off: "先不要接", check: "看看接上了沒", wait: "正在準備你的網址…",
   fail: "網址還沒拿到。", again: "再試一次", login: "先連上後台，才拿得到你的網址。", enter: "去連上",
+  siri: { name: "嘿 Siri", line: "用 iPhone 的「捷徑」設定一次，就能用講的交代", app: "不用接，裝好就能說：交代、問進度、同意" },
   names: "按鈕的名字照各家的英文畫面寫。你的畫面是中文的話，找意思一樣的那一個。", demo: "現在是示範，還不能真的接。上線以後，這裡會換成你自己的網址，按一下就複製。",
   tries: ["看它接上的樣子", "試試看：開一個新的"], show: 6, more: (n) => `看全部 ${n} 個`,
 };
@@ -191,7 +192,8 @@ function All() {
     const rows = linkRows(), say = linkSay(rows), got = joinedRows();
     if (ask) return JSON.stringify([rows.map((x) => [x.id, x.name, x.k, x.line]), got.map((x) => [x.id, x.line])]);
     mount(top, [html`<h1 class="mast-t" data-title>${say.title}</h1>`, html`<p class="mast-sub">${say.sub}</p>`, Way(rows.slice(0, 5))]);
-    mount(list, rows.map(Row));
+    mount(list, [...rows.map(Row), html`<button class="list-row ln-row" type="button" @click=${() => nav.push("siri")}><span class="ln-mark">${icon("mic")}</span>
+      <span class="col grow"><b class="t-title">${LINK.siri.name}</b><span class="t-caption t-2">${LINK.siri.line}</span></span>${icon("chev-r", "ic-sm chev")}</button>`]);
     mount(mine, [got.length ? html`<div class="list">${got.slice(0, LINK.show).map(Joined)}</div>` : html`<p class="t-body t-2">${LINK.none}</p>`,
       got.length > LINK.show ? html`<button class="btn btn-plain" type="button" @click=${() => nav.tab("bots", { view: "all" })}>${LINK.more(got.length)}${icon("chev-r", "ic-xs")}</button>` : null,
       LIVE ? null : html`<button class="btn btn-soft" type="button" @click=${linkTry}>${icon("plus")}${LINK.tries[1]}</button>`]);

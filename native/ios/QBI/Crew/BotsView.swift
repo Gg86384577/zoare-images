@@ -12,7 +12,8 @@ struct BotsPage: Decodable, Equatable {
     struct Side: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int }
     struct Call: Decodable, Equatable { var kick: String, title: String, text: String, who: [String] }
     struct Out: Decodable, Equatable, Identifiable {
-        var id: String, name: String, face: Face, ai: AiMark, task: String, pct: Int, text: String, title: String, also: String, note: String, more: String, hard: Bool, fix: Bool, go: String
+        var id: String, name: String, face: Face, ai: AiMark, task: String, big: String, text: String, title: String, also: String, note: String, more: String, hard: Bool, fix: Bool, go: String
+        var pct: Int?                     // 空的＝真的 AI 在做，不知道做到幾成
     }
     struct Zone: Decodable, Equatable, Identifiable { var id: String, label: String, hint: String, lead: Bool, list: [Out] }
     struct Idle: Decodable, Equatable, Identifiable { var id: String, name: String, face: Face }

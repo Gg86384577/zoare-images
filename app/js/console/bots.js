@@ -9,9 +9,9 @@ import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { Screen, nav } from "../core/app.js";
 import { reduced, retrigger, countUp } from "../core/motion.js";
-import { desk, getTask, setPlaying, viewCtx } from "../data/console.js";
+import { clockNow, desk, getTask, setPlaying, viewCtx } from "../data/console.js";
 import { crew, chiefName, chiefNamed, getAi, teamOf } from "../data/crew.js";
-import { floorOf, casesOf, rollCall, pctOf, OUT_ZONES, ZONES } from "../data/floor.js";
+import { floorOf, casesOf, rollCall, pctOf, markOf, spentOf, OUT_ZONES, ZONES } from "../data/floor.js";
 import { SectionHead } from "../core/section.js";
 import { follow, clockText, viewOf, SimNote, isLive, StateTag, TASK_STATE, LEVEL } from "./view.js";
 import { Seg } from "./modules.js";
@@ -90,14 +90,14 @@ export default function BotsScreen({ params }) {
 
   const more = (b) => (b.more ? html`<span class="bt-more">${moreSay(b)}</span>` : null);
 
-  /** 正在做的 bot：一格一個，做到幾成跟著時間長 */
+  /** 正在做的 bot：一格一個，做到幾成跟著時間長；真的 AI 在做的不知道還要多久，寫做了多久 */
   function Tile(b) {
     const j = b.job;
     return html`<button class="bt-tile" type="button" data-bot=${b.id} @click=${() => nav.push("task", { id: j.taskId })}>
-      <span class="bt-tile-top">${BotFace(b, { state: "work", size: "" })}<b class="fat" data-pct>${j.pct}%</b></span>
+      <span class="bt-tile-top">${BotFace(b, { state: "work", size: "" })}<b class=${`fat ${j.pct === null ? "is-spent" : ""}`} data-pct>${markOf(j, clockNow())}</b></span>
       <span class="bt-who"><b class="clamp-1">${b.name}</b>${AiTag(getAi(b.ai))}</span>
       <span class="bt-do"><b class=${j.fix ? "clamp-2" : "clamp-1"}>${j.text}</b><span class="clamp-2">${j.title}</span>${b.also.length ? html`<span class="clamp-1">${alsoSay(b)}</span>` : null}</span>
-      <span class="progress is-live" aria-hidden="true" style=${`--v:${j.pct}`} data-start=${j.start} data-end=${j.end}><i></i></span>
+      <span class=${`progress ${j.pct === null ? "is-open" : "is-live"}`} aria-hidden="true" style=${`--v:${j.pct || 0}`} data-start=${j.start} data-end=${j.end}><i></i></span>
       <span class="bt-note">${j.note}${more(b)}<span class="sr-only">，看這個案子</span></span>
     </button>`;
   }
@@ -294,9 +294,9 @@ export default function BotsScreen({ params }) {
   /** 只有時間在走：進度條跟著長、時鐘跟著跳 */
   function onClock(now) {
     for (const bar of host.querySelectorAll(".bt-tile .progress")) {
-      const pct = pctOf({ start: Number(bar.dataset.start), end: Number(bar.dataset.end) }, now);
-      bar.style.setProperty("--v", String(pct));
-      setText(bar.parentElement.querySelector("[data-pct]"), `${pct}%`);
+      const start = Number(bar.dataset.start), open = bar.classList.contains("is-open"), pct = pctOf({ start, end: Number(bar.dataset.end) }, now);
+      if (!open) bar.style.setProperty("--v", String(pct));
+      setText(bar.parentElement.querySelector("[data-pct]"), open ? spentOf(start, now) : `${pct}%`);
     }
     for (const n of el.querySelectorAll("[data-clock]")) setText(n, clockText(now));
   }

@@ -255,6 +255,7 @@ span.chip { pointer-events: none; }
 /* 還在往前走的：有一道很淡的光慢慢滑過去 */
 .progress.is-live > i { overflow: hidden; }
 .progress.is-live > i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .38), transparent); transform: translateX(-100%); animation: sheen 3.6s ease-in-out infinite; }
+.progress.is-open > i { width: 38%; animation: go-by 1.9s var(--ease-in-out) infinite; }
 .progress-lg { height: 10px; border-radius: 5px; }
 
 /* ---------- 圓環進度 ---------- */

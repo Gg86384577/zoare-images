@@ -97,7 +97,7 @@ function Node(s, { ready, half, onStep, look }) {
     ${at ? html`<span class="st-note st-at">${icon("folder", "ic-xs")}<span>${at}</span></span>` : null}
     ${fix ? html`<span class="st-fix">${FaceOf(fix.who, { state: "run", size: "" })}<span>${fix.text}</span></span>` : null}
     ${solved ? html`<span class="st-note st-solved">${icon("check", "ic-xs")}<span>${solved}</span></span>` : null}
-    ${st === "run" ? html`<span class="st-bar" aria-hidden="true"><i></i></span>` : null}`;
+    ${st === "run" ? html`<span class=${`st-bar ${s.pct === null ? "is-open" : ""}`} aria-hidden="true"><i></i></span>` : null}`;
   const cls = `st-node is-${st}`, style = `--p:${s.pct || 0}`;
   return onStep
     ? html`<button class=${cls} type="button" data-step=${s.id} style=${style} @click=${() => onStep(s)}>${inner}</button>`
@@ -135,7 +135,7 @@ export function StepTree(task, { ready = false, chief = true, fresh = null, onSt
 
 /** 正在做的站往前走一點（只改 --p，不重畫）。views＝這一刻的每件事 */
 export function tickSteps(root, views) {
-  for (const v of views) for (const s of v.steps) if (s.state === "run") root.querySelector(`[data-task="${v.id}"] .st-node[data-step="${s.id}"]`)?.style.setProperty("--p", s.pct.toFixed(3));
+  for (const v of views) for (const s of v.steps) if (s.state === "run" && s.pct !== null) root.querySelector(`[data-task="${v.id}"] .st-node[data-step="${s.id}"]`)?.style.setProperty("--p", s.pct.toFixed(3));
 }
 
 /* ------------------------------------------------------------------ 一件事 */

@@ -3870,8 +3870,8 @@ export function fixText(step) {
   return `${step.fix.who === step.module ? `「${me}」正在` : `「${who}」在幫「${me}」`}${step.fix.who === step.module ? "" : "："}${step.fix.how}`;
 }
 
-/** 這一站做到幾成（0～1） */
-export const pctOf = (s, now) => (s.state === "done" ? 1 : s.state === "run" && s.end > s.start ? Math.min(s.lease ? 0.94 : 1, Math.max(0, (now - s.start) / (s.end - s.start))) : 0);      // lease＝真的有人在做：回報了才算滿
+/** 這一站做到幾成（0～1）。真的有 AI 在做的（lease）不知道還要多久，回 null：畫面只寫什麼時候開始的，不猜 */
+export const pctOf = (s, now) => (s.state === "done" ? 1 : s.state !== "run" ? 0 : s.lease ? null : s.end > s.start ? Math.min(1, Math.max(0, (now - s.start) / (s.end - s.start))) : 0);
 
 /** 把任務變成樹狀圖要畫的樣子（treeview.js 吃這個） */
 export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills, ready = null } = {}) {

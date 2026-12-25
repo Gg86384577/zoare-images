@@ -8,7 +8,7 @@ struct LinkPage: Decodable, Equatable {
     struct Way: Decodable, Equatable, Identifiable { var id: String, name: String, k: String, line: String, tag: Mark, ai: AiMark }
     struct Mine: Decodable, Equatable, Identifiable { var id: String, name: String, line: String, kind: String, face: Face }
     struct Faq: Decodable, Equatable { var q: String, a: String }
-    struct All: Decodable, Equatable { var title: String, sub: String, chief: Face, rows: [Way], joined: String, joinedSub: String, none: String, mine: [Mine], more: String, sample: String, faq: [Faq] }
+    struct All: Decodable, Equatable { var title: String, sub: String, chief: Face, rows: [Way], siri: Words, joined: String, joinedSub: String, none: String, mine: [Mine], more: String, sample: String, faq: [Faq] }
     struct Site: Decodable, Equatable { var label: String, url: String }
     struct Step: Decodable, Equatable, Identifiable {
         var n: Int, title: String, how: String, copy: String, key: Bool, plain: Bool, label: String, hint: String, bare: Bool, ok: Bool, can: Bool
@@ -55,7 +55,7 @@ private struct AllWays: View {
             Text(a.sub).font(.footnote).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
             WayMap(chief: a.chief, rows: Array(a.rows.prefix(5))).padding(.top, 20)
         } rest: {
-            VStack(spacing: 0) { ForEach(a.rows) { r in way(r).overlay(alignment: .top) { Hair() } }; Hair() }
+            VStack(spacing: 0) { ForEach(a.rows) { r in way(r).overlay(alignment: .top) { Hair() } }; siri.overlay(alignment: .top) { Hair() }; Hair() }
             Part(title: a.joined, sub: a.joinedSub) {
                 if a.mine.isEmpty { Text(a.none).font(.subheadline).foregroundStyle(Color.ink2).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
                 else { VStack(spacing: 0) { ForEach(a.mine) { m in mine(m).overlay(alignment: .top) { Hair() }.transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96)), removal: .opacity)) }; Hair() } }
@@ -71,6 +71,18 @@ private struct AllWays: View {
                 MarkTile(ai: r.ai, back: .shelf)
                 VStack(alignment: .leading, spacing: 3) { Text(r.name).font(.ming(17.5, .headline)); Text(r.line).font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading)
                 Spacer(minLength: 4); StateTag(mark: r.tag); Chev()
+            }
+            .padding(.vertical, 13).contentShape(Rectangle())
+        }
+        .buttonStyle(.card).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    }
+    /// Siri 不用接：它是你的嘴巴，不是來領工作的
+    private var siri: some View {
+        Button { shell.go("siri") } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "waveform").font(.system(size: 19, weight: .semibold)).frame(width: 46, height: 46).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.shelf) }
+                VStack(alignment: .leading, spacing: 3) { Text(a.siri.title).font(.ming(17.5, .headline)); Text(a.siri.text).font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading)
+                Spacer(minLength: 4); Chev()
             }
             .padding(.vertical, 13).contentShape(Rectangle())
         }

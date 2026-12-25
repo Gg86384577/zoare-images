@@ -70,7 +70,8 @@ struct PlanCard: View {
                 }
                 StepTree(b: p.tree, seats: Seats(spots: talk.spots, key: p.task, arrive: talk.fresh.contains(c.id), wait: Double(nth) * 0.135))
                 VStack(alignment: .leading, spacing: 5) {
-                    (Text("\(p.pace)，約 ") + Text(verbatim: "\(mins)").font(.fat(22)) + Text(" 分鐘")).font(.ming(17.5, .headline)).contentTransition(.numericText(value: Double(mins))).accessibilityLabel("\(p.pace)，約 \(p.mins) 分鐘")
+                    if p.mins > 0 { (Text("\(p.pace)，約 ") + Text(verbatim: "\(mins)").font(.fat(22)) + Text(" 分鐘")).font(.ming(17.5, .headline)).contentTransition(.numericText(value: Double(mins))).accessibilityLabel("\(p.pace)，約 \(p.mins) 分鐘") }
+                    else { Text(p.pace).font(.ming(17.5, .headline)) }          // 真的 AI 在做的，不猜要多久
                     Text(p.say).font(.footnote).foregroundStyle(Color.ink2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(spacing: 0) {

@@ -1,0 +1,43 @@
+// QBI bot 的每一頁走一遍：大腦給的內容放不放得進 Swift 的 struct。示範（desk.test）和正式（desk-live.test）用同一份。
+import assert from "node:assert/strict";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { misfit, structs } from "./swift.mjs";
+
+const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios");
+export const ALL = structs(`${IOS}/Shared`, `${IOS}/QBI`);
+/** 每一頁 → Swift 的哪一個 struct */
+export const FIT = {
+  theme: "Theme.Raw", overview: "Overview", doneList: "DoneSheet.Page", needs: "NeedsView.Page", back: "BackSheet.Words", tree: "TreePage", task: (v) => (v.gone ? null : "TaskPage"),
+  step: (v) => (v ? "StepSheet.Page" : null), levels: (v) => (v ? "LevelSheet.Page" : null), moves: (v) => (v ? "MoveSheet.Page" : null),
+  give: "GivePage", adjust: (v) => (v ? "AdjustSheet.Page" : null), picks: "PickSheet.Page", skill: (v) => (v ? "SkillSheet.Page" : null), mic: "MicPage", ear: "EarText", hear: "Understood", hearOther: "Heard",
+  bots: "BotsPage", bot: (v) => (v ? "BotSheet.Page" : null), ai: (v) => (v ? "AiSheet.Page" : null), botEdit: (v) => (v ? "BotEditSheet.Page" : null), aiEdit: (v) => (v ? "AiEditSheet.Page" : null), looks: "LookSheet.Book", wearing: "Outfit", chief: "ChiefSheet.Page", tint: "ColorPick.Tint",
+  again: (v) => (v ? "AgainSheet.Words" : null), schedule: "SchedulePage", job: (v) => (v ? "JobSheet.Page" : null), quad: "QuadSheet.Page", repeat: (v) => (v ? "TurnSheet.Page" : null), every: (v) => (v ? "EverySheet.Page" : null), link: "LinkPage", siri: "SiriPage",
+};
+
+/** bad＝放不進去的欄位；seen＝看過哪幾頁；said＝畫面上出現過的每一句話 */
+export function walker() {
+  const bad = new Set(), seen = {}, said = new Set(), hear = (v) => { if (typeof v === "string") said.add(v); else if (v && typeof v === "object") for (const x of Object.values(v)) hear(x); };
+  const walk = (p) => {
+    const see = (name, args = {}) => { const v = p.view(name, args), fit = typeof FIT[name] === "function" ? FIT[name](v) : FIT[name]; seen[name] = 1; hear(v); if (fit) for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; };
+    see("theme"); see("overview"); see("doneList"); see("tree"); see("mic"); see("picks", { taken: ["copy"] }); see("adjust", { id: "沒有這張" }); see("skill", { id: "沒有這條" }); see("ear", { before: "", parts: ["好"] }); see("hear", { said: "今天有幾件訂單" }); see("hearOther", { kind: "half" });
+    for (const c of see("give").list) { if (c.plan) see("adjust", { id: c.id }); if (c.skill) see("skill", { id: c.skill.id }); }
+    for (const only of ["", "approve", "stuck"]) for (const n of see("needs", { only }).list) if (n.ask) see("back", { key: n.key });
+    const all = p.view("tree", { open: ["-"] }).branches.flatMap((b) => b.tasks); see("tree", { open: all.map((t) => t.id) }); see("task", { id: "沒有這件" });
+    for (const t of all) { see("levels", { id: t.id }); see("moves", { id: t.id }); for (const s of see("task", { id: t.id }).tree.stages.flatMap((x) => x.nodes)) { see("step", { id: t.id, step: s.id }); see("moves", { id: t.id, step: s.id }); } }
+    // bot 區：三種看法、每個 bot、每家 AI 的面板
+    see("bots", { view: "work" }); see("bots", { view: "cases" }); const every = see("bots", { view: "all" }).all; see("chief"); see("looks", { chief: true }); see("looks"); see("tint", { id: "c:210:vivid", mode: "dark" }); see("tint", { id: "tomato", mode: "light" });
+    for (const id of ["沒有這個", ...every.groups.flatMap((g) => g.seats.map((s) => s.id))]) { see("bot", { id }); see("botEdit", { id, ai: "" }); } for (const id of ["沒有這家", "", ...every.groups.map((g) => g.id)]) { see("ai", { id }); see("aiEdit", { id }); see("botEdit", { id: "", ai: id }); }
+    see("wearing", { look: "prism", mat: "holo", color: "c:20:soft", pic: "", id: "" });
+    // 排程：三種看法、每一格、每一條、每一件每天做的
+    const jam = p.view("needs", { only: "stuck" }).list[0]; if (jam) see("again", { key: jam.key });
+    for (const q of see("schedule").matrix.quads) for (const x of see("quad", { id: q.id }).list) see("job", { id: x.id }); see("job", { id: "沒有這件" });
+    see("schedule", { view: "timeline" }); see("schedule", { view: "timeline", older: true }); const r = see("schedule", { view: "recur" }).recur;
+    for (const id of ["沒有這條", ...r.rows.map((x) => x.id)]) see("repeat", { id }); for (const id of ["沒有這件", ...r.every.rows.map((x) => x.id)]) see("every", { id });
+    // 接上 AI、嘿 Siri
+    for (const ai of ["沒有這家", ...see("link").all.rows.map((x) => x.id)]) see("link", { ai });
+    for (const s of see("siri").says) for (const c of see("siri", { id: s.id }).chores) assert.ok(see("siri", { id: s.id, what: c.id }).talk.every((x) => x.t), `${s.id} ${c.id}`);
+    assert.deepEqual(p.errors(), []);
+  };
+  return { walk, bad, seen, said };
+}

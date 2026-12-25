@@ -12,6 +12,7 @@ import { bump, shake, countUp, flip } from "../core/motion.js";
 import { desk, clockNow, getSkill, inbox, moduleLoad, toggleModule, editSkill, removeSkill } from "../data/console.js";
 import { MODULES, DAY, effectName, effectHint, whenText, periodText, isOn, sleeping, ASLEEP } from "../data/dispatch.js";
 import { chiefName, botOf } from "../data/crew.js";
+import { pctOf } from "../data/floor.js";
 import { SectionHead } from "../core/section.js";
 import { follow, flipSkill, undoable, StateTag, SayRow, EFFECTS, LANES, getModule } from "./view.js";
 import { FaceOf } from "./team.js";
@@ -85,19 +86,20 @@ const nameLine = (m) => html`<span class="cc-mod-h" data-line><b class="cc-mod-n
 /** 第二行：誰負責（bot 的名字跟功能一樣就寫它做什麼），後面還排幾站 */
 export const subText = (m) => [byWho(m) ? `${byWho(m)} 負責` : m.desc, m.off || !m.queue ? "" : m.st === "need" || m.st === "stuck" ? (m.queue > 1 ? `共 ${m.queue} 站` : "") : `排 ${m.queue} 站`].filter(Boolean).join("・");
 
-/** 正在做的那一站做到哪：0～100 */
-export const stepPct = (step, now = clockNow()) => Math.round(Math.min(1, Math.max(0, (now - step.start) / Math.max(1, step.end - step.start))) * 100);
+/** 正在做的那一站做到哪：0～100；真的 AI 在做的是 null（不猜） */
+export const stepPct = (step, now = clockNow()) => pctOf(step, now);
 
 /** 正在做的那一列下面那條會動的進度條。first＝剛放上畫面（從 0 長出來） */
 function liveBar(m, first) {
   const step = m.running.step;
   const v = stepPct(step);
+  if (v === null) return html`<span class="progress is-open cc-mod-bar" aria-hidden="true"><i></i></span>`;
   return html`<span class="progress is-live cc-mod-bar" aria-hidden="true" style=${`--v:${first ? 0 : v}`} data-v=${v} data-start=${step.start} data-end=${step.end}><i></i></span>`;
 }
 
 /** 時間在走：進度條跟著長 */
 function tickBars(host) {
-  for (const bar of host.querySelectorAll(".cc-mod-bar")) bar.style.setProperty("--v", String(stepPct({ start: Number(bar.dataset.start), end: Number(bar.dataset.end) })));
+  for (const bar of host.querySelectorAll(".cc-mod-bar.is-live")) bar.style.setProperty("--v", String(stepPct({ start: Number(bar.dataset.start), end: Number(bar.dataset.end) })));
 }
 
 /** 誰負責（bot 的名字跟功能一樣就不用再寫一次） */

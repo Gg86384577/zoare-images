@@ -4,7 +4,7 @@ import UIKit
 /// 一直在動的小東西：一閃一閃的點、慢慢掃過去的光、往前流的虛線。
 /// 交給系統的動畫層，不佔畫面的時間，也不會被別的動畫帶著跑；手機開了「減少動態效果」就停著。
 struct Alive: UIViewRepresentable {
-    enum Kind: Equatable { case dot(Color, low: Float, every: Double), sweep, flow(Path) }
+    enum Kind: Equatable { case dot(Color, low: Float, every: Double), sweep, going(Color), flow(Path) }
     let kind: Kind
     @Environment(\.accessibilityReduceMotion) private var still
     init(_ kind: Kind) { self.kind = kind }
@@ -31,7 +31,7 @@ final class AliveBody: UIView {
     private func run() {
         guard let kind, bounds.width > 0 else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        for l in [dot, light, line] { l.removeAllAnimations(); l.isHidden = true }
+        for l in [dot, light, line] { l.removeAllAnimations(); l.isHidden = true; l.opacity = 1 }
         switch kind {
         case .dot(let c, let low, let every):
             dot.isHidden = false; dot.frame = bounds; dot.cornerRadius = bounds.height / 2; dot.backgroundColor = UIColor(c).cgColor
@@ -42,6 +42,14 @@ final class AliveBody: UIView {
             light.isHidden = false; light.frame = CGRect(x: -w, y: 0, width: w, height: bounds.height)
             let a = CABasicAnimation(keyPath: "transform.translation.x"); a.fromValue = 0; a.toValue = bounds.width + w
             go(light, a, 2.1, CAMediaTimingFunction(name: .easeInEaseOut))
+        case .going(let c):
+            let w = max(24, bounds.width * 0.38)
+            dot.isHidden = false; dot.cornerRadius = bounds.height / 2; dot.backgroundColor = UIColor(c).cgColor
+            if still { dot.frame = bounds; dot.opacity = 0.3 } else {
+                dot.frame = CGRect(x: -w, y: 0, width: w, height: bounds.height)
+                let a = CABasicAnimation(keyPath: "transform.translation.x"); a.fromValue = 0; a.toValue = bounds.width + w
+                go(dot, a, 1.9, CAMediaTimingFunction(name: .easeInEaseOut))
+            }
         case .flow(let p):
             line.isHidden = false; line.frame = bounds; line.path = p.cgPath
             if !still { let a = CABasicAnimation(keyPath: "lineDashPhase"); a.fromValue = 0; a.toValue = -9; go(line, a, 0.7, CAMediaTimingFunction(name: .linear)) }
@@ -58,6 +66,11 @@ struct Blink: View {
 }
 /// 正在做的那一格：一道光慢慢掃過去
 struct Sweep: View { var body: some View { Alive(.sweep).clipShape(Capsule()).accessibilityHidden(true) } }
+/// 不知道還要多久的進度條：一小段一直走過去（真的 AI 在做的，不猜做到幾成）
+struct Going: View {
+    var height: CGFloat = 4, color = Color.ink, back = Color.track
+    var body: some View { Capsule().fill(back).overlay { Alive(.going(color)) }.clipShape(Capsule()).frame(height: height).accessibilityHidden(true) }
+}
 /// 線：有事在跑就變成一段一段的，往前流
 struct Flowing: View {
     let live: Bool, line: Path

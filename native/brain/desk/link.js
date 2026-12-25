@@ -15,7 +15,7 @@ const sure = (x) => ({ title: x.title, text: x.text, yes: x.yes, no: "取消" })
 function all() {
   const rows = linkRows(), say = linkSay(rows), got = joinedRows();
   return {
-    title: say.title, sub: say.sub, chief: chiefFace(rows.some((x) => x.k === "on") ? "work" : "idle"), rows: rows.map(row),
+    title: say.title, sub: say.sub, chief: chiefFace(rows.some((x) => x.k === "on") ? "work" : "idle"), rows: rows.map(row), siri: { title: LINK.siri.name, text: LINK.siri.app },
     joined: LINK.joined, joinedSub: LINK.joinedSub, none: LINK.none, mine: got.slice(0, LINK.show).map((x) => ({ id: x.id, name: x.name, line: x.line, kind: x.kind, face: botFace(x.bot, "idle") })),
     more: got.length > LINK.show ? LINK.more(got.length) : "", sample: LIVE ? "" : LINK.tries[1], faq: FAQ.map(([q, a]) => ({ q, a })),
   };

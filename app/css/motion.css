@@ -38,6 +38,7 @@
 @keyframes float { 50% { transform: translateY(-7px); } }                               /* 首頁最上面的商品 */
 @keyframes breathe { 50% { opacity: .45; } }                                        /* 還在進行：慢慢呼吸 */
 @keyframes sheen { 0%, 45% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }      /* 進度條上滑過去的一道光 */
+@keyframes go-by { from { transform: translateX(-100%); } to { transform: translateX(264%); } }      /* 不知道還要多久：一小段一直走過去 */
 @keyframes link-run { from { background-position: 0 0; } to { background-position: 9px 0; } }
 @keyframes dash-flow { to { stroke-dashoffset: -24; } }
 @keyframes draw { from { stroke-dashoffset: var(--len, 400); } to { stroke-dashoffset: 0; } }
@@ -107,5 +108,6 @@
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+  .progress.is-open > i, .st-bar.is-open i { width: 100%; opacity: .3; animation: none !important; }
   .dot.is-live, .progress.is-live, .skeleton, .timeline > li::before { animation: none !important; }
 }

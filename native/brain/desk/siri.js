@@ -119,7 +119,7 @@ async function siriNext({ first = false, yes = "", skip = [], stop = false } = {
 /** what＝cs 回客人、patrol 海巡、order 看訂單、news 看新品 */
 async function siriChore({ what }) {
   const got = pickNow(what), name = DAILY.find((d) => d.key === what)?.short || "";
-  if (!got) return done(spoken(`找不到${name || "這一件"}`), card(name, "找不到"));
+  if (!got) return done(spoken(`找不到${name || "這一件"}`), card(name || "每天做的事", "找不到"));
   const say = nowSay(got);
   return done(spoken(say, got.made ? await sent() : ""), card(name, say));
 }

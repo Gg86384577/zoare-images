@@ -515,7 +515,7 @@ struct EverySheet: View {
     let id: String
     private struct Gap: Decodable, Equatable { var min: Int, t: String, on: Bool }
     private struct Hours: Decodable, Equatable { var open: Int, close: Int, t: String, on: Bool }
-    private struct Page: Decodable, Equatable { var id: String, title: String, face: Face, who: String, does: String, why: String, facts: [Fact], task: String, see: String, say: String, often: String, gaps: [Gap], when: String, hours: [Hours] }
+    private struct Page: Decodable, Equatable { var id: String, title: String, face: Face, who: String, does: String, why: String, facts: [Fact], task: String, see: String, now: String, say: String, often: String, gaps: [Gap], when: String, hours: [Hours] }
     @Environment(Shell.self) private var shell
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -531,6 +531,7 @@ struct EverySheet: View {
                         Labeled(title: p.when) { Flow { ForEach(p.hours, id: \.t) { h in Chip(text: h.t, on: h.on) { if !h.on { Task { await shell.act("everyHours", ["id": .str(id), "open": .int(h.open), "close": .int(h.close)]) } } } } } }
                         VStack(spacing: 0) { ForEach(p.facts, id: \.k) { f in SpecRow(k: f.k) { Text(f.v).fixedSize(horizontal: false, vertical: true) } }; Hair() }
                         if !p.task.isEmpty { Button(p.see) { dismiss(); later { shell.go("task", ["id": .str(p.task)]) } }.buttonStyle(.softWide) }
+                        if !p.now.isEmpty { Button { Task { await shell.act("everyNow", ["id": .str(id)]) } } label: { Label(p.now, systemImage: "play.fill") }.buttonStyle(.softWide) }
                         Text(p.say).font(.note).foregroundStyle(Color.ink2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                     }
                 }

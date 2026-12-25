@@ -5,7 +5,8 @@ import SwiftUI
 struct Branch: Decodable, Equatable {
     struct Fix: Decodable, Equatable { var text: String; var face: Face? }
     struct Node: Decodable, Equatable, Identifiable {
-        var id: String, name: String, st: String, who: String, note: String, at: String, solved: String, pct: Double, lines: [String], hot: String
+        var id: String, name: String, st: String, who: String, note: String, at: String, solved: String, lines: [String], hot: String
+        var pct: Double?                  // 空的＝真的 AI 在做，不知道做到幾成
         var tag: Mark?
         var fix: Fix?
         var face: Face?
@@ -102,7 +103,7 @@ private struct NodeFace: View {
                     .padding(.horizontal, 10).padding(.vertical, 8).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(shell.theme["sky"].soft) }.padding(.top, 4)
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             }
-            if n.st == "run" { Run(pct: n.pct).padding(.top, 4) }
+            if n.st == "run" { Group { if let p = n.pct { Run(pct: p) } else { Going() } }.padding(.top, 4) }
         }
         .multilineTextAlignment(.leading).padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
