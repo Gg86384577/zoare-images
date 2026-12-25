@@ -5,7 +5,7 @@
 //   load()                                     手機裡存的東西，一整包 JSON
 //   save(key, value｜null)                     存一筆／刪一筆
 //   timer(id, ms, again)、untimer(id)          計時；時間到 Swift 會叫 ZO_FIRE(id)
-//   http(id, method, url, headers, body)、unhttp(id)   連網路、讀 app 裡的檔案；好了 Swift 會叫 ZO_HTTP(id, status, text, error)
+//   http(id, method, url, headers, body)、unhttp(id)   連網路、讀 app 裡的檔案；好了 Swift 會叫 ZO_HTTP(id, status, text, error, 回應的標頭 JSON)
 //   random(n)                                  n 個 0–255 的亂數
 //   sha256(數字陣列)                           算指紋，回傳數字陣列
 //   log(level, text)                           寫到記錄
@@ -74,13 +74,14 @@ globalThis.fetch = (url, { method = "GET", headers = {}, body = null, signal } =
   calls.set(id, { url: String(url), ok, no, done: () => signal?.removeEventListener("abort", stop) });
   N.http(id, method, String(url), JSON.stringify(headers), body == null ? null : String(body));
 });
-globalThis.ZO_HTTP = (id, status, text, error) => {
+globalThis.ZO_HTTP = (id, status, text, error, heads) => {
   const c = calls.get(id);
   if (!c) return;
   calls.delete(id);
   c.done();
   if (error) { c.no(new TypeError(error)); return; }
-  c.ok({ ok: status >= 200 && status < 300, status, url: c.url, text: async () => text, json: async () => JSON.parse(text) });
+  const list = new Map(Object.entries(JSON.parse(heads || "{}")).map(([k, v]) => [k.toLowerCase(), String(v)])), at = (k) => String(k).toLowerCase();
+  c.ok({ ok: status >= 200 && status < 300, status, url: c.url, headers: { get: (k) => list.get(at(k)) ?? null, has: (k) => list.has(at(k)) }, text: async () => text, json: async () => JSON.parse(text) });
 };
 
 /* ---------- 亂數、指紋、文字編碼 ---------- */

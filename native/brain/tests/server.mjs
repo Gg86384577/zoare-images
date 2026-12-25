@@ -58,7 +58,7 @@ export function server({ ways = true } = {}) {
     if (how === "dead") return null;
     if (how === "busy") return { status: 503, text: JSON.stringify({ ok: false, busy: true, error: "系統忙線中，等幾秒再試一次" }) };
     const r = await serve(new Request(url, { method, headers: { ...headers, ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}) }, body: method === "GET" ? undefined : body })), text = await r.text();
-    return how === "lost" ? null : { status: r.status, text };
+    return how === "lost" ? null : { status: r.status, text, headers: Object.fromEntries(r.headers) };
   };
   /** 系統的登入視窗：打開 app 給的網址，在 Google／LINE 登入好（why＝按了取消），回傳 zoare://login?… */
   s.away = async (open, sub, { why = "", name = "王小明" } = {}) => {

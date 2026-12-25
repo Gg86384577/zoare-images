@@ -12,7 +12,7 @@ export const PACK = join(PACKS, "shop"), DESK = join(PACKS, "desk");
 const codes = new Map();
 const codeOf = (pack) => { if (!codes.has(pack)) codes.set(pack, new Script(readFileSync(join(pack, "brain.js"), "utf8"), { filename: "brain.js" })); return codes.get(pack); };
 
-/** kept＝手機裡存著的東西（同一個物件傳給下一支，就像關掉再打開）；net(method, url, body, headers) → { status, text } 假的伺服器 */
+/** kept＝手機裡存著的東西（同一個物件傳給下一支，就像關掉再打開）；net(method, url, body, headers) → { status, text, headers } 假的伺服器 */
 export function phone({ pack = PACK, kept = {}, conf = { live: null }, net = null } = {}) {
   const logs = [], told = [], waits = new Map(), timers = new Map();
   let seq = 0;
@@ -24,9 +24,9 @@ export function phone({ pack = PACK, kept = {}, conf = { live: null }, net = nul
     http: (id, method, url, headers, body) => {
       setTimeout(async () => {
         try {
-          if (!/^https?:/.test(url)) { ctx.ZO_HTTP(id, 200, readFileSync(join(pack, url), "utf8"), null); return; }
+          if (!/^https?:/.test(url)) { ctx.ZO_HTTP(id, 200, readFileSync(join(pack, url), "utf8"), null, "{}"); return; }
           const r = net ? await net(method, url, body, JSON.parse(headers)) : null;
-          if (r) ctx.ZO_HTTP(id, r.status ?? 200, r.text ?? "", null); else ctx.ZO_HTTP(id, 0, "", "沒有網路");
+          if (r) ctx.ZO_HTTP(id, r.status ?? 200, r.text ?? "", null, JSON.stringify(r.headers || {})); else ctx.ZO_HTTP(id, 0, "", "沒有網路");
         } catch (e) { ctx.ZO_HTTP(id, 0, "", String(e.message || e)); }
       }, 0);
     },

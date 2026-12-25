@@ -145,24 +145,26 @@ final class Brain: @unchecked Sendable {
     private func fetch(_ id: Int, _ method: String, _ url: String, _ headers: String, _ body: String?) {
         guard let u = URL(string: url), let scheme = u.scheme else {      // 沒有 https:// 的：app 裡面帶著的檔案
             let text = try? String(contentsOf: pack.appending(path: url), encoding: .utf8)
-            line.async { self.answer(id, text == nil ? 404 : 200, text ?? "", nil) }
+            line.async { self.answer(id, text == nil ? 404 : 200, text ?? "") }
             return
         }
-        guard scheme == "https" else { line.async { self.answer(id, 0, "", "只能連 https") }; return }
+        guard scheme == "https" else { line.async { self.answer(id, 0, "", error: "只能連 https") }; return }
         var r = URLRequest(url: u)
         r.httpMethod = method
         for (k, v) in (try? JSONDecoder().decode([String: String].self, from: Data(headers.utf8))) ?? [:] { r.setValue(v, forHTTPHeaderField: k) }
         r.httpBody = body.map { Data($0.utf8) }
         let task = net.dataTask(with: r) { [weak self] data, response, error in
             guard let self else { return }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0, text = String(decoding: data ?? Data(), as: UTF8.self)
-            self.line.async { self.answer(id, status, text, error == nil ? nil : "連不上網路") }
+            let got = response as? HTTPURLResponse, text = String(decoding: data ?? Data(), as: UTF8.self)
+            var heads: Args = [:]
+            for (k, v) in got?.allHeaderFields ?? [:] { heads["\(k)"] = .str("\(v)") }
+            self.line.async { self.answer(id, got?.statusCode ?? 0, text, heads, error: error == nil ? nil : "連不上網路") }
         }
         calls[id] = task
         task.resume()
     }
-    private func answer(_ id: Int, _ status: Int, _ text: String, _ error: String?) {
+    private func answer(_ id: Int, _ status: Int, _ text: String, _ heads: Args = [:], error: String? = nil) {
         calls[id] = nil
-        _ = call("ZO_HTTP", [id, status, text, error ?? NSNull()])
+        _ = call("ZO_HTTP", [id, status, text, error ?? NSNull(), heads.text])
     }
 }
