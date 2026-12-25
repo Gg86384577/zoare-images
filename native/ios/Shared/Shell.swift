@@ -198,7 +198,7 @@ struct Opening: Decodable, Equatable {
     private func heard(_ name: String, _ data: Data) {
         switch name {
         case "changed": Task { await repaint() }
-        case "restart": paths = [:]; Task { await opening?.value; await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次
+        case "restart": paths = [:]; parcel = [:]; warmed = [:]; Task { await opening?.value; await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次。先問好放著的也不要了：可能是上一個人的
         case "toast":
             guard !Self.away, let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
             toast = Toast(text: t.text, icon: t.icon ?? "check", action: t.action, tap: t.id, ms: t.ms ?? 2400)

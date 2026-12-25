@@ -38,7 +38,7 @@ export function server({ ways = true } = {}) {
   /** 真的傳出去的 LINE：給誰、寫什麼 */
   const sent = [], say = (body) => { if (body?.to) sent.push({ to: body.to, text: (body.messages || []).map((x) => x.text || x.altText || "").join("\n") }); };
   const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => { const held = await holdPush(env, path, body); if (!held) say(body); return held?.res || { ok: true }; }, ver: "t", catStamp: async () => "t", gap: 0 };
-  /** LINE 這一次登入的是誰；how(路徑)：""＝正常｜"dead"＝沒送到｜"lost"＝做完了、回應沒回來｜"busy"＝在忙 */
+  /** LINE 這一次登入的是誰；how(路徑)：""＝正常｜"dead"＝沒送到｜"lost"＝做完了、回應沒回來｜"busy"＝在忙｜"slow"＝慢半秒才回 */
   const s = { m, env, sent, line: ANN, how: () => "", asked: [], ids: () => [...m.keys()] };
   const serve = async (rq) => {
     const p = new URL(rq.url).pathname, r = p.startsWith("/admin") ? await handleAdmin(rq, env, ctx, deps) : p.startsWith("/women") ? handleWomen(rq) : p.startsWith("/daigou") ? await handleDaigou(rq, env, ctx, deps)
@@ -56,6 +56,7 @@ export function server({ ways = true } = {}) {
     const p = new URL(url).pathname, how = s.how(p);
     s.asked.push(p);
     if (how === "dead") return null;
+    if (how === "slow") await new Promise((ok) => setTimeout(ok, 500));
     if (how === "busy") return { status: 503, text: JSON.stringify({ ok: false, busy: true, error: "系統忙線中，等幾秒再試一次" }) };
     const r = await serve(new Request(url, { method, headers: { ...headers, ...(body ? { "content-length": String(Buffer.byteLength(body)) } : {}) }, body: method === "GET" ? undefined : body })), text = await r.text();
     return how === "lost" ? null : { status: r.status, text, headers: Object.fromEntries(r.headers) };

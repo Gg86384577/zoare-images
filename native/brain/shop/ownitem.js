@@ -9,17 +9,17 @@ import { LIMIT, getFormula, getOwn, newOwnId, picOf } from "../../../app/js/data
 import { BLANK, DESC_WARN, SHIP, addWords, cardSay, dropItem, dropItemSay, gainSay, keepSay, kindsSay, saveItem, savedSay } from "../../../app/js/seller/ownitem.js";
 import { OWN_CATS, tileOf } from "../../../app/js/seller/tile.js";
 import { artSrc } from "../svg.js";
+import { mine } from "../mine.js";
 import { light } from "./card.js";
 import { tag } from "./mallkit.js";
 import { formChart, formSize, typedOf } from "./listing.js";
 
 // 還沒存的新商品先留一個代號：沒照片的小卡照代號和名字挑顏色，先留好，存之前之後才會是同一張
-let next = "";
-const fresh = () => (next ||= newOwnId());
+const next = mine(() => ({ id: newOwnId() }));
 
 /** 一開始的樣子。id 空的＝新的 */
 export function ownForm({ id = "" } = {}) {
-  const had = id ? getOwn(id) : null, d = had || { ...BLANK, id: fresh() }, photo = had ? picOf(had.id) : "";
+  const had = id ? getOwn(id) : null, d = had || { ...BLANK, id: next().id }, photo = had ? picOf(had.id) : "";
   if (id && !had) return { gone: true, it: null };
   const draft = {
     id: d.id, name: d.name, price: d.price ? String(d.price) : "", cost: d.cost ? String(d.cost) : "", kind: d.kind, from: d.from, shipText: d.shipText || "", desc: d.desc || "", cat: d.cat, colors: d.colors || [], sizes: d.sizes || [], material: d.material || "",
@@ -56,7 +56,7 @@ export const ownActs = {
     let did;
     try { did = saveItem({ ...(isNew ? BLANK : getOwn(d.id)), ...d, stock: d.stock ?? null }, { pic: pic === undefined || pic === null ? picOf(d.id) : pic, wear: !!wear, isNew }); }
     catch (e) { return { ok: false, field: e.field || "name", text: e.message }; }
-    if (isNew) next = "";
+    if (isNew) next().id = newOwnId();
     toast(savedSay(did.own, isNew, did.put), did.put.ok ? { icon: "check" } : { icon: "alert", ms: 5200 });
     return { ok: true, field: "", text: "" };
   },

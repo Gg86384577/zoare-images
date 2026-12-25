@@ -10,6 +10,7 @@ import { REASONS, askText, demoGuest, fineSay, formMiss, linkShop } from "../../
 import { SHARE_KINDS, demoSend, shareSay, stripOf } from "../../../app/js/seller/storefront.js";
 import { TAKE, linkFail, linkSay } from "../../../app/js/seller/linkbox.js";
 import { styleOfLook, wordOf } from "../../../app/js/seller/looks.js";
+import { mine } from "../mine.js";
 import { sizeBlock } from "./size.js";
 import { face, goods } from "./face.js";
 
@@ -46,8 +47,9 @@ export function share({ which = "shop", id = "", url = "" } = {}) {
   return { kinds: SHARE_KINDS.map((k) => ({ id: k.id, name: k.name })), which, text, note, link: link({ id }) };
 }
 /** 連結那一塊現在該寫什麼。正式版的真連結要先發布（linkUp），結果記在 pubs */
-const pubs = { url: "", ready: false, failed: "", other: false };
+const pubsOf = mine(() => ({ url: "", ready: false, failed: "", other: false }));
 export function link({ id: want = "" } = {}) {
+  const pubs = pubsOf();
   const id = want && !getListing(want) ? listingOf(want)?.id || want : want;      // 也認得商品的代號
   const real = isLive(), say = linkSay({ listingId: id, real, other: real && (pubs.other || !!mallsync.get().other), failed: real ? pubs.failed : "", ready: !real || pubs.ready });
   return { url: real ? pubs.url && `${pubs.url}${id ? `&p=${id}` : ""}` : `${DEMO_URL}/${id ? `?p=${id}` : ""}`, real, text: say.text, warn: say.warn, take: real && pubs.other ? TAKE : null, copied: real ? "連結複製好了，貼給客人就能下單" : "示範網址複製好了（還不能打開）" };
@@ -71,6 +73,7 @@ export const storeActs = {
   /** 正式版：把店面發布出去，確定客人真的打得開（示範版不用） */
   linkUp: async () => {
     if (!isLive()) return null;
+    const pubs = pubsOf();
     try {
       const m = await import("../../../app/js/live/mall.js");
       pubs.url = m.linkOf("");

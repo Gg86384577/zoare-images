@@ -8,8 +8,15 @@ import { shot } from "./card.js";
 /** 小圖：商品的照片；會員方案、運費沒有圖，用一個字 */
 export const thumb = (x) => (x.plan ? { shot: null, word: "會" } : x.fee && !x.img ? { shot: null, word: "運" } : { shot: shot(x), word: null });
 
+// 正在送的那一張。單子成立的那一刻購物車就清空了，但是還要等伺服器的正式內容（最多幾秒）才換頁：
+// 這段時間結帳頁照送出去的樣子留著，不能變成「這張單還不能送出」，不然他會以為沒成功、回去再下一張。
+let going = null;
+const AFTER = 1500;                       // 成立之後畫面會換到付款頁：等換好才放掉
+
 export function checkout({ line: want = "", name, phone, store } = {}) {
-  const line = LINES.some((l) => l.id === want) ? want : session.get().line, check = checkCart(line);
+  const line = LINES.some((l) => l.id === want) ? want : session.get().line;
+  if (going?.line === line) return going;
+  const check = checkCart(line);
   if (!check.ok) return { line, blocked: check.issues.length ? check.issues.map((i) => i.text) : ["購物車裡還沒有東西。"] };
   const lines = check.groups.flatMap((g) => g.lines), ships = check.qty > 0, last = lastPickup(), cut = creditOf(line, check), c = couponOf(), notes = dgNotes(line, lines), when = whenOf(check, ships), plans = check.total - check.goods;
   const had = { name: last.name || (isLive() ? "" : session.get().user.name) || "", phone: last.phone || "", store: last.store || "" }, now = { name, phone, store };
@@ -36,11 +43,14 @@ export const checkoutActs = {
     for (const [k, v] of [["name", name], ["phone", phone], ...(ships ? [["store", store || ""]] : [])]) { const why = FIELDS[k].bad(String(v)); if (why) throw new Error(why); }
     const pickup = { name: f("name", name), phone: f("phone", phone), store: ships ? f("store", store) : NO_STORE };
     if (ships) session.set({ pickup });                      // 就算沒送成，下次進來也不用重打
+    const form = going = going?.line === line ? going : checkout({ line }), free = () => { if (going === form) { going = null; globalThis.ZO_CHANGED(); } };
     try {
       const { orders, error, notice } = await sendOrder({ line, pay, creditId: credit || undefined, note: note.trim(), pickup });
+      setTimeout(free, AFTER);
       if (orders.length === 1 && !error) return { route: "paid", params: { id: orders[0].id, notice: notice || "" }, say: null, icon: null };
       return { route: "orders", params: { status: "pay", notice: [error, notice].filter(Boolean).join("\n"), left: !!error }, say: error ? `送出了 ${orders.length} 張，還有沒送出去的` : `送出了 ${orders.length} 張訂單，請分別付款`, icon: error ? "alert" : "check" };
     } catch (e) {
+      free();
       if (e?.data?.reload) return { reload: e.message };
       throw e;
     }

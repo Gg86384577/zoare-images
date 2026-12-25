@@ -7,9 +7,10 @@ import { cartQty, isLive } from "../../../app/js/data/session.js";
 import { addPlusOnes, clearPlusOnes, closeRound, getListing, itemOf, listingsView, parsePlusOnes, putRows, removePlusOne, reopenRound, rollup, rollupToCart, samplePlusOnes, seller } from "../../../app/js/data/seller.js";
 import { needText } from "../../../app/js/seller/kit.js";
 import { PLUS_HINT, PLUS_STEPS, buyerText, clearSay, draftRow, draftSay, feeSay, fillSay, finishSay, linkPieces, lostCutSay, lostSay, pickFor, plusStep, waitSay } from "../../../app/js/seller/plusone.js";
+import { mine } from "../mine.js";
 import { shopRoute, thing } from "./mallkit.js";
 
-let rows = null, done = null;                        // 整理好還沒記下的那幾列；剛結束的那一團 { pieces, total }
+const hand = mine(() => ({ rows: null, done: null }));      // 整理好還沒記下的那幾列；剛結束的那一團 { pieces, total }
 const turn = () => { globalThis.ZO_CHANGED(); return null; };      // 只動到上面這兩樣時，資料庫沒有變，要自己說一聲
 const byItemLine = (r) => {
   const n = needText(r), have = r.room.have == null ? null : r.room.have - r.room.sold, go = r.more > 0 && r.item.line !== "jp" ? shopRoute(r.item)?.name || null : null;
@@ -17,9 +18,9 @@ const byItemLine = (r) => {
 };
 /** ways＝每位客人選了哪種取貨方式（沒選的先照他自己在連結上選的） */
 export function plusone({ ways = {} } = {}) {
-  const s = seller.get(), views = listingsView({ onlyOn: true }), roll = rollup(), pickups = s.pickups.filter((p) => p.on), jp = roll.byItem.filter((r) => r.more > 0 && r.item.line === "jp" && r.box > 0);
-  if (roll.pieces) done = null;
-  const say = rows ? draftSay(rows) : null, fromLink = linkPieces(), typed = roll.pieces - fromLink, away = lostOrders(), lost = away.filter((o) => !o.wait), waits = away.length - lost.length, cut = mallsync.get().lostCut;
+  const my = hand(), s = seller.get(), views = listingsView({ onlyOn: true }), roll = rollup(), pickups = s.pickups.filter((p) => p.on), jp = roll.byItem.filter((r) => r.more > 0 && r.item.line === "jp" && r.box > 0);
+  if (roll.pieces) my.done = null;
+  const { rows, done } = my, say = rows ? draftSay(rows) : null, fromLink = linkPieces(), typed = roll.pieces - fromLink, away = lostOrders(), lost = away.filter((o) => !o.wait), waits = away.length - lost.length, cut = mallsync.get().lostCut;
   const feeOf = (b) => pickups.find((p) => p.id === ways[b.who]) || pickups.find((p) => b.links.some((l) => l.howId === p.id)) || pickups[0];
   return {
     steps: PLUS_STEPS, step: plusStep(roll, rows), hint: PLUS_HINT, can: views.length > 0, demo: !isLive(), empty: isLive() ? "先把群組裡的留言貼上來。" : "先貼上留言，或按「貼上示範留言」試試。",
@@ -53,12 +54,12 @@ export const plusActs = {
   },
   plusSample: () => ({ text: samplePlusOnes() }),
   /** 自動整單 */
-  plusRead: ({ text = "" }) => { rows = parsePlusOnes(text); if (!rows.length) rows = null; turn(); return { n: rows?.length || 0 }; },
+  plusRead: ({ text = "" }) => { const got = parsePlusOnes(text); hand().rows = got.length ? got : null; turn(); return { n: got.length }; },
   /** 看不懂的那一筆，他要的是這一款 */
-  plusFix: ({ row, listing }) => { const r = rows?.[Number(row)], v = listingsView({ onlyOn: true }).find((x) => x.listing.id === listing); if (r && v) pickFor(r, v); return turn(); },
-  plusSkip: ({ row }) => { rows = (rows || []).filter((_, i) => i !== Number(row)); if (!rows.length) rows = null; return turn(); },
+  plusFix: ({ row, listing }) => { const r = hand().rows?.[Number(row)], v = listingsView({ onlyOn: true }).find((x) => x.listing.id === listing); if (r && v) pickFor(r, v); return turn(); },
+  plusSkip: ({ row }) => { const my = hand(), left = (my.rows || []).filter((_, i) => i !== Number(row)); my.rows = left.length ? left : null; return turn(); },
   /** 記下來：看懂的記進去，看不懂的留著 */
-  plusKeep: () => { const all = rows || [], left = all.filter((r) => r.unknown); rows = left.length ? left : null; turn(); return { text: `記下 ${addPlusOnes(all.filter((r) => !r.unknown))} 筆了` }; },
+  plusKeep: () => { const my = hand(), all = my.rows || [], left = all.filter((r) => r.unknown); my.rows = left.length ? left : null; turn(); return { text: `記下 ${addPlusOnes(all.filter((r) => !r.unknown))} 筆了` }; },
   plusDrop: ({ id }) => {
     const p = seller.get().plusOnes.find((x) => x.id === id);
     if (!p) return null;
@@ -68,7 +69,7 @@ export const plusActs = {
   },
   plusDone: ({ id }) => { const o = lostOrders().filter((x) => !x.wait).find((x, i) => String(x.id ?? i) === id); if (o) undo("收起來了", "check", doneLost(o)); return null; },
   /** 這團結束：喊走的件數記成賣掉了，喊單清空 */
-  plusFinish: () => { const roll = rollup(); done = { pieces: roll.pieces, total: roll.total }; const keep = closeRound(); undo("這團結束了，可以開始收下一團", "check", () => { done = null; reopenRound(keep); }); return null; },
+  plusFinish: () => { const my = hand(), roll = rollup(); my.done = { pieces: roll.pieces, total: roll.total }; const keep = closeRound(); undo("這團結束了，可以開始收下一團", "check", () => { my.done = null; reopenRound(keep); }); return null; },
   plusClear: () => { const keep = clearPlusOnes(); undo("清掉了", "trash", () => putRows(keep)); return null; },
   /** 不夠的加進購物車 */
   plusFill: () => { const did = rollupToCart(); return { text: fillSay(did), warn: !!did.lack }; },

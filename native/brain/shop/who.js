@@ -16,6 +16,7 @@ import { ASK_OLD, CANT_MERGE, GOING, WAYS, dropSay, goneSay, lastWay, leaveSay, 
 import { listNotes, unreadNotes, readNotes, noteTo, noteDay, noteParts, NOTE_SAY } from "../../../app/js/data/notes.js";
 import { haveNow, demoSign, demoAdd, demoDrop, demoOld, demoGone } from "../../../app/js/shop/who.js";
 import * as door from "../../../app/js/live/who.js";
+import { mine as each } from "../mine.js";
 
 const server = () => import("../../../app/js/live/shop.js");
 /** 沒收到回應、太多人：再按一次就好；其他的是真的不行 */
@@ -44,21 +45,21 @@ function cover({ why = "", say = "", offline = "" } = {}) {
 
 /* ------------------------------------------------------------------ 兩個帳號合在一起 */
 
-let pending = null;                            // 剛登入的那一個，要跟現在這個帳號合在一起（live/who.js 的 landed）
+const half = each(() => ({ back: null }));      // 剛登入的那一個，要跟現在這個帳號合在一起（live/who.js 的 landed）。換人登入就不算了，不會合到別人那裡
 /** 打開 app 的時候：上次登入到一半、還沒問完的 */
-export const holdJoin = (back) => { pending = back; };
-const joined = () => { pending = null; };
+export const holdJoin = (back) => { half().back = back; };
+const joined = () => { half().back = null; };
 /** 不能合、連不上：{ again 再按一次就好 }｜{ stop 為什麼不行 }。登入過期的已經回到封面了，不用再說 */
 const stuck = (e) => (e.login ? {} : again(e) ? { again: e.message, label: GOING.again } : (joined(), { stop: { title: CANT_MERGE.title, text: e.message, yes: CANT_MERGE.yes, no: "" } }));
 
 /* ------------------------------------------------------------------ 通知（只用 Google、Apple 登入的客人才有） */
 
-const held = new Set(), TOP = 3;               // 這次打開 app 看到的：看過就算已讀，但是點進去看完再回來，其他幾則還在
+const held = each(() => new Set()), TOP = 3;               // 這次打開 app 看到的：看過就算已讀，但是點進去看完再回來，其他幾則還在
 const noteOf = (n) => { const to = noteTo(n); return { id: n.id, title: n.t, day: noteDay(n), parts: n.x ? noteParts(n.x).map((p) => ({ text: p.u || p.t, link: !!p.u })) : [], go: to && { name: to.route || to.tab, params: to.params || {}, say: to.say } }; };
 /** 「我的」最上面那一塊；沒有還沒看的就是 null */
 export function noteBoard() {
-  for (const n of unreadNotes()) held.add(n.id);
-  const list = listNotes().filter((n) => held.has(n.id));
+  for (const n of unreadNotes()) held().add(n.id);
+  const list = listNotes().filter((n) => held().has(n.id));
   return list.length ? { label: NOTE_SAY.fresh, list: list.slice(0, TOP).map(noteOf), more: list.length > TOP ? NOTE_SAY.more(list.length - TOP) : null } : null;
 }
 /** 「我的」最下面的設定。小工具只有手機 app 有，網頁版沒有這一列 */
@@ -91,19 +92,19 @@ export const whoActs = {
       if (!mine) return { say: whySay("lost", "apple") };
       if (!apple.id) { door.forget(); return { say: whySay("fail", "apple", join) }; }
       if (!join) { door.keepProof(apple); return { open: true }; }
-      try { pending = { ...mine, k: (await door.trade({ ...mine, proof: apple })).k }; return { join: true }; } catch (e) { if (!again(e)) door.forget(); return { say: e.message }; }
+      try { const { k } = await door.trade({ ...mine, proof: apple }); holdJoin({ ...mine, k }); return { join: true }; } catch (e) { if (!again(e)) door.forget(); return { say: e.message }; }
     }
     location.search = /\?[^#]*/.exec(url)?.[0] || "";
     if (!join) return { open: true };          // 打開的時候 live/shop.js 會拿票去換
     const back = door.landed();
     if (!back?.k) return { say: whySay(back?.e || "fail", mine.way, true) };
-    pending = back;
+    holdJoin(back);
     return { join: true };
   },
 
   /** 合之前先看：{ say 要問他的 }｜{ said 說一句就好 }｜{ again }｜{ stop }｜{} 不用問，已經合好、正在重新打開 */
   joinLook: async () => {
-    const back = pending;
+    const { back } = half();
     if (!back) return {};
     const live = await server(), slow = setTimeout(() => toast(GOING.join(back.way), { icon: "link" }), 700);
     try {
@@ -115,7 +116,7 @@ export const whoActs = {
       return {};
     } catch (e) { return stuck(e); } finally { clearTimeout(slow); }
   },
-  joinGo: async () => { if (!pending) return {}; try { await (await server()).join(pending); joined(); return {}; } catch (e) { return stuck(e); } },
+  joinGo: async () => { const { back } = half(); if (!back) return {}; try { await (await server()).join(back); joined(); return {}; } catch (e) { return stuck(e); } },
   joinSkip: async () => { joined(); (await server()).skipJoin(); },
 
   dropWay: async ({ way }) => { if (!LIVE) return { say: demoDrop(way) }; await (await server()).dropWay(way); return { say: dropSay(way).done }; },
@@ -138,5 +139,5 @@ export const whoActs = {
 
   noteSeen: () => { readNotes(); },
   /** 打開來看過了：從「我的」最上面拿掉 */
-  noteOpen: ({ id }) => { held.delete(id); globalThis.ZO_CHANGED(); },
+  noteOpen: ({ id }) => { held().delete(id); globalThis.ZO_CHANGED(); },
 };

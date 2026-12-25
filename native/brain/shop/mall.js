@@ -15,6 +15,7 @@ import { switchSay } from "../../../app/js/seller/listing.js";
 import { DEFAULT_LOOK, PRESETS, presetOf, withPreset } from "../../../app/js/seller/looks.js";
 import { titleSize } from "../../../app/js/shop/product.js";
 import { toast } from "../../../app/js/core/sheet.js";
+import { mine } from "../mine.js";
 import { face } from "./face.js";
 import { shot } from "./card.js";
 import { gain, guide, heldOf, lockOf, plat, platsOf, shopRoute, thing } from "./mallkit.js";
@@ -97,7 +98,7 @@ export function mallStart({ name = "", preset = "", color = "", formula = "", pl
 
 /* ---------- 做事 ---------- */
 
-let parcel = null;                                   // 搬過來的那一包：先問過他要不要換掉，才放進來
+const parcelOf = mine(() => ({ put: null }));        // 搬過來的那一包：先問過他要不要換掉，才放進來
 const livemall = () => import("../../../app/js/live/mall.js");
 export const mallActs = {
   /** 打開「我的商城」：接上伺服器，收客人從連結下的單。回傳他的店是不是在另一支手機 */
@@ -131,15 +132,16 @@ export const mallActs = {
   takeOver: () => takeIt(),
   /** 把別支手機的那一份搬過來。這裡已經有店的，先回一句要不要換掉（ask），yes 才真的換 */
   bringHere: async ({ yes = false } = {}) => {
+    const box = parcelOf();
     try {
-      if (!yes || !parcel) parcel = await (await import("../../../app/js/live/shop.js")).moveHere();
-      if (!parcel) return { ok: false, text: MOVE_WAIT, icon: "hourglass", ask: null };
+      if (!yes || !box.put) box.put = await (await import("../../../app/js/live/shop.js")).moveHere();
+      if (!box.put) return { ok: false, text: MOVE_WAIT, icon: "hourglass", ask: null };
       const had = seller.get().store.name;
       if (had && !yes) return { ok: false, text: "", icon: "", ask: moveAsk(had) };
-      const text = parcel(!!had);
-      parcel = null;
+      const text = box.put(!!had);
+      box.put = null;
       return { ok: true, text: text || "搬好了", icon: "check", ask: null };
-    } catch (e) { parcel = null; return { ok: false, text: moveFail(e), icon: "alert", ask: null }; }
+    } catch (e) { box.put = null; return { ok: false, text: moveFail(e), icon: "alert", ask: null }; }
   },
   /** 商品下架之後客人才下的單：處理好了收起來，可以復原 */
   lostDone: ({ id }) => { const o = lostOrders().find((x) => (x.row || x.id) === id); if (!o) return null; const back = doneLost(o); toast("收起來了", { icon: "check", action: "復原", onAction: back, ms: 4200 }); return null; },
