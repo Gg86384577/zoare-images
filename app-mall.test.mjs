@@ -693,10 +693,12 @@ test("單號是從送出代號算出來的：同一次送出同時落在兩台�
 
 test("平台暫停不會被店家的發布蓋掉：正在發布的時候暫停、發布時讀不到舊資料、店的內容過期後再發布，暫停都還在；恢復之後才能再開", async () => {
   const s = setup(), m = (await s.call("/shop/mall", { doc: DOC() }, VIP)).m;
-  // 店家的發布寫到一半（寫得慢），老闆按了暫停
-  s.hook.delayPut = (k) => (k === "ml:" + m ? 40 : 0);
+  // 店家的發布寫到一半（寫得慢），老闆按了暫停。等它真的開始寫了才按（不靠「等 10 毫秒」：電腦忙的時候它還沒走到那裡）
+  let writing;
+  const began = new Promise((r) => { writing = r; });
+  s.hook.delayPut = (k) => { if (k !== "ml:" + m) return 0; writing(); return 40; };
   const going = s.call("/shop/mall", { doc: { ...DOC(), deadlineText: "改了" } }, VIP);
-  await sleep(10);
+  await began;
   assert.equal(await setMallOff(s.env, m, true), "小美選物");
   await going;
   s.hook.delayPut = null;

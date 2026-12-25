@@ -17,6 +17,7 @@ q-give-ask    | -screen give -do '[["say",{"text":"幫我弄一下那個"}]]' | 
 q-says        | -screen give -panel says             | 1
 q-voice       | -screen give -panel voice -params '{"text":"把這週新品寫文案，發到 IG","from":"demo"}' -hold 7000 | 1
 q-voice-siri  | -panel voice -params '{"text":"幫我叫吉伊卡哇的貨","from":"siri"}' -hold 2500 | 1
+q-voice-link  | -panel voice -params '{"text":"","from":"link"}' -hold 2500 | 1
 q-bots        | -screen bots                         | 3
 q-bots-case   | -screen bots -params '{"view":"cases"}' | 3
 q-bots-all    | -screen bots -params '{"view":"all"}' | 5

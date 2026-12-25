@@ -70,7 +70,7 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         /// 聽：接著哪一句說、已經收下的幾段、正在變的這一段、第幾段、為什麼收工
         var before = "", parts: [String] = [], live = "", heard = false, began = false, closing = "", rounds = 0
         /// 「接著說」是從「好像還沒說完」那一張按的：沒有再講就回那一張（是哪一種：away 離開過）｜現在這一張「還沒說完」是哪一種
-        var half: String?, asked2 = ""
+        var half: String?, halfWhy = ""
         var quiet: Task<Void, Never>?, first: Task<Void, Never>?, skip: (() -> Void)?
     }
 
@@ -113,7 +113,7 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
 
     /// 開始聽。keep＝接著剛剛那句說（不是重說）
     func hear(keep: Bool = false) {
-        let half = keep && page?.phase == "half" ? my.asked2 : nil
+        let half = keep && page?.phase == "half" ? my.halfWhy : nil
         calm()
         owe()
         my.half = half
@@ -264,7 +264,7 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     private func other(_ kind: String, _ why: String = "") async {
         let mine = my.turn
         guard let x = try? await shell.brain.view("hearOther", ["kind": .str(kind), "why": .str(why)], as: Heard.self), my.turn == mine else { return }
-        if kind == "half" { my.asked2 = why == "away" ? "away" : "" }
+        if kind == "half" { my.halfWhy = why == "away" ? "away" : "" }
         show(kind == "type" ? .type : .page, x.now, x)
     }
     private func fail(_ kind: String) {
