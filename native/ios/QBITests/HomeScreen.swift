@@ -19,7 +19,7 @@ import XCTest
         for (page, name) in [(1, "tell"), (2, "wait"), (4, "run")] { if !add("QBI", "QBI bot", page, name) { break } }
         done()
         // 後放的會排在上面：最早放的「用講的交代」是最下面那一塊寬的
-        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.2, 0.5, "talk") { self.allow(); sleep(1); self.allow(); sleep(3) }
+        press("QBI bot", { $0.last { $0.frame.width > 250 } }, 0.4, 0.22, "talk") { self.allow(); sleep(1); self.allow(); sleep(3) }
         say("按麥克風之後 QBI bot 在前面嗎：\(app.state == .runningForeground)")
         home()
         // 右邊四格：看新品（沒在做的，按了馬上去）、海巡（正在做的，打開來看）
@@ -76,6 +76,9 @@ import XCTest
         if !find(["編輯", "Edit"]).exists {
             board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 1.8)
             sleep(2)
+            // 桌面放滿了，按到的是一塊小工具：它會跳出選單，從裡面進去編輯
+            let menu = find(["編輯主畫面", "Edit Home Screen"])
+            if menu.exists { menu.tap(); sleep(2) }
             if Self.count < 3 { snap("\(name)-1-edit") }
         }
         guard tap(["編輯", "Edit"], "編輯") else { return false }
