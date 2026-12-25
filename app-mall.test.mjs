@@ -829,7 +829,7 @@ test("這張單沒寫進去（資料庫出錯）：別張單因為它才看到�
   let once = 0;
   t.env.SESSIONS.put = (k, v, o) => (k.startsWith("mlo:") && once++ === 0 ? Promise.reject(new Error("KV PUT failed: 500")) : new Promise((r) => setTimeout(r, 15)).then(() => tput(k, v, o)));
   const [fa, fb] = await Promise.all([t.call("/shop/mall/order", { m: tm, ...BUY({ p: "Lfree999" }) }), t.call("/shop/mall/order", { m: tm, ...BUY() })]);
-  assert.deepEqual([fa.status, fb.status], [500, 200]);
+  assert.deepEqual([fa.status, fb.status].sort(), [200, 500], "先寫的那一張失敗（電腦忙的時候，兩張誰先寫不一定）");
   assert.equal(t.sent.length, 1, "成立的那一張有通知到店家");
 });
 

@@ -1761,15 +1761,32 @@ function shutsRow(said) {
   if (new RegExp(`^(?:現在|我|的|所有|全部|這些|那些|目前)*(?:${ROW_NOUN})(?:都|全部)*$`).test(what)) return { all: true };
   return { say: `${what}${/先|暫時/.test(m[2]) ? "先停" : "取消"}` };
 }
-export function sortSay(text, { skills = [], tasks = [], recurring = [], now = 0, settings } = {}) {
-  const found = [], rest = [], asks = [], drop = [], vague = [], stopped = [], missed = [];
-  let auto = null, who = "", waiting = waitingKinds(tasks);
+/**
+ * 每天自動做的那幾件，話裡要真的講到它才算。自己一直在做的事，不能被「這張訂單不要再改了」「今天不收訂單」關掉，
+ * 也不能被「改成明天早上九點」「剛剛那個先不要」當成是你剛交代的那一件。
+ */
+export const ROUTINE = {
+  cs: "(?:回(?:覆)?(?:客人|客服|顧客)(?:的)?(?:訊息|私訊|問題|留言)?|回(?:覆)?(?:訊息|私訊|留言)|看客人(?:的)?(?:訊息|私訊)|客服)",
+  patrol: "(?:海巡(?:找客人|社團|社群)?|找客人|巡(?:社團|社群))",
+  order: "(?:(?:看|查|檢查)(?:新)?訂單(?:(?:、|和|跟)?對?(?:匯款|帳))?|對(?:匯款|帳))",
+  news: "(?:看廠商(?:的)?(?:新品|新貨)?|(?:看|找)(?:廠商的?)?新[品貨])",
+};
+/** 這句話碰得到哪些事、哪些固定排程：「全部先停」「可以繼續了」「固定排程全部關掉」才包括每天自動做的 */
+function nearBy(said, tasks, recurring) {
+  if (!recurring.some((r) => r.daily) || stopsAll(said) || resumes(said) === "" || keepsOnly(said) || new RegExp(ROW_NOUN).test(said)) return { tasks, recurring };
+  const near = (r) => !r?.daily || new RegExp(ROUTINE[r.daily] || "$^").test(said), rows = new Map(recurring.map((r) => [r.id, r]));
+  return { tasks: tasks.filter((t) => !t.round || near(rows.get(t.from))), recurring: recurring.filter(near) };
+}
+export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: allRows = [], now = 0, settings } = {}) {
+  const found = [], rest = [], asks = [], drop = [], vague = [], stopped = [], missed = [], { tasks, recurring } = nearBy(String(text || ""), allTasks, allRows);
+  let auto = null, who = "", waiting = waitingKinds(allTasks);
   const latest = (of) => [...skills].filter((k) => (k.on !== false || k.from) && !drop.includes(k) && (!of || of(k))).sort(inTime).pop();
   // 「以後群發都直接發」「不對，是發文直接發」：上一句剛說的規矩說錯了，換成這一句
   const slip = RESAID.exec(String(text || "")), told = slip ? String(text).slice(slip[0].length) : "", wrong = told && askParts(told).length ? latest() : null, redo = !!wrong && !(now && now - (wrong.at || 0) > 30 * MIN) && !tasks.some((t) => (t.at || 0) > (wrong.at || 0));
   if (redo) text = STANDING.test(told) || !plainWords(askParts(told)[0].what) ? told : `以後${told}`;
   const slipped = !redo && fixIn(String(text || "").trim(), tasks, recurring, now);
   for (const said of slipped ? [String(text).trim()] : splitSay(text)) {
+    const { tasks, recurring } = nearBy(said, allTasks, allRows);
     // 「每天早上九點的發文先關掉」：排好的那一條關掉。沒有排這一條，就老實說
     const shut = recurring.length || !forgets(said) ? shutsRow(said) : null;
     if (shut) {
@@ -1809,7 +1826,7 @@ export function sortSay(text, { skills = [], tasks = [], recurring = [], now = 0
     const ok = letsGo(said), over = ok ? skills.filter((k) => k.never && !k.who && (k.on !== false || k.from) && !drop.includes(k) && (k.all || k.kinds.some((id) => offKinds(ok).includes(id)))) : [], woken = ok ? wakes(ok, tasks.filter((x) => !stopped.some((h) => h.id === x.id)), recurring) : [];
     if (over.length || woken.length) { drop.push(...over); stopped.push(...woken.map((h) => ({ ...h, ok: offKinds(ok) }))); continue; }
     // 「可以退」「付吧」「小安這筆直接退」：正在等他點頭的那一件，同意了。不是再做一次
-    const yes = nodHits(said, tasks.filter((x) => !stopped.some((h) => h.id === x.id)));
+    const yes = nodHits(said, allTasks.filter((x) => !stopped.some((h) => h.id === x.id)));
     if (yes) { if (yes.length) { stopped.push(...yes); waiting = [...new Set(yes.flatMap((h) => h.kinds))]; } else missed.push({ text: said, nod: true, which: yes.which }); continue; }
     const q = askedRule(said), when = q && periodOf(said, now), k0 = when && detectSkill(when.said);
     if (k0?.effect === "auto") { found.push({ ...k0, ...(when.from ? { from: when.from } : {}), ...(when.until ? { until: when.until } : {}) }); continue; }      // 「下個月開始付錢都不用問我」「這禮拜退款都直接退」：到那天自己開始、自己停

@@ -23,6 +23,8 @@ import { emptyDesk, startOver, madeByYou } from "./boot.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { offerApp } from "../core/getapp.js";
+import { dailyOn } from "../data/daily.js";
+import { EVERY, everyNote, flipDaily } from "./everyday.js";
 
 let before = null;         // 剛剛重設／清空掉的：拿回來用
 let after = [];            // 重設完那一刻有的東西：再按一次的時候，比得出你後來有沒有再加新的
@@ -53,6 +55,7 @@ export default function ConsoleSettingsScreen() {
   }, "cs-master");
   const goer = Toggle("交代完直接開始", "交代完直接開始，不用再按一次", (on) => { setSettings({ go: on }); toast(on ? "以後交代完就直接開始" : "以後先給你看怎麼分，按了才開始", { icon: on ? "bolt" : "eye", action: "復原", onAction: () => { setSettings({ go: !on }); toast("改回來了", { icon: "undo" }); } }); });
   const fixer = Toggle("卡住時自己想辦法", "卡住時自己想辦法", (on) => { setSettings({ fix: on }); toast(on ? "以後卡住了，bot 會先互相幫忙" : "以後卡住了，會先停下來等你", { icon: on ? "users" : "pause" }); });
+  const daily = Toggle("沒交代時自己做每天的事", EVERY.label, (on) => flipDaily(on));
   const kinds = ASKS.map((a) => AskRow(a));
 
   function drawAuto() {
@@ -63,10 +66,12 @@ export default function ConsoleSettingsScreen() {
     master.set(on, !on ? "打開後全部直接做，不會再問你。" : `開著。${but || "發文、報價、群發、下單、付款、退款都直接做"}。`);
     goer.set(goes, on ? "自動執行開著，聽懂就開始。" : goes ? "聽懂就開始，不用再按一次。要先問你的，做到那一步才問。" : "先給你看怎麼分，按「照這樣做」才開始。", on);
     fixer.set(helps, on ? "自動執行開著，一定會自己想辦法。試了 3 次還不行才找你。" : helps ? "別的 AI 會來一起解決，試了 3 次還不行才找你。" : "關著。卡住了就停下來等你。", on);
+    daily.set(dailyOn(), everyNote());
     const did = feed.filter((f) => f.kind === "auto" || f.kind === "fix").slice(0, 5);
     paint(didHost, JSON.stringify(did.map((f) => [f.id, feedSig(f)])), () => (did.length ? html`<ol class="ov-feed">${did.map((f) => html`<li>${FeedRow(f)}</li>`)}</ol>` : html`<p class="t-body t-2">還沒有。之後沒問你就做的、自己解決的，都會列在這裡。</p>`));
     const c = memoryCount();
     paint(brainHost, JSON.stringify([c, skills.length]), () => html`<div class="list">
+      ${Go("refresh", EVERY.title, "多久做一次、幾點到幾點、今天做了幾次", () => nav.tab("schedule", { view: "recur" }))}
       ${Go("layers", "專案與記憶", `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`, () => nav.push("projects"))}
       ${Go("sliders", "功能與技能", `你說過的「以後都…」有 ${skills.length} 條`, () => nav.push("modules", { tab: "skills" }))}
       ${Go("mic", "嘿 Siri", "怎麼用講的交代事情、要不要唸出來", () => nav.push("siri"))}
@@ -198,7 +203,7 @@ export default function ConsoleSettingsScreen() {
       </header>
 
       <section class="section part cs-autos" aria-label="自動執行">
-        <div class="soft-box cs-auto" ref=${(x) => { autoBox = x; }}>${master.el}${goer.el}${fixer.el}</div>
+        <div class="soft-box cs-auto" ref=${(x) => { autoBox = x; }}>${master.el}${goer.el}${fixer.el}${daily.el}</div>
         <p class="cs-lead">${isLive ? html`<b>bot 還沒接上。</b>現在打開，也不會真的發文、下單、傳訊息。` : "安靜時段照樣不吵客人，你關掉的功能也不會動。後台真的訂單，還是你自己按。"}</p>
       </section>
 

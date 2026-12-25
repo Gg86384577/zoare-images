@@ -7,6 +7,7 @@
 //
 // 用量看你填的官方數字（usage.js）：用得太快就少做幾次，撐到重置；還剩很多就多做幾次；用完了先停，
 // 有別家的專案能做就換它做。沒填的照平常的次數。你自己說過多久一次的（own），照你說的，只有用完才停。
+// 回客人、海巡是老闆要最常做的（often）：要省的時候先省別的，這兩件最多只慢一半。
 
 import { sp } from "../core/format.js";
 import { desk, clockNow, setPacer, setSettings, gapOf, ranToday } from "./console.js";
@@ -14,12 +15,12 @@ import { MIN, HOUR, DAY, DAY_OPEN, DAY_CLOSE, everyText, oftenText, firstRun } f
 import { botOf, aiOf, getAi, getBot, matesOf } from "./crew.js";
 import { outlook, latestLook, dayText } from "./usage.js";
 
-/** 每天自己做的事。every 平常幾分鐘一次｜least、most 最快、最慢（回客人的不能拖太久）｜what 給 AI 看的那一句 */
+/** 每天自己做的事。short 短的名字｜often 要省用量的時候也要常做｜every 平常幾分鐘一次｜least、most 最快、最慢（回客人的不能拖太久）｜picks 面板上可以選的｜what 給 AI 看的那一句 */
 export const DAILY = [
-  { key: "cs", title: "回客人的訊息", mods: ["cs"], every: 20, least: 10, most: 60, icon: "chat", does: "看有沒有新的訊息，會回的就回", what: "看客人有沒有新的訊息，照平常的方式回；沒把握的先問我" },
-  { key: "patrol", title: "海巡找客人", mods: ["patrol"], every: 60, least: 30, most: 240, icon: "radar", does: "找正在問批發、代購的人", what: "到社團和社群找正在問批發、代購的人，列成名單，寫好要回的第一句" },
-  { key: "order", title: "看訂單、對匯款", mods: ["order", "recon"], every: 120, least: 60, most: 360, icon: "list", does: "新訂單、匯款、對不上的列出來", what: "看有沒有新訂單、對今天的匯款，對不上的列出來" },
-  { key: "news", title: "看廠商新品", mods: ["vendor"], every: 240, least: 120, most: 720, icon: "tag", does: "有新的先整理好，等你決定要不要上", what: "看廠商有沒有新品，整理好放著，等我決定要不要上架" },
+  { key: "cs", title: "回客人的訊息", short: "回客人", often: true, mods: ["cs"], every: 20, least: 10, most: 60, picks: [10, 20, 30, 60], icon: "chat", does: "看有沒有新的訊息，會回的就回", what: "看客人有沒有新的訊息，照平常的方式回；沒把握的先問我" },
+  { key: "patrol", title: "海巡找客人", short: "海巡", often: true, mods: ["patrol"], every: 60, least: 30, most: 240, picks: [30, 60, 120, 240], icon: "radar", does: "找正在問批發、代購的人", what: "到社團和社群找正在問批發、代購的人，列成名單，寫好要回的第一句" },
+  { key: "order", title: "看訂單、對匯款", short: "看訂單", mods: ["order", "recon"], every: 120, least: 60, most: 360, picks: [60, 120, 180, 360], icon: "list", does: "新訂單、匯款、對不上的列出來", what: "看有沒有新訂單、對今天的匯款，對不上的列出來" },
+  { key: "news", title: "看廠商新品", short: "看新品", mods: ["vendor"], every: 240, least: 120, most: 720, picks: [120, 240, 360, 720], icon: "tag", does: "有新的先整理好，等你決定要不要上", what: "看廠商有沒有新品，整理好放著，等我決定要不要上架" },
 ];
 const KEYS = new Map(DAILY.map((d) => [d.key, d]));
 export const dailyOf = (r) => KEYS.get(r?.daily) || null;
@@ -53,25 +54,41 @@ export function speedOf(aiId, now = clockNow()) {
 }
 
 /**
- * 這一條現在隔多久做一次：{ every, usual 平常幾分鐘, ai, state, why 一句原因, stop 先不做, until, bot 這次換哪個專案做 }。
- * 一件事要好幾個 AI 一起做的，看最吃緊的那一個。
+ * 這一條現在隔多久做一次：{ every, usual 平常幾分鐘, ai, state, why 一句原因, by 原因是哪一種, stop 先不做, until, bot 這次換哪個專案做 }。
+ * by：usage 看用量加減的｜own、lean 你說的｜pace 你選的步調｜swap、stop 用完了｜""＝平常的次數。一件事要好幾個 AI 一起做的，看最吃緊的那一個。
  */
 export function paceOf(r, now = clockNow()) {
   const d = dailyOf(r), usual = r.rule.every, ais = [...new Map((r.modules || []).map((m) => [aiOf(m)?.id, aiOf(m)])).values()].filter(Boolean);
   const rows = ais.map((ai) => ({ ai, ...speedOf(ai.id, now) })), hot = rows.reduce((a, b) => (!a || (b.state === "full" ? 9 : b.x) > (a.state === "full" ? 9 : a.x) ? b : a), null);
-  if (!hot) return { every: usual, usual, ai: null, state: "none", why: "" };
+  if (!hot) return { every: usual, usual, ai: null, state: "none", why: "", by: "" };
   const out = { usual, ai: hot.ai, state: hot.state, until: hot.until };
   if (hot.state === "full") {
     // 用完了：有別家的專案能做就換它（只有一站的才換，不然要換好幾個）；沒有就等重置
     const mate = r.modules.length === 1 ? matesOf(r.modules[0]).find((b) => b.ai !== hot.ai.id && speedOf(b.ai, now).state !== "full") : null;
-    if (mate) return { ...out, every: usual, bot: mate.id, ai: getAi(mate.ai), state: "swap", why: `${hot.ai.name} 用完了，先換「${mate.name}」做` };
-    return { ...out, every: usual, stop: true, why: `${hot.ai.name} 用完了，${dayText(hot.until, now)}重置後自己接著做` };
+    if (mate) return { ...out, every: usual, bot: mate.id, ai: getAi(mate.ai), state: "swap", by: "swap", why: `${hot.ai.name} 用完了，先換「${mate.name}」做` };
+    return { ...out, every: usual, stop: true, by: "stop", why: `${hot.ai.name} 用完了，${dayText(hot.until, now)}重置後自己接著做` };
   }
-  if (r.own || !d) return { ...out, every: usual, why: "照你說的" };
-  const p = paceNow(), lean = r.lean || 1, every = nice(clamp(usual * p.x * lean * hot.x, d.least, d.most)), room = hot.state === "fast" && every < usual, tight = hot.state === "slow" && every > usual;
+  if (r.own || !d) return { ...out, every: usual, why: "照你說的", by: "own" };
+  const p = paceNow(), lean = r.lean || 1, every = nice(clamp(usual * p.x * lean * (d.often ? Math.min(hot.x, 1.5) : hot.x), d.least, d.most)), room = hot.state === "fast" && every < usual, tight = hot.state === "slow" && every > usual;
   const why = tight ? `${hot.ai.name} 用得比較快，少做幾次，撐到${dayText(hot.until, now)}重置` : room ? `${hot.ai.name} 還剩 ${hot.left}%，多做幾次` : lean !== 1 && every !== usual ? `你說${lean < 1 ? "多" : "少"}做幾次` : p.id !== "fit" && every !== usual ? `你選了「${p.name}」`
     : hot.state === "none" ? `還沒填 ${hot.ai.name} 的用量，先照平常的次數` : hot.state === "stale" ? `${hot.ai.name} 的用量過期了，先照平常的次數` : "照平常的次數";
-  return { ...out, every, why: sp(why) };
+  return { ...out, every, why: sp(why), by: tight || room ? "usage" : lean !== 1 && every !== usual ? "lean" : p.id !== "fit" && every !== usual ? "pace" : "" };
+}
+/** 用量現在怎麼影響次數，一個 AI 一句（畫面上寫一次就好，不用每一列都寫）：[{ ai, text }]。need＝還沒填用量的 AI */
+export function usageWhy(now = clockNow()) {
+  const s = desk.get(), by = new Map(), need = [];
+  for (const r of s.recurring) {
+    if (r.rule.kind !== "often" || !r.daily || r.on === false) continue;
+    const p = paceOf(r, now), d = dailyOf(r);
+    if (p.ai && (p.state === "none" || p.state === "stale") && !need.includes(p.ai)) need.push(p.ai);
+    if (p.by !== "usage") continue;
+    const row = by.get(p.ai.id) || { ai: p.ai, state: p.state, until: p.until, left: speedOf(p.ai.id, now).left, names: [], often: [] };
+    (d.often && p.state === "slow" ? row.often : row.names).push(d.short);
+    by.set(p.ai.id, row);
+  }
+  const all = [...by.values()].map((x) => ({ ai: x.ai, text: sp(x.state === "fast" ? `${x.ai.name} 還剩 ${x.left}%，${x.names.join("、")}多做幾次`
+    : `${x.ai.name} 用得比較快，${x.names.length ? `${x.names.join("、")}先少做` : `${x.often.join("、")}少做幾次`}${x.names.length && x.often.length ? `，${x.often.join("、")}還是常做` : ""}，撐到${dayText(x.until, now)}重置`) }));
+  return { rows: all, need };
 }
 setPacer(paceOf);
 
@@ -133,6 +150,15 @@ export function setEvery(id, every) {
   desk.set({ recurring: s.recurring.map((r) => {
     if (r.id !== id) return r;
     const d = dailyOf(r), n = every ? clamp(Math.round(every), 5, 720) : d?.every || r.rule.every, text = oftenText(n, r.rule.open, r.rule.close), next = { ...r, own: every ? true : undefined, lean: undefined, cron: text, rule: { ...r.rule, every: n, text } };
+    return { ...next, next: firstRun(next.rule, Math.max(now, (r.last || 0) + gapOf(next, now).every * MIN)) };
+  }), rev: (s.rev || 0) + 1 });
+}
+/** 改一條幾點到幾點做（多久一次照原本的：自動的還是看用量） */
+export function setHours(id, open, close) {
+  const s = desk.get(), now = clockNow();
+  desk.set({ recurring: s.recurring.map((r) => {
+    if (r.id !== id) return r;
+    const text = oftenText(r.rule.every, open, close), next = { ...r, cron: text, rule: { ...r.rule, open, close, text } };
     return { ...next, next: firstRun(next.rule, Math.max(now, (r.last || 0) + gapOf(next, now).every * MIN)) };
   }), rev: (s.rev || 0) + 1 });
 }

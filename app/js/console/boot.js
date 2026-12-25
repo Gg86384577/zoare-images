@@ -8,8 +8,8 @@ import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
 import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, inbox, tell } from "../data/console.js";
 import { memory, fileAway, seedMemory, settle } from "../data/memory.js";
-import { collect, seedUsage } from "../data/usage.js";
-import { dailyRows, layDaily } from "../data/daily.js";
+import { collect, seedUsage, usage } from "../data/usage.js";
+import { dailyRows, layDaily, replan } from "../data/daily.js";
 import { office, todoCount, wake, resetOffice } from "../data/office.js";
 
 const HALF = 30 * 60e3, HALF_DAY = 12 * 3600e3;
@@ -73,10 +73,10 @@ export function emptyDesk() {
   syncBadges();
   return back;
 }
-/** 你自己加的東西：交代的事、固定排程、規矩、記的事、開的專案（每一件一個字串） */
+/** 你自己加的東西：交代的事、固定排程、規矩、記的事、開的專案（每一件一個字串）。每天自動做的那幾條本來就有，你調過多久一次的才算 */
 export function madeByYou() {
   const d = desk.get(), m = memory.get(), turns = new Set(d.recurring.map((r) => r.text));
-  return [...d.skills.map((k) => `規矩 ${k.raw || k.name}`), ...turns, ...d.tasks.filter((t) => !turns.has(t.raw)).map((t) => `交代 ${t.raw}`), ...m.notes.filter((n) => n.by === "you").map((n) => `記住 ${n.text}`), ...m.projects.map((p) => `專案 ${p.name}`)];
+  return [...d.skills.map((k) => `規矩 ${k.raw || k.name}`), ...d.recurring.filter((r) => !r.daily || r.own || r.lean).map((r) => (r.daily ? `${r.text} ${r.rule.text}${r.lean || ""}` : r.text)), ...d.tasks.filter((t) => !turns.has(t.raw)).map((t) => `交代 ${t.raw}`), ...m.notes.filter((n) => n.by === "you").map((n) => `記住 ${n.text}`), ...m.projects.map((p) => `專案 ${p.name}`)];
 }
 /** 記住調度台和共用記憶現在的樣子。回傳：換回這個樣子（時間照現在的走） */
 function keep() {

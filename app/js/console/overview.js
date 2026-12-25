@@ -27,6 +27,7 @@ import { UsageStrip, DigestCard } from "./usage.js";
 import { Folder, folderSig } from "./memo.js";
 import { OfficeStrip } from "./office-ui.js";
 import { NeedCard, needKey, needSig, sortNeeds, syncList, paint, patchLive, needShop, dayWord, setText, FeedRow, feedSig, OFF_MS } from "./inbox.js";
+import { EveryLine, everyLine } from "./everyday.js";
 
 const DAY = 86400000;
 let shown = null;        // 上次畫面上的數字：回到這頁時從上次的數字接著跳，不會每次都從 0 開始
@@ -82,6 +83,7 @@ export function upcoming(now) {
     if (t.from) taken.add(`${t.from}@${x.notBefore}`);
   }
   for (const r of s.recurring) {
+    if (r.rule?.kind === "often") continue;               // 一天好幾次的不排進時刻表，上面有一列寫今天自己做了幾次
     if (r.on && !taken.has(`${r.id}@${r.next}`)) rows.push({ id: r.id, at: nextWork(r, s.skills).at, title: r.title, sub: r.rule?.until ? `${r.cron.replace(/（[^）]*）$/, "")}・到 ${md(r.rule.until - 1)} 為止` : r.cron, mods: r.modules || [] });
   }
   return rows.sort((a, b) => a.at - b.at).slice(0, 5);
@@ -251,11 +253,11 @@ export default function OverviewScreen() {
   /* ---------------------------------------------------------------- 接下來：一張時刻表 */
 
   function drawNext() {
-    const now = clockNow();
+    const now = clockNow(), daily = everyLine(now);
     const rows = upcoming(now);
     setText(nextTitle, nextTitleOf(rows, now));
-    paint(nextHost, JSON.stringify(rows.map((r) => [r.id, r.at, r.title, r.sub, r.ask, dayWord(r.at, now)])), () => (rows.length
-      ? html`<div class="list">${rows.map((r) => html`<button class="list-row ov-next" type="button" @click=${() => (r.taskId ? nav.push("task", { id: r.taskId }) : nav.tab("schedule"))}>
+    paint(nextHost, JSON.stringify([daily, rows.map((r) => [r.id, r.at, r.title, r.sub, r.ask, dayWord(r.at, now)])]), () => (rows.length || daily.on
+      ? html`<div class="list">${EveryLine(daily)}${rows.map((r) => html`<button class="list-row ov-next" type="button" @click=${() => (r.taskId ? nav.push("task", { id: r.taskId }) : nav.tab("schedule"))}>
           <span class="ov-next-time"><b class="num">${hm(r.at)}</b><span class="t-micro t-2">${dayWord(r.at, now)}</span></span>
           <span class="col grow">
             <b class="t-name clamp-1">${r.title}</b>

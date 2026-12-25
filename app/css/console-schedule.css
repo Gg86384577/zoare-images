@@ -119,6 +119,37 @@
 .sc-next-who { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); line-height: 1.55; color: var(--text-2); }
 .sc-next-who .bf { --d: 40px; }
 
+/* 每天自動做：一件一列，左邊是做的 bot，右邊開關 */
+.ev > .section-head { align-items: flex-start; gap: 12px; }
+.ev-pace { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.ev-whys { display: flex; flex-direction: column; gap: 6px; }
+.ev-whys > p, .ev-need { display: flex; align-items: flex-start; gap: 8px; line-height: 1.6; text-wrap: pretty; }
+.ev-whys .ai-mark { flex: none; margin-top: 3px; }
+.ev-need { justify-content: space-between; min-height: var(--tap); align-items: center; text-align: left; color: var(--text-2); }
+.ev-need b { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--text-1); }
+.ev-rc > .switch { top: 11px; }
+.ev-main { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 14px 66px 14px 0; text-align: left; color: var(--text-1); }
+.ev-main:active { opacity: .6; }
+.ev-main .bf { --d: 44px; flex: none; }
+.ev-main .col { gap: 3px; }
+.ev-main .t-caption { line-height: 1.55; text-wrap: pretty; }
+.ev-rc.is-off .ev-main { color: var(--text-2); }
+.ev-rc.is-off .bf { opacity: .45; }
+.ev + .sc-next { margin-top: 34px; }
+/* 點開的面板 */
+.ev-sheet { gap: 18px; }
+.ev-who { display: flex; align-items: center; gap: 14px; }
+.ev-who .bf { --d: 64px; flex: none; }
+.ev-who .col { gap: 3px; }
+.ev-why { margin-top: -10px; }
+.ev-sheet .cc-kv { margin: 0; }
+/* 總覽的那一列 */
+.ev-line { gap: 14px; min-height: 66px; }
+.ev-line > .ic:first-child { width: 24px; height: 24px; flex: none; }
+.ev-line .t-caption { text-wrap: balance; }
+.ev-line .num { flex: none; font-size: var(--fs-heading); font-weight: 700; }
+.ev-line .num small { margin-left: 2px; font-size: var(--fs-caption); font-weight: 600; }
+
 /* 每週的班表：一件一列，時間在左、開關在右，下面一排星期 */
 .sc-rcs { border-top: 1px solid var(--hairline); }
 .sc-rc { position: relative; border-bottom: 1px solid var(--hairline); }

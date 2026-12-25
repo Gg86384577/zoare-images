@@ -688,7 +688,7 @@ function advance(s, now) {
     if (off?.how === "part") p.steps = leaveOut(p.steps, off.kinds, r.text);      // 「每天海巡完發一篇」：海巡照做，文先不發
     const held = Math.max(0, ...p.steps.map((x) => x.notBefore || 0));
     const task = { id: uid("t"), kind: "scheduled", title: r.title, raw: r.text, at: now, due: Math.max(now + Math.max(HOUR, p.minutes * 2 * MIN), held ? held + HOUR : 0), priority: many ? { ...p.priority, level: "P4", urgent: false, important: false, reason: ROUND_WHY } : p.priority,
-      steps: p.steps, state: off?.how === "hold" || miss ? "paused" : "queued", held: off?.how === "hold" && !miss ? true : undefined, applied: p.applied, why: p.why, recur: { ...r.rule, text: r.cron }, from: r.id, ...(many ? { round: ranToday(r, now) + 1 } : {}) };
+      steps: p.steps, state: off?.how === "hold" || miss ? "paused" : "queued", held: off?.how === "hold" && !miss ? true : undefined, applied: p.applied, why: p.why, recur: { ...r.rule, text: r.daily ? "每天自動做" : r.cron }, from: r.id, ...(many ? { round: ranToday(r, now) + 1 } : {}) };
     st = { ...set(r, { ...turn(r, now), last: now }), tasks: [task, ...st.tasks] };
     changed = true;
     if (many && !off && !miss) continue;                  // 每天自動做的：做完再講一句就好
@@ -890,7 +890,7 @@ export function seedDesk(now = Date.now(), { daily = [] } = {}) {
   const sched = (r, patch) => {
     const p = planTask(r.text, { skills, modulesOn, now });
     const t = { id: uid("t"), kind: "scheduled", title: r.title, raw: r.text, at: now - HOUR, due: now + 2 * HOUR, priority: p.priority, steps: p.steps, state: "queued",
-      applied: p.applied, why: p.why, recur: { ...r.rule, text: r.cron }, from: r.id };
+      applied: p.applied, why: p.why, recur: { ...r.rule, text: r.daily ? "每天自動做" : r.cron }, from: r.id };
     return patch(t);
   };
   if (h >= 9.5) tasks.push(sched(recurring[0], (t) => ({ ...t, state: "done", doneAt: now - Math.round((h - 9.5) * HOUR), steps: t.steps.map((x) => doneStep(x, Math.round((h - 9.5) * HOUR))) })));

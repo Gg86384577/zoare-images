@@ -1,7 +1,7 @@
 // 調度台 — 排程：同一批事情的三種看法。最上面永遠寫現在最要緊的那個數字
 //   輕重緩急：四格，右邊比較急、上面比較重要（「馬上做」跟最上面同一個顏色）。點一件事可以看細節或移到另一格
 //   時間軸　：接下來哪一站幾點做、哪裡在等你、晚上幾點之後不對外發送；會來不及的排最上面，旁邊就是解法
-//   固定排程：每天、每週固定會做的事，可以開關；新的到「交代」說一句就會排進來
+//   固定排程：上面是每天自動做的（everyday.js），下面是每天、每週幾點固定做的，可以開關；新的到「交代」說一句就會排進來
 // 資料變了只改有變的地方；位置變了的會「滑」過去，看得出是誰被往前排。
 
 import { html, mount } from "../core/dom.js";
@@ -21,6 +21,7 @@ import { ChiefFace } from "./botface.js";
 import { TeamStrip, TeamLine, FaceOf, whoText } from "./team.js";
 import { Seg, kick, keyed, dayTime, place, settled } from "./modules.js";
 import { howLong } from "./inbox.js";
+import { EverySection, everyRows } from "./everyday.js";
 
 let view = 0;               // 0 輕重緩急｜1 時間軸｜2 固定排程（換分頁回來還在）
 let usedParams = null;      // 別的畫面指定要看哪一種，只照做一次
@@ -515,13 +516,14 @@ function TimelineView(ctx) {
 
 export const RECUR = {
   fact: "件事會自己做", next: "下一個自動開工", title: "每週的固定班表", sub: "時間到自己開工，不用每天交代", more: "要加新的", moreSub: "到「交代」說「每天…」「每週…」就會排進來",
-  none: "現在沒有打開的固定排程。打開下面任何一個，時間到就會自動做。", edit: "想改時間或內容：到「交代」重新說一次，再回來把舊的刪掉。", again: "去「交代」重說一次", drop: "刪除這個固定排程",
+  none: "現在沒有打開的班表。打開下面任何一個，時間到就會自動做。", edit: "想改時間或內容：到「交代」重新說一次，再回來把舊的刪掉。", again: "去「交代」重說一次", drop: "刪除這個固定排程",
 };
 export const recurSay = () => `時間到，${chiefName()}就派 bot 開工。`;
 /** 真的會開工的下一次。skip＝說了「這禮拜不要發文」這種，中間那幾次先跳過 */
 const nextOf = (r) => nextWork(r, desk.get().skills);
+const many = (r) => r.rule?.kind === "often";       // 一天好幾次的，排在「每天自動做」那一區
 /** 打開的在前面，馬上要做的最前面 */
-export const sortedRecur = () => desk.get().recurring.map((r) => [r, nextOf(r).at]).sort(([a, x], [b, y]) => Number(!a.on) - Number(!b.on) || x - y).map(([r]) => r);
+export const sortedRecur = () => desk.get().recurring.filter((r) => !many(r)).map((r) => [r, nextOf(r).at]).sort(([a, x], [b, y]) => Number(!a.on) - Number(!b.on) || x - y).map(([r]) => r);
 const dayPart = (r) => r.cron.replace(r.rule?.at || "", "").trim() || "固定";
 /** 一週七格：會做的那幾天是黑的；每個月一次的沒有星期，直接寫哪一天（wide） */
 export function weekOf(r) {
@@ -555,6 +557,8 @@ export function recurFacts(r) {
     ...(r.on && off ? [[off.how === "hold" ? "先留著" : "少做一樣", `你說${periodText(off.ban)}${off.ban.then}${off.how === "hold" ? "，過了再做" : "，其他照做"}`]] : []),
     ["上一次", r.last ? dayTime(r.last) : "還沒做過"]];
 }
+/** 會自己做的一共幾件（每天自動做的＋班表上打開的） */
+export const recurCount = () => everyRows().filter((x) => x.on).length + desk.get().recurring.filter((r) => !many(r) && r.on).length;
 /** 開關：回傳現在是不是開著 */
 export function flipRecur(id) {
   toggleRecurring(id);
@@ -570,6 +574,7 @@ export function dropRecur(id) {
 
 function RecurView(ctx) {
   let listEl, nextEl, noneEl, hintEl, planEl;
+  const every = EverySection();
   const say = (text) => nav.tab("give", { prefill: text });
   const sigOf = (r) => JSON.stringify([r.title, r.cron, r.modules, r.next]);
   /** 時間到會出動的 bot：排成跟案子一樣的一排（框在一起的同時做） */
@@ -600,6 +605,7 @@ function RecurView(ctx) {
   }
 
   const node = html`
+    ${every.node}
     <section class="soft-box sc-next" ref=${(x) => { nextEl = x; }}></section>
     <section class="section part" ref=${(x) => { planEl = x; }}>
       ${SectionHead(RECUR.title, { sub: RECUR.sub })}
@@ -623,9 +629,9 @@ function RecurView(ctx) {
       const sw = card.querySelector("input");
       if (sw.checked !== !!r.on) sw.checked = !!r.on;
     }
+    every.sync(animate);
     mount(nextEl, NextCard());
-    const on = list.filter((r) => r.on).length;
-    ctx.fact(on, RECUR.fact, recurSay());
+    ctx.fact(recurCount(), RECUR.fact, recurSay());
     noneEl.hidden = list.length > 0;
     nextEl.hidden = planEl.hidden = !list.length;
     hintEl.hidden = !list.length;
