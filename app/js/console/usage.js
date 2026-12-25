@@ -44,7 +44,7 @@ function timeOf(min) {
 }
 
 /** 圖上每個 AI 的顏色：名單上的先排，拿掉的排後面；換月份、少一家，顏色都不會跟著換人 */
-function colorsOf(r) {
+export function colorsOf(r) {
   const live = listAis(), ids = new Set(live.map((a) => a.id)), gone = [...r.ais, ...r.legend].filter((a) => !ids.has(a.id));
   return chartColors([...live, ...new Map(gone.map((a) => [a.id, a])).values()]);
 }
@@ -477,14 +477,21 @@ function live(el, refresh) {
 const MiniBar = (r, colors) => html`<span class="us-mini" aria-hidden="true">${r.ais.filter((a) => a.jobs).map((a) => html`<i class="us-fill is-${a.shape}" style=${`--c:${colors[a.id]};flex-grow:${a.jobs}`}></i>`)}</span>`;
 
 /** 一塊「這個月的 AI 用量」：一句結論，旁邊是那個 AI 用掉幾 %（沒填就寫做了幾件），下面一條佔比。放總覽、bot 頁 */
+/** 總覽那一條要寫的字：上面小字、要不要注意、最大的那個數字（沒有用量＝空的） */
+export function stripOf(r = monthReport()) {
+  const demo = r.demo || r.ais.some((a) => a.look?.demo);      // 那句「快用完了」也可能是示範算出來的，要標在看得到的地方
+  const hot = r.headline.alert ? r.ais.find((a) => a.id === r.headline.ai)?.look : null;
+  return { r, demo, hot, sub: `${r.empty || hot ? "這個月 AI 用量" : "這個月做了"}${demo ? "（示範數字）" : ""}`, alert: !!r.headline.alert, n: r.empty ? "" : hot ? `${hot.used}%` : num(r.total.jobs), unit: r.empty || hot ? "" : "件" };
+}
+export const digestName = (d) => `${d.name}的 AI 月報${d.demo ? "（示範數字）" : ""}`;
+
 export function UsageStrip() {
   const el = html`<button class="soft-box us-strip" type="button" @click=${() => nav.push("usage")}></button>`;
   return live(el, () => {
-    const r = monthReport(), colors = colorsOf(r), demo = r.demo || r.ais.some((a) => a.look?.demo);      // 那句「快用完了」也可能是示範算出來的，要標在看得到的地方
-    const hot = r.headline.alert ? r.ais.find((a) => a.id === r.headline.ai)?.look : null;
+    const { r, demo, hot, sub, alert, n, unit } = stripOf(), colors = colorsOf(r);
     paint(el, JSON.stringify([r.headline.text, r.headline.alert, r.total.jobs, hot?.used, demo, r.ais.map((a) => [a.name, a.color, a.shape, a.jobs])]), () => [
-      html`<span class="us-strip-main"><span class="us-strip-sub">${r.empty || hot ? "這個月 AI 用量" : "這個月做了"}${demo ? "（示範數字）" : ""}${r.headline.alert ? StateTag("is-need", "注意") : null}</span><b class="us-say">${Say(r.headline.parts)}</b></span>`,
-      r.empty ? null : html`<span class="us-strip-n"><b class="fat">${hot ? `${hot.used}%` : num(r.total.jobs)}</b>${hot ? html`<span class="sr-only">用掉</span>` : html`<span>件</span>`}</span>`,
+      html`<span class="us-strip-main"><span class="us-strip-sub">${sub}${alert ? StateTag("is-need", "注意") : null}</span><b class="us-say">${Say(r.headline.parts)}</b></span>`,
+      r.empty ? null : html`<span class="us-strip-n"><b class="fat">${n}</b>${hot ? html`<span class="sr-only">用掉</span>` : html`<span>${unit}</span>`}</span>`,
       r.empty ? icon("chev-r", "ic-sm") : html`<span class="us-strip-foot">${MiniBar(r, colors)}${icon("chev-r", "ic-sm")}</span>`]);
   });
 }
@@ -502,7 +509,7 @@ export function DigestCard() {
       el.firstElementChild.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }], { duration: 200, easing: "ease-out", fill: "forwards" }).finished.then(done, done);
     };
     paint(el, JSON.stringify([d.month, d.headline.text, d.lines, d.demo]), () => html`<article class="us-digest soft-box" aria-label=${d.title}>
-      <div class="us-digest-top"><span>${d.name}的 AI 月報${d.demo ? "（示範數字）" : ""}</span><button class="icon-btn is-plain" type="button" aria-label="看過了，收起來" @click=${close}>${icon("x", "ic-sm")}</button></div>
+      <div class="us-digest-top"><span>${digestName(d)}</span><button class="icon-btn is-plain" type="button" aria-label="看過了，收起來" @click=${close}>${icon("x", "ic-sm")}</button></div>
       <h3 class="t-title">${d.headline.text}</h3>
       ${MiniBar(d.report, colorsOf(d.report))}
       <ul>${d.lines.map((x) => html`<li>${x}</li>`)}</ul>

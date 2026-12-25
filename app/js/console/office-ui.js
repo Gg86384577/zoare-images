@@ -61,6 +61,12 @@ export const FreshBtn = () => html`<button class="icon-btn of-fresh" type="butto
   if (s.err) toast(s.err, { icon: "alert", ms: 3200 }); else if (s.data) toast(`更新好了，${hm(s.at)}`);
 }}>${icon("refresh")}</button>`;
 
+/** 總覽上那一條要寫的字；沒事＝null（不出現） */
+export function stripSay(s) {
+  const list = todoOf(s.data), n = list.reduce((a, x) => a + x.n, 0);
+  if (s.key && !n) return null;
+  return s.key ? { head: `後台有 ${n} 件要處理`, text: `${list.slice(0, 3).map((x) => `${x.n} ${x.unit}${x.word}`).join("、")}${list.length > 3 ? "…" : ""}` } : { head: "後台還沒連上", text: "連上就看得到客人的訂單" };
+}
 /** 總覽上的一條：後台有幾件要處理。沒事就不出現；還沒連上就變成連上的入口 */
 export function OfficeStrip() {
   const el = html`<button class="soft-box ov-office" type="button" hidden @click=${() => nav.tab("office")}>${icon("store")}<span class="col grow"><b class="t-title"></b><span class="t-caption t-2"></span></span>${icon("chev-r", "ic-sm")}</button>`;
@@ -69,10 +75,9 @@ export function OfficeStrip() {
   function draw(s) {
     if (!el.isConnected && el.__in) { off(); return; }
     el.__in = el.isConnected;
-    const list = todoOf(s.data), n = list.reduce((a, x) => a + x.n, 0);
-    el.hidden = s.key && !n;
-    head.textContent = s.key ? `後台有 ${n} 件要處理` : "後台還沒連上";
-    text.textContent = s.key ? `${list.slice(0, 3).map((x) => `${x.n} ${x.unit}${x.word}`).join("、")}${list.length > 3 ? "…" : ""}` : "連上就看得到客人的訂單";
+    const say = stripSay(s);
+    el.hidden = !say;
+    if (say) { head.textContent = say.head; text.textContent = say.text; }
   }
   draw(office.get());
   return el;

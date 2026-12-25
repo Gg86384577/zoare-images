@@ -1,4 +1,4 @@
-# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Zoare/Fonts）。
+# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Shared/Fonts（兩個 app 都用）和 native/ios/Zoare/Fonts（小賣家的招牌字））。
 #   python3 native/tools/fonts.py <放原始字型的資料夾>
 # 原始字型跟網頁版（app/tools/fonts.py）同一批，都是 SIL OFL 1.1：ming.ttf Noto Serif TC、fat.ttf Abril Fatface、archivo.ttf Archivo；
 # 小賣家店面的招牌字：lubri.ttf 復古、huninn.ttf 圓手寫、kai.ttf 楷書、hei.ttf 粗黑。只重做其中幾套：後面加檔名（ZORetro ZOKai）。
@@ -11,7 +11,8 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC, OUT, ONLY = sys.argv[1], os.path.join(HERE, "../ios/Zoare/Fonts"), sys.argv[2:]
+SRC, IOS, ONLY = sys.argv[1], os.path.join(HERE, "../ios"), sys.argv[2:]
+BOTH = {"ZOMing-Black.ttf", "ZOFat-Regular.ttf", "ZOSlim-Bold.ttf"}      # 兩個 app 都用的
 CSS = open(os.path.join(HERE, "../../app/fonts/fonts.css"), encoding="utf-8").read()
 ASCII = set(range(0x20, 0x7F))
 
@@ -29,21 +30,47 @@ def cover(family):
     return out
 
 
-def also_half(f, chars):
-    """標點的半格寫法（halt）：iPhone 排中文會先把標點收成半格、再補半格的空。沒有給半格寫法的字（這套字漏了「？」）會多空半格，照「！」的補上"""
-    cm, gpos = f.getBestCmap(), f["GPOS"].table
-    at = next(r.Feature.LookupListIndex for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == "halt")
-    for st in gpos.LookupList.Lookup[at[0]].SubTable:
-        st = getattr(st, "ExtSubTable", st)
-        if cm[ord("！")] in st.Coverage.glyphs:
-            assert st.Format == 1
-            st.Coverage.glyphs = sorted({*st.Coverage.glyphs, *(cm[ord(c)] for c in chars)}, key=f.getGlyphID)
+MARKS = "，。、；：？！"
+
+
+def slim(f):
+    """在格子中間的標點改成半格寬：iPhone 排中文時會自己在這些標點旁邊再加半格的空，字型裡還是一整格的話，標題的逗號會變成一格半，看起來像斷開。
+    （括號不用，它會自己收。半格寫法 halt 它不看自己帶的字型，給了也沒有用；已經是半格的就不能再留著，免得收兩次）"""
+    cm, glyf, hmtx, gone = f.getBestCmap(), f["glyf"], f["hmtx"], set()
+    for c in MARKS:
+        names = {cm.get(ord(c))} - {None}
+        for r in f["GSUB"].table.FeatureList.FeatureRecord if "GSUB" in f and names else []:
+            if r.FeatureTag == "locl":      # 日文、簡體的寫法是另外一個字形，一起改
+                for at in r.Feature.LookupListIndex:
+                    for st in f["GSUB"].table.LookupList.Lookup[at].SubTable:
+                        m = getattr(getattr(st, "ExtSubTable", st), "mapping", {})
+                        names |= {m[n] for n in list(names) if n in m}
+        for name in names - gone:
+            g, wide = glyf[name], hmtx[name][0]
+            assert not g.isComposite() and wide > f["head"].unitsPerEm * 0.6, (c, name)
+            g.recalcBounds(glyf)
+            left = (wide // 2 - (g.xMax - g.xMin)) // 2
+            g.coordinates.translate((left - g.xMin, 0))
+            g.recalcBounds(glyf)
+            hmtx[name] = (wide // 2, g.xMin)
+        gone |= names
+    for r in f["GPOS"].table.FeatureList.FeatureRecord if "GPOS" in f else []:
+        if r.FeatureTag not in ("halt", "palt"):
+            continue
+        for at in r.Feature.LookupListIndex:
+            for st in f["GPOS"].table.LookupList.Lookup[at].SubTable:
+                st = getattr(st, "ExtSubTable", st)
+                keep = [i for i, n in enumerate(st.Coverage.glyphs) if n not in gone]
+                if st.Format == 2:
+                    st.Value = [st.Value[i] for i in keep]
+                    st.ValueCount = len(keep)
+                st.Coverage.glyphs = [st.Coverage.glyphs[i] for i in keep]
 
 
 def new_half(f):
-    """整套字都沒有半格寫法（或漏掉一大半）的：照標點在格子裡的位置自己算。靠右的（前括號）往左收，靠左的不動，在中間的兩邊各收一點"""
+    """整套字都沒有半格寫法的：括號照它在格子裡的位置自己算。靠右的（前括號）往左收，靠左的不動"""
     cm, gs, lines = f.getBestCmap(), f.getGlyphSet(), []
-    for c in "，。、；：？！「」『』（）〈〉《》【】〔〕":
+    for c in "「」『』（）〈〉《》【】〔〕":
         g = cm.get(ord(c))
         wide = f["hmtx"][g][0] if g else 0
         if wide < f["head"].unitsPerEm * 0.6:
@@ -55,7 +82,7 @@ def new_half(f):
     addOpenTypeFeaturesFromString(f, "languagesystem DFLT dflt;\nlanguagesystem hani dflt;\nfeature halt {\n" + "\n".join(lines) + "\n} halt;", tables=["GPOS"])
 
 
-def make(src, file, family, style, chars, feats, axes=None, half=""):
+def make(src, file, family, style, chars, feats, axes=None, marks=""):
     if ONLY and file.split("-")[0] not in ONLY:
         return
     f = TTFont(os.path.join(SRC, src))
@@ -66,22 +93,23 @@ def make(src, file, family, style, chars, feats, axes=None, half=""):
     s.subset(f)
     if axes:
         f = instancer.instantiateVariableFont(f, axes)
-    if half == "new":
+    if marks:
+        slim(f)
+    if marks == "new":
         new_half(f)
-    elif half:
-        also_half(f, half)
     n, ps = f["name"], file[:-4]
     for r in list(n.names):
         if r.nameID not in (0, 13, 14):      # 版權、授權那幾行照留；名字換掉（授權規定改過的字不能用原名）
             n.removeNames(nameID=r.nameID)
     for i, v in ((1, f"{family} {style}"), (2, "Regular"), (3, ps), (4, f"{family} {style}"), (5, "Version 1.0"), (6, ps), (16, family), (17, style)):
         n.setName(v, i, 3, 1, 0x409)
-    os.makedirs(OUT, exist_ok=True)
-    f.save(os.path.join(OUT, file))
-    print(file, os.path.getsize(os.path.join(OUT, file)) // 1024, "KB", len(f.getBestCmap()), "字")
+    out = os.path.join(IOS, "Shared/Fonts" if file in BOTH else "Zoare/Fonts", file)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    f.save(out)
+    print(file, os.path.getsize(out) // 1024, "KB", len(f.getBestCmap()), "字")
 
 
-make("ming.ttf", "ZOMing-Black.ttf", "ZO Ming", "Black", cover("ZO Ming") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 900}, "？")
+make("ming.ttf", "ZOMing-Black.ttf", "ZO Ming", "Black", cover("ZO Ming") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 900}, "slim")
 make("fat.ttf", "ZOFat-Regular.ttf", "ZO Fat", "Regular", ASCII | {0xA0, 0x2013, 0x2014, 0xD7}, ["kern", "lnum", "pnum", "tnum"])
 make("archivo.ttf", "ZOSlim-Bold.ttf", "ZO Slim", "Bold", ASCII | {0xA0, 0x2013, 0x2212, 0xD7}, ["kern", "tnum", "lnum"], {"wdth": 80, "wght": 700})
 

@@ -9,7 +9,7 @@ import SwiftUI
         // 正式伺服器的網址寫在 Info.plist 的 ZOLive；空的就是示範資料
         let live = (Bundle.main.object(forInfoDictionaryKey: "ZOLive") as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
         Pages.register()
-        _shell = State(initialValue: Shell(home: "home", pack: "shop", live: live, secrets: ["zo_t"]))
+        _shell = State(initialValue: Shell(tabs: ["home", "browse", "mall", "cart", "me"], pack: "shop", theme: .tomato, live: live, secrets: ["zo_t"]))
     }
 
     var body: some Scene {
@@ -70,44 +70,17 @@ private struct Splash: View {
     }
 }
 
-/// logo 一定用圖檔，不重打
-struct Logo: View {
-    var width: CGFloat = 104
-    var body: some View {
-        Group { if let i = UIImage(contentsOfFile: Pack.file("media/logo-cat.png").path) { Image(uiImage: i).resizable().scaledToFit() } }
-            .frame(width: width).accessibilityElement().accessibilityLabel("ZOARÉ").accessibilityAddTraits(.isImage)
-    }
-}
-
 /// 五個分頁。iOS 26 的分頁列是系統的玻璃，往下滑會縮小
 struct Tabs: View {
     @Environment(Shell.self) private var shell
     private static let all: [(id: String, name: String, icon: String)] = [("home", "首頁", "house"), ("browse", "逛逛", "square.grid.2x2"), ("mall", "我的商城", "storefront"), ("cart", "購物車", "cart"), ("me", "我的", "person")]
     var body: some View {
-        @Bindable var shell = shell
-        TabView(selection: Binding(get: { shell.tab }, set: { next in
-            if next == shell.tab { shell.paths[next] = [] }          // 再點一次同一個分頁：回到第一頁
-            shell.tab = next
-            shell.tellPlace()
-        })) {
+        TabView(selection: shell.picked) {
             ForEach(Self.all, id: \.id) { t in
                 Stack(tab: t.id).tabItem { Label(t.name, systemImage: t.icon) }.tag(t.id).badge(shell.badges[t.id] ?? 0)
             }
         }
         .shyTabs()
         .sensoryFeedback(.selection, trigger: shell.tab)
-    }
-}
-
-/// 一個分頁裡面疊起來的頁
-private struct Stack: View {
-    let tab: String
-    @Environment(Shell.self) private var shell
-    @Namespace private var zoom
-    var body: some View {
-        NavigationStack(path: Binding(get: { shell.paths[tab] ?? [] }, set: { shell.paths[tab] = $0; shell.tellPlace() })) {
-            Pages.root(tab).hant().navigationDestination(for: Route.self) { r in Pages.page(r).hant().zoomTo(r.zoom).environment(\.zoom, zoom) }
-        }
-        .environment(\.zoom, zoom)
     }
 }

@@ -26,13 +26,14 @@ export function dayOf(at, now = clockNow()) {
 }
 /** 專案裡有多少：「2 條規矩・3 件記住的事」 */
 export const holdText = (p) => [p.rules && `${p.rules} 條規矩`, p.learn + p.refs && `${p.learn + p.refs} 件記住的事`].filter(Boolean).join("・") || (p.made ? `放了 ${p.made} 份東西` : "還沒有東西");
+/** 資料夾最下面那行：最近放了什麼 */
+export const lastText = (p, now = clockNow()) => { const last = notesOf(p.id)[0]; return last ? `${dayOf(last.at, now)}：${last.text}` : `放${p.holds}`; };
 /** 一格一個專案：像一個資料夾。圖示、會來看的 bot、名字、裡面有多少、最近放了什麼 */
 export function Folder(p, now = clockNow()) {
-  const last = notesOf(p.id)[0];
   return html`<button class="pj-dir" type="button" @click=${() => nav.push("project", { id: p.id })}>
     <span class="pj-dir-top">${icon(p.icon)}<span class="cx-faces" aria-hidden="true">${usersOf(p.id).slice(0, 3).map((b) => BotFace(b, { size: "xs" }))}</span></span>
     <b class="t-title clamp-1">${p.name}</b><span class="t-caption t-2">${holdText(p)}</span>
-    <span class="t-caption clamp-2 pj-dir-last">${last ? `${dayOf(last.at, now)}：${last.text}` : `放${p.holds}`}</span></button>`;
+    <span class="t-caption clamp-2 pj-dir-last">${lastText(p, now)}</span></button>`;
 }
 /** 哪幾格變了才重畫 */
 export const folderSig = (ps, now = clockNow()) => JSON.stringify(ps.map((p) => [p.id, p.name, holdText(p), notesOf(p.id)[0]?.text, dayOf(p.last, now), usersOf(p.id).slice(0, 3)]));

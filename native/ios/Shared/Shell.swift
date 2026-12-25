@@ -34,7 +34,7 @@ struct Opening: Decodable, Equatable {
     enum Stage: Equatable { case opening, login(Opening), inside }
 
     private(set) var stage: Stage = .opening
-    private(set) var theme = Theme.plain
+    private(set) var theme: Theme
     /// 資料變了幾次：每一頁看著它，變了就重新問大腦
     private(set) var tick = 0
     private(set) var badges: [String: Int] = [:]
@@ -60,10 +60,14 @@ struct Opening: Decodable, Equatable {
     static private(set) weak var current: Shell?
     @ObservationIgnored private(set) var brain: Brain!
     @ObservationIgnored private var warmed: [String: Data] = [:]
-    let live: Bool
+    let live: Bool, home: String, roots: Set<String>
 
-    init(home: String, pack: String, live: String?, secrets: Set<String>) {
+    /// tabs＝下面那排有哪幾個，第一個是打開就看到的
+    init(tabs: [String], pack: String, theme: Theme, live: String?, secrets: Set<String>) {
         Watch.mark("開始")
+        self.theme = theme
+        home = tabs[0]
+        roots = Set(tabs)
         tab = home
         self.live = live != nil
         let shelf = Shelf(name: live == nil ? "demo" : "live", secrets: secrets)
@@ -80,7 +84,7 @@ struct Opening: Decodable, Equatable {
             Watch.mark("資料好了")
             await repaint()
             if o.login { await warm(Route("cover", o.cover)); withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
-            await warm(Route("home"))
+            await warm(Route(home))
             withAnimation(.smooth(duration: 0.5)) { stage = .inside }
             Watch.mark("進來了")
             start = ""
@@ -109,9 +113,8 @@ struct Opening: Decodable, Equatable {
     /// 打開一頁：先問好這一頁要寫什麼再推進去，一進去就是滿的，不會先閃一下空白
     func push(_ r: Route) { Task { await warm(r); path.append(r); tellPlace() } }
     func go(_ name: String, _ params: Args = [:], zoom: String? = nil) {
-        if Self.roots.contains(name) { toTab(name, params) } else { push(Route(name, params, zoom: zoom)) }
+        if roots.contains(name) { toTab(name, params) } else { push(Route(name, params, zoom: zoom)) }
     }
-    static let roots: Set<String> = ["home", "browse", "mall", "cart", "me"]
     /// 換到那個分頁的第一頁
     func toTab(_ name: String, _ params: Args = [:]) {
         if !params.isEmpty { parcel[name] = params }

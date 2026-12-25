@@ -6,7 +6,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const PACK = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios/Packs/shop");
+const PACKS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios/Packs");
+export const PACK = join(PACKS, "shop"), DESK = join(PACKS, "desk");
 const codes = new Map();
 const codeOf = (pack) => { if (!codes.has(pack)) codes.set(pack, new Script(readFileSync(join(pack, "brain.js"), "utf8"), { filename: "brain.js" })); return codes.get(pack); };
 

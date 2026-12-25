@@ -7,7 +7,7 @@ import { html, svg } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { chiefName, getAi, botOf, teamOf, teamText } from "../data/crew.js";
 import { ChiefFace, BotFace } from "./botface.js";
-import { FaceOf, FACE } from "./team.js";
+import { FaceOf, FACE, stagesIn } from "./team.js";
 
 /** 一件事的狀態 → 畫面上的說法與樣式（pg＝那一塊的顏色） */
 export const TASK_STATE = {
@@ -36,14 +36,23 @@ export const StateTag = (cls, label) => html`<span class=${`cx-tag ${cls}`}>${cl
 
 /* ------------------------------------------------------------------ 最上面的地圖 */
 
+/** 地圖上的一枝：名字、幾件、每件一個點、旁白多唸的 */
+export function mapRow(b, most = 8) {
+  const n = (st) => b.tasks.filter((t) => t.state === st).length, wait = n("waiting"), stuck = n("stuck"), all = b.tasks.length;
+  return { name: b.short || b.label, n: all, dots: b.tasks.slice(0, most).map((t) => stateOf(t).cls), more: Math.max(0, all - most), say: `件${wait ? `，${wait} 件等你` : ""}${stuck ? `，${stuck} 件卡住` : ""}。點一下看這一枝` };
+}
+/** 有沒有事正在跑（線會動）、調度員旁邊那顆按鈕的字 */
+export const mapRuns = (branches) => branches.some((b) => b.tasks.some((t) => t.state === "running"));
+export const busyText = (n) => (n ? `${n} 個 bot 在做` : "看 bot");
+
 /** branches＝[{ id, label, short, tasks }]；一件事一個圓點。點一整列會呼叫 onBranch(branch)；busy＝正在做事的 bot */
 export function TreeMap({ branches, dispatcher, busy = [], onBranch, onChief }) {
-  const MAX = 8, run = branches.some((b) => b.tasks.some((t) => t.state === "running"));
+  const run = mapRuns(branches);
   const Row = (b) => {
-    const n = (st) => b.tasks.filter((t) => t.state === st).length, wait = n("waiting"), stuck = n("stuck");
+    const x = mapRow(b);
     return html`<button class="tm-row" type="button" @click=${() => onBranch?.(b)}>
-      <b class="tm-name">${b.short || b.label}<span class="num"> ${b.tasks.length}</span><span class="sr-only"> 件${wait ? `，${wait} 件等你` : ""}${stuck ? `，${stuck} 件卡住` : ""}。點一下看這一枝</span></b>
-      <span class="tm-cells" aria-hidden="true">${b.tasks.slice(0, MAX).map((t) => html`<i class=${`tm-c ${stateOf(t).cls}`}></i>`)}${b.tasks.length > MAX ? html`<span class="t-micro">+${b.tasks.length - MAX}</span>` : null}${b.tasks.length ? null : html`<span class="t-micro t-2">目前沒有</span>`}</span>
+      <b class="tm-name">${x.name}<span class="num"> ${x.n}</span><span class="sr-only"> ${x.say}</span></b>
+      <span class="tm-cells" aria-hidden="true">${x.dots.map((cls) => html`<i class=${`tm-c ${cls}`}></i>`)}${x.more ? html`<span class="t-micro">+${x.more}</span>` : null}${x.n ? null : html`<span class="t-micro t-2">目前沒有</span>`}</span>
     </button>`;
   };
   return html`<section class="tm" aria-label="任務地圖">
@@ -54,31 +63,40 @@ export function TreeMap({ branches, dispatcher, busy = [], onBranch, onChief }) 
       ${svg`<svg class=${`tm-l is-b ${run ? "is-live" : ""}`} viewBox="0 0 26 88" aria-hidden="true"><path d="M0 44H4Q13 44 13 35V31Q13 22 22 22H26M4 44Q13 44 13 53V57Q13 66 22 66H26" /></svg>`}
       <div class="tm-rows">${branches.slice(0, 2).map(Row)}</div>
     </div>
-    <button class="tm-say" type="button" @click=${() => onChief?.()}><span class="grow">${dispatcher}</span><b class="nowrap">${busy.length ? `${busy.length} 個 bot 在做` : "看 bot"}</b>${icon("chev-r", "ic-xs")}</button>
+    <button class="tm-say" type="button" @click=${() => onChief?.()}><span class="grow">${dispatcher}</span><b class="nowrap">${busyText(busy.length)}</b>${icon("chev-r", "ic-xs")}</button>
   </section>`;
 }
 
 /* ------------------------------------------------------------------ 樹 */
 
-/** 一站的小標。遇到問題、有別的 bot 來幫的時候寫「一起解決」 */
-function NodeTag(s, ready) {
-  if (ready) return s.gate ? StateTag("is-need", "先問你") : s.freed ? StateTag("", "不用問你") : null;
-  if (s.fix) return StateTag("is-run", s.fix.who === s.module ? "正在改" : "一起解決");
-  return s.soon ? StateTag("is-wait", "等人來幫") : StateTag(STEP_CLS[s.state] || "is-wait", STEP_WORD[s.state] || STEP_WORD.todo);
+/** 一站的小標 [樣式, 字]。遇到問題、有別的 bot 來幫的時候寫「一起解決」 */
+export function nodeTag(s, ready) {
+  if (ready) return s.gate ? ["is-need", "先問你"] : s.freed ? ["", "不用問你"] : null;
+  if (s.fix) return ["is-run", s.fix.who === s.module ? "正在改" : "一起解決"];
+  return s.soon ? ["is-wait", "等人來幫"] : [STEP_CLS[s.state] || "is-wait", STEP_WORD[s.state] || STEP_WORD.todo];
+}
+/** 一站要寫的字：誰做的、小標、一行說明、去哪個專案、誰來幫、怎麼解決的 */
+export function nodeOf(s, { ready = false, look } = {}) {
+  const bot = botOf(s.module), ai = getAi(bot?.ai), fix = ready ? null : s.fix, solved = ready || fix ? null : s.fixed[s.fixed.length - 1];
+  return {
+    who: [bot && bot.name !== s.name ? bot.name : "", ai?.name && ai.name !== bot?.name ? ai.name : ""].filter(Boolean).join("・"),
+    tag: nodeTag(s, ready),
+    note: fix ? `遇到問題：${fix.why}` : s.soon ? `遇到問題：${s.out}` : ready || s.state === "run" || s.state === "todo" ? s.when || "" : s.state === "wait" ? s.gateText || "" : s.state === "done" ? s.out || s.when || "" : s.out || "",
+    at: ready || fix || s.soon ? "" : look?.(s) || "",
+    fix, solved: solved ? `遇到問題，自己解決了：${solved.done}` : "",
+  };
 }
 
 /** 一站：哪個 bot、做什麼、做到哪；遇到問題的，下面多一行誰來幫、怎麼解決 */
 function Node(s, { ready, half, onStep, look }) {
-  const bot = botOf(s.module), ai = getAi(bot?.ai), st = ready ? "ready" : s.state, fix = ready ? null : s.fix, solved = ready || fix ? null : s.fixed[s.fixed.length - 1];
-  const who = [bot && bot.name !== s.name ? bot.name : "", ai?.name && ai.name !== bot?.name ? ai.name : ""].filter(Boolean).join("・");
-  const note = fix ? `遇到問題：${fix.why}` : s.soon ? `遇到問題：${s.out}` : ready || s.state === "run" || s.state === "todo" ? s.when || "" : s.state === "wait" ? s.gateText || "" : s.state === "done" ? s.out || s.when || "" : s.out || "", at = ready || fix || s.soon ? "" : look?.(s) || "";
+  const st = ready ? "ready" : s.state, { who, tag, note, at, fix, solved } = nodeOf(s, { ready, look });
   const inner = html`<span class="st-face">${FaceOf(s.module, { state: ready ? "idle" : s.state, size: "" })}</span>
     <span class="st-t"><b class="st-fn">${s.name}</b>${who ? html`<span class="st-ai">${who}</span>` : null}</span>
-    ${NodeTag(s, ready)}
+    ${tag ? StateTag(...tag) : null}
     ${note ? html`<span class="st-note ${half ? "clamp-2" : "clamp-3"}">${note}</span>` : null}
     ${at ? html`<span class="st-note st-at">${icon("folder", "ic-xs")}<span>${at}</span></span>` : null}
     ${fix ? html`<span class="st-fix">${FaceOf(fix.who, { state: "run", size: "" })}<span>${fix.text}</span></span>` : null}
-    ${solved ? html`<span class="st-note st-solved">${icon("check", "ic-xs")}<span>遇到問題，自己解決了：${solved.done}</span></span>` : null}
+    ${solved ? html`<span class="st-note st-solved">${icon("check", "ic-xs")}<span>${solved}</span></span>` : null}
     ${st === "run" ? html`<span class="st-bar" aria-hidden="true"><i></i></span>` : null}`;
   const cls = `st-node is-${st}`, style = `--p:${s.pct || 0}`;
   return onStep
@@ -87,7 +105,11 @@ function Node(s, { ready, half, onStep, look }) {
 }
 
 /** 一段的狀態：線走到這裡了沒 */
-const stageState = (stage) => ["stuck", "wait", "run"].find((k) => stage.some((s) => s.state === k)) || (stage.every((s) => s.state === "done") ? "done" : "todo");
+export const stageState = (stage) => ["stuck", "wait", "run"].find((k) => stage.some((s) => s.state === k)) || (stage.every((s) => s.state === "done") ? "done" : "todo");
+
+/** 分給幾個 bot、同一段的上面那行小字 */
+export const teamSize = (task) => new Set(task.steps.map((s) => botOf(s.module)?.id).filter(Boolean)).size;
+export const withText = (stage) => (stage.filter((s) => s.state === "run").length > 1 ? "同時在做" : "同時做");
 
 /**
  * 一件事的樹。task＝viewOf() 的結果。
@@ -98,15 +120,13 @@ const stageState = (stage) => ["stuck", "wait", "run"].find((k) => stage.some((s
  *   look    這一站去哪個專案找、東西放哪（一句小字，沒有就不寫）
  */
 export function StepTree(task, { ready = false, chief = true, fresh = null, onStep, look } = {}) {
-  const stages = [];
-  task.steps.forEach((s, i) => { (stages[s.stage ?? i] ||= []).push(s); });
-  const team = new Set(task.steps.map((s) => botOf(s.module)?.id).filter(Boolean)).size;
+  const stages = stagesIn(task.steps), team = teamSize(task);
   return html`<div class="st" role="group" aria-label=${`${chiefName()}分給 ${team} 個 bot，${task.steps.length} 站`}>
     ${chief ? html`<div class="st-top"><span class="st-chief">${ChiefFace({ state: !ready && task.state === "running" ? "work" : "idle", size: "" })}</span><b class="st-cap">${chiefName()}</b><span class="t-caption t-2">分給 ${team} 個 bot</span></div>` : null}
-    <ol class="st-list">${stages.filter(Boolean).map((stage) => {
-      const many = stage.length > 1, going = stage.filter((s) => s.state === "run").length;
+    <ol class="st-list">${stages.map((stage) => {
+      const many = stage.length > 1;
       return html`<li class=${`st-stage is-${ready ? "todo" : stageState(stage)} ${many ? "is-many" : ""} ${stage.some((s) => fresh?.has(s.id)) ? "is-fresh" : ""}`}>
-        ${many ? html`<span class="st-with">${going > 1 ? "同時在做" : "同時做"}</span>` : null}
+        ${many ? html`<span class="st-with">${withText(stage)}</span>` : null}
         ${stage.map((s) => Node(s, { ready, half: many, onStep, look }))}
       </li>`;
     })}</ol>
@@ -129,17 +149,25 @@ export function faceOfTask(t) {
 /** 走到第幾站：一站一小段 */
 export const Segs = (t) => html`<span class="tv-segs" aria-hidden="true">${t.steps.map((s) => html`<i class=${`is-${s.state}`} data-seg=${s.id}></i>`)}</span>`;
 
+/** 一件事的一行要寫的字：多急（或哪個固定排程）、什麼時候好、小標、幾個 bot、露出來的臉 */
+export function jobOf(t) {
+  const st = stateOf(t), x = faceOfTask(t), fix = t.steps.find((s) => s.fix)?.fix;
+  return { lead: t.recur || (LEVEL[t.level] || LEVEL.P4).label, eta: t.etaText || st.label, tag: [st.cls, st.label], sub: fix ? fix.text : teamText(t) || st.label, bot: x?.bot || null, face: x ? FACE[x.state] || "idle" : "" };
+}
 /** 一件事的一行（放在按鈕裡） */
 export function JobLine(t, { chev = "chev-r" } = {}) {
-  const st = stateOf(t), x = faceOfTask(t), fix = t.steps.find((s) => s.fix)?.fix;
-  return html`<span class="tv-face" aria-hidden="true">${x ? BotFace(x.bot, { state: FACE[x.state] || "idle", size: "" }) : null}</span>
+  const x = jobOf(t);
+  return html`<span class="tv-face" aria-hidden="true">${x.bot ? BotFace(x.bot, { state: x.face, size: "" }) : null}</span>
     <span class="tv-txt">
-      <span class="tv-meta"><span class="clamp-1">${t.recur || (LEVEL[t.level] || LEVEL.P4).label}・<span data-eta=${t.id}>${t.etaText || st.label}</span></span>${StateTag(st.cls, st.label)}</span>
+      <span class="tv-meta"><span class="clamp-1">${x.lead}・<span data-eta=${t.id}>${x.eta}</span></span>${StateTag(...x.tag)}</span>
       <b class="tv-title clamp-2">${t.title}</b>
-      <span class="tv-sub">${fix ? fix.text : teamText(t) || st.label}</span>
+      <span class="tv-sub">${x.sub}</span>
       ${Segs(t)}
     </span>${icon(chev, "ic-sm tv-go")}`;
 }
+
+/** 攤開之後那顆「看這件事」的按鈕寫什麼 */
+export const openText = (t) => (t.state === "waiting" ? "看過再同意" : t.state === "stuck" ? "看哪裡卡住" : "看細節");
 
 /** o＝{ expanded:Set, fresh, first（第一件等你的事）, raw(t), look(站), onToggle, onOpen, onAlways } */
 export function Job(t, o) {
@@ -150,7 +178,7 @@ export function Job(t, o) {
       <p class="tv-said"><span class="t-caption t-2">${t.recur ? "固定排程" : "你說"}</span><q>${raw}</q></p>
       ${StepTree(t, { fresh: o.fresh, look: o.look && ((s) => o.look(s, t)) })}
       <div class="tv-acts">${ask ? html`<button class="btn btn-soft" type="button" @click=${() => o.onAlways?.(t)}>以後都同意</button>` : null}
-        <button class="btn ${ask && o.first === t.id ? "btn-primary" : "btn-soft"}" type="button" @click=${() => o.onOpen?.(t)}>${ask ? "看過再同意" : t.state === "stuck" ? "看哪裡卡住" : "看細節"}</button></div>
+        <button class="btn ${ask && o.first === t.id ? "btn-primary" : "btn-soft"}" type="button" @click=${() => o.onOpen?.(t)}>${openText(t)}</button></div>
     </div>` : null}
   </li>`;
 }

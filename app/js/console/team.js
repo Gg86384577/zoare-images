@@ -25,7 +25,7 @@ export const FaceOf = (moduleId, { state = "todo", size = "sm", cls = "" } = {})
 const BADGE = { done: () => icon("check", "ic-xs"), wait: () => "你", stuck: () => "!" };
 
 /** 把站照「第幾段」分組：同一段的可以同時做 */
-function stagesIn(steps) {
+export function stagesIn(steps) {
   const out = [];
   steps.forEach((s, i) => { const k = s.stage ?? i; (out[k] ||= []).push(s); });
   return out.filter(Boolean);
@@ -62,7 +62,7 @@ export function TeamStrip(task, { size = "xs", ready = false, name = "fn", note 
 }
 
 /** 旁白唸的：「4 站：訂單做完了，客服正在做…」 */
-function sayTeam(task, ready) {
+export function sayTeam(task, ready) {
   const w = { done: "做完了", run: "正在做", wait: "等你同意", stuck: "卡住了", todo: "還沒輪到" };
   return `${task.steps.length} 站：${task.steps.map((s) => (ready ? `${whoText(s.module)}${s.gate ? "要你同意" : ""}` : `${whoText(s.module)}${w[s.state] || ""}`)).join("，")}`;
 }

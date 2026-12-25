@@ -69,9 +69,3 @@ enum Pages {
         }
     }
 }
-
-/// 還沒搬過來的頁
-struct Soon: View {
-    let name: String
-    var body: some View { ContentUnavailableView("這一頁還在搬", systemImage: "shippingbox", description: Text("正在改成手機原生的畫面")) }
-}

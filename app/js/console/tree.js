@@ -20,7 +20,8 @@ let firstOpen = true;
 let lastStates = new Map();     // 上一次每一站的狀態，用來找出「剛剛往前走的那一站」
 let pendingJump = null;         // 重畫之後要捲到哪一枝
 
-const FILTERS = [
+/** 只看某種狀態：[代號, 名字, 算不算] */
+export const FILTERS = [
   ["all", "全部", () => true],
   ["running", "進行中", (t) => t.state === "running"],
   ["waiting", "等你", (t) => t.state === "waiting"],

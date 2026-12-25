@@ -4,8 +4,8 @@
   "type": "module",
   "description": "手機原生 app：畫面用 Swift 寫，規則（價格、門檻、湊單）跟網頁版共用同一份",
   "scripts": {
-    "build": "node tools/build.mjs shop",
-    "test": "node tools/build.mjs shop && node --test brain/tests/*.test.mjs"
+    "build": "node tools/build.mjs",
+    "test": "node tools/build.mjs && node --test brain/tests/*.test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.12"

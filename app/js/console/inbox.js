@@ -156,11 +156,16 @@ export function patchLive(root, now = clockNow()) {
 }
 
 
+/** 動態的一列要寫的字：哪一天（今天不寫）、幾點、粗體的開頭、後面那句；task＝點了去看哪件事 */
+export function feedOf(f) {
+  const [head, ...rest] = String(f.text).split("："), day = dayWord(f.at);
+  return { day: day === "今天" ? "" : day, at: hm(f.at), head, rest: rest.join("："), task: f.taskId && getTask(f.taskId) ? f.taskId : "" };
+}
 /** 動態的一列：幾點、發生什麼事；那件事還在的話點了去看 */
 export function FeedRow(f) {
-  const [head, ...rest] = String(f.text).split("："), far = dayWord(f.at) !== "今天", open = f.taskId && getTask(f.taskId);
-  const inner = html`<span class="ov-feed-at num">${far ? html`<span>${dayWord(f.at)}</span>` : null}${hm(f.at)}</span>
-    <span class="grow">${rest.length ? html`<b>${head}</b>，${rest.join("：")}` : head}</span>${open ? icon("chev-r", "ic-xs") : null}`;
+  const x = feedOf(f), open = !!x.task;
+  const inner = html`<span class="ov-feed-at num">${x.day ? html`<span>${x.day}</span>` : null}${x.at}</span>
+    <span class="grow">${x.rest ? html`<b>${x.head}</b>，${x.rest}` : x.head}</span>${open ? icon("chev-r", "ic-xs") : null}`;
   return open ? html`<button class="ov-feed-row" type="button" @click=${() => nav.push("task", { id: f.taskId })}>${inner}</button>` : html`<div class="ov-feed-row">${inner}</div>`;
 }
 /** 動態那一列的「指紋」 */
@@ -207,7 +212,7 @@ const NO_UNDO = [
 export const noUndoText = (gate) => (NO_UNDO.find(([re]) => re.test(gate?.text || "")) || [null, "做了就收不回來"])[1];
 
 /** 為什麼這一站要先問你，怎麼樣就不會再問 */
-function whyAsk(step) {
+export function whyAsk(step) {
   const k = step.gate?.skill ? getSkill(step.gate.skill) : null, kinds = `「${kindsOf(step).map(askName).join("、")}」`;
   return `${k ? `照你的技能「${k.name}」，做之前先問你。` : `${kinds}預設先問你。`}按「以後都同意」，${k ? kinds : ""}就不會再來問。`;
 }
@@ -234,7 +239,7 @@ export function needShop(redraw) {
  * 示範版：照功能的種類配一份像樣的草稿；接上正式的 bot 後，換成它真正做出來的內容。
  * 回傳 { label, poster?: 商品[], lines: 一行一行的字, facts: [[名稱, 內容]] }
  */
-function draftOf(task, step) {
+export function draftOf(task, step) {
   const fresh = catalogReady() ? freshItems("jp", 3) : [];
   const series = [...new Set(fresh.map((x) => x.series).filter(Boolean))].slice(0, 2).join("、");
   // 現貨標示與交期照商城的規則寫（跟商品頁同一套）
@@ -292,16 +297,22 @@ function Poster(d, big) {
 /** 名稱＋內容的小表 */
 const Facts = (rows) => (rows.length ? html`<table class="spec ap-spec"><tbody>${rows.map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>`)}</tbody></table>` : null);
 
+/** 草稿裡的金額（印得最大的那個）：{ about: 「約 」, n: 30000, rest: 其他那幾行 }；沒有金額＝null */
+export function moneyIn(d) {
+  const money = d.facts.find(([, v]) => /NT\$[\d,]+/.test(v));
+  if (!money) return null;
+  const [, about, n] = money[1].match(/^(.*?)NT\$([\d,]+)/);
+  return { about, n: Number(n.replace(/,/g, "")), rest: d.facts.filter((x) => x !== money) };
+}
 /** 草稿預覽：貼文排成真的貼文、訂單把金額印得最大（full＝全部列出來） */
 export function Preview(item, full = false) {
   const d = draftOf(item.task, item.step);
   const label = html`<span class="ap-label">${d.label}</span>`;
-  const money = d.facts.find(([, v]) => /NT\$[\d,]+/.test(v));
+  const money = moneyIn(d);
   if (money) {
-    const [, about, n] = money[1].match(/^(.*?)NT\$([\d,]+)/);
     return html`<div class="ap-preview">${label}
-      <p class="ap-num">${about ? html`<b>${about}</b>` : null}${Yen(Number(n.replace(/,/g, "")))}</p>
-      ${Facts(d.facts.filter((x) => x !== money).slice(0, full ? 9 : 1))}
+      <p class="ap-num">${money.about ? html`<b>${money.about}</b>` : null}${Yen(money.n)}</p>
+      ${Facts(money.rest.slice(0, full ? 9 : 1))}
     </div>`;
   }
   const lines = full ? d.lines : d.lines.slice(0, 3);
@@ -346,18 +357,26 @@ const REASONS = {
   data: ["內容不對", "再確認一次", "先不要做"],
 };
 
-/** 退回：先說清楚退回之後真的會怎樣（重做、記下意見、或先停著），再問原因（可以點常用的，也可以自己寫） */
-export function sendBack(item) {
-  const { task, step } = item;
+/** 退回那個面板要寫的字：退回之後真的會怎樣（重做、記下意見、或先停著）、常用的原因 */
+export function backWords({ task, step }) {
   const said = rejectText(task, step.id);
-  const name = said.kind === "redo" ? "退回重做" : "退回";
+  return { name: said.kind === "redo" ? "退回重做" : "退回", body: said.body, reasons: REASONS[getModule(step.module)?.lane] || REASONS.data, hint: `最多 60 個字，${chiefName()}會照著交代下去。` };
+}
+/** 真的退回，跳一句「退回了，會怎樣」。why＝想改什麼（可以空白） */
+export function sendItBack({ task, step }, why = "") {
+  const said = rejectText(task, step.id);
+  return press(() => { reject(task.id, step.id, why); toast(said.done, { icon: "undo" }); });
+}
+/** 退回：先說清楚退回之後真的會怎樣，再問原因（可以點常用的，也可以自己寫） */
+export function sendBack(item) {
+  const { name, body, reasons, hint } = backWords(item);
   const fid = uid("why");
   let input;
   const s = openSheet({
     title: name,
-    body: html`<p class="t-body">${said.body}</p>
+    body: html`<p class="t-body">${body}</p>
       <div class="chips" role="group" aria-label="常用的原因">
-        ${(REASONS[getModule(step.module)?.lane] || REASONS.data).map((r) => html`<button class="chip" type="button" aria-pressed="false" @click=${(e) => {
+        ${reasons.map((r) => html`<button class="chip" type="button" aria-pressed="false" @click=${(e) => {
           const on = !e.currentTarget.classList.contains("is-on");
           for (const c of e.currentTarget.parentElement.children) { c.classList.toggle("is-on", on && c === e.currentTarget); c.setAttribute("aria-pressed", String(on && c === e.currentTarget)); }
           input.value = on ? r : "";
@@ -366,19 +385,10 @@ export function sendBack(item) {
       <div class="field">
         <label for=${fid}>想改什麼？（可以不寫）</label>
         <textarea class="textarea" id=${fid} maxlength="60" placeholder="例如：標題要寫結單時間" ref=${(x) => { input = x; }}></textarea>
-        <span class="field-hint">最多 60 個字，${chiefName()}會照著交代下去。</span>
+        <span class="field-hint">${hint}</span>
       </div>`,
     foot: html`<button class="btn btn-ghost" type="button" @click=${() => s.close()}>先不要</button>
-      <button class="btn btn-dark" type="button" @click=${() => {
-        try {
-          reject(task.id, step.id, input.value);
-          toast(said.done, { icon: "undo" });
-        } catch (err) {
-          console.error(err);
-          toast("沒有成功，請再試一次", { icon: "alert" });
-        }
-        s.close();
-      }}>${icon("undo")}${name}</button>`,
+      <button class="btn btn-dark" type="button" @click=${() => { sendItBack(item, input.value); s.close(); }}>${icon("undo")}${name}</button>`,
   });
   return s;
 }
@@ -389,7 +399,7 @@ export function tryAgain({ task, step }) {
   toast(`再試一次了，「${whoText(step.module)}」重新開始`, { icon: "refresh" });
 }
 /** 叫別的 bot 來一起解決（平常它們會自己來；在設定關掉的時候，這裡可以單獨叫一次） */
-function callHelp({ task, step }) {
+export function callHelp({ task, step }) {
   const fix = helpNow(task.id, step.id), soon = getTask(task.id)?.steps.find((x) => x.id === step.id)?.soon;
   toast(fix ? (fix.who === step.module ? `「${whoText(step.module)}」去改了` : `「${whoText(fix.who)}」去幫「${whoText(step.module)}」了`) : soon ? "大家手上都有事，一有空就去幫" : "現在沒有別的 bot 幫得上忙", { icon: fix || soon ? "users" : "alert" });
 }
@@ -435,6 +445,16 @@ export function AskActs(item, { before } = {}) {
     <button class="btn btn-dark" type="button" @click=${tap(agree)}>同意</button>`;
 }
 
+/** 從什麼時候開始等（卡住）的 */
+const sinceOf = ({ step, kind }) => (kind === "stuck" ? step.start : step.since);
+/** 卡片最上面那行小字：多急、等了多久；say＝旁白多唸的 */
+export function needHead(item, now = clockNow()) {
+  const stuck = item.kind === "stuck", since = sinceOf(item);
+  return { level: (LEVEL[item.task.priority?.level] || LEVEL.P4).label, word: stuck ? "卡住" : "等你", ago: since ? howLong(now - since) : "", say: `「${whoText(item.step.module)}」${stuck ? "卡住了" : "要你同意"}，看細節` };
+}
+/** 卡在哪裡 */
+export const stuckWhy = (step) => step.why || "這一站需要你看一下";
+
 /**
  * 一張「等你處理」的卡片：淡黃＝等你同意，淡紅＝卡住。item＝inbox() 的一筆 { task, step, kind: "approve" | "stuck", module }
  *   full   — 等你處理頁用的完整版（草稿全部列出來、多一句為什麼問你）
@@ -444,17 +464,18 @@ export function NeedCard(item, { full = false, before } = {}) {
   const { task, step, kind } = item;
   const now = clockNow();
   const stuck = kind === "stuck";
-  const since = stuck ? step.start : step.since;
+  const since = sinceOf(item);
+  const head = needHead(item, now);
   const card = html`<article class="ap-card ${stuck ? "pg-alt" : "pg-lemon"} ${full ? "is-full" : ""}">
       <button class="ap-title" type="button" @click=${() => nav.push("task", { id: task.id })}>
         ${FaceOf(step.module, { state: stuck ? "stuck" : "wait", size: "" })}
         <span class="ap-head">
           <b class="ap-name clamp-2">${task.title}</b>
-          <span class="ap-meta">${(LEVEL[task.priority?.level] || LEVEL.P4).label}・${stuck ? "卡住 " : "等你 "}${since ? html`<span data-ago=${since}>${howLong(now - since)}</span>` : null}了<span class="sr-only">，「${whoText(step.module)}」${stuck ? "卡住了" : "要你同意"}，看細節</span></span>
+          <span class="ap-meta">${head.level}・${head.word} ${since ? html`<span data-ago=${since}>${head.ago}</span>` : null}了<span class="sr-only">，${head.say}</span></span>
         </span>
       </button>
       ${stuck
-        ? html`<div class="ap-stuck"><span class="ap-label">卡在這裡</span><p class="ap-reason">${step.why || "這一站需要你看一下"}</p>
+        ? html`<div class="ap-stuck"><span class="ap-label">卡在這裡</span><p class="ap-reason">${stuckWhy(step)}</p>
             <p class="ap-stuck-tip">${stuckTip(step)}</p></div>`
         : AskBody(item, { full })}
       <footer class="ap-acts">
@@ -476,24 +497,34 @@ export function NeedCard(item, { full = false, before } = {}) {
 let only = "all";       // 只看哪一種：all 全部｜approve 要你同意｜stuck 卡住了
 
 /** 全部同意：畫面上等你的每一件一次同意，提示上可以復原 */
-const agreeAll = () => press(() => {
+export const agreeAll = () => press(() => {
   const asks = sortNeeds(inbox()).filter((x) => x.kind === "approve");
   undoable(`已同意 ${asks.length} 件，${chiefName()}接手了`, approveAll(asks.map((x) => ({ taskId: x.task.id, stepId: x.step.id }))));
 });
 
+/** 三格：[代號, 樣式, 名字] */
+export const KINDS = [["all", "", "全部"], ["approve", "is-need", "要同意"], ["stuck", "is-stuck", "卡住了"]];
+/** 這一頁現在要寫什麼：只看哪一種（那一種沒有了就看全部）、三格各幾件、哪幾件、每一句話 */
+export function inboxOf(want = "all") {
+  const all = sortNeeds(inbox()), asks = all.filter((x) => x.kind === "approve"), stucks = all.filter((x) => x.kind === "stuck");
+  const only = (want === "approve" && !asks.length) || (want === "stuck" && !stucks.length) ? "all" : want;
+  const hardN = asks.filter((x) => x.step.gate?.hard).length;
+  return {
+    only, all, asks, stucks, items: only === "approve" ? asks : only === "stuck" ? stucks : all,
+    sub: asks.length ? (isAuto() ? "這幾件，是你說過要先問的。" : "按「以後都同意」，同一種事就不會再來問你。") : isAuto() ? "「自動執行」開著，事情都直接做，不會來問你。" : `有需要你決定的事，${chiefName()}才會來找你。`,
+    empty: isAuto() ? "做了什麼、怎麼解決的，樹狀圖和設定裡都看得到。" : "同意過的事，可以到樹狀圖看它走到哪一站。",
+    tip: !!asks.length && !isAuto(),
+    sum: hardN ? `其中 ${hardN} 件做了收不回來` : `同意後${chiefName()}馬上接手`, go: `全部同意（${asks.length} 件）`,
+  };
+}
+
 export default function InboxScreen({ params }) {
   if (params.only) { only = params.only; delete params.only; }    // 從總覽點「等你／卡住」進來：先只看那一種
   let subEl, tiles, list, empty, emptySay, tip, sumEl, allBtn;
-  const KINDS = [["all", "", "全部"], ["approve", "is-need", "要同意"], ["stuck", "is-stuck", "卡住了"]];
 
   function draw() {
-    const all = sortNeeds(inbox());
-    const asks = all.filter((x) => x.kind === "approve");
-    const stucks = all.filter((x) => x.kind === "stuck");
-    if (only === "approve" && !asks.length) only = "all";
-    if (only === "stuck" && !stucks.length) only = "all";
-    const items = only === "approve" ? asks : only === "stuck" ? stucks : all;
-    const hardN = asks.filter((x) => x.step.gate?.hard).length;
+    const now = inboxOf(only), { all, asks, stucks, items } = now;
+    only = now.only;
 
     // 大標下面三格：各有幾件，點了只看那一種
     if (paint(tiles, JSON.stringify([only, asks.length, stucks.length]), () => KINDS.map(([id, cls, label]) => {
@@ -501,20 +532,20 @@ export default function InboxScreen({ params }) {
       return html`<button class="${cls} ${only === id ? "is-on" : ""}" type="button" disabled=${!n} aria-pressed=${String(only === id)} @click=${() => { only = id; draw(); }}><b class="fat">${n}</b><span>${label}</span></button>`;
     })) && list.__synced) for (const b of tiles.querySelectorAll(".is-on .fat")) bump(b);
     tiles.hidden = !all.length;
-    setText(subEl, asks.length ? (isAuto() ? "這幾件，是你說過要先問的。" : "按「以後都同意」，同一種事就不會再來問你。") : isAuto() ? "「自動執行」開著，事情都直接做，不會來問你。" : `有需要你決定的事，${chiefName()}才會來找你。`);
+    setText(subEl, now.sub);
     syncList(list, items, {
       key: needKey,
       sig: (it) => needSig(it, true),
       render: (it) => NeedCard(it, { full: true }),
     });
     empty.hidden = items.length > 0;
-    setText(emptySay, isAuto() ? "做了什麼、怎麼解決的，樹狀圖和設定裡都看得到。" : "同意過的事，可以到樹狀圖看它走到哪一站。");
-    tip.hidden = !asks.length || isAuto();
+    setText(emptySay, now.empty);
+    tip.hidden = !now.tip;
     const bar = el.querySelector(".cta-bar");
     bar.hidden = !asks.length;
     el.classList.toggle("has-cta", asks.length > 0);
-    setText(sumEl, hardN ? `其中 ${hardN} 件做了收不回來` : `同意後${chiefName()}馬上接手`);
-    setText(allBtn.lastChild, `全部同意（${asks.length} 件）`);
+    setText(sumEl, now.sum);
+    setText(allBtn.lastChild, now.go);
     patchLive(el);
   }
 

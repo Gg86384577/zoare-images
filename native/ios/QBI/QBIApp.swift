@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// QBI bot｜自動化平台（老闆自己用的 app）：交代事情、看 bot 做到哪、處理後台的訂單
+@main struct QBIApp: App {
+    @State private var shell: Shell
+    @State private var desk = Desk()
+    @Environment(\.scenePhase) private var phase
+
+    init() {
+        // 正式伺服器的網址寫在 Info.plist 的 ZOLive；空的就是示範資料
+        let live = (Bundle.main.object(forInfoDictionaryKey: "ZOLive") as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
+        Pages.register()
+        _shell = State(initialValue: Shell(tabs: ["overview", "office", "tree", "bots", "give"], pack: "desk", theme: .jade, live: live, secrets: ["zo_admin"]))
+    }
+
+    var body: some Scene {
+        WindowGroup { Root().environment(shell).environment(desk).tint(.ink).hant() }
+            .onChange(of: phase) { _, now in shell.brain.awake(now == .active) }
+    }
+}
+
+/// 最外面：還在打開 → 進來了。打不開（檔案壞了、沒網路）就說一聲，給一顆「再試一次」
+struct Root: View {
+    @Environment(Shell.self) private var shell
+    @Environment(Desk.self) private var desk
+    var body: some View {
+        @Bindable var desk = desk
+        ZStack {
+            Color.paper.ignoresSafeArea()
+            switch shell.stage {
+            case .opening: Splash()
+            case .login(let o): Trouble(text: o.offline.isEmpty ? "現在打不開，請再試一次。" : o.offline) { Task { await shell.open() } }.transition(.opacity)
+            case .inside: Tabs().transition(.opacity.combined(with: .scale(scale: 1.02)))
+            }
+        }
+        .sheet(item: $desk.panel) { PanelView(panel: $0) }
+        .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
+        .task {
+            await shell.open()
+            #if DEBUG && canImport(Darwin)
+            defer { Shoot.listen() }
+            #endif
+            guard shell.stage == .inside else { return }
+            for (name, args) in Launch.first { await shell.act(name, args) }
+            #if DEBUG && canImport(Darwin)
+            // 示範資料每次的代號都不一樣，拍照時用「第幾件」找：-need 0（等你處理的第幾件）、-job 0（在做的第幾件）
+            struct Asks: Decodable { struct One: Decodable { var key: String, task: String }; var list: [One] }
+            struct Over: Decodable { struct Moving: Decodable { struct Row: Decodable { var id: String }; var rows: [Row] }; var moving: Moving }
+            var params = Launch.params
+            if let n = Launch.value("-need").flatMap(Int.init), let got = try? await shell.brain.view("needs", as: Asks.self), got.list.indices.contains(n) { params["id"] = .str(got.list[n].task); params["key"] = .str(got.list[n].key) }
+            if let n = Launch.value("-job").flatMap(Int.init), let got = try? await shell.brain.view("overview", as: Over.self), got.moving.rows.indices.contains(n) { params["id"] = .str(got.moving.rows[n].id) }
+            if let s = Launch.screen { shell.go(s, params) }
+            if let p = Launch.value("-panel") { try? await Task.sleep(for: .milliseconds(500)); if let go = Panel(p, params) { desk.open(go) } }
+            #endif
+        }
+    }
+}
+
+/// 打開的那一下：跟主畫面圖示同一個綠色。開比較久的時候說一聲，不會像當掉
+private struct Splash: View {
+    @Environment(Shell.self) private var shell
+    @State private var slow = false
+    var body: some View {
+        shell.theme.cover.soft.ignoresSafeArea().overlay { Wordmark(size: 40) }
+            .overlay(alignment: .bottom) { if slow { HStack(spacing: 10) { ProgressView().tint(.ink); Text("還在打開，再等一下").font(.subheadline.weight(.bold)) }.padding(.bottom, 64).transition(.opacity) } }
+            .task { try? await Task.sleep(for: .seconds(4)); withAnimation { slow = true } }
+    }
+}
+struct Wordmark: View { var size: CGFloat = 23; var body: some View { Text(verbatim: "QBI bot").font(.ming(size)).fixedSize().accessibilityAddTraits(.isHeader) } }
+
+/// 下面那一排。「交代」是最常按的：iOS 26 會變成右邊單獨一顆圓的
+struct Tabs: View {
+    @Environment(Shell.self) private var shell
+    private struct One { let id: String, name: String, icon: String }
+    private static let four = [One(id: "overview", name: "總覽", icon: "gauge.with.dots.needle.50percent"), One(id: "office", name: "後台", icon: "storefront"), One(id: "tree", name: "進度", icon: "point.3.connected.trianglepath.dotted"), One(id: "bots", name: "bot", icon: "face.smiling")]
+    var body: some View {
+        Group { if #available(iOS 18, *) { new } else { old } }.shyTabs().sensoryFeedback(.selection, trigger: shell.tab)
+    }
+    private func count(_ id: String) -> Int { shell.badges[id] ?? 0 }
+
+    @available(iOS 18, *) private var new: some View {
+        TabView(selection: shell.picked) {
+            Tab(Self.four[0].name, systemImage: Self.four[0].icon, value: Self.four[0].id) { Stack(tab: Self.four[0].id) }.badge(count("overview"))
+            Tab(Self.four[1].name, systemImage: Self.four[1].icon, value: Self.four[1].id) { Stack(tab: Self.four[1].id) }.badge(count("office"))
+            Tab(Self.four[2].name, systemImage: Self.four[2].icon, value: Self.four[2].id) { Stack(tab: Self.four[2].id) }
+            Tab(Self.four[3].name, systemImage: Self.four[3].icon, value: Self.four[3].id) { Stack(tab: Self.four[3].id) }
+            Tab("交代", systemImage: "plus", value: "give", role: .search) { Stack(tab: "give") }
+        }
+    }
+    private var old: some View {
+        TabView(selection: shell.picked) {
+            ForEach(Self.four.prefix(2), id: \.id) { t in Stack(tab: t.id).tabItem { Label(t.name, systemImage: t.icon) }.tag(t.id).badge(count(t.id)) }
+            Stack(tab: "give").tabItem { Label("交代", systemImage: "plus.circle.fill") }.tag("give")
+            ForEach(Self.four.suffix(2), id: \.id) { t in Stack(tab: t.id).tabItem { Label(t.name, systemImage: t.icon) }.tag(t.id) }
+        }
+    }
+}

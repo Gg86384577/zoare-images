@@ -44,17 +44,6 @@ struct GainChip: View {
     }
 }
 
-/// 開關：按下去先動；做不到的會自己彈回去。change 回傳最後是開還是關
-struct Flip: View {
-    let label: String, on: Bool
-    let change: (Bool) async -> Bool
-    @State private var now: Bool?
-    var body: some View {
-        Toggle(label, isOn: Binding(get: { now ?? on }, set: { v in now = v; Task { if await change(v) != v { withAnimation { now = nil } } } }))
-            .labelsHidden().tint(.ink).onChange(of: on) { now = nil }.sensoryFeedback(.selection, trigger: now)
-    }
-}
-
 /// 縮小的店面，外面一圈白框。跟客人看到的一模一樣
 struct MiniProof: View {
     let s: Store

@@ -1,4 +1,4 @@
-這個資料夾的字型都改自下面這些開放授權（SIL Open Font License 1.1）的字型，只留下需要的字，並改了名字。
+Shared/Fonts 和 Zoare/Fonts 這兩個資料夾的字型，都改自下面這些開放授權（SIL Open Font License 1.1）的字型，只留下需要的字，並改了名字。
 
 ZO Hei（改自 Chiron Hei HK）
 Copyright 2025 The Chiron Hei HK Project Authors (https://github.com/chiron-fonts/chiron-hei-hk).

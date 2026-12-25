@@ -84,3 +84,40 @@ struct Counter: View {
             .buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.3).accessibilityLabel(say)
     }
 }
+
+/// 「進去挑 >」這種放在橫幅裡的字
+struct GoText: View {
+    let text: String
+    init(_ t: String) { text = t }
+    var body: some View { HStack(spacing: 4) { Text(text); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) }.font(.subheadline.weight(.bold)) }
+}
+/// 有箭頭的一列（狀態、會員、說明）
+struct GoRow: View {
+    let text: String
+    var dot: Color?
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            HStack(spacing: 10) {
+                if let dot { Circle().fill(dot).frame(width: 10, height: 10) }
+                Text(text).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2)
+            }
+            .padding(.horizontal, 15).padding(.vertical, 14)
+            .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.shelf) }
+        }
+        .buttonStyle(.card)
+    }
+}
+
+/// 開關：按下去先動；做不到的會自己彈回去。change 回傳最後是開還是關
+struct Flip: View {
+    let label: String, on: Bool
+    let change: (Bool) async -> Bool
+    @State private var now: Bool?
+    var body: some View {
+        Toggle(label, isOn: Binding(get: { now ?? on }, set: { v in now = v; Task { if await change(v) != v { withAnimation { now = nil } } } }))
+            .labelsHidden().tint(.ink).onChange(of: on) { now = nil }.sensoryFeedback(.selection, trigger: now)
+    }
+}

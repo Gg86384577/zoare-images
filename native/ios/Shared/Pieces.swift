@@ -23,6 +23,7 @@ struct Paged<Top: View, Rest: View>: View {
 struct Framed<Top: View, Bar: View, Rest: View>: View {
     let title: String, page: String
     var jump: Binding<String?> = .constant(nil)
+    var jumpAt = UnitPoint.center            // 捲到那一塊的時候，它要在螢幕的哪裡
     @ViewBuilder let top: (Binding<Bool>) -> Top
     @ViewBuilder let bar: Bar
     @ViewBuilder let rest: Rest
@@ -45,10 +46,10 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
                 }
             }
             .crispTop().scrollDismissesKeyboard(.interactively).onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
-            .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: .center) }; jump.wrappedValue = nil } }
+            .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: jumpAt) }; jump.wrappedValue = nil } }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(gone ? 1 : 0).animation(.easeOut(duration: 0.18), value: gone).accessibilityHidden(true) } }
+        .toolbar { if !title.isEmpty { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(gone ? 1 : 0).animation(.easeOut(duration: 0.18), value: gone).accessibilityHidden(true) } } }
     }
     private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page) }
     private var main: some View { VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.bottom, 44) }
@@ -59,8 +60,8 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     }
 }
 extension Framed where Bar == EmptyView {
-    init(title: String, page: String, jump: Binding<String?> = .constant(nil), @ViewBuilder top: @escaping (Binding<Bool>) -> Top, @ViewBuilder rest: () -> Rest) {
-        self.init(title: title, page: page, jump: jump, top: top, bar: { EmptyView() }, rest: rest)
+    init(title: String, page: String, jump: Binding<String?> = .constant(nil), jumpAt: UnitPoint = .center, @ViewBuilder top: @escaping (Binding<Bool>) -> Top, @ViewBuilder rest: () -> Rest) {
+        self.init(title: title, page: page, jump: jump, jumpAt: jumpAt, top: top, bar: { EmptyView() }, rest: rest)
     }
 }
 private struct Block: ViewModifier {
@@ -76,14 +77,6 @@ extension View {
     /// 最上面那一塊顏色：往上長到螢幕外面，往下拉也不會露出白邊
     func block(_ page: String) -> some View { modifier(Block(page: page)) }
 }
-/// 分頁最外面那一頁（購物車、我的）左上角的 logo；iOS 26 的玻璃不包它
-struct LogoItem: ToolbarContent {
-    var body: some ToolbarContent {
-        if #available(iOS 26, *) { ToolbarItem(placement: .topBarLeading) { Logo(width: 92) }.sharedBackgroundVisibility(.hidden) }
-        else { ToolbarItem(placement: .topBarLeading) { Logo(width: 92) } }
-    }
-}
-
 /// 一段：標題（右邊可以有一句小字）＋內容
 struct Part<C: View>: View {
     let title: String

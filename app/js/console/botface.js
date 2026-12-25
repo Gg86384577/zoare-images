@@ -13,7 +13,7 @@ import { botColor, paletteOf, figOf } from "../data/palette.js";
 import { prefs } from "../data/prefs.js";
 
 /** 每個 bot 眨眼的時間錯開（看代號決定，每次畫都一樣） */
-const phase = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 9;
+export const phase = (id) => [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 9;
 
 /* 影子：角色的外形往右下移一點、過一層網屏，跟商品的影子一樣。同一個角色同一個大小只算一次 */
 const DOT = { sm: 40, "": 52, lg: 92, xl: 148 };

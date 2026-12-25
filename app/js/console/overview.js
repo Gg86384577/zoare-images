@@ -33,7 +33,7 @@ let shown = null;        // 上次畫面上的數字：回到這頁時從上次�
 let feedOpen = false;    // 動態有沒有展開看更多
 
 /** 三格狀況：圓點的顏色跟下面每件事的小標一樣 */
-const TILES = [
+export const TILES = [
   { key: "running", cls: "is-run", label: "在做" },
   { key: "waiting", cls: "is-need", label: "等你" },
   { key: "stuck", cls: "is-stuck", label: "卡住" },
@@ -50,27 +50,27 @@ function leaveRow(row) {
 }
 
 /** 照時間打招呼 */
-function greet(now) {
+export function greet(now) {
   const h = new Date(now).getHours();
   return h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安";
 }
 
 /** 調度員現在在忙什麼（一句話） */
-function liveLine(sum, playing) {
+export function liveLine(sum, playing) {
   if (!playing) return `${chiefName()}先停在這裡（示範時間暫停中）`;
   const busy = sum.running + sum.queued, on = isAuto() ? "自動執行中" : "在線";
   return busy ? `${chiefName()}${on}，正在分配 ${busy} 件事` : `${chiefName()}${on}，目前沒有事情在排隊`;
 }
 
 /** 進行中的事：正在跑的排前面，再來是排隊中、暫停中 */
-function movingViews() {
+export function movingViews() {
   const rank = { running: 0, queued: 1, paused: 2 };
   return viewsOf().filter((v) => v.state in rank)
     .sort((a, b) => rank[a.state] - rank[b.state] || a.level.localeCompare(b.level) || (a.due || 0) - (b.due || 0));
 }
 
 /** 接下來排好時間要做的事：固定排程的下一次＋指定時間才做的那一站 */
-function upcoming(now) {
+export function upcoming(now) {
   const s = desk.get();
   const rows = [];
   const taken = new Set();
@@ -92,6 +92,43 @@ function learnedText(at, now) {
   const d = Math.floor((now - at) / DAY);
   return d < 1 ? `${when(at, now)}學到` : `${d} 天前學到`;
 }
+
+/** 最上面那句話：有事等你就把件數放大；bot 沒事但客人的訂單有事，就說後台幾件；都沒有才說不用管 */
+export function sayOf(n, running) {
+  const s = office.get(), m = n || todoCount(s.data);
+  return { n: m, text: n ? "件事等你處理" : m ? "件在後台等你" : !s.key ? "先連上你的後台" : !s.data && !s.err ? "看一下有沒有新單" : running ? "都在跑，不用管" : "現在不用你出手" };
+}
+/** 現在誰在做事：一排臉（放不下的寫「+N 還有」）、幾個等你、幾個待命 */
+export function crewOf() {
+  const { zones, counts: c } = floorOf(desk.get(), { now: clockNow() });
+  const out = [...zones.work, ...zones.wait, ...zones.stuck], most = out.length > 6 ? 5 : 6;
+  return { title: `${c.work} 個 bot 正在做`, rest: [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, `${c.idle} 個待命`].filter(Boolean).join("　"), bots: out.slice(0, most), more: Math.max(0, out.length - most), out };
+}
+export const nextTitleOf = (rows, now) => (rows.some((r) => dayWord(r.at, now) === "今天") ? "今天接下來的排程" : "接下來的排程");
+export const nextSub = (r) => `${r.sub}${r.ask ? "・做之前先問你" : ""}`;
+export const memorySay = (c = memoryCount()) => `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`;
+/** 最近學會的技能：前三個、每個下面那行小字 */
+export const freshSkills = () => [...desk.get().skills].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
+export const skillSay = (k, now) => `${effectName(k)}・${periodText(k) || `${learnedText(k.at, now)}，用過 ${k.uses || 0} 次`}`;
+/** 今天做完的事 */
+export function doneToday() {
+  const day0 = new Date(clockNow()).setHours(0, 0, 0, 0);
+  return viewsOf({ state: "done" }).filter((v) => (getTask(v.id)?.doneAt || 0) >= day0).map((v) => ({ id: v.id, title: v.title, at: hm(getTask(v.id).doneAt) }));
+}
+/** 正式版第一次打開、還沒交代過任何事：不要一整排「還沒有…」，只留一張「說一句話」 */
+export function isBare() {
+  const s = desk.get(), c = memoryCount();
+  return isLive && !s.tasks.length && !s.skills.length && !s.recurring.length && !c.projects && !c.notes;
+}
+/** 還沒有東西的時候寫什麼 */
+export const EMPTY = {
+  first: () => ["還沒交代過事情", `說一句話，${chiefName()}就會挑 bot、排順序、分輕重緩急，走到哪一站都看得到。`],
+  running: () => ["現在沒有事情在跑", `說一句話，${chiefName()}就會派 bot 去做。`],
+  next: () => ["還沒有排程", `交代時說「每天九點…」，${chiefName()}就會固定幫你做。`],
+  skills: () => ["還沒有學到技能", `交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。`],
+  feed: () => "還沒有動態。事情一有進展，就會出現在這裡。",
+  done: () => ["今天還沒有做完的事", "做完的會出現在這裡。"],
+};
 
 export default function OverviewScreen() {
   let firstEl, needEl, deck, dotsEl, crewHost, sayEl, greetEl, liveEl, clockBtn, clockIco, clockSay, chiefHost, inboxBtn, runHost, runCount, runEmpty, nextHost, nextTitle, memHost, memSay, skillHost, feedHost, feedMore;
@@ -116,10 +153,8 @@ export default function OverviewScreen() {
     btn?.setAttribute("aria-label", `第 ${i + 1} 張，共 ${all.length} 張，看下一張`);
   }
 
-  /** 最上面那句話：有事等你就把件數放大；bot 沒事但客人的訂單有事，就說後台幾件；都沒有才說不用管 */
   function drawSay(n, running) {
-    const s = office.get(), m = n || todoCount(s.data);
-    const say = n ? "件事等你處理" : m ? "件在後台等你" : !s.key ? "先連上你的後台" : !s.data && !s.err ? "看一下有沒有新單" : running ? "都在跑，不用管" : "現在不用你出手";
+    const { n: m, text: say } = sayOf(n, running);
     paint(sayEl, `${m}/${say}`, () => html`${m ? html`<b class="fat ov-n">${m}</b>` : null}<span class="ov-w">${say}</span>`);
     if (live && m && sayEl.__n !== m) bump(sayEl.querySelector(".ov-n"));
     sayEl.__n = m;
@@ -166,17 +201,16 @@ export default function OverviewScreen() {
     if (key === "running") { runHost.closest("section").scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" }); return; }
     if (key === "waiting") { nav.push("inbox", { only: "approve" }); return; }
     if (key === "stuck") { nav.push("inbox", { only: "stuck" }); return; }
-    const day0 = new Date(clockNow()).setHours(0, 0, 0, 0);
-    const rows = viewsOf({ state: "done" }).filter((v) => (getTask(v.id)?.doneAt || 0) >= day0);
+    const rows = doneToday();
     openSheet({
       title: `今天完成 ${rows.length} 件`,
       body: rows.length
         ? html`<div class="list">${rows.map((v) => html`<button class="list-row" type="button" @click=${() => nav.push("task", { id: v.id })}>
-            <span class="ov-at fat">${hm(getTask(v.id).doneAt)}</span>
+            <span class="ov-at fat">${v.at}</span>
             <span class="t-title clamp-2 grow">${v.title}</span>
             ${Stamp("完成", { size: "sm" })}
           </button>`)}</div>`
-        : html`<div class="empty"><p class="t-title">今天還沒有做完的事</p><p class="t-caption">做完的會出現在這裡。</p></div>`,
+        : html`<div class="empty"><p class="t-title">${EMPTY.done()[0]}</p><p class="t-caption">${EMPTY.done()[1]}</p></div>`,
     });
   }
 
@@ -207,12 +241,10 @@ export default function OverviewScreen() {
   /* ---------------------------------------------------------------- 現在誰在做事：一排臉，點了去 bot 那一頁 */
 
   function drawCrew() {
-    const { zones, counts: c } = floorOf(desk.get(), { now: clockNow() });
-    const out = [...zones.work, ...zones.wait, ...zones.stuck], MAX = out.length > 6 ? 5 : 6;
-    const rest = [c.wait && `${c.wait} 個等你`, c.stuck && `${c.stuck} 個卡住`, `${c.idle} 個待命`].filter(Boolean).join("　");
-    paint(crewHost, JSON.stringify([out.map((b) => [b.id, b.zone, b.name, b.color, b.look, b.mat, b.pic]), rest]), () => html`<button class="soft-box ov-crew" type="button" aria-label=${`${c.work} 個 bot 正在做，${rest}。點一下看每個 bot 在做什麼`} @click=${() => nav.tab("bots", { view: "work" })}>
-      <span class="ov-crew-top"><span class="col grow"><b class="t-title">${c.work} 個 bot 正在做</b><span class="t-caption t-2">${rest}</span></span>${icon("chev-r", "ic-sm")}</span>
-      ${out.length ? html`<span class="ov-crew-row" aria-hidden="true">${out.slice(0, MAX).map((b) => html`<span class="ov-cf">${BotFace(b, { state: b.zone, size: "" })}<span class="clamp-1">${b.name}</span></span>`)}${out.length > MAX ? html`<span class="ov-cf"><b class="num">+${out.length - MAX}</b><span>還有</span></span>` : null}</span>` : null}
+    const { title, rest, bots, more, out } = crewOf();
+    paint(crewHost, JSON.stringify([out.map((b) => [b.id, b.zone, b.name, b.color, b.look, b.mat, b.pic]), rest]), () => html`<button class="soft-box ov-crew" type="button" aria-label=${`${title}，${rest}。點一下看每個 bot 在做什麼`} @click=${() => nav.tab("bots", { view: "work" })}>
+      <span class="ov-crew-top"><span class="col grow"><b class="t-title">${title}</b><span class="t-caption t-2">${rest}</span></span>${icon("chev-r", "ic-sm")}</span>
+      ${out.length ? html`<span class="ov-crew-row" aria-hidden="true">${bots.map((b) => html`<span class="ov-cf">${BotFace(b, { state: b.zone, size: "" })}<span class="clamp-1">${b.name}</span></span>`)}${more ? html`<span class="ov-cf"><b class="num">+${more}</b><span>還有</span></span>` : null}</span>` : null}
     </button>`);
   }
 
@@ -221,25 +253,25 @@ export default function OverviewScreen() {
   function drawNext() {
     const now = clockNow();
     const rows = upcoming(now);
-    setText(nextTitle, rows.some((r) => dayWord(r.at, now) === "今天") ? "今天接下來的排程" : "接下來的排程");
+    setText(nextTitle, nextTitleOf(rows, now));
     paint(nextHost, JSON.stringify(rows.map((r) => [r.id, r.at, r.title, r.sub, r.ask, dayWord(r.at, now)])), () => (rows.length
       ? html`<div class="list">${rows.map((r) => html`<button class="list-row ov-next" type="button" @click=${() => (r.taskId ? nav.push("task", { id: r.taskId }) : nav.tab("schedule"))}>
           <span class="ov-next-time"><b class="num">${hm(r.at)}</b><span class="t-micro t-2">${dayWord(r.at, now)}</span></span>
           <span class="col grow">
             <b class="t-name clamp-1">${r.title}</b>
-            <span class="t-caption t-2 clamp-1">${r.sub}${r.ask ? "・做之前先問你" : ""}</span>
+            <span class="t-caption t-2 clamp-1">${nextSub(r)}</span>
           </span>
           <span class="ov-next-face" aria-hidden="true">${r.mods[0] ? FaceOf(r.mods[0], { state: "idle" }) : null}</span>
         </button>`)}</div>`
-      : html`<div class="empty"><p class="t-title">還沒有排程</p><p class="t-caption">交代時說「每天九點…」，${chiefName()}就會固定幫你做。</p>
+      : html`<div class="empty"><p class="t-title">${EMPTY.next()[0]}</p><p class="t-caption">${EMPTY.next()[1]}</p>
           <button class="btn btn-ghost" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>`));
   }
 
   /* ---------------------------------------------------------------- 專案與記憶：最近有動靜的兩個，像兩個資料夾 */
 
   function drawMemory() {
-    const c = memoryCount(), ps = listProjects().slice(0, 2);
-    setText(memSay, `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`);
+    const ps = listProjects().slice(0, 2);
+    setText(memSay, memorySay());
     paint(memHost, folderSig(ps), () => ps.map((p) => Folder(p)));
     memHost.hidden = !ps.length;
   }
@@ -248,18 +280,18 @@ export default function OverviewScreen() {
 
   function drawSkills() {
     const now = clockNow();
-    const list = [...desk.get().skills].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 3);
+    const list = freshSkills();
     paint(skillHost, JSON.stringify(list.map((k) => [k.id, k.name, k.raw, k.effect, k.from, k.until, k.uses])), () => (list.length
       ? html`<div class="list">${list.map((k) => {
           return html`<div class="list-row ov-skill" data-skill=${k.id}>
             <button class="col grow" type="button" @click=${() => nav.push("modules", { tab: "skills" })}>
               <b class="t-name">${k.name}</b>
-              <span class="t-caption t-2">${effectName(k)}・${periodText(k) || `${learnedText(k.at, now)}，用過 ${k.uses || 0} 次`}</span>
+              <span class="t-caption t-2">${skillSay(k, now)}</span>
             </button>
             <label class="switch"><input type="checkbox" checked=${isOn(k)} aria-label=${`技能「${k.name}」`} @change=${(e) => flipSkill(k, e.currentTarget.checked)}><i></i></label>
           </div>`;
         })}</div>`
-      : html`<div class="soft-box ov-none"><p class="t-title">還沒有學到技能</p><p class="t-caption t-2">交代時說一句「以後都…」，${chiefName()}就會記住，之後自動照做。</p>
+      : html`<div class="soft-box ov-none"><p class="t-title">${EMPTY.skills()[0]}</p><p class="t-caption t-2">${EMPTY.skills()[1]}</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>去交代</button></div>`));
   }
 
@@ -303,9 +335,8 @@ export default function OverviewScreen() {
     }
   }
 
-  /** 正式版第一次打開、還沒交代過任何事：不要一整排「還沒有…」，只留一張「說一句話」 */
   function drawBare() {
-    const s = desk.get(), c = memoryCount(), bare = isLive && !s.tasks.length && !s.skills.length && !s.recurring.length && !c.projects && !c.notes;
+    const bare = isBare();
     firstEl.hidden = !bare;
     for (const x of el.querySelectorAll("[data-more]")) x.hidden = bare;
   }
@@ -360,7 +391,7 @@ export default function OverviewScreen() {
       <div class="section ov-shop">${OfficeStrip()}${offerApp() && !hints.get().install ? DeskInstall((e) => { hide("install"); leaveRow(e.currentTarget.closest(".ga-row")); }) : null}</div>
 
       <section class="section part" aria-label="交代第一件事" hidden ref=${(x) => { firstEl = x; }}>
-        <div class="soft-box ov-none"><p class="t-heading">還沒交代過事情</p><p class="t-body t-2">說一句話，${chiefName()}就會挑 bot、排順序、分輕重緩急，走到哪一站都看得到。</p>
+        <div class="soft-box ov-none"><p class="t-heading">${EMPTY.first()[0]}</p><p class="t-body t-2">${EMPTY.first()[1]}</p>
           <button class="btn btn-primary" type="button" @click=${() => nav.tab("give")}>交代第一件事</button></div>
       </section>
 
@@ -369,7 +400,7 @@ export default function OverviewScreen() {
       <section class="section part" data-more aria-label="進行中">
         <div class="section-head"><h2 class="t-h1">進行中<span class="num cx-n" hidden ref=${(x) => { runCount = x; }}></span></h2><button class="sec-more" type="button" @click=${() => nav.tab("tree")}>看樹狀圖${icon("chev-r", "ic-xs")}</button></div>
         <div class="cx-list tv-tasks fx-stagger" ref=${(x) => { runHost = x; }}></div>
-        <div class="soft-box ov-none" hidden ref=${(x) => { runEmpty = x; }}><p class="t-title">現在沒有事情在跑</p><p class="t-caption t-2">說一句話，${chiefName()}就會派 bot 去做。</p>
+        <div class="soft-box ov-none" hidden ref=${(x) => { runEmpty = x; }}><p class="t-title">${EMPTY.running()[0]}</p><p class="t-caption t-2">${EMPTY.running()[1]}</p>
           <button class="btn btn-soft" type="button" @click=${() => nav.tab("give")}>交代一件事</button></div>
       </section>
 
@@ -393,7 +424,7 @@ export default function OverviewScreen() {
       <section class="section part" data-more aria-label="動態">
         <div class="section-head"><h2 class="t-h1">動態</h2><button class="sec-more" type="button" @click=${() => openTile("doneToday")}>今天完成 <b class="num" ref=${(x) => { nums.doneToday = x; }}>${start.doneToday}</b> 件${icon("chev-r", "ic-xs")}</button></div>
         <ol class="cx-list ov-feed" ref=${(x) => { feedHost = x; }}></ol>
-        <p class="t-body t-2" hidden>還沒有動態。事情一有進展，就會出現在這裡。</p>
+        <p class="t-body t-2" hidden>${EMPTY.feed()}</p>
         <button class="btn btn-soft ov-more" type="button" ref=${(x) => { feedMore = x; }} @click=${() => { feedOpen = !feedOpen; drawFeed(); patchLive(el); }}><span></span>${icon("chev-d", "ic-xs")}</button>
       </section>`,
   });

@@ -1,0 +1,49 @@
+// QBI bot｜自動化平台的大腦：每一頁要顯示什麼（views）、每個按鈕做什麼（acts）、打開時做什麼（boot）。
+import "./../env.js";
+import { host } from "../host.js";
+import { LIVE } from "../../../app/js/config.js";
+import { nav } from "../../../app/js/core/app.js";
+import { desk, inbox } from "../../../app/js/data/console.js";
+import { crew } from "../../../app/js/data/crew.js";
+import { memory } from "../../../app/js/data/memory.js";
+import { office, todoCount } from "../../../app/js/data/office.js";
+import { bookOf } from "../../../app/js/data/palette.js";
+import { choicesOf, colorOf, prefs, setColor } from "../../../app/js/data/prefs.js";
+import { usage } from "../../../app/js/data/usage.js";
+import openUp from "../../../app/js/console/boot.js";
+import { picture } from "../shop/card.js";
+import { doneList, overview, overviewActs } from "./overview.js";
+import { back, needActs, needs } from "./needs.js";
+import { tree } from "./tree.js";
+import { levels, moves, step, task, taskActs } from "./task.js";
+
+/** 這個 app 選的顏色 */
+function theme() {
+  const id = colorOf("console");
+  return { id, choices: choicesOf(), v: bookOf(id, "console") };
+}
+/** 分頁上的數字：總覽＝幾件等你、後台＝客人的訂單有幾件等你 */
+const tabs = () => ({ overview: inbox().length, office: todoCount(office.get().data) });
+
+/** 沒有登入這一關：後台還沒連上，總覽會請他先連 */
+async function boot() {
+  await openUp();
+  return { login: false, why: "", offline: "", say: "", go: null, old: null, join: false };
+}
+
+host({
+  views: { theme, tabs, picture, overview, doneList, needs, back, tree, task, step, levels, moves },
+  acts: { ...overviewActs, ...needActs, ...taskActs, color: ({ id }) => { setColor("console", id); } },
+  stores: [prefs, crew, memory, usage, office],
+  boot,
+});
+
+// 時間每秒都在走：事情有變馬上重畫；只是時間過去（幾分鐘前、做到幾成）示範版一秒一次、正式版十五秒一次就好
+let rev = -1, last = 0;
+const EVERY = LIVE ? 15000 : 1000;
+desk.subscribe((s) => {
+  if (s.rev === rev && Date.now() - last < EVERY) return;
+  rev = s.rev; last = Date.now();
+  globalThis.ZO_CHANGED();
+});
+export { nav };

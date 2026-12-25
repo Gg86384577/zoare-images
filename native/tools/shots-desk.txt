@@ -1,0 +1,12 @@
+# QBI bot 要拍的頁：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。說明在 shots.sh、參數在 Shared/Shell.swift 的 Launch 和 QBI/QBIApp.swift
+q-over        |                                      | 8
+q-inbox       | -screen inbox                        | 3
+q-tree        | -screen tree                         | 4
+q-task-post   | -screen task -need 1                 | 4
+q-task-order  | -screen task -need 0                 | 3
+q-task-run    | -screen task -job 0                  | 3
+q-back        | -screen inbox -panel back -need 0    | 1
+q-levels      | -screen task -panel levels -need 0   | 1
+q-moves       | -screen task -panel moves -job 0     | 2
+q-step        | -screen task -panel step -need 0     | 1
+q-done        | -panel done                          | 1

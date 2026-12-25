@@ -35,14 +35,17 @@ struct Theme: Equatable {
         choices = r.choices
         pages = [:]
         for p in ["cover", "lemon", "sky", "pink", "alt"] {
-            pages[p] = Sheen(soft: Color(hex: r.v["--\(p)-pg"] ?? "#ffcabf"), vivid: Color(hex: r.v["--\(p)"] ?? "#ef3f23"), ink: Color(hex: r.v["--\(p)-ink"] ?? "#14110f"))
+            pages[p] = Sheen(soft: Color(hex: r.v["--\(p)-pg"] ?? "#ffcec4"), vivid: Color(hex: r.v["--\(p)"] ?? "#ef3f23"), ink: Color(hex: r.v["--\(p)-ink"] ?? "#14110f"))
         }
     }
     private init(id: String, pages: [String: Sheen]) { self.id = id; choices = []; self.pages = pages }
 
-    private static let fallback = Sheen(soft: Color(hex: "#ffcabf"), vivid: Color(hex: "#ef3f23"), ink: .ink)
-    /// 大腦還沒開好之前先用預設的番茄紅那一套
-    static let plain = Theme(id: "tomato", pages: ["cover": fallback, "lemon": Sheen(soft: Color(hex: "#ffec95"), vivid: Color(hex: "#ffdc0a"), ink: .ink), "sky": Sheen(soft: Color(hex: "#aee3ff"), vivid: Color(hex: "#6ec6f1"), ink: .ink), "pink": Sheen(soft: Color(hex: "#ffc9db"), vivid: Color(hex: "#ff94be"), ink: .ink), "alt": Sheen(soft: Color(hex: "#b3e9be"), vivid: Color(hex: "#27b35c"), ink: .ink)])
+    private static let fallback = Sheen(soft: Color(hex: "#ffcec4"), vivid: Color(hex: "#ef3f23"), ink: .ink), green = Sheen(soft: Color(hex: "#b4ebc0"), vivid: Color(hex: "#27b35c"), ink: .ink)
+    private static func first(_ id: String, _ cover: Sheen, _ alt: Sheen) -> Theme {
+        Theme(id: id, pages: ["cover": cover, "alt": alt, "lemon": Sheen(soft: Color(hex: "#ffec97"), vivid: Color(hex: "#ffdc0a"), ink: .ink), "sky": Sheen(soft: Color(hex: "#b0e4ff"), vivid: Color(hex: "#6ec6f1"), ink: .ink), "pink": Sheen(soft: Color(hex: "#ffcbdd"), vivid: Color(hex: "#ff94be"), ink: .ink)])
+    }
+    /// 大腦還沒開好之前先用沒選過的那一套：商城是番茄紅、QBI bot 是綠的（跟打開那一下的底色一樣）
+    static let tomato = first("tomato", fallback, green), jade = first("jade", green, fallback)
 }
 
 // MARK: 字
