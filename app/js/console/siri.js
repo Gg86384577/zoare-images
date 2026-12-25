@@ -57,7 +57,7 @@ export default function SiriScreen() {
         <ol class="list">
           ${Way(1, "打開 QBI bot，按麥克風", "邊說邊出字，馬上看到派誰做", mic ? Badge("", "可以試") : Badge("", "這裡看示範"))}
           ${Way(2, `「嘿 Siri，${NAME}」`, "用 iPhone 的「捷徑」設定一次就好", at.why ? Badge("", "上線後能用") : Badge("", "可以設定"))}
-          ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開就接著做", Badge("", "安裝版才有"))}
+          ${Way(3, "手機放口袋也能講", "Siri 直接記下來，打開就接著做", Badge("", "App Store 版才有"))}
         </ol>
         <p class="sr-p">現在 bot 還是示範：說了會排給 bot、看得到它們跑，但不會真的發文、下單、傳訊息。</p>
       </section>
@@ -98,8 +98,8 @@ export default function SiriScreen() {
         <div class="cx-says">${examples().map((x) => Sample(x, () => openVoice({ text: x.text, from: "demo" })))}</div>
       </section>
 
-      <section class="section part" aria-label="安裝版多了什麼">
-        ${SectionHead("裝成 app 以後", { sub: "還沒推出" })}
+      <section class="section part" aria-label="App Store 版多了什麼">
+        ${SectionHead("App Store 版會多什麼", { sub: "還沒上架。裝到手機主畫面的那一個沒有這些" })}
         <ul class="list">
           ${[["不用自己做捷徑", "裝好就能說「嘿 Siri，用 QBI bot 交代事情」"], ["手機鎖著也能講", "Siri 幫你記下來。鎖著時說的，不確定是不是你，打開後看過再開始"], ["一次講好幾件", "先幫你收著，打開以後一句一句給你看"]].map(([t, n]) => html`<li class="list-row"><span class="col grow"><b class="t-title">${t}</b><span class="t-caption t-2">${n}</span></span></li>`)}
         </ul>
@@ -114,7 +114,7 @@ export default function SiriScreen() {
           ["打不開，或字變成亂碼", "在「打開 URL」前面，多加一個把文字轉成網址格式的動作，搜尋「URL」找得到。這個動作的中文名字，我們還沒在真的手機上對過。"],
           ["不想喊 Siri", "有動作按鈕的 iPhone：到「設定」，點「動作按鈕」，滑到「捷徑」，點「選擇捷徑」，選「交代事情」。以後按住側邊那顆就能講。"],
           ["會不會錄音", "不會。聲音交給 iPhone 變成文字，QBI bot 只收到文字。"],
-          ["跟主畫面圖示打開的不一樣", "捷徑打開的是 Safari 裡的 QBI bot。跟加到主畫面的那一個，資料和密碼可能是分開存的。要在 Safari 裡打開這一頁再複製網址，說完才會直接開始。"],
+          ["跟主畫面圖示打開的不一樣", "捷徑打開的是 Safari 裡的 QBI bot，跟主畫面的那一個，資料和密碼是分開存的。要在 Safari 裡打開這一頁再複製網址，說完才會直接開始。"],
         ].map(([q, a]) => html`<details class="acc"><summary>${q}</summary><div>${a}</div></details>`)}</div>
         <p class="sr-safe">${icon("shield")}<span>不怕別人亂傳：別人傳來的連結沒有你的密碼，只會先給你看，沒有按「照這樣做」，什麼都不會開始。</span></p>
       </section>`,

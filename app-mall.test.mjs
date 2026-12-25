@@ -338,7 +338,7 @@ test("帳號資料裡有自己的商城代號：只有 VIP 有", async () => {
   assert.equal((await app(GEN)).user.mall, "");
 });
 
-test("連結貼到 LINE 的預覽卡片：顯示那家店、那個商品和售價，不是「ZOARÉ 商城」；休息中或找不到就照原本的", async () => {
+test("連結貼到 LINE 的預覽卡片：顯示那家店、那個商品和售價，不是「ZOARÉ 商城」；找不到就只寫「商店」（不能讓他的客人看到是跟誰批貨）", async () => {
   const s = setup(), m = (await s.call("/shop/mall", { doc: DOC() }, VIP)).m;
   s.env.ASSETS = { fetch: async () => new Response('<html lang="zh-Hant"><head><title>ZOARÉ 商城</title><link href="css/a.css"></head></html>', { headers: { "content-type": "text/html" } }) };
   const page = async (q) => (await serveApp(new Request("https://shop.test/app/" + q), s.env)).text();
@@ -349,7 +349,7 @@ test("連結貼到 LINE 的預覽卡片：顯示那家店、那個商品和售�
   assert.match(await page(`?m=${m}&p=Lnope0000`), /<title>小美選物<\/title>/);
   const plain = await page("");
   assert.match(plain, /<title>ZOARÉ 商城<\/title>/); assert.ok(!plain.includes("noindex") && !plain.includes("og:title"));
-  assert.match(await page("?m=" + "z".repeat(12)), /<title>ZOARÉ 商城<\/title>\n<meta name="robots" content="noindex">/);
+  for (const q of ["?m=" + "z".repeat(12), "?m=a/b"]) { const none = await page(q); assert.match(none, /<title>商店<\/title>\n<meta name="robots" content="noindex">/); assert.doesNotMatch(none, /ZOARÉ/); }
   // 店名、品名裡有引號、角括號：不會把網頁弄壞
   const d = DOC(); d.store.name = '小美"><script>'; d.items[0].name = "A&B <i>";
   await s.call("/shop/mall", { doc: d }, VIP);

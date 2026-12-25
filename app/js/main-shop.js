@@ -33,6 +33,8 @@ startApp({
     help: () => import("./shop/help.js"),
     wish: () => import("./shop/wish.js"),
     login: () => import("./shop/login.js"),
+    install: () => import("./shop/install.js"),
+    signed: () => import("./shop/signed.js"),
     // 我的商城（VIP 才能用）
     mall: vip(() => import("./seller/mall.js")),
     library: vip(() => import("./seller/library.js")),

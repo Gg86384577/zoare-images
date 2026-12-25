@@ -2,6 +2,9 @@
 // 正式版（LIVE）：後台是真的訂單，但 bot 還沒接上。所以不放示範的事、時間照真的走、模擬做完的也不算進用量、不記成成果，
 // 免得假的跟真的混在一起；畫面上用 SimNote() 講清楚。
 import { nav } from "../core/app.js";
+import { takeStart } from "../core/landing.js";
+import { place } from "../core/place.js";
+import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
 import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, inbox, tell } from "../data/console.js";
 import { memory, fileAway, seedMemory, settle } from "../data/memory.js";
@@ -87,12 +90,24 @@ function keep() {
   };
 }
 
+/** 裝到手機：原本那邊（LINE、瀏覽器）交代過的事，主畫面的 app 第一次打開時拿進來（live/bag.js）。moved＝剛從 LINE 換到手機的瀏覽器 */
+async function bringOver(moved) {
+  const o = await import("../live/office.js");
+  if (!o.ready()) return;
+  const put = await o.bag.fetch(moved);
+  let say = "", icon = "check";
+  try { say = (await import("../live/bag.js")).movedText(put()); } catch { say = "原本交代過的事太多，這裡放不下，先留在原本的地方"; icon = "alert"; }
+  if (say) setTimeout(() => toast(say, { icon, ms: 4200 }), 900);
+}
+
 export default async function boot() {
-  if (LIVE) openDesk(); else lay();
+  const start = takeStart();
+  if (LIVE) { await bringOver(start?.b === "1").catch((err) => console.error(err)); openDesk(); } else lay();
   if (!wired) { wired = true; desk.subscribe(changed); office.subscribe(syncBadges); }
   catchUp();
   if (!LIVE) seedUsage();
   startClock({ real: !!LIVE });
   syncBadges();
   wake();                                                  // 訂單在背後先拿，不用等它
+  return start?.go === "install" && !place().home ? { push: { route: "install", params: { moved: start.b === "1", tried: !!start.tried } } } : null;
 }

@@ -13,6 +13,7 @@ import { handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
 import { serveApp, handleAppApi } from "./app-live.js";
+import { wantsApp, appInvite } from "./app-invite.js";
 import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
@@ -577,7 +578,7 @@ async function rememberName(env, uid) {
   return name;
 }
 // 圖文選單：用 API 建立並設為預設（優先於 LINE 官方帳號後台設定的選單）
-/** VIP 商城的客人下單不用登入：同一個網路位址、同一家店，十分鐘最多 6 張（擋手滑連點和亂灌的；這層沒作用的環境還有每天的上限擋著） */
+/** VIP 商城的客人下單不用登入：同一個網路位址、同一家店，十分鐘最多 6 張（擋手滑連點和亂灌的；這層沒作用的環境還有每天的上限擋著）。裝到手機時搬東西（app-bag.js）也用這個擋 */
 async function mallLimit(request, m) {
   try {
     const ip = request.headers.get("cf-connecting-ip") || "", key = new Request(`https://limit.invalid/mall/${m}/${encodeURIComponent(ip)}`), box = caches.default;
@@ -736,7 +737,7 @@ async function ownerCommand(env, text) {
   if (/^#?(錯誤|錯誤紀錄)$/.test(text.trim())) return (await env.SESSIONS.get("lasterr")) || "最近沒有傳送失敗的紀錄👌";
   if (/^#?(照片辨識|辨識紀錄)$/.test(text.trim())) return "📷 最近一次照片辨識結果：\n" + ((await env.SESSIONS.get("lastphoto")) || "（還沒有紀錄）");
   if (/^#?(代購後台|代購管理)$/.test(text.trim())) return `🔐 ZOARÉ 日韓代購後台（只有你的帳號能用，請不要轉傳）：\n${await daigouAdminLink(env, (await env.SESSIONS.get("owner")))}`;
-  if (/^#?(後台|商家後台|管理後台)$/.test(text.trim())) { const link = await adminLink(env, (await env.SESSIONS.get("owner"))); return `🔐 ZOARÉ 商家後台（只有你的帳號能用，請不要轉傳）：\n${link}\n\n🆕 QBI bot｜自動化平台（你的調度台 app，裡面有新後台，看的是同一批訂單）：\n${link.replace("/admin?", "/desk/?")}\n\n💡 傳「#更新選單」後，你的圖文選單右下角會變成「商家後台」按鈕，之後點一下就能開`; }
+  if (/^#?(後台|商家後台|管理後台)$/.test(text.trim())) { const link = await adminLink(env, (await env.SESSIONS.get("owner"))); return `🔐 ZOARÉ 商家後台（只有你的帳號能用，請不要轉傳）：\n${link}\n\n🆕 QBI bot｜自動化平台（你的調度台 app，裡面有新後台，看的是同一批訂單）：\n${link.replace("/admin?", "/desk/?")}\n📱 傳「裝到手機」，就能把它裝成手機軟體\n\n💡 傳「#更新選單」後，你的圖文選單右下角會變成「商家後台」按鈕，之後點一下就能開`; }
   const shopR = await shopOwnerCommand(env, text.trim(), { lineApi, loadCatalog, isExpired, claude });
   if (shopR) return shopR;
   if (/^#?(會員名單|會員列表|所有會員|會員清單)$/.test(t)) {
@@ -942,6 +943,11 @@ async function handleEvent(env, ev) {
     await rememberName(env, uid);
     return reply(env, ev.replyToken, [{ type: "text", text: `這是您的專屬批發商城🛒\n${await shopLink(env, uid)}\n\n可以搜尋角色、看價格和起批數、加入購物車直接下單，價格會自動套用您的會員等級～\n（連結是您專用的，請不要轉傳）\n\n不想打字的話，點下面按鈕直接看商品👇`,
       quickReply: qrMsg([["🔥 熱賣推薦", "熱賣推薦"], ["✨ 新品上線", "新品上線"], ...IPQR, ["📷 圖片詢價", "圖片詢價"]]) }]);
+  }
+  // 裝到手機：主畫面多一個圖示，像一般的手機軟體那樣打開（app-invite.js）
+  if (uid && env.SESSIONS && wantsApp(text)) {
+    await rememberName(env, uid);
+    return reply(env, ev.replyToken, [{ type: "text", text: appInvite(await shopLink(env, uid), isOwnerUser ? await adminLink(env, uid) : "") }]);
   }
   if (uid && /^(新品上線|新品|商品動態|最新動態|動態)$/.test(text)) {
     const items = await loadCatalog(env);
@@ -2414,7 +2420,7 @@ export default {
     if (url.pathname === "/threads/vid-status") { const s = JSON.parse((await env.SESSIONS.get("thr:vid:" + VID_POST.id)) || "{}"); return Response.json({ done: !!s.done, postId: s.postId || "", tries: s.tries || 0, err: s.err || "", pending: !!s.cid }); }
     if (url.pathname === "/privacy" || url.pathname === "/data-deletion") return legalPage(url.pathname);
     { const pm = url.pathname.match(/^\/promo\/([a-z0-9]{6,20})\.jpg$/); if (pm) { const b = env.SESSIONS && (await env.SESSIONS.get("promo:img:" + pm[1])); if (!b) return new Response("Not found", { status: 404 }); const bin = Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0)); return new Response(bin, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=2592000" } }); } }
-    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude }));
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude, limit: mallLimit }));
     // 公開推廣連結：/go?q=小丸子 → 打開 LINE 官方帳號聊天室並帶入關鍵字，客人按送出就收到商品卡片（含個人下單按鈕）
     // 介紹影片（LINE 影片訊息要 https＋正確的 content-type）
     if (url.pathname === "/xfer") {
@@ -2463,7 +2469,7 @@ export default {
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
+      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi, limit: mallLimit }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

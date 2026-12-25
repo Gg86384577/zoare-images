@@ -11,6 +11,8 @@ import { countUp, retrigger } from "../core/motion.js";
 import { Yen, Stamp } from "../core/print.js";
 import { session, getOrder, liveTier } from "../data/session.js";
 import { TIERS, orderKind } from "../data/rules.js";
+import { offerApp } from "../core/getapp.js";
+import { ShopInstall } from "./install.js";
 import { lineOf } from "./parts.js";
 import { FlowSteps, PayBlock, GroupCard, Missing, copyText, reveal, pageWidth, stackOf, statusView } from "./order.js";
 
@@ -97,6 +99,7 @@ export default function Paid({ params }) {
           <button class="btn btn-ghost grow" type="button" @click=${() => nav.replace("order", { id })}>看訂單</button>
           <button class="btn btn-ghost grow" type="button" @click=${() => leave("browse")}>繼續逛</button>
         </div>
+        ${offerApp() ? ShopInstall() : null}
       </section>`,
   });
 

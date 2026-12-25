@@ -640,7 +640,7 @@ async function orders(env, ctx, deps, url, uid) {
   try { bodies = await readMany(env, todo.slice(0, LIMITS.page).map((e) => `mlo:${m}:${e.id}`)); } catch (e) { throw new Down("orders"); }
   const list = bodies.filter((o) => o.m === m && ORDER_ID.test(o.id))
     .map((o) => ({ id: o.id, p: o.p, name: o.name, pick: o.pick || "", qty: o.qty, price: o.price, who: o.who, contact: o.contact, how: o.how || null, note: o.note || "", at: o.at }));
-  return J({ ok: true, m, full, asOf, more: todo.length > LIMITS.page, ...(by && doc ? { other: doc.by && doc.by !== by && doc.at > seen ? doc.at : 0 } : {}), orders: list.sort((a, b) => a.at - b.at) });
+  return J({ ok: true, m, full, asOf, more: todo.length > LIMITS.page, ...(by && doc ? { other: doc.by && doc.by !== by && doc.at > seen ? doc.at : 0, shop: (doc.pub && doc.pub.store && doc.pub.store.name) || "" } : {}), orders: list.sort((a, b) => a.at - b.at) });
 }
 
 /* ------------------------------------------------------------------ 平台（老闆）暫停一家店 */
@@ -665,7 +665,7 @@ export async function mallCard(env, m, p) {
   if (!doc || !live) return null;
   const it = p ? doc.pub.items.find((x) => x.id === p) : null, s = doc.pub.store;
   const img = it && it.img ? (it.img.startsWith("pic:") ? `/shop/mall/pic?m=${m}&h=${it.img.slice(4)}` : it.img) : doc.pub.cover ? `/shop/mall/pic?m=${m}&h=${doc.pub.cover.slice(4)}` : "";
-  return { title: it ? `${it.name}｜${s.name}` : s.name, text: it ? `NT$${it.price.toLocaleString("en-US")}　點開就能下單` : s.intro || `${doc.pub.items.length} 款商品，點開就能下單`, img };
+  return { shop: s.name, title: it ? `${it.name}｜${s.name}` : s.name, text: it ? `NT$${it.price.toLocaleString("en-US")}　點開就能下單` : s.intro || `${doc.pub.items.length} 款商品，點開就能下單`, img };
 }
 
 /* ------------------------------------------------------------------ 入口 */

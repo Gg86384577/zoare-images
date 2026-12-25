@@ -4,7 +4,8 @@
 
 import { html, mount } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nav } from "../core/app.js";
+import { nav, restart } from "../core/app.js";
+import { place } from "../core/place.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { hm, md, nt, num, rel, sp } from "../core/format.js";
 import { Yen } from "../core/print.js";
@@ -104,16 +105,40 @@ function noData(s, at) {
   mount(at.top, html`<header class="mast pg-cover grain of-top" aria-hidden="true"><div class="of-wait"><i class="skeleton is-t"></i><i class="skeleton is-l"></i></div></header>`);
 }
 
-/** 還沒連上：去 LINE 拿連結，點了就連上；加到主畫面或安裝的 app 拿不到瀏覽器裡的鑰匙，可以把連結貼進來 */
+/**
+ * 還沒連上：去 LINE 拿連結。在瀏覽器裡，點了連結就連上；
+ * 從主畫面打開的（裝到手機的），在 LINE 點連結會開在 LINE 裡面、連不到這裡，所以教他複製那則回覆，回來按一下貼上。
+ */
 function NoKey() {
-  let input, hint;
-  const go = () => { if (!connect(input.value)) { hint.textContent = input.value.trim() ? "這不是 QBI bot 的連結，回 LINE 把整段連結複製過來" : "先把連結貼上來"; hint.parentNode.classList.add("is-error"); } };
+  let input, hint, field;
+  const bad = (text) => { field.hidden = false; hint.textContent = text.trim() ? "這裡面沒有 QBI bot 的連結，回 LINE 把整則回覆複製過來" : "先把連結貼上來"; field.classList.add("is-error"); };
+  const go = () => { if (!connect(input.value)) bad(input.value); };
+  if (place().home) {
+    const enter = (text) => { if (!connect(text)) return false; restart(); return true; };      // 重新打開一次：原本那邊交代過的事也會搬過來（console/boot.js）
+    const paste = async () => {
+      let text = "";
+      try { text = await navigator.clipboard.readText(); } catch { /* 他按了不要、或這支手機不給：開輸入框自己貼 */ }
+      if (text && enter(text)) return;
+      if (text) bad(text); else { field.hidden = false; }
+      input.focus();
+    };
+    return html`<ol class="of-steps">
+        <li><b class="no">1</b><span>到官方帳號的 LINE 對話，傳「後台」</span></li>
+        <li><b class="no">2</b><span>長按回覆的那一則，選「複製」</span></li>
+        <li><b class="no">3</b><span>回到這裡，按「貼上」</span></li>
+      </ol>
+      <a class="btn btn-line btn-lg btn-block" href=${lineUrl()} target="_blank" rel="noopener">${icon("chat")}去 LINE 傳「後台」</a>
+      <button class="btn btn-soft btn-lg btn-block" type="button" @click=${paste}>${icon("copy")}貼上</button>
+      <div class="field" hidden ref=${(x) => { field = x; }}><label for="of-link">長按輸入框，選「貼上」</label>
+        <input class="input" id="of-link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" ref=${(x) => { input = x; }} @input=${() => { if (input.value.trim()) enter(input.value); }}>
+        <p class="field-hint" ref=${(x) => { hint = x; }}>只有老闆的 LINE 拿得到這個連結，不要傳給別人。</p></div>`;
+  }
   return html`<ol class="of-steps">
       <li><b class="no">1</b><span>到官方帳號的 LINE 對話，傳「後台」</span></li>
       <li><b class="no">2</b><span>點回覆裡「QBI bot」的連結，就連上了</span></li>
     </ol>
     <a class="btn btn-line btn-lg btn-block" href=${lineUrl()} target="_blank" rel="noopener">${icon("chat")}去 LINE 傳「後台」</a>
-    <div class="field"><label for="of-link">點了還是這一頁？把連結貼在這裡</label>
+    <div class="field" ref=${(x) => { field = x; }}><label for="of-link">點了還是這一頁？把連結貼在這裡</label>
       <input class="input" id="of-link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" ref=${(x) => { input = x; }}>
       <p class="field-hint" ref=${(x) => { hint = x; }}>只有老闆的 LINE 拿得到這個連結，不要傳給別人。</p></div>
     <button class="btn btn-soft btn-block" type="button" @click=${go}>連上</button>`;

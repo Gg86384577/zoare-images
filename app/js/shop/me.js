@@ -20,6 +20,7 @@ import { MiniCard } from "./parts.js";
 import { statusView, openLine } from "./order.js";
 import { openLineSheet, myPools } from "./home.js";
 import { MyGoods } from "./mygoods.js";
+import { offerApp } from "../core/getapp.js";
 
 const DAY = 86400000;
 
@@ -182,8 +183,8 @@ export default function Me() {
       <section class="section part">
         <h2 class="t-h1">設定</h2>
         <div class="list is-plain">
+          ${offerApp() ? row("裝到手機", "主畫面多一個圖示，點一下就打開", () => nav.push("install")) : null}
           ${row("客服 LINE", "有問題直接問我們", () => openLine())}
-          ${live ? null : row("到貨通知", "貨到 7-11 時提醒你", () => toast("通知要安裝版才有", { icon: "bell" }), html`<span class="badge badge-mute">安裝版才有</span>`)}
           ${row("隱私權政策", "", openPrivacy)}
           ${live ? row("登出", session.get().user.name, leave) : null}
           ${row("刪除帳號", "", deleteAccount)}

@@ -1,6 +1,7 @@
 // ZOARÉ app — 跟伺服器講話（正式版才會用到）
 // 連不上、等太久、伺服器壞掉，都換成看得懂的一句話；錯誤的 message 就是要給人看的那句。
 import { LIVE } from "../config.js";
+import { place } from "../core/place.js";
 
 export const at = (path) => (LIVE?.base || "") + path;
 
@@ -23,9 +24,26 @@ export async function ask(path, { body, headers, ms = 20000 } = {}) {
   return j;
 }
 
-/** 登入代號：登入回來時在網址上（?t=…），收進這台裝置、把網址清乾淨，重新整理或把網址傳給別人都不會帶到 */
-export function tokenBox(key) {
+/**
+ * iPhone 主畫面的 app 跟瀏覽器各存各的，但是加過去的那一刻，會把這個網站的 cookie 帶進去（iOS 17.2 起）。
+ * 所以在 iPhone 的瀏覽器登入時，登入代號另外放一份在 cookie；主畫面的 app 第一次打開就是登入好的，拿到之後就把那一份丟掉。
+ * 安卓的瀏覽器和主畫面的 app 本來就共用，不用。path 寫清楚是哪一個 app 的，不會送到別的頁面去；放七天。
+ */
+function carrier({ name, path }, here) {
+  if (LIVE?.base || here.os !== "ios" || here.packed || typeof document === "undefined") return null;
+  const write = (v, age) => { try { document.cookie = `${name}=${v}; path=${path}; max-age=${age}; samesite=lax; secure`; } catch { /* 不給寫就算了，到時候再登入一次 */ } };
+  return {
+    home: here.home,
+    put: (t) => write(t, 7 * 86400),
+    get: () => { try { return new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(document.cookie)?.[1] || ""; } catch { return ""; } },
+    drop: () => write("", 0),
+  };
+}
+
+/** 登入代號：登入回來時在網址上（?t=…），收進這台裝置、把網址清乾淨，重新整理或把網址傳給別人都不會帶到。carry：{ name, path } 見上面 */
+export function tokenBox(key, carry = null) {
   let mine = "", other = false;
+  const jar = () => (carry ? carrier(carry, place()) : null);
   const good = (t) => /^U[0-9a-f]{32}\.[\w-]{16,64}$/.test(t || "");
   return {
     take() {
@@ -36,9 +54,14 @@ export function tokenBox(key) {
       }
       if (good(t)) { mine = t; try { const was = localStorage.getItem(key); other = good(was) && was.split(".")[0] !== t.split(".")[0]; localStorage.setItem(key, t); } catch { /* 存不了，這次開著的時候還是能用 */ } }
       else if (!mine) { try { const kept = localStorage.getItem(key); if (good(kept)) mine = kept; } catch { /* 讀不到就當作沒登入 */ } }
+      const j = jar();
+      if (j?.home) {
+        const came = mine ? "" : j.get();
+        if (good(came)) { mine = came; try { localStorage.setItem(key, came); j.drop(); } catch { /* 存不了：cookie 那一份先留著，下次打開還有 */ } } else if (mine) j.drop();
+      } else if (j && mine) j.put(mine);
       return mine;
     },
-    /** 從貼上來的連結裡拿（安裝版、加到主畫面的 app 跟瀏覽器不共用，要自己貼一次）；拿到了回傳 true */
+    /** 從貼上來的連結、登入碼裡拿（主畫面的 app 裡沒有登入、又是在別的瀏覽器登入的，要自己貼一次）；拿到了回傳 true */
     put(text) {
       const t = /[?&]t=([^&#\s]+)/.exec(String(text || ""))?.[1] || String(text || "").trim();
       if (!good(t)) return false;
@@ -51,6 +74,8 @@ export function tokenBox(key) {
     get who() { return mine.split(".")[0]; },
     /** 這支手機上一次登入的是別人 */
     get other() { return other; },
-    drop() { mine = ""; try { localStorage.removeItem(key); } catch { /* 忽略 */ } },
+    drop() { mine = ""; try { localStorage.removeItem(key); } catch { /* 忽略 */ } jar()?.drop(); },
+    /** 別的地方（登入跳出去的那一頁）剛剛登入好，存到這台裝置了嗎：主畫面的 app 回到前面的時候看一下 */
+    came() { if (mine) return false; try { if (good(localStorage.getItem(key))) return true; } catch { /* 讀不到就看 cookie */ } return good(jar()?.get()); },
   };
 }

@@ -6,6 +6,7 @@
 //   linkOf(上架代號)  這個商品的連結；不給代號就是整家店的連結
 //   closeNow()       把網路上那一份換成「休息中」（要清掉商城重新開店之前）
 //   takeOver()       網路上放的是別支手機的那一份：店家說要換成這支手機上的
+//   elsewhere()      這支手機上沒有商城：他的店是不是在另一支手機（或 LINE、瀏覽器）裡
 //
 // 商城的資料在店家的手機裡，網路上只有一份。同一個人在兩支手機（或 LINE 裡的瀏覽器和主畫面的 app）各開過一家的時候，
 // 舊的那一份打開來不會自己把新的蓋掉：伺服器會說 other，畫面上問店家要不要換（mallsync 的 other）。
@@ -120,6 +121,13 @@ export async function closeNow() {
   if (!LIVE || !everOut()) return false;
   updateStore({ open: false });
   try { await publish({ force: true }); return true; } catch (e) { updateStore({ open: was }); if (e.data?.other) return false; throw e; }
+}
+
+/** 這支手機上沒有商城，可是網路上有他的店（在另一支手機、LINE 或瀏覽器裡開的）：回店名；沒有就是空字串。只問有沒有店，不拿單 */
+export async function elsewhere() {
+  if (!LIVE || !token() || !mallId() || !canMall() || seller.get().store.name || everOut()) return "";
+  const r = await ask(`/shop/mall/orders?t=${encodeURIComponent(token())}&full=0&by=${copyId()}&after=${Date.now() + MIN}`);
+  return r.other > 0 ? r.shop || "你的商城" : "";
 }
 
 /* ---------- 收單 ---------- */

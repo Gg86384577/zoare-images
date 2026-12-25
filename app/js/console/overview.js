@@ -9,6 +9,9 @@ import { Screen, nav } from "../core/app.js";
 import { bump, countUp, reduced } from "../core/motion.js";
 import { Stamp } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
+import { offerApp } from "../core/getapp.js";
+import { DeskInstall } from "./install.js";
+import { hints, hide } from "../data/hints.js";
 import { openSheet } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto } from "../data/console.js";
 import { effectName, periodText, isOn, nextWork } from "../data/dispatch.js";
@@ -36,6 +39,15 @@ const TILES = [
   { key: "stuck", cls: "is-stuck", label: "卡住" },
 ];
 const COUNTED = [...TILES.map((t) => t.key), "doneToday"];
+
+/** 收起來的那一列：縮掉再拿走，下面的東西不會跳一下 */
+function leaveRow(row) {
+  if (reduced()) { row.remove(); return; }
+  row.style.height = `${row.offsetHeight}px`;
+  row.classList.add("is-gone");
+  requestAnimationFrame(() => { row.style.height = "0px"; });
+  setTimeout(() => row.remove(), 300);
+}
 
 /** 照時間打招呼 */
 function greet(now) {
@@ -345,7 +357,7 @@ export default function OverviewScreen() {
         <div class="ov-page" ref=${(x) => { dotsEl = x; }}></div>
       </section>
 
-      <div class="section ov-shop">${OfficeStrip()}</div>
+      <div class="section ov-shop">${OfficeStrip()}${offerApp() && !hints.get().install ? DeskInstall((e) => { hide("install"); leaveRow(e.currentTarget.closest(".ga-row")); }) : null}</div>
 
       <section class="section part" aria-label="交代第一件事" hidden ref=${(x) => { firstEl = x; }}>
         <div class="soft-box ov-none"><p class="t-heading">還沒交代過事情</p><p class="t-body t-2">說一句話，${chiefName()}就會挑 bot、排順序、分輕重緩急，走到哪一站都看得到。</p>

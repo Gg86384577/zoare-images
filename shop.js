@@ -1,6 +1,7 @@
 import { brandLogo, brandMotion } from "./brand-visuals.js";
 import { scrub, pubKey, pubGroup, pubBrand, pubImg, imgSource, pubItem, pubLookup } from "./mask.js";
 import { readMany } from "./kv-read.js";
+import { outPage } from "./app-invite.js";
 // ZOARÉ 線上訂購網站：客人在 LINE 裡點個人連結 → 瀏覽商品、加入購物車、送出訂單
 // 價格一律由伺服器依目錄與會員等級重新計算，客人改網頁也改不了價格。
 
@@ -384,12 +385,12 @@ export async function newsReply(env, deps, link) {
 }
 // ---------- 主處理 ----------
 // 新 app 的連結（/app/?p=商品｜?z=哪一區｜?go=wish 許願）：還沒登入的人，登入時把要去哪帶著（to），登入完接回 /app/ 的網址後面。
-// 規則跟 app/js/data/startlink.js 的 carryOf 一樣：p-<代號>｜z-<區>｜wish-<區>｜wish-all（許願，沒指定區）。其他的字一律不收，不會被拿去組網址。
-const APP_TO = /^(p|z|wish)-([A-Za-z0-9_-]{1,40})$/;
+// 規則跟 app/js/data/startlink.js 的 carryOf 一樣：p-<代號>｜z-<區>｜wish-<區>｜wish-all（許願，沒指定區）｜go-install（裝到手機）｜go-app（從主畫面的 app 來登入的）。其他的字一律不收，不會被拿去組網址。
+const APP_TO = /^(?:(p|z|wish)-([A-Za-z0-9_-]{1,40})|(go)-(install|app))$/;
 export const appTo = (v) => (APP_TO.test(String(v || "")) ? String(v) : "");
 export function appBack(to) {
   const m = APP_TO.exec(String(to || ""));
-  return !m ? "" : m[1] === "p" ? `&p=${m[2]}` : m[1] === "z" ? `&z=${m[2]}` : m[2] === "all" ? "&go=wish" : `&go=wish&z=${m[2]}`;
+  return !m ? "" : m[3] ? `&go=${m[4]}` : m[1] === "p" ? `&p=${m[2]}` : m[1] === "z" ? `&z=${m[2]}` : m[2] === "all" ? "&go=wish" : `&go=wish&z=${m[2]}`;
 }
 
 export async function handleShop(request, env, ctx, deps) {
@@ -413,6 +414,7 @@ export async function handleShop(request, env, ctx, deps) {
     return Response.redirect("https://access.line.me/oauth2/v2.1/authorize?" + q, 302);
   }
   // ---------- LIFF 登入：LINE 內直接授權，外部瀏覽器會先跳 LINE 登入 ----------
+  if (p === "/shop/liff" && url.searchParams.has("ext")) return outPage(LIFF_ID(env));       // 已經登入、要換到手機的瀏覽器（裝到手機用）
   if (p === "/shop/liff") {
     const lid = LIFF_ID(env);
     return new Response(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZOARÉ 登入中…</title><style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F6F5F2;color:#151515;font:15px/1.7 "Songti TC","Noto Serif TC",serif;text-align:center;padding:24px;box-sizing:border-box}img{width:180px;margin-bottom:18px}a{color:#151515}</style></head><body><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"><div id="m">正在用 LINE 登入…</div>

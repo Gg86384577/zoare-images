@@ -19,6 +19,12 @@
       "src": "media/icon-shop-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "media/icon-shop-mask-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

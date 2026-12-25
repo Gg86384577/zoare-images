@@ -48,7 +48,7 @@ function Onboarding() {
   const s = seller.get();
   if (!ob.presetId) ob.presetId = s.formulas[0].id;
   if (!ob.platformIds) ob.platformIds = s.platforms.filter((p) => p.on).map((p) => p.id);
-  let card, rail, say, titleEl, proof, demoBtn, keptEl, frame = 0;
+  let card, rail, say, titleEl, proof, demoBtn, keptEl, elseEl, frame = 0;
   const foot = html`<div class="row g3 grow sl-ob-foot"></div>`;           // 上一步、下一步：一直在畫面最下面，內容再長也找得到
   /** 開店填到現在的樣子：右上角的小店面照這個畫 */
   const draft = () => ({ name: ob.name.trim() || "你的店名", lineId: ob.lineId.trim(), intro: "", open: true });
@@ -182,6 +182,7 @@ function Onboarding() {
       <span class="sl-proof" aria-hidden="true" ref=${(x) => { proof = x; }}></span>
     </header>
     <div class="section sl-ob-body">
+      <div class="sl-ob-else" ref=${(x) => { elseEl = x; }}></div>
       <ol class="sl-ob-steps" ref=${(x) => { rail = x; }}>${STEPS.map((t, i) => html`<li>${i + 1}　${t}</li>`)}</ol>
       <div class="sl-ob-card" ref=${(x) => { card = x; }}></div>
       <div ref=${(x) => { keptEl = x; }}></div>
@@ -197,6 +198,22 @@ function Onboarding() {
       <span class="col grow"><span class="t-name t-strong">之前客人下的單（${n} 件）</span><span class="t-caption t-2">商品和聯絡方式都還在，點開來看</span></span>${icon("chev-r", "ic-sm")}</button>` : null);
   };
   paintKept();
+  /* 他的店在另一支手機（或 LINE、瀏覽器）裡：這裡是空的，不是不見了。講清楚在哪裡、怎麼搬過來；不要了也可以直接往下開新的 */
+  const paintElse = (name) => mount(elseEl, name ? html`<div class="soft-box col g4 sl-other" role="note">
+    <div class="row g4 sl-newsrow"><i class="pg-lemon">${icon("store")}</i>
+      <span class="col grow g1"><span class="t-name t-strong">「${name}」不在這裡</span><span class="t-caption t-2">它在你另一支手機，或 LINE、瀏覽器裡。到那邊打開「商城設定」，按「搬到別支手機」，再回來按這顆。</span></span></div>
+    <button class="btn btn-soft btn-block" type="button" @click=${bringHere}>搬過來</button></div>` : null);
+  async function bringHere(e) {
+    const b = e.currentTarget, tellMe = (text, ic) => toast(text, { icon: ic, ms: 4200 });
+    b.disabled = true; b.textContent = "正在拿…";
+    try {
+      const got = await (await import("../live/shop.js")).moveHere();
+      if (seller.get().store.name) { tellMe(got, "check"); nav.refresh(); return; }
+      tellMe("還沒收到。在那邊按過了的話，過一分鐘再試", "hourglass");
+    } catch (err) { tellMe(err.name === "QuotaExceededError" ? "這裡放不下，先留在原本那邊" : "現在連不上，等一下再試一次", "alert"); }
+    b.disabled = false; b.textContent = "搬過來";
+  }
+  if (isLive()) import("../live/mall.js").then((m) => m.elsewhere()).then((name) => { if (name && el.isConnected && !seller.get().store.name) paintElse(name); }).catch(() => {});
   print();
   go(ob.step);
   const el = Screen({ title: "我的商城", mast: "own", pg: "pink", brand: true, root: true, className: "sl sl-onboard", body, cta: foot });

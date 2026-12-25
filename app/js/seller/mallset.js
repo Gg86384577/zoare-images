@@ -1,6 +1,6 @@
 // 商城設定：店名、LINE ID、介紹、營業中／休息、這次開團的結單日（長相在「裝潢」改）；
 // 給客人的取貨方式和運費（小賣家自己的數字）；我在哪些平台賣、各收多少手續費；
-// 商城守則（客人可以檢舉、封鎖）；重新體驗開店。
+// 商城守則（客人可以檢舉、封鎖）；搬到別支手機；重新體驗開店。
 // 改了就存（示範版存在這台裝置），不用另外按儲存。
 // 排法：最上面那一塊只有一件事——今天開不開店；下面一節一節往下填；裝潢那一格放自己店面的縮小照。
 
@@ -131,6 +131,23 @@ export default function MallSettings() {
   ].map((t, i) => html`<li>${No(i + 1)}<span>${t}</span></li>`)}</ol>
     <button class="btn btn-soft btn-block" type="button" @click=${() => nav.push("storefront")}>${icon("eye")}看客人看到的樣子</button>`;
 
+  /* ---------- 搬到別支手機：打包放在雲端等，新手機打開「我的商城」按「搬過來」（live/bag.js） ---------- */
+  let moveBtn, moveNote;
+  async function moveOut() {
+    if (!isLive()) { toast("這是預覽，正式上線後才能搬", { icon: "info" }); return; }
+    moveBtn.disabled = true; mount(moveBtn, "正在打包…");
+    try {
+      const { bag } = await import("../live/shop.js");
+      await bag.pack(true);
+      moveNote.textContent = "打包好了，放三天。用新手機登入，打開「我的商城」，按「搬過來」。";
+      toast("打包好了，去新手機打開「我的商城」", { icon: "check", ms: 4200 });
+    } catch (e) { toast(e.known ? e.message : "現在連不上，等一下再試一次。", { icon: "alert", ms: 4200 }); }
+    moveBtn.disabled = false; mount(moveBtn, MOVE());
+  }
+  const MOVE = () => html`${icon("phone")}搬到別支手機`;
+  const moving = html`<div class="col g3"><button class="btn btn-soft btn-block" type="button" ref=${(x) => { moveBtn = x; }} @click=${moveOut}>${MOVE()}</button>
+    <p class="t-caption t-2" role="status" ref=${(x) => { moveNote = x; }}>商城、購物車、收藏一起打包，放在雲端三天，搬好就刪掉。</p></div>`;
+
   /* ---------- 重新體驗開店 ---------- */
   let resetBtn;
   /** 清掉重來要跟伺服器講三次話，網路慢的時候會等一下：按鈕上說正在做什麼，也不會按兩次 */
@@ -170,9 +187,10 @@ export default function MallSettings() {
     ${Part("取貨方式", "運費是你跟客人收的", pickups)}
     ${Part("我在哪裡賣", "點進去可以改手續費", html`${plats}<p class="t-caption t-2">手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。</p>`)}
     ${Part("商城守則", "", rules)}
+    ${Part("換手機", "", moving)}
     <section class="section part ms-last">
       <button class="btn btn-plain ms-reset" type="button" ref=${(x) => { resetBtn = x; }} @click=${restart}>${RESET()}</button>
-      <p class="t-caption t-2">${isLive() ? "商城的資料存在這支手機裡。換手機、刪掉 app 之後要重新設定。" : "示範版：商城資料只存在這台裝置。"}</p>
+      <p class="t-caption t-2">${isLive() ? "商城的資料存在這支手機裡。換手機、刪掉 app 之前，先按上面的「搬到別支手機」。" : "示範版：商城資料只存在這台裝置。"}</p>
     </section>`;
 
   return Screen({

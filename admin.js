@@ -5,6 +5,7 @@ import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin
 import { getMany, readMany } from "./kv-read.js";
 import { pubGroup } from "./mask.js";
 import { wishList, wishAdmin } from "./app-wish.js";
+import { handleBag } from "./app-bag.js";
 
 export async function adminLink(env, uid) {
   return `${SHOP_BASE}/admin?t=${uid}.${await sign(env, "admin:" + uid)}`;
@@ -201,6 +202,7 @@ async function adminApi(request, env, deps, url) {
   const t = request.headers.get("x-admin") || url.searchParams.get("t");
   if (!(await isOwner(env, t))) return Response.json({ ok: false, link: true, error: "沒有權限，請在 LINE 傳「後台」重新取得連結" }, { status: 401 });
   if (url.pathname === "/admin/api/data") return Response.json({ ok: true, ...(await buildData(env)) }, { headers: { "cache-control": "no-store" } });
+  if (url.pathname === "/admin/api/bag") return handleBag(request, env, "desk", String(t).split(".")[0], deps.limit && ((who) => deps.limit(request, who)));      // 調度台裝到手機時，交代過的事一起帶過去
   // 舊訂單沒存照片的，網頁打開後才來補；補不到只是少照片，不影響後台
   if (request.method === "POST" && url.pathname === "/admin/api/imgs") {
     const { keys } = await request.json();

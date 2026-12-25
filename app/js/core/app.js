@@ -20,6 +20,10 @@ import { markFocus, backTo, standAt } from "./keepfocus.js";
 import { near } from "./near.js";
 
 let active = null; // { def, stacks: {tabId: entry[]}, tabId, shown, token, locked, gate }
+const watchers = new Set();
+/** 換到新的一頁（或原地重畫）之後叫一次，給 fn(畫面)。主畫面的 app 用它換狀態列的顏色（core/homescreen.js） */
+export const onPage = (fn) => { watchers.add(fn); return () => watchers.delete(fn); };
+const paged = (el) => { for (const fn of watchers) { try { fn(el); } catch (err) { console.error(err); } } };
 
 const device = () => document.getElementById("device");
 const stackEl = () => device().querySelector(":scope > .stack");
@@ -190,6 +194,7 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
   // 游標（旁白、鍵盤）本來停在舊的畫面裡：往回走停回剛剛點的那一顆，往前走停到新畫面的大標，旁白會唸出現在是哪一頁
   if (held && !(kind === "pop" && backTo(entry.mark, el))) standAt(el);
   el.onShow?.();
+  paged(el);
 }
 
 function lock(ms = 320) {
@@ -271,6 +276,7 @@ export const nav = {
     chrome();
     backTo(mark, el);
     el.onShow?.();
+    paged(el);
   },
   /** 分頁上的數字（購物車幾件、等你幾件）；0 或空＝不顯示 */
   badge(tabId, n) {

@@ -5,6 +5,8 @@ import { applyBook, isColor, SWATCHES, swatchOf, inkOf, colorName } from "./pale
 
 // 每個地方的顏色記在哪一欄、一開始是什麼顏色
 const PLACE = { shop: ["accent", "tomato"], console: ["console", "jade"] };
+/** 沒選過的時候是什麼顏色 */
+export const FIRST = { shop: PLACE.shop[1], console: PLACE.console[1] };
 const known = (id, first) => (isColor(id) ? id : first);
 export const prefs = createStore("prefs", { accent: PLACE.shop[1], console: PLACE.console[1] }, {
   version: 3,

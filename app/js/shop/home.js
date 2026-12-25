@@ -607,6 +607,6 @@ export function openLineSheet({ title = "用 LINE 找我們", lead = "在 LINE �
         <textarea class="textarea" id="line-msg" rows="4" ref=${(x) => { msgEl = x; x.value = message; }}></textarea>
         <button class="btn btn-soft" type="button" @click=${() => copyText(said(), msgEl, "已複製，貼到 LINE 就好")}>${icon("copy")}複製這段話</button>
       </div>` : null}
-      <p class="t-caption t-2">預覽版不能直接打開 LINE；安裝版才有「一鍵開啟 LINE」。</p>`,
+      <p class="t-caption t-2">這是預覽。正式上線後，按一下就會打開 LINE。</p>`,
   });
 }

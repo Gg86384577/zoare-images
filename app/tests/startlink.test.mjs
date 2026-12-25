@@ -40,7 +40,7 @@ test("組連結：順序固定，組出來的自己讀得回來；不認得的�
     assert.equal(startQuery(s), want, JSON.stringify(s));
     if (want) assert.equal(startQuery(parseStart(want)), want, "讀回來再組一次要一樣");
   }
-  assert.deepEqual(START_KEYS, ["z", "p", "go", "m"]);
+  assert.deepEqual(START_KEYS, ["z", "p", "go", "m", "b"]);
 });
 
 test("還沒登入就點了連結：要去哪變成一小段字交給伺服器，回來讀得出同一個地方；VIP 商城的連結不用登入，不帶", () => {

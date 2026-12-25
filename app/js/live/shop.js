@@ -9,6 +9,8 @@
 
 import { LIVE } from "../config.js";
 import { nav, restart } from "../core/app.js";
+import { OUT } from "../core/landing.js";
+import { place } from "../core/place.js";
 import { wait } from "../core/dom.js";
 import { nt } from "../core/format.js";
 import { lastFive } from "../core/number.js";
@@ -18,12 +20,16 @@ import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem
 import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, lastPickup } from "../data/session.js";
 import { setWishesIf, useWishRemote, wishMark, wishSeen } from "../data/wish.js";
 import { ask, at, tokenBox } from "./api.js";
+import { bagOf, movedText } from "./bag.js";
+import { SHOP_PARTS } from "../data/bag.js";
 import { buildCatalog } from "./goods.js";
 import { fitOrder, mergeRecent, sendLine, cannotSend } from "./orders.js";
 
 const MIN = 60000;
 const RANK = { none: 0, gen: 1, vip: 2 };
-const box = tokenBox("zo_t");                 // 跟原本的商城共用同一個登入
+const box = tokenBox("zo_t", { name: "zo_in", path: "/app/" });      // 跟原本的商城共用同一個登入
+/** 搬家（裝到手機的時候）：購物車、收藏、我的商城一起帶過去 */
+export const bag = bagOf({ id: "shop", path: "/shop/bag", header: "x-shop", parts: SHOP_PARTS, key: () => box.value, who: () => box.who });
 /** 現在登入的代號（我的商城發布、拿客人的單要用；live/mall.js） */
 export const token = () => box.value;
 const recent = new Map();                     // 剛送出、剛改過的訂單（mergeRecent）
@@ -94,6 +100,26 @@ const refreshLeft = () => ask(`/shop/clr?v=${Date.now()}`).then((r) => setLeft(r
 export const login = (to = "") => { location.href = at(`/shop/login?g=APP${to ? `&to=${encodeURIComponent(to)}` : ""}`); };
 
 function expire() { box.drop(); restart(); }
+/**
+ * 換到手機的瀏覽器用的連結，帶著他的登入。go＝打開之後要去哪（空的就是首頁）；moved＝購物車那些打包好了。
+ * LINE 看到網址帶著 OUT 就會跳出去；登入時 LINE 自己開的那種視窗（LIFF）不看這個，要請 LINE 的程式幫忙開（/shop/liff?ext=1，在 app-invite.js）。
+ * direct＝要複製給他貼到瀏覽器的：一定給能直接打開的網址
+ */
+export function homeLink({ go = "install", moved = false, direct = false } = {}) {
+  if (place().app === "liff" && !direct) return at(`/shop/liff?ext=${go ? "1" : "home"}${moved ? "&b=1" : ""}`);
+  const q = new URLSearchParams({ t: box.value, ...(go ? { go } : {}), ...(moved ? { b: "1" } : {}), [OUT]: "1" });
+  return `${LIVE.base || location.origin}/app/?${q}`;
+}
+/** 主畫面的 app：登入碼從剪貼簿、輸入框貼進來。對的話重新打開，回傳 true */
+export function enter(text) { if (!box.put(text)) return false; restart(); return true; }
+/** 店家自己按「搬過來」：另一支手機打包好的（商城設定的「搬到別支手機」）拿進來。回傳搬了哪幾樣（說給人聽的一句）；還沒有東西就是空字串 */
+export async function moveHere() {
+  const got = movedText((await bag.fetch(false, true))());
+  if (got) dropGone();
+  return got;
+}
+/** 在別的地方登入好了（登入跳到瀏覽器去做的）：主畫面的 app 回到前面時看一下，有就直接進去 */
+export const cameBack = () => { if (!box.came()) return false; restart(); return true; };
 
 /* ---------- 許願（data/wish.js 透過這三個跟伺服器講話） ---------- */
 /** 伺服器回的清單是這個人的才收（送到一半換人登入就不收） */
@@ -118,7 +144,8 @@ function logout() {
   restart();
 }
 
-export async function open() {
+/** moved＝剛從 LINE 換到手機的瀏覽器（網址帶著 b=1），購物車那些已經打包在伺服器上（live/bag.js） */
+export async function open({ moved = false } = {}) {
   const token = box.take();
   useOwner(box.who);
   connect({ order, pay, ship, cancel, fee, logout, info: () => ({ ...info, fee: feeDesk, pack: at(`/shop/pack?t=${encodeURIComponent(box.value)}`) }) });
@@ -126,7 +153,8 @@ export async function open() {
   if (!token) return { route: "login" };
   useSource(fetchAll);
   try {
-    const [j] = await Promise.all([account(), loadCatalog()]);
+    const [j, , bring] = await Promise.all([account(), loadCatalog(), bag.fetch(moved)]);
+    try { const got = movedText(bring()); if (got) say(got, "check"); } catch { say("原本的購物車、我的商城太大，這裡放不下，先留在原本的地方", "alert"); }
     take(j);
   } catch (e) {
     if (e.login) { box.drop(); return { route: "login", params: { why: "登入過期了，請再登入一次。" } }; }

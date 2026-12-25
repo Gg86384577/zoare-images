@@ -1,8 +1,12 @@
 // 調度台 — 後台接上真的資料：跟舊的商家後台（/admin）用同一把鑰匙、同一組網址
 // 鑰匙：在 LINE 傳「後台」，點「調度台」的連結進來就會收在這台裝置裡；只有老闆的帳號拿得到。
 import { ask, at, tokenBox } from "./api.js";
+import { bagOf } from "./bag.js";
+import { DESK_PARTS } from "../data/bag.js";
 
-const box = tokenBox("zo_admin");
+const box = tokenBox("zo_admin", { name: "zo_desk", path: "/desk/" });
+/** 搬家（裝到手機的時候）：交代過的事、規矩、記憶、bot 的名字一起帶過去。調度台存的東西不分人，伺服器認的是老闆的鑰匙 */
+export const bag = bagOf({ id: "desk", path: "/admin/api/bag", header: "x-admin", parts: DESK_PARTS, key: () => box.value, who: () => "", uid: () => box.who });
 const keyed = () => ({ "x-admin": box.value });
 
 /** 有沒有鑰匙 */
@@ -10,6 +14,8 @@ export const ready = () => !!box.take();
 export const drop = () => box.drop();
 /** 他把 LINE 裡的連結貼進來 */
 export const link = (text) => box.put(text);
+/** 裝到手機要帶著走的那一串（core/getapp.js） */
+export const key = () => box.value;
 /** 打開官方帳號的對話，「後台」兩個字先幫他打好 */
 export const lineUrl = `https://line.me/R/oaMessage/${encodeURIComponent("@475fizio")}/?${encodeURIComponent("後台")}`;
 

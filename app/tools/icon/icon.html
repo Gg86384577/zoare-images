@@ -13,7 +13,20 @@ html,body{margin:0;background:#000}
 #desk{color:#fff}
 #desk .q{position:absolute;left:0;right:0;top:170px;text-align:center;font-family:"ZO Fat","ZO Ming",serif;font-weight:400;font-size:452px;line-height:1;letter-spacing:-.012em}
 #desk .p{position:absolute;right:104px;top:632px;background:#ffdc0a;color:#0b3d2e;border-radius:999px;padding:26px 74px 30px;font-family:"ZO Hei",sans-serif;font-weight:900;font-size:118px;line-height:1;letter-spacing:.06em}
+/* 安卓會把圖示裁成圓的、水滴的：重要的東西放在中間八成以內（maskable） */
+#shop-mask{background:#ffdc0a}
+#shop-mask img{width:690px;top:393px}
+#desk-mask{--g:rgba(255,255,255,.16);background:linear-gradient(var(--g) 4px,transparent 4px) -2px -2px/128px 128px,linear-gradient(90deg,var(--g) 4px,transparent 4px) -2px -2px/128px 128px,#0f6b4f;color:#fff}
+#desk-mask .in{position:absolute;inset:0;transform:scale(.7)}
+#desk-mask .q{position:absolute;left:0;right:0;top:170px;text-align:center;font-family:"ZO Fat","ZO Ming",serif;font-weight:400;font-size:452px;line-height:1;letter-spacing:-.012em}
+#desk-mask .p{position:absolute;right:104px;top:632px;background:#ffdc0a;color:#0b3d2e;border-radius:999px;padding:26px 74px 30px;font-family:"ZO Hei",sans-serif;font-weight:900;font-size:118px;line-height:1;letter-spacing:.06em}
+/* VIP 自己的店：他的客人加到主畫面用的，不能出現 ZOARÉ，所以只畫一家店 */
+#store{background:#f1efe9;color:#14110f}
+#store svg{position:absolute;inset:212px;width:600px;height:600px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 </style></head><body><div class="row">
 <div class="icon" id="shop"><img src="../../media/logo-cat.png"></div>
 <div class="icon" id="desk"><div class="q">QBI</div><div class="p">bot</div></div>
+<div class="icon" id="shop-mask"><img src="../../media/logo-cat.png"></div>
+<div class="icon" id="desk-mask"><div class="in"><div class="q">QBI</div><div class="p">bot</div></div></div>
+<div class="icon" id="store"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0A2.67 2.67 0 0 0 20 9"/><path d="M5.5 12.5V20h13v-7.5"/><path d="M10 20v-4.5h4V20"/></svg></div>
 </div></body></html>

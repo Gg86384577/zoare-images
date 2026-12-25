@@ -47,7 +47,7 @@ css/pick.css sizes.css  選顏色的元件、尺寸規格（方格紙比大小�
 css/shop*.css seller*.css store.css     商城自己的樣式      css/console*.css bot-face.css tree.css     調度台自己的樣式
 js/main-shop.js main-desk.js    每個 app 有哪些分頁、哪些畫面，打開時先做什麼（都交給 js/core/start.js）
 js/config.js            接到哪裡：示範或正式（看網頁上有沒有 data-live）
-js/core/                共用程式：start app dom icons format number store motion sheet keepfocus print shot sizes colorpick copy figure speech compat
+js/core/                共用程式：start landing place homescreen getapp app dom icons format number store motion sheet keepfocus print shot sizes colorpick copy figure speech compat
 js/data/                資料層（見下）
 js/live/                接正式系統：拿資料、把伺服器的樣子換成 app 的樣子、送單送指令
 js/shop/                客人版畫面        一個 route 一個檔，檔名＝route 名
@@ -542,15 +542,34 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | 老闆的後台 | 原本的 `/admin/api/*`、`/daigou/admin/api/*` |
 | VIP 自己的商城（`app-mall.js`） | `POST /shop/mall` 發布（只有 VIP）、`GET /shop/mall?m=` 客人看店、`GET /shop/mall/pic` 店家的照片、`POST /shop/mall/order` 客人下單（不用登入）、`GET /shop/mall/orders` 店家拿單 |
 | 許願（`app-wish.js`） | `POST /shop/wish`、`POST /shop/wish/drop`、`GET /shop/wish/pic`（只有本人）；老闆：`POST /admin/api/wish`、`GET /admin/api/wishpic` |
-| 開 app 的連結 | `/app/?z=`、`?p=`、`?go=wish`、`?m=&p=`（VIP 商城的連結貼到 LINE 會有品名、售價、照片的預覽卡片） |
+| 裝到手機（`app-bag.js`、`app-live.js`） | `/shop/bag`、`/admin/api/bag`：打包的東西放三天；`/app/store.webmanifest?m=`：VIP 的店自己的名字和圖示；`/app/sw.js`、`/desk/sw.js`：沒有網路時的那一頁 |
+| 開 app 的連結 | `/app/?z=`、`?go=install`、`?p=`、`?go=wish`、`?m=&p=`（VIP 商城的連結貼到 LINE 會有品名、售價、照片的預覽卡片） |
 
-資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購。
+資料庫（KV）裡這次多的名字：`ml:` 商城、`mlb:` 商城被平台暫停、`mlp:` 商城的照片、`mlo:` 客人下的單、`mlq:` 單的摘要、`mln:` 一小時內通知過店家、`mlt:` 今天的號碼牌（全站一天幾張）、`mlf:` 今天滿了、`menuapp` 選單開新 app、`ws:` 客人的許願、`wsr:` 老闆回的、`wsp:` 許願的照片、`wsx` 有許願的客人、`wsn` 通知過老闆了、`cty:` 客人問的是批發還是代購、`bag:` 裝到手機時打包的東西。
 （`cty:` 原本叫 `ct:`，跟「誰的購物車還沒結帳」撞名，兩邊互相蓋掉，12/24 改開；舊的讀到會自己搬過去。）
 
 - 沒登入只看得到封面，要先用 LINE 登入（老闆定的規矩，跟原本的商城一樣）。
 - 還沒接上的：bot（任務、技能、自動執行、排程、記憶、用量都只在這台裝置上）。「我的商城」的公式、進貨價、喊單只存在小賣家自己的手機；發布出去的是客人看得到的那一面。
 - 發布、客人下單、許願都會寫資料庫，Cloudflare 免費方案一天能寫的次數有限（寫這段的時候記得是 1,000 次，上線前要再查一次），用的人多了要換付費方案。
 - 包成安裝版（`--live=網址`）時網址不一樣：伺服器要另外允許 app 的來源（CORS），LINE 登入也要能跳回 app。這兩樣還沒做。
+
+### 裝到手機：不用上架，主畫面就有圖示（老闆 12/25）
+
+手機的瀏覽器可以把網站「加到主畫面」，點開就是整個螢幕的 app。兩個 app 都能這樣裝；上架 App Store 是以後的另一條路。
+入口：客人在 LINE 傳「裝到手機」（`app-invite.js` 回他自己的連結；老闆傳的話多一個 QBI bot 的），或 app 裡「我的」、調度台「總覽」和「設定」的那一列。
+
+- **在哪裡打開就教哪幾步**（`core/place.js` 的 `placeOf`、`guideOf`，純函式；畫面在 `core/getapp.js`）：LINE 裡面不能裝，按一下換到 Safari／Chrome；IG、FB 裡面教他自己用瀏覽器打開；iPhone 沒有「按一下就裝」，畫出三步；安卓的 Chrome 按一下就裝。
+- **iPhone 主畫面的 app 跟 Safari 各存各的**，加過去的那一刻只有 cookie 會跟著走（iOS 17.2 起；[WebKit 的說明](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/)）。所以：
+  - 登入：在 iPhone 的瀏覽器登入時，登入代號另外放一份在 cookie（`live/api.js` 的 `carrier`：只給 `/app/` 或 `/desk/`、七天），主畫面的 app 拿到就丟掉。舊的 iPhone 帶不過去，會先講明要再登入一次。
+  - 購物車、收藏、我的商城（調度台是交代過的事、規矩、記憶）：看到「裝到手機」那一頁就打包放到伺服器（`data/bag.js` 說什麼要搬，`live/bag.js` 說誰打包、誰拿，伺服器那一半是 `app-bag.js`），主畫面的 app 第一次打開時拿走。只有本人登入拿得到，拿走就刪，沒人拿放三天；只放進還空著的地方，放不下就全部退回去。
+  - 安卓的瀏覽器跟主畫面的 app 共用同一份，只有從 LINE 換到 Chrome 那一次要搬。
+- **從 LINE 換到手機的瀏覽器**：網址帶 `openExternalBrowser=1`，LINE 會跳出去；用 LINE 登入時它自己開的視窗（LIFF）不看這個，走 `/shop/liff?ext=1` 請 LINE 的程式幫忙開。跳不出去就教他複製連結。LINE 回的那條連結**先在 LINE 裡面打開**，放在 LINE 裡的購物車、商城才搬得走。
+- **主畫面的 app 按「用 LINE 登入」，登入完常常停在別的地方**：那邊會打開「登入好了」（`shop/signed.js`），複製登入碼、回 app 貼上。同一份儲存的（安卓）自己就進去了。調度台是把 LINE 的「後台」回覆整則複製、按「貼上」。
+- **VIP 換手機**：商城的資料存在他手機裡。新手機打開「我的商城」會說「你的店不在這裡」，舊手機在「商城設定」按「搬到別支手機」，新手機按「搬過來」。
+- **VIP 的客人把店加到主畫面**：名字是那家店、圖示是中性的，點開還是那家店，看不到 ZOARÉ（`app-live.js` 的 `withCard`、`storeManifest`）。
+- 主畫面的 app 才做的三件事（`core/homescreen.js`）：狀態列的底色跟著畫面最上面那一塊；放六個小時以上再打開會自己換新；打開時沒有網路給一頁看得懂的（`sw.js`，不存程式、不存資料）。
+- 額度：搬一次寫一次資料庫，跟訂單用同一個每天的額度，所以客人的一天最多收 `BAG.perDay` 次，超過的先不搬（東西還在原本那邊）。
+- 還沒在真的 iPhone、真的 LINE 裡按過：上線後第一件事就是各走一遍（LINE → Safari → 主畫面 → 打開還是登入好的）。
 
 ### 畫面共用零件
 
@@ -574,7 +593,9 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | `orders` | shop/orders.js | 訂單查詢 |
 | `order` `{id}` | shop/order.js | 訂單進度（時間軸、每個湊單組的進度、先寄／等齊再寄、物流單號） |
 | `pools` | shop/pools.js | 全部湊單進度 |
-| `login` | shop/login.js | 還沒登入時的封面：用 LINE 登入（只有正式版） |
+| `login` | shop/login.js | 還沒登入時的封面：用 LINE 登入（只有正式版）；主畫面的 app 可以貼登入碼 |
+| `install` | shop/install.js | 裝到手機：在哪裡打開就教哪幾步（畫面在 core/getapp.js，調度台同一支） |
+| `signed` | shop/signed.js | 登入好了：從主畫面的 app 去登入、停在別的地方的人，把登入帶回去 |
 | `me` | shop/me.js | 我的：最上面是湊單狀況和寄出時間（`mygoods.js`）、要補的運費（`fee.js`），再來是會員卡、運費券、購物金、訂單、會員方案、常見問題、外觀、客服、隱私權、刪除帳號 |
 | `member` | shop/member.js | 會員方案比較與加入 |
 | `help` | shop/help.js | 怎麼買（湊單、徽章、運費、付款、瑕疵）白話圖解 |
@@ -587,7 +608,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | `storefront` | seller/storefront.js | 預覽：客人看到的我的商城 |
 | `visit` `{m, p?}` | seller/visit.js | 客人點連結看到的店（不用登入）：直接打開那個商品、下單；VIP 到期是「休息中」 |
 | `plusone` | seller/plusone.js | 整理喊單：貼上留言 → 自動整單 → 差幾個湊一盒 → 加進購物車 |
-| `mallset` | seller/mallset.js | 商城設定：店名、LINE ID、平台、取貨方式 |
+| `mallset` | seller/mallset.js | 商城設定：店名、LINE ID、平台、取貨方式、搬到別支手機 |
 | `ownitem` `{id?}` | seller/ownitem.js | 加／改我自己的商品：照片、價格、庫存、出貨方式、尺寸規格（寬深高或衣服的尺寸表、材質） |
 | `decorate` `{tab?}` | seller/decorate.js | 裝潢我的商城：`style` 風格｜`color` 顏色｜`front` 門面｜`goods` 商品怎麼排｜`text` 文字 |
 
@@ -609,6 +630,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | `task` `{id}` | console/task.js | 一件事的細節：路線、每站的時間與產出、同意／以後都同意／退回、暫停、改派、調整輕重緩急 |
 | `inbox` | console/inbox.js | 等你處理：同意、以後都同意、退回；卡住的 |
 | `module` `{id}` | console/module.js | 一個功能：哪個 bot 在做、在做什麼、排隊、要不要先問你、相關技能 |
+| `install` | console/install.js | 裝到手機 |
 | `cset` | console/cset.js | 設定：自動執行、哪些事直接做哪些先問、安靜時段、重設示範資料 |
 | `office` | console/office.js | 後台首頁：最急的一件最大，其他一種一條；在等別人的、這個月賣了多少 |
 | `orders` `{stage?, plat?, q?}` | console/office-orders.js | 全部訂單：搜尋、照平台和現在走到哪篩選 |

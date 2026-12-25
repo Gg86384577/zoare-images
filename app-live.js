@@ -8,6 +8,7 @@
 //   /shop/cancel  取消還沒付款的訂單
 //   /shop/mall…   VIP 自己的商城：給他的客人看、客人下單（app-mall.js）
 //   /shop/wish…   許願代購、批發商品（app-wish.js）
+//   /shop/bag     裝到手機時把購物車、我的商城帶過去（app-bag.js）
 //
 // 下單還是走原本的 /shop/order 和 /daigou/api/order，訂單跟原本存在同一個地方，
 // 所以 app 下的單，現在的後台、LINE 指令、自動對帳都看得到、都能處理。
@@ -17,6 +18,7 @@ import { readMany } from "./kv-read.js";
 import { pubKey, pubGroup, pubImg, scrub } from "./mask.js";
 import { styleOf } from "./women.js";
 import { MALL_ID, mallIdOf, mallCard } from "./app-mall.js";
+import { handleBag } from "./app-bag.js";
 import { wishState } from "./app-wish.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
@@ -29,23 +31,36 @@ import {
 // 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
 const livePage = (t) => t.replace("<html ", '<html data-live="" ').replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
-export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|dispatch|figures|floor|halt|handover|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|dispatch|figures|floor|halt|handover|hints|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/** 那家店叫什麼；休息、找不到、讀不到都叫「商店」（不能露出是跟誰批貨的） */
+const cardOf = async (env, m, p = "") => { try { return (MALL_ID.test(m) && env.SESSIONS && (await mallCard(env, m, p))) || null; } catch (e) { return null; } };
+const ANY = "商店";
 /**
- * VIP 商城的連結（/app/?m=代號&p=商品）貼到 LINE、FB 的時候，預覽卡片要顯示那家店、那個商品和售價，
- * 不是「ZOARÉ 商城」。那家店不能看（休息、找不到）就照原本的。這種頁面不給搜尋引擎收。
+ * VIP 商城的連結（/app/?m=代號&p=商品）是他的客人在看，整頁都要是那家店，不是「ZOARÉ 商城」：
+ *   貼到 LINE、FB 的預覽卡片顯示那家店、那個商品和售價；他的客人把店加到手機主畫面，名字是那家店、圖示不是 ZOARÉ 的、點開還是那家店。
+ * 那家店不能看（休息、找不到）就只寫「商店」。這種頁面不給搜尋引擎收。
  */
 async function withCard(env, url, page) {
   const m = url.searchParams.get("m") || "", p = url.searchParams.get("p") || "";
-  if (!MALL_ID.test(m) || !env.SESSIONS) return page;
-  let card = null;
-  try { card = await mallCard(env, m, /^L[a-z0-9]{4,12}$/.test(p) ? p : ""); } catch (e) { card = null; }
-  if (!card) return page.replace("</title>", '</title>\n<meta name="robots" content="noindex">');
+  const card = await cardOf(env, m, /^L[a-z0-9]{4,12}$/.test(p) ? p : ""), shop = (card && card.shop) || ANY;
+  page = page.replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/media/icon-store-192.png">').replace(/<link rel="apple-touch-icon"[^>]*>/, '<link rel="apple-touch-icon" href="/media/icon-store-180.png">')
+    .replace(/<link rel="manifest"[^>]*>/, `<link rel="manifest" href="store.webmanifest?m=${encodeURIComponent(MALL_ID.test(m) ? m : "")}">`)
+    .replace(/<meta name="apple-mobile-web-app-title"[^>]*>/, () => `<meta name="apple-mobile-web-app-title" content="${esc(shop)}">`).replace(/<meta name="claude:search"[^>]*>\n?/, "");
+  if (!card) return page.replace(/<title>[^<]*<\/title>/, `<title>${ANY}</title>\n<meta name="robots" content="noindex">`);
   const img = card.img ? (card.img.startsWith("/") ? url.origin + card.img : card.img) : "";
   const tags = [`<title>${esc(card.title)}</title>`, '<meta name="robots" content="noindex">', `<meta property="og:title" content="${esc(card.title)}">`, `<meta property="og:description" content="${esc(card.text)}">`,
     '<meta property="og:type" content="website">', img ? `<meta property="og:image" content="${esc(img)}">` : ""].filter(Boolean).join("\n");
   return page.replace(/<title>[^<]*<\/title>/, () => tags);
+}
+
+/** 那家店自己的安裝資料：從主畫面點開就是那家店 */
+async function storeManifest(env, url) {
+  const m = MALL_ID.test(url.searchParams.get("m") || "") ? url.searchParams.get("m") : "", card = await cardOf(env, m), name = (card && card.shop) || ANY;
+  const icons = [192, 512].map((n) => ({ src: `/media/icon-store-${n}.png`, sizes: `${n}x${n}`, type: "image/png" }));
+  return new Response(JSON.stringify({ id: `/app/?m=${m}`, name, short_name: name, lang: "zh-Hant", start_url: `/app/?m=${m}`, scope: "/app/", display: "standalone", orientation: "portrait", background_color: "#ffffff", theme_color: "#ffffff",
+    icons: [...icons, { ...icons[1], purpose: "maskable" }] }), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-cache", "x-content-type-options": "nosniff" } });
 }
 
 export async function serveApp(request, env) {
@@ -56,6 +71,7 @@ export async function serveApp(request, env) {
   const none = () => new Response("找不到這個頁面", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   if (request.method !== "GET" && request.method !== "HEAD") return none();
   if (m[1] === "app" ? DESK_ONLY.test(path) : path === "/index.html") return none();
+  if (m[1] === "app" && path === "/store.webmanifest") return storeManifest(env, url);
   if (!env.ASSETS) return new Response("app 的檔案還沒放上來", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   const page = /\.html$/.test(path), r = await env.ASSETS.fetch(page ? new Request(url.origin + path) : new Request(url.origin + path, request));
   if (r.status === 404) return none();
@@ -189,6 +205,10 @@ export async function handleAppApi(request, env, ctx, deps) {
   if (p === "/shop/app" && request.method === "GET") {
     const uid = await verifyToken(env, url.searchParams.get("t"));
     return uid ? J(await appData(env, deps, uid)) : J(LOGIN, 401);
+  }
+  if (p === "/shop/bag") {
+    const uid = await verifyToken(env, request.headers.get("x-shop"));
+    return uid ? handleBag(request, env, "shop", uid, deps.limit && ((who) => deps.limit(request, who))) : J(LOGIN, 401);
   }
   if (!["/shop/pay", "/shop/ship", "/shop/cancel"].includes(p) || request.method !== "POST") return null;
   let b; try { b = await request.json(); } catch (e) { return J({ ok: false, error: "資料格式錯誤" }, 400); }

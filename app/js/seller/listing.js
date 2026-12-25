@@ -227,9 +227,9 @@ export default function Listing({ params }) {
     <div class="col g3 grow">
       <span class="t-over">${can ? "你可以用" : "還沒開通"}</span>
       <p class="t-caption t-2">${can
-        ? (live ? "每週新品的宣傳圖和 FB、IG、Threads 文案都在素材包裡，圖上會自動印你的團名。" : "開團圖下面會自動印上你的店名和 LINE ID。這裡是預覽，存到相簿要用安裝版的 app。")
+        ? (live ? "每週新品的宣傳圖和 FB、IG、Threads 文案都在素材包裡，圖上會自動印你的團名。" : "開團圖下面會自動印上你的店名和 LINE ID。")
         : `印好店名的開團圖，是 VIP 和買了「開團素材包」的人才能用（單週 ${nt(getPlan("pack-week").price)}、包月 ${nt(getPlan("pack-month").price)}，VIP 免費）。`}</p>
-      ${live ? html`<a class="btn ${can ? "btn-dark" : "btn-ghost"} sl-left" href=${shopInfo().pack} target="_blank" rel="noopener">${can ? "打開素材包" : "先看免費試用"}</a>` : html`<span class="t-caption t-strong">存圖：安裝版才有</span>`}
+      ${live ? html`<a class="btn ${can ? "btn-dark" : "btn-ghost"} sl-left" href=${shopInfo().pack} target="_blank" rel="noopener">${can ? "打開素材包" : "先看免費試用"}</a>` : html`<span class="t-caption t-strong">這是預覽，正式上線後打開素材包就能存圖</span>`}
       ${can ? null : html`<button class="btn btn-plain sl-left" type="button" @click=${() => nav.push("member")}>看會員方案${icon("chev-r")}</button>`}
     </div>
   </div>`;

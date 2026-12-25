@@ -54,7 +54,7 @@ export function openLine(orderId, zone) {
       <div class="sb-idbox"><span class="col grow"><span class="t-caption t-strong">LINE ID</span><span class="sb-code-no sb-select" ref=${(n) => { idEl = n; }}>${LINE_ID}</span></span>
         <button class=${`btn ${live ? "btn-ghost" : "btn-line"}`} type="button" @click=${() => copyText(LINE_ID, { done: "已複製 LINE ID", from: idEl })}>${icon("copy")}複製 ID</button></div>
       ${orderId ? html`<button class="btn btn-ghost btn-block" type="button" @click=${() => copyText(orderId, { done: "已複製訂單編號" })}>${icon("copy")}複製訂單編號 ${orderId}</button>` : null}
-      ${live ? null : html`<p class="t-caption t-2">直接幫你打開 LINE 的按鈕，安裝版才有。</p>`}`,
+      ${live ? null : html`<p class="t-caption t-2">這是預覽。正式上線後，按一下就會打開 LINE。</p>`}`,
   });
 }
 
@@ -281,7 +281,7 @@ export function PayBlock(order) {
       <div class="row between g3"><span class="sb-select" ref=${(n) => { amtEl = n; }}>${Yen(order.total, { size: 38 })}</span>${copyBtn("複製金額", String(order.total), () => amtEl.querySelector("b"), "已複製金額")}</div></div>
     ${rows.length ? html`<dl class="sb-bank">${rows.map(payRow)}</dl>` : null}
     ${live ? html`<p class="notice"><span>${rows.length ? "付款資料也會傳到你的 LINE。" : "付款資料會傳到你的 LINE，照上面的金額付款就可以。"}</span></p>`
-      : html`<p class="notice"><span>${bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "預覽版不會真的扣款。直接開 LINE Pay 付款的按鈕，安裝版才有。"}</span></p>`}
+      : html`<p class="notice"><span>${bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "這是預覽，不會真的扣款。正式上線後，這裡會是 ZOARÉ 的 LINE Pay 付款連結。"}</span></p>`}
     <hr class="sb-tear">
     ${five.el}
     <button class="btn btn-primary btn-lg btn-block" type="button" ref=${(n) => { btn = n; }} @click=${report}>${bank ? "回報匯款" : "回報付款"}</button>

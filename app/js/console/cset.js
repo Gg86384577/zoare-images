@@ -22,6 +22,7 @@ import { ChiefSheet } from "./botsheets.js";
 import { emptyDesk, startOver, madeByYou } from "./boot.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
+import { offerApp } from "../core/getapp.js";
 
 let before = null;         // 剛剛重設／清空掉的：拿回來用
 let after = [];            // 重設完那一刻有的東西：再按一次的時候，比得出你後來有沒有再加新的
@@ -69,6 +70,7 @@ export default function ConsoleSettingsScreen() {
       ${Go("layers", "專案與記憶", `${c.projects} 個專案、${c.notes} 件記住的事，所有 AI 共用`, () => nav.push("projects"))}
       ${Go("sliders", "功能與技能", `你說過的「以後都…」有 ${skills.length} 條`, () => nav.push("modules", { tab: "skills" }))}
       ${Go("mic", "嘿 Siri", "怎麼用講的交代事情、要不要唸出來", () => nav.push("siri"))}
+      ${offerApp() ? Go("phone", "裝到手機", "主畫面多一個 QBI bot 的圖示，點一下就打開", () => nav.push("install")) : null}
     </div>`);
   }
 

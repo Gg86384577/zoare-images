@@ -53,6 +53,7 @@ const ROUTES = {
     { route: "order", params: "({ id: S.listOrders({ status: '已到貨' }).find((o) => o.line === 'daigou').id })", name: "order-補運費" },
     { route: "order", params: "({ id: S.listOrders({ line: 'women' })[0].id })", name: "order-女裝" },
     { tab: "me" }, { route: "member" }, { route: "login" },
+    { route: "install", name: "install-iPhone" }, { route: "install", name: "install-安卓", act: [["click", TOP + "[data-os=android]"]] }, { route: "signed" },
     // 許願（先問數量、時間）、把商品分享出去、用 LINE 找我們（分三區）
     { route: "wish", params: "({ tab: 'new' })", name: "wish-表單" },
     { route: "wish", params: "({ tab: 'new' })", name: "wish-沒填就送", act: [["click", TOP + ".cta-bar .btn-primary"]] },
@@ -94,7 +95,7 @@ const ROUTES = {
     { tab: "overview" }, { tab: "tree" }, { tab: "give" }, { tab: "schedule" }, { tab: "bots" }, { route: "modules" }, { route: "usage" }, { route: "siri" },
     { route: "task", params: "({ id: K.inbox()[0]?.task.id || K.desk.get().tasks[0].id })" },
     { route: "inbox" }, { route: "module", params: "({ id: 'post' })" }, { route: "cset" },
-    { route: "projects" }, { route: "project", params: "({ id: 'poster' })" }, { route: "project", params: "({ id: 'all' })", name: "project-大家都要知道" }, { route: "mind", params: "({ ai: 'chatgpt' })" },
+    { route: "install", name: "install-QBI" }, { route: "projects" }, { route: "project", params: "({ id: 'poster' })" }, { route: "project", params: "({ id: 'all' })", name: "project-大家都要知道" }, { route: "mind", params: "({ ai: 'chatgpt' })" },
   ],
   // 後台：每一種訂單各開一張（不同的單要按的不一樣）
   office: [
@@ -473,6 +474,6 @@ async function main() {
   console.log(bad ? `\n共 ${bad} 個地方要看` : "\n全部通過");
 }
 
-// 直接執行才量；被別的工具 require 時只借畫面清單（tools/a11y.cjs 會用）
+// 直接執行才量；被別的工具 require 時只借畫面清單和量的方法（tools/a11y.cjs 會用）
 if (require.main === module) main();
-module.exports = { ROUTES, APP_OF, PAGE_OF, pushed };
+module.exports = { ROUTES, APP_OF, PAGE_OF, pushed, measure };

@@ -1,7 +1,7 @@
 // ZOARÉ app — 狀態儲存
 // 每一塊狀態（購物車、我的商城、調度台…）各自一個 store；會存在這台裝置的瀏覽器裡（localStorage），存不了也照常運作。
 
-const PREFIX = "zoare-app";
+export const PREFIX = "zoare-app";
 
 function read(key) {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : undefined; } catch { return undefined; }
@@ -56,6 +56,8 @@ export function createStore(name, initial, { version = 1, persist = true, clean,
     reset() { state = clone(initial); if (persist) write(key, state); emit(); return state; },
     /** 換上從外面帶回來的整份狀態（一樣先對過格式） */
     load(data) { return api.set(() => tidy(data)); },
+    /** 存在手機裡的被換過了（搬家，data/bag.js）：重新讀一次 */
+    reread() { if (persist) { state = tidy(read(key)); emit(); } },
     /** 換成這個人的那一份（useOwner 會呼叫） */
     belongTo(who) {
       const next = base + (who ? `@${who}` : "");
@@ -78,6 +80,8 @@ export function useOwner(who = "") {
   owner = who;
   for (const store of registry.values()) store.belongTo(who);
 }
+/** 這幾個名字的 store，已經打開的重新讀一次（搬家進來之後） */
+export const reread = (names) => { for (const s of [...registry.values()]) if (names.includes(s.name)) s.reread(); };
 /** 現在是誰在用（還沒登入、預覽版是空字串）。寫到一半的東西要分人的時候用這個認人，不要用名字：名字會晚一點才到、也會改 */
 export const ownerNow = () => owner;
 
