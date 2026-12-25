@@ -13,12 +13,24 @@ import { paint, setText } from "./inbox.js";
 import { drawNotes, MadeRow, madeSig, ProjectRow, BringSheet, CarrySheet, holdText } from "./memo.js";
 
 const FEW = 6;
+/** 這一頁固定的字（iPhone 版也用這一份） */
+export const MIND = {
+  gone: ["找不到這個 AI", "它可能改名或拿掉了。"], bring: "把它記得的搬進來", carry: "整份帶給它", put: ["它放進來的", "做事時學到的、你從它那裡搬來的"], none: "還沒有。按上面的「把它記得的搬進來」，或等它做事時自己學到。",
+  see: ["它開工前看哪裡", "照它負責的工作，自己去對的專案找"], made: "它最近做好的",
+};
+/** 名字下面那句。me＝aiMemory() 的一筆 */
+export const mindSay = (id, me) => (me.projects.length ? `開工前看 ${me.projects.length} 個專案，共 ${me.sees} 條` : listBots(id).length ? "還沒做過事。交代第一件，就知道要看哪個專案" : "還沒有 bot，加一個就會開始用這份記憶");
+/** 它放進來的、最近做好的、開工前看的專案 */
+export function mindOf(id, me) {
+  const mine = notesOf("", { ai: id }), own = new Set(me.projects.map((p) => p.id));
+  return { notes: mine.filter((n) => n.kind !== "made"), made: mine.filter((n) => n.kind === "made").slice(0, FEW), places: listProjects().filter((p) => own.has(p.id)) };
+}
 
 export default function MindScreen({ params }) {
   const id = params.ai;
   if (!getAi(id)) {
     return Screen({ title: "AI 的記憶", back: true, className: "pj",
-      body: html`<div class="section"><div class="empty">${icon("search")}<p class="t-title">找不到這個 AI</p><p class="t-caption">它可能改名或拿掉了。</p><button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回上一頁</button></div></div>` });
+      body: html`<div class="section"><div class="empty">${icon("search")}<p class="t-title">${MIND.gone[0]}</p><p class="t-caption">${MIND.gone[1]}</p><button class="btn btn-soft" type="button" @click=${() => nav.pop()}>回上一頁</button></div></div>` });
   }
   let nameEl, subEl, markHost, noteHost, noteNone, more, placeHost, madeHost, all = false;
 
@@ -26,14 +38,13 @@ export default function MindScreen({ params }) {
     const ai = getAi(id), me = aiMemory().find((x) => x.ai.id === id);
     if (!ai || !me) return;
     setText(nameEl, ai.name);
-    setText(subEl, me.projects.length ? `開工前看 ${me.projects.length} 個專案，共 ${me.sees} 條` : listBots(id).length ? "還沒做過事。交代第一件，就知道要看哪個專案" : "還沒有 bot，加一個就會開始用這份記憶");
+    setText(subEl, mindSay(id, me));
     paint(markHost, JSON.stringify(ai), () => AiMark(ai, "ai-mark-xl"));
-    const mine = notesOf("", { ai: id }), notes = mine.filter((n) => n.kind !== "made"), made = mine.filter((n) => n.kind === "made").slice(0, FEW);
+    const { notes, made, places: ps } = mindOf(id, me);
     drawNotes(noteHost, all ? notes : notes.slice(0, FEW), { place: true });
     noteNone.hidden = notes.length > 0;
     more.hidden = all || notes.length <= FEW;
     setText(more, `看全部 ${notes.length} 件`);
-    const own = new Set(me.projects.map((p) => p.id)), ps = listProjects().filter((p) => own.has(p.id));
     placeHost.closest("section").hidden = !ps.length;
     paint(placeHost, JSON.stringify(ps.map((p) => [p.id, p.name, holdText(p)])), () => html`<div class="list">${ps.map((p) => ProjectRow(p, holdText(p)))}</div>`);
     madeHost.closest("section").hidden = !made.length;
@@ -51,21 +62,21 @@ export default function MindScreen({ params }) {
         <h1 class="mast-t" data-title ref=${(x) => { nameEl = x; }}></h1>
         <p class="mast-sub" ref=${(x) => { subEl = x; }}></p>
         <span class="pj-mark" ref=${(x) => { markHost = x; }}></span>
-        <div class="gv-acts"><button class="btn btn-primary" type="button" @click=${() => BringSheet(id)}>把它記得的搬進來</button><button class="btn btn-soft" type="button" @click=${() => CarrySheet()}>整份帶給它</button></div>
+        <div class="gv-acts"><button class="btn btn-primary" type="button" @click=${() => BringSheet(id)}>${MIND.bring}</button><button class="btn btn-soft" type="button" @click=${() => CarrySheet()}>${MIND.carry}</button></div>
       </header>
       ${SimNote()}
-      <section class="section part" aria-label="它放進來的">
-        ${SectionHead("它放進來的", { sub: "做事時學到的、你從它那裡搬來的" })}
+      <section class="section part" aria-label=${MIND.put[0]}>
+        ${SectionHead(MIND.put[0], { sub: MIND.put[1] })}
         <div class="pj-notes" ref=${(x) => { noteHost = x; }}></div>
-        <p class="t-body t-2" hidden ref=${(x) => { noteNone = x; }}>還沒有。按上面的「把它記得的搬進來」，或等它做事時自己學到。</p>
+        <p class="t-body t-2" hidden ref=${(x) => { noteNone = x; }}>${MIND.none}</p>
         <button class="btn btn-soft btn-block" type="button" hidden ref=${(x) => { more = x; }} @click=${() => { all = true; draw(); }}></button>
       </section>
-      <section class="section part" aria-label="它開工前看哪裡">
-        ${SectionHead("它開工前看哪裡", { sub: "照它負責的工作，自己去對的專案找" })}
+      <section class="section part" aria-label=${MIND.see[0]}>
+        ${SectionHead(MIND.see[0], { sub: MIND.see[1] })}
         <div ref=${(x) => { placeHost = x; }}></div>
       </section>
-      <section class="section part" aria-label="它最近做好的">
-        ${SectionHead("它最近做好的")}
+      <section class="section part" aria-label=${MIND.made}>
+        ${SectionHead(MIND.made)}
         <div ref=${(x) => { madeHost = x; }}></div>
       </section>`,
   });

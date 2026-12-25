@@ -400,7 +400,7 @@ test("自己開的專案收掉再開同名的，復原是合起來，不會變�
   assert.deepEqual(M.notesOf("p1").map((n) => n.text), ["留著"]);
 });
 
-test("專案那一頁：關掉的規矩還列得出來，才開得回來；專案在別的地方收掉、復原，畫面會跟著換", () => {
+test("專案那一頁：關掉的規矩還列得出來，才開得回來；專案在別的地方收掉、復原，畫面會跟著換", async () => {
   const { skill } = K.give("以後宣傳圖都要放 logo");
   M.openProject("製圖");
   K.toggleSkill(skill.id);
@@ -408,8 +408,13 @@ test("專案那一頁：關掉的規矩還列得出來，才開得回來；專�
   K.toggleSkill(skill.id);
   assert.equal(M.rulesOf("poster").length, 1);
   assert.deepEqual(M.rulesOf("沒有這個", { off: true }), []);
-  const src = readFileSync(ROOT + "js/console/project.js", "utf8");
-  assert.match(src, /rulesOf\(id, \{ off: true \}\)/, "列的是連關掉的一起");
+  const src = readFileSync(ROOT + "js/console/project.js", "utf8"), { rulesHere } = await import("../js/console/project.js"), here = () => rulesHere(M.getProject("poster")).mine.map((k) => [k.id, k.on]);
+  assert.deepEqual(here(), [[skill.id, true]]);
+  K.toggleSkill(skill.id);
+  assert.deepEqual(here(), [[skill.id, false]], "列的是連關掉的一起");
+  K.toggleSkill(skill.id);
+  K.give("以後每件事都要先檢查一次錯字");
+  assert.deepEqual([here(), rulesHere(M.getProject("poster")).common, rulesHere(M.getProject("all")).common], [[[skill.id, true]], M.rulesOf("all").length, 0], "每件事都要照做的，收在「大家都要知道」，這裡只寫有幾條");
   assert.match(src, /if \(!p\) \{[^}]*nav\.refresh\(\)/, "專案不見了：換成「這個專案收掉了」，不是停在舊的畫面");
   assert.match(src, /memory\.subscribe\(\(\) => \{[^\n]*getProject\(id\)\) nav\.refresh\(\)/, "復原了：換回來");
 });
