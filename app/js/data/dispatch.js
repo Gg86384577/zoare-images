@@ -3727,6 +3727,8 @@ export function doneText(mod, at, window = [9, 22], step) {
 const LV = { P1: 1, P2: 2, P3: 3, P4: 4 };
 /** 這一站只是把話記下來（叫你先不要做的、聽不懂的），沒有真的去做事 */
 export const isJot = (step) => /^先?記下來/.test(step?.text || "");
+/** 這一站手機自己就做完了，不用派給哪個 AI：記下來、時間到提醒你、把東西收進哪個專案 */
+export const bySelf = (step, task) => isJot(step) || /^提醒你：/.test(step?.text || "") || (step?.module === "archive" && !!tuckIn(task?.raw || ""));
 
 const ACTIVE = (t) => !["done", "paused", "cancelled", "draft"].includes(t.state);
 /** 誰先做：你交代的先，每天自動做的（round）最後；再看輕重緩急、期限、先來的 */
@@ -3832,7 +3834,7 @@ export function nowTextOf(t, now, ctx = {}) {
     const open = intoWindow(now, ctx.window);
     if (open > now) return `安靜時段不對外發送，「${mod.name}」${rel(open, now)}繼續`;
   }
-  return `排隊中，下一站「${mod.name}」`;
+  return ctx.ready ? `「${mod.name}」${ctx.ready(t, cur, now)}` : `排隊中，下一站「${mod.name}」`;
 }
 
 /** 正在排除問題的那一站，一句話：「找廠商」在幫「到貨」：拿叫貨單跟廠商核對 */
@@ -3842,27 +3844,28 @@ export function fixText(step) {
 }
 
 /** 這一站做到幾成（0～1） */
-export const pctOf = (s, now) => (s.state === "done" ? 1 : s.state === "run" && s.end > s.start ? Math.min(1, Math.max(0, (now - s.start) / (s.end - s.start))) : 0);
+export const pctOf = (s, now) => (s.state === "done" ? 1 : s.state === "run" && s.end > s.start ? Math.min(s.lease ? 0.94 : 1, Math.max(0, (now - s.start) / (s.end - s.start))) : 0);      // lease＝真的有人在做：回報了才算滿
 
 /** 把任務變成樹狀圖要畫的樣子（treeview.js 吃這個） */
-export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills } = {}) {
-  const st = taskState(t);
-  const steps = (t.steps || []).map((s) => {
+export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills, ready = null } = {}) {
+  const st = taskState(t), turn = ready && !["done", "paused", "cancelled", "draft"].includes(st) ? new Set(activeOf(t.steps || [])) : null;
+  const steps = (t.steps || []).map((s, i) => {
     const mod = BY_ID.get(s.module) || { name: s.module, mono: "?" };
     let when = "";
     if (s.state === "done" && s.end) when = hm(s.end);
-    else if (s.state === "run" && s.end) when = `約 ${hm(s.end)} 好`;
+    else if (s.state === "run" && s.end) when = s.lease && s.end <= now ? "還在做" : `約 ${hm(s.end)} 好`;
     else if (s.state === "wait") when = "等你";
     else if (s.notBefore && s.notBefore > now) when = rel(s.notBefore, now);
     else if (s.state === "todo" && s.avoid?.length && earliestStart(s, now) > now) when = rel(earliestStart(s, now, window), now);
+    else if (s.state === "todo" && turn?.has(i)) when = ready(t, s, now);
     return { id: s.id, module: s.module, bot: s.bot, mono: mod.mono, name: mod.name, tone: mod.tone, text: s.text + (s.note ? `（${s.note}）` : ""), state: s.soon ? "todo" : s.state, soon: !!s.soon,
       gate: !!s.gate && s.state !== "done", gateText: s.gate?.text, hard: !!s.gate?.hard, freed: !!s.freed, fix: s.fix ? { ...s.fix, text: fixText(s) } : null, fixed: s.fixed || [], pct: pctOf(s, now), when, out: s.out || (s.state === "stuck" ? s.why : "") };
   });
   stagesOf(t.steps || []).forEach((stage, n) => stage.forEach((i) => { steps[i].stage = n; }));      // 第幾段：同一段的可以同時做，畫面會排在一起
   const done = steps.filter((s) => s.state === "done").length;
   const end = eta ?? t.eta;
-  const etaText = st === "done" ? (t.doneAt ? `${rel(t.doneAt, now)}完成` : "完成") : st === "paused" ? "" : end ? `預計 ${rel(end, now)}` : "";
-  return { id: t.id, title: t.title, kind: t.kind, state: st, level: t.priority?.level || "P4", done, total: steps.length, etaText, nowText: nowTextOf(t, now, { window, modulesOn, skills }),
+  const etaText = st === "done" ? (t.doneAt ? `${rel(t.doneAt, now)}完成` : "完成") : st === "paused" || (ready && st !== "running") ? "" : end ? `預計 ${rel(end, now)}` : "";      // ready＝真的在做的：要等 AI 來領，還沒開始的不猜幾點好
+  return { id: t.id, title: t.title, kind: t.kind, state: st, level: t.priority?.level || "P4", done, total: steps.length, etaText, nowText: nowTextOf(t, now, { window, modulesOn, skills, ready }),
     recur: t.recur?.text, due: t.due, late: !!(end && t.due && end > t.due && st !== "done"), steps };
 }
 
@@ -3870,10 +3873,10 @@ export function taskView(t, { now = Date.now(), eta, window, modulesOn, skills }
  * 樹狀圖：你 → 調度員 → 交代的任務／排程任務 → 每件事 → 每一站。
  * 回傳 { branches, summary: { running, waiting, stuck, doneToday, total }, dispatcher: 一句話 }
  */
-export function treeOf(state, { now = Date.now(), eta = {} } = {}) {
+export function treeOf(state, { now = Date.now(), eta = {}, ready = null } = {}) {
   const day0 = atTime(now, 0);
   const tasks = (state.tasks || []).filter((t) => t.state !== "draft" && t.state !== "cancelled" && !(t.doneAt && t.doneAt < day0));
-  const views = tasks.map((t) => taskView(t, { now, eta: eta[t.id], window: state.settings?.window, modulesOn: state.modulesOn, skills: state.skills }));
+  const views = tasks.map((t) => taskView(t, { now, eta: eta[t.id], window: state.settings?.window, modulesOn: state.modulesOn, skills: state.skills, ready }));
   const rank = { waiting: 0, stuck: 1, running: 2, queued: 3, paused: 4, done: 5 };
   const sort = (a, b) => rank[a.state] - rank[b.state] || (LV[a.level] || 4) - (LV[b.level] || 4);
   const given = views.filter((v) => v.kind !== "scheduled").sort(sort);

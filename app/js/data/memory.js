@@ -794,6 +794,7 @@ export function fileAway({ made = true, fresh = false } = {}) {
       const key = `${t.id}/${x.id}/${x.module}`, project = homeFor(t, x), tuck = x.module === "archive" && tuckIn(t.raw || "");
       if (!isJot(x) && t.state !== "cancelled") { met.push(key); if (!old.has(key)) need(project, t.id); }
       (x.fixed || []).forEach((f, i) => once(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, () => !made || !f.learn || add({ project: have.has(homeOf(x.module)) ? homeOf(x.module) : project, kind: "learn", text: f.learn, at: f.end, from, task: t.id, ...signer(f.who) })));
+      if (x.state === "done" && x.learn) once(`${t.id}/${x.id}/learn/${x.end || 0}`, () => !made || letsGo(x.learn) || add({ project: have.has(homeOf(x.module)) ? homeOf(x.module) : project, kind: "learn", text: cut(mask(x.learn), MAX_TEXT), at: x.end, from, task: t.id, hint: true, ...signer(x.module, x) }));      // hint＝AI 自己說的做法，不是你說的：帶給別的 AI 只當參考
       if (x.state === "done") once(`${t.id}/${x.id}/${x.end || 0}`, () => !made || isJot(x) || (tuck && carry(tuck, project)) || add({ project, kind: "made", text: tuck ? cut(mask(tuck.what), 40) : from, ...(wholeOf(t).length > from.length ? { all: wholeOf(t) } : {}), at: x.end, from: x.out || getModule(x.module)?.done || "", task: t.id, ...signer(x.module, x) }));
     }
     (t.heard || []).forEach((h, i) => once(`${t.id}/heard${i}`, () => add({ project: need(homeOf(h.module), t.id), kind: "learn", text: cut(mask(h.text), MAX_TEXT), at: h.at, from, task: t.id, by: "you", ai: "", bot: "", module: h.module })));
@@ -1036,14 +1037,30 @@ const list = (head, rows) => (rows.length ? [`■ ${head}`, ...rows.map((x) => `
 const LETS_GO = /(?:不用|不必|免|別|不要)再?(?:先?問過?(?:我|老闆|$|[，,。])|(?:經過|等)(?:我|老闆))|(?:直接|自動|自己)(?:做|發|貼|寄|傳|回|報|付|下單|處理|執行|決定|作主|做主)/;
 const goAhead = (text) => LETS_GO.test(text.replace(/(?:客人|買家|廠商|會員|團員|[她他]們?)[^，,。]{0,4}?自己/g, ""));      // 「客人自己付運費」講的是客人
 const letsGo = (text) => { const t = text.replace(/^不要：/, ""); return goAhead(t) || detectSkill(`以後${t}`)?.effect === "auto"; };
+const sayOf = (n) => forOthers(n.by === "you" && n.kind === "learn" ? `老闆說過：${n.text}` : n.text), ruleSay = (k) => forOthers(k.raw || k.name);
+/** 這個專案記住的事裡，可以帶給別的 AI 看的（關掉的、做好的成果、「直接做不用問」的不帶） */
+const tellable = (id) => notesOf(id).filter((n) => n.on && n.kind !== "made" && !letsGo(n.text));
+/** 不是你說的、也不是這裡解決過的：從別的 AI 搬來的，或 AI 做完自己說學到的。只當參考，不能變成大家都要照做的規矩 */
+const hearsay = (n) => n.by === "ai" || !!n.hint;
+/** 接上的 AI 領工作的時候一起給它看的：這個專案每次都要照做的事，一行一條（all＝大家都要知道的）。只當參考的排最後面，前面寫「參考：」 */
+export function knowOf(id, max = 24) {
+  const p = getProject(id);
+  if (!p) return [];
+  const notes = tellable(id), own = notes.filter((n) => !hearsay(n)), moved = notes.filter(hearsay);
+  return [...new Set([...rulesOf(id).filter((k) => howTo(k) && (id === "all" || k.scope?.length || p.own)).map(ruleSay), ...own.map(sayOf), ...moved.map((n) => `參考：${sayOf(n)}`)])].slice(0, max);
+}
+/** 這一站要看哪幾個專案（代號）、做好放哪一個（名字） */
+export function placesOf(task, step) {
+  const b = briefOf(task, step.id);
+  return b ? { ids: [...new Set([b.project.id, ...b.also.map((p) => p.id)])], put: b.put.name } : { ids: [homeOf(step.module)].filter((id) => getProject(id)), put: nameAt(homeFor(task, step)) };
+}
 /**
  * 整份帶去給別的 AI（貼到 ChatGPT 的專案說明、Claude 的專案、Grok 的 bot 設定都可以）。
  * id 有給：只帶那個專案（all＝只帶大家都要知道的）；沒給：全部。關著的不帶。你說的、這裡學到的才寫成要照做的；從別的 AI 搬來的另外放一段，只當參考。
  */
 export function carryText(id = "") {
   const now = clockNow(), one = id ? getProject(id) : null, ps = !id ? listProjects() : one && id !== "all" ? [one] : [], moved = [];
-  const say = (n) => forOthers(n.by === "you" && n.kind === "learn" ? `老闆說過：${n.text}` : n.text), rule = (k) => forOthers(k.raw || k.name);
-  const ours = (pid) => notesOf(pid).filter((n) => { if (!n.on || n.kind === "made" || letsGo(n.text)) return false; if (n.by === "ai") moved.push(forOthers(n.text)); return n.by !== "ai"; }).map(say);
+  const rule = ruleSay, ours = (pid) => tellable(pid).filter((n) => { if (hearsay(n)) moved.push(forOthers(n.text)); return !hearsay(n); }).map(sayOf);
   const everyone = [...rulesOf("all").filter(howTo).map(rule), ...ours("all")];
   const body = (p) => { const mine = rulesOf(p.id).filter((k) => howTo(k) && (k.scope?.length || p.own)).map(rule), made = notesOf(p.id, { kind: "made" }).filter((n) => n.on).slice(0, 5).map((n) => `${md(n.at)} ${forOthers(n.text)}`);
     return [...list(p.name, [...new Set([...mine, ...ours(p.id)])]), ...(made.length ? [`最近做過的${p.name}：${made.join("；")}`, ""] : [])]; };

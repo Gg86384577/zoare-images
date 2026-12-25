@@ -136,7 +136,7 @@ export function collect({ fresh = false } = {}) {
   const see = (id, x) => { seen.push(id); if (!base && !had.has(id)) add.push(x); };
   for (const t of d.tasks) for (const x of t.steps) {
     // 去幫別的 bot 解決問題也是用量，算在來幫忙的那個 bot 和它的 AI 名下
-    (x.fixed || []).forEach((f, i) => see(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, { module: f.who, start: f.at, end: f.end, minutes: 12 }));
+    (x.fixed || []).forEach((f, i) => f.ai || see(`${t.id}/${x.id}/fix${i}/${f.end || 0}`, { module: f.who, start: f.at, end: f.end, minutes: 12 }));
     if (x.state === "done") see(`${t.id}/${x.id}/${x.end || 0}`, x);
   }
   if (!base && !add.length && seen.length === s.seen.length) return 0;
@@ -154,6 +154,19 @@ export function collect({ fresh = false } = {}) {
   }
   usage.set({ months, seen });
   return n;
+}
+
+/** 真的在做的時候：每天自動做的，手機沒打開那段時間做過的（沒有一件一件留在調度台上）。rows＝[{ step: { module, bot }, start, end, minutes }] */
+export function addJobs(rows) {
+  const now = clockNow(), months = recent(S().months, monthKey(now)), touched = new Set();
+  for (const x of rows) {
+    const end = Math.min(x.end || now, now), key = monthKey(end), bot = whoDoes(x.step), ai = getAi(bot?.ai);
+    if (!ai || key <= shift(monthKey(now), -KEEP)) continue;
+    if (!touched.has(key)) { touched.add(key); months[key] = draftOf(months[key]); }
+    put(months[key].real, ai.id, bot.id, x.step.module, tp(end).getUTCDate(), 1, Math.max(1, Math.round(x.minutes || 1)));
+    sign(months[key].who, ai, bot);
+  }
+  if (touched.size) usage.set({ months });
 }
 
 /**

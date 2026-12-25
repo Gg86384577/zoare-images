@@ -7,7 +7,7 @@ import { hm, rel } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
-import { desk, clockNow, getTask, getSkill, plan, undoRules, toggleSkill } from "../data/console.js";
+import { desk, clockNow, getTask, getSkill, plan, undoRules, toggleSkill, viewCtx } from "../data/console.js";
 import { takeBack } from "../data/handover.js";
 import { getModule, taskView, taskState, periodText, EFFECTS, QUADRANTS, LANES } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, StateTag } from "./treeview.js";
@@ -17,13 +17,12 @@ export { TASK_STATE, LEVEL, StateTag, EFFECTS, QUADRANTS, LANES };
 /** 一件事 → 畫面用的資料（狀態、走到第幾站、預計幾點好、現在在做什麼） */
 export function viewOf(taskOrId, now = clockNow()) {
   const t = typeof taskOrId === "string" ? getTask(taskOrId) : taskOrId;
-  return t ? taskView(t, ctx(now)) : null;
+  return t ? taskView(t, viewCtx(now)) : null;
 }
-const ctx = (now) => ({ now, window: desk.get().settings.window, modulesOn: desk.get().modulesOn, skills: desk.get().skills });
 
 /** 全部的事（不含草稿、取消的），可以只看某種狀態 */
 export function viewsOf({ state, kind } = {}, now = clockNow()) {
-  return desk.get().tasks.filter((t) => t.state !== "draft" && t.state !== "cancelled").map((t) => taskView(t, ctx(now)))
+  return desk.get().tasks.filter((t) => t.state !== "draft" && t.state !== "cancelled").map((t) => taskView(t, viewCtx(now)))
     .filter((v) => (!state || v.state === state) && (!kind || v.kind === kind));
 }
 

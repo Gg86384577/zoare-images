@@ -74,7 +74,7 @@ export function build(mine = null) {
   });
   const rest = BY_LANE.filter((m) => !taken.has(m.id)).map((m) => ({ id: m.id, name: m.name, ai: known.has(HOME[m.id]?.[0]) ? HOME[m.id][0] : ais[0].id, color: HOME[m.id]?.[1] || "ice", mods: [m.id], note: "" }));
   const used = new Set(own.map((b) => b.look).filter(isLook));
-  return { chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief, ...CHIEF_LOOK, ...mine?.chiefLook }, ais, bots: [...own, ...rest].map((b, i) => dress(b, used, i)) };          // 自己取了名字的排前面
+  return { gone: {}, chief: { name: mine?.chief || CHIEF_NAME, named: !!mine?.chief, ...CHIEF_LOOK, ...mine?.chiefLook }, ais, bots: [...own, ...rest].map((b, i) => dress(b, used, i)) };          // 自己取了名字的排前面
 }
 
 /** 存下來的名單先整理過：每個功能剛好一個 bot 負責、bot 都屬於一個還在的 AI、名字不空、都有角色 */
@@ -100,6 +100,9 @@ export const crew = createStore("crew", build(MINE), { version: 1, clean });
 const S = () => crew.get();
 const uid = () => "x" + Math.random().toString(36).slice(2, 8);
 const tidy = (x, max) => [...String(x || "").trim().replace(/\s+/g, " ")].slice(0, max).join("");
+/** bot 的名字最多 8 個中文字；英文、數字比較窄，12 個字母也放得下（zoare-images 不會被切掉） */
+const wide = (x) => [...x].reduce((n, c) => n + (/[ -~]/.test(c) ? 2 : 3), 0);
+const cutName = (x, max = BOT_MAX) => { let out = ""; for (const c of tidy(x, 40)) { if (wide(out + c) > max * 3) break; out += c; } return out.trim(); };
 
 /* ------------------------------------------------------------------ 調度員 */
 
@@ -146,7 +149,7 @@ const sameName = (name, id) => S().bots.some((b) => b.id !== id && b.name === na
  */
 export function saveBot({ id, name, ai, color, look, mat, pic, mods, note } = {}, dropTo) {
   const old = id ? getBot(id) : null;
-  const n = tidy(name ?? old?.name, BOT_MAX);
+  const n = cutName(name ?? old?.name);
   if (!n) throw new Error("幫這個 bot 取個名字");
   if (sameName(n, old?.id)) throw new Error(`已經有一個 bot 叫「${n}」了，換個名字才分得出來`);
   const home = getAi(ai ?? old?.ai);
@@ -189,8 +192,8 @@ export function removeBot(id, dropTo) {
   if (!b) return null;
   const to = heirOf(S().bots, b, dropTo);
   if (!to) throw new Error("至少要留一個 bot");
-  const before = S().bots;
-  crew.set({ bots: before.filter((x) => x.id !== id).map((x) => (x.id === to.id ? { ...x, mods: [...x.mods, ...b.mods] } : x)) });
+  const before = S().bots, gone = b.from ? { gone: Object.fromEntries([[b.from.key, Date.now()], ...Object.entries(S().gone).filter(([k]) => k !== b.from.key)].slice(0, 80)) } : {};      // 你刪掉的專案：它下次再報到才會回來
+  crew.set({ ...gone, bots: before.filter((x) => x.id !== id).map((x) => (x.id === to.id ? { ...x, mods: [...x.mods, ...b.mods] } : x)) });
   return before;
 }
 export const restoreCrew = (bots) => { if (Array.isArray(bots) && bots.length) crew.set({ bots }); };
@@ -211,11 +214,11 @@ export const listJoined = (ai) => listBots(ai).filter((b) => b.from).sort((a, b)
 /** 還可以幫忙做這個功能的專案（負責的那個 bot 不算），手上功能少的先 */
 export const matesOf = (moduleId) => S().bots.filter((b) => b.from && b.also?.includes(moduleId)).sort((a, b) => a.also.length - b.also.length);
 
-// 名字縮短的時候先拿掉的字：「ZOARÉ 商城改版專案」→「商城改版」
-const PLAIN_NAME = /^(?:zoar[eé]|qbi\s*bot)[\s\-_:：｜|]*|[\s\-_:：｜|]*(?:專案|project|repo)$/gi;
+// 名字縮短的時候先拿掉的字：「ZOARÉ 商城改版專案」→「商城改版」。英文的整個留著（zoare-images 是一個名字）
+const PLAIN_NAME = /^(?:zoar[eé]|qbi\s*bot)[\s\-_:：｜|]*(?=[\u4e00-\u9fff])|[\s\-_:：｜|]*(?:專案|project|repo)$/gi;
 function shortName(full, kind) {
-  const base = tidy(full.replace(PLAIN_NAME, ""), BOT_MAX) || tidy(full, BOT_MAX) || (kind === "code" ? "新 Code" : "新專案");
-  for (let i = 1; i < 99; i++) { const n = i === 1 ? base : `${tidy(base, BOT_MAX - String(i).length)}${i}`; if (!sameName(n)) return n; }
+  const base = cutName(full.replace(PLAIN_NAME, "")) || cutName(full) || (kind === "code" ? "新 Code" : "新專案");
+  for (let i = 1; i < 99; i++) { const n = i === 1 ? base : `${cutName(base, BOT_MAX - String(i).length)}${i}`; if (!sameName(n)) return n; }
   return uid();
 }
 /** 看名字和在做什麼，猜它可以幫忙哪些功能。Code 一定會寫程式 */
@@ -232,20 +235,38 @@ export function aiNamed(x) {
  *   ai 哪一家｜kind project 專案、code Code｜name 它原本的名字｜about 在做什麼｜ref 它自己的代號（同一個專案改了名字也認得）
  * 回傳 { bot, fresh 是不是第一次來 }
  */
-export function checkIn({ ai, kind = "project", name, about = "", ref = "", at = Date.now(), also } = {}) {
+export function checkIn({ ai, kind = "project", name, about = "", ref = "", at = Date.now(), seen = at, also } = {}) {
   const home = aiNamed(ai), full = tidy(name, 40), what = kind === "code" ? "code" : "project";
   if (!home) throw new Error("名單上沒有這個 AI");
   if (!full) throw new Error("它叫什麼名字");
   const key = ref ? `${home.id}/${tidy(ref, 80)}` : `${home.id}/${what}/${full}`, old = S().bots.find((b) => b.from?.key === key), text = tidy(about, 120);
   const can = (mods) => [...new Set((also || guessHelp(`${full}，${text}`, what)).filter((m) => getModule(m) && !mods.includes(m)))];
   if (old) {
-    const bot = { ...old, from: { ...old.from, full, about: text || old.from.about, seen: at }, also: also || text ? can(old.mods) : old.also || [] };
+    const bot = { ...old, from: { ...old.from, full, about: text || old.from.about, seen: Math.max(seen, old.from.seen || 0) }, also: also || text ? can(old.mods) : old.also || [] };
     crew.set({ bots: S().bots.map((b) => (b.id === old.id ? bot : b)) });
     return { bot: getBot(old.id), fresh: false };
   }
-  const bot = { id: uid(), name: shortName(full, what), ai: home.id, color: freshColor(home.id), look: nextLook(), mat: "matte", pic: "", mods: [], note: "", from: { key, kind: what, full, about: text, at, seen: at }, also: can([]) };
+  const bot = { id: uid(), name: shortName(full, what), ai: home.id, color: freshColor(home.id), look: nextLook(), mat: "matte", pic: "", mods: [], note: "", from: { key, kind: what, full, about: text, at, seen }, also: can([]) };
   crew.set({ bots: [...S().bots, bot] });
   return { bot: getBot(bot.id), fresh: true };
+}
+/** 多久沒動靜就先收起來：Code 對話做完就不會再回去，專案留久一點。再報到就會回來 */
+const QUIET = { code: 14 * 864e5, project: 60 * 864e5 };
+/**
+ * 伺服器那邊報到過的（live/bots.js 拿回來）整批放進名單：新的加進來，來過的更新；你刪掉的、太久沒動靜的不加；加過、太久沒動靜又沒有分工作的先收起來。
+ * rows＝[{ code 代號, ai, k 哪一種, n 名字, r repo, d 在做什麼, can 做得來的, a 第一次, s 最近一次 }]。回傳這次新加的 [bot]
+ */
+export function joinIn(rows, now = Date.now()) {
+  const fresh = [], old = (kind, at) => now - at > QUIET[kind === "code" ? "code" : "project"];
+  for (const x of rows || []) {
+    const key = `${x?.ai}/${x?.code}`, have = S().bots.find((b) => b.from?.key === key);
+    if (!x?.code || !x.n || !getAi(x.ai) || old(x.k, x.s) || (have ? have.from.seen >= x.s : S().gone[key] >= x.s)) continue;
+    const got = checkIn({ ai: x.ai, kind: x.k, name: x.n, about: x.d, ref: x.code, at: x.a, seen: x.s, also: x.can?.length ? x.can : undefined });
+    if (got.fresh) fresh.push(got.bot);
+  }
+  const keep = S().bots.filter((b) => !b.from || b.mods.length || !old(b.from.kind, b.from.seen));
+  if (keep.length !== S().bots.length) crew.set({ bots: keep });
+  return fresh;
 }
 /** 它又來領工作了：記下時間 */
 export function sawBot(id, at = Date.now()) { const b = getBot(id); if (b?.from) crew.set({ bots: S().bots.map((x) => (x.id === id ? { ...x, from: { ...x.from, seen: Math.max(at, x.from.seen || 0) } } : x)) }); }
@@ -279,7 +300,7 @@ const AI_ALSO = [[/grok/i, "grok\\s*(?:bot)?|gork\\s*(?:bot)?"], [/gpt/i, "chat\
 /** 名單上的名字 → 一條規則。AI 的簡稱也認得（grok、GPT） */
 const nameOfAi = (a) => [esc(a.name), ...AI_ALSO.filter(([re]) => re.test(a.name)).map(([, x]) => x)].join("|");
 /** 這個功能交給這個 AI 的話，給它底下哪一個 bot：做同一類事的先，再來是手上最少的 */
-function seatIn(aiId, moduleId) {
+export function seatIn(aiId, moduleId) {
   const lane = getModule(moduleId).lane, kin = (b) => b.mods.filter((m) => getModule(m)?.lane === lane).length;
   return [...S().bots.filter((b) => b.ai === aiId)].sort((a, b) => (kin(b) > 0) - (kin(a) > 0) || a.mods.length - b.mods.length)[0] || null;
 }
