@@ -430,12 +430,21 @@ async function ordersOf(env, uids) {
   }
   return (await readMany(env, uniq(ids).map((id) => "o:" + id))).filter((o) => uids.includes(o.uid));
 }
-/** 帳要留（多少錢、買什麼、什麼時候），是誰的不留 */
+/** 帳要留（多少錢、買什麼、什麼時候），是誰的不留：後五碼和轉帳的時間對得回銀行那一筆，寄件代碼查得到收件人，一起拿掉 */
 const faceless = (o, x) => {
   const n = { ...o, uid: x, lineName: "已刪除帳號", form: { ...o.form, name: "", phone: "", addr: "", note: "" }, gone: 1 };
-  for (const k of ["memo", "track", "rid"]) delete n[k];
+  for (const k of ["memo", "track", "rid", "paid5"]) delete n[k];
+  if (o.payInfo) n.payInfo = { method: o.payInfo.method, amount: o.payInfo.amount };
+  if (o.sh) n.sh = Object.fromEntries(Object.entries(o.sh).map(([m, s]) => { const { track, ...rest } = s || {}; return [m, rest]; }));
   return n;
 };
+/** LINE 的名字 → 誰（老闆用名字下指令用的）。改過名字的人不只一筆，舊的那幾筆只有翻過整份才找得到；剛寫的可能還沒列出來，知道的名字也直接看一次 */
+async function dropNames(env, uids, names) {
+  const keys = names.map((x) => "n:" + x); let cursor;
+  do { const r = await env.SESSIONS.list({ prefix: "n:", cursor }); keys.push(...r.keys.map((k) => k.name)); cursor = r.list_complete ? null : r.cursor; } while (cursor);
+  const who = await getMany(env, keys);
+  await each([...who].filter(([, u]) => uids.includes(u)).map(([k]) => k), (k) => env.SESSIONS.delete(k));
+}
 /** 機器人在 LINE 記的：聊天紀錄、暱稱、標籤、身分、提醒… */
 const CHAT = ["h:", "s:", "nm:", "na:", "last:", "iq:", "f:", "tg:", "org:", "ci:", "c3:", "ctq:", "cty:", "care:done:"];
 const MINE = ["cp:", "tier:", "tx:", "txh:", "txr:", "pk:", "pr:u:", "ol:", "bag:shop:", "bag:mall:"];
@@ -464,7 +473,7 @@ async function erase(env, ctx, deps, b) {
     const ym = (n) => new Date(Date.now() + 8 * 3600e3 - n * 31 * DAY).toISOString().slice(0, 7);
     await each([...MINE, ...(isLine(u) ? CHAT : [])].map((k) => k + u).concat(uniq([ym(0), ym(1), ym(2)]).map((m) => `sc:${u}:${m}`)), (k) => env.SESSIONS.delete(k));
   }
-  if (isLine(me)) for (const n of names) if ((await env.SESSIONS.get("n:" + n)) === me) await env.SESSIONS.delete("n:" + n);
+  if (uids.some(isLine)) await dropNames(env, uids, names);
   await each(uids.flatMap((u) => ["ou:" + u, "dgu:" + u, "wn:" + u, "idl:" + u, "idr:" + u]), (k) => env.SESSIONS.delete(k));
   await kick(env, deps, [...rec.ids, me]);
   return J({ ok: true });

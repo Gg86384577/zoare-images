@@ -25,14 +25,20 @@ test("回的連結：打開就是教怎麼裝的那一頁，先留在 LINE 裡�
   assert.deepEqual(links(two).map((u) => u.pathname), ["/app/", "/desk/"]); assert.equal(links(two)[1].searchParams.get("t"), `${OWNER}.sig`); assert.match(two, /只有你的帳號能用/); assert.equal(screenReply(one).ok, true, "過得了紅線");
 });
 
-async function line(text, uid, source) {
-  const store = new Map([["owner", OWNER]]), sent = [], real = globalThis.fetch;
+async function line(text, uid, source, kept = {}) {
+  const store = new Map([["owner", OWNER], ...Object.entries(kept)]), sent = [], real = globalThis.fetch;
   const env = { LINE_CHANNEL_SECRET: "test", LINE_CHANNEL_ACCESS_TOKEN: "x", ANTHROPIC_API_KEY: "x", CATALOG_URL: "https://example.com/catalog.json", SESSIONS: { get: async (k, t) => { const v = store.get(k) ?? null; return t === "json" && v != null ? JSON.parse(v) : v; }, put: async (k, v) => { store.set(k, String(v)); }, delete: async (k) => { store.delete(k); }, list: async () => ({ keys: [], list_complete: true }) } };
   let asked = 0;
   globalThis.fetch = async (url, o = {}) => { url = String(url); if (url.includes("api.line.me")) { if (o.body && url.includes("/message/")) sent.push(...(JSON.parse(o.body).messages || [])); return Response.json({ displayName: "小明", sentMessages: [] }); } if (url.includes("anthropic")) asked++; return url.includes("catalog.json") ? new Response("[]") : new Response("{}"); };
   try { await handleEvent(env, { type: "message", replyToken: "r1", source: source || { type: "user", userId: uid }, message: { type: "text", id: "m1", text } }); } finally { globalThis.fetch = real; }
-  return { env, asked, text: sent.map((m) => m.text || "").join("\n") };
+  return { env, asked, store, text: sent.map((m) => m.text || "").join("\n") };
 }
+
+test("LINE 記的「問過什麼」只留 90 天、「問過哪些系列」只留 180 天：一筆一筆算，常常來問的人，舊的也會不見", async () => {
+  const DAY = 86400e3, now = Date.now(), at = (d) => now - d * DAY, q = [{ at: at(89), t: "快三個月前" }, { at: at(91), t: "三個月以前" }, { at: at(240), t: "很久以前" }], tg = { 三麗鷗: at(181), 角落小夥伴: at(179) };
+  const { store } = await line("吉伊卡哇還有嗎", UID, undefined, { ["iq:" + UID]: JSON.stringify(q), ["tg:" + UID]: JSON.stringify(tg) });
+  assert.deepEqual(JSON.parse(store.get("iq:" + UID)).map((x) => x.t), ["吉伊卡哇還有嗎", "快三個月前"]); assert.deepEqual(Object.keys(JSON.parse(store.get("tg:" + UID))).sort(), ["吉伊卡哇", "角落小夥伴"].sort());
+});
 
 test("LINE：客人只拿到自己的商城連結；老闆多拿到 QBI bot；群組裡不回（連結帶著登入，不能貼在群組）", async () => {
   const a = await line("裝到手機", UID); assert.match(a.text, new RegExp(`/app/\\?t=${UID}\\.`)); assert.doesNotMatch(a.text, /desk|QBI/); assert.equal(a.asked, 0, "不用問 AI");

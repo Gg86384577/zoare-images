@@ -440,6 +440,22 @@ test("刪除帳號：帳還在、是誰不見了；券、許願、照片、通�
   assert.equal((await enter(s, "google", "sub-1")).fresh, true, "再來就是新的客人"); assert.ok((await buildData(s.env, s.deps)).orders.some((x) => x.id === f.b), "後台還打得開、看得到那張單"); assert.match(await s.boss(f.b + " 通知 你好"), /./);
 });
 
+test("刪除帳號：訂單上找得到是誰的（後五碼、轉帳的時間、寄件代碼）也不留；帳還是一樣", async () => {
+  const f = await family(), { s, g } = f, o0 = s.raw(f.b); await g.post("/shop/cancel", { id: f.dg });
+  s.m.set("o:" + f.b, JSON.stringify({ ...o0, paid5: "58213", paid5At: "2026-12-20 21:08", payShot: true, payInfo: { method: "轉帳", amount: o0.total, to: "000-0000-0000", from5: "58213", time: "2026/12/20 21:07:33" } }));
+  assert.match(await s.boss(f.b + " 分批出貨 全部 E63045678901"), /^好👌/); const was = s.raw(f.b); assert.match(JSON.stringify(was), /58213/); assert.match(JSON.stringify(was), /E63045678901/); const money = (await buildData(s.env, s.deps)).stats;
+  assert.deepEqual(await g.post("/shop/auth/delete", { sure: true }), { status: 200, ok: true }); const o = s.raw(f.b);
+  assert.doesNotMatch(JSON.stringify([...s.m]), /58213|21:07:33|E63045678901/); assert.deepEqual(o.payInfo, { method: "轉帳", amount: was.total }); assert.deepEqual([o.total, o.lines, o.paidAt, o.status, Object.keys(o.sh)], [was.total, was.lines, was.paidAt, "已出貨", Object.keys(was.sh)]);
+  assert.ok(Object.values(o.sh).every((x) => x.at && !("track" in x))); assert.deepEqual((await buildData(s.env, s.deps)).stats, money, "後台的營業額一樣");
+});
+
+test("刪除帳號：在 LINE 改過名字的，以前的名字也一起刪，不會再收到湊單邀請", async () => {
+  const s = setup({ "n:小晴": LINE, "n:晴晴手作": LINE, "n:小貝": LINE2, "n:小貝二號": LINE2, ["wn:" + LINE]: "晴晴手作" }), me = await lineTicket(s, LINE, "晴晴手作");
+  assert.equal((await s.as(me.t).post("/shop/auth/delete", { sure: true })).ok, true); assert.deepEqual(s.has(/^n:/), ["n:小貝", "n:小貝二號"].sort()); assert.deepEqual(s.has(new RegExp(LINE)), []); assert.ok(![...s.m.values()].includes(LINE));
+  // Google 登入的沒有在 LINE 說過話：不用去翻名單
+  const z = setup({ "n:小貝": LINE2 }), b = await enter(z, "google", "77"); let looked = 0; const list = z.env.SESSIONS.list; z.env.SESSIONS.list = (o) => { if (o.prefix === "n:") looked++; return list(o); }; assert.equal((await z.as(b.t).post("/shop/auth/delete", { sure: true })).ok, true); assert.equal(looked, 0); assert.ok(z.m.has("n:小貝"));
+});
+
 test("刪到一半資料庫壞掉：再按一次會接著刪完，不會留下個資", async () => {
   const ready = async () => { const f = await family(); await f.s.boss(f.b + " 已出貨 E1"); await f.g.post("/shop/cancel", { id: f.dg }); f.s.trip.n = 0; return f; };
   const c = await ready(); await c.g.post("/shop/auth/delete", { sure: true }); const steps = c.s.trip.n; assert.ok(steps > 25);

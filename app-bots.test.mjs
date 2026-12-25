@@ -220,6 +220,18 @@ test("每天自動做的：還在等老闆回答的列給它看、不會被擠�
   clock = NOON + 26 * HOUR; assert.equal(codeIn(await u.call("grok", "next_work")), "", "說好那一天不做"); clock = NOON + 50 * HOUR; assert.match(codeIn(await u.call("grok", "next_work")), /^d-cs@/);
 });
 
+test("換一家 AI 接手：老闆那句話、這一步要做什麼、標題裡的電話、email、長號碼都不帶過去，而且跟它說少了什麼；原本那一家看得到整句", async () => {
+  const told = { t: "查王小姐 0912345678 的訂單", raw: "幫王小姐查訂單，她電話 0912-345-678，信箱 wang@example.com，收件帳號 1234567890123456", say: "查王小姐 0912345678 的訂單到哪了", note: "找不到就打 0912 345 678" }, secret = /0912|wang@example\.com|1234567890123456/;
+  const s = await setup(); await s.plan({ jobs: [job("a/s1", told)] }); const got = String(await s.call("claude", "next_work")); assert.equal(codeIn(got), "a/s1", "ChatGPT 還沒接上，Claude 先做");
+  assert.doesNotMatch(got, secret); assert.ok(got.includes("老闆說：「幫王小姐查訂單，她電話 （電話不帶過去），信箱 （email 不帶過去），收件帳號 （號碼不帶過去）」"), got); assert.match(got, /原本是分給 ChatGPT 的.*沒有帶過來.*stuck/);
+  botsReset(); const mine = await setup(); await mine.plan({ jobs: [job("a/s1", told)] }); const own = String(await mine.call("chatgpt", "next_work")); assert.ok(own.includes(told.raw) && own.includes(told.say) && own.includes(told.note)); assert.doesNotMatch(own, /沒有帶過來/);
+  // 老闆同意照著送出去的那一份：一個字都不能動，接手的拿到的是原樣（遮了，送出去的就是壞的）
+  botsReset(); const ok = await setup(); await ok.plan({ jobs: [job("a/s1", { ...told, g: { t: "回客人", ok: true, draft: "王小姐您好，包裹到了，有問題請打 0912-345-678" } })] }); const sent = String(await ok.call("claude", "next_work"));
+  assert.ok(sent.includes("內容不要改：\n王小姐您好，包裹到了，有問題請打 0912-345-678")); assert.ok(sent.includes("她電話 （電話不帶過去）"));
+  // 沒有電話的工作：接手的看到的跟原本一樣，不用多一句
+  botsReset(); const plain = await setup(); await plain.plan({ jobs: [job("a/s1")] }); assert.doesNotMatch(String(await plain.call("claude", "next_work")), /沒有帶過來|不帶過去/);
+});
+
 test("每一件的紀錄留得比分配表久；換人做的時候，卡住的原因也不帶電話", async () => {
   const s = await setup(); await s.plan({ jobs: [job("a/s1")] }); await s.call("claude", "next_work"); await s.call("claude", "report", { job: "a/s1", state: "stuck", text: "打 0912-345-678 沒人接" }); const t = await s.call("chatgpt", "next_work"); assert.ok(t.includes("Claude 試過，卡在：打 （電話不帶過去） 沒人接"));
   assert.ok(BOTS.keep * 24 * HOUR > BOTS.stale); for (const [k, ttl] of s.puts.filter(([k]) => k.startsWith("qb:w:"))) assert.equal(ttl, BOTS.keep * 86400, k);

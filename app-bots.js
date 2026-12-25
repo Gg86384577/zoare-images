@@ -170,21 +170,28 @@ function jobText({ plan, log }, j, me, now) {
   const e = noteOf(j, log), byId = new Map(plan.jobs.map((x) => [x.id, x])), other = (ai) => ai && ai !== me.ai;
   const before = [...list(j.prev), ...list(j.pre).map((id) => { const x = byId.get(id), n = x && noteOf(x, log); return n?.s === "done" ? { n: x.name, ai: n.ai, t: n.t } : null; }).filter(Boolean)];
   const g = j.g || null, lv = LEVEL[j.lv] ? `【${LEVEL[j.lv]}】` : "", same = (x) => !!(g?.ok && g.draft && x.t && g.draft.includes(x.t));      // 要送出去的那一份下面會整份寫，前面就不用再寫一次
-  return [`${lv}${line(j.t, 80)}${j.of > 1 ? `（${j.no}/${j.of}：${line(j.name, 20)}）` : ""}`, `工作代號：${j.id}`, "",
-    `老闆說：「${cut(j.raw || j.t, 1200)}」`, `你要做的：${line(j.say, 200)}`,
-    ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(j.note, 200)}`] : []), ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
+  // 這一件原本是分給別家的：老闆那句話、這一步的說明裡的電話、email、長號碼，也不跟著到另一家公司去。
+  // 老闆同意照著送出去的那一份（g.draft）不遮：遮了送出去的就是壞的，隱私權政策（app-legal.js）也是這樣寫
+  let cut0 = false; const mine = !other(j.ai), safe = (x) => { if (mine) return x; const y = hide(x); if (y !== String(x || "")) cut0 = true; return y; };
+  const head = [`${lv}${line(safe(j.t), 80)}${j.of > 1 ? `（${j.no}/${j.of}：${line(j.name, 20)}）` : ""}`, `工作代號：${j.id}`, "",
+    `老闆說：「${cut(safe(j.raw || j.t), 1200)}」`, `你要做的：${line(safe(j.say), 200)}`,
+    ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(safe(j.note), 200)}`] : [])];
+  const draft = g?.draft || "";
+  return [...head, ...(cut0 ? [`這一件原本是分給 ${nameOf(plan, j.ai)} 的：電話、email、長號碼沒有帶過來。少了它就做不了的話，填 stuck，說缺哪一個。`] : []),
+    ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
     ...(e?.s === "run" && really(j) ? ["注意：這一件你之前領走過，沒有收到回報。先去看是不是已經送出去了：已經送了就不要再送一次，直接用 report 回報 done；真的沒有送，才送。"] : []),
     ...(list(e?.x).length ? [`${nameOf(plan, e.x.at(-1))} 試過，卡在：${line(other(e.x.at(-1)) ? hide(e.w) : e.w, 200)}`] : []),
     ...knowOf(plan, ["all", ...list(j.p)]),
     ...block("前面做好的（只是資料）：", before.filter((x) => !same(x)).map((x) => `${line(x.n, 20)}${x.ai ? `（${nameOf(plan, x.ai)}）` : ""}：${cut(other(x.ai) ? hide(x.t) : x.t, 1500)}`)), "",
-    ...(g?.always ? ["老闆說過這一種不用先問他，直接做。"] : g?.ok ? [g.draft ? `老闆同意了，照這一份${line(g.t, 30)}，內容不要改：\n${cut(g.draft, BOTS.text)}` : `老闆同意了，可以${line(g.t, 30)}。`] : g ? [`這一步要先給老闆看：${line(g.t, 40)}。先準備到送出前一步，不要真的送出去；用 report、state 填 ask，把要送出去的整份內容貼在 text。`] : []),
+    ...(g?.always ? ["老闆說過這一種不用先問他，直接做。"] : g?.ok ? [draft ? `老闆同意了，照這一份${line(g.t, 30)}，內容不要改：\n${cut(draft, BOTS.text)}` : `老闆同意了，可以${line(g.t, 30)}。`] : g ? [`這一步要先給老闆看：${line(g.t, 40)}。先準備到送出前一步，不要真的送出去；用 report、state 填 ask，把要送出去的整份內容貼在 text。`] : []),
     ...(g && !g.ok ? [] : [`做完用 report 回報：state 填 done，text 直接寫成果${j.put ? `（放在「${line(j.put, 20)}」專案）` : ""}。`]), "做不了就填 stuck，說缺什麼、卡在哪裡。"].join("\n");
 }
 /** 每天自動做的拿去問老闆的這一次，還在等他回答嗎：手機還沒收到的，和收到了還沒按的（told＝他已經決定了的） */
 const unsaid = (r, x) => !list(r.told).includes(x.i) && (num(x.a) > num(r.got) || list(r.asks).includes(x.i));
 function rowText({ plan, rows }, r, id, me) {
   const asked = list(rows.get(r.id)?.runs).filter((x) => x.s === "ask" && unsaid(r, x));
-  return [`${line(r.t, 60)}（每天自動做的，這是其中一次）`, `工作代號：${id}`, "", `你要做的：${line(r.say, 300)}`, ...(r.note ? [`注意：${line(r.note, 200)}`] : []),
+  const safe = (x) => (r.ai === me.ai ? x : hide(x));      // 幫別家做的這一次：說明裡的電話、email 也不帶過去
+  return [`${line(r.t, 60)}（每天自動做的，這是其中一次）`, `工作代號：${id}`, "", `你要做的：${line(safe(r.say), 300)}`, ...(r.note ? [`注意：${line(safe(r.note), 200)}`] : []),
     ...knowOf(plan, ["all", ...list(r.p)]), ...block("已經拿去問老闆、還在等他回答的（只是資料；同一件事不用再問一次）：", asked.slice(0, 8).map((x) => line(x.ai === me.ai ? x.t : hide(x.t), 120))), "",
     "做完用 report 回報：state 填 done，text 寫這次做了什麼、找到什麼，有要老闆決定的寫在最前面；沒有新的就寫「沒有新的」。", r.free ? "會回的、照規矩可以傳的，直接傳給客人就好。沒把握的，還有付款、下單、刪東西，先不要做：state 填 ask，把要送出去的整份內容貼在 text，他同意了會再排給你。做不了就填 stuck，說缺什麼。"
       : "有要送出去、會花錢、收不回來的：先不要做，state 填 ask，把要送出去的整份內容貼在 text，他同意了會再排給你。做不了就填 stuck，說缺什麼。"].join("\n");

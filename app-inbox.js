@@ -70,7 +70,8 @@ async function load(env, uid) {
   const raw = await env.SESSIONS.get("inbox:" + uid);
   try { const v = JSON.parse(raw || "[]"); return Array.isArray(v) ? v.filter(good) : []; } catch (e) { return []; }
 }
-const blend = (...lists) => { const by = new Map(); for (const n of lists.flat()) if (!by.has(n.id)) by.set(n.id, n); return [...by.values()].sort((a, b) => b.at - a.at).slice(0, INBOX.keep); };
+/** 合起來，新的在前面。放太久的（180 天）一則一則算：常常有新通知的人，舊的也要會不見 */
+const blend = (...lists) => { const by = new Map(), old = Date.now() - INBOX.days * 86400e3; for (const n of lists.flat()) if (n.at > old && !by.has(n.id)) by.set(n.id, n); return [...by.values()].sort((a, b) => b.at - a.at).slice(0, INBOX.keep); };
 /** 這台機器剛寫的：接連兩則（已付款、資源包）的時候，第二次可能還讀不到第一則，一起寫回去才不會掉 */
 const RECENT = new Map();
 const recent = (uid, now = Date.now()) => (RECENT.get(uid) || []).filter((x) => now - x.when < FRESH).map((x) => x.note);

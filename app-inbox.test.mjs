@@ -13,6 +13,8 @@ function kv(init = {}) {
     put: async (k, v) => { n.put++; if (bad.put > 0) { bad.put--; throw new Error("KV PUT failed: 429"); } m.set(k, String(v)); }, delete: async (k) => { m.delete(k); } } } };
 }
 const say = (text) => [{ type: "text", text }];
+/** 假的時間：從一天前開始算 */
+const T = Date.now() - 86400e3;
 const push = (env, to, text) => holdPush(env, Array.isArray(to) ? MANY : PUSH, { to, messages: say(text) });
 test.beforeEach(() => forgetRecent());
 
@@ -62,24 +64,30 @@ test("接連兩則（已付款、資源包），第二次還讀到舊的：兩�
 });
 
 test("最多留 50 則，新的在前面；壞掉的內容當作沒有", async () => {
-  const s = kv(); const all = Array.from({ length: 60 }, (_, i) => ({ id: "n" + i, at: 1000 + i, t: "第 " + i }));
+  const s = kv(); const all = Array.from({ length: 60 }, (_, i) => ({ id: "n" + i, at: T + 1000 + i, t: "第 " + i }));
   await addNotes(s.env, G, all); const { notes } = await notesOf(s.env, G); assert.equal(notes.length, INBOX.keep); assert.equal(notes[0].t, "第 59");
-  forgetRecent(); s.m.set("inbox:" + A, "{壞掉"); assert.deepEqual((await notesOf(s.env, A)).notes, []); s.m.set("inbox:" + A, JSON.stringify([{ id: 1 }, null, { id: "ok", at: 5, t: "好的" }])); assert.equal((await notesOf(s.env, A)).notes.length, 1);
+  forgetRecent(); s.m.set("inbox:" + A, "{壞掉"); assert.deepEqual((await notesOf(s.env, A)).notes, []); s.m.set("inbox:" + A, JSON.stringify([{ id: 1 }, null, { id: "ok", at: T + 5, t: "好的" }])); assert.equal((await notesOf(s.env, A)).notes.length, 1);
+});
+
+test("超過 180 天的通知不留：看不到，下一則進來的時候也不會跟著寫回去", async () => {
+  const s = kv(), old = { id: "old", at: Date.now() - (INBOX.days + 1) * 86400e3, t: "半年前的" }, ok = { id: "ok", at: Date.now() - (INBOX.days - 1) * 86400e3, t: "還在的" };
+  s.m.set("inbox:" + G, JSON.stringify([ok, old])); assert.deepEqual((await notesOf(s.env, G)).notes.map((n) => n.id), ["ok"]);
+  await push(s.env, G, "新的一則"); assert.deepEqual(JSON.parse(s.m.get("inbox:" + G)).map((n) => n.t), ["新的一則", "還在的"]);
 });
 
 test("看過了：之後才來的還是沒看過；記過的時間不會往回退", async () => {
-  const s = kv(); await addNotes(s.env, G, [{ id: "a", at: 100, t: "一" }, { id: "b", at: 200, t: "二" }]); assert.equal((await notesOf(s.env, G)).unread, 2);
-  await markSeen(s.env, G, 100); assert.equal((await notesOf(s.env, G)).unread, 1); await markSeen(s.env, G, 200); assert.equal((await notesOf(s.env, G)).unread, 0);
-  await markSeen(s.env, G, 100); assert.equal(s.m.get("ibs:" + G), "200"); await markSeen(s.env, G, "壞"); await markSeen(s.env, G, undefined); assert.equal(s.m.get("ibs:" + G), "200");
+  const s = kv(), last = String(T + 200); await addNotes(s.env, G, [{ id: "a", at: T + 100, t: "一" }, { id: "b", at: T + 200, t: "二" }]); assert.equal((await notesOf(s.env, G)).unread, 2);
+  await markSeen(s.env, G, T + 100); assert.equal((await notesOf(s.env, G)).unread, 1); await markSeen(s.env, G, T + 200); assert.equal((await notesOf(s.env, G)).unread, 0);
+  await markSeen(s.env, G, T + 100); assert.equal(s.m.get("ibs:" + G), last); await markSeen(s.env, G, "壞"); await markSeen(s.env, G, undefined); assert.equal(s.m.get("ibs:" + G), last);
   await markSeen(s.env, G, Date.now() + 9e9); assert.ok(Number(s.m.get("ibs:" + G)) <= Date.now(), "手機時間快的，不會把以後的也當成看過");
 });
 
 test("合在一起：通知搬過去，再搬一次不會變兩份；看過的記號取新的", async () => {
-  const s = kv(); await addNotes(s.env, G, [{ id: "a", at: 100, t: "一" }, { id: "b", at: 200, t: "二" }]); await markSeen(s.env, G, 200); await addNotes(s.env, U, [{ id: "c", at: 150, t: "原本的" }]); await markSeen(s.env, U, 150);
+  const s = kv(); await addNotes(s.env, G, [{ id: "a", at: T + 100, t: "一" }, { id: "b", at: T + 200, t: "二" }]); await markSeen(s.env, G, T + 200); await addNotes(s.env, U, [{ id: "c", at: T + 150, t: "原本的" }]); await markSeen(s.env, U, T + 150);
   const copy = s.m.get("inbox:" + G); await moveNotes(s.env, G, U);
   let r = await notesOf(s.env, U); assert.deepEqual(r.notes.map((n) => n.id), ["b", "c", "a"]); assert.equal(r.unread, 0); assert.equal(s.m.has("inbox:" + G), false); assert.equal(s.m.has("ibs:" + G), false);
   s.m.set("inbox:" + G, copy); await moveNotes(s.env, G, U); r = await notesOf(s.env, U); assert.equal(r.notes.length, 3);
-  assert.equal(await moveNotes(s.env, A, U), 0); await addNotes(s.env, A, [{ id: "z", at: 9, t: "z" }]); s.bad.put = 3; await assert.rejects(moveNotes(s.env, A, U)); assert.ok(s.m.has("inbox:" + A), "搬不過去：原本的還在");
+  assert.equal(await moveNotes(s.env, A, U), 0); await addNotes(s.env, A, [{ id: "z", at: T + 9, t: "z" }]); s.bad.put = 3; await assert.rejects(moveNotes(s.env, A, U)); assert.ok(s.m.has("inbox:" + A), "搬不過去：原本的還在");
   await dropNotes(s.env, U); assert.deepEqual((await notesOf(s.env, U)).notes, []);
 });
 

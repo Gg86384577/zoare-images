@@ -75,7 +75,7 @@ const DESK = {
     ], p: ["不收集：位置、通訊錄、廣告識別碼。"] },
     { h: "會交給誰", li: [
       ["Cloudflare", "網站和資料放在它的伺服器，機器可能在台灣以外的地方。它也會留幾天的連線紀錄。"],
-      ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱和長號碼會先遮掉。"],
+      ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱和長號碼會先遮掉；你同意照著送出去的那一份，會原樣交給它。"],
       ["Apple", "iPhone 的語音辨識和 Siri，照你在 iPhone 裡的設定。"],
     ] },
     { h: "放多久", rows: [["手機上的", "留到你清掉，或刪掉 app"], ["要給 AI 做的工作", "伺服器上只留最新的一份"], ["AI 做完的結果", `伺服器上 ${day(D.job)}；每天自動做的 ${day(D.row)}`], ["訂單和客人", "跟 ZOARÉ 商城的隱私權政策一樣"]] },
@@ -84,7 +84,7 @@ const DESK = {
   ],
   en: ["QBI bot is an internal work app used by ZOARÉ to manage orders and assign work to AI assistants. Real orders and customer data can be opened only with the owner's own key.",
     "Tasks, schedules and notes are kept on the device; work meant for a connected AI service is also placed on our server. Speech is captured only after the microphone button is tapped and is turned into text by iOS speech recognition; audio is never recorded or stored. Order and customer data is used only for bookkeeping, purchasing and shipping. We do not collect location, contacts or advertising identifiers, show ads or track users.",
-    `Data is hosted on Cloudflare. Work is shared only with the AI services the owner connects (Claude, ChatGPT, Grok, Muse). Their results are kept on the server for ${D.job} days.`],
+    `Data is hosted on Cloudflare. Work is shared only with the AI services the owner connects (Claude, ChatGPT, Grok, Muse). When a different service takes a task over, phone numbers, e-mail addresses and long numbers are removed first, except in text the owner has approved to be sent as written. Their results are kept on the server for ${D.job} days.`],
 };
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

@@ -1297,10 +1297,13 @@ async function noteContact(env, uid, interest) {
     if (cats.size) {
       let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + uid)) || "{}"); } catch (e) {}
       for (const k of cats) tg[k] = Date.now();
-      await env.SESSIONS.put("tg:" + uid, JSON.stringify(tg), { expirationTtl: 180 * 86400 });
+      await putTags(env, uid, tg);
     }
   }
 }
+/** 保留幾天是一筆一筆算的：常常來問的人，舊的也要會不見（隱私權政策寫的天數） */
+const tooOld = (at, days) => Date.now() - at > days * 86400e3;
+const putTags = (env, uid, tg) => env.SESSIONS.put("tg:" + uid, JSON.stringify(Object.fromEntries(Object.entries(tg).filter(([, at]) => !tooOld(at, 180)))), { expirationTtl: 180 * 86400 });
 // 依系列找客人：興趣標籤＋訂過該系列商品的客人
 async function audience(env) {
   const owner = await env.SESSIONS.get("owner");
@@ -1385,14 +1388,14 @@ async function logInquiry(env, uid, line) {
   if (!env.SESSIONS || !line) return;
   if (!(await env.SESSIONS.get("nm:" + uid))) { try { await rememberName(env, uid); } catch (e) {} await env.SESSIONS.put("nm:" + uid, "1", { expirationTtl: 86400 }); }
   let q = []; try { q = JSON.parse((await env.SESSIONS.get("iq:" + uid)) || "[]"); } catch (e) {}
-  q.unshift({ at: Date.now(), t: line.slice(0, 80) });
+  q = q.filter((x) => !tooOld(x.at, 90)); q.unshift({ at: Date.now(), t: line.slice(0, 80) });
   await env.SESSIONS.put("iq:" + uid, JSON.stringify(q.slice(0, 20)), { expirationTtl: 90 * 86400 });
   // 訊息裡提到的角色／系列也記成興趣（例如「酷洛米相框還有嗎」→ 三麗鷗）
   const cats = catsOf({ n: line }).filter((k) => k !== "其他");
   if (cats.length) {
     let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + uid)) || "{}"); } catch (e) {}
     for (const k of cats) tg[k] = Date.now();
-    await env.SESSIONS.put("tg:" + uid, JSON.stringify(tg), { expirationTtl: 180 * 86400 });
+    await putTags(env, uid, tg);
   }
 }
 async function nameOf(env, uid) {
@@ -1435,7 +1438,7 @@ async function inquiryCommand(env, t) {
     if (bad.length) return `找不到系列：${bad.join("、")}\n可以用：${names.join("、")}`;
     let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + fr.uid)) || "{}"); } catch (e) {}
     for (const k of want) tg[k] = Date.now();
-    await env.SESSIONS.put("tg:" + fr.uid, JSON.stringify(tg), { expirationTtl: 180 * 86400 });
+    await putTags(env, fr.uid, tg);
     return `好👌 ${fr.name} 已標記：${Object.keys(tg).join("、")}\n之後這些系列有新品，會自動傳給他`;
   }
   const rm = t.match(/^(.+?)\s+(取消標記|刪標籤)\s+(.+)$/);
@@ -1443,7 +1446,7 @@ async function inquiryCommand(env, t) {
     const fr = await findUid(env, rm[1]); if (fr.error) return fr.error;
     let tg = {}; try { tg = JSON.parse((await env.SESSIONS.get("tg:" + fr.uid)) || "{}"); } catch (e) {}
     for (const k of rm[3].split(/[,，、\s]+/)) delete tg[k];
-    await env.SESSIONS.put("tg:" + fr.uid, JSON.stringify(tg), { expirationTtl: 180 * 86400 });
+    await putTags(env, fr.uid, tg);
     return `好👌 ${fr.name} 目前標記：${Object.keys(tg).join("、") || "（無）"}`;
   }
   return null;
