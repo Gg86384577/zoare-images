@@ -1,0 +1,73 @@
+# 手機原生 app（iPhone）
+
+兩個 app，畫面全部用 SwiftUI 寫，沒有任何一頁是網頁：
+
+| app | 給誰 | Bundle id | 小工具 |
+| --- | --- | --- | --- |
+| **ZOARÉ** | 客人、開店的 VIP | `tw.zoare.mall` | 我的訂單、快結單 |
+| **QBI bot** | 老闆 | `tw.zoare.qbibot` | 用講的交代、等你處理、做到哪了；控制中心一顆麥克風 |
+
+iPhone 要 iOS 17 以上。iOS 18 多了「照片放大」的換頁和控制中心按鈕，iOS 26 是真的液態玻璃；舊的 iOS 一樣能用，樣子普通一點。
+
+## 怎麼分工
+
+**畫面是 Swift，規則跟網頁版共用同一份。** 價格、門檻、湊單、調度、每一句話怎麼寫，都在 `app/js/`。`tools/build.mjs` 把它們打包成一支 `brain.js` 放進 app，
+在手機裡跑（JavaScriptCore，看不到、也不連去哪裡）。改一條規則，網頁和 iPhone 一起變。
+
+```
+brain/            大腦：網頁版的規則＋「每一頁要顯示什麼」
+  env.js          手機上沒有的東西補上（存資料、連網路、時間）
+  host.js         跟 Swift 之間的窗口：ZO_VIEW 問這一頁要什麼、ZO_ACT 做一件事
+  shim/           取代網頁版裡碰畫面的那四支
+  shop/ desk/     商城、QBI bot 的每一頁
+  tests/          假的 iPhone（phone.mjs）＋真的伺服器程式（server.mjs），不用 Mac 就能測
+ios/
+  Common/         兩個 app、四個小工具都用：顏色、字、字型、共用資料夾
+  Shared/         兩個 app 都用：外殼、大腦、登入、按鈕、玻璃、共用零件
+  Zoare/ QBI/     各自的頁面
+  ZoareGlance/ QBIGlance/      小工具長什麼樣子（app 裡「小工具」那一頁的預覽也用這份）
+  ZoareWidgets/ QBIWidgets/    小工具本身
+  QBITests/       把小工具真的放到模擬 iPhone 的桌面上、真的按
+  Config/         Info.plist、權限
+  Packs/          打包出來的東西，不進 git
+tools/
+  build.mjs       打包大腦、商品資料、照片
+  shots.sh        在 Mac 上編好、打開模擬器、一頁一頁拍照（要拍哪些：shots.txt、shots-desk.txt）
+  fonts.py        重做字型檔
+```
+
+`Common`、`Shared`、`Zoare`… 都是跟著資料夾走的：加一個 `.swift` 檔不用改專案檔。
+
+## 怎麼跑
+
+```
+npm ci && npm test          # 打包＋測規則（不用 Mac）
+open ios/Zoare.xcodeproj    # 在 Mac 上：選 ZOARE 或 QBI，按執行（要先 npm run build）
+tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-office|桌面' 只拍幾頁
+```
+
+推上 GitHub 會自動做同樣的事（`.github/workflows/ios.yml`）：先測規則，再用 GitHub 的 Mac 編譯、拍照，照片印在紀錄裡。
+提交說明寫一行「拍照：名字|名字」就只拍那幾頁；寫了「桌面」會把小工具放到桌面上真的按一次。
+
+## 示範和正式
+
+`ZO_LIVE`（專案的 Build Settings）空的＝**示範**：資料都是編的，存在手機裡。填網站的網址（`https://…`）＝**正式**：接真的商品、訂單、登入、AI。
+
+正式版要動之前，網站要先更新到有這幾個功能的版本（三種登入、`/admin/api/bots`、`/bot/…`）。
+
+## 幾條規矩
+
+- 花錢、收不回來的事，Siri 和小工具都不能直接做，一定要打開 app 看過再按。
+- 小工具拿不到後台的鑰匙，也不連網路：app 離開畫面時存一份「現在看得到什麼」，小工具只讀那一份。鎖定畫面只寫幾件，不寫內容。
+- 鑰匙、登入都放在 iPhone 的鑰匙圈；登出就清掉，小工具也跟著清空。
+- 大腦回給 Swift 的欄位跟 Swift 的 struct 要一模一樣，`shape.test.mjs`、`walk.mjs` 會把每一頁都對一次。
+- 句子裡的中文標點要用 `Text(字串)`（`Common/Words.swift` 會補上語言），不然句號會跑到正中間。
+
+## 上架前還要做的
+
+1. Apple Developer Program（要本人申請），建好兩個 Bundle id 和它們的 App Group、Sign in with Apple。
+2. 登入：Google 的 Web Client ID、LINE Developers 填 iOS 的 Bundle id。
+3. App Store Connect 的 API 金鑰放進 GitHub 的 Secrets，才能從 GitHub 送到 TestFlight。
+4. 隱私權政策的網頁、給審查用的示範帳號。
+5. 在真的 iPhone 上試過：麥克風、嘿 Siri、鎖定畫面和控制中心的小工具、三種登入、收得到更新。
+   這幾樣模擬器做不到，到現在都**還沒有在真的 iPhone 上跑過**。
