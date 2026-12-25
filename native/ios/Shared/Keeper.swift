@@ -48,17 +48,20 @@ import WidgetKit
         let end = { @MainActor in if ticket != .invalid { app.endBackgroundTask(ticket); ticket = .invalid } }
         ticket = app.beginBackgroundTask(withName: "glance") { end() }
         Task { await keep(shell); end() }
-        if shell.live, shell.stage == .inside { plan() }
+        if shell.live { if shell.stage == .inside { plan() } else { rest() } }
     }
     private static func plan() {
         let r = BGAppRefreshTaskRequest(identifier: look)
         r.earliestBeginDate = .now.addingTimeInterval(gap)
         try? BGTaskScheduler.shared.submit(r)
     }
-    /// iPhone 讓我們在背後看一下：跟伺服器對一次，存一份新的
+    /// 登出了：沒有東西好看，不用再約。下次登入、離開畫面的時候會重新約
+    private static func rest() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: look) }
+    /// iPhone 讓我們在背後看一下：跟伺服器對一次，存一份新的。先約好下一次再看：這次剛好沒有網路，也不會從此就不看了
     static func wake() async {
-        guard let shell = Shell.current, await shell.ready(), shell.live else { return }
+        guard let shell = Shell.current, shell.live else { return }
         plan()
+        guard await shell.ready() else { if scene(shell) != nil { rest() }; return }
         _ = try? await shell.brain.act("glanceSync")
         await keep(shell)
     }

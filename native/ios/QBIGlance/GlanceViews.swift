@@ -7,6 +7,7 @@ import WidgetKit
 //   等你處理（WaitView）    幾件等你、最急的是哪幾件
 //   做到哪了（RunView）     誰在做、走到第幾步
 // 鎖定畫面上的只寫幾件、哪個 bot 在做，不寫內容：那裡誰都看得到。
+// 主畫面的這幾種，手機鎖著也可能看得到（往右滑的今天、充電待機）：寫了內容的字都標成 privacySensitive，要不要遮照 iPhone 的設定。
 
 // MARK: 用講的交代
 
@@ -92,6 +93,7 @@ struct WaitView: View {
     static func back(_ g: Glance?) -> Color { g.page((g?.wait.n ?? 0) > 0 ? "lemon" : "cover") }
     private var n: Int { p.g?.wait.n ?? 0 }
     private var rows: [Glance.Row] { p.g?.wait.rows ?? [] }
+    @Environment(\.redactionReasons) private var hidden
     var body: some View {
         Dressed(inside: p.inside) { skin in
             if p.family == .accessoryCircular {
@@ -113,9 +115,9 @@ struct WaitView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: 0) { count(skin); Spacer(minLength: 4); if let r = rows.first { SlatePic(k: r.face, side: 42) } }
                     Spacer(minLength: 4)
-                    Text(rows.first?.title ?? "").font(.caption.weight(.semibold)).foregroundStyle(skin.ink).lineSpacing(2).lineLimit(2)
+                    Text(rows.first?.title ?? "").font(.caption.weight(.semibold)).foregroundStyle(skin.ink).lineSpacing(2).lineLimit(2).privacySensitive()
                 }
-                .accessibilityElement(children: .ignore).accessibilityLabel("\(n) 件等你處理。最急的是：\(rows.first?.title ?? "")")
+                .accessibilityElement(children: .ignore).accessibilityLabel(hidden.contains(.privacy) ? "\(n) 件等你處理" : "\(n) 件等你處理。最急的是：\(rows.first?.title ?? "")")
             }
         }
     }
@@ -125,7 +127,7 @@ struct WaitView: View {
     private func row(_ r: Glance.Row, _ skin: Coat) -> some View {
         HStack(spacing: 9) {
             SlatePic(k: r.face, side: 30)
-            VStack(alignment: .leading, spacing: 1) { Text(r.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(skin.ink); Text(r.sub).font(.system(size: 11)).foregroundStyle(skin.soft) }.lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) { Text(r.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(skin.ink); Text(r.sub).font(.system(size: 11)).foregroundStyle(skin.soft) }.lineLimit(1).privacySensitive()
         }
         .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
@@ -149,6 +151,9 @@ struct RunView: View {
     static func back(_ g: Glance?) -> Color { g.page((g?.run.rows.isEmpty ?? true) ? "cover" : "sky") }
     private var rows: [Glance.Work] { p.g?.run.rows ?? [] }
     private var n: Int { p.g?.run.n ?? 0 }
+    @Environment(\.redactionReasons) private var hidden
+    /// 唸給看不到的人聽的：畫面上遮起來的，也不能唸出來
+    private func name(_ w: Glance.Work) -> String { hidden.contains(.privacy) ? "" : "\(w.title)。" }
     private var title: String { n > 0 ? "\(n) 件在做" : rows.isEmpty ? "現在沒有事在跑" : "\(rows.count) 件排著" }
     var body: some View {
         Dressed(inside: p.inside) { skin in
@@ -173,7 +178,7 @@ struct RunView: View {
     private func one(_ w: Glance.Work, _ skin: Coat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) { Text(title).font(.caption.weight(.bold)); Spacer(minLength: 6); Text(p.g?.when(p.now) ?? "").font(.system(size: 11)).foregroundStyle(skin.soft) }.foregroundStyle(skin.ink)
-            Text(w.title).font(.ming(17, .headline)).foregroundStyle(skin.ink).lineSpacing(1).lineLimit(2).minimumScaleFactor(0.85).padding(.top, 5)
+            Text(w.title).font(.ming(17, .headline)).foregroundStyle(skin.ink).lineSpacing(1).lineLimit(2).minimumScaleFactor(0.85).privacySensitive().padding(.top, 5)
             Spacer(minLength: 4)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(w.crew.enumerated()), id: \.element.id) { i, m in
@@ -185,7 +190,7 @@ struct RunView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(title)。\(w.title)。\(now(w))")
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(title)。\(name(w))\(now(w))")
     }
     /// 正在做的是誰、走到第幾步
     private func now(_ w: Glance.Work) -> String {
@@ -216,14 +221,14 @@ struct RunView: View {
             Bough(last: last).stroke(skin.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).frame(width: 30).padding(.leading, 21)
             SlatePic(k: m?.face ?? "", side: 38).padding(.leading, -8)
             VStack(alignment: .leading, spacing: 4) {
-                Text(w.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(skin.ink).lineLimit(2).lineSpacing(1).minimumScaleFactor(0.9)
+                Text(w.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(skin.ink).lineLimit(2).lineSpacing(1).minimumScaleFactor(0.9).privacySensitive()
                 Text(now(w)).font(.system(size: 11)).foregroundStyle(skin.soft).lineLimit(1)
                 if w.segs.count > 1 { HStack(spacing: 3) { ForEach(Array(w.segs.enumerated()), id: \.offset) { _, s in Capsule().fill(s == "todo" ? skin.track : s == "run" ? skin.ink.opacity(0.55) : skin.ink).frame(height: 4) } }.frame(maxWidth: 150) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, minHeight: 76, maxHeight: 92).contentShape(Rectangle())
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(w.title)。\(now(w))")
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(name(w))\(now(w))")
     }
     private func idle(_ skin: Coat) -> some View {
         HStack(spacing: 16) {

@@ -5,6 +5,7 @@ import WidgetKit
 //   我的訂單（MineView）  哪一批要你處理、什麼時候寄、湊到幾成
 //   快結單（SoonView）    倒數自己會跳，時間到了換下一個
 // 放在桌面上旁邊的人也看得到：我的訂單不寫金額；鎖定畫面只寫走到哪，不寫買了什麼。
+// 手機鎖著也可能看得到主畫面的這幾種（往右滑的今天、充電待機）：訂單標成 privacySensitive，要不要遮照 iPhone 的設定。
 
 // MARK: 我的訂單
 
@@ -15,6 +16,7 @@ struct MineView: View {
         return g.page(r.need ? "lemon" : r.pct != nil ? "cover" : "sky")
     }
     private var rows: [Glance.Row] { p.g?.rows ?? [] }
+    @Environment(\.redactionReasons) private var hidden
     var body: some View {
         Dressed(inside: p.inside) { skin in
             if p.family == .accessoryCircular { ring }
@@ -24,7 +26,7 @@ struct MineView: View {
                     switch p.family {
                     case .systemLarge: large(r, skin)
                     case .systemMedium: medium(r, skin)
-                    default: small(r, skin)
+                    default: small(r, skin).privacySensitive()
                     }
                 } else { none(g, skin) }
             }
@@ -98,8 +100,8 @@ struct MineView: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(spoken(r))
     }
     /// 點哪一批就打開那張訂單
-    @ViewBuilder private func hit<V: View>(_ r: Glance.Row, @ViewBuilder _ v: () -> V) -> some View { if p.inside { v() } else { Link(destination: Way.order(r.order)) { v() } } }
-    private func spoken(_ r: Glance.Row) -> String { "\(r.tag)，\(r.title)。\(r.sub)" }
+    @ViewBuilder private func hit<V: View>(_ r: Glance.Row, @ViewBuilder _ v: () -> V) -> some View { if p.inside { v() } else { Link(destination: Way.order(r.order)) { v().privacySensitive() } } }
+    private func spoken(_ r: Glance.Row) -> String { hidden.contains(.privacy) ? "我的訂單" : "\(r.tag)，\(r.title)。\(r.sub)" }
     private func none(_ g: Glance, _ skin: Coat) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: "shippingbox").font(.system(size: 28, weight: .medium))

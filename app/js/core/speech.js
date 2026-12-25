@@ -122,7 +122,7 @@ export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, o
     if (!on || closing) return;
     closing = why;
     clearTimeout(timers.quiet);
-    set("last", () => settle(why), 700);
+    set("last", () => settle(why), 1500);      // 辨識交完就馬上往下（end）；網路慢的時候最多等這麼久，免得「…，取消」只收到前半句
     try { engine?.stop(); } catch { settle(why); }
   }
   function away() { if (doc.hidden) settle("away"); }

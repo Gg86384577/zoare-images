@@ -139,18 +139,19 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         case .level(let x): power = Swift.max(power * 0.7, x)
         case .words(let t): my.live = t; join()
         case .over(let why):
-            if !my.closing.isEmpty { settle(my.closing, .silent) }                        // 收工了，最後幾個字也到了
-            else if let why { settle("done", my.rounds > 1 ? .silent : why) }
-            else if my.rounds > 12 { settle("done", .silent) }
+            if !my.closing.isEmpty { wrap(my.closing) }                        // 收工了，最後幾個字也到了
+            else if let why { wrap("done", my.rounds > 1 ? .silent : why) }
+            else if my.rounds > 12 { wrap("done") }
             else { my.parts.append(my.live); my.live = ""; later(100) { [weak self] in self?.listen() } }          // 辨識自己停了：他可能還要說，接著聽
         }
     }
+    private var ears: Args { ["before": .str(my.before), "parts": .strings(my.parts + [my.live])] }
     /// 一段一段的字接成一句話（怎麼接、還沒說完要不要多等，大腦決定）
     private func join() {
         my.asked += 1
         let mine = my.turn, n = my.asked
         Task {
-            guard let x = try? await shell.brain.view("ear", ["before": .str(my.before), "parts": .strings(my.parts + [my.live])], as: EarText.self), my.turn == mine, n == my.asked, phase == .listen else { return }
+            guard let x = try? await shell.brain.view("ear", ears, as: EarText.self), my.turn == mine, n == my.asked, phase == .listen else { return }
             if x.text == said { return }
             my.heard = true; paused = false; full = x.full; my.first?.cancel()
             withAnimation(.linear(duration: 0.18)) { said = x.text }
@@ -163,9 +164,17 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     /// 說完了：請辨識收工，再等一下最後幾個字
     private func close(_ why: String) {
         guard phase == .listen, my.closing.isEmpty else { return }
-        my.closing = why; my.quiet?.cancel()
+        my.closing = why; my.quiet?.cancel(); power = 0
         ear.finish()
-        later(700) { [weak self] in self?.settle(why, .silent) }
+        later(1500) { [weak self] in self?.wrap(why) }
+    }
+    /// 最後幾個字也接上才算說完：「…，取消」只收到前半句，會變成馬上去做。辨識交完了、等太久都會到這裡，先到的算
+    private func wrap(_ why: String, _ kind: Ear.Why = .silent) {
+        let mine = my.turn
+        Task {
+            if let x = try? await shell.brain.view("ear", ears, as: EarText.self), my.turn == mine, x.text != said { my.heard = true; full = x.full; said = x.text }
+            if my.turn == mine { settle(why, kind) }
+        }
     }
     private func settle(_ why: String, _ kind: Ear.Why) {
         guard phase == .listen else { return }

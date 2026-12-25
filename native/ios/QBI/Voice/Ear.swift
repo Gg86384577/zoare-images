@@ -11,6 +11,8 @@ final class Ear: @unchecked Sendable {
     private let engine = AVAudioEngine(), tongue = SFSpeechRecognizer(locale: Locale(identifier: "zh-TW")), gate = NSLock()
     private var ask: SFSpeechAudioBufferRecognitionRequest?, job: SFSpeechRecognitionTask?
     private var turn = 0, on = false
+    /// 麥克風現在開著嗎（Mouth 要看：開著的時候不能把聲音還回去，會連麥克風一起關掉）
+    private(set) nonisolated(unsafe) static var hearing = false
     /// 常講的詞（bot、專案、角色的名字）：先告訴辨識，比較不會聽成同音的字
     var hints: [String] = []
 
@@ -54,7 +56,7 @@ final class Ear: @unchecked Sendable {
             let n = Self.loud(b)
             Task { @MainActor in tell(.level(n)) }
         }
-        on = true
+        on = true; Self.hearing = true
         engine.prepare(); try engine.start()
     }
     private func feed(_ b: AVAudioPCMBuffer) { gate.lock(); let r = ask; gate.unlock(); r?.append(b) }
@@ -66,7 +68,7 @@ final class Ear: @unchecked Sendable {
     private func quiet() {
         gate.lock(); ask = nil; gate.unlock()
         guard on else { return }
-        on = false
+        on = false; Self.hearing = false
         engine.inputNode.removeTap(onBus: 0); engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -106,14 +108,21 @@ final class Ear: @unchecked Sendable {
         Task { try? await Task.sleep(for: .seconds(3)); if now == mine, self.start != nil { over(false) } }
     }
     private var keep: AVSpeechUtterance?
-    func hush() { now = nil; start = nil; end = nil; if box.isSpeaking { box.stopSpeaking(at: .immediate) } }
+    /// 不唸了。等它真的停下來，再讓別的 app 的音樂恢復大小聲；那時候已經在聽、又在唸別的，就先不還
+    func hush() {
+        guard now != nil else { return }
+        now = nil; start = nil; end = nil
+        if box.isSpeaking { box.stopSpeaking(at: .immediate) }
+        Task { try? await Task.sleep(for: .milliseconds(300)); if now == nil { rest() } }
+    }
     private func over(_ ok: Bool) {
         let done = end
         if box.isSpeaking { box.stopSpeaking(at: .immediate) }
         now = nil; start = nil; end = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        rest()
         done?(ok)
     }
+    private func rest() { if !Ear.hearing { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) } }
     private static let voice: AVSpeechSynthesisVoice? = {
         let all = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "zh-TW" && !$0.identifier.contains("eloquence") && !$0.voiceTraits.contains(.isNoveltyVoice) }
         return all.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "zh-TW")
