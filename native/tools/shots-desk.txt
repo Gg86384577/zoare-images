@@ -31,3 +31,14 @@ q-chief       | -screen bots -panel chief            | 1
 q-look        | -screen bots -panel botEdit -params '{"id":"copy"}' -look look | 2
 q-look-mat    | -screen bots -panel botEdit -params '{"id":"copy"}' -look mat | 1
 q-look-color  | -screen bots -panel botEdit -params '{"id":"copy"}' -look color | 1
+q-plan        | -screen schedule                     | 3
+q-plan-line   | -screen schedule -params '{"view":"timeline"}' | 3
+q-plan-recur  | -screen schedule -params '{"view":"recur"}' | 3
+q-plan-job    | -screen schedule -panel job -job 0   | 1
+q-plan-quad   | -screen schedule -panel quad -params '{"id":"P3"}' | 1
+q-plan-turn   | -screen schedule -panel repeat -params '{"id":"r1"}' | 1
+q-plan-every  | -screen schedule -panel every -params '{"id":"d-cs"}' | 2
+q-link        | -screen link                         | 3
+q-link-muse   | -screen link -params '{"ai":"muse"}' | 3
+q-siri        | -screen siri                         | 4
+q-siri-go     | -screen siri -params '{"id":"go"}'   | 1

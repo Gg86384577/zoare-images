@@ -11,7 +11,9 @@ import * as E from "../js/console/everyday.js";
 import { sayChanges } from "../js/data/say.js";
 import { takeDaily } from "../js/data/dailysay.js";
 import { memory } from "../js/data/memory.js";
-import { planTask, MIN } from "../js/data/dispatch.js";
+import { planTask, matchModules, MIN } from "../js/data/dispatch.js";
+import { spoken } from "../js/data/say.js";
+import { pctOf, spentOf, markOf } from "../js/data/floor.js";
 import { sp } from "../js/core/format.js";
 
 /** 調度台是空的，只有每天自動做的那四件 */
@@ -107,4 +109,21 @@ test("畫面上的字：每一種狀態都說得清楚，沒有奇怪的數字�
   look("剛打開"); assert.equal(E.everyRows()[0].line, "下一次 14:01"); K.tick(6 * MIN); look("正在做"); assert.equal(E.everyRows()[0].line, "正在做第 1 次");
   K.tick(5 * HOUR); look("做了一陣子"); assert.ok(/^回客人 \d+、海巡 \d+、看訂單 \d+/.test(E.everyLine().text), E.everyLine().text);
   used("grok", 86); used("muse", 100, 2); for (let i = 0; i < 40 && row("patrol").state === "run"; i++) K.tick(MIN); look("快不夠、用完"); assert.equal(E.everyRows()[1].gap, "先停一下"); D.setEvery("d-cs", 30); D.setPace("more"); look("自己選"); D.setDaily(false); look("關掉"); assert.equal(E.everyRows().length, 0); assert.equal(E.everyLine().on, false);
+});
+
+test("現在做一次：不等下一次的時間，馬上排一件急的；正在做的不會多排，功能關著先說，按了復原就收回", () => {
+  const busy = () => K.desk.get().tasks.filter((t) => t.now === "d-patrol" && !["done", "cancelled"].includes(t.state)), next = () => row("patrol").r.next, was = next();
+  const dry = D.dailyNow("d-patrol", { dry: true }); assert.ok(dry.made && !busy().length, "先看看：什麼都沒動"); assert.match(E.nowSay(dry), /這就去海巡/);
+  const got = D.dailyNow("d-patrol"); assert.equal(busy().length, 1); assert.equal(got.made.priority.level, "P3"); assert.equal(got.made.priority.urgent, true); assert.ok(next() >= was && next() >= K.clockNow() + row("patrol").pace.every * MIN, "平常那一次往後排，不會馬上又做一次");
+  assert.match(K.desk.get().feed[0].text, /現在就做：/); const again = D.dailyNow("d-patrol"); assert.ok(again.busy && !again.made); assert.equal(busy().length, 1); assert.match(E.nowSay(again), /正在做|已經排好/);
+  K.cancel(got.made.id); assert.equal(busy().length, 0); K.toggleModule("patrol", false); const shut = D.dailyNow("d-patrol"); assert.ok(shut.shut && !shut.made); assert.match(E.nowSay(shut), /關著/); assert.equal(D.dailyNow("沒有這件"), null);
+});
+test("「去看新品」「有沒有新貨」：是去看廠商；講的是新品的文案、照片、賣得怎樣，就不是", () => {
+  for (const t of ["去看新品", "看一下有沒有新品", "幫我查一下今天的新品", "檢查新品", "看看有沒有新貨"]) assert.deepEqual(matchModules(t), ["vendor"], t);
+  for (const t of ["幫我看新品賣得怎麼樣", "幫我看新品的照片", "看新品的貼文", "看新品到貨了沒", "整理新品", "找新品的尺寸"]) assert.ok(!matchModules(t).includes("vendor"), t);
+});
+test("唸出來的字：括號、直線、NT$、2–3 都換成用講的；真的 AI 在做的，寫做了多久，不寫做到幾成", () => {
+  assert.equal(spoken("「發文」｜等你同意", "NT$1,200，2–3 週"), spoken("發文，等你同意", "1,200 元，2 到 3 週")); assert.ok(!/[「」｜–]|NT\$/.test(spoken("「A」｜NT$30 1–2 天")));
+  const at = NOW, step = { start: at, end: at + 10 * MIN }; assert.equal(pctOf(step, at + 5 * MIN), 50); assert.equal(pctOf({ ...step, lease: at + 30 * MIN }, at + 5 * MIN), null);
+  assert.deepEqual([0, 5, 59, 60, 125].map((m) => spentOf(at, at + m * MIN)), ["剛剛", "5 分", "59 分", "1 小時", "2 小時"]); assert.equal(markOf({ pct: null, start: at }, at + 7 * MIN), "7 分"); assert.equal(markOf({ pct: 42, start: at }, at), "42%");
 });
