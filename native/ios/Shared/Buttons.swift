@@ -42,7 +42,7 @@ extension ButtonStyle where Self == CardPress { static var card: CardPress { .in
 
 /// 選項：一顆一顆的膠囊，選到的是黑的
 struct Chip: View {
-    var text: String, icon: String?, on = false, more = false
+    var text: String, icon: String? = nil, on = false, more = false
     let run: () -> Void
     var body: some View {
         Button(action: run) {
@@ -65,6 +65,7 @@ struct Chip: View {
 /// 加減數量：照訂購單位跳。長按會一直加
 struct Counter: View {
     let n: Int, unit: String, minus: Bool, plus: Bool
+    var tall: CGFloat = 54
     let change: (Int) -> Void        // -1｜+1
     var body: some View {
         HStack(spacing: 0) {
@@ -72,14 +73,14 @@ struct Counter: View {
             Text("\(n)").font(.fat(22)).contentTransition(.numericText(value: Double(n))).frame(minWidth: 40).animation(.slap, value: n)
             side("plus", plus, "多一組") { change(1) }
         }
-        .frame(height: 54)
+        .frame(height: tall)
         .background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }
         .sensoryFeedback(.selection, trigger: n)
         .accessibilityElement(children: .ignore).accessibilityLabel("數量").accessibilityValue("\(n) \(unit)")
         .accessibilityAdjustableAction { d in if d == .increment, plus { change(1) } else if d == .decrement, minus { change(-1) } }
     }
     private func side(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: icon).font(.system(size: 16, weight: .bold)).frame(width: 46, height: 54).contentShape(Rectangle()) }
+        Button(action: run) { Image(systemName: icon).font(.system(size: 16, weight: .bold)).frame(width: 46, height: tall).contentShape(Rectangle()) }
             .buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.3).accessibilityLabel(say)
     }
 }

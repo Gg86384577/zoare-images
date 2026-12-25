@@ -125,8 +125,8 @@ struct Bar: View {
 /// 1、2、3 的圓圈
 struct Num: View {
     let n: Int
-    var size: CGFloat = 30
-    var body: some View { Text("\(n)").font(.slim(size * 0.46)).frame(width: size, height: size).background { Circle().fill(Color.shelf) }.accessibilityHidden(true) }
+    var size: CGFloat = 30, on = false        // on＝黑底白字
+    var body: some View { Text("\(n)").font(.slim(size * 0.46)).foregroundStyle(on ? Color.paper : .ink).frame(width: size, height: size).background { Circle().fill(on ? Color.ink : .shelf) }.accessibilityHidden(true) }
 }
 
 /// 灰底、圓角的一塊
@@ -174,7 +174,8 @@ struct ToastView: View {
 
 /// 大腦用的圖示名字 → iPhone 內建的圖示
 enum Icon {
-    private static let map = ["check": "checkmark.circle.fill", "alert": "exclamationmark.triangle.fill", "cart": "cart.fill", "store": "storefront.fill", "eye": "eye.fill", "heart": "heart.fill", "chat": "message.fill", "star": "star.fill", "x": "xmark", "refresh": "arrow.clockwise", "trash": "trash.fill", "copy": "doc.on.doc.fill", "box": "shippingbox.fill", "clock": "clock.fill", "user": "person.fill", "undo": "arrow.uturn.backward"]
+    private static let map = ["check": "checkmark.circle.fill", "alert": "exclamationmark.triangle.fill", "cart": "cart.fill", "store": "storefront.fill", "eye": "eye.fill", "heart": "heart.fill", "chat": "message.fill", "star": "star.fill", "x": "xmark", "refresh": "arrow.clockwise", "trash": "trash.fill", "copy": "doc.on.doc.fill", "box": "shippingbox.fill", "clock": "clock.fill", "user": "person.fill", "undo": "arrow.uturn.backward",
+                              "send": "paperplane.fill", "swap": "arrow.left.arrow.right", "truck": "truck.box.fill", "coin": "dollarsign.circle.fill", "info": "info.circle.fill", "globe": "globe.asia.australia.fill", "scale": "scalemass.fill", "bag": "bag.fill", "plus": "plus", "image": "photo", "link": "link", "plane": "airplane", "hourglass": "hourglass", "crown": "crown.fill"]
     static func name(_ n: String) -> String { map[n] ?? "info.circle.fill" }
 }
 

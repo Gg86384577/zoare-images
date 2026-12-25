@@ -35,7 +35,6 @@ private struct HomeBody: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
             .refreshable { await shell.act("reload") }
-            .task { if Launch.scroll > 0, Launch.screen == nil { try? await Task.sleep(for: .seconds(1)); reader.scrollTo("s\(Int(Launch.scroll))", anchor: .top) } }
         }
         .background(Color.paper)
     }

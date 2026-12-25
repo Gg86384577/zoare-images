@@ -1,13 +1,24 @@
-# 名字 | 打開 app 帶的參數（-signed 示範登入、-screen 哪一頁、-params 帶什麼、-do 先做什麼、-scroll 捲到第幾段）
-login        |
-home-jp      | -signed
-home-jp2     | -signed -scroll 2
-home-jp3     | -signed -scroll 4
-home-women   | -signed -do '[["line",{"line":"women"}]]'
-home-daigou  | -signed -do '[["line",{"line":"daigou"}]]'
-home-daigou2 | -signed -do '[["line",{"line":"daigou"}]]' -scroll 2
-browse       | -signed -screen browse
-browse-q     | -signed -screen browse -params '{"q":"沒有這個東西"}'
-product      | -signed -screen product -params '{"id":"p046"}'
-product2     | -signed -screen product -params '{"id":"p046"}' -scroll 1
-product3     | -signed -screen product -params '{"id":"p046"}' -scroll 2
+# 名字 | 打開 app 帶的參數（-signed 示範登入、-screen 哪一頁、-params 帶什麼、-nth 第幾張單、-do 先做什麼）| 往下拍幾個畫面
+login      | | 1
+home-jp    | -signed | 5
+home-women | -signed -do '[["line",{"line":"women"}]]' | 2
+home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 4
+browse     | -signed -screen browse | 2
+browse-q   | -signed -screen browse -params '{"q":"沒有這個東西"}' | 1
+product    | -signed -screen product -params '{"id":"p046"}' | 4
+dproduct   | -signed -screen dproduct -params '{"id":"d02"}' | 4
+wproduct   | -signed -screen wproduct -params '{"id":"w09"}' | 4
+cart       | -signed -do '[["cartAdd",{"id":"p031","qty":6}],["cartAdd",{"id":"p079","qty":12}]]' -screen cart | 3
+cart-none  | -signed -screen cart | 1
+checkout   | -signed -do '[["cartAdd",{"id":"p031","qty":12}],["cartAdd",{"id":"p079","qty":24}]]' -screen checkout -params '{"line":"jp"}' | 3
+orders     | -signed -screen orders | 2
+order-pay  | -signed -screen order -nth 0 | 3
+order-fee  | -signed -screen order -nth 1 | 2
+order-go   | -signed -screen order -nth 6 | 2
+paid       | -signed -screen paid -nth 0 | 2
+me         | -signed -screen me | 4
+pools      | -signed -screen pools | 2
+member     | -signed -screen member | 4
+wish       | -signed -screen wish | 2
+wish-mine  | -signed -screen wish -params '{"tab":"mine"}' | 1
+help       | -signed -screen help | 3

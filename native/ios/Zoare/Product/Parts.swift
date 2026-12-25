@@ -5,7 +5,7 @@ import SwiftUI
 /// 商品大圖：可以左右滑，下面有頁點。點一下放大看
 struct Gallery: View {
     let shots: [Shot], page: String
-    var height: CGFloat = 350
+    var height: CGFloat = 350, look: Binding<Int?> = .constant(nil)
     @Environment(Shell.self) private var shell
     @State private var at: Int? = 0
     @State private var big = false
@@ -22,6 +22,7 @@ struct Gallery: View {
         }
         .scrollTargetBehavior(.paging).scrollIndicators(.hidden).scrollPosition(id: $at).frame(height: height)
         .onTapGesture { big = true }
+        .onChange(of: look.wrappedValue) { _, i in if let i { withAnimation(.glide) { at = i }; look.wrappedValue = nil } }
         .overlay(alignment: .bottom) {
             if shots.count > 1 { HStack(spacing: 6) { ForEach(0..<min(shots.count, 12), id: \.self) { i in Capsule().fill(Color.ink.opacity(i == at ?? 0 ? 1 : 0.22)).frame(width: i == at ?? 0 ? 18 : 7, height: 7) } }.animation(.slap, value: at).padding(.bottom, 14).accessibilityHidden(true) }
         }
@@ -43,6 +44,55 @@ struct Loupe: View {
             .gesture(MagnifyGesture().onChanged { zoom = min(4, max(1, $0.magnification)) }.onEnded { _ in withAnimation(.slap) { zoom = 1 } })
             .simultaneousGesture(DragGesture(minimumDistance: 30).onChanged { if abs($0.translation.height) > abs($0.translation.width) * 1.5 { pull = max(0, $0.translation.height) } }.onEnded { if $0.translation.height > 120 { dismiss() } else { withAnimation(.slap) { pull = 0 } } })
             .overlay(alignment: .topTrailing) { Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 46, height: 46).glass(Circle(), tap: true) }.buttonStyle(.card).padding(18).accessibilityLabel("關閉") }
+    }
+}
+
+/// 三種商品頁同一個架子：大圖 → 品名、價格、規格 → 一段一段 → 貼在最下面的購買單
+struct ProductPage<Top: View, Rest: View, Foot: View>: View {
+    let id: String, title: String, series: String, by: [String], line: String, shots: [Shot], page: String, fav: Bool, share: Share?
+    var left: String?, height: CGFloat = 350
+    /// 要捲到最上面、換到第幾張照片（點款式的小圖）
+    var look: Binding<Int?> = .constant(nil)
+    @ViewBuilder let top: Top                    // 品名上面的（倒數）
+    @ViewBuilder let rest: Rest
+    @ViewBuilder let foot: Foot
+    @Environment(Shell.self) private var shell
+    @State private var past = false              // 大標滑過去了：品名放到最上面那一條
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Gallery(shots: shots, page: page, height: height, look: look).id("photo")
+                    VStack(alignment: .leading, spacing: 14) {
+                        top
+                        TitleBlock(title: title, series: series, by: by, line: line, left: left)
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 110 } action: { past = $0 }
+                    }
+                    .padding(.horizontal, Gap.side).padding(.top, 24)
+                    rest
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: look.wrappedValue) { _, i in if i != nil { withAnimation(.glide) { reader.scrollTo("photo", anchor: .top) } } }
+        }
+        .dock { foot }
+        .toolbar {
+            ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(past ? 1 : 0).animation(.easeOut(duration: 0.18), value: past).accessibilityHidden(true) }
+            ProductTools(id: id, fav: fav, share: share, shell: shell)
+        }
+    }
+}
+/// 黃色小框：VIP 價、代購先付什麼
+struct SideNote: View {
+    let title: String, text: String
+    var go: (() -> Void)?
+    @Environment(Shell.self) private var shell
+    var body: some View {
+        Button { go?() } label: {
+            HStack(spacing: 8) { VStack(alignment: .leading, spacing: 2) { Text(title).font(.subheadline.weight(.bold)); Text(text).font(.caption) }; if go != nil { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) } }
+                .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 13).padding(.vertical, 10).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(shell.theme["lemon"].soft) }.foregroundStyle(Color.ink)
+        }
+        .buttonStyle(.card).disabled(go == nil).accessibilityElement(children: .combine)
     }
 }
 
@@ -83,7 +133,8 @@ struct SpecTable: View {
 
 /// 貼在最下面的購買單：左邊說明、右邊小計；加減數量和唯一的主要按鈕
 struct BuyBar<Left: View>: View {
-    let note: String, sum: Int, label: String, ok: Bool
+    let note: String, sum: Int?, label: String, ok: Bool
+    var lead = "小計"
     let add: () -> Void
     @ViewBuilder let left: Left
     @State private var hit = 0
@@ -92,8 +143,7 @@ struct BuyBar<Left: View>: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(note).font(.note.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 12)
-                Text("小計").font(.note.weight(.semibold))
-                Text(nt(sum)).font(.fat(24)).contentTransition(.numericText(value: Double(sum))).animation(.snappy, value: sum)
+                if let sum { Text(lead).font(.note.weight(.semibold)); Text(nt(sum)).font(.fat(24)).contentTransition(.numericText(value: Double(sum))).animation(.snappy, value: sum) }
             }
             HStack(spacing: 10) { left; Button { hit += 1; add() } label: { Text(label) }.buttonStyle(.inkTall).disabled(!ok).sensoryFeedback(.success, trigger: hit) }
         }

@@ -11,8 +11,10 @@ extension View {
         }
     }
     /// 貼在最下面的一條（購買單）：iOS 26 讓底下的東西慢慢糊掉，舊的用毛玻璃
-    @ViewBuilder func dock<C: View>(@ViewBuilder _ bar: () -> C) -> some View {
+    /// float＝它自己就是一張浮著的玻璃卡（購物車的合計），底下不再墊一層
+    @ViewBuilder func dock<C: View>(float: Bool = false, @ViewBuilder _ bar: () -> C) -> some View {
         if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0, content: bar) }
+        else if float { safeAreaInset(edge: .bottom, spacing: 0, content: bar) }
         else { safeAreaInset(edge: .bottom, spacing: 0) { bar().background(.ultraThinMaterial) } }
     }
     /// 照片從這張卡片長大成下一頁（iOS 18 以上；舊的就是一般的推進來）

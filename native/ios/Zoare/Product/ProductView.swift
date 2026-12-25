@@ -19,56 +19,34 @@ private struct ProductBody: View {
     @Binding var small: Bool
     @Environment(Shell.self) private var shell
     @State private var ask: Ask?
-    @State private var past = false             // 大標滑過去了：品名放到最上面那一條
 
     var body: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Gallery(shots: m.shots ?? [], page: m.pg ?? "cover")
-                    head.padding(.horizontal, Gap.side).padding(.top, 24)
-                    VStack(alignment: .leading, spacing: 46) {
-                        if let s = m.size { VStack(alignment: .leading, spacing: 14) { Head(title: "尺寸規格", sub: "放在方格紙上比給你看"); SizePart(s: s) }.id("s1") }
-                        if let u = m.unit { unit(u).id("s2") }
-                        if let p = m.pool { pool(p) }
-                        if let f = m.family { FamilyShelf(f: f, at: m.id ?? "") }
-                        if let xs = m.more, !xs.isEmpty { VStack(alignment: .leading, spacing: 14) { Head(title: "更多\(m.series ?? "")", more: "看全部") { shell.toTab("browse", ["q": .str(m.series ?? ""), "line": "jp"]) }; CardShelf(cards: xs, spot: "more") } }
-                        if let s = m.sell { sell(s).id("s3") }
-                    }
-                    .padding(.horizontal, Gap.side).padding(.top, 46).padding(.bottom, 40)
+        ProductPage(id: m.id ?? "", title: m.title ?? "", series: m.series ?? "", by: m.by ?? [], line: "jp", shots: m.shots ?? [], page: m.pg ?? "cover", fav: m.fav ?? false, share: m.share, left: m.left) {
+            if let end = m.until { FlipClock(end: end, size: 19, word: "結單") }
+        } rest: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center) {
+                    Price(n: m.price ?? 0, size: 56, tag: m.tag).minimumScaleFactor(0.6)
+                    Spacer(minLength: 8)
+                    if let v = m.vip { SideNote(title: v.title, text: v.text, go: v.go ? { shell.go("member") } : nil) }
                 }
+                if m.planned == true { Text("購物車裡有會員方案，這裡先用新等級的價格").font(.note.weight(.semibold)) }
+                SpecTable(rows: m.rows ?? []) { ask = m.ask }.padding(.top, 4)
             }
-            .task { if Launch.scroll > 0 { try? await Task.sleep(for: .seconds(1)); reader.scrollTo("s\(Int(Launch.scroll))", anchor: .top) } }
-        }
-        .dock {
+            .padding(.horizontal, Gap.side).padding(.top, 14)
+            VStack(alignment: .leading, spacing: 46) {
+                if let s = m.size { VStack(alignment: .leading, spacing: 14) { Head(title: "尺寸規格", sub: "放在方格紙上比給你看"); SizePart(s: s) }.id("s1") }
+                if let u = m.unit { unit(u).id("s2") }
+                if let p = m.pool { pool(p) }
+                if let f = m.family { FamilyShelf(f: f, at: m.id ?? "") }
+                if let xs = m.more, !xs.isEmpty { VStack(alignment: .leading, spacing: 14) { Head(title: "更多\(m.series ?? "")", more: "看全部") { shell.toTab("browse", ["q": .str(m.series ?? ""), "line": "jp"]) }; CardShelf(cards: xs, spot: "more") } }
+                if let s = m.sell { sell(s).id("s3") }
+            }
+            .padding(.horizontal, Gap.side).padding(.top, 46).padding(.bottom, 40)
+        } foot: {
             if let c = m.cta { BuyBar(note: c.note, sum: c.sum, label: c.label, ok: c.ok, add: add) { if c.ok { Counter(n: m.qty ?? 0, unit: "個", minus: c.minus, plus: c.plus) { d in qty = (m.qty ?? 0) + d * (m.unit?.u ?? 1) } } } }
         }
-        .toolbar {
-            ToolbarItem(placement: .principal) { Text(m.title ?? "").font(.ming(17, .headline)).lineLimit(1).opacity(past ? 1 : 0).animation(.easeOut(duration: 0.18), value: past) }
-            ProductTools(id: m.id ?? "", fav: m.fav ?? false, share: m.share, shell: shell)
-        }
         .sheet(item: $ask) { LineSheet(ask: $0) }
-    }
-
-    private var head: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let end = m.until { FlipClock(end: end, size: 19, word: "結單") }
-            TitleBlock(title: m.title ?? "", series: m.series ?? "", by: m.by ?? [], line: "jp", left: m.left)
-                .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 110 } action: { past = $0 }
-            HStack(alignment: .center) {
-                Price(n: m.price ?? 0, size: 56, tag: m.tag).minimumScaleFactor(0.6)
-                Spacer(minLength: 8)
-                if let v = m.vip {
-                    Button { shell.go("member") } label: {
-                        HStack(spacing: 8) { VStack(alignment: .leading, spacing: 2) { Text(v.title).font(.subheadline.weight(.bold)); Text(v.text).font(.caption) }; if v.go { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) } }
-                            .lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 13).padding(.vertical, 10).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(shell.theme["lemon"].soft) }
-                    }
-                    .buttonStyle(.card).disabled(!v.go)
-                }
-            }
-            if m.planned == true { Text("購物車裡有會員方案，這裡先用新等級的價格").font(.note.weight(.semibold)) }
-            SpecTable(rows: m.rows ?? []) { ask = m.ask }.padding(.top, 4)
-        }
     }
 
     private func unit(_ u: Product.Unit) -> some View {

@@ -1,0 +1,420 @@
+import SwiftUI
+
+// 每一頁都會用到的零件：最上面那塊顏色、蓋章、票券、走到第幾步、小圖、填寫的格子。長相跟網頁版同一套。
+
+// MARK: 一頁的架子
+
+/// 最上面一塊顏色，大標在裡面；往下滑、大標離開之後，小標出現在最上面那一條
+struct Paged<Top: View, Rest: View>: View {
+    let title: String, page: String
+    var big: String?                         // 大標要寫別的才填（訂單那一頁寫的是現在走到哪）
+    var jump: Binding<String?> = .constant(nil)   // 要捲到哪一塊
+    @ViewBuilder let top: Top
+    @ViewBuilder let rest: Rest
+    @State private var past = false
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(big ?? title).font(.ming(35, .largeTitle)).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 104 } action: { past = $0 }
+                        top
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page)
+                    VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 34).padding(.bottom, 44)
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: .center) }; jump.wrappedValue = nil } }
+        }
+        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(past ? 1 : 0).animation(.easeOut(duration: 0.18), value: past).accessibilityHidden(true) } }
+    }
+}
+private struct Block: ViewModifier {
+    let page: String
+    @Environment(Shell.self) private var shell
+    func body(content: Content) -> some View {
+        content.background(alignment: .bottom) { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme[page].soft).padding(.top, -900) }
+    }
+}
+extension View {
+    /// 最上面那一塊顏色：往上長到螢幕外面，往下拉也不會露出白邊
+    func block(_ page: String) -> some View { modifier(Block(page: page)) }
+}
+/// 分頁最外面那一頁（購物車、我的）左上角的 logo；iOS 26 的玻璃不包它
+struct LogoItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26, *) { ToolbarItem(placement: .topBarLeading) { Logo(width: 92) }.sharedBackgroundVisibility(.hidden) }
+        else { ToolbarItem(placement: .topBarLeading) { Logo(width: 92) } }
+    }
+}
+
+/// 一段：標題（右邊可以有一句小字）＋內容
+struct Part<C: View>: View {
+    let title: String
+    var side: String?, sub: String?
+    @ViewBuilder let content: C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) { Text(title).font(.ming(23)).accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if let side { Text(side).font(.note).foregroundStyle(Color.ink2) } }
+                if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
+            }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+struct Hair: View { var color = Color.hair; var body: some View { Rectangle().fill(color).frame(height: 1).accessibilityHidden(true) } }
+
+/// 左邊名稱、右邊金額
+struct KV: View {
+    let k: String, v: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) { Text(k).foregroundStyle(Color.ink2); Spacer(minLength: 0); Text(v).fontWeight(.bold).multilineTextAlignment(.trailing) }
+            .font(.subheadline).padding(.vertical, 8).accessibilityElement(children: .combine)
+    }
+}
+/// 最後的合計
+struct TotalRow: View {
+    var label = "合計", note: String?
+    let n: Int
+    var body: some View {
+        HStack(alignment: .lastTextBaseline) {
+            VStack(alignment: .leading, spacing: 1) { Text(label).font(.ming(20)); if let note { Text(note).font(.note).foregroundStyle(Color.ink2) } }
+            Spacer(minLength: 12)
+            Price(n: n, size: 41)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+/// 有底線的小按鈕（怎麼算、看每一組）
+struct UnderLink: View {
+    let text: String
+    let run: () -> Void
+    init(_ text: String, run: @escaping () -> Void) { self.text = text; self.run = run }
+    var body: some View { Button(action: run) { Text(text).font(.subheadline.weight(.bold)).underline().frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }
+}
+/// 圖示＋兩行字＋箭頭的一列
+struct IconRow: View {
+    let icon: String, title: String, text: String
+    var fill = Color.shelf, dot = false, arrow = true
+    var run: (() -> Void)?
+    var body: some View {
+        let row = HStack(spacing: 13) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 42, height: 42).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill) }
+            VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text(title).font(.ming(17, .headline)); if dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }; Text(text).font(.note).foregroundStyle(Color.ink2) }.multilineTextAlignment(.leading)
+            Spacer(minLength: 6)
+            if arrow, run != nil { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2) }
+        }
+        .padding(.vertical, 13).contentShape(Rectangle()).overlay(alignment: .top) { Hair() }
+        Group { if let run { Button(action: run) { row }.buttonStyle(.card) } else { row } }.accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: 蓋章、票券
+
+/// 蓋章：「可以下單」「已完成」。出現的時候蓋下來
+struct Stamp: View {
+    let text: String
+    var size: CGFloat = 22, color = Color.ink, turn = -6.0
+    @State private var down = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        Text(text).font(.ming(size)).lineLimit(1).fixedSize().foregroundStyle(color).padding(.horizontal, size * 0.56).padding(.vertical, size * 0.4)
+            .overlay { RoundedRectangle(cornerRadius: size * 0.34, style: .continuous).stroke(color, style: StrokeStyle(lineWidth: size * 0.09, dash: [size * 0.5, size * 0.09, size * 0.24, size * 0.09])) }
+            .rotationEffect(.degrees(turn))
+            .scaleEffect(down || still ? 1 : 2.2).opacity(down || still ? 1 : 0)
+            .onAppear { withAnimation(.spring(response: 0.3, dampingFraction: 0.56).delay(0.2)) { down = true } }
+            .sensoryFeedback(.impact(weight: .heavy), trigger: down)
+    }
+}
+
+/// 票券的外框：右邊有一截可以撕下來，上下各咬一個小圓
+struct TicketShape: Shape {
+    var stub: CGFloat, round: CGFloat = 18, bite: CGFloat = 7
+    func path(in r: CGRect) -> Path {
+        let x = r.maxX - stub
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + round, y: r.minY))
+        p.addLine(to: CGPoint(x: x - bite, y: r.minY))
+        p.addArc(center: CGPoint(x: x, y: r.minY), radius: bite, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+        p.addLine(to: CGPoint(x: r.maxX - round, y: r.minY))
+        p.addArc(center: CGPoint(x: r.maxX - round, y: r.minY + round), radius: round, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - round))
+        p.addArc(center: CGPoint(x: r.maxX - round, y: r.maxY - round), radius: round, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: x + bite, y: r.maxY))
+        p.addArc(center: CGPoint(x: x, y: r.maxY), radius: bite, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: true)
+        p.addLine(to: CGPoint(x: r.minX + round, y: r.maxY))
+        p.addArc(center: CGPoint(x: r.minX + round, y: r.maxY - round), radius: round, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + round))
+        p.addArc(center: CGPoint(x: r.minX + round, y: r.minY + round), radius: round, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        p.closeSubpath()
+        return p
+    }
+}
+struct Dashes: Shape {
+    var across = false                      // true＝橫的
+    func path(in r: CGRect) -> Path { var p = Path(); p.move(to: across ? CGPoint(x: r.minX, y: r.midY) : CGPoint(x: r.midX, y: r.minY)); p.addLine(to: across ? CGPoint(x: r.maxX, y: r.midY) : CGPoint(x: r.midX, y: r.maxY)); return p }
+}
+/// 一張票：左邊內容，右邊那一截
+struct Ticket<Main: View, Side: View>: View {
+    var fill = Color.shelf, stub: CGFloat = 88, pad: CGFloat = 18
+    @ViewBuilder let main: Main
+    @ViewBuilder let side: Side
+    var body: some View {
+        HStack(spacing: 0) { main.padding(pad).frame(maxWidth: .infinity, alignment: .leading); side.frame(width: stub) }
+            .background { TicketShape(stub: stub).fill(fill) }
+            .overlay(alignment: .trailing) { Dashes().stroke(Color.ink.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(width: 1).padding(.vertical, 12).padding(.trailing, stub - 0.5) }
+            .contentShape(TicketShape(stub: stub))
+    }
+}
+
+// MARK: 走到哪一步
+
+/// 購物車 → 結帳 → 付款
+struct StepBars: View {
+    let at: Int
+    private static let names = ["購物車", "結帳", "付款"]
+    @State private var shown = false
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            ForEach(0..<3, id: \.self) { i in
+                VStack(alignment: .leading, spacing: 6) {
+                    Capsule().fill(.white.opacity(0.72)).overlay(alignment: .leading) { if i < at, shown || i < at - 1 { Capsule().fill(Color.ink).transition(.scale(scale: 0, anchor: .leading)) } }.frame(height: 4)
+                    Text(Self.names[i]).font(.caption.weight(i == at - 1 ? .bold : .medium))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.9).delay(0.25)) { shown = true } }
+        .accessibilityElement(children: .ignore).accessibilityLabel("第 \(at) 步，共 3 步：\(Self.names[max(0, min(2, at - 1))])")
+    }
+}
+struct Station: Decodable, Equatable { var name: String, state: String }      // done 走過了、now 現在、todo 還沒
+/// 訂單的六站：走過的打勾，現在這一站是白的
+struct Stations: View {
+    let steps: [Station]
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
+                VStack(spacing: 8) {
+                    HStack(spacing: 3) {
+                        line(i > 0, s.state != "todo")
+                        dot(i, s.state)
+                        line(i < steps.count - 1, i + 1 < steps.count && steps[i + 1].state != "todo")
+                    }
+                    Text(s.name).font(.caption.weight(s.state == "now" ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(said)
+    }
+    private var said: String { let i = steps.lastIndex { $0.state != "todo" } ?? 0; return "共 \(steps.count) 站，現在第 \(i + 1) 站：\(steps.indices.contains(i) ? steps[i].name : "")" }
+    private func line(_ has: Bool, _ on: Bool) -> some View { Rectangle().fill(has ? (on ? Color.ink : .white.opacity(0.8)) : .clear).frame(height: 2) }
+    private func dot(_ i: Int, _ state: String) -> some View {
+        ZStack {
+            Circle().fill(state == "done" ? Color.ink : state == "now" ? .white : .white.opacity(0.62))
+            if state == "now" { Circle().strokeBorder(Color.ink, lineWidth: 2) }
+            if state == "done" { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white) } else { Text("\(i + 1)").font(.slim(12)) }
+        }
+        .frame(width: 27, height: 27).fixedSize()
+    }
+}
+/// 訂單卡上的小步驟條：現在那一格畫一半
+struct MiniSteps: View {
+    let states: [String], text: String
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 4) {
+                ForEach(Array(states.enumerated()), id: \.offset) { _, s in
+                    Capsule().fill(Color.track).overlay { if s != "todo" { GeometryReader { g in Capsule().fill(Color.ink).frame(width: g.size.width * (s == "now" ? 0.5 : 1)) } } }.frame(height: 5)
+                }
+            }
+            Text(text).font(.caption.weight(.medium)).fixedSize()
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(text)
+    }
+}
+/// 進度紀錄：一條線串下來，現在這一站有一圈光
+struct TrailRow: View {
+    let label: String, note: String, at: String?, state: String, last: Bool, page: String
+    @Environment(Shell.self) private var shell
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 0) {
+                ZStack {
+                    if state == "now" { Circle().fill(shell.theme[page].soft).frame(width: 24, height: 24); Circle().fill(shell.theme[page].vivid).frame(width: 14, height: 14) }
+                    else if state == "done" { Circle().fill(Color.ink).frame(width: 13, height: 13) }
+                    else { Circle().strokeBorder(Color.hair2, lineWidth: 2).frame(width: 13, height: 13) }
+                }
+                .frame(width: 24, height: 24)
+                if !last { Rectangle().fill(state == "done" ? Color.ink : .hair2).frame(width: 2).frame(maxHeight: .infinity) }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) { Text(label).font(.subheadline.weight(.bold)); Spacer(minLength: 8); if let at { Text(at).font(.slim(12)).foregroundStyle(Color.ink2) } }
+                Text(note).font(.note).foregroundStyle(Color.ink2)
+            }
+            .padding(.top, 2).padding(.bottom, last ? 0 : 20).foregroundStyle(state == "todo" ? Color.ink2 : .ink)
+        }
+        .fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: 小圖
+
+/// 訂單、購物車裡的一樣：有照片放照片；會員方案、運費沒有照片，用一個字
+struct Mini: Decodable, Hashable { var shot: Shot?, word: String? }
+struct MiniTile: View {
+    let mini: Mini
+    var side: CGFloat = 56, fill = Color.shelf
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: side * 0.24, style: .continuous)
+        shape.fill(fill).frame(width: side, height: side)
+            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false).padding(s.cut ? side * 0.1 : 0) } else { Text(mini.word ?? "").font(.ming(side * 0.42)) } }
+            .clipShape(shape).accessibilityHidden(true)
+    }
+}
+/// 一排小圖；放不下的寫 +3
+struct MiniRow: View {
+    let minis: [Mini]
+    var side: CGFloat = 56, most = 4, fill = Color.shelf
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(minis.prefix(minis.count > most ? most - 1 : most).enumerated()), id: \.offset) { _, m in MiniTile(mini: m, side: side, fill: fill) }
+            if minis.count > most { Text("+\(minis.count - most + 1)").font(.slim(14)).frame(width: side * 0.78, height: side).background { RoundedRectangle(cornerRadius: side * 0.24, style: .continuous).fill(fill) } }
+        }
+    }
+}
+/// 商品站在進度條上，右邊是湊到幾 %
+struct Standing: View {
+    let shots: [Shot], pct: Int
+    var most = 5, back = Color.track
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(Array(shots.prefix(most).enumerated()), id: \.offset) { _, s in
+                    Group { if s.cut { Pic(shot: s, size: 74) } else { Pic(shot: s, size: 74, shadow: false).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)) } }.frame(width: 50, height: 60, alignment: .bottom)
+                }
+                Spacer(minLength: 8)
+                HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").font(.fat(31)).contentTransition(.numericText(value: Double(pct))); Text("%").font(.fat(17)) }.padding(.bottom, 4)
+            }
+            Bar(pct: pct, height: 9, back: back)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("湊到百分之 \(pct)")
+    }
+}
+
+// MARK: 選、填
+
+/// 兩三個裡面選一個：白色那塊會滑過去
+struct Seg: View {
+    struct One: Identifiable, Equatable { var id: String, name: String; var dot = false }
+    let list: [One], at: String
+    var back = Color.shelf
+    let pick: (String) -> Void
+    @Namespace private var space
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(list) { x in
+                Button { pick(x.id) } label: {
+                    HStack(spacing: 6) { Text(x.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8); if x.dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }
+                        .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(x.id == at ? Color.ink : .ink2)
+                        .background { if x.id == at { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.12), radius: 5, y: 2).matchedGeometryEffect(id: "on", in: space) } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(x.id == at ? .isSelected : [])
+            }
+        }
+        .padding(4).background { RoundedRectangle(cornerRadius: 15, style: .continuous).fill(back) }
+        .animation(.glide, value: at).sensoryFeedback(.selection, trigger: at)
+    }
+}
+/// 可以選的一張卡：選到的有黑框和勾
+struct Choice: View {
+    let title: String, text: String?, on: Bool
+    let run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            VStack(alignment: .leading, spacing: 5) { Text(title).font(.ming(18, .headline)).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(15)
+                .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
+                .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
+                .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 21)).padding(11).transition(.scale(scale: 0.3).combined(with: .opacity)) } }
+        }
+        .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+/// 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對
+struct FieldBox: View {
+    let label: String, place: String
+    @Binding var text: String
+    var hint: String?, bad: String?, ok = false, max = 60, lines = 1
+    var keys: UIKeyboardType = .default, kind: UITextContentType?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label).font(.subheadline.weight(.bold)).accessibilityHidden(true)
+            HStack(alignment: .top, spacing: 8) {
+                TextField(place, text: $text, axis: lines > 1 ? .vertical : .horizontal).lineLimit(lines > 1 ? lines...(lines + 4) : 1...1)
+                    .font(.body).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
+                if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 14)
+            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
+            if let bad { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) }
+            else if let hint, !hint.isEmpty { Text(hint).font(.note).foregroundStyle(Color.ink2) }
+        }
+        .animation(.slap, value: bad).animation(.slap, value: ok)
+        .onChange(of: text) { _, t in if t.count > max { text = String(t.prefix(max)) } }
+    }
+}
+/// 帳號後五碼：五個格子，點哪裡都是在打同一串
+struct FiveBox: View {
+    @Binding var text: String
+    var bad = false
+    @FocusState private var typing: Bool
+    var body: some View {
+        ZStack {
+            TextField("", text: $text).keyboardType(.numberPad).focused($typing).foregroundStyle(.clear).tint(.clear).frame(height: 60).accessibilityLabel("帳號後五碼").accessibilityHint("五個數字")
+            HStack(spacing: 8) {
+                ForEach(0..<5, id: \.self) { i in
+                    let c = Array(text), here = typing && i == min(4, c.count)
+                    Text(i < c.count ? String(c[i]) : " ").font(.fat(28)).contentTransition(.numericText()).frame(maxWidth: .infinity, minHeight: 60)
+                        .background { RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.shelf) }
+                        .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(bad ? Color.stamp : .ink, lineWidth: bad || here ? 2 : 0) }
+                }
+            }
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .contentShape(Rectangle()).onTapGesture { typing = true }.animation(.snappy(duration: 0.16), value: text).sensoryFeedback(.selection, trigger: text)
+        .onChange(of: text) { _, t in let d = String(t.unicodeScalars.filter { ("0"..."9").contains($0) }.map(Character.init).prefix(5)); if d != t { text = d }; if d.count == 5 { typing = false } }
+    }
+}
+/// 排不下就換行（一顆一顆的選項）
+struct Flow: Layout {
+    var gap: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { spots(subviews, proposal.width ?? 320).size }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (v, p) in zip(subviews, spots(subviews, b.width).at) { v.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), anchor: .topLeading, proposal: .unspecified) }
+    }
+    private func spots(_ views: Subviews, _ width: CGFloat) -> (size: CGSize, at: [CGPoint]) {
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0, at: [CGPoint] = []
+        for v in views {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > width { x = 0; y += row + gap; row = 0 }
+            at.append(CGPoint(x: x, y: y))
+            x += s.width + gap; row = Swift.max(row, s.height); wide = Swift.max(wide, x - gap)
+        }
+        return (CGSize(width: Swift.min(wide, width), height: y + row), at)
+    }
+}
+
+/// 字串裡的 **粗體**（大腦給的說明用這個標重點）
+func rich(_ s: String) -> Text { Text((try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)) }
+
+/// 複製，跳一句話
+@MainActor func copy(_ text: String, _ shell: Shell, say: String = "已複製") { UIPasteboard.general.string = text; shell.say(say, icon: "copy") }

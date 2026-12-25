@@ -41,7 +41,14 @@ struct Root: View {
             await shell.open()
             guard shell.stage == .inside else { return }
             for (name, args) in Launch.first { await shell.act(name, args) }
-            if let s = Launch.screen { shell.go(s, Launch.params) }
+            if let s = Launch.screen {
+                var params = Launch.params
+                if let n = Launch.nth, let all: Orders = try? await shell.brain.view("orders", ["status": "all"]), all.list.indices.contains(n) { params["id"] = .str(all.list[n].id) }
+                shell.go(s, params)
+            }
+            #if DEBUG && canImport(Darwin)
+            Shoot.listen()
+            #endif
         }
     }
 }

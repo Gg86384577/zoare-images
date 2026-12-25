@@ -130,6 +130,10 @@ struct Opening: Decodable, Equatable {
     @discardableResult func act(_ name: String, _ args: Args = [:]) async -> Data? {
         do { return try await brain.act(name, args) } catch { say(error.localizedDescription, icon: "alert"); return nil }
     }
+    /// 做一件事；不行的話原因交給那一頁自己寫在旁邊（例如後五碼那一格下面）
+    func attempt<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async -> (ok: T?, why: String?) {
+        do { return (try await brain.act(name, args, as: type), nil) } catch { return (nil, error.localizedDescription) }
+    }
     func act<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async -> T? { await act(name, args).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     func tapToast(_ t: Toast) {
         toast = nil
@@ -176,8 +180,8 @@ enum Launch {
     static let signed = args.contains("-signed"), fresh = args.contains("-fresh")
     /// 進來之後先做幾件事（放東西進購物車、換一區…）：-do '[["line",{"line":"women"}]]'
     static let first: [(String, Args)] = (value("-do").flatMap { try? JSONDecoder().decode([[JSON]].self, from: Data($0.utf8)) } ?? []).compactMap { a in a.first?.string.map { ($0, a.count > 1 ? a[1].object ?? [:] : [:]) } }
-    /// 要自己往下捲多少（自動截圖用）
-    static let scroll = value("-scroll").flatMap(Double.init) ?? 0
+    /// 看示範資料裡的第幾張單（單號每次都不一樣）
+    static let nth = value("-nth").flatMap(Int.init)
 }
 
 /// app 裡帶著的資料夾：商品資料、照片、規則

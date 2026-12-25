@@ -116,7 +116,7 @@ private struct GoogleG: View {
     }
 }
 extension Path {
-    /// 只認得 M L H V C Z 的絕對座標（夠畫圖示用）
+    /// 只認得 M L H V Q C Z 的絕對座標（夠畫圖示、衣服的外形用）
     init(svg d: String) {
         self.init()
         var nums: [CGFloat] = [], cmd: Character = "M", word = "", at = CGPoint.zero
@@ -129,6 +129,7 @@ extension Path {
             case "H": for x in nums { at.x = x; p.addLine(to: at) }
             case "V": for y in nums { at.y = y; p.addLine(to: at) }
             case "C": for i in stride(from: 0, to: nums.count - 5, by: 6) { let e = CGPoint(x: nums[i + 4], y: nums[i + 5]); p.addCurve(to: e, control1: CGPoint(x: nums[i], y: nums[i + 1]), control2: CGPoint(x: nums[i + 2], y: nums[i + 3])); at = e }
+            case "Q": for i in stride(from: 0, to: nums.count - 3, by: 4) { let e = CGPoint(x: nums[i + 2], y: nums[i + 3]); p.addQuadCurve(to: e, control: CGPoint(x: nums[i], y: nums[i + 1])); at = e }
             case "Z": p.closeSubpath()
             default: break
             }

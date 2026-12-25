@@ -4,21 +4,45 @@ import SwiftUI
 enum Pages {
     /// 每一頁要先問大腦哪一份內容
     @MainActor static func register() {
+        let id: (Args) -> Args = { ["id": $0["id"] ?? .null] }
         Shell.pages = [
             "home": .init(view: "home"),
             "product": .init(view: "product") { ["id": $0["id"] ?? .null, "qty": 0, "small": false] },
+            "dproduct": .init(view: "dproduct") { ["id": $0["id"] ?? .null, "mode": "", "picks": [:], "fresh": true] },
+            "wproduct": .init(view: "wproduct") { ["id": $0["id"] ?? .null, "color": "", "size": "", "picks": [], "w": 350] },
+            "checkout": .init(view: "checkout") { ["line": $0["line"] ?? ""] },
+            "paid": .init(view: "paid", args: id),
+            "orders": .init(view: "orders") { ["status": $0["status"] ?? "all"] },
+            "order": .init(view: "order", args: id),
+            "pools": .init(view: "pools") { _ in [:] },
+            "member": .init(view: "member") { _ in [:] },
+            "wish": .init(view: "wish") { ["zone": $0["zone"] ?? ""] },
+            "help": .init(view: "help") { _ in [:] },
         ]
     }
     @MainActor @ViewBuilder static func root(_ tab: String) -> some View {
         switch tab {
         case "home": HomeView()
         case "browse": BrowseView()
+        case "cart": CartView()
+        case "me": MeView()
         default: Soon(name: tab)
         }
     }
     @MainActor @ViewBuilder static func page(_ r: Route) -> some View {
+        let id = r.params["id"]?.string ?? ""
         switch r.name {
-        case "product": ProductView(id: r.params["id"]?.string ?? "")
+        case "product": ProductView(id: id)
+        case "dproduct": ProxyView(id: id)
+        case "wproduct": LookView(id: id)
+        case "checkout": CheckoutView(line: r.params["line"]?.string ?? "", why: r.params["why"]?.string)
+        case "paid": PaidView(id: id, notice: r.params["notice"]?.string ?? "")
+        case "orders": OrdersView(notice: r.params["notice"]?.string ?? "", left: r.params["left"]?.isTrue ?? false, status: r.params["status"]?.string ?? "all")
+        case "order": OrderView(id: id)
+        case "pools": PoolsView()
+        case "member": MemberView()
+        case "wish": WishView(zone: r.params["zone"]?.string ?? "", tab: r.params["tab"]?.string ?? "ask")
+        case "help": HelpView()
         default: Soon(name: r.name)
         }
     }

@@ -11,6 +11,7 @@ import { stageOf, SEAL, AMOUNT, wordsOf, afterOf, stubSay } from "../../../app/j
 import { FILTERS, inFilter, ordersNow, orderSay, footSay } from "../../../app/js/shop/orders.js";
 import { feeView, FEE_SAY, feeTidy } from "../../../app/js/shop/fee.js";
 import { thumb } from "./checkout.js";
+import { routeOf } from "./card.js";
 
 /** 訂單的一行 → 小圖。商品下架了也看得到（用訂單自己記的那張） */
 const pics = (lines) => lines.map((l) => thumb(l.plan || (l.fee && !l.img) ? { plan: !!l.plan, fee: !!l.fee } : { ...getItem(l.id), id: l.id, img: l.img || getItem(l.id)?.img || "media/logo-cat.png" }));
@@ -57,7 +58,7 @@ export function order({ id }) {
     fee: fee && { title: fee.title, total: fee.total || null, text: fee.text || null, act: fee.act || null, go: fee.go || null, main: !!fee.main, id: fee.fee?.id || null, ask: fee.ask || null },
     parts: off || !o.groups.length ? null : { title: pooled ? "每一組的進度" : "出貨進度", sub: o.groups.length > 1 ? (pooled ? "各自湊滿、各自到貨" : "各自出貨、各自到貨") : null, groups: groups(o) },
     soon: off || !soon ? null : { tag: soon.tag, when: soon.when, date: /^[\d/–]+$/.test(soon.when), why: `${soon.why}。` },
-    lines: o.lines.map((l, i) => ({ key: `${i}`, thumb: pics([l])[0], name: l.name, text: [[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・"), l.plan ? "" : `${nt(l.price)} × ${l.qty}`].filter(Boolean), n: l.sub, id: l.plan || l.fee || !getItem(l.id) ? null : l.id })),
+    lines: o.lines.map((l, i) => ({ key: `${i}`, thumb: pics([l])[0], name: l.name, text: [[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・"), l.plan ? "" : `${nt(l.price)} × ${l.qty}`].filter(Boolean), n: l.sub, id: l.plan || l.fee || !getItem(l.id) ? null : l.id, route: l.plan || l.fee || !getItem(l.id) ? null : routeOf(getItem(l.id)) })),
     money: moneyOf(o), total: o.total, noShip: k.kind === "fee" ? null : "不含運費",
     due: o.shipDue || o.shipPend ? `已寄出的運費 ${nt(o.shipDue || 0)}${o.shipPend ? "，國際運費確定後另外通知" : ""}。我們會用 LINE 跟你確認付款。` : null,
     log: orderProgress(o).map((s) => ({ label: s.label, note: s.note, state: s.state, at: s.at && s.state !== "todo" ? mdhm(s.at) : null })),
