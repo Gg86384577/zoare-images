@@ -26,7 +26,18 @@ def cover(family):
     return out
 
 
-def make(src, file, family, style, chars, feats, axes=None):
+def also_half(f, chars):
+    """標點的半格寫法（halt）：iPhone 排中文會先把標點收成半格、再補半格的空。沒有給半格寫法的字（這套字漏了「？」）會多空半格，照「！」的補上"""
+    cm, gpos = f.getBestCmap(), f["GPOS"].table
+    at = next(r.Feature.LookupListIndex for r in gpos.FeatureList.FeatureRecord if r.FeatureTag == "halt")
+    for st in gpos.LookupList.Lookup[at[0]].SubTable:
+        st = getattr(st, "ExtSubTable", st)
+        if cm[ord("！")] in st.Coverage.glyphs:
+            assert st.Format == 1
+            st.Coverage.glyphs = sorted({*st.Coverage.glyphs, *(cm[ord(c)] for c in chars)}, key=f.getGlyphID)
+
+
+def make(src, file, family, style, chars, feats, axes=None, half=""):
     f = TTFont(os.path.join(SRC, src))
     o = subset.Options()
     o.layout_features, o.notdef_outline, o.name_IDs, o.hinting, o.desubroutinize, o.drop_tables = feats, True, ["*"], False, True, [*o.drop_tables, "FFTM"]
@@ -35,6 +46,8 @@ def make(src, file, family, style, chars, feats, axes=None):
     s.subset(f)
     if axes:
         f = instancer.instantiateVariableFont(f, axes)
+    if half:
+        also_half(f, half)
     n, ps = f["name"], file[:-4]
     for r in list(n.names):
         if r.nameID not in (0, 13, 14):      # 版權、授權那幾行照留；名字換掉（授權規定改過的字不能用原名）
@@ -46,6 +59,6 @@ def make(src, file, family, style, chars, feats, axes=None):
     print(file, os.path.getsize(os.path.join(OUT, file)) // 1024, "KB", len(f.getBestCmap()), "字")
 
 
-make("ming.ttf", "ZOMing-Black.ttf", "ZO Ming", "Black", cover("ZO Ming") | ASCII, ["kern", "palt", "ccmp", "locl", "liga"], {"wght": 900})
+make("ming.ttf", "ZOMing-Black.ttf", "ZO Ming", "Black", cover("ZO Ming") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 900}, "？")
 make("fat.ttf", "ZOFat-Regular.ttf", "ZO Fat", "Regular", ASCII | {0xA0, 0x2013, 0x2014, 0xD7}, ["kern", "lnum", "pnum", "tnum"])
 make("archivo.ttf", "ZOSlim-Bold.ttf", "ZO Slim", "Bold", ASCII | {0xA0, 0x2013, 0x2212, 0xD7}, ["kern", "tnum", "lnum"], {"wdth": 80, "wght": 700})

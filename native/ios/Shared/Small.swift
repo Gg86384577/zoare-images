@@ -35,9 +35,16 @@ struct Sheet<C: View>: View {
             .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(min(tall, 640)), .large]).presentationDragIndicator(.visible)
+        .scrollBounceBehavior(.basedOnSize).hant()
+        .presentationDetents([.height(min(tall, 640)), .large]).presentationDragIndicator(.visible).milkySheet()
     }
+}
+
+extension View {
+    /// 正體的字形和標點（手機設簡體、英文的人也一樣）。分頁和面板各自是一個新的畫面，最外面設的傳不進去，每一張都要加
+    func hant() -> some View { typesettingLanguage(Locale.Language(identifier: "zh-Hant-TW")) }
+    /// 面板的底：白白的玻璃。系統自己的太透，後面的顏色會一塊一塊印在字的底下
+    func milkySheet() -> some View { presentationBackground { Rectangle().fill(.regularMaterial).overlay { Color.paper.opacity(0.74) } } }
 }
 
 /// 再問一次的小視窗。字先記著：關掉的那一下才不會閃成空的

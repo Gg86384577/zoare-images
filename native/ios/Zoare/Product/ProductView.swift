@@ -22,7 +22,7 @@ private struct ProductBody: View {
 
     var body: some View {
         ProductPage(id: m.id ?? "", title: m.title ?? "", series: m.series ?? "", by: m.by ?? [], line: "jp", shots: m.shots ?? [], page: m.pg ?? "cover", fav: m.fav ?? false, share: m.share, left: m.left) {
-            if let end = m.until { FlipClock(end: end, size: 19, word: "結單") }
+            if let end = m.until { FlipClock(end: end, size: 19, word: "結單", box: .shelf) }
         } rest: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center) {

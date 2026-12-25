@@ -16,7 +16,7 @@ import SwiftUI
         WindowGroup {
             Root().environment(shell)
                 .tint(.ink)
-                .typesettingLanguage(Locale.Language(identifier: "zh-Hant-TW"))          // 手機設簡體、英文的人也看到正體的字形和標點
+                .hant()
                 .onOpenURL { url in Task { await shell.link(url) } }
         }
         .onChange(of: phase) { _, now in shell.brain.awake(now == .active) }
@@ -99,7 +99,7 @@ private struct Stack: View {
     @Namespace private var zoom
     var body: some View {
         NavigationStack(path: Binding(get: { shell.paths[tab] ?? [] }, set: { shell.paths[tab] = $0; shell.tellPlace() })) {
-            Pages.root(tab).navigationDestination(for: Route.self) { r in Pages.page(r).zoomTo(r.zoom).environment(\.zoom, zoom) }
+            Pages.root(tab).hant().navigationDestination(for: Route.self) { r in Pages.page(r).hant().zoomTo(r.zoom).environment(\.zoom, zoom) }
         }
         .environment(\.zoom, zoom)
     }

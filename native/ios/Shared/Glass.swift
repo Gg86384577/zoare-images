@@ -17,8 +17,8 @@ extension View {
         else if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0, content: bar) }
         else { safeAreaInset(edge: .bottom, spacing: 0, content: bar) }
     }
-    /// 最上面那一條：字從底下捲過去的時候蓋乾淨（iOS 26 本來會透出來，跟 logo、標題疊在一起）
-    @ViewBuilder func crispTop() -> some View { if #available(iOS 26, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self } }
+    /// 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃，字從底下過去不會跟 logo、標題疊在一起
+    func crispTop() -> some View { modifier(CrispTop()) }
     /// 照片從這張卡片長大成下一頁（iOS 18 以上；舊的就是一般的推進來）
     @ViewBuilder func zoomFrom(_ id: String?) -> some View { modifier(ZoomFrom(id: id)) }
     @ViewBuilder func zoomTo(_ id: String?) -> some View { modifier(ZoomTo(id: id)) }
@@ -38,6 +38,20 @@ struct TopSlab: View {
         Rectangle().fill(.ultraThinMaterial).overlay { Color.paper.opacity(0.7) }
             .overlay(alignment: .bottom) { if line { Rectangle().fill(Color.ink.opacity(0.07)).frame(height: 1) } }
             .padding(.top, -up).accessibilityHidden(true)
+    }
+}
+
+/// iOS 26 的標題列本身是透明的，要自己鋪；舊的手機系統會鋪
+private struct CrispTop: ViewModifier {
+    @State private var up: CGFloat = 0
+    @State private var on = false
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 6 } action: { _, v in on = v }
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { up = $0 }
+                .overlay(alignment: .top) { TopSlab(up: up).frame(height: 0).opacity(on ? 1 : 0).animation(.easeOut(duration: 0.18), value: on).allowsHitTesting(false) }
+        } else { content }
     }
 }
 
