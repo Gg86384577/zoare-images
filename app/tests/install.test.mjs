@@ -130,6 +130,16 @@ test("貼上登入碼、整條連結、整則 LINE 回覆都看得懂；不是�
   assert.equal((await phone({ ua: UA.webIos, home: true, cookie: { zo_app: TOKEN } }, "out.came = box.came();")).came, true, "在 iPhone 的瀏覽器登入的：從 cookie 看得到");
 });
 
+test("Google、Apple 的登入代號：網址上的、貼上來的連結都不收；這支手機自己存的、從瀏覽器帶進主畫面的照用；調度台只認老闆的 LINE", async () => {
+  const GOO = `G${"a".repeat(32)}.${"b".repeat(22)}`, APPLE = `A${"a".repeat(32)}.${"b".repeat(22)}`, url = `out.url = box.take(); out.link = box.put("https://x.example/app/?t=${GOO}"); out.now = box.value;`;
+  const a = await phone({ ua: UA.chrome, search: `?t=${GOO}&z=jp` }, url); assert.deepEqual([a.url, a.link, a.now, a.shown, a.kept], ["", false, "", "/app/?z=jp", {}], "網址還是要清乾淨");
+  assert.equal((await phone({ ua: UA.chrome, search: `?t=${GOO}`, kept: { zo_t: TOKEN } }, url)).url, TOKEN, "本來登入的人不會被換掉");
+  for (const t of [GOO, APPLE]) {
+    assert.equal((await phone({ ua: UA.chrome, kept: { zo_t: t } }, "out.took = box.take();")).took, t); const b = await phone({ ua: UA.safari26, kept: { zo_t: t } }, "out.took = box.take();"); assert.equal(b.jar.zo_app, t, "加到主畫面的時候登入跟著走"); assert.equal((await phone({ ua: UA.webIos, home: true, cookie: b.jar }, "out.took = box.take();")).took, t);
+    const d = await phone({ ua: UA.webIos, home: true, desk: true, kept: { zo_t: t }, cookie: { zo_app: t } }, `out.took = box.take(); out.raw = box.put("${t}"); out.link = box.put("https://x.example/desk/?t=${t}"); out.renew = box.renew("${t}"); out.came = box.came();`); assert.deepEqual([d.took, d.raw, d.link, d.renew, d.came], ["", false, false, false, false]);
+  }
+});
+
 test("老闆的 LINE 回覆裡有好幾條連結：商城拿商城的、調度台拿後台的（商家後台、代購後台都是同一把鑰匙）；只有另一邊的不收", async () => {
   const SHOP = `📱 把 ZOARÉ 裝到手機\n點連結👇\nhttps://x.example/app/?t=${TOKEN}&go=install\n`, DESK = `🤖 你的 QBI bot👇\nhttps://x.example/desk/?t=${OTHER}&go=install\n`, OLD = `🔐 商家後台：\nhttps://x.example/admin?t=${OTHER}\n`, PROXY = `🔐 代購後台：\nhttps://x.example/daigou/admin?t=${OTHER}\n`;
   const see = async (desk, text) => { const r = await phone({ ua: UA.webIos, home: true, desk }, `out.ok = box.put(${JSON.stringify(text)}); out.v = box.value;`); return r.ok ? r.v : ""; };

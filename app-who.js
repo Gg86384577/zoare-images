@@ -26,7 +26,7 @@
 import { isUid, isLine, WAYS, wayOf, whoNow, uidOf, halfOf, goodHalf, goodKey, seal, unseal, ticketFor, landing, b64url, unb64, STATE_MS, LINE_STATE } from "./who-id.js";
 import { SHOP_BASE, LIFF_ID, sign, verifyToken, appTo, appBack, lineWho, memberInfo, setMembership, orderMfrs } from "./shop.js";
 import { clean, twoMalls, moveMall, dropMall, mallIdOf } from "./app-mall.js";
-import { moveWishes, dropWishes } from "./app-wish.js";
+import { moveWishes, dropWishes, wishState } from "./app-wish.js";
 import { moveNotes, dropNotes } from "./app-inbox.js";
 import { getMany, readMany } from "./kv-read.js";
 import { tally } from "./app-tally.js";
@@ -359,6 +359,13 @@ async function owing(env, uid) {
   return !o ? "" : o.status === "待付款" ? `訂單 ${o.id} 的會員費還沒付。先付款或取消那張訂單，再來合併。` : `訂單 ${o.id} 的會員費還在對帳，對好之後再來合併`;
 }
 
+/** 還是空的帳號（剛用 Google、Apple 第一次登入）：合過去沒有東西要搬，app 就不用再問他一次「確定嗎」 */
+async function untouched(env, uid, links) {
+  if (links.ids.length || links.todo.length) return false;
+  const [m, w, pack, mall, ...lists] = await Promise.all([memberInfo(env, uid), wishState(env, uid), env.SESSIONS.get("pk:" + uid), mallIdOf(env, uid).then((id) => env.SESSIONS.get("ml:" + id)), ...["ou:", "dgu:", "cp:"].map((k) => list(env, k + uid))]);
+  return !RANK[m.tier] && !w.list.length && !pack && !mall && !lists.some((x) => x.length);
+}
+
 async function link(env, ctx, deps, b) {
   const me = await verifyToken(env, b.t);
   if (!me) return LOGIN();
@@ -377,7 +384,7 @@ async function link(env, ctx, deps, b) {
   const wait = (await owing(env, from)) || (await owing(env, to));
   if (wait) return no(wait);
   if (await twoMalls(env, from, to)) return no("兩個帳號各有一家商城，要先決定留哪一家才能合併。請用 LINE 跟我們說。");
-  if (b.look) return J({ ok: true, look: true, keep: { way: wayOf(to), name: await nameOf(env, to) }, join: { way: wayOf(from), name: await nameOf(env, from) } });
+  if (b.look) return J({ ok: true, look: true, empty: await untouched(env, from, a), keep: { way: wayOf(to), name: await nameOf(env, to) }, join: { way: wayOf(from), name: await nameOf(env, from) } });
   if (a.todo.length) a = await settle(env, deps, ctx, from, a, true);      // 搬過來的那個自己還有沒搬完的：先搬完
   const now = Date.now(), mem = memberPlan(await memberInfo(env, from), await memberInfo(env, to), now);
   const rec = { ids, todo: [...z.todo.filter((x) => x.id !== from), ...a.todo.map((x) => ({ id: x.id, at: x.at, n: x.n })), { id: from, at: now, n: 0, mem }] };

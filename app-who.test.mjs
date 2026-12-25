@@ -248,6 +248,7 @@ test("LINE 也走票：LIFF 那條路、有設登入密鑰的那條路、LINE SD
   let [st, url] = await cb({ state, code: "code1" }); assert.equal(st, 302); assert.match(url, /^zoare:\/\/login\?k=/); assert.equal((await s.post("/shop/auth/enter", { k: new URL(url).searchParams.get("k"), v: a.v })).t, await s.tok(LINE));
   assert.deepEqual(await cb({ state, error: "ACCESS_DENIED" }), [302, "zoare://login?e=cancel"]); assert.deepEqual(await cb({ state, code: "壞的" }), [302, "zoare://login?e=fail"]); assert.deepEqual(await cb({ state: "w.abc.def", code: "code1" }), [302, "/app/?e=expired"]);
   assert.equal((await s.ask("/shop/callback?state=x&code=code1")).status, 400, "原本那條路照舊");
+  net.down = true; assert.deepEqual(await cb({ state, code: "code1" }), [302, "zoare://login?e=busy"], "連不上 LINE：也要回到 app"); net.down = false;
   const sdk = await lineTicket(s, LINE2, "小貝"); assert.equal(sdk.t, await s.tok(LINE2)); assert.equal((await s.post("/shop/auth/enter", { way: "line", at: "at-" + LINE2 })).k, undefined, "沒給 v 就沒有票");
 });
 
@@ -324,6 +325,15 @@ test("合併：先看會變怎樣（不動手），再合；訂單、券、會�
   const again = await enter(s, "google", "sub-1"); assert.deepEqual([again.t, again.linked, again.fresh, again.name, again.way], [r.t, true, false, "小晴", "google"]); const d = await g.app(); assert.equal(d.t, r.t); assert.equal(d.orders.length, 3);
   // 之後的通知傳到 LINE；老闆在合併之前打開的畫面按下去，也找得到那個許願
   s.sent.length = 0; await s.boss(f.b + " 已出貨 E1"); assert.deepEqual(s.sent.map((m) => m.to), [LINE]); const w = await (await wishAdmin(new Request(HOST + "/admin/api/wish", { method: "POST", body: JSON.stringify({ uid: me.uid, id: f.w, st: "found", reply: "找到了" }) }), s.env, s.deps, new URL(HOST + "/admin/api/wish"))).json(); assert.equal(w.ok, true, w.error);
+});
+
+test("合併之前先看：剛開的空帳號會說是空的（app 就不用再問他一次）；有訂單、券、許願、會員、代購、資源包、商城的都不是", async () => {
+  const s = setup(), has = async (sub, fill) => { const g = await enter(s, "google", sub), x = await lineTicket(s); await fill?.(s.as(g.t), g.uid); const r = await s.post("/shop/auth/link", { t: g.t, k: x.k, v: x.v, look: true }); assert.equal(r.look, true, r.error); return r.empty; };
+  assert.equal(await has("e-0"), true); assert.equal(await has("e-1", (a) => a.order([{ k: K.pen, q: 18 }])), false); assert.equal(await has("e-2", (a) => a.wish("想要的吊飾")), false); assert.equal(await has("e-3", (a) => a.proxy()), false);
+  assert.equal(await has("e-4", (a, uid) => s.m.set("cp:" + uid, JSON.stringify([{ c: "ZOTEST", amt: 100 }]))), false); assert.equal(await has("e-5", (a, uid) => { s.m.set("tier:" + uid, "vip"); s.m.set("tx:" + uid, String(Date.now() + 9 * DAY)); }), false);
+  assert.equal(await has("e-6", (a, uid) => s.m.set("pk:" + uid, "1")), false); assert.equal(await has("e-7", async (a, uid) => s.m.set("ml:" + (await mallIdOf(s.env, uid)), "{}")), false);
+  // 沒有搬東西的合併：一樣接得起來
+  const g = await enter(s, "apple", "e-0"), x = await lineTicket(s), r = await s.post("/shop/auth/link", { t: g.t, k: x.k, v: x.v }); assert.deepEqual([r.ok, r.t], [true, await s.tok(LINE)]);
 });
 
 test("合併：再合一次、票重複用、兩邊反過來合，結果都一樣", async () => {

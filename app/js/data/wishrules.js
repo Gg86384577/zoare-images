@@ -12,8 +12,8 @@ export const WISH_LIMIT = { text: 200, link: 1500, linkRaw: 2000, qty: 9999, rep
 export const WISH_QUICK = { jp: [6, 12, 30, 60, 100], women: [2, 6, 10, 20, 50], daigou: [1, 2, 5, 10, 20] };
 /** 狀態。new、look＝還在等回覆；good＝有好消息（畫面上亮起來） */
 export const WISH_STATE = {
-  new: { label: "已送出", say: "收到了。有消息會用 LINE 通知你。" },
-  look: { label: "在找了", say: "正在幫你問。有消息會用 LINE 通知你。" },
+  new: { label: "已送出", say: "收到了。有消息會通知你。" },
+  look: { label: "在找了", say: "正在幫你問。有消息會通知你。" },
   found: { label: "找到了", good: true },
   listed: { label: "上架了", good: true },
   none: { label: "找不到" },

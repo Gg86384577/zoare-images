@@ -46,13 +46,13 @@ const Steps = (steps, name) => html`<ol class=${`ga-steps ${steps.length > 1 ? "
 const Line = (ic, title, note) => html`<li class="list-row">${icon(ic)}<span class="col grow"><b class="t-body t-strong">${title}</b>${note ? html`<span class="t-caption t-2">${note}</span>` : null}</span></li>`;
 
 /**
- * InstallScreen({ params, name, img, brings, link, pack, live })
+ * InstallScreen({ params, name, img, brings, link, pack, live, again })
  *   name、img：主畫面上的名字和圖示｜brings：會一起帶過去的東西（「購物車、收藏、我的商城」）
  *   link({ moved, direct })：換到手機的瀏覽器用的連結（帶著登入）；direct＝要複製給他貼的，一定是能直接打開的網址
- *   pack()：把東西打包放上去，回傳有沒有放（live/bag.js）｜live：是不是正式版
+ *   pack()：把東西打包放上去，回傳有沒有放（live/bag.js）｜live：是不是正式版｜again：換到別的瀏覽器要再登入一次（用 Google、Apple 登入的，登入不放在網址上）
  *   params.tried：剛剛已經請 LINE 跳出去過、還是在 LINE 裡面｜params.moved：剛從 LINE 換過來，東西已經打包好了
  */
-export function InstallScreen({ params = {}, name, img, brings, link, pack, live }) {
+export function InstallScreen({ params = {}, name, img, brings, link, pack, live, again = false }) {
   const here = place(), pc = live && here.os === "pc" && !here.framed, pick = !live || here.framed || pc;      // 預覽、電腦：自己選看哪一種手機的
   let os = here.os === "android" ? "android" : "ios", tried = !!params.tried, busy = false, warned = false, err = "";
   let packed = params.moved ? "yes" : "";      // 東西打包了沒："yes" 放好了｜"none" 這裡沒有東西要搬｜"" 還沒
@@ -75,7 +75,7 @@ export function InstallScreen({ params = {}, name, img, brings, link, pack, live
     setTimeout(() => { busy = false; tried = true; paint(); }, 2600);      // 還看得到這一頁＝沒有跳出去：教他自己開
   }
   const TOP = { open: `先換到 ${webOf(here)}`, leave: `先用 ${webOf(here)} 打開`, ask: "按一下就好", wait: "正在安裝", done: "裝好了", pc: "在手機上裝", steps: "照著做" };
-  const LOGIN = { yes: ["登入一起帶過去", "打開就是登入好的。"], no: ["第一次打開，要再登入一次", "這支 iPhone 的系統比較舊，登入帶不過去。"], maybe: ["第一次打開，可能要再登入一次", "有的瀏覽器不會把登入帶過去。"] };
+  const LOGIN = { yes: ["登入一起帶過去", "打開就是登入好的。"], no: ["第一次打開，要再登入一次", "這支 iPhone 的系統比較舊，登入帶不過去。"], maybe: ["第一次打開，可能要再登入一次", "有的瀏覽器不會把登入帶過去。"], again: ["第一次打開，要再登入一次", "用同一個帳號登入就好。"] };
   function paint() {
     const g = guide(), p = real(), app = APP_NAME[here.app] || "這裡", how = pc ? "pc" : g.how;
     mount(stepsHost, html`
@@ -89,7 +89,7 @@ export function InstallScreen({ params = {}, name, img, brings, link, pack, live
       : same ? null : Line("bag", `${brings}一起搬過去`, packed === "yes" ? "打包好了，裝好打開就看得到。" : "先放在雲端，搬好就刪掉，最多放三天。");
     mount(bringHost, html`
       ${same ? Line("check", `登入、${brings.split("、")[0]}都在`, "跟瀏覽器裡的是同一份，不用重新登入。")
-        : Line("user", ...LOGIN[p.carries])}
+        : Line("user", ...LOGIN[again && p.inside ? "again" : p.carries])}
       ${bag}
       ${Line("refresh", "不用更新", "每次打開都是最新的。")}`);
     const btn = { open: () => html`<button class="btn btn-primary btn-lg grow" type="button" disabled=${busy} @click=${out}>${busy ? "打包中…" : [icon("arrow-ur"), `用 ${webOf(here)} 打開`]}</button>`,

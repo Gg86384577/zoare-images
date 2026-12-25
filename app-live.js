@@ -23,7 +23,7 @@ import { MALL_ID, mallIdOf, mallCard } from "./app-mall.js";
 import { handleBag } from "./app-bag.js";
 import { wishState } from "./app-wish.js";
 import { isLine } from "./who-id.js";
-import { linksOf, waysOf, due, settle, tokenOf } from "./app-who.js";
+import { linksOf, waysOf, waysNow, due, settle, tokenOf } from "./app-who.js";
 import { notesOf, markSeen } from "./app-inbox.js";
 import { tally } from "./app-tally.js";
 import {
@@ -35,7 +35,7 @@ import {
 
 // repo 裡的網頁是「示範」；從 /app/、/desk/ 打開的就是接上真的資料（data-live，見 app/js/config.js）。
 // 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
-const livePage = (t) => t.replace("<html ", '<html data-live="" ').replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
+const livePage = (t, ways) => t.replace(/<html ([^>]*)>/, `<html data-live="" $1${ways ? ` data-ways="${ways}"` : ""}>`).replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
 export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|dispatch|figures|floor|halt|handover|hints|memory|office|office-demo|say|stages|teamwork|unclear|usage)\.js|js\/live\/office\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
@@ -92,7 +92,7 @@ export async function serveApp(request, env) {
   h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex");
   h.delete("etag"); h.delete("content-length");            // 內容改過了，不能用原檔的
   if (request.method === "HEAD") return new Response(null, { status: r.status, headers: h });
-  const html = livePage(await r.text());
+  const ways = waysNow(env), html = livePage(await r.text(), m[1] === "app" ? Object.keys(ways).filter((w) => ways[w]).join(" ") : "");      // 可以用哪幾種登入直接寫在網頁上：登入頁不用再問一次，按鈕不會晚一步才跳出來
   return new Response(m[1] === "app" && url.searchParams.has("m") ? await withCard(env, url, html) : html, { status: r.status, headers: h });
 }
 

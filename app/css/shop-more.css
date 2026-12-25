@@ -1,5 +1,5 @@
 /* ZOARÉ app — 客人版的其他頁（型錄）
-   目錄：逛逛 bw-｜湊單進度 pl-｜我的 me-｜會員方案 mb-｜怎麼買 hp-
+   目錄：逛逛 bw-｜湊單進度 pl-｜我的 me-｜通知 nt-｜登入方式 wy-｜會員方案 mb-｜怎麼買 hp-｜登入封面 lg-
    一頁只有最上面一塊淡色，往下都是白底；裡面的字和線都用會跟著底色換的變數。 */
 
 /* ================================================================== 逛逛 */
@@ -119,6 +119,15 @@
 
 /* 我的貨・湊單狀況：跟大標同一塊顏色，裡面一張白卡 */
 .me-board { display: flex; flex-direction: column; gap: 14px; }
+/* 還沒看的通知：大標下面一張白卡，一則一行，最多三行 */
+.nt-board { display: flex; flex-direction: column; padding: 2px 18px; border-radius: 22px; }
+.nt-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 0; text-align: left; }
+.nt-row + .nt-row { border-top: 1px solid var(--hairline); }
+.nt-row .chev { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.nt-row.nt-more { min-height: 44px; padding: 6px 0; }
+button.nt-row:active { opacity: .6; }
+.nt-all { display: flex; flex-direction: column; margin-top: -8px; }
+.nt-link { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
 .me-board-t { display: flex; align-items: center; justify-content: space-between; margin-bottom: -4px; }
 .me-all, .me-go { font-size: var(--fs-caption); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--hairline-strong); text-underline-offset: 5px; white-space: nowrap; }
 .me-all { min-height: 44px; }
@@ -305,7 +314,30 @@
 .lg-stars { flex: 1; display: grid; grid-template-columns: 1fr 1.9fr 1fr; align-items: end; align-content: center; gap: 8px; margin-top: 24px; }
 .lg-star { position: relative; width: 100%; animation: float 7s ease-in-out calc(var(--i, 0) * -1.9s) infinite; }
 .lg-foot { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px; padding: 24px var(--s6) calc(var(--safe-b) + 20px); }
-.lg-foot .btn { margin-top: 14px; }
+.lg-foot > .btn { margin-top: 14px; }
+.lg-foot > .btn-plain { margin-top: 4px; }
+.lg-hint { margin-top: 8px; text-align: center; }
+.lg-hint span { display: inline-block; }      /* 放不下的時候在逗號換行，不會把「登入」拆成兩半 */
+/* 三顆登入一樣大：矮的手機把封面縮一點，三顆才都在畫面裡 */
+@media (max-height: 760px) { .lg-cover { min-height: 370px; } .lg-t { margin-top: 18px; } }
+
+/* ---------- 登入的三顆按鈕、登入方式、合在一起、刪除帳號（shop/who.js） ---------- */
+.wy-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.wy-btns .btn { gap: 10px; border-radius: 15px; transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast); }
+.wy-mark { flex: none; width: 24px; height: 24px; }
+.wy-btns .btn .wy-mark { width: 20px; height: 20px; }
+.wy-line { background: var(--line-green); color: var(--ink); }
+.wy-apple { background: #000000; color: #ffffff; }
+.wy-google { background: #ffffff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.wy-btns .is-off { opacity: .4; pointer-events: none; }
+.wy-rows .btn { min-width: 64px; }
+.wy-two { display: flex; flex-direction: column; padding: 0 16px; border-radius: 18px; background: var(--surface-2); }
+.wy-two > li { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 10px 0; }
+.wy-two > li + li { border-top: 1px solid var(--hairline); }
+.wy-gone { display: flex; flex-direction: column; gap: 10px; }
+.wy-gone > li { display: flex; align-items: flex-start; gap: 8px; font-size: var(--fs-body); line-height: 1.5; }
+.wy-gone .ic { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--text-2); }
+.btn.wy-danger { background: var(--stamp); color: var(--paper); }
 
 /* 分享這個商品（商品頁右上角）：連結整段可以選起來 */
 .share-foot { min-width: 0; align-items: stretch; }

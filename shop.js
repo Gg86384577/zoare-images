@@ -478,11 +478,14 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     if (url.searchParams.get("error")) return bad("LINE 登入取消了", "cancel");
     const [ts, g0, sg, to0] = raw.split("."), g = g0 === "-" ? "" : g0, to = g === "APP" ? appTo(to0) : "";
     if (way ? !st || st.w !== "line" : !ts || !sg || Date.now() - parseInt(ts, 36) > 1800e3 || sg !== (await sign(env, "ll:" + ts + "." + g + (to ? "." + to : "")))) return bad("登入連結過期了", "expired");
-    const tr = await fetch("https://api.line.me/oauth2/v2.1/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: SHOP_BASE + "/shop/callback", client_id: env.LINE_LOGIN_ID, client_secret: env.LINE_LOGIN_SECRET }) });
+    const line = (path, body) => { const r = fetch("https://api.line.me/oauth2/v2.1/" + path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(body) }); return way ? r.catch(() => null) : r; };
+    const tr = await line("token", { grant_type: "authorization_code", code: url.searchParams.get("code") || "", redirect_uri: SHOP_BASE + "/shop/callback", client_id: env.LINE_LOGIN_ID, client_secret: env.LINE_LOGIN_SECRET });
+    if (!tr) return back({ e: "busy" });
     const tk = await tr.json().catch(() => ({}));
     if (!tk.id_token) return bad("LINE 登入失敗，請再試一次");
-    const vr = await fetch("https://api.line.me/oauth2/v2.1/verify", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ id_token: tk.id_token, client_id: env.LINE_LOGIN_ID }) });
+    const vr = await line("verify", { id_token: tk.id_token, client_id: env.LINE_LOGIN_ID });
+    if (!vr) return back({ e: "busy" });
     const id = await vr.json().catch(() => ({}));
     const uid = id.sub;
     if (!isLine(uid)) return bad("LINE 登入失敗，請再試一次");

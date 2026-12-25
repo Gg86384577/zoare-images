@@ -1,5 +1,5 @@
 // 客人版 — 分享這個商品。每個商品都有自己的連結（/app/?p=代號，見 data/startlink.js）：
-// 丟到 LINE、社群，對方點開就是這個商品，可以直接下單；還沒登入的會先請他用 LINE 登入，登入完回到這個商品。
+// 丟到 LINE、社群，對方點開就是這個商品，可以直接下單；還沒登入的會先請他登入，登入完回到這個商品。
 // 分享出去的字只有品名和連結，不寫價格（批發的價格看會員等級；代購大家同價，但價格會調，也不寫）。
 // 預覽版沒有伺服器：網址是示範的（.example 不會連到誰）。
 
@@ -28,7 +28,7 @@ export function openItemShare(item) {
       <p class="t-body clamp-2">${item.name}</p>
       <div class="soft-box col g3">
         <span class="share-url num" ref=${(x) => { box = x; }}>${url}</span>
-        <span class="t-caption t-2">${real ? "對方點開就是這個商品，可以直接下單。還沒登入的，會先請他用 LINE 登入。" : "這是示範網址，還不能打開。正式版這裡會是真的連結，對方點開就是這個商品。"}</span>
+        <span class="t-caption t-2">${real ? "對方點開就是這個商品，可以直接下單。還沒登入的，會先請他登入。" : "這是示範網址，還不能打開。正式版這裡會是真的連結，對方點開就是這個商品。"}</span>
       </div>
     </div>`,
     foot: html`<div class="col g3 grow share-foot">
