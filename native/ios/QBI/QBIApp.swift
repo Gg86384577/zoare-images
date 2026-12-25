@@ -11,6 +11,7 @@ import SwiftUI
         // 正式伺服器的網址寫在 Info.plist 的 ZOLive；空的就是示範資料
         let live = (Bundle.main.object(forInfoDictionaryKey: "ZOLive") as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
         Pages.register()
+        Keeper.art = Portrait.all
         _shell = State(initialValue: Shell(tabs: ["overview", "office", "tree", "bots", "give"], pack: "desk", theme: .jade, live: live, secrets: ["zo_admin"]))
     }
 

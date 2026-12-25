@@ -16,7 +16,6 @@ private struct Early: WidgetBundle { var body: some Widget { TellWidget(); WaitW
 
 // MARK: 什麼時候畫
 
-private struct Moment: TimelineEntry { let date: Date, g: Glance? }
 private struct Reader: TimelineProvider {
     func placeholder(in context: Context) -> Moment { Moment(date: .now, g: Slate.read()) }
     func getSnapshot(in context: Context, completion: @escaping (Moment) -> Void) { completion(Moment(date: .now, g: Slate.read())) }
@@ -24,16 +23,6 @@ private struct Reader: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
         let g: Glance? = Slate.read(), now = Date.now, dawn = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? now.addingTimeInterval(86_400)
         completion(Timeline(entries: [Moment(date: now, g: g), Moment(date: dawn, g: g)], policy: .after(dawn.addingTimeInterval(1800))))
-    }
-}
-/// 知道自己是哪一種大小，底色也在這裡
-private struct Placed<V: View>: View {
-    let m: Moment, back: Color
-    @ViewBuilder let draw: (Peek) -> V
-    @Environment(\.widgetFamily) private var family
-    var body: some View {
-        draw(Peek(g: m.g, now: m.date, family: family)).dynamicTypeSize(...DynamicTypeSize.xxLarge).hant()
-            .containerBackground(for: .widget) { switch family { case .accessoryCircular, .accessoryRectangular, .accessoryInline: Color.clear; default: back } }
     }
 }
 

@@ -19,6 +19,7 @@ enum Pages {
             "member": .init(view: "member") { _ in [:] },
             "wish": .init(view: "wish") { ["zone": $0["zone"] ?? ""] },
             "help": .init(view: "help") { _ in [:] },
+            "widgets": .init(view: "glance") { _ in [:] },
             "storefront": .init(view: "storefront", also: ["lock"]) { _ in ["w": 390, "cat": "", "q": ""] },
             "library": .init(view: "library", also: ["lock"]) { ["zone": $0["zone"] ?? "zoare", "platform": ""] },
             "formulas": .init(view: "formulas", also: ["lock"]) { _ in ["cost": 300] },
@@ -56,6 +57,7 @@ enum Pages {
         case "member": MemberView()
         case "wish": WishView(zone: r.params["zone"]?.string ?? "", tab: r.params["tab"]?.string ?? "ask")
         case "help": HelpView()
+        case "widgets": WidgetsView(at: r.params["at"]?.string ?? "")
         case "storefront": MallOnly { StorefrontView(p: r.params["p"]?.string ?? "", shares: r.params["share"]?.isTrue ?? false) }
         case "library": MallOnly { LibraryView(zone: r.params["zone"]?.string ?? "zoare") }
         case "formulas": MallOnly { FormulasView() }

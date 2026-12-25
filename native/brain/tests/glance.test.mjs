@@ -43,6 +43,6 @@ test("小工具點了會去的地方，QBI bot 都認得；連結只會打開，
   const spots = /enum Spot: String, AppEnum \{\s*case ([a-z, ]+)/.exec(swift("QBIGlance/Glance.swift"))[1].split(",").map((x) => x.trim()), app = swift("QBI/QBIApp.swift"), hey = swift("QBI/Voice/Hey.swift");
   for (const s of spots) assert.ok(app.includes(`case .spot(.${s})`), s);
   const link = /static func link\(_ url: URL\) \{[\s\S]*?\n {4}\}\n/.exec(hey)[0]; assert.ok(link.includes(".task(")); assert.ok(!link.includes(".chore("), "別的 app、網頁也叫得出這種連結");
-  assert.match(swift("Config/QBI-Info.plist"), /<string>qbibot<\/string>/); const look = /static let look = "([^"]+)"/.exec(swift("QBI/Voice/Keeper.swift"))[1]; assert.ok(swift("Config/QBI-Info.plist").includes(`<string>${look}</string>`), "沒寫進 Info.plist 的話，背後更新會當掉");
+  assert.match(swift("Config/QBI-Info.plist"), /<string>qbibot<\/string>/); assert.ok(swift("Config/QBI-Info.plist").includes("<string>tw.zoare.qbibot.refresh</string>"), "背後看一下的代號（Shared/Keeper.swift 的 look）沒寫進 Info.plist");
   for (const f of ["QBI", "QBIWidgets"]) assert.ok(swift(`Config/${f}.entitlements`).includes("group.tw.zoare.qbibot"), f);
 });

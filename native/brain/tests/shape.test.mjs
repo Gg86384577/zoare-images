@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import { phone } from "./phone.mjs";
 import { structs, misfit } from "./swift.mjs";
 
-const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Common`, `${IOS}/Shared`, `${IOS}/Zoare`);
+const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Common`, `${IOS}/Shared`, `${IOS}/ZoareGlance`, `${IOS}/Zoare`);
 // 哪一頁放進哪個 struct。有兩種樣子的（空的購物車、找不到的訂單）看內容決定
 const FIT = {
   home: "Home", browse: "Browse", product: (v) => (v.gone ? null : "Product"), theme: "Theme.Raw", orders: "Orders", me: "Me", pools: "Pools", member: "Member", wish: "Wish", help: "Help",
   cart: (v) => (v.empty ? null : "Cart"), checkout: (v) => (v.blocked ? null : "Checkout"), paid: (v) => (v.gone ? null : "Paid"), order: (v) => (v.gone ? null : "Order"), fee: (v) => (v.gone ? null : "FeeForm"), pool: (v) => (v.gone ? null : "PoolSheet"),
   dproduct: (v) => (v.gone ? null : "Proxy"), wproduct: (v) => (v.gone ? null : "Look"),
-  cover: "Cover", notes: "Notes", ways: "Ways", privacy: "Privacy", leave: "Sure",
+  glance: "Glance", cover: "Cover", notes: "Notes", ways: "Ways", privacy: "Privacy", leave: "Sure",
   mall: "Mall", lock: "Lock", mallStart: "MallStart", looks: "Looks", face: "Store",
   storefront: "Front", storeItem: "StoreItem", reasons: "Reasons", share: "ShareSay", link: "MallLink", library: "Library", locked: "Locked", sources: "Sources", formulas: "Formulas", formula: "FormulaEdit",
   formulaPick: "FormulaPick", platform: "PlatEdit", how: "HowTo", listing: "Listing", sizeForm: "SizeForm", measure: "Measure", plusone: "Plus", mallset: "Mallset",
@@ -26,7 +26,7 @@ test("每一頁在每一種狀況下，內容都放得進 Swift 的 struct", asy
   const see = (name, args = {}) => { const v = p.view(name, args), fit = typeof FIT[name] === "function" ? FIT[name](v) : FIT[name]; seen[name] = (seen[name] || 0) + 1; if (fit) for (const x of misfit(ALL, fit, v)) bad.add(x.replace(/\[\d+\]/g, "[]")); return v; };
   const all = () => {
     for (const line of ["jp", "women", "daigou"]) { see("cart", { line }); see("checkout", { line }); see("checkout", { line, name: "王", phone: "09", store: "" }); }
-    see("me"); see("member"); see("member", { tier: "gen", pack: "pack-week" }); see("member", { tier: "", pack: "" }); see("pools"); see("help"); see("theme");
+    see("me"); see("member"); see("member", { tier: "gen", pack: "pack-week" }); see("member", { tier: "", pack: "" }); see("pools"); see("help"); see("theme"); see("glance"); see("glance", { out: true });
     for (const zone of ["jp", "women", "daigou"]) see("wish", { zone });
     for (const status of ["all", "pay", "doing", "done"]) for (const o of see("orders", { status }).list) { see("order", { id: o.id }); see("paid", { id: o.id }); see("fee", { id: o.id }); }
   };

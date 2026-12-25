@@ -41,6 +41,7 @@ import { plusActs, plusone } from "./plusone.js";
 import { mallset, mallsetActs } from "./mallset.js";
 import { decoFace, decorate, decorateActs } from "./decorate.js";
 import { ownActs, ownForm, ownSay } from "./ownitem.js";
+import { glance, glanceSync, glanceTo } from "./glance.js";
 import { mallview } from "../../../app/js/data/mallsync.js";
 import { tint } from "../tint.js";
 
@@ -56,7 +57,8 @@ const line = ({ zone = "", text = "" }) => ({ url: LIVE ? lineUrl(zoneSay(zone, 
 
 /** 連結帶來的「要去哪」→ 換到那一區、打開哪一頁 */
 function land(query) {
-  const s = parseStart(query);
+  const at = glanceTo(query), s = parseStart(query);
+  if (at) return at;          // 從小工具點進來的
   if (!s) return null;
   if (s.p) { const item = getItem(s.p); if (!item) return { say: "找不到這個商品，可能下架了" }; setLine(item.line); return { route: routeOf(item), params: { id: item.id } }; }
   if (s.z) setLine(s.z);
@@ -86,13 +88,14 @@ async function boot({ start = "" } = {}) {
 }
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, tint, ...whoViews },
+  views: { theme, tabs, glance, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, tint, ...whoViews },
   acts: {
     ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...storeActs, ...libraryActs, ...formulaActs, ...listingActs, ...plusActs, ...mallsetActs, ...decorateActs, ...ownActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },
     demoReset: () => { clearAll({ keep: ["prefs"] }); },
     land: ({ query }) => land(query),
     reload: () => reloadCatalog().then(() => null),
+    glanceSync,
   },
   stores: [session, favs, wishes, notes, seller, prefs, mallview],
   boot,

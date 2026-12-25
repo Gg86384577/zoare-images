@@ -150,12 +150,12 @@ private struct MeBody: View {
             if m.favs.isEmpty { Box { HStack(spacing: 13) { Image(systemName: "heart").font(.system(size: 19)); Text("商品頁右上角的愛心按一下，就收在這裡。").font(.note) }.frame(maxWidth: .infinity, alignment: .leading) } } else { CardShelf(cards: m.favs, spot: "fav") }
         }
     }
-    /// 設定：通知、登入方式、客服、隱私權、登出、刪除帳號。有哪幾列、寫什麼由大腦決定（native/brain/shop/who.js）
+    /// 設定：小工具、通知、登入方式、客服、隱私權、登出、刪除帳號。有哪幾列、寫什麼由大腦決定（native/brain/shop/who.js）
     private var settings: some View {
         Part(title: "設定") {
             VStack(spacing: 0) {
                 ForEach(m.settings) { r in
-                    Button { if let p = Panel(rawValue: r.id) { panel = p } else if r.id == "leave" { Task { leave = try? await shell.brain.view("leave", as: Sure.self) } } } label: { ListRow(title: r.title, text: r.text) }.buttonStyle(.card)
+                    Button { if let p = Panel(rawValue: r.id) { panel = p } else if r.id == "widgets" { shell.go("widgets") } else if r.id == "leave" { Task { leave = try? await shell.brain.view("leave", as: Sure.self) } } } label: { ListRow(title: r.title, text: r.text) }.buttonStyle(.card)
                     if r.id != m.settings.last?.id { Hair() }
                 }
             }

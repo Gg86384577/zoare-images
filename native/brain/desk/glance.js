@@ -6,8 +6,6 @@ import { chiefName } from "../../../app/js/data/crew.js";
 import { dailyOf, listDaily } from "../../../app/js/data/daily.js";
 import { getModule } from "../../../app/js/data/dispatch.js";
 import { office, refresh, todoCount } from "../../../app/js/data/office.js";
-import { bookOf } from "../../../app/js/data/palette.js";
-import { colorOf } from "../../../app/js/data/prefs.js";
 import { hm, sp } from "../../../app/js/core/format.js";
 import { sync } from "../../../app/js/live/bots.js";
 import { isLive } from "../../../app/js/console/view.js";
@@ -15,20 +13,9 @@ import { needKey, sortNeeds } from "../../../app/js/console/inbox.js";
 import { movingViews, sayOf } from "../../../app/js/console/overview.js";
 import { stripSay } from "../../../app/js/console/officesay.js";
 import { stagesIn } from "../../../app/js/console/team.js";
+import { colors, mark, minute } from "../slate.js";
 import { chiefFace, faceOf, job } from "./kit.js";
 
-const PAGES = ["cover", "lemon", "sky", "pink", "alt"];
-/** 五頁的顏色，小工具只要這幾個 */
-function colors() {
-  const id = colorOf("console"), v = bookOf(id, "console");
-  return { id, choices: [], v: Object.fromEntries(PAGES.flatMap((p) => ["-pg", "", "-ink"].map((x) => [`--${p}${x}`, v[`--${p}${x}`]]))) };
-}
-/** 一張臉的代號：長得一樣就是同一張，app 只要畫一次、存成一個檔 */
-function mark(f) {
-  let n = 2166136261;
-  for (const c of JSON.stringify([f.look, f.mat, f.fig, f.pic, f.st])) n = Math.imul(n ^ c.codePointAt(0), 16777619) >>> 0;
-  return `f${n.toString(36)}`;
-}
 const today = (t, now) => new Date(t).toDateString() === new Date(now).toDateString();
 /** 每天自動做的那四件：現在怎麼樣 */
 function chore(x, now) {
@@ -42,10 +29,10 @@ function stepOf(v) {
 }
 
 export function glance() {
-  const now = clockNow(), faces = {}, face = (f) => { if (!f) return ""; const k = mark(f); faces[k] = f; return k; };
+  const now = clockNow(), faces = {}, face = (f) => { if (!f) return ""; const k = mark(f.look, f.mat, f.fig, f.pic, f.st); faces[k] = f; return k; };          // 長得一樣就是同一張
   const needs = sortNeeds(inbox()), moving = movingViews(), sum = tree().summary, say = sayOf(needs.length, sum.running), shop = stripSay(office.get());
   return {
-    at: Math.floor(Date.now() / 60e3) * 60e3, time: hm(now), demo: !isLive, name: chiefName(), theme: colors(), say: sp(`${say.n || ""}${say.text}`),
+    at: minute(), time: hm(now), demo: !isLive, name: chiefName(), theme: colors("console"), say: sp(`${say.n || ""}${say.text}`),
     chief: face(chiefFace("idle")), smile: face(chiefFace("done")),
     wait: { n: needs.length, rows: needs.slice(0, 5).map((it) => { const stuck = it.kind === "stuck"; return { key: needKey(it), title: it.task.title, sub: `「${getModule(it.step.module).name}」${stuck ? "卡住了" : "等你同意"}`, k: stuck ? "stuck" : "need", face: face(faceOf(it.step, stuck ? "stuck" : "wait")) }; }) },
     run: {

@@ -106,7 +106,7 @@ struct Opening: Decodable, Equatable {
             Watch.mark("進來了")
             start = ""
             if let say = o.go?.say { self.say(say, icon: "alert") }
-            if let r = o.go?.route { push(Route(r, o.go?.params ?? [:])) }
+            if let r = o.go?.route { go(r, o.go?.params ?? [:]) }
             if o.join { await join() } else if let ask = o.old { try? await Task.sleep(for: .milliseconds(900)); old = ask }
         } catch {
             withAnimation { stage = .login(Opening(login: true, why: "", offline: error.localizedDescription, say: "", go: nil)) }
@@ -119,7 +119,7 @@ struct Opening: Decodable, Equatable {
         guard stage == .inside else { start = "?\(q)"; if case .login = stage { await open() }; return }
         if let go = try? await brain.act("land", ["query": .str("?\(q)")], as: Opening.Go?.self) {
             if let say = go.say { self.say(say, icon: "alert") }
-            if let r = go.route { push(Route(r, go.params ?? [:])) }
+            if let r = go.route { self.go(r, go.params ?? [:]) }
         }
     }
 

@@ -8,16 +8,6 @@ import WidgetKit
 //   做到哪了（RunView）     誰在做、走到第幾步
 // 鎖定畫面上的只寫幾件、哪個 bot 在做，不寫內容：那裡誰都看得到。
 
-/// 小工具要畫的那一刻
-struct Peek {
-    var g: Glance?
-    var now: Date, family: WidgetFamily, inside = false
-}
-
-extension Glance? {
-    func page(_ name: String) -> Color { (self.map { Theme($0.theme) } ?? .jade)[name].soft }
-}
-
 // MARK: 用講的交代
 
 struct TellView: View {
@@ -89,7 +79,7 @@ private struct Chores: View {
         }
         .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(skin.ink).opacity(off ? 0.55 : 1)
         .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 59, alignment: .leading)
-        .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(busy && !skin.flat ? (p.g.map { Theme($0.theme) } ?? .jade)["sky"].soft : skin.box) }
+        .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(busy && !skin.flat ? p.g.page("sky") : skin.box) }
         .contentShape(Rectangle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
     private static let plain: [Chore: String] = [.cs: "回客人", .patrol: "海巡", .order: "看訂單", .news: "看新品"]
@@ -107,7 +97,7 @@ struct WaitView: View {
             if p.family == .accessoryCircular {
                 ZStack { Disc(inside: p.inside); VStack(spacing: -1) { Text(p.g == nil ? "–" : "\(n)").font(.system(size: 25, weight: .bold)); Text("等你").font(.system(size: 11, weight: .semibold)) } }.accessibilityElement(children: .ignore).accessibilityLabel(p.g == nil ? "等你處理" : "\(n) 件等你")
             }
-            else if p.g == nil { Unread(skin: skin) }
+            else if p.g == nil { Unread(skin: skin, title: "QBI bot") }
             else if n == 0 { none(skin) }
             else if p.family == .systemMedium {
                 HStack(alignment: .top, spacing: 14) {
@@ -170,7 +160,7 @@ struct RunView: View {
                 }
                 .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             }
-            else if p.g == nil { Unread(skin: skin) }
+            else if p.g == nil { Unread(skin: skin, title: "QBI bot") }
             else if rows.isEmpty { idle(skin) }
             else if p.family == .systemLarge { tree(skin) }
             else { one(rows[0], skin) }
@@ -254,20 +244,5 @@ private struct Bough: Shape {
         p.addQuadCurve(to: CGPoint(x: r.minX + 1 + c, y: r.midY), control: CGPoint(x: r.minX + 1, y: r.midY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
         if !last { p.move(to: CGPoint(x: r.minX + 1, y: r.midY - c)); p.addLine(to: CGPoint(x: r.minX + 1, y: r.maxY)) }
         return p
-    }
-}
-
-/// 鎖定畫面上圓的那種的底。app 裡面的預覽沒有系統的底，自己畫一個一樣的
-private struct Disc: View {
-    let inside: Bool
-    var body: some View { if inside { Circle().fill(.white.opacity(0.2)) } else { AccessoryWidgetBackground() } }
-}
-
-/// 剛裝好、還沒打開過 QBI bot
-private struct Unread: View {
-    let skin: Coat
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) { Text(verbatim: "QBI bot").font(.ming(22, .title2)).foregroundStyle(skin.ink); Text("打開一次，這裡就會出現").font(.caption.weight(.semibold)).foregroundStyle(skin.soft).fixedSize(horizontal: false, vertical: true) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).accessibilityElement(children: .combine)
     }
 }

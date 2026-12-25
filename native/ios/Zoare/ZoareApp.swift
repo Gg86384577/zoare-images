@@ -9,6 +9,8 @@ import SwiftUI
         // 正式伺服器的網址寫在 Info.plist 的 ZOLive；空的就是示範資料
         let live = (Bundle.main.object(forInfoDictionaryKey: "ZOLive") as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
         Pages.register()
+        Keeper.art = Snaps.all
+        Keeper.gap = 4 * 3600          // 客人的訂單一天動不到幾次，商品那一包又比較大：四小時看一次就好
         _shell = State(initialValue: Shell(tabs: ["home", "browse", "mall", "cart", "me"], pack: "shop", theme: .tomato, live: live, secrets: ["zo_t"]))
     }
 
@@ -19,7 +21,13 @@ import SwiftUI
                 .hant()
                 .onOpenURL { url in Task { await shell.link(url) } }
         }
-        .onChange(of: phase) { _, now in shell.brain.awake(now == .active) }
+        .onChange(of: phase) { _, now in
+            shell.brain.awake(now == .active)
+            if now == .background { Keeper.leave(shell) }
+        }
+        // 登出、換人：小工具上那一份馬上換掉，不要留著上一個人的
+        .onChange(of: shell.stage) { _, now in if case .login = now { Task { await Keeper.keep(shell) } } }
+        .backgroundTask(.appRefresh(Keeper.look)) { await Keeper.wake() }
     }
 }
 

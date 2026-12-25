@@ -334,6 +334,22 @@ struct Standing: View {
     }
 }
 
+/// 可以收起來的一段
+struct Fold<C: View>: View {
+    let title: String
+    @State var open = false
+    @ViewBuilder let content: C
+    init(title: String, open: Bool = false, @ViewBuilder content: () -> C) { self.title = title; _open = State(initialValue: open); self.content = content() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(.glide) { open.toggle() } } label: { HStack { Text(title).font(.subheadline.weight(.bold)).multilineTextAlignment(.leading); Spacer(minLength: 8); Image(systemName: open ? "minus" : "plus").font(.system(size: 14, weight: .bold)).contentTransition(.symbolEffect(.replace)) }.frame(minHeight: 56).contentShape(Rectangle()) }
+                .buttonStyle(.card).accessibilityValue(open ? "打開的" : "收起來了")
+            if open { content.padding(.bottom, 20).transition(.opacity) }
+        }
+        .clipped().overlay(alignment: .top) { Hair() }
+    }
+}
+
 // MARK: 選、填
 
 /// 兩三個裡面選一個：白色那塊會滑過去

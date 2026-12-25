@@ -10,6 +10,7 @@
 		5A0000000000000000000043 /* shop in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000032 /* shop */; };
 		5A0000000000000000000047 /* desk in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000035 /* desk */; };
 		5A000000000000000000004C /* QBIWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000003 /* QBIWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5A000000000000000000006C /* ZoareWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000004 /* ZoareWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -27,6 +28,13 @@
 			remoteGlobalIDString = 5A0000000000000000000012;
 			remoteInfo = QBI;
 		};
+		5A000000000000000000006D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A0000000000000000000011 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A0000000000000000000014;
+			remoteInfo = ZoareWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -41,18 +49,31 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A000000000000000000006B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5A000000000000000000006C /* ZoareWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		5A0000000000000000000001 /* ZOARE.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ZOARE.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000002 /* QBI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QBI.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000003 /* QBIWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QBIWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0000000000000000000004 /* ZoareWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ZoareWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000005 /* QBITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QBITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A0000000000000000000032 /* shop */ = {isa = PBXFileReference; lastKnownFileType = folder; name = shop; path = Packs/shop; sourceTree = "<group>"; };
 		5A0000000000000000000033 /* Zoare-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Zoare-Info.plist"; path = "Config/Zoare-Info.plist"; sourceTree = "<group>"; };
 		5A0000000000000000000035 /* desk */ = {isa = PBXFileReference; lastKnownFileType = folder; name = desk; path = Packs/desk; sourceTree = "<group>"; };
 		5A0000000000000000000036 /* QBI-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "QBI-Info.plist"; path = "Config/QBI-Info.plist"; sourceTree = "<group>"; };
 		5A000000000000000000003A /* QBIWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "QBIWidgets-Info.plist"; path = "Config/QBIWidgets-Info.plist"; sourceTree = "<group>"; };
+		5A000000000000000000003D /* ZoareWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "ZoareWidgets-Info.plist"; path = "Config/ZoareWidgets-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -84,6 +105,16 @@
 		5A0000000000000000000039 /* QBIWidgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = QBIWidgets;
+			sourceTree = "<group>";
+		};
+		5A000000000000000000003B /* ZoareGlance */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ZoareGlance;
+			sourceTree = "<group>";
+		};
+		5A000000000000000000003C /* ZoareWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ZoareWidgets;
 			sourceTree = "<group>";
 		};
 		5A000000000000000000003F /* QBITests */ = {
@@ -122,6 +153,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A0000000000000000000069 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -134,12 +172,15 @@
 				5A0000000000000000000034 /* QBI */,
 				5A0000000000000000000038 /* QBIGlance */,
 				5A0000000000000000000039 /* QBIWidgets */,
+				5A000000000000000000003B /* ZoareGlance */,
+				5A000000000000000000003C /* ZoareWidgets */,
 				5A000000000000000000003F /* QBITests */,
 				5A0000000000000000000032 /* shop */,
 				5A0000000000000000000035 /* desk */,
 				5A0000000000000000000033 /* Zoare-Info.plist */,
 				5A0000000000000000000036 /* QBI-Info.plist */,
 				5A000000000000000000003A /* QBIWidgets-Info.plist */,
+				5A000000000000000000003D /* ZoareWidgets-Info.plist */,
 				5A0000000000000000000021 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -150,6 +191,7 @@
 				5A0000000000000000000001 /* ZOARE.app */,
 				5A0000000000000000000002 /* QBI.app */,
 				5A0000000000000000000003 /* QBIWidgets.appex */,
+				5A0000000000000000000004 /* ZoareWidgets.appex */,
 				5A0000000000000000000005 /* QBITests.xctest */,
 			);
 			name = Products;
@@ -165,15 +207,18 @@
 				5A0000000000000000000040 /* Sources */,
 				5A0000000000000000000041 /* Frameworks */,
 				5A0000000000000000000042 /* Resources */,
+				5A000000000000000000006B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5A000000000000000000006E /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5A0000000000000000000037 /* Common */,
 				5A0000000000000000000030 /* Shared */,
 				5A0000000000000000000031 /* Zoare */,
+				5A000000000000000000003B /* ZoareGlance */,
 			);
 			name = ZOARE;
 			productName = ZOARE;
@@ -227,6 +272,28 @@
 			productReference = 5A0000000000000000000003 /* QBIWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		5A0000000000000000000014 /* ZoareWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A000000000000000000006F /* Build configuration list for PBXNativeTarget "ZoareWidgets" */;
+			buildPhases = (
+				5A0000000000000000000068 /* Sources */,
+				5A0000000000000000000069 /* Frameworks */,
+				5A000000000000000000006A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A0000000000000000000037 /* Common */,
+				5A000000000000000000003B /* ZoareGlance */,
+				5A000000000000000000003C /* ZoareWidgets */,
+			);
+			name = ZoareWidgets;
+			productName = ZoareWidgets;
+			productReference = 5A0000000000000000000004 /* ZoareWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		5A0000000000000000000015 /* QBITests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5A0000000000000000000065 /* Build configuration list for PBXNativeTarget "QBITests" */;
@@ -267,6 +334,9 @@
 					5A0000000000000000000013 = {
 						CreatedOnToolsVersion = 26.6;
 					};
+					5A0000000000000000000014 = {
+						CreatedOnToolsVersion = 26.6;
+					};
 					5A0000000000000000000015 = {
 						CreatedOnToolsVersion = 26.6;
 						TestTargetID = 5A0000000000000000000012;
@@ -290,6 +360,7 @@
 				5A0000000000000000000010 /* ZOARE */,
 				5A0000000000000000000012 /* QBI */,
 				5A0000000000000000000013 /* QBIWidgets */,
+				5A0000000000000000000014 /* ZoareWidgets */,
 				5A0000000000000000000015 /* QBITests */,
 			);
 		};
@@ -320,6 +391,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		5A0000000000000000000062 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A000000000000000000006A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -357,6 +435,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A0000000000000000000068 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -369,6 +454,11 @@
 			isa = PBXTargetDependency;
 			target = 5A0000000000000000000012 /* QBI */;
 			targetProxy = 5A0000000000000000000063 /* PBXContainerItemProxy */;
+		};
+		5A000000000000000000006E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A0000000000000000000014 /* ZoareWidgets */;
+			targetProxy = 5A000000000000000000006D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -555,6 +645,56 @@
 			};
 			name = Release;
 		};
+		5A0000000000000000000070 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "Config/ZoareWidgets.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/ZoareWidgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = tw.zoare.mall.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "WIDGET $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5A0000000000000000000071 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "Config/ZoareWidgets.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Config/ZoareWidgets-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = tw.zoare.mall.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "WIDGET $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		5A0000000000000000000066 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -620,6 +760,15 @@
 			buildConfigurations = (
 				5A000000000000000000005A /* Debug */,
 				5A000000000000000000005B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A000000000000000000006F /* Build configuration list for PBXNativeTarget "ZoareWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A0000000000000000000070 /* Debug */,
+				5A0000000000000000000071 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

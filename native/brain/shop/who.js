@@ -61,7 +61,8 @@ export function noteBoard() {
   const list = listNotes().filter((n) => held.has(n.id));
   return list.length ? { label: NOTE_SAY.fresh, list: list.slice(0, TOP).map(noteOf), more: list.length > TOP ? NOTE_SAY.more(list.length - TOP) : null } : null;
 }
-export const settings = () => { const u = session.get().user; return settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length }).map(({ id, title, text }) => ({ id, title, text: text || "" })); };
+/** 「我的」最下面的設定。小工具只有手機 app 有，網頁版沒有這一列 */
+export const settings = () => { const u = session.get().user; return [{ id: "widgets", title: "小工具", text: "放在桌面上" }, ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
 
 export const whoViews = {
   cover,

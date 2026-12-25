@@ -19,15 +19,8 @@ struct Glance: Decodable, Equatable {
     static func == (a: Glance, b: Glance) -> Bool { a.at == b.at && a.say == b.say && a.wait == b.wait && a.run == b.run && a.chores == b.chores && a.theme.id == b.theme.id && a.done == b.done && a.office == b.office }
 }
 extension Glance {
-    /// 什麼時候的樣子。過了一天就連日期一起寫，不會把昨天的當成現在的
-    func when(_ now: Date) -> String {
-        if demo { return "示範" }
-        let d = Date(timeIntervalSince1970: at / 1000), c = Calendar.current, x = c.dateComponents([.month, .day, .hour, .minute], from: d)
-        let hm = String(format: "%02d:%02d", x.hour ?? 0, x.minute ?? 0)
-        return c.isDate(d, inSameDayAs: now) ? hm : "\(x.month ?? 0)/\(x.day ?? 0) \(hm)"
-    }
-    /// 是不是今天的（「今天做完 3 件」「15:01 做過」隔天就不能再寫）
-    func fresh(_ now: Date) -> Bool { demo || Calendar.current.isDate(Date(timeIntervalSince1970: at / 1000), inSameDayAs: now) }
+    /// 還沒存過之前用的顏色
+    static let plain = Theme.jade
     /// 現在誰在做：「訂單、對帳、到貨」
     var busy: [String] { var had: Set<String> = []; return run.rows.flatMap(\.crew).filter { $0.st == "run" }.map(\.name).filter { had.insert($0).inserted } }
 }
