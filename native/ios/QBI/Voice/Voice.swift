@@ -76,8 +76,10 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     private var still: Bool { UIAccessibility.isReduceMotionEnabled }
     var demo: Bool { from == "demo" }
     private var outside: Bool { from == "link" || from == "locked" }
+    /// 這一張在等他：要點頭才會做的，或只說了一半的
+    private var held: Bool { page?.acts.contains { ["go", "think", "more"].contains($0.run) } ?? false }
     /// 手上沒有還沒處理的話：桌面上的麥克風再按一次就重新開始聽
-    var free: Bool { switch phase { case .listen, .think: demo; case .type: typed.isEmpty; case .page: demo || ["done", "kept", "deaf"].contains(page?.phase ?? "") } }
+    var free: Bool { switch phase { case .listen, .think: demo; case .type: typed.isEmpty; case .page: demo || !held } }
     /// 收起來也不會弄丟什麼：按了別的小工具，就讓開給那一頁
     var loose: Bool { free || phase == .listen && said.isEmpty }
     /// 手機正在問能不能聽：還沒開始聽，不能寫「我在聽」

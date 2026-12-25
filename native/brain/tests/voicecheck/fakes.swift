@@ -40,7 +40,9 @@ final class Brain: @unchecked Sendable {
     func view<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async throws -> T {
         try? await Task.sleep(for: .milliseconds(25))
         let parts: [String] = if case .list(let x) = args["parts"] ?? .null { x.compactMap(\.string) } else { [] }, text = ([args["before"]?.string ?? ""] + parts).joined()
-        let screen = #"{"phase":"\#(args["said"]?.string == "查庫存" ? "done" : "plan")","now":"","said":true,"redo":true,"kick":"","title":"","note":"","tip":"","lines":[],"hint":"","asides":[],"acts":[]}"#
+        // 查庫存＝直接做了；做到哪＝回他一句；其他的要他點頭
+        let kind = ["查庫存": ("done", "see"), "做到哪": ("ask", "again")][args["said"]?.string ?? ""] ?? ("plan", "go")
+        let screen = #"{"phase":"\#(kind.0)","now":"","said":true,"redo":true,"kick":"","title":"","note":"","tip":"","lines":[],"hint":"","asides":[],"acts":[{"text":"","kind":"","icon":"","run":"\#(kind.1)","say":""}]}"#
         if name == "hear" { let s = args["said"]?.string ?? ""; await MainActor.run { got.append(s) } }
         let json = name == "ear" ? Args(dictionaryLiteral: ("text", .str(text)), ("more", false), ("cut", false), ("full", false)).text : name == "hear" ? #"{"alone":false,"say":"","warn":[],"screen":\#(screen)}"# : screen
         return try JSONDecoder().decode(T.self, from: Data(json.utf8))

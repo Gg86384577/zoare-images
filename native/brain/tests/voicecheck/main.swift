@@ -28,15 +28,16 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     // 說完了、還在接字的時候把面板關掉：就是不要了
     let (g, ge, gsh) = await open(); ge.done = { ge.hear(.words("幫我付款吧"), .over(nil)) }; ge.hear(.words("幫我付款")); await nap(60); g.stop(); await nap(1); g.leave(); waits.append(("關掉", g, gsh))
 
-    // 桌面上按了別的小工具：用講的那一張要不要讓開（loose）
+    // 桌面上按了別的小工具：用講的那一張要不要讓開（loose）；按了麥克風：要不要重新開始聽（free）
     var says: [String] = []
-    func note(_ when: String, _ v: Voice) { says.append("\(when)：\(v.loose ? "讓開" : "留著")") }
+    func note(_ when: String, _ v: Voice) { says.append("\(when)：\(v.loose ? "讓開" : "留著")，\(v.free ? "重新聽" : "不動")") }
     /// 等到畫面換成那一張
     func reach(_ v: Voice, _ ok: @MainActor (Voice) -> Bool) async { for _ in 0..<400 { if ok(v) { return }; await nap(10) }; says.append("一直沒有換過去") }
     let (h, he, _) = await open(); he.done = { he.hear(.over(nil)) }; note("剛打開", h); he.hear(.words("幫我發文")); await nap(60); note("說到一半", h); h.stop()
     await reach(h) { $0.page?.phase == "plan" }; note("等他點頭", h)
     h.type(); await reach(h) { $0.phase == .type }; h.typed = ""; note("還沒打字", h); h.typed = "發文"; note("打到一半", h); h.leave()
     let (i, ie, _) = await open(); ie.done = { ie.hear(.over(nil)) }; ie.hear(.words("查庫存")); await nap(60); i.stop(); await reach(i) { $0.page?.phase == "done" }; note("做好了", i); i.leave()
+    let (l, le, _) = await open(); le.done = { le.hear(.over(nil)) }; le.hear(.words("做到哪")); await nap(60); l.stop(); await reach(l) { $0.page?.phase == "ask" }; note("回他一句", l); l.leave()
     let j = Voice(mic: mic, shell: Shell(), desk: Desk(), left: 0); j.begin("幫我發文", "demo"); await nap(5); note("看示範", j); j.leave()
     got["讓開"] = says
     // 第一次用，iPhone 正在問能不能聽：還沒開始聽，不能寫「我在聽」
