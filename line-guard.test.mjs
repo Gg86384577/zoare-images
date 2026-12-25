@@ -452,6 +452,28 @@ test("線別記在 cty:，不再跟商城的購物車紀錄（ct:）搶同一個
   assert.equal(store.has("ct:" + uid), false); assert.equal(store.get("cty:" + uid), "daigou");
 });
 
+// ---- 管理員：可以自己切換會員等級的帳號（line-manager.js）----
+test("管理員看名單上的帳號；老闆看得到有誰，可以加、可以移除（切換來的會員一起停掉）", async () => {
+  const { store, env } = fakeEnv(), state = { sent: [], claude: [], claudeText: JSON.stringify({ reply: "幫您問一下喔", show: [] }) }, NAMES = {}; mockFetch(state);
+  const inner = globalThis.fetch; globalThis.fetch = async (url, opt) => { const m = /\/v2\/bot\/profile\/(U\w+)/.exec(String(url)); return m && NAMES[m[1]] ? new Response(JSON.stringify({ displayName: NAMES[m[1]] })) : inner(url, opt); };
+  const [boss, helper, odd] = ["1", "2", "3"].map((n) => "U" + n.repeat(32)); store.set("owner", boss); Object.assign(NAMES, { [boss]: "老闆本人", [helper]: "小幫手", [odd]: "老闆本人" });
+  const last = async (uid, text) => { const out = await say(env, state, uid, text); return out.at(-1)?.text || ""; };
+  // 不在名單上的：等級不會變，也不會被記到名單裡
+  for (const text of ["切換 VIP", "切換VIP會員", "#切換 一般會員"]) { assert.doesNotMatch(await last(odd, text), /管理員模式|已切換/, text); assert.equal(store.has("tier:" + odd), false); assert.equal(store.has("admins"), false); }
+  assert.match(await last(boss, "切換 VIP"), /管理員模式：已切換為 👑 VIP/); assert.equal(store.get("tier:" + boss), "vip"); assert.match(await last(boss, "切換 非會員"), /已切換為 非會員/);
+  assert.match(await last(boss, "管理員名單"), /只有你一個/);
+  // 加一個
+  assert.match(await last(boss, "加管理員 沒這個人"), /找不到「沒這個人」/); assert.equal(store.has("admins"), false); await say(env, state, helper, "你好"); assert.match(await last(boss, "加管理員 小幫手"), /「小幫手」可以自己切換會員等級了/); assert.deepEqual(JSON.parse(store.get("admins")), [helper]);
+  assert.match(await last(boss, "加管理員 小幫手"), /本來就是/); assert.match(await last(helper, "切換 VIP"), /已切換為 👑 VIP/); assert.equal(store.get("tier:" + helper), "vip"); const list = await last(boss, "管理員名單"); assert.match(list, /1\. 小幫手（現在是 VIP）/); assert.doesNotMatch(list, /undefined|null|U2222/);
+  // 不是老闆的，傳一樣的話沒有用
+  for (const uid of [helper, odd]) for (const text of ["管理員名單", "加管理員 老闆本人", "移除管理員 1"]) { const said = await last(uid, text); assert.doesNotMatch(said, /可以自己切換|不是管理員了|小幫手/, text); assert.deepEqual(JSON.parse(store.get("admins")), [helper]); }
+  // 移除：號碼、名字都可以；切換來的 VIP 停掉，買的不動
+  assert.match(await last(boss, "移除管理員 9"), /沒有第 9 個/); assert.match(await last(boss, "移除管理員 1"), /「小幫手」不是管理員了，他切換來的 VIP 也停掉了/); assert.deepEqual(JSON.parse(store.get("admins")), []); assert.equal(store.has("tier:" + helper), false); assert.doesNotMatch(await last(helper, "切換 VIP"), /已切換/); assert.equal(store.has("tier:" + helper), false);
+  await last(boss, "加管理員 小幫手"); store.set("tier:" + helper, "vip"); store.set("tx:" + helper, String(Date.now() + 9e8)); assert.equal(await last(boss, "移除管理員 小幫手"), "好👌「小幫手」不是管理員了"); assert.equal(store.get("tier:" + helper), "vip"); assert.match(await last(boss, "移除管理員 小幫手"), /不在管理員名單上/);
+  // 名單讀不到：不會當成空的、把別人刪掉
+  store.set("admins", JSON.stringify([helper])); const get = env.SESSIONS.get; env.SESSIONS.get = async (k, t) => { if (k === "admins") throw new Error("KV GET failed: 500"); return get(k, t); }; await say(env, state, odd, "你好"); await say(env, state, boss, "加管理員 老闆本人").catch(() => {}); env.SESSIONS.get = get; assert.deepEqual(JSON.parse(store.get("admins")), [helper]);
+});
+
 // ---- app 的三區（老闆 12/24：LINE 官方一樣分三區）----
 test("三區的記號：【IP批發】【女裝批發】【各國代購】開頭 → 知道是哪一區、哪一線，後面的話原樣留著", () => {
   assert.deepEqual(zoneTag("【女裝批發】想問女裝報價：短版外套\n米白 M × 2 件"), { zone: "women", label: "女裝批發", type: "wholesale", rest: "想問女裝報價：短版外套\n米白 M × 2 件" });

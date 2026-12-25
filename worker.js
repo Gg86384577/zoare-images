@@ -24,6 +24,7 @@ import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
+import { isManager, managerCommand } from "./line-manager.js";
 import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
@@ -694,6 +695,8 @@ async function ownerCommand(env, text) {
     const n = key === "*" ? items.length : items.filter((it) => ((it.b || "") + " " + (it.n || "")).includes(key)).length;
     return rules[key] ? `好👌 ${key === "*" ? "全部商品（沒另外設定的）" : `「${key}」${n} 款商品`}結單日設為：${rules[key]}\n商品卡片和訂購網站都會顯示，日期過了會自動改回預設` : `好👌 已清除「${key === "*" ? "全部" : key}」的結單日設定`;
   }
+  const mgr = env.SESSIONS ? await managerCommand(env, text, { find: (who) => findUid(env, who), nameOf: (uid) => displayName(env, uid) }) : null;
+  if (mgr) return mgr;
   const iqr = env.SESSIONS ? await inquiryCommand(env, text.replace(/\s+/g, " ").trim()) : null;
   if (iqr) return iqr;
   const bcr = env.SESSIONS ? await broadcastCommand(env, text.trim()) : null;
@@ -851,6 +854,18 @@ async function handleEvent(env, ev) {
       return reply(env, ev.replyToken, [{ type: "text", text: "綁定完成👌 之後有客人要轉真人，我會傳通知到這裡給你" }]);
     }
   }
+  // 管理員自由切換自己的會員等級（測試價格用；誰是管理員見 line-manager.js）：「切換 VIP」「切換 一般會員」「切換 非會員」。要在老闆指令前面：不然老闆傳「切換 VIP」會被當成要找一位叫「切換」的客人
+  const sw = text.replace(/\s/g, "").match(/^#?(?:切換|切換成|切換為|改成|改為|設為)(VIP會員|VIP|vip|一般會員|會員|一般|非會員)$/);
+  if (uid && env.SESSIONS && sw) {
+    if (await isManager(env, uid)) {
+      const tier = /vip/i.test(sw[1]) ? "vip" : /^(一般會員|會員|一般)$/.test(sw[1]) ? "member" : "none";
+      if (tier === "none") { await env.SESSIONS.delete("tier:" + uid); await env.SESSIONS.delete("tx:" + uid); }
+      else { await env.SESSIONS.put("tier:" + uid, tier); await env.SESSIONS.delete("tx:" + uid); } // 管理員不設期限
+      const nm = { vip: "👑 VIP 會員", member: "一般會員", none: "非會員" }[tier];
+      return reply(env, ev.replyToken, [{ type: "text", text: `🔧 管理員模式：已切換為 ${nm}\n商品卡片、訂購網站都會用這個等級的價格和起批規則（網站重新整理就會更新）\n管理員沒有期限，不會被自動停止`,
+        quickReply: { items: [["切換 VIP", "切換 VIP"], ["切換 一般會員", "切換 一般會員"], ["切換 非會員", "切換 非會員"]].map(([l, t]) => ({ type: "action", action: { type: "message", label: l, text: t } })) } }]);
+    }
+  }
   // 老闆指令：「小美 停止回覆」（客人 15 分鐘沒訊息自動恢復）、「小美 開始回覆」（馬上恢復）、「名單」
   if (uid && env.SESSIONS && text && uid === (await env.SESSIONS.get("owner"))) {
     if (await env.SESSIONS.get("h:" + uid)) await env.SESSIONS.delete("h:" + uid); // 老闆自己不會進「轉真人」狀態
@@ -881,21 +896,6 @@ async function handleEvent(env, ev) {
     if (ht) return reply(env, ev.replyToken, [{ type: "text", text: await threadsTest(env, ht[1] || "三麗鷗") }]);
     const r = await ownerCommand(env, text);
     if (r) return reply(env, ev.replyToken, (Array.isArray(r) ? r : [r]).map((x) => ({ type: "text", text: x })));
-  }
-  // 管理員自由切換自己的會員等級（測試價格用）：「切換 VIP」「切換 一般會員」「切換 非會員」
-  const sw = text.replace(/\s/g, "").match(/^#?(?:切換|切換成|切換為|改成|改為|設為)(VIP會員|VIP|vip|一般會員|會員|一般|非會員)$/);
-  if (uid && env.SESSIONS && sw) {
-    let admins = []; try { admins = JSON.parse((await env.SESSIONS.get("admins")) || "[]"); } catch (e) {}
-    let isAdmin = uid === (await env.SESSIONS.get("owner")) || admins.includes(uid);
-    if (!isAdmin) { const dn = await displayName(env, uid); if (ADMIN_NAMES.some((a) => dn.replace(/\s/g, "").startsWith(a.replace(/[\s🦁]/gu, "")))) { isAdmin = true; admins.push(uid); await env.SESSIONS.put("admins", JSON.stringify(admins)); } }
-    if (isAdmin) {
-      const tier = /vip/i.test(sw[1]) ? "vip" : /^(一般會員|會員|一般)$/.test(sw[1]) ? "member" : "none";
-      if (tier === "none") { await env.SESSIONS.delete("tier:" + uid); await env.SESSIONS.delete("tx:" + uid); }
-      else { await env.SESSIONS.put("tier:" + uid, tier); await env.SESSIONS.delete("tx:" + uid); } // 管理員不設期限
-      const nm = { vip: "👑 VIP 會員", member: "一般會員", none: "非會員" }[tier];
-      return reply(env, ev.replyToken, [{ type: "text", text: `🔧 管理員模式：已切換為 ${nm}\n商品卡片、訂購網站都會用這個等級的價格和起批規則（網站重新整理就會更新）\n管理員沒有期限，不會被自動停止`,
-        quickReply: { items: [["切換 VIP", "切換 VIP"], ["切換 一般會員", "切換 一般會員"], ["切換 非會員", "切換 非會員"]].map(([l, t]) => ({ type: "action", action: { type: "message", label: l, text: t } })) } }]);
-    }
   }
   // 記錄客人聯絡時間（3 小時沒下單 → 關懷訊息）
   const isOwnerUser = uid && env.SESSIONS && uid === (await env.SESSIONS.get("owner"));
@@ -1279,8 +1279,6 @@ async function handleEvent(env, ev) {
 // ---------- 3 小時關懷：客人聯絡後 3 小時沒下單 → 傳一則溫暖的問候（晚上 21:00 後的留到隔天 11:00） ----------
 const CARE_HOURS = 3;
 const CARE_MS = CARE_HOURS * 3600e3;
-// 管理員（LINE 顯示名稱）：可以自由切換自己的會員等級
-const ADMIN_NAMES = ["James 森🦁"];
 const SHOP_BASE_URL = "https://shiny-mud-319f.ojason90816-a70.workers.dev";
 async function noteContact(env, uid, interest) {
   if (!env.SESSIONS || !uid) return;
