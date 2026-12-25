@@ -22,10 +22,34 @@ import { myPools, EmptyCatalog, growBars, unitShort, Steps } from "./home.js";
 const MANY = 40;          // 面板裡最多先列幾款，其他的到「逛逛」看
 
 /** 現在的狀態，一句話（百分比已經寫在右邊，這裡不重複） */
-function stateText(v) {
+export function stateText(v) {
   if (v.state === "ordered") return "已經向日本叫貨，約 2–3 週到台灣";
   if (v.pct >= 100) return "湊滿了，準備叫貨";
   return v.pct >= 80 ? "快滿了，再一點點" : "湊單中，湊滿就叫貨";
+}
+
+export const POOLS_SAY = {
+  why: "日本廠商要整批訂。同一組的商品，大家付款的訂單加起來湊滿，我們就向日本叫貨。先付款的排前面。",
+  steps: [{ label: "付款", note: "才算進進度" }, { label: "大家一起湊", note: "約 NT$30,000" }, { label: "湊滿就叫貨", note: "約 2–3 週到" }],
+  mine: ["你的單在這幾組", "付款後才算進進度；還沒付款的先幫你標出來"], open: ["其他湊單組", "快滿的排前面；點進去看裡面有哪些商品"], zero: ["還沒有人付款", "你第一個付款，就從你開始湊"],
+  small: ["少量叫貨", "只湊單一款，湊滿約 NT$10,000 就叫貨，每個貴一點"], done: ["已經湊滿", "湊滿就向日本叫貨，叫貨後約 2–3 週到台灣"],
+  none: ["你還沒有單在湊單", "選好商品、付款之後，你的單在哪一組、湊到幾 %，都會出現在這裡。"],
+};
+/** 點開一組：這一組怎麼湊 */
+export const poolSay = (v) => `${v.kind === "small" ? "這一組只湊這一款的少量叫貨。" : "這一組的商品一起湊；"}大家付款的訂單加起來湊滿${v.target}，就向日本叫貨，約 2–3 週到台灣。`;
+/** 現在每一組該放在哪一頁、怎麼排（mine 你的單｜open 正在湊｜zero 還沒有人付款｜small 少量｜done 湊滿）；kpis＝上面那三個數字 */
+export function poolGroups() {
+  const mine = myPools();
+  const all = poolsNow().filter((p) => p.kind !== "small" || p.pct > 0 || mine.has(p.id)).map((p) => ({ p, v: poolView(p), mine: mine.get(p.id) }));
+  const by = (a, b) => b.v.pct - a.v.pct, isDone = (x) => x.v.pct >= 100 || x.v.state === "ordered", open = all.filter((x) => !isDone(x));
+  const out = {
+    mine: all.filter((x) => x.mine).sort((a, b) => (a.mine === b.mine ? by(a, b) : a.mine === "paid" ? -1 : 1)),
+    open: open.filter((x) => !x.mine && x.v.kind !== "small" && x.v.pct > 0).sort(by),
+    zero: all.filter((x) => !x.mine && x.v.kind !== "small" && !x.v.pct && x.v.state !== "ordered"),
+    small: open.filter((x) => !x.mine && x.v.kind === "small").sort(by),
+    done: all.filter((x) => !x.mine && isDone(x)).sort(by),
+  };
+  return { ...out, kpis: [[open.length, "組正在湊", ""], [open.reduce((m, x) => Math.max(m, x.v.pct), 0), "最快的一組", "%"], [out.mine.length, "組有你的單", ""]] };
 }
 
 /** 站在進度條上的商品：一樣高、底部對齊、中間留空；排到放不下為止 */
@@ -101,25 +125,16 @@ export default function Pools() {
 
   /** 把每一列放到該在的那一頁；順序有變就滑過去 */
   function layout(animate) {
-    const mine = myPools();
-    const all = poolsNow().filter((p) => p.kind !== "small" || p.pct > 0 || mine.has(p.id)).map((p) => ({ p, v: poolView(p), mine: mine.get(p.id) }));
-    const by = (a, b) => b.v.pct - a.v.pct;
-    const isDone = (x) => x.v.pct >= 100 || x.v.state === "ordered";
-    const groups = [
-      [mineHost, all.filter((x) => x.mine).sort((a, b) => (a.mine === b.mine ? by(a, b) : a.mine === "paid" ? -1 : 1))],
-      [openHost, all.filter((x) => !x.mine && !isDone(x) && x.v.kind !== "small" && x.v.pct > 0).sort(by)],
-      [zeroHost, all.filter((x) => !x.mine && x.v.kind !== "small" && !x.v.pct && x.v.state !== "ordered")],
-      [smallHost, all.filter((x) => !x.mine && !isDone(x) && x.v.kind === "small").sort(by)],
-      [doneHost, all.filter((x) => !x.mine && isDone(x)).sort(by)],
-    ];
+    const now = poolGroups(), kpis = now.kpis;
+    const groups = [[mineHost, now.mine], [openHost, now.open], [zeroHost, now.zero], [smallHost, now.small], [doneHost, now.done]];
     const place = () => {
       for (const [host, list] of groups) {
         host.replaceChildren(...list.map((x) => (host === zeroHost ? zeroRow(x.p) : rowOf(x.p, x.mine))));
         host.closest(".section").hidden = !list.length && host !== mineHost;
       }
       if (!groups[0][1].length) mineHost.replaceChildren(html`<div class="soft-box col g4 top">
-        <b class="t-title">你還沒有單在湊單</b>
-        <span class="t-body t-2">選好商品、付款之後，你的單在哪一組、湊到幾 %，都會出現在這裡。</span>
+        <b class="t-title">${POOLS_SAY.none[0]}</b>
+        <span class="t-body t-2">${POOLS_SAY.none[1]}</span>
         <button class="btn btn-ghost" type="button" @click=${() => nav.tab("browse", { cat: "" })}>去逛逛</button>
       </div>`);
     };
@@ -129,9 +144,6 @@ export default function Pools() {
     else place();
     shownKey = key;
 
-    const open = all.filter((x) => !isDone(x));
-    const best = open.reduce((m, x) => Math.max(m, x.v.pct), 0);
-    const kpis = [[open.length, "組正在湊", ""], [best, "最快的一組", "%"], [groups[0][1].length, "組有你的單", ""]];
     [...kpiHost.children].forEach((box, i) => {
       const num = box.querySelector(".fat");
       const [to, , unit] = kpis[i];
@@ -154,7 +166,7 @@ export default function Pools() {
       className: "pl-sheet",
       body: html`
         ${PoolBar(pool)}
-        <p class="t-caption t-2">${small ? "這一組只湊這一款的少量叫貨。" : "這一組的商品一起湊；"}大家付款的訂單加起來湊滿${v.target}，就向日本叫貨，約 2–3 週到台灣。</p>
+        <p class="t-caption t-2">${poolSay(v)}</p>
         <div class="list">
           ${items.slice(0, MANY).map((it) => html`<button class="list-row pl-item" type="button" @click=${() => { sheet.close(); nav.push("product", { id: it.id }); }}>
             ${Pic(it)}
@@ -167,7 +179,7 @@ export default function Pools() {
     growBars(sheet.body);
   }
 
-  const page = (title, sub, ref, cls = "") => html`<section class="section part">
+  const page = ([title, sub], ref, cls = "") => html`<section class="section part">
     <div class="col"><h2 class="t-h1">${title}</h2><span class="t-caption t-2">${sub}</span></div>
     <div class=${`pl-rows ${cls}`} ref=${ref}></div>
   </section>`;
@@ -180,17 +192,17 @@ export default function Pools() {
     body: html`
       <section class="section sb-top pg-cover">
         <h1 class="t-display fx-print" data-title>湊單進度</h1>
-        <p class="t-body pl-why">日本廠商要整批訂。同一組的商品，大家付款的訂單加起來湊滿，我們就向日本叫貨。先付款的排前面。</p>
-        ${Steps([{ label: "付款", note: "才算進進度" }, { label: "大家一起湊", note: "約 NT$30,000" }, { label: "湊滿就叫貨", note: "約 2–3 週到" }], { flow: true })}
+        <p class="t-body pl-why">${POOLS_SAY.why}</p>
+        ${Steps(POOLS_SAY.steps, { flow: true })}
         <p class="pl-now" ref=${(x) => { kpiHost = x; }}>
           <span><b class="fat">0</b>組正在湊</span><span><b class="fat">0</b>最快的一組</span><span><b class="fat">0</b>組有你的單</span>
         </p>
       </section>
-      ${page("你的單在這幾組", "付款後才算進進度；還沒付款的先幫你標出來", (x) => { mineHost = x; })}
-      ${page("其他湊單組", "快滿的排前面；點進去看裡面有哪些商品", (x) => { openHost = x; })}
-      ${page("還沒有人付款", "你第一個付款，就從你開始湊", (x) => { zeroHost = x; }, "is-zero")}
-      ${page("少量叫貨", "只湊單一款，湊滿約 NT$10,000 就叫貨，每個貴一點", (x) => { smallHost = x; }, "is-half")}
-      ${page("已經湊滿", "湊滿就向日本叫貨，叫貨後約 2–3 週到台灣", (x) => { doneHost = x; })}`,
+      ${page(POOLS_SAY.mine, (x) => { mineHost = x; })}
+      ${page(POOLS_SAY.open, (x) => { openHost = x; })}
+      ${page(POOLS_SAY.zero, (x) => { zeroHost = x; }, "is-zero")}
+      ${page(POOLS_SAY.small, (x) => { smallHost = x; }, "is-half")}
+      ${page(POOLS_SAY.done, (x) => { doneHost = x; })}`,
   });
 
   layout(false);

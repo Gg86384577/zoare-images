@@ -18,7 +18,7 @@ import { hotItems } from "../data/catalog.js";
 import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
 
 /** 分組的順序：先湊單組，再不用湊單的、跳樓大拍賣，會員方案放最後 */
-const KIND = { pool: 0, direct: 1, clr: 2, women: 3, daigou: 4, plan: 5 };
+export const KIND = { pool: 0, direct: 1, clr: 2, women: 3, daigou: 4, plan: 5 };
 
 /** 進度條先停在 0，畫面放上去之後才長到該有的長度（data-v 記著目標值） */
 const setV = (node, v, live) => { node.dataset.v = String(v); if (live) node.style.setProperty("--v", String(v)); };
@@ -30,7 +30,7 @@ const reveal = (root) => nextFrame().then(() => { for (const b of root.querySele
  * 這張單最主要的一條門檻：現在有多少、要多少、還差多少。
  * 回傳 { mode: "count" 算件數｜"amount" 算金額｜"free" 沒有門檻, cells 一件一格（沒有＝畫一條進度條）, have, need, unit, met, ok, head, sub, why, todos }
  */
-function ruleOf(line, check) {
+export function ruleOf(line, check) {
   const of = (kinds, k) => check.groups.filter((g) => kinds.includes(g.kind)).reduce((n, g) => n + g[k], 0);
   const todos = [];          // 門檻以外還要調整的地方（點了會捲到那裡）
   let r;
@@ -70,7 +70,7 @@ function ruleOf(line, check) {
 const PoolName = (label) => html`<h3 class="t-title clamp-2">${label}</h3>`;
 
 /** 一列商品下面那行小字：單價＋一次買幾個（或款式） */
-function metaOf(l) {
+export function metaOf(l) {
   const it = l.item;
   if (it.line === "daigou") {
     const v = it.dg?.variants?.find((x) => x.id === l.variant);
@@ -81,7 +81,7 @@ function metaOf(l) {
 }
 
 /** 這一列有什麼問題（白話一句）；沒有就回空字串 */
-function problemOf(l, issues) {
+export function problemOf(l, issues) {
   const i = issues.find((x) => x.item?.id === l.id);
   if (!i) return "";
   const u = unitOf(l.item, { small: l.small });
@@ -93,39 +93,84 @@ function problemOf(l, issues) {
   return i.text.replace(/^「[^」]*」/, "") + "。";
 }
 
+/** 拿掉之後跳的那句話 */
+export const dropSay = (name) => `已拿掉「${name.length > 10 ? name.slice(0, 10) + "…" : name}」`;
+
+/** 一組的標題和說明；要湊滿的（湊單組、跳樓大拍賣）多給 num 右邊的大字、pct 進度、full 滿了沒 */
+export function groupOf(g) {
+  if (g.kind === "pool") {
+    const v = poolView(g.pool), pct = v?.pct ?? 0, full = pct >= 100;
+    return { title: g.label, num: `${pct}%`, pct, full, text: !v ? "" : full ? `${v.text}。` : `湊滿${v.target} 就叫貨，之後約 2–3 週到台灣。` };
+  }
+  if (g.kind === "clr") {
+    const full = g.qty >= CLR_MIN;
+    return { title: "跳樓大拍賣", num: `${g.qty}／${CLR_MIN} 件`, pct: Math.min(100, (g.qty / CLR_MIN) * 100), full,
+      text: full ? `已經滿 ${CLR_MIN} 件。限量現貨，不用湊單，付款後安排出貨。` : `專區隨意搭配，再 ${CLR_MIN - g.qty} 件就滿 ${CLR_MIN} 件。限量現貨，不用湊單。` };
+  }
+  // 現貨和預購各自一組，標題要分得出來（兩組都寫「從韓國出貨」會像重複了）
+  if (g.kind === "direct") return { title: `${ORIGIN[g.lines[0]?.item?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, text: g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。" };
+  if (g.kind === "women") return { title: "女裝・每款\u00a02\u00a0件起，可以混色", text: "付款後約 1–2 週到台灣。" };
+  if (g.kind === "daigou") { const { title, text } = daigouText(g.lines); return { title, text }; }
+  return { title: "會員方案", text: "跟這張單一起結帳，送出訂單就先升級。" };
+}
+
+/** 升級 VIP 這一車可以少付多少（用這一車實際算）；沒有省到就是 null */
+export function upsellOf(line, check) {
+  if (check.tier === "vip" || line === "daigou") return null;
+  const save = check.groups.flatMap((g) => g.lines).reduce((n, l) => n + (l.item ? vipSave(l.item, { small: l.small }) * l.qty : 0), 0);
+  if (!save) return null;
+  const gate = line === "jp" ? (check.tier === "gen" ? `，也沒有 ${GEN_MIN_QTY} 件的門檻` : `，也沒有 ${nt(NON_MIN)} 的門檻`) : "";
+  return { save, text: `每件都用 VIP 價${gate}。月費 ${nt(TIERS.vip.fee)}，再送購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。` };
+}
+
+/** 金額下面的三句話：運費怎麼算、有沒有運費券、購物金能不能用 */
+export function perksOf(line, check, now = Date.now()) {
+  const tickets = couponsNow(now), mine = creditsUsable(Infinity, now), waiting = creditsWaiting(now), usable = creditsUsable(check.goods, now);      // mine 現在可以用的購物金（不看這張單金額到了沒）；waiting 會員方案送的，要等那張方案訂單確認收款
+  return {
+    ship: line === "daigou" ? "代購的運費要等到貨秤重才知道，到時候通知你再補。" : `7-11 賣貨便每次出貨 ${nt(shipFee({ kind: "dom" }))}；從國外來的再加國際運費，到貨秤重後通知。`,
+    coupon: line === "daigou" ? "" : tickets.dom + tickets.intl > 0 ? `運費券：國內 ${tickets.dom} 張・國際 ${tickets.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。",
+    credit: line === "daigou" ? "" : usable.length ? `購物金：這張單可以折 ${nt(usable[0].amt)}，結帳時選（你有 ${mine.length} 張）。`
+      : mine.length ? `購物金：再買 ${nt(mine[0].min - check.goods)} 就能用一張 ${nt(mine[0].amt)}（單筆滿 ${nt(mine[0].min)}）。`
+      : waiting.length ? `購物金：你有 ${waiting.length} 張 ${nt(waiting[0].amt)}，會員方案確認收款後就能用。`
+      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`,
+  };
+}
+
 /* ------------------------------------------------------------------ 說明面板 */
 
+/** 三種身分各要買多少：n 門檻的數字，unit 是「件」或 "NT$" */
+export const rulesOf = (tier) => [["none", NON_MIN, "NT$"], ["gen", GEN_MIN_QTY, "件"], ["vip", 1, "件"]].map(([id, n, unit]) => ({ id, name: TIERS[id].name, rule: TIERS[id].rule, n, unit, fee: TIERS[id].fee ? `${nt(TIERS[id].fee)}／月` : "免費", on: id === tier }));
+export const RULE_NOTES = ["每款商品有自己的「一次買幾個」，按 ＋ － 會自動照單位加減。", `跳樓大拍賣是另一區：專區自己湊滿 ${CLR_MIN} 件就能下單，不算進上面的門檻。`, "上面是批發的門檻。代購沒有門檻，價格大家一樣，不分會員。"];
+/** 運費怎麼算：國內一次多少、國際舉例（公斤 → 多少錢） */
+export const shipHelp = () => ({ dom: shipFee({ kind: "dom" }), domText: `每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。`, intlText: "每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。",
+  eg: [1, 3, 5].map((kg) => ({ kg, n: shipFee({ kind: "intl", kg }) })), foot: "會員每月有運費券，出貨時會自動折抵，不用自己選。" });
+
 function openRules() {
-  const tier = liveTier();
-  const big = { none: Yen(NON_MIN, { size: 28 }), gen: html`<span class="fat">${GEN_MIN_QTY}<small>件</small></span>`, vip: html`<span class="fat">1<small>件</small></span>` };
-  const row = (t) => html`<li class="sb-rule ${t.id === tier ? "is-on" : ""}">
-    <span class="sb-rule-n">${big[t.id]}</span>
+  const row = (t) => html`<li class="sb-rule ${t.on ? "is-on" : ""}">
+    <span class="sb-rule-n">${t.unit === "件" ? html`<span class="fat">${t.n}<small>件</small></span>` : Yen(t.n, { size: 28 })}</span>
     <span class="col g1 grow"><span class="t-title">${t.name}</span>
       <span class="t-caption t-2">${t.rule}</span></span>
-    <span class="sb-rule-r t-caption t-strong">${t.id === tier ? html`<span class="badge badge-pre">你現在</span>` : null}${t.fee ? `${nt(t.fee)}／月` : "免費"}</span></li>`;
+    <span class="sb-rule-r t-caption t-strong">${t.on ? html`<span class="badge badge-pre">你現在</span>` : null}${t.fee}</span></li>`;
   const s = openSheet({
     title: "要買多少才能下單？",
-    body: html`<ul class="list">${[TIERS.none, TIERS.gen, TIERS.vip].map(row)}</ul>
-      <ol class="sb-notes">
-        <li>${No(1)}<span>每款商品有自己的「一次買幾個」，按 ＋ － 會自動照單位加減。</span></li>
-        <li>${No(2)}<span>跳樓大拍賣是另一區：專區自己湊滿 ${CLR_MIN} 件就能下單，不算進上面的門檻。</span></li>
-        <li>${No(3)}<span>上面是批發的門檻。代購沒有門檻，價格大家一樣，不分會員。</span></li>
-      </ol>`,
+    body: html`<ul class="list">${rulesOf(liveTier()).map(row)}</ul>
+      <ol class="sb-notes">${RULE_NOTES.map((t, i) => html`<li>${No(i + 1)}<span>${t}</span></li>`)}</ol>`,
     foot: html`<button class="btn btn-ghost" type="button" @click=${() => { s.close(); nav.push("member"); }}>看會員方案</button>`,
   });
 }
 
 function openShip() {
+  const h = shipHelp();
   openSheet({
     title: "運費怎麼算？",
     body: html`<p class="t-body">運費不在這張單的金額裡，<b>出貨時才算</b>，因為要等到貨秤重才知道重量。</p>
       <ul class="list">
-        <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國內：7-11 賣貨便</span><span class="t-caption t-2">每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。</span></span>${Yen(shipFee({ kind: "dom" }), { size: 28 })}</li>
-        <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國際：從國外寄到台灣</span><span class="t-caption t-2">每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。</span></span></li>
+        <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國內：7-11 賣貨便</span><span class="t-caption t-2">${h.domText}</span></span>${Yen(h.dom, { size: 28 })}</li>
+        <li class="sb-rule"><span class="col g1 grow"><span class="t-title">國際：從國外寄到台灣</span><span class="t-caption t-2">${h.intlText}</span></span></li>
       </ul>
       <p class="t-name">國際運費舉例</p>
-      <div class="soft-box sb-kg">${[1, 3, 5].map((k) => html`<div><span class="t-caption t-strong">${k} 公斤</span>${Yen(shipFee({ kind: "intl", kg: k }), { size: 26 })}</div>`)}</div>
-      <p class="t-caption t-2">會員每月有運費券，出貨時會自動折抵，不用自己選。</p>`,
+      <div class="soft-box sb-kg">${h.eg.map((x) => html`<div><span class="t-caption t-strong">${x.kg} 公斤</span>${Yen(x.n, { size: 26 })}</div>`)}</div>
+      <p class="t-caption t-2">${h.foot}</p>`,
   });
 }
 
@@ -316,39 +361,21 @@ export default function Cart({ params }) {
   /* ---------- 一個分組（湊單組／不用湊單／跳樓大拍賣／女裝／代購／會員方案） ---------- */
   function Group(g) {
     let pctEl, barEl, textEl, body;
-    const flat = (title, text) => html`<div class="sb-gh"><h3 class="t-title">${title}</h3><p class="t-caption t-2">${text}</p></div>`;
-    const gauge = (name, max, label) => html`<div class="sb-gh">
-        <div class="sb-gh-t">${name}<b class="fat" ref=${(n) => { pctEl = n; }}></b></div>
-        <span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax=${max} aria-label=${label} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
+    const v0 = groupOf(g), clr = g.kind === "clr";
+    const head = v0.num == null ? html`<div class="sb-gh"><h3 class="t-title">${v0.title}</h3><p class="t-caption t-2">${v0.text}</p></div>` : html`<div class="sb-gh">
+        <div class="sb-gh-t">${PoolName(v0.title)}<b class="fat" ref=${(n) => { pctEl = n; }}></b></div>
+        <span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax=${clr ? CLR_MIN : 100} aria-label=${clr ? `跳樓大拍賣滿 ${CLR_MIN} 件的進度` : `${g.label} 湊單進度`} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
         <p class="t-caption t-2" ref=${(n) => { textEl = n; }}></p>
       </div>`;
-    const first = g.lines[0]?.item;
-    const head = g.kind === "pool" ? gauge(PoolName(g.label), 100, `${g.label} 湊單進度`)
-      : g.kind === "clr" ? gauge(PoolName("跳樓大拍賣"), CLR_MIN, "跳樓大拍賣滿 20 件的進度")
-      // 現貨和預購各自一組，標題要分得出來（兩組都寫「從韓國出貨」會像重複了）
-      : g.kind === "direct" ? flat(`${ORIGIN[first?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。")
-      : g.kind === "women" ? flat("女裝・每款\u00a02\u00a0件起，可以混色", "付款後約 1–2 週到台灣。")
-      : g.kind === "daigou" ? flat(daigouText(g.lines).title, daigouText(g.lines).text)
-      : flat("會員方案", "跟這張單一起結帳，送出訂單就先升級。");
     const card = html`<article class="sb-group" data-group=${g.id}>${head}<ul class="sb-lines" ref=${(n) => { body = n; }}></ul></article>`;
     function set(now, first) {
-      const live = shown && !first;
-      if (now.kind === "pool") {
-        const v = poolView(now.pool);
-        if (!v) return;
-        const full = v.pct >= 100;
-        if (pctEl.textContent !== `${v.pct}%`) { pctEl.textContent = `${v.pct}%`; if (live) bump(pctEl); }
-        barEl.className = `progress ${full ? "is-ok" : "is-live"}`;
-        barEl.setAttribute("aria-valuenow", String(v.pct));
-        setV(barEl, Math.max(4, v.pct), live);
-        textEl.textContent = full ? `${v.text}。` : `湊滿${v.target} 就叫貨，之後約 2–3 週到台灣。`;
-      } else if (now.kind === "clr") {
-        const ok = now.qty >= CLR_MIN, text = `${now.qty}／${CLR_MIN} 件`;
-        if (pctEl.textContent !== text) { pctEl.textContent = text; if (live) bump(pctEl); }
-        barEl.setAttribute("aria-valuenow", String(Math.min(CLR_MIN, now.qty)));
-        setV(barEl, Math.min(100, (now.qty / CLR_MIN) * 100), live);
-        textEl.textContent = ok ? `已經滿 ${CLR_MIN} 件。限量現貨，不用湊單，付款後安排出貨。` : `專區隨意搭配，再 ${CLR_MIN - now.qty} 件就滿 ${CLR_MIN} 件。限量現貨，不用湊單。`;
-      }
+      const live = shown && !first, v = groupOf(now);
+      if (v.num == null) return;
+      if (pctEl.textContent !== v.num) { pctEl.textContent = v.num; if (live) bump(pctEl); }
+      if (!clr) barEl.className = `progress ${v.full ? "is-ok" : "is-live"}`;
+      barEl.setAttribute("aria-valuenow", String(clr ? Math.min(CLR_MIN, now.qty) : v.pct));
+      setV(barEl, clr ? v.pct : Math.max(4, v.pct), live);
+      textEl.textContent = v.text;
     }
     return { el: card, get body() { return body; }, set };
   }
@@ -357,7 +384,7 @@ export default function Cart({ params }) {
   function drop(l, rowEl) {
     const name = l.plan ? l.plan.name : l.item.name;
     const undo = () => (l.plan ? joinPlan(l.plan.id) : cartSet(l.id, l.qty, { small: l.small, variant: l.variant, mode: l.mode }));
-    const done = () => { if (l.plan) leavePlan(l.plan.id); else cartRemove(l.id, { small: l.small, variant: l.variant }); undoToast(`已拿掉「${name.length > 10 ? name.slice(0, 10) + "…" : name}」`, undo); };
+    const done = () => { if (l.plan) leavePlan(l.plan.id); else cartRemove(l.id, { small: l.small, variant: l.variant }); undoToast(dropSay(name), undo); };
     const box = rowEl.parentElement.children.length === 1 ? rowEl.closest(".sb-group") : rowEl;   // 這組只剩它，就整組一起收
     if (reduced()) return done();
     box.style.height = `${box.offsetHeight}px`;
@@ -422,15 +449,13 @@ export default function Cart({ params }) {
 
   /* ---------- 升級 VIP 可以省多少（用這一車實際算） ---------- */
   function Upsell(check) {
-    if (check.tier === "vip" || line === "daigou") return null;
-    const save = check.groups.flatMap((g) => g.lines).reduce((n, l) => n + (l.item ? vipSave(l.item, { small: l.small }) * l.qty : 0), 0);
-    if (!save) return null;
-    const gate = line === "jp" ? (check.tier === "gen" ? `，也沒有 ${GEN_MIN_QTY} 件的門檻` : `，也沒有 ${nt(NON_MIN)} 的門檻`) : "";
+    const up = upsellOf(line, check);
+    if (!up) return null;
     return html`<button class="ticket pg-lemon sb-upsell fx-rise" type="button" @click=${() => nav.push("member")}>
       <span class="col g3">
         <span class="t-title">升級 VIP，這一車少付</span>
-        ${Yen(save, { size: 36 })}
-        <span class="t-caption t-2">每件都用 VIP 價${gate}。月費 ${nt(TIERS.vip.fee)}，再送購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。</span>
+        ${Yen(up.save, { size: 36 })}
+        <span class="t-caption t-2">${up.text}</span>
       </span>
       <span class="stub"><b class="t-name">看方案</b>${icon("arrow-r", "ic-sm")}</span>
     </button>`;
@@ -438,26 +463,16 @@ export default function Cart({ params }) {
 
   /* ---------- 小計、運費怎麼算、可以用的券 ---------- */
   function Summary(check) {
-    const now = Date.now(), tickets = couponsNow(now);
-    const plans = check.total - check.goods;
-    const mine = creditsUsable(Infinity, now);                 // 現在可以用的購物金（不看這張單金額到了沒）
-    const waiting = creditsWaiting(now);                       // 會員方案送的，要等那張方案訂單確認收款
-    const usable = creditsUsable(check.goods, now);
-    const credit = usable.length ? `購物金：這張單可以折 ${nt(usable[0].amt)}，結帳時選（你有 ${mine.length} 張）。`
-      : mine.length ? `購物金：再買 ${nt(mine[0].min - check.goods)} 就能用一張 ${nt(mine[0].amt)}（單筆滿 ${nt(mine[0].min)}）。`
-      : waiting.length ? `購物金：你有 ${waiting.length} 張 ${nt(waiting[0].amt)}，會員方案確認收款後就能用。`
-      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`;
-    const coupon = tickets.dom + tickets.intl > 0 ? `運費券：國內 ${tickets.dom} 張・國際 ${tickets.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。";
-    const shipNote = line === "daigou" ? "代購的運費要等到貨秤重才知道，到時候通知你再補。" : `7-11 賣貨便每次出貨 ${nt(shipFee({ kind: "dom" }))}；從國外來的再加國際運費，到貨秤重後通知。`;
+    const plans = check.total - check.goods, say = perksOf(line, check);
     return html`<section class="sb-foot" aria-label="這張單的金額">
       <div class="sb-kvs">
         ${check.qty ? html`<div class="kv"><span>商品 ${check.qty} 件</span><span>${nt(check.goods)}</span></div>` : null}
         ${plans ? html`<div class="kv"><span>會員方案</span><span>${nt(plans)}</span></div>` : null}
         <button class="kv sb-kv-btn" type="button" @click=${openShip}><span class="row g1">運費${icon("help", "ic-xs")}</span><span>出貨時才算</span></button>
       </div>
-      <p class="t-caption t-2">${shipNote}</p>
+      <p class="t-caption t-2">${say.ship}</p>
       <div class="sb-total"><span class="t-title">合計<small>不含運費</small></span>${Yen(check.total, { size: 38 })}</div>
-      ${line === "daigou" ? null : html`<ul class="sb-perks t-caption t-2"><li>${coupon}</li><li>${credit}</li></ul>`}
+      ${say.coupon ? html`<ul class="sb-perks t-caption t-2"><li>${say.coupon}</li><li>${say.credit}</li></ul>` : null}
     </section>`;
   }
 

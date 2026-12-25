@@ -17,6 +17,16 @@ import { LINE_ID, lineUrl } from "../../../app/js/shop/lineapp.js";
 import { home, homeActs } from "./home.js";
 import { browse, browseStart } from "./browse.js";
 import { product, productActs } from "./product.js";
+import { dproduct } from "./dproduct.js";
+import { wproduct } from "./wproduct.js";
+import { cart, cartActs } from "./cart.js";
+import { checkout, checkoutActs } from "./checkout.js";
+import { paid, orders, order, fee, orderActs } from "./order.js";
+import { pools, pool } from "./pools.js";
+import { me, meActs } from "./me.js";
+import { member, memberActs } from "./member.js";
+import { wish, wishActs } from "./wish.js";
+import { help } from "./help.js";
 import { routeOf } from "./card.js";
 
 /** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
@@ -60,9 +70,9 @@ const DEMO = "zoare-app/demo-in";
 const signed = () => !!localStorage.getItem(DEMO);
 
 host({
-  views: { theme, tabs, line, home, browse, browseStart, product },
+  views: { theme, tabs, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help },
   acts: {
-    ...homeActs, ...productActs,
+    ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs,
     color: ({ id }) => { setColor("shop", id); },
     demoLogin: ({ way }) => { localStorage.setItem(DEMO, way || "line"); },
     demoReset: () => { clearAll({ keep: ["prefs"] }); localStorage.removeItem(DEMO); },

@@ -20,7 +20,41 @@ import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, SpecTable, AskSize, titleSize } from "./product.js";
 import { CartButton, addWithFx, openLineSheet } from "./home.js";
 
-const sizeName = (s) => (s === "F" ? "F（單一尺寸）" : s);
+export const sizeName = (s) => (s === "F" ? "F（單一尺寸）" : s);
+export const colorsOf = (item) => (item.colors?.length ? item.colors : ["單一顏色"]);
+export const sizesOf = (item) => (item.sizes?.length ? item.sizes : ["F"]);
+/** 「每款 2 件起」：n＝這次選了幾件。left 還差幾件、ok 夠了沒、text 那句話 */
+export function womenRule(item, n) {
+  const have = item.quote ? 0 : cartStyleQty(item.id), left = Math.max(0, WOMEN_MIN - n - have), ok = left <= 0 && (n > 0 || have > 0);
+  return { all: n + have, left, ok, text: have >= WOMEN_MIN && !n ? `購物車裡這款已經有 ${have} 件，這次加幾件都可以。` : ok ? `這款共 ${n + have} 件，${item.quote ? "可以問報價了" : "可以加入了"}。` : `這款已選 ${n + have} 件，還差 ${left} 件。` };
+}
+/** 「加 1 件」那顆按鈕上的字 */
+export const comboSay = (color, size) => (color && size ? `加 1 件：${color}・${size}` : !color && !size ? "先選顏色和尺寸" : !color ? "還要選顏色" : "還要選尺寸");
+/** 最下面那一條：note 左邊的小字、label 按鈕上的字、ok 能不能按。ready＝顏色和尺寸都選好了 */
+export function womenCta(item, n, price, ready) {
+  const { left } = womenRule(item, n), hint = ready ? "按上面的「加 1 件」，把這個組合加進來" : "先選顏色和尺寸";
+  if (item.quote) return { ok: true, sum: null, note: n ? `會幫你把選的 ${n} 件寫進詢問內容` : `${hint}，報價會比較快`, label: "用 LINE 問報價" };
+  return { ok: n > 0 && left <= 0, sum: n * price, note: !n ? hint : left > 0 ? `還差 ${left} 件（每款 ${WOMEN_MIN} 件起）` : `${n} 件 × ${nt(price)}`, label: n ? `加入（${n} 件）` : hint };
+}
+/** 問報價的面板；picks＝[["顏色・尺寸", 件數], …] */
+export function quoteAsk(item, picks) {
+  const lines = picks.map(([key, qty]) => `${key} × ${qty} 件`);
+  return { title: "用 LINE 問報價", lead: "這款還沒標價。用 LINE 問我們，話已經幫你寫好。我們回你價格，確認後再下單。",
+    message: [`想問女裝報價：${item.name}`, ...(lines.length ? lines : ["顏色／尺寸／件數："]), `（每款 ${WOMEN_MIN} 件起）`].join("\n"), zone: "women" };
+}
+/** 規格表前面幾列：[這一列叫什麼, 粗體的開頭, 後面的字, 要不要換行]；量起來的數字沒有就不在這裡（頁面自己放「問尺寸」） */
+export function womenRows(item, price) {
+  const colors = colorsOf(item), sizes = sizesOf(item), chart = chartOf(item);
+  return [
+    [badgeOf(item).text, leadText(item), stockNote(item), true],
+    item.retail && !item.quote ? ["建議售價", nt(item.retail), `，照這個價賣，一件賺 ${nt(item.retail - price)}`] : null,
+    ["顏色", "", colors.join("、")],
+    ["尺寸", "", sizes.length > 1 ? `${sizesText(sizes)}（${sizes.join("、")}）` : sizeName(sizes[0])],
+    chart ? ["量起來", "", `${chart.cols.map((c, i) => `${c} ${chart.rows[0].v[i]}`).join("、")} 公分${chart.rows.length > 1 ? "起" : ""}`] : null,
+  ].filter(Boolean);
+}
+export const WOMEN_SAY = { by: `每款 ${WOMEN_MIN} 件起，可以混色`, rule: [`每款 ${WOMEN_MIN} 件起`, "，同一款可以混顏色、混尺寸。"], quote: "這款還沒標價。選好想要的顏色、尺寸，用 LINE 問我們，報價後再下單。",
+  size: "這款廠商還沒提供量起來的數字。用 LINE 問我們，話已經幫你寫好，我們問到再回你。" };
 
 export default function WProduct({ params }) {
   const item = getItem(params?.id);
@@ -29,13 +63,12 @@ export default function WProduct({ params }) {
   const tier = liveTier();                           // 女裝用你自己現在的等級算（會員方案是跟批發的單一起結，送出後這裡才會變）
   const price = item.quote ? 0 : priceOf(item, tier);
   const save = item.quote ? 0 : vipSave(item);
-  const colors = item.colors?.length ? item.colors : ["單一顏色"];
-  const sizes = item.sizes?.length ? item.sizes : ["F"];
+  const colors = colorsOf(item), sizes = sizesOf(item);
   let color = colors.length === 1 ? colors[0] : "";
   let size = sizes.length === 1 ? sizes[0] : "";
   const picks = new Map();                           // 「顏色・尺寸」→ 件數
   const count = () => [...picks.values()].reduce((a, b) => a + b, 0);
-  const need = () => Math.max(0, WOMEN_MIN - count() - (item.quote ? 0 : cartStyleQty(item.id)));
+  const need = () => womenRule(item, count()).left;
 
   const gallery = Gallery(item, { tall: true });
   const cartBtn = CartButton();
@@ -49,9 +82,8 @@ export default function WProduct({ params }) {
   function paintChoices() {
     colorHost.replaceChildren(...chipRow(colors, color, (x) => { color = x; paintChoices(); sync(); }, (x) => x));
     sizeHost.replaceChildren(...chipRow(sizes, size, (x) => { size = x; paintChoices(); sync(); }, sizeName));
-    const ready = color && size;
-    addOne.disabled = !ready;
-    addOne.replaceChildren(icon("plus"), ready ? `加 1 件：${color}・${size}` : !color && !size ? "先選顏色和尺寸" : !color ? "還要選顏色" : "還要選尺寸");
+    addOne.disabled = !color || !size;
+    addOne.replaceChildren(icon("plus"), comboSay(color, size));
   }
   function addCombo() {
     if (!color || !size) return;
@@ -70,16 +102,10 @@ export default function WProduct({ params }) {
     }));
   }
   function paintRule() {
-    const have = item.quote ? 0 : cartStyleQty(item.id);
-    const n = count();
-    const left = need();
-    const ok = left <= 0 && (n > 0 || have > 0);
-    const text = have >= WOMEN_MIN && !n ? `購物車裡這款已經有 ${have} 件，這次加幾件都可以。`
-      : ok ? `這款共 ${n + have} 件，${item.quote ? "可以問報價了" : "可以加入了"}。`
-      : `這款已選 ${n + have} 件，還差 ${left} 件。`;
+    const { all, ok, text } = womenRule(item, count());
     ruleHost.replaceChildren(html`<div class="pd-rule">
-      <p class="t-name"><b>每款 ${WOMEN_MIN} 件起</b>，同一款可以混顏色、混尺寸。</p>
-      <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax=${WOMEN_MIN} aria-valuenow=${Math.min(WOMEN_MIN, n + have)} aria-label="離每款 2 件還差多少"><i style=${`width:${Math.min(100, Math.max(4, ((n + have) / WOMEN_MIN) * 100))}%`}></i></span>
+      <p class="t-name"><b>${WOMEN_SAY.rule[0]}</b>${WOMEN_SAY.rule[1]}</p>
+      <span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax=${WOMEN_MIN} aria-valuenow=${Math.min(WOMEN_MIN, all)} aria-label="離每款 2 件還差多少"><i style=${`width:${Math.min(100, Math.max(4, (all / WOMEN_MIN) * 100))}%`}></i></span>
       <p class=${`pd-rule-n ${ok ? "t-strong" : ""}`}>${text}</p>
     </div>`);
   }
@@ -100,17 +126,15 @@ export default function WProduct({ params }) {
         <div class="pd-act"><button class="btn btn-primary btn-lg" type="button" ref=${(x) => { addBtn = x; }} @click=${add}></button></div>
       </div>`;
   function sync() {
-    const n = count();
-    const left = need();
+    const n = count(), c = womenCta(item, n, price, !!(color && size));
     paintRule();
-    const hint = color && size ? "按上面的「加 1 件」，把這個組合加進來" : "先選顏色和尺寸";
     cta.classList.toggle("is-empty", !n);
-    if (item.quote) { noteEl.textContent = n ? `會幫你把選的 ${n} 件寫進詢問內容` : `${hint}，報價會比較快`; return; }
-    countUp(subEl, n * price, { from: shownSub, ms: 320, fmt: nt });
-    shownSub = n * price;
-    addBtn.disabled = !n || left > 0;
-    noteEl.textContent = !n ? hint : left > 0 ? `還差 ${left} 件（每款 ${WOMEN_MIN} 件起）` : `${n} 件 × ${nt(price)}`;
-    addBtn.textContent = n ? `加入（${n} 件）` : hint;
+    noteEl.textContent = c.note;
+    if (item.quote) return;
+    countUp(subEl, c.sum, { from: shownSub, ms: 320, fmt: nt });
+    shownSub = c.sum;
+    addBtn.disabled = !c.ok;
+    addBtn.textContent = c.label;
   }
   function add() {
     const n = count();
@@ -124,17 +148,8 @@ export default function WProduct({ params }) {
     paintPicked();
     sync();
   }
-  function ask() {
-    const lines = [...picks].map(([key, qty]) => `${key} × ${qty} 件`);
-    openLineSheet({
-      title: "用 LINE 問報價",
-      lead: "這款還沒標價。用 LINE 問我們，話已經幫你寫好。我們回你價格，確認後再下單。",
-      message: [`想問女裝報價：${item.name}`, ...(lines.length ? lines : ["顏色／尺寸／件數："]), `（每款 ${WOMEN_MIN} 件起）`].join("\n"),
-      zone: "women",
-    });
-  }
+  function ask() { openLineSheet(quoteAsk(item, [...picks])); }
 
-  const badge = badgeOf(item);
   const more = listItems({ line: "women", sort: "new" }).filter((x) => x.id !== item.id).slice(0, 10);
 
   const { t, rest } = titleParts(item);
@@ -154,15 +169,12 @@ export default function WProduct({ params }) {
       <section class="pd-first is-tall pg-pink">${gallery}</section>
       <section class="section pd-head">
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
-          <p class="pd-by">${rest.map((x) => html`<span>${x}</span>`)}<span>每款 ${WOMEN_MIN} 件起，可以混色</span></p>
+          <p class="pd-by">${rest.map((x) => html`<span>${x}</span>`)}<span>${WOMEN_SAY.by}</span></p>
           <div class="pd-pricebox">${item.quote ? html`<p class="pd-ask">私訊報價</p>` : Yen(price, { size: 60, tag: "／件" })}${vip}</div>
-          ${item.quote ? html`<p class="t-name">這款還沒標價。選好想要的顏色、尺寸，用 LINE 問我們，報價後再下單。</p>` : null}
+          ${item.quote ? html`<p class="t-name">${WOMEN_SAY.quote}</p>` : null}
           ${SpecTable([
-            [badge.text, html`<b>${leadText(item)}</b><br>${stockNote(item)}`],
-            ["建議售價", item.retail && !item.quote ? html`<b>${nt(item.retail)}</b>，照這個價賣，一件賺 ${nt(item.retail - price)}` : ""],
-            ["顏色", colors.join("、")],
-            ["尺寸", sizes.length > 1 ? `${sizesText(sizes)}（${sizes.join("、")}）` : sizeName(sizes[0])],
-            ["量起來", chart ? `${chart.cols.map((c, i) => `${c} ${chart.rows[0].v[i]}`).join("、")} 公分${chart.rows.length > 1 ? "起" : ""}` : AskSize(item, { lead: "這款廠商還沒提供量起來的數字。用 LINE 問我們，話已經幫你寫好，我們問到再回你。" })],
+            ...womenRows(item, price).map(([k, b, v, br]) => [k, b ? html`<b>${b}</b>${br ? html`<br>` : null}${v}` : v]),
+            ["量起來", chart ? "" : AskSize(item, { lead: WOMEN_SAY.size })],
             ...(chart ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}

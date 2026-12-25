@@ -6,6 +6,7 @@ import path from "node:path";
 import { ROOT } from "./helpers.mjs";
 import { LINE_ZONES, zoneMark, zoneSay, zoneOfLine } from "../js/data/linezone.js";
 import { WISH_ZONES } from "../js/data/wishrules.js";
+import { wishView } from "../js/shop/wish.js";
 
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
@@ -39,8 +40,9 @@ test("每個「用 LINE 問」都接上了：商品、許願、訂單帶自己�
   assert.match(home, /message = zoneSay\(zone, message\)/, "寫好的話最前面看得到是哪一區，客人可以改");
   assert.match(read("js/shop/product.js"), /zone: zoneOfLine\(item\.line\)/);
   assert.match(read("js/shop/wproduct.js"), /zone: "women"/);
-  assert.match(read("js/shop/wish.js"), /zone: w\.zone \}\)/);
-  assert.match(read("js/shop/fee.js"), /想問運費：`, "btn-block", "daigou"\)/);
+  for (const [zone] of WISH_ZONES) assert.equal(wishView({ id: "W1", st: "found", zone, from: "jp", text: "吊飾", qty: 6, when: "now", at: 1, reply: "找到了" }).ask.zone, zone);
+  assert.match(read("js/shop/wish.js"), /openLineSheet\(v\.ask\)/);
+  assert.match(read("js/shop/fee.js"), /想問運費：`[\s\S]*LineLink\(v\.go, v\.ask, "btn-block", "daigou"\)/);
   assert.match(read("js/shop/order.js"), /openLine\(order\.id, zoneOfLine\(order\.line\)\)/);
   assert.match(read("js/shop/order.js"), /pick = orderId \? null : ZonePick\(session\.get\(\)\.line\)/);
   assert.match(read("js/shop/help.js"), /openLineSheet\(\{ zone: "ask" \}\)/);

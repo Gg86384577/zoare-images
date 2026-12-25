@@ -22,9 +22,28 @@ import { openItem } from "./parts.js";
 const blank = (zone = "jp") => ({ zone, from: "jp", text: "", qty: "", when: "", link: "", pic: "", rid: "" });
 let draft = null, draftOf = "";            // 寫到一半先去看別的再回來，字還在（送出去就清掉；換人登入也清掉）
 const applied = new WeakSet();             // 進這一頁時帶的區（從某一區、某個連結來）只套一次：之後他自己改了區，畫面重畫、看完別頁再回來，都不會被改回去
-const newRid = () => (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 14).padEnd(12, "0");
+export const newRid = () => (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 14).padEnd(12, "0");
 /** 多久以前：六小時內說「2 小時前」，再久就寫日期 */
-const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : md(t));
+export const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : md(t));
+
+/** 表單和清單上的字 */
+export const WISH_SAY = {
+  lead: ["想要的商品這裡沒有？", "跟我們說，找到了用 LINE 通知你。"], zone: "哪一區的商品？", from: "想從哪一國買？", qty: ["例如 30", "抓個大概就好，不是下單，之後可以改。"],
+  when: ["預計什麼時候訂？", "知道數量和時間，我們才好跟廠商談。"], text: ["想要什麼商品？", "品名、角色、款式、顏色，知道多少寫多少"], link: ["參考連結（可以不填）", "貼商品的網址", "在別的網站、IG 看到的，把網址貼過來最清楚。"],
+  pic: ["照片（可以不放）", "有截圖或照片，我們找得比較準。"], demo: "設計預覽：許願只存在這台裝置，不會真的送出。", none: ["還沒有許願", "想要的商品這裡沒有？跟我們說，找到了用 LINE 通知你。"],
+  foot: `最多留 ${WISH_LIMIT.kept} 個。還在等回覆的最多 ${WISH_LIMIT.open} 個，一天可以許 ${WISH_LIMIT.perDay} 個。`,
+};
+export const wishDone = (live) => (live ? "收到了，有消息會用 LINE 通知你" : "收到了（示範：只存在這台裝置）");
+/** 一個許願要怎麼寫。said＝我們的回覆（還在等就是 null）、item 上架了可以去看的商品、ask 可以用 LINE 說要訂、drop 拿掉之前要問的話 */
+export function wishView(w) {
+  const st = stateOf(w), item = w.pid ? getItem(w.pid) : null, open = isOpen(w);
+  return {
+    st, item, open, src: wishPic(w), where: `${whereText(w)}・${ago(w.at)}`, plan: planText(w), host: w.link ? hostOf(w.link) || "連結" : "",
+    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${md(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，細節用 LINE 跟你說。") },
+    ask: w.st === "found" || (w.st === "listed" && !item) ? { title: "用 LINE 跟我們說", lead: "要訂、想改數量，或是還有問題，直接跟我們說。", message: `我許願的「${w.text.slice(0, 60)}」${w.qty ? `，大概 ${w.qty} 個` : ""}：`, zone: w.zone } : null,
+    drop: { title: "拿掉這個許願？", text: open ? "拿掉之後我們就不會幫你找這個商品了。" : "拿掉之後這裡就看不到這一則回覆了。", yes: "拿掉", no: "留著" },
+  };
+}
 
 /** 許願附的一小張照片；讀不到就不放（不留破圖） */
 const Photo = (src, cls) => html`<span class=${`ws-pic ${cls}`}><img src=${src} alt="" loading="lazy" decoding="async" draggable="false" @error=${(e) => { e.currentTarget.parentElement.hidden = true; }}></span>`;
@@ -94,8 +113,8 @@ export default function WishScreen({ params = {} } = {}) {
   /* ---------- 1 哪一區（代購多問哪一國） ---------- */
   const zoneSeg = html`<div class="seg" role="group" aria-labelledby="ws-l-zone" style=${`--n:${WISH_ZONES.length}`}><i class="seg-thumb"></i>
     ${WISH_ZONES.map(([id, name]) => html`<button type="button" data-z=${id} @click=${() => { if (d.zone !== id) { d.zone = id; paintZone(true); touched("qty"); } }}>${name}</button>`)}</div>`;
-  const zoneBox = Field("zone", "哪一區的商品？", zoneSeg, "", { no: 1 });
-  const fromBox = Field("from", "想從哪一國買？", Picks("from", WISH_FROM, () => d.from, (id) => { d.from = id; }));
+  const zoneBox = Field("zone", WISH_SAY.zone, zoneSeg, "", { no: 1 });
+  const fromBox = Field("from", WISH_SAY.from, Picks("from", WISH_FROM, () => d.from, (id) => { d.from = id; }));
   function paintZone(moved) {
     zoneSeg.style.setProperty("--i", String(WISH_ZONES.findIndex((z) => z[0] === d.zone)));
     for (const b of zoneSeg.querySelectorAll("button")) { const on = b.dataset.z === d.zone; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
@@ -108,21 +127,21 @@ export default function WishScreen({ params = {} } = {}) {
   /* ---------- 2 大概幾個（一定要填） ---------- */
   const paintQuick = () => mount(quickEl, WISH_QUICK[d.zone].map((n) => html`<button class=${`chip ${Number(d.qty) === n ? "is-on" : ""}`} type="button" aria-pressed=${String(Number(d.qty) === n)}
     @click=${() => { d.qty = String(n); qtyInput.value = d.qty; touched("qty"); paintQuick(); bump(qtyInput); }}>${n} 個</button>`));
-  const qtyBox = Field("qty", qtyAsk(d.zone), html`<div class="input-affix ws-qty"><input class="input" id="ws-qty" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="例如 30" value=${d.qty} aria-describedby="ws-h-qty"
+  const qtyBox = Field("qty", qtyAsk(d.zone), html`<div class="input-affix ws-qty"><input class="input" id="ws-qty" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder=${WISH_SAY.qty[0]} value=${d.qty} aria-describedby="ws-h-qty"
       ref=${(x) => { qtyInput = x; }} @input=${(e) => { d.qty = tidy(e.currentTarget, { max: 4, last: d.qty }); touched("qty"); paintQuick(); }}><span class="affix">個</span></div>
-    <div class="chips" role="group" aria-label="常見的數量" ref=${(x) => { quickEl = x; }}></div>`, "抓個大概就好，不是下單，之後可以改。", { forId: "ws-qty", no: 2, ref: (x) => { qtyLabel = x; } });
+    <div class="chips" role="group" aria-label="常見的數量" ref=${(x) => { quickEl = x; }}></div>`, WISH_SAY.qty[1], { forId: "ws-qty", no: 2, ref: (x) => { qtyLabel = x; } });
 
   /* ---------- 3 什麼時候訂（一定要選） ---------- */
-  const whenBox = Field("when", "預計什麼時候訂？", Picks("when", WISH_WHEN, () => d.when, (id) => { d.when = id; }), "知道數量和時間，我們才好跟廠商談。", { no: 3 });
+  const whenBox = Field("when", WISH_SAY.when[0], Picks("when", WISH_WHEN, () => d.when, (id) => { d.when = id; }), WISH_SAY.when[1], { no: 3 });
 
   /* ---------- 4 想要什麼 ---------- */
   const textHint = () => `${[...d.text].length}／${WISH_LIMIT.text} 個字`;
-  const textBox = Field("text", "想要什麼商品？", html`<textarea class="textarea" id="ws-text" rows="3" maxlength=${WISH_LIMIT.text} enterkeyhint="done" placeholder="品名、角色、款式、顏色，知道多少寫多少" aria-describedby="ws-h-text"
+  const textBox = Field("text", WISH_SAY.text[0], html`<textarea class="textarea" id="ws-text" rows="3" maxlength=${WISH_LIMIT.text} enterkeyhint="done" placeholder=${WISH_SAY.text[1]} aria-describedby="ws-h-text"
     ref=${(x) => { x.value = d.text; }} @input=${(e) => { d.text = e.currentTarget.value; touched("text"); fields.text.say(textHint()); }}></textarea>`, textHint, { forId: "ws-text", no: 4 });
 
   /* ---------- 連結、照片（可以不放） ---------- */
-  const linkBox = Field("link", "參考連結（可以不填）", html`<input class="input" id="ws-link" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" placeholder="貼商品的網址" value=${d.link} aria-describedby="ws-h-link"
-    @input=${(e) => { d.link = e.currentTarget.value; touched("link"); }}>`, "在別的網站、IG 看到的，把網址貼過來最清楚。", { forId: "ws-link" });
+  const linkBox = Field("link", WISH_SAY.link[0], html`<input class="input" id="ws-link" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="done" placeholder=${WISH_SAY.link[1]} value=${d.link} aria-describedby="ws-h-link"
+    @input=${(e) => { d.link = e.currentTarget.value; touched("link"); }}>`, WISH_SAY.link[2], { forId: "ws-link" });
   const picHost = html`<div class="ws-photo"></div>`;
   function paintPic() {
     mount(picHost, html`${d.pic ? Photo(d.pic, "is-lg") : html`<span class="ws-pic is-lg" aria-hidden="true">${icon("image")}</span>`}
@@ -130,9 +149,9 @@ export default function WishScreen({ params = {} } = {}) {
         const b = e.currentTarget;
         pickPhoto("item", { busy: (on) => { b.disabled = on; picHost.classList.toggle("is-busy", on); }, done: (url) => { d.pic = url; touched(); paintPic(); bump(picHost.firstElementChild); }, fail: (why) => toast(why, { icon: "alert", ms: 3600 }) });
       }}>${icon("camera")}${d.pic ? "換一張" : "選照片"}</button>
-      ${d.pic ? html`<button class="btn btn-plain" type="button" @click=${() => { d.pic = ""; touched(); paintPic(); }}>不用照片</button>` : html`<span class="t-caption t-2">有截圖或照片，我們找得比較準。</span>`}</div>`);
+      ${d.pic ? html`<button class="btn btn-plain" type="button" @click=${() => { d.pic = ""; touched(); paintPic(); }}>不用照片</button>` : html`<span class="t-caption t-2">${WISH_SAY.pic[1]}</span>`}</div>`);
   }
-  const picBox = html`<div class="field ws-q" data-q="pic"><span class="field-label"><span>照片（可以不放）</span></span>${picHost}</div>`;
+  const picBox = html`<div class="field ws-q" data-q="pic"><span class="field-label"><span>${WISH_SAY.pic[0]}</span></span>${picHost}</div>`;
 
   /* ---------- 送出 ---------- */
   async function send() {
@@ -144,7 +163,7 @@ export default function WishScreen({ params = {} } = {}) {
     try {
       await sendWish({ ...d });
       draft = blank(d.zone); draft.from = d.from; draftOf = who;
-      toast(live ? "收到了，有消息會用 LINE 通知你" : "收到了（示範：只存在這台裝置）", { icon: "check", ms: 3600 });
+      toast(wishDone(live), { icon: "check", ms: 3600 });
       nav.replace("wish", { tab: "mine" });
     } catch (e) {
       sending = false; paintCta();
@@ -155,24 +174,21 @@ export default function WishScreen({ params = {} } = {}) {
 
   /* ---------- 我的許願 ---------- */
   function Card(w) {
-    const st = stateOf(w), item = w.pid ? getItem(w.pid) : null, src = wishPic(w);
-    const ask = () => openLineSheet({ title: "用 LINE 跟我們說", lead: "要訂、想改數量，或是還有問題，直接跟我們說。", message: `我許願的「${w.text.slice(0, 60)}」${w.qty ? `，大概 ${w.qty} 個` : ""}：`, zone: w.zone });
+    const v = wishView(w), { st, item, src } = v;
     const drop = async () => {
-      const ok = await confirmSheet({ title: "拿掉這個許願？", text: isOpen(w) ? "拿掉之後我們就不會幫你找這個商品了。" : "拿掉之後這裡就看不到這一則回覆了。", yes: "拿掉", no: "留著" });
-      if (!ok) return;
+      if (!(await confirmSheet(v.drop))) return;
       try { await dropWish(w.id); toast("拿掉了", { icon: "trash" }); } catch (e) { toast(e.known ? e.message : "沒有拿掉，請再試一次", { icon: "alert" }); }
     };
-    const said = w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，細節用 LINE 跟你說。");
     return html`<article class=${`card ws-card ${st.good ? "is-good" : ""}`} data-wish=${w.id}>
-      <div class="row between g3"><span class=${`badge ${st.good ? "badge-need" : ""}`}>${st.label}</span><span class="t-micro t-2">${whereText(w)}・${ago(w.at)}</span></div>
+      <div class="row between g3"><span class=${`badge ${st.good ? "badge-need" : ""}`}>${st.label}</span><span class="t-micro t-2">${v.where}</span></div>
       <div class="row g4 ws-what">${src ? Photo(src, "") : null}
-        <div class="col g1 grow"><b class="ws-text">${w.text}</b><span class="t-caption t-2">${planText(w)}</span>
-          ${w.link ? html`<a class="ws-link t-caption" href=${w.link} target="_blank" rel="noopener noreferrer">${icon("link")}<span class="clamp-1">${hostOf(w.link) || "連結"}</span></a>` : null}</div></div>
-      ${isOpen(w) && !w.reply ? null : html`<div class="ws-reply"><b class="t-micro">ZOARÉ 回覆${w.rat ? `・${md(w.rat)}` : ""}</b><p class="t-body">${said}</p></div>`}
+        <div class="col g1 grow"><b class="ws-text">${w.text}</b><span class="t-caption t-2">${v.plan}</span>
+          ${w.link ? html`<a class="ws-link t-caption" href=${w.link} target="_blank" rel="noopener noreferrer">${icon("link")}<span class="clamp-1">${v.host}</span></a>` : null}</div></div>
+      ${v.said ? html`<div class="ws-reply"><b class="t-micro">${v.said.head}</b><p class="t-body">${v.said.text}</p></div>` : null}
       <div class="row g3 ws-acts">
         ${item ? html`<button class="btn btn-soft" type="button" @click=${() => openItem(item)}>${icon("arrow-r")}去看商品</button>` : null}
-        ${w.st === "found" || (w.st === "listed" && !item) ? html`<button class="btn btn-soft" type="button" @click=${ask}>${icon("chat")}用 LINE 說要訂</button>` : null}
-        ${isOpen(w) ? html`<p class="t-caption t-2 grow">${st.say}</p>` : null}
+        ${v.ask ? html`<button class="btn btn-soft" type="button" @click=${() => openLineSheet(v.ask)}>${icon("chat")}用 LINE 說要訂</button>` : null}
+        ${v.open ? html`<p class="t-caption t-2 grow">${st.say}</p>` : null}
         <button class="btn btn-plain" type="button" aria-label=${`拿掉許願：${w.text.slice(0, 20)}`} @click=${drop}>拿掉</button>
       </div></article>`;
   }
@@ -180,8 +196,8 @@ export default function WishScreen({ params = {} } = {}) {
   function paintMine() {
     const list = listWishes();
     mount(mineEl, list.length ? html`<div class="col ws-list">${list.map(Card)}</div>
-        <p class="t-caption t-2">最多留 ${WISH_LIMIT.kept} 個。還在等回覆的最多 ${WISH_LIMIT.open} 個，一天可以許 ${WISH_LIMIT.perDay} 個。</p>`
-      : html`<div class="empty">${icon("star")}<p class="t-title">還沒有許願</p><p class="t-caption">想要的商品這裡沒有？跟我們說，找到了用 LINE 通知你。</p></div>`);
+        <p class="t-caption t-2">${WISH_SAY.foot}</p>`
+      : html`<div class="empty">${icon("star")}<p class="t-title">${WISH_SAY.none[0]}</p><p class="t-caption">${WISH_SAY.none[1]}</p></div>`);
   }
 
   /* ---------- 切換 ---------- */
@@ -197,7 +213,7 @@ export default function WishScreen({ params = {} } = {}) {
       ${textBox}
       ${linkBox}
       ${picBox}
-      ${live ? null : html`<p class="t-micro t-2">設計預覽：許願只存在這台裝置，不會真的送出。</p>`}
+      ${live ? null : html`<p class="t-micro t-2">${WISH_SAY.demo}</p>`}
     </section>
   </div>`;
   const ctaBtn = html`<button class="btn btn-primary btn-lg" type="button" @click=${() => (tab === "mine" ? show("new") : send())}>送出許願</button>`;
@@ -222,7 +238,7 @@ export default function WishScreen({ params = {} } = {}) {
 
   el = Screen({
     title: "許願", back: true, className: "sb sb-wish",
-    sub: html`<b>想要的商品這裡沒有？</b><br>跟我們說，找到了用 LINE 通知你。`,
+    sub: html`<b>${WISH_SAY.lead[0]}</b><br>${WISH_SAY.lead[1]}`,
     mast: tabsEl,
     body: html`${formEl}${mineEl}`,
     cta: ctaBtn,

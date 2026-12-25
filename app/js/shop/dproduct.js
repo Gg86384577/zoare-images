@@ -22,7 +22,7 @@ import { sizeOf, sizeText, specRows } from "../data/size.js";
 import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
 
 /** 這款能不能用這種買法。商品設定的那一種一定可以；另一種要看條件 */
-function modeOpen(item, mode) {
+export function modeOpen(item, mode) {
   const dg = item.dg;
   if (mode === dg.mode) return true;
   if (dg.only) return false;                                              // 老闆在後台指定了買法
@@ -30,12 +30,73 @@ function modeOpen(item, mode) {
   return !dg.variants.some((v) => v.limit);                               // 官方每人限購的，我們沒辦法替每個人買
 }
 
+/** 從哪裡寄：日本、韓國… */
+export const whereOf = (item) => ORIGIN[item.origin] || "日本";
+export const modesOf = (item) => [
+  { id: "buy", name: "幫我買", text: "我們替你下單、搶購。現在付商品款（已含代買），沒買到全額退。" },
+  { id: "self", name: "我自己買", text: `你自己在官網下單，這裡只付代購費；我們給購買教學和${whereOf(item)}收件地址。` },
+];
+const inCartOf = (item, v) => cartQty(item.id, { variant: v.id });
+/** 這個款式還能再加幾個（每人限量 − 買過的 − 購物車裡的）；沒限購的，一次最多 DG_MAX 個 */
+export const roomOf = (item, v) => Math.max(0, Math.min(DG_MAX, dgLeft(item, v.id) ?? DG_MAX) - inCartOf(item, v));
+/** 整個商品還能再加幾個（有「每人最多幾個」時） */
+export const totalRoomOf = (item) => { const left = dgLeft(item); return left == null ? Infinity : Math.max(0, left - item.dg.variants.reduce((n, v) => n + inCartOf(item, v), 0)); };
+/** 一個款式下面那句：每人限幾個、還能買幾個、購物車裡有幾個；tag＝不能選數量的時候寫什麼 */
+export function variantSay(item, v) {
+  const have = inCartOf(item, v), left = roomOf(item, v), state = dgState(item);
+  const note = v.limit
+    ? (left <= 0 ? (have ? `每人限 ${v.limit} 個・已經選滿` : `每人限 ${v.limit} 個・你買過了`) : left < v.limit ? `每人限 ${v.limit} 個・還能買 ${left} 個` : `每人限 ${v.limit} 個`)
+    : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : dgLimitText(item) || `不限購・一次最多 ${DG_MAX} 個`;
+  return { note, have, full: !!v.limit && left <= 0, tag: state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : have ? "已在購物車" : "買滿了" };
+}
+/** 要付多少，照付錢的先後一筆一筆排。picked＝每個款式選了幾個（Map）。n 選了幾個、now 現在要付多少；parts 的 n 是金額，沒有金額就看 word */
+export function costOf(item, mode, picked) {
+  const vs = item.dg.variants, self = mode === "self", open = dgState(item) === "open", n = [...picked.values()].reduce((a, b) => a + b, 0), one = dgCost(item, vs[0].id, mode, 1), each = self ? one.fee : one.goods;
+  const sum = vs.reduce((acc, v) => { const c = dgCost(item, v.id, mode, picked.get(v.id) || 0); return { now: acc.now + c.total, official: acc.official + c.official }; }, { now: 0, official: 0 });
+  const kg1 = shipFee({ kind: "intl", kg: 1 }), perKg = shipFee({ kind: "intl", kg: 5 }) / 5;
+  return {
+    n, now: sum.now, sub: self ? "分三筆，這裡只收第一筆" : "分兩筆，這裡先收第一筆",
+    parts: [
+      { title: "現在付", n: n ? sum.now : open ? null : each, word: "先選款式", text: `${self ? "代購費" : "商品款，已含代買"}，${n ? `${n} 個 × ${nt(each)}` : `每個 ${nt(each)}`}`, main: true },
+      self ? { title: "你自己在官網付", n: one.official ? (n ? sum.official : one.official) : null, about: true, word: "看官網", text: "商品款，在官網用信用卡付，金額以官網為準" } : null,
+      { title: "到貨秤重後付", n: null, word: "秤重後通知", text: `${whereOf(item)}寄回台灣，約每公斤 ${nt(perKg)}；加上台灣 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}` },
+    ].filter(Boolean),
+    note: `未滿 1 公斤算 1 公斤。整批不到 5 公斤，每公斤多 ${nt(kg1 - perKg)}，例如 1 公斤是 ${nt(kg1)}。`,
+  };
+}
+/** 接下來四站 */
+export const dgSteps = (mode) => (mode === "self"
+  ? [{ icon: "coin", label: "付代購費", note: "現在付" }, { icon: "globe", label: "你在官網買", note: "照教學下單" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]
+  : [{ icon: "coin", label: "付商品款", note: "現在付" }, { icon: "bag", label: "我們去買", note: "沒買到全退" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]);
+/** 最下面那一條：sum 金額（null＝價格還沒公布）、note 左邊的小字、label 按鈕上的字、ok 能不能按 */
+export function dgCta(item, mode, picked) {
+  const vs = item.dg.variants, state = dgState(item), { n, now } = costOf(item, mode, picked);
+  if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhm(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
+  const all = totalRoomOf(item), full = vs.every((v) => Math.min(roomOf(item, v), all) <= 0), have = vs.length > 1 ? 0 : inCartOf(item, vs[0]);
+  const note = n ? (have ? `購物車裡已經有 ${have} 個` : "運費到貨秤重後另外補") : full ? (vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了") : "先選款式和數量";
+  return { ok: n > 0, n, sum: now, note, label: n ? `加入代購（${n} 件）` : note };
+}
+/** 價格下面兩行小字 */
+export const dgPriceSay = (mode) => (mode === "self" ? ["只收代購費", "商品你在官網買"] : ["商品款，含代買", "沒買到全退"]);
+export const stateName = (state) => (state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "開放中");
+/** 規格表前面幾列：[這一列叫什麼, 粗體的開頭, 後面的字, 要不要換行] */
+export function dgRows(item) {
+  const dg = item.dg, state = dgState(item);
+  return [
+    [badgeOf(item).text, leadText(item), stockNote(item), true],
+    item.quote ? ["開放", "", "價格公布後開放下單，現在可以先看款式"] : state === "soon" ? ["開放", mdhm(dg.openAt), "，現在可以先看款式和費用"] : null,
+    state === "closed" ? ["結單", "", "這一批已經結單了"] : dg.closeAt ? ["結單", mdhm(dg.closeAt), "，結單前都可以下單"] : ["結單", "", "買完為止，沒有寫結單時間"],
+    item.shipText ? ["出貨時間", `${item.shipText}以後`, `從${whereOf(item)}出貨，再約 1–2 週到台灣`] : null,
+    ["限購", "", dgLimitText(item)],
+  ].filter((x) => x && (x[1] || x[2]));
+}
+export const DG_ASK = "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，用 LINE 問我們，話已經幫你寫好，我們問到再回你。";
+
 export default function DProduct({ params }) {
   const item = getItem(params?.id);
   if (!item || item.line !== "daigou" || !item.dg?.variants?.length) return MissingScreen("這個代購可能已經結束了。");
 
   const dg = item.dg;
-  const where = ORIGIN[item.origin] || "日本";
   const state = dgState(item);                       // soon 還沒開放｜open 可以下單｜closed 已結單
   const open = state === "open";
   const variants = dg.variants;
@@ -43,13 +104,9 @@ export default function DProduct({ params }) {
   let mode = dg.mode;                                // buy 幫我買｜self 我自己買
   const picks = new Map(variants.map((v) => [v.id, 0]));   // 每個款式選了幾個
 
-  const inCart = (v) => cartQty(item.id, { variant: v.id });
-  /** 這個款式還能再加幾個（每人限量 − 買過的 − 購物車裡的）；沒限購的，一次最多 DG_MAX 個 */
-  const roomOf = (v) => Math.max(0, Math.min(DG_MAX, dgLeft(item, v.id) ?? DG_MAX) - inCart(v));
-  /** 整個商品還能再加幾個（有「每人最多幾個」時） */
-  const totalRoom = () => { const left = dgLeft(item); return left == null ? Infinity : Math.max(0, left - variants.reduce((n, v) => n + inCart(v), 0)); };
+  const room = (v) => roomOf(item, v), totalRoom = () => totalRoomOf(item);
   const total = () => [...picks.values()].reduce((a, b) => a + b, 0);
-  const resetPicks = () => { for (const v of variants) picks.set(v.id, !multi && open && Math.min(roomOf(v), totalRoom()) > 0 ? 1 : 0); };
+  const resetPicks = () => { for (const v of variants) picks.set(v.id, !multi && open && Math.min(room(v), totalRoom()) > 0 ? 1 : 0); };
   resetPicks();
 
   const gallery = Gallery(item);
@@ -58,10 +115,7 @@ export default function DProduct({ params }) {
   const size = sizeOf(item), specs = specRows(item).filter(([k]) => k !== "尺寸");
 
   /* ---- 這款怎麼買 ---- */
-  const MODES = [
-    { id: "buy", name: "幫我買", text: "我們替你下單、搶購。現在付商品款（已含代買），沒買到全額退。" },
-    { id: "self", name: "我自己買", text: `你自己在官網下單，這裡只付代購費；我們給購買教學和${where}收件地址。` },
-  ];
+  const MODES = modesOf(item);
   const modeHost = html`<section class="section pd-page"></section>`;
   function paintMode() {
     if (MODES.some((m) => !modeOpen(item, m.id))) {
@@ -88,23 +142,17 @@ export default function DProduct({ params }) {
   /* ---- 選款式和數量 ---- */
   const variantHost = html`<div class="dp-vars"></div>`;
   function paintVariants() {
-    const limitAll = dgLimitText(item);
     variantHost.replaceChildren(...variants.map((v) => {
-      const room = Math.min(roomOf(v), totalRoom() + picks.get(v.id));
-      const have = inCart(v);
-      const left = roomOf(v);
-      const note = v.limit
-        ? (left <= 0 ? (have ? `每人限 ${v.limit} 個・已經選滿` : `每人限 ${v.limit} 個・你買過了`) : left < v.limit ? `每人限 ${v.limit} 個・還能買 ${left} 個` : `每人限 ${v.limit} 個`)
-        : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : limitAll || `不限購・一次最多 ${DG_MAX} 個`;
+      const top = Math.min(room(v), totalRoom() + picks.get(v.id)), say = variantSay(item, v);
       let stepper = null;
-      if (multi && open && room > 0) stepper = QtyStepper({ item, value: picks.get(v.id), min: 0, max: roomOf(v), onChange: (n) => setPick(v, n, stepper) });
+      if (multi && open && top > 0) stepper = QtyStepper({ item, value: picks.get(v.id), min: 0, max: room(v), onChange: (n) => setPick(v, n, stepper) });
       const at = v.img ? srcs.indexOf(v.img) : -1;
       return html`<div class="dp-var">
         ${v.img
           ? html`<button class="dp-var-pic press" type="button" aria-label=${`看「${v.name}」的照片`} @click=${() => { gallery.show(at); el.scrollEl.scrollTo({ top: 0, behavior: "smooth" }); }}><img src=${v.img} alt="" loading="lazy" /></button>`
           : html`<span class="dp-var-n" aria-hidden="true">${v.name.slice(0, 1)}</span>`}
-        <span class="col g1 grow"><b class="t-name clamp-2">${v.name}</b><span class="t-micro ${v.limit && roomOf(v) <= 0 ? "t-strong" : ""}">${note}</span></span>
-        ${stepper || (multi ? html`<span class="badge ${open && have ? "badge-action" : "badge-mute"}">${state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : have ? "已在購物車" : "買滿了"}</span>` : null)}
+        <span class="col g1 grow"><b class="t-name clamp-2">${v.name}</b><span class="t-micro ${say.full ? "t-strong" : ""}">${say.note}</span></span>
+        ${stepper || (multi ? html`<span class="badge ${open && say.have ? "badge-action" : "badge-mute"}">${say.tag}</span>` : null)}
       </div>`;
     }));
   }
@@ -122,36 +170,21 @@ export default function DProduct({ params }) {
 
   /* ---- 要付多少：一張卡講完 ---- */
   const costHost = html`<section class="section pd-page"></section>`;
-  const sums = () => variants.reduce((acc, v) => {
-    const c = dgCost(item, v.id, mode, picks.get(v.id));
-    return { now: acc.now + c.total, official: acc.official + c.official };
-  }, { now: 0, official: 0 });
   function paintCost() {
-    const n = total();
-    const one = dgCost(item, variants[0].id, mode, 1);
-    const sum = sums();
-    const perKg = shipFee({ kind: "intl", kg: 5 }) / 5;
-    const money = (n, about) => html`<b class="fat">${about ? "約 " : ""}${nt(n)}</b>`;
+    const c = costOf(item, mode, picks);
     costHost.replaceChildren(html`
-      ${SectionHead("要付多少", { sub: mode === "self" ? "分三筆，這裡只收第一筆" : "分兩筆，這裡先收第一筆" })}
+      ${SectionHead("要付多少", { sub: c.sub })}
       <div class="dp-parts">
-        <div class="dp-part is-now">${No(1)}<h3>現在付</h3>${n || !open ? money(n ? sum.now : mode === "self" ? one.fee : one.goods) : html`<b class="t-strong">先選款式</b>`}
-          <p class="is-wide">${mode === "self" ? "代購費" : "商品款，已含代買"}，${n ? `${n} 個 × ${nt(mode === "self" ? one.fee : one.goods)}` : `每個 ${nt(mode === "self" ? one.fee : one.goods)}`}</p></div>
-        ${mode === "self" ? html`<div class="dp-part">${No(2)}<h3>你自己在官網付</h3>${one.official ? money(n ? sum.official : one.official, true) : html`<b class="t-strong">看官網</b>`}
-          <p class="is-wide">商品款，在官網用信用卡付，金額以官網為準</p></div>` : null}
-        <div class="dp-part">${No(mode === "self" ? 3 : 2)}<h3>到貨秤重後付</h3><b class="t-strong">秤重後通知</b>
-          <p class="is-wide">${where}寄回台灣，約每公斤 ${nt(perKg)}；加上台灣 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}</p></div>
+        ${c.parts.map((p, i) => html`<div class=${p.main ? "dp-part is-now" : "dp-part"}>${No(i + 1)}<h3>${p.title}</h3>${p.n != null ? html`<b class="fat">${p.about ? "約 " : ""}${nt(p.n)}</b>` : html`<b class="t-strong">${p.word}</b>`}
+          <p class="is-wide">${p.text}</p></div>`)}
       </div>
-      <p class="t-caption">未滿 1 公斤算 1 公斤。整批不到 5 公斤，每公斤多 ${nt(shipFee({ kind: "intl", kg: 1 }) - perKg)}，例如 1 公斤是 ${nt(shipFee({ kind: "intl", kg: 1 }))}。</p>`);
+      <p class="t-caption">${c.note}</p>`);
   }
 
   /* ---- 接下來會怎樣 ---- */
   const stepsHost = html`<div></div>`;
   function paintSteps() {
-    stepsHost.replaceChildren(Steps(mode === "self"
-      ? [{ icon: "coin", label: "付代購費", note: "現在付" }, { icon: "globe", label: "你在官網買", note: "照教學下單" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]
-      : [{ icon: "coin", label: "付商品款", note: "現在付" }, { icon: "bag", label: "我們去買", note: "沒買到全退" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }],
-    { flow: true }));
+    stepsHost.replaceChildren(Steps(dgSteps(mode), { flow: true }));
   }
 
   /* ---- 貼底：現在先付、數量、加入代購 ---- */
@@ -168,28 +201,18 @@ export default function DProduct({ params }) {
     </div>
   </div>`;
   function paintStepper() {
-    const v = variants[0];
-    const room = Math.min(roomOf(v), totalRoom());
-    stepHost.replaceChildren(!multi && open && room > 0 ? QtyStepper({ item, value: picks.get(v.id), min: 1, max: room, onChange: (n) => { picks.set(v.id, n); paintCost(); syncCta(); } }) : "");
+    const v = variants[0], top = Math.min(room(v), totalRoom());
+    stepHost.replaceChildren(!multi && open && top > 0 ? QtyStepper({ item, value: picks.get(v.id), min: 1, max: top, onChange: (n) => { picks.set(v.id, n); paintCost(); syncCta(); } }) : "");
   }
   function syncCta() {
-    const n = total();
-    addBtn.disabled = !open || !n;
-    cta.classList.toggle("is-empty", open && !n);
-    if (!open) {
-      sumEl.textContent = nt(dgCost(item, variants[0].id, mode, 1).total);
-      if (item.quote) sumEl.textContent = "還沒公布";
-      noteEl.textContent = item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhm(dg.openAt)} 開放下單` : "這一批已經結單";
-      addBtn.textContent = state === "soon" ? "還沒開放" : "已結單";
-      return;
-    }
-    const sum = sums().now;
-    countUp(sumEl, sum, { from: shownSum, ms: 320, fmt: nt });
-    shownSum = sum;
-    const full = variants.every((v) => Math.min(roomOf(v), totalRoom()) <= 0);
-    const have = multi ? 0 : inCart(variants[0]);
-    noteEl.textContent = n ? (have ? `購物車裡已經有 ${have} 個` : "運費到貨秤重後另外補") : full ? (variants.some((v) => inCart(v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了") : "先選款式和數量";
-    addBtn.textContent = n ? `加入代購（${n} 件）` : noteEl.textContent;
+    const c = dgCta(item, mode, picks);
+    addBtn.disabled = !c.ok;
+    cta.classList.toggle("is-empty", open && !c.n);
+    noteEl.textContent = c.note;
+    addBtn.textContent = c.label;
+    if (!open) { sumEl.textContent = c.sum == null ? "還沒公布" : nt(c.sum); return; }
+    countUp(sumEl, c.sum, { from: shownSum, ms: 320, fmt: nt });
+    shownSum = c.sum;
   }
   let adding = false;                                // 自己正在加入購物車時，先不要被「購物車變了」打斷
   function add() {
@@ -207,15 +230,14 @@ export default function DProduct({ params }) {
   }
 
   const others = listItems({ line: "daigou" }).filter((x) => x.id !== item.id && dgState(x) !== "closed");
-  const limitText = dgLimitText(item);
 
-  const badge = badgeOf(item), pg = pageOf(item), { t, rest } = titleParts(item);
+  const pg = pageOf(item), { t, rest } = titleParts(item);
   /* ---- 價格：這裡要先付的那一筆，一個多少 ---- */
   const priceHost = html`<div class="pd-pricebox"></div>`;
   function paintPrice() {
     if (item.quote) { priceHost.replaceChildren(html`<p class="pd-ask">價格還沒公布</p>`); return; }
     const one = dgCost(item, variants[0].id, mode, 1);
-    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: "／個" })}<span class="pd-vip">${mode === "self" ? html`<b>只收代購費</b><span>商品你在官網買</span>` : html`<b>商品款，含代買</b><span>沒買到全退</span>`}</span>`);
+    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: "／個" })}<span class="pd-vip"><b>${dgPriceSay(mode)[0]}</b><span>${dgPriceSay(mode)[1]}</span></span>`);
   }
 
   const el = Screen({
@@ -231,15 +253,11 @@ export default function DProduct({ params }) {
       <section class="section pd-head">
           ${open && dg.closeAt ? ClockRow(dg.closeAt) : state === "soon" && dg.openAt ? ClockRow(dg.openAt, "開放") : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
-          <p class="pd-by"><button type="button" @click=${() => nav.tab("browse", { q: item.series })}>${item.series}</button>${rest.map((x) => html`<span>${x}</span>`)}<span>${state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "開放中"}</span></p>
+          <p class="pd-by"><button type="button" @click=${() => nav.tab("browse", { q: item.series })}>${item.series}</button>${rest.map((x) => html`<span>${x}</span>`)}<span>${stateName(state)}</span></p>
           ${priceHost}
           ${SpecTable([
-            [badge.text, html`<b>${leadText(item)}</b><br>${stockNote(item)}`],
-            ["開放", item.quote ? "價格公布後開放下單，現在可以先看款式" : state === "soon" ? html`<b>${mdhm(dg.openAt)}</b>，現在可以先看款式和費用` : ""],
-            ["結單", state === "closed" ? "這一批已經結單了" : dg.closeAt ? html`<b>${mdhm(dg.closeAt)}</b>，結單前都可以下單` : "買完為止，沒有寫結單時間"],
-            ["出貨時間", item.shipText ? html`<b>${item.shipText}以後</b>從${where}出貨，再約 1–2 週到台灣` : ""],
-            ["限購", limitText],
-            ["尺寸", size ? sizeText(size) : specs.some(([k]) => k === "容量") ? "" : AskSize(item, { who: "官方", lead: "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，用 LINE 問我們，話已經幫你寫好，我們問到再回你。" })],
+            ...dgRows(item).map(([k, b, v, br]) => [k, b ? html`<b>${b}</b>${br ? html`<br>` : null}${v}` : v]),
+            ["尺寸", size ? sizeText(size) : specs.some(([k]) => k === "容量") ? "" : AskSize(item, { who: "官方", lead: DG_ASK })],
             ...(size ? [] : specs),
             ["取貨", "7-11 賣貨便，到店取貨"],
           ])}
@@ -289,7 +307,7 @@ export default function DProduct({ params }) {
     last = s;
     if (adding || !el.isConnected || (s.cart === prev.cart && s.orders === prev.orders)) return;
     cartBtn.sync();
-    for (const v of variants) picks.set(v.id, Math.min(picks.get(v.id), Math.min(roomOf(v), totalRoom())));
+    for (const v of variants) picks.set(v.id, Math.min(picks.get(v.id), Math.min(room(v), totalRoom())));
     paintVariants(); paintStepper(); paintCost(); syncCta();
   });
   el.onDestroy = () => { off(); clearTimeout(flipTimer); };

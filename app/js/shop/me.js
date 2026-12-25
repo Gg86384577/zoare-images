@@ -24,6 +24,27 @@ import { offerApp } from "../core/getapp.js";
 
 const DAY = 86400000;
 
+/** 會員票券上的字和數字（會員過期了就顯示非會員）；days＝還有幾天、0＝到期了或還沒加入 */
+export function passOf(now = Date.now()) {
+  const u = { ...session.get().user, tier: liveTier(now) }, t = TIERS[u.tier] || TIERS.none;
+  const credit = creditsUsable(Infinity, now);               // 現在可以用的購物金
+  const later = creditsWaiting(now).reduce((n, c) => n + c.amt, 0);      // 會員方案送的，要等那張方案訂單確認收款才能用
+  const tickets = couponsNow(now), money = credit.reduce((n, c) => n + c.amt, 0), soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;      // 會員過期就沒有運費券了
+  return { tier: u.tier, who: u.name || "你的會員", name: t.name, rule: u.tier === "none" ? "整張訂單滿 NT$3,000 才能下單" : t.rule.split("，")[0], dom: tickets.dom, intl: tickets.intl, money,
+    until: u.tier !== "none" || u.until ? mdTw(u.until) : "", days: u.until > now ? Math.ceil((u.until - now) / DAY) : 0,
+    more: later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：批發每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券" };
+}
+/** 「我的許願」那一列右邊的字；fresh＝有幾個新回覆 */
+export function wishSay() {
+  const all = listWishes().length, fresh = unreadWishes().length, wait = waitingWishes().length;
+  return { all, fresh, text: fresh ? `有 ${fresh} 個新回覆` : wait ? `${wait} 個在等回覆` : all ? "看我們回了什麼" : "想要的商品跟我們說" };
+}
+/** 「湊單進度」那一列右邊的字 */
+export function poolsSay() {
+  const mine = [...myPools().values()], n = mine.filter((x) => x === "paid").length;
+  return n ? `你有 ${n} 組正在湊` : mine.length ? "你的單付款後開始湊" : "看每一組湊到哪";
+}
+
 export default function Me() {
   let tierSeg, tierNote, tiles;
   const live = isLive();
@@ -32,29 +53,20 @@ export default function Me() {
 
   /* ---------- 會員票券 ---------- */
   function Pass() {
-    const now = Date.now(), u = { ...session.get().user, tier: liveTier(now) };      // 會員過期了，卡片就顯示非會員
-    const t = TIERS[u.tier] || TIERS.none;
-    const days = u.until > now ? Math.ceil((u.until - now) / DAY) : 0;
-    const credit = creditsUsable(Infinity, now);               // 現在可以用的購物金
-    const waiting = creditsWaiting(now);                       // 會員方案送的，要等那張方案訂單確認收款才能用
-    const later = waiting.reduce((n, c) => n + c.amt, 0);
-    const tickets = couponsNow(now);                           // 會員過期就沒有運費券了
-    const money = credit.reduce((n, c) => n + c.amt, 0);
-    const soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;
-    const more = later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：批發每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券";
+    const u = passOf();
     const stat = (num, label) => html`<span><b class="fat">${num}</b><span>${label}</span></span>`;
     return html`<button class=${`ticket me-tk ${u.tier === "vip" ? "pg-ink" : "pg-cover"}`} type="button" @click=${() => nav.push("member")}>
       <span class="me-tk-main">
-        <span class="t-caption t-2">${u.name || "你的會員"}</span>
-        <b class="me-tier">${t.name}</b>
-        <span class="t-caption t-2">${u.tier === "none" ? "整張訂單滿 NT$3,000 才能下單" : t.rule.split("，")[0]}</span>
-        <span class="me-nums">${stat(tickets.dom, "國內運費券")}${stat(tickets.intl, "國際運費券")}${stat(html`<small>NT$</small>${nt(money).replace("NT$", "")}`, "購物金")}</span>
+        <span class="t-caption t-2">${u.who}</span>
+        <b class="me-tier">${u.name}</b>
+        <span class="t-caption t-2">${u.rule}</span>
+        <span class="me-nums">${stat(u.dom, "國內運費券")}${stat(u.intl, "國際運費券")}${stat(html`<small>NT$</small>${nt(u.money).replace("NT$", "")}`, "購物金")}</span>
       </span>
       <span class="stub">
-        ${u.tier === "none" ? html`<span class="t-caption">還沒<br>加入會員</span>` : days ? html`<span class="t-caption">有效到</span><b class="fat me-until">${mdTw(u.until)}</b><span class="t-caption">還有 ${days} 天</span>` : html`<span class="t-caption">已到期</span><b class="fat me-until">${mdTw(u.until)}</b>`}
+        ${u.tier === "none" ? html`<span class="t-caption">還沒<br>加入會員</span>` : u.days ? html`<span class="t-caption">有效到</span><b class="fat me-until">${u.until}</b><span class="t-caption">還有 ${u.days} 天</span>` : html`<span class="t-caption">已到期</span><b class="fat me-until">${u.until}</b>`}
         <span class="me-go">看方案</span>
       </span>
-      <span class="me-more t-caption">${more}</span>
+      <span class="me-more t-caption">${u.more}</span>
     </button>`;
   }
 
@@ -62,7 +74,6 @@ export default function Me() {
   function Tiles() {
     const orders = mainOrders();
     const n = (bucket) => orders.filter((o) => statusView(o).bucket === bucket).length;
-    const mine = [...myPools().values()], pools = mine.filter((x) => x === "paid").length;
     const u = session.get().user;
     const stat = (label, num, status, need) => html`<button class=${`me-stat ${need && num ? "is-need" : ""}`} type="button" @click=${() => nav.push("orders", { status })}><b class="fat">${num}</b><span>${label}</span></button>`;
     const row = (title, text, go) => html`<button class="list-row" type="button" @click=${go}><b class="t-body t-strong grow">${title}</b><span class="t-caption t-2">${text}</span>${icon("chev-r", "chev")}</button>`;
@@ -75,7 +86,7 @@ export default function Me() {
         ${stat("全部訂單", orders.length, "all")}
       </div>
       <div class="list is-plain">
-        ${row("湊單進度", pools ? `你有 ${pools} 組正在湊` : mine.length ? "你的單付款後開始湊" : "看每一組湊到哪", () => nav.push("pools"))}
+        ${row("湊單進度", poolsSay(), () => nav.push("pools"))}
         ${row("會員方案", u.tier === "vip" ? "你是 VIP" : "比一比、算一算", () => nav.push("member"))}
         ${WishRow()}
         ${row("怎麼買", "第一次買先看", () => nav.push("help"))}
@@ -84,8 +95,7 @@ export default function Me() {
 
   /* ---------- 許願：有新回覆的時候亮起來 ---------- */
   function WishRow() {
-    const all = listWishes().length, fresh = unreadWishes().length, wait = waitingWishes().length;
-    const text = fresh ? `有 ${fresh} 個新回覆` : wait ? `${wait} 個在等回覆` : all ? "看我們回了什麼" : "想要的商品跟我們說";
+    const { all, fresh, text } = wishSay();
     return html`<button class="list-row" type="button" @click=${() => nav.push("wish", all ? { tab: "mine" } : {})}><b class="t-body t-strong grow">我的許願</b>
       ${fresh ? html`<span class="badge badge-need">${text}</span>` : html`<span class="t-caption t-2">${text}</span>`}${icon("chev-r", "chev")}</button>`;
   }

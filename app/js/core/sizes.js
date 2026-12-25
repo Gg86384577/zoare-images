@@ -316,6 +316,17 @@ function Garment(p) {
   </div>`;
 }
 
+/** 一件衣服的示意圖和說明（只算，不碰畫面）：plan 怎麼畫、how「量哪裡」一條一條、foot 最下面的說明（粗體在中間那段）。W＝紙多寬 */
+export function wearOf(item, chart, W) {
+  const at = Math.floor((chart.rows.length - 1) / 2);
+  // 照中間那個尺寸畫；它沒填的那一格，借最近的尺寸的數字來畫（圖只是示意），這樣每一欄都標得到
+  const vals = chart.cols.map((_, i) => { for (let k = 0; k < chart.rows.length; k++) { const n = chart.rows[at - k]?.v[i] || chart.rows[at + k]?.v[i]; if (n) return n; } return 0; });
+  const plan = wearPlan(wearShape(item, chart.cols), chart.cols, vals, W, chart.rows[at].v);
+  // 「量哪裡」：圖上有標的放字母；不在我們清單裡的欄位（別人自己取的名字）不知道怎麼量，就不列
+  const how = chart.cols.map((c, i) => (plan.letters[i] || HOW[c] ? { letter: plan.letters[i], k: c, text: HOW[c] || "" } : null)).filter(Boolean);
+  return { plan, how, foot: [`單位是公分。${chart.note ? `${chart.note}。` : ""}`, "這是衣服本身的尺寸，不是身體的尺寸", "：拿一件合身的衣服來比最準。手工量的，會差一點。"] };
+}
+
 /**
  * 衣服的尺寸：表格（每個尺寸量起來多少）＋量哪裡的示意圖＋材質。
  * 沒有量好的數字：寫有哪些尺寸，給「用 LINE 問尺寸」。onAsk 不給就不放按鈕。width 跟 SizeBlock 一樣
@@ -331,17 +342,12 @@ export function SizeChart(item, { onAsk, width } = {}) {
       ${table}
     </div>`;
   }
-  const W = Math.round(width || deviceWidth() - 40), at = Math.floor((chart.rows.length - 1) / 2);
-  // 照中間那個尺寸畫；它沒填的那一格，借最近的尺寸的數字來畫（圖只是示意），這樣每一欄都標得到
-  const vals = chart.cols.map((_, i) => { for (let k = 0; k < chart.rows.length; k++) { const n = chart.rows[at - k]?.v[i] || chart.rows[at + k]?.v[i]; if (n) return n; } return 0; });
-  const plan = wearPlan(wearShape(item, chart.cols), chart.cols, vals, W, chart.rows[at].v);
-  // 「量哪裡」：圖上有標的放字母；不在我們清單裡的欄位（別人自己取的名字）不知道怎麼量，就不列
-  const how = chart.cols.map((c, i) => (plan.letters[i] || HOW[c] ? html`<li><span class=${plan.letters[i] ? "no" : null} aria-hidden="true">${plan.letters[i]}</span><b>${c}</b><span>${HOW[c] || ""}</span></li>` : null)).filter(Boolean);
+  const { plan, how, foot } = wearOf(item, chart, Math.round(width || deviceWidth() - 40));
   const el = html`<div class="sz">
     ${plan.marks.length ? html`<div class="sz-board">${Garment(plan)}</div>` : null}
     ${SizeTable(item, { letters: plan.letters, width })}
-    ${how.length ? html`<ul class="sz-how" aria-label="量哪裡（一般的量法）">${how}</ul>` : null}
-    <p class="t-caption sz-foot">單位是公分。${chart.note ? `${chart.note}。` : ""}<b>這是衣服本身的尺寸，不是身體的尺寸</b>：拿一件合身的衣服來比最準。手工量的，會差一點。</p>
+    ${how.length ? html`<ul class="sz-how" aria-label="量哪裡（一般的量法）">${how.map((x) => html`<li><span class=${x.letter ? "no" : null} aria-hidden="true">${x.letter}</span><b>${x.k}</b><span>${x.text}</span></li>`)}</ul>` : null}
+    <p class="t-caption sz-foot">${foot[0]}<b>${foot[1]}</b>${foot[2]}</p>
     ${table}
   </div>`;
   const board = el.querySelector(".sz-board");

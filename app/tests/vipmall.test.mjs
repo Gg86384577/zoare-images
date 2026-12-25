@@ -7,6 +7,7 @@ import { getItem } from "../js/data/catalog.js";
 import { TIERS, PLANS, priceOf } from "../js/data/rules.js";
 import * as M from "../js/data/seller.js";
 import * as S from "../js/data/session.js";
+import { compareRows } from "../js/shop/member.js";
 
 await ready();
 const DAY = 864e5;
@@ -100,5 +101,8 @@ test("會員方案寫得出這一條：VIP 的好處裡有「可以開自己的�
   assert.ok(TIERS.vip.perks.some((p) => /自己的商城/.test(p)));
   assert.ok(!TIERS.gen.perks.some((p) => /商城/.test(p)) && !TIERS.none.perks.some((p) => /商城/.test(p)));
   assert.match(PLANS.find((p) => p.id === "vip").text, /自己的商城/);
-  assert.match(readFileSync(ROOT + "js/shop/member.js", "utf8"), /\["開商城", "", no, no,/, "會員方案的比較表有這一列，只有 VIP 那一欄有");
+  const row = compareRows().find((r) => r[0] === "開商城");
+  assert.ok(row, "會員方案的比較表有這一列");
+  assert.deepEqual(row.slice(1).map((c) => !c.no), [false, false, true], "只有 VIP 那一欄有");
+  assert.match(row[3].text, /可以開/);
 });
