@@ -1461,7 +1461,8 @@ export async function shopOwnerCommand(env, text, deps = {}) {
     return n ? `好👌 已發購物車結帳提醒給 ${n} 位客人${no && "\n" + no}` : no || "目前沒有可以提醒的購物車";
   }
   if (/^購物車提醒\s*(開|關|開啟|關閉)$/.test(text)) { const off = /關/.test(text); await env.SESSIONS.put("cartremind", off ? "off" : "on"); return off ? "好👌 已關閉購物車提醒" : "好👌 已開啟購物車提醒：客人放了 6 小時沒結帳，會在 11:00～21:00 傳一則提醒（每次只提醒一次）"; }
-  // 批次出貨：一行一張「ZO訂單編號 賣貨便寄件代碼 [國際N]」，已到貨的商品一起寄
+  // 批次出貨：一行一張「ZO訂單編號 賣貨便寄件代碼 [國際N]」，已到貨的商品一起寄。
+  // 整張都還沒寄過、也沒按過到貨的，當作一次全部寄。寄過一批的，另外幾家到貨了才寄：同一份清單再送一次，不會把還在路上的也標成寄出
   if (/^批次出貨/.test(text.trim())) {
     const rows = text.trim().replace(/^批次出貨[：:]?\s*/, "").split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 80);
     if (!rows.length) return "格式：\n批次出貨\nZO261030ABCD E63045678901\nZO261030EFGH E63045678902 國際220\n（一行一張訂單：訂單編號、7-11 賣貨便寄件代碼，要收國際運費就加「國際金額」）";
@@ -1471,7 +1472,9 @@ export async function shopOwnerCommand(env, text, deps = {}) {
       if (!m) { bad.push(r.slice(0, 30) + "：看不懂格式"); continue; }
       const id = m[1].toUpperCase(), o = await env.SESSIONS.get("o:" + id, "json");
       if (!o) { bad.push(id + "：找不到訂單"); continue; }
-      const arr = arrivalState(o).arrived.filter((x) => !(o.sh && o.sh[x]));
+      const { arrived: arr, waiting } = arrivalState(o), sent = Object.values(o.sh || {}), code = (m[2].trim().split(/[\s,，、]+/)[0] || "").toUpperCase();
+      if (code && sent.some((x) => String(x.track || "").toUpperCase().split(/[\s,，、]+/).includes(code))) { bad.push(`${id}：${code} 已經登記過了，沒有再登記一次`); continue; }
+      if (sent.length && !arr.length && waiting.length) { bad.push(`${id}：前一批寄過了，${waiting.join("、")} 還沒到貨`); continue; }
       const res = await shipPart(env, deps, id, (arr.length ? "已到貨" : "全部") + " " + m[2].trim());
       (/^好👌/.test(res) ? ok : bad).push(/^好👌/.test(res) ? id + (/已通知客人/.test(res) ? " ✅已通知" : " ⚠️客人沒收到通知（可請他在 LINE 查訂單）") + (/待填/.test(res) ? "・國際運費待填" : "") : id + "：" + res.split("\n")[0].replace(/^好👌\s*/, ""));
     }

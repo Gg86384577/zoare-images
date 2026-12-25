@@ -25,6 +25,20 @@ for (const id of ["ZO261220AB12", "ZW261220CD34"]) {
     env = shop(order(id)); assert.match(String(await run("刪除 " + id)), /已刪除/); assert.equal(read(env, id), null);
   });
 }
+test("批次出貨：同一份清單送兩次，還沒到貨的不會跟著變成寄出；同一個寄件代碼不會登記兩次；到貨了再寄就寄得出去", async () => {
+  const id = "ZO261220AB12", line = (m, n) => ({ k: m + "|A", n, b: m, m, q: 4, price: 300, sub: 1200, cost: 100 }), two = (over) => order(id, { status: "已付款", lines: [line("Nakajima", "吊飾"), line("Kamio", "鉛筆盒")], ...over });
+  const env = shop(two({ arr: { Nakajima: { at: "2026-12-23 10:00", bid: "B1" } }, early: "先寄" })), run = (rows) => shopOwnerCommand(env, "批次出貨\n" + rows.join("\n"), deps); env.m.set("tier:" + UID, "vip"); env.m.set("tx:" + UID, String(Date.now() + 9e8));
+  const now = () => { const o = read(env, id); return [Object.keys(o.sh || {}), o.status, o.shipDue || 0]; }, free = () => JSON.stringify([...env.m].filter(([k]) => k.startsWith("sc:")));
+  sent.length = 0; assert.match(await run([id + " E63000000121 國際100"]), /完成：1 筆/); const was = now(), cp = free(); assert.deepEqual(was.slice(0, 2), [["Nakajima"], "已付款"]); assert.equal(sent.length, 1);
+  // 一模一樣再送一次（網路斷了不確定有沒有成功、清單裡只有幾行沒過）
+  const again = await run([id + " E63000000121 國際100"]); assert.match(again, /完成：0 筆，1 筆沒處理/); assert.match(again, /已經登記過/); assert.deepEqual(now(), was); assert.equal(free(), cp, "運費券沒有再扣"); assert.equal(sent.length, 1, "客人沒有再收到通知");
+  // 換一個代碼，可是另一家還沒到：先不寄，說是哪一家
+  const wait = await run([id + " E63000000999"]); assert.match(wait, /1 筆沒處理/); assert.match(wait, /Kamio 還沒到貨/); assert.deepEqual(now(), was);
+  // 到貨了：用新的代碼寄出去；第一批用過的代碼還是不收
+  const o = read(env, id); o.arr.Kamio = { at: "2026-12-24 10:00", bid: "B2" }; env.m.set("o:" + id, JSON.stringify(o)); assert.match(await run([id + " e63000000121"]), /已經登記過/); assert.match(await run([id + " E63000000999"]), /完成：1 筆/); assert.deepEqual(now().slice(0, 2), [["Nakajima", "Kamio"], "已出貨"]); assert.match(await run([id + " E63000000999"]), /0 筆，1 筆沒處理/);
+  // 都沒按過到貨的（整張一次寄）：跟以前一樣一起寄出
+  env.m.set("o:" + id, JSON.stringify(two())); assert.match(await run([id + " E63000000555"]), /完成：1 筆/); assert.equal(read(env, id).status, "已出貨");
+});
 test("女裝和日本批發分開寄：後台不建議合併，下指令也不會合併", async () => {
   const env = shop(order("ZO261220AB12"), order("ZW261220CD34"), order("ZW261220EF56")), d = await buildData(env), w = (id) => d.orders.find((o) => o.id === id).mergeWith;
   assert.deepEqual(w("ZO261220AB12"), []); assert.deepEqual(w("ZW261220CD34"), ["ZW261220CD34", "ZW261220EF56"]);

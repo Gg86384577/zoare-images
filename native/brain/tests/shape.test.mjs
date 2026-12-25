@@ -1,6 +1,7 @@
 // 大腦給每一頁的內容，Swift 那邊放不放得進去。每一頁都看很多種狀況：空的、有東西的、還沒付款的、VIP…
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { phone } from "./phone.mjs";
@@ -119,4 +120,8 @@ test("這支檢查真的抓得到：少一個欄位、型別不對、裡面那�
   const broken = structuredClone(v);
   delete broken.sub; broken.total = "582"; broken.hero.pct = null; broken.groups[0].lines[0].good.qty = 6.5;
   assert.equal(misfit(ALL, "Cart", broken).length, 4);
+});
+test("連網路：等多久是規則算的，手機自己的上限一定比它久（不然規則說等 90 秒，手機 25 秒就先說連不到，其實伺服器做好了）", () => {
+  const from = resolve(IOS, "../../app/js/live"), most = Math.max(...readdirSync(from).flatMap((f) => [...readFileSync(`${from}/${f}`, "utf8").matchAll(/\bms(?: =|:) (\d{4,})/g)].map((m) => Number(m[1]))));
+  assert.ok(most >= 90000, "找得到規則那邊寫的時間"); assert.ok(Number(/timeoutIntervalForRequest = (\d+)/.exec(readFileSync(`${IOS}/Shared/Brain.swift`, "utf8"))[1]) * 1000 > most);
 });

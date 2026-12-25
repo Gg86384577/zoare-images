@@ -259,6 +259,9 @@ function run(text) {
     for (const row of t.split(/\n+/).slice(1)) {
       const x = /^(Z[OW]\w{10})\s+(.+)$/.exec(row), o = x && find(x[1]);
       if (!o) { bad.push(`${row.slice(0, 30)}：找不到訂單`); continue; }
+      const sent = Object.values(o.sh), wait = makers(o).filter((k) => !o.sh[k]), code = x[2].split(/\s+/)[0];
+      if (sent.some((s) => s.track === code)) { bad.push(`${o.id}：${code} 已經登記過了，沒有再登記一次`); continue; }
+      if (sent.length && wait.length && !wait.some((k) => o.arr[k])) { bad.push(`${o.id}：前一批寄過了，${wait.join("、")} 還沒到貨`); continue; }
       const res = ship(o, `${Object.keys(o.arr).some((k) => !o.sh[k]) ? "已到貨" : "全部"} ${x[2]}`);
       if (/^好👌/.test(res)) ok.push(`${o.id} ✅已通知${/待填/.test(res) ? "・國際運費待填" : ""}`); else bad.push(`${o.id}：${res.split("\n")[0]}`);
     }

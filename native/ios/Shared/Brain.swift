@@ -32,7 +32,7 @@ final class Brain: @unchecked Sendable {
         self.hear = hear
         conf = ["live": JSON.maybe(live), "web": JSON.maybe(live)].text
         let c = URLSessionConfiguration.default
-        c.timeoutIntervalForRequest = 25
+        c.timeoutIntervalForRequest = 120      // 等多久是規則那邊算的（app/js/live，最長 90 秒），時間到會叫 unhttp。這裡只是保險，一定要比它久
         // 商品清單有好幾 MB：伺服器說可以留幾分鐘的就留著（訂單、會員那些伺服器都寫了不能留）
         c.requestCachePolicy = .useProtocolCachePolicy
         c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 200 << 20)

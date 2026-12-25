@@ -275,6 +275,41 @@ test("一次貼很多張代碼：每一張都寄、都通知；有問題的那�
   assert.match(q.text, new RegExp(`LINE 沒有傳到客人，要自己跟他說：\n${ids[2]}`));
 });
 
+test("一次貼很多張、分幾次送，送到一半斷線：說得出前面寄成幾張；整串再按一次，寄過的不會再寄、客人不會再收到通知", async () => {
+  const ids = [];
+  for (let i = 0; i < 4; i++) ids.push(await buy([{ k: K.pen, q: 6 }]));
+  await O.refresh();
+  for (const id of ids) await did(O.act(CMD.paid(id), { id, now: "已付款" }));
+  const none = Array.from({ length: 38 }, (_, i) => `ZO2611010${String(100 + i)}`), rows = [ids[0], ids[1], ...none, ids[2], ids[3]].map((id, i) => ({ id, code: `E6300001${String(1000 + i)}`, intl: 0 }));
+  assert.equal(O.shipParts(rows).length, 2);
+  // 第一次就斷線：伺服器其實做了，只是回應沒有收到
+  const real = globalThis.fetch; let nth = 0, cut = 1;
+  globalThis.fetch = async (...a) => { const r = await real(...a); if (String(a[0]).includes("/admin/api/cmd") && ++nth === cut) throw new TypeError("network"); return r; };
+  sent.length = 0;
+  const first = await O.shipAll(rows.slice(0, 1)).then(() => null, (e) => e);
+  assert.deepEqual([first.known, !!first.lost, !!first.stale], [true, false, false], "可以照原來的再按一次，不用先離開");
+  assert.match(first.message, /1 張沒有收到結果/); assert.match(first.message, /再按一次/); assert.match(first.message, /寄過的不會再寄一次/);
+  assert.deepEqual([at(ids[0]), heard(UID).length], ["done", 1], "畫面已經換成最新的");
+  // 整串一起：第二次送的時候斷線
+  nth = 0; cut = 2;
+  const half = await O.shipAll(rows).then(() => null, (e) => e);
+  assert.match(half.message, /^1 張寄出了，也通知客人了/); assert.match(half.message, /還有 2 張沒有收到結果/); assert.ok(half.message.split("\n").length < 5, half.message);
+  assert.deepEqual(ids.map(at), ["done", "done", "done", "done"]); assert.equal(heard(UID).length, 3);
+  globalThis.fetch = real;
+  // 再按一次：什麼都不會重複
+  const due = ids.map((id) => order(id).shipDue), again = await did(O.shipAll(rows));
+  assert.match(again.text, /^4 張之前就寄過了，沒有再寄一次/); assert.match(again.text, /沒寄成的 38 張/); assert.doesNotMatch(again.text, /張寄出了/);
+  assert.deepEqual([heard(UID).length, ids.map((id) => order(id).shipDue)], [0, due]);
+  // 前面寄成的裡面有 LINE 沒傳到的：當下就要講，下一次問不到了
+  const quiet = await buy([{ k: K.pen, q: 6 }]); await O.refresh(); await did(O.act(CMD.paid(quiet), { id: quiet, now: "已付款" }));
+  nth = 0; cut = 2; lineOk = false;
+  globalThis.fetch = async (...a) => { const r = await real(...a); if (String(a[0]).includes("/admin/api/cmd") && ++nth === cut) throw new TypeError("network"); return r; };
+  const told = await O.shipAll([{ id: quiet, code: "E63000019999", intl: 0 }, ...rows.slice(1)]).then(() => null, (e) => e);
+  lineOk = true; globalThis.fetch = real;
+  assert.match(told.message, new RegExp(`LINE 沒有傳到客人，要自己跟他說：\\n${quiet}`));
+  sent.length = 0;
+});
+
 test("有運費券的會員：寄出時自動用掉，沒有運費要填", async () => {
   const id = await buy([{ k: K.pen, q: 6 }]);
   await O.refresh();

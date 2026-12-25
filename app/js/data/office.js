@@ -296,10 +296,10 @@ export function shipParts(rows, max = 1800, most = 40) {
   }
   return parts;
 }
-/** 批次出貨的回覆 → 哪幾張寄成了、哪幾張 LINE 沒傳到、哪幾張沒寄成（連同原因） */
+/** 批次出貨的回覆 → 哪幾張寄成了、哪幾張 LINE 沒傳到、哪幾張之前就寄過（同一個代碼登記過了）、哪幾張沒寄成（連同原因） */
 export function readShipped(text) {
-  const [ok, no = ""] = String(text || "").split(/\n+沒處理：\n/), rows = (s) => s.split("\n").filter((x) => x.startsWith("・")).map((x) => x.slice(1));
-  return { ok: rows(ok).map((x) => x.split(" ")[0]), quiet: rows(ok).filter((x) => /沒收到通知/.test(x)).map((x) => x.split(" ")[0]), bad: rows(no) };
+  const [ok, no = ""] = String(text || "").split(/\n+沒處理：\n/), rows = (s) => s.split("\n").filter((x) => x.startsWith("・")).map((x) => x.slice(1)), left = rows(no), had = (x) => /已經登記過了/.test(x);
+  return { ok: rows(ok).map((x) => x.split(" ")[0]), quiet: rows(ok).filter((x) => /沒收到通知/.test(x)).map((x) => x.split(" ")[0]), had: left.filter(had).map((x) => x.split("：")[0]), bad: left.filter((x) => !had(x)) };
 }
 
 /** 要寄的單 → 到賣貨便建單要填的資料，一行一張（貼到試算表會自動分欄） */
@@ -409,7 +409,7 @@ async function send(fn, { mark = null, touch = [] } = {}) {
   try { r = await fn(api); }
   catch (e) {
     if (e?.data?.stale) { e.stale = true; for (const id of touch) seen.delete(id); }
-    if (e?.lost || e?.stale) await refresh({ force: true });      // 不確定有沒有改到、或別的地方改過了：先把畫面換成最新的給他看
+    if (e?.lost || e?.stale || e?.redo) await refresh({ force: true });      // 不確定有沒有改到、或別的地方改過了：先把畫面換成最新的給他看
     throw e;
   }
   if (r.ok) for (const id of touch) didAt.set(id, Date.now());
@@ -429,14 +429,27 @@ export const act = (text, how = {}) => {
   const ids = [...listOf(how.on).map((o) => o.id), ...(how.id ? [how.id] : []), ...(how.pool || []), ...(how.touch || [])];
   return send(async (api) => readReply(await api.cmd(text, expectOf(how))), { mark: how.now ? { id: ids[0], now: how.now } : null, touch: ids });
 };
-/** 整批寄出 */
+/**
+ * 整批寄出，很多張的分幾次送。送到一半斷線（redo）：先說前面寄成幾張，照原來的再按一次就好。
+ * 伺服器認得登記過的代碼，寄過的不會再寄；過一分鐘是等伺服器每個地方都改好
+ */
 export const shipAll = (rows) => send(async (api) => {
-  const sum = { ok: [], quiet: [], bad: [] };
-  for (const part of shipParts(rows)) { const r = readShipped(await api.cmd(CMD.shipMany(part))); for (const k of Object.keys(sum)) sum[k].push(...r[k]); }
-  const no = sum.bad.length ? `沒寄成的 ${sum.bad.length} 張：\n${sum.bad.join("\n")}` : "";
-  if (!sum.ok.length) return { ok: false, text: no || "沒有寄成，請再試一次。" };
-  return { ok: true, told: !sum.quiet.length, text: [`${sum.ok.length} 張寄出了${sum.quiet.length ? "" : "，也通知客人了"}`, sum.quiet.length ? `LINE 沒有傳到客人，要自己跟他說：\n${sum.quiet.join("\n")}` : "", no].filter(Boolean).join("\n\n") };
-}, { touch: rows.map((r) => r.id) });
+  const sum = { ok: [], quiet: [], had: [], bad: [] }, parts = shipParts(rows);
+  const done = () => [sum.ok.length ? `${sum.ok.length} 張寄出了${sum.quiet.length ? "" : "，也通知客人了"}` : "", sum.quiet.length ? `LINE 沒有傳到客人，要自己跟他說：\n${sum.quiet.join("\n")}` : ""];
+  for (const [i, part] of parts.entries()) {
+    try {
+      const r = readShipped(await api.cmd(CMD.shipMany(part)));
+      for (const k of Object.keys(sum)) sum[k].push(...r[k]);
+      for (const id of r.ok) didAt.set(id, Date.now());
+    } catch (e) {
+      if (!e?.lost && !sum.ok.length) throw e;
+      const n = parts.slice(i).flat().length, why = e?.lost ? "沒有收到結果" : "沒有送出去";
+      throw Object.assign(new Error([...done(), `${i ? "還有 " : ""}${n} 張${why}。過一分鐘再按一次就好，寄過的不會再寄一次`].filter(Boolean).join("\n")), { known: true, redo: true });
+    }
+  }
+  const text = [...done(), sum.had.length ? `${sum.had.length} 張之前就寄過了，沒有再寄一次` : "", sum.bad.length ? `沒寄成的 ${sum.bad.length} 張：\n${sum.bad.join("\n")}` : ""].filter(Boolean).join("\n");
+  return { ok: !!(sum.ok.length || sum.had.length), told: !sum.quiet.length, text: text || "沒有寄成，請再試一次。" };
+});
 /** 可以提醒的購物車：還沒提醒過、放超過一小時（剛放的可能還在逛） */
 export const dueCarts = (d, now = Date.now()) => (d?.carts || []).filter((c) => !c.reminded && now - c.at > HOUR);
 /** 一次提醒好幾位：一位一位傳，只傳給說好的那幾位（「購物車提醒 全部」會連剛放的、提醒過的都傳）。剛結帳、別的地方提醒過的跳過 */
