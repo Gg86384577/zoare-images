@@ -23,7 +23,7 @@ struct NoteRow: View {
             .buttonStyle(.card).disabled(!can)
             if wide {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(words).font(.subheadline).tint(.ink).textSelection(.enabled)
+                    words.font(.subheadline).tint(.ink).textSelection(.enabled)
                     if let g = n.go { Button(g.say) { go() }.buttonStyle(.soft) }
                 }
                 .padding(.bottom, 14).transition(.opacity)
@@ -32,12 +32,11 @@ struct NoteRow: View {
     }
     private var can: Bool { !n.parts.isEmpty || n.go != nil }
     /// 內容裡的網址可以點
-    private var words: AttributedString {
-        n.parts.reduce(into: AttributedString()) { all, p in
-            var one = AttributedString(p.text)
-            if p.link { one.link = URL(string: p.text); one.underlineStyle = Text.LineStyle(pattern: .solid) }
-            all += one
-        }
+    private var words: Text { n.parts.reduce(Text(verbatim: "")) { all, p in all + (p.link ? web(p.text) : Text(p.text)) } }
+    private func web(_ s: String) -> Text {
+        var one = AttributedString(s)
+        one.link = URL(string: s); one.underlineStyle = Text.LineStyle(pattern: .solid)
+        return Text(one)
     }
     private func go() {
         guard let g = n.go else { return }

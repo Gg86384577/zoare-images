@@ -41,6 +41,9 @@ struct Root: View {
         .task {
             if let w = Launch.way { await shell.act("demoLogin", ["way": .str(w)]) }
             await shell.open()
+            #if DEBUG && canImport(Darwin)
+            defer { Shoot.listen() }
+            #endif
             guard shell.stage == .inside else { return }
             for (name, args) in Launch.first { await shell.act(name, args) }
             if let s = Launch.screen {
@@ -51,16 +54,20 @@ struct Root: View {
             }
             #if DEBUG && canImport(Darwin)
             shell.merge = Launch.value("-merge").flatMap { try? JSONDecoder().decode(JoinStep.Merge.self, from: Data($0.utf8)) }
-            Shoot.listen()
             #endif
         }
     }
 }
 
-/// 打開的那一下：跟登入封面同一個顏色、同一個位置的 logo，接得起來
+/// 打開的那一下：跟登入封面同一個顏色、同一個位置的 logo，接得起來。網路慢、開比較久的時候說一聲，不會像當掉
 private struct Splash: View {
     @Environment(Shell.self) private var shell
-    var body: some View { shell.theme.cover.soft.ignoresSafeArea().overlay { Logo(width: 150) } }
+    @State private var slow = false
+    var body: some View {
+        shell.theme.cover.soft.ignoresSafeArea().overlay { Logo(width: 150) }
+            .overlay(alignment: .bottom) { if slow { HStack(spacing: 10) { ProgressView().tint(.ink); Text("還在打開，再等一下").font(.subheadline.weight(.bold)) }.padding(.bottom, 64).transition(.opacity) } }
+            .task { try? await Task.sleep(for: .seconds(4)); withAnimation { slow = true } }
+    }
 }
 
 /// logo 一定用圖檔，不重打

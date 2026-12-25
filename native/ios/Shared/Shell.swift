@@ -63,6 +63,7 @@ struct Opening: Decodable, Equatable {
     let live: Bool
 
     init(home: String, pack: String, live: String?, secrets: Set<String>) {
+        Watch.mark("開始")
         tab = home
         self.live = live != nil
         let shelf = Shelf(name: live == nil ? "demo" : "live", secrets: secrets)
@@ -76,10 +77,12 @@ struct Opening: Decodable, Equatable {
     func open() async {
         do {
             let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["start": .str(start)]))
+            Watch.mark("資料好了")
             await repaint()
             if o.login { await warm(Route("cover", o.cover)); withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
             await warm(Route("home"))
             withAnimation(.smooth(duration: 0.5)) { stage = .inside }
+            Watch.mark("進來了")
             start = ""
             if let say = o.go?.say { self.say(say, icon: "alert") }
             if let r = o.go?.route { push(Route(r, o.go?.params ?? [:])) }

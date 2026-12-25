@@ -3,7 +3,7 @@
 // 示範版送出會記一張示範的單；正式版只給看，不會真的送出，免得混進真的訂單。
 import { isLive } from "../../../app/js/data/session.js";
 import { mallsync } from "../../../app/js/data/mallsync.js";
-import { choicesOf, seller, sized, stockOf, updateStore } from "../../../app/js/data/seller.js";
+import { choicesOf, getListing, listingOf, seller, sized, stockOf, updateStore } from "../../../app/js/data/seller.js";
 import { shopNow } from "../../../app/js/seller/face.js";
 import { CHART_NOTE, itemSay } from "../../../app/js/seller/itemsheet.js";
 import { REASONS, askText, demoGuest, fineSay, formMiss, linkShop } from "../../../app/js/seller/buyflow.js";
@@ -47,7 +47,8 @@ export function share({ which = "shop", id = "", url = "" } = {}) {
 }
 /** 連結那一塊現在該寫什麼。正式版的真連結要先發布（linkUp），結果記在 pubs */
 const pubs = { url: "", ready: false, failed: "", other: false };
-export function link({ id = "" } = {}) {
+export function link({ id: want = "" } = {}) {
+  const id = want && !getListing(want) ? listingOf(want)?.id || want : want;      // 也認得商品的代號
   const real = isLive(), say = linkSay({ listingId: id, real, other: real && (pubs.other || !!mallsync.get().other), failed: real ? pubs.failed : "", ready: !real || pubs.ready });
   return { url: real ? pubs.url && `${pubs.url}${id ? `&p=${id}` : ""}` : `${DEMO_URL}/${id ? `?p=${id}` : ""}`, real, text: say.text, warn: say.warn, take: real && pubs.other ? TAKE : null, copied: real ? "連結複製好了，貼給客人就能下單" : "示範網址複製好了（還不能打開）" };
 }

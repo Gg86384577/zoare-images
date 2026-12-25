@@ -30,6 +30,8 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     @State private var stuck = false
     @State private var safeTop: CGFloat = 0
     private var plain: Bool { Bar.self == EmptyView.self }
+    /// 小標題什麼時候出來：大標捲過去了，或中間那一排已經貼在最上面（捲得快的話，大標那一塊會先被收走，問不到它在哪）
+    private var gone: Bool { past || stuck }
 
     var body: some View {
         ScrollViewReader { reader in
@@ -46,7 +48,7 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
             .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: .center) }; jump.wrappedValue = nil } }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(past ? 1 : 0).animation(.easeOut(duration: 0.18), value: past).accessibilityHidden(true) } }
+        .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(gone ? 1 : 0).animation(.easeOut(duration: 0.18), value: gone).accessibilityHidden(true) } }
     }
     private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page) }
     private var main: some View { VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.bottom, 44) }
@@ -445,7 +447,7 @@ struct Flow: Layout {
 }
 
 /// 字串裡的 **粗體**（大腦給的說明用這個標重點）
-func rich(_ s: String) -> Text { Text((try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)) }
+func rich(_ s: String) -> Text { s.components(separatedBy: "**").enumerated().reduce(Text(verbatim: "")) { all, x in all + (x.offset % 2 == 1 ? Text(x.element).bold() : Text(x.element)) } }
 
 /// 複製，跳一句話
 @MainActor func copy(_ text: String, _ shell: Shell, say: String = "已複製") { UIPasteboard.general.string = text; shell.say(say, icon: "copy") }

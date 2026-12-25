@@ -27,7 +27,7 @@ struct StoreFace: View {
     }
     @ViewBuilder private var content: some View {
         StoreHead(s: s, sk: sk, W: W, taps: taps, zoom: zoom)
-        ForEach(Array(s.parts.enumerated()), id: \.element.id) { i, p in part(p, i) }
+        ForEach(spots("part", s.parts) { $0.id }) { part($0.v, $0.n) }
         if !s.foot.isEmpty { foot }
     }
 
@@ -43,8 +43,8 @@ struct StoreFace: View {
             if !s.peek { title(p) }
             if p.search { search }
             if let none = p.none { Text(none).font(sk.word(15)).padding(.vertical, 24).padding(.horizontal, sk.pad) }
-            ForEach(Array((p.groups ?? []).enumerated()), id: \.offset) { n, b in if let name = b.name { group(name, first: n == 0) }; grid(b.cards) }
-        case "how": title(p); ForEach(Array((p.steps ?? []).enumerated()), id: \.offset) { n, t in step(n + 1, t) }
+            ForEach(spots("group", p.groups ?? [])) { g in if let name = g.v.name { group(name, first: g.n == 0) }; grid(g.v.cards) }
+        case "how": title(p); ForEach(spots("step", p.steps ?? [])) { step($0.n + 1, $0.v) }
         case "about": title(p); about(p.text ?? "")
         case "line": title(p); line(p.text ?? "")
         default: EmptyView()
@@ -79,15 +79,18 @@ struct StoreFace: View {
 
     // MARK: 商品
 
-    private struct Pair: Identifiable { var id: String, list: [Goods], n: Int }
-    private func pairs(_ cards: [Goods], from: Int = 0) -> [Pair] { stride(from: from, to: cards.count, by: 2).map { i in Pair(id: cards[i].id, list: Array(cards[i..<min(i + 2, cards.count)]), n: i) } }
+    /// 整家店是一長串：同一個商品會出現兩次（主打、全部商品），代號前面加上在哪一段，手機才不會認成同一個、漏畫後面那個
+    private struct Spot<T>: Identifiable { var id: String, n: Int, v: T }
+    private func spots<T>(_ at: String, _ list: [T], id: ((T) -> String)? = nil) -> [Spot<T>] { list.enumerated().map { n, v in Spot(id: "\(at)/\(id?(v) ?? "\(n)")", n: n, v: v) } }
+    private func pairs(_ at: String, _ cards: [Goods], from: Int = 0) -> [Spot<[Goods]>] { stride(from: from, to: cards.count, by: 2).map { i in Spot(id: "\(at)/\(cards[i].id)", n: i, v: Array(cards[i..<min(i + 2, cards.count)])) } }
     private func card(_ g: Goods, _ kind: StoreCard.Kind, _ w: CGFloat, _ i: Int, wide: Bool = false) -> StoreCard { StoreCard(g: g, kind: kind, word: s.word, sk: sk, w: w, i: i, wide: wide, zoom: zoom, taps: taps) }
 
     @ViewBuilder private func grid(_ cards: [Goods]) -> some View {
         switch s.layout {
-        case "list": ForEach(Array(cards.enumerated()), id: \.element.id) { i, g in card(g, .list, inner, i).padding(.horizontal, sk.pad) }
+        case "list": ForEach(spots("all", cards) { $0.id }) { card($0.v, .list, inner, $0.n).padding(.horizontal, sk.pad) }
         case "one":
-            ForEach(Array(cards.enumerated()), id: \.element.id) { i, g in
+            ForEach(spots("all", cards) { $0.id }) { x in
+                let i = x.n, g = x.v
                 if s.id == "market" { card(g, .one, inner - 2.5, i).cell(sk, first: i == 0, edge: true).padding(.horizontal, sk.pad) } else { card(g, .one, inner, i).fixedSize(horizontal: false, vertical: true).padding(.horizontal, sk.pad).padding(.bottom, i < cards.count - 1 ? rowGap : 0) }
             }
         default: two(cards, .two)
@@ -96,10 +99,10 @@ struct StoreFace: View {
     private var rowGap: CGFloat { s.id == "mag" ? 34 : s.id == "mini" ? 32 : 26 }
     @ViewBuilder private func two(_ cards: [Goods], _ kind: StoreCard.Kind, from: Int = 0) -> some View {
         let across: CGFloat = s.id == "market" ? 0 : s.is("mag", "mini") || kind == .big ? 14 : 12, w = (inner - across - (s.id == "market" ? 2.5 : 0)) / 2, drop: CGFloat = s.id == "mag" && kind == .two ? 44 : 0
-        let rows = pairs(cards, from: from)
+        let rows = pairs(kind == .big ? "pick" : "all", cards, from: from)
         ForEach(rows) { r in
             HStack(alignment: .top, spacing: across) {
-                ForEach(Array(r.list.enumerated()), id: \.element.id) { j, g in
+                ForEach(Array(r.v.enumerated()), id: \.element.id) { j, g in
                     if s.id == "market" { card(g, kind, w, r.n + j).cell(sk, first: r.n == 0, edge: j == 0) } else { card(g, kind, w, r.n + j).offset(y: j == 1 ? drop : 0) }
                 }
             }
@@ -109,7 +112,7 @@ struct StoreFace: View {
     /// 主打：小誌、雜誌排在封面底下一排；特賣傳單一款一格；選物店單數的第一款放一整排；黑板兩欄
     @ViewBuilder private func rail(_ cards: [Goods]) -> some View {
         switch s.id {
-        case "market": ForEach(Array(cards.enumerated()), id: \.element.id) { i, g in card(g, .big, inner - 2.5, i).cell(sk, first: i == 0, edge: true).padding(.horizontal, sk.pad) }
+        case "market": ForEach(spots("pick", cards) { $0.id }) { card($0.v, .big, inner - 2.5, $0.n).cell(sk, first: $0.n == 0, edge: true).padding(.horizontal, sk.pad) }
         case "mini", "menu":
             let alone = s.id == "mini" ? cards.count % 2 == 1 : cards.count == 1
             if alone, let g = cards.first { card(g, .big, inner, 0, wide: true).fixedSize(horizontal: false, vertical: true).padding(.horizontal, sk.pad).padding(.bottom, cards.count > 1 ? rowGap : 0) }

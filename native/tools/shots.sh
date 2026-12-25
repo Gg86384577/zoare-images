@@ -18,23 +18,37 @@ echo "編好了 $(date +%T)"
 wait $BOOT
 echo "模擬器開好了 $(date +%T)"
 xcrun simctl install "$SIM" ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app || exit 1
-xcrun simctl launch "$SIM" $APP -fresh >/dev/null 2>&1 </dev/null; sleep 6          # 剛開好的模擬器第一次打開特別慢，先開一次當暖身，不拍
-BAD=0
+BAD=0 SLOW=0
+# 打開 app，等它自己說「開好了」（最多等 25 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
+start() {
+  xcrun simctl spawn "$SIM" notifyutil -1 tw.zoare.ready >/dev/null 2>&1 </dev/null &
+  local ear=$! t
+  sleep 0.5
+  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $1" >/dev/null </dev/null || { kill $ear 2>/dev/null; return 1; }
+  for ((t = 0; t < 50; t++)); do kill -0 $ear 2>/dev/null || return 0; sleep 0.5; done
+  kill $ear 2>/dev/null; return 2
+}
+start ""; sleep 2          # 剛開好的模擬器第一次打開特別慢，先開一次當暖身，不拍
 snap() { xcrun simctl io "$SIM" screenshot --type=png "$OUT/$1.png" >/dev/null 2>&1; }
 while IFS='|' read -r name args more; do
   name=$(echo $name) more=$(echo $more); [ -z "$name" ] || [ "${name:0:1}" = "#" ] && continue
   [ -n "$ONLY" ] && ! [[ "$name" =~ $ONLY ]] && continue
-  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $args" >/dev/null </dev/null || { echo "打不開：${name}"; BAD=1; continue; }
-  sleep "${WAIT:-3.5}"
+  start "$args"
+  case $? in 1) echo "打不開：${name}"; BAD=1; continue ;; 2) echo "25 秒還沒開好：${name}"; SLOW=$((SLOW + 1)) ;; esac
+  sleep "${WAIT:-2.2}"
   snap "$name"
   for ((i = 2; i <= ${more:-1}; i++)); do
-    xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null; sleep "${STEP:-0.9}"; snap "$name-$i"
+    xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null; sleep "${STEP:-1.2}"; snap "$name-$i"
   done
   RUN="$(xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null)"          # 先整份收下來再找（接 grep -q 會把前面那支打斷，誤判成當掉）
   [[ "$RUN" == *"$APP"* ]] || { echo "當掉了：${name}"; BAD=1; }
 done < tools/shots.txt
-echo "拍完了 $(date +%T)"
-xcrun simctl spawn "$SIM" log show --style compact --last 15m --predicate "subsystem == \"$APP\"" 2>/dev/null | grep -E " (E|F) " | cut -c1-300 | sort | uniq -c | head -30
+echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
+[ $SLOW -gt 2 ] && BAD=1
+LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 25m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
+echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30
+echo "打開花多久（毫秒，中間那次／最慢那次）："
+for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   for f in "$OUT"/*.png; do
     n=$(basename "$f" .png)

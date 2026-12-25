@@ -95,9 +95,6 @@ final class Brain: @unchecked Sendable {
     private func open() {
         ctx = JSContext(virtualMachine: JSVirtualMachine())
         ctx.name = "ZOARE brain"
-        #if DEBUG
-        ctx.isInspectable = true
-        #endif
         ctx.exceptionHandler = { [log] _, e in log.error("大腦出錯：\(e?.toString() ?? "", privacy: .public)") }
 
         let native = JSValue(newObjectIn: ctx)!
@@ -128,6 +125,7 @@ final class Brain: @unchecked Sendable {
         let file = pack.appending(path: "brain.js")
         guard let code = try? String(contentsOf: file, encoding: .utf8) else { log.fault("找不到 brain.js"); return }
         ctx.evaluateScript(code, withSourceURL: file)
+        Watch.mark("規則載好")
     }
 
     // MARK: 大腦要用手機的東西

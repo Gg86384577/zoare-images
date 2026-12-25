@@ -1,9 +1,11 @@
 #if DEBUG && canImport(Darwin)
 import UIKit
 
-/// 自動拍照用（正式版沒有這一段）：外面喊一聲 `notifyutil -p tw.zoare.shoot`，現在這一頁就往下捲一個畫面
+/// 自動拍照用（正式版沒有這一段）：開好了喊一聲 `tw.zoare.ready`；外面喊 `notifyutil -p tw.zoare.shoot`，現在這一頁就往下捲一個畫面
 @MainActor enum Shoot {
     static func listen() {
+        Watch.mark("可以拍了")
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("tw.zoare.ready" as CFString), nil, nil, true)
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
             Task { @MainActor in Shoot.down() }
         }, "tw.zoare.shoot" as CFString, nil, .deliverImmediately)

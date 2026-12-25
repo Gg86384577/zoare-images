@@ -41,16 +41,13 @@ struct Sheet<C: View>: View {
     }
 }
 
-/// 大腦給的字（變數）也標明是正體。沒標的話，手機設成英文、簡體的人看到的逗號會跑到左下角、字形也不一樣。
-/// 直接寫在程式裡的字（"…"）系統自己會標，不會走到這裡
+/// 大腦給的字（變數）跟直接寫在程式裡的字（"…"）走同一條路：系統只有走這條路的才會用正體的標點、字形。
+/// 不這樣的話，手機設成英文、簡體的人看到的逗號會跑到左下角
+extension Text { @_disfavoredOverload init(_ s: String) { self.init("\(s.kept)" as LocalizedStringKey) } }
 extension String {
-    var hant: AttributedString {
-        var a = AttributedString(self)
-        if unicodeScalars.contains(where: { $0.value >= 0x2E80 }) { a.languageIdentifier = "zh-Hant-TW" }
-        return a
-    }
+    /// 「3–4 週」中間不要斷行（只管畫面，複製出去的字不會多東西）
+    var kept: String { contains("–") ? replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}") : self }
 }
-extension Text { @_disfavoredOverload init(_ s: String) { self.init(s.hant) } }
 extension Label where Title == Text, Icon == Image { @_disfavoredOverload init(_ s: String, systemImage: String) { self.init { Text(s) } icon: { Image(systemName: systemImage) } } }
 extension Button where Label == Text {
     @_disfavoredOverload init(_ s: String, action: @escaping @MainActor () -> Void) { self.init(action: action) { Text(s) } }

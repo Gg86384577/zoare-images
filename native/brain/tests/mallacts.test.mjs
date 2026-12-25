@@ -23,6 +23,15 @@ test("商品庫：點一下上架、再點一下先不賣，都可以復原；�
   done(p);
 });
 
+test("連結：在賣的說可以用，關掉的才說沒在賣；用商品的代號問，答案一樣", async () => {
+  const p = await shop(), row = listed(p).find((r) => r.item === "p079"), say = (id) => p.view("link", { id });
+  assert.equal(say(row.id).warn, false); assert.deepEqual([say("p079").warn, say("p079").text, say("p079").url], [false, say(row.id).text, say(row.id).url]);
+  await p.act("listToggle", { id: row.id });
+  for (const id of [row.id, "p079"]) { assert.ok(say(id).warn); assert.match(say(id).text, /沒在賣/); }
+  assert.ok(say("L-gone").warn);
+  done(p);
+});
+
 test("公式：名字和數字沒填好會說哪一格；存了就能套；刪掉就不見", async () => {
   const p = await shop(), all = () => p.view("formulas", { cost: 300 }).rows;
   assert.equal((await p.act("saveFormula", { name: "", mode: "times", value: 1.5, round: "none" })).field, "name");

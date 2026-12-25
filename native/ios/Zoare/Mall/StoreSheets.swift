@@ -316,7 +316,7 @@ struct LinkBox: View {
                 Text(l.url.isEmpty ? "連結準備中…" : l.url).font(.subheadline.weight(.bold)).lineSpacing(3).textSelection(.enabled)
                 Text(l.text).font(.note).foregroundStyle(l.warn ? Color.stamp : .ink2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
-                    Button { copy(l.url, shell, say: l.copied) } label: { Label("複製連結", systemImage: "doc.on.doc") }.buttonStyle(ZoButton(kind: .soft, wide: true, back: .paper)).disabled(l.url.isEmpty)
+                    Button { copy(l.url, shell, say: l.copied) } label: { Label("複製連結", systemImage: "doc.on.doc") }.buttonStyle(ZoButton(kind: .soft, wide: !look, back: .paper)).disabled(l.url.isEmpty)
                     if look { Button { shell.go("storefront", id.isEmpty ? [:] : ["p": .str(id)]) } label: { Label("看客人點開的樣子", systemImage: "eye") }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
                 }
                 if let t = l.take { Button { take = t } label: { Label("換成這支手機上的", systemImage: "arrow.clockwise") }.buttonStyle(ZoButton(kind: .soft, wide: true, back: .paper)) }
