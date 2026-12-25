@@ -64,7 +64,7 @@ const ROUTES = {
     { tab: "me", name: "me-客服LINE", act: [["click", TOP + ".list-row:has-text('客服 LINE')"]] },
     // 三種登入：用 Google 來的（沒有 LINE 可以通知，「我的」最上面有通知）、以前用 LINE 買過嗎、登入方式、刪除帳號
     { tab: "me", name: "me-有通知", js: "(await import('/js/shop/who.js')).demoSign('google')" },
-    { tab: "me", name: "me-全部通知", act: [["click", TOP + "[data-set=notes]"]] },
+    { tab: "me", name: "me-全部通知", js: "(await import('/js/shop/who.js')).demoSign('google')", act: [["click", TOP + "[data-set=notes]"]] },
     { tab: "me", name: "me-登入方式", act: [["click", TOP + "[data-set=ways]"]] },
     { tab: "me", name: "me-刪除帳號", act: [["click", TOP + "[data-set=gone]"], ["click", ".sheet-foot .btn-soft"]] },
     { tab: "home", name: "home-以前用LINE買過嗎", act: [["js", "import('/js/shop/who.js').then((w) => { w.follow({ ask: 'old', way: 'google' }); })"], ["wait", 700]] },

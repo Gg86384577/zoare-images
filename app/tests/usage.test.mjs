@@ -7,6 +7,7 @@ import * as U from "../js/data/usage.js";
 import { MODULES, MIN, HOUR, DAY } from "../js/data/dispatch.js";
 import { contrast } from "../js/data/palette.js";
 import boot from "../js/console/boot.js";
+import { cutSay } from "../js/console/usesay.js";
 import { sp } from "../js/core/format.js";
 import { SIMPLIFIED } from "./helpers.mjs";
 
@@ -50,6 +51,22 @@ function busyMonth(now = NOW) {
 const oneOwner = () => { for (const m of MODULES) assert.equal(C.listBots().filter((b) => b.mods.includes(m.id)).length, 1, `${m.name} 要剛好一個 bot`); };
 
 beforeEach(() => start());
+
+test("大標題的換行點：旁邊有空白的地方不能再放一個（Chrome 排大標題時整頁會當掉），字一個都不少", () => {
+  const show = (parts) => cutSay(parts).map((line) => line.map((x) => (x === null ? "|" : x.b ? `[${x.b}]` : x)).join(""));
+  assert.deepEqual(show([["這個月"], [" ChatGPT", true], [" 做了"], [" 2 件", true]]), ["這個月 [ChatGPT] 做了 [2 件]"]);
+  assert.deepEqual(show([["這個月"], ["大家", true], ["都很忙，照這樣到"], [" 12/31 ", true], ["剛好"]]), ["這個月|[大家]|都很忙，", "照這樣到 [12/31] 剛好"]);
+  assert.deepEqual(show("還沒看過，按一下填"), ["還沒看過，", "按一下填"]);
+  const said = [];
+  did("copy", NOW, 1); said.push(U.monthReport().headline.parts);                          // 只有一家做過事
+  did("recon", NOW, 90); look("grok", 88, 4); look("chatgpt", 20, 2);
+  const r = U.monthReport(); said.push(r.headline.parts); for (const t of r.tips) if (t.text) said.push(t.text);
+  U.seedUsage(); for (const key of U.listMonths()) said.push(U.monthReport(key).headline.parts);
+  assert.ok(said.length >= 9);
+  const side = (x) => (x ? x.b || x : "");
+  for (const parts of said) for (const line of cutSay(parts)) line.forEach((x, i) => { if (x === null) assert.ok(!/ $/.test(side(line[i - 1])) && !/^ /.test(side(line[i + 1])), JSON.stringify(line)); });
+  for (const parts of said) assert.equal(cutSay(parts).flat().map((x) => (x === null ? "" : x.b || x)).join(""), typeof parts === "string" ? parts : parts.map(([t]) => t).join(""), "字要一樣");
+});
 
 /* ---------- 數 ---------- */
 

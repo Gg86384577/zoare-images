@@ -23,7 +23,7 @@ import { paint } from "./inbox.js";
 import { isLive, StateTag } from "./view.js";
 import {
   AGO, BACK, HINTS, LOOK, STATE_ICON, TOP_BOTS, USE, allSay, bigParts, changeSay, demoBtn, expectSay, feeSay, feeTotal, ghostOf, hasTrend, keepLook, lookForm, lookNow, lookSay, lookTitle,
-  modsSay, monthHead, monthSay, moveSay, movedSay, noteRows, oldName, pickedIn, resetDays, sparkSay, stateWord, swapped, teamNone, teamSay, teamTitle, ticksOf,
+  cutSay, modsSay, monthHead, monthSay, moveSay, movedSay, noteRows, oldName, pickedIn, resetDays, sparkSay, stateWord, swapped, teamNone, teamSay, teamTitle, ticksOf,
 } from "./usesay.js";
 
 /* ------------------------------------------------------------------ 小零件 */
@@ -55,17 +55,8 @@ const Fill = (a, colors, ref) => html`<i class="us-fill is-${a.shape}" style=${`
 const Gone = (x) => (oldName(x) ? html`<span class="us-gone">${oldName(x)}</span>` : null);
 const Demo = (text = "示範") => html`<span class="badge us-demo">${text}</span>`;
 
-/** 一句話照逗號分段：換行只換在逗號後面，不會把一個詞切成兩半；一段真的太長，才換在強調的字前後。parts＝[[字, 要不要強調]]，整句也可以直接給字 */
-function Say(parts) {
-  if (typeof parts === "string") return Say([[parts]]);
-  const out = [[]];
-  for (const [text, strong] of parts) for (const t of text.match(/[^，]*，|[^，]+$/g) || []) {
-    if (out.at(-1).length) out.at(-1).push(html`<wbr>`);
-    out.at(-1).push(...(strong ? [t.startsWith(" ") ? " " : null, html`<b>${t.trim()}</b>`, t.endsWith(" ") ? " " : null] : [t]));
-    if (t.endsWith("，")) out.push([]);
-  }
-  return out.filter((x) => x.length).map((x) => html`<span>${x}</span>`);
-}
+/** 一句話照逗號分段，強調的字粗體（怎麼切在 usesay.js 的 cutSay） */
+const Say = (parts) => cutSay(parts).map((line) => html`<span>${line.map((x) => (x === null ? html`<wbr>` : x.b ? html`<b>${x.b}</b>` : x))}</span>`);
 
 /** 官方用量的狀態：顏色之外，一定有圖示和字 */
 const STATE = { full: "badge-hot", near: "badge-need", fast: "badge-need", ok: "badge-now", stale: "badge-mute" };

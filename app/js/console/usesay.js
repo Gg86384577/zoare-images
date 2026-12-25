@@ -26,6 +26,24 @@ export const oldName = (x) => (x.gone ? "已經拿掉" : x.was ? `那時候叫�
 /** 「多 16%」「1.4 倍」：數字和字分開，數字用雜誌數字、字用明體 */
 export const bigParts = (text) => text.split(/([\d.,]+%?)/).filter((x) => x.trim()).map((x) => [/\d/.test(x) ? x : x.trim(), /\d/.test(x)]);
 
+/**
+ * 一句話照逗號分段：換行只換在逗號後面，不會把一個詞切成兩半；一段真的太長，才換在強調的字前後。parts＝[[字, 要不要強調]]，整句也可以直接給字
+ * → 一段一段，每段是一塊一塊：字、{ b: 強調的字 }、null＝這裡可以換行。
+ * 旁邊有空白的地方本來就可以換行，不能再放 null：Chrome 把標題排成「每行差不多長」的時候，碰到「可以換行＋空白＋粗體」整頁會當掉（2026-12 的 159 版）。
+ */
+export function cutSay(parts) {
+  const out = [[]];
+  let last = "";
+  for (const [text, strong] of typeof parts === "string" ? [[parts]] : parts) for (const t of text.match(/[^，]*，|[^，]+$/g) || []) {
+    const line = out[out.length - 1];
+    if (line.length && !last.endsWith(" ") && !t.startsWith(" ")) line.push(null);
+    line.push(...(strong ? [t.startsWith(" ") ? " " : "", { b: t.trim() }, t.endsWith(" ") ? " " : ""].filter(Boolean) : [t]));
+    last = t;
+    if (t.endsWith("，")) out.push([]);
+  }
+  return out.filter((x) => x.length);
+}
+
 /* ------------------------------------------------------------------ 官方用量 */
 
 /** 狀態：顏色之外，一定有圖示和字 */
