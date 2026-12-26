@@ -39,11 +39,13 @@ fun registerPages() {
         "decorate" to P("decorate", listOf("lock", "decoFace")) { argsOf("tab" to (it["tab"] ?: "style")) }, "ownitem" to P("ownForm", lock) { argsOf("id" to (it["id"] ?: "")) },
     )
 }
-@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); "cart" -> CartView(); "me" -> MeView(); else -> Soon(tab) } }
+@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); "cart" -> CartView(); "me" -> MeView(); else -> MallView() } }
 @Composable private fun Body(r: Route) { val id = r.params["id"] as? String ?: ""; when (r.name) { "product" -> ProductView(id); "wproduct" -> LookView(id); "dproduct" -> ProxyView(id)
     "checkout" -> CheckoutView(r.params.str("line") ?: "", r.params.str("why")); "paid" -> PaidView(id, r.params.str("notice") ?: ""); "orders" -> OrdersView(r.params.str("notice") ?: "", r.params.yes("left"), r.params.str("status") ?: "all"); "order" -> OrderView(id)
     "pools" -> PoolsView(); "member" -> MemberView(); "wish" -> WishView(r.params.str("zone") ?: "", r.params.str("tab") ?: "ask"); "help" -> HelpView()
-    "storefront" -> StorefrontView(r.params.str("p") ?: "", r.params.yes("share"))
+    "storefront" -> MallOnly { StorefrontView(r.params.str("p") ?: "", r.params.yes("share")) }
+    "library" -> MallOnly { LibraryView(r.params.str("zone") ?: "zoare") }; "formulas" -> MallOnly { FormulasView() }; "formula" -> MallOnly { FormulaView(id.ifEmpty { "new" }) }; "listing" -> MallOnly { ListingView(id) }
+    "plusone" -> MallOnly { PlusView(r.params.str("by") ?: "") }; "mallset" -> MallOnly { MallsetView() }; "decorate" -> MallOnly { DecorateView(r.params.str("tab") ?: "") }; "ownitem" -> MallOnly { OwnItemView(id) }
     else -> Soon(r.name) } }
 @Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
 
@@ -51,7 +53,7 @@ fun registerPages() {
 class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
     val on: Boolean get() = layers.list.isNotEmpty() || (shell.stage == Shell.Stage.Inside && (shell.path.isNotEmpty() || shell.tab != shell.home))
     /** 這一下會退掉一頁（要跟著手指滑） */
-    val page: Boolean get() = layers.list.isEmpty() && shell.path.isNotEmpty()
+    val page: Boolean get() = layers.list.isEmpty() && shell.path.isNotEmpty() && shell.hold == null
     fun go() { val top = layers.list.lastOrNull(); if (top != null) top.back() else if (shell.path.isNotEmpty()) shell.back() else shell.pick(shell.home) }
 }
 
@@ -69,7 +71,8 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
             CompositionLocalProvider(LocalBehind provides back) {
                 for (l in layers.list) key(l) { Box(Modifier.fillMaxSize().then(hush(l !== layers.list.last()))) { l.draw() } }
                 val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; FlightView((shown.indexOfFirst { it.first == "cart" } + 0.5f) / shown.size.coerceAtLeast(1))
-                val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) 14.dp else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp + shell.lift else 104.dp, label = "toast")
+                // 鍵盤開著的時候，下面那條按鈕跟著上來了：這句話要在按鈕上面，不能蓋住它
+                val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) (if (shell.path.isEmpty()) 14.dp else 84.dp) else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp + shell.lift else 104.dp, label = "toast")
                 Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }
             }
         }

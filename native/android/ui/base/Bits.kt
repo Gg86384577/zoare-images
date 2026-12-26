@@ -112,14 +112,14 @@ fun Modifier.press(on: Boolean = true, say: String? = null, role: Role = Role.Bu
 
 /** 按鈕只有這幾種。一個畫面只有一顆 INK（黑底白字）；STAMP 紅的，真的要刪掉才用 */
 enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
-@Composable fun Btn(text: String, kind: Kind = Kind.SOFT, mod: Modifier = Modifier, icon: String? = null, tall: Boolean = false, wide: Boolean = false, on: Boolean = true, busy: Boolean = false, back: Color = Shelf, say: String? = null, run: () -> Unit) {
+@Composable fun Btn(text: String, kind: Kind = Kind.SOFT, mod: Modifier = Modifier, icon: String? = null, tall: Boolean = false, wide: Boolean = false, on: Boolean = true, busy: Boolean = false, back: Color = Shelf, say: String? = null, tail: String? = null, run: () -> Unit) {
     val shape = RoundedCornerShape(if (tall) 16.dp else Round.button); val ink = if (!on || busy) Ink2 else if (kind == Kind.INK || kind == Kind.STAMP) Paper else Ink; val go = buzz()
     val fill = if (kind == Kind.GHOST) Color.Transparent else if (!on || busy) Shelf2 else when (kind) { Kind.INK -> Ink; Kind.LINE -> LineGreen; Kind.STAMP -> StampRed; else -> back }
     CompositionLocalProvider(LocalTint provides ink) {
         Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 54.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = if (tall) 22.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (busy) Spin(16) else if (icon != null) Ico(icon, if (tall) 20 else 18, bold = true)
-            T(text, (if (tall) tBody else tWord).bold, max = 1, shrink = 0.8f)
+            T(text, (if (tall) tBody else tWord).bold, max = 1, shrink = 0.8f); if (tail != null) Ico(tail, if (tall) 18 else 15, bold = true)
         }
     }
 }
@@ -233,7 +233,7 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun SpecRow(k: String, v: @Composable () -> Unit) = Column(Modifier.semantics(mergeDescendants = true) {}) { Hair(); Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(14.dp)) { T(k, tNote, Ink2, Modifier.width(66.dp).alignByBaseline()); Box(Modifier.weight(1f).alignByBaseline()) { v() } } }
 @Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
 /** 左邊名稱、右邊金額 */
-@Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { T(k, tWord, Ink2, Modifier.alignByBaseline()); T(v, tWord.bold, mod = Modifier.weight(1f).alignByBaseline(), align = TextAlign.End) }
+@Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tWord, Ink2, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tWord.bold, mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
 /** 最後的合計 */
 @Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) { Column(Modifier.weight(1f).padding(bottom = 4.dp)) { T(label, ming(20)); if (note != null) T(note, tNote, Ink2) }; Price(n, 41) }
 /** 出了狀況：說明＋一條出路 */

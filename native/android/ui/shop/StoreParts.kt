@@ -75,9 +75,10 @@ fun plain(size: Number, weight: FontWeight = FontWeight.Bold, more: Number = 0) 
 fun Modifier.row(height: Dp) = layout { m, _ -> val p = m.measure(Constraints()); val h = height.roundToPx(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
 /** 換一種顏色看：沒貨的變灰、白底的照片跟灰底融在一起 */
 private fun Modifier.through(filter: ColorFilter, alpha: Float = 1f) = drawWithContent { drawIntoCanvas { c -> c.saveLayer(Rect(Offset.Zero, size), Paint().apply { colorFilter = filter; this.alpha = alpha }); drawContent(); c.restore() } }
-private val GRAY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-/** 沒貨、休息中的商品：灰灰的 */
-fun Modifier.faded(on: Boolean) = if (on) through(GRAY, 0.55f) else this
+/** 關掉的、還沒選到的：灰灰淡淡的。gray＝多灰（1 是全灰） */
+fun Modifier.faint(on: Boolean, alpha: Float = 0.7f, gray: Float = 1f) = if (on) through(ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1 - gray) }), alpha) else this
+/** 沒貨、休息中的商品 */
+fun Modifier.faded(on: Boolean) = faint(on, 0.55f)
 /** 白底的照片放在灰底上：白的地方變成那個灰 */
 fun Modifier.sunk() = through(ColorFilter.tint(Shelf, BlendMode.Modulate))
 /** 貼在紙上的東西旁邊那一圈軟軟的影子（方的、圓的） */
@@ -131,7 +132,7 @@ private val SOFT = listOf(5f to 0.12f, 3.4f to 0.18f, 1.8f to 0.3f)
     val k = max(size.width / w, size.height / h); withTransform({ translate((size.width - w * k) / 2, (size.height - h * k) / 2); scale(k, k, Offset.Zero) }) { for (p in art) pen(p) }
 }
 /** 特賣傳單的放射線：從底下中間往上散開，6 度一條 */
-@Composable private fun Rays(color: Color, mod: Modifier) = Canvas(mod.clipToBounds()) {
+@Composable fun Rays(color: Color, mod: Modifier) = Canvas(mod.clipToBounds()) {
     val c = Offset(size.width / 2, size.height * 1.18f); val far = size.width + size.height * 2; val p = Path()
     for (i in 0 until 30) { val a = i * PI / 15 - PI / 2; val b = a + PI / 30; p.moveTo(c.x, c.y); for (t in listOf(a, b)) p.lineTo(c.x + cos(t).toFloat() * far, c.y + sin(t).toFloat() * far); p.close() }
     drawPath(p, color)

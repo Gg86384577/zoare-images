@@ -88,7 +88,7 @@ private fun draw(s: Shot0, to: File) {
                 s.of("-nth")?.let { n -> p = p + ("id" to json.parseToJsonElement(shell.brain.text("orders", argsOf("status" to "all"))).jsonObject["list"]!!.jsonArray[n.toInt()].jsonObject["id"]!!.jsonPrimitive.content) }
                 shell.go(name, p)
             }
-            s.of("-open")?.let { settle(); shell.panel = it }; s.of("-merge")?.let { shell.merge = json.decodeFromString<JoinStep.Merge>(it) }
+            (s.of("-open") ?: s.of("-step")?.let { "step:$it" })?.let { settle(); shell.panel = it }; s.of("-merge")?.let { shell.merge = json.decodeFromString<JoinStep.Merge>(it) }
             shell.toast = null; settle()
         }
         fun save(im: Image, n: Int) { File(to, "${s.name}${if (n > 1) "-$n" else ""}.png").writeBytes(im.encodeToData(EncodedImageFormat.PNG)!!.bytes); im.close() }

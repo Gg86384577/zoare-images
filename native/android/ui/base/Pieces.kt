@@ -181,4 +181,4 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
     layout(c.maxWidth, high.sum() + line.roundToPx() * maxOf(0, rows.size - 1)) { var y = 0; put.forEachIndexed { i, r -> val used = r.size * w + g * (r.size - 1); var x = if (middle) (c.maxWidth - used) / 2 else 0; for (p in r) { p.place(x, y); x += w + g }; y += high[i] + line.roundToPx() } }
 }
 /** 排不下就換行（一顆一顆的選項） */
-@Composable fun Flow(gap: Dp = 8.dp, line: Dp = gap, mod: Modifier = Modifier, content: @Composable () -> Unit) = FlowRow(mod, Arrangement.spacedBy(gap), Arrangement.spacedBy(line)) { content() }
+@Composable fun Flow(gap: Dp = 8.dp, line: Dp = gap, mod: Modifier = Modifier, middle: Boolean = false, content: @Composable () -> Unit) = FlowRow(mod, Arrangement.spacedBy(gap), Arrangement.spacedBy(line), if (middle) Alignment.CenterVertically else Alignment.Top) { content() }

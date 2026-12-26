@@ -51,7 +51,7 @@ internal object Probe {
                 w.of("-nth")?.let { n -> p = p + ("id" to json.parseToJsonElement(shell.brain.text("orders", argsOf("status" to "all"))).jsonObject["list"]!!.jsonArray[n.toInt()].jsonObject["id"]!!.jsonPrimitive.content) }
                 shell.go(name, p)
             }
-            w.of("-open")?.let { delay(600); shell.panel = it }
+            (w.of("-open") ?: w.of("-step")?.let { "step:$it" })?.let { delay(600); shell.panel = it }
             delay(400); shell.toast = null
         }
         delay(2500); Log.i("zoare", "拍照好了")          // 圖片都進來了

@@ -99,7 +99,7 @@ private val FACTS = mapOf("truck" to "truck", "check" to "check", "scale" to "sc
     var bad by mutableStateOf<StoreSent?>(null); var order by mutableStateOf<StoreSent.One?>(null); var said by mutableStateOf(""); var busy by mutableStateOf(false)
     /** 只有一種可以選的先幫他選好 */
     fun pick(k: StoreItem.Kind) = picked[k.label] ?: if (k.options.size == 1) k.options[0] else ""
-    fun options(it: StoreItem.It) = it.kinds.map(::pick).filter(String::isNotEmpty).joinToString("・")
+    fun options(it: StoreItem.It) = it.kinds.map { k -> pick(k) }.filter(String::isNotEmpty).joinToString("・")
 }
 
 // ---------- 商品介紹 ----------

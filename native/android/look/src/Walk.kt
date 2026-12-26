@@ -1,6 +1,9 @@
 package tw.zoare.mall
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -20,6 +23,7 @@ import tw.zoare.mall.brain.*
 // 自己點畫面：真的按按鈕、打字、往下捲，從頭買到付款，每一步看畫面上寫的對不對。
 //   java [-Dlive=1] @look/build/walk.txt <出錯的時候畫面存哪> [只跑名字裡有這個的（正規表示式）]
 //   -Dlive=1＝動畫也開著走（跟真的手機一樣）；沒寫就是關掉動畫，比較快
+//   SAY=1 java …＝每按一下都印出來：按在哪裡、按完到了哪一頁
 
 class Off(text: String) : Exception(text)
 /** 畫面的那一條執行緒（安卓的主執行緒也是這樣一件一件排） */
@@ -27,6 +31,15 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
 
 /** 一個人拿著手機：看、按、打字 */
 @OptIn(ExperimentalTestApi::class) internal class Walker(val t: SkikoComposeUiTest, val shell: Shell, val desk: Desk) {
+    /** 假的鍵盤：游標在哪一格裡，下面就升上來 300 高，跟真的手機一樣會擋住下半截 */
+    var edges by mutableStateOf(Edges(47.dp, 24.dp))
+    private fun writing(): SemanticsNode? = t.onAllNodes(SemanticsMatcher("正在打字") { it.config.contains(SemanticsActions.SetText) && it.config.getOrNull(SemanticsProperties.Focused) == true && it.layoutInfo.isPlaced }).fetchSemanticsNodes(false).lastOrNull()
+    private val low: Float get() = (H - edges.keys.value) * K
+    /** 按完、打完字之後：該升起來的鍵盤升起來、該收的收，然後看打字的那一格有沒有被擋住 */
+    private fun settle() {
+        t.waitForIdle(); val want = if (writing() != null) 300.dp else 0.dp; if (want != edges.keys) { t.runOnUiThread { edges = edges.copy(keys = want) }; t.waitForIdle() }
+        val n = writing() ?: return; val b = n.unclippedBounds(); if (b.bottom - minOf(b.height, 40 * K) < 47 * K || b.top + minOf(b.height, 40 * K) > low + 1) throw Off("正在打字的「${words(n).firstOrNull()}」看不到，在 ${(b.top / K).toInt()}～${(b.bottom / K).toInt()}，鍵盤上面只到 ${(low / K).toInt()}")
+    }
     private fun words(n: SemanticsNode): List<String> = (n.config.getOrNull(SemanticsProperties.ContentDescription) ?: emptyList()) + (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()) + listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.text)
     private fun box(n: SemanticsNode) = n.boundsInRoot
     /** 畫面上（含要往下捲才看得到的）寫著 s 的：愈剛好的排愈前面 */
@@ -44,14 +57,14 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     private fun bring(n: SemanticsNode) {
         var up: SemanticsNode? = n.parent; while (up != null && !up.config.contains(SemanticsActions.ScrollBy)) up = up.parent
         val by = up?.config?.getOrNull(SemanticsActions.ScrollBy)?.action ?: return; val tall = up.config.contains(SemanticsProperties.VerticalScrollAxisRange); val b = n.unclippedBounds(); val area = box(up)
-        if (tall) { val off = b.center.y - (area.top + area.height * 0.45f); if (b.top < 130 * K || b.bottom > H * K - 200 * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
+        if (tall) { val off = b.center.y - (area.top + area.height * 0.45f); if (b.top < 130 * K || b.bottom > low - (if (edges.keys.value > 0) 90 else 200) * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
         t.waitForIdle()
     }
     private fun SemanticsNode.unclippedBounds() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
     /** nth＝第幾個，-1 是最後一個（面板上的在最後面） */
     private fun node(s: String, nth: Int, live: Boolean): SemanticsNode { wait("看不到可以按的「$s」", 10) { find(s, live).size > nth.coerceAtLeast(0) }; return find(s, live).let { if (nth < 0) it.last { n -> words(n).any { x -> x == s } } else it[nth] } }
     /** 按下去：真的一根手指碰那個位置（被別的東西蓋住就會按到別的） */
-    fun tap(s: String, nth: Int = 0) { bring(node(s, nth, true)); val b = node(s, nth, true).unclippedBounds(); touch(b.center) }
+    fun tap(s: String, nth: Int = 0) { bring(node(s, nth, true)); val b = node(s, nth, true).unclippedBounds(); touch(b.center, s) }
     /** 按住不放一會兒 */
     fun hold(s: String, ms: Long, nth: Int = 0) { bring(node(s, nth, true)); val at = node(s, nth, true).unclippedBounds().center; t.onAllNodes(isRoot()).onFirst().performTouchInput { down(at); advanceEventTime(ms); up() }; t.waitForIdle() }
     /** 手指按著這一條，從 from 拉到 to（0 最左、1 最右） */
@@ -63,8 +76,14 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     /** 讓時間過去（計時的東西照著走） */
     fun pass(ms: Long) { t.mainClock.advanceTimeBy(ms); t.waitForIdle() }
     private fun look(s: String): SemanticsNode { wait("看不到「$s」", 10) { has(s) }; return find(s).first() }
-    private fun touch(at: Offset) { t.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; t.waitForIdle() }
-    fun type(label: String, text: String, nth: Int = 0) { bring(node(label, nth, true)); val n = node(label, nth, true); val set = n.config.getOrNull(SemanticsActions.SetText)?.action ?: throw Off("「$label」不是可以打字的"); touch(n.unclippedBounds().center); t.runOnUiThread { set(androidx.compose.ui.text.AnnotatedString(text)) }; t.waitForIdle() }
+    private fun touch(at: Offset, what: String = "") {
+        if (at.y > low) throw Off("「$what」被鍵盤擋住了，按不到")
+        val loud = System.getenv("SAY") != null; if (loud) println("  按「$what」在 ${(at.x / K).toInt()},${(at.y / K).toInt()}，鍵盤 ${edges.keys}，在 ${shell.path.lastOrNull()?.name ?: shell.tab}")
+        t.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; settle(); if (loud) println("      → ${shell.path.lastOrNull()?.name ?: shell.tab}，鍵盤 ${edges.keys}，跳出來的字：${shell.toast?.text}")
+    }
+    fun type(label: String, text: String, nth: Int = 0) { bring(node(label, nth, true)); val n = node(label, nth, true); val set = n.config.getOrNull(SemanticsActions.SetText)?.action ?: throw Off("「$label」不是可以打字的"); touch(n.unclippedBounds().center, label); t.runOnUiThread { set(androidx.compose.ui.text.AnnotatedString(text)) }; settle() }
+    /** 按鍵盤上的「完成」，或往下撥收起來 */
+    fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; t.waitForIdle() }
     /** 照片存起來（出錯的時候看） */
     fun shot(f: File) { val im = t.captureToImage(); f.writeBytes(Image.makeFromBitmap(im.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     fun check(ok: Boolean, what: String) { if (!ok) throw Off("$what。畫面上寫的：${all().joinToString("｜").take(900)}") }
@@ -83,7 +102,7 @@ internal class Trip(val name: String, val run: Walker.() -> Unit)
     try {
         runSkikoComposeUiTest(Size(W * K, H * K), Density(K)) {
             val shell = Shell(desk, scope, TABS.map { it.first }, false) { hear -> Brain(desk, null, true, hear) }; val pics = Pics(desk, shell::picture); val w = Walker(this, shell, desk)
-            setContent { CompositionLocalProvider { App(shell, pics, Edges(47.dp, 24.dp), still = System.getProperty("live") == null) } }
+            setContent { CompositionLocalProvider { App(shell, pics, w.edges, still = System.getProperty("live") == null) } }
             try { x.run(w); fault?.let { throw it } } catch (e: Throwable) { said = (e as? Off)?.message ?: "$e\n${e.stackTrace.filter { "zoare" in it.className }.take(5).joinToString("\n")}"; try { w.shot(File(to, "✗${x.name}.png")) } catch (_: Throwable) {} }
             shell.brain.close()
         }
@@ -130,18 +149,18 @@ internal val TRIPS = listOf(
         login(); tap("逛逛"); see("找到 96 款"); type("搜尋商品、角色，例如 吉伊卡哇", "史努比"); gone("找到 96 款"); see("史努比 校車造型面紙套"); type("搜尋商品、角色，例如 吉伊卡哇", "沒有這個東西"); see("找到 0 款", "許願這個商品"); tap("清除搜尋"); see("找到 96 款")
         fun first() = whole().first { it.startsWith("NT$") && "VIP 價" in it }.drop(3).substringBefore("，").replace(",", "").toInt()
         val was = first(); tap("熱賣"); see("要怎麼排"); tap("價格低到高"); gone("要怎麼排"); until("排了價格，第一個沒有比較便宜") { first() < was }
-        tap("現貨"); gone("找到 96 款"); val n = whole().first { it.startsWith("找到") }; tap("現貨"); see("找到 96 款"); check(n != "找到 96 款", "按了現貨沒有變少"); tap("大小"); see("關閉"); println(all().joinToString("｜"))
+        tap("現貨"); gone("找到 96 款"); val n = whole().first { it.startsWith("找到") }; tap("現貨"); see("找到 96 款"); check(n != "找到 96 款", "按了現貨沒有變少"); tap("大小"); see("關閉"); tap("關閉"); gone("全部大小")
     },
     Trip("首頁換區") {
         login(); tap("女裝批發"); see("全部 19", "有標價 16"); tap("私訊報價 3"); see("大毛領寬版羽絨"); gone("NT$2,320"); tap("各國代購"); see("開放中", "只收代購費"); tap("IP批發"); see("最快結單"); tap("加入 3 個"); see("已加入 3 個"); until("分頁列上的數字沒有變成 1") { shell.badges["cart"] == 1 }
     },
     Trip("付運費") {
         login(); go("orders"); see("有 3 張單等你處理"); tap("付運費"); see("到台灣了"); tap("付運費"); see("運費金額（元）"); check(has("照我們通知的金額填"), "沒有說明金額怎麼填")
-        tap("開運費單，去付款"); check(shell.path.size == 2, "還沒打勾就開了運費單"); tap("我看過了，同意以上說明"); type("運費金額（元）", "0"); tap("開運費單，去付款"); see("運費金額"); println(all().joinToString("｜"))
+        tap("開運費單，去付款"); check(shell.path.size == 2, "還沒打勾就開了運費單"); tap("我看過了，同意以上說明"); type("運費金額（元）", "0"); tap("開運費單，去付款"); see("運費金額")
         type("運費金額（元）", "438"); tap("LINE Pay"); tap("開運費單，去付款"); see("等你付運費", "收款方", "填 LINE Pay 交易號碼最後 5 個數字"); type("帳號後五碼", "54321"); tap("回報付款"); see("核對中"); back(); see("到台灣了"); check(!has("運費金額（元）"), "開好運費單，面板沒有收起來")
     },
     Trip("選寄法") {
-        login(); go("orders"); see("等你選寄法"); tap("選寄法"); see("先到的要先寄嗎？"); tap("先寄"); see("會先寄出"); tap("等齊再寄"); gone("會先寄出"); println(whole().filter { "寄" in it }.joinToString("｜").take(700)); back(); println(all().filter { "寄" in it }.joinToString("｜"))
+        login(); go("orders"); see("等你選寄法"); tap("選寄法"); see("先到的要先寄嗎？"); tap("先寄"); see("會先寄出"); tap("等齊再寄"); gone("會先寄出"); back();
     },
     Trip("取消訂單") {
         login(); go("orders"); see("待付款"); tap("去付款"); see("等你付款"); tap("取消這張訂單"); see("還沒付款的訂單可以自己取消"); tap("先留著"); gone("先留著"); check(has("等你付款"), "按了先留著，單卻不見了")

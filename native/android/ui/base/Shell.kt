@@ -154,7 +154,9 @@ data class SignIn(val way: String, val want: String = "in")
     fun pick(name: String) { if (name == tab) paths[name] = emptyList(); tab = name; tellPlace() }
     /** 換成另一頁（同款的另一款），上一頁還是原本的上一頁 */
     fun swap(r: Route) = scope.launch { warm(r); path = path.dropLast(1) + r.copy(zoom = null); tellPlace() }
-    fun back() { if (path.isNotEmpty()) { path = path.dropLast(1); tellPlace() } }
+    fun back() { val h = hold; if (h != null) return h(); if (path.isNotEmpty()) { path = path.dropLast(1); tellPlace() } }
+    /** 這一頁填了還沒存：按返回先問它，頁上的返回鍵和手機的返回手勢都一樣（Holding 記的） */
+    var hold by mutableStateOf<(() -> Unit)?>(null)
     fun tellPlace() { val r = path.lastOrNull() ?: Route(tab); brain.stand(r.name, r.params, path.size + 1) }
 
     /** 先把那一頁的內容問好放著 */

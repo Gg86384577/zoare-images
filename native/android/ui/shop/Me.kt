@@ -24,7 +24,7 @@ private val ASK = Ask("用 LINE 找我們", "訂單、商品、運費都可以�
     val shell = LocalShell.current; val seen = LocalSeen.current; var panel by remember { mutableStateOf("") }; var reset by remember { mutableStateOf<Sure?>(null) }; var leave by remember { mutableStateOf<Sure?>(null) }
     /** 面板要寫的先問好，一打開就是滿的 */
     fun open(p: String) { shell.scope.launch { if (p in VIEWS) shell.ready(p); panel = p } }
-    LaunchedEffect(shell.panel) { if (shell.panel.isNotEmpty()) { val p = shell.panel; shell.panel = ""; open(p) } }
+    Opens { open(it) }
     LaunchedEffect(m.notes, seen) { if (m.notes != null && seen) { delay(1200); shell.act("noteSeen") } }          // 這一頁看得到的都算看過了
     Paged("我的", "alt", root = true, reload = { shell.act("reload") }, start = { Logo(84.dp, Modifier.padding(start = 8.dp)) }, end = { RoundIcon("chat", "用 LINE 問我們") { panel = "line" } }, top = {
         m.notes?.let { b -> Column(Modifier.fillMaxWidth().padding(top = 14.dp).round(Paper, 20).padding(horizontal = 18.dp, vertical = 4.dp).semantics { contentDescription = b.label }) {

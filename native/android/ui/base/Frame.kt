@@ -62,6 +62,9 @@ val TAB = 74.dp                                                            // �
 /** 這一頁有打到一半的字：連結要換到這個分頁的時候先留著 */
 @Composable fun Drafting(on: Boolean) { val shell = LocalShell.current; val place = LocalPlace.current; DisposableEffect(on, place) { shell.draft(place, on); onDispose { shell.draft(place, false) } } }
 
+/** 填了還沒存（on）就按返回：先做 ask，不要直接走掉 */
+@Composable fun Holding(on: Boolean, ask: () -> Unit) { val shell = LocalShell.current; val seen = LocalSeen.current; val now by rememberUpdatedState(ask); DisposableEffect(on && seen) { val mine = { now() }; if (on && seen) shell.hold = mine; onDispose { if (shell.hold === mine) shell.hold = null } } }
+
 // ---------- 疊起來的頁 ----------
 private class Card0(val route: Route?) { val at = Animatable(if (route == null) 1f else 0f); var from: Rect? = null; var leaving by mutableStateOf(false) }
 /** 往回滑到哪了（0 還沒、1 整頁滑掉了）；安卓的返回手勢會動它 */
@@ -115,12 +118,14 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 @Composable fun Modifier.headline(): Modifier { val p = LocalPage.current ?: return this; val edge = with(LocalDensity.current) { (LocalEdges.current.top + BAR).toPx() }; return semantics { heading() }.onGloballyPositioned { p.past = it.positionInRoot().y + it.size.height - p.top < edge } }
 
 /** 一頁：色塊在最上面（大標在裡面），往下滑、大標離開之後，小標出現在最上面那一條。
- *  flush＝色塊裡整塊都是照片，兩邊不留白；reload＝在最上面再往下拉要做的事；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
+ *  flush＝色塊裡整塊都是照片，兩邊不留白；reload＝在最上面再往下拉要做的事；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單；分頁的第一頁：玻璃一路鋪到分頁列後面），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
 @Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, flush: Boolean = false, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
     val shell = LocalShell.current; val edge = LocalEdges.current; val scroll = rememberScrollState(); val p = state ?: remember { Page0(scroll, HashMap()) }; val back = rememberBehind(); var foot by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current
     CompositionLocalProvider(LocalPage provides p) {
         Box(Modifier.fillMaxSize().background(Paper).onGloballyPositioned { p.top = it.positionInRoot().y; p.room = it.size.height.toFloat() }) {
-            val body = @Composable { Column(Modifier.fillMaxSize().behind(back).background(Paper).verticalScroll(p.scroll).padding(bottom = maxOf(foot, edge.bottom + if (root) 96.dp else 0.dp, edge.keys))) {
+            // 鍵盤升起來的時候，看得到的只剩鍵盤（和跟著上來的那條）上面那一塊：整塊縮到那裡，正在打字的那一格就會自己捲到看得見的地方
+            val low = maxOf(foot, edge.bottom + if (root) 96.dp else 0.dp, edge.keys); val up = edge.keys > 0.dp
+            val body = @Composable { Column(Modifier.fillMaxSize().padding(bottom = if (up) low else 0.dp).behind(back).background(Paper).verticalScroll(p.scroll).padding(bottom = if (up) 0.dp else low)) {
                 Column(Modifier.fillMaxWidth().block(shell.theme[page].soft).then(if (flush) Modifier.padding(top = edge.top + BAR) else Modifier.padding(horizontal = Side).padding(top = edge.top + BAR + 8.dp, bottom = 28.dp)), content = top)
                 if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 10.dp).onGloballyPositioned { p.stuck = it.positionInRoot().y - p.top <= with(den) { (edge.top + BAR + 16.dp).toPx() } + 1 }) { bar() }
                 Column(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = if (flush) 24.dp else if (bar == null) 34.dp else 10.dp, bottom = 44.dp), Arrangement.spacedBy(gap), content = rest)
@@ -130,7 +135,7 @@ val LocalPage = compositionLocalOf<Page0?> { null }
                 TopBar(title, p.past || p.stuck, p.scroll.value > with(den) { 6.dp.toPx() }, root, start, end, if (bar != null && p.stuck) bar else null)
                 val lift = maxOf(edge.bottom, 10.dp) + TAB; val seen = LocalSeen.current; if (float) DisposableEffect(seen, foot) { shell.lift = if (seen) foot - lift else 0.dp; onDispose { shell.lift = 0.dp } }
                 if (dock != null && float) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = lift).onSizeChanged { foot = with(den) { it.height.toDp() } + lift + 16.dp }) { dock() }
-                else if (dock != null) Dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = with(den) { it.height.toDp() } }, dock)
+                else if (dock != null) Dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = with(den) { it.height.toDp() } }, if (root) lift else 0.dp, dock)
             }
         }
     }
@@ -162,8 +167,10 @@ val LocalPage = compositionLocalOf<Page0?> { null }
     val mid = m[1].measure(free.copy(maxWidth = maxOf(0, to - from))); val x = ((c.maxWidth - mid.width) / 2).coerceIn(from, maxOf(from, to - mid.width))
     layout(c.maxWidth, c.maxHeight) { for ((p, at) in listOf(left to 0, mid to x, right to c.maxWidth - right.width)) p.place(at, (c.maxHeight - p.height) / 2) }
 }
+/** 一打開就要開哪一張面板（通知帶過來的、拍照用的）：輪到這一頁在畫面上的時候拿走 */
+@Composable fun Opens(run: (String) -> Unit) { val shell = LocalShell.current; val seen = LocalSeen.current; val go by rememberUpdatedState(run); LaunchedEffect(shell.panel, seen) { if (seen && shell.panel.isNotEmpty()) { val p = shell.panel; shell.panel = ""; go(p) } } }
 /** 貼在最下面的購買單：一片白白的玻璃，上面兩個圓角。鍵盤打開的時候跟著上去 */
-@Composable fun Dock(mod: Modifier = Modifier, content: @Composable () -> Unit) { val e = LocalEdges.current; Box(mod.fillMaxWidth().padding(bottom = e.keys).glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.8f).padding(bottom = if (e.keys > 0.dp) 0.dp else e.bottom)) { content() } }
+@Composable fun Dock(mod: Modifier = Modifier, under: Dp = 0.dp, content: @Composable () -> Unit) { val e = LocalEdges.current; Box(mod.fillMaxWidth().padding(bottom = e.keys).glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.8f).padding(bottom = if (e.keys > 0.dp) 0.dp else maxOf(e.bottom, under))) { content() } }
 
 /** 一段：標題（右邊可以有一句小字）＋內容 */
 @Composable fun Part(title: String, side: String? = null, sub: String? = null, mod: Modifier = Modifier, gap: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth(), Arrangement.spacedBy(gap)) {
