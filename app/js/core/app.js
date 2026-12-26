@@ -157,6 +157,7 @@ function chrome() {
   d.classList.toggle("tabbar-hidden", depth > 1 || !!active.gate);
   const bar = tabbarEl(), i = def.tabs.findIndex((t) => t.id === active.tabId);
   bar.querySelector(".tab-lens")?.style.setProperty("--i", String(Math.max(0, i)));
+  bar.style.setProperty("--lens", active.shown?.lens || "");      // 這一頁自己有顏色的（首頁的紙），選取的那一格跟著走
   for (const b of bar.querySelectorAll(".tab")) {
     const on = b.dataset.tab === active.tabId;
     b.classList.toggle("is-on", on);

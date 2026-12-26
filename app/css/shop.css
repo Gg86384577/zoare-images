@@ -1,6 +1,6 @@
-/* ZOARÉ 客人版 — 首頁、商品頁（批發／代購／女裝）
-   共用元件在 components.css，這裡只放這幾個畫面自己的排版。逛逛、湊單、我的、會員、怎麼買在 shop-more.css；尺寸規格在 sizes.css。
-   目錄：共用小零件（分頁、商品卡、步驟、複製 LINE、淡色的一塊 .panel）｜首頁 hm-｜商品頁 pd-｜代購 dp-｜女裝 wp- */
+/* ZOARÉ 客人版 — 商品頁（批發／代購／女裝）
+   共用元件在 components.css，首頁在 home.css，這裡只放這幾個畫面自己的排版。逛逛、湊單、我的、會員、怎麼買在 shop-more.css；尺寸規格在 sizes.css。
+   目錄：共用小零件（分頁、商品卡、步驟、複製 LINE、淡色的一塊 .panel）｜商品頁 pd-｜代購 dp-｜女裝 wp- */
 
 /* ================================================================== 共用小零件 */
 
@@ -56,110 +56,6 @@
 .line-id { font-family: var(--slim); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 
 /* 白底上的一塊淡色：左邊字、右邊商品，整塊可以點 */
-
-/* ================================================================== 首頁 */
-
-.hm-hd { display: flex; align-items: center; gap: 16px; height: 62px; padding: 0 var(--s6); background: var(--paper); }
-.hm-logo { flex: none; }
-.hm-find { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 15px; border-radius: 22px; background: var(--grey); font-size: var(--fs-name); color: var(--ink-2); text-align: left; }
-.hm-find .ic { width: 19px; height: 19px; color: var(--ink); }
-.hm-find:active { background: var(--surface-3); }
-
-/* 公告：一條淡黃，點開看全部 */
-.hm-news { display: flex; align-items: center; gap: 10px; width: calc(100% - var(--s6) * 2); min-height: var(--tap); margin: 0 var(--s6) 8px; padding: 0 12px 0 14px; border-radius: var(--r2); background: var(--page); text-align: left; }
-.hm-news > b { flex: none; }
-
-.hm-body { position: relative; }
-.hm-book { position: relative; background: var(--paper); padding-bottom: 12px; }
-.hm-book.is-in { z-index: 2; animation: tab-in 340ms var(--ease-out) both; }
-.hm-book.is-out { animation: tab-out 340ms var(--ease-out) both; }
-
-/* 一段：白底，段跟段之間靠留白 */
-.section.hm-part { padding-top: 36px; padding-bottom: 0; gap: 18px; }
-
-/* 最上面那一塊：左邊字、右邊商品，互不壓到 */
-.hm-cover { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 47%; align-items: center; min-height: 328px; padding: 24px 0 26px var(--s6); border-radius: 0 0 28px 28px; background: var(--page); color: var(--text-1); overflow: hidden; overflow: clip; }
-.hm-cover-b { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; min-width: 0; }
-.hm-cover-b > .btn { min-width: 132px; margin-top: 2px; }
-.hm-cover-item { position: relative; align-self: stretch; min-height: 250px; margin: 0 8px 0 -4px; }
-.hm-cover-item > .shot { position: absolute; inset: 0; width: auto; height: auto; }
-.hm-cover-item > .shot.is-photo { inset: 0 8px 0 12px; border-radius: 20px; }
-/* 商品慢慢地浮上浮下，影子留在原地 */
-.hm-cover-item .shot-i { animation: float 6s ease-in-out infinite; }
-.hm-cover-item:active .shot-i { animation-play-state: paused; }
-.hm-cover-price { --pr-nt: 15px; margin-top: 2px; }
-.hm-cap { font-size: var(--fs-name); font-weight: 500; line-height: 1.55; color: var(--text-2); }
-.hm-cap b { color: var(--text-1); }
-.hm-clock .flips { display: flex; gap: 3px; --fl: 18px; }
-
-/* 湊單進度＋我的訂單 */
-.hm-belt { gap: 14px !important; }
-.hm-belt-b { display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
-.hm-pools { display: flex; flex-direction: column; }
-.hm-status { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 0 10px 0 15px; border-radius: var(--r2); background: var(--surface-2); font-size: var(--fs-name); font-weight: 600; text-align: left; }
-.hm-status:active { background: var(--surface-3); }
-.hm-status .tag { background: var(--paper); }
-
-/* 角色：一排可以左右滑的小圖 */
-.hm-ips { gap: 12px; }
-.hm-ip { width: 74px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.hm-ip-i { position: relative; width: 74px; height: 74px; border-radius: 22px; background: var(--surface-2); overflow: hidden; }
-.hm-ip-i .shot { position: absolute; inset: 11%; width: auto; height: auto; }
-.hm-ip-i .shot.is-photo { inset: 0; }
-.hm-ip:active .hm-ip-i { background: var(--surface-3); }
-
-/* 熱賣：一列一個 */
-.hm-ranks { display: flex; flex-direction: column; }
-.hm-ranks li + li { border-top: 1px solid var(--hairline); }
-.hm-rank { display: grid; grid-template-columns: 26px 92px minmax(0, 1fr); align-items: center; gap: 0 14px; width: 100%; padding: 14px 0; text-align: left; }
-.hm-ranks li:first-child .hm-rank { padding-top: 0; }
-.hm-rank > .fat { font-size: 27px; text-align: center; }
-.hm-rank .pcard-img { width: 92px; border-radius: 14px; }
-.hm-rank-b { display: flex; flex-direction: column; gap: 6px; min-width: 0; --fs-price: 25px; }
-.hm-rank:active .shot-i { transform: scale(1.04); }
-
-/* 第一次來 */
-.hm-how { display: flex; flex-direction: column; gap: 18px; }
-/* 每一區最下面：找不到想要的 → 許願 */
-.hm-wish { display: flex; align-items: center; gap: var(--s4); width: 100%; padding: 16px 14px 16px 18px; border-radius: 20px; background: var(--paper); box-shadow: var(--card-line); text-align: left; transition: transform var(--t-fast) var(--ease-out); }
-.hm-wish:active { transform: scale(.985); }
-.hm-wish-go { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 20px; background: var(--surface-2); font-size: var(--fs-name); font-weight: 700; white-space: nowrap; }
-.hm-wish-go .ic { width: 16px; height: 16px; }
-.hm-how li { display: flex; align-items: center; gap: 14px; }
-.hm-how li > span:last-child { display: flex; flex-direction: column; gap: 1px; }
-
-/* 代購：最上面那一塊 */
-.hm-lead { grid-template-columns: minmax(0, 1fr) 46%; min-height: 330px; }
-
-/* 代購：開放中／即將開放／已結束 */
-.hm-dgs { display: flex; flex-direction: column; }
-.hm-dg + .hm-dg { border-top: 1px solid var(--hairline); }
-.hm-dg { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 0; text-align: left; --fs-price: 28px; }
-.hm-dg:first-child { padding-top: 0; }
-.hm-dg-img { flex: none; width: 118px; }
-.hm-dg-img .stamp { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
-.hm-dg.is-closed .shot { opacity: .45; filter: grayscale(1); }
-.hm-dg:active .shot-i { transform: scale(1.04); }
-.hm-dg-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-
-/* 代購：兩種買法 */
-.hm-ways th[scope="row"] { width: 74px; }
-.hm-ways thead th { width: auto; padding: 0 10px 10px 0; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.3; color: var(--text-1); }
-.hm-ways td { width: 40%; padding-right: 10px; }
-
-/* 代購：費用怎麼算 */
-.fee-row { display: flex; align-items: stretch; gap: 5px; }
-.fee-plus { align-self: center; flex-shrink: 0; font-size: 15px; font-weight: 700; }
-.fee-tile { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 82px; padding: 8px 2px; border-radius: var(--r2); background: var(--surface-2); text-align: center; }
-.fee-tile.is-now { background: var(--lemon-pg); color: var(--ink); }
-.fee-tile.is-later { background: var(--sky-pg); color: var(--ink); }
-.fee-tile.is-self { background: var(--pink-pg); color: var(--ink); }
-
-/* 女裝：最上面那一塊 */
-.hm-look { min-height: 420px; }
-.hm-look .hm-cover-item { min-height: 380px; margin: -8px 0 -26px -8px; }
-.hm-look-p { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-.hm-women { gap: 28px 14px; --fs-price: 28px; }
 
 /* ================================================================== 商品頁（批發／代購／女裝共用） */
 

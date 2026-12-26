@@ -1,0 +1,285 @@
+/* ZOARÉ 商城 — 首頁：一疊剪紙（js/shop/home.js）
+   光從左上方來，影子都落在右下。最上面一張是這一區的顏色（.hm-lid），中間一張白紙（.hm-page），最後露出底下那張有顏色的紙（.hm-fin）。
+   --k-paper 紙｜--k-ink 挖空的字、填進槽裡的顏色｜--k-tint 小卡｜--k-text 色紙上的字：跟著客人選的顏色走（data/palette.js 的 sheetsOf）。
+   目錄：上面那一排｜封面｜一段的標題、按鈕｜商品｜湊單｜角色｜跳樓大拍賣｜熱賣｜VIP｜第一次來｜女裝｜代購｜最後｜小一點的手機 */
+
+.sb-home { --sh: 70, 24, 14; --line: #dccfc6; --soft: #5b463d; --red: #b93527; background: var(--k-paper); color: #241712; }
+.screen.sb-home.is-root.no-navbar > .screen-scroll { padding: 0; background: var(--k-paper); }      /* 上面、下面要留多少由紙自己留 */
+.hm-body { position: relative; min-height: 100%; }
+.hm-book { position: relative; background: var(--k-paper); }
+/* 換一區：新的那張紙從旁邊推進來，蓋在舊的上面 */
+.hm-book.is-in { z-index: 2; animation: hm-in 440ms cubic-bezier(.3, .1, .16, 1) both; box-shadow: 0 0 34px rgba(var(--sh), .34); }
+.hm-book.is-out { animation: hm-out 440ms cubic-bezier(.3, .1, .16, 1) both; }
+@keyframes hm-in { from { transform: translateX(calc(var(--side, 1) * 104%)); } }
+@keyframes hm-out { to { transform: translateX(calc(var(--side, 1) * -20%)); } }
+
+/* ---------- 上面那一排：字標和搜尋（玻璃），底下三區 ---------- */
+.hm-top { position: absolute; z-index: 7; left: 12px; right: 12px; top: calc(var(--safe-t) + 6px); height: 48px; display: flex; align-items: center; padding: 0 6px 0 15px; border-radius: 24px; }
+.hm-top.vellum { background: rgba(255, 255, 255, .58); -webkit-backdrop-filter: blur(14px) saturate(1.7) brightness(1.05); backdrop-filter: blur(14px) saturate(1.7) brightness(1.05); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .7), inset 1.2px 1.2px 1px -.4px rgba(255, 255, 255, .95), inset -1.2px -1.2px 1px -.4px rgba(255, 255, 255, .6), 0 8px 26px rgba(60, 38, 24, .13), 0 1px 3px rgba(60, 38, 24, .07); transition: background-color .25s; }
+.is-sc .hm-top.vellum { background-color: rgba(255, 253, 250, .8); }
+.hm-logo { flex: none; }
+.hm-logo img { display: block; height: 31px; width: auto; }
+.hm-find { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 8px; margin-left: 13px; padding-left: 13px; border-left: 1px solid rgba(23, 20, 18, .13); font-size: 14.5px; font-weight: 500; color: #46403b; text-align: left; }
+.hm-find .ic { width: 18px; height: 18px; stroke-width: 2.2; color: #241712; }
+.hm-zones { position: absolute; z-index: 6; left: 0; right: 0; top: calc(var(--safe-t) + 60px); height: 44px; display: flex; justify-content: center; gap: 6px; pointer-events: none; color: var(--k-text); transition: opacity .22s, transform .3s var(--ease-out); }
+.hm-zones button { position: relative; min-width: 44px; height: 44px; padding: 0 12px; font-size: 15.5px; font-weight: 700; opacity: .72; pointer-events: auto; transition: opacity .25s; }
+.hm-zones button[aria-pressed="true"] { opacity: 1; }
+.hm-zones button[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 26px; height: 3px; margin-left: -13px; border-radius: 2px; background: currentColor; }
+.is-hz .hm-zones { opacity: 0; transform: translateY(-14px); visibility: hidden; transition: opacity .22s, transform .3s var(--ease-out), visibility 0s .22s; }
+/* 往上滑、三區回來的時候已經不在封面上了：後面墊一片玻璃，字才看得清楚 */
+.hm-zones::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 1px; width: min(calc(100% - 24px), 330px); height: 42px; border-radius: 21px; transform: translateX(-50%); background: rgba(255, 253, 250, .8); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .8), 0 6px 18px rgba(60, 38, 24, .13); opacity: 0; transition: opacity .2s; }
+.is-sc .hm-zones::before { opacity: 1; }
+.is-sc .hm-zones { color: #241712; }
+/* 手機最上面那一條的後面：墊著現在這張紙的顏色，商品滑過去不會跟時間、電量疊在一起 */
+.hm-scrim { position: absolute; z-index: 5; left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 40px); background: linear-gradient(var(--k-paper) calc(100% - 34px), transparent); opacity: 0; transition: opacity .25s; pointer-events: none; }
+.is-sc .hm-scrim { opacity: 1; }
+.is-lo .hm-scrim { background: linear-gradient(#fffdfa calc(100% - 34px), rgba(255, 253, 250, 0)); }
+
+/* ---------- 紙上鏤空的字：洞塗上顏色，再蓋上洞口的影子 ---------- */
+.hm-cut { position: relative; display: block; flex: none; }
+.hm-cut > * { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; display: block; }
+.hm-cut > i { background: var(--k-ink); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+
+/* ---------- 封面 ---------- */
+.hm-lid { position: relative; z-index: 2; padding-bottom: 14px; background: var(--k-paper); color: var(--k-text); box-shadow: 0 1px 1px rgba(var(--sh), .3), 0 3px 4px rgba(var(--sh), .2), 0 10px 18px rgba(var(--sh), .12); }
+.hm-cov { position: relative; padding: calc(var(--safe-t) + 112px) var(--s6) 0; touch-action: pan-y; }
+.hm-word { width: calc(100% + 5px); margin: 0 -2.5px; }
+.hm-word .hm-cut { width: 100%; aspect-ratio: 355 / 180; }
+.hm-stage { position: relative; height: var(--sg, 284px); margin-top: calc(var(--up, 84px) * -1); }
+.hm-star { position: absolute; inset: 0 -8px calc(var(--spare, 0px) * -1); display: grid; place-items: center; -webkit-tap-highlight-color: transparent; will-change: transform; }
+.hm-star .shot-i { filter: drop-shadow(1.5px 2px 1.5px rgba(var(--sh), .36)) drop-shadow(11px 13px 10px rgba(var(--sh), .3)); transition: none; }
+/* 還沒去背的：一張印好的照片放在紙上，整張看得到 */
+.hm-star.is-photo .shot { width: min(82%, calc((var(--sg, 284px) + var(--spare, 0px) - 34px) * var(--r, 1))); height: auto; aspect-ratio: var(--r, 1); margin-top: 26px; padding: 7px; border-radius: 3px; background: #fff; transform: rotate(-1.4deg); box-shadow: 0 1px 1px rgba(var(--sh), .3), 3px 5px 6px rgba(var(--sh), .22), 12px 16px 24px rgba(var(--sh), .22); }
+.hm-star.is-photo .shot-i { position: static; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; filter: none; border-radius: 1px; }
+.hm-talks { position: relative; display: grid; margin-top: 8px; }
+.hm-talk { grid-area: 1 / 1; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; visibility: hidden; --pr-nt: 14px; }
+.hm-talk.is-on { visibility: visible; }
+.hm-talk h3 { grid-column: 1 / -1; font-family: var(--ming); font-size: 25px; font-weight: 800; line-height: 33px; letter-spacing: .3px; word-break: keep-all; overflow-wrap: anywhere; }
+.hm-cov:not(.is-tall) .hm-talk h3 { -webkit-line-clamp: 2; }
+.hm-talk p { grid-column: 1 / -1; margin-top: 2px; font-size: 14.5px; font-weight: 500; line-height: 21px; }
+.hm-talk .pr { padding: 18px 0 7px; }
+.hm-add { min-height: 52px; padding: 0 26px; border-radius: 26px; font-size: 17px; }
+.hm-none { padding: 30px 0 34px; font-size: 14.5px; line-height: 21px; }
+/* 女裝：衣服直直的，字站在左下角 */
+.is-tall .hm-stage { margin-top: calc(var(--up, 150px) * -1); height: var(--sg, 458px); }
+.is-tall .hm-star { left: 92px; }
+.is-tall .hm-star.is-photo { left: 126px; right: -6px; }
+.is-tall .hm-star.is-photo .shot { width: min(100%, calc((var(--sg, 458px) - 90px) * var(--r, .75))); margin-top: 70px; }
+.is-tall .hm-talks { position: absolute; left: var(--s6); bottom: 0; width: 126px; margin: 0; }
+.is-tall .hm-talk { display: flex; flex-direction: column; align-items: flex-start; }
+.is-tall .hm-talk h3 { font-size: 21px; line-height: 28px; letter-spacing: 0; }
+.is-tall .hm-talk p { font-size: 13.5px; line-height: 19px; }
+.is-tall .hm-talk .pr { padding: 11px 0 16px; }
+.is-tall .hm-add { padding: 0 24px; }
+/* 封面上其他的：點了就換上來 */
+.hm-picks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)) auto; gap: 6px; padding: 14px var(--s6) 12px; }
+.hm-picks > button { position: relative; height: 69px; min-width: 0; padding: 0 2px 11px; }
+.hm-picks .shot-i { filter: drop-shadow(1px 1px 1px rgba(var(--sh), .3)) drop-shadow(4px 5px 4px rgba(var(--sh), .26)); }
+.hm-picks .is-photo .shot-i { width: 100%; height: 100%; object-fit: contain; border-radius: 3px; }
+.hm-picks > button[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 22px; height: 3px; margin-left: -11px; border-radius: 2px; background: currentColor; }
+.hm-picks > .hm-all { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 60px; padding: 0 0 0 6px; text-align: right; white-space: nowrap; }
+.hm-all span { font-size: 13px; line-height: 18px; }
+.hm-all b { font-size: 15px; line-height: 20px; border-bottom: 1.5px solid; }
+
+/* ---------- 中間那張白紙 ---------- */
+.hm-page { position: relative; z-index: 1; padding-bottom: 50px; background: #fffdfa; box-shadow: 0 1px 1px rgba(var(--sh), .34), 0 3px 4px rgba(var(--sh), .22), 0 9px 16px rgba(var(--sh), .13); }
+.hm-strip { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 52px var(--s6) 18px; }
+.hm-strip h2, .hm-mine h2, .hm-twos h2, .hm-fin h2 { font-family: var(--ming); font-size: 28px; font-weight: 800; line-height: 36px; letter-spacing: .5px; }
+.hm-strip p { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--soft); }
+.hm-mo { flex: none; height: 44px; margin-bottom: -11px; font-size: 14px; font-weight: 700; }
+.hm-mo span { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1.5px; }
+.hm-ghost { flex: none; min-height: 46px; padding: 0 24px; border-radius: 23px; background: #fffdfa; box-shadow: 0 1px 1px rgba(var(--sh), .3), 0 6px 12px rgba(var(--sh), .2); font-size: 15px; font-weight: 700; color: #241712; }
+/* 一行字，點了進去看：公告、你的訂單、還有幾款沒標價 */
+.hm-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; border: solid var(--line); border-width: .5px 0; font-size: 15px; font-weight: 700; text-align: left; }
+.hm-line .ic { width: 17px; height: 17px; }
+.hm-news { width: calc(100% - var(--s6) * 2); margin: 0 var(--s6); border-top: 0; font-weight: 500; }
+.hm-news > b { flex: none; }
+.hm-line.is-low { width: calc(100% - var(--s6) * 2); margin: 34px var(--s6) 0; }
+.hm-empty { padding-top: 46px; }
+.hm-page button, .hm-fin button { transition: transform .18s var(--ease-out); }
+.hm-page button:active, .hm-fin button:active { transform: scale(.97); }
+
+/* ---------- 商品：兩個一排，直接放在紙上 ---------- */
+.hm-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 34px 14px; padding: 0 var(--s6); }
+.hm-it { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.hm-pim { position: relative; display: block; width: 100%; }
+.hm-pim .shot-i { transition: none; }
+.hm-pim.is-cut .shot-i { filter: drop-shadow(1.5px 2px 1.5px rgba(var(--sh), .3)) drop-shadow(9px 11px 9px rgba(var(--sh), .24)); }
+/* 照片：紙上挖一個方框，照片在底下，整張看得到 */
+.hm-pim.is-photo .shot { border-radius: 3px; background: #fff; overflow: hidden; }
+.hm-pim.is-photo .shot-i { width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
+.hm-pim.is-photo::after, .hm-looks span::after { content: ""; position: absolute; inset: 0; border-radius: 3px; box-shadow: inset 3.5px 3.5px 4px -1px rgba(30, 12, 6, .5), inset 0 0 0 .5px rgba(30, 12, 6, .14), .7px .9px 0 #fff; pointer-events: none; }
+.hm-it > .hm-pim { height: 176px; padding: 6px 0; }
+.hm-it > .hm-pim.is-photo { padding: 0; }
+.hm-it > .hm-pim.is-tall { height: auto; aspect-ratio: 3 / 4; }
+.hm-it > .hm-pim.is-wide { height: auto; aspect-ratio: 4 / 3; }
+.hm-tx { display: flex; flex-direction: column; flex: 1; padding-top: 12px; }
+.hm-clk { margin-bottom: 3px; font-size: 13px; font-weight: 700; line-height: 18px; color: var(--red); font-variant-numeric: tabular-nums; }
+.hm-clk .num { font-family: inherit; }
+.hm-n { font-size: 15px; font-weight: 700; line-height: 21px; word-break: keep-all; overflow-wrap: anywhere; }
+.hm-s { margin-top: 1px; font-size: 13px; font-weight: 500; line-height: 19px; color: var(--soft); word-break: keep-all; overflow-wrap: anywhere; }
+.hm-pr { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 6px; --pr-nt: 13px; }
+.hm-pr em { font-size: 12.5px; font-style: normal; font-weight: 600; line-height: 14px; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hm-ask { font-family: var(--ming); font-size: 18px; font-weight: 800; line-height: 22px; }
+.hm-tx .hm-pr { margin-top: auto; padding-top: 12px; }
+/* 快結單：中間畫線分開 */
+.hm-two.is-ruled { gap: 0; }
+.is-ruled > .hm-it { padding: 0 0 22px; }
+.is-ruled > .hm-it:nth-child(odd) { padding-right: 16px; border-right: .5px solid var(--line); }
+.is-ruled > .hm-it:nth-child(even) { padding-left: 16px; }
+.is-ruled > .hm-it:nth-child(n + 3) { padding-top: 22px; border-top: .5px solid var(--line); }
+/* 只有一個：圖在左、字在右，不要空一半 */
+.hm-two.is-one { grid-template-columns: minmax(0, 1fr); }
+.is-one > .hm-it { flex-direction: row; gap: 18px; padding-right: 0 !important; border-right: 0 !important; }
+.is-one > .hm-it > .hm-pim { width: 46%; flex: none; }
+.is-one .hm-tx { justify-content: center; padding-top: 0; }
+.is-one .hm-tx .hm-pr { margin-top: 0; justify-content: flex-start; gap: 10px; }
+
+/* ---------- 湊單進度：紙上挖一條長槽，湊了多少就填多少 ---------- */
+.hm-pl { padding: 30px var(--s6) 0; }
+.hm-news + .hm-pl { padding-top: 26px; }
+.hm-slot { position: relative; display: block; height: 14px; border-radius: 7px; background: #eadfd8; overflow: hidden; }
+.hm-slot i { display: block; height: 100%; border-radius: 0 7px 7px 0; background: var(--k-ink); transition: width .6s var(--ease-out); }
+.hm-slot::after { content: ""; position: absolute; inset: 0; border-radius: 7px; box-shadow: inset 2.5px 2.5px 3px -.5px rgba(var(--sh), .5), inset -.5px -.8px 0 rgba(255, 255, 255, .7); }
+.hm-mine { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.hm-mine p { grid-column: 1; margin: 2px 0 13px; font-size: 14px; line-height: 20px; color: var(--soft); }
+.hm-mine p b { margin-right: 8px; color: #241712; }
+.hm-pct { font-family: var(--fat); font-size: 70px; font-weight: 400; line-height: 62px; letter-spacing: -1px; color: var(--k-ink); white-space: nowrap; }
+.hm-pct small { margin-left: 2px; font-size: 28px; }
+.hm-mine .hm-pct { grid-column: 2; grid-row: 1 / span 2; padding-bottom: 9px; }
+.hm-mine .hm-slot { grid-column: 1 / -1; }
+.hm-over { position: absolute; inset: -6px 0; border-radius: 10px; }
+.hm-over:active { transform: none !important; background: rgba(var(--sh), .05); }
+.hm-others { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 22px; }
+.hm-other { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; min-height: 40px; }
+.hm-other b { font-size: 14px; line-height: 24px; }
+.hm-other .hm-pct { font-size: 24px; line-height: 26px; letter-spacing: 0; padding-bottom: 5px; color: #241712; }
+.hm-other .hm-pct small { font-size: 13px; }
+.hm-other .hm-slot { grid-column: 1 / -1; height: 9px; }
+.hm-other .hm-slot::after { box-shadow: inset 2px 2px 2.5px -.5px rgba(var(--sh), .5), inset -.5px -.8px 0 rgba(255, 255, 255, .7); }
+.hm-pl .hm-line { margin-top: 20px; }
+
+/* ---------- 找角色：白紙挖一個圓洞，看到底下的色紙；商品放在上面，頭探出來 ---------- */
+.hm-who { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 2px; padding: 4px 14px 0; }
+.hm-who button { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.hm-who .hm-pim { width: 80px; height: 90px; }
+.hm-who .hm-pim::before { content: ""; position: absolute; left: 0; bottom: 0; width: 80px; height: 80px; border-radius: 50%; background: var(--k-paper); box-shadow: inset 3.5px 3px 4px -1px rgba(var(--sh), .5), inset 0 0 5px rgba(var(--sh), .12), .7px .9px 0 #fff; }
+.hm-who .shot { position: absolute; left: 5px; right: 5px; bottom: 7px; top: 0; width: auto; height: auto; }
+.hm-who .is-cut .shot-i { object-position: 50% 100%; filter: drop-shadow(1px 1.5px 1px rgba(var(--sh), .28)) drop-shadow(5px 6px 5px rgba(var(--sh), .28)); }
+/* 照片的白底跟紙疊在一起就看不見了，像直接印在紙上 */
+.hm-who .is-photo .shot { left: 11px; right: 11px; bottom: 11px; top: 21px; border-radius: 50%; background: none; mix-blend-mode: multiply; }
+.hm-who .is-photo::after { content: none; }
+.hm-who b { max-width: 100%; font-size: 14px; line-height: 19px; }
+
+/* ---------- 跳樓大拍賣：一張紅紙壓在白紙上，字是鏤空的 ---------- */
+.hm-sale { position: relative; margin-top: 56px; padding: 30px 0 28px; background: var(--red); color: #fff; box-shadow: 0 1px 1px rgba(var(--sh), .4), 0 4px 5px rgba(var(--sh), .24), 0 12px 20px rgba(var(--sh), .16); }
+.hm-sw img { display: block; width: calc(100% - 20px); height: auto; margin: 0 auto; aspect-ratio: 370 / 78; }
+.hm-row { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 4px; padding: 20px 12px 0; }
+.hm-clr { display: flex; flex-direction: column; align-items: center; min-width: 0; color: #fff; }
+.hm-clr .hm-pim { height: 146px; }
+.hm-clr .hm-pim.is-cut .shot-i { filter: drop-shadow(1px 1.5px 1px rgba(60, 6, 2, .4)) drop-shadow(8px 10px 7px rgba(60, 6, 2, .42)); }
+.hm-clr .hm-pim.is-photo { width: calc(100% - 6px); }
+.hm-clr .hm-pim.is-photo::after { box-shadow: inset 0 0 0 .5px rgba(60, 6, 2, .3); }
+.hm-clr b.clamp-1 { max-width: 100%; margin-top: 14px; font-size: 13.5px; line-height: 18px; }
+.hm-clr .hm-pr { margin-top: 7px; }
+.hm-ft { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 24px var(--s6) 0; }
+.hm-ft p { font-size: 14.5px; font-weight: 600; line-height: 21px; }
+
+/* ---------- 熱賣排行：第一名放大，數字是鏤空的 ---------- */
+.hm-hot { padding: 0 var(--s6); }
+.hm-hot button { width: 100%; text-align: left; }
+.hm-no1 { display: grid; grid-template-columns: 58px minmax(0, 152px) minmax(0, 1fr); align-items: center; height: 196px; margin-bottom: 14px; }
+.hm-no1 .is-r1 { width: 101px; height: 160px; margin-left: -3px; }
+.hm-no1 .hm-pim { height: 182px; }
+.hm-no1 .hm-pim.is-photo { width: calc(100% - 4px); height: 150px; }
+.hm-rt { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.hm-no1 .hm-rt { padding-left: 12px; }
+.hm-no1 .hm-n { font-size: 16px; line-height: 23px; }
+.hm-no1 .hm-s { margin: 5px 0 14px; }
+.hm-no1 .hm-pr { flex-direction: column; align-items: flex-start; gap: 7px; }
+.hm-rk { display: grid; grid-template-columns: 38px 68px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 92px; border-top: .5px solid var(--line); }
+.hm-rk .hm-cut { justify-self: center; height: 46px; }
+.is-r2 { width: 38px; } .is-r3 { width: 38px; } .is-r4 { width: 41px; } .is-r5 { width: 37px; }
+.hm-rk .hm-pim { width: 68px; height: 74px; }
+.hm-rk .hm-pim.is-photo { height: 68px; }
+.hm-rk .hm-pim.is-cut .shot-i { filter: drop-shadow(4px 5px 4px rgba(var(--sh), .2)); }
+.hm-rk .hm-n { font-size: 14.5px; line-height: 20px; }
+.hm-rk .hm-pr { flex-direction: column; align-items: flex-end; gap: 6px; }
+
+/* ---------- VIP：一張黑卡放在紙上 ---------- */
+.hm-vip { margin: 40px var(--s6) 0; padding: 20px 20px 20px 16px; border-radius: 14px; background: #1e1613; color: #fff; box-shadow: 0 1px 1px rgba(30, 12, 6, .5), 2px 5px 6px rgba(30, 12, 6, .26), 8px 16px 26px rgba(30, 12, 6, .24), inset 0 .7px 0 rgba(255, 255, 255, .22), inset .7px 0 0 rgba(255, 255, 255, .12); }
+.hm-vip > img { display: block; width: 172px; height: 73px; margin-bottom: 14px; }
+.hm-vip > div { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-left: 5px; }
+.hm-vip h2 { margin-bottom: 5px; font-family: var(--ming); font-size: 23px; font-weight: 800; line-height: 31px; }
+.hm-vip p { font-size: 14.5px; line-height: 22px; color: #e9dfd8; }
+
+/* ---------- 第一次來 ---------- */
+.hm-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0 var(--s6); }
+.hm-steps .hm-cut { height: 57px; margin: 0 0 6px -6px; }
+.is-s1 { width: 39px; } .is-s2 { width: 47px; } .is-s3 { width: 47px; }
+.hm-steps h3 { font-size: 16px; font-weight: 700; line-height: 22px; }
+.hm-steps p { margin-top: 3px; font-size: 13px; line-height: 19px; color: var(--soft); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ---------- 女裝 ---------- */
+.hm-twos { padding: 32px var(--s6) 0; }
+.hm-twos h2 { display: flex; align-items: flex-end; line-height: 72px; }
+.hm-twos .is-two { width: 68px; height: 84px; margin: 0 5px -1px; }
+.hm-twos h2 .fat { margin: 0 8px; font-size: 84px; line-height: 72px; color: var(--k-ink); }
+.hm-twos p { margin-top: 9px; font-size: 14px; line-height: 21px; color: var(--soft); text-wrap: balance; }
+.hm-looks { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; padding: 0 var(--s6); }
+.hm-looks button { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.hm-looks span { position: relative; display: block; width: 100%; aspect-ratio: 78 / 116; }
+.hm-looks img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 34%; }
+.hm-looks img, .hm-looks span::after { border-radius: 60px 60px 3px 3px; }
+.hm-looks b { font-size: 14px; line-height: 19px; }
+
+/* ---------- 代購：兩種買法、費用怎麼算 ---------- */
+.hm-how { margin: 0 var(--s6); padding: 20px 4px; border-radius: 6px; background: var(--k-tint); box-shadow: 0 1px 1px rgba(var(--sh), .22), 2px 4px 5px rgba(var(--sh), .12), 6px 12px 20px rgba(var(--sh), .1); --rule: rgba(20, 30, 40, .18); }
+.hm-how h3 { margin-bottom: 6px; font-family: var(--ming); font-size: 20px; font-weight: 800; line-height: 28px; }
+.hm-hw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.hm-hw > div { padding: 0 14px; }
+.hm-hw > div + div { border-left: .5px solid var(--rule); }
+.hm-hw p { margin-top: 5px; font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+.hm-fee { margin: 20px 14px 0; padding-top: 18px; border-top: .5px solid var(--rule); }
+.hm-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; margin: 14px 0; }
+.hm-sum span { display: flex; flex-direction: column; align-items: center; padding: 9px 2px; border-radius: 3px; background: #fffdfa; box-shadow: 0 1px 1px rgba(var(--sh), .2), 2px 3px 5px rgba(var(--sh), .12); font-size: 13px; line-height: 18px; color: var(--soft); }
+.hm-sum b { font-size: 15.5px; line-height: 22px; color: #241712; }
+.hm-sum em { padding: 0 5px; font-style: normal; font-weight: 700; }
+.hm-fee > p { font-size: 13px; line-height: 20px; }
+.hm-gone { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; padding: 0 var(--s6); }
+.hm-gone button { display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: left; }
+.hm-gone .hm-pim { height: 78px; opacity: .55; filter: grayscale(1); }
+.hm-gone .hm-n { font-size: 13px; line-height: 18px; color: var(--soft); }
+
+/* ---------- 最後：底下那張有顏色的紙，小貓坐在上面 ---------- */
+.hm-fin { position: relative; height: calc(392px + var(--safe-b)); color: var(--k-text); overflow: hidden; }
+.hm-kit { position: absolute; left: -36px; top: 4px; width: 292px; height: 292px; transform-origin: 56% 80%; animation: hm-breathe 4s ease-in-out infinite; }
+@keyframes hm-breathe { 0%, 100% { transform: none; } 42%, 58% { transform: translateY(-.6px) scale(1.012); } }
+.hm-fin-b { position: absolute; left: 206px; right: 14px; top: 62px; }
+.hm-fin p { margin: 9px 0 17px; font-size: 14px; line-height: 21px; white-space: nowrap; }
+
+/* 還沒滑到的先不出現（滑到才放到紙上，js/shop/home-move.js） */
+.is-yet { opacity: 0; }
+.hm-pl.is-yet, .hm-twos.is-yet { opacity: 1; }
+.hm-pl.is-yet .hm-slot i, .hm-twos.is-yet .hm-cut { -webkit-clip-path: inset(0 100% 0 0); clip-path: inset(0 100% 0 0); }
+
+/* ---------- 小一點的手機 ---------- */
+@media (max-width: 374px) {
+  .hm-strip, .hm-pl, .hm-hot, .hm-steps, .hm-twos, .hm-looks, .hm-two, .hm-gone { padding-left: 16px; padding-right: 16px; }
+  .hm-two { gap: 30px 12px; } .hm-looks { gap: 9px; }
+  .is-ruled > .hm-it:nth-child(odd) { padding-right: 12px; } .is-ruled > .hm-it:nth-child(even) { padding-left: 12px; }
+  .hm-who { padding: 4px 8px 0; gap: 24px 0; } .hm-who .hm-pim { width: 74px; height: 84px; } .hm-who .hm-pim::before { width: 74px; height: 74px; }
+  .hm-it > .hm-pim { height: 154px; } .hm-row { padding: 18px 8px 0; } .hm-clr .hm-pim { height: 128px; } .hm-ft { padding: 22px 16px 0; }
+  .hm-no1 { grid-template-columns: 48px minmax(0, 136px) minmax(0, 1fr); height: 176px; } .hm-no1 .is-r1 { width: 90px; height: 142px; } .hm-no1 .hm-pim { height: 164px; } .hm-no1 .hm-pim.is-photo { height: 132px; } .hm-no1 .hm-n { font-size: 15px; line-height: 22px; }
+  .hm-rk { grid-template-columns: 32px 56px minmax(0, 1fr) auto; gap: 8px; } .hm-rk .hm-cut { height: 38px; width: 32px; } .hm-rk .hm-pim { width: 56px; height: 64px; } .hm-rk .hm-n { font-size: 14px; }
+  .hm-vip, .hm-how { margin-left: 16px; margin-right: 16px; } .hm-steps { gap: 10px; }
+  .hm-fin { height: calc(360px + var(--safe-b)); } .hm-fin-b { left: 184px; right: 10px; top: 54px; } .hm-fin h2 { font-size: 25px; line-height: 34px; } .hm-fin p { white-space: normal; } .hm-fin br { display: inline; } .hm-fin .hm-ghost { padding: 0 20px; } .hm-kit { left: -34px; width: 258px; height: 258px; }
+  .hm-zones { gap: 0; }
+}
+@media (max-width: 349px) {
+  .hm-strip h2, .hm-mine h2, .hm-twos h2 { font-size: 25px; } .hm-n { font-size: 14px; line-height: 20px; } .hm-rk { grid-template-columns: 28px 48px minmax(0, 1fr) auto; } .hm-rk .hm-cut { width: 28px; height: 34px; } .hm-rk .hm-pim { width: 48px; } .hm-clr b.clamp-1 { font-size: 13px; }
+  .hm-hw > div { padding: 0 10px; } .hm-fee { margin: 18px 10px 0; } .hm-sum b { font-size: 14px; } .hm-sum em { padding: 0 3px; }
+  .hm-no1 { grid-template-columns: 42px minmax(0, 118px) minmax(0, 1fr); } .hm-steps h3 { font-size: 15px; } .hm-vip .hm-ghost { padding: 0 16px; } .hm-fin-b { left: 164px; } .hm-kit { left: -38px; width: 236px; height: 236px; }
+  .hm-add { padding: 0 20px; } .hm-picks { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .hm-kit { animation: none; } .hm-page button, .hm-fin button { transition: none; } }

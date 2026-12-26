@@ -87,9 +87,9 @@
 .tab-lens { position: absolute; inset: 5px auto 5px 5px;
   width: calc((100% - 10px) / var(--n, 5));
   border-radius: 19px;
-  background: var(--cover-pg);
+  background: var(--lens, var(--cover-pg));
   transform: translateX(calc(var(--i, 0) * 100%));
-  transition: transform 380ms var(--ease-out);
+  transition: transform 380ms var(--ease-out), background-color 380ms linear;
   pointer-events: none; }
 .tab {
   position: relative; z-index: 1;
@@ -539,8 +539,8 @@ button.ticket:active { transform: scale(.985); }
 .shot.is-photo { border-radius: inherit; }
 .shot.is-photo .shot-i { margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: inherit; }
 /* 放在淡灰格子裡的：白底會融進格子，看不到一塊白 */
-.pcard-img > .shot.is-photo, .tiles .shot.is-photo, .hm-ip-i .shot.is-photo, .sl-goods-pic .shot.is-photo, .store-mini .store-photo > .shot.is-photo, .thumb.is-photo { background: var(--surface-2); isolation: isolate; }
-.pcard-img > .shot.is-photo > img, .tiles .shot.is-photo > img, .hm-ip-i .shot.is-photo > img, .sl-goods-pic .shot.is-photo > img, .store-mini .store-photo > .shot.is-photo > img, .thumb.is-photo > img { mix-blend-mode: multiply; }
+.pcard-img > .shot.is-photo, .tiles .shot.is-photo, .sl-goods-pic .shot.is-photo, .store-mini .store-photo > .shot.is-photo, .thumb.is-photo { background: var(--surface-2); isolation: isolate; }
+.pcard-img > .shot.is-photo > img, .tiles .shot.is-photo > img, .sl-goods-pic .shot.is-photo > img, .store-mini .store-photo > .shot.is-photo > img, .thumb.is-photo > img { mix-blend-mode: multiply; }
 /* 圖讀不到：店裡的標誌放在白紙上 */
 .shot > .shot-i.is-miss, .thumb.is-photo > .is-miss { width: 100% !important; height: 100% !important; object-fit: contain; padding: 14%; background: var(--paper); mix-blend-mode: normal !important; }
 .thumb.is-photo > .is-miss { padding: 6px; }      /* 小格圖的留白要寫死：% 是照外面那一排的寬度算，會把格子撐大 */
