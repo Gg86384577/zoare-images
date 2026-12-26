@@ -291,7 +291,7 @@ function slimAll(items, isExpired) { // 下單、購物車用：含少量的虛�
   SLIMA = L.concat(L.filter((x) => x.su).map(sgItem)); SLIMA_SRC = L;
   return SLIMA;
 }
-// 少量的進價門檻：第二貨源每品牌折後 ¥30,000；系統進價是照 65 折記的，換算回來
+// 少量叫貨的門檻（日幣，換算成商品檔記的那一種價格）
 export const sgNeed = (jpy) => Math.ceil(PRICE.few * (jpy || 0.21));
 // 成本只記在伺服器端（WeakMap），不會跟著 slim 清單送到客人瀏覽器
 const COST = new WeakMap();
@@ -1311,7 +1311,7 @@ export async function costFactors(env, batches) {
   for (const b of batches || (await listBatches(env, 200))) if (b.cost && b.cost.est > 0) { const f = b.cost.nt / b.cost.est; for (const id of b.orders) F.set(id + "|" + b.m, f); }
   return F;
 }
-// 內部成本折扣（只影響報表淨利，不影響售價／湊單進度）：三麗鷗日幣商品實際 55 折進貨，售價仍照 65 折計算
+// 這幾個系列報表的淨利要另外算（PRICE.real）；不影響售價和湊單進度
 const COST_RULE = { re: /三麗鷗|Sanrio|Hello Kitty|美樂蒂|酷洛米|大耳狗|布丁狗|帕恰狗|人魚漢頓|雙子星|山姆企鵝|大眼蛙|酷企鵝|可樂鈴|巧克力貓|優莎娜|栗子兔/, skip: /^(景品|日本現貨|萬代|RE-MENT|GPS)/ };
 let RAWK_SRC = null, RAWK_MAP = null;
 function RAWK(items) { if (RAWK_SRC !== items) { RAWK_SRC = items; RAWK_MAP = new Map(items.map((x) => [keyOf(x), x])); } return RAWK_MAP; }

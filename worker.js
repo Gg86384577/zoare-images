@@ -37,8 +37,8 @@ const PHOTO_MODEL = "claude-sonnet-5-5"; // 照片辨識（要讀目錄上的小
 const BUILD_TAG = "ai-guard-1";
 // 自由聊天：常見問題走 FAQ；其餘才呼叫 Claude。紅線或超出範圍改轉老闆，不把沒核對的內容傳給客人。
 const AI_CHAT = true;
-const CATALOG_VERSION = "20261215-0945";
-const CATALOG_SHA = "2643ef650fe1a59ac97c0154bbfdb64bbf960239"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
+const CATALOG_VERSION = "20261215-0945L";
+const CATALOG_SHA = "3981826ce80e1dbce3af37233ac7c5caa152878d"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
 // 真人接手後，客人超過 15 分鐘沒再傳訊息，機器人才重新接手
 const HANDOFF_MINUTES = 15;
 // 報價後客人 30 分鐘沒動靜，自動傳一句「請問有興趣嗎～」（只傳一次）
@@ -188,9 +188,7 @@ function norm(s) {
 // ---------- 目錄 ----------
 let CATALOG = null, RAW_CATALOG = null, PRICED_WITH = "", LIVE_DAY = "";
 // ---------- 每日匯率自動計價 ----------
-// 每款商品的 pb 記錄計價基準：日幣商品＝日幣未稅價 y × 1.1 × 折扣 d（或已含稅折扣後金額 a）；人民幣商品＝稅後人民幣 a（盲盒再除以每盒 n 個）
-// 成本＝外幣金額 × 當天台銀匯率（日圓現金賣出、人民幣即期賣出），無條件進位
-// 加價（老闆 2026-11-19）：一般價＝成本＋成本×30%（最少 +25、最多 +80）；VIP＝成本＋成本×18%（最少 +15、最多 +50）
+// 每款商品照 pb 和當天台銀匯率（日圓現金賣出、人民幣即期賣出）計價，無條件進位。數字和規則在鎖裡（PRICE）；老闆看得到的說明在商家後台「設定」最下面
 const mkup = (cost, p, lo, hi) => Math.max(lo, Math.min(hi, Math.round(cost * p)));
 function priceItem(it, r) {
   const pb = it.pb;

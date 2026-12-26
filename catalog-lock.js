@@ -119,8 +119,8 @@ export const bookNotes = () => (BOOK && BOOK.notes) || "";
 export const forget = () => { PAIR = null; BOOK = null; BOOK_ID = ""; };
 
 // ---------- 計價規則 ----------
-// 數字以鎖裡的為準；沒有鎖的時候用這裡的
-export const PRICE = { tax: 1.1, g: [0.3, 25, 80], v: [0.18, 15, 50], real: 0.55 / 0.65, few: (30000 * 0.65) / 0.55 };
+// 數字都在鎖裡（網站打開鎖才填進來）。這裡是還沒打開的時候：g、v 空著＝不重算，用檔案裡的價格
+export const PRICE = { tax: 1, g: null, v: null, real: 1, few: 35455 };
 export function usePrice(r) {
   if (!r) return;
   const num = (x) => typeof x === "number" && x > 0, three = (x) => Array.isArray(x) && x.length === 3 && x.every(num);
