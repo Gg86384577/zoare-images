@@ -1741,6 +1741,8 @@ function retextOf(raw, f) {
 /** 講的是哪一條固定排程：只有一條就是它，好幾條就是剛剛才排的那一條。都對不出來就是 undefined */
 const lastRow = (rows) => (rows.length < 2 ? rows[0] : [...rows].sort((a, b) => (b.at || 0) - (a.at || 0)).find((r) => r.at));
 const FX_HARD = ["buy", "cost", "back", "quote", "every", "raw", "post"];
+/** 錢付了、貼文發了、訊息傳出去了：改不到了 */
+const wentOut = (t) => t.state === "done" || t.steps.some((x) => x.state === "done" && FX_HARD.some((id) => doesOne(x, [id])));
 /** 改口改到哪一件 → 一列一列（跟叫停一樣）：fix 那件改好重新做｜rule 固定排程的內容改了｜past 已經做完了。不是在改口、或對不到，就是 null */
 function fixIn(said, tasks, recurring, now) {
   const ok = /^(?:可以|好|行|ok|同意|沒問題)(?:了|啊|的|喔|，|,|\s)*(?:(?:但是?|不過|可是|只是)(?:，|,|\s)*(?=\S)|(?=[改換]))/i.exec(said), f = fixOf(ok ? said.slice(ok[0].length) : said);
@@ -1748,7 +1750,7 @@ function fixIn(said, tasks, recurring, now) {
   const every = parseRecur(f.head || "", now), kinds = f.does && !/^給/.test(f.does) ? offKinds(`不要${f.does}`) : [], price = /價[錢格]/.test(f.noun || "");
   const words = String(f.head || "").replace(RECUR_WORDS, " ").replace(new RegExp(`${DESK_DEED}|${FX_DO}|金額|數量|件數|剛剛|剛才|[那這筆件個張篇單則份給我把是]`, "gi"), " ").split(/[的，,\s]+/).filter(Boolean), deeds = offKinds(`不要${String(f.head || "").replace(RECUR_WORDS, "")}`);
   const of = f.to?.sum ? ["buy", "cost", "back", "quote"] : FX_HARD, fits = (steps, raw) => steps.some((x) => of.some((id) => doesOne(x, [id]))) && (!kinds.length || steps.some((x) => doesOne(x, kinds))) && (!deeds.length || !new RegExp(`${DESK_DEED}|${DUES}`, "i").test(f.head || "") || steps.some((x) => doesOne(x, deeds))) && (!price || steps.some((x) => doesOne(x, ["quote"]))) && words.every((w) => raw.includes(w)) && !!retextOf(raw, f);
-  const newest = [...tasks].sort((a, b) => (b.at || 0) - (a.at || 0)), open = every ? [] : newest.filter((t) => !["done", "cancelled"].includes(t.state) && fits(t.steps, t.raw)), spent = (t) => t.state === "done" || t.steps.some((x) => x.state === "done" && FX_HARD.some((id) => doesOne(x, [id])));
+  const newest = [...tasks].sort((a, b) => (b.at || 0) - (a.at || 0)), open = every ? [] : newest.filter((t) => !["done", "cancelled"].includes(t.state) && fits(t.steps, t.raw)), spent = wentOut;
   const rows = recurring.filter((r) => r.on !== false && (!every || (every.kind === r.rule.kind && String(every.days || every.day || "") === String(r.rule.days || r.rule.day || ""))) && fits(stepsFor(r.modules, r.text), r.text)), row = lastRow(rows);
   const bare = !f.was && !words.length, live = newest.filter((t) => !["done", "cancelled"].includes(t.state)), near = (t) => t === live[0] || now - (t.at || 0) < 30 * MIN;
   if (open[0] && bare && !near(open[0])) return null;      // 「改成 500」：很久以前交代的那一筆不會被改到
@@ -1799,13 +1801,18 @@ function holdsNew(said, tasks, now) {
   const mine = [...tasks].filter((x) => !x.from && !["done", "cancelled"].includes(x.state)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
   return mine && !["draft", "paused"].includes(mine.state) && now - (mine.at || 0) <= 10 * MIN ? { id: mine.id, title: mine.title, how: "pause" } : null;
 }
-export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: allRows = [], now = 0, settings } = {}) {
+export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: allRows = [], now = 0, settings, late = null } = {}) {
   const found = [], rest = [], asks = [], drop = [], vague = [], stopped = [], missed = [], { tasks, recurring } = nearBy(String(text || ""), allTasks, allRows);
   let auto = null, who = "", waiting = waitingKinds(allTasks);
   const latest = (of) => [...skills].filter((k) => (k.on !== false || k.from) && !drop.includes(k) && (!of || of(k))).sort(inTime).pop();
   // 「以後群發都直接發」「不對，是發文直接發」：上一句剛說的規矩說錯了，換成這一句
   const slip = RESAID.exec(String(text || "")), told = slip ? String(text).slice(slip[0].length) : "", wrong = told && askParts(told).length ? latest() : null, redo = !!wrong && !(now && now - (wrong.at || 0) > 30 * MIN) && !tasks.some((t) => (t.at || 0) > (wrong.at || 0));
   if (redo) text = STANDING.test(told) || !plainWords(askParts(told)[0].what) ? told : `以後${told}`;
+  // 剛剛那一件才交代出去，又補一句「等等，改成九百」「外套不要了」：改的是那一件，不是再做一件（mind.js 的 lateMind）
+  const last = late && now && !redo ? [...tasks].filter((t) => !t.from && t.state !== "cancelled").sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null, turned = last && last.state !== "done" && now - (last.at || 0) <= 30 * MIN ? late(String(text || ""), last.raw) : null;
+  if (turned?.off) stopped.push({ id: last.id, title: last.title, how: last.state === "draft" ? "drop" : turned.soft ? "pause" : "cancel" });
+  else if (turned) { if (wentOut(last)) missed.push({ text: String(text).trim(), past: last.title, paid: true }); else stopped.push({ id: last.id, title: last.title, how: "fix", text: turned.text, name: cleanTitle(turned.text) }); }
+  if (turned) text = "";
   const slipped = !redo && fixIn(String(text || "").trim(), tasks, recurring, now);
   for (const said of slipped ? [String(text).trim()] : splitSay(text)) {
     const { tasks, recurring } = nearBy(said, allTasks, allRows);

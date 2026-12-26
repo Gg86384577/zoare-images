@@ -14,7 +14,7 @@ import { stagesOf } from "./stages.js";
 import { takeProjects, takeNotes, whereIs, getProject, PLACES, goneIn, placesToOpen, canOpen } from "./memory.js";
 import { chiefName, teamOf, teamCount, takeDuty, dutySay, namedIn, matesByModule } from "./crew.js";
 import { takeDaily, dailySay } from "./dailysay.js";
-import { mindOf } from "./mind.js";
+import { mindOf, lateMind } from "./mind.js";
 import { isReal, twinOf } from "./console.js";
 import { onceHere } from "./work.js";
 import { dur } from "../core/format.js";
@@ -142,7 +142,7 @@ export function understand(text, state, now, { asJob = false, pick = "", ask = f
   const raw = cleanSay(text), mind = mindOf(raw, { asJob }), { moves, rest: said0 } = takeDuty(mind.text), { turns, rest: said } = asJob || pick ? { turns: [], rest: said0 } : takeDaily(said0, state), { names, rest: told, open = "", shut = [], lost = [] } = takeProjects(said), { notes, rest: words, gone = [] } = takeNotes(told, { into: names.length ? "new" : "" });
   const out = { kind: "huh", text: raw, duty: moves, daily: turns, projects: names, open, shut, lost, notes, skills: [], task: null, ask: "", where: null, kinds: [], why: "", asked: null, lookup: false, alone: false, drop: [], auto: null, vague: [], stopped: [], missed: [] };
   // 規則歸規則、要做的事歸要做的事；規則先假裝存好，這件事才套得到
-  const { found, todo: jobs, asks, drop, auto, vague, stopped, missed: left } = sortSay(words, { ...state, now }), missed = [...mind.took, ...left], todo = asJob || pick ? [...jobs, ...asks] : jobs;
+  const { found, todo: jobs, asks, drop, auto, vague, stopped, missed: left } = sortSay(words, { ...state, now, late: asJob || pick ? null : lateMind }), missed = [...mind.took, ...left], todo = asJob || pick ? [...jobs, ...asks] : jobs;
   if (!makesSense(raw) && !stopped.length && !missed.length && !shut.length && !lost.length && !moves.length && !turns.length && !notes.length && !gone.length) return out;
   const kept = state.skills.map((k) => (drop.includes(k) ? { ...k, on: false } : k));
   const { skills, saved } = learn(auto === null ? kept : switchAuto(kept, auto, now), found, now, (n) => `say${n}`);

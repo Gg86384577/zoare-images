@@ -160,12 +160,12 @@ function redone(t, h, s, now) {
  *   recurring — 固定排程（「每天九點…」），也一樣
  *   back   — 復原用（undoRules）
  */
-export function give(text, { asked = null, asJob = false, doubt = "" } = {}) {
+export function give(text, { asked = null, asJob = false, doubt = "", late = null } = {}) {
   const raw = toHant(text).trim();
   if (!raw) return { skills: [], task: null, plan: null, drop: [], auto: null, vague: [], stopped: [], missed: [] };
   const now = clockNow();
   // 一句一句拆開看（規則和要做的事用逗號連在一起說，也分得出來）
-  const s0 = S(), { found, todo: jobs, asks, drop, auto, vague, stopped, missed } = sortSay(raw, { ...s0, now }), todo = asJob ? [...jobs, ...asks] : jobs;      // 在問規矩的，他說了「這是要交代的事」才算一件事
+  const s0 = S(), { found, todo: jobs, asks, drop, auto, vague, stopped, missed } = sortSay(raw, { ...s0, now, late: asJob ? null : late }), todo = asJob ? [...jobs, ...asks] : jobs;      // 在問規矩的，他說了「這是要交代的事」才算一件事
   let s = s0;
   // 「取消群發」「全部停下來」：正在做的停下來（按「復原」會接著做）
   for (const h of stopped) s = h.how === "drop" ? withFeed({ ...s, tasks: s.tasks.filter((t) => t.id !== h.id) }, "info", `不做了：${h.title}`)

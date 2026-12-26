@@ -12,7 +12,7 @@ import { matchModules, tuckIn } from "./dispatch.js";
 import { takeDuty, giveDuty, undoDuty } from "./crew.js";
 import { askedIn } from "./say.js";
 import { takeDaily, turnDaily, undoDaily } from "./dailysay.js";
-import { mindOf } from "./mind.js";
+import { mindOf, lateMind } from "./mind.js";
 
 /** 交代一句話。pick＝聽不出要交給誰的時候，他指定的功能；asJob＝他說了「這是要交代的事」，問句也照做。started 由畫面填（confirmPlan 回傳的），復原才知道要收回哪一件 */
 export function handOver(text, pick = "", { asJob = false } = {}) {
@@ -22,7 +22,7 @@ export function handOver(text, pick = "", { asJob = false } = {}) {
   const openAll = (list) => { for (const n of list) { const r = openProject(n); if (r) projects.push(r); else noRoom.push(n); } };
   openAll(names);
   const { notes, rest } = takeNotes(words, { into: projects[0]?.project.id }), noted = notes.length ? keepNotes(notes).back : null;
-  const got = rest ? give(rest, { asked: asJob || pick ? null : askedIn, asJob: asJob || !!pick, doubt: mind.doubt }) : { skills: [], task: null, back: null, drop: [], auto: null, vague: [], stopped: [], missed: [] };
+  const got = rest ? give(rest, { asked: asJob || pick ? null : askedIn, asJob: asJob || !!pick, doubt: mind.doubt, late: lateMind }) : { skills: [], task: null, back: null, drop: [], auto: null, vague: [], stopped: [], missed: [] };
   const to = got.task && tuckIn(got.task.raw)?.to;
   if (to && placeNew(to)) openAll([to]);                  // 「把退款單放到聖誕專案」：那個專案還沒有，順便開好
   openAll(got.skills.flatMap(placesToOpen));      // 「以後聖誕的圖都放聖誕專案」：那個專案還沒有，順便開好
