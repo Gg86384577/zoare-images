@@ -65,7 +65,7 @@ export function Cover({ line, goods, tier, title, news, onPatch }) {
     const tab = nav.tabEl("cart");
     flyTo(stage.lastElementChild?.img, tab).then(() => bump(tab?.querySelector(".ic")));
     const total = cartAdd(item.id, unit);
-    toast(total > unit ? `購物車裡這款共 ${total} 個` : `已加入 ${unit} 個`, { icon: "cart", action: "去看看", onAction: () => nav.tab("cart") });
+    toast(total > unit ? `購物車裡這款共 ${total} 個` : `已加入 ${unit} 個`, { icon: "cart", kind: "cart", action: "去看看", onAction: () => nav.tab("cart") });
   };
   const mark = () => { talks.forEach((x, k) => x.classList.toggle("is-on", k === i)); thumbs.forEach((b, k) => b.setAttribute("aria-pressed", String(k === i))); };
 

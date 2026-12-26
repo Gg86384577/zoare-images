@@ -9,7 +9,8 @@ import { payRows } from "../js/data/paytext.js";
 import { poolLabels } from "../js/data/rules.js";
 import * as C from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
-import { pageOf } from "../js/core/shot.js";
+import { hasCut, pageOf, shotRatio, shotSrc } from "../js/core/shot.js";
+import { canLead, photoKey } from "../js/data/cut.js";
 import { lineTwo } from "../js/shop/parts.js";
 import { mdTw, mdhmTw } from "../js/core/format.js";
 
@@ -169,6 +170,19 @@ test("整份合起來：少了哪一份都還能開；會員方案、沒有價�
   assert.deepEqual(c.cats.filter((x) => x.line !== "jp").map((x) => [x.id, x.count]), [["w-kr", 1], ["dg-jp", 1]]);
   assert.deepEqual(G.buildCatalog({}, { now: NOW }).items, []);
   assert.doesNotMatch(JSON.stringify(c), FORBIDDEN);
+});
+
+test("自動去背照：三區都對得上；店裡換過照片的、清單壞掉或沒拿到，照舊放原本的照片", () => {
+  const base = "https://shop.test", women = [{ id: "R1", n: "外套", c: "kr", p: 500, sz: "F", co: "黑", img: "https://pics.test/r1.jpg" }], daigou = { products: [proxy({ image: "https://pics.test/ck.jpg", images: ["https://pics.test/ck.jpg"] })] };
+  const all = { catalog: [raw(), raw({ k: "p2" }), raw({ k: "p3" })], women, daigou }, plain = G.buildCatalog(all, { now: NOW, base }), of = (c, id) => c.items.find((x) => x.id === id), key = (id) => photoKey(of(plain, id).img.replace(base, ""));
+  assert.ok(plain.items.every((x) => !hasCut(x) && shotSrc(x) === x.img && canLead(x)));
+  const week = { cuts: { p1: [300, 400, key("p1"), 1], p2: [900, 300, "old", 1], R1: [300, 900, key("R1"), 0], CK1: [500, 500, key("CK1"), 1], 不認得: [1, 1, "a", 1] }, no: { p3: ["一張圖好幾樣", key("p3")] } };
+  const c = G.buildCatalog({ ...all, week }, { now: NOW, base });
+  assert.equal(shotSrc(of(c, "p1")), `${base}/app/media/week/p1.webp`);
+  assert.equal(shotRatio(of(c, "p1")), 0.75);
+  assert.ok(pageOf(of(c, "p1")), "沒寫顏色的照角色分");
+  assert.deepEqual(["p1", "p2", "p3", "R1", "CK1"].map((id) => [hasCut(of(c, id)), canLead(of(c, id))]), [[true, true], [false, true], [false, false], [true, false], [true, true]]);
+  for (const bad of [null, "壞掉", { cuts: [] }, { cuts: { p1: [0, 0, key("p1"), 1] } }, { cuts: { p1: { x: 1 } }, no: "壞" }]) assert.deepEqual(G.buildCatalog({ ...all, week: bad }, { now: NOW, base }).items, plain.items);
 });
 
 /* ------------------------------------------------------------------ 查商品：用正式版的資料 */

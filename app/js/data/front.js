@@ -4,7 +4,7 @@
 //   封面跟著店裡走：這週上了什麼就放什麼，不用有人去換（老闆 12/26：每週都會更新）。
 //   店裡沒有的那一段就回空的，畫面整段不放，不留空格子。
 //   挑圖：有去背照的先（商品直接放在紙上，整個看得到）；娃娃、吊飾、包這種立得住的先，貼紙、卡片這種扁的不當封面。
-import { CUTS } from "./cuts.js";
+import { canLead, cutOf } from "./cut.js";
 import { listItems, listPools, hotItems, closingSoon, clearance } from "./catalog.js";
 import { badgeOf, dgState, poolView, unitOf } from "./rules.js";
 import { sizeShort, sizesText } from "./size.js";
@@ -16,27 +16,34 @@ const DAY = 86400000;
 /* ---------------------------------------------------------------- 挑圖 */
 
 const STAND = ["絨毛娃娃", "吊飾・鑰匙圈", "包袋・收納", "盒玩・盲盒", "生活雜貨", "雨傘雨具"];
-const FLAT = /貼紙|卡片|賀卡|立牌|便條|膠帶|明信片|筆記|資料夾|海報|毛巾|手帕|壓克力|亞克力|登山扣|掛繩|磁鐵/;
+const FLAT = /貼紙|貼|卡片|賀卡|立牌|便條|膠帶|明信片|筆記|記事|速寫|資料夾|海報|掛畫|掛軸|毛巾|手帕|圍裙|壓克力|亞克力|登山扣|掛繩|磁鐵|徽章|胸章|透明卡|拉鍊袋/;
 /** 放大好不好看：越小越好 */
 const standing = (it) => (FLAT.test(it.name) ? 9 : STAND.includes(it.type) ? STAND.indexOf(it.type) : 7);
+/** 認得出來的角色先：分在「其他」的放後面 */
+const known = (it) => (it.cat === "其他" ? 1 : 0);
 /** 去背照的寬高比；沒有去背照是 0 */
-const shape = (it) => { const c = CUTS[it.id]; return c ? c[0] / c[1] : 0; };
+const shape = (it) => { const c = cutOf(it); return c ? c[0] / c[1] : 0; };
 const between = (x, a, b) => x >= a && x <= b;
 /** 真的有照片的（還沒有照片的商品，店裡先放字標） */
 const pictured = (it) => !!it.img && !it.img.endsWith("logo-cat.png");
 /** 首頁先放有照片的；有照片的不到兩個，沒照片的才補上 */
 const seen = (list) => { const a = list.filter(pictured); return a.length >= 2 ? a : list; };
 
+/** 封面放得下的寬高比 [最窄, 最寬]：太寬的（一整排、筆袋）放上去會變得很小 */
+const FIT = { jp: [0.45, 1.5], women: [0.2, 0.72], daigou: [0.45, 1.9] };
+
 /**
  * 封面的主角：最多 n 個。same(item) 一樣的只放一個（一個角色一個），這樣還不到 least 個才放第二個。
- * 去背照有三個以上就只用去背照：紙上直接放商品、旁邊又一張照片，看起來會亂。fit 是這個版面放得下的寬高比 [最窄, 最寬]
+ * 去背照有三個以上就只用去背照：紙上直接放商品、旁邊又一張照片，看起來會亂。fit 是這個版面放得下的寬高比 [最窄, 最寬]。
+ * 真的不夠了，才用去背照太小、太寬的，最後才是去背沒過的（照片上有字、缺一塊…）
  */
-function stars(list, n, { fit = [0.45, 1.9], same = (it) => it.series || it.id, least = 3 } = {}) {
-  const rows = list.filter((it) => pictured(it) && !it.quote), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
-  const line = from.map((it, i) => [shape(it) ? 0 : 1, standing(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((x) => x[3]);
+function stars(list, n, { fit = FIT.jp, same = (it) => it.series || it.id, least = 3 } = {}) {
+  const pics = list.filter((it) => pictured(it) && !it.quote), rows = pics.filter(canLead), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
+  const line = from.map((it, i) => [shape(it) ? 0 : 1, standing(it) + known(it) * 2, i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((x) => x[3]);
   const used = new Set(), out = [], rest = [];
   for (const it of line) { const k = same(it); if (used.has(k)) rest.push(it); else { used.add(k); out.push(it); } if (out.length >= n) return out; }
-  return [...out, ...rest].slice(0, Math.max(out.length, least));
+  const spare = pics.filter((it) => !from.includes(it));
+  return [...out, ...rest, ...spare.filter((it) => !it.uncut), ...spare.filter((it) => it.uncut)].slice(0, Math.max(out.length, least));
 }
 
 /* ---------------------------------------------------------------- 寫字 */
@@ -48,13 +55,21 @@ export function unitShort(item, opts) {
   return item.boxed ? `${item.type === "盒玩・盲盒" ? "整盒" : "整箱"} ${u} 個` : `${u} 個起`;
 }
 
+/** 店裡有些品名是從表格轉來的，字中間多一個空格（「美 樂蒂」「粉 色」「（星星款 ）」）：認得出來的接回去 */
+export function plainName(item) {
+  const who = item.series || "", s = item.name.replace(/([（(「【])\s+/g, "$1").replace(/\s+([）)」】])/g, "$1").replace(/(^|[^\u4e00-\u9fff])([\u4e00-\u9fff]) 色/g, "$1$2色");
+  return /^[\u4e00-\u9fff]{2,}$/.test(who) ? s.replace(new RegExp([...who].join(" ?"), "g"), who) : s;
+}
+
 /** 封面上的大標：「（韓國正版）」這種說明、尺寸、「｜」後面一長串的介紹拿掉（下面那一行、商品頁會寫）；後面已經有角色的名字，前面的「三麗鷗」就不用再寫 */
 export function coverName(item) {
-  let s = item.name.replace(/\s*[（(][^（()）]*(?:正版|授權|現貨|預購)[^（()）]*[）)]/g, "");
+  let s = plainName(item).replace(/\s*[（(][^（()）]*(?:正版|授權|現貨|預購)[^（()）]*[）)]/g, "");
   const [head] = s.split(/\s*[｜|]\s*/);
   if ([...head].length >= 6) s = head;
   if (sizeShort(item)) s = s.replace(/(.?)\s*\d+(?:\.\d+)?\s*cm(?:\s+(.)|$)/i, (_, a, b = "") => (b && !(HAN.test(a) && HAN.test(b)) ? `${a} ${b}` : a + b));
-  const [first, ...rest] = s.trim().split(/\s+/), tail = rest.join(" ");
+  const [first, ...rest] = s.trim().split(/\s+/);
+  if (rest.length > 1 && rest[rest.length - 1] === first) { rest.pop(); s = [first, ...rest].join(" "); }      // 「花丸小幽靈 毛絨夾 花丸小幽靈」：頭尾一樣的只寫一次
+  const tail = rest.join(" ");
   return first === "三麗鷗" && item.series !== first && tail.includes(item.series) ? tail : s.trim();
 }
 
@@ -121,27 +136,39 @@ export function orderSay() {
 /** 這些不是一個角色，是一整類，找角色的時候不放 */
 const MANY = /^(?:三麗鷗|迪士尼|動漫角色|平成懷舊|吊飾|盲盒|其他|綜合)$|雜貨|^[^\p{L}]/u;
 
-/** 找角色：商品最多的 n 個角色，同一家的最多一半，其他的才露得出來。[{ name, item }]，item 是拿來當圖的那一個 */
-function faces(all, n) {
+/** 商品最多的 n 個角色，同一家的最多一半，其他的才露得出來。[{ name, list 這個角色有照片的商品 }] */
+function roles(all, n) {
   const m = new Map();
   for (const it of all) {
     if (!it.series) continue;
     let s = m.get(it.series);
-    if (s === undefined) m.set(it.series, (s = MANY.test(it.series) ? null : { name: it.series, cat: it.cat, count: 0, item: null, score: 99 }));
+    if (s === undefined) m.set(it.series, (s = MANY.test(it.series) ? null : { name: it.series, cat: it.cat, count: 0, list: [] }));
     if (!s) continue;
     s.count += 1;
-    const r = shape(it), score = (r ? (between(r, 0.5, 1.5) ? 0 : 10) : 20) + standing(it);
-    if (pictured(it) && score < s.score) { s.score = score; s.item = it; }
+    if (pictured(it)) s.list.push(it);
   }
   const out = [], per = new Map();
-  for (const s of [...m.values()].filter((x) => x?.item).sort((a, b) => b.count - a.count)) {
+  for (const s of [...m.values()].filter((x) => x?.list.length).sort((a, b) => b.count - a.count)) {
     const k = per.get(s.cat) || 0;
     if (k >= n / 2) continue;
     per.set(s.cat, k + 1);
-    out.push({ name: s.name, item: s.item });
+    out.push(s);
     if (out.length >= n) break;
   }
   return out;
+}
+
+/** 分數最低的那一個（一樣的話，前面的） */
+const least = (list, score) => list.reduce((best, it) => { const s = score(it); return !best || s < best[0] ? [s, it] : best; }, null)?.[1];
+
+/** 找角色：[{ name, item }]，item 是拿來當圖的那一個：有去背照的、立得住的先 */
+const faces = (all, n) => roles(all, n).map((s) => ({ name: s.name, item: least(s.list, (it) => { const r = shape(it); return (r ? (between(r, 0.5, 1.5) ? 0 : 10) : 20) + standing(it); }) }));
+
+/** 新品：七天內有三款以上就叫這週，不然看三十天內的 */
+function ipNews(now) {
+  const all = listItems({ line: "jp", fold: true, sort: "new" }), fresh = all.filter((it) => !it.clr), within = (d) => fresh.filter((it) => now - it.added <= d * DAY);
+  const seven = within(7), week = seven.length >= 3;
+  return { all, fresh, week, recent: week ? seven : within(30) };
 }
 
 /** 跳樓大拍賣放哪幾個：同一款、不同角色的排在一起，看起來才是一組 */
@@ -155,8 +182,7 @@ function clearOf(n) {
  * { total 全部幾款, goods 封面, news: { n, week } 新品幾款（七天內有三款以上才叫這週）, faces 角色, closing 快結單, clear 跳樓大拍賣, hot 熱賣 }
  */
 export function ipFront(now = Date.now()) {
-  const all = listItems({ line: "jp", fold: true, sort: "new" }), fresh = all.filter((it) => !it.clr), within = (d) => fresh.filter((it) => now - it.added <= d * DAY);
-  const seven = within(7), week = seven.length >= 3, recent = week ? seven : within(30), goods = stars(recent, 5);
+  const { all, fresh, recent, week } = ipNews(now), goods = stars(recent, 5);
   return {
     total: all.length,
     goods: goods.length >= 3 ? goods : stars(fresh.slice(0, 80), 5),
@@ -174,7 +200,7 @@ const LOOKS = [["褲裝", /褲裝/], ["裙裝", /裙裝/], ["針織", /針織/],
 
 /** { total, quotes 私訊報價幾款, goods 封面（直的去背照）, looks 找款式 [{ name, q, item }], more 有標價的新款 } */
 export function womenFront() {
-  const all = listItems({ line: "women", sort: "new" }), priced = all.filter((it) => !it.quote), goods = stars(priced, 4, { fit: [0.2, 0.72], same: (it) => it.type, least: 4 });
+  const all = listItems({ line: "women", sort: "new" }), priced = all.filter((it) => !it.quote), goods = stars(priced, 4, { fit: FIT.women, same: (it) => it.type, least: 4 });
   const on = new Set(goods.map((it) => it.id)), looks = [];
   for (const [q, test] of LOOKS) {
     const list = all.filter((it) => pictured(it) && test.test(it.type)), item = list.find((it) => !on.has(it.id) && !looks.some((x) => x.item.id === it.id)) || list[0];
@@ -192,7 +218,37 @@ export function daigouFront(now = Date.now()) {
   for (const it of all) by[dgState(it, now)].push(it);
   const end = (it) => it.dg.closeAt || Infinity, closing = by.open.filter((it) => it.dg.closeAt).sort((a, b) => end(a) - end(b)), always = by.open.filter((it) => !it.dg.closeAt);
   // 封面先放「商品款已含代買」的：只收代購費的，大大的數字會被看成商品的價格
-  const buy = [...always, ...closing].filter((it) => it.dg.mode !== "self"), goods = stars(buy.length ? buy : by.open.length ? by.open : by.soon, 3, { same: (it) => it.id });
+  const buy = [...always, ...closing].filter((it) => it.dg.mode !== "self"), goods = stars(buy.length ? buy : by.open.length ? by.open : by.soon, 3, { fit: FIT.daigou, same: (it) => it.id });
   const on = new Set(goods.map((it) => it.id));
   return { total: all.length, open: by.open.length, goods, closing: seen(closing).slice(0, 4), always: seen(always.filter((it) => !on.has(it.id))).slice(0, 6), soon: by.soon.sort((a, b) => (a.dg.openAt || Infinity) - (b.dg.openAt || Infinity)), closed: by.closed.sort((a, b) => end(b) - end(a)) };
+}
+
+/* ---------------------------------------------------------------- 每週自動去背 */
+
+/** 照順序輪流：每個角色先各拿一個，再各拿第二個…… */
+function turns(list, same) {
+  const m = new Map();
+  for (const it of list) m.set(same(it), [...(m.get(same(it)) || []), it]);
+  const rows = [...m.values()], out = [];
+  for (let i = 0; out.length < list.length; i++) for (const r of rows) if (r[i]) out.push(r[i]);
+  return out;
+}
+
+/**
+ * 首頁現在會用到哪些商品的圖，照先後排好，給每週自動去背的工作用（tools/week）：[{ use 用在哪裡, need 要幾張好的, one 一個角色一張, items }]
+ * 照順序試，湊到 need 張就停。封面要大、要乾淨，所以多給一些讓它挑；熱賣、大拍賣是固定那幾個，好的就用、不好的首頁放原本的照片。
+ */
+export function weekWants(now = Date.now()) {
+  const { all, fresh, recent } = ipNews(now), pool = recent.length >= 3 ? recent : fresh.slice(0, 80), role = (it) => it.series || it.id;
+  const good = (list) => list.filter((it) => pictured(it) && !it.quote && standing(it) < 9).map((it, i) => [standing(it) + known(it) * 2, i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  const women = listItems({ line: "women", sort: "new" }).filter((it) => pictured(it) && !it.quote), dg = listItems({ line: "daigou" }).filter((it) => pictured(it) && dgState(it, now) !== "closed");
+  return [
+    { use: "封面", need: 7, one: true, fit: FIT.jp, items: turns(good(pool), role).slice(0, 90) },
+    ...roles(all, 8).map((s) => ({ use: "角色", need: 1, name: s.name, items: good(s.list).slice(0, 8) })),
+    { use: "熱賣", need: 99, items: hotItems("jp", 5).filter(pictured) },
+    { use: "快結單", need: 99, items: closingSoon(4, now).filter(pictured) },
+    { use: "大拍賣", need: 99, items: clearOf(8) },
+    { use: "女裝", need: 99, items: women },
+    { use: "代購", need: 99, items: dg },
+  ].filter((x) => x.items.length);
 }

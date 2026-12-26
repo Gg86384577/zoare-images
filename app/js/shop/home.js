@@ -424,7 +424,7 @@ export function CartButton() {
  */
 export function addWithFx(imgEl, cartBtn, add) {
   cartBtn.hold(true);
-  toast(add(), { icon: "bag" });
+  toast(add(), { icon: "bag", kind: "cart" });
   flyTo(imgEl, cartBtn).then(() => cartBtn.hold(false));
 }
 

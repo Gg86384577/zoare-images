@@ -4,8 +4,10 @@
 //   /shop/catalog         批發全部商品      /shop/hot    熱賣排行      /shop/clr    跳樓大拍賣還剩幾個
 //   /shop/pools           各組湊單進度      /shop/specs  尺寸、材質
 //   /women/app.json       女裝              /daigou/api/products  代購
+//   /app/media/week/list.json  每週自動去背的照片（沒有這一份，就放原本的照片）
 // 換好的樣子跟 app/data/catalog.json（示範資料）一樣，畫面不用知道資料從哪裡來。
 
+import { putCuts } from "../data/cut.js";
 import { poolLabels } from "../data/rules.js";
 const DAY = 86400000;
 
@@ -265,7 +267,7 @@ export function buildCatalog(raw, { now = Date.now(), base = "" } = {}) {
   for (const [c, x] of cats) x.count = seen.get(c).size;
   const rank = (c) => (c.id === "clr" ? 1 : c.id === "其他" ? 2 : 0);
   const extra = (list, defs, line) => defs.map(([id, name]) => ({ id, name, line, img: list.find((it) => it.cat === id)?.img, count: list.filter((it) => it.cat === id).length })).filter((c) => c.count);
-  const items = [...jp, ...women, ...daigou];
+  const items = putCuts([...jp, ...women, ...daigou], raw.week, base);
   return { version: 3, built: "live", fold: true, missed: ["women", "daigou"].filter((k) => !raw[k]), items, pools: poolsOf(jp, raw.pools?.pct),
     cats: [...[...cats.values()].sort((a, b) => rank(a) - rank(b) || b.count - a.count), ...extra(women, W_CATS, "women"), ...extra(daigou, [["dg-jp", "日本代購"], ["dg-kr", "韓國代購"]], "daigou")] };
 }

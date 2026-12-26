@@ -36,7 +36,8 @@ function sampleViews() {
 
 /** 現在這家店：shopNow()＝存好的樣子；shopNow({ look })＝換一套裝潢看看；store＝還沒開店時先給店名；samples＝沒商品時用樣品撐場面 */
 export function shopNow({ look, store, samples = false } = {}) {
-  const s = seller.get(), views = listingsView({ onlyOn: true });
+  // 每週自動去背的照片只有首頁、逛街用：客人的手機點連結進店裡看到的是原本的照片，這裡也要一樣
+  const s = seller.get(), views = listingsView({ onlyOn: true }).map((v) => (v.item.cut ? { ...v, item: { ...v.item, cut: null } } : v));
   return { store: store || s.store, look: look || s.look, views: views.length || !samples ? views : sampleViews(), pickups: s.pickups.filter((p) => p.on), deadlineText: s.deadlineText, logo: picOf("logo"), cover: picOf("cover") };
 }
 

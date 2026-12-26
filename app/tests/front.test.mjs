@@ -32,6 +32,10 @@ test("封面的字：說明、尺寸、一長串介紹拿掉，下面那一行�
   assert.equal(F.coverName(getItem("p097")), "貓咪套裝美樂蒂玩偶");
   assert.equal(F.coverName({ name: "OFKIM 韓國戒指兩件組｜單結戒指 Single Knot Ring＋交織戒指" }), "OFKIM 韓國戒指兩件組");
   assert.equal(F.coverName({ name: "甲｜乙丙丁戊己" }), "甲｜乙丙丁戊己", "前面太短就整個留著");
+  assert.equal(F.coverName({ name: "花丸小幽靈 毛絨玩偶多用途夾 花丸小幽靈" }), "花丸小幽靈 毛絨玩偶多用途夾", "頭尾一樣的只寫一次");
+  assert.equal(F.coverName({ name: "甜夢小羊 毛絨鏡子 美 樂蒂", series: "美樂蒂" }), "甜夢小羊 毛絨鏡子 美樂蒂", "字中間多的空格接回去");
+  assert.equal(F.plainName({ name: "漂浮鑰匙扣 炸豬排（星星款 ） 粉 色" }), "漂浮鑰匙扣 炸豬排（星星款） 粉色");
+  assert.equal(F.plainName({ name: "收納盒 附 化妝包 S 色", series: "Hello Kitty" }), "收納盒 附 化妝包 S 色", "本來就分開寫的不要動");
   assert.match(F.coverSpec(getItem("p097"), NOW), /^韓國現貨・約 13 ?cm・1 個起$/);
   assert.equal(F.coverSpec({ line: "women", colors: ["藍", "黑"], sizes: ["S", "M", "L", "XL"] }), "藍、黑・S–XL");
   assert.equal(F.coverSpec({ line: "women", colors: ["白身深藍袖", "淺藍身深藍袖"], sizes: ["F"] }), "2 色・單一尺寸");
@@ -40,6 +44,38 @@ test("封面的字：說明、尺寸、一長串介紹拿掉，下面那一行�
     assert.ok(name && !/\d\s*cm|正版|undefined|null/.test(name), `${it.id} ${name}`);
     assert.ok(spec && !/undefined|null|NaN|・・|・$/.test(spec), `${it.id} ${spec}`);
   }
+});
+
+test("自動去背要做哪些：封面會用到的一定在裡面，一段一段有上限；沒照片、沒標價、結單的不做", async () => {
+  const wants = F.weekWants(NOW), of = (u) => wants.filter((w) => w.use === u), ids = (list) => list.flatMap((w) => w.items.map((it) => it.id));
+  assert.deepEqual(ids(of("封面")).slice(0, 4).sort(), ["p097", "p098", "p099", "p100"], "最新的先做");
+  assert.ok(of("封面")[0].one && of("封面")[0].need >= 5 && of("封面")[0].fit.length === 2);
+  assert.equal(of("角色").length, F.ipFront(NOW).faces.length);
+  for (const f of F.ipFront(NOW).faces) assert.ok(of("角色").some((w) => w.name === f.name), f.name);
+  for (const it of F.ipFront(NOW).goods) assert.ok(ids(of("封面")).includes(it.id), it.id);
+  for (const it of [...F.ipFront(NOW).hot, ...F.ipFront(NOW).closing, ...F.ipFront(NOW).clear, ...F.womenFront().goods, ...F.daigouFront(NOW).goods]) assert.ok(ids(wants).includes(it.id), it.id);
+  const all = wants.flatMap((w) => w.items);
+  assert.ok(new Set(all.map((it) => it.id)).size <= 250, "一次不要做太多張");
+  for (const it of all) assert.ok(it.img && !it.quote, it.id);
+  // 沒照片（店裡先放字標）的、結單的不在裡面；整區都沒有商品也不會出錯
+  await shopWith((it) => (it.id === "p097" ? { ...it, img: "media/logo-cat.png" } : it.line === "women" ? null : it.id === "d03" ? { ...it, dg: { ...it.dg, closeIn: -5 } } : it));
+  const less = ids(F.weekWants(NOW));
+  assert.ok(!less.includes("p097") && !less.includes("d03") && !less.some((id) => id.startsWith("w")));
+  await shopWith(() => null);
+  assert.deepEqual(F.weekWants(NOW), []);
+  await ready();
+});
+
+test("封面不挑去背沒過的、太寬的；自動去背照要做的時候說可以放大的才放大", async () => {
+  const raw = (id) => RAW.items.find((it) => it.id === id), base = { ...raw("p028"), added: undefined };
+  // 四個沒有內建去背照的新商品：一個可以放大、一個不行、一個太寬、一個還沒做
+  const made = (id, more) => ({ ...base, id, name: `測試 ${id}`, img: `media/p/${base.id}.jpg`, addedAgo: 0, ...more });
+  await loadCatalog({ ...JSON.parse(JSON.stringify(RAW)), items: [made("x1", { series: "甲", cut: [400, 600, "", "x1.webp", true] }), made("x2", { series: "乙", cut: [400, 600, "", "x2.webp", false] }), made("x3", { series: "丙", cut: [900, 300, "", "x3.webp", true] }), made("x4", { series: "丁" }), made("x5", { series: "戊", uncut: true })] }, NOW);
+  assert.deepEqual(F.ipFront(NOW).goods.map((it) => it.id), ["x1", "x4", "x2"], "能放大的去背照最前面；還沒做的放原本的照片；不夠三個才用小的");
+  // 全部都沒過（整批照片上都有字）：還是要有封面
+  await loadCatalog({ ...JSON.parse(JSON.stringify(RAW)), items: ["y1", "y2", "y3", "y4"].map((id, i) => made(id, { series: `角色${i}`, uncut: true })) }, NOW);
+  assert.equal(F.ipFront(NOW).goods.length, 3);
+  await ready();
 });
 
 test("找角色：八個，一個角色一格，點進去真的找得到；一整類的（三麗鷗、日本雜貨）不算角色", () => {

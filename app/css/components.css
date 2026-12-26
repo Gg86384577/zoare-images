@@ -374,6 +374,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 /* ---------- 提示訊息：從上面滑下來的一條玻璃 ---------- */
 .toast-host { position: absolute; inset: calc(var(--safe-t) + 8px) 10px auto; z-index: 60; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 11px; min-height: 50px; padding: 7px 16px 7px 7px; border-radius: 18px; font-size: var(--fs-name); font-weight: 600; line-height: 1.4; animation: toast-in 380ms var(--slap) both; }
+.toast.is-same { animation: none; }
 .toast.is-out { animation: toast-out var(--t-base) var(--ease-out) both; }
 .toast > .ic { box-sizing: border-box; width: 36px; height: 36px; padding: 9px; border-radius: 12px; background: var(--ink); color: var(--paper); }
 .toast > span { flex: 1; min-width: 0; }
