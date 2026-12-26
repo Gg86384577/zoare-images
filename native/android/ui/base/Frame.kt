@@ -133,7 +133,7 @@ val LocalPage = compositionLocalOf<Page0?> { null }
             if (reload != null) Refresh(reload) { body() } else body()
             CompositionLocalProvider(LocalBehind provides back) {
                 TopBar(title, p.past || p.stuck, p.scroll.value > with(den) { 6.dp.toPx() }, root, start, end, if (bar != null && p.stuck) bar else null)
-                val lift = maxOf(edge.bottom, 10.dp) + TAB; val seen = LocalSeen.current; if (float) DisposableEffect(seen, foot) { shell.lift = if (seen) foot - lift else 0.dp; onDispose { shell.lift = 0.dp } }
+                val lift = maxOf(edge.bottom, 10.dp) + TAB; if (dock != null && float) Lifts(foot - 16.dp)
                 if (dock != null && float) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = lift).onSizeChanged { foot = with(den) { it.height.toDp() } + lift + 16.dp }) { dock() }
                 else if (dock != null) Dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = with(den) { it.height.toDp() } }, if (root) lift else 0.dp, dock)
             }
@@ -169,8 +169,10 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 }
 /** 一打開就要開哪一張面板（通知帶過來的、拍照用的）：輪到這一頁在畫面上的時候拿走 */
 @Composable fun Opens(run: (String) -> Unit) { val shell = LocalShell.current; val seen = LocalSeen.current; val go by rememberUpdatedState(run); LaunchedEffect(shell.panel, seen) { if (seen && shell.panel.isNotEmpty()) { val p = shell.panel; shell.panel = ""; go(p) } } }
+/** 下面那條按鈕有多高（從螢幕最底下算起，含鍵盤）：跳出來的那句話停在它上面，不會蓋住要按的東西 */
+@Composable fun Lifts(high: Dp) { val shell = LocalShell.current; if (LocalSeen.current) DisposableEffect(high) { shell.lift = high; onDispose { shell.lift = 0.dp } } }
 /** 貼在最下面的購買單：一片白白的玻璃，上面兩個圓角。鍵盤打開的時候跟著上去 */
-@Composable fun Dock(mod: Modifier = Modifier, under: Dp = 0.dp, content: @Composable () -> Unit) { val e = LocalEdges.current; Box(mod.fillMaxWidth().padding(bottom = e.keys).glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.8f).padding(bottom = if (e.keys > 0.dp) 0.dp else maxOf(e.bottom, under))) { content() } }
+@Composable fun Dock(mod: Modifier = Modifier, under: Dp = 0.dp, content: @Composable () -> Unit) { val e = LocalEdges.current; val den = LocalDensity.current; var high by remember { mutableStateOf(0.dp) }; Lifts(high); Box(mod.onSizeChanged { high = with(den) { it.height.toDp() } }.fillMaxWidth().padding(bottom = e.keys).glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.8f).padding(bottom = if (e.keys > 0.dp) 0.dp else maxOf(e.bottom, under))) { content() } }
 
 /** 一段：標題（右邊可以有一句小字）＋內容 */
 @Composable fun Part(title: String, side: String? = null, sub: String? = null, mod: Modifier = Modifier, gap: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth(), Arrangement.spacedBy(gap)) {

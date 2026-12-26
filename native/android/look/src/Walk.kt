@@ -10,11 +10,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest          // 新的這一支：等大腦回答之後，會回到畫面那一條線上再繼續，跟真的手機一樣
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
 import javax.swing.SwingUtilities
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.*
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
@@ -49,16 +51,29 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     /** 整頁的字，還沒捲到的也算 */
     fun whole(): List<String> = t.onAllNodes(SemanticsMatcher("字") { it.layoutInfo.isPlaced && words(it).isNotEmpty() }).fetchSemanticsNodes(false).sortedBy { it.positionInRoot.y }.flatMap(::words)
     fun has(s: String) = find(s).isNotEmpty()
+    /** 勾起來、選到、打開的那一種嗎 */
+    fun on(s: String): Boolean = look(s).config.let { it.getOrNull(SemanticsProperties.Selected) ?: (it.getOrNull(SemanticsProperties.ToggleableState) == androidx.compose.ui.state.ToggleableState.On) }
     private fun wait(what: String, secs: Int, ok: () -> Boolean) { val end = System.nanoTime() + secs * 1_000_000_000L; while (true) { t.waitForIdle(); if (ok()) return; if (System.nanoTime() > end) throw Off("$what（等了 $secs 秒）。畫面上寫的：${all().joinToString("｜").take(900)}"); t.mainClock.advanceTimeByFrame(); Thread.sleep(8) } }
     fun see(vararg s: String, secs: Int = 10) { for (x in s) wait("看不到「$x」", secs) { has(x) } }
     fun gone(s: String, secs: Int = 10) = wait("「$s」還在", secs) { !has(s) }
     fun until(what: String, secs: Int = 10, ok: () -> Boolean) = wait(what, secs, ok)
+    /** 上面固定不動的那一塊有多高（裝潢頁的兩個小店面會擋住比較多） */
+    var roof = 130
     /** 捲到手指按得到的地方 */
     private fun bring(n: SemanticsNode) {
         var up: SemanticsNode? = n.parent; while (up != null && !up.config.contains(SemanticsActions.ScrollBy)) up = up.parent
         val by = up?.config?.getOrNull(SemanticsActions.ScrollBy)?.action ?: return; val tall = up.config.contains(SemanticsProperties.VerticalScrollAxisRange); val b = n.unclippedBounds(); val area = box(up)
-        if (tall) { val off = b.center.y - (area.top + area.height * 0.45f); if (b.top < 130 * K || b.bottom > low - (if (edges.keys.value > 0) 90 else 200) * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
+        if (tall) { val off = b.center.y - (area.top + area.height * 0.45f); if (b.top < roof * K || b.bottom > low - (if (edges.keys.value > 0) 90 else 200) * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
         t.waitForIdle()
+    }
+    /** 從這裡一路捲到最下面，看過的字全部收起來（長長的清單，還沒捲到的不會先畫出來） */
+    fun sweep(): Set<String> {
+        val seen = LinkedHashSet<String>()
+        repeat(20) {
+            val before = whole(); seen += before; val list = t.onAllNodes(SemanticsMatcher("可以上下捲的") { it.layoutInfo.isPlaced && it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }).fetchSemanticsNodes(false).maxByOrNull { it.size.height } ?: throw Off("這一頁不能捲")
+            t.runOnUiThread { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, 480 * K) }; t.waitForIdle(); if (whole() == before) return seen
+        }
+        return seen
     }
     private fun SemanticsNode.unclippedBounds() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
     /** nth＝第幾個，-1 是最後一個（面板上的在最後面） */
@@ -83,24 +98,26 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     }
     fun type(label: String, text: String, nth: Int = 0) { bring(node(label, nth, true)); val n = node(label, nth, true); val set = n.config.getOrNull(SemanticsActions.SetText)?.action ?: throw Off("「$label」不是可以打字的"); touch(n.unclippedBounds().center, label); t.runOnUiThread { set(androidx.compose.ui.text.AnnotatedString(text)) }; settle() }
     /** 按鍵盤上的「完成」，或往下撥收起來 */
-    fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; t.waitForIdle() }
+    fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; pass(400); if (writing() != null) throw Off("鍵盤收起來了，游標還留在格子裡") }
     /** 照片存起來（出錯的時候看） */
     fun shot(f: File) { val im = t.captureToImage(); f.writeBytes(Image.makeFromBitmap(im.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     fun check(ok: Boolean, what: String) { if (!ok) throw Off("$what。畫面上寫的：${all().joinToString("｜").take(900)}") }
     fun go(name: String, vararg p: Pair<String, Any?>) { t.runOnUiThread { shell.go(name, argsOf(*p)) }; until("「$name」沒有打開") { (shell.path.lastOrNull()?.name ?: shell.tab) == name } }
     fun back() { t.runOnUiThread { if (shell.path.isNotEmpty()) shell.back() }; t.waitForIdle() }
+    /** 直接叫大腦做一件事（示範資料、換身分），不是畫面上按得到的 */
+    fun act(name: String) { t.runOnUiThread { shell.run(name) }; t.waitForIdle() }
 }
 internal class Trip(val name: String, val run: Walker.() -> Unit)
 
 @OptIn(ExperimentalTestApi::class) fun main(a: Array<String>) {
-    val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); canBlur = false; var bad = 0; val list = TRIPS.filter { only == null || only.containsMatchIn(it.name) }
+    val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); canBlur = false; var bad = 0; val list = (TRIPS + MALLS).filter { only == null || only.containsMatchIn(it.name) }
     for (x in list) { val t0 = System.nanoTime(); val why = trip(x, to); if (why != null) bad++; println("${if (why == null) "✓" else "✗"} ${x.name}（${(System.nanoTime() - t0) / 100_000_000 / 10.0} 秒）${why?.let { "：$it" } ?: ""}") }
     println(if (list.isEmpty()) "沒有這一趟" else if (bad == 0) "${list.size} 趟都走完了" else "$bad 趟走不完"); System.exit(if (bad == 0 && list.isNotEmpty()) 0 else 1)
 }
 @OptIn(ExperimentalTestApi::class) private fun trip(x: Trip, to: File): String? {
     val desk = Desk(); var fault: Throwable? = null; var said: String? = null; val scope = CoroutineScope(Hand + SupervisorJob() + CoroutineExceptionHandler { _, e -> fault = e })
     try {
-        runSkikoComposeUiTest(Size(W * K, H * K), Density(K)) {
+        runSkikoComposeUiTest(Size(W * K, H * K), Density(K), testTimeout = 5.minutes) {
             val shell = Shell(desk, scope, TABS.map { it.first }, false) { hear -> Brain(desk, null, true, hear) }; val pics = Pics(desk, shell::picture); val w = Walker(this, shell, desk)
             setContent { CompositionLocalProvider { App(shell, pics, w.edges, still = System.getProperty("live") == null) } }
             try { x.run(w); fault?.let { throw it } } catch (e: Throwable) { said = (e as? Off)?.message ?: "$e\n${e.stackTrace.filter { "zoare" in it.className }.take(5).joinToString("\n")}"; try { w.shot(File(to, "✗${x.name}.png")) } catch (_: Throwable) {} }
@@ -111,7 +128,7 @@ internal class Trip(val name: String, val run: Walker.() -> Unit)
 }
 
 // ---------- 走哪幾趟 ----------
-private fun Walker.login() { see("用 LINE 登入"); tap("用 LINE 登入"); see("找商品", secs = 20) }
+internal fun Walker.login() { see("用 LINE 登入"); tap("用 LINE 登入"); see("找商品", secs = 20) }
 private val NAMES = mapOf("p031" to "牛仔布蝴蝶結掛件", "p079" to "校車造型面紙套")
 private fun Walker.add(id: String, times: Int) { go("product", "id" to id); until("換到「$id」那一頁") { all().any { NAMES.getValue(id) in it } }; pass(600); see("加入（"); repeat(times) { tap("多一組") }; tap("加入（"); see("已加入") }
 internal val TRIPS = listOf(
@@ -125,7 +142,7 @@ internal val TRIPS = listOf(
         tap("看每一樣"); see("收起來", "史努比 校車造型面紙套"); type("收件人", ""); type("手機", "123"); tap("送出訂單"); see("還有 2 個欄位要補"); check(shell.path.last().name == "checkout", "欄位沒填好也送出去了")
         type("收件人", "王小美"); type("手機", "0912345678"); tap("LINE Pay"); tap("銀行轉帳"); type("備註（選填）", "麻煩包好一點"); tap("送出訂單"); see("收到了", "銀行轉帳", "要付的金額")
         tap("複製帳號"); check(desk.copied.last().any(Char::isDigit), "帳號沒有複製到"); tap("複製金額"); check(desk.copied.last().all(Char::isDigit), "複製的金額不是數字：${desk.copied.last()}")
-        type("帳號後五碼", "123"); tap("回報匯款"); see("五"); check(!has("核對中"), "後五碼沒打完也回報了"); type("帳號後五碼", "12345"); tap("回報匯款"); see("後五碼", "核對中")
+        type("帳號後五碼", "123"); tap("回報匯款"); see("五"); check(!has("核對中"), "後五碼沒打完也回報了"); type("帳號後五碼", "12345"); tap("回報匯款"); see("後五碼", "核對中"); see("付好了", "已付金額", secs = 30)          // 示範的店過幾秒就會確認收到
         tap("看訂單"); see("進度紀錄", "買了什麼", "有問題？用 LINE 問我們"); check(shell.path.last().name == "order", "沒有到訂單頁")
     },
     Trip("購物車拿掉") {

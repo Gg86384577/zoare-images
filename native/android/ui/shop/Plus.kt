@@ -40,7 +40,7 @@ import tw.zoare.mall.brain.*
                     FieldBox("客人的留言", "例：小安 +2 美樂蒂吊飾", text, { v -> text = v; bad = null }, m.hint, bad, max = 6000, lines = 4, focus = focus, mod = Modifier.shake(times = shook))
                     H(10) {
                         if (m.demo) Btn("貼上示範留言", Kind.GHOST, Modifier.weight(1f), wide = true) { scope.launch { shell.ask<Words0>("plusSample")?.let { s -> text = s.text; shell.say("示範留言貼好了，按「自動整單」") } } }
-                        Btn("自動整單", if (strong) Kind.INK else Kind.SOFT, Modifier.weight(1f), "star", wide = true) { if (text.isBlank()) { bad = m.empty; shook++ } else { keys.clearFocus(); read = text; scope.launch { shell.act("plusRead", argsOf("text" to text)); delay(250); page.jump("draft") } } }
+                        Btn("自動整單", if (strong) Kind.INK else Kind.SOFT, Modifier.weight(1f), "list", wide = true) { if (text.isBlank()) { bad = m.empty; shook++ } else { keys.clearFocus(); read = text; scope.launch { shell.act("plusRead", argsOf("text" to text)); delay(250); page.jump("draft") } } }
                     }
                 }
             } else Part("先上架商品，才能整單") { T("整單是拿你上架的商品去對留言裡的品名。現在沒有在賣的商品。", tWord, Ink2); Btn("去上架商品", Kind.INK, tail = "arrow-r") { shell.go("library") } }

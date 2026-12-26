@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -61,6 +62,10 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
 @Composable fun App(shell: Shell, pics: Pics, edges: Edges, still: Boolean = false, layers: Layers = remember { Layers() }, peel: Peel = remember { Peel() }) {
     CompositionLocalProvider(LocalShell provides shell, LocalPics provides pics, LocalEdges provides edges, LocalStill provides still, LocalLayers provides layers) {
         val back = rememberBehind(); LaunchedEffect(Unit) { shell.open() }
+        // 安卓把鍵盤收起來，游標還留在那一格：這裡幫它放掉，「寫完離開那一格」才會跟 iPhone 一樣（存起來、收起來的東西再打開）。
+        // 換到另一格、有的手機鍵盤會閃一下再上來，所以等它真的收好了才放
+        val keys = LocalFocusManager.current; val typing = edges.keys > 0.dp; var typed by remember { mutableStateOf(false) }
+        LaunchedEffect(typing) { if (typing) typed = true else if (typed) { delay(260); typed = false; keys.clearFocus() } }
         Box(Modifier.fillMaxSize().background(Paper)) {
             // 面板、小視窗打開的時候，旁白只念最上面那一張，摸不到後面的
             fun hush(on: Boolean) = if (on) Modifier.clearAndSetSemantics {} else Modifier
@@ -71,8 +76,9 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
             CompositionLocalProvider(LocalBehind provides back) {
                 for (l in layers.list) key(l) { Box(Modifier.fillMaxSize().then(hush(l !== layers.list.last()))) { l.draw() } }
                 val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; FlightView((shown.indexOfFirst { it.first == "cart" } + 0.5f) / shown.size.coerceAtLeast(1))
-                // 鍵盤開著的時候，下面那條按鈕跟著上來了：這句話要在按鈕上面，不能蓋住它
-                val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) (if (shell.path.isEmpty()) 14.dp else 84.dp) else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp + shell.lift else 104.dp, label = "toast")
+                // 跳出來的那句話停在下面那條按鈕（購買單、合計、鍵盤）上面；面板開著的時候，留面板最下面那排按鈕的位置
+                val low = maxOf(edges.bottom, edges.keys)
+                val up by animateDpAsState(if (layers.list.isNotEmpty()) low + 90.dp else if (shell.stage != Shell.Stage.Inside) low + 24.dp else maxOf(shell.lift + 10.dp, edges.keys + 14.dp, edges.bottom + if (shell.path.isEmpty()) 92.dp else 40.dp), label = "toast")
                 Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }
             }
         }

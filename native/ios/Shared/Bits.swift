@@ -152,10 +152,19 @@ struct SpecRow<V: View>: View {
 
 /// 跳出來的一句話：玻璃膠囊，可以帶一顆按鈕，往下滑就收掉
 struct ToastView: View {
-    var up: CGFloat = 66               // 離下面多高（分頁列上面；面板裡是貼近底部）
+    var up: CGFloat?                   // 離下面多高。沒寫＝在分頁列上面；那一頁下面有一條按鈕，就停在那條上面
     @Environment(Shell.self) private var shell
     @State private var pull: CGFloat = 0
+    @State private var floor: CGFloat = 0
+    private var low: CGFloat { if let up { return up }; guard floor > 0, let deck = shell.decks.values.min() else { return 66 }; return max(66, floor - deck + 10) }
     var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.clear.frame(height: 0).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { floor = $0 }
+            said
+        }
+        .animation(.slap, value: low)
+    }
+    @ViewBuilder private var said: some View {
         if let t = shell.toast {
             HStack(spacing: 10) {
                 Image(systemName: Icon.name(t.icon)).font(.system(size: 15, weight: .bold))
@@ -164,7 +173,7 @@ struct ToastView: View {
             }
             .padding(.horizontal, 18).padding(.vertical, t.action == nil ? 13 : 3)
             .glass(Capsule())
-            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, up)
+            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, low)
             .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
             .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
             .id(t.id)

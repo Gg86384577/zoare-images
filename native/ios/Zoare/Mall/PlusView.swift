@@ -50,7 +50,7 @@ struct PlusView: View {
             FieldBox(label: "客人的留言", place: "例：小安 +2 美樂蒂吊飾", text: $text, hint: m.hint, bad: bad, max: 6000, lines: 4).focused($typing, equals: "text").modifier(Shake(times: shook))
             HStack(spacing: 10) {
                 if m.demo { Button("貼上示範留言") { sample() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
-                Button { run(m) } label: { Label("自動整單", systemImage: "wand.and.stars") }.buttonStyle(ZoButton(kind: strong ? .ink : .soft, wide: true))
+                Button { run(m) } label: { Label("自動整單", systemImage: "checklist") }.buttonStyle(ZoButton(kind: strong ? .ink : .soft, wide: true))
             }
         }
         .doneKey($typing).onChange(of: text) { _, _ in bad = nil }

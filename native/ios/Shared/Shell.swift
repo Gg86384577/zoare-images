@@ -46,6 +46,8 @@ struct Opening: Decodable, Equatable {
     var tab: String
     var paths: [String: [Route]] = [:]
     var toast: Toast? { didSet { if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
+    /// 現在看得到的那些「下面那條按鈕」的上緣在哪裡（Shared/Glass.swift 的 dock 記的）
+    var decks: [UUID: CGFloat] = [:]
     /// 正在去登入的那一種（Shared/Door.swift）；登入完要問的、兩個帳號合在一起的那一張
     var sign: SignIn?
     var old: Sure?

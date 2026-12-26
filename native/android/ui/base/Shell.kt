@@ -76,7 +76,7 @@ data class SignIn(val way: String, val want: String = "in")
     var flight by mutableStateOf<Shot?>(null)
     /** 帶去別的分頁的東西（例如從首頁帶著分類去逛逛） */
     val parcel = mutableStateMapOf<String, Args>()
-    /** 分頁列上面還浮著一塊（購物車的合計）：跳出來的那句話要再高一點 */
+    /** 現在這一頁下面那條按鈕有多高（Lifts 記的）：跳出來的那句話要停在它上面 */
     var lift by mutableStateOf(0.dp)
     /** 每張卡片的照片現在在畫面的哪裡：點進去的時候從那裡長大 */
     val spots = HashMap<String, Rect>()

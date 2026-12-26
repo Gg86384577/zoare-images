@@ -13,9 +13,9 @@ extension View {
     /// 貼在最下面的購買單：一片白白的玻璃，上面兩個圓角。頁面的字捲到底下不會透上來跟它疊在一起
     /// float＝它自己就是一張浮著的玻璃卡（購物車的合計），底下不再墊一層
     @ViewBuilder func dock<C: View>(float: Bool = false, @ViewBuilder _ bar: () -> C) -> some View {
-        if !float { safeAreaInset(edge: .bottom, spacing: 0) { bar().background { Slab() } } }
-        else if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0, content: bar) }
-        else { safeAreaInset(edge: .bottom, spacing: 0, content: bar) }
+        if !float { safeAreaInset(edge: .bottom, spacing: 0) { bar().background { Slab() }.modifier(Deck()) } }
+        else if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0) { bar().modifier(Deck()) } }
+        else { safeAreaInset(edge: .bottom, spacing: 0) { bar().modifier(Deck()) } }
     }
     /// 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃，字從底下過去不會跟 logo、標題疊在一起
     func crispTop() -> some View { modifier(CrispTop()) }
@@ -39,6 +39,18 @@ private struct ShyTabs: ViewModifier {
     }
 }
 
+/// 這一頁下面那條按鈕的上緣在螢幕的哪裡：跳出來的那句話停在它上面，不會蓋住要按的東西（ToastView 看的）
+private struct Deck: ViewModifier {
+    @Environment(Shell.self) private var shell
+    @State private var id = UUID()
+    @State private var top: CGFloat = 0
+    @State private var seen = false
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in top = y; if seen { shell.decks[id] = y } }
+            .onAppear { seen = true; if top > 0 { shell.decks[id] = top } }
+            .onDisappear { seen = false; shell.decks[id] = nil }
+    }
+}
 /// 購買單底下那片玻璃
 private struct Slab: View {
     private let shape = UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous)
