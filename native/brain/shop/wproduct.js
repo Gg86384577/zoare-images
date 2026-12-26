@@ -5,6 +5,7 @@ import { getItem, listItems } from "../../../app/js/data/catalog.js";
 import { liveTier } from "../../../app/js/data/session.js";
 import { priceOf, vipSave } from "../../../app/js/data/rules.js";
 import { chartOf } from "../../../app/js/data/size.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { colorsOf, sizesOf, sizeName, womenRule, comboSay, womenCta, quoteAsk, womenRows, WOMEN_SAY } from "../../../app/js/shop/wproduct.js";
 import { card } from "./card.js";
 import { headOf, row } from "./product.js";
@@ -27,7 +28,7 @@ export function wproduct({ id, color = "", size = "", picks = [], w = 350 } = {}
   const list = picks.filter((p) => p.n > 0), n = list.reduce((a, p) => a + p.n, 0), rule = womenRule(item, n), cta = womenCta(item, n, price, ready);
   return {
     gone: null, ...headOf(item), pg: "pink", by: [...headOf(item).by, WOMEN_SAY.by], price: item.quote ? null : price, quote: item.quote ? WOMEN_SAY.quote : null,
-    vip: !save ? null : tier === "vip" ? { title: "你的 VIP 價", text: `比原價 ${nt(priceOf(item, "none"))} 省 ${nt(save).slice(3)}`, go: false } : { title: `VIP ${nt(priceOf(item, "vip"))}`, text: `每件省 ${nt(save)}`, go: true },
+    vip: !save || (tier !== "vip" && !sells()) ? null : tier === "vip" ? { title: "你的 VIP 價", text: `比原價 ${nt(priceOf(item, "none"))} 省 ${nt(save).slice(3)}`, go: false } : { title: `VIP ${nt(priceOf(item, "vip"))}`, text: `每件省 ${nt(save)}`, go: true },
     rows: [...womenRows(item, price).map(([k, b, v]) => row(k, b, v.replace(/^，/, ""))), table ? null : { k: "量起來", b: null, v: "廠商還沒提供", ask: true }, ...(table ? [] : specRows(item).filter(([k]) => k !== "尺寸").map(([k, v]) => row(k, "", v))), row("取貨", "", "7-11 賣貨便，到店取貨")].filter(Boolean),
     ask: { title: "用 LINE 問尺寸", lead: WOMEN_SAY.size, message: `想問尺寸：${item.name}`, zone: "women" },
     chart: table, chartRows: table ? specRows(item).filter(([k]) => k !== "尺寸").map(([k, v]) => row(k, "", v)) : [],

@@ -6,7 +6,7 @@
 //   POST /shop/auth/enter   { k, v }        拿票換登入。原生 app 也可以給 Apple 的憑證 { way:"apple", id, v, name, code }、LINE SDK 的 { way:"line", at, id, v }
 //   POST /shop/auth/link    { t, k, v }     剛剛登入的那一個，跟現在這個帳號合在一起。look:true＝先看會變怎樣，不動手
 //   POST /shop/auth/unlink  { t, way }      拿掉其中一種登入。別支手機都要重新登入；這一支換成回傳的 t
-//   POST /shop/auth/delete  { t, sure }     刪除帳號。沒給 sure:true＝先看能不能刪，不動手
+//   POST /shop/auth/delete  { t, sure }     刪除帳號。沒給 sure:true＝先看會怎樣，不動手；keep:true＝登記過的，不刪了
 //
 // 登入的路：手機自己想一個密碼 v 留著，把 c＝sha256(v) 帶去登入；登入完拿到一張綁著 c 的「票」（who-id.js），再拿票和 v 來換登入代號。
 // 所以網址上只會出現票，不會出現登入代號；票被別人看到、拿走，沒有 v 也沒有用。
@@ -17,6 +17,9 @@
 //   先記下「要搬誰、會員算好會變怎樣」，再開始搬；每一步都是先放好新的才刪舊的，所以搬到一半斷掉，下次打開 app 會接著搬，不會變兩份、也不會不見。
 //   搬完過兩分多鐘再對一次：資料庫別的地方慢一點才看得到，那段時間才寫進舊帳號的（例如另一支手機剛好在下單）也撈得回來。
 //
+// 刪除帳號：訂單都做完了的馬上刪。付過錢、還沒寄出的，先登記（bye:<帳號>），全部寄出滿兩個星期（REST）再自動刪：
+//   每天看一次（runGoodbyes，worker.js 的 scheduled）。還沒付錢的單，按下去的時候一起取消。刪掉之前隨時可以反悔。
+//
 // 要在 Cloudflare 設定的（沒設的那一種，按鈕不會出現，網址也會好好地拒絕）：
 //   GOOGLE_CLIENT_ID   Google「網頁應用程式」的用戶端編號，回傳網址填 <網站>/shop/auth/google/back
 //   APPLE_WEB_ID       Apple 的 Services ID（網頁登入用），回傳網址填 <網站>/shop/auth/apple/back
@@ -24,17 +27,20 @@
 //   APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_KEY   可以不填。填了，客人刪除帳號時會一起通知 Apple 取消授權
 
 import { isUid, isLine, WAYS, wayOf, whoNow, uidOf, halfOf, goodHalf, goodKey, seal, unseal, ticketFor, landing, b64url, unb64, STATE_MS, LINE_STATE } from "./who-id.js";
-import { SHOP_BASE, LIFF_ID, loginCode, kickOut, verifyToken, appTo, appBack, lineWho, memberInfo, setMembership, orderMfrs } from "./shop.js";
+import { SHOP_BASE, LIFF_ID, loginCode, kickOut, goneCode, verifyToken, appTo, appBack, lineWho, memberInfo, setMembership, orderMfrs, guestCancel, computePools, pushTo } from "./shop.js";
 import { clean, twoMalls, moveMall, dropMall, mallIdOf } from "./app-mall.js";
 import { moveWishes, dropWishes, wishState } from "./app-wish.js";
 import { moveNotes, dropNotes } from "./app-inbox.js";
 import { getMany, readMany } from "./kv-read.js";
+import { reviewOn } from "./app-review.js";
 import { tally } from "./app-tally.js";
 
 const DAY = 86400e3, NAME_DAYS = 400;
 export const WHO_LIMITS = { linked: 6, go: 60, link: 20, del: 8, body: 20000 };
 const J = (x, status = 200) => Response.json(x, { status, headers: { "cache-control": "no-store" } });
 const LOGIN = () => J({ ok: false, login: true, error: "登入過期了，請重新登入" }, 401);
+/** 這個登入代號的帳號已經刪掉了：app 看到 gone 會把手機上他的東西也拿掉，在封面說清楚 */
+export const goneNo = () => J({ ok: false, login: true, gone: true, error: "這個帳號和資料都刪掉了" }, 401);
 const OFTEN = () => J({ ok: false, busy: true, error: "試太多次了，等幾分鐘再試" }, 429);
 const OLD = (what) => J({ ok: false, expired: true, error: `登入的時間太久了，再登入一次${what}` }, 400);
 const no = (error, status = 409, more = {}) => J({ ok: false, ...more, error }, status);
@@ -55,7 +61,7 @@ const read = async (env, key) => { const raw = await env.SESSIONS.get(key); try 
 const list = async (env, key) => { const v = await read(env, key); return Array.isArray(v) ? v : []; };
 export const tokenOf = loginCode;
 /** 別支手機都登出（shop.js 的 kickOut）。uids 的最後一個是正在做這件事的那個帳號：前面的沒寫成，他手上的代號還能用，再按一次就好 */
-const kick = (env, deps, uids) => kickOut(env, uids, (k, v, o) => put(env, deps, k, v, o));
+const kick = (env, deps, uids, more) => kickOut(env, uids, (k, v, o) => put(env, deps, k, v, o), more);
 /** 這個帳號叫什麼（登入時對方給的名字）；沒有就是空的 */
 const nameOf = async (env, uid) => (await env.SESSIONS.get("wn:" + uid)) || "";
 const keepName = (env, uid, name) => env.SESSIONS.put("wn:" + uid, name, { expirationTtl: NAME_DAYS * 86400 });
@@ -383,6 +389,7 @@ async function link(env, ctx, deps, b) {
   let [a, z] = [await linksOf(env, from), await linksOf(env, to)];
   const ids = uniq([...z.ids, from, ...a.ids]);
   if (ids.length > WHO_LIMITS.linked) return no(`一個帳號最多接 ${WHO_LIMITS.linked} 個登入，先拿掉不用的再來`);
+  for (const u of [from, to]) if (await byeOf(env, u)) return no(`${u === me ? "這個帳號登記了要刪除。先" : `${WAYS[wayOf(u)]} 那個帳號登記了要刪除。先用它登入，`}在「刪除帳號」按「不刪了」，再來合併。`);
   const wait = (await owing(env, from)) || (await owing(env, to));
   if (wait) return no(wait);
   if (await twoMalls(env, from, to)) return no("兩個帳號各有一家商城，要先決定留哪一家才能合併。請用 LINE 跟我們說。");
@@ -449,20 +456,43 @@ async function dropNames(env, uids, names) {
 const CHAT = ["h:", "s:", "nm:", "na:", "last:", "iq:", "f:", "tg:", "org:", "ci:", "c3:", "ctq:", "cty:", "care:done:"];
 const MINE = ["cp:", "tier:", "tx:", "txh:", "txr:", "pk:", "pr:u:", "ol:", "bag:shop:", "bag:mall:"];
 
-async function erase(env, ctx, deps, b) {
-  const me = await verifyToken(env, b.t);
-  if (!me) return LOGIN();
-  if (b.sure === true ? !tally("who/del/" + me, WHO_LIMITS.del, 3600e3) : !tally("who/ask/" + me, WHO_LIMITS.link, 600e3)) return OFTEN();
-  if ((await env.SESSIONS.get("owner")) === me) return no("老闆的帳號不能在這裡刪除", 403);
-  let rec = await linksOf(env, me);
-  if (b.sure === true && rec.todo.length) rec = await settle(env, deps, ctx, me, rec, true);
-  const uids = [me, ...rec.ids], orders = await ordersOf(env, uids), open = orders.filter((o) => !finished(o)).map((o) => o.id);
-  const why = open.length ? `還有 ${open.length} 張訂單沒完成（${open.slice(0, 3).join("、")}${open.length > 3 ? "…" : ""}）。寄到或取消之後，就可以刪除帳號。` : "";
-  if (b.sure !== true) { const m = await memberInfo(env, me); return J({ ok: true, look: true, open, ...(why ? { why } : {}), member: m.tier !== "none", mall: !!(await env.SESSIONS.get("ml:" + (await mallIdOf(env, me)))) }); }
-  if (open.length) return no(why, 409, { open });
-  // 從帳開始：做到一半斷掉的話，清單還在，再按一次會接著做
-  const x = "X" + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");
-  await each(orders, async ({ id }) => { const o = await readOrder(env, id); if (o && uids.includes(o.uid)) await put(env, deps, "o:" + id, JSON.stringify(faceless(o, x)), orderTtl(o)); });
+/** 登記了要刪除的：bye:<帳號> { at 什麼時候登記的, clear 什麼時候看到訂單都做完了 }。寄出之後等這麼久才刪：寄件代碼在 app 裡，太早刪他就領不到貨 */
+export const REST = 14 * DAY;
+/** → { at, due 哪一天會刪（訂單都做完了才有） }；沒有登記是 null */
+export async function byeOf(env, uid) { const b = await read(env, "bye:" + uid); return b && b.at > 0 ? { at: b.at, ...(b.clear > 0 ? { due: b.clear + REST } : {}) } : null; }
+
+/** 還沒做完的訂單分兩種：cut 還沒付錢的（刪除的時候一起取消）、open 付過錢的（要等我們寄出或退款） */
+export function goingOf(orders) {
+  const left = orders.filter((o) => !finished(o)), paid = (x) => !["已取消", "待付款"].includes(x.status);
+  // 這張會員費還沒付，後面又有一張用這個會員價買、已經付了錢的：不能就這樣取消，要我們先處理
+  const lent = (o) => !!o.memGranted && !o.memReverted && orders.some((x) => x !== o && paid(x) && String(x.at) >= String(o.at) && RANK[x.tier] > (RANK[o.prevTier] || 0) && (x.lines || []).some((l) => !l.mem));
+  const cut = left.filter((o) => o.status === "待付款" && !lent(o));
+  return { cut, open: left.filter((o) => !cut.includes(o)) };
+}
+const tellOwner = async (env, deps, text) => { const owner = await env.SESSIONS.get("owner"); if (owner) await pushTo(deps, env, owner, text); };
+const guestOf = (o) => (o && (o.lineName || (o.form && o.form.name))) || "";
+
+/** 還沒付錢的單一起取消。後下的先取消：前一張給的會員，後一張可能用到。回傳 done 取消好的、kept 沒取消成的（剛好這時候付了錢） */
+async function cutAll(env, ctx, deps, uids, cut) {
+  const done = [], kept = [];
+  for (const { id } of [...cut].sort((a, b) => String(b.at).localeCompare(String(a.at)))) {
+    const o = await readOrder(env, id);
+    if (!o || !uids.includes(o.uid) || finished(o)) continue;
+    if (o.status !== "待付款") { kept.push(o); continue; }
+    try { await guestCancel(env, o); } catch (e) { await sleep((deps.gap ?? 1100) + 50); await guestCancel(env, o); }      // 券、會員跟別張單寫在同一筆，一秒只能寫一次
+    done.push(o);
+  }
+  if (done.length) ctx.waitUntil((async () => {
+    if (done.some((o) => o.plat !== "daigou")) await computePools(env, deps).catch(() => {});
+    await tellOwner(env, deps, `🗑 ${guestOf(done[0]) || "客人"} 刪除帳號，還沒付款的訂單取消了\n${done.map((o) => `${o.id}　NT$${Number(o.total || 0).toLocaleString("en-US")}`).join("\n")}`);
+  })().catch((e) => console.log("who cut", String(e).slice(0, 160))));
+  return { done, kept };
+}
+
+/** 真的刪。done＝剛剛才取消的那幾張（資料庫不一定馬上讀得到新的）。從帳開始：做到一半斷掉的話，清單還在，再做一次會接著做 */
+async function wipe(env, ctx, deps, me, rec, orders, done = []) {
+  const uids = [me, ...rec.ids], x = "X" + [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");
+  await each(orders, async ({ id }) => { const o = done.find((d) => d.id === id) || (await readOrder(env, id)); if (o && uids.includes(o.uid)) await put(env, deps, "o:" + id, JSON.stringify(faceless(o, x)), orderTtl(o)); });
   const names = uniq([...(await getMany(env, uids.map((u) => "wn:" + u))).values(), ...orders.map((o) => o.lineName)]).filter(Boolean);
   for (const u of uids) {
     await dropMall(env, deps, u);
@@ -475,8 +505,80 @@ async function erase(env, ctx, deps, b) {
   }
   if (uids.some(isLine)) await dropNames(env, uids, names);
   await each(uids.flatMap((u) => ["ou:" + u, "dgu:" + u, "wn:" + u, "idl:" + u, "idr:" + u]), (k) => env.SESSIONS.delete(k));
-  await kick(env, deps, [...rec.ids, me]);
-  return J({ ok: true });
+  await kick(env, deps, [...rec.ids, me], { gone: true });
+  // 登記的那一筆最後才拿掉：前面斷掉的話，明天會再做一次。到這裡已經刪好了，這一筆沒拿掉也不能說沒刪成（他手上的登入代號已經不能用）
+  const bye = "bye:" + me;
+  if (await env.SESSIONS.get(bye).catch(() => null)) await env.SESSIONS.delete(bye).catch(() => sleep(deps.gap ?? 1100).then(() => env.SESSIONS.delete(bye))).catch((e) => console.log("who bye", String(e).slice(0, 160)));
+}
+
+/**
+ * 刪除帳號。沒給 sure＝先看：{ open 要等的訂單, cut 會一起取消的, member, mall, asked 登記過了（什麼時候）, due 哪一天會刪 }。
+ * sure:true 照他看到的做：cut＝他看到會取消的那幾張；later:true＝他看到的是「訂單寄出之後才刪」。要等的先登記，回 later:true；不用等的馬上刪
+ */
+async function erase(env, ctx, deps, b) {
+  const me = await verifyToken(env, b.t);
+  if (!me) return !(await goneCode(env, b.t).catch(() => false)) ? LOGIN() : b.sure === true ? J({ ok: true }) : goneNo();      // 剛剛刪好了、回應沒送到，他再按一次：是刪好了，不是登入過期
+  if (b.sure === true ? !tally("who/del/" + me, WHO_LIMITS.del, 3600e3) : !tally("who/ask/" + me, WHO_LIMITS.link, 600e3)) return OFTEN();
+  if ((await env.SESSIONS.get("owner")) === me) return no("老闆的帳號不能在這裡刪除", 403);
+  if (b.keep === true) { await env.SESSIONS.delete("bye:" + me); return J({ ok: true, kept: true }); }
+  let rec = await linksOf(env, me);
+  if (b.sure === true && rec.todo.length) rec = await settle(env, deps, ctx, me, rec, true);
+  const orders = await ordersOf(env, [me, ...rec.ids]), { cut, open } = goingOf(orders), ids = (a) => a.map((o) => o.id);
+  const look = async (bye, more = {}) => {
+    const [m, mall] = await Promise.all([memberInfo(env, me), mallIdOf(env, me).then((id) => env.SESSIONS.get("ml:" + id))]);
+    return { open: ids(open), cut: ids(cut), member: m.tier !== "none", mall: !!mall, ...(bye ? { asked: bye.at, ...(bye.due ? { due: bye.due } : {}) } : {}), ...more };
+  };
+  if (b.sure !== true) return J({ ok: true, look: true, ...(await look(await byeOf(env, me))) });
+  const saw = Array.isArray(b.cut) ? b.cut : [], fresh = ids(cut).filter((id) => !saw.includes(id));
+  if (fresh.length) return no(`訂單 ${fresh.join("、")} 還沒付款，刪除帳號會一起取消。看過再按一次。`, 409, await look(await byeOf(env, me)));      // 他看過之後又下的單：不能沒說就取消
+  const { done, kept } = await cutAll(env, ctx, deps, [me, ...rec.ids], cut);
+  open.push(...kept);
+  if (!open.length && b.later !== true) { await wipe(env, ctx, deps, me, rec, orders, done); return J({ ok: true }); }
+  let bye = await byeOf(env, me);
+  if (!bye) {
+    bye = { at: Date.now() };
+    await put(env, deps, "bye:" + me, JSON.stringify(bye));
+    ctx.waitUntil(tellOwner(env, deps, `🗑 ${(await nameOf(env, me)) || guestOf(open[0]) || "客人"} 登記要刪除帳號${open.length ? `\n還沒完成的訂單：${ids(open).join("、")}` : ""}\n全部寄出兩個星期後會自動刪除，照平常出貨就好。`).catch(() => {}));
+  }
+  return J({ ok: true, later: true, ...(await look(bye, { cut: [] })) });
+}
+
+/**
+ * 每天看一次：登記要刪除的，訂單全部做完滿 REST 的真的刪掉，再跟他說一聲（LINE 登入的；用 Google、Apple 的，下次打開 app 會說）。
+ * 一次最多刪 BYES 個，剩下的明天。等了 NUDGE 還有訂單沒做完的，提醒老闆（可能寄了忘記按）。回傳刪了幾個
+ */
+const BYES = 3, NUDGE = 60 * DAY, SLACK = 3600e3;      // SLACK：每天看的時間會差幾秒，不能因為這樣多等一天
+export async function runGoodbyes(env, ctx, deps, now = Date.now()) {
+  const keys = []; let cursor, n = 0;
+  do { const r = await env.SESSIONS.list({ prefix: "bye:", cursor }); keys.push(...r.keys.map((k) => k.name)); cursor = r.list_complete ? null : r.cursor; } while (cursor);
+  for (const key of keys) {
+    if (n >= BYES) break;
+    const me = key.slice(4);
+    try {
+      const b = await read(env, key);
+      if (!isUid(me) || !b || !(b.at > 0)) { await env.SESSIONS.delete(key); continue; }
+      let rec = await linksOf(env, me);
+      const { open } = goingOf(await ordersOf(env, [me, ...rec.ids]));
+      if (open.length) {                 // 登記之後又買了：等那一張
+        const nag = now - Math.max(b.at, b.told || 0) >= NUDGE, told = nag ? now : b.told;
+        if (b.clear || nag) await put(env, deps, key, JSON.stringify({ at: b.at, ...(told ? { told } : {}) }));
+        if (nag) await tellOwner(env, deps, `🗑 ${(await nameOf(env, me)) || guestOf(open[0]) || "客人"} 登記要刪除帳號很久了，還有訂單沒完成：${open.map((o) => o.id).join("、")}\n已經寄出的，記得按「已出貨」，之後才會自動刪除。`);
+        continue;
+      }
+      if (!b.clear) { await put(env, deps, key, JSON.stringify({ at: b.at, clear: now })); continue; }
+      if (now - b.clear < REST - SLACK) continue;
+      if (rec.todo.length) rec = await settle(env, deps, ctx, me, rec, true);
+      const uids = [me, ...rec.ids], orders = await ordersOf(env, uids), left = goingOf(orders);
+      if (left.open.length) continue;
+      const { done, kept } = await cutAll(env, ctx, deps, uids, left.cut);
+      if (kept.length) continue;
+      await wipe(env, ctx, deps, me, rec, orders, done);
+      n++;
+      const line = uids.find(isLine);
+      if (line) await pushTo(deps, env, line, "你的 ZOARÉ 帳號和資料都刪除好了。\n\n以後想再買，再登入一次就可以，會是一個新的帳號。");
+    } catch (e) { console.log("who bye", String((e && e.stack) || e).slice(0, 300)); }
+  }
+  return n;
 }
 
 /* ------------------------------------------------------------------ 入口 */
@@ -495,7 +597,7 @@ export async function handleWho(request, env, ctx, deps = {}) {
       if (get) return await start(request, env, url, way);
     } catch (e) { console.log("who", way, String((e && e.stack) || e).slice(0, 400)); return go(landing(url.searchParams.get("app") === "1" ? { a: 1 } : null, { e: "fail" }), 303); }
   }
-  if (get && m && m[1] === "ways" && !m[2]) return J({ ok: true, ...waysNow(env, url.searchParams.get("app") === "1") });
+  if (get && m && m[1] === "ways" && !m[2]) { const app = url.searchParams.get("app") === "1"; return J({ ok: true, ...waysNow(env, app), ...(app && reviewOn(env) ? { code: true } : {}) }); }      // code：iPhone 的登入頁多一行「用代碼登入」（App Store 審查用，app-review.js）
   const act = post && m && !m[2] && Object.keys(POSTS).includes(m[1]) ? POSTS[m[1]] : null;
   if (!act) return no("找不到這個網址", 404);
   let b = null;

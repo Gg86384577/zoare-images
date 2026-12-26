@@ -10,6 +10,7 @@ import { reduced, countUp, bump } from "../core/motion.js";
 import { Yen } from "../core/print.js";
 import { session } from "../data/session.js";
 import { TIERS, PLANS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, shipFee } from "../data/rules.js";
+import { sells } from "../data/sells.js";
 import { LINES, tierNow } from "./parts.js";
 import { openLineSheet } from "./home.js";
 import { LINE_ID } from "./lineapp.js";
@@ -38,7 +39,7 @@ export const STEPS = {
 
 export const JUMPS = [["steps", "步驟"], ["pool", "湊單"], ["stock", "現貨・預購"], ["ship", "運費"], ["pay", "付款"], ["member", "會員"], ["defect", "有問題"], ["contact", "找我們"]];
 
-/* 八章的內容。字裡面的 **…** 是粗體；網頁和手機 app 用同一份字，價錢、門檻都從 data/rules.js 來 */
+/* 八章的內容。字裡面的 **…** 是粗體；網頁和手機 app 用同一份字，價錢、門檻都從 data/rules.js 來。不賣方案的 app 沒有「會員」那一章（native/brain/shop/help.js） */
 export function helpBook() {
   const kg1 = shipFee({ kind: "intl", kg: 1 }), kg4 = shipFee({ kind: "intl", kg: 4 }), kg5 = shipFee({ kind: "intl", kg: 5 }), dom = shipFee({ kind: "dom" }), { gen, vip } = TIERS, plan = (id) => PLANS.find((p) => p.id === id);
   return {
@@ -57,7 +58,7 @@ export function helpBook() {
     ship: {
       text: `每次出貨付兩筆：**國際運費**（照重量）和**台灣 7-11 賣貨便 ${nt(dom)}**。商品到台灣秤重後，我們會通知你金額。`, ask: "這一批大概多重？", kgs: [1, 2, 3, 4, 5, 6, 8, 10], dom, rows: ["國際運費", "台灣 7-11 賣貨便"], sum: "這一批的運費大約",
       note: `未滿 1 公斤算 1 公斤。整批不到 5 公斤，每公斤多 ${nt(kg1 - kg5 / 5)}，所以湊到 5 公斤比較划算（4 公斤 ${nt(kg4)}，5 公斤 ${nt(kg5)}）。`,
-      coupon: `**會員每個月有運費券，出貨時自動折抵：**一般會員 ${gen.coupons.dom} 張國內；VIP ${vip.coupons.dom} 張國內＋${vip.coupons.intl} 張國際。`,
+      coupon: !sells() ? "有運費券的話，出貨時會自動折抵，不用自己選。" : `**會員每個月有運費券，出貨時自動折抵：**一般會員 ${gen.coupons.dom} 張國內；VIP ${vip.coupons.dom} 張國內＋${vip.coupons.intl} 張國際。`,
     },
     pay: { rows: [["銀行轉帳", "送出訂單後會看到帳號"], ["LINE Pay", "送出訂單後照說明付"]], five: ["你轉出的帳號", "最後這五個數字，就是「後五碼」"], text: "付完到訂單裡填後五碼，我們才對得出這筆錢是你付的。**確認收款後才算進湊單進度。**" },
     member: {

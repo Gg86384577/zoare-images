@@ -15,6 +15,7 @@ import { Yen, Stamp, No } from "../core/print.js";
 import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, dgRoom, cartUnseen } from "../data/session.js";
 import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText, NO_DATE } from "../data/rules.js";
 import { hotItems } from "../data/catalog.js";
+import { sells } from "../data/sells.js";
 import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
 
 /** 分組的順序：先湊單組，再不用湊單的、跳樓大拍賣，會員方案放最後 */
@@ -114,9 +115,9 @@ export function groupOf(g) {
   return { title: "會員方案", text: "跟這張單一起結帳，送出訂單就先升級。" };
 }
 
-/** 升級 VIP 這一車可以少付多少（用這一車實際算）；沒有省到就是 null */
+/** 升級 VIP 這一車可以少付多少（用這一車實際算）；沒有省到、這個 app 不賣方案就是 null */
 export function upsellOf(line, check) {
-  if (check.tier === "vip" || line === "daigou") return null;
+  if (!sells() || check.tier === "vip" || line === "daigou") return null;
   const save = check.groups.flatMap((g) => g.lines).reduce((n, l) => n + (l.item ? vipSave(l.item, { small: l.small }) * l.qty : 0), 0);
   if (!save) return null;
   const gate = line === "jp" ? (check.tier === "gen" ? `，也沒有 ${GEN_MIN_QTY} 件的門檻` : `，也沒有 ${nt(NON_MIN)} 的門檻`) : "";
@@ -128,22 +129,22 @@ export function perksOf(line, check, now = Date.now()) {
   const tickets = couponsNow(now), mine = creditsUsable(Infinity, now), waiting = creditsWaiting(now), usable = creditsUsable(check.goods, now);      // mine 現在可以用的購物金（不看這張單金額到了沒）；waiting 會員方案送的，要等那張方案訂單確認收款
   return {
     ship: line === "daigou" ? "代購的運費要等到貨秤重才知道，到時候通知你再補。" : `7-11 賣貨便每次出貨 ${nt(shipFee({ kind: "dom" }))}；從國外來的再加國際運費，到貨秤重後通知。`,
-    coupon: line === "daigou" ? "" : tickets.dom + tickets.intl > 0 ? `運費券：國內 ${tickets.dom} 張・國際 ${tickets.intl} 張，出貨時自動折抵。` : "運費券：加入會員每月送（一般會員 5 張國內運費券）。",
+    coupon: line === "daigou" ? "" : tickets.dom + tickets.intl > 0 ? `運費券：國內 ${tickets.dom} 張・國際 ${tickets.intl} 張，出貨時自動折抵。` : sells() ? "運費券：加入會員每月送（一般會員 5 張國內運費券）。" : "",
     credit: line === "daigou" ? "" : usable.length ? `購物金：這張單可以折 ${nt(usable[0].amt)}，結帳時選（你有 ${mine.length} 張）。`
       : mine.length ? `購物金：再買 ${nt(mine[0].min - check.goods)} 就能用一張 ${nt(mine[0].amt)}（單筆滿 ${nt(mine[0].min)}）。`
-      : waiting.length ? `購物金：你有 ${waiting.length} 張 ${nt(waiting[0].amt)}，會員方案確認收款後就能用。`
-      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`,
+      : waiting.length ? `購物金：你有 ${waiting.length} 張 ${nt(waiting[0].amt)}，${sells() ? "會員方案" : ""}確認收款後就能用。`
+      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : !sells() ? "" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`,
   };
 }
 
 /* ------------------------------------------------------------------ 說明面板 */
 
-/** 三種身分各要買多少：n 門檻的數字，unit 是「件」或 "NT$" */
-export const rulesOf = (tier) => [["none", NON_MIN, "NT$"], ["gen", GEN_MIN_QTY, "件"], ["vip", 1, "件"]].map(([id, n, unit]) => ({ id, name: TIERS[id].name, rule: TIERS[id].rule, n, unit, fee: TIERS[id].fee ? `${nt(TIERS[id].fee)}／月` : "免費", on: id === tier }));
+/** 三種身分各要買多少：n 門檻的數字，unit 是「件」或 "NT$"。不賣方案的 app 只看得到自己的那一種 */
+export const rulesOf = (tier) => [["none", NON_MIN, "NT$"], ["gen", GEN_MIN_QTY, "件"], ["vip", 1, "件"]].map(([id, n, unit]) => ({ id, name: TIERS[id].name, rule: TIERS[id].rule, n, unit, fee: !sells() ? "" : TIERS[id].fee ? `${nt(TIERS[id].fee)}／月` : "免費", on: id === tier })).filter((t) => sells() || t.on);
 export const RULE_NOTES = ["每款商品有自己的「一次買幾個」，按 ＋ － 會自動照單位加減。", `跳樓大拍賣是另一區：專區自己湊滿 ${CLR_MIN} 件就能下單，不算進上面的門檻。`, "上面是批發的門檻。代購沒有門檻，價格大家一樣，不分會員。"];
 /** 運費怎麼算：國內一次多少、國際舉例（公斤 → 多少錢） */
 export const shipHelp = () => ({ dom: shipFee({ kind: "dom" }), domText: `每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。`, intlText: "每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。",
-  eg: [1, 3, 5].map((kg) => ({ kg, n: shipFee({ kind: "intl", kg }) })), foot: "會員每月有運費券，出貨時會自動折抵，不用自己選。" });
+  eg: [1, 3, 5].map((kg) => ({ kg, n: shipFee({ kind: "intl", kg }) })), foot: sells() ? "會員每月有運費券，出貨時會自動折抵，不用自己選。" : "有運費券的話，出貨時會自動折抵，不用自己選。" });
 
 function openRules() {
   const row = (t) => html`<li class="sb-rule ${t.on ? "is-on" : ""}">

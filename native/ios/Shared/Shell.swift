@@ -40,7 +40,9 @@ struct Opening: Decodable, Equatable {
     private(set) var theme: Theme
     /// 資料變了幾次：每一頁看著它，變了就重新問大腦
     private(set) var tick = 0
+    /// 下面那排每個分頁的小數字。hidden＝大腦說那一個先不放（不能開商城的人沒有「我的商城」）
     private(set) var badges: [String: Int] = [:]
+    static let hidden = -1
     var tab: String
     var paths: [String: [Route]] = [:]
     var toast: Toast? { didSet { if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
@@ -68,7 +70,7 @@ struct Opening: Decodable, Equatable {
     let live: Bool, home: String, roots: Set<String>
 
     /// tabs＝下面那排有哪幾個，第一個是打開就看到的
-    init(tabs: [String], pack: String, theme: Theme, live: String?, secrets: Set<String>) {
+    init(tabs: [String], pack: String, theme: Theme, live: String?, plans: Bool = true, secrets: Set<String>) {
         Watch.mark("開始")
         self.theme = theme
         home = tabs[0]
@@ -78,7 +80,7 @@ struct Opening: Decodable, Equatable {
         let shelf = Shelf(name: live == nil ? "demo" : "live", secrets: secrets)
         if Launch.fresh { shelf.wipe() }
         Self.current = self
-        brain = Brain(pack: Pack.url(pack), live: live, shelf: shelf) { [weak self] name, data in Task { @MainActor in self?.heard(name, data) } }
+        brain = Brain(pack: Pack.url(pack), live: live, plans: plans, shelf: shelf) { [weak self] name, data in Task { @MainActor in self?.heard(name, data) } }
     }
 
     // MARK: 打開、登入
@@ -170,7 +172,8 @@ struct Opening: Decodable, Equatable {
     }
     /// 換到那個分頁的第一頁。soft：那個分頁上有他打到一半的字就留著，回來還在
     func toTab(_ name: String, _ params: Args = [:], soft: Bool = false) {
-        let (name, params) = Self.alias(name, params)
+        var (name, params) = Self.alias(name, params)
+        if badges[name] == Self.hidden { name = home; params = [:] }
         if !params.isEmpty { parcel[name] = params }
         let stack = (paths[name] ?? []).map { (name: $0.name, place: $0.place(in: name)) }
         let keep = soft && Arrive.keeps(stack: stack, forms: Self.forms, drafts: drafts, here: name == tab, held: held)

@@ -17,7 +17,7 @@ struct Held: Decodable, Equatable {
 
 struct Mall: Decodable, Equatable {
     struct What: Decodable, Equatable { var icon: String, title: String, text: String }
-    struct Gate: Decodable, Equatable { var title: [String], sub: String, part: String, text: String, go: String, what: [What], demo: Bool, face: Store, held: Held? }
+    struct Gate: Decodable, Equatable { var title: [String], sub: String, part: String, text: String, go: String?, what: [What], demo: Bool, face: Store, held: Held? }
     struct Nums: Decodable, Equatable { var on: Int, pieces: Int, profit: Int }
     struct Tool: Decodable, Equatable, Identifiable { var id: String, icon: String, page: String, title: String, text: String, route: String, params: Args }
     struct Other: Decodable, Equatable { var title: String, text: String, take: Sure }

@@ -7,6 +7,7 @@ import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing,
 import { titleParts } from "../../../app/js/shop/parts.js";
 import { itemLink, shareText, lineShareUrl } from "../../../app/js/data/startlink.js";
 import { isFav, toggleFav } from "../../../app/js/data/favs.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { LIVE } from "../../../app/js/config.js";
 import { card, shot, badge, pool, unitShort } from "./card.js";
 import { sizeBlock, specRows } from "./size.js";
@@ -36,7 +37,7 @@ function unitWords(item, small) {
   return [`${u} 個起，每次加 ${u} 個`, `這款以 ${u} 個為一組，數量只能是 ${u}、${u * 2}、${u * 3}…`];
 }
 
-/** 下單門檻（照會員等級），連同「加入後還差多少」一起講 */
+/** 下單門檻（照會員等級），連同「加入後還差多少」一起講。go＝還差的時候旁邊那顆按鈕（去看會員方案） */
 function ruleOf(item, { tier, small, qty, price }) {
   const lines = cartLines("jp").filter((l) => l.item), mine = lines.find((l) => l.id === item.id && !!l.small === small), others = lines.filter((l) => l !== mine), after = (mine?.qty || 0) + qty;
   const count = (keep) => others.filter(keep).reduce((n, l) => n + l.qty, 0);
@@ -46,7 +47,7 @@ function ruleOf(item, { tier, small, qty, price }) {
   else if (tier === "gen") { goal = GEN_MIN_QTY; have = count((l) => !l.item.clr) + after; text = `一般會員整張訂單要混搭滿 ${GEN_MIN_QTY} 件才能下單（不看金額，可以跟別款湊）。`; }
   else { goal = NON_MIN; money = true; have = others.filter((l) => !l.item.clr).reduce((n, l) => n + l.sub, 0) + after * price; text = `非會員整張訂單要滿 ${nt(NON_MIN)} 才能下單（可以跟別款湊）。`; }
   const fmt = (n) => (money ? nt(n) : `${n} 件`), ok = have >= goal;
-  return { text, ok, pct: goal ? Math.min(100, Math.max(4, Math.round((have / goal) * 100))) : null, sum: goal ? `加入後共 ${fmt(have)}，` : null, tail: goal ? (ok ? "可以下單" : `還差 ${fmt(goal - have)}`) : null, vip: !!goal && !ok && !item.clr };
+  return { text, ok, pct: goal ? Math.min(100, Math.max(4, Math.round((have / goal) * 100))) : null, sum: goal ? `加入後共 ${fmt(have)}，` : null, tail: goal ? (ok ? "可以下單" : `還差 ${fmt(goal - have)}`) : null, go: sells() && goal && !ok && !item.clr ? "VIP 沒有門檻，看會員方案" : null };
 }
 
 function poolOf(item, small) {
@@ -56,10 +57,11 @@ function poolOf(item, small) {
   return { pool: pool(p), title: "湊單進度", lead: null, text: null, notes: [v.pct >= 100 ? "這一組湊滿了，正在向日本叫貨。" : small ? "少量叫貨只看這一款，大家一起湊；湊滿那天就向日本叫貨。" : "跟同一組的其他商品、其他客人一起湊；湊滿那天就向日本叫貨。", "付款後才算進進度，先付款的排前面。", ...(mine ? [mine === "paid" ? "你有付款的單在這組。" : "你有一張單，付款後就算進這組。"] : [])] };
 }
 
-/** 上架到我的商城：叫過貨、付款確認了才能上架；還不行的就說清楚下一步。btn.go＝要去哪；list＝直接上架 */
+/** 上架到我的商城：叫過貨、付款確認了才能上架；還不行的就說清楚下一步。btn.go＝要去哪；list＝直接上架。不能開商城、這個 app 又不賣方案的，整塊不放（null） */
 function sellOf(item) {
   const can = canList(item), had = listingOf(item.id), store = seller.get().store.name;
   const say = (text, label = null, go = null, params = {}) => ({ text, label, go, params });
+  if (!canMall() && !sells()) return store ? say("VIP 到期了，你的商城先休息。") : null;
   if (!canMall()) return say(store ? "VIP 到期了，你的商城先休息。續 VIP 就能繼續上架。" : "VIP 可以開自己的商城：叫過的貨點一下就上架，每個商品都有連結可以丟給客人。", "看 VIP", "member");
   if (!store) return say("開一家自己的商城，叫過的貨點一下就能上架，售價照你的公式算。", "去開店", "mall");
   if (isListed(item.id)) { const { left } = stockOf(item); return say(`在你的商城賣 ${nt(priceOfListing(had).price)}，${left ? `還能賣 ${left} 件` : "你手上的賣完了，再叫貨就能繼續賣"}。`, "已上架", "listing", { id: had.id }); }
@@ -81,8 +83,8 @@ export function product({ id, qty: want = 0, small: lot = false } = {}) {
   return {
     gone: null, ...headOf(item), until: item.deadline && !closed ? item.deadline : null, closed, soldOut, left: left != null ? (left > 0 ? `剩 ${left} 個` : "賣完了") : null,
     price: p, tag: "個",
-    vip: item.clr ? { title: "不分會員同價", text: "跳樓大拍賣", go: false } : tier === "vip" ? (save ? { title: "你的 VIP 價", text: `比原價 ${nt(priceOf(item, "none", opts))} 省 ${nt(save).slice(3)}`, go: false } : null) : save ? { title: `VIP ${nt(priceOf(item, "vip", opts))}`, text: `每個省 ${nt(save)}`, go: true } : null,
-    planned: tier !== liveTier(),
+    vip: item.clr ? { title: "不分會員同價", text: "跳樓大拍賣", go: false } : tier === "vip" ? (save ? { title: "你的 VIP 價", text: `比原價 ${nt(priceOf(item, "none", opts))} 省 ${nt(save).slice(3)}`, go: false } : null) : save && sells() ? { title: `VIP ${nt(priceOf(item, "vip", opts))}`, text: `每個省 ${nt(save)}`, go: true } : null,
+    planned: tier !== liveTier() ? "購物車裡有會員方案，這裡先用新等級的價格" : null,
     rows: [row(badge(item).t || b.text, leadText(item), item.clr ? "" : stockNote(item)), row("出貨時間", "", item.stock === "pre" && item.shipText ? item.shipText : ""), item.retail ? row("建議售價", nt(item.retail), `照這個價賣，一個賺 ${nt(item.retail - p)}`) : null,
       size ? row("尺寸", "", size.text) : askRow(), ...(size ? [] : specRows(item).filter(([k]) => k !== "尺寸").map(([k, v]) => row(k, "", v))), row("種類", "", item.type), row("取貨", "", "7-11 賣貨便，到店取貨")].filter(Boolean),
     size,

@@ -7,6 +7,7 @@ import { formulaText } from "../../../app/js/data/formula.js";
 import { LIMIT, costOf, getFormula, getListing, itemOf, listingOf, measureOf, pausedOf, platformsOf, priceOfListing, seller, setDeadline, setListingPlatforms, setMeasure, setPrice, stockOf } from "../../../app/js/data/seller.js";
 import { hasPack, isLive, shopInfo } from "../../../app/js/data/session.js";
 import { chartOf, fixSize } from "../../../app/js/data/size.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { DAIGOU_SAY, copyFor, dropListing, dropListingSay, ownPriceSay, ownSay, pausedSay, platRows, plusOf, priceSay, promoSay, saidLine, sizeState, stockSay } from "../../../app/js/seller/listing.js";
 import { opOf, roomText, shortWarn, sourceNameOf, stepsOf } from "../../../app/js/seller/kit.js";
 import { MOST, WEAR_NOTE, chartNow, chartOver, dimsSay, headOf, inPlace, placesOf } from "../../../app/js/seller/sizeform.js";
@@ -35,7 +36,7 @@ export function listing({ id: want = "", at = "" } = {}) {
     last: noCost ? "你拿到" : "實拿利潤", rows: platRows(l, noCost).map((x) => ({ plat: { ...plat(x.p), fee: x.fee }, price: nt(x.price), cut: x.cut ? `− ${nt(x.cut)}` : "沒有", keep: x.keep, minus: x.minus, low: x.low })),
     chart: size.wearing ? tableOf(size.it) : null, size: size.wearing ? null : sizeBlock(size.it), none: size.has ? null : size.none, sizeText: size.say, edit: size.edit, measured: size.own,
     deadline: s.deadlineText, deadlineMax: LIMIT.deadline, tabs: ps.map((x) => ({ id: x.id, name: x.name })), at: p?.id || "", copy: copy?.text || "", copyOk: copy ? copy.ok : true, copied: p ? `${p.name}的文案複製好了` : "",
-    promo: mine ? null : { can, live: isLive(), text: promoSay(can, isLive()), store: s.store.name, url: isLive() ? shopInfo().pack || null : null },
+    promo: mine || !sells() ? null : { can, text: promoSay(can, isLive()), store: s.store.name, head: can ? "你可以用" : "還沒開通", open: can ? "打開素材包" : "先看免費試用", soon: "這是預覽，正式上線後打開素材包就能存圖", more: can ? null : "看會員方案", url: isLive() ? shopInfo().pack || null : null },
     said: saidLine(plus), n: plus.reduce((a, x) => a + x.qty, 0), drop: { title: "下架這款？", text: dropListingSay(item, plus, paused), yes: "下架", no: "先不要" },
   } };
 }

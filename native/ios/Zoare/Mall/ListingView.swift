@@ -156,10 +156,10 @@ struct ListingView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Round.tile, style: .continuous)).accessibilityElement(children: .ignore).accessibilityLabel("開團圖示意：商品圖下面印著你的店名")
             VStack(alignment: .leading, spacing: 9) {
-                Text(p.can ? "你可以用" : "還沒開通").font(.note.weight(.bold))
+                Text(p.head).font(.note.weight(.bold))
                 Text(p.text).font(.note).foregroundStyle(Color.ink2).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-                if let u = p.url.flatMap(URL.init(string:)) { Link(p.can ? "打開素材包" : "先看免費試用", destination: u).buttonStyle(ZoButton(kind: p.can ? .soft : .ghost)) } else { Text("這是預覽，正式上線後打開素材包就能存圖").font(.note.weight(.bold)) }
-                if !p.can { Button { shell.go("member") } label: { GoText("看會員方案").frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }
+                if let u = p.url.flatMap(URL.init(string:)) { Link(p.open, destination: u).buttonStyle(ZoButton(kind: p.can ? .soft : .ghost)) } else { Text(p.soon).font(.note.weight(.bold)) }
+                if let t = p.more { Button { shell.go("member") } label: { GoText(t).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }
             }
         }
     }

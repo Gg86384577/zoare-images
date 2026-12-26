@@ -3,6 +3,7 @@ import { session, liveTier } from "../../../app/js/data/session.js";
 import { listItems, catsOf, seriesOf, getPool, catalogReady, lineMissing } from "../../../app/js/data/catalog.js";
 import { ORIGIN, TIERS, CLR_MIN, WOMEN_MIN } from "../../../app/js/data/rules.js";
 import { BANDS, bandOf } from "../../../app/js/data/size.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { card, shot } from "./card.js";
 import { LINES, lineOf } from "./home.js";
 
@@ -40,7 +41,7 @@ export function browse({ line, cat = "", q = "", sort = "hot", stock = "", origi
     note: cat === "clr" ? { lead: `專區混搭滿 ${CLR_MIN} 件`, text: "就能下單，不用會員、不用湊單。限量，賣完就沒有了。", go: null, tier: null }
       : women ? { lead: `每款 ${WOMEN_MIN} 件起`, text: "，可以混色、混尺寸。付款後約 1–2 週到台灣。", go: null, tier: null }
         : at === "daigou" ? { lead: "代購分兩次付", text: "：現在付商品款或代購費，到貨秤重後再補運費。", go: "help", tier: null }
-          : { lead: "", text: TIERS[tier].rule, go: "member", tier: { id: tier, name: TIERS[tier].name } },
+          : { lead: "", text: TIERS[tier].rule, go: sells() || tier !== "none" ? "member" : null, tier: { id: tier, name: TIERS[tier].name } },
     empty: list.length ? null : { title: c.q ? `找不到「${c.q}」` : "這個條件下沒有商品", text: loose ? `拿掉篩選的話有 ${loose} 款。` : c.q ? "換個說法試試，例如角色名字或「吊飾」「盲盒」。" : "換一個分類或拿掉篩選看看。", loose,
       others: c.q ? LINES.filter((l) => l.id !== at).map((l) => ({ id: l.id, name: l.name, n: listItems({ line: l.id, q: c.q, fold: true }).length })).filter((x) => x.n) : [], ideas: c.q ? seriesOf(at).slice(0, 4).map((s) => s.name) : [] },
   };

@@ -8,7 +8,7 @@ import { handleShop, sign } from "./shop.js";
 import { handleDaigou } from "./daigou.js";
 import { handleWomen } from "./women.js";
 import { handleAppApi } from "./app-live.js";
-import { handleWho, forgetKeys } from "./app-who.js";
+import { handleWho, forgetKeys, runGoodbyes, REST } from "./app-who.js";
 import { handleMallApi } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
 import { addNotes, holdPush, forgetRecent, WAIT } from "./app-inbox.js";
@@ -38,7 +38,7 @@ const m = new Map(), meta = new Map(), START = { owner: OWNER, bank: "測試銀�
 const env = { LINE_CHANNEL_SECRET: "test", GOOGLE_CLIENT_ID: "g-client", APPLE_WEB_ID: "tw.test.web", SESSIONS: {
   get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
   put: async (k, v, o) => { m.set(k, v instanceof ReadableStream ? await new Response(v).text() : String(v)); if (o?.metadata) meta.set(k, o.metadata); }, delete: async (k) => { m.delete(k); },
-  getWithMetadata: async (k) => ({ value: m.has(k) ? new Response(m.get(k)).body : null, metadata: meta.get(k) || null }),
+  getWithMetadata: async (k, as) => ({ value: !m.has(k) ? null : as === "stream" ? new Response(m.get(k)).body : m.get(k), metadata: meta.get(k) || null }),
   list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
 const jobs = [], ctx = { waitUntil: (p) => jobs.push(p.catch(() => {})) };
 const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => { const h = await holdPush(env, path, body); return h?.res || { ok: true }; }, ver: "t", catStamp: async () => "t", gap: 0 };
@@ -50,7 +50,9 @@ const serve = async (rq) => {
 };
 /** net(路徑) 決定這一次會怎樣：""＝正常｜"lost"＝伺服器做完了、回應沒回來｜"dead"＝根本沒送到｜"slow"＝慢慢回｜"busy"＝伺服器在忙 */
 let net = () => "", asked = [];
-globalThis.fetch = async (input, init) => {
+let out = 0;      // 手機送出去、還沒回來的，加上排好等一下要在背景問的
+globalThis.fetch = async (input, init) => { out++; try { return await wire(input, init); } finally { out--; } };
+const wire = async (input, init) => {
   const rq = new Request(input, { ...init, headers: { ...init?.headers, ...(init?.body ? { "content-length": String(Buffer.byteLength(init.body)) } : {}) } }), u = new URL(rq.url);
   if (u.host === "api.line.me") return Response.json(u.pathname === "/v2/profile" ? { userId: ANN, displayName: "小安" } : { client_id: "2011841725" });      // LINE：不管拿什麼來，都是小安
   if (u.href === "https://www.googleapis.com/oauth2/v3/certs" || u.href === "https://appleid.apple.com/auth/keys") return Response.json({ keys: [jwk] });
@@ -64,8 +66,13 @@ globalThis.fetch = async (input, init) => {
   return r;
 };
 const nap = globalThis.setTimeout, pause = (n) => new Promise((ok) => nap(ok, n));
+/** 等手機安靜下來：在背景自己問的（登記刪除、下單之後過幾秒都會再問一次）都問完、都回來了 */
+const still = async () => { do await pause(5); while (out); };
 let later = [];      // 打開之後才要跳出來的那一句（live/shop.js 的 say 等 900 毫秒）
-globalThis.setTimeout = (fn, n = 0, ...a) => { const id = nap(fn, n / 50, ...a); if (n === 900) later.push(id); return id; };
+globalThis.setTimeout = (fn, n = 0, ...a) => {
+  if (fn.name === "quiet") { out++; return nap(() => fn(...a).finally(() => { out--; }), n / 50); }
+  const id = nap(fn, n / 50, ...a); if (n === 900) later.push(id); return id;
+};
 globalThis.setInterval = () => 0;
 
 /* ---------- 假的手機 ---------- */
@@ -85,6 +92,7 @@ registerHooks({ load(url, c, next) {
   if (url.endsWith("/app/js/core/place.js")) return fake(readFileSync(new URL(url), "utf8").replace("export function place() {", "export function place() { if (globalThis.__place) return globalThis.__place;"));
   return next(url, c);
 } });
+const { mdTw } = await import("./app/js/core/format.js");
 const S = await import("./app/js/data/session.js"), N = await import("./app/js/data/notes.js"), W = await import("./app/js/data/who.js");
 const { favs, toggleFav } = await import("./app/js/data/favs.js");
 
@@ -288,12 +296,35 @@ test("通知：跟會員資料一起來，看過了伺服器記得；登出就�
   S.logout(); assert.deepEqual(N.listNotes(), []);
 });
 
-test("刪除帳號：有沒完成的訂單先不行；刪了之後這支手機上他的東西全部不見，封面說一聲", async () => {
+test("刪除帳號：還沒付款的訂單寫清楚會取消；刪了之後這支手機上他的東西全部不見，封面說一聲", async () => {
   fresh(); const g = await signed(); app.todo(); S.cartSet(CHARM, 4); await S.sendOrder({ line: "jp", pickup: PICK }); const [o] = S.listOrders();
-  assert.deepEqual((await app.erase()).open, [o.id]); await assert.rejects(app.erase(true), (e) => /還有 1 張訂單沒完成/.test(e.message) && e.data.open[0] === o.id); assert.equal(me(), g, "沒刪成還是登入著");
-  await S.sendCancel(o.id); S.cartSet(PEN, 6); toggleFav(PEN); kept.set("zo_form", '{"name":"王小明"}'); kept.set("zo_cart", "{}"); kept.set(`zoare-app/seller/v2@${g}`, "{}"); kept.set(`zoare-app/favs/v1@${ANN}`, '{"ids":["別人的"]}');
-  const look = await app.erase(); assert.deepEqual([look.open, look.member, look.mall], [[], false, false]); assert.ok(m.get("wn:" + g), "先看不動手");
-  ui.restarts = 0; await app.erase(true); assert.equal(ui.restarts, 1); assert.equal(me(), ""); assert.equal(m.get("wn:" + g), undefined);
+  await assert.rejects(app.erase({}), (e) => e.message.includes(o.id + " 還沒付款") && e.data.cut[0] === o.id); assert.equal(me(), g, "沒刪成還是登入著"); assert.equal(JSON.parse(m.get("o:" + o.id)).status, "待付款");
+  S.cartSet(PEN, 6); toggleFav(PEN); kept.set("zo_form", '{"name":"王小明"}'); kept.set("zo_cart", "{}"); kept.set(`zoare-app/seller/v2@${g}`, "{}"); kept.set(`zoare-app/favs/v1@${ANN}`, '{"ids":["別人的"]}');
+  const look = await app.erase(); assert.deepEqual([look.open, look.cut, look.member, look.mall], [[], [o.id], false, false]); assert.ok(W.goneSay(look).gone.some((t) => t.includes(o.id))); assert.ok(m.get("wn:" + g), "先看不動手");
+  ui.restarts = 0; assert.equal(await app.erase(look), null); assert.equal(ui.restarts, 1); assert.equal(me(), ""); assert.equal(m.get("wn:" + g), undefined); assert.deepEqual([JSON.parse(m.get("o:" + o.id)).status, JSON.parse(m.get("o:" + o.id)).lineName], ["已取消", "已刪除帳號"]);
   assert.deepEqual([...kept].filter(([k, v]) => k.includes(g) || v.includes(g) || /^zo_/.test(k)), []); assert.ok(kept.has(`zoare-app/favs/v1@${ANN}`), "別人的不動");
   assert.deepEqual(await app.open(), { route: "login", params: { why: "帳號和資料都刪掉了" } }); assert.deepEqual(await app.open(), { route: "login" }, "只說一次"); assert.equal(W.lastWay(), "", "封面不再說上次是用 Google 登入的");
+});
+
+test("下完單馬上登出：排好幾秒後要在背景問的那一次就不問了；別的視窗剛登入的不會被一起登出", async () => {
+  await still(); fresh(); await signed(); app.todo(); S.cartSet(CHARM, 4); await S.sendOrder({ line: "jp", pickup: PICK }); assert.ok(out, "下單之後排了一次");
+  S.logout(); assert.equal(me(), ""); assert.equal(ui.restarts, 1); const other = `${ANN}.${await sign(env, ANN)}`; kept.set("zo_t", other); asked = []; ui.restarts = 0;
+  await still(); assert.deepEqual(asked, [], "沒登入，沒有東西可以問"); assert.equal(kept.get("zo_t"), other, "別的視窗的登入還在"); assert.equal(ui.restarts, 0, "登入那一頁不會自己重新打開");
+});
+
+test("刪除帳號：付過錢還沒寄的先登記，「我的」寫著登記了，可以反悔；時間到了自動刪，下次打開說刪掉了，不是登入過期", async () => {
+  fresh(); const g = await signed(), row = () => W.settingsRows({ bye: S.session.get().user.bye }).find((r) => r.id === "gone").text; app.todo(); S.cartSet(CHARM, 4); await S.sendOrder({ line: "jp", pickup: PICK }); const [o] = S.listOrders(), set = (x) => m.set("o:" + o.id, JSON.stringify({ ...JSON.parse(m.get("o:" + o.id)), ...x }));
+  set({ status: "已付款", paidAt: "2026-12-01 10:00" }); const look = await app.erase(); assert.deepEqual([look.open, look.cut], [[o.id], []]); assert.equal(W.goneSay(look).later, true); assert.equal(row(), "");
+  ui.restarts = 0; const r = await app.erase(look); assert.ok(r.asked); assert.equal(ui.restarts, 0); assert.equal(me(), g, "還登入著"); assert.equal(row(), "登記了，訂單寄出後刪除"); await open(); assert.equal(row(), "登記了，訂單寄出後刪除", "換一支手機打開也看得到"); assert.deepEqual(W.goneSay(await app.erase()).open, [o.id]);
+  await app.stay(); assert.equal(row(), ""); await open(); assert.equal(row(), ""); assert.deepEqual([...m.keys()].filter((k) => k.startsWith("bye:")), []);
+  // 又登記，寄出了：寫哪一天會刪
+  await app.erase(await app.erase()); set({ status: "已出貨" }); const T = Date.now(); await runGoodbyes(env, ctx, deps, T); await open(); assert.equal(row(), `登記了，${mdTw(T + REST)} 會刪除`); const due = W.goneSay(await app.erase()); assert.match(due.text, new RegExp(`${mdTw(T + REST)} 會自動刪除`)); assert.deepEqual([due.yes, due.undo], ["現在就刪除", "不刪了"]);
+  // 按了現在就刪，刪好了、回應沒送到：再按一次是刪好了，不是登入過期
+  await still();      // 刪之前問的，回答不能等到倒回去之後才來（那時候會把倒回來的登入當成刪掉的）
+  const spare = [new Map(m), new Map(meta), new Map(kept)]; net = (p) => (p === "/shop/auth/delete" ? "lost" : ""); const see = { asked: 1, due: 1, cut: [], open: [] }; await assert.rejects(app.erase(see)); net = () => ""; ui.restarts = 0; assert.equal(await app.erase(see), null); assert.equal(ui.restarts, 1); assert.deepEqual([...kept].filter(([k, v]) => k.includes(g) || v.includes(g)), []);
+  for (const [to, from] of [[m, spare[0]], [meta, spare[1]], [kept, spare[2]]]) { to.clear(); for (const [k, v] of from) to.set(k, v); } await open(); assert.equal(me(), g, "（倒回刪之前，看另一種走法）");
+  // 時間到了，手機一直沒打開：打開的時候說刪掉了，這支手機上他的東西也不見
+  assert.equal(await runGoodbyes(env, ctx, deps, T + REST), 1); S.cartSet(PEN, 6); assert.deepEqual(await open(), { route: "login", params: { why: "帳號和資料都刪掉了" } }); assert.deepEqual([...kept].filter(([k, v]) => k.includes(g) || v.includes(g)), []); assert.deepEqual(await app.open(), { route: "login" });
+  // 開著的時候剛好刪掉：下一次問伺服器就回到封面
+  await still(); fresh(); const k = await signed(); app.todo(); m.set("bye:" + k, JSON.stringify({ at: 1, clear: 1 })); assert.equal(await runGoodbyes(env, ctx, deps), 1); ui.restarts = 0; await assert.rejects(app.refresh(), /刪掉了/); assert.equal(ui.restarts, 1); assert.deepEqual(await app.open(), { route: "login", params: { why: "帳號和資料都刪掉了" } });
 });

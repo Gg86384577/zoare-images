@@ -42,8 +42,10 @@ struct GateView: View {
             }
         } rest: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(g.part).font(.ming(27, .title)).accessibilityAddTraits(.isHeader)
-                Text(g.text).font(.body).foregroundStyle(Color.ink2).lineSpacing(4).padding(.top, 8)
+                if !g.part.isEmpty {
+                    Text(g.part).font(.ming(27, .title)).accessibilityAddTraits(.isHeader)
+                    Text(g.text).font(.body).foregroundStyle(Color.ink2).lineSpacing(4).padding(.top, 8)
+                }
                 if let h = g.held { Button { held = h } label: { Label(h.go, systemImage: "list.bullet") }.buttonStyle(.soft).padding(.top, 18) }
                 VStack(alignment: .leading, spacing: 22) {
                     ForEach(g.what, id: \.title) { x in
@@ -58,10 +60,19 @@ struct GateView: View {
                 if g.demo { Button { Task { if let r = await shell.act("demoVip", as: Said.self) { shell.say(r.text, icon: "eye") } } } label: { Label("示範：用 VIP 身分看看", systemImage: "eye").font(.subheadline.weight(.bold)).underline().frame(minHeight: 44) }.buttonStyle(.card).padding(.top, 20) }
             }
         }
-        .dock { Button { shell.go("member") } label: { Label(g.go, systemImage: "crown.fill") }.buttonStyle(.inkTall).padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8) }
+        .modifier(GateDock(text: g.go))
         .sheet(item: $held) { HeldSheet(h: $0) }
     }
     static let icons = ["store": "storefront", "link": "link", "list": "list.bullet"]
+}
+
+/// 最下面那顆：去看會員方案。不賣方案的 app 沒有這一顆
+private struct GateDock: ViewModifier {
+    let text: String?
+    @Environment(Shell.self) private var shell
+    func body(content: Content) -> some View {
+        if let text { content.dock { Button { shell.go("member") } label: { Label(text, systemImage: "crown.fill") }.buttonStyle(.inkTall).padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8) } } else { content }
+    }
 }
 
 /// 頁首那一塊：左邊大標、右邊縮小的店面

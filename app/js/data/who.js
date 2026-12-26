@@ -2,6 +2,7 @@
 // 全部是「給資料，回字和狀態」：不碰畫面、不連伺服器，網頁版和手機原生 app 用同一份。
 // 網頁版的畫面在 shop/login.js、shop/who.js、shop/me.js；跟伺服器講話在 live/who.js、live/shop.js；伺服器那一半是 app-who.js。
 import { createStore } from "../core/store.js";
+import { mdTw } from "../core/format.js";
 
 /** 順序就是按鈕的順序 */
 export const WAYS = [["line", "LINE"], ["apple", "Apple"], ["google", "Google"]];
@@ -104,14 +105,14 @@ export const dropSay = (way) => ({ title: `拿掉 ${wayName(way)}？`, text: `�
 /* ------------------------------------------------------------------ 我的 → 設定 */
 
 /** 「我的」最下面那幾列。have＝現在可以用哪幾種登入（只有 LINE 就不用放「登入方式」）；install＝要不要放「裝到手機」（手機原生 app、已經從主畫面打開的不用）；notes＝有幾則通知、fresh＝幾則還沒看 */
-export const settingsRows = ({ live = true, ways = ["line"], have = ["line"], name = "", notes = 0, fresh = 0, install = false } = {}) => [
+export const settingsRows = ({ live = true, ways = ["line"], have = ["line"], name = "", notes = 0, fresh = 0, install = false, bye = null } = {}) => [
   install && { id: "install", title: "裝到手機", text: "主畫面多一個圖示，點一下就打開" },
   notes > 0 && { id: "notes", title: "通知", text: fresh ? `${fresh} 則還沒看` : "看過的也在這裡" },
   (have.length > 1 || ways.length > 1) && { id: "ways", title: "登入方式", text: waysText(ways) || "LINE" },
   { id: "line", title: "客服 LINE", text: "有問題直接問我們" },
   { id: "privacy", title: "隱私權政策", text: "" },
   live && { id: "leave", title: "登出", text: name },
-  { id: "gone", title: "刪除帳號", text: "" },
+  { id: "gone", title: "刪除帳號", text: !bye ? "" : bye.due ? `登記了，${mdTw(bye.due)} 會刪除` : "登記了，訂單寄出後刪除" },
 ].filter(Boolean);
 
 /** 隱私權政策整頁的網址（伺服器的 app-legal.js）。示範版沒有接上伺服器，沒有這一頁 */
@@ -121,21 +122,28 @@ export const privacySay = (live) => ({
   title: "隱私權政策",
   need: live ? "" : "這是示範版：購物車、訂單、會員資料只存在這台裝置上，不會傳出去。正式版照下面這樣做。",
   lead: [],
-  rows: [["收集什麼", "名字、收件人、手機、取貨門市、訂單、許願。"], ["拿來做什麼", "出貨、對帳、回你的訊息。不賣給別人，不放廣告。"], ["放多久", "批發、女裝的訂單 180 天，代購 400 天，之後自動刪除。"], ["怎麼刪除", "「我的」最下面，按「刪除帳號」。"]],
+  rows: [["收集什麼", "名字、收件人、手機、取貨門市、訂單、許願。"], ["拿來做什麼", "出貨、對帳、回你的訊息。不賣給別人，不放廣告。"], ["放多久", "批發、女裝的訂單 180 天，代購 400 天，之後自動刪除。"], ["怎麼刪除", "「我的」最下面，按「刪除帳號」。還有訂單沒寄的，寄出兩個星期後自動刪除。"]],
 });
 
 export const leaveSay = (ways) => ({ title: "登出？", text: `訂單都還在，下次用 ${waysText(ways, " 或 ") || "LINE"} 登入就看得到。購物車和「我的商城」留在這支手機上。`, yes: "登出", no: "先不要" });
 
 /**
- * 刪除帳號之前要說清楚的。look＝伺服器先看過的 { open: [還沒完成的訂單編號], member 有會員, mall 有開商城 }
- * ok:false＝現在還不能刪（open 列出是哪幾張）；ok:true＝gone 會不見的、keep 會留下的，按 yes 之後按鈕換成 sure，再按一次才真的刪
+ * 刪除帳號之前要說清楚的。look＝伺服器先看過的 { open: [付過錢、還沒完成的訂單], cut: [還沒付錢、會一起取消的], member 有會員, mall 有開商城, asked 登記過了, due 哪一天會刪 }
+ * gone 會不見的、keep 會留下的、open 要等的訂單（點了去看那一張）。按 yes 之後按鈕換成 sure，再按一次才真的做；沒有 yes＝沒有東西要按
+ * later＝要等訂單寄出，先登記；undo＝登記過了，可以反悔
  */
-export function goneSay({ open = [], member = false, mall = false } = {}, live = true) {
-  if (!live) return { ok: true, title: "刪除帳號？", text: "正式版會永久刪除你的帳號和資料，不能復原。現在是示範，只會清掉這台裝置上的：", gone: ["購物車、訂單、收藏、許願", "會員資料"], keep: "", yes: "刪除帳號", sure: "再按一次，確定刪除", busy: "正在刪…", no: "先不要", done: "已刪除這台裝置上的資料（示範）" };
-  if (open.length) return { ok: false, title: "現在還不能刪除", text: `還有 ${open.length} 張訂單沒完成。寄到或取消之後，就可以刪除帳號。`, open, no: "知道了" };
-  return { ok: true, title: "刪除帳號？", text: "刪掉就救不回來了，這些都會不見：", gone: ["名字、收件資料、購物車、收藏、許願", member && "會員資格，還有沒用完的券", mall && "你的商城，連結會打不開"].filter(Boolean),
-    keep: "買過的紀錄只留金額和品項對帳用，看不出是誰。", yes: "刪除帳號", sure: "再按一次，確定刪除", busy: "正在刪…", no: "先不要", done: "帳號和資料都刪掉了" };
+export function goneSay({ open = [], cut = [], member = false, mall = false, asked = 0, due = 0 } = {}, live = true) {
+  if (!live) return { title: "刪除帳號？", text: "正式版會永久刪除你的帳號和資料，不能復原。現在是示範，只會清掉這台裝置上的：", gone: ["購物車、訂單、收藏、許願", "會員資料"], keep: "", yes: "刪除帳號", sure: "再按一次，確定刪除", busy: "正在刪…", no: "先不要", done: "已刪除這台裝置上的資料（示範）" };
+  const n = open.length, done = "帳號和資料都刪掉了", now = { sure: "再按一次，確定刪除", busy: "正在刪…", no: "先不要", done };
+  const lose = { keep: "買過的紀錄只留金額和品項對帳用，看不出是誰。", gone: ["名字、收件資料、購物車、收藏、許願", member && "會員資格，還有沒用完的券", mall && "你的商城，連結會打不開", cut.length && `還沒付款的訂單 ${cut.join("、")}，會直接取消`].filter(Boolean) };
+  if (asked && n) return { title: "已經登記刪除", text: `還有 ${n} 張訂單沒完成。全部寄出兩個星期後，帳號會自動刪除，不用再按。`, open, undo: "不刪了", no: "知道了" };
+  if (asked) return { title: "已經登記刪除", text: `訂單都寄出了，${due ? `${mdTw(due)} ` : "兩個星期後"}會自動刪除。這些都會不見：`, ...lose, ...now, yes: "現在就刪除", undo: "不刪了" };
+  if (n) return { title: "刪除帳號？", text: `還有 ${n} 張訂單沒完成，先幫你登記。全部寄出兩個星期後（讓你來得及取貨）會自動刪除，不用再按一次。`, open, ...lose, yes: "登記刪除", sure: "再按一次，確定登記", busy: "正在登記…", no: "先不要", later: true };
+  return { title: "刪除帳號？", text: "刪掉就救不回來了，這些都會不見：", ...lose, ...now, yes: "刪除帳號" };
 }
+
+/** 登記了要刪除，後來反悔了 */
+export const STAY = "好，帳號留著";
 
 /** 示範版才有的兩件事 */
 export const DEMO = {

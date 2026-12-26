@@ -1,0 +1,98 @@
+package tw.zoare.mall
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import tw.zoare.mall.brain.*
+
+/** 五個分頁（大腦說先不放的那一個就不放） */
+val TABS = listOf(Triple("home", "首頁", "home"), Triple("browse", "逛逛", "grid"), Triple("mall", "我的商城", "store"), Triple("cart", "購物車", "cart"), Triple("me", "我的", "user"))
+
+/** 每一頁要先問大腦哪一份內容。名字跟網頁版的路由、iPhone 版一樣：大腦說「去 order」就是這裡的 order */
+fun registerPages() {
+    val id: (Args) -> Args = { argsOf("id" to it["id"]) }; val none: (Args) -> Args = { emptyMap() }; val lock = listOf("lock"); fun P(v: String, also: List<String> = emptyList(), args: (Args) -> Args = { it }) = Shell.Page(v, also, args)
+    Shell.forms = setOf("checkout", "formula", "listing", "plusone", "mallset", "decorate", "ownitem")          // 整頁都在填的
+    Shell.pages = mapOf(
+        "cover" to P("cover"), "home" to P("home"),
+        "product" to P("product") { argsOf("id" to it["id"], "qty" to 0, "small" to false) },
+        "dproduct" to P("dproduct") { argsOf("id" to it["id"], "mode" to "", "picks" to emptyMap<String, Any?>(), "fresh" to true) },
+        "wproduct" to P("wproduct") { argsOf("id" to it["id"], "color" to "", "size" to "", "picks" to emptyList<Any?>(), "w" to 350) },
+        "checkout" to P("checkout") { argsOf("line" to (it["line"] ?: "")) }, "paid" to P("paid", args = id),
+        "orders" to P("orders") { argsOf("status" to (it["status"] ?: "all")) }, "order" to P("order", args = id),
+        "pools" to P("pools", args = none), "member" to P("member", args = none), "wish" to P("wish") { argsOf("zone" to (it["zone"] ?: "")) }, "help" to P("help", args = none),
+        "storefront" to P("storefront", lock) { argsOf("w" to 390, "cat" to "", "q" to "") }, "library" to P("library", lock) { argsOf("zone" to (it["zone"] ?: "zoare"), "platform" to "") },
+        "formulas" to P("formulas", lock) { argsOf("cost" to 300) }, "formula" to P("formula", lock) { argsOf("id" to (it["id"] ?: "new"), "mode" to "", "round" to "", "vals" to emptyMap<String, Any?>()) },
+        "listing" to P("listing", lock) { argsOf("id" to it["id"], "at" to "") }, "plusone" to P("plusone", lock) { argsOf("ways" to emptyMap<String, Any?>()) }, "mallset" to P("mallset", lock, none),
+        "decorate" to P("decorate", listOf("lock", "decoFace")) { argsOf("tab" to (it["tab"] ?: "style")) }, "ownitem" to P("ownForm", lock) { argsOf("id" to (it["id"] ?: "")) },
+    )
+}
+@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); else -> Soon(tab) } }
+@Composable private fun Body(r: Route) { when (r.name) { else -> Soon(r.name) } }
+@Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
+
+/** 安卓的返回：先關面板，再退一頁，再回首頁；都沒有了才離開 app */
+class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
+    val on: Boolean get() = layers.list.isNotEmpty() || (shell.stage == Shell.Stage.Inside && (shell.path.isNotEmpty() || shell.tab != shell.home))
+    /** 這一下會退掉一頁（要跟著手指滑） */
+    val page: Boolean get() = layers.list.isEmpty() && shell.path.isNotEmpty()
+    fun go() { val top = layers.list.lastOrNull(); if (top != null) top.back() else if (shell.path.isNotEmpty()) shell.back() else shell.pick(shell.home) }
+}
+
+/** 最外面：還在打開 → 還沒登入（只看得到封面）→ 進來了 */
+@Composable fun App(shell: Shell, pics: Pics, edges: Edges, still: Boolean = false, layers: Layers = remember { Layers() }, peel: Peel = remember { Peel() }) {
+    CompositionLocalProvider(LocalShell provides shell, LocalPics provides pics, LocalEdges provides edges, LocalStill provides still, LocalLayers provides layers) {
+        val back = rememberBehind(); LaunchedEffect(Unit) { shell.open() }
+        Box(Modifier.fillMaxSize().background(Paper)) {
+            Box(Modifier.fillMaxSize().behind(back)) {
+                AnimatedContent(shell.stage, transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(320), 1.02f)) togetherWith fadeOut(tween(200)) }, contentKey = { it::class }, label = "stage") { s -> when (s) { Shell.Stage.Opening -> Splash(); is Shell.Stage.Login -> LoginView(s.why); Shell.Stage.Inside -> Tabs(peel) } }
+            }
+            Doorway()
+            CompositionLocalProvider(LocalBehind provides back) {
+                for (l in layers.list) key(l) { l.draw() }
+                val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; FlightView((shown.indexOfFirst { it.first == "cart" } + 0.5f) / shown.size.coerceAtLeast(1))
+                val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) 14.dp else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp else 104.dp, label = "toast")
+                Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }
+            }
+        }
+    }
+}
+/** 打開的那一下：跟登入封面同一個顏色，接得起來。網路慢、開比較久的時候說一聲，不會像當掉 */
+@Composable private fun Splash() {
+    val shell = LocalShell.current; val edge = LocalEdges.current; var slow by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { delay(4000); slow = true }
+    Box(Modifier.fillMaxSize().background(shell.theme.cover.soft), Alignment.Center) { Logo(150.dp); AnimatedVisibility(slow, Modifier.align(Alignment.BottomCenter).padding(bottom = edge.bottom + 64.dp), enter = fadeIn(), exit = fadeOut()) { H(10) { Spin(18); T("還在打開，再等一下", tWord.bold) } } }
+}
+/** 分頁：逛過的都留著（捲到哪、打到一半的字都在） */
+@Composable private fun Tabs(peel: Peel) {
+    val shell = LocalShell.current; val edge = LocalEdges.current; val been = remember { mutableStateListOf(shell.home) }; if (shell.tab !in been) SideEffect { been += shell.tab }; val back = rememberBehind(); Tick(shell.tab)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().behind(back)) { for (t in been) key(t) { Stack(t, t == shell.tab, peel) { r -> if (r == null) Root(t) else Body(r) } } }
+        val down by animateFloatAsState(if (shell.path.isEmpty() && edge.keys == 0.dp) 0f else 1f, tween(260, easing = FastOutSlowInEasing), label = "tabs")
+        if (down < 1f) CompositionLocalProvider(LocalBehind provides back) { TabBar(Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp).padding(bottom = maxOf(edge.bottom, 10.dp) + 2.dp).graphicsLayer { translationY = down * 120.dp.toPx() }) }
+    }
+}
+/** 下面那一排：一條浮著的玻璃，選到的那一塊會滑過去 */
+@Composable private fun TabBar(mod: Modifier) {
+    val shell = LocalShell.current; val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; val i = shown.indexOfFirst { it.first == shell.tab }.coerceAtLeast(0); val x by animateFloatAsState(i.toFloat(), glide(), label = "tab")
+    Row(mod.fillMaxWidth().height(64.dp).glass(CircleShape, 0.6f, 14.dp).padding(5.dp).drawBehind { val w = size.width / shown.size; drawRoundRect(Ink.copy(alpha = 0.08f), Offset(x * w, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
+        for ((id, name, icon) in shown) {
+            val on = id == shell.tab; val n = shell.badges[id] ?: 0; val ink = if (on) Ink else Ink2
+            Column(Modifier.weight(1f).fillMaxHeight().press(role = Role.Tab, deep = 0.92f) { shell.pick(id) }.semantics(mergeDescendants = true) { selected = on; contentDescription = if (n > 0) "$name，$n" else name }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Box { Ico(icon, 23, ink, bold = on); if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(11.dp, (-5).dp).defaultMinSize(17.dp, 17.dp).background(StampRed, CircleShape).padding(horizontal = 4.dp), Alignment.Center) { T(if (n > 99) "99+" else "$n", slim(11), Paper, max = 1) } }
+                T(name, tTiny.sized(androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)).let { if (on) it.bold else it.medium }, ink, Modifier.clearAndSetSemantics {}, max = 1)
+            }
+        }
+    }
+}

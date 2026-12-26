@@ -80,5 +80,7 @@
 	<string>Light</string>
 	<key>ZOLive</key>
 	<string>$(ZO_LIVE)</string>
+	<key>ZOPlans</key>
+	<string>$(ZO_PLANS)</string>
 </dict>
 </plist>

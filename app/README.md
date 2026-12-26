@@ -535,6 +535,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | --- | --- |
 | 客人登入 | LINE：原本的那一條，回到 `/app/?t=…`。Google、Apple：`GET /shop/auth/google|apple` → 回到 `/app/?k=…`，再用 `POST /shop/auth/enter` 換代號（見〈三種登入〉）。代號存在 `localStorage` 的 `zo_t` |
 | 帳號（`app-who.js`） | `GET /shop/auth/ways` 可以用哪幾種、`POST /shop/auth/link` 合在一起、`/unlink` 拿掉一種、`/delete` 刪除帳號 |
+| App Store 審查（`app-review.js`） | `POST /shop/auth/code` 用代碼登入。這個帳號做的事都放在資料庫的 `rv:` 那一區，不會動到真的訂單、不傳 LINE；只有 iPhone 的登入頁看得到 |
 | 通知（`app-inbox.js`） | 沒有 LINE 的客人，本來要傳到 LINE 的話放在 `GET /shop/app` 的 `notes`；`POST /shop/seen` 看過了 |
 | 商品 | `/shop/catalog`、`/shop/hot`、`/shop/clr`、`/shop/pools`、`/shop/specs`、`/women/app.json`、`/daigou/api/products` |
 | 客人自己的資料 | `GET /shop/app`：會員、購物金、訂單、湊單進度、付款資料（不含進價、廠商名、品番） |
@@ -597,7 +598,8 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 - **合在一起**：第一次用 Google、Apple 來的問一次「以前用 LINE 買過嗎？」，之後在「我的 → 登入方式」也可以加上。剛開的空帳號直接接上；兩邊都有東西的，先看清楚誰搬到誰那邊再按。有 LINE 的留 LINE；會員等級一樣天數加起來，不一樣留高的。會員費還沒付清、兩邊各有一家商城的，先不能合（會說為什麼）。
 - 搬到一半斷線也不會不見、不會變兩份：先記下要搬什麼（`idr:`），每一步先放好新的才刪舊的，下次打開 app 接著搬。這支手機上的購物車、收藏也合成一份（`data/bag.js` 的 `follow`）。
 - **沒有 LINE 的客人**：本來要傳到 LINE 的話，在送出去的最後一關（`worker.js` 的 `lineApi`）攔下來，改放在 app 裡（`app-inbox.js`，最近 50 則）。「我的」最上面看得到還沒看的，看過就收起來，全部在「設定 → 通知」。
-- **刪除帳號**：有還沒寄出的訂單先不能刪（列出是哪幾張）。刪了，名字、收件資料、許願、商城、通知都清掉；訂單只留金額和品項對帳，看不出是誰。
+- **刪除帳號**：刪了，名字、收件資料、許願、商城、通知都清掉；訂單只留金額和品項對帳，看不出是誰。
+  還沒付錢的訂單一起取消。付過錢、還沒寄出的先登記（資料庫的 `bye:<帳號>`），全部寄出滿兩個星期自動刪，那之前可以反悔；每天看一次（`runGoodbyes`，`worker.js` 的 `scheduled`）。
 - **程式放哪**：要說的話、什麼時候可以按在 `data/who.js`、`data/notes.js`（純函式，手機原生 app 用同一份）；跟伺服器講話在 `live/who.js`、`live/shop.js`（`signIn`、`addWay`、`peek`、`join`、`dropWay`、`erase`…，都不碰畫面）；畫面在 `shop/login.js`、`shop/who.js`、`shop/notes.js`。
 - 示範版三顆都能按，進去看到的是示範資料。
 - 還沒用真的 Google、Apple 帳號按過：設定好之後，三種各走一遍（Safari、Chrome、LINE 裡面、主畫面的 app）再告訴客人。

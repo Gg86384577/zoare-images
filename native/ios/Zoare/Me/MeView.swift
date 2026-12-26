@@ -30,7 +30,7 @@ private struct MeBody: View {
         } rest: {
             if !m.ships.isEmpty { ships.id("s1") }
             orders.id("s2")
-            Part(title: "會員") { PassTicket(p: m.pass) }.id("s3")
+            if let p = m.pass { Part(title: "會員") { PassTicket(p: p) }.id("s3") }
             favs
             Colors().id("s4")
             if let d = m.demo { demo(d) }
@@ -196,7 +196,7 @@ struct ListRow: View {
     }
 }
 
-/// 會員票：等級、券、還有幾天
+/// 會員票：等級、券、還有幾天。沒有 go 的就只是給你看，按了不會去別頁
 struct PassTicket: View {
     let p: Me.Pass
     @Environment(Shell.self) private var shell
@@ -209,22 +209,21 @@ struct PassTicket: View {
                     Text(p.name).font(.ming(27)).padding(.top, 2)
                     Text(p.rule).font(.note).padding(.top, 2)
                     HStack(alignment: .lastTextBaseline, spacing: 14) { stat("\(p.dom)", "國內運費券"); stat("\(p.intl)", "國際運費券"); stat(nt(p.money), "購物金") }.padding(.top, 14)
-                    Hair(color: (vip ? Color.paper : .ink).opacity(0.18)).padding(.vertical, 12)
-                    Text(p.more).font(.note.weight(.semibold))
+                    if !p.more.isEmpty { Hair(color: (vip ? Color.paper : .ink).opacity(0.18)).padding(.vertical, 12); Text(p.more).font(.note.weight(.semibold)) }
                 }
                 .multilineTextAlignment(.leading)
             } side: {
                 VStack(spacing: 3) {
-                    if p.tier == "none" { Text("還沒\n加入會員").font(.caption) }
+                    if let t = p.none { Text(t).font(.caption) }
                     else if let d = p.days { Text("有效到").font(.caption); Text(p.until ?? "").font(.fat(22)); Text("還有 \(d) 天").font(.caption) }
                     else { Text("已到期").font(.caption); Text(p.until ?? "").font(.fat(22)) }
-                    Text("看方案").font(.note.weight(.bold)).underline().padding(.top, 12)
+                    if let go = p.go { Text(go).font(.note.weight(.bold)).underline().padding(.top, 12) }
                 }
                 .multilineTextAlignment(.center)
             }
             .foregroundStyle(vip ? Color.paper : .ink)
         }
-        .buttonStyle(.card).accessibilityElement(children: .combine)
+        .buttonStyle(.card).disabled(p.go == nil).accessibilityElement(children: .combine)
     }
     private func stat(_ n: String, _ k: String) -> some View { VStack(alignment: .leading, spacing: 1) { Text(n).font(.fat(22)).lineLimit(1).minimumScaleFactor(0.6); Text(k).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8) } }
 }

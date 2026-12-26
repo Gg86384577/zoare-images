@@ -1,0 +1,16 @@
+{
+  "bundle": "tw.zoare.mall",
+  "widgets": "tw.zoare.mall.widgets",
+  "group": "group.tw.zoare.mall",
+  "site": "https://shiny-mud-319f.ojason90816-a70.workers.dev",
+  "locale": "zh-Hant",
+  "name": "ZOARÉ 商城",
+  "subtitle": "批發、女裝、各國代購，一次逛",
+  "keywords": "日本,韓國,湊單,文具,雜貨,團購,飾品,包包,玩具,選物,現貨,預購,進貨,賣家",
+  "promo": "日本現貨和預購，韓國、中國女裝，各國代購，全部用新台幣標價。湊單到幾成、什麼時候到，打開就看得到。",
+  "privacy": "/app/privacy",
+  "support": "/app/support",
+  "category": "SHOPPING",
+  "where": ["TWN"],
+  "age": { "userGeneratedContent": true }
+}

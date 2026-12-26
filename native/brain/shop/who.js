@@ -6,16 +6,18 @@
 //      → { say }     示範版：不會真的去登入，只說一句
 //   signBack { url }｜{ apple: { id, code, name } }｜{ stop: true } 他自己關掉了
 //      → { open: true } 重新打開 app 就進去了｜{ join: true } 接著看要不要合在一起（joinLook）｜{ say } 沒有成功，為什麼
+// 還有一種只給 App Store 審查的人：codeIn { code }（伺服器那一半在 app-review.js）。伺服器沒開的話，封面上就沒有這一行。
 import { LIVE } from "../../../app/js/config.js";
 import { restart } from "../../../app/js/core/app.js";
 import { wait } from "../../../app/js/core/dom.js";
 import { toast } from "../../../app/js/core/sheet.js";
 import { ask, at } from "../../../app/js/live/api.js";
 import { session, logout } from "../../../app/js/data/session.js";
-import { ASK_OLD, CANT_MERGE, GOING, LAW, WAYS, dropSay, goneSay, lastWay, leaveSay, loginView, mergeSay, mergedSay, privacySay, settingsRows, waysOf, waysView, whySay } from "../../../app/js/data/who.js";
+import { ASK_OLD, CANT_MERGE, GOING, LAW, STAY, WAYS, dropSay, goneSay, lastWay, leaveSay, loginView, mergeSay, mergedSay, privacySay, settingsRows, waysOf, waysView, whySay } from "../../../app/js/data/who.js";
 import { listNotes, unreadNotes, readNotes, noteTo, noteDay, noteParts, NOTE_SAY } from "../../../app/js/data/notes.js";
 import { haveNow, demoSign, demoAdd, demoDrop, demoOld, demoGone } from "../../../app/js/shop/who.js";
 import * as door from "../../../app/js/live/who.js";
+import { plain } from "../../../app/js/data/sells.js";
 import { mine as each } from "../mine.js";
 
 const server = () => import("../../../app/js/live/shop.js");
@@ -30,17 +32,20 @@ export const demoSigned = () => !!localStorage.getItem(DEMO);
 let came = "";                                 // 示範版：剛剛按了哪一種進來的
 /** 示範資料放好之後：剛登入進來的，記下是哪一種。回傳要接著問他的 */
 export function demoEnter() { const next = came ? demoSign(came) : null; came = ""; return next?.ask === "old" ? ASK_OLD : null; }
-/** 正式版：伺服器現在開了哪幾種登入（Apple 在手機上要設的跟網頁不一樣，所以另外問）。先用上次知道的，問到不一樣再換；第一次打開最多等兩秒半 */
+/** 正式版：伺服器現在開了哪幾種登入（Apple 在手機上要設的跟網頁不一樣，所以另外問；code＝審查用的代碼）。先用上次知道的，問到不一樣再換；第一次打開最多等兩秒半 */
 export function knowWays() {
-  const known = localStorage.getItem(KNOWN), use = (list) => { LIVE.ways = WAYS.map((w) => w[0]).filter((w) => w === "line" || list.includes(w)); return LIVE.ways.join(" "); };
+  const all = [...WAYS.map((w) => w[0]), "code"], known = localStorage.getItem(KNOWN);
+  const use = (list) => { const on = all.filter((w) => w === "line" || list.includes(w)); LIVE.ways = on.filter((w) => w !== "code"); LIVE.code = on.includes("code"); return on.join(" "); };
   const was = use((known || "").split(" "));
-  const asking = ask("/shop/auth/ways?app=1", { ms: 8000 }).then((r) => { const now = use(WAYS.map((w) => w[0]).filter((w) => r[w])); localStorage.setItem(KNOWN, now); if (now !== was) globalThis.ZO_CHANGED(); }).catch(() => { /* 連不上：封面會另外說 */ });
+  const asking = ask("/shop/auth/ways?app=1", { ms: 8000 }).then((r) => { const now = use(all.filter((w) => r[w])); localStorage.setItem(KNOWN, now); if (now !== was) globalThis.ZO_CHANGED(); }).catch(() => { /* 連不上：封面會另外說 */ });
   return known ? null : Promise.race([asking, wait(2500)]);
 }
+/** 給 App Store 審查的人：寫清楚是給誰的，一般客人才不會以為自己少了一組代碼 */
+const REVIEW = { label: "App Review 登入", title: "App Review 登入", text: "這是給 App Store 審查人員用的。一般客人請用前一頁的按鈕登入，不需要代碼。", field: "代碼", yes: "登入", busy: "登入中…" };
 /** 封面上的字和按鈕 */
 function cover({ why = "", say = "", offline = "" } = {}) {
   const v = loginView({ have: haveNow(), last: lastWay(), why, say, offline, live: !!LIVE });
-  return { title: v.title, note: v.note, ways: v.ways.map(({ way, label, busy }) => ({ way, label, busy })), retry: v.retry, demo: v.demo, law: LIVE ? { agree: LAW.agree, name: LAW.name, url: at(LAW.path) } : null };
+  return { title: v.title, note: v.note, ways: v.ways.map(({ way, label, busy }) => ({ way, label, busy })), retry: v.retry, demo: v.demo, law: LIVE ? { agree: LAW.agree, name: LAW.name, url: at(LAW.path) } : null, code: LIVE?.code && !v.retry ? REVIEW : null };
 }
 
 /* ------------------------------------------------------------------ 兩個帳號合在一起 */
@@ -54,8 +59,9 @@ const stuck = (e) => (e.login ? {} : again(e) ? { again: e.message, label: GOING
 
 /* ------------------------------------------------------------------ 通知（只用 Google、Apple 登入的客人才有） */
 
+const looked = each(() => ({}));               // 刪除帳號：他剛剛看到的那一份（照那一份做）
 const held = each(() => new Set()), TOP = 3;               // 這次打開 app 看到的：看過就算已讀，但是點進去看完再回來，其他幾則還在
-const noteOf = (n) => { const to = noteTo(n); return { id: n.id, title: n.t, day: noteDay(n), parts: n.x ? noteParts(n.x).map((p) => ({ text: p.u || p.t, link: !!p.u })) : [], go: to && { name: to.route || to.tab, params: to.params || {}, say: to.say } }; };
+const noteOf = (n) => { const to = noteTo(n); const text = plain(n.x); return { id: n.id, title: plain(n.t) || "會員通知", day: noteDay(n), parts: text ? noteParts(text).map((p) => ({ text: p.u || p.t, link: !!p.u })) : [], go: to && { name: to.route || to.tab, params: to.params || {}, say: to.say } }; };
 /** 「我的」最上面那一塊；沒有還沒看的就是 null */
 export function noteBoard() {
   for (const n of unreadNotes()) held().add(n.id);
@@ -63,7 +69,7 @@ export function noteBoard() {
   return list.length ? { label: NOTE_SAY.fresh, list: list.slice(0, TOP).map(noteOf), more: list.length > TOP ? NOTE_SAY.more(list.length - TOP) : null } : null;
 }
 /** 「我的」最下面的設定。小工具只有手機 app 有，網頁版沒有這一列 */
-export const settings = () => { const u = session.get().user; return [{ id: "widgets", title: "小工具", text: "放在桌面上" }, ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
+export const settings = () => { const u = session.get().user; return [{ id: "widgets", title: "小工具", text: "放在桌面上" }, ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, bye: u.bye })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
 
 export const whoViews = {
   cover,
@@ -105,6 +111,12 @@ export const whoActs = {
     return { join: true };
   },
 
+  /** App Store 審查的人打代碼進來：對的話自己重新打開；不對回傳 { say 為什麼 } */
+  codeIn: async ({ code = "" }) => {
+    if (!LIVE) return null;
+    try { const { t } = await ask("/shop/auth/code", { body: { code }, ms: 40000 }); return (await server()).enter(t) ? null : { say: "沒有登入成功，請再試一次" }; } catch (e) { return { say: e.message }; }
+  },
+
   /** 合之前先看：{ say 要問他的 }｜{ said 說一句就好 }｜{ again }｜{ stop }｜{} 不用問，已經合好、正在重新打開 */
   joinLook: async () => {
     const { back } = half();
@@ -124,9 +136,9 @@ export const whoActs = {
 
   dropWay: async ({ way }) => { if (!LIVE) return { say: demoDrop(way) }; await (await server()).dropWay(way); return { say: dropSay(way).done }; },
   leave: () => { logout(); },
-  /** 沒給 sure：先看能不能刪、會不見什麼；sure：真的刪，刪完回到封面 */
+  /** 沒給 sure：先看會怎樣、會不見什麼；sure：照剛剛看到的做。刪好了回到封面，回傳 null；要等訂單寄出的先登記，回傳登記好的樣子 */
   gone: async ({ sure = false }) => {
-    const say = (look) => { const v = goneSay(look, !!LIVE); return { ok: v.ok, title: v.title, text: v.text, open: v.open || [], gone: v.gone || [], keep: v.keep || "", yes: v.yes || "", sure: v.sure || "", busy: v.busy || "", no: v.no }; };
+    const say = (look) => { const v = goneSay(look, !!LIVE); looked().at = look; return { title: v.title, text: v.text, open: v.open || [], gone: v.gone || [], keep: v.keep || "", yes: v.yes || "", sure: v.sure || "", busy: v.busy || "", undo: v.undo || "", no: v.no }; };
     if (!LIVE) {
       if (!sure) return say({});
       demoGone();
@@ -137,8 +149,10 @@ export const whoActs = {
     }
     const live = await server();
     if (!sure) return say(await live.erase());
-    try { await live.erase(true); return null; } catch (e) { if (e.data?.open?.length) return say(e.data); throw e; }      // 剛剛又下了一張單
+    try { const r = await live.erase(looked().at || {}); return r && say(r); } catch (e) { if (e.data?.open) return say(e.data); throw e; }      // 剛剛又多了一張單：照新的再看一次
   },
+  /** 登記過的，不刪了 */
+  stay: async () => { await (await server()).stay(); return { say: STAY }; },
 
   noteSeen: () => { readNotes(); },
   /** 打開來看過了：從「我的」最上面拿掉 */

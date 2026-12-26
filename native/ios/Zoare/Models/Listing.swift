@@ -13,7 +13,7 @@ struct Listing: Decodable, Equatable {
     struct Step: Decodable, Equatable { var text: String, n: String, more: String }
     struct Side: Decodable, Equatable, Identifiable { var id: String, name: String, on: Bool }
     struct Line: Decodable, Equatable { var plat: Plat, price: String, cut: String, keep: Int, minus: Bool, low: Bool }
-    struct Promo: Decodable, Equatable { var can: Bool, live: Bool, text: String, store: String, url: String? }
+    struct Promo: Decodable, Equatable { var can: Bool, text: String, store: String, head: String, open: String, soon: String, url: String?, more: String? }
     struct It: Decodable, Equatable {
         var item: String, name: String, shot: Shot, title: String, by: [String], page: String, tall: Bool, tag: Mark, own: Bool, price: Int, gain: Gain, sub: String, room: String, over: Bool, on: Bool
         var byOwn: Bool, formula: Formula, steps: [Step], hint: String, low: Bool, back: String, most: Int, plats: [Side], platSay: String, last: String, rows: [Line], sizeText: String, edit: String, measured: Bool

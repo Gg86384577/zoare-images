@@ -11,6 +11,7 @@ import { MODE_HINT, OTHER_SAY, STEPS, awaySay, bornSay, cartSay, cutSay, emptySa
 import { SAMPLE_STORE, WHAT } from "../../../app/js/seller/gate.js";
 import { MOVE_WAIT, moveAsk, moveFail } from "../../../app/js/seller/movein.js";
 import { TAKE, takeIt } from "../../../app/js/seller/linkbox.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { switchSay } from "../../../app/js/seller/listing.js";
 import { DEFAULT_LOOK, PRESETS, presetOf, withPreset } from "../../../app/js/seller/looks.js";
 import { titleSize } from "../../../app/js/shop/product.js";
@@ -66,7 +67,7 @@ function shopOf(w) {
 /** 還不能開的人看的那一頁；可以開就是 null */
 function gateOf() {
   const lock = lockOf();
-  return lock && { title: lock.say.title, sub: lock.say.sub, part: lock.say.part, text: lock.say.text, go: lock.say.go, held: lock.held, what: WHAT.map(([icon, title, text]) => ({ icon, title, text })), demo: !isLive(), face: face({ from: lock.had ? "now" : "gate", most: 4 }) };
+  return lock && { title: lock.say.title, sub: lock.say.sub, part: lock.say.part, text: lock.say.text, go: lock.say.go || null, held: lock.held, what: (sells() || lock.had ? WHAT : []).map(([icon, title, text]) => ({ icon, title, text })), demo: !isLive(), face: face({ from: lock.had ? "now" : "gate", most: 4 }) };
 }
 export const lock = () => ({ gate: gateOf() });
 /** w＝螢幕多寬（店名要縮到多小） */

@@ -9,7 +9,7 @@ struct Me: Decodable, Equatable {
     struct Stat: Decodable, Equatable { var label: String, n: Int, status: String, need: Bool }
     struct Row: Decodable, Equatable, Identifiable { var id: String, title: String, text: String, dot: Bool }
     struct Setting: Decodable, Equatable, Identifiable { var id: String, title: String, text: String }
-    struct Pass: Decodable, Equatable { var tier: String, who: String, name: String, rule: String, dom: Int, intl: Int, money: Int, until: String?, days: Int?, more: String }
+    struct Pass: Decodable, Equatable { var tier: String, who: String, name: String, rule: String, dom: Int, intl: Int, money: Int, until: String?, days: Int?, more: String, none: String?, go: String? }
     struct Demo: Decodable, Equatable {
         struct Reset: Decodable, Equatable { var row: String, title: String, text: String, yes: String, no: String, done: String }
         var at: String, tiers: [Named], text: String, cover: String, reset: Reset
@@ -17,7 +17,7 @@ struct Me: Decodable, Equatable {
 
     var notes: NoteBoard?
     var settings: [Setting]
-    var all: String, why: String?, any: Bool, note: String?, pools: [Group], unpaid: [Owe], ships: [Ship], stats: [Stat], rows: [Row], pass: Pass, favs: [Card], user: String, demo: Demo?
+    var all: String, why: String?, any: Bool, note: String?, pools: [Group], unpaid: [Owe], ships: [Ship], stats: [Stat], rows: [Row], pass: Pass?, favs: [Card], user: String, demo: Demo?
 }
 
 struct Pools: Decodable, Equatable {
@@ -32,6 +32,16 @@ struct PoolSheet: Decodable, Equatable {
     var id: String, title: String, pct: Int, state: String, say: String, items: [Item], more: String?
 }
 
+/// 會員那一頁：賣方案的 app 是比一比、選方案（plans）；不賣的只說他現在的會員怎麼樣（mine）
+struct MemberPage: Decodable, Equatable {
+    var mine: MyPass?, plans: Member?
+    private enum Key: String, CodingKey { case mine }
+    init(from d: Decoder) throws {
+        mine = try d.container(keyedBy: Key.self).decodeIfPresent(MyPass.self, forKey: .mine)
+        plans = mine == nil ? try Member(from: d) : nil
+    }
+}
+struct MyPass: Decodable, Equatable { var title: String, lead: String, pass: Me.Pass?, part: String, rows: [[String]], notes: [String] }
 struct Member: Decodable, Equatable {
     struct Col: Decodable, Equatable, Identifiable { var id: String, name: String, sub: String, on: Bool }
     struct Cell: Decodable, Equatable { var no: Bool, strong: Bool, n: Int?, big: String?, unit: String?, text: String?, sub: String? }
@@ -65,5 +75,5 @@ struct Help: Decodable, Equatable {
     struct Tier: Decodable, Equatable { var name: String, mine: Bool, fee: Int?, per: String, text: String }
     struct Tiers: Decodable, Equatable { var rows: [Tier], note: String, go: String }
     struct Contact: Decodable, Equatable { var label: String, go: String }
-    var lead: [String], line: String, lineId: String, chapters: [Chapter], steps: [Steps], pool: Group, stock: Stock, ship: Ship, pay: Pay, member: Tiers, defect: [Words], contact: Contact
+    var lead: [String], line: String, lineId: String, chapters: [Chapter], steps: [Steps], pool: Group, stock: Stock, ship: Ship, pay: Pay, member: Tiers?, defect: [Words], contact: Contact
 }

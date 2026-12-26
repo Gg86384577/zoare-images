@@ -14,6 +14,7 @@ import { Pic } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, sendOrder, lastPickup, isLive } from "../data/session.js";
 import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText, dgRules, NO_DATE } from "../data/rules.js";
+import { sells } from "../data/sells.js";
 import { LINES, lineOf } from "./parts.js";
 import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
 
@@ -33,21 +34,21 @@ export const PAY_WAYS = [
   { id: "linepay", name: "LINE Pay", text: "用 LINE Pay 付，付完回報交易號碼後五碼。" },
 ];
 
-/** 購物金：use 這張單可以用的那一張（先幫客人選好）、more 用完還有幾張；不能用就是 text 一句話說為什麼（gap 還差多少） */
+/** 購物金：use 這張單可以用的那一張（先幫客人選好）、more 用完還有幾張；不能用就是 text 一句話說為什麼（gap 還差多少）。text 空的＝沒什麼好說的，整格不用放 */
 export function creditOf(line, check, now = Date.now()) {
   const mine = creditsUsable(Infinity, now).sort((a, b) => a.exp - b.exp);      // 現在可以用的購物金（不看這張單金額到了沒）
   const waiting = creditsWaiting(now);                                         // 會員方案送的，要等那張方案訂單確認收款才能用
   const use = line === "daigou" ? null : creditsUsable(check.goods, now).sort((a, b) => a.exp - b.exp)[0] || null;      // 代購不能用購物金
   if (use) return { use, title: `用一張購物金，折 ${nt(use.amt)}`, text: `${mdTw(use.exp)} 到期・一張單用一張${mine.length > 1 ? `・用完還有 ${mine.length - 1} 張` : ""}` };
   if (mine.length) return { use, text: `你有 ${mine.length} 張 ${nt(mine[0].amt)} 購物金，但商品要滿 ${nt(mine[0].min)} 才能用一張，這張單還差 `, gap: nt(mine[0].min - check.goods) };
-  if (waiting.length) return { use, text: `你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等會員方案確認收款後才能用。` };
-  return { use, text: liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。` };
+  if (waiting.length) return { use, text: `你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等${sells() ? "會員方案" : ""}確認收款後才能用。` };
+  return { use, text: liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : !sells() ? "" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。` };
 }
 
 export function couponOf(now = Date.now()) {
   const c = couponsNow(now);
-  return { dom: c.dom, intl: c.intl, text: c.dom + c.intl === 0 ? "加入會員才有運費券：一般會員每月 5 張國內，VIP 每月國內、國際各 10 張。"
-    : !c.intl ? "出貨時自動折抵國內運費，不用現在選。國際運費券是 VIP 才有（每月 10 張）。"
+  return { dom: c.dom, intl: c.intl, text: c.dom + c.intl === 0 ? (sells() ? "加入會員才有運費券：一般會員每月 5 張國內，VIP 每月國內、國際各 10 張。" : "")
+    : !c.intl ? `出貨時自動折抵國內運費，不用現在選。${sells() ? "國際運費券是 VIP 才有（每月 10 張）。" : ""}`
     : "出貨時自動折抵運費，不用現在選。" };
 }
 

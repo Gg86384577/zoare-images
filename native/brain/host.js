@@ -7,11 +7,12 @@
 
 import { standOn, onRestart } from "./shim/app.js";
 import { toastTap } from "./shim/sheet.js";
+import { plain } from "../../app/js/data/sells.js";
 
 const N = globalThis.NATIVE;
 const parse = (s) => (s ? JSON.parse(s) : {});
-/** 給客人看的錯誤：我們自己丟的都是中文的一句話；程式出錯的英文不給人看，記下來就好 */
-export const sayOf = (e) => (/[\u4e00-\u9fff]/.test(e?.message || "") ? e.message : "沒有成功，請再試一次。");
+/** 給客人看的錯誤：我們自己丟的都是中文的一句話；程式出錯的英文不給人看，記下來就好。不賣方案的 app 把伺服器叫人買方案的那幾句拿掉（data/sells.js） */
+export const sayOf = (e) => (/[\u4e00-\u9fff]/.test(e?.message || "") && plain(e.message)) || "沒有成功，請再試一次。";
 
 export function host({ views, acts, boot, stores }) {
   let told = false;

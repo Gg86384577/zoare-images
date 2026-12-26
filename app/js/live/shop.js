@@ -124,10 +124,11 @@ function adopt(t) {
   return new Set([...known, ...seenOrders()]);
 }
 
-/** 更新會員和訂單；同時只跑一個 */
+/** 更新會員和訂單；同時只跑一個。沒登入就不問（下完單排好幾秒後再問一次，那之前登出了） */
 export function refresh() {
+  if (!box.value) return Promise.resolve();
   const mine = box.value, mark = wishMark();
-  busy ||= account().then((j) => { if (box.value === mine) take(j, { mark, known: adopt(j.t) }); }).catch((e) => { if (e.login) expire(mine); throw e; }).finally(() => { busy = null; });
+  busy ||= account().then((j) => { if (box.value === mine) take(j, { mark, known: adopt(j.t) }); }).catch((e) => { if (e.login) expire(mine, e); throw e; }).finally(() => { busy = null; });
   return busy;
 }
 const quiet = () => refresh().catch(() => {});
@@ -142,8 +143,10 @@ export const login = (to = "") => { location.href = at(`/shop/login?g=APP${to ? 
 /** 登入封面的三顆按鈕。LINE 走原本那條路；Google、Apple 走「票」（live/who.js）。不能登入會丟錯誤（訊息是給人看的） */
 export const signIn = async (way, to = "") => (way === "line" ? login(to) : who.begin(way, { to }));
 
-/** 伺服器說 used 這個登入代號不能用了：回到封面。那一次用的已經不是現在這一個（剛剛換過新的）就不算；別的視窗換過新的，重新打開會接著用 */
-function expire(used) { if (used !== box.value) return; box.drop(used); restart(); }
+/** 現在這個登入代號不能用了：忘掉它。e.gone＝帳號刪掉了，手機上他的東西也拿掉；別的視窗又重新登入了就不動：那是新的帳號 */
+function forget(e) { const id = box.who; box.drop(box.value); if (e.gone && !box.came()) cleared(id); }
+/** 伺服器說 used 這個登入代號不能用了：回到封面。那一次用的已經不是現在這一個（剛剛換過新的、登出了）就不算；別的視窗換過新的，重新打開會接著用 */
+function expire(used, e) { if (!used || used !== box.value) return; forget(e); restart(); }
 /** 換到別的瀏覽器的時候，連結帶不帶得到登入：LINE 的可以；Google、Apple 的登入代號不放在網址上，換過去要再登入一次 */
 export const carries = () => /^U/.test(box.who);
 /**
@@ -185,7 +188,7 @@ export const cameBack = () => { if (!box.came()) return false; restart(); return
 /** 伺服器回的清單是這個人的才收（送到一半換人登入就不收） */
 const wishCall = async (path, body) => {
   const mine = box.value;
-  const j = await ask(path, { body: { t: mine, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(mine); throw e; });
+  const j = await ask(path, { body: { t: mine, seen: wishSeen(), ...body }, ms: 30000 }).catch((e) => { if (e.login) expire(mine, e); throw e; });
   if (box.value === mine && Array.isArray(j.wishes)) setWishesIf(wishMark(), j.wishes, j.ver);      // 比手上的還舊就不收（那個機房還沒看到剛剛改的）
   return j;
 };
@@ -211,7 +214,7 @@ function logout() { signedOut(); restart(); }
 /** 現在可以用哪幾種登入 */
 export const haveWays = who.haveWays;
 /** 登入過期的先回到封面，其他的錯誤交給畫面說 */
-const asked = (call) => { const mine = box.value; return call.catch((e) => { if (e.login) expire(mine); throw e; }); };
+const asked = (call) => { const mine = box.value; return call.catch((e) => { if (e.login) expire(mine, e); throw e; }); };
 
 /** 打開之後要接著問他的：{ ask: "old" } 第一次用 Google、Apple 來，問以前用 LINE 買過嗎｜{ join } 剛登入的那一個要跟現在這個帳號合在一起。拿過就沒了 */
 export const todo = () => { const x = next; next = null; return x; };
@@ -254,19 +257,29 @@ export async function dropWay(way) {
   session.set((s) => ({ ...s, user: { ...s.user, ways } }));
   return ways;
 }
-/** 刪除帳號。沒給 sure＝先看能不能刪，回 { open, member, mall }（data/who.js 的 goneSay 拿去說）；sure＝真的刪，這支手機上他的東西也全部拿掉，回到封面 */
-export async function erase(sure = false) {
-  const r = await asked(who.erase(box.value, sure));
-  if (!sure) return r;
-  const id = box.who;
+/** 帳號不在了：這支手機上他的東西也全部拿掉，回到封面說一聲 */
+function cleared(id = box.who) {
   signedOut();
   wipe(id);
   clearWay();
   for (const k of ["zo_form", "zo_cart"]) try { localStorage.removeItem(k); } catch { /* 讀不到的瀏覽器，本來就沒有存 */ }      // 原本的商城記的收件資料、購物車
   bye = goneSay().done;
-  restart();
-  return r;
 }
+/**
+ * 刪除帳號。look 沒給＝先看會怎樣，回傳伺服器說的（data/who.js 的 goneSay 拿去說）；給了＝照剛剛看到的那一份做：
+ * 不用等的馬上刪，回到封面，回傳 null；要等訂單寄出的先登記，回傳登記好的樣子
+ */
+export async function erase(look = null) {
+  const r = await asked(who.erase(box.value, look ? { sure: true, cut: look.cut || [], ...(goneSay(look).later ? { later: true } : {}) } : {}));
+  if (!look) return r;
+  if (r.later) { byeIs({ at: r.asked, due: r.due }); quiet(); return r; }      // 還沒付款的單取消了：訂單也拿一次新的
+  cleared();
+  restart();
+  return null;
+}
+const byeIs = (x) => session.set((s) => ({ ...s, user: { ...s.user, bye: x } }));
+/** 登記過的，不刪了 */
+export async function stay() { await asked(who.erase(box.value, { keep: true })); byeIs(undefined); }
 
 /** 換成現在登入的這個人。還沒拿到他的資料之前什麼都沒有，不會把示範的會員、訂單當成真的 */
 function sit() {
@@ -314,7 +327,12 @@ export async function open({ moved = false } = {}) {
     const text = arrive(got);
     if (text) say(text, "check");
   } catch (e) {
-    if (e.login) { box.drop(); return { route: "login", params: { why: "登入過期了，請再登入一次。" } }; }
+    if (e.login) {
+      forget(e);
+      why = bye || "登入過期了，請再登入一次。";
+      bye = "";
+      return { route: "login", params: { why } };
+    }
     return { route: "login", params: { offline: e.known ? e.message : "商品沒有載入成功，請再試一次。" } };
   }
   moveIn();
@@ -410,7 +428,7 @@ async function send(key, path, body) {
   setSending(key, rid);
   let r = null;
   try { r = await ask(path, { body: { t: mine, ...body, rid }, ms: 40000 }); } catch (e) {
-    if (e.login) expire(mine);
+    if (e.login) expire(mine, e);
     else if (!e.net) setSending(key);                              // 伺服器清楚說不行：沒有成立，下次是新的一筆
     if (!e.net) throw e;
   }

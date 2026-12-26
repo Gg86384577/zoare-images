@@ -27,13 +27,20 @@ ios/
   Zoare/ QBI/     各自的頁面
   ZoareGlance/ QBIGlance/      小工具長什麼樣子（app 裡「小工具」那一頁的預覽也用這份）
   ZoareWidgets/ QBIWidgets/    小工具本身
-  QBITests/       把小工具真的放到模擬 iPhone 的桌面上、真的按；看嘿 Siri 的句子登記好了沒
+  QBITests/       HomeScreen：把小工具真的放到模擬 iPhone 的桌面上、真的按；看嘿 Siri 的句子登記好了沒
+                  LiveRun：真的連上伺服器走一趟（登入、三區下單、取消、關掉再開、伺服器壞掉、刪除帳號）
   Config/         Info.plist、權限
   Packs/          打包出來的東西，不進 git
 tools/
   build.mjs       打包大腦、商品資料、照片
   shots.sh        在 Mac 上編好、打開模擬器、一頁一頁拍照（要拍哪些：shots.txt、shots-desk.txt）
+  live.mjs        給模擬器連的伺服器：跟線上同一份程式、同一份商品檔，資料放記憶體
+  ship.sh         在 Mac 上把商城打包、簽名、送到 App Store Connect
+  store.mjs       自動填 App Store Connect：登記、介紹、截圖、分級、審查說明、給自己人試、送審
   fonts.py        重做字型檔
+store/
+  zoare/          商城在 App Store 上的名字、介紹、關鍵字、審查說明、截圖、「App 隱私」要勾什麼
+  run.txt         要雲端的 Mac 做哪幾步（改了才會跑）
 ```
 
 `Common`、`Shared`、`Zoare`… 都是跟著資料夾走的：加一個 `.swift` 檔不用改專案檔。
@@ -47,13 +54,16 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 ```
 
 推上 GitHub 會自動做同樣的事（`.github/workflows/ios.yml`）：先測規則，再用 GitHub 的 Mac 編譯、拍照，照片印在紀錄裡。
-提交說明寫一行「拍照：名字|名字」就只拍那幾頁；寫了「桌面」會把小工具放到桌面上真的按一次、看嘿 Siri 的句子登記好了沒，寫了「正式版」會多編一次真的 iPhone 用的版本。
+提交說明寫一行「拍照：名字|名字」就只拍那幾頁；寫了「桌面」會把小工具放到桌面上真的按一次、看嘿 Siri 的句子登記好了沒；寫了「連線」會讓商城真的連上伺服器走一趟；寫了「正式版」會多編一次真的 iPhone 用的版本。
 
 ## 示範和正式
 
 `ZO_LIVE`（專案的 Build Settings）空的＝**示範**：資料都是編的，存在手機裡。填網站的網址（`https://…`）＝**正式**：接真的商品、訂單、登入、AI。
 
 正式版要動之前，網站要先更新到有這幾個功能的版本（三種登入、`/admin/api/bots`、`/bot/…`）。
+
+`ZO_PLANS`（只有商城有）＝`NO`：iPhone 版**不賣會員方案和開團素材包**，也沒有一句話叫人去買（Apple 3.1.1：會解鎖 app 裡功能、數位內容的，要走它的內購）。已經是會員的照樣用自己的價格、門檻、運費券、購物金、商城，看得到「我的會員」；沒有商城的人看不到「我的商城」那個分頁；在網頁只買方案的那種訂單不列出來。改成 `YES` 就跟網頁一樣賣。
+字全部由大腦給（`app/js/data/sells.js`），Swift 不要自己寫「升級」「月費」這種字；`plans.test.mjs` 會用三種身分把每一頁走一遍、掃每一句。
 
 ## 幾條規矩
 
@@ -68,10 +78,14 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 
 1. Apple Developer Program（要本人申請），建好兩個 Bundle id 和它們的 App Group、Sign in with Apple。
 2. 登入：Google 的 Web Client ID、LINE Developers 填 iOS 的 Bundle id。
-3. App Store Connect 的 API 金鑰放進 GitHub 的 Secrets，才能從 GitHub 送到 TestFlight。
-4. 給審查用的示範帳號。隱私權政策的網頁做好了（伺服器的 `app-legal.js`：`/app/privacy`、`/desk/privacy`），老闆看過再填進 App Store Connect。
+3. App Store Connect 的 API 金鑰（團隊金鑰、角色「管理」）放進 GitHub 的 Secrets，才能從 GitHub 送上去（`.github/workflows/store.yml`）。一共三個，都**不要寫進這個 repo**：
+   `ASC`＝把 `{"id":"金鑰 ID","issuer":"Issuer ID","key":".p8 檔的內容"}` 做成 base64；`REVIEW_CODE`＝審查登入的代碼；`REVIEW_WHO`＝`{"first":"名","last":"姓","phone":"+886…","mail":"…"}`。
+   然後在 `store/run.txt` 寫要做哪幾步，推上去就會跑：`登記`、`上傳`、`填資料`、`自己人`、`送審`、`狀態`；`試編` 不用帳號，只打包、檢查。
+   Apple 規定只能在網頁上做的：建 app 那一筆、「App 隱私」、內容版權、歐盟商家身分、同意條款。缺哪一樣，跑的時候會說去哪一頁按什麼。
+4. 給審查的人用的登入做好了：登入頁最下面的「App Review 登入」，打代碼就進去，是一位 VIP，有兩張寄到的示範訂單。他做的每一件事都放在另外一區，動不到真的訂單、不傳 LINE（伺服器的 `app-review.js`；設定是 `wrangler.jsonc` 的 `APP_REVIEW`、`APP_REVIEW_UNTIL`，拿掉就沒有這個入口）。
+   代碼填在 App Store Connect 的審查資料，**不要寫進這個 repo**；要換一組：`node tools/review-code.mjs`。過期那天之後送審會進不去，先把日期往後延。
+   隱私權政策的網頁（`/app/privacy`、`/desk/privacy`）和客服網頁（`/app/support`，App Store 一定要填）都做好了，寫在伺服器的 `app-legal.js`；老闆看過再填進 App Store Connect。
    App Store Connect 上的「App 隱私」照 `PrivacyInfo.xcprivacy` 填（商城多一項「其他使用者聯絡資訊」：VIP 放在自己商城上的 LINE ID）。上傳時會被機器退件的幾樣（申報用途、權限說明、版本號、圖示），`ship.test.mjs` 每次都先對一次。
 5. 在真的 iPhone 上試過：麥克風、嘿 Siri、鎖定畫面和控制中心的小工具、三種登入、收得到更新。
    這幾樣模擬器做不到，到現在都**還沒有在真的 iPhone 上跑過**。
-6. 會員月費和開團素材包怎麼賣，要老闆先決定。商品是實體的，可以照舊轉帳；但 Apple 的 3.1.1 規定「解鎖 app 裡的功能、數位內容」要走它的內購，
-   VIP 會打開「我的商城」、素材包是圖和文案，現在這樣送審很可能被退。
+6. 會員月費和開團素材包：第一版先不在 iPhone 上賣（上面的 `ZO_PLANS = NO`）。商品是實體的，照舊轉帳、LINE Pay。以後要在 iPhone 上賣，要改走 Apple 的內購，不能只把開關打開就送審。

@@ -29,6 +29,12 @@ export function styleOf(k) {
   return BY_KEY.get(k) || null;
 }
 
+/** 下單代號 → 這一款的第一個尺寸（沒有分尺寸的是 F） */
+export function sizeOf(k) {
+  const s = styleOf(k), x = s && ITEMS.find((i) => i.id === s.id);
+  return String((x && x.sz) || "F").split(/[/｜]/)[0].trim() || "F";
+}
+
 // 新版 app 用的女裝清單：每一款多附上每個顏色的下單代號；沒有代號的（私訊報價）就只能看
 const appItems = () => ITEMS.map((x) => {
   const keys = {};

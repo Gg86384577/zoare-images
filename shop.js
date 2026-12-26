@@ -38,10 +38,17 @@ const verKey = async (env, uid) => "tv:" + (await sign(env, "tv:" + uid));
 const verNow = async (env, uid) => (env.SESSIONS ? verOf36(await env.SESSIONS.get(await verKey(env, uid))) : 0);
 /** 這個人現在的登入代號 */
 export const loginCode = async (env, uid) => codeWith(env, uid, await verNow(env, uid));
-/** 之前發給這幾個帳號的登入代號都不能用了。put＝寫一筆。回傳 (uid) => 新的代號（不用再讀資料庫：剛寫的不一定馬上看得到） */
-export async function kickOut(env, uids, put, now = Date.now()) {
-  for (const uid of uids) await put(await verKey(env, uid), now.toString(36), { expirationTtl: 400 * 86400 });
+/** 之前發給這幾個帳號的登入代號都不能用了。put＝寫一筆；gone＝因為帳號刪掉了。回傳 (uid) => 新的代號（不用再讀資料庫：剛寫的不一定馬上看得到） */
+export async function kickOut(env, uids, put, { now = Date.now(), gone = false } = {}) {
+  for (const uid of uids) await put(await verKey(env, uid), now.toString(36), { expirationTtl: 400 * 86400, ...(gone ? { metadata: { gone: 1 } } : {}) });
   return (uid) => codeWith(env, uid, now);
+}
+/** 這個登入代號不能用，是不是因為那個帳號已經刪掉了：打開 app 的時候說清楚，不要只說「登入過期」 */
+export async function goneCode(env, t) {
+  const [uid, code] = String(t || "").split("."), ver = verOf36((code || "").slice(CUT));
+  if (!isUid(uid) || !code || (await codeWith(env, uid, ver)) !== `${uid}.${code}`) return false;
+  const { value, metadata } = await env.SESSIONS.getWithMetadata(await verKey(env, uid));
+  return !!(metadata && metadata.gone) && ver < verOf36(value);
 }
 export async function shopLink(env, uid) {
   return `${SHOP_BASE}/shop?t=${await loginCode(env, uid)}`;
@@ -1389,6 +1396,16 @@ export async function earlyShipReply(env, uid, text, deps = {}) {
 }
 // 依廠商出貨：國內運費每次 NT$38、國際運費出貨時問老闆金額；會員先用運費券
 const nowMin = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+/** 客人自己取消還沒付款的訂單（在 app 按取消、刪除帳號）：做的事跟老闆在後台按取消一樣。湊單進度、通知老闆由叫的人做 */
+export async function guestCancel(env, o) {
+  const dg = o.plat === "daigou";
+  if (o.status !== "已取消") { o.statusBefore = o.status; o.status = "已取消"; o.cancelBy = "客人"; o.cancelAt = nowMin(); }
+  if (!dg) {
+    await revertMem(env, o);
+    if (o.coupon) { const cps = await getCoupons(env, o.uid), c = cps.find((x) => x.id === o.coupon.id && x.used === o.id); if (c) { c.used = ""; await saveCoupons(env, o.uid, cps); } }
+  }
+  await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: (dg ? 400 : 180) * 86400 });
+}
 async function pushTo(deps, env, to, text) { if (!deps.lineApi) return false; const r = await deps.lineApi(env, "/v2/bot/message/push", { to, messages: [{ type: "text", text }] }).catch(() => null); return !!(r && r.ok); }
 async function shipPart(env, deps, id, rest) {
   const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");

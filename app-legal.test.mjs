@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import { LEGAL, legal, legalHtml } from "./app-legal.js";
 import { serveApp } from "./app-live.js";
 import { BOTS } from "./app-bots.js";
-import { privacySay, LAW } from "./app/js/data/who.js";
+import { privacySay, settingsRows, LAW } from "./app/js/data/who.js";
 import { SET } from "./app/js/console/cset.js";
 import { LINE_ID } from "./app/js/shop/lineapp.js";
+import { helpBook } from "./app/js/shop/help.js";
 import { toHant } from "./app/js/core/hant.js";
 
 const src = Object.fromEntries(["worker", "shop", "daigou", "women", "admin", "app-live", "app-mall", "app-wish", "app-bag", "app-who", "app-inbox", "app-bots", "who-id"].map((n) => [n, readFileSync(new URL(`./${n}.js`, import.meta.url), "utf8")]));
@@ -19,14 +20,15 @@ const daysIn = (file, key) => src[file].split("\n").filter((l) => /\b(?:put|save
   const at = l.indexOf(key), m = /expirationTtl:\s*([\d_]+)(?:\s*\*\s*(86400))?/.exec(l.slice(at)); return m ? (m[2] ? Number(m[1]) : Number(m[1]) / 86400) : null;
 }).filter((n) => n !== null);
 
-test("兩頁都打得開：正常的網頁，HEAD 也可以；別的網址不受影響", async () => {
+test("每一頁都打得開：正常的網頁，HEAD 也可以；別的網址不受影響", async () => {
   const env = { ASSETS: { fetch: async () => new Response("<html lang=x><title>app</title></html>", { headers: { "content-type": "text/html" } }) } };
-  for (const [kind, title] of [["app", "ZOARÉ 商城 隱私權政策"], ["desk", "QBI bot 隱私權政策"]]) for (const tail of ["", "/"]) {
-    const r = await serveApp(new Request(`https://x.example/${kind}/privacy${tail}`), env), t = await r.text();
+  for (const [kind, title, page = "privacy"] of [["app", "ZOARÉ 商城 隱私權政策"], ["desk", "QBI bot 隱私權政策"], ["app", "ZOARÉ 商城 客服", "support"]]) for (const tail of ["", "/"]) {
+    const r = await serveApp(new Request(`https://x.example/${kind}/${page}${tail}`), env), t = await r.text();
     assert.equal(r.status, 200); assert.match(r.headers.get("content-type"), /^text\/html; charset=utf-8$/); assert.ok(t.startsWith("<!doctype html>")); assert.ok(t.includes(`<h1>${title}</h1>`)); assert.ok(t.includes(LEGAL.at));
-    const h = await serveApp(new Request(`https://x.example/${kind}/privacy${tail}`, { method: "HEAD" }), env); assert.equal(h.status, 200); assert.equal(await h.text(), "");
+    const h = await serveApp(new Request(`https://x.example/${kind}/${page}${tail}`, { method: "HEAD" }), env); assert.equal(h.status, 200); assert.equal(await h.text(), "");
   }
-  for (const p of ["/privacy2", "/privacy/x", "/", "/index.html", "/js/privacy"]) assert.equal(legal("app", p), null, p);
+  for (const p of ["/privacy2", "/privacy/x", "/", "/index.html", "/js/privacy", "/support/x", "/constructor", "/toString"]) assert.equal(legal("app", p), null, p);
+  assert.equal(legal("desk", "/support"), null, "QBI bot 是自己人用的，沒有客服頁");
   assert.match(await (await serveApp(new Request("https://x.example/app/"), env)).text(), /<title>app<\/title>/);
 });
 
@@ -80,4 +82,14 @@ test("app 裡的重點跟整頁說的一樣；連結、LINE 都對；沒有簡�
     assert.equal(toHant(t), t, kind); assert.doesNotMatch(t, /undefined|NaN|\[object|進價|廠商|品番|KV|TTL|uid|worker/i);
   }
   for (const live of [true, false]) assert.deepEqual(Object.keys(privacySay(live)), ["title", "need", "lead", "rows"]); assert.equal(privacySay(true).need, ""); assert.ok(privacySay(false).need);
+});
+
+test("客服頁：真的找得到我們；說的規矩跟 app 裡「怎麼買」「我的」一樣；中英文都有，沒有簡體字和內部的字", () => {
+  const html = legalHtml("app", "support"), [zh, en] = text(html).split("Support (English summary)"), book = helpBook();
+  assert.ok(html.includes(`href="${LEGAL.line}"`) && html.includes('href="/app/privacy"')); for (const half of [zh, en]) assert.ok(half.includes(LINE_ID), "兩種話都寫得出 LINE ID");
+  if (LEGAL.mail) for (const half of [zh, en]) assert.ok(half.includes(LEGAL.mail)); else assert.doesNotMatch(html, /電子信箱|e-mail/, "還沒決定信箱：不留空的一格");
+  assert.ok(zh.includes("收到 3 天內") && book.defect[0][0] === "收到 3 天內說" && /within 3 days/.test(en)); for (const [way] of book.pay.rows) assert.ok(zh.includes(way), way);
+  assert.ok(zh.includes("湊滿叫貨後約 2–3 週") && book.pool.rows.some(([a, b]) => a.startsWith("湊滿叫貨後") && b === "約 2–3 週")); assert.ok(zh.includes("付款後約 1–2 週") && JSON.stringify(book.stock).includes("付款後約 1–2 週"));
+  const mine = settingsRows({ live: true }).map((r) => r.title); assert.ok(mine.includes("刪除帳號") && mine.at(-1) === "刪除帳號" && zh.includes("最下面按「刪除帳號」")); assert.ok(en.includes("刪除帳號 (Delete account)"));
+  assert.equal(toHant(zh), zh); assert.doesNotMatch(zh, /undefined|NaN|\[object|進價|廠商|品番|KV|TTL|uid|worker/i); assert.ok(zh.length > 300 && en.length > 300); assert.doesNotMatch(html, /\$\{|\bnull\b/);
 });
