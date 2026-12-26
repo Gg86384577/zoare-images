@@ -20,6 +20,8 @@ enum Watch {
         let wait = Int((began - asked) * 1000), run = Int((end - began) * 1000), at = Int((end - from) * 1000), mb = heavy()
         log.notice("慢：\(what, privacy: .public)，排隊 \(wait, privacy: .public)、做 \(run, privacy: .public) 毫秒，\(mb, privacy: .public)MB，在第 \(at, privacy: .public)")
     }
+    /// 問了大腦哪一頁：最後數一數，哪一頁被問太多次
+    static func seen(_ name: String) { log.notice("問了：\(name, privacy: .public)") }
     /// 畫面那條線有沒有卡住：另一條線每 0.1 秒敲它一下，0.4 秒還沒回，就記下卡了多久
     static func pulse() { DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.1) { beat() } }
     private static func beat() {
@@ -37,6 +39,7 @@ enum Watch {
     static var now: Double { 0 }
     static func mark(_ what: String) {}
     static func slow(_ what: @autoclosure () -> String, asked: Double, began: Double, over: Double = 0.3) {}
+    static func seen(_ name: String) {}
     static func pulse() {}
     #endif
 }

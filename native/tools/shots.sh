@@ -121,7 +121,9 @@ trial() {
   job=$!; MOST=0
   for ((t = 0; t < $3 && over < 6; t++)); do
     kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed $2 test" "$out" && over=$((over + 1))
-    local now; now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ { print $1; exit }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
+    local now; now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ && !n { n = $1 } END { print n }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
+    # 這台 Mac 自己在忙什麼：一件事很慢的時候，才分得出是 app 慢還是電腦慢
+    echo "$(date +%T) 排隊 $(sysctl -n vm.loadavg | awk '{ print $2 }')：$(ps -Aceo pcpu=,comm= -r | awk 'NR <= 5 && $1 > 8 { p = $1; $1 = ""; printf "%s %d%%、", substr($0, 2), p }')" >> "ios/build/$1-busy.txt"
   done
   kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "花太久，先停：$1"; }
 }
@@ -161,6 +163,7 @@ live() {
   grep -E "連線：|error: |\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | cut -c1-300 | head -300
   grep -q "with 0 failures" ios/build/LiveRun.txt || { echo "連線：這一趟沒有走完"; BAD=1; }
   echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
+  echo "這台 Mac 那時候在忙的（每 6 秒看一次）："; sed 's/、$//; s/^/  /' ios/build/LiveRun-busy.txt 2>/dev/null | cut -c1-170 | head -110
   # 最小支的 iPhone：登入頁的三顆按鈕、下面的小字放得下嗎
   small="$(xcrun simctl create zoare-small "iPhone SE (3rd generation)" 2>/dev/null)" && {
     if xcrun simctl boot "$small" && bootwait "$small"; then xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" "$built/ZOARE.app"
@@ -190,6 +193,7 @@ echo "打開花多久（毫秒，中間那次／最慢那次）："
 for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
 echo "比較慢的（一件一件，照時間）："
 grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150
+echo "每一頁問了大腦幾次："; grep -o "問了：[a-zA-Z]*" "$LOG" | sort | uniq -c | sort -rn | head -40 | awk '{ printf "%s %s　", $2, $1 } END { print "" }'
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   for f in "$OUT"/*.png; do
     [ -f "$f" ] || continue

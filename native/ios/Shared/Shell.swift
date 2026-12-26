@@ -105,7 +105,7 @@ struct Opening: Decodable, Equatable {
         do {
             let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["start": .str(asked)]))
             Watch.mark("資料好了")
-            await repaint()
+            await paint()
             if o.login { await warm(Route("cover", o.cover)); withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
             await warm(Route(home))
             withAnimation(.smooth(duration: 0.5)) { stage = .inside }
@@ -233,12 +233,13 @@ struct Opening: Decodable, Equatable {
 
     // MARK: 大腦說的話
 
+    @ObservationIgnored private let burst = Burst()
     private struct Nav: Decodable { var how: String, route: String?, tab: String?, params: Args? }
     private struct Said: Decodable { var id: Int, text: String, icon: String?, action: String?, ms: Double? }
 
     private func heard(_ name: String, _ data: Data) {
         switch name {
-        case "changed": Task { await repaint() }
+        case "changed": Task { await burst.run(paint) }
         case "restart": paths = [:]; parcel = [:]; warmed = [:]; Task { await opening?.value; await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次。先問好放著的也不要了：可能是上一個人的
         case "toast":
             guard !Self.away, let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
@@ -256,7 +257,7 @@ struct Opening: Decodable, Equatable {
         }
     }
     /// 資料變了：顏色、分頁上的數字重拿一次，然後叫每一頁重新問
-    private func repaint() async {
+    private func paint() async {
         if let t = try? await brain.view("theme", as: Theme.Raw.self) { let next = Theme(t); if next != theme { withAnimation(.smooth) { theme = next } } }
         if let b = try? await brain.view("tabs", as: [String: Int].self), b != badges { badges = b }
         tick += 1

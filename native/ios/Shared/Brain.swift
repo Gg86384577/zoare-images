@@ -49,6 +49,7 @@ final class Brain: @unchecked Sendable {
         return try await withCheckedThrowingContinuation { go in
             line.async {
                 let began = Watch.now
+                Watch.seen(name)
                 defer { Watch.slow("看 \(name)", asked: asked, began: began, over: 0.15) }
                 let data = Data((self.call("ZO_VIEW", [name, args.text])?.toString() ?? "").utf8)
                 if data.isEmpty { go.resume(throwing: BrainFault(text: "這一頁打不開，請再試一次。")) }

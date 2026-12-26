@@ -92,7 +92,7 @@ data class SignIn(val way: String, val want: String = "in")
         val asked = start
         try {
             val o = brain.decode(serializer<Opening>(), brain.boot(argsOf("start" to asked)))
-            repaint()
+            paint()
             if (o.login) { warm(Route("cover", cover(o))); stage = Stage.Login(o); return }
             warm(Route(home)); stage = Stage.Inside
             val late = if (start == asked) "" else start; start = ""          // 還在開的時候又點了一個連結：去後面那一個
@@ -198,8 +198,16 @@ data class SignIn(val way: String, val want: String = "in")
             }
         }
     }
-    /** 資料變了：顏色、分頁上的數字重拿一次，然後叫每一頁重新問 */
+    /** 做一件事常常一口氣改好幾樣，大腦就連著說好幾次「變了」。正在問的時候又說，記著，問完再問一次就好 */
     private suspend fun repaint() {
+        stale = true
+        if (painting) return
+        painting = true
+        try { while (stale) { stale = false; paint() } } finally { painting = false }
+    }
+    private var painting = false; private var stale = false
+    /** 顏色、分頁上的數字重拿一次，然後叫每一頁重新問 */
+    private suspend fun paint() {
         try { theme = Theme.of(brain.view<Theme.Raw>("theme")) } catch (_: BrainFault) {}
         try { badges = brain.view<Map<String, Int>>("tabs") } catch (_: BrainFault) {}
         if (badges[tab] == HIDDEN) toTab(home)                                 // 人在那個分頁上的時候它不見了（VIP 到期）：回首頁
