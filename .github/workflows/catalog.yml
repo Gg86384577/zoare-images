@@ -1,0 +1,45 @@
+# 商品檔的內部欄位忘了收，就在 main 上幫忙收好（怎麼收寫在 README「商品檔的內部欄位」）
+# 不用任何密碼：上鎖用的那一半就在 catalog.lock 裡。還沒有 catalog.lock 的時候什麼都不做
+name: 商品檔整理
+on:
+  push:
+    branches: [main]
+    paths: [catalog.json]
+permissions:
+  contents: write
+# 商品檔又更新了，就從最新的那一次重新等
+concurrency:
+  group: catalog-tidy
+  cancel-in-progress: true
+jobs:
+  tidy:
+    name: 收好內部欄位
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # 維護商品的人和 AI 常常連推兩次（先推商品檔、再改版本號）。等他們推完再收，才不會撞在一起
+      - name: 等十分鐘
+        run: sleep 600
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /catalog.json
+            /catalog.lock
+            /catalog-lock.js
+            /package.json
+            /tools/lock-catalog.mjs
+      - name: 收好、補一次提交
+        run: |
+          for i in 1 2 3 4 5; do
+            node tools/lock-catalog.mjs
+            if git diff --quiet; then echo "不用收"; exit 0; fi
+            git add catalog.json catalog.lock
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "商品檔整理：內部欄位收好"
+            if git push -q origin HEAD:main; then exit 0; fi
+            # 剛好有人也推了：拿最新的重做一次
+            git fetch -q --depth=1 --filter=blob:none origin main && git reset -q --hard FETCH_HEAD
+          done
+          echo "五次都推不上去"; exit 1

@@ -78,7 +78,8 @@ SG_MFR = re.compile(r"^(309 |Nakajima|Kamio|CRUX|T's Factory|J's Planning|NIC|�
 
 def sg_unit(it):
     pb = it.get("pb") or {}
-    if not it.get("g") or it.get("alt") or it.get("hid") or it.get("org") or pb.get("c") != "JPY" or not SG_MFR.search(it.get("b") or ""):
+    # 商品檔收好以後沒有 pb：沒寫出貨國的就是日本
+    if not it.get("g") or it.get("alt") or it.get("hid") or it.get("org") or (pb.get("c") or "JPY") != "JPY" or not SG_MFR.search(it.get("b") or ""):
         return 0
     pack = it.get("pack") or ""
     if pack_n(it) or "盲盒" in pack or (it.get("st") or "").startswith("現貨"):

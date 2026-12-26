@@ -23,6 +23,7 @@ import { handleWho } from "./app-who.js";
 import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
 import { getMany } from "./kv-read.js";
+import { ensureKey, openLock, putBack, hasFields, lockKey, PRICE, usePrice } from "./catalog-lock.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { isManager, managerCommand } from "./line-manager.js";
@@ -193,12 +194,12 @@ let CATALOG = null, RAW_CATALOG = null, PRICED_WITH = "", LIVE_DAY = "";
 const mkup = (cost, p, lo, hi) => Math.max(lo, Math.min(hi, Math.round(cost * p)));
 function priceItem(it, r) {
   const pb = it.pb;
-  if (!pb || !r || it.inq) return; // 私訊詢價商品（inq）不計價
-  const a = pb.a != null ? pb.a : pb.y * 1.1 * pb.d;
+  if (!pb || !r || it.inq || !PRICE.g) return; // 私訊詢價商品（inq）不計價
+  const a = pb.a != null ? pb.a : pb.y * PRICE.tax * pb.d;
   const rate = pb.c === "CNY" ? r.CNY : r.JPY;
   if (!rate) return;
   const cost = Math.ceil((a * rate) / (pb.n || 1) - 1e-9);
-  it.c0 = cost; it.g = cost + mkup(cost, 0.3, 25, 80); it.v = cost + mkup(cost, 0.18, 15, 50);
+  it.c0 = cost; it.g = cost + mkup(cost, ...PRICE.g); it.v = cost + mkup(cost, ...PRICE.v);
 }
 async function getRates(env) {
   try { return env.SESSIONS ? JSON.parse((await env.SESSIONS.get("rates")) || "null") : null; } catch (e) { return null; }
@@ -267,13 +268,37 @@ async function freshRates(env) {
   }
   return kv;
 }
+// 不公開的欄位收在 catalog.lock（怎麼鎖、怎麼開寫在 catalog-lock.js），跟商品檔放在同一個版本，讀進來就放回商品上。
+// 打不開的時候客人照樣看得到商品：價格先用檔案裡上次算好的，過一分鐘再試；這段時間算出來的清單不存（catSoft）
+let LOCK_AGAIN = 0, LOCK_PLAIN = 0;
+const catSoft = () => LOCK_AGAIN > 0;
+const catalogUrl = (env, file) => (CATALOG_SHA ? `https://raw.githubusercontent.com/Gg86384577/zoare-images/${CATALOG_SHA}/${file}`
+  : String(env.CATALOG_URL).replace("catalog.json", file) + (env.CATALOG_URL.includes("?") ? "&" : "?") + "v=" + CATALOG_VERSION);
+const fetchLock = (env) => { const p = fetch(catalogUrl(env, "catalog.lock"), { cf: { cacheTtl: 300 }, signal: AbortSignal.timeout(10000) }); p.catch(() => {}); return p; };
+async function unlock(env, items, coming) {
+  try {
+    const r = await coming;
+    if (r.ok) { const book = await openLock(env, await r.text()); usePrice(book.rules); putBack(items, book); }
+    else if (r.status !== 404 || !items.some(hasFields)) throw new Error("讀不到 " + r.status); // 還沒上鎖過的商品檔，旁邊本來就沒有這個檔
+    LOCK_AGAIN = 0;
+  } catch (e) { console.log("catalog lock", String((e && e.message) || e).slice(0, 200)); LOCK_AGAIN = Date.now() + 60e3; }
+}
+// 連續半小時讀不到：傳一句給老闆，一天最多一次
+async function lockWatch(env) {
+  if (!LOCK_AGAIN) return;
+  const n = Number(await env.SESSIONS.get("lockbad")) || 0;
+  await env.SESSIONS.put("lockbad", String(n + 1), { expirationTtl: 3600 });
+  const owner = n % 288 === 5 ? await env.SESSIONS.get("owner") : "";
+  if (owner) await lineApi(env, "/v2/bot/message/push", { to: owner, messages: [{ type: "text", text: "⚠️ 商品的內部資料已經半小時讀不到。\n\n客人照樣可以看、可以下單，價格先用上次算好的；淨利和湊單進度會不準。\n\n請把這一句貼給 Claude 處理：「catalog.lock 打不開」" }] });
+}
 async function loadCatalog(env) {
   const rates = await freshRates(env), rules = await getDlRules(env);
   const keys = Object.keys(rules).filter((k) => k !== "*").sort((a, b) => b.length - a.length);
   const stamp = (rates ? `${rates.JPY}|${rates.CNY}` : "") + "|" + JSON.stringify(rules);
   // 每小時重新篩一次，剛過結單時間的商品馬上下架
-  if (CATALOG && PRICED_WITH === stamp && LIVE_DAY === new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 13)) return CATALOG;
+  if (CATALOG && PRICED_WITH === stamp && LIVE_DAY === new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 13) && !(LOCK_AGAIN && Date.now() > LOCK_AGAIN)) return CATALOG;
   if (RAW_CATALOG) {
+    if (LOCK_AGAIN && Date.now() > LOCK_AGAIN) await unlock(env, RAW_CATALOG, fetchLock(env));
     for (const it of RAW_CATALOG) { if (rates) priceItem(it, rates); applyDl(it, rules, keys); }
     CATALOG = RAW_CATALOG.filter((it) => !isExpired(it)); PRICED_WITH = stamp; // 過了結單日的商品直接移除
     LIVE_DAY = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 13);
@@ -281,11 +306,11 @@ async function loadCatalog(env) {
   }
   // 每次更新商品目錄就改 CATALOG_VERSION，讓新價格馬上生效
   // 用「固定的 commit 版本」網址抓目錄：GitHub 的 main 網址會被 CDN 快取好幾分鐘，剛更新的商品可能抓到舊的
-  const u = CATALOG_SHA ? `https://raw.githubusercontent.com/Gg86384577/zoare-images/${CATALOG_SHA}/catalog.json`
-    : env.CATALOG_URL + (env.CATALOG_URL.includes("?") ? "&" : "?") + "v=" + CATALOG_VERSION;
-  const res = await fetch(u, { cf: { cacheTtl: 300 } });
+  const coming = fetchLock(env), res = await fetch(catalogUrl(env, "catalog.json"), { cf: { cacheTtl: 300 } });
   if (!res.ok) throw new Error("catalog " + res.status);
   const items = await res.json();
+  LOCK_PLAIN = items.filter(hasFields).length;
+  await unlock(env, items, coming);
   for (const it of items) { it._t = it.t || norm([it.n, it.ja, it.b, it.s, it.code, it.jan].join(" ")); if (rates) priceItem(it, rates); applyDl(it, rules, keys); }
   try { linkAlts(items); } catch (e) {}
   RAW_CATALOG = items; CATALOG = items.filter((it) => !isExpired(it)); PRICED_WITH = stamp;
@@ -2392,6 +2417,7 @@ export default {
       const tw = new Date(Date.now() + 8 * 3600e3), today = tw.toISOString().slice(0, 10);
       const hm = tw.getUTCHours() * 60 + tw.getUTCMinutes();
       const r = await getRates(env);
+      try { if (await ensureKey(env)) console.log("catalog lock：鑰匙做好了"); } catch (e) { console.log("catkey", e); }
       if (Math.floor(hm / 5) % 12 === 0) { try { await memExpiry(env, { lineApi }); } catch (e) { console.log("memExpiry", e); } }
       if (Math.floor(hm / 5) % 12 === 1) { try { await runCare(env); } catch (e) { console.log("care", e); } }
       if (Math.floor(hm / 5) % 12 === 2) { try { await runNewArrivals(env); } catch (e) { console.log("newArrivals", e); } }
@@ -2400,6 +2426,7 @@ export default {
       if (Math.floor(hm / 5) % 12 === 5) { try { await computePools(env, { lineApi }); } catch (e) { console.log("pools", e); } }
       if (Math.floor(hm / 5) % 12 === 6) { try { await runPoolReminders(env, { lineApi, loadCatalog }); } catch (e) { console.log("poolremind", e); } }
       try { await promoScan(env, await loadCatalog(env)); await promoRun(env); } catch (e) { console.log("promo", e); }
+      try { await lockWatch(env); } catch (e) { console.log("lockWatch", e); }
       if (Math.floor(hm / 5) % 12 === 7 && (await env.SESSIONS.get("bc:memvid"))) { try { await sendPackVideo(env); } catch (e) { console.log("memvid", e); } }
       { try { const r0 = await fetch(`https://raw.githubusercontent.com/Gg86384577/zoare-images/main/post/dm.json?t=${Math.floor(Date.now() / 300000)}`); if (r0.ok) { const d = await r0.json(); if (d && d.id && d.go === d.id && d.to && !(await env.SESSIONS.get("dm:" + d.id))) { const fr = await findUid(env, d.to); const ow = await env.SESSIONS.get("owner"); if (fr.error) { await env.SESSIONS.put("dm:" + d.id, "err", { expirationTtl: 30 * 86400 }); if (ow) await lineApi(env, "/v2/bot/message/push", { to: ow, messages: [{ type: "text", text: `📨 私訊「${d.to}」沒有送出：${fr.error}` }] }); } else { const msgs = [{ type: "text", text: String(d.text || "").slice(0, 4900) }]; for (const u of (d.images || []).slice(0, 3)) msgs.push({ type: "image", originalContentUrl: u, previewImageUrl: u }); const rr = await lineApi(env, "/v2/bot/message/push", { to: fr.uid, messages: msgs }); await env.SESSIONS.put("dm:" + d.id, rr.ok ? "ok" : "err" + rr.status, { expirationTtl: 30 * 86400 }); if (ow) await lineApi(env, "/v2/bot/message/push", { to: ow, messages: [{ type: "text", text: rr.ok ? `📨 已私訊「${fr.name}」：${d.title || ""}` : `📨 私訊「${fr.name}」失敗（${rr.status}）` }] }); } } } } catch (e) { console.log("dm", e); } }
       { try { const p = await fetchBcPost(); if (p && p.to === "all" && p.go === p.id && !(await env.SESSIONS.get("bc:post:" + p.id + ":all"))) { await env.SESSIONS.put("bc:post", p.id, { expirationTtl: 14 * 86400 }); const r = await sendBcPost(env, p); const ow = await env.SESSIONS.get("owner"); if (ow) await lineApi(env, "/v2/bot/message/push", { to: ow, messages: [{ type: "text", text: r.err ? `📣 全部好友群發「${p.title}」沒有成功（LINE 回應 ${r.err}${r.err === "429" ? "，本月推播額度不夠" : ""}），額度恢復後會自動補發` : `📣 已把「${p.title}」群發給全部好友${r.ok ? `（約 ${r.ok} 位）` : ""}` }] }); } } catch (e) { console.log("bc go", e); } }
@@ -2448,7 +2475,12 @@ export default {
     if (url.pathname === "/threads/vid-status") { const s = JSON.parse((await env.SESSIONS.get("thr:vid:" + VID_POST.id)) || "{}"); return Response.json({ done: !!s.done, postId: s.postId || "", tries: s.tries || 0, err: s.err || "", pending: !!s.cid }); }
     if (url.pathname === "/privacy" || url.pathname === "/data-deletion") return legalPage(url.pathname);
     { const pm = url.pathname.match(/^\/promo\/([a-z0-9]{6,20})\.jpg$/); if (pm) { const b = env.SESSIONS && (await env.SESSIONS.get("promo:img:" + pm[1])); if (!b) return new Response("Not found", { status: 404 }); const bin = Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0)); return new Response(bin, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=2592000" } }); } }
-    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude }));
+    // 商品檔上鎖用的那一半（公開的），和目前有幾款的內部欄位讀得到。維護商品檔的工具會來這裡拿
+    if (url.pathname === "/lock-key") {
+      const k = env.SESSIONS ? await lockKey(env) : null; if (!k) return Response.json({ ok: false }, { status: 503 });
+      const L = await loadCatalog(env); return Response.json({ ok: true, ...k, all: L.length, open: L.filter((it) => it.c0 != null).length, plain: LOCK_PLAIN }, { headers: { "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude, plain: () => LOCK_PLAIN }));
     // 公開推廣連結：/go?q=小丸子 → 打開 LINE 官方帳號聊天室並帶入關鍵字，客人按送出就收到商品卡片（含個人下單按鈕）
     // 介紹影片（LINE 影片訊息要 https＋正確的 content-type）
     if (url.pathname === "/xfer") {
@@ -2501,7 +2533,7 @@ export default {
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleWho(request, env, ctx, { lineApi, displayName }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp }))); }
+      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleWho(request, env, ctx, { lineApi, displayName }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp, catSoft }))); }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

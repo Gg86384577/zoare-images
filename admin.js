@@ -5,6 +5,7 @@ import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrival
 import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin-daigou.js";
 import { getMany, readMany } from "./kv-read.js";
 import { pubGroup } from "./mask.js";
+import { bookNotes } from "./catalog-lock.js";
 import { wishList, wishAdmin } from "./app-wish.js";
 import { handleBag } from "./app-bag.js";
 import { botsAdmin } from "./app-bots.js";
@@ -200,12 +201,23 @@ async function changed(env, expect) {
   }
   return "";
 }
+// 進價表：要看、要備份就從這裡拿。只有老闆的後台連結打得開
+const cell = (v) => { let s = String(v ?? ""); if (typeof v !== "number" && /^[=+\-@\t]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export async function costSheet(env, deps, csv) {
+  const L = await deps.loadCatalog(env);
+  if (!csv) return Response.json({ ok: true, all: L.length, open: L.filter((x) => x.c0 != null).length, plain: deps.plain ? deps.plain() : 0, notes: bookNotes() }, { headers: { "cache-control": "no-store" } });
+  const rows = [["貨源", "品名", "品番", "條碼", "幣別", "原價", "折扣", "實際折扣", "一盒幾個", "進價（台幣）", "一般價", "VIP 價", "狀態"]];
+  for (const x of L) { const p = x.pb || {}; rows.push([x.b || "", x.n || "", x.code || "", x.jan || "", { JPY: "日幣", CNY: "人民幣" }[p.c] || "", p.y ?? p.a ?? "", p.d ?? "", p.cd ?? "", p.n ?? "", x.c0 ?? "", x.inq ? "私訊詢價" : x.g ?? "", x.inq ? "私訊詢價" : x.v ?? "", x.st || ""]); }
+  const day = tw().toISOString().slice(0, 10);
+  return new Response("\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store", "content-disposition": `attachment; filename="cost-${day}.csv"; filename*=UTF-8''${encodeURIComponent(`進價表-${day}.csv`)}` } });
+}
 async function adminApi(request, env, deps, url) {
   const t = request.headers.get("x-admin") || url.searchParams.get("t");
   if (!(await isOwner(env, t))) return Response.json({ ok: false, link: true, error: "沒有權限，請在 LINE 傳「後台」重新取得連結" }, { status: 401 });
   if (url.pathname === "/admin/api/data") return Response.json({ ok: true, ...(await buildData(env)) }, { headers: { "cache-control": "no-store" } });
   if (url.pathname === "/admin/api/bag") return handleBag(request, env, "desk", String(t).split(".")[0]);      // 調度台裝到手機時，交代過的事一起帶過去
   if (url.pathname === "/admin/api/bots") return botsAdmin(request, env, url);      // QBI bot：分配表放上去、AI 的回報拿下來
+  if (url.pathname === "/admin/api/cost" || url.pathname === "/admin/api/cost.csv") return costSheet(env, deps, url.pathname.endsWith(".csv"));
   // 舊訂單沒存照片的，網頁打開後才來補；補不到只是少照片，不影響後台
   if (request.method === "POST" && url.pathname === "/admin/api/imgs") {
     const { keys } = await request.json();
@@ -409,7 +421,12 @@ function set(){const S=D.settings;if(!S){$("#m").innerHTML='<div class="err"><b>
   $("#m").innerHTML='<div class="card"><h3>🏦 轉帳資料</h3><textarea class="f" id="bank" rows="4">'+esc(S.bank)+'</textarea><button class="btn dark" style="margin-top:8px" id="sb">儲存</button></div>'+
   '<div class="card"><h3>💚 LINE Pay 資料</h3><textarea class="f" id="lp" rows="3">'+esc(S.linepay)+'</textarea><button class="btn dark" style="margin-top:8px" id="sl">儲存</button></div>'+
   '<div class="card"><h3>📢 公告（客人點「商品動態」會看到）</h3>'+(S.news.map((n,i)=>'<div class="row"><span>'+esc(n.d)+'　'+esc(n.t)+'</span><button class="btn" onclick="delNews('+(i+1)+')">刪</button></div>').join("")||'<div class="meta">目前沒有公告</div>')+
-  '<textarea class="f" id="nw" rows="2" placeholder="新增公告內容" style="margin-top:8px"></textarea><button class="btn dark" style="margin-top:8px" id="sn">發布公告</button></div>';
+  '<textarea class="f" id="nw" rows="2" placeholder="新增公告內容" style="margin-top:8px"></textarea><button class="btn dark" style="margin-top:8px" id="sn">發布公告</button></div>'+
+  '<div class="card"><h3>🔒 進價</h3><div id="ct"><div class="meta">讀取中…</div></div></div>';
+  api("/admin/api/cost").then(r=>{const b=$("#ct");if(!b)return;const N=n=>Number(n).toLocaleString();
+    b.innerHTML='<p style="font-size:14px;line-height:1.7">'+(!r.ok?"這次沒讀到，按「↻ 更新」再試一次。":!r.open?"現在讀不到進價：淨利和湊單進度會不準。":r.plain?"還有 "+N(r.plain)+" 款沒收好。把這一句貼給 Claude 處理：「商品檔還沒收好」":N(r.open)+" 款的進價都收好了，只有這裡看得到。")+'</p>'+
+      (r.notes?'<details><summary>計價規則</summary><p class="meta" style="white-space:pre-wrap">'+esc(r.notes)+'</p></details>':"")+
+      (r.open?'<a class="btn dark" style="display:inline-flex;align-items:center;min-height:44px;margin-top:10px;text-decoration:none" href="/admin/api/cost.csv?t='+encodeURIComponent(T)+'&openExternalBrowser=1">下載進價表</a><p class="meta" style="margin-top:8px">這張表有全部的進價，自己留著就好，不要轉傳。</p>':"")});
   $("#sb").onclick=()=>cmd("轉帳資料\n"+$("#bank").value);$("#sl").onclick=()=>cmd("LINE Pay資料\n"+$("#lp").value);
   $("#sn").onclick=()=>{const v=$("#nw").value.trim();if(v)cmd("公告 "+v)}}
 window.delNews=n=>{if(confirm("刪除這則公告？"))cmd("刪除公告 "+n)};

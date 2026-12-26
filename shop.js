@@ -1,6 +1,7 @@
 import { brandLogo, brandMotion } from "./brand-visuals.js";
 import { scrub, pubKey, pubGroup, pubBrand, pubImg, imgSource, pubItem, pubLookup } from "./mask.js";
 import { readMany } from "./kv-read.js";
+import { PRICE } from "./catalog-lock.js";
 import { outPage } from "./app-invite.js";
 import { isUid, isLine, whoNow, unseal, ticketFor, landing, LINE_STATE } from "./who-id.js";
 // ZOARÉ 線上訂購網站：客人在 LINE 裡點個人連結 → 瀏覽商品、加入購物車、送出訂單
@@ -291,7 +292,7 @@ function slimAll(items, isExpired) { // 下單、購物車用：含少量的虛�
   return SLIMA;
 }
 // 少量的進價門檻：第二貨源每品牌折後 ¥30,000；系統進價是照 65 折記的，換算回來
-export const sgNeed = (jpy) => Math.ceil((30000 * 0.65 / 0.55) * (jpy || 0.21));
+export const sgNeed = (jpy) => Math.ceil(PRICE.few * (jpy || 0.21));
 // 成本只記在伺服器端（WeakMap），不會跟著 slim 清單送到客人瀏覽器
 const COST = new WeakMap();
 const costOf = (x) => (COST.has(x) ? COST.get(x) : x.g - 80);
@@ -521,11 +522,14 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     if (key && SLIM_TXT && SLIM_TXT_KEY === key) return new Response(SLIM_TXT, { headers: hdr });
     let txt = null;
     if (key && env.SESSIONS) { try { txt = await env.SESSIONS.get(key); } catch (e) {} }
+    let soft = false; // 價格是備用的（worker.js 的 catSoft）：這一份不存，下次重算
     if (!txt) {
-      txt = JSON.stringify(slim(await deps.loadCatalog(env), deps.isExpired).map((x) => pubItem(x, SHOP_BASE)));
-      if (key && env.SESSIONS) { const put = env.SESSIONS.put(key, txt, { expirationTtl: 7200 }).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
+      const all = await deps.loadCatalog(env); soft = !!(deps.catSoft && deps.catSoft());
+      txt = JSON.stringify(slim(all, deps.isExpired).map((x) => pubItem(x, SHOP_BASE)));
+      if (soft) hdr["cache-control"] = "public, max-age=30";
+      else if (key && env.SESSIONS) { const put = env.SESSIONS.put(key, txt, { expirationTtl: 7200 }).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(put); }
     }
-    if (key) { SLIM_TXT = txt; SLIM_TXT_KEY = key; }
+    if (key && !soft) { SLIM_TXT = txt; SLIM_TXT_KEY = key; }
     return new Response(txt, { headers: hdr });
   }
   // 尺寸規格（新版 app 用）：商品清單不帶這一欄，另外拿。只留尺寸、材質；交期、庫存、批發條件那幾段不放
@@ -1071,10 +1075,10 @@ export async function customerShipReply(env, uid, text, deps = {}) {
 export async function mfrRatios(env, deps) {
   try { const r = JSON.parse((await env.SESSIONS.get("mratio")) || "null"); if (r && Date.now() - r.at < 12 * 3600e3) return r.r; } catch (e) {}
   if (!deps || !deps.loadCatalog) { try { return (JSON.parse((await env.SESSIONS.get("mratio")) || "null") || {}).r || {}; } catch (e) { return {}; } }
-  const acc = {};
-  for (const x of await deps.loadCatalog(env)) { if (x.hid || !(x.g > 80)) continue; const m = mfrOf(x.b), a = (acc[m] = acc[m] || [0, 0, 0]); a[0] += x.c0 != null ? x.c0 : x.g - 80; a[1] += x.g; a[2] += x.v || x.g - 30; }
+  const acc = {}; let known = 0;
+  for (const x of await deps.loadCatalog(env)) { if (x.hid || !(x.g > 80)) continue; if (x.c0 != null) known++; const m = mfrOf(x.b), a = (acc[m] = acc[m] || [0, 0, 0]); a[0] += x.c0 != null ? x.c0 : x.g - 80; a[1] += x.g; a[2] += x.v || x.g - 30; }
   const r = {}; for (const m in acc) r[m] = { g: +(acc[m][1] / acc[m][0]).toFixed(3), v: +(acc[m][2] / acc[m][0]).toFixed(3) };
-  await env.SESSIONS.put("mratio", JSON.stringify({ at: Date.now(), r }));
+  if (known) await env.SESSIONS.put("mratio", JSON.stringify({ at: Date.now(), r })); // 成本都讀不到的時候算出來的不準，不存
   return r;
 }
 export const tierRatio = (R, m, tier) => { const x = R && R[m]; return x ? (tier === "vip" ? x.v : x.g) : 1; };
@@ -1308,14 +1312,14 @@ export async function costFactors(env, batches) {
   return F;
 }
 // 內部成本折扣（只影響報表淨利，不影響售價／湊單進度）：三麗鷗日幣商品實際 55 折進貨，售價仍照 65 折計算
-const COST_RULE = { re: /三麗鷗|Sanrio|Hello Kitty|美樂蒂|酷洛米|大耳狗|布丁狗|帕恰狗|人魚漢頓|雙子星|山姆企鵝|大眼蛙|酷企鵝|可樂鈴|巧克力貓|優莎娜|栗子兔/, skip: /^(景品|日本現貨|萬代|RE-MENT|GPS)/, ratio: 0.55 / 0.65 };
+const COST_RULE = { re: /三麗鷗|Sanrio|Hello Kitty|美樂蒂|酷洛米|大耳狗|布丁狗|帕恰狗|人魚漢頓|雙子星|山姆企鵝|大眼蛙|酷企鵝|可樂鈴|巧克力貓|優莎娜|栗子兔/, skip: /^(景品|日本現貨|萬代|RE-MENT|GPS)/ };
 let RAWK_SRC = null, RAWK_MAP = null;
 function RAWK(items) { if (RAWK_SRC !== items) { RAWK_SRC = items; RAWK_MAP = new Map(items.map((x) => [keyOf(x), x])); } return RAWK_MAP; }
 export const lineCostReal = (o, l, F) => {
   const c = lineCost(o, l); if (l.mem) return c;
   const f = F && F.get(o.id + "|" + (l.m || mfrOf(l.b))); if (f) return c * f;
   if (l.rc != null) return l.rc;
-  if (l.cost != null && COST_RULE.re.test((l.b || "") + (l.n || "")) && !COST_RULE.skip.test(l.b || "")) return c * COST_RULE.ratio;
+  if (l.cost != null && COST_RULE.re.test((l.b || "") + (l.n || "")) && !COST_RULE.skip.test(l.b || "")) return c * PRICE.real;
   return c;
 };
 async function setBatchCost(env, key, rest) {

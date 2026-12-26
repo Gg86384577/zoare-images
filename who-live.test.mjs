@@ -64,7 +64,8 @@ globalThis.fetch = async (input, init) => {
   return r;
 };
 const nap = globalThis.setTimeout, pause = (n) => new Promise((ok) => nap(ok, n));
-globalThis.setTimeout = (fn, n = 0, ...a) => nap(fn, n / 50, ...a);
+let later = [];      // 打開之後才要跳出來的那一句（live/shop.js 的 say 等 900 毫秒）
+globalThis.setTimeout = (fn, n = 0, ...a) => { const id = nap(fn, n / 50, ...a); if (n === 900) later.push(id); return id; };
 globalThis.setInterval = () => 0;
 
 /* ---------- 假的手機 ---------- */
@@ -93,7 +94,7 @@ const PICK = { name: "收件人", phone: "0900000000", store: "測試門市" };
 let app, turn = 0;
 /** 打開 app（重新整理也是它）。q＝網址後面帶的，moved＝從 LINE 換過來的（網址帶著 b=1，shop/boot.js 看的） */
 async function open(q = "", moved = false) {
-  loc.search = q; loc.went = ""; ui.said.length = 0;
+  loc.search = q; loc.went = ""; ui.said.length = 0; later.splice(0).forEach(clearTimeout);      // 重新整理：上一頁還沒跳出來的就不會跳了
   app = await import(`./app/js/live/shop.js?${++turn}`);
   return app.open({ moved });
 }
