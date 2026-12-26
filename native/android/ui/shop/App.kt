@@ -39,7 +39,7 @@ fun registerPages() {
         "decorate" to P("decorate", listOf("lock", "decoFace")) { argsOf("tab" to (it["tab"] ?: "style")) }, "ownitem" to P("ownForm", lock) { argsOf("id" to (it["id"] ?: "")) },
     )
 }
-@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); else -> Soon(tab) } }
+@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); else -> Soon(tab) } }
 @Composable private fun Body(r: Route) { when (r.name) { else -> Soon(r.name) } }
 @Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
 
