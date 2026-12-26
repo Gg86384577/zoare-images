@@ -216,7 +216,12 @@ import XCTest
     @discardableResult private func tab(_ name: String) -> Bool {
         root()
         let b = app.tabBars.buttons[name]
-        for _ in 0..<8 where !(b.exists && b.isHittable) { slide(up: true) }
+        for _ in 0..<8 where !(b.exists && b.isHittable) {
+            // iOS 26 的分頁列往下滑過會縮成只剩目前這一格（寫著「已收合」），按它一下會整個展開。停在最上面時往回滑不會動，所以先按
+            let small = app.tabBars.buttons.matching(NSPredicate(format: "value == %@", argumentArray: ["已收合"])).firstMatch
+            if small.exists, small.isHittable { small.tap(); pause(0.8) }
+            if !(b.exists && b.isHittable) { reveal() }
+        }
         guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("找不到分頁「\(name)」") }
         b.tap(); pause(1)
         root()          // 那個分頁裡還疊著剛剛看的那一頁：退到第一頁
@@ -238,6 +243,11 @@ import XCTest
         f.tap(); pause(0.8)
         for n in ["繼續", "Continue"] where app.buttons[n].exists { app.buttons[n].tap(); pause(0.5) }          // 鍵盤第一次出來的教學
         f.typeText(text); pause(0.4)
+    }
+    /// 把縮起來的分頁列叫出來：在畫面中間往下拉。原本在右邊 0.94 的地方滑，那裡是捲軸，拉了頁面不一定會動
+    private func reveal() {
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        a.press(forDuration: 0.05, thenDragTo: b, withVelocity: .slow, thenHoldForDuration: 0.2); pause(0.6)
     }
     private func slide(up: Bool = false) {
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.3 : 0.72)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.72 : 0.3))
