@@ -1,6 +1,7 @@
 // 用講的交代：外面帶進來的字要洗乾淨、看懂的結果跟打字一模一樣（而且先不動手）、說回來的話對不對、沒有麥克風也不會壞
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { NOW, HOUR, DAY, SIMPLIFIED } from "./helpers.mjs";
 import * as K from "../js/data/console.js";
 import { MODULES, schedule } from "../js/data/dispatch.js";
@@ -420,6 +421,40 @@ test("講太久、太長：先聽到上限，不會一直聽下去", async () =>
   await a.over;
   const [, text, why] = a.log.at(-1).split(":");
   assert.deepEqual([[...text].length, why], [300, "long"]);
+});
+
+test("是不是說太久才停的，要說得出來：時間到了、字滿了都算；時間剛到、還在等最後幾個字的那一下切到別的 app 也算；自己說完、自己離開的不算", async () => {
+  let hid;
+  /** slow＝辨識收工之後很久才交出最後幾個字 */
+  const once = async (script, opt, act, slow = false) => {
+    const made = fakeRecognizer([script]);
+    if (slow) G.SpeechRecognition.prototype.stop = function () { this.stopped = true; };
+    let got, end;
+    const over = new Promise((r) => { end = r; });
+    const h = Speech.listen({ pause: 30, grace: 20, first: 5000, ...opt, onFinal: (t, x) => { got = x; end(); }, onError: (kind) => { got = kind; end(); } });
+    await act?.(h, made);
+    await over;
+    return got;
+  };
+  G.document = { hidden: false, addEventListener: (name, fn) => { if (name === "visibilitychange") hid = fn; }, removeEventListener() {} };
+  const leave = async (ms) => { await wait(ms); G.document.hidden = true; hid(); G.document.hidden = false; };
+  try {
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900, max: 40 }), { why: "long", long: true });
+    assert.deepEqual(await once([[5, ["好".repeat(500)]]], {}), { why: "long", long: true });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900, max: 40 }, () => leave(90), true), { why: "away", long: true }, "回來再問一次的時候，還記得後面沒聽到");
+    assert.deepEqual(await once([[5, ["查訂單"]]], {}), { why: "done", long: false });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900 }, () => leave(30)), { why: "away", long: false });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900 }, async (h) => { await wait(15); h.stop(); }), { why: "stopped", long: false });
+  } finally { delete G.document; }
+});
+
+test("網頁那一張跟 iPhone 同一個規矩（iPhone 的在 native/brain/tests/voice.test.mjs，真的跑過）：被切斷的那一句，沒有真的接著講就還是要他看過再按", () => {
+  const js = readFileSync(new URL("../js/console/voice.js", import.meta.url), "utf8");
+  assert.match(js, /const clipped = keep && \(cut \|\| full\(\)\);[^\n]*\n(?:.*\n){0,3}\s+demo = cut = false;/, "先記住再清掉");
+  assert.match(js, /onFinal: \(t, \{ why, long \}\) => \{[^\n]*cut = long; heard\(why\); \}/);
+  assert.match(js, /said = before; cut = clipped;/);
+  assert.match(js, /ask: outside \|\| demo \|\| cut \|\| full\(\)/, "被切斷的一定要按");
+  assert.match(js, /if \(phase === "deaf"\) \{[^\n]*\n\s+shake\(orb\);\n\s+if \(deaf !== "unavailable" \|\| canListen\(\)\) hear\(\);/, "「再試一次」真的再試");
 });
 
 test("安裝版的語音辨識：一樣的用法，聲音大小也收得到", async () => {

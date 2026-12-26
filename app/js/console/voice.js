@@ -13,7 +13,7 @@ import { icon } from "../core/icons.js";
 import { nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { reduced, shake } from "../core/motion.js";
-import { listen, joinHeard, canSpeak, speak, stopSpeaking, wakeVoice } from "../core/speech.js";
+import { listen, canListen, joinHeard, canSpeak, speak, stopSpeaking, wakeVoice } from "../core/speech.js";
 import { desk, clockNow, confirmPlan } from "../data/console.js";
 import { handOver, takeBack } from "../data/handover.js";
 import { chiefName } from "../data/crew.js";
@@ -127,7 +127,11 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     if (phase === "listen") { if (skip) skip(); else ear?.stop(); return; }
     if (phase === "think" || phase === "done") return;
     if (phase === "half") { hush(); hear(true); return; }      // 這一張的圓寫的是「接著說」：前半句留著
-    if (phase === "deaf") shake(orb);
+    if (phase === "deaf") {                                      // 這一張的圓寫的是「再試一次」：真的再試（聽寫打開了、電話講完了，現在可能可以了）。真的沒有辦法聽的地方，搖一下就好
+      shake(orb);
+      if (deaf !== "unavailable" || canListen()) hear();
+      return;
+    }
     again();
   }
 
@@ -186,6 +190,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function hear(keep = false) {
     calm();
     const before = keep ? said : "", half = keep && phase === "half" ? halfWhy : null;      // half＝從「好像還沒說完」那一張按的
+    const clipped = keep && (cut || full());                    // 接著說的那一句，是說太久、只聽到前面的
     ear?.cancel();
     if (!keep) { outside = far = false; opt = {}; }
     demo = cut = false;
@@ -196,11 +201,11 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
       onPartial: (t) => { el.classList.remove("is-pause"); power = 1; write(cleanSay(joinHeard([before, t]))); },
       onPause: () => { el.classList.add("is-pause"); },
       onLevel: (n) => { power = Math.max(power, n); },
-      onFinal: (t, { why }) => { ear = null; said = cleanSay(joinHeard([before, t])); cut = why === "long"; heard(why); },
+      onFinal: (t, { why, long }) => { ear = null; said = cleanSay(joinHeard([before, t])); cut = long; heard(why); },
       onError: (kind, { why } = {}) => {
         ear = null;
         if (!before) { fail(kind); return; }
-        said = before;
+        said = before; cut = clipped;                            // 沒有再講：被切斷的還是被切斷的，一樣要他看過再按
         if (kind !== "silent") deaf = kind;
         // 按了「接著說」之後一個字都沒有再講（安靜、離開、麥克風開不起來）。他說過後面還有：前半句不能就這樣拿去做，回到剛剛那一張再問一次
         if (half !== null || why === "away") Half(why === "away" ? "away" : half); else think();
@@ -289,7 +294,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     <div class="gv-said pg-cover"><span class="sr-only">${demo ? "示範：" : "你說："}</span><q class=${[...said].length > 90 ? "clamp-3" : ""}>${said}</q></div>
     <div class="vo-fix">
       ${redo ? Btn("再說一次", "btn-plain", again, "mic") : null}
-      ${!demo && !deaf && !full() ? Btn("接著說", "btn-plain", () => { hush(); hear(true); }, "plus") : null}
+      ${!demo && (!deaf || cut) && !full() ? Btn("接著說", "btn-plain", () => { hush(); hear(true); }, "plus") : null}
       ${Btn("改用打字", "btn-plain", () => Type(), "edit")}
     </div>
   </div>`;

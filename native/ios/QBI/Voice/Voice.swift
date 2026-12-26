@@ -67,8 +67,8 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         var mod = "", job = false, deaf = "", dumb = false
         /// 要唸的那句｜沒按就開始的那一件，還沒帶他去看｜正要去別頁｜面板已經關掉了
         var say = "", went: Heard.Way?, leaving = false, gone = false
-        /// 聽：接著哪一句說、已經收下的幾段、正在變的這一段、第幾段、為什麼收工
-        var before = "", parts: [String] = [], live = "", heard = false, began = false, closing = "", rounds = 0
+        /// 聽：接著哪一句說、那一句是不是說太久只聽到前面、已經收下的幾段、正在變的這一段、第幾段、為什麼收工
+        var before = "", clipped = false, parts: [String] = [], live = "", heard = false, began = false, closing = "", rounds = 0
         /// 「接著說」是從「好像還沒說完」那一張按的：沒有再講就回那一張（是哪一種：away 離開過）｜現在這一張「還沒說完」是哪一種
         var half: String?, halfWhy = ""
         var quiet: Task<Void, Never>?, first: Task<Void, Never>?, skip: (() -> Void)?
@@ -117,7 +117,7 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
         calm()
         owe()
         my.half = half
-        my.before = keep ? said : ""
+        my.before = keep ? said : ""; my.clipped = keep && (cut || full)
         if !keep { from = ""; my.mod = ""; my.job = false } else if demo { from = "" }
         cut = false; my.parts = []; my.live = ""; my.heard = false; my.began = false; my.rounds = 0; full = false
         said = my.before
@@ -190,9 +190,10 @@ struct EarText: Decodable, Equatable { var text: String, more: Bool, cut: Bool, 
     }
     private func settle(_ why: String, _ kind: Ear.Why) {
         guard phase == .listen else { return }
+        let long = why == "long" || my.closing == "long"          // 說滿了、還在等最後幾個字的那一下切到別的 app：一樣是只聽到前面
         calm()
-        if my.heard { cut = why == "long"; Task { await ended(why) } }
-        else if !my.before.isEmpty { said = my.before; if kind != .silent { my.deaf = kind.rawValue }; unsaid(why) }
+        if my.heard { cut = long; Task { await ended(why) } }
+        else if !my.before.isEmpty { said = my.before; cut = my.clipped; if kind != .silent { my.deaf = kind.rawValue }; unsaid(why) }          // 沒有再講：那一句是被切斷的，就還是被切斷的，一樣要他看過再按
         else { fail(kind.rawValue) }
     }
     /// 按了「接著說」之後一個字都沒有再講（安靜、離開、麥克風開不起來）。他說過後面還有：前半句不能就這樣拿去做，回到剛剛那一張再問一次

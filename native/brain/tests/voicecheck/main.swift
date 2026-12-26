@@ -64,6 +64,22 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     if text.isEmpty, from.isEmpty, !Ear.broken { for _ in 0..<600 where Ear.last == nil { await nap(5) } }
     return (v, Ear.last ?? Ear(), shell, d)
 }
+/// 說到時間到了才停的那一句（slow＝辨識還沒把最後幾個字交出來）
+@MainActor func clip(_ words: String, slow: Bool = false) async -> (Voice, Ear, Shell, Desk) {
+    Limit.ms = 300
+    let x = await desk(), e = x.1
+    Limit.ms = 60_000
+    if !slow { e.done = { e.hear(.over(nil)) } }
+    e.hear(.words(words)); await nap(500)
+    return x
+}
+/// 停在「好像還沒說完」就按「就這些」，看最後變成怎樣
+@MainActor func enough(_ v: Voice, _ s: Shell) async -> String {
+    await until(v) { $0.phase == .page }
+    if v.page?.phase == "half" { press(v, "think"); await until(v) { $0.phase == .page } }
+    await nap(150)
+    return look(v, s)
+}
 /// 說一句、按說完了
 @MainActor func say(_ v: Voice, _ e: Ear, _ words: String) async { e.done = { e.hear(.over(nil)) }; e.hear(.words(words)); await nap(60); v.stop() }
 @MainActor func press(_ v: Voice, _ run: String) { if let a = v.page?.acts.first(where: { $0.run == run }) { v.run(a) } }
@@ -101,6 +117,27 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     // 說到滿了（300 個字）：後面的沒聽到，不能直接去做，要給他看過再按
     let (f, fe, fs, _) = await desk(); fe.done = { fe.hear(.over(nil)) }; fe.hear(.words(String(repeating: "直接做", count: 100))); await until(f) { $0.phase == .page }; await nap(200)
     got["說太長"] = ["\(f.page?.phase ?? "")，做了 \(fs.did.count) 件，有寫只聽到這裡：\(f.full || f.cut)"]; f.leave()
+
+    // 說滿 60 秒被切斷的那一句，要他看過再按。按「接著說」卻沒有再講（安靜、離開、麥克風壞了）：還是一樣，不能變成自己去做；真的接著講完了才算說完
+    var long: [String] = []
+    for how in ["沒再說話", "離開", "麥克風壞了", "接著講完"] {
+        let (v, _, s, _) = await clip("直接查訂單"); await until(v) { $0.page?.phase == "plan" }
+        let first = look(v, s)
+        if how == "麥克風壞了" { Ear.broken = true; v.hear(keep: true); await nap(120); Ear.broken = false }
+        else {
+            Ear.last = nil; v.hear(keep: true); let e2 = await ear(); await nap(30)
+            if how == "離開" { v.away() } else if how == "接著講完" { await say(v, e2, "和庫存") } else { e2.hear(.over(.silent)) }
+        }
+        long.append("\(how)：\(first) → \(await enough(v, s))"); v.leave()
+    }
+    // 停在「發到」：先問是不是還沒說完。按圓鈕接著說、沒有再講，再按「就這些」：一樣要他看過再按
+    let (t, _, ts, _) = await clip("直接把新品發到"); await until(t) { $0.page?.phase == "half" }
+    Ear.last = nil; t.tap(); let te = await ear(); await nap(30); te.hear(.over(.silent)); await nap(200)
+    long.append("只說了一半：\(await enough(t, ts))"); t.leave()
+    // 時間剛到、還在等最後幾個字的那一下切到別的 app
+    let (z, _, zs, _) = await clip("直接查訂單", slow: true); let still = z.phase == .listen; z.away(); await nap(200)
+    long.append("剛好切走：\(still ? "還在等字" : "已經停了") → \(await enough(z, zs))"); z.leave()
+    got["說太久"] = long
 
     // 麥克風本來開不起來，後來好了：按圓鈕（再試一次）要真的再試；聽得到之後「再說一次」也不能又說用不了
     Ear.broken = true

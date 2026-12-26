@@ -6,7 +6,7 @@
 //   3. 都沒有，或這個地方不給用麥克風 → onError("unavailable")，畫面改成打字或示範
 // 唸：安裝版自己的聲音，沒有就用瀏覽器的 speechSynthesis，挑台灣中文的聲音。
 //
-//   const s = listen({ onStart, onPartial(字), onPause(字), onFinal(字, { why }), onError(原因, { why }), onLevel(0 到 1) });
+//   const s = listen({ onStart, onPartial(字), onPause(字), onFinal(字, { why, long }), onError(原因, { why }), onLevel(0 到 1) });
 //   s.stop()    說完了：把聽到的交出來
 //   s.cancel()  不要了：什麼都不回
 //
@@ -90,6 +90,7 @@ let current = null;
  * 但還會再聽 grace 這麼久：他又接著說，就會再收到 onPartial，當作沒停過。
  * first＝多久都沒聲音就算沒聽到；max＝最久聽多久；limit＝最多幾個字。
  * onFinal 的 why：done 停下來不說了｜stopped 你按了停｜away 切到別的 app｜long 太長，先聽到這裡
+ * onFinal 的 long：是不是太長才停的。太長了、還在等最後幾個字的那一下剛好切走，why 是 away，long 一樣是 true（後面的沒聽到）
  */
 export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, onError, onLevel, pause = 1500, grace = 900, first = 8000, max = 60000, limit = 300 } = {}) {
   current?.cancel();
@@ -115,7 +116,7 @@ export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, o
   function settle(why, kind = "silent") {
     if (!on) return;
     off(); drop();
-    if (text) onFinal?.(text, { why }); else onError?.(kind, { why });
+    if (text) onFinal?.(text, { why, long: why === "long" || closing === "long" }); else onError?.(kind, { why });
   }
   /** 說完了：請辨識收工，再等一下最後幾個字 */
   function close(why) {
