@@ -5,7 +5,7 @@
 import { html, mount } from "../core/dom.js";
 import { ownerNow } from "../core/store.js";
 import { icon } from "../core/icons.js";
-import { md, rel } from "../core/format.js";
+import { mdTw, rel } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake, reduced } from "../core/motion.js";
 import { tidy } from "../core/number.js";
@@ -24,7 +24,7 @@ let draft = null, draftOf = "";            // 寫到一半先去看別的再回�
 const applied = new WeakSet();             // 進這一頁時帶的區（從某一區、某個連結來）只套一次：之後他自己改了區，畫面重畫、看完別頁再回來，都不會被改回去
 export const newRid = () => (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 14).padEnd(12, "0");
 /** 多久以前：六小時內說「2 小時前」，再久就寫日期 */
-export const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : md(t));
+export const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : mdTw(t));
 
 /** 表單和清單上的字 */
 export const WISH_SAY = {
@@ -39,7 +39,7 @@ export function wishView(w) {
   const st = stateOf(w), item = w.pid ? getItem(w.pid) : null, open = isOpen(w);
   return {
     st, item, open, src: wishPic(w), where: `${whereText(w)}・${ago(w.at)}`, plan: planText(w), host: w.link ? hostOf(w.link) || "連結" : "",
-    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${md(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，用 LINE 問我們細節。") },
+    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${mdTw(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，用 LINE 問我們細節。") },
     ask: w.st === "found" || (w.st === "listed" && !item) ? { title: "用 LINE 跟我們說", lead: "要訂、想改數量，或是還有問題，直接跟我們說。", message: `我許願的「${w.text.slice(0, 60)}」${w.qty ? `，大概 ${w.qty} 個` : ""}：`, zone: w.zone } : null,
     drop: { title: "拿掉這個許願？", text: open ? "拿掉之後我們就不會幫你找這個商品了。" : "拿掉之後這裡就看不到這一則回覆了。", yes: "拿掉", no: "留著" },
   };

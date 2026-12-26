@@ -17,6 +17,9 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.decodeCertificatePem
 import org.jetbrains.skia.*
 import tw.zoare.mall.brain.*
 import tw.zoare.mall.brain.Args
@@ -29,8 +32,10 @@ internal val NATIVE = File(System.getProperty("native") ?: "..").canonicalFile
 private val PACK = File(NATIVE, "ios/Packs/shop")
 
 /** 電腦上的「手機」：檔案從資料夾讀，存東西放記憶體 */
-internal class Desk(val kept: MutableMap<String, String> = HashMap()) : Kit, Phone {
-    private val net = OkHttpClient()
+internal class Desk(val kept: MutableMap<String, String> = HashMap(), private val site: String? = null) : Kit, Phone {
+    private val net = OkHttpClient.Builder().callTimeout(120, java.util.concurrent.TimeUnit.SECONDS).apply { System.getProperty("ca")?.let { ca -> HandshakeCertificates.Builder().addTrustedCertificate(File(ca).readText().decodeCertificatePem()).build().let { sslSocketFactory(it.sslSocketFactory(), it.trustManager) } } }.build()
+    /** 連了哪裡、多久、多大：走完可以看 */
+    val asked = java.util.Collections.synchronizedList(ArrayList<String>())
     override fun font(name: String): FontFamily = FontFamily(Font(listOf("Common", "Zoare").map { File(NATIVE, "ios/$it/Fonts/$name.ttf") }.first(File::exists)))
     override fun asset(path: String) = File(PACK, path).takeIf(File::exists)?.readBytes()
     override fun picture(bytes: ByteArray, px: Int): ImageBitmap? {
@@ -40,13 +45,21 @@ internal class Desk(val kept: MutableMap<String, String> = HashMap()) : Kit, Pho
     override suspend fun web(url: String, quiet: Boolean) = withContext(Dispatchers.IO) { try { net.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } } catch (_: Exception) { null } }
     val copied = ArrayList<String>(); val opened = ArrayList<String>()                // 按了複製、分享、打開網頁：記下來，自己點畫面的那支會對
     override fun copy(text: String) { copied += text }; override fun share(text: String) { copied += text }; override fun open(url: String) { opened += url }
-    override suspend fun login(url: String): String? = null
+    /** 跟測試用的伺服器說一聲：/__down?ms=8000 假裝壞掉、/__who?sub=… 換一個人來登入 */
+    fun poke(ask: String): String = net.newCall(Request.Builder().url("$site$ask").build()).execute().use { it.body.string() }
+    /** 系統的登入視窗：假的 Google 馬上說登入好了，把帶著票的網址拿回來。closed＝客人自己關掉 */
+    var closed = false
+    override suspend fun login(url: String): String? { opened += url; if (site == null || closed) return null; return withContext(Dispatchers.IO) { net.newBuilder().followRedirects(false).build().newCall(Request.Builder().url(url).build()).execute().use { it.header("Location") } } }
     override suspend fun photo(kind: String, most: Int): Photo? = null
     // 大腦要的
     override fun loadAll(): Map<String, String> = kept
     override fun save(key: String, value: String?) { if (value == null) kept.remove(key) else kept[key] = value }
     override fun file(path: String): String? = File(PACK, path).takeIf(File::exists)?.readText()
-    override suspend fun http(method: String, url: String, heads: Map<String, String>, body: String?): Reply = Reply(0, "", emptyMap(), "沒有網路")
+    override suspend fun http(method: String, url: String, heads: Map<String, String>, body: String?): Reply {
+        if (site == null) return Reply(0, "", emptyMap(), "沒有網路"); val at = System.nanoTime()
+        val r = Request.Builder().url(url); for ((k, v) in heads) r.header(k, v); r.method(method, body?.toByteArray()?.toRequestBody() ?: if (method == "POST") ByteArray(0).toRequestBody() else null)
+        return withContext(Dispatchers.IO) { try { net.newCall(r.build()).execute().use { Reply(it.code, it.body.string(), it.headers.toMap()).also { x -> asked += "$method ${url.removePrefix(site)} ${x.status} ${x.text.length / 1024}KB ${(System.nanoTime() - at) / 1_000_000}ms" } } } catch (e: java.io.IOException) { asked += "$method $url 連不到 ${e.message}"; Reply(0, "", emptyMap(), e.message ?: "連不到") } }
+    }
     override fun log(error: Boolean, text: String) { if (error) println("  規則說：$text") }
 }
 

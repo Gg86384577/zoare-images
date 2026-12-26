@@ -5,7 +5,7 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, mdhm } from "../core/format.js";
+import { nt, mdhmTw } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp, glint, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
@@ -71,7 +71,7 @@ export const dgSteps = (mode) => (mode === "self"
 /** 最下面那一條：sum 金額（null＝價格還沒公布）、note 左邊的小字、label 按鈕上的字、ok 能不能按 */
 export function dgCta(item, mode, picked) {
   const vs = item.dg.variants, state = dgState(item), { n, now } = costOf(item, mode, picked);
-  if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhm(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
+  if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhmTw(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
   const all = totalRoomOf(item), full = vs.every((v) => Math.min(roomOf(item, v), all) <= 0), have = vs.length > 1 ? 0 : inCartOf(item, vs[0]);
   const note = n && have ? `購物車裡已經有 ${have} 個` : n || !full ? "運費到貨秤重後另外補" : vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了";
   return { ok: n > 0, n, sum: now, note, label: n ? `加入代購（${n} 件）` : full ? "不能再加了" : "先選款式和數量" };
@@ -84,8 +84,8 @@ export function dgRows(item) {
   const dg = item.dg, state = dgState(item);
   return [
     [badgeOf(item).text, leadText(item), stockNote(item), true],
-    item.quote ? ["開放", "", "價格公布後開放下單，現在可以先看款式"] : state === "soon" ? ["開放", mdhm(dg.openAt), "，現在可以先看款式和費用"] : null,
-    state === "closed" ? ["結單", "", "這一批已經結單了"] : dg.closeAt ? ["結單", mdhm(dg.closeAt), "，結單前都可以下單"] : ["結單", "", "買完為止，沒有寫結單時間"],
+    item.quote ? ["開放", "", "價格公布後開放下單，現在可以先看款式"] : state === "soon" ? ["開放", mdhmTw(dg.openAt), "，現在可以先看款式和費用"] : null,
+    state === "closed" ? ["結單", "", "這一批已經結單了"] : dg.closeAt ? ["結單", mdhmTw(dg.closeAt), "，結單前都可以下單"] : ["結單", "", "買完為止，沒有寫結單時間"],
     item.shipText ? ["出貨時間", `${item.shipText}以後`, `從${whereOf(item)}出貨，再約 1–2 週到台灣`] : null,
     ["限購", "", dgLimitRow(item)],
   ].filter((x) => x && (x[1] || x[2]));

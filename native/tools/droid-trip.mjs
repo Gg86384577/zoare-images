@@ -1,0 +1,102 @@
+// 安卓 app 在模擬器上真的連店走一趟，跟客人一樣：Google 登入（手機的瀏覽器）→ 看三區 → 買一張、匯款資料 → 取消 → 分享 → 整個關掉再開 → 伺服器壞掉 → 刪除帳號 → 看隱私權政策。
+//   node tools/droid-trip.mjs <app 的名字> <電腦這邊連伺服器的網址> <照片放哪> <憑證 ca.pem>
+// 裝的是縮過的那一版（build.gradle.kts 的 trial），伺服器是 tools/live.mjs。同樣的流程不開手機也走得到（android/look/src/WalkLive.kt）；這裡看的是手機自己的東西：
+// 網路、存資料、瀏覽器登入、鍵盤、分享，還有縮過之後會不會少了什麼。
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { request } from "node:https";
+
+const [APP, SITE, OUT, CA] = process.argv.slice(2), MAIN = `${APP}/tw.zoare.mall.MainActivity`;
+const adb = (...a) => spawnSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28 }).stdout || "", sh = (cmd) => adb("shell", cmd).replace(/\r/g, "");
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), say = (t) => console.log(t);
+const poke = (path) => new Promise((done, no) => request(SITE + path, { ca: readFileSync(CA) }, (r) => { let s = ""; r.on("data", (x) => { s += x; }).on("end", () => done(s)); }).on("error", no).end());
+const [W, H] = sh("wm size").match(/(\d+)x(\d+)/g).at(-1).split("x").map(Number);
+const bad = [], lost = (t) => { say(`✗ ${t}`); bad.push(t); };
+let since = 0, n = 0, words = [], keys = H;
+const start = () => { since = Date.now(); }, lap = (what) => say(`   ${what}：${Date.now() - since} 毫秒`);
+
+/** 現在在最上面的是哪個 app */
+const top = () => (sh("dumpsys activity activities").match(/(?:topResumedActivity|mResumedActivity)[^\n]*?([\w.]+)\/([\w.$]+)/) || []).slice(1).join("/");
+/** app 自己報的：畫面上唸得到的每一塊、在哪裡，還有鍵盤從哪裡開始。瀏覽器蓋在上面的時候問不到 */
+function look() {
+  const k = `t${++n}`;
+  sh(`am broadcast -a tw.zoare.LOOK --es n ${k}`);
+  for (let i = 0; i < 10; i++) {
+    const got = adb("logcat", "-d", "-b", "main", "-s", "zoare-ui:I").split("\n").map((l) => l.split(` ${k}|`)[1]?.trim()).filter(Boolean);
+    if (got.includes("完")) { keys = Number(got.find((l) => l.startsWith("⌨|"))?.split(/[| ]/)[2] || H); return (words = got.filter((l) => l !== "完" && !l.startsWith("⌨")).map((l) => { const [text, box] = l.split("|"), [l1, t, r, b] = box.split(" ").map(Number); return { text, typed: text.includes("＝") ? text.split("＝")[1].replace(/ [✕●▍]/g, "") : null, off: text.includes(" ✕"), on: text.includes(" ●"), x: (l1 + r) / 2, y: (t + b) / 2, top: t, bottom: b }; })); }
+    sleep(120);
+  }
+  return [];
+}
+/** 寫著 s 的：一模一樣的先，再來是開頭一樣的，再來是裡面有的 */
+const find = (s, nth = 0) => { const all = look(), same = (x) => x.text.replace(/ [✕●▍]| ?＝.*/g, "") === s; return [...all.filter(same), ...all.filter((x) => !same(x) && x.text.startsWith(s)), ...all.filter((x) => !x.text.startsWith(s) && x.text.includes(s))].at(nth); };
+const now = () => words.map((x) => x.text).join("｜").slice(0, 700);
+function see(s, secs = 12) { const end = Date.now() + secs * 1000; for (;;) { const x = find(s); if (x) return x; if (Date.now() > end) throw new Error(`看不到「${s}」（等了 ${secs} 秒）。最上面是 ${top()}，畫面上寫的：${now()}`); sleep(250); } }
+const gone = (s, secs = 12) => { const end = Date.now() + secs * 1000; while (find(s)) { if (Date.now() > end) throw new Error(`「${s}」還在。畫面上寫的：${now()}`); sleep(250); } };
+const slide = (up = false) => { sh(`input swipe ${W / 2} ${H * (up ? 0.4 : 0.66)} ${W / 2} ${H * (up ? 0.66 : 0.4)} 450`); sleep(700); };
+const press = (x, y, ms = 0) => sh(ms ? `input swipe ${x} ${y} ${x} ${y} ${ms}` : `input tap ${x} ${y}`);
+/** 等它停下來了再按 */
+function tap(s, { hold = 0, secs = 12 } = {}) {
+  let x = see(s, secs);
+  for (let y; (x = find(s)) && x.y !== y; sleep(200)) y = x.y;
+  if (!x) throw new Error(`按不到「${s}」。畫面上寫的：${now()}`);
+  press(x.x, x.y, hold); sleep(500); return x;
+}
+/** 往下找：捲到按得到的地方（上面不要被標題蓋住，下面不要被那條按鈕蓋住）。本來就在最上面、拉不下來的也算 */
+function hunt(s, most = 14) { for (let i = 0, was = null; i < most; i++) { const x = find(s); if (x && x.bottom < H * 0.78 && (x.top > H * 0.1 || x.top === was)) return x; was = x ? x.top : null; slide(!!x && x.top <= H * 0.1); } throw new Error(`往下找了 ${most} 次，沒有「${s}」。畫面上寫的：${now()}`); }
+function type(label, text) {
+  const field = () => look().find((x) => x.typed !== null && x.text.startsWith(label));
+  hush(); hunt(label); const at = field(); if (!at) throw new Error(`「${label}」沒有格子可以打。畫面上寫的：${now()}`); press(at.x, at.y); sleep(1200); const x = field();
+  if (keys === H) lost(`按了「${label}」，鍵盤沒有出來`);
+  if (x && x.bottom > keys) lost(`正在打字的「${label}」被鍵盤擋住（在 ${x.bottom}，鍵盤從 ${keys} 開始）`);
+  sh(`input text '${text}'`); sleep(500); const y = field(), bare = (s = "") => s.replace(/-/g, ""); if (!bare(y?.typed || "").includes(text)) lost(`「${label}」打了 ${text}，格子裡是：${y?.typed}`);
+}
+const hush = () => { look(); if (keys < H) { sh("input keyevent 4"); sleep(900); } };
+/** 拍一張，印在紀錄裡（跟 droid.sh 一樣的寫法） */
+function snap(name) {
+  const r = spawnSync("bash", ["-c", `adb exec-out screencap -p > "${OUT}/${name}.png" && cwebp -quiet -resize 540 0 -q 76 "${OUT}/${name}.png" -o "${OUT}/${name}.webp" && base64 -w 3000 "${OUT}/${name}.webp"`], { encoding: "utf8", maxBuffer: 1 << 26 });
+  if (r.stdout) say(`@@shot ${name}\n${r.stdout.trim()}\n@@end`);
+}
+const open = () => { start(); sh(`am start -n ${MAIN}`); }, shut = () => { sh(`am force-stop ${APP}`); sleep(400); };
+const until = (what, ok, secs = 12) => { const end = Date.now() + secs * 1000; while (!ok()) { if (Date.now() > end) throw new Error(`${what}（等了 ${secs} 秒）。最上面是 ${top()}`); sleep(300); } };
+/** 手機的瀏覽器打開登入的網頁，按下去，回到 app。no＝打開了又自己關掉 */
+function google({ name = "", no = false } = {}) {
+  tap("使用 Google 登入"); until("沒有打開瀏覽器", () => !top().startsWith(APP), 20); say(`   登入的畫面是 ${top()}`); sleep(no ? 2500 : 4500); if (name) snap(name);
+  if (no) { sh("input keyevent 4"); until("關掉登入的畫面，沒有回到 app", () => top().startsWith(APP), 15); return; }
+  start(); press(W / 2, H * 0.5); until("登入好了，沒有回到 app", () => top().startsWith(APP), 25);
+}
+async function part(name, run) {
+  const from = bad.length, at = Date.now();
+  try { await run(); } catch (e) { lost(`${name}：${e.message}`); snap(`live-✗${name}`); }
+  if (bad.length === from) say(`✓ ${name}（${((Date.now() - at) / 1000).toFixed(0)} 秒）`);
+}
+
+await part("第一次打開、登入", () => {
+  open(); see("使用 Google 登入", 60); lap("第一次打開到看得到登入頁"); sleep(1500); snap("live-login");
+  google({ no: true }); sleep(1500); see("使用 Google 登入"); google({ name: "live-google" }); see("以前用 LINE 買過嗎？", 60); lap("登入好到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); see("找商品"); sleep(2500); snap("live-home");
+});
+await part("看三區", () => { for (const [z, k, w] of [["女裝批發", "women", "每款 2 件起"], ["各國代購", "daigou", "限定、搶購款"], ["IP批發", "jp", "湊單進度"]]) { start(); tap(z); see(w); lap(z); sleep(2200); snap(`live-${k}`); } });
+await part("找商品、放進購物車", () => {
+  tap("逛逛"); const all = see("找到").text; type("搜尋商品、角色", "kitty"); gone(all); sh("input keyevent 66"); sleep(1200); hush(); snap("live-search");
+  start(); tap("VIP 價"); see("加入（"); lap("點商品到看得到加入"); sleep(1500); snap("live-product");
+  tap("分享"); until("分享沒有跳出系統的畫面", () => !top().startsWith(APP), 10); say(`   分享的畫面是 ${top()}`); sleep(1500); snap("live-share"); sh("input keyevent 4"); until("分享關不掉", () => top().startsWith(APP), 10);
+  const sum = () => Math.max(0, ...look().filter((x) => x.y > H * 0.72).flatMap((x) => [...x.text.matchAll(/NT\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, "")))));
+  for (let i = 0; i < 6 && sum() < 3000; i++) tap("多一組", { hold: 3000 });          // 非會員要滿 NT$3,000
+  say(`   加到 NT$${sum()}`); tap("加入（"); see("已加入"); tap(find("去看看") ? "去看看" : "購物車，"); see("可以下單", 15); snap("live-cart");
+});
+await part("下單、看訂單、取消", () => {
+  tap("去結帳"); see("送出訂單"); type("收件人", "Wang"); snap("live-typing"); type("手機", "0912345678"); type("7-11 取貨門市", "123456"); hush(); const clock = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ${d.slice(11, 13)}:`; }, then = clock(); start(); tap("送出訂單"); see("收到了", 40); lap("按送出到看得到「收到了」"); sleep(800); snap("live-paid");
+  hunt("看訂單"); tap("看訂單"); see("訂單進度"); hunt("進度紀錄"); if (!look().some((x) => x.text.startsWith("下單") && (x.text.includes(then) || x.text.includes(clock())))) lost(`下單時間不是台灣時間（應該是 ${then}）：${now()}`); snap("live-order");
+  hunt("取消這張訂單"); tap("取消這張訂單"); see("先留著"); tap("取消訂單"); see("這張訂單取消了", 20);
+});
+await part("整個關掉再打開", () => { shut(); open(); see("找商品", 60); lap("關掉再開到看得到首頁"); });
+await part("伺服器壞掉、好了再試", async () => { shut(); await poke("/__down?ms=20000"); open(); see("再試一次", 60); snap("live-down"); sleep(Math.max(0, 20500 - (Date.now() - since))); start(); tap("再試一次"); see("找商品", 60); lap("按再試一次到看得到首頁"); });
+await part("刪除帳號、再打開", () => {
+  tap("我的"); hunt("刪除帳號"); tap("刪除帳號"); see("刪掉就救不回來了", 20); sleep(700); snap("live-delete"); tap("刪除帳號"); see("再按一次"); start(); tap("再按一次"); see("都刪掉了", 40); lap("按下去到說刪掉了"); snap("live-deleted");
+  shut(); open(); see("使用 Google 登入", 60); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開網頁", () => !top().startsWith(APP), 15); sleep(5000); snap("live-law"); sh("input keyevent 4"); until("看完隱私權政策回不來", () => top().startsWith(APP), 15);
+});
+say("── 伺服器那邊：" + (await poke("/__log")).split("\n").filter((l) => /catalog|order|連進來/.test(l)).join("；"));
+const boom = adb("logcat", "-d", "-b", "crash").split("\n").filter((l) => l.includes("AndroidRuntime")).slice(0, 40); if (boom.length) { lost("當掉過"); say(boom.join("\n")); }
+say("── 記憶體：" + (sh(`dumpsys meminfo ${APP}`).match(/TOTAL PSS:\s+(\d+)/)?.[1] / 1024 || 0).toFixed(0) + " MB");
+say(`── 走完了，沒過的：${bad.length}`);
+process.exit(bad.length ? 1 : 0);

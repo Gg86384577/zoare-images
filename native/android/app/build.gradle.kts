@@ -32,10 +32,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
             signingConfig = signingConfigs.findByName("zoare")
         }
+        /** 交出去之前在模擬器上真的走一趟的那一版（tools/droid.sh 連線）：跟 release 一樣縮過，只多了「報告畫面上有什麼」和相信測試用的憑證 */
+        create("trial") { initWith(getByName("release")); applicationIdSuffix = ".test"; signingConfig = signingConfigs.getByName("debug"); matchingFallbacks += "release"; ndk { abiFilters += "x86_64" } }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets.named("main") { kotlin.directories += "../ui" }
+    sourceSets.named("trial") { kotlin.directories += "src/debug/kotlin"; res.directories += "src/debug/res"; manifest.srcFile("src/debug/AndroidManifest.xml") }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/**", "DebugProbesKt.bin", "kotlin/**") }
     lint { checkReleaseBuilds = false }
 }

@@ -1,5 +1,5 @@
 // 訂單：下單完成、訂單查詢、一張訂單、補運費。狀態怎麼說、每一組走到哪，都用網頁版 app/js/shop 那幾頁的同一份。
-import { nt, mdhm } from "../../../app/js/core/format.js";
+import { nt, mdhmTw } from "../../../app/js/core/format.js";
 import { getItem } from "../../../app/js/data/catalog.js";
 import { getOrder as orderOf, planOnly, sendPay, sendShip, sendCancel, cancelBlock, sendFee, isLive, shopInfo } from "../../../app/js/data/session.js";
 import { orderKind, orderProgress, feeAmount } from "../../../app/js/data/rules.js";
@@ -64,9 +64,9 @@ export function order({ id }) {
     lines: o.lines.map((l, i) => ({ key: `${i}`, thumb: pics([l])[0], name: l.name, text: [[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・"), l.plan ? "" : `${nt(l.price)} × ${l.qty}`].filter(Boolean), n: l.sub, id: l.plan || l.fee || !getItem(l.id) ? null : l.id, route: l.plan || l.fee || !getItem(l.id) ? null : routeOf(getItem(l.id)) })),
     money: moneyOf(o), total: o.total, noShip: k.kind === "fee" ? null : "不含運費",
     due: o.shipDue || o.shipPend ? `已寄出的運費 ${nt(o.shipDue || 0)}${o.shipPend ? "，國際運費確定後另外通知" : ""}。我們會用 LINE 跟你確認付款。` : null,
-    log: orderProgress(o).map((s) => ({ label: s.label, note: s.note, state: s.state, at: s.at && s.state !== "todo" ? mdhm(s.at) : null })),
+    log: orderProgress(o).map((s) => ({ label: s.label, note: s.note, state: s.state, at: s.at && s.state !== "todo" ? mdhmTw(s.at) : null })),
     pickup: k.kind === "plan" || k.kind === "fee" ? null : { title: o.pickup?.store || "還沒填取貨門市", text: `${o.pickup?.name || ""}・${o.pickup?.phone || ""}・7-11 賣貨便` },
-    help: `${lineOf(o.line).full}・下單時間 ${mdhm(o.at)}`, cancel: o.status === "待付款" ? CANCEL_ASK : null,
+    help: `${lineOf(o.line).full}・下單時間 ${mdhmTw(o.at)}`, cancel: o.status === "待付款" ? CANCEL_ASK : null,
   };
 }
 

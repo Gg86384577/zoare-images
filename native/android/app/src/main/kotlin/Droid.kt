@@ -100,7 +100,7 @@ class Droid(private val app: Application, private val live: String?) : Kit, Phon
     /** 用手機的瀏覽器登入（看得到網址、記得登入過的帳號），密碼不經過我們。回來的是 zoare://login?…；自己關掉是 null */
     override suspend fun login(url: String): String? {
         val f = front ?: return null; val mine = CompletableDeferred<String?>(); door?.complete(null); door = mine
-        AuthTabIntent.Builder().build().launch(f.door, Uri.parse(url), "zoare")
+        try { AuthTabIntent.Builder().build().launch(f.door, Uri.parse(url), "zoare") } catch (_: ActivityNotFoundException) { door = null; shell.say("這支手機沒有瀏覽器，打不開登入的畫面", "alert"); return null }
         return try { mine.await() } finally { if (door === mine) door = null }
     }
     /** 登入完回來的網址。沒有人在等（去登入的時候 app 被系統關掉過）回 false，當成一般的連結處理 */

@@ -107,18 +107,21 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     /** 直接叫大腦做一件事（示範資料、換身分），不是畫面上按得到的 */
     fun act(name: String) { t.runOnUiThread { shell.run(name) }; t.waitForIdle() }
 }
+/** 要連的伺服器（tools/live.mjs）。沒寫就是示範資料；有寫就只走 WalkLive.kt 那幾趟，手機裡存的東西一趟接一趟留著 */
+internal val SITE: String? = System.getProperty("site")
+private val KEPT = HashMap<String, String>()
 internal class Trip(val name: String, val run: Walker.() -> Unit)
 
 @OptIn(ExperimentalTestApi::class) fun main(a: Array<String>) {
-    val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); canBlur = false; var bad = 0; val list = (TRIPS + MALLS).filter { only == null || only.containsMatchIn(it.name) }
+    val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); canBlur = false; var bad = 0; val list = (if (SITE == null) TRIPS + MALLS else LIVES).filter { only == null || only.containsMatchIn(it.name) }
     for (x in list) { val t0 = System.nanoTime(); val why = trip(x, to); if (why != null) bad++; println("${if (why == null) "✓" else "✗"} ${x.name}（${(System.nanoTime() - t0) / 100_000_000 / 10.0} 秒）${why?.let { "：$it" } ?: ""}") }
     println(if (list.isEmpty()) "沒有這一趟" else if (bad == 0) "${list.size} 趟都走完了" else "$bad 趟走不完"); System.exit(if (bad == 0 && list.isNotEmpty()) 0 else 1)
 }
 @OptIn(ExperimentalTestApi::class) private fun trip(x: Trip, to: File): String? {
-    val desk = Desk(); var fault: Throwable? = null; var said: String? = null; val scope = CoroutineScope(Hand + SupervisorJob() + CoroutineExceptionHandler { _, e -> fault = e })
+    val desk = if (SITE == null) Desk() else Desk(KEPT, SITE); var fault: Throwable? = null; var said: String? = null; val scope = CoroutineScope(Hand + SupervisorJob() + CoroutineExceptionHandler { _, e -> fault = e })
     try {
         runSkikoComposeUiTest(Size(W * K, H * K), Density(K), testTimeout = 5.minutes) {
-            val shell = Shell(desk, scope, TABS.map { it.first }, false) { hear -> Brain(desk, null, true, hear) }; val pics = Pics(desk, shell::picture); val w = Walker(this, shell, desk)
+            val shell = Shell(desk, scope, TABS.map { it.first }, SITE != null) { hear -> Brain(desk, SITE, true, hear) }; val pics = Pics(desk, shell::picture); val w = Walker(this, shell, desk)
             setContent { CompositionLocalProvider { App(shell, pics, w.edges, still = System.getProperty("live") == null) } }
             try { x.run(w); fault?.let { throw it } } catch (e: Throwable) { said = (e as? Off)?.message ?: "$e\n${e.stackTrace.filter { "zoare" in it.className }.take(5).joinToString("\n")}"; try { w.shot(File(to, "✗${x.name}.png")) } catch (_: Throwable) {} }
             shell.brain.close()

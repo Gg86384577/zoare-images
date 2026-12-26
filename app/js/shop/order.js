@@ -5,7 +5,7 @@
 
 import { html, nextFrame } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, mdhm } from "../core/format.js";
+import { nt, mdhmTw } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { copyText as copy } from "../core/copy.js";
@@ -460,13 +460,13 @@ export default function Order({ params }) {
       <section class="section part">
         <h2 class="t-h1">進度紀錄</h2>
         <ol class="timeline sb-log">${steps.map((s) => html`<li class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}>
-          <div class="row between g3 top"><p class="t-name t-strong">${s.label}</p>${s.at && s.state !== "todo" ? html`<span class="t-caption t-2 num nowrap">${mdhm(s.at)}</span>` : null}</div>
+          <div class="row between g3 top"><p class="t-name t-strong">${s.label}</p>${s.at && s.state !== "todo" ? html`<span class="t-caption t-2 num nowrap">${mdhmTw(s.at)}</span>` : null}</div>
           <p class="t-caption t-2">${s.note}</p></li>`)}</ol>
         <div class="list">
           ${nothing ? null : html`<div class="list-row"><span class="mono sb-pickup">${icon("store")}</span>
             <span class="col grow"><span class="t-title">${order.pickup?.store || "還沒填取貨門市"}</span><span class="t-caption t-2">${order.pickup?.name || ""}・${order.pickup?.phone || ""}・7-11 賣貨便</span></span></div>`}
           <button class="list-row" type="button" @click=${() => openLine(order.id, zoneOfLine(order.line))}><span class="mono sb-line-mono">${icon("chat")}</span>
-            <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).full}・下單時間 ${mdhm(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
+            <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).full}・下單時間 ${mdhmTw(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
         </div>
         ${order.status === "待付款" ? html`<button class="btn btn-plain sb-danger" type="button" @click=${cancel}>取消這張訂單</button>` : null}
       </section>`,

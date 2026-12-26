@@ -13,7 +13,10 @@ import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 import tw.zoare.mall.brain.argsOf
@@ -30,10 +33,14 @@ internal object Probe {
             val n = i.getStringExtra("n") ?: return; val all = a.window.decorView; val wide = all.width.toFloat(); val high = all.height.toFloat()
             for (r in roots(all)) for (x in r.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)) {
                 val b = x.boundsInWindow; if (!x.layoutInfo.isPlaced || b.width <= 0 || b.height <= 0 || b.right <= 0 || b.bottom <= 0 || b.left >= wide || b.top >= high) continue
-                val s = x.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") ?: x.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: continue
-                Log.i("zoare-ui", "$n|${s.replace('\n', ' ').replace('|', ' ')}|${b.left.toInt()} ${b.top.toInt()} ${b.right.toInt()} ${b.bottom.toInt()}")
+                val c = x.config; val typed = c.getOrNull(SemanticsProperties.EditableText)?.text
+                val s = (c.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + c.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()).joinToString(" "); if (s.isEmpty() && typed == null) continue
+                // 後面跟著的：＝格子裡打了什麼　✕ 現在不能按　● 選到、打開的　▍正在打字
+                val more = (typed?.let { "＝$it" } ?: "") + (if (c.contains(SemanticsProperties.Disabled)) " ✕" else "") + (if (c.getOrNull(SemanticsProperties.Selected) == true || c.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On) " ●" else "") + if (c.getOrNull(SemanticsProperties.Focused) == true && typed != null) " ▍" else ""
+                Log.i("zoare-ui", "$n|${(s + more).replace('\n', ' ').replace('|', ' ')}|${b.left.toInt()} ${b.top.toInt()} ${b.right.toInt()} ${b.bottom.toInt()}")
             }
-            Log.i("zoare-ui", "$n|完")
+            // 鍵盤從哪裡開始（沒有鍵盤就是最下面）
+            Log.i("zoare-ui", "$n|⌨|0 ${(high - (ViewCompat.getRootWindowInsets(all)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0)).toInt()} ${wide.toInt()} ${high.toInt()}"); Log.i("zoare-ui", "$n|完")
         }
     }, IntentFilter("tw.zoare.LOOK"), ContextCompat.RECEIVER_EXPORTED)
     private fun roots(v: View): List<RootForTest> = (if (v is RootForTest) listOf(v) else emptyList()) + if (v is ViewGroup) (0 until v.childCount).flatMap { roots(v.getChildAt(it)) } else emptyList()

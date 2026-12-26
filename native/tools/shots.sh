@@ -164,11 +164,8 @@ home() {
 [[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
 # 真的連上伺服器走一趟。app 只肯連加密的網址，所以自己做一張憑證，只裝進模擬器；app 本身什麼都不用改
 live() {
-  local d=ios/build/live built=ios/build/dd/Build/Products/Debug-iphonesimulator web t small; mkdir -p "$d"
-  printf '[req]\ndistinguished_name=n\nprompt=no\n[n]\nCN=ZOARE test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n[site]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1\nextendedKeyUsage=serverAuth\n' > "$d/c.cnf"
-  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config "$d/c.cnf" -extensions ca -keyout "$d/ca.key" -out "$d/ca.pem" 2>/dev/null &&
-    openssl req -newkey rsa:2048 -nodes -sha256 -config "$d/c.cnf" -subj "/CN=localhost" -keyout "$d/site.key" -out "$d/site.csr" 2>/dev/null &&
-    openssl x509 -req -sha256 -days 30 -in "$d/site.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -set_serial 2 -extfile "$d/c.cnf" -extensions site -out "$d/site.pem" 2>/dev/null || { echo "連線：憑證做不出來"; BAD=1; return; }
+  local d=ios/build/live built=ios/build/dd/Build/Products/Debug-iphonesimulator web t small
+  tools/cert.sh "$d" || { echo "連線：憑證做不出來"; BAD=1; return; }
   node tools/live.mjs 8443 "$d/site.pem" "$d/site.key" > "$d/server.txt" 2>&1 & web=$!
   for ((t = 0; t < 40; t++)); do grep -q "開好了" "$d/server.txt" && break; sleep 1; done
   CODE="$(sed -n 's/^開好了 //p' "$d/server.txt" | head -1)"; [ -n "$CODE" ] || { echo "連線：伺服器開不起來"; cat "$d/server.txt"; BAD=1; kill $web 2>/dev/null; return; }

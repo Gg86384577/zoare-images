@@ -67,7 +67,8 @@ struct PayBox: View {
         Task {
             let r = await shell.attempt("pay", ["id": .str(id), "five": .str(five)], as: Said.self)
             busy = false
-            if let s = r.ok { shell.say(s.text, icon: "send") } else { withAnimation(.slap) { why = r.why } }
+            // 這一塊自己會變成「正在核對你的付款」，不用再跳提示（會蓋住下面的「看訂單」）；看不到畫面的人用唸的
+            if let s = r.ok { AccessibilityNotification.Announcement(s.text).post() } else { withAnimation(.slap) { why = r.why } }
         }
     }
 }

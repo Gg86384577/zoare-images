@@ -49,3 +49,8 @@ test("安卓：資料格式跟 iPhone 的一個不少，看不懂的寫法會直
   const card = /data class Card\(([^)]*)\)/.exec(kt)[1]; for (const f of /struct Card: Decodable[^{]*\{([\s\S]*?)\n\}/.exec(swift)[1].matchAll(/\b(?:let|var) (\w+): [\w.?[\]]+(?=[\n;,])/g)) assert.match(card, new RegExp(`val \`?${f[1]}\`?:`), `Card 少了 ${f[1]}`);
   assert.doesNotMatch(kt, /undefined|\[object/); assert.equal((kt.match(/\(/g) || []).length, (kt.match(/\)/g) || []).length);
 });
+
+test("商城的時間照台灣的寫：手機在別的國家，結單、下單、付款的時間也不會跑掉", () => {
+  const bad = files("brain/shop", ".js").filter((f) => /import \{[^}]*\b(md|mdw|hm|mdhm)\b[^}]*\} from "[^"]*format\.js"/.test(readFileSync(`${NATIVE}${f}`, "utf8")));
+  assert.deepEqual(bad, []);
+});

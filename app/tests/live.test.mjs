@@ -1,6 +1,7 @@
 // 正式版：把商城現在的商品、訂單換成 app 的樣子，下單換成伺服器要的樣子。不連網路，伺服器用假的
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { NOW, DAY, HOUR, PICKUP, FORBIDDEN } from "./helpers.mjs";
 import * as G from "../js/live/goods.js";
 import * as O from "../js/live/orders.js";
@@ -10,7 +11,7 @@ import * as C from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
 import { pageOf } from "../js/core/shot.js";
 import { lineTwo } from "../js/shop/parts.js";
-import { mdTw } from "../js/core/format.js";
+import { mdTw, mdhmTw } from "../js/core/format.js";
 
 const tw = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 8, mi);
 
@@ -47,8 +48,14 @@ test("代購的出貨時間：官方寫幾年幾月才算；開賣日不是出�
 
 test("店裡的日子照台灣的日期：手機在日本、韓國、美國的時間都一樣", () => {
   const was = process.env.TZ, end = tw(2026, 12, 31, 23, 59), start = tw(2027, 1, 1);
-  try { for (const z of ["Asia/Taipei", "Asia/Tokyo", "Asia/Seoul", "America/Los_Angeles", "UTC"]) { process.env.TZ = z; assert.deepEqual([mdTw(end), mdTw(start), mdTw(new Date(end)), S.groupText({ state: "arr", at: end })], ["12/31", "1/1", "12/31", "已到台灣（12/31）"], z); } }
+  try { for (const z of ["Asia/Taipei", "Asia/Tokyo", "Asia/Seoul", "America/Los_Angeles", "UTC"]) { process.env.TZ = z; assert.deepEqual([mdTw(end), mdTw(start), mdTw(new Date(end)), S.groupText({ state: "arr", at: end }), mdhmTw(end), mdhmTw(new Date(start))], ["12/31", "1/1", "12/31", "已到台灣（12/31）", "12/31 23:59", "1/1 00:00"], z); } }
   finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
+});
+
+test("商城裡的時間都用照台灣的那一種：結單、下單、付款、許願，沒有哪一頁又用回手機的時間", () => {
+  const at = new URL("../js/", import.meta.url), bad = [];
+  for (const dir of ["shop", "seller", "live"]) for (const f of fs.readdirSync(new URL(`${dir}/`, at)).filter((x) => x.endsWith(".js"))) if (/import \{[^}]*\b(md|mdw|hm|mdhm)\b[^}]*\} from "[^"]*format\.js"/.test(fs.readFileSync(new URL(`${dir}/${f}`, at), "utf8"))) bad.push(`${dir}/${f}`);
+  assert.deepEqual(bad, []);
 });
 
 /* ------------------------------------------------------------------ 商品 */

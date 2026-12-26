@@ -69,16 +69,18 @@ android/
   ui/shop/        每一頁（對應 ios/Zoare）
   ui/made/        自動轉的，不進 git：資料格式從 ios/Zoare/Models、圖示從 app/js/core/icons.js（tools/kotlin.mjs）
   app/            真的安卓 app：打開、存資料、登入、選照片、分享、返回手勢。要裝安卓的工具才編得過
-  look/           不用安卓的工具：把每一頁畫成圖片（Look.kt）、自己點一遍（Walk.kt、WalkMall.kt）
+  look/           不用安卓的工具：把每一頁畫成圖片（Look.kt）、自己點一遍（Walk.kt、WalkMall.kt；WalkLive.kt 連上 live.mjs 走）
 ```
 
 ```
 npm run build && node tools/kotlin.mjs     # 改了規則、iPhone 的資料格式、圖示之後都要先跑
 tools/walk.sh                              # 自己點一遍；tools/walk.sh '許願|裝潢' 只走幾趟，LIVE=1 開著動畫走
+tools/walk.sh 連線                          # 只走連上伺服器的那一趟
 tools/droid.sh 'cart|me'                   # 打包、開模擬器、拍照（雲端跑的就是這支）
+tools/droid.sh 連線                         # 跟正式版一樣縮過的那一版（trial），在模擬器上連店走一趟（droid-trip.mjs）
 ```
 
-推上 GitHub 會自動點一遍、打包、開模擬器（`.github/workflows/droid.yml`）；提交說明寫一行「安卓拍照：名字|名字」可以多拍幾頁。
+推上 GitHub 會自動點一遍、打包、開兩台模擬器：一台拍照、一台連店走一趟（`.github/workflows/droid.yml`）；提交說明寫一行「安卓拍照：名字|名字」可以多拍幾頁。
 改 iPhone 的一頁，安卓那一頁要跟著改；名字對不對、圖示有沒有，`names.test.mjs`、`droid.test.mjs` 會先擋。
 
 ## 示範和正式
