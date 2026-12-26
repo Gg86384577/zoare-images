@@ -135,7 +135,7 @@ export function nods(text) {
   if (JUST_NOD.test(t)) return { about: "", verb: "", all, that };
   if (!/可以|沒問題|同意|准|直接|^(?:好|ok|行)|(?:ok|行)$/i.test(t) && !/吧$/.test(raw)) return null;
   const x = t.replace(/^(?:好的?|嗯|對|ok|行|[，,\s])+/i, "").replace(/可以|沒問題|同意|准|直接|ok|行$|那就|就|你|妳|我|了|去|都|全部|通通|這些|那些/gi, " "), m = new RegExp(NOD_DEED, "i").exec(x);
-  const left = x.replace(new RegExp(NOD_DEED, "gi"), " ").replace(/[那這](?:一)?[件筆個篇張單則份]|出去|過去|的話|[文款錢費貨單價的掉把]/g, " ").replace(/\s+/g, " ").trim();
+  const left = x.replace(new RegExp(NOD_DEED, "gi"), " ").replace(/[那這](?:一)?[件筆個篇張單則份]|出去|過去|的話|[文款錢費貨單價的掉把，,、]/g, " ").replace(/\s+/g, " ").trim();
   return !m && !that && !left ? null : { about: left, verb: m?.[0] || "", all, that };
 }
 

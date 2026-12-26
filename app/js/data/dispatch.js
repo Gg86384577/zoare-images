@@ -228,6 +228,10 @@ const NICKNAME = /我(?:媽媽?|爸爸?|姊姊?|姐姐?|妹妹?|哥哥?|弟弟?|
 const PERSON = new RegExp(`${NICKNAME.source}|[${SURNAME}](?:老闆娘?|大[哥姐姊]|[姐姊哥]|董(?!事)|經理|店長|老師)|老(?:[A-Z]|[${SURNAME}])(?=$|[^\\u4e00-\\u9fff]|[的那這要說退付買訂下直都就也之跟和先])`);
 /** 這句話有沒有講到某一個人（小安、阿美、王小姐） */
 export const namesPerson = (text) => PERSON.test(String(text || ""));
+// 這些字接在「給、寄、改成」後面，不是一個人：寄超商、改用匯款、黑色就好、先查成本
+const NOT_WHO = /超商|宅配|郵局|郵寄|黑貓|順豐|快遞|貨運|海運|空運|門市|店到店|賣貨便|交貨便|7-?11|全家|萊爾富|面交|自取|[紅橙黃綠藍紫黑白灰粉金銀棕咖米](?:色|的)|[色款號版碼牌區]$|版本|褲|裙|衣|衫|鞋|襪|帽|外套|洋裝|套裝|背心|大衣|包$|袋|吊飾|娃娃|玩偶|貼紙|殼$|杯|便當|圖|照片|影片|檔|文案|貼文|限動|現金|刷卡|支付|帳|款|錢|貨|單|報價|備份|歸檔|存檔|刪|群發|發文|上架|下架|一點|一些|[查看找問算做寫改換拍修整]/;
+/** 這個詞像不像一個人（米米、Nina 也算） */
+export const isWho = (w) => namesPerson(w) || (w.length <= 5 && !NOT_WHO.test(w) && !/[了的沒不是會要改用做寫半打關開放停系統網站頁功能圖文案]/.test(w));
 // 暱稱、英文名字（米米、海苔、Nina）光看字不知道是人，要看前後：給誰、回誰、幫誰退款、誰的報價
 const NAME = "([\\u3400-\\u9fffA-Za-z][\\u3400-\\u9fffA-Za-z0-9]{1,5}?)", NAME_ENDS = "(?=直接|都|就|也|要|先|不用|不要|不能|不可|別|可以|一律|之前|以前|前(?!面)|的|時|了|說|[\\s，,。；;、！!？?\\d]|$)";
 const NAMED = [new RegExp(`(?:給|退給|發給|傳給|寄給|賣給|報給|付給|匯給)\\s*${NAME}${NAME_ENDS}`, "g"), new RegExp(`(?:回覆?|[^我]通知|告訴)\\s*${NAME}(?=之前|以前|前(?!面)|的(?:時候|訊息|私訊|問題)|說|都|要先|先|直接|不用)`, "g"), new RegExp(`(?:^|[^我])跟\\s*${NAME}(?=說|講|聯絡|報價|收)`, "g"),
@@ -1720,7 +1724,7 @@ function retextOf(raw, f) {
   if (to.sum) {
     const all = sumsOf(t), old = was?.sum || sumsOf(f.head || "")[0], hit = old ? all.find((x) => x.n === old.n) : all.length === 1 ? all[0] : null, counts = [...t.matchAll(new RegExp(FX_COUNT.source, "g"))], pieces = /數量|件數/.test(f.noun || "");
     // 「跟阿明叫貨二十件外套」「改成 30」：話裡只有件數，改的是件數，不是多寫一個金額
-    if (pieces || (!hit && !all.length && !old && counts.length === 1 && !/元|塊|圓|\$/.test(to.sum.word))) return counts.length === 1 ? t.replace(counts[0][0], counts[0][0].replace(counts[0][1], /\d/.test(to.sum.word) ? String(to.sum.n) : to.sum.word.trim())) : null;
+    if (pieces || (!hit && !all.length && !old && counts.length === 1 && !/元|塊|圓|\$/.test(to.sum.word) && !/金額|價|錢|款/.test(f.noun || ""))) return counts.length === 1 ? t.replace(counts[0][0], counts[0][0].replace(counts[0][1], /\d/.test(to.sum.word) ? String(to.sum.n) : to.sum.word.trim())) : null;
     if (!hit && (all.length || old)) return null;
     const n = !hit || /\d/.test(hit.word) ? String(to.sum.n) : to.sum.word.replace(/\s*(?:元|塊錢?|圓)$/, "");
     t = hit ? t.replace(hit.word, /元|塊|圓/.test(hit.word) ? `${n} 元` : n) : `${t} ${n} 元`;
@@ -1746,7 +1750,8 @@ const wentOut = (t) => t.state === "done" || t.steps.some((x) => x.state === "do
 /** 改口改到哪一件 → 一列一列（跟叫停一樣）：fix 那件改好重新做｜rule 固定排程的內容改了｜past 已經做完了。不是在改口、或對不到，就是 null */
 function fixIn(said, tasks, recurring, now) {
   const ok = /^(?:可以|好|行|ok|同意|沒問題)(?:了|啊|的|喔|，|,|\s)*(?:(?:但是?|不過|可是|只是)(?:，|,|\s)*(?=\S)|(?=[改換]))/i.exec(said), f = fixOf(ok ? said.slice(ok[0].length) : said);
-  if (!f) return null;
+  // 「改商城網站」「改用打字」：是要去改那個東西，不是把退款的人換掉
+  if (!f || (f.to?.who && !f.was && !namesPerson(f.to.who) && (!isWho(f.to.who) || /^[啊欸那就]*[改換](?![成為給到發寄匯付退叫訂])/.test(said)))) return null;
   const every = parseRecur(f.head || "", now), kinds = f.does && !/^給/.test(f.does) ? offKinds(`不要${f.does}`) : [], price = /價[錢格]/.test(f.noun || "");
   const words = String(f.head || "").replace(RECUR_WORDS, " ").replace(new RegExp(`${DESK_DEED}|${FX_DO}|金額|數量|件數|剛剛|剛才|[那這筆件個張篇單則份給我把是]`, "gi"), " ").split(/[的，,\s]+/).filter(Boolean), deeds = offKinds(`不要${String(f.head || "").replace(RECUR_WORDS, "")}`);
   const of = f.to?.sum ? ["buy", "cost", "back", "quote"] : FX_HARD, fits = (steps, raw) => steps.some((x) => of.some((id) => doesOne(x, [id]))) && (!kinds.length || steps.some((x) => doesOne(x, kinds))) && (!deeds.length || !new RegExp(`${DESK_DEED}|${DUES}`, "i").test(f.head || "") || steps.some((x) => doesOne(x, deeds))) && (!price || steps.some((x) => doesOne(x, ["quote"]))) && words.every((w) => raw.includes(w)) && !!retextOf(raw, f);

@@ -5,7 +5,7 @@
 //   mindOf(整句) → { text 最後的意思（可能是空的）, took 不做了的那幾句 [{ text, said 他怎麼說的, nvm 是要做的事（job）還是規矩（rule）, to 換成了什麼 }], doubt 前面還有別的事、怕連那件也不要了：收不回來的先問一次 }
 // 只換真的聽得懂的。聽得出在改主意、可是不知道要改成怎樣的，句子原封不動，由 halt.js 的 unsettled 去問他。
 
-import { DESK_DEED, DUES, WHEN_ALL, FX_COUNT, placesIn, namesIn, namesPerson, sumsOf, offKinds, fixItems, fixOf, retextOf, switchOf, detectSkill, matchModules, stepsFor, readSay, doesOne } from "./dispatch.js";
+import { DESK_DEED, DUES, WHEN_ALL, FX_COUNT, placesIn, namesIn, namesPerson, isWho, sumsOf, offKinds, fixItems, fixOf, retextOf, switchOf, detectSkill, matchModules, stepsFor, readSay, doesOne } from "./dispatch.js";
 import { toNumber } from "./asking.js";
 import { asideOf } from "./aside.js";
 import { turnOf, counted } from "./halt.js";
@@ -104,9 +104,6 @@ function fixTime(b, x) {
   if (!rest || !rest.replace(VERBS, "").trim()) return at && rest ? `${t}${rest}` : t;      // 「明天早上九點，不對，十點發文」：後面接著把話說完
   return at ? `${t}${rest}` : null;
 }
-// 這些字接在「給、寄、改成」後面，不是一個人：寄超商、改用匯款、黑色就好、先查成本
-const NOT_WHO = /超商|宅配|郵局|郵寄|黑貓|順豐|快遞|貨運|海運|空運|門市|店到店|賣貨便|交貨便|7-?11|全家|萊爾富|面交|自取|[紅橙黃綠藍紫黑白灰粉金銀棕咖米](?:色|的)|[色款號版碼牌區]$|版本|褲|裙|衣|衫|鞋|襪|帽|外套|洋裝|套裝|背心|大衣|包$|袋|吊飾|娃娃|玩偶|貼紙|殼$|杯|便當|圖|照片|影片|檔|文案|貼文|限動|現金|刷卡|支付|帳|款|錢|貨|單|報價|備份|歸檔|存檔|刪|群發|發文|上架|下架|一點|一些|[查看找問算做寫改換拍修整]/;
-const isWho = (w) => namesPerson(w) || (w.length <= 5 && !NOT_WHO.test(w) && !/[了的沒不是會要改用做寫半打關開放停系統網站頁功能圖文案]/.test(w));
 const BUYS = /叫|訂(?![金位])|買|下單|進貨|補貨|採購|批貨|追加/, PAYS = /付|匯|轉帳|轉(?=[\d一二兩三四五六七八九十])|繳|刷卡|訂金|定金|貨款|尾款|錢/;
 /** 他改口時說的動作（匯、退、叫）跟這件事是不是同一種。叫貨、付錢在調度員眼裡都是要先問的錢，這裡要分開 */
 function sameDeed(b, does) {
@@ -120,7 +117,7 @@ const HEAD_FILL = new RegExp(`${DESK_DEED}|金額|數量|件數|價[錢格]|剛�
 const headFits = (b, head) => String(head || "").replace(HEAD_FILL, " ").split(/[的，,\s]+/).filter(Boolean).every((w) => b.includes(w));
 const TAIL = /(?:就好了?|好了|才對|才是|就可以了?|就行了?|就夠了?|而已|吧|啦|喔)+$/;
 const NUMW = "(?:\\d[\\d,.]*|[零〇一二兩三四五六七八九十百千萬]+)\\s*(?:萬|千|百|[kK](?![a-z]))?", UNITW = "元|塊錢?|圓|件|個|箱|盒|套|組|包|雙|條|張|支|隻|份|款|筆|則|篇|瓶|罐|頂|本|袋|顆|台|枚|打|公斤|人|位|次|天|小時|分鐘|折|%|％";
-const AMOUNT = new RegExp(`(${NUMW})\\s*(${UNITW})?(?![點月日號週年\\d零〇一二兩三四五六七八九十百千萬])`, "g"), unitOf = (m) => (/元|塊|圓/.test(m[2] || "") ? "" : m[2] || "");
+const AMOUNT = new RegExp(`(${NUMW})\\s*(?:(${UNITW})|(?![點月日號週年\\d零〇一二兩三四五六七八九十百千萬]))`, "g"), unitOf = (m) => (/元|塊|圓/.test(m[2] || "") ? "" : m[2] || "");
 const GOODS = /^(?:[紅橙黃綠藍紫黑白灰粉金銀棕咖米]色?的?)?(?:外套|褲子?|長褲|短褲|牛仔褲|裙子?|長裙|短裙|洋裝|上衣|襯衫|t恤|毛衣|帽t|大衣|背心|套裝|鞋子?|襪子?|帽子?|包包|袋子|吊飾|娃娃|玩偶|貼紙|杯子|馬克杯|鑰匙圈|扭蛋|盒玩)$/i;
 /** 把這半句照他改口的換好 → { text, how: fix 只換掉講錯的那個字｜swap 換成另一件事 }；對不出要換哪裡就是 null。loose＝他沒說「不對」，只說「改成…」「…就好」：只換聽得清楚的 */
 function fixText(b, x0, { loose = false } = {}) {
@@ -158,6 +155,9 @@ function fixText(b, x0, { loose = false } = {}) {
   // 「叫三十件外套，不對，是褲子」「…，改成褲子」「…，改叫褲子」：只換東西
   const thing = BUYS.test(b) ? y.replace(/^(?:改|換)?[叫訂買拿進批](?=\D)/, "") : y, goods = GOODS.test(thing) && (!loose || /^[啊欸那就]*[改換]/.test(x)) ? readSay(b).flatMap((k) => k.words).filter((w) => w.r === "goods" || GOODS.test(w.t)) : [];
   if (goods.length === 1 && b.includes(goods[0].t)) return fixed(b.replace(goods[0].t, thing));
+  // 「做一張週年慶的圖，改成聖誕節的」：只換主題
+  const topic = /^([^，,的]{2,8})的$/.exec(y), ofs = topic && !namesPerson(topic[1]) ? [...b.matchAll(/([^，,的\d零〇一二兩三四五六七八九十百千張篇支則個把做畫寫拍剪發到]{2,8})的(?=圖|海報|文案|貼文|影片|限動|照片|活動|公告|訊息|商品|款)/g)] : [];
+  if (ofs.length === 1) return fixed(b.replace(ofs[0][1], topic[1]));
   if (loose) return null;
   if (FIRST.test(x)) return null;      // 「不對，先查一下餘額」：先做這個，原本那件還要不要不知道
   const when = fixTime(b, y);
@@ -414,12 +414,14 @@ const FIRM = /^(?:[啊欸喔那我覺得就]|想想)*還是.|[^做弄寫畫拍�
 export function lateMind(text, was) {
   const t = String(text || "").trim().replace(/[\s。.!！～~]+$/, ""), b = String(was || "").trim(), n = (x) => x.split(CUTS).length;
   // 只說「全部先停」「取消」「不要發文」的，照平常的叫停走；這裡只管點名這一件的（外套不要了、先別退）
-  if (b && t.length <= 12 && !CUTS.test(t) && (callsOffOne(b, t) || (/^(?:還是|那|欸|啊)*(?:先)?(?:別|不要|不用)(?:再)?[退付匯發貼傳寄叫訂買做](?:了|啦|喔|好了|吧)*$/.test(t) && mindOf(`${b}，${t}`).text === ""))) return { off: true, soft: /先/.test(t) };
+  if (b && t.length <= 12 && !CUTS.test(t) && !CUTS.test(b) && !LINK_IN.test(b) && (callsOffOne(b, t) || (/^(?:還是|那|欸|啊)*(?:先)?(?:別|不要|不用)(?:再)?[退付匯發貼傳寄叫訂買做](?:了|啦|喔|好了|吧)*$/.test(t) && mindOf(`${b}，${t}`).text === ""))) return { off: true, soft: /先/.test(t) };
   if (!b || t.length < 2 || t.length > 40 || !HINT.test(t)) return null;
   const both = `${b}，${t}`, m = mindOf(both);
   if (m.doubt || m.text === both) return null;
   if (!m.text) return null;
-  return m.took.some((x) => !x.to) || n(m.text) > n(b) ? null : { text: m.text };
+  // 「叫三十件外套，順便退八百給小美」「退款算了」：只少那一樣，剩下的照做
+  const less = m.took.length && m.text.split(CUTS).every((x, i) => i % 2 || b.includes(x.trim()));
+  return (m.took.some((x) => !x.to) && !less) || n(m.text) > n(b) ? null : { text: m.text };
 }
 const TO_DO = /^(?:幫我|請|麻煩|先|再|那|就|改|直接|還是|另外|順便|然後)*(?:叫|訂|買|發|寄|退|匯|付|轉|繳|刪|傳|貼|做|寫|畫|拍|查|看|找|問|回|通知|群發|整理|備份|報價|對帳|提醒|跟|告訴|聯絡|打給|給)/, WHY = /太|已經|還有|不(?:好|行|夠|划算|需要|急)|[^就]夠了|過了$/;
 const ERASES = /刪|退|下架|丟|撤|清掉|清空|移除|拿掉/, AFTER_ALL = /^(?:[啊欸喔不]|那|就|還是)*還是(.{1,6}?)(?:好了|吧|啦|了)*$/;
