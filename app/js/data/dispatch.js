@@ -1438,6 +1438,8 @@ const OFF = "取消|撤回|撤銷|收回|中止|終止|停掉|作罷|喊停|叫�
 // 「剛剛那件取消、那件事不用做了」：最近交代的那一件（「停、全部停下來」在 halt.js 的 stopsAll）
 const THAT_ONE = "(?:(?:剛剛|剛才|上一?|前一?)(?:我)?(?:交代|說|講)?(?:的)?(?:那|這)?(?:件|個|項)?(?:事情?|工作|任務)?|(?:那|這)(?:件|個|項)(?:事情?|工作|任務)?)";
 const STOP_LAST = new RegExp(`^(?:請|把|先|那|就)*${THAT_ONE}(?:先|就|都)*(?:${OFF}|(?:不用|不要|別|不)做?)${OFF_END}|^(?:請|先|把)*(?:取消|撤回|收回)(?:掉)?(?:${THAT_ONE})?${OFF_END}`);
+// 「那篇取消」「那張不用做了」「那筆先不要」：從怎麼數它，知道講的是貼文、圖還是錢
+const STOP_UNIT = new RegExp(`^(?:請|把|先|那|就|剛剛|剛才)*[那這](?:一)?([篇則張筆])(?:先|就|都|也|還是)*(?:${OFF}|(?:不用|不要|別|不)(?:做|發|付|退|匯|畫|寫|貼|傳)?)${OFF_END}`), UNIT_OF = { 篇: ["post", "copy", "every"], 則: ["post", "every", "copy"], 張: ["poster"], 筆: ["back", "buy", "cost"] };
 // 「小安那件先停一下、端午的取消」：講的是哪一件的內容。「小安的訂單取消」是要去取消訂單，不算
 const ONE_OF = "(?:那|這)(?:一)?[件個筆張篇則單份批](?:事情?|任務|款項?|錢)?", PARKED = "(?:放|擱|壓|欠|擋|卡|扣|等|緩|hold)(?:著|住|置|一下|一等|一緩|等|緩|下來)?";
 const STOP_ABOUT = new RegExp(`^(?:請|把|先|欸|等等|等一下|那)*([^，,。；;那這]{2,10}?)(?:的(?:${ONE_OF}(?:的)?)?|${ONE_OF}(?:的)?)(?:先|就|都|暫時)*(?:${OFF}|停(?:一下|下來)?|(?:不用|不要|別)(?:再)?(?:做|處理|管|弄|動|付|匯|轉|繳|退|發|傳|寄|給|下|叫|刪)?|${PARKED})${OFF_END}`, "i");
@@ -1487,16 +1489,21 @@ export const doesOne = (step, ids) => ids.includes(step.module) || [...kindsOf(s
 // 「算了、不用了」：剛剛交代、還沒開始的那一件
 const NEVER_MIND = /^(?:算了|不用了|不必了|沒事了?|免了|先不用|當我沒說)(?:[，,、\s]*(?:算了|不用了|不必了|沒事了?|謝謝|當我沒說|吧|啦))*$/;
 const NOT_NOW = /明[天日早晚]|後天|大後天|(?:這|下)?(?:個)?(?:禮拜|星期|週|周)[一二三四五六日天末]|下(?:個)?(?:禮拜|星期|週|周|月)|月底|年底|\d+\s*[號月日]/;
+// 「退款算了」「小美那筆算了」「發文免了」：點名是哪一件，後面說算了，就是取消。「退給小美算了」「叫三十件算了」是就這樣吧、還是不要了，聽不出來，不算
+const NO_MORE = new RegExp(`^((?:那|欸|啊|[，,\\s])*(?:[^，,。；;]{1,8}?(?:的|那邊的?|${ONE_OF}的?)(?:${DESK_DEED}|${DUES})?|${ONE_OF}(?:的)?(?:${DESK_DEED}|${DUES})?|${DESK_DEED}|${DUES}))(?:的事情?|的部分)?(?:就|都|先|也|還是)*(?:算了|免了)(?:吧|啦|喔)*$`, "i");
+const noMore = (t) => { const m = NO_MORE.exec(t); return m ? `${m[1]}取消` : t; };
 /**
  * 這句話在叫停什麼。stops：[{ text, all 全部（but 留著的是哪些、butMods 留著的是哪幾種）｜last 最近那一件｜mods 哪幾種, how: pause 先停著｜cancel 不做了｜drop 還沒開始的草稿, sure 明講取消,
  *   did 他說自己做好了, soft 不一定是在講正在做的（等我對完帳再付、先存草稿）：對得上才算；how 是 ask 的＝準備照做，送出去、付錢之前停下來等他（why 為什麼）}]；more＝同一句裡還有別的事要做
  * 「發到 IG，不要做圖」是這件事的做法、「這禮拜天不要發文」是之後的事：都不是在叫停正在做的
  */
 function stopsIn(text) {
-  const t0 = String(text || "").trim().replace(/[。.!！～~\s]+$/, ""), t = calm(t0), keep = keepsOnly(t), how = (x) => (/取消|撤|收回|作罷|終止|不用|不必|[^先]不(?!用|要|必)|(?:不要|別).*了$/.test(x) && !/^先|先(?:不|別|停)|一下/.test(x) ? "cancel" : "pause");
+  const t0 = String(text || "").trim().replace(/[。.!！～~\s]+$/, ""), t = noMore(calm(t0)), keep = keepsOnly(t), how = (x) => (/取消|撤|收回|作罷|終止|不用|不必|[^先]不(?!用|要|必)|(?:不要|別).*了$/.test(x) && !/^先|先(?:不|別|停)|一下/.test(x) ? "cancel" : "pause");
   if (keep) return { stops: [{ text: t0, all: true, but: keep.but, butMods: NAMES_DEED.test(keep.but) ? offKinds(keep.but) : [], mods: keep.of ? offKinds(keep.of) : [], how: keep.cancel ? "cancel" : "pause", sure: true }], more: false };
   if (stopsAll(t)) return { stops: [{ text: t, all: true, mods: [], how: "pause", sure: true }], more: false };
   if (NEVER_MIND.test(t)) return { stops: [{ text: t, last: true, mods: [], how: "drop", sure: true }], more: false };
+  const unit = STOP_UNIT.exec(t);
+  if (unit) return { stops: [{ text: t, mods: UNIT_OF[unit[1]], how: how(t), sure: true }], more: false };
   if (STOP_LAST.test(t)) return { stops: [{ text: t, last: true, mods: [], how: how(t), sure: true }], more: false };
   if (holdsLast(t)) return { stops: [{ text: t, last: true, mods: [], how: "pause", sure: true }], more: false };
   const turn = turnOf(t);
