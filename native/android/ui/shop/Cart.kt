@@ -130,7 +130,7 @@ import tw.zoare.mall.brain.*
             V(3, Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { T(g.name, tWord.bold, mod = Modifier.weight(1f), max = 2); Drop(g.name, key + argsOf("qty" to g.qty)) { here = it } }
                 T(g.meta, tNote, Ink2, max = 2); g.end?.let { Countdown(it, "結單倒數 ", tNote.semi) }
-                H(8, Modifier.fillMaxWidth().padding(top = 7.dp)) { Counter(n, "個", n > g.u && (g.minus || want != null), g.plus, 44.dp, change = ::step); Spacer(Modifier.weight(1f)); Price(g.sub, 25) }
+                H(8, Modifier.fillMaxWidth().padding(top = 7.dp)) { Counter(n, "個", n > g.u && (g.minus || want != null), g.plus, 44.dp, of = g.name, change = { step(it) }); Spacer(Modifier.weight(1f)); Price(g.sub, 25) }
             }
         }
         g.trouble?.let { NoteBox(it, "alert", shell.theme["lemon"].soft) }
@@ -207,7 +207,7 @@ import tw.zoare.mall.brain.*
     Paged("結帳", "sky", state = page, dock = {
         H(14, Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 12.dp, bottom = 8.dp)) {
             V(1, Modifier.semantics(mergeDescendants = true) {}) { T("合計・不含運費", tTiny.semi, Ink2, max = 1); Roll(total, fat(25), text = nt(total)) }
-            Btn(if (busy) "送出中…" else "送出訂單", Kind.INK, Modifier.weight(1f), tall = true, wide = true, busy = busy, run = ::send)
+            Btn(if (busy) "送出中…" else "送出訂單", Kind.INK, Modifier.weight(1f), tall = true, wide = true, busy = busy, run = { send() })
         }
     }, top = {
         StepBars(2, mod = Modifier.padding(top = 16.dp))

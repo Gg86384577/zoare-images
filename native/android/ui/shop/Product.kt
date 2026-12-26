@@ -38,7 +38,7 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
     val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }
     fun add() { shell.scope.launch { val r = shell.ask<Added>("cartAdd", argsOf("id" to (m.id ?: ""), "qty" to (m.qty ?: 1), "small" to (m.small ?: false))) ?: return@launch; shell.flight = m.shots?.firstOrNull(); shell.say(r.text, "cart", "去看看") { shell.toTab("cart") } } }
     ProductPage(m.id ?: "", m.title ?: "", m.series ?: "", m.by ?: emptyList(), "jp", m.shots ?: emptyList(), m.pg ?: "cover", m.fav ?: false, m.share, m.left, top = m.until?.let { { FlipClock(it, 19, "結單", Shelf) } },
-        foot = { m.cta?.let { c -> BuyBar(c.note, c.sum, c.label, c.ok, add = ::add, left = if (c.ok) { { Counter(m.qty ?: 0, "個", c.minus, c.plus) { d -> count((m.qty ?: 0) + d * (m.unit?.u ?: 1)) } } } else null) } },
+        foot = { m.cta?.let { c -> BuyBar(c.note, c.sum, c.label, c.ok, add = { add() }, left = if (c.ok) { { Counter(m.qty ?: 0, "個", c.minus, c.plus) { d -> count((m.qty ?: 0) + d * (m.unit?.u ?: 1)) } } } else null) } },
         first = {
             H(8, Modifier.fillMaxWidth()) { Price(m.price ?: 0, 56, tag = m.tag, mod = Modifier.weight(1f)); m.vip?.let { v -> SideNote(v.title, v.text, if (v.go) { { shell.go("member") } } else null) } }
             m.planned?.let { T(it, tNote.semi) }
@@ -133,7 +133,7 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
         foot = {
             val q = m.quoteAsk
             if (q != null) V(9, Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 12.dp, bottom = 10.dp)) { T(m.cta.note, tNote.semi); Btn(m.cta.label, Kind.LINE, icon = "chat", tall = true, wide = true) { ask = q } }
-            else BuyBar(m.cta.note, if (m.n > 0) m.cta.sum else null, m.cta.label, m.cta.ok, add = ::add)
+            else BuyBar(m.cta.note, if (m.n > 0) m.cta.sum else null, m.cta.label, m.cta.ok, add = { add() })
         },
         first = {
             if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "件", mod = Modifier.weight(1f)); m.vip?.let { v -> SideNote(v.title, v.text, if (v.go) { { shell.go("member") } } else null) } }
@@ -144,7 +144,7 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
         Part("選顏色和尺寸", sub = "一次加一種，可以加好幾種", mod = Modifier.spot("s2")) {
             PickGroup("顏色", m.colors, m.color, tint); PickGroup("尺寸", m.sizes, m.size, fit)
             Btn(m.combo, icon = "plus", wide = true, on = m.ready) { if (m.key.isNotEmpty()) change(m.key, (picks.firstOrNull { it.first == m.key }?.second ?: 0) + 1) }
-            if (picks.isNotEmpty()) Column { for ((k, n) in picks) key(k) { H(10, Modifier.fillMaxWidth().padding(vertical = 10.dp)) { T(k, tWord.bold, mod = Modifier.weight(1f), max = 2); Counter(n, "件", true, n < 999, 44.dp, "件") { d -> change(k, n + d) } }; Hair() } }
+            if (picks.isNotEmpty()) Column { for ((k, n) in picks) key(k) { H(10, Modifier.fillMaxWidth().padding(vertical = 10.dp)) { T(k, tWord.bold, mod = Modifier.weight(1f), max = 2); Counter(n, "件", true, n < 999, 44.dp, "件", of = k) { d -> change(k, n + d) } }; Hair() } }
             V(9, Modifier.fillMaxWidth().padding(top = 4.dp)) { T(m.rule.title, tWord); Bar(m.rule.pct, 10.dp, if (m.rule.ok) shell.theme["alt"].vivid else Ink); T(m.rule.text, if (m.rule.ok) tWord.bold else tWord) }
         }
         if (m.more.isNotEmpty()) V(14) { Head("其他款式", more = "看全部") { shell.toTab("browse", argsOf("line" to "women", "cat" to "")) }; CardShelf(m.more, "more") }
@@ -184,7 +184,7 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
         }
     }
     ProductPage(m.id, m.title, m.series, m.by + m.stateName, "daigou", m.shots, m.pg, m.fav, m.share, look = look, top = m.until?.let { { FlipClock(it.at, 19, it.word, Shelf) } },
-        foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok, m.cta.lead, ::add, m.one?.let { o -> { Counter(o.n, "個", o.minus, o.plus, each = "個") { d -> pick(o.id, o.n + d) } } }) },
+        foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok, m.cta.lead, { add() }, m.one?.let { o -> { Counter(o.n, "個", o.minus, o.plus, each = "個") { d -> pick(o.id, o.n + d) } } }) },
         first = {
             if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "個", mod = Modifier.weight(1f)); m.priceSay?.let { SideNote(it.b, it.t) } } else T("價格還沒公布", ming(27))
             SpecTable(m.rows, Modifier.padding(top = 4.dp)) { ask = m.ask }
@@ -207,7 +207,7 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
     if (v.img != null) Box(Modifier.press(v.at >= 0) { see(maxOf(0, v.at)) }.semantics { contentDescription = "看「${v.name}」的照片" }) { Tile(Shot(v.img, v.img.contains("/cut/"), 1.0, "cover"), 60.dp, 6.dp, 13.dp, mod = Modifier.width(60.dp)) }
     else Box(Modifier.size(46.dp).background(Shelf, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T(v.name.take(1), ming(20)) }
     V(2, Modifier.weight(1f)) { T(v.name, tWord.bold, max = 2); T(v.note, if (v.full) tTiny.bold else tTiny, if (v.full) Ink else Ink2) }
-    if (v.step) Counter(v.n, "個", v.n > 0, true, 44.dp, "個") { d -> if (d > 0 && !v.plus) shell.say(v.most, "info") else set(v.n + d) }
+    if (v.step) Counter(v.n, "個", v.n > 0, true, 44.dp, "個", of = v.name) { d -> if (d > 0 && !v.plus) shell.say(v.most, "info") else set(v.n + d) }
     else T(v.tag, tTiny.bold, mod = Modifier.background(if (v.lit) shell.theme["lemon"].vivid else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 9.dp, vertical = 6.dp), max = 1)
 }
 @Composable private fun FeeRow(i: Int, p: Proxy.Fee) = Row(Modifier.fillMaxWidth().round(if (p.main) LocalShell.current.theme["lemon"].soft else Shelf).padding(16.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {

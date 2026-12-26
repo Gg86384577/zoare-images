@@ -34,7 +34,7 @@ export const comboSay = (color, size) => (color && size ? `加 1 件：${color}�
 export function womenCta(item, n, price, ready) {
   const { left } = womenRule(item, n), hint = ready ? "按上面的「加 1 件」，把這個組合加進來" : "先選顏色和尺寸";
   if (item.quote) return { ok: true, sum: null, note: n ? `會幫你把選的 ${n} 件寫進詢問內容` : `${hint}，報價會比較快`, label: "用 LINE 問報價" };
-  return { ok: n > 0 && left <= 0, sum: n * price, note: !n ? hint : left > 0 ? `還差 ${left} 件（每款 ${WOMEN_MIN} 件起）` : `${n} 件 × ${nt(price)}`, label: n ? `加入（${n} 件）` : hint };
+  return { ok: n > 0 && left <= 0, sum: n * price, note: !n ? (ready ? hint : `每款 ${WOMEN_MIN} 件起，可以混顏色、混尺寸`) : left > 0 ? `還差 ${left} 件（每款 ${WOMEN_MIN} 件起）` : `${n} 件 × ${nt(price)}`, label: n ? `加入（${n} 件）` : ready ? "先加 1 件" : hint };
 }
 /** 問報價的面板；picks＝[["顏色・尺寸", 件數], …] */
 export function quoteAsk(item, picks) {

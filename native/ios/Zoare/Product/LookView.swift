@@ -78,7 +78,7 @@ private struct LookBody: View {
             if !picks.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(picks) { p in
-                        HStack(spacing: 10) { Text(p.key).font(.subheadline.weight(.bold)).lineLimit(2); Spacer(minLength: 6); Counter(n: p.n, unit: "件", minus: true, plus: p.n < 999, tall: 44) { d in change(p.key, p.n + d) } }.padding(.vertical, 10).transition(.move(edge: .top).combined(with: .opacity))
+                        HStack(spacing: 10) { Text(p.key).font(.subheadline.weight(.bold)).lineLimit(2); Spacer(minLength: 6); Counter(n: p.n, unit: "件", minus: true, plus: p.n < 999, tall: 44, of: p.key) { d in change(p.key, p.n + d) } }.padding(.vertical, 10).transition(.move(edge: .top).combined(with: .opacity))
                         Hair()
                     }
                 }

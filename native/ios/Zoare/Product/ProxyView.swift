@@ -64,7 +64,7 @@ private struct ProxyBody: View {
                         else { Text(v.name.prefix(1)).font(.ming(20)).frame(width: 46, height: 46).background { Circle().fill(Color.shelf) }.accessibilityHidden(true) }
                         VStack(alignment: .leading, spacing: 2) { Text(v.name).font(.subheadline.weight(.bold)).lineLimit(2); Text(v.note).font(.caption.weight(v.full ? .bold : .regular)).foregroundStyle(v.full ? Color.ink : .ink2) }
                         Spacer(minLength: 6)
-                        if v.step { Counter(n: v.n, unit: "個", minus: v.n > 0, plus: true, tall: 44) { d in if d > 0, !v.plus { shell.say(v.most, icon: "info") } else { pick(v.id, v.n + d) } } }
+                        if v.step { Counter(n: v.n, unit: "個", minus: v.n > 0, plus: true, tall: 44, of: v.name) { d in if d > 0, !v.plus { shell.say(v.most, icon: "info") } else { pick(v.id, v.n + d) } } }
                         else { Text(v.tag).font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 6).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(v.lit ? shell.theme["lemon"].vivid : .shelf) } }
                     }
                     .padding(.vertical, 13)

@@ -103,7 +103,7 @@ private val GOOGLE = listOf(
         val shut = LocalClose.current
         fun enter() { if (busy || text.isEmpty()) return; busy = true; shell.scope.launch { val (said, no) = shell.attempt<Said?>("codeIn", argsOf("code" to text)); busy = false; val w = no ?: said?.say; if (w != null) why = w else shut() } }
         T(k.text, tNote, Ink2)
-        FieldBox(k.field, "", text, { text = it; why = null }, bad = why, max = 60, keys = KeyboardType.Ascii, mono = true, on = !busy, done = ::enter)
+        FieldBox(k.field, "", text, { text = it; why = null }, bad = why, max = 60, keys = KeyboardType.Ascii, mono = true, on = !busy, done = { enter() })
         Btn(if (busy) k.busy else k.yes, Kind.INK, wide = true, busy = busy, on = text.isNotEmpty()) { enter() }
     }
 }

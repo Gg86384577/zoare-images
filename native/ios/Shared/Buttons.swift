@@ -65,7 +65,7 @@ struct Chip: View {
 /// 加減數量：照訂購單位跳。長按會一直加
 struct Counter: View {
     let n: Int, unit: String, minus: Bool, plus: Bool
-    var tall: CGFloat = 54, each = "組"          // each＝一次加減的是什麼（旁白念「少一組」）
+    var tall: CGFloat = 54, each = "組", of = ""          // each＝一次加減的是什麼、of＝哪一樣（一頁有好幾個的時候，旁白才知道在講誰）
     let change: (Int) -> Void        // -1｜+1
     var body: some View {
         HStack(spacing: 0) {
@@ -76,7 +76,7 @@ struct Counter: View {
         .frame(height: tall)
         .background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }
         .sensoryFeedback(.selection, trigger: n)
-        .accessibilityElement(children: .ignore).accessibilityLabel("數量").accessibilityValue("\(n) \(unit)")
+        .accessibilityElement(children: .ignore).accessibilityLabel(of.isEmpty ? "數量" : "\(of)，數量").accessibilityValue("\(n) \(unit)")
         .accessibilityAdjustableAction { d in if d == .increment, plus { change(1) } else if d == .decrement, minus { change(-1) } }
     }
     private func side(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View {

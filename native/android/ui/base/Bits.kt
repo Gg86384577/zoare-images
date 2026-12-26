@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -29,12 +31,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isOutOfBounds
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -144,11 +150,20 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
 @Composable fun RoundIcon(icon: String, say: String, mod: Modifier = Modifier, size: Dp = 44.dp, dot: Boolean = false, fill: Boolean = false, run: () -> Unit) = Box(mod.size(size).press(say = say, deep = 0.92f, run = run).glass(CircleShape).semantics { contentDescription = say }, Alignment.Center) {
     Ico(icon, 19, bold = true, fill = fill); if (dot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(StampRed, CircleShape))
 }
-/** 加減數量：照訂購單位跳。each＝一次加減的是什麼（旁白念「少一組」） */
-@Composable fun Counter(n: Int, unit: String, minus: Boolean, plus: Boolean, tall: Dp = 54.dp, each: String = "組", back: Color = Shelf, mod: Modifier = Modifier, change: (Int) -> Unit) {
-    Tick(n)
-    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) = Box(Modifier.size(46.dp, tall).press(on, deep = 0.9f) { change(by) }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, if (on) Ink else Ink.copy(alpha = 0.3f), bold = true) }
-    Row(mod.height(tall).background(back, RoundedCornerShape(16.dp)).semantics { stateDescription = "$n $unit" }, verticalAlignment = Alignment.CenterVertically) { side("minus", minus, "少一$each", -1); Box(Modifier.widthIn(min = 40.dp), Alignment.Center) { Roll(n, fat(22)) }; side("plus", plus, "多一$each", 1) }
+/** 按著不放就一直加、一直減，愈來愈快（跟 iPhone 一樣）。放開的那一下不再多算一次 */
+private fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
+    val go by rememberUpdatedState(run); val can by rememberUpdatedState(on); val scope = rememberCoroutineScope()
+    pointerInput(Unit) { awaitEachGesture {
+        awaitFirstDown(false, PointerEventPass.Initial); var ran = false; val job = scope.launch { delay(450); var gap = 140L; while (can) { ran = true; go(); delay(gap); gap = maxOf(50L, gap - 8) } }
+        while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.none { it.pressed }) { if (ran) e.changes.forEach { it.consume() }; break }; if (e.changes.any { it.isOutOfBounds(size, Size.Zero) }) break }
+        job.cancel()
+    } }
+}
+/** 加減數量：照訂購單位跳。each＝一次加減的是什麼、of＝哪一樣（旁白念「少一組 某某」） */
+@Composable fun Counter(n: Int, unit: String, minus: Boolean, plus: Boolean, tall: Dp = 54.dp, each: String = "組", back: Color = Shelf, mod: Modifier = Modifier, of: String = "", change: (Int) -> Unit) {
+    Tick(n); val what = if (of.isEmpty()) "" else " $of"
+    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) = Box(Modifier.size(46.dp, tall).holds(on) { change(by) }.press(on, deep = 0.9f) { change(by) }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, if (on) Ink else Ink.copy(alpha = 0.3f), bold = true) }
+    Row(mod.height(tall).background(back, RoundedCornerShape(16.dp)).semantics { stateDescription = "$n $unit" }, verticalAlignment = Alignment.CenterVertically) { side("minus", minus, "少一$each$what", -1); Box(Modifier.widthIn(min = 40.dp), Alignment.Center) { Roll(n, fat(22)) }; side("plus", plus, "多一$each$what", 1) }
 }
 /** 開關：按下去先動；做不到的會自己彈回去。change 回傳最後是開還是關 */
 @Composable fun Flip(say: String, on: Boolean, mod: Modifier = Modifier, change: suspend (Boolean) -> Boolean) {

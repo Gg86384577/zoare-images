@@ -188,7 +188,7 @@ private struct GoodRow: View {
                     Text(g.meta).font(.note).foregroundStyle(Color.ink2).lineLimit(2)
                     if let end = g.end { Countdown(end: end, word: "結單倒數 ").font(.note.weight(.semibold)) }
                     HStack(alignment: .center, spacing: 8) {
-                        Counter(n: n, unit: "個", minus: n > g.u && (g.minus || want != nil), plus: g.plus, tall: 44) { d in step(d) }
+                        Counter(n: n, unit: "個", minus: n > g.u && (g.minus || want != nil), plus: g.plus, tall: 44, of: g.name) { d in step(d) }
                         Spacer(minLength: 4)
                         Price(n: g.sub, size: 25).minimumScaleFactor(0.7)
                     }

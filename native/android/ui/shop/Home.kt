@@ -38,7 +38,7 @@ import tw.zoare.mall.brain.argsOf
                         H(9, Modifier.weight(1f).press(say = "搜尋商品、角色") { shell.toTab("browse", argsOf("focus" to true)) }.background(Shelf, CircleShape).height(44.dp).padding(horizontal = 15.dp)) { Ico("search", 17, Ink2, bold = true); T("找商品、角色", tWord, Ink2, max = 1) }
                     }
                 }
-                item("tabs") { Box(Modifier.padding(horizontal = Side)) { LineTabs(m.lines, m.line, pick = ::pick) } }
+                item("tabs") { Box(Modifier.padding(horizontal = Side)) { LineTabs(m.lines, m.line, pick = { pick(it) }) } }
                 if (m.missing || !m.ready) item("none") { Trouble(if (m.ready) "這一區現在還沒有商品，先看看別區。" else "商品還沒準備好，等一下再打開看看。", "inbox") { shell.run("reload") } }
                 else { m.jp?.let { wholesale(it, zone) }; m.daigou?.let { proxy(it, zone) }; m.women?.let { women(it, zone) } }
                 item("wish") { WishRow(m.wish, Modifier.padding(horizontal = Side).padding(top = 44.dp)) { shell.go("wish", argsOf("zone" to m.line)) } }
@@ -46,7 +46,7 @@ import tw.zoare.mall.brain.argsOf
             }
         }
         if (stuck) CompositionLocalProvider(LocalBehind provides back) {
-            Box(Modifier.fillMaxWidth().glass(androidx.compose.ui.graphics.RectangleShape, 0.74f, 0.dp).padding(top = edge.top).padding(horizontal = Side, vertical = 4.dp)) { LineTabs(m.lines, m.line, false, pick = ::pick) }
+            Box(Modifier.fillMaxWidth().glass(androidx.compose.ui.graphics.RectangleShape, 0.74f, 0.dp).padding(top = edge.top).padding(horizontal = Side, vertical = 4.dp)) { LineTabs(m.lines, m.line, false, pick = { pick(it) }) }
         }
     }
 }

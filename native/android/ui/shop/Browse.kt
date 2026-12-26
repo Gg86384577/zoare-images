@@ -91,10 +91,10 @@ private fun shelves(all: List<Card>, page: String): List<Shelf0> {
     fun line(id: String) { clear(); shell.run("line", argsOf("line" to id)) }
     Box(Modifier.fillMaxSize().background(Paper)) {
         LazyColumn(Modifier.fillMaxSize().behind(back).background(Paper), list, PaddingValues(top = edge.top + 66.dp, bottom = edge.bottom + 96.dp)) {
-            item("tabs") { Box(Modifier.padding(horizontal = Side)) { LineTabs(m.lines, m.line, pick = ::line) } }
+            item("tabs") { Box(Modifier.padding(horizontal = Side)) { LineTabs(m.lines, m.line, pick = { line(it) }) } }
             item("head") { BrowseHead(m, page, want.cat) { set(want.copy(cat = if (want.cat == it) "" else it)) } }
             item("tools") { Tools(m, want, set, clear, { sorting = true }, { sizing = true }) }
-            m.empty?.let { e -> item("empty") { EmptyBox(m, e, want, set, type, clear, ::line) } }
+            m.empty?.let { e -> item("empty") { EmptyBox(m, e, want, set, type, clear) { line(it) } } }
             items(rows, { "${if (it.tone != null) "wide" else "two"}/${it.cards[0].id}" }, { if (it.tone != null) "wide" else "two" }) { r ->
                 if (r === rows.getOrNull(rows.size - 6) || r === rows.last()) LaunchedEffect(m.items.size) { reach() }
                 Box(Modifier.padding(horizontal = Side).padding(bottom = if (r.last) 34.dp else 26.dp)) { if (r.tone != null) WideCard(r.cards[0], r.tone) else CardGrid(r.cards, "browse") }

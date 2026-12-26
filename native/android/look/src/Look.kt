@@ -25,11 +25,11 @@ import tw.zoare.mall.brain.Args
 //   java @look/build/run.txt <照片放哪裡> [只畫名字裡有這個的（正規表示式）] [別張清單]
 // 要畫哪幾頁跟 iPhone 用同一張清單（tools/shots.txt）：名字 | -signed -screen … -params … -do … | 往下拍幾張
 
-private val NATIVE = File(System.getProperty("native") ?: "..").canonicalFile
+internal val NATIVE = File(System.getProperty("native") ?: "..").canonicalFile
 private val PACK = File(NATIVE, "ios/Packs/shop")
 
 /** 電腦上的「手機」：檔案從資料夾讀，存東西放記憶體 */
-private class Desk(val kept: MutableMap<String, String> = HashMap()) : Kit, Phone {
+internal class Desk(val kept: MutableMap<String, String> = HashMap()) : Kit, Phone {
     private val net = OkHttpClient()
     override fun font(name: String): FontFamily = FontFamily(Font(listOf("Common", "Zoare").map { File(NATIVE, "ios/$it/Fonts/$name.ttf") }.first(File::exists)))
     override fun asset(path: String) = File(PACK, path).takeIf(File::exists)?.readBytes()
@@ -38,7 +38,8 @@ private class Desk(val kept: MutableMap<String, String> = HashMap()) : Kit, Phon
         val s = Surface.makeRasterN32Premul((im.width * k).toInt(), (im.height * k).toInt()); s.canvas.drawImageRect(im, Rect.makeWH(im.width.toFloat(), im.height.toFloat()), Rect.makeWH(s.width.toFloat(), s.height.toFloat()), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true); return s.makeImageSnapshot().toComposeImageBitmap()
     }
     override suspend fun web(url: String, quiet: Boolean) = withContext(Dispatchers.IO) { try { net.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body.bytes() else null } } catch (_: Exception) { null } }
-    override fun copy(text: String) {}; override fun share(text: String) {}; override fun open(url: String) {}
+    val copied = ArrayList<String>(); val opened = ArrayList<String>()                // 按了複製、分享、打開網頁：記下來，自己點畫面的那支會對
+    override fun copy(text: String) { copied += text }; override fun share(text: String) { copied += text }; override fun open(url: String) { opened += url }
     override suspend fun login(url: String): String? = null
     override suspend fun photo(kind: String, most: Int): Photo? = null
     // 大腦要的
