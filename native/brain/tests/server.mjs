@@ -28,10 +28,14 @@ export async function jwt(way, sub, nonce, more = {}) {
 }
 
 /** App Store 審查用的代碼（server({ review: true }) 才有開） */
+/** 一個代購商品，兩款裡只有一款限購。要用的時候 server({ more: DAIGOU }) */
+export const RING = "KR0101", DAIGOU = { "dg:idx": JSON.stringify([RING]), "dg:rates": JSON.stringify({ manual: { JPY: 0.22, KRW: 0.024 }, day: "2099-01-01" }), ["dg:p:" + RING]: JSON.stringify({ id: RING, name: "韓國限定 毛絨鑰匙圈", ip: "韓國代購", cur: "KRW", price: 18000,
+  variants: [{ name: "奶油", limit: 0 }, { name: "可可", limit: 2 }], totalLimit: 0, saleAt: "", publishAt: "", closeAt: "", rules: "下單後不能取消。", mode: "buy" }) };
 export const CODE = "ABCDE-23456-FGHJK-789MN", REVIEW = await reviewHash(CODE);
-export function server({ ways = true, review = false } = {}) {
+/** items＝商品檔（不給就是兩樣測試商品）；more＝資料庫裡另外先放好的 */
+export function server({ ways = true, review = false, items = ITEMS, more = {} } = {}) {
   const m = new Map(Object.entries({ owner: OWNER, bank: "測試銀行 000-0000-0000", linepay: "測試", rates: JSON.stringify({ JPY: 0.21, CNY: 4.9 }), "dg:seeded": "1", "dg:idx": "[]", "dg:rates": JSON.stringify({ manual: { JPY: 0.22 }, day: "2099-01-01" }),
-    ["tier:" + ANN]: "vip", ["tx:" + ANN]: String(Date.now() + 20 * 864e5), ["wn:" + ANN]: "小安", ["wn:" + BEA]: "小貝" })), meta = new Map();
+    ["tier:" + ANN]: "vip", ["tx:" + ANN]: String(Date.now() + 20 * 864e5), ["wn:" + ANN]: "小安", ["wn:" + BEA]: "小貝", ...more })), meta = new Map();
   const env = { LINE_CHANNEL_SECRET: "test", ...(review ? { APP_REVIEW: REVIEW, APP_REVIEW_UNTIL: "2099-12-31" } : {}), ...(ways ? { GOOGLE_CLIENT_ID: "g-client", APPLE_APP_IDS: "tw.test.app" } : {}), SESSIONS: {
     get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
     put: async (k, v, o) => { m.set(k, v instanceof ReadableStream ? await new Response(v).text() : String(v)); if (o?.metadata) meta.set(k, o.metadata); }, delete: async (k) => { m.delete(k); },
@@ -40,7 +44,7 @@ export function server({ ways = true, review = false } = {}) {
   const jobs = [], ctx = { waitUntil: (p) => jobs.push(p.catch(() => {})) };
   /** 真的傳出去的 LINE：給誰、寫什麼 */
   const sent = [], say = (body) => { if (body?.to) sent.push({ to: body.to, text: (body.messages || []).map((x) => x.text || x.altText || "").join("\n") }); };
-  const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => { const held = await holdPush(env, path, body); if (!held) say(body); return held?.res || { ok: true }; }, ver: "t", catStamp: async () => "t", gap: 0 };
+  const deps = { loadCatalog: async () => items, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => { const held = await holdPush(env, path, body); if (!held) say(body); return held?.res || { ok: true }; }, ver: "t", catStamp: async () => "t", gap: 0 };
   /** LINE 這一次登入的是誰；how(路徑)：""＝正常｜"dead"＝沒送到｜"lost"＝做完了、回應沒回來｜"busy"＝在忙｜"slow"＝慢半秒才回 */
   const s = { m, env, sent, line: ANN, how: () => "", asked: [], ids: () => [...m.keys()] };
   const serve = async (rq) => {                             // 順序跟 worker.js 一樣
@@ -50,6 +54,7 @@ export function server({ ways = true, review = false } = {}) {
     while (jobs.length) await Promise.all(jobs.splice(0));
     return r;
   };
+  s.serve = serve;
   globalThis.fetch = async (input) => {                     // 伺服器自己要連出去的：全部是假的
     const u = new URL(String(input?.url || input));
     if (u.host === "api.line.me") return Response.json(u.pathname === "/v2/profile" ? { userId: s.line, displayName: s.m.get("wn:" + s.line) } : { client_id: "2011841725" });

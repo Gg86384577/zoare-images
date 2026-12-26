@@ -305,6 +305,25 @@ export function dgRules(item) {
     "運費等商品到台灣秤重後，另外通知你補。", "到貨後用 7-11 賣貨便寄出。"].filter(Boolean);
 }
 
+/**
+ * 代購限購的一句話，貼在商品旁邊用；沒限購就空字串。
+ * 每一款都一樣才寫得出「每款限幾個」；有的不限、或每款不一樣，只說有限購，幾個寫在那一款下面。
+ */
+export function dgLimitText(item) {
+  const vs = item?.dg?.variants || [], some = vs.filter((v) => v.limit), n = some[0]?.limit;
+  if (item?.dg?.totalLimit) return `每人最多 ${item.dg.totalLimit} 個`;
+  if (!some.length) return "";
+  if (some.length < vs.length) return "部分款式限購";
+  return some.some((v) => v.limit !== n) ? "每款限購不同" : vs.length > 1 ? `每人每款限 ${n} 個` : `每人限 ${n} 個`;
+}
+/** 規格表「限購」那一列：寫清楚哪一款限幾個；款式太多就請他看每一款下面 */
+export function dgLimitRow(item) {
+  const vs = item?.dg?.variants || [], some = vs.filter((v) => v.limit), total = item?.dg?.totalLimit, same = some.length === vs.length && some.every((v) => v.limit === some[0].limit);
+  if (!some.length || (same && !total)) return dgLimitText(item);
+  const each = same ? `每款限 ${some[0].limit} 個` : some.length < 3 ? `${some.map((v) => `「${v.name}」每人限 ${v.limit} 個`).join("、")}${some.length < vs.length && !total ? "，其他款式不限" : ""}` : "每款不一樣，寫在款式下面";
+  return total ? `每人最多 ${total} 個；${each}` : each;
+}
+
 /** 代購商品現在的狀態：還沒開放／可以下單／已結單 */
 export function dgState(item, now = Date.now()) {
   const dg = item?.dg;

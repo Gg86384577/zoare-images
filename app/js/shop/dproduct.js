@@ -11,7 +11,7 @@ import { countUp, glint, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
-import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
+import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, dgLimitText, dgLimitRow, shipFee, leadText, stockNote } from "../data/rules.js";
 import { pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
@@ -19,7 +19,7 @@ import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
-import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
+import { CartButton, addWithFx, Steps, dgLeft } from "./home.js";
 
 /** 這款能不能用這種買法。商品設定的那一種一定可以；另一種要看條件 */
 export function modeOpen(item, mode) {
@@ -46,7 +46,7 @@ export function variantSay(item, v) {
   const have = inCartOf(item, v), left = roomOf(item, v), state = dgState(item);
   const note = v.limit
     ? (left <= 0 ? (have ? `每人限 ${v.limit} 個・已經選滿` : `每人限 ${v.limit} 個・你買過了`) : left < v.limit ? `每人限 ${v.limit} 個・還能買 ${left} 個` : `每人限 ${v.limit} 個`)
-    : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : dgLimitText(item) || `不限購・一次最多 ${DG_MAX} 個`;
+    : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : (item.dg.totalLimit && dgLimitText(item)) || `不限購・一次最多 ${DG_MAX} 個`;
   return { note, have, full: !!v.limit && left <= 0, tag: state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : have ? "已在購物車" : "買滿了" };
 }
 /** 要付多少，照付錢的先後一筆一筆排。picked＝每個款式選了幾個（Map）。n 選了幾個、now 現在要付多少；parts 的 n 是金額，沒有金額就看 word */
@@ -87,7 +87,7 @@ export function dgRows(item) {
     item.quote ? ["開放", "", "價格公布後開放下單，現在可以先看款式"] : state === "soon" ? ["開放", mdhm(dg.openAt), "，現在可以先看款式和費用"] : null,
     state === "closed" ? ["結單", "", "這一批已經結單了"] : dg.closeAt ? ["結單", mdhm(dg.closeAt), "，結單前都可以下單"] : ["結單", "", "買完為止，沒有寫結單時間"],
     item.shipText ? ["出貨時間", `${item.shipText}以後`, `從${whereOf(item)}出貨，再約 1–2 週到台灣`] : null,
-    ["限購", "", dgLimitText(item)],
+    ["限購", "", dgLimitRow(item)],
   ].filter((x) => x && (x[1] || x[2]));
 }
 export const DG_ASK = "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，用 LINE 問我們，話已經幫你寫好，我們問到再回你。";

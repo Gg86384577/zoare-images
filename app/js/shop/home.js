@@ -16,7 +16,7 @@ import { Shot, shotRatio } from "../core/shot.js";
 import { Yen, No, Stamp, FlipClock } from "../core/print.js";
 import { session, setLine, poolNow, poolsNow, listOrders, mainOrders, cartAdd, cartCount, cartQty, dgLeft as dgLeftNow, isLive, shopInfo } from "../data/session.js";
 import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, loadCatalog, reloadCatalog, lineMissing } from "../data/catalog.js";
-import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
+import { priceOf, unitOf, vipSave, dgState, dgLimitText, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneSay } from "../data/linezone.js";
 import { tierNow, openItem, onTick, lineOf, Countdown, PriceText, ProductCard, MiniCard, PoolBar, LineSwitch, stickSwitch, SectionHead, Badge, lineTwo } from "./parts.js";
@@ -288,14 +288,6 @@ function Wholesale({ onPatch }) {
 
 /** 這個款式（或整個商品）你還能買幾個；沒限量回傳 null。算法在 data/session.js，購物車和下單檢查用的是同一個數字 */
 export const dgLeft = (item, variantId) => dgLeftNow(item, variantId);
-
-/** 限量的一句話：「每人每款限 1 個」「這次每人最多 30 個」；沒限量就空字串 */
-export function dgLimitText(item) {
-  const per = Math.min(...(item.dg?.variants || []).map((v) => v.limit || Infinity));
-  if (item.dg?.totalLimit) return `每人最多 ${item.dg.totalLimit} 個`;
-  if (Number.isFinite(per)) return item.dg.variants.length > 1 ? `每人每款限 ${per} 個` : `每人限 ${per} 個`;
-  return "";
-}
 
 function Daigou() {
   const items = listItems({ line: "daigou" });

@@ -1,10 +1,9 @@
 // 首頁：上面三區的分頁，下面那一區的內容。字跟網頁版（app/js/shop/home.js）同一套。
 import { session, setLine, poolNow, poolsNow, mainOrders, listOrders, cartQty, shopInfo } from "../../../app/js/data/session.js";
 import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, lineMissing } from "../../../app/js/data/catalog.js";
-import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "../../../app/js/data/rules.js";
+import { priceOf, unitOf, vipSave, dgState, dgLimitText, shipFee, CLR_MIN, WOMEN_MIN } from "../../../app/js/data/rules.js";
 import { shotRatio } from "../../../app/js/core/shot.js";
 import { liveTier } from "../../../app/js/data/session.js";
-import { dgLimitText } from "../../../app/js/shop/home.js";
 import { sells, pitchy } from "../../../app/js/data/sells.js";
 import { nt } from "../../../app/js/core/format.js";
 import { card, shot, price, pool, unitShort } from "./card.js";

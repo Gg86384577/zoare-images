@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { phone } from "./phone.mjs";
-import { server, ANN, BEA, HOST, PEN } from "./server.mjs";
+import { server, ANN, BEA, HOST, PEN, RING, DAIGOU } from "./server.mjs";
 
 const open = async (s, uid = ANN, kept = {}) => { const p = phone({ kept: Object.assign(kept, { zo_t: await s.token(uid) }), conf: { live: HOST, web: HOST }, net: s.net }); await p.boot({}); return p; };
 const done = (...ps) => { for (const p of ps) { assert.deepEqual(p.errors(), []); p.off(); } };
@@ -47,5 +47,15 @@ test("同一支手機換人登入：上一位 VIP 貼到一半的客人名單、
   await p.act("openShop", { name: "小貝的店", platforms: ["group"] });
   const now = p.view("plusone"); assert.equal(now.draft, null, "上一位的客人名單"); assert.equal(now.closed, null); assert.notEqual(p.view("link").url, mine.url, "上一位的店面連結");
   assert.ok(!JSON.stringify(["mall", "plusone", "share", "storefront", "mallset", "library"].map((v) => p.view(v))).includes("王小明"));
+  done(p);
+});
+
+test("代購有的款式限購、有的不限：每一款下面寫的是自己的，不限的不會寫成限 2 個；限購的加到上限就停", async () => {
+  const s = server({ more: DAIGOU }), p = await open(s), page = (picks) => p.view("dproduct", { id: RING, picks, fresh: !picks });
+  assert.deepEqual(page().variants.map((v) => v.note), ["不限購・一次最多 99 個", "每人限 2 個"]);
+  assert.equal(page().rows.find((r) => r.k === "限購").v, "「可可」每人限 2 個，其他款式不限");
+  assert.deepEqual(p.view("home", { line: "daigou" }).daigou.open.find((x) => x.id === RING).tags, ["開放中", "部分款式限購"]);
+  const full = page({ 0: 3, 1: 2 }).variants; assert.deepEqual(full.map((v) => [v.n, v.plus]), [[3, true], [2, false]]);
+  assert.ok(![...full, ...page().variants].some((v) => /undefined|Infinity/.test(v.most)), "到上限說的話要說得完整"); assert.match(full[1].most, /2 個/);
   done(p);
 });
