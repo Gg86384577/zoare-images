@@ -19,9 +19,10 @@ command -v cwebp >/dev/null || sudo apt-get install -y -qq webp >/dev/null 2>&1
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
 # 只裝這台電腦已經同意過條款的；要另外同意的就停下來，不替人按同意
 sdkmanager emulator "$IMAGE" </dev/null > "$OUT/sdk.log" 2>&1 || { tail -15 "$OUT/sdk.log"; say "模擬器裝不起來"; exit 1; }
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"          # 沒寫的話，做的人放在 ~/.config 底下，開的人去 ~/.android 找，就找不到
 echo no | avdmanager -s create avd -f -n zo -k "$IMAGE" -d "${PHONE:-pixel_7}" > "$OUT/avd.log" 2>&1 || { cat "$OUT/avd.log"; exit 1; }
-emulator -avd zo -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 &
-for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+emulator -avd zo -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 & EMU=$!
+for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; kill -0 $EMU 2>/dev/null || break; sleep 3; done
 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || { tail -20 "$OUT/emu.log"; say "模擬器開不起來"; exit 1; }
 say "模擬器開好了：安卓 $(adb shell getprop ro.build.version.release | tr -d '\r')，$(adb shell wm size | tr -d '\r')，$(adb shell wm density | tr -d '\r')"
 adb install -r -g "$APK" | tail -1
