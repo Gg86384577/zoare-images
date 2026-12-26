@@ -15,6 +15,14 @@ test("每個檔案都找得到，網頁提到的一個都沒少", () => {
   for (const f of [...shop, ...desk]) assert.ok(fs.existsSync(path.join(APP, f)), f);
 });
 
+test("檔名是程式算出來的圖（media/資料夾/…），整個資料夾都要一起帶走", () => {
+  for (const files of [shop, desk]) {
+    const has = new Set(files), want = new Set(files.filter((f) => f.endsWith(".js")).flatMap((f) => [...read(f).matchAll(/["'`]media\/([\w-]+)\/[^"'`]*\$\{/g)].map((m) => m[1])));
+    assert.ok(want.size, "一個都沒找到，規則寫錯了");
+    for (const dir of want) for (const f of fs.readdirSync(path.join(APP, "media", dir))) assert.ok(has.has(`media/${dir}/${f}`), `media/${dir}/${f} 沒有打包進去`);
+  }
+});
+
 test("客人拿到的那一包：沒有調度台的程式、沒有 bot 名單和長相", () => {
   const bad = shop.filter((f) => /console|crew|dispatch|main-desk|desk\.|usage|office|media\/bots/.test(f));
   assert.deepEqual(bad, []);
