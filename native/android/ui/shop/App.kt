@@ -39,8 +39,10 @@ fun registerPages() {
         "decorate" to P("decorate", listOf("lock", "decoFace")) { argsOf("tab" to (it["tab"] ?: "style")) }, "ownitem" to P("ownForm", lock) { argsOf("id" to (it["id"] ?: "")) },
     )
 }
-@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); else -> Soon(tab) } }
-@Composable private fun Body(r: Route) { val id = r.params["id"] as? String ?: ""; when (r.name) { "product" -> ProductView(id); "wproduct" -> LookView(id); "dproduct" -> ProxyView(id); else -> Soon(r.name) } }
+@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); "cart" -> CartView(); else -> Soon(tab) } }
+@Composable private fun Body(r: Route) { val id = r.params["id"] as? String ?: ""; when (r.name) { "product" -> ProductView(id); "wproduct" -> LookView(id); "dproduct" -> ProxyView(id)
+    "checkout" -> CheckoutView(r.params.str("line") ?: "", r.params.str("why")); "paid" -> PaidView(id, r.params.str("notice") ?: ""); "orders" -> OrdersView(r.params.str("notice") ?: "", r.params.yes("left"), r.params.str("status") ?: "all"); "order" -> OrderView(id)
+    else -> Soon(r.name) } }
 @Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
 
 /** 安卓的返回：先關面板，再退一頁，再回首頁；都沒有了才離開 app */
@@ -63,7 +65,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
             CompositionLocalProvider(LocalBehind provides back) {
                 for (l in layers.list) key(l) { l.draw() }
                 val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; FlightView((shown.indexOfFirst { it.first == "cart" } + 0.5f) / shown.size.coerceAtLeast(1))
-                val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) 14.dp else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp else 104.dp, label = "toast")
+                val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) 14.dp else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp + shell.lift else 104.dp, label = "toast")
                 Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }
             }
         }

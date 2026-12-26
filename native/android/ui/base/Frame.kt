@@ -39,6 +39,7 @@ import tw.zoare.mall.brain.*
 @Immutable data class Edges(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val keys: Dp = 0.dp)
 val LocalEdges = compositionLocalOf { Edges() }
 val BAR = 52.dp                                                            // 最上面那一條（返回、小標題）多高
+val TAB = 74.dp                                                            // 最下面那一排分頁多高（連上面留的一點空）
 
 // ---------- 一頁的內容：問大腦要、放進畫面 ----------
 /** Load<Home>("home") { m -> … }：資料變了自己重新問一次。first＝手上已經有的第一份 */
@@ -53,6 +54,9 @@ val BAR = 52.dp                                                            // �
     val m = model
     if (m != null) content(m) else if (fault != null) Trouble(fault!!) { fault = null; again++ } else Box(Modifier.fillMaxWidth().heightIn(min = 320.dp), Alignment.Center) { Spin(30, Ink2) }
 }
+
+/** 這一頁有打到一半的字：連結要換到這個分頁的時候先留著 */
+@Composable fun Drafting(on: Boolean) { val shell = LocalShell.current; val place = LocalPlace.current; DisposableEffect(on, place) { shell.draft(place, on); onDispose { shell.draft(place, false) } } }
 
 // ---------- 疊起來的頁 ----------
 private class Card0(val route: Route?) { val at = Animatable(if (route == null) 1f else 0f); var from: Rect? = null; var leaving by mutableStateOf(false) }
@@ -107,8 +111,8 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 @Composable fun Modifier.headline(): Modifier { val p = LocalPage.current ?: return this; val edge = with(LocalDensity.current) { (LocalEdges.current.top + BAR).toPx() }; return semantics { heading() }.onGloballyPositioned { p.past = it.positionInRoot().y + it.size.height - p.top < edge } }
 
 /** 一頁：色塊在最上面（大標在裡面），往下滑、大標離開之後，小標出現在最上面那一條。
- *  flush＝色塊裡整塊都是照片，兩邊不留白；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單）；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
-@Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, flush: Boolean = false, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
+ *  flush＝色塊裡整塊都是照片，兩邊不留白；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
+@Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, flush: Boolean = false, float: Boolean = false, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
     val shell = LocalShell.current; val edge = LocalEdges.current; val scroll = rememberScrollState(); val p = state ?: remember { Page0(scroll, HashMap()) }; val back = rememberBehind(); var foot by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current
     CompositionLocalProvider(LocalPage provides p) {
         Box(Modifier.fillMaxSize().background(Paper).onGloballyPositioned { p.top = it.positionInRoot().y; p.room = it.size.height.toFloat() }) {
@@ -119,15 +123,17 @@ val LocalPage = compositionLocalOf<Page0?> { null }
             }
             CompositionLocalProvider(LocalBehind provides back) {
                 TopBar(title, p.past || p.stuck, p.scroll.value > with(den) { 6.dp.toPx() }, root, start, end, if (bar != null && p.stuck) bar else null)
-                if (dock != null) Dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = with(den) { it.height.toDp() } }, dock)
+                val lift = maxOf(edge.bottom, 10.dp) + TAB; val seen = LocalSeen.current; if (float) DisposableEffect(seen, foot) { shell.lift = if (seen) foot - lift else 0.dp; onDispose { shell.lift = 0.dp } }
+                if (dock != null && float) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = lift).onSizeChanged { foot = with(den) { it.height.toDp() } + lift + 16.dp }) { dock() }
+                else if (dock != null) Dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = with(den) { it.height.toDp() } }, dock)
             }
         }
     }
 }
 @Composable fun rememberPage(): Page0 { val s = rememberScrollState(); return remember { Page0(s, HashMap()) } }
 /** 同一個架子，大標就是標題（big＝大標要寫別的） */
-@Composable fun Paged(title: String, page: String, big: String? = null, root: Boolean = false, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, state: Page0? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) =
-    Framed(title, page, root, dock = dock, end = end, state = state, top = { T(big ?: title, ming(35).loose(1.2), mod = Modifier.headline()); top() }, rest = rest)
+@Composable fun Paged(title: String, page: String, big: String? = null, root: Boolean = false, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, float: Boolean = false, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) =
+    Framed(title, page, root, dock = dock, end = end, start = start, state = state, float = float, top = { T(big ?: title, ming(35).loose(1.2), mod = Modifier.headline()); top() }, rest = rest)
 
 /** 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃 */
 @Composable fun TopBar(title: String, past: Boolean, on: Boolean, root: Boolean, start: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, bar: (@Composable () -> Unit)? = null) {

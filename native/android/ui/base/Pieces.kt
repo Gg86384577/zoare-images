@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -147,11 +148,11 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 
 // ---------- 填 ----------
 /** 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對（空的＝只框紅，字寫在別的地方）。quiet＝上面不寫名字（旁白還是會念） */
-@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Color.Transparent, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
+@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Color.Transparent, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
     val keysOff = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
     V(7, mod) {
         if (!quiet) T(label, tWord.bold, mod = Modifier.clearAndSetSemantics {})
-        BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (bad != null) error(bad) }, enabled = on, textStyle = tBody.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
+        BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = tBody.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
             keyboardOptions = KeyboardOptions(if (caps || mono) KeyboardCapitalization.Characters else KeyboardCapitalization.None, if (keys == KeyboardType.Text && !mono) null else false, keys, if (lines > 1) ImeAction.Default else if (done != null) ImeAction.Go else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { keysOff.clearFocus() }, onGo = { done?.invoke() }), decorationBox = { inner ->
                 Row(Modifier.fillMaxWidth().round(back, 14).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(14.dp)).padding(horizontal = 15.dp, vertical = 13.dp), Arrangement.spacedBy(8.dp)) {
