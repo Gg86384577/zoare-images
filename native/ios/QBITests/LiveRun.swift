@@ -78,7 +78,7 @@ import XCTest
         pause(1.5); snap("\(mark)-cart")
         guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
         snap("\(mark)-checkout")
-        if mark == "daigou" { tap("我看過了", down: 8); snap("daigou-agree") }
+        if mark == "daigou" { tap("我看過了", down: 8, room: 150); if app.images["square"].exists { tap("我看過了", down: 2, room: 150) }; snap("daigou-agree") }
         if broken {
             await down(9)
             tap("送出訂單")
@@ -179,12 +179,12 @@ import XCTest
         return same.exists ? same : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@" + more, argumentArray: [text])).firstMatch
     }
     /// 按下去。down＝不在畫面上的話最多往下滑幾次；on＝要等到可以按；loud: false＝找不到也不算錯
-    @discardableResult private func tap(_ text: String, down: Int = 0, on: Bool = false, most: Double = 8, loud: Bool = true) -> Bool {
+    @discardableResult private func tap(_ text: String, down: Int = 0, on: Bool = false, most: Double = 8, loud: Bool = true, room: CGFloat = 60) -> Bool {
         let end = Date(timeIntervalSinceNow: most)
         var left = down
         while true {
             let b = button(text, on: on)
-            if b.exists, b.isHittable, down == 0 || b.frame.maxY < tall - 60 { b.tap(); pause(0.7); return true }
+            if b.exists, b.isHittable, down == 0 || b.frame.maxY < tall - room { b.tap(); pause(0.7); return true }
             if left > 0 { left -= 1; slide() } else if Date() < end, down == 0 { pause(0.4) } else { break }
         }
         return loud ? lost("按不到「\(text)」") : false
@@ -211,18 +211,21 @@ import XCTest
     @discardableResult private func tab(_ name: String) -> Bool {
         root()
         let b = app.tabBars.buttons[name]
-        if !(b.exists && b.isHittable) { slide(up: true) }
+        for _ in 0..<3 where !(b.exists && b.isHittable) { slide(up: true) }
         guard b.waitForExistence(timeout: 5) else { return lost("找不到分頁「\(name)」") }
         b.tap(); pause(1)
+        root()
         return true
     }
     /// 一直按左上角，退到有分頁列的那一頁
     private func root() {
         for _ in 0..<5 {
+            let back = app.buttons["BackButton"]
+            if back.exists, back.isHittable { back.tap(); pause(0.9); continue }
             if app.tabBars.firstMatch.exists { return }
-            let back = app.navigationBars.buttons.firstMatch
-            guard back.exists, back.isHittable else { return }
-            back.tap(); pause(0.9)
+            let navBack = app.navigationBars.buttons.firstMatch
+            guard navBack.exists, navBack.isHittable else { return }
+            navBack.tap(); pause(0.9)
         }
     }
     private func write(_ text: String, _ f: XCUIElement) {
