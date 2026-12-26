@@ -23,6 +23,8 @@ import { mine as each } from "../mine.js";
 const server = () => import("../../../app/js/live/shop.js");
 /** 安卓：用 Apple 登入是打開網頁（伺服器那邊照網頁版的設定）；沒有小工具；沒有 App Store 審查用的代碼 */
 const DROID = globalThis.ZO_CONF?.phone === "droid";
+/** 他去登入要好幾秒：先把商品清單拿來（伺服器說可以留五分鐘，手機會存著），登入好打開就不用再等。沒拿到沒關係，打開的時候本來就會再拿 */
+const ahead = () => { fetch(at("/shop/catalog")).catch(() => {}); };
 /** 沒收到回應、太多人：再按一次就好；其他的是真的不行 */
 const again = (e) => !!(e.net || e.data?.busy);
 
@@ -91,6 +93,7 @@ export const whoActs = {
     if (!WAYS.some((w) => w[0] === way)) return null;
     if (!LIVE) return { say: want === "old" ? demoOld() : demoAdd(way) };
     const c = await door.half(way, want === "in" ? "in" : "join");
+    if (want === "in") ahead();
     return way === "apple" && !DROID ? { nonce: c } : { open: at(`/shop/auth/${way}?${new URLSearchParams({ c, app: "1" })}`) };
   },
   signBack: async ({ url = "", apple = null, stop = false }) => {

@@ -45,6 +45,7 @@ internal object Probe {
         z.shell.scope.launch {
             z.shell.brain.text("theme"); lap("規則"); snapshotFlow { z.shell.stage }.first { it != Shell.Stage.Opening }; lap("進來")
             Choreographer.getInstance().postFrameCallback { Choreographer.getInstance().postFrameCallback { lap("畫好"); z.shell.scope.launch { while (z.pics.busy.get() > 0) delay(50); lap("照片"); Log.i("zoare-ui", "開機|${laps.joinToString("，")}") } } }
+            var from = 0L; snapshotFlow { z.shell.stage }.collect { if (it == Shell.Stage.Opening) from = SystemClock.uptimeMillis() else if (from > 0) { Log.i("zoare-ui", "開機|登入好、重新打開 ${SystemClock.uptimeMillis() - from}"); from = 0 } }          // 登入、登出都會重新打開一次
         }
     }
     /** 電腦那邊問「現在畫面上有什麼、在哪裡」：把旁白唸得到的每一塊報出去，它就知道要按哪裡 */

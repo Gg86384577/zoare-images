@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
@@ -61,6 +62,12 @@ internal class Desk(val kept: MutableMap<String, String> = HashMap(), private va
         return withContext(Dispatchers.IO) { try { net.newCall(r.build()).execute().use { Reply(it.code, it.body.string(), it.headers.toMap()).also { x -> asked += "$method ${url.removePrefix(site)} ${x.status} ${x.text.length / 1024}KB ${(System.nanoTime() - at) / 1_000_000}ms" } } } catch (e: java.io.IOException) { asked += "$method $url 連不到 ${e.message}"; Reply(0, "", emptyMap(), e.message ?: "連不到") } }
     }
     override fun log(error: Boolean, text: String) { if (error) println("  規則說：$text") }
+    // 測試用：大腦說話的時候把它按住，放開之前什麼都不會回答
+    @Volatile private var gate: CountDownLatch? = null; @Volatile private var there = CountDownLatch(0)
+    fun jam() { there = CountDownLatch(1); gate = CountDownLatch(1) }
+    fun held() = there.await(20, java.util.concurrent.TimeUnit.SECONDS)
+    fun hush() { val g = gate ?: return; there.countDown(); g.await() }
+    fun free() { gate?.countDown(); gate = null }
 }
 
 /** 一行裡的參數：-screen order -params '{"id":"p1"}' */

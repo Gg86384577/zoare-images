@@ -46,17 +46,21 @@ function tap(s, { hold = 0, secs = 12 } = {}) {
 function hunt(s, most = 14) { for (let i = 0, was = null; i < most; i++) { const x = find(s), end = !!x && x.top === was; if (x && x.bottom < H * (end ? 0.88 : 0.78) && (x.top > H * 0.1 || end)) return x; was = x ? x.top : null; slide(!!x && x.top <= H * 0.1); } throw new Error(`往下找了 ${most} 次，沒有「${s}」。畫面上寫的：${now()}`); }
 function type(label, text) {
   const field = () => look().find((x) => x.typed !== null && x.text.startsWith(label));
-  hush(); hunt(label); const at = field(); if (!at) throw new Error(`「${label}」沒有格子可以打。畫面上寫的：${now()}`); press(at.x, at.y); sleep(1200); const x = field();
+  hush(); hunt(label); const at = field(); if (!at) throw new Error(`「${label}」沒有格子可以打。畫面上寫的：${now()}`); press(at.x, at.y); sleep(1200); let x = field();
+  for (const end = Date.now() + 8000; keys === H && Date.now() < end; x = field()) sleep(400);          // 第一次叫鍵盤出來，慢的手機要好幾秒
   if (keys === H) lost(`按了「${label}」，鍵盤沒有出來`);
   if (x && x.bottom > keys) lost(`正在打字的「${label}」被鍵盤擋住（在 ${x.bottom}，鍵盤從 ${keys} 開始）`);
-  const has = () => (field()?.typed || "").replace(/-/g, "").includes(text), put = () => { sh(`input text '${text}'`); sleep(700); return has(); };
-  if (put()) return;
+  // 電腦送字過去，手機會當成接了一個真的鍵盤：第一個字母自己變大寫；收起鍵盤以後，又自己跳回第一個格子。打完用手指再碰一下那一格，就跟平常用手指按的一樣
+  const has = () => (field()?.typed || "").replace(/-/g, "").toLowerCase().includes(text.toLowerCase()), put = () => { sh(`input text '${text}'`); sleep(700); return has(); }, touch = () => { const f = field(); if (f) press(f.x, f.y); sleep(400); };
+  if (put()) return touch();
   // 台灣的手機是注音鍵盤：打的英文還在鍵盤上面那一條，按確定才會進格子；這樣還不行就換成英文鍵盤重打
-  sh("input keyevent 66"); sleep(700); if (has()) return say(`   「${label}」：注音鍵盤打的字，按了確定才進格子`);
-  sh("input keyevent 204"); sleep(1000); if (put()) return say(`   「${label}」：換成英文鍵盤才打得進去`);
+  sh("input keyevent 66"); sleep(700); if (has()) { say(`   「${label}」：注音鍵盤打的字，按了確定才進格子`); return touch(); }
+  sh("input keyevent 204"); sleep(1000); if (put()) { say(`   「${label}」：換成英文鍵盤才打得進去`); return touch(); }
   lost(`「${label}」打了 ${text}，格子裡是：${field()?.typed}`);
 }
-const hush = () => { look(); if (keys < H) { sh("input keyevent 4"); sleep(900); } };
+const hush = () => { for (let i = 0; i < 3; i++) { look(); if (keys === H) return; sh("input keyevent 4"); sleep(900); } look(); if (keys < H) lost("鍵盤收不起來"); };
+/** 按鍵盤右下角的放大鏡 */
+const enter = () => { look(); if (keys < H) { press(W * 0.86, keys + (H - keys) * 0.75); sleep(1000); } };
 /** 拍一張，印在紀錄裡（跟 droid.sh 一樣的寫法）。我們的畫面先等照片都進來 */
 function snap(name) {
   if (top().startsWith(APP)) { const end = Date.now() + 15000; for (;;) { look(); if (!busy) break; if (Date.now() > end) { lost(`${name}：還有 ${busy} 張照片一直沒進來`); break; } sleep(300); } sleep(250); }
@@ -99,7 +103,13 @@ await part("從下載頁下載、安裝", () => {
   const yes = /^(仍要下載|仍然下載|下載|繼續下載|確定|Download anyway|OK)$/, open = /^(開啟|打開|Open)$/;
   x = sysSee(new RegExp(`${yes.source}|${open.source}`), 40); snap("get-1-sure"); told("按了下載"); if (yes.test(x.text)) { press(x.x, x.y); sleep(1500); }
   x = sysSee(open, 120); snap("get-2-done"); told("下載好了"); press(x.x, x.y); sleep(2500);
-  x = sysSee(/^(設定|安裝|Settings|Install)$/, 40); snap("get-3-from"); told("打開安裝檔");
+  // 有的手機馬上問要不要裝；有的先打開「下載」清單，要再按一次那個檔案（清單上面也有一個「設定」，那個不是）
+  for (let end = Date.now() + 60000, list = 0; ;) {
+    const web = /chrome/.test(top()), file = web && (asks = sys()).find((k) => /^zoare-[\d.]+\.apk$/.test(k.text)); if (!web) { x = (asks = sys()).find((k) => /^(設定|安裝|Settings|Install)$/.test(k.text)); if (x) break; }
+    if (file && list < 3) { if (!list++) { snap("get-3-list"); told("打開的是下載清單，再按一次檔案"); } press(file.x, file.y); sleep(2500); continue; }
+    if (Date.now() > end) throw new Error(`按了檔案，手機沒有問要不要裝。最上面是 ${top()}，寫的是：${asks.map((k) => k.text).join("｜").slice(0, 600)}`); sleep(500);
+  }
+  snap("get-3-from"); told("打開安裝檔");
   if (/設定|Settings/.test(x.text)) {
     press(x.x, x.y); sleep(2000); const end = Date.now() + 20000; let s; while (!(s = (asks = sys()).find((k) => k.kind === "Switch"))) { if (Date.now() > end) throw new Error(`設定裡沒有開關：${asks.map((k) => k.text).join("｜").slice(0, 400)}`); sleep(500); }
     snap("get-4-switch"); told("設定裡"); press(s.x, s.y); sleep(1500); sh("input keyevent 4"); sleep(1500); x = sysSee(/^(安裝|Install)$/, 30);
@@ -110,11 +120,11 @@ await part("從下載頁下載、安裝", () => {
 if (!there()) say(adb("install", "-r", APK).trim());
 await part("第一次打開、登入", () => {
   open(); see("使用 Google 登入", 60); lap("第一次打開到看得到登入頁"); boot(); sleep(1500); snap("live-login");
-  google({ no: true }); sleep(1500); see("使用 Google 登入"); google({ name: "live-google" }); see("以前用 LINE 買過嗎？", 60); lap("登入好到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); see("找商品"); sleep(2500); snap("live-home");
+  google({ no: true }); sleep(1500); see("使用 Google 登入"); google({ name: "live-google" }); see("以前用 LINE 買過嗎？", 60); lap("登入好到進得來"); boot(); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); see("找商品"); sleep(2500); snap("live-home");
 });
 await part("看三區", () => { for (const [z, k, w] of [["女裝批發", "women", "每款 2 件起"], ["各國代購", "daigou", "限定、搶購款"], ["IP批發", "jp", "湊單進度"]]) { start(); tap(z); see(w); lap(z); sleep(2200); snap(`live-${k}`); } });
 await part("找商品、放進購物車", () => {
-  tap("逛逛"); const all = see("找到").text; type("搜尋商品、角色", "kitty"); gone(all); sh("input keyevent 66"); sleep(1200); hush(); snap("live-search");
+  tap("逛逛"); const all = see("找到").text; type("搜尋商品、角色", "kitty"); gone(all); enter(); hush(); snap("live-search");
   start(); tap("VIP 價"); see("加入（"); lap("點商品到看得到加入"); sleep(1500); snap("live-product");
   tap("分享"); until("分享沒有跳出系統的畫面", () => !top().startsWith(APP), 10); say(`   分享的畫面是 ${top()}`); sleep(1500); snap("live-share"); sh("input keyevent 4"); until("分享關不掉", () => top().startsWith(APP), 10);
   const sum = () => Math.max(0, ...look().filter((x) => x.y > H * 0.72).flatMap((x) => [...x.text.matchAll(/NT\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, "")))));
@@ -130,7 +140,7 @@ await part("整個關掉再打開", () => { shut(); open(); see("找商品", 60)
 await part("伺服器壞掉、好了再試", async () => { shut(); await poke("/__down?ms=20000"); open(); see("再試一次", 60); snap("live-down"); sleep(Math.max(0, 20500 - (Date.now() - since))); start(); tap("再試一次"); see("找商品", 60); lap("按再試一次到看得到首頁"); });
 await part("刪除帳號、再打開", () => {
   tap("我的"); hunt("刪除帳號"); tap("刪除帳號"); see("刪掉就救不回來了", 20); sleep(700); snap("live-delete"); tap("刪除帳號"); see("再按一次"); start(); tap("再按一次"); see("都刪掉了", 40); lap("按下去到說刪掉了"); snap("live-deleted");
-  shut(); open(); see("使用 Google 登入", 60); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開網頁", () => !top().startsWith(APP), 15); sleep(5000); snap("live-law"); sh("input keyevent 4"); until("看完隱私權政策回不來", () => top().startsWith(APP), 15);
+  shut(); open(); see("使用 Google 登入", 60); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開網頁", () => !top().startsWith(APP), 15); sleep(5000); snap("live-law"); for (let i = 0; i < 3 && !top().startsWith(APP); i++) { sh("input keyevent 4"); sleep(2500); } until("看完隱私權政策回不來", () => top().startsWith(APP), 5);          // 瀏覽器第一次會跳出小提示，返回先關掉那個
 });
 await part("有新版會說，按了到下載頁", async () => {
   shut(); await poke("/__new?code=99999"); open(); see("有新版可以更新", 30); sleep(600); snap("live-new"); tap("去更新"); until("按了「去更新」，沒有打開下載頁", () => !top().startsWith(APP), 15); sysSee(/^下載安裝檔$/, 40); snap("live-new-page");

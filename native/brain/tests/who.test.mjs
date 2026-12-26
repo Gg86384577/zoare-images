@@ -42,6 +42,13 @@ test("去登入的時候 app 被手機收掉：帶著票回來，重新打開就
   }
 });
 
+test("去登入的那幾秒先把商品清單拿來；接上另一種登入的時候不用。沒拿到也不影響登入", async () => {
+  const s = server(), a = app(s), lists = () => s.asked.filter((x) => String(x).includes("/shop/catalog")).length; await a.open(); assert.equal(lists(), 0, "還沒按登入，不要自己先拿");
+  await a.p.act("signIn", { way: "google", want: "in" }); await nap(30); assert.equal(lists(), 1);
+  s.how = (p) => (p === "/shop/catalog" ? "dead" : ""); await a.p.act("signIn", { way: "google", want: "in" }); await nap(30); s.how = () => ""; await a.sign("google", "someone"); assert.equal(a.p.now.login, false); assert.ok(a.me());
+  const n = lists(); await a.p.act("signIn", { way: "line", want: "join" }); await nap(30); assert.equal(lists(), n); a.p.off();
+});
+
 test("第一次打開：封面照伺服器開了哪幾種；沒開 Google、Apple 的只有 LINE；連不上請他再試", async () => {
   const a = app(server()); await a.open();
   assert.equal(a.p.now.login, true); assert.deepEqual(a.cover().ways.map((w) => [w.way, w.label]), [["line", "使用 LINE 登入"], ["apple", "使用 Apple 登入"], ["google", "使用 Google 登入"]]); assert.deepEqual([a.cover().retry, a.cover().demo], ["", ""]);
