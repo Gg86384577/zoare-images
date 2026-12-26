@@ -23,6 +23,8 @@ extension Shell {
             self.tellPlace()
         })
     }
+    /// 人在哪一個分頁、是不是在那一區的第一頁（分頁列什麼時候要攤開）
+    var spot: String { "\(tab) \((paths[tab] ?? []).isEmpty)" }
 }
 
 /// 還沒搬過來的頁

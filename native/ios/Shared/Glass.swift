@@ -22,8 +22,21 @@ extension View {
     /// 照片從這張卡片長大成下一頁（iOS 18 以上；舊的就是一般的推進來）
     @ViewBuilder func zoomFrom(_ id: String?) -> some View { modifier(ZoomFrom(id: id)) }
     @ViewBuilder func zoomTo(_ id: String?) -> some View { modifier(ZoomTo(id: id)) }
-    /// 往下滑的時候分頁列縮起來（iOS 26）
-    @ViewBuilder func shyTabs() -> some View { if #available(iOS 26, *) { tabBarMinimizeBehavior(.onScrollDown) } else { self } }
+    /// 往下滑的時候分頁列縮起來（iOS 26）。spot＝人在哪一個分頁、是不是第一頁：換了就先攤開
+    func shyTabs(_ spot: String) -> some View { modifier(ShyTabs(spot: spot)) }
+}
+
+/// 縮起來的分頁列只有「往回滑」才會自己攤開。下完單退回購物車那種短短一頁沒有東西可以滑，會一直剩一顆小圓圈，看不到別的分頁：
+/// 所以換分頁、退回第一頁的時候叫它不要縮一下子，它就攤開了
+private struct ShyTabs: ViewModifier {
+    let spot: String
+    @State private var wide = true
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.tabBarMinimizeBehavior(wide ? .never : .onScrollDown)
+                .task(id: spot) { wide = true; try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { wide = false } }
+        } else { content }
+    }
 }
 
 /// 購買單底下那片玻璃

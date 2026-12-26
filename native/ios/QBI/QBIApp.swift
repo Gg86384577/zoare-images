@@ -157,7 +157,7 @@ struct Tabs: View {
     private struct One { let id: String, name: String, icon: String }
     private static let four = [One(id: "overview", name: "總覽", icon: "gauge.with.dots.needle.50percent"), One(id: "office", name: "後台", icon: "storefront"), One(id: "tree", name: "進度", icon: "point.3.connected.trianglepath.dotted"), One(id: "bots", name: "bot", icon: "face.smiling")]
     var body: some View {
-        Group { if #available(iOS 18, *) { new } else { old } }.shyTabs().sensoryFeedback(.selection, trigger: shell.tab)
+        Group { if #available(iOS 18, *) { new } else { old } }.shyTabs(shell.spot).sensoryFeedback(.selection, trigger: shell.tab)
     }
     private func count(_ id: String) -> Int { shell.badges[id] ?? 0 }
 

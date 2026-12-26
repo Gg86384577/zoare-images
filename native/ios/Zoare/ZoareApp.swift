@@ -91,7 +91,7 @@ struct Tabs: View {
                 Stack(tab: t.id).tabItem { Label(t.name, systemImage: t.icon) }.tag(t.id).badge(max(0, shell.badges[t.id] ?? 0))
             }
         }
-        .shyTabs()
+        .shyTabs(shell.spot)
         .onChange(of: shell.badges) { if shell.badges[shell.tab] == Shell.hidden { shell.toTab(shell.home) } }          // 人在那個分頁上的時候它不見了（VIP 到期）：回首頁
         .sensoryFeedback(.selection, trigger: shell.tab)
     }
