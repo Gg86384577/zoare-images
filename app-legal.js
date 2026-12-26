@@ -1,6 +1,6 @@
-// 隱私權政策的網頁：/app/privacy（商城）、/desk/privacy（QBI bot）
+// 公開的說明頁：隱私權政策 /app/privacy（商城）、/desk/privacy（QBI bot），客服 /app/support（商城）
 //
-// App Store 每一個 app、Google 登入的設定都要填一個公開的網址，就是這兩頁。
+// App Store 每一個 app、Google 登入的設定都要填一個公開的隱私權網址；App Store 還要一個客服網址，上面要真的找得到我們。
 // 每一個天數、交給誰、刪掉什麼，都是照程式現在真的怎麼做寫的，不是範本：改了保存多久、多接了一家服務，
 // 這裡要跟著改（app-legal.test.mjs 會拿 shop.js、daigou.js、worker.js… 裡真的數字來對）。
 // 原本的 /privacy 是 Threads 海巡用的那一份，兩邊各自獨立（worker.js 的 legalPage）。
@@ -15,6 +15,8 @@ export const LEGAL = {
   /** 收到要求之後，幾天內處理 */
   answer: 15,
   line: "https://line.me/R/ti/p/%40475fizio",
+  /** 公開的客服信箱（要不要放、放哪一個，由老闆決定）；空的就不寫 */
+  mail: "",
 };
 const D = LEGAL.days, day = (n) => `${n} 天`;
 
@@ -89,6 +91,37 @@ const DESK = {
     `Data is hosted on Cloudflare. Work is shared only with the AI services the owner connects (Claude, ChatGPT, Grok, Muse). When a different service takes a task over, phone numbers, e-mail addresses, and account and ID numbers are removed first (product links, barcodes and order numbers stay, because the work needs them), except in text the owner has approved to be sent as written. Their results are kept on the server for ${D.job} days.`],
 };
 
+/** 客服頁。說的規矩跟 app 裡「怎麼買」（app/js/shop/help.js）、「我的」同一套 */
+const HELP = {
+  title: "ZOARÉ 商城 客服",
+  sum: "訂單、付款、寄貨、帳號，或 app 有問題，都可以找我們。",
+  parts: [
+    { h: "找我們", li: [
+      ["LINE 官方帳號", "ID 是 @475fizio。訂單的事，把訂單編號一起傳來，找得比較快。"],
+      ...(LEGAL.mail ? [["電子信箱", LEGAL.mail]] : []),
+      ["app 有問題、想要什麼功能", "跟我們說你用哪一支手機，附上畫面的截圖。"],
+    ] },
+    { h: "訂單和付款", li: [
+      ["怎麼付", "銀行轉帳或 LINE Pay。付完到那張訂單裡填帳號後五碼，我們對好帳會通知你。"],
+      ["現在到哪了", "打開「我的」，每一張訂單都寫著現在哪一步、湊單湊到幾 %。"],
+      ["多久會到", "日本的批發商品，同一組湊滿叫貨後約 2–3 週到台灣。韓國、中國的現貨，付款後約 1–2 週。預購照商品上寫的時間。"],
+      ["運費", "貨到台灣秤重之後才知道，會先通知你金額。用 7-11 賣貨便寄到你選的門市。"],
+      ["取消", "還沒付款的，打開那張訂單就可以自己取消。付過款的，用 LINE 跟我們說。"],
+      ["收到有問題", "收到 3 天內用 LINE 跟我們說，附上開箱影片，我們幫你處理。"],
+    ] },
+    { h: "帳號", li: [
+      ["刪除帳號", "打開「我的」，最下面按「刪除帳號」。會刪掉什麼、要多久，寫在隱私權政策裡。"],
+      ["檢舉商城", "VIP 自己開的商城，最下面都有「檢舉這家店」。我們會看過並處理，不會告訴店家是誰檢舉的。"],
+    ] },
+  ],
+  en: [`ZOARÉ is a wholesale and personal-shopping service in Taiwan. For help with an order, a payment, a delivery, your account or the app itself, message our LINE Official Account, ID @475fizio${LEGAL.mail ? `, or e-mail ${LEGAL.mail}` : ""}. Please include your order number, or your phone model and a screenshot if the app is not working.`,
+    "Orders: payment is by bank transfer or LINE Pay, and parcels are delivered to the 7-ELEVEN store you choose in Taiwan. 我的 (Me) shows where every order is. An unpaid order can be cancelled on its own page; for a paid one, message us. If something arrives damaged or wrong, tell us within 3 days and attach an unboxing video.",
+    "Account: to delete your account, open 我的 (Me) and tap 刪除帳號 (Delete account). To report a shop opened by one of our VIP members, tap 檢舉這家店 (Report this shop) at the bottom of that shop's page."],
+};
+/** 每個 app 有哪幾頁（網址最後那一段） */
+const PAGES = { app: { privacy: SHOP, support: HELP }, desk: { privacy: DESK } };
+const EN = { privacy: "Privacy policy (English summary)", support: "Support (English summary)" };
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const part = ({ h, p = [], li, rows }) => `<section><h2>${esc(h)}</h2>${li ? `<dl>${li.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>` : ""}${
   rows ? `<table>${rows.map(([a, b]) => `<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td></tr>`).join("")}</table>` : ""}${p.map((t) => `<p>${esc(t)}</p>`).join("")}</section>`;
@@ -96,23 +129,24 @@ const CSS = `:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;back
 main{max-width:680px;margin:auto;padding:32px 20px 64px}img{display:block;height:30px;width:auto;margin:0 0 28px}h1{font-size:26px;line-height:1.35;margin:0 0 6px}h2{font-size:18px;line-height:1.4;margin:36px 0 10px}
 p,dd,td{text-wrap:pretty}p{margin:10px 0}.at{color:#5c5752;font-size:14px;margin:0}.sum{font-size:17px;font-weight:600;margin:20px 0 0}dl{margin:0}dl div{padding:12px 0;border-top:1px solid #e6e3df}dt{font-weight:700}dd{margin:2px 0 0}
 table{width:100%;border-collapse:collapse}th,td{padding:11px 0;border-top:1px solid #e6e3df;text-align:left;vertical-align:top;font-weight:400}th{width:42%;padding-right:14px;font-weight:700}
-.ask{margin:36px 0 0}.ask a{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:12px;background:#14110f;color:#fff;font-weight:700;text-decoration:none}
+.ask{margin:36px 0 0}.ask.near{margin-top:14px}.ask a{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:12px;background:#14110f;color:#fff;font-weight:700;text-decoration:none}.law a{display:inline-flex;align-items:center;min-height:44px;color:#14110f}
 .en{margin-top:52px;padding-top:28px;border-top:1px solid #14110f;font-size:15px;line-height:1.65}.en h2{margin-top:0}`;
 
-/** 這一頁的 HTML。kind＝"app"｜"desk" */
-export function legalHtml(kind) {
-  const v = kind === "desk" ? DESK : SHOP;
+/** 這一頁的 HTML。kind＝"app"｜"desk"；page＝"privacy"｜"support" */
+export function legalHtml(kind, page = "privacy") {
+  const v = PAGES[kind][page], help = page === "support", ask = `<p class="ask${help ? " near" : ""}"><a href="${LEGAL.line}">用 LINE 問我們</a></p>`, [first, ...rest] = v.parts.map(part);
   return `<!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(v.title)}</title><style>${CSS}</style></head>
 <body><main>${kind === "desk" ? "" : '<img src="/media/logo-cat.png" alt="ZOARÉ">'}<h1>${esc(v.title)}</h1><p class="at">最後更新：${LEGAL.at}</p><p class="sum">${esc(v.sum)}</p>
-${v.parts.map(part).join("\n")}
-<p class="ask"><a href="${LEGAL.line}">用 LINE 問我們</a></p>
-<div class="en" lang="en"><h2>Privacy policy (English summary)</h2>${v.en.map((t) => `<p>${esc(t)}</p>`).join("")}</div>
+${[first, ...(help ? [ask] : []), ...rest].join("\n")}
+${help ? `<p class="law"><a href="/${kind}/privacy">隱私權政策</a></p>` : ask}
+<div class="en" lang="en"><h2>${EN[page]}</h2>${v.en.map((t) => `<p>${esc(t)}</p>`).join("")}</div>
 </main></body></html>`;
 }
 
-/** /app/privacy、/desk/privacy 回這一頁，其他的回 null */
+/** /app/privacy、/app/support、/desk/privacy 回那一頁，其他的回 null */
 export function legal(kind, path) {
-  if (!/^\/privacy\/?$/.test(path)) return null;
-  return new Response(legalHtml(kind), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", ...(kind === "desk" ? { "x-robots-tag": "noindex" } : {}) } });
+  const page = /^\/([a-z]+)\/?$/.exec(path)?.[1];
+  if (!page || !Object.hasOwn(PAGES[kind], page)) return null;
+  return new Response(legalHtml(kind, page), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff", "referrer-policy": "same-origin", ...(kind === "desk" ? { "x-robots-tag": "noindex" } : {}) } });
 }

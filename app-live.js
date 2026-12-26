@@ -83,7 +83,7 @@ export async function serveApp(request, env) {
   const none = () => new Response("找不到這個頁面", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
   if (request.method !== "GET" && request.method !== "HEAD") return none();
   if (m[1] === "app" ? DESK_ONLY.test(path) : path === "/index.html") return none();
-  const law = legal(m[1], path);                          // 隱私權政策：App Store、Google 登入要填的網址
+  const law = legal(m[1], path);                          // 隱私權政策、客服：App Store、Google 登入要填的網址
   if (law) return request.method === "HEAD" ? new Response(null, law) : law;
   if (m[1] === "app" && path === "/store.webmanifest") return storeManifest(env, url);
   if (!env.ASSETS) return new Response("app 的檔案還沒放上來", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
