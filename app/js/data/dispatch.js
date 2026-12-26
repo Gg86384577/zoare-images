@@ -8,7 +8,7 @@
 import { hm, md, rel, dur, sp } from "../core/format.js";
 import { stagesOf, activeOf, beforeOf } from "./stages.js";
 import { toNumber, askParts, limitIn, limitText, limitWords, flipLimit, within, plainWords, veil, OTHER_PEOPLE, negatedDirect, NO_ASKING, FREE_HAND, FREE_ALL, mend, asksMe } from "./asking.js";
-import { letsGo, nods, isHold, heldBack, calm, stopsAll, holdsLast, keepsOnly, goesOn, resumes, didIt, figuresIn, turnOf, unsettled } from "./halt.js";
+import { letsGo, carriesOn, nods, isHold, heldBack, calm, stopsAll, holdsLast, keepsOnly, goesOn, resumes, didIt, figuresIn, turnOf, unsettled } from "./halt.js";
 import { forgets, RESAID, restOf, dayOff, shaky, nagged, takesBack, spanWord, spanOf, banWords, awayOn, backOn, agrees, OUTSIDER } from "./unclear.js";
 import { asideOf, eitherOf, refuses, parted } from "./aside.js";
 export { negatedDirect };
@@ -1806,7 +1806,7 @@ function holdsNew(said, tasks, now) {
   const t = turnOf(said);
   if (!now || !t?.bare || !(t.wait || t.oops) || t.off || t.no) return null;
   const mine = [...tasks].filter((x) => !x.from && !["done", "cancelled"].includes(x.state)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-  return mine && !["draft", "paused"].includes(mine.state) && now - (mine.at || 0) <= 10 * MIN ? { id: mine.id, title: mine.title, how: "pause" } : null;
+  return mine && !["draft", "paused"].includes(mine.state) && now - (mine.at || 0) <= 10 * MIN ? { id: mine.id, title: mine.title, how: "pause", beat: true } : null;
 }
 /** 剛排好一條固定排程，又補一句：「算了」就關掉，「不對，十點」「不對，是每週三」就改那一條。聽不出是在講它就是 null */
 function lateRow(said, r, tasks, late, now) {
@@ -1831,12 +1831,18 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
   if (redo) text = STANDING.test(told) || !plainWords(askParts(told)[0].what) ? told : `以後${told}`;
   // 剛剛那一件才交代出去，又補一句「等等，改成九百」「外套不要了」：改的是那一件，不是再做一件（mind.js 的 lateMind）
   const last = late && now && !redo ? [...tasks].filter((t) => !t.from && t.state !== "cancelled").sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null, row = late && now && !redo ? recurring.filter((r) => r.on !== false && !r.daily && r.at && now - r.at <= 30 * MIN && !(last && (last.at || 0) > r.at)).sort((a, b) => b.at - a.at)[0] : null;
+  // 說「等等」停著的那一件，接著說「好了」「照原本的就好」：做下去
+  if (last?.beat && last.state === "paused" && !row) {
+    const t = turnOf(String(text || "").trim());
+    if (!waiting.length && carriesOn(text, last.raw)) { stopped.push({ id: last.id, title: last.title, how: "go" }); text = ""; }
+    else if (t?.bare && t.wait && !t.off && !t.no) { missed.push({ text: String(text).trim(), still: last.title }); text = ""; }      // 「等等」「我看一下」：還在想
+  }
   if (row) { const x = lateRow(String(text || "").trim(), row, tasks, late, now); if (x) { stopped.push(...(x.stop || [])); if (x.soon) missed.push(x.soon); text = ""; } }
   const turned = last && !row && now - (last.at || 0) <= 30 * MIN ? late(String(text || ""), last.raw) : null, over = !!turned && last.state === "done", sent = !!turned && wentOut(last);
   if (over && !sent) text = turned.text || text;      // 圖做好了才說「改成聖誕節的」：那張不動，照新的再做一張
   else if (sent && (turned.text || over)) missed.push({ text: String(text).trim(), past: last.title, paid: true });
   else if (turned?.off) stopped.push({ id: last.id, title: last.title, how: last.state === "draft" ? "drop" : turned.soft ? "pause" : "cancel" });
-  else if (turned) stopped.push({ id: last.id, title: last.title, how: "fix", text: turned.text, name: cleanTitle(turned.text) });
+  else if (turned) stopped.push({ id: last.id, title: last.title, how: "fix", text: turned.text, name: cleanTitle(turned.text), ...(last.state === "paused" ? { still: !last.beat } : {}) });
   if (turned && !(over && !sent)) text = "";
   const slipped = !redo && fixIn(String(text || "").trim(), tasks, recurring, now);
   for (const said of slipped ? [String(text).trim()] : splitSay(text)) {

@@ -110,3 +110,35 @@ test("半小時以前的事、別人交代的事，不會被一句「改成九�
   clean(true); tell("每天早上九點發文"); K.desk.set({ clock: NOW + 31 * MIN });
   tell("算了"); assert.notEqual(K.desk.get().recurring[0].on, false, "半小時前排的，「算了」不是在講它");
 });
+
+test("說了「等等」停著：接著說要改什麼、說好了，就做下去；說不要了就取消；還在想就停著", () => {
+  const after = (job, ...says) => { clean(true); tell(job); let n = 0; for (const x of says) { K.desk.set({ clock: NOW + ++n * MIN }); tell(x); } K.tick(12 * HOUR); return K.desk.get().tasks.map((t) => `${t.state} ${t.raw}`).join("；"); };
+  for (const [job, says, want] of [
+    ["退八百給小美", ["等等", "改成九百"], "done 退九百給小美"],
+    ["退八百給小美", ["等一下", "不對，退給小安"], "done 退八百給小安"],
+    ["叫三十件外套", ["等等", "外套改成褲子"], "done 叫三十件褲子"],
+    ["叫三十件外套", ["等等", "我看一下", "五十件好了"], "done 叫五十件外套"],
+    ["把新品發到 IG", ["等等", "改發 FB"], "done 把新品發到 FB"],
+    ...["好了", "可以了", "好，可以了", "照原本的就好", "沒關係，照做", "不用改了", "對，三十件", "三十件沒錯", "繼續"].map((x) => ["叫三十件外套", ["等等", x], "done 叫三十件外套"]),
+    ...["不要了", "算了", "取消"].map((x) => ["叫三十件外套", ["等等", x], "cancelled 叫三十件外套"]),
+    ...["我看一下", "我想一下", "等一下"].map((x) => ["叫三十件外套", ["等等", x], "paused 叫三十件外套"]),
+    // 自己叫停的（先停、全部先停）：改好了也還停著，等他說繼續
+    ["退八百給小美", ["先停", "改成九百"], "paused 退九百給小美"],
+    ["退八百給小美", ["全部先停", "改成九百"], "paused 退九百給小美"],
+    ["退八百給小美", ["先停", "改成九百", "繼續"], "done 退九百給小美"],
+  ]) { const got = after(job, ...says); if (got !== want) wrong.push(`${job} → ${says.join(" → ")}：要 ${want}，得 ${got}`); }
+  settle(26);
+  // 有別件在等他點頭的時候，「可以」是同意那一件，不是把停著的接著做
+  clean(false); tell("退八百給小美"); K.tick(HOUR); tell("叫三十件外套"); K.desk.set({ clock: K.clockNow() + MIN }); tell("等等"); tell("可以");
+  assert.equal(K.desk.get().tasks.find((t) => t.raw === "叫三十件外套").state, "paused");
+});
+
+test("「等等」停著的時候，說清楚接下來可以怎麼說", () => {
+  const says = (text) => { const b = readBack(hear(text), K.desk.get(), K.clockNow()); return [b.title, b.text, ...(b.rules || []).flatMap((x) => [x.text, x.hint])].filter(Boolean).join("｜"); };
+  clean(true); tell("叫三十件外套"); K.desk.set({ clock: NOW + MIN });
+  assert.match(says("等等"), /停.*要改什麼，直接說.*「繼續」.*「算了」/); tell("等等");
+  assert.match(says("我看一下"), /好，「叫三十件外套」先停著/);
+  assert.match(says("好了"), /「叫三十件外套」接著做/);
+  clean(true); tell("退八百給小美"); K.desk.set({ clock: NOW + MIN }); tell("先停");
+  assert.match(says("改成九百"), /改好了：「退九百給小美」.*還停著，要做就說「繼續」/);
+});

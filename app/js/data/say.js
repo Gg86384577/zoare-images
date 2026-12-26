@@ -221,10 +221,12 @@ const WILL = { yes: (t) => `同意「${t}」`, move: (t) => `「${t}」改時間
 const STOPPED = { yes: ["同意了", "現在就去做"], go: ["接著做了", "按「復原」就再停下來"], ask: ["會先問你", ""], cancel: ["取消了", "按「復原」就接著做"], drop: ["不做了", "還沒開始，直接拿掉了"], off: ["不會再自動做了", "固定排程先關掉，要用再打開"], pause: ["停下來了", "按「復原」就接著做，或到「進度」打開它按「繼續」"] };
 /** 「這禮拜不要發文」停下來的：哪天恢復 */
 const backOnDay = (h) => (h.how === "miss" ? (h.hold ? "到時先停著，等你說可以再做；下一次照常" : "只有這一次，之後照常") : !h.back ? "" : h.once ? `${h.back}起，時間到照樣自動做` : `${h.back}自己接著做`);
+const BEAT = "要改什麼，直接說。照原本的做就說「繼續」，不要了就說「算了」";
 const BACK_ON = "固定排程，時間到也先不做。說「可以繼續了」就恢復，或到「排程」打開它";
 const HOLDS = (h) => `${h.why || "你說先等等"}：能先準備的照做，送出去、付錢之前停下來等你`;
 /** 叫停、但一件都沒有停到：老實說，正在做的有哪些列出來。halt＝給一顆「全部先停」 */
-function missedSay({ text, on, idle, none, past, paid, nod, which, row, move, nvm, said, to, soon, doing = [] }) {
+function missedSay({ text, on, idle, none, past, paid, nod, which, row, move, nvm, said, to, soon, still, doing = [] }) {
+  if (still) return { text: `好，「${still}」先停著`, hint: BEAT, icon: "info" };
   if (soon) return { text: "好，等你說完", hint: `「${soon}」時間還沒到，不會先做。要改什麼，直接說就好；不要了就說「算了」`, icon: "info" };
   // 他自己說到一半改了主意（mind.js）：說清楚哪一句不算了
   if (nvm) return { text: `「${text}」${nvm === "job" ? "不做了" : "不算了"}`, hint: `你說「${toYou(said)}」，${to ? `改成「${to}」` : nvm === "job" ? "這件沒有交代出去" : "什麼都沒有改"}`, icon: "x" };
@@ -245,7 +247,7 @@ function missedSay({ text, on, idle, none, past, paid, nod, which, row, move, nv
 export const HALT_ALL = "全部先停";
 /** will＝還沒做，等他按了才做：說「要做什麼」，不說成已經做好了 */
 const RETIMED = ["move", "shift", "rule", "fix"];
-const sayMove = (h, will, now) => (h.how === "fix" || h.swap ? { text: `${will ? "會改成" : "改好了："}「${h.name}」`, hint: `原本是「${h.title}」。${h.swap ? "之後都照新的做" : "同一件照新的做，不會做兩次"}`, icon: "check" } : { text: h.how === "rule" ? `「${h.title}」${will ? "" : "已經"}改成${sayRule(h.rule)}` : `「${h.title}」${h.how === "shift" ? "這一次" : ""}改到${sayTime(h.at, now)}`, hint: h.how === "rule" ? "之後都照新的時間做" : h.how === "shift" ? "只有這一次，之後照原本的時間" : "到時自己做，不會重複做", icon: "clock" });
+const sayMove = (h, will, now) => (h.how === "fix" || h.swap ? { text: `${will ? "會改成" : "改好了："}「${h.name}」`, hint: `原本是「${h.title}」。${h.swap ? "之後都照新的做" : h.still ? "還停著，要做就說「繼續」" : "同一件照新的做，不會做兩次"}`, icon: "check" } : { text: h.how === "rule" ? `「${h.title}」${will ? "" : "已經"}改成${sayRule(h.rule)}` : `「${h.title}」${h.how === "shift" ? "這一次" : ""}改到${sayTime(h.at, now)}`, hint: h.how === "rule" ? "之後都照新的時間做" : h.how === "shift" ? "只有這一次，之後照原本的時間" : "到時自己做，不會重複做", icon: "clock" });
 export const sayChanges = ({ drop = [], auto = null, stopped: moved = [], missed = [], duty = null, daily = null, shut = [], lost = [] }, { will = false, now = Date.now() } = {}) => { const stopped = moved.filter((h) => !["go", "yes"].includes(h.how) && !RETIMED.includes(h.how)), woke = moved.filter((h) => h.how === "go"); return [
   ...moved.filter((h) => h.how === "yes").map((h) => ({ text: will ? WILL.yes(h.title) : `「${h.title}」${STOPPED.yes[0]}`, hint: will ? "同意之後馬上做" : STOPPED.yes[1], icon: "check" })),
   ...moved.filter((h) => RETIMED.includes(h.how)).map((h) => sayMove(h, will, now)),
@@ -253,9 +255,9 @@ export const sayChanges = ({ drop = [], auto = null, stopped: moved = [], missed
   ...((Array.isArray(daily) ? daily : daily?.turns) || []).map((x) => dailySay(x, { will })),
   ...(woke.length > 3 ? [{ text: will ? `停著的 ${woke.length} 件接著做` : `停著的 ${woke.length} 件都接著做了`, hint: will ? "從停下來的地方接著做" : STOPPED.go[1], icon: "play" }] : woke.map((h) => ({ text: will ? WILL.go(h.title) : `「${h.title}」${STOPPED.go[0]}`, hint: will ? "從停下來的地方接著做" : STOPPED.go[1], icon: "play" }))),
   ...(will && stopped.length > 3 ? [{ text: stoppedText(stopped, true), hint: `${stopped.slice(0, 2).map((h) => `「${h.title}」`).join("")}等，都先停`, icon: "pause" }]
-    : will ? stopped.map((h) => ({ text: h.how === "skip" ? `「${h.title}」不${h.what}` : h.once ? `「${h.title}」這次不做` : h.rid && h.all ? `「${h.title}」先停著` : WILL[h.how](h.title), hint: h.how === "ask" ? HOLDS(h) : backOnDay(h) || (h.rid && h.all ? BACK_ON : "其他的照做"), icon: h.how === "skip" || h.how === "drop" ? "x" : "pause" }))
+    : will ? stopped.map((h) => ({ text: h.how === "skip" ? `「${h.title}」不${h.what}` : h.once ? `「${h.title}」這次不做` : h.rid && h.all ? `「${h.title}」先停著` : WILL[h.how](h.title), hint: h.how === "ask" ? HOLDS(h) : h.beat ? BEAT : backOnDay(h) || (h.rid && h.all ? BACK_ON : "其他的照做"), icon: h.how === "skip" || h.how === "drop" ? "x" : "pause" }))
     : stopped.length > 3 ? [{ text: stoppedText(stopped), hint: "按「復原」就全部接著做；要一件一件來，到「進度」打開它按「繼續」", icon: "pause" }]
-    : stopped.map((h) => (h.how === "skip" ? { text: `「${h.title}」不${h.what}了`, hint: "其他的照做", icon: "x" } : { text: `「${h.title}」${h.how === "miss" ? `${h.day}那次${h.hold ? "先停著" : "不做"}` : h.once ? "這次不做了" : h.held || (h.rid && h.all) ? "先停著" : STOPPED[h.how][0]}`, hint: h.how === "ask" ? HOLDS(h) : backOnDay(h) || (h.rid && h.all ? BACK_ON : STOPPED[h.how][1]), icon: h.how === "drop" ? "x" : "pause" }))),
+    : stopped.map((h) => (h.how === "skip" ? { text: `「${h.title}」不${h.what}了`, hint: "其他的照做", icon: "x" } : { text: `「${h.title}」${h.how === "miss" ? `${h.day}那次${h.hold ? "先停著" : "不做"}` : h.once ? "這次不做了" : h.held || (h.rid && h.all) ? "先停著" : STOPPED[h.how][0]}`, hint: h.how === "ask" ? HOLDS(h) : h.beat ? BEAT : backOnDay(h) || (h.rid && h.all ? BACK_ON : STOPPED[h.how][1]), icon: h.how === "drop" ? "x" : "pause" }))),
   ...missed.map(missedSay),
   ...shut.map((x) => (typeof x === "string" ? { name: getProject(x)?.name || "", n: 0 } : { name: x.project.name, n: x.notes.length })).map(({ name, n }) => ({ text: will ? `收掉「${name}」專案` : `「${name}」專案收掉了`, hint: will ? "裡面的東西也一起收，收了可以復原" : n ? `裡面的 ${n} 件也一起收起來，按「復原」就回來` : "要拿回來就按「復原」", icon: "folder" })),
   ...lost.map((name) => ({ text: `沒有「${name}」這個專案`, hint: "沒有收掉任何東西。現在有哪些，到「專案與記憶」看", icon: "info" })),

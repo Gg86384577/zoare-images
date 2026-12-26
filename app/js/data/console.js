@@ -151,7 +151,7 @@ const renew = (steps, n) => steps.map((x) => ({ ...x, id: `${x.id}-${n}` }));
 /** 講錯人、講錯金額，改好重新做：還是同一件，不會變成兩件 */
 function redone(t, h, s, now) {
   const p = planTask(h.text, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window, named: namedIn(h.text) }), later = (x) => t.steps.find((o) => o.module === x.module)?.notBefore ?? x.notBefore, turn = real ? (t.redo || 1) + 1 : 0;
-  return { ...t, title: p.title, raw: h.text, applied: p.applied, why: p.why, ...(turn ? { redo: turn } : {}), state: ["paused", "draft"].includes(t.state) ? t.state : "queued", steps: (turn ? renew(p.steps, turn) : p.steps).map((x) => ({ ...x, ...(later(x) ? { notBefore: later(x) } : {}), ...(h.ok && x.gate ? { approved: true } : {}) })) };
+  return { ...t, title: p.title, raw: h.text, applied: p.applied, why: p.why, ...(turn ? { redo: turn } : {}), state: ["paused", "draft"].includes(t.state) && !t.beat ? t.state : "queued", beat: undefined, steps: (turn ? renew(p.steps, turn) : p.steps).map((x) => ({ ...x, ...(later(x) ? { notBefore: later(x) } : {}), ...(h.ok && x.gate ? { approved: true } : {}) })) };
 }
 /**
  * 交代一句話。可能同時產生：
@@ -169,7 +169,7 @@ export function give(text, { asked = null, asJob = false, doubt = "", late = nul
   let s = s0;
   // 「取消群發」「全部停下來」：正在做的停下來（按「復原」會接著做）
   for (const h of stopped) s = h.how === "drop" ? withFeed({ ...s, tasks: s.tasks.filter((t) => t.id !== h.id) }, "info", `不做了：${h.title}`)
-    : h.how === "go" ? withFeed(h.rid ? { ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, on: true, halted: undefined, ...turn(r, now) } : r)) } : mapTask(s, h.id, (t) => ({ ...t, state: "queued", held: undefined, steps: h.ok ? t.steps.map((x) => (x.state !== "done" && x.gate && doesOne(x, h.ok) ? { ...x, approved: true } : x)) : t.steps })), "info", `接著做：${h.title}`, h.id)
+    : h.how === "go" ? withFeed(h.rid ? { ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, on: true, halted: undefined, ...turn(r, now) } : r)) } : mapTask(s, h.id, (t) => ({ ...t, state: "queued", held: undefined, beat: undefined, steps: h.ok ? t.steps.map((x) => (x.state !== "done" && x.gate && doesOne(x, h.ok) ? { ...x, approved: true } : x)) : t.steps })), "info", `接著做：${h.title}`, h.id)
     : h.how === "yes" ? withFeed(mapTask(s, h.id, (t) => ({ ...t, steps: t.steps.map((x) => (h.steps.includes(x.id) ? { ...x, approved: true, state: x.state === "wait" ? "todo" : x.state } : x)) })), "info", `你同意了：${h.title}`, h.id)
     : h.how === "fix" ? withFeed(mapTask(s, h.id, (t) => redone(t, h, s, now)), "info", `改好了：${h.name}`, h.id)
     : h.how === "move" ? withFeed(mapTask(s, h.id, (t) => laterOn(t, h)), "info", `改時間：${h.name}`, h.id)
@@ -178,7 +178,7 @@ export function give(text, { asked = null, asJob = false, doubt = "", late = nul
     : h.how === "miss" ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, miss: [...(r.miss || []).filter((m) => m.until > now), { from: h.from, until: h.until, hold: h.hold }] } : r)) }, "info", `${h.day}那次${h.hold ? "先停著" : "不做"}：${h.title}`)
     : h.how === "ask" ? withFeed(mapTask(s, h.id, (t) => ({ ...t, raw: `${t.raw}，${h.say}`, steps: t.steps.map((x) => (x.state === "done" || !x.approved ? x : { ...x, approved: false })) })), "info", `會先問你：${h.title}`, h.id)
     : h.how === "skip" ? withFeed(mapTask(s, h.id, (t) => ({ ...t, steps: t.steps.filter((x) => !h.steps.includes(x.id)) })), "info", `不${h.what}了，其他照做：${h.title}`, h.id) : h.rid ? withFeed({ ...s, recurring: s.recurring.map((r) => (r.id === h.rid ? { ...r, on: false, halted: h.all } : r)) }, "info", `固定排程${h.all ? "先停著" : "先關掉"}：${h.title}`)
-    : withFeed(mapTask(s, h.id, (t) => (h.how === "cancel" ? { ...t, state: "cancelled" } : halt(t, h.held))), "info", `${h.once ? "這次不做了" : h.how === "cancel" ? "取消了" : h.held ? "先停著" : "停下來了"}：${h.title}`, h.id);
+    : withFeed(mapTask(s, h.id, (t) => (h.how === "cancel" ? { ...t, state: "cancelled" } : halt(t, h.held, h.beat))), "info", `${h.once ? "這次不做了" : h.how === "cancel" ? "取消了" : h.held ? "先停著" : "停下來了"}：${h.title}`, h.id);
   // 「剛剛那句當我沒說」：關掉最近的那一條（技能裡看得到，要用再打開）｜「打開自動執行」：就是設定裡的那個開關
   for (const k of drop) s = withFeed({ ...s, skills: s.skills.map((x) => (x.id === k.id ? { ...x, on: false } : x)) }, "skill", `收回了：「${k.name}」`);
   if (auto !== null) s = withAuto(s, auto);
@@ -566,19 +566,19 @@ export function helpNow(taskId, stepId) {
 }
 /** 停下來：做到一半的那一站先放下。held＝碰到「這禮拜不要發文」這種，日子過了自己接著做（advance） */
 const letGo = (x) => ({ ...putDown(x), ...(real && x.log ? { r: x.log } : {}) });
-const halt = (t, held) => ({ ...t, state: "paused", held: held || undefined, steps: t.steps.map((x) => (x.state === "run" ? letGo(x) : x)) });
+const halt = (t, held, beat) => ({ ...t, state: "paused", held: held || undefined, beat: beat || undefined, steps: t.steps.map((x) => (x.state === "run" ? letGo(x) : x)) });
 /** 改到什麼時候才做：會送出去、會付錢的那幾站等到那時（沒有這種站，就是最後一站）；正在做的先放下 */
 function laterOn(t, { at, whole, name }) {
   const left = t.steps.filter((x) => x.state !== "done"), outs = whole ? left : left.filter((x) => x.gate || x.freed || x.notBefore || getModule(x.module).out), wait = new Set((outs.length ? outs : left.slice(-1)).map((x) => x.id));
   const steps = t.steps.map((x) => { if (!wait.has(x.id)) return x; const y = { ...(x.state === "run" ? letGo(x) : x), notBefore: at }; if (y.state === "wait") { y.state = "todo"; delete y.since; } return y; }), six = new Date(at).setHours(18, 0, 0, 0);
-  const n = { ...t, title: name || t.title, state: "queued", held: undefined, startAt: at, due: six > at ? six : at + HOUR, steps };
+  const n = { ...t, title: name || t.title, state: "queued", held: undefined, beat: undefined, startAt: at, due: six > at ? six : at + HOUR, steps };
   return { ...n, state: taskState(n) };
 }
 export function pause(taskId) {
   commit(mapTask(S(), taskId, (t) => halt(t)));
 }
 export function resume(taskId) {
-  const s = mapTask(S(), taskId, (t) => ({ ...t, state: "queued", held: undefined }));
+  const s = mapTask(S(), taskId, (t) => ({ ...t, state: "queued", held: undefined, beat: undefined }));
   commit(advance(s, s.clock || Date.now()));
 }
 /** 取消這件事。回傳復原用的（undoRules）：接著做，已經做完的站不變 */

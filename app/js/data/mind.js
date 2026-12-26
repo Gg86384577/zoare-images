@@ -134,6 +134,10 @@ function fixText(b, x0, { loose = false } = {}) {
   // 「付房租兩萬，付水電三千，不對，水電是四千」：點名是哪一個，只看有講到它的那一句
   const named = loose ? null : /^([^，,是要改我你他她它這那]{1,6}?)(?:的|那邊|那筆|那件)*(?:應該(?:是|要)|改成|改為|是|要|改)(.+)$/.exec(y);
   if (named && !VERB_LEAD.test(named[1])) return headFits(b, named[1]) && b.includes(named[1].replace(/的$/, "")) ? fixText(b, named[2]) : null;
+  // 「外套改成褲子」「九點改十點」：講到的那個換掉，要是同一種東西
+  const pair = /^([^，,]{2,8}?)(?:要)?(?:改成|換成|改為|改|換)(?![掉一到])([^，,]{2,10})$/.exec(y), at = pair && b.split(pair[1]).length === 2 && !b.includes(pair[2]) ? pair : null;
+  if (at && GOODS.test(at[2]) && readSay(b).flatMap((k) => k.words).some((w) => w.t === at[1] && (w.r === "goods" || GOODS.test(w.t)))) return fixed(b.replace(at[1], at[2]));
+  if (at && new RegExp(`^(?:${WHEN_ALL})$`).test(at[1])) { const t = fixTime(b, at[2]); if (t && t !== b) return fixed(t); }
   const f = fixOf(loose ? x.replace(/^(?:[啊欸喔那]|應該(?:是|要)?)+/, "") : `不對，${/^(?:是|應該|改|換)/.test(x) ? x : y}`) || (loose ? null : fixOf(`不對，${y}`));
   // 「改商城網站」「改標題」：是要去改那個東西，不是換一個人｜「金額改成 8000」「退款改成 800」：這件事沒有金額、不是退款，改的不是它
   if (f?.to?.who && loose && /^[啊欸那就]*[改換](?![成為給到發寄匯付退叫訂])/.test(x) && !namesPerson(f.to.who)) return null;
