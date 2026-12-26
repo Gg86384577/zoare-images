@@ -40,7 +40,7 @@ internal object Probe {
                 Log.i("zoare-ui", "$n|${(s + more).replace('\n', ' ').replace('|', ' ')}|${b.left.toInt()} ${b.top.toInt()} ${b.right.toInt()} ${b.bottom.toInt()}")
             }
             // 鍵盤從哪裡開始（沒有鍵盤就是最下面）
-            Log.i("zoare-ui", "$n|⌨|0 ${(high - (ViewCompat.getRootWindowInsets(all)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0)).toInt()} ${wide.toInt()} ${high.toInt()}"); Log.i("zoare-ui", "$n|完")
+            Log.i("zoare-ui", "$n|⌨|0 ${(high - (ViewCompat.getRootWindowInsets(all)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0)).toInt()} ${wide.toInt()} ${high.toInt()}"); Log.i("zoare-ui", "$n|圖|${(a.application as Zoare).pics.busy.get()}"); Log.i("zoare-ui", "$n|完")
         }
     }, IntentFilter("tw.zoare.LOOK"), ContextCompat.RECEIVER_EXPORTED)
     private fun roots(v: View): List<RootForTest> = (if (v is RootForTest) listOf(v) else emptyList()) + if (v is ViewGroup) (0 until v.childCount).flatMap { roots(v.getChildAt(it)) } else emptyList()
@@ -48,7 +48,7 @@ internal object Probe {
         val w = words(i); val way = if ("-signed" in w) "line" else w.of("-way") ?: return
         shell.brain.boot(argsOf("start" to "")); shell.act("demoLogin", argsOf("way" to way))
     }
-    suspend fun after(shell: Shell, i: Intent) {
+    suspend fun after(shell: Shell, i: Intent, pics: Pics) {
         val w = words(i)
         if (shell.stage == Shell.Stage.Inside) {
             shell.old = null
@@ -61,6 +61,8 @@ internal object Probe {
             (w.of("-open") ?: w.of("-step")?.let { "step:$it" })?.let { delay(600); shell.panel = it }
             delay(400); shell.toast = null
         }
-        delay(2500); Log.i("zoare", "拍照好了")          // 圖片都進來了
+        // 前面排著的都問完、照片都進來、安靜一秒半才算好：模擬器忙的時候固定等幾秒，會拍到還在轉的畫面
+        delay(1000); var quiet = 0; for (n in 0 until 80) { shell.brain.text("theme"); delay(250); quiet = if (pics.busy.get() == 0) quiet + 1 else 0; if (quiet == 6) break }
+        Log.i("zoare", "拍照好了")
     }
 }

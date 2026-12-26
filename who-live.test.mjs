@@ -7,7 +7,6 @@ import { registerHooks } from "node:module";
 import { handleShop, sign } from "./shop.js";
 import { handleDaigou } from "./daigou.js";
 import { handleWomen } from "./women.js";
-import { handleAppApi } from "./app-live.js";
 import { handleWho, forgetKeys, runGoodbyes, REST } from "./app-who.js";
 import { handleMallApi } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
@@ -92,7 +91,7 @@ registerHooks({ load(url, c, next) {
   if (url.endsWith("/app/js/core/place.js")) return fake(readFileSync(new URL(url), "utf8").replace("export function place() {", "export function place() { if (globalThis.__place) return globalThis.__place;"));
   return next(url, c);
 } });
-const { mdTw } = await import("./app/js/core/format.js");
+const { mdTw } = await import("./app/js/core/format.js"), { handleAppApi } = await import("./app-live.js");      // 伺服器的下載頁也用 place.js：要等上面換成假的手機再載入
 const S = await import("./app/js/data/session.js"), N = await import("./app/js/data/notes.js"), W = await import("./app/js/data/who.js");
 const { favs, toggleFav } = await import("./app/js/data/favs.js");
 

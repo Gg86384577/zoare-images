@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { droid, latestDroid } from "../../../app-droid.js";
 
 const ROOT = fileURLToPath(new URL("../../android/", import.meta.url));
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "made" || e.name === "build" ? [] : files(`${dir}/${e.name}`)) : e.name.endsWith(".kt") ? [`${dir}/${e.name}`] : []));
@@ -36,4 +38,21 @@ test("安卓：客人看得到的字沒有簡體字", () => {
   const simple = /[们这说时问过还进货单价钱选择订购账户号码谢请给发图们]/, bad = [];
   for (const { name, text } of code) text.split("\n").forEach((line, i) => { for (const m of line.replace(/\/\/.*$/, "").matchAll(/"([^"\\]*)"/g)) if (simple.test(m[1])) bad.push(`${name}:${i + 1} ${m[1].slice(0, 30)}`); });
   assert.deepEqual(bad, []);
+});
+
+// 打包的（tools/droid-ship.sh）放上去、伺服器的下載頁（app-droid.js）拿下來，兩邊說的要是同一個檔案
+test("安卓正式版：放上去的版本資料，下載頁看得懂；檔名、放的地方一樣；版本越大數字越大", async () => {
+  const ship = readFileSync(`${ROOT}../tools/droid-ship.sh`, "utf8"), run = readFileSync(`${ROOT}run.txt`, "utf8");
+  const v = /^版本 +(\S+)$/m.exec(run)?.[1], step = /^步驟 +(\S+)$/m.exec(run)?.[1]; assert.match(v, /^\d{1,2}(\.\d{1,2}){1,2}$/); assert.ok(["試編", "放上去"].includes(step), step);
+  if (step === "放上去") assert.match(readFileSync(`${ROOT}cert.txt`, "utf8"), /^[0-9a-f]{64}\s*$/, "要先記下鑰匙的指紋");
+  const count = /IFS=\. read -r A B C <<< "\$V"; N=\$\(\(.*?\)\)(?=;)/.exec(ship)[0], write = /printf '\{"code".*?(?= > )/.exec(ship)[0].replace('$(stat -c %s "$APK")', "18245120");
+  const made = (V) => JSON.parse(execFileSync("bash", ["-c", `V=${V}; SUM=00; ${count}; ${write}`], { encoding: "utf8" })), get = (V) => async () => Response.json(made(V));
+  assert.deepEqual(await latestDroid(get("1.0")), { code: 10000, name: "1.0", file: "zoare-1.0.apk", mb: 17 }); assert.ok(ship.includes('"$K/zoare-$V.apk"'));
+  const list = ["1.0", "1.0.1", "1.0.9", "1.0.10", "1.1", "1.10", "2.0", "10.0"].map((x) => made(x).code); assert.deepEqual(list, [...list].sort((a, b) => a - b)); assert.equal(new Set(list).size, list.length);
+  const to = (await droid(new URL("https://shop.example/app/android.apk"), "", get("1.0"))).headers.get("location"); assert.equal(to, "https://github.com/Gg86384577/zoare-images/releases/download/android/zoare-1.0.apk"); assert.match(ship, /AT="https:\/\/github\.com\/\$\{GITHUB_REPOSITORY:-\}\/releases\/download\/android"/);
+});
+
+test("安卓：簽名的鑰匙沒有放進來", () => {
+  const all = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "native"], { cwd: `${ROOT}../..`, encoding: "utf8" }).split("\n").filter(Boolean);
+  assert.ok(all.length > 100); assert.deepEqual(all.filter((f) => /\.(?:pem|p12|pfx|jks|keystore|key|p8)$/i.test(f)), []);
 });

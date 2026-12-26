@@ -50,10 +50,13 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
     private fun size(im: ImageBitmap) = im.width * 4L * im.height
     /** 手機記憶體不夠了：畫面上正在用的還在，其他的放掉 */
     @Synchronized fun drop() { kept.clear(); used = 0 }
+    /** 還有幾張正在拿（測試版拍照的時候等到 0 才拍） */
+    val busy = java.util.concurrent.atomic.AtomicInteger()
     suspend fun load(src: String, px: Int): ImageBitmap? {
         ready(src, px)?.let { return it }
         if (src.isEmpty()) return null
-        val im = withContext(Dispatchers.IO) { if (src.startsWith("art:")) draw(src, px) else bytes(src)?.let { try { kit.picture(it, px) } catch (_: Exception) { null } } }
+        busy.incrementAndGet()
+        val im = try { withContext(Dispatchers.IO) { if (src.startsWith("art:")) draw(src, px) else bytes(src)?.let { try { kit.picture(it, px) } catch (_: Exception) { null } } } } finally { busy.decrementAndGet() }
         if (im != null) keep("$px|$src", im)
         return im
     }

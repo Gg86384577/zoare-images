@@ -3,6 +3,7 @@
 //   /app/         客人的商城（app/index.html）
 //   /desk/        老闆的調度台（app/desk.html）
 //   /app/privacy、/desk/privacy  隱私權政策（app-legal.js）
+//   /app/android  安卓版的下載頁（app-droid.js）
 //   /shop/app     客人自己的資料，一次拿齊：會員、購物金、訂單、湊單進度、付款資料
 //   /shop/pay     回報付款（後五碼）
 //   /shop/ship    有一部分到貨時，選先寄還是等到齊一起寄
@@ -28,6 +29,7 @@ import { linksOf, waysOf, waysNow, due, settle, tokenOf, byeOf, goneNo } from ".
 import { notesOf, markSeen } from "./app-inbox.js";
 import { tally } from "./app-tally.js";
 import { legal } from "./app-legal.js";
+import { droid } from "./app-droid.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
   earlyShipReply, verifyToken, goneCode, guestCancel, pushTo, nowMin,
@@ -85,6 +87,8 @@ export async function serveApp(request, env) {
   if (m[1] === "app" ? DESK_ONLY.test(path) : path === "/index.html") return none();
   const law = legal(m[1], path);                          // 隱私權政策、客服：App Store、Google 登入要填的網址
   if (law) return request.method === "HEAD" ? new Response(null, law) : law;
+  const apk = await droid(url, request.headers.get("user-agent") || "");
+  if (apk) return request.method === "HEAD" ? new Response(null, apk) : apk;
   if (m[1] === "app" && path === "/store.webmanifest") return storeManifest(env, url);
   if (!env.ASSETS) return new Response("app 的檔案還沒放上來", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   const page = /\.html$/.test(path), r = await env.ASSETS.fetch(page ? new Request(url.origin + path) : new Request(url.origin + path, request));

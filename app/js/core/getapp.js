@@ -46,15 +46,17 @@ const Steps = (steps, name) => html`<ol class=${`ga-steps ${steps.length > 1 ? "
 const Line = (ic, title, note) => html`<li class="list-row">${icon(ic)}<span class="col grow"><b class="t-body t-strong">${title}</b>${note ? html`<span class="t-caption t-2">${note}</span>` : null}</span></li>`;
 
 /**
- * InstallScreen({ params, name, img, brings, link, pack, live, again })
+ * InstallScreen({ params, name, img, brings, link, pack, live, again, droid })
  *   name、img：主畫面上的名字和圖示｜brings：會一起帶過去的東西（「購物車、收藏、我的商城」）
  *   link({ moved, direct })：換到手機的瀏覽器用的連結（帶著登入）；direct＝要複製給他貼的，一定是能直接打開的網址
  *   pack()：把東西打包放上去，回傳有沒有放（live/bag.js）｜live：是不是正式版｜again：換到別的瀏覽器要再登入一次（用 Google、Apple 登入的，登入不放在網址上）
+ *   droid()：安卓版放出來了沒（放在 /app/android 下載，伺服器的 app-droid.js）；有才在最上面多一列。沒給就是這個 app 沒有安卓版
  *   params.tried：剛剛已經請 LINE 跳出去過、還是在 LINE 裡面｜params.moved：剛從 LINE 換過來，東西已經打包好了
  */
-export function InstallScreen({ params = {}, name, img, brings, link, pack, live, again = false }) {
+export function InstallScreen({ params = {}, name, img, brings, link, pack, live, again = false, droid = null }) {
   const here = place(), pc = live && here.os === "pc" && !here.framed, pick = !live || here.framed || pc;      // 預覽、電腦：自己選看哪一種手機的
   let os = here.os === "android" ? "android" : "ios", tried = !!params.tried, busy = false, warned = false, err = "";
+  let native = false;      // 有安卓版可以下載
   let packed = params.moved ? "yes" : "";      // 東西打包了沒："yes" 放好了｜"none" 這裡沒有東西要搬｜"" 還沒
   let stepsHost, bringHost, segEl, offAsk = null;
   const foot = html`<div class="ga-foot grow"></div>`;
@@ -79,7 +81,8 @@ export function InstallScreen({ params = {}, name, img, brings, link, pack, live
   function paint() {
     const g = guide(), p = real(), app = APP_NAME[here.app] || "這裡", how = pc ? "pc" : g.how;
     mount(stepsHost, html`
-      ${SectionHead(TOP[how], { sub: { open: `${app} 裡面沒辦法裝。按下面的按鈕換過去，再三步就好。`, leave: `${app} 裡面沒辦法裝，要換到 ${webOf(here)}。`, ask: `手機會問你要不要安裝 ${name}，按「安裝」。`,
+      ${native && p.os === "android" ? html`<div class="ga-row"><a class="ga-go" href="/app/android"><img src=${img} alt=""><span class="col grow"><b class="t-body t-strong">下載安卓版 app</b><span class="t-caption t-2">手機原生的，不用透過瀏覽器</span></span>${icon("chev-r", "chev")}</a></div>` : null}
+      ${SectionHead(native && p.os === "android" ? "不想下載檔案的話" : TOP[how], { sub: { open: `${app} 裡面沒辦法裝。按下面的按鈕換過去，再三步就好。`, leave: `${app} 裡面沒辦法裝，要換到 ${webOf(here)}。`, ask: `手機會問你要不要安裝 ${name}，按「安裝」。`,
         wait: `等一下，手機的主畫面就會出現 ${name} 的圖示。`, done: `到手機的主畫面，找 ${name} 的圖示。`, pc: "用手機的 LINE 傳「裝到手機」給 ZOARÉ，會回你連結。點開以後照著做：" }[how] })}
       ${g.steps.length ? Steps(g.steps, name) : null}
       ${g.next.length ? html`<div class="col g3 ga-then"><h3 class="t-title">換過去之後</h3><ol class="ga-next">${g.next.map((t, i) => html`<li><b class="ga-n">${i + 1}</b><span>${t}</span></li>`)}</ol></div>` : null}
@@ -122,6 +125,7 @@ export function InstallScreen({ params = {}, name, img, brings, link, pack, live
   seg(); paint();
   el.onShow = () => {
     offAsk ||= onInstall(() => { if (el.isConnected) paint(); });
+    if (live && droid && !native && real().os === "android") droid().then((ok) => { native = ok; if (ok && el.isConnected) paint(); }, () => { /* 問不到：照原本的教 */ });
     // 看到這一頁就先打包好：iPhone 的瀏覽器，等一下從主畫面打開就有；LINE 裡面，複製連結的人也帶得到
     if (live && !packed) wrap().then(() => { if (el.isConnected && !busy) paint(); }, () => { /* 沒打包成功：按按鈕的時候會再試 */ });
   };

@@ -36,7 +36,8 @@ tools/
   shots.sh        在 Mac 上編好、打開模擬器、一頁一頁拍照（要拍哪些：shots.txt、shots-desk.txt）
   live.mjs        給模擬器連的伺服器：跟線上同一份程式、同一份商品檔，資料放記憶體
   kotlin.mjs      把 iPhone 的資料格式、網頁的圖示轉成安卓用的
-  walk.sh         安卓的畫面自己點一遍；droid.sh 打包安卓、開模擬器拍照
+  walk.sh         安卓的畫面自己點一遍；droid.sh 打包安卓、開模擬器拍照、連店走一趟
+  droid-ship.sh   安卓正式版：打包、簽名、檢查、放給客人下載；droid-key.sh 做簽名的鑰匙（只做一次）
   ship.sh         在 Mac 上把商城打包、簽名、送到 App Store Connect
   store.mjs       自動填 App Store Connect：登記、介紹、截圖、分級、審查說明、給自己人試、送審
   fonts.py        重做字型檔
@@ -82,6 +83,15 @@ tools/droid.sh 連線                         # 跟正式版一樣縮過的那�
 
 推上 GitHub 會自動點一遍、打包、開兩台模擬器：一台拍照、一台連店走一趟（`.github/workflows/droid.yml`）；提交說明寫一行「安卓拍照：名字|名字」可以多拍幾頁。
 改 iPhone 的一頁，安卓那一頁要跟著改；名字對不對、圖示有沒有，`names.test.mjs`、`droid.test.mjs` 會先擋。
+
+### 放新的一版給客人
+
+客人從 `<網站>/app/android` 下載（`app-droid.js`）。檔案在 GitHub 的 Releases，標籤 `android`：`zoare-<版本>.apk` 和 `android.json`（最新是哪一版）。app 每次打開會問一下有沒有新版，有就提醒。
+
+1. 改 `android/run.txt`：版本要比上一次大，步驟寫「試編」。推上去只會打包、檢查、在模擬器上打開看看，不會放出去。
+2. 沒問題，步驟改成「放上去」、合併到 `main`（`.github/workflows/droid-release.yml`、`tools/droid-ship.sh`）。
+
+簽名的鑰匙只做一次：`tools/droid-key.sh <資料夾>`，內容放在 GitHub 的 Actions secret `ANDROID_KEY`，指紋記在 `android/cert.txt`。鑰匙不進 git；換了鑰匙，客人就不能更新，只能移除重裝。
 
 ## 示範和正式
 

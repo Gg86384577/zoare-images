@@ -3,7 +3,7 @@ name: Android app
 on:
   push:
     branches: ["claude/modest-feynman-4vc1t7"]
-    paths: ["native/android/**", "native/brain/**", "native/tools/droid.sh", "native/tools/kotlin.mjs", "native/tools/walk.sh", "native/tools/build.mjs", "native/tools/live.mjs", "native/tools/cert.sh", "native/tools/droid-trip.mjs", "app/js/**", ".github/workflows/droid.yml"]
+    paths: ["native/android/**", "!native/android/run.txt", "!native/android/cert.txt", "native/brain/**", "native/tools/droid.sh", "native/tools/kotlin.mjs", "native/tools/walk.sh", "native/tools/build.mjs", "native/tools/live.mjs", "native/tools/cert.sh", "native/tools/droid-trip.mjs", "app/js/**", ".github/workflows/droid.yml"]
   workflow_dispatch:
 permissions:
   contents: read

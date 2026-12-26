@@ -121,7 +121,8 @@ import XCTest
     }
     /// 代購：第一個款式加一個（按加號）
     private func proxy() -> Bool {
-        let c = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", argumentArray: ["數量"])).firstMatch
+        // 只有一款叫「數量」；有好幾款的，每一款前面有名字（「奶油，數量」）
+        let c = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", argumentArray: ["數量", "，數量"])).firstMatch
         for _ in 0..<14 {
             if c.exists, c.isHittable, c.frame.maxY < tall - 150 {
                 c.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap()

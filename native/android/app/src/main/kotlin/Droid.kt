@@ -125,7 +125,7 @@ class Droid(private val app: Application, private val live: String?) : Kit, Phon
 
     // ---------- 有沒有新版 ----------
     private var asked = 0L
-    /** 不是從 Google Play 裝的，手機不會自己更新：打開的時候看一下有沒有新的，有就說一聲（半天看一次） */
+    /** 不是從 Google Play 裝的，手機不會自己更新：打開的時候看一下有沒有新的，有就說一聲，按了到下載頁（半天看一次；伺服器的 app-droid.js） */
     fun fresh() {
         val site = live ?: return; val now = System.currentTimeMillis(); if (now - asked < 12 * 3600_000L) return; asked = now
         shell.scope.launch {

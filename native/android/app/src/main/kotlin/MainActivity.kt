@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout); val edges = with(LocalDensity.current) { Edges(bars.getTop(this).toDp(), bars.getBottom(this).toDp(), WindowInsets.ime.getBottom(this).toDp()) }
             val layers = remember { Layers() }; val peel = remember { Peel() }; val backs = remember { Backs(shell, layers, peel) }
             var go by remember { mutableStateOf(!Probe.has(intent)) }
-            LaunchedEffect(Unit) { if (!go) { Probe.before(shell, intent); go = true; snapshotFlow { shell.stage }.first { it != Shell.Stage.Opening }; Probe.after(shell, intent) } }
+            LaunchedEffect(Unit) { if (!go) { Probe.before(shell, intent); go = true; snapshotFlow { shell.stage }.first { it != Shell.Stage.Opening }; Probe.after(shell, intent, zoare.pics) } }
             Box(Modifier.fillMaxSize().background(Paper), Alignment.TopCenter) { if (go) Box(Modifier.widthIn(max = 560.dp).fillMaxHeight()) { App(shell, zoare.pics, edges, still, layers, peel) } }          // 平板、摺疊機打開：放中間，不要拉得很寬
             PredictiveBackHandler(backs.on) { hand ->
                 val page = backs.page

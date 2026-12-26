@@ -1,18 +1,18 @@
-// 安卓 app 在模擬器上真的連店走一趟，跟客人一樣：Google 登入（手機的瀏覽器）→ 看三區 → 買一張、匯款資料 → 取消 → 分享 → 整個關掉再開 → 伺服器壞掉 → 刪除帳號 → 看隱私權政策。
-//   node tools/droid-trip.mjs <app 的名字> <電腦這邊連伺服器的網址> <照片放哪> <憑證 ca.pem>
+// 安卓 app 在模擬器上真的連店走一趟，跟客人一樣：從下載頁下載、安裝 → Google 登入（手機的瀏覽器）→ 看三區 → 買一張、匯款資料 → 取消 → 分享 → 整個關掉再開 → 伺服器壞掉 → 刪除帳號 → 看隱私權政策 → 有新版會說。
+//   node tools/droid-trip.mjs <app 的名字> <電腦這邊連伺服器的網址> <照片放哪> <憑證 ca.pem> <安裝檔，從下載頁裝不起來的時候用這個裝>
 // 裝的是縮過的那一版（build.gradle.kts 的 trial），伺服器是 tools/live.mjs。同樣的流程不開手機也走得到（android/look/src/WalkLive.kt）；這裡看的是手機自己的東西：
 // 網路、存資料、瀏覽器登入、鍵盤、分享，還有縮過之後會不會少了什麼。
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { request } from "node:https";
 
-const [APP, SITE, OUT, CA] = process.argv.slice(2), MAIN = `${APP}/tw.zoare.mall.MainActivity`;
+const [APP, SITE, OUT, CA, APK] = process.argv.slice(2), MAIN = `${APP}/tw.zoare.mall.MainActivity`;
 const adb = (...a) => spawnSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28 }).stdout || "", sh = (cmd) => adb("shell", cmd).replace(/\r/g, "");
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), say = (t) => console.log(t);
 const poke = (path) => new Promise((done, no) => request(SITE + path, { ca: readFileSync(CA) }, (r) => { let s = ""; r.on("data", (x) => { s += x; }).on("end", () => done(s)); }).on("error", no).end());
 const [W, H] = sh("wm size").match(/(\d+)x(\d+)/g).at(-1).split("x").map(Number);
 const bad = [], lost = (t) => { say(`✗ ${t}`); bad.push(t); };
-let since = 0, n = 0, words = [], keys = H;
+let since = 0, n = 0, words = [], keys = H, busy = 0;
 const start = () => { since = Date.now(); }, lap = (what) => say(`   ${what}：${Date.now() - since} 毫秒`);
 
 /** 現在在最上面的是哪個 app */
@@ -23,7 +23,7 @@ function look() {
   sh(`am broadcast -a tw.zoare.LOOK --es n ${k}`);
   for (let i = 0; i < 10; i++) {
     const got = adb("logcat", "-d", "-b", "main", "-s", "zoare-ui:I").split("\n").map((l) => l.split(` ${k}|`)[1]?.trim()).filter(Boolean);
-    if (got.includes("完")) { keys = Number(got.find((l) => l.startsWith("⌨|"))?.split(/[| ]/)[2] || H); return (words = got.filter((l) => l !== "完" && !l.startsWith("⌨")).map((l) => { const [text, box] = l.split("|"), [l1, t, r, b] = box.split(" ").map(Number); return { text, typed: text.includes("＝") ? text.split("＝")[1].replace(/ [✕●▍]/g, "") : null, off: text.includes(" ✕"), on: text.includes(" ●"), x: (l1 + r) / 2, y: (t + b) / 2, top: t, bottom: b }; })); }
+    if (got.includes("完")) { busy = Number(got.find((l) => l.startsWith("圖|"))?.slice(2) || 0); keys = Number(got.find((l) => l.startsWith("⌨|"))?.split(/[| ]/)[2] || H); return (words = got.filter((l) => l !== "完" && !/^(?:⌨|圖)\|/.test(l)).map((l) => { const [text, box] = l.split("|"), [l1, t, r, b] = box.split(" ").map(Number); return { text, typed: text.includes("＝") ? text.split("＝")[1].replace(/ [✕●▍]/g, "") : null, off: text.includes(" ✕"), on: text.includes(" ●"), x: (l1 + r) / 2, y: (t + b) / 2, top: t, bottom: b }; })); }
     sleep(120);
   }
   return [];
@@ -52,8 +52,9 @@ function type(label, text) {
   sh(`input text '${text}'`); sleep(500); const y = field(), bare = (s = "") => s.replace(/-/g, ""); if (!bare(y?.typed || "").includes(text)) lost(`「${label}」打了 ${text}，格子裡是：${y?.typed}`);
 }
 const hush = () => { look(); if (keys < H) { sh("input keyevent 4"); sleep(900); } };
-/** 拍一張，印在紀錄裡（跟 droid.sh 一樣的寫法） */
+/** 拍一張，印在紀錄裡（跟 droid.sh 一樣的寫法）。我們的畫面先等照片都進來 */
 function snap(name) {
+  if (top().startsWith(APP)) { const end = Date.now() + 15000; for (;;) { look(); if (!busy) break; if (Date.now() > end) { lost(`${name}：還有 ${busy} 張照片一直沒進來`); break; } sleep(300); } sleep(250); }
   const r = spawnSync("bash", ["-c", `adb exec-out screencap -p > "${OUT}/${name}.png" && cwebp -quiet -resize 540 0 -q 76 "${OUT}/${name}.png" -o "${OUT}/${name}.webp" && base64 -w 3000 "${OUT}/${name}.webp"`], { encoding: "utf8", maxBuffer: 1 << 26 });
   if (r.stdout) say(`@@shot ${name}\n${r.stdout.trim()}\n@@end`);
 }
@@ -65,12 +66,38 @@ function google({ name = "", no = false } = {}) {
   if (no) { sh("input keyevent 4"); until("關掉登入的畫面，沒有回到 app", () => top().startsWith(APP), 15); return; }
   start(); press(W / 2, H * 0.5); until("登入好了，沒有回到 app", () => top().startsWith(APP), 25);
 }
+/** 不是我們的畫面（瀏覽器、手機自己問的、設定）：用系統的方法看上面寫了什麼、哪些可以按 */
+function sys() {
+  const xml = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml 2>/dev/null"), un = (s) => s.replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(c)).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return [...xml.matchAll(/<node [^>]*>/g)].map(([t]) => { const a = (k) => (t.match(new RegExp(` ${k}="([^"]*)"`)) || [])[1] || "", [l, u, r, b] = (a("bounds").match(/\d+/g) || [0, 0, 0, 0]).map(Number); return { text: un(a("text") || a("content-desc")).trim(), kind: a("class").split(".").pop(), on: a("checked") === "true", x: (l + r) / 2, y: (u + b) / 2, big: (r - l) * (b - u) }; }).filter((x) => x.big > 0 && (x.text || x.kind === "Switch"));
+}
+let asks = [];
+/** 等到有這幾個字（整個一樣）的東西；一直沒有就說上面寫了什麼 */
+function sysSee(re, secs = 30) { const end = Date.now() + secs * 1000; for (;;) { asks = sys(); const x = asks.find((x) => re.test(x.text)); if (x) return x; if (Date.now() > end) throw new Error(`手機的畫面上沒有 ${re}（等了 ${secs} 秒）。最上面是 ${top()}，寫的是：${asks.map((x) => x.text).join("｜").slice(0, 600)}`); sleep(500); } }
+const told = (name) => { say(`   ${name}：${asks.map((x) => x.text).filter(Boolean).join("｜").slice(0, 400)}`); };
 async function part(name, run) {
   const from = bad.length, at = Date.now();
   try { await run(); } catch (e) { lost(`${name}：${e.message}`); snap(`live-✗${name}`); }
   if (bad.length === from) say(`✓ ${name}（${((Date.now() - at) / 1000).toFixed(0)} 秒）`);
 }
 
+// 下載頁上寫的每一步（app-droid.js 的 STEPS）要跟手機真的問的一樣，所以把手機上寫的字都印出來
+const there = () => sh(`pm path ${APP}`).includes("package:");
+await part("從下載頁下載、安裝", () => {
+  sh(`am start -a android.intent.action.VIEW -d ${SITE}/app/android com.android.chrome`);
+  let x = sysSee(/^下載安裝檔$/, 90); sleep(1500); snap("get-0-page"); press(x.x, x.y); sleep(2500);
+  const yes = /^(仍要下載|仍然下載|下載|繼續下載|確定|Download anyway|OK)$/, open = /^(開啟|打開|Open)$/;
+  x = sysSee(new RegExp(`${yes.source}|${open.source}`), 40); snap("get-1-sure"); told("按了下載"); if (yes.test(x.text)) { press(x.x, x.y); sleep(1500); }
+  x = sysSee(open, 120); snap("get-2-done"); told("下載好了"); press(x.x, x.y); sleep(2500);
+  x = sysSee(/^(設定|安裝|Settings|Install)$/, 40); snap("get-3-from"); told("打開安裝檔");
+  if (/設定|Settings/.test(x.text)) {
+    press(x.x, x.y); sleep(2000); const end = Date.now() + 20000; let s; while (!(s = (asks = sys()).find((k) => k.kind === "Switch"))) { if (Date.now() > end) throw new Error(`設定裡沒有開關：${asks.map((k) => k.text).join("｜").slice(0, 400)}`); sleep(500); }
+    snap("get-4-switch"); told("設定裡"); press(s.x, s.y); sleep(1500); sh("input keyevent 4"); sleep(1500); x = sysSee(/^(安裝|Install)$/, 30);
+  }
+  snap("get-5-install"); told("要不要安裝"); press(x.x, x.y); x = sysSee(open, 180); snap("get-6-installed"); told("裝好了"); press(x.x, x.y);
+  until("裝好按「開啟」，沒有打開 app", () => top().startsWith(APP), 30); shut(); sh(`pm clear ${APP}`);
+});
+if (!there()) say(adb("install", "-r", APK).trim());
 await part("第一次打開、登入", () => {
   open(); see("使用 Google 登入", 60); lap("第一次打開到看得到登入頁"); sleep(1500); snap("live-login");
   google({ no: true }); sleep(1500); see("使用 Google 登入"); google({ name: "live-google" }); see("以前用 LINE 買過嗎？", 60); lap("登入好到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); see("找商品"); sleep(2500); snap("live-home");
@@ -94,6 +121,9 @@ await part("伺服器壞掉、好了再試", async () => { shut(); await poke("/
 await part("刪除帳號、再打開", () => {
   tap("我的"); hunt("刪除帳號"); tap("刪除帳號"); see("刪掉就救不回來了", 20); sleep(700); snap("live-delete"); tap("刪除帳號"); see("再按一次"); start(); tap("再按一次"); see("都刪掉了", 40); lap("按下去到說刪掉了"); snap("live-deleted");
   shut(); open(); see("使用 Google 登入", 60); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開網頁", () => !top().startsWith(APP), 15); sleep(5000); snap("live-law"); sh("input keyevent 4"); until("看完隱私權政策回不來", () => top().startsWith(APP), 15);
+});
+await part("有新版會說，按了到下載頁", async () => {
+  shut(); await poke("/__new?code=99999"); open(); see("有新版可以更新", 30); sleep(600); snap("live-new"); tap("去更新"); until("按了「去更新」，沒有打開下載頁", () => !top().startsWith(APP), 15); sysSee(/^下載安裝檔$/, 40); snap("live-new-page");
 });
 say("── 伺服器那邊：" + (await poke("/__log")).split("\n").filter((l) => /catalog|order|連進來/.test(l)).join("；"));
 const boom = adb("logcat", "-d", "-b", "crash").split("\n").filter((l) => l.includes("AndroidRuntime")).slice(0, 40); if (boom.length) { lost("當掉過"); say(boom.join("\n")); }

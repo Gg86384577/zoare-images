@@ -2,19 +2,23 @@
 # 安卓 app：打包 → 開模擬器。用法：
 #   tools/droid.sh [要拍哪幾頁，正規表示式，對 tools/shots.txt 的名字]   測試版、示範資料：一頁一頁打開拍照、按幾下看看
 #   tools/droid.sh 連線                                               縮過的那一版，連上 tools/live.mjs 真的走一趟（tools/droid-trip.mjs）
+#   tools/droid.sh 檔案 <安裝檔>                                      要交給客人的那個檔案：裝得起來、打得開、連得到店（tools/droid-ship.sh 用的）
 # 照片直接印在紀錄裡（@@shot 名字 … @@end，中間是 base64 的 webp），因為外面拿不到這裡存的檔案。
 set -u
 cd "$(dirname "$0")/.." || exit 1
 WANT="${1:-^(login|home-jp|home-women|browse|product|wproduct|cart|me|wish)$}"; KIND=Debug; [ "$WANT" = 連線 ] && { KIND=Trial; export ZO_LIVE=https://127.0.0.1:8443; }
+FILE=""; [ "$WANT" = 檔案 ] && FILE="${2:?哪一個安裝檔}"
 SDK="${ANDROID_HOME:?要有安卓的工具}"; PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 IMAGE="system-images;android-${API:-36};google_apis;x86_64"; APP=tw.zoare.mall.test; OUT=${RUNNER_TEMP:-/tmp}/droid; mkdir -p "$OUT"
 say() { echo "── $(date -u +%H:%M:%S) $*"; }
 
+if [ -n "$FILE" ]; then APK="$FILE"; APP=tw.zoare.mall; else
 say "打包"
 ( cd android && gradle ":app:assemble$KIND" --console=plain -q ) > "$OUT/build.log" 2>&1; R=$?
 grep -E '^(e|w): |FAILURE|What went wrong|error:' "$OUT/build.log" | sed "s#file://$PWD/##" | cut -c1-300 | head -40
 [ $R = 0 ] || { tail -40 "$OUT/build.log" | cut -c1-400; say "編不過"; exit 1; }
 APK=$(ls "android/app/build/outputs/apk/${KIND,}"/*.apk | head -1); say "編好了：$(du -h "$APK" | cut -f1)"
+fi
 
 say "準備模擬器"
 command -v cwebp >/dev/null || sudo apt-get install -y -qq webp >/dev/null 2>&1
@@ -26,17 +30,30 @@ echo no | avdmanager -s create avd -f -n zo -k "$IMAGE" -d "${PHONE:-pixel_7}" >
 emulator -avd zo -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 & EMU=$!
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; kill -0 $EMU 2>/dev/null || break; sleep 3; done
 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || { tail -20 "$OUT/emu.log"; say "模擬器開不起來"; exit 1; }
-say "模擬器開好了：安卓 $(adb shell getprop ro.build.version.release | tr -d '\r')，$(adb shell wm size | tr -d '\r')，$(adb shell wm density | tr -d '\r')"
+# 換成繁體中文：客人看到的系統畫面（相簿、分享、安裝）就是這樣
+adb root >/dev/null; adb wait-for-device; adb shell 'setprop persist.sys.locale zh-TW; stop; setprop sys.boot_completed 0; sleep 3; start'
+for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; adb shell 'while ! pm path android >/dev/null 2>&1; do sleep 1; done'
+say "模擬器開好了：安卓 $(adb shell getprop ro.build.version.release | tr -d '\r')，$(adb shell wm size | tr -d '\r')，$(adb shell wm density | tr -d '\r')，$(adb shell getprop persist.sys.locale | tr -d '\r')，跑得動 $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+shot() {          # 拍一張，縮小，印出來
+  adb exec-out screencap -p > "$OUT/$1.png" && cwebp -quiet -resize "${WIDE:-540}" 0 -q "${Q:-76}" "$OUT/$1.png" -o "$OUT/$1.webp" && { echo "@@shot $1"; base64 -w 3000 "$OUT/$1.webp"; echo "@@end"; }
+}
+crash() { adb logcat -d -b crash 2>/dev/null | cut -c1-260 | head -45; adb logcat -d -s zoare:E 2>/dev/null | cut -c1-400 | tail -8; }
+if [ -n "$FILE" ]; then
+  adb install -r "$APK" | tail -1; adb logcat -b crash -c; adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'TotalTime|Error' | tr -d '\r'
+  R=1; for i in $(seq 40); do T="$(adb shell 'rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml 2>/dev/null')"; case "$T" in *連不上*) break ;; *'使用 LINE 登入'*) R=0; break ;; esac; sleep 2; done
+  sleep 3; shot ship-login; crash | grep -A12 "$APP" | head -30; [ $R = 0 ] && say "打得開，看得到登入頁" || say "打不開，或是連不到店：$(grep -oE 'text="[^"]+"' <<< "$T" | head -12 | tr '\n' ' ')"
+  adb emu kill >/dev/null 2>&1; exit $R
+fi
 if [ "$WANT" = 連線 ]; then
   C="$OUT/cert"; tools/cert.sh "$C" || { say "憑證做不出來"; exit 1; }
-  node tools/live.mjs 8443 "$C/site.pem" "$C/site.key" > "$OUT/server.txt" 2>&1 & WEB=$!
+  APK="$APK" node tools/live.mjs 8443 "$C/site.pem" "$C/site.key" > "$OUT/server.txt" 2>&1 & WEB=$!
   for i in $(seq 40); do grep -q '^開好了' "$OUT/server.txt" && break; sleep 1; done; grep -q '^開好了' "$OUT/server.txt" || { cat "$OUT/server.txt"; say "伺服器開不起來"; exit 1; }
   # 把那張憑證放進手機「使用者自己加的」裡面；瀏覽器第一次打開的歡迎畫面先關掉
-  adb root >/dev/null; adb wait-for-device; D=/data/misc/user/0/cacerts-added; adb shell mkdir -p $D; adb push "$C/ca.pem" "$D/$(openssl x509 -subject_hash_old -noout -in "$C/ca.pem").0" >/dev/null; adb shell "chown -R system:system $D; chmod 755 $D; chmod 644 $D/*; restorecon -R $D"
+  D=/data/misc/user/0/cacerts-added; adb shell mkdir -p $D; adb push "$C/ca.pem" "$D/$(openssl x509 -subject_hash_old -noout -in "$C/ca.pem").0" >/dev/null; adb shell "chown -R system:system $D; chmod 755 $D; chmod 644 $D/*; restorecon -R $D"
   adb shell 'echo "_ --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line; chmod 644 /data/local/tmp/chrome-command-line'; adb shell am set-debug-app --persistent com.android.chrome
-  adb reverse tcp:8443 tcp:8443 >/dev/null; adb install -r "$APK" | tail -1
+  adb reverse tcp:8443 tcp:8443 >/dev/null
   say "走一趟（安卓 $(adb shell getprop ro.build.version.release | tr -d '\r')，瀏覽器 $(adb shell dumpsys package com.android.chrome | grep -m1 versionName | tr -d ' \r')）"
-  node tools/droid-trip.mjs tw.zoare.mall.test "$ZO_LIVE" "$OUT" "$C/ca.pem"; R=$?
+  node tools/droid-trip.mjs tw.zoare.mall.test "$ZO_LIVE" "$OUT" "$C/ca.pem" "$APK"; R=$?
   grep -v '^開好了\|^聽在\|^聽不到' "$OUT/server.txt" | head -20; kill $WEB; adb emu kill >/dev/null 2>&1; exit $R
 fi
 adb install -r -g "$APK" | tail -1
@@ -45,12 +62,8 @@ set_ global sysui_demo_allowed 1; D="adb shell am broadcast -a com.android.syste
 $D enter >/dev/null; $D clock -e hhmm 0941 >/dev/null; $D battery -e level 100 -e plugged false >/dev/null; $D notifications -e visible false >/dev/null
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do set_ global $k 0; done
 
-shot() {          # 拍一張，縮小，印出來
-  adb exec-out screencap -p > "$OUT/$1.png" && cwebp -quiet -resize "${WIDE:-540}" 0 -q "${Q:-76}" "$OUT/$1.png" -o "$OUT/$1.webp" && { echo "@@shot $1"; base64 -w 3000 "$OUT/$1.webp"; echo "@@end"; }
-}
 ready() { for i in $(seq 90); do adb logcat -d -s zoare:I 2>/dev/null | grep -q '拍照好了' && return 0; adb logcat -d -b crash 2>/dev/null | grep -q "$APP" && return 1; sleep 0.5; done; return 1; }
 BAD=0
-crash() { adb logcat -d -b crash 2>/dev/null | cut -c1-260 | head -45; adb logcat -d -s zoare:E 2>/dev/null | cut -c1-400 | tail -8; }
 open_() {         # 名字 參數：從頭打開 app，直接到那一頁
   adb shell pm clear $APP >/dev/null; adb logcat -c; adb logcat -b crash -c
   adb shell am start -W -n $APP/tw.zoare.mall.MainActivity --es zo "$(printf %s "$2" | base64 -w0)" | grep -E 'TotalTime|Error' | tr -d '\r' | tr '\n' ' '
