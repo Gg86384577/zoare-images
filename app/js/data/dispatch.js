@@ -1815,7 +1815,9 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
     const gone = forgets(said);
     if (gone && (gone.about || gone.all || !RETRACT.test(said))) {
       const auto0 = autoRule(skills), live = skills.filter((k) => (k.on !== false || k.from) && !drop.includes(k) && k !== auto0), hits = gone.all ? live : rulesAbout(gone.about, live), kinds = hits.length || !gone.about ? [] : offKinds(`不要${gone.about}`);
-      const daily = kinds.length ? aimStops([{ text: said, mods: kinds, ever: true, how: "cancel" }], [], recurring).hits : [];
+      const row = kinds.length ? aimStops([{ text: said, mods: kinds, ever: true, how: "cancel" }], [], recurring).hits : [];
+      // 「發文那條算了」：沒有這條規矩、也沒排這一條，正好有一件在做，講的就是那一件
+      const daily = row.length || !kinds.length || /規矩|規則|技能|設定|指令/.test(said) ? row : aimStops([{ text: said, mods: kinds, how: "cancel", sure: true }], tasks.filter((x) => !stopped.some((h) => h.id === x.id)), []).hits;
       drop.push(...hits); stopped.push(...daily);
       if (!hits.length && !daily.length) missed.push({ text: said, none: true });
       continue;
@@ -1851,11 +1853,12 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
     if (takesBack(said)) { const k = latest(); if (k) drop.push(k); else missed.push({ text: said, none: true }); continue; }      // 「剛剛那句是我小孩亂按的」
     const m = RETRACT.exec(said), about = m && RETOLD.test(m[0]) ? itemsOf({ effect: "ask", what: m[1] || "", did: "" })[0] : null;
     if (about) {
-      const is = about.kinds.size || about.scope.length, k = latest(is ? (x) => (x.scope || []).some((id) => about.scope.includes(id)) || [...reachOf(x).deeds].some((id) => about.kinds.has(id)) || (Array.isArray(x.kinds) && x.kinds.some((id) => about.kinds.has(id))) : null);
+      const is = about.kinds.size || about.scope.length, only = !is && !/規則|規矩|技能|條(?!件)/.test(said);      // only＝只說「當我沒說」，沒說是規矩
+      const k = latest(only ? (x) => !x.hand && x.by !== "switch" && !(now && now - (x.at || 0) > 30 * MIN) : is ? (x) => (x.scope || []).some((id) => about.scope.includes(id)) || [...reachOf(x).deeds].some((id) => about.kinds.has(id)) || (Array.isArray(x.kinds) && x.kinds.some((id) => about.kinds.has(id))) : null);
       // 「當我沒說」：最近說的是一件事，就是那件不要了（已經開始的停下來）；最近說的是規矩，才是收回規矩
-      const newest = is || /規則|規矩|技能|條(?!件)/.test(said) ? null : tasks.filter((x) => (x.state === "draft" || (!x.from && x.state !== "cancelled" && now && now - (x.at || 0) <= 30 * MIN)) && !stopped.some((h) => h.id === x.id)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+      const newest = !only ? null : tasks.filter((x) => (x.state === "draft" || (!x.from && x.state !== "cancelled" && now && now - (x.at || 0) <= 30 * MIN)) && !stopped.some((h) => h.id === x.id)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
       if (newest && !(k?.at > newest.at)) { if (newest.state === "done") missed.push({ text: said, past: newest.title, paid: true }); else stopped.push({ id: newest.id, title: newest.title, how: newest.state === "draft" ? "drop" : "cancel" }); }
-      else if (k) drop.push(k); else missed.push({ text: said, none: true });     // 沒有可以收回的：跟他說，不要當成一件事
+      else if (k) drop.push(k); else missed.push({ text: said, ...(only ? {} : { none: true }) });     // 沒有可以收回的：跟他說，不要當成一件事
       continue;
     }
     const cool = calm(said);                              // 「自動執行先關掉我怕怕的」「我不放心，還是都問我好了」：心情和理由先拿掉

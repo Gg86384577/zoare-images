@@ -236,7 +236,7 @@ function missedSay({ text, on, idle, none, past, paid, nod, which, row, move, nv
   if (none) return { text: "現在沒有規矩可以收回", hint: "沒有動到任何東西。規矩都在「技能」裡，要改哪一條，點開它就好", icon: "info" };
   if (on) return { text: "好，照樣做", hint: "沒有停下任何一件；要先問你的，還是會先問", icon: "check" };
   if (idle) return { text: "沒有停著的事", hint: "要做什麼，直接說就好", icon: "info" };
-  if (/^(?:算了|不用了|不必了|沒事|免了|先不用|當我沒說)/.test(text)) return { text: "好，那就不動", hint: "沒有動到任何東西", icon: "check" };
+  if (/^(?:算了|不用了|不必了|沒事|免了|先不用)|當(?:作)?我?沒(?:說|講)/.test(text)) return { text: "好，那就不動", hint: doing.length ? `沒有動到任何東西。正在做的有：${doing.slice(0, 3).map((x) => `「${x}」`).join("")}${doing.length > 3 ? `等 ${doing.length} 件` : ""}，不要了就說是哪一件` : "沒有動到任何東西", icon: "check" };
   if (!doing.length) return { text: "現在沒有這種事在做", hint: `你說的「${text}」：已經做完、送出去的收不回來`, icon: "info" };
   return { text: "沒有停下任何一件", hint: `「${text}」對不上正在做的事。正在做的有：${doing.slice(0, 3).map((x) => `「${x}」`).join("")}${doing.length > 3 ? `等 ${doing.length} 件` : ""}`, icon: "info", halt: true };
 }

@@ -11,6 +11,7 @@ import { asideOf } from "./aside.js";
 import { turnOf, counted } from "./halt.js";
 import { takeDuty } from "./crew.js";
 import { takeDaily } from "./dailysay.js";
+import { forgets } from "./unclear.js";
 import { takeProjects, takeNotes } from "./memory.js";
 
 const HINT = /算了|不要|不用|不必|別|取消|作罷|沒說|沒事|停|不對|錯|更正|口誤|不是|不算|等等|等一?下|慢著|且慢|想想|想一|考慮|後悔|反悔|主意|再說|改|換|就好|才對|才是|撤|收回|不[^，,]{1,4}了|免了|cancel|nvm|never|hold|wait/i;
@@ -43,7 +44,7 @@ function actOf(t, linked = false) {
   if (notes.length || takeDuty(t).moves.length || takeDaily(t).turns.length || takeProjects(t).names.length) return notes.length ? "note" : "set";
   const k = detectSkill(t);
   if (k) return k.effect === "auto" ? "free" : "rule";
-  if ((TOPIC.test(t) && !linked) || asideOf(t) || SELF.test(t)) return "";      // 「然後群發」是一件事，光講「群發」是在說哪一件
+  if ((TOPIC.test(t) && !linked) || asideOf(t) || SELF.test(t) || /(?:規則|規矩|技能)$/.test(t)) return "";      // 「然後群發」是一件事，光講「群發」是在說哪一件
   return readSay(t).some((x) => x.mood === "do" || x.mood === "desk") ? "job" : "";
 }
 
@@ -57,6 +58,7 @@ const INNER = [
 const SLIP = /[喔啊欸]*(?:不對(?!的)|不是(?=[啦喔]|我(?:是|的?意思是))|(?:說|講|打|弄|搞|寫)錯了?|更正|口誤)(?=.)/;
 const NOT_CUT = /(?:以後|就|都|也|再|是|要|問|嗎|尺寸|金額|數量|顏色|價[錢格]|款式|號碼|地址|名字|東西|商品|帳|有|哪裡|的|會|怎麼|什麼)$/;
 function cutTurn(t, act) {
+  if (forgets(t)) return [t];                              // 「上一條規矩不要了」：是在收回規矩
   for (const re of INNER) {
     const m = re.exec(t), head = m && m.index > 1 ? t.slice(0, m.index).trim() : "";
     if (head && !NOT_CUT.test(head) && !IF.test(head) && act(head) && !halfTold(head) && !TOLD_THING.test(head)) return [head, t.slice(m.index).trim()];
@@ -277,6 +279,8 @@ export function mindOf(text, { asJob = false } = {}) {
     return true;
   };
   const gated = (k) => k.act === "job" && stepsOf(k.t).some((x) => x.gate);
+  /** 「通知小美和小安，不對，是小芳」：說了不對，可是對不出要換哪裡。「不對，先查成本」是另外一種（原本那件還要不要做），unsettled 會問 */
+  const lost = (kind, x) => { if (kind === "job" && x && !FIRST.test(x)) unsure ||= `你說「不對，${x.replace(/^(?:不對|錯了|不是|說錯了?|講錯了?)[，,\s]*/, "")}」，聽不出要改哪裡`; };
   /** 「不是三萬，是兩萬」「不是小美，是小安」：第 j 句和下一句合起來才是在改口 */
   const pair = (j) => {
     const a = rest[j], b = rest[j + 1], f = a && b && /^不是.{1,10}/.test(a.t) && /^(?:是|應該|要|改)/.test(b.t) ? fixOf(`${a.t}，${b.t}`) : null;
@@ -288,6 +292,9 @@ export function mindOf(text, { asJob = false } = {}) {
   };
   for (; i < rest.length; i++) {
     const c = rest[i], next = rest[i + 1], base = last(), t = counted(out[out.length - 1]?.t, c.t) ? null : turnOf(c.t);
+    // 「退款那條規矩，不要了」：是收回那條規矩，兩句是同一句
+    const prev = out[out.length - 1];
+    if (t?.bare && (t.off || t.no) && prev && forgets(`${prev.t}${c.t}`)) { prev.t += c.t; prev.act = ""; prev.sep = c.sep; changed = true; continue; }
     // 「明天早上九點，不對，十點發文」：時間剛出口就改，後面才說要做什麼
     if (t?.oops && base < 0 && out.length) {
       const n = out.length - 1, said = t.bare ? next?.t : t.rest, when = said && new RegExp(`^(?:${WHEN_ALL})$`).test(out[n].t.trim()) ? fixTime(out[n].t, said.replace(LEAN, "")) : null;
@@ -345,7 +352,7 @@ export function mindOf(text, { asJob = false } = {}) {
     }
     if (t.wait && t.bare) { if (next && kind === "job" && /改|換|就好|好了/.test(next.t) && fix(next.t, c.t, i + 1)) continue; if (switchOf(out[base].t) === true) { drop(base, c.t); continue; } add(c); continue; }
     if (t.wait && t.rest && !t.off && !t.oops) { if (kind === "job" && /^(?:改|換)|就好|好了/.test(t.rest) && fix(t.rest, c.t, i)) continue; add(c); continue; }      // 「等一下幫我發文」：是等一下要做的事
-    if (t.oops && t.bare) { if (next && kind === "job" && (pair(i + 1) || fix(next.t, c.t, i + 1))) continue; add(c); continue; }
+    if (t.oops && t.bare) { if (next && kind === "job" && (pair(i + 1) || fix(next.t, c.t, i + 1))) continue; if (next) lost(kind, next.t); add(c); continue; }
     const head = c.t.slice(0, c.t.length - t.rest.length).trim() || c.t;
     if (t.off && ["rule", "free", "set"].includes(kind) && AFTER_ALL.test(t.rest) && !ASKS.test(t.rest)) { drop(base, head); continue; }
     if (kind === "job" && (!t.off || t.oops || redoes(bare(out[base].t), t.rest)) && fix(t.rest, head, i)) continue;
@@ -354,6 +361,7 @@ export function mindOf(text, { asJob = false } = {}) {
       if (act(t.rest)) add({ ...c, t: t.rest });
       continue;
     }
+    if (t.oops) lost(kind, t.rest);
     add(c);
   }
   if (!changed && !unsure) return same;
