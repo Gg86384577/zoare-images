@@ -1,0 +1,274 @@
+import ObjectiveC
+import XCTest
+
+// 真的連上伺服器，走一趟客人會走的路：登入 → 逛 → 三區各買一張 → 取消 → 關掉再開 → 伺服器壞掉 → 刪除帳號。
+// 示範資料看不出來的都在這裡：加密連線接得上嗎、兩萬多件商品載得動嗎、關掉再開還是同一個人嗎、壞掉的時候說什麼、單會不會送兩次。
+// 伺服器是 tools/live.mjs（跟線上同一份程式、同一份商品檔，資料放記憶體）。tools/shots.sh 的「連線」會開好它、編一個連到它的商城，再叫這一支；照片是 live- 開頭。
+
+@MainActor final class LiveRun: XCTestCase {
+    private var app: XCUIApplication { XCUIApplication(bundleIdentifier: "tw.zoare.mall") }
+    private var tall: CGFloat { app.frame.height }
+    private var count = 0
+    private var since = Date()
+
+    func testTrip() async {
+        continueAfterFailure = true
+        hurry()
+        guard login() else { return }
+        zones()
+        if await order("jp", "IP批發", find: "雙子星") { cancel() }
+        await order("women", "女裝批發", pick: look)
+        await order("daigou", "各國代購", name: "毛絨鑰匙圈", broken: true, pick: proxy)
+        mine()
+        guard again() else { return }
+        await broken()
+        goodbye()
+    }
+
+    // MARK: 一段一段
+
+    /// 登入頁該有的都在；打錯代碼說為什麼；打對了直接進去
+    private func login() -> Bool {
+        app.launchArguments = ["-fresh"]
+        app.launch(); since = .now
+        guard see("App Review 登入", 40) else { return lost("登入頁沒有開好") }
+        lap("第一次打開到看得到登入頁")
+        for t in ["使用 LINE 登入", "使用 Apple 登入", "使用 Google 登入", "隱私權政策"] where !see(t, 2) { _ = lost("登入頁少了「\(t)」") }
+        snap("login")
+        guard tap("App Review 登入") else { return false }
+        let f = app.textFields.firstMatch
+        guard f.waitForExistence(timeout: 6) else { return lost("打代碼的那一格沒有出來") }
+        write("NOPE", f)
+        tap("登入")
+        if !see("代碼不對", 10) { _ = lost("打錯代碼沒有說") }
+        snap("wrong")
+        write(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + (ProcessInfo.processInfo.environment["CODE"] ?? ""), f)
+        since = .now
+        tap("登入")
+        guard see("搜尋商品、角色", 60) else { return lost("打對了代碼，沒有進去") }
+        lap("按登入到看得到首頁")
+        return true
+    }
+    /// 首頁三區都看得到商品
+    private func zones() {
+        for (n, name) in [("home-jp", "IP批發"), ("home-women", "女裝批發"), ("home-daigou", "各國代購")] {
+            tap(name)
+            pause(1.5)
+            if card() == nil { _ = lost("首頁的「\(name)」沒有商品") }
+            snap(n)
+        }
+    }
+    /// 找一個商品 → 放進購物車 → 結帳 → 送出 → 看訂單。broken＝送出的那一下伺服器剛好壞掉，好了再按一次
+    @discardableResult private func order(_ mark: String, _ zone: String, find: String = "", name: String = "", broken: Bool = false, pick: @MainActor () -> Bool = { true }) async -> Bool {
+        guard tab("逛逛"), tap(zone) else { return false }
+        pause(1.5)
+        if !find.isEmpty {
+            let f = app.textFields.firstMatch
+            write(find, f)
+            say("搜尋的格子裡：\(f.value ?? "")")
+            pause(1.5); snap("search")
+            f.typeText("\n"); pause(1)
+        } else if mark == "women" { for _ in 0..<3 { slide() }; snap("women-list"); for _ in 0..<3 { slide(up: true) } }
+        guard let c = card(name) else { return lost("「\(zone)」看不到商品") }
+        say("打開：\(c.label.prefix(80))")
+        c.tap()
+        pause(2); snap("\(mark)-product")
+        guard pick(), tap("加入", on: true) else { return lost("「\(zone)」放不進購物車") }
+        if !tap("去看看", most: 5, loud: false) { root(); tab("購物車") }
+        pause(1.5); snap("\(mark)-cart")
+        guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
+        snap("\(mark)-checkout")
+        if mark == "daigou" { tap("我看過了", down: 8); snap("daigou-agree") }
+        if broken {
+            await down(9)
+            tap("送出訂單")
+            if see("收到了", 6) { _ = lost("伺服器壞掉，怎麼會說收到了") }
+            snap("\(mark)-trouble")
+            say("壞掉的時候說：\(words(["忙", "沒有送出", "連不上", "再試", "再按"]))")
+            pause(7)
+        }
+        since = .now
+        guard tap("送出訂單"), see("收到了", 30) else { return lost("「\(zone)」的單沒有送出去") }
+        lap("按送出到看得到「收到了」")
+        pause(1); snap("\(mark)-paid")
+        guard tap("看訂單", down: 8), see("等你付款", 10) else { return lost("「\(zone)」的訂單打不開") }
+        pause(1); snap("\(mark)-order")
+        return true
+    }
+    /// 還沒付款的單自己取消
+    private func cancel() {
+        guard tap("取消這張訂單", down: 14), tap("取消訂單") else { return }
+        if !see("已取消", 12) { _ = lost("按了取消，沒有看到「已取消」") }
+        pause(1); snap("jp-cancelled")
+    }
+    /// 女裝：第一個顏色、第一個尺寸，加兩件
+    private func look() -> Bool {
+        guard one(["藍", "黑", "白", "米", "杏", "灰", "粉", "咖啡", "綠", "紅"], "顏色"), one(["S", "M", "F", "均碼", "L"], "尺寸") else { return false }
+        tap("加 1 件", down: 3); tap("加 1 件")
+        return true
+    }
+    /// 代購：第一個款式加一個（按加號）
+    private func proxy() -> Bool {
+        let c = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", argumentArray: ["數量"])).firstMatch
+        for _ in 0..<14 {
+            if c.exists, c.isHittable, c.frame.maxY < tall - 150 {
+                c.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap()
+                pause(0.8); say("款式選了：\(c.value ?? "")")
+                return true
+            }
+            slide()
+        }
+        return lost("找不到選幾個的地方")
+    }
+    private func mine() {
+        root(); tab("我的"); pause(2); snap("me")
+        slide(); slide(); pause(0.5); snap("me-2")
+        tab("我的商城"); pause(1.5); snap("mall")
+    }
+    /// 整個關掉再打開：不用再登入，單都還在
+    private func again() -> Bool {
+        app.terminate()
+        app.launchArguments = []
+        app.launch(); since = .now
+        guard see("搜尋商品、角色", 40) else { return lost("關掉再開，沒有直接進來") }
+        lap("關掉再開到看得到首頁")
+        tab("我的"); pause(1.5); snap("again")
+        return true
+    }
+    /// 打開的時候伺服器壞掉：說連不上、可以再試；好了按一下就進來，不用重新登入
+    private func broken() async {
+        await down(14)
+        app.terminate(); app.launch()
+        if !see("再試一次", 40) { _ = lost("伺服器壞掉，沒有「再試一次」") }
+        snap("down")
+        pause(12)
+        since = .now
+        tap("再試一次", loud: false)
+        if see("搜尋商品、角色", 40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
+    }
+    /// 刪除帳號：同一顆按鈕按兩次 → 回到登入頁、說刪掉了；再打開也不會自己登入。最後按隱私權政策
+    private func goodbye() {
+        tab("我的"); pause(1)
+        guard tap("刪除帳號", down: 18) else { return }
+        guard see("刪掉就救不回來了", 15) else { _ = lost("刪除帳號那一頁沒有出來"); return }
+        pause(0.8); snap("delete")
+        let all = app.buttons.matching(NSPredicate(format: "label == %@", argumentArray: ["刪除帳號"])).allElementsBoundByIndex
+        guard let yes = all.last(where: { $0.isHittable }) else { _ = lost("面板上沒有「刪除帳號」"); return }
+        yes.tap(); pause(0.8); snap("delete-sure")
+        since = .now
+        tap("再按一次")
+        guard see("都刪掉了", 25) else { _ = lost("刪完沒有說刪掉了"); return }
+        lap("按下去到說刪掉了")
+        pause(1); snap("deleted")
+        app.terminate(); app.launch()
+        if !see("App Review 登入", 40) { _ = lost("刪掉以後再打開，不是登入頁") }
+        tap("登入就是同意")
+        let web = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        if web.wait(for: .runningForeground, timeout: 12) { pause(5); snap("law") } else { _ = lost("按了隱私權政策，沒有打開") }
+    }
+
+    // MARK: 找東西、按東西
+
+    /// 畫面上有寫著這幾個字的東西嗎（最多等 most 秒）
+    private func see(_ text: String, _ most: Double = 8) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", argumentArray: [text])).firstMatch.waitForExistence(timeout: most)
+    }
+    /// 一模一樣的先找，沒有再找開頭一樣的
+    private func button(_ text: String, on: Bool = false) -> XCUIElement {
+        let more = on ? " AND enabled == true" : "", same = app.buttons.matching(NSPredicate(format: "label == %@" + more, argumentArray: [text])).firstMatch
+        return same.exists ? same : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@" + more, argumentArray: [text])).firstMatch
+    }
+    /// 按下去。down＝不在畫面上的話最多往下滑幾次；on＝要等到可以按；loud: false＝找不到也不算錯
+    @discardableResult private func tap(_ text: String, down: Int = 0, on: Bool = false, most: Double = 8, loud: Bool = true) -> Bool {
+        let end = Date(timeIntervalSinceNow: most)
+        var left = down
+        while true {
+            let b = button(text, on: on)
+            if b.exists, b.isHittable, down == 0 || b.frame.maxY < tall - 60 { b.tap(); pause(0.7); return true }
+            if left > 0 { left -= 1; slide() } else if Date() < end, down == 0 { pause(0.4) } else { break }
+        }
+        return loud ? lost("按不到「\(text)」") : false
+    }
+    /// 這幾個字裡第一個按得到的（顏色、尺寸每一款都不一樣）
+    private func one(_ names: [String], _ what: String) -> Bool {
+        for _ in 0..<14 {
+            for n in names { let b = app.buttons[n]; if b.exists, b.isHittable, b.frame.maxY < tall - 130 { b.tap(); pause(0.6); say("\(what)選了 \(n)"); return true } }
+            slide()
+        }
+        return lost("找不到可以選的\(what)")
+    }
+    /// 現在看得到、按得到的第一張商品卡。name＝要這一個（往下找）
+    private func card(_ name: String = "") -> XCUIElement? {
+        guard app.buttons.matching(NSPredicate(format: "label CONTAINS %@", argumentArray: ["NT$"])).firstMatch.waitForExistence(timeout: 12) else { return nil }
+        let all = app.buttons.matching(name.isEmpty ? NSPredicate(format: "label CONTAINS %@", argumentArray: ["NT$"]) : NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", argumentArray: ["NT$", name]))
+        for _ in 0..<(name.isEmpty ? 4 : 10) {
+            if let c = all.allElementsBoundByIndex.prefix(16).first(where: { $0.isHittable && $0.frame.minY > 110 && $0.frame.midY < tall - 140 }) { return c }
+            slide()
+        }
+        return nil
+    }
+    /// 換分頁。往下滑過的時候分頁列會縮起來，往回滑一下就出來；在裡面的頁沒有分頁列，要先退出來
+    @discardableResult private func tab(_ name: String) -> Bool {
+        root()
+        let b = app.tabBars.buttons[name]
+        if !(b.exists && b.isHittable) { slide(up: true) }
+        guard b.waitForExistence(timeout: 5) else { return lost("找不到分頁「\(name)」") }
+        b.tap(); pause(1)
+        return true
+    }
+    /// 一直按左上角，退到有分頁列的那一頁
+    private func root() {
+        for _ in 0..<5 {
+            if app.tabBars.firstMatch.exists { return }
+            let back = app.navigationBars.buttons.firstMatch
+            guard back.exists, back.isHittable else { return }
+            back.tap(); pause(0.9)
+        }
+    }
+    private func write(_ text: String, _ f: XCUIElement) {
+        guard f.waitForExistence(timeout: 6) else { _ = lost("找不到可以打字的格子"); return }
+        f.tap(); pause(0.8)
+        for n in ["繼續", "Continue"] where app.buttons[n].exists { app.buttons[n].tap(); pause(0.5) }          // 鍵盤第一次出來的教學
+        f.typeText(text); pause(0.4)
+    }
+    private func slide(up: Bool = false) {
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.3 : 0.72)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.72 : 0.3))
+        a.press(forDuration: 0.02, thenDragTo: b); pause(0.5)
+    }
+    private func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
+
+    // MARK: 伺服器、記下來
+
+    /// 讓伺服器假裝壞掉幾秒
+    private func down(_ s: Int) async {
+        let site = ProcessInfo.processInfo.environment["SITE"] ?? ""
+        guard let u = URL(string: "\(site)/__down?ms=\(s * 1000)") else { return }
+        do { _ = try await URLSession.shared.data(from: u) } catch { say("叫不到伺服器：\(error.localizedDescription)") }
+    }
+    /// XCTest 每按一下都會等畫面完全不動（最多一分鐘），商城有倒數、慢慢飄的商品，會等不完。這裡不等：看得到、按得到就按
+    private func hurry() {
+        guard let c = NSClassFromString("XCUIApplicationProcess") else { return }
+        let idle: @convention(block) (AnyObject) -> Void = { _ in }
+        for name in ["waitForQuiescenceIncludingAnimationsIdle:isPreEvent:", "waitForQuiescenceIncludingAnimationsIdle:"] {
+            if let m = class_getInstanceMethod(c, NSSelectorFromString(name)) { method_setImplementation(m, imp_implementationWithBlock(idle)); say("不等畫面停：\(name)") }
+        }
+    }
+    private func words(_ some: [String]) -> [String] {
+        app.staticTexts.allElementsBoundByIndex.map(\.label).filter { t in some.contains { t.contains($0) } }.map { String($0.prefix(80)) }
+    }
+    private func say(_ s: String) { print("連線：\(s)") }
+    private func lap(_ s: String) { say("\(s)，\(Int(Date().timeIntervalSince(since) * 1000)) 毫秒") }
+    /// 沒有照預期：算沒過，把畫面和上面有什麼都留下來，下次才知道要改哪裡
+    private func lost(_ why: String) -> Bool {
+        XCTFail(why); say("✗ \(why)")
+        snap("lost")
+        for l in app.debugDescription.split(separator: "\n").filter({ $0.contains("label:") }).prefix(90) { say(String(l.trimmingCharacters(in: .whitespaces).prefix(170))) }
+        return false
+    }
+    private func snap(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        count += 1
+        let url = URL(fileURLWithPath: dir).appendingPathComponent(String(format: "live-%02d-%@.png", count, name))
+        do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: url) } catch { say("照片存不起來：\(error)") }
+    }
+}

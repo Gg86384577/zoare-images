@@ -27,12 +27,14 @@ ios/
   Zoare/ QBI/     各自的頁面
   ZoareGlance/ QBIGlance/      小工具長什麼樣子（app 裡「小工具」那一頁的預覽也用這份）
   ZoareWidgets/ QBIWidgets/    小工具本身
-  QBITests/       把小工具真的放到模擬 iPhone 的桌面上、真的按；看嘿 Siri 的句子登記好了沒
+  QBITests/       HomeScreen：把小工具真的放到模擬 iPhone 的桌面上、真的按；看嘿 Siri 的句子登記好了沒
+                  LiveRun：真的連上伺服器走一趟（登入、三區下單、取消、關掉再開、伺服器壞掉、刪除帳號）
   Config/         Info.plist、權限
   Packs/          打包出來的東西，不進 git
 tools/
   build.mjs       打包大腦、商品資料、照片
   shots.sh        在 Mac 上編好、打開模擬器、一頁一頁拍照（要拍哪些：shots.txt、shots-desk.txt）
+  live.mjs        給模擬器連的伺服器：跟線上同一份程式、同一份商品檔，資料放記憶體
   fonts.py        重做字型檔
 ```
 
@@ -47,7 +49,7 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 ```
 
 推上 GitHub 會自動做同樣的事（`.github/workflows/ios.yml`）：先測規則，再用 GitHub 的 Mac 編譯、拍照，照片印在紀錄裡。
-提交說明寫一行「拍照：名字|名字」就只拍那幾頁；寫了「桌面」會把小工具放到桌面上真的按一次、看嘿 Siri 的句子登記好了沒，寫了「正式版」會多編一次真的 iPhone 用的版本。
+提交說明寫一行「拍照：名字|名字」就只拍那幾頁；寫了「桌面」會把小工具放到桌面上真的按一次、看嘿 Siri 的句子登記好了沒；寫了「連線」會讓商城真的連上伺服器走一趟；寫了「正式版」會多編一次真的 iPhone 用的版本。
 
 ## 示範和正式
 

@@ -5,6 +5,7 @@
 # 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
 # 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
 # 字裡有「桌面」：最後再把兩個 app 的小工具真的放到模擬器的桌面上、真的按一下，再看嘿 Siri 的句子登記好了沒（ios/QBITests），照片是 q-home-、home-、q-siri- 開頭。
+# 字裡有「連線」：在這台 Mac 上開一個跟線上一樣的伺服器（tools/live.mjs，兩萬多件商品），讓模擬 iPhone 真的登入、下單、刪除帳號（ios/QBITests/LiveRun.swift），照片是 live- 開頭。
 # 字裡有「正式版」：最後再編一次真的 iPhone 用的正式版（不簽名、不能裝），看編不編得過、多大。
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -18,10 +19,10 @@ xcrun simctl list devices available | grep -qF "    $SIM (" || SIM="$(xcrun simc
 echo "用這一支拍：${SIM}"
 ( xcrun simctl boot "$SIM" 2>/dev/null; xcrun simctl bootstatus "$SIM" -b >/dev/null; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
-BROKE=0
+BROKE=0 SITE=""          # SITE＝商城要連的伺服器；空的就是示範版
 # 小工具跟 app 共用一個資料夾，要簽過名才拿得到：模擬器用「本機自己簽」就好，不用開發者帳號。這台 Mac 簽不起來就不簽（其他畫面照樣拍得到）
 SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
-build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
+build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO ZO_LIVE="$SITE" "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
 for scheme in ZOARE QBI; do
   build "$scheme"; CODE=$?
   if [ $CODE != 0 ] && grep -qiE "development team|provisioning profile|signing certificate|requires signing|require signing|CodeSign failed|Command CodeSign" "ios/build/$scheme.txt"; then
@@ -81,20 +82,36 @@ shoot() {
 [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && shoot QBI tw.zoare.qbibot tools/shots-desk.txt
 echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
 [ $SLOW -gt 2 ] && BAD=1
-# 小工具真的放到桌面上（手機先換成繁體中文，跟客人的一樣）。桌面的樣子每一版 iPhone 都不同，找不到按鈕不算整份失敗，但會寫出來
-home() {
+# 手機換成繁體中文，跟客人的一樣（要重開）
+TW=""
+taiwan() {
+  [ -z "$TW" ] || return 0; TW=1
   xcrun simctl spawn "$SIM" defaults write -g AppleLanguages -array zh-Hant-TW </dev/null; xcrun simctl spawn "$SIM" defaults write -g AppleLocale -string zh_TW </dev/null
+  # 鍵盤第一次出來的教學不要跳
+  xcrun simctl spawn "$SIM" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true </dev/null
   xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b >/dev/null
   xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+}
+# 跑 ios/QBITests 裡的一支。$1＝哪一支、$2＝裡面有幾個、$3＝最多等幾個 6 秒。做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
+trial() {
+  local out="ios/build/$1.txt" job t over=0
+  TEST_RUNNER_SHOTS="$PWD/$OUT" TEST_RUNNER_SITE="$SITE" TEST_RUNNER_CODE="${CODE:-}" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -only-testing:"QBITests/$1" -configuration Debug -sdk iphonesimulator \
+    -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > "$out" 2>&1 &
+  job=$!; MOST=0
+  for ((t = 0; t < $3 && over < 6; t++)); do
+    kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed $2 test" "$out" && over=$((over + 1))
+    local now; now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ { print $1; exit }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
+  done
+  kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "花太久，先停：$1"; }
+}
+# 小工具真的放到桌面上。桌面的樣子每一版 iPhone 都不同，找不到按鈕不算整份失敗，但會寫出來
+home() {
+  taiwan
   local built=ios/build/dd/Build/Products/Debug-iphonesimulator; [ -d "$built/ZOARE.app" ] && xcrun simctl install "$SIM" "$built/ZOARE.app"
   xcrun simctl privacy "$SIM" grant microphone tw.zoare.qbibot
-  TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" \
-    -derivedDataPath ios/build/dd -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > ios/build/home.txt 2>&1 &
-  # 三個都做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
-  local job=$! t over=0; for ((t = 0; t < 150 && over < 6; t++)); do kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed 3 tests" ios/build/home.txt && over=$((over + 1)); done
-  kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "放小工具花太久，先停"; }
-  grep -E "桌面：|error: |\*\* TEST|with [0-9]+ failure" ios/build/home.txt | cut -c1-260 | head -160
-  grep -q "，沒有跳出來" ios/build/home.txt && { echo "小工具按了，app 沒有跳出來"; BAD=1; }
+  trial HomeScreen 3 150
+  grep -E "桌面：|error: |\*\* TEST|with [0-9]+ failure" ios/build/HomeScreen.txt | cut -c1-260 | head -160
+  grep -q "，沒有跳出來" ios/build/HomeScreen.txt && { echo "小工具按了，app 沒有跳出來"; BAD=1; }
   local id d
   for id in tw.zoare.qbibot tw.zoare.mall; do
     echo "小工具和 app 共用的資料夾：${id}"; d="$(xcrun simctl get_app_container "$SIM" "$id" groups 2>/dev/null | awk '{ print $NF }' | head -1)"; [ -d "$d/glance" ] && ls -la "$d/glance" | head -20
@@ -102,6 +119,33 @@ home() {
   xcrun simctl spawn "$SIM" log show --style compact --last 12m --predicate 'process == "QBIWidgets" OR process == "ZoareWidgets" OR (process == "chronod" AND eventMessage CONTAINS "tw.zoare" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
 }
 [[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
+# 真的連上伺服器走一趟。app 只肯連加密的網址，所以自己做一張憑證，只裝進模擬器；app 本身什麼都不用改
+live() {
+  local d=ios/build/live built=ios/build/dd/Build/Products/Debug-iphonesimulator web t small; mkdir -p "$d"
+  printf '[req]\ndistinguished_name=n\nprompt=no\n[n]\nCN=ZOARE test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n[site]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$d/c.cnf"
+  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config "$d/c.cnf" -extensions ca -keyout "$d/ca.key" -out "$d/ca.pem" 2>/dev/null &&
+    openssl req -newkey rsa:2048 -nodes -sha256 -config "$d/c.cnf" -subj "/CN=localhost" -keyout "$d/site.key" -out "$d/site.csr" 2>/dev/null &&
+    openssl x509 -req -sha256 -days 30 -in "$d/site.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -set_serial 2 -extfile "$d/c.cnf" -extensions site -out "$d/site.pem" 2>/dev/null || { echo "連線：憑證做不出來"; BAD=1; return; }
+  node tools/live.mjs 8443 "$d/site.pem" "$d/site.key" > "$d/server.txt" 2>&1 & web=$!
+  for ((t = 0; t < 40; t++)); do grep -q "開好了" "$d/server.txt" && break; sleep 1; done
+  CODE="$(sed -n 's/^開好了 //p' "$d/server.txt" | head -1)"; [ -n "$CODE" ] || { echo "連線：伺服器開不起來"; cat "$d/server.txt"; BAD=1; kill $web 2>/dev/null; return; }
+  SITE=https://localhost:8443; build ZOARE || { echo "連線：編不過"; tail -25 ios/build/ZOARE.txt; BAD=1; kill $web; SITE=""; return; }
+  taiwan
+  xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
+  xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
+  trial LiveRun 1 150
+  grep -E "連線：|error: |\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | cut -c1-300 | head -300
+  grep -q "with 0 failures" ios/build/LiveRun.txt || { echo "連線：這一趟沒有走完"; BAD=1; }
+  echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
+  # 最小支的 iPhone：登入頁的三顆按鈕、下面的小字放得下嗎
+  small="$(xcrun simctl create zoare-small "iPhone SE (3rd generation)" 2>/dev/null)" && {
+    xcrun simctl boot "$small"; xcrun simctl bootstatus "$small" -b >/dev/null; xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" "$built/ZOARE.app"
+    xcrun simctl launch "$small" tw.zoare.mall -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1; xcrun simctl delete "$small"
+  }
+  echo "伺服器這邊看到的："; curl -s --cacert "$d/ca.pem" "$SITE/__log"; grep -v "開好了" "$d/server.txt" | head -20 | cut -c1-300
+  kill $web; SITE=""
+}
+[[ "連線" =~ ${ONLY:-^$} ]] && live
 # 真的 iPhone 用的正式版：跟上面拍照用的不一樣（最佳化、另一種晶片、拍照用的那幾段都拿掉），所以要另外編一次才知道過不過
 real() {
   local scheme app code
