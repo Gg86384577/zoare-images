@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
@@ -45,8 +47,10 @@ val TAB = 74.dp                                                            // �
 /** Load<Home>("home") { m -> … }：資料變了自己重新問一次。first＝手上已經有的第一份 */
 @Composable inline fun <reified T : Any> Load(name: String, args: Args = emptyMap(), first: T? = null, noinline content: @Composable (T) -> Unit) = LoadBy(remember { serializer<T>() }, name, args, first, content)
 @Composable fun <T : Any> LoadBy(how: KSerializer<T>, name: String, args: Args, first: T?, content: @Composable (T) -> Unit) {
-    val shell = LocalShell.current; var model by remember(name) { mutableStateOf(shell.peek(how, name, args) ?: first) }; var fault by remember { mutableStateOf<String?>(null) }; var again by remember { mutableIntStateOf(0) }
+    val shell = LocalShell.current; var model by remember(name) { mutableStateOf(shell.peek(how, name, args) ?: first) }; var fault by remember { mutableStateOf<String?>(null) }; var again by remember { mutableIntStateOf(0) }; val seen by rememberUpdatedState(LocalSeen.current)
     LaunchedEffect(name, args, shell.tick, again) {
+        // 大腦一次只做一件事：看不到的頁（別的分頁、疊在下面的）晚一點再問，讓看得到的這一頁先拿到。一露臉就馬上問
+        if (model != null && !seen) withTimeoutOrNull(700) { snapshotFlow { seen }.first { it } }
         try { val next = shell.brain.decode(how, shell.brain.text(name, args)); shell.forget(name, args); if (next != model) model = next; fault = null
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { if (model == null) fault = (e as? BrainFault)?.text ?: "這一頁的資料讀不出來，請再試一次。" }

@@ -91,9 +91,9 @@ class Brain(private val phone: Phone, live: String?, plans: Boolean, private val
     }
     suspend inline fun <reified T> view(name: String, args: Args = emptyMap()): T = decode(serializer<T>(), text(name, args))
     /** 做一件事：加入購物車、送出訂單… */
-    suspend fun act(name: String, args: Args = emptyMap()): String = wait { id -> run("ZO_ACT(${quote(id)},${quote(name)},${quote(jsonOf(args).toString())})") }
+    suspend fun act(name: String, args: Args = emptyMap()): String = wait { id -> "ZO_ACT(${quote(id)},${quote(name)},${quote(jsonOf(args).toString())})" }
     suspend inline fun <reified T> ask(name: String, args: Args = emptyMap()): T = decode(serializer<T>(), act(name, args))
-    suspend fun boot(args: Args = emptyMap()): String = wait { id -> run("ZO_BOOT(${quote(id)},${quote(jsonOf(args).toString())})") }
+    suspend fun boot(args: Args = emptyMap()): String = wait { id -> "ZO_BOOT(${quote(id)},${quote(jsonOf(args).toString())})" }
     /** 換了一頁：規則會看現在在哪（看訂單的時候更新得勤一點） */
     fun stand(route: String, params: Args, depth: Int) { scope.launch { ready.join(); run("ZO_STAND(${quote(jsonOf(mapOf("route" to route, "params" to params, "depth" to depth)).toString())})") } }
     /** app 到背後去／回到前面 */
@@ -101,16 +101,18 @@ class Brain(private val phone: Phone, live: String?, plans: Boolean, private val
     fun close() { scope.launch { js.close() }.invokeOnCompletion { scope.cancel(); thread.shutdown() } }
 
     suspend fun <T> decode(how: DeserializationStrategy<T>, text: String): T = withContext(Dispatchers.Default) { json.decodeFromString(how, text) }
-    private suspend fun wait(start: suspend (String) -> Unit): String {
+    /** 規則做完會叫 done。連叫都叫不起來（檔案壞了、規則出錯）就直接說不行，不要一直等下去 */
+    private suspend fun wait(code: (String) -> String): String {
         val got = CompletableDeferred<String>()
-        withContext(line) { ready.join(); val id = "s${++seq}"; waits[id] = got; start(id) }
+        withContext(line) { ready.join(); val id = "s${++seq}"; waits[id] = got; if (!go(code(id))) waits.remove(id)?.completeExceptionally(BrainFault("這件事做不了，請把 app 關掉再打開一次。")) }
         return got.await()
     }
 
     /* ---------- 打開大腦 ---------- */
 
     private fun quote(s: String) = JsonPrimitive(s).toString()
-    private suspend fun run(code: String): String? = try { js.evaluate<Any?>(code) as? String } catch (e: CancellationException) { throw e } catch (e: Exception) { phone.log(true, "大腦出錯：${e.message}"); null }
+    private suspend fun run(code: String): String? { var out: String? = null; go(code) { out = it as? String }; return out }
+    private suspend fun go(code: String, got: (Any?) -> Unit = {}): Boolean = try { got(js.evaluate<Any?>(code)); true } catch (e: CancellationException) { throw e } catch (e: Exception) { phone.log(true, "大腦出錯：${e.message}"); false }
 
     private suspend fun open() {
         js = QuickJs.create(line).apply { maxStackSize = 12L shl 20 }

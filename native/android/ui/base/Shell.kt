@@ -179,7 +179,7 @@ data class SignIn(val way: String, val want: String = "in")
     suspend fun act(name: String, args: Args = emptyMap()): String? = try { brain.act(name, args) } catch (e: BrainFault) { say(e.text, "alert"); null }
     suspend inline fun <reified T> ask(name: String, args: Args = emptyMap()): T? = act(name, args)?.let { try { json.decodeFromString<T>(it) } catch (_: Exception) { null } }
     /** 做一件事；不行的話原因交給那一頁自己寫在旁邊 */
-    suspend inline fun <reified T> attempt(name: String, args: Args = emptyMap()): Pair<T?, String?> = try { brain.ask<T>(name, args) to null } catch (e: BrainFault) { null to e.text }
+    suspend inline fun <reified T> attempt(name: String, args: Args = emptyMap()): Pair<T?, String?> = try { brain.ask<T>(name, args) to null } catch (e: BrainFault) { null to e.text } catch (e: CancellationException) { throw e } catch (_: Exception) { null to "這件事沒做成，請再試一次。" }
     fun run(name: String, args: Args = emptyMap()) = scope.launch { act(name, args) }
     fun tapToast(t: Toast) { toast = null; if (t.run != null) t.run.invoke() else t.tap?.let { run("toastTap", argsOf("id" to it)) } }
     fun copy(text: String, say: String = "已複製") { kit.copy(text); say(say, "copy") }
@@ -213,8 +213,8 @@ data class SignIn(val way: String, val want: String = "in")
     private var painting = false; private var stale = false
     /** 顏色、分頁上的數字重拿一次，然後叫每一頁重新問 */
     private suspend fun paint() {
-        try { theme = Theme.of(brain.view<Theme.Raw>("theme")) } catch (_: BrainFault) {}
-        try { badges = brain.view<Map<String, Int>>("tabs") } catch (_: BrainFault) {}
+        try { theme = Theme.of(brain.view<Theme.Raw>("theme")) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        try { badges = brain.view<Map<String, Int>>("tabs") } catch (e: CancellationException) { throw e } catch (_: Exception) {}
         if (badges[tab] == HIDDEN) toTab(home)                                 // 人在那個分頁上的時候它不見了（VIP 到期）：回首頁
         tick++
     }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 每一牌手機會自己切成圓的、方的、水滴的：logo 放在中間一定看得到的地方 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon" />
+    <foreground><inset android:drawable="@drawable/icon_face" android:inset="16.67%" /></foreground>
+</adaptive-icon>

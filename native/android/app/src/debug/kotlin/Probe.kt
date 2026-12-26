@@ -1,0 +1,59 @@
+package tw.zoare.mall
+
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.util.Base64
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
+import tw.zoare.mall.brain.argsOf
+import tw.zoare.mall.brain.json
+
+/** 只有測試版有：從電腦那邊打開的時候帶著「先做什麼、先去哪一頁」，好拍照（tools/droid.sh）。寫法跟 iPhone 用的 tools/shots.txt 一樣，整行先轉成 base64 放在 zo 裡面 */
+internal object Probe {
+    private fun words(i: Intent) = i.getStringExtra("zo")?.let { Regex("""'([^']*)'|(\S+)""").findAll(String(Base64.decode(it, Base64.DEFAULT))).map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }.toList() }.orEmpty()
+    private fun List<String>.of(k: String) = indexOf(k).takeIf { it >= 0 }?.let { getOrNull(it + 1) }
+    fun has(i: Intent) = i.hasExtra("zo")
+    /** 電腦那邊問「現在畫面上有什麼、在哪裡」：把旁白唸得到的每一塊報出去，它就知道要按哪裡 */
+    fun watch(a: Activity) = ContextCompat.registerReceiver(a, object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val n = i.getStringExtra("n") ?: return; val all = a.window.decorView; val wide = all.width.toFloat(); val high = all.height.toFloat()
+            for (r in roots(all)) for (x in r.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)) {
+                val b = x.boundsInWindow; if (!x.layoutInfo.isPlaced || b.width <= 0 || b.height <= 0 || b.right <= 0 || b.bottom <= 0 || b.left >= wide || b.top >= high) continue
+                val s = x.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ") ?: x.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text } ?: continue
+                Log.i("zoare-ui", "$n|${s.replace('\n', ' ').replace('|', ' ')}|${b.left.toInt()} ${b.top.toInt()} ${b.right.toInt()} ${b.bottom.toInt()}")
+            }
+            Log.i("zoare-ui", "$n|完")
+        }
+    }, IntentFilter("tw.zoare.LOOK"), ContextCompat.RECEIVER_EXPORTED)
+    private fun roots(v: View): List<RootForTest> = (if (v is RootForTest) listOf(v) else emptyList()) + if (v is ViewGroup) (0 until v.childCount).flatMap { roots(v.getChildAt(it)) } else emptyList()
+    suspend fun before(shell: Shell, i: Intent) {
+        val w = words(i); val way = if ("-signed" in w) "line" else w.of("-way") ?: return
+        shell.brain.boot(argsOf("start" to "")); shell.act("demoLogin", argsOf("way" to way))
+    }
+    suspend fun after(shell: Shell, i: Intent) {
+        val w = words(i)
+        if (shell.stage == Shell.Stage.Inside) {
+            shell.old = null
+            w.of("-do")?.let { for (x in json.parseToJsonElement(it).jsonArray) shell.act(x.jsonArray[0].jsonPrimitive.content, x.jsonArray.getOrNull(1)?.jsonObject.plain()) }
+            w.of("-screen")?.let { name ->
+                var p = w.of("-params")?.let { json.parseToJsonElement(it).jsonObject.plain() } ?: emptyMap()
+                w.of("-nth")?.let { n -> p = p + ("id" to json.parseToJsonElement(shell.brain.text("orders", argsOf("status" to "all"))).jsonObject["list"]!!.jsonArray[n.toInt()].jsonObject["id"]!!.jsonPrimitive.content) }
+                shell.go(name, p)
+            }
+            w.of("-open")?.let { delay(600); shell.panel = it }
+            delay(400); shell.toast = null
+        }
+        delay(2500); Log.i("zoare", "拍照好了")          // 圖片都進來了
+    }
+}

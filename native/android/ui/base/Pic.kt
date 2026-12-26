@@ -48,6 +48,8 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
         val all = kept.entries.iterator(); while (used > most && all.hasNext()) { val e = all.next(); if (e.key == k) break; used -= size(e.value); all.remove() }
     }
     private fun size(im: ImageBitmap) = im.width * 4L * im.height
+    /** 手機記憶體不夠了：畫面上正在用的還在，其他的放掉 */
+    @Synchronized fun drop() { kept.clear(); used = 0 }
     suspend fun load(src: String, px: Int): ImageBitmap? {
         ready(src, px)?.let { return it }
         if (src.isEmpty()) return null

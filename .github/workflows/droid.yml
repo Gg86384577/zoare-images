@@ -1,0 +1,35 @@
+# 安卓 app：規則、畫面跟 iPhone 版同一套 → 在雲端打包、開模擬器拍照、按幾下看看
+name: Android app
+on:
+  push:
+    branches: ["claude/modest-feynman-4vc1t7"]
+    paths: ["native/android/**", "native/brain/**", "native/tools/droid.sh", "native/tools/kotlin.mjs", "native/tools/build.mjs", "app/js/**", ".github/workflows/droid.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: droid-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: 安卓
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: droid-${{ hashFiles('native/android/**/*.kts') }}
+          restore-keys: droid-
+      - run: npm ci --no-audit --no-fund && npm run build && node tools/kotlin.mjs
+        working-directory: native
+      # 只想拍幾頁的時候，提交說明裡寫一行「安卓拍照：名字|名字」（對 tools/shots.txt 的名字）；沒寫就拍最常看的那幾頁
+      - run: tools/droid.sh "$(git log -1 --format=%B | sed -n 's/^安卓拍照：//p' | head -1)"
+        working-directory: native
