@@ -535,6 +535,7 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 | --- | --- |
 | 客人登入 | LINE：原本的那一條，回到 `/app/?t=…`。Google、Apple：`GET /shop/auth/google|apple` → 回到 `/app/?k=…`，再用 `POST /shop/auth/enter` 換代號（見〈三種登入〉）。代號存在 `localStorage` 的 `zo_t` |
 | 帳號（`app-who.js`） | `GET /shop/auth/ways` 可以用哪幾種、`POST /shop/auth/link` 合在一起、`/unlink` 拿掉一種、`/delete` 刪除帳號 |
+| App Store 審查（`app-review.js`） | `POST /shop/auth/code` 用代碼登入。這個帳號做的事都放在資料庫的 `rv:` 那一區，不會動到真的訂單、不傳 LINE；只有 iPhone 的登入頁看得到 |
 | 通知（`app-inbox.js`） | 沒有 LINE 的客人，本來要傳到 LINE 的話放在 `GET /shop/app` 的 `notes`；`POST /shop/seen` 看過了 |
 | 商品 | `/shop/catalog`、`/shop/hot`、`/shop/clr`、`/shop/pools`、`/shop/specs`、`/women/app.json`、`/daigou/api/products` |
 | 客人自己的資料 | `GET /shop/app`：會員、購物金、訂單、湊單進度、付款資料（不含進價、廠商名、品番） |

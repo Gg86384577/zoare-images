@@ -6,6 +6,7 @@
 //      → { say }     示範版：不會真的去登入，只說一句
 //   signBack { url }｜{ apple: { id, code, name } }｜{ stop: true } 他自己關掉了
 //      → { open: true } 重新打開 app 就進去了｜{ join: true } 接著看要不要合在一起（joinLook）｜{ say } 沒有成功，為什麼
+// 還有一種只給 App Store 審查的人：codeIn { code }（伺服器那一半在 app-review.js）。伺服器沒開的話，封面上就沒有這一行。
 import { LIVE } from "../../../app/js/config.js";
 import { restart } from "../../../app/js/core/app.js";
 import { wait } from "../../../app/js/core/dom.js";
@@ -31,17 +32,20 @@ export const demoSigned = () => !!localStorage.getItem(DEMO);
 let came = "";                                 // 示範版：剛剛按了哪一種進來的
 /** 示範資料放好之後：剛登入進來的，記下是哪一種。回傳要接著問他的 */
 export function demoEnter() { const next = came ? demoSign(came) : null; came = ""; return next?.ask === "old" ? ASK_OLD : null; }
-/** 正式版：伺服器現在開了哪幾種登入（Apple 在手機上要設的跟網頁不一樣，所以另外問）。先用上次知道的，問到不一樣再換；第一次打開最多等兩秒半 */
+/** 正式版：伺服器現在開了哪幾種登入（Apple 在手機上要設的跟網頁不一樣，所以另外問；code＝審查用的代碼）。先用上次知道的，問到不一樣再換；第一次打開最多等兩秒半 */
 export function knowWays() {
-  const known = localStorage.getItem(KNOWN), use = (list) => { LIVE.ways = WAYS.map((w) => w[0]).filter((w) => w === "line" || list.includes(w)); return LIVE.ways.join(" "); };
+  const all = [...WAYS.map((w) => w[0]), "code"], known = localStorage.getItem(KNOWN);
+  const use = (list) => { const on = all.filter((w) => w === "line" || list.includes(w)); LIVE.ways = on.filter((w) => w !== "code"); LIVE.code = on.includes("code"); return on.join(" "); };
   const was = use((known || "").split(" "));
-  const asking = ask("/shop/auth/ways?app=1", { ms: 8000 }).then((r) => { const now = use(WAYS.map((w) => w[0]).filter((w) => r[w])); localStorage.setItem(KNOWN, now); if (now !== was) globalThis.ZO_CHANGED(); }).catch(() => { /* 連不上：封面會另外說 */ });
+  const asking = ask("/shop/auth/ways?app=1", { ms: 8000 }).then((r) => { const now = use(all.filter((w) => r[w])); localStorage.setItem(KNOWN, now); if (now !== was) globalThis.ZO_CHANGED(); }).catch(() => { /* 連不上：封面會另外說 */ });
   return known ? null : Promise.race([asking, wait(2500)]);
 }
+/** 給 App Store 審查的人：寫清楚是給誰的，一般客人才不會以為自己少了一組代碼 */
+const REVIEW = { label: "App Review 登入", title: "App Review 登入", text: "這是給 App Store 審查人員用的。一般客人請用前一頁的按鈕登入，不需要代碼。", field: "代碼", yes: "登入", busy: "登入中…" };
 /** 封面上的字和按鈕 */
 function cover({ why = "", say = "", offline = "" } = {}) {
   const v = loginView({ have: haveNow(), last: lastWay(), why, say, offline, live: !!LIVE });
-  return { title: v.title, note: v.note, ways: v.ways.map(({ way, label, busy }) => ({ way, label, busy })), retry: v.retry, demo: v.demo, law: LIVE ? { agree: LAW.agree, name: LAW.name, url: at(LAW.path) } : null };
+  return { title: v.title, note: v.note, ways: v.ways.map(({ way, label, busy }) => ({ way, label, busy })), retry: v.retry, demo: v.demo, law: LIVE ? { agree: LAW.agree, name: LAW.name, url: at(LAW.path) } : null, code: LIVE?.code && !v.retry ? REVIEW : null };
 }
 
 /* ------------------------------------------------------------------ 兩個帳號合在一起 */
@@ -104,6 +108,12 @@ export const whoActs = {
     if (!back?.k) return { say: whySay(back?.e || "fail", mine.way, true) };
     holdJoin(back);
     return { join: true };
+  },
+
+  /** App Store 審查的人打代碼進來：對的話自己重新打開；不對回傳 { say 為什麼 } */
+  codeIn: async ({ code = "" }) => {
+    if (!LIVE) return null;
+    try { const { t } = await ask("/shop/auth/code", { body: { code }, ms: 40000 }); return (await server()).enter(t) ? null : { say: "沒有登入成功，請再試一次" }; } catch (e) { return { say: e.message }; }
   },
 
   /** 合之前先看：{ say 要問他的 }｜{ said 說一句就好 }｜{ again }｜{ stop }｜{} 不用問，已經合好、正在重新打開 */

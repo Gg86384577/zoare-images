@@ -6,8 +6,10 @@ import Foundation
 struct Cover: Decodable, Equatable {
     struct Way: Decodable, Equatable, Identifiable { var way: String, label: String, busy: String; var id: String { way } }
     struct Law: Decodable, Equatable { var agree: String, name: String, url: String }
+    struct Code: Decodable, Equatable, Identifiable { var label: String, title: String, text: String, field: String, yes: String, busy: String; var id: String { label } }
     var title: String, note: String, ways: [Way], retry: String, demo: String
     var law: Law?                                // 隱私權政策整頁的網址；示範版沒有
+    var code: Code?                              // App Store 審查的人用代碼登入；伺服器沒開就沒有
 }
 /// 一則通知：parts 內容（link 的可以點）；go 按了去哪一頁
 struct Note: Decodable, Equatable, Identifiable {

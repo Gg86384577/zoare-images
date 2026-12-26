@@ -64,6 +64,8 @@ export async function mallIdOf(env, uid) {
   const kept = MOVED.get(uid) || (env.SESSIONS ? await kvGet(env, "mla:" + uid) : null);
   return MALL_ID.test(kept || "") ? kept : await codeOf(env, uid);
 }
+/** 一開始算出來的那個代號（沒有搬過家的都是它） */
+export { codeOf as mallCode };
 async function codeOf(env, uid) {
   const key = await crypto.subtle.importKey("raw", enc(env.LINE_CHANNEL_SECRET + ":mall"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc(uid)));

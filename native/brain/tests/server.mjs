@@ -9,6 +9,7 @@ import { handleMallApi } from "../../../app-mall.js";
 import { handleWishApi } from "../../../app-wish.js";
 import { holdPush, forgetRecent, WAIT } from "../../../app-inbox.js";
 import { tallyReset } from "../../../app-tally.js";
+import { handleReview, reviewHash, reviewRoom } from "../../../app-review.js";
 import { pubKey } from "../../../mask.js";
 
 export const HOST = "https://shop.test", ANN = "U" + "a".repeat(32), BEA = "U" + "b".repeat(32), OWNER = "U" + "d".repeat(32);
@@ -26,10 +27,12 @@ export async function jwt(way, sub, nonce, more = {}) {
   return `${body}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keys.privateKey, new TextEncoder().encode(body))).toString("base64url")}`;
 }
 
-export function server({ ways = true } = {}) {
+/** App Store 審查用的代碼（server({ review: true }) 才有開） */
+export const CODE = "ABCDE-23456-FGHJK-789MN", REVIEW = await reviewHash(CODE);
+export function server({ ways = true, review = false } = {}) {
   const m = new Map(Object.entries({ owner: OWNER, bank: "測試銀行 000-0000-0000", linepay: "測試", rates: JSON.stringify({ JPY: 0.21, CNY: 4.9 }), "dg:seeded": "1", "dg:idx": "[]", "dg:rates": JSON.stringify({ manual: { JPY: 0.22 }, day: "2099-01-01" }),
     ["tier:" + ANN]: "vip", ["tx:" + ANN]: String(Date.now() + 20 * 864e5), ["wn:" + ANN]: "小安", ["wn:" + BEA]: "小貝" })), meta = new Map();
-  const env = { LINE_CHANNEL_SECRET: "test", ...(ways ? { GOOGLE_CLIENT_ID: "g-client", APPLE_APP_IDS: "tw.test.app" } : {}), SESSIONS: {
+  const env = { LINE_CHANNEL_SECRET: "test", ...(review ? { APP_REVIEW: REVIEW, APP_REVIEW_UNTIL: "2099-12-31" } : {}), ...(ways ? { GOOGLE_CLIENT_ID: "g-client", APPLE_APP_IDS: "tw.test.app" } : {}), SESSIONS: {
     get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
     put: async (k, v, o) => { m.set(k, v instanceof ReadableStream ? await new Response(v).text() : String(v)); if (o?.metadata) meta.set(k, o.metadata); }, delete: async (k) => { m.delete(k); },
     getWithMetadata: async (k) => ({ value: m.has(k) ? new Response(m.get(k)).body : null, metadata: meta.get(k) || null }),
@@ -40,9 +43,10 @@ export function server({ ways = true } = {}) {
   const deps = { loadCatalog: async () => ITEMS, isExpired: () => false, displayName: async (e, u) => m.get("wn:" + u) || "小安", lineApi: async (e, path, body) => { const held = await holdPush(env, path, body); if (!held) say(body); return held?.res || { ok: true }; }, ver: "t", catStamp: async () => "t", gap: 0 };
   /** LINE 這一次登入的是誰；how(路徑)：""＝正常｜"dead"＝沒送到｜"lost"＝做完了、回應沒回來｜"busy"＝在忙｜"slow"＝慢半秒才回 */
   const s = { m, env, sent, line: ANN, how: () => "", asked: [], ids: () => [...m.keys()] };
-  const serve = async (rq) => {
-    const p = new URL(rq.url).pathname, r = p.startsWith("/admin") ? await handleAdmin(rq, env, ctx, deps) : p.startsWith("/women") ? handleWomen(rq) : p.startsWith("/daigou") ? await handleDaigou(rq, env, ctx, deps)
-      : (await handleAppApi(rq.clone(), env, ctx, deps)) || (await handleWho(rq.clone(), env, ctx, deps)) || (await handleMallApi(rq.clone(), env, ctx, deps)) || (await handleWishApi(rq.clone(), env, ctx, deps)) || (await handleShop(rq, env, ctx, deps));
+  const serve = async (rq) => {                             // 順序跟 worker.js 一樣
+    const url = new URL(rq.url), p = url.pathname, room = await reviewRoom(rq, env, url), e = room ? room.env : env, d = room ? { ...deps, lineApi: room.lineApi } : deps;
+    const r = p.startsWith("/admin") ? await handleAdmin(rq, env, ctx, deps) : p.startsWith("/women") ? handleWomen(rq) : p.startsWith("/daigou") ? await handleDaigou(rq, e, ctx, d)
+      : (await handleReview(rq.clone(), env, ctx, deps, url, room)) || (await handleAppApi(rq.clone(), e, ctx, d)) || (await handleWho(rq.clone(), e, ctx, d)) || (await handleMallApi(rq.clone(), e, ctx, d)) || (await handleWishApi(rq.clone(), e, ctx, d)) || (await handleShop(rq, e, ctx, d));
     while (jobs.length) await Promise.all(jobs.splice(0));
     return r;
   };

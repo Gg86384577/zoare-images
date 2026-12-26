@@ -4,6 +4,8 @@
   "main": "worker.js",
   "compatibility_date": "2026-09-01",
   "keep_vars": true,
+  // App Store 審查用的帳號（app-review.js）。APP_REVIEW 是代碼的 sha256，看到也倒推不回去；代碼本身只填在 App Store Connect 的審查資料裡。換一組：node tools/review-code.mjs
+  "vars": { "APP_REVIEW": "9ba87eff6aba4db1283de9e1163db2e6c607a1459db67fe7e982c6d009e3e5b6", "APP_REVIEW_UNTIL": "2028-12-31" },
   // 對話記憶與「真人接手暫停」用的 KV；沒有填 id，部署時由 Cloudflare 自動建立
   // 每 5 分鐘跑一次「報價後 30 分鐘追蹤」
   "triggers": { "crons": ["*/5 * * * *"] },

@@ -20,6 +20,7 @@ import { wantsApp, appInvite } from "./app-invite.js";
 import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
 import { handleWho } from "./app-who.js";
+import { handleReview, reviewRoom } from "./app-review.js";
 import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
 import { getMany } from "./kv-read.js";
@@ -2522,16 +2523,21 @@ export default {
     if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url));
     // 連接器會先來這裡找「要不要登入」：沒有就要老實說沒有（回了別的東西，它會以為要登入、接不起來）
     if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
+    // App Store 審查用的帳號：他做的事都放在另外一區，動不到真的訂單、不傳 LINE（app-review.js）。一般客人 room 一定是 null，照原本的走
+    const room = /^\/(?:shop|daigou)\//.test(url.pathname) ? await reviewRoom(request, env, url).catch(() => null) : null, own = room ? room.env : env, tell = room ? room.lineApi : lineApi;
     // ZOARÉ 日韓代購（另開路徑，不動批發商城）
     if (url.pathname === "/daigou" || url.pathname.startsWith("/daigou/")) {
-      try { return await finish(handleDaigou(request, env, ctx, { lineApi, displayName })); }
+      try { return await finish(handleDaigou(request, own, ctx, { lineApi: tell, displayName })); }
       catch (e) {
         console.log("daigou error", String((e && e.stack) || e).slice(0, 600));
         return Response.json({ ok: false, error: "系統暫時出錯，請等 1 分鐘再試一次；一直不行請在 LINE 告訴我們🙏" }, { status: 500 });
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleWho(request, env, ctx, { lineApi, displayName }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp, catSoft }))); }
+      try {
+        const all = { loadCatalog, isExpired, displayName, lineApi: tell, ver: CATALOG_VERSION, catStamp, catSoft };
+        return (await finish(handleReview(request, env, ctx, all, url, room))) || (await finish(handleAppApi(request, own, ctx, { loadCatalog, displayName, lineApi: tell }))) || (await finish(handleWho(request, own, ctx, { lineApi: tell, displayName }))) || (await finish(handleMallApi(request, own, ctx, { lineApi: tell, limit: mallLimit }))) || (await finish(handleWishApi(request, own, ctx, { lineApi: tell, displayName }))) || (await finish(handleShop(request, own, ctx, all)));
+      }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

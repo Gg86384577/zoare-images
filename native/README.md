@@ -72,7 +72,9 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 1. Apple Developer Program（要本人申請），建好兩個 Bundle id 和它們的 App Group、Sign in with Apple。
 2. 登入：Google 的 Web Client ID、LINE Developers 填 iOS 的 Bundle id。
 3. App Store Connect 的 API 金鑰放進 GitHub 的 Secrets，才能從 GitHub 送到 TestFlight。
-4. 給審查用的示範帳號。隱私權政策的網頁做好了（伺服器的 `app-legal.js`：`/app/privacy`、`/desk/privacy`），老闆看過再填進 App Store Connect。
+4. 給審查的人用的登入做好了：登入頁最下面的「App Review 登入」，打代碼就進去，是一位 VIP，有兩張寄到的示範訂單。他做的每一件事都放在另外一區，動不到真的訂單、不傳 LINE（伺服器的 `app-review.js`；設定是 `wrangler.jsonc` 的 `APP_REVIEW`、`APP_REVIEW_UNTIL`，拿掉就沒有這個入口）。
+   代碼填在 App Store Connect 的審查資料，**不要寫進這個 repo**；要換一組：`node tools/review-code.mjs`。過期那天之後送審會進不去，先把日期往後延。
+   隱私權政策的網頁做好了（伺服器的 `app-legal.js`：`/app/privacy`、`/desk/privacy`），老闆看過再填進 App Store Connect。
    App Store Connect 上的「App 隱私」照 `PrivacyInfo.xcprivacy` 填（商城多一項「其他使用者聯絡資訊」：VIP 放在自己商城上的 LINE ID）。上傳時會被機器退件的幾樣（申報用途、權限說明、版本號、圖示），`ship.test.mjs` 每次都先對一次。
 5. 在真的 iPhone 上試過：麥克風、嘿 Siri、鎖定畫面和控制中心的小工具、三種登入、收得到更新。
    這幾樣模擬器做不到，到現在都**還沒有在真的 iPhone 上跑過**。

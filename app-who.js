@@ -29,6 +29,7 @@ import { clean, twoMalls, moveMall, dropMall, mallIdOf } from "./app-mall.js";
 import { moveWishes, dropWishes, wishState } from "./app-wish.js";
 import { moveNotes, dropNotes } from "./app-inbox.js";
 import { getMany, readMany } from "./kv-read.js";
+import { reviewOn } from "./app-review.js";
 import { tally } from "./app-tally.js";
 
 const DAY = 86400e3, NAME_DAYS = 400;
@@ -495,7 +496,7 @@ export async function handleWho(request, env, ctx, deps = {}) {
       if (get) return await start(request, env, url, way);
     } catch (e) { console.log("who", way, String((e && e.stack) || e).slice(0, 400)); return go(landing(url.searchParams.get("app") === "1" ? { a: 1 } : null, { e: "fail" }), 303); }
   }
-  if (get && m && m[1] === "ways" && !m[2]) return J({ ok: true, ...waysNow(env, url.searchParams.get("app") === "1") });
+  if (get && m && m[1] === "ways" && !m[2]) { const app = url.searchParams.get("app") === "1"; return J({ ok: true, ...waysNow(env, app), ...(app && reviewOn(env) ? { code: true } : {}) }); }      // code：iPhone 的登入頁多一行「用代碼登入」（App Store 審查用，app-review.js）
   const act = post && m && !m[2] && Object.keys(POSTS).includes(m[1]) ? POSTS[m[1]] : null;
   if (!act) return no("找不到這個網址", 404);
   let b = null;

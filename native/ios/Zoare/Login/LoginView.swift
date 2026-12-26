@@ -5,6 +5,7 @@ struct LoginView: View {
     let why: Opening
     @Environment(Shell.self) private var shell
     @State private var up = false
+    @State private var code: Cover.Code?
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.openURL) private var openURL
 
@@ -17,6 +18,7 @@ struct LoginView: View {
             Load("cover", why.cover) { (c: Cover) in foot(c) }.padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 10)
         }
         .background(Color.paper)
+        .sheet(item: $code) { CodeSheet(k: $0) }
         .onAppear { withAnimation(still ? nil : .spring(response: 0.75, dampingFraction: 0.66).delay(0.1)) { up = true } }
     }
 
@@ -49,18 +51,49 @@ struct LoginView: View {
             }
             .padding(.top, 14)
             if !c.demo.isEmpty { Text(c.demo).font(.tiny).foregroundStyle(Color.ink2).frame(maxWidth: .infinity).padding(.top, 8) }
-            if let l = c.law, let u = URL(string: l.url) { law(l, u) }
+            ViewThatFits(in: .horizontal) { HStack(spacing: 22) { small(c) }; VStack(spacing: 0) { small(c) } }.frame(maxWidth: .infinity)
         }
     }
-    /// 「登入就是同意隱私權政策」：整行都按得到
-    private func law(_ l: Cover.Law, _ u: URL) -> some View {
-        Button { openURL(u) } label: { (Text(l.agree) + Text(l.name).underline()).font(.tiny).foregroundStyle(Color.ink2).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
-            .buttonStyle(.card).accessibilityAddTraits(.isLink)
+    /// 最下面的小字，整行都按得到：「登入就是同意隱私權政策」｜App Store 審查的人用代碼登入。放不下就分兩行
+    @ViewBuilder private func small(_ c: Cover) -> some View {
+        if let l = c.law, let u = URL(string: l.url) { Button { openURL(u) } label: { tiny(Text(l.agree) + Text(l.name).underline()) }.buttonStyle(.card).accessibilityAddTraits(.isLink) }
+        if let k = c.code { Button { code = k } label: { tiny(Text(k.label).underline()) }.buttonStyle(.card) }
     }
+    private func tiny(_ t: Text) -> some View { t.font(.tiny).foregroundStyle(Color.ink2).frame(minHeight: 44).contentShape(Rectangle()) }
     /// 正式版去登入（Shared/Door.swift）；示範版按哪一個都直接進去
     private func enter(_ way: String) {
         guard !shell.live else { shell.sign = SignIn(way: way); return }
         Task { await shell.act("demoLogin", ["way": .str(way)]); await shell.open() }
+    }
+}
+
+/// App Store 審查的人打代碼登入（大腦的 codeIn）。代碼對的話，大腦自己會重新打開、進到裡面
+private struct CodeSheet: View {
+    let k: Cover.Code
+    @Environment(Shell.self) private var shell
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var why: String?
+    @State private var busy = false
+    private struct Said: Decodable { var say: String }
+    var body: some View {
+        Sheet(title: k.title, stay: busy) {
+            Text(k.text).font(.note).foregroundStyle(Color.ink2)
+            FieldBox(label: k.field, place: "", text: $text, bad: why, max: 60, keys: .asciiCapable, mono: true).submitLabel(.go).onSubmit(enter).disabled(busy)
+            Button(action: enter) { if busy { HStack(spacing: 8) { ProgressView().tint(.white); Text(k.busy) } } else { Text(k.yes) } }.buttonStyle(ZoButton(kind: .ink, wide: true)).disabled(busy || text.isEmpty)
+        }
+        .interactiveDismissDisabled(busy)
+        .onChange(of: text) { why = nil }
+    }
+    private func enter() {
+        guard !busy, !text.isEmpty else { return }
+        busy = true
+        Task {
+            let r = await shell.attempt("codeIn", ["code": .str(text)], as: Said?.self)
+            let said = r.ok ?? nil
+            busy = false
+            if let w = r.why ?? said?.say { why = w } else { dismiss() }
+        }
     }
 }
 
