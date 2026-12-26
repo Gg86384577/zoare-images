@@ -5,7 +5,7 @@
 //   mindOf(整句) → { text 最後的意思（可能是空的）, took 不做了的那幾句 [{ text, said 他怎麼說的, nvm 是要做的事（job）還是規矩（rule）, to 換成了什麼 }], doubt 前面還有別的事、怕連那件也不要了：收不回來的先問一次 }
 // 只換真的聽得懂的。聽得出在改主意、可是不知道要改成怎樣的，句子原封不動，由 halt.js 的 unsettled 去問他。
 
-import { DESK_DEED, DUES, WHEN_ALL, FX_COUNT, placesIn, namesIn, namesPerson, isWho, sumsOf, offKinds, fixItems, fixOf, retextOf, switchOf, detectSkill, matchModules, stepsFor, readSay, doesOne } from "./dispatch.js";
+import { DESK_DEED, DUES, WHEN_ALL, FX_COUNT, whenLead, placesIn, namesIn, namesPerson, isWho, sumsOf, offKinds, fixItems, fixOf, retextOf, switchOf, detectSkill, matchModules, stepsFor, readSay, doesOne } from "./dispatch.js";
 import { toNumber } from "./asking.js";
 import { asideOf } from "./aside.js";
 import { turnOf, counted } from "./halt.js";
@@ -59,11 +59,12 @@ const INNER = [
 ];
 const SLIP = /[喔啊欸]*(?:不對(?!的)|不是(?=[啦喔]|我(?:是|的?意思是))|(?:說|講|打|弄|搞|寫)錯了?|更正|口誤)(?=.)/;
 const NOT_CUT = /(?:以後|就|都|也|再|是|要|問|嗎|尺寸|金額|數量|顏色|價[錢格]|款式|號碼|地址|名字|東西|商品|帳|有|哪裡|的|會|怎麼|什麼)$/;
+const JUST_THING = new RegExp(`^(?!.*(?:${DESK_DEED}|${DUES}|海巡|對帳|盤點|點貨|備份|歸檔|上架|下架|[叫訂買付匯退發寄補追進下做寫畫拍剪刪查找問回報記轉傳貼]))[\\u4e00-\\u9fffA-Za-z]{1,4}$`, "i");      // 「盤子不用了」：盤子是東西，不是一件事
 function cutTurn(t, act) {
   if (forgets(t)) return [t];                              // 「上一條規矩不要了」：是在收回規矩
   for (const re of INNER) {
     const m = re.exec(t), head = m && m.index > 1 ? t.slice(0, m.index).trim() : "";
-    if (head && !NOT_CUT.test(head) && !IF.test(head) && act(head) && !halfTold(head) && !TOLD_THING.test(head)) return [head, t.slice(m.index).trim()];
+    if (head && !NOT_CUT.test(head) && !IF.test(head) && !JUST_THING.test(head) && act(head) && !halfTold(head) && !TOLD_THING.test(head)) return [head, t.slice(m.index).trim()];
   }
   const m = SLIP.exec(t), head = m && m.index > 1 ? t.slice(0, m.index).trim() : "", got = head && !NOT_CUT.test(head) && act(head) ? fixText(head, t.slice(m.index + m[0].length).replace(/^[了，,\s]+/, "")) : null;
   return got && (got.how === "fix" || !CHECKS.test(head)) ? [head, t.slice(m.index).trim()] : [t];
@@ -172,7 +173,7 @@ function fixText(b, x0, { loose = false } = {}) {
   // 「把 A 款發到 IG，不對，是 B 款」
   const code = /^[A-Z\d]{1,6}(?=\s*[款號區]$)/i.exec(y), codes = code ? [...b.matchAll(/(^|[^A-Z\d])([A-Z\d]{1,6})(?=\s*[款號區])/gi)] : [];
   if (codes.length === 1) return fixed(b.replace(codes[0][0], `${codes[0][1]}${code[0]}`));
-  const other = namesIn(y).length > 1 ? null : swapDeed(b, y);
+  const other = dated(b, namesIn(y).length > 1 ? null : swapDeed(b, y));
   return other && other !== b ? { text: other, how: "swap" } : null;
 }
 const AI = /claude|chat\s*gpt|gpt|grok(?:\s*bot)?|gemini|muse/i;
@@ -187,9 +188,11 @@ function fixNote(b, x) {
 }
 const VERB_LEAD = /^(?:幫我|去)*[叫訂買匯付轉繳退發貼傳寄做寫畫查找報通刪]/;
 const FIRST = /^(?:[啊欸喔那就]|是|應該)*(?:先|再|順便|另外|還要|也(?:要|幫))(?!不|別)/;
-const DEEDS = `${DESK_DEED}|上架|下架|刪掉|備份|歸檔|換貨|退貨|退掉|預購`, JUST_DEED = new RegExp(`^(?:幫我|去|要)?(${DEEDS})$`, "i"), BA = /(?:把|將)[^，,]{1,14}?(?=發|寄|送|退|傳|貼|刪|群發|備份|下單|下架|上架|做|整理|歸檔|拿|放|改|出|換|預購)/;
+const DEEDS = `${DESK_DEED}|上架|下架|刪掉|備份|歸檔|換貨|退貨|退掉|預購|海巡|對帳|點貨|盤點`, JUST_DEED = new RegExp(`^(?:幫我|去|要)?(${DEEDS})$`, "i"), BA = /(?:把|將)[^，,]{1,14}?(?=發|寄|送|退|傳|貼|刪|群發|備份|下單|下架|上架|做|整理|歸檔|拿|放|改|出|換|預購)/;
 const ON_IT = /^((?:幫我|請|麻煩|去|先)*)(?:刪掉|刪除|刪|備份|歸檔|整理|上架|下架)(?=.{2,})/;      // 動作後面直接接東西的：刪掉舊檔案
 /** 「幫我群發，不是，我是說發文」：換成另一種事。說得出東西的整件換掉；只說了做什麼的，把原本的東西接過來。接不過來的（叫三十件外套，不對，退貨）不猜 */
+/** 「明天早上九點發文，不對，發 FB」：換掉的是做什麼，時間照原本的 */
+const dated = (b, y) => { const lead = y ? whenLead(b) : ""; return lead && !new RegExp(`${WHEN_ALL}|現在|馬上|立刻|待會|等[一會]`).test(y) ? `${lead}${y.replace(/^幫我/, "")}` : y; };
 function swapDeed(b, y) {
   const just = JUST_DEED.exec(y), ba = /^(?:把|將)/.test(y) ? null : BA.exec(b);
   if (just) {
@@ -219,10 +222,15 @@ function refusedBy(b, what) {
   return hit.length < steps.length && steps.some((s) => ["copy", "poster"].includes(s.module)) ? "part" : MAKES.test(b) && GO_OUT.test(b) && hit.every((s) => s.module === "post") ? "cut" : "whole";
 }
 const MAKES = /(?:做|畫|設計|拍|剪|寫|擬|編|修)(?:好|出)?[^，,]{0,12}?(?:圖|影片|文案?|貼文|限動|海報|稿)/, GO_OUT = /(?:然後|並且?|再|來)*(?:幫我)?(?:群發|上傳|發|貼|傳|po)(?:到|上|在|給)[^，,]*$/i;
-const LIST = "(?:\\s*(?:、|和|跟|與|及|還有|以及)\\s*)", ONE_OFF = /^(.{1,8}?)(?:那邊|那裡|的部分)?(?:先|就|都|也|還是|那邊)*(?:不要|不用|不必|別|取消|算了|免了|跳過|不發|不傳)(?:發|傳|貼|寄|通知|給|說|po)*(?:了|好了|吧|啦|喔)*$/i;
+const LIST = "(?:\\s*(?:、|和|跟|與|及|還有|以及)\\s*)", ONE_OFF = /^(.{1,8}?)(?:那邊|那裡|的部分)?(?:先|就|都|也|還是|那邊)*(?:不要|不用|不必|別|取消|算了|免了|跳過|不發|不傳)(?:發|傳|貼|寄|通知|給|說|po|叫貨?|訂|買|下單|上架|做|拿|進)*(?:了|好了|吧|啦|喔)*$/i;
 /** 「發到 IG 跟 FB，FB 先不要」「通知小美和小安，小安先不要」：從那一串拿掉一個。whole＝就只有那一個 */
 function dropOne(b, t) {
   const m = ONE_OFF.exec(t), head = m?.[1].trim() || "", places = placesIn(head), names = namesIn(head).filter((w) => head.replace(/[的\s]/g, "") === w), all = places.length ? placesIn(b) : namesIn(b);
+  // 「叫三十件外套跟二十件褲子，褲子不要了」：少叫一樣，另一樣照叫
+  if (m && !places.length && !names.length && /^[\u4e00-\u9fffA-Za-z]{1,6}$/.test(head) && b.split(head).length === 2 && !TOLD_THING.test(b) && !HAS_DEED.test(head) && !/[沒有不他她你我它這那都全可]|[今明後]天/.test(head)) {
+    const one = `(?:${NUMW}\\s*(?:${UNITW})?\\s*)?[^，,、和跟與及把將叫訂買\\d]{0,3}?${head}`, text = b.replace(new RegExp(`${LIST}${one}(?=${LIST}|[，,]|$|下單|上架|叫|訂|都|也)|${one}${LIST}`), "");
+    return text !== b && text.length > 1 ? { text } : null;
+  }
   if (!m || !(places.length || names.length) || head.replace(/IG|FB|instagram|facebook|threads|臉書|粉專|粉絲團|脆|蝦皮|[、和跟與及\s]/gi, "").length > (names[0]?.length || 0)) return null;
   const gone = places.length ? places : names, stay = all.filter((w) => !gone.includes(w));
   if (!gone.every((w) => all.includes(w))) return null;
@@ -327,6 +335,9 @@ export function mindOf(text, { asJob = false } = {}) {
     // 「退款那條規矩，不要了」：是收回那條規矩，兩句是同一句
     const prev = out[out.length - 1];
     if (t?.bare && (t.off || t.no) && prev && forgets(`${prev.t}${c.t}`)) { prev.t += c.t; prev.act = ""; prev.sep = c.sep; changed = true; continue; }
+    // 「訂十個杯子和五個盤子，盤子，不用了」：少訂一樣
+    const host = t?.bare && (t.off || t.no) && prev?.t.length <= 6 ? last((x) => x !== prev && x.act === "job" && x.t.includes(prev.t)) : -1, less = host >= 0 ? dropOne(out[host].t, `${prev.t}${c.t}`) : null;
+    if (less?.text) { out.pop(); put(host, less.text); continue; }
     // 「明天早上九點，不對，十點發文」：時間剛出口就改，後面才說要做什麼
     if (t?.oops && base < 0 && out.length) {
       const n = out.length - 1, said = t.bare ? next?.t : t.rest, when = said && new RegExp(`^(?:${WHEN_ALL})$`).test(out[n].t.trim()) ? fixTime(out[n].t, said.replace(LEAN, "")) : null;

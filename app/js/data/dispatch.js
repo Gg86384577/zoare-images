@@ -96,7 +96,7 @@ const ONE = "(?:那個|這個|那位|這位)(?:客人|買家|會員)|(?:小(?![�
 const N_OF = "(?:[一二兩三四五\\d幾這那個]\\s*){0,3}";
 const SENT_OUT = /(?:發|貼|放|丟|傳|po|分享|推)(?:出去|上去|出來)|發[布佈]/;
 const PLAIN = [
-  ["ship", /發貨|(?:貨|包裹|東西|商品|件)[^，,。；;]{0,6}(?:發|送)(?:出去?|給|到|走)|(?:貨|包裹)(?:都|先|也|趕快|今天|明天|幫我)*寄(?:了|一寄|一下|掉|走|過去|給|到)|寄[^，,。；;給到]{1,5}的(?:貨|包裹|東西)|單(?:子)?(?:先|也|都|就|再|可以|不用等了?|直接|一起|幫我|馬上|今天|明天)*(?:出(?=$|[了掉吧啦，,。；;！!\s]|貨)|寄(?!件單))/],
+  ["ship", /發貨|(?:貨|包裹|東西|商品|件)[^，,。；;]{0,6}(?:發|送)(?:出去?|給|到|走)|(?:貨|包裹)(?:都|先|也|趕快|今天|明天|幫我)*寄(?:了|一寄|一下|掉|走|過去|給|到)|寄[^，,。；;給到]{1,5}的(?:貨|包裹|東西)|(?:^|[，,。；;、\s]|幫我|順便|直接|先|再|去|記得|趕快|今天|明天)寄(?:一?[個份箱件包袋批些點]|幾[個份箱件包袋])?[^，,。；;給到的寄]{0,4}(?:貨|包裹|樣品|樣衣|樣本|東西|商品|吊飾|娃娃|衣服|外套|褲子|洋裝)給(?!我(?!的|們的))(?![^，,。；;]*(?:多少|怎麼|怎樣|幾天|多久|哪|嗎|[?？]))|單(?:子)?(?:先|也|都|就|再|可以|不用等了?|直接|一起|幫我|馬上|今天|明天)*(?:出(?=$|[了掉吧啦，,。；;！!\s]|貨)|寄(?!件單))/],
   ["arrive", /貨(?:都|先|幫我|再)*點(?:一點|一下|收|清|看看|完)/],
   ["vendor", /(?:看看?|檢?查|找找?|盯)(?:一下|一看|一次|有沒有|有無|今天的?|最新的?|日本的?|韓國的?|上了?什麼)*新[品貨](?![^，,。；;]{0,5}(?:文|圖|資料|照片|尺寸|規格|價|賣|銷|反應|評|到|訂|單|誰|幾|預告|直播))/],
   ["catalog", /^(?![^，,。]*(?:[這那]一?篇|貼文|文案|限動|批))[^，,。]*?(?:(?:售價|定價|價格|價錢)(?:都|全部|先|再|幫我|要|統一|一律)*(?:改|調|加|減|降|漲)|(?:改|調整?|更新)(?:一下)?(?:售價|定價|價格|價錢)|改價)/],
@@ -229,7 +229,7 @@ const PERSON = new RegExp(`${NICKNAME.source}|[${SURNAME}](?:老闆娘?|大[哥�
 /** 這句話有沒有講到某一個人（小安、阿美、王小姐） */
 export const namesPerson = (text) => PERSON.test(String(text || ""));
 // 這些字接在「給、寄、改成」後面，不是一個人：寄超商、改用匯款、黑色就好、先查成本
-const NOT_WHO = /超商|宅配|郵局|郵寄|黑貓|順豐|快遞|貨運|海運|空運|門市|店到店|賣貨便|交貨便|7-?11|全家|萊爾富|面交|自取|[紅橙黃綠藍紫黑白灰粉金銀棕咖米](?:色|的)|[色款號版碼牌區]$|版本|褲|裙|衣|衫|鞋|襪|帽|外套|洋裝|套裝|背心|大衣|包$|袋|吊飾|娃娃|玩偶|貼紙|殼$|杯|便當|圖|照片|影片|檔|文案|貼文|限動|現金|刷卡|支付|帳|款|錢|貨|單|報價|備份|歸檔|存檔|刪|群發|發文|上架|下架|一點|一些|[查看找問算做寫改換拍修整]/;
+const NOT_WHO = /海巡|盤點|點貨|報表|預購|客服|超商|宅配|郵局|郵寄|黑貓|順豐|快遞|貨運|海運|空運|門市|店到店|賣貨便|交貨便|7-?11|全家|萊爾富|面交|自取|[紅橙黃綠藍紫黑白灰粉金銀棕咖米](?:色|的)|[色款號版碼牌區]$|版本|褲|裙|衣|衫|鞋|襪|帽|外套|洋裝|套裝|背心|大衣|包$|袋|吊飾|娃娃|玩偶|貼紙|殼$|杯|便當|圖|照片|影片|檔|文案|貼文|限動|現金|刷卡|支付|帳|款|錢|貨|單|報價|備份|歸檔|存檔|刪|群發|發文|上架|下架|一點|一些|[查看找問算做寫改換拍修整]/;
 /** 這個詞像不像一個人（米米、Nina 也算） */
 export const isWho = (w) => namesPerson(w) || (w.length <= 5 && !NOT_WHO.test(w) && !/[了的沒不是會要改用做寫半打關開放停系統網站頁功能圖文案]/.test(w));
 // 暱稱、英文名字（米米、海苔、Nina）光看字不知道是人，要看前後：給誰、回誰、幫誰退款、誰的報價
@@ -1743,6 +1743,8 @@ function retextOf(raw, f) {
   return t === raw ? null : t;
 }
 /** 講的是哪一條固定排程：只有一條就是它，好幾條就是剛剛才排的那一條。都對不出來就是 undefined */
+/** 一句話開頭講什麼時候的那一段（明天早上九點、每週三、每天晚上八點）；沒有就是空的 */
+export const whenLead = (t) => new RegExp(`^(?:(?:${RECUR_WORDS.source}|${WHEN_ALL})\\s*)+`).exec(String(t || "").trim())?.[0] || "";
 const lastRow = (rows) => (rows.length < 2 ? rows[0] : [...rows].sort((a, b) => (b.at || 0) - (a.at || 0)).find((r) => r.at));
 const FX_HARD = ["buy", "cost", "back", "quote", "every", "raw", "post"];
 /** 錢付了、貼文發了、訊息傳出去了：改不到了 */
@@ -1806,6 +1808,20 @@ function holdsNew(said, tasks, now) {
   const mine = [...tasks].filter((x) => !x.from && !["done", "cancelled"].includes(x.state)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
   return mine && !["draft", "paused"].includes(mine.state) && now - (mine.at || 0) <= 10 * MIN ? { id: mine.id, title: mine.title, how: "pause" } : null;
 }
+/** 剛排好一條固定排程，又補一句：「算了」就關掉，「不對，十點」「不對，是每週三」就改那一條。聽不出是在講它就是 null */
+function lateRow(said, r, tasks, late, now) {
+  const t = turnOf(said.replace(/[。.!！～~\s]+$/, ""));
+  if (t?.all) return null;      // 「全部先停」講的是每一件
+  if (t?.bare && (t.off || t.no)) return { stop: [{ rid: r.id, title: r.title, how: "off" }, ...tasks.filter((x) => x.from === r.id && !["done", "cancelled"].includes(x.state)).map((x) => ({ id: x.id, title: x.title, how: "cancel" }))] };
+  if (t?.bare) return { soon: { text: said, soon: r.title } };
+  const got = late(said, r.text);
+  if (got?.off) return { stop: [{ rid: r.id, title: r.title, how: "off" }] };
+  // 「不對，是每小時」：只換多久一次
+  const every = !got && t?.oops ? t.rest.replace(/^[，,\s]*(?:應該)?(?:是|要|改成?)?/, "").replace(/(?:才對|就好|好了)$/, "") : "", again = every && parseRecur(every, now) && recurJob(every).length < 5 ? everyRow(r, every, now) : null;
+  if (again) return { stop: again };
+  const rule = got && parseRecur(got.text, now);
+  return rule ? { stop: [{ rid: r.id, title: r.title, how: "rule", rule, text: got.text, name: cleanTitle(rule.from || rule.until ? dropSpan(got.text) : got.text), mods: matchModules(got.text), swap: true }] } : null;
+}
 export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: allRows = [], now = 0, settings, late = null } = {}) {
   const found = [], rest = [], asks = [], drop = [], vague = [], stopped = [], missed = [], { tasks, recurring } = nearBy(String(text || ""), allTasks, allRows);
   let auto = null, who = "", waiting = waitingKinds(allTasks);
@@ -1814,10 +1830,14 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
   const slip = RESAID.exec(String(text || "")), told = slip ? String(text).slice(slip[0].length) : "", wrong = told && askParts(told).length ? latest() : null, redo = !!wrong && !(now && now - (wrong.at || 0) > 30 * MIN) && !tasks.some((t) => (t.at || 0) > (wrong.at || 0));
   if (redo) text = STANDING.test(told) || !plainWords(askParts(told)[0].what) ? told : `以後${told}`;
   // 剛剛那一件才交代出去，又補一句「等等，改成九百」「外套不要了」：改的是那一件，不是再做一件（mind.js 的 lateMind）
-  const last = late && now && !redo ? [...tasks].filter((t) => !t.from && t.state !== "cancelled").sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null, turned = last && last.state !== "done" && now - (last.at || 0) <= 30 * MIN ? late(String(text || ""), last.raw) : null;
-  if (turned?.off) stopped.push({ id: last.id, title: last.title, how: last.state === "draft" ? "drop" : turned.soft ? "pause" : "cancel" });
-  else if (turned) { if (wentOut(last)) missed.push({ text: String(text).trim(), past: last.title, paid: true }); else stopped.push({ id: last.id, title: last.title, how: "fix", text: turned.text, name: cleanTitle(turned.text) }); }
-  if (turned) text = "";
+  const last = late && now && !redo ? [...tasks].filter((t) => !t.from && t.state !== "cancelled").sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null, row = late && now && !redo ? recurring.filter((r) => r.on !== false && !r.daily && r.at && now - r.at <= 30 * MIN && !(last && (last.at || 0) > r.at)).sort((a, b) => b.at - a.at)[0] : null;
+  if (row) { const x = lateRow(String(text || "").trim(), row, tasks, late, now); if (x) { stopped.push(...(x.stop || [])); if (x.soon) missed.push(x.soon); text = ""; } }
+  const turned = last && !row && now - (last.at || 0) <= 30 * MIN ? late(String(text || ""), last.raw) : null, over = !!turned && last.state === "done", sent = !!turned && wentOut(last);
+  if (over && !sent) text = turned.text || text;      // 圖做好了才說「改成聖誕節的」：那張不動，照新的再做一張
+  else if (sent && (turned.text || over)) missed.push({ text: String(text).trim(), past: last.title, paid: true });
+  else if (turned?.off) stopped.push({ id: last.id, title: last.title, how: last.state === "draft" ? "drop" : turned.soft ? "pause" : "cancel" });
+  else if (turned) stopped.push({ id: last.id, title: last.title, how: "fix", text: turned.text, name: cleanTitle(turned.text) });
+  if (turned && !(over && !sent)) text = "";
   const slipped = !redo && fixIn(String(text || "").trim(), tasks, recurring, now);
   for (const said of slipped ? [String(text).trim()] : splitSay(text)) {
     const { tasks, recurring } = nearBy(said, allTasks, allRows);
@@ -1904,7 +1924,7 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
     } else {
       // 叫停的：停得到的停下來；明講取消、但沒有這種事在做的，跟他說一聲。同一句裡還有別的事要做的，照樣去做
       const { stops, more, no } = stopsIn(wait && halts ? `${wait}先放著` : said), aim = aimStops(stops, tasks.filter((x) => !stopped.some((h) => h.id === x.id)), recurring.filter((x) => !stopped.some((h) => h.rid === x.id)), now);
-      stopped.push(...aim.hits); missed.push(...aim.missed.map((x) => (x.text ? x : { text: x })));
+      stopped.push(...aim.hits); missed.push(...aim.missed.map((x) => ({ ...(x.text ? x : { text: x }), ...(aim.missed.length === 1 && noMore(said) !== said ? { text: said } : {}) })));      // 他說的是「退款算了」，回他也照他說的寫
       // 聽得出是在叫停、有事情正在做、可是對不到是哪一件：老實說沒有停，不要默默記下來就算了
       if (!more && !aim.hits.length && !aim.missed.length && no && doingNow(tasks, stopped).length) missed.push({ text: said });
       else if (more || (!aim.hits.length && !aim.missed.length)) rest.push(said);

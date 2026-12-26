@@ -224,7 +224,8 @@ const backOnDay = (h) => (h.how === "miss" ? (h.hold ? "到時先停著，等你
 const BACK_ON = "固定排程，時間到也先不做。說「可以繼續了」就恢復，或到「排程」打開它";
 const HOLDS = (h) => `${h.why || "你說先等等"}：能先準備的照做，送出去、付錢之前停下來等你`;
 /** 叫停、但一件都沒有停到：老實說，正在做的有哪些列出來。halt＝給一顆「全部先停」 */
-function missedSay({ text, on, idle, none, past, paid, nod, which, row, move, nvm, said, to, doing = [] }) {
+function missedSay({ text, on, idle, none, past, paid, nod, which, row, move, nvm, said, to, soon, doing = [] }) {
+  if (soon) return { text: "好，等你說完", hint: `「${soon}」時間還沒到，不會先做。要改什麼，直接說就好；不要了就說「算了」`, icon: "info" };
   // 他自己說到一半改了主意（mind.js）：說清楚哪一句不算了
   if (nvm) return { text: `「${text}」${nvm === "job" ? "不做了" : "不算了"}`, hint: `你說「${toYou(said)}」，${to ? `改成「${to}」` : nvm === "job" ? "這件沒有交代出去" : "什麼都沒有改"}`, icon: "x" };
   if (move) return { text: "聽不出要改哪一條固定排程", hint: `現在開著的有：${row.slice(0, 3).map((x) => `「${x}」`).join("")}${row.length > 3 ? `等 ${row.length} 條` : ""}。連是哪一件一起說就好，像「發文改成每週三」`, icon: "info" };
