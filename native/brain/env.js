@@ -22,6 +22,14 @@ const say = (level) => (...xs) => N.log(level, xs.map(line).join(" "));
 globalThis.console = { log: say("info"), info: say("info"), debug: say("debug"), warn: say("warn"), error: say("error") };
 globalThis.window = undefined;
 
+/* ---------- 三位一個逗號 ---------- */
+// 安卓的引擎（QuickJS）沒有 Intl。整個 app 只用它寫「1,234」，補這一樣就好
+if (typeof Intl === "undefined") {
+  const comma = (n) => { const [a, b] = String(Math.round(Math.abs(n) * 1000) / 1000).split("."); return (n < 0 ? "-" : "") + a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ? `.${b}` : ""); };
+  globalThis.Intl = { NumberFormat: class { format(n) { return comma(n); } } };
+  Number.prototype.toLocaleString = function () { return comma(Number(this)); };
+}
+
 /* ---------- 存東西 ---------- */
 const kept = new Map(Object.entries(JSON.parse(N.load() || "{}")));
 globalThis.localStorage = {

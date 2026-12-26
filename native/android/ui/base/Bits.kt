@@ -1,0 +1,229 @@
+package tw.zoare.mall
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+// 每一頁都在用的小零件：字、按鈕、價格、徽章、倒數。長相、名字跟 iPhone 版（ios/Shared）同一套
+
+// ---------- 字 ----------
+/** 一段字。shrink＝放不下的時候最多縮到幾成；「3–4 週」中間不斷行 */
+@Composable fun T(s: String, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) =
+    T(AnnotatedString(s), style, color, mod, max, align, shrink, under, strike)
+@Composable fun T(s: AnnotatedString, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) {
+    val text = if ('–' in s.text) AnnotatedString(s.text.replace("–", "\u2060–\u2060")).takeIf { s.spanStyles.isEmpty() } ?: s else s
+    val how = style.copy(color = if (color == Color.Unspecified) LocalTint.current else color, textAlign = align ?: style.textAlign, textDecoration = if (under) TextDecoration.Underline else if (strike) TextDecoration.LineThrough else null)
+    BasicText(text, mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
+}
+/** 標題：旁白會說「標題」 */
+@Composable fun Title(s: String, size: Number = 23, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, shrink: Float = 1f) = T(s, ming(size), mod = mod.semantics { heading() }, max = max, shrink = shrink)
+/** 字串裡的 **粗體**（大腦給的說明用這個標重點） */
+fun rich(s: String): AnnotatedString = buildAnnotatedString { s.split("**").forEachIndexed { i, x -> if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(x) } else append(x) } }
+/** 會滾動的數字：哪一位變了就換哪一位，變大往上、變小往下 */
+@Composable fun Roll(n: Int, style: TextStyle, color: Color = Color.Unspecified, mod: Modifier = Modifier, text: String = comma(n)) {
+    if (LocalStill.current) return T(text, style, color, mod, max = 1)
+    val was = remember { intArrayOf(n) }; val up = n >= was[0]; SideEffect { was[0] = n }
+    Row(mod) {
+        text.forEachIndexed { i, c ->
+            key(text.length - i) { AnimatedContent(c, transitionSpec = { (slideInVertically(slap()) { if (up) it else -it } + fadeIn()) togetherWith (slideOutVertically(slap()) { if (up) -it else it } + fadeOut()) using SizeTransform(false) }, label = "roll") { T(it.toString(), style, color, max = 1) } }
+        }
+    }
+}
+
+// ---------- 圖示 ----------
+private val PATHS = HashMap<String, Path>()
+fun pathOf(d: String): Path = PATHS.getOrPut(d) { PathParser().parsePathString(d).toPath() }
+/** 我們自己的線條圖示（名字跟大腦、網頁版一樣） */
+@Composable fun Ico(name: String, size: Number = 20, color: Color = Color.Unspecified, mod: Modifier = Modifier, fill: Boolean = false, bold: Boolean = false) {
+    val line = LINES[name] ?: LINES.getValue("info"); val ink = if (color == Color.Unspecified) LocalTint.current else color; val path = remember(name) { pathOf(line.d) }; val d = size.toFloat()
+    Canvas(mod.size(d.dp)) {
+        val w = if (line.w > 0) line.w else (if (d <= 15) 2.4f else if (d <= 19) 2f else 1.8f) + if (bold) 0.7f else 0f
+        scale(this.size.width / 24f, this.size.width / 24f, Offset.Zero) { if (fill) drawPath(path, ink, style = Fill); drawPath(path, ink, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    }
+}
+/** 實心的圓，裡面打勾（選到了）、驚嘆號（不對） */
+@Composable fun Dot(name: String, size: Number = 21, color: Color = Ink, over: Color = Paper) = Box(Modifier.size(size.toFloat().dp).background(color, CircleShape), Alignment.Center) { if (name == "alert") T("!", slim(size.toFloat() * 0.72), over) else Ico(name, size.toFloat() * 0.66, over, bold = true) }
+
+// ---------- 按 ----------
+/** 按得到的東西：按下去縮一點點。long＝按久一點（跳選單） */
+fun Modifier.press(on: Boolean = true, say: String? = null, role: Role = Role.Button, deep: Float = 0.97f, long: (() -> Unit)? = null, run: () -> Unit): Modifier = composed {
+    val from = remember { MutableInteractionSource() }; val down by from.collectIsPressedAsState(); val k by animateFloatAsState(if (down) deep else 1f, slap(), label = "press")
+    graphicsLayer { scaleX = k; scaleY = k }.then(if (long == null) Modifier.clickable(from, null, on, say, role, run) else Modifier.combinedClickable(from, null, on, say, role, "更多", long, onClick = run))
+}
+@Composable fun buzz(): (HapticFeedbackType) -> Unit { val h = LocalHapticFeedback.current; return { h.performHapticFeedback(it) } }
+/** 選到哪個變了：輕輕震一下（第一次出現不震） */
+@Composable fun Tick(at: Any?, kind: HapticFeedbackType = HapticFeedbackType.SegmentTick) { val go = buzz(); val was = remember { arrayOf(at) }; LaunchedEffect(at) { if (was[0] != at) { was[0] = at; go(kind) } } }
+
+/** 按鈕只有這幾種。一個畫面只有一顆 INK（黑底白字）；STAMP 紅的，真的要刪掉才用 */
+enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
+@Composable fun Btn(text: String, kind: Kind = Kind.SOFT, mod: Modifier = Modifier, icon: String? = null, tall: Boolean = false, wide: Boolean = false, on: Boolean = true, busy: Boolean = false, back: Color = Shelf, say: String? = null, run: () -> Unit) {
+    val shape = RoundedCornerShape(if (tall) 16.dp else Round.button); val ink = if (!on || busy) Ink2 else if (kind == Kind.INK || kind == Kind.STAMP) Paper else Ink; val go = buzz()
+    val fill = if (kind == Kind.GHOST) Color.Transparent else if (!on || busy) Shelf2 else when (kind) { Kind.INK -> Ink; Kind.LINE -> LineGreen; Kind.STAMP -> StampRed; else -> back }
+    CompositionLocalProvider(LocalTint provides ink) {
+        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 54.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = if (tall) 22.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
+            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            if (busy) Spin(16) else if (icon != null) Ico(icon, if (tall) 20 else 18, bold = true)
+            T(text, (if (tall) tBody else tWord).bold, max = 1, shrink = 0.8f)
+        }
+    }
+}
+/** 轉圈圈 */
+@Composable fun Spin(size: Number = 22, color: Color = Color.Unspecified, mod: Modifier = Modifier) {
+    val turn by rememberInfiniteTransition("spin").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spin"); val ink = if (color == Color.Unspecified) LocalTint.current else color; val d = size.toFloat().dp
+    Canvas(mod.size(d)) { val w = this.size.width * 0.12f; drawArc(ink.copy(alpha = 0.2f), 0f, 360f, false, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(this.size.width - w, this.size.width - w), style = Stroke(w)); drawArc(ink, turn, 90f, false, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(this.size.width - w, this.size.width - w), style = Stroke(w, cap = StrokeCap.Round)) }
+}
+/** 選項：一顆一顆的膠囊，選到的是黑的 */
+@Composable fun Chip(text: String, on: Boolean = false, icon: String? = null, more: Boolean = false, back: Color = Shelf, mod: Modifier = Modifier, run: () -> Unit) {
+    val fill by animateColorAs(if (on) Ink else back)
+    Box(mod.heightIn(min = 44.dp).press(role = Role.Tab, run = run).semantics { selected = on }, Alignment.Center) {
+        CompositionLocalProvider(LocalTint provides if (on) Paper else Ink) {
+            Row(Modifier.heightIn(min = 40.dp).background(fill, CircleShape).padding(horizontal = 15.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (icon != null) Ico(icon, 15); T(text, tWord.semi, max = 1); if (more) Ico("chev-d", 12, bold = true) }
+        }
+    }
+}
+@Composable fun animateColorAs(to: Color) = androidx.compose.animation.animateColorAsState(to, tween(180), label = "color")
+/** 「進去挑 >」這種放在橫幅裡的字 */
+@Composable fun GoText(text: String, mod: Modifier = Modifier) = Row(mod, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { T(text, tWord.bold); Ico("chev-r", 13, bold = true) }
+/** 有箭頭的一列（狀態、會員、說明） */
+@Composable fun GoRow(text: String, dot: Color? = null, mod: Modifier = Modifier, run: () -> Unit) = Row(mod.fillMaxWidth().press(run = run).background(Shelf, RoundedCornerShape(Round.tile)).padding(horizontal = 15.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    if (dot != null) Box(Modifier.size(10.dp).background(dot, CircleShape)); T(text, tWord.semi, mod = Modifier.weight(1f)); Ico("chev-r", 14, Ink2, bold = true)
+}
+/** 有底線的小按鈕（怎麼算、看每一組） */
+@Composable fun UnderLink(text: String, mod: Modifier = Modifier, run: () -> Unit) = Box(mod.heightIn(min = 44.dp).press(run = run), Alignment.CenterStart) { T(text, tWord.bold, under = true) }
+/** 一顆圓圓的玻璃（關閉、返回） */
+@Composable fun RoundIcon(icon: String, say: String, mod: Modifier = Modifier, size: Dp = 44.dp, dot: Boolean = false, fill: Boolean = false, run: () -> Unit) = Box(mod.size(size).press(say = say, deep = 0.92f, run = run).glass(CircleShape).semantics { contentDescription = say }, Alignment.Center) {
+    Ico(icon, 19, bold = true, fill = fill); if (dot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(StampRed, CircleShape))
+}
+/** 加減數量：照訂購單位跳。each＝一次加減的是什麼（旁白念「少一組」） */
+@Composable fun Counter(n: Int, unit: String, minus: Boolean, plus: Boolean, tall: Dp = 54.dp, each: String = "組", back: Color = Shelf, mod: Modifier = Modifier, change: (Int) -> Unit) {
+    Tick(n)
+    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) = Box(Modifier.size(46.dp, tall).press(on, deep = 0.9f) { change(by) }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, if (on) Ink else Ink.copy(alpha = 0.3f), bold = true) }
+    Row(mod.height(tall).background(back, RoundedCornerShape(16.dp)).semantics { stateDescription = "$n $unit" }, verticalAlignment = Alignment.CenterVertically) { side("minus", minus, "少一$each", -1); Box(Modifier.widthIn(min = 40.dp), Alignment.Center) { Roll(n, fat(22)) }; side("plus", plus, "多一$each", 1) }
+}
+/** 開關：按下去先動；做不到的會自己彈回去。change 回傳最後是開還是關 */
+@Composable fun Flip(say: String, on: Boolean, mod: Modifier = Modifier, change: suspend (Boolean) -> Boolean) {
+    var now by remember(on) { mutableStateOf<Boolean?>(null) }; val at = now ?: on; val scope = rememberCoroutineScope(); val go = buzz()
+    val x by animateFloatAsState(if (at) 1f else 0f, slap(), label = "flip"); val fill by animateColorAs(if (at) Ink else Hair2)
+    Box(mod.size(56.dp, 44.dp).press(role = Role.Switch) { val want = !at; now = want; go(if (want) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); scope.launch { if (change(want) != want) now = null } }.semantics { contentDescription = say; stateDescription = if (at) "開" else "關" }, Alignment.Center) {
+        Box(Modifier.size(52.dp, 32.dp).background(fill, CircleShape)) { Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((3.dp.toPx() + x * 20.dp.toPx()).toInt(), 3.dp.roundToPx()) }.size(26.dp).shadow(2.dp, CircleShape).background(Paper, CircleShape)) }
+    }
+}
+
+// ---------- 價格、徽章、倒數 ----------
+/** 價格：NT$ 小小的在左上角，數字很大 */
+@Composable fun Price(n: Int, size: Number = 30, vip: Int? = null, was: Int? = null, tag: String? = null, mod: Modifier = Modifier) {
+    val s = size.toFloat(); val lift = with(LocalDensity.current) { (s * 0.34f).dp.roundToPx() }; val say = nt(n) + (tag?.let { "，一$it" } ?: "") + (was?.let { "，原價 ${nt(it)}" } ?: "") + (vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
+    Row(mod.clearAndSetSemantics { contentDescription = say }) {
+        val digits = Modifier.alignByBaseline()
+        T("NT$", slim(maxOf(12f, s * 0.36f)), mod = Modifier.alignBy { it[FirstBaseline] + lift }.padding(end = (1 + s * 0.05f).dp), max = 1)
+        Roll(n, fat(s), mod = digits)
+        if (tag != null) T("／$tag", tWord, Ink2, digits.padding(start = 4.dp), max = 1)
+        if (was != null) T(nt(was), slim(13), Ink2, digits.padding(start = 8.dp), max = 1, strike = true)
+        if (vip != null) Column(Modifier.align(Alignment.CenterVertically).padding(start = 9.dp)) { T("VIP", slim(12), Ink2, max = 1); T(nt(vip), slim(12), Ink2, max = 1) }
+    }
+}
+/** 徽章：現貨是灰的、預購是黃的、跳樓大拍賣用最顯眼的 */
+@Composable fun Badge(mark: Mark, mod: Modifier = Modifier) {
+    val t = LocalShell.current.theme; val hot = mark.k == "hot"
+    T(mark.t, tTiny.semi, if (hot) t.cover.ink else Ink, mod.background(if (hot) t.cover.vivid else if (mark.k == "pre") t["lemon"].soft else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 7.dp, vertical = 3.dp), max = 1)
+}
+/** 現在幾點（毫秒），每一秒自己跳；看不到的頁不跳 */
+@Composable fun ticking(): Long { val seen = LocalSeen.current; return produceState(System.currentTimeMillis(), seen) { while (seen) { value = System.currentTimeMillis(); delay(1000 - value % 1000) } }.value }
+fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, end - now).toLong() / 1000; if (s <= 0) return "已結單"; val hms = listOf(s / 3600 % 24, s / 60 % 60, s % 60).joinToString(":") { two(it.toInt()) }; return word + if (s >= 86400) "${s / 86400} 天 $hms" else hms }
+@Composable fun Countdown(end: Double, word: String = "結單 ", style: TextStyle = tTiny, color: Color = Color.Unspecified, mod: Modifier = Modifier) = T(leftText(end, ticking(), word), style.even, color, mod, max = 1)
+/** 翻頁鐘：04 時 59 分 57 秒，一個數字一格，跳的時候往下翻。box＝一格的底色 */
+@Composable fun FlipClock(end: Double, size: Number = 20, word: String? = null, box: Color = Paper, mod: Modifier = Modifier) {
+    val now = ticking(); val s = maxOf(0.0, end - now).toLong() / 1000; val d = size.toFloat()
+    val parts = if (s >= 86400) listOf(s / 86400 to "天", s / 3600 % 24 to "時", s / 60 % 60 to "分") else listOf(s / 3600 to "時", s / 60 % 60 to "分", s % 60 to "秒")
+    Row(mod.clearAndSetSemantics { contentDescription = leftText(end, now, "結單倒數 ") }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        for ((n, u) in parts) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (c in two(n.toInt())) Box(Modifier.size((d * 0.86f).dp, (d * 1.36f).dp).then(if (box == Paper) Modifier.shadow(2.dp, RoundedCornerShape(6.dp), ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f)) else Modifier).background(box, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)), Alignment.Center) {
+                    AnimatedContent(c, transitionSpec = { (slideInVertically(tween(300)) { -it } + fadeIn(tween(300))) togetherWith (slideOutVertically(tween(300)) { it } + fadeOut(tween(300))) }, label = "flip") { T(it.toString(), fat(d)) }
+                }
+            }
+            T(u, tTiny.semi)
+        }
+        if (word != null) T(word, tWord.bold, mod = Modifier.padding(start = 3.dp))
+    }
+}
+
+// ---------- 排版 ----------
+/** 一段的標題：大字、下面一句小字、右邊「看全部」 */
+@Composable fun Head(title: String, sub: String? = null, more: String? = null, mod: Modifier = Modifier, go: (() -> Unit)? = null) = Row(mod.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f).alignByBaseline(), Arrangement.spacedBy(3.dp)) { Title(title); if (sub != null) T(sub, tNote, Ink2) }
+    if (more != null && go != null) Row(Modifier.alignByBaseline().press(run = go).heightIn(min = 44.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T(more, tNote.medium, Ink2, max = 1); Ico("chev-r", 12, Ink2, bold = true) }
+}
+/** 進度條：第一次出現的時候從頭長出來 */
+@Composable fun Bar(pct: Int, height: Dp = 8.dp, color: Color = Ink, back: Color = Track, mod: Modifier = Modifier) {
+    val still = LocalStill.current; val at = remember { Animatable(if (still) pct / 100f else 0f) }
+    LaunchedEffect(pct) { at.animateTo(pct.coerceIn(0, 100) / 100f, bounce(0.95, 0.86)) }
+    Box(mod.fillMaxWidth().height(height).drawBehind { val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2); drawRoundRect(back, cornerRadius = r); drawRoundRect(color, size = size.copy(width = maxOf(size.height, size.width * at.value)), cornerRadius = r) }.semantics { contentDescription = "進度"; stateDescription = "百分之 $pct" })
+}
+/** 1、2、3 的圓圈；on＝黑底白字 */
+@Composable fun Num(n: Int, size: Number = 30, on: Boolean = false, back: Color = Shelf) = Box(Modifier.size(size.toFloat().dp).background(if (on) Ink else back, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T("$n", slim(size.toFloat() * 0.46), if (on) Paper else Ink) }
+/** 灰底、圓角的一塊 */
+@Composable fun Panel0(mod: Modifier = Modifier, fill: Color = Shelf, pad: Dp = 16.dp, gap: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth().background(fill, RoundedCornerShape(Round.tile)).padding(pad), Arrangement.spacedBy(gap), content = content)
+/** 規格表的一列 */
+@Composable fun SpecRow(k: String, v: @Composable () -> Unit) = Column(Modifier.semantics(mergeDescendants = true) {}) { Hair(); Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(14.dp)) { T(k, tNote, Ink2, Modifier.width(66.dp).alignByBaseline()); Box(Modifier.weight(1f).alignByBaseline()) { v() } } }
+@Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
+/** 左邊名稱、右邊金額 */
+@Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { T(k, tWord, Ink2, Modifier.alignByBaseline()); T(v, tWord.bold, mod = Modifier.weight(1f).alignByBaseline(), align = TextAlign.End) }
+/** 最後的合計 */
+@Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) { Column(Modifier.weight(1f).padding(bottom = 4.dp)) { T(label, ming(20)); if (note != null) T(note, tNote, Ink2) }; Price(n, 41) }
+/** 出了狀況：說明＋一條出路 */
+@Composable fun Trouble(text: String, icon: String = "alert", label: String = "再試一次", run: () -> Unit) = Column(Modifier.fillMaxWidth().heightIn(min = 360.dp).padding(40.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Ico(icon, 34, Ink2); T(text, tBody, align = TextAlign.Center); Btn(label, run = run) }
+@Composable fun V(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) = Column(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)
+@Composable fun H(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Vertical = Alignment.CenterVertically, content: @Composable RowScope.() -> Unit) = Row(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)
+@Composable fun Gap(size: Number) = Spacer(Modifier.size(size.toFloat().dp))
+fun Modifier.round(fill: Color, r: Number = 16) = background(fill, RoundedCornerShape(r.toFloat().dp))

@@ -1,0 +1,6 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+ui/made/
+app/src/main/assets/
