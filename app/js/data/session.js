@@ -10,6 +10,7 @@ import { mdTw } from "../core/format.js";
 import { lastFive } from "../core/number.js";
 import { getItem, getPool, listItems, listPools } from "./catalog.js";
 import { sizeOf } from "./size.js";
+import { sells } from "./sells.js";
 import { priceOf, unitOf, snapQty, cartCheck, effectiveTier, getPlan, TIERS, VIP_CREDIT, NON_MIN, GEN_MIN_QTY, dgCost, shipAhead, shipFee, FEE_MAX, FEE_RULES, DG_MAX, ORIGIN, STATUS, CANCELLED, NO_DATE } from "./rules.js";
 
 const DAY = 86400000;
@@ -139,9 +140,10 @@ function resolve(l, tier) {
  * 購物車內容。可以只看一條線。
  * 會員方案放在批發的購物車、跟批發的單一起結，所以「車裡有方案就先用新等級」只算批發；
  * 女裝、代購用客人自己現在的等級（商品頁、購物車、送出的訂單才會是同一個價）。
+ * 不賣方案的 app（data/sells.js）：從網頁搬過來的購物車裡有方案，就當作沒有。
  */
 export function cartLines(line, now = Date.now()) {
-  const raw = S().cart;
+  const raw = sells() ? S().cart : S().cart.filter((l) => !l.id.startsWith("plan:"));
   const own = liveTier(now);
   const jpTier = effectiveTier(raw.filter((l) => l.id.startsWith("plan:")).map((l) => ({ plan: getPlan(l.id.slice(5)), qty: 1 })).filter((l) => l.plan), own);
   return raw.map((l) => resolve(l, lineOfCart(l) === "jp" ? jpTier : own)).filter((r) => r && (!line || r.line === line));
@@ -519,8 +521,10 @@ const patchOrder = (id, fn) => session.set((s) => ({ ...s, orders: s.orders.map(
 const setStatus = (o, status, now) => ({ ...o, status, times: { ...o.times, [status]: now } });
 
 export const listOrders = ({ line, status } = {}) => S().orders.filter((o) => (!line || o.line === line) && (!status || o.status === status));
-/** 給客人看的訂單：補運費的單不自己佔一張，它跟著原本那張代購單走（付運費、看運費單都在原單裡） */
-export const mainOrders = () => S().orders.filter((o) => !(o.ref && getOrder(o.ref)));
+/** 只買會員方案、素材包，沒有商品的單 */
+export const planOnly = (o) => o.lines.length > 0 && o.lines.every((l) => l.plan);
+/** 給客人看的訂單：補運費的單不自己佔一張，它跟著原本那張代購單走（付運費、看運費單都在原單裡）。不賣方案的 app 不列只買方案的單（在網頁買的，付款也在那邊） */
+export const mainOrders = () => S().orders.filter((o) => !(o.ref && getOrder(o.ref)) && (sells() || !planOnly(o)));
 export const getOrder = (id) => S().orders.find((o) => o.id === id);
 
 /** 回報付款（後五碼）。示範：幾秒後自動對帳成功 */

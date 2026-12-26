@@ -78,7 +78,7 @@ struct Product: Decodable, Equatable {
     struct Vip: Decodable, Equatable { var title: String, text: String, go: Bool }
     struct Unit: Decodable, Equatable { var title: String, text: String, u: Int, groups: Int, next: String }
     struct Lot: Decodable, Equatable { var small: Bool, title: String, n: Int, lines: [String] }
-    struct Rule: Decodable, Equatable { var text: String, ok: Bool, pct: Int?, sum: String?, tail: String?, vip: Bool }
+    struct Rule: Decodable, Equatable { var text: String, ok: Bool, pct: Int?, sum: String?, tail: String?, go: String? }
     struct PoolPart: Decodable, Equatable { var title: String, pool: Pool?, lead: String?, text: String?, notes: [String] }
     struct Family: Decodable, Equatable { struct One: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int, shot: Shot }; var title: String, n: Int, items: [One] }
     struct Sell: Decodable, Equatable { var text: String, label: String?, go: String?, params: Args }
@@ -86,7 +86,7 @@ struct Product: Decodable, Equatable {
 
     var gone: String?
     var id: String?, name: String?, title: String?, series: String?, by: [String]?, shots: [Shot]?, pg: String?, badge: Mark?, fav: Bool?, share: Share?
-    var until: Double?, closed: Bool?, soldOut: Bool?, left: String?, price: Int?, tag: String?, vip: Vip?, planned: Bool?
+    var until: Double?, closed: Bool?, soldOut: Bool?, left: String?, price: Int?, tag: String?, vip: Vip?, planned: String?
     var rows: [Row]?, size: SizeBlock?, unit: Unit?, lots: [Lot]?, lotNote: String?, rule: Rule?, pool: PoolPart?, family: Family?, more: [Card]?
     var sell: Sell?, qty: Int?, small: Bool?, cta: Cta?, ask: Ask?
 }

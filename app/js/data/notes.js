@@ -4,7 +4,8 @@
 import { createStore } from "../core/store.js";
 import { mdTw } from "../core/format.js";
 import { getItem } from "./catalog.js";
-import { getOrder, listOrders } from "./session.js";
+import { getOrder, listOrders, planOnly } from "./session.js";
+import { sells } from "./sells.js";
 
 const KEEP = 50, GO = ["wish", "member", "cart", "mall"];
 const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
@@ -38,10 +39,11 @@ export const clearNotes = () => notes.set({ list: [], seen: 0 });
 
 /** 點下去看哪裡：{ tab }｜{ route, params }，say＝按鈕上的字。沒有要去的地方（訂單太久以前的、商品下架了）是 null */
 export function noteTo(n) {
-  if (n.o && getOrder(n.o)) return { route: "order", params: { id: n.o }, say: "看訂單" };
+  const o = n.o && getOrder(n.o);
+  if (o && (sells() || !planOnly(o))) return { route: "order", params: { id: n.o }, say: "看訂單" };
   const item = n.p && getItem(n.p);
   if (item) return { route: { daigou: "dproduct", women: "wproduct" }[item.line] || "product", params: { id: item.id }, say: "看商品" };
-  return { wish: { route: "wish", params: { tab: "mine" }, say: "看我的許願" }, member: { route: "member", params: {}, say: "看會員方案" }, cart: { tab: "cart", say: "看購物車" }, mall: { tab: "mall", say: "看我的商城" } }[n.go] || null;
+  return { wish: { route: "wish", params: { tab: "mine" }, say: "看我的許願" }, member: { route: "member", params: {}, say: sells() ? "看會員方案" : "看我的會員" }, cart: { tab: "cart", say: "看購物車" }, mall: { tab: "mall", say: "看我的商城" } }[n.go] || null;
 }
 /** 內容裡的網址（代購資源包的步驟）要能點：拆成 [{ t: 字 }｜{ u: 網址 }]。只認 https */
 export const noteParts = (x) => String(x || "").split(/(https:\/\/[^\s「」（）()]+)/).filter(Boolean).map((s) => (/^https:\/\//.test(s) ? { u: s } : { t: s }));

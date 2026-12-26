@@ -1,10 +1,11 @@
 // 訂單：下單完成、訂單查詢、一張訂單、補運費。狀態怎麼說、每一組走到哪，都用網頁版 app/js/shop 那幾頁的同一份。
 import { nt, mdhm } from "../../../app/js/core/format.js";
 import { getItem } from "../../../app/js/data/catalog.js";
-import { getOrder, sendPay, sendShip, sendCancel, cancelBlock, sendFee, isLive, shopInfo } from "../../../app/js/data/session.js";
+import { getOrder as orderOf, planOnly, sendPay, sendShip, sendCancel, cancelBlock, sendFee, isLive, shopInfo } from "../../../app/js/data/session.js";
 import { orderKind, orderProgress, feeAmount } from "../../../app/js/data/rules.js";
 import { etaOf } from "../../../app/js/data/trips.js";
 import { zoneOfLine } from "../../../app/js/data/linezone.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { lineOf } from "../../../app/js/shop/parts.js";
 import { statusView, pageOfOrder, stationsOf, miniOf, groupView, payOf, shipAsk, SHIP_SAID, CANCEL_ASK, trackSay, soonOf, moneyOf, headRows } from "../../../app/js/shop/order.js";
 import { stageOf, SEAL, AMOUNT, wordsOf, afterOf, stubSay } from "../../../app/js/shop/paid.js";
@@ -13,6 +14,8 @@ import { feeView, FEE_SAY, feeTidy } from "../../../app/js/shop/fee.js";
 import { thumb } from "./checkout.js";
 import { routeOf } from "./card.js";
 
+/** 只買方案的單在網頁那邊看、那邊付；不賣方案的 app 當作沒有這一張 */
+const getOrder = (id) => { const o = orderOf(id); return o && (sells() || !planOnly(o)) ? o : null; };
 /** 訂單的一行 → 小圖。商品下架了也看得到（用訂單自己記的那張） */
 const pics = (lines) => lines.map((l) => thumb(l.plan || (l.fee && !l.img) ? { plan: !!l.plan, fee: !!l.fee } : { ...getItem(l.id), id: l.id, img: l.img || getItem(l.id)?.img || "media/logo-cat.png" }));
 const steps = (o) => (o.status === "已取消" ? null : stationsOf(o));

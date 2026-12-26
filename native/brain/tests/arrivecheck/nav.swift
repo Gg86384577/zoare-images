@@ -26,8 +26,10 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     var tab: String
     var paths: [String: [Route]] = [:]
     var parcel: [String: Args] = [:]
-    let roots: Set<String>, brain = Brain()
-    init(_ tabs: [String]) { tab = tabs[0]; roots = Set(tabs) }
+    let roots: Set<String>, home: String, brain = Brain()
+    var badges: [String: Int] = [:]
+    static let hidden = -1
+    init(_ tabs: [String]) { tab = tabs[0]; home = tabs[0]; roots = Set(tabs) }
     static var alias: (String, Args) -> (String, Args) = { ($0, $1) }
     func warm(_ r: Route) async { await nap(5) }
     func say(_ text: String, icon: String) {}
@@ -88,6 +90,12 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         let s = app("home"); async let a: Void = s.tap("?at=order&slow&id=A1"); await nap(5); async let b: Void = s.tap("?at=closing"); _ = await (a, b); await nap(60); var out = [s.seen]
         let z = app("home"); z.sheets = 1; async let c: Void = z.tap("?at=order&id=A1"); await nap(100); z.sheets = 0; async let d: Void = z.tap("?at=closing"); _ = await (c, d); await nap(60); out.append(z.seen)
         got.append(["連點兩個"] + out)
+    }
+    // 「我的商城」那個分頁先不放（大腦說 -1）：叫他去那裡就回首頁，帶的東西不留著；放出來之後照常去得了
+    do {
+        let s = app(); s.badges = ["mall": Shell.hidden, "cart": 2]; await into(s, "mall", ["tab": "x"]); var out = [s.seen, s.parcel["home"] == nil && s.parcel["mall"] == nil ? "沒留東西" : "留著東西"]
+        s.badges = ["mall": 0]; await into(s, "mall"); out.append(s.seen)
+        got.append(["藏起來的分頁"] + out)
     }
     return got
 }

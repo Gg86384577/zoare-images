@@ -35,9 +35,9 @@ struct Cart: Decodable, Equatable {
     struct Good: Decodable, Equatable { var id: String, route: String, name: String, meta: String, shot: Shot, end: Double?, qty: Int, u: Int, minus: Bool, plus: Bool, sub: Int, small: Bool, variant: String, mode: String, trouble: String? }
     struct Line: Decodable, Equatable, Identifiable { var key: String, plan: Plan?, good: Good?; var id: String { key } }
     struct Group: Decodable, Equatable, Identifiable { var id: String, title: String, num: String?, pct: Int?, full: Bool, text: String, lines: [Line] }
-    struct Up: Decodable, Equatable { var save: Int, text: String }
+    struct Up: Decodable, Equatable { var save: Int, text: String, title: String, go: String }
     struct Tier: Decodable, Equatable, Identifiable { var id: String, name: String, rule: String, n: Int, unit: String, fee: String, on: Bool }
-    struct Rules: Decodable, Equatable { var tiers: [Tier], notes: [String] }
+    struct Rules: Decodable, Equatable { var tiers: [Tier], notes: [String], go: String? }
     struct Kilo: Decodable, Equatable { var kg: Int, n: Int }
     struct ShipHelp: Decodable, Equatable { var dom: Int, domText: String, intlText: String, eg: [Kilo], foot: String }
 

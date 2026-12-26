@@ -10,7 +10,7 @@
 //   sha256(數字陣列)                           算指紋，回傳數字陣列
 //   log(level, text)                           寫到記錄
 //   emit(name, json)                           跟畫面說一件事（資料變了、跳一句話、換頁）
-//   conf()                                     設定：{ live: null｜"https://…", web: "https://…" }
+//   conf()                                     設定：{ live: null｜"https://…", web: "https://…", plans: true｜false（false＝這個 app 不賣會員方案和素材包，app/js/data/sells.js） }
 // 這一支一定要最先跑（native/tools/build.mjs 會放在最前面）。
 
 const N = globalThis.NATIVE;

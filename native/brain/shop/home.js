@@ -5,6 +5,7 @@ import { priceOf, unitOf, vipSave, dgState, shipFee, CLR_MIN, WOMEN_MIN } from "
 import { shotRatio } from "../../../app/js/core/shot.js";
 import { liveTier } from "../../../app/js/data/session.js";
 import { dgLimitText } from "../../../app/js/shop/home.js";
+import { sells, pitchy } from "../../../app/js/data/sells.js";
 import { nt } from "../../../app/js/core/format.js";
 import { card, shot, price, pool, unitShort } from "./card.js";
 
@@ -65,7 +66,7 @@ function wholesale() {
     clr: clr.length ? { shot: shot(clr[0]), text: `混搭滿 ${CLR_MIN} 件就能買，不用湊單、不用會員。` } : null,
     fresh: { title: isWeek ? "這週新上架" : "最近新上架", n: recent.length, items: list(fresh) },
     hot: list(hot),
-    vip: eg ? { is: tier === "vip", shot: shot(eg), n: priceOf(eg, "vip"), was: priceOf(eg, "none"), title: tier === "vip" ? "你用的是 VIP 價" : "VIP 沒有門檻", text: tier === "vip" ? "每一個都有便宜，不用湊件數。" : "1 件也能下單，每一個都再便宜。", go: tier === "vip" ? "看我的會員" : "看會員方案" } : null,
+    vip: eg && (sells() || tier === "vip") ? { is: tier === "vip", shot: shot(eg), n: priceOf(eg, "vip"), was: priceOf(eg, "none"), title: tier === "vip" ? "你用的是 VIP 價" : "VIP 沒有門檻", text: tier === "vip" ? "每一個都有便宜，不用湊件數。" : "1 件也能下單，每一個都再便宜。", go: tier === "vip" ? "看我的會員" : "看會員方案" } : null,
   };
 }
 
@@ -98,7 +99,7 @@ function women() {
 
 export function home({ line } = {}) {
   const at = lineOf(line || session.get().line).id, news = shopInfo().news || [];
-  const base = { line: at, lines: LINES, ready: catalogReady(), missing: lineMissing(at), news: news.map((n) => ({ d: n.d || "", t: n.t || "" })), wish: "許願給我們：想要什麼、大概幾個，找到了用 LINE 通知你。", jp: null, daigou: null, women: null };
+  const base = { line: at, lines: LINES, ready: catalogReady(), missing: lineMissing(at), news: news.filter((n) => sells() || !pitchy(n.t)).map((n) => ({ d: n.d || "", t: n.t || "" })), wish: "許願給我們：想要什麼、大概幾個，找到了用 LINE 通知你。", jp: null, daigou: null, women: null };
   if (!base.ready) return base;
   if (at === "daigou") base.daigou = proxy(); else if (at === "women") base.women = women(); else base.jp = wholesale();
   return base;

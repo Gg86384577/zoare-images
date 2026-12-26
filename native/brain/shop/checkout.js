@@ -27,8 +27,8 @@ export function checkout({ line: want = "", name, phone, store } = {}) {
     money: [check.qty ? [`商品 ${check.qty} 件`, nt(check.goods)] : null, plans ? ["會員方案", nt(plans)] : null].filter(Boolean), total: check.total,
     fields: ["name", "phone", ...(ships ? ["store"] : [])].map((k) => { const f = FIELDS[k], v = now[k] ?? had[k]; return { id: k, label: f.label, place: f.place, max: f.max, value: had[k], hint: f.hint(ships), bad: f.bad(v) || null }; }),
     ways: PAY_WAYS,
-    credit: ships && line !== "daigou" ? { id: cut.use?.id || null, amt: cut.use?.amt || 0, title: cut.title || null, text: cut.gap ? `${cut.text}${cut.gap}。` : cut.text } : null,
-    coupon: ships && line !== "daigou" ? c : null,
+    credit: ships && line !== "daigou" && cut.text ? { id: cut.use?.id || null, amt: cut.use?.amt || 0, title: cut.title || null, text: cut.gap ? `${cut.text}${cut.gap}。` : cut.text } : null,
+    coupon: ships && line !== "daigou" && c.text ? c : null,
     notes: notes.list.length ? notes : null,
     when: when.rows.map((r) => ({ n: r.n || null, word: r.word || null, title: r.title, text: r.text, pools: r.pools || null })), whenNote: when.note, last: lastWord(line, check),
   };

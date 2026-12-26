@@ -10,6 +10,7 @@ import { Screen } from "../core/app.js";
 import { toast, openSheet } from "../core/sheet.js";
 import { TIERS } from "../data/rules.js";
 import { canMall, isLive, liveTier, setTier } from "../data/session.js";
+import { sells } from "../data/sells.js";
 import { seller, rollup } from "../data/seller.js";
 import { mallview, lostOrders, everOut } from "../data/mallsync.js";
 import { ready, Loading, follow, copyText } from "./kit.js";
@@ -31,8 +32,15 @@ const contacts = (links) => waysIn(links).map((l) => html`<span class="row g3 sl
   <button class="btn btn-ghost shrink0" type="button" aria-label=${`複製聯絡方式 ${l.contact}`} @click=${() => copyText(l.contact, { done: "聯絡方式複製好了" })}>${icon("copy")}複製</button></span>`);
 
 export const piecesOf = (roll, lost) => (roll?.pieces || 0) + lost.reduce((n, o) => n + o.qty, 0);
-/** 這一頁寫的字：had＝開過店、VIP 到期（說「先休息」）；tier＝現在的身分 */
-export const lockSay = (had, tier) => ({
+/** 這一頁寫的字：had＝開過店、VIP 到期（說「先休息」）；tier＝現在的身分。go 空的＝沒有按鈕（不賣方案的 app，data/sells.js：只說現在怎麼樣，不說要去買什麼） */
+export const lockSay = (had, tier) => (!sells() ? {
+  title: had ? ["VIP 到期了", "商城先休息"] : ["這個帳號", "沒有開商城"],
+  sub: had ? "商品、售價、裝潢都還在。" : "有問題用 LINE 問我們。",
+  part: had ? "休息的時候" : "",
+  text: had ? "客人點你的連結會看到「休息中」，不能下單。已經下的單都還在。" : "",
+  foot: "這裡只能看。",
+  go: "",
+} : {
   title: had ? ["VIP 到期了", "商城先休息"] : ["VIP 才能開", "自己的商城"],
   sub: had ? "續 VIP 就恢復。商品、售價、裝潢都還在。" : "把叫過的貨放上去賣，客人點連結就能下單。",
   part: had ? "休息的時候" : "開了可以做什麼",

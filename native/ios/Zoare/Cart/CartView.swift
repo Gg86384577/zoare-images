@@ -237,8 +237,8 @@ private struct UpTicket: View {
     var body: some View {
         Button { shell.go("member") } label: {
             Ticket(fill: shell.theme["lemon"].soft) {
-                VStack(alignment: .leading, spacing: 4) { Text("升級 VIP，這一車少付").font(.ming(18, .headline)); Price(n: up.save, size: 40); Text(up.text).font(.note).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading)
-            } side: { VStack(spacing: 6) { Text("看方案").font(.subheadline.weight(.bold)); Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold)) } }
+                VStack(alignment: .leading, spacing: 4) { Text(up.title).font(.ming(18, .headline)); Price(n: up.save, size: 40); Text(up.text).font(.note).fixedSize(horizontal: false, vertical: true) }.multilineTextAlignment(.leading)
+            } side: { VStack(spacing: 6) { Text(up.go).font(.subheadline.weight(.bold)); Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold)) } }
         }
         .buttonStyle(.card).accessibilityElement(children: .combine)
     }
@@ -256,7 +256,7 @@ private struct RulesSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 7) { Text(t.name).font(.ming(18, .headline)); if t.on { Text("你現在").font(.caption.weight(.bold)).padding(.horizontal, 7).padding(.vertical, 3).background { Capsule().fill(.white) } } }
                             Text(t.rule).font(.note).foregroundStyle(Color.ink2)
-                            Text(t.fee).font(.note.weight(.semibold))
+                            if !t.fee.isEmpty { Text(t.fee).font(.note.weight(.semibold)) }
                         }
                         Spacer(minLength: 4)
                         if t.unit == "NT$" { Price(n: t.n, size: 28) } else { HStack(alignment: .firstTextBaseline, spacing: 2) { Text("\(t.n)").font(.fat(32)); Text(t.unit).font(.note.weight(.semibold)) } }
@@ -265,7 +265,7 @@ private struct RulesSheet: View {
                 }
             }
             VStack(alignment: .leading, spacing: 9) { ForEach(r.notes, id: \.self) { n in HStack(alignment: .firstTextBaseline, spacing: 9) { Circle().fill(Color.ink).frame(width: 5, height: 5).offset(y: -3); Text(n).font(.subheadline) } } }
-            Button("比較會員方案") { dismiss(); shell.go("member") }.buttonStyle(.softWide)
+            if let go = r.go { Button(go) { dismiss(); shell.go("member") }.buttonStyle(.softWide) }
         }
     }
 }

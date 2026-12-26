@@ -16,6 +16,7 @@ import { ASK_OLD, CANT_MERGE, GOING, LAW, WAYS, dropSay, goneSay, lastWay, leave
 import { listNotes, unreadNotes, readNotes, noteTo, noteDay, noteParts, NOTE_SAY } from "../../../app/js/data/notes.js";
 import { haveNow, demoSign, demoAdd, demoDrop, demoOld, demoGone } from "../../../app/js/shop/who.js";
 import * as door from "../../../app/js/live/who.js";
+import { plain } from "../../../app/js/data/sells.js";
 import { mine as each } from "../mine.js";
 
 const server = () => import("../../../app/js/live/shop.js");
@@ -55,7 +56,7 @@ const stuck = (e) => (e.login ? {} : again(e) ? { again: e.message, label: GOING
 /* ------------------------------------------------------------------ 通知（只用 Google、Apple 登入的客人才有） */
 
 const held = each(() => new Set()), TOP = 3;               // 這次打開 app 看到的：看過就算已讀，但是點進去看完再回來，其他幾則還在
-const noteOf = (n) => { const to = noteTo(n); return { id: n.id, title: n.t, day: noteDay(n), parts: n.x ? noteParts(n.x).map((p) => ({ text: p.u || p.t, link: !!p.u })) : [], go: to && { name: to.route || to.tab, params: to.params || {}, say: to.say } }; };
+const noteOf = (n) => { const to = noteTo(n); const text = plain(n.x); return { id: n.id, title: plain(n.t) || "會員通知", day: noteDay(n), parts: text ? noteParts(text).map((p) => ({ text: p.u || p.t, link: !!p.u })) : [], go: to && { name: to.route || to.tab, params: to.params || {}, say: to.say } }; };
 /** 「我的」最上面那一塊；沒有還沒看的就是 null */
 export function noteBoard() {
   for (const n of unreadNotes()) held().add(n.id);

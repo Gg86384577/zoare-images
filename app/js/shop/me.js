@@ -18,6 +18,7 @@ import { notes, listNotes, unreadNotes } from "../data/notes.js";
 import { DEMO, LAW, waysOf, settingsRows, privacySay, leaveSay } from "../data/who.js";
 import { at } from "../live/api.js";
 import { TIERS } from "../data/rules.js";
+import { sells } from "../data/sells.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { MiniCard } from "./parts.js";
@@ -38,7 +39,7 @@ export function passOf(now = Date.now()) {
   const tickets = couponsNow(now), money = credit.reduce((n, c) => n + c.amt, 0), soon = credit.length ? Math.min(...credit.map((c) => c.exp)) : 0;      // 會員過期就沒有運費券了
   return { tier: u.tier, who: u.name || "你的會員", name: t.name, rule: u.tier === "none" ? "整張訂單滿 NT$3,000 才能下單" : t.rule.split("，")[0], dom: tickets.dom, intl: tickets.intl, money,
     until: u.tier !== "none" || u.until ? mdTw(u.until) : "", days: u.until > now ? Math.ceil((u.until - now) / DAY) : 0,
-    more: later ? `購物金 ${nt(later)} 等會員方案確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" ? "運費券出貨時自動折抵" : u.tier === "gen" ? "升級 VIP：批發每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券" };
+    more: later ? `購物金 ${nt(later)} 等${sells() ? "會員方案" : ""}確認收款後就能用` : money ? `購物金 ${mdTw(soon)} 到期，結帳時選一張用` : u.tier === "vip" || (u.tier === "gen" && !sells()) ? "運費券出貨時自動折抵" : !sells() ? "" : u.tier === "gen" ? "升級 VIP：批發每件再便宜，沒有門檻" : "加入會員：門檻變低，每月送運費券" };
 }
 /** 「我的許願」那一列右邊的字；fresh＝有幾個新回覆 */
 export function wishSay() {

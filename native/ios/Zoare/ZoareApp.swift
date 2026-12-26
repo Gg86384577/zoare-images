@@ -8,10 +8,12 @@ import SwiftUI
     init() {
         // 正式伺服器的網址寫在 Info.plist 的 ZOLive；空的就是示範資料
         let live = (Bundle.main.object(forInfoDictionaryKey: "ZOLive") as? String).flatMap { $0.hasPrefix("https://") ? $0 : nil }
+        // 賣不賣會員方案、開團素材包：專案的 ZO_PLANS 寫 YES 才賣。App Store 那邊先不賣（原因在 app/js/data/sells.js）
+        let plans = Bundle.main.object(forInfoDictionaryKey: "ZOPlans") as? String == "YES"
         Pages.register()
         Keeper.art = Snaps.all
         Keeper.gap = 4 * 3600          // 客人的訂單一天動不到幾次，商品那一包又比較大：四小時看一次就好
-        _shell = State(initialValue: Shell(tabs: ["home", "browse", "mall", "cart", "me"], pack: "shop", theme: .tomato, live: live, secrets: ["zo_t"]))
+        _shell = State(initialValue: Shell(tabs: ["home", "browse", "mall", "cart", "me"], pack: "shop", theme: .tomato, live: live, plans: plans, secrets: ["zo_t"]))
     }
 
     var body: some Scene {
@@ -78,17 +80,19 @@ private struct Splash: View {
     }
 }
 
-/// 五個分頁。iOS 26 的分頁列是系統的玻璃，往下滑會縮小
+/// 五個分頁（大腦說先不放的那一個就不放）。iOS 26 的分頁列是系統的玻璃，往下滑會縮小
 struct Tabs: View {
     @Environment(Shell.self) private var shell
     private static let all: [(id: String, name: String, icon: String)] = [("home", "首頁", "house"), ("browse", "逛逛", "square.grid.2x2"), ("mall", "我的商城", "storefront"), ("cart", "購物車", "cart"), ("me", "我的", "person")]
+    private var shown: [(id: String, name: String, icon: String)] { Self.all.filter { shell.badges[$0.id] != Shell.hidden } }
     var body: some View {
         TabView(selection: shell.picked) {
-            ForEach(Self.all, id: \.id) { t in
-                Stack(tab: t.id).tabItem { Label(t.name, systemImage: t.icon) }.tag(t.id).badge(shell.badges[t.id] ?? 0)
+            ForEach(shown, id: \.id) { t in
+                Stack(tab: t.id).tabItem { Label(t.name, systemImage: t.icon) }.tag(t.id).badge(max(0, shell.badges[t.id] ?? 0))
             }
         }
         .shyTabs()
+        .onChange(of: shell.badges) { if shell.badges[shell.tab] == Shell.hidden { shell.toTab(shell.home) } }          // 人在那個分頁上的時候它不見了（VIP 到期）：回首頁
         .sensoryFeedback(.selection, trigger: shell.tab)
     }
 }

@@ -102,7 +102,7 @@ test("會員：先看只要付多少，放進購物車後價格先用新等級�
   const before = p.view("product", { id: "p046", qty: 1 }).price;
   assert.ok((await p.act("takePlans", { tier: "vip" })).text);
   assert.ok(p.view("product", { id: "p046", qty: 1 }).price < before);
-  assert.equal(p.view("product", { id: "p046", qty: 1 }).planned, true);
+  assert.match(p.view("product", { id: "p046", qty: 1 }).planned, /先用新等級的價格/);
   assert.deepEqual(await p.act("takePlans", { tier: "vip" }), { goCart: true });
   p.off();
 });

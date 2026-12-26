@@ -25,12 +25,12 @@ final class Brain: @unchecked Sendable {
     private var waits: [String: (Result<Data, BrainFault>) -> Void] = [:]
     private var seq = 0
 
-    /// pack＝打包好的資料夾（brain.js、data、media）；live＝正式伺服器的網址，nil 就是示範；hear＝大腦主動說的話（資料變了、跳一句話…）
-    init(pack: URL, live: String?, shelf: Shelf, hear: @escaping @Sendable (String, Data) -> Void) {
+    /// pack＝打包好的資料夾（brain.js、data、media）；live＝正式伺服器的網址，nil 就是示範；plans＝這個 app 賣不賣會員方案、素材包（app/js/data/sells.js）；hear＝大腦主動說的話（資料變了、跳一句話…）
+    init(pack: URL, live: String?, plans: Bool, shelf: Shelf, hear: @escaping @Sendable (String, Data) -> Void) {
         self.pack = pack
         self.shelf = shelf
         self.hear = hear
-        conf = ["live": JSON.maybe(live), "web": JSON.maybe(live)].text
+        conf = ["live": JSON.maybe(live), "web": JSON.maybe(live), "plans": .bool(plans)].text
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 120      // 等多久是規則那邊算的（app/js/live，最長 90 秒），時間到會叫 unhttp。這裡只是保險，一定要比它久
         // 商品清單有好幾 MB：伺服器說可以留幾分鐘的就留著（訂單、會員那些伺服器都寫了不能留）

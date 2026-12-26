@@ -30,7 +30,7 @@ private struct ProductBody: View {
                     Spacer(minLength: 8)
                     if let v = m.vip { SideNote(title: v.title, text: v.text, go: v.go ? { shell.go("member") } : nil) }
                 }
-                if m.planned == true { Text("購物車裡有會員方案，這裡先用新等級的價格").font(.note.weight(.semibold)) }
+                if let t = m.planned { Text(t).font(.note.weight(.semibold)) }
                 SpecTable(rows: m.rows ?? []) { ask = m.ask }.padding(.top, 4)
             }
             .padding(.horizontal, Gap.side).padding(.top, 14)
@@ -62,7 +62,7 @@ private struct ProductBody: View {
                     Text(r.text).font(.subheadline)
                     if let p = r.pct { Bar(pct: p, height: 10, color: r.ok ? shell.theme["alt"].vivid : .ink) }
                     if let s = r.sum { (Text(s) + Text(r.tail ?? "").bold()).font(.subheadline) }
-                    if r.vip { Button { shell.go("member") } label: { Text("VIP 沒有門檻，看會員方案").font(.subheadline.weight(.bold)).underline().frame(minHeight: 44) }.buttonStyle(.card) }
+                    if let go = r.go { Button { shell.go("member") } label: { Text(go).font(.subheadline.weight(.bold)).underline().frame(minHeight: 44) }.buttonStyle(.card) }
                 }
             }
         }

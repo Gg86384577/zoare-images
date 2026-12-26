@@ -33,6 +33,7 @@ import { demoEnter, demoSigned, holdJoin, knowWays, whoActs, whoViews } from "./
 import { picture, routeOf } from "./card.js";
 import { face } from "./face.js";
 import { lock, looks, mall, mallActs, mallStart } from "./mall.js";
+import { mallShown } from "./mallkit.js";
 import { link, reasons, share, storeActs, storeItem, storefront } from "./storefront.js";
 import { library, libraryActs, locked, sources } from "./library.js";
 import { formula, formulaActs, formulaPick, formulas, how, platform } from "./formulas.js";
@@ -50,7 +51,8 @@ function theme() {
   const id = colorOf("shop"), v = bookOf(id, "shop");
   return { id, choices: choicesOf(), v };
 }
-const tabs = () => ({ cart: cartCount(), me: unreadWishes().length });
+/** 下面那排的小數字；-1＝那一個先不放（不賣方案的 app，不能開商城的人沒有「我的商城」） */
+const tabs = () => ({ cart: cartCount(), me: unreadWishes().length, mall: mallShown() ? 0 : -1 });
 
 /** 用 LINE 問：正式版打開 LINE 的對話（話先打好），示範版不真的打開 */
 const line = ({ zone = "", text = "" }) => ({ url: LIVE ? lineUrl(zoneSay(zone, text)) : null, id: LINE_ID });

@@ -51,7 +51,7 @@ private struct HelpBody: View {
             case "stock": stock
             case "ship": ship
             case "pay": pay
-            case "member": member
+            case "member": if let t = m.member { member(t) }
             case "defect": VStack(alignment: .leading, spacing: 16) { ForEach(m.defect, id: \.title) { point($0.title, $0.text) } }
             default: Button { line = Ask(title: m.contact.go, lead: "想問什麼都可以。", message: "你好，我想問：", zone: "") } label: { Label(m.contact.go, systemImage: "message.fill") }.buttonStyle(ZoButton(kind: .line, tall: true, wide: true))
             }
@@ -122,9 +122,9 @@ private struct HelpBody: View {
         }
         rich(m.pay.text).font(.subheadline).lineSpacing(3)
     }
-    @ViewBuilder private var member: some View {
+    @ViewBuilder private func member(_ t: Help.Tiers) -> some View {
         VStack(spacing: 0) {
-            ForEach(m.member.rows, id: \.name) { r in
+            ForEach(t.rows, id: \.name) { r in
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) { HStack(spacing: 7) { Text(r.name).font(.ming(17, .headline)); if r.mine { Text("你現在").font(.caption.weight(.bold)).padding(.horizontal, 7).padding(.vertical, 3).background { Capsule().fill(shell.theme["lemon"].vivid) } } }; Text(r.text).font(.subheadline).foregroundStyle(Color.ink2) }.frame(maxWidth: .infinity, alignment: .leading)
                     if let f = r.fee { HStack(alignment: .firstTextBaseline, spacing: 1) { Price(n: f, size: 23); Text("／\(r.per)").font(.caption.weight(.semibold)) } } else { Text("免費").font(.ming(18)) }
@@ -133,8 +133,8 @@ private struct HelpBody: View {
             }
             Hair()
         }
-        Text(m.member.note).font(.note).foregroundStyle(Color.ink2)
-        Button(m.member.go) { shell.go("member") }.buttonStyle(ZoButton(kind: .ghost))
+        Text(t.note).font(.note).foregroundStyle(Color.ink2)
+        Button(t.go) { shell.go("member") }.buttonStyle(ZoButton(kind: .ghost))
     }
 }
 /// 示範的一組：大家陸續付款，進度自己往上走，走到滿

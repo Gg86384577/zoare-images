@@ -1,16 +1,34 @@
 import SwiftUI
 
-/// 會員方案：三種身分比一比 → 拉一拉算划不划算 → 選一個方案、素材包 → 加入購物車
+/// 會員方案：三種身分比一比 → 拉一拉算划不划算 → 選一個方案、素材包 → 加入購物車。
+/// 不賣方案的 app（ZO_PLANS）：這一頁是「我的會員」，只說他現在的會員怎麼樣
 struct MemberView: View {
     @State private var tier: String?             // 還沒動過就讓大腦先幫他選
     @State private var pack: String?
     var body: some View {
-        Load("member", args) { (m: Member) in
-            MemberBody(m: m, tier: { tier = $0 == m.tier ? "" : $0; if pack == nil { pack = m.pack } }, pack: { pack = $0 == m.pack ? "" : $0; if tier == nil { tier = m.tier } }) { tier = nil; pack = nil }
+        Load("member", args) { (page: MemberPage) in
+            if let s = page.mine { MyPassBody(s: s) }
+            else if let m = page.plans { MemberBody(m: m, tier: { tier = $0 == m.tier ? "" : $0; if pack == nil { pack = m.pack } }, pack: { pack = $0 == m.pack ? "" : $0; if tier == nil { tier = m.tier } }) { tier = nil; pack = nil } }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)
     }
     private var args: Args { var a: Args = [:]; if let tier { a["tier"] = .str(tier) }; if let pack { a["pack"] = .str(pack) }; return a }
+}
+
+/// 我的會員：會員票 → 下單的時候照什麼算
+private struct MyPassBody: View {
+    let s: MyPass
+    var body: some View {
+        Paged(title: s.title, page: "lemon") {
+            Text(s.lead).font(.subheadline.weight(.bold)).padding(.top, 8)
+        } rest: {
+            if let p = s.pass { PassTicket(p: p) }
+            Part(title: s.part) {
+                VStack(spacing: 0) { ForEach(s.rows, id: \.self) { r in KV(k: r.first ?? "", v: r.last ?? "").padding(.vertical, 5).overlay(alignment: .top) { Hair() } }; Hair() }
+                ForEach(s.notes, id: \.self) { Text($0).font(.note).foregroundStyle(Color.ink2) }
+            }
+        }
+    }
 }
 
 private struct MemberBody: View {

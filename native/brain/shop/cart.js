@@ -4,6 +4,7 @@ import { toast } from "../../../app/js/core/sheet.js";
 import { getItem, hotItems } from "../../../app/js/data/catalog.js";
 import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart, liveTier, leftNow, dgRoom, cartUnseen } from "../../../app/js/data/session.js";
 import { TIERS, unitOf, snapQty, getPlan } from "../../../app/js/data/rules.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { LINES, lineOf } from "../../../app/js/shop/parts.js";
 import { KIND, dropSay, ruleOf, metaOf, problemOf, groupOf, upsellOf, perksOf, rulesOf, RULE_NOTES, shipHelp } from "../../../app/js/shop/cart.js";
 import { card, shot, routeOf } from "./card.js";
@@ -30,7 +31,7 @@ export function cart({ line: want = "" } = {}) {
   const at = (have.find((l) => l.id === want) || have.find((l) => l.id === session.get().line) || have[0])?.id || null;
   const lost = unseen ? `有 ${unseen} 樣商品沒有載入成功，先看不到。東西都還在，等一下會自己再試。` : null;
   if (!at) return { line: null, unseen: lost, hot: hotItems(session.get().line, 4).slice(0, 4).map((x) => card(x)), empty: { title: "購物車還是空的", text: "看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。" } };
-  const check = checkCart(at), v = ruleOf(at, check), say = perksOf(at, check), plans = check.total - check.goods, help = shipHelp();
+  const check = checkCart(at), v = ruleOf(at, check), say = perksOf(at, check), plans = check.total - check.goods, help = shipHelp(), up = upsellOf(at, check);
   return {
     line: at, unseen: lost, hot: null, empty: null,
     lines: have.map((l) => ({ id: l.id, name: l.name, n: cartLines(l.id).length })),
@@ -40,10 +41,10 @@ export function cart({ line: want = "" } = {}) {
     groups: [...check.groups].sort((a, b) => KIND[a.kind] - KIND[b.kind]).map((g) => { const x = groupOf(g); return { id: g.id, title: x.title, num: x.num ?? null, pct: x.num == null ? null : Math.round(x.pct), full: !!x.full, text: x.text, lines: g.lines.map((l) => lineOfCart(l, check.issues)) }; }),
     money: [check.qty ? [`商品 ${check.qty} 件`, nt(check.goods)] : null, plans ? ["會員方案", nt(plans)] : null].filter(Boolean),
     ship: say.ship, perks: [say.coupon, say.credit].filter(Boolean), total: check.total,
-    up: upsellOf(at, check), ok: check.ok, why: check.ok ? null : v.why || check.issues[0]?.text || "這張單還不能送出",
+    up: up && { save: up.save, text: up.text, title: "升級 VIP，這一車少付", go: "看方案" }, ok: check.ok, why: check.ok ? null : v.why || check.issues[0]?.text || "這張單還不能送出",
     // 還不能結帳時要帶他去看哪裡：門檻那一塊（hero）、某一組、某一樣
     spot: check.ok ? null : !v.met ? "hero" : v.todos[0]?.group ? check.groups.find((g) => g.kind === v.todos[0].group)?.id || "hero" : check.groups.flatMap((g) => g.lines).find((l) => l.id === v.todos[0]?.item)?.key || "hero",
-    rules: { tiers: rulesOf(liveTier()), notes: RULE_NOTES }, help,
+    rules: { tiers: rulesOf(liveTier()), notes: RULE_NOTES, go: sells() ? "比較會員方案" : null }, help,
   };
 }
 
