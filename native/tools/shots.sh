@@ -38,6 +38,16 @@ bootwait() {
   done
   wait "$pid"
 }
+# 手機一開始就是繁體中文，跟客人的一樣：第一次開機之前先寫進去，就不用為了換語言再重開一次。已經開著的（自己的 Mac）不動它
+TW=""
+early() {
+  local id home; id="$(xcrun simctl list devices available | grep -F "    $SIM (" | head -1 | grep -oE "[0-9A-F-]{36}")"; [ -n "$id" ] || return 0
+  xcrun simctl list devices available | grep -F "$id" | grep -q "(Shutdown)" || return 0
+  home="$HOME/Library/Developer/CoreSimulator/Devices/$id/data/Library/Preferences"; mkdir -p "$home"
+  defaults write "$home/.GlobalPreferences.plist" AppleLanguages -array zh-Hant-TW; defaults write "$home/.GlobalPreferences.plist" AppleLocale -string zh_TW
+  defaults write "$home/com.apple.keyboard.preferences.plist" DidShowContinuousPathIntroduction -bool true          # 鍵盤第一次出來的教學不要跳
+}
+early
 ( xcrun simctl boot "$SIM" 2>/dev/null; bootwait "$SIM" || exit 1; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
 BROKE=0 SITE=""          # SITE＝商城要連的伺服器；空的就是示範版
@@ -66,6 +76,7 @@ heard() {
 [ -f ios/build/QBI.txt ] && heard
 wait $BOOT || { echo "模擬器沒有開好，不再往下做"; exit 1; }
 echo "模擬器開好了 $(date +%T)"
+xcrun simctl spawn "$SIM" defaults read -g AppleLanguages 2>/dev/null </dev/null | grep -q "zh-Hant" && { TW=1; echo "手機是繁體中文"; }
 BAD=0 SLOW=0
 # 打開 app，等它自己說「開好了」（最多等 25 秒；舊款的 Mac 沒有顯示卡，等 60 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
 [ "$(uname -m)" = arm64 ] && LONG=50 || LONG=120
@@ -103,8 +114,7 @@ shoot() {
 [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && shoot QBI tw.zoare.qbibot tools/shots-desk.txt
 echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
 [ $SLOW -gt 2 ] && BAD=1
-# 手機換成繁體中文，跟客人的一樣（要重開）
-TW=""
+# 開機之前沒寫進去的，再補一次（要重開）
 taiwan() {
   [ -z "$TW" ] || return 0; TW=1
   xcrun simctl spawn "$SIM" defaults write -g AppleLanguages -array zh-Hant-TW </dev/null; xcrun simctl spawn "$SIM" defaults write -g AppleLocale -string zh_TW </dev/null
@@ -113,11 +123,13 @@ taiwan() {
   xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; bootwait "$SIM" || { echo "換成中文之後，模擬器沒有開好"; BAD=1; }
   xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 }
+# 出錯的時候 Xcode 會自己蒐集一大包診斷，要好幾分鐘，這裡用不到（我們自己有拍照、有紀錄）。舊的 Xcode 沒有這個選項就不加
+LEAN=(); xcodebuild -help 2>&1 | grep -q -- "-collect-test-diagnostics" && LEAN=(-collect-test-diagnostics never)
 # 跑 ios/QBITests 裡的一支。$1＝哪一支、$2＝裡面有幾個、$3＝最多等幾個 6 秒。做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
 trial() {
   local out="ios/build/$1.txt" job t over=0
   TEST_RUNNER_SHOTS="$PWD/$OUT" TEST_RUNNER_SITE="$SITE" TEST_RUNNER_CODE="${CODE:-}" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -only-testing:"QBITests/$1" -configuration Debug -sdk iphonesimulator \
-    -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > "$out" 2>&1 &
+    -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO ${LEAN[@]+"${LEAN[@]}"} COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > "$out" 2>&1 &
   job=$!; MOST=0
   for ((t = 0; t < $3 && over < 6; t++)); do
     kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed $2 test" "$out" && over=$((over + 1))
@@ -126,6 +138,14 @@ trial() {
     echo "$(date +%T) 排隊 $(sysctl -n vm.loadavg | awk '{ print $2 }')：$(ps -Aceo pcpu=,comm= -r | awk 'NR <= 5 && $1 > 8 { p = $1; $1 = ""; printf "%s %d%%、", substr($0, 2), p }')" >> "ios/build/$1-busy.txt"
   done
   kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "花太久，先停：$1"; }
+}
+# 那一支真的跑完 $2 項、一項都沒錯才算過。走到一半停了，測試程式會自己重開、多印一行「跑了 0 項、0 個失敗」，那個不算
+passed() { grep -qE "Executed $2 tests?, with 0 failures" "$1" && ! grep -qE "[*][*] TEST FAILED|: error: -\[" "$1"; }
+# 剛開好機的模擬器，裡面幾百個小程式同時醒過來，雲端的 Mac 會忙到連畫面都卡住（有一次排隊的有 668 個，走到登入就停了）。等它靜下來再走，量出來的時間才是 app 自己的
+calm() {
+  local t now=0 most=$(($(sysctl -n hw.ncpu) * 8))
+  for ((t = 0; t < 36; t++)); do now=$(sysctl -n vm.loadavg | awk '{ print int($2) }'); [ "$now" -le $most ] && break; sleep 10; done
+  echo "連線：等這台 Mac 靜下來，$((t * 10)) 秒，排隊 ${now} 個（${most} 個以下就開始）"
 }
 # 小工具真的放到桌面上。桌面的樣子每一版 iPhone 都不同，找不到按鈕不算整份失敗，但會寫出來
 home() {
@@ -159,18 +179,25 @@ live() {
   taiwan
   xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
+  calm
   trial LiveRun 1 150
   grep -E "連線：|error: |\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | cut -c1-300 | head -300
-  grep -q "with 0 failures" ios/build/LiveRun.txt || { echo "連線：這一趟沒有走完"; BAD=1; }
+  passed ios/build/LiveRun.txt 1 || { echo "連線：這一趟沒有走完"; BAD=1; }
   echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
   echo "這台 Mac 那時候在忙的（每 6 秒看一次）："; sed 's/、$//; s/^/  /' ios/build/LiveRun-busy.txt 2>/dev/null | cut -c1-170 | head -110
-  # 最小支的 iPhone：登入頁的三顆按鈕、下面的小字放得下嗎
-  small="$(xcrun simctl create zoare-small "iPhone SE (3rd generation)" 2>/dev/null)" && {
-    if xcrun simctl boot "$small" && bootwait "$small"; then xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" "$built/ZOARE.app"
-    xcrun simctl launch "$small" tw.zoare.mall -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1; else echo "連線：最小支的模擬器開不起來，跳過那一張"; fi; xcrun simctl delete "$small"
-  }
   echo "伺服器這邊看到的："; curl -s --max-time 20 --cacert "$d/ca.pem" "$SITE/__log"; grep -v "開好了" "$d/server.txt" | head -20 | cut -c1-300
-  kill $web; SITE=""
+  WEB=$web SITE=""
+}
+WEB=""
+# 最小支的 iPhone：登入頁的三顆按鈕、下面的小字放得下嗎。放最後做，先把大的那支關掉：雲端的 Mac 同時開兩支會忙不過來
+tiny() {
+  local d=ios/build/live small; xcrun simctl shutdown "$SIM" 2>/dev/null; BOOTWAIT=420
+  small="$(xcrun simctl create zoare-small "iPhone SE (3rd generation)" 2>/dev/null)" || { echo "連線：這台 Mac 沒有最小支的 iPhone，跳過那一張"; return; }
+  if xcrun simctl boot "$small" && bootwait "$small"; then
+    xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app
+    xcrun simctl launch "$small" tw.zoare.mall -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1
+  else echo "連線：最小支的模擬器開不起來，跳過那一張"; fi
+  xcrun simctl delete "$small"
 }
 [[ "連線" =~ ${ONLY:-^$} ]] && live
 # 真的 iPhone 用的正式版：跟上面拍照用的不一樣（最佳化、另一種晶片、拍照用的那幾段都拿掉），所以要另外編一次才知道過不過
@@ -194,6 +221,7 @@ for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$
 echo "比較慢的（一件一件，照時間）："
 grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150
 echo "每一頁問了大腦幾次："; grep -o "問了：[a-zA-Z]*" "$LOG" | sort | uniq -c | sort -rn | head -40 | awk '{ printf "%s %s　", $2, $1 } END { print "" }'
+[ -n "$WEB" ] && { tiny; kill "$WEB" 2>/dev/null; echo "最小支的看完了 $(date +%T)"; }
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   for f in "$OUT"/*.png; do
     [ -f "$f" ] || continue
