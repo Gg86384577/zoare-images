@@ -105,7 +105,11 @@ const DATE = /(^|\D)(?:(?:19|20)\d\d([-./])(?:0?[1-9]|1[0-2])\2(?:0?[1-9]|[12]\d
 const DAY8 = /(^|\D)(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!-?\d)/g;
 const HOURS = /(^|[^\d-])(?:[01]\d|2[0-4])[0-5]\d\s?-\s?(?:[01]\d|2[0-4])[0-5]\d(?!-?\d)/g;
 const MONEY = /(^|\D)(?:(?:nt\s?)?\$\s*[1-9]\d*(?:-[1-9]\d*)?|[1-9]\d*(?:-[1-9]\d*)?\s*(?:元(?!大)|塊|圓|萬(?![\u4e00-\u9fff])))/gi;
-const LABELED = /((?:帳號|帳戶|卡號|刷卡|信用卡|統編|統一編號|身[分份]證(?:字號)?|電話|手機|市話)[^\d，。；\n]{0,6})\d(?:[-./_\s()]{0,2}\d){5,}/g;
+// 手機、刷卡後面要直接接號碼才算：「手機殼 1200 1500 1800」「刷卡價 …」講的是東西和價錢
+const LABELED = /((?:帳號|帳戶|卡號|統編|統一編號|身[分份]證(?:字號)?|電話|市話)[^\d，。；\n]{0,6}|(?:手機|刷卡|信用卡)(?:號碼?|是|為|[:(\s.=])*)\d(?:[-./_\s()]{0,2}\d){5,}/g;
+// 條碼、貨號是商品的，不是人的：留著，之後才查得到同一款
+const GOODS = /(?:JAN|EAN|UPC|SKU|ISBN|條碼|國際碼|貨號|款號|品番|型號|料號|商品(?:編號|代碼|id)?)[^\d\n，。；]{0,6}(?:\d{6,14}[\s、,，/和跟]{1,3})*$/i;
+const barcode = (d) => /^(?:4[59]\d|69\d|880|471|489)\d{10}$/.test(d) && [...d].reduce((n, c, i) => n + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
 const SPACED = /(^|[^\d./_-])\d+(?:\s{1,3}\d+)+(?![./_-]?\d)/g, JOINED = /(^|\D)\(?\d+(?:\)?[-./_]{1,2}\d+|\)\d+)*/g;
 /** 尺寸、價格、年份那種一排數字：沒有 0 開頭的，一路變大（或變小），而且是整數或一格一格的。帳號、卡號不會這樣排 */
 function isRange(g) {
@@ -113,12 +117,14 @@ function isRange(g) {
   if (g.length < 2 || !(one(1) || one(-1))) return false;
   return g.every((x) => x.length < 3) || (g.every((x) => x[0] !== "0") && (v.every((x) => x % step === 0 || x % 100 === 99) || v.every((x, i) => !i || Math.abs(x - v[i - 1]) <= 20)));
 }
+/** 好幾個價錢、件數排在一起（1290 1580 1380）：每一個都不是 0 開頭，尾數都是 0 或 9。帳號、卡號不會這麼剛好 */
+const prices = (g) => g.length > 1 && g.every((x) => x.length < 6 && x[0] !== "0" && /[09]$/.test(x));
 /** 剩下的一長串數字要不要遮：8 個數字以上就算，除了尺寸、範圍、小數。中間用空格隔開的常常是好幾個價錢、數量，像卡號、帳號那樣長的才算 */
 function isNumber(run, spaced) {
   const g = run.split(/\D+/).filter(Boolean), n = g.join("").length;
   if (n < 8 || isRange(g) || /^\d{1,3}\.\d+$/.test(run)) return false;
   if (!spaced) return true;
-  return g.some((x) => x.length > 2 && x[0] === "0") || g.every((x) => x.length === 4) || (n >= 12 && !g.every((x) => x % 10 === 0));
+  return !prices(g) && (g.some((x) => x.length > 2 && x[0] === "0") || g.every((x) => x.length === 4) || n >= 12);
 }
 const TEL_GONE = "（電話不記）", NUM_GONE = "（號碼不記）";
 /** 派工作出去的那幾句：密碼、驗證碼拿掉（只留在這支手機），其他的號碼、連結是做事要用的，留著 */
@@ -138,15 +144,15 @@ export function mask(text) {
     let x = "", y = "", at = 0;
     for (const m of b.matchAll(re)) {
       const from = m.index + m[1].length, to = m.index + m[0].length;
-      if (!ok(b.slice(from, to), b.slice(to))) continue;
+      if (!ok(b.slice(from, to), b.slice(to), b.slice(0, from))) continue;
       x += a.slice(at, from) + word; y += b.slice(at, from) + word; at = to;
     }
     a = x + a.slice(at); b = y + b.slice(at);
   };
   const skip = (re) => { b = b.replace(re, (m, lead) => lead + "·".repeat(m.length - lead.length)); };
   hide(EMAIL, "（email 不記）"); hide(LINK, "（連結不記）"); hide(LINE_ID, "（帳號不記）"); hide(SECRET, "（密碼不記）");
-  skip(DATE); hide(TEL, TEL_GONE); hide(TEL_WORDS, TEL_GONE); hide(LABELED, NUM_GONE, (x, after) => !/^\s*(?:元(?!大)|塊|圓)/.test(after)); skip(MONEY); skip(DAY8); skip(HOURS);
-  hide(SPACED, NUM_GONE, (x) => isNumber(x, true)); hide(JOINED, NUM_GONE, (x) => isNumber(x, false));
+  skip(DATE); hide(TEL, TEL_GONE); hide(TEL_WORDS, TEL_GONE); hide(LABELED, NUM_GONE, (x, after) => !/^\s*(?:元(?!大)|塊|圓)/.test(after) && !prices(x.split(/\s+/))); skip(MONEY); skip(DAY8); skip(HOURS);
+  hide(SPACED, NUM_GONE, (x) => isNumber(x, true)); hide(JOINED, NUM_GONE, (x, after, before) => isNumber(x, false) && !barcode(x) && !GOODS.test(before.slice(-120)));
   return a;
 }
 /** 「（電話不記）」這種記號：分專案、取名字的時候不看 */
