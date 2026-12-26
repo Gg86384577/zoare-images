@@ -63,7 +63,7 @@
 /* 女裝：衣服直直的，字站在左下角 */
 .is-tall .hm-stage { margin-top: calc(var(--up, 150px) * -1); height: var(--sg, 458px); }
 .is-tall .hm-star { left: 92px; }
-.is-tall .hm-star.is-photo { left: 126px; right: -6px; }
+.is-tall .hm-star.is-photo { left: 136px; right: -8px; }
 .is-tall .hm-star.is-photo .shot { width: min(100%, calc((var(--sg, 458px) - 90px) * var(--r, .75))); margin-top: 70px; }
 .is-tall .hm-talks { position: absolute; left: var(--s6); bottom: 0; width: 126px; margin: 0; }
 .is-tall .hm-talk { display: flex; flex-direction: column; align-items: flex-start; }
@@ -110,9 +110,10 @@
 .hm-pim.is-photo .shot-i { width: 100%; height: 100%; object-fit: contain; border-radius: 0; }
 .hm-pim.is-photo::after, .hm-looks span::after { content: ""; position: absolute; inset: 0; border-radius: 3px; box-shadow: inset 3.5px 3.5px 4px -1px rgba(30, 12, 6, .5), inset 0 0 0 .5px rgba(30, 12, 6, .14), .7px .9px 0 #fff; pointer-events: none; }
 .hm-it > .hm-pim { height: 176px; padding: 6px 0; }
-.hm-it > .hm-pim.is-photo { padding: 0; }
 .hm-it > .hm-pim.is-tall { height: auto; aspect-ratio: 3 / 4; }
 .hm-it > .hm-pim.is-wide { height: auto; aspect-ratio: 4 / 3; }
+.hm-it > .hm-pim.is-wide.is-cut { padding: 0; }
+.hm-it > .hm-pim.is-photo { padding: 0; }
 .hm-tx { display: flex; flex-direction: column; flex: 1; padding-top: 12px; }
 .hm-clk { margin-bottom: 3px; font-size: 13px; font-weight: 700; line-height: 18px; color: var(--red); font-variant-numeric: tabular-nums; }
 .hm-clk .num { font-family: inherit; }
@@ -128,12 +129,11 @@
 .is-ruled > .hm-it:nth-child(odd) { padding-right: 16px; border-right: .5px solid var(--line); }
 .is-ruled > .hm-it:nth-child(even) { padding-left: 16px; }
 .is-ruled > .hm-it:nth-child(n + 3) { padding-top: 22px; border-top: .5px solid var(--line); }
-/* 只有一個：圖在左、字在右，不要空一半 */
-.hm-two.is-one { grid-template-columns: minmax(0, 1fr); }
-.is-one > .hm-it { flex-direction: row; gap: 18px; padding-right: 0 !important; border-right: 0 !important; }
-.is-one > .hm-it > .hm-pim { width: 46%; flex: none; }
-.is-one .hm-tx { justify-content: center; padding-top: 0; }
-.is-one .hm-tx .hm-pr { margin-top: 0; justify-content: flex-start; gap: 10px; }
+/* 單數的最後一個：自己佔一整排，圖在左、字在右，旁邊不要空一塊 */
+.hm-two > .hm-it:nth-child(odd):last-child { grid-column: 1 / -1; flex-direction: row; gap: 18px; padding-right: 0; border-right: 0; }
+.hm-two > .hm-it:nth-child(odd):last-child > .hm-pim { width: 46%; flex: none; }
+.hm-two > .hm-it:nth-child(odd):last-child > .hm-tx { justify-content: center; padding-top: 0; }
+.hm-two > .hm-it:nth-child(odd):last-child > .hm-tx .hm-pr { margin-top: 0; justify-content: flex-start; gap: 10px; }
 
 /* ---------- 湊單進度：紙上挖一條長槽，湊了多少就填多少 ---------- */
 .hm-pl { padding: 30px var(--s6) 0; }

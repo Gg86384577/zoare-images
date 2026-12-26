@@ -22,13 +22,17 @@ const standing = (it) => (FLAT.test(it.name) ? 9 : STAND.includes(it.type) ? STA
 /** 去背照的寬高比；沒有去背照是 0 */
 const shape = (it) => { const c = CUTS[it.id]; return c ? c[0] / c[1] : 0; };
 const between = (x, a, b) => x >= a && x <= b;
+/** 真的有照片的（還沒有照片的商品，店裡先放字標） */
+const pictured = (it) => !!it.img && !it.img.endsWith("logo-cat.png");
+/** 首頁先放有照片的；有照片的不到兩個，沒照片的才補上 */
+const seen = (list) => { const a = list.filter(pictured); return a.length >= 2 ? a : list; };
 
 /**
  * 封面的主角：最多 n 個。same(item) 一樣的只放一個（一個角色一個），這樣還不到 least 個才放第二個。
  * 去背照有三個以上就只用去背照：紙上直接放商品、旁邊又一張照片，看起來會亂。fit 是這個版面放得下的寬高比 [最窄, 最寬]
  */
 function stars(list, n, { fit = [0.45, 1.9], same = (it) => it.series || it.id, least = 3 } = {}) {
-  const rows = list.filter((it) => it.img && !it.quote), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
+  const rows = list.filter((it) => pictured(it) && !it.quote), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
   const line = from.map((it, i) => [shape(it) ? 0 : 1, standing(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((x) => x[3]);
   const used = new Set(), out = [], rest = [];
   for (const it of line) { const k = same(it); if (used.has(k)) rest.push(it); else { used.add(k); out.push(it); } if (out.length >= n) return out; }
@@ -56,7 +60,7 @@ export function coverName(item) {
 
 /** 封面大標下面那一行：從哪裡來、多大、一次買幾個 */
 export function coverSpec(item, now = Date.now()) {
-  if (item.line === "women") { const c = item.colors || []; return [c.length > 2 ? `${c.length} 色` : c.join("、"), sizesText(item.sizes)].filter(Boolean).join("・"); }
+  if (item.line === "women") { const c = item.colors || [], all = c.join("、"); return [c.length > 2 || [...all].length > 8 ? `${c.length} 色` : all, sizesText(item.sizes)].filter(Boolean).join("・"); }
   const b = badgeOf(item).text;
   if (item.line === "daigou") {
     const s = dgState(item, now), n = item.dg?.variants?.length || 0;
@@ -127,7 +131,7 @@ function faces(all, n) {
     if (!s) continue;
     s.count += 1;
     const r = shape(it), score = (r ? (between(r, 0.5, 1.5) ? 0 : 10) : 20) + standing(it);
-    if (it.img && score < s.score) { s.score = score; s.item = it; }
+    if (pictured(it) && score < s.score) { s.score = score; s.item = it; }
   }
   const out = [], per = new Map();
   for (const s of [...m.values()].filter((x) => x?.item).sort((a, b) => b.count - a.count)) {
@@ -143,7 +147,7 @@ function faces(all, n) {
 /** 跳樓大拍賣放哪幾個：同一款、不同角色的排在一起，看起來才是一組 */
 function clearOf(n) {
   const groups = new Map(), key = (it) => it.name.replace(faceName(it), "").replace(it.series || " ", "").replace(/\s+/g, "");
-  for (const it of clearance()) if (it.img && leftNow(it) !== 0) { const k = key(it); groups.set(k, [...(groups.get(k) || []), it]); }
+  for (const it of clearance()) if (pictured(it) && leftNow(it) !== 0) { const k = key(it); groups.set(k, [...(groups.get(k) || []), it]); }
   return [...groups.values()].sort((a, b) => Math.min(b.length, n) - Math.min(a.length, n)).flat().slice(0, n);
 }
 
@@ -173,10 +177,10 @@ export function womenFront() {
   const all = listItems({ line: "women", sort: "new" }), priced = all.filter((it) => !it.quote), goods = stars(priced, 4, { fit: [0.2, 0.72], same: (it) => it.type, least: 4 });
   const on = new Set(goods.map((it) => it.id)), looks = [];
   for (const [q, test] of LOOKS) {
-    const list = all.filter((it) => it.img && test.test(it.type)), item = list.find((it) => !on.has(it.id) && !looks.some((x) => x.item.id === it.id)) || list[0];
+    const list = all.filter((it) => pictured(it) && test.test(it.type)), item = list.find((it) => !on.has(it.id) && !looks.some((x) => x.item.id === it.id)) || list[0];
     if (item && looks.length < 4) looks.push({ name: q, q, item });
   }
-  const more = priced.filter((it) => !on.has(it.id));
+  const more = seen(priced.filter((it) => !on.has(it.id)));
   return { total: all.length, quotes: all.length - priced.length, goods, looks, more: (more.length >= 2 ? more : priced).slice(0, 6) };
 }
 
@@ -190,5 +194,5 @@ export function daigouFront(now = Date.now()) {
   // 封面先放「商品款已含代買」的：只收代購費的，大大的數字會被看成商品的價格
   const buy = [...always, ...closing].filter((it) => it.dg.mode !== "self"), goods = stars(buy.length ? buy : by.open.length ? by.open : by.soon, 3, { same: (it) => it.id });
   const on = new Set(goods.map((it) => it.id));
-  return { total: all.length, open: by.open.length, goods, closing: closing.slice(0, 4), always: always.filter((it) => !on.has(it.id)).slice(0, 6), soon: by.soon.sort((a, b) => (a.dg.openAt || Infinity) - (b.dg.openAt || Infinity)), closed: by.closed.sort((a, b) => end(b) - end(a)) };
+  return { total: all.length, open: by.open.length, goods, closing: seen(closing).slice(0, 4), always: seen(always.filter((it) => !on.has(it.id))).slice(0, 6), soon: by.soon.sort((a, b) => (a.dg.openAt || Infinity) - (b.dg.openAt || Infinity)), closed: by.closed.sort((a, b) => end(b) - end(a)) };
 }

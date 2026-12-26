@@ -53,8 +53,10 @@ export function Cover({ line, goods, tier, title, news, onPatch }) {
     const b = html`<button class=${`hm-star ${hasCut(item) ? "" : "is-photo"}`} type="button" aria-label=${`${item.name}，${nt(priceOf(item, tier))}，看商品`} @click=${() => openItem(item, img)}>${Shot(item, { shadow: false, eager: true, ref: (x) => { img = x; } })}</button>`;
     b.img = img;
     b.spare = () => b.style.setProperty("--spare", `${tall ? 0 : Math.max(0, talks[goods.indexOf(item)].parentElement.offsetHeight - talks[goods.indexOf(item)].offsetHeight)}px`);      // 名字只有一行：空出來的那一行讓給商品，放大一點
-    /** 圖解開了才放上去，不會先看到一塊空的；網路慢就等到這裡為止。照片要知道原本的比例，白邊才會剛好包著 */
-    b.ready = Promise.race([(img.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(900)]).then(() => { if (img.naturalWidth) b.style.setProperty("--r", (img.naturalWidth / img.naturalHeight).toFixed(3)); });
+    const ratio = () => { if (img.naturalWidth) b.style.setProperty("--r", (img.naturalWidth / img.naturalHeight).toFixed(3)); };      // 照片要知道原本的比例，白邊才會剛好包著
+    img.addEventListener("load", ratio);
+    /** 圖解開了才放上去，不會先看到一塊空的；網路慢就等到這裡為止 */
+    b.ready = Promise.race([(img.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(900)]).then(ratio);
     return b;
   }
   const open = (item) => openItem(item, stage.lastElementChild?.img);

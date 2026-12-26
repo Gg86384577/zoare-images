@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SWATCHES, FEELS, DEFAULT_COLOR, INK, WHITE, BOOK_VARS, INK_VARS, VAR_NAMES, BOT_COLORS, apart, bookOf, botColor, contrast, customColor, inksOf, paletteOf, parseCustom, isColor, colorName, swatchOf, inkOf, hexFrom, lchOf, hueTrack } from "../js/data/palette.js";
+import { SWATCHES, sheetsOf, FEELS, DEFAULT_COLOR, INK, WHITE, BOOK_VARS, INK_VARS, VAR_NAMES, BOT_COLORS, apart, bookOf, botColor, contrast, customColor, inksOf, paletteOf, parseCustom, isColor, colorName, swatchOf, inkOf, hexFrom, lchOf, hueTrack } from "../js/data/palette.js";
 import { prefs, setColor, colorOf, colorLabel, choicesOf, setAccent } from "../js/data/prefs.js";
 
 const all = SWATCHES.map((s) => s.id);
@@ -138,4 +138,25 @@ test("舊 iPhone 沒有 .at()：core/compat.js 補上的跟原本的一樣；兩
   // 現在的手機本來就有：不會被換掉
   await import("../js/core/compat.js?new-iphone");
   assert.equal(Array.prototype.at, real.a);
+});
+
+test("首頁的三張紙：客人選什麼顏色都看得清楚、三區分得出來；預設就是老闆看過的那三張", () => {
+  assert.deepEqual(sheetsOf(DEFAULT_COLOR), {
+    jp: { paper: "#e8cbc2", ink: "#c43c2b", tint: "#f9efeb", text: "#2b130e" },
+    women: { paper: "#e5dbd0", ink: "#935a2f", tint: "#f6f0e9", text: "#2b1a0e" },
+    daigou: { paper: "#c3cfd8", ink: "#255a83", tint: "#edf2f6", text: "#0f1d29" },
+  });
+  const ids = [...SWATCHES.map((s) => s.id), ...Array.from({ length: 36 }, (_, i) => FEELS.map((f) => `c:${i * 10}:${f.id}`)).flat()];
+  for (const id of ids) {
+    const z = sheetsOf(id), [a, b, c] = [z.jp, z.women, z.daigou];
+    for (const [k, v] of Object.entries(z)) {
+      assert.ok(contrast(v.ink, v.paper) >= 3, `${id} ${k} 鏤空的大字 ${contrast(v.ink, v.paper).toFixed(2)}`);
+      assert.ok(contrast(v.ink, "#fffdfa") >= 4.5, `${id} ${k} 白紙上的百分比`);
+      assert.ok(contrast(v.text, v.paper) >= 9 && contrast(v.text, v.tint) >= 9, `${id} ${k} 紙上的字`);
+      const mix = (t, p) => `#${[1, 3, 5].map((i) => Math.round(parseInt(t.slice(i, i + 2), 16) * 0.72 + parseInt(p.slice(i, i + 2), 16) * 0.28).toString(16).padStart(2, "0")).join("")}`;
+      assert.ok(contrast(mix(v.text, v.paper), v.paper) >= 4.5, `${id} ${k} 沒選到的那兩區淡一點也要看得清楚`);
+    }
+    for (const [x, y, t] of [[a, b, "IP／女裝"], [a, c, "IP／代購"], [b, c, "女裝／代購"]]) assert.ok(apart(x.ink, y.ink) >= 0.07, `${id} ${t} 太像`);
+  }
+  assert.deepEqual(sheetsOf("沒有這個顏色"), sheetsOf(DEFAULT_COLOR));
 });

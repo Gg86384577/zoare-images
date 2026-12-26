@@ -16,8 +16,8 @@ import { openItem } from "./parts.js";
  */
 export const Cut = (name, cls = "", say = "") => html`<span class=${`hm-cut ${cls}`} role=${say ? "img" : null} aria-label=${say || null} aria-hidden=${say ? null : "true"}><i style=${`-webkit-mask-image:url(media/paper/${name}-in.webp);mask-image:url(media/paper/${name}-in.webp)`}></i><img src=${`media/paper/${name}-up.webp`} alt="" draggable="false" decoding="async"></span>`;
 
-/** 品名換行換得漂亮：「·」不放在一行的最前面，「Hello Kitty」「Type-C」不拆成兩行 */
-export const neat = (name) => name.replace(/ ([·・]) /g, "\u00a0$1 ").replace(/Hello Kitty/g, "Hello\u00a0Kitty").replace(/([A-Za-z])-(?=[A-Za-z])/g, "$1-\u2060");
+/** 品名換行換得漂亮：款式前面的「·」不用寫，「Hello Kitty」「Type-C」不拆成兩行 */
+export const neat = (name) => name.replace(/ [·・] /g, " ").replace(/Hello Kitty/g, "Hello\u00a0Kitty").replace(/([A-Za-z])-(?=[A-Za-z])/g, "$1-\u2060");
 
 /** 一段的標題：大標、一句說明、右邊「看全部」 */
 export const Head = (title, { sub, more, go } = {}) => html`<div class="hm-strip"><div><h2>${title}</h2>${sub ? html`<p>${sub}</p>` : null}</div>${more ? html`<button class="hm-mo" type="button" aria-label=${`${title}，${more}`} @click=${go}><span>${more}</span></button>` : null}</div>`;
@@ -36,7 +36,7 @@ export function Cost(item, { tier, size = 23 } = {}) {
  * 商品的圖。有去背照：直接放在紙上，影子落在右下；沒有：照片放在紙上挖出來的方框裡，整張看得到、不裁。
  * box＝方框的樣子："" 方的｜"is-tall" 穿搭照 3:4｜"is-wide" 代購那種寬的照片
  */
-export const Thing = (item, { box = "", ref, eager = false } = {}) => html`<span class=${`hm-pim ${hasCut(item) && box !== "is-tall" ? "is-cut" : `is-photo ${box}`}`}>${Shot(item, { shadow: false, ref, eager })}</span>`;
+export const Thing = (item, { box = "", ref, eager = false } = {}) => html`<span class=${`hm-pim ${hasCut(item) && box !== "is-tall" ? "is-cut" : "is-photo"} ${box}`}>${Shot(item, { shadow: false, ref, eager })}</span>`;
 
 /** 一個商品：圖在上、字在下，什麼都不蓋在商品上。top＝品名上面那一行（倒數），sub＝品名下面那一行 */
 export function Good(item, { tier, box, top, sub, cls = "" } = {}) {

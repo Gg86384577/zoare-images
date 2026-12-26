@@ -183,7 +183,7 @@ function Wholesale({ tier, onPatch }) {
     <section class="hm-who">${f.faces.map(({ name, item }) => html`<button type="button" @click=${browse({ q: name })}>${Thing(item)}<b>${name}</b></button>`)}</section>` : null}
 
     ${f.closing.length ? html`${Head("快結單", { sub: "時間到就收單，這一批就買不到了", more: "看全部", go: browse({ sort: "closing" }) })}
-    <section class=${`hm-two is-ruled ${f.closing.length === 1 ? "is-one" : ""}`}>${f.closing.map((it) => Good(it, { tier, top: Countdown(it.deadline, { prefix: "剩 " }) }))}</section>` : null}
+    <section class="hm-two is-ruled">${f.closing.map((it) => Good(it, { tier, top: Countdown(it.deadline, { prefix: "剩 " }) }))}</section>` : null}
 
     ${f.clear.length ? html`<section class="hm-sale">
       <h2 class="hm-sw"><img src="media/paper/sale.webp" alt="跳樓大拍賣" draggable="false"></h2>
@@ -272,7 +272,7 @@ function Daigou({ onPatch }) {
   const f = daigouFront(), browse = (p) => () => nav.tab("browse", p), about = (it) => [dgWhat(it), dgLimitText(it)].filter(Boolean).join("・");
   const cover = Cover({ line: "daigou", goods: f.goods, title: f.open ? "各國代購，現在可以買" : "各國代購，即將開放", news: [f.open ? `開放中 ${f.open} 款` : `即將開放 ${f.soon.length} 款`, browse({ cat: "" })], onPatch });
   if (lineMissing("daigou")) return [cover, EmptyCatalog("daigou")];
-  const two = (list, top) => html`<section class=${`hm-two ${list.length === 1 ? "is-one" : ""}`}>${list.map((it) => Good(it, { box: "is-wide", top: top(it), sub: about(it) }))}</section>`;
+  const two = (list, top) => html`<section class="hm-two">${list.map((it) => Good(it, { box: "is-wide", top: top(it), sub: about(it) }))}</section>`;
   return [cover, html`
     ${News()}
     ${f.total ? null : html`<div class="empty hm-empty"><p class="t-title">現在沒有開放的代購</p><p class="t-caption">新的代購會先放在這裡，也可以先逛批發。</p>${Ghost("去逛批發", () => { setLine("jp"); nav.tab("browse", { cat: "" }); })}</div>`}
