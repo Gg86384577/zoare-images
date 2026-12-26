@@ -38,7 +38,7 @@ const DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const STEPS = [
   ["按上面的「下載安裝檔」", "手機提醒這種檔案要小心的話，按「仍要下載」就可以。", '<span>zoare.apk</span><b class="hit">仍要下載</b>'],
   ["下載好了，按「開啟」", "出現一排下載的檔案，就按 zoare 那一個。沒看到的話，從螢幕最上面往下拉，點下載好的那一則。", '<span>zoare.apk <u>下載完成</u></span><b class="hit">開啟</b>'],
-  ["第一次會問能不能安裝，按「設定」，把開關打開", "開好之後按返回，回到剛剛那裡。以後更新不會再問。", '<span>允許這個來源</span><i class="sw"></i>'],
+  ["第一次會問能不能安裝，按「設定」，把開關打開", "開好之後按返回，回到剛剛那裡。以後更新不會再問。", '<span>允許這個來源的應用程式</span><i class="sw"></i>'],
   ["按「安裝」", "裝好，手機的主畫面就有 ZOARÉ 了。", '<img class="ap" src="/media/icon-shop-192.png" alt=""><span>ZOARÉ</span><b class="hit">安裝</b>'],
 ];
 const ASK = [
