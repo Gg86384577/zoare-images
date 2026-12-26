@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { dgProfit, loadDgProducts, dgView } from "./admin-daigou.js";
 import { handleAdmin } from "./admin.js";
 import { sign } from "./shop.js";
+console.log = console.error;      // 被測程式印的記錄改走 stderr：node 22 的測試工具用 stdout 傳結果，混在一起偶爾會把整個檔誤判成失敗
 
 const P = { D967C7: { id: "D967C7", cur: "KRW", price: 32000 }, CHIK01: { id: "CHIK01", cur: "JPY", price: 2200 } };
 

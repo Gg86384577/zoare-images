@@ -1,0 +1,180 @@
+/* ZOARÉ 調度台 — 排程（.sc-、.cc-）
+   目錄：最上面｜輕重緩急四格｜時間軸｜固定排程
+   規則：最上面一塊淡色寫現在最要緊的數字，下面全白；狀態的顏色只在小標上，「卡住、來不及」才用淡紅的一塊 */
+
+/* ============================================================ 輕重緩急：四格，右邊比較急、上面比較重要 */
+.sc-jump { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: calc(100% - var(--s6) * 2); min-height: 56px; margin: 10px var(--s6) 0; padding: 10px 18px; text-align: left; color: var(--text-1); }
+.sc-jump .cx-go { color: inherit; }
+.sc-jump .cx-go .ic { transition: transform var(--t-base) var(--ease-out); }
+.sc-jump:active .cx-go .ic { transform: translateX(4px); }
+.section.sc-mx { gap: 14px; padding-top: 16px; padding-bottom: 0; }
+.sc-quads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; margin: 0 -6px; }
+.cc-quad { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 176px; padding: 14px 10px 10px; border-radius: 20px; background: var(--grey); transition: box-shadow var(--t-base) var(--ease-out); }
+.cc-quad.pg-cover { background: var(--page); }
+.cc-quad.is-p1 { grid-column: 2; grid-row: 1; }
+.cc-quad.is-p2 { grid-column: 1; grid-row: 1; }
+.cc-quad.is-p3 { grid-column: 2; grid-row: 2; }
+.cc-quad.is-p4 { grid-column: 1; grid-row: 2; }
+.cc-quad.is-landing { box-shadow: inset 0 0 0 2px var(--text-1); }
+.cc-quad-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; padding: 0 4px; }
+.cc-quad-head h3 { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.35; white-space: nowrap; }
+.cc-quad-head .t-micro { line-height: 1.5; color: var(--text-2); white-space: nowrap; }
+.cc-quad-n { flex: none; font-size: 26px; line-height: 1; }
+.cc-quad-list { display: flex; flex-direction: column; gap: 6px; }
+.cc-qchip { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-height: 50px; padding: 10px; border-radius: 14px; background: var(--paper); color: var(--ink); text-align: left; font-size: var(--fs-micro); line-height: 1.35; }
+.cc-qchip b { font-size: var(--fs-caption); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.cc-qchip .cx-tag { --tag-bg: var(--grey); height: 20px; padding: 0 8px; }
+.cc-qchip:active { transform: scale(.98); }
+.cc-quad-none { margin: auto 0; padding: 0 4px 10px; color: var(--text-2); }
+.cc-quad-more { align-self: stretch; min-height: var(--tap); margin: auto 0 -4px; font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); }
+.sc-foot { color: var(--text-2); line-height: 1.6; text-wrap: pretty; }
+
+/* 面板裡「移到另一格」：位置跟外面四格一樣 */
+.cc-move { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cc-move .choice { min-height: 68px; }
+.cc-move .is-p1 { grid-column: 2; grid-row: 1; }
+.cc-move .is-p2 { grid-column: 1; grid-row: 1; }
+.cc-move .is-p3 { grid-column: 2; grid-row: 2; }
+.cc-move .is-p4 { grid-column: 1; grid-row: 2; }
+
+/* ============================================================ 時間軸 */
+/* 會來不及、卡住的：一件一塊淡紅，旁邊就放解法 */
+.sc-warns { display: flex; flex-direction: column; gap: 10px; padding: 10px var(--s6) 0; }
+.sc-warn { display: flex; flex-direction: column; gap: 14px; }
+.sc-warn-top { display: flex; align-items: flex-start; gap: 14px; }
+.sc-warn-top > .bf { --d: 48px; }
+.sc-warn .t-title { line-height: 1.4; }
+.sc-warn .cx-tag { align-self: flex-start; }
+.sc-warn .t-name { line-height: 1.55; text-wrap: pretty; }
+.sc-warn-acts { display: flex; gap: 8px; }
+.sc-warn-acts .btn { flex: 1; }
+.sc-ok { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 10px 18px; font-size: var(--fs-name); font-weight: 600; }
+
+/* 今天這一條：黑的做完了、藍的正在做、白的排好了、深一點的灰不對外發送 */
+.section.part.cc-day { gap: 12px; padding-top: 28px; }
+.cc-daybar { position: relative; height: 40px; margin-top: 26px; border-radius: 12px; background: var(--grey); }
+.cc-daybar > i { position: absolute; top: 0; bottom: 0; left: calc(var(--l, 0) * 1%); width: calc(var(--w, 0) * 1%); }
+.cc-dq { background: var(--hairline); }
+.cc-dq:first-child { border-radius: 12px 0 0 12px; }
+.cc-dq:nth-child(2) { border-radius: 0 12px 12px 0; }
+.cc-daybar > .cc-ds { top: 11px; bottom: 11px; border-radius: 4px; background: var(--paper); box-shadow: 0 0 0 1px var(--ink-3); }
+.cc-daybar > .cc-ds.is-done { background: var(--ink); box-shadow: none; }
+.cc-daybar > .cc-ds.is-run { background: var(--sky); box-shadow: 0 0 0 1px var(--ink-3); }
+.cc-daybar > .cc-dnow { top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--paper); transition: left var(--t-slow) linear; }
+.cc-dnow::after { content: "現在"; position: absolute; left: 50%; bottom: 100%; padding: 0 8px; border-radius: 9px; transform: translateX(-50%); background: var(--ink); color: var(--paper); font-size: var(--fs-micro); font-style: normal; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.cc-dayticks { position: relative; height: 16px; margin-top: -6px; font-size: var(--fs-micro); font-weight: 500; line-height: 16px; color: var(--text-2); }
+.cc-dayticks > span { position: absolute; left: calc(var(--l, 0) * 1%); transform: translateX(-50%); }
+.cc-dayticks > :first-child { transform: none; }
+.cc-dayticks > :last-child { transform: translateX(-100%); }
+.cc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-micro); font-weight: 500; color: var(--text-2); }
+.cc-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.cc-key { width: 14px; height: 10px; border-radius: 3px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.cc-key.is-done { background: var(--ink); }
+.cc-key.is-run { background: var(--sky); }
+.cc-key.is-quiet { background: var(--hairline); box-shadow: none; }
+
+/* 接下來的安排：左邊時間、中間誰做、右邊做什麼。一站一列，細線分開 */
+.sc-table > .section-head { align-items: center; }
+.sc-rail { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.sc-row { border-bottom: 1px solid var(--hairline); }
+.sc-line { display: grid; grid-template-columns: 54px 40px minmax(0, 1fr); align-items: center; gap: 0 12px; width: 100%; min-height: 76px; padding: 12px 0; text-align: left; color: var(--text-1); }
+.sc-line:active { opacity: .6; }
+.sc-time { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: var(--fs-micro); font-weight: 500; line-height: 1.3; color: var(--text-2); }
+.sc-time > .num { font-size: var(--fs-heading); font-weight: 700; line-height: 1.2; color: var(--text-1); }
+.sc-time > .cx-tag { margin: 0 -4px 0 0; padding: 0 8px; }
+.sc-what { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.sc-what > b:first-child { font-size: var(--fs-body); font-weight: 700; line-height: 1.45; color: var(--text-1); }
+.sc-what .cc-gate { align-self: flex-start; margin: 4px 0 0; }
+.sc-why { font-weight: 600; color: var(--text-1); text-wrap: pretty; }
+.sc-run { display: flex; align-items: center; gap: 10px; margin-top: 4px; white-space: nowrap; }
+.sc-run b { font-weight: 600; color: var(--text-1); }
+.sc-run .progress { flex: 1; height: 6px; }
+.sc-row.is-done .sc-line { grid-template-columns: 54px minmax(0, 1fr) auto; min-height: 60px; padding: 9px 0; }
+.sc-row.is-done .sc-what > b:first-child { font-size: var(--fs-name); }
+.sc-row.is-skel { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 12px; height: 76px; }
+.sc-row.is-skel .skeleton { height: 34px; border-radius: 10px; }
+.sc-older { border-bottom: 1px solid var(--hairline); }
+.sc-older .btn { padding: 0; }
+/* 現在：翻頁鐘，後面一條線到底 */
+.sc-now { display: flex; align-items: center; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--hairline); --fl-bg: var(--ink); }
+.sc-now > .t-title { white-space: nowrap; }
+.sc-now > i { flex: 1; height: 2px; border-radius: 1px; background: var(--text-1); }
+.sc-now .flips { display: flex; gap: 4px; }
+.sc-now .fl { background: var(--grey); }
+.sc-now .fl i { background: var(--grey); }
+/* 不對外發送的那一段 */
+.sc-quiet { padding: 12px 0; border-bottom: 1px solid var(--hairline); }
+.sc-quiet > div { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px; padding: 14px 16px; border-radius: 18px; }
+.sc-quiet .t-caption { color: var(--text-2); line-height: 1.6; text-wrap: pretty; }
+.sc-mark { padding: 20px 0 8px; border-bottom: 1px solid var(--hairline); }
+.sc-empty { align-items: flex-start; }
+.sc-empty > .bf { --d: 72px; }
+
+/* ============================================================ 固定排程 */
+/* 下一個自動開工的 */
+.sc-next { display: flex; flex-direction: column; gap: 4px; margin: 10px var(--s6) 0; }
+.sc-next-at { display: flex; align-items: baseline; gap: 8px; font-size: var(--fs-body); font-weight: 600; }
+.sc-next-at .fat { font-size: 42px; font-weight: 400; line-height: 1.15; letter-spacing: -.02em; }
+.sc-next .t-title { line-height: 1.4; }
+.sc-next-who { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); line-height: 1.55; color: var(--text-2); }
+.sc-next-who .bf { --d: 40px; }
+
+/* 每天自動做：一件一列，左邊是做的 bot，右邊開關 */
+.ev > .section-head { align-items: flex-start; gap: 12px; }
+.ev-pace { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.ev-whys { display: flex; flex-direction: column; gap: 6px; }
+.ev-whys > p, .ev-need { display: flex; align-items: flex-start; gap: 8px; line-height: 1.6; text-wrap: pretty; }
+.ev-whys .ai-mark { flex: none; margin-top: 3px; }
+.ev-need { justify-content: space-between; min-height: var(--tap); align-items: center; text-align: left; color: var(--text-2); }
+.ev-need b { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--text-1); }
+.ev-rc > .switch { top: 11px; }
+.ev-main { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 14px 66px 14px 0; text-align: left; color: var(--text-1); }
+.ev-main:active { opacity: .6; }
+.ev-main .bf { --d: 44px; flex: none; }
+.ev-main .col { gap: 3px; }
+.ev-main .t-caption { line-height: 1.55; text-wrap: pretty; }
+.ev-rc.is-off .ev-main { color: var(--text-2); }
+.ev-rc.is-off .bf { opacity: .45; }
+.ev + .sc-next { margin-top: 34px; }
+/* 點開的面板 */
+.ev-sheet { gap: 18px; }
+.ev-who { display: flex; align-items: center; gap: 14px; }
+.ev-who .bf { --d: 64px; flex: none; }
+.ev-who .col { gap: 3px; }
+.ev-why { margin-top: -10px; }
+.ev-sheet .cc-kv { margin: 0; }
+/* 總覽的那一列 */
+.ev-line { gap: 14px; min-height: 66px; }
+.ev-line > .ic:first-child { width: 24px; height: 24px; flex: none; }
+.ev-line .t-caption { text-wrap: balance; }
+.ev-line .num { flex: none; font-size: var(--fs-heading); font-weight: 700; }
+.ev-line .num small { margin-left: 2px; font-size: var(--fs-caption); font-weight: 600; }
+
+/* 每週的班表：一件一列，時間在左、開關在右，下面一排星期 */
+.sc-rcs { border-top: 1px solid var(--hairline); }
+.sc-rc { position: relative; border-bottom: 1px solid var(--hairline); }
+.sc-rc-main { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: 14px 0; text-align: left; color: var(--text-1); }
+.sc-rc-main:active { opacity: .6; }
+.sc-rc > .switch { position: absolute; right: 0; top: 14px; }
+.sc-rc-top { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 44px; padding-right: 66px; }
+.sc-rc-top > .num { font-size: var(--fs-heading); font-weight: 700; line-height: 1.2; }
+.sc-rc-name { line-height: 1.4; }
+.sc-rc-top .t-caption { color: var(--text-2); }
+.sc-rc-days { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.sc-week { display: flex; gap: 4px; }
+.sc-week i { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: var(--fs-micro); font-style: normal; font-weight: 500; line-height: 1; color: var(--text-2); }
+.sc-week i.is-on { background: var(--btn); color: var(--btn-ink); font-weight: 600; }
+.sc-week i.is-wide { width: auto; padding: 0 12px; border-radius: 13px; }
+.sc-rc-days .bf { --d: 32px; }
+/* 關掉的：字退成次要色 */
+.sc-rc.is-off .sc-rc-main { color: var(--text-2); }
+.sc-rc.is-off .sc-week i.is-on { background: var(--surface-3); color: var(--text-2); }
+.sc-rc.is-off .bf { opacity: .45; }
+
+/* 窄的手機 */
+@media (max-width: 379px) {
+  .cc-quad { padding: 13px 8px 8px; }
+  .cc-quad-n { font-size: 24px; }
+  .sc-week { gap: 2px; }
+  .sc-week i { width: 24px; height: 24px; }
+}

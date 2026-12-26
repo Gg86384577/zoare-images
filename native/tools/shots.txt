@@ -1,0 +1,68 @@
+# 名字 | 打開 app 帶的參數（-signed 示範登入、-way 用哪一種登入、-screen 哪一頁、-params 帶什麼、-nth 第幾張單、-do 先做什麼、-open 打開哪個面板）| 往下拍幾個畫面
+login      | | 1
+home-jp    | -signed | 5
+home-women | -signed -do '[["line",{"line":"women"}]]' | 2
+home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 4
+browse     | -signed -screen browse | 2
+browse-q   | -signed -screen browse -params '{"q":"沒有這個東西"}' | 1
+product    | -signed -screen product -params '{"id":"p046"}' | 4
+dproduct   | -signed -screen dproduct -params '{"id":"d02"}' | 4
+wproduct   | -signed -screen wproduct -params '{"id":"w09"}' | 4
+cart       | -signed -do '[["cartAdd",{"id":"p031","qty":6}],["cartAdd",{"id":"p079","qty":12}]]' -screen cart | 3
+cart-none  | -signed -screen cart | 1
+checkout   | -signed -do '[["cartAdd",{"id":"p031","qty":12}],["cartAdd",{"id":"p079","qty":24}]]' -screen checkout -params '{"line":"jp"}' | 3
+orders     | -signed -screen orders | 2
+order-pay  | -signed -screen order -nth 0 | 3
+order-fee  | -signed -screen order -nth 1 | 2
+order-go   | -signed -screen order -nth 6 | 2
+paid       | -signed -screen paid -nth 0 | 2
+me         | -signed -screen me | 4
+ask-old    | -way google | 1
+me-tune    | -signed -do '[["color",{"id":"c:265:soft"}]]' -screen me | 4
+me-notes   | -way google -screen me | 1
+notes      | -way google -screen me -open notes | 1
+ways       | -way google -screen me -open ways | 1
+privacy    | -signed -screen me -open privacy | 1
+gone       | -signed -screen me -open gone | 1
+merge      | -signed -screen me -merge '{"title":"兩個帳號合在一起？","from":{"way":"google","name":"王小明","note":"搬過去，之後用它登入也是同一個帳號"},"to":{"way":"line","name":"小安","note":"留下這一個"},"text":"訂單、會員、許願和購物車都會搬到留下的那一個。","note":"合起來之後不能分開。","yes":"合在一起","busy":"正在搬…","no":"先不要"}' | 1
+pools      | -signed -screen pools | 2
+member     | -signed -screen member | 4
+wish       | -signed -screen wish | 2
+wish-mine  | -signed -screen wish -params '{"tab":"mine"}' | 1
+help       | -signed -screen help | 3
+widgets    | -signed -screen widgets | 3
+widgets-lock | -signed -screen widgets -params '{"at":"lock"}' | 1
+mall-gate  | -signed -screen mall | 2
+mall-start | -signed -do '[["tier",{"id":"vip"}]]' -screen mall | 2
+mall-look  | -signed -do '[["tier",{"id":"vip"}]]' -screen mall -step 2 | 2
+mall-sell  | -signed -do '[["tier",{"id":"vip"}]]' -screen mall -step 3 | 2
+mall       | -signed -do '[["demoMall",{}]]' -screen mall | 5
+store      | -signed -do '[["demoMall",{}]]' -screen storefront | 4
+store-item | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"p":"own-demo-1"}' | 1
+store-share | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"share":true}' | 1
+library    | -signed -do '[["demoMall",{}]]' -screen library | 4
+library-own | -signed -do '[["demoMall",{}]]' -screen library -params '{"zone":"own"}' | 1
+how        | -signed -do '[["demoMall",{}]]' -screen library -open how:p031 | 1
+sources    | -signed -do '[["demoMall",{}]]' -screen library -open sources | 1
+formulas   | -signed -do '[["demoMall",{}]]' -screen formulas | 3
+formulas-plat | -signed -do '[["demoMall",{}]]' -screen formulas -open plat:shopee | 1
+formula    | -signed -do '[["demoMall",{}]]' -screen formula -params '{"id":"f-std"}' | 3
+listing    | -signed -do '[["demoMall",{}]]' -screen listing -params '{"id":"p079"}' | 5
+listing-wear | -signed -do '[["demoMall",{}]]' -screen listing -params '{"id":"w12"}' | 4
+plus       | -signed -do '[["demoMall",{}],["plusRead",{"text":"小安 +2 手縫毛線小熊\n小魚 +1\n小安 取消 手縫毛線小熊"}]]' -screen plusone | 4
+plus-buyer | -signed -do '[["demoMall",{}]]' -screen plusone -params '{"by":"buyer"}' | 3
+mallset    | -signed -do '[["demoMall",{}]]' -screen mallset | 5
+own-new    | -signed -do '[["demoMall",{}]]' -screen ownitem | 5
+own-edit   | -signed -do '[["demoMall",{}]]' -screen ownitem -params '{"id":"own-demo-1"}' | 5
+own-ask    | -signed -do '[["demoMall",{}]]' -screen ownitem -params '{"id":"own-demo-1"}' -open pick | 1
+deco       | -signed -do '[["demoMall",{}]]' -screen decorate | 3
+deco-color | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"color"}' | 1
+deco-tune  | -signed -do '[["demoMall",{}],["lookSet",{"key":"color","value":"c:210:vivid"}]]' -screen decorate -params '{"tab":"color"}' | 1
+deco-front | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"front"}' | 3
+deco-goods | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"goods"}' | 3
+deco-picks | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"goods"}' -open picks | 1
+deco-text  | -signed -do '[["demoMall",{}]]' -screen decorate -params '{"tab":"text"}' | 3
+store-cute | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"cute"}],["lookSet",{"key":"color","value":"sakura"}]]' -screen storefront | 3
+store-mag  | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"mag"}],["lookSet",{"key":"color","value":"honey"}]]' -screen storefront | 3
+store-market | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"market"}],["lookSet",{"key":"color","value":"tomato"}],["lookSet",{"key":"pattern","value":"block"}]]' -screen storefront | 3
+store-menu | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"menu"}],["lookSet",{"key":"color","value":"forest"}],["lookSet",{"key":"layout","value":"list"}]]' -screen storefront | 3

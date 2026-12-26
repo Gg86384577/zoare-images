@@ -1,0 +1,156 @@
+/* ZOARÉ 調度台 — 功能與技能 .mm- .cc-｜單一功能 .mo-｜設定 .cs-
+   規則：最上面一塊淡色，下面全白；一個功能一列、一條技能一列，開關都在右邊同一條線上 */
+
+/* ============================================================ 哪一類最忙 */
+.cc-lanes { display: flex; flex-direction: column; padding: 8px 18px; --track: var(--paper); }
+.cc-lane-row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 74px; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.cc-lane-row:active { opacity: .6; }
+.cc-lane-name { font-size: var(--fs-name); font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.cc-lane-n { display: flex; align-items: center; gap: 6px; font-size: var(--fs-micro); font-weight: 500; white-space: nowrap; color: var(--text-2); }
+.cc-lane-n b { font-size: var(--fs-name); font-weight: 700; color: var(--text-1); }
+.cc-lane-n .tag { font-style: normal; }
+
+/* ============================================================ 功能：一個一列 */
+.cc-mods { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.cc-mod { position: relative; border-bottom: 1px solid var(--hairline); }
+.cc-mod-main { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 0 14px; width: 100%; min-height: 72px; padding: 12px 68px 12px 0; text-align: left; color: var(--text-1); }
+.cc-mod-main:active { opacity: .6; }
+.cc-mod-top { display: block; height: 44px; }
+.cc-mod-top .bf { --d: 44px; }
+.cc-mod-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-mod-h { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.cc-mod-name { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.35; white-space: nowrap; }
+.cc-mod-sub { font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); text-wrap: pretty; }
+.cc-mod-bar { height: 4px; margin-top: 6px; }
+.cc-mod-switch { position: absolute; right: 0; top: 50%; margin-top: -22px; }
+/* 關著的：整列退淡 */
+.cc-mod.is-off .bf { opacity: .5; }
+.cc-mod.is-off .cc-mod-name { color: var(--text-2); }
+.cc-mod-note { color: var(--text-2); line-height: 1.6; text-wrap: pretty; }
+
+/* ============================================================ 技能：一條一列，照「會改變什麼」分組 */
+.cc-skills { display: flex; flex-direction: column; }
+.cc-skills:empty { display: none; }
+.cc-sk-group { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 8px; padding: 34px 0 14px; border-bottom: 1px solid var(--hairline); }
+.cc-sk-group:first-child { padding-top: 0; }
+.cc-sk-group b { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 800; line-height: 1.3; }
+.cc-sk-group .num { font-size: var(--fs-title); font-weight: 600; color: var(--text-2); }
+.cc-sk-group small { grid-column: 1 / -1; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.cc-sk { position: relative; border-bottom: 1px solid var(--hairline); }
+.cc-sk-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 14px 68px 14px 0; text-align: left; font-size: var(--fs-caption); line-height: 1.5; color: var(--text-2); }
+.cc-sk-main:active { opacity: .6; }
+.cc-sk-main .t-title { max-width: 100%; overflow-wrap: anywhere; color: var(--text-1); line-height: 1.4; text-wrap: pretty; }
+.cc-sk-switch { position: absolute; right: 0; top: 50%; margin-top: -22px; }
+.cc-sk.is-off .t-title { color: var(--text-2); }
+
+/* ---------- 面板：挑誰來做、編輯技能 ---------- */
+.mm-pick { display: flex; flex-direction: column; gap: 10px; }
+.mm-pick + .mm-pick { margin-top: 6px; }
+.mm-pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mm-pick-btn { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 12px 6px 11px; border-radius: 16px; background: var(--surface-2); text-align: center; font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); }
+.mm-pick-btn .bf { --d: 48px; margin-bottom: 5px; }
+.mm-pick-btn b { font-size: var(--fs-body); font-weight: 700; line-height: 1.35; color: var(--text-1); }
+.mm-pick-btn > span:last-child { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mm-pick-btn:active { background: var(--surface-3); }
+.mm-pick-btn[disabled] { opacity: .5; pointer-events: none; }
+.mm-edit .choice { gap: 1px; }
+.mm-edit .t-title { line-height: 1.35; }
+.mm-dates { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.mm-dates .btn { flex: none; }
+
+/* ============================================================ 單一功能 */
+.mast.mo-top > .mo-state { display: flex; align-items: center; gap: 9px; min-height: 24px; margin: 0; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.mo-top .cx-tag { --tag-bg: var(--paper); }
+.mast.mo-top > .mast-t { margin-top: 4px; padding-right: 100px; }
+.mast.mo-top > .mast-sub { margin-top: 4px; padding-right: 100px; }
+.mast.mo-top > .mo-face { position: absolute; right: 18px; top: calc(var(--navbar-h) + var(--safe-t) + 6px); margin: 0; }
+.mo-face .bf { --d: 88px; }
+.mast.mo-top > .cx-nums { margin-top: 18px; }
+/* 誰負責、開著還是關著 */
+.mo-who, .mo-switch { min-height: 72px; }
+.mo-who-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.mo-who .btn { flex-shrink: 0; padding: 0 14px; }
+.mo-switch .t-caption { text-wrap: pretty; }
+/* 正在做的那一站 */
+.mo-now, .mo-idle { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; color: var(--text-1); }
+.mo-now { --track: var(--paper); }
+.mo-now:active { opacity: .7; }
+.mo-now > .row { min-height: 24px; margin-bottom: 4px; }
+.mo-now .progress { margin-top: 10px; }
+.mo-now .t-title, .mo-idle .t-title { line-height: 1.4; }
+.mo-none { font-size: var(--fs-name); line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
+.mo-zero { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.mo-zero .btn { margin-top: 10px; }
+.mo-time { flex: none; width: 50px; font-size: var(--fs-title); font-weight: 700; }
+.mo-skill .t-title, .mo-gate .t-title { line-height: 1.4; }
+.mo-skill.is-off .t-title { color: var(--text-2); }
+.mo-gate { align-items: flex-start; padding: 14px 0; }
+.mo-gate > .ic { margin-top: 2px; color: var(--text-2); }
+.mo-gate-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* 只在幾點到幾點做 */
+.mo-out { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; width: 100%; text-align: left; font-size: var(--fs-caption); font-weight: 500; line-height: 1.6; color: var(--text-2); }
+.mo-out .fat { grid-column: 1 / -1; font-size: 30px; font-weight: 400; line-height: 1.2; letter-spacing: -.02em; color: var(--text-1); }
+.mo-out:active { opacity: .7; }
+.mo-bot[disabled] { cursor: default; }
+.mo-bot .bf { --d: 48px; }
+.mo-ai { padding-bottom: 6px; }
+
+/* ============================================================ 設定 */
+.mast.cs-top { padding-bottom: 20px; }
+/* 幫你派工的那一位 */
+.mast.cs-top > div { margin-top: 18px; }
+.cs-chief { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 84px; padding: 12px 16px 12px 14px; border-radius: 20px; background: var(--surface-2); text-align: left; color: var(--text-1); }
+.cs-chief:active { opacity: .7; }
+.cs-chief .bf { --d: 60px; }
+.cs-chief .t-caption { color: var(--text-2); }
+.cs-chief b { line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-chief-go { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); }
+
+/* 對外發送的時段：兩個時間、一條 24 小時的線 */
+.cs-hours { display: flex; flex-direction: column; gap: 20px; }
+.cs-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cs-time { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cs-time > span { font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; color: var(--text-2); }
+.cs-time output { font-family: var(--fat); font-size: 34px; line-height: 1; letter-spacing: -.02em; white-space: nowrap; }
+.cs-time .stepper { display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); }
+.cs-time .stepper button { width: 100%; color: var(--ink); }
+.cs-time .stepper button[disabled] { color: var(--ink-2); opacity: .45; }
+.cs-ruler { padding-top: 24px; }
+.cs-day { position: relative; height: 36px; border-radius: 12px; background: var(--paper); }
+.cs-day-on { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; border-radius: 12px; background: var(--cover-pg); color: var(--ink); font-style: normal; transition: left var(--t-slow) var(--turn), width var(--t-slow) var(--turn); }
+.cs-day-on b { font-size: var(--fs-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.cs-day-now { position: absolute; z-index: 2; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); font-style: normal; }
+.cs-day-now b { position: absolute; left: 0; bottom: 100%; height: 20px; padding: 0 9px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: var(--fs-micro); font-weight: 600; line-height: 20px; white-space: nowrap; }
+.cs-day-now.is-late b { left: auto; right: 0; }
+.cs-scale { position: relative; height: 18px; margin-top: 8px; font-size: var(--fs-micro); font-weight: 500; line-height: 18px; color: var(--text-2); }
+.cs-scale span { position: absolute; transform: translateX(-50%); }
+.cs-scale span:first-child { transform: none; }
+.cs-scale span:last-child { transform: translateX(-100%); }
+.cs-lead { font-size: var(--fs-name); line-height: 1.65; text-wrap: pretty; color: var(--text-2); }
+.cs-lead b { color: var(--text-1); }
+.cs-who { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-name); }
+
+/* 自動執行：開著的時候整塊變淡藍（跟「進行中」同一個顏色） */
+.cs-auto { padding: 4px 18px; transition: background-color var(--t-base) linear; }
+.cs-auto > .cs-rule:last-child { border-bottom: 0; }
+.cs-auto .switch i { background: rgba(20, 17, 15, .16); }
+.cs-auto .switch input:checked + i { background: var(--ink); }
+.cs-auto .switch input:checked + i::after { background: var(--paper); }
+.cs-auto.pg-sky { --text-2: var(--ink-3); --hairline: rgba(20, 17, 15, .14); }
+.cs-master { min-height: 92px; }
+.cs-master .t-title { font-size: var(--fs-h1); }
+.cs-autos { gap: 14px; }
+/* 一種事一列開關 */
+.cs-rule { min-height: 66px; cursor: pointer; }
+.cs-rule .t-title { line-height: 1.4; }
+.cs-rule .t-caption { color: var(--text-2); text-wrap: pretty; }
+.cs-go > .ic:first-child { width: 24px; height: 24px; }
+
+/* 示範時間 */
+.cs-demo-box { display: flex; flex-direction: column; gap: 16px; --surface-2: var(--paper); }
+.cs-demo-box .t-caption { text-wrap: pretty; }
+.cs-demo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.cs-demo .flips { display: flex; gap: 6px; }
+.cs-demo-box .seg { --seg-bg: var(--paper); background: var(--paper); }
+.cs-demo-box .seg-thumb { background: var(--ink); }
+.cs-demo-box .seg button.is-on { color: var(--paper); }

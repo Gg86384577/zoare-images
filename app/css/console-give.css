@@ -1,0 +1,124 @@
+/* ZOARÉ 調度台 — 交代：跟調度員對話。你說的話靠右，它的回應是一塊一塊淡灰 .gv-、.cc-
+   規則：最上面一塊淡色，下面全白；一個回應一塊，字一律橫的，裡面最多三種字級 */
+
+.has-tabbar .screen.cc-give.is-root .screen-scroll { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 17px + var(--cc-composer-h, 56px) + var(--s7)); }
+
+/* ============================================================ 最上面：一句話說明，調度員在右邊 */
+.gv-top > .mast-t { padding-right: 104px; }
+.mast.gv-top > .gv-face { --d: 84px; position: absolute; right: 20px; top: calc(var(--navbar-h) + var(--safe-t) + 4px); margin: 0; }
+.mast.gv-mast > .gv-face { --d: 72px; }
+.gv-mast > .mast-sub { padding-right: 88px; }
+.mast.gv-top > .gv-disp { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.gv-disp .dot { transform: translateY(-1px); }
+
+/* ============================================================ 對話 */
+.cc-chat { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px var(--s6) 0; }
+.cc-stamp { align-self: center; font-weight: 500; color: var(--text-2); }
+.gv-said { align-self: flex-end; max-width: 88%; padding: 13px 17px; border-radius: 20px 20px 6px; background: var(--page); color: var(--text-1); }
+* + .gv-said { margin-top: 12px; }
+.cc-stamp + .gv-said { margin-top: 0; }
+.gv-said q { display: block; font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.45; quotes: none; text-wrap: pretty; overflow-wrap: anywhere; }
+.cc-chat > .soft-box { position: relative; }
+.cc-chat .btn-soft, .cc-chat .btn-ghost { background: var(--paper); box-shadow: none; }
+/* 一道光掃過去：只在這一塊裡面 */
+.cc-glint { position: absolute; inset: 0; z-index: 4; border-radius: inherit; pointer-events: none; overflow: hidden; }
+
+/* 調度員問你、沒聽懂：臉在左邊，下面是可以點的回答 */
+.gv-note { display: flex; flex-direction: column; gap: 14px; }
+.gv-note-top { display: flex; align-items: flex-start; gap: 12px; }
+.gv-note-top > .bf { --d: 44px; }
+.gv-note-top .t-title { line-height: 1.45; }
+.gv-picks { display: flex; flex-direction: column; gap: 8px; }
+.gv-picks .btn { justify-content: space-between; min-height: 48px; padding: 0 16px; }
+.gv-picks .btn .ic { color: currentColor; }
+.gv-picks .btn-plain { justify-content: center; }
+.gv-jot { display: block; height: 32px; }
+.gv-jot .bf { --d: 32px; }
+
+/* 在想：三條線一條一條長出來 */
+.cc-think { display: flex; align-items: center; gap: 14px; }
+.cc-think > .bf { --d: 48px; }
+.gv-print { display: flex; flex-direction: column; gap: 7px; margin-top: 9px; }
+.gv-print i { height: 6px; border-radius: 3px; background: var(--hairline-strong); transform-origin: 0 50%; animation: gv-print 300ms linear backwards; }
+.gv-print i:nth-child(1) { width: 88%; }
+.gv-print i:nth-child(2) { width: 100%; animation-delay: 380ms; }
+.gv-print i:nth-child(3) { width: 56%; animation-delay: 760ms; }
+@keyframes gv-print { from { transform: scaleX(0); } }
+
+/* ============================================================ 分配方案：幾點做完 → 派誰 → 照這樣做 */
+.cc-plan { display: flex; flex-direction: column; gap: 18px; }
+.gv-head { display: flex; flex-direction: column; gap: 8px; }
+.gv-k1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.gv-k1 .badge, .gv-k1 .tag { background: var(--paper); }
+.cc-eta { display: flex; flex-direction: column; gap: 6px; }
+.cc-eta > .t-caption { line-height: 1.55; color: var(--text-2); text-wrap: pretty; }
+.gv-eta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.gv-eta .fat { font-size: 42px; font-weight: 400; line-height: 1.05; letter-spacing: -.02em; }
+.cc-eta.is-late > .t-caption, .cc-eta.is-need > .t-caption { font-weight: 600; color: var(--hot-ink); }
+/* 每一站多寫幾句：做什麼、多久、會不會先問你 */
+.gv-do { text-wrap: pretty; }
+.gv-do + .gv-do { margin-top: -1px; }
+.st-node.is-shut .bf { opacity: .5; }
+.gv-off { color: var(--hot-ink); font-weight: 600; }
+.gv-sum { display: flex; flex-direction: column; gap: 4px; }
+.gv-sum > .t-caption { line-height: 1.6; color: var(--text-2); text-wrap: pretty; }
+.gv-more { display: flex; flex-direction: column; }
+.gv-more .acc > summary { min-height: 50px; font-size: var(--fs-name); }
+.gv-k { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--tap); text-align: left; font-weight: 600; line-height: 1.4; color: var(--text-1); }
+.gv-k + .gv-k { border-top: 1px solid var(--hairline); }
+.gv-k:active { opacity: .6; }
+.cc-why-list { display: flex; flex-direction: column; gap: 8px; }
+.cc-why-list li { position: relative; padding-left: 16px; }
+.cc-why-list li::before { content: ""; position: absolute; left: 2px; top: .65em; width: 5px; height: 5px; border-radius: 50%; background: var(--text-2); }
+.cc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cc-actions > :first-child, .cc-actions > .cc-autotip { grid-column: 1 / -1; }
+.cc-autotip { font-size: var(--fs-caption); }
+/* 不用你按的：一句話說明為什麼直接開始、順便放行了幾件 */
+.cc-freed { display: flex; align-items: center; gap: 8px; font-size: var(--fs-name); font-weight: 600; line-height: 1.5; }
+.cc-freed .ic { flex: none; }
+/* 開專案 */
+.cc-rows { display: flex; flex-direction: column; gap: 14px; }
+.cc-rows li { display: flex; align-items: flex-start; gap: 12px; }
+.cc-rows .ic { flex: none; width: 36px; height: 36px; padding: 9px; border-radius: 50%; background: var(--paper); }
+.cc-rows .t-title { line-height: 1.45; overflow-wrap: anywhere; }
+.cc-change.is-off .cc-rows .t-title { font-weight: 500; color: var(--text-2); text-decoration: line-through 1px; }
+.cc-proj-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--paper); }
+
+/* 處理完：縮成一列，點了去看它做到哪 */
+.cc-settled { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 76px; padding: 14px 16px 14px 18px; text-align: left; color: var(--text-1); }
+.cc-settled .t-title { line-height: 1.4; text-wrap: balance; }
+.cc-settled > .ic { flex: none; color: var(--text-2); }
+.cc-settled.is-sent:active { opacity: .7; }
+.cc-settled s { text-decoration-thickness: 1px; }
+
+/* ============================================================ 存成技能 */
+.cc-skill { display: flex; flex-direction: column; gap: 14px; }
+.cc-skill .t-heading { line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+.cc-skill.is-off .t-heading, .cc-skill.is-off dd { color: var(--text-2); }
+/* 規格表：左邊項目、右邊內容（技能、排程的面板都用） */
+.cc-kv { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.cc-kv > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--hairline); font-size: var(--fs-name); line-height: 1.5; }
+.cc-kv dt { font-weight: 500; color: var(--text-2); }
+.cc-kv dd { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.cc-kv dd .t-caption { font-weight: 500; }
+.cc-kv .cc-scope { vertical-align: top; }
+.gv-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.gv-acts .btn { padding: 0 8px; }
+
+/* ============================================================ 輸入列：分頁列上面的一片玻璃 */
+.cc-composer { position: absolute; z-index: 12; left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 17px); display: flex; align-items: flex-end; padding-right: 6px; border-radius: 28px; }
+.cc-composer:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink), var(--vellum-drop); }
+.cc-say { flex: 1; min-width: 0; height: 56px; max-height: 132px; padding: 16px 0 16px 20px; border: 0; background: transparent; resize: none; outline: none; font-size: 16px; font-weight: 500; line-height: 24px; color: var(--ink); scrollbar-width: none; }
+.cc-say::-webkit-scrollbar { display: none; }
+.cc-say::placeholder { color: var(--ink-3); opacity: 1; font-weight: 500; }
+.cc-composer .icon-btn { height: 56px; }
+.btn.cc-send { width: 44px; height: 44px; min-height: 44px; margin-bottom: 6px; padding: 0; flex-shrink: 0; border-radius: 50%; }
+.btn.cc-send .ic { width: 22px; height: 22px; stroke-width: 2.2; }
+
+/* ============================================================ 調整面板、挑誰來做的面板 */
+.cc-adj-steps { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.cc-adj-step { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+.cc-adj-step > .btn { min-width: var(--tap); }
+.cc-adj-step.is-off .bf { opacity: .4; }
+.cc-adj-step.is-off .t-name { color: var(--text-2); text-decoration: line-through; }
+.cc-adj-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--s3); }

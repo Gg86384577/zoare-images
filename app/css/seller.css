@@ -1,0 +1,307 @@
+/* ZOARÉ app — 我的商城（js/seller/*.js）
+   目錄：共用小零件（平台方塊、利潤標、算式、公式的選項、文案、設定列、怎麼開始賣）｜最上面那一塊｜開店｜商城首頁｜商品庫｜上架的商品｜填尺寸
+   這一區的每個畫面最外層都有 .sl。跟客人那邊同一套規矩：只有最上面一塊淡色，往下都是白底；東西不疊、不斜，字一律橫的。
+   我的公式、編輯公式、整理喊單、商城設定在 seller-tools.css；裝潢、自己的商品在 seller-mall.css；客人看到的店面在 store.css。 */
+
+/* ================================================================ 共用小零件 */
+
+/* 商品名是標題，但不要「兩行平均分」（會把詞切在奇怪的地方），照一般的方式換行 */
+.sl .clamp-2, .sl .clamp-3 { text-wrap: wrap; }
+/* 小字說明：最後一行不要只剩一個字 */
+.sl .t-caption, .sl-guide li, .sl-lmeta > span, .sl-fchoice .col { text-wrap: pretty; }
+/* 商品名盡量在空格換行，不要最後只剩一個字 */
+.sl-goods h3, .sl-lbody .t-name { word-break: keep-all; overflow-wrap: anywhere; }
+.sl-keep { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.sl .chip { min-width: var(--tap); }
+.sl-left.btn { align-self: flex-start; padding: 0; }
+
+/* 平台方塊（L＝LINE、f＝FB、IG、@＝Threads、蝦＝蝦皮、7＝賣貨便） */
+.sl-plat { display: inline-grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 8px; background: #e7e7e5; color: var(--ink); font-family: var(--slim); font-size: var(--fs-micro); font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+.sl-plat.is-line { background: var(--alt-pg); }
+.sl-plat.is-fb { background: var(--sky-pg); }
+.sl-plat.is-ig { background: var(--pink-pg); }
+.sl-plat.is-shopee { background: var(--cover-pg); }
+.sl-plat.is-myship { background: var(--lemon-pg); }
+.sl-plat.is-lg { width: 44px; height: 44px; border-radius: 14px; font-size: 19px; }
+.sl-plats { display: inline-flex; gap: 3px; }
+
+/* 賺多少：淡灰的一小條 */
+.sl-profit { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 24px; padding: 0 9px; border-radius: 12px; background: var(--surface-2); color: var(--text-1); font-size: var(--fs-micro); font-weight: 600; line-height: 24px; white-space: nowrap; }
+.sl-profit .ic { width: 13px; height: 13px; stroke-width: 2.4; }
+.sl-profit.is-need { background: var(--lemon-pg); color: var(--ink); }
+.sl-profit.is-hot { background: var(--stamp); color: var(--paper); }
+.sl-profit.is-none { padding: 0; background: none; color: var(--text-2); }
+.soft-box .sl-profit.is-now, .soft-box.pg-lemon .sl-profit.is-need { background: var(--paper); }
+
+/* 白話算式：編號、做了什麼、變成多少 */
+.sl-steps { display: flex; flex-direction: column; }
+.sl-steps li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0; font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; min-width: 0; }
+.sl-steps li + li { border-top: 1px solid var(--hairline); }
+.sl-steps b { flex: none; font-size: 18px; }
+.sl-steps .is-last { font-weight: 700; }
+.sl-steps .is-last b { font-size: 28px; }
+/* 總結：一行一行減，線下面是答案 */
+.sl-result { display: flex; flex-direction: column; font-size: var(--fs-caption); font-weight: 500; }
+.sl-result .kv { padding: 6px 0; }
+.sl-result .kv .num { font-size: var(--fs-body); font-weight: 600; }
+.sl-result-sum { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--hairline-strong); }
+.sl-result-sum .t-title { flex: 1; line-height: 1.2; }
+.sl-result-sum .t-over { align-self: center; }
+
+/* 公式的記號：名字前面的小方塊 */
+.sl-fop { display: inline-grid; place-items: center; flex: none; min-width: 54px; height: 44px; padding: 0 9px; border-radius: 14px; background: var(--surface-2); font-size: 19px; line-height: 1; }
+/* 選公式：左邊記號，中間名字，右邊算出來的例子。打勾的位置先留著，選了之後字才不會跳 */
+.sl-fchoice.choice { flex-direction: row; align-items: center; gap: 12px; min-height: 70px; padding-right: 40px; border-radius: var(--r3); }
+.sl-fchoice.choice.is-on::after { top: 50%; margin-top: -9px; }
+.sl-fchoice .col { gap: 2px; }
+.sl-fex { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+/* 可以長按選取的文字（文案） */
+.sl-copy { margin: 0; padding: 16px; border-radius: var(--r3); background: var(--surface-2); color: var(--ink); font-family: var(--hei); font-size: var(--fs-body); font-weight: 500; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.sl-copy.is-bare { padding: 0; border-radius: 0; background: none; }
+
+/* 可以按「復原」的提示 */
+.toast.sl-toast-act { pointer-events: auto; padding-top: 0; padding-bottom: 0; padding-right: var(--s2); }
+
+/* 設定用的一列一列（左邊說明、右邊開關或加減） */
+.sl-setrows { display: flex; flex-direction: column; }
+.sl-setrows > * { min-height: 68px; padding: 10px 0; }
+.sl-setrows > * + * { border-top: 1px solid var(--hairline); }
+.sl-numstep output { min-width: 60px; font-size: 19px; }
+.sl-danger.btn { color: var(--hot-ink); }
+
+/* 縮小的店面：直直的、圓角、淡淡的影子 */
+.sl-proof { display: block; width: fit-content; border-radius: var(--r3); background: var(--paper); box-shadow: 0 0 0 1px rgba(20, 17, 15, .06), 0 12px 26px -14px rgba(20, 17, 15, .4); overflow: hidden; }
+.sl-proof > .store-thumb { height: 100%; }
+
+/* 怎麼開始賣：三步 */
+.section.sl-guide { gap: 22px; }
+.sl-guide ol { display: flex; flex-direction: column; gap: 18px; }
+.sl-guide li { display: flex; align-items: flex-start; gap: 14px; }
+.sl-guide li > .no { margin-top: 2px; }
+/* 「VIP 才能開」那一頁：三件事各一個小圖示 */
+.sl-lock-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); }
+.sl-lock-ic .ic { width: 20px; height: 20px; }
+.sl-lock-orders { display: flex; flex-direction: column; margin-bottom: 14px; }
+.sl-lock-orders > li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+.sl-lock-orders > li:last-child { border-bottom: 0; }
+.sl-lock-orders > li.col { align-items: stretch; }
+.sl-lock-who { align-items: flex-start; }
+.sl-lock-contact { align-items: center; padding: var(--s4); border-radius: var(--r2); background: var(--surface-2); }
+
+/* 載入中的骨架 */
+.sl-skel-hero { height: 132px; }
+.sl-skel-card { height: 260px; }
+
+/* ================================================================ 最上面那一塊（開店、商城首頁）：左邊店名，右邊縮小的店面 */
+
+.section.sl-head { gap: 20px; }
+.section.sl-head:not(.is-shop), .sl-head-row { display: flex; flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.sl-head-say { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 1; min-width: 0; }
+.sl-head-say > .clamp-1 { max-width: 100%; }
+.sl-head-t { max-width: 100%; font-family: var(--ming); font-size: var(--t, 30px); font-weight: 800; line-height: 1.3; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.sl-head .sl-proof { flex: none; min-width: 121px; height: 150px; }
+.sl-head-say .stamp { margin-top: 8px; }
+.sl-head-mini { flex: none; display: flex; flex-direction: column; align-items: center; gap: 9px; transition: transform var(--t-fast) var(--ease-out); }
+.sl-head-mini:active { transform: scale(.97); }
+.sl-head-mini > .t-micro { display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
+.sl-head .sl-open { margin-top: 2px; }
+
+/* ================================================================ 開店 */
+
+.section.sl-ob-body { gap: 26px; padding-top: 22px; }
+.sl-ob-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sl-ob-steps[hidden] { display: none; }
+.sl-ob-steps li { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); }
+.sl-ob-steps li::before { content: ""; height: 4px; border-radius: 2px; background: var(--track); transition: background-color var(--t-base) linear; }
+.sl-ob-steps .is-done::before, .sl-ob-steps .is-on::before { background: var(--text-1); }
+.sl-ob-steps .is-on { font-weight: 700; color: var(--text-1); }
+.sl-ob-pane { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.sl-ob-part { padding-top: 16px; }
+.sl-ob-foot .btn-ghost { flex: 0 0 auto; }
+.sl-ob-foot .btn { padding: 0 14px; }
+/* 試算：真的商品和算出來的價格 */
+.sl-ob-ex { display: flex; align-items: center; gap: 16px; }
+.sl-ob-shot { flex: none; width: 88px; height: 88px; }
+.sl-ob-shot .shot.is-photo { border-radius: var(--r2); }
+/* 平台：兩欄，右邊打勾 */
+.sl-ob-plats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.sl-ob-plat { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 60px; padding: 8px 10px; border-radius: var(--r3); background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline-strong); text-align: left; color: var(--text-1); transition: box-shadow var(--t-fast) linear; }
+.sl-ob-plat.is-on { box-shadow: inset 0 0 0 2px var(--ink); }
+.sl-ob-plat .t-micro { color: var(--text-2); }
+.sl-pick-box { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
+.sl-pick-box .ic { visibility: hidden; }
+.is-on > .sl-pick-box { background: var(--btn); color: var(--btn-ink); box-shadow: none; }
+.is-on > .sl-pick-box .ic { visibility: visible; }
+
+/* ================================================================ 商城首頁 */
+
+.section.sl-cta { padding-top: 20px; padding-bottom: 0; }
+
+/* 常用的入口：一格一個圖示，兩排三個 */
+.section.sl-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 8px; padding-top: 30px; padding-bottom: 0; }
+.sl-tool { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; transition: transform var(--t-fast) var(--ease-out); }
+.sl-tool:active { transform: scale(.96); }
+.sl-tool > i { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 9px; border-radius: 19px; background: var(--page); color: var(--ink); }
+.sl-tool > b { font-size: var(--fs-name); font-weight: 700; line-height: 1.4; white-space: nowrap; }
+.sl-tool > small { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); white-space: nowrap; }
+
+/* 要你處理的事：還要再叫的貨、等付款確認 */
+.sl-need { margin-top: -6px; }
+.sl-need .list-row { padding: 14px 0; }
+.sl-more { font-size: 26px; }
+.sl-waitrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 14px 14px 16px; text-align: left; color: var(--text-1); }
+.sl-waitrow:active { opacity: .7; }
+.sl-cutrow:active { opacity: 1; }                                   /* 這一列只是告訴店家一件事，不能按 */
+.sl-waitrow .tiles > * { background: var(--paper); }
+
+/* 上架的商品：一款一列 */
+.section.sl-goodslist { gap: 6px; }
+.sl-lrow { gap: 10px; padding: 14px 0; }
+.sl-lmain { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.sl-lmain:active { opacity: .7; }
+.sl-lrow .thumb { width: 72px; height: 72px; border-radius: var(--r3); }
+.sl-lbody { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.sl-lbody .t-name { font-weight: 500; }
+.sl-lprice { display: flex; align-items: center; gap: 10px; }
+.sl-lprice .pr { --pr-nt: 11px; }
+.sl-lmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 500; color: var(--text-2); }
+.sl-lmeta .sl-plat { width: 18px; height: 18px; border-radius: 6px; font-size: var(--fs-micro); }
+.sl-lrow.is-off .thumb { filter: grayscale(1); opacity: .6; }
+.sl-lrow.is-off .sl-lprice .pr { color: var(--text-2); }
+
+/* ================================================================ 商品庫 */
+
+/* 右上角「在賣 N 款」：上架時商品會飛進來 */
+.sl-count { display: inline-flex; align-items: center; gap: 4px; height: var(--tap); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; line-height: 1; white-space: nowrap; color: var(--text-1); }
+.sl-count b { font-size: 16px; font-weight: 700; }
+.mast > .sl-rule:not(.mast-t) { margin-top: 6px; }
+
+/* 兩區的切換：黏在導覽列下面 */
+.sl-zones { padding: 14px var(--s6) 10px; background: var(--paper); }
+.sl-zones.is-stuck { padding-top: 6px; }
+
+.section.sl-canlist { gap: 26px; padding-top: 8px; padding-bottom: 0; }
+/* 看哪個平台的售價、換公式 */
+.sl-pricebar { display: flex; flex-direction: column; gap: 10px; }
+
+/* 一款一列：左邊一格圖，右邊是名字、進貨價 → 售價、賺多少 */
+.sl-rows { display: flex; flex-direction: column; margin-top: -14px; }
+.sl-goods { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 16px; align-items: start; padding: 20px 0 16px; }
+.sl-goods + .sl-goods { border-top: 1px solid var(--hairline); }
+.sl-goods-pic { position: relative; display: block; height: 96px; border-radius: 20px; background: var(--grey); overflow: hidden; }
+.sl-goods-pic .shot { position: absolute; inset: 11%; width: auto; height: auto; }
+.sl-goods-pic .shot.is-photo { inset: 0; }
+.sl-goods-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sl-goods-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sl-goods-top .btn { margin: -12px 0 -12px auto; padding: 0 0 0 14px; font-size: var(--fs-name); }
+.sl-goods h3 { font-weight: 500; }
+.sl-ledger { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); text-align: left; color: var(--text-1); }
+.sl-ledger .t-caption { white-space: nowrap; }
+.sl-ledger .ic { color: var(--text-2); }
+.sl-ledger .pr { --pr-nt: 11px; }
+.sl-goods-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sl-goods-act .btn { min-width: 92px; padding: 0 14px; font-size: var(--fs-name); }
+.sl-list-btn.is-on { background: none; box-shadow: inset 0 0 0 1px var(--hairline-strong); color: var(--text-2); }
+
+/* 還沒叫貨的：兩個一排，安靜一點 */
+.section.sl-lockedpage { gap: 14px; }
+.sl-lockgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; padding-top: 6px; }
+.sl-locked { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sl-locked-open { display: flex; flex-direction: column; flex: 1; gap: 4px; min-width: 0; text-align: left; color: var(--text-1); }
+.sl-locked .pcard-img { margin-bottom: 8px; }
+.sl-locked-name { font-weight: 500; min-height: 2.8em; }
+.sl-locked-sum { display: flex; flex-direction: column; margin-top: auto; }
+.sl-locked-sum b { font-size: var(--fs-body); font-weight: 700; line-height: 1.5; }
+.sl-lib-empty { grid-column: 1 / -1; }
+
+/* ================================================================ 上架的商品 */
+
+.sl-lstage { position: relative; height: clamp(250px, 38vh, 330px); }
+.sl-lstage .shot { position: absolute; inset: 8px 44px 36px; width: auto; height: auto; }
+.sl-lstage .shot.is-photo { border-radius: 20px; background: var(--paper); }
+.sl-lstage .shot.is-photo > .shot-i { inset: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); border-radius: 14px; }
+/* 女裝：直的照片填滿 */
+.sl-lstage.is-tall { height: clamp(380px, 54vh, 480px); }
+.sl-lstage.is-tall .shot.is-photo { inset: 4px 28px 24px; background: none; }
+.sl-lstage.is-tall .shot.is-photo > .shot-i { inset: 0; max-width: 100%; max-height: 100%; border-radius: inherit; }
+
+.sl-lby { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+.sl-lprice-xl { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 22px 0 10px; }
+.sl-lprice-xl .pr { --pr-nt: 15px; }
+.sl-lprice-xl > span > .sl-profit { min-height: 30px; padding: 0 13px; border-radius: 15px; font-size: var(--fs-caption); }
+.sl-lwarn { margin-top: 4px; }
+.sl-lwarn:empty { display: none; }
+/* 還能賣幾件，右邊是開關 */
+.sl-lstate { margin-top: 20px; padding: 10px 14px 10px 18px; }
+.sl-lstate .sl-open { flex-direction: row-reverse; }
+.sl-paused { margin-top: 20px; }
+
+/* 套哪個公式：一格淡灰，點了可以換 */
+.sl-fpick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px 10px 10px; border-radius: var(--r3); background: var(--grey); text-align: left; color: var(--text-1); }
+.sl-fpick:active { opacity: .7; }
+.sl-fpick .sl-fop { background: var(--paper); }
+.sl-listing .input.sl-own, .sl-ownitem .input.sl-money { min-height: 56px; padding-top: 6px; padding-bottom: 6px; font-family: var(--fat); font-size: 28px; line-height: 1; }
+.sl-own { text-align: center; }
+.sl-listing .field .stepper { height: 56px; }
+.sl-listing .field .stepper button { height: 56px; width: 50px; }
+
+/* 各平台：平台｜售價｜手續費｜實拿利潤 */
+.sl-prow { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 6px; min-height: 62px; padding: 9px 0; font-size: var(--fs-caption); line-height: 1.4; }
+.sl-prow + .sl-prow { border-top: 1px solid var(--hairline); }
+.sl-prow .col .num { font-size: var(--fs-micro); }
+.sl-prow > :not(:first-child) { justify-self: end; text-align: right; }
+.sl-prow.sl-phead { min-height: 30px; padding: 4px 0; font-size: var(--fs-micro); font-weight: 500; color: var(--text-2); }
+.sl-keep-n { display: inline-flex; align-items: center; gap: 3px; }
+.sl-keep-n .fat { font-size: 21px; }
+.sl-keep-n .fat.is-long { font-size: 18px; }
+
+/* 開團圖示意：商品圖下面 15% 是黑條，印著店名 */
+.sl-promo { display: flex; align-items: center; gap: 18px; }
+.sl-stamp { display: block; flex-shrink: 0; width: 132px; border-radius: 18px; background: var(--grey); overflow: hidden; }
+.sl-stamp-pic { position: relative; display: block; height: 128px; }
+.sl-stamp-pic .shot { position: absolute; inset: 10%; width: auto; height: auto; }
+.sl-stamp-pic .shot.is-photo { inset: 0; }
+.sl-stamp-bar { display: block; height: 30px; padding: 0 8px; background: var(--ink); color: var(--paper); font-family: var(--ming); font-size: var(--fs-name); font-weight: 800; line-height: 30px; text-align: center; }
+
+/* 這款的喊單 */
+.sl-said { width: 100%; padding: 16px 14px 16px 18px; text-align: left; color: var(--text-1); }
+.sl-said:active { opacity: .7; }
+.sl-lend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; }
+.sl-lend .btn { padding: 0; }
+
+/* ================================================================ 填尺寸 */
+
+/* 寬深高三格一排；衣服的尺寸表一個尺寸一列 */
+.sl-dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sl-dim { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; font-size: var(--fs-name); font-weight: 700; line-height: 1.4; }
+.sl-dim .input { height: 54px; padding-left: 10px; padding-right: 36px; font-family: var(--fat); font-size: 22px; line-height: 1; }
+/* 四個數字（120.5）、五個數字在 360 寬的手機放不下：小一號。不能小於 16px，iPhone 點進去會自動放大畫面 */
+.sl-dim .input[data-long="1"] { font-size: 20px; }
+.sl-dim .input[data-long="2"] { font-size: 18px; }
+.sl-dim .affix { right: 9px; font-size: var(--fs-micro); font-weight: 500; }
+.sl-chart { display: grid; gap: 6px; }
+.sl-chart > [role="row"] { display: grid; grid-template-columns: 46px repeat(var(--n), minmax(0, 1fr)); align-items: center; gap: 6px; }
+.sl-chart [role="columnheader"] { font-size: var(--fs-caption); font-weight: 500; line-height: 1.3; text-align: center; color: var(--text-2); }
+.sl-chart [role="columnheader"]:first-child { text-align: left; }
+.sl-chart [role="rowheader"] { font-size: var(--fs-body); font-weight: 700; overflow-wrap: anywhere; }
+.sl-chart .input { min-height: var(--tap); padding: 0 4px; text-align: center; font-family: var(--slim); font-size: 17px; font-weight: 600; }
+/* 數字打太大、存的時候不會算的那一格：紅框（跟填錯的格子一樣）；旁邊那句話自己一行 */
+.sl-dim .input[aria-invalid="true"], .sl-chart .input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--stamp); }
+.sl-over { display: block; }
+/* 面板是描圖紙，後面的東西會透上來，紅字壓在比較暗的地方只剩 4.2:1：面板裡這句照描圖紙的規矩用黑字，是哪一格看紅框 */
+.sl-measure .sl-over { color: var(--text-1); }
+/* 寬深高、尺寸表只存一種：另一種會留著還是換掉，寫在切換鈕下面（沒話要講的時候不佔位置） */
+.sl-own-keep:not(:empty) { margin-top: var(--s3); }
+.sl-lsize .sz-none { gap: 6px; }
+.sheet-foot .btn.sl-measure-drop { flex: 0 0 auto; }
+
+/* ================================================================ 窄的手機（360） */
+@media (max-width: 374px) {
+  .sl-goods { grid-template-columns: 84px minmax(0, 1fr); gap: 0 12px; }
+  .sl-goods-pic { height: 84px; border-radius: 18px; }
+  .sl-ledger { gap: 5px; }
+  .sl-fop { min-width: 48px; font-size: 17px; }
+  .sl-fchoice.choice { gap: 9px; padding-left: 11px; padding-right: 36px; }
+  .sl-tool > b { font-size: var(--fs-caption); }
+}

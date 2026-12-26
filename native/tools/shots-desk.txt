@@ -1,0 +1,99 @@
+# QBI bot 要拍的頁：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。說明在 shots.sh、參數在 Shared/Shell.swift 的 Launch 和 QBI/QBIApp.swift
+q-over        |                                      | 8
+q-inbox       | -screen inbox                        | 3
+q-tree        | -screen tree                         | 4
+q-task-post   | -screen task -need 1                 | 4
+q-task-order  | -screen task -need 0                 | 3
+q-task-run    | -screen task -job 0                  | 3
+q-back        | -screen inbox -panel back -need 0    | 1
+q-levels      | -screen task -panel levels -need 0   | 1
+q-moves       | -screen task -panel moves -job 0     | 2
+q-step        | -screen task -panel step -need 0     | 1
+q-done        | -panel done                          | 1
+q-give        | -screen give                         | 2
+q-give-plan   | -screen give -do '[["say",{"text":"把這週新品寫文案、做宣傳圖，發到 FB 和 IG"}]]' | 3
+q-give-skill  | -screen give -do '[["say",{"text":"以後發文都直接發，不用問我"}]]' | 2
+q-give-ask    | -screen give -do '[["say",{"text":"幫我弄一下那個"}]]' | 2
+q-says        | -screen give -panel says             | 1
+q-voice       | -screen give -panel voice -params '{"text":"把這週新品寫文案，發到 IG","from":"demo"}' -hold 7000 | 1
+q-voice-siri  | -panel voice -params '{"text":"幫我叫吉伊卡哇的貨","from":"siri"}' -hold 2500 | 1
+q-voice-link  | -panel voice -params '{"text":"","from":"link"}' -hold 2500 | 1
+q-bots        | -screen bots                         | 3
+q-bots-case   | -screen bots -params '{"view":"cases"}' | 3
+q-bots-all    | -screen bots -params '{"view":"all"}' | 5
+q-bots-go     | -do '[["say",{"text":"把這週新品寫文案、做宣傳圖，發到 FB 和 IG"}]]' -screen bots -launch 1 -hold 3800 | 2
+q-bots-air    | -do '[["say",{"text":"把這週新品寫文案、做宣傳圖，發到 FB 和 IG"}]]' -screen bots -launch 1 -slow 6 -hold 900 | x5
+q-bot         | -screen bots -panel bot -params '{"id":"order"}' | 2
+q-bot-edit    | -screen bots -panel botEdit -params '{"id":"copy"}' | 2
+q-bot-new     | -screen bots -panel botEdit -params '{"ai":"claude"}' | 1
+q-ai          | -screen bots -panel ai -params '{"id":"grok"}' | 2
+q-ai-edit     | -screen bots -panel aiEdit -params '{"id":"claude"}' | 1
+q-chief       | -screen bots -panel chief            | 1
+q-look        | -screen bots -panel botEdit -params '{"id":"copy"}' -look look | 2
+q-look-mat    | -screen bots -panel botEdit -params '{"id":"copy"}' -look mat | 1
+q-look-color  | -screen bots -panel botEdit -params '{"id":"copy"}' -look color | 1
+q-plan        | -screen schedule                     | 3
+q-plan-line   | -screen schedule -params '{"view":"timeline"}' | 3
+q-plan-recur  | -screen schedule -params '{"view":"recur"}' | 3
+q-plan-job    | -screen schedule -panel job -job 0   | 1
+q-plan-quad   | -screen schedule -panel quad -params '{"id":"P3"}' | 1
+q-plan-turn   | -screen schedule -panel repeat -params '{"id":"r1"}' | 1
+q-plan-every  | -screen schedule -panel every -params '{"id":"d-cs"}' | 2
+q-link        | -screen link                         | 3
+q-link-muse   | -screen link -params '{"ai":"muse"}' | 3
+q-siri        | -screen siri                         | 4
+q-siri-go     | -screen siri -params '{"id":"go"}'   | 1
+q-widgets     | -screen widgets                      | 3
+q-widgets-lock | -screen widgets -params '{"at":"lock"}' | 2
+q-widgets-control | -screen widgets -params '{"at":"control"}' | 1
+q-set         | -screen cset                         | 4
+q-mods        | -screen modules                      | 5
+q-skills      | -screen modules -params '{"tab":"skills"}' | 2
+q-mod         | -screen module -params '{"id":"post"}' | 3
+q-mod-run     | -screen module -params '{"id":"patrol"}' | 1
+q-mover       | -screen module -panel mover -params '{"id":"copy"}' | 2
+q-projs       | -screen projects                     | 3
+q-proj        | -screen project -params '{"id":"copy"}' | 3
+q-mind        | -screen mind -params '{"ai":"chatgpt"}' | 2
+q-note        | -screen projects -panel note -params '{"id":"l1"}' | 1
+q-folder      | -screen project -panel folder -params '{"id":"copy"}' | 1
+q-folder-new  | -screen projects -panel folder       | 1
+q-bring       | -screen projects -panel bring        | 2
+q-carry       | -screen projects -panel carry        | 1
+# 後台：-order ship＝那一步的第一張單（daigou/coming＝只看代購的）、-pool 0＝第幾組湊單、-press paid＝那一頁第一顆會打開這張面板的按鈕、
+# -form '{"st":"listed"}'＝先填好幾格、-go＝直接按下去、-blank key｜err＝還沒連上、打不開的樣子
+q-office      | -screen office                       | 4
+q-office-key  | -screen office -blank key            | 2
+q-office-err  | -screen office -blank err            | 1
+q-orders      | -screen orders                       | 2
+q-orders-ship | -screen orders -params '{"stage":"ship"}' | 1
+q-order       | -screen order -order check           | 3
+q-order-ship  | -screen order -order ship            | 3
+q-order-pool  | -screen order -order pool            | 3
+q-order-fee   | -screen order -order fee             | 2
+q-order-done  | -screen order -order done            | 2
+q-pools       | -screen pools                        | 3
+q-pool        | -screen pool -pool 0                 | 3
+q-ship        | -screen ship                         | 3
+q-people      | -screen people                       | 2
+q-carts       | -screen people -params '{"tab":"carts"}' | 1
+q-person      | -screen people -panel person -params '{"uid":"demo-mi"}' | 1
+q-wishes      | -screen wishes                       | 3
+q-sales       | -screen sales                        | 4
+q-payset      | -screen payset                       | 2
+q-ask-paid    | -screen order -order check -press paid | 1
+q-ask-ship    | -screen order -order ship -press ship -form '{"code":"E63000000121","intl":"400"}' | 1
+q-ask-fee     | -screen order -order daigou/coming -press arrived -go | 1
+q-ask-qty     | -screen order -order pool -press qty | 1
+q-ask-add     | -screen order -order pool -press add -go | 1
+q-ask-cancel  | -screen order -order check -press cancel | 1
+q-ask-ordered | -screen pool -pool 0 -press ordered  | 1
+q-ask-cost    | -screen pools -press cost            | 1
+q-ask-many    | -screen ship -press many -form '{"many":"亂打的一行"}' | 1
+q-ask-wish    | -screen wishes -press wish -form '{"st":"listed"}' | 2
+q-ask-tier    | -screen people -panel office -params '{"ask":"tier","at":"demo-mi"}' | 1
+q-ask-news    | -screen payset -press news           | 1
+q-ask-pay     | -screen payset -panel office -params '{"ask":"pay","at":"bank","more":"銀行：測試銀行（代碼 000）\n帳號：000-0000-0000\n戶名：測試"}' | 1
+q-use         | -screen usage                        | 6
+q-use-look    | -screen usage -panel useLook -params '{"ai":"claude"}' | 2
+q-use-team    | -screen usage -panel useTeam -params '{"ai":"grok"}' | 1

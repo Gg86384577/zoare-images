@@ -1,0 +1,122 @@
+# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Common/Fonts（兩個 app 都用）和 native/ios/Zoare/Fonts（小賣家的招牌字））。
+#   python3 native/tools/fonts.py <放原始字型的資料夾>
+# 原始字型跟網頁版（app/tools/fonts.py）同一批，都是 SIL OFL 1.1：ming.ttf Noto Serif TC、fat.ttf Abril Fatface、archivo.ttf Archivo；
+# 小賣家店面的招牌字：lubri.ttf 復古、huninn.ttf 圓手寫、kai.ttf 楷書、hei.ttf 粗黑。只重做其中幾套：後面加檔名（ZORetro ZOKai）。
+# 要留哪些字直接看網頁版的 app/fonts/fonts.css，兩邊會一樣；沒有的字 iPhone 會自己用系統字補。
+import os, re, sys
+from fontTools import subset
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC, IOS, ONLY = sys.argv[1], os.path.join(HERE, "../ios"), sys.argv[2:]
+BOTH = {"ZOMing-Black.ttf", "ZOFat-Regular.ttf", "ZOSlim-Bold.ttf"}      # 兩個 app 都用的
+CSS = open(os.path.join(HERE, "../../app/fonts/fonts.css"), encoding="utf-8").read()
+ASCII = set(range(0x20, 0x7F))
+
+
+def cover(family):
+    """網頁版這套字有哪些字"""
+    out = set()
+    for block in re.findall(r"@font-face\s*\{(.*?)\}", CSS, re.S):
+        found = re.search(r"unicode-range:([^;]*)", block)
+        if f'"{family}"' not in block or not found:
+            continue
+        for part in found.group(1).split(","):
+            a, _, z = part.strip()[2:].partition("-")
+            out.update(range(int(a, 16), int(z or a, 16) + 1))
+    return out
+
+
+MARKS = "，。、；：？！"
+
+
+def slim(f):
+    """在格子中間的標點改成半格寬：iPhone 排中文時會自己在這些標點旁邊再加半格的空，字型裡還是一整格的話，標題的逗號會變成一格半，看起來像斷開。
+    （括號不用，它會自己收。半格寫法 halt 它不看自己帶的字型，給了也沒有用；已經是半格的就不能再留著，免得收兩次）"""
+    cm, glyf, hmtx, gone = f.getBestCmap(), f["glyf"], f["hmtx"], set()
+    for c in MARKS:
+        names = {cm.get(ord(c))} - {None}
+        for r in f["GSUB"].table.FeatureList.FeatureRecord if "GSUB" in f and names else []:
+            if r.FeatureTag == "locl":      # 日文、簡體的寫法是另外一個字形，一起改
+                for at in r.Feature.LookupListIndex:
+                    for st in f["GSUB"].table.LookupList.Lookup[at].SubTable:
+                        m = getattr(getattr(st, "ExtSubTable", st), "mapping", {})
+                        names |= {m[n] for n in list(names) if n in m}
+        for name in names - gone:
+            g, wide = glyf[name], hmtx[name][0]
+            assert not g.isComposite() and wide > f["head"].unitsPerEm * 0.6, (c, name)
+            g.recalcBounds(glyf)
+            left = (wide // 2 - (g.xMax - g.xMin)) // 2
+            g.coordinates.translate((left - g.xMin, 0))
+            g.recalcBounds(glyf)
+            hmtx[name] = (wide // 2, g.xMin)
+        gone |= names
+    for r in f["GPOS"].table.FeatureList.FeatureRecord if "GPOS" in f else []:
+        if r.FeatureTag not in ("halt", "palt"):
+            continue
+        for at in r.Feature.LookupListIndex:
+            for st in f["GPOS"].table.LookupList.Lookup[at].SubTable:
+                st = getattr(st, "ExtSubTable", st)
+                keep = [i for i, n in enumerate(st.Coverage.glyphs) if n not in gone]
+                if st.Format == 2:
+                    st.Value = [st.Value[i] for i in keep]
+                    st.ValueCount = len(keep)
+                st.Coverage.glyphs = [st.Coverage.glyphs[i] for i in keep]
+
+
+def new_half(f):
+    """整套字都沒有半格寫法的：括號照它在格子裡的位置自己算。靠右的（前括號）往左收，靠左的不動"""
+    cm, gs, lines = f.getBestCmap(), f.getGlyphSet(), []
+    for c in "「」『』（）〈〉《》【】〔〕":
+        g = cm.get(ord(c))
+        wide = f["hmtx"][g][0] if g else 0
+        if wide < f["head"].unitsPerEm * 0.6:
+            continue
+        pen = BoundsPen(gs)
+        gs[g].draw(pen)
+        mid, cut = (pen.bounds[0] + pen.bounds[2]) / 2 / wide, wide // 2
+        lines.append(f"  pos {g} <{0 if mid < 0.38 else -cut if mid > 0.62 else -cut // 2} 0 {-cut} 0>;")
+    addOpenTypeFeaturesFromString(f, "languagesystem DFLT dflt;\nlanguagesystem hani dflt;\nfeature halt {\n" + "\n".join(lines) + "\n} halt;", tables=["GPOS"])
+
+
+def make(src, file, family, style, chars, feats, axes=None, marks=""):
+    if ONLY and file.split("-")[0] not in ONLY:
+        return
+    f = TTFont(os.path.join(SRC, src))
+    o = subset.Options()
+    o.layout_features, o.notdef_outline, o.name_IDs, o.hinting, o.desubroutinize, o.drop_tables = feats, True, ["*"], False, True, [*o.drop_tables, "FFTM"]
+    s = subset.Subsetter(o)
+    s.populate(unicodes=chars)
+    s.subset(f)
+    if axes:
+        f = instancer.instantiateVariableFont(f, axes)
+    if marks:
+        slim(f)
+    if marks == "new":
+        new_half(f)
+    n, ps = f["name"], file[:-4]
+    for r in list(n.names):
+        if r.nameID not in (0, 13, 14):      # 版權、授權那幾行照留；名字換掉（授權規定改過的字不能用原名）
+            n.removeNames(nameID=r.nameID)
+    for i, v in ((1, f"{family} {style}"), (2, "Regular"), (3, ps), (4, f"{family} {style}"), (5, "Version 1.0"), (6, ps), (16, family), (17, style)):
+        n.setName(v, i, 3, 1, 0x409)
+    out = os.path.join(IOS, "Common/Fonts" if file in BOTH else "Zoare/Fonts", file)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    f.save(out)
+    print(file, os.path.getsize(out) // 1024, "KB", len(f.getBestCmap()), "字")
+
+
+make("ming.ttf", "ZOMing-Black.ttf", "ZO Ming", "Black", cover("ZO Ming") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 900}, "slim")
+make("fat.ttf", "ZOFat-Regular.ttf", "ZO Fat", "Regular", ASCII | {0xA0, 0x2013, 0x2014, 0xD7}, ["kern", "lnum", "pnum", "tnum"])
+make("archivo.ttf", "ZOSlim-Bold.ttf", "ZO Slim", "Bold", ASCII | {0xA0, 0x2013, 0x2212, 0xD7}, ["kern", "tnum", "lnum"], {"wdth": 80, "wght": 700})
+
+# 小賣家店面的招牌字（粗黑只當招牌用，內文用手機本來的字）
+SIGN = cover("ZO Retro") | cover("ZO Round") | cover("ZO Kai") | ASCII
+make("lubri.ttf", "ZORetro-Regular.ttf", "ZO Retro", "Regular", SIGN, ["ccmp", "locl"], None, "new")
+make("huninn.ttf", "ZORound-Regular.ttf", "ZO Round", "Regular", SIGN, ["ccmp", "locl"], None, "new")
+make("kai.ttf", "ZOKai-Bold.ttf", "ZO Kai", "Bold", SIGN, ["ccmp", "locl"], None, "new")
+make("hei.ttf", "ZOHei-Black.ttf", "ZO Hei", "Black", SIGN, ["ccmp", "locl"], {"wght": 900}, "new")
+make("archivo.ttf", "ZOTall-Black.ttf", "ZO Tall", "Black", ASCII | {0xA0, 0x2013, 0x2212, 0xD7}, ["kern", "lnum", "tnum"], {"wdth": 62, "wght": 900})

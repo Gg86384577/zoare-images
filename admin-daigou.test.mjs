@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadDgOrders, dgView, dgSituation, DG_STATUSES, DG_PAID, DG_OPEN } from "./admin-daigou.js";
+console.log = console.error;      // 被測程式印的記錄改走 stderr：node 22 的測試工具用 stdout 傳結果，混在一起偶爾會把整個檔誤判成失敗
 
 const mk = (over = {}) => ({ id: "ZD261213ABCD", uid: "U" + "a".repeat(32), lineName: "小明", plat: "daigou", mode: "self", feeName: "代購費", pid: "YZ9007", pname: "Gal Roomwear 吊飾娃", lines: [{ vi: 0, vn: "小八", q: 2, price: 94, sub: 188, n: "Gal Roomwear 吊飾娃 小八", img: "https://x/y.jpg" }], total: 188, qty: 2, form: { name: "王", phone: "0912", ship: "7-11 賣貨便", addr: "某門市", pay: "轉帳" }, status: "待付款", at: "2026-12-13 10:00", ...over });
 

@@ -1,0 +1,7 @@
+# 不用放上網站的檔案（wrangler deploy 會照這份略過）
+.assetsignore
+README.md
+tests
+tools
+native
+shots

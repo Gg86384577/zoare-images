@@ -1,0 +1,56 @@
+/* ZOARÉ 調度台 — 專案與記憶 .pj-（js/console/projects.js、project.js、mind.js、memo.js）
+   規則：最上面一塊淡色，下面全白；一格一個專案，長得像資料夾；記住的事一列一件，開關在右邊同一條線上（跟技能同一排 .cc-sk） */
+
+/* ---------- 最上面 ---------- */
+.mast.pj-top > .cx-nums { margin-top: 18px; }
+.mast.pj-top > .pj-users { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.pj-who { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pj-who > button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: var(--tap); font-size: var(--fs-micro); font-weight: 500; line-height: 1.3; color: var(--text-1); }
+.pj-who > button:active { opacity: .6; }
+.pj-who > button > span:last-child { max-width: 100%; }
+.pj-who > .bf { justify-self: start; }
+.pj-who.is-all { display: flex; gap: 6px; }
+.mast.pj-top.is-mind > .mast-t, .mast.pj-top.is-mind > .mast-sub { padding-right: 84px; }
+.mast.pj-top > .pj-mark { position: absolute; right: 20px; top: calc(var(--navbar-h) + var(--safe-t) + 6px); margin: 0; }
+.mast.pj-top > .gv-acts { margin-top: 18px; }
+
+/* ---------- 一格一個專案：資料夾（上面凸出來的那一塊是標籤） ---------- */
+.pj-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 10px; padding-top: 12px; }
+.pj-dir { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 156px; padding: 12px 14px 14px 16px; border-radius: 0 20px 20px 20px; background: var(--grey); text-align: left; color: var(--text-1); transition: transform var(--t-base) var(--ease-out); }
+.pj-dir::before { content: ""; position: absolute; left: 0; top: -11px; width: 47%; height: 12px; border-radius: 12px 12px 0 0; background: inherit; }
+.pj-dir:active { transform: translateY(-3px); }
+.pj-dir-top { display: flex; align-items: center; justify-content: space-between; min-height: 34px; margin-bottom: 4px; }
+.pj-dir-top > .ic { width: 22px; height: 22px; }
+.pj-dir .t-title { font-size: var(--fs-heading); line-height: 1.35; }
+.pj-dir .t-caption { line-height: 1.5; }
+.pj-dir.is-add { align-items: flex-start; justify-content: center; background: transparent; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.pj-dir.is-add::before { display: none; }
+.pj-dir.is-add > .ic { width: 24px; height: 24px; margin-bottom: 6px; }
+.pj-dir-last { margin-top: auto; padding-top: 6px; }
+
+/* ---------- 一列 ---------- */
+.pj-row { min-height: 68px; }
+.pj-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--grey); }
+.pj-ic > .ic { width: 21px; height: 21px; }
+.pj-all > .pj-row { border-bottom: 0; }
+.pj-all .pj-ic { background: var(--cover-pg); }
+.pj-note .t-body { font-weight: 600; color: var(--text-1); text-wrap: pretty; overflow-wrap: anywhere; }
+.pj-note.is-off .t-body { color: var(--text-2); }
+.pj-notes:empty { display: none; }
+.pj-notes, .pj .cc-skills:not(:empty) { border-top: 1px solid var(--hairline); }
+.pj-add { display: flex; gap: 8px; margin-top: 6px; }
+.pj-add .input { flex: 1; min-width: 0; }
+.pj-add .btn { flex: none; min-height: 48px; }
+
+/* ---------- 搬進來、帶過去 ---------- */
+.pj-move { display: flex; flex-direction: column; gap: 10px; }
+.pj-move .gv-acts { margin-top: 6px; }
+.pj-move .btn-soft, .pj-ask .btn-soft { background: var(--paper); }
+.pj-ask { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.pj-ask .t-name { line-height: 1.65; }
+.pj-paste { min-height: 128px; }
+.pj-foot { flex: 1; display: flex; gap: 10px; min-width: 0; }
+.pj-got { display: flex; align-items: baseline; gap: 8px; }
+.pj-got .fat { font-size: 44px; line-height: 1.1; }
+.pj-carry { max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-caption); line-height: 1.7; -webkit-user-select: text; user-select: text; }
+.pj-foot-note { padding-bottom: 0; }

@@ -1,0 +1,506 @@
+/* ZOARÉ app — 客人看到的店面（每個賣家自己的商城）
+   目錄：變數與招牌字｜共用骨架｜五種樣子：小誌、雜誌封面、特賣傳單、選物店、黑板菜單｜從店裡打開的面板｜縮小的店面
+   顏色全部由賣家選的那一個算出來（js/data/palette.js 的 inksOf）：--c 紙、--c2 大字的油墨、--pop 貼紙……，字一定看得清楚。
+   哪一種樣子怎麼排門面，在 js/seller/face.js；能選什麼，在 js/seller/looks.js。全部平塗：不用漸層、光暈。 */
+
+/* ================================================================ 變數與招牌字 */
+
+.store, .store-sheet, .store-mark, .store-swatch {
+  --st-bg: #ffffff;  --st-ink: var(--ink);  --st-ink-2: #3a3531;  --st-big: var(--c2-w);   /* 底、字、小字、大字 */
+  --st-slip: #ffffff;  --st-slip-ink: var(--ink);                                          /* 貼在上面的紙條、輸入框 */
+  --st-fill: var(--ink);  --st-fill-ink: #ffffff;                                          /* 主要的按鈕、選到的分類 */
+  --st-line: rgba(20, 17, 15, .5);  --st-pad: 16px;  --st-title: 34px;
+  --p1: var(--c2);  --p2: var(--c-pale);  --p3: var(--pop);  --p4: #ffffff;                /* 封面圖案的四支筆 */
+  --text-1: var(--st-ink);  --text-2: var(--st-ink-2);  --page: var(--st-bg);  --hairline: var(--st-line);
+}
+.sign-ming { --st-sign: var(--ming); --st-sw: 900; --st-track: -.02em; }
+.sign-hei { --st-sign: var(--hei); --st-sw: 900; --st-track: -.02em; }
+.sign-retro { --st-sign: var(--retro); --st-sw: 400; --st-track: -.035em; }
+.sign-round { --st-sign: var(--round); --st-sw: 400; --st-track: 0; }
+.sign-kai { --st-sign: var(--kai); --st-sw: 700; --st-track: 0; }
+
+/* ================================================================ 共用骨架 */
+
+.store { position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 100%; overflow: hidden; overflow: clip; background: var(--st-bg); color: var(--st-ink); font-size: var(--fs-body); line-height: 1.6; }
+.store > * { position: relative; z-index: 1; }
+.store-head { position: relative; }
+.store-name { font-family: var(--st-sign); font-size: var(--fs); font-weight: var(--st-sw); line-height: 1; letter-spacing: var(--st-track); color: var(--st-big); }
+.store-name > span { display: block; white-space: nowrap; }
+.store-intro { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; text-wrap: balance; }
+.store-cover { position: absolute; z-index: -1; inset: 0; overflow: hidden; }
+.store-cover > img { width: 100%; height: 100%; object-fit: cover; }
+.store-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.store-art .a { fill: var(--p1); }  .store-art .b { fill: var(--p2); }  .store-art .c { fill: var(--p3); }  .store-art .w { fill: var(--p4); }
+.store-art .line { fill: none; stroke-linecap: butt; }
+.store-art .line.a { stroke: var(--p1); }  .store-art .line.b { stroke: var(--p2); }  .store-art .line.c { stroke: var(--p3); }  .store-art .line.w { stroke: var(--p4); }
+/* 休息中：掛在封面商品上的牌子；沒有封面商品的樣子就排在店名下面 */
+.store-head > .stamp { position: absolute; z-index: 5; left: 50%; top: 52%; margin: -36px 0 0 -92px; padding: 6px 18px 9px; border-radius: 0; background: #ffffff; -webkit-mask: none; mask: none; box-shadow: 0 2px 4px rgba(20, 17, 15, .4); }
+.store-mini .store-head > .stamp, .store-menu .store-frame > .stamp { position: static; margin: 16px 0 0; font-size: 25px; border-width: 3.5px; padding: 3px 12px 5px; box-shadow: none; }
+.store-menu .store-frame > .stamp { margin-bottom: 16px; border-radius: 0; background: #f7f3e9; -webkit-mask: none; mask: none; }
+.store-market .store-head > .stamp { position: static; display: grid; margin: 0 -12px; padding: 6px 0 9px; border-width: 3px 0 0; border-color: var(--ink); font-family: var(--hei); font-size: 25px; letter-spacing: .3em; text-indent: .3em; transform: none; box-shadow: none; }
+.store-info { font-size: 14px; line-height: 1.5; }
+.store-info > div { display: flex; gap: 6px; }
+.store-info dt { flex: none; width: 46px; }
+.store-info dd { min-width: 0; overflow-wrap: anywhere; }
+.store-solo { display: grid; place-items: center; padding: 26px 0 30px; }
+.store-solo .store-logo { --z: 220px; }
+
+/* 招牌：--z 是大小；花朵、星芒、票券用遮罩剪出形狀 */
+.store-logo { --z: 72px; display: block; flex-shrink: 0; width: var(--z); height: var(--z); }
+.store-logo-rim { display: block; width: 100%; height: 100%; }
+.store-logo-face { display: block; width: 100%; height: 100%; object-fit: cover; background: var(--st-logo, var(--c2)); }
+.store-logo-face text { font-family: var(--st-sign); font-size: 58px; font-weight: var(--st-sw); fill: var(--st-logo-ink, var(--c2-ink)); text-anchor: middle; dominant-baseline: central; }
+.store-logo-face.is-two text { font-size: 36px; }
+.shape-circle > *, .shape-circle .store-logo-face { border-radius: 50%; }
+.shape-soft > *, .shape-soft .store-logo-face { border-radius: 24%; }
+.shape-arch > *, .shape-arch .store-logo-face { border-radius: 50% 50% 0 0; }
+.shape-flower { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M31.4 17.8A18.6 18.6 0 0 1 68.6 17.8A18.6 18.6 0 0 1 87.1 50A18.6 18.6 0 0 1 68.6 82.2A18.6 18.6 0 0 1 31.4 82.2A18.6 18.6 0 0 1 12.9 50A18.6 18.6 0 0 1 31.4 17.8z'/%3E%3C/svg%3E"); }
+.shape-burst { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1 1 98 98'%3E%3Cpath stroke='%23000' stroke-width='5' stroke-linejoin='round' d='M50 3.5L58.3 13.4L70.2 8.1L73.4 20.7L86.4 21L83.8 33.7L95.3 39.7L87.5 50L95.3 60.3L83.8 66.3L86.4 79L73.4 79.3L70.2 91.9L58.3 86.6L50 96.5L41.7 86.6L29.8 91.9L26.6 79.3L13.6 79L16.2 66.3L4.7 60.3L12.5 50L4.7 39.7L16.2 33.7L13.6 21L26.6 20.7L29.8 8.1L41.7 13.4z'/%3E%3C/svg%3E"); }
+.shape-ticket { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 6 100 88' preserveAspectRatio='none'%3E%3Cpath d='M12 6h76a12 12 0 0 1 12 12v21a11 11 0 0 0 0 22v21a12 12 0 0 1-12 12h-76a12 12 0 0 1-12-12v-21a11 11 0 0 0 0-22v-21a12 12 0 0 1 12-12z'/%3E%3C/svg%3E"); }
+.shape-flower > *, .shape-flower .store-logo-face, .shape-burst > *, .shape-burst .store-logo-face, .shape-ticket > *, .shape-ticket .store-logo-face { -webkit-mask: var(--shape) center / 100% 100% no-repeat; mask: var(--shape) center / 100% 100% no-repeat; }
+.store-mark { display: block; flex-shrink: 0; }
+
+/* 一段一段 */
+.store-sec { min-width: 0; margin-top: 40px; padding: 0 var(--st-pad); }
+.store-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; font-family: var(--st-sign); font-size: var(--st-title); font-weight: var(--st-sw); line-height: 1.15; letter-spacing: var(--st-track); color: var(--st-big); }
+.store-title small { font-family: var(--hei); font-size: 13px; font-weight: 700; letter-spacing: 0; color: var(--st-ink); }
+.store-title small:empty { display: none; }
+.store-none { grid-column: 1 / -1; padding: 24px 0; font-size: 15px; }
+
+/* 商品 */
+.store-grid { display: grid; gap: 26px 12px; }
+.store-grid.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.store-card { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.store-open { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; text-align: left; color: inherit; }
+.store-photo { position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.store-photo > .shot { position: absolute; inset: 0; width: auto; height: auto; transition: transform var(--t-base) var(--ease-out); }
+button.store-open:active .shot { transform: scale(1.03) rotate(-1.5deg); }
+.shot-e { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: #ffffff; filter: drop-shadow(0 1px 1.2px rgba(20, 17, 15, .4)); }
+.store-badge, .store-few { position: absolute; z-index: 2; padding: 0 6px; font-family: var(--hei); font-size: 12px; font-weight: 700; line-height: 20px; white-space: nowrap; }
+.store-badge { left: 0; top: 0; background: var(--ink); color: #ffffff; }
+.store-few { left: 0; bottom: 0; background: var(--pop); color: var(--ink); }
+.is-out .store-few { background: #ffffff; }
+.is-out .store-photo > .shot { filter: grayscale(1); opacity: .55; }
+.store-text { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 8px; }
+.store-item { font-size: 14px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.store-when, .store-said { font-size: 12px; font-weight: 500; line-height: 1.45; }
+.store-said { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.store-said:empty, .store-lead, .store-from { display: none; }
+.store .nb { white-space: nowrap; }
+.store-price { display: inline-flex; align-items: flex-start; font-family: var(--tall); font-size: 38px; font-weight: 900; line-height: .84; letter-spacing: -.01em; white-space: nowrap; }
+.store-price small { margin-right: .16em; font-size: max(12px, .19em); font-weight: 800; line-height: 1; letter-spacing: 0; }
+.store-act { display: flex; margin-top: 10px; }
+.store-buy { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 12px; background: var(--st-fill); color: var(--st-fill-ink); font-size: 15px; font-weight: 900; line-height: 1.2; text-align: center; transition: transform var(--t-fast) var(--ease-out); }
+button.store-buy:active { transform: translateY(2px); }
+.store-buy .ic, .store-hand { display: none; }
+.store-buy .ic { width: 18px; height: 18px; }
+.store-buy.is-ask { background: none; box-shadow: inset 0 0 0 1.5px var(--st-ink); color: var(--st-ink); }
+.store-buy.is-shut, .store-cute .store-buy.is-shut, .store-menu .store-card .store-buy.is-shut { background: #dcd8cf; color: #4a4540; box-shadow: none; }
+.store-plus { width: 62%; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.store-tally { display: none; }
+.store-tally .is-new { stroke-dasharray: 40; animation: st-draw .5s var(--ease-out); }
+@keyframes st-draw { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+/* 清單：左圖右字，按鈕在最右邊 */
+.store-grid.is-list, .store-rail.is-list { gap: 0; }
+.store-card.is-list { flex-direction: row; align-items: center; gap: 12px; padding: 14px 0; border-top: 1.5px solid var(--st-line); }
+.store-card.is-list .store-open { flex-direction: row; align-items: center; gap: 14px; }
+.store-card.is-list .store-photo { width: 96px; flex: none; }
+.store-card.is-list .store-text { flex: 1; padding: 0; }
+.store-card.is-list .store-price { font-size: 32px; order: 1; }
+.store-card.is-list .store-when, .store-card.is-list .store-said { order: 2; }
+.store-card.is-list .store-act { flex: none; width: 74px; margin: 0; }
+.store-card.is-list .store-buy { padding: 0 4px; font-size: 14px; }
+.store-card.is-list .store-badge { display: none; }      /* 圖太小，來源改寫在字裡 */
+.store-card.is-list .store-from { display: inline; }
+/* 大圖：一款一整排 */
+.store-card.is-one .store-photo { aspect-ratio: 5 / 4; }
+.store-card.is-one .store-item { font-size: 18px; }
+.store-card.is-one .store-price { font-size: 64px; }
+/* 主打 */
+.store-rail { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 12px; }
+
+/* 公告、分類、搜尋、怎麼買、關於我們、聯絡、頁尾 */
+.store-notice { padding: 12px 14px; background: var(--st-slip); color: var(--st-slip-ink); font-size: 16px; font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; word-break: keep-all; }
+.store-notice .ic { display: none; }
+.store-cats { display: flex; gap: 8px; margin: 0 calc(var(--st-pad) * -1); padding: 4px var(--st-pad); overflow-x: auto; scrollbar-width: none; }
+.store-cats::-webkit-scrollbar { display: none; }
+.store-cat { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 52px; min-height: var(--tap); padding: 0 15px; background: var(--st-slip); color: var(--st-slip-ink); font-size: 15px; font-weight: 700; line-height: 1.3; }
+.store-cat.is-on { background: var(--st-fill); color: var(--st-fill-ink); }
+.store-search { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 22px; padding: 0 14px; background: var(--st-slip); color: var(--st-slip-ink); font-size: 16px; }
+.store-search .ic { flex-shrink: 0; width: 20px; height: 20px; }
+.store-search input { flex: 1; min-width: 0; height: 46px; border: 0; background: none; font-size: 16px; color: inherit; -webkit-appearance: none; appearance: none; }
+.store-search input::placeholder { color: inherit; opacity: .75; }
+.store-search:focus-within { box-shadow: inset 0 0 0 2.5px var(--ink); }
+.store-how li { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 10px; padding: 12px 0; border-top: 1.5px solid var(--st-line); font-size: 15px; line-height: 1.6; }
+.store-how b { font-family: var(--st-sign); font-size: 46px; font-weight: var(--st-sw); line-height: 1; color: var(--st-big); }
+.store-about { display: flex; align-items: flex-start; gap: 14px; }
+.store-about .store-logo { --z: 56px; }
+.store-about p { min-width: 0; font-size: 15px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.store-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 16px; background: var(--st-slip); color: var(--st-slip-ink); }
+.store-line-id { display: flex; flex-direction: column; min-width: 0; }
+.store-line-id small { font-size: 12px; font-weight: 700; }
+.store-line-id b { font-family: var(--slim); font-size: 25px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.store-line-copy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-height: var(--tap); padding: 0 16px; background: var(--ink); color: #ffffff; font-size: 15px; font-weight: 900; }
+.store-line-copy .ic { width: 17px; height: 17px; }
+.store-foot { display: flex; flex-direction: column; gap: 4px; margin-top: auto; padding: 48px var(--st-pad) 30px; font-size: 12px; line-height: 1.6; }
+.store-report { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: var(--tap); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.store-report .ic { width: 15px; height: 15px; }
+
+/* 一進店：店名一行一行印上去，封面的商品像剪下來貼上去 */
+.store.is-live .store-name > span { animation: st-print .55s cubic-bezier(.62, .02, .2, 1) backwards; animation-delay: calc(var(--i) * 110ms + 90ms); }
+.store.is-live .is-star .store-photo { animation: st-paste .5s cubic-bezier(.3, 1.4, .5, 1) .28s backwards; }
+@keyframes st-print { from { clip-path: inset(-20% 100% -30% -5%); } to { clip-path: inset(-20% -10% -30% -5%); } }
+@keyframes st-paste { from { opacity: 0; transform: translateY(-26px) rotate(-5deg) scale(1.08); } 45% { opacity: 1; } to { opacity: 1; transform: none; } }
+
+/* 圓貼紙按鈕（小誌、黑板）：貼在商品的右下角 */
+.store-cute .store-act, .store-menu .store-act { position: absolute; z-index: 3; right: 0; top: 0; width: 100%; aspect-ratio: 1; display: flex; align-items: flex-end; justify-content: flex-end; margin: 0; pointer-events: none; }
+.store-cute .store-buy, .store-menu .store-buy { --d: 54px; width: var(--d); height: var(--d); min-height: 0; padding: 0; border-radius: 50%; pointer-events: auto; font-family: var(--round); font-size: 17px; font-weight: 400; }
+.store-cute .store-hand, .store-menu .store-hand { display: grid; place-items: center; width: 100%; }
+.store-cute .store-word, .store-menu .store-word { display: none; }
+.store-cute .store-buy.is-ask, .store-menu .store-buy.is-ask { font-size: 14px; }
+.store-cute .store-buy.is-shut, .store-menu .store-buy.is-shut { font-size: 13px; line-height: 1.25; }
+.store-cute .store-tally, .store-menu .store-tally { display: inline-flex; gap: 3px; }
+.store-cute .store-card.is-list .store-act, .store-menu .store-card.is-list .store-act { position: static; width: auto; aspect-ratio: auto; }
+
+/* ================================================================ 小誌：滿版的紙、第二色油墨、手剪的商品 */
+
+.store-cute { --st-bg: #ffffff; --st-ink: var(--c-ink); --st-ink-2: var(--c-ink); --st-big: var(--c2); --st-line: var(--c-ink); --st-pad: 13px; --st-title: 40px; --p1: var(--c-t); --p2: var(--c-t); --p3: var(--c-t); --p4: var(--c-t); font-family: var(--round), var(--hei); }
+.store.store-cute { padding: 10px 10px 0; }
+.store.store-cute::before { content: ""; position: absolute; z-index: 0; inset: 10px 10px 0; background: var(--c); }
+/* 釘書針 */
+.store.store-cute::after { content: ""; position: absolute; z-index: 2; left: 3px; top: 236px; width: 3px; height: 380px; background: linear-gradient(90deg, #74777a, #eceeef 50%, #85888b) 0 0 / 3px 26px no-repeat, linear-gradient(90deg, #74777a, #eceeef 50%, #85888b) 0 100% / 3px 26px no-repeat; }
+.store-cute .store-head { padding-top: 9px; }
+.store-cute .store-cover { height: 330px; bottom: auto; }
+.store-cute.cover-photo .store-cover { height: 260px; }
+.store-cute .store-intro { padding: 0 13px; min-height: 22px; font-size: 15px; line-height: 22px; }
+.store-cute .store-name { margin: 3px 0 0 4px; transform: scaleY(1.14); transform-origin: 0 0; margin-bottom: calc(var(--fs) * .14); }
+.store-cute.cover-photo .store-intro, .store-cute.cover-photo .store-name { -webkit-text-stroke: 7px var(--c); paint-order: stroke fill; }
+.store-cute .is-star { display: block; height: var(--h); margin-top: calc(var(--lap) * -1); }
+.store-cute .is-star .store-open { display: block; position: static; }
+.store-cute .is-star .store-photo { position: absolute; right: -1px; top: var(--top); width: var(--sw); height: var(--sh); aspect-ratio: auto; }
+.store-cute .is-star .store-text { position: static; display: block; padding: 0; }
+.store-cute .is-star .store-badge { display: none; }
+.store-cute .is-star .store-from { display: inline; }
+.store-cute .is-star .store-few { left: auto; right: 14px; top: calc(var(--lap) + 6px); bottom: auto; }
+.store-up { position: absolute; z-index: 2; left: 13px; top: calc(var(--lap) + 14px); display: grid; grid-template-rows: repeat(var(--rows), auto); grid-auto-flow: column; direction: rtl; column-gap: 2px; justify-items: center; font-family: var(--st-sign); font-size: var(--fs); font-weight: var(--st-sw); line-height: 1.02; -webkit-text-stroke: 6px var(--c); paint-order: stroke fill; }
+.store-up i { font-style: normal; }
+.store-up .is-run { font-family: var(--slim); font-size: .6em; font-weight: 800; line-height: 1.4; }
+.store-cute .is-star .store-price { position: absolute; z-index: 2; left: 11px; bottom: 46px; font-size: 118px; line-height: .76; -webkit-text-stroke: 8px var(--c); paint-order: stroke fill; }
+.store-cute .is-star.is-long .store-price { font-size: 92px; }
+.store-cute .is-star .store-when { position: absolute; z-index: 2; left: 13px; top: calc(100% - 38px); width: 224px; font-size: 13px; line-height: 18px; }
+.store-cute .is-star .store-said { position: absolute; z-index: 2; right: 10px; bottom: 10px; font-size: 14px; line-height: 24px; }
+.store-cute .is-star .store-tally svg { width: 26px; height: 26px; }
+.store-cute .is-star .store-act { top: auto; right: 9px; bottom: 46px; width: auto; aspect-ratio: auto; }
+.store-cute .is-star .store-buy { --d: 92px; font-size: 27px; background: var(--pop); }
+.store-cute .is-star .store-buy.is-ask { font-size: 20px; }
+.store-cute .store-buy { background: #ffffff; color: var(--ink); box-shadow: 0 2px 3px rgba(20, 17, 15, .32); }
+.store-cute .store-card:not(.is-star):not(.is-list) .store-buy { margin: 0 -3px -7px 0; }
+.store-slip { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.store-cute .store-info { flex: 0 1 272px; margin-left: -10px; padding: 9px 14px 9px 23px; background: #ffffff; color: var(--ink); font-family: var(--round); transform: rotate(-1.4deg); }
+.store-cute .store-info dt { color: var(--c2-w); }
+.store-slip .store-logo { --z: 80px; margin-right: 8px; transform: rotate(9deg); }
+/* 沒有去背的照片：一張洗出來的相片貼在上面 */
+.store-cute .store-photo.is-pic > .shot { inset: 5%; border: 6px solid #ffffff; background: #ffffff; box-shadow: 0 1px 3px rgba(20, 17, 15, .4); transform: rotate(-2deg); }
+.store-cute .store-card:nth-child(even) .store-photo.is-pic > .shot { transform: rotate(1.6deg); }
+.store-cute .store-photo.is-pic.is-wear > .shot { inset: 2% 13%; }
+.store-cute .sec-pick { margin-top: 26px; }
+.store-cute .sec-pick .store-title { display: none; }
+.store-cute .store-card.is-side .store-price { font-size: 32px; order: -1; }
+.store-cute .store-card.is-side .store-item { font-size: 13px; font-weight: 400; line-height: 1.35; }
+.store-cute .store-card.is-side .store-when, .store-cute .store-card.is-side .store-said { display: none; }
+.store-cute .store-card.is-side .store-buy { --d: 46px; }
+.store-cute .store-card.is-two .store-price, .store-cute .store-card.is-one .store-price { order: -1; }
+.store-cute .store-item { font-weight: 400; font-size: 15px; }
+.store-cute .store-badge { padding: 0 6px; }
+.store-cute .store-notice { margin: 0 -4px; background: #ffffff; color: var(--ink); font-weight: 400; transform: rotate(.7deg); }
+.store-cute .store-cat { font-weight: 400; transform: rotate(-1.2deg); }
+.store-cute .store-cat:nth-child(even) { transform: rotate(1deg); }
+.store-cute .store-about { padding: 16px 14px; background: #ffffff; color: var(--ink); transform: rotate(-.6deg); }
+.store-cute .store-line { transform: rotate(.5deg); }
+.store-cute .store-how li { border-top-style: dashed; }
+.store-cute .store-card.is-list { border-top-style: dashed; }
+.store-cute .store-foot { font-family: var(--hei); }
+
+/* ================================================================ 雜誌封面 */
+
+.store-mag { --p1: var(--c-t); --p2: var(--c-t); --p3: var(--c-t); --p4: var(--c-t); --st-title: 42px; }
+.store-mag .store-head { padding: 12px 12px 18px; background: var(--c); color: var(--c-ink); --st-big: var(--c2); --page: var(--c); }
+.store-top { display: flex; justify-content: space-between; margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1.5px solid currentColor; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.store-mag .store-name { letter-spacing: -.035em; }
+.store-mag .store-name > span { margin-left: -.03em; }
+.store-mag .is-star { display: block; margin-top: calc(var(--lap) * -1); }
+.store-mag .is-star .store-photo { width: var(--sw); height: var(--sh); aspect-ratio: auto; margin: 0 auto; }
+.store-mag .is-star .store-photo.is-pic > .shot { box-shadow: 0 0 0 7px #ffffff; }
+.store-mag .is-star .store-badge { left: auto; right: 0; top: auto; bottom: 0; }
+.store-mag .is-star .store-few { left: auto; right: 0; bottom: 20px; }
+.store-mag .is-star .store-text { z-index: 2; gap: 9px; margin-top: -52px; padding: 0; width: 72%; }
+.store-mag .is-star .store-item { font-family: var(--ming); font-size: 31px; font-weight: 900; line-height: 1.14; letter-spacing: -.02em; -webkit-text-stroke: 7px var(--c); paint-order: stroke fill; }
+.store-mag .is-star .store-price { font-size: 66px; -webkit-text-stroke: 7px var(--c); paint-order: stroke fill; }
+.store-mag .is-star .store-when { font-size: 13px; }
+.store-mag .is-star .store-act { position: absolute; z-index: 3; right: 0; bottom: 0; width: auto; margin: 0; }
+.store-mag .is-star .store-buy { width: auto; min-width: 104px; min-height: 50px; padding: 0 16px; background: var(--c-ink); color: var(--c); }
+.store-mag .is-star .store-buy.is-ask { background: none; color: var(--c-ink); box-shadow: inset 0 0 0 1.5px var(--c-ink); }
+.store-foot-line { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 20px; padding-top: 12px; border-top: 1.5px solid currentColor; }
+.store-foot-line .store-intro { font-weight: 700; }
+.store-code { flex: none; margin-left: auto; padding: 6px 7px 3px; background: #ffffff; color: var(--ink); text-align: center; }
+.store-code svg { display: block; width: 94px; height: 30px; fill: currentColor; }
+.store-code small { display: block; max-width: 94px; overflow: hidden; font-family: var(--slim); font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+.store-mag .store-sec { margin-top: 52px; }
+.store-mag .store-title { padding-top: 10px; border-top: 4px solid var(--ink); color: var(--ink); }
+.store-mag .store-notice { padding: 0; background: none; font-family: var(--ming); font-size: 25px; font-weight: 900; line-height: 1.45; letter-spacing: -.01em; }
+.store-mag .store-notice span::before { content: "「"; margin-left: -.5em; }
+.store-mag .store-notice span::after { content: "」"; }
+.store-mag .store-cats { gap: 20px; }
+.store-mag .store-cat { min-width: 44px; padding: 0 2px; background: none; font-family: var(--ming); font-size: 19px; font-weight: 900; box-shadow: none; }
+.store-mag .store-cat.is-on { background: none; color: var(--ink); box-shadow: inset 0 -4px 0 var(--c2-w); }
+.store-mag .store-search { padding: 0; border-bottom: 1.5px solid var(--ink); }
+.store-mag .store-search:focus-within { box-shadow: 0 2px 0 var(--ink); }
+.store-mag .store-grid.is-two { gap: 34px 14px; padding-bottom: 44px; }
+.store-mag .store-grid.is-two > .store-card:nth-child(even) { margin-top: 44px; margin-bottom: -44px; }
+.store-mag .store-card:not(.is-star):not(.is-list) .store-photo { aspect-ratio: 4 / 5; background: var(--c); }
+.store-mag .store-card:not(.is-star):nth-child(4n+2) .store-photo, .store-mag .store-card:not(.is-star):nth-child(4n+3) .store-photo { background: var(--c-pale); }
+.store-mag .store-photo.is-cut > .shot { inset: 9%; }
+.store-mag .is-star .store-photo > .shot { inset: 0; }
+.store-mag .store-item { font-family: var(--ming); font-size: 17px; font-weight: 900; line-height: 1.35; }
+.store-mag .store-card:not(.is-star) .store-price { order: -1; }
+.store-mag .store-card:not(.is-star) .store-buy:not(.is-shut) { justify-content: space-between; padding: 0; background: none; box-shadow: inset 0 1.5px 0 var(--ink); color: var(--ink); font-weight: 700; }
+.store-mag .store-card:not(.is-star) .store-buy .ic { display: block; }
+.store-mag .store-card.is-list .store-photo { background: var(--c); aspect-ratio: 4 / 5; }
+.store-mag .store-card.is-list .store-buy .ic { display: none; }
+.store-mag .store-card.is-list .store-buy { justify-content: center; }
+.store-mag .store-how li { border-top-color: var(--ink); }
+.store-mag .store-how b { font-family: var(--fat); font-weight: 400; color: var(--ink); }
+.store-mag .store-about { display: block; }
+.store-mag .store-about .store-logo { float: right; margin: 0 0 10px 14px; --z: 76px; }
+.store-mag .store-about p { font-size: 16px; line-height: 1.9; }
+.store-mag .store-about p::first-letter { float: left; margin: 6px 8px 0 0; font-family: var(--ming); font-size: 62px; font-weight: 900; line-height: .92; color: var(--c2-w); }
+.store-mag .store-line { padding: 14px 0; border: solid var(--ink); border-width: 1.5px 0; }
+
+/* ================================================================ 特賣傳單 */
+
+.store-market { --st-pad: 12px; --st-title: 23px; --st-line: var(--ink); --p1: var(--c-t); --p2: var(--c-t); --p3: var(--c-t); --p4: var(--c-t); }
+.store-market .store-head { padding: 14px 12px 0; background: var(--c); color: var(--c-ink); }
+.store-market .store-cover::before { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from 0deg at 50% 118%, var(--c-t) 0 6deg, transparent 6deg 12deg); }
+.store-market:not(.cover-block) .store-cover::before { display: none; }
+.store-market.cover-block .store-art { display: none; }
+.store-market .store-intro { position: relative; width: fit-content; max-width: 100%; padding: 4px 14px; background: var(--ink); color: #ffffff; font-size: 14px; font-weight: 900; line-height: 1.5; transform: rotate(-1.2deg); }
+.store-sign { display: flex; align-items: center; gap: 12px; padding: 14px 0 16px; }
+.store-market .store-sign .store-logo { --z: 80px; }
+.store-market .store-name { flex: 1; min-width: 0; color: #ffffff; -webkit-text-stroke: 9px var(--ink); paint-order: stroke fill; line-height: 1.06; transform: skewX(-5deg); }
+.store-market .store-info { position: relative; margin: 0 -12px; border: solid var(--ink); border-width: 3px 0; background: #ffffff; color: var(--ink); font-size: 15px; font-weight: 700; }
+.store-market .store-info > div { gap: 0; }
+.store-market .store-info > div + div { border-top: 1.5px solid var(--ink); }
+.store-market .store-info dt { width: 66px; padding: 7px 0 7px 12px; background: var(--ink); color: #ffffff; font-weight: 900; }
+.store-market .store-info dd { padding: 7px 12px; }
+.store-market .store-sec { margin-top: 0; padding: 14px 12px; }
+.store-market .store-sec + .store-sec { padding-top: 0; }
+.store-market .store-title { margin: 0 -12px 12px; padding: 8px 12px 9px; background: var(--ink); color: #ffffff; letter-spacing: .02em; }
+.store-market .store-title small { font-size: 14px; color: var(--pop); }
+.store-market .store-notice { border: 3px solid var(--ink); background: var(--pop); color: var(--ink); font-weight: 900; }
+.store-market .store-cat, .store-market .store-search { box-shadow: inset 0 0 0 2px var(--ink); }
+.store-market .store-cat { font-weight: 900; }
+.store-market .store-grid.is-two { gap: 0; border: solid var(--ink); border-width: 2.5px 0 0 2.5px; }
+.store-market .store-grid.is-two > .store-card, .store-market .store-card.is-one, .store-market .store-card.is-big { padding: 10px; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; }
+.store-market .store-grid.is-two > .store-none, .store-market .store-grid.is-two > .store-group { padding: 24px 12px; border: solid var(--ink); border-width: 0 2.5px 2.5px 0; }
+.store-market .store-grid.is-one { gap: 0; border: solid var(--ink); border-width: 2.5px 0 0 2.5px; }
+.store-market .store-photo { background: var(--c-pale); }
+.store-market .store-photo.is-cut > .shot { inset: 5%; }
+.store-market .store-item { font-weight: 900; }
+.store-market .store-price { font-size: 52px; color: var(--c2-w); }
+.store-market .is-long .store-price { font-size: 42px; }
+.store-market .store-card.is-one .store-price { font-size: 86px; }
+.store-market .store-card.is-list { border-top: 2px solid var(--ink); }
+.store-market .store-card.is-list .store-price { font-size: 40px; }
+.store-market .store-rail { display: block; border: solid var(--ink); border-width: 2.5px 0 0 2.5px; }
+.store-market .is-big { display: grid; grid-template-columns: 46% minmax(0, 1fr); gap: 0 12px; }
+.store-market .is-big .store-open { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.store-market .is-big .store-open { grid-template-columns: 46% minmax(0, 1fr); gap: 12px; }
+.store-market .is-big .store-item { font-size: 17px; }
+.store-market .is-big .store-price { font-size: 82px; margin: 6px 0; }
+.store-market .is-big.is-long .store-price { font-size: 60px; }
+.store-market .is-big .store-act { grid-column: 1 / -1; }
+.store-market .is-big .store-buy { min-height: 50px; font-size: 17px; }
+/* 主打那幾款左上角的爆炸貼紙 */
+.store-market .is-big .store-badge { left: -4px; top: -4px; }
+.store-market .store-how li { grid-template-columns: 36px minmax(0, 1fr); border-top: 2px solid var(--ink); font-weight: 700; }
+.store-market .store-how b { display: grid; place-items: center; width: 36px; height: 36px; background: var(--ink); color: #ffffff; font-family: var(--tall); font-size: 25px; }
+.store-market .store-line { border: 3px solid var(--ink); background: var(--c); color: var(--c-ink); }
+
+/* ================================================================ 選物店 */
+
+/* 最上面一塊淡淡的顏色（他選的那個顏色調淡），往下全是白的；商品放在一樣大的淡灰圓角格子裡 */
+.store-mini { --st-ink: var(--ink); --st-big: var(--ink); --st-pad: 20px; --st-title: 22px; --st-slip: #f4f4f3; --p1: var(--c-t); --p2: var(--c2); --p3: var(--pop); --p4: #ffffff; --st-line: rgba(20, 17, 15, .14); }
+.store-mini .store-head { display: flex; flex-direction: column; align-items: center; padding: 30px 20px 20px; border-radius: 0 0 28px 28px; background: var(--c-pale); text-align: center; }
+.store-mini .store-logo { --z: 64px; --st-logo: var(--c); --st-logo-ink: var(--c-ink); }
+.store-mini .store-solo .store-logo { --z: 64px; }
+.store-mini .store-name { margin-top: 14px; line-height: 1.3; letter-spacing: .01em; }
+.store-mini .store-intro { margin-top: 6px; font-size: 14px; }
+.store-mini .store-cover { position: relative; z-index: 0; order: 9; width: 100%; height: 150px; margin-top: 20px; border-radius: 20px; background: var(--c); }
+.store-mini.cover-plain .store-cover { display: none; }
+.store-mini .store-info { order: 10; width: 100%; margin-top: 20px; padding: 4px 16px; border-radius: 18px; background: #ffffff; font-size: 13px; }
+.store-mini .store-info > div { justify-content: space-between; gap: 16px; padding: 10px 0; text-align: right; }
+.store-mini .store-info > div + div { border-top: 1px solid var(--st-line); }
+.store-mini .store-info dt { width: auto; color: var(--st-ink-2); }
+.store-mini .store-info dd { font-weight: 700; }
+.store-mini .store-sec { margin-top: 40px; }
+.store-mini .store-sec.sec-notice { margin-top: 20px; }
+.store-mini .store-title { font-weight: 800; letter-spacing: 0; }
+.store-mini .store-title small { font-weight: 500; }
+.store-mini .store-grid { gap: 32px 14px; }
+.store-mini .store-grid.is-list { gap: 0; }
+.store-mini .store-photo { border-radius: 20px; background: #f4f4f3; overflow: hidden; }
+.store-mini .store-photo.is-cut > .shot { inset: 12%; }
+.store-mini .store-photo.is-wear.is-pic { aspect-ratio: 1; }
+.store-mini .store-card.is-list .store-photo { border-radius: 16px; }
+/* 圖上只放「剩幾件」；從哪裡寄寫在下面的字裡 */
+.store-mini .store-badge { display: none; }
+.store-mini .store-from { display: inline; color: var(--st-ink); font-weight: 700; }
+.store-mini .store-few { left: 10px; bottom: 10px; padding: 0 8px; border-radius: 10px; background: rgba(255, 255, 255, .92); font-weight: 600; }
+.store-mini .store-text { gap: 6px; padding-top: 12px; }
+.store-mini .store-item { font-weight: 500; line-height: 1.45; }
+.store-mini .store-price { font-family: var(--fat); font-size: 26px; font-weight: 400; line-height: 1; }
+.store-mini .store-price small { font-family: var(--slim); font-weight: 700; }
+.store-mini .store-card.is-one .store-price { font-size: 32px; }
+.store-mini .store-when { color: var(--st-ink-2); }
+.store-mini .store-act { margin-top: 12px; }
+.store-mini .store-buy { border-radius: 14px; background: var(--c-pale); color: var(--ink); font-size: 14px; font-weight: 700; }
+.store-mini .store-buy.is-ask { background: none; box-shadow: inset 0 0 0 1px var(--hairline-strong); font-weight: 500; }
+.store-mini .store-buy.is-shut { background: #f4f4f3; }
+/* 主打：單數的時候第一款放大，其他兩個一排 */
+.store-mini .store-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 14px; }
+.store-mini .store-rail > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.store-mini .store-rail > :first-child:nth-last-child(odd) .store-photo { aspect-ratio: 7 / 5; }
+.store-mini .store-rail > :first-child:nth-last-child(odd) .store-item { font-size: 16px; }
+.store-mini .store-notice { border-radius: 18px; font-size: 14px; font-weight: 500; text-align: center; }
+.store-mini .store-cat { padding: 0 17px; border-radius: 22px; font-size: 14px; font-weight: 500; }
+.store-mini .store-cat.is-on { font-weight: 700; }
+.store-mini .store-search { border-radius: 24px; padding: 0 18px; }
+.store-mini .store-how li { grid-template-columns: 32px minmax(0, 1fr); gap: 14px; border-top-width: 1px; font-size: 14px; }
+.store-mini .store-how li:first-child { border-top: 0; }
+.store-mini .store-how b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--c-pale); font-family: var(--slim); font-size: 15px; font-weight: 700; }
+.store-mini .store-about p { font-size: 14px; }
+.store-mini .store-line { border-radius: 20px; padding: 16px 14px 16px 18px; }
+.store-mini .store-line-id b { font-size: 21px; }
+.store-mini .store-line-copy { border-radius: 14px; font-size: 14px; font-weight: 700; }
+.store-mini .store-foot { color: var(--st-ink-2); text-align: center; }
+.store-mini .store-report { align-self: center; font-weight: 500; }
+.store-sheet.store-mini .store-cat { background: #f4f4f3; box-shadow: none; }
+.store-sheet.store-mini .store-cat.is-on { background: var(--ink); color: #ffffff; }
+.store-sheet.store-mini .sheet-foot { border-top-color: transparent; }
+.store-sheet.store-mini .sheet-foot .store-buy { border-radius: 16px; font-size: 16px; font-weight: 700; }
+.store-sheet.store-mini .store-line { box-shadow: none; }
+
+/* ================================================================ 黑板菜單 */
+
+.store-menu { --st-bg: var(--c-board); --st-ink: #f7f3e9; --st-ink-2: #e2ded3; --st-big: var(--c-chalk); --st-line: rgba(247, 243, 233, .55); --st-slip: transparent; --st-slip-ink: #f7f3e9; --st-fill: var(--c-chalk); --st-fill-ink: var(--c-board); --st-title: 34px; --st-logo: var(--c-chalk); --st-logo-ink: var(--c-board); --p1: var(--c-chalk); --p2: #f7f3e9; --p3: var(--c-chalk); --p4: #f7f3e9; font-family: var(--kai); }
+.store-menu .store-head { padding: 14px 12px 0; }
+.store-menu .store-cover { display: none; }
+.store-menu:not(.cover-plain) .store-cover { display: block; z-index: 0; inset: 14px 12px auto; height: 110px; opacity: .9; }
+.store-menu:not(.cover-plain) .store-frame { margin-top: 110px; }
+.store-frame { position: relative; display: flex; flex-direction: column; align-items: center; padding: 26px 22px 24px; border: 2.5px solid var(--st-ink); text-align: center; }
+.store-frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid var(--st-ink); pointer-events: none; }
+.store-menu .store-frame .store-logo { --z: 56px; }
+.store-menu .store-name { margin: 12px 0 6px; color: var(--st-ink); line-height: 1.12; }
+.store-menu .store-intro { font-size: 17px; }
+.store-menu .store-info { margin-top: 14px; font-size: 16px; }
+.store-menu .store-info > div { justify-content: center; }
+.store-menu .store-info dt { width: auto; color: var(--c-chalk); }
+.store-menu .store-title { justify-content: center; align-items: center; gap: 14px; }
+.store-menu .store-title::before, .store-menu .store-title::after { content: ""; flex: 1; height: 1.5px; background: var(--c-chalk); }
+.store-menu .store-title small { order: 1; font-size: 14px; }
+.store-menu .store-title::after { order: 2; }
+.store-menu .store-group { grid-column: 1 / -1; padding: 22px 0 4px; font-size: 25px; font-weight: 700; line-height: 1.3; color: var(--c-chalk); }
+.store-menu .store-group:first-child { padding-top: 0; }
+.store-menu .store-item { font-size: 18px; font-weight: 700; }
+.store-menu .store-when, .store-menu .store-said { font-family: var(--hei); }
+.store-menu .store-buy { --d: 48px; background: none; box-shadow: inset 0 0 0 2px var(--c-chalk); color: var(--c-chalk); }
+.store-menu .store-buy.is-ask { --d: 50px; font-size: 13px; box-shadow: inset 0 0 0 1.5px var(--st-line); color: var(--st-ink); }      /* 三個字放進圓圈，兩邊要留一點空 */
+.store-menu .store-card.is-two .store-buy, .store-menu .store-card.is-one .store-buy, .store-menu .store-card.is-big .store-buy { background: var(--c-board); }
+.store-menu .store-badge { background: #f7f3e9; color: var(--ink); }
+.store-menu .store-photo.is-pic > .shot { border: 4px solid #f7f3e9; background: #f7f3e9; }
+/* 一行一款：品名 …… 價錢 */
+.store-menu .store-card.is-list { padding: 12px 0; border: 0; }
+.store-menu .store-card.is-list .store-photo { width: 66px; }
+.store-menu .store-card.is-list .store-text { display: grid; grid-template-columns: auto minmax(16px, 1fr) auto; align-items: baseline; gap: 3px 8px; }
+.store-menu .store-card.is-list .store-lead { display: block; border-bottom: 2px dotted var(--st-line); }
+.store-menu .store-card.is-list .store-price, .store-menu .store-card.is-list .store-when, .store-menu .store-card.is-list .store-said { order: 0; }
+.store-menu .store-card.is-list .store-when, .store-menu .store-card.is-list .store-said { grid-column: 1 / -1; }
+.store-menu .store-card.is-list .store-few { left: -4px; bottom: -4px; }
+.store-menu .store-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+.store-menu .store-rail > :only-child { grid-column: 1 / -1; }
+.store-menu .store-notice { padding: 0; font-size: 19px; text-align: center; text-wrap: balance; }
+.store-menu .store-cat { box-shadow: inset 0 0 0 1.5px var(--st-line); font-size: 17px; }
+.store-menu .store-cat.is-on { box-shadow: none; }
+.store-menu .store-search, .store-menu .store-line { box-shadow: inset 0 0 0 1.5px var(--st-line); }
+.store-menu .store-search:focus-within { box-shadow: inset 0 0 0 2.5px var(--c-chalk); }
+.store-menu .store-how li, .store-menu .store-about p { font-size: 17px; }
+.store-menu .store-line-copy { background: var(--c-chalk); color: var(--c-board); font-family: var(--hei); }
+.store-menu .store-foot { font-family: var(--hei); }
+
+/* ================================================================ 從店裡打開的面板：穿同一套衣服 */
+
+.sheet.store-sheet { background: var(--st-bg); color: var(--st-ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sheet.store-sheet::after { background: var(--st-bg); }
+.sheet.store-sheet.store-cute { --st-bg: var(--c); }
+.store-sheet .sheet-grab::before { background: var(--st-ink); }
+.store-sheet .sheet-head h2 { font-family: var(--st-sign); font-weight: var(--st-sw); }
+.store-sheet .sheet-body { gap: 16px; }
+.store-sheet .sheet-foot { border-top-color: var(--st-ink); }
+.store-detail { display: flex; flex-direction: column; gap: 12px; }
+.store-detail .store-photo { aspect-ratio: 5 / 4; }
+.store-detail .store-photo.is-cut > .shot { inset: 4%; }
+.store-detail-name { font-family: var(--st-sign); font-size: 27px; font-weight: var(--st-sw); line-height: 1.25; overflow-wrap: anywhere; }
+.store-detail .store-price { font-size: 72px; }
+.store-mini .store-detail .store-price { font-size: 36px; }
+.store-facts { display: flex; flex-direction: column; gap: 8px; font-family: var(--hei); font-size: 14px; line-height: 1.6; }
+.store-facts li { display: flex; align-items: flex-start; gap: 9px; overflow-wrap: anywhere; }
+/* 尺寸：方格紙是一張白紙，什麼裝潢都一樣；下面「比大小」的按鈕和尺寸表跟著這家店的樣子 */
+.store-size { display: flex; flex-direction: column; gap: 10px; }
+.store-size .sz-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.store-size .sz-vs { font-family: var(--hei); font-size: 14px; font-weight: 700; }
+.store-size .sz-chart { border-top-color: currentColor; font-family: var(--hei); }
+.store-size .sz-chart th, .store-size .sz-chart td { border-bottom-color: var(--st-line); }
+/* 店面的尺寸表數字多大，由 sizes.css 的 .sz-chart.is-plain 管（照欄數縮放）；這裡不要再寫死字的大小，寫了六欄的表會比面板寬 */
+.store-size-note { font-family: var(--hei); font-size: 13px; line-height: 1.55; }
+.store-facts .ic { flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; }
+.store-choice { display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.store-choice > span { font-weight: 700; }
+.store-choice > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.store-choice.is-miss > span { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.store-sheet .store-cat { background: none; color: var(--st-ink); box-shadow: inset 0 0 0 1.5px var(--st-ink); transform: none; }
+.store-sheet .store-cat.is-on { background: var(--st-ink); color: var(--st-bg); }
+.store-qty { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 700; }
+.store-sheet .sheet-foot .store-buy { width: 100%; height: auto; min-height: 54px; border-radius: 0; margin: 0; padding: 0 16px; background: var(--st-ink); color: var(--st-bg); box-shadow: none; font-family: var(--hei); font-size: 17px; font-weight: 900; }
+.store-sheet .sheet-foot .store-buy .ic { display: block; }
+.store-sheet .sheet-foot .store-buy.is-ask { background: none; color: var(--st-ink); box-shadow: inset 0 0 0 1.5px var(--st-ink); font-size: 16px; }
+.store-sheet .store-line { transform: none; box-shadow: inset 0 0 0 1.5px var(--st-ink); }
+
+/* ================================================================ 縮小的店面 */
+
+.store-thumb { position: relative; display: block; width: calc(390px * var(--k)); overflow: hidden; }
+.store-thumb-in { position: absolute; left: 0; top: 0; display: block; width: 390px; transform: scale(var(--k)); transform-origin: 0 0; }
+.store.is-still { min-height: 0; pointer-events: none; }
+.store.is-peek { min-height: calc(100% / var(--k)); }
+@media (prefers-reduced-motion: reduce) { .store.is-live .store-name > span, .store.is-live .is-star .store-photo, .store-tally .is-new { animation: none; } }
+
+/* ================================================================ 客人下單：填資料、訂單明細（面板裡；黑板那種深色的樣子也要看得清楚） */
+
+.store-bill { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 14px 16px; box-shadow: inset 0 0 0 1.5px var(--st-ink); font-family: var(--hei); font-size: 14px; line-height: 1.5; }
+.store-bill > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.store-bill dt { min-width: 0; overflow-wrap: anywhere; }
+.store-bill dd { flex-shrink: 0; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.store-bill .is-total { padding-top: 9px; border-top: 1.5px solid var(--st-line); font-size: 16px; font-weight: 800; }
+.store-bill .is-total dd { font-size: 24px; font-weight: 800; }
+.store-fine { font-family: var(--hei); font-size: 13px; line-height: 1.6; }
+.store-done { display: flex; flex-direction: column; gap: 14px; font-family: var(--hei); font-size: 15px; line-height: 1.65; }
+.store-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.store-ways .store-cat { flex-direction: column; gap: 0; min-height: 52px; padding: 6px 16px; line-height: 1.3; }
+.store-ways .store-cat small { font-size: 12px; font-weight: 500; }
+.store-form .field > label, .store-form .field-label { font-family: var(--hei); color: var(--st-ink); }
+.store-form .field > label small { font-weight: 500; }
+.store-form .field-hint { color: var(--st-ink-2); }
+.store-form .field.is-error .field-hint { color: var(--st-ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.store-sheet .notice { background: #ffffff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.store-sheet .notice-hot { background: var(--alt-pg); }
+.store-sheet .notice-need { background: var(--lemon-pg); }
+.store-sheet .store-buy:disabled { background: #dcd8cf; color: #4a4540; box-shadow: none; }

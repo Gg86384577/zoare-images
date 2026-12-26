@@ -1,0 +1,134 @@
+/* ZOARÉ 調度台 — 樹狀圖。畫法在 js/console/treeview.js
+   規則：最上面一塊淡色放地圖，下面全白；一件事一行，用細線分開；狀態的顏色只在小標和小圓點上 */
+
+/* ---------- 導覽列 ---------- */
+.tv-clock { display: inline-flex; align-items: center; gap: 6px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-micro); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tv-clock .num { font-weight: 700; color: var(--text-1); }
+.nav-right .tv-clock { padding: 0 8px 0 4px; }
+/* 「進度」的兩面：樹狀圖｜排程（js/console/view.js 的 Faces），開哪一面就反白，所以中間不用再寫一次名字 */
+.faces { display: flex; gap: 6px; padding-left: var(--s6); }
+.tv-screen .nav-title, .sc-screen .nav-title { visibility: hidden; }
+
+/* ---------- 狀態的小標（整個調度台都用） ---------- */
+.cx-tag { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px; background: var(--tag-bg, var(--surface-2)); color: var(--text-1); font-size: var(--fs-micro); font-weight: 600; line-height: 1; white-space: nowrap; }
+.cx-tag .ic { width: 12px; height: 12px; margin-left: -2px; stroke-width: 2.8; }
+.cx-tag.is-run { background: var(--sky-pg); color: var(--ink); }
+.cx-tag.is-need { background: var(--lemon-pg); color: var(--ink); font-weight: 700; }
+.cx-tag.is-stuck { background: var(--alt-pg); color: var(--ink); font-weight: 700; }
+.cx-tag.is-run::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); animation: blink 1.6s steps(2, jump-none) infinite; }
+.pg-lemon .cx-tag.is-need, .pg-alt .cx-tag.is-stuck, .pg-sky .cx-tag.is-run { background: var(--paper); }
+
+/* ---------- 地圖 ---------- */
+.tm { border-radius: 22px; background: var(--surface-2); }
+.tm-in { display: flex; align-items: center; padding: 14px 14px 6px 16px; }
+.tm-you { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--paper); font-family: var(--ming); font-size: 18px; font-weight: 800; line-height: 1; }
+.tm-l { flex: none; display: block; }
+.tm-l.is-a { width: 14px; height: 2px; background: var(--ink); }
+.tm-l.is-b { width: 26px; height: 88px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.tm-l.is-a.is-live { background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 9px); background-size: 200% 100%; animation: link-run .8s linear infinite; }
+.tm-l.is-b.is-live path { stroke-dasharray: 5 4; animation: dash-flow .7s linear infinite; }
+.tm-chief { flex: none; width: 64px; padding-top: 16px; display: flex; flex-direction: column; align-items: center; font-size: var(--fs-micro); line-height: 1.35; }
+.tm-chief b { max-width: 100%; }
+.tm-face { --d: 54px; }
+.tm-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tm-row { display: flex; align-items: center; gap: 10px; height: 44px; min-width: 0; padding-left: 8px; text-align: left; }
+.tm-row:active, .tm-say:active { opacity: .6; }
+.tm-name { flex: none; font-size: var(--fs-body); font-weight: 700; line-height: 1; white-space: nowrap; }
+.tm-cells { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.tm-c { width: 11px; height: 11px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.tm-c.is-run { background: var(--sky); box-shadow: none; animation: breathe 1.8s ease-in-out infinite; }
+.tm-c.is-need { background: var(--lemon); box-shadow: inset 0 0 0 1px rgba(20, 17, 15, .28); }
+.tm-c.is-stuck { background: var(--stamp); box-shadow: none; }
+.tm-c.is-done { background: var(--ink); box-shadow: none; }
+.tm-say { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); min-height: 46px; margin: 0 16px; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); font-weight: 500; text-align: left; color: var(--text-2); }
+.tm-say b { color: var(--text-1); }
+
+/* ---------- 一枝：交代的／排程的 ---------- */
+.tv-filter { padding: 14px var(--s6) 0; }
+.section.part.tv-branch { gap: 4px; padding-top: 24px; scroll-margin-top: calc(var(--navbar-h) + var(--safe-t)); }
+.tv-bhead { display: flex; align-items: center; gap: 6px; min-height: var(--tap); text-align: left; }
+.tv-bhead .t-h1 .num { margin-left: 8px; font-size: var(--fs-title); font-weight: 600; color: var(--text-2); }
+.tv-chev { color: var(--text-2); transition: transform var(--t-base) var(--turn); }
+.tv-branch.is-closed .tv-chev { transform: rotate(-90deg); }
+.tv-none { padding: 6px 0 12px; }
+
+/* ---------- 一件事的一行 ---------- */
+.tv-tasks { display: flex; flex-direction: column; }
+.tv-task { position: relative; border-top: 1px solid var(--hairline); }
+.tv-task:last-child { border-bottom: 1px solid var(--hairline); }
+.tv-main { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 0; text-align: left; color: var(--text-1); }
+.tv-main:active { opacity: .65; }
+.tv-face { flex: none; width: 48px; }
+.tv-face .bf { --d: 48px; }
+.tv-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tv-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; color: var(--text-2); }
+.tv-title { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.35; }
+.tv-sub { font-size: var(--fs-caption); font-weight: 500; line-height: 1.45; color: var(--text-2); }
+.tv-go { flex: none; color: var(--text-2); transition: transform var(--t-base) var(--turn); }
+.tv-task.is-open .tv-go { transform: rotate(180deg); }
+/* 走到第幾站 */
+.tv-segs { display: flex; gap: 4px; margin-top: 6px; }
+.tv-segs i { flex: 1; height: 4px; border-radius: 2px; background: var(--track); }
+.tv-segs i.is-done { background: var(--text-1); }
+.tv-segs i.is-run { background: var(--sky); animation: breathe 1.8s ease-in-out infinite; }
+.tv-segs i.is-wait { background: var(--lemon); }
+.tv-segs i.is-stuck { background: var(--stamp); }
+
+/* ---------- 攤開的那一塊 ---------- */
+.tv-paper { display: flex; flex-direction: column; gap: 16px; margin-bottom: 18px; transform-origin: 50% 0; }
+.tv-paper .btn-soft { background: var(--paper); }
+.tv-acts { display: flex; gap: 8px; }
+.tv-acts .btn { flex: 1; padding: 0 10px; }
+.tv-said { display: flex; flex-direction: column; gap: 2px; }
+.tv-said q { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.4; quotes: "「" "」"; }
+
+/* ---------- 樹：調度員在最上面，主線在左邊一路往下，一站長一枝 ---------- */
+.st { --x: 20px; --line: var(--hairline-strong); position: relative; }
+.st-top { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.st-chief { width: 42px; }
+.st-chief .bf { --d: 42px; }
+.st-cap { font-size: var(--fs-body); font-weight: 700; }
+.st-list { display: flex; flex-direction: column; }
+.st-stage { position: relative; padding: 10px 0 0 42px; }
+/* 主線（往下）和小彎（往右長出一枝） */
+.st-stage::before, .st-stage::after { content: ""; position: absolute; left: var(--x); }
+.st-stage::before { top: 0; bottom: 0; border-left: 2px solid var(--line); }
+.st-stage:last-child::before { display: none; }
+.st-stage::after { top: 0; width: 22px; height: 38px; border: solid var(--line); border-width: 0 0 2px 2px; border-bottom-left-radius: 14px; }
+.st-stage.is-done, .st-stage.is-run, .st-stage.is-wait, .st-stage.is-stuck { --line: var(--text-1); }
+.st-stage.is-run::before, .st-stage.is-wait::before, .st-stage.is-stuck::before { border-left-color: var(--hairline-strong); top: 26px; }
+/* 同一段好幾站：先寫「同時做」，下面並排 */
+.st-stage.is-many { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.st-stage.is-many::after { height: 22px; }
+.st-with { position: relative; z-index: 1; grid-column: 1 / -1; justify-self: start; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--text-1); color: var(--page, var(--paper)); font-size: var(--fs-micro); font-weight: 600; line-height: 24px; white-space: nowrap; }
+.st-with { color: var(--paper); }
+
+.st-node { --tag-bg: var(--grey); position: relative; z-index: 1; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 62px; padding: 11px 12px; border-radius: 16px; background: var(--paper); color: var(--ink); text-align: left; --text-2: var(--ink-2); }
+.st-face { grid-row: 1; width: 40px; height: 40px; }
+.st-face .bf { --d: 40px; }
+.st-t { display: flex; flex-direction: column; min-width: 0; }
+.st-fn { font-size: var(--fs-body); font-weight: 700; line-height: 1.35; }
+.st-ai { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
+.st-note { grid-column: 2 / -1; font-size: var(--fs-caption); font-weight: 500; line-height: 1.5; color: var(--text-2); }
+/* 遇到問題：來幫忙的那個 bot 的臉＋怎麼解決 */
+.st-fix { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--sky-pg); font-size: var(--fs-caption); font-weight: 600; line-height: 1.45; color: var(--ink); }
+.st-fix .bf { flex: none; --d: 34px; }
+.st-solved, .st-at { display: flex; align-items: flex-start; gap: 6px; }
+.st-solved .ic, .st-at .ic { flex: none; margin-top: 3px; }
+.st-bar { grid-column: 1 / -1; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.st-bar i { display: block; width: calc(var(--p) * 100%); height: 100%; border-radius: 2px; background: var(--ink); transition: width 1s linear; }
+.st-bar.is-open i { width: 38%; animation: go-by 1.9s var(--ease-in-out) infinite; }
+.is-many > .st-node { grid-template-columns: 36px minmax(0, 1fr); align-content: start; gap: 6px; padding: 11px 10px 12px; }
+.is-many > .st-node .st-face { width: 36px; height: 36px; }
+.is-many > .st-node .st-face .bf { --d: 36px; }
+.is-many > .st-node .cx-tag { grid-row: 1; justify-self: end; }
+.is-many > .st-node .st-t, .is-many > .st-node .st-note { grid-column: 1 / -1; }
+/* 單數站：最後那一站佔整排 */
+.is-many > .st-node:last-child:nth-of-type(odd) { grid-column: 1 / -1; }
+.st-node.is-wait { background: var(--lemon-pg); --text-2: var(--ink-3); --track: rgba(255, 255, 255, .7); }
+.st-node.is-stuck { background: var(--alt-pg); --text-2: var(--ink-3); }
+.st-node.is-wait .cx-tag, .st-node.is-stuck .cx-tag { background: var(--paper); }
+.st-node.is-todo { background: rgba(255, 255, 255, .6); }
+.st-node.is-todo .bf { opacity: .5; }
+.st-node.is-todo .st-fn { font-weight: 600; }
+button.st-node:active { transform: scale(.985); }

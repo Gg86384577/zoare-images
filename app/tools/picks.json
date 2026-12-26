@@ -1,0 +1,493 @@
+{
+"wholesale": [
+{
+"sid": "9e35bfe8af97",
+"grp": "三麗鷗",
+"series": "聯名系列"
+},
+{
+"sid": "236482279ee8",
+"grp": "三麗鷗",
+"series": "巧克力貓"
+},
+{
+"sid": "90facbff7642",
+"grp": "三麗鷗",
+"series": "大眼蛙"
+},
+{
+"sid": "0c80ba74304e",
+"grp": "三麗鷗",
+"series": "酷洛米"
+},
+{
+"sid": "6fdc7a3c0033",
+"grp": "三麗鷗",
+"series": "Hello Kitty"
+},
+{
+"sid": "d6d2e59d458e",
+"grp": "三麗鷗",
+"series": "Hello Kitty"
+},
+{
+"sid": "7daedb0c4cdf",
+"grp": "三麗鷗",
+"series": "美樂蒂"
+},
+{
+"sid": "0edff31a86dc",
+"grp": "三麗鷗",
+"series": "美樂蒂"
+},
+{
+"sid": "deb98e546e35",
+"grp": "三麗鷗",
+"series": "美樂蒂"
+},
+{
+"sid": "ed35912b6397",
+"grp": "三麗鷗",
+"series": "酷洛米"
+},
+{
+"sid": "4939efd32664",
+"grp": "三麗鷗",
+"series": "酷洛米"
+},
+{
+"sid": "760381043bda",
+"grp": "三麗鷗",
+"series": "布丁狗"
+},
+{
+"sid": "3eef572815b7",
+"grp": "三麗鷗",
+"series": "帕恰狗"
+},
+{
+"sid": "34eaa9474376",
+"grp": "三麗鷗",
+"series": "大耳狗"
+},
+{
+"sid": "15350046bedf",
+"grp": "三麗鷗",
+"series": "人魚漢頓"
+},
+{
+"sid": "afd9c36d2e77",
+"grp": "三麗鷗",
+"series": "帕恰狗"
+},
+{
+"sid": "1b919193bc3c",
+"grp": "三麗鷗",
+"series": "布丁狗"
+},
+{
+"sid": "f06c374a57de",
+"grp": "三麗鷗",
+"series": "酷企鵝"
+},
+{
+"sid": "0d8bc979cbef",
+"grp": "吉伊卡哇",
+"series": "吉伊卡哇"
+},
+{
+"sid": "81644d855283",
+"grp": "吉伊卡哇",
+"series": "布丁狗裝"
+},
+{
+"sid": "f7c72b7fec49",
+"grp": "吉伊卡哇",
+"series": "小八"
+},
+{
+"sid": "37c9e6b78197",
+"grp": "吉伊卡哇",
+"series": "吉伊"
+},
+{
+"sid": "211369d1c1f2",
+"grp": "吉伊卡哇",
+"series": "酷洛米裝"
+},
+{
+"sid": "3382f8aa6686",
+"grp": "吉伊卡哇",
+"series": "KT裝"
+},
+{
+"sid": "868cd1eeb32f",
+"grp": "吉伊卡哇",
+"series": "白熊裝 烏薩奇"
+},
+{
+"sid": "ac1f641cc5f4",
+"grp": "吉伊卡哇",
+"series": "大耳狗裝"
+},
+{
+"sid": "bcb69c39cf3d",
+"grp": "吉伊卡哇",
+"series": "美樂蒂裝"
+},
+{
+"sid": "351ec5180072",
+"grp": "吉伊卡哇",
+"series": "海獺／海獺"
+},
+{
+"sid": "be0c1e5d711b",
+"grp": "史努比",
+"series": "史努比"
+},
+{
+"sid": "dddfcce2a498",
+"grp": "史努比",
+"series": "史努比 PEANUTS"
+},
+{
+"sid": "37f386bf7847",
+"grp": "史努比",
+"series": "史努比 PEANUTS"
+},
+{
+"sid": "5cfb40f9ec22",
+"grp": "史努比",
+"series": "史努比"
+},
+{
+"sid": "d8d340fa7d8a",
+"grp": "史努比",
+"series": "史努比"
+},
+{
+"sid": "9e457a65ecbe",
+"grp": "史努比",
+"series": "史努比 PEANUTS"
+},
+{
+"sid": "9113f4b5ccd5",
+"grp": "寶可夢",
+"series": "皮卡丘"
+},
+{
+"sid": "3496388d4671",
+"grp": "寶可夢",
+"series": "伊布"
+},
+{
+"sid": "4b1565404677",
+"grp": "寶可夢",
+"series": "耿鬼"
+},
+{
+"sid": "9908b65d953c",
+"grp": "寶可夢",
+"series": "卡比獸"
+},
+{
+"sid": "ee459050d792",
+"grp": "寶可夢",
+"series": "寶可夢"
+},
+{
+"sid": "13d6f40b3ae7",
+"grp": "寶可夢",
+"series": "寶可夢"
+},
+{
+"sid": "538d4405ea9f",
+"grp": "角落生物・拉拉熊",
+"series": "角落生物"
+},
+{
+"sid": "4f6d2c277a2e",
+"grp": "角落生物・拉拉熊",
+"series": "角落生物"
+},
+{
+"sid": "6e8bb711af2d",
+"grp": "角落生物・拉拉熊",
+"series": "拉拉熊"
+},
+{
+"sid": "110db765bcb3",
+"grp": "角落生物・拉拉熊",
+"series": "角落生物"
+},
+{
+"sid": "052faf368eba",
+"grp": "角落生物・拉拉熊",
+"series": "拉拉熊"
+},
+{
+"sid": "9e52dadcec33",
+"grp": "角落生物・拉拉熊",
+"series": "拉拉熊"
+},
+{
+"sid": "8d9131e47f00",
+"grp": "mofusand",
+"series": "海豚貓"
+},
+{
+"sid": "a10b8f4df4c3",
+"grp": "mofusand",
+"series": "炸蝦貓"
+},
+{
+"sid": "0adb7b053ca9",
+"grp": "mofusand",
+"series": "炸蝦貓"
+},
+{
+"sid": "00ffa5e53f8a",
+"grp": "mofusand",
+"series": "鯊魚貓"
+},
+{
+"sid": "c85c2ac7866f",
+"grp": "盒玩",
+"series": "SPY×FAMILY"
+},
+{
+"sid": "82287e50c8b8",
+"grp": "盒玩",
+"series": "名偵探柯南"
+},
+{
+"sid": "0a473f8c114e",
+"grp": "盒玩",
+"series": "夢奇奇"
+},
+{
+"sid": "8471c5b12dae",
+"grp": "盒玩",
+"series": "三麗鷗"
+},
+{
+"sid": "0f325c553ee9",
+"grp": "盒玩",
+"series": "飛天小女警"
+},
+{
+"sid": "2751b2d05ee6",
+"grp": "盒玩",
+"series": "史努比"
+},
+{
+"sid": "e0544bab7608",
+"grp": "絨毛娃娃",
+"series": "卡比(M)標準款"
+},
+{
+"sid": "8c4a0692c3d4",
+"grp": "絨毛娃娃",
+"series": "藍色奇諾比奧 S"
+},
+{
+"sid": "78ae1f13fdfb",
+"grp": "絨毛娃娃",
+"series": "呂游"
+},
+{
+"sid": "3a36879203c4",
+"grp": "絨毛娃娃",
+"series": "小熊學校"
+},
+{
+"sid": "6eef59f98bad",
+"grp": "絨毛娃娃",
+"series": "湯姆貓與傑利鼠"
+},
+{
+"sid": "daaa8ec86e0b",
+"grp": "絨毛娃娃",
+"series": "飛天小女警"
+},
+{
+"sid": "fe54907fd0b3",
+"grp": "韓國現貨",
+"series": "大耳狗"
+},
+{
+"sid": "76aff1c0bed2",
+"grp": "韓國現貨",
+"series": "酷洛米"
+},
+{
+"sid": "639b8ae2684a",
+"grp": "韓國現貨",
+"series": "布丁狗"
+},
+{
+"sid": "b6652a294e3a",
+"grp": "韓國現貨",
+"series": "美樂蒂"
+},
+{
+"sid": "80761cb13e8a",
+"grp": "中國現貨",
+"series": "三麗鷗"
+},
+{
+"sid": "b0817e5b506b",
+"grp": "中國現貨",
+"series": "拉拉熊・San-X"
+},
+{
+"sid": "b1edb10357ad",
+"grp": "中國現貨",
+"series": "吉伊卡哇"
+},
+{
+"sid": "c4d5b8b019c9",
+"grp": "清倉",
+"series": "Hello Kitty"
+},
+{
+"sid": "0d3f24780a59",
+"grp": "清倉",
+"series": "Piano 小綿羊"
+},
+{
+"sid": "0d93cd5a5fe4",
+"grp": "清倉",
+"series": "人魚漢頓"
+}
+],
+"sized": [
+{
+"sid": "58a6160d9756",
+"grp": "史努比",
+"name": "史努比 金屬磁鐵 站姿",
+"hot": 16
+},
+{
+"sid": "eacea08c3a40",
+"grp": "史努比",
+"name": "史努比 金屬磁鐵 Joe Cool"
+},
+{
+"sid": "d15575fe09cf",
+"grp": "史努比",
+"name": "史努比 金屬磁鐵 奧拉夫"
+},
+{
+"sid": "7f784329fdd3",
+"grp": "史努比",
+"name": "史努比 寶特瓶套 600ml 校車"
+},
+{
+"sid": "7758a94be381",
+"grp": "史努比",
+"name": "史努比 保冷保溫托特包 S 卡其"
+},
+{
+"sid": "9df9c07b65f3",
+"grp": "史努比",
+"name": "史努比＆熊 格紋迷你托特包",
+"hot": 11
+},
+{
+"sid": "c86f6fd20b8a",
+"grp": "史努比",
+"name": "史努比 校車造型面紙套",
+"hot": 2
+},
+{
+"sid": "fbc903d3b1b4",
+"grp": "史努比",
+"name": "查理布朗 絨毛小肩包",
+"series": "史努比",
+"hot": 6
+},
+{
+"sid": "4fa4e1fc3763",
+"grp": "史努比",
+"name": "史努比 復古小包 深藍"
+},
+{
+"sid": "fa2eb917fbfc",
+"grp": "三麗鷗",
+"name": "酷洛米 雙馬尾字母吊飾 Y",
+"hot": 13
+},
+{
+"sid": "36fb156b8d94",
+"grp": "三麗鷗",
+"name": "酷洛米 應援扇保護套"
+},
+{
+"sid": "18b4e2f081df",
+"grp": "三麗鷗",
+"name": "酷洛米 才藝包"
+},
+{
+"sid": "9bcb1def9d42",
+"grp": "三麗鷗",
+"name": "酷洛米 帶提手束口袋"
+},
+{
+"sid": "fef3988b77d0",
+"grp": "三麗鷗",
+"name": "巧克力貓 毛茸茸絨毛娃娃",
+"hot": 4
+},
+{
+"sid": "390cca88a85e",
+"grp": "三麗鷗",
+"name": "巧克力貓 毛茸茸零錢包"
+},
+{
+"sid": "f1668ceb6eca",
+"grp": "三麗鷗",
+"name": "花小兔 針織扁平收納包"
+},
+{
+"sid": "7628032c5899",
+"grp": "三麗鷗",
+"name": "美樂蒂 針織大臉抱枕",
+"hot": 9
+},
+{
+"sid": "81dc796adaf8",
+"grp": "三麗鷗",
+"name": "花小兔 毛茸茸珠鍊娃娃吊飾",
+"hot": 18
+},
+{
+"sid": "12ca72852dbe",
+"grp": "三麗鷗",
+"name": "布丁狗 燈芯絨伸縮票卡夾"
+},
+{
+"sid": "e5e682345aed",
+"grp": "三麗鷗",
+"name": "大耳狗 毛衣風束口袋"
+},
+{
+"sid": "665e1c0c660d",
+"grp": "韓國現貨",
+"name": "三麗鷗 馬拉松人魚漢頓 8cm 吊飾（韓國正版）"
+},
+{
+"sid": "296c13383ee0",
+"grp": "清倉"
+},
+{
+"sid": "25e1fef20300",
+"grp": "清倉"
+},
+{
+"sid": "2965592ed7fc",
+"grp": "清倉",
+"name": "棉花糖小貓 迷你毛絨掛件（愛心登山扣）"
+}
+]
+}

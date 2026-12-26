@@ -1,0 +1,186 @@
+/* ZOARÉ 調度台 — 用講的交代 .vo-（js/console/voice.js）和「嘿 Siri」那一頁 .sr-（js/console/siri.js）
+   聲音記號：一顆圓、中間五條聲音、外面兩圈淡淡的暈。大小全部用 --o 算；現在是什麼狀態看 data-phase，聲音多大看 --e。
+   顏色跟著調度台選的封面色走。系統開了「減少動態」：記號不動，現在怎樣看中間的樣子和旁邊的字。 */
+
+/* ---------- 面板 ---------- */
+.sheet.vo-sheet { height: calc(100% - var(--safe-t) - var(--s5)); max-height: none; outline: none; }
+.vo-sheet > .sheet-body { gap: 0; padding-top: var(--s3); }
+.vo-sheet > .sheet-body::before { content: ""; flex: 2 0 0; }      /* 內容少的時候坐在中間偏上，多了就從頂端開始捲 */
+.vo-sheet > .sheet-body::after { content: ""; flex: 3 0 0; }
+.vo-sheet[data-phase="type"] > .sheet-body::before { flex: 0 0 var(--s3); }      /* 打字時靠上面坐，鍵盤跳出來才不會蓋住 */
+
+.vo-head { flex-shrink: 0; display: flex; align-items: center; gap: 4px; min-height: 58px; padding: 0 4px 6px var(--s6); }
+.vo-head .t-heading { line-height: 1.3; }
+.vo-head .t-name { font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.vo-aloud { flex-shrink: 0; }
+.vo-aloud[aria-pressed="false"] { color: var(--text-2); }
+.vo-foot { flex: 1; display: flex; gap: 10px; min-width: 0; }
+.vo-foot > .btn { flex: 1; min-height: 52px; }
+.vo-more > .vo-foot { flex: none; }
+
+.vo-more { display: flex; flex-direction: column; align-items: center; gap: var(--s5); margin-top: 16px; }
+.is-side .vo-more { align-items: stretch; margin-top: 20px; }
+.vo-top:empty, .vo-more:empty { display: none; }
+.vo-stage { display: flex; flex-direction: column; align-items: center; gap: 72px; text-align: center; }
+.vo-say { width: 100%; min-width: 0; }
+.is-side > .sheet-body > .vo-stage { flex-direction: row; align-items: flex-start; gap: 16px; text-align: left; }
+.vo-top:not(:empty) + .vo-stage { margin-top: 20px; }
+.is-side .vo-say { flex: 1; width: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+
+/* ---------- 聲音記號 ---------- */
+.vo-orb { --o: 156px; --e: 0; position: relative; flex-shrink: 0; width: var(--o); height: var(--o); margin: calc(var(--o) * .34) 0 0; border-radius: 50%; color: var(--ink); }
+.is-side .vo-orb { --o: 56px; margin: 2px 0 0; }
+.vo-orb > span { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+.vo-orb:active > .vo-lens { transform: scale(.95); }
+.vo-orb:focus-visible { outline: 3px solid var(--text-1); outline-offset: calc(var(--o) * .06); }
+
+/* 外面兩圈暈：有聲音就往外長 */
+.vo-halo { background: var(--cover-pg); opacity: 0; transition: transform 180ms linear, opacity var(--t-base) linear; }
+[data-phase="listen"] .vo-halo, .is-talk .vo-halo { opacity: .75; transform: scale(calc(1.16 + var(--e) * .2)); }
+[data-phase="listen"] .vo-halo.is-far, .is-talk .vo-halo.is-far { opacity: .4; transform: scale(calc(1.34 + var(--e) * .4)); }
+.is-pause .vo-halo { transform: scale(1.1) !important; }
+.is-pause .vo-halo.is-far { opacity: 0 !important; }
+
+/* 在想：一段線繞著轉 */
+.vo-arc { background: conic-gradient(currentColor 0 22%, transparent 0); opacity: 0; transform: scale(1.12);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+.vo-orb > .vo-arc { inset: calc(var(--o) * -.09); transform: none; }
+[data-phase="think"] .vo-arc, .is-pause .vo-arc { opacity: 1; animation: spin 1.4s linear infinite; }
+
+.vo-lens { display: grid; place-items: center; overflow: hidden; background: var(--cover); color: var(--cover-ink); transition: transform var(--t-base) var(--slap), background-color var(--t-base) linear, color var(--t-base) linear; }
+/* 中間的記號：五條聲音 */
+.vo-mark { position: relative; display: flex; align-items: center; justify-content: center; gap: calc(var(--o) * .045); height: calc(var(--o) * .36); }
+.vo-mark i { width: calc(var(--o) * .05); height: 100%; border-radius: calc(var(--o) * .025); background: currentColor; transform: scaleY(var(--h, .3)); transition: transform 130ms linear, height var(--t-base) var(--ease-out); }
+.vo-mark i:nth-child(2) { --h: .62; } .vo-mark i:nth-child(3) { --h: 1; } .vo-mark i:nth-child(4) { --h: .62; }
+.vo-check { position: absolute; width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; }
+
+/* 每一種狀態：聽＝五條聲音在動，想＝五個點輪流亮，做好＝整顆變黑打勾，聽不到＝淡灰 */
+[data-phase="done"] .vo-lens, [data-phase="kept"] .vo-lens { background: var(--btn); color: var(--btn-ink); }
+[data-phase="think"] .vo-mark i, .is-pause .vo-mark i, [data-phase="half"] .vo-mark i, [data-phase="deaf"] .vo-mark i { height: calc(var(--o) * .06); width: calc(var(--o) * .06); border-radius: 50%; transform: none; }
+[data-phase="think"] .vo-mark i, .is-pause .vo-mark i { animation: vo-dots 1s steps(1, end) calc(var(--i) * 140ms) infinite; }
+[data-phase="half"] .vo-mark i:first-child, [data-phase="half"] .vo-mark i:last-child { display: none; }
+[data-phase="deaf"] .vo-lens { background: var(--grey); color: var(--ink-2); }
+[data-phase="done"] .vo-mark, [data-phase="kept"] .vo-mark { opacity: 0; }
+[data-phase="done"] .vo-check, [data-phase="kept"] .vo-check { stroke-dashoffset: 0; animation: check-draw var(--t-slow) var(--ease-out) 60ms backwards; }
+[data-phase="done"] .vo-lens, [data-phase="kept"] .vo-lens { animation: fx-pop var(--t-slow) var(--slap); }
+
+@keyframes vo-dots { 0%, 100% { opacity: .3; } 14% { opacity: 1; } 56% { opacity: .3; } }
+
+/* ---------- 字：聽到什麼，一個字一個字浮出來 ---------- */
+.vo-live { min-height: 3em; font-family: var(--ming); font-size: 26px; font-weight: 800; line-height: 1.5; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.vo-live.is-long { font-size: 19px; letter-spacing: 0; }
+.vo-live.is-empty { color: var(--text-2); }
+.vo-ph { display: inline-block; text-wrap: balance; }
+.vo-new { animation: fx-fade 260ms linear backwards; }
+[data-phase="listen"] .vo-live:not(.is-empty)::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 4px; vertical-align: -.12em; border-radius: 1px; background: var(--text-1); animation: blink 1s steps(2, jump-none) infinite; }
+.vo-tip { font-size: var(--fs-name); font-weight: 500; line-height: 1.6; color: var(--text-2); text-align: center; text-wrap: balance; }
+.is-hearing[data-phase="listen"] .vo-tip { opacity: 0; }
+.vo-lines { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-name); font-weight: 500; line-height: 1.6; text-align: center; text-wrap: balance; color: var(--text-2); }
+.vo-kick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 22px; font-size: var(--fs-caption); font-weight: 500; color: var(--text-2); }
+.vo-title { font-family: var(--ming); font-size: var(--fs-h1); font-weight: 800; line-height: 1.35; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+[data-phase="done"] .vo-title, [data-phase="kept"] .vo-title { margin-bottom: 8px; font-size: var(--fs-display); }
+.vo-say .t-name { line-height: 1.6; color: var(--text-2); }
+.btn.vo-replay { margin-top: var(--s3); }
+.is-side .btn.vo-alone { align-self: flex-start; }
+
+/* 你說的那句：靠右的一塊，跟「交代」的對話長一樣 */
+.vo-said { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.vo-said .notice { align-self: stretch; margin-bottom: 10px; }
+.vo-fix { display: flex; justify-content: flex-end; gap: 6px; }
+.vo-fix .btn { font-size: var(--fs-caption); text-decoration: none; color: var(--text-2); }
+.vo-fix .btn .ic { width: 16px; height: 16px; }
+
+/* 說回來的那一塊：樹，下面是哪裡會先問你、幾點好 */
+.vo-card { display: flex; flex-direction: column; gap: 16px; }
+.vo-facts { display: flex; flex-direction: column; gap: 14px; }
+.vo-card > * + .vo-facts { padding-top: 16px; border-top: 1px solid var(--hairline); }
+.vo-fact { display: flex; align-items: center; gap: 12px; }
+.vo-fact > .ic { flex: none; width: 36px; height: 36px; padding: 9px; border-radius: 50%; background: var(--paper); }
+.vo-fact.is-need > .ic { background: var(--lemon-pg); }
+.vo-fact.is-hot > .ic { background: var(--alt-pg); }
+.vo-fact b { line-height: 1.45; font-weight: 700; }
+.vo-fact .t-caption { line-height: 1.5; color: var(--text-2); }
+
+/* 示範句：一句一列 */
+.vo-tries { display: flex; flex-direction: column; gap: 12px; }
+.vo-tries h3 { display: flex; align-items: center; gap: 8px; font-size: var(--fs-name); font-weight: 700; line-height: 1.5; }
+.textarea.vo-type { min-height: 132px; font-size: 17px; font-weight: 500; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vo-sheet *, .vo-sheet *::after, .vo-orb * { animation: none !important; transition: none !important; }
+}
+
+/* ============ 「嘿 Siri」那一頁（js/console/siri.js） ============ */
+.mast.sr-top > .sr-call { display: flex; align-items: center; gap: 20px; margin-top: 20px; padding: 18px 20px; border-radius: 20px; background: var(--surface-2); }
+.sr-call .vo-orb { --o: 60px; margin: 0; }
+.sr-call p { font-family: var(--ming); font-size: var(--fs-heading); font-weight: 800; line-height: 1.5; }
+.sr-call p span { display: block; }
+.sr-call .vo-halo { background: var(--paper); opacity: .5; animation: sr-halo 1.8s var(--ease-in-out) infinite alternate; }
+.sr-call .vo-halo.is-far { opacity: .3; animation-name: sr-far; }
+.sr-call .vo-mark i { animation: sr-bar .9s var(--ease-in-out) calc(var(--i) * -210ms) infinite alternate; }
+@keyframes sr-halo { from { transform: scale(1.06); } to { transform: scale(1.18); } }
+@keyframes sr-far { from { transform: scale(1.14); } to { transform: scale(1.36); } }
+@keyframes sr-bar { from { transform: scaleY(.28); } to { transform: scaleY(.95); } }
+
+.sr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sr-p { font-size: var(--fs-name); line-height: 1.65; color: var(--text-2); text-wrap: pretty; }
+/* 編號：一個小圓 */
+.sr-n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2); font-size: var(--fs-caption); font-weight: 700; line-height: 1; }
+.sr-way .t-title { line-height: 1.4; }
+.sr-way .t-caption { color: var(--text-2); }
+
+/* 步驟：號碼在左，右邊一句話配一格簡化的手機畫面 */
+.sr-steps { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.sr-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 14px; padding: 18px 0 20px; border-bottom: 1px solid var(--hairline); }
+.sr-step > .sr-n { background: var(--btn); color: var(--btn-ink); }
+.sr-step > div { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; }
+.sr-step h3 { font-size: var(--fs-title); line-height: 28px; }
+.sr-step h3 + .sr-p { margin-top: -10px; font-size: var(--fs-caption); }
+.sr-phone { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; width: 100%; min-height: 54px; padding: 10px 14px; border-radius: 16px; background: var(--grey); color: var(--ink); font-size: var(--fs-name); font-weight: 700; }
+.sr-phone.is-bar { justify-content: space-between; font-size: var(--fs-title); }
+.sr-phone.is-bar .ic { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--btn); color: var(--btn-ink); }
+.sr-phone > .ic { flex: none; }
+.sr-slot { padding: 4px 10px; border-radius: 9px; background: var(--paper); font-weight: 600; }
+.sr-slot.is-var { background: var(--sky-pg); }
+.sr-phone.is-name { gap: 0; font-size: var(--fs-title); }
+.sr-phone.is-name i { width: 2px; height: 20px; margin-left: 3px; border-radius: 1px; background: var(--ink); animation: blink 1s steps(2, jump-none) infinite; }
+.sr-code { width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--grey); color: var(--ink); font-size: var(--fs-name); font-weight: 500; line-height: 1.65; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.sr .section > .btn, .sr-step .btn { align-self: flex-start; }
+.sr-aloud { cursor: pointer; }
+.sr-aloud > .ic { width: 24px; height: 24px; }
+.sr-safe { display: flex; align-items: flex-start; gap: 11px; font-size: var(--fs-name); line-height: 1.65; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-call .vo-halo, .sr-call .vo-mark i, .sr-phone.is-name i { animation: none !important; }
+}
+
+/* ============ 「接上 AI」（js/console/link.js），步驟的樣子跟上面「嘿 Siri」共用 .sr- ============ */
+/* 小樹狀圖：調度員在上面，一家一條線。接上的是實線、有東西在往下跑；還沒接的是虛線 */
+.mast.ln-top > .ln-map { display: flex; flex-direction: column; align-items: center; margin: 20px auto 0; width: 100%; max-width: calc(var(--n) * 92px); }
+.ln-hub .bf { --d: 72px; }
+.ln-lines { display: block; width: 100%; height: auto; margin-top: 2px; overflow: visible; fill: none; stroke: var(--hairline-strong); stroke-width: 1.6; stroke-linecap: round; }
+.ln-lines .is-none { stroke-dasharray: 1 6; }
+.ln-lines .is-on, .ln-lines .is-idle, .ln-lines .is-away { stroke: var(--ink); }
+.ln-lines .ln-go { stroke: var(--paper); stroke-width: 5; stroke-dasharray: 0 100; stroke-dashoffset: 0; animation: ln-go 2.6s var(--ease-in-out) calc(var(--i) * 420ms) infinite backwards; }
+@keyframes ln-go { 0% { stroke-dashoffset: 0; opacity: 0; } 12% { opacity: 1; } 62% { opacity: 1; } 74%, 100% { stroke-dashoffset: -100; opacity: 0; } }
+.ln-ways { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: 100%; }
+.ln-ways > span { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; font-size: var(--fs-caption); font-weight: 600; line-height: 1.35; text-align: center; }
+.ln-ways .is-none { font-weight: 500; color: var(--text-2); }
+.ln-mark { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; background: var(--paper); }
+.ln-mark .ai-mark { transform: scale(1.35); }
+.ln-ways .is-none .ln-mark { background: transparent; box-shadow: inset 0 0 0 1.5px var(--hairline-strong); }
+.ln-row { gap: 14px; min-height: 74px; }
+.ln-row .ln-mark, .ln-one .ln-mark { background: var(--grey); }
+.ln-row .t-caption, .ln-joined .t-caption { line-height: 1.55; text-wrap: pretty; }
+.ln-one { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.mast.ln-top > .ln-one { margin-top: 4px; }
+.mast.ln-top > .ln-one .ln-mark { background: var(--paper); }
+.ln-joined { gap: 12px; min-height: 70px; }
+.ln-joined .bf { --d: 44px; flex: none; }
+.ln-mine { gap: 16px; align-items: flex-start; }
+.ln-mine > .list { width: 100%; }
+.sr-n.is-ok .ic { width: 16px; height: 16px; stroke-width: 3; animation: fx-pop var(--t-slow) var(--slap); }
+.sr-p.ln-hint { padding-left: 12px; border-left: 2px solid var(--hairline-strong); font-size: var(--fs-caption); }
+.ln .sr-code { overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) { .ln-lines .ln-go { display: none; } }

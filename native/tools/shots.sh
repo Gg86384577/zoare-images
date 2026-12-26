@@ -1,0 +1,132 @@
+#!/bin/bash
+# 在 Mac 上編好兩個 app、打開模擬器、一頁一頁拍下來（每頁一路往下拍）。
+#   tools/shots.sh [要拍哪些]     → 照片在 ios/build/shots/*.png；在 GitHub 上跑的時候也會印在紀錄裡（縮小過的）
+# 要拍的頁：商城寫在 tools/shots.txt、QBI bot 寫在 tools/shots-desk.txt（名字都是 q- 開頭）。一行：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。
+# 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
+# 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
+# 字裡有「桌面」：最後再把兩個 app 的小工具真的放到模擬器的桌面上、真的按一下，再看嘿 Siri 的句子登記好了沒（ios/QBITests），照片是 q-home-、home-、q-siri- 開頭。
+# 字裡有「正式版」：最後再編一次真的 iPhone 用的正式版（不簽名、不能裝），看編不編得過、多大。
+set -uo pipefail
+cd "$(dirname "$0")/.."
+SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
+OUT=ios/build/shots; mkdir -p "$OUT"
+xcodebuild -version; uname -m; xcrun simctl list runtimes | tail -n +2; xcrun simctl list devices available | grep -E "iPhone" | head -20
+# 每一種 Mac 主機裝的東西不太一樣：沒有這一支 iPhone 就用第一支有的；沒有縮照片的工具就裝一個
+xcrun simctl list devices available | grep -qF "    $SIM (" || SIM="$(xcrun simctl list devices available | sed -nE 's/^ +(iPhone.*) \([0-9A-F-]{36}\).*/\1/p' | head -1)"
+[ -n "$SIM" ] || { echo "這台 Mac 沒有 iPhone 模擬器"; exit 1; }
+[ -z "${GITHUB_ACTIONS:-}" ] || command -v cwebp >/dev/null || brew install --quiet webp >/dev/null 2>&1
+echo "用這一支拍：${SIM}"
+( xcrun simctl boot "$SIM" 2>/dev/null; xcrun simctl bootstatus "$SIM" -b >/dev/null; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
+BOOT=$!
+BROKE=0
+# 小工具跟 app 共用一個資料夾，要簽過名才拿得到：模擬器用「本機自己簽」就好，不用開發者帳號。這台 Mac 簽不起來就不簽（其他畫面照樣拍得到）
+SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
+build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
+for scheme in ZOARE QBI; do
+  build "$scheme"; CODE=$?
+  if [ $CODE != 0 ] && grep -qiE "development team|provisioning profile|signing certificate|requires signing|require signing|CodeSign failed|Command CodeSign" "ios/build/$scheme.txt"; then
+    echo "這台 Mac 簽不起來，改成不簽："; grep -iE "error: |CodeSign failed" "ios/build/$scheme.txt" | sort -u | head -5
+    SIGN=(CODE_SIGNING_ALLOWED=NO); build "$scheme"; CODE=$?
+  fi
+  grep -E "(error|warning): " "ios/build/$scheme.txt" | grep -v "appintentsmetadataprocessor" | sort -u | head -120
+  if [ $CODE != 0 ]; then echo "${scheme} 編不過（${CODE}）"; tail -25 "ios/build/$scheme.txt"; BROKE=$CODE; else echo "${scheme} 編好了 $(date +%T)"; fi
+done
+# 「嘿 Siri」的句子是編譯的時候從程式裡抽出來的：沒抽到一樣編得過，只是手機上叫不動。所以印出來看
+heard() {
+  local f=ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app/Metadata.appintents/extract.actionsdata
+  grep -E "appintentsmetadataprocessor.*(error|warning)" ios/build/QBI.txt | grep -v "extraction skipped" | sort -u | head -8 | cut -c1-300
+  [ -f "$f" ] || { echo "嘿 Siri：一句都沒有抽到"; return; }
+  node -e 'const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), all = d.autoShortcuts || [];
+    console.log(`嘿 Siri：登記了 ${all.length} 種，動作 ${Object.keys(d.actions || {}).length} 個`);
+    for (const x of all) console.log(`  ${x.actionIdentifier}：${(x.phraseTemplates || []).map((p) => p.key || JSON.stringify(p)).join("｜")}`);
+    if (!all.length) console.log(Object.keys(d).join("｜"));' "$f" | cut -c1-400
+}
+[ -f ios/build/QBI.txt ] && heard
+wait $BOOT
+echo "模擬器開好了 $(date +%T)"
+BAD=0 SLOW=0
+# 打開 app，等它自己說「開好了」（最多等 25 秒；舊款的 Mac 沒有顯示卡，等 60 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
+[ "$(uname -m)" = arm64 ] && LONG=50 || LONG=120
+start() {
+  xcrun simctl spawn "$SIM" notifyutil -1 tw.zoare.ready >/dev/null 2>&1 </dev/null &
+  local ear=$! t
+  sleep 0.5
+  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $1" >/dev/null </dev/null || { kill $ear 2>/dev/null; return 1; }
+  for ((t = 0; t < LONG; t++)); do kill -0 $ear 2>/dev/null || return 0; sleep 0.5; done
+  kill $ear 2>/dev/null; return 2
+}
+snap() { xcrun simctl io "$SIM" screenshot --type=png "$OUT/$1.png" >/dev/null 2>&1; }
+# 一個 app 的每一頁。$1＝編好的檔案、$2＝app 的代號、$3＝要拍的清單
+shoot() {
+  APP=$2
+  grep -vE '^ *(#|$)' "$3" | cut -d'|' -f1 | tr -d ' ' | grep -qE "${ONLY:-.}" || return 0          # 這個 app 沒有要拍的
+  xcrun simctl install "$SIM" "ios/build/dd/Build/Products/Debug-iphonesimulator/$1.app" || { BAD=1; return 0; }
+  start ""; sleep 2          # 剛開好的模擬器第一次打開特別慢，先開一次當暖身，不拍
+  while IFS='|' read -r name args more; do
+    name=$(echo $name) more=$(echo $more); [ -z "$name" ] || [ "${name:0:1}" = "#" ] && continue
+    [ -n "$ONLY" ] && ! [[ "$name" =~ $ONLY ]] && continue
+    start "$args"
+    case $? in 1) echo "打不開：${name}"; BAD=1; continue ;; 2) echo "$((LONG / 2)) 秒還沒開好：${name}"; SLOW=$((SLOW + 1)) ;; esac
+    sleep "${WAIT:-2.2}"
+    snap "$name"
+    for ((i = 2; i <= ${more#x} + 0; i++)); do
+      [ "${more:0:1}" = x ] || xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null
+      sleep "${STEP:-1.2}"; snap "$name-$i"
+    done
+    RUN="$(xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null)"          # 先整份收下來再找（接 grep -q 會把前面那支打斷，誤判成當掉）
+    [[ "$RUN" == *"$APP"* ]] || { echo "當掉了：${name}"; BAD=1; }
+  done < "$3"
+}
+[ -d ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app ] && shoot ZOARE tw.zoare.mall tools/shots.txt
+[ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && shoot QBI tw.zoare.qbibot tools/shots-desk.txt
+echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
+[ $SLOW -gt 2 ] && BAD=1
+# 小工具真的放到桌面上（手機先換成繁體中文，跟客人的一樣）。桌面的樣子每一版 iPhone 都不同，找不到按鈕不算整份失敗，但會寫出來
+home() {
+  xcrun simctl spawn "$SIM" defaults write -g AppleLanguages -array zh-Hant-TW </dev/null; xcrun simctl spawn "$SIM" defaults write -g AppleLocale -string zh_TW </dev/null
+  xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b >/dev/null
+  xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+  local built=ios/build/dd/Build/Products/Debug-iphonesimulator; [ -d "$built/ZOARE.app" ] && xcrun simctl install "$SIM" "$built/ZOARE.app"
+  xcrun simctl privacy "$SIM" grant microphone tw.zoare.qbibot
+  TEST_RUNNER_SHOTS="$PWD/$OUT" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" \
+    -derivedDataPath ios/build/dd -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > ios/build/home.txt 2>&1 &
+  # 三個都做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
+  local job=$! t over=0; for ((t = 0; t < 150 && over < 6; t++)); do kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed 3 tests" ios/build/home.txt && over=$((over + 1)); done
+  kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "放小工具花太久，先停"; }
+  grep -E "桌面：|error: |\*\* TEST|with [0-9]+ failure" ios/build/home.txt | cut -c1-260 | head -160
+  grep -q "，沒有跳出來" ios/build/home.txt && { echo "小工具按了，app 沒有跳出來"; BAD=1; }
+  local id d
+  for id in tw.zoare.qbibot tw.zoare.mall; do
+    echo "小工具和 app 共用的資料夾：${id}"; d="$(xcrun simctl get_app_container "$SIM" "$id" groups 2>/dev/null | awk '{ print $NF }' | head -1)"; [ -d "$d/glance" ] && ls -la "$d/glance" | head -20
+  done
+  xcrun simctl spawn "$SIM" log show --style compact --last 12m --predicate 'process == "QBIWidgets" OR process == "ZoareWidgets" OR (process == "chronod" AND eventMessage CONTAINS "tw.zoare" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
+}
+[[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
+# 真的 iPhone 用的正式版：跟上面拍照用的不一樣（最佳化、另一種晶片、拍照用的那幾段都拿掉），所以要另外編一次才知道過不過
+real() {
+  local scheme app code
+  for scheme in ZOARE QBI; do
+    xcodebuild -project ios/Zoare.xcodeproj -scheme "$scheme" -configuration Release -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath ios/build/rel \
+      COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build > "ios/build/$scheme-real.txt" 2>&1; code=$?
+    grep -E "(error|warning): " "ios/build/$scheme-real.txt" | grep -v "appintentsmetadataprocessor" | sort -u | head -60
+    [ $code = 0 ] || { echo "正式版：${scheme} 編不過（${code}）"; tail -25 "ios/build/$scheme-real.txt"; BROKE=$code; continue; }
+    app="ios/build/rel/Build/Products/Release-iphoneos/$scheme.app"
+    echo "正式版：${scheme} 編好了 $(date +%T)，$(du -sm "$app" | cut -f1) MB；裡面的小工具：$(ls "$app/PlugIns" 2>/dev/null | tr '\n' ' ')"; du -sm "$app"/* | sort -rn | head -6
+  done
+}
+[[ "正式版" =~ ${ONLY:-^$} ]] && real
+echo "全部做完 $(date +%T)"
+LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 25m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
+echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30
+echo "打開花多久（毫秒，中間那次／最慢那次）："
+for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  for f in "$OUT"/*.png; do
+    [ -f "$f" ] || continue
+    n=$(basename "$f" .png)
+    sips --resampleWidth "${WIDE:-603}" "$f" --out "$OUT/$n.small.png" >/dev/null 2>&1; cwebp -quiet -q "${Q:-74}" "$OUT/$n.small.png" -o "$OUT/$n.webp"; rm -f "$OUT/$n.small.png"
+    echo "@@shot $n"; base64 -i "$OUT/$n.webp" | fold -w 3000; echo; echo "@@end"
+  done
+fi
+[ $BROKE != 0 ] && exit "$BROKE"
+exit $BAD

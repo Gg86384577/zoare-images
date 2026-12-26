@@ -1,0 +1,211 @@
+/* ZOARÉ 調度台 — 每月 AI 用量（.us-，js/console/usage.js）：最上面一塊淡色寫結論，下面全白、一段一段看。
+   長條、柱子的長度都用 --v（0～100）；改 --v 就會從舊的長到新的。
+   一個 AI 一種顏色，上面再印很淡的花紋（跟標誌的形狀一對一），不靠顏色也認得出來。 */
+
+/* ---------- 一塊顏色（佔比、柱子、圖例共用） ---------- */
+.us-fill { display: block; background-color: var(--c); background-image: var(--pat, none); background-size: var(--pat-size, auto); }
+.us-fill.is-arch { --pat: repeating-linear-gradient(135deg, rgba(20, 17, 15, .34) 0 1.5px, transparent 1.5px 7px); }
+.us-fill.is-round { --pat: radial-gradient(circle, rgba(20, 17, 15, .4) 1.2px, transparent 1.5px); --pat-size: 7px 7px; }
+.us-fill.is-hex { --pat: repeating-linear-gradient(0deg, rgba(20, 17, 15, .34) 0 1.5px, transparent 1.5px 6px); }
+.us-key { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.us-key .us-fill { flex: none; width: 16px; height: 16px; border-radius: 5px; }
+.us-gone { font-size: var(--fs-micro); white-space: nowrap; color: var(--text-2); }
+
+/* ---------- 最上面：哪個月、一句結論 ---------- */
+.mast.us-top { padding-bottom: 26px; }
+.mast.us-top > .us-month { display: flex; align-items: center; min-height: var(--tap); margin: 0 0 0 -12px; }
+.us-month .icon-btn[disabled] { opacity: .28; pointer-events: none; }
+.us-month-t { display: inline-flex; align-items: baseline; justify-content: center; gap: 5px; min-width: 118px; font-size: var(--fs-name); font-weight: 700; white-space: nowrap; }
+.us-month-t .fat { font-size: 28px; line-height: 1; }
+.us-month-t > span { font-weight: 500; color: var(--text-2); }
+.us-month > button:last-child:not(.icon-btn) { display: grid; place-items: center end; min-width: var(--tap); min-height: var(--tap); margin-left: auto; }
+.us-say > span, .us-say b { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.mast.us-top > h1.us-say { margin-top: 6px; font-size: 30px; line-height: 1.3; word-break: keep-all; }
+
+/* ---------- 誰做了多少：一條長條，下面一個 AI 一行 ---------- */
+.us-stack { display: flex; gap: 3px; height: 22px; border-radius: 11px; overflow: hidden; animation: us-wipe 700ms var(--turn) backwards 80ms; }
+.us-stack .us-fill { flex: var(--v, 0) 1 0; min-width: 8px; transition: flex-grow var(--t-hero) var(--turn); }
+.no-fx .us-stack { animation: none; }
+@keyframes us-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.us-legend { display: flex; flex-direction: column; margin-top: -6px; }
+.us-legend li { display: flex; align-items: center; gap: 12px; min-height: 54px; border-bottom: 1px solid var(--hairline); font-size: var(--fs-caption); }
+.us-legend .us-key { flex: 1; font-size: var(--fs-body); }
+.us-key-n { color: var(--text-2); }
+.us-pct { display: flex; align-items: baseline; justify-content: flex-end; min-width: 68px; }
+.us-pct .fat { font-size: 26px; line-height: 1; }
+.us-pct small.fat { margin-left: 1px; font-size: 15px; }
+.us-empty-ai { display: flex; gap: 20px; padding: 8px 6px 14px; }
+.us-empty-ai .ai-mark { transform: scale(1.6); }
+
+/* 三個數字一排 */
+.us-kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 14px 2px 13px; border-radius: 20px; background: var(--grey); }
+.us-kpis > div { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 0 4px; font-size: var(--fs-micro); font-weight: 500; line-height: 1.3; text-align: center; color: var(--text-2); }
+.us-kpis > div + div { border-left: 1px solid var(--hairline); }
+.us-kpis > div > :first-child { display: flex; align-items: baseline; justify-content: center; gap: 3px; min-height: 28px; font-weight: 700; white-space: nowrap; color: var(--text-1); }
+.us-kpis .fat { font-size: 26px; line-height: 1; }
+.us-big .ming { font-size: 17px; }
+
+/* ---------- 建議 ---------- */
+.us-tip { display: flex; flex-direction: column; gap: 14px; font-size: var(--fs-caption); line-height: 1.55; --text-2: var(--ink-3); }
+.us-tip h3, .us-moved h3 { word-break: keep-all; }
+.us-swap { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: center; padding: 14px 10px 12px; border-radius: 16px; background: var(--paper); }
+.us-who { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.us-who > b { max-width: 100%; font-size: var(--fs-body); }
+.us-who .bf { --d: 60px; margin-bottom: 4px; }
+.us-who-ai { display: flex; align-items: center; gap: 6px; max-width: 100%; color: var(--ink-2); }
+.us-swap-go { display: grid; place-items: center; }
+.us-gain { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-body); font-weight: 700; }
+.us-gain .fat { font-size: 38px; line-height: 1; }
+.us-last { display: flex; flex-direction: column; gap: 8px; }
+.us-last > div { display: grid; grid-template-columns: 44px minmax(0, 1fr) 50px; align-items: center; gap: 8px; font-weight: 600; }
+.us-last > div > b { text-align: right; white-space: nowrap; }
+.us-last > div > i { display: block; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .75); overflow: hidden; }
+.us-last > div > i > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); border-radius: 5px; background: var(--ink); transition: width var(--t-hero) var(--turn); }
+.us-room { display: flex; align-items: flex-start; gap: 6px; }
+.us-room .ic { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.us-tips p .badge { margin-right: 6px; vertical-align: 1px; }
+.us-tips .badge-pre { background: var(--paper); }
+.us-tips p { text-wrap: pretty; }
+.us-acts { display: flex; gap: 8px; }
+.us-acts .btn { flex: 1; }
+.us-tip .btn-soft { background: var(--surface-2); }
+.us-moved { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-caption); line-height: 1.55; }
+.us-moved .btn-soft { background: var(--paper); }
+.us-hint { display: grid; grid-template-columns: 22px minmax(0, 1fr) var(--tap); gap: 4px 12px; padding: 8px 6px 14px 18px; font-size: var(--fs-caption); line-height: 1.55; }
+.us-hint > .ic { align-self: center; }
+.us-hint > h3 { align-self: center; padding: 8px 0; line-height: 1.4; }
+.us-hint > p { grid-column: 2; color: var(--text-2); }
+.us-hint > .btn { grid-column: 2; justify-self: start; min-height: var(--tap); margin: 0 0 -10px; padding: 0; font-size: var(--fs-name); }
+
+/* ---------- 一個 AI 一張 ---------- */
+.us-fee { flex: none; font-size: var(--fs-caption); color: var(--text-2); }
+.us-fee .pr { color: var(--text-1); }
+.us-ais { display: flex; flex-direction: column; gap: 14px; }
+.us-ai { display: flex; flex-direction: column; gap: 16px; --track: var(--paper); }
+.us-ai-top { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; text-align: left; font-size: var(--fs-caption); line-height: 1.5; }
+.us-ai-h { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.us-ai-h > b { flex: 1; }
+.us-ai-use { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.us-used { display: flex; align-items: baseline; gap: 2px; }
+.us-used .fat { font-size: 46px; line-height: 1; letter-spacing: -.02em; }
+.us-used small.fat { font-size: 22px; }
+.us-used > b:last-child { margin-left: 6px; font-weight: 600; }
+.us-left { padding-bottom: 5px; color: var(--text-2); }
+.us-left b { color: var(--text-1); }
+.us-gauge { position: relative; display: block; }
+.us-gauge.has-mark { padding-bottom: 24px; }
+.us-gauge-bar { display: block; height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.us-gauge-bar > i { display: block; height: 100%; width: calc(var(--v, 0) * 1%); border-radius: 6px; background: var(--text-1); transition: width var(--t-hero) var(--turn); }
+/* 這一輪過到哪了：長條下面一根小針 */
+.us-gauge-now { position: absolute; bottom: 0; padding-left: 6px; font-size: var(--fs-micro); font-weight: 500; line-height: 17px; white-space: nowrap; color: var(--text-2); }
+.us-gauge-now::before { content: ""; position: absolute; left: -1px; bottom: 2px; width: 2px; height: 18px; border-radius: 1px; background: var(--text-2); }
+.us-gauge-now.is-right { padding: 0 6px 0 0; transform: translateX(-100%); }
+.us-gauge-now.is-right::before { left: auto; right: -1px; }
+.us-ai .us-say { font-size: var(--fs-body); font-weight: 600; word-break: keep-all; }
+.us-src { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: -4px; color: var(--text-2); }
+.us-src .is-link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.us-ai .badge-pre { background: var(--lemon-pg); }
+.us-ai .badge-now { background: var(--paper); }
+.us-demo { background: var(--tag-bg, var(--surface-2)); }      /* 「示範」：灰底的框裡換成白的才看得到 */
+.us-ai-top > .btn { align-self: flex-start; background: var(--paper); }
+.us-ai .us-kpis { background: var(--paper); }
+.us-money { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: var(--fs-caption); line-height: 1.5; }
+.us-money > span > * { display: block; }
+.us-money .btn-plain { padding: 0; font-size: var(--fs-name); }
+.us-spark { display: flex; align-items: flex-end; gap: 4px; flex: none; height: 36px; }
+.us-spark i { display: block; width: 10px; height: max(3px, calc(var(--v, 0) * 1%)); border-radius: 3px; background: var(--hairline-strong); transition: height var(--t-hero) var(--turn); }
+.us-spark i.is-on { background: var(--text-1); }
+.us-more { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-bottom: -8px; border-top: 1px solid var(--hairline); font-size: var(--fs-caption); text-align: left; }
+.us-more:active { opacity: .6; }
+.us-more-faces { display: flex; gap: 2px; }
+
+/* ---------- 最忙的 bot ---------- */
+.us-rank { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.us-bot { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 9px 0; border-bottom: 1px solid var(--hairline); font-size: var(--fs-micro); line-height: 1.4; }
+.us-bot > .bf { --d: 40px; }
+.us-rank-n { flex: none; min-width: 16px; font-size: var(--fs-title); text-align: center; }
+.us-bot-main { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.us-bot-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.us-bot-name > b { font-size: var(--fs-body); line-height: 1.3; }
+.us-bot-name .ai-mark { transform: scale(.8); margin: 0 -2px; }
+.us-len { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.us-len > i { display: block; width: calc(var(--v, 0) * 1%); height: 100%; border-radius: 3px; background: var(--text-1); transition: width var(--t-hero) var(--turn); }
+.us-bot-num { display: flex; flex-direction: column; align-items: flex-end; flex: none; min-width: 58px; white-space: nowrap; color: var(--text-2); }
+.us-bot-num b { font-size: var(--fs-body); color: var(--text-1); }
+.us-all { align-self: stretch; }
+
+/* ---------- 這半年 ---------- */
+.us-trend { display: flex; flex-direction: column; gap: 14px; }
+.us-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+/* 往左邊多借一點：360 寬的手機上，每根柱子也有 44px 好按，刻度寫到 1,000 也放得下 */
+.us-plot { position: relative; margin-left: -8px; --axis: 36px; --plot: 176px; }
+.us-grid { position: absolute; left: 0; right: 0; top: 10px; height: var(--plot); }
+.us-grid > span { position: absolute; left: var(--axis); right: 0; bottom: calc(var(--y) * 1%); height: 1px; background: var(--hairline); }
+.us-grid > span:first-child { background: var(--hairline-strong); }
+.us-grid b { position: absolute; right: calc(100% + 6px); top: -8px; font-size: var(--fs-micro); font-weight: 500; line-height: 16px; color: var(--text-2); }
+.us-cols { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-left: var(--axis); }
+.us-cols button { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 0 0; }
+.us-col-n { padding: 4px 7px; border-radius: 11px; font-size: var(--fs-micro); font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.us-cols button.is-on .us-col-n { background: var(--btn); color: var(--btn-ink); }
+.us-colbox { position: relative; width: 28px; height: var(--plot); }
+.us-col { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v, 0) * 1%); display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 6px 6px 0 0; overflow: hidden; transition: height var(--t-hero) var(--turn); }
+.us-col .us-fill { flex-shrink: 1; flex-basis: 0; min-height: 3px; }
+.us-ghost { position: absolute; left: 0; right: 0; border: 1.5px dashed var(--ink-2); border-bottom: 0; border-radius: 6px 6px 0 0; }
+.us-read { display: flex; flex-direction: column; gap: 9px; padding: 14px 16px; border-radius: 16px; background: var(--grey); font-size: var(--fs-caption); line-height: 1.5; }
+.us-read .row { min-height: 30px; }
+.us-read-n { display: flex; align-items: baseline; gap: 6px; }
+.us-read-n .fat { font-size: 26px; line-height: 1; }
+.us-read .btn-plain { min-height: var(--tap); margin: -8px 0; font-size: var(--fs-name); }
+.us-table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--hairline); font-size: var(--fs-name); }
+.us-table th, .us-table td { height: 44px; padding: 0 4px; text-align: right; font-weight: 500; }
+.us-table th[scope="row"] { text-align: left; font-weight: 700; white-space: nowrap; }
+.us-table thead th { height: 52px; max-width: 76px; vertical-align: bottom; padding-bottom: 7px; font-size: var(--fs-micro); font-weight: 600; }
+.us-table thead th span:last-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.us-table thead .ai-mark { display: inline-flex; margin-bottom: 3px; }
+.us-table tbody tr { border-top: 1px solid var(--hairline); }
+
+/* ---------- 這些數字怎麼來的 ---------- */
+.us-note ul { display: flex; flex-direction: column; margin-bottom: 14px; }
+.us-note li { display: flex; gap: 12px; padding: 10px 0; }
+.us-note li .ic { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--text-1); }
+.us-note li span { text-wrap: pretty; }
+.us-note li b { display: block; color: var(--text-1); }
+
+/* ---------- 面板：填官方數字 ---------- */
+.us-now { flex: none; display: flex; flex-direction: column; gap: 12px; min-height: 164px; --track: var(--paper); }
+.us-now-n { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 10px; }
+.us-now-n .us-gauge { flex: 0 0 100%; }
+.us-now .us-say { min-height: 2.7em; font-weight: 600; word-break: keep-all; }
+.us-where { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-caption); line-height: 1.55; }
+.us-where ol { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.us-where li { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-name); }
+.us-fhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.us-fhead .us-seg { flex: 0 1 auto; grid-auto-columns: minmax(64px, 1fr); }
+.us-fhead .us-seg button { padding: 0 12px; font-size: var(--fs-name); white-space: nowrap; }
+.us-look .field { gap: 10px; }
+.us-look .field-hint:empty { display: none; }
+/* 七天一排：選到的整格反白 */
+.us-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.us-days button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 62px; border-radius: 12px; background: var(--grey); font-size: var(--fs-micro); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.us-days .fat { font-size: 20px; line-height: 1; }
+.us-days button.is-on { background: var(--btn); color: var(--btn-ink); }
+
+/* ---------- 給別的畫面放的：這個月的一張、上個月的月報 ---------- */
+.us-mini { display: flex; flex: 1; gap: 2px; min-width: 0; height: 10px; border-radius: 5px; overflow: hidden; }
+.us-mini .us-fill { flex-shrink: 1; flex-basis: 0; min-width: 4px; }
+.us-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px 12px; width: 100%; text-align: left; color: var(--text-1); }
+.us-strip:active { opacity: .7; }
+.us-strip-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.us-strip-main .us-say { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.4; word-break: keep-all; }
+.us-strip-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--fs-caption); color: var(--text-2); }
+.us-strip-n { display: flex; align-items: baseline; gap: 3px; font-size: var(--fs-caption); font-weight: 600; }
+.us-strip-n .fat { font-size: 32px; line-height: 1; }
+.us-strip-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.us-strip-foot .ic, .us-strip > .ic { color: var(--text-2); }
+.us-digest-slot[hidden] { display: none; }
+.us-digest { display: flex; flex-direction: column; gap: 12px; font-size: var(--fs-caption); animation: fx-rise var(--t-slow) var(--ease-out); }
+.us-digest-top { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--text-2); }
+.us-digest-top .icon-btn { margin: -10px -12px -10px auto; color: var(--text-1); }
+.us-digest .us-mini { flex: none; }
+.us-digest li { padding: 3px 0; line-height: 1.55; text-wrap: pretty; }
+.us-digest .btn-soft { background: var(--paper); }

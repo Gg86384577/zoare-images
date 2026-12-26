@@ -1,0 +1,60 @@
+/* 「裝到手機」（js/core/getapp.js）：商城和調度台共用 */
+
+/* ---------- 最上面：手機的主畫面，多了一個圖示 ---------- */
+.ga.is-phone .mast { padding-bottom: 0; overflow: hidden; }
+.ga-phone { width: 236px; margin: 22px auto -34px; padding: 14px 20px 52px; border-radius: 38px 38px 0 0; border: 1px solid rgba(255, 255, 255, .85); border-bottom: 0;
+  background: linear-gradient(168deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .3)); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 6px rgba(255, 255, 255, .28), 0 26px 50px -26px rgba(20, 17, 15, .42); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); }
+.ga-status { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 14px; font-size: 12px; line-height: 1; }
+.ga-status span { width: 24px; height: 11px; border-radius: 4px; background: var(--ink); opacity: .8; }
+.ga-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 12px; align-items: start; }
+.ga-grid > i { aspect-ratio: 1; border-radius: 12px; background: linear-gradient(150deg, rgba(255, 255, 255, .82), rgba(255, 255, 255, .26)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 6px 14px -9px rgba(20, 17, 15, .4); animation: ga-in 420ms var(--ease-out) calc(var(--i) * 38ms) both; }
+.ga-app { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; animation: ga-pop 620ms var(--slap) 520ms both; }
+.ga-app img { width: 100%; border-radius: 12px; box-shadow: 0 10px 20px -10px rgba(20, 17, 15, .55); }
+.ga-app::before { content: ""; position: absolute; inset: 0 0 auto; aspect-ratio: 1; border-radius: 12px; box-shadow: 0 0 0 2px var(--ink); animation: ga-ring 1100ms var(--ease-out) 900ms both; }
+.ga-app b { font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; }
+@keyframes ga-in { from { opacity: 0; transform: translateY(8px) scale(.9); } }
+@keyframes ga-pop { from { opacity: 0; transform: scale(.2); } }
+@keyframes ga-ring { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(1.55); } }
+
+/* ---------- 一步一步 ---------- */
+.ga-steps { display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+.ga-steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 14px; padding: 18px 0 20px; border-bottom: 1px solid var(--hairline); }
+.ga-steps > li > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ga-steps h3 { font-size: var(--fs-title); line-height: 28px; }
+.ga-steps.is-one > li { display: block; }
+.ga-steps.is-one .ga-n { display: none; }
+.ga-n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-size: var(--fs-caption); font-weight: 700; line-height: 1; }
+.ga-then { margin-top: 8px; }
+.ga-next { display: flex; flex-direction: column; }
+.ga-foot { display: flex; }
+.ga-next li { display: flex; align-items: center; gap: 12px; min-height: 46px; font-size: var(--fs-body); font-weight: 600; }
+.ga-next .ga-n { background: var(--surface-2); color: var(--ink); }
+
+/* 手機上看到的那一排 */
+.ga-arts { display: flex; flex-direction: column; gap: 8px; }
+.ga-art { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; border-radius: 16px; background: var(--grey); color: var(--ink); font-size: var(--fs-name); font-weight: 600; }
+.ga-art .ic { flex: none; width: 22px; height: 22px; }
+.ga-url { flex: 1; min-width: 0; padding: 9px 14px; border-radius: 999px; background: var(--paper); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-hit { position: relative; flex: none; display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 999px; background: var(--paper); box-shadow: 0 0 0 2px var(--ink); }
+.ga-hit::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; box-shadow: 0 0 0 2px var(--ink); animation: ga-ring 2400ms var(--ease-out) 1200ms 3 both; }
+.ga-hit.is-text { padding: 0 16px; font-size: var(--fs-name); font-weight: 700; }
+.ga-hit.grow { flex: 1; }
+.ga-art.is-bar { justify-content: space-between; padding: 8px 18px; }
+.ga-art.is-bar > .ic, .ga-art.is-web > .ic { opacity: .5; }
+.ga-art.is-pop { align-self: flex-end; min-height: 48px; padding: 8px 18px 8px 14px; font-weight: 700; box-shadow: 0 0 0 2px var(--ink); }
+.ga-art.is-row { justify-content: space-between; padding: 8px 16px; font-size: var(--fs-body); font-weight: 700; box-shadow: 0 0 0 2px var(--ink); }
+.ga-art.is-head { justify-content: space-between; padding: 8px 8px 8px 16px; }
+.ga-art.is-head > span { opacity: .62; }
+
+/* ---------- 入口：一列 ---------- */
+.ga-row { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: var(--r3); background: var(--grey); }
+.ga-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 12px 10px 14px; text-align: left; }
+.ga-go img { flex: none; width: 44px; height: 44px; border-radius: 11px; }
+.ga-row .icon-btn { flex: none; background: none; box-shadow: none; }
+
+.ga-row.is-gone { overflow: hidden; opacity: 0; margin-top: calc(var(--s4) * -1); transition: height 260ms var(--ease-in-out), opacity 160ms linear, margin 260ms var(--ease-in-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ga-grid > i, .ga-app, .ga-app::before, .ga-hit::after { animation: none; }
+  .ga-app::before { opacity: 0; }
+}
