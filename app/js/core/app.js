@@ -164,6 +164,18 @@ function chrome() {
   }
 }
 
+/** 一開始的載入畫面（寫在入口頁裡）：第一個畫面好了就拿掉。商城的是一層紙套，往下抽開 */
+function unwrap(b) {
+  if (!b) return;
+  if (!b.classList.contains("boot-box") || reduced() || !b.animate) { b.remove(); return; }
+  b.classList.add("is-open");
+  b.setAttribute("aria-hidden", "true");
+  const d = device(), off = () => { b.remove(); d.classList.remove("is-unwrapping"); };
+  d.classList.add("is-unwrapping");                        // 分頁列等紙套走了再上來
+  setTimeout(() => d.classList.remove("is-unwrapping"), 780);
+  b.animate([{ transform: "none" }, { transform: "translateY(calc(100% + 40px))" }], { duration: 980, easing: "cubic-bezier(.62,.02,.2,1)", fill: "forwards" }).finished.then(off, off);
+}
+
 async function show(entry, kind, { hero, side = 1 } = {}) {
   for (const fn of movers) fn();
   const token = ++active.token;
@@ -172,7 +184,7 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
   if (active !== mine || token !== active.token) return;
   const st = stackEl();
   const old = active.shown, held = !!old?.contains(document.activeElement);
-  st.querySelector(":scope > .boot")?.remove();            // 一開始的載入畫面（寫在入口頁裡）
+  unwrap(st.querySelector(":scope > .boot"));
   el.__entry = entry;
   entry.title = el.screenTitle || "";
   if (kind === "pop" && old) st.insertBefore(el, old); else st.append(el);

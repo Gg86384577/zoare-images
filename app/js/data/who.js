@@ -35,10 +35,10 @@ export const clearWay = () => store.set({ last: "" });
  */
 export function loginView({ have = ["line"], inside = false, where = "", web = "瀏覽器", last = "", why = "", say = "", offline = "", live = true, home = false } = {}) {
   if (offline) return { title: "連不上 ZOARÉ", note: offline, ways: [], hint: "", retry: "再試一次", paste: "", demo: "" };
-  const shown = waysShown(have, inside);
+  const shown = waysShown(have, inside), before = shown.length > 1 && shown.includes(last) ? `上次是用 ${wayName(last)} 登入的` : "";      // 照上次的按，才不會多出一個空的帳號
   return {
-    title: why || say || "登入後就看得到全部商品和價格",
-    note: shown.length < 2 ? "用你平常的 LINE 就可以，不用另外註冊。" : shown.includes(last) ? `上次是用 ${wayName(last)} 登入的。` : "選一個你平常用的帳號就好，不用另外註冊。",
+    title: why || say || before || "登入就看得到全部商品和價格",
+    note: why || say ? before : shown.length < 2 ? "用你平常的 LINE 就可以，不用另外註冊" : "",
     ways: shown.map((w) => ({ way: w, name: wayName(w), label: wayLabel(w), busy: `正在打開 ${wayName(w)}…` })),
     hint: inside && (have || []).includes("google") ? `${where || "這個 app"} 裡面不能用 Google 登入，要用的話改用 ${web} 打開。` : "",
     retry: "", paste: live && home ? "在別的地方登入好了？貼上登入碼" : "", demo: live ? "" : "這是示範版：按哪一個都會進到示範資料。",

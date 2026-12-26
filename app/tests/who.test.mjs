@@ -36,9 +36,10 @@ test("三顆按鈕：順序固定 LINE、Apple、Google；只放伺服器說可�
 });
 
 test("封面上的字：先說為什麼又要登入，再說登入完去哪；上次用哪一種寫出來，免得多開一個空的帳號；連不上就只有「再試一次」", () => {
-  assert.equal(W.loginView().title, "登入後就看得到全部商品和價格"); assert.equal(W.loginView({ say: "登入後直接帶你到那個商品" }).title, "登入後直接帶你到那個商品"); assert.equal(W.loginView({ why: "登入過期了", say: "登入後直接帶你到那個商品" }).title, "登入過期了");
-  assert.equal(W.loginView({ have: ["line"], last: "line" }).note, "用你平常的 LINE 就可以，不用另外註冊。"); assert.equal(W.loginView({ have: ALL }).note, "選一個你平常用的帳號就好，不用另外註冊。");
-  assert.equal(W.loginView({ have: ALL, last: "google" }).note, "上次是用 Google 登入的。"); assert.match(W.loginView({ have: ALL, last: "google", inside: true }).note, /選一個/, "上次是 Google，這裡用不了：不要叫他用");
+  assert.equal(W.loginView().title, "登入就看得到全部商品和價格"); assert.equal(W.loginView({ say: "登入後直接帶你到那個商品" }).title, "登入後直接帶你到那個商品"); assert.equal(W.loginView({ why: "登入過期了", say: "登入後直接帶你到那個商品" }).title, "登入過期了");
+  assert.equal(W.loginView({ have: ["line"], last: "line" }).title, "登入就看得到全部商品和價格"); assert.equal(W.loginView({ have: ["line"], last: "line" }).note, "用你平常的 LINE 就可以，不用另外註冊"); assert.equal(W.loginView({ have: ALL }).note, "", "三顆按鈕自己就看得懂，不用再說一句");
+  assert.equal(W.loginView({ have: ALL, last: "google" }).title, "上次是用 Google 登入的"); assert.equal(W.loginView({ have: ALL, last: "google", inside: true }).title, "登入就看得到全部商品和價格", "上次是 Google，這裡用不了：不要叫他用");
+  assert.equal(W.loginView({ have: ALL, last: "google", why: "登入過期了，再登入一次" }).title, "登入過期了，再登入一次"); assert.equal(W.loginView({ have: ALL, last: "google", why: "登入過期了，再登入一次" }).note, "上次是用 Google 登入的");
   const off = W.loginView({ have: ALL, offline: "連不到伺服器，請再試一次。" }); assert.deepEqual([off.title, off.note, off.ways, off.retry, off.hint], ["連不上 ZOARÉ", "連不到伺服器，請再試一次。", [], "再試一次", ""]);
   assert.ok(W.loginView({ have: ALL, home: true }).paste); assert.equal(W.loginView({ have: ALL }).paste, "", "不是從主畫面打開的不用貼"); assert.equal(W.loginView({ have: ALL, live: false, home: true }).paste, "");
   assert.match(W.loginView({ have: ALL, live: false }).demo, /示範/); assert.equal(W.loginView({ have: ALL }).demo, "");

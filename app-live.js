@@ -58,7 +58,7 @@ async function withCard(env, url, page) {
   page = page.replace(/<link rel="icon"[^>]*>/, '<link rel="icon" href="/media/icon-store-192.png">').replace(/<link rel="apple-touch-icon"[^>]*>/, '<link rel="apple-touch-icon" href="/media/icon-store-180.png">')
     .replace(/<link rel="manifest"[^>]*>/, `<link rel="manifest" href="store.webmanifest?m=${encodeURIComponent(MALL_ID.test(m) ? m : "")}">`)
     .replace(/<meta name="apple-mobile-web-app-title"[^>]*>/, () => `<meta name="apple-mobile-web-app-title" content="${esc(shop)}">`).replace(/<meta name="(?:claude:search|(?:apple-)?mobile-web-app-capable)"[^>]*>\n?/g, "")
-    .replace(/<img src="[^"]*logo-cat\.png"[^>]*>/, () => `<b class="boot-name">${esc(shop)}</b>`);      // 載入中的那一頁
+    .replace(/<img src="[^"]*logo-cat\.png"[^>]*>/, () => `<b class="boot-name">${esc(shop)}</b>`).replace('class="boot boot-box"', 'class="boot"');      // 載入中的那一頁：寫那家店的名字，不放 ZOARÉ 的紙套
   if (!card) return page.replace(/<title>[^<]*<\/title>/, `<title>${ANY}</title>\n<meta name="robots" content="noindex">`);
   const img = card.img ? (card.img.startsWith("/") ? url.origin + card.img : card.img) : "";
   const tags = [`<title>${esc(card.title)}</title>`, '<meta name="robots" content="noindex">', `<meta property="og:title" content="${esc(card.title)}">`, `<meta property="og:description" content="${esc(card.text)}">`,
