@@ -151,7 +151,7 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
     Ico(icon, 19, bold = true, fill = fill); if (dot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(StampRed, CircleShape))
 }
 /** 按著不放就一直加、一直減，愈來愈快（跟 iPhone 一樣）。放開的那一下不再多算一次 */
-private fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
+internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
     val go by rememberUpdatedState(run); val can by rememberUpdatedState(on); val scope = rememberCoroutineScope()
     pointerInput(Unit) { awaitEachGesture {
         awaitFirstDown(false, PointerEventPass.Initial); var ran = false; val job = scope.launch { delay(450); var gap = 140L; while (can) { ran = true; go(); delay(gap); gap = maxOf(50L, gap - 8) } }

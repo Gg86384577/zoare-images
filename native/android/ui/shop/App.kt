@@ -43,6 +43,7 @@ fun registerPages() {
 @Composable private fun Body(r: Route) { val id = r.params["id"] as? String ?: ""; when (r.name) { "product" -> ProductView(id); "wproduct" -> LookView(id); "dproduct" -> ProxyView(id)
     "checkout" -> CheckoutView(r.params.str("line") ?: "", r.params.str("why")); "paid" -> PaidView(id, r.params.str("notice") ?: ""); "orders" -> OrdersView(r.params.str("notice") ?: "", r.params.yes("left"), r.params.str("status") ?: "all"); "order" -> OrderView(id)
     "pools" -> PoolsView(); "member" -> MemberView(); "wish" -> WishView(r.params.str("zone") ?: "", r.params.str("tab") ?: "ask"); "help" -> HelpView()
+    "storefront" -> StorefrontView(r.params.str("p") ?: "", r.params.yes("share"))
     else -> Soon(r.name) } }
 @Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
 

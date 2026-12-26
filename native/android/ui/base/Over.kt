@@ -46,15 +46,15 @@ val LocalLayers = staticCompositionLocalOf { Layers() }
 
 /** 面板裡面用的：關掉它 */
 val LocalClose = compositionLocalOf<() -> Unit> { {} }
-/** 從下面升上來的面板：標題＋內容，高度剛好。stay＝裡面有打到一半的字，連結進來的時候也留著；locked＝正在送，先不能關。
- *  foot＝一直貼在最下面的按鈕：長的面板不用滑到底才按得到 */
-@Composable fun Sheet(title: String, close: () -> Unit, stay: Boolean = false, locked: Boolean = false, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+/** 從下面升上來的一張：往下拉、點旁邊、按返回就關。stay＝裡面有打到一半的字，連結進來的時候也留著；locked＝正在送，先不能關；full＝一開就到最高。
+ *  dress＝這一張長什麼樣子（玻璃，或店面自己的顏色）。裡面拿得到 grab（抓著可以往下拉的地方，給標題那一塊）和 shut（按叉叉） */
+@Composable fun Raised(name: String, close: () -> Unit, stay: Boolean = false, locked: Boolean = false, full: Boolean = false, dress: Modifier, body: @Composable ColumnScope.(grab: Modifier, shut: () -> Unit) -> Unit) {
     val shell = LocalShell.current; val place = LocalPlace.current; var leave by remember { mutableStateOf(false) }; val keep by rememberUpdatedState(stay)
     LaunchedEffect(Unit) { val was = shell.fold; snapshotFlow { shell.fold }.collect { if (it != was && !keep) leave = true } }
     DisposableEffect(Unit) { shell.sheets++; onDispose { shell.sheets-- } }
     DisposableEffect(stay) { if (stay) { shell.held++; shell.draft("$place+", true) }; onDispose { if (stay) { shell.held--; shell.draft("$place+", false) } } }
     Lifted({ if (!locked) leave = true; true }) {
-        val edge = LocalEdges.current; val at = remember { Animatable(0f) }; val scope = rememberCoroutineScope(); var tall by remember { mutableFloatStateOf(1f) }; val still = LocalStill.current; val keys = LocalFocusManager.current; val scroll = rememberScrollState()
+        val edge = LocalEdges.current; val at = remember { Animatable(0f) }; val scope = rememberCoroutineScope(); var tall by remember { mutableFloatStateOf(1f) }; val still = LocalStill.current; val keys = LocalFocusManager.current
         LaunchedEffect(leave) { if (leave) { keys.clearFocus(); at.animateTo(0f, if (still) snap() else tween(240, easing = FastOutLinearInEasing)); close() } else at.animateTo(1f, if (still) snap() else bounce(0.4, 0.88)) }
         fun pull(dy: Float): Float { val next = (at.value - dy / tall).coerceIn(0f, 1f); val used = (at.value - next) * tall; scope.launch { at.snapTo(next) }; return used }
         fun drop(v: Float) { if (!locked && (at.value < 0.72f || v > 1600)) leave = true else scope.launch { at.animateTo(1f, glide()) } }
@@ -65,18 +65,20 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
         } }
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = at.value.coerceAtMost(1f) * 0.32f }.background(Ink).pointerInput(locked) { detectTapGestures { if (!locked) leave = true } }.clearAndSetSemantics {})
-            Column(Modifier.align(Alignment.BottomCenter).padding(top = edge.top + 24.dp).fillMaxWidth().onSizeChanged { tall = maxOf(1f, it.height.toFloat()) }.offset { IntOffset(0, ((1 - at.value) * tall).toInt()) }.glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 0.86f, 24.dp).pointerInput(Unit) { detectTapGestures {} }.padding(bottom = maxOf(edge.bottom, edge.keys)).nestedScroll(drag).semantics { paneTitle = title }) {
-                Column(Modifier.draggable(rememberDraggableState { if (!locked) pull(it) }, Orientation.Vertical, onDragStopped = { drop(it) }).padding(horizontal = Side)) {
-                    Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(38.dp, 5.dp).background(Hair2, CircleShape))
-                    H(12, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) { Title(title, 22, Modifier.weight(1f)); RoundIcon("x", "關閉") { if (!locked) leave = true } }
-                }
-                CompositionLocalProvider(LocalClose provides { leave = true }) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = Side).padding(bottom = if (foot == null) 24.dp else 12.dp), Arrangement.spacedBy(16.dp), content = content)
-                    if (foot != null) Row(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, foot)
-                }
+            Column(Modifier.align(Alignment.BottomCenter).padding(top = edge.top + if (full) 12.dp else 24.dp).fillMaxWidth().then(if (full) Modifier.fillMaxHeight() else Modifier).onSizeChanged { tall = maxOf(1f, it.height.toFloat()) }.offset { IntOffset(0, ((1 - at.value) * tall).toInt()) }.then(dress).pointerInput(Unit) { detectTapGestures {} }.padding(bottom = maxOf(edge.bottom, edge.keys)).nestedScroll(drag).semantics { paneTitle = name }) {
+                CompositionLocalProvider(LocalClose provides { leave = true }) { body(Modifier.draggable(rememberDraggableState { if (!locked) pull(it) }, Orientation.Vertical, onDragStopped = { drop(it) })) { if (!locked) leave = true } }
             }
         }
     }
+}
+/** 一般的面板：玻璃底，標題＋內容，高度剛好。foot＝一直貼在最下面的按鈕：長的面板不用滑到底才按得到 */
+@Composable fun Sheet(title: String, close: () -> Unit, stay: Boolean = false, locked: Boolean = false, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Raised(title, close, stay, locked, dress = Modifier.glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 0.86f, 24.dp)) { grab, shut ->
+    Column(grab.padding(horizontal = Side)) {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(38.dp, 5.dp).background(Hair2, CircleShape))
+        H(12, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) { Title(title, 22, Modifier.weight(1f)); RoundIcon("x", "關閉", run = shut) }
+    }
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(bottom = if (foot == null) 24.dp else 12.dp), Arrangement.spacedBy(16.dp), content = content)
+    if (foot != null) Row(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, foot)
 }
 /** 再問一次的小視窗。no 是空的就只有一顆按鈕；danger＝真的要刪掉的。先做 yes 才關：yes 裡面常常要看「剛剛問的是哪一個」，關了就沒了 */
 @Composable fun Asks(ask: Sure?, danger: Boolean = false, close: () -> Unit, yes: () -> Unit) {
