@@ -1,8 +1,7 @@
 import { brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 韓系女裝官網（/women）
 // 只放客人可以看的資料：款名、顏色、尺寸、材質、圖。不放廠商名、貨號、進價、人民幣。
-// 價格：有 p 的款顯示台幣（羽絨新款：一般 p＝進價×1.3、VIP v＝進價×1.15，老闆 2026-11-25 定），沒 p 的私訊報價。p 只放台幣，不放進價。詢價清單用 LINE 傳到官方帳號 @475fizio。
-// 韓貨新款：固定匯率 0.0271，一般 p＝進價×0.0271×1.35（取至十位）、VIP v＝進價×0.0271×1.20（取至十位），老闆 2026-12-22 定
+// 價格：有 p 的款顯示台幣（一般 p、VIP v），沒 p 的私訊報價。只放台幣。新款怎麼定價，規則在商家後台「設定」最下面的「計價規則」；拿不到規則就先問老闆，不要自己猜。詢價清單用 LINE 傳到官方帳號 @475fizio。
 // 新增款式：圖放 repo women/，在 ITEMS 加一筆（id 不重複，c＝new/down/fleece/top）。
 
 const IMG = "https://raw.githubusercontent.com/Gg86384577/zoare-images/main/women/";
