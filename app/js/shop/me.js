@@ -156,7 +156,7 @@ export default function Me() {
   const GO = { install: () => nav.push("install"), notes: openNotes, ways: openWays, line: () => openLine(), privacy: openPrivacy, leave, gone: openDelete };
   function paintSet() {
     const u = session.get().user;
-    mount(setHost, settingsRows({ live, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, install: offerApp() })
+    mount(setHost, settingsRows({ live, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, install: offerApp(), bye: u.bye })
       .map((r) => html`<button class="list-row" type="button" data-set=${r.id} @click=${GO[r.id]}>
         <span class="grow col"><b class="t-body t-strong">${r.title}</b>${r.text ? html`<span class="t-caption t-2">${r.text}</span>` : null}</span>${icon("chev-r", "chev")}</button>`));
   }
@@ -193,7 +193,7 @@ export default function Me() {
   paintSet();
 
   // 訂單數字有變（付款對到了、出貨了）就更新捷徑；不整頁重畫
-  const shape = () => { const s = session.get(); return mainOrders().map((o) => o.status + (feeOf(o.id)?.status || "")).join() + s.user.tier + s.user.until + s.user.credit.length + s.user.name + waysOf(s.user); };
+  const shape = () => { const s = session.get(); return mainOrders().map((o) => o.status + (feeOf(o.id)?.status || "")).join() + s.user.tier + s.user.until + s.user.credit.length + s.user.name + waysOf(s.user) + JSON.stringify(s.user.bye || ""); };
   let seen = shape();
   const off = session.subscribe(() => {
     if (!el.isConnected) return;

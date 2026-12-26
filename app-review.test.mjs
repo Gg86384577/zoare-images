@@ -32,7 +32,7 @@ function site(more = {}) {
   const env = { LINE_CHANNEL_SECRET: "test", LINE_CHANNEL_ACCESS_TOKEN: "t", APPLE_APP_IDS: "tw.test.app", APP_REVIEW: HASH, APP_REVIEW_UNTIL: "2099-12-31", ...more, SESSIONS: {
     get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
     put: async (k, v, o) => { m.set(k, v instanceof ReadableStream ? await new Response(v).text() : String(v)); meta.delete(k); if (o?.metadata) meta.set(k, o.metadata); ttl.set(k, o?.expirationTtl || 0); }, delete: async (k) => { m.delete(k); meta.delete(k); },
-    getWithMetadata: async (k) => ({ value: m.has(k) ? new Response(m.get(k)).body : null, metadata: meta.get(k) || null }),
+    getWithMetadata: async (k, as) => ({ value: !m.has(k) ? null : as === "stream" ? new Response(m.get(k)).body : m.get(k), metadata: meta.get(k) || null }),
     list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name, ...(meta.has(name) ? { metadata: meta.get(name) } : {}) })), list_complete: true }) } };
   const jobs = [], ctx = { waitUntil: (p) => jobs.push(Promise.resolve(p).catch(() => {})) };
   const go = async (path, body, { method = body ? "POST" : "GET", ...headers } = {}) => {

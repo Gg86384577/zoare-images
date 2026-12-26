@@ -11,7 +11,7 @@ import { session, isLive, resetSession, logout } from "../data/session.js";
 import { favs } from "../data/favs.js";
 import { wishes } from "../data/wish.js";
 import { seedNotes, clearNotes } from "../data/notes.js";
-import { WAYS, ASK_OLD, CANT_MERGE, DEMO, GOING, waysOf, waysView, dropSay, goneSay, mergeSay, mergedSay, lineFirst, keepWay, clearWay } from "../data/who.js";
+import { WAYS, ASK_OLD, CANT_MERGE, DEMO, GOING, STAY, waysOf, waysView, dropSay, goneSay, mergeSay, mergedSay, lineFirst, keepWay, clearWay } from "../data/who.js";
 
 /** 現在可以用哪幾種登入：正式版看伺服器開了哪幾種，示範版三種都放 */
 export const haveNow = () => (LIVE ? LIVE.ways || ["line"] : WAYS.map((w) => w[0]));
@@ -134,46 +134,55 @@ export function openWays() {
 
 /* ------------------------------------------------------------------ 我的 → 刪除帳號 */
 
-/** 先看能不能刪（有沒有還沒完成的訂單），再把會不見的東西寫清楚；同一顆按鈕要按兩次才真的刪 */
+/** 先看會怎樣（有沒有要等的訂單、會不見什麼），寫清楚；同一顆按鈕要按兩次才真的做。要等訂單寄出的先登記，登記過的可以反悔 */
 export async function openDelete() {
   const live = isLive() ? await server() : null;
-  let say, btn, err, sure = false, busy = false;
+  let seen, say, btn, err, sure = false, busy = false;
   const s = openSheet({ title: goneSay().title, body: html`<p class="t-body t-2" aria-live="polite">${GOING.look}</p>` }), foot = html`<footer class="sheet-foot"></footer>`;
   s.el.append(foot);
   foot.hidden = true;
   const Close = (text, main) => html`<button class=${`btn ${main ? "btn-primary" : "btn-ghost"}`} type="button" @click=${() => s.close()}>${text}</button>`;
+  const told = (t) => { err.hidden = !t; err.lastElementChild.textContent = t; };
+  /** 沒做成：剛剛又多了一張單（伺服器附上新的樣子）就再看一次；其他的說原因，按鈕恢復 */
+  function oops(e) {
+    busy = sure = false;
+    if (e.login) return s.close();
+    if (e.data?.open) return paint(e.data, e.message);
+    if (btn) { btn.textContent = say.yes; btn.classList.remove("wy-danger"); }
+    told(e.message);
+  }
   async function go() {
     if (busy) return;
     if (!sure) { sure = true; btn.textContent = say.sure; btn.classList.add("wy-danger"); return; }
-    busy = true; err.hidden = true;
+    busy = true; told("");
     btn.replaceChildren(icon("refresh", "is-spinning"), say.busy);
     try {
-      if (live) await live.erase(true); else { demoGone(); toast(say.done, { icon: "trash" }); restart(); }
-      s.close();
-    } catch (e) {
-      busy = sure = false;
-      if (e.login) return s.close();
-      if (e.data?.open?.length) return paint(goneSay(e.data));      // 剛剛又下了一張單
-      btn.textContent = say.yes; btn.classList.remove("wy-danger");
-      err.hidden = false; err.lastElementChild.textContent = e.message;
-    }
+      if (!live) { demoGone(); toast(say.done, { icon: "trash" }); restart(); return s.close(); }
+      const r = await live.erase(seen);
+      busy = false;
+      if (r) { paint(r); s.el.focus({ preventScroll: true }); } else s.close();      // 焦點回到面板：旁白會唸新的標題（剛剛那顆按鈕已經不在了）
+    } catch (e) { oops(e); }
   }
-  function paint(v) {
-    say = v;
+  async function undo() {
+    if (busy) return;
+    busy = true;
+    try { await live.stay(); s.close(); toast(STAY, { icon: "check" }); } catch (e) { oops(e); }
+  }
+  function paint(v, why = "") {
+    seen = v; say = goneSay(v, !!live); sure = false; btn = null;
     foot.hidden = false;
-    if (!v.ok) {
-      mount(s.body, html`<p class="t-title">${v.title}</p><p class="t-body">${v.text}</p>
-        <div class="list is-plain">${v.open.map((id) => html`<button class="list-row" type="button" @click=${() => nav.push("order", { id })}><b class="t-body t-strong grow">訂單 ${id}</b>${icon("chev-r", "chev")}</button>`)}</div>`);
-      return mount(foot, Close(v.no, true));
-    }
-    mount(s.body, html`<p class="t-body">${v.text}</p>
-      <ul class="wy-gone">${v.gone.map((t) => html`<li>${icon("x")}<span>${t}</span></li>`)}</ul>${v.keep ? html`<p class="t-caption t-2">${v.keep}</p>` : null}
+    s.el.querySelector(".sheet-head h2").textContent = say.title;
+    s.el.setAttribute("aria-label", say.title);
+    mount(s.body, html`<p class="t-body">${say.text}</p>
+      ${say.open?.length ? html`<div class="list is-plain">${say.open.map((id) => html`<button class="list-row" type="button" @click=${() => nav.push("order", { id })}><b class="t-body t-strong grow">訂單 ${id}</b>${icon("chev-r", "chev")}</button>`)}</div>` : null}
+      ${say.gone ? html`<ul class="wy-gone">${say.gone.map((t) => html`<li>${icon("x")}<span>${t}</span></li>`)}</ul>` : null}${say.keep ? html`<p class="t-caption t-2">${say.keep}</p>` : null}
       <p class="notice notice-hot" role="alert" hidden ref=${(n) => { err = n; }}>${icon("alert")}<span></span></p>`);
-    mount(foot, html`${Close(v.no)}<button class="btn btn-soft" type="button" ref=${(n) => { btn = n; }} @click=${go}>${v.yes}</button>`);
+    mount(foot, html`${say.undo ? html`<button class="btn btn-ghost" type="button" @click=${undo}>${say.undo}</button>` : Close(say.no)}${say.yes ? html`<button class="btn btn-soft" type="button" ref=${(n) => { btn = n; }} @click=${go}>${say.yes}</button>` : Close(say.no, true)}`);
+    if (why) told(why);
   }
-  if (!live) return paint(goneSay({}, false));
+  if (!live) return paint({});
   const look = async () => {
-    try { paint(goneSay(await live.erase())); } catch (e) {
+    try { paint(await live.erase()); } catch (e) {
       if (e.login) return s.close();
       foot.hidden = false;
       mount(s.body, html`<p class="t-body">${e.message}</p>`);

@@ -47,7 +47,7 @@ test("接別種登入會說不行；登出回到登入頁；刪除帳號真的�
   const s = server({ review: true }), was = real(s), a = app(s), { p } = a; await a.open(); await a.enter(CODE);
   const t = await p.act("signIn", { way: "line", want: "join" }); assert.deepEqual(await p.act("signBack", { url: await s.away(t.open) }), { join: true }); assert.match((await p.act("joinLook")).stop.text, /審查用的帳號/); assert.match(a.me(), /^A/);
   await p.act("leave"); await a.settle(); assert.equal(p.now.login, true); assert.ok(a.cover().code); await a.enter(CODE); assert.equal(p.view("orders").list.length, 1);
-  const look = await p.act("gone"); assert.equal(look.ok, true, look.text); await p.act("gone", { sure: true }); await a.settle(); assert.equal(p.now.login, true); assert.equal(a.me(), "");
+  const look = await p.act("gone"); assert.equal(look.yes, "刪除帳號", look.text); await p.act("gone", { sure: true }); await a.settle(); assert.equal(p.now.login, true); assert.equal(a.me(), "");
   await new Promise((ok) => setTimeout(ok, 5)); await a.enter(CODE); assert.equal(p.now.login, false); assert.equal(p.view("orders").list.length, 1);
   assert.equal(real(s).includes(ANN), was.includes(ANN)); assert.deepEqual(p.errors(), []); p.off();
 });

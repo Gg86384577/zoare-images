@@ -27,5 +27,5 @@ struct Ways: Decodable, Equatable {
 }
 /// url 是整頁的網址，示範版是空的
 struct Privacy: Decodable, Equatable { var title: String, need: String, lead: [String], rows: [[String]], more: String, url: String }
-/// 刪除帳號之前要看的
-struct Goodbye: Decodable, Equatable { var ok: Bool, title: String, text: String, open: [String], gone: [String], keep: String, yes: String, sure: String, busy: String, no: String }
+/// 刪除帳號之前要看的。yes 是空的＝沒有東西要按；undo 有字＝登記過了，可以反悔
+struct Goodbye: Decodable, Equatable { var title: String, text: String, open: [String], gone: [String], keep: String, yes: String, sure: String, busy: String, undo: String, no: String }

@@ -48,7 +48,7 @@ const SHOP = {
       ["你的名字", `最後一次登入之後 ${day(D.name)}；跟我們在 LINE 說過話的，暱稱留到你刪除帳號`], ["LINE 的對話", `給自動回覆看的最近幾句 ${day(D.talk)}；你問過什麼 ${day(D.asked)}；問過哪些系列 ${day(D.tags)}`], ["裝到手機、換手機的暫存", `拿走就刪，沒拿走 ${day(D.move)}`],
     ], p: ["法律規定要留的帳，照法律規定的時間留。"] },
     { h: "你可以做的事", li: [
-      ["刪除帳號", "在 app「我的」最下面按「刪除帳號」。名字、收件資料、購物車、許願、會員、商城和 LINE 的對話紀錄馬上刪除；買過的紀錄只留金額和品項對帳，看不出是誰。還有沒完成的訂單，要先收到或取消。"],
+      ["刪除帳號", "在 app「我的」最下面按「刪除帳號」。名字、收件資料、購物車、許願、會員、商城和 LINE 的對話紀錄馬上刪除；買過的紀錄只留金額和品項對帳，看不出是誰。還沒付款的訂單會一起取消；付過錢、還沒寄出的，先登記，全部寄出兩個星期後（讓你來得及取貨）自動刪除，在那之前可以反悔。"],
       ["查詢、更正、要一份、停止使用", `傳 LINE 官方帳號跟我們說，${day(LEGAL.answer)}內處理並回覆你。`],
       ["不想給資料", "沒有收件資料就不能寄貨，其他的可以不填。"],
     ] },
@@ -60,7 +60,7 @@ const SHOP = {
     "What we collect: an identifier and display name from the sign-in provider you choose (LINE, Google or Apple); order details (recipient name, phone, pick-up store, items, amounts, last five digits of the transfer account); cart, wish requests and the photo you attach; membership status; the shop content VIP members choose to publish (shop name, introduction, LINE ID, products, prices and photos); and messages you send to our LINE Official Account. We do not collect location, contacts or advertising identifiers, we do not show ads and we do not track you across apps or websites. We request only basic profile information from Google and Apple and never read your email.",
     "Who receives it: Cloudflare (hosting), LINE, Google and Apple (sign-in; LINE messages), Anthropic (its Claude model reads your LINE display name and the messages, product photos and payment screenshots you send to our LINE account so we can reply), Grok Bot (hosted by Cursor; when enabled, it reads the text of messages sent to our LINE account to help us reply), GitHub and similar image hosts (product photos load from them, so they see your IP address, but not who you are or what you buy), 7-ELEVEN (delivery), the owner of a VIP member's shop if you order from that shop, and authorities where the law requires it. We never sell your data.",
     `Retention: wholesale orders ${D.order} days, personal-shopping orders ${D.daigou} days, cart ${D.cart} days, shop orders ${D.mallOrder} days, notifications ${D.note} days, display name ${D.name} days after the last sign-in.`,
-    `Deletion: in the app, open 我的 (Me) and tap 刪除帳號 (Delete account). Your name, delivery details, cart, wishes, membership, shop and LINE chat records are deleted at once; past purchases keep only items and amounts and can no longer be linked to you. For any other request, message our LINE Official Account; we reply within ${LEGAL.answer} days.`],
+    `Deletion: in the app, open 我的 (Me) and tap 刪除帳號 (Delete account). Your name, delivery details, cart, wishes, membership, shop and LINE chat records are deleted at once; past purchases keep only items and amounts and can no longer be linked to you. Unpaid orders are cancelled. If a paid order has not shipped yet, the deletion is registered and completes by itself two weeks after the last parcel ships, so you can still pick it up; until then you can change your mind. For any other request, message our LINE Official Account; we reply within ${LEGAL.answer} days.`],
 };
 
 const DESK = {

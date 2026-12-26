@@ -107,7 +107,7 @@ struct PrivacySheet: View {
     }
 }
 
-/// 刪除帳號：先看能不能刪、會不見什麼；同一顆按鈕要按兩次才真的刪
+/// 刪除帳號：先看會怎樣、會不見什麼；同一顆按鈕要按兩次才真的做。要等訂單寄出的先登記，登記過的可以反悔
 struct GoodbyeSheet: View {
     @Environment(Shell.self) private var shell
     @Environment(\.dismiss) private var dismiss
@@ -115,30 +115,39 @@ struct GoodbyeSheet: View {
     @State private var why: String?
     @State private var sure = false
     @State private var busy = false
+    @State private var staying = false
+    private struct Out: Decodable { var say: String }
+    private var still: Bool { busy || staying }
     var body: some View {
-        Sheet(title: m?.title ?? "刪除帳號", stay: busy) {
+        Sheet(title: m?.title ?? "刪除帳號", stay: still) {
             if let m { page(m) }
             else if let why { Text(why).font(.body); Button("再試一次") { self.why = nil; Task { await look() } }.buttonStyle(.softWide) }
             else { HStack(spacing: 10) { ProgressView(); Text("正在看有沒有還沒完成的訂單…").font(.body).foregroundStyle(Color.ink2) }.frame(minHeight: 90) }
         }
-        .interactiveDismissDisabled(busy)
+        .interactiveDismissDisabled(still)
         .task { await look() }
         .sensoryFeedback(.warning, trigger: sure) { _, on in on }
     }
     @ViewBuilder private func page(_ m: Goodbye) -> some View {
         Text(m.text).font(.body)
-        if m.ok {
-            VStack(alignment: .leading, spacing: 10) { ForEach(m.gone, id: \.self) { t in HStack(alignment: .firstTextBaseline, spacing: 10) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)); Text(t).font(.body.weight(.semibold)) }.accessibilityElement(children: .combine) } }
-            if !m.keep.isEmpty { Text(m.keep).font(.note).foregroundStyle(Color.ink2) }
-            if let why { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
-            HStack(spacing: 10) {
-                Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)).disabled(busy)
-                Button { press() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(sure ? m.sure : m.yes) } }.buttonStyle(ZoButton(kind: sure ? .stamp : .soft, wide: true)).disabled(busy)
-            }
-        } else {
-            VStack(spacing: 0) { ForEach(m.open, id: \.self) { id in Button { dismiss(); Task { try? await Task.sleep(for: .milliseconds(350)); shell.go("order", ["id": .str(id)]) } } label: { ListRow(title: "訂單 \(id)", text: "") }.buttonStyle(.card); Hair() } }
-            Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ink, wide: true))
+        if !m.open.isEmpty { VStack(spacing: 0) { ForEach(m.open, id: \.self) { order($0); Hair() } } }
+        if !m.gone.isEmpty { VStack(alignment: .leading, spacing: 10) { ForEach(m.gone, id: \.self) { lost($0) } } }
+        if !m.keep.isEmpty { Text(m.keep).font(.note).foregroundStyle(Color.ink2) }
+        if let why { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
+        HStack(spacing: 10) {
+            if m.undo.isEmpty { Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) } else { Button(m.undo) { stay() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
+            if m.yes.isEmpty { Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ink, wide: true)) } else { yes(m) }
         }
+        .disabled(still)
+    }
+    private func order(_ id: String) -> some View {
+        Button { dismiss(); Task { try? await Task.sleep(for: .milliseconds(350)); shell.go("order", ["id": .str(id)]) } } label: { ListRow(title: "訂單 \(id)", text: "") }.buttonStyle(.card)
+    }
+    private func lost(_ t: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)); Text(t).font(.body.weight(.semibold)) }.accessibilityElement(children: .combine)
+    }
+    private func yes(_ m: Goodbye) -> some View {
+        Button { press() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(sure ? m.sure : m.yes) } }.buttonStyle(ZoButton(kind: sure ? .stamp : .soft, wide: true))
     }
     private func look() async {
         let r = await shell.attempt("gone", as: Goodbye.self)
@@ -150,7 +159,15 @@ struct GoodbyeSheet: View {
         Task {
             let r = await shell.attempt("gone", ["sure": true], as: Goodbye?.self)
             busy = false; sure = false
-            if let w = r.why { withAnimation(.slap) { why = w } } else if let again = r.ok ?? nil { withAnimation(.glide) { m = again } } else { dismiss() }          // 刪好了：大腦會重新打開，回到封面
+            if let w = r.why { withAnimation(.slap) { why = w } } else if let next = r.ok ?? nil { withAnimation(.glide) { m = next } } else { dismiss() }          // 刪好了：大腦會重新打開，回到封面。next＝登記好了，或剛剛又多了一張單
+        }
+    }
+    private func stay() {
+        staying = true; why = nil
+        Task {
+            let r = await shell.attempt("stay", as: Out.self)
+            staying = false
+            if let w = r.why { withAnimation(.slap) { why = w } } else { dismiss(); if let o = r.ok { shell.say(o.say) } }
         }
     }
 }

@@ -19,7 +19,7 @@ import { tally } from "./app-tally.js";
 import { wantsApp, appInvite } from "./app-invite.js";
 import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
-import { handleWho } from "./app-who.js";
+import { handleWho, runGoodbyes } from "./app-who.js";
 import { handleReview, reviewRoom } from "./app-review.js";
 import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
@@ -2442,6 +2442,7 @@ export default {
       }
       if (Math.floor(hm / 5) % 288 === 7) { try { await threadsRefresh(env); } catch (e) { console.log("thrRefresh", e); } }
       if (Math.floor(hm / 5) % 288 === 8) { try { await tidyAsked(env); } catch (e) { console.log("tidyAsked", e); } }
+      if (Math.floor(hm / 5) % 288 === 9) { try { await runGoodbyes(env, ctx, { lineApi, displayName }); } catch (e) { console.log("goodbyes", e); } }
       try { await runBootTasks(env); } catch (e) { console.log("boot", e); }
       try { const wantVer = menuVersion(RICHMENU_VER, !!(await env.SESSIONS.get("menuapp"))); if ((await env.SESSIONS.get("menuver")) !== wantVer && env.LINE_CHANNEL_ACCESS_TOKEN) { const r2 = await setupRichMenu(env); console.log("richmenu", r2); if (!/^好/.test(r2)) await env.SESSIONS.put("menuver", wantVer + "-fail"); } } catch (e) { console.log("richmenu", e); }
       if (hm >= 9 * 60 + 15 && (!r || r.date !== today)) { try { await updateRates(env, true); } catch (e) { console.log("rate update failed", e); } }

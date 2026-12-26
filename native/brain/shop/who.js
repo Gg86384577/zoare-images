@@ -13,7 +13,7 @@ import { wait } from "../../../app/js/core/dom.js";
 import { toast } from "../../../app/js/core/sheet.js";
 import { ask, at } from "../../../app/js/live/api.js";
 import { session, logout } from "../../../app/js/data/session.js";
-import { ASK_OLD, CANT_MERGE, GOING, LAW, WAYS, dropSay, goneSay, lastWay, leaveSay, loginView, mergeSay, mergedSay, privacySay, settingsRows, waysOf, waysView, whySay } from "../../../app/js/data/who.js";
+import { ASK_OLD, CANT_MERGE, GOING, LAW, STAY, WAYS, dropSay, goneSay, lastWay, leaveSay, loginView, mergeSay, mergedSay, privacySay, settingsRows, waysOf, waysView, whySay } from "../../../app/js/data/who.js";
 import { listNotes, unreadNotes, readNotes, noteTo, noteDay, noteParts, NOTE_SAY } from "../../../app/js/data/notes.js";
 import { haveNow, demoSign, demoAdd, demoDrop, demoOld, demoGone } from "../../../app/js/shop/who.js";
 import * as door from "../../../app/js/live/who.js";
@@ -59,6 +59,7 @@ const stuck = (e) => (e.login ? {} : again(e) ? { again: e.message, label: GOING
 
 /* ------------------------------------------------------------------ 通知（只用 Google、Apple 登入的客人才有） */
 
+const looked = each(() => ({}));               // 刪除帳號：他剛剛看到的那一份（照那一份做）
 const held = each(() => new Set()), TOP = 3;               // 這次打開 app 看到的：看過就算已讀，但是點進去看完再回來，其他幾則還在
 const noteOf = (n) => { const to = noteTo(n); const text = plain(n.x); return { id: n.id, title: plain(n.t) || "會員通知", day: noteDay(n), parts: text ? noteParts(text).map((p) => ({ text: p.u || p.t, link: !!p.u })) : [], go: to && { name: to.route || to.tab, params: to.params || {}, say: to.say } }; };
 /** 「我的」最上面那一塊；沒有還沒看的就是 null */
@@ -68,7 +69,7 @@ export function noteBoard() {
   return list.length ? { label: NOTE_SAY.fresh, list: list.slice(0, TOP).map(noteOf), more: list.length > TOP ? NOTE_SAY.more(list.length - TOP) : null } : null;
 }
 /** 「我的」最下面的設定。小工具只有手機 app 有，網頁版沒有這一列 */
-export const settings = () => { const u = session.get().user; return [{ id: "widgets", title: "小工具", text: "放在桌面上" }, ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
+export const settings = () => { const u = session.get().user; return [{ id: "widgets", title: "小工具", text: "放在桌面上" }, ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, bye: u.bye })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
 
 export const whoViews = {
   cover,
@@ -135,9 +136,9 @@ export const whoActs = {
 
   dropWay: async ({ way }) => { if (!LIVE) return { say: demoDrop(way) }; await (await server()).dropWay(way); return { say: dropSay(way).done }; },
   leave: () => { logout(); },
-  /** 沒給 sure：先看能不能刪、會不見什麼；sure：真的刪，刪完回到封面 */
+  /** 沒給 sure：先看會怎樣、會不見什麼；sure：照剛剛看到的做。刪好了回到封面，回傳 null；要等訂單寄出的先登記，回傳登記好的樣子 */
   gone: async ({ sure = false }) => {
-    const say = (look) => { const v = goneSay(look, !!LIVE); return { ok: v.ok, title: v.title, text: v.text, open: v.open || [], gone: v.gone || [], keep: v.keep || "", yes: v.yes || "", sure: v.sure || "", busy: v.busy || "", no: v.no }; };
+    const say = (look) => { const v = goneSay(look, !!LIVE); looked().at = look; return { title: v.title, text: v.text, open: v.open || [], gone: v.gone || [], keep: v.keep || "", yes: v.yes || "", sure: v.sure || "", busy: v.busy || "", undo: v.undo || "", no: v.no }; };
     if (!LIVE) {
       if (!sure) return say({});
       demoGone();
@@ -148,8 +149,10 @@ export const whoActs = {
     }
     const live = await server();
     if (!sure) return say(await live.erase());
-    try { await live.erase(true); return null; } catch (e) { if (e.data?.open?.length) return say(e.data); throw e; }      // 剛剛又下了一張單
+    try { const r = await live.erase(looked().at || {}); return r && say(r); } catch (e) { if (e.data?.open) return say(e.data); throw e; }      // 剛剛又多了一張單：照新的再看一次
   },
+  /** 登記過的，不刪了 */
+  stay: async () => { await (await server()).stay(); return { say: STAY }; },
 
   noteSeen: () => { readNotes(); },
   /** 打開來看過了：從「我的」最上面拿掉 */

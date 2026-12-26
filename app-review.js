@@ -45,7 +45,7 @@ export function apart(kv) {
     },
     async getWithMetadata(k, as) {
       const mine = await kv.getWithMetadata(PRE + k, as);
-      if (mine && mine.metadata && mine.metadata.gone) return { value: null, metadata: null };
+      if (mine && mine.metadata && mine.metadata.none) return { value: null, metadata: null };
       return mine && mine.value !== null ? mine : kv.getWithMetadata(k, as);
     },
     async put(k, v, o = {}) {
@@ -53,11 +53,11 @@ export function apart(kv) {
       if (typeof v === "string") wrote.set(k, v); else wrote.delete(k);
       await kv.put(PRE + k, v, { ...o, expirationTtl: Math.min(o.expirationTtl || KEEP, KEEP) });
     },
-    async delete(k) { if (SHARED.test(k)) return; wrote.set(k, GONE); await kv.put(PRE + k, GONE, { expirationTtl: KEEP, metadata: { gone: 1 } }); },
+    async delete(k) { if (SHARED.test(k)) return; wrote.set(k, GONE); await kv.put(PRE + k, GONE, { expirationTtl: KEEP, metadata: { none: 1 } }); },
     /** 只列他自己那一區的 */
     async list(o = {}) {
       const r = await kv.list({ ...o, prefix: PRE + (o.prefix || "") });
-      return { ...r, keys: r.keys.filter((k) => !(k.metadata && k.metadata.gone)).map((k) => ({ ...k, name: k.name.slice(PRE.length) })) };
+      return { ...r, keys: r.keys.filter((k) => !(k.metadata && k.metadata.none)).map((k) => ({ ...k, name: k.name.slice(PRE.length) })) };
     },
   };
 }

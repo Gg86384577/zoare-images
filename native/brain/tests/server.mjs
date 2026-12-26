@@ -35,7 +35,7 @@ export function server({ ways = true, review = false } = {}) {
   const env = { LINE_CHANNEL_SECRET: "test", ...(review ? { APP_REVIEW: REVIEW, APP_REVIEW_UNTIL: "2099-12-31" } : {}), ...(ways ? { GOOGLE_CLIENT_ID: "g-client", APPLE_APP_IDS: "tw.test.app" } : {}), SESSIONS: {
     get: async (k, as) => { const one = (x) => { const v = m.get(x) ?? null; return as === "json" && v ? JSON.parse(v) : v; }; return Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k); },
     put: async (k, v, o) => { m.set(k, v instanceof ReadableStream ? await new Response(v).text() : String(v)); if (o?.metadata) meta.set(k, o.metadata); }, delete: async (k) => { m.delete(k); },
-    getWithMetadata: async (k) => ({ value: m.has(k) ? new Response(m.get(k)).body : null, metadata: meta.get(k) || null }),
+    getWithMetadata: async (k, as) => ({ value: !m.has(k) ? null : as === "stream" ? new Response(m.get(k)).body : m.get(k), metadata: meta.get(k) || null }),
     list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
   const jobs = [], ctx = { waitUntil: (p) => jobs.push(p.catch(() => {})) };
   /** 真的傳出去的 LINE：給誰、寫什麼 */
