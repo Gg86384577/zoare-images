@@ -19,7 +19,7 @@ V="$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Info.plist")"
 for w in "$APP"/PlugIns/*.appex; do is "$w" CFBundleVersion "$N"; is "$w" CFBundleShortVersionString "$V"; done
 for f in Assets.car PrivacyInfo.xcprivacy shop; do [ -e "$APP/$f" ] || stop "app 裡少了 $f"; done
 [ -n "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw -o - "$APP/Info.plist" 2>/dev/null)" ] || stop "沒有 app 圖示"
-echo "打包好了：$V（第 $N 包），$(du -sm "$APP" | cut -f1) MB，小工具 $(ls "$APP/PlugIns" | tr '\n' ' ')，$(plutil -extract DTSDKName raw -o - "$APP/Info.plist")"
+echo "打包好了：${V}（第 $N 包），$(du -sm "$APP" | cut -f1) MB，小工具 $(ls "$APP/PlugIns" | tr '\n' ' ')，$(plutil -extract DTSDKName raw -o - "$APP/Info.plist")"
 
 # 沒簽名的那一包不會記得要哪些權限（Apple 登入、共用資料夾），先附上去，Apple 簽名的時候照著開
 for w in "$APP"/PlugIns/*.appex; do codesign -f -s - --generate-entitlement-der --entitlements ios/Config/ZoareWidgets.entitlements "$w" 2>/dev/null || stop "小工具的權限附不上去"; done
@@ -42,4 +42,4 @@ PLIST
 echo "簽名、上傳…"
 xcodebuild -exportArchive -archivePath "$ARC" -exportOptionsPlist "$K/export.plist" -exportPath "$OUT/out" -allowProvisioningUpdates -authenticationKeyPath "$K/key.p8" -authenticationKeyID "$ID" -authenticationKeyIssuerID "$ISSUER" > "$OUT/export.txt" 2>&1
 code=$?; grep -E "error|warning|Upload|SUCCEEDED|FAILED" "$OUT/export.txt" | sed -E 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/（信箱）/g' | sort -u | cut -c1-400 | head -40
-[ $code = 0 ] || stop "Apple 沒有收（$code）"; echo "送上去了：第 $N 包。Apple 處理好會寄信"
+[ $code = 0 ] || stop "Apple 沒有收（${code}）"; echo "送上去了：第 $N 包。Apple 處理好會寄信"

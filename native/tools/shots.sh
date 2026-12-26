@@ -18,7 +18,24 @@ xcrun simctl list devices available | grep -qF "    $SIM (" || SIM="$(xcrun simc
 [ -n "$SIM" ] || { echo "這台 Mac 沒有 iPhone 模擬器"; exit 1; }
 [ -z "${GITHUB_ACTIONS:-}" ] || command -v cwebp >/dev/null || brew install --quiet webp >/dev/null 2>&1
 echo "用這一支拍：${SIM}"
-( xcrun simctl boot "$SIM" 2>/dev/null; xcrun simctl bootstatus "$SIM" -b >/dev/null; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
+# 等模擬器開好，最多等這麼多秒。開不起來、或等太久，就說清楚並停下來，不要一直等到整個工作被取消（曾經空等了 30 幾分鐘）
+BOOTWAIT="${BOOTWAIT:-900}"
+bootwait() {
+  local dev="$1" pid t=0
+  xcrun simctl bootstatus "$dev" -b >/dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$t" -ge "$BOOTWAIT" ]; then
+      kill "$pid" 2>/dev/null; sleep 2; kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+      echo "模擬器等了 ${BOOTWAIT} 秒還沒開好：${dev} $(date +%T)"
+      xcrun simctl list devices | grep -F "$dev" | head -3
+      return 1
+    fi
+    sleep 1; t=$((t + 1))
+  done
+  wait "$pid"
+}
+( xcrun simctl boot "$SIM" 2>/dev/null; bootwait "$SIM" || exit 1; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
 BROKE=0 SITE=""          # SITE＝商城要連的伺服器；空的就是示範版
 # 小工具跟 app 共用一個資料夾，要簽過名才拿得到：模擬器用「本機自己簽」就好，不用開發者帳號。這台 Mac 簽不起來就不簽（其他畫面照樣拍得到）
@@ -44,7 +61,7 @@ heard() {
     if (!all.length) console.log(Object.keys(d).join("｜"));' "$f" | cut -c1-400
 }
 [ -f ios/build/QBI.txt ] && heard
-wait $BOOT
+wait $BOOT || { echo "模擬器沒有開好，不再往下做"; exit 1; }
 echo "模擬器開好了 $(date +%T)"
 BAD=0 SLOW=0
 # 打開 app，等它自己說「開好了」（最多等 25 秒；舊款的 Mac 沒有顯示卡，等 60 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
@@ -90,7 +107,7 @@ taiwan() {
   xcrun simctl spawn "$SIM" defaults write -g AppleLanguages -array zh-Hant-TW </dev/null; xcrun simctl spawn "$SIM" defaults write -g AppleLocale -string zh_TW </dev/null
   # 鍵盤第一次出來的教學不要跳
   xcrun simctl spawn "$SIM" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true </dev/null
-  xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b >/dev/null
+  xcrun simctl shutdown "$SIM"; xcrun simctl boot "$SIM"; bootwait "$SIM" || { echo "換成中文之後，模擬器沒有開好"; BAD=1; }
   xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
 }
 # 跑 ios/QBITests 裡的一支。$1＝哪一支、$2＝裡面有幾個、$3＝最多等幾個 6 秒。做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
@@ -123,14 +140,17 @@ home() {
 # 真的連上伺服器走一趟。app 只肯連加密的網址，所以自己做一張憑證，只裝進模擬器；app 本身什麼都不用改
 live() {
   local d=ios/build/live built=ios/build/dd/Build/Products/Debug-iphonesimulator web t small; mkdir -p "$d"
-  printf '[req]\ndistinguished_name=n\nprompt=no\n[n]\nCN=ZOARE test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n[site]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$d/c.cnf"
+  printf '[req]\ndistinguished_name=n\nprompt=no\n[n]\nCN=ZOARE test\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n[site]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1\nextendedKeyUsage=serverAuth\n' > "$d/c.cnf"
   openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config "$d/c.cnf" -extensions ca -keyout "$d/ca.key" -out "$d/ca.pem" 2>/dev/null &&
     openssl req -newkey rsa:2048 -nodes -sha256 -config "$d/c.cnf" -subj "/CN=localhost" -keyout "$d/site.key" -out "$d/site.csr" 2>/dev/null &&
     openssl x509 -req -sha256 -days 30 -in "$d/site.csr" -CA "$d/ca.pem" -CAkey "$d/ca.key" -set_serial 2 -extfile "$d/c.cnf" -extensions site -out "$d/site.pem" 2>/dev/null || { echo "連線：憑證做不出來"; BAD=1; return; }
   node tools/live.mjs 8443 "$d/site.pem" "$d/site.key" > "$d/server.txt" 2>&1 & web=$!
   for ((t = 0; t < 40; t++)); do grep -q "開好了" "$d/server.txt" && break; sleep 1; done
   CODE="$(sed -n 's/^開好了 //p' "$d/server.txt" | head -1)"; [ -n "$CODE" ] || { echo "連線：伺服器開不起來"; cat "$d/server.txt"; BAD=1; kill $web 2>/dev/null; return; }
-  SITE=https://localhost:8443; build ZOARE || { echo "連線：編不過"; tail -25 ios/build/ZOARE.txt; BAD=1; kill $web; SITE=""; return; }
+  # 網址用 127.0.0.1，不用 localhost：localhost 可能先解成 IPv6 的 ::1，舊款 Intel 的模擬器走這一條會連不到（登入頁就不會出現「App Review 登入」）。憑證兩種都寫了
+  SITE=https://127.0.0.1:8443
+  for u in https://127.0.0.1:8443 https://localhost:8443 "https://[::1]:8443"; do printf '連線：這台 Mac 連 %s → ' "$u"; curl -s -o /dev/null --max-time 10 --cacert "$d/ca.pem" -w '%{http_code}\n' "$u/__log" || echo "連不到"; done
+  build ZOARE || { echo "連線：編不過"; tail -25 ios/build/ZOARE.txt; BAD=1; kill $web; SITE=""; return; }
   taiwan
   xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
@@ -140,10 +160,10 @@ live() {
   echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
   # 最小支的 iPhone：登入頁的三顆按鈕、下面的小字放得下嗎
   small="$(xcrun simctl create zoare-small "iPhone SE (3rd generation)" 2>/dev/null)" && {
-    xcrun simctl boot "$small"; xcrun simctl bootstatus "$small" -b >/dev/null; xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" "$built/ZOARE.app"
-    xcrun simctl launch "$small" tw.zoare.mall -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1; xcrun simctl delete "$small"
+    if xcrun simctl boot "$small" && bootwait "$small"; then xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" "$built/ZOARE.app"
+    xcrun simctl launch "$small" tw.zoare.mall -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1; else echo "連線：最小支的模擬器開不起來，跳過那一張"; fi; xcrun simctl delete "$small"
   }
-  echo "伺服器這邊看到的："; curl -s --cacert "$d/ca.pem" "$SITE/__log"; grep -v "開好了" "$d/server.txt" | head -20 | cut -c1-300
+  echo "伺服器這邊看到的："; curl -s --max-time 20 --cacert "$d/ca.pem" "$SITE/__log"; grep -v "開好了" "$d/server.txt" | head -20 | cut -c1-300
   kill $web; SITE=""
 }
 [[ "連線" =~ ${ONLY:-^$} ]] && live
