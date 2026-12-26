@@ -75,7 +75,7 @@ export function server({ ways = true, review = false, items = ITEMS, more = {} }
     const way = new URL(open).pathname.split("/").at(-1), to = new URL((await serve(new Request(open))).headers.get("location"));
     if (to.protocol === "zoare:") return to.href;
     if (way === "line") return (await (await serve(new Request(`${HOST}/shop/liff-auth`, { method: "POST", body: JSON.stringify({ at: "x", w: to.searchParams.get("w") }) }))).json()).url;
-    const back = await serve(new Request(`${HOST}/shop/auth/${way}/back`, { method: "POST", body: new URLSearchParams({ state: to.searchParams.get("state"), ...(why ? { error: why } : { id_token: await jwt(way, sub, to.searchParams.get("nonce"), { name }) }) }) }));
+    const back = await serve(new Request(`${HOST}/shop/auth/${way}/back`, { method: "POST", body: new URLSearchParams({ state: to.searchParams.get("state"), ...(why ? { error: why } : { id_token: await jwt(way, sub, to.searchParams.get("nonce"), { name, ...(way === "apple" && { aud: env.APPLE_WEB_ID }) }) }) }) }));
     return back.headers.get("location");
   };
   s.token = async (uid = ANN) => `${uid}.${await sign(env, uid)}`;

@@ -95,6 +95,8 @@ struct Opening: Decodable, Equatable {
         await go.value
         opening = nil
     }
+    /// 正在開的話等它開完
+    func opened() async { await opening?.value }
     /// 還沒打開就先打開，開好了嗎
     @discardableResult func ready() async -> Bool {
         if stage != .inside { await open() }
@@ -240,7 +242,7 @@ struct Opening: Decodable, Equatable {
     private func heard(_ name: String, _ data: Data) {
         switch name {
         case "changed": Task { await burst.run(paint) }
-        case "restart": paths = [:]; parcel = [:]; warmed = [:]; Task { await opening?.value; await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次。先問好放著的也不要了：可能是上一個人的
+        case "restart": paths = [:]; parcel = [:]; warmed = [:]; Task { await opened(); await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次。先問好放著的也不要了：可能是上一個人的
         case "toast":
             guard !Self.away, let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
             toast = Toast(text: t.text, icon: t.icon ?? "check", action: t.action, tap: t.id, ms: t.ms ?? 2400)

@@ -231,7 +231,8 @@ data class SignIn(val way: String, val want: String = "in")
     }
     suspend fun signedIn(back: Args) {
         val o = ask<Back?>("signBack", back) ?: return
-        if (o.open == true) open() else if (o.join == true) join() else o.say?.let { say(it, "alert") }
+        // 去登入的時候 app 被系統收掉、回來才重新打開的話，這時候可能正在開：那一次還沒看到登入帶回來的票，等它開完再開一次
+        if (o.open == true) { opening?.join(); open() } else if (o.join == true) join() else o.say?.let { say(it, "alert") }
     }
     /** 剛登入的那一個，跟現在這個帳號合在一起：先看會變怎樣，要問的才問 */
     suspend fun join() { ask<JoinStep>("joinLook")?.let(::heard) }

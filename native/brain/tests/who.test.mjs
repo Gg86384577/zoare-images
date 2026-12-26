@@ -33,6 +33,15 @@ function app(s, kept = {}, more = {}) {
   return { p, kept, me, user, open, settle, cover, back, sign, said };
 }
 
+test("去登入的時候 app 被手機收掉：帶著票回來，重新打開就登入好了（正在開的那一次不算，開完再開一次）", async () => {
+  for (const [way, phone] of [["line"], ["google", "droid"], ["apple", "droid"]]) {
+    const s = server(), kept = {}, a = app(s, kept, phone && { phone }); s.env.APPLE_WEB_ID = "tw.test.web"; await a.open(); const { open } = await a.p.act("signIn", { way, want: "in" }); const url = await s.away(open, "someone"); a.p.off();
+    // 重新打開的那一支：一邊在開，一邊收到登入帶回來的網址
+    const b = app(s, kept, phone && { phone }), opening = b.p.boot(), back = b.p.act("signBack", { url }); await opening; assert.deepEqual(await back, { open: true });
+    await b.open(); assert.equal(b.p.now.login, false, `${way}：回來還是沒有登入`); assert.ok(b.me(), way); b.p.off();
+  }
+});
+
 test("第一次打開：封面照伺服器開了哪幾種；沒開 Google、Apple 的只有 LINE；連不上請他再試", async () => {
   const a = app(server()); await a.open();
   assert.equal(a.p.now.login, true); assert.deepEqual(a.cover().ways.map((w) => [w.way, w.label]), [["line", "使用 LINE 登入"], ["apple", "使用 Apple 登入"], ["google", "使用 Google 登入"]]); assert.deepEqual([a.cover().retry, a.cover().demo], ["", ""]);

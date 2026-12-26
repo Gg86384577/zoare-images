@@ -65,7 +65,8 @@ extension Shell {
     func signedIn(_ back: Args) async {
         struct Out: Decodable { var open: Bool?, join: Bool?, say: String? }
         guard let o = await act("signBack", back, as: Out?.self) ?? nil else { return }
-        if o.open == true { await open() } else if o.join == true { await join() } else if let s = o.say { say(s, icon: "alert") }
+        // 去登入的時候 app 被系統收掉、回來才重新打開的話，這時候可能正在開：那一次還沒看到登入帶回來的票，等它開完再開一次
+        if o.open == true { await opened(); await open() } else if o.join == true { await join() } else if let s = o.say { say(s, icon: "alert") }
     }
     /// 剛登入的那一個，跟現在這個帳號合在一起：先看會變怎樣，要問的才問
     func join() async { if let o = await act("joinLook", as: JoinStep.self) { heard(o) } }
