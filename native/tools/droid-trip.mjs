@@ -98,8 +98,10 @@ async function part(name, run) {
 // 下載頁上寫的每一步（app-droid.js 的 STEPS）要跟手機真的問的一樣，所以把手機上寫的字都印出來
 const there = () => sh(`pm path ${APP}`).includes("package:");
 await part("從下載頁下載、安裝", () => {
-  sh(`am start -a android.intent.action.VIEW -d ${SITE}/app/android com.android.chrome`);
-  let x = sysSee(/^下載安裝檔$/, 90); sleep(1500); snap("get-0-page"); press(x.x, x.y); sleep(2500);
+  // 瀏覽器第一次打開，有時候先跳出它自己的推銷，關掉以後停在它的首頁，連結就不見了：跟平常人一樣，再點一次連結
+  const visit = () => sh(`am start -a android.intent.action.VIEW -d ${SITE}/app/android com.android.chrome`), page = /^下載安裝檔$/; let x;
+  visit(); try { x = sysSee(page, 30); } catch (e) { say(`   第一次沒有打開下載頁，再點一次連結（${e.message.slice(0, 160)}）`); visit(); x = sysSee(page, 90); }
+  sleep(1500); snap("get-0-page"); press(x.x, x.y); sleep(2500);
   const yes = /^(仍要下載|仍然下載|下載|繼續下載|確定|Download anyway|OK)$/, open = /^(開啟|打開|Open)$/;
   x = sysSee(new RegExp(`${yes.source}|${open.source}`), 40); snap("get-1-sure"); told("按了下載"); if (yes.test(x.text)) { press(x.x, x.y); sleep(1500); }
   x = sysSee(open, 120); snap("get-2-done"); told("下載好了"); press(x.x, x.y); sleep(2500);
