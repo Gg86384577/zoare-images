@@ -68,6 +68,25 @@ test("收了什麼資料：隱私申報跟隱私權政策寫的一樣", async ()
   }
 });
 
+// Xcode 把一個 app 的程式放在同一個籃子裡編，檔名（不管在哪個資料夾、大小寫）撞到就編不過
+test("一個 app 裡的程式檔，檔名不能一樣", () => {
+  for (const app of Object.keys(APPS)) {
+    const seen = new Map();
+    for (const f of APPS[app].from.flatMap(files)) {
+      const name = f.split("/").pop().toLowerCase();
+      assert.ok(!seen.has(name), `${app}：${seen.get(name)} 和 ${f} 同名`);
+      seen.set(name, f);
+    }
+    assert.ok(seen.size > 3, `${app} 一個程式檔都沒找到`);
+  }
+  // 上面那張表（APPS）跟專案檔寫的要一樣，不然檢查的不是真的在編的那幾個資料夾
+  const proj = read("Zoare.xcodeproj/project.pbxproj");
+  for (const [app, { from }] of Object.entries(APPS)) {
+    const groups = [...proj.matchAll(/fileSystemSynchronizedGroups = \(([^)]*)\);\s*name = (\w+);/g)].find((m) => m[2] === app);
+    assert.deepEqual([...groups[1].matchAll(/\/\* (\w+) \*\//g)].map((m) => m[1]).sort(), [...from].sort(), app);
+  }
+});
+
 test("版本號：app 跟它的小工具要一樣；圖示 1024、不透明；加密那一題先答好", () => {
   const pbx = read("Zoare.xcodeproj/project.pbxproj"), all = (k) => new Set([...pbx.matchAll(new RegExp(`${k} = ([^;]+);`, "g"))].map((m) => m[1]));
   assert.equal(all("MARKETING_VERSION").size, 1, "版本"); assert.equal(all("CURRENT_PROJECT_VERSION").size, 1, "第幾次編的");

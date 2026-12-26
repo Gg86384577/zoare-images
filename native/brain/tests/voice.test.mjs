@@ -22,14 +22,14 @@ async function check() {
     const plain = [["import SwiftUI\nimport UIKit\n", "import Foundation\nimport Observation\n"], ["later(60_000)", "later(Limit.ms)"], ["wait(8000)", "wait(Limit.first)"]].reduce((t, [a, b]) => swap(t, a, b), swift);
     writeFileSync(join(box, "Voice.swift"), plain);
     const app = join(box, "voicecheck");
-    execFileSync(SWIFTC, ["-swift-version", "5", join(box, "Voice.swift"), at("../../ios/QBI/Voice/Pieces.swift"), at("../../ios/Shared/JSON.swift"), at("./voicecheck/fakes.swift"), at("./voicecheck/main.swift"), "-o", app], { stdio: "pipe" });
+    execFileSync(SWIFTC, ["-swift-version", "5", join(box, "Voice.swift"), at("../../ios/QBI/Voice/HeardPieces.swift"), at("../../ios/Shared/JSON.swift"), at("./voicecheck/fakes.swift"), at("./voicecheck/main.swift"), "-o", app], { stdio: "pipe" });
     const part = (name, input = "") => new Promise((ok, no) => { const p = execFile(app, [name], { timeout: 120000, maxBuffer: 1 << 24 }, (e, out) => (e ? no(e) : ok(JSON.parse(out)))); p.stdin.end(input); });
     const [table, ...rest] = await Promise.all([part("table", JSON.stringify(TABLE.concat(WILD))), part("base"), part("more"), part("gaps")]);
     return Object.assign({ table }, ...rest);
   } catch (e) { if (e.stderr?.length) console.error(e.stderr.toString().slice(0, 4000)); throw e; } finally { rmSync(box, { recursive: true, force: true }); }
 }
 
-// ---- 收到的字怎麼記（iPhone 的 Pieces.swift、網頁的 speech.js 各一份）----
+// ---- 收到的字怎麼記（iPhone 的 HeardPieces.swift、網頁的 speech.js 各一份）----
 const say = (...takes) => ({ takes: takes.map((x) => (x === "|" ? { ms: 0 } : { ms: x[0], text: x[1] })) });
 /** [說明, 收到什麼, 應該留下哪幾段]。| ＝辨識停了、換一段新的 */
 const KEPT = [

@@ -29,7 +29,12 @@ jobs:
     name: 畫面
     runs-on: macos-26
     timeout-minutes: 80
+    outputs:
+      started: ${{ steps.go.outputs.at }}
     steps:
+      # 有輪到 Mac 才會寫這一句：下面那一個（換一種 Mac）看它決定要不要接手
+      - id: go
+        run: echo "at=yes" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -40,11 +45,11 @@ jobs:
       # 只想拍幾頁的時候，提交說明裡寫一行「拍照：名字|名字」（對 tools/shots.txt、shots-desk.txt 的名字）；沒寫就全部拍
       - run: tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
         working-directory: native
-  # GitHub 的 Mac 太擠的時候，排 15 分鐘沒輪到就會自動取消。那就換另一種 Mac（舊款晶片，比較慢、比較不擠）再做一次
+  # GitHub 的 Mac 太擠的時候，排 15 分鐘沒輪到就會自動取消。那就換另一種 Mac（舊款晶片，比較慢、比較不擠）再做一次。輪到了、是 app 自己有問題的，不用再做一次
   spare:
     name: 畫面（換一種 Mac）
     needs: app
-    if: ${{ !cancelled() && needs.app.result == 'cancelled' }}
+    if: ${{ !cancelled() && needs.app.result != 'success' && !needs.app.outputs.started }}
     runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
