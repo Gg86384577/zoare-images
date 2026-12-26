@@ -78,7 +78,7 @@ import XCTest
         pause(1.5); snap("\(mark)-cart")
         guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
         snap("\(mark)-checkout")
-        if mark == "daigou" { tap("我看過了", down: 8); if !button("我看過了").isSelected { _ = lost("按了「我看過了」，沒有打勾") }; snap("daigou-agree") }
+        if mark == "daigou" { tap("我看過了", down: 8); if !button("我看過了").isSelected { tap("我看過了", down: 2) }; if !button("我看過了").isSelected { _ = lost("按了「我看過了」，沒有打勾") }; snap("daigou-agree") }
         if broken {
             await down(9)
             tap("送出訂單")
@@ -225,10 +225,12 @@ import XCTest
     /// 一直按左上角，退到有分頁列的那一頁
     private func root() {
         for _ in 0..<5 {
+            let back = app.buttons["BackButton"]
+            if back.exists, back.isHittable { back.tap(); pause(0.9); continue }
             if app.tabBars.firstMatch.exists { return }
-            let back = app.navigationBars.buttons.firstMatch
-            guard back.exists, back.isHittable else { return }
-            back.tap(); pause(0.9)
+            let navBack = app.navigationBars.buttons.firstMatch
+            guard navBack.exists, navBack.isHittable else { return }
+            navBack.tap(); pause(0.9)
         }
     }
     private func write(_ text: String, _ f: XCUIElement) {
