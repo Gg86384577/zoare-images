@@ -66,3 +66,10 @@ store-cute | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"cu
 store-mag  | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"mag"}],["lookSet",{"key":"color","value":"honey"}]]' -screen storefront | 3
 store-market | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"market"}],["lookSet",{"key":"color","value":"tomato"}],["lookSet",{"key":"pattern","value":"block"}]]' -screen storefront | 3
 store-menu | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"menu"}],["lookSet",{"key":"color","value":"forest"}],["lookSet",{"key":"layout","value":"list"}]]' -screen storefront | 3
+# App Store 要放的那幾張（用原本的大小印出來，再用 tools/cards.mjs 放進手機框）。畫面裡不放角色商品
+as-1       | -signed -do '[["line",{"line":"women"}]]' | 2
+as-2       | -signed -do '[["cartAdd",{"id":"p031","qty":6}],["cartAdd",{"id":"p079","qty":12}]]' -screen cart | 1
+as-3       | -signed -screen wproduct -params '{"id":"w12"}' | 5
+as-4       | -signed -screen order -nth 5 | 2
+as-5       | -signed -screen wish | 1
+as-6       | -signed -do '[["demoMall",{}]]' -screen storefront | 2

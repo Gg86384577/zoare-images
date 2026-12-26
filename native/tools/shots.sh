@@ -7,6 +7,7 @@
 # 字裡有「桌面」：最後再把兩個 app 的小工具真的放到模擬器的桌面上、真的按一下，再看嘿 Siri 的句子登記好了沒（ios/QBITests），照片是 q-home-、home-、q-siri- 開頭。
 # 字裡有「連線」：在這台 Mac 上開一個跟線上一樣的伺服器（tools/live.mjs，兩萬多件商品），讓模擬 iPhone 真的登入、下單、刪除帳號（ios/QBITests/LiveRun.swift），照片是 live- 開頭。
 # 字裡有「正式版」：最後再編一次真的 iPhone 用的正式版（不簽名、不能裝），看編不編得過、多大。
+# as- 開頭的是 App Store 要放的，照片用原本的大小印出來（再用 tools/cards.mjs 放進手機框）。
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
@@ -167,8 +168,8 @@ for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   for f in "$OUT"/*.png; do
     [ -f "$f" ] || continue
-    n=$(basename "$f" .png)
-    sips --resampleWidth "${WIDE:-603}" "$f" --out "$OUT/$n.small.png" >/dev/null 2>&1; cwebp -quiet -q "${Q:-74}" "$OUT/$n.small.png" -o "$OUT/$n.webp"; rm -f "$OUT/$n.small.png"
+    n=$(basename "$f" .png); case "$n" in as-*) w=1206 q=90 ;; *) w=603 q=74 ;; esac
+    sips --resampleWidth "${WIDE:-$w}" "$f" --out "$OUT/$n.small.png" >/dev/null 2>&1; cwebp -quiet -q "${Q:-$q}" "$OUT/$n.small.png" -o "$OUT/$n.webp"; rm -f "$OUT/$n.small.png"
     echo "@@shot $n"; base64 -i "$OUT/$n.webp" | fold -w 3000; echo; echo "@@end"
   done
 fi

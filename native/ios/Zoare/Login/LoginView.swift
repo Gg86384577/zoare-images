@@ -27,9 +27,10 @@ struct LoginView: View {
             Logo(width: 118)
             Text("日本角色商品批發").font(.ming(41, .largeTitle)).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
             GeometryReader { g in
+                let room = max(0, (g.size.height - g.size.width * 0.46 / 0.93) / 2) + 8          // 小支的 iPhone 色塊比較矮：兩邊的不要垂到下面的字上
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(Array(Self.stars.enumerated()), id: \.offset) { i, s in
-                        Star(shot: Shot(src: s.src, cut: true, r: s.r, pg: "cover"), width: g.size.width * s.share, dip: s.dip, turn: s.turn, order: i, up: up)
+                        Star(shot: Shot(src: s.src, cut: true, r: s.r, pg: "cover"), width: g.size.width * s.share, dip: min(s.dip, room), turn: s.turn, order: i, up: up)
                         if i < 2 { Spacer(minLength: 0) }
                     }
                 }

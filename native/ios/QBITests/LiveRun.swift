@@ -78,7 +78,7 @@ import XCTest
         pause(1.5); snap("\(mark)-cart")
         guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
         snap("\(mark)-checkout")
-        if mark == "daigou" { tap("我看過了", down: 8); snap("daigou-agree") }
+        if mark == "daigou" { tap("我看過了", down: 8); if !button("我看過了").isSelected { _ = lost("按了「我看過了」，沒有打勾") }; snap("daigou-agree") }
         if broken {
             await down(9)
             tap("送出訂單")
@@ -103,7 +103,7 @@ import XCTest
     }
     /// 女裝：第一個顏色、第一個尺寸，加兩件
     private func look() -> Bool {
-        guard one(["藍", "黑", "白", "米", "杏", "灰", "粉", "咖啡", "綠", "紅"], "顏色"), one(["S", "M", "F", "均碼", "L"], "尺寸") else { return false }
+        guard one(["藍", "黑", "白", "米白", "米", "杏", "灰", "深灰", "棕", "咖啡", "卡其", "藏藍", "粉", "綠", "紅"], "顏色"), one(["S", "M", "F", "均碼", "L"], "尺寸") else { return false }
         tap("加 1 件", down: 3); tap("加 1 件")
         return true
     }
@@ -180,19 +180,24 @@ import XCTest
     }
     /// 按下去。down＝不在畫面上的話最多往下滑幾次；on＝要等到可以按；loud: false＝找不到也不算錯
     @discardableResult private func tap(_ text: String, down: Int = 0, on: Bool = false, most: Double = 8, loud: Bool = true) -> Bool {
-        let end = Date(timeIntervalSinceNow: most)
-        var left = down
+        let end = Date(timeIntervalSinceNow: most + Double(down) * 2)
+        var left = down, seat = CGRect.null
         while true {
             let b = button(text, on: on)
-            if b.exists, b.isHittable, down == 0 || b.frame.maxY < tall - 60 { b.tap(); pause(0.7); return true }
-            if left > 0 { left -= 1; slide() } else if Date() < end, down == 0 { pause(0.4) } else { break }
+            if b.exists, b.isHittable {
+                // 太下面（會被貼在下面的那一條蓋住）：再往上推一點；推不動了，就是在最底下了
+                if left > 0, b.frame.maxY > tall - 130, b.frame != seat { seat = b.frame; left -= 1; slide(); continue }
+                if still(b) || Date() > end { b.tap(); pause(0.7); return true }
+            } else if left > 0 { left -= 1; slide() } else if Date() < end, down == 0 { pause(0.4) } else { break }
         }
         return loud ? lost("按不到「\(text)」") : false
     }
+    /// 停好了嗎。還在滑的時候按下去，只會讓它停下來，不算按到
+    private func still(_ b: XCUIElement) -> Bool { let f = b.frame; pause(0.25); return b.exists && b.frame == f }
     /// 這幾個字裡第一個按得到的（顏色、尺寸每一款都不一樣）
     private func one(_ names: [String], _ what: String) -> Bool {
         for _ in 0..<14 {
-            for n in names { let b = app.buttons[n]; if b.exists, b.isHittable, b.frame.maxY < tall - 130 { b.tap(); pause(0.6); say("\(what)選了 \(n)"); return true } }
+            for n in names { let b = app.buttons[n]; if b.exists, b.isHittable, b.frame.maxY < tall - 130, still(b) { b.tap(); pause(0.6); say("\(what)選了 \(n)"); return true } }
             slide()
         }
         return lost("找不到可以選的\(what)")
@@ -207,13 +212,14 @@ import XCTest
         }
         return nil
     }
-    /// 換分頁。往下滑過的時候分頁列會縮起來，往回滑一下就出來；在裡面的頁沒有分頁列，要先退出來
+    /// 換分頁。往下滑過的時候分頁列會縮起來，往回滑就出來；在裡面的頁沒有分頁列，要先退出來
     @discardableResult private func tab(_ name: String) -> Bool {
         root()
         let b = app.tabBars.buttons[name]
-        if !(b.exists && b.isHittable) { slide(up: true) }
-        guard b.waitForExistence(timeout: 5) else { return lost("找不到分頁「\(name)」") }
+        for _ in 0..<8 where !(b.exists && b.isHittable) { slide(up: true) }
+        guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("找不到分頁「\(name)」") }
         b.tap(); pause(1)
+        root()          // 那個分頁裡還疊著剛剛看的那一頁：退到第一頁
         return true
     }
     /// 一直按左上角，退到有分頁列的那一頁
@@ -233,7 +239,7 @@ import XCTest
     }
     private func slide(up: Bool = false) {
         let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.3 : 0.72)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.72 : 0.3))
-        a.press(forDuration: 0.02, thenDragTo: b); pause(0.5)
+        a.press(forDuration: 0.02, thenDragTo: b, withVelocity: .fast, thenHoldForDuration: 0.15); pause(0.6)          // 放手前停一下，才不會自己再滑一段
     }
     private func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
 
