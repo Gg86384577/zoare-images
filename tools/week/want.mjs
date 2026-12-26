@@ -1,9 +1,10 @@
 // 首頁現在會用到哪些商品的照片 → <資料夾>/want.json
 //   node tools/week/want.mjs <資料夾> [--from <先存好的清單>]
 // 清單直接問線上的商城（客人看到的同一份），挑哪些照 app/js/data/front.js 的 weekWants：畫面怎麼挑，這裡就怎麼挑
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { left } from "./left.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../.."), [out, , from] = process.argv.slice(2);
 if (!out) { console.error("要放在哪個資料夾？"); process.exit(1); }
@@ -36,3 +37,7 @@ const at = Date.now(), wants = weekWants(at).map((w) => ({ use: w.use, name: w.n
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "want.json"), JSON.stringify({ at, missing: [!women && "women", !daigou && "daigou"].filter(Boolean), wants }, null, 1));
 for (const w of wants) console.log(w.use, w.name || "", `要 ${w.need === 99 ? "全部" : w.need}，可以挑的 ${w.items.length}`);
+// 沒有新照片要做，後面的步驟就不用跑
+const had = join(ROOT, "app/media/week/list.json"), n = left(wants, existsSync(had) ? JSON.parse(readFileSync(had, "utf8")) : null, Number(/^RULES = (\d+)/m.exec(readFileSync(join(ROOT, "tools/week/cut.py"), "utf8"))[1]));
+console.log(n ? `還有 ${n} 張沒做過` : "都做過了，這次不用換");
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `left=${n}\n`);

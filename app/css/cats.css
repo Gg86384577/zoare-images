@@ -1,6 +1,6 @@
 /* ZOARÉ 商城 — 登入頁：一櫃睡著的貓（js/shop/cats.js），登入那一塊是玻璃 */
 .kt { position: absolute; inset: 0; overflow: hidden; background: #e9dcc8; touch-action: none; }
-.kt-s { position: absolute; left: 0; top: 0; width: 410px; height: 1020px; transform-origin: 0 0; }
+.kt-s { position: absolute; left: 0; top: 0; width: 410px; height: 1020px; transform-origin: 0 0; isolation: isolate; }
 .kt-s > img { position: absolute; display: block; pointer-events: none; }
 .kt-b { left: 0; top: 0; width: 410px; height: 1020px; }
 .kt-l { left: 119px; top: 88px; width: 172px; height: auto; mix-blend-mode: multiply; }

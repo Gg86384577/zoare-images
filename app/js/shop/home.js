@@ -25,7 +25,7 @@ import { sells } from "../data/sells.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneSay } from "../data/linezone.js";
 import { LINES, tierNow, openItem, lineOf, Countdown, PoolBar } from "./parts.js";
-import { Cut, Head, Ghost, Cost, Thing, Good, Pool, neat } from "./home-parts.js";
+import { Cut, Head, Ghost, Cost, Thing, Good, Pool, nameOf, tight } from "./home-parts.js";
 import { Cover } from "./home-cover.js";
 import { enliven } from "./home-move.js";
 export { unitShort, myPools };
@@ -167,7 +167,7 @@ function News() {
 
 /** 每一區的最後：底下那張有顏色的紙，小貓坐在上面（批發、女裝、代購都可以許願） */
 const End = (line) => html`<section class="hm-fin"><img class="hm-kit" src=${`media/cats/wish-${{ jp: "ip", women: "women", daigou: "dg" }[line]}.webp`} alt="" loading="lazy" draggable="false">
-  <div class="hm-fin-b"><h2>找不到<br>想要的？</h2><p>說說想要什麼、大概幾個，<br>找到了就通知你。</p>${Ghost("許願", () => nav.push("wish", { zone: line }), "hm-wish")}</div></section>`;
+  <div class="hm-fin-b"><h2>找不到<br>想要的？</h2><p>想要什麼、大概幾個，<br>找到了就通知你。</p>${Ghost("許願", () => nav.push("wish", { zone: line }), "hm-wish")}</div></section>`;
 
 /* ================================================================== IP批發 */
 
@@ -198,7 +198,7 @@ function Wholesale({ tier, onPatch }) {
       <div><div><h2>${vip ? "你用的是 VIP 價" : "沒有門檻"}</h2><p>${vip ? html`每一個都有便宜，<br>不用湊件數。` : html`1 件也能下單，<br>每一個都再便宜。`}</p></div>${Ghost(vip ? "看我的會員" : "看會員方案", () => nav.push("member"))}</div></section>` : null}
 
     ${Head("第一次來？", { more: "看圖解", go: () => nav.push("help") })}
-    <ol class="hm-steps">${[["選商品", "每款會寫一次\u200b要買幾個"], ["付款湊單", "先付款的排前面，\u200b湊滿就叫貨"], ["7-11 取貨", "廠商湊滿後\u200b約 2–3 週到台灣"]].map(([a, b], i) => html`<li>${Cut(`s${i + 1}`, `is-s${i + 1}`, `第 ${i + 1} 步`)}<h3>${a}</h3><p>${b}</p></li>`)}</ol>`];
+    <ol class="hm-steps">${[["選商品", "每款會寫一次\u200b要買幾個"], ["付款湊單", "先付款先排，\u200b湊滿就叫貨"], ["7-11 取貨", "廠商湊滿後\u200b約\u00a02\u2060–\u20603\u00a0週\u200b到台灣"]].map(([a, b], i) => html`<li>${Cut(`s${i + 1}`, `is-s${i + 1}`, `第 ${i + 1} 步`)}<h3>${a}</h3><p>${b}</p></li>`)}</ol>`];
 }
 
 /** 湊單進度：最大的那一條（你付了款的先），旁邊兩組小的，下面是你的訂單現在怎樣。進度會自己更新 */
@@ -230,16 +230,16 @@ function Clear(item, tier) {
   let img;
   return html`<button class="hm-clr" type="button" data-id=${item.id} aria-label=${`${item.name}，${nt(priceOf(item, tier))}`} @click=${() => openItem(item, img)}>${Thing(item, { ref: (x) => { img = x; } })}<b class="clamp-1">${faceName(item)}</b><span class="hm-pr">${Yen(priceOf(item, tier), { size: 20 })}</span></button>`;
 }
-const from = (item) => `${badgeOf(item).text}・${unitShort(item)}`;
+const from = (item) => tight(`${badgeOf(item).text}・${unitShort(item)}`);
 /** 熱賣第一名：放大 */
 function Top(item, tier) {
   let img;
-  return html`<button class="hm-no1" type="button" data-id=${item.id} @click=${() => openItem(item, img)}>${Cut("r1", "is-r1", "第 1 名")}${Thing(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-3">${neat(item.name)}</b><span class="hm-s">${from(item)}</span>${Cost(item, { tier, size: 28 })}</span></button>`;
+  return html`<button class="hm-no1" type="button" data-id=${item.id} @click=${() => openItem(item, img)}>${Cut("r1", "is-r1", "第 1 名")}${Thing(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-3">${nameOf(item)}</b><span class="hm-s">${from(item)}</span>${Cost(item, { tier, size: 28 })}</span></button>`;
 }
 /** 第二名以後：一列一個 */
 function Rank(item, n, tier) {
   let img;
-  return html`<button class="hm-rk" type="button" data-id=${item.id} @click=${() => openItem(item, img)}>${Cut(`r${n}`, `is-r${n}`, `第 ${n} 名`)}${Thing(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-2">${neat(item.name)}</b><span class="hm-s">${from(item)}</span></span>${Cost(item, { tier, size: 21 })}</button>`;
+  return html`<button class="hm-rk" type="button" data-id=${item.id} @click=${() => openItem(item, img)}>${Cut(`r${n}`, `is-r${n}`, `第 ${n} 名`)}${Thing(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-2">${nameOf(item)}</b><span class="hm-s">${from(item)}</span></span>${Cost(item, { tier, size: 21 })}</button>`;
 }
 
 /* ================================================================== 女裝批發 */
@@ -282,11 +282,11 @@ function Daigou({ onPatch }) {
 
     ${Head("兩種買法", { sub: "每個商品會寫清楚是哪一種" })}
     <section class="hm-how">
-      <div class="hm-hw">${[["幫我買", "我們替你下單、搶購", "現在付商品款，已含代買", "沒買到全額退"], ["我自己買", "你在官網下單、刷卡，我們給教學和收件地址", "現在只付代購費", "沒買到照官網規定"]].map(([a, ...b]) => html`<div><h3>${a}</h3>${b.map((t) => html`<p>${t}</p>`)}</div>`)}</div>
+      <div class="hm-hw">${[["幫我買", "我們替你下單、搶購", "現在付商品款，已含代買", "沒買到全額退"], ["我自己買", "自己上官網買，我們給教學、收件地址", "現在只付代購費", "沒買到照官網規定"]].map(([a, ...b]) => html`<div><h3>${a}</h3>${b.map((t) => html`<p>${t}</p>`)}</div>`)}</div>
       <div class="hm-fee"><h3>費用怎麼算</h3>${FeeDiagram()}</div>
     </section>
 
-    ${f.closed.length ? html`${Head("已結束", { sub: "這一批收單了" })}<section class="hm-gone">${f.closed.map((it) => { let img; return html`<button type="button" data-id=${it.id} @click=${() => openItem(it, img)}>${Thing(it, { box: "is-wide", ref: (x) => { img = x; } })}<b class="hm-n clamp-2">${neat(it.name)}</b></button>`; })}</section>` : null}`];
+    ${f.closed.length ? html`${Head("已結束", { sub: "這一批收單了" })}<section class="hm-gone">${f.closed.map((it) => { let img; return html`<button type="button" data-id=${it.id} @click=${() => openItem(it, img)}>${Thing(it, { box: "is-wide", ref: (x) => { img = x; } })}<b class="hm-n clamp-2">${nameOf(it)}</b></button>`; })}</section>` : null}`];
 }
 
 /** 代購費用的小圖：商品款 ＋ 代購費 ＋ 到貨秤重後補運費。可以切「幫我買｜我自己買」看差在哪 */
@@ -306,7 +306,7 @@ export function FeeDiagram(mode = "buy") {
     tiles.replaceChildren(...TEXT[id].flatMap(([name, note], i) => [i ? html`<em aria-hidden="true">＋</em>` : null, html`<span class="fx-pop" style=${`--i:${i}`}><b>${name}</b>${note}</span>`]).filter(Boolean));
   }
   pick(mode);
-  return html`${seg}${tiles}<p>運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}。</p>`;
+  return html`${seg}${tiles}<p>運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-\u206011 賣貨便 ${nt(shipFee({ kind: "dom" }))}。</p>`;
 }
 
 /** 剩下的時間 → 翻頁鐘的三排；超過一天就改成天、時、分 */

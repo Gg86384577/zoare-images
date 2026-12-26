@@ -3,8 +3,11 @@
 name: 首頁換封面
 on:
   schedule:
-    - cron: "37 2,8,13 * * *"      # 台灣 10:37、16:37、21:37；沒有新的就兩分鐘結束，什麼都不動
+    - cron: "37 2,8,13 * * *"      # 台灣 10:37、16:37、21:37；沒有新的就一分鐘結束，什麼都不動
   workflow_dispatch:
+  push:                            # 改規矩的時候先在自己的分支試：只做圖，不放進網站
+    branches: ["claude/**"]
+    paths: ["tools/week/**", ".github/workflows/week.yml"]
 permissions:
   contents: read
 concurrency:
@@ -14,6 +17,8 @@ jobs:
     name: 挑圖、去背
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    outputs:
+      left: ${{ steps.want.outputs.left }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,16 +34,19 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: 首頁現在要用哪些照片
+        id: want
         run: node tools/week/want.mjs week
       - uses: actions/setup-python@v5
+        if: steps.want.outputs.left != '0'
         with: { python-version: "3.13" }
       - name: 去背的工具
-        id: model
+        if: steps.want.outputs.left != '0'
         uses: actions/cache@v4
         with:
           path: model
           key: birefnet-lite-5600024376f5
       - name: 裝工具
+        if: steps.want.outputs.left != '0'
         run: |
           pip install -q numpy==2.5.5 opencv-python-headless==5.1.0.95 onnxruntime==1.29.0 pillow==13.0.0 pyclipper==1.4.0 shapely==2.2.0 pyyaml==6.0.5 six==1.17.0
           pip install -q --no-deps rapidocr-onnxruntime==1.2.3
@@ -47,12 +55,14 @@ jobs:
           [ -s model/birefnet-lite.onnx ] || curl -sSfL --retry 4 -o model/birefnet-lite.onnx https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model.onnx
           echo "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333  model/birefnet-lite.onnx" | sha256sum -c -
       - name: 去背、檢查
+        if: steps.want.outputs.left != '0'
         env:
           CUT_MODEL: model/birefnet-lite.onnx
           HAD: app/media/week/list.json
           MINUTES: "50"
         run: python3 -I tools/week/cut.py week
       - uses: actions/upload-artifact@v4
+        if: steps.want.outputs.left != '0'
         with:
           name: week
           path: |
@@ -62,6 +72,7 @@ jobs:
   put:
     name: 放進網站
     needs: cut
+    if: github.ref == 'refs/heads/main' && needs.cut.outputs.left != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

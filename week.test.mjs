@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, exist
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fair, put, webpSize, write, WHYS } from "./tools/week/put.mjs";
+import { left } from "./tools/week/left.mjs";
 import { photoKey, putCuts } from "./app/js/data/cut.js";
 
 const AT = Date.UTC(2026, 11, 27);
@@ -79,4 +80,17 @@ test("放到商品上：照片一樣的才用；店裡換了照片、不在清�
   assert.deepEqual(app[1].cut.slice(0, 2), [500, 200]);
   for (const list of [web, app]) assert.ok(!list[2].cut && !list[3].cut);
   for (const w of [null, undefined, {}, { cuts: 5 }, { cuts: { p1: "x", p2: null } }]) assert.ok(putCuts(at(""), w).every((it) => !it.cut));
+});
+
+test("還有幾張沒做過：都做過、夠了就是 0；換了照片、多了新商品、改了規矩才要再做", () => {
+  const it = (id, who = id, key = `k${id}`) => ({ id, who, key }), cover = { use: "封面", need: 2, one: true, fit: [0.45, 1.5], items: [it("a"), it("b"), it("c"), it("d", "a"), it("e")] }, all = { use: "女裝", need: 99, items: [it("R1"), it("R2")] };
+  assert.equal(left([cover, all], null, 1), 7, "第一次全部都沒做過");
+  const had = { rules: 1, cuts: { a: [300, 400, "ka", 1], b: [300, 400, "kb", 1], R1: [300, 900, "kR1", 0] }, no: { R2: ["少了一塊", "kR2"] } };
+  assert.equal(left([cover, all], had, 1), 0, "封面夠兩個就停，沒過的不用再做");
+  assert.equal(left([cover, all], had, 2), 1, "規矩改了：沒過的再試一次");
+  assert.equal(left([{ ...cover, items: [it("新"), ...cover.items] }, all], had, 1), 1, "多了一個新的");
+  assert.equal(left([cover, { ...all, items: [it("R1", "R1", "換了照片"), it("R2")] }], had, 1), 1);
+  // 太寬的、不能放大的不算封面；同一個角色只算一個
+  assert.equal(left([cover], { rules: 1, cuts: { ...had.cuts, a: [900, 300, "ka", 1], b: [300, 400, "kb", 0], d: [300, 400, "kd", 1] }, no: {} }, 1), 2, "c、e 還沒做");
+  assert.equal(left([], had, 1), 0);
 });

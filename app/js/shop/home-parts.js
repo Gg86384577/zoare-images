@@ -20,8 +20,11 @@ export const Cut = (name, cls = "", say = "") => html`<span class=${`hm-cut ${cl
 /** 品名換行換得漂亮：款式前面的「·」不用寫，「Hello Kitty」「Type-C」不拆成兩行 */
 export const neat = (name) => name.replace(/ [·・] /g, " ").replace(/Hello Kitty/g, "Hello\u00a0Kitty").replace(/([A-Za-z])-(?=[A-Za-z])/g, "$1-\u2060");
 
+/** 商品的名字，照這一頁的寫法 */
+export const nameOf = (item) => neat(plainName(item));
+
 /** 數字跟單位不拆成兩行：「每人最多 30 個」 */
-const tight = (s) => String(s).replace(/([\u4e00-\u9fff]) (?=\d)/g, "$1\u00a0").replace(/(\d) (?=[\u4e00-\u9fff])/g, "$1\u00a0");
+export const tight = (s) => String(s).replace(/([\u4e00-\u9fff]) (?=\d)/g, "$1\u00a0").replace(/(\d) (?=[\u4e00-\u9fff])/g, "$1\u00a0");
 
 /** 一段的標題：大標、一句說明、右邊「看全部」 */
 export const Head = (title, { sub, more, go } = {}) => html`<div class="hm-strip"><div><h2>${title}</h2>${sub ? html`<p>${sub}</p>` : null}</div>${more ? html`<button class="hm-mo" type="button" aria-label=${`${title}，${more}`} @click=${go}><span>${more}</span></button>` : null}</div>`;
@@ -47,7 +50,7 @@ export function Good(item, { tier, box, top, sub, cls = "" } = {}) {
   let img;
   return html`<button class=${`hm-it ${cls}`} type="button" data-id=${item.id} @click=${() => openItem(item, img)}>
     ${Thing(item, { box, ref: (x) => { img = x; } })}
-    <span class="hm-tx">${top ? html`<span class="hm-clk">${top}</span>` : null}<b class="hm-n clamp-2">${neat(plainName(item))}</b>${sub ? html`<span class="hm-s">${tight(sub)}</span>` : null}${Cost(item, { tier })}</span>
+    <span class="hm-tx">${top ? html`<span class="hm-clk">${top}</span>` : null}<b class="hm-n clamp-2">${nameOf(item)}</b>${sub ? html`<span class="hm-s">${tight(sub)}</span>` : null}${Cost(item, { tier })}</span>
   </button>`;
 }
 

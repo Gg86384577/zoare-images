@@ -86,7 +86,7 @@
 .hm-strip { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 52px var(--s6) 18px; }
 .hm-strip h2, .hm-mine h2, .hm-twos h2, .hm-fin h2 { font-family: var(--ming); font-size: 28px; font-weight: 800; line-height: 36px; letter-spacing: .5px; }
 .hm-strip p { margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--soft); }
-.hm-mo { flex: none; height: 44px; margin-bottom: -11px; font-size: 14px; font-weight: 700; }
+.hm-mo { flex: none; min-width: 44px; height: 44px; text-align: right; margin-bottom: -11px; font-size: 14px; font-weight: 700; }
 .hm-mo span { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1.5px; }
 .hm-ghost { flex: none; min-height: 46px; padding: 0 24px; border-radius: 23px; background: #fffdfa; box-shadow: 0 1px 1px rgba(var(--sh), .3), 0 6px 12px rgba(var(--sh), .2); font-size: 15px; font-weight: 700; color: #241712; }
 /* 一行字，點了進去看：公告、你的訂單、還有幾款沒標價 */
@@ -167,6 +167,7 @@
 .hm-who .shot { position: absolute; left: 5px; right: 5px; bottom: 7px; top: 0; width: auto; height: auto; }
 .hm-who .is-cut .shot-i { object-position: 50% 100%; filter: drop-shadow(1px 1.5px 1px rgba(var(--sh), .28)) drop-shadow(5px 6px 5px rgba(var(--sh), .28)); }
 /* 照片的白底跟紙疊在一起就看不見了，像直接印在紙上 */
+.hm-who .is-photo { isolation: isolate; }
 .hm-who .is-photo .shot { left: 11px; right: 11px; bottom: 11px; top: 21px; border-radius: 50%; background: none; mix-blend-mode: multiply; }
 .hm-who .is-photo::after { content: none; }
 .hm-who b { max-width: 100%; font-size: 14px; line-height: 19px; }
