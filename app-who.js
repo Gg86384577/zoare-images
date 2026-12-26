@@ -453,7 +453,7 @@ async function dropNames(env, uids, names) {
   await each([...who].filter(([, u]) => uids.includes(u)).map(([k]) => k), (k) => env.SESSIONS.delete(k));
 }
 /** 機器人在 LINE 記的：聊天紀錄、暱稱、標籤、身分、提醒… */
-const CHAT = ["h:", "s:", "nm:", "na:", "last:", "iq:", "f:", "tg:", "org:", "ci:", "c3:", "ctq:", "cty:", "care:done:"];
+const CHAT = ["h:", "s:", "nm:", "na:", "last:", "iq:", "f:", "tg:", "org:", "ci:", "c3:", "ctq:", "cta:", "cty:", "care:done:"];
 const MINE = ["cp:", "tier:", "tx:", "txh:", "txr:", "pk:", "pr:u:", "ol:", "bag:shop:", "bag:mall:"];
 
 /** 登記了要刪除的：bye:<帳號> { at 什麼時候登記的, clear 什麼時候看到訂單都做完了 }。寄出之後等這麼久才刪：寄件代碼在 app 裡，太早刪他就領不到貨 */

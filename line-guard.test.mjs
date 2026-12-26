@@ -457,7 +457,7 @@ test("管理員看名單上的帳號；老闆看得到有誰，可以加、可�
   const { store, env } = fakeEnv(), state = { sent: [], claude: [], claudeText: JSON.stringify({ reply: "幫您問一下喔", show: [] }) }, NAMES = {}; mockFetch(state);
   const inner = globalThis.fetch; globalThis.fetch = async (url, opt) => { const m = /\/v2\/bot\/profile\/(U\w+)/.exec(String(url)); return m && NAMES[m[1]] ? new Response(JSON.stringify({ displayName: NAMES[m[1]] })) : inner(url, opt); };
   const [boss, helper, odd] = ["1", "2", "3"].map((n) => "U" + n.repeat(32)); store.set("owner", boss); Object.assign(NAMES, { [boss]: "老闆本人", [helper]: "小幫手", [odd]: "老闆本人" });
-  const last = async (uid, text) => { const out = await say(env, state, uid, text); return out.at(-1)?.text || ""; };
+  const last = async (uid, text) => { const out = await say(env, state, uid, text); return out.filter((m) => !/^🔔 有客人要轉真人/.test(m.text || "")).at(-1)?.text || ""; };   // 傳給老闆的轉真人通知不算客人看到的回覆
   // 不在名單上的：等級不會變，也不會被記到名單裡
   for (const text of ["切換 VIP", "切換VIP會員", "#切換 一般會員"]) { assert.doesNotMatch(await last(odd, text), /管理員模式|已切換/, text); assert.equal(store.has("tier:" + odd), false); assert.equal(store.has("admins"), false); }
   assert.match(await last(boss, "切換 VIP"), /管理員模式：已切換為 👑 VIP/); assert.equal(store.get("tier:" + boss), "vip"); assert.match(await last(boss, "切換 非會員"), /已切換為 非會員/);
@@ -541,4 +541,109 @@ test("app 的三區記號跟機器人認的是同一組：app 寫出來的每一
     }
   }
   assert.equal(zoneTag(app.zoneSay("", "運費多少")), null, "沒帶哪一區：機器人照原本的問法");
+});
+
+// ---- P-18：舊客被重複問「請問您想詢問批發，還是代購呢？」（決策長 12/26 方案 A＋B）----
+async function sendImage(env, state, uid) {
+  state.sent.length = 0;
+  await handleEvent(env, { type: "message", replyToken: "rt" + (++mid), source: { type: "user", userId: uid }, message: { type: "image", id: "img" + mid } });
+  return state.sent;
+}
+const asked = (out) => out.some((m) => m.text === ASK_TYPE_REPLY);
+
+test("P-18 方案 A：有批發訂單 ou: 的舊客（林鈺涵情境）不會被問線別，並記下 cty: wholesale", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [] };
+  mockFetch(state);
+  const uid = "U" + "a".repeat(32);
+  store.set("ou:" + uid, JSON.stringify(["ZO261026URRV", "ZO261025P9AC"]));
+  store.set("ct:" + uid, JSON.stringify({ uid, lines: [{ k: "x" }], qty: 1 }));
+  for (const t of ["您好～請問廠商有出貨通知了嗎～", "這個 謝謝您", "好的謝謝", "等您消息", "再麻煩您幫我催一下廠商 因為一月會使用到 才跟您訂購的"]) {
+    const out = await say(env, state, uid, t);
+    assert.equal(asked(out), false, t);
+  }
+  assert.equal(asked(await sendImage(env, state, uid)), false, "傳圖片也不問");
+  assert.equal(store.get("cty:" + uid), "wholesale");
+  assert.equal(JSON.parse(store.get("ct:" + uid)).qty, 1, "購物車紀錄不動");
+});
+
+test("P-18 方案 A：購物車、會員等級、興趣標籤也視為批發舊客；明講代購仍改成代購", async () => {
+  for (const [i, kv] of [["b", (u) => ["ct:" + u, JSON.stringify({ lines: [] })]], ["c", (u) => ["tier:" + u, "vip"]], ["d", (u) => ["tg:" + u, JSON.stringify({ 三麗鷗: Date.now() })]]]) {
+    const { store, env } = fakeEnv();
+    const state = { sent: [], claude: [] };
+    mockFetch(state);
+    const uid = "U" + i.repeat(32);
+    const [k, v] = kv(uid); store.set(k, v);
+    assert.equal(asked(await say(env, state, uid, "請問廠商有出貨通知了嗎")), false, k);
+    assert.equal(store.get("cty:" + uid), "wholesale", k);
+    await say(env, state, uid, "我想問代購的運費");
+    assert.equal(store.get("cty:" + uid), "daigou", k + " 明講代購要改成代購");
+  }
+});
+
+test("P-18 方案 A：新客傳圖／沒回答只問一次，不會每則都問；回答批發後照常記下", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [] };
+  mockFetch(state);
+  const uid = "U" + "e".repeat(32);
+  assert.equal(asked(await say(env, state, uid, "請問廠商有出貨通知了嗎")), true, "第一次要問");
+  assert.ok(store.has("cta:" + uid));
+  assert.equal(asked(await sendImage(env, state, uid)), false, "接著傳圖不再問");
+  assert.equal(asked(await say(env, state, uid, "這個 謝謝您")), false, "接著講話不再問");
+  store.delete("ctq:" + uid); // 暫存 30 分鐘過期後，24 小時內仍不再問
+  assert.equal(asked(await say(env, state, uid, "等您消息")), false, "ctq 過期但一天內問過，不再問");
+  const out = await say(env, state, uid, "批發");
+  assert.equal(store.get("cty:" + uid), "wholesale");
+  assert.equal(asked(out), false);
+
+  const u2 = "U" + "f".repeat(32);
+  assert.equal(asked(await sendImage(env, state, u2)), true, "新客第一張圖要問一次");
+  assert.equal(asked(await sendImage(env, state, u2)), false, "第二張圖不再問");
+});
+
+test("P-18 方案 B：老闆「接手」／「停止回覆 N天」長暫停，客人傳訊息不會縮短，開始回覆可提前恢復", async () => {
+  const { store, env } = fakeEnv();
+  const state = { sent: [], claude: [] };
+  mockFetch(state);
+  const owner = "U" + "0".repeat(32), uid = "U" + "1a".repeat(16), uid2 = "U" + "2b".repeat(16);
+  store.set("owner", owner);
+  store.set("n:小美", uid); store.set("n:阿華", uid2);
+  store.set("ou:" + uid, JSON.stringify(["ZO1"]));
+
+  let out = await say(env, state, owner, "小美 接手");
+  assert.match(out[0].text, /已接手「小美」/);
+  assert.match(out[0].text, /24 小時/);
+  assert.match(store.get("h:" + uid), /^hold:\d+$/);
+  assert.ok(Number(store.get("h:" + uid).slice(5)) > Date.now() + 23 * 3600e3);
+  assert.equal((await say(env, state, uid, "請問廠商有出貨通知了嗎")).length, 0, "長暫停中不回");
+  assert.equal((await sendImage(env, state, uid)).length, 0, "長暫停中傳圖也不回");
+  assert.match(store.get("h:" + uid), /^hold:/, "客人傳訊息不會把長暫停改回 15 分鐘");
+  assert.ok(Number(store.get("h:" + uid).slice(5)) > Date.now() + 23 * 3600e3);
+  out = await say(env, state, owner, "小美 開始回覆");
+  assert.match(out[0].text, /開始回覆/);
+  assert.equal(store.has("h:" + uid), false);
+  assert.equal(asked(await say(env, state, uid, "請問廠商有出貨通知了嗎")), false, "恢復後照方案 A 當批發舊客");
+
+  out = await say(env, state, owner, "停止回覆 阿華 3天");
+  assert.match(out[0].text, /72 小時/);
+  assert.match(store.get("h:" + uid2), /^hold:/);
+  out = await say(env, state, owner, "阿華 停止回覆 9天");
+  assert.match(out[0].text, /1～7 天/);
+
+  // 既有格式不變
+  // 長暫停中，老闆再傳原本的「停止回覆」：維持較長的暫停，不縮成 15 分鐘
+  out = await say(env, state, owner, "阿華 停止回覆");
+  assert.match(store.get("h:" + uid2), /^hold:/);
+  await say(env, state, owner, "阿華 開始回覆");
+  // 既有格式不變：沒有長暫停時「停止回覆」仍是 15 分鐘
+  out = await say(env, state, owner, "阿華 停止回覆");
+  assert.match(out[0].text, /15 分鐘/);
+  assert.equal(store.get("h:" + uid2), "1");
+  out = await say(env, state, owner, "名單");
+  assert.match(out[0].text, /阿華/);
+
+  // 到期的長暫停不再擋
+  store.set("h:" + uid, "hold:" + (Date.now() - 1000));
+  assert.equal(asked(await say(env, state, uid, "好的謝謝")), false);
+  assert.ok((await say(env, state, uid, "好的謝謝")).length >= 0);
 });

@@ -577,13 +577,27 @@ async function saveSession(env, uid, s) {
 // 轉真人有兩種：
 // "1"＝真人真的在處理（老闆停止回覆、客人要求真人、老闆親自回）→ 機器人完全安靜
 // "auto"＝機器人自己找不到答案先轉給老闆 → 客人再問「目錄裡有的商品」機器人照樣跳卡片，其他問題才安靜
-async function inHandoff(env, uid) { return env.SESSIONS ? (await env.SESSIONS.get("h:" + uid)) === "1" : false; }
+// 長暫停（老闆 12/26 方案 B）：「某某 接手」或「某某 停止回覆 1天／2天／3天」→ h:<uid> 記 "hold:<到期時間毫秒>"，到期前機器人不插話，客人傳訊息也不會縮回 15 分鐘
+const holdUntil = (v) => { const m = /^hold:(\d+)$/.exec(String(v || "")); return m ? Number(m[1]) : 0; };
+async function inHandoff(env, uid) {
+  if (!env.SESSIONS) return false;
+  const v = await env.SESSIONS.get("h:" + uid);
+  return v === "1" || holdUntil(v) > Date.now();
+}
 async function inAutoHandoff(env, uid) { return env.SESSIONS ? (await env.SESSIONS.get("h:" + uid)) === "auto" : false; }
 async function setHandoff(env, uid, kind = "1") {
   if (!env.SESSIONS) return;
-  if (kind === "auto" && (await env.SESSIONS.get("h:" + uid)) === "1") kind = "1"; // 已經是真人處理就維持
+  const cur = await env.SESSIONS.get("h:" + uid);
+  if (holdUntil(cur) > Date.now()) return; // 老闆設的長暫停期間，不被其他轉真人蓋掉或縮短
+  if (kind === "auto" && cur === "1") kind = "1"; // 已經是真人處理就維持
   await env.SESSIONS.put("h:" + uid, kind, { expirationTtl: HANDOFF_MINUTES * 60 });
 }
+async function setHold(env, uid, days) {
+  const until = Date.now() + days * 86400e3;
+  await env.SESSIONS.put("h:" + uid, "hold:" + until, { expirationTtl: Math.max(60, Math.ceil(days * 86400)) });
+  return until;
+}
+const holdText = (until) => new Date(until + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
 
 
 // 判斷兩段回覆是不是差不多（用來抓「一直回同樣的話」）
@@ -808,6 +822,17 @@ async function ownerCommand(env, text) {
     if (tier === "none") return `好👌 「${r.name}」已改為非會員`;
     return `好👌 「${r.name}」設定為${{ vip: "VIP 會員", member: "一般會員（NT$100）" }[tier]}\n📅 有效到 ${fmtDay(res.until)}（${Math.ceil((res.until - Date.now()) / 86400e3)} 天）\n到期會自動停止，到期前 3 天會提醒客人續約；客人傳「會員期限」可以看到自己的到期日`;
   }
+  // 長暫停：「小美 接手」「接手 小美」（24 小時）、「小美 停止回覆 2天」「停止回覆 小美 2天」（1～7 天）；「小美 開始回覆」提前恢復
+  const hm = t.match(/^(.+?)\s*接手$/) || t.match(/^接手\s*(.+)$/)
+    || t.match(/^(.+?)\s*停止回覆\s*(\d{1,2})\s*(?:天|日)$/) || t.match(/^停止回覆\s*(.+?)\s+(\d{1,2})\s*(?:天|日)$/);
+  if (hm) {
+    const days = hm[2] ? Number(hm[2]) : 1;
+    if (!(days >= 1 && days <= 7)) return "暫停天數請填 1～7 天，例如「小美 停止回覆 2天」";
+    const hr = await findUid(env, hm[1]);
+    if (hr.error) return hr.error;
+    const until = await setHold(env, hr.uid, days);
+    return `好👌 已接手「${hr.name}」，${days * 24} 小時內（到 ${holdText(until)}）我不會自動回覆他\n要提前恢復請傳「${hr.name} 開始回覆」`;
+  }
   const m = t.match(/^(.+?)\s*(停止回覆|開始回覆)$/) || t.match(/^(停止回覆|開始回覆)\s*(.+)$/);
   if (!m) return null;
   const [action, who] = m[2] === "停止回覆" || m[2] === "開始回覆" ? [m[2], m[1]] : [m[1], m[2]];
@@ -826,6 +851,24 @@ async function ownerCommand(env, text) {
 // 現在線別改記在 cty:<uid>。改名之前記的還認得：讀到就搬過去、把舊的拿掉（舊的最多留 30 天，2027 年 2 月之後這一段可以刪）。
 const isType = (v) => v === "wholesale" || v === "daigou";
 async function saveType(env, uid, type) { await env.SESSIONS.put("cty:" + uid, type, { expirationTtl: 30 * 86400 }); }
+// 舊客判斷（方案 A）：批發訂單 ou:、購物車 ct:（JSON）、會員等級 tier:、興趣標籤 tg: 任一存在 → 視為批發客
+async function knownWholesale(env, uid) {
+  try {
+    const ou = JSON.parse((await env.SESSIONS.get("ou:" + uid)) || "[]");
+    if (Array.isArray(ou) && ou.some((id) => /^ZO/i.test(String(id)))) return true;
+  } catch (e) {}
+  try {
+    const c = JSON.parse((await env.SESSIONS.get("ct:" + uid)) || "null");
+    if (c && typeof c === "object" && Array.isArray(c.lines)) return true;
+  } catch (e) {}
+  const tier = await env.SESSIONS.get("tier:" + uid);
+  if (tier === "vip" || tier === "member") return true;
+  try {
+    const tg = JSON.parse((await env.SESSIONS.get("tg:" + uid)) || "null");
+    if (tg && typeof tg === "object" && Object.keys(tg).length) return true;
+  } catch (e) {}
+  return false;
+}
 async function savedType(env, uid) {
   const v = await env.SESSIONS.get("cty:" + uid);
   if (isType(v)) return v;
@@ -1111,13 +1154,18 @@ async function handleEvent(env, ev) {
           let dg = []; try { dg = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]"); } catch (e) {}
           if (Array.isArray(dg) && dg.length) customerType = "daigou";
           else if (await env.SESSIONS.get("org:" + uid)) customerType = "wholesale";
+          // 舊客（方案 A，決策長 12/26）：有批發訂單、購物車、會員等級或批發興趣標籤 → 本來就是批發客，不用再問
+          else if (await knownWholesale(env, uid)) customerType = "wholesale";
           if (customerType) await saveType(env, uid, customerType);
         }
       }
       if (!customerType) {
         const routed0 = msg.type === "text" ? routeText(text) : null;
-        if (needsCustomerType(routed0, msg.type)) {
+        // 已經問過、客人沒選而是直接傳截圖或接著講：不再重問，照原本流程往下處理（cta: 記 24 小時，同一位客人一天最多問一次）
+        const askedBefore = !!pending || !!(await env.SESSIONS.get("cta:" + uid));
+        if (!askedBefore && needsCustomerType(routed0, msg.type)) {
           await env.SESSIONS.put("ctq:" + uid, JSON.stringify({ type: msg.type, id: msg.id, text: msg.type === "text" ? text : "" }), { expirationTtl: 1800 });
+          await env.SESSIONS.put("cta:" + uid, "1", { expirationTtl: 86400 });
           return reply(env, ev.replyToken, [{ type: "text", text: ASK_TYPE_REPLY, quickReply: TYPE_QUICK_REPLY }], uid);
         }
       }
