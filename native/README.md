@@ -1,6 +1,6 @@
-# 手機原生 app（iPhone）
+# 手機原生 app（iPhone、安卓）
 
-兩個 app，畫面全部用 SwiftUI 寫，沒有任何一頁是網頁：
+iPhone 兩個 app，畫面全部用 SwiftUI 寫，沒有任何一頁是網頁（安卓只有商城，見下面〈安卓〉）：
 
 | app | 給誰 | Bundle id | 小工具 |
 | --- | --- | --- | --- |
@@ -35,6 +35,8 @@ tools/
   build.mjs       打包大腦、商品資料、照片
   shots.sh        在 Mac 上編好、打開模擬器、一頁一頁拍照（要拍哪些：shots.txt、shots-desk.txt）
   live.mjs        給模擬器連的伺服器：跟線上同一份程式、同一份商品檔，資料放記憶體
+  kotlin.mjs      把 iPhone 的資料格式、網頁的圖示轉成安卓用的
+  walk.sh         安卓的畫面自己點一遍；droid.sh 打包安卓、開模擬器拍照
   ship.sh         在 Mac 上把商城打包、簽名、送到 App Store Connect
   store.mjs       自動填 App Store Connect：登記、介紹、截圖、分級、審查說明、給自己人試、送審
   fonts.py        重做字型檔
@@ -55,6 +57,29 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 
 推上 GitHub 會自動做同樣的事（`.github/workflows/ios.yml`）：先測規則，再用 GitHub 的 Mac 編譯、拍照，照片印在紀錄裡。
 沒說要拍哪些，就只拍 App Store 那幾頁、讓商城真的連線走一趟（全部拍完要一個多小時）。提交說明寫一行「拍照：名字|名字」就只拍那幾頁，「拍照：全部」每一頁都拍；寫了「桌面」會把小工具放到桌面上真的按一次、看嘿 Siri 的句子登記好了沒；寫了「連線」會讓商城真的連上伺服器走一趟；寫了「正式版」會多編一次真的 iPhone 用的版本。
+
+## 安卓
+
+只有商城。不走 Google Play，從 GitHub 下載安裝檔。每一頁照 iPhone 版用 Compose 重寫，規則還是同一支 `brain.js`（用 QuickJS 跑）。安卓 8 以上。
+
+```
+android/
+  ui/base/        外殼、按鈕、玻璃、面板、共用零件（對應 ios/Common、ios/Shared）
+  ui/brain/       叫大腦的那一層（對應 ios/Shared/Brain.swift）
+  ui/shop/        每一頁（對應 ios/Zoare）
+  ui/made/        自動轉的，不進 git：資料格式從 ios/Zoare/Models、圖示從 app/js/core/icons.js（tools/kotlin.mjs）
+  app/            真的安卓 app：打開、存資料、登入、選照片、分享、返回手勢。要裝安卓的工具才編得過
+  look/           不用安卓的工具：把每一頁畫成圖片（Look.kt）、自己點一遍（Walk.kt、WalkMall.kt）
+```
+
+```
+npm run build && node tools/kotlin.mjs     # 改了規則、iPhone 的資料格式、圖示之後都要先跑
+tools/walk.sh                              # 自己點一遍；tools/walk.sh '許願|裝潢' 只走幾趟，LIVE=1 開著動畫走
+tools/droid.sh 'cart|me'                   # 打包、開模擬器、拍照（雲端跑的就是這支）
+```
+
+推上 GitHub 會自動點一遍、打包、開模擬器（`.github/workflows/droid.yml`）；提交說明寫一行「安卓拍照：名字|名字」可以多拍幾頁。
+改 iPhone 的一頁，安卓那一頁要跟著改；名字對不對、圖示有沒有，`names.test.mjs`、`droid.test.mjs` 會先擋。
 
 ## 示範和正式
 

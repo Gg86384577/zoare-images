@@ -1,9 +1,9 @@
-# 安卓 app：規則、畫面跟 iPhone 版同一套 → 在雲端打包、開模擬器拍照、按幾下看看
+# 安卓 app：規則、畫面跟 iPhone 版同一套 → 自己點一遍（不用模擬器，幾分鐘就知道）；同時在雲端打包、開模擬器拍照、按幾下看看
 name: Android app
 on:
   push:
     branches: ["claude/modest-feynman-4vc1t7"]
-    paths: ["native/android/**", "native/brain/**", "native/tools/droid.sh", "native/tools/kotlin.mjs", "native/tools/build.mjs", "app/js/**", ".github/workflows/droid.yml"]
+    paths: ["native/android/**", "native/brain/**", "native/tools/droid.sh", "native/tools/kotlin.mjs", "native/tools/walk.sh", "native/tools/build.mjs", "app/js/**", ".github/workflows/droid.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +11,27 @@ concurrency:
   group: droid-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  walk:
+    name: 點一遍
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: walk-${{ hashFiles('native/android/look/*.kts') }}
+          restore-keys: walk-
+      - run: npm ci --no-audit --no-fund && npm run build && node tools/kotlin.mjs
+        working-directory: native
+      - run: sudo apt-get install -y -qq fonts-wqy-zenhei webp >/dev/null 2>&1; export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"; LIVE=1 tools/walk.sh
+        working-directory: native
   app:
     name: 安卓
     runs-on: ubuntu-24.04

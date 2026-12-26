@@ -74,6 +74,7 @@ import XCTest
         c.tap()
         pause(2); snap("\(mark)-product")
         guard pick(), tap("加入", on: true) else { return lost("「\(zone)」放不進購物車") }
+        clear(mark)
         if !tap("去看看", most: 5, loud: false) { root(); tab("購物車") }
         pause(1.5); snap("\(mark)-cart")
         guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
@@ -96,6 +97,15 @@ import XCTest
         guard tap("看訂單", down: 8), see("等你付款", 10) else { return lost("「\(zone)」的訂單打不開") }
         pause(1); snap("\(mark)-order")
         return true
+    }
+    /// 剛跳出來的那句話（上面有「去看看」）要停在下面那條按鈕上面：蓋到了，客人想再加一次就會按錯
+    private func clear(_ mark: String) {
+        let word = app.buttons["去看看"], add = button("加入")
+        guard word.waitForExistence(timeout: 4), add.exists else { say("沒看到「去看看」"); return }
+        snap("\(mark)-added")
+        let a = word.frame, b = add.frame
+        say("提示字在 \(Int(a.minY))～\(Int(a.maxY))，「加入」從 \(Int(b.minY)) 開始")
+        if a.maxY > b.minY { _ = lost("跳出來的提示字蓋住了「加入」") }
     }
     /// 還沒付款的單自己取消
     private func cancel() {
