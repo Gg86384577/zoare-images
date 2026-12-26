@@ -8,7 +8,7 @@
 import { hm, md, rel, dur, sp } from "../core/format.js";
 import { stagesOf, activeOf, beforeOf } from "./stages.js";
 import { toNumber, askParts, limitIn, limitText, limitWords, flipLimit, within, plainWords, veil, OTHER_PEOPLE, negatedDirect, NO_ASKING, FREE_HAND, FREE_ALL, mend, asksMe } from "./asking.js";
-import { letsGo, nods, isHold, heldBack, calm, stopsAll, holdsLast, keepsOnly, goesOn, resumes, didIt, figuresIn } from "./halt.js";
+import { letsGo, nods, isHold, heldBack, calm, stopsAll, holdsLast, keepsOnly, goesOn, resumes, didIt, figuresIn, turnOf, unsettled } from "./halt.js";
 import { forgets, RESAID, restOf, dayOff, shaky, nagged, takesBack, spanWord, spanOf, banWords, awayOn, backOn, agrees, OUTSIDER } from "./unclear.js";
 import { asideOf, eitherOf, refuses, parted } from "./aside.js";
 export { negatedDirect };
@@ -1499,6 +1499,8 @@ function stopsIn(text) {
   if (NEVER_MIND.test(t)) return { stops: [{ text: t, last: true, mods: [], how: "drop", sure: true }], more: false };
   if (STOP_LAST.test(t)) return { stops: [{ text: t, last: true, mods: [], how: how(t), sure: true }], more: false };
   if (holdsLast(t)) return { stops: [{ text: t, last: true, mods: [], how: "pause", sure: true }], more: false };
+  const turn = turnOf(t);
+  if (turn?.bare && (turn.off || turn.no) && !turn.oops) return { stops: [{ text: t, last: true, mods: [], how: "drop", sure: true }], more: false };      // 「算了不要」「還是不要了」「不做了」
   const held = NOT_NOW.test(t) ? null : heldBack(t), wait = held ? offKinds(t) : [], later = { stops: [{ text: t0, mods: wait, how: "ask", why: held?.why, soft: true }], more: false };
   if (wait.length && TO_ME_FIRST.test(t)) return later;
   if (held && (MAKING.test(t) || DRAFTING.test(t))) return wait.length ? later : { stops: [], more: true };      // 「圖先做好不要傳給客人」「幫我想群發的內容先別發出去」
@@ -1532,7 +1534,7 @@ const cluesOf = (text) => pairsOf(String(text).replace(HOLDING, " ").replace(CLU
 const pairsOf = (text) => String(text).toLowerCase().split(/[^\p{Script=Han}a-z0-9]+/u).filter((w) => w.length > 1).flatMap((w) => (/^[a-z0-9]+$/.test(w) ? [w] : [...w].slice(1).map((_, i) => w.slice(i, i + 2))));
 const textOf = (t) => `${t.raw || ""} ${t.title || ""}`.toLowerCase();
 /** 對到正在做的哪幾件。hits 要停的（id 任務｜rid 固定排程）｜missed 明講要停、但沒有這種事在做的 */
-function aimStops(stops, tasks, recurring) {
+function aimStops(stops, tasks, recurring, now = 0) {
   const newest = (xs) => [...xs].sort((a, b) => (b.at || 0) - (a.at || 0)), open = newest(tasks.filter((t) => !["draft", "done", "cancelled"].includes(t.state)));
   const gone = new Set(), hits = [], missed = [], draft = newest(tasks.filter((t) => t.state === "draft"))[0];
   const hit = (t, how, more = {}) => { if (gone.has(t.id)) return; gone.add(t.id); hits.push({ id: t.id, title: t.title, how, ...more }); };
@@ -1540,7 +1542,12 @@ function aimStops(stops, tasks, recurring) {
   for (const x of stops) {
     // 剛剛交代、還沒按「照這樣做」的那一件：直接不要了
     if (x.last && draft && !gone.has(draft.id) && !(open[0]?.at > draft.at)) { hit(draft, "drop"); continue; }
-    if (x.how === "drop") { missed.push(x.text); continue; }
+    if (x.how === "drop") {
+      // 平常一交代就開始了：「算了」「不用了」說的還是剛剛那一件，停下來。隔很久才說的、只說「不用、沒事」又不是剛交代的，不猜
+      const mine = newest(tasks.filter((t) => !t.from && !gone.has(t.id) && !["draft", "cancelled"].includes(t.state)))[0], near = mine && now && now - (mine.at || 0) <= (/算了|不要|沒說|不做|取消|作罷/.test(x.text) ? 30 : 10) * MIN;
+      if (near && mine.state !== "done") hit(mine, "cancel"); else missed.push(near ? { text: x.text, past: mine.title, paid: true } : x.text);
+      continue;
+    }
     // 「五千以上的先不要付」：不到五千的照做；沒寫多少錢的一起停
     const lim = x.last || x.did || x.but ? null : limitIn(x.about || x.text), cap = lim?.n ? lim : null, words = cap ? (x.about || x.text).replace(cap.text, " ") : x.about || x.text;
     const live = open.filter((t) => !gone.has(t.id) && (!cap || (x.mods.length ? within(cap, t.raw || t.title) !== false : within(cap, t.raw || t.title)))), sums = figuresIn(words), told = x.about ? live.filter((t) => has(t, pairsOf(words), sums)) : [];
@@ -1700,7 +1707,7 @@ function retextOf(raw, f) {
   let t = raw; const { to } = f, names = namesIn(raw), was = f.was ? fixItems(f.was) : null;
   if (to.who) {
     const old = [was?.who, ...namesIn(f.head || "")].find((w) => w && raw.includes(w)) || (names.length === 1 && !was?.who ? names[0] : "");
-    if (!old && names.length) return null;
+    if (!old && (names.length || !(PERSON.test(to.who) || /給/.test(f.does || "")))) return null;      // 「刪掉舊檔案，不對，是備份」：備份不是一個人
     t = old ? t.split(old).join(to.who) : `${t}，給${to.who}`;
   }
   if (to.sum) {
@@ -1778,6 +1785,13 @@ function nearBy(said, tasks, recurring) {
   const near = (r) => !r?.daily || new RegExp(ROUTINE[r.daily] || "$^").test(said), rows = new Map(recurring.map((r) => [r.id, r]));
   return { tasks: tasks.filter((t) => !t.round || near(rows.get(t.from))), recurring: recurring.filter(near) };
 }
+/** 剛交代完（十分鐘內）就喊「等等」「不對」「先等一下」：那一件先停著，等他把話說完 → 一列（跟叫停一樣）；沒有剛交代的就是 null */
+function holdsNew(said, tasks, now) {
+  const t = turnOf(said);
+  if (!now || !t?.bare || !(t.wait || t.oops) || t.off || t.no) return null;
+  const mine = [...tasks].filter((x) => !x.from && !["done", "cancelled"].includes(x.state)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  return mine && !["draft", "paused"].includes(mine.state) && now - (mine.at || 0) <= 10 * MIN ? { id: mine.id, title: mine.title, how: "pause" } : null;
+}
 export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: allRows = [], now = 0, settings } = {}) {
   const found = [], rest = [], asks = [], drop = [], vague = [], stopped = [], missed = [], { tasks, recurring } = nearBy(String(text || ""), allTasks, allRows);
   let auto = null, who = "", waiting = waitingKinds(allTasks);
@@ -1788,6 +1802,8 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
   const slipped = !redo && fixIn(String(text || "").trim(), tasks, recurring, now);
   for (const said of slipped ? [String(text).trim()] : splitSay(text)) {
     const { tasks, recurring } = nearBy(said, allTasks, allRows);
+    const hold = holdsNew(said, tasks.filter((x) => !stopped.some((h) => h.id === x.id)), now);
+    if (hold) { stopped.push(hold); continue; }
     // 「每天早上九點的發文先關掉」：排好的那一條關掉。沒有排這一條，就老實說
     const shut = recurring.length || !forgets(said) ? shutsRow(said) : null;
     if (shut) {
@@ -1836,8 +1852,9 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
     const m = RETRACT.exec(said), about = m && RETOLD.test(m[0]) ? itemsOf({ effect: "ask", what: m[1] || "", did: "" })[0] : null;
     if (about) {
       const is = about.kinds.size || about.scope.length, k = latest(is ? (x) => (x.scope || []).some((id) => about.scope.includes(id)) || [...reachOf(x).deeds].some((id) => about.kinds.has(id)) || (Array.isArray(x.kinds) && x.kinds.some((id) => about.kinds.has(id))) : null);
-      const draft = is ? null : tasks.filter((x) => x.state === "draft" && !stopped.some((h) => h.id === x.id)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-      if (draft && !(k?.at > draft.at)) stopped.push({ id: draft.id, title: draft.title, how: "drop" });
+      // 「當我沒說」：最近說的是一件事，就是那件不要了（已經開始的停下來）；最近說的是規矩，才是收回規矩
+      const newest = is || /規則|規矩|技能|條(?!件)/.test(said) ? null : tasks.filter((x) => (x.state === "draft" || (!x.from && x.state !== "cancelled" && now && now - (x.at || 0) <= 30 * MIN)) && !stopped.some((h) => h.id === x.id)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+      if (newest && !(k?.at > newest.at)) { if (newest.state === "done") missed.push({ text: said, past: newest.title, paid: true }); else stopped.push({ id: newest.id, title: newest.title, how: newest.state === "draft" ? "drop" : "cancel" }); }
       else if (k) drop.push(k); else missed.push({ text: said, none: true });     // 沒有可以收回的：跟他說，不要當成一件事
       continue;
     }
@@ -1864,8 +1881,8 @@ export function sortSay(text, { skills = [], tasks: allTasks = [], recurring: al
       if (k.never && !k.who && !k.places?.length) stopped.push(...aimStops([{ text: said, mods: k.kinds, ever: true, how: "cancel" }], tasks, recurring).hits);
     } else {
       // 叫停的：停得到的停下來；明講取消、但沒有這種事在做的，跟他說一聲。同一句裡還有別的事要做的，照樣去做
-      const { stops, more, no } = stopsIn(wait && halts ? `${wait}先放著` : said), aim = aimStops(stops, tasks.filter((x) => !stopped.some((h) => h.id === x.id)), recurring.filter((x) => !stopped.some((h) => h.rid === x.id)));
-      stopped.push(...aim.hits); missed.push(...aim.missed.map((x) => ({ text: x })));
+      const { stops, more, no } = stopsIn(wait && halts ? `${wait}先放著` : said), aim = aimStops(stops, tasks.filter((x) => !stopped.some((h) => h.id === x.id)), recurring.filter((x) => !stopped.some((h) => h.rid === x.id)), now);
+      stopped.push(...aim.hits); missed.push(...aim.missed.map((x) => (x.text ? x : { text: x })));
       // 聽得出是在叫停、有事情正在做、可是對不到是哪一件：老實說沒有停，不要默默記下來就算了
       if (!more && !aim.hits.length && !aim.missed.length && no && doingNow(tasks, stopped).length) missed.push({ text: said });
       else if (more || (!aim.hits.length && !aim.missed.length)) rest.push(said);
@@ -3235,7 +3252,7 @@ const outward = (s) => { const m = BY_ID.get(s.module); return !!m && !!(m.out |
  *   叫你不要做的那幾段不派；只是提到「全部客人」「付給廠商的收據」，不會派去群發、找廠商
  *   收不回來的事，交給真的在做它的模組：訂貨、付錢給廠商 → 拼單；付其他的錢、退款 → 對帳；通知每一個客人 → 群發
  */
-function route({ text, heard, deeds, told }, why) {
+function route({ text, heard, no, deeds, told }, why) {
   const low = text.toLowerCase(), found = jobModules(text);
   let mods = [...found];
   const is = (...k) => deeds.some((d) => k.includes(d.kind));
@@ -3260,6 +3277,7 @@ function route({ text, heard, deeds, told }, why) {
   if (looks("ship")) { if (names("ship").some(looking)) put("order", "ship"); drop("ship"); }
   if (!is("order", "pay") && only("pool", ["追加", "跟廠商訂"])) drop("pool");
   if (!is("erase") && mods.length > 1 && only("archive", ["刪除", "刪掉"])) drop("archive");
+  if (mods.some((id) => id === "copy" || id === "poster") && no.some((x) => NO_POST.test(x.text))) says("你說不要發 → 做好就好", () => drop("post"));      // 「寫一篇貼文，不要發」。說「先不要發」的照排，做到那裡停下來問
   // 「把付給廠商的收據歸檔」：廠商只是在形容那張收據
   const paidTo = (x) => x.words.every((w) => w.r !== "vendor" || w.in) && x.words.some((w) => w.in && ["pay", "back", "get"].includes(w.r));
   if (mods.length > 1 && heard.filter((x) => keyModules(x.text).includes("vendor")).every(paidTo)) drop("vendor");
@@ -3298,6 +3316,7 @@ function route({ text, heard, deeds, told }, why) {
   return mods;
 }
 
+const NO_POST = /^(?:但是?|可是|只是|不過|就|也|都|這篇|這張|[，,\s])*(?:不要|別|不用|不必|不需要)(?:再|幫我|直接|真的|給我)*(?:發|貼|po|公開|上傳)(?:出去|出來|上去|文|到(?:平台|網路上?|上面))?(?:了|喔|啦|吧|就好)*$/i;
 /** 內容一定照「文案 → 圖 → 發出去」的順序 */
 const RANK = { copy: 1, poster: 2, post: 3, blast: 3 };
 function inOrder(mods) {
@@ -3355,6 +3374,8 @@ export function onceOf(text) {
   const free = parts.filter((p) => p.effect === "auto").map((p) => (/我|本人|問/.test(p.tone) ? "all" : /直接/.test(p.tone) ? (/這[筆次篇張件個則批]/.test(p.near || "") || /就(?:好|行|可以)/.test((p.did || "") + (p.post || "")) ? "all" : "soft") : bare(p) && /自動|決定|處理|看著辦|交給/.test(p.tone) ? "soft" : ""));
   const held = heldBack(untold(mine).text);                // 「先不要送出」「等我對完帳再付」「晚點再繳」：東西照做，送出去、付錢之前停下來
   if (held && !(held.soft && free.includes("all"))) return { ask: true, ...held };
+  const turned = unsettled(untold(mine).text);             // 「匯三萬給廠商，等等」「退給小美算了」：聽得出在改主意，聽不出要怎麼改
+  if (turned) return { ask: true, why: `你說「${turned.replace(/我(?!們)/g, "你")}」，聽不出還要不要做` };
   return free.includes("all") ? { free: "all" } : free.includes("soft") ? { free: "soft" } : null;
 }
 const inTime = (a, b) => (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0);
@@ -3578,7 +3599,7 @@ export function applySkills(steps, skills, text, { now = Date.now(), start = 0, 
     if (kept.length) why.push(`照技能「${k.name}」的例外，「${[...new Set(kept.map((s) => modOf(s).name))].join("」「")}」還是先問你`);
   }
   // 交代的時候就說了這一件要不要問：只算這一件，比平常的規矩優先（開著自動執行，說了「先給我看」照樣停）
-  const once = plain ? null : alike ? { ask: true, soft: true, why: alike } : onceOf(raw);      // 太像剛剛那一件：收不回來的那一步先問一次。plain＝不管這一句自己說的，只看規矩
+  const once = plain ? null : alike ? { ask: true, soft: !alike.all, why: alike.why || alike } : onceOf(raw);      // 太像剛剛那一件：收不回來的那一步先問一次。{ why, all }＝後面改了主意，怕連這件也不要（mind.js）：送出去的都先問。plain＝不管這一句自己說的，只看規矩
   if (once) for (const s of steps) {
     const { rows, own } = books.get(s.id);
     if (once.ask) { for (const r of rows) if (once.soft ? r.was && r.hard : r.was || (r === own && (outward(s) || (once.why && s.module === "cs")))) { r.ask = true; r.by = "once"; r.doubt = once.why; } if (rows.some((r) => r.ask)) hush(s); }
@@ -3955,3 +3976,5 @@ export function treeOf(state, { now = Date.now(), eta = {}, ready = null } = {})
 }
 
 export { MIN, HOUR, DAY };
+/** 講到一半改口（mind.js）也用這些字、這些讀法 */
+export { DESK_DEED, DUES, WHEN_ALL, FX_COUNT, FX_NUM, placesIn, offKinds, fixItems, fixOf, retextOf, sumsOf, switchOf };

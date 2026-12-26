@@ -160,7 +160,7 @@ function redone(t, h, s, now) {
  *   recurring — 固定排程（「每天九點…」），也一樣
  *   back   — 復原用（undoRules）
  */
-export function give(text, { asked = null, asJob = false } = {}) {
+export function give(text, { asked = null, asJob = false, doubt = "" } = {}) {
   const raw = toHant(text).trim();
   if (!raw) return { skills: [], task: null, plan: null, drop: [], auto: null, vague: [], stopped: [], missed: [] };
   const now = clockNow();
@@ -194,7 +194,7 @@ export function give(text, { asked = null, asJob = false } = {}) {
   const taskText = asked?.(todo.join("，")) ? "" : todo.join("，") || recurText || "";      // 「記住…，昨天的貼文在哪」：後面那句是在問你，不是一件事
   let task = null, p = null;
   if (taskText.length >= 3) {
-    const alike = alikeOf(taskText, s.tasks, now);
+    const alike = doubt ? { why: doubt, all: true } : alikeOf(taskText, s.tasks, now);      // doubt＝後面改了主意，怕連這件也不要了（mind.js）
     p = planTask(taskText, { skills: s.skills, modulesOn: s.modulesOn, now, window: s.settings.window, alike, named: namedIn(taskText) });
     task = { id: uid("t"), kind: p.kind, title: p.title, raw: taskText, at: now, due: p.due, priority: p.priority, steps: p.steps, state: "draft", ...(alike ? { alike } : {}),
       applied: p.applied, why: p.why, recur: p.recur, once: p.once, startAt: p.startAt };

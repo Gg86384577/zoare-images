@@ -152,3 +152,54 @@ export const didIt = (text) => { const t = String(text || "").trim().replace(/�
 const FIGURE = /\d[\d,]*(?:\.\d+)?\s*(?:萬|千|百|[kK](?![a-z]))?|[一二兩三四五六七八九十][零〇一二兩三四五六七八九十百千萬]+/g;
 /** 話裡講到的數字（10 以上的）：八百 → 800、一萬二 → 12000 */
 export const figuresIn = (text) => [...String(text || "").matchAll(FIGURE)].map((m) => toNumber(m[0])).filter((n) => n >= 10);
+
+/* ---------- 6. 講到一半改了主意 ---------- */
+// 從這半句的頭開始認：算了、取消（off）｜不要、不用（no，後面是不要什麼）｜等等、我想一下（wait）｜不對、講錯了（oops）｜啊、那、還是、先（只是語氣）。認完剩下的，是他接著要說的
+const T_OFF = /^(?:算了(?!一?下|看)|取消|作罷|撤回|撤銷|收回|就?當(?:作|成)?我?沒(?:有)?(?:說|講|交代)過?|(?:說|講)的(?:都|全部)?不算數?|沒事|後悔|反悔|改變主意|不(?:做|弄|搞)了|免了|停(?:止|掉|下來|一下)?(?![產車售車電水])|暫停(?:一下)?|打住|cancel|nvm|never\s*mind)/i;
+const T_NO = /^(?:(?:暫時|先)?(?:不要|不用|不必|不需要|別(?![人的家處款種間針墅緻])|甭)|先不(?=[發寄送退叫訂買付匯轉繳刪傳貼做])|不(?=(?:群發|通知|下單|叫貨|退款|付款|發文|[發寄送退叫訂買付匯轉繳刪傳貼做寫畫出])[^，,。；;]{0,4}了))/;
+const T_WAIT = /^(?:等等|等(?:我)?(?:一下|一等|下|會兒?)|慢著|且慢|(?:讓|給)?我?(?:再|先)?(?:想(?:想看?|一下|一想|清楚)|考慮(?:一下|看看|考慮)?)(?:再說)?|(?:改天|晚點|晚一點|下次|之後|過幾天|到時候?)?再說(?![明一清給服法])|hold(?:\s*on)?(?![a-z])|wait(?![a-z]))/i;
+const T_OOPS = /^(?:(?:說|講|打|弄|搞|寫|記|唸|念|報)錯(?:人|數字|金額|數量|件數|名字|地方|平台|日期|時間)?|錯了|不對(?![帳勁稱的])|更正|口誤|不是(?=$|[啦喔\s]|我(?:是|的?意思)))/;
+const T_UM = /^(?:[啊欸喔哦嗯呃唉哎誒呀啦囉耶哈吧嘛了掉那這就先都也再又好對你妳我\s]|但是?|不過|可是|只是|還是|其實|突然|後來|覺得|應該|抱歉|不好意思|對不起|歹勢|謝謝|感謝|麻煩|拜託|剛剛|剛才|一下|全部|通通|統統|整個|前面|上面|[這那]一?[件筆個篇張段句些]|(?:說|講|交代)的(?=(?:事情?|那些)?(?:都|全部|通通|統統|先)*(?:不|取消|算))|比較好|幫我|暫時|(?:看|想|要)(?=不|還是|先|算了|就|取消))/;
+const NOT_TURN = /的話|如果|要是(?!的)|萬一|就算了|就(?:不用|不要|不必)|要不要|是不是|不要緊|[？?嗎]\s*$|^(?:不對|錯了|不是|不行)(?:的時候|時)?(?:就|則|再)(?!好)/, KEEPS = /^(?:再|先|就|把|要)*(?:停|取消|撤|收回|中斷|中止|暫停|忘|客氣|改)/;
+/**
+ * 這半句是不是在改主意 → { off 不做了, no 不要, wait 等一下, oops 說錯了, soft 只說先不要（還沒說死）, all 前面講的都算, bare 沒有接別的, what 不要的是什麼, rest 接著說的話 }；不是就是 null
+ *   「算了不要」「還是先不要好了」→ bare｜「先不要寄」「取消發文」→ what｜「不對，」後面的「是兩萬」→ rest｜「她不要就算了」「不用急」「群發不要停」不是
+ */
+export function turnOf(text) {
+  const t = String(text || "").trim().replace(/[\s。.!！～~]+$/, "").replace(/(不要|不用)(?:\s*\1)+/g, "$1");
+  if (!t || NOT_TURN.test(t)) return null;
+  const got = { off: false, no: false, wait: false, oops: false }, out = (more) => (got.off || got.no || got.wait || got.oops ? { ...got, soft: !got.off && /先|暫時|等|想|考慮|再說/.test(t.slice(0, end)), all: /都|全部|通通|統統|整個|前面|上面/.test(t.slice(0, end)), bare: false, what: "", rest: "", ...more } : null);
+  let at = 0, end = 0;
+  while (at < t.length) {
+    const s = t.slice(at), hit = [["off", T_OFF], ["no", T_NO], ["wait", T_WAIT], ["oops", T_OOPS]].map(([k, re]) => [k, re.exec(s)]).find(([, m]) => m), um = hit ? null : T_UM.exec(s);
+    if (!hit && !um) break;
+    if (um) { at += um[0].length; continue; }
+    const [k, m] = hit, left = s.slice(m[0].length);
+    if (k === "no" && KEEPS.test(left)) return null;      // 「不要取消」「不用停」是叫它照做
+    at += m[0].length; got[k] = true; end = at;
+    if (!left || allTurn(left)) continue;
+    if (k === "no") return out({ what: left });
+    if (k === "off" && /取消|撤|收回|停/.test(m[0])) return out({ what: left.replace(/^(?:掉|了|一下)+/, "") });      // 「取消發文」
+  }
+  return at >= t.length ? out({ bare: true }) : out({ rest: t.slice(end).replace(/^(?:[啊欸喔哦嗯呃啦了那就]|我(?:是|的?意思是)(?:說|要)?)+/, "") });
+}
+/** 「幫我算運費，算了跟我說」：算好了再跟我說，不是不算了 */
+export const counted = (prev, t) => /算/.test(String(prev || "").replace(/算了/g, "")) && /^算(?:了|完|好)(?:再|之後|以後|就|先)*(?:跟|告訴|給|傳|貼|報|回|寄|發|通知|列|記)/.test(String(t || ""));
+/** 剩下的全部都是改主意的字、語氣字 */
+function allTurn(s) {
+  for (let m; s; s = s.slice(m[0].length)) if (!(m = [T_OFF, T_NO, T_WAIT, T_OOPS, T_UM].map((re) => re.exec(s)).find(Boolean))) return false;
+  return true;
+}
+// 「退給小美算了」是就這樣吧、還是不要退了，聽不出來。「如果不要就算了」「打算了」「算了一下」不是
+const MAYBE_OFF = /(?:^|[^就計打預換結清核估盤合划劃總推試驗不失勝])算了(?:吧|啦|喔|好了)*$/, TELL_HIM = new RegExp(`^(?:幫我|請|麻煩|先|再|順便|然後|你)*(?:(?:跟|和|向|對|回覆?|告訴|通知|轉告|提醒|問|私訊|傳訊息給)(?:一下)?[^，,]{1,5}?(?:說|講|回覆?)?(?:一聲|一下)?|${WHO}[^，,]{0,4}?(?:說|講|問|回|表示|覺得))$`);
+const RID_OF = /^(?!.*的$)[^，,]*(?:刪|丟|清掉|清空|下架)[^，,的]{0,10}(?:不要了|不用了)[啦喔]*$/;      // 「刪掉舊檔案不要了」：是為什麼要刪，還是不要刪了
+/** 聽得出他改了主意、可是聽不出要怎麼改（「匯三萬給廠商，等等」「…，不對」「退給小美算了」）：回傳他說的那幾個字，收不回來的先問他。沒有就是空的 */
+export function unsettled(text) {
+  const parts = String(text || "").split(/[，,。；;！!\n…～~]+/).map((x) => x.trim()).filter(Boolean);
+  for (const [i, c] of parts.entries()) {
+    const t = i && !counted(parts[i - 1], c) && !TELL_HIM.test(parts[i - 1]) && !/如果|要是|的話|萬一/.test(parts[i - 1]) ? turnOf(c) : null;
+    if (t && (t.oops || t.bare)) return c;
+    if (!turnOf(c) && !NOT_TURN.test(c)) { if (MAYBE_OFF.test(c)) return "算了"; if (RID_OF.test(c)) return "不要了"; }
+  }
+  return "";
+}
