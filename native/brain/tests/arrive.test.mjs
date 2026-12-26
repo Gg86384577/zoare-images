@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,25 @@ test("連結帶他去某一頁：還在打開時點的不會不見、打到一�
     execFileSync(SWIFTC, [at("../../ios/Shared/Arrive.swift"), at("../../ios/Shared/JSON.swift"), at("./arrivecheck/main.swift"), "-o", join(box, "arrivecheck")], { stdio: "pipe" });
     const got = execFileSync(join(box, "arrivecheck"), { input: want.map(([q]) => q.join("\t") + "\n").join("") }).toString().trim().split("\n");
     assert.deepEqual(got, want.map((w) => w[1]));
+  } catch (e) { if (e.stderr?.length) console.error(e.stderr.toString().slice(0, 4000)); throw e; } finally { rmSync(box, { recursive: true, force: true }); }
+});
+
+test("真的跑一遍 Shell 換頁那一段：打到一半的還在、看過的清掉、連著點去後面那一個", { skip: has ? false : "這台電腦沒有 Swift" }, () => {
+  const shell = swift("Shared/Shell.swift"), cut = (from, to) => { const a = shell.indexOf(from), b = shell.indexOf(to, a); assert.ok(a > 0 && b > a, `Shell.swift 裡找得到這一段：${from}`); return shell.slice(a, b); };
+  const nav = readFileSync(at("./arrivecheck/nav.swift"), "utf8").replace("//@@ROUTE@@", () => cut("struct Route: Hashable", "\n/// 跳出來的一句話")).replace("    //@@NAV@@", () => cut("    /// 已經在裡面了：問大腦這個連結要去哪", "    /// 先把那一頁的內容問好放著"));
+  assert.ok(!nav.includes("@@"), "兩段都換上真的程式了");
+  const box = mkdtempSync(join(tmpdir(), "navcheck-"));
+  try {
+    writeFileSync(join(box, "main.swift"), nav);
+    execFileSync(SWIFTC, ["-swift-version", "5", at("../../ios/Shared/Arrive.swift"), at("../../ios/Shared/JSON.swift"), join(box, "main.swift"), "-o", join(box, "navcheck")], { stdio: "pipe" });
+    assert.deepEqual(JSON.parse(execFileSync(join(box, "navcheck"), { timeout: 60000 }).toString()), [
+      ["後五碼", "me：", "me：orders、order A1", "me："],
+      ["別張單", "me：order A1、order B2", "me：order A1、order B2", "me：order A1、order B2"],
+      ["許願", "me：", "me：wish", "me：wish、wish", "me：wish、wish"],
+      ["開著的面板", "browse：", "me：orders、order A1", "me："],
+      ["結帳", "me：", "cart：checkout", "cart："],
+      ["連點兩個", "browse：", "browse："],
+    ]);
   } catch (e) { if (e.stderr?.length) console.error(e.stderr.toString().slice(0, 4000)); throw e; } finally { rmSync(box, { recursive: true, force: true }); }
 });
 
