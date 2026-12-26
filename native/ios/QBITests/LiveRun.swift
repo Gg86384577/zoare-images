@@ -214,8 +214,12 @@ import XCTest
     }
     /// 換分頁。往下滑過的時候分頁列會縮起來，往回滑就出來；在裡面的頁沒有分頁列，要先退出來
     @discardableResult private func tab(_ name: String) -> Bool {
-        root()
-        let b = app.tabBars.buttons[name]
+        let came = root(), b = app.tabBars.buttons[name]
+        if came {          // 剛從裡面那一頁退回來：分頁列要自己攤開，客人才按得到（付完款退回購物車，只剩一格的那一次）
+            let t = Date()
+            while !(b.exists && b.isHittable), Date().timeIntervalSince(t) < 5 { pause(0.4) }
+            if !(b.exists && b.isHittable) { _ = lost("退回第一頁，分頁列沒有自己攤開，按不到「\(name)」") }
+        }
         for _ in 0..<8 where !(b.exists && b.isHittable) {
             // iOS 26 的分頁列往下滑過會縮成只剩目前這一格（寫著「已收合」），按它一下會整個展開。停在最上面時往回滑不會動，所以先按
             let small = app.tabBars.buttons.matching(NSPredicate(format: "value == %@", argumentArray: ["已收合"])).firstMatch
@@ -227,16 +231,18 @@ import XCTest
         root()          // 那個分頁裡還疊著剛剛看的那一頁：退到第一頁
         return true
     }
-    /// 一直按左上角，退到有分頁列的那一頁
-    private func root() {
+    /// 一直按左上角，退到有分頁列的那一頁。真的有退才回答 true
+    @discardableResult private func root() -> Bool {
+        var came = false
         for _ in 0..<5 {
             let back = app.buttons["BackButton"]
-            if back.exists, back.isHittable { back.tap(); pause(0.9); continue }
-            if app.tabBars.firstMatch.exists { return }
+            if back.exists, back.isHittable { back.tap(); came = true; pause(0.9); continue }
+            if app.tabBars.firstMatch.exists { return came }
             let navBack = app.navigationBars.buttons.firstMatch
-            guard navBack.exists, navBack.isHittable else { return }
-            navBack.tap(); pause(0.9)
+            guard navBack.exists, navBack.isHittable else { return came }
+            navBack.tap(); came = true; pause(0.9)
         }
+        return came
     }
     private func write(_ text: String, _ f: XCUIElement) {
         guard f.waitForExistence(timeout: 6) else { _ = lost("找不到可以打字的格子"); return }
