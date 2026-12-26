@@ -35,7 +35,12 @@ tools/
   build.mjs       打包大腦、商品資料、照片
   shots.sh        在 Mac 上編好、打開模擬器、一頁一頁拍照（要拍哪些：shots.txt、shots-desk.txt）
   live.mjs        給模擬器連的伺服器：跟線上同一份程式、同一份商品檔，資料放記憶體
+  ship.sh         在 Mac 上把商城打包、簽名、送到 App Store Connect
+  store.mjs       自動填 App Store Connect：登記、介紹、截圖、分級、審查說明、給自己人試、送審
   fonts.py        重做字型檔
+store/
+  zoare/          商城在 App Store 上的名字、介紹、關鍵字、審查說明、截圖、「App 隱私」要勾什麼
+  run.txt         要雲端的 Mac 做哪幾步（改了才會跑）
 ```
 
 `Common`、`Shared`、`Zoare`… 都是跟著資料夾走的：加一個 `.swift` 檔不用改專案檔。
@@ -73,7 +78,10 @@ tools/shots.sh              # 在 Mac 上：全部拍一輪；tools/shots.sh 'q-
 
 1. Apple Developer Program（要本人申請），建好兩個 Bundle id 和它們的 App Group、Sign in with Apple。
 2. 登入：Google 的 Web Client ID、LINE Developers 填 iOS 的 Bundle id。
-3. App Store Connect 的 API 金鑰放進 GitHub 的 Secrets，才能從 GitHub 送到 TestFlight。
+3. App Store Connect 的 API 金鑰（團隊金鑰、角色「管理」）放進 GitHub 的 Secrets，才能從 GitHub 送上去（`.github/workflows/store.yml`）。一共三個，都**不要寫進這個 repo**：
+   `ASC`＝把 `{"id":"金鑰 ID","issuer":"Issuer ID","key":".p8 檔的內容"}` 做成 base64；`REVIEW_CODE`＝審查登入的代碼；`REVIEW_WHO`＝`{"first":"名","last":"姓","phone":"+886…","mail":"…"}`。
+   然後在 `store/run.txt` 寫要做哪幾步，推上去就會跑：`登記`、`上傳`、`填資料`、`自己人`、`送審`、`狀態`；`試編` 不用帳號，只打包、檢查。
+   Apple 規定只能在網頁上做的：建 app 那一筆、「App 隱私」、內容版權、歐盟商家身分、同意條款。缺哪一樣，跑的時候會說去哪一頁按什麼。
 4. 給審查的人用的登入做好了：登入頁最下面的「App Review 登入」，打代碼就進去，是一位 VIP，有兩張寄到的示範訂單。他做的每一件事都放在另外一區，動不到真的訂單、不傳 LINE（伺服器的 `app-review.js`；設定是 `wrangler.jsonc` 的 `APP_REVIEW`、`APP_REVIEW_UNTIL`，拿掉就沒有這個入口）。
    代碼填在 App Store Connect 的審查資料，**不要寫進這個 repo**；要換一組：`node tools/review-code.mjs`。過期那天之後送審會進不去，先把日期往後延。
    隱私權政策的網頁（`/app/privacy`、`/desk/privacy`）和客服網頁（`/app/support`，App Store 一定要填）都做好了，寫在伺服器的 `app-legal.js`；老闆看過再填進 App Store Connect。

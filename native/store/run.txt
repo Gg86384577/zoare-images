@@ -1,0 +1,2 @@
+# 要雲端的 Mac 做哪幾步，照順序寫在下面（看 .github/workflows/store.yml）。改了這個檔案、推上去就會跑
+試編

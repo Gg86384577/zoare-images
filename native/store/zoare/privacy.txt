@@ -1,0 +1,15 @@
+App Store Connect 的「App 隱私」（App Privacy）只能在網頁上填，Apple 沒有開放自動填。照這裡勾，跟 ios/Zoare/PrivacyInfo.xcprivacy、隱私權政策寫的一樣。
+
+1. 開始使用（Get Started）→「是，我們會從這個 App 收集資料」（Yes, we collect data from this app）
+2. 勾這 9 個：
+Contact Info：Name
+Contact Info：Phone Number
+Contact Info：Physical Address
+Contact Info：Other User Contact Info
+Financial Info：Payment Info
+User Content：Photos or Videos
+User Content：Other User Content
+Identifiers：User ID
+Purchases：Purchase History
+3. 每一個都填一樣的：用途只勾 App Functionality；連結到使用者的身分選 Yes；用來追蹤選 No
+4. 右上角按「發布」（Publish）

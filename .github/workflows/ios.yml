@@ -3,7 +3,7 @@ name: iPhone app
 on:
   push:
     branches: ["claude/modest-feynman-4vc1t7"]
-    paths: ["native/**", "app/js/**", "app/data/**", ".github/workflows/ios.yml"]
+    paths: ["native/**", "app/js/**", "app/data/**", ".github/workflows/ios.yml", "!native/store/run.txt", "!native/store/zoare/shots/**"]
   workflow_dispatch:
 permissions:
   contents: read

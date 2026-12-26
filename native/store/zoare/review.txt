@@ -1,0 +1,22 @@
+ZOARÉ sells physical goods (stationery, toys, accessories, clothing) that we order from Japan, Korea and China and send to customers in Taiwan. The app is in Traditional Chinese and is offered in Taiwan only.
+
+HOW TO SIGN IN
+1. On the first screen, tap the small line "App Review 登入" at the bottom.
+2. Type the password given above as the code (代碼) and tap 登入. The user name is not used.
+You get a full demo account with two delivered sample orders. It does not expire. You can place and cancel orders, send a request (許願) and delete the account. All of it stays in a separate review area: no real order is created and nobody is charged. This line is only for App Review. Customers sign in with LINE, Google or Apple.
+
+WHY SIGN-IN COMES FIRST
+We sell at wholesale terms: the price and the minimum quantity depend on the customer, so the catalogue can only be shown after sign-in.
+
+PAYMENT
+Only physical goods are sold (guideline 3.1.3(e)). After placing an order, the customer pays us by bank transfer or LINE Pay and types the last five digits of the transfer into the order. The app has no in-app purchase, sells no digital content and no subscription.
+我的會員 (My membership) only shows the wholesale terms a customer already has. The app does not sell it and does not say or link to where it can be bought.
+
+我的商城 (My store)
+This tab is only for customers who already run a small store with us. They prepare the storefront they share with their own customers. A storefront opens in a web browser, not in this app, and the app never shows one customer's store to another. Every storefront page has a report link (檢舉這家店), and we can take a storefront offline at once.
+
+DELETING THE ACCOUNT
+我的 (the last tab), scroll to the bottom, 刪除帳號. Without a paid and unfinished order the account is deleted at once. If something is still on its way to the customer, the request is registered and the account is deleted automatically two weeks after the last parcel has been sent.
+
+PERMISSIONS
+The app asks for no permission. Photos (for a request, or for the customer's own store) are chosen in the system picker. News about an order is shown inside the app; customers who sign in with LINE also get it from our LINE account.
