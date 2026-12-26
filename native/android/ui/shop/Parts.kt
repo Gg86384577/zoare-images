@@ -116,13 +116,17 @@ import kotlin.math.hypot
     H(10, Modifier.fillMaxWidth()) { left?.invoke(this); Btn(label, Kind.INK, Modifier.weight(1f), tall = true, wide = true, on = ok) { go(HapticFeedbackType.Confirm); add() } }
 }
 
-/** 右上角：購物車、分享、收藏 */
-@Composable fun RowScope.ProductTools(id: String, fav: Boolean, share: Share?) {
-    val shell = LocalShell.current; val n = (shell.badges["cart"] ?: 0).coerceAtLeast(0); Tick(fav, HapticFeedbackType.ToggleOn)
+/** 右上角的購物車，上面有幾樣 */
+@Composable fun CartTool() {
+    val shell = LocalShell.current; val n = (shell.badges["cart"] ?: 0).coerceAtLeast(0)
     Box {
         RoundIcon("cart", "購物車，$n 樣") { shell.toTab("cart") }
         if (n > 0) T("$n", slim(11), Paper, Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).background(StampRed, CircleShape).padding(horizontal = 5.dp, vertical = 1.dp).clearAndSetSemantics {}, max = 1)
     }
+}
+/** 右上角：購物車、分享、收藏 */
+@Composable fun RowScope.ProductTools(id: String, fav: Boolean, share: Share?) {
+    val shell = LocalShell.current; Tick(fav, HapticFeedbackType.ToggleOn); CartTool()
     if (share != null) RoundIcon("share", "分享") { if (share.real) shell.kit.share("${share.name}\n${share.url}") else shell.say("示範版的連結還不能打開。正式版會直接分享這個商品", "eye") }
     RoundIcon("heart", if (fav) "取消收藏" else "收藏", fill = fav) { shell.run("fav", argsOf("id" to id)) }
 }

@@ -18,7 +18,8 @@ import org.jetbrains.skia.Image
 import tw.zoare.mall.brain.*
 
 // 自己點畫面：真的按按鈕、打字、往下捲，從頭買到付款，每一步看畫面上寫的對不對。
-//   java @look/build/walk.txt <出錯的時候畫面存哪> [只跑名字裡有這個的（正規表示式）]
+//   java [-Dlive=1] @look/build/walk.txt <出錯的時候畫面存哪> [只跑名字裡有這個的（正規表示式）]
+//   -Dlive=1＝動畫也開著走（跟真的手機一樣）；沒寫就是關掉動畫，比較快
 
 class Off(text: String) : Exception(text)
 /** 畫面的那一條執行緒（安卓的主執行緒也是這樣一件一件排） */
@@ -47,9 +48,21 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
         t.waitForIdle()
     }
     private fun SemanticsNode.unclippedBounds() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
-    private fun node(s: String, nth: Int, live: Boolean): SemanticsNode { wait("看不到可以按的「$s」", 10) { find(s, live).size > nth }; return find(s, live)[nth] }
+    /** nth＝第幾個，-1 是最後一個（面板上的在最後面） */
+    private fun node(s: String, nth: Int, live: Boolean): SemanticsNode { wait("看不到可以按的「$s」", 10) { find(s, live).size > nth.coerceAtLeast(0) }; return find(s, live).let { if (nth < 0) it.last { n -> words(n).any { x -> x == s } } else it[nth] } }
     /** 按下去：真的一根手指碰那個位置（被別的東西蓋住就會按到別的） */
     fun tap(s: String, nth: Int = 0) { bring(node(s, nth, true)); val b = node(s, nth, true).unclippedBounds(); touch(b.center) }
+    /** 按住不放一會兒 */
+    fun hold(s: String, ms: Long, nth: Int = 0) { bring(node(s, nth, true)); val at = node(s, nth, true).unclippedBounds().center; t.onAllNodes(isRoot()).onFirst().performTouchInput { down(at); advanceEventTime(ms); up() }; t.waitForIdle() }
+    /** 手指按著這一條，從 from 拉到 to（0 最左、1 最右） */
+    fun drag(s: String, from: Float, to: Float) {
+        bring(look(s)); val b = look(s).unclippedBounds()
+        fun at(k: Float) = Offset(b.left + b.width * k, b.center.y)
+        t.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(at(from), at(to), 400) }; t.waitForIdle()
+    }
+    /** 讓時間過去（計時的東西照著走） */
+    fun pass(ms: Long) { t.mainClock.advanceTimeBy(ms); t.waitForIdle() }
+    private fun look(s: String): SemanticsNode { wait("看不到「$s」", 10) { has(s) }; return find(s).first() }
     private fun touch(at: Offset) { t.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; t.waitForIdle() }
     fun type(label: String, text: String, nth: Int = 0) { bring(node(label, nth, true)); val n = node(label, nth, true); val set = n.config.getOrNull(SemanticsActions.SetText)?.action ?: throw Off("「$label」不是可以打字的"); touch(n.unclippedBounds().center); t.runOnUiThread { set(androidx.compose.ui.text.AnnotatedString(text)) }; t.waitForIdle() }
     /** 照片存起來（出錯的時候看） */
@@ -70,7 +83,7 @@ internal class Trip(val name: String, val run: Walker.() -> Unit)
     try {
         runSkikoComposeUiTest(Size(W * K, H * K), Density(K)) {
             val shell = Shell(desk, scope, TABS.map { it.first }, false) { hear -> Brain(desk, null, true, hear) }; val pics = Pics(desk, shell::picture); val w = Walker(this, shell, desk)
-            setContent { CompositionLocalProvider { App(shell, pics, Edges(47.dp, 24.dp), still = true) } }
+            setContent { CompositionLocalProvider { App(shell, pics, Edges(47.dp, 24.dp), still = System.getProperty("live") == null) } }
             try { x.run(w); fault?.let { throw it } } catch (e: Throwable) { said = (e as? Off)?.message ?: "$e\n${e.stackTrace.filter { "zoare" in it.className }.take(5).joinToString("\n")}"; try { w.shot(File(to, "✗${x.name}.png")) } catch (_: Throwable) {} }
             shell.brain.close()
         }
@@ -80,7 +93,8 @@ internal class Trip(val name: String, val run: Walker.() -> Unit)
 
 // ---------- 走哪幾趟 ----------
 private fun Walker.login() { see("用 LINE 登入"); tap("用 LINE 登入"); see("找商品", secs = 20) }
-private fun Walker.add(id: String, times: Int) { go("product", "id" to id); see("加入（"); repeat(times) { tap("多一組") }; tap("加入（"); see("已加入") }
+private val NAMES = mapOf("p031" to "牛仔布蝴蝶結掛件", "p079" to "校車造型面紙套")
+private fun Walker.add(id: String, times: Int) { go("product", "id" to id); until("換到「$id」那一頁") { all().any { NAMES.getValue(id) in it } }; pass(600); see("加入（"); repeat(times) { tap("多一組") }; tap("加入（"); see("已加入") }
 internal val TRIPS = listOf(
     Trip("批發買到付款") {
         login(); go("product", "id" to "p031"); see("加入（3 件）"); tap("多一組"); see("加入（6 件）"); tap("加入（6 件）"); see("已加入 6 個"); tap("去看看"); see("還差 15 件", "湊單組 F7", "拿掉 牛仔布蝴蝶結掛件")
@@ -127,10 +141,40 @@ internal val TRIPS = listOf(
         type("運費金額（元）", "438"); tap("LINE Pay"); tap("開運費單，去付款"); see("等你付運費", "收款方", "填 LINE Pay 交易號碼最後 5 個數字"); type("帳號後五碼", "54321"); tap("回報付款"); see("核對中"); back(); see("到台灣了"); check(!has("運費金額（元）"), "開好運費單，面板沒有收起來")
     },
     Trip("選寄法") {
-        login(); go("orders"); see("等你選寄法"); tap("選寄法"); see("先到的要先寄嗎？"); tap("先寄"); println(all().joinToString("｜"))
+        login(); go("orders"); see("等你選寄法"); tap("選寄法"); see("先到的要先寄嗎？"); tap("先寄"); see("會先寄出"); tap("等齊再寄"); gone("會先寄出"); println(whole().filter { "寄" in it }.joinToString("｜").take(700)); back(); println(all().filter { "寄" in it }.joinToString("｜"))
     },
     Trip("取消訂單") {
         login(); go("orders"); see("待付款"); tap("去付款"); see("等你付款"); tap("取消這張訂單"); see("還沒付款的訂單可以自己取消"); tap("先留著"); gone("先留著"); check(has("等你付款"), "按了先留著，單卻不見了")
         tap("取消這張訂單"); see("先留著"); tap("取消訂單"); gone("先留著"); see("已取消", "這張訂單取消了"); check(!has("取消這張訂單"), "取消了還能再取消一次")
+    },
+    Trip("按住一直加") {
+        login(); go("product", "id" to "p031"); see("加入（3 件）"); hold("多一組", 1600); val n = whole().first { it.startsWith("加入（") }.filter(Char::isDigit).toInt(); check(n >= 12 && n % 3 == 0, "按住不放只加到 $n 件"); Thread.sleep(300); pass(1500); see("加入（$n 件）")
+    },
+    Trip("湊單進度") {
+        login(); tap("我的，2"); see("湊單狀況", "湊單組 E3"); tap("看每一組"); see("日本廠商要整批訂", "你的單在這幾組", "其他湊單組", "少量叫貨"); tap("湊單組 E3"); see("快滿了，再一點點", "寶可夢 全明星系列 耿鬼"); tap("寶可夢 全明星系列 耿鬼"); until("沒有打開商品") { shell.path.lastOrNull()?.name == "product" }; gone("快滿了，再一點點")
+        back(); see("其他湊單組"); tap("湊單組 H8"); see("72%", "史努比 盲盒方形收納包 史努比＆貝兒"); check(!has("其他湊單組"), "面板打開了，旁白還念得到後面那一頁"); tap("關閉"); gone("72%", 5); see("其他湊單組")
+    },
+    Trip("會員方案") {
+        login(); tap("我的，2"); tap("會員方案"); see("你現在是一般會員。", "每個月買幾件", "NT$1,500"); drag("每個月買幾件", 0.31f, 0.62f); gone("NT$1,500"); see("NT$1,000", "VIP")
+        tap("一般會員・續約一個月"); see("一般會員", "NT$100"); tap("包月"); see("一般會員＋素材包", "NT$499"); tap("加入購物車"); see("在車裡了", "去購物車結帳"); tap("去購物車結帳"); until("沒有到購物車") { shell.tab == "cart" }; see("一般會員", "素材包")
+    },
+    Trip("許願") {
+        login(); go("wish"); see("哪一區的商品？", "例如 30"); tap("送出許願"); see("請填大概想批幾個"); check(shell.path.last().name == "wish", "沒填好就送出去了"); tap("各國代購"); see("想從哪一國買？", "大概想買幾個？"); tap("韓國"); tap("5 個"); gone("請填大概想批幾個"); tap("這個月內"); type("想要什麼商品？", "韓國 便利商店 限定小熊"); tap("送出許願"); see("我的許願（4）", "韓國 便利商店 限定小熊", "大概 5 個・這個月內訂")
+        tap("拿掉"); see("拿掉這個許願？"); tap("留著"); gone("拿掉這個許願？"); see("韓國 便利商店 限定小熊"); tap("拿掉"); see("拿掉這個許願？"); tap("拿掉", -1); gone("韓國 便利商店 限定小熊"); see("我的許願（3）"); tap("再許一個願"); see("例如 30"); check(!has("韓國 便利商店 限定小熊"), "上一次打的字還在")
+    },
+    Trip("怎麼買") {
+        login(); go("help"); see("買一次東西，會經過四步", "選商品"); tap("各國代購"); see("先付第一筆"); tap("運費"); see("運費到貨才知道"); tap("5"); see("NT$1,538"); tap("4"); see("NT$1,638"); tap("找我們"); see("還是不確定？直接問"); tap("會員"); see("你現在")
+    },
+    Trip("換顏色") {
+        login(); tap("我的，2"); see("現在是 番茄紅"); val was = shell.theme.id; tap("檸檬黃"); see("現在是 檸檬黃"); check(shell.theme.id != was, "顏色沒有換"); tap("自己調"); see("左右滑選顏色"); drag("顏色", 0.2f, 0.7f); until("自己調的顏色沒有換上去") { shell.theme.id.startsWith("c:") }; val mine = shell.theme.id; tap("沉穩"); until("濃淡沒有換") { shell.theme.id != mine && shell.theme.id.endsWith("deep") }; tap("番茄紅"); see("現在是 番茄紅")
+    },
+    Trip("登入方式") {
+        login(); tap("我的，2"); tap("登入方式"); see("主要的登入方式", "加上 Apple", "加上 Google"); tap("加上 Apple"); gone("主要的登入方式"); see("示範：正式版會去 Apple 登入"); pass(4000); gone("示範：正式版會去 Apple 登入"); tap("登入方式"); see("主要的登入方式", "拿掉 Apple"); tap("拿掉 Apple"); see("拿掉 Apple？", "會是另一個新的帳號"); tap("先不要"); see("加上 Google"); tap("拿掉 Apple"); see("先不要"); tap("拿掉", -1); gone("主要的登入方式"); see("Apple"); pass(5000); tap("登入方式"); see("加上 Apple"); check(!has("拿掉 Apple"), "拿掉了還在")
+    },
+    Trip("刪除帳號") {
+        login(); tap("我的，2"); tap("刪除帳號"); see("正式版會永久刪除你的帳號和資料"); tap("先不要"); gone("正式版會永久刪除你的帳號和資料"); check(shell.stage == Shell.Stage.Inside, "按了先不要，卻登出了"); tap("刪除帳號"); see("正式版會永久刪除你的帳號和資料"); tap("刪除帳號", -1); see("再按一次，確定刪除"); check(shell.stage == Shell.Stage.Inside, "只按一次就刪掉了"); tap("再按一次，確定刪除"); see("用 LINE 登入", secs = 20)
+    },
+    Trip("換身分、重設、看封面") {
+        login(); tap("我的，2"); see("切換身分"); tap("VIP", -1); see("現在用「VIP」看", "已切換成VIP"); tap("重設示範資料"); see("重設示範資料？"); tap("重設"); see("已重設", "現在用「一般會員」看"); tap("看還沒登入的封面"); see("用 LINE 登入")
     },
 )

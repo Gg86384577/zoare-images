@@ -78,7 +78,7 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
         }
     }
 }
-/** 再問一次的小視窗。no 是空的就只有一顆按鈕；danger＝真的要刪掉的 */
+/** 再問一次的小視窗。no 是空的就只有一顆按鈕；danger＝真的要刪掉的。先做 yes 才關：yes 裡面常常要看「剛剛問的是哪一個」，關了就沒了 */
 @Composable fun Asks(ask: Sure?, danger: Boolean = false, close: () -> Unit, yes: () -> Unit) {
     if (ask == null) return
     Lifted({ close(); true }) {
@@ -88,7 +88,7 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
             Column(Modifier.padding(36.dp).widthIn(max = 340.dp).graphicsLayer { scaleX = 0.9f + 0.1f * at.value; scaleY = scaleX; alpha = at.value.coerceIn(0f, 1f) }.glass(RoundedCornerShape(26.dp), 0.88f, 24.dp).pointerInput(Unit) { detectTapGestures {} }.padding(22.dp).semantics { paneTitle = ask.title }, Arrangement.spacedBy(10.dp)) {
                 Title(ask.title, 21)
                 if (ask.text.isNotEmpty()) T(ask.text, tWord, Ink3)
-                H(10, Modifier.padding(top = 8.dp)) { if (ask.no.isNotEmpty()) Btn(ask.no, Kind.SOFT, Modifier.weight(1f), wide = true, run = close); Btn(ask.yes, if (danger) Kind.STAMP else Kind.INK, Modifier.weight(1f), wide = true) { close(); yes() } }
+                H(10, Modifier.padding(top = 8.dp)) { if (ask.no.isNotEmpty()) Btn(ask.no, Kind.SOFT, Modifier.weight(1f), wide = true, run = close); Btn(ask.yes, if (danger) Kind.STAMP else Kind.INK, Modifier.weight(1f), wide = true) { yes(); close() } }
             }
         }
     }

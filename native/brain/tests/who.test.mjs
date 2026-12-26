@@ -15,8 +15,8 @@ const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL =
 const fits = (name, v) => assert.deepEqual(misfit(ALL, name, v), [], name);
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** 一支手機，畫面那一邊照 Swift 做的：signIn → 登入視窗 → signBack → 重新打開或合在一起 */
-function app(s, kept = {}) {
-  const p = phone({ kept, conf: { live: HOST }, net: s.net });
+function app(s, kept = {}, more = {}) {
+  const p = phone({ kept, conf: { live: HOST, ...more }, net: s.net });
   const me = () => String(kept.zo_t || "").split(".")[0], user = () => p.view("me");
   const open = async () => { p.told.length = 0; p.now = await p.boot(); fits("Opening", p.now); return p.now; };
   /** 剛剛要他重新打開（登入、登出、合好了）的話就打開 */
@@ -40,6 +40,17 @@ test("第一次打開：封面照伺服器開了哪幾種；沒開 Google、Appl
   const b = app(server({ ways: false })); await b.open(); assert.deepEqual(b.cover().ways.map((w) => w.way), ["line"]); b.p.off();
   // 有登入過、這次沒有網路：不是要他重新登入
   const s = server(), c = app(s, { zo_t: await s.token() }); s.how = () => "dead"; await c.open(); assert.equal(c.p.now.login, true); assert.ok(c.cover().retry); assert.ok(c.me()); s.how = () => ""; await c.open(); assert.equal(c.p.now.login, false); c.p.off();
+});
+
+test("安卓：Apple 是打開網頁登入，不是手機自己跳出來；沒有小工具那一列，也沒有審查用的代碼", async () => {
+  const s = server({ review: true }), a = app(s, {}, { phone: "droid" }), i = app(s); await a.open(); await i.open();
+  assert.deepEqual(a.cover().ways.map((w) => w.way), ["line", "google"]);          // 網頁的 Apple 登入還沒設定好：不出現
+  assert.equal(a.cover().code, null); assert.ok(i.cover().code); assert.deepEqual(i.cover().ways.map((w) => w.way), ["line", "apple", "google"]); i.p.off();
+  s.env.APPLE_WEB_ID = "tw.test.web"; await a.open(); await nap(60); assert.deepEqual(a.cover().ways.map((w) => w.way), ["line", "apple", "google"]);
+  const t = await a.p.act("signIn", { way: "apple" }); assert.equal(t.nonce, undefined);
+  const to = new URL((await s.serve(new Request(t.open))).headers.get("location")); assert.equal(to.host, "appleid.apple.com"); assert.equal(to.searchParams.get("client_id"), "tw.test.web");
+  const r = await s.serve(new Request(`${HOST}/shop/auth/apple/back`, { method: "POST", body: new URLSearchParams({ state: to.searchParams.get("state"), id_token: await jwt("apple", "sub-7", to.searchParams.get("nonce"), { aud: "tw.test.web" }) }) }));
+  await a.back({ url: r.headers.get("location") }); assert.match(a.me(), /^A[0-9a-f]{32}$/); assert.ok(a.user().settings.length > 2); assert.ok(!a.user().settings.some((x) => x.id === "widgets")); a.p.off();
 });
 
 test("Google：第一次進來問以前用 LINE 買過嗎；說買過就去 LINE 登入，回來直接接上，不用再問", async () => {

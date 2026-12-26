@@ -2,7 +2,7 @@
 // 要說的話用網頁版那一份（app/js/data/who.js、notes.js），跟伺服器講話用 app/js/live/who.js、shop.js。跟網頁版不一樣的只有「怎麼去登入」：
 //   signIn { way, want }   want：in 登入｜join 接在現在這個帳號上｜old 他說以前用 LINE 買過
 //      → { open }    Google、LINE：Swift 用系統的登入視窗打開這個網址，回來的 zoare://login?… 交給 signBack
-//      → { nonce }   Apple：手機自己跳出來（Face ID），拿到的憑證交給 signBack
+//      → { nonce }   Apple：iPhone 自己跳出來（Face ID），拿到的憑證交給 signBack。安卓沒有這個，跟 Google 一樣走 { open }
 //      → { say }     示範版：不會真的去登入，只說一句
 //   signBack { url }｜{ apple: { id, code, name } }｜{ stop: true } 他自己關掉了
 //      → { open: true } 重新打開 app 就進去了｜{ join: true } 接著看要不要合在一起（joinLook）｜{ say } 沒有成功，為什麼
@@ -21,6 +21,8 @@ import { plain } from "../../../app/js/data/sells.js";
 import { mine as each } from "../mine.js";
 
 const server = () => import("../../../app/js/live/shop.js");
+/** 安卓：用 Apple 登入是打開網頁（伺服器那邊照網頁版的設定）；沒有小工具；沒有 App Store 審查用的代碼 */
+const DROID = globalThis.ZO_CONF?.phone === "droid";
 /** 沒收到回應、太多人：再按一次就好；其他的是真的不行 */
 const again = (e) => !!(e.net || e.data?.busy);
 
@@ -37,7 +39,7 @@ export function knowWays() {
   const all = [...WAYS.map((w) => w[0]), "code"], known = localStorage.getItem(KNOWN);
   const use = (list) => { const on = all.filter((w) => w === "line" || list.includes(w)); LIVE.ways = on.filter((w) => w !== "code"); LIVE.code = on.includes("code"); return on.join(" "); };
   const was = use((known || "").split(" "));
-  const asking = ask("/shop/auth/ways?app=1", { ms: 8000 }).then((r) => { const now = use(all.filter((w) => r[w])); localStorage.setItem(KNOWN, now); if (now !== was) globalThis.ZO_CHANGED(); }).catch(() => { /* 連不上：封面會另外說 */ });
+  const asking = ask(DROID ? "/shop/auth/ways" : "/shop/auth/ways?app=1", { ms: 8000 }).then((r) => { const now = use(all.filter((w) => r[w])); localStorage.setItem(KNOWN, now); if (now !== was) globalThis.ZO_CHANGED(); }).catch(() => { /* 連不上：封面會另外說 */ });
   return known ? null : Promise.race([asking, wait(2500)]);
 }
 /** 給 App Store 審查的人：寫清楚是給誰的，一般客人才不會以為自己少了一組代碼 */
@@ -68,8 +70,8 @@ export function noteBoard() {
   const list = listNotes().filter((n) => held().has(n.id));
   return list.length ? { label: NOTE_SAY.fresh, list: list.slice(0, TOP).map(noteOf), more: list.length > TOP ? NOTE_SAY.more(list.length - TOP) : null } : null;
 }
-/** 「我的」最下面的設定。小工具只有手機 app 有，網頁版沒有這一列 */
-export const settings = () => { const u = session.get().user; return [{ id: "widgets", title: "小工具", text: "放在桌面上" }, ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, bye: u.bye })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
+/** 「我的」最下面的設定。小工具只有 iPhone 的 app 有，網頁版和安卓沒有這一列 */
+export const settings = () => { const u = session.get().user; return [...(DROID ? [] : [{ id: "widgets", title: "小工具", text: "放在桌面上" }]), ...settingsRows({ live: !!LIVE, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, bye: u.bye })].map(({ id, title, text }) => ({ id, title, text: text || "" })); };
 
 export const whoViews = {
   cover,
@@ -89,7 +91,7 @@ export const whoActs = {
     if (!WAYS.some((w) => w[0] === way)) return null;
     if (!LIVE) return { say: want === "old" ? demoOld() : demoAdd(way) };
     const c = await door.half(way, want === "in" ? "in" : "join");
-    return way === "apple" ? { nonce: c } : { open: at(`/shop/auth/${way}?${new URLSearchParams({ c, app: "1" })}`) };
+    return way === "apple" && !DROID ? { nonce: c } : { open: at(`/shop/auth/${way}?${new URLSearchParams({ c, app: "1" })}`) };
   },
   signBack: async ({ url = "", apple = null, stop = false }) => {
     if (stop) { door.forget(); return null; }

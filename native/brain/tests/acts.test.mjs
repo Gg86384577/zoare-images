@@ -26,6 +26,12 @@ test("加減數量：照一組幾個、不會變成零；拿掉可以復原", as
   p.off();
 });
 
+test("會員頁的「幫你算」從 60 件開始，跟網頁版一樣（start 是第幾格，不是幾件）", async () => {
+  const p = await inside(), { calc } = p.view("member");
+  assert.equal(calc.steps[calc.start]?.n, 60); assert.deepEqual([calc.steps[0].n, calc.steps.at(-1).n], [0, 200]);
+  p.off();
+});
+
 test("送出批發的單：沒填好的先說哪裡；送出後購物車空了、訂單在第一張、回報五碼後變成核對中", async () => {
   const p = await inside();
   await p.act("tier", { id: "member" });

@@ -20,6 +20,18 @@ test("安卓：畫面裡的小函式不用 ::名字 交出去（數字會停在�
   assert.deepEqual(bad, []);
 });
 
+// 彈一下的動畫會衝過頭：從 3 收到 0 的時候會先變成 -0.2，留白是負的 Compose 就整個當掉。
+test("安卓：會彈的大小拿去當留白，要擋住變成負的", () => {
+  const bad = [];
+  for (const { name, text } of code) for (const [, v] of text.matchAll(/val (\w+) by animateDpAsState\([^\n]*(?:slap|bounce|glide)\(/g)) if (new RegExp(`padding\\((?:\\w+ = )?${v}[,)]`).test(text)) bad.push(`${name} ${v}`);
+  assert.deepEqual(bad, []);
+});
+
+// 「確定要拿掉嗎」按了拿掉：先關視窗的話，就不知道剛剛問的是哪一個，什麼都沒拿掉。
+test("安卓：再問一次的小視窗，先做完才關", () => {
+  const over = code.find((f) => f.name === "ui/base/Over.kt").text; assert.match(over, /yes\(\); close\(\)/); assert.doesNotMatch(over, /close\(\); yes\(\)/);
+});
+
 test("安卓：客人看得到的字沒有簡體字", () => {
   const simple = /[们这说时问过还进货单价钱选择订购账户号码谢请给发图们]/, bad = [];
   for (const { name, text } of code) text.split("\n").forEach((line, i) => { for (const m of line.replace(/\/\/.*$/, "").matchAll(/"([^"\\]*)"/g)) if (simple.test(m[1])) bad.push(`${name}:${i + 1} ${m[1].slice(0, 30)}`); });

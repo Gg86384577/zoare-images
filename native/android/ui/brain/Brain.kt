@@ -68,7 +68,7 @@ class Brain(private val phone: Phone, live: String?, plans: Boolean, private val
     private val thread = Executors.newSingleThreadExecutor { Thread(null, it, "brain", 24L shl 20) }
     private val line = thread.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + line)
-    private val conf = jsonOf(mapOf("live" to live, "web" to live, "plans" to plans)).toString()
+    private val conf = jsonOf(mapOf("live" to live, "web" to live, "plans" to plans, "phone" to "droid")).toString()
 
     // 下面這些只在 line 上碰
     private lateinit var js: QuickJs

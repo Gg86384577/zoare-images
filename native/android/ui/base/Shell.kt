@@ -70,6 +70,8 @@ data class SignIn(val way: String, val want: String = "in")
     var old by mutableStateOf<Sure?>(null)
     var stop by mutableStateOf<Sure?>(null)
     var merge by mutableStateOf<JoinStep.Merge?>(null)
+    /** 到「我的」之後要先打開哪一張面板（notes、ways…） */
+    var panel by mutableStateOf("")
     /** 正在飛進購物車的那一樣 */
     var flight by mutableStateOf<Shot?>(null)
     /** 帶去別的分頁的東西（例如從首頁帶著分類去逛逛） */
@@ -161,7 +163,7 @@ data class SignIn(val way: String, val want: String = "in")
         for (v in page.also) ready(v, emptyMap())
         ready(page.view, page.args(r.params))
     }
-    private suspend fun ready(view: String, args: Args) { try { warmed[view + args.key()] = brain.text(view, args) } catch (_: BrainFault) {} }
+    suspend fun ready(view: String, args: Args = emptyMap()) { try { warmed[view + args.key()] = brain.text(view, args) } catch (_: BrainFault) {} }
     fun <T> peek(how: DeserializationStrategy<T>, view: String, args: Args): T? = warmed[view + args.key()]?.let { try { json.decodeFromString(how, it) } catch (_: Exception) { null } }
     fun forget(view: String, args: Args) { if (warmed.isNotEmpty()) warmed.remove(view + args.key()) }
     /** 每一頁問大腦哪一個 view（also＝這一頁外面還包著的那一層） */

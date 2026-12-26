@@ -111,16 +111,17 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 @Composable fun Modifier.headline(): Modifier { val p = LocalPage.current ?: return this; val edge = with(LocalDensity.current) { (LocalEdges.current.top + BAR).toPx() }; return semantics { heading() }.onGloballyPositioned { p.past = it.positionInRoot().y + it.size.height - p.top < edge } }
 
 /** 一頁：色塊在最上面（大標在裡面），往下滑、大標離開之後，小標出現在最上面那一條。
- *  flush＝色塊裡整塊都是照片，兩邊不留白；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
-@Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, flush: Boolean = false, float: Boolean = false, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
+ *  flush＝色塊裡整塊都是照片，兩邊不留白；reload＝在最上面再往下拉要做的事；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
+@Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, flush: Boolean = false, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
     val shell = LocalShell.current; val edge = LocalEdges.current; val scroll = rememberScrollState(); val p = state ?: remember { Page0(scroll, HashMap()) }; val back = rememberBehind(); var foot by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current
     CompositionLocalProvider(LocalPage provides p) {
         Box(Modifier.fillMaxSize().background(Paper).onGloballyPositioned { p.top = it.positionInRoot().y; p.room = it.size.height.toFloat() }) {
-            Column(Modifier.fillMaxSize().behind(back).background(Paper).verticalScroll(p.scroll).padding(bottom = maxOf(foot, edge.bottom + if (root) 96.dp else 0.dp, edge.keys))) {
+            val body = @Composable { Column(Modifier.fillMaxSize().behind(back).background(Paper).verticalScroll(p.scroll).padding(bottom = maxOf(foot, edge.bottom + if (root) 96.dp else 0.dp, edge.keys))) {
                 Column(Modifier.fillMaxWidth().block(shell.theme[page].soft).then(if (flush) Modifier.padding(top = edge.top + BAR) else Modifier.padding(horizontal = Side).padding(top = edge.top + BAR + 8.dp, bottom = 28.dp)), content = top)
-                if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 10.dp).onGloballyPositioned { p.stuck = it.positionInRoot().y - p.top <= with(den) { (edge.top + BAR + 10.dp).toPx() } + 1 }) { bar() }
+                if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 10.dp).onGloballyPositioned { p.stuck = it.positionInRoot().y - p.top <= with(den) { (edge.top + BAR + 16.dp).toPx() } + 1 }) { bar() }
                 Column(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = if (flush) 24.dp else if (bar == null) 34.dp else 10.dp, bottom = 44.dp), Arrangement.spacedBy(gap), content = rest)
-            }
+            } }
+            if (reload != null) Refresh(reload) { body() } else body()
             CompositionLocalProvider(LocalBehind provides back) {
                 TopBar(title, p.past || p.stuck, p.scroll.value > with(den) { 6.dp.toPx() }, root, start, end, if (bar != null && p.stuck) bar else null)
                 val lift = maxOf(edge.bottom, 10.dp) + TAB; val seen = LocalSeen.current; if (float) DisposableEffect(seen, foot) { shell.lift = if (seen) foot - lift else 0.dp; onDispose { shell.lift = 0.dp } }
@@ -132,8 +133,8 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 }
 @Composable fun rememberPage(): Page0 { val s = rememberScrollState(); return remember { Page0(s, HashMap()) } }
 /** 同一個架子，大標就是標題（big＝大標要寫別的） */
-@Composable fun Paged(title: String, page: String, big: String? = null, root: Boolean = false, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, float: Boolean = false, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) =
-    Framed(title, page, root, dock = dock, end = end, start = start, state = state, float = float, top = { T(big ?: title, ming(35).loose(1.2), mod = Modifier.headline()); top() }, rest = rest)
+@Composable fun Paged(title: String, page: String, big: String? = null, root: Boolean = false, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) =
+    Framed(title, page, root, dock = dock, end = end, start = start, state = state, float = float, reload = reload, top = { T(big ?: title, ming(35).loose(1.2), mod = Modifier.headline()); top() }, rest = rest)
 
 /** 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃 */
 @Composable fun TopBar(title: String, past: Boolean, on: Boolean, root: Boolean, start: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, bar: (@Composable () -> Unit)? = null) {
@@ -146,7 +147,7 @@ val LocalPage = compositionLocalOf<Page0?> { null }
                 T(title, ming(17), mod = Modifier.graphicsLayer { alpha = b }, max = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { end?.invoke(this) }
             }
-            if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side).padding(bottom = 10.dp)) { bar() }
+            if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 6.dp, bottom = 10.dp)) { bar() }
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Ink.copy(alpha = 0.07f * a)))
     }

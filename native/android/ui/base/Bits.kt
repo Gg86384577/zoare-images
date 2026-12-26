@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
 @Composable fun T(s: String, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) =
     T(AnnotatedString(s), style, color, mod, max, align, shrink, under, strike)
 @Composable fun T(s: AnnotatedString, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) {
-    val text = if ('–' in s.text) AnnotatedString(s.text.replace("–", "\u2060–\u2060")).takeIf { s.spanStyles.isEmpty() } ?: s else s
+    val text = if ('–' in s.text) AnnotatedString(s.text.replace("–", "\u2060–\u2060")).takeIf { s == AnnotatedString(s.text) } ?: s else s
     val how = style.copy(color = if (color == Color.Unspecified) LocalTint.current else color, textAlign = align ?: style.textAlign, textDecoration = if (under) TextDecoration.Underline else if (strike) TextDecoration.LineThrough else null)
     BasicText(text, mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
 }
@@ -79,7 +79,7 @@ fun rich(s: String): AnnotatedString = buildAnnotatedString { s.split("**").forE
 @Composable fun Roll(n: Int, style: TextStyle, color: Color = Color.Unspecified, mod: Modifier = Modifier, text: String = comma(n)) {
     if (LocalStill.current) return T(text, style, color, mod, max = 1)
     val was = remember { intArrayOf(n) }; val up = n >= was[0]; SideEffect { was[0] = n }
-    Row(mod) {
+    Row(mod.clearAndSetSemantics { contentDescription = text }) {          // 一格一個字在動，旁白還是整個數字一起念
         text.forEachIndexed { i, c ->
             key(text.length - i) { AnimatedContent(c, transitionSpec = { (slideInVertically(slap()) { if (up) it else -it } + fadeIn()) togetherWith (slideOutVertically(slap()) { if (up) -it else it } + fadeOut()) using SizeTransform(false) }, label = "roll") { T(it.toString(), style, color, max = 1) } }
         }

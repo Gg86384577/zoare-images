@@ -21,6 +21,8 @@ function mine() {
     notes: [pass?.dom || pass?.intl ? "運費券出貨時會自動折抵，不用自己選。" : "", pass?.money ? "購物金在結帳的時候選一張用。" : ""].filter(Boolean),
   };
 }
+/** 幫你算：一格幾件。start 是第幾格（從 60 件開始，跟網頁版一樣），不是幾件 */
+const GRID = 5;
 /** tier、pack＝選了哪一個（"" 是沒選；不給就用剛進來的樣子） */
 export function member({ tier: a, pack: b } = {}) {
   if (!sells()) return { mine: mine() };
@@ -31,7 +33,7 @@ export function member({ tier: a, pack: b } = {}) {
     lead: [`你現在是${TIERS[own].name}。`, MEMBER_SAY.lead], only: MEMBER_SAY.only, honest: MEMBER_SAY.honest,
     cols: ["none", "gen", "vip"].map((id) => ({ id, name: TIERS[id].name, sub: compareSub(id, own), on: id === (tier || own) })),
     rows: compareRows(range).map(([k, ...cells]) => ({ k, cells: cells.map((c) => ({ n: c.n ?? null, big: c.big == null ? null : String(c.big), unit: c.unit || null, text: c.text || null, sub: c.sub ? `${c.sub}${c.range ? ` ${c.range}` : ""}` : null, no: !!c.no, strong: !!c.strong })) })),
-    calc: { avg: `每件平均省 ${nt(range.avg)}`, fee: `月費 ${nt(TIERS.vip.fee)}`, start: 60, steps: Array.from({ length: 41 }, (_, i) => { const c = calcOf(i * 5, range.avg); return { n: i * 5, save: c.save, pct: c.pct, say: c.say.map((t, k) => (k % 2 ? `**${t}**` : t)).join("") }; }), bag: bag.save ? `用你現在的購物車算：這 ${bag.qty} 件用 VIP 價少付 **${nt(bag.save)}**。` : null },
+    calc: { avg: `每件平均省 ${nt(range.avg)}`, fee: `月費 ${nt(TIERS.vip.fee)}`, start: 60 / GRID, steps: Array.from({ length: 200 / GRID + 1 }, (_, i) => { const c = calcOf(i * GRID, range.avg); return { n: i * GRID, save: c.save, pct: c.pct, say: c.say.map((t, k) => (k % 2 ? `**${t}**` : t)).join("") }; }), bag: bag.save ? `用你現在的購物車算：這 ${bag.qty} 件用 VIP 價少付 **${nt(bag.save)}**。` : null },
     tiers, tierNote: blocked ? `${blocked.why}。${MEMBER_SAY.tier}` : MEMBER_SAY.tier,
     packs: cards.packs.map((x) => plan(x, { on: !pick.free && x.id === pack, off: pick.free, why: null, pg: "paper" })), packNote: pick.free ? MEMBER_SAY.free : MEMBER_SAY.pack,
     tier, pack: pick.free ? "" : pack, cta: { ok: pick.ids.length > 0, sum: pick.total, note: pick.name, label: pick.go, done: pick.ids.length > 0 && !pick.todo.length }, bag: cartCount(),

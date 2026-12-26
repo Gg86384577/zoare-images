@@ -39,9 +39,10 @@ fun registerPages() {
         "decorate" to P("decorate", listOf("lock", "decoFace")) { argsOf("tab" to (it["tab"] ?: "style")) }, "ownitem" to P("ownForm", lock) { argsOf("id" to (it["id"] ?: "")) },
     )
 }
-@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); "cart" -> CartView(); else -> Soon(tab) } }
+@Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); "cart" -> CartView(); "me" -> MeView(); else -> Soon(tab) } }
 @Composable private fun Body(r: Route) { val id = r.params["id"] as? String ?: ""; when (r.name) { "product" -> ProductView(id); "wproduct" -> LookView(id); "dproduct" -> ProxyView(id)
     "checkout" -> CheckoutView(r.params.str("line") ?: "", r.params.str("why")); "paid" -> PaidView(id, r.params.str("notice") ?: ""); "orders" -> OrdersView(r.params.str("notice") ?: "", r.params.yes("left"), r.params.str("status") ?: "all"); "order" -> OrderView(id)
+    "pools" -> PoolsView(); "member" -> MemberView(); "wish" -> WishView(r.params.str("zone") ?: "", r.params.str("tab") ?: "ask"); "help" -> HelpView()
     else -> Soon(r.name) } }
 @Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
 
@@ -58,12 +59,14 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
     CompositionLocalProvider(LocalShell provides shell, LocalPics provides pics, LocalEdges provides edges, LocalStill provides still, LocalLayers provides layers) {
         val back = rememberBehind(); LaunchedEffect(Unit) { shell.open() }
         Box(Modifier.fillMaxSize().background(Paper)) {
-            Box(Modifier.fillMaxSize().behind(back)) {
+            // 面板、小視窗打開的時候，旁白只念最上面那一張，摸不到後面的
+            fun hush(on: Boolean) = if (on) Modifier.clearAndSetSemantics {} else Modifier
+            Box(Modifier.fillMaxSize().then(hush(layers.list.isNotEmpty())).behind(back)) {
                 AnimatedContent(shell.stage, transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(320), 1.02f)) togetherWith fadeOut(tween(200)) }, contentKey = { it::class }, label = "stage") { s -> when (s) { Shell.Stage.Opening -> Splash(); is Shell.Stage.Login -> LoginView(s.why); Shell.Stage.Inside -> Tabs(peel) } }
             }
             Doorway()
             CompositionLocalProvider(LocalBehind provides back) {
-                for (l in layers.list) key(l) { l.draw() }
+                for (l in layers.list) key(l) { Box(Modifier.fillMaxSize().then(hush(l !== layers.list.last()))) { l.draw() } }
                 val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; FlightView((shown.indexOfFirst { it.first == "cart" } + 0.5f) / shown.size.coerceAtLeast(1))
                 val up by animateDpAsState(edges.keys + if (edges.keys > 0.dp) 14.dp else edges.bottom + if (shell.stage != Shell.Stage.Inside) 24.dp else if (shell.path.isEmpty()) 92.dp + shell.lift else 104.dp, label = "toast")
                 Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }

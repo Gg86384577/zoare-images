@@ -55,7 +55,6 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
         if (im != null) keep("$px|$src", im)
         return im
     }
-    /** quiet＝客人附給老闆看的照片：網址裡有鑰匙，拿過就算了，不留在手機裡 */
     /** 去了背的商品在地上的影子：先縮得很小、暈開一次放著，畫的時候放大就是軟軟的影子（每一格都現算的話，便宜的手機會卡） */
     fun shade(src: String, im: ImageBitmap): ImageBitmap = ready("shade|$src", 0) ?: run {
         val k = 56f / maxOf(im.width, im.height); val w = maxOf(1, (im.width * k).toInt()); val h = maxOf(1, (im.height * k).toInt()); val all = IntOffset.Zero
@@ -65,6 +64,7 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
         keep("0|shade|$src", out); out
     }
     private fun bell(x: Int, y: Int) = exp(-(x * x + y * y) / 2.6)
+    /** quiet＝客人附給老闆看的照片：網址裡有鑰匙，拿過就算了，不留在手機裡 */
     private suspend fun bytes(src: String, quiet: Boolean = false): ByteArray? = when {
         src.startsWith("pic:") -> own(src)?.takeIf { it.isNotEmpty() && !it.startsWith("pic:") }?.let { bytes(it, true) }
         src.startsWith("data:") -> try { Base64.getDecoder().decode(src.substringAfter(',')) } catch (_: IllegalArgumentException) { null }
