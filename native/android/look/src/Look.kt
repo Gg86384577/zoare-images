@@ -22,7 +22,7 @@ import tw.zoare.mall.brain.*
 import tw.zoare.mall.brain.Args
 
 // 不用手機、不用模擬器：在電腦上把每一頁畫成圖。
-//   java @look/build/run.txt <照片放哪裡> [只畫名字裡有這個的（正規表示式）]
+//   java @look/build/run.txt <照片放哪裡> [只畫名字裡有這個的（正規表示式）] [別張清單]
 // 要畫哪幾頁跟 iPhone 用同一張清單（tools/shots.txt）：名字 | -signed -screen … -params … -do … | 往下拍幾張
 
 private val NATIVE = File(System.getProperty("native") ?: "..").canonicalFile
@@ -60,7 +60,7 @@ fun list(f: File) = f.readLines().filter { it.isNotBlank() && !it.trim().startsW
 const val W = 393; const val H = 852; const val K = 2f
 fun main(a: Array<String>) {
     val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); var bad = 0
-    for (s in list(File(NATIVE, "tools/shots.txt"))) { if (only != null && !only.containsMatchIn(s.name)) continue; val t0 = System.nanoTime(); try { draw(s, to) } catch (e: Throwable) { bad++; println("✗ ${s.name}：$e"); e.stackTrace.take(6).forEach { println("    $it") } }; println("${s.name}  ${(System.nanoTime() - t0) / 1_000_000} 毫秒") }
+    for (s in list(a.getOrNull(2)?.let(::File) ?: File(NATIVE, "tools/shots.txt"))) { if (only != null && !only.containsMatchIn(s.name)) continue; val t0 = System.nanoTime(); try { draw(s, to) } catch (e: Throwable) { bad++; println("✗ ${s.name}：$e"); e.stackTrace.take(6).forEach { println("    $it") } }; println("${s.name}  ${(System.nanoTime() - t0) / 1_000_000} 毫秒") }
     println(if (bad == 0) "都畫好了" else "$bad 頁畫不出來"); System.exit(if (bad == 0) 0 else 1)
 }
 @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
@@ -93,7 +93,7 @@ private fun draw(s: Shot0, to: File) {
         save(run(60), 1)
         for (n in 2..(s.more.removePrefix("x").toIntOrNull() ?: 1)) {
             // 跟 iPhone 一樣：往下滑差不多一個畫面
-            scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K / 2), scrollDelta = Offset(0f, 8f)); settle(); save(run(60), n)
+            scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K / 2), scrollDelta = Offset(0f, 30f)); settle(); save(run(60), n)
         }
         println("  畫了 $frames 格"); scene.close(); shell.brain.close(); fault?.let { throw it }
     }

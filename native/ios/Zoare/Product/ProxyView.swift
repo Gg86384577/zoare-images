@@ -80,7 +80,7 @@ private struct ProxyBody: View {
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(i + 1)").font(.slim(12)).frame(width: 25, height: 25).background { Circle().fill(.white) }
                         VStack(alignment: .leading, spacing: 4) {
-                            HStack(alignment: .firstTextBaseline) { Text(p.title).font(.ming(17, .headline)); Spacer(minLength: 8); if let n = p.n { Text("\(p.about ? "約 " : "")\(nt(n))").font(.fat(22)).contentTransition(.numericText(value: Double(n))) } else { Text(p.word).font(.subheadline.weight(.bold)) } }
+                            HStack(alignment: .firstTextBaseline) { Text(p.title).font(.ming(17, .headline)); Spacer(minLength: 8); if let n = p.n { HStack(alignment: .firstTextBaseline, spacing: 4) { if p.about { Text("約").font(.subheadline.weight(.bold)) }; Text(nt(n)).font(.fat(22)).contentTransition(.numericText(value: Double(n))) } } else { Text(p.word).font(.subheadline.weight(.bold)) } }
                             Text(p.text).font(.note).foregroundStyle(p.main ? Color.ink : .ink2)
                         }
                     }

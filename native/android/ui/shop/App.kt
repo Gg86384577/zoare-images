@@ -40,7 +40,7 @@ fun registerPages() {
     )
 }
 @Composable private fun Root(tab: String) { when (tab) { "home" -> HomeView(); "browse" -> BrowseView(); else -> Soon(tab) } }
-@Composable private fun Body(r: Route) { when (r.name) { else -> Soon(r.name) } }
+@Composable private fun Body(r: Route) { val id = r.params["id"] as? String ?: ""; when (r.name) { "product" -> ProductView(id); "wproduct" -> LookView(id); "dproduct" -> ProxyView(id); else -> Soon(r.name) } }
 @Composable private fun Soon(name: String) = Paged(name, "cover", top = {}) { T("這一頁還沒做好", tWord, Ink2) }
 
 /** 安卓的返回：先關面板，再退一頁，再回首頁；都沒有了才離開 app */

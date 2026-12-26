@@ -183,13 +183,13 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun Countdown(end: Double, word: String = "結單 ", style: TextStyle = tTiny, color: Color = Color.Unspecified, mod: Modifier = Modifier) = T(leftText(end, ticking(), word), style.even, color, mod, max = 1)
 /** 翻頁鐘：04 時 59 分 57 秒，一個數字一格，跳的時候往下翻。box＝一格的底色 */
 @Composable fun FlipClock(end: Double, size: Number = 20, word: String? = null, box: Color = Paper, mod: Modifier = Modifier) {
-    val now = ticking(); val s = maxOf(0.0, end - now).toLong() / 1000; val d = size.toFloat()
+    val now = ticking(); val still = LocalStill.current; val s = maxOf(0.0, end - now).toLong() / 1000; val d = size.toFloat()
     val parts = if (s >= 86400) listOf(s / 86400 to "天", s / 3600 % 24 to "時", s / 60 % 60 to "分") else listOf(s / 3600 to "時", s / 60 % 60 to "分", s % 60 to "秒")
     Row(mod.clearAndSetSemantics { contentDescription = leftText(end, now, "結單倒數 ") }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
         for ((n, u) in parts) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (c in two(n.toInt())) Box(Modifier.size((d * 0.86f).dp, (d * 1.36f).dp).then(if (box == Paper) Modifier.shadow(2.dp, RoundedCornerShape(6.dp), ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f)) else Modifier).background(box, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)), Alignment.Center) {
-                    AnimatedContent(c, transitionSpec = { (slideInVertically(tween(300)) { -it } + fadeIn(tween(300))) togetherWith (slideOutVertically(tween(300)) { it } + fadeOut(tween(300))) }, label = "flip") { T(it.toString(), fat(d)) }
+                    if (still) T(c.toString(), fat(d)) else AnimatedContent(c, transitionSpec = { (slideInVertically(tween(300)) { -it } + fadeIn(tween(300))) togetherWith (slideOutVertically(tween(300)) { it } + fadeOut(tween(300))) }, label = "flip") { T(it.toString(), fat(d)) }
                 }
             }
             T(u, tTiny.semi)

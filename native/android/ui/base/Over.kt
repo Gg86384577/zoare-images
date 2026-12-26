@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 class Layers { val list = mutableStateListOf<Layer>() }
 class Layer(val back: () -> Boolean, val draw: @Composable () -> Unit)
 val LocalLayers = staticCompositionLocalOf { Layers() }
-@Composable private fun Lifted(back: () -> Boolean, content: @Composable () -> Unit) {
+@Composable internal fun Lifted(back: () -> Boolean, content: @Composable () -> Unit) {
     val all = LocalLayers.current; val now by rememberUpdatedState(content); val stop by rememberUpdatedState(back); val place = LocalPlace.current
     DisposableEffect(Unit) { val l = Layer({ stop() }) { CompositionLocalProvider(LocalPlace provides place) { now() } }; all.list += l; onDispose { all.list -= l } }
 }
