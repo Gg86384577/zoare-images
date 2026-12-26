@@ -62,7 +62,7 @@ private fun LazyListScope.wholesale(m: Home.Wholesale, zone: Modifier) {
         val shell = LocalShell.current; val t = shell.theme
         V(10, zone.padding(horizontal = Side).padding(top = 36.dp)) {
             Head("湊單進度", more = m.belt.hint) { shell.go("pools") }
-            for (p in m.belt.pools) H(14, Modifier.heightIn(min = 30.dp).semantics(mergeDescendants = true) {}) { T(p.code, slim(14), mod = Modifier.width(26.dp)); Bar(p.pct, mod = Modifier.weight(1f)); Row(Modifier.width(52.dp), Arrangement.End) { Roll(p.pct, fat(20)); T("%", fat(20)) } }
+            for (p in m.belt.pools) H(14, Modifier.heightIn(min = 30.dp).clearAndSetSemantics { contentDescription = "湊單組 ${p.code}，湊到 ${p.pct}%" }) { T(p.code, slim(14), mod = Modifier.width(26.dp)); Bar(p.pct, mod = Modifier.weight(1f)); Row(Modifier.width(52.dp), Arrangement.End) { Roll(p.pct, fat(20)); T("%", fat(20)) } }
             GoRow(m.belt.status.text, when (m.belt.status.dot) { "need" -> t["lemon"].vivid; "run" -> t["sky"].vivid; "ok" -> t["alt"].vivid; else -> Waiting }, Modifier.padding(top = 8.dp)) { if (m.belt.status.orders) shell.go("orders") else shell.toTab("browse") }
         }
     }

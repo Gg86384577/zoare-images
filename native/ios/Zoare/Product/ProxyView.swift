@@ -8,7 +8,7 @@ struct ProxyView: View {
     @State private var fresh = true
     var body: some View {
         Load("dproduct", args) { (m: Maybe<Proxy>) in
-            if let p = m.it { ProxyBody(m: p, mode: { mode = $0 }, pick: { id, n in var next = p.counts; next[id] = max(0, n); picks = next; fresh = false }) { picks = [:]; fresh = true } } else { Gone(text: m.gone ?? "") }
+            if let p = m.it { ProxyBody(m: p, mode: $mode, picks: $picks, fresh: $fresh) } else { Gone(text: m.gone ?? "") }
         }
         .background(Color.paper).navigationBarTitleDisplayMode(.inline)
     }
@@ -18,10 +18,16 @@ extension Proxy { var counts: [String: Int] { picks.compactMapValues { $0.int } 
 
 private struct ProxyBody: View {
     let m: Proxy
-    let mode: (String) -> Void, pick: (String, Int) -> Void, clear: () -> Void
+    @Binding var mode: String
+    @Binding var picks: [String: Int]
+    @Binding var fresh: Bool
     @Environment(Shell.self) private var shell
+    @Environment(\.asked) private var asked
     @State private var ask: Ask?
     @State private var look: Int?
+    /// 每一款現在選了幾個。按得比大腦回得快的時候，先照手指按到的，不然先按的那一款會不見
+    private var now: [String: Int] { asked["fresh"] == .bool(fresh) && asked["picks"] == .dict(picks.mapValues { .int($0) }) ? m.counts : picks }
+    private func pick(_ id: String, _ n: Int) { var next = now; next[id] = max(0, n); picks = next; fresh = false }
 
     var body: some View {
         ProductPage(id: m.id, title: m.title, series: m.series, by: m.by + [m.stateName], line: "daigou", shots: m.shots, page: m.pg, fav: m.fav, share: m.share, look: $look) {
@@ -43,7 +49,7 @@ private struct ProxyBody: View {
             }
             .padding(.horizontal, Gap.side).padding(.top, 46).padding(.bottom, 40)
         } foot: {
-            BuyBar(note: m.cta.note, sum: m.cta.sum, label: m.cta.label, ok: m.cta.ok, lead: m.cta.lead, add: add) { if let o = m.one { Counter(n: o.n, unit: "個", minus: o.minus, plus: o.plus) { d in pick(o.id, o.n + d) } } }
+            BuyBar(note: m.cta.note, sum: m.cta.sum, label: m.cta.label, ok: m.cta.ok, lead: m.cta.lead, add: add) { if let o = m.one { let n = now[o.id] ?? o.n; Counter(n: n, unit: "個", minus: n > 1, plus: o.plus) { d in pick(o.id, max(1, n + d)) } } }
         }
         .sheet(item: $ask) { LineSheet(ask: $0) }
     }
@@ -51,7 +57,7 @@ private struct ProxyBody: View {
     /// 幫我買／我自己買：兩種都可以的才有得選
     private var way: some View {
         Part(title: m.modeTitle) {
-            if m.modes.count > 1 { HStack(spacing: 10) { ForEach(m.modes) { x in Choice(title: x.name, text: x.text, on: x.id == m.mode) { mode(x.id) } } }.fixedSize(horizontal: false, vertical: true) } else { Text(m.modes.first?.text ?? "").font(.subheadline).lineSpacing(3) }
+            if m.modes.count > 1 { HStack(spacing: 10) { ForEach(m.modes) { x in Choice(title: x.name, text: x.text, on: x.id == m.mode) { mode = x.id } } }.fixedSize(horizontal: false, vertical: true) } else { Text(m.modes.first?.text ?? "").font(.subheadline).lineSpacing(3) }
             if let n = m.note { Text(n).font(.subheadline.weight(.semibold)).lineSpacing(3) }
         }
     }
@@ -64,7 +70,7 @@ private struct ProxyBody: View {
                         else { Text(v.name.prefix(1)).font(.ming(20)).frame(width: 46, height: 46).background { Circle().fill(Color.shelf) }.accessibilityHidden(true) }
                         VStack(alignment: .leading, spacing: 2) { Text(v.name).font(.subheadline.weight(.bold)).lineLimit(2); Text(v.note).font(.caption.weight(v.full ? .bold : .regular)).foregroundStyle(v.full ? Color.ink : .ink2) }
                         Spacer(minLength: 6)
-                        if v.step { Counter(n: v.n, unit: "個", minus: v.n > 0, plus: true, tall: 44, of: v.name) { d in if d > 0, !v.plus { shell.say(v.most, icon: "info") } else { pick(v.id, v.n + d) } } }
+                        if v.step { let n = now[v.id] ?? v.n; Counter(n: n, unit: "個", minus: n > 0, plus: true, tall: 44, of: v.name) { d in if d > 0, !v.plus { shell.say(v.most, icon: "info") } else { pick(v.id, n + d) } } }
                         else { Text(v.tag).font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 6).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(v.lit ? shell.theme["lemon"].vivid : .shelf) } }
                     }
                     .padding(.vertical, 13)
@@ -92,13 +98,13 @@ private struct ProxyBody: View {
     }
 
     private func add() {
-        let list = m.counts.filter { $0.value > 0 }.sorted { $0.key < $1.key }, n = list.reduce(0) { $0 + $1.value }
+        let list = now.filter { $0.value > 0 }.sorted { $0.key < $1.key }, n = list.reduce(0) { $0 + $1.value }
         guard n > 0 else { return }
         Task {
             for (v, k) in list { guard await shell.act("cartAdd", ["id": .str(m.id), "qty": .int(k), "variant": .str(v), "mode": .str(m.mode)]) != nil else { return } }
             if let s = m.shots.first { shell.fly(s) }
             shell.say("已加入代購 \(n) 個", icon: "cart", action: "去看看") { shell.toTab("cart", ["line": "daigou"]) }
-            clear()
+            picks = [:]; fresh = true
         }
     }
 }

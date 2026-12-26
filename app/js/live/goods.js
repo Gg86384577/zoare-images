@@ -9,10 +9,33 @@
 import { poolLabels } from "../data/rules.js";
 const DAY = 86400000;
 
+/**
+ * 一次找很多詞。lists：[[名字, [詞, 詞…]], …]，前面的優先。回傳 find(t) → t 裡面有的那一個名字，都沒有是 undefined。
+ * 兩萬多款、每款要比幾十個詞：一個一個比，手機 app（規則跑得比瀏覽器慢很多）一打開要多等一兩秒。這裡先看「是不是某個詞的第一個字」，不是就跳過去，快四五倍。
+ */
+export function finder(lists) {
+  const rank = new Map(), all = lists.flatMap(([, words], i) => words.map((w) => { if (!rank.has(w)) rank.set(w, i); return w; }));
+  const heads = [...new Set(all.map((w) => w[0]))].join(""), re = new RegExp(`(?=[${heads}])(?:${all.join("|")})`, "g");
+  return (t) => {
+    let best = lists.length;
+    re.lastIndex = 0;
+    for (let m; best && (m = re.exec(t)); re.lastIndex = m.index + 1) { const r = rank.get(m[0]); if (r < best) best = r; }
+    return lists[best]?.[0];
+  };
+}
+
 /* ---------- 時間 ---------- */
 
+const times = new Map();                      // 看過的日期：兩萬多款只有幾百種，記著就不用再算
 /** 「2026-12-15」「2026-12-31 18:00」（台灣時間）→ 毫秒；沒寫幾點就是那天的 end（預設 00:00） */
 export function twTime(text, end = "00:00") {
+  if (!text) return 0;
+  const key = end + text;
+  let at = times.get(key);
+  if (at === undefined) { if (times.size > 5000) times.clear(); times.set(key, (at = readTime(text, end))); }
+  return at;
+}
+function readTime(text, end) {
   const m = /(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?/.exec(String(text || ""));
   if (!m) return 0;
   const [h, mi] = m[4] ? [m[4], m[5]] : end.split(":");
@@ -54,29 +77,33 @@ export function dgShipOf(text, now = Date.now()) {
 /* ---------- 角色、類型 ---------- */
 
 // 三麗鷗有好幾千款，要分到角色才好找（前面的優先；日文、簡寫也認）
-const SANRIO = [["美樂蒂", /美樂蒂|マイメロ/], ["酷洛米", /酷洛米|クロミ/], ["大耳狗", /大耳狗|喜拿|シナモ/], ["布丁狗", /布丁狗|ポムポムプリン/], ["帕恰狗", /帕恰狗|ポチャッコ/],
-  ["人魚漢頓", /漢頓|ハンギョドン/], ["酷企鵝", /酷企鵝|バッドばつ丸|XO/], ["大眼蛙", /大眼蛙|けろっぴ/], ["巧克力貓", /巧克力貓|チョコキャット/], ["花小兔", /花小兔|ウィッシュミー/],
-  ["雙子星", /雙子星|キキ.{0,2}ララ|リトルツイン/], ["蛋黃哥", /蛋黃哥|ぐでたま/], ["小麥粉", /小麥粉|コギムギコ/], ["山姆企鵝", /山姆企鵝|タキシードサム/], ["Piano 小綿羊", /小綿羊|琵亞諾|マロンクリーム/],
-  ["Hello Kitty", /kitty|凱蒂貓|キティ/i]];
+const SANRIO = [["美樂蒂", ["美樂蒂", "マイメロ"]], ["酷洛米", ["酷洛米", "クロミ"]], ["大耳狗", ["大耳狗", "喜拿", "シナモ"]], ["布丁狗", ["布丁狗", "ポムポムプリン"]], ["帕恰狗", ["帕恰狗", "ポチャッコ"]],
+  ["人魚漢頓", ["漢頓", "ハンギョドン"]], ["酷企鵝", ["酷企鵝", "バッドばつ丸", "XO"]], ["大眼蛙", ["大眼蛙", "けろっぴ"]], ["巧克力貓", ["巧克力貓", "チョコキャット"]], ["花小兔", ["花小兔", "ウィッシュミー"]],
+  ["雙子星", ["雙子星", "キキララ", "リトルツイン"]], ["蛋黃哥", ["蛋黃哥", "ぐでたま"]], ["小麥粉", ["小麥粉", "コギムギコ"]], ["山姆企鵝", ["山姆企鵝", "タキシードサム"]], ["Piano 小綿羊", ["小綿羊", "琵亞諾", "マロンクリーム"]],
+  ["Hello Kitty", ["Kitty", "KITTY", "凱蒂貓", "キティ"]]];
+const known = finder(SANRIO);
+/** 「キキ＆ララ」中間隔著的一兩個字先拿掉；Kitty 大小寫怎麼寫都認 */
+const sanrio = (t) => known(t.includes("キキ") ? t.replace(/キキ.{1,2}ララ/g, "キキララ") : t) || (/kitty/i.test(t) ? "Hello Kitty" : "");
 // 這幾個分類是「哪一種東西」，不是角色
 const KINDS = new Set(["其他", "動漫角色", "包袋收納", "雨傘雨具", "襪子", "居家保暖", "零食包裝系列", "平成懷舊", "捏捏療癒小物", "跳樓大拍賣", "三麗鷗", "絨毛娃娃"]);
 const VAGUE = /^(?:其他|綜合|原創|三麗鷗(?:明星|角色)?$|角色|[A-Z]{1,3}$|\d)/;
 
 /** 這個商品是哪個角色／作品（一定有字：認不出來就寫「日本雜貨」這種） */
 export function seriesOf(x) {
-  const cats = x.c || [], who = [x.n, x.s].map((t) => String(t || ""));
-  if (cats.includes("三麗鷗")) for (const t of who) { const hit = SANRIO.find(([, re]) => re.test(t)); if (hit) return hit[0]; }
+  const cats = x.c || [];
+  if (cats.includes("三麗鷗")) { const hit = sanrio(String(x.n || "")) || sanrio(String(x.s || "")); if (hit) return hit; }
   const own = cats.find((c) => !KINDS.has(c));
   if (own) return own;
   if (cats.includes("三麗鷗")) return "三麗鷗";
-  const tail = who[1].split(/[／/]/).pop().trim();
+  const tail = String(x.s || "").split(/[／/]/).pop().trim();
   if (tail.length >= 2 && tail.length <= 10 && !VAGUE.test(tail) && !/[ぁ-ヿ]/.test(tail)) return tail;
   return cats.includes("動漫角色") ? "動漫角色" : { kr: "韓國雜貨", cn: "中國雜貨" }[x.o] || "日本雜貨";
 }
 
-const TYPES = [["盒玩・盲盒", /盲盒|盲款|盒玩/], ["雨傘雨具", /傘|雨衣|雨披/], ["襪子", /襪/], ["包袋・收納", /收納|束口袋|環保袋|購物袋|手提袋|托特包|票卡夾|瓶套|筆袋|錢包|背包|小包|包$/],
-  ["吊飾・鑰匙圈", /吊飾|掛件|鑰匙圈|鑰匙扣|防塵塞|徽章|吊繩/], ["絨毛娃娃", /娃娃|玩偶|公仔|絨毛|毛絨|抱枕/], ["文具", /筆|貼紙|便條|筆記|文件夾|橡皮擦|印章|膠帶/], ["生活雜貨", /./]];
-export const typeOf = (x) => (x.box && /盲/.test(x.pk || "") ? TYPES[0][0] : TYPES.find(([, re]) => re.test(x.n || ""))[0]);
+const kindBy = finder([["盒玩・盲盒", ["盲盒", "盲款", "盒玩"]], ["雨傘雨具", ["傘", "雨衣", "雨披"]], ["襪子", ["襪"]], ["包袋・收納", ["收納", "束口袋", "環保袋", "購物袋", "手提袋", "托特包", "票卡夾", "瓶套", "筆袋", "錢包", "背包", "小包", "包＄"]],
+  ["吊飾・鑰匙圈", ["吊飾", "掛件", "鑰匙圈", "鑰匙扣", "防塵塞", "徽章", "吊繩"]], ["絨毛娃娃", ["娃娃", "玩偶", "公仔", "絨毛", "毛絨", "抱枕"]], ["文具", ["筆", "貼紙", "便條", "筆記", "文件夾", "橡皮擦", "印章", "膠帶"]]]);
+/** 哪一種東西。後面補一個「＄」：最後一個字是「包」的也算包包 */
+export const typeOf = (x) => (x.box && /盲/.test(x.pk || "") ? "盒玩・盲盒" : kindBy(`${x.n || ""}＄`) || "生活雜貨");
 
 /* ---------- 同一款的其他角色、顏色、尺寸（跟商城同一套認法，兩邊分組才會一樣） ---------- */
 
@@ -86,6 +113,16 @@ const CHARS = ["鴨鴨Pekkle", "小羊琵亞諾", "Hello Kitty", "凱蒂貓", "�
 const SIZES = new Set(["SS", "S", "M", "L", "LL", "XL", "3L", "A", "B", "C", "D", "E", "F", "G", "H", "RD", "PK", "BL", "BK", "YE", "GR", "WH", "BR", "PU", "GY", "BE", "NV", "OR", "LB", "LP", "DB",
   ..."紅 粉 粉紅 藍 水藍 黑 白 黃 綠 紫 棕 灰 米 橘 金 銀 淺藍 深藍 紅色 粉色 藍色 黑色 白色 黃色 綠色 紫色 棕色 灰色".split(" ")]);
 const ORDER = { SS: 1, S: 2, M: 3, L: 4, LL: 5, XL: 6, "3L": 7 };
+const AT = new Map(CHARS.map((c, i) => [c, i])), ANY = new RegExp(`(?=[${[...new Set(CHARS.map((c) => c[0]))].join("")}])(?:${CHARS.join("|")})`, "g");
+/** 品名裡有哪幾個角色，照 CHARS 的順序 */
+function charsIn(t) {
+  let found = null;
+  ANY.lastIndex = 0;
+  for (let m; (m = ANY.exec(t)); ANY.lastIndex = m.index + 1) if (!found) found = [m[0]]; else if (!found.includes(m[0])) found.push(m[0]);
+  return found && found.length > 1 ? found.sort((a, b) => AT.get(a) - AT.get(b)) : found;
+}
+/** 這一段字是不是尺寸、顏色、代號（代號和尺寸最長兩個字） */
+const isSize = (t) => { if (t.length <= 2 && (SIZES.has(t.toUpperCase()) || CODES.has(t))) return true; const c = t.charCodeAt(0); return (c === 46 || (c >= 48 && c <= 57)) && /^[0-9.]+(cm|mm|ml)$/i.test(t); };
 
 /** 品名拆成「同款的名字」和「這一個是哪一款」 */
 export function famOf(x) {
@@ -96,9 +133,9 @@ export function famOf(x) {
   if (m) { vs.push(m[1]); base = base.slice(0, m.index); }
   const s = String(x.s || "").trim();
   if (s && base.includes(s) && base.trim() !== s) { base = base.split(s).join(" "); vs.push(s); }
-  for (const c of CHARS) if (base.includes(c)) { base = base.split(c).join(" "); vs.push(c); }
+  for (const c of charsIn(base) || []) if (base.includes(c)) { base = base.split(c).join(" "); vs.push(c); }
   const keep = [];
-  for (const t of base.split(" ")) { if (!t) continue; (SIZES.has(t.toUpperCase()) || CODES.has(t) || /^[0-9.]+(cm|mm|ml)$/i.test(t) ? vs : keep).push(t); }
+  for (const t of base.split(" ")) if (t) (isSize(t) ? vs : keep).push(t);
   return [keep.join(" "), vs.join(" ")];
 }
 
@@ -113,12 +150,14 @@ function families(items, raw) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push([it, v || it.name, base]);
   });
-  const rank = (v) => { let r = 0; const rest = v.split(" ").filter((t) => { const k = ORDER[t.toUpperCase()]; if (k) r = k; return !k; }).join(" "); return [rest, r]; };
+  const rank = (v) => { let r = 0; const rest = v.split(" ").filter((t) => { const k = t.length <= 2 && ORDER[t.toUpperCase()]; if (k) r = k; return !k; }).join(" "); return [rest, r]; };
+  const tidy = (t) => (t.includes("·") ? t.replace(/(?:\s*·\s*){2,}/g, " · ").replace(/^[\s·]+|[\s·]+$/g, "") : t.trim());      // 拿掉角色名之後，多出來的間隔點收乾淨
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    list.sort((a, b) => { const [x, i] = rank(a[1]), [y, j] = rank(b[1]); return x < y ? -1 : x > y ? 1 : i - j; });
-    const tidy = (t) => t.replace(/(?:\s*·\s*){2,}/g, " · ").replace(/^[\s·]+|[\s·]+$/g, "");      // 拿掉角色名之後，多出來的間隔點收乾淨
-    list.forEach(([it, v, base], i) => { it.fam = tidy(base); it.famKey = list[0][0].id; it.famAt = i; it.variant = tidy(v) || it.name; });
+    for (const x of list) x.push(...rank(x[1]));                    // 先算好再排，不要每比一次算一次
+    list.sort((a, b) => (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : a[4] - b[4]));
+    const fam = tidy(list[0][2]), key = list[0][0].id;               // 同一組的名字都一樣
+    list.forEach(([it, v], i) => { it.fam = fam; it.famKey = key; it.famAt = i; it.variant = tidy(v) || it.name; });
   }
 }
 
@@ -215,15 +254,15 @@ export function buildCatalog(raw, { now = Date.now(), base = "" } = {}) {
   const women = (raw.women || []).map(toWomen), daigou = (raw.daigou?.products || []).map((p, i) => toDaigou(p, { base, at: i, now })).filter(Boolean);
   // 分類：商品多的排前面，「其他」放最後；同款算一款
   const cats = new Map();
-  const seen = new Set();
+  const seen = new Map();
   for (const it of jp) {
     if (it.hid) continue;
     for (const c of it.cats) {
-      const k = `${c}|${it.famKey || it.id}`;
-      if (!cats.has(c)) cats.set(c, { id: c, name: c === "clr" ? "跳樓大拍賣" : c, line: "jp", img: it.img, count: 0 });
-      if (!seen.has(k)) { seen.add(k); cats.get(c).count += 1; }
+      if (!cats.has(c)) { cats.set(c, { id: c, name: c === "clr" ? "跳樓大拍賣" : c, line: "jp", img: it.img, count: 0 }); seen.set(c, new Set()); }
+      seen.get(c).add(it.famKey || it.id);
     }
   }
+  for (const [c, x] of cats) x.count = seen.get(c).size;
   const rank = (c) => (c.id === "clr" ? 1 : c.id === "其他" ? 2 : 0);
   const extra = (list, defs, line) => defs.map(([id, name]) => ({ id, name, line, img: list.find((it) => it.cat === id)?.img, count: list.filter((it) => it.cat === id).length })).filter((c) => c.count);
   const items = [...jp, ...women, ...daigou];

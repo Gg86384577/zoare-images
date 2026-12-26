@@ -104,6 +104,12 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     fun check(ok: Boolean, what: String) { if (!ok) throw Off("$what。畫面上寫的：${all().joinToString("｜").take(900)}") }
     fun go(name: String, vararg p: Pair<String, Any?>) { t.runOnUiThread { shell.go(name, argsOf(*p)) }; until("「$name」沒有打開") { (shell.path.lastOrNull()?.name ?: shell.tab) == name } }
     fun back() { t.runOnUiThread { if (shell.path.isNotEmpty()) shell.back() }; t.waitForIdle() }
+    /** 讓大腦忙一陣子：先排一堆事情給它做，後面問的都要等（慢的手機、商品很多的時候就是這樣） */
+    fun busy(ms: Int = 2500) {
+        suspend fun ask() = shell.brain.text("home", argsOf("line" to "jp"))
+        val one = runBlocking(Dispatchers.IO) { ask(); val from = System.nanoTime(); repeat(10) { ask() }; (System.nanoTime() - from) / 1e7 }          // 問一次要幾毫秒，每台電腦不一樣
+        t.runOnUiThread { repeat((ms / one).toInt().coerceIn(20, 4000)) { shell.scope.launch { ask() } } }
+    }
     /** 直接叫大腦做一件事（示範資料、換身分），不是畫面上按得到的 */
     fun act(name: String) { t.runOnUiThread { shell.run(name) }; t.waitForIdle() }
 }
@@ -148,8 +154,13 @@ internal val TRIPS = listOf(
         type("帳號後五碼", "123"); tap("回報匯款"); see("五"); check(!has("核對中"), "後五碼沒打完也回報了"); type("帳號後五碼", "12345"); tap("回報匯款"); see("後五碼", "核對中"); see("付好了", "已付金額", secs = 30)          // 示範的店過幾秒就會確認收到
         tap("看訂單"); see("進度紀錄", "買了什麼", "有問題？用 LINE 問我們"); check(shell.path.last().name == "order", "沒有到訂單頁")
     },
+    // 按得比大腦回得快：加的要是手指最後按到的數量；兩款接著按，先按的那一款不能不見
+    Trip("手機很忙的時候連按") {
+        login(); go("product", "id" to "p031"); see("加入（3 件）"); busy(); tap("多一組"); tap("多一組"); check(has("加入（3 件）"), "大腦沒有在忙，這一趟測不到"); tap("加入（3 件）"); see("已加入 9 個", secs = 20)
+        go("dproduct", "id" to "d02"); see("先選款式和數量"); busy(); tap("多一個 吉伊卡哇"); tap("多一個 小八貓"); tap("多一個 小八貓"); check(has("先選款式和數量"), "大腦沒有在忙，這一趟測不到"); see("加入代購（2 件）", secs = 20)          // 每款限 1 個：多按的那一下會收回來
+    },
     Trip("購物車拿掉") {
-        login(); add("p031", 0); add("p079", 0); go("home"); back(); tap("購物車"); see("2 樣"); see("拿掉 牛仔布蝴蝶結掛件", "拿掉 史努比 校車造型面紙套"); tap("拿掉 牛仔布蝴蝶結掛件"); gone("拿掉 牛仔布蝴蝶結掛件"); tap("拿掉 史努比 校車造型面紙套"); see("購物車還是空的", "大家最近在買"); tap("看我的訂單"); see("訂單查詢", "待付款")
+        login(); add("p031", 0); add("p079", 0); go("home"); back(); tap("購物車"); see("2 樣"); see("拿掉 牛仔布蝴蝶結掛件", "拿掉 史努比 校車造型面紙套"); tap("拿掉 牛仔布蝴蝶結掛件"); see("1 樣・12 件"); gone("拿掉 牛仔布蝴蝶結掛件"); gone("湊單組 F7"); tap("拿掉 史努比 校車造型面紙套"); see("購物車還是空的", "大家最近在買"); tap("看我的訂單"); see("訂單查詢", "待付款")
     },
     Trip("代購要先同意") {
         login(); go("dproduct", "id" to "d02"); see("先選款式和數量", "運費到貨秤重後另外補"); tap("多一個 吉伊卡哇"); see("加入代購（1 件）"); tap("多一個 吉伊卡哇"); see("這一款最多選 1 個"); check(has("加入代購（1 件）"), "限購 1 個還加得上去")

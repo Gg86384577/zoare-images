@@ -46,17 +46,19 @@ val TAB = 74.dp                                                            // �
 // ---------- 一頁的內容：問大腦要、放進畫面 ----------
 /** Load<Home>("home") { m -> … }：資料變了自己重新問一次。first＝手上已經有的第一份 */
 @Composable inline fun <reified T : Any> Load(name: String, args: Args = emptyMap(), first: T? = null, noinline content: @Composable (T) -> Unit) = LoadBy(remember { serializer<T>() }, name, args, first, content)
+/** 手上這一份是問什麼問到的。連按好幾下、大腦還沒回的時候，畫面上的數字是上一次的，不能拿來加（ProductView、ProxyView） */
+val LocalAsked = compositionLocalOf<Args> { emptyMap() }
 @Composable fun <T : Any> LoadBy(how: KSerializer<T>, name: String, args: Args, first: T?, content: @Composable (T) -> Unit) {
-    val shell = LocalShell.current; var model by remember(name) { mutableStateOf(shell.peek(how, name, args) ?: first) }; var fault by remember { mutableStateOf<String?>(null) }; var again by remember { mutableIntStateOf(0) }; val seen by rememberUpdatedState(LocalSeen.current)
+    val shell = LocalShell.current; var asked by remember(name) { mutableStateOf(args) }; var model by remember(name) { mutableStateOf(shell.peek(how, name, args) ?: first) }; var fault by remember { mutableStateOf<String?>(null) }; var again by remember { mutableIntStateOf(0) }; val seen by rememberUpdatedState(LocalSeen.current)
     LaunchedEffect(name, args, shell.tick, again) {
         // 大腦一次只做一件事：看不到的頁（別的分頁、疊在下面的）晚一點再問，讓看得到的這一頁先拿到。一露臉就馬上問
         if (model != null && !seen) withTimeoutOrNull(700) { snapshotFlow { seen }.first { it } }
-        try { val next = shell.brain.decode(how, shell.brain.text(name, args)); shell.forget(name, args); if (next != model) model = next; fault = null
+        try { val next = shell.brain.decode(how, shell.brain.text(name, args)); shell.forget(name, args); if (next != model) model = next; asked = args; fault = null
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { if (model == null) fault = (e as? BrainFault)?.text ?: "這一頁的資料讀不出來，請再試一次。" }
     }
     val m = model
-    if (m != null) content(m) else if (fault != null) Trouble(fault!!) { fault = null; again++ } else Box(Modifier.fillMaxWidth().heightIn(min = 320.dp), Alignment.Center) { Spin(30, Ink2) }
+    if (m != null) CompositionLocalProvider(LocalAsked provides asked) { content(m) } else if (fault != null) Trouble(fault!!) { fault = null; again++ } else Box(Modifier.fillMaxWidth().heightIn(min = 320.dp), Alignment.Center) { Spin(30, Ink2) }
 }
 
 /** 這一頁有打到一半的字：連結要換到這個分頁的時候先留著 */

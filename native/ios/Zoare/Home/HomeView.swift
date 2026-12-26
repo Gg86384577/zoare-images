@@ -97,7 +97,7 @@ private struct WholesaleHome: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Head(title: "湊單進度", more: m.belt.hint) { shell.go("pools") }
                     ForEach(m.belt.pools) { p in
-                        HStack(spacing: 14) { Text(p.code).font(.slim(14)).frame(width: 26, alignment: .leading); Bar(pct: p.pct); Text("\(p.pct)%").font(.fat(20)).contentTransition(.numericText(value: Double(p.pct))).frame(width: 52, alignment: .trailing) }.frame(minHeight: 30)
+                        HStack(spacing: 14) { Text(p.code).font(.slim(14)).frame(width: 26, alignment: .leading); Bar(pct: p.pct); Text("\(p.pct)%").font(.fat(20)).contentTransition(.numericText(value: Double(p.pct))).frame(width: 52, alignment: .trailing) }.frame(minHeight: 30).accessibilityElement(children: .ignore).accessibilityLabel("湊單組 \(p.code)，湊到 \(p.pct)%")
                     }
                     GoRow(text: m.belt.status.text, dot: dot(m.belt.status.dot)) { m.belt.status.orders ? shell.go("orders") : shell.toTab("browse") }.padding(.top, 8)
                 }

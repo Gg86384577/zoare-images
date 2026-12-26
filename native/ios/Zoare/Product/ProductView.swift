@@ -18,7 +18,10 @@ private struct ProductBody: View {
     @Binding var qty: Int
     @Binding var small: Bool
     @Environment(Shell.self) private var shell
+    @Environment(\.asked) private var asked
     @State private var ask: Ask?
+    /// 現在選了幾個。按得比大腦回得快的時候，先照手指按到的
+    private var n: Int { qty == 0 || asked["qty"] == .int(qty) ? m.qty ?? 0 : qty }
 
     var body: some View {
         ProductPage(id: m.id ?? "", title: m.title ?? "", series: m.series ?? "", by: m.by ?? [], line: "jp", shots: m.shots ?? [], page: m.pg ?? "cover", fav: m.fav ?? false, share: m.share, left: m.left) {
@@ -44,7 +47,7 @@ private struct ProductBody: View {
             }
             .padding(.horizontal, Gap.side).padding(.top, 46).padding(.bottom, 40)
         } foot: {
-            if let c = m.cta { BuyBar(note: c.note, sum: c.sum, label: c.label, ok: c.ok, add: add) { if c.ok { Counter(n: m.qty ?? 0, unit: "個", minus: c.minus, plus: c.plus) { d in qty = (m.qty ?? 0) + d * (m.unit?.u ?? 1) } } } }
+            if let c = m.cta { BuyBar(note: c.note, sum: c.sum, label: c.label, ok: c.ok, add: add) { if c.ok { let u = m.unit?.u ?? 1; Counter(n: n, unit: "個", minus: n > u, plus: c.plus) { d in qty = max(u, n + d * u) } } } }
         }
         .sheet(item: $ask) { LineSheet(ask: $0) }
     }
@@ -102,7 +105,7 @@ private struct ProductBody: View {
 
     private func add() {
         Task {
-            guard let r = await shell.act("cartAdd", ["id": .str(m.id ?? ""), "qty": .int(m.qty ?? 1), "small": .bool(m.small ?? false)], as: Added.self) else { return }
+            guard let r = await shell.act("cartAdd", ["id": .str(m.id ?? ""), "qty": .int(max(1, n)), "small": .bool(m.small ?? false)], as: Added.self) else { return }
             if let s = m.shots?.first { shell.fly(s) }
             shell.say(r.text, icon: "cart", action: "去看看") { shell.toTab("cart") }
         }

@@ -60,7 +60,7 @@ import tw.zoare.mall.brain.*
         if (c.lines.size > 1) Seg(c.lines.map { SegOne(it.id, it.name, n = it.n) }, c.line, Paper.copy(alpha = 0.5f), Modifier.padding(top = 16.dp), zone)
         HeroBox(c.hero, c.line, Modifier.padding(top = 14.dp).spot("hero")) { panel = "rules" }
     }) {
-        Part("訂購單", c.count) { V(34, Modifier.fillMaxWidth()) { for (g in c.groups) key(g.id) { GroupBox(g) }; Sums(c) { panel = "ship" } } }
+        Part("訂購單", c.count) { Column(Modifier.fillMaxWidth()) { for (g in c.groups) key(g.id) { GroupBox(g) }; Sums(c) { panel = "ship" } } }
         c.up?.let { UpTicket(it) }
     }
     when (panel) { "rules" -> RulesSheet(c.rules) { panel = "" }; "ship" -> ShipSheet(c.help) { panel = "" } }
@@ -103,32 +103,32 @@ import tw.zoare.mall.brain.*
     }
 }
 
-/** 一組：湊單組寫湊到幾 %，其他的寫一句說明；下面是這一組的每一樣 */
-@Composable private fun GroupBox(g: Cart.Group) = V(18, Modifier.fillMaxWidth().spot(g.id)) {
-    val shell = LocalShell.current
+/** 一組：湊單組寫湊到幾 %，其他的寫一句說明；下面是這一組的每一樣。只剩一樣的時候拿掉，整組一起收走。間隔都算在自己裡面，收掉之後下面的才不會再跳一下 */
+@Composable private fun GroupBox(g: Cart.Group) { var here by remember(g.lines.map { it.key }) { mutableStateOf(true) }; Slip(here) { Column(Modifier.fillMaxWidth().padding(bottom = 34.dp).spot(g.id)) {
+    val shell = LocalShell.current; val all: ((Boolean) -> Unit)? = if (g.lines.size == 1) { on -> here = on } else null
     Panel0(Modifier.semantics(mergeDescendants = true) {}, gap = 9.dp) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { T(g.title, ming(18), mod = Modifier.weight(1f).alignByBaseline()); g.num?.let { T(it, fat(23), mod = Modifier.alignByBaseline(), max = 1) } }
         g.pct?.let { Bar(it, color = if (g.full) shell.theme["alt"].vivid else Ink, back = Shelf2) }; T(g.text, tNote, Ink2)
     }
-    for (l in g.lines) key(l.key) { l.plan?.let { PlanRow(it) }; l.good?.let { GoodRow(it) } }
-}
-/** 拿掉的時候往左滑出去，下面的補上來 */
-@Composable private fun Slip(here: Boolean, content: @Composable () -> Unit) = AnimatedVisibility(here, exit = slideOutHorizontally(tween(220)) { -it } + fadeOut(tween(200)) + shrinkVertically(tween(240, 80))) { content() }
-@Composable private fun Drop(name: String, args: Args, set: (Boolean) -> Unit) { val shell = LocalShell.current; Box(Modifier.size(44.dp).press(say = "拿掉") { set(false); shell.scope.launch { delay(220); if (shell.act("cartDrop", args) == null) set(true) } }.semantics { contentDescription = "拿掉 $name" }, Alignment.TopEnd) { Ico("trash", 18) } }
+    for (l in g.lines) key(l.key) { l.plan?.let { PlanRow(it, all) }; l.good?.let { GoodRow(it, all) } }
+} } }
+/** 拿掉的時候往左滑出去，下面的補上來；整個收好了才真的拿掉 */
+@Composable private fun Slip(here: Boolean, content: @Composable () -> Unit) = AnimatedVisibility(here, exit = if (LocalStill.current) ExitTransition.None else slideOutHorizontally(tween(220)) { -it } + fadeOut(tween(200)) + shrinkVertically(tween(240, 80))) { content() }
+@Composable private fun Drop(name: String, args: Args, set: (Boolean) -> Unit) { val shell = LocalShell.current; val still = LocalStill.current; Box(Modifier.size(44.dp).press(say = "拿掉") { set(false); shell.scope.launch { if (!still) delay(330); if (shell.act("cartDrop", args) == null) set(true) } }.semantics { contentDescription = "拿掉 $name" }, Alignment.TopEnd) { Ico("trash", 18) } }
 @Serializable private class Count(val n: Int)
 /** 一樣商品：照片、名字、規則、加減數量、小計 */
-@Composable private fun GoodRow(g: Cart.Good) {
+@Composable private fun GoodRow(g: Cart.Good, all: ((Boolean) -> Unit)?) {
     val shell = LocalShell.current; val turn = remember { intArrayOf(0) }; val spot = "cart/${g.id}/${g.variant}"; val key = argsOf("id" to g.id, "small" to g.small, "variant" to g.variant, "mode" to g.mode)
     var want by remember { mutableStateOf<Int?>(null) }; val n = want ?: g.qty; var here by remember { mutableStateOf(true) }                    // want：連按好幾下的時候先照手指的數字，不等大腦回來
     fun step(d: Int) {
         val next = n + d * g.u; want = next; val mine = ++turn[0]
         shell.scope.launch { val out = shell.ask<Count>("cartSet", key + argsOf("n" to next)); if (mine != turn[0]) return@launch; want = out?.n; delay(450); if (mine == turn[0]) want = null }
     }
-    Slip(here) { V(10, Modifier.fillMaxWidth()) {
+    Slip(here) { V(10, Modifier.fillMaxWidth().padding(top = 18.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
             Tile(g.shot, 84.dp, 7.dp, mod = Modifier.width(84.dp).press(say = "看 ${g.name}") { shell.go(g.route, argsOf("id" to g.id), spot) }.zoomFrom(spot))
             V(3, Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { T(g.name, tWord.bold, mod = Modifier.weight(1f), max = 2); Drop(g.name, key + argsOf("qty" to g.qty)) { here = it } }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { T(g.name, tWord.bold, mod = Modifier.weight(1f), max = 2); Drop(g.name, key + argsOf("qty" to g.qty)) { if (all != null) all(it) else here = it } }
                 T(g.meta, tNote, Ink2, max = 2); g.end?.let { Countdown(it, "結單倒數 ", tNote.semi) }
                 H(8, Modifier.fillMaxWidth().padding(top = 7.dp)) { Counter(n, "個", n > g.u && (g.minus || want != null), g.plus, 44.dp, of = g.name, change = { step(it) }); Spacer(Modifier.weight(1f)); Price(g.sub, 25) }
             }
@@ -137,10 +137,10 @@ import tw.zoare.mall.brain.*
     } }
 }
 /** 會員方案、素材包：沒有數量 */
-@Composable private fun PlanRow(p: Cart.Plan) { var here by remember { mutableStateOf(true) }; Slip(here) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+@Composable private fun PlanRow(p: Cart.Plan, all: ((Boolean) -> Unit)?) { var here by remember { mutableStateOf(true) }; Slip(here) { Row(Modifier.fillMaxWidth().padding(top = 18.dp), Arrangement.spacedBy(14.dp)) {
     Box(Modifier.size(84.dp).round(if (p.vip) LocalShell.current.theme["lemon"].soft else Shelf), Alignment.Center) { T(p.mono, ming(28), max = 1) }
     V(4, Modifier.weight(1f)) { T(p.name, tWord.bold); T(p.text, tNote, Ink2, max = 3); Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(2.dp)) { T(nt(p.n), fat(23), mod = Modifier.alignByBaseline()); T(p.per, tNote, mod = Modifier.alignByBaseline()) } }
-    Drop(p.name, argsOf("plan" to p.id)) { here = it }
+    Drop(p.name, argsOf("plan" to p.id)) { if (all != null) all(it) else here = it }
 } } }
 /** 升級 VIP 這一車可以少付多少 */
 @Composable private fun UpTicket(up: Cart.Up) { val shell = LocalShell.current

@@ -42,14 +42,19 @@ function tap(s, { hold = 0, secs = 12 } = {}) {
   if (!x) throw new Error(`按不到「${s}」。畫面上寫的：${now()}`);
   press(x.x, x.y, hold); sleep(500); return x;
 }
-/** 往下找：捲到按得到的地方（上面不要被標題蓋住，下面不要被那條按鈕蓋住）。本來就在最上面、拉不下來的也算 */
-function hunt(s, most = 14) { for (let i = 0, was = null; i < most; i++) { const x = find(s); if (x && x.bottom < H * 0.78 && (x.top > H * 0.1 || x.top === was)) return x; was = x ? x.top : null; slide(!!x && x.top <= H * 0.1); } throw new Error(`往下找了 ${most} 次，沒有「${s}」。畫面上寫的：${now()}`); }
+/** 往下找：捲到按得到的地方（上面不要被標題蓋住，下面不要被那條按鈕蓋住）。已經捲到頂、捲到底，再也不動的，看得到就算 */
+function hunt(s, most = 14) { for (let i = 0, was = null; i < most; i++) { const x = find(s), end = !!x && x.top === was; if (x && x.bottom < H * (end ? 0.88 : 0.78) && (x.top > H * 0.1 || end)) return x; was = x ? x.top : null; slide(!!x && x.top <= H * 0.1); } throw new Error(`往下找了 ${most} 次，沒有「${s}」。畫面上寫的：${now()}`); }
 function type(label, text) {
   const field = () => look().find((x) => x.typed !== null && x.text.startsWith(label));
   hush(); hunt(label); const at = field(); if (!at) throw new Error(`「${label}」沒有格子可以打。畫面上寫的：${now()}`); press(at.x, at.y); sleep(1200); const x = field();
   if (keys === H) lost(`按了「${label}」，鍵盤沒有出來`);
   if (x && x.bottom > keys) lost(`正在打字的「${label}」被鍵盤擋住（在 ${x.bottom}，鍵盤從 ${keys} 開始）`);
-  sh(`input text '${text}'`); sleep(500); const y = field(), bare = (s = "") => s.replace(/-/g, ""); if (!bare(y?.typed || "").includes(text)) lost(`「${label}」打了 ${text}，格子裡是：${y?.typed}`);
+  const has = () => (field()?.typed || "").replace(/-/g, "").includes(text), put = () => { sh(`input text '${text}'`); sleep(700); return has(); };
+  if (put()) return;
+  // 台灣的手機是注音鍵盤：打的英文還在鍵盤上面那一條，按確定才會進格子；這樣還不行就換成英文鍵盤重打
+  sh("input keyevent 66"); sleep(700); if (has()) return say(`   「${label}」：注音鍵盤打的字，按了確定才進格子`);
+  sh("input keyevent 204"); sleep(1000); if (put()) return say(`   「${label}」：換成英文鍵盤才打得進去`);
+  lost(`「${label}」打了 ${text}，格子裡是：${field()?.typed}`);
 }
 const hush = () => { look(); if (keys < H) { sh("input keyevent 4"); sleep(900); } };
 /** 拍一張，印在紀錄裡（跟 droid.sh 一樣的寫法）。我們的畫面先等照片都進來 */
@@ -58,6 +63,9 @@ function snap(name) {
   const r = spawnSync("bash", ["-c", `adb exec-out screencap -p > "${OUT}/${name}.png" && cwebp -quiet -resize 540 0 -q 76 "${OUT}/${name}.png" -o "${OUT}/${name}.webp" && base64 -w 3000 "${OUT}/${name}.webp"`], { encoding: "utf8", maxBuffer: 1 << 26 });
   if (r.stdout) say(`@@shot ${name}\n${r.stdout.trim()}\n@@end`);
 }
+let boots = 0;
+/** 從點圖示到首頁畫好，每一段花多久（測試版的 app 自己記的，Probe.kt） */
+function boot() { const all = () => adb("logcat", "-d", "-b", "main", "-s", "zoare-ui:I").split("\n").filter((l) => l.includes("開機|")), end = Date.now() + 15000; let got; while ((got = all()).length <= boots && Date.now() < end) sleep(300); if (got.length > boots) say(`      開機（毫秒）：${got.at(-1).split("開機|")[1].trim()}`); boots = got.length; }
 const open = () => { start(); sh(`am start -n ${MAIN}`); }, shut = () => { sh(`am force-stop ${APP}`); sleep(400); };
 const until = (what, ok, secs = 12) => { const end = Date.now() + secs * 1000; while (!ok()) { if (Date.now() > end) throw new Error(`${what}（等了 ${secs} 秒）。最上面是 ${top()}`); sleep(300); } };
 /** 手機的瀏覽器打開登入的網頁，按下去，回到 app。no＝打開了又自己關掉 */
@@ -72,9 +80,11 @@ function sys() {
   return [...xml.matchAll(/<node [^>]*>/g)].map(([t]) => { const a = (k) => (t.match(new RegExp(` ${k}="([^"]*)"`)) || [])[1] || "", [l, u, r, b] = (a("bounds").match(/\d+/g) || [0, 0, 0, 0]).map(Number); return { text: un(a("text") || a("content-desc")).trim(), kind: a("class").split(".").pop(), on: a("checked") === "true", x: (l + r) / 2, y: (u + b) / 2, big: (r - l) * (b - u) }; }).filter((x) => x.big > 0 && (x.text || x.kind === "Switch"));
 }
 let asks = [];
-/** 等到有這幾個字（整個一樣）的東西；一直沒有就說上面寫了什麼 */
-function sysSee(re, secs = 30) { const end = Date.now() + secs * 1000; for (;;) { asks = sys(); const x = asks.find((x) => re.test(x.text)); if (x) return x; if (Date.now() > end) throw new Error(`手機的畫面上沒有 ${re}（等了 ${secs} 秒）。最上面是 ${top()}，寫的是：${asks.map((x) => x.text).join("｜").slice(0, 600)}`); sleep(500); } }
 const told = (name) => { say(`   ${name}：${asks.map((x) => x.text).filter(Boolean).join("｜").slice(0, 400)}`); };
+/** 瀏覽器自己跳出來推銷的（要不要開通知…）：都說不用 */
+const NAG = /^(不用了，謝謝|不用了|略過|以後再說|No thanks|Not now|Skip)$/;
+/** 等到有這幾個字（整個一樣）的東西；一直沒有就說上面寫了什麼 */
+function sysSee(re, secs = 30) { const end = Date.now() + secs * 1000; for (;;) { asks = sys(); const x = asks.find((x) => re.test(x.text)); if (x) return x; const no = asks.find((x) => NAG.test(x.text)); if (no) { told("跳出來推銷，按不用"); press(no.x, no.y); sleep(1200); continue; } if (Date.now() > end) throw new Error(`手機的畫面上沒有 ${re}（等了 ${secs} 秒）。最上面是 ${top()}，寫的是：${asks.map((x) => x.text).join("｜").slice(0, 600)}`); sleep(500); } }
 async function part(name, run) {
   const from = bad.length, at = Date.now();
   try { await run(); } catch (e) { lost(`${name}：${e.message}`); snap(`live-✗${name}`); }
@@ -99,7 +109,7 @@ await part("從下載頁下載、安裝", () => {
 });
 if (!there()) say(adb("install", "-r", APK).trim());
 await part("第一次打開、登入", () => {
-  open(); see("使用 Google 登入", 60); lap("第一次打開到看得到登入頁"); sleep(1500); snap("live-login");
+  open(); see("使用 Google 登入", 60); lap("第一次打開到看得到登入頁"); boot(); sleep(1500); snap("live-login");
   google({ no: true }); sleep(1500); see("使用 Google 登入"); google({ name: "live-google" }); see("以前用 LINE 買過嗎？", 60); lap("登入好到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); see("找商品"); sleep(2500); snap("live-home");
 });
 await part("看三區", () => { for (const [z, k, w] of [["女裝批發", "women", "每款 2 件起"], ["各國代購", "daigou", "限定、搶購款"], ["IP批發", "jp", "湊單進度"]]) { start(); tap(z); see(w); lap(z); sleep(2200); snap(`live-${k}`); } });
@@ -116,7 +126,7 @@ await part("下單、看訂單、取消", () => {
   hunt("看訂單"); tap("看訂單"); see("訂單進度"); hunt("進度紀錄"); if (!look().some((x) => x.text.startsWith("下單") && (x.text.includes(then) || x.text.includes(clock())))) lost(`下單時間不是台灣時間（應該是 ${then}）：${now()}`); snap("live-order");
   hunt("取消這張訂單"); tap("取消這張訂單"); see("先留著"); tap("取消訂單"); see("這張訂單取消了", 20);
 });
-await part("整個關掉再打開", () => { shut(); open(); see("找商品", 60); lap("關掉再開到看得到首頁"); });
+await part("整個關掉再打開", () => { shut(); open(); see("找商品", 60); lap("關掉再開到看得到首頁"); boot(); });
 await part("伺服器壞掉、好了再試", async () => { shut(); await poke("/__down?ms=20000"); open(); see("再試一次", 60); snap("live-down"); sleep(Math.max(0, 20500 - (Date.now() - since))); start(); tap("再試一次"); see("找商品", 60); lap("按再試一次到看得到首頁"); });
 await part("刪除帳號、再打開", () => {
   tap("我的"); hunt("刪除帳號"); tap("刪除帳號"); see("刪掉就救不回來了", 20); sleep(700); snap("live-delete"); tap("刪除帳號"); see("再按一次"); start(); tap("再按一次"); see("都刪掉了", 40); lap("按下去到說刪掉了"); snap("live-deleted");

@@ -32,13 +32,16 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
 /** 批發商品頁：大圖 → 倒數 → 品名 → 價格＋VIP → 規格 → 尺寸 → 一次買幾個 → 湊單進度 → 同款 → 同系列 → 上架到我的商城 */
 @Composable fun ProductView(id: String) {
     var qty by remember(id) { mutableIntStateOf(0) }; var small by remember(id) { mutableStateOf(false) }
-    Load<Product>("product", argsOf("id" to id, "qty" to qty, "small" to small)) { m -> if (m.gone != null) Gone(m.gone) else ProductBody(m, { qty = it }) { qty = 0; small = it } }
+    Load<Product>("product", argsOf("id" to id, "qty" to qty, "small" to small)) { m ->
+        val n = if (qty == 0 || LocalAsked.current["qty"] == qty) m.qty ?: 0 else qty          // 按得比大腦回得快：先照手指按到的數量
+        if (m.gone != null) Gone(m.gone) else ProductBody(m, n, { qty = it }) { qty = 0; small = it }
+    }
 }
-@Composable private fun ProductBody(m: Product, count: (Int) -> Unit, lot: (Boolean) -> Unit) {
+@Composable private fun ProductBody(m: Product, n: Int, count: (Int) -> Unit, lot: (Boolean) -> Unit) {
     val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }
-    fun add() { shell.scope.launch { val r = shell.ask<Added>("cartAdd", argsOf("id" to (m.id ?: ""), "qty" to (m.qty ?: 1), "small" to (m.small ?: false))) ?: return@launch; shell.flight = m.shots?.firstOrNull(); shell.say(r.text, "cart", "去看看") { shell.toTab("cart") } } }
+    fun add() { shell.scope.launch { val r = shell.ask<Added>("cartAdd", argsOf("id" to (m.id ?: ""), "qty" to maxOf(1, n), "small" to (m.small ?: false))) ?: return@launch; shell.flight = m.shots?.firstOrNull(); shell.say(r.text, "cart", "去看看") { shell.toTab("cart") } } }
     ProductPage(m.id ?: "", m.title ?: "", m.series ?: "", m.by ?: emptyList(), "jp", m.shots ?: emptyList(), m.pg ?: "cover", m.fav ?: false, m.share, m.left, top = m.until?.let { { FlipClock(it, 19, "結單", Shelf) } },
-        foot = { m.cta?.let { c -> BuyBar(c.note, c.sum, c.label, c.ok, add = { add() }, left = if (c.ok) { { Counter(m.qty ?: 0, "個", c.minus, c.plus) { d -> count((m.qty ?: 0) + d * (m.unit?.u ?: 1)) } } } else null) } },
+        foot = { m.cta?.let { c -> BuyBar(c.note, c.sum, c.label, c.ok, add = { add() }, left = if (c.ok) { { val u = m.unit?.u ?: 1; Counter(n, "個", n > u, c.plus) { d -> count(maxOf(u, n + d * u)) } } } else null) } },
         first = {
             H(8, Modifier.fillMaxWidth()) { Price(m.price ?: 0, 56, tag = m.tag, mod = Modifier.weight(1f)); m.vip?.let { v -> SideNote(v.title, v.text, if (v.go) { { shell.go("member") } } else null) } }
             m.planned?.let { T(it, tNote.semi) }
@@ -170,21 +173,22 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
 @Composable fun ProxyView(id: String) {
     var mode by remember(id) { mutableStateOf("") }; var picks by remember(id) { mutableStateOf<Map<String, Int>>(emptyMap()) }; var fresh by remember(id) { mutableStateOf(true) }
     Load<Maybe<Proxy>>("dproduct", argsOf("id" to id, "mode" to mode, "picks" to picks, "fresh" to fresh)) { m ->
-        val p = m.it; if (p == null) Gone(m.gone ?: "") else ProxyBody(p, { mode = it }, { v, n -> picks = p.counts + (v to maxOf(0, n)); fresh = false }) { picks = emptyMap(); fresh = true }
+        val p = m.it; val asked = LocalAsked.current; val now = if (asked["fresh"] == fresh && asked["picks"] == picks) p?.counts ?: emptyMap() else picks          // 按得比大腦回得快：先照手指按到的，不然先按的那一款會不見
+        if (p == null) Gone(m.gone ?: "") else ProxyBody(p, now, { mode = it }, { v, n -> picks = now + (v to maxOf(0, n)); fresh = false }) { picks = emptyMap(); fresh = true }
     }
 }
 private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k, v) -> (v as? Number)?.let { k to it.toInt() } }.toMap()
-@Composable private fun ProxyBody(m: Proxy, way: (String) -> Unit, pick: (String, Int) -> Unit, clear: () -> Unit) {
+@Composable private fun ProxyBody(m: Proxy, now: Map<String, Int>, way: (String) -> Unit, pick: (String, Int) -> Unit, clear: () -> Unit) {
     val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }; val look = remember { mutableStateOf<Int?>(null) }
     fun add() {
-        val list = m.counts.filter { it.value > 0 }.toSortedMap(); val n = list.values.sum(); if (n <= 0) return
+        val list = now.filter { it.value > 0 }.toSortedMap(); val n = list.values.sum(); if (n <= 0) return
         shell.scope.launch {
             for ((v, k) in list) if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to k, "variant" to v, "mode" to m.mode)) == null) return@launch
             shell.flight = m.shots.firstOrNull(); shell.say("已加入代購 $n 個", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "daigou")) }; clear()
         }
     }
     ProductPage(m.id, m.title, m.series, m.by + m.stateName, "daigou", m.shots, m.pg, m.fav, m.share, look = look, top = m.until?.let { { FlipClock(it.at, 19, it.word, Shelf) } },
-        foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok, m.cta.lead, { add() }, m.one?.let { o -> { Counter(o.n, "個", o.minus, o.plus, each = "個") { d -> pick(o.id, o.n + d) } } }) },
+        foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok, m.cta.lead, { add() }, m.one?.let { o -> { val n = now[o.id] ?: o.n; Counter(n, "個", n > 1, o.plus, each = "個") { d -> pick(o.id, maxOf(1, n + d)) } } }) },
         first = {
             if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "個", mod = Modifier.weight(1f)); m.priceSay?.let { SideNote(it.b, it.t) } } else T("價格還沒公布", ming(27))
             SpecTable(m.rows, Modifier.padding(top = 4.dp)) { ask = m.ask }
@@ -194,7 +198,7 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
             if (m.modes.size > 1) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (x in m.modes) Choice(x.name, x.text, x.id == m.mode, Modifier.weight(1f).fillMaxHeight()) { way(x.id) } } else T(m.modes.firstOrNull()?.text ?: "", tWord.loose(1.5))
             m.note?.let { T(it, tWord.semi.loose(1.5)) }
         }
-        m.variants?.let { vs -> Part("選款式和數量", sub = m.varSub, mod = Modifier.spot("s2")) { Column { for (v in vs) key(v.id) { VariantRow(v, { look.value = it }) { n -> pick(v.id, n) }; if (v !== vs.last()) Hair() } } } }
+        m.variants?.let { vs -> Part("選款式和數量", sub = m.varSub, mod = Modifier.spot("s2")) { Column { for (v in vs) key(v.id) { VariantRow(v, now[v.id] ?: v.n, { look.value = it }) { n -> pick(v.id, n) }; if (v !== vs.last()) Hair() } } } }
         m.cost?.let { c -> Part("要付多少", sub = c.sub, mod = Modifier.spot("s3")) { V(8) { c.parts.forEachIndexed { i, p -> FeeRow(i + 1, p) } }; c.note?.let { T(it, tNote, Ink2) } } }
         Part("接下來會怎樣", mod = Modifier.spot("s4")) { IconSteps(m.steps) }
         if (m.rules.isNotEmpty()) Part("注意事項") { V(10) { for (t in m.rules) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Box(Modifier.padding(top = 8.dp).size(5.dp).background(Ink, CircleShape)); T(t, tWord, mod = Modifier.weight(1f)) } } }
@@ -202,12 +206,12 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
     }
     ask?.let { LineSheet(it) { ask = null } }
 }
-@Composable private fun VariantRow(v: Proxy.Variant, see: (Int) -> Unit, set: (Int) -> Unit) = H(13, Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+@Composable private fun VariantRow(v: Proxy.Variant, n: Int, see: (Int) -> Unit, set: (Int) -> Unit) = H(13, Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
     val shell = LocalShell.current
     if (v.img != null) Box(Modifier.press(v.at >= 0) { see(maxOf(0, v.at)) }.semantics { contentDescription = "看「${v.name}」的照片" }) { Tile(Shot(v.img, v.img.contains("/cut/"), 1.0, "cover"), 60.dp, 6.dp, 13.dp, mod = Modifier.width(60.dp)) }
     else Box(Modifier.size(46.dp).background(Shelf, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T(v.name.take(1), ming(20)) }
     V(2, Modifier.weight(1f)) { T(v.name, tWord.bold, max = 2); T(v.note, if (v.full) tTiny.bold else tTiny, if (v.full) Ink else Ink2) }
-    if (v.step) Counter(v.n, "個", v.n > 0, true, 44.dp, "個", of = v.name) { d -> if (d > 0 && !v.plus) shell.say(v.most, "info") else set(v.n + d) }
+    if (v.step) Counter(n, "個", n > 0, true, 44.dp, "個", of = v.name) { d -> if (d > 0 && !v.plus) shell.say(v.most, "info") else set(n + d) }
     else T(v.tag, tTiny.bold, mod = Modifier.background(if (v.lit) shell.theme["lemon"].vivid else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 9.dp, vertical = 6.dp), max = 1)
 }
 @Composable private fun FeeRow(i: Int, p: Proxy.Fee) = Row(Modifier.fillMaxWidth().round(if (p.main) LocalShell.current.theme["lemon"].soft else Shelf).padding(16.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {

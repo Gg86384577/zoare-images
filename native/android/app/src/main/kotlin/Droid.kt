@@ -73,7 +73,8 @@ class Droid(private val app: Application, private val live: String?) : Kit, Phon
     override suspend fun http(method: String, url: String, heads: Map<String, String>, body: String?): Reply {
         val r = Request.Builder().url(url).header("User-Agent", "ZOARE-Android/${BuildConfig.VERSION_NAME}"); for ((k, v) in heads) r.header(k, v)
         r.method(method, body?.toByteArray()?.toRequestBody() ?: if (method == "POST" || method == "PUT" || method == "PATCH") ByteArray(0).toRequestBody() else null)
-        return net.ask(r.build()) { Reply(it.code, it.body.string(), it.headers.toMap()) }
+        val from = android.os.SystemClock.uptimeMillis()
+        return net.ask(r.build()) { Reply(it.code, it.body.string(), it.headers.toMap()) }.also { Probe.web(url, from, it.text.length) }
     }
     override suspend fun web(url: String, quiet: Boolean): ByteArray? = try { (if (quiet) this.quiet else photos).ask(Request.Builder().url(url).build()) { if (it.isSuccessful) it.body.bytes() else null } } catch (_: IOException) { null }
 
@@ -130,7 +131,7 @@ class Droid(private val app: Application, private val live: String?) : Kit, Phon
         val site = live ?: return; val now = System.currentTimeMillis(); if (now - asked < 12 * 3600_000L) return; asked = now
         shell.scope.launch {
             delay(6000)
-            val new = try { net.ask(Request.Builder().url("$site/app/android.json").build()) { if (it.isSuccessful) it.body.string() else null }?.let { tw.zoare.mall.brain.json.decodeFromString<Newer>(it) } } catch (_: Exception) { null } ?: return@launch
+            val new = try { quiet.ask(Request.Builder().url("$site/app/android.json").build()) { if (it.isSuccessful) it.body.string() else null }?.let { tw.zoare.mall.brain.json.decodeFromString<Newer>(it) } } catch (_: Exception) { null } ?: return@launch
             if (new.code > BuildConfig.VERSION_CODE && new.url.startsWith("https://")) shell.toast = Toast("有新版可以更新", "download", "去更新", ms = 9000.0) { open(new.url) }
         }
     }

@@ -5,10 +5,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Process
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
@@ -18,6 +22,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import tw.zoare.mall.brain.argsOf
 import tw.zoare.mall.brain.json
@@ -27,8 +33,23 @@ internal object Probe {
     private fun words(i: Intent) = i.getStringExtra("zo")?.let { Regex("""'([^']*)'|(\S+)""").findAll(String(Base64.decode(it, Base64.DEFAULT))).map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }.toList() }.orEmpty()
     private fun List<String>.of(k: String) = indexOf(k).takeIf { it >= 0 }?.let { getOrNull(it + 1) }
     fun has(i: Intent) = i.hasExtra("zo")
+    private fun ms() = SystemClock.uptimeMillis() - Process.getStartUptimeMillis()
+    private val laps = ArrayList<String>()
+    private fun lap(what: String) { laps += "$what ${ms()}" }
+    /** 跟伺服器拿了一樣東西：多久、多大（只記打開的那一段） */
+    fun web(url: String, from: Long, size: Int) { if (laps.size < 24) synchronized(laps) { lap("〔${url.substringBefore('?').substringAfterLast('/')} ${size / 1024}KB 花 ${SystemClock.uptimeMillis() - from}〕") } }
+    private var timed = false
+    /** 從點圖示開始算（毫秒）：視窗出來、規則開好、東西都拿到了、首頁畫出來、照片到齊。慢的時候才知道慢在哪 */
+    private fun time(z: Zoare) {
+        if (timed) return; timed = true; lap("視窗")
+        z.shell.scope.launch {
+            z.shell.brain.text("theme"); lap("規則"); snapshotFlow { z.shell.stage }.first { it != Shell.Stage.Opening }; lap("進來")
+            Choreographer.getInstance().postFrameCallback { Choreographer.getInstance().postFrameCallback { lap("畫好"); z.shell.scope.launch { while (z.pics.busy.get() > 0) delay(50); lap("照片"); Log.i("zoare-ui", "開機|${laps.joinToString("，")}") } } }
+        }
+    }
     /** 電腦那邊問「現在畫面上有什麼、在哪裡」：把旁白唸得到的每一塊報出去，它就知道要按哪裡 */
-    fun watch(a: Activity) = ContextCompat.registerReceiver(a, object : BroadcastReceiver() {
+    fun watch(a: Activity) { time(a.application as Zoare); listen(a) }
+    private fun listen(a: Activity) = ContextCompat.registerReceiver(a, object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val n = i.getStringExtra("n") ?: return; val all = a.window.decorView; val wide = all.width.toFloat(); val high = all.height.toFloat()
             for (r in roots(all)) for (x in r.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)) {

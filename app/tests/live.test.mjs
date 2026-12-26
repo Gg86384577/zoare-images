@@ -102,6 +102,27 @@ test("角色認得出來；認不出來也有字", () => {
   assert.equal(G.seriesOf({ n: "毛巾", c: [] }), "日本雜貨");
 });
 
+test("角色怎麼寫都認得：大寫、小寫、日文、中間隔著符號；一個名字裡有兩個角色，照固定的順序挑", () => {
+  const who = (n) => G.seriesOf({ n, c: ["三麗鷗"] });
+  for (const n of ["Hello Kitty 毛巾", "HELLO KITTY", "KiTTy 杯", "ハローキティ", "凱蒂貓"]) assert.equal(who(n), "Hello Kitty", n);
+  for (const n of ["キキララ", "キキ＆ララ 皿", "キキとララ", "リトルツインスターズ", "雙子星"]) assert.equal(who(n), "雙子星", n);
+  assert.equal(who("キキ 　と ララ"), "三麗鷗");                 // 隔太遠就不是一個名字
+  assert.equal(who("Hello Kitty × 美樂蒂"), "美樂蒂"); assert.equal(who("酷洛米／大耳狗"), "酷洛米");
+});
+
+test("哪一種東西：最後一個字是「包」才算包包，麵包不算；盲盒最優先", () => {
+  const kind = (n, more = {}) => G.typeOf({ n, ...more });
+  assert.equal(kind("美樂蒂 小包"), "包袋・收納"); assert.notEqual(kind("麵包小偷 貓貓"), "包袋・收納");
+  assert.equal(kind("絨毛娃娃 盲盒"), "盒玩・盲盒"); assert.equal(kind("絨毛娃娃", { box: 6, pk: "盲盒一盒" }), "盒玩・盲盒"); assert.equal(kind("絨毛娃娃"), "絨毛娃娃");
+  assert.equal(kind("折疊傘 收納袋"), "雨傘雨具"); assert.equal(kind(""), "生活雜貨"); assert.equal(kind(undefined), "生活雜貨");
+});
+
+test("一次找很多詞：跟一個一個比的結果一樣（前面的優先）", () => {
+  const lists = [["甲", ["貓", "大貓"]], ["乙", ["貓咪", "狗", "ab"]], ["丙", ["大貓咪娃娃", "娃"]], ["丁", ["b"]]], fast = G.finder(lists), slow = (t) => lists.find(([, words]) => words.some((w) => t.includes(w)))?.[0];
+  const bits = ["貓", "大", "咪", "娃", "狗", "a", "b", " ", "x"];
+  for (let i = 0; i < 6000; i++) { let t = ""; for (let k = i; k; k = Math.floor(k / 9)) t += bits[k % 9]; assert.equal(fast(t), slow(t), t); }
+});
+
 test("同一款的不同角色、尺寸收成一家；只有一個的不收", () => {
   assert.deepEqual(G.famOf({ n: "亮面束口袋／美樂蒂" }), ["亮面束口袋", "美樂蒂"]);
   assert.deepEqual(G.famOf({ n: "美樂蒂 亮面束口袋 L" }), ["亮面束口袋", "美樂蒂 L"]);
