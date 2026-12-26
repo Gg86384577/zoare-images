@@ -88,7 +88,9 @@ import XCTest
             pause(7)
         }
         since = .now
-        guard tap("送出訂單"), see("收到了", 30) else { return lost("「\(zone)」的單沒有送出去") }
+        guard tap("送出訂單") else { return lost("「\(zone)」按不到送出") }
+        lap("找到「送出訂單」、按下去")
+        guard see("收到了", 30) else { return lost("「\(zone)」的單沒有送出去") }
         lap("按送出到看得到「收到了」")
         pause(1); snap("\(mark)-paid")
         guard tap("看訂單", down: 8), see("等你付款", 10) else { return lost("「\(zone)」的訂單打不開") }
@@ -281,7 +283,7 @@ import XCTest
         app.staticTexts.allElementsBoundByIndex.map(\.label).filter { t in some.contains { t.contains($0) } }.map { String($0.prefix(80)) }
     }
     private func say(_ s: String) { print("連線：\(s)") }
-    private func lap(_ s: String) { say("\(s)，\(Int(Date().timeIntervalSince(since) * 1000)) 毫秒") }
+    private func lap(_ s: String) { say("\(s)，\(Int(Date().timeIntervalSince(since) * 1000)) 毫秒（\(Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().second()))）") }
     /// 沒有照預期：算沒過，把畫面和上面有什麼都留下來，下次才知道要改哪裡
     private func lost(_ why: String) -> Bool {
         XCTFail(why); say("✗ \(why)")

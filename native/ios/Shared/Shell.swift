@@ -72,6 +72,7 @@ struct Opening: Decodable, Equatable {
     /// tabs＝下面那排有哪幾個，第一個是打開就看到的
     init(tabs: [String], pack: String, theme: Theme, live: String?, plans: Bool = true, secrets: Set<String>) {
         Watch.mark("開始")
+        if live != nil { Watch.pulse() }
         self.theme = theme
         home = tabs[0]
         roots = Set(tabs)

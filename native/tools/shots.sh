@@ -188,6 +188,8 @@ LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last
 echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30
 echo "打開花多久（毫秒，中間那次／最慢那次）："
 for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
+echo "比較慢的（一件一件，照時間）："
+grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   for f in "$OUT"/*.png; do
     [ -f "$f" ] || continue

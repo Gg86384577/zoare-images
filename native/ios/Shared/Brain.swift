@@ -45,8 +45,11 @@ final class Brain: @unchecked Sendable {
 
     /// 這一頁現在要顯示什麼
     func view(_ name: String, _ args: Args = [:]) async throws -> Data {
-        try await withCheckedThrowingContinuation { go in
+        let asked = Watch.now
+        return try await withCheckedThrowingContinuation { go in
             line.async {
+                let began = Watch.now
+                defer { Watch.slow("看 \(name)", asked: asked, began: began, over: 0.15) }
                 let data = Data((self.call("ZO_VIEW", [name, args.text])?.toString() ?? "").utf8)
                 if data.isEmpty { go.resume(throwing: BrainFault(text: "這一頁打不開，請再試一次。")) }
                 else if data.starts(with: Data("{\"!\"".utf8)) { go.resume(throwing: BrainFault(text: (try? JSONDecoder().decode([String: String].self, from: data))?["!"] ?? "這一頁打不開，請再試一次。")) }
@@ -59,7 +62,9 @@ final class Brain: @unchecked Sendable {
     }
     /// 做一件事：加入購物車、送出訂單…
     @discardableResult func act(_ name: String, _ args: Args = [:]) async throws -> Data {
-        try await wait { id in _ = self.call("ZO_ACT", [id, name, args.text]) }
+        let asked = Watch.now
+        defer { Watch.slow("做 \(name)", asked: asked, began: asked, over: 0) }
+        return try await wait { id in _ = self.call("ZO_ACT", [id, name, args.text]) }
     }
     func act<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async throws -> T {
         try JSONDecoder().decode(T.self, from: try await act(name, args))
@@ -165,6 +170,8 @@ final class Brain: @unchecked Sendable {
     }
     private func answer(_ id: Int, _ status: Int, _ text: String, _ heads: Args = [:], error: String? = nil) {
         calls[id] = nil
+        let began = Watch.now
+        defer { Watch.slow("讀伺服器回來的 \(text.utf8.count / 1024)KB", asked: began, began: began, over: 0.15) }
         _ = call("ZO_HTTP", [id, status, text, error ?? NSNull(), heads.text])
     }
 }
