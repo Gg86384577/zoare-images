@@ -3,7 +3,7 @@
 #   tools/shots.sh [要拍哪些]     → 照片在 ios/build/shots/*.png；在 GitHub 上跑的時候也會印在紀錄裡（縮小過的）
 # 要拍的頁：商城寫在 tools/shots.txt、QBI bot 寫在 tools/shots-desk.txt（名字都是 q- 開頭）。一行：名字 | 打開 app 帶的參數 | 往下拍幾個畫面。
 # 最後那一格寫 x5＝不往下捲，同一個畫面連拍五張（看會動的東西；配 -slow 6 放慢）。
-# 給字的話只拍名字裡有那個字的。不管拍哪些，兩個 app 都會編。
+# 給字的話只拍名字裡有那個字的（「全部」＝每一頁）。不管拍哪些，兩個 app 都會編。
 # 字裡有「桌面」：最後再把兩個 app 的小工具真的放到模擬器的桌面上、真的按一下，再看嘿 Siri 的句子登記好了沒（ios/QBITests），照片是 q-home-、home-、q-siri- 開頭。
 # 字裡有「連線」：在這台 Mac 上開一個跟線上一樣的伺服器（tools/live.mjs，兩萬多件商品），讓模擬 iPhone 真的登入、下單、刪除帳號（ios/QBITests/LiveRun.swift），照片是 live- 開頭。
 # 字裡有「正式版」：最後再編一次真的 iPhone 用的正式版（不簽名、不能裝），看編不編得過、多大。
@@ -11,6 +11,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
+# 全部拍完要一個多小時，雲端的 Mac 會碰到時間上限。所以在 GitHub 上沒說要拍哪些，就只拍 App Store 那幾頁、真的連線走一趟；要全部拍就寫「全部」
+[ -z "$ONLY" ] && [ -n "${GITHUB_ACTIONS:-}" ] && ONLY='^as-|連線'
+[ "$ONLY" = "全部" ] && ONLY=""
 OUT=ios/build/shots; mkdir -p "$OUT"
 xcodebuild -version; uname -m; xcrun simctl list runtimes | tail -n +2; xcrun simctl list devices available | grep -E "iPhone" | head -20
 # 每一種 Mac 主機裝的東西不太一樣：沒有這一支 iPhone 就用第一支有的；沒有縮照片的工具就裝一個

@@ -42,7 +42,7 @@ jobs:
             native
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: native
-      # 只想拍幾頁的時候，提交說明裡寫一行「拍照：名字|名字」（對 tools/shots.txt、shots-desk.txt 的名字）；沒寫就全部拍
+      # 只想拍幾頁的時候，提交說明裡寫一行「拍照：名字|名字」（對 tools/shots.txt、shots-desk.txt 的名字）；沒寫就只拍 App Store 那幾頁、真的連線走一趟，要每一頁都拍就寫「拍照：全部」
       - run: tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
         working-directory: native
   # GitHub 的 Mac 太擠的時候，排 15 分鐘沒輪到就會自動取消。那就換另一種 Mac（舊款晶片，比較慢、比較不擠）再做一次。輪到了、是 app 自己有問題的，不用再做一次
