@@ -33,7 +33,7 @@ function draw(x) {
 /** 常講、又容易聽成別的字的詞：先告訴 iPhone 的語音辨識 */
 const hints = () => [...new Set([chiefName(), ...MODULES.map((m) => m.name), ...listAis().map((x) => x.name), ...listProjects().map((x) => x.name), "以後都", "叫貨", "湊單", "拼單", "上架", "下架", "結單", "代購", "批發", "女裝", "現貨", "預購", "賣貨便", "後五碼", "宣傳圖", "文案", "吉伊卡哇", "三麗鷗", "史努比", "寶可夢", "Threads", "IG", "FB", "LINE"])].slice(0, 100);
 /** 打開面板先要知道的：調度員叫什麼、唸不唸出來、在聽的時候寫的字、唸完停多久 */
-export const mic = () => ({ name: chiefName(), chief: chiefFace("idle"), aloud: H.voice.get().aloud, words: H.HEARING, full: H.CAUTION.full, cut: H.CAUTION.cut, long: H.LONG_SAY, look: H.LOOK, eg: H.TYPE_EG, max: SAY_MAX, hints: hints() });
+export const mic = () => ({ name: chiefName(), chief: chiefFace("idle"), aloud: H.voice.get().aloud, words: H.HEARING, short: H.SHORT, look: H.LOOK, eg: H.TYPE_EG, max: SAY_MAX, hints: hints() });
 /** 聽到的字一段一段接起來。before＝接著說的前半句；parts＝辨識分幾次給的。more＝聽起來還沒說完，多等一下 */
 export function ear({ before = "", parts = [] }) {
   const text = [...cleanSay(joinHeard([before, ...parts]))].slice(0, SAY_MAX).join("");
@@ -45,7 +45,7 @@ const must = (from) => ["demo", "link", "locked"].includes(from);
 const away = (from) => ["link", "locked", "siri"].includes(from);
 /**
  * 看懂這句話，還沒動手。from：demo 示範｜link 別人的連結帶來的｜locked 手機鎖著的時候說的｜siri 對 Siri 說的。alone＝不用按，直接去做（接著叫 hearGo）；left＝後面還有幾句在等。
- * cut＝說太久、說到滿了，後面的沒聽到：一定要他看過再按
+ * cut＝沒聽完整（說太久、說到滿了、說到一半斷了），後面的沒聽到：一定要他看過再按
  */
 export function hear({ said = "", pick = "", asJob = false, from = "", left = 0, cut = false }) {
   const { u, r, look } = H.readSaid(said, { pick, asJob, ask: must(from) || !!cut, far: away(from) });

@@ -47,7 +47,7 @@ export const HEARING = {
 };
 /** 他說的那句上面的提醒 */
 export const CAUTION = {
-  demo: "這是示範，什麼都還沒動。真的要做再按下面的按鈕", full: "有點長，先收到這裡。後面的等一下再說一次", cut: "先聽到這裡，後面的按「接著說」",
+  demo: "這是示範，什麼都還沒動。真的要做再按下面的按鈕",
   link: (left) => `這句是別人的連結帶進來的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}`,
   locked: (left) => `這句是手機鎖著的時候說的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}`,        // 鎖著的時候誰都可以對著手機說
   look: (kinds) => `${lookWord(kinds)}，看過再按`,
@@ -58,8 +58,16 @@ export function lookWord(kinds) {
   return [...new Set(kinds.map((k) => word[k] || "收不回來"))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join("、");
 }
 const ORDER = ["會花錢", "會傳給很多人", "收不回來"];
-/** 太長、只聽到前面：唸的時候先說一聲 */
-export const LONG_SAY = "有點長，我先聽到這裡。";
+/**
+ * 沒聽完整的那一句，一定要他看過再按，不能自己去做。see＝他說的那句上面的提醒，say＝唸的時候先說一聲。
+ * full 字滿了｜long 聽太久了，先收到這裡｜lost 說到一半斷了（網路斷、麥克風被別的 app 拿去用、換了耳機），後面的沒聽到｜slow 按了「說完了」，最後幾個字等不到
+ */
+export const SHORT = {
+  full: { see: "有點長，先收到這裡。後面的等一下再說一次", say: "有點長，我先聽到這裡。" },
+  long: { see: "先聽到這裡，後面的按「接著說」", say: "有點長，我先聽到這裡。" },
+  lost: { see: "中間斷了一下，只聽到這裡。後面的按「接著說」", say: "中間斷了一下，我只聽到這裡。" },
+  slow: { see: "最後幾個字可能沒聽到，看一下對不對", say: "最後幾個字我可能沒聽到。" },
+};
 
 const act = (text, kind, run, icon = "", arg = null) => ({ text, kind, icon, run, arg });
 const AGAIN = act("再說一次", "soft", "again", "mic"), GO = act("照這樣做", "ink", "go", "check"), TYPE = act("改用打字", "soft", "type", "edit");

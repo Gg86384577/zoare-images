@@ -10,7 +10,7 @@ import { handOver, takeBack } from "../js/data/handover.js";
 import { memory, listProjects } from "../js/data/memory.js";
 import { SAY_MAX, cleanSay, sayFromUrl, sayAddress, makesSense, seemsCut, isQuestion, understand, readBack, sayTime } from "../js/data/say.js";
 import * as Speech from "../js/core/speech.js";
-import { CAUTION, heardScreen, lookWord, readSaid } from "../js/console/heard.js";
+import { CAUTION, SHORT, heardScreen, lookWord, readSaid } from "../js/console/heard.js";
 
 const MIN = 60e3;
 /** 乾淨的調度台：沒有示範任務，時間固定在 14:00 */
@@ -329,6 +329,7 @@ function fakeRecognizer(script) {
     constructor() { made.push(this); this.turn = made.length - 1; }
     start() {
       const go = script[this.turn] || [];
+      G.recognizing = this;
       this.timers = [setTimeout(() => this.onstart?.(), 1), ...go.map(([ms, x]) => setTimeout(() => {
         if (x === "end") this.onend?.();
         else if (typeof x === "string") { this.onerror?.({ error: x.slice(6) }); this.onend?.(); }
@@ -439,21 +440,70 @@ test("是不是說太久才停的，要說得出來：時間到了、字滿了�
   G.document = { hidden: false, addEventListener: (name, fn) => { if (name === "visibilitychange") hid = fn; }, removeEventListener() {} };
   const leave = async (ms) => { await wait(ms); G.document.hidden = true; hid(); G.document.hidden = false; };
   try {
-    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900, max: 40 }), { why: "long", long: true });
-    assert.deepEqual(await once([[5, ["好".repeat(500)]]], {}), { why: "long", long: true });
-    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900, max: 40 }, () => leave(90), true), { why: "away", long: true }, "回來再問一次的時候，還記得後面沒聽到");
-    assert.deepEqual(await once([[5, ["查訂單"]]], {}), { why: "done", long: false });
-    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900 }, () => leave(30)), { why: "away", long: false });
-    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900 }, async (h) => { await wait(15); h.stop(); }), { why: "stopped", long: false });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900, max: 40 }), { why: "long", short: "long" });
+    assert.deepEqual(await once([[5, ["好".repeat(500)]]], {}), { why: "long", short: "long" });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900, max: 40 }, () => leave(90), true), { why: "away", short: "long" }, "回來再問一次的時候，還記得後面沒聽到");
+    assert.deepEqual(await once([[5, ["查訂單"]]], {}), { why: "done", short: "" });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900 }, () => leave(30)), { why: "away", short: "" });
+    assert.deepEqual(await once([[5, ["查訂單"]]], { pause: 900 }, async (h) => { await wait(15); h.stop(); }), { why: "stopped", short: "" });
   } finally { delete G.document; }
+});
+
+test("沒聽完整的要說得出來：網路斷、麥克風被拿去用、正要關才開口、最後幾個字等不到；停下來才斷的、手機自己收工接不回來的，就是說完了", async () => {
+  /** script＝每一段的劇本；quiet＝停多久算停下來了 */
+  const once = async (script, { act, stuck = false, refuse = false, ...opt } = {}) => {
+    fakeRecognizer(script);
+    const P = G.SpeechRecognition.prototype, start = P.start;
+    if (stuck) P.stop = function () { this.stopped = true; };
+    if (refuse) P.start = function () { if (this.turn) setTimeout(() => { this.onerror?.({ error: "not-allowed" }); this.onend?.(); }, 2); else start.call(this); };      // 第二次不給開：連「開始了」都不會說
+    let got, end;
+    const over = new Promise((r) => { end = r; });
+    const h = Speech.listen({ pause: 60, grace: 400, first: 5000, ...opt, onFinal: (t, x) => { got = `${t} ${{ lost: "沒聽完", slow: "等不到", long: "太長" }[x.short] || "聽完了"}`; end(); }, onError: (kind) => { got = kind; end(); } });
+    await act?.(h);
+    await over;
+    return got;
+  };
+  assert.equal(await once([[[5, ["查訂單"]], [15, "error:network"]]]), "查訂單 沒聽完");
+  assert.equal(await once([[[5, ["查訂單"]], [15, "error:aborted"]]]), "查訂單 沒聽完");
+  assert.equal(await once([[[5, ["查訂單"]], [15, "error:audio-capture"]]]), "查訂單 沒聽完");
+  assert.equal(await once([[[5, ["查訂單"]], [160, "error:aborted"]]]), "查訂單 聽完了", "停了一下才斷：說完了");
+  assert.equal(await once([[[5, ["查訂單"]], [15, "error:no-speech"]]]), "查訂單 聽完了", "辨識說沒有聲音：他沒有在說話");
+  assert.equal(await once([[[5, ["查訂單"]], [160, "error:network"]]]), "查訂單 沒聽完", "網路斷的時候，字本來就會晚到：停了一下也不能算說完");
+  assert.equal(await once([[[5, ["查訂單"]], [8, "end"]]], { pause: 900, refuse: true }), "查訂單 聽完了", "有的瀏覽器停下來就自己收工，一定要他按了才能再聽");
+  assert.equal(await once([[[5, ["查訂單"]], [8, "end"]], [[3, "error:network"]]], { pause: 900 }), "查訂單 沒聽完");
+  assert.equal(await once([[[5, "error:network"]]]), "network", "一個字都沒聽到：照舊說原因");
+  // 按了「說完了」，沒有網路：最後幾個字不會來了
+  const real = Object.getOwnPropertyDescriptor(G, "navigator");
+  Object.defineProperty(G, "navigator", { configurable: true, value: { onLine: false } });
+  try { assert.equal(await once([[[5, ["查訂單"]]]], { pause: 900, stuck: true, act: async (h) => { await wait(15); h.stop(); } }), "查訂單 沒聽完"); }
+  finally { if (real) Object.defineProperty(G, "navigator", real); else delete G.navigator; }
+  // 有網路，可是最後幾個字一直沒來：剛說完就按「說完了」的不能算聽完；已經停下來的就算了
+  const stop = (ms) => async (h) => { await wait(ms); h.stop(); };
+  assert.equal(await once([[[5, ["查訂單"]]]], { pause: 900, last: 20, stuck: true, act: stop(15) }), "查訂單 等不到");
+  assert.equal(await once([[[5, ["查訂單"]]]], { pause: 900, last: 100, stuck: true, act: async (h) => { await wait(15); h.stop(); await wait(120); G.recognizing.onresult({ results: [[{ transcript: "查訂單，取消" }]] }); G.recognizing.onend(); } }), "查訂單，取消 聽完了", "晚一點才到的也算進去，等的時間比平常長");
+  assert.equal(await once([[[5, ["查訂單"]]]], { pause: 20, grace: 200, last: 20, stuck: true, act: stop(80) }), "查訂單 聽完了", "停下來一會兒才按的");
+  assert.equal(await once([[[5, ["查訂單"]]]], { pause: 20, grace: 20, last: 20, stuck: true }), "查訂單 聽完了", "停下來自己收工的");
+  // 一直沒聲音、麥克風正要關才開口｜以為他停了，收工的時候後面又來了一長串
+  const tail = (text) => async () => { while (!G.recognizing?.stopped) await wait(2); G.recognizing.onresult({ results: [[{ transcript: text }]] }); G.recognizing.onend(); };
+  assert.equal(await once([[]], { first: 30, last: 200, stuck: true, act: tail("查") }), "查 沒聽完");
+  assert.equal(await once([[[5, ["查訂單"]]]], { pause: 20, grace: 20, last: 200, stuck: true, act: tail("查訂單，然後先不要回客人") }), "查訂單，然後先不要回客人 沒聽完");
+  assert.equal(await once([[[5, ["查訂單"]]]], { pause: 20, grace: 20, last: 200, stuck: true, act: tail("查訂單。") }), "查訂單。 聽完了", "只是補標點");
+});
+
+test("說到一半停了一下，手機把前面的字清掉、從頭給：交出去的是整句", async () => {
+  fakeRecognizer([[[5, ["把新品寫文案"]], [900, ["然"]], [930, ["然後發到 IG"]]]]);
+  const got = [], over = new Promise((end) => Speech.listen({ pause: 1000, grace: 20, onPartial: (t) => got.push(t), onFinal: (t, x) => { got.push(`${t}｜${x.short}`); end(); } }));
+  await over;
+  assert.deepEqual(got, ["把新品寫文案", "把新品寫文案，然", "把新品寫文案，然後發到 IG", "把新品寫文案，然後發到 IG｜"]);
 });
 
 test("網頁那一張跟 iPhone 同一個規矩（iPhone 的在 native/brain/tests/voice.test.mjs，真的跑過）：被切斷的那一句，沒有真的接著講就還是要他看過再按", () => {
   const js = readFileSync(new URL("../js/console/voice.js", import.meta.url), "utf8");
-  assert.match(js, /const clipped = keep && \(cut \|\| full\(\)\);[^\n]*\n(?:.*\n){0,3}\s+demo = cut = false;/, "先記住再清掉");
-  assert.match(js, /onFinal: \(t, \{ why, long \}\) => \{[^\n]*cut = long; heard\(why\); \}/);
+  assert.match(js, /const clipped = keep \? cut : "";[^\n]*\n(?:.*\n){0,3}\s+demo = over = false; cut = "";/, "先記住再清掉");
+  assert.match(js, /onFinal: \(t, \{ why, short: miss \}\) => \{[^\n]*cut = miss; heard\(why\); \}/);
   assert.match(js, /said = before; cut = clipped;/);
-  assert.match(js, /ask: outside \|\| demo \|\| cut \|\| full\(\)/, "被切斷的一定要按");
+  assert.match(js, /short = \(\) => \(full\(\) \? "full" : cut\)/); assert.match(js, /ask: outside \|\| demo \|\| !!short\(\)/, "沒聽完整的一定要按");
+  for (const why of ["full", "long", "lost", "slow"]) assert.ok(SHORT[why].see && SHORT[why].say, "畫面上寫、唸的時候也說一聲");
   assert.match(js, /if \(phase === "deaf"\) \{[^\n]*\n\s+shake\(orb\);\n\s+if \(deaf !== "unavailable" \|\| canListen\(\)\) hear\(\);/, "「再試一次」真的再試");
 });
 

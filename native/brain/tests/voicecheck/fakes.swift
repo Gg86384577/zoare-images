@@ -28,13 +28,13 @@ func alone(_ args: Args) -> Bool {
     return (args["said"]?.string ?? "").hasPrefix("直接") && !clipped && !["demo", "link", "locked"].contains(args["from"]?.string ?? "")
 }
 
-/// 一次最久聽多久。測試不用真的講滿 60 秒（voice.test.mjs 把 Voice.swift 裡那個數字換成這一個）
-@MainActor enum Limit { static var ms = 60_000 }
+/// 一次最久聽多久、多久沒聲音就不等了。測試不用真的講滿 60 秒、等滿 8 秒（voice.test.mjs 把 Voice.swift 裡那兩個數字換成這裡的）
+@MainActor enum Limit { static var ms = 60_000, first = 8000 }
 
 /// 假的麥克風：測試叫它聽到什麼（hear），收工（finish）之後要不要、多久交出最後幾個字也是測試決定
 final class Ear: @unchecked Sendable {
-    enum Why: String { case denied, network, silent, unavailable }
-    enum News { case words(String), level(Double), over(Why?) }
+    enum Why: String { case denied, network, silent, gone, unavailable }
+    enum News { case words(String), level(Double), over(Why?), moved }
     enum Off: Error { case unavailable }
     nonisolated(unsafe) static var last: Ear?
     nonisolated(unsafe) static var unasked = false

@@ -1,7 +1,7 @@
 // 測試用（不在 app 裡）：一種狀況開一張面板，一起跑，最後印出每一種狀況大腦收到哪一句。
 import Foundation
 
-let mic = MicPage(name: "", chief: Face(), aloud: false, words: .init(empty: "", ready: "", on: "on", ask: "ask", allow: "", demo: "", think: "", tip: "", more: ""), full: "", cut: "", long: "", look: 1000, eg: "", max: 300, hints: [])
+let mic = MicPage(name: "", chief: Face(), aloud: false, words: .init(empty: "", ready: "", on: "on", ask: "ask", allow: "", demo: "", think: "think", tip: "", more: ""), short: [:], look: 1000, eg: "", max: 300, hints: [])
 func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 /// 打開面板開始聽，等麥克風開好
 @MainActor func open(_ from: String = "") async -> (Voice, Ear, Shell) {
@@ -46,18 +46,16 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     while Ear.last == nil { await nap(1) }
     await nap(5); got["第一次問"] = ["\(first)", "\(k.permit)"]; k.leave()
 
-    got.merge(await more()) { $1 }
-
-    await nap(3600)
+    await nap(4400)
     for (k, v, s) in waits { got[k] = s.brain.got + (s.brain.got.isEmpty || v.said == s.brain.got.last ? [] : ["畫面上寫的是：\(v.said)"]) }
     return got
 }
 /// 麥克風重新開好（接著說、再說一次之後）
 @MainActor func ear() async -> Ear { Ear.last = nil; for _ in 0..<300 { if let e = Ear.last { return e }; await nap(5) }; return Ear() }
-@MainActor func until(_ v: Voice, _ ok: @MainActor (Voice) -> Bool) async { for _ in 0..<300 { if ok(v) { return }; await nap(10) } }
+@MainActor func until(_ v: Voice, _ ok: @MainActor (Voice) -> Bool) async { for _ in 0..<600 { if ok(v) { return }; await nap(10) } }
 /// 一張面板，按了「照這樣做」會真的做
 @MainActor func desk(aloud: Bool = false, _ text: String = "", _ from: String = "") async -> (Voice, Ear, Shell, Desk) {
-    let shell = Shell(), d = Desk(), m = MicPage(name: "", chief: Face(), aloud: aloud, words: mic.words, full: "", cut: "", long: "", look: 1000, eg: "", max: 300, hints: [])
+    let shell = Shell(), d = Desk(), m = MicPage(name: "", chief: Face(), aloud: aloud, words: mic.words, short: [:], look: 1000, eg: "", max: 300, hints: [])
     shell.brain.works = true
     let v = Voice(mic: m, shell: shell, desk: d, left: 0)
     Ear.last = nil; v.begin(text, from)
@@ -116,7 +114,7 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 
     // 說到滿了（300 個字）：後面的沒聽到，不能直接去做，要給他看過再按
     let (f, fe, fs, _) = await desk(); fe.done = { fe.hear(.over(nil)) }; fe.hear(.words(String(repeating: "直接做", count: 100))); await until(f) { $0.phase == .page }; await nap(200)
-    got["說太長"] = ["\(f.page?.phase ?? "")，做了 \(fs.did.count) 件，有寫只聽到這裡：\(f.full || f.cut)"]; f.leave()
+    got["說太長"] = ["\(f.page?.phase ?? "")，做了 \(fs.did.count) 件，有寫只聽到這裡：\(!f.short.isEmpty)"]; f.leave()
 
     // 說滿 60 秒被切斷的那一句，要他看過再按。按「接著說」卻沒有再講（安靜、離開、麥克風壞了）：還是一樣，不能變成自己去做；真的接著講完了才算說完
     var long: [String] = []
@@ -155,5 +153,69 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     link.append("點了圓鈕：\(l.phase == .listen ? "在聽" : "沒有聽")，算他自己說的：\(l.from.isEmpty)"); got["別人的連結"] = link; l.leave(); _ = ls
     return got
 }
-let out = await all()
-print(String(data: try JSONEncoder().encode(out), encoding: .utf8)!)
+
+/// 沒聽完整的那幾種：說到一半斷了、麥克風正要關才開口、最後幾個字等不到；停一下，前面的字被系統清掉
+@MainActor func gaps() async -> [String: [String]] {
+    var got: [String: [String]] = [:]
+    // 還在說的時候斷掉（網路斷、來電、聽寫被關掉、說到一半拿下耳機）：後面的沒聽到，要他看過再按
+    var gap: [String] = []
+    for (how, news) in [("網路斷", Ear.News.over(.network)), ("來電", .over(.gone)), ("聽寫關了", .over(.unavailable)), ("拿下耳機", .moved)] {
+        let (v, e, s, _) = await desk(); e.hear(.words("直接查訂單")); await nap(60); e.hear(news)
+        await until(v) { $0.phase == .page }; gap.append("\(how)：\(look(v, s))，\(v.short)"); v.leave()
+    }
+    // 辨識自己停了，接不回去｜按了「說完了」，最後幾個字還沒來網路就斷了
+    let (g1, g1e, g1s, _) = await desk(); g1e.hear(.words("直接查訂單")); await nap(60); Ear.broken = true; g1e.hear(.over(nil)); await until(g1) { $0.phase == .page }; Ear.broken = false
+    gap.append("接不回去：\(look(g1, g1s))，\(g1.short)"); g1.leave()
+    let (g2, g2e, g2s, _) = await desk(); g2e.done = { g2e.hear(.over(.network)) }; g2e.hear(.words("直接查訂單")); await nap(60); g2.stop(); await until(g2) { $0.phase == .page }
+    gap.append("收工才斷：\(look(g2, g2s))，\(g2.short)")
+    // 斷了之後按「接著說」講完：才算說完
+    Ear.last = nil; g2.hear(keep: true); let g2n = await ear(); await nap(30); await say(g2, g2n, "和庫存"); await until(g2) { $0.phase == .page }
+    gap.append("接著講完：\(look(g2, g2s))，\(g2.short)"); g2.leave()
+    // 停下來一會兒才斷的：就是說完了
+    let (g3, g3e, g3s, _) = await desk(); g3e.hear(.words("直接查訂單")); await until(g3) { $0.paused }; g3e.hear(.over(.gone)); await until(g3) { $0.phase == .page }
+    gap.append("停了才斷：\(look(g3, g3s))，\(g3.short)"); g3.leave()
+    // 剛打開、還沒說就接上耳機：換一個麥克風接著聽，後面照常
+    let (g4, g4e, g4s, _) = await desk(); Ear.last = nil; g4e.hear(.moved); let g4n = await ear(); await nap(30); let on = g4.phase == .listen; await say(g4, g4n, "直接查訂單"); await until(g4) { $0.phase == .page }
+    gap.append("先接上耳機：\(on ? "在聽" : "沒有聽") → \(look(g4, g4s))，\(g4.short)"); g4.leave()
+    got["說到一半斷了"] = gap
+
+    var late: [String] = []
+    // 一直沒聲音，麥克風正要關才開口：只聽到前幾個字
+    Limit.first = 200
+    let (m1, m1e, m1s, _) = await desk(); await nap(300); m1e.hear(.words("直接查訂單"), .over(nil)); await until(m1) { $0.phase == .page }; Limit.first = 8000
+    late.append("正要關才開口：\(look(m1, m1s))，\(m1.short)"); m1.leave()
+    // 字停了一下，以為說完了；收工的時候後面又來了一長串（辨識慢，他其實還在說）｜只是補上標點、改一個字，不算
+    for (how, end) in [("後面又來一串", "直接查訂單然後先不要"), ("補標點", "直接查訂單。"), ("改一個字", "直接查訂單子")] {
+        let (v, e, s, _) = await desk(); e.done = { e.hear(.words(end), .over(nil)) }; e.hear(.words("直接查訂單")); await until(v) { $0.phase == .page }
+        late.append("\(how)：\(look(v, s))，\(v.short)"); v.leave()
+    }
+    // 剛說完就按「說完了」，最後幾個字一直等不到｜停下來才收工的，等不到就算了
+    let (m2, m2e, m2s, _) = await desk(); m2e.hear(.words("直接查訂單")); await nap(60); m2.stop(); await nap(30); let busy = m2.now; await until(m2) { $0.phase == .page }
+    late.append("最後幾個字等不到：\(busy == m2.mic.words.think ? "有說在想" : "沒反應") → \(look(m2, m2s))，\(m2.short)"); m2.leave()
+    let (m3, m3e, m3s, _) = await desk(); m3e.hear(.words("直接查訂單")); await until(m3) { $0.phase == .page }
+    late.append("停下來才收工：\(look(m3, m3s))，\(m3.short)"); m3.leave()
+    got["沒聽完整"] = late
+
+    // 說到一半停了一下，系統把前面的字清掉、從頭開始給：整句都要在
+    let (k, ke, ks, _) = await desk(); ke.hear(.words("直接把新品")); await nap(60); ke.hear(.words("直接把新品寫文案")); await nap(900); ke.hear(.words("然")); await nap(60); ke.hear(.words("然後先給我看"))
+    await nap(60); ke.done = { ke.hear(.words("然後先給我看。"), .over(nil)) }; k.stop(); await until(k) { $0.phase == .page }
+    got["前面的字被清掉"] = ["\(look(k, ks))，\(k.short)"]; k.leave()
+    return got
+}
+
+/// 收到的字怎麼記（Pieces）：照測試給的那張表跑，跟網頁那一份比
+struct Row: Decodable { struct Take: Decodable { var ms: Int, text: String? }; var takes: [Take]?, shut: String?, text: String? }
+struct Sum: Encodable { var all: [String]?, extra: Int? }
+func table(_ json: String) throws -> [Sum] {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    return try JSONDecoder().decode([Row].self, from: Data(json.utf8)).map { r in
+        if let shut = r.shut { return Sum(extra: Pieces.extra(shut, r.text ?? "")) }
+        var p = Pieces()
+        for t in r.takes ?? [] { if let text = t.text { p.take(text, at: t0.addingTimeInterval(Double(t.ms) / 1000)) } else { p.cut() } }
+        return Sum(all: p.all)
+    }
+}
+// 一次跑一部分，測試那邊一起開，比較快
+let part = CommandLine.arguments.dropFirst().first ?? ""
+if part == "table" { print(String(data: try JSONEncoder().encode(try table(String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8)!)), encoding: .utf8)!) }
+else { let out = part == "gaps" ? await gaps() : part == "more" ? await more() : await all(); print(String(data: try JSONEncoder().encode(out), encoding: .utf8)!) }

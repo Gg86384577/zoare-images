@@ -93,7 +93,7 @@ private struct VoiceBody: View {
     private var saidPart: some View {
         VStack(alignment: .trailing, spacing: 2) {
             ForEach(v.warn, id: \.text) { note($0.icon, $0.text) }
-            if v.cut || v.full { note("info", v.full ? v.mic.full : v.mic.cut) }
+            if let s = v.mic.short[v.short] { note("info", s.see) }
             MyWords(text: v.said, lines: v.said.count > 90 ? 3 : nil)
             HStack(spacing: 18) {
                 if v.page?.redo == true { small("再說一次", "mic") { v.hear() } }

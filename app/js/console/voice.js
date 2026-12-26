@@ -22,7 +22,7 @@ import { viewOf, LevelBadge, tellStarted } from "./view.js";
 import { TeamLine } from "./team.js";
 import { StepTree } from "./treeview.js";
 import { SkillFacts, pickModule } from "./modules.js";
-import { voice, examples, readSaid, heardScreen, halfScreen, failScreen, typeScreen, doneScreen, keptScreen, whenSay, seeWork, worthTelling, stillDemo, HEARING, CAUTION, LONG_SAY, LOOK, TYPE_EG } from "./heard.js";
+import { voice, examples, readSaid, heardScreen, halfScreen, failScreen, typeScreen, doneScreen, keptScreen, whenSay, seeWork, worthTelling, stillDemo, HEARING, CAUTION, SHORT, LOOK, TYPE_EG } from "./heard.js";
 export { voice, examples };
 
 /**
@@ -68,8 +68,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   let phase = "";                         // 現在是哪一種畫面（data-phase，聲音記號的樣子也看這個）
   let said = cleanSay(text);              // 他說的那句話
   let demo = false, outside = from === "link", far = from === "siri";      // 這句是示範的｜從外面帶進來的｜對 Siri 說的
-  let cut = false;                        // 說太久了，只聽到前面
-  const full = () => [...said].length >= SAY_MAX;
+  let cut = "";                           // 沒聽完整：long 聽太久了，先收到這裡｜lost 說到一半斷了｜slow 最後幾個字等不到
+  const full = () => [...said].length >= SAY_MAX, short = () => (full() ? "full" : cut);      // short＝為什麼沒聽完整（空的＝聽完了），字見 heard.js 的 SHORT
   let u = null, r = null, look = [], opt = {};       // 看懂的結果、要說回去的話、裡面有哪幾種「看過再按」的事、他補充的（asJob、pick）
   let ear = null, deaf = "";              // 正在聽的那一個；deaf＝這裡不能用麥克風
   let skip = null;                        // 示範中：直接跳到結果
@@ -124,7 +124,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     for (const x of [orb, ...mark]) { x.style.removeProperty("--h"); x.style.removeProperty("--e"); }      // 停下來就回到原本的樣子
   }
   function tap() {
-    if (phase === "listen") { if (skip) skip(); else ear?.stop(); return; }
+    if (phase === "listen") { if (skip) skip(); else enough(); return; }
     if (phase === "think" || phase === "done") return;
     if (phase === "half") { hush(); hear(true); return; }      // 這一張的圓寫的是「接著說」：前半句留著
     if (phase === "deaf") {                                      // 這一張的圓寫的是「再試一次」：真的再試（聽寫打開了、電話講完了，現在可能可以了）。真的沒有辦法聽的地方，搖一下就好
@@ -171,7 +171,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     live.classList.toggle("is-empty", !words);
     el.classList.toggle("is-hearing", !!words);
     if (!words) live.append(demo ? "…" : HEARING.empty);
-    else if (phase === "listen" && !foot.querySelector(".btn-primary") && !demo) foot.append(Btn("說完了", "btn-primary fx-pop", () => ear?.stop(), "check"));
+    else if (phase === "listen" && !foot.querySelector(".btn-primary") && !demo) foot.append(Btn("說完了", "btn-primary fx-pop", enough, "check"));
     body.scrollTop = body.scrollHeight;
   }
   function Ear(words) {
@@ -186,26 +186,33 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     write(words);
   }
 
+  /** 他說「說完了」：最後幾個字還在路上，先讓他看到有按到 */
+  let over = false;
+  function enough() {
+    if (!ear) return;
+    if (status.textContent === HEARING.on) { over = true; status.textContent = HEARING.think; el.classList.add("is-pause"); }      // 還在問能不能聽的時候，那句話不能蓋掉
+    ear.stop();
+  }
   /** 開始聽。keep＝接著剛剛那句說（不是重說） */
   function hear(keep = false) {
     calm();
     const before = keep ? said : "", half = keep && phase === "half" ? halfWhy : null;      // half＝從「好像還沒說完」那一張按的
-    const clipped = keep && (cut || full());                    // 接著說的那一句，是說太久、只聽到前面的
+    const clipped = keep ? cut : "";                            // 接著說的那一句本來就沒聽完整
     ear?.cancel();
     if (!keep) { outside = far = false; opt = {}; }
-    demo = cut = false;
+    demo = over = false; cut = "";
     Ear(before);
     later(() => { status.textContent = HEARING.ask; if (!shown) live.textContent = HEARING.allow; }, 4000);          // 還沒開始聽，不能寫「我在聽」
     ear = listen({
       onStart: () => { calm(); deaf = ""; status.textContent = HEARING.on; if (live.textContent === HEARING.allow) write(""); },
-      onPartial: (t) => { el.classList.remove("is-pause"); power = 1; write(cleanSay(joinHeard([before, t]))); },
+      onPartial: (t) => { el.classList.toggle("is-pause", over); power = 1; write(cleanSay(joinHeard([before, t]))); },
       onPause: () => { el.classList.add("is-pause"); },
       onLevel: (n) => { power = Math.max(power, n); },
-      onFinal: (t, { why, long }) => { ear = null; said = cleanSay(joinHeard([before, t])); cut = long; heard(why); },
+      onFinal: (t, { why, short: miss }) => { ear = null; said = cleanSay(joinHeard([before, t])); cut = miss; heard(why); },
       onError: (kind, { why } = {}) => {
         ear = null;
         if (!before) { fail(kind); return; }
-        said = before; cut = clipped;                            // 沒有再講：被切斷的還是被切斷的，一樣要他看過再按
+        said = before; cut = clipped;                            // 沒有再講：沒聽完整的還是沒聽完整，一樣要他看過再按
         if (kind !== "silent") deaf = kind;
         // 按了「接著說」之後一個字都沒有再講（安靜、離開、麥克風開不起來）。他說過後面還有：前半句不能就這樣拿去做，回到剛剛那一張再問一次
         if (half !== null || why === "away") Half(why === "away" ? "away" : half); else think();
@@ -222,7 +229,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   function play(sentence) {
     calm();
     stopSpeaking(); talking = false;
-    demo = true; outside = far = cut = false; opt = {}; said = sentence;
+    demo = true; outside = far = false; cut = ""; opt = {}; said = sentence;
     const bits = sentence.match(/[，、。]|[^，、。]{1,2}/g);
     let i = 0;
     Ear("");
@@ -244,8 +251,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     show("think", { now: HEARING.think, words: html`<p class="vo-live ${[...said].length > 40 ? "is-long" : ""}">${phrases(said)}</p>`, hint: "正在想" });
     later(answer, reduced() && !outside ? 250 : 850);      // 外面帶進來的一定停這一下：畫面突然換掉的時候，才不會剛好按到「照這樣做」
   }
-  // cut、full＝說太久、說到滿了，後面的沒聽到：這一句一定要他看過再按，不能自己去做
-  function read(now = clockNow()) { ({ u, r, look } = readSaid(said, { ...opt, ask: outside || demo || cut || full(), far: far || outside }, now)); }
+  // short＝說太久、說到滿了、說到一半斷了，後面的沒聽到：這一句一定要他看過再按，不能自己去做
+  function read(now = clockNow()) { ({ u, r, look } = readSaid(said, { ...opt, ask: outside || demo || !!short(), far: far || outside }, now)); }
   function answer() {
     read();
     if (u.alone) { go(); return; }        // 聽懂了：不用按，直接做
@@ -259,7 +266,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     if (!voice.get().aloud || !r?.say || dumb) { if (then) later(then, LOOK); return; }
     const btn = say.querySelector("[data-aloud]");
     if (btn) btn.hidden = true;
-    const spoken = speak((cut || full() ? LONG_SAY : "") + r.say, {
+    const spoken = speak((SHORT[short()]?.say || "") + r.say, {
       onStart: () => { talking = true; rhythm(); },
       onEnd: (ok) => {
         talking = false; rhythm();
@@ -290,7 +297,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     ${demo && stillDemo(u) ? html`<p class="notice">${icon("eye")}<span>${CAUTION.demo}</span></p>` : null}
     ${outside ? html`<p class="notice">${icon("link")}<span>${CAUTION.link(left)}</span></p>` : null}
     ${look.length && !demo ? html`<p class="notice notice-need">${icon("shield")}<span>${CAUTION.look(look)}</span></p>` : null}
-    ${cut || full() ? html`<p class="notice notice-need">${icon("info")}<span>${full() ? CAUTION.full : CAUTION.cut}</span></p>` : null}
+    ${short() ? html`<p class="notice notice-need">${icon("info")}<span>${SHORT[short()].see}</span></p>` : null}
     <div class="gv-said pg-cover"><span class="sr-only">${demo ? "示範：" : "你說："}</span><q class=${[...said].length > 90 ? "clamp-3" : ""}>${said}</q></div>
     <div class="vo-fix">
       ${redo ? Btn("再說一次", "btn-plain", again, "mic") : null}
@@ -309,7 +316,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     <div class="cx-says">${list.map((x) => Sample(x, () => play(x.text)))}</div></section>`;
   const Lines = (list) => html`<ul class="vo-lines">${list.map((x) => html`<li>${x}</li>`)}</ul>`;
   /** 每一顆按鈕做什麼（名字見 heard.js） */
-  const swap = (text) => { hush(); said = text; opt = {}; outside = far = demo = cut = false; };
+  const swap = (text) => { hush(); said = text; opt = {}; outside = far = demo = false; cut = ""; };
   const RUN = {
     again: () => again(), think: () => think(), more: () => { hush(); hear(true); }, type: () => Type(), go: () => go(),
     tip(text) { swap(text); answer(); }, say(text) { swap(text); think(); },
@@ -365,7 +372,7 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     const done = () => {
       const t = cleanSay(box.value);
       if (!t) { shake(box); box.focus(); return; }
-      if (t !== said) { said = t; opt = {}; outside = far = demo = cut = false; }
+      if (t !== said) swap(t);
       think();
     };
     const x = typeScreen(deaf);
