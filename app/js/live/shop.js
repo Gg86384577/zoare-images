@@ -124,8 +124,9 @@ function adopt(t) {
   return new Set([...known, ...seenOrders()]);
 }
 
-/** 更新會員和訂單；同時只跑一個 */
+/** 更新會員和訂單；同時只跑一個。沒登入就不問（下完單排好幾秒後再問一次，那之前登出了） */
 export function refresh() {
+  if (!box.value) return Promise.resolve();
   const mine = box.value, mark = wishMark();
   busy ||= account().then((j) => { if (box.value === mine) take(j, { mark, known: adopt(j.t) }); }).catch((e) => { if (e.login) expire(mine, e); throw e; }).finally(() => { busy = null; });
   return busy;
@@ -144,8 +145,8 @@ export const signIn = async (way, to = "") => (way === "line" ? login(to) : who.
 
 /** 現在這個登入代號不能用了：忘掉它。e.gone＝帳號刪掉了，手機上他的東西也拿掉；別的視窗又重新登入了就不動：那是新的帳號 */
 function forget(e) { const id = box.who; box.drop(box.value); if (e.gone && !box.came()) cleared(id); }
-/** 伺服器說 used 這個登入代號不能用了：回到封面。那一次用的已經不是現在這一個（剛剛換過新的）就不算；別的視窗換過新的，重新打開會接著用 */
-function expire(used, e) { if (used !== box.value) return; forget(e); restart(); }
+/** 伺服器說 used 這個登入代號不能用了：回到封面。那一次用的已經不是現在這一個（剛剛換過新的、登出了）就不算；別的視窗換過新的，重新打開會接著用 */
+function expire(used, e) { if (!used || used !== box.value) return; forget(e); restart(); }
 /** 換到別的瀏覽器的時候，連結帶不帶得到登入：LINE 的可以；Google、Apple 的登入代號不放在網址上，換過去要再登入一次 */
 export const carries = () => /^U/.test(box.who);
 /**

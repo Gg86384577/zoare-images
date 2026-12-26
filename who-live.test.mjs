@@ -50,7 +50,9 @@ const serve = async (rq) => {
 };
 /** net(路徑) 決定這一次會怎樣：""＝正常｜"lost"＝伺服器做完了、回應沒回來｜"dead"＝根本沒送到｜"slow"＝慢慢回｜"busy"＝伺服器在忙 */
 let net = () => "", asked = [];
-globalThis.fetch = async (input, init) => {
+let out = 0;      // 手機送出去、還沒回來的，加上排好等一下要在背景問的
+globalThis.fetch = async (input, init) => { out++; try { return await wire(input, init); } finally { out--; } };
+const wire = async (input, init) => {
   const rq = new Request(input, { ...init, headers: { ...init?.headers, ...(init?.body ? { "content-length": String(Buffer.byteLength(init.body)) } : {}) } }), u = new URL(rq.url);
   if (u.host === "api.line.me") return Response.json(u.pathname === "/v2/profile" ? { userId: ANN, displayName: "小安" } : { client_id: "2011841725" });      // LINE：不管拿什麼來，都是小安
   if (u.href === "https://www.googleapis.com/oauth2/v3/certs" || u.href === "https://appleid.apple.com/auth/keys") return Response.json({ keys: [jwk] });
@@ -64,8 +66,13 @@ globalThis.fetch = async (input, init) => {
   return r;
 };
 const nap = globalThis.setTimeout, pause = (n) => new Promise((ok) => nap(ok, n));
+/** 等手機安靜下來：在背景自己問的（登記刪除、下單之後過幾秒都會再問一次）都問完、都回來了 */
+const still = async () => { do await pause(5); while (out); };
 let later = [];      // 打開之後才要跳出來的那一句（live/shop.js 的 say 等 900 毫秒）
-globalThis.setTimeout = (fn, n = 0, ...a) => { const id = nap(fn, n / 50, ...a); if (n === 900) later.push(id); return id; };
+globalThis.setTimeout = (fn, n = 0, ...a) => {
+  if (fn.name === "quiet") { out++; return nap(() => fn(...a).finally(() => { out--; }), n / 50); }
+  const id = nap(fn, n / 50, ...a); if (n === 900) later.push(id); return id;
+};
 globalThis.setInterval = () => 0;
 
 /* ---------- 假的手機 ---------- */
@@ -299,6 +306,12 @@ test("刪除帳號：還沒付款的訂單寫清楚會取消；刪了之後這�
   assert.deepEqual(await app.open(), { route: "login", params: { why: "帳號和資料都刪掉了" } }); assert.deepEqual(await app.open(), { route: "login" }, "只說一次"); assert.equal(W.lastWay(), "", "封面不再說上次是用 Google 登入的");
 });
 
+test("下完單馬上登出：排好幾秒後要在背景問的那一次就不問了；別的視窗剛登入的不會被一起登出", async () => {
+  await still(); fresh(); await signed(); app.todo(); S.cartSet(CHARM, 4); await S.sendOrder({ line: "jp", pickup: PICK }); assert.ok(out, "下單之後排了一次");
+  S.logout(); assert.equal(me(), ""); assert.equal(ui.restarts, 1); const other = `${ANN}.${await sign(env, ANN)}`; kept.set("zo_t", other); asked = []; ui.restarts = 0;
+  await still(); assert.deepEqual(asked, [], "沒登入，沒有東西可以問"); assert.equal(kept.get("zo_t"), other, "別的視窗的登入還在"); assert.equal(ui.restarts, 0, "登入那一頁不會自己重新打開");
+});
+
 test("刪除帳號：付過錢還沒寄的先登記，「我的」寫著登記了，可以反悔；時間到了自動刪，下次打開說刪掉了，不是登入過期", async () => {
   fresh(); const g = await signed(), row = () => W.settingsRows({ bye: S.session.get().user.bye }).find((r) => r.id === "gone").text; app.todo(); S.cartSet(CHARM, 4); await S.sendOrder({ line: "jp", pickup: PICK }); const [o] = S.listOrders(), set = (x) => m.set("o:" + o.id, JSON.stringify({ ...JSON.parse(m.get("o:" + o.id)), ...x }));
   set({ status: "已付款", paidAt: "2026-12-01 10:00" }); const look = await app.erase(); assert.deepEqual([look.open, look.cut], [[o.id], []]); assert.equal(W.goneSay(look).later, true); assert.equal(row(), "");
@@ -307,10 +320,11 @@ test("刪除帳號：付過錢還沒寄的先登記，「我的」寫著登記�
   // 又登記，寄出了：寫哪一天會刪
   await app.erase(await app.erase()); set({ status: "已出貨" }); const T = Date.now(); await runGoodbyes(env, ctx, deps, T); await open(); assert.equal(row(), `登記了，${mdTw(T + REST)} 會刪除`); const due = W.goneSay(await app.erase()); assert.match(due.text, new RegExp(`${mdTw(T + REST)} 會自動刪除`)); assert.deepEqual([due.yes, due.undo], ["現在就刪除", "不刪了"]);
   // 按了現在就刪，刪好了、回應沒送到：再按一次是刪好了，不是登入過期
+  await still();      // 刪之前問的，回答不能等到倒回去之後才來（那時候會把倒回來的登入當成刪掉的）
   const spare = [new Map(m), new Map(meta), new Map(kept)]; net = (p) => (p === "/shop/auth/delete" ? "lost" : ""); const see = { asked: 1, due: 1, cut: [], open: [] }; await assert.rejects(app.erase(see)); net = () => ""; ui.restarts = 0; assert.equal(await app.erase(see), null); assert.equal(ui.restarts, 1); assert.deepEqual([...kept].filter(([k, v]) => k.includes(g) || v.includes(g)), []);
   for (const [to, from] of [[m, spare[0]], [meta, spare[1]], [kept, spare[2]]]) { to.clear(); for (const [k, v] of from) to.set(k, v); } await open(); assert.equal(me(), g, "（倒回刪之前，看另一種走法）");
   // 時間到了，手機一直沒打開：打開的時候說刪掉了，這支手機上他的東西也不見
   assert.equal(await runGoodbyes(env, ctx, deps, T + REST), 1); S.cartSet(PEN, 6); assert.deepEqual(await open(), { route: "login", params: { why: "帳號和資料都刪掉了" } }); assert.deepEqual([...kept].filter(([k, v]) => k.includes(g) || v.includes(g)), []); assert.deepEqual(await app.open(), { route: "login" });
   // 開著的時候剛好刪掉：下一次問伺服器就回到封面
-  fresh(); const k = await signed(); app.todo(); m.set("bye:" + k, JSON.stringify({ at: 1, clear: 1 })); assert.equal(await runGoodbyes(env, ctx, deps), 1); ui.restarts = 0; await assert.rejects(app.refresh(), /刪掉了/); assert.equal(ui.restarts, 1); assert.deepEqual(await app.open(), { route: "login", params: { why: "帳號和資料都刪掉了" } });
+  await still(); fresh(); const k = await signed(); app.todo(); m.set("bye:" + k, JSON.stringify({ at: 1, clear: 1 })); assert.equal(await runGoodbyes(env, ctx, deps), 1); ui.restarts = 0; await assert.rejects(app.refresh(), /刪掉了/); assert.equal(ui.restarts, 1); assert.deepEqual(await app.open(), { route: "login", params: { why: "帳號和資料都刪掉了" } });
 });
