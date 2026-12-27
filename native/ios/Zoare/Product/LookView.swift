@@ -15,6 +15,7 @@ struct LookView: View {
         Load("wproduct", ["id": .str(id), "picks": .list(picks.sorted { $0.key < $1.key }.map { .dict(["key": .str($0.key), "n": .int($0.value)]) }), "w": .num(Double(wide))]) { (m: Maybe<Look>) in
             if let l = m.it { LookBody(m: l, photo: photo, picks: $picks) } else { Gone(text: m.gone ?? "") }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)          // 還在讀的時候也佔滿：量到的才是真的，照片不會先矮再高
         .onGeometryChange(for: CGSize.self) { $0.size } action: { if $0.width > 240, $0.height > 300 { room = $0 } }
         .background(Color.back).navigationBarTitleDisplayMode(.inline).environment(\.light, true)
     }
