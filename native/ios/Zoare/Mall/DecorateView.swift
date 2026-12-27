@@ -22,7 +22,7 @@ struct DecorateView: View {
         Load("decorate", ["tab": .str(at)]) { (m: Deco) in
             if m.has { page(m) } else { Trouble(icon: "storefront", text: "還沒開店\n先幫商城取個名字，再來裝潢。", label: "去開店") { shell.toTab("mall") } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text("裝潢我的商城").font(.ming(17, .headline)).accessibilityAddTraits(.isHeader) } }
         .onDisappear { flush() }
     }

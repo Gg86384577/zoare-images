@@ -11,7 +11,7 @@ enum Pages {
             "home": .init(view: "home"),
             "product": .init(view: "product") { ["id": $0["id"] ?? .null, "qty": 0, "small": false] },
             "dproduct": .init(view: "dproduct") { ["id": $0["id"] ?? .null, "mode": "", "picks": [:], "fresh": true] },
-            "wproduct": .init(view: "wproduct") { ["id": $0["id"] ?? .null, "color": "", "size": "", "picks": [], "w": 350] },
+            "wproduct": .init(view: "wproduct") { ["id": $0["id"] ?? .null, "picks": [], "w": 350] },
             "checkout": .init(view: "checkout") { ["line": $0["line"] ?? ""] },
             "paid": .init(view: "paid", args: id),
             "orders": .init(view: "orders") { ["status": $0["status"] ?? "all"] },

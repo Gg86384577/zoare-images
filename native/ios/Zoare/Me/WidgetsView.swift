@@ -32,7 +32,7 @@ struct WidgetsView: View {
             }
             .task(id: g.shots.keys.sorted().joined()) { await Keeper.keep(shell); ready += 1 }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: 掛上去的

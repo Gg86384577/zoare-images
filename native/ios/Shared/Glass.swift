@@ -54,13 +54,13 @@ private struct Deck: ViewModifier {
 /// 購買單底下那片玻璃
 private struct Slab: View {
     private let shape = UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous)
-    var body: some View { shape.fill(Color.paper.opacity(0.62)).glass(shape).ignoresSafeArea(edges: .bottom) }
+    var body: some View { shape.fill(Color.back.opacity(0.62)).glass(shape).ignoresSafeArea(edges: .bottom) }
 }
 /// 黏在最上面那一條的底：一樣是白白的玻璃，往上一路蓋到螢幕頂。up＝它上面還有多高（狀態列、標題列）；line＝底下畫一條細線
 struct TopSlab: View {
     var up: CGFloat, line = true
     var body: some View {
-        Rectangle().fill(.ultraThinMaterial).overlay { Color.paper.opacity(0.7) }
+        Rectangle().fill(.ultraThinMaterial).overlay { Color.back.opacity(0.7) }
             .overlay(alignment: .bottom) { if line { Rectangle().fill(Color.ink.opacity(0.07)).frame(height: 1) } }
             .padding(.top, -up).accessibilityHidden(true)
     }

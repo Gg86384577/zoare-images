@@ -9,7 +9,7 @@ struct ProductView: View {
         Load("product", ["id": .str(id), "qty": .int(qty), "small": .bool(small)]) { (m: Product) in
             if let gone = m.gone { Gone(text: gone) } else { ProductBody(m: m, qty: $qty, small: $small) }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 }
 

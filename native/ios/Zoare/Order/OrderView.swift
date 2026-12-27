@@ -5,7 +5,7 @@ struct OrderView: View {
     let id: String
     var body: some View {
         Load("order", ["id": .str(id)]) { (m: Maybe<Order>) in if let o = m.it { OrderBody(o: o) } else { NoOrder(text: m.gone ?? "") } }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 }
 private struct OrderBody: View {

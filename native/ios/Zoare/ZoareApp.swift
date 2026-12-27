@@ -40,7 +40,7 @@ struct Root: View {
     @State private var fresh = true                      // 剛打開 app（登出回到登入頁的不算）
     var body: some View {
         ZStack {
-            Color.paper.ignoresSafeArea()
+            Color.back.ignoresSafeArea()
             // 新的那一頁先放好在底下，舊的那一層自己走開：紙套往下抽開，登入頁淡掉
             switch shell.stage {
             case .opening: Splash().zIndex(2).transition(.asymmetric(insertion: .identity, removal: still ? .opacity : .modifier(active: Pulled(p: 1), identity: Pulled(p: 0)).animation(.timingCurve(0.62, 0.02, 0.2, 1, duration: 0.98))))
@@ -96,7 +96,7 @@ private struct Pulled: ViewModifier {
 /// 五個分頁（大腦說先不放的那一個就不放）。iOS 26 的分頁列是系統的玻璃，往下滑會縮小
 struct Tabs: View {
     @Environment(Shell.self) private var shell
-    private static let all: [(id: String, name: String, icon: String)] = [("home", "首頁", "house"), ("browse", "逛逛", "square.grid.2x2"), ("mall", "我的商城", "storefront"), ("cart", "購物車", "cart"), ("me", "我的", "person")]
+    private static let all: [(id: String, name: String, icon: String)] = [("home", "首頁", "house"), ("browse", "逛逛", "book"), ("mall", "我的商城", "storefront"), ("cart", "購物車", "cart"), ("me", "我的", "person")]
     private var shown: [(id: String, name: String, icon: String)] { Self.all.filter { shell.badges[$0.id] != Shell.hidden } }
     var body: some View {
         TabView(selection: shell.picked) {

@@ -26,7 +26,7 @@ struct Gallery: View {
         .overlay(alignment: .bottom) {
             if shots.count > 1 { HStack(spacing: 6) { ForEach(0..<min(shots.count, 12), id: \.self) { i in Capsule().fill(Color.ink.opacity(i == at ?? 0 ? 1 : 0.22)).frame(width: i == at ?? 0 ? 18 : 7, height: 7) } }.animation(.slap, value: at).padding(.bottom, 14).accessibilityHidden(true) }
         }
-        .background(alignment: .bottom) { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme[page].soft).padding(.top, -900) }
+        .background(alignment: .bottom) { Sheet0(fill: shell.theme[page].soft).padding(.top, -900) }
         .accessibilityElement().accessibilityLabel("商品照片，共 \(shots.count) 張").accessibilityAddTraits([.isImage, .isButton])
         .fullScreenCover(isPresented: $big) { Loupe(shots: shots, at: at ?? 0).hant() }
     }
@@ -40,7 +40,7 @@ struct Loupe: View {
     @State private var pull: CGFloat = 0
     var body: some View {
         TabView(selection: $at) { ForEach(Array(shots.enumerated()), id: \.offset) { i, s in Pic(shot: s, size: 900, shadow: false).padding(12).scaleEffect(i == at ? zoom : 1).tag(i) } }
-            .tabViewStyle(.page(indexDisplayMode: shots.count > 1 ? .always : .never)).background(Color.paper).offset(y: pull)
+            .tabViewStyle(.page(indexDisplayMode: shots.count > 1 ? .always : .never)).background(Color.back).offset(y: pull)
             .gesture(MagnifyGesture().onChanged { zoom = min(4, max(1, $0.magnification)) }.onEnded { _ in withAnimation(.slap) { zoom = 1 } })
             .simultaneousGesture(DragGesture(minimumDistance: 30).onChanged { if abs($0.translation.height) > abs($0.translation.width) * 1.5 { pull = max(0, $0.translation.height) } }.onEnded { if $0.translation.height > 120 { dismiss() } else { withAnimation(.slap) { pull = 0 } } })
             .overlay(alignment: .topTrailing) { Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 46, height: 46).glass(Circle(), tap: true) }.buttonStyle(.card).padding(18).accessibilityLabel("關閉") }

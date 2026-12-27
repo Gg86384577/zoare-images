@@ -5,7 +5,7 @@ struct PoolsView: View {
     @State private var open: Named?
     var body: some View {
         Load("pools") { (m: Pools) in PoolsBody(m: m) { open = $0 } }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $open) { p in Load("pool", ["id": .str(p.id)]) { (m: Maybe<PoolSheet>) in PoolPeek(name: p.name, m: m) } }
     }
 }

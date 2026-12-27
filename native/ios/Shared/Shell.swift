@@ -47,6 +47,8 @@ struct Opening: Decodable, Equatable {
     static let hidden = -1
     var tab: String
     var paths: [String: [Route]] = [:]
+    /// 已經在第一頁又按了一次那個分頁：各按了幾次（Shared/Frame.swift）
+    var rise: [String: Int] = [:]
     var toast: Toast? { didSet { if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
     /// 現在看得到的那些「下面那條按鈕」的上緣在哪裡（Shared/Glass.swift 的 dock 記的）
     var decks: [UUID: CGFloat] = [:]

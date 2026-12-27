@@ -134,7 +134,7 @@ private struct MergeSheet: View {
     private func side(_ s: JoinStep.Side) -> some View {
         HStack(spacing: 12) {
             WayMark(way: s.way, size: 24)
-            VStack(alignment: .leading, spacing: 2) { Text(s.name).font(.ming(18, .headline)); Text(s.note).font(.note).foregroundStyle(Color.ink2) }
+            VStack(alignment: .leading, spacing: 2) { Text(s.name).ming(18, .headline); Text(s.note).font(.note).foregroundStyle(Color.ink2) }
             Spacer(minLength: 0)
         }
         .padding(15).background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }.accessibilityElement(children: .combine)

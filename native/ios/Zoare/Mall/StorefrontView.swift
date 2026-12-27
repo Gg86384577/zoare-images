@@ -18,7 +18,7 @@ struct StorefrontView: View {
                 Trouble(icon: "storefront", text: "還沒開店\n先幫商城取個名字，這裡才有東西可以看。", label: "去開店") { shell.toTab("mall") }
             }
         }
-        .background(Color.paper).navigationTitle("客人看到的樣子").navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationTitle("客人看到的樣子").navigationBarTitleDisplayMode(.inline)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $panel) { w in
             switch w { case .buy(let b, let sk): BuySheet(buy: b, sk: sk); case .report: ReportSheet(); case .share: ShareSheet() }

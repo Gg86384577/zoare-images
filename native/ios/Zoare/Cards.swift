@@ -17,7 +17,7 @@ struct CostView: View {
     let cost: Cost
     var size: CGFloat = 30
     var body: some View {
-        if let n = cost.n { Price(n: n, size: size, vip: cost.vip, fee: cost.fee) } else { Text(cost.words ?? "").font(.ming(size * 0.62)).frame(minHeight: size) }
+        if let n = cost.n { Price(n: n, size: size, vip: cost.vip, fee: cost.fee) } else { Text(cost.words ?? "").ming(size * 0.62).frame(minHeight: size) }
     }
 }
 /// 第二行：幾個起，或倒數
@@ -37,7 +37,7 @@ struct CardLink<C: View>: View {
             .buttonStyle(.card)
             .contextMenu {
                 Button(card.fav ? "取消收藏" : "收藏", systemImage: card.fav ? "heart.slash" : "heart") { Task { await shell.act("fav", ["id": .str(card.id)]) } }
-                Button("看這個系列", systemImage: "square.grid.2x2") { shell.toTab("browse", ["q": .str(card.series), "line": .str(card.line)]) }
+                if !card.series.isEmpty { Button("看這個系列", systemImage: "square.grid.2x2") { shell.toTab("browse", ["q": .str(card.series), "line": .str(card.line)]) } }
             }
             .accessibilityElement(children: .combine)
     }
@@ -112,7 +112,7 @@ struct LineTabs: View {
             ForEach(lines) { l in
                 let on = l.id == at
                 Button { pick(l.id) } label: {
-                    Text(l.name).font(.ming(18, .headline)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 48)
+                    Text(l.name).ming(18, .headline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 48)
                         .foregroundStyle(on ? Color.ink : .ink2)
                         .background {
                             if on {

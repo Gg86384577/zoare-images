@@ -13,9 +13,9 @@ struct OptionRow: View {
     let run: () -> Void
     var body: some View {
         Button(action: run) {
-            HStack { VStack(alignment: .leading, spacing: 2) { Text(name).font(.ming(17, .headline)); Text(note).font(.note).foregroundStyle(Color.ink2) }; Spacer(minLength: 8); Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.ink : .hair2) }
-                .padding(.horizontal, 16).padding(.vertical, 12).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.shelf) }
-                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.ink, lineWidth: on ? 2 : 0) }
+            HStack { VStack(alignment: .leading, spacing: 2) { Text(name).ming(17, .headline); if !note.isEmpty { Text(note).font(.note).foregroundStyle(Color.ink2) } }; Spacer(minLength: 8); Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.ink : .hair2) }
+                .padding(.horizontal, 16).padding(.vertical, 12).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(Color.shelf) }
+                .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).stroke(Color.ink, lineWidth: on ? 2 : 0) }
         }
         .buttonStyle(.card).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -41,7 +41,7 @@ struct Sheet<C: View, F: View>: View {
     private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack { Text(title).font(.ming(22)).accessibilityAddTraits(.isHeader); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
+                HStack { Text(title).ming(22).accessibilityAddTraits(.isHeader); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
                 content
             }
             .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)
@@ -92,8 +92,10 @@ extension View {
     /// 打了字、還沒送出去的時候是 true。送出去了、清空了就變回 false
     func drafting(_ on: Bool) -> some View { modifier(Drafting(on: on)) }
     /// 面板的底：白白的玻璃。系統自己的太透，後面的顏色會一塊一塊印在字的底下
-    func milkySheet() -> some View { presentationBackground { Rectangle().fill(.regularMaterial).overlay { Color.paper.opacity(0.74) } } }
+    func milkySheet() -> some View { presentationBackground { Rectangle().fill(.regularMaterial).overlay { Color.back.opacity(0.74) } }.presentationCornerRadius(sheetCorner) }
 }
+/// 面板上面兩個圓角：iOS 26 的玻璃面板跟著手機的圓角走，比較舊的商城寫 26
+private var sheetCorner: CGFloat? { if #available(iOS 26, *) { return nil }; return Here.mall ? 26 : nil }
 
 /// 再問一次的小視窗。字先記著：關掉的那一下才不會閃成空的
 private struct AskAgain: ViewModifier {

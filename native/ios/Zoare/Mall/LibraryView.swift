@@ -15,7 +15,7 @@ struct LibraryView: View {
 
     var body: some View {
         Load("library", ["zone": .str(zone), "platform": .str(plat)]) { (m: Library) in page(m) }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $panel) { w in
                 switch w {
                 case .how(let id): HowSheet(id: id, platform: plat) { s in panel = .pick(s) }

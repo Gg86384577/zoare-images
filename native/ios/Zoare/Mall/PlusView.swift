@@ -19,7 +19,7 @@ struct PlusView: View {
 
     var body: some View {
         Load("plusone", ["ways": .dict(ways.mapValues { .str($0) })]) { (m: Plus) in page(m) }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
             .task { await shell.act("plusOpen", [:]) }
     }
 

@@ -5,14 +5,15 @@ struct ZoButton: ButtonStyle {
     enum Kind { case ink, soft, ghost, line, stamp }          // stamp：紅的，真的要刪掉才用
     var kind: Kind, tall = false, wide = false
     var back: Color? = nil                                    // 放在灰色格子裡的時候，淡灰那顆改成白底
+    var least: CGFloat? = nil                                 // 最少多寬（浮在下面那一條裡的）
     @Environment(\.isEnabled) private var on
 
     func makeBody(configuration c: Configuration) -> some View {
         c.label
             .font(tall ? .body.weight(.bold) : .subheadline.weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, tall ? 22 : 18)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: tall ? 54 : 44)
+            .padding(.horizontal, Here.mall ? (tall ? 24 : 20) : tall ? 22 : 18)
+            .frame(minWidth: least, maxWidth: wide ? .infinity : nil, minHeight: tall ? (Here.mall ? 52 : 54) : 44)
             .foregroundStyle(!on ? Color.ink2 : kind == .ink || kind == .stamp ? .paper : .ink)
             .background { shape.fill(on || kind == .ghost ? fill : .shelf2) }          // 還不能按：實心的灰，字照樣看得清楚（寫的是還差什麼）
             .overlay { if kind == .ghost { shape.stroke(Color.hair2, lineWidth: 1) } }
@@ -21,7 +22,7 @@ struct ZoButton: ButtonStyle {
             .animation(.slap, value: c.isPressed)
             .sensoryFeedback(.impact(weight: .light), trigger: c.isPressed) { _, down in down }
     }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: tall ? 16 : Round.button, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: tall ? Round.tall : Round.button, style: .continuous) }
     private var fill: Color { switch kind { case .ink: .ink; case .soft: back ?? .shelf; case .ghost: .clear; case .line: .line; case .stamp: .stamp } }
 }
 extension ButtonStyle where Self == ZoButton {
@@ -65,16 +66,16 @@ struct Chip: View {
 /// 加減數量：照訂購單位跳。長按會一直加
 struct Counter: View {
     let n: Int, unit: String, minus: Bool, plus: Bool
-    var tall: CGFloat = 54, each = "組", of = ""          // each＝一次加減的是什麼、of＝哪一樣（一頁有好幾個的時候，旁白才知道在講誰）
+    var tall: CGFloat = 54, each = "組", of = "", back = Color.shelf          // each＝一次加減的是什麼、of＝哪一樣（一頁有好幾個的時候，旁白才知道在講誰）
     let change: (Int) -> Void        // -1｜+1
     var body: some View {
         HStack(spacing: 0) {
             side("minus", minus, "少一\(each)") { change(-1) }
-            Text("\(n)").font(.fat(22)).contentTransition(.numericText(value: Double(n))).frame(minWidth: 40).animation(.slap, value: n)
+            Text("\(n)").fat(Here.mall ? 20 : 22).contentTransition(.numericText(value: Double(n))).frame(minWidth: Here.mall ? 34 : 40).animation(.slap, value: n)
             side("plus", plus, "多一\(each)") { change(1) }
         }
         .frame(height: tall)
-        .background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }
+        .background { RoundedRectangle(cornerRadius: Round.tall, style: .continuous).fill(back) }
         .sensoryFeedback(.selection, trigger: n)
         .accessibilityElement(children: .ignore).accessibilityLabel(of.isEmpty ? "數量" : "\(of)，數量").accessibilityValue("\(n) \(unit)")
         .accessibilityAdjustableAction { d in if d == .increment, plus { change(1) } else if d == .decrement, minus { change(-1) } }

@@ -8,7 +8,7 @@ struct PaidView: View {
         Load("paid", ["id": .str(id)]) { (m: Maybe<Paid>) in
             if let p = m.it { PaidBody(p: p, notice: notice) } else { NoOrder(text: m.gone ?? "") }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline).navigationBarBackButtonHidden()
+        .background(Color.back).navigationBarTitleDisplayMode(.inline).navigationBarBackButtonHidden()
         .toolbar { ToolbarItem(placement: .topBarLeading) { Button { shell.back() } label: { Image(systemName: "xmark") }.accessibilityLabel("關閉，回購物車") } }
     }
 }

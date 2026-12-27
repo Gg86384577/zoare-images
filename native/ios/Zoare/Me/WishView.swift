@@ -6,7 +6,7 @@ struct WishView: View {
     @State var tab: String                       // ask 我要許願｜mine 我的許願
     var body: some View {
         Load("wish", ["zone": .str(zone)]) { (m: Wish) in WishBody(m: m, zone: $zone, tab: $tab) }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 }
 

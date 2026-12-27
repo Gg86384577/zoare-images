@@ -10,7 +10,7 @@ struct MemberView: View {
             if let s = page.mine { MyPassBody(s: s) }
             else if let m = page.plans { MemberBody(m: m, tier: { tier = $0 == m.tier ? "" : $0; if pack == nil { pack = m.pack } }, pack: { pack = $0 == m.pack ? "" : $0; if tier == nil { tier = m.tier } }) { tier = nil; pack = nil } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
     private var args: Args { var a: Args = [:]; if let tier { a["tier"] = .str(tier) }; if let pack { a["pack"] = .str(pack) }; return a }
 }

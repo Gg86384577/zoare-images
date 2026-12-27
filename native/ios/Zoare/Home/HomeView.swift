@@ -38,7 +38,7 @@ private struct HomeBody: View {
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
             .refreshable { await shell.act("reload") }
         }
-        .background(Color.paper)
+        .background(Color.back)
     }
 
     private var top: some View {
@@ -160,7 +160,7 @@ private struct CoverBlock: View {
                 .buttonStyle(.card).accessibilityLabel("看 \(c.name)")
         }
         .padding(.leading, Gap.side).padding(.trailing, 8).padding(.top, 34).padding(.bottom, 34)
-        .background { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme.cover.soft) }
+        .background { Sheet0(fill: shell.theme.cover.soft) }
     }
     private func add() {
         Task {
@@ -229,7 +229,7 @@ private struct WomenHome: View {
                     Button { shell.go(f.route, ["id": .str(f.id)], zoom: "front/\(f.id)") } label: { Pic(shot: f.shot, size: 420).frame(width: 150, height: 400).zoomFrom("front/\(f.id)") }.buttonStyle(.card).accessibilityLabel("看 \(f.name)")
                 }
                 .padding(.leading, Gap.side).padding(.trailing, 14).padding(.vertical, 12)
-                .background { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme["pink"].soft) }
+                .background { Sheet0(fill: shell.theme["women"].soft) }
             }
             VStack(alignment: .leading, spacing: 14) {
                 Text("\(m.items.count) 款新款").font(.ming(23))
@@ -238,7 +238,7 @@ private struct WomenHome: View {
                     Chip(text: "有標價 \(priced)", icon: nil, on: only == "priced") { withAnimation(.glide) { only = "priced" } }
                     if priced < m.items.count { Chip(text: "私訊報價 \(m.items.count - priced)", icon: nil, on: only == "ask") { withAnimation(.glide) { only = "ask" } } }
                 }
-                CardGrid(cards: shown, spot: "women").padding(.top, 4)
+                WareGrid(cards: shown, spot: "women").padding(.top, 4).padding(.horizontal, -6)
             }
             .padding(.horizontal, Gap.side).padding(.top, 34)
         }
@@ -262,7 +262,7 @@ private struct ProxyHome: View {
                 if let f = m.front { Button { shell.go(f.route, ["id": .str(f.id)], zoom: "front/\(f.id)") } label: { Pic(shot: f.shot, size: 300).frame(width: 172, height: 280).zoomFrom("front/\(f.id)") }.buttonStyle(.card).accessibilityLabel("看 \(f.name)") }
             }
             .padding(.leading, Gap.side).padding(.trailing, 6).padding(.vertical, 26)
-            .background { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme["sky"].soft) }
+            .background { Sheet0(fill: shell.theme["daigou"].soft) }
             VStack(alignment: .leading, spacing: 44) {
                 list("開放中", "現在就能下單，結單前都可以改", m.open).id("s1")
                 list("即將開放", "時間到才能下單，可以先看", m.soon)

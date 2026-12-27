@@ -9,7 +9,7 @@ struct OwnItemView: View {
             if let it = m.it { OwnPage(it) }
             else { Trouble(icon: "shippingbox", text: "這個商品已經刪掉了", label: "看我自己的商品") { shell.swap(Route("library", ["zone": "own"])) } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -13,7 +13,7 @@ struct Paged<Top: View, Rest: View>: View {
     @ViewBuilder let rest: Rest
     var body: some View {
         Framed(title: title, page: page, jump: jump) { past in
-            Text(big ?? title).font(.ming(35, .largeTitle)).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).headline(past)
+            Text(big ?? title).ming(Here.mall ? 31 : 35, .largeTitle).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).headline(past)
             top
         } rest: { rest }
     }
@@ -27,9 +27,12 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     @ViewBuilder let top: (Binding<Bool>) -> Top
     @ViewBuilder let bar: Bar
     @ViewBuilder let rest: Rest
+    @Environment(Shell.self) private var shell
     @State private var past = false
     @State private var stuck = false
     @State private var safeTop: CGFloat = 0
+    /// 女裝那一頁：標題、數字都細一點
+    private var light: Bool { Here.mall && page == "women" }
     private var plain: Bool { Bar.self == EmptyView.self }
     /// 小標題什麼時候出來：大標捲過去了，或中間那一排已經貼在最上面（捲得快的話，大標那一塊會先被收走，問不到它在哪）
     private var gone: Bool { past || stuck }
@@ -47,11 +50,12 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
             }
             .crispTop().scrollDismissesKeyboard(.interactively).onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
             .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: jumpAt) }; jump.wrappedValue = nil } }
+            .rises { withAnimation(.glide) { reader.scrollTo("framed-top", anchor: .top) } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
-        .toolbar { if !title.isEmpty { ToolbarItem(placement: .principal) { Text(title).font(.ming(17, .headline)).lineLimit(1).opacity(gone ? 1 : 0).animation(.easeOut(duration: 0.18), value: gone).accessibilityHidden(true) } } }
+        .background(Color.back).navigationBarTitleDisplayMode(.inline).environment(\.light, light)
+        .toolbar { if !title.isEmpty { ToolbarItem(placement: .principal) { Text(title).font(light ? .song(17, .headline) : .ming(17, .headline)).lineLimit(1).opacity(gone ? 1 : 0).animation(.easeOut(duration: 0.18), value: gone).accessibilityHidden(true) } } }
     }
-    private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).block(page) }
+    private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).foregroundStyle(shell.theme[page].text).block(page).id("framed-top") }
     private var main: some View { VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.bottom, 44) }
     private var sticky: some View {
         bar.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.vertical, 10)
@@ -68,10 +72,29 @@ private struct Block: ViewModifier {
     let page: String
     @Environment(Shell.self) private var shell
     func body(content: Content) -> some View {
-        content.background(alignment: .bottom) { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(shell.theme[page].soft).padding(.top, -900) }
+        content.background(alignment: .bottom) { Sheet0(fill: shell.theme[page].soft).padding(.top, -900) }
+    }
+}
+/// 最上面那一塊的形狀。商城是一張紙：邊是直的，下面落一點影子；QBI bot 是圓角的色塊
+struct Sheet0: View {
+    var fill: Color
+    var body: some View {
+        if Here.mall { Rectangle().fill(fill).overlay(alignment: .bottom) { PaperEdge().offset(y: PaperEdge.deep) } }
+        else { UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous).fill(fill) }
+    }
+}
+/// 紙的下緣落在下面那張紙上的影子
+struct PaperEdge: View {
+    static let deep: CGFloat = 16
+    private func tone(_ a: Double) -> Color { Color(hex: "#46180e").opacity(a) }
+    var body: some View {
+        LinearGradient(colors: [tone(0.16), tone(0.07), tone(0.025), tone(0)], startPoint: .top, endPoint: .bottom)
+            .frame(height: Self.deep).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 extension View {
+    /// 步驟、分站裡「不是現在這一個」的名字：商城的淡一點
+    @ViewBuilder func calm(_ on: Bool) -> some View { if Here.mall, on { foregroundStyle(Color.ink3) } else { self } }
     /// 這是這一頁的大標
     func headline(_ past: Binding<Bool>) -> some View { accessibilityAddTraits(.isHeader).onGeometryChange(for: Bool.self) { $0.frame(in: .global).maxY < 104 } action: { past.wrappedValue = $0 } }
     /// 最上面那一塊顏色：往上長到螢幕外面，往下拉也不會露出白邊
@@ -85,7 +108,7 @@ struct Part<C: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) { Text(title).font(.ming(23)).accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if let side { Text(side).font(.note).foregroundStyle(Color.ink2) } }
+                HStack(alignment: .firstTextBaseline) { Text(title).ming(23).accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if let side { Text(side).font(.note).foregroundStyle(Color.ink2) } }
                 if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
             }
             content
@@ -109,9 +132,9 @@ struct TotalRow: View {
     let n: Int
     var body: some View {
         HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 1) { Text(label).font(.ming(20)); if let note { Text(note).font(.note).foregroundStyle(Color.ink2) } }
+            VStack(alignment: .leading, spacing: 1) { Text(label).ming(Here.mall ? 17 : 20); if let note { Text(note).font(Here.mall ? .caption.weight(.medium) : .note).foregroundStyle(Color.ink2) } }
             Spacer(minLength: 12)
-            Price(n: n, size: 41)
+            Price(n: n, size: Here.mall ? 38 : 41)
         }
         .accessibilityElement(children: .combine)
     }
@@ -130,8 +153,8 @@ struct IconRow: View {
     var run: (() -> Void)?
     var body: some View {
         let row = HStack(spacing: 13) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 42, height: 42).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill) }
-            VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text(title).font(.ming(17, .headline)); if dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }; Text(text).font(.note).foregroundStyle(Color.ink2) }.multilineTextAlignment(.leading)
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 42, height: 42).background { RoundedRectangle(cornerRadius: Here.mall ? 10 : 12, style: .continuous).fill(fill) }
+            VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text(title).ming(17, .headline); if dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }; Text(text).font(.note).foregroundStyle(Color.ink2) }.multilineTextAlignment(.leading)
             Spacer(minLength: 6)
             if arrow, run != nil { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2) }
         }
@@ -149,7 +172,7 @@ struct Stamp: View {
     @State private var down = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        Text(text).font(.ming(size)).lineLimit(1).fixedSize().foregroundStyle(color).padding(.horizontal, size * 0.56).padding(.vertical, size * 0.4)
+        Text(text).ming(size).lineLimit(1).fixedSize().foregroundStyle(color).padding(.horizontal, size * 0.56).padding(.vertical, size * (Here.mall ? 0.32 : 0.4))
             .overlay { RoundedRectangle(cornerRadius: size * 0.34, style: .continuous).stroke(color, style: StrokeStyle(lineWidth: size * 0.09, dash: [size * 0.5, size * 0.09, size * 0.24, size * 0.09])) }
             .rotationEffect(.degrees(turn))
             .scaleEffect(down || still ? 1 : 2.2).opacity(down || still ? 1 : 0)
@@ -160,7 +183,7 @@ struct Stamp: View {
 
 /// 票券的外框：右邊有一截可以撕下來，上下各咬一個小圓
 struct TicketShape: Shape {
-    var stub: CGFloat, round: CGFloat = 18, bite: CGFloat = 7
+    var stub: CGFloat, round: CGFloat = Here.mall ? Round.tile : 18, bite: CGFloat = 7
     func path(in r: CGRect) -> Path {
         let x = r.maxX - stub
         var p = Path()
@@ -205,12 +228,13 @@ struct StepBars: View {
     let at: Int
     var names = ["購物車", "結帳", "付款"], back = Color.white.opacity(0.72)
     @State private var shown = false
+    private var bar: RoundedRectangle { RoundedRectangle(cornerRadius: Here.mall ? 0 : 2) }
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             ForEach(0..<names.count, id: \.self) { i in
                 VStack(alignment: .leading, spacing: 6) {
-                    Capsule().fill(back).overlay(alignment: .leading) { if i < at, shown || i < at - 1 { Capsule().fill(Color.ink).transition(.scale(scale: 0, anchor: .leading)) } }.frame(height: 4)
-                    Text(names[i]).font(.caption.weight(i == at - 1 ? .bold : .medium))
+                    bar.fill(back).overlay(alignment: .leading) { if i < at, shown || i < at - 1 { bar.fill(Color.ink).transition(.scale(scale: 0, anchor: .leading)) } }.frame(height: Here.mall ? 3 : 4)
+                    Text(names[i]).font(.caption.weight(i == at - 1 ? .bold : .medium)).calm(i != at - 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -232,7 +256,7 @@ struct Stations: View {
                         dot(i, s.state)
                         line(i < steps.count - 1, i + 1 < steps.count && steps[i + 1].state != "todo")
                     }
-                    Text(s.name).font(.caption.weight(s.state == "now" ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(s.name).font(.caption.weight(s.state == "now" ? .bold : .medium)).calm(s.state != "now").lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -298,11 +322,12 @@ struct MiniTile: View {
     let mini: Mini
     var side: CGFloat = 56, fill = Color.shelf
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: side * 0.24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Self.round(side), style: .continuous)
         shape.fill(fill).frame(width: side, height: side)
-            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false).padding(s.cut ? side * 0.1 : 0) } else { Text(mini.word ?? "").font(.ming(side * 0.42)) } }
+            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false).padding(s.cut ? side * 0.1 : 0) } else { Text(mini.word ?? "").ming(side * 0.42) } }
             .clipShape(shape).accessibilityHidden(true)
     }
+    static func round(_ side: CGFloat) -> CGFloat { Here.mall ? 5 : side * 0.24 }
 }
 /// 一排小圖；放不下的寫 +3
 struct MiniRow: View {
@@ -311,7 +336,7 @@ struct MiniRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(minis.prefix(minis.count > most ? most - 1 : most).enumerated()), id: \.offset) { _, m in MiniTile(mini: m, side: side, fill: fill) }
-            if minis.count > most { Text("+\(minis.count - most + 1)").font(.slim(14)).frame(width: side * 0.78, height: side).background { RoundedRectangle(cornerRadius: side * 0.24, style: .continuous).fill(fill) } }
+            if minis.count > most { Text("+\(minis.count - most + 1)").font(.slim(14)).frame(width: side * 0.78, height: side).background { RoundedRectangle(cornerRadius: MiniTile.round(side), style: .continuous).fill(fill) } }
         }
     }
 }
@@ -323,10 +348,10 @@ struct Standing: View {
         VStack(spacing: 0) {
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(Array(shots.prefix(most).enumerated()), id: \.offset) { _, s in
-                    Group { if s.cut { Pic(shot: s, size: 74) } else { Pic(shot: s, size: 74, shadow: false).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)) } }.frame(width: 50, height: 60, alignment: .bottom)
+                    Group { if s.cut { Pic(shot: s, size: 74) } else { Pic(shot: s, size: 74, shadow: false).clipShape(RoundedRectangle(cornerRadius: Here.mall ? 4 : 8, style: .continuous)) } }.frame(width: 50, height: 60, alignment: .bottom)
                 }
                 Spacer(minLength: 8)
-                HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").font(.fat(31)).contentTransition(.numericText(value: Double(pct))); Text("%").font(.fat(17)) }.padding(.bottom, 4)
+                HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").fat(31).contentTransition(.numericText(value: Double(pct))); Text("%").fat(17) }.padding(.bottom, 4)
             }
             Bar(pct: pct, height: 9, back: back)
         }
@@ -363,16 +388,25 @@ struct Seg: View {
         HStack(spacing: 0) {
             ForEach(list) { x in
                 Button { pick(x.id) } label: {
-                    HStack(spacing: 6) { Text(x.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8); if x.n > 0 { Text("\(x.n)").font(.slim(15)).foregroundStyle(Color.ink2).contentTransition(.numericText(value: Double(x.n))) }; if x.dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }
-                        .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(x.id == at ? Color.ink : .ink2)
-                        .background { if x.id == at { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.12), radius: 5, y: 2).matchedGeometryEffect(id: "on", in: space) } }
+                    HStack(spacing: 6) { word(x); if x.dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }
+                        .frame(maxWidth: .infinity, minHeight: Here.mall ? 46 : 44).foregroundStyle(x.id == at ? Color.ink : .ink2)
+                        .background { if x.id == at { RoundedRectangle(cornerRadius: Here.mall ? 10 : 11, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.12), radius: 5, y: 2).matchedGeometryEffect(id: "on", in: space).padding(.vertical, Here.mall ? 4 : 0) } }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(x.id == at ? .isSelected : [])
             }
         }
-        .padding(4).background { RoundedRectangle(cornerRadius: 15, style: .continuous).fill(back) }
+        .padding(.horizontal, 4).padding(.vertical, Here.mall ? 0 : 4).background { RoundedRectangle(cornerRadius: Here.mall ? 14 : 15, style: .continuous).fill(back) }
         .animation(.glide, value: at).sensoryFeedback(.selection, trigger: at)
+    }
+    @ViewBuilder private func word(_ x: One) -> some View {
+        if Here.mall {
+            Text(x.name).plain(14, x.id == at ? .bold : .semibold).lineLimit(1).minimumScaleFactor(0.8)
+            if x.n > 0 { Text("\(x.n)").plain(14, .semibold).contentTransition(.numericText(value: Double(x.n))) }
+        } else {
+            Text(x.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            if x.n > 0 { Text("\(x.n)").font(.slim(15)).foregroundStyle(Color.ink2).contentTransition(.numericText(value: Double(x.n))) }
+        }
     }
 }
 /// 可以選的一張卡：選到的有黑框和勾
@@ -381,7 +415,7 @@ struct Choice: View {
     let run: () -> Void
     var body: some View {
         Button(action: run) {
-            VStack(alignment: .leading, spacing: 5) { Text(title).font(.ming(18, .headline)).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } }
+            VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(15)
                 .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
                 .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
@@ -407,8 +441,8 @@ struct FieldBox: View {
                 if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 1).accessibilityHidden(true) }
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
-            .padding(.horizontal, 15).padding(.vertical, 14).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(back) }
-            .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
+            .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
+            .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
             if let bad { if !bad.isEmpty { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
             else if let hint, !hint.isEmpty { Text(hint).font(.note).foregroundStyle(Color.ink2) }
         }
@@ -421,15 +455,16 @@ struct FiveBox: View {
     @Binding var text: String
     var bad = false
     @FocusState private var typing: Bool
+    private static let tall: CGFloat = Here.mall ? 58 : 60
     var body: some View {
         ZStack {
-            TextField("", text: $text).keyboardType(.numberPad).focused($typing).foregroundStyle(.clear).tint(.clear).frame(height: 60).accessibilityLabel("帳號後五碼").accessibilityHint("五個數字")
+            TextField("", text: $text).keyboardType(.numberPad).focused($typing).foregroundStyle(.clear).tint(.clear).frame(height: Self.tall).accessibilityLabel("帳號後五碼").accessibilityHint("五個數字")
             HStack(spacing: 8) {
                 ForEach(0..<5, id: \.self) { i in
                     let c = Array(text), here = typing && i == min(4, c.count)
-                    Text(i < c.count ? String(c[i]) : " ").font(.fat(28)).contentTransition(.numericText()).frame(maxWidth: .infinity, minHeight: 60)
-                        .background { RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.shelf) }
-                        .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(bad ? Color.stamp : .ink, lineWidth: bad || here ? 2 : 0) }
+                    Text(i < c.count ? String(c[i]) : " ").fat(Here.mall ? 27 : 28).contentTransition(.numericText()).frame(maxWidth: .infinity, minHeight: Self.tall)
+                        .background { RoundedRectangle(cornerRadius: Round.five, style: .continuous).fill(Color.shelf) }
+                        .overlay { RoundedRectangle(cornerRadius: Round.five, style: .continuous).strokeBorder(bad ? Color.stamp : .ink, lineWidth: bad || here ? 2 : 0) }
                 }
             }
             .allowsHitTesting(false).accessibilityHidden(true)

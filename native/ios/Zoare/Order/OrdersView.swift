@@ -6,7 +6,7 @@ struct OrdersView: View {
     @State var status: String
     var body: some View {
         Load("orders", ["status": .str(status)]) { (m: Orders) in OrdersBody(m: m, notice: notice, left: left) { status = $0 } }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 }
 private struct OrdersBody: View {

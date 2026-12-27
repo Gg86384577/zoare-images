@@ -17,7 +17,7 @@ struct ListingView: View {
             if let it = m.it { page(it) }
             else { Trouble(icon: "shippingbox", text: "這款已經不在你的商城了\n可能剛剛下架或刪掉了。想再賣，到商品庫上架就好。", label: "去商品庫") { shell.swap(Route("library")) } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline).doneKey($typing)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline).doneKey($typing)
     }
 
     private func page(_ it: Listing.It) -> some View {

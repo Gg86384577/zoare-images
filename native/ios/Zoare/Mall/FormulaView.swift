@@ -27,7 +27,7 @@ struct FormulaView: View {
             if let it = m.it { page(it) }
             else { Trouble(icon: "plus.forwardslash.minus", text: "找不到這個公式\n可能已經刪掉了。回去看看現在有哪些公式。", label: "看我的公式") { shell.back() } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
         .asks($drop, role: .destructive) { erase() }
     }
 

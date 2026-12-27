@@ -13,7 +13,7 @@ struct FormulasView: View {
 
     var body: some View {
         Load("formulas", ["cost": .int(cost)]) { (m: Formulas) in page(m) }
-            .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+            .background(Color.back).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $panel) { w in switch w { case .source(let s): PickSheet(source: s, cost: cost); case .plat(let p): PlatSheet(id: p) } }
     }
     private func page(_ m: Formulas) -> some View {

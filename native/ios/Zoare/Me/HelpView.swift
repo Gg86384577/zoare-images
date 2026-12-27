@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 怎麼買：八章，上面一排點一下就跳過去，往下滑的時候會跟著亮
 struct HelpView: View {
-    var body: some View { Load("help") { (m: Help) in HelpBody(m: m) }.background(Color.paper).navigationBarTitleDisplayMode(.inline) }
+    var body: some View { Load("help") { (m: Help) in HelpBody(m: m) }.background(Color.back).navigationBarTitleDisplayMode(.inline) }
 }
 
 private struct HelpBody: View {

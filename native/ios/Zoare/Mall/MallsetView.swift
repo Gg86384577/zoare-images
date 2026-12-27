@@ -16,7 +16,7 @@ struct MallsetView: View {
         Load("mallset") { (m: Mallset) in
             if m.has { page(m) } else { Trouble(icon: "storefront", text: "還沒開店\n先幫商城取個名字，才有東西可以設定。", label: "去開店") { shell.toTab("mall") } }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { shell.go("storefront") } label: { Image(systemName: "eye") }.tint(.ink).accessibilityLabel("預覽我的商城") } }
     }
 

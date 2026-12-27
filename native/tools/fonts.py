@@ -1,6 +1,6 @@
-# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Common/Fonts（兩個 app 都用）和 native/ios/Zoare/Fonts（小賣家的招牌字））。
+# 做 iPhone app 用的字（平常不用跑，做好的檔已經放在 native/ios/Common/Fonts（兩個 app 都用）和 native/ios/Zoare/Fonts（商城的標題和數字、小賣家的招牌字））。
 #   python3 native/tools/fonts.py <放原始字型的資料夾>
-# 原始字型跟網頁版（app/tools/fonts.py）同一批，都是 SIL OFL 1.1：ming.ttf Noto Serif TC、fat.ttf Abril Fatface、archivo.ttf Archivo；
+# 原始字型跟網頁版（app/tools/fonts.py）同一批，都是 SIL OFL 1.1：ming.ttf Noto Serif TC、fat.ttf Abril Fatface、play.ttf Playfair Display、archivo.ttf Archivo；
 # 小賣家店面的招牌字：lubri.ttf 復古、huninn.ttf 圓手寫、kai.ttf 楷書、hei.ttf 粗黑。只重做其中幾套：後面加檔名（ZORetro ZOKai）。
 # 要留哪些字直接看網頁版的 app/fonts/fonts.css，兩邊會一樣；沒有的字 iPhone 會自己用系統字補。
 import os, re, sys

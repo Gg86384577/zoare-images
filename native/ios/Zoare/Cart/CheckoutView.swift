@@ -7,7 +7,7 @@ struct CheckoutView: View {
         Load("checkout", ["line": .str(line)]) { (m: CheckoutPage) in
             if let f = m.form { CheckoutBody(f: f, why: why) } else { Blocked(list: m.blocked ?? []) }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 }
 /// 還不能結帳：說清楚差什麼

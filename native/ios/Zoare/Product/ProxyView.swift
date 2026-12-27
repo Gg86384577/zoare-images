@@ -10,7 +10,7 @@ struct ProxyView: View {
         Load("dproduct", args) { (m: Maybe<Proxy>) in
             if let p = m.it { ProxyBody(m: p, mode: $mode, picks: $picks, fresh: $fresh) } else { Gone(text: m.gone ?? "") }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
     private var args: Args { ["id": .str(id), "mode": .str(mode), "picks": .dict(picks.mapValues { .int($0) }), "fresh": .bool(fresh)] }
 }

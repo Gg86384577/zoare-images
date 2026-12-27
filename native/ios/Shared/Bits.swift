@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// 價格：NT$ 小小的在左上角，數字很大
+/// 價格：NT$ 小小的，數字很大。商城的 NT$ 跟數字同一條底線，QBI bot 的在左上角
 struct Price: View {
     let n: Int
     var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?, fee: String?
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05)
-            Text(comma(n)).font(.fat(size)).contentTransition(.numericText(value: Double(n)))
+            if Here.mall { Text("NT$").plain(sign, .medium).padding(.trailing, 1 + size * 0.06) } else { Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05) }
+            Text(comma(n)).fat(size).contentTransition(.numericText(value: Double(n)))
             if let fee { Text(fee).font(.subheadline.weight(.bold)).padding(.leading, 6) }
             if let tag { Text("／\(tag)").font(.subheadline).foregroundStyle(Color.ink2).padding(.leading, 4) }
-            if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
+            if let was { Text(nt(was)).font(Here.mall ? .footnote.weight(.medium).monospacedDigit() : .slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
             if let vip {
-                VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9)
+                if Here.mall { Text("VIP \(nt(vip))").font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Color.bark).padding(.leading, 8) }
+                else { VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9) }
             }
         }
         .lineLimit(1).fixedSize(horizontal: false, vertical: true)
@@ -37,7 +38,7 @@ struct Badge: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         let hot = mark.k == "hot"
-        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 4)
+        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, Here.mall ? 3 : 4)
             .foregroundStyle(hot ? shell.theme.cover.ink : .ink)
             .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? shell.theme.cover.vivid : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
     }
@@ -76,7 +77,7 @@ struct FlipClock: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(Countdown.text(end, .now, "結單倒數 "))
     }
     private func digit(_ d: String) -> some View {
-        Text(d).font(.fat(size)).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
+        Text(d).fat(size).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
             .frame(width: size * 0.86, height: size * 1.36)
             .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(box).shadow(color: .ink.opacity(box == .paper ? 0.08 : 0), radius: 2, y: 1) }
     }
@@ -94,7 +95,7 @@ struct Head: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.ming(23)).accessibilityAddTraits(.isHeader)
+                Text(title).ming(23).accessibilityAddTraits(.isHeader)
                 if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
             }
             Spacer(minLength: 12)
@@ -134,7 +135,7 @@ struct Num: View {
 struct Box<C: View>: View {
     var fill = Color.shelf, pad: CGFloat = 16
     @ViewBuilder let content: C
-    var body: some View { content.padding(pad).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(fill) } }
+    var body: some View { content.padding(pad).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(fill) } }
 }
 
 /// 規格表的一列
