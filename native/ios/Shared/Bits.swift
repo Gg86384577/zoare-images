@@ -105,12 +105,12 @@ struct Head: View {
                 if let sub { Text(sub).remark() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // 按得到的範圍高 44，位子只佔一行字
-            if let more, let go {
-                Button(action: go) { HStack(spacing: 3) { Text(more).remark().fontWeight(.semibold); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Color.ink2).lineLimit(1).fixedSize().padding(.vertical, 12.6).frame(minWidth: 44, alignment: .trailing).contentShape(Rectangle()) }
-                    .buttonStyle(.card).padding(.vertical, -12.6)
-            }
+            if let more, let go { Button(action: go) { link(more) }.buttonStyle(.card).padding(.vertical, Here.mall ? -12.6 : 0) }          // 商城：按得到的範圍高 44，位子只佔一行字
         }
+    }
+    @ViewBuilder private func link(_ t: String) -> some View {
+        if Here.mall { HStack(spacing: 2) { Text(t).leaded(13, 18.85, .semibold); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Color.ink2).lineLimit(1).fixedSize().frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }
+        else { HStack(spacing: 3) { Text(t); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) }.font(.note.weight(.medium)).foregroundStyle(Color.ink2).frame(minHeight: 44).contentShape(Rectangle()) }
     }
 }
 
