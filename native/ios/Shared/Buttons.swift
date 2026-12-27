@@ -35,8 +35,9 @@ extension ButtonStyle where Self == ZoButton {
 
 /// 整張卡片都能按：按下去縮一點點
 struct CardPress: ButtonStyle {
+    var deep: CGFloat = 0.97
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.contentShape(Rectangle()).scaleEffect(c.isPressed ? 0.97 : 1).animation(.slap, value: c.isPressed)
+        c.label.contentShape(Rectangle()).scaleEffect(c.isPressed ? deep : 1).animation(.slap, value: c.isPressed)
     }
 }
 extension ButtonStyle where Self == CardPress { static var card: CardPress { .init() } }
