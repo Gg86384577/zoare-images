@@ -198,7 +198,7 @@ export function shelves(line) {
   for (const it of listItems({ line })) for (const id of it.cats || [it.cat]) {
     const c = m.get(id);
     if (!c) continue;
-    c.has.add(it.famKey || it.id);
+    c.has.add(it.famKey ? `同款 ${it.famKey}` : it.id);      // 同款的代號有時候剛好跟別的商品的編號一樣
     if (!pictured(it)) continue;
     const r = shape(it), s = (r ? (between(r, 0.5, 1.5) ? 0 : 10) : 20) + standing(it) + (it.uncut ? 5 : 0) + (it.clr && id !== "clr" ? 30 : 0);      // 照片上有字的、跳樓大拍賣的往後排
     if (s < c.s) { c.s = s; c.item = it; }

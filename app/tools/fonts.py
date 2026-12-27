@@ -55,10 +55,10 @@ def used_text():
 
 
 def home_text():
-    """首頁、女裝那幾頁會出現的字，加上女裝的品名：細明體的第一份，小一點、先到"""
+    """商城每一頁會出現的字，加上女裝的品名：細明體的第一份，先到"""
     s = set()
-    for f in ("js/shop/home.js", "js/shop/home-parts.js", "js/shop/home-cover.js", "js/shop/wproduct.js", "js/data/front.js", "js/data/rules.js", "../women.js"):
-        p = os.path.join(APP, f)
+    more = [os.path.join(APP, f) for f in ("js/data/front.js", "js/data/rules.js", "js/data/sift.js", "js/data/cloth.js", "js/data/combo.js", "../women.js")]
+    for p in sorted(glob.glob(os.path.join(APP, "js", "shop", "*.js"))) + more:
         if os.path.exists(p):
             s |= set("".join(x for x in open(p, encoding="utf-8").read().splitlines() if not x.strip().startswith("//")))
     return {c for c in s if ord(c) >= 0x20 and not 0xE000 <= ord(c) <= 0xF8FF and ord(c) < 0x1F000}
