@@ -104,7 +104,7 @@ private fun shelves(all: List<Card>, page: String): List<Shelf0> {
         // 搜尋：黏在最上面，商品從底下捲過去
         CompositionLocalProvider(LocalBehind provides back) {
             val a by animateFloatAsState(if (stuck) 1f else 0f, tween(180), label = "bar")
-            Box { Box(Modifier.matchParentSize().graphicsLayer { alpha = a }.glass(RectangleShape, 0.74f, 0.dp)); SearchField(typed, type, "搜尋商品、角色，例如 吉伊卡哇", focus, Modifier.padding(top = edge.top + 6.dp, bottom = 12.dp).padding(horizontal = Side)); Hair(Ink.copy(alpha = 0.07f * a), Modifier.align(Alignment.BottomCenter)) }
+            Box { Box(Modifier.matchParentSize().graphicsLayer { alpha = a }.glass(RectangleShape, 0.74f, 0.dp)); SearchField(typed, type, "搜尋商品、IP，例如 吉伊卡哇", focus, Modifier.padding(top = edge.top + 6.dp, bottom = 12.dp).padding(horizontal = Side)); Hair(Ink.copy(alpha = 0.07f * a), Modifier.align(Alignment.BottomCenter)) }
         }
     }
     if (sorting) Sheet("要怎麼排", { sorting = false }) { val close = LocalClose.current; for (s in m.sorts) OptionRow(s.name, s.note, s.id == want.sort) { set(want.copy(sort = s.id)); close() } }

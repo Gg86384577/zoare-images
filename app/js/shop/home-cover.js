@@ -2,7 +2,7 @@
 //   下面一排小圖是其他的，點了就換上來；在封面上左右滑也可以換。換的時候什麼都不蓋在商品上，商品整個看得到。
 //   封面剛好放滿一個畫面：小圖那一排要在分頁列上面露出來，剩下的高度都給商品（fit）。
 import { html } from "../core/dom.js";
-import { nt } from "../core/format.js";
+import { nt, sp } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { reduced, bump, flyTo } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
@@ -14,7 +14,7 @@ import { coverName, coverSpec } from "../data/front.js";
 import { openItem } from "./parts.js";
 import { Cut, neat } from "./home-parts.js";
 
-const WORD = { jp: ["big-ip", "角色"], women: ["big-women", "女裝"], daigou: ["big-dg", "代購"] };
+const WORD = { jp: ["big-ip", "IP"], women: ["big-women", "女裝"], daigou: ["big-dg", "代購"] };
 const EASE = "cubic-bezier(.22, 1, .36, 1)", DROP = "cubic-bezier(.3, .7, .3, 1)";
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** 上次停在哪一個：去看商品再回來，還是那一個 */
@@ -95,7 +95,7 @@ export function Cover({ line, goods, tier, title, news, onPatch }) {
   const [pic, word] = WORD[line];
   const cov = html`<section class=${`hm-cov ${tall ? "is-tall" : ""}`} aria-label=${title}>
     <h2 class="hm-word" aria-label=${title}>${Cut(pic)}</h2>
-    ${n ? html`<div class="hm-stage" ref=${(x) => { stage = x; }}>${Star(goods[i])}</div><div class="hm-talks" aria-live="polite">${talks}</div>` : html`<p class="hm-none">${word}的新品上架了會放在這裡。</p>`}
+    ${n ? html`<div class="hm-stage" ref=${(x) => { stage = x; }}>${Star(goods[i])}</div><div class="hm-talks" aria-live="polite">${talks}</div>` : html`<p class="hm-none">${sp(`${word}的新品上架了會放在這裡。`)}</p>`}
   </section>`;
   const el = html`<div class="hm-lid">${cov}
     ${n ? html`<div class="hm-picks" role="group" aria-label="封面上的其他商品" style=${`--n:${n}`} ref=${(x) => { picks = x; }}>${n > 1 ? thumbs : html`<span></span>`}<button class="hm-all" type="button" @click=${news[1]}><span>${news[0]}</span><b>看全部</b></button></div>` : null}

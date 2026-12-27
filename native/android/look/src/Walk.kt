@@ -174,7 +174,7 @@ internal val TRIPS = listOf(
         login(); add("p031", 0); go("wproduct", "id" to "w09"); see("先選顏色和尺寸"); tap("軍綠"); repeat(2) { tap("加 1 件：軍綠・F") }; see("加入（2 件）"); tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("女裝批發", "IP批發", "NT$4,640"); tap("IP批發"); see("湊單組 F7", "還差 18 件"); check(!has("NT$4,640"), "女裝的錢算進批發了")
     },
     Trip("逛逛找東西") {
-        login(); tap("逛逛"); see("找到 96 款"); type("搜尋商品、角色，例如 吉伊卡哇", "史努比"); gone("找到 96 款"); see("史努比 校車造型面紙套"); type("搜尋商品、角色，例如 吉伊卡哇", "沒有這個東西"); see("找到 0 款", "許願這個商品"); tap("清除搜尋"); see("找到 96 款")
+        login(); tap("逛逛"); see("找到 96 款"); type("搜尋商品、IP，例如 吉伊卡哇", "史努比"); gone("找到 96 款"); see("史努比 校車造型面紙套"); type("搜尋商品、IP，例如 吉伊卡哇", "沒有這個東西"); see("找到 0 款", "許願這個商品"); tap("清除搜尋"); see("找到 96 款")
         fun first() = whole().first { it.startsWith("NT$") && "VIP 價" in it }.drop(3).substringBefore("，").replace(",", "").toInt()
         val was = first(); tap("熱賣"); see("要怎麼排"); tap("價格低到高"); gone("要怎麼排"); until("排了價格，第一個沒有比較便宜") { first() < was }
         tap("現貨"); gone("找到 96 款"); val n = whole().first { it.startsWith("找到") }; tap("現貨"); see("找到 96 款"); check(n != "找到 96 款", "按了現貨沒有變少"); tap("大小"); see("關閉"); tap("關閉"); gone("全部大小")

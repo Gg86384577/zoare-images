@@ -9,6 +9,7 @@ import { listItems, listPools, hotItems, closingSoon, clearance } from "./catalo
 import { badgeOf, dgState, poolView, unitOf } from "./rules.js";
 import { sizeShort, sizesText } from "./size.js";
 import { sp } from "../core/format.js";
+import { tidyName, onceName } from "./names.js";
 import { session, listOrders, mainOrders, poolNow, leftNow } from "./session.js";
 
 const DAY = 86400000;
@@ -34,11 +35,11 @@ const FIT = { jp: [0.45, 1.5], women: [0.2, 0.72], daigou: [0.45, 1.9] };
 
 /**
  * 封面的主角：最多 n 個。same(item) 一樣的只放一個（一個角色一個），這樣還不到 least 個才放第二個。
- * 去背照有三個以上就只用去背照：紙上直接放商品、旁邊又一張照片，看起來會亂。fit 是這個版面放得下的寬高比 [最窄, 最寬]。
+ * 去背照有 least 個以上就只用去背照：紙上直接放商品、旁邊又一張照片，看起來會亂。fit 是這個版面放得下的寬高比 [最窄, 最寬]。
  * 真的不夠了，才用去背照太小、太寬的，最後才是去背沒過的（照片上有字、缺一塊…）
  */
 function stars(list, n, { fit = FIT.jp, same = (it) => it.series || it.id, least = 3 } = {}) {
-  const pics = list.filter((it) => pictured(it) && !it.quote), rows = pics.filter(canLead), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
+  const pics = list.filter((it) => pictured(it) && !it.quote), rows = pics.filter(canLead), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(least, 3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
   const line = from.map((it, i) => [shape(it) ? 0 : 1, standing(it) + known(it) * 2, i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((x) => x[3]);
   const used = new Set(), out = [], rest = [];
   for (const it of line) { const k = same(it); if (used.has(k)) rest.push(it); else { used.add(k); out.push(it); } if (out.length >= n) return out; }
@@ -55,11 +56,8 @@ export function unitShort(item, opts) {
   return item.boxed ? `${item.type === "盒玩・盲盒" ? "整盒" : "整箱"} ${u} 個` : `${u} 個起`;
 }
 
-/** 店裡有些品名是從表格轉來的，字中間多一個空格（「美 樂蒂」「粉 色」「（星星款 ）」）：認得出來的接回去 */
-export function plainName(item) {
-  const who = item.series || "", s = item.name.replace(/([（(「【])\s+/g, "$1").replace(/\s+([）)」】])/g, "$1").replace(/(^|[^\u4e00-\u9fff])([\u4e00-\u9fff]) 色/g, "$1$2色");
-  return /^[\u4e00-\u9fff]{2,}$/.test(who) ? s.replace(new RegExp([...who].join(" ?"), "g"), who) : s;
-}
+/** 品名，整理過的（多的空格接回去、廠商的品番拿掉） */
+export const plainName = (item) => tidyName(item.name, item.series);
 
 /** 封面上的大標：「（韓國正版）」這種說明、尺寸、「｜」後面一長串的介紹拿掉（下面那一行、商品頁會寫）；後面已經有角色的名字，前面的「三麗鷗」就不用再寫 */
 export function coverName(item) {
@@ -67,9 +65,8 @@ export function coverName(item) {
   const [head] = s.split(/\s*[｜|]\s*/);
   if ([...head].length >= 6) s = head;
   if (sizeShort(item)) s = s.replace(/(.?)\s*\d+(?:\.\d+)?\s*cm(?:\s+(.)|$)/i, (_, a, b = "") => (b && !(HAN.test(a) && HAN.test(b)) ? `${a} ${b}` : a + b));
-  const [first, ...rest] = s.trim().split(/\s+/);
-  if (rest.length > 1 && rest[rest.length - 1] === first) { rest.pop(); s = [first, ...rest].join(" "); }      // 「花丸小幽靈 毛絨夾 花丸小幽靈」：頭尾一樣的只寫一次
-  const tail = rest.join(" ");
+  s = onceName(s);
+  const [first, ...rest] = s.split(" "), tail = rest.join(" ");
   return first === "三麗鷗" && item.series !== first && tail.includes(item.series) ? tail : s.trim();
 }
 
@@ -134,7 +131,7 @@ export function orderSay() {
 /* ---------------------------------------------------------------- IP批發 */
 
 /** 這些不是一個角色，是一整類，找角色的時候不放 */
-const MANY = /^(?:三麗鷗|迪士尼|動漫角色|平成懷舊|吊飾|盲盒|其他|綜合)$|雜貨|^[^\p{L}]/u;
+const MANY = /^(?:三麗鷗|迪士尼|動漫(?:角色| IP)|平成懷舊|吊飾|盲盒|其他|綜合)$|雜貨|^[^\p{L}]/u;
 
 /** 商品最多的 n 個角色，同一家的最多一半，其他的才露得出來。[{ name, list 這個角色有照片的商品 }] */
 function roles(all, n) {
@@ -175,7 +172,8 @@ function ipNews(now) {
 function clearOf(n) {
   const groups = new Map(), key = (it) => it.name.replace(faceName(it), "").replace(it.series || " ", "").replace(/\s+/g, "");
   for (const it of clearance()) if (pictured(it) && leftNow(it) !== 0) { const k = key(it); groups.set(k, [...(groups.get(k) || []), it]); }
-  return [...groups.values()].sort((a, b) => Math.min(b.length, n) - Math.min(a.length, n)).flat().slice(0, n);
+  const cut = (list) => [...list.filter((it) => shape(it)), ...list.filter((it) => !shape(it))];      // 有去背照的先，紅紙上才不會夾一張白底的
+  return [...groups.values()].sort((a, b) => Math.min(b.length, n) - Math.min(a.length, n)).flatMap(cut).slice(0, n);
 }
 
 /**
@@ -218,7 +216,7 @@ export function daigouFront(now = Date.now()) {
   for (const it of all) by[dgState(it, now)].push(it);
   const end = (it) => it.dg.closeAt || Infinity, closing = by.open.filter((it) => it.dg.closeAt).sort((a, b) => end(a) - end(b)), always = by.open.filter((it) => !it.dg.closeAt);
   // 封面先放「商品款已含代買」的：只收代購費的，大大的數字會被看成商品的價格
-  const buy = [...always, ...closing].filter((it) => it.dg.mode !== "self"), goods = stars(buy.length ? buy : by.open.length ? by.open : by.soon, 3, { fit: FIT.daigou, same: (it) => it.id });
+  const buy = [...always, ...closing].filter((it) => it.dg.mode !== "self"), goods = stars(buy.length ? buy : by.open.length ? by.open : by.soon, 3, { fit: FIT.daigou, same: (it) => it.id, least: 2 });
   const on = new Set(goods.map((it) => it.id));
   return { total: all.length, open: by.open.length, goods, closing: seen(closing).slice(0, 4), always: seen(always.filter((it) => !on.has(it.id))).slice(0, 6), soon: by.soon.sort((a, b) => (a.dg.openAt || Infinity) - (b.dg.openAt || Infinity)), closed: by.closed.sort((a, b) => end(b) - end(a)) };
 }

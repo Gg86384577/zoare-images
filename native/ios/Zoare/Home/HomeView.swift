@@ -45,10 +45,10 @@ private struct HomeBody: View {
         HStack(spacing: 14) {
             Logo(width: 104)
             Button { shell.toTab("browse", ["focus": true]) } label: {
-                HStack(spacing: 9) { Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)); Text("找商品、角色").font(.subheadline); Spacer(minLength: 0) }
+                HStack(spacing: 9) { Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)); Text("找商品、IP").font(.subheadline); Spacer(minLength: 0) }
                     .foregroundStyle(Color.ink2).padding(.horizontal, 15).frame(height: 44).background { Capsule().fill(Color.shelf) }
             }
-            .buttonStyle(.card).accessibilityLabel("搜尋商品、角色")
+            .buttonStyle(.card).accessibilityLabel("搜尋商品、IP")
         }
         .padding(.horizontal, Gap.side).padding(.top, 6).padding(.bottom, 14)
     }
@@ -103,7 +103,7 @@ private struct WholesaleHome: View {
                 }
                 .id("s1")
                 VStack(alignment: .leading, spacing: 12) {
-                    Head(title: "找角色", more: "全部 \(m.total) 款") { shell.toTab("browse", ["cat": "", "line": "jp"]) }
+                    Head(title: "找 IP", more: "全部 \(m.total) 款") { shell.toTab("browse", ["cat": "", "line": "jp"]) }
                     CatRail(cats: m.cats) { shell.toTab("browse", ["cat": .str($0), "line": "jp"]) }
                 }
                 if !m.closing.isEmpty {
@@ -173,7 +173,7 @@ private struct CoverBlock: View {
 }
 struct Added: Decodable { var total: Int, text: String }
 
-/// 一排小圖：找角色、分類
+/// 一排小圖：找 IP、分類
 struct CatRail: View {
     let cats: [Home.Cat]
     let pick: (String) -> Void

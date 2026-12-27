@@ -249,7 +249,7 @@ export default function Browse({ params }) {
     const ideas = seriesOf(line()).slice(0, 4);
     return html`<section class="section bw-none">
       <h2 class="t-display">${memo.q ? html`找不到<br>「${memo.q}」` : html`這個條件下<br>沒有商品`}</h2>
-      <p class="t-body">${loose ? `拿掉篩選的話有 ${loose} 款。` : memo.q ? "換個說法試試，例如角色名字或「吊飾」「盲盒」。" : "換一個分類或拿掉篩選看看。"}</p>
+      <p class="t-body">${loose ? `拿掉篩選的話有 ${loose} 款。` : memo.q ? "換個說法試試，例如 IP 的名字或「吊飾」「盲盒」。" : "換一個分類或拿掉篩選看看。"}</p>
       <div class="row g3 wrap">
         <button class="btn btn-primary" type="button" @click=${clearAll}>看全部商品</button>
         ${loose ? html`<button class="btn btn-ghost" type="button" @click=${() => { Object.assign(f(), blank(), { sort: f().sort }); paintCats(); paintFilters(); apply(true); }}>拿掉篩選（${loose} 款）</button>` : null}
@@ -289,7 +289,7 @@ export default function Browse({ params }) {
       <div class="sticky-bar bw-bar" ref=${(x) => { bar = x; }}>
         <div class="search">
           ${icon("search")}
-          <input type="search" aria-label="搜尋商品" placeholder="搜尋商品、角色，例如 吉伊卡哇" autocomplete="off" enterkeyhint="search" value=${memo.q}
+          <input type="search" aria-label="搜尋商品" placeholder="搜尋商品、IP，例如 吉伊卡哇" autocomplete="off" enterkeyhint="search" value=${memo.q}
             ref=${(x) => { input = x; }} @input=${onType} @keydown=${(e) => { if (e.key === "Enter") input.blur(); }} />
           <button class="icon-btn is-plain bw-clear" type="button" aria-label="清除搜尋" hidden=${!memo.q} ref=${(x) => { clearBtn = x; }} @click=${() => { setQuery(""); input.focus(); }}>${icon("x")}</button>
         </div>

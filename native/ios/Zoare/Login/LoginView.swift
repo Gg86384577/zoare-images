@@ -25,7 +25,7 @@ struct LoginView: View {
     private var cover: some View {
         VStack(alignment: .leading, spacing: 22) {
             Logo(width: 118)
-            Text("日本角色商品批發").font(.ming(41, .largeTitle)).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+            Text("日本 IP 商品批發").font(.ming(41, .largeTitle)).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
             GeometryReader { g in
                 let room = max(0, (g.size.height - g.size.width * 0.46 / 0.93) / 2) + 8          // 小支的 iPhone 色塊比較矮：兩邊的不要垂到下面的字上
                 HStack(alignment: .bottom, spacing: 0) {

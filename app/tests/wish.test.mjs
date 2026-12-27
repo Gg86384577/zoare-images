@@ -18,7 +18,7 @@ test("老闆 12/24：先問「大概想批幾個」「預計什麼時候訂」�
   assert.deepEqual(R.checkWish({ zone: "jp", text: GOOD.text }), { ok: false, field: "qty", error: "請填大概想批幾個" }, "寫了想要什麼，沒填數量一樣不行");
   assert.deepEqual(R.checkWish({ zone: "jp", qty: "30" }), { ok: false, field: "when", error: "請選預計什麼時候訂" });
   assert.deepEqual(R.checkWish({ zone: "jp", qty: "30", text: GOOD.text }), { ok: false, field: "when", error: "請選預計什麼時候訂" });
-  assert.deepEqual(R.checkWish({ zone: "jp", qty: "30", when: "week" }), { ok: false, field: "text", error: "請寫想要的商品（品名、角色、款式都可以）" });
+  assert.deepEqual(R.checkWish({ zone: "jp", qty: "30", when: "week" }), { ok: false, field: "text", error: "請寫想要的商品（品名、IP、款式都可以）" });
   assert.deepEqual(R.checkWish(GOOD), { ok: true, wish: { zone: "jp", from: "", text: GOOD.text, qty: 30, when: "week", link: "" } });
   // 代購問「想買幾個」，其他問「想批幾個」
   assert.equal(R.checkWish({ zone: "daigou" }).error, "請填大概想買幾個"); assert.equal(R.checkWish({ zone: "women" }).error, "請填大概想批幾個");

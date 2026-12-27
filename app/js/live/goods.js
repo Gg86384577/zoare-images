@@ -8,6 +8,7 @@
 // 換好的樣子跟 app/data/catalog.json（示範資料）一樣，畫面不用知道資料從哪裡來。
 
 import { putCuts } from "../data/cut.js";
+import { tidyName } from "../data/names.js";
 import { poolLabels } from "../data/rules.js";
 const DAY = 86400000;
 
@@ -90,6 +91,9 @@ const sanrio = (t) => known(t.includes("キキ") ? t.replace(/キキ.{1,2}ララ
 const KINDS = new Set(["其他", "動漫角色", "包袋收納", "雨傘雨具", "襪子", "居家保暖", "零食包裝系列", "平成懷舊", "捏捏療癒小物", "跳樓大拍賣", "三麗鷗", "絨毛娃娃"]);
 const VAGUE = /^(?:其他|綜合|原創|三麗鷗(?:明星|角色)?$|角色|[A-Z]{1,3}$|\d)/;
 
+/** 商品檔裡的分類，在 app 裡怎麼寫（老闆 12/27：不要寫角色，寫 IP） */
+const CAT_NAMES = { clr: "跳樓大拍賣", 動漫角色: "動漫 IP" };
+
 /** 這個商品是哪個角色／作品（一定有字：認不出來就寫「日本雜貨」這種） */
 export function seriesOf(x) {
   const cats = x.c || [];
@@ -99,7 +103,7 @@ export function seriesOf(x) {
   if (cats.includes("三麗鷗")) return "三麗鷗";
   const tail = String(x.s || "").split(/[／/]/).pop().trim();
   if (tail.length >= 2 && tail.length <= 10 && !VAGUE.test(tail) && !/[ぁ-ヿ]/.test(tail)) return tail;
-  return cats.includes("動漫角色") ? "動漫角色" : { kr: "韓國雜貨", cn: "中國雜貨" }[x.o] || "日本雜貨";
+  return cats.includes("動漫角色") ? "動漫 IP" : { kr: "韓國雜貨", cn: "中國雜貨" }[x.o] || "日本雜貨";
 }
 
 const kindBy = finder([["盒玩・盲盒", ["盲盒", "盲款", "盒玩"]], ["雨傘雨具", ["傘", "雨衣", "雨披"]], ["襪子", ["襪"]], ["包袋・收納", ["收納", "束口袋", "環保袋", "購物袋", "手提袋", "托特包", "票卡夾", "瓶套", "筆袋", "錢包", "背包", "小包", "包＄"]],
@@ -175,7 +179,7 @@ export function toItem(x, { now = Date.now(), base = "", hot, left, specs } = {}
   const said = shipOf(x.sh, now), ship = said && said.at + DAY > now ? said : null, blind = /盲/.test(x.pk || "");
   const pre = !!ship || (!said && /預購/.test(x.st || "") && x.sh !== "現貨");
   const cats = (x.c || []).map((c) => (c === "跳樓大拍賣" ? "clr" : c)), abs = (u) => (u && u[0] === "/" ? base + u : u || "");
-  const it = { id: x.k, line: "jp", name: x.n, series: seriesOf(x), cat: cats[0] || "其他", cats: cats.length ? cats : ["其他"], type: typeOf(x), img: abs(x.img), g: x.g, v: clr ? x.g : x.v || x.g, unit,
+  const it = { id: x.k, line: "jp", name: x.n.includes("品番") ? tidyName(x.n) : x.n, series: seriesOf(x), cat: cats[0] || "其他", cats: cats.length ? cats : ["其他"], type: typeOf(x), img: abs(x.img), g: x.g, v: clr ? x.g : x.v || x.g, unit,
     packText: x.box ? (blind ? `盲盒整盒 ${unit} 個・隨機出貨` : `${/整箱/.test(x.pk || "") ? "整箱" : "整盒"} ${unit} 個`) : unit === 1 ? "1 個起" : `${unit} 個起，每次加 ${unit} 個`,
     origin, stock: pre ? "pre" : "now", added: twTime(x.ad), retail: retailOf(x.g) };
   if (x.box) it.boxed = true;
@@ -260,7 +264,7 @@ export function buildCatalog(raw, { now = Date.now(), base = "" } = {}) {
   for (const it of jp) {
     if (it.hid) continue;
     for (const c of it.cats) {
-      if (!cats.has(c)) { cats.set(c, { id: c, name: c === "clr" ? "跳樓大拍賣" : c, line: "jp", img: it.img, count: 0 }); seen.set(c, new Set()); }
+      if (!cats.has(c)) { cats.set(c, { id: c, name: CAT_NAMES[c] || c, line: "jp", img: it.img, count: 0 }); seen.set(c, new Set()); }
       seen.get(c).add(it.famKey || it.id);
     }
   }

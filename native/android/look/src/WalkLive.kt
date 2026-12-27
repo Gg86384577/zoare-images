@@ -22,7 +22,7 @@ internal val LIVES = listOf(
         for ((z, w) in listOf("女裝批發" to "每款 2 件起", "各國代購" to "開放中", "IP批發" to "湊單進度")) { since(); tap(z); see(w, "NT$", secs = 20); lap(z) }
     },
     Trip("連線：批發") {
-        since(); home(); lap("關掉再開到看得到首頁"); tap("逛逛"); see("找到", "NT$"); since(); type("搜尋商品、角色", "雙子星"); until("搜尋沒有結果") { !has("找到 11331 款") }; lap("打完字到看得到結果"); hush()
+        since(); home(); lap("關掉再開到看得到首頁"); tap("逛逛"); see("找到", "NT$"); since(); type("搜尋商品、IP", "雙子星"); until("搜尋沒有結果") { !has("找到 11331 款") }; lap("打完字到看得到結果"); hush()
         since(); tap("三麗鷗 4連鑰匙圈 雙子星"); see("加入（"); lap("點商品到看得到加入"); val one = cost(); hold("多一組", 2600)
         val n = whole().first { it.startsWith("加入（") }.filter(Char::isDigit).toInt(); check(n >= 20, "按住不放只加到 $n 件"); val sum = "NT$" + comma(one * n); see(sum); tap("加入（"); see("已加入 $n 個"); tap("去看看"); see("1 樣・$n 件", sum, "可以下單"); tap("去結帳"); see("送出訂單", sum)
         tap("送出訂單"); see("還有 3 個欄位要補"); type("收件人", "王小明"); type("手機", "0912345678"); type("7-11 取貨門市", "123456"); hush(); since(); tap("送出訂單"); see("收到了", secs = 40); lap("按送出到看得到「收到了」")

@@ -9,6 +9,7 @@ import { Shot, hasCut } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { priceOf, vipSave } from "../data/rules.js";
 import { plainName } from "../data/front.js";
+import { onceName } from "../data/names.js";
 import { openItem } from "./parts.js";
 
 /**
@@ -18,10 +19,10 @@ import { openItem } from "./parts.js";
 export const Cut = (name, cls = "", say = "") => html`<span class=${`hm-cut ${cls}`} role=${say ? "img" : null} aria-label=${say || null} aria-hidden=${say ? null : "true"}><i style=${`-webkit-mask-image:url(media/paper/${name}-in.webp);mask-image:url(media/paper/${name}-in.webp)`}></i><img src=${`media/paper/${name}-up.webp`} alt="" draggable="false" decoding="async"></span>`;
 
 /** 品名換行換得漂亮：款式前面的「·」不用寫，「Hello Kitty」「Type-C」不拆成兩行 */
-export const neat = (name) => name.replace(/ [·・] /g, " ").replace(/Hello Kitty/g, "Hello\u00a0Kitty").replace(/([A-Za-z])-(?=[A-Za-z])/g, "$1-\u2060");
+export const neat = (name) => name.replace(/ [·・] /g, " ").replace(/Hello Kitty/g, "Hello\u00a0Kitty").replace(/([A-Za-z])-(?=[A-Za-z])/g, "$1-\u2060").replace(/第 (\d+) (?=[彈期季集])/g, "第\u00a0$1\u00a0");
 
 /** 商品的名字，照這一頁的寫法 */
-export const nameOf = (item) => neat(plainName(item));
+export const nameOf = (item) => neat(onceName(plainName(item)));
 
 /** 數字跟單位不拆成兩行：「每人最多 30 個」 */
 export const tight = (s) => String(s).replace(/([\u4e00-\u9fff]) (?=\d)/g, "$1\u00a0").replace(/(\d) (?=[\u4e00-\u9fff])/g, "$1\u00a0");

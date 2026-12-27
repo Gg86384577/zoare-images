@@ -122,7 +122,7 @@ private struct LockedPart: View {
             Part(title: "還沒叫貨", side: "\(m.n) 款", sub: "先叫貨才能上架。下面照你的公式，算好可以賣多少。") {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.ink2)
-                    TextField("找商品、角色", text: $typed).font(.body).submitLabel(.search).autocorrectionDisabled().accessibilityLabel("找還沒叫貨的商品")
+                    TextField("找商品、IP", text: $typed).font(.body).submitLabel(.search).autocorrectionDisabled().accessibilityLabel("找還沒叫貨的商品")
                     if !typed.isEmpty { Button { typed = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.ink2).frame(width: 36, height: 44) }.buttonStyle(.card).accessibilityLabel("清掉") }
                 }
                 .padding(.leading, 15).padding(.trailing, 6).frame(height: 48).background { RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Color.shelf) }

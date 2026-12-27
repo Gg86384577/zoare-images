@@ -124,7 +124,7 @@ await part("第一次打開、登入", () => {
 });
 await part("看三區", () => { for (const [z, k, w] of [["女裝批發", "women", "每款 2 件起"], ["各國代購", "daigou", "限定、搶購款"], ["IP批發", "jp", "湊單進度"]]) { start(); tap(z); see(w); lap(z); sleep(2200); snap(`live-${k}`); } });
 await part("找商品、放進購物車", () => {
-  tap("逛逛"); const all = see("找到").text; type("搜尋商品、角色", "kitty"); gone(all); enter(); hush(); snap("live-search");
+  tap("逛逛"); const all = see("找到").text; type("搜尋商品、IP", "kitty"); gone(all); enter(); hush(); snap("live-search");
   start(); tap("VIP 價"); see("加入（"); lap("點商品到看得到加入"); sleep(1500); snap("live-product");
   tap("分享"); until("分享沒有跳出系統的畫面", () => !top().startsWith(APP), 10); say(`   分享的畫面是 ${top()}`); sleep(1500); snap("live-share"); sh("input keyevent 4"); until("分享關不掉", () => top().startsWith(APP), 10);
   const sum = () => Math.max(0, ...look().filter((x) => x.y > H * 0.72).flatMap((x) => [...x.text.matchAll(/NT\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, "")))));

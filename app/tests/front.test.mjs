@@ -33,6 +33,8 @@ test("封面的字：說明、尺寸、一長串介紹拿掉，下面那一行�
   assert.equal(F.coverName({ name: "OFKIM 韓國戒指兩件組｜單結戒指 Single Knot Ring＋交織戒指" }), "OFKIM 韓國戒指兩件組");
   assert.equal(F.coverName({ name: "甲｜乙丙丁戊己" }), "甲｜乙丙丁戊己", "前面太短就整個留著");
   assert.equal(F.coverName({ name: "花丸小幽靈 毛絨玩偶多用途夾 花丸小幽靈" }), "花丸小幽靈 毛絨玩偶多用途夾", "頭尾一樣的只寫一次");
+  assert.equal(F.coverName({ name: "美樂蒂酷洛米甜夢小羊 毛絨玩偶鏡子 甜 夢小羊", series: "美樂蒂" }), "甜夢小羊 毛絨玩偶鏡子", "最後寫的是哪一款：換到最前面，只寫一次");
+  assert.equal(F.coverName({ name: "花小兔 立體泡泡貼紙 第 2 彈" }), "花小兔 立體泡泡貼紙 第 2 彈", "第幾彈不是重複的");
   assert.equal(F.coverName({ name: "甜夢小羊 毛絨鏡子 美 樂蒂", series: "美樂蒂" }), "甜夢小羊 毛絨鏡子 美樂蒂", "字中間多的空格接回去");
   assert.equal(F.plainName({ name: "漂浮鑰匙扣 炸豬排（星星款 ） 粉 色" }), "漂浮鑰匙扣 炸豬排（星星款） 粉色");
   assert.equal(F.plainName({ name: "收納盒 附 化妝包 S 色", series: "Hello Kitty" }), "收納盒 附 化妝包 S 色", "本來就分開寫的不要動");

@@ -35,7 +35,7 @@ import tw.zoare.mall.brain.argsOf
                 item("top") {
                     H(14, Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 6.dp, bottom = 14.dp)) {
                         Logo(104.dp)
-                        H(9, Modifier.weight(1f).press(say = "搜尋商品、角色") { shell.toTab("browse", argsOf("focus" to true)) }.background(Shelf, CircleShape).height(44.dp).padding(horizontal = 15.dp)) { Ico("search", 17, Ink2, bold = true); T("找商品、角色", tWord, Ink2, max = 1) }
+                        H(9, Modifier.weight(1f).press(say = "搜尋商品、IP") { shell.toTab("browse", argsOf("focus" to true)) }.background(Shelf, CircleShape).height(44.dp).padding(horizontal = 15.dp)) { Ico("search", 17, Ink2, bold = true); T("找商品、IP", tWord, Ink2, max = 1) }
                     }
                 }
                 item("tabs") { Box(Modifier.padding(horizontal = Side)) { LineTabs(m.lines, m.line, pick = { pick(it) }) } }
@@ -66,7 +66,7 @@ private fun LazyListScope.wholesale(m: Home.Wholesale, zone: Modifier) {
             GoRow(m.belt.status.text, when (m.belt.status.dot) { "need" -> t["lemon"].vivid; "run" -> t["sky"].vivid; "ok" -> t["alt"].vivid; else -> Waiting }, Modifier.padding(top = 8.dp)) { if (m.belt.status.orders) shell.go("orders") else shell.toTab("browse") }
         }
     }
-    item("cats") { val shell = LocalShell.current; V(12, part) { Head("找角色", more = "全部 ${m.total} 款") { shell.toTab("browse", argsOf("cat" to "", "line" to "jp")) }; CatRail(m.cats) { shell.toTab("browse", argsOf("cat" to it, "line" to "jp")) } } }
+    item("cats") { val shell = LocalShell.current; V(12, part) { Head("找 IP", more = "全部 ${m.total} 款") { shell.toTab("browse", argsOf("cat" to "", "line" to "jp")) }; CatRail(m.cats) { shell.toTab("browse", argsOf("cat" to it, "line" to "jp")) } } }
     if (m.closing.isNotEmpty()) item("closing") { val shell = LocalShell.current; V(16, part) { Head("快結單", "時間到就收單，這一批就買不到了", "看全部") { shell.toTab("browse", argsOf("sort" to "closing", "line" to "jp")) }; CardGrid(m.closing, "closing") } }
     m.clr?.let { s -> item("clr") { val shell = LocalShell.current; Box(part) { Banner("lemon", s.shot, { shell.toTab("browse", argsOf("cat" to "clr", "line" to "jp")) }) { T("跳樓大拍賣", ming(25)); T(s.text, tNote); GoText("進去挑", Modifier.padding(top = 6.dp)) } } } }
     item("fresh") { val shell = LocalShell.current; V(16, part) { Head(m.fresh.title, "${m.fresh.n} 款", "看全部") { shell.toTab("browse", argsOf("sort" to "new", "line" to "jp")) }; CardShelf(m.fresh.items, "fresh") } }

@@ -36,7 +36,7 @@ import tw.zoare.mall.brain.argsOf
     Column(Modifier.fillMaxSize().background(Paper)) {
         Column(Modifier.fillMaxWidth().weight(1f).background(shell.theme.cover.soft, RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)).padding(horizontal = 22.dp).padding(top = edge.top + 14.dp), Arrangement.spacedBy(22.dp)) {
             Logo(118.dp)
-            T("日本角色商品批發", ming(41), mod = Modifier.semantics { heading() }, max = 1, shrink = 0.5f)
+            T("日本 IP 商品批發", ming(41), mod = Modifier.semantics { heading() }, max = 1, shrink = 0.5f)
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val w = maxWidth; val room = maxOf(0f, (maxHeight - w * (0.46f / 0.93f)).value / 2) + 8          // 小支的手機色塊比較矮：兩邊的不要垂到下面的字上
                 Row(Modifier.fillMaxWidth().align(Alignment.Center), Arrangement.SpaceBetween, Alignment.Bottom) { STARS.forEachIndexed { i, s -> Star(s, w * s.share, minOf(s.dip, room), i, up) } }

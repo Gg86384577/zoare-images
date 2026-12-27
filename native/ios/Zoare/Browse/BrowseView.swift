@@ -99,7 +99,7 @@ private struct BrowseBody: View {
     private var search: some View {
         HStack(spacing: 9) {
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
-            TextField("搜尋商品、角色，例如 吉伊卡哇", text: $typed).font(.body).focused(typing).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+            TextField("搜尋商品、IP，例如 吉伊卡哇", text: $typed).font(.body).focused(typing).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
             if !typed.isEmpty { Button { typed = ""; typing.wrappedValue = true } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Color.waiting).frame(width: 40, height: 44) }.buttonStyle(.card).accessibilityLabel("清除搜尋") }
         }
         .padding(.leading, 16).padding(.trailing, typed.isEmpty ? 16 : 4).frame(height: 48)

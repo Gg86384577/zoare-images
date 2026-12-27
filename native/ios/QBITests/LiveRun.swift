@@ -45,7 +45,7 @@ import XCTest
         write(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + (ProcessInfo.processInfo.environment["CODE"] ?? ""), f)
         since = .now
         tap("登入")
-        guard see("搜尋商品、角色", 60) else { return lost("打對了代碼，沒有進去") }
+        guard see("搜尋商品、IP", 60) else { return lost("打對了代碼，沒有進去") }
         lap("按登入到看得到首頁")
         return true
     }
@@ -143,7 +143,7 @@ import XCTest
         app.terminate()
         app.launchArguments = []
         app.launch(); since = .now
-        guard see("搜尋商品、角色", 40) else { return lost("關掉再開，沒有直接進來") }
+        guard see("搜尋商品、IP", 40) else { return lost("關掉再開，沒有直接進來") }
         lap("關掉再開到看得到首頁")
         tab("我的"); pause(1.5); snap("again")
         return true
@@ -157,7 +157,7 @@ import XCTest
         pause(12)
         since = .now
         tap("再試一次", loud: false)
-        if see("搜尋商品、角色", 40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
+        if see("搜尋商品、IP", 40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
     }
     /// 刪除帳號：同一顆按鈕按兩次 → 回到登入頁、說刪掉了；再打開也不會自己登入。最後按隱私權政策
     private func goodbye() {

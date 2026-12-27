@@ -73,7 +73,7 @@ import tw.zoare.mall.brain.*
     LaunchedEffect(typed) { val now = typed.trim(); if (now != q) { delay(180); q = now; more = 8 } }
     Load<Locked>("locked", argsOf("platform" to plat, "source" to source, "cat" to cat, "q" to q, "more" to more)) { m ->
         Part("還沒叫貨", "${comma(m.n)} 款", "先叫貨才能上架。下面照你的公式，算好可以賣多少。") {
-            SearchField(typed, { typed = it }, "找商品、角色", focus)
+            SearchField(typed, { typed = it }, "找商品、IP", focus)
             ChipLane { for (x in m.sources) Chip("${x.name} ${comma(x.n)}", x.id == m.source) { source = x.id; cat = ""; more = 8 } }
             if (m.cats.isNotEmpty()) ChipLane { for (x in listOf(Pick("", "全部分類", m.total)) + m.cats) Chip("${x.name} ${comma(x.n)}", x.id == m.cat) { cat = x.id; more = 8 } }
             if (m.rows.isEmpty()) V(10, Modifier.fillMaxWidth().padding(vertical = 24.dp), Alignment.CenterHorizontally) { T("找不到商品", ming(18)); T("換個字，或換一個貨源、分類看看。", tNote, Ink2); Btn("看全部", Kind.GHOST) { source = "all"; cat = ""; typed = ""; more = 8 } }

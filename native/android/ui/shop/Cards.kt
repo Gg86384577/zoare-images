@@ -86,7 +86,7 @@ fun LazyListScope.cardGrid(cards: List<Card>, spot: String, side: Dp = Side, top
         }
     }
 }
-/** 一排小圖：找角色、分類 */
+/** 一排小圖：找 IP、分類 */
 @Composable fun CatRail(cats: List<Home.Cat>, pick: (String) -> Unit) = LazyRow(Modifier.fillMaxWidth().bleed(), contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     items(cats, { it.id }) { c -> Column(Modifier.width(76.dp).press { pick(c.id) }, Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { Tile(c.shot, 74.dp, 7.dp, 18.dp, mod = Modifier.fillMaxWidth()); T(c.name, tNote.medium, max = 1) } }
 }

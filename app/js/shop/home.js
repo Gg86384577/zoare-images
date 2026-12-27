@@ -30,6 +30,9 @@ import { Cover } from "./home-cover.js";
 import { enliven } from "./home-move.js";
 export { unitShort, myPools };
 
+/** 上面那一排的搜尋，每一區找的東西不一樣（老闆 12/27：不要寫角色，寫 IP） */
+const FIND = { jp: "找商品、IP", women: "找衣服、款式", daigou: "找商品、品牌" };
+
 /** 這幾區看過了：回到首頁不再從頭演一次 */
 const seen = new Set();
 
@@ -44,7 +47,7 @@ export default function Home() {
   const sheets = sheetsOf(colorOf("shop"));
 
   const el = Screen({ root: true, navbar: false, className: "sb sb-home", body: host }), sc = el.scrollEl;
-  const top = html`<header class="hm-top vellum"><h1 class="hm-logo"><img src=${LOGO} alt="ZOARÉ"></h1><button class="hm-find" type="button" @click=${() => nav.tab("browse", { focus: true })}>${icon("search")}<span>找商品、角色</span></button></header>`;
+  const find = html`<span></span>`, top = html`<header class="hm-top vellum"><h1 class="hm-logo"><img src=${LOGO} alt="ZOARÉ"></h1><button class="hm-find" type="button" @click=${() => nav.tab("browse", { focus: true })}>${icon("search")}${find}</button></header>`;
   const zones = html`<div class="hm-zones" role="group" aria-label="選擇要逛哪一種">${LINES.map((l) => html`<button type="button" data-line=${l.id} @click=${() => pick(l.id)}>${l.name}</button>`)}</div>`;
   el.insertBefore(html`<div class="hm-scrim" aria-hidden="true"></div>`, sc);
   el.insertBefore(top, sc);
@@ -52,7 +55,7 @@ export default function Home() {
 
   /** 這一區的紙、挖空的字、小卡、字是什麼顏色 */
   const dress = (node, id) => { const s = sheets[id]; for (const [k, v] of [["paper", s.paper], ["ink", s.ink], ["tint", s.tint], ["text", s.text]]) node.style.setProperty(`--k-${k}`, v); };
-  const paint = () => { el.lens = sheets[line].paper; dress(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); for (const b of zones.children) b.setAttribute("aria-pressed", String(b.dataset.line === line)); };
+  const paint = () => { find.textContent = FIND[line]; el.lens = sheets[line].paper; dress(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); for (const b of zones.children) b.setAttribute("aria-pressed", String(b.dataset.line === line)); };
 
   /** 排好某一區的那一疊 */
   function build(id) {
@@ -179,7 +182,7 @@ function Wholesale({ tier, onPatch }) {
     ${News()}
     ${Pools(onPatch)}
 
-    ${f.faces.length ? html`${Head("找角色", { more: `全部 ${f.total} 款`, go: browse({ cat: "" }) })}
+    ${f.faces.length ? html`${Head("找 IP", { more: `全部 ${f.total} 款`, go: browse({ cat: "" }) })}
     <section class="hm-who">${f.faces.map(({ name, item }) => html`<button type="button" @click=${browse({ q: name })}>${Thing(item)}<b>${name}</b></button>`)}</section>` : null}
 
     ${f.closing.length ? html`${Head("快結單", { sub: "時間到就收單，這一批就買不到了", more: "看全部", go: browse({ sort: "closing" }) })}
@@ -225,7 +228,7 @@ function Pools(onPatch) {
   return el;
 }
 
-/** 跳樓大拍賣的一個：紅紙上只寫角色和價格 */
+/** 跳樓大拍賣的一個：紅紙上只寫是誰和價格 */
 function Clear(item, tier) {
   let img;
   return html`<button class="hm-clr" type="button" data-id=${item.id} aria-label=${`${item.name}，${nt(priceOf(item, tier))}`} @click=${() => openItem(item, img)}>${Thing(item, { ref: (x) => { img = x; } })}<b class="clamp-1">${faceName(item)}</b><span class="hm-pr">${Yen(priceOf(item, tier), { size: 20 })}</span></button>`;

@@ -40,7 +40,7 @@ export default function Login({ params }) {
   const el = Screen({
     title: "登入", navbar: false, className: "lg",
     body: html`<section class="lg-p vellum" ref=${(x) => { panel = x; }}>
-      <h1 class="sr-only" data-title>ZOARÉ 日本角色商品批發</h1>
+      <h1 class="sr-only" data-title>ZOARÉ 日本 IP 商品批發</h1>
       <p class="lg-say">${v.title}</p>${v.note ? html`<p class="lg-note">${v.note}</p>` : null}
       ${v.retry ? html`<button class="btn btn-primary btn-lg" type="button" @click=${() => restart()}>${icon("refresh")}${v.retry}</button>` : WayButtons(v.ways, go)}
       ${v.paste ? html`<button class="btn btn-plain" type="button" @click=${paste}>${v.paste}</button>` : null}
