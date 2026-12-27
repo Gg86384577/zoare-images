@@ -62,7 +62,7 @@ private fun Map<String, String>.with(k: String, v: String) = if (v.isEmpty()) th
     val keys = LocalFocusManager.current; var here by remember { mutableStateOf(false) }
     BasicTextField(text, { v -> val n = digits(v, places, max, text); if (n != text) set(n) }, mod.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here != it.isFocused) { here = it.isFocused; focused(here) } }.semantics { contentDescription = say; if (bad) error("這一格的數字不對") },
         textStyle = style.copy(color = Ink, textAlign = align), singleLine = true, cursorBrush = SolidColor(Ink), keyboardOptions = KeyboardOptions(keyboardType = if (places > 0) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keys.clearFocus() }), decorationBox = { inner ->
-            Box((if (bare) Modifier else Modifier.round(Shelf).border(if (bad || here) 2.dp else 0.dp, if (bad) StampRed else if (here) Ink else Shelf, RoundedCornerShape(12.dp)).padding(horizontal = 6.dp)), if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart) { if (text.isEmpty()) T(place, style, Waiting, Modifier.clearAndSetSemantics {}, max = 1); inner() }
+            Box((if (bare) Modifier else Modifier.round(Shelf, 10).border(if (bad || here) 2.dp else 0.dp, if (bad) StampRed else if (here) Ink else Shelf, RoundedCornerShape(Round.field)).padding(horizontal = 6.dp)), if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart) { if (text.isEmpty()) T(place, style, Waiting, Modifier.clearAndSetSemantics {}, max = 1); inner() }
         })
 }
 /** 只留數字（和小數點），太長就不收，維持剛剛的樣子 */

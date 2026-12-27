@@ -40,7 +40,7 @@ import kotlin.math.hypot
         HorizontalPager(at, Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "放大看") { big = true }, key = { it }) { i ->
             val s = shots[i]; val far = { ((at.currentPage - i) + at.currentPageOffsetFraction).coerceIn(-1f, 1f) }
             Pic(s, 420.dp, mod = Modifier.fillMaxSize().graphicsLayer { val d = abs(far()); scaleX = 1 - d * 0.18f; scaleY = scaleX; alpha = 1 - d * 0.4f }
-                .then(if (s.cut) Modifier.padding(horizontal = 30.dp).padding(top = 10.dp, bottom = 30.dp) else Modifier.padding(horizontal = 24.dp).padding(bottom = 30.dp).clip(RoundedCornerShape(18.dp))))
+                .then(if (s.cut) Modifier.padding(horizontal = 30.dp).padding(top = 10.dp, bottom = 30.dp) else Modifier.padding(horizontal = 24.dp).padding(bottom = 30.dp).clip(RoundedCornerShape(Round.tile))))
         }
         if (shots.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).clearAndSetSemantics {}, Arrangement.spacedBy(6.dp)) {
             for (i in 0 until minOf(shots.size, 12)) { val on = i == at.currentPage; val w by animateDpAsState(if (on) 18.dp else 7.dp, slap(), label = "dot"); Box(Modifier.size(w, 7.dp).background(Ink.copy(alpha = if (on) 1f else 0.22f), CircleShape)) }

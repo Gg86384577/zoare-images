@@ -124,13 +124,13 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
     Box(mod.aspectRatio(if (tall) 0.74f else 1f).clip(RoundedCornerShape(round)).background(fill)) { Pic(shot, if (tall) side * 1.4f else side, fill = tall, mod = Modifier.fillMaxSize().padding(if (shot.cut) pad else 0.dp)) }
 
 /** 訂單、購物車裡的一樣：有照片放照片；會員方案、運費沒有照片，用一個字 */
-@Composable fun MiniTile(mini: Mini, side: Dp = 56.dp, fill: Color = Shelf) = Box(Modifier.size(side).clip(RoundedCornerShape(side * 0.24f)).background(fill).clearAndSetSemantics {}, Alignment.Center) {
+@Composable fun MiniTile(mini: Mini, side: Dp = 56.dp, fill: Color = Shelf) = Box(Modifier.size(side).clip(RoundedCornerShape(Round.badge)).background(fill).clearAndSetSemantics {}, Alignment.Center) {
     if (mini.shot != null) Pic(mini.shot, side, shadow = false, mod = Modifier.fillMaxSize().padding(if (mini.shot.cut) side * 0.1f else 0.dp)) else T(mini.word ?: "", ming(side.value * 0.42f), max = 1)
 }
 /** 一排小圖；放不下的寫 +3 */
 @Composable fun MiniRow(minis: List<Mini>, side: Dp = 56.dp, most: Int = 4, fill: Color = Shelf, mod: Modifier = Modifier) = H(6, mod) {
     for (m in minis.take(if (minis.size > most) most - 1 else most)) MiniTile(m, side, fill)
-    if (minis.size > most) Box(Modifier.size(side * 0.78f, side).background(fill, RoundedCornerShape(side * 0.24f)), Alignment.Center) { T("+${minis.size - most + 1}", slim(14)) }
+    if (minis.size > most) Box(Modifier.size(side).background(fill, RoundedCornerShape(Round.badge)), Alignment.Center) { T("+${minis.size - most + 1}", slim(14)) }
 }
 /** 商品站在進度條上，右邊是湊到幾 % */
 @Composable fun Standing(shots: List<Shot>, pct: Int, most: Int = 5, back: Color = Track, mod: Modifier = Modifier) = Column(mod.clearAndSetSemantics { }) {

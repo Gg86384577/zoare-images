@@ -26,8 +26,8 @@ private inline fun <reified A> JsonObject.get(j: Json, k: String): A? = if (has(
 @Serializable(MaybeRead::class) @Immutable data class Maybe<T>(val gone: String?, val it: T?)
 class MaybeRead<T>(private val inner: KSerializer<T>) : Read<Maybe<T>>("Maybe") { override fun read(o: JsonObject, j: Json) = o.get<String>(j, "gone").let { Maybe(it, if (it == null) j.decodeFromJsonElement(inner, o) else null) } }
 /** 購物車：空的只有 empty 和 hot；有東西就是一整張 Cart */
-@Serializable(CartRead::class) @Immutable data class CartPage(val unseen: String?, val empty: Words?, val hot: List<Card>?, val full: Cart?)
-object CartRead : Read<CartPage>("CartPage") { override fun read(o: JsonObject, j: Json) = o.get<Words>(j, "empty").let { CartPage(o.get(j, "unseen"), it, o.get<List<Card>>(j, "hot"), if (it == null) j.decodeFromJsonElement(Cart.serializer(), o) else null) } }
+@Serializable(CartRead::class) @Immutable data class CartPage(val pg: String, val unseen: String?, val empty: Words?, val hot: List<Card>?, val full: Cart?)
+object CartRead : Read<CartPage>("CartPage") { override fun read(o: JsonObject, j: Json) = o.get<Words>(j, "empty").let { CartPage(o.get<String>(j, "pg") ?: "jp", o.get(j, "unseen"), it, o.get<List<Card>>(j, "hot"), if (it == null) j.decodeFromJsonElement(Cart.serializer(), o) else null) } }
 /** 結帳：還不能結帳只有 blocked；可以就是一整份 Checkout */
 @Serializable(CheckoutRead::class) @Immutable data class CheckoutPage(val line: String, val blocked: List<String>?, val form: Checkout?)
 object CheckoutRead : Read<CheckoutPage>("CheckoutPage") { override fun read(o: JsonObject, j: Json) = o.get<List<String>>(j, "blocked").let { CheckoutPage(o.get<String>(j, "line") ?: "", it, if (it == null) j.decodeFromJsonElement(Checkout.serializer(), o) else null) } }

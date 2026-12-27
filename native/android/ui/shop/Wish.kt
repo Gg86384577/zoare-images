@@ -79,7 +79,7 @@ import java.util.UUID
 /** 許過的一個願：狀態、想要什麼、老闆的回覆、可以去看商品或用 LINE 說要訂 */
 @Composable private fun One(w: Wish.One, ask: (Ask) -> Unit, drop: () -> Unit) {
     val shell = LocalShell.current; val lemon = shell.theme["lemon"]
-    V(12, Modifier.fillMaxWidth().round(Paper).border(1.dp, Hair2, RoundedCornerShape(20.dp)).padding(17.dp)) {
+    V(12, Modifier.fillMaxWidth().round(Paper, 10).border(1.dp, Hair, RoundedCornerShape(Round.field)).padding(17.dp)) {
         H(8, Modifier.fillMaxWidth()) { Tag(w.label, fill = if (w.good) lemon.vivid else Shelf); T(w.where, tNote, Ink2, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.End) }
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             w.img?.let { WishPic(it, 64.dp) }
@@ -94,12 +94,12 @@ import java.util.UUID
     }
 }
 /** 許願單上的小圖：自己傳的照片、已經上架的商品照片、伺服器上的照片 */
-@Composable private fun WishPic(src: String, side: Dp) { val cut = "/cut/" in src; Box(Modifier.size(side).clip(RoundedCornerShape(14.dp)).background(Shelf).clearAndSetSemantics {}, Alignment.Center) { Pic(Shot(src, cut, 1.0, "cover"), side, shadow = false, fill = !cut, mod = Modifier.fillMaxSize().padding(if (cut) 4.dp else 0.dp)) } }
+@Composable private fun WishPic(src: String, side: Dp) { val cut = "/cut/" in src; Box(Modifier.size(side).clip(RoundedCornerShape(Round.tile)).background(Shelf).clearAndSetSemantics {}, Alignment.Center) { Pic(Shot(src, cut, 1.0, "cover"), side, shadow = false, fill = !cut, mod = Modifier.fillMaxSize().padding(if (cut) 4.dp else 0.dp)) } }
 
 /** 一張照片：從相簿選、換一張、拿掉 */
 @Composable fun PhotoField(pic: Photo?, hint: String, most: Int, kind: String = "wish", set: (Photo?) -> Unit) = H(16) {
     val seen = pic?.seen
-    Box(Modifier.size(96.dp).clip(RoundedCornerShape(16.dp)).background(Shelf).semantics { contentDescription = if (seen == null) "還沒選照片" else "選好的照片"; role = Role.Image }, Alignment.Center) { if (seen != null) androidx.compose.foundation.Image(seen, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Ico("image", 25, Ink2) }
+    Box(Modifier.size(96.dp).clip(RoundedCornerShape(Round.tile)).background(Shelf).semantics { contentDescription = if (seen == null) "還沒選照片" else "選好的照片"; role = Role.Image }, Alignment.Center) { if (seen != null) androidx.compose.foundation.Image(seen, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Ico("image", 25, Ink2) }
     V(8, Modifier.weight(1f)) { H(14) { PhotoButton(kind, if (seen == null) "選照片" else "換一張", most) { set(it) }; if (seen != null) UnderLink("拿掉") { set(null) } }; T(hint, tNote, Ink2) }
 }
 /** 打開相簿、縮小好、交出來。做不到就說為什麼，原本的不動 */

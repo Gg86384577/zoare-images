@@ -7,6 +7,7 @@ import { dgWhat, listName } from "../../../app/js/data/front.js";
 import { priceOf, vipSave, badgeOf, poolView, unitOf, feeOnly, dgState, dgLimitText } from "../../../app/js/data/rules.js";
 import { sizeShort, sizesText } from "../../../app/js/data/size.js";
 import { neat, soft, tight } from "../../../app/js/shop/cards.js";
+import { stick } from "../../../app/js/core/format.js";
 import { liveTier } from "../../../app/js/data/session.js";
 import { isFav } from "../../../app/js/data/favs.js";
 import { sells } from "../../../app/js/data/sells.js";
@@ -50,8 +51,10 @@ export const gown = (src) => ({ src: light(artSrc(src || "")), cut: false, r: 0.
 /** 換行只換在詞跟詞中間（網頁是 word-break: keep-all）：字跟字之間塞「不要拆」的記號。一段太長的（most 個字以上）就不管，照平常那樣拆 */
 const CJK = /[\u3400-\u9fff]/;
 export const whole = (text, most = 9) => text.split("\u200b").map((s) => (s.replace(/[^\u3400-\u9fff]/g, "").length > most ? s : [...s].map((c, i, a) => (i && (CJK.test(c) || CJK.test(a[i - 1])) && /[\u3400-\u9fffA-Za-z\d]/.test(c) && /[\u3400-\u9fffA-Za-z\d]/.test(a[i - 1]) ? `\u2060${c}` : c)).join(""))).join("\u200b");
+/** 一句話：只在標點、空格後面換行，數字跟單位不拆開（「2 件」不會剩一個「件」在下一行）。一段沒有標點又很長的，照平常那樣拆 */
+export const phrase = (text, most = 14) => stick(text).replace(/[\u3400-\u9fffA-Za-z\d]+/g, (s) => whole(s, most));
 /** 卡片上的品名：整理過、短一點的。完整的名字在 name（唸給看不到畫面的人聽的也是那個） */
-const niceOf = (item) => (item.line === "women" ? whole(soft(listName(item))) : neat(listName(item)));
+const niceOf = (item) => (item.line === "women" ? whole(soft(listName(item))) : phrase(neat(listName(item)), 10));
 /** 色點：一個色碼；上半身、袖子不同顏色的是兩個，中間空一格 */
 export const dotOf = (css) => ((css || "").match(/#[0-9a-f]{6}/gi) || []).join(" ");
 

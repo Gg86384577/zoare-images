@@ -126,24 +126,27 @@ private fun DrawScope.other(g: SizePlan, ref: SizeBlock.Ref, base: Float, pen: T
     drawText(a, Ink, Offset(right - a.size.width, foot + 14.dp.toPx() - a.size.height / 2f)); drawText(b, Ink2, Offset(right - b.size.width, foot + 30.dp.toPx() - b.size.height / 2f))
 }
 
-/** 衣服放在方格紙上，一筆一筆畫出來，量的地方有字母 */
+/** 衣服放在米色的方格紙上，一筆一筆畫出來，量的地方有字母（跟尺寸表的欄位同一個字母） */
 @Composable fun Garment(d: Look.Draw) {
-    val still = LocalStill.current; val drawn = remember { Animatable(if (still) 1f else 0f) }; val pen = rememberTextMeasurer(); val den = LocalDensity.current
+    val still = LocalStill.current; val drawn = remember { Animatable(if (still) 1f else 0f) }; val pen = rememberTextMeasurer(); val den = LocalDensity.current; val seal = LocalSheen.current?.deep ?: Ink
     LaunchedEffect(Unit) { drawn.animateTo(1f, tween(1100, 250, FastOutSlowInEasing)) }
     val shape = remember(d.d, d.s, d.x, d.y, den) { Path().apply { addPath(pathOf(d.d)); val k = den.density; transform(Matrix().apply { translate(d.x.toFloat() * k, d.y.toFloat() * k); scale(d.s.toFloat() * k, d.s.toFloat() * k) }) } }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(Round.tile)).background(Paper).border(1.dp, Hair2, RoundedCornerShape(Round.tile)).clearAndSetSemantics {}, Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().background(Color(0xFFFBF8F3)).clearAndSetSemantics {}, Alignment.TopCenter) {
         Canvas(Modifier.size(d.w.dp, d.h.dp)) {
             fun p(x: Double, y: Double) = Offset(x.toFloat().dp.toPx(), y.toFloat().dp.toPx())
-            val t = drawn.value; val step = d.cell.toFloat().dp.toPx(); val grid = hex("#d8e4ea"); val thin = 0.7.dp.toPx()
-            if (d.cell > 4) { var x = d.ox.toFloat().dp.toPx() % step; while (x < size.width) { drawLine(grid, Offset(x, 0f), Offset(x, size.height), thin); x += step }; var y = step; while (y < size.height) { drawLine(grid, Offset(0f, y), Offset(size.width, y), thin); y += step } }
-            val part = if (t >= 1f) shape else Path().also { out -> trimmed(shape, t, out) }
-            drawPath(part, Ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val t = drawn.value; val step = d.cell.toFloat().dp.toPx(); val grid = Color(0xFFC4B09C); val hair = 1.dp.toPx()
+            if (d.cell > 4) for ((s, k) in listOf(step to 0.2f, step * 5 to 0.42f)) {
+                var x = d.ox.toFloat().dp.toPx() % s; while (x < size.width) { drawLine(grid, Offset(x, 0f), Offset(x, size.height), hair, alpha = k); x += s }
+                var y = d.y.toFloat().dp.toPx() % s; while (y < size.height) { drawLine(grid, Offset(0f, y), Offset(size.width, y), hair, alpha = k); y += s }
+            }
+            drawPath(shape, Paper, alpha = t, style = Fill)
+            drawPath(if (t >= 1f) shape else Path().also { out -> trimmed(shape, t, out) }, Ink, style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             for (m in d.marks) {
-                drawLine(StampRed, p(m.x1, m.y1), p(m.x2, m.y2), 1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())), alpha = t)
-                val c = p(m.cx, m.cy); drawCircle(StampRed, 10.5.dp.toPx(), c, t); val w = pen.measure(m.letter, slim(12)); drawText(w, Paper, Offset(c.x - w.size.width / 2f, c.y - w.size.height / 2f), t)
+                val a = p(m.x1, m.y1); val b = p(m.x2, m.y2); drawLine(Ink, a, a + (b - a) * t, 1.25.dp.toPx())
+                val c = p(m.cx, m.cy); drawCircle(seal, 9.5.dp.toPx(), c, t); val w = pen.measure(m.letter, slim(12)); drawText(w, Paper, Offset(c.x - w.size.width / 2f, c.y - w.size.height / 2f), t)
             }
         }
-        T(d.scale, tTiny.semi, mod = Modifier.align(Alignment.TopEnd).padding(9.dp).background(Shelf, CircleShape).padding(horizontal = 8.dp, vertical = 5.dp), max = 1)
+        T(d.scale, slim(12), mod = Modifier.align(Alignment.TopEnd).padding(10.dp).background(Shelf, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp), max = 1)
     }
 }
 /** 一條線畫到幾成（好幾段的，一段接一段） */

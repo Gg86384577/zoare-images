@@ -115,7 +115,7 @@ private class Desk0(val shell: Shell) {
 @Composable private fun MinePic(key: String, what: String, o: Deco.Own, ratio: Float, desk: Desk0) { val shell = LocalShell.current
     V(10) {
         H(14) {
-            o.pic?.let { p -> Pic(Shot(p, false, ratio.toDouble(), "pink"), 120.dp, shadow = false, fill = true, mod = Modifier.size(72.dp * ratio, 72.dp).clip(RoundedCornerShape(14.dp)).clearAndSetSemantics { contentDescription = "現在的$what"; role = Role.Image }) }
+            o.pic?.let { p -> Pic(Shot(p, false, ratio.toDouble(), "pink"), 120.dp, shadow = false, fill = true, mod = Modifier.size(72.dp * ratio, 72.dp).clip(RoundedCornerShape(Round.tile)).clearAndSetSemantics { contentDescription = "現在的$what"; role = Role.Image }) }
             PhotoButton(key, if (o.pic == null) "選${what}的照片" else "換一張", 160_000) { r -> shell.scope.launch { shell.ask<Done>("lookPic", argsOf("key" to key, "url" to r.url))?.let { d -> if (!d.ok) shell.say(d.text, "alert") } } }
             if (o.pic != null) UnderLink("拿掉") { desk.run("lookPicOff", argsOf("key" to key)) }
         }

@@ -18,10 +18,11 @@ struct Option: Decodable, Equatable, Identifiable { var id: String, name: String
 
 /// 空的只有 empty 和 hot；有東西就是一整張 Cart
 struct CartPage: Decodable, Equatable {
-    var unseen: String?, empty: Words?, hot: [Card]?, full: Cart?
-    private enum Key: String, CodingKey { case line, unseen, empty, hot }
+    var pg: String, unseen: String?, empty: Words?, hot: [Card]?, full: Cart?
+    private enum Key: String, CodingKey { case line, pg, unseen, empty, hot }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
+        pg = try c.decode(String.self, forKey: .pg)
         unseen = try c.decodeIfPresent(String.self, forKey: .unseen)
         empty = try c.decodeIfPresent(Words.self, forKey: .empty)
         hot = try c.decodeIfPresent([Card].self, forKey: .hot)
@@ -84,7 +85,7 @@ struct Batch: Decodable, Equatable, Identifiable {
 }
 struct Paid: Decodable, Equatable {
     struct After: Decodable, Equatable { var groups: [Batch], say: String?, title: String?, sub: String?, note: String? }
-    var id: String, at: String, title: String, text: String, step: Int, seal: String, label: String, total: Int, stub: String, thumbs: [Mini], pay: Pay?, after: After?
+    var id: String, pg: String, at: String, title: String, text: String, step: Int, seal: String, label: String, total: Int, stub: String, thumbs: [Mini], pay: Pay?, after: After?
 }
 struct Orders: Decodable, Equatable {
     struct Filter: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int }

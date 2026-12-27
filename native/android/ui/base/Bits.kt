@@ -69,8 +69,10 @@ import kotlinx.coroutines.launch
 @Composable fun T(s: AnnotatedString, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) {
     val text = if ('–' in s.text) AnnotatedString(s.text.replace("–", "\u2060–\u2060")).takeIf { s == AnnotatedString(s.text) } ?: s else s
     val how = style.copy(color = if (color == Color.Unspecified) LocalTint.current else color, textAlign = align ?: style.textAlign, textDecoration = if (under) TextDecoration.Underline else if (strike) TextDecoration.LineThrough else null)
-    BasicText(text, mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
+    BasicText(text, if (s.text.any { it == '\u2060' || it == '\u200b' }) mod.semantics { contentDescription = bare(s.text) } else mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
 }
+/** 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的 */
+fun bare(s: String) = s.replace("\u2060", "").replace("\u200b", "").replace('\u00a0', ' ')
 /** 標題：旁白會說「標題」 */
 @Composable fun Title(s: String, size: Number = 23, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, shrink: Float = 1f) = T(s, ming(size), mod = mod.semantics { heading() }, max = max, shrink = shrink)
 /** 字串裡的 **粗體**（大腦給的說明用這個標重點） */
@@ -145,7 +147,7 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
     if (dot != null) Box(Modifier.size(10.dp).background(dot, CircleShape)); T(text, tWord.semi, mod = Modifier.weight(1f)); Ico("chev-r", 14, Ink2, bold = true)
 }
 /** 有底線的小按鈕（怎麼算、看每一組） */
-@Composable fun UnderLink(text: String, mod: Modifier = Modifier, run: () -> Unit) = Box(mod.heightIn(min = 44.dp).press(run = run), Alignment.CenterStart) { T(text, tWord.bold, under = true) }
+@Composable fun UnderLink(text: String, mod: Modifier = Modifier, style: TextStyle = tWord.bold, run: () -> Unit) = Box(mod.heightIn(min = 44.dp).press(run = run), Alignment.CenterStart) { T(text, style, under = true, max = 1) }
 /** 最上面那一條的按鈕直接放在紙上，不用再墊一顆玻璃 */
 val LocalBare = compositionLocalOf { false }
 /** 一顆圓圓的玻璃（關閉）；最上面那一條裡的只有圖示 */
@@ -230,15 +232,15 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 }
 /** 1、2、3 的圓圈；on＝黑底白字 */
 @Composable fun Num(n: Int, size: Number = 30, on: Boolean = false, back: Color = Shelf) = Box(Modifier.size(size.toFloat().dp).background(if (on) Ink else back, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T("$n", slim(size.toFloat() * 0.46), if (on) Paper else Ink) }
-/** 灰底、圓角的一塊 */
-@Composable fun Panel0(mod: Modifier = Modifier, fill: Color = Shelf, pad: Dp = 17.dp, gap: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth().background(fill, RoundedCornerShape(Round.tile)).padding(pad), Arrangement.spacedBy(gap), content = content)
+/** 淡灰底的一塊 */
+@Composable fun Panel0(mod: Modifier = Modifier, fill: Color = Shelf, pad: Dp = 17.dp, gap: Dp = 0.dp, round: Dp = Round.field, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth().background(fill, RoundedCornerShape(round)).padding(pad), Arrangement.spacedBy(gap), content = content)
 /** 規格表的一列 */
 @Composable fun SpecRow(k: String, v: @Composable () -> Unit) = Column(Modifier.semantics(mergeDescendants = true) {}) { Hair(); Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(14.dp)) { T(k, tNote, Ink2, Modifier.width(66.dp).alignByBaseline()); Box(Modifier.weight(1f).alignByBaseline()) { v() } } }
 @Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
 /** 左邊名稱、右邊金額 */
-@Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tWord, Ink2, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tWord.bold, mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
+@Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tName, Ink2, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tName.bold, mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
 /** 最後的合計 */
-@Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) { Column(Modifier.weight(1f).padding(bottom = 4.dp)) { T(label, ming(20)); if (note != null) T(note, tNote, Ink2) }; Price(n, 41) }
+@Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) { Column(Modifier.weight(1f).padding(bottom = 4.dp)) { T(label, ming(17)); if (note != null) T(note, tTiny.medium, Ink2) }; Price(n, 38) }
 /** 出了狀況：說明＋一條出路 */
 @Composable fun Trouble(text: String, icon: String = "alert", label: String = "再試一次", run: () -> Unit) = Column(Modifier.fillMaxWidth().heightIn(min = 360.dp).padding(40.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Ico(icon, 34, Ink2); T(text, tBody, align = TextAlign.Center); Btn(label, run = run) }
 @Composable fun V(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) = Column(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)

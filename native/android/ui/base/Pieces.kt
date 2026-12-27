@@ -44,7 +44,7 @@ import kotlinx.coroutines.delay
 @Composable fun IconRow(icon: String, title: String, text: String, fill: Color = Shelf, dot: Boolean = false, arrow: Boolean = true, run: (() -> Unit)? = null) = Column(Modifier.semantics(mergeDescendants = true) {}) {
     Hair()
     H(13, Modifier.fillMaxWidth().then(if (run != null) Modifier.press(run = run) else Modifier).padding(vertical = 13.dp)) {
-        Box(Modifier.size(42.dp).round(fill), Alignment.Center) { Ico(icon, 20) }
+        Box(Modifier.size(42.dp).round(fill, 10), Alignment.Center) { Ico(icon, 20) }
         V(2, Modifier.weight(1f)) { H(6) { T(title, ming(17)); if (dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)) }; T(text, tNote, Ink2) }
         if (arrow && run != null) Ico("chev-r", 14, Ink2, bold = true)
     }
@@ -56,7 +56,7 @@ import kotlinx.coroutines.delay
     Box(mod.graphicsLayer { val k = 2.2f - 1.2f * at.value; scaleX = k; scaleY = k; alpha = at.value.coerceIn(0f, 1f) }.rotate(turn).drawBehind { val w = s.dp.toPx(); drawRoundRect(color, cornerRadius = CornerRadius(w * 0.34f), style = Stroke(w * 0.09f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.5f, w * 0.09f, w * 0.24f, w * 0.09f)))) }.padding(horizontal = (s * 0.56f).dp, vertical = (s * 0.32f).dp)) { T(text, ming(s), color, max = 1) }
 }
 /** 票券的外框：右邊有一截可以撕下來，上下各咬一個小圓 */
-fun ticket(stub: Dp, den: Density, round: Dp = 18.dp, bite: Dp = 7.dp) = GenericShape { s, _ -> with(den) {
+fun ticket(stub: Dp, den: Density, round: Dp = Round.tile, bite: Dp = 7.dp) = GenericShape { s, _ -> with(den) {
     val x = s.width - stub.toPx(); val r = round.toPx(); val b = bite.toPx()
     fun corner(l: Float, t: Float, from: Float) = arcTo(Rect(l, t, l + 2 * r, t + 2 * r), from, 90f, false)
     moveTo(r, 0f); lineTo(x - b, 0f); arcTo(Rect(x - b, -b, x + b, b), 180f, -180f, false); lineTo(s.width - r, 0f); corner(s.width - 2 * r, 0f, -90f)
@@ -79,8 +79,8 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
     val still = LocalStill.current; val k = remember(at) { Animatable(if (still) 1f else 0f) }; LaunchedEffect(at) { delay(250); k.animateTo(1f, bounce(0.6, 0.9)) }
     Row(mod.fillMaxWidth().clearAndSetSemantics { contentDescription = "第 $at 步，共 ${names.size} 步：${names.getOrElse(at - 1) { "" }}" }, Arrangement.spacedBy(6.dp)) {
         names.forEachIndexed { i, n -> V(6, Modifier.weight(1f)) {
-            Box(Modifier.fillMaxWidth().height(4.dp).background(back, CircleShape)) { if (i < at) Box(Modifier.fillMaxHeight().fillMaxWidth(if (i < at - 1) 1f else k.value.coerceIn(0f, 1f)).background(Ink, CircleShape)) }
-            T(n, if (i == at - 1) tTiny.bold else tTiny.medium, max = 1)
+            Box(Modifier.fillMaxWidth().height(3.dp).background(back)) { if (i < at) Box(Modifier.fillMaxHeight().fillMaxWidth(if (i < at - 1) 1f else k.value.coerceIn(0f, 1f)).background(Ink)) }
+            T(n, if (i == at - 1) tTiny.bold else tTiny.medium, if (i == at - 1) Color.Unspecified else Ink3, max = 1)
         } }
     }
 }
@@ -93,7 +93,7 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
             H(3) { line(i > 0, s.state != "todo")
                 Box(Modifier.size(27.dp).background(if (s.state == "done") Ink else if (s.state == "now") Paper else Paper.copy(alpha = 0.62f), CircleShape).then(if (s.state == "now") Modifier.border(2.dp, Ink, CircleShape) else Modifier), Alignment.Center) { if (s.state == "done") Ico("check", 15, Paper, bold = true) else T("${i + 1}", slim(12)) }
                 line(i < steps.size - 1, steps.getOrNull(i + 1)?.state.let { it != null && it != "todo" }) }
-            T(s.name, if (s.state == "now") tTiny.bold else tTiny.medium, max = 1, shrink = 0.7f)
+            T(s.name, if (s.state == "now") tTiny.bold else tTiny.medium, if (s.state == "now") Color.Unspecified else Ink3, max = 1, shrink = 0.7f)
         } }
     }
 }
@@ -128,10 +128,10 @@ class SegOne(val id: String, val name: String, val dot: Boolean = false, val n: 
 /** 兩三個裡面選一個：白色那塊會滑過去 */
 @Composable fun Seg(list: List<SegOne>, at: String, back: Color = Shelf, mod: Modifier = Modifier, pick: (String) -> Unit) {
     val i = list.indexOfFirst { it.id == at }.coerceAtLeast(0); val x by animateFloatAsState(i.toFloat(), glide(), label = "seg"); Tick(at)
-    BoxWithConstraints(mod.fillMaxWidth().round(back).padding(4.dp)) {
+    BoxWithConstraints(mod.fillMaxWidth().round(back, 14).padding(horizontal = 4.dp)) {
         val w = maxWidth / list.size.coerceAtLeast(1)
-        Box(Modifier.offset { IntOffset((x * w.toPx()).toInt(), 0) }.size(w, 44.dp).shadow(4.dp, RoundedCornerShape(11.dp), ambientColor = Ink.copy(alpha = 0.4f), spotColor = Ink.copy(alpha = 0.4f)).round(Paper, 11))
-        Row { for (o in list) H(6, Modifier.weight(1f).height(44.dp).press(role = Role.Tab) { pick(o.id) }.semantics { selected = o.id == at }.padding(horizontal = 4.dp)) { Spacer(Modifier.weight(1f)); T(o.name, tWord.semi, if (o.id == at) Ink else Ink2, max = 1, shrink = 0.8f); if (o.n > 0) Roll(o.n, slim(15), Ink2); if (o.dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)); Spacer(Modifier.weight(1f)) } }
+        Box(Modifier.offset { IntOffset((x * w.toPx()).toInt(), 4.dp.roundToPx()) }.size(w, 38.dp).shadow(3.dp, RoundedCornerShape(Round.field), ambientColor = Ink.copy(alpha = 0.35f), spotColor = Ink.copy(alpha = 0.35f)).round(Paper, 10))
+        Row { for (o in list) H(6, Modifier.weight(1f).height(46.dp).press(role = Role.Tab) { pick(o.id) }.semantics { selected = o.id == at }.padding(horizontal = 4.dp)) { Spacer(Modifier.weight(1f)); T(o.name, if (o.id == at) tName.bold else tName.semi, if (o.id == at) Ink else Ink2, max = 1, shrink = 0.8f); if (o.n > 0) Roll(o.n, tName.semi, if (o.id == at) Ink else Ink2); if (o.dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)); Spacer(Modifier.weight(1f)) } }
     }
 }
 fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
@@ -141,7 +141,7 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
     AnimatedVisibility(on, Modifier.align(Alignment.TopEnd), enter = scaleIn(slap(), 0.3f) + fadeIn(), exit = scaleOut() + fadeOut()) { Dot("check", 21) }
 }
 /** 面板裡的一個選項 */
-@Composable fun OptionRow(name: String, note: String, on: Boolean, run: () -> Unit) = H(8, Modifier.fillMaxWidth().press(role = Role.RadioButton, run = run).round(Shelf).then(if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(14.dp)) else Modifier).semantics { selected = on }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+@Composable fun OptionRow(name: String, note: String, on: Boolean, run: () -> Unit) = H(8, Modifier.fillMaxWidth().press(role = Role.RadioButton, run = run).round(Shelf, 10).then(if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Round.field)) else Modifier).semantics { selected = on }.padding(horizontal = 16.dp, vertical = 12.dp)) {
     V(2, Modifier.weight(1f)) { T(name, ming(17)); if (note.isNotEmpty()) T(note, tNote, Ink2) }
     if (on) Dot("check", 22) else Box(Modifier.size(22.dp).border(1.6.dp, Hair2, CircleShape))
 }
@@ -151,11 +151,11 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 @Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Color.Transparent, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
     val keysOff = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
     V(7, mod) {
-        if (!quiet) T(label, tWord.bold, mod = Modifier.clearAndSetSemantics {})
+        if (!quiet) T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
         BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = tBody.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
             keyboardOptions = KeyboardOptions(if (caps || mono) KeyboardCapitalization.Characters else KeyboardCapitalization.None, if (keys == KeyboardType.Text && !mono) null else false, keys, if (lines > 1) ImeAction.Default else if (done != null) ImeAction.Go else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { keysOff.clearFocus() }, onGo = { done?.invoke() }), decorationBox = { inner ->
-                Row(Modifier.fillMaxWidth().round(back).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(14.dp)).padding(horizontal = 15.dp, vertical = 13.dp), Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().round(back, 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { if (text.isEmpty()) T(place, tBody, Waiting, max = if (lines == 1) 1 else 3); inner() }
                     if (unit.isNotEmpty()) T(unit, tWord, Ink2, Modifier.align(Alignment.CenterVertically), max = 1); if (ok && bad == null) Ico("check", 17, Ink2, Modifier.align(Alignment.CenterVertically), bold = true)
                 }
@@ -171,7 +171,7 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
     BasicTextField(TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)), { v -> val d = v.text.filter { it in '0'..'9' }.take(5); if (d != text) set(d); if (d.length == 5) keysOff.clearFocus() }, Modifier.fillMaxWidth().onFocusChanged { here = it.isFocused }.semantics { contentDescription = "帳號後五碼，五個數字" },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), singleLine = true, cursorBrush = SolidColor(Color.Transparent), textStyle = tBody.copy(color = Color.Transparent), decorationBox = { inner ->
             Box { Box(Modifier.size(1.dp)) { inner() }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 5) Box(Modifier.weight(1f).height(60.dp).round(Shelf).then(if (bad || (here && i == minOf(4, text.length))) Modifier.border(2.dp, if (bad) StampRed else Ink, RoundedCornerShape(13.dp)) else Modifier), Alignment.Center) { T(text.getOrNull(i)?.toString() ?: " ", fat(28)) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 5) Box(Modifier.weight(1f).height(58.dp).round(Shelf, 10).then(if (bad || (here && i == minOf(4, text.length))) Modifier.border(2.dp, if (bad) StampRed else Ink, RoundedCornerShape(Round.field)) else Modifier), Alignment.Center) { T(text.getOrNull(i)?.toString() ?: " ", fat(27)) } } }
         })
 }
 /** 一排幾個、每個一樣寬、同一排一樣高。line＝上下隔多開；middle＝最後一排不滿的放中間 */

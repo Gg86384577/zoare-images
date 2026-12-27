@@ -12,7 +12,8 @@ import { stageOf, SEAL, AMOUNT, wordsOf, afterOf, stubSay } from "../../../app/j
 import { FILTERS, inFilter, ordersNow, orderSay, footSay } from "../../../app/js/shop/orders.js";
 import { feeView, FEE_SAY, feeTidy } from "../../../app/js/shop/fee.js";
 import { thumb } from "./checkout.js";
-import { routeOf } from "./card.js";
+import { neat } from "../../../app/js/shop/cards.js";
+import { routeOf, phrase } from "./card.js";
 
 /** 只買方案的單在網頁那邊看、那邊付；不賣方案的 app 當作沒有這一張 */
 const getOrder = (id) => { const o = orderOf(id); return o && (sells() || !planOnly(o)) ? o : null; };
@@ -34,7 +35,7 @@ export function paid({ id }) {
   const o = getOrder(id);
   if (!o) return gone();
   const at = stageOf(o), [title, text] = wordsOf(o), after = at === "paid" ? afterOf(o) : null;
-  return { gone: null, id: o.id, at, title, text, step: at === "paid" ? 3 : 2, seal: SEAL[at], label: AMOUNT[at], total: o.total, stub: stubSay(o), thumbs: pics(o.lines), pay: at === "paid" ? null : pay(o),
+  return { gone: null, id: o.id, pg: lineOf(o.line).id, at, title, text, step: at === "paid" ? 4 : 3, seal: SEAL[at], label: AMOUNT[at], total: o.total, stub: stubSay(o), thumbs: pics(o.lines), pay: at === "paid" ? null : pay(o),
     after: after && { say: after.say || null, title: after.title || null, sub: after.sub || null, note: after.note || null, groups: after.title ? groups(o) : [] } };
 }
 
@@ -53,7 +54,7 @@ export function order({ id }) {
   if (!o) return gone();
   const v = statusView(o), k = orderKind(o), pooled = k.kind === "pool", ask = shipAsk(o), soon = soonOf(o), fee = feeView(o), off = v.bucket === "off", paying = o.status === "待付款" || o.status === "已回報匯款";
   return {
-    gone: null, id: o.id, line: lineOf(o.line).name, zone: zoneOfLine(o.line), pg: pageOfOrder(o), head: headRows(v.head), eta: etaOf(o) || null, next: v.next,
+    gone: null, id: o.id, line: lineOf(o.line).name, zone: zoneOfLine(o.line), pg: off ? "paper" : lineOf(o.line).id, head: headRows(v.head).map((x) => phrase(x)), eta: etaOf(o) || null, next: v.next,
     seal: v.bucket === "done" || off ? v.label : null, off, thumbs: pics(o.lines), steps: steps(o),
     track: o.track ? { no: o.track, text: trackSay(o) } : null,
     pay: paying ? pay(o) : null,
@@ -61,7 +62,7 @@ export function order({ id }) {
     fee: fee && { title: fee.title, total: fee.total || null, text: fee.text || null, act: fee.act || null, go: fee.go || null, main: !!fee.main, id: fee.fee?.id || null, ask: fee.ask || null },
     parts: off || !o.groups.length ? null : { title: pooled ? "每一組的進度" : "出貨進度", sub: o.groups.length > 1 ? (pooled ? "各自湊滿、各自到貨" : "各自出貨、各自到貨") : null, groups: groups(o) },
     soon: off || !soon ? null : { tag: soon.tag, when: soon.when, date: /^[\d/–]+$/.test(soon.when), why: `${soon.why}。` },
-    lines: o.lines.map((l, i) => ({ key: `${i}`, thumb: pics([l])[0], name: l.name, text: [[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・"), l.plan ? "" : `${nt(l.price)} × ${l.qty}`].filter(Boolean), n: l.sub, id: l.plan || l.fee || !getItem(l.id) ? null : l.id, route: l.plan || l.fee || !getItem(l.id) ? null : routeOf(getItem(l.id)) })),
+    lines: o.lines.map((l, i) => ({ key: `${i}`, thumb: pics([l])[0], name: phrase(neat(l.name)), text: [[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・"), l.plan ? "" : `${nt(l.price)} × ${l.qty}`].filter(Boolean), n: l.sub, id: l.plan || l.fee || !getItem(l.id) ? null : l.id, route: l.plan || l.fee || !getItem(l.id) ? null : routeOf(getItem(l.id)) })),
     money: moneyOf(o), total: o.total, noShip: k.kind === "fee" ? null : "不含運費",
     due: o.shipDue || o.shipPend ? `已寄出的運費 ${nt(o.shipDue || 0)}${o.shipPend ? "，國際運費確定後另外通知" : ""}。我們會用 LINE 跟你確認付款。` : null,
     log: orderProgress(o).map((s) => ({ label: s.label, note: s.note, state: s.state, at: s.at && s.state !== "todo" ? mdhmTw(s.at) : null })),

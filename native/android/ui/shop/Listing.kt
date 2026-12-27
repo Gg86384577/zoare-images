@@ -120,7 +120,7 @@ import tw.zoare.mall.brain.*
         T("你要賣多少（新台幣）", tWord.bold, mod = Modifier.clearAndSetSemantics {})
         H(10) {
             side("minus", -10, it.price > 10)
-            H(6, Modifier.weight(1f).height(60.dp).border(if (empty) 2.dp else 1.dp, if (empty) StampRed else Hair2, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp)) { NumField(text ?: "${it.price}", { v -> text = v; v.toIntOrNull()?.let { n -> if (n > 0 && n != it.price) set(n) } }, "你要賣多少，新台幣", fat(30), Modifier.weight(1f), max = "${it.most}".length, place = "0", bare = true, align = TextAlign.Center) { on -> if (!on) text = null }; T("元", tWord, Ink2) }
+            H(6, Modifier.weight(1f).height(60.dp).border(if (empty) 2.dp else 1.dp, if (empty) StampRed else Hair2, RoundedCornerShape(Round.field)).padding(horizontal = 14.dp)) { NumField(text ?: "${it.price}", { v -> text = v; v.toIntOrNull()?.let { n -> if (n > 0 && n != it.price) set(n) } }, "你要賣多少，新台幣", fat(30), Modifier.weight(1f), max = "${it.most}".length, place = "0", bare = true, align = TextAlign.Center) { on -> if (!on) text = null }; T("元", tWord, Ink2) }
             side("plus", 10, it.price < it.most)
         }
         T(if (empty) "輸入大於 0 的金額" else it.hint, tNote, if (empty || it.low) StampRed else Ink2)

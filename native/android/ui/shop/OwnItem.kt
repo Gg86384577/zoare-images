@@ -93,7 +93,7 @@ import tw.zoare.mall.brain.*
 
 /** 現在的照片；還沒選就先用畫的小卡 */
 @Composable private fun Shown(pic: Snap0, tile: Shot) { val new = pic.new?.seen; val was = pic.was
-    Box(Modifier.size(148.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.6f)).clearAndSetSemantics { contentDescription = if (pic.none) "還沒有照片，先用畫的小卡" else "商品照片"; role = Role.Image }) {
+    Box(Modifier.size(148.dp).clip(RoundedCornerShape(Round.tile)).background(Color.White.copy(alpha = 0.6f)).clearAndSetSemantics { contentDescription = if (pic.none) "還沒有照片，先用畫的小卡" else "商品照片"; role = Role.Image }) {
         if (new != null) Image(new, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Pic(if (was != null) Shot(was, false, 1.0, "pink") else tile, 160.dp, shadow = false, fill = true, mod = Modifier.fillMaxSize())
     }
 }
@@ -116,7 +116,7 @@ import tw.zoare.mall.brain.*
 @Composable fun Money(label: String, hint: String, text: String, set: (String) -> Unit, bad: String? = null, focus: FocusRequester? = null, mod: Modifier = Modifier) { var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
     V(7, mod) {
         T(label, tWord.bold, mod = Modifier.clearAndSetSemantics {})
-        Row(Modifier.fillMaxWidth().border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(14.dp)).padding(horizontal = 15.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp)) { NumField(text, set, "$label，元", fat(30), Modifier.weight(1f).alignByBaseline(), place = "0", bad = bad != null, bare = true, focus = focus) { on -> here = on }; T("元", tWord.bold, Ink2, Modifier.alignByBaseline().clearAndSetSemantics {}) }
+        Row(Modifier.fillMaxWidth().border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(horizontal = 15.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp)) { NumField(text, set, "$label，元", fat(30), Modifier.weight(1f).alignByBaseline(), place = "0", bad = bad != null, bare = true, focus = focus) { on -> here = on }; T("元", tWord.bold, Ink2, Modifier.alignByBaseline().clearAndSetSemantics {}) }
         if (bad != null) BadLine(bad) else T(hint, tNote, Ink2)
     }
 }

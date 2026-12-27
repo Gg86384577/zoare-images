@@ -54,7 +54,7 @@ val Waiting = hex("#8b8782"); val StampRed = hex("#d4220e"); val LineGreen = hex
         fun of(r: Raw): Theme {
             val five = listOf("cover", "lemon", "sky", "pink", "alt").associateWith { Sheen(hex(r.v["--$it-pg"] ?: "#e8cbc2"), hex(r.v["--$it"] ?: "#ef3f23"), hex(r.v["--$it-ink"] ?: "#14110f")) }
             val zones = ZONES.mapValues { (z, p) -> val s = r.sheets[z] ?: emptyMap(); val was = five.getValue(p); Sheen(hex(s["paper"] ?: r.v["--$p-pg"] ?: "#e8cbc2"), was.vivid, was.ink, hex(s["text"] ?: "#241712"), hex(s["ink"] ?: "#14110f"), hex(s["tint"] ?: "#f4f0ea")) }
-            return Theme(r.id, r.choices, five + zones + ZONES.map { (z, p) -> p to zones.getValue(z) })
+            return Theme(r.id, r.choices, five + zones + ZONES.map { (z, p) -> p to zones.getValue(z) } + ("paper" to Sheen(Paper, Hair2, Ink)))
         }
     }
 }
@@ -85,7 +85,7 @@ fun slim(size: Number) = style(size.toDouble(), line = 1.2, family = Fonts["slim
 /** 店面上的字：id 是字型的名字（ming、retro、round、kai、hei、fat、slim、tall） */
 fun cutOf(id: String, size: Number) = style(size.toDouble(), line = 1.15, family = Fonts[id])
 // 內文用手機本來的字，大小跟 iPhone 版一樣（會跟著手機的文字大小變）
-val tBody = style(17.0); val tWord = style(15.0); val tNote = style(13.0); val tTiny = style(12.0)
+val tBody = style(17.0); val tWord = style(15.0); val tName = style(14.0, line = 1.45); val tNote = style(13.0); val tTiny = style(12.0)
 val TextStyle.bold get() = copy(fontWeight = FontWeight.Bold)
 val TextStyle.semi get() = copy(fontWeight = FontWeight.SemiBold)
 val TextStyle.medium get() = copy(fontWeight = FontWeight.Medium)

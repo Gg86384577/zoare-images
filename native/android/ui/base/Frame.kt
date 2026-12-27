@@ -158,8 +158,8 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 }
 @Composable fun rememberPage(): Page0 { val s = rememberScrollState(); return remember { Page0(s, HashMap()) } }
 /** 同一個架子，大標就是標題（big＝大標要寫別的） */
-@Composable fun Paged(title: String, page: String, big: String? = null, root: Boolean = false, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) =
-    Framed(title, page, root, dock = dock, end = end, start = start, state = state, float = float, reload = reload, top = { T(big ?: title, ming(31), mod = Modifier.headline()); top() }, rest = rest)
+@Composable fun Paged(title: String, page: String, big: String? = null, root: Boolean = false, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) =
+    Framed(title, page, root, dock = dock, end = end, start = start, state = state, gap = gap, float = float, reload = reload, top = { T(big ?: title, ming(31), mod = Modifier.headline()); top() }, rest = rest)
 
 /** 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃 */
 @Composable fun TopBar(title: String, past: Boolean, on: Boolean, root: Boolean, start: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, bar: (@Composable () -> Unit)? = null) {

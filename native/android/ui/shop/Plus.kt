@@ -113,7 +113,7 @@ import tw.zoare.mall.brain.*
 }
 /** 一位客人：點開看他要什麼、怎麼聯絡、取貨方式，複製給他的訊息 */
 @Composable private fun BuyerCard(b: Plus.Buyer, pickups: List<Plus.Pickup>, on: Boolean, flip: () -> Unit, way: (String) -> Unit) { val shell = LocalShell.current; val turn by animateFloatAsState(if (on) 180f else 0f, glide(), label = "buyer")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Shelf)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Round.field)).background(Shelf)) {
         Row(Modifier.fillMaxWidth().press(run = flip).padding(16.dp).semantics(mergeDescendants = true) { stateDescription = if (on) "打開了" else "收起來" }, Arrangement.spacedBy(12.dp)) {
             V(4, Modifier.weight(1f)) { H(8) { T(b.who, ming(18), mod = Modifier.weight(1f, false), max = 1); if (b.link) Badge(Mark("end", "連結下單")) }; T(b.wants, tNote, Ink2, max = if (on) 1 else 2) }
             V(3, align = Alignment.End) { Price(b.sum, 24); T(b.fee, tTiny, Ink2) }
