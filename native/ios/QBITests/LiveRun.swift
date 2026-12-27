@@ -124,10 +124,13 @@ import XCTest
         // 只有一款叫「數量」；有好幾款的，每一款前面有名字（「奶油，數量」）
         let c = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", argumentArray: ["數量", "，數量"])).firstMatch
         for _ in 0..<14 {
-            if c.exists, c.isHittable, c.frame.maxY < tall - 150 {
+            // 停好了才按：頁面還在滑的時候按下去，只會讓它停下來，加號等於沒按到
+            if c.exists, c.isHittable, c.frame.maxY < tall - 150, rest(c) {
                 c.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap()
-                pause(0.8); say("款式選了：\(c.value ?? "")")
-                return true
+                pause(0.8)
+                let now = "\(c.value ?? "")"
+                say("款式選了：\(now)")
+                return now.hasPrefix("0") ? lost("按了加號，數量還是 0") : true
             }
             slide()
         }
@@ -207,10 +210,12 @@ import XCTest
     }
     /// 停好了嗎。還在滑的時候按下去，只會讓它停下來，不算按到
     private func still(_ b: XCUIElement) -> Bool { let f = b.frame; pause(0.25); return b.exists && b.frame == f }
+    /// 等它停好（最多三秒）
+    private func rest(_ b: XCUIElement) -> Bool { for _ in 0..<12 where still(b) { return true }; return false }
     /// 這幾個字裡第一個按得到的（顏色、尺寸每一款都不一樣）
     private func one(_ names: [String], _ what: String) -> Bool {
         for _ in 0..<14 {
-            for n in names { let b = app.buttons[n]; if b.exists, b.isHittable, b.frame.maxY < tall - 130, still(b) { b.tap(); pause(0.6); say("\(what)選了 \(n)"); return true } }
+            for n in names { let b = app.buttons[n]; if b.exists, b.isHittable, b.frame.maxY < tall - 130, rest(b) { b.tap(); pause(0.6); say("\(what)選了 \(n)"); return true } }
             slide()
         }
         return lost("找不到可以選的\(what)")
@@ -220,7 +225,7 @@ import XCTest
         guard app.buttons.matching(NSPredicate(format: "label CONTAINS %@", argumentArray: ["NT$"])).firstMatch.waitForExistence(timeout: 12) else { return nil }
         let all = app.buttons.matching(name.isEmpty ? NSPredicate(format: "label CONTAINS %@", argumentArray: ["NT$"]) : NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", argumentArray: ["NT$", name]))
         for _ in 0..<(name.isEmpty ? 4 : 10) {
-            if let c = all.allElementsBoundByIndex.prefix(16).first(where: { $0.isHittable && $0.frame.minY > 110 && $0.frame.midY < tall - 140 }) { return c }
+            if let c = all.allElementsBoundByIndex.prefix(16).first(where: { $0.isHittable && $0.frame.minY > 110 && $0.frame.midY < tall - 140 }), rest(c) { return c }
             slide()
         }
         return nil
