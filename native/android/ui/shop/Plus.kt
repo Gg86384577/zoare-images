@@ -49,7 +49,7 @@ import tw.zoare.mall.brain.*
             AnimatedVisibility(m.draft != null, Modifier.spot("draft"), fadeIn() + slideInVertically(glide()) { 48 } + expandVertically(glide()), fadeOut() + shrinkVertically(glide())) { last[0]?.let { d -> DraftPart(d, { r -> fix = r }) { scope.launch { shell.ask<Words0>("plusKeep")?.let { k -> text = ""; read = ""; shell.say(k.text); delay(300); page.jump("roll") } } } } }
             V(18, Modifier.spot("roll")) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { T("這團的喊單", ming(23), mod = Modifier.weight(1f).alignByBaseline().semantics { heading() }); m.state?.let { s -> Row(Modifier.alignBy(LastBaseline), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (!m.short) Ico("check", 13, bold = true); T(s, tNote.bold, if (m.short) StampRed else Ink) } } }
-                m.closed?.let { c -> H(14, Modifier.fillMaxWidth().round(Shelf, 16).padding(16.dp).semantics(mergeDescendants = true) {}) { V(4, Modifier.weight(1f)) { T("上一團結束了", ming(18)); T(c, tNote, Ink2) }; Stamp("完成", 20) } }
+                m.closed?.let { c -> H(14, Modifier.fillMaxWidth().round(Shelf).padding(16.dp).semantics(mergeDescendants = true) {}) { V(4, Modifier.weight(1f)) { T("上一團結束了", ming(18)); T(c, tNote, Ink2) }; Stamp("完成", 20) } }
                 if (m.none) Panel0(gap = 8.dp) { T("還沒有記下的喊單", ming(18)); T("貼上留言、按「自動整單」，這裡就會算好每款喊了幾件、貨夠不夠、每個客人要收多少。", tNote, Ink2); if (m.can) Btn("去貼留言", mod = Modifier.padding(top = 6.dp), back = Paper) { scope.launch { page.jump("text"); focus.requestFocus() } } }
                 m.sum?.let { s -> Facts(s); s.note?.let { n -> T(n, tNote, Ink2) } }
                 if (m.items.isNotEmpty()) {
@@ -78,7 +78,7 @@ import tw.zoare.mall.brain.*
     if (d.can > 0) { Btn("記下這 ${d.can} 筆", Kind.INK, tall = true, wide = true, run = keep); T("同一批留言記一次就好，重複貼會重複算。", tNote, Ink2) }
 }
 @Composable private fun SaidRow(r: Plus.Said, fix: () -> Unit) { val shell = LocalShell.current; val odd = r.state == "unknown"; val off = r.state == "cancel"
-    Row(Modifier.fillMaxWidth().round(if (odd) shell.theme["lemon"].soft else Shelf, 16).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().round(if (odd) shell.theme["lemon"].soft else Shelf).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(10.dp)) {
         V(4, Modifier.weight(1f).padding(vertical = 13.dp)) {
             H(8) { T(r.who, tWord.bold, mod = Modifier.weight(1f, false), max = 1); if (off) Badge(Mark("end", r.mark)) else if (odd) T(r.mark, tNote.bold, max = 1) }
             T(r.what, tNote, if (odd) Ink else Ink2, max = 2, strike = off); if (r.more.isNotEmpty()) T(r.more, tNote)
@@ -90,7 +90,7 @@ import tw.zoare.mall.brain.*
 }
 
 /** 三個數字：件喊單、營業額、預估利潤 */
-@Composable private fun Facts(s: Plus.Sum) = Row(Modifier.fillMaxWidth().round(Shelf, 20).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun Facts(s: Plus.Sum) = Row(Modifier.fillMaxWidth().round(Shelf).padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
     @Composable fun one(n: Int, k: String, unit: String) = Column(Modifier.weight(1f).padding(horizontal = 6.dp).clearAndSetSemantics { contentDescription = "$k ${if (n < 0) "負 " else ""}${if (unit.isEmpty()) "" else "NT$"}${comma(abs(n))}" }, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { if (unit.isNotEmpty()) T(unit, tTiny.bold.sized(10.sp), mod = Modifier.alignByBaseline(), max = 1); Roll(n, fat(if (abs(n) > 99999) 21 else 27), mod = Modifier.alignByBaseline()) }; T(k, tTiny, Ink2, align = TextAlign.Center, max = 1)
     }

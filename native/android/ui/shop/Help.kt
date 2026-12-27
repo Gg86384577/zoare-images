@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 @Composable private fun Ship(s: Help.Ship) {
     var kg by remember { mutableIntStateOf(2) }; val k = s.kgs.firstOrNull { it.kg == kg } ?: s.kgs.firstOrNull(); Tick(kg)
     T(rich(s.text), tWord)
-    V(10) { T(s.ask, tWord.bold); Even(4, 8.dp) { for (x in s.kgs) { val on = x.kg == k?.kg; val ink = if (on) Paper else Ink; Row(Modifier.press(role = Role.RadioButton) { kg = x.kg }.heightIn(min = 48.dp).round(if (on) Ink else Shelf, 13).semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { T("${x.kg}", fat(20), ink); T("公斤", tTiny.semi, ink, max = 1) } } } }
+    V(10) { T(s.ask, tWord.bold); Even(4, 8.dp) { for (x in s.kgs) { val on = x.kg == k?.kg; val ink = if (on) Paper else Ink; Row(Modifier.press(role = Role.RadioButton) { kg = x.kg }.heightIn(min = 48.dp).round(if (on) Ink else Shelf).semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { T("${x.kg}", fat(20), ink); T("公斤", tTiny.semi, ink, max = 1) } } } }
     if (k != null) Panel0(Modifier.semantics(mergeDescendants = true) {}, pad = 18.dp, gap = 12.dp) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { V(2, Modifier.weight(1f)) { T(s.rows.first(), tWord); T(k.math, tNote, Ink2) }; Roll(k.fee, tWord.bold, text = nt(k.fee)) }
         Hair(Hair2); Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { T(s.rows.last(), tWord, mod = Modifier.weight(1f)); T(nt(s.dom), tWord.bold) }

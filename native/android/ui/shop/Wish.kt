@@ -79,13 +79,13 @@ import java.util.UUID
 /** 許過的一個願：狀態、想要什麼、老闆的回覆、可以去看商品或用 LINE 說要訂 */
 @Composable private fun One(w: Wish.One, ask: (Ask) -> Unit, drop: () -> Unit) {
     val shell = LocalShell.current; val lemon = shell.theme["lemon"]
-    V(12, Modifier.fillMaxWidth().round(Paper, 20).border(1.dp, Hair2, RoundedCornerShape(20.dp)).padding(17.dp)) {
+    V(12, Modifier.fillMaxWidth().round(Paper).border(1.dp, Hair2, RoundedCornerShape(20.dp)).padding(17.dp)) {
         H(8, Modifier.fillMaxWidth()) { Tag(w.label, fill = if (w.good) lemon.vivid else Shelf); T(w.where, tNote, Ink2, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.End) }
         Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             w.img?.let { WishPic(it, 64.dp) }
             V(3, Modifier.weight(1f)) { T(w.text, tWord.bold); T(w.plan, tNote, Ink2); w.link?.let { u -> Box(Modifier.heightIn(min = 32.dp).press { shell.kit.open(u) }, Alignment.CenterStart) { T(w.host.ifEmpty { "看連結" }, tNote, under = true) } } }
         }
-        w.said?.let { s -> V(4, Modifier.fillMaxWidth().round(lemon.soft, 14).padding(14.dp).semantics(mergeDescendants = true) {}) { T(s.head, tTiny.bold); T(s.text, tWord) } }
+        w.said?.let { s -> V(4, Modifier.fillMaxWidth().round(lemon.soft).padding(14.dp).semantics(mergeDescendants = true) {}) { T(s.head, tTiny.bold); T(s.text, tWord) } }
         H(10, Modifier.fillMaxWidth()) {
             val item = w.item; val a = w.ask; val wait = w.wait
             if (item != null) Btn("去看商品", icon = "arrow-r") { shell.go(item.route, argsOf("id" to item.id)) } else if (a != null) Btn("用 LINE 說要訂", icon = "chat") { ask(a) } else if (wait != null) T(wait, tNote, Ink2, Modifier.weight(1f))

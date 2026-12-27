@@ -161,7 +161,7 @@ private class Desk0(val shell: Shell) {
     } }
     Part("哪幾段要出現、照什麼順序", sub = "關掉的客人看不到。按箭頭換順序。") { V(10) { for (p in x.parts) key(p.id) { Piece0(p, desk) } } }
 }
-@Composable private fun Piece0(p: Deco.Piece, desk: Desk0) = H(2, Modifier.fillMaxWidth().glides().alpha(if (p.on) 1f else 0.62f).round(Shelf, 16).padding(start = 16.dp, end = 8.dp, top = 9.dp, bottom = 9.dp)) { val shell = LocalShell.current
+@Composable private fun Piece0(p: Deco.Piece, desk: Desk0) = H(2, Modifier.fillMaxWidth().glides().alpha(if (p.on) 1f else 0.62f).round(Shelf).padding(start = 16.dp, end = 8.dp, top = 9.dp, bottom = 9.dp)) { val shell = LocalShell.current
     @Composable fun move(dir: Int, icon: String, say: String, can: Boolean) = Box(Modifier.size(44.dp).alpha(if (can) 1f else 0.25f).press(can, deep = 0.9f) { desk.see = p.id; desk.run("lookMove", argsOf("id" to p.id, "dir" to dir)) }.semantics { contentDescription = "${p.name}$say" }, Alignment.Center) { Ico(icon, 16, bold = true) }
     V(3, Modifier.weight(1f)) { T(p.name, tWord.bold); T(p.note, if (p.warn) tTiny.bold else tTiny, if (p.warn) StampRed else Ink2) }
     move(-1, "chev-u", "往上移", !p.first); move(1, "chev-d", "往下移", !p.last)

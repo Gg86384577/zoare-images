@@ -214,8 +214,8 @@ private struct WomenHome: View {
     let m: Home.Women
     @Environment(Shell.self) private var shell
     @State private var only = ""
-    private var priced: Int { m.items.filter(\.priced).count }
-    private var shown: [Card] { m.items.filter { only == "" || (only == "priced") == $0.priced }.map { Card(id: $0.id, route: $0.route, line: $0.line, name: $0.name, series: $0.series, shot: $0.shot, price: $0.price, badge: $0.badge, meta: $0.meta, end: nil, size: $0.size, fav: $0.fav) } }
+    private var priced: Int { m.items.filter { $0.price.n != nil }.count }
+    private var shown: [Card] { m.items.filter { only == "" || (only == "priced") == ($0.price.n != nil) } }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let f = m.front {

@@ -18,7 +18,7 @@ import { Yen } from "../core/print.js";
 import { session, setLine, cartCount, dgLeft as dgLeftNow, isLive, shopInfo } from "../data/session.js";
 import { listItems, closingSoon, catalogReady, loadCatalog, reloadCatalog, lineMissing } from "../data/catalog.js";
 import { priceOf, badgeOf, vipSave, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
-import { ipFront, womenFront, daigouFront, poolsFront, orderSay, faceName, unitShort, myPools } from "../data/front.js";
+import { ipFront, womenFront, daigouFront, poolsFront, orderSay, faceName, unitShort, myPools, WISH_SAY } from "../data/front.js";
 import { sells } from "../data/sells.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneSay } from "../data/linezone.js";
@@ -157,7 +157,7 @@ function News() {
 
 /** 每一區的最後：底下那張有顏色的紙，小貓坐在上面（批發、女裝、代購都可以許願）。逛逛的最後也放這個 */
 export const End = (line, more = () => ({})) => html`<section class="hm-fin"><img class="hm-kit" src=${`media/cats/wish-${{ jp: "ip", women: "women", daigou: "dg" }[line]}.webp`} alt="" loading="lazy" draggable="false">
-  <div class="hm-fin-b"><h2>找不到<br>想要的？</h2><p>想要什麼、大概幾個，<br>找到了就通知你。</p>${Ghost("許願", () => nav.push("wish", { zone: line, ...more() }), "hm-wish")}</div></section>`;
+  <div class="hm-fin-b"><h2>${WISH_SAY.title[0]}<br>${WISH_SAY.title[1]}</h2><p>${WISH_SAY.text[0]}<br>${WISH_SAY.text[1]}</p>${Ghost(WISH_SAY.go, () => nav.push("wish", { zone: line, ...more() }), "hm-wish")}</div></section>`;
 
 /* ================================================================== IP批發 */
 

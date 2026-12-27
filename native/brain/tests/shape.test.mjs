@@ -11,7 +11,7 @@ import { structs, misfit } from "./swift.mjs";
 const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Common`, `${IOS}/Shared`, `${IOS}/ZoareGlance`, `${IOS}/Zoare`);
 // 哪一頁放進哪個 struct。有兩種樣子的（空的購物車、找不到的訂單）看內容決定
 const FIT = {
-  home: "Home", browse: "Browse", product: (v) => (v.gone ? null : "Product"), theme: "Theme.Raw", orders: "Orders", me: "Me", pools: "Pools", member: (v) => (v.mine ? "MemberPage" : "Member"), wish: "Wish", help: "Help",
+  home: "Home", browse: "Browse", sifting: "Sift", product: (v) => (v.gone ? null : "Product"), theme: "Theme.Raw", orders: "Orders", me: "Me", pools: "Pools", member: (v) => (v.mine ? "MemberPage" : "Member"), wish: "Wish", help: "Help",
   cart: (v) => (v.empty ? null : "Cart"), checkout: (v) => (v.blocked ? null : "Checkout"), paid: (v) => (v.gone ? null : "Paid"), order: (v) => (v.gone ? null : "Order"), fee: (v) => (v.gone ? null : "FeeForm"), pool: (v) => (v.gone ? null : "PoolSheet"),
   dproduct: (v) => (v.gone ? null : "Proxy"), wproduct: (v) => (v.gone ? null : "Look"),
   glance: "Glance", cover: "Cover", notes: "Notes", ways: "Ways", privacy: "Privacy", leave: "Sure",

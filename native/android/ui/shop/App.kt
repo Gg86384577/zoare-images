@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 import tw.zoare.mall.brain.*
 
 /** 五個分頁（大腦說先不放的那一個就不放） */
-val TABS = listOf(Triple("home", "首頁", "home"), Triple("browse", "逛逛", "grid"), Triple("mall", "我的商城", "store"), Triple("cart", "購物車", "cart"), Triple("me", "我的", "user"))
+val TABS = listOf(Triple("home", "首頁", "home"), Triple("browse", "逛逛", "catalog"), Triple("mall", "我的商城", "store"), Triple("cart", "購物車", "cart"), Triple("me", "我的", "user"))
 
 /** 每一頁要先問大腦哪一份內容。名字跟網頁版的路由、iPhone 版一樣：大腦說「去 order」就是這裡的 order */
 fun registerPages() {
@@ -30,7 +30,7 @@ fun registerPages() {
         "cover" to P("cover"), "home" to P("home"),
         "product" to P("product") { argsOf("id" to it["id"], "qty" to 0, "small" to false) },
         "dproduct" to P("dproduct") { argsOf("id" to it["id"], "mode" to "", "picks" to emptyMap<String, Any?>(), "fresh" to true) },
-        "wproduct" to P("wproduct") { argsOf("id" to it["id"], "color" to "", "size" to "", "picks" to emptyList<Any?>(), "w" to 350) },
+        "wproduct" to P("wproduct") { argsOf("id" to it["id"], "picks" to emptyList<Any?>(), "w" to 350) },
         "checkout" to P("checkout") { argsOf("line" to (it["line"] ?: "")) }, "paid" to P("paid", args = id),
         "orders" to P("orders") { argsOf("status" to (it["status"] ?: "all")) }, "order" to P("order", args = id),
         "pools" to P("pools", args = none), "member" to P("member", args = none), "wish" to P("wish") { argsOf("zone" to (it["zone"] ?: "")) }, "help" to P("help", args = none),
@@ -66,7 +66,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
         // 換到另一格、有的手機鍵盤會閃一下再上來，所以等它真的收好了才放
         val keys = LocalFocusManager.current; val typing = edges.keys > 0.dp; var typed by remember { mutableStateOf(false) }
         LaunchedEffect(typing) { if (typing) typed = true else if (typed) { delay(260); typed = false; keys.clearFocus() } }
-        Box(Modifier.fillMaxSize().background(Paper)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Cream)) { CompositionLocalProvider(LocalRoom provides maxWidth) {
             // 面板、小視窗打開的時候，旁白只念最上面那一張，摸不到後面的
             fun hush(on: Boolean) = if (on) Modifier.clearAndSetSemantics {} else Modifier
             Box(Modifier.fillMaxSize().then(hush(layers.list.isNotEmpty())).behind(back)) {
@@ -90,7 +90,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
                 val up by animateDpAsState(if (layers.list.isNotEmpty()) low + 90.dp else if (shell.stage != Shell.Stage.Inside) low + 24.dp else maxOf(shell.lift + 10.dp, edges.keys + 14.dp, edges.bottom + if (shell.path.isEmpty()) 92.dp else 40.dp), label = "toast")
                 Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }
             }
-        }
+        } }
     }
 }
 /** 打開的那一下：外面一層紙套；畫面好了就往下抽開，裡面是那一櫃貓（登入過的是首頁）。網路慢、開比較久的時候說一聲，不會像當掉 */
@@ -109,8 +109,8 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
 }
 /** 下面那一排：一條浮著的玻璃，選到的那一塊會滑過去 */
 @Composable private fun TabBar(mod: Modifier) {
-    val shell = LocalShell.current; val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; val i = shown.indexOfFirst { it.first == shell.tab }.coerceAtLeast(0); val x by animateFloatAsState(i.toFloat(), glide(), label = "tab")
-    Row(mod.fillMaxWidth().height(64.dp).glass(CircleShape, 0.6f, 14.dp).padding(5.dp).drawBehind { val w = size.width / shown.size; drawRoundRect(Ink.copy(alpha = 0.08f), Offset(x * w, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
+    val shell = LocalShell.current; val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; val i = shown.indexOfFirst { it.first == shell.tab }.coerceAtLeast(0); val x by animateFloatAsState(i.toFloat(), glide(), label = "tab"); val cell by animateColorAs(shell.theme[shell.wear].soft)
+    Row(mod.fillMaxWidth().height(64.dp).glass(CircleShape, 0.72f, 12.dp, Cream).padding(5.dp).drawBehind { val w = size.width / shown.size; drawRoundRect(cell, Offset(x * w, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
         for ((id, name, icon) in shown) {
             val on = id == shell.tab; val n = shell.badges[id] ?: 0; val ink = if (on) Ink else Ink2
             Column(Modifier.weight(1f).fillMaxHeight().press(role = Role.Tab, deep = 0.92f) { shell.pick(id) }.semantics(mergeDescendants = true) { selected = on; contentDescription = if (n > 0) "$name，$n" else name }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

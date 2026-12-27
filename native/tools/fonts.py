@@ -82,10 +82,24 @@ def new_half(f):
     addOpenTypeFeaturesFromString(f, "languagesystem DFLT dflt;\nlanguagesystem hani dflt;\nfeature halt {\n" + "\n".join(lines) + "\n} halt;", tables=["GPOS"])
 
 
-def make(src, file, family, style, chars, feats, axes=None, marks=""):
+def lining(f):
+    """數字換成一樣高的那一套（原本的 3、4、5、7、9 會垂到線下面，價格看起來高高低低）；跟網頁版 app/tools/fonts.py 一樣"""
+    gsub, swap = f["GSUB"].table, {}
+    for x in gsub.FeatureList.FeatureRecord:
+        if x.FeatureTag == "lnum":
+            for i in x.Feature.LookupListIndex:
+                for t in gsub.LookupList.Lookup[i].SubTable:
+                    swap.update(getattr(t, "mapping", {}))
+    for t in f["cmap"].tables:
+        t.cmap = {c: swap.get(g, g) for c, g in t.cmap.items()}
+
+
+def make(src, file, family, style, chars, feats, axes=None, marks="", tall=False):
     if ONLY and file.split("-")[0] not in ONLY:
         return
     f = TTFont(os.path.join(SRC, src))
+    if tall:
+        lining(f)
     o = subset.Options()
     o.layout_features, o.notdef_outline, o.name_IDs, o.hinting, o.desubroutinize, o.drop_tables = feats, True, ["*"], False, True, [*o.drop_tables, "FFTM"]
     s = subset.Subsetter(o)
@@ -110,6 +124,10 @@ def make(src, file, family, style, chars, feats, axes=None, marks=""):
 
 
 make("ming.ttf", "ZOMing-Black.ttf", "ZO Ming", "Black", cover("ZO Ming") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 900}, "slim")
+# 細一點的明體：商城的標題（700）、女裝那一區（500）
+make("ming.ttf", "ZOSong-Medium.ttf", "ZO Song", "Medium", cover("ZO Song") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 500}, "slim")
+make("ming.ttf", "ZOSong-Bold.ttf", "ZO Song", "Bold", cover("ZO Song") | ASCII, ["kern", "palt", "halt", "ccmp", "locl", "liga"], {"wght": 700}, "slim")
+make("play.ttf", "ZOPlay-Medium.ttf", "ZO Play", "Medium", ASCII | {0xA0, 0x2013, 0x2014, 0xD7}, ["kern", "lnum", "pnum", "tnum"], None, "", True)
 make("fat.ttf", "ZOFat-Regular.ttf", "ZO Fat", "Regular", ASCII | {0xA0, 0x2013, 0x2014, 0xD7}, ["kern", "lnum", "pnum", "tnum"])
 make("archivo.ttf", "ZOSlim-Bold.ttf", "ZO Slim", "Bold", ASCII | {0xA0, 0x2013, 0x2212, 0xD7}, ["kern", "tnum", "lnum"], {"wdth": 80, "wght": 700})
 

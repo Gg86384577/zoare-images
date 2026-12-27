@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { phone } from "./phone.mjs";
+import { kinds } from "./shopwalk.mjs";
 
 const inside = async (o) => { const p = phone(o); await p.boot({}); await p.act("demoLogin", { way: "line" }); await p.boot({}); return p; };
 const cart = (p, line = "jp") => p.view("cart", { line });
@@ -41,8 +42,7 @@ test("購物車最下面那顆按鈕：還沒到門檻寫「再挑幾件」、�
   await p.act("tier", { id: "none" }); await p.act("cartDrop", { id: "p070", qty: 4 }); await p.act("cartAdd", { id: "p031", qty: 3 });
   h = cart(p).hero; assert.match(h.more, /^再挑 NT\$[\d,]+$/); assert.equal(h.need - h.have, Number(h.more.replace(/\D/g, "")));
   // 女裝每款 2 件：差一件的是哪一款，就去那一頁
-  const v = p.view("wproduct", { id: "w02" });
-  await p.act("cartAdd", { id: "w02", qty: 1, variant: v.key || `${v.colors[0].name}／${v.sizes[0].name}` });
+  await p.act("cartAdd", { id: "w02", qty: 1, variant: kinds(p.view("wproduct", { id: "w02" }))[0] });
   h = cart(p, "women").hero; assert.deepEqual([h.more, h.moreId], ["補到 2 件", "w02"]);
   assert.deepEqual(p.errors(), []);
   p.off();
@@ -120,8 +120,7 @@ test("待付款的可以取消；補運費開好單就等他付；選寄法會�
 
 test("女裝同一款不同顏色尺寸分開記；代購照款式記，每人限幾個守得住", async () => {
   const p = await inside();
-  const w = p.view("wproduct", { id: "w03", color: "", size: "", picks: [] }), pick = (i) => p.view("wproduct", { id: "w03", color: w.colors[i].id, size: w.sizes[0].id, picks: [] }).key;
-  for (const i of [0, 1]) await p.act("cartAdd", { id: "w03", qty: 1, variant: pick(i) });
+  for (const variant of kinds(p.view("wproduct", { id: "w03" })).slice(0, 2)) await p.act("cartAdd", { id: "w03", qty: 1, variant });
   assert.equal(goods(cart(p, "women")).length, 2);
   assert.equal(cart(p, "women").ok, true);
   const d = p.view("dproduct", { id: "d02" });

@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
     OpBox(r.op); V(3, Modifier.weight(1f)) { T(r.name, tWord.bold); T(r.text, tTiny, Ink2) }; V(2, align = Alignment.End) { Price(r.price, 24); T(r.gain, tTiny, Ink2, max = 1) }
 }
 /** 公式的記號：「×1.4」「+60」「30%」 */
-@Composable fun OpBox(op: String) = Box(Modifier.size(58.dp, 46.dp).round(Shelf, 14).padding(horizontal = 5.dp).clearAndSetSemantics {}, Alignment.Center) { T(op, fat(19), max = 1, shrink = 0.55f) }
+@Composable fun OpBox(op: String) = Box(Modifier.size(58.dp, 46.dp).round(Shelf).padding(horizontal = 5.dp).clearAndSetSemantics {}, Alignment.Center) { T(op, fat(19), max = 1, shrink = 0.55f) }
 
 /** 改一個平台的手續費 */
 @Composable fun PlatSheet(id: String, close: () -> Unit) {
@@ -93,7 +93,7 @@ fun short(v: Double): String { val r = (v * 100).roundToInt() / 100.0; return if
 @Composable fun NumStep(value: Double, step: Double, max: Double, text: String, label: String, min: Double = 0.0, back: Color = Shelf, on: Boolean = true, change: (Double) -> Unit) {
     Tick(value); fun set(v: Double) { val n = (v.coerceIn(min, max) * 100).roundToInt() / 100.0; if (n != value) change(n) }
     @Composable fun side(icon: String, on: Boolean, say: String, by: Double) = Box(Modifier.size(44.dp).holds(on) { set(value + by) }.press(on, deep = 0.9f) { set(value + by) }.semantics { contentDescription = "$label$say" }, Alignment.Center) { Ico(icon, 16, if (on) Ink else Ink.copy(alpha = 0.3f), bold = true) }
-    Row(Modifier.round(back, 14).semantics { stateDescription = text }, verticalAlignment = Alignment.CenterVertically) { side("minus", on && value > min, "減少", -step); Box(Modifier.widthIn(min = 58.dp), Alignment.Center) { T(text, tWord.bold.even, max = 1) }; side("plus", on && value < max, "增加", step) }
+    Row(Modifier.round(back).semantics { stateDescription = text }, verticalAlignment = Alignment.CenterVertically) { side("minus", on && value > min, "減少", -step); Box(Modifier.widthIn(min = 58.dp), Alignment.Center) { T(text, tWord.bold.even, max = 1) }; side("plus", on && value < max, "增加", step) }
 }
 
 // ---------- 我的公式 ----------
@@ -210,7 +210,7 @@ fun short(v: Double): String { val r = (v * 100).roundToInt() / 100.0; return if
     @Composable fun side(icon: String, on: Boolean, by: Double, say: String) = Box(Modifier.size(52.dp).alpha(if (on) 1f else 0.35f).holds(on) { to(it.value + by) }.press(on, deep = 0.92f) { to(it.value + by) }.background(Paper, CircleShape).semantics { contentDescription = "${it.label}$say" }, Alignment.Center) { Ico(icon, 21, bold = true) }
     V(8, mod) {
         T(it.label, tWord.bold, mod = Modifier.clearAndSetSemantics {})
-        Column(Modifier.fillMaxWidth().round(Shelf, 16).then(if (bad != null) Modifier.border(2.dp, StampRed, RoundedCornerShape(Round.tile)) else Modifier).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().round(Shelf).then(if (bad != null) Modifier.border(2.dp, StampRed, RoundedCornerShape(Round.tile)) else Modifier).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 14.dp), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
                 side("minus", it.value > it.min, -it.step, "減少")
                 Row(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) { if (it.mode == "plus") T("NT$", slim(20), mod = Modifier.alignByBaseline(), max = 1); T(if (it.mode == "plus") comma(it.value.toInt()) else short(it.value) + if (it.mode == "margin") "%" else "", fat(52), mod = Modifier.alignByBaseline(), max = 1, shrink = 0.7f); if (it.mode == "times") T("倍", ming(19), mod = Modifier.alignByBaseline(), max = 1) }

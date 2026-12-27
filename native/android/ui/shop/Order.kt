@@ -180,7 +180,7 @@ import tw.zoare.mall.brain.*
     else Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), Arrangement.spacedBy(14.dp)) { if (r.k.isNotEmpty()) T(r.k, tWord, Ink2, Modifier.width(50.dp).alignByBaseline()); T(r.v, tWord.semi, mod = Modifier.weight(1f).alignByBaseline()) }
 }
 @Composable fun CopyButton(name: String, text: String, back: Color = Paper) { val shell = LocalShell.current; val go = buzz()
-    Box(Modifier.press { go(HapticFeedbackType.Confirm); shell.copy(text, "已複製$name") }.heightIn(min = 46.dp).background(back, RoundedCornerShape(Round.button)).border(1.dp, Hair2, RoundedCornerShape(Round.button)).padding(horizontal = 16.dp).semantics { contentDescription = "複製$name" }, Alignment.Center) { T("複製", tWord.bold, max = 1) }
+    Box(Modifier.press { go(HapticFeedbackType.Confirm); shell.copy(text, "已複製$name") }.heightIn(min = 46.dp).background(back, RoundedCornerShape(Round.field)).border(1.dp, Hair2, RoundedCornerShape(Round.field)).padding(horizontal = 16.dp).semantics { contentDescription = "複製$name" }, Alignment.Center) { T("複製", tWord.bold, max = 1) }
 }
 /** 訂單編號：點一下複製 */
 @Composable fun OrderNo(id: String) { val shell = LocalShell.current; H(7, Modifier.press { shell.copy(id, "已複製訂單編號") }.heightIn(min = 44.dp).semantics { contentDescription = "複製訂單編號 $id" }) { T(id, slim(14), under = true, max = 1); Ico("copy", 15) } }

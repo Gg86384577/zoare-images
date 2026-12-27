@@ -3,12 +3,12 @@
 //   Good＝一般的商品｜Dress＝女裝的一件（直的照片、細字）｜Ware(item) 自己看是哪一區，畫對的那一種｜Mini＝橫著滑的小張
 // 樣式在 css/home.css；寫什麼字在 data/front.js、data/cardline.js。
 import { html } from "../core/dom.js";
-import { nt, mdTw } from "../core/format.js";
+import { nt } from "../core/format.js";
 import { Shot, hasCut } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { priceOf, vipSave, dgLimitText, dgState, badgeOf } from "../data/rules.js";
 import { listName, dgWhat } from "../data/front.js";
-import { cardLine } from "../data/cardline.js";
+import { cardLine, untilOf, dgTime } from "../data/cardline.js";
 import { clothDots } from "../data/cloth.js";
 import { sizesText, sizeShort } from "../data/size.js";
 import { openItem, tierNow, Countdown } from "./parts.js";
@@ -46,15 +46,12 @@ export function DgCost(item) {
   return html`<span class=${`hm-dg ${item.dg.mode === "self" ? "is-fee" : ""}`}><span><em>${what}</em>${Yen(priceOf(item), { size: 22 })}</span><small>${tight([note, dgLimitText(item)].filter(Boolean).join("・"))}</small></span>`;
 }
 
+/** 寫什麼時間在 data/cardline.js（手機原生版同一份）；要倒數的在這裡會跳 */
+const clock = (x) => x.text ?? Countdown(x.at, { prefix: x.lead, done: x.done });
 /** 收單時間：三天內倒數，更久的寫日期（台灣時間） */
-export const until = (t, now = Date.now()) => (t - now > 3 * 86400000 ? `${mdTw(t)} 收單` : Countdown(t, { prefix: "剩 " }));
+export const until = (t, now) => clock(untilOf(t, now));
 /** 代購現在能不能買，寫在品名上面那一行 */
-export function dgWhen(item, now = Date.now()) {
-  const s = dgState(item, now), { openAt, closeAt } = item.dg || {};
-  if (s === "closed") return "已結單";
-  if (s === "soon") return item.quote || !openAt ? "價格公布後開放" : openAt - now > 3 * 86400000 ? `${mdTw(openAt)} 開放` : Countdown(openAt, { prefix: "再 ", done: "開放了" });
-  return closeAt ? until(closeAt, now) : "隨時可以買";
-}
+export const dgWhen = (item, now) => clock(dgTime(item, now));
 
 /* ---------------------------------------------------------------- 卡片 */
 

@@ -81,8 +81,8 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
 @Composable private fun UnitGroup(n: Int, shot: Shot?) {
     if (n <= 12 && shot != null) {
         val cols = if (n > 6) ceil(n / 2.0).toInt() else n; val side = if (n == 1) 58.dp else minOf(38f, 230f / maxOf(1, cols)).dp
-        V(4, Modifier.round(Shelf, 12).padding(8.dp)) { for (r in 0 until (n + cols - 1) / cols) H(3) { for (c in 0 until minOf(cols, n - r * cols)) Pic(shot, side, shadow = false, mod = Modifier.size(side)) } }
-    } else H(8, Modifier.round(Shelf, 12).padding(horizontal = 16.dp, vertical = 12.dp)) { Ico("box", 22); T("$n", fat(24)) }
+        V(4, Modifier.round(Shelf).padding(8.dp)) { for (r in 0 until (n + cols - 1) / cols) H(3) { for (c in 0 until minOf(cols, n - r * cols)) Pic(shot, side, shadow = false, mod = Modifier.size(side)) } }
+    } else H(8, Modifier.round(Shelf).padding(horizontal = 16.dp, vertical = 12.dp)) { Ico("box", 22); T("$n", fat(24)) }
 }
 @Composable private fun PoolPart(p: Product.PoolPart) = V(14, Modifier.fillMaxWidth()) {
     val shell = LocalShell.current
@@ -112,60 +112,6 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
         Box { Tile(x.shot, 104.dp, 9.dp); if (on) Box(Modifier.matchParentSize().border(2.dp, Ink, RoundedCornerShape(Round.tile))) }
         T(x.name, tTiny, max = 2); T(nt(x.n), slim(13), max = 1)
     }
-}
-
-// ---------- 女裝批發 ----------
-/** 女裝商品頁：大圖 → 品名、價格、規格 → 尺寸表 → 選顏色和尺寸（可以加好幾種）→ 其他款式 */
-@Composable fun LookView(id: String) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    var color by remember(id) { mutableStateOf("") }; var size by remember(id) { mutableStateOf("") }; val picks = remember(id) { mutableStateListOf<Pair<String, Int>>() }; val wide = (maxWidth - Side * 2).value.toInt()
-    Load<Maybe<Look>>("wproduct", argsOf("id" to id, "color" to color, "size" to size, "picks" to picks.map { (k, n) -> mapOf("key" to k, "n" to n) }, "w" to wide)) { m ->
-        val l = m.it; if (l == null) Gone(m.gone ?: "") else LookBody(l, { color = it }, { size = it }, picks)
-    }
-}
-@Composable private fun LookBody(m: Look, tint: (String) -> Unit, fit: (String) -> Unit, picks: MutableList<Pair<String, Int>>) {
-    val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }
-    fun change(key: String, n: Int) { val i = picks.indexOfFirst { it.first == key }; if (n <= 0) { if (i >= 0) picks.removeAt(i) } else if (i >= 0) picks[i] = key to n else picks += key to n }
-    fun add() {
-        val list = picks.toList(); val n = list.sumOf { it.second }; if (n <= 0) return
-        shell.scope.launch {
-            for ((k, q) in list) if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to q, "variant" to k)) == null) return@launch
-            shell.flight = m.shots.firstOrNull(); shell.say("已加入 $n 件", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "women")) }; picks.clear()
-        }
-    }
-    ProductPage(m.id, m.title, m.series, m.by, "women", m.shots, m.pg, m.fav, m.share, tall = 455.dp,
-        foot = {
-            val q = m.quoteAsk
-            if (q != null) V(9, Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 12.dp, bottom = 10.dp)) { T(m.cta.note, tNote.semi); Btn(m.cta.label, Kind.LINE, icon = "chat", tall = true, wide = true) { ask = q } }
-            else BuyBar(m.cta.note, if (m.n > 0) m.cta.sum else null, m.cta.label, m.cta.ok, add = { add() })
-        },
-        first = {
-            if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "件", mod = Modifier.weight(1f)); m.vip?.let { v -> SideNote(v.title, v.text, if (v.go) { { shell.go("member") } } else null) } }
-            else m.quote?.let { V(6) { T("私訊報價", ming(27)); T(it, tWord, Ink2) } }
-            SpecTable(m.rows, Modifier.padding(top = 4.dp)) { ask = m.ask }
-        }) {
-        m.chart?.let { ChartPart(m, it) }
-        Part("選顏色和尺寸", sub = "一次加一種，可以加好幾種", mod = Modifier.spot("s2")) {
-            PickGroup("顏色", m.colors, m.color, tint); PickGroup("尺寸", m.sizes, m.size, fit)
-            Btn(m.combo, icon = "plus", wide = true, on = m.ready) { if (m.key.isNotEmpty()) change(m.key, (picks.firstOrNull { it.first == m.key }?.second ?: 0) + 1) }
-            if (picks.isNotEmpty()) Column { for ((k, n) in picks) key(k) { H(10, Modifier.fillMaxWidth().padding(vertical = 10.dp)) { T(k, tWord.bold, mod = Modifier.weight(1f), max = 2); Counter(n, "件", true, n < 999, 44.dp, "件", of = k) { d -> change(k, n + d) } }; Hair() } }
-            V(9, Modifier.fillMaxWidth().padding(top = 4.dp)) { T(m.rule.title, tWord); Bar(m.rule.pct, 10.dp, if (m.rule.ok) shell.theme["alt"].vivid else Ink); T(m.rule.text, if (m.rule.ok) tWord.bold else tWord) }
-        }
-        if (m.more.isNotEmpty()) V(14) { Head("其他款式", more = "看全部") { shell.toTab("browse", argsOf("line" to "women", "cat" to "")) }; CardShelf(m.more, "more") }
-    }
-    ask?.let { LineSheet(it) { ask = null } }
-}
-@Composable private fun PickGroup(name: String, list: List<Named>, at: String, pick: (String) -> Unit) = V(6, Modifier.fillMaxWidth()) { T(name, tWord.bold); Flow { for (x in list) Chip(x.name, x.id == at) { pick(x.id) } } }
-@Composable private fun Letter(t: String, side: Int) = Box(Modifier.size(side.dp).background(Shelf, CircleShape), Alignment.Center) { T(t, slim(side * 0.56), max = 1) }
-@Composable private fun ChartPart(m: Look, c: Look.Chart) = Part("尺寸表", sub = "衣服平放量的，單位公分", mod = Modifier.spot("s1")) {
-    c.draw?.let { Garment(it) }
-    Column {
-        H(8, Modifier.fillMaxWidth().padding(vertical = 11.dp)) { T("尺寸", tNote.bold, mod = Modifier.width(74.dp)); for (k in c.cols) Row(Modifier.weight(1f), Arrangement.spacedBy(5.dp, Alignment.End), Alignment.CenterVertically) { if (k.letter.isNotEmpty()) Letter(k.letter, 19); T(k.k, tNote.semi, mod = Modifier.weight(1f, false), max = 1, shrink = 0.7f) } }
-        for (r in c.rows) { Hair(); H(8, Modifier.fillMaxWidth().padding(vertical = 11.dp).clearAndSetSemantics { contentDescription = "${r.size}：" + c.cols.zip(r.v).joinToString("、") { (a, b) -> "${a.k} $b" } }) { T(r.size, tWord.bold, mod = Modifier.width(74.dp), max = 1, shrink = 0.7f); for (v in r.v) T(v, fat(19), mod = Modifier.weight(1f), max = 1, shrink = 0.7f, align = TextAlign.End) } }
-        Hair()
-    }
-    V(9) { for (h in c.how) H(9, Modifier.semantics(mergeDescendants = true) {}) { Letter(h.letter, 21); T(h.k, tNote.bold, mod = Modifier.width(52.dp)); T(h.text, tNote, Ink2, Modifier.weight(1f)) } }
-    T(buildAnnotatedString { c.foot.forEachIndexed { i, x -> if (i == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(x) } else append(x) } }, tNote, Ink2)
-    if (m.chartRows.isNotEmpty()) SpecTable(m.chartRows)
 }
 
 // ---------- 各國代購 ----------

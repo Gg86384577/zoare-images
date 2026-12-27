@@ -79,7 +79,7 @@ import kotlin.math.hypot
     }
 
 /** 黃色小框：VIP 價、代購先付什麼 */
-@Composable fun SideNote(title: String, text: String, go: (() -> Unit)? = null) = H(8, Modifier.then(if (go != null) Modifier.press(run = go) else Modifier).round(LocalShell.current.theme["lemon"].soft, 14).padding(horizontal = 13.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}) {
+@Composable fun SideNote(title: String, text: String, go: (() -> Unit)? = null) = H(8, Modifier.then(if (go != null) Modifier.press(run = go) else Modifier).round(LocalShell.current.theme["lemon"].soft).padding(horizontal = 13.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}) {
     V(2) { T(title, tWord.bold, max = 1); T(text, tTiny, max = 1) }
     if (go != null) Ico("chev-r", 11, bold = true)
 }
@@ -120,8 +120,8 @@ import kotlin.math.hypot
 @Composable fun CartTool() {
     val shell = LocalShell.current; val n = (shell.badges["cart"] ?: 0).coerceAtLeast(0)
     Box {
-        RoundIcon("cart", "購物車，$n 樣") { shell.toTab("cart") }
-        if (n > 0) T("$n", slim(11), Paper, Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).background(StampRed, CircleShape).padding(horizontal = 5.dp, vertical = 1.dp).clearAndSetSemantics {}, max = 1)
+        RoundIcon("bag", "購物車，$n 樣") { shell.toTab("cart") }
+        if (n > 0) T("$n", slim(11), Paper, Modifier.align(Alignment.TopEnd).offset((-2).dp, 3.dp).background(StampRed, CircleShape).padding(horizontal = 5.dp, vertical = 1.dp).clearAndSetSemantics {}, max = 1)
     }
 }
 /** 右上角：購物車、分享、收藏 */

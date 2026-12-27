@@ -43,7 +43,7 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
         Column {
             if (g.part.isNotEmpty()) { T(g.part, ming(27), mod = Modifier.semantics { heading() }); T(g.text, tBody, Ink2, Modifier.padding(top = 8.dp)) }
             g.held?.let { h -> Btn(h.go, Kind.SOFT, Modifier.padding(top = 18.dp), "list") { held = h } }
-            V(22, Modifier.padding(top = 28.dp)) { for (x in g.what) H(14, Modifier.semantics(mergeDescendants = true) {}) { Box(Modifier.size(44.dp).round(Shelf, 14), Alignment.Center) { Ico(x.icon, 21) }; V(2, Modifier.weight(1f)) { T(x.title, ming(18)); T(x.text, tNote, Ink2) } } }
+            V(22, Modifier.padding(top = 28.dp)) { for (x in g.what) H(14, Modifier.semantics(mergeDescendants = true) {}) { Box(Modifier.size(44.dp).round(Shelf), Alignment.Center) { Ico(x.icon, 21) }; V(2, Modifier.weight(1f)) { T(x.title, ming(18)); T(x.text, tNote, Ink2) } } }
             if (g.demo) EyeLink("示範：用 VIP 身分看看", Modifier.padding(top = 20.dp)) { shell.scope.launch { shell.ask<Told>("demoVip")?.let { shell.say(it.text, "eye") } } }
         }
     }
@@ -78,7 +78,7 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
             s.news?.let { n -> NoteLine("bag", "lemon", n.title, n.text) { shell.go("plusone", argsOf("by" to "buyer")) } }
             s.cut?.let { c -> NoteLine("alert", "pink", c.title, c.text) }
             s.need?.let { NeedPart(it) }
-            s.wait?.let { w -> H(14, Modifier.fillMaxWidth().press { shell.go("order", argsOf("id" to w.order)) }.round(Shelf, 20).padding(14.dp).semantics(mergeDescendants = true) {}) { H(6) { for (x in w.shots) Thumb(x, 44.dp, Paper) }; V(2, Modifier.weight(1f)) { T(w.title, tWord.bold); T(w.text, tNote, Ink2) }; Ico("chev-r", 14, Ink2, bold = true) } }
+            s.wait?.let { w -> H(14, Modifier.fillMaxWidth().press { shell.go("order", argsOf("id" to w.order)) }.round(Shelf).padding(14.dp).semantics(mergeDescendants = true) {}) { H(6) { for (x in w.shots) Thumb(x, 44.dp, Paper) }; V(2, Modifier.weight(1f)) { T(w.title, tWord.bold); T(w.text, tNote, Ink2) }; Ico("chev-r", 14, Ink2, bold = true) } }
         }
         s.list?.let { l -> Part("我上架的商品", sub = l.sub.ifEmpty { null }) {
             l.none?.let { n -> Panel0(gap = 5.dp) { T(n.title, ming(18)); T(n.text, tNote, Ink2) } }
@@ -87,7 +87,7 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
     }
     Asks(take, close = { take = null }) { shell.scope.launch { shell.ask<Took>("takeOver")?.let { r -> shell.say(r.text, if (r.ok) "check" else "alert") } } }
 }
-@Composable private fun Nums0(n: Mall.Nums, mod: Modifier) = Row(mod.fillMaxWidth().round(Paper.copy(alpha = 0.55f), 18).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun Nums0(n: Mall.Nums, mod: Modifier) = Row(mod.fillMaxWidth().round(Paper.copy(alpha = 0.55f)).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
     @Composable fun RowScope.one(label: String, v: @Composable () -> Unit) = Column(Modifier.weight(1f).padding(horizontal = 4.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { v(); T(label, tTiny.medium, max = 1) }
     @Composable fun line() = Box(Modifier.size(1.dp, 40.dp).background(Ink.copy(alpha = 0.16f)))
     one("款在賣") { Roll(n.on, fat(27)) }; line(); one("件喊單") { Roll(n.pieces, fat(27)) }; line(); one("預估利潤") { Price(n.profit, 27) }

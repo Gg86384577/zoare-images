@@ -78,6 +78,9 @@ export function coverName(item) {
   return first === "三麗鷗" && item.series !== first && tail.includes(item.series) ? tail : s.trim();
 }
 
+/** 每一頁最後那隻小貓旁邊的字（首頁、逛逛） */
+export const WISH_SAY = { title: ["找不到", "想要的？"], text: ["想要什麼、大概幾個，", "找到了就通知你。"], go: "許願" };
+
 /** 女裝幾乎每一件都寫「冬季」，整排看過去都一樣：列表上不寫，直接從款式開始 */
 const SEASON = /^(?:冬季|秋冬|春夏|夏季|春季|秋季)\s*(?=.{5})/;
 

@@ -93,7 +93,7 @@ function proxy() {
 function women() {
   const items = listItems({ line: "women", sort: "new" }), looks = listItems({ line: "women", sort: "hot" });
   const front = looks.find((it) => it.id === "w03") || looks.find((it) => !it.quote) || looks[0];
-  return { min: WOMEN_MIN, front: front ? card(front, { hint: false }) : null, items: items.map((it) => ({ ...card(it), priced: !it.quote })) };
+  return { min: WOMEN_MIN, front: front ? card(front, { hint: false }) : null, items: items.map((it) => card(it)) };
 }
 
 export function home({ line } = {}) {

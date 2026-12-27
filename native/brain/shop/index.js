@@ -12,12 +12,12 @@ import { notes } from "../../../app/js/data/notes.js";
 import { ASK_OLD } from "../../../app/js/data/who.js";
 import { seller } from "../../../app/js/data/seller.js";
 import { prefs, colorOf, choicesOf, setColor } from "../../../app/js/data/prefs.js";
-import { bookOf } from "../../../app/js/data/palette.js";
+import { bookOf, sheetsOf } from "../../../app/js/data/palette.js";
 import { parseStart, startSay } from "../../../app/js/data/startlink.js";
 import { zoneSay } from "../../../app/js/data/linezone.js";
 import { LINE_ID, lineUrl } from "../../../app/js/shop/lineapp.js";
 import { home, homeActs } from "./home.js";
-import { browse, browseStart } from "./browse.js";
+import { browse, browseStart, sifting } from "./browse.js";
 import { product, productActs } from "./product.js";
 import { dproduct } from "./dproduct.js";
 import { wproduct } from "./wproduct.js";
@@ -46,10 +46,10 @@ import { glance, glanceSync, glanceTo } from "./glance.js";
 import { mallview } from "../../../app/js/data/mallsync.js";
 import { tint } from "../tint.js";
 
-/** 這個客人選的顏色：Swift 用的是一般的 #rrggbb */
+/** 這個客人選的顏色：手機用的是一般的 #rrggbb。sheets＝三區各一張紙 { paper 紙, ink 紙上挖空的字, tint 很淡的底, text 紙上的字 } */
 function theme() {
-  const id = colorOf("shop"), v = bookOf(id, "shop");
-  return { id, choices: choicesOf(), v };
+  const id = colorOf("shop");
+  return { id, choices: choicesOf(), v: bookOf(id, "shop"), sheets: sheetsOf(id) };
 }
 /** 下面那排的小數字；-1＝那一個先不放（不賣方案的 app，不能開商城的人沒有「我的商城」） */
 const tabs = () => ({ cart: cartCount(), me: unreadWishes().length, mall: mallShown() ? 0 : -1 });
@@ -90,7 +90,7 @@ async function boot({ start = "" } = {}) {
 }
 
 host({
-  views: { theme, tabs, glance, line, home, browse, browseStart, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, tint, ...whoViews },
+  views: { theme, tabs, glance, line, home, browse, browseStart, sifting, product, dproduct, wproduct, cart, checkout, paid, orders, order, fee, pools, pool, me, member, wish, help, face, picture, looks, lock, mall, mallStart, storefront, storeItem, reasons, share, link, library, locked, sources, formulas, formula, formulaPick, platform, how, listing, sizeForm, measure, plusone, mallset, decorate, decoFace, ownForm, ownSay, tint, ...whoViews },
   acts: {
     ...homeActs, ...productActs, ...cartActs, ...checkoutActs, ...orderActs, ...meActs, ...memberActs, ...wishActs, ...mallActs, ...storeActs, ...libraryActs, ...formulaActs, ...listingActs, ...plusActs, ...mallsetActs, ...decorateActs, ...ownActs, ...whoActs,
     color: ({ id }) => { setColor("shop", id); },

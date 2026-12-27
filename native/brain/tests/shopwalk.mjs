@@ -5,6 +5,18 @@ import assert from "node:assert/strict";
 
 const LOOKS = ["select", "macaron", "story", "fair", "board", "soda", "library", "honey"];
 
+/** 女裝商品頁上每一種「顏色・尺寸」的名字，從上到下、從左到右 */
+export const kinds = (m) => m.plan.rows.flatMap((r) => (r.key ? [r.key] : r.cells.map((c) => c.key)));
+
+/** 逛逛：每一種排法、每一組篩選的第一個、分類的前三個、找不到、帶著條件來 */
+async function goods(see, line) {
+  const m = see("browse"), all = see("sifting"); assert.ok(m.items.length && m.shelf.list.length && all.groups.length, line);
+  for (const s of m.sorts) see("browse", { sort: s.id });
+  for (const c of m.shelf.list.slice(0, 3)) see("browse", { [m.shelf.key]: c.id });
+  for (const g of all.groups) { const x = { [g.key]: g.opts.find((o) => o.n).id }; assert.ok(see("browse", x).chosen.length, g.key); see("sifting", x); }
+  for (const x of [{ q: "沒有這種東西" }, { q: "沒有這種東西", stock: "now", tone: "blue", price: "0-1" }, { q: "外套" }]) { see("browse", x); see("sifting", x); }
+}
+
 /** 逛、買、訂單、會員、通知。plans＝這個 app 賣不賣會員方案 */
 export async function walkShop(p, see, { plans = true } = {}) {
   const all = () => {
@@ -16,16 +28,16 @@ export async function walkShop(p, see, { plans = true } = {}) {
   all();
   for (const x of [{}, { why: "登入過期了", say: "" }, { offline: "連不上" }]) see("cover", x);
   for (const way of ["google", "apple", "line"]) { await p.act("demoLogin", { way }); await p.boot(); for (const n of ["me", "notes", "ways", "privacy", "leave"]) see(n); if (way !== "line") { await p.act("signIn", { way: "line", want: "join" }); see("ways"); see("notes"); } }
-  for (const line of ["jp", "women", "daigou"]) { await p.act("line", { line }); see("home"); see("browse"); see("browse", { q: "沒有這種東西" }); }
+  for (const line of ["jp", "women", "daigou"]) { await p.act("line", { line }); see("home"); await goods(see, line); }
   for (const x of see("pools").parts.flatMap((b) => b.list).slice(0, 12)) see("pool", { id: x.id });
   for (const id of ["p031", "p046", "p079", "p035", "p006"]) { see("product", { id }); see("product", { id, qty: 24, small: true }); }
   for (const id of ["d01", "d02", "d03", "d04", "d05", "d06"]) { const m = see("dproduct", { id }); for (const x of m.modes || []) see("dproduct", { id, mode: x.id }); if (m.variants) see("dproduct", { id, fresh: false, picks: Object.fromEntries(m.variants.slice(0, 2).map((v) => [v.id, 1])) }); }
-  for (let i = 1; i <= 19; i++) { const id = `w${String(i).padStart(2, "0")}`, m = see("wproduct", { id }), color = m.colors?.[0]?.id, size = m.sizes?.[0]?.id; if (!color && !size) continue; const c = see("wproduct", { id, color: color || "", size: size || "" }); see("wproduct", { id, color: color || "", size: size || "", picks: [{ key: c.key, n: 2 }] }); }
+  for (let i = 1; i <= 19; i++) { const id = `w${String(i).padStart(2, "0")}`, m = see("wproduct", { id }), keys = kinds(m); assert.ok(keys.length, id); for (const n of [1, 2]) see("wproduct", { id, picks: [{ key: keys[0], n }] }); see("wproduct", { id, picks: keys.slice(0, 3).map((key) => ({ key, n: 1 })) }); }
   // 購物車放東西、換三種會員身分、加方案，再看一輪
   await p.act("cartAdd", { id: "p031", qty: 6 }); await p.act("cartAdd", { id: "p079", qty: 12 }); await p.act("cartAdd", { id: "p046", qty: 12 }); see("cart");
   for (const id of ["none", "vip", "gen"]) { await p.act("tier", { id }); all(); }
   const d = p.view("dproduct", { id: "d03" }); await p.act("cartAdd", { id: "d03", qty: 1, variant: d.variants[0].id, mode: d.mode });
-  const w = p.view("wproduct", { id: "w03" }), k = p.view("wproduct", { id: "w03", color: w.colors[0].id, size: w.sizes[0].id }).key; await p.act("cartAdd", { id: "w03", qty: 2, variant: k });
+  await p.act("cartAdd", { id: "w03", qty: 2, variant: kinds(p.view("wproduct", { id: "w03" }))[0] }); see("wproduct", { id: "w03" });
   if (plans) await p.act("takePlans", { tier: "vip", pack: "" }); else await assert.rejects(p.act("takePlans", { tier: "vip", pack: "" }));
   all();
 }

@@ -21,7 +21,8 @@ struct Sheen: Equatable { var soft: Color, vivid: Color, ink: Color }
 /// 客人選的那一套顏色。大腦（app/js/data/palette.js）配好五頁，這裡只是換成 SwiftUI 的顏色
 struct Theme: Equatable {
     struct Choice: Decodable, Equatable, Identifiable { var id: String, name: String, bg: String, ink: String }
-    struct Raw: Decodable { var id: String, choices: [Choice], v: [String: String] }
+    /// sheets：商城三區各一張紙（QBI bot 沒有）
+    struct Raw: Decodable { var id: String, choices: [Choice], v: [String: String], sheets: [String: [String: String]]? }
 
     var id: String, choices: [Choice]
     private var pages: [String: Sheen]

@@ -1,0 +1,109 @@
+package tw.zoare.mall
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+// 商品卡（老闆 12/27 看過的樣子）：女裝是直的照片、細字；批發是方的、代購是寬的。尺寸跟網頁版 app/css/home.css 的 .hm-dr、.hm-it 一樣
+
+/** 小一點的手機：字、間隔都收一點 */
+val slimmer: Boolean @Composable @ReadOnlyComposable get() = LocalRoom.current < 375.dp
+/** 女裝的細明體，不管現在在哪一區都是（首頁的女裝那一段、別頁的推薦） */
+@Composable @ReadOnlyComposable fun thin(size: Number) = cutOf("thin", size).copy(letterSpacing = 0.03.em)
+@Composable @ReadOnlyComposable fun play(size: Number) = cutOf("play", size)
+/** 小字的行高照字的大小算 */
+private fun line(size: Number, tall: Number) = tNote.sized(size.toFloat().sp).copy(lineHeight = tall.toFloat().sp)
+
+/** 顏色的小圓點。c 有兩個色碼的（上半身、袖子不同色）一邊一半 */
+@Composable fun ClothDot(c: String, size: Dp = 12.dp, mod: Modifier = Modifier) = Canvas(mod.size(size)) {
+    val two = c.split(" ").map(::hex); val r = this.size.minDimension / 2; val ring = 0.75.dp.toPx()
+    if (two.size < 2) drawCircle(two[0], r) else clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, this@Canvas.size)) }) { drawRect(two[0], size = Size(r, r * 2)); drawRect(two[1], Offset(r, 0f), Size(r, r * 2)) }
+    drawCircle(Color.Black.copy(alpha = 0.22f), r - ring / 2, style = Stroke(ring))
+}
+/** 品名：換行換在詞中間；旁白、找字用完整的名字 */
+@Composable private fun Named0(c: Card, style: androidx.compose.ui.text.TextStyle, color: Color, mod: Modifier = Modifier, least: Dp = 0.dp) = T(c.nice, style, color, mod.heightIn(min = least).clearAndSetSemantics { contentDescription = c.name }, max = 2)
+
+/** 價格一行：NT$ 小小的、數字、VIP 價。字放很大的時候 VIP 價換到下一行 */
+@Composable fun CostLine(cost: Cost, thin: Boolean, size: Float, mod: Modifier = Modifier, what: String? = null, color: Color = hex("#211a16")) {
+    val small = slimmer; val loose = LocalDensity.current.fontScale > 1.12f; val n = cost.n
+    val say = if (n == null) cost.words ?: "" else (what?.let { "$it " } ?: "") + nt(n) + (cost.vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
+    @Composable fun money(at: Modifier) = Row(at) {
+        if (what != null) T(what, line(13, 20).semi, color, Modifier.alignByBaseline().padding(end = 5.dp), max = 1)
+        T("NT$", line(if (thin) 11.5 else 12, 18).medium, color, Modifier.alignByBaseline().padding(end = 2.dp), max = 1)
+        T(comma(n ?: 0), cutOf(if (thin) "play" else "fat", if (small) size - 1 else size), color, Modifier.alignByBaseline(), max = 1)
+    }
+    @Composable fun vip(at: Modifier) { cost.vip?.let { T("VIP ${nt(it)}", line(if (small) 12 else 12.5, 18).medium.even, Bark, at, max = 1, shrink = 0.85f) } }
+    Box(mod.heightIn(min = 26.dp).clearAndSetSemantics { contentDescription = say }, Alignment.CenterStart) {
+        if (n == null) T(cost.words ?: "", if (thin) thin(16) else cutOf("song", 17), if (thin) Bark else color, max = 1)
+        else if (loose) Column { money(Modifier); vip(Modifier) } else Row(horizontalArrangement = Arrangement.spacedBy(if (small) 6.dp else 8.dp)) { money(Modifier.alignByBaseline()); vip(Modifier.alignByBaseline()) }
+    }
+}
+
+/** 女裝的一件：照片整張放（直的）、品名、價格、顏色和尺寸 */
+@Composable fun DressCard(c: Card, spot: String, mod: Modifier = Modifier) = CardLink(c, spot, mod) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.75f).background(Cloth).zoomFrom("$spot/${c.id}")) { Pic(c.shot, 200.dp, mod = Modifier.fillMaxSize()); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd)) }
+        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 2.dp)) {
+            Named0(c, thin(15.5).copy(lineHeight = 23.sp), hex("#2b231f"), Modifier.padding(top = 12.dp))
+            Spacer(Modifier.weight(1f)); CostLine(c.price, true, 21f, Modifier.padding(top = 5.dp))
+            H(9, Modifier.padding(top = 6.dp).heightIn(min = 18.dp)) {
+                if (c.dots.isNotEmpty()) H(5) { for (d in c.dots) ClothDot(d) }
+                if (c.more > 0) T(if (c.dots.isEmpty()) "${c.more} 色" else "＋${c.more} 色", line(12.5, 18), Dusk, max = 1)
+                if (c.size != null) T(c.size, line(12.5, 18), Dusk, Modifier.weight(1f, false), max = 1)
+            }
+        }
+    }
+}
+/** 收藏過的：照片角落一顆小小的心 */
+@Composable private fun FavDot(mod: Modifier) = Ico("heart", 15, Ink, mod.padding(10.dp).semantics { contentDescription = "已收藏" }, fill = true)
+
+/** 商品圖的格子：去背的放在淡淡的底上，有背景的照片整張放、不裁 */
+@Composable private fun WareTile(c: Card, spot: String, wide: Boolean, mod: Modifier) = Box(mod.aspectRatio(if (wide) 4f / 3f else 1f).clip(RoundedCornerShape(4.dp)).background(Shelf).then(if (c.gone) Modifier.alpha(0.55f) else Modifier).zoomFrom("$spot/${c.id}")) {
+    Pic(c.shot, 190.dp, mod = Modifier.fillMaxSize().then(if (c.shot.cut) Modifier.padding(15.dp) else Modifier)); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd))
+}
+@Composable private fun ColumnScope.WareText(c: Card) {
+    c.time?.let { WhenLine(it, line(13, 19).semi.even, if (c.gone) Soft else Late, Modifier.padding(bottom = 2.dp)) }
+    Named0(c, line(15, 22).semi, hex("#241712"), least = 44.dp)
+    if (c.line == "daigou" && c.price.n != null) { CostLine(c.price, false, 22f, Modifier.padding(top = 7.dp), c.what, if (c.price.fee != null) FeeBlue else hex("#241e1a")); c.say?.let { T(it, line(13, 20), Soft, Modifier.padding(top = 1.dp)) } }
+    else {
+        CostLine(c.price, false, 22f, Modifier.padding(top = 7.dp))
+        if (c.line != "daigou") Row(Modifier.padding(top = 3.dp)) { val s = line(13, 19).medium; T(c.badge.t + if (c.meta != null || c.end != null) "・" else "", s, Soft, max = 1); if (c.end != null) Countdown(c.end, "剩 ", s.semi, Late) else if (c.meta != null) T(c.meta, s, Soft, max = 2) }
+        if (c.line != "daigou" && c.size != null) T(c.size, line(13, 19).medium, Soft, max = 1)
+    }
+}
+/** 照字面寫，或是會跳的倒數 */
+@Composable fun WhenLine(t: Card.Time, style: androidx.compose.ui.text.TextStyle, color: Color, mod: Modifier = Modifier) { val end = t.at; if (end == null) T(t.text ?: "", style, color, mod, max = 1) else { val s = leftText(end, ticking(), t.lead ?: ""); T(if (s == "已結單") t.done ?: s else s, style, color, mod, max = 1) } }
+@Composable private fun GoodCard(c: Card, spot: String, mod: Modifier) = CardLink(c, spot, mod) { Column(Modifier.fillMaxSize()) { WareTile(c, spot, c.line == "daigou", Modifier.fillMaxWidth()); Column(Modifier.fillMaxWidth().padding(top = 11.dp)) { WareText(c) } } }
+/** 單數的最後一個：自己佔一整排，圖在左、字在右，旁邊不要空一塊 */
+@Composable private fun LoneCard(c: Card, spot: String) = CardLink(c, spot, Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) { WareTile(c, spot, c.line == "daigou", Modifier.weight(1f)); Column(Modifier.weight(1f)) { WareText(c) } } }
+
+/** 兩個一排：同一排的價格對齊。side＝左右留多少（外面已經留了就給 0） */
+@Composable fun WareRow(two: List<Card>, spot: String, side: Dp = if (two[0].line == "women") 14.dp else Side) {
+    val women = two[0].line == "women"; if (!women && two.size == 1) return Box(Modifier.padding(horizontal = side)) { LoneCard(two[0], spot) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = side).height(IntrinsicSize.Max), Arrangement.spacedBy(if (women) 10.dp else 12.dp)) {
+        for (c in two) if (women) DressCard(c, spot, Modifier.weight(1f).fillMaxHeight()) else GoodCard(c, spot, Modifier.weight(1f).fillMaxHeight())
+        if (two.size == 1) Spacer(Modifier.weight(1f))
+    }
+}
+/** 就幾個的一段 */
+@Composable fun WareGrid(cards: List<Card>, spot: String, side: Dp = 0.dp) = V(32) { for (two in cards.chunked(2)) key(two[0].id) { WareRow(two, spot, side) } }

@@ -43,7 +43,7 @@ import tw.zoare.mall.brain.*
 /** 有幾樣商品還沒載入：說清楚東西還在 */
 @Composable private fun Unseen(text: String) = NoteBox(text, "alert", Paper.copy(alpha = 0.7f), Modifier.padding(top = 14.dp))
 /** 圖示＋一句話的一塊底色 */
-@Composable fun NoteBox(text: String, icon: String? = null, fill: Color = Shelf, mod: Modifier = Modifier, bold: Boolean = true) = Row(mod.fillMaxWidth().round(fill, 14).padding(13.dp), Arrangement.spacedBy(9.dp)) { if (icon != null) Ico(icon, 18, mod = Modifier.padding(top = 1.dp)); T(text, if (bold) tNote.semi else tNote, mod = Modifier.weight(1f)) }
+@Composable fun NoteBox(text: String, icon: String? = null, fill: Color = Shelf, mod: Modifier = Modifier, bold: Boolean = true) = Row(mod.fillMaxWidth().round(fill).padding(13.dp), Arrangement.spacedBy(9.dp)) { if (icon != null) Ico(icon, 18, mod = Modifier.padding(top = 1.dp)); T(text, if (bold) tNote.semi else tNote, mod = Modifier.weight(1f)) }
 
 @Composable private fun CartBody(c: Cart, unseen: String?, zone: (String) -> Unit) {
     val shell = LocalShell.current; val page = rememberPage(); val scope = rememberCoroutineScope(); var panel by remember { mutableStateOf("") }; val go = buzz()
@@ -165,7 +165,7 @@ import tw.zoare.mall.brain.*
     T(rich("運費不在這張單的金額裡，**出貨時才算**，因為要等到貨秤重才知道重量。"), tWord)
     Column { row("國內：7-11 賣貨便", h.domText, h.dom); row("國際：從國外寄到台灣", h.intlText, null) }
     T("國際運費舉例", tWord.bold)
-    H(8, Modifier.fillMaxWidth()) { for (x in h.eg) V(3, Modifier.weight(1f).round(Shelf, 14).padding(vertical = 13.dp).semantics(mergeDescendants = true) {}, Alignment.CenterHorizontally) { T("${x.kg} 公斤", tTiny.semi); Price(x.n, 23) } }
+    H(8, Modifier.fillMaxWidth()) { for (x in h.eg) V(3, Modifier.weight(1f).round(Shelf).padding(vertical = 13.dp).semantics(mergeDescendants = true) {}, Alignment.CenterHorizontally) { T("${x.kg} 公斤", tTiny.semi); Price(x.n, 23) } }
     T(h.foot, tNote, Ink2)
 }
 

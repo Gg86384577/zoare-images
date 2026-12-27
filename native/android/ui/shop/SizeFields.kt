@@ -51,7 +51,7 @@ private fun Map<String, String>.with(k: String, v: String) = if (v.isEmpty()) th
 } }
 /** 一格寬、深、高：整塊都可以點 */
 @Composable private fun SizeCell(name: String, bad: Boolean, text: String, mod: Modifier, set: (String) -> Unit) { val focus = remember { FocusRequester() }; var here by remember { mutableStateOf(false) }
-    V(2, mod.press(deep = 1f) { focus.requestFocus() }.round(Shelf, 16).border(if (bad || here) 2.dp else 0.dp, if (bad) StampRed else if (here) Ink else Shelf, RoundedCornerShape(Round.tile)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+    V(2, mod.press(deep = 1f) { focus.requestFocus() }.round(Shelf).border(if (bad || here) 2.dp else 0.dp, if (bad) StampRed else if (here) Ink else Shelf, RoundedCornerShape(Round.tile)).padding(horizontal = 14.dp, vertical = 11.dp)) {
         T(name, tNote, Ink2, Modifier.clearAndSetSemantics {}); NumField(text, set, "$name，公分", fat(30), Modifier.fillMaxWidth(), 1, bare = true, focus = focus) { here = it }; T("公分", tTiny, Ink2, Modifier.clearAndSetSemantics {})
     }
 }
@@ -62,7 +62,7 @@ private fun Map<String, String>.with(k: String, v: String) = if (v.isEmpty()) th
     val keys = LocalFocusManager.current; var here by remember { mutableStateOf(false) }
     BasicTextField(text, { v -> val n = digits(v, places, max, text); if (n != text) set(n) }, mod.then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here != it.isFocused) { here = it.isFocused; focused(here) } }.semantics { contentDescription = say; if (bad) error("這一格的數字不對") },
         textStyle = style.copy(color = Ink, textAlign = align), singleLine = true, cursorBrush = SolidColor(Ink), keyboardOptions = KeyboardOptions(keyboardType = if (places > 0) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keys.clearFocus() }), decorationBox = { inner ->
-            Box((if (bare) Modifier else Modifier.round(Shelf, 12).border(if (bad || here) 2.dp else 0.dp, if (bad) StampRed else if (here) Ink else Shelf, RoundedCornerShape(12.dp)).padding(horizontal = 6.dp)), if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart) { if (text.isEmpty()) T(place, style, Waiting, Modifier.clearAndSetSemantics {}, max = 1); inner() }
+            Box((if (bare) Modifier else Modifier.round(Shelf).border(if (bad || here) 2.dp else 0.dp, if (bad) StampRed else if (here) Ink else Shelf, RoundedCornerShape(12.dp)).padding(horizontal = 6.dp)), if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart) { if (text.isEmpty()) T(place, style, Waiting, Modifier.clearAndSetSemantics {}, max = 1); inner() }
         })
 }
 /** 只留數字（和小數點），太長就不收，維持剛剛的樣子 */

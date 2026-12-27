@@ -101,7 +101,6 @@ private fun LazyListScope.wholesale(m: Home.Wholesale, zone: Modifier) {
 }
 
 // ---------- 女裝批發 ----------
-private fun Home.Women.Look.card() = Card(id, route, line, name, series, shot, price, badge, meta, null, size, fav)
 private fun LazyListScope.women(m: Home.Women, zone: Modifier) {
     m.front?.let { f -> item("cover") {
         val shell = LocalShell.current
@@ -114,14 +113,14 @@ private fun LazyListScope.women(m: Home.Women, zone: Modifier) {
             Pic(f.shot, 420.dp, mod = Modifier.size(150.dp, 400.dp).press(say = "看 ${f.name}") { shell.go(f.route, argsOf("id" to f.id), "front/${f.id}") }.zoomFrom("front/${f.id}"))
         } }
     } }
-    val priced = m.items.count { it.priced }; val only = WomenOnly
+    val priced = m.items.count { it.price.n != null }; val only = WomenOnly
     item("picks") {
         V(14, zone.padding(horizontal = Side).padding(top = 34.dp, bottom = 18.dp)) {
             T("${m.items.size} 款新款", ming(23))
             Flow { Chip("全部 ${m.items.size}", only.at == "") { only.at = "" }; Chip("有標價 $priced", only.at == "priced") { only.at = "priced" }; if (priced < m.items.size) Chip("私訊報價 ${m.items.size - priced}", only.at == "ask") { only.at = "ask" } }
         }
     }
-    items(m.items.filter { only.at == "" || (only.at == "priced") == it.priced }.chunked(2), { "women/${it[0].id}" }) { two -> Box(zone.padding(horizontal = Side).padding(bottom = 26.dp)) { CardGrid(two.map { it.card() }, "women") } }
+    items(m.items.filter { only.at == "" || (only.at == "priced") == (it.price.n != null) }.chunked(2), { "women/${it[0].id}" }) { two -> Box(zone.padding(bottom = 32.dp)) { WareRow(two, "women") } }
 }
 private object WomenOnly { var at by mutableStateOf("") }
 
@@ -156,7 +155,7 @@ private fun LazyListScope.proxy(m: Home.Proxy, zone: Modifier) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 (if (mine == "self") m.fee.self else m.fee.buy).forEachIndexed { i, f ->
                     if (i > 0) Ico("plus", 13, bold = true)
-                    Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 82.dp).round(if (f[2] == "now") t["lemon"].soft else if (f[2] == "later") t["sky"].soft else Shelf, 14).padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { T(f[0], ming(17), align = TextAlign.Center); T(f[1], tTiny.semi, align = TextAlign.Center) }
+                    Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 82.dp).round(if (f[2] == "now") t["lemon"].soft else if (f[2] == "later") t["sky"].soft else Shelf).padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { T(f[0], ming(17), align = TextAlign.Center); T(f[1], tTiny.semi, align = TextAlign.Center) }
                 }
             }
             T(m.fee.note, tNote, Ink2)

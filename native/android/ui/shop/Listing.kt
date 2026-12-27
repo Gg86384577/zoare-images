@@ -46,7 +46,7 @@ import tw.zoare.mall.brain.*
             Part("開團文案", sub = "每個平台排版不一樣", mod = Modifier.spot("copy")) { Copies(it) { x -> at = x } }
             it.promo?.let { p -> Part("開團圖", sub = "印上店名的宣傳圖", mod = Modifier.spot("promo")) { Promo0(p, it) } }
             V(10, Modifier.spot("end")) {
-                H(14, Modifier.fillMaxWidth().press { shell.go("plusone") }.round(Shelf, 16).padding(16.dp).semantics(mergeDescendants = true) {}) { V(4, Modifier.weight(1f)) { T("這款的喊單", ming(18)); T(it.said, tNote, Ink2) }; if (it.n > 0) TallyMark(it.n, 26.dp); Ico("chev-r", 14, bold = true) }
+                H(14, Modifier.fillMaxWidth().press { shell.go("plusone") }.round(Shelf).padding(16.dp).semantics(mergeDescendants = true) {}) { V(4, Modifier.weight(1f)) { T("這款的喊單", ming(18)); T(it.said, tNote, Ink2) }; if (it.n > 0) TallyMark(it.n, 26.dp); Ico("chev-r", 14, bold = true) }
                 H(24) { it.route?.let { r -> H(7, Modifier.press { shell.go(r, argsOf("id" to it.item)) }.heightIn(min = 48.dp)) { Ico("bag", 17, bold = true); T("再叫一次貨", tWord.bold) } }; DropLink("下架這款", Modifier.heightIn(min = 48.dp)) { drop = it.drop } }
             }
         }
@@ -64,7 +64,7 @@ import tw.zoare.mall.brain.*
         if (p != null) Panel0(Modifier.padding(top = 8.dp), shell.theme["lemon"].soft, gap = 12.dp) {
             H(8) { Ico("clock", 18, bold = true); T(p.text, tWord, mod = Modifier.weight(1f)) }
             val o = p.order; val r = it.route; if (o != null) Btn("看訂單", wide = true, back = Paper) { shell.go("order", argsOf("id" to o)) } else if (r != null) Btn("去叫貨", wide = true, back = Paper) { shell.go(r, argsOf("id" to it.item)) }
-        } else H(14, Modifier.fillMaxWidth().padding(top = 8.dp).round(Shelf, 16).padding(16.dp)) {
+        } else H(14, Modifier.fillMaxWidth().padding(top = 8.dp).round(Shelf).padding(16.dp)) {
             V(3, Modifier.weight(1f)) { T(it.room, ming(18), if (it.over) StampRed else Ink); it.stock?.let { s -> T(s, tNote.even, Ink2) } }
             T(if (it.on) "在賣" else "先不賣", tWord.bold, mod = Modifier.clearAndSetSemantics {}, max = 1)
             Flip("這款在賣", it.on) { v -> val r = shell.ask<Flipped>("listToggle", argsOf("id" to id)); if (r == null) !v else { val w = r.why; val s = r.say; if (w != null) shell.say(w, "alert") else if (s != null) shell.say(s, if (r.on) "check" else "pause"); r.on } }
@@ -115,7 +115,7 @@ import tw.zoare.mall.brain.*
 /** 自己訂價：左右加減 10 元，中間直接打 */
 @Composable private fun OwnPrice(it: Listing.It, set: (Int) -> Unit) {
     var text by remember { mutableStateOf<String?>(null) }; val empty = text == "" || text == "0"; Tick(it.price)
-    @Composable fun side(icon: String, by: Int, on: Boolean) { val go = { text = null; set((it.price + by).coerceIn(10, it.most)) }; Box(Modifier.size(52.dp, 60.dp).alpha(if (on) 1f else 0.35f).holds(on) { go() }.press(on, deep = 0.92f) { go() }.round(Shelf, 14).semantics { contentDescription = if (by < 0) "減 10 元" else "加 10 元" }, Alignment.Center) { Ico(icon, 19, bold = true) } }
+    @Composable fun side(icon: String, by: Int, on: Boolean) { val go = { text = null; set((it.price + by).coerceIn(10, it.most)) }; Box(Modifier.size(52.dp, 60.dp).alpha(if (on) 1f else 0.35f).holds(on) { go() }.press(on, deep = 0.92f) { go() }.round(Shelf).semantics { contentDescription = if (by < 0) "減 10 元" else "加 10 元" }, Alignment.Center) { Ico(icon, 19, bold = true) } }
     V(8) {
         T("你要賣多少（新台幣）", tWord.bold, mod = Modifier.clearAndSetSemantics {})
         H(10) {

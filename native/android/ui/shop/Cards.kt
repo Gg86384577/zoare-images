@@ -105,6 +105,6 @@ private fun folder(w: Float, h: Float, foot: Float, round: Float) = Path().apply
     lineTo(w - round, 0f); quadraticTo(w, 0f, w, round); lineTo(w, h - foot); quadraticTo(w, h, w + foot, h); close()
 }
 /** 一塊顏色的橫幅：左邊字、右邊商品 */
-@Composable fun Banner(page: String, shot: Shot, run: () -> Unit, content: @Composable ColumnScope.() -> Unit) = H(8, Modifier.fillMaxWidth().press(run = run).background(LocalShell.current.theme[page].soft, RoundedCornerShape(Round.sheet)).padding(20.dp)) { V(6, Modifier.weight(1f), content = content); Pic(shot, 170.dp, mod = Modifier.size(128.dp, 150.dp)) }
+@Composable fun Banner(page: String, shot: Shot, run: () -> Unit, content: @Composable ColumnScope.() -> Unit) = H(8, Modifier.fillMaxWidth().press(run = run).background(LocalShell.current.theme[page].soft, RoundedCornerShape(Round.tile)).padding(20.dp)) { V(6, Modifier.weight(1f), content = content); Pic(shot, 170.dp, mod = Modifier.size(128.dp, 150.dp)) }
 /** 下面兩個圓角的整塊顏色（每一區最上面那一塊） */
 @Composable fun CoverBlock0(page: String, mod: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) = Box(mod.fillMaxWidth().background(LocalShell.current.theme[page].soft, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)), content = content)

@@ -44,7 +44,7 @@ private val PLATS = mapOf("line" to "alt", "fb" to "sky", "ig" to "pink", "shope
 }
 
 /** 一整條的提醒：左邊圓圓的圖示、兩行字，有得按的右邊一個箭頭 */
-@Composable fun NoteLine(icon: String, page: String, title: String, text: String, run: (() -> Unit)? = null) = H(14, Modifier.fillMaxWidth().then(if (run != null) Modifier.press(run = run) else Modifier).round(Shelf, 20).padding(14.dp).semantics(mergeDescendants = true) {}) {
+@Composable fun NoteLine(icon: String, page: String, title: String, text: String, run: (() -> Unit)? = null) = H(14, Modifier.fillMaxWidth().then(if (run != null) Modifier.press(run = run) else Modifier).round(Shelf).padding(14.dp).semantics(mergeDescendants = true) {}) {
     Box(Modifier.size(44.dp).background(LocalShell.current.theme[page].soft, CircleShape), Alignment.Center) { Ico(icon, 21, bold = true) }
     V(2, Modifier.weight(1f)) { T(title, tWord.bold); T(text, tNote, Ink2) }
     if (run != null) Ico("chev-r", 14, Ink2, bold = true)

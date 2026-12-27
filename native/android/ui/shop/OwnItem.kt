@@ -61,7 +61,7 @@ import tw.zoare.mall.brain.*
             Money("售價", "新台幣", d.price, { v -> d = d.copy(price = v); right("price") }, bad("price"), at("price"), Modifier.spot("price"))
         }
         Part("賺多少", sub = "只有你看得到", mod = Modifier.spot("gain")) {
-            H(12, Modifier.fillMaxWidth().round(Shelf, 16).padding(18.dp).animateContentSize(glide()).semantics(mergeDescendants = true) {}) { V(3, Modifier.weight(1f)) { T(s.gain.title, ming(20)); T(s.gain.sub, if (s.gain.bad) tNote.bold else tNote, if (s.gain.bad) StampRed else Ink2) }; s.gain.n?.let { n -> Price(n, 36) } }
+            H(12, Modifier.fillMaxWidth().round(Shelf).padding(18.dp).animateContentSize(glide()).semantics(mergeDescendants = true) {}) { V(3, Modifier.weight(1f)) { T(s.gain.title, ming(20)); T(s.gain.sub, if (s.gain.bad) tNote.bold else tNote, if (s.gain.bad) StampRed else Ink2) }; s.gain.n?.let { n -> Price(n, 36) } }
             Money("進貨價（可以不填）", "材料費、別處進貨的價格都算", d.cost, { v -> d = d.copy(cost = v); right("cost") }, bad("cost"), at("cost"), Modifier.spot("cost"))
             Btn("用公式算售價", icon = "calc", on = s.canAsk) { keys.clearFocus(); picks = true }
         }
@@ -123,7 +123,7 @@ import tw.zoare.mall.brain.*
 /** 有幾件：可以加減，也可以直接打 */
 @Composable fun CountBox(n: Int, most: Int, set: (Int) -> Unit) { var typed by remember { mutableStateOf<String?>(null) }; Tick(n)
     @Composable fun side(icon: String, on: Boolean, say: String, by: Int) { val go = { typed = null; set((n + by).coerceIn(0, most)) }; Box(Modifier.size(52.dp, 54.dp).alpha(if (on) 1f else 0.3f).holds(on) { go() }.press(on, deep = 0.9f) { go() }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, bold = true) } }
-    Row(Modifier.round(Shelf, 16), verticalAlignment = Alignment.CenterVertically) { side("minus", n > 0, "少一件", -1); NumField(typed ?: "$n", { v -> typed = v; set((v.toIntOrNull() ?: 0).coerceIn(0, most)) }, "庫存幾件", fat(26), Modifier.width(84.dp), max = 4, place = "0", bare = true, align = TextAlign.Center) { on -> if (!on) typed = null }; side("plus", n < most, "多一件", 1) }
+    Row(Modifier.round(Shelf), verticalAlignment = Alignment.CenterVertically) { side("minus", n > 0, "少一件", -1); NumField(typed ?: "$n", { v -> typed = v; set((v.toIntOrNull() ?: 0).coerceIn(0, most)) }, "庫存幾件", fat(26), Modifier.width(84.dp), max = 4, place = "0", bare = true, align = TextAlign.Center) { on -> if (!on) typed = null }; side("plus", n < most, "多一件", 1) }
 }
 /** 用公式算售價：選一個，把算好的數字填回去 */
 @Composable fun AskFormula(cost: Int, close: () -> Unit, put: (Int) -> Unit) { val shell = LocalShell.current

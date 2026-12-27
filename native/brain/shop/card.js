@@ -1,9 +1,12 @@
 // 給 Swift 畫的小零件：商品卡、照片、價格、湊單進度。每一頁都從這裡拿，長相才會一樣。
 // 這裡只決定「寫什麼」，規則（價格、門檻、交期）一律用網頁版那一份。
 import { hasCut, shotSrc, shotRatio, pageOf } from "../../../app/js/core/shot.js";
-import { cardLine } from "../../../app/js/data/cardline.js";
-import { priceOf, vipSave, badgeOf, poolView, unitOf, feeOnly } from "../../../app/js/data/rules.js";
-import { sizeShort } from "../../../app/js/data/size.js";
+import { cardLine, dgTime } from "../../../app/js/data/cardline.js";
+import { clothDots } from "../../../app/js/data/cloth.js";
+import { dgWhat, listName } from "../../../app/js/data/front.js";
+import { priceOf, vipSave, badgeOf, poolView, unitOf, feeOnly, dgState, dgLimitText } from "../../../app/js/data/rules.js";
+import { sizeShort, sizesText } from "../../../app/js/data/size.js";
+import { neat, soft, tight } from "../../../app/js/shop/cards.js";
 import { liveTier } from "../../../app/js/data/session.js";
 import { isFav } from "../../../app/js/data/favs.js";
 import { sells } from "../../../app/js/data/sells.js";
@@ -41,10 +44,27 @@ export function price(item, { tier = liveTier(), small = false, hint = true } = 
 /** 徽章：日本現貨／日本預購／韓國現貨／中國現貨／代購；跳樓大拍賣另外標 */
 export const badge = (item) => (item.clr ? { k: "hot", t: "跳樓大拍賣" } : (({ kind, text }) => ({ k: kind, t: text }))(badgeOf(item)));
 
-/** 商品卡 */
+/** 衣服的照片：整張放、不去背也不裁（老闆：商品要全部出來） */
+export const gown = (src) => ({ src: light(artSrc(src || "")), cut: false, r: 0.75, pg: "pink" });
+
+/** 換行只換在詞跟詞中間（網頁是 word-break: keep-all）：字跟字之間塞「不要拆」的記號。一段太長的（most 個字以上）就不管，照平常那樣拆 */
+const CJK = /[\u3400-\u9fff]/;
+export const whole = (text, most = 9) => text.split("\u200b").map((s) => (s.replace(/[^\u3400-\u9fff]/g, "").length > most ? s : [...s].map((c, i, a) => (i && (CJK.test(c) || CJK.test(a[i - 1])) && /[\u3400-\u9fffA-Za-z\d]/.test(c) && /[\u3400-\u9fffA-Za-z\d]/.test(a[i - 1]) ? `\u2060${c}` : c)).join(""))).join("\u200b");
+/** 卡片上的品名：整理過、短一點的。完整的名字在 name（唸給看不到畫面的人聽的也是那個） */
+const niceOf = (item) => (item.line === "women" ? whole(soft(listName(item))) : neat(listName(item)));
+/** 色點：一個色碼；上半身、袖子不同顏色的是兩個，中間空一格 */
+export const dotOf = (css) => ((css || "").match(/#[0-9a-f]{6}/gi) || []).join(" ");
+
+/**
+ * 商品卡。女裝：dots 色點、more 還有幾色｜代購：time 現在能不能買（{ text } 或倒數 { at, lead, done }）、what 這是什麼錢、say 還有什麼錢要付、gone 已經結單
+ */
 export function card(item, { tier, hint = true } = {}) {
-  const l = cardLine(item);
-  return { id: item.id, route: routeOf(item), line: item.line, name: item.name, series: item.series || "", shot: shot(item), price: price(item, { tier, hint }), badge: badge(item), meta: l.text || null, end: l.end || null, size: sizeShort(item) || null, fav: isFav(item.id) };
+  const l = cardLine(item), women = item.line === "women", dg = item.line === "daigou", { dots, more } = women ? clothDots(item.colors) : { dots: [], more: 0 }, [what, note] = dg && !item.quote ? dgWhat(item) : [];
+  return {
+    id: item.id, route: routeOf(item), line: item.line, name: item.name, nice: niceOf(item), series: item.series || "", shot: women ? gown(item.img) : shot(item), price: price(item, { tier, hint }), badge: badge(item),
+    meta: l.text ? tight(l.text) : null, end: l.end || null, size: (women ? sizesText(item.sizes) : sizeShort(item)) || null, fav: isFav(item.id),
+    dots: dots.map(dotOf), more, time: dg ? dgTime(item) : null, what: what || null, say: note ? tight([note, dgLimitText(item)].filter(Boolean).join("・")) : null, gone: dg && dgState(item) === "closed",
+  };
 }
 
 /** 一條湊單進度；沒有這一組就是 null */

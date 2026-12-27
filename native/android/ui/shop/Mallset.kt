@@ -29,7 +29,7 @@ import tw.zoare.mall.brain.*
         val intro = typed["intro"] ?: sent["intro"] ?: m.intro
         Framed("商城設定", "pink", end = { RoundIcon("eye", "預覽我的商城") { shell.go("storefront") } }, top = {
             T("商城設定", ming(34).loose(1.2), mod = Modifier.headline()); T("改了就存，不用按儲存", tWord, Ink2, Modifier.padding(top = 4.dp))
-            H(14, Modifier.fillMaxWidth().padding(top = 22.dp).round(Color.White.copy(alpha = 0.62f), 20).padding(18.dp)) {
+            H(14, Modifier.fillMaxWidth().padding(top = 22.dp).round(Color.White.copy(alpha = 0.62f)).padding(18.dp)) {
                 V(4, Modifier.weight(1f)) { T(m.word, ming(24)); T(m.text, tNote, Ink2) }
                 Flip("營業中", m.open) { v -> val r = shell.ask<Turned>("setOpen", argsOf("on" to v)); if (r == null) !v else { shell.say(r.text, if (r.on) "play" else "pause"); r.on } }
             }
@@ -71,7 +71,7 @@ import tw.zoare.mall.brain.*
 
 /** 去裝潢：貼著自己店面的縮小照 */
 @Composable fun DecoCard() { val shell = LocalShell.current
-    Row(Modifier.fillMaxWidth().press { shell.go("decorate") }.background(shell.theme["lemon"].soft, RoundedCornerShape(Round.sheet)).padding(20.dp), Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().press { shell.go("decorate") }.background(shell.theme["lemon"].soft, RoundedCornerShape(Round.tile)).padding(20.dp), Arrangement.spacedBy(14.dp)) {
         Column(Modifier.weight(1f).heightIn(min = 150.dp)) { T("裝潢我的商城", ming(22)); T("風格、顏色、招牌、封面、商品怎麼排", tNote, Ink2, Modifier.padding(top = 6.dp)); Spacer(Modifier.weight(1f)); GoText("去裝潢") }
         Box(Modifier.size(117.dp, 150.dp).clearAndSetSemantics {}) { Load<Store>("face", argsOf("peek" to true, "samples" to true)) { s -> MiniProof(s, 0.3f, 150.dp) } }
     }

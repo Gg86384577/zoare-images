@@ -1,7 +1,9 @@
 package tw.zoare.mall
 
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -23,26 +25,37 @@ fun hex(s: String): Color = Color(0xFF000000 or (s.removePrefix("#").takeIf { it
 
 // 固定的顏色，跟網頁版 app/css/tokens.css、iPhone 版 Theme.swift 同一套
 val Ink = hex("#14110f"); val Paper = Color.White
-val Ink2 = hex("#55504b"); val Ink3 = hex("#3a3531")
-val Shelf = hex("#f4f4f3"); val Shelf2 = hex("#e7e7e5")
-val Hair = hex("#e4e2df"); val Hair2 = hex("#cfccc8"); val Track = hex("#e9e8e6")
+val Ink2 = hex("#5b5049"); val Ink3 = hex("#3a3531")
+val Cream = hex("#fdfbf8")                                                 // 頁面的底：一張米白的紙
+val Shelf = hex("#f4f0ea"); val Shelf2 = hex("#eae3da")
+val Hair = hex("#e6ded5"); val Hair2 = hex("#d3c9be"); val Track = hex("#ebe3dc")
+val Soft = hex("#5b463d"); val Fine = hex("#dccfc6")                        // 說明的小字、很細的線
+val Bark = hex("#795438"); val Late = hex("#a43328"); val FeeBlue = hex("#224b68")   // VIP 價、快來不及了、代購費
+val Dusk = hex("#6b5f55"); val Cloth = hex("#f1eee9"); val Cup = hex("#f3eee7")                        // 衣服照片的底、加減數量的底
 val Waiting = hex("#8b8782"); val StampRed = hex("#d4220e"); val LineGreen = hex("#06c755")
 
-/** 一頁的顏色：soft 整塊底色（淡的）、vivid 小地方用的原色、ink 原色上面的字 */
-@Immutable data class Sheen(val soft: Color, val vivid: Color, val ink: Color)
+/** 一頁的顏色：soft 最上面那張紙、vivid 小地方用的原色、ink 原色上面的字；text 紙上的字、deep 同一色深的（選到的圓圈）、tint 同一色很淡的底 */
+@Immutable data class Sheen(val soft: Color, val vivid: Color, val ink: Color, val text: Color = hex("#241712"), val deep: Color = Ink, val tint: Color = Shelf)
 
 /** 客人選的那一套顏色。大腦（app/js/data/palette.js）配好五頁，這裡只是換成畫面用的顏色 */
 @Immutable data class Theme(val id: String, val choices: List<Choice>, private val pages: Map<String, Sheen>) {
     @Serializable @Immutable data class Choice(val id: String, val name: String, val bg: String, val ink: String)
-    @Serializable data class Raw(val id: String, val choices: List<Choice>, val v: Map<String, String>)
+    /** sheets：三區各一張紙（jp、women、daigou） */
+    @Serializable data class Raw(val id: String, val choices: List<Choice>, val v: Map<String, String>, val sheets: Map<String, Map<String, String>> = emptyMap())
     operator fun get(page: String): Sheen = pages[page] ?: pages["cover"] ?: fallback
     /** 自己選的那個封面色 */
     val cover: Sheen get() = this["cover"]
     companion object {
-        private val fallback = Sheen(hex("#ffcec4"), hex("#ef3f23"), Ink)
+        private val fallback = Sheen(hex("#e8cbc2"), hex("#ef3f23"), Ink, hex("#2b130e"), hex("#c43c2b"), hex("#f9efeb"))
+        private val ZONES = mapOf("jp" to "cover", "women" to "pink", "daigou" to "sky")
         /** 大腦還沒開好之前先用沒選過的那一套：番茄紅 */
-        val tomato = Theme("tomato", emptyList(), mapOf("cover" to fallback, "alt" to Sheen(hex("#b4ebc0"), hex("#27b35c"), Ink), "lemon" to Sheen(hex("#ffec97"), hex("#ffdc0a"), Ink), "sky" to Sheen(hex("#b0e4ff"), hex("#6ec6f1"), Ink), "pink" to Sheen(hex("#ffcbdd"), hex("#ff94be"), Ink)))
-        fun of(r: Raw) = Theme(r.id, r.choices, listOf("cover", "lemon", "sky", "pink", "alt").associateWith { Sheen(hex(r.v["--$it-pg"] ?: "#ffcec4"), hex(r.v["--$it"] ?: "#ef3f23"), hex(r.v["--$it-ink"] ?: "#14110f")) })
+        val tomato = of(Raw("tomato", emptyList(), mapOf("--cover-pg" to "#e8cbc2", "--cover" to "#ef3f23", "--lemon-pg" to "#e8e0b7", "--lemon" to "#ffdc0a", "--sky-pg" to "#c3cfd8", "--sky" to "#6ec6f1", "--pink-pg" to "#e5dbd0", "--pink" to "#ff94be", "--alt-pg" to "#c5d7c8", "--alt" to "#27b35c"),
+            mapOf("jp" to mapOf("ink" to "#c43c2b", "tint" to "#f9efeb", "text" to "#2b130e"), "women" to mapOf("ink" to "#8b552f", "tint" to "#f6f0e9", "text" to "#2b1a0e"), "daigou" to mapOf("ink" to "#255a83", "tint" to "#edf2f6", "text" to "#0f1d29"))))
+        fun of(r: Raw): Theme {
+            val five = listOf("cover", "lemon", "sky", "pink", "alt").associateWith { Sheen(hex(r.v["--$it-pg"] ?: "#e8cbc2"), hex(r.v["--$it"] ?: "#ef3f23"), hex(r.v["--$it-ink"] ?: "#14110f")) }
+            val zones = ZONES.mapValues { (z, p) -> val s = r.sheets[z] ?: emptyMap(); val was = five.getValue(p); Sheen(hex(s["paper"] ?: r.v["--$p-pg"] ?: "#e8cbc2"), was.vivid, was.ink, hex(s["text"] ?: "#241712"), hex(s["ink"] ?: "#14110f"), hex(s["tint"] ?: "#f4f0ea")) }
+            return Theme(r.id, r.choices, five + zones + ZONES.map { (z, p) -> p to zones.getValue(z) })
+        }
     }
 }
 
@@ -52,17 +65,21 @@ object Fonts {
     var find: (String) -> FontFamily = { FontFamily.Default }
     private val had = HashMap<String, FontFamily>()
     operator fun get(id: String): FontFamily = had.getOrPut(id) { find(CUTS[id] ?: "ZOHei-Black") }
-    private val CUTS = mapOf("ming" to "ZOMing-Black", "retro" to "ZORetro-Regular", "round" to "ZORound-Regular", "kai" to "ZOKai-Bold", "hei" to "ZOHei-Black", "fat" to "ZOFat-Regular", "slim" to "ZOSlim-Bold", "tall" to "ZOTall-Black")
+    private val CUTS = mapOf("ming" to "ZOMing-Black", "retro" to "ZORetro-Regular", "round" to "ZORound-Regular", "kai" to "ZOKai-Bold", "hei" to "ZOHei-Black", "fat" to "ZOFat-Regular", "slim" to "ZOSlim-Bold", "tall" to "ZOTall-Black", "song" to "ZOSong-Bold", "thin" to "ZOSong-Medium", "play" to "ZOPlay-Medium")
 }
 /** 正體的字形和標點（手機設英文、簡體的人看到的也一樣） */
 private val HANT = LocaleList("zh-Hant-TW")
 private val EVEN = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 private fun style(size: Double, weight: FontWeight = FontWeight.Normal, line: Double = 1.38, family: FontFamily = FontFamily.Default) =
     TextStyle(fontFamily = family, fontSize = size.sp, fontWeight = weight, lineHeight = line.em, lineHeightStyle = EVEN, localeList = HANT)
+/** 螢幕多寬（平板最寬 560） */
+val LocalRoom = compositionLocalOf { 390.dp }
+/** 女裝那一區：標題、數字都細一點（老闆 12/27：女裝不要又黑又重的字）。購物車、結帳、訂單看的是女裝的時候也一樣 */
+val LocalLight = compositionLocalOf { false }
 /** 標題：明體 */
-fun ming(size: Number) = style(size.toDouble(), line = 1.24, family = Fonts["ming"])
-/** 價格、百分比、倒數：粗胖的雜誌數字 */
-fun fat(size: Number) = style(size.toDouble(), line = 1.08, family = Fonts["fat"])
+@Composable @ReadOnlyComposable fun ming(size: Number) = LocalLight.current.let { style(size.toDouble(), line = 1.3, family = Fonts[if (it) "thin" else "song"]).copy(letterSpacing = (if (it) 0.035 else 0.01).em) }
+/** 價格、百分比、倒數：雜誌數字，女裝細的、其他粗的 */
+@Composable @ReadOnlyComposable fun fat(size: Number) = style(size.toDouble(), line = 1.12, family = Fonts[if (LocalLight.current) "play" else "fat"])
 /** NT$、代號、小數字：窄窄的 */
 fun slim(size: Number) = style(size.toDouble(), line = 1.2, family = Fonts["slim"])
 /** 店面上的字：id 是字型的名字（ming、retro、round、kai、hei、fat、slim、tall） */
@@ -79,7 +96,7 @@ fun TextStyle.sized(s: TextUnit) = copy(fontSize = s)
 
 // ---------- 留白、圓角、動態 ----------
 val Side = 20.dp                                // 畫面左右
-object Round { val badge = 7.dp; val button = 12.dp; val tile = 16.dp; val sheet = 24.dp }
+object Round { val badge = 5.dp; val field = 10.dp; val tile = 6.dp }      // 紙的角是直的，浮起來的玻璃、按鈕才是圓的
 
 private fun stiff(response: Double) = (2 * PI / response).let { it * it }.toFloat()
 /** 到位時彈一下（貼貼紙、數字變了） */

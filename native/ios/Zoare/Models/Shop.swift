@@ -5,10 +5,13 @@ import Foundation
 struct Cost: Decodable, Equatable { var n: Int?, words: String?, vip: Int?, fee: String? }
 struct LineTab: Decodable, Equatable, Identifiable { var id: String, name: String, short: String, pg: String }
 
-/// 商品卡
+/// 商品卡。nice 卡片上寫的品名（短一點、換行換在詞中間），唸給人聽的用 name。
+/// 女裝：dots 色點（兩個色碼＝上半身和袖子不同色）、more 還有幾色｜代購：time 現在能不能買、what 這是什麼錢、say 還有什麼錢要付、gone 已經結單
 struct Card: Decodable, Equatable, Identifiable {
-    var id: String, route: String, line: String, name: String, series: String, shot: Shot, price: Cost, badge: Mark
-    var meta: String?, end: Double?, size: String?, fav: Bool
+    /// 照字面放 text；或倒數到 at（lead 前面的字，done 到了之後寫什麼）
+    struct Time: Decodable, Equatable { var text: String?, at: Double?, lead: String?, done: String? }
+    var id: String, route: String, line: String, name: String, nice: String, series: String, shot: Shot, price: Cost, badge: Mark
+    var meta: String?, end: Double?, size: String?, fav: Bool, dots: [String], more: Int, time: Time?, what: String?, say: String?, gone: Bool
 }
 /// 一條湊單進度
 struct Pool: Decodable, Equatable, Identifiable { var id: String, label: String, code: String, pct: Int, text: String, target: String }
@@ -37,8 +40,7 @@ struct Home: Decodable, Equatable {
         var open: [Row], front: Card?, soon: [Row], closed: [Row], ways: [[String]], fee: Fee
     }
     struct Women: Decodable, Equatable {
-        var min: Int, front: Card?, items: [Look]
-        struct Look: Decodable, Equatable, Identifiable { var id: String, route: String, line: String, name: String, series: String, shot: Shot, price: Cost, badge: Mark, meta: String?, size: String?, fav: Bool, priced: Bool }
+        var min: Int, front: Card?, items: [Card]
     }
 }
 
@@ -46,19 +48,29 @@ struct Home: Decodable, Equatable {
 
 struct Browse: Decodable, Equatable {
     struct Sort: Decodable, Equatable, Identifiable { var id: String, name: String, note: String }
-    struct Pick: Decodable, Equatable, Identifiable { var key: String, id: String, name: String }
-    struct Sizes: Decodable, Equatable {
-        struct Opt: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int, note: String }
-        var key: String, title: String, word: String, all: Int, opts: [Opt], note: String
+    /// 上面那一排分類。key＝選了會換哪一個條件（女裝照款式 look，其他照分類 cat）、on 現在是哪一個、pics 要不要放圖
+    struct Shelf: Decodable, Equatable {
+        struct One: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int, shot: Shot? }
+        var key: String, on: String, pics: Bool, list: [One]
     }
+    /// 現在加了哪些條件
+    struct Pick: Decodable, Equatable { var key: String, name: String }
     struct Named: Decodable, Equatable { var id: String, name: String }
     struct Note: Decodable, Equatable { var lead: String, text: String, go: String?, tier: Named? }
     struct Empty: Decodable, Equatable {
-        struct Other: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int }
-        var title: String, text: String, loose: Int, others: [Other], ideas: [String]
+        struct Other: Decodable, Equatable, Identifiable { var id: String, text: String }
+        var title: String, text: String, loose: Int, go: String, others: [Other], ideas: [String]
     }
-    var line: String, lines: [LineTab], ready: Bool, missing: Bool, title: String, within: String?, count: Int, all: Int, filtered: Bool?
-    var items: [Card], cats: [Home.Cat], sorts: [Sort], picks: [Pick], sizes: Sizes?, pool: Named?, note: Note?, empty: Empty?
+    /// 最後那隻小貓：找不到就許願
+    struct Wish: Decodable, Equatable { var title: String, text: String, go: String, src: String }
+    var line: String, lines: [LineTab], find: String, wish: Wish, ready: Bool, missing: Bool, title: String, within: String?, count: Int
+    var items: [Card], shelf: Shelf, sorts: [Sort], sort: String, chosen: [Pick], note: Note?, empty: Empty?
+}
+/// 篩選面板：每一組條件、選了會剩幾款。on 這一組現在選了哪一個
+struct Sift: Decodable, Equatable {
+    struct Opt: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int, dot: String? }
+    struct Part: Decodable, Equatable { var key: String, title: String, note: String?, on: String, opts: [Opt] }
+    var groups: [Part], count: Int, any: Bool
 }
 
 // MARK: 商品頁（三種共用的部分）

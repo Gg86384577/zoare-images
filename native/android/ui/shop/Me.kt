@@ -27,7 +27,7 @@ private val ASK = Ask("用 LINE 找我們", "訂單、商品、運費都可以�
     Opens { open(it) }
     LaunchedEffect(m.notes, seen) { if (m.notes != null && seen) { delay(1200); shell.act("noteSeen") } }          // 這一頁看得到的都算看過了
     Paged("我的", "alt", root = true, reload = { shell.act("reload") }, start = { Logo(84.dp, Modifier.padding(start = 8.dp)) }, end = { RoundIcon("chat", "用 LINE 問我們") { panel = "line" } }, top = {
-        m.notes?.let { b -> Column(Modifier.fillMaxWidth().padding(top = 14.dp).round(Paper, 20).padding(horizontal = 18.dp, vertical = 4.dp).semantics { contentDescription = b.label }) {
+        m.notes?.let { b -> Column(Modifier.fillMaxWidth().padding(top = 14.dp).round(Paper).padding(horizontal = 18.dp, vertical = 4.dp).semantics { contentDescription = b.label }) {
             b.list.forEachIndexed { i, n -> if (i > 0) Hair(); key(n.id) { NoteRow(n) } }
             b.more?.let { t -> Hair(); H(10, Modifier.fillMaxWidth().press { open("notes") }.heightIn(min = 48.dp)) { T(t, tNote, Ink2, Modifier.weight(1f)); Ico("chev-r", 14, Ink2, bold = true) } }
         } }
@@ -56,13 +56,13 @@ private val VIEWS = setOf("notes", "ways", "privacy")
 // ---------- 湊單狀況 ----------
 @Composable private fun Goods(m: Me) {
     val shell = LocalShell.current
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).round(Paper, 20).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).round(Paper).padding(18.dp)) {
         m.why?.let { T(it, tWord, mod = Modifier.padding(vertical = 6.dp)) }
         m.pools.forEachIndexed { i, p ->
             if (i > 0) Hair(mod = Modifier.padding(vertical = 18.dp))
             Column(Modifier.fillMaxWidth().press { if (p.order != null) shell.go("order", argsOf("id" to p.order)) else shell.go("pools") }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp)) { Standing(p.shots, p.pct); PoolLine(p.name, p.state, p.n) }
         }
-        for (u in m.unpaid) H(8, Modifier.fillMaxWidth().padding(top = 14.dp).press { shell.go("order", argsOf("id" to u.id)) }.round(shell.theme["lemon"].soft, 14).padding(15.dp).semantics(mergeDescendants = true) {}) { V(2, Modifier.weight(1f)) { T(u.title, ming(17)); T(u.text, tNote) }; Ico("chev-r", 15, bold = true) }
+        for (u in m.unpaid) H(8, Modifier.fillMaxWidth().padding(top = 14.dp).press { shell.go("order", argsOf("id" to u.id)) }.round(shell.theme["lemon"].soft).padding(15.dp).semantics(mergeDescendants = true) {}) { V(2, Modifier.weight(1f)) { T(u.title, ming(17)); T(u.text, tNote) }; Ico("chev-r", 15, bold = true) }
     }
     m.note?.let { T(it, tNote, mod = Modifier.padding(top = 14.dp)) }
     if (!m.any) WhiteBtn("去逛逛", Modifier.padding(top = 14.dp)) { shell.toTab("browse") }
@@ -86,8 +86,8 @@ private val VIEWS = setOf("notes", "ways", "privacy")
 @Composable private fun Orders(m: Me) {
     val shell = LocalShell.current
     Part("訂單", mod = Modifier.spot("s2")) {
-        Row(Modifier.fillMaxWidth().round(Shelf, 20).padding(6.dp)) {
-            for (s in m.stats) V(3, Modifier.weight(1f).press { shell.go("orders", argsOf("status" to s.status)) }.then(if (s.need && s.n > 0) Modifier.round(shell.theme["lemon"].soft, 14) else Modifier).padding(vertical = 13.dp).clearAndSetSemantics { contentDescription = "${s.label} ${s.n} 張" }, Alignment.CenterHorizontally) { Roll(s.n, fat(26)); T(s.label, tTiny.semi, max = 1, shrink = 0.85f) }
+        Row(Modifier.fillMaxWidth().round(Shelf).padding(6.dp)) {
+            for (s in m.stats) V(3, Modifier.weight(1f).press { shell.go("orders", argsOf("status" to s.status)) }.then(if (s.need && s.n > 0) Modifier.round(shell.theme["lemon"].soft) else Modifier).padding(vertical = 13.dp).clearAndSetSemantics { contentDescription = "${s.label} ${s.n} 張" }, Alignment.CenterHorizontally) { Roll(s.n, fat(26)); T(s.label, tTiny.semi, max = 1, shrink = 0.85f) }
         }
         Column { m.rows.forEachIndexed { i, r -> if (i > 0) Hair(); ListRow(r.title, r.text, r.dot) { shell.go(r.id, if (r.id == "wish" && r.dot) argsOf("tab" to "mine") else emptyMap()) } } }
     }

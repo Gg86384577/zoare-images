@@ -30,7 +30,7 @@ import tw.zoare.mall.brain.argsOf
                 T(s.label, tTiny.bold, max = 1, align = TextAlign.Center, shrink = 0.8f); T(s.note, tTiny.medium, max = 1, align = TextAlign.Center, shrink = 0.8f)
             }
         } }
-        H(0, Modifier.fillMaxWidth().padding(top = 18.dp).round(Paper.copy(alpha = 0.55f), 16).padding(vertical = 13.dp)) { m.kpis.forEachIndexed { i, k ->
+        H(0, Modifier.fillMaxWidth().padding(top = 18.dp).round(Paper.copy(alpha = 0.55f)).padding(vertical = 13.dp)) { m.kpis.forEachIndexed { i, k ->
             V(2, Modifier.weight(1f).semantics(mergeDescendants = true) {}, Alignment.CenterHorizontally) { Row { Roll(k.n, fat(27), mod = Modifier.alignByBaseline()); T(k.unit, fat(16), mod = Modifier.alignByBaseline()) }; T(k.label, tTiny.medium, max = 1) }
             if (i < m.kpis.lastIndex) Box(Modifier.size(1.dp, 42.dp).background(Ink.copy(alpha = 0.16f)))
         } }
