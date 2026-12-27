@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 import kotlinx.coroutines.launch
 import tw.zoare.mall.brain.*
 
@@ -70,7 +69,7 @@ import tw.zoare.mall.brain.*
         PriceLine(m)
         T(m.say, tNote.sized(14.sp).loose(1.57), Soft, Modifier.padding(top = 5.dp)); m.quote?.let { T(it, tNote.sized(14.sp).loose(1.57), Soft, Modifier.padding(top = 4.dp)) }
         Sect(m.plan.title, m.plan.say, mod = Modifier.spot("pick")) {
-            Box(Modifier.padding(top = 14.dp).drawBehind { val e = 8.dp.toPx(); if (flash.value > 0f) drawRoundRect(zone.tint, Offset(-e, 0f), Size(size.width + e * 2, size.height), CornerRadius(6.dp.toPx()), alpha = flash.value) }) { if (m.plan.kind == "table") PickTable(m.plan, picks, zone, ::set) else PickRows(m.plan, picks, ::set) }
+            Box(Modifier.padding(top = 14.dp).drawBehind { val e = 8.dp.toPx(); if (flash.value > 0f) drawRoundRect(zone.tint, Offset(-e, 0f), Size(size.width + e * 2, size.height), CornerRadius(6.dp.toPx()), alpha = flash.value) }) { if (m.plan.kind == "table") PickTable(m.plan, picks, zone) { k, n -> set(k, n) } else PickRows(m.plan, picks) { k, n -> set(k, n) } }
         }
         m.chart?.let { c -> Sect("尺寸表", "衣服平放量的，單位公分") { Gap(16); ChartOf(c) } }
         LightSpec(m.rows, Modifier.padding(top = 34.dp)) { ask = m.ask }

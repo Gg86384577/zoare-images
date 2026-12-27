@@ -46,7 +46,12 @@ test("安卓：資料格式跟 iPhone 的一個不少，看不懂的寫法會直
   const want = [...swift.matchAll(/struct (\w+): Decodable/g)].map((m) => m[1]); assert.ok(want.length > 60);
   const hand = new Set(["Maybe", "CartPage"]), missing = want.filter((n) => !new RegExp(`data class ${n === "List" ? "Listed" : n}\\(`).test(kt) && !hand.has(n) && !new RegExp(`class ${n}\\b`).test(textOf(["android/ui/base"], ".kt")));
   assert.deepEqual(missing, []);
-  const card = /data class Card\(([^)]*)\)/.exec(kt)[1]; for (const f of /struct Card: Decodable[^{]*\{([\s\S]*?)\n\}/.exec(swift)[1].matchAll(/\b(?:let|var) (\w+): [\w.?[\]]+(?=[\n;,])/g)) assert.match(card, new RegExp(`val \`?${f[1]}\`?:`), `Card 少了 ${f[1]}`);
+  // 商品卡最常加欄位：一個一個對。卡裡面自己的小格式（倒數那一行）也對
+  const body = /struct Card: Decodable[^{]*\{([\s\S]*?)\n\}/.exec(swift)[1], nest = /struct (\w+)[^{]*\{([^}]*)\}/g;
+  for (const [name, fields] of [["Card", body.replace(nest, "")], ...[...body.matchAll(nest)].map((m) => [m[1], m[2]])]) {
+    const has = new RegExp(`data class ${name}\\(([^)]*)\\)`).exec(kt)[1], list = [...fields.matchAll(/(?:\b(?:let|var) |, )(\w+): [\w.?[\]]+/g)].map((m) => m[1]);
+    assert.ok(list.length > 2, `${name} 讀不到欄位`); for (const f of list) assert.match(has, new RegExp(`val \`?${f}\`?:`), `${name} 少了 ${f}`);
+  }
   assert.doesNotMatch(kt, /undefined|\[object/); assert.equal((kt.match(/\(/g) || []).length, (kt.match(/\)/g) || []).length);
 });
 

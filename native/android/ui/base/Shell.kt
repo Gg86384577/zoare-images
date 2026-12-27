@@ -154,8 +154,10 @@ data class SignIn(val way: String, val want: String = "in")
         if (!keep) paths[name] = emptyList()
         tab = name; tellPlace()
     }
-    /** 下面那排按了哪個。再按一次同一個：回到那一區的第一頁 */
-    fun pick(name: String) { if (name == tab) paths[name] = emptyList(); tab = name; tellPlace() }
+    /** 下面那排按了哪個。再按一次同一個：回到那一區的第一頁；已經在第一頁，就回到最上面 */
+    fun pick(name: String) { if (name == tab) { if (path.isEmpty()) rise[name] = (rise[name] ?: 0) + 1; paths[name] = emptyList() }; tab = name; tellPlace() }
+    /** 每個分頁各被「再按一次」幾次（Rises 看著它） */
+    val rise = mutableStateMapOf<String, Int>()
     /** 換成另一頁（同款的另一款），上一頁還是原本的上一頁 */
     fun swap(r: Route) = scope.launch { warm(r); path = path.dropLast(1) + r.copy(zoom = null); tellPlace() }
     fun back() { val h = hold; if (h != null) return h(); if (path.isNotEmpty()) { path = path.dropLast(1); tellPlace() } }

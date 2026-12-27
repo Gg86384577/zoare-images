@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -72,7 +71,7 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
     }
 }
 /** 一般的面板：玻璃底，標題＋內容，高度剛好。foot＝一直貼在最下面的按鈕：長的面板不用滑到底才按得到 */
-@Composable fun Sheet(title: String, close: () -> Unit, stay: Boolean = false, locked: Boolean = false, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Raised(title, close, stay, locked, dress = Modifier.glass(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 0.86f, 24.dp)) { grab, shut ->
+@Composable fun Sheet(title: String, close: () -> Unit, stay: Boolean = false, locked: Boolean = false, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Raised(title, close, stay, locked, dress = Modifier.glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.86f, 24.dp)) { grab, shut ->
     Column(grab.padding(horizontal = Side)) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(38.dp, 5.dp).background(Hair2, CircleShape))
         H(12, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) { Title(title, 22, Modifier.weight(1f)); RoundIcon("x", "關閉", run = shut) }

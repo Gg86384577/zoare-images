@@ -12,8 +12,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -47,13 +45,15 @@ private fun line(size: Number, tall: Number) = tNote.sized(size.toFloat().sp).co
 @Composable fun CostLine(cost: Cost, thin: Boolean, size: Float, mod: Modifier = Modifier, what: String? = null, color: Color = hex("#211a16")) {
     val small = slimmer; val loose = LocalDensity.current.fontScale > 1.12f; val n = cost.n
     val say = if (n == null) cost.words ?: "" else (what?.let { "$it " } ?: "") + nt(n) + (cost.vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
-    @Composable fun money(at: Modifier) = Row(at) {
+    // 高度寫死：對齊底線的一排字，先估的高度會比真的矮一點，卡片最下面那行字就會被切掉
+    val tall = with(LocalDensity.current) { 27.sp.toDp() }
+    @Composable fun money(at: Modifier) = Row(at.height(tall)) {
         if (what != null) T(what, line(13, 20).semi, color, Modifier.alignByBaseline().padding(end = 5.dp), max = 1)
         T("NT$", line(if (thin) 11.5 else 12, 18).medium, color, Modifier.alignByBaseline().padding(end = 2.dp), max = 1)
         T(comma(n ?: 0), cutOf(if (thin) "play" else "fat", if (small) size - 1 else size), color, Modifier.alignByBaseline(), max = 1)
     }
     @Composable fun vip(at: Modifier) { cost.vip?.let { T("VIP ${nt(it)}", line(if (small) 12 else 12.5, 18).medium.even, Bark, at, max = 1, shrink = 0.85f) } }
-    Box(mod.heightIn(min = 26.dp).clearAndSetSemantics { contentDescription = say }, Alignment.CenterStart) {
+    Box(mod.heightIn(min = tall).clearAndSetSemantics { contentDescription = say }, Alignment.CenterStart) {
         if (n == null) T(cost.words ?: "", if (thin) thin(16) else cutOf("song", 17), if (thin) Bark else color, max = 1)
         else if (loose) Column { money(Modifier); vip(Modifier) } else Row(horizontalArrangement = Arrangement.spacedBy(if (small) 6.dp else 8.dp)) { money(Modifier.alignByBaseline()); vip(Modifier.alignByBaseline()) }
     }

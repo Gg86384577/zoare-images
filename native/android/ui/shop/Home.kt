@@ -28,6 +28,7 @@ import tw.zoare.mall.brain.argsOf
     val slide = remember { Animatable(0f) }; val was = remember { intArrayOf(m.lines.indexOfFirst { it.id == m.line }) }; val still = LocalStill.current
     LaunchedEffect(m.line) { val now = m.lines.indexOfFirst { it.id == m.line }; if (now != was[0]) { val from = if (now > was[0]) 1f else -1f; was[0] = now; if (!still) { slide.snapTo(from); slide.animateTo(0f, glide()) } } }
     val zone = Modifier.graphicsLayer { translationX = slide.value * size.width * 0.5f; alpha = 1f - minOf(1f, kotlin.math.abs(slide.value)) }
+    Rises { if (still) list.scrollToItem(0) else list.animateScrollToItem(0) }
     fun pick(id: String) { scope.launch { if (stuck) launch { list.animateScrollToItem(0) }; shell.act("line", argsOf("line" to id)) } }
     Box(Modifier.fillMaxSize().background(Paper)) {
         Refresh({ shell.act("reload") }) {
@@ -67,7 +68,7 @@ private fun LazyListScope.wholesale(m: Home.Wholesale, zone: Modifier) {
         }
     }
     item("cats") { val shell = LocalShell.current; V(12, part) { Head("找 IP", more = "全部 ${m.total} 款") { shell.toTab("browse", argsOf("cat" to "", "line" to "jp")) }; CatRail(m.cats) { shell.toTab("browse", argsOf("cat" to it, "line" to "jp")) } } }
-    if (m.closing.isNotEmpty()) item("closing") { val shell = LocalShell.current; V(16, part) { Head("快結單", "時間到就收單，這一批就買不到了", "看全部") { shell.toTab("browse", argsOf("sort" to "closing", "line" to "jp")) }; CardGrid(m.closing, "closing") } }
+    if (m.closing.isNotEmpty()) item("closing") { val shell = LocalShell.current; V(16, part) { Head("快結單", "時間到就收單，這一批就買不到了", "看全部") { shell.toTab("browse", argsOf("sort" to "closing", "line" to "jp")) }; WareGrid(m.closing, "closing", 0.dp) } }
     m.clr?.let { s -> item("clr") { val shell = LocalShell.current; Box(part) { Banner("lemon", s.shot, { shell.toTab("browse", argsOf("cat" to "clr", "line" to "jp")) }) { T("跳樓大拍賣", ming(25)); T(s.text, tNote); GoText("進去挑", Modifier.padding(top = 6.dp)) } } } }
     item("fresh") { val shell = LocalShell.current; V(16, part) { Head(m.fresh.title, "${m.fresh.n} 款", "看全部") { shell.toTab("browse", argsOf("sort" to "new", "line" to "jp")) }; CardShelf(m.fresh.items, "fresh") } }
     item("hot") { val shell = LocalShell.current; V(4, part) { Head("熱賣排行", "大家最近買最多", "看全部", Modifier.padding(bottom = 8.dp)) { shell.toTab("browse", argsOf("sort" to "hot", "line" to "jp")) }; m.hot.forEachIndexed { i, c -> RankRow(i + 1, c, i == m.hot.size - 1) } } }

@@ -42,7 +42,7 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
         t.waitForIdle(); val want = if (writing() != null) 300.dp else 0.dp; if (want != edges.keys) { t.runOnUiThread { edges = edges.copy(keys = want) }; t.waitForIdle() }
         val n = writing() ?: return; val b = n.unclippedBounds(); if (b.bottom - minOf(b.height, 40 * K) < 47 * K || b.top + minOf(b.height, 40 * K) > low + 1) throw Off("正在打字的「${words(n).firstOrNull()}」看不到，在 ${(b.top / K).toInt()}～${(b.bottom / K).toInt()}，鍵盤上面只到 ${(low / K).toInt()}")
     }
-    private fun words(n: SemanticsNode): List<String> = (n.config.getOrNull(SemanticsProperties.ContentDescription) ?: emptyList()) + (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()) + listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.text)
+    private fun words(n: SemanticsNode): List<String> = ((n.config.getOrNull(SemanticsProperties.ContentDescription) ?: emptyList()) + (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()) + listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.text)).map(::bare)
     private fun box(n: SemanticsNode) = n.boundsInRoot
     /** 畫面上（含要往下捲才看得到的）寫著 s 的：愈剛好的排愈前面 */
     private fun find(s: String, live: Boolean = false): List<SemanticsNode> = t.onAllNodes(SemanticsMatcher(s) { n -> n.layoutInfo.isPlaced && words(n).any { s in it } && (!live || n.config.contains(SemanticsActions.OnClick) || n.config.contains(SemanticsActions.SetText)) }).fetchSemanticsNodes(false).sortedBy { n -> words(n).filter { s in it }.minOf { it.length } }
@@ -165,19 +165,35 @@ internal val TRIPS = listOf(
         tap("去結帳"); see("下單前先看", "取貨門市"); tap("送出訂單"); see("看過注意事項之後打個勾"); check(shell.path.last().name == "checkout", "還沒打勾就送出去了"); tap("我看過了，同意以上注意事項"); tap("送出訂單"); see("收到了")
         tap("關閉，回購物車"); see("購物車還是空的"); tap("看我的訂單"); see("各國代購・1 樣 1 件")
     },
+    // 一個尺寸、好幾個顏色的：一列一個顏色直接加減。還沒滿 2 件，那顆按鈕是帶他去選，不會加進車裡
     Trip("女裝混顏色") {
-        login(); go("wproduct", "id" to "w09"); see("先選顏色和尺寸"); check(whole().count { it == "先選顏色和尺寸" } <= 2, "同一句話出現太多次"); tap("軍綠"); see("加 1 件：軍綠・F", "先加 1 件"); tap("加 1 件：軍綠・F"); see("還差 1 件（每款 2 件起）", "加入（1 件）")
-        tap("本白"); tap("加 1 件：本白・F"); see("加入（2 件）", "2 件 × NT$2,320"); tap("多一件 本白"); see("加入（3 件）"); tap("少一件 本白"); see("加入（2 件）"); tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("可以下單", "NT$4,640"); check(whole().any { "本白" in it } && whole().any { "軍綠" in it }, "兩個顏色少了一個")
+        login(); go("wproduct", "id" to "w09"); see("先選顏色", "每款 2 件起，可以混顏色", "NT$2,320"); tap("先選顏色"); pass(1200); check(shell.path.last().name == "wproduct" && shell.badges["cart"] != 1, "還沒選就加進去了")
+        tap("多一件 軍綠・F"); see("還差 1 件", "已選 1 件"); tap("還差 1 件"); pass(1200); check(!has("已加入"), "只有 1 件也加進去了")
+        tap("多一件 本白・F"); see("加入（2 件）", "已選 2 件", "NT$4,640"); tap("多一件 本白・F"); see("加入（3 件）"); tap("少一件 本白・F"); see("加入（2 件）"); tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("可以下單", "NT$4,640"); check(whole().any { "本白" in it } && whole().any { "軍綠" in it }, "兩個顏色少了一個")
         tap("去結帳"); see("取貨門市"); tap("送出訂單"); see("收到了", "NT$4,640")
     },
+    // 顏色 × 尺寸的表：按一下加 1 件，下面多一列可以減。車裡只剩 1 件的，那顆按鈕帶他回去補
+    Trip("女裝點表格") {
+        login(); go("wproduct", "id" to "w01"); see("先選顏色和尺寸"); tap("藍・S，加 1 件"); see("還差 1 件"); tap("黑・M，加 1 件"); see("加入（2 件）"); tap("黑・M，已選 1 件"); see("加入（3 件）", "NT$3,030"); tap("少一件 藍・S"); see("加入（2 件）", "藍・S，加 1 件"); gone("少一件 藍・S")
+        tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("黑・M・NT$1,010／件", "可以下單"); tap("少一件 冬季加絨高腰喇叭牛仔褲"); see("還有 1 款沒滿 2 件"); tap("補到 2 件"); until("沒有帶他回去補") { shell.path.lastOrNull()?.name == "wproduct" }; see("先選顏色和尺寸")
+    },
     Trip("三區分開結帳") {
-        login(); add("p031", 0); go("wproduct", "id" to "w09"); see("先選顏色和尺寸"); tap("軍綠"); repeat(2) { tap("加 1 件：軍綠・F") }; see("加入（2 件）"); tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("女裝批發", "IP批發", "NT$4,640"); tap("IP批發"); see("湊單組 F7", "還差 18 件"); check(!has("NT$4,640"), "女裝的錢算進批發了")
+        login(); add("p031", 0); go("wproduct", "id" to "w09"); see("先選顏色"); repeat(2) { tap("多一件 軍綠・F") }; see("加入（2 件）"); tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("女裝批發", "IP批發", "NT$4,640"); tap("IP批發"); see("湊單組 F7", "還差 18 件"); check(!has("NT$4,640"), "女裝的錢算進批發了")
     },
     Trip("逛逛找東西") {
-        login(); tap("逛逛"); see("找到 100 款"); type("搜尋商品、IP，例如 吉伊卡哇", "史努比"); gone("找到 100 款"); see("史努比 校車造型面紙套"); type("搜尋商品、IP，例如 吉伊卡哇", "沒有這個東西"); see("找到 0 款", "許願這個商品"); tap("清除搜尋"); see("找到 100 款")
+        login(); tap("逛逛"); see("找到 100 款"); type("搜尋商品", "史努比"); gone("找到 100 款"); see("史努比 校車造型面紙套"); type("搜尋商品", "沒有這個東西"); see("找到 0 款", "找不到", "大家常找", "許願"); tap("看全部商品"); until("按了看全部商品，商品沒有回來") { !has("找不到") && has("牛仔布蝴蝶結掛件") }; type("搜尋商品", "沒有這個東西"); see("找不到"); tap("清除搜尋"); until("清掉打的字，商品沒有回來") { !has("找不到") && has("牛仔布蝴蝶結掛件") }; hush(); tap("逛逛"); see("找到 100 款")
         fun first() = whole().first { it.startsWith("NT$") && "VIP 價" in it }.drop(3).substringBefore("，").replace(",", "").toInt()
-        val was = first(); tap("熱賣"); see("要怎麼排"); tap("價格低到高"); gone("要怎麼排"); until("排了價格，第一個沒有比較便宜") { first() < was }
-        tap("現貨"); gone("找到 100 款"); val n = whole().first { it.startsWith("找到") }; tap("現貨"); see("找到 100 款"); check(n != "找到 100 款", "按了現貨沒有變少"); tap("大小"); see("關閉"); tap("關閉"); gone("全部大小")
+        val was = first(); tap("怎麼排：熱賣"); see("要怎麼排"); tap("價格低到高"); gone("要怎麼排"); until("排了價格，第一個沒有比較便宜") { first() < was }
+        // 分類按一下、再按一下就拿掉
+        tap("吉伊卡哇"); see("找到 11 款"); tap("吉伊卡哇"); see("找到 100 款")
+    },
+    // 篩選：選了馬上算出還有幾款；關掉以後選了什麼寫在上面，按一下就拿掉。三區各記各的條件
+    Trip("篩選、換一區") {
+        login(); tap("逛逛"); see("找到 100 款"); tap("篩選"); see("哪一種東西", "從哪裡出貨", "看 100 款"); tap("絨毛娃娃"); see("看 33 款"); tap("韓國"); until("選了兩個條件，款數沒有變少") { !has("看 33 款") && whole().any { it.startsWith("看 ") } }
+        val n = whole().first { it.startsWith("看 ") }.filter(Char::isDigit).toInt(); tap("看 $n 款"); gone("哪一種東西"); see("找到 $n 款", "不要只看「絨毛娃娃」", "全部拿掉", "篩選，已經選了 2 個"); tap("不要只看「韓國出貨」"); see("找到 33 款")
+        tap("女裝批發"); see("全部女裝", "找到 19 款"); tap("褲裝"); see("找到 3 款"); tap("各國代購"); see("找到 5 款"); tap("女裝批發"); see("找到 3 款"); tap("IP批發"); see("找到 33 款"); tap("不要只看「絨毛娃娃」"); see("找到 100 款"); check(!has("不要只看"), "條件都拿掉了，那一排還在")
+        // 滑到最下面：小貓那一塊可以許願；再按一次「逛逛」回到最上面
+        tap("女裝批發"); see("找到 3 款"); sweep(); see("想要的？"); check("找到 3 款" !in all(), "沒有滑到最下面"); tap("逛逛"); until("再按一次逛逛，沒有回到最上面") { "找到 3 款" in all() }; sweep(); tap("許願"); see("哪一區的商品？")
     },
     Trip("首頁換區") {
         login(); tap("女裝批發"); see("全部 19", "有標價 16"); tap("私訊報價 3"); see("大毛領寬版羽絨"); gone("NT$2,320"); tap("各國代購"); see("開放中", "只收代購費"); tap("IP批發"); see("最快結單"); tap("加入 3 個"); see("已加入 3 個"); until("分頁列上的數字沒有變成 1") { shell.badges["cart"] == 1 }

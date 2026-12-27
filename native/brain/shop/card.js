@@ -52,7 +52,7 @@ export const gown = (src) => ({ src: light(artSrc(src || "")), cut: false, r: 0.
 const CJK = /[\u3400-\u9fff]/;
 export const whole = (text, most = 9) => text.split("\u200b").map((s) => (s.replace(/[^\u3400-\u9fff]/g, "").length > most ? s : [...s].map((c, i, a) => (i && (CJK.test(c) || CJK.test(a[i - 1])) && /[\u3400-\u9fffA-Za-z\d]/.test(c) && /[\u3400-\u9fffA-Za-z\d]/.test(a[i - 1]) ? `\u2060${c}` : c)).join(""))).join("\u200b");
 /** 一句話：只在標點、空格後面換行，數字跟單位不拆開（「2 件」不會剩一個「件」在下一行）。一段沒有標點又很長的，照平常那樣拆 */
-export const phrase = (text, most = 14) => stick(text).replace(/[\u3400-\u9fffA-Za-z\d]+/g, (s) => whole(s, most));
+export const phrase = (text, most = 14) => stick(text).replace(/[\u3400-\u9fffA-Za-z\d]+/g, (s) => whole(s, most)).replace(/(\d)–(?=\d)/g, "$1\u2060–\u2060");
 /** 卡片上的品名：整理過、短一點的。完整的名字在 name（唸給看不到畫面的人聽的也是那個） */
 const niceOf = (item) => (item.line === "women" ? whole(soft(listName(item))) : phrase(neat(listName(item)), 10));
 /** 色點：一個色碼；上半身、袖子不同顏色的是兩個，中間空一格 */
@@ -66,7 +66,7 @@ export function card(item, { tier, hint = true } = {}) {
   return {
     id: item.id, route: routeOf(item), line: item.line, name: item.name, nice: niceOf(item), series: item.series || "", shot: women ? gown(item.img) : shot(item), price: price(item, { tier, hint }), badge: badge(item),
     meta: l.text ? tight(l.text) : null, end: l.end || null, size: (women ? sizesText(item.sizes) : sizeShort(item)) || null, fav: isFav(item.id),
-    dots: dots.map(dotOf), more, time: dg ? dgTime(item) : null, what: what || null, say: note ? tight([note, dgLimitText(item)].filter(Boolean).join("・")) : null, gone: dg && dgState(item) === "closed",
+    dots: dots.map(dotOf), more, time: dg ? dgTime(item) : null, what: what || null, say: note ? [note, dgLimitText(item)].filter(Boolean).map((s) => phrase(tight(s))).join("・") : null, gone: dg && dgState(item) === "closed",
   };
 }
 

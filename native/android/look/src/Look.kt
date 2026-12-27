@@ -9,10 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.File
-import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
@@ -23,7 +21,6 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.decodeCertificatePem
 import org.jetbrains.skia.*
 import tw.zoare.mall.brain.*
-import tw.zoare.mall.brain.Args
 
 // 不用手機、不用模擬器：在電腦上把每一頁畫成圖。
 //   java @look/build/run.txt <照片放哪裡> [只畫名字裡有這個的（正規表示式）] [別張清單]

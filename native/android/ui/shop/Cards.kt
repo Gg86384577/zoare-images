@@ -3,14 +3,10 @@ package tw.zoare.mall
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tw.zoare.mall.brain.argsOf
@@ -47,33 +42,11 @@ const val LOGO = "media/logo-cat.png"
     Box(mod.press(long = { menu = true }) { shell.go(card.route, argsOf("id" to card.id), "$spot/${card.id}") }) { content() }
     if (menu) Sheet(card.name, { menu = false }) {
         val close = LocalClose.current
-        V { MenuRow(if (card.fav) "取消收藏" else "收藏", "heart", card.fav) { close(); shell.run("fav", argsOf("id" to card.id)) }; MenuRow("看這個系列", "grid") { close(); shell.toTab("browse", argsOf("q" to card.series, "line" to card.line)) } }
+        V { MenuRow(if (card.fav) "取消收藏" else "收藏", "heart", card.fav) { close(); shell.run("fav", argsOf("id" to card.id)) }; if (card.series.isNotEmpty()) MenuRow("看這個系列", "grid") { close(); shell.toTab("browse", argsOf("q" to card.series, "line" to card.line)) } }
     }
 }
 /** 選單裡的一列 */
 @Composable fun MenuRow(text: String, icon: String, fill: Boolean = false, color: Color = Ink, run: () -> Unit) = Column { Hair(); H(12, Modifier.fillMaxWidth().press(run = run).heightIn(min = 54.dp)) { Ico(icon, 20, color, fill = fill); T(text, tBody.medium, color) } }
-
-/** 兩欄用的商品卡 */
-@Composable fun CardView(card: Card, spot: String, mod: Modifier = Modifier) = CardLink(card, spot, mod) {
-    Column(Modifier.fillMaxWidth()) {
-        Box {
-            Tile(card.shot, tall = card.line == "women", mod = Modifier.fillMaxWidth().zoomFrom("$spot/${card.id}"))
-            if (card.fav) Ico("heart", 15, mod = Modifier.align(Alignment.TopEnd).padding(10.dp), fill = true)
-            if (card.size != null) SizeMark(card.size, Modifier.align(Alignment.BottomStart).padding(8.dp))
-        }
-        CostView(card.price, mod = Modifier.padding(top = 10.dp))
-        T(card.name, tWord, mod = Modifier.padding(top = 3.dp), max = 2)
-        H(7, Modifier.padding(top = 7.dp)) { Badge(card.badge); MetaView(card.meta, card.end) }
-    }
-}
-/** 照片角落的小標：高 12 cm、S–XL */
-@Composable fun SizeMark(text: String, mod: Modifier = Modifier) = T(text, slim(12), mod = mod.background(Paper.copy(alpha = 0.9f), CircleShape).padding(horizontal = 8.dp, vertical = 4.dp), max = 1)
-
-/** 兩欄。清單很長的頁用：看得到的才排 */
-fun LazyListScope.cardGrid(cards: List<Card>, spot: String, side: Dp = Side, top: Dp = 0.dp) = items(cards.chunked(2), { "$spot/${it[0].id}" }, { "cards" }) { two -> Column(Modifier.padding(horizontal = side).padding(top = if (two === cards) top else 0.dp, bottom = 26.dp)) { TwoCards(two, spot) } }
-@Composable private fun TwoCards(two: List<Card>, spot: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) { for (c in two) CardView(c, spot, Modifier.weight(1f)); if (two.size == 1) Spacer(Modifier.weight(1f)) }
-/** 兩欄（就幾個的） */
-@Composable fun CardGrid(cards: List<Card>, spot: String) = V(26) { for (two in cards.chunked(2)) key(two[0].id) { TwoCards(two, spot) } }
 
 /** 橫著滑的一排小卡：滑到邊邊的會淡一點、小一點 */
 @Composable fun CardShelf(cards: List<Card>, spot: String) {

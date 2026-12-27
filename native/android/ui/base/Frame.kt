@@ -1,9 +1,6 @@
 package tw.zoare.mall
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -126,6 +123,10 @@ class Page0(val scroll: ScrollState, val spots: HashMap<String, Float>) {
     suspend fun jump(id: String) { spots[id]?.let { scroll.animateScrollTo((it - room * 0.3f).toInt().coerceAtLeast(0), glide()) } }
 }
 val LocalPage = compositionLocalOf<Page0?> { null }
+/** 現在畫的是哪一個分頁 */
+val LocalTab = compositionLocalOf { "" }
+/** 人已經在這個分頁的第一頁，又按了一次下面那排的它：回到最上面 */
+@Composable fun Rises(top: suspend () -> Unit) { val n = LocalShell.current.rise[LocalTab.current] ?: 0; val was = remember { intArrayOf(n) }; LaunchedEffect(n) { if (was[0] != n) { was[0] = n; top() } } }
 /** 記著這一塊在哪，之後可以捲過來 */
 @Composable fun Modifier.spot(id: String): Modifier { val p = LocalPage.current ?: return this; return onGloballyPositioned { p.spots[id] = it.positionInRoot().y - p.top + p.scroll.value } }
 /** 這是這一頁的大標：捲過去之後，小標題才出現在最上面那一條 */
@@ -134,7 +135,7 @@ val LocalPage = compositionLocalOf<Page0?> { null }
 /** 一頁：色塊在最上面（大標在裡面），往下滑、大標離開之後，小標出現在最上面那一條。
  *  flush＝色塊裡整塊都是照片，兩邊不留白；reload＝在最上面再往下拉要做的事；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單；分頁的第一頁：玻璃一路鋪到分頁列後面），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
 @Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 44.dp, flush: Boolean = false, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
-    val shell = LocalShell.current; val edge = LocalEdges.current; val scroll = rememberScrollState(); val p = state ?: remember { Page0(scroll, HashMap()) }; val back = rememberBehind(); var foot by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current; val sheen = shell.theme[page]; if (root) Wears(page); p.over = with(den) { (edge.top + BAR + 4.dp).toPx() }
+    val shell = LocalShell.current; val edge = LocalEdges.current; val scroll = rememberScrollState(); val p = state ?: remember { Page0(scroll, HashMap()) }; val back = rememberBehind(); var foot by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current; val sheen = shell.theme[page]; val still = LocalStill.current; if (root) { Wears(page); Rises { if (still) p.scroll.scrollTo(0) else p.scroll.animateScrollTo(0, glide()) } }; p.over = with(den) { (edge.top + BAR + 4.dp).toPx() }
     CompositionLocalProvider(LocalPage provides p, LocalSheen provides sheen, LocalLight provides (page == "women")) {
         Box(Modifier.fillMaxSize().background(Cream).onGloballyPositioned { p.top = it.positionInRoot().y; p.room = it.size.height.toFloat() }) {
             // 鍵盤升起來的時候，看得到的只剩鍵盤（和跟著上來的那條）上面那一塊：整塊縮到那裡，正在打字的那一格就會自己捲到看得見的地方

@@ -102,7 +102,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
 @Composable private fun Tabs(peel: Peel) {
     val shell = LocalShell.current; val edge = LocalEdges.current; val been = remember { mutableStateListOf(shell.home) }; if (shell.tab !in been) SideEffect { been += shell.tab }; val back = rememberBehind(); Tick(shell.tab)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().behind(back)) { for (t in been) key(t) { Stack(t, t == shell.tab, peel) { r -> if (r == null) Root(t) else Body(r) } } }
+        Box(Modifier.fillMaxSize().behind(back)) { for (t in been) key(t) { CompositionLocalProvider(LocalTab provides t) { Stack(t, t == shell.tab, peel) { r -> if (r == null) Root(t) else Body(r) } } } }
         val down by animateFloatAsState(if (shell.path.isEmpty() && edge.keys == 0.dp) 0f else 1f, tween(260, easing = FastOutSlowInEasing), label = "tabs")
         if (down < 1f) CompositionLocalProvider(LocalBehind provides back) { TabBar(Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp).padding(bottom = maxOf(edge.bottom, 10.dp) + 2.dp).graphicsLayer { translationY = down * 120.dp.toPx() }) }
     }

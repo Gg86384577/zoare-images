@@ -22,14 +22,14 @@ internal val LIVES = listOf(
         for ((z, w) in listOf("女裝批發" to "每款 2 件起", "各國代購" to "開放中", "IP批發" to "湊單進度")) { since(); tap(z); see(w, "NT$", secs = 20); lap(z) }
     },
     Trip("連線：批發") {
-        since(); home(); lap("關掉再開到看得到首頁"); tap("逛逛"); see("找到", "NT$"); since(); type("搜尋商品、IP", "雙子星"); until("搜尋沒有結果") { !has("找到 11331 款") }; lap("打完字到看得到結果"); hush()
+        since(); home(); lap("關掉再開到看得到首頁"); tap("逛逛"); see("找到", "NT$"); since(); type("搜尋商品", "雙子星"); until("搜尋沒有結果") { !has("找到 11331 款") }; lap("打完字到看得到結果"); hush()
         since(); tap("三麗鷗 4連鑰匙圈 雙子星"); see("加入（"); lap("點商品到看得到加入"); val one = cost(); hold("多一組", 2600)
         val n = whole().first { it.startsWith("加入（") }.filter(Char::isDigit).toInt(); check(n >= 20, "按住不放只加到 $n 件"); val sum = "NT$" + comma(one * n); see(sum); tap("加入（"); see("已加入 $n 個"); tap("去看看"); see("1 樣・$n 件", sum, "可以下單"); tap("去結帳"); see("送出訂單", sum)
         tap("送出訂單"); see("還有 3 個欄位要補"); type("收件人", "王小明"); type("手機", "0912345678"); type("7-11 取貨門市", "123456"); hush(); since(); tap("送出訂單"); see("收到了", secs = 40); lap("按送出到看得到「收到了」")
         type("帳號後五碼", "12345"); hush(); since(); tap("回報匯款"); see("正在核對你的付款", secs = 20); lap("回報匯款"); tap("看訂單"); see("進度紀錄", "正在核對你的付款", "後五碼", "12345", sum)
     },
     Trip("連線：女裝") {
-        home(); tap("逛逛"); tap("女裝批發"); see("喇叭牛仔褲"); tap("冬季加絨高腰喇叭牛仔褲"); see("先選顏色和尺寸"); tap("藍"); tap("M"); repeat(2) { tap("加 1 件：藍・M") }; tap("黑"); tap("加 1 件：黑・M"); see("加入（3 件）"); tap("加入（3 件）"); see("已加入 3 件"); tap("去看看"); see("可以下單", "NT$3,030"); tap("去結帳"); see("送出訂單")
+        home(); tap("逛逛"); tap("女裝批發"); see("喇叭牛仔褲"); tap("冬季加絨高腰喇叭牛仔褲"); see("先選顏色和尺寸"); tap("藍・M，加 1 件"); tap("藍・M，已選 1 件"); tap("黑・M，加 1 件"); see("加入（3 件）"); tap("加入（3 件）"); see("已加入 3 件"); tap("去看看"); see("可以下單", "NT$3,030"); tap("去結帳"); see("送出訂單")
         since(); tap("送出訂單"); see("收到了", secs = 40); lap("女裝：按送出到看得到「收到了」"); tap("看訂單"); see("進度紀錄"); tap("取消這張訂單"); see("先留著"); tap("取消訂單"); see("已取消", "這張訂單取消了", secs = 20)
     },
     Trip("連線：代購") {

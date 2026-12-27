@@ -118,7 +118,7 @@ import tw.zoare.mall.brain.*
 @Serializable private class Count(val n: Int)
 /** 一樣商品：照片、名字、規則、加減數量、小計 */
 @Composable private fun GoodRow(g: Cart.Good, line: Boolean, all: ((Boolean) -> Unit)?) {
-    val shell = LocalShell.current; val turn = remember { intArrayOf(0) }; val spot = "cart/${g.id}/${g.variant}"; val key = argsOf("id" to g.id, "small" to g.small, "variant" to g.variant, "mode" to g.mode)
+    val shell = LocalShell.current; val turn = remember { intArrayOf(0) }; val spot = "cart/${g.id}/${g.variant}"; val one = if (g.route == "wproduct") "件" else "個"; val key = argsOf("id" to g.id, "small" to g.small, "variant" to g.variant, "mode" to g.mode)
     var want by remember { mutableStateOf<Int?>(null) }; val n = want ?: g.qty; var here by remember { mutableStateOf(true) }                    // want：連按好幾下的時候先照手指的數字，不等大腦回來
     fun step(d: Int) {
         val next = n + d * g.u; want = next; val mine = ++turn[0]
@@ -130,7 +130,7 @@ import tw.zoare.mall.brain.*
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxWidth()) {
                     T(g.name, tName.semi, mod = Modifier.padding(end = 40.dp), max = 2); T(g.meta, tNote.medium, Ink2, Modifier.padding(top = 3.dp), max = 2); g.end?.let { Countdown(it, "結單倒數 ", tNote.semi) }
-                    H(8, Modifier.fillMaxWidth().padding(top = 10.dp)) { Counter(n, "個", n > g.u && (g.minus || want != null), g.plus, 44.dp, of = bare(g.name), change = { step(it) }); Spacer(Modifier.weight(1f)); Sum(g.sub) }
+                    H(8, Modifier.fillMaxWidth().padding(top = 10.dp)) { Counter(n, one, n > g.u && (g.minus || want != null), g.plus, 44.dp, if (g.u > 1) "組" else one, of = bare(g.name), change = { step(it) }); Spacer(Modifier.weight(1f)); Sum(g.sub) }
                 }
                 Drop(g.name, key + argsOf("qty" to g.qty), Modifier.align(Alignment.TopEnd).offset(y = (-12).dp)) { if (all != null) all(it) else here = it }
             }

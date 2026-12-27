@@ -8,7 +8,7 @@ import { sortsOf, blank, picked, sift, groupsOf, chosen } from "../../../app/js/
 import { sells } from "../../../app/js/data/sells.js";
 import { num } from "../../../app/js/core/format.js";
 import { FIND } from "../../../app/js/shop/topbar.js";
-import { card, shot } from "./card.js";
+import { card, phrase, shot } from "./card.js";
 import { LINES, lineOf } from "./home.js";
 
 const ALL = { jp: "全部商品", women: "全部女裝", daigou: "全部代購" };
@@ -38,19 +38,23 @@ export function browse({ line, q = "", n = 24, by, ...one } = {}) {
     shelf: { key, on: c[key], pics: shelf.filter((x) => x.item).length >= 6, list: shelf.map((x) => ({ id: x.id, name: x.name, n: x.n, shot: x.item ? shot(x.item) : null })) },
     sorts: sorts.length > 1 ? sorts.map(({ id, name, note }) => ({ id, name, note })) : [], sort: c.sort,
     chosen: chosen(at, c),
-    note: c.cat === "clr" ? { lead: `專區混搭滿 ${CLR_MIN} 件`, text: "就能下單，不用會員、不用湊單。限量，賣完就沒有了。", go: null, tier: null }
-      : women ? { lead: `每款 ${WOMEN_MIN} 件起`, text: "，可以混顏色、混尺寸。付款後約\u00a01\u2060–\u20602\u00a0週到台灣。", go: null, tier: null }
-        : at === "daigou" ? { lead: "代購分兩次付", text: "：現在付商品款或代購費，到貨秤重後再補運費。", go: "help", tier: null }
-          : { lead: "", text: TIERS[tier].rule, go: sells() || tier !== "none" ? "member" : null, tier: { id: tier, name: TIERS[tier].name } },
+    note: noteOf(at, c, tier),
     empty: list.length ? null : emptyOf(at, c, text, tier),
   };
+}
+/** 這一區怎麼買，一句話 */
+function noteOf(at, c, tier) {
+  if (c.cat === "clr") return { lead: `專區混搭滿 ${CLR_MIN} 件`, text: phrase("就能下單，不用會員、不用湊單。限量，賣完就沒有了。"), go: null, tier: null };
+  if (at === "women") return { lead: `每款 ${WOMEN_MIN} 件起`, text: phrase("，可以混顏色、混尺寸。付款後約 1–2 週到台灣。"), go: null, tier: null };
+  if (at === "daigou") return { lead: "代購分兩次付", text: phrase("：現在付商品款或代購費，到貨秤重後再補運費。"), go: "help", tier: null };
+  return { lead: "", text: phrase(TIERS[tier].rule), go: sells() || tier !== "none" ? "member" : null, tier: { id: tier, name: TIERS[tier].name } };
 }
 /** 找不到：說為什麼，給出路（拿掉條件、別區有、大家常找的） */
 function emptyOf(at, c, q, tier) {
   const loose = picked(c) ? sift(at, { ...blank(at), sort: c.sort }, q, { tier }).length : 0;
   return {
     title: q ? `找不到\n「${q}」` : "這個條件下\n沒有商品", loose, go: loose ? `拿掉條件（${num(loose)} 款）` : "看全部商品",
-    text: loose ? `拿掉條件的話有 ${num(loose)} 款。` : q ? (at === "women" ? "換個說法試試，例如「大衣」「針織」。" : "換個說法試試，例如 IP 的名字，或「吊飾」「盲盒」。") : "換一個分類，或拿掉條件看看。",
+    text: phrase(loose ? `拿掉條件的話有 ${num(loose)} 款。` : q ? (at === "women" ? "換個說法試試，例如「大衣」「針織」。" : "換個說法試試，例如 IP 的名字，或「吊飾」「盲盒」。") : "換一個分類，或拿掉條件看看。"),
     others: q ? LINES.filter((l) => l.id !== at).map((l) => ({ id: l.id, n: listItems({ line: l.id, q, fold: true }).length, name: l.name })).filter((x) => x.n).map((x) => ({ id: x.id, text: `看${x.name}的 ${num(x.n)} 款` })) : [],
     ideas: q && at !== "daigou" ? seriesOf(at).filter((s) => !/雜貨$/.test(s.name)).slice(0, 5).map((s) => s.name) : [],
   };

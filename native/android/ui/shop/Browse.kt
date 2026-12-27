@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +37,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -46,7 +44,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -125,6 +122,7 @@ private fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind
     /** 換了條件：已經滑下去的，回到商品的第一排 */
     fun toTop() = scope.launch { if (seat() < stick()) list.scrollToItem(CATS, -stick().roundToInt()) }
     fun put(w: Want) { set(w); toTop() }
+    Rises { shy.show(); if (still) list.scrollToItem(0) else list.animateScrollToItem(0) }
     /** 換一區：字從旁邊推進來，紙換一種顏色 */
     fun line(id: String) { if (id == m.line) return; zone = id; shy.show(); scope.launch { list.scrollToItem(0) }; shell.run("line", argsOf("line" to id)) }
     val slide = remember { Animatable(0f) }; val was = remember { arrayOf(m.line) }
