@@ -54,7 +54,7 @@
 .section.pd-head { gap: 0; padding-top: 24px; padding-bottom: 0; }
 .pd-t { font-family: var(--head); font-size: var(--t, 27px); font-weight: var(--head-w); line-height: 1.32; letter-spacing: var(--head-sp); word-break: keep-all; overflow-wrap: anywhere; }
 .pd-by { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 4px; font-size: var(--fs-name); font-weight: 500; line-height: 1.6; color: var(--text-2); }
-.pd-by button { min-width: var(--tap); min-height: var(--tap); margin: -11px 0; font-weight: 600; color: var(--text-1); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--hairline-strong); text-underline-offset: 5px; }
+.pd-by button { min-width: var(--tap); min-height: var(--tap); margin: -11px 0; font-weight: 600; text-align: left; color: var(--text-1); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--hairline-strong); text-underline-offset: 5px; }
 .pd-clock { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: var(--fs-caption); }
 .pd-clock .fl { background: var(--surface-2); }
 .flips:not(.is-col) { display: inline-flex; gap: 4px; }
