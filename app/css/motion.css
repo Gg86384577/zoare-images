@@ -74,6 +74,8 @@
 /* ---------- 換頁（由 js/core/app.js 加 class）：往下一層＝把這一頁翻過去，底下就是下一頁；返回＝翻回來 ---------- */
 .screen[class*="enter-"], .screen[class*="exit-"] { will-change: transform; }
 .screen.exit-push { z-index: 3; transform-origin: 0 50%; animation: page-over 460ms var(--turn) both; }
+.screen.is-door-in { z-index: 0; }
+.screen.is-door-out { z-index: 3; }      /* 登入頁退場：蓋在首頁上面慢慢淡掉（js/shop/cats.js 的 leave） */
 .screen.enter-pop { z-index: 3; transform-origin: 0 50%; animation: page-back 460ms var(--turn) both; }
 @keyframes page-over { to { transform: rotateY(-96deg); } }
 @keyframes page-back { from { transform: rotateY(-96deg); } }
@@ -101,6 +103,8 @@
 
 /* ---------- 減少動態 ---------- */
 @media (prefers-reduced-motion: reduce) {
+  /* 本來就沒有動畫的不要因為下面那一條多出 1 毫秒：剛改完大小馬上量，會量到舊的（首頁封面算高度就是這樣） */
+  *, *::before, *::after { transition-property: none; }
   *, *::before, *::after {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;

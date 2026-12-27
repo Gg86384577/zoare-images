@@ -10,9 +10,9 @@ import { Shot, hasCut } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { cartAdd, cartQty } from "../data/session.js";
 import { priceOf, unitOf } from "../data/rules.js";
-import { coverName, coverSpec } from "../data/front.js";
+import { coverName, listName, coverSpec } from "../data/front.js";
 import { openItem } from "./parts.js";
-import { Cut, neat } from "./home-parts.js";
+import { Cut, neat, soft } from "./home-parts.js";
 
 const WORD = { jp: ["big-ip", "IP"], women: ["big-women", "女裝"], daigou: ["big-dg", "代購"] };
 const EASE = "cubic-bezier(.22, 1, .36, 1)", DROP = "cubic-bezier(.3, .7, .3, 1)";
@@ -21,10 +21,6 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const at = { jp: 0, women: 0, daigou: 0 };
 /** 上次算好的高度：回到首頁一開始就是這麼高，才會停在剛剛滑到的地方 */
 const size = {};
-
-/** 長長的衣服名字：在詞跟詞中間換行，不會把「雪尼爾」拆成兩半（塞看不見的換行點） */
-const WORDS = /冬季|夏季|春夏|秋冬|加絨|磨毛|雪尼爾|羽絨|高腰|低腰|毛領|大毛領|立領|翻領|圓領|高領|半高領|V領|綁帶|抽繩|連帽|麵包|鋪棉|雙排扣|西裝|寬鬆|寬版|寬袖|落肩|針織|毛呢|輕量|長版|中長|短版|碎花|灰毛/g;
-const soft = (name) => name.replace(WORDS, "$&\u200b").replace(/\u200b+$/, "");
 
 /**
  * Cover({ line, goods, tier, title, news: [新品幾款, 看全部要去哪], onPatch })
@@ -42,7 +38,7 @@ export function Cover({ line, goods, tier, title, news, onPatch }) {
     const label = () => { btn.textContent = !direct ? (item.line === "women" || item.dg?.variants?.length > 1 ? "選款式" : "看商品") : cartQty(item.id) ? `再加 ${unit} 個` : `加入 ${unit} 個`; };
     label();
     if (direct) onPatch(label);
-    return html`<div class="hm-talk"><h3 class="clamp-3">${tall ? soft(coverName(item)) : neat(coverName(item))}</h3><p>${coverSpec(item)}</p>${Yen(priceOf(item, tier), { size: tall ? 38 : 46 })}${btn}</div>`;
+    return html`<div class="hm-talk"><h3 class="clamp-3">${tall ? soft(listName(item)) : neat(coverName(item))}</h3><p>${coverSpec(item)}</p>${Yen(priceOf(item, tier), { size: tall ? 38 : 46 })}${btn}</div>`;
   }
   function Thumb(item, k) {
     return html`<button type="button" class=${hasCut(item) ? "" : "is-photo"} aria-label=${coverName(item)} aria-pressed=${String(k === i)} @click=${() => turn(k, k > i ? 1 : -1)}>${Shot(item, { shadow: false, eager: true })}</button>`;
@@ -53,7 +49,8 @@ export function Cover({ line, goods, tier, title, news, onPatch }) {
     const b = html`<button class=${`hm-star ${hasCut(item) ? "" : "is-photo"}`} type="button" aria-label=${`${item.name}，${nt(priceOf(item, tier))}，看商品`} @click=${() => openItem(item, img)}>${Shot(item, { shadow: false, eager: true, ref: (x) => { img = x; } })}</button>`;
     b.img = img;
     b.spare = () => b.style.setProperty("--spare", `${tall ? 0 : Math.max(0, talks[goods.indexOf(item)].parentElement.offsetHeight - talks[goods.indexOf(item)].offsetHeight)}px`);      // 名字只有一行：空出來的那一行讓給商品，放大一點
-    const ratio = () => { if (img.naturalWidth) b.style.setProperty("--r", (img.naturalWidth / img.naturalHeight).toFixed(3)); };      // 照片要知道原本的比例，白邊才會剛好包著
+    // 照片要知道原本的比例，白邊才會剛好包著；去背照最大放到原本幾點的三分之二，再大在手機上會糊
+    const ratio = () => { const w = img.naturalWidth, h = img.naturalHeight; if (w) for (const [k, v] of [["--r", (w / h).toFixed(3)], ["--mw", `${Math.round(w / 1.5)}px`], ["--mh", `${Math.round(h / 1.5)}px`]]) b.style.setProperty(k, v); };
     img.addEventListener("load", ratio);
     /** 圖解開了才放上去，不會先看到一塊空的；網路慢就等到這裡為止 */
     b.ready = Promise.race([(img.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(900)]).then(ratio);

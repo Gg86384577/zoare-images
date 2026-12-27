@@ -251,7 +251,7 @@ export function applyBook(el, id, place = "shop") {
 /** 三區的紙。paper 紙、ink 從紙上挖空看到的顏色（大字、數字、進度）、tint 很淡的底、text 紙上的字。IP批發那一張跟著客人選的顏色，這裡是番茄紅的 */
 const SHEETS = {
   jp: { paper: "#e8cbc2", ink: "#c43c2b", tint: "#f9efeb", text: "#2b130e" },
-  women: { paper: "#e5dbd0", ink: "#935a2f", tint: "#f6f0e9", text: "#2b1a0e" },
+  women: { paper: "#e5dbd0", ink: "#8b552f", tint: "#f6f0e9", text: "#2b1a0e" },
   daigou: { paper: "#c3cfd8", ink: "#255a83", tint: "#edf2f6", text: "#0f1d29" },
 };
 /** 客人選的顏色跟那一區太像，三區會分不出來，就換這幾張裡差最多的 */

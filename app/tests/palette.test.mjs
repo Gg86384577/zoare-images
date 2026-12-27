@@ -143,7 +143,7 @@ test("舊 iPhone 沒有 .at()：core/compat.js 補上的跟原本的一樣；兩
 test("首頁的三張紙：客人選什麼顏色都看得清楚、三區分得出來；預設就是老闆看過的那三張", () => {
   assert.deepEqual(sheetsOf(DEFAULT_COLOR), {
     jp: { paper: "#e8cbc2", ink: "#c43c2b", tint: "#f9efeb", text: "#2b130e" },
-    women: { paper: "#e5dbd0", ink: "#935a2f", tint: "#f6f0e9", text: "#2b1a0e" },
+    women: { paper: "#e5dbd0", ink: "#8b552f", tint: "#f6f0e9", text: "#2b1a0e" },
     daigou: { paper: "#c3cfd8", ink: "#255a83", tint: "#edf2f6", text: "#0f1d29" },
   });
   const ids = [...SWATCHES.map((s) => s.id), ...Array.from({ length: 36 }, (_, i) => FEELS.map((f) => `c:${i * 10}:${f.id}`)).flat()];

@@ -117,8 +117,9 @@ const KIND = {
   tab: ["enter-tab", "exit-tab"],
   swap: ["enter-swap", "exit-swap"],
   app: ["enter-rise", "exit-fall"],
+  door: ["is-door-in", "is-door-out"],      // 登入好了進去：怎麼退場由那一頁自己演（畫面的 onLeave）
 };
-const LASTS = { push: 460, pop: 460, tab: 280, swap: 200, app: 460 };   // 動畫多久（和 css/motion.css 一樣）
+const LASTS = { push: 460, pop: 460, tab: 280, swap: 200, app: 460, door: 660 };   // 動畫多久（和 css/motion.css 一樣）
 const ALL_FX = Object.values(KIND).flat();
 
 /** 分頁。id 是分頁自己，或它的另一面（tabs 的 also）：例如「進度」這個分頁有「樹狀圖」和「排程」兩面 */
@@ -188,7 +189,7 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
   unwrap(st.querySelector(":scope > .boot"));
   el.__entry = entry;
   entry.title = el.screenTitle || "";
-  if (kind === "pop" && old) st.insertBefore(el, old); else st.append(el);
+  if ((kind === "pop" || kind === "door") && old) st.insertBefore(el, old); else st.append(el);
   if (el.scrollEl && entry.scrollTop) { el.scrollEl.scrollTop = entry.scrollTop; el.syncBar?.(); }
   active.shown = el;
   chrome();
@@ -204,12 +205,17 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
     old.remove();
     old.onDestroy?.();
   }
+  if (kind === "door" && animated) {
+    old.onLeave?.(el);
+    device().classList.add("is-unwrapping");                 // 分頁列等那一頁退完了再上來
+    setTimeout(() => device().classList.remove("is-unwrapping"), LASTS.door);
+  }
   if (hero && animated) {
     const to = el.querySelector("[data-hero]");
     if (to) heroTransition(hero.img, to);
   }
   // 游標（旁白、鍵盤）本來停在舊的畫面裡：往回走停回剛剛點的那一顆，往前走停到新畫面的大標，旁白會唸出現在是哪一頁
-  if (held && !(kind === "pop" && backTo(entry.mark, el))) standAt(el);
+  if (held && !((kind === "pop" || kind === "door") && backTo(entry.mark, el))) standAt(el);
   el.onShow?.();
   paged(el);
 }
@@ -233,12 +239,12 @@ export const nav = {
     const hero = opts.hero instanceof HTMLImageElement && opts.hero.currentSrc ? { img: opts.hero } : null;
     return show(entry, "push", { hero });
   },
-  /** 回上一層；已經在第一層就不動 */
-  pop() {
+  /** 回上一層；已經在第一層就不動。opts.door＝登入好了進去，不是往回翻 */
+  pop(opts = {}) {
     if (!active || stack().length <= 1 || !lock()) return;
     closeAllSheets();
     stack().pop();
-    return show(top(), "pop");
+    return show(top(), opts.door ? "door" : "pop");
   },
   /** 換掉目前這一層（例如結帳完成 → 訂單頁） */
   replace(route, params = {}) {

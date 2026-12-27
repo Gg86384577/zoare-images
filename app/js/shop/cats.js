@@ -68,6 +68,25 @@ export function Cats() {
     el, lay, open,
     /** 按了登入：整櫃一起抬頭，從按鈕那邊往上傳。rest()＝沒去成，再睡 */
     all() { clearTimeout(idle); [...cells].reverse().forEach((c, i) => setTimeout(() => { if (!gone) wake(c, Infinity); }, reduced() ? 0 : i * 26)); },
+    /**
+     * 登入好了，換到首頁（ChatGPT 12/27：最要緊的是字標自己走過去）：登入那一塊往下退，字標從櫃子上走到首頁左上角，櫃子淡掉，底下就是首頁。
+     * to＝首頁的字標（<img>）。減少動態效果的：整頁淡掉就好
+     */
+    leave(panel, to) {
+      const page = el.parentElement, from = sheet.querySelector(".kt-l"), run = (x, frames, ms, delay = 0) => x?.animate?.(frames, { duration: ms, delay, easing: OUT, fill: "both" });
+      if (!page?.animate) return;
+      if (reduced()) { run(page, [{ opacity: 1 }, { opacity: 0 }], 180); return; }
+      run(panel, [{ transform: "none", opacity: 1 }, { transform: "translateY(20px)", opacity: 0 }], 300);
+      run(page, [{ opacity: 1 }, { opacity: 0 }], 420, 200);
+      const host = page.parentElement, h = host.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to?.getBoundingClientRect();
+      if (!b?.width) return;
+      const fly = from.cloneNode();
+      Object.assign(fly.style, { position: "absolute", zIndex: 9, left: `${b.left - h.left}px`, top: `${b.top - h.top}px`, width: `${b.width}px`, height: `${b.height}px`, transformOrigin: "0 0", pointerEvents: "none" });
+      host.append(fly);
+      from.style.visibility = to.style.visibility = "hidden";
+      const off = () => { to.style.visibility = ""; fly.remove(); };
+      run(fly, [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width})` }, { transform: "none" }], 440, 150).finished.then(off, off);
+    },
     rest() { for (const c of cells) c.classList.remove("is-up"); dream(); },
     stop() { gone = true; clearTimeout(idle); for (const t of timers.values()) clearTimeout(t); },
   };

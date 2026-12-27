@@ -7,6 +7,7 @@ import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { place, webOf, APP_NAME } from "../core/place.js";
 import { openSheet } from "../core/sheet.js";
+import { reduced } from "../core/motion.js";
 import { Screen, restart } from "../core/app.js";
 import { isLive } from "../data/session.js";
 import { carryOf, startSay } from "../data/startlink.js";
@@ -22,7 +23,11 @@ export default function Login({ params }) {
   const cats = Cats();
   const go = async (way) => {
     cats.all();
-    try { return live ? await (await import("../live/shop.js")).signIn(way, home && way === "line" ? "go-app" : carryOf(params.start)) : await demoIn(way); } catch (e) { cats.rest(); throw e; }
+    try {
+      if (live) return await (await import("../live/shop.js")).signIn(way, home && way === "line" ? "go-app" : carryOf(params.start));
+      await new Promise((ok) => setTimeout(ok, reduced() ? 0 : 420));      // 先看到整櫃貓抬頭，再進去
+      return demoIn(way);
+    } catch (e) { cats.rest(); throw e; }
   };
   /** 貼上登入碼：先看剪貼簿，拿不到（手機會先問他要不要給）就開輸入框 */
   async function paste() {
@@ -54,6 +59,7 @@ export default function Login({ params }) {
   /** 從登入頁按上一頁回來的：整櫃還抬著頭，再睡 */
   const again = () => cats.rest();
   window.addEventListener("pageshow", again);
+  el.onLeave = (next) => cats.leave(panel, next.querySelector(".hm-logo img"));
   el.onShow = () => { lay(); cats.open(panel, !!(params.why || params.offline || params.start)); };
   const ends = [() => { cats.stop(); size?.disconnect(); window.removeEventListener("pageshow", again); }];
   el.onDestroy = () => { for (const f of ends) f(); };

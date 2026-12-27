@@ -25,6 +25,14 @@ const known = (it) => (it.cat === "其他" ? 1 : 0);
 /** 去背照的寬高比；沒有去背照是 0 */
 const shape = (it) => { const c = cutOf(it); return c ? c[0] / c[1] : 0; };
 const between = (x, a, b) => x >= a && x <= b;
+/** 去背照夠不夠大：封面會放得很大，照片太小的會糊，一樣好的話大張的先 */
+const crisp = (it) => { const c = cutOf(it); return !!c && Math.max(c[0], c[1]) >= 480; };
+/** 大家認得的 IP：店裡款數佔 1% 以上的那些。封面先放它們，第一眼才知道這家在賣什麼 */
+function famous(all) {
+  const m = new Map();
+  for (const it of all) if (it.series && !MANY.test(it.series)) m.set(it.series, (m.get(it.series) || 0) + 1);
+  return (it) => (m.get(it.series) || 0) >= Math.max(2, all.length / 100);
+}
 /** 真的有照片的（還沒有照片的商品，店裡先放字標） */
 const pictured = (it) => !!it.img && !it.img.endsWith("logo-cat.png");
 /** 首頁先放有照片的；有照片的不到兩個，沒照片的才補上 */
@@ -36,11 +44,11 @@ const FIT = { jp: [0.45, 1.5], women: [0.2, 0.72], daigou: [0.45, 1.9] };
 /**
  * 封面的主角：最多 n 個。same(item) 一樣的只放一個（一個角色一個），這樣還不到 least 個才放第二個。
  * 去背照有 least 個以上就只用去背照：紙上直接放商品、旁邊又一張照片，看起來會亂。fit 是這個版面放得下的寬高比 [最窄, 最寬]。
- * 真的不夠了，才用去背照太小、太寬的，最後才是去背沒過的（照片上有字、缺一塊…）
+ * first(item) 是真的排前面（大家認得的 IP）。真的不夠了，才用去背照太小、太寬的，最後才是去背沒過的（照片上有字、缺一塊…）
  */
-function stars(list, n, { fit = FIT.jp, same = (it) => it.series || it.id, least = 3 } = {}) {
+function stars(list, n, { fit = FIT.jp, same = (it) => it.series || it.id, least = 3, first = () => true } = {}) {
   const pics = list.filter((it) => pictured(it) && !it.quote), rows = pics.filter(canLead), cut = rows.filter((it) => between(shape(it), ...fit)), from = cut.length >= Math.min(least, 3, n) ? cut : [...cut, ...rows.filter((it) => !shape(it))];
-  const line = from.map((it, i) => [shape(it) ? 0 : 1, standing(it) + known(it) * 2, i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((x) => x[3]);
+  const line = from.map((it, i) => [(shape(it) ? 0 : 2) + (first(it) ? 0 : 1), standing(it) + known(it) * 2 + (crisp(it) ? 0 : 0.5), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map((x) => x[3]);
   const used = new Set(), out = [], rest = [];
   for (const it of line) { const k = same(it); if (used.has(k)) rest.push(it); else { used.add(k); out.push(it); } if (out.length >= n) return out; }
   const spare = pics.filter((it) => !from.includes(it));
@@ -64,10 +72,25 @@ export function coverName(item) {
   let s = plainName(item).replace(/\s*[（(][^（()）]*(?:正版|授權|現貨|預購)[^（()）]*[）)]/g, "");
   const [head] = s.split(/\s*[｜|]\s*/);
   if ([...head].length >= 6) s = head;
-  if (sizeShort(item)) s = s.replace(/(.?)\s*\d+(?:\.\d+)?\s*cm(?:\s+(.)|$)/i, (_, a, b = "") => (b && !(HAN.test(a) && HAN.test(b)) ? `${a} ${b}` : a + b));
+  if (sizeShort(item)) s = s.replace(/(.?)\s*(?:\d+(?:\.\d+)?\s*[*×x]\s*)*\d+(?:\.\d+)?\s*cm(?:\s+(.)|$)/i, (_, a, b = "") => (b && !(HAN.test(a) && HAN.test(b)) ? `${a} ${b}` : a + b));
   s = onceName(s);
   const [first, ...rest] = s.split(" "), tail = rest.join(" ");
   return first === "三麗鷗" && item.series !== first && tail.includes(item.series) ? tail : s.trim();
+}
+
+/** 女裝幾乎每一件都寫「冬季」，整排看過去都一樣：列表上不寫，直接從款式開始 */
+const SEASON = /^(?:冬季|秋冬|春夏|夏季|春季|秋季)\s*(?=.{5})/;
+
+/**
+ * 列表上的短品名：是誰的寫最前面、長長的括號說明拿掉，兩行就看得出是哪一款（整個名字商品頁看得到）。
+ * 「三麗鷗 毛茸茸絨毛娃娃（出門毛茸茸風） 布丁狗」→「布丁狗 毛茸茸絨毛娃娃」；括號裡寫的是角色就留著
+ */
+export function listName(item) {
+  let s = coverName(item).replace(SEASON, "");
+  const who = item.line === "jp" ? item.series : "";
+  if (who && !s.startsWith(who) && s.endsWith(` ${who}`)) s = `${who} ${s.slice(0, -who.length - 1)}`;
+  const short = s.replace(/\s*[（(]([^（()）]*)[）)]/g, (all, x) => (who && x.includes(who) ? all : "")).trim();
+  return [...s].length > 18 && [...short].length >= 8 ? short : s;
 }
 
 /** 封面大標下面那一行：從哪裡來、多大、一次買幾個 */
@@ -82,8 +105,10 @@ export function coverSpec(item, now = Date.now()) {
   return [b, item.stock === "pre" ? (item.shipText ? `${item.shipText}出貨` : "") : sizeShort(item), unitShort(item)].filter(Boolean).join("・");
 }
 
-/** 代購的價格是什麼錢：每一張卡都要寫，才不會把代購費當成商品的價格 */
-export const dgWhat = (item) => (item.dg?.mode === "self" ? "代購費，自己在官網買" : "商品款，已含代買");
+/**
+ * 代購的價格是什麼錢：[跟數字寫在一起的, 下面那一行]。每一張卡都要寫，才不會把代購費當成商品的價格。
+ */
+export const dgWhat = (item) => (item.dg?.mode === "self" ? ["代購費", "商品款自己在官網付"] : ["含代買", "國際運費到貨再秤"]);
 
 /** 小圖下面只寫角色名：「愛心登山扣 花小兔」→「花小兔」；沒有款式就拿品名最前面的角色 */
 export function faceName(item) {
@@ -108,12 +133,12 @@ export function myPools() {
 }
 
 /**
- * 首頁的湊單進度放哪幾組：[{ id, label, pct, note, mine }]，第一個是最大的那一條。
- * 你付了款的那幾組最前面，再來是快湊滿的。別人的還沒湊到一成就不放（看不出什麼）；都沒有就放一組已經湊滿的。
+ * 首頁的湊單進度放哪幾組：[{ id, label, pct, note, mine }]。你付了款的那幾組最前面，再來是快湊滿的。
+ * 還沒有進度的不放：三個大大的 0% 只會讓人覺得沒人買（ChatGPT 12/27）。別人的要湊到一成才放；都沒有就放一組已經湊滿的。
  */
 export function poolsFront(n = 3) {
   const live = session.get().pools, pct = (p) => live[p.id]?.pct ?? p.pct ?? 0, by = (a, b) => pct(b) - pct(a), mine = myPools();
-  const own = [...mine.keys()].filter((id) => mine.get(id) === "paid").map((id) => poolNow(id)).filter(Boolean).sort(by), big = listPools().filter((p) => p.kind !== "small" && pct(p) >= 10 && !own.some((o) => o.id === p.id)).sort(by);
+  const own = [...mine.keys()].filter((id) => mine.get(id) === "paid").map((id) => poolNow(id)).filter((p) => p && pct(p) >= 1).sort(by), big = listPools().filter((p) => p.kind !== "small" && pct(p) >= 10 && !own.some((o) => o.id === p.id)).sort(by);
   const list = [...own, ...big.filter((p) => pct(p) < 100)].slice(0, n);
   return (list.length ? list : big.slice(0, 1)).map((p, i) => {
     const v = poolView(poolNow(p.id)), yes = i < own.length;
@@ -121,11 +146,14 @@ export function poolsFront(n = 3) {
   });
 }
 
-/** 你的訂單現在怎樣：「1 張在湊單中、1 張等你付款」。沒有進行中的就是 null */
+/**
+ * 你的訂單現在怎樣：{ title 最要緊的那一件, text 另外還有什麼, need 要不要你動手 }。要付款的寫最前面。沒有進行中的就是 null
+ */
 export function orderSay() {
-  const n = (f) => orders.filter(f).length, orders = mainOrders(), unpaid = n((o) => o.status === "待付款");
-  const parts = [[n((o) => o.status === "已付款" && o.groups?.some((g) => g.state === "pool")), "張單在湊單中"], [unpaid, "張等你付款"], [n((o) => o.status === "已到貨"), "張到台灣了"], [n((o) => o.status === "已叫貨"), "張已經叫貨"]].filter(([k]) => k);
-  return parts.length ? { text: `你有 ${parts.slice(0, 2).map(([k, t]) => `${k} ${t}`).join("、")}`, need: unpaid > 0 } : null;
+  const n = (f) => orders.filter(f).length, orders = mainOrders();
+  const [a, ...more] = [["待付款", n((o) => o.status === "待付款")], ["到台灣了", n((o) => o.status === "已到貨")], ["正在湊單", n((o) => o.status === "已付款" && o.groups?.some((g) => g.state === "pool"))], ["已經叫貨", n((o) => o.status === "已叫貨")]].filter(([, k]) => k);
+  if (!a) return null;
+  return { title: `你有 ${a[1]} 張訂單${a[0]}`, text: more.length ? `另外 ${more.map(([t, k]) => `${k} 張${t}`).join("、")}` : a[0] === "待付款" ? "付款了才會開始湊單、叫貨" : "點進來看進度", need: a[0] === "待付款" };
 }
 
 /* ---------------------------------------------------------------- IP批發 */
@@ -180,10 +208,10 @@ function clearOf(n) {
  * { total 全部幾款, goods 封面, news: { n, week } 新品幾款（七天內有三款以上才叫這週）, faces 角色, closing 快結單, clear 跳樓大拍賣, hot 熱賣 }
  */
 export function ipFront(now = Date.now()) {
-  const { all, fresh, recent, week } = ipNews(now), goods = stars(recent, 5);
+  const { all, fresh, recent, week } = ipNews(now), first = famous(all), goods = stars(recent, 5, { first });
   return {
     total: all.length,
-    goods: goods.length >= 3 ? goods : stars(fresh.slice(0, 80), 5),
+    goods: goods.length >= 3 ? goods : stars(fresh.slice(0, 80), 5, { first }),
     news: { n: recent.length, week },
     faces: faces(all, 8),
     closing: closingSoon(4, now),
@@ -194,18 +222,18 @@ export function ipFront(now = Date.now()) {
 
 /* ---------------------------------------------------------------- 女裝批發 */
 
-const LOOKS = [["褲裝", /褲裝/], ["裙裝", /裙裝/], ["針織", /針織/], ["大衣", /大衣/], ["短版", /短版/], ["輕量", /輕量/], ["上衣", /上衣/]];
+const LOOKS = ["褲裝", "裙裝", "針織", "大衣", "短版", "輕量", "上衣"];
 
-/** { total, quotes 私訊報價幾款, goods 封面（直的去背照）, looks 找款式 [{ name, q, item }], more 有標價的新款 } */
+/** { total, quotes 私訊報價幾款, goods 封面（直的去背照）, tabs 照款式分 [{ name, q, n, items }]，第一個是全部：封面上沒有的六款 } */
 export function womenFront() {
   const all = listItems({ line: "women", sort: "new" }), priced = all.filter((it) => !it.quote), goods = stars(priced, 4, { fit: FIT.women, same: (it) => it.type, least: 4 });
-  const on = new Set(goods.map((it) => it.id)), looks = [];
-  for (const [q, test] of LOOKS) {
-    const list = all.filter((it) => pictured(it) && test.test(it.type)), item = list.find((it) => !on.has(it.id) && !looks.some((x) => x.item.id === it.id)) || list[0];
-    if (item && looks.length < 4) looks.push({ name: q, q, item });
+  const on = new Set(goods.map((it) => it.id)), more = seen(priced.filter((it) => !on.has(it.id))), even = (list) => list.slice(0, list.length > 6 ? 6 : list.length > 2 ? list.length & ~1 : list.length);
+  const tabs = [{ name: "全部", q: "", n: all.length, items: even(more.length >= 2 ? more : priced) }];
+  for (const q of LOOKS) {
+    const list = listItems({ line: "women", q, sort: "new" }), pics = list.filter(pictured);      // 跟點了「看全部」搜尋到的是同一份；有標價的先，再來才是要私訊問的
+    if (pics.length >= 2 && tabs.length < 6) tabs.push({ name: q, q, n: list.length, items: even([...pics.filter((it) => !it.quote), ...pics.filter((it) => it.quote)]) });
   }
-  const more = seen(priced.filter((it) => !on.has(it.id)));
-  return { total: all.length, quotes: all.length - priced.length, goods, looks, more: (more.length >= 2 ? more : priced).slice(0, 6) };
+  return { total: all.length, quotes: all.length - priced.length, goods, tabs };
 }
 
 /* ---------------------------------------------------------------- 各國代購 */
@@ -237,8 +265,8 @@ function turns(list, same) {
  * 照順序試，湊到 need 張就停。封面要大、要乾淨，所以多給一些讓它挑；熱賣、大拍賣是固定那幾個，好的就用、不好的首頁放原本的照片。
  */
 export function weekWants(now = Date.now()) {
-  const { all, fresh, recent } = ipNews(now), pool = recent.length >= 3 ? recent : fresh.slice(0, 80), role = (it) => it.series || it.id;
-  const good = (list) => list.filter((it) => pictured(it) && !it.quote && standing(it) < 9).map((it, i) => [standing(it) + known(it) * 2, i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+  const { all, fresh, recent } = ipNews(now), pool = recent.length >= 3 ? recent : fresh.slice(0, 80), role = (it) => it.series || it.id, first = famous(all);
+  const good = (list) => list.filter((it) => pictured(it) && !it.quote && standing(it) < 9).map((it, i) => [(first(it) ? 0 : 20) + standing(it) + known(it) * 2, i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   const women = listItems({ line: "women", sort: "new" }).filter((it) => pictured(it) && !it.quote), dg = listItems({ line: "daigou" }).filter((it) => pictured(it) && dgState(it, now) !== "closed");
   return [
     { use: "封面", need: 7, one: true, fit: FIT.jp, items: turns(good(pool), role).slice(0, 90) },
