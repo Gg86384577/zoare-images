@@ -88,7 +88,7 @@ test("Apple：手機自己跳出來登入，憑證換登入；名字第一次才
   const s = server(), a = app(s); await a.open(); s.how = (p) => (p === "/shop/auth/enter" ? "dead" : "");
   assert.deepEqual(await a.sign("apple", "sub-2"), { open: true }); assert.equal(a.p.now.login, true); assert.ok(a.cover().retry, "還沒換到：請他再試一次"); assert.equal(a.me(), "");
   s.how = () => ""; await a.open(); assert.equal(a.p.now.login, false); assert.match(a.me(), /^A[0-9a-f]{32}$/); assert.equal(a.user().user, "王小明"); assert.equal(a.p.now.old.yes.length > 1, true); const id = a.me();
-  await a.p.act("leave"); await a.settle(); assert.equal(a.p.now.login, true); assert.equal(a.me(), ""); assert.match(a.cover().note, /Apple/, "上次是用哪一種登入的");
+  await a.p.act("leave"); await a.settle(); assert.equal(a.p.now.login, true); assert.equal(a.me(), ""); assert.match(a.cover().title, /Apple/, "上次是用哪一種登入的");
   await a.sign("apple", "sub-2", { name: {} }); assert.equal(a.me(), id); assert.equal(a.user().user, "王小明"); assert.equal(a.p.now.old, null, "同一個人再來"); a.p.off();
 });
 
