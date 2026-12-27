@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,12 +42,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -69,12 +72,16 @@ import kotlinx.coroutines.launch
     val how = style.copy(color = if (color == Color.Unspecified) LocalTint.current else color, textAlign = align ?: style.textAlign, textDecoration = if (under) TextDecoration.Underline else if (strike) TextDecoration.LineThrough else null)
     BasicText(text, if (s.text.any { it == '\u2060' || it == '\u200b' }) mod.semantics { contentDescription = bare(s.text) } else mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
 }
+/** 看起來、按起來都一樣大，排版的時候只佔 tall（字的單位）這麼高 */
+fun Modifier.slot(tall: Float) = layout { m, c -> val p = m.measure(c.copy(minHeight = 0)); val h = (tall.sp.toPx()).toInt(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
 /** 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的 */
 fun bare(s: String) = s.replace("\u2060", "").replace("\u200b", "").replace('\u00a0', ' ')
 /** 標題：旁白會說「標題」 */
 @Composable fun Title(s: String, size: Number = 23, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, shrink: Float = 1f) = T(s, ming(size), mod = mod.semantics { heading() }, max = max, shrink = shrink)
 /** 字串裡的 **粗體**（大腦給的說明用這個標重點） */
 fun rich(s: String): AnnotatedString = buildAnnotatedString { s.split("**").forEachIndexed { i, x -> if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(x) } else append(x) } }
+/** 窄字只有英文、數字，夾在裡面的中文用手機自己的粗體 */
+fun narrow(s: String): AnnotatedString = buildAnnotatedString { append(s); for (m in Regex("[\u2e80-\uffef]+").findAll(s)) addStyle(SpanStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold), m.range.first, m.range.last + 1) }
 /** 會滾動的數字：哪一位變了就換哪一位，變大往上、變小往下 */
 @Composable fun Roll(n: Int, style: TextStyle, color: Color = Color.Unspecified, mod: Modifier = Modifier, text: String = comma(n)) {
     if (LocalStill.current) return T(text, style, color, mod, max = 1)
@@ -113,13 +120,13 @@ fun Modifier.press(on: Boolean = true, say: String? = null, role: Role = Role.Bu
 /** 按鈕只有這幾種。一個畫面只有一顆 INK（黑底白字）；STAMP 紅的，真的要刪掉才用 */
 enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
 @Composable fun Btn(text: String, kind: Kind = Kind.SOFT, mod: Modifier = Modifier, icon: String? = null, tall: Boolean = false, wide: Boolean = false, on: Boolean = true, busy: Boolean = false, back: Color = Shelf, say: String? = null, tail: String? = null, run: () -> Unit) {
-    val shape = CircleShape; val ink = if (!on || busy) Ink2 else if (kind == Kind.INK || kind == Kind.STAMP) Paper else Ink; val go = buzz()
-    val fill = if (kind == Kind.GHOST) Color.Transparent else if (!on || busy) Shelf2 else when (kind) { Kind.INK -> Ink; Kind.LINE -> LineGreen; Kind.STAMP -> StampRed; else -> back }
+    val shape = CircleShape; val ink = if (!on || busy) Ink3 else if (kind == Kind.INK || kind == Kind.STAMP) Paper else Ink; val go = buzz()
+    val fill = if (kind == Kind.GHOST) Color.Transparent else if (!on || busy) Ink.copy(alpha = 0.055f) else when (kind) { Kind.INK -> Ink; Kind.LINE -> LineGreen; Kind.STAMP -> StampRed; else -> back }
     CompositionLocalProvider(LocalTint provides ink) {
-        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 52.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = if (tall) 24.dp else 20.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
+        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 52.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = if (tall) 24.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (busy) Spin(16) else if (icon != null) Ico(icon, if (tall) 20 else 18, bold = true)
-            T(text, (if (tall) tBody else tWord).bold, max = 1, shrink = 0.8f); if (tail != null) Ico(tail, if (tall) 18 else 15, bold = true)
+            T(text, (if (tall) tWord.sized(16.sp) else tWord).bold, max = 1, shrink = 0.8f); if (tail != null) Ico(tail, if (tall) 18 else 15, bold = true)
         }
     }
 }
@@ -133,7 +140,7 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
     val fill by animateColorAs(if (on) Ink else back)
     Box(mod.heightIn(min = 44.dp).press(role = Role.Tab, run = run).semantics { selected = on }, Alignment.Center) {
         CompositionLocalProvider(LocalTint provides if (on) Paper else Ink) {
-            Row(Modifier.heightIn(min = 40.dp).background(fill, CircleShape).padding(horizontal = 15.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (icon != null) Ico(icon, 15); T(text, tWord.semi, max = 1); if (more) Ico("chev-d", 12, bold = true) }
+            Row(Modifier.heightIn(min = 34.dp).background(fill, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (icon != null) Ico(icon, 16); T(text, if (on) tName.bold else tName.semi, max = 1); if (more) Ico("chev-d", 12, bold = true) }
         }
     }
 }
@@ -162,10 +169,10 @@ internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
     } }
 }
 /** 加減數量：照訂購單位跳。each＝一次加減的是什麼、of＝哪一樣（旁白念「少一組 某某」） */
-@Composable fun Counter(n: Int, unit: String, minus: Boolean, plus: Boolean, tall: Dp = 54.dp, each: String = "組", back: Color = Shelf, mod: Modifier = Modifier, of: String = "", change: (Int) -> Unit) {
+@Composable fun Counter(n: Int, unit: String, minus: Boolean, plus: Boolean, tall: Dp = 52.dp, each: String = "組", back: Color = Shelf, mod: Modifier = Modifier, of: String = "", change: (Int) -> Unit) {
     Tick(n); val what = if (of.isEmpty()) "" else " $of"
-    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) = Box(Modifier.size(46.dp, tall).holds(on) { change(by) }.press(on, deep = 0.9f) { change(by) }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, if (on) Ink else Ink.copy(alpha = 0.3f), bold = true) }
-    Row(mod.height(tall).background(back, CircleShape).semantics { stateDescription = "$n $unit" }, verticalAlignment = Alignment.CenterVertically) { side("minus", minus, "少一$each$what", -1); Box(Modifier.widthIn(min = 34.dp), Alignment.Center) { Roll(n, fat(20)) }; side("plus", plus, "多一$each$what", 1) }
+    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) = Box(Modifier.size(44.dp, tall).holds(on) { change(by) }.press(on, deep = 0.9f) { change(by) }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, if (on) Ink else Ink.copy(alpha = 0.3f)) }
+    Row(mod.height(tall).background(back, CircleShape).semantics { stateDescription = "$n $unit" }, verticalAlignment = Alignment.CenterVertically) { side("minus", minus, "少一$each$what", -1); Box(Modifier.widthIn(min = if (tall > 48.dp) 40.dp else 34.dp), Alignment.Center) { Roll(n, fat(if (tall > 48.dp) 24 else 21)) }; side("plus", plus, "多一$each$what", 1) }
 }
 /** 開關：按下去先動；做不到的會自己彈回去。change 回傳最後是開還是關 */
 @Composable fun Flip(say: String, on: Boolean, mod: Modifier = Modifier, change: suspend (Boolean) -> Boolean) {
@@ -203,24 +210,24 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun FlipClock(end: Double, size: Number = 20, word: String? = null, box: Color = Paper, mod: Modifier = Modifier) {
     val now = ticking(); val still = LocalStill.current; val s = maxOf(0.0, end - now).toLong() / 1000; val d = size.toFloat()
     val parts = if (s >= 86400) listOf(s / 86400 to "天", s / 3600 % 24 to "時", s / 60 % 60 to "分") else listOf(s / 3600 to "時", s / 60 % 60 to "分", s % 60 to "秒")
-    Row(mod.clearAndSetSemantics { contentDescription = leftText(end, now, "結單倒數 ") }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-        for ((n, u) in parts) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (c in two(n.toInt())) Box(Modifier.size((d * 0.86f).dp, (d * 1.36f).dp).then(if (box == Paper) Modifier.shadow(2.dp, RoundedCornerShape(6.dp), ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f)) else Modifier).background(box, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)), Alignment.Center) {
+    Row(mod.clearAndSetSemantics { contentDescription = leftText(end, now, "結單倒數 ") }, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            for ((n, u) in parts) Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                for (c in two(n.toInt())) Box(Modifier.size(d.dp, (d * 1.42f).dp).then(if (box == Paper) Modifier.shadow(2.dp, RoundedCornerShape(6.dp), ambientColor = Ink.copy(alpha = 0.3f), spotColor = Ink.copy(alpha = 0.3f)) else Modifier).background(box, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).drawWithContent { drawContent(); val h = 1.dp.toPx(); drawRect(Ink, Offset(0f, (this.size.height - h) / 2), androidx.compose.ui.geometry.Size(this.size.width, h), 0.08f) }, Alignment.Center) {
                     if (still) T(c.toString(), fat(d)) else AnimatedContent(c, transitionSpec = { (slideInVertically(tween(300)) { -it } + fadeIn(tween(300))) togetherWith (slideOutVertically(tween(300)) { it } + fadeOut(tween(300))) }, label = "flip") { T(it.toString(), fat(d)) }
                 }
+                T(u, tTiny.semi.loose(1.2), mod = Modifier.padding(start = 1.dp, bottom = 1.dp).slot(14.4f))
             }
-            T(u, tTiny.semi)
         }
-        if (word != null) T(word, tWord.bold, mod = Modifier.padding(start = 3.dp))
+        if (word != null) T(word, tNote.bold.loose(1.55))
     }
 }
 
 // ---------- 排版 ----------
 /** 一段的標題：大字、下面一句小字、右邊「看全部」 */
 @Composable fun Head(title: String, sub: String? = null, more: String? = null, mod: Modifier = Modifier, go: (() -> Unit)? = null) = Row(mod.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-    Column(Modifier.weight(1f).alignByBaseline(), Arrangement.spacedBy(3.dp)) { Title(title); if (sub != null) T(sub, tNote, Ink2) }
-    if (more != null && go != null) Row(Modifier.alignByBaseline().press(run = go).heightIn(min = 44.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T(more, tNote.medium, Ink2, max = 1); Ico("chev-r", 12, Ink2, bold = true) }
+    Column(Modifier.weight(1f).alignByBaseline()) { Title(title); if (sub != null) T(sub, tNote.medium.loose(1.45), Ink2) }
+    if (more != null && go != null) Row(Modifier.alignByBaseline().press(run = go).heightIn(min = 44.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { T(more, tNote.semi, Ink2, max = 1); Ico("chev-r", 14, Ink2) }
 }
 /** 進度條：第一次出現的時候從頭長出來 */
 @Composable fun Bar(pct: Int, height: Dp = 8.dp, color: Color = Ink, back: Color = Track, mod: Modifier = Modifier) {
@@ -233,7 +240,7 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 /** 淡灰底的一塊 */
 @Composable fun Panel0(mod: Modifier = Modifier, fill: Color = Shelf, pad: Dp = 17.dp, gap: Dp = 0.dp, round: Dp = Round.field, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth().background(fill, RoundedCornerShape(round)).padding(pad), Arrangement.spacedBy(gap), content = content)
 /** 規格表的一列 */
-@Composable fun SpecRow(k: String, v: @Composable () -> Unit) = Column(Modifier.semantics(mergeDescendants = true) {}) { Hair(); Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(14.dp)) { T(k, tNote, Ink2, Modifier.width(66.dp).alignByBaseline()); Box(Modifier.weight(1f).alignByBaseline()) { v() } } }
+@Composable fun SpecRow(k: String, v: @Composable () -> Unit) = Column(Modifier.semantics(mergeDescendants = true) {}) { Hair(); Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), Arrangement.spacedBy(10.dp)) { T(k, tNote.medium.loose(1.5), Ink2, Modifier.width(76.dp).alignByBaseline()); Box(Modifier.weight(1f).alignByBaseline()) { v() } } }
 @Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
 /** 左邊名稱、右邊金額 */
 @Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tName, Ink2, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tName.bold, mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }

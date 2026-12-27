@@ -110,7 +110,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
 /** 下面那一排：一條浮著的玻璃，選到的那一塊會滑過去 */
 @Composable private fun TabBar(mod: Modifier) {
     val shell = LocalShell.current; val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; val i = shown.indexOfFirst { it.first == shell.tab }.coerceAtLeast(0); val x by animateFloatAsState(i.toFloat(), glide(), label = "tab"); val cell by animateColorAs(shell.theme[shell.wear].soft)
-    Row(mod.fillMaxWidth().height(64.dp).glass(CircleShape, 0.72f, 12.dp, Cream).padding(5.dp).drawBehind { val w = size.width / shown.size; drawRoundRect(cell, Offset(x * w, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
+    Row(mod.fillMaxWidth().height(64.dp).glass(CircleShape).padding(5.dp).drawBehind { val w = size.width / shown.size; drawRoundRect(cell, Offset(x * w, 0f), Size(w, size.height), CornerRadius(size.height / 2)) }) {
         for ((id, name, icon) in shown) {
             val on = id == shell.tab; val n = shell.badges[id] ?: 0; val ink = if (on) Ink else Ink2
             Column(Modifier.weight(1f).fillMaxHeight().press(role = Role.Tab, deep = 0.92f) { shell.pick(id) }.semantics(mergeDescendants = true) { selected = on; contentDescription = if (n > 0) "$name，$n" else name }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {

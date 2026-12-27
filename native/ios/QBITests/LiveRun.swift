@@ -170,7 +170,7 @@ import XCTest
         app.terminate()
         app.launchArguments = []
         app.launch(); since = .now
-        guard see("找商品、IP", 40) else { return lost("關掉再開，沒有直接進來") }
+        guard home(40) else { return lost("關掉再開，沒有直接進來") }
         lap("關掉再開到看得到首頁")
         tab("我的"); pause(1.5); snap("again")
         return true
@@ -184,7 +184,7 @@ import XCTest
         pause(12)
         since = .now
         tap("再試一次", loud: false)
-        if see("找商品、IP", 40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
+        if home(40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
     }
     /// 刪除帳號：同一顆按鈕按兩次 → 回到登入頁、說刪掉了；再打開也不會自己登入。最後按隱私權政策
     private func goodbye() {
@@ -209,6 +209,10 @@ import XCTest
 
     // MARK: 找東西、按東西
 
+    /// 看得到首頁了：再打開的時候停在上次逛的那一區，三區找東西的字不一樣
+    private func home(_ most: Double) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", argumentArray: ["找商品、IP", "找衣服、款式", "找商品、品牌"])).firstMatch.waitForExistence(timeout: most)
+    }
     /// 畫面上有寫著這幾個字的東西嗎（最多等 most 秒）
     private func see(_ text: String, _ most: Double = 8) -> Bool {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", argumentArray: [text])).firstMatch.waitForExistence(timeout: most)

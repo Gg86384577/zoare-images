@@ -128,7 +128,7 @@ button.pd-vip:active { transform: scale(.97); }
 .dp-var + .dp-var { border-top: 1px solid var(--hairline); }
 .dp-var:first-child { padding-top: 0; }
 .dp-var-pic { flex: none; width: 60px; height: 60px; padding: 5px; border-radius: var(--r2); background: var(--surface-2); }
-.dp-var-pic img { width: 100%; height: 100%; object-fit: contain; }
+.dp-var-pic img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
 .dp-var-n { flex: none; width: 60px; height: 60px; display: grid; place-items: center; border-radius: var(--r2); background: var(--surface-2); font-family: var(--head); font-size: 24px; font-weight: var(--head-w); }
 .dp-back { align-self: flex-start; }
 

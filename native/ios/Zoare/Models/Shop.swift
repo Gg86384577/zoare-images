@@ -109,7 +109,7 @@ struct Product: Decodable, Equatable {
     struct Cta: Decodable, Equatable { var ok: Bool, note: String, sum: Int, label: String, minus: Bool, plus: Bool }
 
     var gone: String?
-    var id: String?, name: String?, title: String?, series: String?, by: [String]?, shots: [Shot]?, pg: String?, badge: Mark?, fav: Bool?, share: Share?
+    var id: String?, name: String?, title: String?, nice: String?, big: Int?, series: String?, by: [String]?, shots: [Shot]?, pg: String?, badge: Mark?, fav: Bool?, share: Share?
     var until: Double?, closed: Bool?, soldOut: Bool?, left: String?, price: Int?, tag: String?, vip: Vip?, planned: String?
     var rows: [Row]?, size: SizeBlock?, unit: Unit?, lots: [Lot]?, lotNote: String?, rule: Rule?, pool: PoolPart?, family: Family?, more: [Card]?
     var sell: Sell?, qty: Int?, small: Bool?, cta: Cta?, ask: Ask?

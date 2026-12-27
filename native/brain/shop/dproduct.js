@@ -19,7 +19,7 @@ export function dproduct({ id, mode: want = "", picks = {}, fresh = true } = {})
   return {
     gone: null, ...head, state, stateName: stateName(state), until: open && dg.closeAt ? { at: dg.closeAt, word: "結單" } : state === "soon" && dg.openAt ? { at: dg.openAt, word: "開放" } : null,
     price: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, fee: mode === "self" && !item.quote ? "代購費" : null, priceSay: item.quote ? null : { b, t },
-    rows: [...dgRows(item).map(([k, bold, v]) => row(k, bold, v.replace(/^，/, ""))), size ? row("尺寸", "", size.text) : specs.some(([k]) => k === "容量") ? null : { k: "尺寸", b: null, v: "官方還沒提供", ask: true }, ...(size ? [] : specs.map(([k, v]) => row(k, "", v))), row("取貨", "", "7-11 賣貨便，到店取貨")].filter(Boolean),
+    rows: [...dgRows(item).map(([k, bold, v, down]) => row(k, bold, down ? `\n${v}` : v)), size ? row("尺寸", "", size.text) : specs.some(([k]) => k === "容量") ? null : { k: "尺寸", b: null, v: "官方還沒提供", ask: true }, ...(size ? [] : specs.map(([k, v]) => row(k, "", v))), row("取貨", "", "7-11 賣貨便，到店取貨")].filter(Boolean),
     size, ask: { title: "用 LINE 問尺寸", lead: DG_ASK, message: `想問尺寸：${item.name}`, zone: "daigou" },
     mode, modes: both ? modes : [modes.find((m) => m.id === dg.mode)], modeTitle: both ? "這款怎麼買" : modes.find((m) => m.id === dg.mode).name, note: dg.note || null,
     variants: multi ? vs.map((v) => { const say = variantSay(item, v), room = roomOf(item, v), n = picked.get(v.id), top = Math.min(room, all - used + n); return { id: v.id, name: v.name, img: v.img || null, at: v.img ? head.shots.findIndex((x) => x.src === v.img) : -1, note: say.note, full: say.full, n, step: open && Math.min(room, all) > 0, plus: n < top, most: n < room && dg.totalLimit ? `這個商品每人最多 ${dg.totalLimit} 個` : `這一款最多選 ${room} 個`, tag: say.tag, lit: open && say.have > 0 }; }) : null,
@@ -30,6 +30,8 @@ export function dproduct({ id, mode: want = "", picks = {}, fresh = true } = {})
     cost: item.quote ? null : { sub: cost.sub, parts: cost.parts.map((p) => ({ title: p.title, n: p.n ?? null, about: !!p.about, word: p.word, text: p.text, main: !!p.main })), note: cost.note },
     steps: dgSteps(mode), rules: dg.rules?.length ? dgRules(item) : [],
     more: listItems({ line: "daigou" }).filter((x) => x.id !== item.id && dgState(x) !== "closed").slice(0, 12).map((x) => card(x)),
-    cta: { ok: cta.ok, sum: cta.sum, lead: open ? "現在先付" : "每個", note: cta.note, label: cta.label },
+    back: state === "closed" ? "看其他開放中的代購" : null,
+    // go＝還沒選，按了帶他去選；bare＝這時候只剩一顆按鈕，上面那行先收起來
+    cta: { ok: cta.ok, go: !!cta.go, bare: open && !cta.n, sum: cta.sum, lead: open ? "現在先付" : "每個", note: cta.note, label: cta.label },
   };
 }

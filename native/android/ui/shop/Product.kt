@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -17,7 +18,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -39,78 +42,86 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
 }
 @Composable private fun ProductBody(m: Product, n: Int, count: (Int) -> Unit, lot: (Boolean) -> Unit) {
     val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }
-    fun add() { shell.scope.launch { val r = shell.ask<Added>("cartAdd", argsOf("id" to (m.id ?: ""), "qty" to maxOf(1, n), "small" to (m.small ?: false))) ?: return@launch; shell.flight = m.shots?.firstOrNull(); shell.say(r.text, "cart", "去看看") { shell.toTab("cart") } } }
-    ProductPage(m.id ?: "", m.title ?: "", m.series ?: "", m.by ?: emptyList(), "jp", m.shots ?: emptyList(), m.pg ?: "cover", m.fav ?: false, m.share, m.left, top = m.until?.let { { FlipClock(it, 19, "結單", Shelf) } },
-        foot = { m.cta?.let { c -> BuyBar(c.note, c.sum, c.label, c.ok, add = { add() }, left = if (c.ok) { { val u = m.unit?.u ?: 1; Counter(n, "個", n > u, c.plus) { d -> count(maxOf(u, n + d * u)) } } } else null) } },
+    var busy by remember { mutableStateOf(false) }          // 正在放進購物車：很快連按兩下，只放一次
+    fun add() {
+        if (busy) return
+        busy = true
+        shell.scope.launch { val r = shell.ask<Added>("cartAdd", argsOf("id" to (m.id ?: ""), "qty" to maxOf(1, n), "small" to (m.small ?: false))); if (r != null) { shell.flight = m.shots?.firstOrNull(); shell.say(r.text, "cart", "去看看") { shell.toTab("cart") }; delay(500) }; busy = false }
+    }
+    ProductPage(m.id ?: "", m.name ?: "", m.nice ?: "", m.big ?: 27, m.series ?: "", m.by ?: emptyList(), "jp", m.shots ?: emptyList(), m.fav ?: false, m.share, m.left, until = m.until,
+        foot = { m.cta?.let { c -> BuyBar(c.note, c.sum, c.label, c.ok, add = { add() }, left = if (c.ok) { { val u = m.unit?.u ?: 1; Counter(n, "個", n > u, c.plus, back = Ink.copy(alpha = 0.055f)) { d -> count(maxOf(u, n + d * u)) } } } else null) } },
         first = {
-            H(8, Modifier.fillMaxWidth()) { Price(m.price ?: 0, 56, tag = m.tag, mod = Modifier.weight(1f)); m.vip?.let { v -> SideNote(v.title, v.text, if (v.go) { { shell.go("member") } } else null) } }
-            m.planned?.let { T(it, tNote.semi) }
-            SpecTable(m.rows ?: emptyList(), Modifier.padding(top = 4.dp), m.ask?.let { { ask = it } })
+            PriceBox(m.price ?: 0, "／${m.tag ?: "個"}", note = m.vip?.let { v -> { SideNote(v.title, v.text, shell.theme["lemon"].soft, if (v.go) { { shell.go("member") } } else null) } })
+            m.planned?.let { T(it, fine(13, 18.85).semi, Ink, Modifier.padding(top = 12.dp)) }
+            SpecTable(m.rows ?: emptyList(), Modifier.padding(top = 24.dp), m.ask?.let { { ask = it } })
         }) {
-        m.size?.let { s -> V(14, Modifier.spot("s1")) { Head("尺寸規格", "放在方格紙上比給你看"); SizePart(s) } }
+        m.size?.let { s -> Sect0("尺寸規格", "放在方格紙上比給你看", spot = "s1") { SizePart(s) } }
         m.unit?.let { UnitPart(m, it, lot) }
         m.pool?.let { PoolPart(it) }
         m.family?.let { FamilyShelf(it, m.id ?: "") }
-        m.more?.takeIf { it.isNotEmpty() }?.let { xs -> V(14) { Head("更多${m.series ?: ""}", more = "看全部") { shell.toTab("browse", argsOf("q" to (m.series ?: ""), "line" to "jp")) }; CardShelf(xs, "more") } }
+        m.more?.takeIf { it.isNotEmpty() }?.let { xs -> Sect0("更多${m.series ?: ""}", more = "看全部", go = { shell.toTab("browse", argsOf("q" to (m.series ?: ""), "line" to "jp")) }) { CardShelf(xs, "more") } }
         m.sell?.let { SellBox(m, it) }
     }
     ask?.let { LineSheet(it) { ask = null } }
 }
-@Composable private fun UnitPart(m: Product, u: Product.Unit, lot: (Boolean) -> Unit) = V(16, Modifier.fillMaxWidth().spot("s2")) {
+@Composable private fun UnitPart(m: Product, u: Product.Unit, lot: (Boolean) -> Unit) = Sect0(u.title, u.text, spot = "s2") {
     val shell = LocalShell.current
-    Head(u.title, u.text); UnitDots(u, m.shots?.firstOrNull())
-    m.lots?.let { lots -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (l in lots) LotBox(l, l.small == (m.small ?: false), Modifier.weight(1f).fillMaxHeight()) { lot(l.small) } }; m.lotNote?.let { T(it, tNote, Ink2) } }
-    m.rule?.let { r -> V(9, Modifier.fillMaxWidth()) {
-        T(r.text, tWord); r.pct?.let { Bar(it, 10.dp, if (r.ok) shell.theme["alt"].vivid else Ink) }
-        r.sum?.let { s -> T(buildAnnotatedString { append(s); withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(r.tail ?: "") } }, tWord) }
-        r.go?.let { UnderLink(it) { shell.go("member") } }
+    UnitDots(u, m.shots?.firstOrNull())
+    m.lots?.let { lots -> V(8, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { for (l in lots) LotBox(l, l.small == (m.small ?: false), Modifier.weight(1f).fillMaxHeight()) { lot(l.small) } }
+        m.lotNote?.let { T(it, fine(13, 18.85), Ink2) }
+    } }
+    m.rule?.let { r -> V(10, Modifier.fillMaxWidth()) {
+        T(r.text, fine(14, 19.6)); r.pct?.let { Bar(it, 10.dp) }
+        r.sum?.let { s -> T(buildAnnotatedString { append(s); withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(r.tail ?: "") } }, fine(14, 21.7)) }
+        r.go?.let { Thread1(it, fine(15, 21).semi) { shell.go("member") } }
     } }
 }
-@Composable private fun LotBox(l: Product.Lot, on: Boolean, mod: Modifier, run: () -> Unit) = V(4, mod.press(role = Role.RadioButton, run = run).round(Shelf).then(if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Round.tile)) else Modifier).semantics(mergeDescendants = true) { selected = on }.padding(14.dp)) {
-    T(l.title, ming(17)); Price(l.n, 28); for (x in l.lines) T(x, tTiny, Ink2)
+/** 整箱／少量：兩張選項卡，直接比「每個多少、一次買幾個、湊單目標」 */
+@Composable private fun LotBox(l: Product.Lot, on: Boolean, mod: Modifier, run: () -> Unit) = Box(mod.press(role = Role.RadioButton, run = run).round(Paper, 10).border(if (on) 2.dp else 1.dp, if (on) Ink else Hair2, RoundedCornerShape(Round.field)).semantics(mergeDescendants = true) { selected = on }.padding(horizontal = 14.dp, vertical = 13.dp)) {
+    V(3, Modifier.fillMaxWidth()) { T(l.title, ming(17).loose(1.4), max = 1); Yen(l.n, 30, 12, false); Column { for (x in l.lines) T(x, fine(12, 18.6).semi, Ink2, max = 1, shrink = 0.8f) } }
+    if (on) Box(Modifier.align(Alignment.TopEnd)) { Dot("check", 18) }
 }
-/** 一組一組排給你看：選了幾組就排幾組 */
-@Composable private fun UnitDots(u: Product.Unit, shot: Shot?) = V(8, Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "現在選了 ${u.groups * u.u} 個，一組 ${u.u} 個" }) {
+/** 一組一組排給你看：選了幾組就排幾組（最多畫 3 組），後面寫再加一次會變幾個 */
+@OptIn(ExperimentalLayoutApi::class) @Composable private fun UnitDots(u: Product.Unit, shot: Shot?) = FlowRow(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "現在選了 ${u.groups * u.u} 個，一組 ${u.u} 個，${u.next}" }, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
     val shown = minOf(u.groups, if (u.u > 6) 2 else 3)
-    H(8, Modifier.fillMaxWidth()) {
-        for (i in 0 until if (u.u > 6) 2 else 3) AnimatedVisibility(i < shown, enter = scaleIn(slap(), 0.5f) + fadeIn(tween(120)) + expandHorizontally(glide()), exit = scaleOut(tween(140), 0.5f) + fadeOut(tween(120)) + shrinkHorizontally(glide())) { UnitGroup(u.u, shot) }
-        if (u.groups > shown) T("…共 ${u.groups} 組", tWord.semi, max = 1)
-    }
-    T(u.next, tNote, Ink2)
+    for (i in 0 until if (u.u > 6) 2 else 3) AnimatedVisibility(i < shown, enter = scaleIn(slap(), 0.5f) + fadeIn(tween(120)), exit = scaleOut(tween(140), 0.5f) + fadeOut(tween(120))) { UnitGroup(u.u, shot) }
+    if (u.groups > shown) T("…共 ${u.groups} 組", fine(14, 19.6).bold, mod = Modifier.align(Alignment.CenterVertically), max = 1)
+    T(u.next, fine(13, 18.85), Ink2, Modifier.align(Alignment.CenterVertically).padding(start = 2.dp), max = 1)
 }
+/** 一組：12 個以內直接把商品排出來，更多就畫箱子加數字 */
 @Composable private fun UnitGroup(n: Int, shot: Shot?) {
     if (n <= 12 && shot != null) {
-        val cols = if (n > 6) ceil(n / 2.0).toInt() else n; val side = if (n == 1) 58.dp else minOf(38f, 230f / maxOf(1, cols)).dp
-        V(4, Modifier.round(Shelf).padding(8.dp)) { for (r in 0 until (n + cols - 1) / cols) H(3) { for (c in 0 until minOf(cols, n - r * cols)) Pic(shot, side, shadow = false, mod = Modifier.size(side)) } }
-    } else H(8, Modifier.round(Shelf).padding(horizontal = 16.dp, vertical = 12.dp)) { Ico("box", 22); T("$n", fat(24)) }
+        val cols = if (n > 6) ceil(n / 2.0).toInt() else n
+        V(2, Modifier.round(Shelf, 10).padding(horizontal = 10.dp, vertical = 8.dp)) { for (r in 0 until (n + cols - 1) / cols) H(2) { for (c in 0 until minOf(cols, n - r * cols)) Pic(shot, 38.dp, shadow = false, mod = Modifier.size(34.dp, 38.dp)) } }
+    } else H(8, Modifier.round(Shelf, 10).padding(horizontal = 14.dp, vertical = 10.dp)) { Ico("box", 20); T("$n", fat(22)) }
 }
-@Composable private fun PoolPart(p: Product.PoolPart) = V(14, Modifier.fillMaxWidth()) {
-    val shell = LocalShell.current
-    if (p.pool != null) { Head(p.title, more = "看全部") { shell.go("pools") }; PoolBox(p.pool) } else Head(p.title)
-    p.text?.let { T(leadText(p.lead ?: "", it), tWord) }
-    p.notes.forEachIndexed { i, n -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Num(i + 1, 24); T(n, tWord, mod = Modifier.weight(1f).padding(top = 2.dp)) } }
-}
-@Composable private fun SellBox(m: Product, s: Product.Sell) = Panel0(Modifier.spot("s3")) {
-    val shell = LocalShell.current
-    H(12, Modifier.fillMaxWidth()) {
-        V(4, Modifier.weight(1f)) { T("上架到我的商城", ming(17)); T(s.text, tNote, Ink2) }
-        s.label?.let { Btn(it, Kind.GHOST) { if (s.go == "list") shell.scope.launch { val r = shell.ask<SaidText>("list", argsOf("id" to (m.id ?: ""))) ?: return@launch; shell.say(r.text, "store", "去看看") { shell.toTab("mall") } } else s.go?.let { go -> shell.go(go, s.params.plain()) } } }
+@Composable private fun PoolPart(p: Product.PoolPart) { val shell = LocalShell.current
+    Sect0(p.title, more = if (p.pool != null) "看全部" else null, go = { shell.go("pools") }) {
+        p.pool?.let { PoolBox(it) }; p.text?.let { T(leadText(p.lead ?: "", it), fine(15, 24)) }
+        if (p.notes.isNotEmpty()) V(10, Modifier.fillMaxWidth()) { p.notes.forEachIndexed { i, n -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { No(i + 1, mod = Modifier.padding(top = 1.dp)); T(n, if (i == 2) fine(14, 21.7).bold else fine(14, 21.7), mod = Modifier.weight(1f)) } } }
     }
 }
+@Composable private fun SellBox(m: Product, s: Product.Sell) = Box(Modifier.padding(top = 40.dp)) { Panel0(Modifier.spot("s3"), pad = 18.dp) {
+    val shell = LocalShell.current
+    H(14, Modifier.fillMaxWidth()) {
+        V(4, Modifier.weight(1f)) { T("上架到我的商城", ming(17).loose(1.4)); T(s.text, fine(13, 18.85), Ink2) }
+        s.label?.let { Btn(it, Kind.GHOST) { if (s.go == "list") shell.scope.launch { val r = shell.ask<SaidText>("list", argsOf("id" to (m.id ?: ""))) ?: return@launch; shell.say(r.text, "store", "去看看") { shell.toTab("mall") } } else s.go?.let { go -> shell.go(go, s.params.plain()) } } }
+    }
+} }
 /** 同款其他款：這裡放前後幾個，其他的打開面板看 */
 @Composable private fun FamilyShelf(f: Product.Family, at: String) {
     var all by remember { mutableStateOf(false) }; val near = remember(f, at) { val i = maxOf(0, f.items.indexOfFirst { it.id == at }); val from = maxOf(0, minOf(i - 2, f.items.size - 12)); f.items.subList(from, minOf(from + 12, f.items.size)) }
-    V(14, Modifier.fillMaxWidth()) {
-        Head("同款其他款", "${f.title}，共 ${f.n} 款", if (f.items.size > 12) "看全部" else null) { all = true }
-        LazyRow(Modifier.fillMaxWidth().bleed(), contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(near, { it.id }) { FamilyOne(it, it.id == at, Modifier.width(104.dp)) {} } }
+    Sect0("同款其他款", "${f.title}，共 ${f.n} 款", if (f.items.size > 12) "看全部" else null, go = { all = true }) {
+        LazyRow(Modifier.fillMaxWidth().bleed(), rememberLazyListState(maxOf(0, near.indexOfFirst { it.id == at })), contentPadding = PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(near, { it.id }) { FamilyOne(it, it.id == at, Modifier.width(104.dp)) {} } }
     }
-    if (all) Sheet("${f.title}，共 ${f.n} 款", { all = false }) { val close = LocalClose.current; V(18) { for (three in f.items.chunked(3)) key(three[0].id) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { for (x in three) FamilyOne(x, x.id == at, Modifier.weight(1f), close); repeat(3 - three.size) { Spacer(Modifier.weight(1f)) } } } } }
+    if (all) Sheet("${f.title}，共 ${f.n} 款", { all = false }) { val close = LocalClose.current; V(16) { for (three in f.items.chunked(3)) key(three[0].id) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { for (x in three) FamilyOne(x, x.id == at, Modifier.weight(1f), close); repeat(3 - three.size) { Spacer(Modifier.weight(1f)) } } } } }
 }
 @Composable private fun FamilyOne(x: Product.Family.One, on: Boolean, mod: Modifier, then: () -> Unit) {
     val shell = LocalShell.current
-    V(5, mod.press { then(); if (!on) shell.swap(Route("product", argsOf("id" to x.id))) }.semantics(mergeDescendants = true) { selected = on }) {
-        Box { Tile(x.shot, 104.dp, 9.dp); if (on) Box(Modifier.matchParentSize().border(2.dp, Ink, RoundedCornerShape(Round.tile))) }
-        T(x.name, tTiny, max = 2); T(nt(x.n), slim(13), max = 1)
+    V(3, mod.press { then(); if (!on) shell.swap(Route("product", argsOf("id" to x.id))) }.semantics(mergeDescendants = true) { selected = on }) {
+        Box(Modifier.padding(bottom = 5.dp)) { Tile(x.shot, 104.dp, 9.dp); if (on) Box(Modifier.matchParentSize().border(2.dp, Ink, RoundedCornerShape(Round.tile))) }
+        T(x.name, if (on) fine(12, 16.8).bold else fine(12, 16.8), max = 2); T(nt(x.n), slim(14), max = 1)
     }
 }
 
@@ -127,45 +138,49 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
 @Composable private fun ProxyBody(m: Proxy, now: Map<String, Int>, way: (String) -> Unit, pick: (String, Int) -> Unit, clear: () -> Unit) {
     val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }; val look = remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }          // 正在放進購物車：很快連按兩下，只放一次
+    val page = rememberPage()
     fun add() {
-        val list = now.filter { it.value > 0 }.toSortedMap(); val n = list.values.sum(); if (n <= 0 || busy) return
+        if (busy) return
+        val list = now.filter { it.value > 0 }.toSortedMap(); val n = list.values.sum(); if (n <= 0) { if (m.cta.go) shell.scope.launch { page.lead("s2") }; return }          // 還沒選：帶他去選
         busy = true
         shell.scope.launch {
             for ((v, k) in list) if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to k, "variant" to v, "mode" to m.mode)) == null) { busy = false; return@launch }
             shell.flight = m.shots.firstOrNull(); shell.say("已加入代購 $n 個", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "daigou")) }; clear(); delay(500); busy = false
         }
     }
-    ProductPage(m.id, m.title, m.series, m.by + m.stateName, "daigou", m.shots, m.pg, m.fav, m.share, look = look, top = m.until?.let { { FlipClock(it.at, 19, it.word, Shelf) } },
-        foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok, m.cta.lead, { add() }, m.one?.let { o -> { val n = now[o.id] ?: o.n; Counter(n, "個", n > 1, o.plus, each = "個") { d -> pick(o.id, maxOf(1, n + d)) } } }) },
+    ProductPage(m.id, m.name, m.nice, m.big, m.series, m.by + m.stateName, "daigou", m.shots, m.fav, m.share, look = look, state = page, until = m.until?.at, word = m.until?.word ?: "結單", over = if (m.back != null) { { Stamp("已結單", 30, turn = -9f) } } else null,
+        foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok || m.cta.go, m.cta.lead, m.cta.bare, { add() }, m.one?.let { o -> { val n = now[o.id] ?: o.n; Counter(n, "個", n > 1, o.plus, each = "個", back = Ink.copy(alpha = 0.055f)) { d -> pick(o.id, maxOf(1, n + d)) } } }) },
         first = {
-            if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "個", fee = m.fee, mod = Modifier.weight(1f)); m.priceSay?.let { SideNote(it.b, it.t) } } else T("價格還沒公布", ming(27))
-            SpecTable(m.rows, Modifier.padding(top = 4.dp)) { ask = m.ask }
+            if (m.price != null) PriceBox(m.price, if (m.fee != null) "${m.fee}／個" else "／個", note = m.priceSay?.let { { SideNote(it.b, it.t, shell.theme["daigou"].tint) } }) else T("價格還沒公布", cutOf("song", 34).copy(lineHeight = 40.8.sp), Ink, Modifier.padding(top = 20.dp).slot(40.8f))
+            SpecTable(m.rows, Modifier.padding(top = 24.dp)) { ask = m.ask }
+            m.back?.let { Btn(it, Kind.GHOST, Modifier.padding(top = 16.dp)) { shell.toTab("browse", argsOf("line" to "daigou", "cat" to "", "q" to "")) } }
         }) {
-        m.size?.let { V(14) { Head("尺寸規格", "放在方格紙上比給你看"); SizePart(it) } }
-        Part(m.modeTitle, mod = Modifier.spot("s1")) {
-            if (m.modes.size > 1) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (x in m.modes) Choice(x.name, x.text, x.id == m.mode, Modifier.weight(1f).fillMaxHeight()) { way(x.id) } } else T(m.modes.firstOrNull()?.text ?: "", tWord.loose(1.5))
-            m.note?.let { T(it, tWord.semi.loose(1.5)) }
+        m.size?.let { Sect0("尺寸規格", "放在方格紙上比給你看") { SizePart(it) } }
+        Sect0(m.modeTitle, spot = "s1") {
+            if (m.modes.size > 1) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { for (x in m.modes) Choice(x.name, x.text, x.id == m.mode, Modifier.weight(1f).fillMaxHeight()) { way(x.id) } } else T(m.modes.firstOrNull()?.text ?: "", fine(15, 24))
+            m.note?.let { T(it, fine(14, 19.6).bold) }
         }
-        m.variants?.let { vs -> Part("選款式和數量", sub = m.varSub, mod = Modifier.spot("s2")) { Column { for (v in vs) key(v.id) { VariantRow(v, now[v.id] ?: v.n, { look.value = it }) { n -> pick(v.id, n) }; if (v !== vs.last()) Hair() } } } }
-        m.cost?.let { c -> Part("要付多少", sub = c.sub, mod = Modifier.spot("s3")) { V(8) { c.parts.forEachIndexed { i, p -> FeeRow(i + 1, p) } }; c.note?.let { T(it, tNote, Ink2) } } }
-        Part("接下來會怎樣", mod = Modifier.spot("s4")) { IconSteps(m.steps) }
-        if (m.rules.isNotEmpty()) Part("注意事項") { V(10) { for (t in m.rules) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Box(Modifier.padding(top = 8.dp).size(5.dp).background(Ink, CircleShape)); T(t, tWord, mod = Modifier.weight(1f)) } } }
-        if (m.more.isNotEmpty()) V(14) { Head("其他代購"); CardShelf(m.more, "more") }
+        m.variants?.let { vs -> Sect0("選款式和數量", m.varSub, spot = "s2") { Column { for (v in vs) key(v.id) { if (v !== vs.first()) Hair(); VariantRow(v, now[v.id] ?: v.n, if (v === vs.first()) 0.dp else 12.dp, { look.value = it }) { n -> pick(v.id, n) } } } } }
+        m.cost?.let { c -> Sect0("要付多少", c.sub, spot = "s3") { V(8) { c.parts.forEachIndexed { i, p -> FeeRow(i + 1, p) } }; c.note?.let { T(it, fine(13, 18.85)) } } }
+        Sect0("接下來會怎樣", spot = "s4") { IconSteps(m.steps) }
+        if (m.rules.isNotEmpty()) Sect0("注意事項") { Column { m.rules.forEachIndexed { i, t -> if (i > 0) Hair(); T(t, fine(14, 21.7), mod = Modifier.padding(top = if (i == 0) 0.dp else 9.dp, bottom = if (i == m.rules.lastIndex) 0.dp else 9.dp)) } } }
+        if (m.more.isNotEmpty()) Sect0("其他代購") { CardShelf(m.more, "more") }
     }
     ask?.let { LineSheet(it) { ask = null } }
 }
-@Composable private fun VariantRow(v: Proxy.Variant, n: Int, see: (Int) -> Unit, set: (Int) -> Unit) = H(13, Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+@Composable private fun VariantRow(v: Proxy.Variant, n: Int, top: Dp, see: (Int) -> Unit, set: (Int) -> Unit) = H(14, Modifier.fillMaxWidth().padding(top = top, bottom = 12.dp)) {
     val shell = LocalShell.current
-    if (v.img != null) Box(Modifier.press(v.at >= 0) { see(maxOf(0, v.at)) }.semantics { contentDescription = "看「${v.name}」的照片" }) { Tile(Shot(v.img, v.img.contains("/cut/"), 1.0, "cover"), 60.dp, 6.dp, 13.dp, mod = Modifier.width(60.dp)) }
-    else Box(Modifier.size(46.dp).background(Shelf, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T(v.name.take(1), ming(20)) }
-    V(2, Modifier.weight(1f)) { T(v.name, tWord.bold, max = 2); T(v.note, if (v.full) tTiny.bold else tTiny, if (v.full) Ink else Ink2) }
+    if (v.img != null) Box(Modifier.press(v.at >= 0) { see(maxOf(0, v.at)) }.semantics { contentDescription = "看「${v.name}」的照片" }) { Tile(Shot(v.img, v.img.contains("/cut/"), 1.0, "cover"), 60.dp, 5.dp, 10.dp, mod = Modifier.width(60.dp)) }
+    else Box(Modifier.size(60.dp).round(Shelf, 10).clearAndSetSemantics {}, Alignment.Center) { T(v.name.take(1), ming(24)) }
+    V(4, Modifier.weight(1f)) { T(v.name, fine(14, 19.6).bold, max = 2); T(v.note, if (v.full) fine(12, 16.8).bold else fine(12, 16.8).semi, Ink) }
     if (v.step) Counter(n, "個", n > 0, true, 44.dp, "個", of = v.name) { d -> if (d > 0 && !v.plus) shell.say(v.most, "info") else set(n + d) }
-    else T(v.tag, tTiny.bold, mod = Modifier.background(if (v.lit) shell.theme["lemon"].vivid else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 9.dp, vertical = 6.dp), max = 1)
+    else T(narrow(v.tag), slim(12), mod = Modifier.background(if (v.lit) shell.theme["lemon"].soft else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 7.dp, vertical = 5.dp), max = 1)
 }
-@Composable private fun FeeRow(i: Int, p: Proxy.Fee) = Row(Modifier.fillMaxWidth().round(if (p.main) LocalShell.current.theme["lemon"].soft else Shelf).padding(16.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {
-    Num(i, 25, back = Paper)
+/** 要付的一筆：第幾筆、叫什麼、多少錢，下面一句說明 */
+@Composable private fun FeeRow(i: Int, p: Proxy.Fee) = Row(Modifier.fillMaxWidth().round(if (p.main) LocalShell.current.theme["daigou"].tint else Shelf).padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 16.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.width(24.dp)) { No(i, Paper) }
     V(4, Modifier.weight(1f)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { T(p.title, ming(17), mod = Modifier.weight(1f).alignByBaseline()); if (p.n != null) Row(Modifier.alignByBaseline(), Arrangement.spacedBy(4.dp)) { if (p.about) T("約", tWord.bold, mod = Modifier.alignByBaseline()); Roll(p.n, fat(22), mod = Modifier.alignByBaseline(), text = nt(p.n)) } else T(p.word, tWord.bold, mod = Modifier.alignByBaseline(), max = 1) }
-        T(p.text, tNote, if (p.main) Ink else Ink2)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { T(p.title, ming(17).loose(1.2), mod = Modifier.weight(1f).alignByBaseline().slot(20.4f), max = 1); if (p.n != null) Row(Modifier.alignByBaseline()) { if (p.about) T("約 ", cutOf("ming", 24).copy(lineHeight = 21.6.sp), mod = Modifier.alignByBaseline().slot(21.6f), max = 1); Roll(p.n, fat(24).copy(lineHeight = 21.6.sp), mod = Modifier.alignByBaseline().slot(21.6f), text = nt(p.n)) } else T(p.word, fine(15, 21.6).bold, mod = Modifier.alignByBaseline(), max = 1) }
+        T(p.text, fine(12, 18), Ink3)
     }
 }

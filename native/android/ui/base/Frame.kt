@@ -185,7 +185,7 @@ val LocalTab = compositionLocalOf { "" }
 }
 /** 左邊、中間、右邊三塊。中間的放在正中央；右邊按鈕多、正中央放不下，就靠過去一點，還是太長才省略 */
 @Composable private fun Between(mod: Modifier, content: @Composable () -> Unit) = Layout(content, mod) { m, c ->
-    val free = c.copy(minWidth = 0, minHeight = 0); val left = m[0].measure(free); val right = m[2].measure(free); val gap = 10.dp.roundToPx(); val from = if (left.width > 0) left.width + gap else 0; val to = c.maxWidth - if (right.width > 0) right.width + gap else 0
+    val free = c.copy(minWidth = 0, minHeight = 0); val left = m[0].measure(free); val right = m[2].measure(free); val gap = 5.dp.roundToPx(); val from = if (left.width > 0) left.width + gap else 0; val to = c.maxWidth - if (right.width > 0) right.width + gap else 0
     val mid = m[1].measure(free.copy(maxWidth = maxOf(0, to - from))); val x = ((c.maxWidth - mid.width) / 2).coerceIn(from, maxOf(from, to - mid.width))
     layout(c.maxWidth, c.maxHeight) { for ((p, at) in listOf(left to 0, mid to x, right to c.maxWidth - right.width)) p.place(at, (c.maxHeight - p.height) / 2) }
 }
@@ -194,7 +194,7 @@ val LocalTab = compositionLocalOf { "" }
 /** 下面那條按鈕有多高（從螢幕最底下算起，含鍵盤）：跳出來的那句話停在它上面，不會蓋住要按的東西 */
 @Composable fun Lifts(high: Dp) { val shell = LocalShell.current; if (LocalSeen.current) DisposableEffect(high) { shell.lift = high; onDispose { shell.lift = 0.dp } } }
 /** 浮在最下面的那一條：左邊兩行字、右邊一顆按鈕，一片圓圓的玻璃 */
-@Composable fun FloatBar(left: @Composable ColumnScope.() -> Unit, right: @Composable () -> Unit) = H(10, Modifier.fillMaxWidth().padding(horizontal = 14.dp).glass(CircleShape, 0.8f, 12.dp, Cream).padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+@Composable fun FloatBar(left: @Composable ColumnScope.() -> Unit, right: @Composable () -> Unit) = H(10, Modifier.fillMaxWidth().padding(horizontal = 14.dp).glass(CircleShape).padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, content = left); right()
 }
 /** 那一條右邊的按鈕：永遠按得到，還沒選好就帶他去選 */

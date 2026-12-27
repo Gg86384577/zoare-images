@@ -124,7 +124,7 @@ private fun line(size: Number, tall: Number) = tNote.medium.sized(size.toFloat()
         WareTile(c, spot, wide, Modifier.fillMaxWidth())
         Named0(c, line(13.5, 20).semi, hex("#241712"), Modifier.padding(top = 11.dp), 40.dp)
         if (wide && c.price.n != null) { CostLine(c.price, false, 22f, Modifier.padding(top = 7.dp), c.what, if (c.price.fee != null) FeeBlue else hex("#241e1a")); c.say?.let { T(it, line(13, 20), Soft, Modifier.padding(top = 1.dp)) } }
-        else { CostLine(c.price.copy(vip = null), false, 21f, Modifier.padding(top = 7.dp)); if (!wide) T(c.badge.t, line(13, 19).medium, Soft, Modifier.padding(top = 3.dp), max = 1) }
+        else { val n = c.price.n; if (n != null) Yen(n, if (slimmer) 20 else 21, 12, false, hex("#211a16"), Modifier.padding(top = 7.dp)) else CostLine(c.price, false, 21f, Modifier.padding(top = 7.dp)); if (!wide) T(c.badge.t, line(13, 19).medium, Soft, Modifier.padding(top = 3.dp), max = 1) }
     } }
 }
 /** 橫著滑的一排（收藏、同系列的、其他代購）：滑到哪都停在一張的開頭 */

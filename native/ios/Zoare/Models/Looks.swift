@@ -10,11 +10,12 @@ struct Proxy: Decodable, Equatable {
     struct Fee: Decodable, Equatable { var title: String, n: Int?, about: Bool, word: String, text: String, main: Bool }
     struct Fees: Decodable, Equatable { var sub: String, parts: [Fee], note: String? }
     struct Step: Decodable, Equatable { var icon: String, label: String, note: String }
-    struct Cta: Decodable, Equatable { var ok: Bool, sum: Int?, lead: String, note: String, label: String }
+    /// go＝還沒選，按了帶他去選；bare＝這時候最下面只剩一顆按鈕
+    struct Cta: Decodable, Equatable { var ok: Bool, go: Bool, bare: Bool, sum: Int?, lead: String, note: String, label: String }
 
-    var id: String, name: String, title: String, series: String, by: [String], shots: [Shot], pg: String, badge: Mark, fav: Bool, share: Share, line: String
+    var id: String, name: String, title: String, nice: String, big: Int, series: String, by: [String], shots: [Shot], pg: String, badge: Mark, fav: Bool, share: Share, line: String
     var state: String, stateName: String, until: Until?, price: Int?, fee: String?, priceSay: Bold?, rows: [Row], size: SizeBlock?, ask: Ask, mode: String, modes: [Option], modeTitle: String, note: String?
-    var variants: [Variant]?, varSub: String?, one: One?, picks: Args, cost: Fees?, steps: [Step], rules: [String], more: [Card], cta: Cta
+    var variants: [Variant]?, varSub: String?, one: One?, picks: Args, cost: Fees?, steps: [Step], rules: [String], more: [Card], back: String?, cta: Cta
 }
 
 struct Look: Decodable, Equatable {

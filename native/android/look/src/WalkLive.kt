@@ -9,7 +9,8 @@ private var began = 0L
 private fun since() { began = System.nanoTime() }
 private fun lap(what: String) = println("  $what：${(System.nanoTime() - began) / 1_000_000} 毫秒")
 private fun Walker.server(ask: String) = desk.poke(ask)
-private fun Walker.home(secs: Int = 60) = see("找商品", secs = secs)
+/** 看得到首頁了：再打開的時候停在上次逛的那一區，三區找東西的字不一樣 */
+private fun Walker.home(secs: Int = 60) = until("看不到首頁", secs) { has("找商品") || has("找衣服、款式") }
 /** 商品頁上那個大大的價錢 */
 private fun Walker.cost() = whole().first { Regex("NT\\$[\\d,]+").matches(it) }.filter(Char::isDigit).toInt()
 

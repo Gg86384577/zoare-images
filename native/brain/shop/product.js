@@ -5,12 +5,13 @@ import { liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart, can
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, vipRule, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../../../app/js/data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../../../app/js/data/seller.js";
 import { titleParts } from "../../../app/js/shop/parts.js";
+import { titleSize } from "../../../app/js/shop/product.js";
 import { itemLink, shareText, lineShareUrl } from "../../../app/js/data/startlink.js";
 import { isFav, toggleFav } from "../../../app/js/data/favs.js";
 import { sells } from "../../../app/js/data/sells.js";
 import { LIVE } from "../../../app/js/config.js";
 import { myPools } from "../../../app/js/data/front.js";
-import { card, shot, badge, pool, unitShort } from "./card.js";
+import { card, shot, badge, pool, unitShort, whole } from "./card.js";
 import { sizeBlock, specRows } from "./size.js";
 
 /** 商品自己的連結。還沒接上正式系統時是示範網址（.example 不會連到誰） */
@@ -20,12 +21,12 @@ export function shareOf(item) {
 }
 /** 照片：第一張是主圖，後面是原本的照片 */
 export const shotsOf = (item) => [shot(item), ...[...new Set((item.imgs || []).filter((x) => x && x !== item.img))].map((src) => ({ src, cut: false, r: 1, pg: "lemon" }))];
-/** 三種商品頁的頭：圖、大標、系列 */
+/** 三種商品頁的頭：圖、大標、系列。big＝大標放多大（跟網頁版同一個算法），nice＝大標只在空格的地方換行 */
 export function headOf(item) {
-  const { t, rest } = titleParts(item);
-  return { id: item.id, name: item.name, title: t, series: item.series || "", by: rest, shots: shotsOf(item), pg: shot(item).pg, badge: badge(item), fav: isFav(item.id), share: shareOf(item), line: item.line };
+  const { t, rest } = titleParts(item), big = titleSize(t);
+  return { id: item.id, name: item.name, title: t, nice: whole(t, Math.floor(350 / (big * 0.955))), big, series: item.series || "", by: rest, shots: shotsOf(item), pg: shot(item).pg, badge: badge(item), fav: isFav(item.id), share: shareOf(item), line: item.line };
 }
-/** 規格表的一列：b 粗體開頭、v 接著寫的 */
+/** 規格表的一列：b 粗體開頭、v 直接接著寫的（要換行的自己帶 \n） */
 export const row = (k, b, v = "") => (b || v ? { k, b: b || null, v: v || null, ask: false } : null);
 export const askRow = () => ({ k: "尺寸", b: null, v: "廠商還沒提供", ask: true });
 
@@ -85,7 +86,7 @@ export function product({ id, qty: want = 0, small: lot = false } = {}) {
     price: p, tag: "個",
     vip: item.clr ? { title: "不分會員同價", text: "跳樓大拍賣", go: false } : tier === "vip" ? (save ? { title: "你的 VIP 價", text: `比原價 ${nt(priceOf(item, "none", opts))} 省 ${nt(save).slice(3)}`, go: false } : null) : save && sells() ? { title: `VIP ${nt(priceOf(item, "vip", opts))}`, text: `每個省 ${nt(save)}`, go: true } : null,
     planned: tier !== liveTier() ? "購物車裡有會員方案，這裡先用新等級的價格" : null,
-    rows: [row(badge(item).t || b.text, leadText(item), item.clr ? "" : stockNote(item)), row("出貨時間", "", item.stock === "pre" && item.shipText ? item.shipText : ""), item.retail ? row("建議售價", nt(item.retail), `照這個價賣，一個約賺 ${nt(item.retail - p)}（還沒扣運費）`) : null,
+    rows: [row(b.text, leadText(item), item.clr ? "" : `\n${stockNote(item)}`), row("出貨時間", "", item.stock === "pre" && item.shipText ? item.shipText : ""), item.retail ? row("建議售價", nt(item.retail), `，照這個價賣，一個約賺 ${nt(item.retail - p)}（還沒扣運費）`) : null,
       size ? row("尺寸", "", size.text) : askRow(), ...(size ? [] : specRows(item).filter(([k]) => k !== "尺寸").map(([k, v]) => row(k, "", v))), row("種類", "", item.type), row("取貨", "", "7-11 賣貨便，到店取貨")].filter(Boolean),
     size,
     unit: { title: unitTitle, text: unitText, u, groups, next: `再加就是 ${qty + u} 個` },

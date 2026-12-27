@@ -82,7 +82,7 @@ import tw.zoare.mall.brain.*
     ask?.let { LineSheet(it) { ask = null } }
 }
 /** 捲到這一段，標題剛好在最上面那一條的下面 */
-private suspend fun Page0.lead(id: String) { spots[id]?.let { scroll.animateScrollTo((it - over).toInt().coerceAtLeast(0), glide()) } }
+suspend fun Page0.lead(id: String) { spots[id]?.let { scroll.animateScrollTo((it - over).toInt().coerceAtLeast(0), glide()) } }
 
 /** 價格一行：NT$ 小小的、數字細細大大的；右邊 VIP 價（點了看會員方案） */
 @Composable private fun PriceLine(m: Look) { val shell = LocalShell.current; val n = m.price; val v = m.vip

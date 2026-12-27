@@ -7,32 +7,30 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.LastBaseline
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import tw.zoare.mall.brain.*
 import kotlin.math.floor
@@ -40,15 +38,23 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
 
-/** 尺寸規格：方格紙比大小 → 寬深高的大數字 → 規格表 */
-@Composable fun SizePart(s: SizeBlock) = V(14, Modifier.fillMaxWidth()) {
+/** 尺寸規格：方格紙比大小 → 寬深高的大數字 → 規格表。尺寸照 app/css/sizes.css */
+@Composable fun SizePart(s: SizeBlock) = V(18, Modifier.fillMaxWidth()) {
     s.board?.let { SizeBoard(it) }
-    if (s.nums.isNotEmpty()) Row(Modifier.clearAndSetSemantics { contentDescription = s.text }, Arrangement.spacedBy(10.dp)) {
-        s.nums.forEachIndexed { i, n -> if (i > 0) T("×", tNote, Ink2, Modifier.alignByBaseline()); Column(Modifier.alignBy(LastBaseline)) { T(n.k, tTiny, Ink2); T(n.v, fat(32), max = 1) } }
-        T("公分", tNote, Ink2, Modifier.alignByBaseline())
+    if (s.nums.isNotEmpty()) SizeNums(s)
+    if (s.rows.isNotEmpty()) Column(Modifier.padding(top = 2.dp)) { for (r in s.rows) SpecRow(r.k) { T(r.v, fine(13, 19.5), Ink) }; Hair() }
+    T(s.foot, fine(13, 18.85), Ink2)
+}
+/** 「寬 8 × 深 5 × 高 12 公分」排成一排大數字；字多就小一點 */
+@OptIn(ExperimentalLayoutApi::class) @Composable private fun SizeNums(s: SizeBlock) {
+    val long = s.nums.sumOf { it.v.length } + (s.nums.size - 1) * 1.4; val big = if (long <= 10) 32 else if (long <= 13) 29 else 25
+    FlowRow(Modifier.clearAndSetSemantics { contentDescription = s.text }, Arrangement.spacedBy(10.dp), Arrangement.spacedBy(6.dp)) {
+        s.nums.forEachIndexed { i, n ->
+            if (i > 0) T("×", slim(13).copy(lineHeight = 13.sp), Ink2, Modifier.align(Alignment.Bottom).padding(bottom = (big * 0.2f).dp).slot(13f), max = 1)
+            V(8, Modifier.align(Alignment.Bottom)) { T(n.k, fine(13, 13), Ink2, Modifier.slot(13f), max = 1); T(n.v, fat(big).copy(lineHeight = (big * 0.8f).sp), mod = Modifier.slot(big * 0.8f), max = 1) }
+        }
+        T("公分", fine(13, 13), Ink2, Modifier.align(Alignment.Bottom).padding(bottom = 2.dp).slot(13f), max = 1)
     }
-    if (s.rows.isNotEmpty()) Column { for (r in s.rows) SpecRow(r.k) { T(r.v, tWord) } }
-    T(s.foot, tNote, Ink2)
 }
 
 /** 算好每一樣東西放哪裡（單位都是 dp）：一格剛好是幾公分、線在哪。跟 iPhone 版、網頁版同一個算法 */
@@ -65,65 +71,83 @@ class SizePlan(b: SizeBlock.Board, ref: SizeBlock.Ref, width: Float) {
     }
 }
 
-/** 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換 */
+private val SLAP = CubicBezierEasing(0.2f, 1.5f, 0.35f, 1f)
+/** 從滑到看得見（露出三成）開始過了幾毫秒；手機設了減少動態的，一開始就是畫好的樣子。第二個放在要看有沒有露出來的那一塊上 */
+@Composable private fun sinceSeen(ms: Int): Pair<Animatable<Float, AnimationVector1D>, Modifier> {
+    val still = LocalStill.current; val t = remember { Animatable(if (still) ms.toFloat() else 0f) }; var seen by remember { mutableStateOf(still) }
+    LaunchedEffect(seen) { if (seen && t.value < ms) t.animateTo(ms.toFloat(), tween(ms, easing = LinearEasing)) }
+    return t to (if (seen) Modifier else Modifier.onGloballyPositioned { if (it.size.height > 0 && it.boundsInRoot().height >= it.size.height * 0.3f) seen = true })
+}
+/** 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換。滑到的時候商品放下來、尺寸線一筆畫過去 */
 @Composable fun SizeBoard(b: SizeBlock.Board) {
-    var at by remember(b) { mutableStateOf(b.at) }; val ref = b.refs.firstOrNull { it.id == at } ?: b.refs[0]; val still = LocalStill.current; val drawn = remember { Animatable(if (still) 1f else 0f) }; val pen = rememberTextMeasurer()
-    LaunchedEffect(Unit) { drawn.animateTo(1f, tween(900, 250, FastOutSlowInEasing)) }; Tick(at)
+    var at by remember(b) { mutableStateOf(b.at) }; val ref = b.refs.firstOrNull { it.id == at } ?: b.refs[0]; val still = LocalStill.current; val pen = rememberTextMeasurer(); val word = slim(13); val coin = fat(20)
+    val (t, watch) = sinceSeen(1400); val fresh = remember { Animatable(1f) }; val was = remember { arrayOf(at) }
+    LaunchedEffect(at) { if (was[0] != at) { was[0] = at; if (!still) { fresh.snapTo(0f); fresh.animateTo(1f, tween(300, easing = LinearEasing)) } } }; Tick(at)
     V(12, Modifier.fillMaxWidth()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(Round.tile)).background(Paper).border(1.dp, Hair, RoundedCornerShape(Round.tile))) {
+        BoxWithConstraints(Modifier.fillMaxWidth().then(watch).clip(RoundedCornerShape(Round.tile)).background(Paper).border(1.dp, Hair, RoundedCornerShape(Round.tile))) {
             val want = remember(b, ref, maxWidth) { SizePlan(b, ref, maxWidth.value) }
             // 換一樣來比：大小、位置慢慢變過去，不是跳過去
-            val how = if (still) snap<Float>() else glide<Float>()
+            val how = if (still) snap<Float>() else tween<Float>(420, easing = OUT)
             val x0 by animateFloatAsState(want.x0, how, label = "x0"); val ow by animateFloatAsState(want.ow, how, label = "ow"); val oh by animateFloatAsState(want.oh, how, label = "oh"); val base by animateFloatAsState(want.base, how, label = "base"); val tall by animateFloatAsState(want.height, how, label = "tall")
             Box(Modifier.fillMaxWidth().height(tall.dp).clearAndSetSemantics { contentDescription = "比大小：旁邊是${ref.name}，${ref.note}。方格 1 格是 ${want.cell.toInt()} 公分。" }) {
-                Canvas(Modifier.matchParentSize()) { squares(want.cell * want.scale, want.major * want.scale, x0, base); other(want, ref, base, pen) }
-                Box(Modifier.offset(x0.dp, (base - oh).dp).size(ow.dp, oh.dp).graphicsLayer { val k = 0.6f + 0.4f * drawn.value; scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0.5f, 1f); alpha = min(1f, drawn.value * 2) }
-                    .then(if (b.boxed) Modifier.drawBehind { drawRect(Ink, style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))) } else Modifier)) { Pic(b.shot, 260.dp, mod = Modifier.fillMaxSize()) }
-                // 尺寸線：兩頭有短槓。量過的那一邊才畫
+                Canvas(Modifier.matchParentSize()) { squares(want.cell * want.scale, want.major * want.scale, x0, base) }
+                T(narrow("1 格＝${want.cell.toInt()} 公分"), slim(12).copy(lineHeight = 15.6.sp, letterSpacing = 0.02.em), mod = Modifier.padding(10.dp).background(Shelf, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp).slot(15.6f), max = 1)
                 Canvas(Modifier.matchParentSize()) {
                     fun p(x: Float, y: Float) = Offset(x.dp.toPx(), y.dp.toPx())
-                    val w = 1.4.dp.toPx(); val t = drawn.value
-                    if (b.hText != null) { val x = x0 - 13; val top = base - oh; drawLine(StampRed, p(x - 4, top), p(x + 4, top), w, StrokeCap.Round, alpha = t); drawLine(StampRed, p(x - 4, base), p(x + 4, base), w, StrokeCap.Round, alpha = t); drawLine(StampRed, p(x, base), p(x, base - oh * t), w, StrokeCap.Round) }
-                    if (b.wText != null) { val y = base + 13; for (x in listOf(x0, x0 + ow)) drawLine(StampRed, p(x, y - 4), p(x, y + 4), w, StrokeCap.Round, alpha = t); drawLine(StampRed, p(x0, y), p(x0 + ow * t, y), w, StrokeCap.Round) }
+                    val y = p(0f, base).y
+                    drawLine(Ink, Offset(8.dp.toPx(), y), Offset(size.width - 8.dp.toPx(), y), 1.5.dp.toPx())
+                    // 尺寸線：量過的那一邊才畫
+                    b.hText?.let { ruler(p(x0 - 13, base - oh), p(x0 - 13, base), moved(t.value, 300, 640, OUT)); figure(pen.measure(it, word), p(x0 - 13, base - oh / 2), moved(t.value, 700, 220, LinearEasing), true) }
+                    b.wText?.let { ruler(p(x0, base + 13), p(x0 + ow, base + 13), moved(t.value, 440, 640, OUT)); figure(pen.measure(it, word), p(x0 + ow / 2, base + 13), moved(t.value, 840, 220, LinearEasing), false) }
                 }
-                b.hText?.let { Middle((x0 - 13).dp, (base - oh / 2).dp, -90f) { T(it, slim(12), StampRed, Modifier.background(Paper).padding(horizontal = 3.dp), max = 1) } }
-                b.wText?.let { Middle((x0 + ow / 2).dp, (base + 13).dp) { T(it, slim(12), StampRed, Modifier.background(Paper).padding(horizontal = 3.dp), max = 1) } }
-                T("1 格＝${want.cell.toInt()} 公分", slim(12), mod = Modifier.padding(8.dp).background(Paper, CircleShape).padding(horizontal = 7.dp, vertical = 4.dp), max = 1)
+                Canvas(Modifier.matchParentSize().graphicsLayer { alpha = moved(t.value, 220, 300, LinearEasing) * fresh.value }) { other(want, ref, base, pen, word, coin) }
+                Box(Modifier.offset(x0.dp, (base - oh).dp).size(ow.coerceAtLeast(0f).dp, oh.coerceAtLeast(0f).dp).graphicsLayer { val p = moved(t.value, 0, 480, SLAP); alpha = moved(t.value, 0, 180, LinearEasing); translationY = (p - 1) * 20.dp.toPx(); rotationZ = (p - 1) * 5f }
+                    .then(if (b.boxed) Modifier.background(Paper).drawBehind { val d = 0.25.dp.toPx(); drawRect(Ink, Offset(d, d), Size(size.width - d * 2, size.height - d * 2), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5.dp.toPx(), 3.dp.toPx())))) }.padding((ow.coerceAtLeast(0f) * 0.08f).dp, (oh.coerceAtLeast(0f) * 0.08f).dp) else Modifier)) { Pic(b.shot, 260.dp, shadow = !b.boxed, mod = Modifier.fillMaxSize()) }
             }
         }
-        H(8, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", tTiny.semi, mod = Modifier.clearAndSetSemantics {}); for (r in b.refs) Chip(r.name, r.id == ref.id) { at = r.id } }
+        H(6, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", fine(12, 14.4).bold, mod = Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); for (r in b.refs) Chip(r.name, r.id == ref.id) { at = r.id } }
     }
 }
-/** 中心放在這一點（尺寸線上的字）；turn＝轉幾度 */
-@Composable private fun Middle(x: Dp, y: Dp, turn: Float = 0f, content: @Composable () -> Unit) = Box(Modifier.layout { m, _ -> val p = m.measure(Constraints()); layout(0, 0) { p.place((x.toPx() - p.width / 2f).toInt(), (y.toPx() - p.height / 2f).toInt()) } }.graphicsLayer { rotationZ = turn }) { content() }
 
 private fun DrawScope.squares(small: Float, big: Float, x0: Float, base: Float) {
-    for ((step, color) in listOf(small to hex("#dfe9ee"), big to hex("#c3d6de"))) if (step > 2) {
-        val s = step.dp.toPx(); val w = 0.7.dp.toPx()
-        var x = x0.dp.toPx() % s; while (x < size.width) { drawLine(color, Offset(x, 0f), Offset(x, size.height), w); x += s }
-        var y = base.dp.toPx() % s; while (y < size.height) { drawLine(color, Offset(0f, y), Offset(size.width, y), w); y += s }
+    val line = Color(0xFF96B2C4); val w = 1.dp.toPx()
+    for ((step, k) in listOf(small to 0.2f, big to 0.42f)) if (step > 2) {
+        val s = step.dp.toPx()
+        var x = x0.dp.toPx() % s; while (x < size.width) { drawLine(line, Offset(x, 0f), Offset(x, size.height), w, alpha = k); x += s }
+        var y = base.dp.toPx() % s; while (y < size.height) { drawLine(line, Offset(0f, y), Offset(size.width, y), w, alpha = k); y += s }
     }
-    val y = base.dp.toPx(); drawLine(Ink, Offset(8.dp.toPx(), y), Offset(size.width - 8.dp.toPx(), y), 1.4.dp.toPx())
 }
-/** 旁邊比大小的東西：只畫線 */
-private fun DrawScope.other(g: SizePlan, ref: SizeBlock.Ref, base: Float, pen: TextMeasurer) {
-    val s = g.scale.dp.toPx(); val left = g.rx.dp.toPx(); val foot = base.dp.toPx(); val box = Rect(left, foot - g.rh.dp.toPx(), left + g.rw.dp.toPx(), foot); val main = Path(); val thin = Path()
-    fun at(x: Number, y: Number) = Offset(box.left + x.toFloat() * s, box.top + y.toFloat() * s)
-    fun Path.round(x: Number, y: Number, w: Number, h: Number, r: Number) { val a = at(x, y); addRoundRect(RoundRect(Rect(a, Size(w.toFloat() * s, h.toFloat() * s)), CornerRadius(r.toFloat() * s))) }
-    fun Path.line(x1: Number, y1: Number, x2: Number, y2: Number) { val a = at(x1, y1); val b = at(x2, y2); moveTo(a.x, a.y); lineTo(b.x, b.y) }
-    val w = box.width / s; val h = box.height / s; var word: Offset? = null; var hole: Rect? = null
-    when (ref.id) {
-        "coin" -> { main.addOval(box); thin.addOval(box.deflate(0.25f * s)); word = box.center }
-        "card" -> { main.round(0, 0, w, h, 0.36); thin.round(0.9, 1.5, 1.25, 0.95, 0.16); for (x in listOf(0.9, 2.8, 4.7, 6.6)) thin.line(x, 3.55, x + 1.3, 3.55) }
-        "phone" -> { main.round(0, 0, w, h, 1.05); thin.round(0.36, 0.36, w - 0.72, h - 0.72, 0.75); hole = Rect(at(2.7, 0.8), Size(1.8f * s, 0.46f * s)) }
-        "a4" -> { listOf(at(0, 0), at(17, 0), at(21, 4), at(21, 29.7), at(0, 29.7)).forEachIndexed { i, p -> if (i == 0) main.moveTo(p.x, p.y) else main.lineTo(p.x, p.y) }; main.close(); thin.line(17, 0, 17, 4); thin.lineTo(at(21, 4).x, at(21, 4).y); for ((y, x) in listOf(8 to 16, 11 to 18, 14 to 18, 17 to 13)) thin.line(3, y, x, y) }
-        else -> { main.addOval(Rect(at(12, 1), Size(22 * s, 22 * s))); main.round(8, 28, 30, 70, 9); for (x in listOf(11, 24)) main.round(x, 96, 11, 64, 5) }
-    }
-    drawPath(main, Paper.copy(alpha = 0.75f), style = Fill); drawPath(main, Ink, style = Stroke(1.4.dp.toPx())); drawPath(thin, Ink.copy(alpha = 0.45f), style = Stroke(1.dp.toPx()))
-    hole?.let { drawRoundRect(Ink, it.topLeft, it.size, CornerRadius(it.height / 2)) }
-    word?.let { val t = pen.measure("10", tTiny.bold.sized(max(8f, 1.1f * g.scale).sp)); drawText(t, Ink, Offset(it.x - t.size.width / 2f, it.y - t.size.height / 2f)) }
-    val right = min(size.width - 8.dp.toPx(), max((g.rx + g.rw).dp.toPx(), 90.dp.toPx())); val a = pen.measure(ref.name, tTiny.semi); val b = pen.measure(ref.note, tTiny.sized(11.sp))
-    drawText(a, Ink, Offset(right - a.size.width, foot + 14.dp.toPx() - a.size.height / 2f)); drawText(b, Ink2, Offset(right - b.size.width, foot + 30.dp.toPx() - b.size.height / 2f))
+/** 尺寸線：短槓、長線、短槓，一筆畫到 p 成 */
+private fun DrawScope.ruler(a: Offset, b: Offset, p: Float) {
+    val long = (b - a).getDistance(); if (p <= 0f || long <= 0f) return
+    val side = ((b - a) / long).let { Offset(it.y, it.x) } * 4.5.dp.toPx(); var left = p * (long + 18.dp.toPx())
+    for ((s, e) in listOf(a - side to a + side, a to b, b - side to b + side)) { if (left <= 0f) return; val l = (e - s).getDistance(); drawLine(Ink, s, s + (e - s) * min(1f, left / l), 1.25.dp.toPx()); left -= l }
+}
+/** 線上的數字：黑字外面一圈白的，壓在線上也看得清楚。turn＝沿著直的線寫 */
+private fun DrawScope.figure(w: TextLayoutResult, at: Offset, k: Float, turn: Boolean) = rotate(if (turn) -90f else 0f, at) {
+    val p = Offset(at.x - w.size.width / 2f, at.y + 4.dp.toPx() - w.firstBaseline)
+    drawText(w, Paper, p, k, drawStyle = Stroke(5.dp.toPx(), join = StrokeJoin.Round)); drawText(w, Ink, p, k, drawStyle = Fill)
+}
+private fun box(x: Number, y: Number, w: Number, h: Number, r: Number): String { val a = r.toDouble(); val i = w.toDouble() - 2 * a; val j = h.toDouble() - 2 * a; val o = "a$a $a 0 0 1"; return "M${x.toDouble() + a} ${y}h${i}$o $a ${a}v${j}$o ${-a} ${a}h${-i}$o ${-a} ${-a}v${-j}$o $a ${-a}z" }
+private fun ring(x: Number, y: Number, r: Number) = "M${x.toDouble() - r.toDouble()} ${y}a$r $r 0 1 0 ${r.toDouble() * 2} 0a$r $r 0 1 0 ${r.toDouble() * -2} 0z"
+/** 比大小的東西（單位：公分）：外框、細線、塗黑的，跟 app/js/core/sizes.js 的 REFS 同一組 */
+private val THINGS = mapOf(
+    "coin" to Triple(ring(1.3, 1.3, 1.3), ring(1.3, 1.3, 1.05), ""),
+    "card" to Triple(box(0, 0, 8.56, 5.4, 0.36), box(0.9, 1.5, 1.25, 0.95, 0.16) + "M.9 3.55h1.5M2.8 3.55h1.5M4.7 3.55h1.5M6.6 3.55h1.1M.9 4.4h2.6", ""),
+    "phone" to Triple(box(0, 0, 7.2, 14.8, 1.05), box(0.36, 0.36, 6.48, 14.08, 0.75) + "M2.5 13.75h2.2", box(2.7, 0.8, 1.8, 0.46, 0.23)),
+    "a4" to Triple("M0 0h17l4 4v25.7H0z", "M17 0v4h4M3 8h13M3 11h15M3 14h15M3 17h10", ""),
+    "body" to Triple(ring(23, 12, 11) + "M10 28h26q8 0 8 9v44q0 4-4 4t-4-4V46h-2v108q0 6-5.5 6t-5.5-6V96h-2v58q0 6-5.5 6T10 154V46H8v35q0 4-4 4t-4-4V37q0-9 10-9z", "", ""),
+)
+/** 旁邊比大小的東西：黑線白底，像說明書上的線條圖；下面寫它叫什麼、多大 */
+private fun DrawScope.other(g: SizePlan, ref: SizeBlock.Ref, base: Float, pen: TextMeasurer, word: TextStyle, coin: TextStyle) {
+    val (main, thin, dark) = THINGS[ref.id] ?: THINGS.getValue("phone"); val k = g.scale.dp.toPx(); val x = g.rx.dp.toPx(); val y = (base - g.rh).dp.toPx()
+    fun real(d: String) = Path().apply { addPath(pathOf(d)); transform(Matrix().apply { translate(x, y); scale(k, k) }) }
+    fun pencil(w: Float) = Stroke(w.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    real(main).let { drawPath(it, Paper); drawPath(it, Ink, style = pencil(1.5f)) }
+    if (thin.isNotEmpty()) drawPath(real(thin), Ink, style = pencil(1f)); if (dark.isNotEmpty()) drawPath(real(dark), Ink)
+    if (ref.id == "coin") { val t = pen.measure("10", coin.copy(fontSize = round(1.15f * g.scale).dp.toSp())); drawText(t, Ink, Offset(x + 1.3f * k - t.size.width / 2f, y + 1.72f * k - t.firstBaseline)) }
+    val right = min(size.width - 6.dp.toPx(), x + g.rw.dp.toPx())
+    for ((s, down) in listOf(ref.name to 18, ref.note to 34)) { val t = pen.measure(narrow(s), word); val p = Offset(right - t.size.width, (base + down).dp.toPx() - t.firstBaseline); drawText(t, Paper, p, drawStyle = Stroke(5.dp.toPx(), join = StrokeJoin.Round)); drawText(t, Ink, p, drawStyle = Fill) }
 }
 
 /** 衣服放在米色的方格紙上，一筆一筆畫出來，量的地方有字母（跟尺寸表的欄位同一個字母） */
@@ -146,7 +170,7 @@ private fun DrawScope.other(g: SizePlan, ref: SizeBlock.Ref, base: Float, pen: T
                 val c = p(m.cx, m.cy); drawCircle(seal, 9.5.dp.toPx(), c, t); val w = pen.measure(m.letter, slim(12)); drawText(w, Paper, Offset(c.x - w.size.width / 2f, c.y - w.size.height / 2f), t)
             }
         }
-        T(d.scale, slim(12), mod = Modifier.align(Alignment.TopEnd).padding(10.dp).background(Shelf, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp), max = 1)
+        T(narrow(d.scale), slim(12), mod = Modifier.align(Alignment.TopEnd).padding(10.dp).background(Shelf, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp).slot(15.6f), max = 1)
     }
 }
 /** 一條線畫到幾成（好幾段的，一段接一段） */
