@@ -12,7 +12,7 @@
 .bw-find input::placeholder { color: #5d5650; opacity: 1; }
 .bw-find input::-webkit-search-cancel-button { display: none; }
 .bw-find.is-typing { box-shadow: inset 0 0 0 1.5px #241712, 0 5px 16px rgba(45, 30, 20, .09); }
-.bw-clear { flex: none; width: 36px; margin: 0 -6px; color: #5d5650; }
+.bw-clear { flex: none; width: 44px; margin: 0 -10px; color: #5d5650; }
 .bw-clear[hidden] { display: none; }
 .bw-siftb { flex: none; display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 13px 0 11px; border-radius: 18px; font-size: 14px; font-weight: 600; position: relative; }
 .bw-siftb::before { content: ""; position: absolute; inset: -4px 0; }      /* 手指按得到的範圍 44 */

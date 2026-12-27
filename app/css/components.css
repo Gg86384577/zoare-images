@@ -401,7 +401,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .station .ic { width: 15px; height: 15px; stroke-width: 2.4; }
 .station.is-done { background: var(--btn); color: var(--btn-ink); }
 .station.is-now { background: var(--sky-pg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
-.pg-sky .station.is-now { background: var(--paper); color: var(--ink); }
+.pg-sky .station.is-now, .pg-zone .station.is-now { background: var(--paper); color: var(--ink); }
 .station.is-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
 .station.is-stuck { background: var(--alt); color: var(--alt-ink); }
 

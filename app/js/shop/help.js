@@ -12,6 +12,7 @@ import { session } from "../data/session.js";
 import { TIERS, PLANS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, shipFee } from "../data/rules.js";
 import { sells } from "../data/sells.js";
 import { LINES, tierNow } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { openLineSheet } from "./home.js";
 import { LINE_ID } from "./lineapp.js";
 
@@ -90,6 +91,7 @@ export default function Help() {
   </div>`;
   function showSteps(id, animate) {
     line = id;
+    if (el) paintZone(el, id);
     seg.style.setProperty("--i", LINES.findIndex((l) => l.id === id));
     for (const b of seg.querySelectorAll("button")) { b.classList.toggle("is-on", b.dataset.line === id); b.setAttribute("aria-pressed", String(b.dataset.line === id)); }
     stepsHost.replaceChildren(...STEPS[id].map(([title, text], i) => html`<li class=${animate ? "fx-rise" : ""} style=${`--i:${i}`}>
@@ -142,7 +144,7 @@ export default function Help() {
   el = Screen({
     title: "怎麼買",
     back: true,
-    pg: "cover",
+    pg: "zone",
     sub: html`<b>${book.lead[0]}</b><br>${book.lead[1]}`,
     className: "sb sb-help",
     body: html`
@@ -236,6 +238,7 @@ export default function Help() {
       if (on) { b.setAttribute("aria-current", "true"); list.scrollTo({ left: b.offsetLeft - (list.clientWidth - b.offsetWidth) / 2, behavior: reduced() ? "auto" : "smooth" }); } else b.removeAttribute("aria-current");
     }
   };
+  paintZone(el, line);
   el.scrollEl.addEventListener("scroll", spy, { passive: true });
   el.onShow = spy;
 

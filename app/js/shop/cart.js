@@ -18,6 +18,7 @@ import { hotItems } from "../data/catalog.js";
 import { sells } from "../data/sells.js";
 import { LINES, lineOf, QtyStepper, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
 import { Grid } from "./cards.js";
+import { wearZone } from "./topbar.js";
 
 /** 分組的順序：先湊單組，再不用湊單的、跳樓大拍賣，會員方案放最後 */
 export const KIND = { pool: 0, direct: 1, clr: 2, women: 3, daigou: 4, plan: 5 };
@@ -204,7 +205,7 @@ export default function Cart({ params }) {
   const foot = html`<div class="cta-sum grow"><span class="t-micro sb-gap" ref=${(n) => { gapEl = n; }}></span><span class="fat sb-sum" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
     <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { goBtn = n; }} @click=${go}></button>`;
   const el = Screen({
-    root: true, brand: true, title: "購物車", mast: "own", pg: "sky", className: "sb sb-cart", body: host, cta: foot,
+    root: true, brand: true, title: "購物車", mast: "own", pg: "zone", className: "sb sb-cart", body: host, cta: foot,
     right: html`<button class="icon-btn" type="button" aria-label="要買多少才能下單" @click=${openRules}>${icon("help")}</button>`,
   });
   const bar = el.querySelector(".cta-bar");
@@ -222,6 +223,7 @@ export default function Cart({ params }) {
     if (line && !bar.isConnected) el.append(bar);
     if (!line) bar.remove();
     el.classList.toggle("has-cta", !!line);
+    wearZone(el, line || session.get().line, "cart");
     if (!line) { ui = { have: "" }; total = 0; mount(host, Empty()); return; }
     const content = html`<div></div>`, heroHost = html`<div></div>`;
     const sw = have.length > 1 ? html`<div class="seg sb-switch cart-lines" role="group" aria-label="選擇要看哪一張單" style=${`--n:${have.length}`}>
@@ -229,7 +231,7 @@ export default function Cart({ params }) {
       ${have.map((l) => html`<button type="button" data-line=${l.id} @click=${() => { if (l.id !== line) { line = l.id; open(); } }}>${l.name}<b class="sb-seg-n num"></b></button>`)}
     </div>` : null;
     ui = { have: have.map((l) => l.id).join(), content, heroHost, sw, ids: have.map((l) => l.id) };
-    mount(host, html`<section class="section pg-sky sb-top">
+    mount(host, html`<section class="section pg-zone sb-top">
         <div class="col g1"><h1 class="t-display fx-print" data-title>購物車</h1>
           <p class="t-name t-2 sb-sub">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).full}・這些會一起結帳。`}</p></div>
         ${Unseen()}
@@ -242,6 +244,7 @@ export default function Cart({ params }) {
 
   /* ---------- 打開其中一張單 ---------- */
   function open() {
+    wearZone(el, line, "cart");      // 哪一區的單就用哪一區的紙
     Object.assign(ui, { hero: Hero(), list: html`<div class="sb-groups"></div>`, side: html`<div></div>`, more: html`<div class="section sb-more"></div>`, groups: new Map(), rows: new Map(), key: "" });
     mount(ui.heroHost, ui.hero.el);
     mount(ui.content, html`<section class="section part fx-rise" style="--i:2" aria-label="訂購單">
@@ -490,7 +493,7 @@ export default function Cart({ params }) {
   /* ---------- 空的購物車 ---------- */
   function Empty() {
     const hot = hotItems(session.get().line, 4).slice(0, 4);
-    return html`<section class="section pg-sky sb-top sb-none">
+    return html`<section class="section pg-zone sb-top sb-none">
         <h1 class="sb-huge fx-print" data-title>購物車還是空的</h1>
         <p class="t-body">看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。</p>
         ${Unseen()}
@@ -516,7 +519,7 @@ export default function Cart({ params }) {
 
   seen = snapshot();
   frame();
-  el.onShow = () => { shown = true; reveal(el); ui.hero?.start(); countUp(sumEl, total, { fmt: nt }); };
+  el.onShow = () => { shown = true; if (!line) wearZone(el, session.get().line, "cart"); reveal(el); ui.hero?.start(); countUp(sumEl, total, { fmt: nt }); };
   el.onDestroy = session.subscribe(() => {
     const now = snapshot();
     if (now === seen) return;

@@ -14,6 +14,7 @@ import { TIERS, orderKind } from "../data/rules.js";
 import { offerApp } from "../core/getapp.js";
 import { ShopInstall } from "./install.js";
 import { lineOf } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { FlowSteps, PayBlock, GroupCard, Missing, copyText, reveal, pageWidth, stackOf, statusView } from "./order.js";
 
 /** 這一頁的三個階段：pay 等付款｜wait 核對中｜paid 已確認（之後都算）｜off 取消了 */
@@ -47,7 +48,7 @@ export const stubSay = (o) => `${lineOf(o.line).full}・${o.lines.length} 樣${o
 
 export default function Paid({ params }) {
   const first = getOrder(params.id);
-  if (!first) return Screen({ title: "下單完成", back: true, mast: "own", pg: "sky", className: "sb", body: Missing() });
+  if (!first) return Screen({ title: "下單完成", back: true, mast: "own", pg: "cover", className: "sb", body: Missing() });
 
   const id = first.id;
   const cards = new Map();
@@ -88,10 +89,10 @@ export default function Paid({ params }) {
 
   const leave = (to) => { nav.pop(); nav.tab(to); };          // 先把這一頁收掉，再去別的分頁
   const el = Screen({
-    title: "下單完成", mast: "own", pg: "cover", className: "sb sb-paid",
+    title: "下單完成", mast: "own", pg: "zone", className: "sb sb-paid",
     left: html`<button class="icon-btn" type="button" aria-label="關閉，回購物車" @click=${() => nav.pop()}>${icon("x")}</button>`,
     body: html`
-      <section class="section pg-cover sb-top sb-got">
+      <section class="section pg-zone sb-top sb-got">
         <h1 class="sb-huge fx-print" data-title aria-live="polite" ref=${(n) => { titleEl = n; }}></h1>
         <p class="t-body" ref=${(n) => { subEl = n; }}></p>
         ${params.notice ? html`<p class="notice notice-need" role="status">${icon("alert")}<span>${params.notice}</span></p>` : null}
@@ -114,6 +115,7 @@ export default function Paid({ params }) {
   });
 
   paint(first, false);
+  paintZone(el, first.line);
   el.onShow = () => { countUp(amtEl.querySelector("b"), first.total, { fmt: num }); reveal(el); };
   el.onDestroy = session.subscribe(() => {
     const now = getOrder(id);

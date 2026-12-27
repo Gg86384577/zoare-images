@@ -43,12 +43,12 @@ function mastSize(title, room) {
   return Math.round(one >= 28 ? Math.min(34, one) : Math.max(24, Math.min(30, (room / w) * 1.86)));
 }
 /** 每個分頁的大標底色：首頁＝封面色、逛逛＝檸檬黃、商城＝粉紅、購物車＝天空藍、我的＝第五頁；調度台都是封面色 */
-const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: "alt" };
+const TAB_PG = { mall: "pink", me: "alt" };
 
 /**
  * Screen({ title, sub, pg, mast, back, brand, left, right, body, cta, root, navbar, className, onBack })
  *  - title：這一頁的名字。會變成最上面一整塊顏色上的明體大字；捲下去之後，小的那個出現在上面的描圖紙裡
- *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper（不寫就照分頁）
+ *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper，商城還有 zone＝在講哪一區就用那一區的紙（不寫就照分頁）
  *  - mast: false：不要大標；"own"：內容裡自己有大標（商品頁、店面）；給一個節點＝大標下面再放東西（跟大標同一塊顏色）
  *  - root: 分頁的第一層（看得到分頁列）
  *  - back: 左上角放「← 上一頁的名字」；brand: 左上角放 ZOARÉ 字標（圖檔）。app 自己有名字的（openApp 的 def.brand，例如 QBI bot）就放那個字
@@ -96,6 +96,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
   if (foot && typeof ResizeObserver === "function") new ResizeObserver(() => { if (foot.offsetHeight) el.style.setProperty("--cta-h", `${foot.offsetHeight}px`); }).observe(foot);
   el.scrollEl = scroll;
   el.syncBar = sync;
+  if (root && active?.def.id === "shop") el.lens = `var(--${page}-pg)`;      // 分頁列選取的那一格，跟這一頁的紙同一個顏色（照區換紙的那幾頁自己會改）
   el.screenTitle = title;
   return el;
 }

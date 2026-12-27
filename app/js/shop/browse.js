@@ -17,7 +17,7 @@ import { shelves, womenLooks } from "../data/front.js";
 import { SORTS, sortsOf, blank, picked, sift, groupsOf, chosen } from "../data/sift.js";
 import { LINES, lineOf, tierNow, TierTag } from "./parts.js";
 import { Ware, Tile, gridOf } from "./cards.js";
-import { FIND, paintZone, Zones, sideOf, shyTop } from "./topbar.js";
+import { FIND, wearZone, Zones, sideOf, shyTop } from "./topbar.js";
 import { End, EmptyCatalog } from "./home.js";
 
 /** 記住的條件：關鍵字全部共用；分類、篩選、排序每一區各記各的 */
@@ -257,8 +257,7 @@ export default function Browse({ params }) {
   function paint() {
     const id = line();
     el.dataset.zone = id;
-    el.lens = paintZone(el, id);
-    if (el.isConnected) nav.tabEl("browse")?.closest(".tabbar")?.style.setProperty("--lens", el.lens);
+    wearZone(el, id, "browse");
     zones.mark(id);
     input.placeholder = FIND[id];
     fin.replaceChildren(End(id, () => (memo.q ? { q: memo.q } : {})));
@@ -272,6 +271,7 @@ export default function Browse({ params }) {
     sc.scrollTop = 0;
     paint();
     shy.show();
+    sc.dispatchEvent(new Event("scroll"));      // 手機最上面那一條也跟著換
     if (!reduced()) [head, cats, sheet].forEach((x, i) => x.animate([{ transform: `translateX(${side * 44}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 360, delay: i * 30, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" }));
   }
 
@@ -284,7 +284,7 @@ export default function Browse({ params }) {
       waiting ||= requestAnimationFrame(() => { waiting = 0; fillNear(); });
     },
   });
-  el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : el.lens);      // core/homescreen.js：手機最上面那一條的顏色
+  el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : getComputedStyle(el).getPropertyValue("--k-paper").trim());      // core/homescreen.js：手機最上面那一條的顏色
   paint();
 
   el.onShow = () => {

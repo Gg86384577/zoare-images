@@ -290,6 +290,8 @@ export function sheetsOf(id) {
   sheets.set(key, out);
   return out;
 }
+/** 三區的紙寫成變數：{ "--z-jp-paper": …, "--z-jp-ink": …, … }。放在整台裝置上，客人一換顏色，開著的每一頁一起變 */
+export const zoneVars = (id) => Object.fromEntries(Object.entries(sheetsOf(id)).flatMap(([line, s]) => Object.entries(s).map(([k, v]) => [`--z-${line}-${k}`, v])));
 /** 整本五頁用到的變數名字（紙的顏色在上面才算得出來，所以放這裡） */
 export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
 

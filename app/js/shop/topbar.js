@@ -1,17 +1,20 @@
 // 首頁、逛逛共用的最上面：三區的字、這一區的紙是什麼顏色、往下滑收起來往上滑一點就回來。樣式在 css/home.css 的「上面那一排」。
 import { html } from "../core/dom.js";
-import { sheetsOf } from "../data/palette.js";
-import { colorOf } from "../data/prefs.js";
+import { nav } from "../core/app.js";
 import { LINES } from "./parts.js";
 
 /** 搜尋框裡的提示，每一區找的東西不一樣（老闆 12/27：不要寫角色，寫 IP） */
 export const FIND = { jp: "找商品、IP", women: "找衣服、款式", daigou: "找商品、品牌" };
 
-/** 這一區的紙、挖空的字、小卡、字是什麼顏色（跟著客人選的顏色走），寫進 node 的 --k-paper、--k-ink、--k-tint、--k-text。回傳紙的顏色 */
+/** node 裡面用這一區的紙：--k-paper 紙、--k-ink 挖空的字、--k-tint 小卡、--k-text 紙上的字。顏色本人在整台裝置上（data/prefs.js 放的），客人一換就跟著變。回傳紙的顏色 */
 export function paintZone(node, id) {
-  const s = sheetsOf(colorOf("shop"))[id];
-  for (const k of ["paper", "ink", "tint", "text"]) node.style.setProperty(`--k-${k}`, s[k]);
-  return s.paper;
+  for (const k of ["paper", "ink", "tint", "text"]) node.style.setProperty(`--k-${k}`, `var(--z-${id}-${k})`);
+  return `var(--z-${id}-paper)`;
+}
+/** 分頁列上的那幾頁：紙換了，下面選取的那一格也跟著換 */
+export function wearZone(el, id, tab) {
+  el.lens = paintZone(el, id);
+  if (el.isConnected) nav.tabEl(tab)?.closest(".tabbar")?.style.setProperty("--lens", el.lens);
 }
 
 /** IP批發｜女裝批發｜各國代購。el.mark(id) 換底線在哪一區 */

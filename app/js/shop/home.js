@@ -25,7 +25,7 @@ import { zoneSay } from "../data/linezone.js";
 import { LINES, tierNow, openItem, lineOf, Countdown, PoolBar } from "./parts.js";
 import { Head, Ghost, Pool } from "./home-parts.js";
 import { Cost, DgCost, Tile, Good, Dress, nameOf, tight, until } from "./cards.js";
-import { FIND, paintZone, Zones, sideOf, shyTop } from "./topbar.js";
+import { FIND, paintZone, wearZone, Zones, sideOf, shyTop } from "./topbar.js";
 import { Cover } from "./home-cover.js";
 import { enliven } from "./home-move.js";
 export { unitShort, myPools };
@@ -49,7 +49,7 @@ export default function Home() {
   el.insertBefore(top, sc);
   el.insertBefore(zones, sc);
 
-  const paint = () => { find.textContent = FIND[line]; el.lens = paintZone(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); zones.mark(line); };
+  const paint = () => { find.textContent = FIND[line]; wearZone(el, line, "home"); zones.mark(line); };
 
   /** 排好某一區的那一疊 */
   function build(id) {
@@ -104,7 +104,7 @@ export default function Home() {
   /* 往下滑：搜尋和三區收起來，畫面都給商品；往上滑一點點就回來。is-lo＝已經不在封面上了 */
   let deep = 0;
   const shy = shyTop(el, sc, { onMove: (y) => el.classList.toggle("is-lo", y > deep) });
-  el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : el.lens);      // core/homescreen.js：手機最上面那一條的顏色
+  el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : getComputedStyle(el).getPropertyValue("--k-paper").trim());      // core/homescreen.js：手機最上面那一條的顏色
 
   /** 封面剛好放滿一個畫面：下面露出小圖那一排，不被分頁列蓋到 */
   function fit() {

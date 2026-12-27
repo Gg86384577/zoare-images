@@ -16,6 +16,7 @@ import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow
 import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText, dgRules, NO_DATE } from "../data/rules.js";
 import { sells } from "../data/sells.js";
 import { LINES, lineOf } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
 
 const smooth = () => (reduced() ? "auto" : "smooth");
@@ -264,11 +265,11 @@ export default function Checkout({ params }) {
 
   const coupon = (n, name) => html`<div class="ticket sb-coupon ${n ? "" : "is-none"}"><b class="fat">${n}</b><span class="stub">${name}<br>運費券</span></div>`;
   const el = Screen({
-    title: "結帳", back: true, mast: "own", pg: "sky", className: "sb sb-checkout",
+    title: "結帳", back: true, mast: "own", pg: "zone", className: "sb sb-checkout",
     cta: html`<div class="cta-sum"><span class="t-micro">合計・不含運費</span><span class="fat sb-sum" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
       <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { btn = n; }} @click=${submit}>送出訂單</button>`,
     body: html`
-      <section class="section pg-sky sb-top">
+      <section class="section pg-zone sb-top">
         <h1 class="t-display fx-print" data-title>結帳</h1>
         ${FlowSteps(1)}
         <div class="notice notice-hot" role="alert" hidden ref=${(n) => { errBox = n; }}></div>
@@ -300,6 +301,7 @@ export default function Checkout({ params }) {
         <p class="t-caption t-2">${lastWord(line, check)}</p>
       </section>`,
   });
+  paintZone(el, line);
   repaint();
   sumEl.textContent = nt(0);
   el.onShow = () => { countUp(sumEl, shownTotal, { fmt: nt }); if (params.why) fail(params.why); };

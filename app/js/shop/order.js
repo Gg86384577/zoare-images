@@ -20,6 +20,7 @@ import { tripsOf, etaOf, linesOf } from "../data/trips.js";
 import { payRows } from "../data/paytext.js";
 import { byLine } from "../data/who.js";
 import { lineOf } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneOfLine } from "../data/linezone.js";
 import { FeeSection } from "./fee.js";
@@ -113,7 +114,7 @@ export function statusView(o) {
   }
 }
 
-/** 狀態 → 顏色：等你處理＝黃、進行中＝藍、寄出了＝綠（第五頁的顏色）、取消＝白 */
+/** 狀態 → 小標籤的顏色：等你處理＝黃、進行中＝藍、寄出了＝綠（第五頁的顏色）、取消＝白 */
 export const pageOfOrder = (o) => { const v = statusView(o); return v.tone === "need" ? "lemon" : v.bucket === "done" ? "alt" : v.bucket === "off" ? "paper" : "sky"; };
 
 /** 一排小格子，一格一樣商品。items：[商品或訂單裡的一行 { id, img } 或 { plan: true }]；超過 max 個多一格「+N」；h＝一格多大，room＝整排最寬幾 px（放不下就一起縮） */
@@ -353,7 +354,7 @@ export function PayBlock(order) {
 
 /** 找不到訂單（連結舊了或資料被重設）。自己帶大標，畫面要用 mast: "own" */
 export function Missing() {
-  return html`<section class="section pg-sky sb-top sb-none">
+  return html`<section class="section pg-cover sb-top sb-none">
     <h1 class="sb-huge" data-title>找不到<br>這張訂單</h1>
     <p class="t-body">${isLive() ? "可能是比較早以前的訂單" : "可能是示範資料重設過了"}。到訂單查詢看看目前有哪些訂單。</p>
     <button class="btn btn-primary btn-lg" type="button" @click=${() => nav.replace("orders")}>看全部訂單</button>
@@ -374,7 +375,7 @@ export const shapeOf = (o) => (o ? [o.status, o.ship || "", o.feeNote || "", o.s
 
 export default function Order({ params }) {
   const order = getOrder(params.id);
-  if (!order) return Screen({ title: "訂單進度", back: true, mast: "own", pg: "sky", className: "sb", body: Missing() });
+  if (!order) return Screen({ title: "訂單進度", back: true, mast: "own", pg: "cover", className: "sb", body: Missing() });
 
   const v = statusView(order);
   const steps = orderProgress(order);
@@ -421,7 +422,7 @@ export default function Order({ params }) {
     catch (err) { toast(String(err?.message || "這張訂單現在不能取消"), { icon: "alert", ms: 5200 }); }
   };
 
-  const pg = pageOfOrder(order), sealed = v.bucket === "done" || v.bucket === "off";
+  const pg = v.bucket === "off" ? "paper" : "zone", sealed = v.bucket === "done" || v.bucket === "off";      // 哪一區的單就用哪一區的紙，取消的是白紙
   const paying = order.status === "待付款" || order.status === "已回報匯款", eta = etaOf(order);
   const el = Screen({
     title: "訂單進度", back: true, mast: "own", pg, className: "sb sb-order",
@@ -432,7 +433,7 @@ export default function Order({ params }) {
         ${HeadLine(v.head)}
         ${eta ? html`<p class="t-heading sb-eta">${eta}</p>` : null}
         <p class="t-body">${v.next}</p>
-        ${sealed ? html`<div class="sb-seal">${stackOf(order, { max: 3, h: 52, room: pageWidth() - 150 })}${Stamp(v.label, { size: "lg", slam: true, ink: pg !== "paper" || v.bucket === "off", tilt: -6 })}</div>` : null}
+        ${sealed ? html`<div class="sb-seal">${stackOf(order, { max: 3, h: 52, room: pageWidth() - 150 })}${Stamp(v.label, { size: "lg", slam: true, ink: true, tilt: -6 })}</div>` : null}
         ${order.status === "已取消" ? null : StepStrip(order)}
         ${trackBox}
       </section>
@@ -472,6 +473,7 @@ export default function Order({ params }) {
       </section>`,
   });
 
+  paintZone(el, order.line);
   let shape = shapeOf(order);
   el.onShow = () => { reveal(el); };
   el.onDestroy = session.subscribe(() => {

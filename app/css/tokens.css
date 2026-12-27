@@ -145,7 +145,8 @@
 .pg-sky { --page: var(--sky-pg); --vivid: var(--sky); }
 .pg-pink { --page: var(--pink-pg); --vivid: var(--pink); }
 .pg-alt { --page: var(--alt-pg); --vivid: var(--alt); }
-.pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt {
+.pg-zone { --page: var(--k-paper, var(--cover-pg)); --vivid: var(--k-ink, var(--cover)); }      /* 商城：這一頁在講哪一區，就用那一區的紙（js/shop/topbar.js 的 paintZone） */
+.pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt, .pg-zone {
   --need-bg: var(--paper); --need-on: var(--ink);
   --surface-2: rgba(255, 255, 255, .55);
   --surface-3: rgba(20, 17, 15, .1);

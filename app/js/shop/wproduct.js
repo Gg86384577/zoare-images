@@ -176,13 +176,13 @@ export default function WProduct({ params }) {
   const el = Screen({
     title: item.name,
     mast: "own",
-    pg: "pink",
+    pg: "zone",
     back: true,
     className: "sb sb-wproduct",
     right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class="wp-first pg-pink">${photos}</section>
+      <section class="wp-first pg-zone">${photos}</section>
       <section class="wp-head">
         <h1 data-title>${soft(t)}</h1>
         ${rest.length ? html`<p class="wp-by">${rest.join("・")}</p>` : null}

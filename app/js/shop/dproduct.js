@@ -12,10 +12,10 @@ import { toast } from "../core/sheet.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, dgLimitText, dgLimitRow, shipFee, leadText, stockNote } from "../data/rules.js";
-import { pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
 import { QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
 import { Mini } from "./cards.js";
+import { paintZone } from "./topbar.js";
 import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
@@ -232,7 +232,7 @@ export default function DProduct({ params }) {
 
   const others = listItems({ line: "daigou" }).filter((x) => x.id !== item.id && dgState(x) !== "closed");
 
-  const pg = pageOf(item), { t, rest } = titleParts(item);
+  const { t, rest } = titleParts(item);
   /* ---- 價格：這裡要先付的那一筆，一個多少 ---- */
   const priceHost = html`<div class="pd-pricebox"></div>`;
   function paintPrice() {
@@ -244,13 +244,13 @@ export default function DProduct({ params }) {
   const el = Screen({
     title: item.name,
     mast: "own",
-    pg,
+    pg: "zone",
     back: true,
     className: "sb sb-dproduct",
     right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div></section>
+      <section class="pd-first pg-zone"><div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div></section>
       <section class="section pd-head">
           ${open && dg.closeAt ? ClockRow(dg.closeAt) : state === "soon" && dg.openAt ? ClockRow(dg.openAt, "開放") : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
@@ -311,6 +311,7 @@ export default function DProduct({ params }) {
     for (const v of variants) picks.set(v.id, Math.min(picks.get(v.id), Math.min(room(v), totalRoom())));
     paintVariants(); paintStepper(); paintCost(); syncCta();
   });
+  paintZone(el, "daigou");
   el.onDestroy = () => { off(); clearTimeout(flipTimer); };
   return el;
 }

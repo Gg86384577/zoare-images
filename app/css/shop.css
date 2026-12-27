@@ -135,7 +135,7 @@ button.pd-vip:active { transform: scale(.97); }
 /* 要付多少：一筆一塊，①②③ 照付錢的先後排；現在要付的那一筆是黃的 */
 .dp-parts { display: flex; flex-direction: column; gap: 8px; }
 .dp-part { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 15px 16px 16px; border-radius: var(--r3); background: var(--grey); }
-.dp-part.is-now { background: var(--lemon-pg); }
+.dp-part.is-now, .sb-dproduct .pd-vip { background: var(--k-tint); }
 .dp-part .no { background: var(--paper); }
 .dp-part h3 { font-family: var(--head); font-size: var(--fs-title); font-weight: var(--head-w); line-height: 1.2; }
 .dp-part .fat { font-size: 24px; line-height: .9; text-align: right; white-space: nowrap; }
@@ -220,7 +220,7 @@ button.wp-vip::before { content: ""; position: absolute; inset: -11px -8px; }
 /* 最下面那一條玻璃：左邊多少錢、右邊唯一的按鈕 */
 .wp-bar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-left: 14px; }
 .wp-bar p { flex: 1; min-width: 0; }
-.wp-bar p span { display: block; font-size: 12.5px; font-weight: 500; line-height: 17px; color: var(--soft); }
+.wp-bar p span { display: block; font-size: 12px; font-weight: 500; line-height: 17px; color: var(--soft); }
 .wp-bar p b { display: block; font-family: var(--play); font-size: 23px; font-weight: 500; line-height: 27px; white-space: nowrap; }
 .wp-bar p b.is-word { font-family: var(--song); font-size: 17px; line-height: 25px; }
 .wp-bar p small { margin-right: 2px; font-family: var(--hei); font-size: 12px; font-weight: 500; }

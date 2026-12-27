@@ -18,6 +18,7 @@ import { WISH_ZONES, WISH_FROM, WISH_WHEN, WISH_LIMIT, WISH_QUICK, checkWish, qt
 import { pickPhoto } from "../seller/photo.js";
 import { openLineSheet } from "./home.js";
 import { openItem } from "./parts.js";
+import { paintZone } from "./topbar.js";
 
 const blank = (zone = "jp") => ({ zone, from: "jp", text: "", qty: "", when: "", link: "", pic: "", rid: "" });
 let draft = null, draftOf = "";            // 寫到一半先去看別的再回來，字還在（送出去就清掉；換人登入也清掉）
@@ -112,10 +113,11 @@ export default function WishScreen({ params = {} } = {}) {
 
   /* ---------- 1 哪一區（代購多問哪一國） ---------- */
   const zoneSeg = html`<div class="seg" role="group" aria-labelledby="ws-l-zone" style=${`--n:${WISH_ZONES.length}`}><i class="seg-thumb"></i>
-    ${WISH_ZONES.map(([id, name]) => html`<button type="button" data-z=${id} @click=${() => { if (d.zone !== id) { d.zone = id; paintZone(true); touched("qty"); } }}>${name}</button>`)}</div>`;
+    ${WISH_ZONES.map(([id, name]) => html`<button type="button" data-z=${id} @click=${() => { if (d.zone !== id) { d.zone = id; showZone(true); touched("qty"); } }}>${name}</button>`)}</div>`;
   const zoneBox = Field("zone", WISH_SAY.zone, zoneSeg, "", { no: 1 });
   const fromBox = Field("from", WISH_SAY.from, Picks("from", WISH_FROM, () => d.from, (id) => { d.from = id; }));
-  function paintZone(moved) {
+  function showZone(moved) {
+    paintZone(el, d.zone);
     zoneSeg.style.setProperty("--i", String(WISH_ZONES.findIndex((z) => z[0] === d.zone)));
     for (const b of zoneSeg.querySelectorAll("button")) { const on = b.dataset.z === d.zone; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
     fromBox.hidden = d.zone !== "daigou";
@@ -237,13 +239,13 @@ export default function WishScreen({ params = {} } = {}) {
   }
 
   el = Screen({
-    title: "許願", back: true, className: "sb sb-wish",
+    title: "許願", back: true, pg: "zone", className: "sb sb-wish",
     sub: html`<b>${WISH_SAY.lead[0]}</b><br>${WISH_SAY.lead[1]}`,
     mast: tabsEl,
     body: html`${formEl}${mineEl}`,
     cta: ctaBtn,
   });
-  paintZone(false); paintPic(); paintDone();
+  showZone(false); paintPic(); paintDone();
   show(tab, false);
   // 回覆進來了（自己更新、或老闆剛回）：清單和上面的數字跟著變
   const off = wishes.subscribe(() => { if (!el.isConnected) return; paintTabs(); if (tab === "mine") { paintMine(); readWishes(); } });

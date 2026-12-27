@@ -9,7 +9,7 @@ import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { glint, countUp, bump } from "../core/motion.js";
-import { Shot, pageOf } from "../core/shot.js";
+import { Shot } from "../core/shot.js";
 import { Yen, fitYen, No, FlipClock } from "../core/print.js";
 import { openSheet } from "../core/sheet.js";
 import { SizeBlock, SpecTable } from "../core/sizes.js";
@@ -21,6 +21,7 @@ import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolVi
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
 import { onTick, Countdown, PoolBar, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
 import { Mini } from "./cards.js";
+import { paintZone } from "./topbar.js";
 import { ShareButton } from "./share.js";
 import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, openLineSheet } from "./home.js";
 
@@ -345,18 +346,18 @@ export default function Product({ params }) {
 
   paintPrice(); paintUnit(); paintPool(); paintSell(); paintStepper(); syncQty();
 
-  const badge = badgeOf(item), pg = pageOf(item);
+  const badge = badgeOf(item);
   const { t, rest } = titleParts(item);
   const el = Screen({
     title: item.name,
     mast: "own",
-    pg,
+    pg: "zone",
     back: true,
     className: "sb sb-product",
     right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}</div></section>
+      <section class="pd-first pg-zone"><div class="pd-stage">${gallery}</div></section>
       <section class="section pd-head">
           ${item.deadline && !closed ? ClockRow(item.deadline) : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
@@ -412,6 +413,7 @@ export default function Product({ params }) {
     if (s.cart !== prev.cart) { cartBtn.sync(); syncQty(); paintRule(); }
   });
   const offSeller = seller.subscribe(() => { if (el.isConnected) paintSell(); });
+  paintZone(el, "jp");
   // 結單時間一到，整頁重畫成「已結單」
   const closeTimer = item.deadline && !closed ? setTimeout(() => { if (el.isConnected) nav.refresh(); }, Math.min(item.deadline - Date.now() + 500, 2 ** 31 - 1)) : 0;
   el.onDestroy = () => { offSession(); offSeller(); clearTimeout(closeTimer); };

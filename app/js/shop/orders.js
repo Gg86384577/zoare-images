@@ -95,7 +95,7 @@ export default function Orders({ params }) {
   }
 
   const el = Screen({
-    title: "訂單查詢", back: true, className: "sb sb-orders",
+    title: "訂單查詢", back: true, pg: "alt", className: "sb sb-orders",
     mast: html`<div class="sb-omast fx-rise">
       <p class="t-title">${title}</p>
       <p class="t-caption t-2">${sub}</p></div>`,
