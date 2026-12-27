@@ -46,6 +46,7 @@
 .sl-result .kv .num { font-size: var(--fs-body); font-weight: 600; }
 .sl-result-sum { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--hairline-strong); }
 .sl-result-sum .t-title { flex: 1; line-height: 1.2; }
+.sl-result-sum .t-title small { display: block; margin-top: 3px; font-family: var(--hei); }
 .sl-result-sum .t-over { align-self: center; }
 
 /* 公式的記號：名字前面的小方塊 */

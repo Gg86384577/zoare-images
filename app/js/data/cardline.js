@@ -11,7 +11,7 @@ export function cardLine(item, now = Date.now()) {
     const s = dgState(item), end = item.dg?.closeAt;
     if (s !== "open") return { text: s === "closed" ? "已結單" : item.quote ? "價格公布後開放" : "還沒開放" };
     if (end && end - now < 3 * 86400000) return { end };
-    return { text: item.dg?.mode === "self" ? "代購費／個" : "含代買" };
+    return { text: item.dg?.mode === "self" ? "商品款另付" : "含代買" };
   }
   const left = item.clr ? leftNow(item) : null;                    // 跳樓大拍賣：扣掉已經下單的，才是現在剩的
   if (left != null) return { text: left > 0 ? `剩 ${left} 個` : "賣完了" };

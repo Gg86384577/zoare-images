@@ -141,7 +141,7 @@ internal val TRIPS = listOf(
     Trip("批發買到付款") {
         login(); go("product", "id" to "p031"); see("加入（3 件）"); tap("多一組"); see("加入（6 件）"); tap("加入（6 件）"); see("已加入 6 個"); tap("去看看"); see("還差 15 件", "湊單組 F7", "拿掉 牛仔布蝴蝶結掛件")
         tap("多一組"); see("還差 12 件", "NT$1,746"); tap("少一組"); see("還差 15 件", "NT$1,164")
-        tap("去結帳"); see("還差 15 件才能下單"); check(shell.path.isEmpty(), "件數不夠也進了結帳")
+        gone("去結帳"); tap("再挑 15 件"); see("找到 96 款"); check(shell.tab == "browse" && shell.path.isEmpty(), "還沒到門檻：這一顆要帶他去逛逛"); tap("購物車，1"); see("還差 15 件")
         tap("怎麼算"); see("要買多少才能下單？", "你現在"); tap("關閉"); gone("要買多少才能下單？")
         tap("出貨時才算"); see("運費怎麼算？", "國際運費舉例"); tap("關閉"); gone("運費怎麼算？")
         add("p079", 1); tap("購物車，2 樣"); see("可以下單", "合計・不含運費"); tap("去結帳"); see("取貨門市", "看每一樣")

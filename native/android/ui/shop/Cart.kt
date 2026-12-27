@@ -53,12 +53,16 @@ import tw.zoare.mall.brain.*
                 if (c.ok) T("合計・不含運費", tTiny.semi, Ink2, max = 1) else H(5) { Dot("alert", 14, StampRed); T(c.why ?: "", tTiny.bold, StampRed, max = 1, shrink = 0.75f) }
                 Roll(c.total, fat(25), text = nt(c.total))
             }
-            Btn("去結帳", Kind.INK, tall = true) { if (c.ok) shell.go("checkout", argsOf("line" to c.line)) else { go(HapticFeedbackType.Reject); shell.say(c.why ?: "這張單還不能送出", "alert"); scope.launch { page.jump(c.spot ?: "hero") } } }
+            // 還沒到門檻：這一顆就是「再挑幾件」，帶他去挑；到了才是「去結帳」
+            Btn(c.hero.more ?: "去結帳", Kind.INK, tall = true) {
+                if (c.ok) shell.go("checkout", argsOf("line" to c.line)) else if (c.hero.moreId != null) shell.go("wproduct", argsOf("id" to c.hero.moreId)) else if (c.hero.more != null) shell.toTab("browse", argsOf("line" to c.line, "cat" to c.hero.moreCat))
+                else { go(HapticFeedbackType.Reject); shell.say(c.why ?: "這張單還不能送出", "alert"); scope.launch { page.jump(c.spot ?: "hero") } }
+            }
         }
     }, top = {
         T(c.sub, tWord.medium, mod = Modifier.padding(top = 4.dp)); unseen?.let { Unseen(it) }
         if (c.lines.size > 1) Seg(c.lines.map { SegOne(it.id, it.name, n = it.n) }, c.line, Paper.copy(alpha = 0.5f), Modifier.padding(top = 16.dp), zone)
-        HeroBox(c.hero, c.line, Modifier.padding(top = 14.dp).spot("hero")) { panel = "rules" }
+        HeroBox(c.hero, Modifier.padding(top = 14.dp).spot("hero")) { panel = "rules" }
     }) {
         Part("訂購單", c.count) { Column(Modifier.fillMaxWidth()) { for (g in c.groups) key(g.id) { GroupBox(g) }; Sums(c) { panel = "ship" } } }
         c.up?.let { UpTicket(it) }
@@ -73,7 +77,7 @@ import tw.zoare.mall.brain.*
 }
 
 /** 門檻：現在幾件、還差幾件；夠了就蓋「可以下單」 */
-@Composable private fun HeroBox(h: Cart.Hero, line: String, mod: Modifier, help: () -> Unit) = Column(mod.fillMaxWidth()) {
+@Composable private fun HeroBox(h: Cart.Hero, mod: Modifier, help: () -> Unit) = Column(mod.fillMaxWidth()) {
     val shell = LocalShell.current
     H(8, Modifier.fillMaxWidth()) {
         T(h.tag, tTiny.bold, mod = Modifier.background(if (h.vip) shell.theme["lemon"].vivid else Paper.copy(alpha = 0.72f), CircleShape).padding(horizontal = 10.dp, vertical = 6.dp), max = 1)
@@ -90,7 +94,6 @@ import tw.zoare.mall.brain.*
         if (!h.stamp) T(h.head, ming(22), mod = Modifier.padding(top = 14.dp))
     }
     T(h.sub, tWord, mod = Modifier.padding(top = if (h.stamp) 12.dp else 5.dp))
-    h.more?.let { WhiteBtn(it, Modifier.padding(top = 14.dp)) { shell.toTab("browse", argsOf("line" to line, "cat" to "")) } }
 }
 /** 放在顏色上面的白色按鈕 */
 @Composable fun WhiteBtn(text: String, mod: Modifier = Modifier, icon: String? = null, run: () -> Unit) = Btn(text, mod = mod, icon = icon, back = Paper, run = run)

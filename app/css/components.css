@@ -470,6 +470,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 /* ---------- 客人版共用零件（js/shop/parts.js） ---------- */
 .pcard.mini-card { width: 138px; align-self: flex-start; --fs-price: 25px; }
 .price-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.price-row .fee { font-size: var(--fs-micro); font-weight: 700; white-space: nowrap; }
 .price-row .vip { font-family: var(--slim); font-size: var(--fs-micro); font-weight: 600; line-height: 1.2; white-space: nowrap; color: var(--text-2); }
 .pool-bar { min-width: 0; }
 .line-switch { width: 100%; }

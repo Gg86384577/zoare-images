@@ -6,7 +6,7 @@ import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart
 import { TIERS, unitOf, snapQty, getPlan } from "../../../app/js/data/rules.js";
 import { sells } from "../../../app/js/data/sells.js";
 import { LINES, lineOf } from "../../../app/js/shop/parts.js";
-import { KIND, dropSay, ruleOf, metaOf, problemOf, groupOf, upsellOf, perksOf, rulesOf, RULE_NOTES, shipHelp } from "../../../app/js/shop/cart.js";
+import { KIND, dropSay, ruleOf, moreOf, metaOf, problemOf, groupOf, upsellOf, perksOf, rulesOf, RULE_NOTES, shipHelp } from "../../../app/js/shop/cart.js";
 import { card, shot, routeOf } from "./card.js";
 
 /** 一列商品：u 一次加減幾個；minus／plus 還能不能再減、再加 */
@@ -20,10 +20,11 @@ function lineOfCart(l, issues) {
 
 /** 門檻那一塊：big 大數字、of 斜線後面、cells 一件一格（沒有就畫一條） */
 function heroOf(v, line) {
-  const free = v.mode === "free", money = v.mode === "amount", done = v.met && v.ok;
+  const free = v.mode === "free", money = v.mode === "amount", done = v.met && v.ok, more = moreOf(line, v);
   return { free, have: free ? 0 : v.have, need: free ? 0 : v.need, money, of: free ? "" : money ? `／${nt(v.need)}` : `／${v.need} ${v.unit}`, cells: !!v.cells, pct: v.pct, ok: done, stamp: !free && done,
     tag: v.flat ? "不分會員" : TIERS[v.tier].name, vip: !v.flat && v.tier === "vip", early: !v.flat && v.tier !== liveTier() ? "車裡有這個方案，這張單先用它算" : null, head: v.head, sub: v.sub,
-    more: v.met ? null : money ? `再去挑 ${nt(v.need - v.have)}` : line === "women" ? "再去挑同款的其他顏色" : `再去挑 ${v.need - v.have} 件` };
+    // 還沒到門檻：最下面那顆按鈕寫什麼、帶他去哪（moreId 女裝差件數的那一款；moreCat 逛逛的哪一類）
+    more: more?.label || null, moreId: more?.id || null, moreCat: more?.clr ? "clr" : "" };
 }
 
 export function cart({ line: want = "" } = {}) {
@@ -42,7 +43,7 @@ export function cart({ line: want = "" } = {}) {
     money: [check.qty ? [`商品 ${check.qty} 件`, nt(check.goods)] : null, plans ? ["會員方案", nt(plans)] : null].filter(Boolean),
     ship: say.ship, perks: [say.coupon, say.credit].filter(Boolean), total: check.total,
     up: up && { save: up.save, text: up.text, title: "升級 VIP，這一車少付", go: "看方案" }, ok: check.ok, why: check.ok ? null : v.why || check.issues[0]?.text || "這張單還不能送出",
-    // 還不能結帳時要帶他去看哪裡：門檻那一塊（hero）、某一組、某一樣
+    // 還不能結帳時要帶他去看哪裡：某一組、某一樣（門檻還沒到的，按鈕本身就是「再挑幾件」）
     spot: check.ok ? null : !v.met ? "hero" : v.todos[0]?.group ? check.groups.find((g) => g.kind === v.todos[0].group)?.id || "hero" : check.groups.flatMap((g) => g.lines).find((l) => l.id === v.todos[0]?.item)?.key || "hero",
     rules: { tiers: rulesOf(liveTier()), notes: RULE_NOTES, go: sells() ? "比較會員方案" : null }, help,
   };

@@ -8,7 +8,7 @@ import { getModule } from "../../../app/js/data/dispatch.js";
 import { chiefFig, phase } from "../../../app/js/console/botface.js";
 import { FACE, sayTeam, stagesIn, whoText } from "../../../app/js/console/team.js";
 import { jobOf, nodeOf, stageState, teamSize, withText } from "../../../app/js/console/treeview.js";
-import { afterOf, againWords, canCall, draftOf, moneyIn, needHead, needKey, noUndoText, stuckTip, stuckWhy, whyAsk } from "../../../app/js/console/inbox.js";
+import { afterOf, againWords, agreeWord, canCall, draftOf, moneyIn, needHead, needKey, noUndoText, stuckTip, stuckWhy, whyAsk } from "../../../app/js/console/inbox.js";
 import { light, shot } from "../shop/card.js";
 
 /* ---------- 臉 ---------- */
@@ -74,7 +74,7 @@ function draft(item, full) {
 /** 要你同意的那一塊：草稿、同意之後會怎樣、收不回來的提醒、為什麼問你 */
 export function askBlock(item, full = false) {
   const a = afterOf(item);
-  return { key: needKey(item), draft: draft(item, full), after: a.text, why: a.why, lock: item.step.gate?.hard ? noUndoText(item.step.gate) : "", ask: full ? whyAsk(item.step) : "" };
+  return { key: needKey(item), yes: agreeWord(item.step), draft: draft(item, full), after: a.text, why: a.why, lock: item.step.gate?.hard ? noUndoText(item.step.gate) : "", ask: full ? whyAsk(item.step) : "" };
 }
 /** 卡住的那一塊：卡在哪、可以怎麼做；help＝要不要放「叫 bot 解決」；more＝按「再試一次」先開一張面板，讓你補一句 */
 export const stuckBlock = (item) => ({ key: needKey(item), why: stuckWhy(item.step), tip: stuckTip(item.step, item.task.round), help: canCall(item), more: !!againWords(item), sent: !!item.step.lost });

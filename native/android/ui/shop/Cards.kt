@@ -37,7 +37,7 @@ fun Modifier.bleed(side: Dp = Side) = layout { m, c -> val e = side.roundToPx();
 private const val LOGO = "media/logo-cat.png"
 
 /** 價格那一塊：有標價的寫數字，沒有的寫字 */
-@Composable fun CostView(cost: Cost, size: Number = 30, mod: Modifier = Modifier) { if (cost.n != null) Price(cost.n, size, cost.vip, mod = mod) else Box(mod.heightIn(min = size.toFloat().dp), Alignment.CenterStart) { T(cost.words ?: "", ming(size.toFloat() * 0.62)) } }
+@Composable fun CostView(cost: Cost, size: Number = 30, mod: Modifier = Modifier) { if (cost.n != null) Price(cost.n, size, cost.vip, fee = cost.fee, mod = mod) else Box(mod.heightIn(min = size.toFloat().dp), Alignment.CenterStart) { T(cost.words ?: "", ming(size.toFloat() * 0.62)) } }
 /** 第二行：幾個起，或倒數 */
 @Composable fun MetaView(meta: String?, end: Double?, mod: Modifier = Modifier) { if (end != null) Countdown(end, color = Ink2, mod = mod) else if (meta != null) T(meta, tTiny, Ink2, mod, max = 1, shrink = 0.85f) }
 

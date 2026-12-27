@@ -17,17 +17,21 @@ export const TIERS = {
     perks: ["一般價", "整張訂單滿 NT$3,000"] },
   gen: { id: "gen", name: "一般會員", fee: 100, rule: "混搭滿 21 件就能下單，不看金額", coupons: { dom: 5, intl: 0 },
     perks: ["一般價", "混搭滿 21 件就能下單", "每月 5 張國內運費券"] },
-  vip: { id: "vip", name: "VIP", fee: 1000, rule: "沒有門檻，1 件也能下單", coupons: { dom: 10, intl: 10 },
-    perks: ["批發用 VIP 價（代購、跳樓大拍賣大家同價）", "沒有門檻", "每月 10 張國內＋10 張國際運費券", "購物金 NT$1,000（5 張 NT$200）", "開團素材包免費", "可以開自己的商城"] },
+  vip: { id: "vip", name: "VIP", fee: 1000, rule: "不用湊總件數，每款買到最少數量就能下單", coupons: { dom: 10, intl: 10 },
+    perks: ["批發用 VIP 價（代購、跳樓大拍賣大家同價）", "不用湊總件數", "每月 10 張國內＋10 張國際運費券", "購物金 NT$1,000（5 張 NT$200，單筆滿 NT$3,000 用一張）", "開團素材包免費", "可以開自己的商城"] },
 };
 
 export const PLANS = [
   { id: "gen", kind: "tier", name: "一般會員", price: 100, per: "月", text: "混搭滿 21 件就能下單，每月 5 張國內運費券" },
-  { id: "vip", kind: "tier", name: "VIP", price: 1000, per: "月", text: "批發用 VIP 價、沒有門檻、運費券 10＋10 張、購物金 NT$1,000、開團素材包免費、可以開自己的商城" },
+  { id: "vip", kind: "tier", name: "VIP", price: 1000, per: "月", text: "批發用 VIP 價、不用湊總件數、運費券 10＋10 張、購物金 NT$1,000、開團素材包免費、可以開自己的商城" },
   { id: "pack-week", kind: "pack", name: "開團素材包（單週）", price: 149, days: 7, text: "這週新品的宣傳圖和三個平台的開團文案" },
   { id: "pack-month", kind: "pack", name: "開團素材包（包月）", price: 399, days: 28, text: "四週的宣傳圖和開團文案，比單週划算" },
 ];
 export const getPlan = (id) => PLANS.find((p) => p.id === id);
+/** 這個代購標的是代購費（商品自己在官網買），不是商品的價錢 */
+export const feeOnly = (item) => item?.line === "daigou" && !item.quote && item.dg?.mode === "self";
+/** VIP 在一款商品上看到的那一句：不用湊總件數，但那一款自己一次要買幾個還是照算（跟 LINE 說的一樣） */
+export const vipRule = (u) => (u > 1 ? `VIP 不用湊總件數，這款 ${u} 個起就能下單。` : "VIP 不用湊總件數，買 1 個也能下單。");
 
 /* ---------- 價格與數量 ---------- */
 
@@ -128,7 +132,7 @@ export function poolView(pool) {
   const goal = pool.kind === "small" ? 10000 : 30000;
   const left = Math.max(0, Math.round((goal * (100 - pct)) / 100 / 100) * 100);
   let text;
-  if (pool.state === "ordered") text = "已向日本叫貨，約 2–3 週到貨";
+  if (pool.state === "ordered") text = "已向日本叫貨，約 2–3 週到台灣";
   else if (pct >= 100 || pool.state === "full") text = "已湊滿，準備向日本叫貨";
   else text = `湊單中 ${pct}%・湊滿後約 2–3 週`;
   return { id: pool.id, label: pool.label, kind: pool.kind || "normal", pct, target, left, state: pool.state || "open", text,

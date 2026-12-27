@@ -105,4 +105,8 @@ test("會員方案寫得出這一條：VIP 的好處裡有「可以開自己的�
   assert.ok(row, "會員方案的比較表有這一列");
   assert.deepEqual(row.slice(1).map((c) => !c.no), [false, false, true], "只有 VIP 那一欄有");
   assert.match(row[3].text, /可以開/);
+  // IP 批發和女裝省的差很多，分兩列寫：不能把 IP 的數字講成全部
+  const cost = (name) => compareRows().find((r) => r[0] === name)[3], [ip, wear] = [cost("IP 批發"), cost("女裝")];
+  assert.ok(ip.range && wear.range && ip.range !== wear.range, `${ip.range}／${wear.range}`);
+  assert.ok(!compareRows(undefined, null).some((r) => r[0] === "女裝"), "女裝都還沒標價的時候不寫那一列");
 });

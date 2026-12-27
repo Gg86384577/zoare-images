@@ -64,7 +64,7 @@ export function helpBook() {
     member: {
       rows: [{ id: "none", fee: null, per: "", text: `整張訂單滿 ${nt(NON_MIN)} 才能下單，用一般價，沒有運費券。` },
         { id: "gen", fee: plan("gen").price, per: plan("gen").per, text: `混搭滿 ${GEN_MIN_QTY} 件就能下單，不看金額。用一般價，每月 ${gen.coupons.dom} 張國內運費券。` },
-        { id: "vip", fee: plan("vip").price, per: plan("vip").per, text: `沒有門檻，1 件也能買。批發每件用 VIP 價，每月國內 ${vip.coupons.dom} 張＋國際 ${vip.coupons.intl} 張運費券。` }],
+        { id: "vip", fee: plan("vip").price, per: plan("vip").per, text: `不用湊總件數，每款買到最少數量就能下單。批發每件用 VIP 價，每月國內 ${vip.coupons.dom} 張＋國際 ${vip.coupons.intl} 張運費券。` }],
       note: "會員價只有批發（IP、女裝）有。代購價格大家一樣，不分會員。", go: "看會員方案",
     },
     defect: [["收到 3 天內說", "用 LINE 跟我們說哪裡有問題。"], ["附開箱影片", "拆箱的時候記得錄。影片和問題一起傳給我們，我們幫你處理。"]],

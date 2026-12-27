@@ -43,7 +43,7 @@ function tap(s, { hold = 0, secs = 12 } = {}) {
   press(x.x, x.y, hold); sleep(500); return x;
 }
 /** 往下找：捲到按得到的地方（上面不要被標題蓋住，下面不要被那條按鈕蓋住）。已經捲到頂、捲到底，再也不動的，看得到就算 */
-function hunt(s, most = 14) { for (let i = 0, was = null; i < most; i++) { const x = find(s), end = !!x && x.top === was; if (x && x.bottom < H * (end ? 0.88 : 0.78) && (x.top > H * 0.1 || end)) return x; was = x ? x.top : null; slide(!!x && x.top <= H * 0.1); } throw new Error(`往下找了 ${most} 次，沒有「${s}」。畫面上寫的：${now()}`); }
+function hunt(s, most = 14) { for (let i = 0, was = null; i < most; i++) { const x = find(s), end = !!x && x.top === was; if (x && x.bottom < H * (end ? 0.97 : 0.78) && (x.top > H * 0.1 || end)) return x; was = x ? x.top : null; slide(!!x && x.top <= H * 0.1); } throw new Error(`往下找了 ${most} 次，沒有「${s}」。畫面上寫的：${now()}`); }
 function type(label, text) {
   const field = () => look().find((x) => x.typed !== null && x.text.startsWith(label));
   hush(); hunt(label); const at = field(); if (!at) throw new Error(`「${label}」沒有格子可以打。畫面上寫的：${now()}`); press(at.x, at.y); sleep(1200); let x = field();
@@ -81,7 +81,7 @@ function google({ name = "", no = false } = {}) {
 /** 不是我們的畫面（瀏覽器、手機自己問的、設定）：用系統的方法看上面寫了什麼、哪些可以按 */
 function sys() {
   const xml = sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml 2>/dev/null"), un = (s) => s.replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(c)).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-  return [...xml.matchAll(/<node [^>]*>/g)].map(([t]) => { const a = (k) => (t.match(new RegExp(` ${k}="([^"]*)"`)) || [])[1] || "", [l, u, r, b] = (a("bounds").match(/\d+/g) || [0, 0, 0, 0]).map(Number); return { text: un(a("text") || a("content-desc")).trim(), kind: a("class").split(".").pop(), on: a("checked") === "true", x: (l + r) / 2, y: (u + b) / 2, big: (r - l) * (b - u) }; }).filter((x) => x.big > 0 && (x.text || x.kind === "Switch"));
+  return [...xml.matchAll(/<node [^>]*>/g)].map(([t]) => { const a = (k) => (t.match(new RegExp(` ${k}="([^"]*)"`)) || [])[1] || "", [l, u, r, b] = (a("bounds").match(/\d+/g) || [0, 0, 0, 0]).map(Number); return { text: un(a("text") || a("content-desc")).trim(), kind: a("class").split(".").pop(), can: a("checkable") === "true", on: a("checked") === "true", x: (l + r) / 2, y: (u + b) / 2, big: (r - l) * (b - u) }; }).filter((x) => x.big > 0 && (x.text || x.can));
 }
 let asks = [];
 const told = (name) => { say(`   ${name}：${asks.map((x) => x.text).filter(Boolean).join("｜").slice(0, 400)}`); };
@@ -98,8 +98,10 @@ async function part(name, run) {
 // 下載頁上寫的每一步（app-droid.js 的 STEPS）要跟手機真的問的一樣，所以把手機上寫的字都印出來
 const there = () => sh(`pm path ${APP}`).includes("package:");
 await part("從下載頁下載、安裝", () => {
-  sh(`am start -a android.intent.action.VIEW -d ${SITE}/app/android com.android.chrome`);
-  let x = sysSee(/^下載安裝檔$/, 90); sleep(1500); snap("get-0-page"); press(x.x, x.y); sleep(2500);
+  // 瀏覽器第一次打開，有時候先跳出它自己的推銷，關掉以後停在它的首頁，連結就不見了：跟平常人一樣，再點一次連結
+  const visit = () => sh(`am start -a android.intent.action.VIEW -d ${SITE}/app/android com.android.chrome`), page = /^下載安裝檔$/; let x;
+  visit(); try { x = sysSee(page, 30); } catch (e) { say(`   第一次沒有打開下載頁，再點一次連結（${e.message.slice(0, 160)}）`); visit(); x = sysSee(page, 90); }
+  sleep(1500); snap("get-0-page"); press(x.x, x.y); sleep(2500);
   const yes = /^(仍要下載|仍然下載|下載|繼續下載|確定|Download anyway|OK)$/, open = /^(開啟|打開|Open)$/;
   x = sysSee(new RegExp(`${yes.source}|${open.source}`), 40); snap("get-1-sure"); told("按了下載"); if (yes.test(x.text)) { press(x.x, x.y); sleep(1500); }
   x = sysSee(open, 120); snap("get-2-done"); told("下載好了"); press(x.x, x.y); sleep(2500);
@@ -111,8 +113,9 @@ await part("從下載頁下載、安裝", () => {
   }
   snap("get-3-from"); told("打開安裝檔");
   if (/設定|Settings/.test(x.text)) {
-    press(x.x, x.y); sleep(2000); const end = Date.now() + 20000; let s; while (!(s = (asks = sys()).find((k) => k.kind === "Switch"))) { if (Date.now() > end) throw new Error(`設定裡沒有開關：${asks.map((k) => k.text).join("｜").slice(0, 400)}`); sleep(500); }
-    snap("get-4-switch"); told("設定裡"); press(s.x, s.y); sleep(1500); sh("input keyevent 4"); sleep(1500); x = sysSee(/^(安裝|Install)$/, 30);
+    press(x.x, x.y); sleep(2000); const row = sysSee(/^(允許這個來源|Allow from this source)/, 20); snap("get-4-switch"); told("設定裡"); press(row.x, row.y); sleep(1500);
+    asks = sys(); snap("get-4-on"); say(`   開關：${asks.filter((k) => k.can).map((k) => `${k.kind} ${k.on ? "開" : "關"}`).join("、") || "手機沒有報"}`); if (asks.some((k) => k.can) && !asks.some((k) => k.on)) throw new Error("按了那一列，開關沒有打開");
+    if (!asks.some((k) => /^(安裝|Install)$/.test(k.text))) { sh("input keyevent 4"); sleep(1500); } x = sysSee(/^(安裝|Install)$/, 30);          // 有的手機開好自己回去，有的要按返回
   }
   snap("get-5-install"); told("要不要安裝"); press(x.x, x.y); x = sysSee(open, 180); snap("get-6-installed"); told("裝好了"); press(x.x, x.y);
   until("裝好按「開啟」，沒有打開 app", () => top().startsWith(APP), 30); shut(); sh(`pm clear ${APP}`);

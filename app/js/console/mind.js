@@ -19,7 +19,7 @@ export const MIND = {
   see: ["它開工前看哪裡", "照它負責的工作，自己去對的專案找"], made: "它最近做好的",
 };
 /** 名字下面那句。me＝aiMemory() 的一筆 */
-export const mindSay = (id, me) => (me.projects.length ? `開工前看 ${me.projects.length} 個專案，共 ${me.sees} 條` : listBots(id).length ? "還沒做過事。交代第一件，就知道要看哪個專案" : "還沒有 bot，加一個就會開始用這份記憶");
+export const mindSay = (id, me) => (me.projects.length ? `開工前看 ${me.projects.length} 個專案，加上「大家都要知道」的，共 ${me.sees} 條` : listBots(id).length ? "還沒做過事。交代第一件，就知道要看哪個專案" : "還沒有 bot，加一個就會開始用這份記憶");
 /** 它放進來的、最近做好的、開工前看的專案 */
 export function mindOf(id, me) {
   const mine = notesOf("", { ai: id }), own = new Set(me.projects.map((p) => p.id));

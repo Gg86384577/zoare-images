@@ -30,8 +30,8 @@ function JumpYen(n, size, before, ms = 420) {
 /** 這個公式做的那一步，寫成一小句 */
 export const opText = (f) => (f.mode === "times" ? `× ${f.value}` : f.mode === "plus" ? `＋ ${nt(f.value)}` : `留 ${f.value}% 利潤`);
 
-/** 在這個平台賣：補了多少手續費、實際賺多少 */
-export const platSay = (p, r) => `${p.feePct || p.feeFix ? `補回手續費 ${feeText(p)}，` : "免手續費，"}你實際賺 ${nt(r.profit)}`;
+/** 在這個平台賣：補了多少手續費、大約賺多少（寄給客人的運費看你怎麼收，這裡沒有扣） */
+export const platSay = (p, r) => `${p.feePct || p.feeFix ? `補回手續費 ${feeText(p)}，` : "免手續費，"}約賺 ${nt(r.profit)}（還沒扣運費）`;
 /** 這個公式現在是哪幾種貨源在用 */
 export const usedSay = (used) => (used.length ? `${used.map((x) => x.name).join("、")}在用` : "還沒有貨源在用");
 /** 對照表一格下面那行小字 */

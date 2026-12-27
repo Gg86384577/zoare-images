@@ -2,7 +2,7 @@ import Foundation
 
 // 大腦（native/brain/shop）給每一頁的內容。欄位名字跟那邊一樣；少一個欄位、型別不一樣，native/brain/tests/shape.test.mjs 會抓到。
 
-struct Cost: Decodable, Equatable { var n: Int?, words: String?, vip: Int? }
+struct Cost: Decodable, Equatable { var n: Int?, words: String?, vip: Int?, fee: String? }
 struct LineTab: Decodable, Equatable, Identifiable { var id: String, name: String, short: String, pg: String }
 
 /// 商品卡

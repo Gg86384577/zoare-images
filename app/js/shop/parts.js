@@ -14,7 +14,7 @@ import { session, setLine, liveTier, leftNow } from "../data/session.js";
 import { cardLine } from "../data/cardline.js";
 import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
-import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView } from "../data/rules.js";
+import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView, feeOnly } from "../data/rules.js";
 
 /**
  * 三區，名字和順序跟 LINE 官方帳號選單上面那一排一樣（老闆 12/24）：IP批發｜女裝批發｜各國代購。
@@ -84,6 +84,7 @@ export function PriceText(item, { tier = tierNow(), small = false, size = "card"
   if (item.quote) return html`<span class="is-words ${size === "big" ? "is-big" : ""}">${item.line === "daigou" ? "價格還沒公布" : "私訊報價"}</span>`;
   const save = tier === "vip" ? 0 : vipSave(item, { small });
   const main = Yen(priceOf(item, tier, { small }), { size: size === "big" ? 132 : Number(size) || undefined });
+  if (feeOnly(item)) return html`<span class="price-row">${main}<b class="fee">代購費</b></span>`;      // 只收代購費的，數字旁邊就寫清楚，才不會被當成商品的價錢
   if (!vipHint || !save || item.line === "daigou") return main;
   return html`<span class="price-row">${main}<span class="vip">VIP<br>${nt(priceOf(item, "vip", { small }))}</span></span>`;
 }

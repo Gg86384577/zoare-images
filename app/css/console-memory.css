@@ -23,6 +23,7 @@
 .pj-dir-top > .ic { width: 22px; height: 22px; }
 .pj-dir .t-title { font-size: var(--fs-heading); line-height: 1.35; }
 .pj-dir .t-caption { line-height: 1.5; }
+.pj-dir .t-title + .t-caption { word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }      /* 「1 條規矩・4 件記住的事」：從「・」斷，不會剩一個字 */
 .pj-dir.is-add { align-items: flex-start; justify-content: center; background: transparent; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .pj-dir.is-add::before { display: none; }
 .pj-dir.is-add > .ic { width: 24px; height: 24px; margin-bottom: 6px; }

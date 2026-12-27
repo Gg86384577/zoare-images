@@ -30,7 +30,7 @@ struct CartPage: Decodable, Equatable {
 }
 struct Cart: Decodable, Equatable {
     struct Zone: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int }
-    struct Hero: Decodable, Equatable { var free: Bool, have: Int, need: Int, money: Bool, of: String, cells: Bool, pct: Double, ok: Bool, stamp: Bool, tag: String, vip: Bool, early: String?, head: String, sub: String, more: String? }
+    struct Hero: Decodable, Equatable { var free: Bool, have: Int, need: Int, money: Bool, of: String, cells: Bool, pct: Double, ok: Bool, stamp: Bool, tag: String, vip: Bool, early: String?, head: String, sub: String, more: String?, moreId: String?, moreCat: String }
     struct Plan: Decodable, Equatable { var id: String, name: String, text: String, n: Int, per: String, vip: Bool, mono: String }
     struct Good: Decodable, Equatable { var id: String, route: String, name: String, meta: String, shot: Shot, end: Double?, qty: Int, u: Int, minus: Bool, plus: Bool, sub: Int, small: Bool, variant: String, mode: String, trouble: String? }
     struct Line: Decodable, Equatable, Identifiable { var key: String, plan: Plan?, good: Good?; var id: String { key } }

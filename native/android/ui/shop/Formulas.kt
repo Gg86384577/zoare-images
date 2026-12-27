@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
     } }
     Panel0 {
         for (r in it.rows) KV(r.k, r.v); Hair(Hair2, Modifier.padding(vertical = 8.dp))
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp)) { T(it.sum, ming(18), mod = Modifier.weight(1f).alignByBaseline()); it.pct?.let { p -> T(p, tNote.bold, mod = Modifier.alignByBaseline()) }; val n = it.profit; if (n != null) Price(n, 34, mod = Modifier.alignByBaseline()) else T("沒填進貨價", tNote, Ink2, Modifier.alignByBaseline()) }
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp)) { V(3, Modifier.weight(1f).alignByBaseline()) { T(it.sum, ming(18)); T(it.less, tTiny, Ink2) }; it.pct?.let { p -> T(p, tNote.bold, mod = Modifier.alignByBaseline()) }; val n = it.profit; if (n != null) Price(n, 34, mod = Modifier.alignByBaseline()) else T("沒填進貨價", tNote, Ink2, Modifier.alignByBaseline()) }
     }
     it.warn?.let { w -> NoteBox(w, "alert", shell.theme[if (it.bad) "pink" else "lemon"].soft, bold = true) }
     it.retail?.let { r -> T(r, tNote, Ink2) }

@@ -218,6 +218,10 @@ const NO_UNDO = [
 ];
 export const noUndoText = (gate) => (NO_UNDO.find(([re]) => re.test(gate?.text || "")) || [null, "做了就收不回來"])[1];
 
+/** 同意那顆按鈕寫什麼：按下去會發生什麼事，直接寫在上面。一站有好幾種事、或表上沒有的，只寫「同意」 */
+const AGREE = { post: "同意發文", quote: "同意傳報價", every: "同意群發", buy: "同意下單", cost: "同意付款", back: "同意退款", raw: "同意傳原檔", erase: "同意刪除" };
+export function agreeWord(step) { const ks = kindsOf(step); return (ks.length === 1 && AGREE[ks[0]]) || "同意"; }
+
 /** 為什麼這一站要先問你，怎麼樣就不會再問 */
 export function whyAsk(step) {
   const k = step.gate?.skill ? getSkill(step.gate.skill) : null, kinds = `「${kindsOf(step).map(askName).join("、")}」`;
@@ -512,7 +516,7 @@ export function AskActs(item, { before } = {}) {
   const tap = (go) => () => { const lift = before?.(); if (!go(item)) lift?.(); };
   return html`<button class="btn btn-ghost" type="button" @click=${() => sendBack(item)}>退回</button>
     <button class="btn btn-soft" type="button" @click=${tap(agreeFromNow)}>以後都同意</button>
-    <button class="btn btn-dark" type="button" @click=${tap(agree)}>同意</button>`;
+    <button class="btn btn-dark" type="button" @click=${tap(agree)}>${agreeWord(item.step)}</button>`;
 }
 
 /** 從什麼時候開始等（卡住）的 */

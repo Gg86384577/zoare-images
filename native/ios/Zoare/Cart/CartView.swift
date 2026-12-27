@@ -54,7 +54,7 @@ private struct CartBody: View {
             Text(c.sub).font(.subheadline.weight(.medium)).padding(.top, 4)
             if let unseen { Unseen(text: unseen) }
             if c.lines.count > 1 { Seg(list: c.lines.map { .init(id: $0.id, name: "\($0.name) \($0.n)") }, at: c.line, back: .white.opacity(0.5), pick: zone).padding(.top, 16) }
-            HeroBox(h: c.hero, line: c.line) { panel = .rules }.padding(.top, 14).id("hero")
+            HeroBox(h: c.hero) { panel = .rules }.padding(.top, 14).id("hero")
         } rest: {
             Part(title: "訂購單", side: c.count) { VStack(alignment: .leading, spacing: 34) { ForEach(c.groups) { GroupBox(g: $0).id($0.id).transition(.move(edge: .leading).combined(with: .opacity)) }; sums } }
             if let up = c.up { UpTicket(up: up).id("s2") }
@@ -88,9 +88,13 @@ private struct CartBody: View {
                 Text(nt(c.total)).font(.fat(25)).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText(value: Double(c.total)))
             }
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+            // 還沒到門檻：這一顆就是「再挑幾件」，帶他去挑；到了才是「去結帳」
             Button {
-                if c.ok { shell.go("checkout", ["line": .str(c.line)]) } else { no += 1; shell.say(c.why ?? "這張單還不能送出", icon: "alert"); jump = c.spot ?? "hero" }
-            } label: { HStack(spacing: 7) { Text("去結帳"); Image(systemName: "arrow.right").font(.system(size: 14, weight: .bold)) } }.buttonStyle(ZoButton(kind: .ink, tall: true))
+                if c.ok { shell.go("checkout", ["line": .str(c.line)]) }
+                else if let id = c.hero.moreId { shell.go("wproduct", ["id": .str(id)]) }
+                else if c.hero.more != nil { shell.toTab("browse", ["line": .str(c.line), "cat": .str(c.hero.moreCat)]) }
+                else { no += 1; shell.say(c.why ?? "這張單還不能送出", icon: "alert"); jump = c.spot ?? "hero" }
+            } label: { HStack(spacing: 7) { Text(c.hero.more ?? "去結帳"); Image(systemName: "arrow.right").font(.system(size: 14, weight: .bold)) } }.buttonStyle(ZoButton(kind: .ink, tall: true))
         }
         .padding(.leading, 18).padding(.trailing, 7).padding(.vertical, 7)
         .glass(RoundedRectangle(cornerRadius: 23, style: .continuous)).padding(.horizontal, 14).padding(.bottom, 8)
@@ -99,7 +103,7 @@ private struct CartBody: View {
 
 /// 門檻：現在幾件、還差幾件；夠了就蓋「可以下單」
 private struct HeroBox: View {
-    let h: Cart.Hero, line: String
+    let h: Cart.Hero
     let help: () -> Void
     @Environment(Shell.self) private var shell
     var body: some View {
@@ -123,7 +127,6 @@ private struct HeroBox: View {
                 if !h.stamp { Text(h.head).font(.ming(22)).padding(.top, 14) }
             }
             Text(h.sub).font(.subheadline).padding(.top, h.stamp ? 12 : 5)
-            if let more = h.more { Button(more) { shell.toTab("browse", ["line": .str(line), "cat": ""]) }.buttonStyle(WhiteButton()).padding(.top, 14) }
         }
     }
 }

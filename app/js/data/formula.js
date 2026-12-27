@@ -82,6 +82,7 @@ export function applyFormula(formula, { cost, platform } = {}) {
   const pct = platform ? Math.max(0, Number(platform.feePct) || 0) : 0;
   const fix = platform ? Math.max(0, Number(platform.feeFix) || 0) : 0;
   const keep = 1 - Math.min(90, pct) / 100;          // 扣掉平台抽成後，售價還剩幾成
+  const how = ROUNDS[f.round] && f.round !== "none" ? f.round : "none";      // 尾數怎麼收
   const steps = [];
   let raw;
   if (f.mode === "margin" && (pct || fix)) {
@@ -118,11 +119,13 @@ export function applyFormula(formula, { cost, platform } = {}) {
     }
     raw = base;
     if (pct || fix) {
-      raw = (base + fix) / keep;
+      // 從「不收手續費的地方賣多少」（尾數收好的那個價錢）往上補：這樣扣掉手續費，賺的不會比在 LINE 賣少
+      const plain = roundPrice(base, how);
+      if (how !== "none") steps.push(`${ROUNDS[how].name} → ${nt(plain)}（不收手續費的地方賣這個價）`);
+      raw = (plain + fix) / keep;
       steps.push(`${platform.name}手續費 ${pct}%${fix ? ` ＋ ${nt(fix)}` : ""}，把它補回去 → ${nt(raw)}`);
     }
   }
-  const how = ROUNDS[f.round] && f.round !== "none" ? f.round : "none";
   const rounded = roundPrice(raw, how);
   const price = Number.isFinite(rounded) ? Math.max(0, rounded) : 0;
   // 「不調整」其實還是會把小數進位成整數，所以這一步叫「取整數」，不能寫「不調整」又改了數字

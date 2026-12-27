@@ -9,7 +9,7 @@ struct Draft: Decodable, Equatable {
     var label: String, lines: [String], post: Bool, poster: [Poster], facts: [Fact]
     var money: Money?
 }
-struct Ask: Decodable, Equatable { var key: String, draft: Draft, after: String, why: String, lock: String, ask: String }
+struct Ask: Decodable, Equatable { var key: String, yes: String, draft: Draft, after: String, why: String, lock: String, ask: String }
 /// help＝要不要放「叫 bot 解決」；more＝按「再試一次」先開面板，可以補一句
 struct Stuck: Decodable, Equatable { var key: String, why: String, tip: String, help: Bool, more: Bool, sent: Bool }      // sent＝領走了沒有回報：可能已經送出去了，讓他說送了沒
 struct Need: Decodable, Equatable, Identifiable {
@@ -103,7 +103,7 @@ struct AskActs: View {
         Spread {
             Button("退回") { desk.open(.back(a.key)) }.buttonStyle(Pale(kind: .faint))
             Button("以後都同意") { go("always") }.buttonStyle(Pale(kind: .white)).accessibilityHint("這一種事以後直接做，不再問")
-            Button("同意") { go("agree") }.buttonStyle(Pale(kind: .ink))
+            Button(a.yes) { go("agree") }.buttonStyle(Pale(kind: .ink))
         }
     }
     private func go(_ act: String) {

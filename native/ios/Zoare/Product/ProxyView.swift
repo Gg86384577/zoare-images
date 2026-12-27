@@ -34,7 +34,7 @@ private struct ProxyBody: View {
             if let u = m.until { FlipClock(end: u.at, size: 19, word: u.word, box: .shelf) }
         } rest: {
             VStack(alignment: .leading, spacing: 14) {
-                if let n = m.price { HStack(alignment: .center) { Price(n: n, size: 56, tag: "個").minimumScaleFactor(0.6); Spacer(minLength: 8); if let s = m.priceSay { SideNote(title: s.b, text: s.t) } } } else { Text("價格還沒公布").font(.ming(27)) }
+                if let n = m.price { HStack(alignment: .center) { Price(n: n, size: 56, tag: "個", fee: m.fee).minimumScaleFactor(0.6); Spacer(minLength: 8); if let s = m.priceSay { SideNote(title: s.b, text: s.t) } } } else { Text("價格還沒公布").font(.ming(27)) }
                 SpecTable(rows: m.rows) { ask = m.ask }.padding(.top, 4)
             }
             .padding(.horizontal, Gap.side).padding(.top, 14)

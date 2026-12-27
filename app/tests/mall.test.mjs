@@ -54,6 +54,20 @@ test("平台手續費會補回去：扣完手續費，賺的跟沒手續費時�
   assert.equal(fixed.price, 463);
 });
 
+test("有手續費的平台：不管哪個公式、哪種尾數、進貨價多少，扣完手續費都不會賺得比不收手續費的地方少", () => {
+  const f = { mode: "times", value: 1.4, round: "end9", minProfit: 0 }, plain = F.applyFormula(f, { cost: 300 }), shopee = F.applyFormula(f, { cost: 300, platform: SHOPEE });
+  assert.deepEqual([plain.price, plain.profit, shopee.price, shopee.profit], [429, 129, 489, 130]);          // 以前補的是 420 那個數字，尾數多收的 9 元被手續費吃掉
+  assert.ok(shopee.steps.some((s) => /429.*不收手續費的地方賣這個價/.test(s)), "先收好尾數再補，算式也寫得出來");
+  for (const how of [{ mode: "times", value: 1.2 }, { mode: "times", value: 1.65 }, { mode: "plus", value: 45 }, { mode: "margin", value: 25 }]) for (const round of Object.keys(F.ROUNDS)) for (let cost = 31; cost < 3000; cost += 67) {
+    const x = { ...how, round, minProfit: 0 }, a = F.applyFormula(x, { cost });
+    for (const platform of [SHOPEE, { name: "甲", feePct: 5.5, feeFix: 0 }, { name: "乙", feePct: 0, feeFix: 30 }, { name: "丙", feePct: 18, feeFix: 10 }]) {
+      const b = F.applyFormula(x, { cost, platform });
+      if (how.mode !== "margin") assert.ok(b.profit >= a.profit, `${JSON.stringify(x)} 進貨 ${cost} 在${platform.name}：${b.profit} 不能比 ${a.profit} 少`);
+      assert.ok(b.price >= a.price && b.profit > 0, "有手續費的平台只會賣貴一點");
+    }
+  }
+});
+
 test("每個至少賺多少、賠錢與薄利的提醒", () => {
   const f = F.DEFAULT_FORMULAS.find((x) => x.id === "f-std");
   const cheap = F.applyFormula(f, { cost: 57 });
