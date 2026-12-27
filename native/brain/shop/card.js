@@ -4,7 +4,7 @@ import { hasCut, shotSrc, shotRatio, pageOf } from "../../../app/js/core/shot.js
 import { cardLine, dgTime } from "../../../app/js/data/cardline.js";
 import { clothDots } from "../../../app/js/data/cloth.js";
 import { dgWhat, listName } from "../../../app/js/data/front.js";
-import { priceOf, vipSave, badgeOf, poolView, unitOf, feeOnly, dgState, dgLimitText } from "../../../app/js/data/rules.js";
+import { priceOf, vipSave, badgeOf, poolView, feeOnly, dgState, dgLimitText } from "../../../app/js/data/rules.js";
 import { sizeShort, sizesText } from "../../../app/js/data/size.js";
 import { neat, soft, tight } from "../../../app/js/shop/cards.js";
 import { stick } from "../../../app/js/core/format.js";
@@ -77,4 +77,4 @@ export function pool(p) {
 }
 
 /** 一次要買幾個，短的說法：「3 個起」「整箱 48 個」「整盒 10 個」 */
-export const unitShort = (item, opts) => (item.boxed ? `${item.type === "盒玩・盲盒" ? "整盒" : "整箱"} ${unitOf(item, opts)} 個` : `${unitOf(item, opts)} 個起`);
+export { unitShort } from "../../../app/js/data/front.js";

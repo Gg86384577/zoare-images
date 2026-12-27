@@ -89,10 +89,10 @@ sees() { for i in 1 2 3 4 5 6; do ui | grep -qE "$1" && { echo "✓ $2"; return 
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do set_ global $k 1; done
 open_ 返回 "-signed -screen product -params '{\"id\":\"p046\"}'"
 tap 分享 1; sees '.*示範版的連結還不能打開' "示範資料按分享，會說還不能打開（真的分享在「連線」那一趟）"
-adb shell input keyevent BACK; sleep 1.2; sees '最快結單|湊單進度' "按返回，回到上一頁（首頁）"; adb shell input keyevent BACK; sleep 1.2
+adb shell input keyevent BACK; sleep 1.2; sees '找商品、IP' "按返回，回到上一頁（首頁）"; adb shell input keyevent BACK; sleep 1.2
 case "$(on)" in $APP*) echo "✗ 首頁再按返回，應該離開 app"; BAD=$((BAD+1)) ;; *) echo "✓ 首頁再按返回，離開 app" ;; esac
-adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'LaunchState|TotalTime' | tr -d '\r' | tr '\n' ' '; sleep 1.5; sees '最快結單|湊單進度' "再打開，還在剛剛的地方"
-adb shell am force-stop $APP; adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'LaunchState|TotalTime' | tr -d '\r' | tr '\n' ' '; sleep 5; sees '最快結單|湊單進度' "整個關掉再打開，還是登入著"
+adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'LaunchState|TotalTime' | tr -d '\r' | tr '\n' ' '; sleep 1.5; sees '找商品、IP' "再打開，還在剛剛的地方"
+adb shell am force-stop $APP; adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'LaunchState|TotalTime' | tr -d '\r' | tr '\n' ' '; sleep 5; sees '找商品、IP' "整個關掉再打開，還是登入著"
 adb shell am start -W -a android.intent.action.VIEW -d 'zoare://open?at=order' >/dev/null; sleep 2.5; sees '訂單' "點連結，到訂單那一頁"; shot sys-link
 open_ 許願 "-signed -screen wish"
 for i in 1 2 3 4 5; do b=($(at 選照片)); [ ${#b[@]} = 4 ] && [ "${b[3]}" -lt $((H*78/100)) ] && break; adb shell input swipe $((W/2)) $((H*70/100)) $((W/2)) $((H*35/100)) 500; sleep 1; done

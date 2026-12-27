@@ -49,6 +49,8 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
     private fun size(im: ImageBitmap) = im.width * 4L * im.height
     /** 手機記憶體不夠了：畫面上正在用的還在，其他的放掉 */
     @Synchronized fun drop() { kept.clear(); used = 0 }
+    /** 要畫這麼大，會用哪一個大小的圖（先拿好、之後畫的時候才是同一張） */
+    fun fit(want: Int) = SIZES.firstOrNull { it >= want } ?: 1600
     /** 還有幾張正在拿（測試版拍照的時候等到 0 才拍） */
     val busy = java.util.concurrent.atomic.AtomicInteger()
     suspend fun load(src: String, px: Int): ImageBitmap? {
@@ -94,9 +96,9 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.pen(p: ArtPen) {
 val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
 
 /** 一張商品照。去了背的直接壓在底色上、有一點影子；沒去背的整張放，不切掉任何一邊。
- *  size：大概會畫多大（只決定要縮到多少，不決定排版）；fill＝沒去背的照片填滿格子（會切到邊）；low＝貼著格子的下緣站著 */
-@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, mod: Modifier = Modifier) {
-    val pics = LocalPics.current; val want = with(LocalDensity.current) { size.roundToPx() }; val px = SIZES.firstOrNull { it >= want } ?: 1600
+ *  size：大概會畫多大（只決定要縮到多少，不決定排版）；fill＝沒去背的照片填滿格子（會切到邊）；low＝貼著格子的下緣站著；deep＝影子多深；gray＝黑白的（已經收單的） */
+@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, mod: Modifier = Modifier) {
+    val pics = LocalPics.current; val px = pics.fit(with(LocalDensity.current) { size.roundToPx() })
     var im by remember(shot.src, px) { mutableStateOf(pics.ready(shot.src, px)) }; var failed by remember(shot.src) { mutableStateOf(false) }; val seen = remember(shot.src, px) { Animatable(if (im == null) 0f else 1f) }
     LaunchedEffect(shot.src, px) { if (im == null) { im = pics.load(shot.src, px); failed = im == null; seen.animateTo(1f, tween(180)) } }
     Box(mod.clearAndSetSemantics {}, if (low) Alignment.BottomCenter else Alignment.Center) {
@@ -107,12 +109,13 @@ val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
             Image(one, null, Modifier.fillMaxSize().then(if (shade == null) Modifier else Modifier.drawBehind {
                 // 影子跟著照片真的畫到的地方（照片是整張放進格子，兩邊可能有空）
                 val k = minOf(this.size.width / one.width, this.size.height / one.height); val w = one.width * k; val h = one.height * k; val e = maxOf(w, h) / 56f * EDGE
-                drawImage(shade, IntOffset.Zero, IntSize(shade.width, shade.height), IntOffset(((this.size.width - w) / 2 - e + maxOf(w, h) * 0.012f).toInt(), ((this.size.height - h) / (if (low) 1 else 2) - e + maxOf(w, h) * 0.035f).toInt()), IntSize((w + e * 2).toInt(), (h + e * 2).toInt()), 0.17f * seen.value, filterQuality = FilterQuality.Low)
-            }).alpha(seen.value), alignment = if (low) Alignment.BottomCenter else Alignment.Center, contentScale = how, filterQuality = FilterQuality.Medium)
+                drawImage(shade, IntOffset.Zero, IntSize(shade.width, shade.height), IntOffset(((this.size.width - w) / 2 - e + maxOf(w, h) * 0.012f).toInt(), ((this.size.height - h) / (if (low) 1 else 2) - e + maxOf(w, h) * 0.035f).toInt()), IntSize((w + e * 2).toInt(), (h + e * 2).toInt()), deep * seen.value, filterQuality = FilterQuality.Low)
+            }).alpha(seen.value), alignment = if (low) Alignment.BottomCenter else Alignment.Center, contentScale = how, filterQuality = FilterQuality.Medium, colorFilter = if (gray) GRAY else null)
         } else if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { Ico("image", 22, Ink2); T("圖片準備中", tTiny, Ink2, max = 1) }
     }
 }
 private const val EDGE = 6
+private val GRAY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
 
 /** 點進去的時候，照片從這裡長大成下一頁 */

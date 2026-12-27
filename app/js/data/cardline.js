@@ -7,13 +7,13 @@ import { dgState } from "./rules.js";
 import { leftNow } from "./session.js";
 
 const FAR = 3 * 86400000;
-/** 收單時間：三天內倒數，更久的寫日期（台灣時間）。{ text } 照字面放｜{ at 倒數到什麼時候, lead 前面的字, done 到了之後寫什麼 } */
+/** 收單時間：三天內倒數，更久的寫日期（台灣時間）。{ text } 照字面放｜{ at 倒數到什麼時候, lead 前面的字, tail 後面的字, done 到了之後寫什麼 } */
 export const untilOf = (t, now = Date.now()) => (t - now > FAR ? { text: `${mdTw(t)} 收單` } : { at: t, lead: "剩 ", done: "已結單" });
 /** 代購現在能不能買，寫在品名上面那一行。跟 untilOf 一樣的兩種 */
 export function dgTime(item, now = Date.now()) {
   const s = dgState(item, now), { openAt, closeAt } = item.dg || {};
   if (s === "closed") return { text: "已結單" };
-  if (s === "soon") return item.quote || !openAt ? { text: "價格公布後開放" } : openAt - now > FAR ? { text: `${mdTw(openAt)} 開放` } : { at: openAt, lead: "再 ", done: "開放了" };
+  if (s === "soon") return item.quote || !openAt ? { text: "價格公布後開放" } : openAt - now > FAR ? { text: `${mdTw(openAt)} 開放` } : { at: openAt, lead: "再 ", tail: " 開放", done: "開放了" };
   return closeAt ? untilOf(closeAt, now) : { text: "隨時可以買" };
 }
 

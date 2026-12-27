@@ -39,7 +39,7 @@ test("逛逛：找字、分類、排序；找不到的時候給出路", async ()
 });
 test("商品頁：數量只能是一組的倍數，加入之後購物車真的多那些", async () => {
   const p = await inside();
-  const id = p.view("home", {}).jp.cover.id, m = p.view("product", { id, qty: 1 });
+  const id = p.view("home", {}).cover.goods[0].id, m = p.view("product", { id, qty: 1 });
   assert.equal(m.qty % m.unit.u, 0);
   assert.equal(m.cta.sum, m.price * m.qty);
   const before = p.view("tabs", {}).cart, r = await p.act("cartAdd", { id, qty: m.qty });

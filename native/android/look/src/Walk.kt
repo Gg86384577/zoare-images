@@ -75,6 +75,11 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
         }
         return seen
     }
+    /** 往下捲，捲到看得到 s 為止 */
+    fun reach(s: String) {
+        repeat(40) { if (has(s)) return; val list = t.onAllNodes(SemanticsMatcher("可以上下捲的") { it.layoutInfo.isPlaced && it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }).fetchSemanticsNodes(false).maxByOrNull { it.size.height } ?: throw Off("這一頁不能捲"); t.runOnUiThread { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, 240 * K) }; t.waitForIdle() }
+        throw Off("捲到最下面，還是沒有「$s」。畫面上寫的：${all().joinToString("｜").take(900)}")
+    }
     private fun SemanticsNode.unclippedBounds() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
     /** nth＝第幾個，-1 是最後一個（面板上的在最後面） */
     private fun node(s: String, nth: Int, live: Boolean): SemanticsNode { wait("看不到可以按的「$s」", 10) { find(s, live).size > nth.coerceAtLeast(0) }; return find(s, live).let { if (nth < 0) it.last { n -> words(n).any { x -> x == s } } else it[nth] } }
@@ -201,7 +206,18 @@ internal val TRIPS = listOf(
         tap("女裝批發"); see("找到 3 款"); sweep(); see("想要的？"); check("找到 3 款" !in all(), "沒有滑到最下面"); tap("逛逛"); until("再按一次逛逛，沒有回到最上面") { "找到 3 款" in all() }; sweep(); tap("許願"); see("哪一區的商品？")
     },
     Trip("首頁換區") {
-        login(); tap("女裝批發"); see("全部 19", "有標價 16"); tap("私訊報價 3"); see("大毛領寬版羽絨"); gone("NT$2,320"); tap("各國代購"); see("開放中", "只收代購費"); tap("IP批發"); see("最快結單"); tap("加入 3 個"); see("已加入 3 個"); until("分頁列上的數字沒有變成 1") { shell.badges["cart"] == 1 }
+        // 封面：點小圖換一個、往旁邊滑換下一個、加進購物車、點商品進去看
+        login(); see("找商品、IP", "三麗鷗 貓咪套裝美樂蒂 13cm 玩偶（韓國正版），NT$207，看商品", "加入 1 個", "新品 8 款"); tap("史努比 寶特瓶套 600ml 校車"); see("史努比 寶特瓶套 600ml 校車，NT$252，看商品", "加入 36 個"); pass(900); gone("貓咪套裝美樂蒂 13cm"); tap("加入 36 個"); see("已加入 36 個"); until("分頁列上的數字沒有變成 1") { shell.badges["cart"] == 1 }
+        pass(4000); drag("NT$252，看商品", 0.9f, 0.1f); see("NT$207，看商品"); pass(900); drag("NT$207，看商品", 0.45f, 0.55f); pass(900); check(has("貓咪套裝美樂蒂 13cm"), "只拖一點點就換掉了"); tap("NT$207，看商品"); until("點封面的商品，沒有打開") { shell.path.lastOrNull()?.name == "product" }; back(); see("找商品、IP")
+        // 往下：訂單、湊單、找 IP、拍賣、排行、第一次來，最後是小貓
+        reach("找 IP"); see("史努比", "全部 100 款"); tap("酷洛米"); see("找到 9 款"); tap("首頁"); reach("跳樓大拍賣"); see("進去挑"); tap("進去挑"); see("找到 6 款"); tap("首頁"); reach("第一次來？"); see("看圖解"); val words = sweep(); check(words.any { "找不到" in it }, "最下面沒有小貓那一塊")
+        tap("首頁"); until("再按一次首頁，沒有回到最上面") { "NT$207，看商品" in all().joinToString() }
+    },
+    Trip("首頁：女裝、代購") {
+        login(); // 女裝：換一種款式、瀏覽全部、沒標價的
+        tap("女裝批發"); see("找衣服、款式", "選款式"); reach("可混色、混尺寸"); reach("短版"); tap("褲裝"); reach("褲裝全部 3 款"); check(!has("瀏覽全部 19 款"), "換了款式，下面還是全部的"); tap("褲裝全部 3 款"); see("找到 3 款"); tap("首頁"); see("褲裝全部 3 款"); reach("私訊報價"); tap("還有 3 款沒標價"); see("找到 3 款"); tap("首頁")
+        // 代購：費用怎麼算會捲到下面，兩種買法可以換；再換回 IP，剛剛加的還在
+        tap("各國代購"); see("找商品、品牌", "看商品"); reach("費用怎麼算"); tap("費用怎麼算"); see("兩種買法", "已含在內"); tap("我自己買"); gone("已含在內"); reach("想要的？"); tap("許願"); see("哪一區的商品？"); check(on("各國代購"), "從代購的小貓進來，許願沒有先選好代購"); back(); tap("IP批發"); see("找商品、IP", "NT$207，看商品"); 
     },
     Trip("付運費") {
         login(); go("orders"); see("有 3 張單等你處理"); tap("付運費"); see("到台灣了"); tap("付運費"); see("運費金額（元）"); check(has("照我們通知的金額填"), "沒有說明金額怎麼填")

@@ -113,8 +113,8 @@ private val EDGE0 = hex("#46180e")
 @Composable fun Wears(page: String) { val shell = LocalShell.current; if (LocalSeen.current && LocalPlace.current.isEmpty()) SideEffect { if (shell.wear != page) shell.wear = page } }
 /** 這一頁的顏色；不在頁面裡的時候是空的 */
 val LocalSheen = compositionLocalOf<Sheen?> { null }
-/** 浮在頁面上的東西下面，頁面的顏色慢慢蓋上來：底下捲過去的字不會跟它混在一起 */
-@Composable fun Haze(tall: Dp, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(tall).background(Brush.verticalGradient(0f to Cream.copy(alpha = 0f), 0.45f to Cream.copy(alpha = 0.86f), 1f to Cream)))
+/** 浮在頁面上的東西下面，頁面的顏色慢慢蓋上來：底下捲過去的字不會跟它混在一起。tall＝到哪裡為止都蓋住，再往上 30 慢慢變淡 */
+@Composable fun Haze(tall: Dp, mod: Modifier = Modifier, color: Color = Cream) = Box(mod.fillMaxWidth().height(tall + 30.dp).background(Brush.verticalGradient(0f to color.copy(alpha = 0f), 30.dp / (tall + 30.dp) to color, 1f to color)))
 class Page0(val scroll: ScrollState, val spots: HashMap<String, Float>) {
     var stuck by mutableStateOf(false); var past by mutableStateOf(false); var top = 0f; var room = 0f
     /** 最上面那一條蓋住多高 */
@@ -150,7 +150,7 @@ val LocalTab = compositionLocalOf { "" }
                 TopBar(title, p.past || p.stuck, p.scroll.value > with(den) { 6.dp.toPx() }, root, start, end, if (bar != null && p.stuck) bar else null)
                 // 浮著的那一條：分頁的第一頁停在分頁列上面，其他的停在螢幕最下面；鍵盤打開就跟著上去
                 val lift = if (up) edge.keys + 8.dp else if (root) maxOf(edge.bottom, 10.dp) + TAB else maxOf(edge.bottom, 10.dp) + 4.dp; if (dock != null && float) Lifts(foot - 16.dp)
-                if (!up && (root || (dock != null && float))) Haze(if (dock != null && float) foot + 14.dp else maxOf(edge.bottom, 10.dp) + TAB + 14.dp, Modifier.align(Alignment.BottomCenter))
+                if (!up && (root || (dock != null && float))) Haze(maxOf(edge.bottom, 10.dp) + if (root && dock != null && float) TAB + 14.dp else 14.dp, Modifier.align(Alignment.BottomCenter))
                 if (dock != null && float) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = lift).onSizeChanged { foot = with(den) { it.height.toDp() } + lift + 16.dp }) { dock() }
                 else if (dock != null) Dock(Modifier.align(Alignment.BottomCenter).onSizeChanged { foot = with(den) { it.height.toDp() } }, if (root) lift else 0.dp, dock)
             }

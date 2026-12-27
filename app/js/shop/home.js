@@ -24,7 +24,7 @@ import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneSay } from "../data/linezone.js";
 import { LINES, tierNow, openItem, lineOf, Countdown, PoolBar } from "./parts.js";
 import { Head, Ghost, Pool } from "./home-parts.js";
-import { Cost, DgCost, Tile, Good, Dress, nameOf, tight, until } from "./cards.js";
+import { Cost, DgCost, Tile, Good, Dress, nameOf, tight, until, dgWhen } from "./cards.js";
 import { FIND, paintZone, wearZone, Zones, sideOf, shyTop } from "./topbar.js";
 import { Cover } from "./home-cover.js";
 import { enliven } from "./home-move.js";
@@ -275,7 +275,7 @@ function Daigou({ onPatch }) {
     ${f.closing.length + f.soon.length + f.always.length ? html`<section class="hm-hint"><p><b class="is-fee">代購費</b><span>商品自己在官網買</span></p><p><b>含代買</b><span>商品我們幫你買好</span></p>
       <button class="hm-mo" type="button" @click=${() => how.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "center" })}><span>費用怎麼算</span></button></section>` : null}
     ${f.closing.length ? html`${Head("快收單", { sub: "時間到就收單，收單前都可以改", more: "看全部", go: browse({ sort: "closing" }) })}${two(f.closing, (it) => until(it.dg.closeAt))}` : null}
-    ${f.soon.length ? html`${Head("即將開放", { sub: "時間到才能下單，可以先看" })}${two(f.soon, (it) => (it.quote || !it.dg.openAt ? "價格公布後開放" : html`${Countdown(it.dg.openAt, { prefix: "再 ", done: "開放了" })}${it.dg.openAt > Date.now() ? " 開放" : ""}`))}` : null}
+    ${f.soon.length ? html`${Head("即將開放", { sub: "時間到才能下單，可以先看" })}${two(f.soon, dgWhen)}` : null}
     ${f.always.length ? html`${Head("隨時可以買", { more: "看全部", go: browse({ cat: "" }) })}${two(f.always, () => null)}` : null}
 
     ${Head("兩種買法", { sub: "每個商品會寫清楚是哪一種" })}

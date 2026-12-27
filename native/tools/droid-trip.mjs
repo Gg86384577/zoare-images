@@ -125,7 +125,7 @@ await part("第一次打開、登入", () => {
   open(); see("使用 Google 登入", 60); lap("第一次打開到看得到登入頁"); boot(); sleep(1500); snap("live-login");
   google({ no: true }); sleep(1500); see("使用 Google 登入"); google({ name: "live-google" }); see("以前用 LINE 買過嗎？", 60); lap("登入好到進得來"); boot(); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); see("找商品"); sleep(2500); snap("live-home");
 });
-await part("看三區", () => { for (const [z, k, w] of [["女裝批發", "women", "每款 2 件起"], ["各國代購", "daigou", "限定、搶購款"], ["IP批發", "jp", "湊單進度"]]) { start(); tap(z); see(w); lap(z); sleep(2200); snap(`live-${k}`); } });
+await part("看三區", () => { for (const [z, k, w] of [["女裝批發", "women", "找衣服、款式"], ["各國代購", "daigou", "找商品、品牌"], ["IP批發", "jp", "找商品、IP"]]) { start(); tap(z); see(w); lap(z); sleep(2200); snap(`live-${k}`); } });
 await part("找商品、放進購物車", () => {
   tap("逛逛"); const all = see("找到").text; type("搜尋商品", "kitty"); gone(all); enter(); hush(); snap("live-search");
   start(); tap("VIP 價"); see("加入（"); lap("點商品到看得到加入"); sleep(1500); snap("live-product");

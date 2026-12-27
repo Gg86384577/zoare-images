@@ -9,9 +9,9 @@ import { itemLink, shareText, lineShareUrl } from "../../../app/js/data/startlin
 import { isFav, toggleFav } from "../../../app/js/data/favs.js";
 import { sells } from "../../../app/js/data/sells.js";
 import { LIVE } from "../../../app/js/config.js";
+import { myPools } from "../../../app/js/data/front.js";
 import { card, shot, badge, pool, unitShort } from "./card.js";
 import { sizeBlock, specRows } from "./size.js";
-import { myPools } from "./home.js";
 
 /** 商品自己的連結。還沒接上正式系統時是示範網址（.example 不會連到誰） */
 export function shareOf(item) {

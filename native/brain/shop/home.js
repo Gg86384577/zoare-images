@@ -1,108 +1,85 @@
-// 首頁：上面三區的分頁，下面那一區的內容。字跟網頁版（app/js/shop/home.js）同一套。
-import { session, setLine, poolNow, poolsNow, mainOrders, listOrders, cartQty, shopInfo } from "../../../app/js/data/session.js";
-import { listItems, catsOf, hotItems, freshItems, closingSoon, clearance, catalogReady, lineMissing } from "../../../app/js/data/catalog.js";
-import { priceOf, unitOf, vipSave, dgState, dgLimitText, shipFee, CLR_MIN, WOMEN_MIN } from "../../../app/js/data/rules.js";
-import { shotRatio } from "../../../app/js/core/shot.js";
-import { liveTier } from "../../../app/js/data/session.js";
+// 首頁：三區各一張紙。封面放誰、下面每一段放什麼、寫什麼字，都跟網頁版（app/js/shop/home.js）用同一份規則（app/js/data/front.js）；手機只管畫。
+import { session, setLine, cartQty, shopInfo, liveTier } from "../../../app/js/data/session.js";
+import { catalogReady, lineMissing } from "../../../app/js/data/catalog.js";
+import { priceOf, unitOf, badgeOf, vipSave, shipFee, CLR_MIN, WOMEN_MIN } from "../../../app/js/data/rules.js";
+import { ipFront, womenFront, daigouFront, poolsFront, orderSay, coverName, coverSpec, listName, faceName, unitShort, WISH_SAY } from "../../../app/js/data/front.js";
+import { cutOf } from "../../../app/js/data/cut.js";
+import { untilOf, dgTime } from "../../../app/js/data/cardline.js";
 import { sells, pitchy } from "../../../app/js/data/sells.js";
-import { nt } from "../../../app/js/core/format.js";
-import { card, shot, price, pool, unitShort } from "./card.js";
+import { nt, sp } from "../../../app/js/core/format.js";
+import { neat, soft, tight } from "../../../app/js/shop/cards.js";
+import { FIND } from "../../../app/js/shop/topbar.js";
+import { card, shot, phrase, price, routeOf, whole } from "./card.js";
 
-const DAY = 86400000;
 export const LINES = [{ id: "jp", name: "IP批發", short: "批發", pg: "cover" }, { id: "women", name: "女裝批發", short: "女裝批發", pg: "pink" }, { id: "daigou", name: "各國代購", short: "代購", pg: "sky" }];
 export const lineOf = (id) => LINES.find((l) => l.id === id) || LINES[0];
 
-/** 我的訂單在哪幾個湊單組：Map(湊單組 id → "paid" 已付款、算進進度了｜"wait" 還沒付款) */
-export function myPools() {
-  const m = new Map();
-  for (const o of listOrders({ line: "jp" })) {
-    if (o.status === "已取消") continue;
-    for (const g of o.groups || []) {
-      if (g.state === "pool") m.set(g.pool, "paid");
-      else if (g.state === "wait" && !m.has(g.pool)) m.set(g.pool, "wait");
-    }
-  }
-  return m;
-}
+const KITTEN = { jp: "ip", women: "women", daigou: "dg" };
+/** 每一區最後那隻小貓：找不到就許願（逛逛的最後也放這個） */
+export const wish = (line) => ({ title: WISH_SAY.title.join("\n"), text: WISH_SAY.text.join("\n"), go: WISH_SAY.go, src: `media/cats/wish-${KITTEN[line]}.webp` });
 
-/** 品名去掉前後重複的角色名（旁邊已經寫了） */
-const plainName = (item) => item.name.split(" ").filter((w) => w && w !== item.series).join(" ") || item.name;
-const SHORT = { sanx: "拉拉熊", blind: "盲盒", plush: "娃娃", mofusand: "" };
+/* ---------------------------------------------------------------- 封面 */
 
-/** 現在的狀況一句話：有訂單就講訂單，沒有就請他去逛 */
-function status() {
-  const orders = mainOrders(), n = (s) => orders.filter((o) => o.status === s).length;
-  const pooling = orders.filter((o) => o.status === "已付款" && o.groups?.some((g) => g.state === "pool")).length, unpaid = n("待付款"), arrived = n("已到貨"), ordered = n("已叫貨");
-  const parts = [];
-  if (pooling) parts.push(`${pooling} 張單在湊單中`);
-  if (unpaid) parts.push(`${unpaid} 張等你付款`);
-  if (arrived) parts.push(`${arrived} 張到台灣了`);
-  if (ordered) parts.push(`${ordered} 張已經叫貨`);
-  return parts.length ? { text: `你有 ${parts.slice(0, 2).join("、")}`, dot: unpaid ? "need" : pooling ? "run" : "ok", orders: true } : { text: "還沒有進行中的訂單，先逛逛新品", dot: "wait", orders: false };
+/** 封面上的一個。w、h 去背照最大畫多大（原本幾點的三分之二，再大在手機上會糊）｜unit 按鈕直接加入幾個，0 是去商品頁選｜end 什麼時候結單 */
+function star(item, tier) {
+  const women = item.line === "women", c = cutOf(item), unit = item.line === "jp" ? unitOf(item) : 0;
+  return {
+    id: item.id, route: routeOf(item), name: item.name, shot: shot(item), w: c ? Math.round(c[0] / 1.5) : null, h: c ? Math.round(c[1] / 1.5) : null,
+    title: women ? whole(soft(listName(item))) : phrase(neat(coverName(item)), 11), spec: phrase(coverSpec(item)), price: priceOf(item, tier),
+    label: !unit ? (women || item.dg?.variants?.length > 1 ? "選款式" : "看商品") : cartQty(item.id) ? `再加 ${unit} 個` : `加入 ${unit} 個`, unit, end: item.deadline || null,
+  };
 }
+/** say 旁白怎麼唸這一塊｜news、go 右下角「新品 N 款　看全部」要去哪 */
+const cover = (word, name, say, goods, tier, news, go) => ({ word, say, goods: goods.map((it) => star(it, tier)), news, go, blank: sp(`${name}的新品上架了會放在這裡。`) });
 
-function belt() {
-  const mine = myPools();
-  const open = poolsNow().filter((p) => p.kind !== "small" && p.pct < 100).sort((a, b) => b.pct - a.pct);
-  const ids = [...new Set([...[...mine.keys()].filter((id) => mine.get(id) === "paid"), ...open.map((p) => p.id)])].slice(0, 3);
-  return { hint: ids.some((id) => mine.get(id) === "paid") ? "第一組有你付款的單" : "湊滿約 NT$30,000 就向廠商叫貨", pools: ids.map((id) => pool(poolNow(id))).filter(Boolean), status: status() };
-}
+/* ---------------------------------------------------------------- 三區 */
+
+/** 首頁上的商品卡：品名上面那一行寫這一段要講的時間，其他的小字不寫 */
+const bare = (time, tier) => (item) => ({ ...card(item, { tier }), time: time(item), meta: null, end: null, size: null, badge: { k: "", t: "" } });
+const steps = (list) => list.map(([title, text]) => ({ title, text: phrase(text) }));
 
 function wholesale() {
-  const tier = liveTier(), now = Date.now();
-  const all = listItems({ line: "jp", fold: true }), closing = closingSoon(9), fresh = freshItems("jp", 10), hot = hotItems("jp", 5), clr = clearance();
-  const front = closing[0] || fresh[0];
-  const week = all.filter((it) => now - it.added <= 7 * DAY), isWeek = week.length >= 3, recent = isWeek ? week : all.filter((it) => now - it.added <= 30 * DAY);
-  const best = all.reduce((a, it) => Math.max(a, vipSave(it)), 0);
-  const eg = best && (hot.find((it) => vipSave(it) === best) || all.find((it) => vipSave(it) === best && it !== front));
-  const list = (xs) => xs.map((it) => card(it, { tier }));
-  return {
-    cover: front ? { ...card(front, { tier }), title: front.deadline ? "最快結單" : "最新上架", until: front.deadline || null, plain: plainName(front), under: `${front.series}・${front.boxed ? unitShort(front) : `${unitOf(front)} 個起`}`, unit: unitOf(front), have: cartQty(front.id) } : null,
-    belt: belt(),
-    total: all.length,
-    cats: catsOf("jp").filter((c) => c.id !== "clr").map((c) => ({ id: c.id, name: SHORT[c.id] || c.name, shot: shot({ id: c.img.replace(/^.*\/|\.\w+$/g, ""), img: c.img }) })),
-    closing: list(closing.slice(1, 5)),
-    clr: clr.length ? { shot: shot(clr[0]), text: `混搭滿 ${CLR_MIN} 件就能買，不用湊單、不用會員。` } : null,
-    fresh: { title: isWeek ? "這週新上架" : "最近新上架", n: recent.length, items: list(fresh) },
-    hot: list(hot),
-    vip: eg && (sells() || tier === "vip") ? { is: tier === "vip", shot: shot(eg), n: priceOf(eg, "vip"), was: priceOf(eg, "none"), title: tier === "vip" ? "你用的是 VIP 價" : "VIP 不用湊件數", text: tier === "vip" ? "每一個都有便宜，不用湊件數。" : "每款買到最少數量就能下單，每一個都再便宜。", go: tier === "vip" ? "看我的會員" : "看會員方案" } : null,
-  };
-}
-
-function proxy() {
-  const items = listItems({ line: "daigou" }), by = { open: [], soon: [], closed: [] };
-  for (const it of items) by[dgState(it)].push(it);
-  by.open.sort((a, b) => (a.dg.closeAt || Infinity) - (b.dg.closeAt || Infinity));
-  const front = by.open.find((it) => it.dg.mode !== "self" && shotRatio(it) < 0.9) || by.open[0] || by.soon[0] || items[0];
-  const row = (state) => (it) => {
-    const inCart = (it.dg?.variants || []).reduce((n, v) => n + cartQty(it.id, { variant: v.id }), 0), limit = dgLimitText(it);
-    return { ...card(it, { hint: false }), state, how: it.dg?.mode === "self" ? "只收代購費，商品你自己在官網買" : "商品款，已含代買",
-      openAt: state === "soon" && !it.quote ? it.dg.openAt || null : null, closeAt: state === "open" ? it.dg.closeAt || null : null,
-      tags: [state === "open" && !it.dg.closeAt ? "開放中" : "", state === "soon" && it.quote ? "價格公布後開放" : "", limit && state !== "closed" ? limit : "", inCart ? `已選 ${inCart} 個` : ""].filter(Boolean) };
-  };
-  const perKg = shipFee({ kind: "intl", kg: 5 }) / 5, small = shipFee({ kind: "intl", kg: 1 }) - perKg;
-  return {
-    front: front ? card(front, { hint: false }) : null,
-    open: by.open.map(row("open")), soon: by.soon.map(row("soon")), closed: by.closed.map(row("closed")),
-    ways: [["誰下單", "我們替你下單、搶購", "你在官網下單，我們給教學和收件地址"], ["現在付", "商品款（已含代買）", "只付代購費"], ["你自己付", "沒有", "官網的商品款（刷卡）"], ["到貨後", "秤重補運費", "秤重補運費"], ["沒買到", "全額退", "照官網規定"]],
-    fee: { buy: [["商品款", "現在付我們", "now"], ["代購費", "已含在商品款", "in"], ["運費", "到貨秤重後付", "later"]], self: [["商品款", "你在官網刷卡", "self"], ["代購費", "現在付我們", "now"], ["運費", "到貨秤重後付", "later"]],
-      note: `運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-11 賣貨便 ${nt(shipFee({ kind: "dom" }))}。` },
-  };
+  const f = ipFront(), tier = liveTier(), vip = tier === "vip", saves = [...f.hot, ...f.goods].some((it) => vipSave(it) > 0), st = orderSay(), one = new Set(f.clear.map((it) => priceOf(it, tier))).size === 1;
+  return [cover("ip", "IP", f.news.week ? "IP批發，這週新品" : "IP批發，最近的新品", f.goods, tier, `新品 ${f.news.n} 款`, { sort: "new", line: "jp" }), {
+    total: f.total,
+    order: st ? { title: phrase(sp(st.title)), text: phrase(sp(st.text)), need: st.need } : null,
+    pools: poolsFront(3).map((p) => ({ id: p.id, label: p.label, pct: p.pct, note: p.note, mine: p.mine })),
+    faces: f.faces.map(({ name, item }) => ({ name, shot: shot(item) })),
+    closing: f.closing.map(bare((it) => ({ at: it.deadline, lead: "剩 ", done: "已結單" }), tier)),
+    sale: f.clear.length ? { text: `混搭滿 ${CLR_MIN} 件就能買，不用湊單、不用會員`, one: one ? priceOf(f.clear[0], tier) : null, goods: f.clear.map((it) => ({ id: it.id, route: routeOf(it), name: faceName(it), say: `${it.name}，${nt(priceOf(it, tier))}`, shot: shot(it), price: priceOf(it, tier) })) } : null,
+    hot: f.hot.map((it) => ({ id: it.id, route: routeOf(it), name: it.name, nice: phrase(neat(listName(it)), 10), from: phrase(tight(`${badgeOf(it).text}・${unitShort(it)}`)), shot: shot(it), price: price(it, { tier }) })),
+    vip: saves && (vip || sells()) ? { title: vip ? "你用的是 VIP 價" : "VIP 不用湊件數", text: phrase(vip ? "每一個都有便宜，不用湊件數。" : "每款買到最少數量就能下單，每一個都再便宜。"), go: vip ? "看我的會員" : "看會員方案" } : null,
+    steps: steps([["選商品", "每款會寫一次\u200b要買幾個"], ["付款湊單", "先付款先排，\u200b湊滿就叫貨"], ["7-11 取貨", "廠商湊滿後\u200b約\u00a02–3\u00a0週\u200b到台灣"]]),
+  }];
 }
 
 function women() {
-  const items = listItems({ line: "women", sort: "new" }), looks = listItems({ line: "women", sort: "hot" });
-  const front = looks.find((it) => it.id === "w03") || looks.find((it) => !it.quote) || looks[0];
-  return { min: WOMEN_MIN, front: front ? card(front, { hint: false }) : null, items: items.map((it) => card(it)) };
+  const f = womenFront(), tier = liveTier();
+  return [cover("women", "女裝", "女裝批發，新款", f.goods, tier, `新款 ${f.total} 款`, { cat: "", line: "women" }), {
+    facts: [[String(WOMEN_MIN), "件起", "同款可混色、\u200b混尺寸"], ["1–2", "週", "付款後\u200b約到台灣"], [String(f.total), "款", "韓國、中國\u200b現貨"]].map(([n, unit, text]) => ({ n, unit, text: phrase(text) })),
+    tabs: f.tabs.filter((t) => t.items.length).map((t, i) => ({ name: t.name, q: t.q, all: i ? `${t.name}全部 ${t.n} 款` : `瀏覽全部 ${t.n} 款`, items: t.items.map((it) => card(it, { tier })) })),
+    quotes: f.quotes ? `還有 ${f.quotes} 款沒標價，私訊報價` : null,
+  }];
 }
 
+function proxy() {
+  const f = daigouFront(), some = f.closing.length + f.soon.length + f.always.length > 0, perKg = shipFee({ kind: "intl", kg: 5 }) / 5, small = shipFee({ kind: "intl", kg: 1 }) - perKg;
+  return [cover("dg", "代購", f.open ? "各國代購，現在可以買" : "各國代購，即將開放", f.goods, "none", f.open ? `開放中 ${f.open} 款` : `即將開放 ${f.soon.length} 款`, { cat: "", line: "daigou" }), {
+    empty: !f.total, hint: some,
+    closing: f.closing.map(bare((it) => untilOf(it.dg.closeAt))), soon: f.soon.map(bare((it) => dgTime(it))), always: f.always.map(bare(() => null)),
+    ways: [["幫我買", "我們替你下單、搶購", "現在付商品款，已含代買", "沒買到全額退"], ["我自己買", "自己上官網買，我們給教學、收件地址", "現在只付代購費", "沒買到照官網規定"]].map(([title, ...lines]) => ({ title, lines: lines.map((x) => phrase(x)) })),
+    fee: { buy: [["商品款", "現在付"], ["代購費", "已含在內"], ["運費", "秤重再付"]], own: [["商品款", "官網刷卡"], ["代購費", "現在付"], ["運費", "秤重再付"]], note: `運費到貨秤重後才知道：國際每公斤 ${nt(perKg)}（總重不到 5 公斤，每公斤多 ${nt(small)}），加上國內 7-\u206011 賣貨便 ${nt(shipFee({ kind: "dom" }))}。` },
+    closed: f.closed.map((it) => ({ id: it.id, route: routeOf(it), name: it.name, nice: phrase(neat(listName(it)), 7), shot: shot(it) })),
+  }];
+}
+
+const PLACE = { jp: ["jp", "ip", "IP", wholesale], women: ["women", "women", "女裝", women], daigou: ["daigou", "dg", "代購", proxy] };
 export function home({ line } = {}) {
-  const at = lineOf(line || session.get().line).id, news = shopInfo().news || [];
-  const base = { line: at, lines: LINES, ready: catalogReady(), missing: lineMissing(at), news: news.filter((n) => sells() || !pitchy(n.t)).map((n) => ({ d: n.d || "", t: n.t || "" })), wish: "許願給我們：想要什麼、大概幾個，找到了用 LINE 通知你。", jp: null, daigou: null, women: null };
-  if (!base.ready) return base;
-  if (at === "daigou") base.daigou = proxy(); else if (at === "women") base.women = women(); else base.jp = wholesale();
-  return base;
+  const at = lineOf(line || session.get().line).id, [key, word, name, make] = PLACE[at], news = shopInfo().news || [], none = { jp: null, women: null, daigou: null };
+  const base = { line: at, lines: LINES, find: FIND[at], wish: wish(at), ready: catalogReady(), missing: lineMissing(at), news: news.filter((n) => sells() || !pitchy(n.t)).map((n) => ({ d: n.d || "", t: n.t || "" })) };
+  if (!base.ready) return { ...base, cover: cover(word, name, lineOf(at).name, [], "none", "", {}), ...none };
+  const [top, rest] = make();
+  return { ...base, cover: top, ...none, [key]: rest };
 }
 
 export const homeActs = { line: ({ line }) => { setLine(line); } };
-export { price };

@@ -47,7 +47,7 @@ export function DgCost(item) {
 }
 
 /** 寫什麼時間在 data/cardline.js（手機原生版同一份）；要倒數的在這裡會跳 */
-const clock = (x) => x.text ?? Countdown(x.at, { prefix: x.lead, done: x.done });
+const clock = (x) => x.text ?? Countdown(x.at, { prefix: x.lead, suffix: x.tail, done: x.done });
 /** 收單時間：三天內倒數，更久的寫日期（台灣時間） */
 export const until = (t, now) => clock(untilOf(t, now));
 /** 代購現在能不能買，寫在品名上面那一行 */

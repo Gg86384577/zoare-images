@@ -19,7 +19,7 @@ internal val LIVES = listOf(
         desk.closed = true; tap("使用 Google 登入"); see("使用 Google 登入", "登入就看得到全部商品和價格"); desk.closed = false          // 自己關掉登入的畫面：什麼都沒發生
         server("/__who?why=access_denied"); tap("使用 Google 登入"); see("剛剛取消了，再選一個帳號登入")
         server("/__who?name=" + java.net.URLEncoder.encode("王小明", "UTF-8")); since(); tap("使用 Google 登入"); see("以前用 LINE 買過嗎？", secs = 60); lap("按登入到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); home()
-        for ((z, w) in listOf("女裝批發" to "每款 2 件起", "各國代購" to "開放中", "IP批發" to "湊單進度")) { since(); tap(z); see(w, "NT$", secs = 20); lap(z) }
+        for ((z, w) in listOf("女裝批發" to "找衣服、款式", "各國代購" to "找商品、品牌", "IP批發" to "找商品、IP")) { since(); tap(z); see(w, "看商品", secs = 20); lap(z) }
     },
     Trip("連線：批發") {
         since(); home(); lap("關掉再開到看得到首頁"); tap("逛逛"); see("找到", "NT$"); since(); type("搜尋商品", "雙子星"); until("搜尋沒有結果") { !has("找到 11331 款") }; lap("打完字到看得到結果"); hush()

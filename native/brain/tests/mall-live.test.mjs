@@ -54,7 +54,7 @@ test("代購有的款式限購、有的不限：每一款下面寫的是自己�
   const s = server({ more: DAIGOU }), p = await open(s), page = (picks) => p.view("dproduct", { id: RING, picks, fresh: !picks });
   assert.deepEqual(page().variants.map((v) => v.note), ["不限購・一次最多 99 個", "每人限 2 個"]);
   assert.equal(page().rows.find((r) => r.k === "限購").v, "「可可」每人限 2 個，其他款式不限");
-  assert.deepEqual(p.view("home", { line: "daigou" }).daigou.open.find((x) => x.id === RING).tags, ["開放中", "部分款式限購"]);
+  const h = p.view("home", { line: "daigou" }).daigou, ring = [...h.closing, ...h.always].find((x) => x.id === RING); assert.match(ring.say.replace(/[\u2060\u200b]/g, ""), /部分款式限購/); assert.equal(ring.what, "含代買");
   const full = page({ 0: 3, 1: 2 }).variants; assert.deepEqual(full.map((v) => [v.n, v.plus]), [[3, true], [2, false]]);
   assert.ok(![...full, ...page().variants].some((v) => /undefined|Infinity/.test(v.most)), "到上限說的話要說得完整"); assert.match(full[1].most, /2 個/);
   done(p);

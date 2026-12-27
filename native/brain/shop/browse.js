@@ -3,17 +3,15 @@
 import { session, liveTier } from "../../../app/js/data/session.js";
 import { listItems, catsOf, seriesOf, getPool, catalogReady, lineMissing } from "../../../app/js/data/catalog.js";
 import { TIERS, CLR_MIN, WOMEN_MIN } from "../../../app/js/data/rules.js";
-import { shelves, womenLooks, WISH_SAY } from "../../../app/js/data/front.js";
+import { shelves, womenLooks } from "../../../app/js/data/front.js";
 import { sortsOf, blank, picked, sift, groupsOf, chosen } from "../../../app/js/data/sift.js";
 import { sells } from "../../../app/js/data/sells.js";
 import { num } from "../../../app/js/core/format.js";
 import { FIND } from "../../../app/js/shop/topbar.js";
 import { card, phrase, shot } from "./card.js";
-import { LINES, lineOf } from "./home.js";
+import { LINES, lineOf, wish } from "./home.js";
 
 const ALL = { jp: "全部商品", women: "全部女裝", daigou: "全部代購" };
-const KITTEN = { jp: "ip", women: "women", daigou: "dg" };
-const wish = (line) => ({ title: WISH_SAY.title.join("\n"), text: WISH_SAY.text.join("\n"), go: WISH_SAY.go, src: `media/cats/wish-${KITTEN[line]}.webp` });
 
 /** 手機給的條件 → 這一區用得到的；沒選過怎麼排，就照這一區預設的 */
 function wantOf(line, x) {

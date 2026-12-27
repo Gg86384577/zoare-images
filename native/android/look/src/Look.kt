@@ -75,7 +75,9 @@ class Shot0(val name: String, val args: List<String>, val more: String) {
 }
 fun list(f: File) = f.readLines().filter { it.isNotBlank() && !it.trim().startsWith("#") }.map { l -> val p = l.split("|"); val last = p.last(); Shot0(p[0].trim(), words(p.drop(1).dropLast(1).joinToString("|")), last.trim()) }
 
-const val W = 393; const val H = 852; const val K = 2f
+/** 畫面多大：平常是 393×852，加 -Dsize=360x740 就是小一點的手機 */
+private val SIZE = (System.getProperty("size") ?: "393x852").split("x").map { it.toInt() }
+val W = SIZE[0]; val H = SIZE[1]; const val K = 2f
 fun main(a: Array<String>) {
     val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); var bad = 0
     for (s in list(a.getOrNull(2)?.let(::File) ?: File(NATIVE, "tools/shots.txt"))) { if (only != null && !only.containsMatchIn(s.name)) continue; val t0 = System.nanoTime(); try { draw(s, to) } catch (e: Throwable) { bad++; println("✗ ${s.name}：$e"); e.stackTrace.take(6).forEach { println("    $it") } }; println("${s.name}  ${(System.nanoTime() - t0) / 1_000_000} 毫秒") }

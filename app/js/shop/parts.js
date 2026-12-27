@@ -52,13 +52,13 @@ export function onTick(fn) {
  * 會自己跳的倒數。Countdown(item.deadline, { prefix: "結單倒數 " })
  * 元素從畫面上拿掉後會自己停。剩不到 1 天變成提醒色。
  */
-export function Countdown(deadline, { prefix = "", done = "已結單", cls = "" } = {}) {
+export function Countdown(deadline, { prefix = "", suffix = "", done = "已結單", cls = "" } = {}) {
   const el = html`<span class="num nowrap ${cls}" role="timer"></span>`;
   let seen = false;
   const paint = (now) => {
     if (el.isConnected) seen = true; else if (seen) { stop(); return; }
     const left = deadline - now;
-    el.textContent = left > 0 ? prefix + countdown(left) : done;
+    el.textContent = left > 0 ? prefix + countdown(left) + suffix : done;
     el.classList.toggle("t-need", left > 0 && left < 86400000);
   };
   const stop = onTick(paint);

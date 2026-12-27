@@ -89,7 +89,7 @@ import tw.zoare.mall.brain.*
 }
 
 /** 最上面那一排：往下滑一點點（24）收起來，畫面都給商品；往上滑一點點（12）就回來 */
-private class Shy {
+class Shy {
     var hid by mutableStateOf(false); private var y = 0f; private var edge = 0f
     fun move(by: Float, top: Boolean, keep: Boolean, px: Float) {
         y = if (top) 0f else maxOf(0f, y + by); edge = if (hid) maxOf(edge, y) else minOf(edge, y)
@@ -99,7 +99,7 @@ private class Shy {
 }
 private const val CATS = 1                                                 // 清單裡的第幾塊是分類那一排（第 0 塊是標題那張紙）
 /** 一塊紙：up＝往上長到螢幕外面（往下拉不會露出白邊），end＝紙到這裡為止，下面有一點點影子 */
-private fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind {
+fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind {
     val far = 900.dp.toPx(); if (up) drawRect(color, Offset(0f, -far), Size(size.width, size.height + far + 1)) else drawRect(color)
     if (end) { val s = 14.dp.toPx(); drawRect(Brush.verticalGradient(listOf(0.15f, 0.07f, 0.025f, 0f).map { hex("#46180e").copy(alpha = it) }, size.height, size.height + s), Offset(0f, size.height), Size(size.width, s)) }
 }
@@ -151,7 +151,7 @@ private fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind
             CompositionLocalProvider(LocalBehind provides back) {
                 // 分頁列下面一片霧；滑到最後的小貓就不用了
                 val fin by remember { derivedStateOf { val v = list.layoutInfo; v.visibleItemsInfo.any { it.key == "fin" && it.offset < v.viewportEndOffset - with(den) { 96.dp.toPx() } } } }; val mist by animateFloatAsState(if (fin) 0f else 1f, tween(180), label = "mist")
-                Haze(maxOf(edge.bottom, 10.dp) + TAB + 14.dp, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = mist })
+                Haze(maxOf(edge.bottom, 10.dp) + 14.dp, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = mist })
                 val far by animateFloatAsState(if (gone && !stuck) 1f else 0f, tween(200), label = "scrim"); val ice by animateFloatAsState(if (stuck) 1f else 0f, tween(180), label = "ice")
                 Box(Modifier.fillMaxWidth().height(edge.top + 40.dp).graphicsLayer { alpha = far }.background(Brush.verticalGradient(0f to paper, 0.6f to paper, 1f to paper.copy(alpha = 0f))))
                 Box(Modifier.fillMaxWidth().layout { c, k -> val h = maxOf(0f, stick() + (drop + 46.dp).toPx()).roundToInt(); val p = c.measure(k.copy(minHeight = h, maxHeight = h)); layout(p.width, h) { p.place(0, 0) } }.graphicsLayer { alpha = ice }) { Box(Modifier.matchParentSize().glass(RectangleShape, 0.86f, 0.dp, Cream)); Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.7.dp).background(hex("#241712").copy(alpha = 0.16f))) }
@@ -262,13 +262,13 @@ private fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind
 }
 
 /** 最後一塊：這一區的小貓，找不到就許願。小貓會慢慢呼吸 */
-@Composable fun Kitten(w: Browse.Wish, sheen: Sheen, mod: Modifier = Modifier, go: () -> Unit) {
-    val edge = LocalEdges.current; val still = LocalStill.current; val seen = LocalSeen.current; val small = slimmer; val side = if (small) 258.dp else 292.dp; val breath = remember { Animatable(0f) }; val pics = LocalPics.current
-    LaunchedEffect(still, seen) { if (!still && seen) while (true) { breath.animateTo(1f, tween(2000, easing = EaseInOutSine)); breath.animateTo(0f, tween(2000, easing = EaseInOutSine)) } }
+@Composable fun Kitten(w: Browse.Wish, sheen: Sheen, mod: Modifier = Modifier, on: (() -> Float)? = null, go: () -> Unit) {
+    val edge = LocalEdges.current; val still = LocalStill.current; val seen = LocalSeen.current; val small = slimmer; val side = if (small) 258.dp else 292.dp; val pics = LocalPics.current
+    val breath = if (still || !seen) null else rememberInfiniteTransition("breath").animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = EaseInOutSine), RepeatMode.Reverse), label = "breath")          // 坐在那裡輕輕呼吸：看得到的時候才動
     val im = produceState(pics.ready(w.src, 720), w.src) { value = pics.ready(w.src, 720) ?: pics.load(w.src, 720) }.value
-    CompositionLocalProvider(LocalTint provides sheen.text) { Box(mod.fillMaxWidth().height((if (small) 360.dp else 392.dp) + edge.bottom).background(sheen.soft)) {
-        if (im != null) androidx.compose.foundation.Image(im, null, Modifier.offset(if (small) (-34).dp else (-36).dp, 4.dp).size(side).graphicsLayer { val t = breath.value; translationY = -0.6.dp.toPx() * t; scaleX = 1 + 0.012f * t; scaleY = scaleX; transformOrigin = TransformOrigin(0.56f, 0.8f) }, filterQuality = FilterQuality.High)
-        Column(Modifier.padding(start = if (small) 184.dp else 206.dp, end = 14.dp, top = if (small) 54.dp else 62.dp)) {
+    CompositionLocalProvider(LocalTint provides sheen.text) { Box(mod.fillMaxWidth().height((if (small) 360.dp else 392.dp) + edge.bottom).background(sheen.soft).then(if (on == null) Modifier else Modifier.drawBehind { val s = 12.dp.toPx(); drawRect(Brush.verticalGradient(listOf(0.15f, 0.07f, 0.02f, 0f).map { hex("#46180e").copy(alpha = it) }, 0f, s), size = Size(size.width, s)) })) {
+        if (im != null) androidx.compose.foundation.Image(im, null, Modifier.offset(if (small) (-34).dp else (-36).dp, 4.dp).size(side).then(if (on == null) Modifier else Modifier.graphicsLayer { val p = moved(on(), 0, 640, DROP); if (p < 0.66f) { val q = p / 0.66f; alpha = q; translationY = (120 - 127 * q) * density; scaleX = 0.92f + 0.092f * q } else { val q = (p - 0.66f) / 0.34f; translationY = -7 * (1 - q) * density; scaleX = 1.012f - 0.012f * q }; scaleY = scaleX }).graphicsLayer { val t = breath?.value ?: 0f; translationY = -0.6.dp.toPx() * t; scaleX = 1 + 0.012f * t; scaleY = scaleX; transformOrigin = TransformOrigin(0.56f, 0.8f) }, filterQuality = FilterQuality.High)
+        Column((if (on == null) Modifier else Modifier.rising(on, 180)).padding(start = if (small) 184.dp else 206.dp, end = 14.dp, top = if (small) 54.dp else 62.dp)) {
             Title(w.title, if (small) 24 else 26); T(w.text, tNote.sized(14.sp).loose(1.5), mod = Modifier.padding(top = 9.dp, bottom = 17.dp))
             Box(Modifier.heightIn(min = 46.dp).press(run = go).background(hex("#fffdfa"), CircleShape).border(0.7.dp, hex("#46180e").copy(alpha = 0.12f), CircleShape).padding(horizontal = 24.dp), Alignment.Center) { T(w.go, tWord.bold, hex("#241712"), max = 1) }
         }

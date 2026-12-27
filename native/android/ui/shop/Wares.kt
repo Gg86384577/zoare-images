@@ -30,7 +30,7 @@ val slimmer: Boolean @Composable @ReadOnlyComposable get() = LocalRoom.current <
 @Composable @ReadOnlyComposable fun thin(size: Number) = cutOf("thin", size).copy(letterSpacing = 0.03.em)
 @Composable @ReadOnlyComposable fun play(size: Number) = cutOf("play", size)
 /** 小字的行高照字的大小算 */
-private fun line(size: Number, tall: Number) = tNote.sized(size.toFloat().sp).copy(lineHeight = tall.toFloat().sp)
+private fun line(size: Number, tall: Number) = tNote.medium.sized(size.toFloat().sp).copy(lineHeight = tall.toFloat().sp)
 
 /** 顏色的小圓點。c 有兩個色碼的（上半身、袖子不同色）一邊一半 */
 @Composable fun ClothDot(c: String, size: Dp = 12.dp, mod: Modifier = Modifier) = Canvas(mod.size(size)) {
@@ -46,16 +46,19 @@ private fun line(size: Number, tall: Number) = tNote.sized(size.toFloat().sp).co
     val small = slimmer; val loose = LocalDensity.current.fontScale > 1.12f; val n = cost.n
     val say = if (n == null) cost.words ?: "" else (what?.let { "$it " } ?: "") + nt(n) + (cost.vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
     // 高度寫死：對齊底線的一排字，先估的高度會比真的矮一點，卡片最下面那行字就會被切掉
-    val tall = with(LocalDensity.current) { 27.sp.toDp() }
-    @Composable fun money(at: Modifier) = Row(at.height(tall)) {
+    val tall = with(LocalDensity.current) { (if (thin) 27.sp else 21.sp).toDp() }
+    @Composable fun money(at: Modifier) = if (!thin) Row(at) {
+        val big = if (small) size - 1 else size                                 // 代購：「含代買 NT$ 460」寫成平平的一行；其他的 NT$ 貼在數字左上角
+        if (what == null) Yen(n ?: 0, big, 12, false, color, Modifier.alignByBaseline()) else { T(what, line(13, 20).semi, color, Modifier.alignByBaseline().padding(end = 5.dp), max = 1); T("NT$", slim(13), Soft, Modifier.alignByBaseline().padding(end = 3.dp), max = 1); T(comma(n ?: 0), cutOf("fat", big).copy(letterSpacing = (-0.012).em), color, Modifier.alignByBaseline().offset(y = 1.5.dp), max = 1) }
+    } else Row(at.height(tall)) {
         if (what != null) T(what, line(13, 20).semi, color, Modifier.alignByBaseline().padding(end = 5.dp), max = 1)
-        T("NT$", line(if (thin) 11.5 else 12, 18).medium, color, Modifier.alignByBaseline().padding(end = 2.dp), max = 1)
-        T(comma(n ?: 0), cutOf(if (thin) "play" else "fat", if (small) size - 1 else size), color, Modifier.alignByBaseline(), max = 1)
+        T("NT$", line(11.5, 18).medium, color, Modifier.alignByBaseline().padding(end = 2.dp), max = 1)
+        T(comma(n ?: 0), cutOf("play", if (small) size - 1 else size), color, Modifier.alignByBaseline(), max = 1)
     }
     @Composable fun vip(at: Modifier) { cost.vip?.let { T("VIP ${nt(it)}", line(if (small) 12 else 12.5, 18).medium.even, Bark, at, max = 1, shrink = 0.85f) } }
     Box(mod.heightIn(min = tall).clearAndSetSemantics { contentDescription = say }, Alignment.CenterStart) {
         if (n == null) T(cost.words ?: "", if (thin) thin(16) else cutOf("song", 17), if (thin) Bark else color, max = 1)
-        else if (loose) Column { money(Modifier); vip(Modifier) } else Row(horizontalArrangement = Arrangement.spacedBy(if (small) 6.dp else 8.dp)) { money(Modifier.alignByBaseline()); vip(Modifier.alignByBaseline()) }
+        else if (loose) Column { money(Modifier); vip(Modifier) } else Row(if (thin) Modifier else Modifier.height(tall), horizontalArrangement = Arrangement.spacedBy(if (small) 6.dp else 8.dp)) { money(Modifier.alignByBaseline()); vip(Modifier.alignByBaseline()) }
     }
 }
 
@@ -83,25 +86,25 @@ private fun line(size: Number, tall: Number) = tNote.sized(size.toFloat().sp).co
 }
 @Composable private fun ColumnScope.WareText(c: Card) {
     c.time?.let { WhenLine(it, line(13, 19).semi.even, if (c.gone) Soft else Late, Modifier.padding(bottom = 2.dp)) }
-    Named0(c, line(15, 22).semi, hex("#241712"), least = 44.dp)
+    val lean = c.badge.t.isEmpty(); Named0(c, line(15, 22).semi, hex("#241712"), least = if (lean) 0.dp else 44.dp); if (lean) Spacer(Modifier.weight(1f))
     if (c.line == "daigou" && c.price.n != null) { CostLine(c.price, false, 22f, Modifier.padding(top = 7.dp), c.what, if (c.price.fee != null) FeeBlue else hex("#241e1a")); c.say?.let { T(it, line(13, 20), Soft, Modifier.padding(top = 1.dp)) } }
     else {
         CostLine(c.price, false, 22f, Modifier.padding(top = 7.dp))
-        if (c.line != "daigou") Row(Modifier.padding(top = 3.dp)) { val s = line(13, 19).medium; T(c.badge.t + if (c.meta != null || c.end != null) "・" else "", s, Soft, max = 1); if (c.end != null) Countdown(c.end, "剩 ", s.semi, Late) else if (c.meta != null) T(c.meta, s, Soft, max = 2) }
+        if (c.line != "daigou" && !lean) Row(Modifier.padding(top = 3.dp)) { val s = line(13, 19).medium; T(c.badge.t + if (c.meta != null || c.end != null) "・" else "", s, Soft, max = 1); if (c.end != null) Countdown(c.end, "剩 ", s.semi, Late) else if (c.meta != null) T(c.meta, s, Soft, max = 2) }
         if (c.line != "daigou" && c.size != null) T(c.size, line(13, 19).medium, Soft, max = 1)
     }
 }
 /** 照字面寫，或是會跳的倒數 */
-@Composable fun WhenLine(t: Card.Time, style: androidx.compose.ui.text.TextStyle, color: Color, mod: Modifier = Modifier) { val end = t.at; if (end == null) T(t.text ?: "", style, color, mod, max = 1) else { val s = leftText(end, ticking(), t.lead ?: ""); T(if (s == "已結單") t.done ?: s else s, style, color, mod, max = 1) } }
-@Composable private fun GoodCard(c: Card, spot: String, mod: Modifier) = CardLink(c, spot, mod) { Column(Modifier.fillMaxSize()) { WareTile(c, spot, c.line == "daigou", Modifier.fillMaxWidth()); Column(Modifier.fillMaxWidth().padding(top = 11.dp)) { WareText(c) } } }
+@Composable fun WhenLine(t: Card.Time, style: androidx.compose.ui.text.TextStyle, color: Color, mod: Modifier = Modifier) { val end = t.at; if (end == null) T(t.text ?: "", style, color, mod, max = 1) else { val s = leftText(end, ticking(), t.lead ?: ""); T(if (s == "已結單") t.done ?: s else s + (t.tail ?: ""), style, color, mod, max = 1) } }
+@Composable private fun GoodCard(c: Card, spot: String, mod: Modifier) = CardLink(c, spot, mod) { Column(Modifier.fillMaxSize()) { WareTile(c, spot, c.line == "daigou", Modifier.fillMaxWidth()); Column(Modifier.fillMaxWidth().weight(1f).padding(top = 11.dp)) { WareText(c) } } }
 /** 單數的最後一個：自己佔一整排，圖在左、字在右，旁邊不要空一塊 */
-@Composable private fun LoneCard(c: Card, spot: String) = CardLink(c, spot, Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) { WareTile(c, spot, c.line == "daigou", Modifier.weight(1f)); Column(Modifier.weight(1f)) { WareText(c) } } }
+@Composable private fun LoneCard(c: Card, spot: String) = CardLink(c, spot, Modifier.fillMaxWidth()) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { WareTile(c, spot, c.line == "daigou", Modifier.weight(1f)); Column(Modifier.weight(1f)) { WareText(c) } } }
 
-/** 兩個一排：同一排的價格對齊。side＝左右留多少（外面已經留了就給 0） */
-@Composable fun WareRow(two: List<Card>, spot: String, side: Dp = if (two[0].line == "women") 14.dp else Side) {
-    val women = two[0].line == "women"; if (!women && two.size == 1) return Box(Modifier.padding(horizontal = side)) { LoneCard(two[0], spot) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = side).height(IntrinsicSize.Max), Arrangement.spacedBy(if (women) 10.dp else 12.dp)) {
-        for (c in two) if (women) DressCard(c, spot, Modifier.weight(1f).fillMaxHeight()) else GoodCard(c, spot, Modifier.weight(1f).fillMaxHeight())
+/** 兩個一排：同一排的價格對齊。side＝左右留多少（外面已經留了就給 0）；come＝第幾個怎麼浮上來（首頁往下滑的時候） */
+@Composable fun WareRow(two: List<Card>, spot: String, side: Dp = if (two[0].line == "women") (if (slimmer) 10.dp else 14.dp) else if (slimmer) 16.dp else Side, come: ((Int) -> Modifier)? = null) {
+    val women = two[0].line == "women"; val small = slimmer; if (!women && two.size == 1) return Box(Modifier.padding(horizontal = side).then(come?.invoke(0) ?: Modifier)) { LoneCard(two[0], spot) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = side).height(IntrinsicSize.Max), Arrangement.spacedBy(if (women) (if (small) 8.dp else 10.dp) else if (small) 10.dp else 12.dp)) {
+        two.forEachIndexed { i, c -> val at = Modifier.weight(1f).fillMaxHeight().then(come?.invoke(i) ?: Modifier); if (women) DressCard(c, spot, at) else GoodCard(c, spot, at) }
         if (two.size == 1) Spacer(Modifier.weight(1f))
     }
 }
