@@ -8,7 +8,11 @@ browse-w   | -signed -do '[["line",{"line":"women"}]]' -screen browse | 3
 browse-d   | -signed -do '[["line",{"line":"daigou"}]]' -screen browse | 2
 browse-q   | -signed -screen browse -params '{"q":"沒有這個東西"}' | 1
 product    | -signed -screen product -params '{"id":"p046"}' | 4
+product-size | -signed -screen product -params '{"id":"p070"}' | 4
+product-lot | -signed -screen product -params '{"id":"p031"}' | 4
 dproduct   | -signed -screen dproduct -params '{"id":"d02"}' | 4
+dproduct-one | -signed -screen dproduct -params '{"id":"d01"}' | 3
+dproduct-wait | -signed -screen dproduct -params '{"id":"d04"}' | 2
 wproduct   | -signed -screen wproduct -params '{"id":"w09"}' | 4
 wproduct-t | -signed -screen wproduct -params '{"id":"w01"}' | 4
 cart       | -signed -do '[["cartAdd",{"id":"p031","qty":6}],["cartAdd",{"id":"p079","qty":12}]]' -screen cart | 3

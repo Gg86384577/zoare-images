@@ -10,12 +10,12 @@ struct ZoButton: ButtonStyle {
 
     func makeBody(configuration c: Configuration) -> some View {
         c.label
-            .font(tall ? .body.weight(.bold) : .subheadline.weight(.bold))
+            .font((!tall ? Font.subheadline : Here.mall ? Font.callout : Font.body).weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, Here.mall ? (tall ? 24 : 20) : tall ? 22 : 18)
+            .padding(.horizontal, tall ? (Here.mall ? 24 : 22) : 18)
             .frame(minWidth: least, maxWidth: wide ? .infinity : nil, minHeight: tall ? (Here.mall ? 52 : 54) : 44)
-            .foregroundStyle(!on ? Color.ink2 : kind == .ink || kind == .stamp ? .paper : .ink)
-            .background { shape.fill(on || kind == .ghost ? fill : .shelf2) }          // 還不能按：實心的灰，字照樣看得清楚（寫的是還差什麼）
+            .foregroundStyle(!on ? (Here.mall ? Color.ink3 : .ink2) : kind == .ink || kind == .stamp ? .paper : .ink)
+            .background { shape.fill(on || kind == .ghost ? fill : Here.mall ? Color.ink.opacity(0.055) : .shelf2) }          // 還不能按：淡淡的灰，字照樣看得清楚（寫的是還差什麼）
             .overlay { if kind == .ghost { shape.stroke(Color.hair2, lineWidth: 1) } }
             .contentShape(shape)
             .scaleEffect(c.isPressed ? 0.965 : 1)
@@ -53,7 +53,7 @@ struct Chip: View {
                 Text(text).lineLimit(1)
                 if more { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)) }
             }
-            .font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 40)
+            .modifier(ChipWord(on: on)).padding(.horizontal, Here.mall ? 14 : 15).frame(minHeight: Here.mall ? 34 : 40)
             .foregroundStyle(on ? Color.paper : .ink)
             .background { Capsule().fill(on ? Color.ink : .shelf) }
             .frame(minHeight: 44).contentShape(Rectangle())
@@ -64,15 +64,21 @@ struct Chip: View {
     }
 }
 
+/// 選項上的字：商城小一點（14），選到的粗一點
+private struct ChipWord: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { if Here.mall { content.plain(14, on ? .bold : .semibold) } else { content.font(.subheadline.weight(.semibold)) } }
+}
+
 /// 加減數量：照訂購單位跳。長按會一直加
 struct Counter: View {
     let n: Int, unit: String, minus: Bool, plus: Bool
-    var tall: CGFloat = 54, each = "組", of = "", back = Color.shelf          // each＝一次加減的是什麼、of＝哪一樣（一頁有好幾個的時候，旁白才知道在講誰）
+    var tall: CGFloat = Here.mall ? 52 : 54, each = "組", of = "", back = Color.shelf          // each＝一次加減的是什麼、of＝哪一樣（一頁有好幾個的時候，旁白才知道在講誰）
     let change: (Int) -> Void        // -1｜+1
     var body: some View {
         HStack(spacing: 0) {
             side("minus", minus, "少一\(each)") { change(-1) }
-            Text("\(n)").fat(Here.mall ? 20 : 22).contentTransition(.numericText(value: Double(n))).frame(minWidth: Here.mall ? 34 : 40).animation(.slap, value: n)
+            Text("\(n)").fat(!Here.mall ? 22 : tall > 48 ? 24 : 21).contentTransition(.numericText(value: Double(n))).frame(minWidth: Here.mall && tall < 48 ? 34 : 40).animation(.slap, value: n)
             side("plus", plus, "多一\(each)") { change(1) }
         }
         .frame(height: tall)
@@ -82,7 +88,7 @@ struct Counter: View {
         .accessibilityAdjustableAction { d in if d == .increment, plus { change(1) } else if d == .decrement, minus { change(-1) } }
     }
     private func side(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: icon).font(.system(size: 16, weight: .bold)).frame(width: 46, height: tall).contentShape(Rectangle()) }
+        Button(action: run) { Image(systemName: icon).font(.system(size: Here.mall ? 15 : 16, weight: Here.mall ? .medium : .bold)).frame(width: Here.mall ? 44 : 46, height: tall).contentShape(Rectangle()) }
             .buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.3).accessibilityLabel(say)
     }
 }

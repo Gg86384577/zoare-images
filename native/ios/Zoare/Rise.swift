@@ -70,41 +70,7 @@ extension View {
     func dropping(_ t: Double, at: Double = 0) -> some View { modifier(Dropping(t: t, at: at)) }
 }
 
-// MARK: 字
-
-/// 字照網頁版排：幾點、一行多高（多出來的上下各分一半，跟瀏覽器一樣）。跟著手機的「文字大小」一起放大
-struct Leaded: ViewModifier {
-    enum Kind { case word(Font.Weight), song, thin, heavy, play, fat }   // 手機本來的字、明體、細明體、最粗的明體（封面的品名）、女裝的數字、粗胖的數字
-    let kind: Kind
-    @ScaledMetric private var size: CGFloat
-    @ScaledMetric private var tall: CGFloat
-    init(_ kind: Kind, _ size: CGFloat, _ tall: CGFloat) {
-        self.kind = kind
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
-        _tall = ScaledMetric(wrappedValue: tall, relativeTo: .body)
-    }
-    func body(content: Content) -> some View {
-        let extra = tall - size * own
-        content.font(font).lineSpacing(max(0, extra)).padding(.vertical, extra / 2)
-    }
-    private var font: Font {
-        switch kind {
-        case .word(let w): .system(size: size, weight: w)
-        case .song: .custom("ZOSong-Bold", fixedSize: size)
-        case .thin: .custom("ZOSong-Medium", fixedSize: size)
-        case .heavy: .custom("ZOMing-Black", fixedSize: size)
-        case .play: .custom("ZOPlay-Medium", fixedSize: size)
-        case .fat: .custom("ZOFat-Regular", fixedSize: size)
-        }
-    }
-    /// 這個字自己的一行有多高（字級的幾倍）
-    private var own: CGFloat { switch kind { case .word: 1.193; case .song, .thin, .heavy: 1.437; case .play: 1.333; case .fat: 1.349 } }
-}
-extension View {
-    /// 小字平常是 500 的粗細
-    func leaded(_ size: CGFloat, _ tall: CGFloat, _ weight: Font.Weight = .medium) -> some View { modifier(Leaded(.word(weight), size, tall)) }
-    func leaded(_ kind: Leaded.Kind, _ size: CGFloat, _ tall: CGFloat) -> some View { modifier(Leaded(kind, size, tall)) }
-}
+// MARK: 價格
 
 /// 價格：小小的 NT$ 貼在數字的左上角（網頁版的 .pr）。旁邊的字要對齊 NT$ 的底線，所以對外說的底線是 NT$ 那一條
 struct Yen: View {

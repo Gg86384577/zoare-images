@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor enum Room {
     static let slim = UIScreen.main.bounds.width < 375
     static let rim: CGFloat = slim ? 16 : 20                // 兩邊留多少
+    static let stage = min(360, max(272, UIScreen.main.bounds.height * 0.42))          // 商品頁的大圖多高
 }
 
 /// 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的

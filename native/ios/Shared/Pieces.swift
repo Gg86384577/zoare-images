@@ -107,9 +107,9 @@ struct Part<C: View>: View {
     @ViewBuilder let content: C
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) { Text(title).ming(23).accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if let side { Text(side).font(.note).foregroundStyle(Color.ink2) } }
-                if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
+            VStack(alignment: .leading, spacing: Here.mall ? 0 : 3) {
+                HStack(alignment: .firstTextBaseline) { Text(title).topic().accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if let side { Text(side).remark() } }
+                if let sub { Text(sub).remark() }
             }
             content
         }
@@ -413,15 +413,20 @@ struct Seg: View {
 struct Choice: View {
     let title: String, text: String?, on: Bool
     let run: () -> Void
+    private let shape = RoundedRectangle(cornerRadius: Here.mall ? Round.field : Round.tile, style: .continuous)
     var body: some View {
         Button(action: run) {
-            VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } }
-                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(15)
-                .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
-                .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
-                .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 21)).padding(11).transition(.scale(scale: 0.3).combined(with: .opacity)) } }
+            words.multilineTextAlignment(.leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 13 : 15)
+                .background { shape.fill(Color.paper) }
+                .overlay { shape.strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
+                .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: Here.mall ? 18 : 21)).padding(Here.mall ? 12 : 11).transition(.scale(scale: 0.3).combined(with: .opacity)) } }
         }
         .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    @ViewBuilder private var words: some View {
+        if Here.mall { VStack(alignment: .leading, spacing: 3) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink).padding(.trailing, on ? 24 : 0) } } }
+        else { VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } } }
     }
 }
 /// 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對
@@ -475,19 +480,23 @@ struct FiveBox: View {
 }
 /// 排不下就換行（一顆一顆的選項）
 struct Flow: Layout {
-    var gap: CGFloat = 8, line: CGFloat? = nil          // line＝上下兩排隔多開（沒寫就跟左右一樣）
+    var gap: CGFloat = 8, line: CGFloat? = nil, middle = false          // line＝上下兩排隔多開（沒寫就跟左右一樣）、middle＝同一排高高低低的對齊中間
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { spots(subviews, proposal.width ?? 320).size }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (v, p) in zip(subviews, spots(subviews, b.width).at) { v.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), anchor: .topLeading, proposal: .unspecified) }
+        for (v, p) in zip(subviews, spots(subviews, b.width).at) { v.place(at: CGPoint(x: b.minX + p.minX, y: b.minY + p.minY), anchor: .topLeading, proposal: ask(v, b.width)) }
     }
-    private func spots(_ views: Subviews, _ width: CGFloat) -> (size: CGSize, at: [CGPoint]) {
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0, at: [CGPoint] = []
+    /// 一個就比一整排還寬的：給它一整排，讓它自己換行、縮短
+    private func ask(_ v: LayoutSubview, _ width: CGFloat) -> ProposedViewSize { v.sizeThatFits(.unspecified).width > width ? ProposedViewSize(width: width, height: nil) : .unspecified }
+    private func spots(_ views: Subviews, _ width: CGFloat) -> (size: CGSize, at: [CGRect]) {
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0, at: [CGRect] = [], first = 0
+        func settle() { if middle { for i in first..<at.count { at[i].origin.y += (row - at[i].height) / 2 } }; first = at.count }
         for v in views {
-            let s = v.sizeThatFits(.unspecified)
-            if x > 0, x + s.width > width { x = 0; y += row + (line ?? gap); row = 0 }
-            at.append(CGPoint(x: x, y: y))
+            let s = v.sizeThatFits(ask(v, width))
+            if x > 0, x + s.width > width { settle(); x = 0; y += row + (line ?? gap); row = 0 }
+            at.append(CGRect(origin: CGPoint(x: x, y: y), size: s))
             x += s.width + gap; row = Swift.max(row, s.height); wide = Swift.max(wide, x - gap)
         }
+        settle()
         return (CGSize(width: Swift.min(wide, width), height: y + row), at)
     }
 }

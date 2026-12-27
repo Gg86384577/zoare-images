@@ -60,25 +60,31 @@ struct Countdown: View {
     }
 }
 
-/// 翻頁鐘：04 時 59 分 57 秒，一個數字一格，跳的時候往下翻
+/// 翻頁鐘：04 時 59 分 57 秒，一個數字一格、中間一條摺線，跳的時候往下翻
 struct FlipClock: View {
     let end: Double
     var size: CGFloat = 20, word: String?, box = Color.paper      // box＝一格的底色：放在色塊上是白的，放在白底上是淡灰的
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { t in
-            HStack(spacing: 5) {
-                ForEach(Self.parts(end, t.date), id: \.u) { p in
-                    HStack(spacing: 2) { ForEach(Array(p.n.enumerated()), id: \.offset) { _, c in digit(String(c)) } }
-                    Text(p.u).font(.caption.weight(.semibold))
+            HStack(spacing: 11) {
+                HStack(spacing: 7) {
+                    ForEach(Self.parts(end, t.date), id: \.u) { p in
+                        HStack(alignment: .bottom, spacing: 2) {
+                            ForEach(Array(p.n.enumerated()), id: \.offset) { _, c in digit(String(c)) }
+                            Text(p.u).leaded(12, 14.4, .semibold).padding(.leading, 1).padding(.bottom, 1)
+                        }
+                    }
                 }
-                if let word { Text(word).font(.subheadline.weight(.bold)).padding(.leading, 3) }
+                if let word { Text(word).leaded(13, 20.15, .bold) }
             }
+            .lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(Countdown.text(end, .now, "結單倒數 "))
     }
     private func digit(_ d: String) -> some View {
-        Text(d).fat(size).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
-            .frame(width: size * 0.86, height: size * 1.36)
+        Text(d).font(.cut("fat", size)).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
+            .frame(width: size, height: size * 1.42)
+            .overlay { Rectangle().fill(Color.ink.opacity(0.08)).frame(height: 1) }
             .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(box).shadow(color: .ink.opacity(box == .paper ? 0.08 : 0), radius: 2, y: 1) }
     }
     struct Part { var n: String, u: String }
@@ -93,15 +99,16 @@ struct Head: View {
     let title: String
     var sub: String?, more: String?, go: (() -> Void)?
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).ming(23).accessibilityAddTraits(.isHeader)
-                if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: Here.mall ? 0 : 3) {
+                Text(title).topic().accessibilityAddTraits(.isHeader)
+                if let sub { Text(sub).remark() }
             }
-            Spacer(minLength: 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // 按得到的範圍高 44，位子只佔一行字
             if let more, let go {
-                Button(action: go) { HStack(spacing: 3) { Text(more); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) }.font(.note.weight(.medium)).foregroundStyle(Color.ink2).frame(minHeight: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.card)
+                Button(action: go) { HStack(spacing: 3) { Text(more).remark().fontWeight(.semibold); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Color.ink2).lineLimit(1).fixedSize().padding(.vertical, 12.6).frame(minWidth: 44, alignment: .trailing).contentShape(Rectangle()) }
+                    .buttonStyle(.card).padding(.vertical, -12.6)
             }
         }
     }
@@ -143,13 +150,14 @@ struct SpecRow<V: View>: View {
     let k: String
     @ViewBuilder let v: V
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(k).font(.note).foregroundStyle(Color.ink2).frame(width: 66, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: Here.mall ? 10 : 14) {
+            key.foregroundStyle(Color.ink2).frame(width: Here.mall ? 76 : 66, alignment: .leading)
             v.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 12).overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
+        .padding(.vertical, Here.mall ? 11 : 12).overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
         .accessibilityElement(children: .combine)
     }
+    @ViewBuilder private var key: some View { if Here.mall { Text(k).leaded(13, 19.5) } else { Text(k).font(.note) } }
 }
 
 /// 跳出來的一句話：玻璃膠囊，可以帶一顆按鈕，往下滑就收掉
