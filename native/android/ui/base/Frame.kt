@@ -192,7 +192,7 @@ val LocalTab = compositionLocalOf { "" }
 /** 一打開就要開哪一張面板（通知帶過來的、拍照用的）：輪到這一頁在畫面上的時候拿走 */
 @Composable fun Opens(run: (String) -> Unit) { val shell = LocalShell.current; val seen = LocalSeen.current; val go by rememberUpdatedState(run); LaunchedEffect(shell.panel, seen) { if (seen && shell.panel.isNotEmpty()) { val p = shell.panel; shell.panel = ""; go(p) } } }
 /** 下面那條按鈕有多高（從螢幕最底下算起，含鍵盤）：跳出來的那句話停在它上面，不會蓋住要按的東西 */
-@Composable fun Lifts(high: Dp) { val shell = LocalShell.current; if (LocalSeen.current) DisposableEffect(high) { shell.lift = high; onDispose { shell.lift = 0.dp } } }
+@Composable fun Lifts(high: Dp) { val shell = LocalShell.current; val me = remember { Any() }; if (LocalSeen.current) DisposableEffect(high) { shell.lifts[me] = high; onDispose { shell.lifts.remove(me) } } }
 /** 浮在最下面的那一條：左邊兩行字、右邊一顆按鈕，一片圓圓的玻璃 */
 @Composable fun FloatBar(left: @Composable ColumnScope.() -> Unit, right: @Composable () -> Unit) = H(10, Modifier.fillMaxWidth().padding(horizontal = 14.dp).glass(CircleShape).padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, content = left); right()

@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.serialization.DeserializationStrategy
@@ -81,7 +82,7 @@ data class SignIn(val way: String, val want: String = "in")
     /** 分頁現在露出來的那一頁是哪一張紙（Frame 的 Wears） */
     var wear by mutableStateOf("cover")
     /** 現在這一頁下面那條按鈕有多高（Lifts 記的）：跳出來的那句話要停在它上面 */
-    var lift by mutableStateOf(0.dp)
+    val lifts = mutableStateMapOf<Any, Dp>(); val lift: Dp get() = lifts.values.maxOrNull() ?: 0.dp
     /** 每張卡片的照片現在在畫面的哪裡：點進去的時候從那裡長大 */
     val spots = HashMap<String, Rect>()
 

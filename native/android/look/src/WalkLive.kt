@@ -36,7 +36,7 @@ internal val LIVES = listOf(
         val was = sent(); busy(); tap("送出訂單"); tap("送出訂單"); free(); since(); see("收到了", secs = 40); lap("女裝：按送出到看得到「收到了」"); check(sent() - was == 1, "連按兩下，送了 ${sent() - was} 次"); tap("看訂單"); see("進度紀錄"); tap("取消這張訂單"); see("先留著"); tap("取消訂單"); see("已取消", "這張訂單取消了", secs = 20)
     },
     Trip("連線：代購") {
-        home(); tap("逛逛"); tap("各國代購"); see("代購費"); tap("9090 × ちいかわ Fleece Zip Hoodie"); see("運費到貨後再補"); tap("多一個 ブラック／黑"); see("加入代購（1 件）"); tap("加入代購（1 件）"); see("已加入代購 1 個"); tap("去看看"); see("去結帳"); tap("去結帳"); see("下單前先看", "這裡只收「代購費」"); tap("我看過了")
+        home(); tap("逛逛"); tap("各國代購"); see("代購費"); tap("9090 × ちいかわ Fleece Zip Hoodie"); see("先選款式和數量"); tap("多一個 ブラック／黑"); see("加入代購（1 件）", "運費到貨後再補"); tap("加入代購（1 件）"); see("已加入代購 1 個"); tap("去看看"); see("去結帳"); tap("去結帳"); see("下單前先看", "這裡只收「代購費」"); tap("我看過了")
         server("/__down?ms=2500"); tap("送出訂單"); Thread.sleep(400); pass(400); see("系統忙線中，等幾秒再試一次"); check(!has("收到了"), "伺服器壞掉，怎麼會說收到了"); Thread.sleep(2600)
         since(); tap("送出訂單"); see("收到了", secs = 40); lap("好了再按一次到看得到「收到了」"); see("各國代購・1 樣・1 件", "NT$404")
     },
@@ -59,6 +59,6 @@ internal val LIVES = listOf(
         see("使用 Google 登入", secs = 30); check(!has("陳小華"), "刪掉了，名字還在"); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開") { desk.opened.isNotEmpty() }; check(desk.opened.last() == "$SITE/app/privacy", "打開的不是隱私權政策：${desk.opened}")
     },
     Trip("連線：用 LINE 登入的 VIP") {
-        see("使用 LINE 登入", secs = 30); tap("使用 LINE 登入"); home(); see("NT$261"); tap("我的"); see("小安", "VIP", "不用湊總件數", "全部訂單 0 張"); tap("我的商城"); see("開一家", "第 1 步，共 3 步", "店名")
+        see("使用 LINE 登入", secs = 30); tap("使用 LINE 登入"); home(); tap("看商品"); see("你的 VIP 價", "比原價"); back(); tap("我的"); see("小安", "VIP", "不用湊總件數", "全部訂單 0 張"); tap("我的商城"); see("開一家", "第 1 步，共 3 步", "店名")
     },
 )

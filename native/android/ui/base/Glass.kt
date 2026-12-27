@@ -53,4 +53,4 @@ fun Modifier.glass(shape: Shape, milk: Float = 0.68f, lift: Dp = 14.dp, tint: Co
         }
     }
 }
-private val FAINT = Color(0x172D1E14); private val DROP0 = Color(0x4714110F); private val VIVID = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) })
+private val FAINT = Color(0x172D1E14); private val DROP0 = Color(0x4714110F); private val VIVID by lazy { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.5f) }) }
