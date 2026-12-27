@@ -141,10 +141,10 @@ struct TotalRow: View {
 }
 /// 有底線的小按鈕（怎麼算、看每一組）
 struct UnderLink: View {
-    let text: String
+    let text: String, size: CGFloat, weight: Font.Weight
     let run: () -> Void
-    init(_ text: String, run: @escaping () -> Void) { self.text = text; self.run = run }
-    var body: some View { Button(action: run) { Text(text).font(.subheadline.weight(.bold)).underline().frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }
+    init(_ text: String, size: CGFloat = 15, weight: Font.Weight = .bold, run: @escaping () -> Void) { self.text = text; self.size = size; self.weight = weight; self.run = run }
+    var body: some View { Button(action: run) { Text(text).plain(size, weight).underline().lineLimit(1).frame(minHeight: 44).padding(.horizontal, 6).contentShape(Rectangle()) }.buttonStyle(.card).padding(.horizontal, -6) }
 }
 /// 圖示＋兩行字＋箭頭的一列
 struct IconRow: View {

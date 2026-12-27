@@ -16,7 +16,7 @@ private struct Blocked: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         Paged(title: "結帳", page: "lemon", big: "這張單還不能送出") {
-            VStack(alignment: .leading, spacing: 8) { ForEach(list, id: \.self) { Text($0).font(.body) } }.padding(.top, 12)
+            VStack(alignment: .leading, spacing: 8) { ForEach(list, id: \.self) { Clean($0).plain(17).lineSpacing(5).fixedSize(horizontal: false, vertical: true) } }.padding(.top, 12)
             Button("回購物車調整") { shell.toTab("cart") }.buttonStyle(.ink).padding(.top, 20)
         } rest: { EmptyView() }
     }
@@ -44,8 +44,8 @@ private struct CheckoutBody: View {
     private var total: Int { f.total - cut }
 
     var body: some View {
-        Paged(title: "結帳", page: "sky", jump: $jump) {
-            StepBars(at: 2).padding(.top, 16)
+        Paged(title: "結帳", page: f.line, jump: $jump) {
+            StepBars(at: 2).padding(.top, 14)
             if let t = trouble { troubleBox(t).id("trouble") }
             detail.padding(.top, 18)
         } rest: {
@@ -55,7 +55,7 @@ private struct CheckoutBody: View {
             if let c = f.credit { credit(c).id("s2") }
             when.id("s3")
         }
-        .dock { bar }
+        .dock(float: true) { bar.environment(\.light, f.line == "women") }
         .sensoryFeedback(.error, trigger: no)
         .onAppear { if vals.isEmpty { for x in f.fields { vals[x.id] = x.value; if x.bad == nil { good.insert(x.id) } }; trouble = why } }
         .onChange(of: at) { was, _ in if let was { Task { await tidy(was) } } }
@@ -65,38 +65,44 @@ private struct CheckoutBody: View {
 
     private func troubleBox(_ t: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(t, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 8) { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 15, weight: .semibold)).accessibilityHidden(true); Clean(t).plain(15, .semibold).lineSpacing(5).fixedSize(horizontal: false, vertical: true) }
             Button("回購物車調整") { shell.toTab("cart") }.buttonStyle(ZoButton(kind: .ghost))
         }
-        .padding(15).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(shell.theme["lemon"].soft) }.padding(.top, 16)
+        .padding(15).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(shell.theme["lemon"].soft) }.padding(.top, 14)
     }
+    /// 小圖、合計；下面一條可以打開看每一樣
     private var detail: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .bottom) {
-                MiniRow(minis: f.thumbs, side: 52, most: 3, fill: .white)
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 2) { Text("合計・不含運費").font(.note); Price(n: total, size: 38).minimumScaleFactor(0.7).lineLimit(1) }.accessibilityElement(children: .combine)
+            HStack(alignment: .bottom, spacing: 10) {
+                MiniRow(minis: f.thumbs, side: 52, most: 3, fill: .paper.opacity(0.55))
+                VStack(alignment: .trailing, spacing: 4) { Text("合計・不含運費").plain(13, .medium).foregroundStyle(Color.ink3).lineLimit(1); Price(n: total, size: 30).minimumScaleFactor(0.7) }.frame(maxWidth: .infinity, alignment: .trailing).accessibilityElement(children: .combine)
             }
+            .padding(.bottom, 14)
+            Hair(color: .ink.opacity(0.14))
             Button { withAnimation(.glide) { open.toggle() } } label: {
-                HStack { Text(f.head).font(.subheadline.weight(.bold)); Spacer(minLength: 8); Text(open ? "收起來" : "看每一樣").font(.note); Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)) }.frame(minHeight: 48).contentShape(Rectangle())
+                HStack(spacing: 8) { Text(f.head).plain(14, .semibold).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading); Text(open ? "收起來" : "看每一樣").plain(13, .medium).foregroundStyle(Color.ink3); Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)) }.frame(minHeight: 50).contentShape(Rectangle())
             }
             .buttonStyle(.card).accessibilityValue(open ? "已展開" : "已收合")
             if open {
-                VStack(spacing: 10) {
+                VStack(spacing: 14) {
                     ForEach(f.lines) { l in
-                        HStack(spacing: 11) { MiniTile(mini: l.thumb, side: 44, fill: .white); VStack(alignment: .leading, spacing: 1) { Text(l.name).font(.subheadline.weight(.semibold)).lineLimit(1); Text(l.text).font(.caption).lineLimit(2) }; Spacer(minLength: 6); Text(nt(l.n)).font(.fat(17)) }.accessibilityElement(children: .combine)
+                        HStack(spacing: 12) {
+                            MiniTile(mini: l.thumb, side: 44, fill: .paper.opacity(0.55))
+                            VStack(alignment: .leading, spacing: 1) { Clean(l.name).plain(14, .medium).lineLimit(1); Clean(l.text).plain(13, .medium).foregroundStyle(Color.ink3).lineLimit(2) }.frame(maxWidth: .infinity, alignment: .leading)
+                            Text(nt(l.n)).fat(20).lineLimit(1)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(.bottom, 12).transition(.opacity.combined(with: .move(edge: .top)))
+                .padding(.top, 4).padding(.bottom, 14).transition(.opacity.combined(with: .move(edge: .top)))
             }
-            Hair(color: .ink.opacity(0.14)).padding(.bottom, 4)
             ForEach(Array(f.money.enumerated()), id: \.offset) { _, m in row(m.first ?? "", m.last ?? "") }
             if cut > 0 { row("購物金折抵", "−\(nt(cut))").transition(.opacity) }
             if f.ships { row("運費", "出貨時才算") }
         }
         .animation(.glide, value: cut)
     }
-    private func row(_ k: String, _ v: String) -> some View { HStack { Text(k); Spacer(); Text(v).fontWeight(.bold) }.font(.subheadline).padding(.vertical, 5).accessibilityElement(children: .combine) }
+    private func row(_ k: String, _ v: String) -> some View { HStack(alignment: .firstTextBaseline, spacing: 12) { Text(k).plain(14).foregroundStyle(Color.ink3); Spacer(minLength: 0); Text(v).plain(14, .bold) }.padding(.vertical, 7).accessibilityElement(children: .combine) }
 
     // MARK: 要填的
 
@@ -118,11 +124,14 @@ private struct CheckoutBody: View {
     private func notes(_ n: Checkout.Notes) -> some View {
         Part(title: "下單前先看", sub: n.many) {
             ForEach(Array(n.list.enumerated()), id: \.offset) { _, r in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(r.name).font(.ming(17, .headline))
-                    ForEach(r.rules, id: \.self) { t in HStack(alignment: .firstTextBaseline, spacing: 9) { Circle().fill(Color.ink).frame(width: 4, height: 4).offset(y: -3); Text(t).font(.subheadline) } }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(r.name).ming(17, .headline).padding(.bottom, 8)
+                    ForEach(Array(r.rules.enumerated()), id: \.offset) { i, t in
+                        Hair(color: .hair2.opacity(0.7))
+                        Clean(t).plain(14).lineSpacing(5).fixedSize(horizontal: false, vertical: true).padding(.top, 9).padding(.bottom, i == r.rules.count - 1 ? 0 : 9)
+                    }
                 }
-                .padding(16).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.shelf) }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.shelf) }
             }
             Agree(text: "我看過了，同意以上注意事項", on: $agreed, miss: missed)
         }
@@ -131,44 +140,49 @@ private struct CheckoutBody: View {
         Part(title: "折抵") {
             if c.id != nil {
                 VStack(spacing: 10) { Choice(title: c.title ?? "", text: c.text, on: useCredit) { useCredit = true }; Choice(title: "這次先不用", text: nil, on: !useCredit) { useCredit = false } }
-            } else { Text(c.text).font(.subheadline) }
+            } else { Clean(c.text).plain(15).lineSpacing(5) }
             if let k = f.coupon {
                 HStack(spacing: 12) { coupon(k.dom, "國內"); coupon(k.intl, "國際") }
-                Text(k.text).font(.note).foregroundStyle(Color.ink2)
+                Clean(k.text).plain(13).lineSpacing(4).foregroundStyle(Color.ink2)
             }
         }
     }
     private func coupon(_ n: Int, _ name: String) -> some View {
-        Ticket(fill: .shelf, stub: 74, pad: 14) { Text("\(n)").font(.fat(29)).foregroundStyle(n == 0 ? Color.ink2 : .ink) } side: { Text("\(name)\n運費券").font(.caption.weight(.semibold)).multilineTextAlignment(.center) }
+        Ticket(fill: .shelf, stub: 74, pad: 16) { Text("\(n)").fat(27).foregroundStyle(n == 0 ? Color.ink2 : .ink) } side: { Text("\(name)\n運費券").plain(12, .semibold).multilineTextAlignment(.center) }
             .accessibilityElement(children: .ignore).accessibilityLabel("\(name)運費券 \(n) 張")
     }
     private var when: some View {
         Part(title: "到貨時間") {
-            ForEach(Array(f.when.enumerated()), id: \.offset) { _, w in
-                HStack(alignment: .top, spacing: 14) {
-                    Group { if let n = w.n { HStack(alignment: .firstTextBaseline, spacing: 3) { Text(n).font(.fat(28)); Text("週").font(.ming(14)) } } else { Text(w.word ?? "").font(.ming(19)) } }.lineLimit(2).frame(width: 82, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(w.title).font(.subheadline.weight(.bold))
-                        Text(w.text).font(.note).foregroundStyle(Color.ink2)
-                        if let ps = w.pools { Flow(gap: 14) { ForEach(ps, id: \.name) { Text("\($0.name)　\($0.pct)%").font(.note.weight(.bold)) } }.padding(.top, 3) }
+            VStack(spacing: 0) {
+                ForEach(Array(f.when.enumerated()), id: \.offset) { i, w in
+                    if i > 0 { Hair() }
+                    HStack(alignment: .top, spacing: 14) {
+                        Group { if let n = w.n { HStack(alignment: .firstTextBaseline, spacing: 3) { Text(n).fat(28).lineLimit(1); Text("週").ming(14) } } else { Text(w.word ?? "").ming(17, .headline).lineLimit(2) } }.frame(width: 80, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(w.title).plain(14, .bold)
+                            Clean(w.text).plain(13, .medium).lineSpacing(4).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
+                            if let ps = w.pools { Flow(gap: 14, line: 4) { ForEach(ps, id: \.name) { Text("\($0.name)　\($0.pct)%").plain(13, .bold) } }.padding(.top, 3) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .padding(.top, i == 0 ? 0 : 14).padding(.bottom, i == f.when.count - 1 ? 0 : 14).accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
             }
-            Text(f.whenNote).font(.note).foregroundStyle(Color.ink2)
+            Clean(f.whenNote).plain(13, .medium).lineSpacing(4).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
             FieldBox(label: "備註（選填）", place: "有想先說的事可以寫在這裡", text: $note, max: 80, lines: 2).padding(.top, 10)
-            Text(f.last).font(.note).foregroundStyle(Color.ink2)
+            Clean(f.last).plain(13).lineSpacing(4).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     // MARK: 送出
 
     private var bar: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 1) { Text("合計・不含運費").font(.caption.weight(.semibold)).foregroundStyle(Color.ink2); Text(nt(total)).font(.fat(25)).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText(value: Double(total))).animation(.snappy, value: total) }.accessibilityElement(children: .combine)
-            Button { send() } label: { if busy { HStack(spacing: 9) { ProgressView().tint(.white); Text("送出中…") } } else { Text("送出訂單") } }.buttonStyle(.inkTall).disabled(busy)
+        FloatBar {
+            Text("合計・不含運費").plain(12, .semibold).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.8)
+            Text(nt(total)).fat(25).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText(value: Double(total))).animation(.snappy, value: total)
+        } right: {
+            Button { send() } label: { if busy { HStack(spacing: 9) { ProgressView().tint(.white); Text("送出中…") } } else { Text("送出訂單") } }.buttonStyle(ZoButton(kind: .ink, tall: true, least: Room.slim ? 140 : 158)).disabled(busy)
         }
-        .padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8)
     }
     private struct Sent: Decodable { var route: String?, params: Args?, say: String?, icon: String?, reload: String? }
     private func send() {
@@ -192,17 +206,23 @@ private struct CheckoutBody: View {
     }
 }
 
-/// 打勾同意。沒打勾就按下一步：外面多一圈紅色
+/// 打勾同意。沒打勾就按下一步：那一格變成黃的、框紅
 struct Agree: View {
     let text: String
     @Binding var on: Bool
     var miss = false
+    @Environment(Shell.self) private var shell
+    private var tick: RoundedRectangle { RoundedRectangle(cornerRadius: 9, style: .continuous) }
     var body: some View {
+        let lost = miss && !on
         Button { on.toggle() } label: {
-            HStack(spacing: 12) { Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 25)).contentTransition(.symbolEffect(.replace)); Text(text).font(.subheadline.weight(.bold)); Spacer(minLength: 0) }
-                .padding(14).frame(minHeight: 54).contentShape(Rectangle())
-                .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(miss && !on ? Color.stamp : on ? .ink : .hair2, lineWidth: (miss && !on) || on ? 2 : 1) }
+            HStack(spacing: 12) {
+                tick.fill(on ? Color.ink : lost ? shell.theme["lemon"].vivid : .paper).overlay { tick.strokeBorder(lost ? Color.stamp : .ink, lineWidth: lost ? 2 : 1.5) }
+                    .overlay { if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.paper).transition(.scale(scale: 0.3).combined(with: .opacity)) } }.frame(width: 28, height: 28)
+                Text(text).plain(14, .semibold).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 52).contentShape(Rectangle())
         }
-        .buttonStyle(.card).accessibilityAddTraits(on ? .isSelected : []).sensoryFeedback(.selection, trigger: on)
+        .buttonStyle(.card).animation(.slap, value: on).animation(.slap, value: miss).accessibilityAddTraits(on ? .isSelected : []).sensoryFeedback(.selection, trigger: on)
     }
 }
