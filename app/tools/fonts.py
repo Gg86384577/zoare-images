@@ -147,6 +147,13 @@ def main():
         tag = file.split(".")[0]
         return not only or tag in only or tag.rsplit("-", 1)[0] in only
 
+    # 沒有要重做的那幾套，對照表也照舊：字的分法會跟著 app 裡的字變，只換對照表不換檔案，畫面上那個字就找不到
+    kept = {}
+    if only and os.path.exists(os.path.join(OUT, "fonts.css")):
+        for line in open(os.path.join(OUT, "fonts.css"), encoding="utf-8"):
+            if 'src: url("' in line:
+                kept[line.split('src: url("')[1].split('"')[0]] = line.rstrip("\n")
+
     for old in glob.glob(os.path.join(OUT, "*.woff2")):
         if wanted(os.path.basename(old)):
             os.remove(old)
@@ -154,6 +161,9 @@ def main():
     jobs, css = [], ["/* 由 tools/fonts.py 產生，不要手改。字型授權：SIL OFL 1.1，見 fonts/OFL.txt */"]
 
     def face(name, file, weight, uni=""):
+        if not wanted(file) and file in kept:
+            css.append(kept[file])
+            return
         extra = f" unicode-range: {uni};" if uni else ""
         css.append(f'@font-face {{ font-family: "{name}"; src: url("{file}") format("woff2"); font-weight: {weight}; font-display: swap;{extra} }}')
 
