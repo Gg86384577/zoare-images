@@ -82,7 +82,7 @@ const ROUTES = {
     // 清掉重來、還沒重新開店（之前客人下的單還看得到）；網路上放的是別支手機的那一份
     { tab: "mall", name: "mall-清掉重來後", js: "S.setTier('vip'); M.seedSeller(); const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset(); Y.demoOrder({ listingId: M.listingsView({ onlyOn: true })[0].listing.id, name: '示範商品', price: 320, qty: 2, who: '小晴', contact: '@sunny-demo' }); Y.keepLinked(); M.resetSeller()", act: [["click", TOP + ".sl-newsrow"]] },
     { tab: "mall", name: "mall-另一支手機的", js: "const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset(); M.seedSeller(); Y.mallsync.set({ other: Date.now(), news: 2 })" },
-    { tab: "mall", name: "mall-問要不要換", act: [["click", TOP + ".sl-other .btn"]] },
+    { tab: "mall", name: "mall-問要不要換", js: "S.setTier('vip'); const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset(); M.seedSeller(); Y.mallsync.set({ other: Date.now(), news: 2 })", act: [["click", TOP + ".sl-other .btn"]] },
     { tab: "mall", name: "mall-平常", js: "const Y = await import('/js/data/mallsync.js'); Y.mallsync.reset()" },
     { route: "library" }, { route: "formulas" },
     { route: "formula", params: "({ id: M.seller.get().formulas[0].id })" },

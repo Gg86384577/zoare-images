@@ -14,7 +14,7 @@
   --hei: "ZO Hei", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --ming: "ZO Ming", "Songti TC", "Noto Serif TC", "PMingLiU", serif;           /* 標題 */
   --song: "ZO Song", "ZO Ming", "Songti TC", "Noto Serif TC", "PMingLiU", serif;      /* 細一點的明體（500–700）：首頁往下捲的標題、女裝 */
-  --play: "ZO Play", "Didot", "Bodoni 72", Georgia, serif;                      /* 細一點的雜誌數字：女裝的價格 */
+  --play: "ZO Play", "Didot", "Bodoni 72", Georgia, serif;                      /* 細一點的雜誌數字：女裝的價格、件數 */
   --fat: "ZO Fat", "ZO Ming", "Songti TC", "Noto Serif TC", serif;              /* 價格、百分比、倒數、件數：至少 20px */
   --slim: "ZO Slim", "ZO Hei", "PingFang TC", "Noto Sans TC", sans-serif;       /* NT$、代號、表格裡的小數字 */
   --tall: "ZO Tall", "ZO Slim", "ZO Hei", sans-serif;                           /* 店面的大價格：又高又瘦的粗體數字 */
@@ -202,8 +202,10 @@
 [data-app="shop"] {
   --grey: #f4f0ea; --grey-2: #eae3da; --line-0: #ebe3dc; --line-1: #e6ded5; --line-2: #d3c9be; --back: #fdfbf8; --ink-2: #5b5049;
   --head: var(--song); --head-w: 700; --head-sp: .01em;
-  --r1: 5px; --r2: 10px; --r3: 6px; --rb: 26px; --rc: 10px; --rs: 6px;
+  --r1: 5px; --r2: 10px; --r3: 6px; --rb: 26px; --rc: 10px; --rs: 6px; --rt: 5px;
   --edge: 0px; --edge-shadow: 0 1px 1px rgba(70, 24, 14, .16), 0 5px 14px rgba(70, 24, 14, .1);
 }
+/* 女裝整區：標題、數字都細一點（老闆 12/27：女裝不要又黑又重的字）。購物車、結帳、訂單看的是女裝的時候也一樣 */
+[data-app="shop"] [data-zone="women"] { --head-w: 500; --head-sp: .035em; --fat: var(--play); }
 [data-app="shop"].theme-light, [data-app="shop"] .card, [data-app="shop"] .paper { --need-bg: var(--lemon-pg); --need-on: var(--ink); }
 [data-app="shop"].theme-light { --page: var(--back); }

@@ -61,7 +61,7 @@
 .is-lo .bw-cat b { pointer-events: auto; }
 .sb-browse.is-lo .hm-scrim { opacity: 0; }
 /* 女裝：細字 */
-[data-zone="women"] .bw-head h1 { font-weight: 500; letter-spacing: 1px; }
+[data-zone="women"] .bw-head h1, [data-zone="women"] .bw-none h2 { font-weight: 500; letter-spacing: 1px; }
 [data-zone="women"] .bw-cat b { font-family: var(--song); font-size: 16px; letter-spacing: .8px; text-indent: .8px; }
 [data-zone="women"] .bw-cat::after { height: 1.5px; left: 10px; right: 10px; width: auto; margin: 0; }
 

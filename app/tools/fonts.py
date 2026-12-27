@@ -195,7 +195,7 @@ def main():
     family("ZO Retro", "lubri.ttf", "zo-retro", "100 900", sign, 9)
     family("ZO Round", "huninn.ttf", "zo-round", "100 900", sign, 9)
     family("ZO Kai", "kai.ttf", "zo-kai", "100 900", sign, 9)
-    jobs.append(("play.ttf", "0123456789,.–−-~%", "zo-play.woff2", None))      # 女裝的價格：細一點的數字
+    jobs.append(("play.ttf", ASCII + "–−×", "zo-play.woff2", None))      # 女裝的價格、件數：細一點的數字
     face("ZO Play", "zo-play.woff2", "100 900")
     jobs.append(("fat.ttf", ASCII + "–−×", "zo-fat.woff2", None))
     face("ZO Fat", "zo-fat.woff2", "100 900")

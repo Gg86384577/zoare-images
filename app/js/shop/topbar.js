@@ -9,6 +9,7 @@ export const FIND = { jp: "找商品、IP", women: "找衣服、款式", daigou:
 /** node 裡面用這一區的紙：--k-paper 紙、--k-ink 挖空的字、--k-tint 小卡、--k-text 紙上的字。顏色本人在整台裝置上（data/prefs.js 放的），客人一換就跟著變。回傳紙的顏色 */
 export function paintZone(node, id) {
   for (const k of ["paper", "ink", "tint", "text"]) node.style.setProperty(`--k-${k}`, `var(--z-${id}-${k})`);
+  node.dataset.zone = id;      // 字的粗細也跟著區（tokens.css：女裝整區都是細字）
   return `var(--z-${id}-paper)`;
 }
 /** 分頁列上的那幾頁：紙換了，下面選取的那一格也跟著換 */

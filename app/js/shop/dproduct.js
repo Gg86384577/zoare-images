@@ -74,7 +74,7 @@ export function dgCta(item, mode, picked) {
   const vs = item.dg.variants, state = dgState(item), { n, now } = costOf(item, mode, picked);
   if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhmTw(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
   const all = totalRoomOf(item), full = vs.every((v) => Math.min(roomOf(item, v), all) <= 0), have = vs.length > 1 ? 0 : inCartOf(item, vs[0]);
-  const note = n && have ? `購物車裡已經有 ${have} 個` : n || !full ? "運費到貨秤重後另外補" : vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了";
+  const note = n && have ? `購物車裡已經有 ${have} 個` : n || !full ? "運費到貨後再補" : vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了";
   return { ok: n > 0, n, sum: now, note, label: n ? `加入代購（${n} 件）` : full ? "不能再加了" : "先選款式和數量" };
 }
 /** 價格下面兩行小字 */

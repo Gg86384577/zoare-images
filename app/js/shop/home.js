@@ -103,7 +103,9 @@ export default function Home() {
 
   /* 往下滑：搜尋和三區收起來，畫面都給商品；往上滑一點點就回來。is-lo＝已經不在封面上了 */
   let deep = 0;
-  const shy = shyTop(el, sc, { onMove: (y) => el.classList.toggle("is-lo", y > deep) });
+  /** 分頁列下面那一條的顏色（components.css 的 --haze）：封面還沒捲完就是封面的紙，捲過去了就是底下的白 */
+  const haze = () => el.style.setProperty("--haze", lid && lid.offsetHeight - sc.scrollTop > sc.clientHeight - 8 ? "var(--k-paper)" : "var(--back)");
+  const shy = shyTop(el, sc, { onMove: (y) => { el.classList.toggle("is-lo", y > deep); haze(); } });
   el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : getComputedStyle(el).getPropertyValue("--k-paper").trim());      // core/homescreen.js：手機最上面那一條的顏色
 
   /** 封面剛好放滿一個畫面：下面露出小圖那一排，不被分頁列蓋到 */
@@ -112,6 +114,7 @@ export default function Home() {
     if (!sc.clientHeight || !lid) return;
     lid.fit(bar?.offsetHeight && box ? bar.offsetTop : sc.clientHeight - 72);
     deep = lid.offsetHeight - 70 - top.offsetTop;
+    haze();
   }
   const watch = typeof ResizeObserver === "function" ? new ResizeObserver(() => fit()) : null;
 

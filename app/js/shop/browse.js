@@ -256,7 +256,6 @@ export default function Browse({ params }) {
   /** 這一區的紙、字、小貓 */
   function paint() {
     const id = line();
-    el.dataset.zone = id;
     wearZone(el, id, "browse");
     zones.mark(id);
     input.placeholder = FIND[id];
