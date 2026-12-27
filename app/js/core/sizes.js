@@ -2,7 +2,7 @@
 //
 //   SizeBlock(item, { onAsk })   → 一整塊：方格紙比大小 → 寬深高的大數字 → 規格表（材質、配件、包裝、說明）；沒有尺寸就老實說，給一條出路
 //   SizeBoard(item)              → 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換
-//   SizeChart(item, { onAsk })   → 衣服：尺寸表（每個尺寸量起來多少）＋量哪裡的示意圖
+//   SizeChart(item, { onAsk })   → 衣服：尺寸表（每個尺寸量起來多少）＋量哪裡的示意圖。specs: false＝材質那幾列不放（頁面自己放）
 //   SizeTable(item)              → 只有表格的尺寸表（店面的商品面板用）
 //   SpecTable(rows)              → 兩欄的規格表（三種商品頁、店面都用這一個）
 //
@@ -330,9 +330,9 @@ export function wearOf(item, chart, W) {
  * 衣服的尺寸：表格（每個尺寸量起來多少）＋量哪裡的示意圖＋材質。
  * 沒有量好的數字：寫有哪些尺寸，給「用 LINE 問尺寸」。onAsk 不給就不放按鈕。width 跟 SizeBlock 一樣
  */
-export function SizeChart(item, { onAsk, width } = {}) {
+export function SizeChart(item, { onAsk, width, specs = true } = {}) {
   const chart = chartOf(item), sizes = item.sizes?.length ? item.sizes : [];
-  const rows = specRows(item).filter(([k]) => k !== "尺寸"), table = rows.length ? SpecTable(rows) : null;
+  const rows = specs ? specRows(item).filter(([k]) => k !== "尺寸") : [], table = rows.length ? SpecTable(rows) : null;
   if (!chart) {
     const many = sizes.length > 1;
     return html`<div class="sz sz-none">

@@ -25,7 +25,7 @@ import { zoneSay } from "../data/linezone.js";
 import { LINES, tierNow, openItem, lineOf, Countdown, PoolBar } from "./parts.js";
 import { Head, Ghost, Pool } from "./home-parts.js";
 import { Cost, DgCost, Tile, Good, Dress, nameOf, tight, until } from "./cards.js";
-import { FIND, dress, Zones, sideOf, shyTop } from "./topbar.js";
+import { FIND, paintZone, Zones, sideOf, shyTop } from "./topbar.js";
 import { Cover } from "./home-cover.js";
 import { enliven } from "./home-move.js";
 export { unitShort, myPools };
@@ -49,7 +49,7 @@ export default function Home() {
   el.insertBefore(top, sc);
   el.insertBefore(zones, sc);
 
-  const paint = () => { find.textContent = FIND[line]; el.lens = dress(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); zones.mark(line); };
+  const paint = () => { find.textContent = FIND[line]; el.lens = paintZone(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); zones.mark(line); };
 
   /** 排好某一區的那一疊 */
   function build(id) {
@@ -58,7 +58,7 @@ export default function Home() {
     const ctx = { tier: tierNow(), onPatch: (fn) => patchers.push(fn) };
     const [cover, rest] = catalogReady() ? (id === "daigou" ? Daigou(ctx) : id === "women" ? Women(ctx) : Wholesale(ctx)) : [Cover({ line: id, goods: [], title: lineOf(id).name, onPatch: ctx.onPatch }), EmptyCatalog()];
     const book = html`<div class="hm-book" data-line=${id}>${cover}<div class="hm-page">${rest}</div>${End(id)}</div>`;
-    dress(book, id);
+    paintZone(book, id);
     lid = cover;
     // 代購照時間分組、批發有快結單：到了下一個時間點就重畫一次
     const now = Date.now();

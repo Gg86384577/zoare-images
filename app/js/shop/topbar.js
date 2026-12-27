@@ -8,7 +8,7 @@ import { LINES } from "./parts.js";
 export const FIND = { jp: "找商品、IP", women: "找衣服、款式", daigou: "找商品、品牌" };
 
 /** 這一區的紙、挖空的字、小卡、字是什麼顏色（跟著客人選的顏色走），寫進 node 的 --k-paper、--k-ink、--k-tint、--k-text。回傳紙的顏色 */
-export function dress(node, id) {
+export function paintZone(node, id) {
   const s = sheetsOf(colorOf("shop"))[id];
   for (const k of ["paper", "ink", "tint", "text"]) node.style.setProperty(`--k-${k}`, s[k]);
   return s.paper;

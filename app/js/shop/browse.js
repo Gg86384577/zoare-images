@@ -17,7 +17,7 @@ import { shelves, womenLooks } from "../data/front.js";
 import { SORTS, sortsOf, blank, picked, sift, groupsOf, chosen } from "../data/sift.js";
 import { LINES, lineOf, tierNow, TierTag } from "./parts.js";
 import { Ware, Tile, gridOf } from "./cards.js";
-import { FIND, dress, Zones, sideOf, shyTop } from "./topbar.js";
+import { FIND, paintZone, Zones, sideOf, shyTop } from "./topbar.js";
 import { End, EmptyCatalog } from "./home.js";
 
 /** 記住的條件：關鍵字全部共用；分類、篩選、排序每一區各記各的 */
@@ -257,7 +257,7 @@ export default function Browse({ params }) {
   function paint() {
     const id = line();
     el.dataset.zone = id;
-    el.lens = dress(el, id);
+    el.lens = paintZone(el, id);
     if (el.isConnected) nav.tabEl("browse")?.closest(".tabbar")?.style.setProperty("--lens", el.lens);
     zones.mark(id);
     input.placeholder = FIND[id];

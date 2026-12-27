@@ -135,6 +135,7 @@ button.pd-vip:active { transform: scale(.97); }
 
 /* 購買單：小計一行、數量和按鈕一行 */
 .pd-cta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.pd-cta .pd-sum { padding: 7px 14px 0; }
 .pd-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-caption); font-weight: 700; line-height: 1.2; }
 .pd-sum .fat { margin-left: 7px; font-size: 24px; line-height: .8; }
 .pd-cta.is-empty .pd-sum { display: none; }      /* 還沒選：只剩一顆寫著「先選…」的按鈕，上面的價格才不會被擋到 */
@@ -167,8 +168,87 @@ button.pd-vip:active { transform: scale(.97); }
 .dp-part p { grid-column: 2; font-size: var(--fs-micro); line-height: 1.5; color: var(--ink-3); }
 .dp-part p.is-wide { grid-column: 2 / -1; }
 
-/* ================================================================== 女裝商品頁 */
+/* ================================================================== 女裝商品頁：安靜的，像服裝型錄（老闆 12/27） */
 
-.wp-set { display: flex; flex-direction: column; gap: 8px; }
-.wp-pick { display: flex; align-items: center; gap: 12px; min-height: 62px; }
-.wp-pick + .wp-pick { border-top: 1px solid var(--hairline); }
+/* 照片：整張看得到，什麼都不蓋在上面；矮的手機照片縮小一點，品名和價格才會在第一屏 */
+.wp-first { position: relative; padding-top: calc(var(--navbar-h) + var(--safe-t)); box-shadow: var(--edge-shadow); }
+.wp-rail { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.wp-rail::-webkit-scrollbar { display: none; }
+.wp-photo { display: block; flex: 0 0 100%; width: 100%; aspect-ratio: 3 / 4; max-height: 63vh; object-fit: contain; scroll-snap-align: center; }
+.wp-photo.pd-noimg { display: grid; height: auto; }
+.wp-head { padding: 22px var(--s6) 0; }
+.wp-head h1 { font-family: var(--song); font-size: 24px; font-weight: 500; line-height: 34px; letter-spacing: .6px; color: #1d1512; word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.wp-by { margin-top: 4px; font-size: 14px; line-height: 22px; color: var(--soft); }
+.wp-price { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin: 9px 0 1px; }
+.wp-price > b { font-family: var(--play); font-size: 35px; font-weight: 500; line-height: 42px; letter-spacing: -.3px; color: #1d1512; white-space: nowrap; }
+.wp-price small { margin-right: 4px; font-family: var(--hei); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.wp-price .is-ask { font-family: var(--song); font-size: 24px; letter-spacing: 1px; color: #795438; }
+.wp-vip { display: inline-flex; align-items: center; gap: 2px; font-size: 15.5px; font-weight: 600; line-height: 22px; color: #795438; font-variant-numeric: tabular-nums; }
+button.wp-vip { position: relative; margin-right: -5px; }
+button.wp-vip::before { content: ""; position: absolute; inset: -11px -8px; }
+.wp-vip .ic { width: 16px; height: 16px; }
+.wp-vip span:not(.sr-only) { margin-left: 8px; font-size: 13px; font-weight: 500; color: var(--soft); }
+
+.sb-wproduct .nav-title { font-weight: 500; }
+.wp-part { padding: 38px var(--s6) 0; }
+.wp-h h2 { font-family: var(--song); font-size: 20px; font-weight: 500; line-height: 28px; letter-spacing: .8px; color: #1d1512; }
+.wp-h p { margin-top: 2px; font-size: 14px; line-height: 21px; color: var(--soft); }
+
+/* 顏色 × 尺寸：一格按一下加 1 件，選到的是一顆這一區顏色的圓 */
+.wp-choose { margin: 14px -8px 0; padding: 0 8px; border-radius: 6px; }
+.wp-choose u { flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 .75px rgba(0, 0, 0, .22); }
+.wp-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.wp-table thead th { height: 34px; padding: 0; font-family: var(--song); font-size: 15px; font-weight: 500; letter-spacing: .5px; color: var(--soft); vertical-align: top; }
+.wp-table thead th:first-child { width: calc(100% - var(--cols) * min(62px, (100% - 92px) / var(--cols))); }
+.wp-table tbody tr { border-top: .5px solid var(--line); }
+.wp-table tbody tr:last-child { border-bottom: .5px solid var(--line); }
+.wp-table tbody th { padding: 0 6px 0 0; text-align: left; font-size: 14.5px; font-weight: 500; line-height: 19px; }
+.wp-table tbody th > u { float: left; margin: 2px 9px 0 0; }
+.wp-table tbody th > span { display: block; overflow: hidden; word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.wp-table td { padding: 0; }
+.wp-cell { display: grid; place-items: center; width: 100%; height: 58px; }
+.wp-cell i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-family: var(--play); font-size: 19px; font-style: normal; font-weight: 500; line-height: 1; color: #6b5f55; transition: background-color .18s linear, color .12s linear, transform .16s var(--ease-out); }
+.wp-cell .ic { width: 17px; height: 17px; stroke-width: 1.6; }
+.wp-cell:active i { transform: scale(.88); background: var(--k-tint); }
+.wp-cell.is-on i { background: var(--k-ink); color: #fff; }
+/* 一列一種：表下面選了哪幾種，或只有一種尺寸、一個顏色的時候 */
+.wp-picks { padding-top: 6px; }
+.wp-pick { display: flex; align-items: center; gap: 10px; min-height: 62px; }
+.wp-pick + .wp-pick { border-top: .5px solid var(--line); }
+.wp-rows .wp-pick { min-height: 66px; }
+.wp-rows .wp-pick:first-child { border-top: .5px solid var(--line); }
+.wp-rows .wp-pick:last-child { border-bottom: .5px solid var(--line); }
+.wp-pick b { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; line-height: 21px; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.wp-pick b span { margin-left: 9px; font-size: 14px; color: var(--soft); }
+.wp-pick .stepper { flex: none; background: #f3eee7; }
+.wp-pick .stepper output { min-width: 36px; font-family: var(--play); font-size: 19px; font-weight: 500; }
+.fx-look { animation: fx-look 1.1s linear; }
+
+/* 尺寸表：線細一點、數字跟價格同一種字 */
+.wp-part .sz { margin-top: 16px; }
+.wp-part .sz-chart td { font-family: var(--play); font-weight: 500; }
+.wp-part .sz-chart thead th, .wp-part .sz-chart tbody th { font-weight: 500; }
+.wp-part .sz-sheet { --graph: 196, 176, 156; border-radius: 0; background-color: #fbf8f3; box-shadow: none; }
+.wp-part .sz-cloth { stroke-width: 1.4px; }
+.wp-part .sz-way circle { fill: var(--k-ink); }
+
+.wp-part.is-spec { padding-top: 34px; }
+.wp-part .spec { border-top: .5px solid var(--line); font-size: 14px; }
+.wp-part .spec tr { border-bottom: .5px solid var(--line); }
+.wp-part .spec th, .wp-part .spec td { padding-top: 14px; padding-bottom: 14px; }
+.wp-more { padding: 44px 0 8px; }
+.wp-more .wp-h { padding: 0 var(--s6) 16px; }
+
+/* 最下面那一條玻璃：左邊多少錢、右邊唯一的按鈕 */
+.wp-bar { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-left: 14px; }
+.wp-bar p { flex: 1; min-width: 0; }
+.wp-bar p span { display: block; font-size: 12.5px; font-weight: 500; line-height: 17px; color: var(--soft); }
+.wp-bar p b { display: block; font-family: var(--play); font-size: 23px; font-weight: 500; line-height: 27px; white-space: nowrap; }
+.wp-bar p b.is-word { font-family: var(--song); font-size: 17px; line-height: 25px; }
+.wp-bar p small { margin-right: 2px; font-family: var(--hei); font-size: 12px; font-weight: 500; }
+.wp-bar p i { font-style: normal; }
+.wp-bar .btn { flex: none; min-width: 172px; min-height: 50px; padding: 0 22px; }
+@media (max-width: 374px) {
+  .wp-head { padding-left: 16px; padding-right: 16px; } .wp-part { padding-left: 16px; padding-right: 16px; } .wp-more .wp-h { padding-left: 16px; padding-right: 16px; }
+  .wp-bar { gap: 8px; } .wp-bar .btn { min-width: 146px; padding: 0 16px; }
+}

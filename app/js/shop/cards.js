@@ -102,5 +102,5 @@ export const Grid = (items, opts) => html`<div class=${`${gridOf(items[0].line)}
 /** 橫著滑的小張（放在 .hscroll 裡）：圖、品名、價格 */
 export function Mini(item, { tier = tierNow() } = {}) {
   if (item.line === "women") return html`<div class="hm-mini is-dress">${Dress(item, { tier })}</div>`;
-  return Good(item, { tier, cost: item.line === "daigou" ? DgCost(item) : html`<span class="hm-pr">${item.quote ? html`<span class="hm-ask">私訊報價</span>` : Yen(priceOf(item, tier), { size: 21 })}</span>`, meta: item.line === "daigou" ? null : badgeOf(item).text, cls: "hm-mini" });
+  return Good(item, { tier, cost: item.line === "daigou" ? DgCost(item) : html`<span class="hm-pr">${item.quote ? html`<span class="hm-ask">私訊報價</span>` : Yen(priceOf(item, tier), { size: 21 })}</span>`, meta: item.line === "daigou" ? null : badgeOf(item).text, cls: `hm-mini ${item.line === "daigou" ? "is-wide" : ""}` });
 }

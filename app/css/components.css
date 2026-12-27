@@ -117,6 +117,11 @@
   padding: 14px var(--s6) calc(var(--safe-b) + 14px);
   border-radius: var(--r4) var(--r4) 0 0;
 }
+/* 商城：跟分頁列一樣浮著，圓角包著裡面的按鈕 */
+[data-app="shop"] .cta-bar { inset: auto 14px calc(var(--safe-b) + 10px); padding: 8px; border-radius: 33px; }
+[data-app="shop"] .cta-sum { flex: 1 1 auto; padding-left: 14px; }
+[data-app="shop"] .cta-sum ~ .btn { flex: 0 1 auto; min-width: 158px; }
+[data-app="shop"] .screen.has-cta { --room: calc(var(--cta-h, 96px) + var(--safe-b) + 10px + var(--s7)); }
 .cta-bar .btn { flex: 1; }
 .cta-bar .btn-ghost { flex: 0 1 auto; }
 .cta-sum { display: flex; flex-direction: column; min-width: 0; }

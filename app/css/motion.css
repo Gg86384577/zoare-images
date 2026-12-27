@@ -5,6 +5,7 @@
 /* ---------- 進場 ---------- */
 @keyframes fx-rise { from { transform: translateY(16px); opacity: 0; } }
 @keyframes fx-fade { from { opacity: 0; } }
+@keyframes fx-look { 0%, 100% { background-color: transparent; } 18%, 45% { background-color: var(--k-tint, var(--surface-2)); } }
 @keyframes fx-pop { from { transform: scale(.7); opacity: 0; } }
 @keyframes fx-slide-l { from { transform: translateX(26px); opacity: 0; } }
 @keyframes fx-drop { from { transform: translateY(-18px); opacity: 0; } }

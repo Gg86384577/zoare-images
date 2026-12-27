@@ -123,6 +123,18 @@
 .hm-clk .num { font-family: inherit; }
 .hm-n { font-size: 15px; font-weight: 600; line-height: 22px; word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .hm-mt { margin-top: 3px; }
+/* 兩個一排放在別的頁裡：品名都留兩行，同一排的價格才會對齊 */
+.hm-two.is-flush, .hm-dress.is-flush { padding: 0; row-gap: 32px; }
+.is-flush .hm-n, .hm-mini .hm-n { min-height: 44px; }
+.is-flush .hm-tx .hm-pr, .is-flush .hm-tx .hm-dg, .hm-mini .hm-tx .hm-pr, .hm-mini .hm-tx .hm-dg { margin-top: 0; }
+/* 橫著滑的小張 */
+.hm-mini { width: 140px; }
+.hm-mini .hm-n { min-height: 40px; font-size: 13.5px; line-height: 20px; }
+.hm-mini.is-wide { width: 172px; }
+.hm-mini.is-wide .hm-tile { aspect-ratio: 4 / 3; }
+.hm-mini.is-dress { width: 148px; }
+.hm-mini.is-dress .hm-dr { display: flex; width: 100%; padding-bottom: 0; }
+.hm-mini.is-dress .hm-dr > b { min-height: 44px; font-size: 14.5px; line-height: 22px; }
 .hm-late { color: var(--late); font-weight: 600; font-variant-numeric: tabular-nums; }
 .hm-late .num { font-family: inherit; }
 .hm-s { font-size: 13px; font-weight: 500; line-height: 19px; color: var(--soft); word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
