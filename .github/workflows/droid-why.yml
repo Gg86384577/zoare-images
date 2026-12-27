@@ -1,0 +1,83 @@
+# 暫時的：雲端的模擬手機（安卓模擬器）在新設計的畫面上會自己當掉。同一份 app、同樣幾頁，換幾種設定各跑一次，當掉的時候把它停在哪裡印出來。查到原因就拿掉這個檔案。
+name: 模擬手機當掉的原因
+on:
+  push:
+    branches: ["claude/modest-feynman-4vc1t7"]
+    paths: [".github/workflows/droid-why.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: why-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  why:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 甲 照舊, gpu: swiftshader, api: 36 }
+          - { name: 乙 swangle, gpu: swangle, api: 36 }
+          - { name: 丙 lavapipe, gpu: lavapipe, api: 36 }
+          - { name: 丁 手機自己畫, gpu: guest, api: 36 }
+          - { name: 戊 前一版安卓, gpu: swiftshader, api: 35 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: droid-安卓-${{ hashFiles('native/android/**/*.kts') }}
+          restore-keys: droid-
+      - run: npm ci --no-audit --no-fund && npm run build && node tools/kotlin.mjs
+        working-directory: native
+      - working-directory: native
+        env: { GPU: "${{ matrix.gpu }}", API: "${{ matrix.api }}" }
+        run: |
+          set +e; set -u; export LC_ALL=C.UTF-8
+          OUT=$RUNNER_TEMP/why; mkdir -p "$OUT"; SDK=$ANDROID_HOME; export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"; APP=tw.zoare.mall.test
+          say() { echo "── $(date -u +%H:%M:%S) $*"; }
+          adb() { timeout "${MOST:-40}" adb "$@"; }
+          say 打包; ( cd android && gradle :app:assembleDebug --console=plain -q ) > "$OUT/build.log" 2>&1 || { tail -40 "$OUT/build.log" | cut -c1-400; exit 1; }
+          APK=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          say 準備模擬器; (sudo apt-get install -y -qq gdb > /dev/null 2>&1) & GDB=$!
+          IMAGE="system-images;android-$API;google_apis;x86_64"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          sdkmanager emulator "$IMAGE" </dev/null > "$OUT/sdk.log" 2>&1 || { tail -15 "$OUT/sdk.log"; exit 1; }
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"; echo no | avdmanager -s create avd -f -n zo -k "$IMAGE" -d pixel_7 > "$OUT/avd.log" 2>&1 || { cat "$OUT/avd.log"; exit 1; }
+          emulator -help-gpu 2>&1 | head -40 | cut -c1-200
+          # 當掉的時候留下一份「那一刻的樣子」，等一下看它停在哪一個元件
+          ulimit -c unlimited; sudo sysctl -qw kernel.core_pattern="$OUT/core.%p"
+          emulator -avd zo -no-window -gpu "$GPU" -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 & EMU=$!
+          alive() { kill -0 $EMU 2>/dev/null; }
+          for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; alive || break; sleep 3; done
+          EXE=$(readlink /proc/$EMU/exe); say "$(grep -m1 -oE 'Android emulator version.*' "$OUT/emu.log") $EXE"; grep -iE "vulkan|gles|renderer|gpu" "$OUT/emu.log" | grep -v androidboot | cut -c1-220 | head -20
+          adb shell dumpsys SurfaceFlinger 2>/dev/null | grep -iE "GLES:|RenderEngine|Vulkan" | head -5 | cut -c1-260; adb shell getprop debug.hwui.renderer
+          MOST=180 adb install -r -g "$APK" | tail -1
+          for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
+          (command adb logcat -v time > "$OUT/logcat.txt" 2>/dev/null) & LC=$!
+          SINCE=$(date +%s); DONE=0
+          page() {          # 名字 參數 往下滑幾次
+            alive || return 1; adb shell pm clear $APP >/dev/null
+            adb shell am start -W -n $APP/tw.zoare.mall.MainActivity --es zo "$(printf %s "$2" | base64 -w0)" >/dev/null; sleep 6
+            for i in $(seq "$3"); do alive || return 1; adb shell input swipe 540 1700 540 480 500 </dev/null >/dev/null; sleep 0.8; done
+            alive || return 1; DONE=$((DONE+1)); say "$1 走完（開始後 $(( $(date +%s) - SINCE )) 秒）"
+          }
+          while [ $(( $(date +%s) - SINCE )) -lt 540 ] && alive; do
+            page 登入 "" 1; page IP首頁 "-signed" 8; page 女裝首頁 "-signed -do '[[\"line\",{\"line\":\"women\"}]]'" 8; page 代購首頁 "-signed -do '[[\"line\",{\"line\":\"daigou\"}]]'" 6
+            page 逛逛 "-signed -do '[[\"line\",{\"line\":\"daigou\"}]]' -screen browse" 5; page 女裝逛逛 "-signed -do '[[\"line\",{\"line\":\"women\"}]]' -screen browse" 6
+          done
+          if alive; then say "撐過去了：$DONE 頁、$(( $(date +%s) - SINCE )) 秒，沒有當掉"; adb emu kill >/dev/null 2>&1; exit 0; fi
+          say "✗ 當掉了：第 $((DONE+1)) 頁、$(( $(date +%s) - SINCE )) 秒"; wait $EMU; echo "結束代碼 $?"; kill $LC 2>/dev/null
+          grep -vE 'androidboot|jwks|JSON Web' "$OUT/emu.log" | tail -n 25 | cut -c1-300; ls -la "$OUT" | grep core
+          echo "== 最後幾行"; grep -aiE "HWUI|OpenGL|RenderThread|EGL|zoare|SurfaceFlinger|skia" "$OUT/logcat.txt" | tail -n 25 | cut -c1-240
+          wait $GDB; C=$(ls "$OUT"/core.* 2>/dev/null | head -1); B=$SDK/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless; [ -f "$B" ] || B=$EXE
+          [ -n "$C" ] && timeout 400 gdb -batch -nx -ex 'set print frame-arguments none' -ex 'bt 45' -ex 'info registers rip rsp rax rdi rsi rdx' -ex 'x/6i $rip' -ex 'info sharedlibrary' "$B" "$C" 2>&1 | grep -vE '^\[New LWP|^warning: Could not|debuginfod' | cut -c1-260 | head -170
+          exit 1
