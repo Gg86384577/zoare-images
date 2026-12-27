@@ -4,13 +4,18 @@ home-jp    | -signed | 5
 home-women | -signed -do '[["line",{"line":"women"}]]' | 2
 home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 4
 browse     | -signed -screen browse | 2
+browse-w   | -signed -do '[["line",{"line":"women"}]]' -screen browse | 3
+browse-d   | -signed -do '[["line",{"line":"daigou"}]]' -screen browse | 2
 browse-q   | -signed -screen browse -params '{"q":"沒有這個東西"}' | 1
 product    | -signed -screen product -params '{"id":"p046"}' | 4
 dproduct   | -signed -screen dproduct -params '{"id":"d02"}' | 4
 wproduct   | -signed -screen wproduct -params '{"id":"w09"}' | 4
+wproduct-t | -signed -screen wproduct -params '{"id":"w01"}' | 4
 cart       | -signed -do '[["cartAdd",{"id":"p031","qty":6}],["cartAdd",{"id":"p079","qty":12}]]' -screen cart | 3
 cart-none  | -signed -screen cart | 1
+cart-w     | -signed -do '[["cartAdd",{"id":"w01","qty":2,"variant":"藍・S"}],["cartAdd",{"id":"w01","qty":1,"variant":"黑・M"}],["cartAdd",{"id":"w02","qty":1}]]' -screen cart -params '{"line":"women"}' | 2
 checkout   | -signed -do '[["cartAdd",{"id":"p031","qty":12}],["cartAdd",{"id":"p079","qty":24}]]' -screen checkout -params '{"line":"jp"}' | 3
+checkout-w | -signed -do '[["cartAdd",{"id":"w01","qty":2,"variant":"藍・S"}],["cartAdd",{"id":"w01","qty":1,"variant":"黑・M"}]]' -screen checkout -params '{"line":"women"}' | 3
 orders     | -signed -screen orders | 2
 order-pay  | -signed -screen order -nth 0 | 3
 order-fee  | -signed -screen order -nth 1 | 2
