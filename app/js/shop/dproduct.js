@@ -13,7 +13,7 @@ import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, dgLimitText, dgLimitRow, shipFee, leadText, stockNote } from "../data/rules.js";
 import { Yen, No, Stamp } from "../core/print.js";
-import { QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { QtyStepper, SectionHead, SaveButton, titleParts, leadTo } from "./parts.js";
 import { Mini } from "./cards.js";
 import { paintZone } from "./topbar.js";
 import { ShareButton } from "./share.js";
@@ -69,13 +69,13 @@ export function costOf(item, mode, picked) {
 export const dgSteps = (mode) => (mode === "self"
   ? [{ icon: "coin", label: "付代購費", note: "現在付" }, { icon: "globe", label: "你在官網買", note: "照教學下單" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]
   : [{ icon: "coin", label: "付商品款", note: "現在付" }, { icon: "bag", label: "我們去買", note: "沒買到全退" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]);
-/** 最下面那一條：sum 金額（null＝價格還沒公布）、note 左邊的小字、label 按鈕上的字、ok 能不能按 */
+/** 最下面那一條：sum 金額（null＝價格還沒公布）、note 左邊的小字、label 按鈕上的字、ok 可以加入了、go 還沒選（按了帶他去選） */
 export function dgCta(item, mode, picked) {
   const vs = item.dg.variants, state = dgState(item), { n, now } = costOf(item, mode, picked);
   if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhmTw(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
   const all = totalRoomOf(item), full = vs.every((v) => Math.min(roomOf(item, v), all) <= 0), have = vs.length > 1 ? 0 : inCartOf(item, vs[0]);
   const note = n && have ? `購物車裡已經有 ${have} 個` : n || !full ? "運費到貨後再補" : vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了";
-  return { ok: n > 0, n, sum: now, note, label: n ? `加入代購（${n} 件）` : full ? "不能再加了" : "先選款式和數量" };
+  return { ok: n > 0, go: !n && !full, n, sum: now, note, label: n ? `加入代購（${n} 件）` : full ? "不能再加了" : "先選款式和數量" };
 }
 /** 價格下面兩行小字 */
 export const dgPriceSay = (mode) => (mode === "self" ? ["這是代購費", "商品款在官網付"] : ["商品款，含代買", "沒買到全退"]);
@@ -141,7 +141,7 @@ export default function DProduct({ params }) {
   }
 
   /* ---- 選款式和數量 ---- */
-  const variantHost = html`<div class="dp-vars"></div>`;
+  const variantHost = html`<div class="dp-vars"></div>`, pickHead = SectionHead("選款式和數量", { sub: variants[0].img ? "點小圖可以看那一款的照片" : "" });
   function paintVariants() {
     variantHost.replaceChildren(...variants.map((v) => {
       const top = Math.min(room(v), totalRoom() + picks.get(v.id)), say = variantSay(item, v);
@@ -207,7 +207,7 @@ export default function DProduct({ params }) {
   }
   function syncCta() {
     const c = dgCta(item, mode, picks);
-    addBtn.disabled = !c.ok;
+    addBtn.disabled = !c.ok && !c.go;
     cta.classList.toggle("is-empty", open && !c.n);
     noteEl.textContent = c.note;
     addBtn.textContent = c.label;
@@ -218,7 +218,8 @@ export default function DProduct({ params }) {
   let adding = false;                                // 自己正在加入購物車時，先不要被「購物車變了」打斷
   function add() {
     const n = total();
-    if (!open || !n) return;
+    if (!open) return;
+    if (!n) { leadTo(el, pickHead); return; }
     adding = true;
     addWithFx(gallery.img, cartBtn, () => {
       for (const v of variants) if (picks.get(v.id) > 0) cartAdd(item.id, picks.get(v.id), { variant: v.id, mode });
@@ -273,7 +274,7 @@ export default function DProduct({ params }) {
       ${modeHost}
 
       ${multi ? html`<section class="section pd-page">
-        ${SectionHead("選款式和數量", { sub: variants[0].img ? "點小圖可以看那一款的照片" : "" })}
+        ${pickHead}
         ${variantHost}
       </section>` : null}
 

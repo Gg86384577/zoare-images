@@ -251,9 +251,10 @@ button.nt-row:active { opacity: .6; }
 .wy-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .wy-btns .btn { gap: 10px; border-radius: 15px; transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast); }
 .wy-mark { flex: none; width: 24px; height: 24px; }
+.wy-mark.is-line { width: 28px; height: 28px; margin: 0 -2px; color: var(--line-green); }      /* LINE 平常是綠泡泡；綠按鈕上才用白的（下面） */
 .wy-btns .btn .wy-mark { width: 20px; height: 20px; }
 .wy-line { background: var(--line-green); color: var(--ink); }
-.wy-line .wy-mark:not(.is-spinning) { width: 24px; height: 24px; color: #ffffff; }      /* LINE 的標誌：綠底白泡泡 */
+.wy-btns .wy-line .wy-mark:not(.is-spinning) { width: 24px; height: 24px; margin: 0; color: #ffffff; }      /* LINE 的標誌：綠底白泡泡 */
 .wy-apple { background: #000000; color: #ffffff; }
 .wy-google { background: #ffffff; color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .wy-btns .is-off { opacity: .4; pointer-events: none; }

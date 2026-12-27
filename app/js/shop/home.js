@@ -222,12 +222,12 @@ const from = (item) => tight(`${badgeOf(item).text}・${unitShort(item)}`);
 /** 熱賣第一名：放大一點 */
 function Top(item, tier) {
   let img;
-  return html`<button class="hm-no1" type="button" data-id=${item.id} @click=${() => openItem(item, img)}><b class="fat" aria-label="第 1 名">1</b>${Tile(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-3">${nameOf(item)}</b><span class="hm-s">${from(item)}</span>${Cost(item, { tier, size: 26 })}</span></button>`;
+  return html`<button class="hm-no1" type="button" data-id=${item.id} @click=${() => openItem(item, img)}><b class="fat" role="img" aria-label="第 1 名">1</b>${Tile(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-3">${nameOf(item)}</b><span class="hm-s">${from(item)}</span>${Cost(item, { tier, size: 26 })}</span></button>`;
 }
 /** 第二名以後：一列一個 */
 function Rank(item, n, tier) {
   let img;
-  return html`<button class="hm-rk" type="button" data-id=${item.id} @click=${() => openItem(item, img)}><b class="fat" aria-label=${`第 ${n} 名`}>${n}</b>${Tile(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-2">${nameOf(item)}</b><span class="hm-s">${from(item)}</span></span>${Cost(item, { tier, size: 20 })}</button>`;
+  return html`<button class="hm-rk" type="button" data-id=${item.id} @click=${() => openItem(item, img)}><b class="fat" role="img" aria-label=${`第 ${n} 名`}>${n}</b>${Tile(item, { ref: (x) => { img = x; } })}<span class="hm-rt"><b class="hm-n clamp-2">${nameOf(item)}</b><span class="hm-s">${from(item)}</span></span>${Cost(item, { tier, size: 20 })}</button>`;
 }
 
 /* ================================================================== 女裝批發 */

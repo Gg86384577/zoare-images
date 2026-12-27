@@ -8,14 +8,14 @@ import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
-import { bump, countUp, glint, reduced } from "../core/motion.js";
+import { bump, countUp, glint } from "../core/motion.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, liveTier, cartAdd, cartStyleQty } from "../data/session.js";
 import { priceOf, vipSave, badgeOf, leadText, stockNote, WOMEN_MIN } from "../data/rules.js";
 import { SizeChart } from "../core/sizes.js";
 import { chartOf, specRows, sizesText } from "../data/size.js";
 import { colorsOf, sizesOf, sizeName, pickPlan } from "../data/combo.js";
-import { QtyStepper, SaveButton, titleParts } from "./parts.js";
+import { QtyStepper, SaveButton, titleParts, leadTo } from "./parts.js";
 import { Dress, soft } from "./cards.js";
 import { paintZone } from "./topbar.js";
 import { ShareButton } from "./share.js";
@@ -76,7 +76,7 @@ function Photos(item) {
     img.addEventListener("error", () => img.replaceWith(html`<span class="pd-noimg wp-photo">${icon("image")}<span class="t-caption">圖片準備中</span></span>`));
     return img;
   };
-  const rail = html`<div class="wp-rail" aria-label=${list.length > 1 ? "商品照片，可以左右滑" : "商品照片"}>${list.map(Photo)}</div>`, dots = Pager(rail, { label: "商品照片" });
+  const rail = html`<div class="wp-rail" role="group" aria-label=${list.length > 1 ? "商品照片，可以左右滑" : "商品照片"}>${list.map(Photo)}</div>`, dots = Pager(rail, { label: "商品照片" });
   const el = html`<div class="wp-photos">${rail}${dots ? html`<div class="wp-dots">${dots}</div>` : null}</div>`;
   el.img = first;
   return el;
@@ -144,17 +144,10 @@ export default function WProduct({ params }) {
     if (btn.dataset.say !== c.label) { btn.dataset.say = c.label; btn.replaceChildren(...(item.quote ? [icon("chat")] : []), c.label); }
     btn.classList.toggle("is-go", c.ok);
   }
-  /** 還沒選好：捲到要選的地方，那一塊亮一下 */
-  function goPick() {
-    const sc = el.scrollEl, y = sc.scrollTop + pickHead.getBoundingClientRect().top - sc.getBoundingClientRect().top - el.querySelector(".navbar").offsetHeight - 6;
-    sc.scrollTo({ top: Math.max(0, Math.min(y, sc.scrollHeight - sc.clientHeight)), behavior: reduced() ? "auto" : "smooth" });
-    const box = pickHead.nextElementSibling;
-    box.classList.remove("fx-look"); void box.offsetWidth; box.classList.add("fx-look");
-  }
   function press() {
     if (item.quote) { openLineSheet(quoteAsk(item, [...picks])); return; }
     const n = count();
-    if (!womenBar(item, n, price, plan).ok) { goPick(); return; }
+    if (!womenBar(item, n, price, plan).ok) { leadTo(el, pickHead); return; }
     const list = [...picks];
     addWithFx(photos.img, cartBtn, () => {
       for (const [variant, qty] of list) cartAdd(item.id, qty, { variant });

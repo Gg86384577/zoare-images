@@ -5,7 +5,7 @@ import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { countdown } from "../core/format.js";
 import { nav } from "../core/app.js";
-import { bump } from "../core/motion.js";
+import { bump, reduced } from "../core/motion.js";
 export { SectionHead } from "../core/section.js";
 import { liveTier, leftNow } from "../data/session.js";
 import { isFav, toggleFav } from "../data/favs.js";
@@ -127,6 +127,14 @@ export function SaveButton(item) {
   const el = html`<button class="icon-btn save-btn" type="button" @click=${() => { const on = toggleFav(item.id); paint(on); if (on) { bump(el.firstElementChild); toast("收藏好了，在「我的」找得到", { icon: "heart" }); } }}>${icon("heart")}</button>`;
   paint(isFav(item.id));
   return el;
+}
+
+/** 還沒選好就按了按鈕：捲到要選的地方（head＝那一段的標題），下面那一塊亮一下 */
+export function leadTo(page, head) {
+  const sc = page.scrollEl, y = sc.scrollTop + head.getBoundingClientRect().top - sc.getBoundingClientRect().top - page.querySelector(".navbar").offsetHeight - 6;
+  sc.scrollTo({ top: Math.max(0, Math.min(y, sc.scrollHeight - sc.clientHeight)), behavior: reduced() ? "auto" : "smooth" });
+  const box = head.nextElementSibling;
+  box.classList.remove("fx-look"); void box.offsetWidth; box.classList.add("fx-look");
 }
 
 /** 品名「系列 A · B · C」：大標只放 A；系列、款式、顏色都放到下一行小字，不重複寫 */
