@@ -34,7 +34,7 @@ fun Modifier.bleed(side: Dp = Side) = layout { m, c -> val e = side.roundToPx();
 
 /** logo 一定用圖檔，不重打 */
 @Composable fun Logo(width: Dp = 104.dp, mod: Modifier = Modifier) { val pics = LocalPics.current; val im = produceState(pics.ready(LOGO, 720)) { if (value == null) value = pics.load(LOGO, 720) }.value; Box(mod.width(width).then(if (im != null) Modifier.aspectRatio(im.width / im.height.toFloat()) else Modifier.height(width * 0.4f)).semantics { contentDescription = "ZOARÉ"; role = Role.Image }) { if (im != null) Image(im, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High) } }
-private const val LOGO = "media/logo-cat.png"
+const val LOGO = "media/logo-cat.png"
 
 /** 價格那一塊：有標價的寫數字，沒有的寫字 */
 @Composable fun CostView(cost: Cost, size: Number = 30, mod: Modifier = Modifier) { if (cost.n != null) Price(cost.n, size, cost.vip, fee = cost.fee, mod = mod) else Box(mod.heightIn(min = size.toFloat().dp), Alignment.CenterStart) { T(cost.words ?: "", ming(size.toFloat() * 0.62)) } }

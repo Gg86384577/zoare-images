@@ -70,7 +70,16 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
             // 面板、小視窗打開的時候，旁白只念最上面那一張，摸不到後面的
             fun hush(on: Boolean) = if (on) Modifier.clearAndSetSemantics {} else Modifier
             Box(Modifier.fillMaxSize().then(hush(layers.list.isNotEmpty())).behind(back)) {
-                AnimatedContent(shell.stage, transitionSpec = { (fadeIn(tween(260)) + scaleIn(tween(320), 1.02f)) togetherWith fadeOut(tween(200)) }, contentKey = { it::class }, label = "stage") { s -> when (s) { Shell.Stage.Opening -> Splash(); is Shell.Stage.Login -> LoginView(s.why); Shell.Stage.Inside -> Tabs(peel) } }
+                // 新的那一頁先放好在底下，舊的那一層自己走開：紙套往下抽開，登入頁淡掉。登出的時候反過來，登入頁蓋上來
+                var fresh by remember { mutableStateOf(true) }; val opening = shell.stage == Shell.Stage.Opening; LaunchedEffect(opening) { if (!opening) { delay(1500); fresh = false } }
+                AnimatedContent(shell.stage, transitionSpec = {
+                    val soft = tween<Float>(if (still) 180 else 420); val z = when (targetState) { Shell.Stage.Opening -> 0f; is Shell.Stage.Login -> -1f; Shell.Stage.Inside -> -2f }          // 紙套在最外面，再來登入頁，最裡面是首頁
+                    when {
+                        initialState == Shell.Stage.Opening -> ContentTransform(EnterTransition.None, if (still) fadeOut(soft) else slideOutVertically(tween(980, easing = CubicBezierEasing(0.62f, 0.02f, 0.2f, 1f))) { it + it / 8 }, z)
+                        targetState is Shell.Stage.Login -> ContentTransform(fadeIn(tween(250)), ExitTransition.KeepUntilTransitionsFinished, z)
+                        else -> ContentTransform(EnterTransition.None, fadeOut(soft), z)
+                    }
+                }, contentKey = { it::class }, label = "stage") { s -> when (s) { Shell.Stage.Opening -> Splash(); is Shell.Stage.Login -> LoginView(s.why, fresh); Shell.Stage.Inside -> Tabs(peel) } }
             }
             Doorway()
             CompositionLocalProvider(LocalBehind provides back) {
@@ -84,10 +93,10 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
         }
     }
 }
-/** 打開的那一下：跟登入封面同一個顏色，接得起來。網路慢、開比較久的時候說一聲，不會像當掉 */
+/** 打開的那一下：外面一層紙套；畫面好了就往下抽開，裡面是那一櫃貓（登入過的是首頁）。網路慢、開比較久的時候說一聲，不會像當掉 */
 @Composable private fun Splash() {
-    val shell = LocalShell.current; val edge = LocalEdges.current; var slow by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { delay(4000); slow = true }
-    Box(Modifier.fillMaxSize().background(shell.theme.cover.soft), Alignment.Center) { Logo(150.dp); AnimatedVisibility(slow, Modifier.align(Alignment.BottomCenter).padding(bottom = edge.bottom + 64.dp), enter = fadeIn(), exit = fadeOut()) { H(10) { Spin(18); T("還在打開，再等一下", tWord.bold) } } }
+    val edge = LocalEdges.current; var slow by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { delay(4000); slow = true }
+    Box(Modifier.fillMaxSize().sleeve().semantics { contentDescription = "ZOARÉ" }) { AnimatedVisibility(slow, Modifier.align(Alignment.BottomCenter).padding(bottom = edge.bottom + 64.dp), enter = fadeIn(), exit = fadeOut()) { H(10) { Spin(18); T("還在打開，再等一下", tWord.bold) } } }
 }
 /** 分頁：逛過的都留著（捲到哪、打到一半的字都在） */
 @Composable private fun Tabs(peel: Peel) {

@@ -57,6 +57,8 @@ data class SignIn(val way: String, val want: String = "in")
     sealed interface Stage { data object Opening : Stage; data class Login(val why: tw.zoare.mall.Opening) : Stage; data object Inside : Stage }
 
     var stage by mutableStateOf<Stage>(Stage.Opening); private set
+    /** 要離開登入頁了：先讓它收一下（登入那一塊往下退）再換過去 */
+    var leave: (suspend () -> Unit)? = null
     var theme by mutableStateOf(Theme.tomato); private set
     /** 資料變了幾次：每一頁看著它，變了就重新問大腦 */
     var tick by mutableIntStateOf(0); private set
@@ -99,7 +101,7 @@ data class SignIn(val way: String, val want: String = "in")
             val o = brain.decode(serializer<Opening>(), brain.boot(argsOf("start" to asked)))
             paint()
             if (o.login) { warm(Route("cover", cover(o))); stage = Stage.Login(o); return }
-            warm(Route(home)); stage = Stage.Inside
+            warm(Route(home)); leave?.invoke(); stage = Stage.Inside
             val late = if (start == asked) "" else start; start = ""          // 還在開的時候又點了一個連結：去後面那一個
             if (late.isEmpty()) { o.go?.say?.let { say(it, "alert") }; o.go?.route?.let { go(it, o.go.params.plain(), soft = true) } } else land(late)
             if (o.join) join() else o.old?.let { delay(900); old = it }

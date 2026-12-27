@@ -141,7 +141,7 @@ internal val TRIPS = listOf(
     Trip("批發買到付款") {
         login(); go("product", "id" to "p031"); see("加入（3 件）"); tap("多一組"); see("加入（6 件）"); tap("加入（6 件）"); see("已加入 6 個"); tap("去看看"); see("還差 15 件", "湊單組 F7", "拿掉 牛仔布蝴蝶結掛件")
         tap("多一組"); see("還差 12 件", "NT$1,746"); tap("少一組"); see("還差 15 件", "NT$1,164")
-        gone("去結帳"); tap("再挑 15 件"); see("找到 96 款"); check(shell.tab == "browse" && shell.path.isEmpty(), "還沒到門檻：這一顆要帶他去逛逛"); tap("購物車，1"); see("還差 15 件")
+        gone("去結帳"); tap("再挑 15 件"); see("找到 100 款"); check(shell.tab == "browse" && shell.path.isEmpty(), "還沒到門檻：這一顆要帶他去逛逛"); tap("購物車，1"); see("還差 15 件")
         tap("怎麼算"); see("要買多少才能下單？", "你現在"); tap("關閉"); gone("要買多少才能下單？")
         tap("出貨時才算"); see("運費怎麼算？", "國際運費舉例"); tap("關閉"); gone("運費怎麼算？")
         add("p079", 1); tap("購物車，2 樣"); see("可以下單", "合計・不含運費"); tap("去結帳"); see("取貨門市", "看每一樣")
@@ -174,10 +174,10 @@ internal val TRIPS = listOf(
         login(); add("p031", 0); go("wproduct", "id" to "w09"); see("先選顏色和尺寸"); tap("軍綠"); repeat(2) { tap("加 1 件：軍綠・F") }; see("加入（2 件）"); tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("女裝批發", "IP批發", "NT$4,640"); tap("IP批發"); see("湊單組 F7", "還差 18 件"); check(!has("NT$4,640"), "女裝的錢算進批發了")
     },
     Trip("逛逛找東西") {
-        login(); tap("逛逛"); see("找到 96 款"); type("搜尋商品、IP，例如 吉伊卡哇", "史努比"); gone("找到 96 款"); see("史努比 校車造型面紙套"); type("搜尋商品、IP，例如 吉伊卡哇", "沒有這個東西"); see("找到 0 款", "許願這個商品"); tap("清除搜尋"); see("找到 96 款")
+        login(); tap("逛逛"); see("找到 100 款"); type("搜尋商品、IP，例如 吉伊卡哇", "史努比"); gone("找到 100 款"); see("史努比 校車造型面紙套"); type("搜尋商品、IP，例如 吉伊卡哇", "沒有這個東西"); see("找到 0 款", "許願這個商品"); tap("清除搜尋"); see("找到 100 款")
         fun first() = whole().first { it.startsWith("NT$") && "VIP 價" in it }.drop(3).substringBefore("，").replace(",", "").toInt()
         val was = first(); tap("熱賣"); see("要怎麼排"); tap("價格低到高"); gone("要怎麼排"); until("排了價格，第一個沒有比較便宜") { first() < was }
-        tap("現貨"); gone("找到 96 款"); val n = whole().first { it.startsWith("找到") }; tap("現貨"); see("找到 96 款"); check(n != "找到 96 款", "按了現貨沒有變少"); tap("大小"); see("關閉"); tap("關閉"); gone("全部大小")
+        tap("現貨"); gone("找到 100 款"); val n = whole().first { it.startsWith("找到") }; tap("現貨"); see("找到 100 款"); check(n != "找到 100 款", "按了現貨沒有變少"); tap("大小"); see("關閉"); tap("關閉"); gone("全部大小")
     },
     Trip("首頁換區") {
         login(); tap("女裝批發"); see("全部 19", "有標價 16"); tap("私訊報價 3"); see("大毛領寬版羽絨"); gone("NT$2,320"); tap("各國代購"); see("開放中", "只收代購費"); tap("IP批發"); see("最快結單"); tap("加入 3 個"); see("已加入 3 個"); until("分頁列上的數字沒有變成 1") { shell.badges["cart"] == 1 }

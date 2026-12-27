@@ -16,7 +16,7 @@ private fun Walker.cost() = whole().first { Regex("NT\\$[\\d,]+").matches(it) }.
 internal val LIVES = listOf(
     Trip("連線：登入") {
         since(); see("使用 Google 登入", secs = 30); lap("第一次打開到看得到登入頁"); see("使用 LINE 登入", "使用 Apple 登入", "登入就是同意隱私權政策")
-        desk.closed = true; tap("使用 Google 登入"); see("使用 Google 登入", "登入後就看得到全部商品和價格"); desk.closed = false          // 自己關掉登入的畫面：什麼都沒發生
+        desk.closed = true; tap("使用 Google 登入"); see("使用 Google 登入", "登入就看得到全部商品和價格"); desk.closed = false          // 自己關掉登入的畫面：什麼都沒發生
         server("/__who?why=access_denied"); tap("使用 Google 登入"); see("剛剛取消了，再選一個帳號登入")
         server("/__who?name=" + java.net.URLEncoder.encode("王小明", "UTF-8")); since(); tap("使用 Google 登入"); see("以前用 LINE 買過嗎？", secs = 60); lap("按登入到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); home()
         for ((z, w) in listOf("女裝批發" to "每款 2 件起", "各國代購" to "開放中", "IP批發" to "湊單進度")) { since(); tap(z); see(w, "NT$", secs = 20); lap(z) }
