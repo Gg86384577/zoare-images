@@ -40,7 +40,11 @@ const ROUTES = {
     { route: "product", params: "({ id: C.listItems({ line: 'jp' }).find((i) => !Z.sizeOf(i) && !i.clr).id })", name: "product-沒尺寸" },
     { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => Z.chartOf(i)).id })", name: "wproduct-尺寸表" },
     { route: "dproduct", params: "({ id: C.listItems({ line: 'daigou' }).find((i) => Z.specRows(i).length)?.id || 'd05' })", name: "dproduct-容量" },
-    { tab: "browse", js: "S.setLine('women')", name: "browse-女裝" },
+    { tab: "browse", js: "S.setLine('women')", name: "browse-女裝" }, { tab: "browse", js: "S.setLine('daigou')", name: "browse-代購" },
+    { tab: "browse", js: "S.setLine('jp')", name: "browse-篩選", act: [["click", TOP + ".bw-siftb"]] },
+    { tab: "browse", js: "S.setLine('women')", name: "browse-怎麼排", act: [["click", TOP + ".bw-sort"]] },
+    { tab: "browse", js: "S.setLine('jp')", name: "browse-找不到", act: [["fill", TOP + ".bw-find input", "沒有這種東西"], ["wait", 500]] },
+    { route: "wproduct", params: "({ id: C.listItems({ line: 'women' }).find((i) => !i.quote && i.colors.length > 1 && i.sizes.length > 1).id })", name: "wproduct-選好了", act: [["click", TOP + ".wp-cell"], ["click", TOP + ".wp-cell"], ["wait", 400]] },
     { route: "pools" }, { route: "help" },
     { tab: "cart", name: "cart-空的", js: "S.cartClear()" },
     { tab: "cart", js: "S.setLine('jp'); S.cartClear(); for (const i of C.listItems({ line: 'jp' }).filter((x) => !x.clr).slice(0, 3)) S.cartAdd(i.id, i.unit)" },
@@ -171,7 +175,7 @@ async function measure({ shot, mode, vw, vh }) {
   };
   const out = { contrast: [], tap: [], overflow: [], primary: 0, price: [], sizes: [], images: [], words: [], checked: 0 };
   // 浮在內容上面的玻璃列：被它們壓到的字是模糊的，不量（捲開之後會量到）
-  const bars = [...root.querySelectorAll(".navbar, .tabbar, .hm-top, .hm-zones, .sticky-bar, .cta-bar, .line-switch, .sl-zones, .bt-dock, .cc-composer")].filter((b) => shown(b)).map((b) => [b, b.getBoundingClientRect()]);
+  const bars = [...root.querySelectorAll(".navbar, .tabbar, .hm-top, .hm-zones, .bw-cats, .sticky-bar, .cta-bar, .sl-zones, .bt-dock, .cc-composer")].filter((b) => shown(b)).map((b) => [b, b.getBoundingClientRect()]);
   const underBar = (el, r) => bars.some(([b, br]) => !b.contains(el) && br.width > 0 && r.bottom > br.top && r.top < br.bottom && r.right > br.left && r.left < br.right);
 
   // 1. 文字對比
@@ -292,7 +296,7 @@ async function measure({ shot, mode, vw, vh }) {
   out.primary = [...(sheet || screen).querySelectorAll(".btn-primary")].filter((b) => shown(b) && b.getBoundingClientRect().width > 0).length;
 
   // 5. 商品卡：價格最大最粗
-  for (const card of screen.querySelectorAll(".pcard")) {
+  for (const card of screen.querySelectorAll(".hm-it, .hm-dr")) {
     const price = card.querySelector(".pr > b, .is-words");
     if (!price || !shown(card)) continue;
     const ps = getComputedStyle(price), size = parseFloat(ps.fontSize), weight = +ps.fontWeight;
@@ -305,13 +309,13 @@ async function measure({ shot, mode, vw, vh }) {
   out.price = out.price.slice(0, 5);
 
   // 6. 一個區塊最多三種字級
-  for (const block of screen.querySelectorAll(".card, .pcard, .cta-bar, .notice")) {
+  for (const block of screen.querySelectorAll(".card, .cta-bar, .notice")) {
     if (!shown(block) || !inView(block.getBoundingClientRect())) continue;
     const sizes = new Map();   // 字級 → 用這個字級的第一段字（方便找是哪一行）
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const el = walker.currentNode.parentElement;
-      if (!walker.currentNode.data.trim() || el.closest("svg, .sr-only") || el.closest(".card, .pcard, .cta-bar, .notice") !== block) continue;
+      if (!walker.currentNode.data.trim() || el.closest("svg, .sr-only") || el.closest(".card, .cta-bar, .notice") !== block) continue;
       if (!shown(el)) continue;
       const fs = parseFloat(getComputedStyle(el).fontSize);
       if (!sizes.has(fs)) sizes.set(fs, walker.currentNode.data.trim().slice(0, 8) + "｜" + where(el).slice(0, 34));

@@ -1,9 +1,9 @@
 /* ZOARÉ app — 共用元件（型錄）
    目錄：描圖紙 .vellum｜導覽列 .navbar｜圖示鈕 .icon-btn｜分頁列 .tabbar｜購買單 .cta-bar｜按鈕 .btn
         籌碼 .chip｜分段切換 .seg｜數量 .stepper｜輸入 .field .input｜開關 .switch｜徽章 .badge｜標籤 .tag
-        狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜清單 .list｜商品 .pcard｜提示 .notice
+        狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜清單 .list｜商品圖 .pcard-img｜提示 .notice
         底部面板 .sheet｜提示訊息 .toast｜骨架 .skeleton｜時間軸 .timeline｜站點 .stations｜字章 .mono｜空狀態 .empty
-        選項 .choice｜搜尋框 .search｜頁點 .dots｜可收合 .acc｜名次 .rank｜吸頂列 .sticky-bar
+        選項 .choice｜搜尋框 .search｜頁點 .dots｜可收合 .acc｜吸頂列 .sticky-bar
         印刷的小東西：編號 .no｜印章 .stamp｜翻頁鐘 .flip｜票券 .ticket .stub｜集點格 .cells｜規格表 .spec
    規則：可以點的東西外框一律至少 44px 高。一個畫面只放一顆 .btn-primary。
         裡面的顏色一律用 --text-1、--text-2、--hairline、--btn 這些會跟著那一塊底色換的變數，不要直接寫 --ink。 */
@@ -126,6 +126,7 @@
 .cta-bar .btn-ghost { flex: 0 1 auto; }
 .cta-sum { display: flex; flex-direction: column; min-width: 0; }
 .has-tabbar .screen.is-root .cta-bar { left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 10px + 8px); padding: 10px 10px 10px 16px; border-radius: 20px; }
+[data-app="shop"].has-tabbar .screen.is-root .cta-bar { padding: 8px; border-radius: 33px; }
 
 /* ---------- 按鈕：主要的是一塊黑，次要的是淡灰，再其次是細框 ---------- */
 .btn {
@@ -283,7 +284,7 @@ span.chip { pointer-events: none; }
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 /* 一張紙裡最多三種字級：小字一律 12、內文一律 14（紙外面的段落照舊 13／15） */
-.card, .pcard, .notice { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
+.card, .notice { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
 /* 同時有大數字和標題時，再併一級（.fs3-kpi：標題跟著大數字走｜.fs3-flat：標題退成內文粗體） */
 button.card, a.card { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
 button.card:active, a.card:active { transform: scale(.985); }
@@ -298,17 +299,10 @@ button.card:active, a.card:active { transform: scale(.985); }
 button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .list-row .chev { width: 18px; height: 18px; color: var(--text-2); }
 
-/* ---------- 商品：放在一樣大的淡灰格子裡，價格最大 ---------- */
-.pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; }
-.pcard { position: relative; display: flex; flex-direction: column; text-align: left; width: 100%; min-width: 0; color: var(--text-1); }
+/* ---------- 商品圖：放在一樣大的淡灰格子裡 ---------- */
 .pcard-img { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r3); background: var(--surface-2); overflow: hidden; }
-.pcard-img.is-tall { aspect-ratio: 3 / 4; }
 .pcard-img > .shot { position: absolute; inset: 11%; width: auto; height: auto; }
 .pcard-img > .shot.is-photo { inset: 0; }
-.pcard:active .shot-i { transform: scale(1.04); }
-.pcard-body { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; min-width: 0; }
-.pcard-name { font-size: var(--fs-name); font-weight: 500; line-height: 1.45; }
-.pcard-meta { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); }
 /* 小圖（訂單、購物車的列）：一小格色塊，商品去背壓上去 */
 .thumb { width: 60px; height: 60px; padding: 4px; border-radius: var(--rs); object-fit: contain; background: var(--surface-2); flex-shrink: 0; }
 .thumb.is-photo { position: relative; display: block; padding: 0; overflow: hidden; }
@@ -339,6 +333,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .panel-b { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .panel-i { position: relative; height: 136px; }
 .panel-i > .shot.is-photo { border-radius: 14px; }
+[data-app="shop"] .panel, [data-app="shop"] .panel-i > .shot.is-photo { border-radius: var(--r3); }
 .panel-go { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: var(--fs-name); font-weight: 700; line-height: 1.4; }
 
 /* ---------- 提示：一塊顏色 ---------- */
@@ -457,8 +452,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .acc[open] > summary::after { background-size: 100% 1.5px, 1.5px 0; }
 .acc > :not(summary) { padding: 0 0 16px; font-size: var(--fs-name); line-height: 1.65; color: var(--text-2); animation: fx-fade var(--t-base) linear; }
 
-/* ---------- 名次：雜誌數字，壓在商品角上 ---------- */
-.rank { position: absolute; z-index: 2; left: 10px; top: 9px; min-width: 24px; height: 24px; padding: 0 6px; display: grid; place-items: center; border-radius: 12px; background: var(--paper); font-family: var(--slim); font-size: 13px; font-weight: 700; line-height: 1; color: var(--ink); }
 
 /* ---------- 吸頂列（捲動時黏在導覽列下面的篩選列） ---------- */
 .sticky-bar { position: sticky; top: calc(var(--navbar-h) + var(--safe-t)); z-index: 6; }
@@ -473,12 +466,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 }
 
 /* ---------- 客人版共用零件（js/shop/parts.js） ---------- */
-.pcard.mini-card { width: 138px; align-self: flex-start; --fs-price: 25px; }
-.price-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
-.price-row .fee { font-size: var(--fs-micro); font-weight: 700; white-space: nowrap; }
-.price-row .vip { font-family: var(--slim); font-size: var(--fs-micro); font-weight: 600; line-height: 1.2; white-space: nowrap; color: var(--text-2); }
 .pool-bar { min-width: 0; }
-.line-switch { width: 100%; }
 
 /* ============ 印刷的小東西 ============ */
 /* 編號：黑圓白字（說明圖上的 ①②③、第幾步） */

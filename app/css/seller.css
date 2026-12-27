@@ -81,7 +81,7 @@
 .sl-guide li { display: flex; align-items: flex-start; gap: 14px; }
 .sl-guide li > .no { margin-top: 2px; }
 /* 「VIP 才能開」那一頁：三件事各一個小圖示 */
-.sl-lock-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); }
+.sl-lock-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--rc); background: var(--surface-2); }
 .sl-lock-ic .ic { width: 20px; height: 20px; }
 .sl-lock-orders { display: flex; flex-direction: column; margin-bottom: 14px; }
 .sl-lock-orders > li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
@@ -143,7 +143,7 @@
 .section.sl-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 8px; padding-top: 30px; padding-bottom: 0; }
 .sl-tool { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; transition: transform var(--t-fast) var(--ease-out); }
 .sl-tool:active { transform: scale(.96); }
-.sl-tool > i { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 9px; border-radius: 19px; background: var(--page); color: var(--ink); }
+.sl-tool > i { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 9px; border-radius: var(--rc); background: var(--page); color: var(--ink); }
 .sl-tool > b { font-size: var(--fs-name); font-weight: 700; line-height: 1.4; white-space: nowrap; }
 .sl-tool > small { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); white-space: nowrap; }
 

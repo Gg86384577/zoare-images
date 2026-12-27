@@ -24,14 +24,14 @@ import { Mini } from "./cards.js";
 import { ShareButton } from "./share.js";
 import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, openLineSheet } from "./home.js";
 
-/* ================================================================== 三種商品頁共用 */
+/* ================================================================== 批發、代購的商品頁共用（女裝的照片在 wproduct.js） */
 
 /**
  * 商品大圖：去背的商品放在這一頁的顏色上。有很多張可以左右滑，下面有頁點（第二張以後是原本的照片）。
  * 第一張標了 data-hero：從商品卡點進來時，商品會從上一頁飛過來，長成這張。
  * gallery.img 是第一張圖（加入購物車時拿它飛過去）；gallery.show(i) 滑到第 i 張。
  */
-export function Gallery(item, { tall = false } = {}) {
+export function Gallery(item) {
   const more = [...new Set((item.imgs || []).filter((x) => x && x !== item.img))];
   let first;
   const main = html`<span class="pd-shot is-main">${Shot(item, { eager: true, alt: item.name, ref: (x) => { first = x; x.setAttribute("data-hero", "true"); } })}</span>`;
@@ -41,7 +41,7 @@ export function Gallery(item, { tall = false } = {}) {
     return html`<span class="pd-shot is-print"><span class="shot is-photo">${img}</span></span>`;
   });
   first.addEventListener("error", () => main.replaceChildren(html`<span class="pd-noimg">${icon("image")}<span class="t-caption">圖片準備中</span></span>`));
-  const rail = html`<div class=${`pd-rail ${tall ? "is-tall" : ""} ${more.length ? "" : "is-one"}`} aria-label=${more.length ? "商品圖，可以左右滑" : "商品圖"}>${main}${extra}</div>`;
+  const rail = html`<div class=${`pd-rail ${more.length ? "" : "is-one"}`} aria-label=${more.length ? "商品圖，可以左右滑" : "商品圖"}>${main}${extra}</div>`;
   const dots = Pager(rail, { label: "商品圖" });
   const el = html`<div class="pd-gallery">${rail}${dots ? html`<div class="pd-dots">${dots}</div>` : null}</div>`;
   el.img = first;

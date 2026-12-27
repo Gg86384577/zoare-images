@@ -1,30 +1,9 @@
 /* ZOARÉ 客人版 — 商品頁（批發／代購／女裝）
    共用元件在 components.css，首頁在 home.css，這裡只放這幾個畫面自己的排版。逛逛、湊單、我的、會員、怎麼買在 shop-more.css；尺寸規格在 sizes.css。
-   目錄：共用小零件（分頁、商品卡、步驟、複製 LINE、淡色的一塊 .panel）｜商品頁 pd-｜代購 dp-｜女裝 wp- */
+   目錄：共用小零件（步驟、複製 LINE）｜商品頁 pd-｜代購 dp-｜女裝 wp- */
 
 /* ================================================================== 共用小零件 */
 
-/* 三個分頁：一樣大。現在這一個是下面那一塊的顏色，跟它連在一起；其他兩個是白底灰字 */
-.line-switch { position: sticky; top: var(--safe-t); z-index: 8; display: flex; height: 50px; padding: 4px var(--s6) 0; background: var(--paper); }
-.line-switch::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--safe-t); background: var(--paper); }
-.line-switch button { position: relative; flex: 1 1 0; min-width: 0; height: 46px; padding: 0 4px; border-radius: 16px 16px 0 0; background: transparent; color: var(--ink-2); font-family: var(--ming); font-size: 17px; font-weight: 700; line-height: 1; white-space: nowrap; transition: background-color 200ms linear, color 200ms linear; }
-.line-switch button.is-on { background: var(--page); color: var(--ink); font-weight: 700; }
-/* 兩邊往外撇的小弧，像資料夾的耳朵 */
-.line-switch button::before, .line-switch button::after { content: ""; position: absolute; bottom: 0; width: 14px; height: 14px; opacity: 0; transition: opacity 200ms linear; }
-.line-switch button::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 13.5px, var(--page) 14px); }
-.line-switch button::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 13.5px, var(--page) 14px); }
-.line-switch button.is-on::before, .line-switch button.is-on::after { opacity: 1; }
-/* 黏在最上面的時候：換成玻璃，現在這一個變成一塊圓角 */
-.line-switch.is-stuck { background: var(--vellum); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: 0 .5px 0 rgba(20, 17, 15, .12), 0 16px 22px -20px rgba(20, 17, 15, .35); }
-.line-switch.is-stuck::before { background: var(--vellum); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
-/* 玻璃底下會滑過深色的商品照片，沒選到的那兩個字也用最深的墨色才看得清楚（選到的靠那一塊底色分） */
-.line-switch.is-stuck button { height: 44px; margin-bottom: 2px; border-radius: 14px; color: var(--ink); }
-.line-switch.is-stuck button::before, .line-switch.is-stuck button::after { opacity: 0; }
-
-/* 商品卡：徽章那一行 */
-.pcard-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-variant-numeric: tabular-nums; }
-.pcard-meta .badge { flex-shrink: 0; }
-.pcard .pr { min-height: calc(var(--fs-price) * .8); }
 
 /* 湊單進度：一行的那種 */
 .pool-bar.is-row { display: grid; grid-template-columns: 34px 1fr 52px; align-items: center; gap: 0; height: 32px; }
@@ -70,10 +49,6 @@
 .pd-shot > .shot.is-photo { left: 28px; right: 28px; border-radius: var(--r3); background: var(--paper); }
 .pd-shot > .shot.is-photo > .shot-i { inset: 8px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); border-radius: 10px; }
 .pd-rail.is-one .shot.is-photo { bottom: 24px; }      /* 只有一張：下面不用留頁點的位置 */
-/* 女裝：直的照片，高一點；照片自己就是卡片 */
-.pd-rail.is-tall { height: clamp(360px, 54vh, 520px); }
-.is-tall > .pd-shot > .shot.is-photo { background: none; }
-.is-tall > .pd-shot > .shot.is-photo > .shot-i { inset: 0; max-width: 100%; max-height: 100%; border-radius: inherit; }
 .pd-noimg { display: grid; place-items: center; align-content: center; gap: 6px; width: 100%; height: 100%; }
 .pd-dots { position: absolute; left: 0; right: 0; bottom: 4px; }
 .section.pd-head { gap: 0; padding-top: 24px; padding-bottom: 0; }
@@ -174,8 +149,11 @@ button.pd-vip:active { transform: scale(.97); }
 .wp-first { position: relative; padding-top: calc(var(--navbar-h) + var(--safe-t)); box-shadow: var(--edge-shadow); }
 .wp-rail { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .wp-rail::-webkit-scrollbar { display: none; }
-.wp-photo { display: block; flex: 0 0 100%; width: 100%; aspect-ratio: 3 / 4; max-height: 63vh; object-fit: contain; scroll-snap-align: center; }
+.wp-photo { display: block; flex: 0 0 100%; width: 100%; aspect-ratio: 3 / 4; object-fit: contain; scroll-snap-align: center; }
 .wp-photo.pd-noimg { display: grid; height: auto; }
+@media (min-aspect-ratio: 10/21) {
+  .wp-photo { max-height: calc(100vh - 250px - var(--safe-t) - var(--safe-b)); max-height: calc(100svh - 250px - var(--safe-t) - var(--safe-b)); }
+}
 .wp-head { padding: 22px var(--s6) 0; }
 .wp-head h1 { font-family: var(--song); font-size: 24px; font-weight: 500; line-height: 34px; letter-spacing: .6px; color: #1d1512; word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .wp-by { margin-top: 4px; font-size: 14px; line-height: 22px; color: var(--soft); }
