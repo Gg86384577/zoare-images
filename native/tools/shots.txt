@@ -1,8 +1,8 @@
 # 名字 | 打開 app 帶的參數（-signed 示範登入、-way 用哪一種登入、-screen 哪一頁、-params 帶什麼、-nth 第幾張單、-do 先做什麼、-open 打開哪個面板）| 往下拍幾個畫面
 login      | | 1
-home-jp    | -signed | 5
-home-women | -signed -do '[["line",{"line":"women"}]]' | 2
-home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 4
+home-jp    | -signed | 8
+home-women | -signed -do '[["line",{"line":"women"}]]' | 5
+home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 5
 browse     | -signed -screen browse | 2
 browse-w   | -signed -do '[["line",{"line":"women"}]]' -screen browse | 3
 browse-d   | -signed -do '[["line",{"line":"daigou"}]]' -screen browse | 2

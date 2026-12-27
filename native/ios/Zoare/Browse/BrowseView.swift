@@ -53,8 +53,8 @@ struct BrowseView: View {
     }
 }
 
-/// 最上面那一排：往下滑一點點（24）收起來，畫面都給商品；往上滑一點點（12）就回來
-private final class Shy {
+/// 最上面那一排（逛逛、首頁）：往下滑一點點（24）收起來，畫面都給商品；往上滑一點點（12）就回來
+final class Shy {
     var y: CGFloat = 0, edge: CGFloat = 0
     var seat: CGFloat = 10_000               // 分類那一排（沒黏住的話）會在哪裡
     var hold = Date.distantPast              // 自己捲過去的時候不算
@@ -499,6 +499,7 @@ private struct SiftChip: View {
 /// 最後一塊：這一區的小貓，找不到就許願。小貓會慢慢呼吸
 struct Kitten: View {
     let w: Browse.Wish, sheen: Sheen
+    var t = Ease.done                                                           // 首頁：滑到了，貓才從下面坐上來
     let go: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var breath = false
@@ -508,20 +509,29 @@ struct Kitten: View {
             Pic(shot: Shot(src: w.src, cut: false, r: 1, pg: "cover"), size: side, shadow: false).frame(width: side, height: side)
                 .scaleEffect(breath ? 1.012 : 1, anchor: UnitPoint(x: 0.56, y: 0.8)).offset(y: breath ? -0.6 : 0)
                 .animation(still ? nil : .easeInOut(duration: 2).repeatForever(autoreverses: true), value: breath)
-                .offset(x: small ? -34 : -36, y: 4)
+                .modifier(Sitting(t: t)).offset(x: small ? -34 : -36, y: 4)
             VStack(alignment: .leading, spacing: 0) {
-                Text(w.title).ming(small ? 24 : 26).fixedSize(horizontal: false, vertical: true).accessibilityLabel(bare(w.title)).accessibilityAddTraits(.isHeader)
-                Clean(w.text).plain(14).lineSpacing(4).fixedSize(horizontal: false, vertical: true).padding(.top, 9).padding(.bottom, 17)
+                Text(w.title).tracking(0.5).leaded(.song, small ? 24 : 26, small ? 33 : 34).fixedSize(horizontal: false, vertical: true).accessibilityLabel(bare(w.title)).accessibilityAddTraits(.isHeader)
+                Clean(w.text).leaded(14, 21).fixedSize(horizontal: false, vertical: true).padding(.top, 9).padding(.bottom, 17)
                 Button(action: go) {
                     Text(w.go).plain(15, .bold).foregroundStyle(Color.words).padding(.horizontal, 24).frame(minHeight: 46)
                         .background { Capsule().fill(Color(hex: "#fffdfa")).shadow(color: Color(hex: "#46180e").opacity(0.12), radius: 5, y: 2) }
                 }
                 .buttonStyle(.card)
             }
-            .padding(.leading, small ? 184 : 206).padding(.trailing, 14).padding(.top, small ? 54 : 62)
+            .rising(t, at: 180).padding(.leading, small ? 184 : 206).padding(.trailing, 14).padding(.top, small ? 54 : 62)
         }
         .frame(maxWidth: .infinity, minHeight: small ? 360 : 392, alignment: .topLeading).foregroundStyle(sheen.text)
         .background { sheen.soft.padding(.bottom, -900) }
         .onAppear { breath = !still }
+    }
+    /// 從下面坐上來，坐好的時候壓一下
+    private struct Sitting: ViewModifier, Animatable {
+        var t: Double
+        var animatableData: Double { get { t } set { t = newValue } }
+        func body(content: Content) -> some View {
+            let p = moved(t, 0, 640, Ease.drop), one = p < 0.66, q = one ? p / 0.66 : (p - 0.66) / 0.34
+            content.scaleEffect(one ? between(0.92, 1.012, q) : between(1.012, 1, q)).offset(y: one ? between(120, -7, q) : between(-7, 0, q)).opacity(one ? q : 1)
+        }
     }
 }

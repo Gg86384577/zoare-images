@@ -224,7 +224,7 @@ struct Opening: Decodable, Equatable {
     // MARK: 說話、做事
 
     func say(_ text: String, icon: String = "check", action: String? = nil, run: (@MainActor () -> Void)? = nil) {
-        toast = Toast(text: text, icon: icon, action: action, ms: action == nil ? 2400 : 5000, run: run)
+        toast = Toast(text: text, icon: icon, action: action, ms: action == nil ? 2400 : Launch.toast ?? 5000, run: run)
     }
     /// 做一件事，不行的話把大腦說的原因跳出來。回傳有沒有做成
     @discardableResult func act(_ name: String, _ args: Args = [:]) async -> Data? {
@@ -287,6 +287,8 @@ enum Launch {
     static let nth = value("-nth").flatMap(Int.init)
     /// 拍會動的畫面：-slow 6＝慢六倍，中途才拍得到
     static let slow = value("-slow").flatMap(Double.init) ?? 1
+    /// 測試用：跳出來的那句話（有按鈕的）停幾毫秒。雲端的 Mac 忙起來，五秒鐘什麼都還沒看完
+    static let toast = value("-toast").flatMap(Double.init)
 }
 
 /// app 裡帶著的資料夾：商品資料、照片、規則

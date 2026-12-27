@@ -19,8 +19,12 @@ struct FloatBar<L: View, R: View>: View {
 /// 浮著的東西下面，頁面的顏色慢慢蓋上來：底下捲過去的字不會跟它混在一起
 struct Haze: View {
     var body: some View {
-        LinearGradient(stops: [.init(color: .back.opacity(0), location: 0), .init(color: .back.opacity(0.86), location: 0.45), .init(color: .back, location: 1)], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea(edges: .bottom).allowsHitTesting(false).accessibilityHidden(true)
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.back.opacity(0), .back], startPoint: .top, endPoint: .bottom).frame(height: 30)
+            Color.back.frame(height: 14)
+        }
+        .overlay(alignment: .bottom) { Color.back.frame(height: 240).offset(y: 240) }      // 再下面整片都是（手機最底下那一條）
+        .frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 /// 那一條右邊的按鈕：永遠按得到，還沒選好就帶他去選

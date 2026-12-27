@@ -15,6 +15,7 @@ import XCTest
         continueAfterFailure = true
         hurry()
         guard login() else { return }
+        cover()
         zones()
         if await order("jp", "IP批發", find: "雙子星") { cancel() }
         await order("women", "女裝批發", pick: look)
@@ -29,7 +30,7 @@ import XCTest
 
     /// 登入頁該有的都在；打錯代碼說為什麼；打對了直接進去
     private func login() -> Bool {
-        app.launchArguments = ["-fresh"]
+        app.launchArguments = ["-fresh", "-toast", "20000"]
         app.launch(); since = .now
         guard see("App Review 登入", 40) else { return lost("登入頁沒有開好") }
         lap("第一次打開到看得到登入頁")
@@ -45,9 +46,22 @@ import XCTest
         write(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + (ProcessInfo.processInfo.environment["CODE"] ?? ""), f)
         since = .now
         tap("登入")
-        guard see("搜尋商品、IP", 60) else { return lost("打對了代碼，沒有進去") }
+        guard see("找商品、IP", 60) else { return lost("打對了代碼，沒有進去") }
         lap("按登入到看得到首頁")
         return true
+    }
+    /// 封面：往左滑換下一個；滑不可以變成點（把商品頁打開）；點主角才打開
+    private func cover() {
+        let star = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，看商品"])).firstMatch
+        guard star.waitForExistence(timeout: 12), rest(star) else { _ = lost("封面沒有商品"); return }
+        let was = star.label
+        let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.42)), b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.42))
+        a.press(forDuration: 0.05, thenDragTo: b, withVelocity: .default, thenHoldForDuration: 0.05); pause(2); snap("home-swiped")
+        if root() { _ = lost("滑封面的時候，把商品頁打開了") }
+        if star.waitForExistence(timeout: 4) { say("封面：\(was.prefix(40)) → \(star.label.prefix(40))"); if star.label == was { _ = lost("封面往左滑，沒有換商品") } } else { _ = lost("滑了以後，封面的商品不見了") }
+        // 字有多高（排版用的數字）：中文、英文各量一次
+        let f = UIFont.systemFont(ofSize: 100, weight: .medium)
+        say("字高：中文 \(NSString(string: "測試").size(withAttributes: [.font: f]).height)、英文 \(NSString(string: "Test").size(withAttributes: [.font: f]).height)")
     }
     /// 首頁三區都看得到商品
     private func zones() {
@@ -101,9 +115,9 @@ import XCTest
     /// 剛跳出來的那句話（上面有「去看看」）要停在下面那條按鈕上面：蓋到了，客人想再加一次就會按錯
     private func clear(_ mark: String) {
         let word = app.buttons["去看看"], add = button(mark == "women" ? "先選" : "加入")          // 女裝加完，選的件數歸零，那一顆又變回「先選顏色和尺寸」
-        guard word.waitForExistence(timeout: 4), add.exists else { say("沒看到「去看看」"); return }
+        // 一看到就先量：拍照要好幾秒，那句話自己會收起來
+        guard word.waitForExistence(timeout: 12), let a = try? word.snapshot().frame, let b = try? add.snapshot().frame else { _ = lost("加進購物車以後，沒看到「去看看」"); return }
         snap("\(mark)-added")
-        let a = word.frame, b = add.frame
         say("提示字在 \(Int(a.minY))～\(Int(a.maxY))，「\(add.label)」從 \(Int(b.minY)) 開始")
         if a.maxY > b.minY { _ = lost("跳出來的提示字蓋住了「加入」") }
     }
@@ -156,7 +170,7 @@ import XCTest
         app.terminate()
         app.launchArguments = []
         app.launch(); since = .now
-        guard see("搜尋商品、IP", 40) else { return lost("關掉再開，沒有直接進來") }
+        guard see("找商品、IP", 40) else { return lost("關掉再開，沒有直接進來") }
         lap("關掉再開到看得到首頁")
         tab("我的"); pause(1.5); snap("again")
         return true
@@ -170,7 +184,7 @@ import XCTest
         pause(12)
         since = .now
         tap("再試一次", loud: false)
-        if see("搜尋商品、IP", 40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
+        if see("找商品、IP", 40) { lap("按再試一次到看得到首頁") } else { _ = lost("伺服器好了，還是進不來") }
     }
     /// 刪除帳號：同一顆按鈕按兩次 → 回到登入頁、說刪掉了；再打開也不會自己登入。最後按隱私權政策
     private func goodbye() {

@@ -1,332 +1,311 @@
 import SwiftUI
 
-/// 首頁：logo 和搜尋 → 三區的標籤（往下滑會黏在最上面，變成玻璃）→ 選到的那一區
+// 首頁（老闆 12/27 看過的樣子，跟網頁版 app/js/shop/home.js 同一頁）：
+// 最上面一張這一區顏色的紙（HomeCover.swift）→ 一張安靜的白紙（HomeParts.swift）→ 最後露出底下那張有顏色的紙，小貓坐在上面。
+// 換一區：新的那張紙從旁邊推進來，蓋在舊的上面。往下滑，上面那一排收起來，畫面都給商品；往上滑一點點就回來。
+
+/// 加進購物車之後大腦回的：這款共幾個、要說的那句話
+struct Added: Decodable { var total: Int, text: String }
+
 struct HomeView: View {
+    @State private var beat = 0                             // 到了下一個開放、結單的時間：再問一次
     var body: some View {
-        Load("home") { (m: Home) in HomeBody(m: m) }.toolbar(.hidden, for: .navigationBar)
+        Load("home", beat == 0 ? [:] : ["beat": .int(beat)]) { (m: Home) in HomeBody(m: m) { beat += 1 } }
+            .toolbar(.hidden, for: .navigationBar)
     }
+}
+
+/// 翻來翻去要記著的：第幾張紙、看過哪幾區、每一區封面看到第幾個、分頁列最高的時候在哪裡
+@MainActor private final class Album {
+    var line = "", turns = 0, seen: Set<String> = [], spots: [String: Int] = [:], low: CGFloat = 0
+    var shy = Shy()
+    /// 換了一區就是新的一張，蓋在舊的上面
+    func turn(_ to: String) -> Double {
+        if line != to { line = to; turns += 1; shy = Shy() }
+        return Double(turns)
+    }
+    /// 分頁列縮起來的時候，下面會多出一截：照它攤開的時候算，封面才不會忽大忽小
+    func floor(_ inset: CGFloat) -> CGFloat { low = max(low, inset); return low }
 }
 
 private struct HomeBody: View {
     let m: Home
+    let again: () -> Void
     @Environment(Shell.self) private var shell
-    @State private var stuck = false
-    @State private var safeTop: CGFloat = 0
-    @State private var side: Edge = .trailing
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityVoiceOverEnabled) private var spoken
+    @State private var album = Album()
+    @State private var side: CGFloat = 1                    // 新的一區從哪一邊推進來（1 右邊）
+    @State private var zone = ""                            // 手指按到哪一區（大腦還沒回，底線先過去）
+    @State private var hid = false                          // 上面那一排收起來了
+    @State private var far = false                          // 捲開了
+    @State private var past = false                         // 封面已經捲過去了
+
+    private var sheen: Sheen { shell.theme[m.line] }
+
+    var body: some View {
+        GeometryReader { g in
+            let safe = g.safeAreaInsets, high = g.size.height + safe.top + safe.bottom, bar = high - safe.top - album.floor(safe.bottom)
+            let layer = album.turn(m.line)
+            ZStack(alignment: .top) {
+                page(high, bar, safe.top, first: layer <= 1).zIndex(layer).id(m.line).transition(push(g.size.width))
+            }
+            .overlay(alignment: .top) { fog(safe.top) }
+            .overlay(alignment: .top) { above }
+        }
+        .background(Color.back)
+        .onChange(of: m.line, initial: true) { zone = m.line; hid = false; far = false; past = false }
+    }
+    private func page(_ high: CGFloat, _ bar: CGFloat, _ safeTop: CGFloat, first: Bool) -> some View {
+        let line = m.line
+        return HomePage(m: m, high: high, bar: bar, wait: first ? 0.34 : 0.12, start: album.spots[line] ?? 0, still: still, show: Show(on: !album.seen.contains(line), still: still || spoken, line: high * 0.91),
+                        keep: { album.spots[line] = $0 }, moved: { moved(line, safeTop - $0, $1) }, back: { show() }, again: { if album.line == line { again() } })
+            .onAppear { album.seen.insert(line) }
+    }
+    private func push(_ w: CGFloat) -> AnyTransition {
+        if still { return .identity }
+        let how = Animation.timingCurve(0.3, 0.1, 0.16, 1, duration: 0.44)
+        return .asymmetric(insertion: .modifier(active: Pushed(x: side * w * 1.04, lift: 1), identity: Pushed(x: 0, lift: 0)).animation(how), removal: .modifier(active: Pushed(x: -side * w * 0.2, lift: 0), identity: Pushed(x: 0, lift: 0)).animation(how))
+    }
+
+    // MARK: 滑到哪裡
+
+    /// y＝捲下去多少、lid＝封面那張紙多高
+    private func moved(_ line: String, _ y: CGFloat, _ lid: CGFloat) {
+        guard line == album.line else { return }            // 正被推走的那一張不算
+        if album.shy.flips(y, hid: hid, keep: spoken) { withAnimation(still ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { hid.toggle() } }
+        if far != (y > 30) { withAnimation(.easeOut(duration: 0.2)) { far = y > 30 } }
+        if past != (y > lid - 76) { withAnimation(.easeOut(duration: 0.2)) { past = y > lid - 76 } }
+    }
+    private func show() {
+        guard hid else { return }
+        album.shy.edge = album.shy.y
+        withAnimation(still ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.3)) { hid = false }
+    }
+    private func turn(_ id: String) {
+        guard id != m.line else { return }
+        let ids = m.lines.map(\.id)
+        side = (ids.firstIndex(of: id) ?? 0) > (ids.firstIndex(of: m.line) ?? 0) ? 1 : -1
+        zone = id
+        show()
+        Task { await shell.act("line", ["line": .str(id)]) }
+    }
+
+    // MARK: 浮在上面的
+
+    /// logo 和搜尋（一片玻璃）、三區的字
+    private var above: some View {
+        let milk = Color(hex: "#fffcf8").opacity(0.8)
+        return VStack(spacing: 8) {
+            HStack(spacing: 13) {
+                Logo(width: 90)
+                Rectangle().fill(Color(hex: "#171412").opacity(0.13)).frame(width: 1, height: 44).accessibilityHidden(true)
+                Button { shell.toTab("browse", ["focus": .bool(true)]) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.words)
+                        Text(m.find).font(.system(size: 14.5, weight: .medium)).foregroundStyle(Color(hex: "#46403b")).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.card).accessibilityLabel(m.find).accessibilityHint("搜尋")
+            }
+            .padding(.leading, 15).padding(.trailing, 6).frame(height: 46).glass(Capsule(), tint: milk).padding(.horizontal, 12)
+            Zones(lines: m.lines, at: zone.isEmpty ? m.line : zone) { turn($0) }
+                .foregroundStyle(far ? Color.words : sheen.text)
+                .background { if far { Color.clear.frame(maxWidth: 330).frame(height: 42).glass(Capsule(), tint: milk).padding(.horizontal, 12).transition(.opacity) } }
+        }
+        .padding(.top, 6).dynamicTypeSize(...DynamicTypeSize.large)
+        .offset(y: hid ? -14 : 0).opacity(hid ? 0 : 1).allowsHitTesting(!hid)
+    }
+    /// 捲開之後，最上面蓋一片這張紙的顏色，慢慢變淡：捲過去的字不會跟時間、訊號疊在一起
+    private func fog(_ safeTop: CGFloat) -> some View {
+        let tall = safeTop + (hid ? 14 : 40), fade: CGFloat = hid ? 14 : 34, wash = past ? Color.back : sheen.soft
+        return LinearGradient(stops: [.init(color: wash, location: 0), .init(color: wash, location: 1 - fade / max(tall, fade)), .init(color: wash.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: tall).offset(y: -safeTop).opacity(far ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+/// 換一區的時候，一張紙在旁邊多遠；lift＝蓋在上面的那一張邊邊有影子
+private struct Pushed: ViewModifier {
+    let x: CGFloat, lift: Double
+    func body(content: Content) -> some View {
+        content.background { Color.back.shadow(color: Color(hex: "#46180e").opacity(0.34 * lift), radius: 17).ignoresSafeArea() }.offset(x: x)
+    }
+}
+
+/// 一區
+private struct HomePage: View {
+    let m: Home, high: CGFloat, bar: CGFloat, wait: Double, start: Int, still: Bool
+    let keep: (Int) -> Void, moved: (CGFloat, CGFloat) -> Void, back: () -> Void, again: () -> Void
+    @Environment(Shell.self) private var shell
+    @State private var show: Show
+    @State private var tall: CGFloat = 600                  // 封面多高
+    @State private var kind = 0                             // 女裝看哪一種款式
+    @State private var turns = 0                            // 換過幾次（換了之後那幾件要再浮上來一次）
+    @State private var reading = false                      // 開著公告
+    @State private var loading = false                      // 往下拉，正在重新整理
+
+    init(m: Home, high: CGFloat, bar: CGFloat, wait: Double, start: Int, still: Bool, show: Show, keep: @escaping (Int) -> Void, moved: @escaping (CGFloat, CGFloat) -> Void, back: @escaping () -> Void, again: @escaping () -> Void) {
+        self.m = m
+        self.high = high
+        self.bar = bar
+        self.wait = wait
+        self.start = start
+        self.still = still
+        self.keep = keep
+        self.moved = moved
+        self.back = back
+        self.again = again
+        _show = State(initialValue: show)
+    }
+    private var women: Bool { m.line == "women" }
+    private var sheen: Sheen { shell.theme[m.line] }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                    top.id("top")
-                    Section {
-                        zone.padding(.bottom, 40)
-                    } header: {
-                        LineTabs(lines: m.lines, at: m.line, joined: !stuck) { id in
-                            let now = m.lines.firstIndex { $0.id == m.line } ?? 0, next = m.lines.firstIndex { $0.id == id } ?? 0
-                            side = next >= now ? .trailing : .leading
-                            if stuck { withAnimation(.glide) { reader.scrollTo("top", anchor: .top) } }
-                            Task { await shell.act("line", ["line": .str(id)]) }
-                        }
-                        .padding(.horizontal, Gap.side)
-                        .background { if stuck { TopSlab(up: safeTop) } }
-                        // 量它自己：黏住的時候剛好停在狀態列下面。上面那一條捲出去就被收起來了，量不到
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { y in let on = y <= safeTop + 1; if on != stuck { withAnimation(.easeOut(duration: 0.2)) { stuck = on } } }
-                    }
+                VStack(spacing: 0) {
+                    lid.id("top").zIndex(2)
+                    LazyVStack(alignment: .leading, spacing: 0) { sheet(reader) }.padding(.bottom, 56).background(alignment: .top) { paper }
+                    Come("fin", show) { t in Kitten(w: m.wish, sheen: sheen, t: t) { shell.go("wish", ["zone": .str(m.line)]) } }.overlay(alignment: .top) { PaperEdge() }
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
-            .refreshable { await shell.act("reload") }
-        }
-        .background(Color.back)
-    }
-
-    private var top: some View {
-        HStack(spacing: 14) {
-            Logo(width: 104)
-            Button { shell.toTab("browse", ["focus": true]) } label: {
-                HStack(spacing: 9) { Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)); Text("找商品、IP").font(.subheadline); Spacer(minLength: 0) }
-                    .foregroundStyle(Color.ink2).padding(.horizontal, 15).frame(height: 44).background { Capsule().fill(Color.shelf) }
+            .refreshable {
+                withAnimation(.easeOut(duration: 0.2)) { loading = true }
+                await shell.act("reload")
+                withAnimation(.easeOut(duration: 0.2)) { loading = false }
             }
-            .buttonStyle(.card).accessibilityLabel("搜尋商品、IP")
+            .rises { back(); withAnimation(still ? nil : .glide) { reader.scrollTo("top", anchor: .top) } }
         }
-        .padding(.horizontal, Gap.side).padding(.top, 6).padding(.bottom, 14)
+        .background(Color.back).environment(\.light, women).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .sheet(isPresented: $reading) { news }
+        .task(id: next) {
+            guard let next else { return }
+            try? await Task.sleep(for: .seconds(max(0, next / 1000 - Date.now.timeIntervalSince1970) + 0.5))
+            if !Task.isCancelled { again() }
+        }
     }
-
-    @ViewBuilder private var zone: some View {
-        Group {
-            if m.missing || !m.ready { Trouble(icon: "tray", text: m.ready ? "這一區現在還沒有商品，先看看別區。" : "商品還沒準備好，等一下再打開看看。") { Task { await shell.act("reload") } } }
-            else if let j = m.jp { WholesaleHome(m: j) }
-            else if let d = m.daigou { ProxyHome(m: d) }
-            else if let w = m.women { WomenHome(m: w) }
-        }
-        .id(m.line)
-        .transition(.asymmetric(insertion: .move(edge: side), removal: .move(edge: side == .trailing ? .leading : .trailing)))
-        VStack(spacing: Gap.s5) {
-            WishRow(text: m.wish) { shell.go("wish", ["zone": .str(m.line)]) }
-            ForEach(Array(m.news.enumerated()), id: \.offset) { _, n in Box { VStack(alignment: .leading, spacing: 4) { if !n.d.isEmpty { Text(n.d).font(.slim(12)).foregroundStyle(Color.ink2) }; Text(n.t).font(.subheadline) } } }
-        }
-        .padding(.horizontal, Gap.side).padding(.top, 44)
+    /// 下一個開放、結單的時間（毫秒）
+    private var next: Double? {
+        let now = Date.now.timeIntervalSince1970 * 1000, cards = (m.jp?.closing ?? []) + (m.daigou?.closing ?? []) + (m.daigou?.soon ?? [])
+        return (m.cover.goods.compactMap(\.end) + cards.compactMap { $0.time?.at }).filter { $0 > now }.min()
     }
-}
-
-/// 找不到想要的 → 許願
-struct WishRow: View {
-    let text: String
-    let run: () -> Void
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) { Text("找不到想要的？").font(.ming(18, .headline)); Text(text).font(.note).foregroundStyle(Color.ink2) }.frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: run) { Label("許願", systemImage: "star") }.buttonStyle(.soft)
-        }
-        .padding(18).overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).stroke(Color.hair, lineWidth: 1) }
+    private var lid: some View {
+        Lid(c: m.cover, line: m.line, sheen: sheen, bar: bar, wait: wait, start: start, still: still, keep: keep)
+            .background { sheen.soft.padding(.top, -900) }
+            .overlay(alignment: .bottom) { if !women { PaperEdge().offset(y: PaperEdge.deep) } }
+            .overlay(alignment: .top) { if loading { ProgressView().tint(sheen.text).padding(.top, 66).transition(.opacity) } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { moved($0, tall) }
     }
-}
-
-// MARK: IP批發
-
-private struct WholesaleHome: View {
-    let m: Home.Wholesale
-    @Environment(Shell.self) private var shell
-    private let steps = [("選商品", "每款會寫一次要買幾個"), ("付款，開始湊單", "先付款的排前面"), ("湊滿就向日本叫貨", "廠商湊滿後約 2–3 週到台灣，7-11 取貨")]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let c = m.cover { CoverBlock(c: c) }
-            VStack(alignment: .leading, spacing: 44) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Head(title: "湊單進度", more: m.belt.hint) { shell.go("pools") }
-                    ForEach(m.belt.pools) { p in
-                        HStack(spacing: 14) { Text(p.code).font(.slim(14)).frame(width: 26, alignment: .leading); Bar(pct: p.pct); Text("\(p.pct)%").font(.fat(20)).contentTransition(.numericText(value: Double(p.pct))).frame(width: 52, alignment: .trailing) }.frame(minHeight: 30).accessibilityElement(children: .ignore).accessibilityLabel("湊單組 \(p.code)，湊到 \(p.pct)%")
-                    }
-                    GoRow(text: m.belt.status.text, dot: dot(m.belt.status.dot)) { m.belt.status.orders ? shell.go("orders") : shell.toTab("browse") }.padding(.top, 8)
-                }
-                .id("s1")
-                VStack(alignment: .leading, spacing: 12) {
-                    Head(title: "找 IP", more: "全部 \(m.total) 款") { shell.toTab("browse", ["cat": "", "line": "jp"]) }
-                    CatRail(cats: m.cats) { shell.toTab("browse", ["cat": .str($0), "line": "jp"]) }
-                }
-                if !m.closing.isEmpty {
-                    VStack(alignment: .leading, spacing: 16) {
-                        Head(title: "快結單", sub: "時間到就收單，這一批就買不到了", more: "看全部") { shell.toTab("browse", ["sort": "closing", "line": "jp"]) }
-                        CardGrid(cards: m.closing, spot: "closing")
-                    }
-                    .id("s2")
-                }
-                if let s = m.clr {
-                    Panel(page: "lemon", shot: s.shot) { shell.toTab("browse", ["cat": "clr", "line": "jp"]) } content: { Text("跳樓大拍賣").font(.ming(25)); Text(s.text).font(.note); GoText("進去挑").padding(.top, 6) }
-                }
-                VStack(alignment: .leading, spacing: 16) {
-                    Head(title: m.fresh.title, sub: "\(m.fresh.n) 款", more: "看全部") { shell.toTab("browse", ["sort": "new", "line": "jp"]) }
-                    CardShelf(cards: m.fresh.items, spot: "fresh")
-                }
-                .id("s3")
-                VStack(alignment: .leading, spacing: 4) {
-                    Head(title: "熱賣排行", sub: "大家最近買最多", more: "看全部") { shell.toTab("browse", ["sort": "hot", "line": "jp"]) }.padding(.bottom, 8)
-                    ForEach(Array(m.hot.enumerated()), id: \.element.id) { i, c in RankRow(n: i + 1, card: c, last: i == m.hot.count - 1) }
-                }
-                if let v = m.vip {
-                    Panel(page: "alt", shot: v.shot) { shell.go("member") } content: { Text(v.title).font(.ming(25)); Text(v.text).font(.note); Price(n: v.n, size: 32, was: v.was); GoText(v.go).padding(.top, 2) }.id("s4")
-                }
-                VStack(alignment: .leading, spacing: 18) {
-                    Head(title: "第一次來？", more: "看圖解") { shell.go("help") }
-                    ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                        HStack(alignment: .top, spacing: 14) { Num(n: i + 1, size: 34); VStack(alignment: .leading, spacing: 2) { Text(s.0).font(.ming(17, .headline)); Text(s.1).font(.note).foregroundStyle(Color.ink2) } }
-                    }
-                }
+    /// 封面下面那張白紙；女裝的從封面的顏色慢慢變淡，中間沒有一條線
+    @ViewBuilder private var paper: some View {
+        if women {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: sheen.soft, location: 0), .init(color: Color(hex: "#f8f5f0"), location: 0.17), .init(color: Color(hex: "#f8f5f0"), location: 0.576), .init(color: Color(hex: "#fcfaf7"), location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 330)
+                Color(hex: "#fcfaf7")
             }
-            .padding(.horizontal, Gap.side).padding(.top, 36)
-        }
+        } else { Color.back }
     }
-    private func dot(_ k: String) -> Color { switch k { case "need": shell.theme["lemon"].vivid; case "run": shell.theme["sky"].vivid; case "ok": shell.theme["alt"].vivid; default: .waiting } }
-}
-
-/// 最上面那一塊：最快結單的那一個。左邊字、右邊商品，加入購物車的按鈕就在這裡
-private struct CoverBlock: View {
-    let c: Home.Wholesale.Cover
-    @Environment(Shell.self) private var shell
-    @State private var added = 0
-    var body: some View {
-        HStack(alignment: .center, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(c.title).font(.ming(32, .largeTitle)).lineLimit(1).minimumScaleFactor(0.7)
-                if let end = c.until { FlipClock(end: end) }
-                VStack(alignment: .leading, spacing: 1) { Text(c.plain).font(.subheadline.weight(.bold)).lineLimit(2); Text(c.under).font(.note).foregroundStyle(Color.ink3) }
-                if let n = c.price.n { Price(n: n, size: 52) }
-                Button(c.have > 0 ? "再加 \(c.unit) 個" : "加入 \(c.unit) 個") { add() }.buttonStyle(.ink).sensoryFeedback(.success, trigger: added)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button { shell.go("product", ["id": .str(c.id)], zoom: "cover/\(c.id)") } label: { Pic(shot: c.shot, size: 260).frame(width: 178, height: 230).zoomFrom("cover/\(c.id)") }
-                .buttonStyle(.card).accessibilityLabel("看 \(c.name)")
-        }
-        .padding(.leading, Gap.side).padding(.trailing, 8).padding(.top, 34).padding(.bottom, 34)
-        .background { Sheet0(fill: shell.theme.cover.soft) }
-    }
-    private func add() {
-        Task {
-            guard let r = await shell.act("cartAdd", ["id": .str(c.id), "qty": .int(c.unit)], as: Added.self) else { return }
-            added += 1
-            shell.fly(c.shot)
-            shell.say(r.text, icon: "cart", action: "去看看") { shell.toTab("cart") }
-        }
-    }
-}
-struct Added: Decodable { var total: Int, text: String }
-
-/// 一排小圖：找 IP、分類
-struct CatRail: View {
-    let cats: [Home.Cat]
-    let pick: (String) -> Void
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(cats) { c in
-                    Button { pick(c.id) } label: { VStack(spacing: 7) { Tile(shot: c.shot, side: 74, pad: 7, round: 18); Text(c.name).font(.note.weight(.medium)).lineLimit(1) }.frame(width: 76) }.buttonStyle(.card)
-                }
-            }
-        }
-        .scrollIndicators(.hidden).contentMargins(.horizontal, Gap.side, for: .scrollContent).padding(.horizontal, -Gap.side)
-    }
-}
-
-private struct RankRow: View {
-    let n: Int, card: Card, last: Bool
-    var body: some View {
-        CardLink(card: card, spot: "hot") {
-            HStack(spacing: 14) {
-                Text("\(n)").font(.fat(26)).frame(width: 26)
-                Tile(shot: card.shot, side: 96, pad: 9).frame(width: 94).zoomFrom("hot/\(card.id)")
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(card.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
-                    CostView(cost: card.price, size: 25)
-                    HStack(spacing: 7) { Badge(mark: card.badge); MetaView(meta: card.meta, end: card.end) }.padding(.top, 2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.vertical, 14).overlay(alignment: .bottom) { if !last { Rectangle().fill(Color.hair).frame(height: 1) } }
-        }
-    }
-}
-
-// MARK: 女裝批發
-
-private struct WomenHome: View {
-    let m: Home.Women
-    @Environment(Shell.self) private var shell
-    @State private var only = ""
-    private var priced: Int { m.items.filter { $0.price.n != nil }.count }
-    private var shown: [Card] { m.items.filter { only == "" || (only == "priced") == ($0.price.n != nil) } }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let f = m.front {
-                HStack(alignment: .center, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("每款 \(m.min) 件起\n可以混色").font(.ming(32, .largeTitle)).lineSpacing(4).lineLimit(2).minimumScaleFactor(0.7)
-                        Text("韓國、中國現貨，付款後約 1–2 週到台灣。有標價的直接下單，沒標價的私訊問。").font(.subheadline.weight(.medium))
-                        if let n = f.price.n { VStack(alignment: .leading, spacing: 0) { Price(n: n, size: 38); Text(f.name).font(.note) } }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { shell.go(f.route, ["id": .str(f.id)], zoom: "front/\(f.id)") } label: { Pic(shot: f.shot, size: 420).frame(width: 150, height: 400).zoomFrom("front/\(f.id)") }.buttonStyle(.card).accessibilityLabel("看 \(f.name)")
-                }
-                .padding(.leading, Gap.side).padding(.trailing, 14).padding(.vertical, 12)
-                .background { Sheet0(fill: shell.theme["women"].soft) }
-            }
-            VStack(alignment: .leading, spacing: 14) {
-                Text("\(m.items.count) 款新款").font(.ming(23))
-                HStack(spacing: 8) {
-                    Chip(text: "全部 \(m.items.count)", icon: nil, on: only == "") { withAnimation(.glide) { only = "" } }
-                    Chip(text: "有標價 \(priced)", icon: nil, on: only == "priced") { withAnimation(.glide) { only = "priced" } }
-                    if priced < m.items.count { Chip(text: "私訊報價 \(m.items.count - priced)", icon: nil, on: only == "ask") { withAnimation(.glide) { only = "ask" } } }
-                }
-                WareGrid(cards: shown, spot: "women").padding(.top, 4).padding(.horizontal, -6)
-            }
-            .padding(.horizontal, Gap.side).padding(.top, 34)
-        }
-    }
-}
-
-// MARK: 各國代購
-
-private struct ProxyHome: View {
-    let m: Home.Proxy
-    @Environment(Shell.self) private var shell
-    @State private var mine = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 0) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("限定、搶購款\n幫你買").font(.ming(32, .largeTitle)).lineSpacing(4).lineLimit(2).minimumScaleFactor(0.7)
-                    Text("日本、韓國都可以。先付第一筆，買到後寄回台灣；到貨秤重再補運費，7-11 取貨。").font(.subheadline.weight(.medium))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let f = m.front { Button { shell.go(f.route, ["id": .str(f.id)], zoom: "front/\(f.id)") } label: { Pic(shot: f.shot, size: 300).frame(width: 172, height: 280).zoomFrom("front/\(f.id)") }.buttonStyle(.card).accessibilityLabel("看 \(f.name)") }
-            }
-            .padding(.leading, Gap.side).padding(.trailing, 6).padding(.vertical, 26)
-            .background { Sheet0(fill: shell.theme["daigou"].soft) }
-            VStack(alignment: .leading, spacing: 44) {
-                list("開放中", "現在就能下單，結單前都可以改", m.open).id("s1")
-                list("即將開放", "時間到才能下單，可以先看", m.soon)
-                list("已結單", "這一次的收完了", m.closed)
-                VStack(alignment: .leading, spacing: 14) {
-                    Head(title: "兩種買法", sub: "每個商品會寫清楚是哪一種")
-                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 0) {
-                        GridRow { Text(""); Text("幫我買").font(.ming(17, .headline)); Text("我自己買").font(.ming(17, .headline)) }.padding(.vertical, 10)
-                        ForEach(m.ways, id: \.self) { r in
-                            Rectangle().fill(Color.hair).frame(height: 1).gridCellColumns(3)
-                            GridRow { Text(r.first ?? "").font(.note).foregroundStyle(Color.ink2); ForEach(1..<3) { i in Text(i < r.count ? r[i] : "").font(.note.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading) } }.padding(.vertical, 12)
-                        }
-                    }
-                }
-                .id("s2")
-                VStack(alignment: .leading, spacing: 14) {
-                    Head(title: "費用怎麼算", sub: "三筆加起來，就是你全部會付的錢")
-                    Picker("買法", selection: $mine.animation(.glide)) { Text("幫我買").tag(false); Text("我自己買").tag(true) }.pickerStyle(.segmented)
-                    HStack(spacing: 6) {
-                        ForEach(Array((mine ? m.fee.`self` : m.fee.buy).enumerated()), id: \.offset) { i, f in
-                            if i > 0 { Image(systemName: "plus").font(.system(size: 12, weight: .bold)) }
-                            VStack(spacing: 4) { Text(f[0]).font(.ming(17, .headline)); Text(f[1]).font(.caption.weight(.semibold)).multilineTextAlignment(.center) }
-                                .frame(maxWidth: .infinity, minHeight: 82).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(f[2] == "now" ? shell.theme["lemon"].soft : f[2] == "later" ? shell.theme["sky"].soft : .shelf) }
-                        }
-                    }
-                    Text(m.fee.note).font(.note).foregroundStyle(Color.ink2)
-                }
-            }
-            .padding(.horizontal, Gap.side).padding(.top, 36)
-        }
-    }
-    @ViewBuilder private func list(_ title: String, _ sub: String, _ rows: [Home.Proxy.Row]) -> some View {
-        if !rows.isEmpty {
+    /// 老闆在後台發的公告，全部
+    private var news: some View {
+        Sheet(title: "公告") {
             VStack(alignment: .leading, spacing: 0) {
-                Head(title: title, sub: sub).padding(.bottom, 8)
-                ForEach(rows) { r in ProxyRow(r: r, last: r.id == rows.last?.id) }
-            }
-        }
-    }
-}
-private struct ProxyRow: View {
-    let r: Home.Proxy.Row, last: Bool
-    @Environment(Shell.self) private var shell
-    var body: some View {
-        Button { shell.go(r.route, ["id": .str(r.id)], zoom: "row/\(r.id)") } label: {
-            HStack(spacing: 16) {
-                Tile(shot: r.shot, side: 124, pad: 10).frame(width: 118).zoomFrom("row/\(r.id)")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(r.name).font(.subheadline).lineLimit(2).multilineTextAlignment(.leading)
-                    CostView(cost: r.price, size: 27)
-                    Text(r.how).font(.note).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.8)
-                    HStack(spacing: 6) {
-                        if let t = r.closeAt { tag { Countdown(end: t) } }
-                        if let t = r.openAt { tag { Countdown(end: t, word: "再 ") } }
-                        ForEach(Array(r.tags.enumerated()), id: \.offset) { i, t in Badge(mark: Mark(k: i == 0 && r.closeAt == nil && r.openAt == nil && r.state != "closed" ? "pre" : "now", t: t)) }
+                ForEach(Array(m.news.enumerated()), id: \.offset) { i, x in
+                    if i > 0 { Hair() }
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !x.d.isEmpty { Text(x.d).plain(13, .medium).monospacedDigit().foregroundStyle(Color.ink2) }
+                        Text(x.t).plain(15).lineSpacing(6).fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.top, 2)
+                    .padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 18).overlay(alignment: .bottom) { if !last { Rectangle().fill(Color.hair).frame(height: 1) } }
-            .opacity(r.state == "closed" ? 0.6 : 1)
         }
-        .buttonStyle(.card).accessibilityElement(children: .combine)
     }
-    private func tag<C: View>(@ViewBuilder _ c: () -> C) -> some View { c().font(.slim(12)).padding(.horizontal, 7).padding(.vertical, 5).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(shell.theme["lemon"].soft) } }
+
+    // MARK: 每一區放哪些
+
+    @ViewBuilder private func sheet(_ reader: ScrollViewProxy) -> some View {
+        if let x = m.news.first { OneLine(lead: "公告", text: x.t.split(whereSeparator: \.isNewline).first.map(String.init) ?? x.t) { reading = true } }
+        if m.missing || !m.ready { Trouble(icon: "tray", text: m.ready ? "這一區現在還沒有商品，先看看別區。" : "商品還沒準備好，等一下再打開看看。") { Task { await shell.act("reload") } } }
+        else if let w = m.jp { wholesale(w) }
+        else if let w = m.women { gowns(w) }
+        else if let d = m.daigou { proxy(d, reader) }
+    }
+    private func browse(_ want: Args) { shell.toTab("browse", want) }
+    private var side: CGFloat { women ? (Room.slim ? 10 : 14) : Room.rim }
+    /// 兩個一排的商品
+    private func rows(_ key: String, _ cards: [Card]) -> some View {
+        ForEach(Array(WareRow.pairs(cards).enumerated()), id: \.element.id) { r, two in
+            Come("\(key)/\(r)", show) { t in WareRow(two: two, spot: "home-\(key)", t: t) }.padding(.horizontal, side).padding(.top, r > 0 ? 32 : 0)
+        }
+    }
+
+    // MARK: IP批發
+
+    @ViewBuilder private func wholesale(_ w: Home.Wholesale) -> some View {
+        if w.order != nil || !w.pools.isEmpty { Come("mine", show) { t in MineBlock(w: w, sheen: sheen, t: t) } }
+        if !w.faces.isEmpty {
+            Headed(title: "找 IP", more: "全部 \(comma(w.total)) 款") { browse(["cat": .str("")]) }
+            Come("faces", show) { t in FacesBlock(list: w.faces, t: t) }
+        }
+        if !w.closing.isEmpty {
+            Headed(title: "快結單", sub: "時間到就收單，這一批就買不到了", more: "看全部") { browse(["sort": .str("closing")]) }
+            rows("closing", w.closing)
+        }
+        if let s = w.sale { Come("sale", show) { t in SaleBlock(s: s, t: t) } }
+        if !w.hot.isEmpty {
+            Headed(title: "熱賣排行", sub: "大家最近買最多", more: "看全部") { browse(["sort": .str("hot")]) }
+            ForEach(Array(w.hot.enumerated()), id: \.element.id) { i, h in Come("hot/\(i)", show) { t in RankBlock(h: h, n: i + 1, sheen: sheen, t: t) } }
+        }
+        if let v = w.vip { Come("vip", show) { t in VipBlock(v: v, t: t) } }
+        Headed(title: "第一次來？", more: "看圖解") { shell.go("help") }
+        Come("steps", show) { t in StepsBlock(list: w.steps, sheen: sheen, t: t) }
+    }
+
+    // MARK: 女裝批發
+
+    @ViewBuilder private func gowns(_ w: Home.Women) -> some View {
+        Come("facts", show) { t in FactsBlock(list: w.facts, t: t) }
+        if let k = w.tabs.indices.contains(kind) ? w.tabs[kind] : w.tabs.first {
+            if w.tabs.count > 1 { KindTabs(list: w.tabs, at: kind, sheen: sheen) { i in if i != kind { kind = i; turns += 1 } } }
+            dresses(k.items)
+            EveryRow(text: k.all) { browse(["look": .str(k.q)]) }.padding(.horizontal, 20).padding(.top, 6)
+        }
+        if let q = w.quotes { OneLine(text: q) { browse(["cat": .str("w-more")]) } }
+    }
+    /// 第一次看：一件一件慢慢浮上來；換一種款式：快一點、少一點，再演一次
+    private func dresses(_ cards: [Card]) -> some View {
+        let turned = turns > 0, n = turns
+        return ForEach(Array(WareRow.pairs(cards).enumerated()), id: \.element.id) { r, two in
+            Come("dress\(n)/\(r)", show, again: turned) { t in
+                WareRow(two: two, spot: "home-dress", t: t, from: turned ? Double(r) * 70 : 0, late: turned ? 35 : 80, y: turned ? 10 : 22, ms: turned ? 300 : 420)
+            }
+            .id("dress\(n)/\(two.id)").padding(.horizontal, side).padding(.bottom, 32)
+        }
+    }
+
+    // MARK: 各國代購
+
+    @ViewBuilder private func proxy(_ d: Home.Proxy, _ reader: ScrollViewProxy) -> some View {
+        if d.empty { NoProxy() }
+        if d.hint { HintBlock { withAnimation(still ? nil : .glide) { reader.scrollTo("ways", anchor: UnitPoint(x: 0.5, y: 0.06)) } } }
+        if !d.closing.isEmpty {
+            Headed(title: "快收單", sub: "時間到就收單，收單前都可以改", more: "看全部") { browse(["sort": .str("closing")]) }
+            rows("closing", d.closing)
+        }
+        if !d.soon.isEmpty {
+            Headed(title: "即將開放", sub: "時間到才能下單，可以先看")
+            rows("soon", d.soon)
+        }
+        if !d.always.isEmpty {
+            Headed(title: "隨時可以買", more: "看全部") { browse(["cat": .str("")]) }
+            rows("always", d.always)
+        }
+        Headed(title: "兩種買法", sub: "每個商品會寫清楚是哪一種").id("ways")
+        Come("ways", show) { t in WaysBlock(d: d, sheen: sheen, t: t) }
+        if !d.closed.isEmpty {
+            Headed(title: "已結束", sub: "這一批收單了")
+            ClosedBlock(list: d.closed)
+        }
+    }
 }

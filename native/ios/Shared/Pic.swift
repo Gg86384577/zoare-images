@@ -32,6 +32,8 @@ final class Pics: @unchecked Sendable {
         quiet = URLSession(configuration: q)
     }
     private func key(_ src: String, _ px: Int) -> NSString { "\(px)|\(src)" as NSString }
+    /// 要畫 size 這麼大、螢幕是 scale 倍的：縮到哪一種大小
+    static func fit(_ size: CGFloat, _ scale: CGFloat) -> Int { let want = Int(size * max(1, scale)); return [160, 320, 480, 720, 1080, 1600].first { $0 >= want } ?? 1600 }
     /// 已經準備好的（第一格畫面就放得出來，不會閃）
     func ready(_ src: String, _ px: Int) -> UIImage? { kept.object(forKey: key(src, px)) }
 
@@ -84,25 +86,31 @@ final class Pics: @unchecked Sendable {
     }
 }
 
+/// 影子：往下 y、糊 r、多濃 a（跟網頁版 drop-shadow 的數字一樣，糊的要寫一半）
+struct Fall: Equatable { var y: CGFloat, r: CGFloat, a: Double, color = "#341e13" }
+
 /// 一張商品照。去了背的直接壓在底色上、有一點影子；沒去背的整張放，不切掉任何一邊
 struct Pic: View {
     let shot: Shot
     var size: CGFloat = 200          // 大概會畫多大（只決定要縮到多少，不決定排版）
     var shadow = true
     var fill = false                 // 沒去背的照片：true＝填滿格子（會切到邊）
+    var fall: Fall? = nil            // 影子要照哪一種（沒寫＝照大小算）
+    var wash: Color? = nil           // 沒去背的照片：白底染成格子的底色，看起來就像放在格子上（網頁版的 multiply）
 
     @Environment(\.displayScale) private var scale
     @State private var image: UIImage?
     @State private var failed = false
 
-    private var px: Int { let want = Int(size * max(1, scale)); return [160, 320, 480, 720, 1080, 1600].first { $0 >= want } ?? 1600 }
+    private var px: Int { Pics.fit(size, scale) }
+    private var drop: Fall { fall ?? Fall(y: size * 0.035, r: max(3, size * 0.035), a: 0.16, color: "#14110f") }
 
     var body: some View {
         ZStack {
             if let image = image ?? Pics.shared.ready(shot.src, px) {
                 Image(uiImage: image).resizable().interpolation(.high)
-                    .aspectRatio(contentMode: fill && !shot.cut ? .fill : .fit)
-                    .shadow(color: .ink.opacity(shadow && shot.cut ? 0.16 : 0), radius: max(3, size * 0.035), x: size * 0.012, y: size * 0.035)
+                    .aspectRatio(contentMode: fill && !shot.cut ? .fill : .fit).colorMultiply(shot.cut ? .white : wash ?? .white)
+                    .shadow(color: Color(hex: drop.color).opacity(shadow && shot.cut ? drop.a : 0), radius: drop.r, x: fall == nil ? size * 0.012 : 0, y: drop.y)
                     .transition(.opacity)
             } else if failed {
                 VStack(spacing: 6) { Image(systemName: "photo").font(.title3); Text("圖片準備中").font(.tiny) }.foregroundStyle(Color.ink2)
