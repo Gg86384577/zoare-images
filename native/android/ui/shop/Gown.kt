@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tw.zoare.mall.brain.*
 
@@ -51,14 +52,17 @@ import tw.zoare.mall.brain.*
 @Composable private fun LookBody(m: Look, picks: MutableMap<String, Int>, photo: Dp) {
     val shell = LocalShell.current; val page = rememberPage(); var ask by remember { mutableStateOf<Ask?>(null) }; val flash = remember { Animatable(0f) }; val scope = rememberCoroutineScope(); val zone = shell.theme["women"]
     fun set(key: String, n: Int) { if (n <= 0) picks.remove(key) else picks[key] = minOf(n, 999) }
+    var busy by remember { mutableStateOf(false) }          // 正在放進購物車：很快連按兩下，只放一次
     fun press() {
         m.quoteAsk?.let { ask = it; return }
+        if (busy) return
         val list = m.plan.rows.flatMap { r -> r.key?.let { listOf(it) } ?: r.cells.map { it.key } }.mapNotNull { k -> picks[k]?.let { k to it } }; val n = list.sumOf { it.second }
         // 還沒選好：帶他去選的地方，閃一下
         if (!m.bar.ok || n != m.n) { scope.launch { launch { page.lead("pick") }; flash.snapTo(0f); flash.animateTo(1f, tween(300, 120)); flash.animateTo(0f, tween(620, 200)) }; return }
+        busy = true
         shell.scope.launch {
-            for ((k, q) in list) if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to q, "variant" to k)) == null) return@launch
-            shell.flight = m.shots.firstOrNull(); shell.say("已加入 $n 件", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "women")) }; picks.clear()
+            for ((k, q) in list) { if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to q, "variant" to k)) == null) { busy = false; return@launch }; picks.remove(k) }          // 放進去的就拿掉：中間有一種放不進去，再按也不會重複
+            shell.flight = m.shots.firstOrNull(); shell.say("已加入 $n 件", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "women")) }; delay(500); busy = false
         }
     }
     Framed(m.title, "women", state = page, flush = true, gap = 0.dp, float = true, end = { ProductTools(m.id, m.fav, m.share) }, top = { Photos(m.shots, photo) },

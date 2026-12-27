@@ -43,6 +43,7 @@ private struct LookBody: View {
     @State private var ask: Ask?
     @State private var past = false              // 品名滑過去了：放到最上面那一條
     @State private var lit = false               // 還沒選好就按：要選的地方亮一下
+    @State private var busy = false              // 正在放進購物車：很快連按兩下，只放一次
     private let dark = Color(hex: "#1d1512")
 
     var body: some View {
@@ -116,6 +117,7 @@ private struct LookBody: View {
     /// 最下面那顆：沒標價的用 LINE 問；還沒選好的帶他去選、亮一下；選好了加入
     private func press(_ reader: ScrollViewProxy) {
         if let q = m.quoteAsk { ask = q; return }
+        guard !busy else { return }
         let keys = m.plan.rows.flatMap { r in r.key.map { [$0] } ?? r.cells.map(\.key) }, list = keys.compactMap { k in picks[k].map { (key: k, n: $0) } }, n = list.reduce(0) { $0 + $1.n }
         guard m.bar.ok, n == m.n else {
             withAnimation(.glide) { reader.scrollTo("pick", anchor: .top) }
@@ -123,11 +125,16 @@ private struct LookBody: View {
             Task { try? await Task.sleep(for: .milliseconds(620)); withAnimation(.easeOut(duration: 0.62)) { lit = false } }
             return
         }
+        busy = true
         Task {
-            for p in list { guard await shell.act("cartAdd", ["id": .str(m.id), "qty": .int(p.n), "variant": .str(p.key)]) != nil else { return } }
+            for p in list {
+                guard await shell.act("cartAdd", ["id": .str(m.id), "qty": .int(p.n), "variant": .str(p.key)]) != nil else { busy = false; return }
+                withAnimation(.glide) { picks[p.key] = nil }          // 放進去的就拿掉：中間有一種放不進去，再按也不會重複
+            }
             if let s = m.shots.first { shell.fly(s) }
             shell.say("已加入 \(n) 件", icon: "cart", action: "去看看") { shell.toTab("cart", ["line": "women"]) }
-            withAnimation(.glide) { picks = [:] }
+            try? await Task.sleep(for: .milliseconds(500))
+            busy = false
         }
     }
 

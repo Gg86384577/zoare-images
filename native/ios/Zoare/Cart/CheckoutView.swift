@@ -35,6 +35,7 @@ private struct CheckoutBody: View {
     @State private var missed = false              // 沒打勾就按送出：把那一塊框起來
     @State private var open = false
     @State private var busy = false
+    @State private var held = false              // 按下去了，還在檢查欄位：很快連按兩下，只算一下
     @State private var trouble: String?
     @State private var jump: String?
     @State private var no = 0
@@ -186,9 +187,11 @@ private struct CheckoutBody: View {
     }
     private struct Sent: Decodable { var route: String?, params: Args?, say: String?, icon: String?, reload: String? }
     private func send() {
-        guard !busy else { return }
+        guard !busy, !held else { return }
+        held = true
         at = nil
         Task {
+            defer { held = false }
             var wrong: [String] = []
             for x in f.fields { if await !tidy(x.id, loud: true) { wrong.append(x.id) } }
             if let one = wrong.first { no += 1; shell.say("還有 \(wrong.count) 個欄位要補", icon: "alert"); jump = one; return }

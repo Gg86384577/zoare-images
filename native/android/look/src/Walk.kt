@@ -100,6 +100,8 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     /** 按鍵盤上的「完成」，或往下撥收起來 */
     fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; pass(400); if (writing() != null) throw Off("鍵盤收起來了，游標還留在格子裡") }
     /** 照片存起來（出錯的時候看） */
+    /** 走到一半拍一張（java -Dpics=<資料夾>；沒寫就不拍） */
+    fun pic(name: String) { System.getProperty("pics")?.let { pass(600); shot(File(it, "$name.png")) } }
     fun shot(f: File) { val im = t.captureToImage(); f.writeBytes(Image.makeFromBitmap(im.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     fun check(ok: Boolean, what: String) { if (!ok) throw Off("$what。畫面上寫的：${all().joinToString("｜").take(900)}") }
     fun go(name: String, vararg p: Pair<String, Any?>) { t.runOnUiThread { shell.go(name, argsOf(*p)) }; until("「$name」沒有打開") { (shell.path.lastOrNull()?.name ?: shell.tab) == name } }
@@ -155,6 +157,9 @@ internal val TRIPS = listOf(
     Trip("手機很忙的時候連按") {
         login(); go("product", "id" to "p031"); see("加入（3 件）"); busy(); tap("多一組"); tap("多一組"); check(has("加入（3 件）"), "大腦沒有停住，這一趟測不到"); tap("加入（3 件）"); free(); see("已加入 9 個", secs = 20)
         go("dproduct", "id" to "d02"); see("先選款式和數量"); busy(); tap("多一個 吉伊卡哇"); tap("多一個 小八貓"); tap("多一個 小八貓"); check(has("先選款式和數量"), "大腦沒有停住，這一趟測不到"); free(); see("加入代購（2 件）", secs = 20)          // 每款限 1 個：多按的那一下會收回來
+        // 很快連按兩下「加入」，只放一次
+        go("dproduct", "id" to "d05"); see("加入代購（1 件）"); busy(); tap("加入代購（1 件）"); tap("加入代購（1 件）"); free(); see("已加入代購 1 個", secs = 20); tap("去看看"); see("1 樣・1 件")
+        go("wproduct", "id" to "w01"); tap("藍・S，加 1 件"); tap("藍・S，已選 1 件"); see("加入（2 件）"); busy(); tap("加入（2 件）"); tap("加入（2 件）"); free(); see("已加入 2 件", secs = 20); tap("去看看"); see("1 樣・2 件")
     },
     Trip("購物車拿掉") {
         login(); add("p031", 0); add("p079", 0); go("home"); back(); tap("購物車"); see("2 樣"); see("拿掉 牛仔布蝴蝶結掛件", "拿掉 史努比 校車造型面紙套"); tap("拿掉 牛仔布蝴蝶結掛件"); see("1 樣・12 件"); gone("拿掉 牛仔布蝴蝶結掛件"); gone("湊單組 F7"); tap("拿掉 史努比 校車造型面紙套"); see("購物車還是空的", "大家最近在買"); tap("看我的訂單"); see("訂單查詢", "待付款")
@@ -174,7 +179,7 @@ internal val TRIPS = listOf(
     },
     // 顏色 × 尺寸的表：按一下加 1 件，下面多一列可以減。車裡只剩 1 件的，那顆按鈕帶他回去補
     Trip("女裝點表格") {
-        login(); go("wproduct", "id" to "w01"); see("先選顏色和尺寸"); tap("藍・S，加 1 件"); see("還差 1 件"); tap("黑・M，加 1 件"); see("加入（2 件）"); tap("黑・M，已選 1 件"); see("加入（3 件）", "NT$3,030"); tap("少一件 藍・S"); see("加入（2 件）", "藍・S，加 1 件"); gone("少一件 藍・S")
+        login(); go("wproduct", "id" to "w01"); see("先選顏色和尺寸"); tap("藍・S，加 1 件"); see("還差 1 件"); tap("黑・M，加 1 件"); see("加入（2 件）"); tap("黑・M，已選 1 件"); see("加入（3 件）", "NT$3,030"); pic("選好了"); tap("少一件 藍・S"); see("加入（2 件）", "藍・S，加 1 件"); gone("少一件 藍・S")
         tap("加入（2 件）"); see("已加入 2 件"); tap("去看看"); see("黑・M・NT$1,010／件", "可以下單"); tap("少一件 冬季加絨高腰喇叭牛仔褲"); see("還有 1 款沒滿 2 件"); tap("補到 2 件"); until("沒有帶他回去補") { shell.path.lastOrNull()?.name == "wproduct" }; see("先選顏色和尺寸")
     },
     Trip("三區分開結帳") {

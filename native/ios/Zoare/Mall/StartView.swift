@@ -94,6 +94,7 @@ struct StartView: View {
     }
     private func flip(_ id: String, _ all: [Plat]) { let on = all.filter(\.on).map(\.id); noPlat = false; plats = on.contains(id) ? on.filter { $0 != id } : on + [id] }
     private func open(_ m: MallStart) {
+        guard !busy else { return }
         let on = m.plats.filter(\.on).map(\.id)
         guard !on.isEmpty else { withAnimation(.slap) { noPlat = true }; return }
         busy = true

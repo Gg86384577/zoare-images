@@ -190,10 +190,12 @@ import tw.zoare.mall.brain.*
         if (t.why == null) { vals[id] = t.value; bad.remove(id); if (id !in good) good += id } else { good -= id; if (loud || !vals[id].isNullOrEmpty()) bad[id] = t.why }
         return t.why == null
     }
+    var held by remember { mutableStateOf(false) }          // 按下去了，還在檢查欄位：很快連按兩下，只算一下
     fun send() {
-        if (busy) return
+        if (busy || held) return
+        held = true
         keys.clearFocus()
-        shell.scope.launch {
+        shell.scope.launch { try {
             val wrong = f.fields.filter { !tidy(it.id, true) }
             fun stop(text: String, spot: String) { go(HapticFeedbackType.Reject); shell.say(text, "alert"); scope.launch { page.jump(spot) } }
             if (wrong.isNotEmpty()) { stop("還有 ${wrong.size} 個欄位要補", wrong[0].id); return@launch }
@@ -205,7 +207,7 @@ import tw.zoare.mall.brain.*
             go(HapticFeedbackType.Reject)
             if (r?.reload != null) { shell.swap(Route("checkout", argsOf("line" to f.line, "why" to r.reload))); return@launch }
             trouble = no ?: "訂單沒有送出去，請再按一次。"; scope.launch { delay(60); page.jump("trouble") }
-        }
+        } finally { held = false } }
     }
     Paged("結帳", f.line, state = page, float = true, dock = {
         FloatBar({ T("合計・不含運費", tTiny.semi, Ink2, max = 1); Roll(total, fat(25), text = nt(total)) }) { Btn(if (busy) "送出中…" else "送出訂單", Kind.INK, Modifier.widthIn(min = if (slimmer) 140.dp else 158.dp), tall = true, busy = busy, run = { send() }) }

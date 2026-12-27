@@ -142,7 +142,7 @@ private val FACTS = mapOf("truck" to "truck", "check" to "check", "scale" to "sc
 @Composable private fun BuyFill(id: String, it: StoreItem.It, e: BuyForm, sk: Skin, grab: Modifier, shut: () -> Unit, to: (BuyStep) -> Unit) {
     val shell = LocalShell.current; val scope = rememberCoroutineScope(); val keys = LocalFocusManager.current; val name = remember { FocusRequester() }; val contact = remember { FocusRequester() }
     val way = it.ways.firstOrNull { w -> w.id == e.how }; val all = it.goods.price * e.qty; val chosen = e.options(it)
-    fun send() { e.busy = true; keys.clearFocus(); scope.launch {
+    fun send() { if (e.busy) return; e.busy = true; keys.clearFocus(); scope.launch {
         val r = shell.ask<StoreSent>("storeOrder", argsOf("id" to id, "qty" to e.qty, "pick" to chosen, "name" to e.who, "contact" to e.contact, "how" to e.how, "note" to e.note)); e.busy = false; if (r == null) return@launch
         val o = r.order; if (o != null) { e.order = o; e.said = r.text; to(BuyStep.DONE) } else { e.bad = r; if (r.field == "name") name.requestFocus() else if (r.field == "contact") contact.requestFocus() }
     } }

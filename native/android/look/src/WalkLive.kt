@@ -30,7 +30,9 @@ internal val LIVES = listOf(
     },
     Trip("連線：女裝") {
         home(); tap("逛逛"); tap("女裝批發"); see("喇叭牛仔褲"); tap("冬季加絨高腰喇叭牛仔褲"); see("先選顏色和尺寸"); tap("藍・M，加 1 件"); tap("藍・M，已選 1 件"); tap("黑・M，加 1 件"); see("加入（3 件）"); tap("加入（3 件）"); see("已加入 3 件"); tap("去看看"); see("可以下單", "NT$3,030"); tap("去結帳"); see("送出訂單")
-        since(); tap("送出訂單"); see("收到了", secs = 40); lap("女裝：按送出到看得到「收到了」"); tap("看訂單"); see("進度紀錄"); tap("取消這張訂單"); see("先留著"); tap("取消訂單"); see("已取消", "這張訂單取消了", secs = 20)
+        // 手機正忙、很快連按兩下：只送出去一次
+        fun sent() = Regex("/shop/order\\s+(\\d+) 次").find(server("/__log"))?.groupValues?.get(1)?.toInt() ?: 0
+        val was = sent(); busy(); tap("送出訂單"); tap("送出訂單"); free(); since(); see("收到了", secs = 40); lap("女裝：按送出到看得到「收到了」"); check(sent() - was == 1, "連按兩下，送了 ${sent() - was} 次"); tap("看訂單"); see("進度紀錄"); tap("取消這張訂單"); see("先留著"); tap("取消訂單"); see("已取消", "這張訂單取消了", secs = 20)
     },
     Trip("連線：代購") {
         home(); tap("逛逛"); tap("各國代購"); see("代購費"); tap("9090 × ちいかわ Fleece Zip Hoodie"); see("運費到貨後再補"); tap("多一個 ブラック／黑"); see("加入代購（1 件）"); tap("加入代購（1 件）"); see("已加入代購 1 個"); tap("去看看"); see("去結帳"); tap("去結帳"); see("下單前先看", "這裡只收「代購費」"); tap("我看過了")

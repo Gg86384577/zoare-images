@@ -101,6 +101,7 @@ import tw.zoare.mall.brain.*
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Choice("銀行轉帳", null, way == "bank", Modifier.weight(1f).fillMaxHeight()) { way = "bank" }; Choice("LINE Pay", null, way == "linepay", Modifier.weight(1f).fillMaxHeight()) { way = "linepay" } }
         V(8) { for (t in f.rules) DotLine(t, tNote, 4) }; Agree(f.agree, agreed, missed) { agreed = it }
         Btn(f.go, Kind.INK, tall = true, wide = true, busy = busy) {
+            if (busy) return@Btn
             if (!agreed) { missed = true; return@Btn }
             busy = true
             shell.scope.launch { val (r, no) = shell.attempt<NewOrder>("sendFee", argsOf("id" to id, "amount" to amount, "pay" to way)); busy = false; if (r?.id != null) { shut(); shell.go("order", argsOf("id" to r.id)) } else { if (r?.reload != null) { agreed = false; missed = true }; why = r?.reload ?: no } }

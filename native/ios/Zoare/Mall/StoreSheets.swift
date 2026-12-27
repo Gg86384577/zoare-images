@@ -232,6 +232,7 @@ struct BuySheet: View {
         .font(.system(size: 14)).padding(.horizontal, 16).padding(.vertical, 14).overlay { box(sk) }.animation(.slap, value: sum).accessibilityElement(children: .combine)
     }
     private func send(_ it: StoreItem.It) {
+        guard !busy else { return }
         busy = true; typing = nil
         Task {
             let r = await shell.act("storeOrder", ["id": .str(buy.id), "qty": .int(qty), "pick": .str(options(it)), "name": .str(who), "contact": .str(contact), "how": .str(how), "note": .str(note)], as: StoreSent.self)

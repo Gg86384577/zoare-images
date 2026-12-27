@@ -18,6 +18,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import tw.zoare.mall.brain.*
@@ -125,11 +126,13 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
 private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k, v) -> (v as? Number)?.let { k to it.toInt() } }.toMap()
 @Composable private fun ProxyBody(m: Proxy, now: Map<String, Int>, way: (String) -> Unit, pick: (String, Int) -> Unit, clear: () -> Unit) {
     val shell = LocalShell.current; var ask by remember { mutableStateOf<Ask?>(null) }; val look = remember { mutableStateOf<Int?>(null) }
+    var busy by remember { mutableStateOf(false) }          // 正在放進購物車：很快連按兩下，只放一次
     fun add() {
-        val list = now.filter { it.value > 0 }.toSortedMap(); val n = list.values.sum(); if (n <= 0) return
+        val list = now.filter { it.value > 0 }.toSortedMap(); val n = list.values.sum(); if (n <= 0 || busy) return
+        busy = true
         shell.scope.launch {
-            for ((v, k) in list) if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to k, "variant" to v, "mode" to m.mode)) == null) return@launch
-            shell.flight = m.shots.firstOrNull(); shell.say("已加入代購 $n 個", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "daigou")) }; clear()
+            for ((v, k) in list) if (shell.act("cartAdd", argsOf("id" to m.id, "qty" to k, "variant" to v, "mode" to m.mode)) == null) { busy = false; return@launch }
+            shell.flight = m.shots.firstOrNull(); shell.say("已加入代購 $n 個", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "daigou")) }; clear(); delay(500); busy = false
         }
     }
     ProductPage(m.id, m.title, m.series, m.by + m.stateName, "daigou", m.shots, m.pg, m.fav, m.share, look = look, top = m.until?.let { { FlipClock(it.at, 19, it.word, Shelf) } },

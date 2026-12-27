@@ -25,6 +25,7 @@ private struct ProxyBody: View {
     @Environment(\.asked) private var asked
     @State private var ask: Ask?
     @State private var look: Int?
+    @State private var busy = false              // 正在放進購物車：很快連按兩下，只放一次
     /// 每一款現在選了幾個。按得比大腦回得快的時候，先照手指按到的，不然先按的那一款會不見
     private var now: [String: Int] { asked["fresh"] == .bool(fresh) && asked["picks"] == .dict(picks.mapValues { .int($0) }) ? m.counts : picks }
     private func pick(_ id: String, _ n: Int) { var next = now; next[id] = max(0, n); picks = next; fresh = false }
@@ -99,12 +100,15 @@ private struct ProxyBody: View {
 
     private func add() {
         let list = now.filter { $0.value > 0 }.sorted { $0.key < $1.key }, n = list.reduce(0) { $0 + $1.value }
-        guard n > 0 else { return }
+        guard n > 0, !busy else { return }
+        busy = true
         Task {
-            for (v, k) in list { guard await shell.act("cartAdd", ["id": .str(m.id), "qty": .int(k), "variant": .str(v), "mode": .str(m.mode)]) != nil else { return } }
+            for (v, k) in list { guard await shell.act("cartAdd", ["id": .str(m.id), "qty": .int(k), "variant": .str(v), "mode": .str(m.mode)]) != nil else { busy = false; return } }
             if let s = m.shots.first { shell.fly(s) }
             shell.say("已加入代購 \(n) 個", icon: "cart", action: "去看看") { shell.toTab("cart", ["line": "daigou"]) }
             picks = [:]; fresh = true
+            try? await Task.sleep(for: .milliseconds(500))
+            busy = false
         }
     }
 }

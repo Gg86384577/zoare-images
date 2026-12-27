@@ -24,6 +24,7 @@ import tw.zoare.mall.brain.*
     fun next() { if (name.isBlank()) { bad = "先幫你的商城取個名字"; focus.requestFocus() } else go(2) }
     Load<MallStart>("mallStart", argsOf("name" to name, "preset" to preset, "color" to color, "formula" to formula) + if (plats == null) emptyMap() else argsOf("platforms" to plats)) { m ->
         fun open() {
+            if (busy) return
             val on = m.plats.filter { it.on }.map { it.id }; if (on.isEmpty()) { none = true; return }; busy = true
             scope.launch { val (b, why) = shell.attempt<Opened>("openShop", argsOf("name" to name, "lineId" to line, "formula" to m.formula, "platforms" to on, "preset" to preset, "color" to color)); busy = false; if (b != null) done(b) else { shell.say(why ?: "沒有成功，請再試一次。", "alert"); go(1) } }
         }
