@@ -17,7 +17,7 @@ struct CostView: View {
     let cost: Cost
     var size: CGFloat = 30
     var body: some View {
-        if let n = cost.n { Price(n: n, size: size, vip: cost.vip) } else { Text(cost.words ?? "").font(.ming(size * 0.62)).frame(minHeight: size) }
+        if let n = cost.n { Price(n: n, size: size, vip: cost.vip, fee: cost.fee) } else { Text(cost.words ?? "").font(.ming(size * 0.62)).frame(minHeight: size) }
     }
 }
 /// 第二行：幾個起，或倒數

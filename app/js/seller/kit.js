@@ -209,11 +209,13 @@ export const resultRows = (r, { platform, own = false } = {}) => [
   ...(r.fee ? [[`${platform?.name || "平台"}收走的手續費`, `− ${nt(r.fee)}`]] : []),
   ...(r.noCost ? [] : [[`進貨價${own ? "（你自己填的）" : "（你向 ZOARÉ 買的價格）"}`, `− ${nt(r.cost)}`]]),
 ];
+/** 線下面那一句：賺還是賠；寄給客人的運費看賣家怎麼收，這裡沒有扣，直接講 */
+export const sumSay = (r) => [`約${r.profit < 0 ? "賠" : "賺"}`, "還沒扣運費"];
 /** 算完之後的總結：售價 − 平台收走 − 進貨價，線下面是你賺多少 */
 export function ResultBox(r, { platform, own = false } = {}) {
   return html`<div class="sl-result">
     ${resultRows(r, { platform, own }).map(([k, v]) => html`<div class="kv"><span>${k}</span><b class="num">${v}</b></div>`)}
-    <div class="sl-result-sum"><span class="t-title">你實際${r.profit < 0 ? "賠" : "賺"}</span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 34 })}`}</div>
+    <div class="sl-result-sum"><span class="t-title">${sumSay(r)[0]}<small class="t-caption t-2">${sumSay(r)[1]}</small></span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 34 })}`}</div>
   </div>`;
 }
 

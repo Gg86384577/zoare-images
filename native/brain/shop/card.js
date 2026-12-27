@@ -2,7 +2,7 @@
 // 這裡只決定「寫什麼」，規則（價格、門檻、交期）一律用網頁版那一份。
 import { hasCut, shotSrc, shotRatio, pageOf } from "../../../app/js/core/shot.js";
 import { cardLine } from "../../../app/js/data/cardline.js";
-import { priceOf, vipSave, badgeOf, poolView, unitOf } from "../../../app/js/data/rules.js";
+import { priceOf, vipSave, badgeOf, poolView, unitOf, feeOnly } from "../../../app/js/data/rules.js";
 import { sizeShort } from "../../../app/js/data/size.js";
 import { liveTier } from "../../../app/js/data/session.js";
 import { isFav } from "../../../app/js/data/favs.js";
@@ -31,11 +31,11 @@ export const shot = (item) => ({ src: light(artSrc(shotSrc(item) || "")), cut: h
 /** 訂單、購物車的一行只有圖檔（{ id, img }）也可以用 */
 export const pic = (x) => (x ? shot(x) : { src: "", cut: false, r: 1, pg: "lemon" });
 
-/** 價格：n 多少錢；沒有標價的寫 words。vip＝旁邊提示的 VIP 價（自己就是 VIP、代購、拍賣、不賣方案的 app 不寫） */
+/** 價格：n 多少錢；沒有標價的寫 words。fee＝這個數字是代購費（不是商品的價錢）；vip＝旁邊提示的 VIP 價（自己就是 VIP、代購、拍賣、不賣方案的 app 不寫） */
 export function price(item, { tier = liveTier(), small = false, hint = true } = {}) {
-  if (item.quote) return { n: null, words: item.line === "daigou" ? "價格還沒公布" : "私訊報價", vip: null };
+  if (item.quote) return { n: null, words: item.line === "daigou" ? "價格還沒公布" : "私訊報價", vip: null, fee: null };
   const save = !sells() || tier === "vip" || !hint || item.line === "daigou" ? 0 : vipSave(item, { small });
-  return { n: priceOf(item, tier, { small }), words: null, vip: save ? priceOf(item, "vip", { small }) : null };
+  return { n: priceOf(item, tier, { small }), words: null, vip: save ? priceOf(item, "vip", { small }) : null, fee: feeOnly(item) ? "代購費" : null };
 }
 
 /** 徽章：日本現貨／日本預購／韓國現貨／中國現貨／代購；跳樓大拍賣另外標 */

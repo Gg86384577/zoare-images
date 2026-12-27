@@ -5,7 +5,7 @@ import { listItems } from "../../../app/js/data/catalog.js";
 import { badgeFor } from "../../../app/js/data/copy.js";
 import { MODES, ROUNDS, applyFormula, formulaText, sourceOf } from "../../../app/js/data/formula.js";
 import { costOf, getFormula, getListing, getPlatform, itemOf, listingOf, platformsOn, quote, removeFormula, saveFormula, seller, setListingFormula, setPlatform, setSourceFormula } from "../../../app/js/data/seller.js";
-import { feeExample, ntNum, opOf, resultRows, sampleItems, shortWarn, sourceNameOf, stepsOf } from "../../../app/js/seller/kit.js";
+import { feeExample, ntNum, opOf, resultRows, sampleItems, shortWarn, sourceNameOf, stepsOf, sumSay } from "../../../app/js/seller/kit.js";
 import { COSTS, gainSay, opText, platSay, usedSay } from "../../../app/js/seller/formulas.js";
 import { DIAL, SIZE, START, dialSay, dropSay, listedWith, marksOf, savedSay, usingSay } from "../../../app/js/seller/formula.js";
 import { gain, plat, tag, thing } from "./mallkit.js";
@@ -70,7 +70,7 @@ export function how({ id = "", platform: pid = "" } = {}) {
   const p = getPlatform(pid) || null, r = quote(item, { platformId: p?.id }), f = r.formula, from = sourceNameOf(item);
   return { it: {
     ...thing(item), tag: tag(item), from: [badgeFor(item).text, ""].includes(from) ? null : from, lead: item.own ? "自己的商品，售價就是你填的數字。" : f ? `${from}用的公式：**${f.name}**・${formulaText(f)}` : null,
-    steps: stepsOf(r.steps), rows: resultRows(r, { platform: p, own: item.own }).map(([k, v]) => ({ k, v })), sum: r.profit < 0 ? "你實際賠" : "你實際賺", profit: r.noCost ? null : Math.abs(r.profit), pct: gain(r).pct || null,
+    steps: stepsOf(r.steps), rows: resultRows(r, { platform: p, own: item.own }).map(([k, v]) => ({ k, v })), sum: sumSay(r)[0], less: sumSay(r)[1], profit: r.noCost ? null : Math.abs(r.profit), pct: gain(r).pct || null,
     warn: r.warn || null, bad: r.profit <= 0, retail: item.retail && !item.own ? `ZOARÉ 建議售價 ${nt(item.retail)}，只是參考，價格由你決定。` : null, source: item.own || listingOf(item.id) ? null : sourceOf(item),
   } };
 }

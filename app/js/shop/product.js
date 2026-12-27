@@ -17,7 +17,7 @@ import { sizeOf, sizeText, specRows } from "../data/size.js";
 import { zoneOfLine } from "../data/linezone.js";
 import { getItem, listItems, familyOf } from "../data/catalog.js";
 import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart, canMall } from "../data/session.js";
-import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
+import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, vipRule, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
 import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
 import { ShareButton } from "./share.js";
@@ -219,7 +219,7 @@ export default function Product({ params }) {
       goal = CLR_MIN; have = others.filter((l) => l.item.clr).reduce((n, l) => n + l.qty, 0) + after; need = goal - have;
       text = `跳樓大拍賣要在專區混搭滿 ${CLR_MIN} 件才能下單（不用會員、不用湊單）。`;
     } else if (tier === "vip") {
-      text = "VIP 沒有門檻，1 件也能下單。";
+      text = vipRule(unitOf(item, opts()));
     } else if (tier === "gen") {
       goal = GEN_MIN_QTY; have = others.filter((l) => !l.item.clr).reduce((n, l) => n + l.qty, 0) + after; need = goal - have;
       text = `一般會員整張訂單要混搭滿 ${GEN_MIN_QTY} 件才能下單（不看金額，可以跟別款湊）。`;
@@ -233,7 +233,7 @@ export default function Product({ params }) {
       <p class="t-name">${text}</p>
       ${goal ? html`<span class="progress progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.min(100, Math.round((have / goal) * 100))} aria-label="離下單門檻多遠"><i style=${`width:${Math.min(100, Math.max(4, (have / goal) * 100))}%`}></i></span>
         <p class="pd-rule-n">${ok ? html`加入後共 ${fmt(have)}，<b>可以下單</b>` : html`加入後共 ${fmt(have)}，<b>還差 ${fmt(need)}</b>`}</p>` : null}
-      ${goal && !ok && !item.clr ? html`<button class="btn btn-plain" type="button" @click=${() => nav.push("member")}>VIP 沒有門檻，看會員方案</button>` : null}
+      ${goal && !ok && !item.clr ? html`<button class="btn btn-plain" type="button" @click=${() => nav.push("member")}>VIP 不用湊總件數，看會員方案</button>` : null}
     </div>`);
   }
 
@@ -282,7 +282,7 @@ export default function Product({ params }) {
     } else if (can.ok) {
       // 上過架、現在「先不賣」的：點上架是把那一筆重新打開，所以先給那一筆的售價（它自己的公式或改過的價），點之前和點之後才會一樣
       const est = had ? priceOfListing(had) : preview(item);
-      text = `你叫了 ${can.qty} 件。${had?.priceOverride ? "照你之前訂的售價賣" : "照你的公式賣"} ${nt(est.price)}，一件賺 ${nt(est.profit)}。`;
+      text = `你叫了 ${can.qty} 件。${had?.priceOverride ? "照你之前訂的售價賣" : "照你的公式賣"} ${nt(est.price)}，一件約賺 ${nt(est.profit)}（還沒扣運費）。`;
       right = html`<button class=${soft} type="button" @click=${listIt}>${icon("store")}上架</button>`;
     } else if (can.code === "unpaid") {
       text = `你叫了 ${can.qty} 件，${can.why}。`;
@@ -364,7 +364,7 @@ export default function Product({ params }) {
           ${SpecTable([
             [badge.text, html`<b>${leadText(item)}</b>${item.clr ? null : html`<br>${stockNote(item)}`}`],
             ["出貨時間", item.stock === "pre" && item.shipText ? item.shipText : ""],
-            ["建議售價", item.retail ? html`<b>${nt(item.retail)}</b>，照這個價賣，一個賺 ${nt(item.retail - price())}` : ""],
+            ["建議售價", item.retail ? html`<b>${nt(item.retail)}</b>，照這個價賣，一個約賺 ${nt(item.retail - price())}（還沒扣運費）` : ""],
             ["尺寸", size ? sizeText(size) : AskSize(item)],
             ...(size ? [] : specs),
             ["種類", item.type],

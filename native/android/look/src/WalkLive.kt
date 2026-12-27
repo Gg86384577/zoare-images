@@ -56,6 +56,6 @@ internal val LIVES = listOf(
         see("使用 Google 登入", secs = 30); check(!has("陳小華"), "刪掉了，名字還在"); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開") { desk.opened.isNotEmpty() }; check(desk.opened.last() == "$SITE/app/privacy", "打開的不是隱私權政策：${desk.opened}")
     },
     Trip("連線：用 LINE 登入的 VIP") {
-        see("使用 LINE 登入", secs = 30); tap("使用 LINE 登入"); home(); see("NT$261"); tap("我的"); see("小安", "VIP", "沒有門檻", "全部訂單 0 張"); tap("我的商城"); see("開一家", "第 1 步，共 3 步", "店名")
+        see("使用 LINE 登入", secs = 30); tap("使用 LINE 登入"); home(); see("NT$261"); tap("我的"); see("小安", "VIP", "不用湊總件數", "全部訂單 0 張"); tap("我的商城"); see("開一家", "第 1 步，共 3 步", "店名")
     },
 )

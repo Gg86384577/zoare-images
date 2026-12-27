@@ -190,7 +190,7 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
     ProductPage(m.id, m.title, m.series, m.by + m.stateName, "daigou", m.shots, m.pg, m.fav, m.share, look = look, top = m.until?.let { { FlipClock(it.at, 19, it.word, Shelf) } },
         foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok, m.cta.lead, { add() }, m.one?.let { o -> { val n = now[o.id] ?: o.n; Counter(n, "個", n > 1, o.plus, each = "個") { d -> pick(o.id, maxOf(1, n + d)) } } }) },
         first = {
-            if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "個", mod = Modifier.weight(1f)); m.priceSay?.let { SideNote(it.b, it.t) } } else T("價格還沒公布", ming(27))
+            if (m.price != null) H(8, Modifier.fillMaxWidth()) { Price(m.price, 56, tag = "個", fee = m.fee, mod = Modifier.weight(1f)); m.priceSay?.let { SideNote(it.b, it.t) } } else T("價格還沒公布", ming(27))
             SpecTable(m.rows, Modifier.padding(top = 4.dp)) { ask = m.ask }
         }) {
         m.size?.let { V(14) { Head("尺寸規格", "放在方格紙上比給你看"); SizePart(it) } }

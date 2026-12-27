@@ -3,11 +3,12 @@ import SwiftUI
 /// 價格：NT$ 小小的在左上角，數字很大
 struct Price: View {
     let n: Int
-    var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?
+    var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?, fee: String?
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05)
             Text(comma(n)).font(.fat(size)).contentTransition(.numericText(value: Double(n)))
+            if let fee { Text(fee).font(.subheadline.weight(.bold)).padding(.leading, 6) }
             if let tag { Text("／\(tag)").font(.subheadline).foregroundStyle(Color.ink2).padding(.leading, 4) }
             if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
             if let vip {
@@ -21,7 +22,7 @@ struct Price: View {
     private var sign: CGFloat { max(12, size * 0.36) }
     private var lift: CGFloat { size * 0.34 }
     private var said: String {
-        var s = nt(n)
+        var s = "\(fee ?? "")\(fee == nil ? "" : " ")\(nt(n))"
         if let tag { s += "，一\(tag)" }
         if let was { s += "，原價 \(nt(was))" }
         if let vip { s += "，VIP 價 \(nt(vip))" }

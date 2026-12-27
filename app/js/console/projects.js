@@ -29,7 +29,7 @@ export function allSay() {
 }
 export const addSay = (n) => (n ? "例如：聖誕節活動" : "交代第一件事，也會自動開好");
 /** 一個 AI 那一列下面的小字。x＝aiMemory() 的一筆 */
-export const aiSay = (x) => `${x.projects.length ? `看得到 ${x.projects.length} 個專案、${x.sees} 條；` : ""}${x.wrote ? `放進來 ${x.wrote} 件` : "還沒放東西進來"}`;
+export const aiSay = (x) => `${x.projects.length ? `看得到 ${x.projects.length} 個專案，連共用的共 ${x.sees} 條；` : ""}${x.wrote ? `放進來 ${x.wrote} 件` : "還沒放東西進來"}`;
 /** 最近放進來的五份 */
 export const madeNow = () => notesOf("", { kind: "made" }).slice(0, 5);
 

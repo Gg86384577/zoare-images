@@ -47,7 +47,7 @@ export function womenRows(item, price) {
   const colors = colorsOf(item), sizes = sizesOf(item), chart = chartOf(item);
   return [
     [badgeOf(item).text, leadText(item), stockNote(item), true],
-    item.retail && !item.quote ? ["建議售價", nt(item.retail), `，照這個價賣，一件賺 ${nt(item.retail - price)}`] : null,
+    item.retail && !item.quote ? ["建議售價", nt(item.retail), `，照這個價賣，一件約賺 ${nt(item.retail - price)}（還沒扣運費）`] : null,
     ["顏色", "", colors.join("、")],
     ["尺寸", "", sizes.length > 1 ? `${sizesText(sizes)}（${sizes.join("、")}）` : sizeName(sizes[0])],
     chart ? ["量起來", "", `${chart.cols.map((c, i) => `${c} ${chart.rows[0].v[i]}`).join("、")} 公分${chart.rows.length > 1 ? "起" : ""}`] : null,

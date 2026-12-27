@@ -77,7 +77,7 @@ export function dgCta(item, mode, picked) {
   return { ok: n > 0, n, sum: now, note, label: n ? `加入代購（${n} 件）` : full ? "不能再加了" : "先選款式和數量" };
 }
 /** 價格下面兩行小字 */
-export const dgPriceSay = (mode) => (mode === "self" ? ["只收代購費", "商品你在官網買"] : ["商品款，含代買", "沒買到全退"]);
+export const dgPriceSay = (mode) => (mode === "self" ? ["這是代購費", "商品款在官網付"] : ["商品款，含代買", "沒買到全退"]);
 export const stateName = (state) => (state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "開放中");
 /** 規格表前面幾列：[這一列叫什麼, 粗體的開頭, 後面的字, 要不要換行] */
 export function dgRows(item) {
@@ -237,7 +237,7 @@ export default function DProduct({ params }) {
   function paintPrice() {
     if (item.quote) { priceHost.replaceChildren(html`<p class="pd-ask">價格還沒公布</p>`); return; }
     const one = dgCost(item, variants[0].id, mode, 1);
-    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: "／個" })}<span class="pd-vip"><b>${dgPriceSay(mode)[0]}</b><span>${dgPriceSay(mode)[1]}</span></span>`);
+    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: mode === "self" ? "代購費／個" : "／個" })}<span class="pd-vip"><b>${dgPriceSay(mode)[0]}</b><span>${dgPriceSay(mode)[1]}</span></span>`);
   }
 
   const el = Screen({

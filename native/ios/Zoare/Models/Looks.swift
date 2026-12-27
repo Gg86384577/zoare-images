@@ -13,7 +13,7 @@ struct Proxy: Decodable, Equatable {
     struct Cta: Decodable, Equatable { var ok: Bool, sum: Int?, lead: String, note: String, label: String }
 
     var id: String, name: String, title: String, series: String, by: [String], shots: [Shot], pg: String, badge: Mark, fav: Bool, share: Share, line: String
-    var state: String, stateName: String, until: Until?, price: Int?, priceSay: Bold?, rows: [Row], size: SizeBlock?, ask: Ask, mode: String, modes: [Option], modeTitle: String, note: String?
+    var state: String, stateName: String, until: Until?, price: Int?, fee: String?, priceSay: Bold?, rows: [Row], size: SizeBlock?, ask: Ask, mode: String, modes: [Option], modeTitle: String, note: String?
     var variants: [Variant]?, varSub: String?, one: One?, picks: Args, cost: Fees?, steps: [Step], rules: [String], more: [Card], cta: Cta
 }
 

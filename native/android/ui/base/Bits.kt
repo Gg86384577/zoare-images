@@ -176,12 +176,13 @@ internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
 
 // ---------- 價格、徽章、倒數 ----------
 /** 價格：NT$ 小小的在左上角，數字很大 */
-@Composable fun Price(n: Int, size: Number = 30, vip: Int? = null, was: Int? = null, tag: String? = null, mod: Modifier = Modifier) {
-    val s = size.toFloat(); val lift = with(LocalDensity.current) { (s * 0.34f).dp.roundToPx() }; val say = nt(n) + (tag?.let { "，一$it" } ?: "") + (was?.let { "，原價 ${nt(it)}" } ?: "") + (vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
+@Composable fun Price(n: Int, size: Number = 30, vip: Int? = null, was: Int? = null, tag: String? = null, fee: String? = null, mod: Modifier = Modifier) {
+    val s = size.toFloat(); val lift = with(LocalDensity.current) { (s * 0.34f).dp.roundToPx() }; val say = (fee?.let { "$it " } ?: "") + nt(n) + (tag?.let { "，一$it" } ?: "") + (was?.let { "，原價 ${nt(it)}" } ?: "") + (vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
     Row(mod.clearAndSetSemantics { contentDescription = say }) {
         val digits = Modifier.alignByBaseline()
         T("NT$", slim(maxOf(12f, s * 0.36f)), mod = Modifier.alignBy { it[FirstBaseline] + lift }.padding(end = (1 + s * 0.05f).dp), max = 1)
         Roll(n, fat(s), mod = digits)
+        if (fee != null) T(fee, tWord.bold, mod = digits.padding(start = 6.dp), max = 1)
         if (tag != null) T("／$tag", tWord, Ink2, digits.padding(start = 4.dp), max = 1)
         if (was != null) T(nt(was), slim(13), Ink2, digits.padding(start = 8.dp), max = 1, strike = true)
         if (vip != null) Column(Modifier.align(Alignment.CenterVertically).padding(start = 9.dp)) { T("VIP", slim(12), Ink2, max = 1); T(nt(vip), slim(12), Ink2, max = 1) }

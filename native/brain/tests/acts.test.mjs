@@ -26,6 +26,37 @@ test("加減數量：照一組幾個、不會變成零；拿掉可以復原", as
   p.off();
 });
 
+test("購物車最下面那顆按鈕：還沒到門檻寫「再挑幾件」、帶他去挑；女裝帶去差一件的那一款；到了才是「去結帳」", async () => {
+  const p = await inside();
+  await p.act("tier", { id: "member" });
+  await p.act("cartAdd", { id: "p031", qty: 6 });
+  let h = cart(p).hero; assert.deepEqual([h.more, h.moreId, h.moreCat, cart(p).ok], ["再挑 15 件", null, "", false]);
+  await p.act("cartAdd", { id: "p079", qty: 24 });
+  h = cart(p).hero; assert.deepEqual([h.more, h.moreId, h.moreCat, cart(p).ok], [null, null, "", true]);
+  // 只有跳樓大拍賣的：帶去跳樓大拍賣那一區，不是全部
+  for (const id of ["p031", "p079"]) await p.act("cartDrop", { id, qty: 99 });
+  await p.act("cartAdd", { id: "p070", qty: 4 });
+  h = cart(p).hero; assert.deepEqual([h.more, h.moreCat], ["再挑 16 件", "clr"]);
+  // 非會員看金額
+  await p.act("tier", { id: "none" }); await p.act("cartDrop", { id: "p070", qty: 4 }); await p.act("cartAdd", { id: "p031", qty: 3 });
+  h = cart(p).hero; assert.match(h.more, /^再挑 NT\$[\d,]+$/); assert.equal(h.need - h.have, Number(h.more.replace(/\D/g, "")));
+  // 女裝每款 2 件：差一件的是哪一款，就去那一頁
+  const v = p.view("wproduct", { id: "w02" });
+  await p.act("cartAdd", { id: "w02", qty: 1, variant: v.key || `${v.colors[0].name}／${v.sizes[0].name}` });
+  h = cart(p, "women").hero; assert.deepEqual([h.more, h.moreId], ["補到 2 件", "w02"]);
+  assert.deepEqual(p.errors(), []);
+  p.off();
+});
+
+test("只收代購費的：卡片和商品頁都寫明「代購費」，不會被當成商品的價錢；含代買的不寫", async () => {
+  const p = await inside(); await p.act("line", { line: "daigou" });
+  const cards = p.view("browse").items, of = (id) => cards.find((x) => x.id === id);
+  assert.ok(cards.length > 2);
+  assert.equal(of("d02").price.fee, "代購費"); assert.ok(cards.some((x) => x.price.n && !x.price.fee), "已含代買的是真的價錢");
+  assert.equal(p.view("dproduct", { id: "d02" }).fee, "代購費"); assert.equal(p.view("dproduct", { id: "d01" }).fee, null);
+  p.off();
+});
+
 test("會員頁的「幫你算」從 60 件開始，跟網頁版一樣（start 是第幾格，不是幾件）", async () => {
   const p = await inside(), { calc } = p.view("member");
   assert.equal(calc.steps[calc.start]?.n, 60); assert.deepEqual([calc.steps[0].n, calc.steps.at(-1).n], [0, 200]);

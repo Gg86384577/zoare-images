@@ -37,7 +37,7 @@ struct HowSheet: View {
                 ForEach(it.rows, id: \.k) { KV(k: $0.k, v: $0.v) }
                 Hair(color: .hair2).padding(.vertical, 8)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(it.sum).font(.ming(18, .headline)); Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 3) { Text(it.sum).font(.ming(18, .headline)); Text(it.less).font(.caption).foregroundStyle(Color.ink2) }; Spacer(minLength: 0)
                     if let p = it.pct { Text(p).font(.note.weight(.bold)) }
                     if let n = it.profit { Price(n: n, size: 34) } else { Text("沒填進貨價").font(.note).foregroundStyle(Color.ink2) }
                 }

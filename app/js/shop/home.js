@@ -270,8 +270,8 @@ function Wholesale({ onPatch }) {
       <ol class="hm-ranks">${hot.map((it, i) => RankRow(it, i + 1, { tier }))}</ol>`) : null}
 
     ${eg ? Panel("alt", "hm-vip", html`
-      <h2 class="t-h1">${tier === "vip" ? "你用的是 VIP 價" : "VIP 沒有門檻"}</h2>
-      <span class="t-caption">${tier === "vip" ? "每一個都有便宜，不用湊件數。" : "1 件也能下單，每一個都再便宜。"}</span>
+      <h2 class="t-h1">${tier === "vip" ? "你用的是 VIP 價" : "VIP 不用湊件數"}</h2>
+      <span class="t-caption">${tier === "vip" ? "每一個都有便宜，不用湊件數。" : "每款買到最少數量就能下單，每一個都再便宜。"}</span>
       <span class="row g3 base">${Yen(priceOf(eg, "vip"), { size: 32 })}<s class="num t-caption t-2">${nt(priceOf(eg, "none"))}</s></span>
       <span class="panel-go">${tier === "vip" ? "看我的會員" : "看會員方案"}${icon("chev-r", "ic-xs")}</span>`, eg, () => nav.push("member")) : null}
 

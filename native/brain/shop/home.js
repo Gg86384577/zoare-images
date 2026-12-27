@@ -65,7 +65,7 @@ function wholesale() {
     clr: clr.length ? { shot: shot(clr[0]), text: `混搭滿 ${CLR_MIN} 件就能買，不用湊單、不用會員。` } : null,
     fresh: { title: isWeek ? "這週新上架" : "最近新上架", n: recent.length, items: list(fresh) },
     hot: list(hot),
-    vip: eg && (sells() || tier === "vip") ? { is: tier === "vip", shot: shot(eg), n: priceOf(eg, "vip"), was: priceOf(eg, "none"), title: tier === "vip" ? "你用的是 VIP 價" : "VIP 沒有門檻", text: tier === "vip" ? "每一個都有便宜，不用湊件數。" : "1 件也能下單，每一個都再便宜。", go: tier === "vip" ? "看我的會員" : "看會員方案" } : null,
+    vip: eg && (sells() || tier === "vip") ? { is: tier === "vip", shot: shot(eg), n: priceOf(eg, "vip"), was: priceOf(eg, "none"), title: tier === "vip" ? "你用的是 VIP 價" : "VIP 不用湊件數", text: tier === "vip" ? "每一個都有便宜，不用湊件數。" : "每款買到最少數量就能下單，每一個都再便宜。", go: tier === "vip" ? "看我的會員" : "看會員方案" } : null,
   };
 }
 

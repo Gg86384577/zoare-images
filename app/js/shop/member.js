@@ -16,10 +16,10 @@ import { TIERS, NON_MIN, GEN_MIN_QTY, VIP_CREDIT, getPlan, vipSave } from "../da
 import { listItems } from "../data/catalog.js";
 import { reveal } from "./order.js";
 
-/** VIP 每件實際省多少：用現在架上的批發商品算（跳樓大拍賣大家同價，不算） */
-export function saveRange() {
-  const xs = listItems({ line: "jp" }).filter((it) => !it.clr).map((it) => vipSave(it)).filter((n) => n > 0).sort((a, b) => a - b);
-  if (!xs.length) return { min: 10, max: 30, avg: 20 };
+/** VIP 每件實際省多少：用現在架上的商品算（跳樓大拍賣大家同價、還沒標價的不算）。IP 批發和女裝差很多，分開算；女裝還沒有標價的就是 null */
+export function saveRange(line = "jp") {
+  const xs = listItems({ line }).filter((it) => !it.clr && !it.quote).map((it) => vipSave(it)).filter((n) => n > 0).sort((a, b) => a - b);
+  if (!xs.length) return line === "jp" ? { min: 10, max: 30, avg: 20 } : null;
   const at = (p) => xs[Math.round((xs.length - 1) * p)], many = xs.length > 1000;      // 商品很多的時候，頭尾各 5% 不算（少數很貴的會把範圍拉歪）
   return { min: at(many ? 0.05 : 0), max: at(many ? 0.95 : 1), avg: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) };
 }
@@ -29,13 +29,15 @@ export function calcOf(n, avg) {
   const save = n * avg, fee = TIERS.vip.fee, even = Math.ceil(fee / avg);              // even：每月買幾件，VIP 的價差剛好等於月費
   return { save, pct: Math.min(100, (save / fee) * 100), say: save >= fee ? ["光是價差就比月費多 ", nt(save - fee), "，VIP 划算。"] : ["價差還比月費少 ", nt(fee - save), "。每月買滿約 ", `${even} 件`, "，價差才會打平月費。"] };
 }
+export const avgSay = (range) => `IP 批發平均每件省 ${nt(range.avg)}`;
 /** 三種身分的對照表：[這一列叫什麼, 非會員, 一般會員, VIP]；每一格 { n 金額｜big 大數字＋unit｜text 一句話, sub 下面那行小字, no 沒有 } */
-export function compareRows(range = saveRange()) {
+export function compareRows(range = saveRange(), women = saveRange("women")) {
   const no = { text: "沒有", no: true }, { gen, vip } = TIERS;
+  const cost = (name, r) => [name, { text: "一般價" }, { text: "一般價" }, { text: "VIP 價", sub: "每件省", range: r.min === r.max ? nt(r.min) : `${nt(r.min)}–${r.max}` }];
   return [
     ["每月", { text: "免費", strong: true }, { n: gen.fee }, { n: vip.fee }],
-    ["最少買", { n: NON_MIN, sub: "整張單" }, { big: GEN_MIN_QTY, unit: "件", sub: "可以混搭" }, { big: 1, unit: "件", sub: "沒有門檻" }],
-    ["批發價", { text: "一般價" }, { text: "一般價" }, { text: "VIP 價", sub: "每件省", range: `${nt(range.min)}–${range.max}` }],
+    ["最少買", { n: NON_MIN, sub: "整張單" }, { big: GEN_MIN_QTY, unit: "件", sub: "可以混搭" }, { text: "不用湊", strong: true, sub: "每款照最少數量" }],
+    cost("IP 批發", range), ...(women ? [cost("女裝", women)] : []),
     ["運費券", no, { text: `國內 ${gen.coupons.dom} 張`, sub: "每月" }, { text: `國內 ${vip.coupons.dom} 張`, sub: `＋國際 ${vip.coupons.intl} 張` }],
     ["購物金", no, no, { text: nt(VIP_CREDIT.n * VIP_CREDIT.amt), sub: `${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}` }],
     ["素材包", { text: "另外買" }, { text: "另外買" }, { text: "免費" }],
@@ -46,13 +48,13 @@ export const compareSub = (id, own) => (id === own ? "你現在" : id === "vip" 
 export const MEMBER_SAY = {
   lead: "三種身分買的是同樣的商品，差在最少要買多少、有沒有運費券；VIP 的批發價還比較便宜。",
   only: "會員價只有批發（IP、女裝）有。代購價格大家一樣，不分會員。",
-  honest: `老實說：買得不多的話，VIP 值不值得要看另外三樣：沒有門檻、每月運費券、購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}。只想降低門檻，一般會員每月 ${nt(TIERS.gen.fee)} 就夠。`,
+  honest: `老實說：買得不多的話，VIP 值不值得要看另外三樣：不用湊總件數、每月運費券、購物金 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張，${VIP_CREDIT.days} 天內用完）。只想降低門檻，一般會員每月 ${nt(TIERS.gen.fee)} 就夠。`,
   tier: "方案會放進批發的購物車，跟商品一起結帳。送出訂單就先升級，那張單直接用新的身分算；3 天內沒付款會恢復原本的身分。",
   pack: "給要在 FB、IG、Threads 開團的人：圖和文案都幫你準備好。付款確認後開通。", free: "VIP 已經包含素材包，不用另外買。",
 };
 /** 四個可以買的：兩種會員、兩種素材包 */
 export const planCards = (own) => ({
-  tiers: [{ id: "vip", pg: "lemon", title: own === "vip" ? "VIP・續約一個月" : "VIP", text: "批發用 VIP 價、沒有門檻、運費券國內＋國際各 10 張、購物金、素材包免費。" },
+  tiers: [{ id: "vip", pg: "lemon", title: own === "vip" ? "VIP・續約一個月" : "VIP", text: "批發用 VIP 價、不用湊總件數、運費券國內＋國際各 10 張、購物金、素材包免費。" },
     { id: "gen", pg: "paper", title: own === "gen" ? "一般會員・續約一個月" : "一般會員", text: `混搭滿 ${GEN_MIN_QTY} 件就能下單（不看金額），每月 5 張國內運費券。` }],
   packs: [{ id: "pack-week", title: "單週", text: "這週新品的宣傳圖，加上三個平台的開團文案。" }, { id: "pack-month", title: "包月", text: "連續四週都有，比一週一週買便宜。" }],
 });
@@ -116,7 +118,7 @@ export default function Member() {
     </div>
     <input class="mb-range" id="mb-n" type="range" min="0" max="200" step="5" value="60" @input=${(e) => calc(Number(e.currentTarget.value), true)} />
     <div class="mb-save">
-      <span class="t-name">VIP 一個月省下<br><span class="t-caption t-2">每件平均省 ${nt(range.avg)}</span></span>
+      <span class="t-name">VIP 一個月省下<br><span class="t-caption t-2">${avgSay(range)}</span></span>
       <span class="pr"><small>NT$</small><b ref=${(n) => { saveEl = n; }}></b></span>
     </div>
     <div class="mb-bar">

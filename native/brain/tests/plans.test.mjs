@@ -65,7 +65,7 @@ async function walkShopLite(p, see) {
   for (const id of ["p031", "p046", "p079"]) see("product", { id }); for (const id of ["w03", "w12"]) see("wproduct", { id });
   for (const n of ["help", "notes", "ways", "privacy", "lock", "library"]) see(n);
 }
-test("是會員的照樣用自己的：VIP 價、沒有門檻、券和購物金、可以開商城；一般會員照 21 件算", async () => {
+test("是會員的照樣用自己的：VIP 價、不用湊件數、券和購物金、可以開商城；一般會員照 21 件算", async () => {
   const { p, bad, see } = shy(), was = phone();
   await enter(p); await enter(was);
   for (const id of ["none", "gen", "vip"]) {

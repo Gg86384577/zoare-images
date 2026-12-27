@@ -47,7 +47,7 @@ export const HEARING = {
 };
 /** 他說的那句上面的提醒 */
 export const CAUTION = {
-  demo: "這是示範，什麼都還沒動。真的要做再按下面的按鈕",
+  demo: "這是示範的句子，還沒開始做。要照這句做，再按下面的按鈕",
   link: (left) => `這句是別人的連結帶進來的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}`,
   locked: (left) => `這句是手機鎖著的時候說的，你按了才會開始${left > 0 ? `。後面還有 ${left} 句` : ""}`,        // 鎖著的時候誰都可以對著手機說
   look: (kinds) => `${lookWord(kinds)}，看過再按`,

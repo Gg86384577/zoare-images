@@ -1,7 +1,7 @@
 // 客人版 — 購物車
 // 這一頁最重要的事：讓客人一眼看懂「還差多少才能下單」。
 // 最上面一塊淡色：現在幾件，下面一件一格的進度（一般會員 21 格、跳樓大拍賣 20 格），滿了就蓋章。
-// 非會員看金額（一條進度條），VIP 沒有門檻，只有一句話。
+// 非會員看金額（一條進度條），VIP 不用湊件數，只有一句話。
 // 往下是白底的訂購單：批發、代購、女裝是三張分開的單；商品照「湊單組」分組，因為每一組各自湊滿、各自到貨。
 
 import { html, mount, nextFrame } from "../core/dom.js";
@@ -37,8 +37,8 @@ export function ruleOf(line, check) {
   let r;
   if (line === "women") {
     const styles = new Set(check.groups.flatMap((g) => g.lines.map((l) => l.id))).size;
-    const short = check.issues.filter((i) => i.code === "wmin").length;
-    r = { mode: "count", have: styles - short, need: styles, unit: "款", gap: `還有 ${short} 款沒滿 ${WOMEN_MIN} 件`,
+    const few = check.issues.filter((i) => i.code === "wmin"), short = few.length;
+    r = { mode: "count", have: styles - short, need: styles, unit: "款", gap: `還有 ${short} 款沒滿 ${WOMEN_MIN} 件`, fix: few[0]?.item?.id || null,
       rule: `女裝每款 ${WOMEN_MIN} 件起，可以混色（同一款不同顏色加起來算）。` };
   } else if (line === "daigou") {
     r = { mode: "free", flat: true, title: "代購沒有門檻", rule: "價格大家一樣，不分會員。照每款的限購數量就好，運費等到貨秤重後再補。" };      // 只有批發分 VIP／非 VIP（老闆 12/24）
@@ -47,7 +47,7 @@ export function ruleOf(line, check) {
     const also = clr ? "跳樓大拍賣另外算。" : "";
     if (!qty && clr) r = { mode: "count", cells: true, kinds: ["clr"], have: clr, need: CLR_MIN, unit: "件", gap: `還差 ${CLR_MIN - clr} 件`, rule: `跳樓大拍賣專區隨意搭配滿 ${CLR_MIN} 件就能下單，不用會員、不用湊單。` };
     else if (!qty) r = { mode: "free", title: "只有會員方案", rule: "不用湊件數，選好付款方式就能送出。" };
-    else if (check.tier === "vip") r = { mode: "free", title: "VIP 沒有門檻", rule: `1 件也能下單，每款照它的訂購單位就好。${also}` };
+    else if (check.tier === "vip") r = { mode: "free", title: "VIP 不用湊件數", rule: `每款買到最少數量就能下單。${also}` };
     else if (check.tier === "gen") r = { mode: "count", cells: true, kinds: ["pool", "direct"], have: qty, need: GEN_MIN_QTY, unit: "件", gap: `還差 ${GEN_MIN_QTY - qty} 件`, rule: `一般會員混搭滿 ${GEN_MIN_QTY} 件就能下單，不看金額。${also}` };
     else r = { mode: "amount", have: amount, need: NON_MIN, unit: "", gap: `還差 ${nt(NON_MIN - amount)}`, rule: `非會員整張訂單滿 ${nt(NON_MIN)} 就能下單。${also}` };
     if (qty && clr && clr < CLR_MIN) todos.push({ text: `跳樓大拍賣還差 ${CLR_MIN - clr} 件（滿 ${CLR_MIN} 件）`, group: "clr" });
@@ -65,6 +65,13 @@ export function ruleOf(line, check) {
   const why = !met ? `${r.gap}${r.mode === "amount" ? " " : ""}才能下單` : todos[0]?.text || "";
   const lines = r.kinds ? check.groups.filter((g) => r.kinds.includes(g.kind)).flatMap((g) => g.lines) : [];
   return { ...r, lines, tier: check.tier, met, ok: check.ok, pct, head, sub, why, todos };
+}
+
+/** 還沒到門檻的時候，最下面那顆按鈕：label 寫什麼；id＝女裝還差件數的那一款（去它那一頁加）；clr＝去跳樓大拍賣那一區挑；其他的去逛逛。到了就是 null */
+export function moreOf(line, vm) {
+  if (vm.met) return null;
+  if (line === "women") return { label: `補到 ${WOMEN_MIN} 件`, id: vm.fix, clr: false };
+  return { label: vm.mode === "amount" ? `再挑 ${nt(vm.need - vm.have)}` : `再挑 ${vm.need - vm.have} 件`, id: null, clr: vm.kinds?.join() === "clr" };
 }
 
 /** 湊單組的名字 */
@@ -133,14 +140,14 @@ export function perksOf(line, check, now = Date.now()) {
     credit: line === "daigou" ? "" : usable.length ? `購物金：這張單可以折 ${nt(usable[0].amt)}，結帳時選（你有 ${mine.length} 張）。`
       : mine.length ? `購物金：再買 ${nt(mine[0].min - check.goods)} 就能用一張 ${nt(mine[0].amt)}（單筆滿 ${nt(mine[0].min)}）。`
       : waiting.length ? `購物金：你有 ${waiting.length} 張 ${nt(waiting[0].amt)}，${sells() ? "會員方案" : ""}確認收款後就能用。`
-      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : !sells() ? "" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}）。`,
+      : liveTier(now) === "vip" ? "購物金：這個月的已經用完。" : !sells() ? "" : `購物金：VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。`,
   };
 }
 
 /* ------------------------------------------------------------------ 說明面板 */
 
 /** 三種身分各要買多少：n 門檻的數字，unit 是「件」或 "NT$"。不賣方案的 app 只看得到自己的那一種 */
-export const rulesOf = (tier) => [["none", NON_MIN, "NT$"], ["gen", GEN_MIN_QTY, "件"], ["vip", 1, "件"]].map(([id, n, unit]) => ({ id, name: TIERS[id].name, rule: TIERS[id].rule, n, unit, fee: !sells() ? "" : TIERS[id].fee ? `${nt(TIERS[id].fee)}／月` : "免費", on: id === tier })).filter((t) => sells() || t.on);
+export const rulesOf = (tier) => [["none", NON_MIN, "NT$"], ["gen", GEN_MIN_QTY, "件"], ["vip", 1, "款"]].map(([id, n, unit]) => ({ id, name: TIERS[id].name, rule: TIERS[id].rule, n, unit, fee: !sells() ? "" : TIERS[id].fee ? `${nt(TIERS[id].fee)}／月` : "免費", on: id === tier })).filter((t) => sells() || t.on);
 export const RULE_NOTES = ["每款商品有自己的「一次買幾個」，按 ＋ － 會自動照單位加減。", `跳樓大拍賣是另一區：專區自己湊滿 ${CLR_MIN} 件就能下單，不算進上面的門檻。`, "上面是批發的門檻。代購沒有門檻，價格大家一樣，不分會員。"];
 /** 運費怎麼算：國內一次多少、國際舉例（公斤 → 多少錢） */
 export const shipHelp = () => ({ dom: shipFee({ kind: "dom" }), domText: `每次出貨 ${nt(shipFee({ kind: "dom" }))}，到店取貨。`, intlText: "每公斤 NT$300，不到 1 公斤算 1 公斤；整批不到 5 公斤，每公斤多 NT$100。",
@@ -194,7 +201,7 @@ export default function Cart({ params }) {
   const host = html`<div></div>`;
   let sumEl, gapEl, goBtn;
   const foot = html`<div class="cta-sum grow"><span class="t-micro sb-gap" ref=${(n) => { gapEl = n; }}></span><span class="fat sb-sum" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
-    <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { goBtn = n; }} @click=${go}>去結帳${icon("arrow-r")}</button>`;
+    <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { goBtn = n; }} @click=${go}></button>`;
   const el = Screen({
     root: true, brand: true, title: "購物車", mast: "own", pg: "sky", className: "sb sb-cart", body: host, cta: foot,
     right: html`<button class="icon-btn" type="button" aria-label="要買多少才能下單" @click=${openRules}>${icon("help")}</button>`,
@@ -267,6 +274,8 @@ export default function Cart({ params }) {
     gapEl.classList.toggle("t-2", check.ok);
     if (shown) { countUp(sumEl, check.total, { from: total, fmt: nt, ms: 420 }); if (check.total !== total) bump(sumEl); } else sumEl.textContent = nt(check.total);
     total = check.total;
+    const more = moreOf(line, vm);
+    goBtn.replaceChildren(more ? more.label : "去結帳", icon("arrow-r"));
     if (!first && check.ok && !ui.ok) glint(goBtn);
     ui.ok = check.ok;
   }
@@ -295,7 +304,7 @@ export default function Cart({ params }) {
 
   /* ---------- 門檻：現在幾件＋一件一格的進度（或一條進度條） ---------- */
   function Hero() {
-    let was = null, big, unit, head, sub, tag, more, gauge, stampAt, lit = 0;
+    let was = null, big, unit, head, sub, tag, gauge, stampAt, lit = 0;
     const el = html`<section class="sb-hero fx-rise" style="--i:1">
       <div class="sb-hero-h"><span class="row wrap g2" ref=${(n) => { tag = n; }}></span>
         <button class="btn btn-plain sb-hero-help" type="button" @click=${openRules}>怎麼算</button></div>
@@ -304,8 +313,7 @@ export default function Cart({ params }) {
         <div class="sb-hero-r"><h2 class="t-h1 sb-hero-t" aria-live="polite" ref=${(n) => { head = n; }}></h2><span ref=${(n) => { stampAt = n; }}></span></div>
       </div>
       <div class="sb-gauge" ref=${(n) => { gauge = n; }}></div>
-      <div class="sb-hero-f"><p class="t-caption grow" ref=${(n) => { sub = n; }}></p>
-        <button class="btn btn-ghost" type="button" ref=${(n) => { more = n; }} @click=${() => nav.tab("browse")}></button></div>
+      <div class="sb-hero-f"><p class="t-caption grow" ref=${(n) => { sub = n; }}></p></div>
     </section>`;
 
     /** 一件一格：到第幾格就是第幾件；剛加進來的那幾格會依序彈一下 */
@@ -350,13 +358,11 @@ export default function Cart({ params }) {
       }
       if (head.textContent !== vm.head) { head.textContent = vm.head; if (was) bump(head); }
       sub.textContent = vm.sub;
-      more.hidden = vm.met;
-      if (!vm.met) more.textContent = vm.mode === "amount" ? `再去挑 ${nt(vm.need - vm.have)}` : line === "women" ? "再去挑同款的其他顏色" : `再去挑 ${vm.need - vm.have} 件`;
       was = vm;
     }
     /** 畫面放上去之後：數字從 0 跳上來 */
     const start = () => { if (was && was.mode !== "free") countUp(big, was.have, { fmt: was.mode === "amount" ? num : (n) => String(Math.round(n)) }); };
-    return { el, set, start, get gauge() { return gauge; } };
+    return { el, set, start };
   }
 
   /* ---------- 一個分組（湊單組／不用湊單／跳樓大拍賣／女裝／代購／會員方案） ---------- */
@@ -493,17 +499,18 @@ export default function Cart({ params }) {
       ${hot.length ? html`<section class="section part">${SectionHead("大家最近在買", { sub: "點進去看一次要買幾個" })}<div class="pgrid">${hot.map((it) => ProductCard(it))}</div></section>` : null}`;
   }
 
-  /* ---------- 去結帳：不能結的時候說清楚為什麼，並帶到要改的地方 ---------- */
+  /* ---------- 最下面那顆：到門檻是「去結帳」，還沒到是「再挑幾件」；別的地方要改的，說清楚為什麼、帶過去看 ---------- */
   function go() {
-    const check = checkCart(line), vm = ruleOf(line, check);
+    const check = checkCart(line), vm = ruleOf(line, check), more = moreOf(line, vm);
     if (check.ok) { nav.push("checkout", { line }); return; }
+    if (more) { if (more.id) nav.push("wproduct", { id: more.id }); else nav.tab("browse", more.clr ? { clr: true } : {}); return; }
     shake(goBtn);
     toast(vm.why || check.issues[0]?.text || "這張單還不能送出", { icon: "alert", ms: 3200 });
     const todo = vm.todos[0];
-    const target = !vm.met ? ui.hero.el : todo?.group ? ui.groups.get(todo.group)?.el : [...ui.rows.values()].find((r) => r.el.classList.contains("has-issue"))?.el;
+    const target = todo?.group ? ui.groups.get(todo.group)?.el : [...ui.rows.values()].find((r) => r.el.classList.contains("has-issue"))?.el;
     if (!target) return;
     target.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });
-    shake(target === ui.hero.el ? ui.hero.gauge : target);
+    shake(target);
   }
 
   seen = snapshot();
