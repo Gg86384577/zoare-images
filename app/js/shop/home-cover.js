@@ -12,7 +12,8 @@ import { cartAdd, cartQty } from "../data/session.js";
 import { priceOf, unitOf } from "../data/rules.js";
 import { coverName, listName, coverSpec } from "../data/front.js";
 import { openItem } from "./parts.js";
-import { Cut, neat, soft } from "./home-parts.js";
+import { Cut } from "./home-parts.js";
+import { neat, soft } from "./cards.js";
 
 const WORD = { jp: ["big-ip", "IP"], women: ["big-women", "女裝"], daigou: ["big-dg", "代購"] };
 const EASE = "cubic-bezier(.22, 1, .36, 1)", DROP = "cubic-bezier(.3, .7, .3, 1)";

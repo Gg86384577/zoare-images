@@ -178,7 +178,7 @@ test("畫面真的照這個順序問，而且三個入口都接著（首頁每�
   for (const k of ["zoneBox", "qtyBox", "whenBox", "textBox", "linkBox", "picBox"]) assert.notEqual(at(k), -1, k);
   assert.equal(at("zoneBox") < at("qtyBox") && at("qtyBox") < at("whenBox") && at("whenBox") < at("textBox") && at("textBox") < at("linkBox") && at("linkBox") < at("picBox"), true, "先問數量、時間，再問想要什麼；連結和照片在最後");
   assert.match(page, /checkWish\(d\)/); assert.match(page, /no: 2[^\n]*\n?/); assert.match(src("main-shop.js"), /\bwish: \(\) => import\("\.\/shop\/wish\.js"\)/);
-  assert.match(src("shop/home.js"), /nav\.push\("wish", \{ zone: line \}\)/); assert.match(src("shop/browse.js"), /nav\.push\("wish", \{ zone: line\(\), q: memo\.q \}\)/); assert.match(src("shop/me.js"), /nav\.push\("wish", all \? \{ tab: "mine" \} : \{\}\)/);
+  assert.match(src("shop/home.js"), /nav\.push\("wish", \{ zone: line, \.\.\.more\(\) \}\)/); assert.match(src("shop/browse.js"), /End\(\w+, \(\) => \(memo\.q \? \{ q: memo\.q \} : \{\}\)\)/); assert.match(src("shop/me.js"), /nav\.push\("wish", all \? \{ tab: "mine" \} : \{\}\)/);
   assert.match(src("live/shop.js"), /useWishRemote\(wishRemote\)/); assert.match(src("live/shop.js"), /setWishesIf\(wishMark\(\), j\.wishes, j\.ver\)/); assert.match(src("live/shop.js"), /setWishesIf\(mark, j\.wishes, j\.wishVer\)/); assert.match(src("live/shop.js"), /seen: wishSeen\(\)/); assert.match(src("shop/boot.js"), /seedWishes\(/);
 });
 

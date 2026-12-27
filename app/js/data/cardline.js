@@ -1,5 +1,5 @@
 // 商品卡第二行寫什麼：一次要買幾個，或現在該注意的事（倒數、剩幾個、代購怎麼收費）。
-// 網頁版（shop/parts.js 的 lineTwo）和手機原生版（native/brain）用同一份。
+// 網頁版（shop/cards.js）和手機原生版（native/brain）用同一份。
 //   { end: 什麼時候結單 } → 畫成會跳的倒數；{ text } → 照字面放
 import { famCount } from "./catalog.js";
 import { dgState } from "./rules.js";

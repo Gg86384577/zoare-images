@@ -3,7 +3,8 @@
    --k-paper 紙｜--k-ink 挖空的字、填進槽裡的顏色｜--k-tint 小卡｜--k-text 色紙上的字：跟著客人選的顏色走（data/palette.js 的 sheetsOf）。
    目錄：上面那一排｜封面｜一段的標題、按鈕｜商品圖的格子｜商品｜訂單、湊單｜找 IP｜跳樓大拍賣｜熱賣｜VIP｜第一次來｜女裝｜代購｜最後｜小一點的手機 */
 
-.sb-home { --sh: 70, 24, 14; --line: #dccfc6; --soft: #5b463d; --late: #a43328; --fee: #224b68; background: var(--k-paper); color: #241712; }
+[data-app="shop"] { --sh: 70, 24, 14; --line: #dccfc6; --soft: #5b463d; --late: #a43328; --fee: #224b68; }
+.sb-home { background: var(--k-paper); color: #241712; }
 .screen.sb-home.is-root.no-navbar > .screen-scroll { padding: 0; background: var(--k-paper); }      /* 上面、下面要留多少由紙自己留 */
 .hm-body { position: relative; min-height: 100%; }
 .hm-book { position: relative; background: var(--k-paper); }
@@ -121,6 +122,9 @@
 .hm-clk { margin-bottom: 2px; font-size: 13px; font-weight: 600; line-height: 19px; color: var(--late); font-variant-numeric: tabular-nums; }
 .hm-clk .num { font-family: inherit; }
 .hm-n { font-size: 15px; font-weight: 600; line-height: 22px; word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
+.hm-mt { margin-top: 3px; }
+.hm-late { color: var(--late); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hm-late .num { font-family: inherit; }
 .hm-s { font-size: 13px; font-weight: 500; line-height: 19px; color: var(--soft); word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .hm-pr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; --pr-nt: 12px; }
 .hm-pr em { font-size: 12.5px; font-style: normal; font-weight: 500; line-height: 18px; color: #795438; white-space: nowrap; font-variant-numeric: tabular-nums; }

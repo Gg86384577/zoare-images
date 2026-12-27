@@ -5,7 +5,7 @@
 //   店裡沒有的那一段就回空的，畫面整段不放，不留空格子。
 //   挑圖：有去背照的先（商品直接放在紙上，整個看得到）；娃娃、吊飾、包這種立得住的先，貼紙、卡片這種扁的不當封面。
 import { canLead, cutOf } from "./cut.js";
-import { listItems, listPools, hotItems, closingSoon, clearance } from "./catalog.js";
+import { listItems, listPools, catsOf, hotItems, closingSoon, clearance } from "./catalog.js";
 import { badgeOf, dgState, poolView, unitOf } from "./rules.js";
 import { sizeShort, sizesText } from "./size.js";
 import { sp } from "../core/format.js";
@@ -189,6 +189,24 @@ const least = (list, score) => list.reduce((best, it) => { const s = score(it); 
 /** 找角色：[{ name, item }]，item 是拿來當圖的那一個：有去背照的、立得住的先 */
 const faces = (all, n) => roles(all, n).map((s) => ({ name: s.name, item: least(s.list, (it) => { const r = shape(it); return (r ? (between(r, 0.5, 1.5) ? 0 : 10) : 20) + standing(it); }) }));
 
+/**
+ * 逛逛的分類：[{ id, name, n 幾款, item 拿來當圖的那一個 }]，照商品數排（跳樓大拍賣排最前面，「其他」排最後）。
+ * 圖一樣是有去背照的、立得住的先；沒有照片的分類就沒有 item
+ */
+export function shelves(line) {
+  const m = new Map(catsOf(line).map((c) => [c.id, { id: c.id, name: c.name, has: new Set(), item: null, s: Infinity }]));
+  for (const it of listItems({ line })) for (const id of it.cats || [it.cat]) {
+    const c = m.get(id);
+    if (!c) continue;
+    c.has.add(it.famKey || it.id);
+    if (!pictured(it)) continue;
+    const r = shape(it), s = (r ? (between(r, 0.5, 1.5) ? 0 : 10) : 20) + standing(it) + (it.uncut ? 5 : 0) + (it.clr && id !== "clr" ? 30 : 0);      // 照片上有字的、跳樓大拍賣的往後排
+    if (s < c.s) { c.s = s; c.item = it; }
+  }
+  const at = (c) => (c.id === "clr" ? -1 : c.id === "其他" ? 1 : 0);
+  return [...m.values()].filter((c) => c.has.size).map(({ id, name, has, item }) => ({ id, name, n: has.size, item })).sort((a, b) => at(a) - at(b));
+}
+
 /** 新品：七天內有三款以上就叫這週，不然看三十天內的 */
 function ipNews(now) {
   const all = listItems({ line: "jp", fold: true, sort: "new" }), fresh = all.filter((it) => !it.clr), within = (d) => fresh.filter((it) => now - it.added <= d * DAY);
@@ -224,15 +242,15 @@ export function ipFront(now = Date.now()) {
 
 const LOOKS = ["褲裝", "裙裝", "針織", "大衣", "短版", "輕量", "上衣"];
 
+/** 女裝照款式分的那一排，首頁和逛逛一樣：全部、褲裝、裙裝……。[{ name, q, list }]，有照片的兩款以上才放，最多六格 */
+export const womenLooks = () => [{ name: "全部", q: "", list: listItems({ line: "women", sort: "new" }) }, ...LOOKS.map((q) => ({ name: q, q, list: listItems({ line: "women", q, sort: "new" }) })).filter((t) => t.list.filter(pictured).length >= 2).slice(0, 5)];
+
 /** { total, quotes 私訊報價幾款, goods 封面（直的去背照）, tabs 照款式分 [{ name, q, n, items }]，第一個是全部：封面上沒有的六款 } */
 export function womenFront() {
-  const all = listItems({ line: "women", sort: "new" }), priced = all.filter((it) => !it.quote), goods = stars(priced, 4, { fit: FIT.women, same: (it) => it.type, least: 4 });
+  const [{ list: all }, ...looks] = womenLooks(), priced = all.filter((it) => !it.quote), goods = stars(priced, 4, { fit: FIT.women, same: (it) => it.type, least: 4 });
   const on = new Set(goods.map((it) => it.id)), more = seen(priced.filter((it) => !on.has(it.id))), even = (list) => list.slice(0, list.length > 6 ? 6 : list.length > 2 ? list.length & ~1 : list.length);
-  const tabs = [{ name: "全部", q: "", n: all.length, items: even(more.length >= 2 ? more : priced) }];
-  for (const q of LOOKS) {
-    const list = listItems({ line: "women", q, sort: "new" }), pics = list.filter(pictured);      // 跟點了「看全部」搜尋到的是同一份；有標價的先，再來才是要私訊問的
-    if (pics.length >= 2 && tabs.length < 6) tabs.push({ name: q, q, n: list.length, items: even([...pics.filter((it) => !it.quote), ...pics.filter((it) => it.quote)]) });
-  }
+  // 其他幾格跟點了「看全部」看到的是同一份；有標價的先，再來才是要私訊問的
+  const tabs = [{ name: "全部", q: "", n: all.length, items: even(more.length >= 2 ? more : priced) }, ...looks.map(({ name, q, list }) => { const pics = list.filter(pictured); return { name, q, n: list.length, items: even([...pics.filter((it) => !it.quote), ...pics.filter((it) => it.quote)]) }; })];
   return { total: all.length, quotes: all.length - priced.length, goods, tabs };
 }
 

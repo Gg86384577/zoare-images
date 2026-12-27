@@ -21,7 +21,7 @@ import { TIERS } from "../data/rules.js";
 import { sells } from "../data/sells.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { ColorPicker } from "../core/colorpick.js";
-import { MiniCard } from "./parts.js";
+import { Mini } from "./cards.js";
 import { statusView, openLine } from "./order.js";
 import { myPools } from "./home.js";
 import { MyGoods } from "./mygoods.js";
@@ -113,7 +113,7 @@ export default function Me() {
     const items = favItems(), tier = liveTier();
     favHost.replaceChildren(html`
       <div class="section-head"><h2 class="t-h1">收藏</h2>${items.length ? html`<span class="t-caption t-2">${items.length} 款</span>` : null}</div>
-      ${items.length ? html`<div class="hscroll">${items.map((it) => MiniCard(it, { tier }))}</div>`
+      ${items.length ? html`<div class="hscroll">${items.map((it) => Mini(it, { tier }))}</div>`
         : html`<div class="soft-box me-nofav">${icon("heart")}<p class="t-caption">商品頁右上角的愛心按一下，就收在這裡。</p></div>`}`);
   }
   paintFavs();

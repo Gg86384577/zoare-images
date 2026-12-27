@@ -174,7 +174,7 @@ test("寫給客人看的字：沒有成本、廠商、簡體字", () => {
 
 test("去背照：每一張檔案都在、都有描邊；首頁用到的小貓、紙的圖也都在", () => {
   for (const id of Object.keys(CUTS)) { assert.ok(existsSync(`${ROOT}media/cut/${id}.webp`), id); assert.ok(EDGES[id], `${id} 沒有描邊`); }
-  const src = ["home.js", "home-cover.js", "home-parts.js"].map((f) => readFileSync(`${ROOT}js/shop/${f}`, "utf8")).join("\n");
+  const src = ["home.js", "home-cover.js", "home-parts.js", "cards.js", "browse.js"].map((f) => readFileSync(`${ROOT}js/shop/${f}`, "utf8")).join("\n");
   for (const n of ["big-ip", "big-women", "big-dg"]) { assert.ok(src.includes(`"${n}"`), n); for (const k of ["in", "up"]) assert.ok(existsSync(`${ROOT}media/paper/${n}-${k}.webp`), `${n}-${k}`); }
   for (const z of ["ip", "women", "dg"]) assert.ok(existsSync(`${ROOT}media/cats/wish-${z}.webp`));
 });

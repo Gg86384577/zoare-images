@@ -1,20 +1,16 @@
-// 客人版 — 共用的小零件（商品卡、徽章、湊單進度、倒數、切換 IP批發／女裝批發／各國代購、數量）
+// 客人版 — 共用的小零件（三區的名字、會員標籤、倒數、湊單進度、數量、收藏）。商品卡在 cards.js
 // 每個畫面都從這裡拿，樣子才會一致。只管畫，資料從 js/data/ 來。
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, countdown } from "../core/format.js";
+import { countdown } from "../core/format.js";
 import { nav } from "../core/app.js";
 import { bump } from "../core/motion.js";
-import { Shot } from "../core/shot.js";
-import { Yen } from "../core/print.js";
-import { SizeMark } from "../core/sizes.js";
 export { SectionHead } from "../core/section.js";
-import { session, setLine, liveTier, leftNow } from "../data/session.js";
-import { cardLine } from "../data/cardline.js";
+import { liveTier, leftNow } from "../data/session.js";
 import { isFav, toggleFav } from "../data/favs.js";
 import { toast } from "../core/sheet.js";
-import { TIERS, priceOf, unitOf, snapQty, badgeOf, vipSave, poolView, feeOnly } from "../data/rules.js";
+import { TIERS, unitOf, snapQty, poolView } from "../data/rules.js";
 
 /**
  * 三區，名字和順序跟 LINE 官方帳號選單上面那一排一樣（老闆 12/24）：IP批發｜女裝批發｜各國代購。
@@ -34,13 +30,6 @@ export const tierNow = () => liveTier();
 export const routeOf = (item) => (item.line === "daigou" ? "dproduct" : item.line === "women" ? "wproduct" : "product");
 /** 打開商品頁；傳被點的那張圖進來，圖會「長」成下一頁的大圖 */
 export const openItem = (item, imgEl) => nav.push(routeOf(item), { id: item.id }, { hero: imgEl });
-
-/** 徽章：日本現貨／日本預購／韓國現貨／中國現貨／代購；跳樓大拍賣另外標 */
-export function Badge(item) {
-  if (item.clr) return html`<span class="badge badge-hot">跳樓大拍賣</span>`;
-  const b = badgeOf(item);
-  return html`<span class="badge badge-${b.kind}">${b.text}</span>`;
-}
 
 /** 會員等級的小標籤 */
 export function TierTag(tier = tierNow()) {
@@ -77,54 +66,6 @@ export function Countdown(deadline, { prefix = "", done = "已結單", cls = "" 
   return el;
 }
 
-/* ---------- 價格與商品卡 ---------- */
-
-/** 價格：雜誌大數字。size＝"card" 照卡片的大小、"big" 商品頁那種超大的，或直接給 px；會員不是 VIP 時在旁邊提示 VIP 價 */
-export function PriceText(item, { tier = tierNow(), small = false, size = "card", vipHint = true } = {}) {
-  if (item.quote) return html`<span class="is-words ${size === "big" ? "is-big" : ""}">${item.line === "daigou" ? "價格還沒公布" : "私訊報價"}</span>`;
-  const save = tier === "vip" ? 0 : vipSave(item, { small });
-  const main = Yen(priceOf(item, tier, { small }), { size: size === "big" ? 132 : Number(size) || undefined });
-  if (feeOnly(item)) return html`<span class="price-row">${main}<b class="fee">代購費</b></span>`;      // 只收代購費的，數字旁邊就寫清楚，才不會被當成商品的價錢
-  if (!vipHint || !save || item.line === "daigou") return main;
-  return html`<span class="price-row">${main}<span class="vip">VIP<br>${nt(priceOf(item, "vip", { small }))}</span></span>`;
-}
-
-/** 一次要買幾個，或現在該注意的事：倒數、剩幾個、代購怎麼收費（寫什麼由 data/cardline.js 決定，手機原生版也用那一份） */
-export function lineTwo(item) {
-  const x = cardLine(item);
-  return x.end ? Countdown(x.end, { prefix: "結單 " }) : x.text;
-}
-
-/**
- * 商品卡（兩欄用）：去背的商品直接壓在這一頁的顏色上，下面是大大的價格。點了開商品頁。
- * meta 預設顯示「一次要買幾個」；快結單的顯示倒數。no＝左上角的編號（①②③）
- */
-export function ProductCard(item, { tier = tierNow(), onOpen, meta, no } = {}) {
-  let img;
-  const open = () => (onOpen ? onOpen(item, img) : openItem(item, img));
-  return html`<button class="pcard" type="button" data-id=${item.id} @click=${open}>
-    <span class="pcard-img ${item.line === "women" ? "is-tall" : ""}">${Shot(item, { ref: (x) => { img = x; } })}${no ? html`<span class="no pcard-no">${no}</span>` : null}${SizeMark(item)}</span>
-    <span class="pcard-body">
-      ${PriceText(item, { tier })}
-      <span class="pcard-name clamp-2">${item.name}</span>
-      <span class="pcard-meta">${Badge(item)}<span class="clamp-1">${meta ?? lineTwo(item)}</span></span>
-    </span>
-  </button>`;
-}
-
-/** 小張的商品卡（橫向清單用，放在 .hscroll 裡） */
-export function MiniCard(item, { tier = tierNow(), rank, meta } = {}) {
-  let img;
-  return html`<button class="pcard mini-card" type="button" data-id=${item.id} @click=${() => openItem(item, img)}>
-    <span class="pcard-img ${item.line === "women" ? "is-tall" : ""}">${Shot(item, { ref: (x) => { img = x; } })}${rank ? html`<span class="rank">${rank}</span>` : null}</span>
-    <span class="pcard-body">
-      ${PriceText(item, { tier, vipHint: false })}
-      <span class="pcard-name clamp-2">${item.name}</span>
-      ${rank ? null : html`<span class="pcard-meta">${meta ?? Badge(item)}</span>`}
-    </span>
-  </button>`;
-}
-
 /* ---------- 湊單進度 ---------- */
 
 /**
@@ -144,36 +85,6 @@ export function PoolBar(pool, { compact = false } = {}) {
     ${bar}
     <div class="row between g2 t-caption t-2"><span>${v.text}</span><span class="nowrap">湊滿${v.target}</span></div>
   </div>`;
-}
-
-/* ---------- 切換三區：IP批發／女裝批發／各國代購 ---------- */
-
-/**
- * 型錄的三個分頁標籤：IP批發＝封面色、女裝批發＝粉紅、各國代購＝天空藍。現在這一個最寬、字最大。
- * 換線會記在 session，回呼 onChange(line, 從哪一邊來：1 右邊／-1 左邊)
- */
-export function LineSwitch({ value = session.get().line, onChange } = {}) {
-  const at = (id) => Math.max(0, LINES.findIndex((l) => l.id === id));
-  const pick = (id) => {
-    const was = session.get().line;
-    if (id === was) return;
-    setLine(id);
-    paint(id);
-    onChange?.(id, at(id) > at(was) ? 1 : -1);
-  };
-  const paint = (id) => host.querySelectorAll("button").forEach((b, j) => { b.classList.toggle("is-on", j === at(id)); b.setAttribute("aria-pressed", String(j === at(id))); });
-  const host = html`<div class="line-switch" role="group" aria-label="選擇要逛哪一種">
-    ${LINES.map((l) => html`<button class=${`pg-${l.pg}`} type="button" @click=${() => pick(l.id)}><span>${l.name}</span></button>`)}
-  </div>`;
-  paint(value);
-  return host;
-}
-/** 三個分頁黏在最上面，而且下面那一塊顏色已經捲過去了：換成玻璃。scroller＝捲動的那一層，block() 回傳那一塊顏色 */
-export function stickSwitch(scroller, block) {
-  const bar = scroller.querySelector(".line-switch");
-  if (!bar) return;
-  const sync = () => { const b = block(); bar.classList.toggle("is-stuck", scroller.scrollTop > 0 && !!b && b.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom + 4); };
-  scroller.addEventListener("scroll", sync, { passive: true });
 }
 
 /* ---------- 數量 ---------- */

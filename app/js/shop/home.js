@@ -19,19 +19,16 @@ import { session, setLine, cartCount, dgLeft as dgLeftNow, isLive, shopInfo } fr
 import { listItems, closingSoon, catalogReady, loadCatalog, reloadCatalog, lineMissing } from "../data/catalog.js";
 import { priceOf, badgeOf, vipSave, shipFee, CLR_MIN, WOMEN_MIN } from "../data/rules.js";
 import { ipFront, womenFront, daigouFront, poolsFront, orderSay, faceName, unitShort, myPools } from "../data/front.js";
-import { sheetsOf } from "../data/palette.js";
-import { colorOf } from "../data/prefs.js";
 import { sells } from "../data/sells.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneSay } from "../data/linezone.js";
 import { LINES, tierNow, openItem, lineOf, Countdown, PoolBar } from "./parts.js";
-import { Head, Ghost, Cost, DgCost, Tile, Good, Dress, Pool, nameOf, tight } from "./home-parts.js";
+import { Head, Ghost, Pool } from "./home-parts.js";
+import { Cost, DgCost, Tile, Good, Dress, nameOf, tight, until } from "./cards.js";
+import { FIND, dress, Zones, sideOf, shyTop } from "./topbar.js";
 import { Cover } from "./home-cover.js";
 import { enliven } from "./home-move.js";
 export { unitShort, myPools };
-
-/** 上面那一排的搜尋，每一區找的東西不一樣（老闆 12/27：不要寫角色，寫 IP） */
-const FIND = { jp: "找商品、IP", women: "找衣服、款式", daigou: "找商品、品牌" };
 
 /** 這幾區看過了：回到首頁不再從頭演一次 */
 const seen = new Set();
@@ -44,18 +41,15 @@ export default function Home() {
   let stop = () => {};         // 停掉往下滑的動態
   let lid = null;              // 現在這一區的封面
   let line = session.get().line;
-  const sheets = sheetsOf(colorOf("shop"));
 
   const el = Screen({ root: true, navbar: false, className: "sb sb-home", body: host }), sc = el.scrollEl;
   const find = html`<span></span>`, top = html`<header class="hm-top vellum"><h1 class="hm-logo"><img src=${LOGO} alt="ZOARÉ"></h1><button class="hm-find" type="button" @click=${() => nav.tab("browse", { focus: true })}>${icon("search")}${find}</button></header>`;
-  const zones = html`<div class="hm-zones" role="group" aria-label="選擇要逛哪一種">${LINES.map((l) => html`<button type="button" data-line=${l.id} @click=${() => pick(l.id)}>${l.name}</button>`)}</div>`;
+  const zones = Zones((id) => pick(id));
   el.insertBefore(html`<div class="hm-scrim" aria-hidden="true"></div>`, sc);
   el.insertBefore(top, sc);
   el.insertBefore(zones, sc);
 
-  /** 這一區的紙、挖空的字、小卡、字是什麼顏色 */
-  const dress = (node, id) => { const s = sheets[id]; for (const [k, v] of [["paper", s.paper], ["ink", s.ink], ["tint", s.tint], ["text", s.text]]) node.style.setProperty(`--k-${k}`, v); };
-  const paint = () => { find.textContent = FIND[line]; el.lens = sheets[line].paper; dress(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); for (const b of zones.children) b.setAttribute("aria-pressed", String(b.dataset.line === line)); };
+  const paint = () => { find.textContent = FIND[line]; el.lens = dress(el, line); if (el.isConnected) nav.tabEl("home")?.closest(".tabbar")?.style.setProperty("--lens", el.lens); zones.mark(line); };
 
   /** 排好某一區的那一疊 */
   function build(id) {
@@ -76,7 +70,7 @@ export default function Home() {
 
   function pick(id) {
     if (id === session.get().line) return;
-    const at = (x) => LINES.findIndex((l) => l.id === x), side = at(id) > at(line) ? 1 : -1;
+    const side = sideOf(id, line);
     setLine(id);
     swap(id, side);
   }
@@ -104,21 +98,13 @@ export default function Home() {
     lid.enter(reduced() ? 0 : 120);
     if (!seen.has(id)) stop = enliven(next, sc);
     seen.add(id);
-    scrolled();
-    sc.dispatchEvent(new Event("scroll"));                 // 手機最上面那一條也換成這一區的顏色
+    sc.dispatchEvent(new Event("scroll"));                 // 上面那一排、手機最上面那一條也跟著換
   }
 
-  /* 往下滑一點點（24）：搜尋和三區收起來，畫面都給商品；往上滑一點點（12）就回來，後面墊一片玻璃 */
-  let edge = 0, deep = 0;      // edge：收著的時候是最深滑到哪裡，開著的時候是最上面到哪裡
-  function scrolled() {
-    const y = Math.max(0, sc.scrollTop), hid = el.classList.contains("is-hz");
-    el.classList.toggle("is-sc", y > 30);
-    el.classList.toggle("is-lo", y > deep);
-    edge = hid ? Math.max(edge, y) : Math.min(edge, y);
-    if (hid ? y < 30 || y < edge - 12 : y > 54 && y > edge + 24) { el.classList.toggle("is-hz", !hid); edge = y; }
-  }
-  sc.addEventListener("scroll", scrolled, { passive: true });
-  el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : sheets[line].paper);      // core/homescreen.js：手機最上面那一條的顏色
+  /* 往下滑：搜尋和三區收起來，畫面都給商品；往上滑一點點就回來。is-lo＝已經不在封面上了 */
+  let deep = 0;
+  const shy = shyTop(el, sc, { onMove: (y) => el.classList.toggle("is-lo", y > deep) });
+  el.topTint = () => (el.classList.contains("is-lo") ? "#fdfbf8" : el.lens);      // core/homescreen.js：手機最上面那一條的顏色
 
   /** 封面剛好放滿一個畫面：下面露出小圖那一排，不被分頁列蓋到 */
   function fit() {
@@ -134,9 +120,7 @@ export default function Home() {
   let shown = false;
   el.onShow = () => {
     fit();
-    el.classList.remove("is-hz");
-    edge = sc.scrollTop;
-    scrolled();
+    shy.show();
     if (shown) return;
     shown = true;
     watch?.observe(sc);
@@ -168,9 +152,9 @@ function News() {
   return html`<button class="hm-line hm-news" type="button" @click=${open}><b>公告</b><span class="clamp-1 grow">${list[0].t.split("\n")[0]}</span>${icon("chev-r", "ic-sm")}</button>`;
 }
 
-/** 每一區的最後：底下那張有顏色的紙，小貓坐在上面（批發、女裝、代購都可以許願） */
-const End = (line) => html`<section class="hm-fin"><img class="hm-kit" src=${`media/cats/wish-${{ jp: "ip", women: "women", daigou: "dg" }[line]}.webp`} alt="" loading="lazy" draggable="false">
-  <div class="hm-fin-b"><h2>找不到<br>想要的？</h2><p>想要什麼、大概幾個，<br>找到了就通知你。</p>${Ghost("許願", () => nav.push("wish", { zone: line }), "hm-wish")}</div></section>`;
+/** 每一區的最後：底下那張有顏色的紙，小貓坐在上面（批發、女裝、代購都可以許願）。逛逛的最後也放這個 */
+export const End = (line, more = () => ({})) => html`<section class="hm-fin"><img class="hm-kit" src=${`media/cats/wish-${{ jp: "ip", women: "women", daigou: "dg" }[line]}.webp`} alt="" loading="lazy" draggable="false">
+  <div class="hm-fin-b"><h2>找不到<br>想要的？</h2><p>想要什麼、大概幾個，<br>找到了就通知你。</p>${Ghost("許願", () => nav.push("wish", { zone: line, ...more() }), "hm-wish")}</div></section>`;
 
 /* ================================================================== IP批發 */
 
@@ -259,7 +243,7 @@ function Women({ tier, onPatch }) {
     at = i;
     [...tabs.children].forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
     grid.replaceChildren(...t.items.map((it) => Dress(it, { tier })));
-    all.onclick = browse(t.q ? { q: t.q } : { cat: "" });
+    all.onclick = browse({ look: t.q });
     all.replaceChildren(html`<span>${i ? `${t.name}全部 ${t.n} 款` : `瀏覽全部 ${t.n} 款`}</span>`, html`<i aria-hidden="true"></i>`);
     if (go && !reduced()) [...grid.children].forEach((x, k) => x.animate?.([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: k * 35, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" }));
   }
@@ -275,9 +259,6 @@ function Women({ tier, onPatch }) {
 
 /** 這個款式（或整個商品）你還能買幾個；沒限量回傳 null。算法在 data/session.js，購物車和下單檢查用的是同一個數字 */
 export const dgLeft = (item, variantId) => dgLeftNow(item, variantId);
-
-/** 收單時間：三天內倒數，更久的寫日期（台灣時間） */
-const until = (t, now = Date.now()) => (t - now > 3 * 86400000 ? `${mdTw(t)} 收單` : Countdown(t, { prefix: "剩 " }));
 
 function Daigou({ onPatch }) {
   const f = daigouFront(), browse = (p) => () => nav.tab("browse", p);

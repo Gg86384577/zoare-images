@@ -209,6 +209,11 @@ export function softOf(hex) {
   return hexFrom({ l: 0.892 + 0.052 * sun, c: Math.min(c, 0.082 + 0.05 * sun), h });
 }
 
+/** 商城的紙（12/27）：跟首頁那三張一樣淡、一樣灰一點，整個商城才像同一疊紙。黃色要亮一點、濃一點才不會變土色 */
+function sheetOf(hex) {
+  const { c, h } = lchOf(hex), sun = Math.max(0, 1 - Math.abs(h - 100) / 45);
+  return hexFrom({ l: 0.86 + 0.045 * sun, c: Math.min(c, 0.028 + 0.028 * sun), h });
+}
 const books = new Map();
 /** 細線和淡底：黑字的頁用黑線、半透明的白；白字的頁反過來，淡底要很淡，白字才看得清楚 */
 const thin = (role, ink) => ({ [`--${role}-line`]: ink === INK ? "rgba(20, 17, 15, .5)" : "rgba(255, 255, 255, .5)", [`--${role}-soft`]: ink === INK ? "rgba(255, 255, 255, .5)" : "rgba(255, 255, 255, .14)" });
@@ -238,10 +243,14 @@ export function bookOf(id, place = "shop") {
     out[`--${role}-pg`] = softOf(hex);
     Object.assign(out, thin(role, ink));
   }
+  // 商城：封面＝IP批發那張紙、粉紅那頁＝女裝的、天空那頁＝代購的，會員和「我的」照自己的顏色調成一樣的紙。調度台不動
+  if (place === "shop") {
+    const s = sheetsOf(color);
+    Object.assign(out, { "--cover-pg": s.jp.paper, "--pink-pg": s.women.paper, "--sky-pg": s.daigou.paper, "--lemon-pg": sheetOf(out["--lemon"]), "--alt-pg": sheetOf(out["--alt"]) });
+  }
   books.set(key, out);
   return out;
 }
-export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
 /** 把整本的顏色套到一個元素上（整台裝置，或畫面裡的一塊） */
 export function applyBook(el, id, place = "shop") {
   if (el) for (const [n, v] of Object.entries(bookOf(id, place))) el.style.setProperty(n, v);
@@ -281,6 +290,8 @@ export function sheetsOf(id) {
   sheets.set(key, out);
   return out;
 }
+/** 整本五頁用到的變數名字（紙的顏色在上面才算得出來，所以放這裡） */
+export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
 
 /* ------------------------------------------------------------------ 賣家的店面：兩色印刷 */
 

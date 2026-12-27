@@ -131,9 +131,10 @@ function foldFams(list) {
  * 找商品。條件都可以不給。
  * listItems({ line: "jp", cat: "sanrio", stock: "now", q: "美樂蒂", sort: "new", limit: 20 })
  * pool：同一個湊單組的（少量叫貨的組也可以）。
+ * keep(item)：其他的條件（逛逛的顏色、價格），在收同款之前就先看，才不會漏掉另一個顏色有的。
  * q 可以打好幾個詞，用空格隔開，每個詞都要有。fold: true 同款的收成一個（familyOf 拿得到其他款）。
  */
-export function listItems({ line, cat: catId, series, type, origin, stock, band, size, pool, q, clr, sort = "hot", limit, fold = false } = {}) {
+export function listItems({ line, cat: catId, series, type, origin, stock, band, size, pool, q, clr, keep, sort = "hot", limit, fold = false } = {}) {
   if (!cat) return [];
   const needles = String(q || "").trim().split(/\s+/).map(norm).filter(Boolean);
   let out = sorted(sort in SORTS ? sort : "hot").filter((it) => {
@@ -147,6 +148,7 @@ export function listItems({ line, cat: catId, series, type, origin, stock, band,
     if (size && !(it.sizes || []).includes(size)) return false;         // 衣服有沒有這個尺寸
     if (clr != null && !!it.clr !== !!clr) return false;
     if (pool && it.pool !== pool && it.small?.pool !== pool) return false;
+    if (keep && !keep(it)) return false;
     return !needles.length || needles.every((w) => hit(wordsOf(it), w));
   });
   if (fold) out = foldFams(out);

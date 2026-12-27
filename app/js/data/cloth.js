@@ -19,3 +19,20 @@ export function clothDots(colors = []) {
   const list = colors.map(clothHex), n = colors.length > 4 ? 3 : colors.length;
   return list.slice(0, n).every(Boolean) ? { dots: list.slice(0, n), more: colors.length - n } : { dots: [], more: colors.length };
 }
+
+/** 篩選用的大類：客人找的是「藍的」，不是「霧霾藍」 */
+export const TONES = [
+  { id: "black", name: "黑", dot: "#1d1c1c" }, { id: "white", name: "白、米白", dot: "#f6f1e6" }, { id: "beige", name: "米、杏", dot: "#e4d0b4" }, { id: "brown", name: "咖啡、卡其", dot: "#7a5335" }, { id: "grey", name: "灰", dot: "#909195" },
+  { id: "blue", name: "藍", dot: "#40608f" }, { id: "green", name: "綠", dot: "#4f6b4a" }, { id: "pink", name: "粉、紅", dot: "#d08a90" }, { id: "gold", name: "黃、橘", dot: "#dba04c" }, { id: "purple", name: "紫", dot: "#7c6496" },
+];
+const KIND = { 黑: "black", 白: "white", 米: "beige", 杏: "beige", 駝: "brown", 咖: "brown", 棕: "brown", 灰: "grey", 藍: "blue", 綠: "green", 粉: "pink", 紅: "pink", 紫: "purple", 黃: "gold", 橘: "gold" };
+/** 一個顏色名字是哪一大類；認不出來是 "" */
+export function toneOf(name) {
+  const s = String(name || "");
+  if (/卡其|駝|咖啡|巧克力|奶茶/.test(s)) return "brown";
+  if (/燕麥/.test(s)) return "beige";
+  if (/青/.test(s)) return "blue";
+  return KIND[(s.match(TAIL) || []).pop()] || "";
+}
+/** 這件衣服有哪幾大類 */
+export const tonesOf = (colors = []) => [...new Set(colors.map(toneOf).filter(Boolean))];

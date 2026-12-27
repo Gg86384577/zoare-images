@@ -60,7 +60,7 @@
 /* ================================================================== 商品頁（批發／代購／女裝共用） */
 
 /* 最上面：一塊淡色（照商品挑的），商品放在中間；往下都是白底 */
-.pd-first { position: relative; padding-top: calc(var(--navbar-h) + var(--safe-t)); border-radius: 0 0 28px 28px; overflow: hidden; }
+.pd-first { position: relative; padding-top: calc(var(--navbar-h) + var(--safe-t)); box-shadow: var(--edge-shadow); }
 .pd-stage, .pd-gallery { position: relative; }
 .pd-rail { display: flex; height: clamp(272px, 42vh, 360px); overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .pd-rail::-webkit-scrollbar { display: none; }
@@ -77,7 +77,7 @@
 .pd-noimg { display: grid; place-items: center; align-content: center; gap: 6px; width: 100%; height: 100%; }
 .pd-dots { position: absolute; left: 0; right: 0; bottom: 4px; }
 .section.pd-head { gap: 0; padding-top: 24px; padding-bottom: 0; }
-.pd-t { font-family: var(--ming); font-size: var(--t, 27px); font-weight: 800; line-height: 1.32; letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere; }
+.pd-t { font-family: var(--head); font-size: var(--t, 27px); font-weight: var(--head-w); line-height: 1.32; letter-spacing: var(--head-sp); word-break: keep-all; overflow-wrap: anywhere; }
 .pd-by { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 4px; font-size: var(--fs-name); font-weight: 500; line-height: 1.6; color: var(--text-2); }
 .pd-by button { min-width: var(--tap); min-height: var(--tap); margin: -11px 0; font-weight: 600; color: var(--text-1); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--hairline-strong); text-underline-offset: 5px; }
 .pd-clock { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: var(--fs-caption); }
@@ -88,12 +88,12 @@
 .pr > em { align-self: flex-end; margin-left: 2px; font-family: var(--hei); font-size: var(--fs-name); font-weight: 500; line-height: 1; color: var(--text-2); }
 .pd-planned { flex-basis: 100%; }
 /* VIP 價（或這筆錢收的是什麼）：價格右邊的一小塊 */
-.pd-vip { position: relative; display: grid; gap: 1px; padding: 9px 14px; border-radius: 14px; background: var(--lemon-pg); color: var(--ink); font-size: var(--fs-micro); font-weight: 500; line-height: 1.45; text-align: left; }
+.pd-vip { position: relative; display: grid; gap: 1px; padding: 9px 14px; border-radius: var(--rc); background: var(--lemon-pg); color: var(--ink); font-size: var(--fs-micro); font-weight: 500; line-height: 1.45; text-align: left; }
 .pd-vip b { font-size: var(--fs-name); }
 .pd-vip .ic { position: absolute; right: 9px; top: 50%; translate: 0 -50%; }
 button.pd-vip { padding-right: 30px; }
 button.pd-vip:active { transform: scale(.97); }
-.pd-ask { font-family: var(--ming); font-size: 34px; font-weight: 800; line-height: 1.2; }
+.pd-ask { font-family: var(--head); font-size: 34px; font-weight: var(--head-w); line-height: 1.2; }
 .pd-head .spec { margin-top: 24px; }
 .pd-nosize { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .pd-nosize .btn { min-height: var(--tap); margin: -13px 0; padding: 0 2px; font-size: var(--fs-caption); }
@@ -122,7 +122,7 @@ button.pd-vip:active { transform: scale(.97); }
 .pd-notes li { display: flex; gap: 10px; }
 .pd-notes .no { margin-top: 1px; }
 .pd-page .pool-bar:not(.is-row) .num-pct { font-size: 34px; }
-.pd-page .pool-bar:not(.is-row) .t-name { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; }
+.pd-page .pool-bar:not(.is-row) .t-name { font-family: var(--head); font-size: var(--fs-title); font-weight: var(--head-w); }
 .pd-famcard { width: 104px; display: flex; flex-direction: column; gap: 3px; text-align: left; font-size: var(--fs-micro); line-height: 1.4; }
 .pd-famimg { margin-bottom: 5px; }
 .pd-famcard b { font-weight: 500; }
@@ -153,7 +153,7 @@ button.pd-vip:active { transform: scale(.97); }
 .dp-var:first-child { padding-top: 0; }
 .dp-var-pic { flex: none; width: 60px; height: 60px; padding: 5px; border-radius: var(--r2); background: var(--surface-2); }
 .dp-var-pic img { width: 100%; height: 100%; object-fit: contain; }
-.dp-var-n { flex: none; width: 60px; height: 60px; display: grid; place-items: center; border-radius: var(--r2); background: var(--surface-2); font-family: var(--ming); font-size: 24px; font-weight: 800; }
+.dp-var-n { flex: none; width: 60px; height: 60px; display: grid; place-items: center; border-radius: var(--r2); background: var(--surface-2); font-family: var(--head); font-size: 24px; font-weight: var(--head-w); }
 .dp-back { align-self: flex-start; }
 
 /* 要付多少：一筆一塊，①②③ 照付錢的先後排；現在要付的那一筆是黃的 */
@@ -161,7 +161,7 @@ button.pd-vip:active { transform: scale(.97); }
 .dp-part { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 15px 16px 16px; border-radius: var(--r3); background: var(--grey); }
 .dp-part.is-now { background: var(--lemon-pg); }
 .dp-part .no { background: var(--paper); }
-.dp-part h3 { font-family: var(--ming); font-size: var(--fs-title); font-weight: 800; line-height: 1.2; }
+.dp-part h3 { font-family: var(--head); font-size: var(--fs-title); font-weight: var(--head-w); line-height: 1.2; }
 .dp-part .fat { font-size: 24px; line-height: .9; text-align: right; white-space: nowrap; }
 .dp-part .t-strong { text-align: right; white-space: nowrap; }
 .dp-part p { grid-column: 2; font-size: var(--fs-micro); line-height: 1.5; color: var(--ink-3); }

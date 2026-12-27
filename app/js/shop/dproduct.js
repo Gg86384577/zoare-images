@@ -14,7 +14,8 @@ import { session, cartAdd, cartQty } from "../data/session.js";
 import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, dgLimitText, dgLimitRow, shipFee, leadText, stockNote } from "../data/rules.js";
 import { pageOf } from "../core/shot.js";
 import { Yen, No, Stamp } from "../core/print.js";
-import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { Mini } from "./cards.js";
 import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
@@ -290,7 +291,7 @@ export default function DProduct({ params }) {
 
       ${others.length ? html`<section class="section pd-page">
         ${SectionHead("其他代購")}
-        <div class="hscroll">${others.map((x) => MiniCard(x))}</div>
+        <div class="hscroll">${others.map((x) => Mini(x))}</div>
       </section>` : null}`,
   });
 

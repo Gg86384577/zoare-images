@@ -16,7 +16,8 @@ import { session, cartLines, cartSet, cartRemove, joinPlan, leavePlan, checkCart
 import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, poolView, vipSave, unitOf, shipFee, daigouText, NO_DATE } from "../data/rules.js";
 import { hotItems } from "../data/catalog.js";
 import { sells } from "../data/sells.js";
-import { LINES, lineOf, QtyStepper, ProductCard, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
+import { LINES, lineOf, QtyStepper, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
+import { Grid } from "./cards.js";
 
 /** 分組的順序：先湊單組，再不用湊單的、跳樓大拍賣，會員方案放最後 */
 export const KIND = { pool: 0, direct: 1, clr: 2, women: 3, daigou: 4, plan: 5 };
@@ -496,7 +497,7 @@ export default function Cart({ params }) {
         <div class="row g4"><button class="btn btn-primary btn-lg" type="button" @click=${() => nav.tab("browse")}>去逛逛</button>
           <button class="btn btn-plain" type="button" @click=${() => nav.push("orders")}>看我的訂單</button></div>
       </section>
-      ${hot.length ? html`<section class="section part">${SectionHead("大家最近在買", { sub: "點進去看一次要買幾個" })}<div class="pgrid">${hot.map((it) => ProductCard(it))}</div></section>` : null}`;
+      ${hot.length ? html`<section class="section part">${SectionHead("大家最近在買", { sub: "點進去看一次要買幾個" })}${Grid(hot)}</section>` : null}`;
   }
 
   /* ---------- 最下面那顆：到門檻是「去結帳」，還沒到是「再挑幾件」；別的地方要改的，說清楚為什麼、帶過去看 ---------- */

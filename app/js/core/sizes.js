@@ -4,7 +4,6 @@
 //   SizeBoard(item)              → 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換
 //   SizeChart(item, { onAsk })   → 衣服：尺寸表（每個尺寸量起來多少）＋量哪裡的示意圖
 //   SizeTable(item)              → 只有表格的尺寸表（店面的商品面板用）
-//   SizeMark(item)               → 商品卡角落的小標：「高 12 cm」「S–XL」
 //   SpecTable(rows)              → 兩欄的規格表（三種商品頁、店面都用這一個）
 //
 // 方格紙上的東西都是照比例算的：1 格是幾公分寫在紙的角落。廠商沒給的尺寸不畫、不猜。
@@ -13,7 +12,7 @@
 import { html, svg } from "./dom.js";
 import { reduced, countUp, flip } from "./motion.js";
 import { Shot, shotRatio, hasCut } from "./shot.js";
-import { sizeOf, faceOf, sizeParts, sizeText, sizeShort, specRows, chartOf } from "../data/size.js";
+import { sizeOf, faceOf, sizeParts, sizeText, specRows, chartOf } from "../data/size.js";
 
 /** 規格表。rows＝[["日本現貨", 內容], …]，空的那列自己跳過 */
 export const SpecTable = (rows) => html`<table class="spec"><tbody>${rows.filter((r) => r && r[1] != null && r[1] !== "").map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>`)}</tbody></table>`;
@@ -407,14 +406,3 @@ export function SizeTable(item, { letters, width } = {}) {
     <tbody>${chart.rows.map((r) => html`<tr><th scope="row">${r.size === "F" ? "單一尺寸" : r.size}</th>${r.v.map((n) => html`<td>${n ?? "—"}</td>`)}</tr>`)}</tbody>
   </table>`;
 }
-
-/* ================================================================== 商品卡上的小標 */
-
-/** 商品卡角落：「高 12 cm」「S–XL」。沒有尺寸就不放 */
-export function SizeMark(item) {
-  const text = sizeShort(item);
-  if (!text) return null;
-  const wear = !!item.sizes?.length;
-  return html`<span class="sz-mark ${wear ? "is-wear" : ""}"><span class="sr-only">${wear ? "尺寸 " : "大小 "}</span>${text}</span>`;
-}
-

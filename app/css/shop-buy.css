@@ -6,8 +6,8 @@
 /* ================================================================== 共用 */
 
 /* 自己帶大標的第一塊：上面留給導覽列 */
-.section.sb-top { padding-top: calc(var(--navbar-h) + var(--safe-t) + 8px); padding-bottom: 26px; gap: 16px; border-radius: 0 0 28px 28px; }
-.sb-huge { font-family: var(--ming); font-size: 30px; font-weight: 800; line-height: 1.3; letter-spacing: -.015em; word-break: keep-all; overflow-wrap: anywhere; }
+.section.sb-top { padding-top: calc(var(--navbar-h) + var(--safe-t) + 8px); padding-bottom: 26px; gap: 16px; box-shadow: var(--edge-shadow); }
+.sb-huge { font-family: var(--head); font-size: 30px; font-weight: var(--head-w); line-height: 1.3; letter-spacing: var(--head-sp); word-break: keep-all; overflow-wrap: anywhere; }
 .sb-sub { font-weight: 500; }
 .sb .t-caption, .sb .t-body { text-wrap: pretty; }
 
@@ -143,7 +143,7 @@
 
 /* 訂單裡的一組 */
 .sb-ogroups { display: flex; flex-direction: column; gap: 12px; }
-.sb-ogroup { display: flex; flex-direction: column; gap: 11px; padding: 16px; border-radius: 20px; background: var(--grey); }
+.sb-ogroup { display: flex; flex-direction: column; gap: 11px; padding: 16px; border-radius: var(--rc); background: var(--grey); }
 .sb-ogroup .tiles > * { background: var(--paper); }
 .sb-ogroup .badge { background: var(--paper); }
 .sb-ogroup .t-caption { line-height: 1.6; }
@@ -202,7 +202,7 @@
 .sb-items > li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .sb-items > li:first-child { padding-top: 0; }
 .sb-items .fat { font-size: 20px; }
-.sb-item-pic { width: 64px; height: 64px; border-radius: 14px; }
+.sb-item-pic { width: 64px; height: 64px; border-radius: var(--rs); }
 .mono.sb-item-pic { font-size: 27px; }
 .sb-item-n { font-size: var(--fs-name); font-weight: 600; line-height: 1.45; }
 .sb-pickup { background: var(--grey); }
@@ -271,7 +271,7 @@
 /* 一張單一張白卡 */
 .sb-pile { display: flex; flex-direction: column; gap: 14px; padding: 6px var(--s6) 0; }
 .sb-pile > .sb-none { padding-left: 0; padding-right: 0; }
-.sb-ocard { padding: 18px 18px 16px; border-radius: 22px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline); }
+.sb-ocard { padding: 18px 18px 16px; border-radius: var(--rc); background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline); }
 .sb-ocard-main { display: flex; flex-direction: column; gap: 16px; width: 100%; text-align: left; }
 .sb-ocard-main:active .shot-i { transform: scale(1.04); }
 .sb-ocard-goods { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

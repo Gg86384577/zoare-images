@@ -11,7 +11,7 @@ import * as C from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
 import { hasCut, pageOf, shotRatio, shotSrc } from "../js/core/shot.js";
 import { canLead, photoKey } from "../js/data/cut.js";
-import { lineTwo } from "../js/shop/parts.js";
+import { cardLine } from "../js/data/cardline.js";
 import { mdTw, mdhmTw } from "../js/core/format.js";
 
 const tw = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 8, mi);
@@ -214,7 +214,7 @@ test("查商品：同款收成一個、藏起來的不出現、湊單進度和�
 });
 
 test("代購小字：已結單、還沒開放、價格還沒公布、快結單", () => {
-  const say = (more) => lineTwo(G.toDaigou(proxy(more), { now: Date.now() }));
+  const say = (more) => { const x = cardLine(G.toDaigou(proxy(more), { now: Date.now() })); return x.end ? "倒數" : x.text; };
   assert.match(say({ state: "closed", closeMs: Date.now() - DAY }), /已結單/);
   assert.match(say({ publishMs: Date.now() + DAY }), /開放|開賣/);
   assert.match(say({ unit: 0, state: "tba" }), /價格/);

@@ -19,7 +19,8 @@ import { getItem, listItems, familyOf } from "../data/catalog.js";
 import { session, liveTier, leftNow, poolNow, cartAdd, cartQty, cartLines, checkCart, canMall } from "../data/session.js";
 import { priceOf, unitOf, snapQty, vipSave, badgeOf, leadText, stockNote, poolView, vipRule, NON_MIN, GEN_MIN_QTY, CLR_MIN } from "../data/rules.js";
 import { seller, listOne, listingOf, isListed, canList, stockOf, priceOfListing, preview } from "../data/seller.js";
-import { onTick, Countdown, MiniCard, PoolBar, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { onTick, Countdown, PoolBar, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { Mini } from "./cards.js";
 import { ShareButton } from "./share.js";
 import { Pager, growBars, syncPoolBar, myPools, CartButton, addWithFx, actionToast, unitShort, clockParts, openLineSheet } from "./home.js";
 
@@ -387,7 +388,7 @@ export default function Product({ params }) {
 
       ${more.length ? html`<section class="section pd-page">
         ${SectionHead(`更多${item.series}`, { more: "看全部", onMore: () => nav.tab("browse", { q: item.series }) })}
-        <div class="hscroll">${more.map((x) => MiniCard(x, { tier }))}</div>
+        <div class="hscroll">${more.map((x) => Mini(x, { tier }))}</div>
       </section>` : null}
 
       <section class="section pd-page">${sellHost}</section>`,

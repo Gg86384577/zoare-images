@@ -42,13 +42,13 @@
 .nav-left, .nav-right { display: flex; align-items: center; min-width: 0; }
 .nav-right { justify-content: flex-end; padding-right: 6px; }      /* 圖示自己有留白，加上這裡，右緣跟內容對齊在 20 */
 .nav-title {
-  min-width: 0; max-width: 52vw; font-family: var(--ming); font-size: 17px; font-weight: 800; line-height: 1.4; text-align: center;
+  min-width: 0; max-width: 52vw; font-family: var(--head); font-size: 17px; font-weight: var(--head-w); line-height: 1.4; text-align: center;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   opacity: 0; transform: translateY(8px); transition: opacity var(--t-fast) linear, transform var(--t-base) var(--ease-out);
 }
 .navbar.is-titled .nav-title { opacity: 1; transform: none; }
 .nav-brand { display: flex; align-items: center; gap: var(--s3); padding-left: var(--s6); }
-.wordmark { font-family: var(--ming); font-weight: 800; font-size: 22px; line-height: 36px; letter-spacing: -.01em; white-space: nowrap; }   /* 還沒有 logo 圖檔的 app 名字（QBI bot） */
+.wordmark { font-family: var(--head); font-weight: var(--head-w); font-size: 22px; line-height: 36px; letter-spacing: var(--head-sp); white-space: nowrap; }   /* 還沒有 logo 圖檔的 app 名字（QBI bot） */
 /* 返回：箭頭＋上一頁叫什麼 */
 .nav-back { display: inline-flex; align-items: center; gap: 7px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; min-width: 0; max-width: 34vw; }
 .nav-back .ic { width: 20px; height: 20px; transition: transform var(--t-base) var(--ease-out); }
@@ -128,7 +128,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: var(--tap);
   padding: 0 18px;
-  border-radius: var(--r2);
+  border-radius: var(--rb);
   font-size: var(--fs-body); font-weight: 700; line-height: 1.2; white-space: nowrap;
   user-select: none; -webkit-user-select: none;
   color: var(--text-1);
@@ -180,9 +180,9 @@ span.chip { pointer-events: none; }
 .seg button.is-on { color: var(--ink); font-weight: 700; }
 
 /* ---------- 數量加減：一塊淡灰，中間是雜誌數字 ---------- */
-.stepper { display: inline-flex; align-items: stretch; height: var(--tap); border-radius: var(--r2); background: var(--surface-2); color: var(--text-1); }
+.stepper { display: inline-flex; align-items: stretch; height: var(--tap); border-radius: var(--rb); background: var(--surface-2); color: var(--text-1); }
 .stepper button { position: relative; width: var(--tap); height: var(--tap); display: grid; place-items: center; }
-.stepper button:active { color: var(--text-1); background: var(--surface-3); border-radius: var(--r2); }
+.stepper button:active { color: var(--text-1); background: var(--surface-3); border-radius: var(--rb); }
 .stepper button[disabled] { color: var(--text-2); opacity: .4; pointer-events: none; }
 .stepper .ic { width: 18px; height: 18px; }
 .stepper output, .stepper .qty { min-width: 34px; display: grid; place-items: center; font-family: var(--fat); font-size: 21px; line-height: 1; }
@@ -305,7 +305,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .pcard-name { font-size: var(--fs-name); font-weight: 500; line-height: 1.45; }
 .pcard-meta { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); }
 /* 小圖（訂單、購物車的列）：一小格色塊，商品去背壓上去 */
-.thumb { width: 60px; height: 60px; padding: 4px; border-radius: 10px; object-fit: contain; background: var(--surface-2); flex-shrink: 0; }
+.thumb { width: 60px; height: 60px; padding: 4px; border-radius: var(--rs); object-fit: contain; background: var(--surface-2); flex-shrink: 0; }
 .thumb.is-photo { position: relative; display: block; padding: 0; overflow: hidden; }
 .thumb.is-photo > img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
 .thumb-lg { width: 76px; height: 76px; }
@@ -316,14 +316,14 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .section-head .t-caption { text-wrap: pretty; }
 
 /* ---------- 一塊淡灰（或加 pg-＝淡色）：裡面放一件事 ---------- */
-.soft-box { --tag-bg: var(--paper); padding: 18px; border-radius: 20px; background: var(--grey); min-width: 0; }
+.soft-box { --tag-bg: var(--paper); padding: 18px; border-radius: var(--rc); background: var(--grey); min-width: 0; }
 .soft-box[class*="pg-"] { background: var(--page); }
 .soft-box .btn-soft { background: var(--paper); }
 .soft-box .btn-soft:active { background: var(--surface-3); }          /* 灰底方塊裡的灰底按鈕會看不出來是按鈕 */
 
 /* ---------- 一排小格子：一格一樣商品，格子都一樣大（js/shop/order.js 的 PhotoStack） ---------- */
 .tiles { display: inline-flex; gap: 6px; min-width: 0; }
-.tiles > * { position: relative; flex: none; width: var(--h, 48px); height: var(--h, 48px); display: grid; place-items: center; border-radius: calc(var(--h, 48px) * .22); background: var(--surface-2); overflow: hidden; font-family: var(--ming); font-size: calc(var(--h, 48px) * .42); font-weight: 800; line-height: 1; }
+.tiles > * { position: relative; flex: none; width: var(--h, 48px); height: var(--h, 48px); display: grid; place-items: center; border-radius: calc(var(--h, 48px) * .22); background: var(--surface-2); overflow: hidden; font-family: var(--head); font-size: calc(var(--h, 48px) * .42); font-weight: var(--head-w); line-height: 1; }
 .tiles .shot { position: absolute; inset: 9%; width: auto; height: auto; }
 .tiles .shot.is-photo { inset: 0; }
 .tiles > .tiles-n { font-family: var(--slim); font-size: calc(var(--h, 48px) * .3); font-weight: 700; }
@@ -406,7 +406,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .station.is-stuck { background: var(--alt); color: var(--alt-ink); }
 
 /* ---------- 字章（功能的代表字） ---------- */
-.mono { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--r2); font-family: var(--ming); font-size: 19px; font-weight: 800; line-height: 1; color: var(--ink); background: var(--tone, var(--lemon-pg)); }
+.mono { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--r2); font-family: var(--head); font-size: 19px; font-weight: var(--head-w); line-height: 1; color: var(--ink); background: var(--tone, var(--lemon-pg)); }
 .mono.is-on { background: var(--btn); color: var(--btn-ink); }
 
 /* ---------- 空狀態 ---------- */
@@ -486,7 +486,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
   padding: 3px 9px 5px;
   border: 2px solid var(--stamp); border-radius: 8px;
   color: var(--stamp);
-  font-family: var(--ming); font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: .06em; text-indent: .06em; white-space: nowrap;
+  font-family: var(--head); font-size: 20px; font-weight: var(--head-w); line-height: 1.2; letter-spacing: .06em; text-indent: .06em; white-space: nowrap;
   transform: rotate(var(--tilt, -9deg));
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='2' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -9 6.300'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 160px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='2' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -9 6.300'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 160px;
