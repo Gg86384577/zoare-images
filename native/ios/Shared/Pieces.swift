@@ -324,7 +324,7 @@ struct MiniTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.round(side), style: .continuous)
         shape.fill(fill).frame(width: side, height: side)
-            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false).padding(s.cut ? side * 0.1 : 0) } else { Text(mini.word ?? "").ming(side * 0.42) } }
+            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false, wash: fill).padding(s.cut ? side * 0.1 : 0) } else { Text(mini.word ?? "").ming(side * 0.42) } }
             .clipShape(shape).accessibilityHidden(true)
     }
     static func round(_ side: CGFloat) -> CGFloat { Here.mall ? 5 : side * 0.24 }

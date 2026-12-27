@@ -8,9 +8,10 @@
 # 字裡有「連線」：在這台 Mac 上開一個跟線上一樣的伺服器（tools/live.mjs，兩萬多件商品），讓模擬 iPhone 真的登入、下單、刪除帳號（ios/QBITests/LiveRun.swift），照片是 live- 開頭。
 # 字裡有「正式版」：最後再編一次真的 iPhone 用的正式版（不簽名、不能裝），看編不編得過、多大。
 # as- 開頭的是 App Store 要放的，照片用原本的大小印出來（再用 tools/cards.mjs 放進手機框）。
+# 前面加 PART=畫面：只拍照、放小工具、編正式版；PART=連線：只真的連線走一趟。雲端分兩台 Mac 同時做，才不會一台做不完碰到時間上限。
 set -uo pipefail
 cd "$(dirname "$0")/.."
-SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}"
+SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}" PART="${PART:-}"
 # 全部拍完要一個多小時，雲端的 Mac 會碰到時間上限。所以在 GitHub 上沒說要拍哪些，就只拍 App Store 那幾頁、真的連線走一趟；要全部拍就寫「全部」
 [ -z "$ONLY" ] && [ -n "${GITHUB_ACTIONS:-}" ] && ONLY='^as-|連線'
 [ "$ONLY" = "全部" ] && ONLY=""
@@ -51,6 +52,7 @@ early
 ( xcrun simctl boot "$SIM" 2>/dev/null; bootwait "$SIM" || exit 1; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
 BROKE=0 SITE=""          # SITE＝商城要連的伺服器；空的就是示範版
+[ "$PART" = 連線 ] && SITE=https://127.0.0.1:8443          # 只走連線那一趟：一次就編成會連線的，不用再編第二次
 # 小工具跟 app 共用一個資料夾，要簽過名才拿得到：模擬器用「本機自己簽」就好，不用開發者帳號。這台 Mac 簽不起來就不簽（其他畫面照樣拍得到）
 SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
 build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO ZO_LIVE="$SITE" "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
@@ -110,9 +112,23 @@ shoot() {
     [[ "$RUN" == *"$APP"* ]] || { echo "當掉了：${name}"; BAD=1; }
   done < "$3"
 }
-[ -d ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app ] && shoot ZOARE tw.zoare.mall tools/shots.txt
-[ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && shoot QBI tw.zoare.qbibot tools/shots-desk.txt
-echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
+# 把還沒印過的照片印在紀錄裡（縮小過的；只有在 GitHub 上）。拍完馬上印：後面還有很久的事要做，碰到時間上限被停掉，前面拍的才不會白拍。$1＝最新的幾張先不要印（可能還在寫）
+show() {
+  [ -n "${GITHUB_ACTIONS:-}" ] || return 0
+  local f n w q
+  while IFS= read -r f; do
+    n=$(basename "$f" .png); [ -s "$OUT/$n.webp" ] && continue
+    case "$n" in as-*) w=1206 q=90 ;; *) w=603 q=74 ;; esac
+    sips --resampleWidth "${WIDE:-$w}" "$f" --out "$OUT/$n.small.png" >/dev/null 2>&1; cwebp -quiet -q "${Q:-$q}" "$OUT/$n.small.png" -o "$OUT/$n.webp" || continue; mv "$OUT/$n.small.png" "$OUT/last.small"
+    echo "@@shot $n"; base64 -i "$OUT/$n.webp" | fold -w 3000; echo; echo "@@end"
+  done < <(ls -t "$OUT"/*.png 2>/dev/null | grep -v '\.small\.png$' | tail -n "+$((${1:-0} + 1))" | sort)
+}
+if [ "$PART" != 連線 ]; then
+  [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app ] && shoot ZOARE tw.zoare.mall tools/shots.txt
+  [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && shoot QBI tw.zoare.qbibot tools/shots-desk.txt
+  echo "拍完了 $(date +%T)，沒開好的有 ${SLOW} 頁"
+  show
+fi
 [ $SLOW -gt 2 ] && BAD=1
 # 開機之前沒寫進去的，再補一次（要重開）
 taiwan() {
@@ -132,7 +148,7 @@ trial() {
     -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO ${LEAN[@]+"${LEAN[@]}"} COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > "$out" 2>&1 &
   job=$!; MOST=0
   for ((t = 0; t < $3 && over < 6; t++)); do
-    kill -0 $job 2>/dev/null || break; sleep 6; grep -q "Executed $2 test" "$out" && over=$((over + 1))
+    kill -0 $job 2>/dev/null || break; sleep 6; show 1; grep -q "Executed $2 test" "$out" && over=$((over + 1))
     local now; now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ && !n { n = $1 } END { print n }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
     # 這台 Mac 自己在忙什麼：一件事很慢的時候，才分得出是 app 慢還是電腦慢
     echo "$(date +%T) 排隊 $(sysctl -n vm.loadavg | awk '{ print $2 }')：$(ps -Aceo pcpu=,comm= -r | awk 'NR <= 5 && $1 > 8 { p = $1; $1 = ""; printf "%s %d%%、", substr($0, 2), p }')" >> "ios/build/$1-busy.txt"
@@ -161,7 +177,7 @@ home() {
   done
   xcrun simctl spawn "$SIM" log show --style compact --last 12m --predicate 'process == "QBIWidgets" OR process == "ZoareWidgets" OR (process == "chronod" AND eventMessage CONTAINS "tw.zoare" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
 }
-[[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
+[ "$PART" != 連線 ] && [[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
 # 真的連上伺服器走一趟。app 只肯連加密的網址，所以自己做一張憑證，只裝進模擬器；app 本身什麼都不用改
 live() {
   local d=ios/build/live built=ios/build/dd/Build/Products/Debug-iphonesimulator web t small
@@ -172,7 +188,8 @@ live() {
   # 網址用 127.0.0.1，不用 localhost：localhost 可能先解成 IPv6 的 ::1，舊款 Intel 的模擬器走這一條會連不到（登入頁就不會出現「App Review 登入」）。憑證兩種都寫了
   SITE=https://127.0.0.1:8443
   for u in https://127.0.0.1:8443 https://localhost:8443 "https://[::1]:8443"; do printf '連線：這台 Mac 連 %s → ' "$u"; curl -s -o /dev/null --max-time 10 --cacert "$d/ca.pem" -w '%{http_code}\n' "$u/__log" || echo "連不到"; done
-  build ZOARE || { echo "連線：編不過"; tail -25 ios/build/ZOARE.txt; BAD=1; kill $web; SITE=""; return; }
+  [ "$PART" = 連線 ] || build ZOARE || { echo "連線：編不過"; tail -25 ios/build/ZOARE.txt; BAD=1; kill $web; SITE=""; return; }
+  [ -d "$built/ZOARE.app" ] || { echo "連線：沒有編好的 app"; BAD=1; kill $web; return; }
   taiwan
   xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
@@ -196,7 +213,7 @@ tiny() {
   else echo "連線：最小支的模擬器開不起來，跳過那一張"; fi
   xcrun simctl delete "$small"
 }
-[[ "連線" =~ ${ONLY:-^$} ]] && live
+[ "$PART" != 畫面 ] && [[ "連線" =~ ${ONLY:-^$} ]] && live
 # 真的 iPhone 用的正式版：跟上面拍照用的不一樣（最佳化、另一種晶片、拍照用的那幾段都拿掉），所以要另外編一次才知道過不過
 real() {
   local scheme app code
@@ -209,7 +226,7 @@ real() {
     echo "正式版：${scheme} 編好了 $(date +%T)，$(du -sm "$app" | cut -f1) MB；裡面的小工具：$(ls "$app/PlugIns" 2>/dev/null | tr '\n' ' ')"; du -sm "$app"/* | sort -rn | head -6
   done
 }
-[[ "正式版" =~ ${ONLY:-^$} ]] && real
+[ "$PART" != 連線 ] && [[ "正式版" =~ ${ONLY:-^$} ]] && real
 echo "全部做完 $(date +%T)"
 LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 25m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
 echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30
@@ -219,13 +236,6 @@ echo "比較慢的（一件一件，照時間）："
 grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150
 echo "每一頁問了大腦幾次："; grep -o "問了：[a-zA-Z]*" "$LOG" | sort | uniq -c | sort -rn | head -40 | awk '{ printf "%s %s　", $2, $1 } END { print "" }'
 [ -n "$WEB" ] && { tiny; kill "$WEB" 2>/dev/null; echo "最小支的看完了 $(date +%T)"; }
-if [ -n "${GITHUB_ACTIONS:-}" ]; then
-  for f in "$OUT"/*.png; do
-    [ -f "$f" ] || continue
-    n=$(basename "$f" .png); case "$n" in as-*) w=1206 q=90 ;; *) w=603 q=74 ;; esac
-    sips --resampleWidth "${WIDE:-$w}" "$f" --out "$OUT/$n.small.png" >/dev/null 2>&1; cwebp -quiet -q "${Q:-$q}" "$OUT/$n.small.png" -o "$OUT/$n.webp"; rm -f "$OUT/$n.small.png"
-    echo "@@shot $n"; base64 -i "$OUT/$n.webp" | fold -w 3000; echo; echo "@@end"
-  done
-fi
+show
 [ $BROKE != 0 ] && exit "$BROKE"
 exit $BAD

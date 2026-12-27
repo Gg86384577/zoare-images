@@ -11,6 +11,15 @@ FILE=""; [ "$WANT" = 檔案 ] && FILE="${2:?哪一個安裝檔}"
 SDK="${ANDROID_HOME:?要有安卓的工具}"; PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 IMAGE="system-images;android-${API:-36};google_apis;x86_64"; APP=tw.zoare.mall.test; OUT=${RUNNER_TEMP:-/tmp}/droid; mkdir -p "$OUT"
 say() { echo "── $(date -u +%H:%M:%S) $*"; }
+# 跟手機說的每一句都有時間上限：模擬器死掉的時候，adb 會一直等下去（曾經整整空等 37 分鐘，直到整個工作被停掉）
+adb() { timeout "${MOST:-60}" adb "$@"; }
+OVER="$OUT/over-$$"; bye() { touch "$OVER"; adb emu kill >/dev/null 2>&1; }          # 自己關的先留個記號，才不會當成它死掉
+# 看著模擬器：它自己不見了，馬上說、把它最後說的話印出來、停下來
+guard() {
+  while kill -0 "$1" 2>/dev/null; do sleep 2; done; [ -f "$OVER" ] && return
+  say "✗ 模擬器自己關掉了"; tail -n 60 "$OUT/emu.log" | cut -c1-300; free -m | head -2; sudo dmesg 2>/dev/null | grep -iE "qemu|emulator|oom|segfault|killed" | tail -n 12 | cut -c1-260
+  kill -TERM $$; pkill -TERM -f droid-trip.mjs; pkill -TERM -f tools/live.mjs; pkill -TERM -x adb
+}
 
 if [ -n "$FILE" ]; then APK="$FILE"; APP=tw.zoare.mall; else
 say "打包"
@@ -28,21 +37,23 @@ sdkmanager emulator "$IMAGE" </dev/null > "$OUT/sdk.log" 2>&1 || { tail -15 "$OU
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"          # 沒寫的話，做的人放在 ~/.config 底下，開的人去 ~/.android 找，就找不到
 echo no | avdmanager -s create avd -f -n zo -k "$IMAGE" -d "${PHONE:-pixel_7}" > "$OUT/avd.log" 2>&1 || { cat "$OUT/avd.log"; exit 1; }
 emulator -avd zo -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 & EMU=$!
+guard $EMU &
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; kill -0 $EMU 2>/dev/null || break; sleep 3; done
 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || { tail -20 "$OUT/emu.log"; say "模擬器開不起來"; exit 1; }
 # 換成繁體中文：客人看到的系統畫面（相簿、分享、安裝）就是這樣
-adb root >/dev/null; adb wait-for-device; adb shell 'setprop persist.sys.locale zh-TW; stop; setprop sys.boot_completed 0; sleep 3; start'
-for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; adb shell 'while ! pm path android >/dev/null 2>&1; do sleep 1; done'
+adb root >/dev/null; MOST=180 adb wait-for-device; adb shell 'setprop persist.sys.locale zh-TW; stop; setprop sys.boot_completed 0; sleep 3; start'
+for i in $(seq 90); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; MOST=180 adb shell 'while ! pm path android >/dev/null 2>&1; do sleep 1; done'
+say "$(grep -m1 -iE 'emulator version|Android emulator version' "$OUT/emu.log" | cut -c1-120)"
 say "模擬器開好了：安卓 $(adb shell getprop ro.build.version.release | tr -d '\r')，$(adb shell wm size | tr -d '\r')，$(adb shell wm density | tr -d '\r')，$(adb shell getprop persist.sys.locale | tr -d '\r')，跑得動 $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
 shot() {          # 拍一張，縮小，印出來
   adb exec-out screencap -p > "$OUT/$1.png" && cwebp -quiet -resize "${WIDE:-540}" 0 -q "${Q:-76}" "$OUT/$1.png" -o "$OUT/$1.webp" && { echo "@@shot $1"; base64 -w 3000 "$OUT/$1.webp"; echo "@@end"; }
 }
 crash() { adb logcat -d -b crash 2>/dev/null | cut -c1-260 | head -45; adb logcat -d -s zoare:E 2>/dev/null | cut -c1-400 | tail -8; }
 if [ -n "$FILE" ]; then
-  adb install -r "$APK" | tail -1; adb logcat -b crash -c; adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'TotalTime|Error' | tr -d '\r'
+  MOST=180 adb install -r "$APK" | tail -1; adb logcat -b crash -c; adb shell am start -W -n $APP/tw.zoare.mall.MainActivity | grep -E 'TotalTime|Error' | tr -d '\r'
   R=1; for i in $(seq 40); do T="$(adb shell 'rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml >/dev/null 2>&1; cat /sdcard/u.xml 2>/dev/null')"; case "$T" in *連不上*) break ;; *'使用 LINE 登入'*) R=0; break ;; esac; sleep 2; done
   sleep 3; shot ship-login; crash | grep -A12 "$APP" | head -30; [ $R = 0 ] && say "打得開，看得到登入頁" || say "打不開，或是連不到店：$(grep -oE 'text="[^"]+"' <<< "$T" | head -12 | tr '\n' ' ')"
-  adb emu kill >/dev/null 2>&1; exit $R
+  bye; exit $R
 fi
 if [ "$WANT" = 連線 ]; then
   C="$OUT/cert"; tools/cert.sh "$C" || { say "憑證做不出來"; exit 1; }
@@ -54,9 +65,9 @@ if [ "$WANT" = 連線 ]; then
   adb reverse tcp:8443 tcp:8443 >/dev/null
   say "走一趟（安卓 $(adb shell getprop ro.build.version.release | tr -d '\r')，瀏覽器 $(adb shell dumpsys package com.android.chrome | grep -m1 versionName | tr -d ' \r')）"
   node tools/droid-trip.mjs tw.zoare.mall.test "$ZO_LIVE" "$OUT" "$C/ca.pem" "$APK"; R=$?
-  grep -v '^開好了\|^聽在\|^聽不到' "$OUT/server.txt" | head -20; kill $WEB; adb emu kill >/dev/null 2>&1; exit $R
+  grep -v '^開好了\|^聽在\|^聽不到' "$OUT/server.txt" | head -20; kill $WEB; bye; exit $R
 fi
-adb install -r -g "$APK" | tail -1
+MOST=180 adb install -r -g "$APK" | tail -1
 set_() { adb shell settings put "$@"; }
 set_ global sysui_demo_allowed 1; D="adb shell am broadcast -a com.android.systemui.demo -e command"
 $D enter >/dev/null; $D clock -e hhmm 0941 >/dev/null; $D battery -e level 100 -e plugged false >/dev/null; $D notifications -e visible false >/dev/null
@@ -100,5 +111,5 @@ tap 選照片 3 && { case "$(on)" in *hotopicker*|*PhotoPicker*|*documentsui*|*p
 crash | grep -A12 "$APP" | head -30
 adb shell dumpsys meminfo $APP 2>/dev/null | grep -E 'TOTAL PSS|TOTAL:|Native Heap|Graphics' | tr -d '\r' | head -4
 say "拍完了，沒開好的：$BAD"
-adb emu kill >/dev/null 2>&1
+bye
 [ $BAD = 0 ]

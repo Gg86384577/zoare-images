@@ -1,12 +1,15 @@
 #!/bin/bash
 # 安卓的畫面自己點一遍：登入、買東西、付款、我的、我的商城…（android/look/src/Walk.kt、WalkMall.kt），再真的連上一台伺服器走一趟（WalkLive.kt）。不用手機、不用模擬器。
-# 用法：tools/walk.sh [哪幾趟，正規表示式]　tools/walk.sh 連線 只走連上伺服器的那一趟。前面加 LIVE=1 是開著動畫走。要先 npm run build && node tools/kotlin.mjs
+# 用法：tools/walk.sh [哪幾趟，正規表示式]　tools/walk.sh 連線 只走連上伺服器的那一趟。前面加 LIVE=1 是開著動畫走、N=3 是示範的那些分三組同時走。要先 npm run build && node tools/kotlin.mjs
 set -u
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 NATIVE="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${OUT:-${TMPDIR:-/tmp}/walk}"; WANT="${1:-}"; R=0; mkdir -p "$OUT"
 cd "$NATIVE/android/look" || exit 1
 [ -n "${SKIP:-}" ] || gradle ready --console=plain -q || exit 1
-[ "$WANT" = 連線 ] || java ${LIVE:+-Dlive=1} -Dnative="$NATIVE" @build/walk.txt "$OUT" "$WANT" || R=1
+if [ "$WANT" != 連線 ]; then
+  P=""; for i in $(seq "${N:-1}"); do java ${LIVE:+-Dlive=1} -Dpart="$i/${N:-1}" -Dnative="$NATIVE" @build/walk.txt "$OUT" "$WANT" > "$OUT/log-$i.txt" 2>&1 & P="$P $!"; done
+  for p in $P; do wait "$p" || R=1; done; for i in $(seq "${N:-1}"); do cat "$OUT/log-$i.txt"; done
+fi
 if [ -z "$WANT" ] || [ "$WANT" = 連線 ]; then          # 一趟接一趟的，要整套走
   C="$OUT/cert"; PORT="${PORT:-8443}"; "$NATIVE/tools/cert.sh" "$C" || { echo "連線：憑證做不出來"; exit 1; }
   node "$NATIVE/tools/live.mjs" "$PORT" "$C/site.pem" "$C/site.key" > "$OUT/server.txt" 2>&1 & WEB=$!

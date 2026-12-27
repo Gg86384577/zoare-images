@@ -96,8 +96,9 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.pen(p: ArtPen) {
 val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
 
 /** 一張商品照。去了背的直接壓在底色上、有一點影子；沒去背的整張放，不切掉任何一邊。
- *  size：大概會畫多大（只決定要縮到多少，不決定排版）；fill＝沒去背的照片填滿格子（會切到邊）；low＝貼著格子的下緣站著；deep＝影子多深；gray＝黑白的（已經收單的） */
-@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, mod: Modifier = Modifier) {
+ *  size：大概會畫多大（只決定要縮到多少，不決定排版）；fill＝沒去背的照片填滿格子（會切到邊）；low＝貼著格子的下緣站著；deep＝影子多深；gray＝黑白的（已經收單的）；
+ *  wash＝放在格子裡、沒去背的照片：乘上格子的底色，白底就融進格子，看不到一塊白 */
+@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, wash: Color? = null, mod: Modifier = Modifier) {
     val pics = LocalPics.current; val px = pics.fit(with(LocalDensity.current) { size.roundToPx() })
     var im by remember(shot.src, px) { mutableStateOf(pics.ready(shot.src, px)) }; var failed by remember(shot.src) { mutableStateOf(false) }; val seen = remember(shot.src, px) { Animatable(if (im == null) 0f else 1f) }
     LaunchedEffect(shot.src, px) { if (im == null) { im = pics.load(shot.src, px); failed = im == null; seen.animateTo(1f, tween(180)) } }
@@ -110,12 +111,16 @@ val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
                 // 影子跟著照片真的畫到的地方（照片是整張放進格子，兩邊可能有空）
                 val k = minOf(this.size.width / one.width, this.size.height / one.height); val w = one.width * k; val h = one.height * k; val e = maxOf(w, h) / 56f * EDGE
                 drawImage(shade, IntOffset.Zero, IntSize(shade.width, shade.height), IntOffset(((this.size.width - w) / 2 - e + maxOf(w, h) * 0.012f).toInt(), ((this.size.height - h) / (if (low) 1 else 2) - e + maxOf(w, h) * 0.035f).toInt()), IntSize((w + e * 2).toInt(), (h + e * 2).toInt()), deep * seen.value, filterQuality = FilterQuality.Low)
-            }).alpha(seen.value), alignment = if (low) Alignment.BottomCenter else Alignment.Center, contentScale = how, filterQuality = FilterQuality.Medium, colorFilter = if (gray) GRAY else null)
+            }).alpha(seen.value), alignment = if (low) Alignment.BottomCenter else Alignment.Center, contentScale = how, filterQuality = FilterQuality.Medium, colorFilter = remember(gray, wash, shot.cut) { tone(gray, wash?.takeIf { !shot.cut }) })
         } else if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { Ico("image", 22, Ink2); T("圖片準備中", tTiny, Ink2, max = 1) }
     }
 }
 private const val EDGE = 6
-private val GRAY = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+private fun tone(gray: Boolean, wash: Color?) = when {
+    gray -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f); if (wash != null) timesAssign(ColorMatrix().apply { setToScale(wash.red, wash.green, wash.blue, 1f) }) })
+    wash != null -> ColorFilter.tint(wash, BlendMode.Multiply)
+    else -> null
+}
 private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
 
 /** 點進去的時候，照片從這裡長大成下一頁 */
@@ -123,11 +128,11 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
 
 /** 商品格子：淡灰底、圓角，商品整個放進去。tall＝女裝：直的格子，照片放滿 */
 @Composable fun Tile(shot: Shot, side: Dp = 170.dp, pad: Dp = 14.dp, round: Dp = Round.tile, fill: Color = Shelf, tall: Boolean = false, mod: Modifier = Modifier) =
-    Box(mod.aspectRatio(if (tall) 0.74f else 1f).clip(RoundedCornerShape(round)).background(fill)) { Pic(shot, if (tall) side * 1.4f else side, fill = tall, mod = Modifier.fillMaxSize().padding(if (shot.cut) pad else 0.dp)) }
+    Box(mod.aspectRatio(if (tall) 0.74f else 1f).clip(RoundedCornerShape(round)).background(fill)) { Pic(shot, if (tall) side * 1.4f else side, fill = tall, wash = fill, mod = Modifier.fillMaxSize().padding(if (shot.cut) pad else 0.dp)) }
 
 /** 訂單、購物車裡的一樣：有照片放照片；會員方案、運費沒有照片，用一個字 */
 @Composable fun MiniTile(mini: Mini, side: Dp = 56.dp, fill: Color = Shelf) = Box(Modifier.size(side).clip(RoundedCornerShape(Round.badge)).background(fill).clearAndSetSemantics {}, Alignment.Center) {
-    if (mini.shot != null) Pic(mini.shot, side, shadow = false, mod = Modifier.fillMaxSize().padding(if (mini.shot.cut) side * 0.1f else 0.dp)) else T(mini.word ?: "", ming(side.value * 0.42f), max = 1)
+    if (mini.shot != null) Pic(mini.shot, side, shadow = false, wash = fill, mod = Modifier.fillMaxSize().padding(if (mini.shot.cut) side * 0.1f else 0.dp)) else T(mini.word ?: "", ming(side.value * 0.42f), max = 1)
 }
 /** 一排小圖；放不下的寫 +3 */
 @Composable fun MiniRow(minis: List<Mini>, side: Dp = 56.dp, most: Int = 4, fill: Color = Shelf, mod: Modifier = Modifier) = H(6, mod) {

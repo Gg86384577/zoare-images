@@ -178,7 +178,7 @@ private val FILL = CubicBezierEasing(0.3f, 0f, 0.15f, 1f)
     } }
 }
 /** 排行的商品圖：一格淡淡的底 */
-@Composable private fun RankPic(h: Home.Rank, side: Dp, mod: Modifier = Modifier) = Box(mod.size(side).clip(RoundedCornerShape(4.dp)).background(Shelf).zoomFrom("hot/${h.id}")) { Pic(h.shot, side, mod = Modifier.fillMaxSize().padding(if (h.shot.cut) side * 0.09f else 0.dp)) }
+@Composable private fun RankPic(h: Home.Rank, side: Dp, mod: Modifier = Modifier) = Box(mod.size(side).clip(RoundedCornerShape(4.dp)).background(Shelf).zoomFrom("hot/${h.id}")) { Pic(h.shot, side, wash = Shelf, mod = Modifier.fillMaxSize().padding(if (h.shot.cut) side * 0.09f else 0.dp)) }
 @Composable private fun Modifier.toGood(h: Home.Rank): Modifier { val shell = LocalShell.current; return press { shell.go(h.route, argsOf("id" to h.id), "hot/${h.id}") } }
 /** 熱賣第一名：放大一點 */
 @Composable private fun FirstRow(h: Home.Rank, t: () -> Float) { val small = slimmer; val ink = LocalSheen.current?.deep ?: Ink
@@ -245,5 +245,5 @@ private val FILL = CubicBezierEasing(0.3f, 0f, 0.15f, 1f)
 }
 /** 收單了的：淡淡的，還是可以點進去看 */
 @Composable private fun ClosedBlock(list: List<Home.Proxy.Gone>) { val shell = LocalShell.current
-    Even(3, 12.dp, 20.dp, mod = Modifier.padding(horizontal = rim)) { for (g in list) Column(Modifier.press { shell.go(g.route, argsOf("id" to g.id), "gone/${g.id}") }, Arrangement.spacedBy(8.dp)) { Box(Modifier.alpha(0.6f).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)).background(Shelf).zoomFrom("gone/${g.id}")) { Pic(g.shot, 108.dp, gray = true, mod = Modifier.fillMaxSize().padding(if (g.shot.cut) 10.dp else 0.dp)) }; T(g.nice, small(13, 19).medium, Soft, max = 2) } }
+    Even(3, 12.dp, 20.dp, mod = Modifier.padding(horizontal = rim)) { for (g in list) Column(Modifier.press { shell.go(g.route, argsOf("id" to g.id), "gone/${g.id}") }, Arrangement.spacedBy(8.dp)) { Box(Modifier.alpha(0.6f).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)).background(Shelf).zoomFrom("gone/${g.id}")) { Pic(g.shot, 108.dp, gray = true, wash = Shelf, mod = Modifier.fillMaxSize().padding(if (g.shot.cut) 10.dp else 0.dp)) }; T(g.nice, small(13, 19).medium, Soft, max = 2) } }
 }

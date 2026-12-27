@@ -15,12 +15,19 @@ jobs:
     name: 規則
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      trip: ${{ steps.plan.outputs.trip }}
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             app
             native
+      # 這一次要不要真的連線走一趟：提交說明裡「拍照：」那一行有寫「連線」、寫「全部」、或是整行都沒寫
+      - id: plan
+        run: |
+          want="$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
+          if [ -z "$want" ] || [ "$want" = 全部 ] || [[ 連線 =~ $want ]]; then echo "trip=yes" >> "$GITHUB_OUTPUT"; fi
       - run: npm ci --no-audit --no-fund
         working-directory: native
       - run: npm test
@@ -43,7 +50,8 @@ jobs:
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: native
       # 只想拍幾頁的時候，提交說明裡寫一行「拍照：名字|名字」（對 tools/shots.txt、shots-desk.txt 的名字）；沒寫就只拍 App Store 那幾頁、真的連線走一趟，要每一頁都拍就寫「拍照：全部」
-      - run: tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
+      # 連線那一趟在另一台 Mac 同時走（下面的 trip），一台做兩件事會碰到時間上限
+      - run: PART=畫面 tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
         working-directory: native
   # GitHub 的 Mac 太擠的時候，排 15 分鐘沒輪到就會自動取消。那就換另一種 Mac（舊款晶片，比較慢、比較不擠）再做一次。輪到了、是 app 自己有問題的，不用再做一次
   spare:
@@ -60,5 +68,42 @@ jobs:
             native
       - run: npm ci --no-audit --no-fund && npm run build
         working-directory: native
-      - run: tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
+      - run: PART=畫面 tools/shots.sh "$(git log -1 --format=%B | sed -n 's/^拍照：//p' | head -1)"
+        working-directory: native
+  # 模擬 iPhone 真的連上一台跟線上一樣的伺服器：登入、下單、取消、伺服器壞掉、刪除帳號
+  trip:
+    name: 連線走一趟
+    needs: brain
+    if: ${{ needs.brain.outputs.trip == 'yes' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      started: ${{ steps.go.outputs.at }}
+    steps:
+      - id: go
+        run: echo "at=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: native
+      - run: PART=連線 tools/shots.sh 連線
+        working-directory: native
+  trip2:
+    name: 連線走一趟（換一種 Mac）
+    needs: [brain, trip]
+    if: ${{ !cancelled() && needs.brain.outputs.trip == 'yes' && needs.trip.result != 'success' && !needs.trip.outputs.started }}
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: native
+      - run: PART=連線 tools/shots.sh 連線
         working-directory: native

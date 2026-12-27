@@ -2,7 +2,12 @@ package tw.zoare.mall
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,13 +67,14 @@ private fun line(size: Number, tall: Number) = tNote.medium.sized(size.toFloat()
     }
 }
 
-/** 女裝的一件：照片整張放（直的）、品名、價格、顏色和尺寸 */
-@Composable fun DressCard(c: Card, spot: String, mod: Modifier = Modifier) = CardLink(c, spot, mod) {
-    Column(Modifier.fillMaxSize()) {
+/** 女裝的一件：照片整張放（直的）、品名、價格、顏色和尺寸。mini＝橫著滑的小張 */
+@Composable fun DressCard(c: Card, spot: String, mod: Modifier = Modifier, mini: Boolean = false) = CardLink(c, spot, mod) {
+    Column(if (mini) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.75f).background(Cloth).zoomFrom("$spot/${c.id}")) { Pic(c.shot, 200.dp, mod = Modifier.fillMaxSize()); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd)) }
-        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 2.dp)) {
-            Named0(c, thin(15.5).copy(lineHeight = 23.sp), hex("#2b231f"), Modifier.padding(top = 12.dp))
-            Spacer(Modifier.weight(1f)); CostLine(c.price, true, 21f, Modifier.padding(top = 5.dp))
+        Column(Modifier.fillMaxWidth().then(if (mini) Modifier else Modifier.weight(1f)).padding(horizontal = 2.dp)) {
+            if (mini) Named0(c, thin(14.5).copy(lineHeight = 22.sp), hex("#2b231f"), Modifier.padding(top = 12.dp), least = 44.dp)
+            else { Named0(c, thin(15.5).copy(lineHeight = 23.sp), hex("#2b231f"), Modifier.padding(top = 12.dp)); Spacer(Modifier.weight(1f)) }
+            CostLine(c.price, true, 21f, Modifier.padding(top = 5.dp))
             H(9, Modifier.padding(top = 6.dp).heightIn(min = 18.dp)) {
                 if (c.dots.isNotEmpty()) H(5) { for (d in c.dots) ClothDot(d) }
                 if (c.more > 0) T(if (c.dots.isEmpty()) "${c.more} 色" else "＋${c.more} 色", line(12.5, 18), Dusk, max = 1)
@@ -82,7 +88,7 @@ private fun line(size: Number, tall: Number) = tNote.medium.sized(size.toFloat()
 
 /** 商品圖的格子：去背的放在淡淡的底上，有背景的照片整張放、不裁 */
 @Composable private fun WareTile(c: Card, spot: String, wide: Boolean, mod: Modifier) = Box(mod.aspectRatio(if (wide) 4f / 3f else 1f).clip(RoundedCornerShape(4.dp)).background(Shelf).then(if (c.gone) Modifier.alpha(0.55f) else Modifier).zoomFrom("$spot/${c.id}")) {
-    Pic(c.shot, 190.dp, mod = Modifier.fillMaxSize().then(if (c.shot.cut) Modifier.padding(15.dp) else Modifier)); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd))
+    Pic(c.shot, 190.dp, wash = Shelf, mod = Modifier.fillMaxSize().then(if (c.shot.cut) Modifier.padding(15.dp) else Modifier)); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd))
 }
 @Composable private fun ColumnScope.WareText(c: Card) {
     c.time?.let { WhenLine(it, line(13, 19).semi.even, if (c.gone) Soft else Late, Modifier.padding(bottom = 2.dp)) }
@@ -110,3 +116,18 @@ private fun line(size: Number, tall: Number) = tNote.medium.sized(size.toFloat()
 }
 /** 就幾個的一段 */
 @Composable fun WareGrid(cards: List<Card>, spot: String, side: Dp = 0.dp) = V(32) { for (two in cards.chunked(2)) key(two[0].id) { WareRow(two, spot, side) } }
+
+/** 橫著滑的小張：圖、品名、價格、從哪裡出貨。批發 140 寬，代購 172（寬的圖），女裝 148 */
+@Composable private fun MiniCard(c: Card, spot: String) { val wide = c.line == "daigou"
+    if (c.line == "women") return DressCard(c, spot, Modifier.width(148.dp), true)
+    CardLink(c, spot, Modifier.width(if (wide) 172.dp else 140.dp)) { Column {
+        WareTile(c, spot, wide, Modifier.fillMaxWidth())
+        Named0(c, line(13.5, 20).semi, hex("#241712"), Modifier.padding(top = 11.dp), 40.dp)
+        if (wide && c.price.n != null) { CostLine(c.price, false, 22f, Modifier.padding(top = 7.dp), c.what, if (c.price.fee != null) FeeBlue else hex("#241e1a")); c.say?.let { T(it, line(13, 20), Soft, Modifier.padding(top = 1.dp)) } }
+        else { CostLine(c.price.copy(vip = null), false, 21f, Modifier.padding(top = 7.dp)); if (!wide) T(c.badge.t, line(13, 19).medium, Soft, Modifier.padding(top = 3.dp), max = 1) }
+    } }
+}
+/** 橫著滑的一排（收藏、同系列的、其他代購）：滑到哪都停在一張的開頭 */
+@Composable fun CardShelf(cards: List<Card>, spot: String) { val at = rememberLazyListState()
+    LazyRow(Modifier.fillMaxWidth().bleed(), at, PaddingValues(horizontal = Side), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberSnapFlingBehavior(at, SnapPosition.Start)) { items(cards, { it.id }) { MiniCard(it, spot) } }
+}

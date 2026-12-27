@@ -123,7 +123,7 @@ private val KEPT = HashMap<String, String>()
 internal class Trip(val name: String, val run: Walker.() -> Unit)
 
 @OptIn(ExperimentalTestApi::class) fun main(a: Array<String>) {
-    val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); canBlur = false; var bad = 0; val list = (if (SITE == null) TRIPS + MALLS else LIVES).filter { only == null || only.containsMatchIn(it.name) }
+    val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); canBlur = false; var bad = 0; val list = (if (SITE == null) TRIPS + MALLS else LIVES).filter { only == null || only.containsMatchIn(it.name) }.let { all -> val part = System.getProperty("part")?.split("/")?.map(String::toInt); if (part == null || SITE != null) all else all.filterIndexed { i, _ -> i % part[1] == part[0] - 1 } }          // part=2/3：分三組走，這是第二組
     for (x in list) { val t0 = System.nanoTime(); val why = trip(x, to); if (why != null) bad++; println("${if (why == null) "✓" else "✗"} ${x.name}（${(System.nanoTime() - t0) / 100_000_000 / 10.0} 秒）${why?.let { "：$it" } ?: ""}") }
     println(if (list.isEmpty()) "沒有這一趟" else if (bad == 0) "${list.size} 趟都走完了" else "$bad 趟走不完"); System.exit(if (bad == 0 && list.isNotEmpty()) 0 else 1)
 }

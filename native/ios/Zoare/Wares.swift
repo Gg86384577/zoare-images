@@ -71,9 +71,10 @@ private struct FavDot: View {
     var body: some View { if on { Image(systemName: "heart.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.ink).padding(10).accessibilityLabel("已收藏") } }
 }
 
-/// 女裝的一件：照片整張放（直的）、品名、價格、顏色和尺寸
+/// 女裝的一件：照片整張放（直的）、品名、價格、顏色和尺寸。mini＝橫著滑的小張
 struct DressCard: View {
     let card: Card, spot: String
+    var mini = false
     var body: some View {
         CardLink(card: card, spot: spot) {
             VStack(alignment: .leading, spacing: 0) {
@@ -82,7 +83,7 @@ struct DressCard: View {
                     .overlay(alignment: .topTrailing) { FavDot(on: card.fav) }
                     .zoomFrom("\(spot)/\(card.id)")
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(card.nice).font(.song(15.5, .subheadline)).tracking(0.3).lineSpacing(0.7).foregroundStyle(Color(hex: "#2b231f")).lineLimit(2).multilineTextAlignment(.leading).accessibilityLabel(card.name).padding(.top, 12)
+                    Text(card.nice).font(.song(mini ? 14.5 : 15.5, .subheadline)).tracking(0.3).lineSpacing(mini ? 1.2 : 0.7).foregroundStyle(Color(hex: "#2b231f")).lineLimit(2, reservesSpace: mini).multilineTextAlignment(.leading).accessibilityLabel(card.name).padding(.top, 12)
                     Spacer(minLength: 5)
                     CostLine(cost: card.price, thin: true, size: 21)
                     HStack(spacing: 9) {
@@ -185,4 +186,42 @@ struct WareRow: View {
 struct WareGrid: View {
     let cards: [Card], spot: String
     var body: some View { VStack(spacing: 32) { ForEach(WareRow.pairs(cards)) { WareRow(two: $0, spot: spot) } } }
+}
+
+/// 橫著滑的小張：圖、品名、價格、從哪裡出貨。批發 140 寬，代購 172（寬的圖），女裝 148
+private struct MiniCard: View {
+    let card: Card, spot: String
+    private var proxy: Bool { card.line == "daigou" }
+    var body: some View {
+        if card.line == "women" { DressCard(card: card, spot: spot, mini: true).frame(width: 148) } else {
+            CardLink(card: card, spot: spot) {
+                VStack(alignment: .leading, spacing: 0) {
+                    WareTile(card: card, spot: spot)
+                    Text(card.nice).leaded(13.5, 20, .semibold).foregroundStyle(Color.words).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading).accessibilityLabel(card.name).padding(.top, 11)
+                    if proxy, card.price.n != nil {
+                        CostLine(cost: card.price, what: card.what, color: card.price.fee != nil ? .fee : Color(hex: "#241e1a")).padding(.top, 7)
+                        if let s = card.say { Clean(s).leaded(13, 20).foregroundStyle(Color.soft).multilineTextAlignment(.leading).padding(.top, 1) }
+                    } else {
+                        CostLine(cost: Cost(n: card.price.n, words: card.price.words, vip: nil, fee: nil), size: 21).padding(.top, 7)
+                        if !proxy { Text(card.badge.t).leaded(13, 19).foregroundStyle(Color.soft).lineLimit(1).padding(.top, 3) }
+                    }
+                }
+                .frame(width: proxy ? 172 : 140, alignment: .leading)
+            }
+        }
+    }
+}
+/// 橫著滑的一排（收藏、同系列的、其他代購）：滑到哪都停在一張的開頭
+struct CardShelf: View {
+    let cards: [Card], spot: String
+    var body: some View {
+        ScrollView(.horizontal) {
+            Group {
+                if cards.count > 12 { LazyHStack(alignment: .top, spacing: 12) { list } } else { HStack(alignment: .top, spacing: 12) { list } }     // 幾張而已：一次排好，高度才不會滑到一半變掉
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).contentMargins(.horizontal, Gap.side, for: .scrollContent).padding(.horizontal, -Gap.side)
+    }
+    private var list: some View { ForEach(cards) { MiniCard(card: $0, spot: spot) } }
 }

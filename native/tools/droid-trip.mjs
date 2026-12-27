@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { request } from "node:https";
 
 const [APP, SITE, OUT, CA, APK] = process.argv.slice(2), MAIN = `${APP}/tw.zoare.mall.MainActivity`;
-const adb = (...a) => spawnSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28 }).stdout || "", sh = (cmd) => adb("shell", cmd).replace(/\r/g, "");
+const adb = (...a) => spawnSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28, timeout: a[0] === "install" ? 180000 : 60000 }).stdout || "",          // 有時間上限：模擬器死掉的時候 adb 會一直等
+   sh = (cmd) => adb("shell", cmd).replace(/\r/g, "");
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), say = (t) => console.log(t);
 const poke = (path) => new Promise((done, no) => request(SITE + path, { ca: readFileSync(CA) }, (r) => { let s = ""; r.on("data", (x) => { s += x; }).on("end", () => done(s)); }).on("error", no).end());
 const [W, H] = sh("wm size").match(/(\d+)x(\d+)/g).at(-1).split("x").map(Number);
@@ -64,7 +65,7 @@ const enter = () => { look(); if (keys < H) { press(W * 0.86, keys + (H - keys) 
 /** 拍一張，印在紀錄裡（跟 droid.sh 一樣的寫法）。我們的畫面先等照片都進來 */
 function snap(name) {
   if (top().startsWith(APP)) { const end = Date.now() + 15000; for (;;) { look(); if (!busy) break; if (Date.now() > end) { lost(`${name}：還有 ${busy} 張照片一直沒進來`); break; } sleep(300); } sleep(250); }
-  const r = spawnSync("bash", ["-c", `adb exec-out screencap -p > "${OUT}/${name}.png" && cwebp -quiet -resize 540 0 -q 76 "${OUT}/${name}.png" -o "${OUT}/${name}.webp" && base64 -w 3000 "${OUT}/${name}.webp"`], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const r = spawnSync("bash", ["-c", `adb exec-out screencap -p > "${OUT}/${name}.png" && cwebp -quiet -resize 540 0 -q 76 "${OUT}/${name}.png" -o "${OUT}/${name}.webp" && base64 -w 3000 "${OUT}/${name}.webp"`], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 60000 });
   if (r.stdout) say(`@@shot ${name}\n${r.stdout.trim()}\n@@end`);
 }
 let boots = 0;
