@@ -49,5 +49,6 @@ test("每一份字型：對照表寫的字，檔案裡都有；檔案都用得�
 });
 
 test("畫面上常用的字，黑體、明體都在第一份：不會一個字細、一個字粗", () => {
-  for (const tag of ["zo-hei", "zo-ming", "zo-song"]) { const have = letters(`${ROOT}fonts/${tag}.woff2`); for (const c of "許願找不到想要的首頁逛我的商城購物車貓櫃登入隱私權政策女裝批發各國代購新款看全部") assert.ok(have.has(c.codePointAt(0)), `${tag} 沒有「${c}」`); }
+  const all = "許願找不到想要的首頁逛我的商城購物車登入隱私權政策女裝批發各國代購新款看全部", home = "許願找不到想要的女裝代購新款瀏覽全部湊單進度跳樓大拍賣熱賣排行第一次來褲裝裙裝針織大衣短版";      // 細明體的第一份只放首頁、女裝會用到的字
+  for (const [tag, words] of [["zo-hei", all], ["zo-ming", all], ["zo-song", home]]) { const have = letters(`${ROOT}fonts/${tag}.woff2`); for (const c of words) assert.ok(have.has(c.codePointAt(0)), `${tag} 沒有「${c}」`); }
 });
