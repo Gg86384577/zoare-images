@@ -100,11 +100,11 @@ import XCTest
     }
     /// 剛跳出來的那句話（上面有「去看看」）要停在下面那條按鈕上面：蓋到了，客人想再加一次就會按錯
     private func clear(_ mark: String) {
-        let word = app.buttons["去看看"], add = button("加入")
+        let word = app.buttons["去看看"], add = button(mark == "women" ? "先選" : "加入")          // 女裝加完，選的件數歸零，那一顆又變回「先選顏色和尺寸」
         guard word.waitForExistence(timeout: 4), add.exists else { say("沒看到「去看看」"); return }
         snap("\(mark)-added")
         let a = word.frame, b = add.frame
-        say("提示字在 \(Int(a.minY))～\(Int(a.maxY))，「加入」從 \(Int(b.minY)) 開始")
+        say("提示字在 \(Int(a.minY))～\(Int(a.maxY))，「\(add.label)」從 \(Int(b.minY)) 開始")
         if a.maxY > b.minY { _ = lost("跳出來的提示字蓋住了「加入」") }
     }
     /// 還沒付款的單自己取消
@@ -113,11 +113,21 @@ import XCTest
         if !see("已取消", 12) { _ = lost("按了取消，沒有看到「已取消」") }
         pause(1); snap("jp-cancelled")
     }
-    /// 女裝：第一個顏色、第一個尺寸，加兩件
+    /// 女裝：表裡第一格按兩下（藍・S，加 1 件）；只有一種尺寸、一個顏色的沒有表，按加號。還沒選就按下面那顆，要帶到選的地方
     private func look() -> Bool {
-        guard one(["藍", "黑", "白", "米白", "米", "杏", "灰", "深灰", "棕", "咖啡", "卡其", "藏藍", "粉", "綠", "紅"], "顏色"), one(["S", "M", "F", "均碼", "L"], "尺寸") else { return false }
-        tap("加 1 件", down: 3); tap("加 1 件")
-        return true
+        let bar = button("先選")
+        if bar.waitForExistence(timeout: 6) { bar.tap(); pause(1); snap("women-ask") } else { _ = lost("女裝商品頁下面沒有「先選…」") }
+        for _ in 0..<8 {
+            let cell = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，加 1 件"])).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 110 && $0.frame.maxY < tall - 150 }
+            if let cell, still(cell) {
+                let seat = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                say("按兩下：\(cell.label)"); seat.tap(); pause(0.5); seat.tap(); pause(0.8); snap("women-picked")
+                return see("加入（2 件）", 5) || lost("按了兩下，下面不是「加入（2 件）」")
+            }
+            if app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，數量"])).firstMatch.exists { return proxy() && proxy() }
+            slide()
+        }
+        return lost("找不到選顏色和尺寸的地方")
     }
     /// 代購：第一個款式加一個（按加號）
     private func proxy() -> Bool {
@@ -207,14 +217,6 @@ import XCTest
     }
     /// 停好了嗎。還在滑的時候按下去，只會讓它停下來，不算按到
     private func still(_ b: XCUIElement) -> Bool { let f = b.frame; pause(0.25); return b.exists && b.frame == f }
-    /// 這幾個字裡第一個按得到的（顏色、尺寸每一款都不一樣）
-    private func one(_ names: [String], _ what: String) -> Bool {
-        for _ in 0..<14 {
-            for n in names { let b = app.buttons[n]; if b.exists, b.isHittable, b.frame.maxY < tall - 130, still(b) { b.tap(); pause(0.6); say("\(what)選了 \(n)"); return true } }
-            slide()
-        }
-        return lost("找不到可以選的\(what)")
-    }
     /// 現在看得到、按得到的第一張商品卡。name＝要這一個（往下找）
     private func card(_ name: String = "") -> XCUIElement? {
         guard app.buttons.matching(NSPredicate(format: "label CONTAINS %@", argumentArray: ["NT$"])).firstMatch.waitForExistence(timeout: 12) else { return nil }
