@@ -39,7 +39,7 @@ export function browse({ line, cat = "", q = "", sort = "hot", stock = "", origi
       note: women ? "選了尺寸，只會看到有那個尺寸的款式。" : `照最長的那一邊分。${(() => { const k = base.filter((it) => !bandOf(it)).length; return k ? `另外有 ${k} 款廠商還沒給尺寸，選了大小就看不到它們。` : ""; })()}` } : null,
     pool: pool ? { id: pool, name: poolName } : null,
     note: cat === "clr" ? { lead: `專區混搭滿 ${CLR_MIN} 件`, text: "就能下單，不用會員、不用湊單。限量，賣完就沒有了。", go: null, tier: null }
-      : women ? { lead: `每款 ${WOMEN_MIN} 件起`, text: "，可以混色、混尺寸。付款後約 1–2 週到台灣。", go: null, tier: null }
+      : women ? { lead: `每款 ${WOMEN_MIN} 件起`, text: "，可以混顏色、混尺寸。付款後約 1–2 週到台灣。", go: null, tier: null }
         : at === "daigou" ? { lead: "代購分兩次付", text: "：現在付商品款或代購費，到貨秤重後再補運費。", go: "help", tier: null }
           : { lead: "", text: TIERS[tier].rule, go: sells() || tier !== "none" ? "member" : null, tier: { id: tier, name: TIERS[tier].name } },
     empty: list.length ? null : { title: c.q ? `找不到「${c.q}」` : "這個條件下沒有商品", text: loose ? `拿掉篩選的話有 ${loose} 款。` : c.q ? "換個說法試試，例如 IP 的名字或「吊飾」「盲盒」。" : "換一個分類或拿掉篩選看看。", loose,

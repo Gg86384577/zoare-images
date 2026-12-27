@@ -22,7 +22,7 @@ export function checkout({ line: want = "", name, phone, store } = {}) {
   const had = { name: last.name || (isLive() ? "" : session.get().user.name) || "", phone: last.phone || "", store: last.store || "" }, now = { name, phone, store };
   return {
     line, blocked: null, ships,
-    head: `${lineOf(line).full}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}`, thumbs: lines.map((l) => thumb(l.plan ? { plan: true } : l.item)),
+    head: `${lineOf(line).name}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}`, thumbs: lines.map((l) => thumb(l.plan ? { plan: true } : l.item)),
     lines: lines.map((l) => ({ key: l.key, thumb: thumb(l.plan ? { plan: true } : l.item), name: l.plan ? l.plan.name : l.item.name, text: lineSay(l), n: l.sub })),
     money: [check.qty ? [`商品 ${check.qty} 件`, nt(check.goods)] : null, plans ? ["會員方案", nt(plans)] : null].filter(Boolean), total: check.total,
     fields: ["name", "phone", ...(ships ? ["store"] : [])].map((k) => { const f = FIELDS[k], v = now[k] ?? had[k]; return { id: k, label: f.label, place: f.place, max: f.max, value: had[k], hint: f.hint(ships), bad: f.bad(v) || null }; }),

@@ -8,6 +8,7 @@
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt } from "../core/format.js";
+import { neat } from "./cards.js";
 import { Screen, nav } from "../core/app.js";
 import { flip, bump, countUp } from "../core/motion.js";
 import { openSheet } from "../core/sheet.js";
@@ -170,7 +171,7 @@ export default function Pools() {
         <div class="list">
           ${items.slice(0, MANY).map((it) => html`<button class="list-row pl-item" type="button" @click=${() => { sheet.close(); nav.push("product", { id: it.id }); }}>
             ${Pic(it)}
-            <span class="col g1 grow"><span class="pl-item-n clamp-2">${it.name}</span><span class="t-micro t-2">${unitShort(it, { small })}</span></span>
+            <span class="col g1 grow"><span class="pl-item-n clamp-2">${neat(it.name)}</span><span class="t-micro t-2">${unitShort(it, { small })}</span></span>
             <b class="fat pl-price">${nt(priceOf(it, tier, { small }))}</b>
           </button>`)}
         </div>

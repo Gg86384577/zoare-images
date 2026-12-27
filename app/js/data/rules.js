@@ -251,7 +251,7 @@ export function cartCheck(lines, tier = "none", { getPool, now = Date.now(), bou
   }
   for (const { item, n } of styleQty.values()) {
     const min = item.min || WOMEN_MIN;
-    if (n < min) issues.push({ code: "wmin", item, need: min - n, have: n, text: `「${item.name}」每款 ${min} 件起（可以混色），還差 ${min - n} 件` });
+    if (n < min) issues.push({ code: "wmin", item, need: min - n, have: n, text: `「${item.name}」每款 ${min} 件起（可以混顏色、混尺寸），還差 ${min - n} 件` });
   }
   if (t === "vip") vipSaves = 0;
 

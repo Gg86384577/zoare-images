@@ -36,7 +36,7 @@ export function cart({ line: want = "" } = {}) {
   return {
     line: at, unseen: lost, hot: null, empty: null,
     lines: have.map((l) => ({ id: l.id, name: l.name, n: cartLines(l.id).length })),
-    sub: have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(at).full}・這些會一起結帳。`,
+    sub: have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(at).name}・這些會一起結帳。`,
     hero: heroOf(v, at),
     count: `${check.groups.reduce((n, g) => n + g.lines.length, 0)} 樣${check.qty ? `・${check.qty} 件` : ""}`,
     groups: [...check.groups].sort((a, b) => KIND[a.kind] - KIND[b.kind]).map((g) => { const x = groupOf(g); return { id: g.id, title: x.title, num: x.num ?? null, pct: x.num == null ? null : Math.round(x.pct), full: !!x.full, text: x.text, lines: g.lines.map((l) => lineOfCart(l, check.issues)) }; }),

@@ -97,6 +97,8 @@
 .sb-line-buy { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sb-line-sub { --fs-price: 23px; }
 .sb-line-issue { grid-column: 1 / -1; font-weight: 600; }
+/* 換行照詞斷（從「，」「、」、空格），數字跟單位不拆開（core/format.js 的 stick） */
+.sb-line-n, .sb-item-n, .pl-item-n, .sb-line-main .t-caption, .sb-gh .t-caption, .sb-hero-f .t-caption, .sb-line-issue span { word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .sb-line.is-leaving, .sb-group.is-leaving, .sb-plan.is-leaving { height: 0 !important; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; transition: height var(--t-base) var(--ease-out), padding var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
 
 /* 會員方案：不是商品，沒有照片也沒有數量 */

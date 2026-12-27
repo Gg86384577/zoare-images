@@ -14,12 +14,12 @@ import { TIERS, unitOf, snapQty, poolView } from "../data/rules.js";
 
 /**
  * 三區，名字和順序跟 LINE 官方帳號選單上面那一排一樣（老闆 12/24）：IP批發｜女裝批發｜各國代購。
- * name 是分頁、標籤上的字；short 是放在句子裡的（「全部批發」「代購的商品沒有載入成功」）。id 是程式用的，沒有改
+ * name 是分頁、標籤、購物車和訂單上的字，到處都一樣；short 是放在句子裡的（「全部批發」「代購的商品沒有載入成功」）。id 是程式用的，沒有改
  */
 export const LINES = [
-  { id: "jp", name: "IP批發", short: "批發", full: "日韓雜貨批發", hint: "跟大家一起湊單，湊滿就向日本叫貨", icon: "box", pg: "cover" },
-  { id: "women", name: "女裝批發", short: "女裝批發", full: "韓系女裝批發", hint: "每款 2 件起，可以混色", icon: "hanger", pg: "pink" },
-  { id: "daigou", name: "各國代購", short: "代購", full: "日韓代購", hint: "限定、搶購的商品，我們幫你買", icon: "plane", pg: "sky" },
+  { id: "jp", name: "IP批發", short: "批發", icon: "box", pg: "cover" },
+  { id: "women", name: "女裝批發", short: "女裝批發", icon: "hanger", pg: "pink" },
+  { id: "daigou", name: "各國代購", short: "代購", icon: "plane", pg: "sky" },
 ];
 export const lineOf = (id) => LINES.find((l) => l.id === id) || LINES[0];
 

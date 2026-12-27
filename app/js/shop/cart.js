@@ -6,7 +6,7 @@
 
 import { html, mount, nextFrame } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, num } from "../core/format.js";
+import { nt, num, stick } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, toast } from "../core/sheet.js";
 import { bump, shake, glint, countUp, flip, reduced } from "../core/motion.js";
@@ -17,7 +17,7 @@ import { TIERS, NON_MIN, GEN_MIN_QTY, CLR_MIN, WOMEN_MIN, VIP_CREDIT, ORIGIN, po
 import { hotItems } from "../data/catalog.js";
 import { sells } from "../data/sells.js";
 import { LINES, lineOf, QtyStepper, TierTag, Countdown, SectionHead, openItem } from "./parts.js";
-import { Grid } from "./cards.js";
+import { Grid, neat } from "./cards.js";
 import { wearZone } from "./topbar.js";
 
 /** 分組的順序：先湊單組，再不用湊單的、跳樓大拍賣，會員方案放最後 */
@@ -41,7 +41,7 @@ export function ruleOf(line, check) {
     const styles = new Set(check.groups.flatMap((g) => g.lines.map((l) => l.id))).size;
     const few = check.issues.filter((i) => i.code === "wmin"), short = few.length;
     r = { mode: "count", have: styles - short, need: styles, unit: "款", gap: `還有 ${short} 款沒滿 ${WOMEN_MIN} 件`, fix: few[0]?.item?.id || null,
-      rule: `女裝每款 ${WOMEN_MIN} 件起，可以混色（同一款不同顏色加起來算）。` };
+      rule: `女裝每款 ${WOMEN_MIN} 件起，可以混顏色、混尺寸（同一款加起來算）。` };
   } else if (line === "daigou") {
     r = { mode: "free", flat: true, title: "代購沒有門檻", rule: "價格大家一樣，不分會員。照每款的限購數量就好，運費等到貨秤重後再補。" };      // 只有批發分 VIP／非 VIP（老闆 12/24）
   } else {
@@ -64,7 +64,7 @@ export function ruleOf(line, check) {
   const pct = r.mode === "free" ? 100 : Math.min(100, Math.round((r.have / Math.max(1, r.need)) * 100));
   const head = !met ? r.gap : todos.length ? "差一點點" : r.mode === "free" ? r.title : "可以下單了";
   const sub = met && todos.length ? todos.map((t) => t.text).join("、") + "。" : r.rule;
-  const why = !met ? `${r.gap}${r.mode === "amount" ? " " : ""}才能下單` : todos[0]?.text || "";
+  const why = !met ? (line === "women" ? r.gap : `${r.gap}${r.mode === "amount" ? " " : ""}才能下單`) : todos[0]?.text || "";
   const lines = r.kinds ? check.groups.filter((g) => r.kinds.includes(g.kind)).flatMap((g) => g.lines) : [];
   return { ...r, lines, tier: check.tier, met, ok: check.ok, pct, head, sub, why, todos };
 }
@@ -97,7 +97,7 @@ export function problemOf(l, issues) {
   const u = unitOf(l.item, { small: l.small });
   if (i.code === "unit") return `這款一次要買 ${u} 個（或 ${u} 的倍數），按 ＋ 或 － 就會調好。`;
   if (i.code === "stock") return i.left > 0 ? `只剩 ${i.left} 個，請減少數量。` : "已經賣完了，先拿掉才能結帳。";
-  if (i.code === "wmin") return `這款還差 ${i.need} 件（每款 ${l.item.min || WOMEN_MIN} 件起，可以混色）。`;
+  if (i.code === "wmin") return `這款還差 ${i.need} 件（每款 ${l.item.min || WOMEN_MIN} 件起，可以混顏色、混尺寸）。`;
   if (i.code === "closed") return l.item.line === "jp" ? "已經結單，不能下單，先拿掉才能結帳。" : "現在不能下單（還沒開放或已經結單），先拿掉才能結帳。";
   if (i.code === "quote") return "這款要私訊報價，不能直接下單，先拿掉才能結帳。";
   return i.text.replace(/^「[^」]*」/, "") + "。";
@@ -119,7 +119,7 @@ export function groupOf(g) {
   }
   // 現貨和預購各自一組，標題要分得出來（兩組都寫「從韓國出貨」會像重複了）
   if (g.kind === "direct") return { title: `${ORIGIN[g.lines[0]?.item?.origin] || "當地"}${g.pre ? "預購" : "現貨"}・不用湊單`, text: g.pre ? `預購：${g.shipText || NO_DATE}出貨，之後約 1–2 週到台灣。` : "付款後約 1–2 週到台灣。" };
-  if (g.kind === "women") return { title: "女裝・每款\u00a02\u00a0件起，可以混色", text: "付款後約 1–2 週到台灣。" };
+  if (g.kind === "women") return { title: "女裝・每款\u00a02\u00a0件起", text: "可以混顏色、混尺寸。付款後約\u00a01–2\u00a0週到台灣。" };
   if (g.kind === "daigou") { const { title, text } = daigouText(g.lines); return { title, text }; }
   return { title: "會員方案", text: "跟這張單一起結帳，送出訂單就先升級。" };
 }
@@ -233,7 +233,7 @@ export default function Cart({ params }) {
     ui = { have: have.map((l) => l.id).join(), content, heroHost, sw, ids: have.map((l) => l.id) };
     mount(host, html`<section class="section pg-zone sb-top">
         <div class="col g1"><h1 class="t-display fx-print" data-title>購物車</h1>
-          <p class="t-name t-2 sb-sub">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).full}・這些會一起結帳。`}</p></div>
+          <p class="t-name t-2 sb-sub">${have.length > 1 ? "批發、代購、女裝分開結帳，一次結一張單。" : `${lineOf(line).name}・這些會一起結帳。`}</p></div>
         ${Unseen()}
         ${sw}
         ${heroHost}
@@ -361,7 +361,7 @@ export default function Cart({ params }) {
         if (!(vm.met && vm.ok)) stampAt.replaceChildren();
       }
       if (head.textContent !== vm.head) { head.textContent = vm.head; if (was) bump(head); }
-      sub.textContent = vm.sub;
+      sub.textContent = stick(vm.sub);
       was = vm;
     }
     /** 畫面放上去之後：數字從 0 跳上來 */
@@ -373,7 +373,7 @@ export default function Cart({ params }) {
   function Group(g) {
     let pctEl, barEl, textEl, body;
     const v0 = groupOf(g), clr = g.kind === "clr";
-    const head = v0.num == null ? html`<div class="sb-gh"><h3 class="t-title">${v0.title}</h3><p class="t-caption t-2">${v0.text}</p></div>` : html`<div class="sb-gh">
+    const head = v0.num == null ? html`<div class="sb-gh"><h3 class="t-title">${v0.title}</h3><p class="t-caption t-2">${stick(v0.text)}</p></div>` : html`<div class="sb-gh">
         <div class="sb-gh-t">${PoolName(v0.title)}<b class="fat" ref=${(n) => { pctEl = n; }}></b></div>
         <span class="progress" role="progressbar" aria-valuemin="0" aria-valuemax=${clr ? CLR_MIN : 100} aria-label=${clr ? `跳樓大拍賣滿 ${CLR_MIN} 件的進度` : `${g.label} 湊單進度`} data-v="0" ref=${(n) => { barEl = n; }}><i></i></span>
         <p class="t-caption t-2" ref=${(n) => { textEl = n; }}></p>
@@ -386,7 +386,7 @@ export default function Cart({ params }) {
       if (!clr) barEl.className = `progress ${v.full ? "is-ok" : "is-live"}`;
       barEl.setAttribute("aria-valuenow", String(clr ? Math.min(CLR_MIN, now.qty) : v.pct));
       setV(barEl, clr ? v.pct : Math.max(4, v.pct), live);
-      textEl.textContent = v.text;
+      textEl.textContent = stick(v.text);
     }
     return { el: card, get body() { return body; }, set };
   }
@@ -418,7 +418,7 @@ export default function Cart({ params }) {
     const row = html`<li class="sb-line" data-key=${l0.key}>
       <button class="pcard-img sb-pic" type="button" @click=${openIt}>${Shot(it, { ref: (n) => { img = n; } })}<span class="sr-only">看 ${it.name}</span></button>
       <div class="sb-line-main">
-        <p class="sb-line-n clamp-2">${it.name}</p>
+        <p class="sb-line-n clamp-2">${neat(it.name)}</p>
         <p class="t-caption t-2 clamp-2" ref=${(n) => { metaEl = n; }}></p>
         ${dead ? html`<p class="t-caption t-strong">${Countdown(dead, { prefix: "結單倒數 " })}</p>` : null}
       </div>
@@ -433,11 +433,11 @@ export default function Cart({ params }) {
       cur = l;
       step.setMax(capNow());
       step.setValue(l.qty);
-      metaEl.textContent = metaOf(l);
+      metaEl.textContent = stick(metaOf(l));
       if (sub !== l.sub) { subEl.replaceChildren(Yen(l.sub)); if (sub != null) bump(subEl); sub = l.sub; }
       const p = problemOf(l, issues);
       issueEl.hidden = !p;
-      if (p) issueEl.replaceChildren(icon("alert"), html`<span>${p}</span>`);
+      if (p) issueEl.replaceChildren(icon("alert"), html`<span>${stick(p)}</span>`);
       row.classList.toggle("has-issue", !!p);
     }
     return { el: row, set };

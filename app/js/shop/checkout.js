@@ -6,6 +6,7 @@
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, mdTw } from "../core/format.js";
+import { neat } from "./cards.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
@@ -192,12 +193,12 @@ export default function Checkout({ params }) {
     <div class="sb-detail-top">${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : l.item)), { max: 3, h: 52, room: pageWidth() - 150 })}
       <div class="col g2 end"><span class="t-caption t-2">合計・不含運費</span><span ref=${(n) => { totalEl = n; }}></span></div></div>
     <button class="sb-detail-head" type="button" aria-expanded="false" @click=${(e) => { const open = fold.classList.toggle("is-open"); e.currentTarget.setAttribute("aria-expanded", String(open)); }}>
-      <span class="t-name grow">${lineOf(line).full}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption t-2">看每一樣</span>
+      <span class="t-name grow">${lineOf(line).name}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption t-2">看每一樣</span>
       ${icon("chev-d", "ic-sm sb-detail-chev")}
     </button>
     <div class="sb-fold"><ul class="sb-detail-lines">${lines.map((l) => html`<li>
       ${l.plan ? html`<span class="mono sb-mono-sm">會</span>` : Pic(l.item, "thumb-sm")}
-      <span class="col grow"><span class="t-name clamp-1">${l.plan ? l.plan.name : l.item.name}</span>
+      <span class="col grow"><span class="t-name clamp-1">${l.plan ? l.plan.name : neat(l.item.name)}</span>
         <span class="t-caption t-2">${lineSay(l)}</span></span>
       <b class="fat">${nt(l.sub)}</b></li>`)}</ul></div>
     <div class="sb-kvs">

@@ -53,7 +53,7 @@ export function order({ id }) {
   if (!o) return gone();
   const v = statusView(o), k = orderKind(o), pooled = k.kind === "pool", ask = shipAsk(o), soon = soonOf(o), fee = feeView(o), off = v.bucket === "off", paying = o.status === "待付款" || o.status === "已回報匯款";
   return {
-    gone: null, id: o.id, line: lineOf(o.line).full, zone: zoneOfLine(o.line), pg: pageOfOrder(o), head: headRows(v.head), eta: etaOf(o) || null, next: v.next,
+    gone: null, id: o.id, line: lineOf(o.line).name, zone: zoneOfLine(o.line), pg: pageOfOrder(o), head: headRows(v.head), eta: etaOf(o) || null, next: v.next,
     seal: v.bucket === "done" || off ? v.label : null, off, thumbs: pics(o.lines), steps: steps(o),
     track: o.track ? { no: o.track, text: trackSay(o) } : null,
     pay: paying ? pay(o) : null,
@@ -66,7 +66,7 @@ export function order({ id }) {
     due: o.shipDue || o.shipPend ? `已寄出的運費 ${nt(o.shipDue || 0)}${o.shipPend ? "，國際運費確定後另外通知" : ""}。我們會用 LINE 跟你確認付款。` : null,
     log: orderProgress(o).map((s) => ({ label: s.label, note: s.note, state: s.state, at: s.at && s.state !== "todo" ? mdhmTw(s.at) : null })),
     pickup: k.kind === "plan" || k.kind === "fee" ? null : { title: o.pickup?.store || "還沒填取貨門市", text: `${o.pickup?.name || ""}・${o.pickup?.phone || ""}・7-11 賣貨便` },
-    help: `${lineOf(o.line).full}・下單時間 ${mdhmTw(o.at)}`, cancel: o.status === "待付款" ? CANCEL_ASK : null,
+    help: `${lineOf(o.line).name}・下單時間 ${mdhmTw(o.at)}`, cancel: o.status === "待付款" ? CANCEL_ASK : null,
   };
 }
 

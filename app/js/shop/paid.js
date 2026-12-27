@@ -44,7 +44,7 @@ export function afterOf(o) {
   return n ? { title: "開始湊單", sub: `這張單加入了 ${n} 組`, note: "先付款的排前面。每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" } : { title: "準備出貨", sub: "", note: "" };
 }
 /** 訂單存根上的小字：哪一區、幾樣、幾件、折了多少 */
-export const stubSay = (o) => `${lineOf(o.line).full}・${o.lines.length} 樣${orderKind(o).kind === "plan" ? "" : `・${o.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0)} 件`}${o.discount ? `・已折購物金 ${nt(o.discount)}` : ""}`;
+export const stubSay = (o) => `${lineOf(o.line).name}・${o.lines.length} 樣${orderKind(o).kind === "plan" ? "" : `・${o.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0)} 件`}${o.discount ? `・已折購物金 ${nt(o.discount)}` : ""}`;
 
 export default function Paid({ params }) {
   const first = getOrder(params.id);

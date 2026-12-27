@@ -6,6 +6,7 @@
 import { html, nextFrame } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, mdhmTw } from "../core/format.js";
+import { neat } from "./cards.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { copyText as copy } from "../core/copy.js";
@@ -428,7 +429,7 @@ export default function Order({ params }) {
     title: "訂單進度", back: true, mast: "own", pg, className: "sb sb-order",
     body: html`
       <section class=${`section pg-${pg} sb-top sb-ohead`}>
-        <div class="row between g3 sb-oid-row"><span class="t-caption">${lineOf(order.line).full}</span>
+        <div class="row between g3 sb-oid-row"><span class="t-caption">${lineOf(order.line).name}</span>
           <button class="btn btn-plain sb-oid" type="button" aria-label=${`複製訂單編號 ${order.id}`} @click=${() => copyText(order.id, { done: "已複製訂單編號", from: idEl })}><span class="num sb-select" ref=${(n) => { idEl = n; }}>${order.id}</span>${icon("copy", "ic-sm")}</button></div>
         ${HeadLine(v.head)}
         ${eta ? html`<p class="t-heading sb-eta">${eta}</p>` : null}
@@ -448,7 +449,7 @@ export default function Order({ params }) {
         <div class="section-head"><h2 class="t-h1">買了什麼</h2><span class="t-caption t-2">${order.lines.length} 樣</span></div>
         <ul class="list sb-items">${order.lines.map((l) => html`<li>
           ${shownAs(l).img ? html`<span class="pcard-img sb-item-pic">${Shot(shownAs(l))}</span>` : html`<span class="mono sb-item-pic">${l.fee ? "運" : "會"}</span>`}
-          <span class="col g1"><span class="sb-item-n clamp-2">${l.name}</span>
+          <span class="col g1"><span class="sb-item-n clamp-2">${neat(l.name)}</span>
             ${l.variant || l.small ? html`<span class="t-caption t-2">${[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・")}</span>` : null}
             ${l.plan ? null : html`<span class="t-caption t-2">${nt(l.price)} × ${l.qty}</span>`}</span>
           <b class="fat">${nt(l.sub)}</b></li>`)}</ul>
@@ -467,7 +468,7 @@ export default function Order({ params }) {
           ${nothing ? null : html`<div class="list-row"><span class="mono sb-pickup">${icon("store")}</span>
             <span class="col grow"><span class="t-title">${order.pickup?.store || "還沒填取貨門市"}</span><span class="t-caption t-2">${order.pickup?.name || ""}・${order.pickup?.phone || ""}・7-11 賣貨便</span></span></div>`}
           <button class="list-row" type="button" @click=${() => openLine(order.id, zoneOfLine(order.line))}><span class="mono sb-line-mono">${icon("chat")}</span>
-            <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).full}・下單時間 ${mdhmTw(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
+            <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).name}・下單時間 ${mdhmTw(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
         </div>
         ${order.status === "待付款" ? html`<button class="btn btn-plain sb-danger" type="button" @click=${cancel}>取消這張訂單</button>` : null}
       </section>`,
