@@ -37,6 +37,8 @@ struct Opening: Decodable, Equatable {
     enum Stage: Equatable { case opening, login(Opening), inside }
 
     private(set) var stage: Stage = .opening
+    /// 要離開登入頁了：先讓它收一下再換過去（商城：登入那一塊往下退）
+    @ObservationIgnored var leave: (@MainActor () async -> Void)?
     private(set) var theme: Theme
     /// 資料變了幾次：每一頁看著它，變了就重新問大腦
     private(set) var tick = 0
@@ -112,6 +114,7 @@ struct Opening: Decodable, Equatable {
             await paint()
             if o.login { await warm(Route("cover", o.cover)); withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
             await warm(Route(home))
+            await leave?()
             withAnimation(.smooth(duration: 0.5)) { stage = .inside }
             Watch.mark("進來了")
             let late = Arrive.late(asked: asked, now: start)          // 還在開的時候又點了一個連結：去後面那一個，前面那個不去了

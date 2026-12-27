@@ -36,15 +36,19 @@ import SwiftUI
 /// 最外面：還在打開 → 還沒登入（只看得到封面）→ 進來了
 struct Root: View {
     @Environment(Shell.self) private var shell
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var fresh = true                      // 剛打開 app（登出回到登入頁的不算）
     var body: some View {
         ZStack {
             Color.paper.ignoresSafeArea()
+            // 新的那一頁先放好在底下，舊的那一層自己走開：紙套往下抽開，登入頁淡掉
             switch shell.stage {
-            case .opening: Splash()
-            case .login(let o): LoginView(why: o).transition(.opacity)
-            case .inside: Tabs().transition(.opacity.combined(with: .scale(scale: 1.02)))
+            case .opening: Splash().zIndex(2).transition(.asymmetric(insertion: .identity, removal: still ? .opacity : .modifier(active: Pulled(p: 1), identity: Pulled(p: 0)).animation(.timingCurve(0.62, 0.02, 0.2, 1, duration: 0.98))))
+            case .login(let o): LoginView(why: o, fresh: fresh).zIndex(1).transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25)), removal: .opacity.animation(.easeOut(duration: 0.42))))
+            case .inside: Tabs().transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.3))))
             }
         }
+        .task(id: shell.stage == .opening) { if shell.stage != .opening { try? await Task.sleep(for: .seconds(1.5)); fresh = false } }
         .modifier(Doorway())
         .overlay { FlightView() }
         .overlay(alignment: .bottom) { ToastView().animation(.slap, value: shell.toast) }
@@ -69,15 +73,24 @@ struct Root: View {
     }
 }
 
-/// 打開的那一下：跟登入封面同一個顏色、同一個位置的 logo，接得起來。網路慢、開比較久的時候說一聲，不會像當掉
+/// 打開的那一下：外面一層紙套，跟開機畫面同一個顏色，接得起來；畫面好了就往下抽開，裡面是那一櫃貓（登入過的是首頁）。
+/// 網路慢、開比較久的時候說一聲，不會像當掉
 private struct Splash: View {
-    @Environment(Shell.self) private var shell
     @State private var slow = false
     var body: some View {
-        shell.theme.cover.soft.ignoresSafeArea().overlay { Logo(width: 150) }
+        Color("Launch").overlay(alignment: .top) { sleeve }.clipped()
+            .overlay { Logo(width: 236).blendMode(.multiply).offset(y: -45) }
             .overlay(alignment: .bottom) { if slow { HStack(spacing: 10) { ProgressView().tint(.ink); Text("還在打開，再等一下").font(.subheadline.weight(.bold)) }.padding(.bottom, 64).transition(.opacity) } }
+            .compositingGroup().shadow(color: Color(hex: "#462c14").opacity(0.42), radius: 10, y: -4)
+            .ignoresSafeArea()
             .task { try? await Task.sleep(for: .seconds(4)); withAnimation { slow = true } }
     }
+    @ViewBuilder private var sleeve: some View { if let i = UIImage(contentsOfFile: Pack.file("media/cats/sleeve.webp").path) { Image(uiImage: i).resizable().scaledToFill() } }
+}
+/// 往下抽開：整張滑出螢幕
+private struct Pulled: ViewModifier {
+    let p: CGFloat
+    func body(content: Content) -> some View { content.visualEffect { [p] c, g in c.offset(y: p * (g.size.height + 160)) } }
 }
 
 /// 五個分頁（大腦說先不放的那一個就不放）。iOS 26 的分頁列是系統的玻璃，往下滑會縮小
