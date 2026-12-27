@@ -121,7 +121,7 @@ private struct WayButton: View {
     var body: some View {
         Button(action: run) {
             HStack(spacing: 9) {
-                if busy { ProgressView().tint(apple ? .white : .ink).frame(width: 24) } else { WayMark(way: w.way).foregroundStyle(w.way == "line" || apple ? Color.white : .ink) }
+                if busy { ProgressView().tint(apple ? .white : .ink).frame(width: 24) } else { WayMark(way: w.way, line: .white).foregroundStyle(apple ? Color.white : .ink) }
                 Text(busy ? w.busy : w.label).font(.system(size: 17, weight: .semibold))
             }
             .frame(maxWidth: .infinity, minHeight: 50)

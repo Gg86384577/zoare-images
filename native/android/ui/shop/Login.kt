@@ -77,8 +77,8 @@ private val Walnut = hex("#4a4038")          // 玻璃上的小字：深一點�
         }
     }
 }
-/** 三家的標誌，照他們規定的樣子。LINE 是泡泡，裡面的字是挖空的（底色透出來） */
-@Composable fun WayMark(way: String, size: Number = 20, ink: Color = LocalTint.current) {
+/** 三家的標誌，照他們規定的樣子。LINE 是綠泡泡（放在綠按鈕上才用白的），裡面的字是挖空的，底色透出來 */
+@Composable fun WayMark(way: String, size: Number = 20, ink: Color = if (way == "line") LineGreen else LocalTint.current) {
     val s = size.toFloat()
     Box(Modifier.size((s * 1.2f).dp).clearAndSetSemantics {}, Alignment.Center) {
         when (way) {

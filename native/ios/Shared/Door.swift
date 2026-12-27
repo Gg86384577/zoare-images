@@ -86,16 +86,17 @@ extension Shell {
     }
 }
 
-/// 三家的標誌，照他們規定的樣子
+/// 三家的標誌，照他們規定的樣子。LINE 平常是綠的，放在綠按鈕上才用白的（line）
 struct WayMark: View {
     let way: String
     var size: CGFloat = 20
+    var line = Color.line
     var body: some View {
         Group {
             switch way {
             case "apple": Image(systemName: "apple.logo").font(.system(size: size))
             case "google": GoogleG().frame(width: size * 0.95, height: size * 0.95)
-            default: LineMark().frame(width: size * 1.2, height: size * 1.2)
+            default: LineMark().foregroundStyle(line).frame(width: size * 1.2, height: size * 1.2)
             }
         }
         .frame(width: size * 1.2, height: size * 1.2).accessibilityHidden(true)
