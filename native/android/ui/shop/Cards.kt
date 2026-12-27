@@ -30,6 +30,8 @@ fun Modifier.bleed(side: Dp = Side) = layout { m, c -> val e = side.roundToPx();
 /** logo 一定用圖檔，不重打 */
 @Composable fun Logo(width: Dp = 104.dp, mod: Modifier = Modifier) { val pics = LocalPics.current; val im = produceState(pics.ready(LOGO, 720)) { if (value == null) value = pics.load(LOGO, 720) }.value; Box(mod.width(width).then(if (im != null) Modifier.aspectRatio(im.width / im.height.toFloat()) else Modifier.height(width * 0.4f)).semantics { contentDescription = "ZOARÉ"; role = Role.Image }) { if (im != null) Image(im, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High) } }
 const val LOGO = "media/logo-cat.png"
+/** 分頁第一頁左上角的那一個：跟下面的字對齊同一條邊（最上面那一條自己已經留了 8） */
+@Composable fun RootLogo() = Logo(104.5.dp, Modifier.padding(start = 12.dp))
 
 
 /** 開商品頁。長按有選單：收藏、看這個系列。spot＝在畫面上的哪一段（同一個商品可能出現在好幾段，動態才不會認錯） */

@@ -58,7 +58,7 @@ private struct HomeBody: View {
     }
     private func page(_ high: CGFloat, _ bar: CGFloat, _ safeTop: CGFloat, first: Bool) -> some View {
         let line = m.line
-        return HomePage(m: m, high: high, bar: bar, wait: first ? 0.34 : 0.12, start: album.spots[line] ?? 0, still: still, show: Show(on: !album.seen.contains(line), still: still || spoken, line: high * 0.91),
+        return HomePage(m: m, high: high, bar: bar, wait: first ? 0.34 : 0.12, start: album.spots[line] ?? 0, still: still, show: Show(on: !album.seen.contains(line), still: still || spoken),
                         keep: { album.spots[line] = $0 }, moved: { moved(line, safeTop - $0, $1) }, back: { show() }, again: { if album.line == line { again() } })
             .onAppear { album.seen.insert(line) }
     }

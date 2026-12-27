@@ -139,12 +139,17 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
     for (m in minis.take(if (minis.size > most) most - 1 else most)) MiniTile(m, side, fill)
     if (minis.size > most) Box(Modifier.size(side).background(fill, RoundedCornerShape(Round.badge)), Alignment.Center) { T("+${minis.size - most + 1}", slim(14)) }
 }
-/** 商品站在進度條上，右邊是湊到幾 % */
-@Composable fun Standing(shots: List<Shot>, pct: Int, most: Int = 5, back: Color = Track, mod: Modifier = Modifier) = Column(mod.clearAndSetSemantics { }) {
-    H(5, Modifier.fillMaxWidth(), Alignment.Bottom) {
-        for (s in shots.take(most)) Box(Modifier.size(50.dp, 60.dp), Alignment.BottomCenter) { Pic(s, 74.dp, s.cut, mod = Modifier.fillMaxSize().then(if (s.cut) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))) }
+/** 商品站在進度條上：一樣高、底部對齊，排到放不下為止；右邊是湊到幾 %。大小跟網頁版 js/shop/pools.js 的 Standing 同一個算法。
+ *  room＝商品那邊有多寬、tall＝商品最高多高、high＝整排多高、size＝百分比多大、bar＝進度條多粗 */
+@Composable fun Standing(shots: List<Shot>, pct: Int, room: Dp = 210.dp, tall: Dp = 54.dp, high: Dp = tall, size: Number = 30, bar: Dp = 8.dp, back: Color = Track, mod: Modifier = Modifier) = Column(mod.clearAndSetSemantics { }) {
+    H(0, Modifier.fillMaxWidth().height(high), Alignment.Bottom) {
+        var used = 0f
+        for (s in shots) {
+            val k = if (s.cut) s.r.toFloat() else 0.8f; val h = kotlin.math.round(minOf(tall.value, tall.value * 0.84f / k)); val w = kotlin.math.round(h * k); if (used + w > room.value && used > 0f) continue
+            used += w + 8; Box(Modifier.padding(end = 8.dp).size(w.dp, h.dp)) { Pic(s, 74.dp, s.cut, low = true, mod = Modifier.fillMaxSize().then(if (s.cut) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))) }
+        }
         Spacer(Modifier.weight(1f))
-        H(1, Modifier.padding(bottom = 4.dp), Alignment.Bottom) { Roll(pct, fat(31)); T("%", fat(17), mod = Modifier.padding(bottom = 2.dp)) }
+        Row(Modifier.padding(bottom = 9.dp)) { Roll(pct, fat(size), mod = Modifier.alignByBaseline().digits(size)); T("%", fat(size.toFloat() * 0.62f), mod = Modifier.alignByBaseline().padding(start = 1.dp).digits(size.toFloat() * 0.62f)) }
     }
-    Bar(pct, 9.dp, back = back)
+    Bar(pct, bar, back = back)
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -56,14 +57,14 @@ private class Pace(val scope: CoroutineScope) {
     val shell = LocalShell.current; val scope = rememberCoroutineScope(); val pace = remember { Pace(scope) }; var tint by remember { mutableStateOf<Tint?>(null) }; var hue by remember { mutableIntStateOf(265) }; var feel by remember { mutableStateOf("vivid") }; var sliding by remember { mutableStateOf(false) }
     val mine = own(at); val name = if (mine != null) tint?.name ?: "自己調的" else list.firstOrNull { it.id == at }?.name ?: ""; if (!sliding) Tick(at)
     LaunchedEffect(at) { if (!sliding && mine != null) { hue = mine.first; feel = mine.second }; if (mine != null || tint == null) try { tint = shell.brain.view<Tint>("tint", argsOf("id" to at, "mode" to mode)) } catch (_: BrainFault) {} }
-    V(16, Modifier.fillMaxWidth()) {
+    V(14, Modifier.fillMaxWidth()) {
         T(rich("現在是 **$name**"), tNote, Ink2)
         Even(6, 10.dp, 14.dp) {
             for (c in list) PickCell(c.name, c.id == at, c.ink, art = { Halves(c.a, c.b) }) { pick(c.id) }
             PickCell("自己調", mine != null, if (mine != null) tint?.ink ?: "#14110f" else "#14110f", art = { val t = tint; if (mine != null && t != null) Box(Modifier.fillMaxSize().background(hex(t.bg))) else Row { for (s in STRIPES) Box(Modifier.weight(1f).fillMaxHeight().background(hex(s))) } }) { pick("c:$hue:$feel") }
         }
         AnimatedVisibility(mine != null, enter = expandVertically(glide()) + fadeIn(), exit = shrinkVertically(glide()) + fadeOut()) {
-            Panel0(gap = 16.dp) {
+            Panel0(pad = 16.dp, gap = 12.dp) {
                 HueBar(hue, tint?.feels?.firstOrNull { it.id == feel }?.track ?: emptyList(), name) { h, end -> hue = h; sliding = !end; pace.send(end) { pick("c:$h:$feel") } }
                 H(8) { for (f in tint?.feels ?: emptyList()) { val on = f.id == feel; Box(Modifier.weight(1f).press(role = Role.RadioButton) { feel = f.id; pick("c:$hue:${f.id}") }.heightIn(min = 44.dp).background(if (on) Ink else Paper, CircleShape).semantics { selected = on }, Alignment.Center) { T(f.name, tWord.semi, if (on) Paper else Ink, max = 1) } } }
                 T("左右滑選顏色。太亮或太淡的，會自動調到字看得清楚。", tNote, Ink2)
@@ -75,12 +76,13 @@ private val STRIPES = listOf("#ef3f23", "#ffdc0a", "#27b35c", "#6ec6f1", "#ff94b
 
 /** 一格：選到的有黑框和勾。say＝沒寫名字的格子，旁白要念的 */
 @Composable fun PickCell(name: String, on: Boolean, ink: String, say: String = "", art: @Composable () -> Unit, run: () -> Unit) = Column(Modifier.press(role = Role.RadioButton, run = run).semantics(mergeDescendants = true) { selected = on; if (say.isNotEmpty()) contentDescription = say }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-    val gap by animateDpAsState(if (on) 3.dp else 0.dp, slap(), label = "pick")
-    Box(Modifier.fillMaxWidth().then(if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(17.dp)) else Modifier).padding(gap.coerceAtLeast(0.dp)), Alignment.Center) {
-        Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, Ink.copy(alpha = 0.08f), RoundedCornerShape(14.dp))) { art() }
+    // 選到的外面多一圈黑框，跟格子之間留一條縫；格子本身不會變小
+    val ring by animateDpAsState(if (on) 3.dp else 0.dp, slap(), label = "pick")
+    Box(Modifier.fillMaxWidth().then(if (on) Modifier.drawBehind { val e = ring.toPx().coerceAtLeast(0f); drawRoundRect(Ink, Offset(-e, -e), Size(size.width + e * 2, size.height + e * 2), CornerRadius(15.dp.toPx() + e), Stroke(2.dp.toPx())) } else Modifier), Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(15.dp)).then(if (on) Modifier else Modifier.border(1.dp, Ink.copy(alpha = 0.08f), RoundedCornerShape(15.dp)))) { art() }
         if (on) Ico("check", 20, hex(ink), bold = true)
     }
-    if (name.isNotEmpty()) T(name, if (on) tTiny.bold else tTiny.medium, max = 1, shrink = 0.8f)
+    if (name.isNotEmpty()) T(name, (if (on) tTiny.bold else tTiny).loose(1.3), if (on) Ink else Ink2, max = 1, shrink = 0.8f)
 }
 /** 斜斜地一半亮、一半深 */
 @Composable fun Halves(a: String, b: String) = Canvas(Modifier.fillMaxSize()) { drawRect(hex(a)); if (a != b) drawPath(Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }, hex(b)) }

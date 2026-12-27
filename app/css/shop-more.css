@@ -76,8 +76,9 @@ button.nt-row:active { opacity: .6; }
 .me-pool + .me-pool { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--hairline); }
 .me-pool .pl-shelf { height: 54px; }
 .me-unpaid { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 10px 12px 16px; border-radius: var(--r3); text-align: left; }
+.me-goods > .me-unpaid { width: auto; margin-left: -6px; margin-right: -6px; }
 .me-goods > .me-unpaid + .me-unpaid { margin-top: -10px; }
-.me-goods > .me-unpaid:last-child { width: auto; margin-left: -6px; margin-right: -6px; margin-bottom: -6px; }
+.me-goods > .me-unpaid:last-child { margin-bottom: -6px; }
 .me-goods > .me-unpaid:first-child { margin-top: -6px; }
 .me-unpaid:active { opacity: .7; }
 

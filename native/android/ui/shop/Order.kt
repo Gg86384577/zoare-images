@@ -38,7 +38,7 @@ import tw.zoare.mall.brain.*
         o.seal?.let { H(12, Modifier.fillMaxWidth().padding(top = 14.dp, end = 6.dp)) { MiniRow(o.thumbs, 52.dp, 3, if (o.off) Shelf else Paper.copy(alpha = 0.55f), Modifier.weight(1f)); Stamp(it, 23) } }
         o.steps?.let { Stations(it, Modifier.padding(top = 20.dp)) }
         // 已寄出：取貨單，右邊那一截是複製
-        o.track?.let { t -> Ticket(Paper, mod = Modifier.padding(top = 20.dp).press(say = "複製寄件單號") { shell.copy(t.no, "已複製寄件單號") }.semantics(mergeDescendants = true) {}, stub = 84.dp, pad = 16.dp, side = { V(7, align = Alignment.CenterHorizontally) { Ico("copy", 20); T("複製", tName.bold) } }) { V(4) { T("到 7-11 取貨", ming(17)); T("7-11 賣貨便寄件單號", tNote.medium, Ink2); T(t.no, slim(21)); T(t.text, tNote.medium, Ink2) } } }
+        o.track?.let { t -> Ticket(Paper, mod = Modifier.padding(top = 20.dp).press(say = "複製寄件單號") { shell.copy(t.no, "已複製寄件單號") }.semantics(mergeDescendants = true) {}, stub = 84.dp, pad = PaddingValues(16.dp), side = { V(7, align = Alignment.CenterHorizontally) { Ico("copy", 20); T("複製", tName.bold) } }) { V(4) { T("到 7-11 取貨", ming(17)); T("7-11 賣貨便寄件單號", tNote.medium, Ink2); T(t.no, slim(21)); T(t.text, tNote.medium, Ink2) } } }
     }) {
         o.pay?.let { PayBox(o.id, it) }; o.ask?.let { WaysPart(o.id, it) }; o.fee?.let { FeeBox(it, { line = Ask("問運費", "我們秤好重量會回你金額和怎麼付。", it.ask ?: "", o.zone) }) { fee = true } }
         val parts = o.parts; val soon = o.soon

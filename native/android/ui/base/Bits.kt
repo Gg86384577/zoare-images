@@ -72,6 +72,8 @@ import kotlinx.coroutines.launch
     val how = style.copy(color = if (color == Color.Unspecified) LocalTint.current else color, textAlign = align ?: style.textAlign, textDecoration = if (under) TextDecoration.Underline else if (strike) TextDecoration.LineThrough else null)
     BasicText(text, if (s.text.any { it == '\u2060' || it == '\u200b' }) mod.semantics { contentDescription = bare(s.text) } else mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
 }
+/** 大數字的上下留白很多：排版的時候只佔 .8 倍字高（網頁版 .fat 的行高） */
+fun Modifier.digits(size: Number) = slot(size.toFloat() * 0.8f)
 /** 看起來、按起來都一樣大，排版的時候只佔 tall（字的單位）這麼高 */
 fun Modifier.slot(tall: Float) = layout { m, c -> val p = m.measure(c.copy(minHeight = 0)); val h = (tall.sp.toPx()).toInt(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
 /** 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的 */
@@ -151,8 +153,12 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
 @Composable fun GoRow(text: String, dot: Color? = null, mod: Modifier = Modifier, run: () -> Unit) = Row(mod.fillMaxWidth().press(run = run).background(Shelf, RoundedCornerShape(Round.tile)).padding(horizontal = 15.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     if (dot != null) Box(Modifier.size(10.dp).background(dot, CircleShape)); T(text, tWord.semi, mod = Modifier.weight(1f)); Ico("chev-r", 14, Ink2, bold = true)
 }
-/** 有底線的小按鈕（怎麼算、看每一組） */
-@Composable fun UnderLink(text: String, mod: Modifier = Modifier, style: TextStyle = tWord.bold, run: () -> Unit) = Box(mod.heightIn(min = 44.dp).press(run = run), Alignment.CenterStart) { T(text, style, under = true, max = 1) }
+/** 有底線的小按鈕（怎麼算、看每一組）：線細細的，離字遠一點。line＝線的顏色，放在色紙上的要深一點（DarkLine） */
+@Composable fun UnderLink(text: String, mod: Modifier = Modifier, style: TextStyle = tNote.semi.loose(1.55), line: Color = Hair2, run: () -> Unit) = Box(mod.heightIn(min = 44.dp).press(run = run), Alignment.CenterStart) { Thin(text, style, line) }
+/** 色紙上的細線 */
+val DarkLine = Ink.copy(alpha = 0.32f)
+/** 下面有一條細線的字 */
+@Composable fun Thin(text: String, style: TextStyle = tNote.semi.loose(1.55), line: Color = Hair2, mod: Modifier = Modifier, color: Color = Color.Unspecified) = T(text, style, color, mod.drawBehind { val h = 1.dp.toPx(); drawRect(line, Offset(0f, size.height - h), Size(size.width, h)) }, max = 1)
 /** 最上面那一條的按鈕直接放在紙上，不用再墊一顆玻璃 */
 val LocalBare = compositionLocalOf { false }
 /** 一顆圓圓的玻璃（關閉）；最上面那一條裡的只有圖示 */

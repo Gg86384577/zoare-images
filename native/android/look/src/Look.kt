@@ -24,6 +24,7 @@ import tw.zoare.mall.brain.*
 
 // 不用手機、不用模擬器：在電腦上把每一頁畫成圖。
 //   java @look/build/run.txt <照片放哪裡> [只畫名字裡有這個的（正規表示式）] [別張清單]
+// 加 -Dmap=1：每一頁多存一份 名字.txt，寫每一行字、每一塊底色在哪裡、多大（Ruler.kt）
 // 要畫哪幾頁跟 iPhone 用同一張清單（tools/shots.txt）：名字 | -signed -screen … -params … -do … | 往下拍幾張
 
 internal val NATIVE = File(System.getProperty("native") ?: "..").canonicalFile
@@ -91,7 +92,8 @@ private fun draw(s: Shot0, to: File) {
         val shell = Shell(desk, scope, TABS.map { it.first }, false) { hear -> Brain(desk, null, true, hear) }; val pics = Pics(desk, shell::picture)
         if (s.has("-signed")) { shell.brain.boot(argsOf("start" to "")); shell.act("demoLogin", argsOf("way" to "line")) }
         s.of("-way")?.let { shell.brain.boot(argsOf("start" to "")); shell.act("demoLogin", argsOf("way" to it)) }
-        val scene = ImageComposeScene((W * K).toInt(), (H * K).toInt(), Density(K), coroutineContext = hand) { App(shell, pics, Edges(47.dp, 24.dp), still = true) }
+        val tables = if (System.getProperty("map") != null) HashSet<androidx.compose.runtime.tooling.CompositionData>() else null          // 要量尺寸才記（Ruler.kt）
+        val scene = ImageComposeScene((W * K).toInt(), (H * K).toInt(), Density(K), coroutineContext = hand) { if (tables != null) Ruled(tables) { App(shell, pics, Edges(47.dp, 24.dp), still = true) } else App(shell, pics, Edges(47.dp, 24.dp), still = true) }
         var t = 0L
         /** 讓畫面過 ms 毫秒（每一格 16 毫秒），中間大腦、圖片在背景跑 */
         suspend fun run(ms: Int): Image { var im = scene.render(t); val end = t + ms * 1_000_000L; while (t < end) { im.close(); t += 16_000_000; im = scene.render(t); yield(); delay(1) }; return im }
@@ -111,7 +113,7 @@ private fun draw(s: Shot0, to: File) {
             shell.toast = null; settle()
         }
         fun save(im: Image, n: Int) { File(to, "${s.name}${if (n > 1) "-$n" else ""}.png").writeBytes(im.encodeToData(EncodedImageFormat.PNG)!!.bytes); im.close() }
-        save(run(60), 1)
+        save(run(60), 1); if (tables != null) File(to, "${s.name}.txt").writeText(measure(tables, K, 47f).joinToString("\n"))
         for (n in 2..(s.more.removePrefix("x").toIntOrNull() ?: 1)) {
             // 跟 iPhone 一樣：往下滑差不多一個畫面
             scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K / 2), scrollDelta = Offset(0f, 30f)); settle(); save(run(60), n)

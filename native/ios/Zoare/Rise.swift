@@ -23,11 +23,12 @@ func moved(_ t: Double, _ at: Double, _ ms: Double, _ how: UnitCurve = Ease.out)
 /// 兩個數字中間的第 p 成
 func between(_ a: Double, _ b: Double, _ p: Double) -> Double { a + (b - a) * p }
 
-/// 一張紙上「滑到才出現」的規則。on＝這一區第一次看；still＝手機設了減少動態、或開著旁白（還沒出現的旁白找不到）；line＝一塊的上緣到螢幕的這裡就算滑到了；done＝演過的，滑回來不重演
+/// 一張紙上「滑到才出現」的規則。on＝這一區第一次看；still＝手機設了減少動態、或開著旁白（還沒出現的旁白找不到）；line＝一塊的上緣到螢幕的這裡就算滑到（直接拿整個螢幕算：剛打開的第一次排版，量到的高度還是 0，記下來的話每一塊都要滑到最上面才會出現）了；done＝演過的，滑回來不重演
 @MainActor final class Show {
-    let on: Bool, still: Bool, line: CGFloat
+    let on: Bool, still: Bool
+    let line = UIScreen.main.bounds.height * 0.91
     var done: Set<String> = []
-    init(on: Bool, still: Bool, line: CGFloat) { self.on = on && !still; self.still = still; self.line = line }
+    init(on: Bool, still: Bool) { self.on = on && !still; self.still = still }
 }
 /// 一塊滑到了才出現。裡面拿到的 t 是從出現開始走了幾毫秒；演過的一開始就是放好的樣子
 struct Come<C: View>: View {

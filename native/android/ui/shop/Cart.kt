@@ -35,7 +35,7 @@ import tw.zoare.mall.brain.*
 @Composable private fun HowTo() { val shell = LocalShell.current; RoundIcon("help", "怎麼買") { shell.go("help") } }
 /** 空的：兩條出路，下面放大家最近在買的 */
 @Composable private fun EmptyCart(m: CartPage) { val shell = LocalShell.current
-    Paged("購物車", m.pg, m.empty?.title, root = true, start = { Logo(84.dp, Modifier.padding(start = 8.dp)) }, end = { HowTo() }, top = {
+    Paged("購物車", m.pg, m.empty?.title, root = true, start = { RootLogo() }, end = { HowTo() }, top = {
         T(m.empty?.text ?: "", tWord.medium.loose(1.55), mod = Modifier.padding(top = 10.dp)); m.unseen?.let { Unseen(it) }
         H(20, Modifier.padding(top = 18.dp)) { Btn("去逛逛", Kind.INK, tall = true) { shell.toTab("browse") }; UnderLink("看我的訂單") { shell.go("orders") } }
     }) { m.hot?.takeIf { it.isNotEmpty() }?.let { V(16) { Head("大家最近在買", "點進去看一次要買幾個"); WareGrid(it, "cart") } } }
@@ -47,7 +47,7 @@ import tw.zoare.mall.brain.*
 
 @Composable private fun CartBody(c: Cart, unseen: String?, zone: (String) -> Unit) {
     val shell = LocalShell.current; val page = rememberPage(); val scope = rememberCoroutineScope(); var panel by remember { mutableStateOf("") }; val go = buzz()
-    Paged("購物車", c.line, root = true, state = page, start = { Logo(84.dp, Modifier.padding(start = 8.dp)) }, end = { HowTo() }, float = true, dock = {
+    Paged("購物車", c.line, root = true, state = page, start = { RootLogo() }, end = { HowTo() }, float = true, dock = {
         // 還沒到門檻：這一顆就是「再挑幾件」，帶他去挑；到了才是「去結帳」
         FloatBar({
             if (c.ok) T("合計・不含運費", tTiny.semi, Ink2, max = 1) else H(5) { Dot("alert", 14, StampRed); T(c.why ?: "", tTiny.bold, StampRed, max = 1, shrink = 0.75f) }
@@ -248,7 +248,7 @@ import tw.zoare.mall.brain.*
     for (m in f.money) row(m.getOrElse(0) { "" }, m.getOrElse(1) { "" })
     AnimatedVisibility(cut > 0) { row("購物金折抵", "−${nt(cut)}") }; if (f.ships) row("運費", "出貨時才算")
 }
-@Composable private fun Coupon(n: Int, name: String, mod: Modifier) = Ticket(stub = 74.dp, pad = 16.dp, mod = mod.clearAndSetSemantics { contentDescription = "${name}運費券 $n 張" }, side = { T("$name\n運費券", tTiny.semi, align = TextAlign.Center) }) { T("$n", fat(27), if (n == 0) Ink2 else Ink) }
+@Composable private fun Coupon(n: Int, name: String, mod: Modifier) = Ticket(stub = 74.dp, pad = PaddingValues(16.dp), mod = mod.clearAndSetSemantics { contentDescription = "${name}運費券 $n 張" }, side = { T("$name\n運費券", tTiny.semi, align = TextAlign.Center) }) { T("$n", fat(27), if (n == 0) Ink2 else Ink) }
 /** 打勾同意。沒打勾就按下一步：那一格變成黃的、框紅 */
 @Composable fun Agree(text: String, on: Boolean, miss: Boolean = false, set: (Boolean) -> Unit) { Tick(on); val lit = LocalShell.current.theme["lemon"].vivid
     H(12, Modifier.fillMaxWidth().press(role = Role.Checkbox) { set(!on) }.heightIn(min = 52.dp).semantics { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }) {

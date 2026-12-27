@@ -32,7 +32,7 @@ import tw.zoare.mall.brain.*
 /** 貼在最下面那一條裡的按鈕，四周留多少 */
 val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.dp)
 /** 這幾頁最上面那一條：分頁的第一頁放 logo */
-@Composable fun Mark0() = Logo(84.dp, Modifier.padding(start = 8.dp))
+@Composable fun Mark0() = RootLogo()
 
 // ---------- 還不能開 ----------
 @Composable private fun GateView(g: Mall.Gate, root: Boolean = false) {

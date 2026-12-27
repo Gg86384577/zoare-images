@@ -16,6 +16,7 @@ import XCTest
         hurry()
         guard login() else { return }
         cover()
+        whole()
         zones()
         if await order("jp", "IP批發", find: "雙子星") { cancel() }
         await order("women", "女裝批發", pick: look)
@@ -62,6 +63,14 @@ import XCTest
         // 字有多高（排版用的數字）：中文、英文各量一次
         let f = UIFont.systemFont(ofSize: 100, weight: .medium)
         say("字高：中文 \(NSString(string: "測試").size(withAttributes: [.font: f]).height)、英文 \(NSString(string: "Test").size(withAttributes: [.font: f]).height)")
+    }
+    /// 剛打開的那一區一路滑到底：每一塊都要浮上來，不能留一片空白
+    private func whole() {
+        let wish = button("許願")
+        for _ in 0..<26 { if wish.exists, wish.isHittable { break }; slide() }
+        pause(1); snap("home-end")
+        if !button("許願").exists { _ = lost("首頁滑到底，最下面那一塊是空的") }
+        tab("首頁"); pause(1)
     }
     /// 首頁三區都看得到商品
     private func zones() {

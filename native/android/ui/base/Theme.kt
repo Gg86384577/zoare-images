@@ -76,16 +76,18 @@ private fun style(size: Double, weight: FontWeight = FontWeight.Normal, line: Do
 val LocalRoom = compositionLocalOf { 390.dp }
 /** 女裝那一區：標題、數字都細一點（老闆 12/27：女裝不要又黑又重的字）。購物車、結帳、訂單看的是女裝的時候也一樣 */
 val LocalLight = compositionLocalOf { false }
-/** 標題：明體 */
-@Composable @ReadOnlyComposable fun ming(size: Number) = LocalLight.current.let { style(size.toDouble(), line = 1.3, family = Fonts[if (it) "thin" else "song"]).copy(letterSpacing = (if (it) 0.035 else 0.01).em) }
+/** 標題：明體。愈大的字行距愈緊，跟網頁版的 .t-title .t-heading .t-h1 .t-display 一樣 */
+@Composable @ReadOnlyComposable fun ming(size: Number) = LocalLight.current.let { val s = size.toDouble(); style(s, line = if (s <= 18) 1.4 else if (s <= 21) 1.35 else if (s >= 32) 1.25 else 1.3, family = Fonts[if (it) "thin" else "song"]).copy(letterSpacing = (if (it) 0.035 else 0.01).em) }
 /** 價格、百分比、倒數：雜誌數字，女裝細的、其他粗的 */
 @Composable @ReadOnlyComposable fun fat(size: Number) = style(size.toDouble(), line = 1.12, family = Fonts[if (LocalLight.current) "play" else "fat"])
 /** NT$、代號、小數字：窄窄的 */
 fun slim(size: Number) = style(size.toDouble(), line = 1.2, family = Fonts["slim"])
 /** 店面上的字：id 是字型的名字（ming、retro、round、kai、hei、fat、slim、tall） */
 fun cutOf(id: String, size: Number) = style(size.toDouble(), line = 1.15, family = Fonts[id])
-// 內文用手機本來的字，大小跟 iPhone 版一樣（會跟著手機的文字大小變）
-val tBody = style(17.0); val tWord = style(15.0); val tName = style(14.0, line = 1.45); val tNote = style(13.0); val tTiny = style(12.0)
+// 內文用手機本來的字；大小、粗細、行距跟網頁版 app/css/base.css 的 .t-body .t-name .t-caption .t-micro 一樣（會跟著手機的文字大小變）
+val tBody = style(15.0, FontWeight.Medium, 1.6); val tWord = tBody; val tName = style(14.0, FontWeight.Medium, 1.4); val tNote = style(13.0, FontWeight.Medium, 1.45); val tTiny = style(12.0, FontWeight.Medium, 1.4)
+/** 打字的格子裡 */
+val tType = style(16.0, FontWeight.Medium, 1.4)
 val TextStyle.bold get() = copy(fontWeight = FontWeight.Bold)
 val TextStyle.semi get() = copy(fontWeight = FontWeight.SemiBold)
 val TextStyle.medium get() = copy(fontWeight = FontWeight.Medium)

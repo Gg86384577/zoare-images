@@ -64,10 +64,10 @@ fun ticket(stub: Dp, den: Density, round: Dp = Round.tile, bite: Dp = 7.dp) = Ge
 fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(on, off)))
 /** 虛線：across＝橫的 */
 @Composable fun Dashes(across: Boolean = true, color: Color = Ink.copy(alpha = 0.3f), mod: Modifier = Modifier) = Canvas(if (across) mod.fillMaxWidth().height(1.dp) else mod.fillMaxHeight().width(1.dp)) { val d = 4.dp.toPx(); drawLine(color, Offset.Zero, if (across) Offset(size.width, 0f) else Offset(0f, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))) }
-/** 一張票：左邊內容，右邊那一截 */
-@Composable fun Ticket(fill: Color = Shelf, stub: Dp = 88.dp, pad: Dp = 18.dp, mod: Modifier = Modifier, side: @Composable BoxScope.() -> Unit, main: @Composable BoxScope.() -> Unit) {
+/** 一張票：左邊內容，右邊那一截。dash＝中間那條虛線的顏色 */
+@Composable fun Ticket(fill: Color = Shelf, stub: Dp = 88.dp, pad: PaddingValues = PaddingValues(18.dp), dash: Color = DarkLine, mod: Modifier = Modifier, side: @Composable BoxScope.() -> Unit, main: @Composable BoxScope.() -> Unit) {
     val den = LocalDensity.current; val shape = remember(stub, den) { ticket(stub, den) }
-    Row(mod.fillMaxWidth().height(IntrinsicSize.Min).background(fill, shape).drawBehind { val x = size.width - stub.toPx(); val d = 4.dp.toPx(); drawLine(Ink.copy(alpha = 0.3f), Offset(x, 12.dp.toPx()), Offset(x, size.height - 12.dp.toPx()), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))) }) {
+    Row(mod.fillMaxWidth().height(IntrinsicSize.Min).background(fill, shape).drawBehind { val x = size.width - stub.toPx() + 0.5.dp.toPx(); val d = 4.dp.toPx(); drawLine(dash, Offset(x, d), Offset(x, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))) }) {
         Box(Modifier.weight(1f).padding(pad), Alignment.CenterStart, content = main); Box(Modifier.width(stub).fillMaxHeight(), Alignment.Center, content = side)
     }
 }
@@ -151,11 +151,11 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
     val keysOff = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
     V(7, mod) {
         if (!quiet) T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
-        BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = tBody.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
+        BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = tType.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
             keyboardOptions = KeyboardOptions(if (caps || mono) KeyboardCapitalization.Characters else KeyboardCapitalization.None, if (keys == KeyboardType.Text && !mono) null else false, keys, if (lines > 1) ImeAction.Default else if (done != null) ImeAction.Go else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { keysOff.clearFocus() }, onGo = { done?.invoke() }), decorationBox = { inner ->
                 Row(Modifier.fillMaxWidth().round(back, 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { if (text.isEmpty()) T(place, tBody, Waiting, max = if (lines == 1) 1 else 3); inner() }
+                    Box(Modifier.weight(1f)) { if (text.isEmpty()) T(place, tType, Ink2, max = if (lines == 1) 1 else 3); inner() }
                     if (unit.isNotEmpty()) T(unit, tWord, Ink2, Modifier.align(Alignment.CenterVertically), max = 1); if (ok && bad == null) Ico("check", 17, Ink2, Modifier.align(Alignment.CenterVertically), bold = true)
                 }
             })
@@ -168,7 +168,7 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 @Composable fun FiveBox(text: String, bad: Boolean = false, set: (String) -> Unit) {
     var here by remember { mutableStateOf(false) }; val keysOff = LocalFocusManager.current; Tick(text)
     BasicTextField(TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)), { v -> val d = v.text.filter { it in '0'..'9' }.take(5); if (d != text) set(d); if (d.length == 5) keysOff.clearFocus() }, Modifier.fillMaxWidth().onFocusChanged { here = it.isFocused }.semantics { contentDescription = "帳號後五碼，五個數字" },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), singleLine = true, cursorBrush = SolidColor(Color.Transparent), textStyle = tBody.copy(color = Color.Transparent), decorationBox = { inner ->
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), singleLine = true, cursorBrush = SolidColor(Color.Transparent), textStyle = tType.copy(color = Color.Transparent), decorationBox = { inner ->
             Box { Box(Modifier.size(1.dp)) { inner() }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 5) Box(Modifier.weight(1f).height(58.dp).round(Shelf, 10).then(if (bad || (here && i == minOf(4, text.length))) Modifier.border(2.dp, if (bad) StampRed else Ink, RoundedCornerShape(Round.field)) else Modifier), Alignment.Center) { T(text.getOrNull(i)?.toString() ?: " ", fat(27)) } } }
         })

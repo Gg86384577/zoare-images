@@ -217,8 +217,8 @@ fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind {
     val keys = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateFloatAsState(if (here) 1f else 0f, tween(160), label = "edge"); val black = hex("#241712"); val round = RoundedCornerShape(23.dp)
     H(8, mod.fillMaxWidth().padding(horizontal = 12.dp).height(46.dp).glass(round, 0.78f, 6.dp, hex("#fffcf8")).border(1.5.dp, black.copy(alpha = edge), round).padding(start = 15.dp, end = 5.dp)) {
         Ico("search", 18, black, bold = true)
-        BasicTextField(text, { set(it.take(60)) }, Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (here != it.isFocused) { here = it.isFocused; writing(here) } }.semantics { contentDescription = "搜尋商品" }, textStyle = tBody.sized(16.sp).medium.copy(color = black), singleLine = true, cursorBrush = SolidColor(black),
-            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Text, ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys.clearFocus() }), decorationBox = { inner -> Box(Modifier.height(44.dp), Alignment.CenterStart) { if (text.isEmpty()) T(place, tBody.sized(16.sp).medium, hex("#5d5650"), Modifier.clearAndSetSemantics {}, max = 1); inner() } })
+        BasicTextField(text, { set(it.take(60)) }, Modifier.weight(1f).focusRequester(focus).onFocusChanged { if (here != it.isFocused) { here = it.isFocused; writing(here) } }.semantics { contentDescription = "搜尋商品" }, textStyle = tType.sized(16.sp).medium.copy(color = black), singleLine = true, cursorBrush = SolidColor(black),
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Text, ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys.clearFocus() }), decorationBox = { inner -> Box(Modifier.height(44.dp), Alignment.CenterStart) { if (text.isEmpty()) T(place, tType.sized(16.sp).medium, hex("#5d5650"), Modifier.clearAndSetSemantics {}, max = 1); inner() } })
         if (text.isNotEmpty()) Box(Modifier.size(38.dp, 44.dp).press(deep = 0.9f) { set(""); focus.requestFocus() }.semantics { contentDescription = "清除搜尋" }, Alignment.Center) { Ico("x", 17, hex("#5d5650"), bold = true) }
         val fill by animateColorAs(if (n > 0) black else black.copy(alpha = 0f))
         Box(Modifier.height(44.dp).press(run = sift).semantics { contentDescription = if (n > 0) "篩選，已經選了 $n 個" else "篩選" }, Alignment.Center) { CompositionLocalProvider(LocalTint provides if (n > 0) hex("#fffaf4") else black) { H(5, Modifier.height(36.dp).background(fill, CircleShape).padding(start = 11.dp, end = 13.dp).clearAndSetSemantics {}) { Ico("sliders", 17); T(if (n > 0) "篩選 $n" else "篩選", tNote.sized(14.sp).semi, max = 1) } } }
@@ -277,11 +277,11 @@ fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind {
 /** 搜尋框：一顆膠囊，打了字右邊就有一個叉叉（商品庫用的） */
 @Composable fun SearchField(text: String, set: (String) -> Unit, place: String, focus: FocusRequester, mod: Modifier = Modifier) {
     val keys = LocalFocusManager.current
-    BasicTextField(text, { set(it.take(60)) }, mod.fillMaxWidth().focusRequester(focus).semantics { contentDescription = place }, textStyle = tBody.copy(color = Ink), singleLine = true, cursorBrush = SolidColor(Ink),
+    BasicTextField(text, { set(it.take(60)) }, mod.fillMaxWidth().focusRequester(focus).semantics { contentDescription = place }, textStyle = tType.copy(color = Ink), singleLine = true, cursorBrush = SolidColor(Ink),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Text, ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys.clearFocus() }), decorationBox = { inner ->
             H(9, Modifier.height(48.dp).background(Shelf, CircleShape).padding(start = 16.dp, end = if (text.isEmpty()) 16.dp else 4.dp)) {
                 Ico("search", 17, bold = true)
-                Box(Modifier.weight(1f), Alignment.CenterStart) { if (text.isEmpty()) T(place, tBody, Ink2, max = 1); inner() }
+                Box(Modifier.weight(1f), Alignment.CenterStart) { if (text.isEmpty()) T(place, tType, Ink2, max = 1); inner() }
                 if (text.isNotEmpty()) Box(Modifier.size(44.dp).press { set(""); focus.requestFocus() }.semantics { contentDescription = "清除搜尋" }, Alignment.Center) { Box(Modifier.size(19.dp).background(Waiting, CircleShape), Alignment.Center) { Ico("x", 12, Paper, bold = true) } }
             }
         })
