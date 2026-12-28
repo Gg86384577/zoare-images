@@ -290,6 +290,18 @@ test("品名裡夾著廠商名、廠商的編號：網站的清單、LINE 的商
   }
 });
 
+test("LINE 的湊單連結：打開就是那一組的商品（清單上的分組寫的是代號，連結寫廠商名會一款都找不到）", async () => {
+  const { mfrLink, runPoolReminders } = await import("./shop.js"), s = setup(), t = UID + "." + (await sign(s.env, UID));
+  const list = await (await handleShop(new Request("https://x/shop/catalog?t=" + t), s.env, { waitUntil() {} }, s.deps)).json(), names = (link) => { const mf = new URL(link).searchParams.get("mf"); return list.filter((x) => x.m === mf).map((x) => x.k); };
+  assert.deepEqual(names(await mfrLink(s.env, UID, "Kamio")), [K.a]);
+  const o = await s.order([{ k: K.a, q: 6 }]); assert.ok(o.ok, o.error); await s.boss(`${o.id} 已付款`); s.sent.length = 0;
+  assert.equal((await runPoolReminders(s.env, s.deps, { force: true, only: "Kamio" })).sent, 1);
+  const said = s.sent.find((x) => x.to === UID).text; assert.deepEqual(names(said.match(/https:\/\/\S+/)[0]), [K.a], "湊單邀請附的連結");
+  const open = (q) => handleShop(new Request("https://x/shop?t=" + t + q), s.env, { waitUntil() {} }, s.deps), old = await open("&mf=Kamio&v=x");
+  assert.equal(old.status, 302, "以前發出去的連結帶的是廠商名，打開時換成代號"); const to = old.headers.get("location"); assert.deepEqual([names(to), new URL(to).searchParams.get("t"), new URL(to).searchParams.get("v")], [[K.a], t, "x"]);
+  for (const q of ["", "&mf=", "&mf=" + encodeURIComponent(pubGroup("Kamio")), "&mf=" + encodeURIComponent("跳樓大拍賣")]) assert.equal((await open(q)).status, 200, "不會一直轉：" + q);
+});
+
 test("送出後馬上關掉畫面：伺服器先登記要做完，訂單不會只寫一半", async () => {
   const s = setup(), t = UID + "." + (await sign(s.env, UID)), jobs = [], hit = async (path, method) => { jobs.length = 0; await worker.fetch(new Request("https://x" + path, method === "POST" ? { method, body: JSON.stringify({ t, id: "ZO261220AAAA" }) } : {}), s.env, { waitUntil: (p) => jobs.push(p) }); return jobs.length; };
   assert.ok((await hit("/shop/cancel", "POST")) >= 1); assert.ok((await hit("/daigou/api/order", "POST")) >= 1); assert.equal(await hit("/shop/app?t=" + t, "GET"), 0, "只是看資料的不用");

@@ -447,6 +447,8 @@ export async function handleShop(request, env, ctx, deps) {
   const url = new URL(request.url);
   const p = url.pathname;
   if (p === "/shop" || p === "/shop/") {
+    const mf = url.searchParams.get("mf") || "", group = groupOf(mf);
+    if (group !== mf) { url.searchParams.set("mf", group); return Response.redirect(url.href, 302); }
     // 目錄版本放進網址：每次更新目錄，客人手機就一定抓新的商品清單（不會被快取卡住）
     return new Response(PAGE.replaceAll("__CV__", encodeURIComponent(deps.ver || "")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
@@ -941,7 +943,9 @@ export async function runCartReminders(env, deps, opt = {}) {
 }
 // ---------- 湊單邀請：還沒湊滿的廠商，LINE 提醒全部買家一起湊（一則訊息最多列 3 家廠商）----------
 // 每家廠商最多 3 天發一次、每位客人最多 1 天收一則；11:00～21:00 才發；LINE 傳「湊單提醒 關」可關掉
-export async function mfrLink(env, uid, m) { return (await shopLink(env, uid)) + "&mf=" + encodeURIComponent(m); }
+// 連結帶的是給客人看的代號（商品清單上的分組寫的就是它，帶廠商名會一款都找不到）。以前發出去的連結帶的是廠商名，打開的時候在 handleShop 換過來
+const groupOf = (m) => (/^湊單組 [0-9A-Z]+$/.test(m) ? m : pubGroup(m));
+export async function mfrLink(env, uid, m) { return (await shopLink(env, uid)) + "&mf=" + encodeURIComponent(groupOf(m)); }
 export async function runPoolReminders(env, deps, opt = {}) {
   const h = new Date(Date.now() + 8 * 3600e3).getUTCHours();
   if (!opt.force && (h < 11 || h >= 21 || (await env.SESSIONS.get("poolremind")) === "off")) return { sent: 0, done: [] };
