@@ -88,7 +88,7 @@ test("客服頁：真的找得到我們；說的規矩跟 app 裡「怎麼買」
   const html = legalHtml("app", "support"), [zh, en] = text(html).split("Support (English summary)"), book = helpBook();
   assert.ok(html.includes(`href="${LEGAL.line}"`) && html.includes('href="/app/privacy"')); for (const half of [zh, en]) assert.ok(half.includes(LINE_ID), "兩種話都寫得出 LINE ID");
   if (LEGAL.mail) for (const half of [zh, en]) assert.ok(half.includes(LEGAL.mail)); else assert.doesNotMatch(html, /電子信箱|e-mail/, "還沒決定信箱：不留空的一格");
-  assert.ok(zh.includes("收到 3 天內") && book.defect[0][0] === "收到 3 天內說" && /within 3 days/.test(en)); for (const [way] of book.pay.rows) assert.ok(zh.includes(way), way);
+  assert.ok(zh.includes("收到 3 天內") && book.defect[0][0] === "收到 3 天內說" && /within 3 days/.test(en)); const ways = book.pay.rows[0][0]; assert.ok(ways === "LINE Pay" && zh.includes(ways) && /LINE Pay/.test(en), "怎麼付：只有 LINE Pay"); assert.doesNotMatch(html, /轉帳|匯款|bank transfer/, "以前的付法不再寫");
   assert.ok(zh.includes("湊滿叫貨後約 2–3 週") && book.pool.rows.some(([a, b]) => a.startsWith("湊滿叫貨後") && b === "約 2–3 週")); assert.ok(zh.includes("付款後約 1–2 週") && JSON.stringify(book.stock).includes("付款後約 1–2 週"));
   const mine = settingsRows({ live: true }).map((r) => r.title); assert.ok(mine.includes("刪除帳號") && mine.at(-1) === "刪除帳號" && zh.includes("最下面按「刪除帳號」")); assert.ok(en.includes("刪除帳號 (Delete account)"));
   assert.equal(toHant(zh), zh); assert.doesNotMatch(zh, /undefined|NaN|\[object|進價|廠商|品番|KV|TTL|uid|worker/i); assert.ok(zh.length > 300 && en.length > 300); assert.doesNotMatch(html, /\$\{|\bnull\b/);

@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor enum Room {
     static let slim = UIScreen.main.bounds.width < 375
     static let rim: CGFloat = slim ? 16 : 20                // 兩邊留多少
+    static let wide = UIScreen.main.bounds.width - 40       // 一頁的內容多寬
     static let stage = min(360, max(272, UIScreen.main.bounds.height * 0.42))          // 商品頁的大圖多高
 }
 

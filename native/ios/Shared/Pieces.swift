@@ -35,6 +35,7 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     let title: String, page: String
     var jump: Binding<String?> = .constant(nil)
     var jumpAt = UnitPoint.center            // 捲到那一塊的時候，它要在螢幕的哪裡
+    var under: CGFloat = 20                  // 黏在上面的那一條，跟下面的內容隔多開
     @ViewBuilder let top: (Binding<Bool>) -> Top
     @ViewBuilder let bar: Bar
     @ViewBuilder let rest: Rest
@@ -55,7 +56,7 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
                 else {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                         head
-                        Section { main.padding(.top, 20) } header: { sticky }
+                        Section { main.padding(.top, under) } header: { sticky }
                     }
                 }
             }
@@ -401,23 +402,25 @@ struct TrailRow: View {
 struct Mini: Decodable, Hashable { var shot: Shot?, word: String? }
 struct MiniTile: View {
     let mini: Mini
-    var side: CGFloat = 56, fill = Color.shelf
+    var side: CGFloat = 56, fill = Color.shelf, corner: CGFloat?
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Self.round(side), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: corner ?? Self.round(side), style: .continuous)
         shape.fill(fill).frame(width: side, height: side)
             .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false, wash: fill).padding(s.cut ? side * (Here.mall ? 0.09 : 0.1) : 0) } else { Text(mini.word ?? "").ming(side * 0.42) } }
             .clipShape(shape).accessibilityHidden(true)
     }
     static func round(_ side: CGFloat) -> CGFloat { Here.mall ? 5 : side * 0.24 }
 }
-/// 一排小圖；放不下的寫 +3
+/// 一排小圖：最多 most 張，再多的寫 +3。room＝這一排最多多寬，放不下就每一張都小一點
 struct MiniRow: View {
     let minis: [Mini]
-    var side: CGFloat = 56, most = 4, fill = Color.shelf
+    var side: CGFloat = 56, most = 4, fill = Color.shelf, room = CGFloat.infinity
+    private var more: Int { max(0, minis.count - most) }
+    private var tall: CGFloat { let n = CGFloat(min(minis.count, most) + (more > 0 ? 1 : 0)); return n > 1 ? min(side, ((room - 6 * (n - 1)) / n).rounded(.down)) : side }
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Array(minis.prefix(minis.count > most ? most - 1 : most).enumerated()), id: \.offset) { _, m in MiniTile(mini: m, side: side, fill: fill) }
-            if minis.count > most { Text("+\(minis.count - most + 1)").font(.slim(Here.mall ? side * 0.3 : 14)).frame(width: Here.mall ? side : side * 0.78, height: side).background { RoundedRectangle(cornerRadius: MiniTile.round(side), style: .continuous).fill(fill) } }
+            ForEach(Array(minis.prefix(most).enumerated()), id: \.offset) { _, m in MiniTile(mini: m, side: tall, fill: fill) }
+            if more > 0 { Text("+\(more)").font(.slim(tall * 0.3)).frame(width: tall, height: tall).background { RoundedRectangle(cornerRadius: MiniTile.round(tall), style: .continuous).fill(fill) }.accessibilityHidden(true) }
         }
     }
 }
@@ -518,7 +521,7 @@ struct Seg: View {
 /// 可以選的一張卡：選到的有黑框和勾。big＝兩張並排、高一點的那種（付款方式、寄送方式）
 struct Choice: View {
     let title: String, text: String?, on: Bool
-    var big = false
+    var big = false, soft = false            // soft＝說明那一行淡一點
     let run: () -> Void
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Here.mall && !big ? Round.field : Round.tile, style: .continuous) }
     var body: some View {
@@ -532,19 +535,29 @@ struct Choice: View {
         .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var words: some View {
-        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
+        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big || soft ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
         else { VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } } }
     }
 }
 /// 付款方式只有一種：勾好的一張，不用按
 struct PayWay: View {
     let title: String, text: String?
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: text == nil ? Round.field : Round.tile, style: .continuous) }          // 沒有說明的（付運費）矮一點
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink2) } }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 15)
-            .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }.overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(Color.ink, lineWidth: 2) }
+        VStack(alignment: .leading, spacing: 7) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) } }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, text == nil ? 13 : 15)
+            .background { shape.fill(Color.paper) }.overlay { shape.strokeBorder(Color.ink, lineWidth: 2) }
             .overlay(alignment: .topTrailing) { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).padding(12).accessibilityHidden(true) }
             .accessibilityElement(children: .combine)
+    }
+}
+/// 填錯的那一句：紅的，前面一個驚嘆號
+struct Wrong: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        if Here.mall { HStack(alignment: .top, spacing: 4) { Image(systemName: "exclamationmark.triangle").font(.system(size: 11, weight: .bold)).frame(width: 14, height: 18).accessibilityHidden(true); Text(text).leaded(13, 18.85, .bold).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(Color.stamp) }
+        else { Label(text, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
     }
 }
 /// 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對
@@ -565,7 +578,7 @@ struct FieldBox: View {
             }
             .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).frame(minHeight: Here.mall ? 48 : 0).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
             .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
-            if let bad { if !bad.isEmpty { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
+            if let bad { if !bad.isEmpty { Wrong(bad).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
             else if let hint, !hint.isEmpty { Text(hint).remark() }
         }
         .animation(.slap, value: bad).animation(.slap, value: ok)
