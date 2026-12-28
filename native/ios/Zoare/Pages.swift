@@ -43,7 +43,7 @@ enum Pages {
         }
     }
     /// 疊上去的頁：下面那排分頁先收起來（跟網頁版一樣），最下面留給那一頁自己的按鈕
-    @MainActor static func page(_ r: Route) -> some View { body(r).toolbar(.hidden, for: .tabBar) }
+    @MainActor static func page(_ r: Route) -> some View { body(r).modifier(NoTabs()) }
     @MainActor @ViewBuilder private static func body(_ r: Route) -> some View {
         let id = r.params["id"]?.string ?? ""
         switch r.name {
@@ -70,5 +70,15 @@ enum Pages {
         case "ownitem": MallOnly { OwnItemView(id: id) }
         default: Soon(name: r.name)
         }
+    }
+}
+
+/// 下面那排分頁收起來。分頁剛好多一個、少一個的那一下（變成 VIP），系統會把收好的那排又放出來：再收一次
+private struct NoTabs: ViewModifier {
+    @Environment(Shell.self) private var shell
+    @State private var again = false
+    func body(content: Content) -> some View {
+        content.toolbar(again ? .visible : .hidden, for: .tabBar)
+            .onChange(of: shell.badges["mall"] == Shell.hidden) { again = true; Task { try? await Task.sleep(for: .milliseconds(80)); again = false } }
     }
 }

@@ -46,5 +46,12 @@ extension View {
     /// 一段的標題
     func topic() -> some View { modifier(Topic()) }
     /// 標題下面那句說明、一塊裡面的小字
-    @ViewBuilder func remark() -> some View { if Here.mall { leaded(13, 18.85).foregroundStyle(Color.ink2) } else { font(.note).foregroundStyle(Color.ink2) } }
+    func remark() -> some View { modifier(Remark()) }
 }
+private struct Remark: ViewModifier {
+    @Environment(\.faint) private var faint
+    func body(content: Content) -> some View { if Here.mall { content.leaded(13, 18.85).foregroundStyle(faint) } else { content.font(.note).foregroundStyle(Color.ink2) } }
+}
+/// 說明小字的顏色：跳出來的面板是白白的玻璃，字深一點（跟網頁版一樣）
+private struct FaintKey: EnvironmentKey { static let defaultValue = Color.ink2 }
+extension EnvironmentValues { var faint: Color { get { self[FaintKey.self] } set { self[FaintKey.self] = newValue } } }

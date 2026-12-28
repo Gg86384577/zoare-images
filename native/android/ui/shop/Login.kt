@@ -118,11 +118,13 @@ private val GOOGLE = listOf(
 }
 @Composable private fun MergeSheet(m: JoinStep.Merge) {
     val shell = LocalShell.current; var busy by remember { mutableStateOf(false) }; var why by remember { mutableStateOf<String?>(null) }; var done by remember { mutableStateOf(false) }
-    Sheet(m.title, { if (!done) shell.run("joinSkip"); shell.merge = null }, stay = true, locked = busy) {          // 連結不能把它收掉：收掉等於替他答了「先不要合」
+    Sheet(m.title, { if (!done) shell.run("joinSkip"); shell.merge = null }, stay = true, locked = busy, foot = {          // 連結不能把它收掉：收掉等於替他答了「先不要合」
         val shut = LocalClose.current
-        V(2, Modifier.fillMaxWidth(), Alignment.CenterHorizontally) { SideOf(m.from); Ico("arrow-r", 16, Ink2, Modifier.graphicsLayer { rotationZ = 90f }); SideOf(m.to) }
-        T(m.text, tBody); T(m.note, tNote, Ink2); why?.let { BadLine(it) }
-        H(10) { Btn(m.no, Kind.GHOST, Modifier.weight(1f), wide = true, on = !busy) { shut() }; Btn(if (busy) m.busy else m.yes, Kind.INK, Modifier.weight(1f), wide = true, busy = busy) { busy = true; why = null; done = true; shell.scope.launch { val w = shell.joinGo(); busy = false; if (w != null) { why = w; done = false } } } }
+        Btn(m.no, Kind.GHOST, Modifier.weight(1f), wide = true, on = !busy) { shut() }
+        Btn(if (busy) m.busy else m.yes, Kind.INK, Modifier.weight(1f), wide = true, busy = busy) { busy = true; why = null; done = true; shell.scope.launch { val w = shell.joinGo(); busy = false; if (w != null) { why = w; done = false } } }
+    }) {
+        Column(Modifier.fillMaxWidth().round(Ink.copy(alpha = 0.055f), 10).padding(horizontal = 16.dp)) { SideOf(m.from); Hair(Ink.copy(alpha = 0.12f)); SideOf(m.to) }
+        T(m.text, tBody); T(m.note, tNote, Ink3); why?.let { NoteBox(it, "alert", shell.theme["alt"].soft) }
     }
 }
-@Composable private fun SideOf(s: JoinStep.Side) = H(12, Modifier.fillMaxWidth().round(Shelf).padding(15.dp).semantics(mergeDescendants = true) {}) { WayMark(s.way, 24); V(2, Modifier.weight(1f)) { T(s.name, ming(18)); T(s.note, tNote, Ink2) } }
+@Composable private fun SideOf(s: JoinStep.Side) = H(9, Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(vertical = 10.dp).semantics(mergeDescendants = true) {}) { WayMark(s.way, 23); V(0, Modifier.weight(1f)) { T(s.name, ming(17).loose(1.4)); T(s.note, tNote, Ink3) } }

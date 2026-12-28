@@ -540,7 +540,7 @@ struct Choice: View {
         .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var words: some View {
-        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big || soft ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
+        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Word17(text: title).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big || soft ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
         else { VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } } }
     }
 }
@@ -549,7 +549,7 @@ struct PayWay: View {
     let title: String, text: String?
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: text == nil ? Round.field : Round.tile, style: .continuous) }          // 沒有說明的（付運費）矮一點
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) } }
+        VStack(alignment: .leading, spacing: 7) { Word17(text: title).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) } }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, text == nil ? 13 : 15)
             .background { shape.fill(Color.paper) }.overlay { shape.strokeBorder(Color.ink, lineWidth: 2) }
             .overlay(alignment: .topTrailing) { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).padding(12).accessibilityHidden(true) }

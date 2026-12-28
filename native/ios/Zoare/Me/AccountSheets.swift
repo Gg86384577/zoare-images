@@ -54,7 +54,7 @@ struct NotesSheet: View {
     var body: some View {
         Load("notes") { (m: Notes) in
             Sheet(title: m.title) {
-                if m.list.isEmpty { Text(m.none).leaded(15, 24).foregroundStyle(Color.ink2) }
+                if m.list.isEmpty { Text(m.none).leaded(15, 24).foregroundStyle(Color.ink3) }
                 VStack(spacing: 0) { ForEach(m.list) { n in NoteRow(n: n) { dismiss() }; if n.id != m.list.last?.id { Hair() } } }
             }
         }
@@ -72,21 +72,21 @@ struct WaysSheet: View {
     var body: some View {
         Load("ways") { (m: Ways) in
             Sheet(title: m.title) {
-                VStack(spacing: 0) { ForEach(m.rows) { r in row(r); if r.id != m.rows.last?.id { Hair() } } }
+                VStack(spacing: 0) { ForEach(m.rows) { r in row(r); Hair(color: .ink.opacity(0.12)) } }
                 Text(m.note).remark()
             }
         }
         .asks($drop, role: .destructive) { Task { let o = await shell.act("dropWay", ["way": .str(way)], as: Out.self); dismiss(); if let o { shell.say(o.say) } } }
     }
     private func row(_ r: Ways.One) -> some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 12) {
             WayMark(way: r.way, size: 23)
             VStack(alignment: .leading, spacing: 0) { Text(r.name).leaded(15, 24, .bold); if !r.note.isEmpty { Text(r.note).remark() } }.accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             if r.act == "add" { Button(r.go) { add(r.way) }.buttonStyle(.soft).accessibilityLabel("\(r.go) \(r.name)") }
             if r.act == "drop" { UnderLink(r.go, size: 15) { way = r.way; drop = r.drop }.accessibilityLabel("\(r.go) \(r.name)") }
         }
-        .padding(.vertical, 8).frame(minHeight: 58)
+        .padding(.vertical, 11).frame(minHeight: 58)
     }
     /// 登入視窗要從最外面打開，所以這一張先收起來
     private func add(_ way: String) { dismiss(); Task { try? await Task.sleep(for: .milliseconds(450)); shell.sign = SignIn(way: way, want: "join") } }
@@ -100,7 +100,7 @@ struct PrivacySheet: View {
             Sheet(title: m.title) {
                 if !m.need.isEmpty { Text(m.need).leaded(12, 18.6).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(shell.theme["lemon"].soft) } }
                 ForEach(m.lead, id: \.self) { Text($0).leaded(15, 24).fixedSize(horizontal: false, vertical: true) }
-                SpecRows(rows: m.rows, left: 86, line: .ink.opacity(0.12))
+                SpecRows(rows: m.rows, left: 86, size: 13, line: .ink.opacity(0.12))
                 if let u = URL(string: m.url) { Button(m.more) { openURL(u) }.buttonStyle(.softWide) }
             }
         }
@@ -122,7 +122,9 @@ struct GoodbyeSheet: View {
         Sheet(title: m?.title ?? "刪除帳號", stay: still) {
             if let m { page(m) }
             else if let why { Text(why).leaded(15, 24); Button("再試一次") { self.why = nil; Task { await look() } }.buttonStyle(.softWide) }
-            else { HStack(spacing: 10) { ProgressView(); Text("正在看有沒有還沒完成的訂單…").leaded(15, 24).foregroundStyle(Color.ink2) }.frame(minHeight: 90) }
+            else { HStack(spacing: 10) { ProgressView(); Text("正在看有沒有還沒完成的訂單…").leaded(15, 24).foregroundStyle(Color.ink3) }.frame(minHeight: 90) }
+        } foot: {
+            if let m { ask(m).disabled(still) }
         }
         .interactiveDismissDisabled(still)
         .task { await look() }
@@ -134,17 +136,16 @@ struct GoodbyeSheet: View {
         if !m.gone.isEmpty { VStack(alignment: .leading, spacing: 10) { ForEach(m.gone, id: \.self) { lost($0) } } }
         if !m.keep.isEmpty { Text(m.keep).remark() }
         if let why { NoteBox(text: why, icon: "exclamationmark.triangle", fill: shell.theme["alt"].soft) }
-        HStack(spacing: 10) {
-            if m.undo.isEmpty { Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) } else { Button(m.undo) { stay() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
-            if m.yes.isEmpty { Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ink, wide: true)) } else { yes(m) }
-        }
-        .disabled(still)
+    }
+    @ViewBuilder private func ask(_ m: Goodbye) -> some View {
+        if m.undo.isEmpty { Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) } else { Button(m.undo) { stay() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
+        if m.yes.isEmpty { Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ink, wide: true)) } else { yes(m) }
     }
     private func order(_ id: String) -> some View {
         Button { dismiss(); Task { try? await Task.sleep(for: .milliseconds(350)); shell.go("order", ["id": .str(id)]) } } label: { ListRow(title: "訂單 \(id)", text: "") }.buttonStyle(.card)
     }
     private func lost(_ t: String) -> some View {
-        HStack(alignment: .top, spacing: 8) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink2).frame(width: 18, height: 23); Text(t).leaded(15, 22.5).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
+        HStack(alignment: .top, spacing: 8) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ink3).frame(width: 18, height: 23); Text(t).leaded(15, 22.5).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
     }
     private func yes(_ m: Goodbye) -> some View {
         Button { press() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(sure ? m.sure : m.yes) } }.buttonStyle(ZoButton(kind: sure ? .stamp : .soft, wide: true))

@@ -66,10 +66,10 @@ struct SizeFields: View {
     }
     private func flip(_ p: SizeForm.Place) { if p.on { typed.cols.removeAll { $0 == p.id } } else { typed.cols.append(p.id) } }
     private func cell(_ text: Binding<String>, key: String, size: CGFloat, align: TextAlignment) -> some View {
-        TextField("—", text: text).digits(text, places: 1).font(.fat(size)).keyboardType(.decimalPad).multilineTextAlignment(align).focused($at, equals: key).minimumScaleFactor(0.6)
+        TextField("—", text: text, prompt: Text("—").foregroundStyle(Color.ink2)).digits(text, places: 1).font(.fat(size)).keyboardType(.decimalPad).multilineTextAlignment(align).focused($at, equals: key).minimumScaleFactor(0.6)
     }
     private func slim(_ text: Binding<String>, key: String) -> some View {
-        TextField("—", text: text).digits(text, places: 1).font(.slim(17)).keyboardType(.decimalPad).multilineTextAlignment(.center).focused($at, equals: key).minimumScaleFactor(0.6)
+        TextField("—", text: text, prompt: Text("—").foregroundStyle(Color.ink2)).digits(text, places: 1).font(.slim(17)).keyboardType(.decimalPad).multilineTextAlignment(.center).focused($at, equals: key).minimumScaleFactor(0.6)
     }
     private func text(_ from: Binding<[String: String]>, _ key: String) -> Binding<String> { Binding(get: { from.wrappedValue[key] ?? "" }, set: { from.wrappedValue[key] = $0.isEmpty ? nil : $0 }) }
     @ViewBuilder private func hint(_ warn: String, _ text: String) -> some View {

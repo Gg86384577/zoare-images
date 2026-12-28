@@ -257,15 +257,15 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
 /** 左邊名稱、右邊金額 */
 @Composable fun KV(k: String, v: String, mod: Modifier = Modifier, dim: Color = Ink2) = Row(mod.fillMaxWidth().padding(vertical = 6.15.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tName.loose(1.55), dim, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tName.bold.loose(1.55), mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
-/** 兩欄的小表，一列一條細線。left＝左邊那一欄多寬；沒寫的話右邊的字是粗的、靠右 */
-@Composable fun SpecRows(rows: List<List<String>>, left: Dp? = null) = Column(Modifier.fillMaxWidth()) {
-    Hair()
+/** 兩欄的小表，一列一條細線。left＝左邊那一欄多寬；沒寫的話右邊的字是粗的、靠右。放在面板裡的：字小一號、左邊深一點 */
+@Composable fun SpecRows(rows: List<List<String>>, left: Dp? = null, word: TextStyle = tName, dim: Color = Ink2, line: Color = Hair) = Column(Modifier.fillMaxWidth()) {
+    Hair(line)
     for (r in rows) {
         Row(Modifier.fillMaxWidth().padding(vertical = 11.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {
-            T(rich(r.first()), tName.loose(1.5), Ink2, (if (left == null) Modifier.weight(1f) else Modifier.width(left - 12.dp)).alignByBaseline())
-            T(rich(r.last()), if (left == null) tName.bold.loose(1.5) else tName.loose(1.5), mod = (if (left == null) Modifier.widthIn(max = 220.dp) else Modifier.weight(1f)).alignByBaseline(), align = if (left == null) TextAlign.End else null)
+            T(rich(r.first()), word.loose(1.5), dim, (if (left == null) Modifier.weight(1f) else Modifier.width(left - 12.dp)).alignByBaseline())
+            T(rich(r.last()), if (left == null) word.bold.loose(1.5) else word.loose(1.5), mod = (if (left == null) Modifier.widthIn(max = 220.dp) else Modifier.weight(1f)).alignByBaseline(), align = if (left == null) TextAlign.End else null)
         }
-        Hair()
+        Hair(line)
     }
 }
 /** 最後的合計 */

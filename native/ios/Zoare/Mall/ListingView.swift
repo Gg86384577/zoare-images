@@ -213,7 +213,7 @@ private struct OwnPrice: View {
             Text("你要賣多少（新台幣）").leaded(14, 19.6, .bold).accessibilityHidden(true)
             HStack(spacing: 6) {
                 step("minus", -10, it.price > 10)
-                HStack(spacing: 6) { TextField("0", text: typed).digits(typed, max: String(it.most).count).font(.fat(28)).keyboardType(.numberPad).multilineTextAlignment(.center).focused(typing, equals: "price").accessibilityLabel("你要賣多少，新台幣"); Text("元").leaded(14, 19.6, .bold).foregroundStyle(Color.ink2) }
+                HStack(spacing: 6) { TextField("0", text: typed, prompt: Text("0").foregroundStyle(Color.ink2)).digits(typed, max: String(it.most).count).font(.fat(28)).keyboardType(.numberPad).multilineTextAlignment(.center).focused(typing, equals: "price").accessibilityLabel("你要賣多少，新台幣"); Text("元").leaded(14, 19.6, .bold).foregroundStyle(Color.ink2) }
                     .padding(.horizontal, 12).frame(minHeight: 56).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(Color.paper) }.overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(empty ? Color.stamp : .hair2, lineWidth: empty ? 2 : 1) }
                 step("plus", 10, it.price < it.most)
             }

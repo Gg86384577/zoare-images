@@ -20,7 +20,7 @@ export function formulas({ cost = 300 } = {}) {
     costs: COSTS, at, price: base.price, plat: fin ? { title: `在${p.name}賣`, text: platSay(p, fin), price: fin.price } : null,
     lines: [["進貨價", nt(at)], [`${src.name}套「${f.name}」`, opText(f)], ["收尾數", ROUNDS[f.round]?.name || ROUNDS.none.name]].map(([k, v]) => ({ k, v })),
     title: `${s.formulas.length} 個公式`, sub: `右邊是進貨價 ${nt(at)} 套上去的樣子`,
-    rows: s.formulas.map((x) => { const r = applyFormula(x, { cost: at }); return { id: x.id, op: opOf(x), name: x.name, text: `${formulaText(x)}${x.minProfit ? `，至少賺 ${nt(x.minProfit)}` : ""}`, used: usedSay(s.sources.filter((y) => y.formulaId === x.id)), price: r.price, gain: gain(r, false) }; }),
+    rows: s.formulas.map((x) => { const r = applyFormula(x, { cost: at }); return { id: x.id, op: opOf(x), name: x.name, text: phrase(`${formulaText(x)}${x.minProfit ? `，至少賺 ${nt(x.minProfit)}` : ""}`), used: phrase(usedSay(s.sources.filter((y) => y.formulaId === x.id))), price: r.price, gain: gain(r, false) }; }),
     table: ps.length ? { plats: ps.map((x) => ({ ...plat(x), paid: !!(x.feePct || x.feeFix) })), rows: s.sources.map((x) => { const y = getFormula(x.formulaId); return { id: x.id, name: x.name, formula: y.name, cells: ps.map((z) => { const r = applyFormula(y, { cost: at, platform: z }); return { price: ntNum(r.price), gain: gainSay(r), warn: !!r.warn, bad: r.profit <= 0 }; }) }; }) } : null,
     off: s.platforms.filter((x) => !x.on).map(plat),
   };

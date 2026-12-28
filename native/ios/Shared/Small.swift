@@ -35,7 +35,7 @@ struct Sheet<C: View, F: View>: View {
     private var plain: Bool { F.self == EmptyView.self }
     @ViewBuilder private var name: some View { if Here.mall { Word17(text: title, size: 20, tall: 28).lineLimit(1).minimumScaleFactor(0.8) } else { Text(title).ming(22) } }
     var body: some View {
-        page.overlay(alignment: .bottom) { ToastView(up: 14 + low).animation(.slap, value: shell.toast) }.hant()
+        page.environment(\.faint, Here.mall ? .ink3 : .ink2).overlay(alignment: .bottom) { ToastView(up: 14 + low).animation(.slap, value: shell.toast) }.hant()
             .presentationDetents([.height(min(tall + low, 640)), .large]).presentationDragIndicator(.visible).milkySheet().folds(stay: stay)
     }
     @ViewBuilder private var page: some View { if plain { scroll } else { scroll.dock { SheetFoot { foot }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { low = $0 } } } }
@@ -55,7 +55,7 @@ extension Sheet where F == EmptyView { init(title: String, stay: Bool = false, @
 /// 面板最下面那一排按鈕
 struct SheetFoot<C: View>: View {
     @ViewBuilder let content: C
-    var body: some View { HStack(spacing: 10) { content }.padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity) }
+    var body: some View { HStack(spacing: 10) { content }.padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8).frame(maxWidth: .infinity).overlay(alignment: .top) { if Here.mall { Hair(color: .ink.opacity(0.12)) } } }
 }
 
 /// 從小工具、連結進來的時候，這張面板自己收起來，才看得到要去的那一頁。stay＝留著：那一頁在它下面等，關掉就看得到

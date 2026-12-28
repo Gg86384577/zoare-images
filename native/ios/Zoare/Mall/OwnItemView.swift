@@ -243,7 +243,7 @@ struct Money: View {
         let edge = RoundedRectangle(cornerRadius: Round.field, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             Text(label).leaded(14, 19.6, .bold).accessibilityHidden(true)
-            HStack(spacing: 8) { TextField("0", text: $text).digits($text).font(.fat(28)).keyboardType(.numberPad).focused($here).accessibilityLabel(label).accessibilityHint(bad ?? hint); Text("元").leaded(14, 21.7, .bold).foregroundStyle(Color.ink2).accessibilityHidden(true) }
+            HStack(spacing: 8) { TextField("0", text: $text, prompt: Text("0").foregroundStyle(Color.ink2)).digits($text).font(.fat(28)).keyboardType(.numberPad).focused($here).accessibilityLabel(label).accessibilityHint(bad ?? hint); Text("元").leaded(14, 21.7, .bold).foregroundStyle(Color.ink2).accessibilityHidden(true) }
                 .padding(.leading, 14).padding(.trailing, 12).frame(minHeight: 56).background { edge.fill(Color.paper) }.overlay { edge.strokeBorder(bad != nil ? Color.stamp : here ? .ink : .hair2, lineWidth: bad != nil || here ? 2 : 1) }.contentShape(Rectangle()).onTapGesture { here = true }
             if let bad { Wrong(bad).transition(.opacity) } else { Text(hint).remark() }
         }
@@ -260,7 +260,7 @@ struct CountBox: View {
         let text = Binding(get: { typed ?? String(n) }, set: { typed = $0 })
         HStack(spacing: 0) {
             side("minus", n > 0, "少一件") { n = max(0, n - 1) }
-            TextField("0", text: text).digits(text, max: 4).font(.fat(28)).keyboardType(.numberPad).multilineTextAlignment(.center).focused($on).frame(width: 100).accessibilityLabel("庫存幾件")
+            TextField("0", text: text, prompt: Text("0").foregroundStyle(Color.ink2)).digits(text, max: 4).font(.fat(28)).keyboardType(.numberPad).multilineTextAlignment(.center).focused($on).frame(width: 100).accessibilityLabel("庫存幾件")
             side("plus", n < most, "多一件") { n = min(most, n + 1) }
         }
         .background { Capsule().fill(Color.shelf) }.fixedSize().sensoryFeedback(.selection, trigger: n)

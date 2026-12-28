@@ -119,26 +119,29 @@ private struct MergeSheet: View {
     @State private var done = false
     var body: some View {
         Sheet(title: m.title, stay: true) {          // 小工具、連結不能把它收掉：收掉等於替他答了「先不要合」
-            VStack(spacing: 0) { side(m.from); Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink2).padding(.vertical, 2).accessibilityHidden(true); side(m.to) }
-            Text(m.text).font(.body)
-            Text(m.note).font(.note).foregroundStyle(Color.ink2)
-            if let why { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
-            HStack(spacing: 10) {
-                Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)).disabled(busy)
-                Button { go() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(m.yes) } }.buttonStyle(ZoButton(kind: .ink, wide: true)).disabled(busy)
+            VStack(spacing: 0) { side(m.from); Hair(color: .ink.opacity(0.12)); side(m.to) }.padding(.horizontal, 16).background { box.fill(Color.ink.opacity(0.055)) }
+            Text(m.text).leaded(15, 24).fixedSize(horizontal: false, vertical: true)
+            Text(m.note).remark()
+            if let why {
+                HStack(alignment: .top, spacing: 9) { Image(systemName: "exclamationmark.triangle").font(.system(size: 15, weight: .medium)).frame(width: 19, height: 19).accessibilityHidden(true); Text(why).leaded(12, 18.6, .semibold).fixedSize(horizontal: false, vertical: true) }
+                    .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background { box.fill(shell.theme["alt"].soft) }
             }
+        } foot: {
+            Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)).disabled(busy)
+            Button { go() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(m.yes) } }.buttonStyle(ZoButton(kind: .ink, wide: true)).disabled(busy)
         }
         .interactiveDismissDisabled(busy)
         .onDisappear { if !done { Task { await shell.act("joinSkip") } } }
     }
     private func side(_ s: JoinStep.Side) -> some View {
         HStack(spacing: 12) {
-            WayMark(way: s.way, size: 24)
-            VStack(alignment: .leading, spacing: 2) { Text(s.name).ming(18, .headline); Text(s.note).font(.note).foregroundStyle(Color.ink2) }
+            WayMark(way: s.way, size: 23)
+            VStack(alignment: .leading, spacing: 0) { Word17(text: s.name); Text(s.note).remark() }
             Spacer(minLength: 0)
         }
-        .padding(15).background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }.accessibilityElement(children: .combine)
+        .padding(.vertical, 10).frame(minHeight: 66).accessibilityElement(children: .combine)
     }
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: Round.box, style: .continuous) }
     private func go() {
         busy = true; why = nil; done = true
         Task { let w = await shell.joinGo(); busy = false; if let w { withAnimation(.slap) { why = w; done = false } } }
