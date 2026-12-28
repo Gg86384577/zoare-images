@@ -245,7 +245,7 @@ private struct HomePage: View {
     @ViewBuilder private func wholesale(_ w: Home.Wholesale) -> some View {
         if w.order != nil || !w.pools.isEmpty { Come("mine", show) { t in MineBlock(w: w, sheen: sheen, t: t) } }
         if !w.faces.isEmpty {
-            Headed(title: "找 IP", more: "全部 \(comma(w.total)) 款") { browse(["cat": .str("")]) }
+            Headed(title: "找 IP", more: "全部 \(w.total) 款") { browse(["cat": .str("")]) }
             Come("faces", show) { t in FacesBlock(list: w.faces, t: t) }
         }
         if !w.closing.isEmpty {

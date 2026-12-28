@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
@@ -32,8 +33,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import java.util.Base64
 import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tw.zoare.mall.brain.json
@@ -60,7 +63,10 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
         ready(src, px)?.let { return it }
         if (src.isEmpty()) return null
         busy.incrementAndGet()
-        val im = try { withContext(Dispatchers.IO) { if (src.startsWith("art:")) draw(src, px) else bytes(src)?.let { try { kit.picture(it, px) } catch (_: Exception) { null } } } } finally { busy.decrementAndGet() }
+        val im = try { withContext(Dispatchers.IO) {
+            val from = if (src.startsWith("pic:")) own(src).orEmpty() else src          // 代號：跟大腦拿真的那一張
+            if (from.startsWith("art:")) draw(from, px) else bytes(from, from != src)?.let { try { kit.picture(it, px) } catch (_: Exception) { null } }
+        } } finally { busy.decrementAndGet() }
         if (im != null) keep("$px|$src", im)
         return im
     }
@@ -74,8 +80,8 @@ class Pics(private val kit: Kit, private val own: suspend (String) -> String?) {
     }
     private fun bell(x: Int, y: Int) = exp(-(x * x + y * y) / 2.6)
     /** quiet＝客人附給老闆看的照片：網址裡有鑰匙，拿過就算了，不留在手機裡 */
-    private suspend fun bytes(src: String, quiet: Boolean = false): ByteArray? = when {
-        src.startsWith("pic:") -> own(src)?.takeIf { it.isNotEmpty() && !it.startsWith("pic:") }?.let { bytes(it, true) }
+    private suspend fun bytes(src: String, quiet: Boolean): ByteArray? = when {
+        src.isEmpty() || src.startsWith("pic:") -> null
         src.startsWith("data:") -> try { Base64.getDecoder().decode(src.substringAfter(',')) } catch (_: IllegalArgumentException) { null }
         src.startsWith("https://") -> kit.web(src, quiet)
         src.startsWith("http") -> null
@@ -98,16 +104,27 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.pen(p: ArtPen) {
 }
 val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
 
+/** 沒有照片、讀不到照片的時候放什麼。CARD：店裡的標誌，直接放在格子的底色上｜SHEET：標誌放在一張白紙上｜PAGE：寫「圖片準備中」（商品頁的大圖） */
+enum class Miss { CARD, SHEET, PAGE }
+/** 標誌四邊留多少（網頁版的 .is-miss）：格子寬度的 14% */
+private fun Modifier.logoRim() = layout { m, c ->
+    val e = (c.maxWidth * 0.14f).roundToInt(); val p = m.measure(c.offset(-e * 2, -e * 2)); layout(p.width + e * 2, p.height + e * 2) { p.place(e, e) }
+}
+
 /** 一張商品照。去了背的直接壓在底色上、有一點影子；沒去背的整張放，不切掉任何一邊。
  *  size：大概會畫多大（只決定要縮到多少，不決定排版）；fill＝沒去背的照片填滿格子（會切到邊）；low＝貼著格子的下緣站著；deep＝影子多深；gray＝黑白的（已經收單的）；
- *  wash＝放在格子裡、沒去背的照片：乘上格子的底色，白底就融進格子，看不到一塊白；curve＝照片自己的圓角 */
-@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, wash: Color? = null, mod: Modifier = Modifier, curve: Dp = 0.dp) {
+ *  wash＝放在格子裡、沒去背的照片：乘上格子的底色，白底就融進格子，看不到一塊白；curve＝照片自己的圓角；miss＝沒有照片的時候放什麼 */
+@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, wash: Color? = null, mod: Modifier = Modifier, curve: Dp = 0.dp, miss: Miss = if (wash == null) Miss.SHEET else Miss.CARD) {
     val pics = LocalPics.current; val px = pics.fit(with(LocalDensity.current) { size.roundToPx() })
-    var im by remember(shot.src, px) { mutableStateOf(pics.ready(shot.src, px)) }; var failed by remember(shot.src) { mutableStateOf(false) }; val seen = remember(shot.src, px) { Animatable(if (im == null) 0f else 1f) }
-    LaunchedEffect(shot.src, px) { if (im == null) { im = pics.load(shot.src, px); failed = im == null; seen.animateTo(1f, tween(180)) } }
+    var im by remember(shot.src, px) { mutableStateOf(pics.ready(shot.src, px)) }; var gone by remember(shot.src) { mutableStateOf(false) }; var failed by remember(shot.src) { mutableStateOf(false) }; val seen = remember(shot.src, px) { Animatable(if (im == null) 0f else 1f) }
+    LaunchedEffect(shot.src, px) { if (im == null) {
+        var got = pics.load(shot.src, px); val lost = got == null; if (lost && miss != Miss.PAGE) got = pics.load(shot.spare ?: LOGO, px)          // 讀不到：換備用的那一張
+        gone = lost; im = got; failed = got == null; seen.animateTo(1f, tween(180))
+    } }
     Box(mod.clearAndSetSemantics {}, if (low) Alignment.BottomCenter else Alignment.Center) {
         val one = im
-        if (one != null) {
+        if (one != null && (shot.src == LOGO || gone && shot.spare == null)) Image(one, null, Modifier.fillMaxSize().then(if (miss == Miss.CARD) Modifier else Modifier.background(Paper)).logoRim().alpha(seen.value), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
+        else if (one != null) {
             val how = if (fill && !shot.cut) ContentScale.Crop else ContentScale.Fit
             val shade = if (shadow && shot.cut) remember(one) { pics.shade(shot.src, one) } else null
             Image(one, null, Modifier.fillMaxSize().then(if (shade == null) Modifier else Modifier.drawBehind {
@@ -136,11 +153,11 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
 
 /** 商品格子：淡灰底、圓角，商品整個放進去。tall＝女裝：直的格子，照片放滿 */
 @Composable fun Tile(shot: Shot, side: Dp = 170.dp, pad: Dp = 14.dp, round: Dp = Round.tile, fill: Color = Shelf, tall: Boolean = false, mod: Modifier = Modifier) =
-    Box(mod.aspectRatio(if (tall) 0.74f else 1f).clip(RoundedCornerShape(round)).background(fill)) { Pic(shot, if (tall) side * 1.4f else side, fill = tall, wash = fill, mod = Modifier.fillMaxSize().padding(if (shot.cut) pad else 0.dp)) }
+    Box(mod.aspectRatio(if (tall) 0.74f else 1f).clip(RoundedCornerShape(round)).background(fill)) { Pic(shot, if (tall) side * 1.4f else side, fill = tall, wash = fill, mod = Modifier.fillMaxSize().padding(if (shot.cut) pad else 0.dp), miss = Miss.SHEET) }
 
 /** 訂單、購物車裡的一樣：有照片放照片；會員方案、運費沒有照片，用一個字 */
 @Composable fun MiniTile(mini: Mini, side: Dp = 56.dp, fill: Color = Shelf, round: Dp = Round.badge) = Box(Modifier.size(side).clip(RoundedCornerShape(round)).background(fill).clearAndSetSemantics {}, Alignment.Center) {
-    if (mini.shot != null) Pic(mini.shot, side, shadow = false, wash = fill, mod = Modifier.fillMaxSize().padding(if (mini.shot.cut) side * 0.1f else 0.dp)) else T(mini.word ?: "", ming(side.value * 0.42f), max = 1)
+    if (mini.shot != null) Pic(mini.shot, side, shadow = false, wash = fill, mod = Modifier.fillMaxSize().padding(if (mini.shot.cut) side * 0.1f else 0.dp), miss = Miss.SHEET) else T(mini.word ?: "", ming(side.value * 0.42f), max = 1)
 }
 /** 一排小圖：最多 most 張，後面還有的一律寫 +N（跟一張一樣大）。room＝總共多寬，放不下就一起縮小；rest＝後面還有幾張（沒寫照給的張數算）。跟網頁版 js/shop/order.js 的 PhotoStack 同一個算法 */
 @Composable fun MiniRow(minis: List<Mini>, side: Dp = 56.dp, most: Int = 4, fill: Color = Shelf, mod: Modifier = Modifier, room: Dp = Dp.Infinity, rest: Int? = null) {

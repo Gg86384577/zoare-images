@@ -111,7 +111,7 @@ private struct HelpBody: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        Text(m.ship.note).remark()
+        Clean(m.ship.note).remark()
         Rich(m.ship.coupon).leaded(13, 18.85).foregroundStyle(Color.ink2)
     }
     private func price(_ n: Int) -> some View { Text(nt(n)).font(.slim(15)).frame(minHeight: 22.5).contentTransition(.numericText(value: Double(n))).lineLimit(1).fixedSize() }
@@ -152,7 +152,7 @@ private struct HelpBody: View {
                 } text: { r.text }
             }
         }
-        Text(t.note).remark()
+        Clean(t.note).remark()
         Button(t.go) { shell.go("member") }.buttonStyle(ZoButton(kind: .ghost))
     }
     @ViewBuilder private var contact: some View {

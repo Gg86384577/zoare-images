@@ -47,7 +47,7 @@ struct PickSheet: View {
     var body: some View {
         Load("formulaPick", ["source": .str(source), "listing": .str(listing), "cost": .int(cost)]) { (m: FormulaPick) in
             Sheet(title: m.title) {
-                Text(m.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
+                Clean(m.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 8) { ForEach(m.rows) { r in let on = r.id == m.at; FormulaLine(r: r, on: on) { pick(r, on) } } }
                 Button { dismiss(); later { shell.go("formula", ["id": "new"]) } } label: { IconLink(icon: "plus", text: "新增一個公式").frame(maxWidth: .infinity) }.buttonStyle(.card)
             }

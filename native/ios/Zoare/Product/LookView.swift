@@ -158,7 +158,7 @@ private struct Photos: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) { ForEach(Array(shots.enumerated()), id: \.offset) { i, s in Pic(shot: s, size: 430, shadow: false).containerRelativeFrame(.horizontal).frame(height: tall).id(i) } }.scrollTargetLayout()
+                LazyHStack(spacing: 0) { ForEach(Array(shots.enumerated()), id: \.offset) { i, s in Pic(shot: s, size: 430, shadow: false, miss: .page).containerRelativeFrame(.horizontal).frame(height: tall).id(i) } }.scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging).scrollIndicators(.hidden).scrollPosition(id: $at).scrollDisabled(shots.count < 2).frame(height: tall)
             if shots.count > 1 {

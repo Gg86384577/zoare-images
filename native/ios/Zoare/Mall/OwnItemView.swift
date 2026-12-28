@@ -66,7 +66,7 @@ private struct OwnPage: View {
                 if pic != .none { UnderLink("不用照片", size: 15, line: .dark) { let old = pic; withAnimation(.slap) { pic = .none }; shell.say("照片拿掉了", icon: "trash", action: "復原") { withAnimation(.slap) { pic = old } } }.padding(.leading, 4) }
             }
             .padding(.top, 12)
-            Text(it.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+            Clean(it.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
         } rest: {
             Part(title: "賣多少") {
                 FieldBox(label: "商品名稱", place: "例：手縫毛線小熊", text: text(\.name, "name"), hint: "客人會看到的名字", bad: bad("name"), max: it.max.name).focused($typing, equals: "name").submitLabel(.done).id("name")
@@ -137,7 +137,7 @@ private struct OwnPage: View {
         VStack(alignment: .leading, spacing: 6) {
             FieldBox(label: "多久會寄出", place: "例：3 天內", text: $d.shipText, max: it.max.ship).focused($typing, equals: "shipText").submitLabel(.done)
             Flow(gap: 6, line: 0) { ForEach(d.kind == "pre" ? it.ships.pre : it.ships.now, id: \.self) { t in Chip(text: t, icon: nil, on: d.shipText == t) { d.shipText = t } } }.padding(.vertical, -5)
-            Text(s.ship).remark().fixedSize(horizontal: false, vertical: true)
+            Clean(s.ship).remark().fixedSize(horizontal: false, vertical: true)
         }
     }
     @ViewBuilder private var stock: some View {
@@ -199,7 +199,7 @@ private struct OwnPage: View {
     @ViewBuilder private func size(_ s: OwnSay) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Seg(list: [.init(id: "box", name: "一般商品"), .init(id: "wear", name: "衣服")], at: d.wear ? "wear" : "box") { k in withAnimation(.glide) { d.wear = k == "wear" } }
-            if !s.keep.isEmpty { Text(s.keep).remark().fixedSize(horizontal: false, vertical: true) }
+            if !s.keep.isEmpty { Clean(s.keep).remark().fixedSize(horizontal: false, vertical: true) }
         }
         SizeFields(wear: d.wear, sizes: d.sizes, typed: $spec)
         FieldBox(label: "材質", place: "例：棉、毛線", text: $d.material, hint: "客人會在店面和文案看到", max: it.max.material).focused($typing, equals: "material").submitLabel(.done)
@@ -280,7 +280,7 @@ struct AskFormula: View {
     var body: some View {
         Load("formulaPick", ["source": "", "listing": "", "cost": .int(cost)]) { (m: FormulaPick) in
             Sheet(title: m.title) {
-                Text(m.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
+                Clean(m.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 8) { ForEach(m.rows) { r in FormulaLine(r: r, on: false) { pick(r) } } }
                 Button { dismiss(); later { shell.go("formula", ["id": "new"]) } } label: { IconLink(icon: "plus", text: "新增一個公式").frame(maxWidth: .infinity) }.buttonStyle(.card)
             }

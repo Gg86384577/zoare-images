@@ -25,7 +25,7 @@ private struct MeBody: View {
     var body: some View {
         Paged(title: "我的", page: "alt") {
             if let n = m.notes { board(n) }
-            HStack(spacing: 10) { Text("湊單狀況").topic().accessibilityAddTraits(.isHeader); Spacer(minLength: 0); if m.any { UnderLink(m.all, line: .dark) { shell.go("pools") } } }.frame(minHeight: 44).padding(.top, 14)
+            HStack(spacing: 10) { Text("湊單狀況").topic().accessibilityAddTraits(.isHeader); Spacer(minLength: 0); UnderLink(m.all, line: .dark) { shell.go("pools") } }.frame(minHeight: 44).padding(.top, 14)
             goods
         } rest: {
             if !m.ships.isEmpty { ships.id("s1") }
@@ -225,7 +225,7 @@ struct PassTicket: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(p.who).leaded(13, 18.85).foregroundStyle(soft)
                         Word17(text: p.name, size: 25, tall: 32.5)
-                        Text(p.rule).leaded(13, 18.85).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
+                        Clean(p.rule).leaded(13, 18.85).foregroundStyle(soft).fixedSize(horizontal: false, vertical: true)
                         HStack(alignment: .bottom, spacing: Room.slim ? 11 : 16) {
                             stat("國內運費券") { Text("\(p.dom)").leaded(.fat, 24, 19.2) }
                             stat("國際運費券") { Text("\(p.intl)").leaded(.fat, 24, 19.2) }
@@ -234,7 +234,7 @@ struct PassTicket: View {
                         .padding(.top, 14)
                     }
                     .padding(EdgeInsets(top: 18, leading: Room.slim ? 16 : 18, bottom: 16, trailing: 10))
-                    if !p.more.isEmpty { VStack(alignment: .leading, spacing: 0) { Hair(color: vip ? Color(hex: "#6b6661") : .ink.opacity(0.14)); Text(p.more).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true).padding(.top, 11).padding(.bottom, 14) }.padding(.leading, 18).padding(.trailing, 14) }
+                    if !p.more.isEmpty { VStack(alignment: .leading, spacing: 0) { Hair(color: vip ? Color(hex: "#6b6661") : .ink.opacity(0.14)); Clean(p.more).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true).padding(.top, 11).padding(.bottom, 14) }.padding(.leading, 18).padding(.trailing, 14) }
                 }
                 .multilineTextAlignment(.leading)
             } side: {

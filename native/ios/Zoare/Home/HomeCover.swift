@@ -403,5 +403,5 @@ private struct Talk: View {
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-    private var button: some View { Button(action: run) { Text(g.label).padding(.horizontal, women ? 0 : 2) }.buttonStyle(ZoButton(kind: .ink, tall: true)).fixedSize() }
+    private var button: some View { Button(action: run) { Text(g.label) }.buttonStyle(ZoButton(kind: .ink, tall: true, edge: women ? 24 : 26)).fixedSize() }
 }

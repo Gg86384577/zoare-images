@@ -41,7 +41,7 @@ struct StorefrontView: View {
         .crispTop().scrollDismissesKeyboard(.immediately).background { VStack(spacing: 0) { Color.shelf; sk.id == "cute" ? Color.white : sk.bg }.ignoresSafeArea() }
         .dock(float: true) {
             FloatOne { HStack(spacing: 10) {
-                Button { shell.go("decorate") } label: { Label("改裝潢", systemImage: "pencil") }.buttonStyle(ZoButton(kind: .ghost, tall: true, edge: 18)).fixedSize()
+                Button { shell.go("decorate") } label: { Label("改裝潢", systemImage: "pencil") }.buttonStyle(ZoButton(kind: .ghost, tall: true)).fixedSize()
                 Button { panel = .share } label: { Label("分享給客人", systemImage: "square.and.arrow.up") }.buttonStyle(.inkTall)
             } }
         }

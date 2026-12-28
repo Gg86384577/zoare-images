@@ -22,7 +22,7 @@ private struct EmptyCart: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         Paged(title: "購物車", page: m.pg, big: m.empty?.title, size: 30) {
-            Text(m.empty?.text ?? "").leaded(15, 24).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
+            Clean(m.empty?.text ?? "").leaded(15, 24).fixedSize(horizontal: false, vertical: true).padding(.top, 16)
             if let u = m.unseen { NoteBox(text: u, icon: "wifi.exclamationmark", fill: .paper.opacity(0.7)).padding(.top, 16) }
             HStack(spacing: 18) {
                 Button("去逛逛") { shell.toTab("browse") }.buttonStyle(ZoButton(kind: .ink, tall: true))

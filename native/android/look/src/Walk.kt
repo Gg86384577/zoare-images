@@ -81,18 +81,19 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
         if (tall) { val off = b.center.y - (if (roof > 130) (roof * K + low - 110 * K) / 2 else area.top + area.height * 0.45f); if (b.top < roof * K || b.bottom > low - (if (edges.keys.value > 0) 90 else 200) * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
         t.waitForIdle()
     }
+    /** 這一頁往下捲這麼多（負的往上） */
+    fun pan(dp: Int) { val list = t.onAllNodes(SemanticsMatcher("可以上下捲的") { it.layoutInfo.isPlaced && it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }).fetchSemanticsNodes(false).maxByOrNull { it.size.height } ?: throw Off("這一頁不能捲"); t.runOnUiThread { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, dp * K) }; t.waitForIdle() }
     /** 從這裡一路捲到最下面，看過的字全部收起來（長長的清單，還沒捲到的不會先畫出來） */
     fun sweep(): Set<String> {
         val seen = LinkedHashSet<String>()
         repeat(20) {
-            val before = whole(); seen += before; val list = t.onAllNodes(SemanticsMatcher("可以上下捲的") { it.layoutInfo.isPlaced && it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }).fetchSemanticsNodes(false).maxByOrNull { it.size.height } ?: throw Off("這一頁不能捲")
-            t.runOnUiThread { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, 480 * K) }; t.waitForIdle(); if (whole() == before) return seen
+            val before = whole(); seen += before; pan(480); if (whole() == before) return seen
         }
         return seen
     }
     /** 往下捲，捲到看得到 s 為止 */
     fun reach(s: String) {
-        repeat(40) { if (has(s)) return; val list = t.onAllNodes(SemanticsMatcher("可以上下捲的") { it.layoutInfo.isPlaced && it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }).fetchSemanticsNodes(false).maxByOrNull { it.size.height } ?: throw Off("這一頁不能捲"); t.runOnUiThread { list.config[SemanticsActions.ScrollBy].action?.invoke(0f, 240 * K) }; t.waitForIdle() }
+        repeat(40) { if (has(s)) return; pan(240) }
         throw Off("捲到最下面，還是沒有「$s」。畫面上寫的：${all().joinToString("｜").take(900)}")
     }
     private fun SemanticsNode.unclippedBounds() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
@@ -142,6 +143,8 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     /** 跳出來的那句話沒有碰到這幾顆按鈕 */
     fun clear(said: String, vararg keys: String) { val a = node(said, 0, true).unclippedBounds(); for (k in keys) { val b = node(k, 0, true).unclippedBounds(); if (a.bottom > b.top && a.top < b.bottom) throw Off("跳出來的「$said」蓋住「$k」（${(a.top / K).toInt()}～${(a.bottom / K).toInt()} 和 ${(b.top / K).toInt()}～${(b.bottom / K).toInt()}）") } }
     fun pic(name: String) { System.getProperty("pics")?.let { pass(600); shot(File(it, "$name.png")) } }
+    /** 這一頁從上往下拍 n 張，拍完回到最上面 */
+    fun pics(name: String, n: Int, step: Int = 640) { if (System.getProperty("pics") == null) return; for (i in 1..n) { pic("$name-$i"); if (i < n) pan(step) }; pan(-step * n) }
     fun shot(f: File) { val im = t.captureToImage(); f.writeBytes(Image.makeFromBitmap(im.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     fun check(ok: Boolean, what: String) { if (!ok) throw Off("$what。畫面上寫的：${all().joinToString("｜").take(900)}") }
     fun go(name: String, vararg p: Pair<String, Any?>) { t.runOnUiThread { shell.go(name, argsOf(*p)) }; until("「$name」沒有打開") { (shell.path.lastOrNull()?.name ?: shell.tab) == name } }

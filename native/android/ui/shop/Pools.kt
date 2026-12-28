@@ -37,7 +37,7 @@ import tw.zoare.mall.brain.argsOf
             if (i < m.kpis.lastIndex) Box(Modifier.size(1.dp, 43.dp).background(Ink.copy(alpha = 0.14f)))
         } }
     }) {
-        m.none?.let { n -> Part(m.mineTitle) { Panel0(pad = 18.dp, gap = 12.dp) { T(n.title, ming(17)); T(n.text, tBody, Ink2); Btn("去逛逛", Kind.GHOST) { shell.toTab("browse") } } } }
+        m.none?.let { n -> Part(m.mineTitle, sub = m.mineSub) { Panel0(pad = 18.dp, gap = 12.dp) { T(n.title, ming(17)); T(n.text, tBody, Ink2); Btn("去逛逛", Kind.GHOST) { shell.toTab("browse") } } } }
         m.parts.forEachIndexed { i, p -> key(p.id) { Part(p.title, sub = p.sub, mod = Modifier.spot("s${i + 1}")) { when (p.id) {
             // 還沒有人付款的矮矮一列、少量的兩個一排，其他一組一列
             "zero" -> Column(Modifier.fillMaxWidth().offset(y = (-6).dp)) { p.list.forEachIndexed { k, g -> key(g.id) { if (k > 0) Hair(); ZeroRow(g) { open(g) } } } }

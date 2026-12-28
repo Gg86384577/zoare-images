@@ -45,7 +45,7 @@ struct FormulasView: View {
             HStack(spacing: 12) { Word17(text: "售價"); Spacer(minLength: 0); Yen(m.price, 40, sign: 14) }.frame(minHeight: 73).accessibilityElement(children: .combine)
             if let p = m.plat {
                 Hair(color: .hair2)
-                HStack(spacing: 12) { VStack(alignment: .leading, spacing: 4) { Text(p.title).leaded(14, 19.6, .bold); Text(p.text).remark().fixedSize(horizontal: false, vertical: true) }; Spacer(minLength: 0); Yen(p.price, 24) }.padding(.vertical, 14).accessibilityElement(children: .combine)
+                HStack(spacing: 12) { VStack(alignment: .leading, spacing: 4) { Text(p.title).leaded(14, 19.6, .bold); Clean(p.text).remark().fixedSize(horizontal: false, vertical: true) }; Spacer(minLength: 0); Yen(p.price, 24) }.padding(.vertical, 14).accessibilityElement(children: .combine)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 8).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.shelf) }

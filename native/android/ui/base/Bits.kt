@@ -75,9 +75,15 @@ import kotlin.math.roundToInt
 @Composable fun T(s: String, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) =
     T(AnnotatedString(s), style, color, mod, max, align, shrink, under, strike)
 @Composable fun T(s: AnnotatedString, style: TextStyle = tWord, color: Color = Color.Unspecified, mod: Modifier = Modifier, max: Int = Int.MAX_VALUE, align: TextAlign? = null, shrink: Float = 1f, under: Boolean = false, strike: Boolean = false) {
-    val text = if ('–' in s.text) AnnotatedString(s.text.replace("–", "\u2060–\u2060")).takeIf { s == AnnotatedString(s.text) } ?: s else s
+    val text = (if ('–' in s.text) AnnotatedString(s.text.replace("–", "\u2060–\u2060")).takeIf { s == AnnotatedString(s.text) } ?: s else s).let { if (max == Int.MAX_VALUE) twoLast(it) else it }
     val how = style.copy(color = if (color == Color.Unspecified) LocalTint.current else color, textAlign = align ?: style.textAlign, textDecoration = if (under) TextDecoration.Underline else if (strike) TextDecoration.LineThrough else null)
-    BasicText(text, if (s.text.any { it == '\u2060' || it == '\u200b' }) mod.semantics { contentDescription = bare(s.text) } else mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
+    BasicText(text, if (text.text.any { it == '\u2060' || it == '\u200b' }) mod.semantics { contentDescription = bare(s.text) } else mod, how, maxLines = max, overflow = TextOverflow.Ellipsis, autoSize = if (shrink < 1f) TextAutoSize.StepBased(style.fontSize * shrink, style.fontSize, 0.5.sp) else null)
+}
+private fun han(c: Char) = c in '\u3400'..'\u9fff'
+/** 長句的最後一行不要只剩一個字：最後兩個字黏在一起，要換行就一起換（網頁版的 text-wrap: pretty） */
+private fun twoLast(s: AnnotatedString): AnnotatedString {
+    val b = if (s.length < 14) 0 else s.text.indexOfLast { han(it) }; if (b < 1 || !han(s.text[b - 1])) return s
+    return buildAnnotatedString { append(s.subSequence(0, b)); append('\u2060'); append(s.subSequence(b, s.length)) }
 }
 /** 大數字的上下留白很多：排版的時候只佔 .8 倍字高（網頁版 .fat 的行高） */
 fun Modifier.digits(size: Number) = slot(size.toFloat() * 0.8f)
@@ -135,7 +141,7 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
     val shape = CircleShape; val ink = if (!on || busy) Ink3 else if (kind == Kind.INK || kind == Kind.STAMP) Paper else Ink; val go = buzz()
     val fill = if (kind == Kind.GHOST) Color.Transparent else if (!on || busy) Ink.copy(alpha = 0.055f) else when (kind) { Kind.INK -> Ink; Kind.LINE -> LineGreen; Kind.STAMP -> StampRed; else -> back }
     CompositionLocalProvider(LocalTint provides ink) {
-        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 52.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = edge ?: if (tall) 24.dp else if (small) 16.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
+        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 52.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = edge ?: if (small) 16.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (busy) Spin(16) else if (icon != null) Ico(icon, 19, line = 1.8f)
             T(text, (if (tall) tWord.sized(16.sp) else if (small) tName else tWord).bold, max = 1, shrink = 0.8f); if (tail != null) Ico(tail, 19, line = 1.8f)

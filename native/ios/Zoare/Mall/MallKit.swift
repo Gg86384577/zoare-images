@@ -93,7 +93,7 @@ struct SellGuide: View {
             Intro(title: "怎麼開始賣", text: "向 ZOARÉ 叫過的貨，才能放進你的商城。")
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                    HStack(alignment: .top, spacing: 14) { Num(n: i + 1, size: 32, word: 15).padding(.top, 2); VStack(alignment: .leading, spacing: 0) { Word17(text: s.title); Text(s.text).remark() }.fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
+                    HStack(alignment: .top, spacing: 14) { Num(n: i + 1, size: 32, word: 15).padding(.top, 2); VStack(alignment: .leading, spacing: 0) { Word17(text: s.title); Clean(s.text).remark() }.fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
                 }
             }
             VStack(spacing: 6) {

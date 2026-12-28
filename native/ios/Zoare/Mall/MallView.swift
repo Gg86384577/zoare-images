@@ -48,7 +48,7 @@ struct GateView: View {
                     ForEach(g.what, id: \.title) { x in
                         HStack(alignment: .top, spacing: 14) {
                             Image(systemName: Self.icons[x.icon] ?? "checkmark").font(.system(size: 16, weight: .medium)).frame(width: 40, height: 40).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.shelf) }
-                            VStack(alignment: .leading, spacing: 0) { Word17(text: x.title); Text(x.text).remark() }.fixedSize(horizontal: false, vertical: true)
+                            VStack(alignment: .leading, spacing: 0) { Word17(text: x.title); Clean(x.text).remark() }.fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
                     }

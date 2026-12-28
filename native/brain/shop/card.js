@@ -28,7 +28,9 @@ export function light(src) {
 }
 /** 網址不能到處留的照片（後台的，裡面有老闆的鑰匙）：一樣只給代號 */
 export const hide = (name, src) => { const ref = `pic:${name}`; held.set(ref, src); return ref; };
-export const picture = ({ ref }) => ({ src: held.get(ref) || "" });
+/** 不一定用得到的圖：先給代號，手機真的來拿才畫 */
+export const later = (name, make) => { const ref = `pic:${name}`; if (!held.has(ref)) held.set(ref, make); return ref; };
+export const picture = ({ ref }) => { const x = held.get(ref); return { src: (typeof x === "function" ? x() : x) || "" }; };
 
 /** 照片：src 圖檔、cut 去了背（直接壓在底色上、有影子）、r 寬高比、pg 放在哪一頁的顏色最清楚 */
 export const shot = (item) => ({ src: light(artSrc(shotSrc(item) || "")), cut: hasCut(item), r: Math.round(shotRatio(item) * 1000) / 1000, pg: pageOf(item) });

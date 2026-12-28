@@ -97,7 +97,7 @@ suspend fun Page0.lead(id: String) { spots[id]?.let { scroll.animateScrollTo((it
 @Composable private fun Photos(shots: List<Shot>, tall: Dp) {
     val at = rememberPagerState { shots.size }; var big by remember { mutableStateOf(false) }; Tick(at.settledPage)
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "商品照片，共 ${shots.size} 張"; role = Role.Image }) {
-        HorizontalPager(at, Modifier.fillMaxWidth().height(tall).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "放大看") { big = true }, key = { it }) { i -> Pic(shots[i], 430.dp, shadow = false, mod = Modifier.fillMaxSize()) }
+        HorizontalPager(at, Modifier.fillMaxWidth().height(tall).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "放大看") { big = true }, key = { it }) { i -> Pic(shots[i], 430.dp, shadow = false, mod = Modifier.fillMaxSize(), miss = Miss.PAGE) }
         if (shots.size > 1) Row(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 13.dp).clearAndSetSemantics {}, Arrangement.spacedBy(6.dp)) { for (i in 0 until minOf(shots.size, 12)) { val on = i == at.currentPage; val w by animateDpAsState(if (on) 18.dp else 6.dp, slap(), label = "dot"); Box(Modifier.size(w, 6.dp).background(LocalTint.current.copy(alpha = if (on) 0.9f else 0.28f), CircleShape)) } }
     }
     if (big) Loupe(shots, at.currentPage) { big = false }

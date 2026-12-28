@@ -56,7 +56,7 @@ fun fine(size: Number, tall: Number) = tNote.medium.sized(size.toFloat().sp).cop
         HorizontalPager(at, Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "放大看") { big = true }, key = { it }) { i ->
             val s = shots[i]; val far = { abs((at.currentPage - i) + at.currentPageOffsetFraction).coerceAtMost(1f) }; val low = if (shots.size > 1 || s.cut) 36.dp else 24.dp
             Box(Modifier.fillMaxSize().padding(horizontal = if (s.cut) 32.dp else 28.dp).padding(top = 4.dp, bottom = low).graphicsLayer { val d = far(); scaleX = 1 - d * 0.1f; scaleY = scaleX; alpha = 1 - d * 0.4f }) {
-                if (s.cut) Pic(s, 420.dp, mod = Modifier.fillMaxSize()) else Pic(s, 420.dp, shadow = false, mod = Modifier.fillMaxSize().round(Paper).padding(8.dp))
+                if (s.cut) Pic(s, 420.dp, mod = Modifier.fillMaxSize(), miss = Miss.PAGE) else Pic(s, 420.dp, shadow = false, mod = Modifier.fillMaxSize().round(Paper).padding(8.dp), miss = Miss.PAGE)
             }
         }
         if (shots.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 15.dp).clearAndSetSemantics {}, Arrangement.spacedBy(6.dp)) {
@@ -81,7 +81,7 @@ fun fine(size: Number, tall: Number) = tNote.medium.sized(size.toFloat().sp).cop
             if (from > 0f) scope.launch { zoom.animateTo(1f, slap()) }
         } }
         .draggable(rememberDraggableState { d -> scope.launch { pull.snapTo(maxOf(0f, pull.value + d)) } }, Orientation.Vertical, onDragStopped = { v -> if (pull.value > tall * 0.14f || v > 1800) close() else scope.launch { pull.animateTo(0f, slap()) } })) {
-        HorizontalPager(at, Modifier.fillMaxSize(), key = { it }) { i -> Pic(shots[i], 900.dp, shadow = false, mod = Modifier.fillMaxSize().padding(12.dp).graphicsLayer { val z = if (i == at.currentPage) zoom.value else 1f; scaleX = z; scaleY = z }) }
+        HorizontalPager(at, Modifier.fillMaxSize(), key = { it }) { i -> Pic(shots[i], 900.dp, shadow = false, miss = Miss.PAGE, mod = Modifier.fillMaxSize().padding(12.dp).graphicsLayer { val z = if (i == at.currentPage) zoom.value else 1f; scaleX = z; scaleY = z }) }
         if (shots.size > 1) T("${at.currentPage + 1}／${shots.size}", tNote.semi, Ink2, Modifier.align(Alignment.BottomCenter).padding(bottom = edge.bottom + 24.dp))
         RoundIcon("x", "關閉", Modifier.align(Alignment.TopEnd).padding(top = edge.top + 8.dp, end = 16.dp), 46.dp) { close() }
     }

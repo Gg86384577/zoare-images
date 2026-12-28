@@ -4,7 +4,7 @@
 // 樣式在 css/home.css；寫什麼字在 data/front.js、data/cardline.js。
 import { html } from "../core/dom.js";
 import { nt } from "../core/format.js";
-import { Shot, hasCut } from "../core/shot.js";
+import { Shot, hasCut, noBroken } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { priceOf, vipSave, dgLimitText, dgState, badgeOf } from "../data/rules.js";
 import { listName, dgWhat } from "../data/front.js";
@@ -72,7 +72,7 @@ export function Dress(item, { tier = tierNow(), eager = false } = {}) {
   let img;
   const { dots, more } = clothDots(item.colors), vip = tier !== "vip" && !item.quote && vipSave(item) > 0;
   return html`<button class="hm-dr" type="button" data-id=${item.id} aria-label=${`${item.name}，${item.quote ? "私訊報價" : nt(priceOf(item, tier))}`} @click=${() => openItem(item, img)}>
-    <img src=${item.img} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }}>
+    <img src=${item.img} alt="" loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }} @error=${noBroken(item)}>
     <b class="clamp-2">${soft(listName(item))}</b>
     <span class="hm-dp">${item.quote ? html`<strong class="is-ask">私訊報價</strong>` : html`<strong><small>NT$</small>${nt(priceOf(item, tier)).slice(3)}</strong>${vip ? html`<em>VIP ${nt(priceOf(item, "vip"))}</em>` : null}`}</span>
     <span class="hm-dc">${dots.length ? html`<i>${dots.map((c) => html`<u style=${`background:${c}`}></u>`)}</i>` : null}${more ? html`<span>${dots.length ? `＋${more} 色` : `${more} 色`}</span>` : null}<span>${sizesText(item.sizes)}</span></span>

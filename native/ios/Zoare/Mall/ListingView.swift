@@ -53,7 +53,7 @@ struct ListingView: View {
             Nameplate(text: it.title, size: CGFloat(it.big), line: 1.32).accessibilityAddTraits(.isHeader)
             Flow(gap: 10, line: 4, middle: true) { Badge(mark: it.tag); ForEach(it.by, id: \.self) { Text($0).leaded(13, 19.5).foregroundStyle(Color.ink2) } }.padding(.top, 8)
             HStack(alignment: .bottom, spacing: 12) { VStack(alignment: .leading, spacing: 6) { Text("你的售價").remark(); Yen(it.price, 46 * Yen.k(it.price), sign: 15) }.accessibilityElement(children: .combine); Spacer(minLength: 0); GainChip(g: it.gain, big: true) }.padding(.top, 22).padding(.bottom, 10)
-            Text(it.sub).remark().fixedSize(horizontal: false, vertical: true)
+            Clean(it.sub).remark().fixedSize(horizontal: false, vertical: true)
             if let w = it.warn { Text(w).leaded(13, 18.85, .bold).foregroundStyle(Color.stamp).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
             if let p = it.paused {
                 VStack(spacing: 8) {
@@ -142,7 +142,7 @@ struct ListingView: View {
             if let c = it.chart { SizeGrid(t: c) }
             if let s = it.size { SizePart(s: s) }
             if let n = it.none { NoteBox(text: n, icon: "info.circle", bold: false) }
-            Text(it.sizeText).remark().fixedSize(horizontal: false, vertical: true)
+            Clean(it.sizeText).remark().fixedSize(horizontal: false, vertical: true)
             if !it.edit.isEmpty { Button { if it.own { shell.go("ownitem", ["id": .str(it.item)]) } else { panel = .measure } } label: { Label(it.edit, systemImage: it.own || it.measured ? "square.and.pencil" : "plus") }.buttonStyle(.softWide) }
         }
     }
@@ -176,7 +176,7 @@ struct ListingView: View {
             .clipShape(RoundedRectangle(cornerRadius: Round.box, style: .continuous)).accessibilityElement(children: .ignore).accessibilityLabel("開團圖示意：商品圖下面印著你的店名")
             VStack(alignment: .leading, spacing: 8) {
                 Text(p.head).leaded(12, 16.2, .bold).padding(.horizontal, 8).padding(.vertical, 3).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(Color.shelf) }
-                Text(p.text).remark().fixedSize(horizontal: false, vertical: true)
+                Clean(p.text).remark().fixedSize(horizontal: false, vertical: true)
                 if let u = p.url.flatMap(URL.init(string:)) { Link(p.open, destination: u).buttonStyle(ZoButton(kind: p.can ? .ink : .ghost)) } else { Text(p.soon).leaded(13, 18.85, .bold).fixedSize(horizontal: false, vertical: true) }
                 if let t = p.more { Button { shell.go("member") } label: { GoText(t).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }
             }

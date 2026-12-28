@@ -166,7 +166,7 @@ private struct Dial: View {
             }
             .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 14).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.shelf) }
             .overlay { RoundedRectangle(cornerRadius: Round.box, style: .continuous).strokeBorder(Color.stamp, lineWidth: bad == nil ? 0 : 2) }
-            if let bad { Wrong(bad) } else { Text(it.say).remark().fixedSize(horizontal: false, vertical: true) }
+            if let bad { Wrong(bad) } else { Clean(it.say).remark().fixedSize(horizontal: false, vertical: true) }
         }
         .sensoryFeedback(.selection, trigger: it.value)
     }

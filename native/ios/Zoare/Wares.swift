@@ -24,7 +24,13 @@ struct Clean: View {
     init(_ s: String) { self.s = s }
     var body: some View { Text(firm(s)).accessibilityLabel(bare(s)) }
 }
-private func firm(_ s: String) -> String { s.replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}") }
+private func firm(_ s: String) -> String { twoLast(s.replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}")) }
+/// 長句的最後一行不要只剩一個字：最後兩個字黏在一起，要換行就一起換（網頁版的 text-wrap: pretty）
+private func twoLast(_ s: String) -> String {
+    let han: (Character) -> Bool = { ("\u{3400}"..."\u{9fff}").contains($0) }
+    guard s.count >= 14, let b = s.lastIndex(where: han), b > s.startIndex, han(s[s.index(before: b)]) else { return s }
+    return s[..<b] + "\u{2060}" + s[b...]
+}
 /// 同上，裡面的 **…** 是粗的
 struct Rich: View {
     let s: String
@@ -121,7 +127,7 @@ struct DressCard: View {
         CardLink(card: card, spot: spot) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.cloth.aspectRatio(0.75, contentMode: .fit).fixedSize(horizontal: false, vertical: true)
-                    .overlay { Pic(shot: card.shot, size: 236) }
+                    .overlay { Pic(shot: card.shot, size: 236, miss: .card) }
                     .overlay(alignment: .topTrailing) { FavDot(on: card.fav) }
                     .zoomFrom("\(spot)/\(card.id)")
                 VStack(alignment: .leading, spacing: 0) {

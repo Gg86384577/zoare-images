@@ -25,7 +25,7 @@ struct Pools: Decodable, Equatable {
     struct Kpi: Decodable, Equatable { var n: Int, label: String, unit: String }
     struct One: Decodable, Equatable, Identifiable { var id: String, name: String, pct: Int, full: Bool, small: Bool, n: String, state: String?, wait: Bool, shots: [Shot] }
     struct Bunch: Decodable, Equatable, Identifiable { var id: String, title: String, sub: String, list: [One] }
-    var why: String, steps: [Step], kpis: [Kpi], none: Words?, mineTitle: String, parts: [Bunch]
+    var why: String, steps: [Step], kpis: [Kpi], none: Words?, mineTitle: String, mineSub: String, parts: [Bunch]
 }
 struct PoolSheet: Decodable, Equatable {
     struct Item: Decodable, Equatable, Identifiable { var id: String, name: String, unit: String, n: Int, shot: Shot }

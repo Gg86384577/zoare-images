@@ -22,6 +22,13 @@ internal val LIVES = listOf(
         server("/__who?name=" + java.net.URLEncoder.encode("王小明", "UTF-8")); since(); tap("使用 Google 登入"); see("以前用 LINE 買過嗎？", secs = 60); lap("按登入到進得來"); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); home()
         for ((z, w) in listOf("女裝批發" to "找衣服、款式", "各國代購" to "找商品、品牌", "IP批發" to "找商品、IP")) { since(); tap(z); see(w, "看商品", secs = 20); lap(z) }
     },
+    // 剛註冊、什麼都還沒買：每一頁都要說得出話，不是一片白
+    Trip("連線：新客人") {
+        home(); pics("home", 5); reach("第一次來？"); pan(-9000); tap("女裝批發"); see("找衣服、款式"); pics("homew", 4); tap("各國代購"); see("找商品、品牌"); pics("homed", 4); tap("IP批發"); see("找商品、IP")
+        tap("購物車"); see("購物車還是空的", "去逛逛", "大家最近在買"); pics("cart", 2); tap("我的"); see("你還沒有訂單", "非會員", "全部訂單 0 張"); pics("me", 4); tap("我的商城"); see("VIP 才能開"); pics("mall", 2); tap("我的")
+        for ((r, w, n) in listOf(Triple("orders", "還沒有訂單", 1), Triple("pools", "你還沒有單在湊單", 3), Triple("member", "你現在是非會員", 4), Triple("wish", "許願", 2))) { go(r); see(w); pics(r, n); back() }
+        go("wish", "tab" to "mine"); see("還沒有許願"); pics("wishmine", 1); back(); tap("首頁"); see("找商品、IP")
+    },
     Trip("連線：批發") {
         since(); home(); lap("關掉再開到看得到首頁"); tap("逛逛"); see("找到", "NT$"); since(); type("搜尋商品", "雙子星"); until("搜尋沒有結果") { !has("找到 11331 款") }; lap("打完字到看得到結果"); hush()
         since(); tap("三麗鷗 4連鑰匙圈 雙子星"); see("加入（"); lap("點商品到看得到加入"); val one = cost(); hold("多一組", 2600)

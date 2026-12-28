@@ -220,8 +220,8 @@ private fun GraphicsLayerScope.put(p: Float, x: Float, y: Float, big: Float, tur
 }
 /** 主角旁邊的字：名字、一行規格、價格、按鈕。女裝的字站在左下角 */
 @Composable private fun Talk(g: Home.Star, women: Boolean, on: Boolean, run: () -> Unit) {
-    if (women) Column { T(g.title, thin(22).copy(lineHeight = 31.sp, letterSpacing = 0.8.sp), max = 3); T(g.spec, tNote.sized(13.5.sp).medium.copy(lineHeight = 19.sp), mod = Modifier.padding(top = 2.dp)); Yen(g.price, 38, 14, true, mod = Modifier.padding(top = 10.dp, bottom = 15.dp)); Btn(g.label, Kind.INK, tall = true, on = on, run = run) }
-    else Column(Modifier.fillMaxWidth()) { T(g.title, cutOf("ming", 25).copy(lineHeight = 33.sp, letterSpacing = 0.3.sp), max = 2); T(g.spec, tNote.sized(14.5.sp).medium.copy(lineHeight = 21.sp), mod = Modifier.padding(top = 2.dp)); Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) { Yen(g.price, 46, 14, mod = Modifier.padding(top = 18.dp, bottom = 7.dp)); Btn(g.label, Kind.INK, tall = true, on = on, run = run) } }
+    if (women) Column { T(g.title, thin(22).copy(lineHeight = 31.sp, letterSpacing = 0.8.sp), max = 3); T(g.spec, tNote.sized(13.5.sp).medium.copy(lineHeight = 19.sp), mod = Modifier.padding(top = 2.dp)); Yen(g.price, 38, 14, true, mod = Modifier.padding(top = 10.dp, bottom = 15.dp)); Btn(g.label, Kind.INK, tall = true, on = on, edge = if (women) 24.dp else 26.dp, run = run) }
+    else Column(Modifier.fillMaxWidth()) { T(g.title, cutOf("ming", 25).copy(lineHeight = 33.sp, letterSpacing = 0.3.sp), max = 2); T(g.spec, tNote.sized(14.5.sp).medium.copy(lineHeight = 21.sp), mod = Modifier.padding(top = 2.dp)); Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Bottom) { Yen(g.price, 46, 14, mod = Modifier.padding(top = 18.dp, bottom = 7.dp)); Btn(g.label, Kind.INK, tall = true, on = on, edge = if (women) 24.dp else 26.dp, run = run) } }
 }
 /** 封面上其他的：點了就換上來；右邊「新品 8 款　看全部」 */
 @Composable private fun Picks(c: Home.Cover, at: Int, s: Stage0, mod: Modifier, pick: (Int) -> Unit, all: () -> Unit) = Row(mod.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {

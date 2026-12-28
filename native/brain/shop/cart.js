@@ -32,7 +32,7 @@ export function cart({ line: want = "" } = {}) {
   const have = LINES.filter((l) => cartLines(l.id).length), unseen = cartUnseen();
   const at = (have.find((l) => l.id === want) || have.find((l) => l.id === session.get().line) || have[0])?.id || null;
   const lost = unseen ? `有 ${unseen} 樣商品沒有載入成功，先看不到。東西都還在，等一下會自己再試。` : null;
-  if (!at) return { line: null, pg: session.get().line, unseen: lost, hot: hotItems(session.get().line, 4).slice(0, 4).map((x) => card(x)), empty: { title: "購物車還是空的", text: "看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。" } };
+  if (!at) return { line: null, pg: session.get().line, unseen: lost, hot: hotItems(session.get().line, 4).slice(0, 4).map((x) => card(x)), empty: { title: "購物車還是空的", text: phrase("看到喜歡的按「加入」，就會出現在這裡。批發、代購、女裝會分成各自的一張單。") } };
   const check = checkCart(at), v = ruleOf(at, check), say = perksOf(at, check), plans = check.total - check.goods, help = shipHelp(), up = upsellOf(at, check);
   return {
     line: at, pg: at, unseen: lost, hot: null, empty: null,

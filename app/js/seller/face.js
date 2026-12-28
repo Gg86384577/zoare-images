@@ -12,6 +12,7 @@ import { nt } from "../core/format.js";
 import { bump, flip } from "../core/motion.js";
 import { Stamp, Tally } from "../core/print.js";
 import { Shot, hasCut, shotRatio } from "../core/shot.js";
+import { tileOf } from "./tile.js";
 import { applyInks } from "../data/palette.js";
 import { badgeFor, arriveText } from "../data/copy.js";
 import { hotItems } from "../data/catalog.js";
@@ -137,9 +138,11 @@ export const Cover = (shop) => html`<div class="store-cover" aria-hidden="true">
 /* ------------------------------------------------------------------ 商品的小零件 */
 
 export const Price = (n) => html`<b class="store-price"><small>${ntHead}</small>${ntNum(n)}</b>`;
+/** 沒有照片、讀不到照片的商品：照分類畫一張小卡。這是 VIP 自己的店，不能出現我們的標誌 */
+export const spareOf = (item) => tileOf({ id: item.id, name: item.name, cat: item.line === "women" ? "衣服" : item.type });
 /** 商品照：去背的沿著邊剪下來貼上去（edge）或壓一層網點影子（dots）；沒去背的像一張相片。上面寫從哪裡來、剩幾件 */
 export const Photo = (item, { few = "", eager = false, cut = "" } = {}) => html`<span class="store-photo ${hasCut(item) ? "is-cut" : "is-pic"} ${item.line === "women" ? "is-wear" : ""}" style=${`--ar:${shotRatio(item).toFixed(3)}`}>
-  ${Shot(item, { edge: cut === "edge", shadow: cut === "dots", eager })}<span class="store-badge is-${badgeFor(item).kind}">${badgeFor(item).text}</span><span class="store-few" hidden=${!few}>${few}</span></span>`;
+  ${Shot(item, { edge: cut === "edge", shadow: cut === "dots", eager, spare: spareOf(item) })}<span class="store-badge is-${badgeFor(item).kind}">${badgeFor(item).text}</span><span class="store-few" hidden=${!few}>${few}</span></span>`;
 
 /** 手寫的 +1 */
 const PlusOne = () => svg`<svg class="store-plus" viewBox="0 0 56 46" aria-hidden="true"><path d="M4 24.500 23 23M13.500 13.500 14 34M35 14.500C39 13 42 9.500 43.500 6L43 40" /></svg>`;

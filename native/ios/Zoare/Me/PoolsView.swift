@@ -19,7 +19,7 @@ private struct PoolsBody: View {
             steps.padding(.top, 16)
             now.padding(.top, 16)
         } rest: {
-            if let n = m.none { Part(title: m.mineTitle) { Box(pad: 18) { VStack(alignment: .leading, spacing: 12) { Word17(text: n.title); Clean(n.text).leaded(15, 24).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true); Button("去逛逛") { shell.toTab("browse") }.buttonStyle(ZoButton(kind: .ghost)) } } } }
+            if let n = m.none { Part(title: m.mineTitle, sub: m.mineSub) { Box(pad: 18) { VStack(alignment: .leading, spacing: 12) { Word17(text: n.title); Clean(n.text).leaded(15, 24).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true); Button("去逛逛") { shell.toTab("browse") }.buttonStyle(ZoButton(kind: .ghost)) } } } }
             ForEach(Array(m.parts.enumerated()), id: \.element.id) { i, p in
                 Part(title: p.title, sub: p.sub) { list(p) }.id("s\(i + 1)")
             }

@@ -51,7 +51,7 @@ export function Cover({ line, goods, tier, title, news, onPatch }) {
     b.img = img;
     b.spare = () => b.style.setProperty("--spare", `${tall ? 0 : Math.max(0, talks[goods.indexOf(item)].parentElement.offsetHeight - talks[goods.indexOf(item)].offsetHeight)}px`);      // 名字只有一行：空出來的那一行讓給商品，放大一點
     // 照片要知道原本的比例，白邊才會剛好包著；去背照最大放到原本幾點的三分之二，再大在手機上會糊
-    const ratio = () => { const w = img.naturalWidth, h = img.naturalHeight; if (w) for (const [k, v] of [["--r", (w / h).toFixed(3)], ["--mw", `${Math.round(w / 1.5)}px`], ["--mh", `${Math.round(h / 1.5)}px`]]) b.style.setProperty(k, v); };
+    const ratio = () => { const w = img.classList.contains("is-miss") ? 0 : img.naturalWidth, h = img.naturalHeight; if (w) for (const [k, v] of [["--r", (w / h).toFixed(3)], ["--mw", `${Math.round(w / 1.5)}px`], ["--mh", `${Math.round(h / 1.5)}px`]]) b.style.setProperty(k, v); };
     img.addEventListener("load", ratio);
     /** 圖解開了才放上去，不會先看到一塊空的；網路慢就等到這裡為止 */
     b.ready = Promise.race([(img.decode ? img.decode() : Promise.resolve()).catch(() => {}), wait(900)]).then(ratio);

@@ -31,7 +31,7 @@ private val ASK = Ask("用 LINE 找我們", "訂單、商品、運費都可以�
             b.list.forEachIndexed { i, n -> if (i > 0) Hair(); key(n.id) { NoteRow(n) } }
             b.more?.let { t -> Hair(); H(10, Modifier.fillMaxWidth().press { open("notes") }.heightIn(min = 44.dp).padding(vertical = 6.dp)) { T(t, tNote, Ink2, Modifier.weight(1f)); Ico("chev-r", 18, Ink2) } }
         } }
-        H(10, Modifier.fillMaxWidth().padding(top = 14.dp)) { Title("湊單狀況", mod = Modifier.weight(1f)); if (m.any) UnderLink(m.all, line = DarkLine) { shell.go("pools") } }
+        H(10, Modifier.fillMaxWidth().padding(top = 14.dp)) { Title("湊單狀況", mod = Modifier.weight(1f)); UnderLink(m.all, line = DarkLine) { shell.go("pools") } }
         Goods(m)
     }) {
         if (m.ships.isNotEmpty()) Part("什麼時候寄出", mod = Modifier.spot("s1"), gap = 4.dp) { Column { m.ships.forEachIndexed { i, s -> if (i > 0) Hair(); key(s.id) { ShipRow(s, i == m.ships.lastIndex) } } } }

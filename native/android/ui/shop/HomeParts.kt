@@ -106,7 +106,7 @@ fun homeParts(m: Home, kinds: Kinds, pick: (Int) -> Unit, jump: (String, List<St
     fun block(key: String, draw: @Composable (() -> Float) -> Unit) = add(key) { Arrive(key) { draw(it) } }
     m.jp?.let { w ->
         if (w.order != null || w.pools.isNotEmpty()) block("mine") { MineBlock(w, it) }
-        if (w.faces.isNotEmpty()) { add("faces/top") { val go = LocalBrowse(); Strip("找 IP", more = "全部 ${comma(w.total)} 款") { go(argsOf("cat" to "")) } }; block("faces") { FacesBlock(w.faces, it) } }
+        if (w.faces.isNotEmpty()) { add("faces/top") { val go = LocalBrowse(); Strip("找 IP", more = "全部 ${w.total} 款") { go(argsOf("cat" to "")) } }; block("faces") { FacesBlock(w.faces, it) } }
         if (w.closing.isNotEmpty()) { add("closing/top") { val go = LocalBrowse(); Strip("快結單", "時間到就收單，這一批就買不到了", "看全部") { go(argsOf("sort" to "closing")) } }; rows("closing", w.closing) }
         w.sale?.let { s -> block("sale") { SaleBlock(s, it) } }
         if (w.hot.isNotEmpty()) { add("hot/top") { val go = LocalBrowse(); Strip("熱賣排行", "大家最近買最多", "看全部") { go(argsOf("sort" to "hot")) } }; w.hot.forEachIndexed { i, h -> block("hot/$i") { if (i == 0) FirstRow(h, it) else RankRow(h, i + 1, it) } } }

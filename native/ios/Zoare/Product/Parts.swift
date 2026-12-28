@@ -27,9 +27,9 @@ struct Gallery: View {
     }
     @ViewBuilder private func one(_ s: Shot) -> some View {
         let low: CGFloat = shots.count > 1 || s.cut ? 36 : 24
-        if s.cut { Pic(shot: s, size: 420).frame(maxWidth: .infinity, maxHeight: .infinity).padding(EdgeInsets(top: 4, leading: 32, bottom: low, trailing: 32)) }
+        if s.cut { Pic(shot: s, size: 420, miss: .page).frame(maxWidth: .infinity, maxHeight: .infinity).padding(EdgeInsets(top: 4, leading: 32, bottom: low, trailing: 32)) }
         else {
-            Pic(shot: s, size: 420).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Pic(shot: s, size: 420, miss: .page).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
                 .padding(EdgeInsets(top: 4, leading: 28, bottom: low, trailing: 28))
         }
@@ -47,7 +47,7 @@ struct Loupe: View {
     @State private var zoom: CGFloat = 1
     @State private var pull: CGFloat = 0
     var body: some View {
-        TabView(selection: $at) { ForEach(Array(shots.enumerated()), id: \.offset) { i, s in Pic(shot: s, size: 900, shadow: false).padding(12).scaleEffect(i == at ? zoom : 1).tag(i) } }
+        TabView(selection: $at) { ForEach(Array(shots.enumerated()), id: \.offset) { i, s in Pic(shot: s, size: 900, shadow: false, miss: .page).padding(12).scaleEffect(i == at ? zoom : 1).tag(i) } }
             .tabViewStyle(.page(indexDisplayMode: shots.count > 1 ? .always : .never)).background(Color.back).offset(y: pull)
             .gesture(MagnifyGesture().onChanged { zoom = min(4, max(1, $0.magnification)) }.onEnded { _ in withAnimation(.slap) { zoom = 1 } })
             .simultaneousGesture(DragGesture(minimumDistance: 30).onChanged { if abs($0.translation.height) > abs($0.translation.width) * 1.5 { pull = max(0, $0.translation.height) } }.onEnded { if $0.translation.height > 120 { dismiss() } else { withAnimation(.slap) { pull = 0 } } })

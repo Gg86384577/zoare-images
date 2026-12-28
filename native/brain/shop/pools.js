@@ -11,7 +11,7 @@ const MANY = 40;
 const rowOf = ({ p, v, mine }) => { const items = itemsOfPool(p.id); return { id: v.id, name: v.label.replace(/^少量・/, ""), pct: v.pct, full: v.pct >= 100, small: v.kind === "small", n: `${items.length} 款`, state: v.kind === "small" ? null : stateText(v), wait: mine === "wait", shots: items.slice(0, v.pct || mine ? 24 : 3).map(shot) }; };
 export function pools() {
   const g = poolGroups(), part = (id, list) => (list.length ? { id, title: POOLS_SAY[id][0], sub: POOLS_SAY[id][1], list: list.map(rowOf) } : null);
-  return { why: POOLS_SAY.why, steps: POOLS_SAY.steps, kpis: g.kpis.map(([n, label, unit]) => ({ n, label, unit })), none: g.mine.length ? null : { title: POOLS_SAY.none[0], text: POOLS_SAY.none[1] }, mineTitle: POOLS_SAY.mine[0],
+  return { why: POOLS_SAY.why, steps: POOLS_SAY.steps, kpis: g.kpis.map(([n, label, unit]) => ({ n, label, unit })), none: g.mine.length ? null : { title: POOLS_SAY.none[0], text: POOLS_SAY.none[1] }, mineTitle: POOLS_SAY.mine[0], mineSub: POOLS_SAY.mine[1],
     parts: [part("mine", g.mine), part("open", g.open), part("zero", g.zero), part("small", g.small), part("done", g.done)].filter(Boolean) };
 }
 /** 點開一組：有哪些商品 */

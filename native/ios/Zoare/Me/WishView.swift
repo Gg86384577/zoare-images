@@ -125,7 +125,7 @@ private struct WishBody: View {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: "star").font(.system(size: 29, weight: .light)).foregroundStyle(Color.ink2).frame(width: 36, height: 36, alignment: .leading).accessibilityHidden(true)
                 Word17(text: m.none.title, size: 20, tall: 26)
-                Text(m.none.text).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true)
+                Clean(m.none.text).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 30).padding(.bottom, 24)
         } else {

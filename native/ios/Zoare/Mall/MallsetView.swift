@@ -25,7 +25,7 @@ struct MallsetView: View {
             Huge(text: "商城設定").headline(past)
             Text("改了就存，不用按儲存").leaded(14, 22.4).foregroundStyle(Color.ink3).padding(.top, 6)
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) { Text(m.word).topic().contentTransition(.opacity); Text(m.text).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true) }
+                VStack(alignment: .leading, spacing: 4) { Text(m.word).topic().contentTransition(.opacity); Clean(m.text).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 0)
                 Flip(label: "營業中", on: m.open) { v in
                     struct Did: Decodable { var on: Bool, text: String }
@@ -69,7 +69,7 @@ struct MallsetView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Button { ask = m.ask } label: { IconLink(icon: "arrow.clockwise", text: busy == "reset" ? m.busy : m.reset) }.buttonStyle(.card).disabled(!busy.isEmpty)
-                Text(m.foot).remark().fixedSize(horizontal: false, vertical: true)
+                Clean(m.foot).remark().fixedSize(horizontal: false, vertical: true)
             }
             .id("end")
         }

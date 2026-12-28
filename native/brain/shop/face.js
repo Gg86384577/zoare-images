@@ -1,6 +1,6 @@
 // 客人看到的店面：印哪些字、放哪些商品、用什麼顏色。五種樣子怎麼排，在 ios/Zoare/Mall/StoreFace.swift。
 // 規則跟網頁版同一份（app/js/seller/face.js、looks.js）；這裡印出來的字客人都看得到：不能有進貨價、廠商、代號、批發條件。
-import { hasCut } from "../../../app/js/core/shot.js";
+import { hasCut, noPhoto } from "../../../app/js/core/shot.js";
 import { CUTS } from "../../../app/js/data/cuts.js";
 import { EDGES } from "../../../app/js/data/edges.js";
 import { inksOf } from "../../../app/js/data/palette.js";
@@ -12,9 +12,9 @@ import { linkShop } from "../../../app/js/seller/buyflow.js";
 import { SAMPLE_STORE } from "../../../app/js/seller/gate.js";
 import { artOf } from "../../../app/js/seller/paint.js";
 import { DEFAULT_LOOK, monoText, sectionOf, signOfLook, styleOfLook, withPreset, wordOf } from "../../../app/js/seller/looks.js";
-import { SEARCH_FROM, barsOf, catOf, catsOfShop, cellsOf, fewSay, footSay, hiddenWhy, howSteps, inOrder, infoOf, picksOf, saidSay, shopNow, signFit, starSize, whenText } from "../../../app/js/seller/face.js";
-import { flat, strokesOf } from "../svg.js";
-import { light, shot } from "./card.js";
+import { SEARCH_FROM, barsOf, catOf, catsOfShop, cellsOf, fewSay, footSay, hiddenWhy, howSteps, inOrder, infoOf, picksOf, saidSay, shopNow, signFit, spareOf, starSize, whenText } from "../../../app/js/seller/face.js";
+import { artSrc, flat, strokesOf } from "../svg.js";
+import { later, light, shot } from "./card.js";
 
 /* ---------- 顏色、圖案、招牌的外框 ---------- */
 
@@ -56,11 +56,16 @@ function edgeOf(item) {
   if (!edges.has(item.id)) { const [w, h] = CUTS[item.id], k = 200 / Math.max(w, h); edges.set(item.id, { d: flat(EDGES[item.id]), w: Math.round(w * k * 10) / 10, h: Math.round(h * k * 10) / 10 }); }
   return edges.get(item.id);
 }
+/** 店裡的商品照。沒有照片、讀不到的換成畫的小卡（spare）：這是 VIP 自己的店，不能出現我們的標誌 */
+function shotIn(item) {
+  const s = shot(item), spare = later(`tile|${item.id}|${item.name}`, () => artSrc(spareOf(item)));
+  return noPhoto(item) ? { ...s, src: spare } : { ...s, spare };
+}
 /** 店裡的一張商品卡。id 是上架的代號（按了要開哪一款），item 是商品代號 */
 export function goods(v, { look, opened = true, edge = true } = {}) {
   const { item, room } = v, b = badgeFor(item), out = room.left === 0;
   return {
-    id: v.listing.id, item: item.id, name: item.name, shot: shot(item), edge: edge && hasCut(item) ? edgeOf(item) : null, wear: item.line === "women", from: b.text, few: fewSay(room), out,
+    id: v.listing.id, item: item.id, name: item.name, shot: shotIn(item), edge: edge && hasCut(item) ? edgeOf(item) : null, wear: item.line === "women", from: b.text, few: fewSay(room), out,
     price: v.price, long: ntNum(v.price).length > 3, when: whenText(item), said: saidSay(room, wordOf(look.word)), marks: room.promised, act: out ? "ask" : opened ? "buy" : "shut",
   };
 }

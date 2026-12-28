@@ -7,7 +7,7 @@ struct Tile: View {
     var tall = false                  // 女裝：直的格子，照片放滿
     var body: some View {
         RoundedRectangle(cornerRadius: round, style: .continuous).fill(fill).aspectRatio(tall ? 0.74 : 1, contentMode: .fit)
-            .overlay { Pic(shot: shot, size: tall ? side * 1.4 : side, fill: tall, wash: fill).padding(shot.cut ? pad : 0) }
+            .overlay { Pic(shot: shot, size: tall ? side * 1.4 : side, fill: tall, wash: fill, miss: .sheet).padding(shot.cut ? pad : 0) }
             .clipShape(RoundedRectangle(cornerRadius: round, style: .continuous))
     }
 }

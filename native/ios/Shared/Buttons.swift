@@ -15,7 +15,7 @@ struct ZoButton: ButtonStyle {
         c.label
             .font(small ? Font.system(size: word, weight: .bold) : (!tall ? Font.subheadline : Here.mall ? Font.callout : Font.body).weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, edge ?? (small ? 16 : tall ? (Here.mall ? 24 : 22) : 18))
+            .padding(.horizontal, edge ?? (small ? 16 : tall && !Here.mall ? 22 : 18))
             .frame(minWidth: least, maxWidth: wide ? .infinity : nil, minHeight: tall ? (Here.mall ? 52 : 54) : 44)
             .foregroundStyle(!on ? (Here.mall ? Color.ink3 : .ink2) : kind == .ink || kind == .stamp ? .paper : .ink)
             .background { shape.fill(on || kind == .ghost ? fill : Here.mall ? Color.ink.opacity(0.055) : .shelf2) }          // 還不能按：淡淡的灰，字照樣看得清楚（寫的是還差什麼）

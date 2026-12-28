@@ -131,7 +131,7 @@ struct GoodbyeSheet: View {
         .sensoryFeedback(.warning, trigger: sure) { _, on in on }
     }
     @ViewBuilder private func page(_ m: Goodbye) -> some View {
-        Text(m.text).leaded(15, 24).fixedSize(horizontal: false, vertical: true)
+        Clean(m.text).leaded(15, 24).fixedSize(horizontal: false, vertical: true)
         if !m.open.isEmpty { VStack(spacing: 0) { ForEach(m.open, id: \.self) { order($0); Hair() } } }
         if !m.gone.isEmpty { VStack(alignment: .leading, spacing: 10) { ForEach(m.gone, id: \.self) { lost($0) } } }
         if !m.keep.isEmpty { Text(m.keep).remark() }

@@ -70,7 +70,7 @@ private fun line(size: Number, tall: Number) = tNote.medium.sized(size.toFloat()
 /** 女裝的一件：照片整張放（直的）、品名、價格、顏色和尺寸。mini＝橫著滑的小張 */
 @Composable fun DressCard(c: Card, spot: String, mod: Modifier = Modifier, mini: Boolean = false) = CardLink(c, spot, mod) {
     Column(if (mini) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.75f).background(Cloth).zoomFrom("$spot/${c.id}")) { Pic(c.shot, 200.dp, mod = Modifier.fillMaxSize()); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd)) }
+        Box(Modifier.fillMaxWidth().aspectRatio(0.75f).background(Cloth).zoomFrom("$spot/${c.id}")) { Pic(c.shot, 200.dp, mod = Modifier.fillMaxSize(), miss = Miss.CARD); if (c.fav) FavDot(Modifier.align(Alignment.TopEnd)) }
         Column(Modifier.fillMaxWidth().then(if (mini) Modifier else Modifier.weight(1f)).padding(horizontal = 2.dp)) {
             if (mini) Named0(c, thin(14.5).copy(lineHeight = 22.sp), hex("#2b231f"), Modifier.padding(top = 12.dp), least = 44.dp)
             else { Named0(c, thin(15.5).copy(lineHeight = 23.sp), hex("#2b231f"), Modifier.padding(top = 12.dp)); Spacer(Modifier.weight(1f)) }

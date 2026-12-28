@@ -237,6 +237,7 @@
 .hm-dress { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; padding: 0 14px; }
 .hm-dr { display: flex; flex-direction: column; min-width: 0; padding-bottom: 32px; text-align: left; }
 .hm-dr > img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: contain; background: #f1eee9; }
+.hm-dr > img.is-miss { padding: 14%; }      /* 讀不到照片：店裡的標誌，跟別區的卡片一樣留邊 */
 .hm-dr > * + * { margin-left: 2px; margin-right: 2px; }
 .hm-dr > b { min-height: 46px; margin-top: 12px; font-family: var(--song); font-size: 15.5px; font-weight: 500; line-height: 23px; letter-spacing: .3px; color: #2b231f; word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .hm-dp { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 5px; }
