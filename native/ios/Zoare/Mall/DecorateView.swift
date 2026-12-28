@@ -81,7 +81,7 @@ struct DecorateView: View {
 
     @ViewBuilder private func style(_ x: Deco.Style) -> some View {
         bit("一鍵換風格", "整套換掉：樣子、顏色、封面、排法。你寫的字和主打商品都會留著。") { Load("looks") { (l: Looks) in LookRow(looks: l) { id in see = "all"; run("lookPreset", ["id": .str(id)]) } }.frame(minHeight: 236) }
-        bit("只換整體的樣子", "顏色和其他設定不動。") { VStack(spacing: 8) { ForEach(x.list) { s in Choice(title: s.name, text: s.text, on: s.id == x.at, soft: true) { pick("style", s.id) } } } }.id("styles")
+        bit("只換整體的樣子", "顏色和其他設定不動。") { VStack(spacing: 8) { ForEach(x.list) { s in Choice(title: s.name, text: s.text, on: s.id == x.at, soft: true, plain: true) { pick("style", s.id) } } } }.id("styles")
         Button { see = "all"; run("lookReset") } label: { IconLink(icon: "arrow.uturn.backward", text: "回到一開始的樣子") }.buttonStyle(.card)
     }
 
@@ -124,7 +124,7 @@ struct DecorateView: View {
 
     @ViewBuilder private func goods(_ x: Deco.Sale) -> some View {
         bit("商品怎麼排") { tiles(3) { ForEach(x.layouts) { l in tile(l.name, note: l.text, on: l.id == x.layout, run: { pick("layout", l.id) }) { Plan(id: l.id, on: l.id == x.layout) } } } }
-        bit("按鈕上的字", "客人按了會做的事也跟著變。") { VStack(spacing: 8) { ForEach(x.words) { w in Choice(title: w.name, text: w.text, on: w.id == x.word, soft: true) { pick("word", w.id) } } } }.id("words")
+        bit("按鈕上的字", "客人按了會做的事也跟著變。") { VStack(spacing: 8) { ForEach(x.words) { w in Choice(title: w.name, text: w.text, on: w.id == x.word, soft: true, plain: true) { pick("word", w.id) } } } }.id("words")
         bit("主打商品", "最想賣的放大給人看，最多 \(x.most) 款。沒挑就自動放最新的三款。") {
             VStack(spacing: 8) {
                 if !x.picks.isEmpty {

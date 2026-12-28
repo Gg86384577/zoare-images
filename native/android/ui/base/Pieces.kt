@@ -131,8 +131,8 @@ class SegOne(val id: String, val name: String, val dot: Boolean = false, val n: 
 }
 fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 /** 可以選的一張卡：選到的有黑框和勾 */
-@Composable fun Choice(title: String, text: String?, on: Boolean, mod: Modifier = Modifier, soft: Boolean = false, run: () -> Unit) = Box(mod.press(role = Role.RadioButton, run = run).round(Paper, 10).border(if (on) 2.dp else 1.dp, if (on) Ink else Hair2, RoundedCornerShape(Round.field)).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 13.dp)) {
-    V(3, Modifier.fillMaxWidth()) { T(title, ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote, if (soft) Ink2 else Color.Unspecified, Modifier.padding(end = if (on) 24.dp else 0.dp)) }
+@Composable fun Choice(title: String, text: String?, on: Boolean, mod: Modifier = Modifier, soft: Boolean = false, plain: Boolean = false, run: () -> Unit) = Box(mod.press(role = Role.RadioButton, run = run).round(Paper, 10).border(if (on) 2.dp else 1.dp, if (on) Ink else Hair2, RoundedCornerShape(Round.field)).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 13.dp)) {
+    V(3, Modifier.fillMaxWidth()) { T(title, if (plain) tName.bold else ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote, if (soft) Ink2 else Color.Unspecified, Modifier.padding(end = if (on) 24.dp else 0.dp)) }
     AnimatedVisibility(on, Modifier.align(Alignment.TopEnd), enter = scaleIn(slap(), 0.3f) + fadeIn(), exit = scaleOut() + fadeOut()) { Dot("check", 18) }
 }
 /** 付款方式只有一種：勾好的一張，不用按 */

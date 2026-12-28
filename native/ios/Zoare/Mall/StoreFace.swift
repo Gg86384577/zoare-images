@@ -145,7 +145,7 @@ struct StoreFace: View {
     @ViewBuilder private var search: some View {
         let bar = HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).frame(width: 20)
-            if let taps { TextField("找商品", text: taps.find, prompt: Text("找商品").foregroundStyle(sk.slipInk.opacity(0.75))).font(.system(size: 16)).submitLabel(.search).autocorrectionDisabled() } else { Text("找商品").font(.system(size: 16)).opacity(0.75); Spacer() }
+            if let taps { TextField("找商品", text: taps.find, prompt: Text("找商品").foregroundStyle(sk.slipInk.opacity(0.75))).font(.system(size: 16, weight: .medium)).submitLabel(.search).autocorrectionDisabled() } else { Text("找商品").font(.system(size: 16, weight: .medium)).opacity(0.75); Spacer() }
         }
         .foregroundStyle(sk.slipInk).padding(.horizontal, s.id == "mag" ? 0 : s.id == "mini" ? 18 : 14).frame(height: 48)
         Group {
@@ -166,7 +166,7 @@ struct StoreFace: View {
             if mini { Text("\(n)").font(.cut("slim", 15)).frame(width: 32, height: 32).background { Circle().fill(sk.pale) } }
             else if market { Text("\(n)").font(.cut("tall", 25)).foregroundStyle(.white).frame(width: 36, height: 36).background(Color.ink) }
             else { Text("\(n)").font(.cut(s.id == "mag" ? "fat" : s.sign, 46)).foregroundStyle(s.id == "mag" ? .ink : sk.big).row(46).frame(width: 46, alignment: .leading) }
-            Text(t).font(sk.word(s.id == "menu" ? 17 : mini ? 14 : 15, market ? .bold : .regular)).lineSpacing(s.is("cute", "menu") ? 3 : 5).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            Text(t).font(sk.word(s.id == "menu" ? 17 : mini ? 14 : 15, market ? .bold : .medium)).lineSpacing(s.is("cute", "menu") ? 3 : mini ? 3 : 5).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 12).overlay(alignment: .top) { if !(mini && n == 1) { Rule(sk: sk, thick: mini ? 1 : market ? 2 : 1.5, color: s.id == "mag" ? .ink : nil) } }.padding(.horizontal, sk.pad).accessibilityElement(children: .combine)
     }
@@ -175,12 +175,12 @@ struct StoreFace: View {
         if s.id == "mag" {
             // 第一個字放大，像雜誌內文的開頭
             HStack(alignment: .top, spacing: 14) {
-                HStack(alignment: .top, spacing: 8) { Text(String(t.prefix(1))).font(.cut("ming", 62)).foregroundStyle(sk.c2W).row(57); Text(String(t.dropFirst())).font(.system(size: 16)).lineSpacing(10).frame(maxWidth: .infinity, alignment: .leading) }.accessibilityElement(children: .ignore).accessibilityLabel(t)
+                HStack(alignment: .top, spacing: 8) { Text(String(t.prefix(1))).font(.cut("ming", 62)).foregroundStyle(sk.c2W).row(57); Text(String(t.dropFirst())).font(.system(size: 16, weight: .medium)).lineSpacing(10).frame(maxWidth: .infinity, alignment: .leading) }.accessibilityElement(children: .ignore).accessibilityLabel(t)
                 StoreLogo(mark: s.mark, side: 76)
             }
             .padding(.horizontal, sk.pad)
         } else {
-            let row = HStack(alignment: .top, spacing: 14) { StoreLogo(mark: s.mark, side: 56); Text(t).font(sk.word(s.id == "menu" ? 17 : s.id == "mini" ? 14 : 15)).lineSpacing(s.is("cute", "menu") ? 4 : 8).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
+            let row = HStack(alignment: .top, spacing: 14) { StoreLogo(mark: s.mark, side: s.id == "mini" ? 64 : 56); Text(t).font(sk.word(s.id == "menu" ? 17 : s.id == "mini" ? 14 : 15)).lineSpacing(s.is("cute", "menu") ? 4 : s.id == "mini" ? 5.5 : 8).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
             if s.id == "cute" { row.foregroundStyle(Color.ink).padding(.vertical, 16).padding(.horizontal, 14).background(.white).rotationEffect(.degrees(-0.6)).padding(.horizontal, sk.pad) } else { row.padding(.horizontal, sk.pad) }
         }
     }
@@ -203,7 +203,7 @@ struct StoreFace: View {
             ForEach(s.foot, id: \.self) { Text($0).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
             Button { taps?.report() } label: { HStack(spacing: 6) { Image(systemName: "flag").font(.system(size: 12, weight: .semibold)); Text("檢舉這家店").fontWeight(mini ? .medium : .bold).underline() }.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("檢舉這家店：\(s.name)")
         }
-        .font(.system(size: 12)).multilineTextAlignment(mini ? .center : .leading).foregroundStyle(mini ? sk.ink2 : sk.ink).frame(maxWidth: .infinity, alignment: mini ? .center : .leading).padding(.top, 48).padding(.bottom, 30).padding(.horizontal, sk.pad)
+        .font(.system(size: 12, weight: .medium)).multilineTextAlignment(mini ? .center : .leading).foregroundStyle(mini ? sk.ink2 : sk.ink).frame(maxWidth: .infinity, alignment: mini ? .center : .leading).padding(.top, 48).padding(.bottom, 30).padding(.horizontal, sk.pad)
     }
 }
 private extension Store { func `is`(_ ids: String...) -> Bool { ids.contains(id) } }

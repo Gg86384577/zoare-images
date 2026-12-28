@@ -96,13 +96,13 @@ struct StoreHead: View {
             StoreLogo(mark: s.mark, side: 64)
             SignName(s: s, sk: sk, tall: 1.3, track: 0.01, color: .ink, align: .center, live: live).padding(.top, 14)
             if s.shut { ShutSign(size: 25).padding(.top, 16) }
-            if let t = s.intro { Text(t).font(.system(size: 14)).lineSpacing(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
+            if let t = s.intro { Text(t).font(.system(size: 14, weight: .medium)).lineSpacing(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
             if photo || s.cover.id != "plain" { ZStack { sk.c; StoreCover(s: s, sk: sk) }.frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).padding(.top, 20) }
             if !s.info.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(s.info.enumerated()), id: \.offset) { i, x in
                         HStack(alignment: .firstTextBaseline, spacing: 16) { Text(x.k).foregroundStyle(sk.ink2); Spacer(minLength: 0); Text(x.v).fontWeight(.bold).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true) }
-                            .font(.system(size: 13)).padding(.vertical, 11).overlay(alignment: .top) { if i > 0 { Rectangle().fill(sk.line).frame(height: 1) } }
+                            .font(.system(size: 13, weight: .medium)).padding(.vertical, 11).overlay(alignment: .top) { if i > 0 { Rectangle().fill(sk.line).frame(height: 1) } }
                     }
                 }
                 .padding(.vertical, 4).padding(.horizontal, 16).background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white) }.padding(.top, 20)

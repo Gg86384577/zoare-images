@@ -175,7 +175,7 @@ struct StorePhoto: View {
         } else if sk.id == "menu" {
             Pic(shot: g.shot, size: big, shadow: false).frame(width: w - 8, height: h - 8).padding(4).background(Skin.cream)
         } else if sk.id == "mini" {
-            Pic(shot: g.shot, size: big, shadow: false).blendMode(.multiply)
+            ZStack { Color.shelf; Pic(shot: g.shot, size: big, shadow: false).blendMode(.multiply) }
         } else { Pic(shot: g.shot, size: big, shadow: false) }
     }
 }

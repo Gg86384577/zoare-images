@@ -79,6 +79,8 @@ fun list(f: File) = f.readLines().filter { it.isNotBlank() && !it.trim().startsW
 /** 畫面多大：平常是 393×852，加 -Dsize=360x740 就是小一點的手機 */
 private val SIZE = (System.getProperty("size") ?: "393x852").split("x").map { it.toInt() }
 val W = SIZE[0]; val H = SIZE[1]; const val K = 2f
+/** 滾輪滾在螢幕多高的地方：平常正中間；上半部固定不動的頁（裝潢）用 LOW=0.7 */
+private val LOW = System.getenv("LOW")?.toFloatOrNull() ?: 0.5f
 fun main(a: Array<String>) {
     val to = File(a[0]).also(File::mkdirs); val only = a.getOrNull(1)?.let(::Regex); Fonts.find = Desk()::font; registerPages(); var bad = 0
     for (s in list(a.getOrNull(2)?.let(::File) ?: File(NATIVE, "tools/shots.txt"))) { if (only != null && !only.containsMatchIn(s.name)) continue; val t0 = System.nanoTime(); try { draw(s, to) } catch (e: Throwable) { bad++; println("✗ ${s.name}：$e"); e.stackTrace.take(6).forEach { println("    $it") } }; println("${s.name}  ${(System.nanoTime() - t0) / 1_000_000} 毫秒") }
@@ -116,7 +118,7 @@ private fun draw(s: Shot0, to: File) {
         save(run(60), 1); if (tables != null) File(to, "${s.name}.txt").writeText(measure(tables, K, 47f).joinToString("\n"))
         for (n in 2..(s.more.removePrefix("x").toIntOrNull() ?: 1)) {
             // 跟 iPhone 一樣：往下滑差不多一個畫面
-            scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K / 2), scrollDelta = Offset(0f, 30f)); settle(); save(run(60), n)
+            scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K * LOW), scrollDelta = Offset(0f, 30f)); settle(); save(run(60), n)
         }
         println("  畫了 $frames 格"); scene.close(); shell.brain.close(); fault?.let { throw it }
     }

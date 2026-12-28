@@ -93,7 +93,7 @@ struct Ask: Decodable, Equatable, Hashable { var title: String, lead: String, me
 
 struct SizeBlock: Decodable, Equatable {
     struct Ref: Decodable, Equatable, Identifiable { var id: String, name: String, note: String, w: Double, h: Double }
-    struct Board: Decodable, Equatable { var shot: Shot, w: Double, h: Double, wText: String?, hText: String?, exact: Bool, boxed: Bool, refs: [Ref], at: String }
+    struct Board: Decodable, Equatable { var shot: Shot, w: Double, h: Double, wText: String?, hText: String?, exact: Bool, boxed: Bool, bare: Bool, refs: [Ref], at: String }
     struct KV: Decodable, Equatable { var k: String, v: String }
     var text: String, board: Board?, nums: [KV], rows: [KV], foot: String
 }

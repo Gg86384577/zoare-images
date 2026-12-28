@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,7 +117,10 @@ private class Rack(val s: Store, val sk: Skin, wide: Dp, val taps: ShopTaps?, va
 /** lead＝店面上面還有一條給賣家看的：那時候店面上緣是圓角，那一條的底色透出來 */
 @Composable private fun Face(r: Rack, state: LazyListState, top: Dp, foot: Dp, mod: Modifier, lead: (@Composable () -> Unit)? = null) { val den = LocalDensity.current; CompositionLocalProvider(LocalDensity provides Density(den.density, 1f), LocalTint provides r.sk.ink) {
     val bg = if (r.cute) Paper else r.sk.bg
-    LazyColumn(if (lead == null) mod.background(bg) else mod.drawBehind { val i = state.layoutInfo; val l = i.visibleItemsInfo.firstOrNull { it.key == "lead" }; val y = if (l == null) -LIP.toPx() else (l.offset + l.size - i.viewportStartOffset).toFloat(); drawRoundRect(bg, Offset(0f, y), Size(size.width, size.height * 2), CornerRadius(LIP.toPx())) }, state, PaddingValues(top = top, bottom = foot), userScrollEnabled = r.taps != null) {
+    // 店面是疊在灰框上的一張紙：上緣有一點影子（畫在紙的下面）
+    fun edge() = state.layoutInfo.let { i -> val l = i.visibleItemsInfo.firstOrNull { it.key == "lead" }; if (l == null) null else l.offset + l.size - i.viewportStartOffset }
+    if (lead != null) Box(Modifier.offset { IntOffset(0, edge() ?: -9999) }.fillMaxWidth().height(120.dp).dropShadow(RoundedCornerShape(LIP), Shadow(29.dp, Ink.copy(alpha = 0.45f), spread = (-24).dp, offset = DpOffset(0.dp, (-14).dp))))
+    LazyColumn(if (lead == null) mod.background(bg) else mod.drawBehind { val y = edge()?.toFloat() ?: -LIP.toPx(); drawRoundRect(bg, Offset(0f, y), Size(size.width, size.height * 2), CornerRadius(LIP.toPx())) }, state, PaddingValues(top = top, bottom = foot), userScrollEnabled = r.taps != null) {
         if (lead != null) item("lead") { CompositionLocalProvider(LocalDensity provides den, LocalTint provides Ink) { lead() } }
         items(r.bits, { it.key }) { b -> Box(if (lead != null && b.key == "head") Modifier.clip(Lip) else Modifier) {
             // 小誌是一張貼在白紙上的色紙，左邊兩根釘書針
@@ -121,7 +128,7 @@ private class Rack(val s: Store, val sk: Skin, wide: Dp, val taps: ShopTaps?, va
         } }
     }
 } }
-private val LIP = 24.dp
+private val LIP = 26.dp
 /** 只有上面兩個角是圓的，下面不切（有的門面會往下凸出去一點） */
 private object Lip : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Rounded(RoundRect(Rect(0f, 0f, size.width, size.height * 2), CornerRadius(with(density) { LIP.toPx() }))) }
 @Composable private fun Staple(mod: Modifier) = Row(mod.size(3.dp, 26.dp)) { for (c in listOf("#74777a", "#eceeef", "#85888b")) Box(Modifier.weight(1f).fillMaxHeight().background(hex(c))) }
@@ -158,7 +165,7 @@ private fun Modifier.cell(sk: Skin, first: Boolean, edge: Boolean) = padding(sta
     val all = Modifier.fillMaxWidth()
     if (mag) T("「$t」", cut("ming", 25, 2), sk.ink, side.offset((-8).dp))
     else if (menu) T(t, cut("kai", 19), sk.ink, side.then(all), align = TextAlign.Center)
-    else if (mini) T(t, plain(14, FontWeight.Medium, 4), sk.ink, side.then(all).round(sk.slip, 18).padding(horizontal = 14.dp, vertical = 12.dp), align = TextAlign.Center)
+    else if (mini) T(t, plain(14, FontWeight.Medium, 3.1), sk.ink, side.then(all).round(sk.slip, 18).padding(horizontal = 14.dp, vertical = 12.dp), align = TextAlign.Center)
     else if (market) T(t, plain(16, FontWeight.ExtraBold, 5), Ink, side.then(all).background(sk.pop).border(3.dp, Ink).padding(horizontal = 14.dp, vertical = 12.dp))
     else T(t, sk.word(16, more = 6), Ink, Modifier.padding(horizontal = sk.pad - 4.dp).then(all).rotate(0.7f).background(Paper).padding(horizontal = 14.dp, vertical = 12.dp))
 }
@@ -166,7 +173,7 @@ private fun Modifier.cell(sk: Skin, first: Boolean, edge: Boolean) = padding(sta
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState(), enabled = taps != null).padding(horizontal = sk.pad, vertical = 4.dp), Arrangement.spacedBy(if (mag) 20.dp else 8.dp)) { (listOf("") + (p.cats ?: emptyList())).forEachIndexed { i, c -> StoreCat(c.ifEmpty { "全部" }, c == (p.cat ?: ""), sk, i, taps = taps) { taps?.cat(c) } } }
 }
 @Composable private fun Search(r: Rack) = with(r) {
-    val how = plain(16, FontWeight.Normal); val keys = LocalFocusManager.current
+    val how = plain(16, FontWeight.Medium); val keys = LocalFocusManager.current
     val box = side.fillMaxWidth().padding(bottom = 22.dp).height(48.dp).let { when (s.id) { "mag" -> it.lineBottom(Ink); "mini" -> it.background(sk.slip, CircleShape); "market" -> it.background(Paper).border(2.dp, Ink); "menu" -> it.border(1.5.dp, sk.line); else -> it.background(Paper) } }.padding(horizontal = if (mag) 0.dp else if (mini) 18.dp else 14.dp)
     H(10, box) {
         Ico("search", 20, sk.slipInk); val find = taps?.find
@@ -180,15 +187,15 @@ private fun Modifier.cell(sk: Skin, first: Boolean, edge: Boolean) = padding(sta
             if (mini) Box(Modifier.size(32.dp).background(sk.pale, CircleShape), Alignment.Center) { T("$n", cutOf("slim", 15), sk.ink) }
             else if (market) Box(Modifier.size(36.dp).background(Ink), Alignment.Center) { T("$n", cutOf("tall", 25), Paper) }
             else Box(Modifier.size(46.dp), Alignment.CenterStart) { T("$n", cutOf(if (mag) "fat" else s.sign, 46), if (mag) Ink else sk.big, Modifier.row(46.dp)) }
-            T(t, sk.word(if (menu) 17 else if (mini) 14 else 15, if (market) FontWeight.Bold else FontWeight.Normal, if (cute || menu) 3 else 5), sk.ink, Modifier.weight(1f))
+            T(t, sk.word(if (menu) 17 else if (mini) 14 else 15, if (market) FontWeight.Bold else FontWeight.Medium, if (cute || menu) 3 else if (mini) 3.1 else 3.3), sk.ink, Modifier.weight(1f))
         }
     }
 }
 @Composable private fun About(r: Rack, t: String) = with(r) {
     if (mag) Row(side.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {          // 第一個字放大，像雜誌內文的開頭
-        Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = t }, Arrangement.spacedBy(8.dp)) { val first = t.take(if (t.isNotEmpty() && t[0].isHighSurrogate()) 2 else 1); T(first, cutOf("ming", 62), sk.c2W, Modifier.row(57.dp)); T(t.drop(first.length), plain(16, FontWeight.Normal, 10), sk.ink, Modifier.weight(1f)) }
+        Row(Modifier.weight(1f).clearAndSetSemantics { contentDescription = t }, Arrangement.spacedBy(8.dp)) { val first = t.take(if (t.isNotEmpty() && t[0].isHighSurrogate()) 2 else 1); T(first, cutOf("ming", 62), sk.c2W, Modifier.row(57.dp)); T(t.drop(first.length), plain(16, FontWeight.Medium, 10), sk.ink, Modifier.weight(1f)) }
         StoreLogo(s.mark, 76.dp)
-    } else Row(side.fillMaxWidth().then(if (cute) Modifier.rotate(-0.6f).background(Paper).padding(horizontal = 14.dp, vertical = 16.dp) else Modifier), Arrangement.spacedBy(14.dp)) { StoreLogo(s.mark, 56.dp); T(t, sk.word(if (menu) 17 else if (mini) 14 else 15, more = if (cute || menu) 4 else 8), if (cute) Ink else sk.ink, Modifier.weight(1f)) }
+    } else Row(side.fillMaxWidth().then(if (cute) Modifier.rotate(-0.6f).background(Paper).padding(horizontal = 14.dp, vertical = 16.dp) else Modifier), Arrangement.spacedBy(14.dp)) { StoreLogo(s.mark, if (mini) 64.dp else 56.dp); T(t, sk.word(if (menu) 17 else if (mini) 14 else 15, more = if (cute || menu) 4 else if (mini) 5.9 else 6.3), if (cute) Ink else sk.ink, Modifier.weight(1f)) }
 }
 @Composable private fun Contact(r: Rack, id: String) = with(r) {
     val ink = if (market) sk.cInk else sk.slipInk
@@ -196,14 +203,14 @@ private fun Modifier.cell(sk: Skin, first: Boolean, edge: Boolean) = padding(sta
     H(12, box.padding(vertical = if (mini) 16.dp else 14.dp).padding(start = if (mag) 0.dp else if (mini) 18.dp else 16.dp, end = if (mag) 0.dp else 14.dp)) {
         V(2, Modifier.weight(1f)) { T("LINE ID", plain(12), ink); val word = @Composable { T(id, cutOf("slim", if (mini) 21 else 25), ink, max = 2) }; if (taps == null) word() else SelectionContainer { word() } }
         val over = if (menu) sk.board else Paper
-        H(6, Modifier.tap(taps) { copyLine() }.heightIn(min = 44.dp).background(if (menu) sk.chalk else Ink, if (mini) RoundedCornerShape(14.dp) else RectangleShape).padding(horizontal = 16.dp).semantics { contentDescription = "複製 LINE ID：$id" }) { Ico("copy", 17, over, bold = true); T("複製", plain(if (mini) 14 else 15, if (mini) FontWeight.Bold else FontWeight.ExtraBold), over, Modifier.clearAndSetSemantics {}, max = 1) }
+        H(6, Modifier.tap(taps) { copyLine() }.heightIn(min = 44.dp).background(if (menu) sk.chalk else Ink, if (mini) RoundedCornerShape(14.dp) else RectangleShape).padding(horizontal = 16.dp).semantics { contentDescription = "複製 LINE ID：$id" }) { Ico("copy", 17, over, line = 1.8f); T("複製", plain(if (mini) 14 else 15, if (mini) FontWeight.Bold else FontWeight.ExtraBold), over, Modifier.clearAndSetSemantics {}, max = 1) }
     }
 }
 @Composable private fun Foot(r: Rack) = with(r) {
-    val ink = if (mini) sk.ink2 else sk.ink; val how = plain(12, FontWeight.Normal, 4)
+    val ink = if (mini) sk.ink2 else sk.ink; val how = plain(12, FontWeight.Medium, 2.6)
     V(4, side.fillMaxWidth().padding(top = 48.dp, bottom = 30.dp), if (mini) Alignment.CenterHorizontally else Alignment.Start) {
         for (t in s.foot) T(t, how, ink, align = if (mini) TextAlign.Center else TextAlign.Start)
-        H(6, Modifier.tap(taps) { report() }.heightIn(min = 44.dp).semantics { contentDescription = "檢舉這家店：${s.name}" }) { Ico("flag", 14, ink, bold = true); T("檢舉這家店", plain(12, if (mini) FontWeight.Medium else FontWeight.Bold), ink, Modifier.clearAndSetSemantics {}, under = true) }
+        H(6, Modifier.tap(taps) { report() }.heightIn(min = 44.dp).semantics { contentDescription = "檢舉這家店：${s.name}" }) { Ico("flag", 15, ink, line = 1.8f); T("檢舉這家店", plain(12, if (mini) FontWeight.Medium else FontWeight.Bold), ink, Modifier.clearAndSetSemantics {}, under = true) }
     }
 }
 

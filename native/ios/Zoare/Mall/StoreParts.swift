@@ -32,7 +32,7 @@ struct Skin {
     }
     func `is`(_ ids: String...) -> Bool { ids.contains(id) }
     /// 內文：小誌是圓手寫，黑板是楷書，其他用手機本來的字
-    func word(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { id == "cute" ? .cut("round", size) : id == "menu" ? .cut("kai", size) : .system(size: size, weight: weight) }
+    func word(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { id == "cute" ? .cut("round", size) : id == "menu" ? .cut("kai", size) : .system(size: size, weight: weight) }
     /// 小標、交期、頁尾：一律清楚的黑體
     func plain(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: size, weight: weight) }
 }

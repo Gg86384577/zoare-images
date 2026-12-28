@@ -193,7 +193,7 @@ internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
 /** 開關：按下去先動；做不到的會自己彈回去。change 回傳最後是開還是關 */
 @Composable fun Flip(say: String, on: Boolean, mod: Modifier = Modifier, change: suspend (Boolean) -> Boolean) {
     var now by remember(on) { mutableStateOf<Boolean?>(null) }; val at = now ?: on; val scope = rememberCoroutineScope(); val go = buzz()
-    val x by animateFloatAsState(if (at) 1f else 0f, slap(), label = "flip"); val fill by animateColorAs(if (at) Ink else Hair2)
+    val x by animateFloatAsState(if (at) 1f else 0f, slap(), label = "flip"); val fill by animateColorAs(if (at) Ink else Shelf2)
     Box(mod.size(54.dp, 44.dp).press(role = Role.Switch) { val want = !at; now = want; go(if (want) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); scope.launch { if (change(want) != want) now = null } }.semantics { contentDescription = say; stateDescription = if (at) "開" else "關" }, Alignment.Center) {
         Box(Modifier.size(52.dp, 30.dp).background(fill, CircleShape)) { Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((3.dp.toPx() + x * 22.dp.toPx()).toInt(), 3.dp.roundToPx()) }.size(24.dp).shadow(2.dp, CircleShape).background(Paper, CircleShape)) }
     }

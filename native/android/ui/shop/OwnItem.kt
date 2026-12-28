@@ -50,82 +50,91 @@ import tw.zoare.mall.brain.*
         }
         busy = false
     } }
-    Load<OwnSay>("ownSay", args, it.say) { s -> Framed(it.title, "pink", state = page, dock = { Box(DOCK) { Btn(if (busy) "正在存…" else it.save, Kind.INK, tall = true, wide = true, busy = busy) { save() } } }, top = {
-        T(it.title, ming(34).loose(1.2), mod = Modifier.headline())
-        H(18, Modifier.padding(top = 18.dp)) { Shown(pic, s.tile); SeenCard(d, s, Modifier.weight(1f)) }
-        H(14, Modifier.padding(top = 16.dp)) { PhotoButton("item", if (pic.none) "選照片" else "換一張", 160_000, Color.White.copy(alpha = 0.72f)) { p -> pic = Snap0(new = p) }; if (!pic.none) UnderLink("不用照片") { val old = pic; pic = Snap0(); shell.say("照片拿掉了", "trash", "復原") { pic = old } } }
-        T(it.note, tNote, mod = Modifier.padding(top = 8.dp))
+    Load<OwnSay>("ownSay", args, it.say) { s -> Framed(it.title, "pink", state = page, float = true, dock = { FloatOne { Btn(if (busy) "正在存…" else it.save, Kind.INK, tall = true, wide = true, busy = busy) { save() } } }, top = {
+        T(it.title, ming(34), mod = Modifier.headline())
+        H(18, Modifier.padding(top = 14.dp)) { Shown(pic, s.tile); SeenCard(d, s, Modifier.weight(1f)) }
+        H(8, Modifier.padding(top = 12.dp)) { PhotoButton("item", if (pic.none) "選照片" else "換一張", 160_000, Color.White.copy(alpha = 0.55f)) { p -> pic = Snap0(new = p) }; if (!pic.none) UnderLink("不用照片", Modifier.padding(start = 4.dp), tBody.semi, DarkLine) { val old = pic; pic = Snap0(); shell.say("照片拿掉了", "trash", "復原") { pic = old } } }
+        T(it.note, tNote, Ink3, Modifier.padding(top = 12.dp))
     }) {
         Part("賣多少") {
             FieldBox("商品名稱", "例：手縫毛線小熊", d.name, { v -> d = d.copy(name = v); right("name") }, "客人會看到的名字", bad("name"), max = it.max.name, focus = at("name"), mod = Modifier.spot("name"))
             Money("售價", "新台幣", d.price, { v -> d = d.copy(price = v); right("price") }, bad("price"), at("price"), Modifier.spot("price"))
         }
-        Part("賺多少", sub = "只有你看得到", mod = Modifier.spot("gain")) {
-            H(12, Modifier.fillMaxWidth().round(Shelf).padding(18.dp).animateContentSize(glide()).semantics(mergeDescendants = true) {}) { V(3, Modifier.weight(1f)) { T(s.gain.title, ming(20)); T(s.gain.sub, if (s.gain.bad) tNote.bold else tNote, if (s.gain.bad) StampRed else Ink2) }; s.gain.n?.let { n -> Price(n, 36) } }
+        Part("賺多少", sub = "只有你看得到", mod = Modifier.spot("gain")) { V(12) {
+            H(14, Modifier.fillMaxWidth().round(Shelf, 10).heightIn(min = 78.dp).padding(18.dp).animateContentSize(glide()).semantics(mergeDescendants = true) {}) { V(0, Modifier.weight(1f)) { T(s.gain.title, ming(17)); T(s.gain.sub, if (s.gain.bad) tNote.bold else tNote, if (s.gain.bad) StampRed else Ink2) }; s.gain.n?.let { n -> Price(n, 34) } }
             Money("進貨價（可以不填）", "材料費、別處進貨的價格都算", d.cost, { v -> d = d.copy(cost = v); right("cost") }, bad("cost"), at("cost"), Modifier.spot("cost"))
             Btn("用公式算售價", icon = "calc", on = s.canAsk) { keys.clearFocus(); picks = true }
-        }
-        Part("什麼時候寄", mod = Modifier.spot("ship")) { val ships = if (d.kind == "pre") it.ships.pre else it.ships.now
+        } }
+        Part("什麼時候寄", mod = Modifier.spot("ship")) { V(12) { val ships = if (d.kind == "pre") it.ships.pre else it.ships.now
             Seg(listOf(SegOne("now", "現貨"), SegOne("pre", "預購")), d.kind) { k -> d = d.copy(kind = k, shipText = (if (k == "pre") it.ships.pre else it.ships.now)[1]) }
-            Called("從哪裡寄") { Flow { for (w in it.wheres) Chip(w.name, d.from == w.id) { d = d.copy(from = w.id) } } }
-            V(10) { FieldBox("多久會寄出", "例：3 天內", d.shipText, { v -> d = d.copy(shipText = v) }, max = it.max.ship); Flow { for (t in ships) Chip(t, d.shipText == t) { d = d.copy(shipText = t) } }; T(s.ship, tNote, Ink2) }
-        }
-        Part("有幾件", mod = Modifier.spot("stock")) {
-            H(14, Modifier.fillMaxWidth()) { V(3, Modifier.weight(1f).clearAndSetSemantics {}) { T("不限量", tWord.bold); T("關掉就能填幾件，賣完會自動顯示「已完售」", tNote, Ink2) }; Flip("不限量，關掉就能填幾件", d.stock == null) { v -> d = d.copy(stock = if (v) null else 1); v } }
-            AnimatedVisibility(d.stock != null, enter = fadeIn() + expandVertically(glide()), exit = fadeOut() + shrinkVertically(glide())) { CountBox(d.stock ?: 1, it.max.qty) { n -> d = d.copy(stock = n) } }
-        }
+            Called("從哪裡寄") { Chips0 { for (w in it.wheres) Chip(w.name, d.from == w.id) { d = d.copy(from = w.id) } } }
+            V(6) { FieldBox("多久會寄出", "例：3 天內", d.shipText, { v -> d = d.copy(shipText = v) }, max = it.max.ship); Chips0 { for (t in ships) Chip(t, d.shipText == t) { d = d.copy(shipText = t) } }; T(s.ship, tNote, Ink2) }
+        } }
+        Part("有幾件", mod = Modifier.spot("stock")) { Column {
+            H(8, Modifier.fillMaxWidth().heightIn(min = 44.dp)) { V(0, Modifier.weight(1f).clearAndSetSemantics {}) { T("不限量", tName.bold); T("關掉就能填幾件，賣完會自動顯示「已完售」", tNote, Ink2) }; Flip("不限量，關掉就能填幾件", d.stock == null) { v -> d = d.copy(stock = if (v) null else 1); v } }
+            AnimatedVisibility(d.stock != null, enter = fadeIn() + expandVertically(glide()), exit = fadeOut() + shrinkVertically(glide())) { Box(Modifier.padding(top = 8.dp)) { CountBox(d.stock ?: 1, it.max.qty) { n -> d = d.copy(stock = n) } } }
+        } }
         Part("分類和介紹", mod = Modifier.spot("about")) {
-            Called("分類") { Flow { for (c in it.cats) Chip(c, d.cat == c) { d = d.copy(cat = c) } } }
-            V(10) { FieldBox("介紹（可以不填）", "一行寫一個重點，例：手工縫的，高約 12 公分", d.desc, { v -> d = d.copy(desc = v) }, "前三行會放在商品頁和文案裡　${d.desc.length}／${it.max.desc}", max = it.max.desc, lines = 3); s.warn?.let { w -> BadLine(w) } }
+            Called("分類") { Chips0 { for (c in it.cats) Chip(c, d.cat == c) { d = d.copy(cat = c) } } }
+            V(6) {
+                FieldBox("介紹（可以不填）", "一行寫一個重點，例：手工縫的，高約 12 公分", d.desc, { v -> d = d.copy(desc = v) }, max = it.max.desc, lines = 3)
+                H(8, align = Alignment.Top) { T("前三行會放在商品頁和文案裡", tNote, Ink2, Modifier.weight(1f)); T("${d.desc.length}／${it.max.desc}", tNote, Ink2, max = 1) }
+                s.warn?.let { w -> NoteBox(w, "alert", shell.theme["lemon"].soft, bold = false) }
+            }
             Kinds("顏色", "例：奶茶、雪白", d.colors, words["colors"] ?: "", s.colors, { v -> words = words + ("colors" to v) }, { w -> put("colors", d.colors - w) }) { add("colors") }
             Kinds("尺寸", "例：S、M、L", d.sizes, words["sizes"] ?: "", s.sizes, { v -> words = words + ("sizes" to v) }, { w -> put("sizes", d.sizes - w) }) { add("sizes") }
         }
         Part("尺寸規格", sub = "可以不填", mod = Modifier.spot("size")) {
-            V(9) { Seg(listOf(SegOne("box", "一般商品"), SegOne("wear", "衣服")), if (d.wear) "wear" else "box") { k -> d = d.copy(wear = k == "wear") }; if (s.keep.isNotEmpty()) T(s.keep, tNote, Ink2) }
+            V(8) { Seg(listOf(SegOne("box", "一般商品"), SegOne("wear", "衣服")), if (d.wear) "wear" else "box") { k -> d = d.copy(wear = k == "wear") }; if (s.keep.isNotEmpty()) T(s.keep, tNote, Ink2) }
             SizeFields(d.wear, d.sizes, spec) { v -> spec = v }
             FieldBox("材質", "例：棉、毛線", d.material, { v -> d = d.copy(material = v) }, "客人會在店面和文案看到", max = it.max.material)
+            it.drop?.let { x -> DropLink("刪掉這個商品", Modifier.padding(top = 4.dp).spot("end")) { going = false; ask = x } }
         }
-        it.drop?.let { x -> DropLink("刪掉這個商品", Modifier.heightIn(min = 48.dp).spot("end")) { going = false; ask = x } }
     } }
     if (picks) AskFormula(d.cost.toIntOrNull() ?: 0, { picks = false }) { n -> d = d.copy(price = "$n"); right("price") }
     Asks(ask, danger = true, close = { ask = null }) { shell.hold = null; shell.back(); if (!going) shell.scope.launch { delay(380); shell.act("ownDrop", argsOf("id" to d.id)) } }
 }
 
-/** 現在的照片；還沒選就先用畫的小卡 */
+/** 現在的照片，整張看得到；還沒選就先用畫的小卡 */
 @Composable private fun Shown(pic: Snap0, tile: Shot) { val new = pic.new?.seen; val was = pic.was
-    Box(Modifier.size(148.dp).clip(RoundedCornerShape(Round.tile)).background(Color.White.copy(alpha = 0.6f)).clearAndSetSemantics { contentDescription = if (pic.none) "還沒有照片，先用畫的小卡" else "商品照片"; role = Role.Image }) {
-        if (new != null) Image(new, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Pic(if (was != null) Shot(was, false, 1.0, "pink") else tile, 160.dp, shadow = false, fill = true, mod = Modifier.fillMaxSize())
+    Box(Modifier.size(148.dp).clip(RoundedCornerShape(10.dp)).background(Paper).clearAndSetSemantics { contentDescription = if (pic.none) "還沒有照片，先用畫的小卡" else "商品照片"; role = Role.Image }) {
+        if (new != null) Image(new, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else Pic(if (was != null) Shot(was, false, 1.0, "pink") else tile, 148.dp, shadow = false, mod = Modifier.fillMaxSize())
     }
 }
 /** 客人會看到的商品卡 */
 @Composable private fun SeenCard(d: OwnForm.Draft, s: OwnSay, mod: Modifier) { val price = d.price.toIntOrNull() ?: 0; val name = d.name.trim()
-    V(5, mod.clearAndSetSemantics { contentDescription = "客人會看到的商品卡：${s.tag.t}，${if (price > 0) nt(price) else "還沒填售價"}，${name.ifEmpty { "還沒填名稱" }}，${s.`when`}${if (s.left.isEmpty()) "" else "，${s.left}"}" }) {
-        Badge(s.tag); Price(price, 36, mod = Modifier.alpha(if (price > 0) 1f else 0.45f)); T(name.ifEmpty { "商品名稱" }, tWord.bold, mod = Modifier.alpha(if (name.isEmpty()) 0.6f else 1f), max = 2); T(s.`when`, tTiny, max = 2); if (s.left.isNotEmpty()) T(s.left, tTiny.bold)
+    V(7, mod.clearAndSetSemantics { contentDescription = "客人會看到的商品卡：${s.tag.t}，${if (price > 0) nt(price) else "還沒填售價"}，${name.ifEmpty { "還沒填名稱" }}，${s.`when`}${if (s.left.isEmpty()) "" else "，${s.left}"}" }) {
+        GrayTag(s.tag.t, fill = Color.White.copy(alpha = 0.55f)); Price(price, 32, mod = Modifier.padding(top = 6.dp, bottom = 3.dp)); T(name.ifEmpty { "商品名稱" }, tName.bold, max = 2); T(s.`when`, tTiny.semi, max = 2); if (s.left.isNotEmpty()) T(s.left, tTiny.bold)
     }
 }
-@Composable private fun Called(label: String, content: @Composable () -> Unit) = V(9) { T(label, tWord.bold); content() }
+@Composable private fun Called(label: String, content: @Composable () -> Unit) = V(6) { T(label, tName.bold); content() }
+/** 一排可以點的籤，排不下就換行 */
+@Composable private fun Chips0(content: @Composable () -> Unit) = Flow(6.dp, 0.dp, Modifier.tuck(5.dp), content = content)
 /** 打一個加一個，用頓號隔開可以一次加好幾個；加上的點一下就拿掉 */
-@Composable private fun Kinds(label: String, place: String, list: List<String>, text: String, hint: String, set: (String) -> Unit, drop: (String) -> Unit, add: () -> Unit) = V(9) {
-    T(label, tWord.bold, mod = Modifier.clearAndSetSemantics {}); val back = LocalShell.current.theme["pink"].soft
-    if (list.isNotEmpty()) Flow { for (w in list) key(w) { Box(Modifier.press { drop(w) }.heightIn(min = 44.dp).semantics(mergeDescendants = true) { contentDescription = "拿掉$w" }, Alignment.Center) { H(7, Modifier.heightIn(min = 40.dp).background(back, CircleShape).padding(horizontal = 14.dp)) { T(w, tWord.semi, mod = Modifier.weight(1f, false).clearAndSetSemantics {}, max = 1); Ico("x", 13, Ink2, bold = true) } } } }
-    H(10) { FieldBox(label, place, text, set, quiet = true, mod = Modifier.weight(1f), done = add, left = add); Btn("加上", Kind.GHOST, on = text.isNotEmpty(), run = add) }
+@Composable private fun Kinds(label: String, place: String, list: List<String>, text: String, hint: String, set: (String) -> Unit, drop: (String) -> Unit, add: () -> Unit) = V(6) {
+    T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
+    if (list.isNotEmpty()) Chips0 { for (w in list) key(w) { Box(Modifier.press { drop(w) }.heightIn(min = 44.dp).semantics(mergeDescendants = true) { contentDescription = "拿掉$w" }, Alignment.Center) { H(5, Modifier.heightIn(min = 34.dp).background(Shelf, CircleShape).padding(horizontal = 14.dp)) { T(w, tName.semi, mod = Modifier.weight(1f, false).clearAndSetSemantics {}, max = 1); Ico("x", 16, line = 1.8f) } } } }
+    H(8) { FieldBox(label, place, text, set, quiet = true, mod = Modifier.weight(1f), done = add, left = add); Btn("加上", Kind.GHOST, on = text.isNotEmpty(), run = add) }
     T(hint, tNote, Ink2)
 }
 
 /** 填錢的格子：大大的數字，後面一個「元」 */
 @Composable fun Money(label: String, hint: String, text: String, set: (String) -> Unit, bad: String? = null, focus: FocusRequester? = null, mod: Modifier = Modifier) { var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
-    V(7, mod) {
-        T(label, tWord.bold, mod = Modifier.clearAndSetSemantics {})
-        Row(Modifier.fillMaxWidth().border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(horizontal = 15.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp)) { NumField(text, set, "$label，元", fat(30), Modifier.weight(1f).alignByBaseline(), place = "0", bad = bad != null, bare = true, focus = focus) { on -> here = on }; T("元", tWord.bold, Ink2, Modifier.alignByBaseline().clearAndSetSemantics {}) }
+    V(6, mod) {
+        T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
+        H(8, Modifier.fillMaxWidth().height(56.dp).round(Paper, 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(start = 14.dp, end = 12.dp)) { NumField(text, set, "$label，元", fat(28), Modifier.weight(1f), place = "0", bad = bad != null, bare = true, focus = focus) { on -> here = on }; T("元", tName.bold, Ink2, Modifier.clearAndSetSemantics {}) }
         if (bad != null) BadLine(bad) else T(hint, tNote, Ink2)
     }
 }
 /** 有幾件：可以加減，也可以直接打 */
 @Composable fun CountBox(n: Int, most: Int, set: (Int) -> Unit) { var typed by remember { mutableStateOf<String?>(null) }; Tick(n)
-    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) { val go = { typed = null; set((n + by).coerceIn(0, most)) }; Box(Modifier.size(52.dp, 54.dp).alpha(if (on) 1f else 0.3f).holds(on) { go() }.press(on, deep = 0.9f) { go() }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, bold = true) } }
-    Row(Modifier.round(Shelf), verticalAlignment = Alignment.CenterVertically) { side("minus", n > 0, "少一件", -1); NumField(typed ?: "$n", { v -> typed = v; set((v.toIntOrNull() ?: 0).coerceIn(0, most)) }, "庫存幾件", fat(26), Modifier.width(84.dp), max = 4, place = "0", bare = true, align = TextAlign.Center) { on -> if (!on) typed = null }; side("plus", n < most, "多一件", 1) }
+    @Composable fun side(icon: String, on: Boolean, say: String, by: Int) { val go = { typed = null; set((n + by).coerceIn(0, most)) }; Box(Modifier.size(50.dp, 56.dp).alpha(if (on) 1f else 0.3f).holds(on) { go() }.press(on, deep = 0.9f) { go() }.semantics { contentDescription = say }, Alignment.Center) { Ico(icon, 18, line = 1.8f) } }
+    Row(Modifier.background(Shelf, CircleShape), verticalAlignment = Alignment.CenterVertically) { side("minus", n > 0, "少一件", -1); NumField(typed ?: "$n", { v -> typed = v; set((v.toIntOrNull() ?: 0).coerceIn(0, most)) }, "庫存幾件", fat(28), Modifier.width(100.dp), max = 4, place = "0", bare = true, align = TextAlign.Center) { on -> if (!on) typed = null }; side("plus", n < most, "多一件", 1) }
 }
 /** 用公式算售價：選一個，把算好的數字填回去 */
 @Composable fun AskFormula(cost: Int, close: () -> Unit, put: (Int) -> Unit) { val shell = LocalShell.current
-    Load<FormulaPick>("formulaPick", argsOf("source" to "", "listing" to "", "cost" to cost)) { m -> Sheet(m.title, close) { val shut = LocalClose.current; T(m.note, tNote, Ink2); V(10) { for (r in m.rows) key(r.id) { FormulaLine(r, false) { shut(); shell.scope.launch { shell.ask<Got0>("ownPrice", argsOf("formula" to r.id, "cost" to cost))?.let { g -> put(g.price); shell.say(g.text, "calc") } } } } } } }
+    Load<FormulaPick>("formulaPick", argsOf("source" to "", "listing" to "", "cost" to cost)) { m -> Sheet(m.title, close) { val shut = LocalClose.current; T(m.note, tNote, Ink3)
+        V(8) { for (r in m.rows) key(r.id) { FormulaLine(r, false) { shut(); shell.scope.launch { shell.ask<Got0>("ownPrice", argsOf("formula" to r.id, "cost" to cost))?.let { g -> put(g.price); shell.say(g.text, "calc") } } } } }
+        Box(Modifier.fillMaxWidth(), Alignment.Center) { IconLink("plus", "新增一個公式") { shut(); shell.go("formula", argsOf("id" to "new")) } }
+    } }
 }

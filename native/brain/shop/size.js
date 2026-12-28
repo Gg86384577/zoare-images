@@ -15,7 +15,7 @@ function board(item, size) {
   if (!face) return null;
   const auto = refFor(Math.max(face.w, face.h)), from = Math.max(0, Math.min(auto - 1, REFS.length - 3));
   const real = (side) => (size.lo ? `${size.lo}–${size.hi}` : trim(side === "w" ? size.w || size.dia || face.w : size.h || face.h));
-  return { shot: shot(item), w: face.w, h: face.h, wText: face.show.includes("w") ? `${real("w")} cm` : null, hText: face.show.includes("h") ? `${real("h")} cm` : null, exact: cut ? face.show === "wh" : true, boxed: !cut, refs: REFS.slice(from, from + 3), at: REFS[auto].id };
+  return { shot: shot(item), w: face.w, h: face.h, wText: face.show.includes("w") ? `${real("w")} cm` : null, hText: face.show.includes("h") ? `${real("h")} cm` : null, exact: cut ? face.show === "wh" : true, boxed: !cut, bare: !cut && Boolean(item.own) && !item.hasPic, refs: REFS.slice(from, from + 3), at: REFS[auto].id };
 }
 
 /** 一整塊；沒有尺寸就是 null（那時候規格放在上面的表格裡） */

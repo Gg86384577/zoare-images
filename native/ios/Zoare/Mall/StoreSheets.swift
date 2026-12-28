@@ -52,7 +52,7 @@ struct StoreNote: View {
     var hot = false
     @Environment(Shell.self) private var shell
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)); Text(text).lineSpacing(3) }.font(.system(size: 14)).foregroundStyle(Color.ink)
+        HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)); Text(text).lineSpacing(3) }.font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink)
             .padding(13).frame(maxWidth: .infinity, alignment: .leading).background(hot ? shell.theme["alt"].soft : .white).border(Color.ink, width: 1.5).accessibilityElement(children: .combine)
     }
 }
@@ -123,7 +123,7 @@ struct BuySheet: View {
                 Text(it.goods.name).font(.cut(sk.sign, 27)).lineSpacing(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 StorePrice(n: it.goods.price, size: sk.id == "mini" ? 36 : 72, fat: sk.id == "mini", ink: sk.id == "market" ? sk.c2W : sk.ink)
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(it.facts.enumerated()), id: \.offset) { _, f in HStack(alignment: .top, spacing: 9) { Image(systemName: Self.icons[f.icon] ?? "checkmark").font(.system(size: 14, weight: .medium)).frame(width: 18, height: 20); Text(f.text).font(.system(size: 14)).lineSpacing(4) }.accessibilityElement(children: .combine) }
+                    ForEach(Array(it.facts.enumerated()), id: \.offset) { _, f in HStack(alignment: .top, spacing: 9) { Image(systemName: Self.icons[f.icon] ?? "checkmark").font(.system(size: 14, weight: .medium)).frame(width: 18, height: 20); Text(f.text).font(.system(size: 14, weight: .medium)).lineSpacing(4) }.accessibilityElement(children: .combine) }
                 }
                 if let b = it.board { SizeBoard(b: b).tint(.ink) }
                 if let c = it.chart { chart(c) }
@@ -171,7 +171,7 @@ struct BuySheet: View {
                 ForEach(c.rows, id: \.size) { r in Rectangle().fill(sk.line).frame(height: 1); line([r.size] + r.v, head: false) }
                 Rectangle().fill(sk.line).frame(height: 1)
             }
-            Text(c.note).font(.system(size: 13)).lineSpacing(3)
+            Text(c.note).font(.system(size: 13, weight: .medium)).lineSpacing(3)
         }
     }
     private func line(_ cells: [String], head: Bool) -> some View {
@@ -196,7 +196,7 @@ struct BuySheet: View {
                 .modifier(Shake(on: bad?.field == "how"))
             }
             field("備註（可以不填）", "例：要包裝、晚上才方便取貨", $note, id: "note", max: 100)
-            Text(it.fine).font(.system(size: 13)).lineSpacing(4)
+            Text(it.fine).font(.system(size: 13, weight: .medium)).lineSpacing(4)
             StoreNote(icon: "eye", text: it.demo ? "這是示範，名字和聯絡方式先幫你填了假的。送出後會記成一張示範的單。" : "你正在看自己的店，不會真的送出。客人看到的就是這個畫面。")
             if let b = bad, b.field.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: b.text, hot: true) }
         } foot: { StoreGo(text: busy ? "送出中…" : "送出訂單", sk: sk, on: it.demo && !busy) { send(it) } }
@@ -215,10 +215,10 @@ struct BuySheet: View {
         let oops = bad?.field == id, shape = RoundedRectangle(cornerRadius: sk.id == "mini" ? 14 : 0, style: .continuous)
         return VStack(alignment: .leading, spacing: 7) {
             Text(label).font(sk.plain(15)).accessibilityHidden(true)
-            TextField(place, text: text, prompt: Text(place).foregroundStyle(Color.ink2)).font(.system(size: 16)).foregroundStyle(Color.ink).tint(.ink).keyboardType(keys).textContentType(kind).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: id)
+            TextField(place, text: text, prompt: Text(place).foregroundStyle(Color.ink2)).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink).tint(.ink).keyboardType(keys).textContentType(kind).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: id)
                 .padding(.horizontal, 14).frame(minHeight: 50).background { shape.fill(.white) }.overlay { shape.strokeBorder(oops ? Color.stamp : sk.id == "mini" ? Color.hair2 : sk.ink, lineWidth: oops ? 2.5 : 1.5) }
                 .onChange(of: text.wrappedValue) { _, t in if t.count > max { text.wrappedValue = String(t.prefix(max)) }; if oops { bad = nil } }.accessibilityLabel(label)
-            if oops { wrong(bad?.text ?? "") } else if let hint { Text(hint).font(.system(size: 13)).lineSpacing(3).foregroundStyle(sk.ink2) }
+            if oops { wrong(bad?.text ?? "") } else if let hint { Text(hint).font(.system(size: 13, weight: .medium)).lineSpacing(3).foregroundStyle(sk.ink2) }
         }
         .modifier(Shake(on: oops))
     }
@@ -229,7 +229,7 @@ struct BuySheet: View {
             Rectangle().fill(sk.line).frame(height: 1.5)
             HStack(alignment: .firstTextBaseline) { Text("一共").font(.system(size: 16, weight: .heavy)); Spacer(); Text(nt(sum)).font(.system(size: 24, weight: .heavy)).monospacedDigit().contentTransition(.numericText(value: Double(sum))) }
         }
-        .font(.system(size: 14)).padding(.horizontal, 16).padding(.vertical, 14).overlay { box(sk) }.animation(.slap, value: sum).accessibilityElement(children: .combine)
+        .font(.system(size: 14, weight: .medium)).padding(.horizontal, 16).padding(.vertical, 14).overlay { box(sk) }.animation(.slap, value: sum).accessibilityElement(children: .combine)
     }
     private func send(_ it: StoreItem.It) {
         guard !busy else { return }
@@ -248,9 +248,9 @@ struct BuySheet: View {
         if let o = order {
             StorePanel(title: "訂單送出了", sk: sk) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(said).font(.system(size: 15)).lineSpacing(6)
+                    Text(said).font(.system(size: 15, weight: .medium)).lineSpacing(6)
                     bill([("訂單編號", o.id), ("\(o.name)\(o.pick.isEmpty ? "" : "（\(o.pick)）") × \(o.qty)", nt(o.total))] + (o.how.isEmpty ? [] : [(o.how, o.fee > 0 ? nt(o.fee) : "免運費")]), sum: o.sum)
-                    Text("把這個畫面截圖留著，之後找店家比較方便。").font(.system(size: 13))
+                    Text("把這個畫面截圖留著，之後找店家比較方便。").font(.system(size: 13, weight: .medium))
                     if !it.lineId.isEmpty { StoreLine(label: "店家的 LINE ID", id: it.lineId, sk: sk) }
                     StoreNote(icon: "eye", text: "這是示範：這張單已經記進你的「整理喊單」，回去就看得到客人留的聯絡方式。")
                 }
@@ -263,7 +263,7 @@ struct BuySheet: View {
     private func ask(_ it: StoreItem.It) -> some View {
         StorePanel(title: "問什麼時候補貨", sk: sk) {
             Text("複製下面這段話，到 LINE 貼給店家。").font(sk.word(16))
-            Text(it.ask).font(.system(size: 15)).lineSpacing(5).textSelection(.enabled).foregroundStyle(Color.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white)
+            Text(it.ask).font(.system(size: 15, weight: .medium)).lineSpacing(5).textSelection(.enabled).foregroundStyle(Color.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white)
             if it.lineId.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: "你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。", hot: true) } else { StoreLine(label: "LINE ID", id: it.lineId, sk: sk) }
         } foot: { StoreGo(text: "複製訊息", sk: sk, icon: "doc.on.doc") { copy(it.ask, shell, say: "訊息複製好了") } }
     }

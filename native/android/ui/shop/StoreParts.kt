@@ -55,7 +55,7 @@ fun plain(size: Number, weight: FontWeight = FontWeight.Bold, more: Number = 0) 
     val ink2 = if (cute) cInk else if (menu) hex("#e2ded3") else Ink3
     val big = if (cute) c2 else if (menu) chalk else if (mini) Ink else c2W
     val line = if (cute) cInk else if (menu) CREAM.copy(alpha = 0.55f) else if (market) Ink else Ink.copy(alpha = if (mini) 0.14f else 0.5f)
-    val slip = if (mini) Shelf else if (menu) Color.Transparent else Paper
+    val slip = if (mini) MIST else if (menu) Color.Transparent else Paper
     val slipInk = if (menu) CREAM else Ink
     val fill = if (menu) chalk else Ink
     val fillInk = if (menu) board else Paper
@@ -65,8 +65,8 @@ fun plain(size: Number, weight: FontWeight = FontWeight.Bold, more: Number = 0) 
     val sheet = if (cute) c else bg
     fun of(vararg ids: String) = id in ids
     /** 內文：小誌是圓手寫，黑板是楷書，其他用手機本來的字 */
-    fun word(size: Number, weight: FontWeight = FontWeight.Normal, more: Number = 0): TextStyle = if (cute) cut("round", size, more) else if (menu) cut("kai", size, more) else plain(size, weight, more)
-    companion object { val CREAM = hex("#f7f3e9"); val OFF = hex("#dcd8cf"); val OFFINK = hex("#4a4540") }
+    fun word(size: Number, weight: FontWeight = FontWeight.Medium, more: Number = 0): TextStyle = if (cute) cut("round", size, more) else if (menu) cut("kai", size, more) else plain(size, weight, more)
+    companion object { val CREAM = hex("#f7f3e9"); val MIST = hex("#f4f4f3"); val OFF = hex("#dcd8cf"); val OFFINK = hex("#4a4540") }
 }
 
 /** 一行字排成固定的高度（這些字型本來的行高比設計的大很多，照原本的排會散開）；放不下也不縮、不換行 */

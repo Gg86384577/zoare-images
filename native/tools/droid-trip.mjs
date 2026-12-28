@@ -50,7 +50,9 @@ function type(label, text) {
   hush(); hunt(label); const at = field(); if (!at) throw new Error(`「${label}」沒有格子可以打。畫面上寫的：${now()}`); press(at.x, at.y); sleep(1200); let x = field();
   for (const end = Date.now() + 8000; keys === H && Date.now() < end; x = field()) sleep(400);          // 第一次叫鍵盤出來，慢的手機要好幾秒
   if (keys === H) lost(`按了「${label}」，鍵盤沒有出來`);
-  if (x && x.bottom > keys) lost(`正在打字的「${label}」被鍵盤擋住（在 ${x.bottom}，鍵盤從 ${keys} 開始）`);
+  // 鍵盤一出來，頁面還要捲一下才會把這一格帶上來：等它停下來再量，停了還被擋住才算
+  const t0 = Date.now(); while (x && x.bottom > keys && Date.now() < t0 + 6000) { sleep(300); x = field(); }
+  if (x && x.bottom > keys) lost(`正在打字的「${label}」被鍵盤擋住（在 ${x.bottom}，鍵盤從 ${keys} 開始）`); else if (Date.now() > t0 + 1500) say(`   「${label}」：鍵盤出來 ${Date.now() - t0} 毫秒以後才捲到看得見`);
   // 電腦送字過去，手機會當成接了一個真的鍵盤：第一個字母自己變大寫；收起鍵盤以後，又自己跳回第一個格子。打完用手指再碰一下那一格，就跟平常用手指按的一樣
   const has = () => (field()?.typed || "").replace(/-/g, "").toLowerCase().includes(text.toLowerCase()), put = () => { sh(`input text '${text}'`); sleep(700); return has(); }, touch = () => { const f = field(); if (f) press(f.x, f.y); sleep(400); };
   if (put()) return touch();

@@ -91,10 +91,10 @@ fun Modifier.overlap(up: Dp) = layout { m, c -> val p = m.measure(c); val u = up
     val t = s.intro; StoreLogo(s.mark, 64.dp)
     SignName(s, sk, 1.3f, 0.01, Ink, align = Alignment.CenterHorizontally, live = taps != null, mod = Modifier.padding(top = 14.dp))
     if (s.shut) ShutSign(25, mod = Modifier.padding(top = 16.dp))
-    if (t != null) T(t, plain(14, FontWeight.Normal, 3), Ink, Modifier.padding(top = 6.dp), align = TextAlign.Center)
+    if (t != null) T(t, plain(14, FontWeight.Medium, 1.7), Ink, Modifier.padding(top = 6.dp), align = TextAlign.Center)
     if (s.cover.photo != null || s.cover.id != "plain") Box(Modifier.padding(top = 20.dp).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(20.dp)).background(sk.c)) { StoreCover(s, sk, Modifier.fillMaxSize()) }
     if (s.info.isNotEmpty()) Column(Modifier.padding(top = 20.dp).fillMaxWidth().round(Paper, 18).padding(horizontal = 16.dp, vertical = 4.dp)) {
-        s.info.forEachIndexed { i, x -> if (i > 0) Hair(sk.line); Row(Modifier.fillMaxWidth().padding(vertical = 11.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp)) { T(x.k, plain(13, FontWeight.Normal), sk.ink2, Modifier.alignByBaseline()); T(x.v, plain(13), Ink, Modifier.weight(1f).alignByBaseline(), align = TextAlign.End) } }
+        s.info.forEachIndexed { i, x -> if (i > 0) Hair(sk.line); Row(Modifier.fillMaxWidth().padding(vertical = 11.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp)) { T(x.k, plain(13, FontWeight.Medium), sk.ink2, Modifier.alignByBaseline()); T(x.v, plain(13), Ink, Modifier.weight(1f).alignByBaseline(), align = TextAlign.End) } }
     }
 }
 

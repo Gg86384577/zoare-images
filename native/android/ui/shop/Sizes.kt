@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -79,11 +80,12 @@ private val SLAP = CubicBezierEasing(0.2f, 1.5f, 0.35f, 1f)
     return t to (if (seen) Modifier else Modifier.onGloballyPositioned { if (it.size.height > 0 && it.boundsInRoot().height >= it.size.height * 0.3f) seen = true })
 }
 /** 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換。滑到的時候商品放下來、尺寸線一筆畫過去 */
-@Composable fun SizeBoard(b: SizeBlock.Board) {
+/** sk＝在店裡打開的面板裡：下面「比大小」那排穿這家店的樣子 */
+@Composable fun SizeBoard(b: SizeBlock.Board, sk: Skin? = null) {
     var at by remember(b) { mutableStateOf(b.at) }; val ref = b.refs.firstOrNull { it.id == at } ?: b.refs[0]; val still = LocalStill.current; val pen = rememberTextMeasurer(); val word = slim(13); val coin = fat(20)
     val (t, watch) = sinceSeen(1400); val fresh = remember { Animatable(1f) }; val was = remember { arrayOf(at) }
     LaunchedEffect(at) { if (was[0] != at) { was[0] = at; if (!still) { fresh.snapTo(0f); fresh.animateTo(1f, tween(300, easing = LinearEasing)) } } }; Tick(at)
-    V(12, Modifier.fillMaxWidth()) {
+    V(if (sk != null) 7 else 12, Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().then(watch).clip(RoundedCornerShape(Round.tile)).background(Paper).border(1.dp, Hair, RoundedCornerShape(Round.tile))) {
             val want = remember(b, ref, maxWidth) { SizePlan(b, ref, maxWidth.value) }
             // 換一樣來比：大小、位置慢慢變過去，不是跳過去
@@ -102,13 +104,16 @@ private val SLAP = CubicBezierEasing(0.2f, 1.5f, 0.35f, 1f)
                 }
                 Canvas(Modifier.matchParentSize().graphicsLayer { alpha = moved(t.value, 220, 300, LinearEasing) * fresh.value }) { other(want, ref, base, pen, word, coin) }
                 Box(Modifier.offset(x0.dp, (base - oh).dp).size(ow.coerceAtLeast(0f).dp, oh.coerceAtLeast(0f).dp).graphicsLayer { val p = moved(t.value, 0, 480, SLAP); alpha = moved(t.value, 0, 180, LinearEasing); translationY = (p - 1) * 20.dp.toPx(); rotationZ = (p - 1) * 5f }
-                    .then(if (b.boxed) Modifier.background(Paper).drawBehind { val d = 0.25.dp.toPx(); drawRect(Ink, Offset(d, d), Size(size.width - d * 2, size.height - d * 2), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5.dp.toPx(), 3.dp.toPx())))) }.padding((ow.coerceAtLeast(0f) * 0.08f).dp, (oh.coerceAtLeast(0f) * 0.08f).dp) else Modifier)) { Pic(b.shot, 260.dp, shadow = !b.boxed, mod = Modifier.fillMaxSize()) }
+                    .then(if (b.boxed) Modifier.background(Paper).drawBehind { val d = 0.25.dp.toPx(); drawRect(Ink, Offset(d, d), Size(size.width - d * 2, size.height - d * 2), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5.dp.toPx(), 3.dp.toPx())))) }.then(if (b.bare) Modifier else Modifier.padding((ow.coerceAtLeast(0f) * 0.08f).dp, (oh.coerceAtLeast(0f) * 0.08f).dp)) else Modifier)) { if (b.bare) Canvas(Modifier.matchParentSize()) { slants() } else Pic(b.shot, 260.dp, shadow = !b.boxed, mod = Modifier.fillMaxSize()) }
             }
         }
-        H(6, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", fine(12, 14.4).bold, mod = Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); for (r in b.refs) Chip(r.name, r.id == ref.id) { at = r.id } }
+        if (sk != null) H(8, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", plain(14), sk.ink, Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); for (r in b.refs) StoreCat(r.name, r.id == ref.id, sk, panel = true) { at = r.id } }
+        else H(6, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", fine(12, 14.4).bold, mod = Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); for (r in b.refs) Chip(r.name, r.id == ref.id) { at = r.id } }
     }
 }
 
+/** 還沒放照片的：框裡面畫淡淡的斜線 */
+private fun DrawScope.slants() { val step = 8.5.dp.toPx() * 1.4142f; val w = 1.5.dp.toPx(); clipRect(1.dp.toPx(), 1.dp.toPx(), size.width - 1.dp.toPx(), size.height - 1.dp.toPx()) { var x = 0f; while (x < size.width + size.height) { drawLine(Ink.copy(alpha = 0.1f), Offset(x, 0f), Offset(x - size.height, size.height), w); x += step } } }
 private fun DrawScope.squares(small: Float, big: Float, x0: Float, base: Float) {
     val line = Color(0xFF96B2C4); val w = 1.dp.toPx()
     for ((step, k) in listOf(small to 0.2f, big to 0.42f)) if (step > 2) {

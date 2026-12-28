@@ -526,7 +526,7 @@ struct Seg: View {
 /// 可以選的一張卡：選到的有黑框和勾。big＝兩張並排、高一點的那種（付款方式、寄送方式）
 struct Choice: View {
     let title: String, text: String?, on: Bool
-    var big = false, soft = false            // soft＝說明那一行淡一點
+    var big = false, soft = false, plain = false            // soft＝說明那一行淡一點；plain＝標題用小一點的黑體（一排好幾張的設定）
     let run: () -> Void
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Here.mall && !big ? Round.field : Round.tile, style: .continuous) }
     var body: some View {
@@ -540,7 +540,7 @@ struct Choice: View {
         .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var words: some View {
-        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Word17(text: title).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big || soft ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
+        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Group { if plain { Text(title).leaded(14, 19.6, .bold) } else { Word17(text: title) } }.padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big || soft ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
         else { VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } } }
     }
 }

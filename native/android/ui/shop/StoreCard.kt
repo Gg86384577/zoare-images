@@ -25,6 +25,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** 客人在店裡能按的。沒給就是一張縮圖，不能按 */
 class ShopTaps(val find: MutableState<String>, val open: (Goods) -> Unit, val buy: (Goods) -> Unit, val ask: (Goods) -> Unit, val copyLine: () -> Unit, val report: () -> Unit, val cat: (String) -> Unit)
@@ -57,6 +58,8 @@ enum class Lay { BIG, SIDE, TWO, ONE, LIST }
     }
 }
 
+/** 最後兩個字黏在一起：換行的時候不會剩一個字自己一行 */
+internal fun tied(s: String) = if (s.length > 2 && s.last().code > 0x2e80) s.dropLast(1) + "\u2060" + s.last() else s
 /** 品名、價格、什麼時候到、喊了幾件。小誌和雜誌把價格放最前面 */
 @Composable private fun Words(g: Goods, kind: Lay, sk: Skin, wide: Boolean, mod: Modifier) {
     val framed = sk.id == "market"; val mini = sk.id == "mini"; val cute = sk.id == "cute"; val menu = sk.id == "menu"; val mag = sk.id == "mag"; val big = kind == Lay.BIG; val one = kind == Lay.ONE; val list = kind == Lay.LIST
@@ -64,7 +67,7 @@ enum class Lay { BIG, SIDE, TWO, ONE, LIST }
         T(g.name, if (mag) cut("ming", size) else sk.word(size, if (framed) FontWeight.Black else FontWeight.Medium, if (menu) 0 else 2), sk.ink) }
     @Composable fun price(m: Modifier = Modifier) { val size = if (framed) (if (big) (if (g.long) 60 else 82) else if (one) 86 else if (list) 40 else if (g.long) 42 else 52) else if (mini) (if (one || list) 32 else 26) else if (one) 64 else if (list || (kind == Lay.SIDE && cute)) 32 else 38
         StorePrice(g.price, size, fat = mini, ink = if (framed) sk.c2W else sk.ink, mod = m) }
-    @Composable fun whenIt() = T(buildAnnotatedString { if (list || mini) withStyle(SpanStyle(sk.ink, fontWeight = FontWeight.Bold)) { append(g.from + "・") }; append(g.`when`) }, if (cute) cut("round", 12, 1.5) else plain(12, FontWeight.Medium, 1.5), if (mini) sk.ink2 else sk.ink)          // 清單、選物店的照片上不放來源，改寫在字裡
+    @Composable fun whenIt() = T(buildAnnotatedString { if (list || mini) withStyle(SpanStyle(sk.ink, fontWeight = FontWeight.Bold)) { append(g.from + "・") }; append(tied(g.`when`)) }, if (cute) cut("round", 12, 1.5) else plain(12, FontWeight.Medium, 1.5).copy(letterSpacing = (-0.15).sp), if (mini) sk.ink2 else sk.ink)          // 清單、選物店的照片上不放來源，改寫在字裡
     @Composable fun said() { if (g.said.isNotEmpty()) SaidLine(g, sk) }
     if (menu && list) V(3, mod) { Across({ name() }, { Dotted(sk.line, Modifier.fillMaxWidth()) }, { price() }); whenIt(); said() }
     else V(if (mini) 6 else 4, mod) {
@@ -84,7 +87,7 @@ enum class Lay { BIG, SIDE, TWO, ONE, LIST }
  *  small＝清單裡的小圖：不放來源；out＝來源那一條往外凸多少；panel＝商品介紹那張大的 */
 @Composable fun StorePhoto(g: Goods, sk: Skin, w: Dp, h: Dp, i: Int = 0, small: Boolean = false, out: Dp = 0.dp, panel: Boolean = false, tiny: Boolean = false, mod: Modifier = Modifier) {
     val mini = sk.id == "mini"; val menu = sk.id == "menu"; val big = maxOf(w, h)
-    val back = when (sk.id) { "mag" -> if (panel) Color.Transparent else if (small || !(i % 4 == 1 || i % 4 == 2)) sk.c else sk.pale; "market" -> sk.pale; "mini" -> Shelf; else -> Color.Transparent }
+    val back = when (sk.id) { "mag" -> if (panel) Color.Transparent else if (small || !(i % 4 == 1 || i % 4 == 2)) sk.c else sk.pale; "market" -> sk.pale; "mini" -> Skin.MIST; else -> Color.Transparent }
     Box(mod.size(w, h).then(if (mini) Modifier.clip(RoundedCornerShape(if (small) 16.dp else 20.dp)) else Modifier).background(back).clearAndSetSemantics {}) {
         Box(Modifier.fillMaxSize().faded(g.out), Alignment.Center) {
             if (g.shot.cut) { val k = if (panel) 0.04f else when (sk.id) { "mag" -> 0.09f; "market" -> 0.05f; "mini" -> 0.12f; else -> 0f }
@@ -94,7 +97,7 @@ enum class Lay { BIG, SIDE, TWO, ONE, LIST }
             else Pic(g.shot, big, shadow = false, mod = Modifier.fillMaxSize().then(if (mini) Modifier.sunk() else Modifier))
         }
         if (!small && !mini) StoreTag(g.from, if (menu) Skin.CREAM else Ink, if (menu) Ink else Paper, Modifier.offset(-out, -out))
-        if (g.few.isNotEmpty()) {
+        if (g.few.isNotEmpty() && !panel) {          // 商品介紹裡，剩幾件寫在下面的字裡
             if (mini) T(g.few, plain(12, FontWeight.SemiBold), Ink, Modifier.align(Alignment.BottomStart).padding(if (small) 5.dp else 10.dp).background(Paper.copy(alpha = 0.92f), CircleShape).padding(horizontal = 8.dp).row(20.dp), max = 1)
             else StoreTag(g.few, if (g.out) Paper else sk.pop, Ink, Modifier.align(Alignment.BottomStart).then(if (small && menu) Modifier.offset((-4).dp, 4.dp) else Modifier))
         }
@@ -121,7 +124,7 @@ fun stickerSize(g: Goods, sk: Skin, kind: Lay, star: Boolean = false): Dp = if (
     val list = kind == Lay.LIST; val big = kind == Lay.BIG && sk.id == "market"; val mini = sk.id == "mini"
     if (sk.id == "mag" && !star && !shut) return Row(hit.heightIn(min = 44.dp).lineTop(Ink), if (list) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) { T(label, plain(if (list) 14 else 15), Ink, Modifier.clearAndSetSemantics {}, max = 1); if (!list) Ico("arrow-r", 15, Ink, bold = true) }
     val shape = if (mini) RoundedCornerShape(14.dp) else RectangleShape; val ink = if (shut) Skin.OFFINK else if (ask) (if (star) sk.cInk else sk.ink) else if (mini) Ink else if (star) sk.c else sk.fillInk
-    val fill = if (shut) (if (mini) Shelf else Skin.OFF) else if (ask) Color.Transparent else if (mini) sk.pale else if (star) sk.cInk else sk.fill
+    val fill = if (shut) (if (mini) Skin.MIST else Skin.OFF) else if (ask) Color.Transparent else if (mini) sk.pale else if (star) sk.cInk else sk.fill
     Box(hit.heightIn(min = if (star || big) 50.dp else 44.dp).widthIn(min = if (star) 104.dp else 0.dp).background(fill, shape).then(if (ask) Modifier.border(if (mini) 1.dp else 1.5.dp, if (mini) Hair2 else if (star) sk.cInk else sk.ink, shape) else Modifier).padding(horizontal = if (list) 4.dp else 12.dp), Alignment.Center) {
         T(label, plain(if (list || mini) 14 else if (big) 17 else 15, if (mini) (if (ask) FontWeight.Medium else FontWeight.Bold) else FontWeight.ExtraBold), ink, Modifier.clearAndSetSemantics {}, max = 1)
     }

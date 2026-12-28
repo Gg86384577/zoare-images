@@ -164,19 +164,19 @@ val LocalTab = compositionLocalOf { "" }
     Framed(title, page, root, dock = dock, end = end, start = start, state = state, gap = gap, float = float, reload = reload, top = { T(big ?: title, ming(size), mod = Modifier.headline()); top() }, rest = rest)
 
 /** 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃 */
-@Composable fun TopBar(title: String, past: Boolean, on: Boolean, root: Boolean, start: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, bar: (@Composable () -> Unit)? = null) {
+@Composable fun TopBar(title: String, past: Boolean, on: Boolean, root: Boolean, start: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, bar: (@Composable () -> Unit)? = null, wide: Boolean = false, solid: Color? = null) {          // wide＝那一條自己排到兩邊、貼著上面（裝潢的小店面）；solid＝滑了不是玻璃，是一塊平平的顏色（店面預覽的灰框）
     val shell = LocalShell.current; val edge = LocalEdges.current; val a by animateFloatAsState(if (on) 1f else 0f, tween(180), label = "bar"); val b by animateFloatAsState(if (past) 1f else 0f, tween(180), label = "title")
     Box {
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = a }.glass(RectangleShape, 0.84f, 0.dp, Cream))
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = a }.then(if (solid != null) Modifier.background(solid) else Modifier.glass(RectangleShape, 0.84f, 0.dp, Cream)))
         Column(Modifier.fillMaxWidth().padding(top = edge.top)) {
             CompositionLocalProvider(LocalBare provides true, LocalTint provides Ink) { Between(Modifier.fillMaxWidth().height(BAR).padding(start = 8.dp, end = 6.dp)) {
                 Row { if (start != null) start() else if (!root) BackTo() }
                 T(title, ming(17), mod = Modifier.graphicsLayer { alpha = b }, max = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) { end?.invoke(this) }
             } }
-            if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 6.dp, bottom = 10.dp)) { bar() }
+            if (bar != null) Box(Modifier.fillMaxWidth().then(if (wide) Modifier else Modifier.padding(horizontal = Side).padding(top = 6.dp, bottom = 10.dp))) { bar() }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Ink.copy(alpha = 0.07f * a)))
+        if (solid == null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Ink.copy(alpha = 0.07f * a)))
     }
 }
 /** 左上角：箭頭和回去哪裡 */
