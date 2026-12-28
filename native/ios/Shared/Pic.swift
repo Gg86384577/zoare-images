@@ -54,6 +54,7 @@ final class Pics: @unchecked Sendable {
         return image
     }
     private func bytes(_ src: String, own hidden: Bool) async -> Data? {
+        if Launch.blind, ["media/cut/", "media/p/", "media/week/"].contains(where: { src.contains($0) }) { return nil }
         if src.hasPrefix("data:") { return src.firstIndex(of: ",").flatMap { Data(base64Encoded: String(src[src.index(after: $0)...])) } }
         if src.hasPrefix("https://") {
             guard let u = URL(string: src), let (d, r) = try? await (hidden ? quiet : net).data(from: u), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }

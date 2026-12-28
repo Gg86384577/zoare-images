@@ -295,6 +295,8 @@ enum Launch {
     static let slow = value("-slow").flatMap(Double.init) ?? 1
     /// 測試用：跳出來的那句話（有按鈕的）停幾毫秒。雲端的 Mac 忙起來，五秒鐘什麼都還沒看完
     static let toast = value("-toast").flatMap(Double.init)
+    /// 測試用：商品的照片全部當作讀不到
+    static let blind = args.contains("-blind")
 }
 
 /// app 裡帶著的資料夾：商品資料、照片、規則

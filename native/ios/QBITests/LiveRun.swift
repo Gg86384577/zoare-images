@@ -110,7 +110,7 @@ import XCTest
         if !tap("去看看", most: 5, loud: false) { root(); tab("購物車") }
         pause(1.5); snap("\(mark)-cart")
         guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
-        snap("\(mark)-checkout")
+        pause(1); snap("\(mark)-checkout")          // 換頁的動畫走完才拍：購物車的 logo 換成返回鍵，那一瞬間圓的後面會有一塊方的
         if mark == "daigou" { tap("我看過了", down: 8); if !button("我看過了").isSelected { tap("我看過了", down: 2) }; if !button("我看過了").isSelected { _ = lost("按了「我看過了」，沒有打勾") }; snap("daigou-agree") }
         if broken {
             await down(9)
