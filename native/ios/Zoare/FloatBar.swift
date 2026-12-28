@@ -10,7 +10,7 @@ struct FloatBar<L: View, R: View>: View {
             VStack(alignment: .leading, spacing: 0) { left }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             right
         }
-        .padding(.leading, Room.slim ? 18 : 22).padding(.trailing, 8).padding(.vertical, 8)
+        .foregroundStyle(Color.ink).padding(.leading, Room.slim ? 18 : 22).padding(.trailing, 8).padding(.vertical, 8)
         .glass(Capsule(), tint: Color.back.opacity(0.7))
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6)
         .background { Haze() }

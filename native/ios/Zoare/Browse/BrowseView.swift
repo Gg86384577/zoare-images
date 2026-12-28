@@ -423,7 +423,7 @@ private struct RuleLine: View {
         Button { if let go = n.go { shell.go(go) } } label: {
             HStack(spacing: 9) {
                 if let t = n.tier { Badge(mark: Mark(k: t.id == "vip" ? "pre" : "now", t: t.name)) }
-                (Text(n.lead).bold().foregroundStyle(Color.words) + Text(n.text)).plain(13.5, .medium).lineSpacing(4.5).foregroundStyle(Color.soft).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                (Text(n.lead).fontWeight(.bold).foregroundStyle(Color.words) + Text(n.text)).plain(13.5, .medium).lineSpacing(4.5).foregroundStyle(Color.soft).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 if n.go != nil { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.soft) }
             }
             .padding(.top, 15).padding(.bottom, 13).frame(minHeight: 56).contentShape(Rectangle())

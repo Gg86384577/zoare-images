@@ -49,7 +49,7 @@ struct PlusView: View {
         return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("客人的留言").topic().accessibilityAddTraits(.isHeader)
-                FieldBox(label: "客人的留言", place: "例：小安 +2 美樂蒂吊飾", text: $text, hint: m.hint, bad: bad, max: 6000, lines: 4, quiet: true).lineSpacing(8).focused($typing, equals: "text").modifier(Shake(times: shook))
+                FieldBox(label: "客人的留言", place: "例：小安 +2 美樂蒂吊飾", text: $text, hint: m.hint, bad: bad, max: 6000, lines: 4, low: 132, quiet: true).lineSpacing(8).focused($typing, equals: "text").modifier(Shake(times: shook))
             }
             HStack(spacing: 8) {
                 if m.demo { Button("貼上示範留言") { sample() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }

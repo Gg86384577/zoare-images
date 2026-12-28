@@ -23,7 +23,7 @@ export function plusone({ ways = {} } = {}) {
   const { rows, done } = my, say = rows ? draftSay(rows) : null, fromLink = linkPieces(), typed = roll.pieces - fromLink, away = lostOrders(), lost = away.filter((o) => !o.wait), waits = away.length - lost.length, cut = mallsync.get().lostCut;
   const feeOf = (b) => pickups.find((p) => p.id === ways[b.who]) || pickups.find((p) => b.links.some((l) => l.howId === p.id)) || pickups[0];
   return {
-    steps: PLUS_STEPS, step: plusStep(roll, rows), hint: PLUS_HINT, can: views.length > 0, demo: !isLive(), empty: isLive() ? "先把群組裡的留言貼上來。" : "先貼上留言，或按「貼上示範留言」試試。",
+    steps: PLUS_STEPS, step: plusStep(roll, rows), hint: PLUS_HINT.replace(/「[^」]*」/g, (x) => [...x].join("\u2060").replace(/ /g, "\u00a0")), can: views.length > 0, demo: !isLive(), empty: isLive() ? "先把群組裡的留言貼上來。" : "先貼上留言，或按「貼上示範留言」試試。",
     draft: rows ? { ...say, rows: rows.map((r, i) => ({ id: String(i), ...draftRow(r), key: r.key || null })) } : null,
     picks: views.map((v) => ({ id: v.listing.id, ...thing(v.item), price: nt(v.price) })),
     lost: lost.length ? { title: `${lost.length} 張單的商品已經下架`, cut: cut ? lostCutSay(cut) : null, rows: lost.map((o, i) => ({ id: String(o.id ?? i), who: o.who, title: `${o.who}：${o.name}${o.pick ? `（${o.pick}）` : ""}\u00a0×\u00a0${o.qty}`, text: lostSay(o), contact: o.contact || "" })) } : null, wait: waits ? waitSay(waits) : null,

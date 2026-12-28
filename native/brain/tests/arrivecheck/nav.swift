@@ -20,6 +20,9 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         return try JSONDecoder().decode(T.self, from: Data((to[q] ?? #"{"route":"order","params":{"id":"\#(id)"}}"#).utf8))
     }
     func stand(_ route: String, _ params: Args, depth: Int) {}
+    /// 分頁上的小數字：大腦現在的答案（沒寫＝跟手機上記的一樣）
+    var tabs: [String: Int]?
+    func view<T: Decodable>(_ name: String, as type: T.Type) async throws -> T { await nap(5); guard name == "tabs", let tabs else { throw CancellationError() }; return try JSONDecoder().decode(T.self, from: JSONEncoder().encode(tabs)) }
 }
 
 @MainActor @Observable final class Shell {
@@ -96,6 +99,8 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         let s = app(); s.badges = ["mall": Shell.hidden, "cart": 2]; await into(s, "mall", ["tab": "x"]); var out = [s.seen, s.parcel["home"] == nil && s.parcel["mall"] == nil ? "沒留東西" : "留著東西"]
         s.badges = ["mall": 0]; await into(s, "mall"); out.append(s.seen)
         got.append(["藏起來的分頁"] + out)
+        let v = app(); v.badges = ["mall": Shell.hidden]; v.brain.tabs = ["mall": 0]; await into(v, "mall", ["tab": "x"])          // 剛剛才能開商城，手機上還不知道
+        got.append(["剛長出來的分頁", v.seen, v.parcel["mall"] == nil ? "沒帶東西" : "帶著東西"])
     }
     return got
 }

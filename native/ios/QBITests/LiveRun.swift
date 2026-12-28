@@ -27,11 +27,14 @@ import XCTest
         goodbye()
     }
 
+    /// 手機講繁體中文，跟台灣客人的一樣
+    private static let taiwan = ["-AppleLanguages", "(zh-Hant-TW)", "-AppleLocale", "zh_TW"]
+
     // MARK: 一段一段
 
     /// 登入頁該有的都在；打錯代碼說為什麼；打對了直接進去
     private func login() -> Bool {
-        app.launchArguments = ["-fresh", "-toast", "20000"]
+        app.launchArguments = Self.taiwan + ["-fresh", "-toast", "20000"]
         app.launch(); since = .now
         guard see("App Review 登入", 40) else { return lost("登入頁沒有開好") }
         lap("第一次打開到看得到登入頁")
@@ -70,7 +73,10 @@ import XCTest
         for _ in 0..<26 { if wish.exists, wish.isHittable { break }; slide() }
         pause(1); snap("home-end")
         if !button("許願").exists { _ = lost("首頁滑到底，最下面那一塊是空的") }
-        tab("首頁"); pause(1)
+        // 往回滑一點，上面那一排會自己出來：在頁面中間也換得了區，換過去要從最上面開始
+        slide(up: true); pause(0.6); snap("home-back")
+        if tap("女裝批發") { pause(1.5); if !button("女裝批發").isSelected { _ = lost("在首頁中間按「女裝批發」，沒有換過去") }; snap("home-turned") }
+        tab("首頁"); pause(1); snap("home-top")
     }
     /// 首頁三區都看得到商品
     private func zones() {
@@ -181,7 +187,7 @@ import XCTest
     /// 整個關掉再打開：不用再登入，單都還在
     private func again() -> Bool {
         app.terminate()
-        app.launchArguments = []
+        app.launchArguments = Self.taiwan
         app.launch(); since = .now
         guard home(40) else { return lost("關掉再開，沒有直接進來") }
         lap("關掉再開到看得到首頁")
@@ -247,6 +253,7 @@ import XCTest
                 if still(b) || Date() > end { b.tap(); pause(0.7); return true }
             } else if left > 0 { left -= 1; slide() } else if Date() < end, down == 0 { pause(0.4) } else { break }
         }
+        if loud { let b = button(text, on: on); say("「\(text)」\(b.exists ? "在 \(b.frame)，\(b.isHittable ? "按得到" : "按不到")\(b.isEnabled ? "" : "，灰的")" : "不在畫面上")") }
         return loud ? lost("按不到「\(text)」") : false
     }
     /// 停好了嗎。還在滑的時候按下去，只會讓它停下來，不算按到
@@ -278,6 +285,7 @@ import XCTest
             if !(b.exists && b.isHittable) { reveal() }
         }
         guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("找不到分頁「\(name)」") }
+        if b.value as? String == "已收合" { b.tap(); pause(1); guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("分頁列攤開以後，按不到「\(name)」") } }          // 縮成一顆的時候，第一下只會攤開
         b.tap(); pause(1)
         root()          // 那個分頁裡還疊著剛剛看的那一頁：退到第一頁
         return true
@@ -337,7 +345,12 @@ import XCTest
     private func lost(_ why: String) -> Bool {
         XCTFail(why); say("✗ \(why)")
         snap("lost")
-        for l in app.debugDescription.split(separator: "\n").filter({ $0.contains("label:") }).prefix(90) { say(String(l.trimmingCharacters(in: .whitespaces).prefix(170))) }
+        let on = app.debugDescription.split(separator: "\n").filter { l in
+            guard l.contains("label:"), let from = l.range(of: "{{"), let to = l.range(of: "}}") else { return false }
+            let n = l[from.upperBound..<to.lowerBound].split(whereSeparator: { "{}, ".contains($0) }).compactMap { Double($0) }
+            return n.count == 4 && n[1] < tall && n[1] + n[3] > 0
+        }
+        for l in on.prefix(70) { say("畫面上 " + l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #", 0x[0-9a-f]+"#, with: "", options: .regularExpression).prefix(150)) }
         return false
     }
     private func snap(_ name: String) {

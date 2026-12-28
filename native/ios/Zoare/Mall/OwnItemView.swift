@@ -282,6 +282,7 @@ struct AskFormula: View {
             Sheet(title: m.title) {
                 Text(m.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 8) { ForEach(m.rows) { r in FormulaLine(r: r, on: false) { pick(r) } } }
+                Button { dismiss(); later { shell.go("formula", ["id": "new"]) } } label: { IconLink(icon: "plus", text: "新增一個公式").frame(maxWidth: .infinity) }.buttonStyle(.card)
             }
         }
     }

@@ -1,6 +1,6 @@
 // 我的公式：試算、每個公式、貨源 × 平台對照表；編輯公式；選公式、改手續費、「售價怎麼算的」三張面板。
 // 算法、字都是網頁版那一份（app/js/data/formula.js、app/js/seller/formulas.js、formula.js、kit.js）。
-import { nt } from "../../../app/js/core/format.js";
+import { nt, stick } from "../../../app/js/core/format.js";
 import { listItems } from "../../../app/js/data/catalog.js";
 import { badgeFor } from "../../../app/js/data/copy.js";
 import { MODES, ROUNDS, applyFormula, formulaText, sourceOf } from "../../../app/js/data/formula.js";
@@ -8,6 +8,7 @@ import { costOf, getFormula, getListing, getPlatform, itemOf, listingOf, platfor
 import { feeExample, ntNum, opOf, resultRows, sampleItems, shortWarn, sourceNameOf, stepsOf, sumSay } from "../../../app/js/seller/kit.js";
 import { COSTS, gainSay, opText, platSay, usedSay } from "../../../app/js/seller/formulas.js";
 import { DIAL, SIZE, START, dialSay, dropSay, listedWith, marksOf, savedSay, usingSay } from "../../../app/js/seller/formula.js";
+import { phrase } from "./card.js";
 import { gain, plat, tag, thing } from "./mallkit.js";
 
 /* ---------- 我的公式 ---------- */
@@ -36,7 +37,7 @@ export function formula({ id = "new", name = null, mode = "", value = null, roun
   const calc = (it) => applyFormula(f, { cost: costOf(it) }), r = mid ? calc(mid) : null, [from, to] = ROUNDS[f.round].hint.split(" → ").map(Number), used = saved ? listedWith(saved.id) : 0, by = saved ? s.sources.filter((x) => x.formulaId === saved.id) : [], rest = saved ? s.formulas.filter((x) => x.id !== saved.id) : [];
   return { gone: false, it: {
     isNew, name: f.name, mode: m, value: f.value, round: f.round, minProfit: f.minProfit || 0, vals: { ...kept, [m]: f.value }, text: formulaText(f),
-    modes: Object.entries(MODES).map(([k, x]) => ({ id: k, name: x.name, text: x.hint.replace("幾 %", "幾\u00a0%") })), min: lim.min, max: lim.max, step: lim.step, label: DIAL[m], marks: marksOf(m), say: dialSay(m, f.value),
+    modes: Object.entries(MODES).map(([k, x]) => ({ id: k, name: x.name, text: phrase(x.hint.replace("幾 %", "幾\u00a0%")) })), min: lim.min, max: lim.max, step: lim.step, label: DIAL[m], marks: marksOf(m), say: dialSay(m, f.value),
     rounds: Object.entries(ROUNDS).map(([k, x]) => ({ id: k, name: x.name })), from: nt(from), to,
     live: r ? { ...thing(mid), cost: `進貨價 ${nt(r.cost)}`, price: r.price, gain: gain(r, false) } : null,
     tries: xs.map((it, i) => { const y = calc(it); return { ...thing(it), size: SIZE[xs.length === 3 ? i : 1], price: y.price, gain: gain(y), text: y.steps.join("，"), warn: y.warn ? shortWarn(y.warn) : null }; }),
@@ -52,8 +53,8 @@ export function formulaPick({ source = "", listing = "", cost = 0 } = {}) {
   const all = src && !cost ? listItems({}).filter((it) => sourceOf(it) === source).map(costOf).filter(Boolean).sort((a, b) => a - b) : [], c = cost || (l ? costOf(itemOf(l.itemId)) : 0) || all[Math.floor(all.length / 2)] || 300;
   return {
     title: l ? "這款用哪個公式" : src ? `${src.name}用哪個公式` : "用哪個公式算售價", at: l ? l.formulaId || "" : src?.formulaId || "",
-    note: !l && !src ? "只是幫你算一個數字，之後還是可以自己改。" : `${l ? "只改這一款，不會動到其他商品。" : "之後新上架的會照這個公式算。上過架的（包含先不賣的）不會變，可以到那個商品裡個別換。"}右邊是進貨價 ${nt(c)} 的商品，套上去會賣多少。`,
-    rows: s.formulas.map((f) => { const r = applyFormula(f, { cost: c }); return { id: f.id, op: opOf(f), name: f.name, text: formulaText(f), price: r.price, gain: `賺 ${nt(r.profit)}` }; }),
+    note: `${l ? "只改這一款，不會動到其他商品。" : !src ? "只是幫你算一個數字，之後還是可以自己改。" : "之後新上架的會照這個公式算。上過架的（包含先不賣的）不會變，可以到那個商品裡個別換。"}右邊是進貨價 ${nt(c)} 的商品，套上去會賣多少。`,
+    rows: s.formulas.map((f) => { const r = applyFormula(f, { cost: c }); return { id: f.id, op: opOf(f), name: f.name, text: stick(formulaText(f)), price: r.price, gain: `賺 ${nt(r.profit)}` }; }),
   };
 }
 /** 改一個平台的手續費：下面那句例子跟著他調的數字變 */

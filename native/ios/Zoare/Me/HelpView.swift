@@ -17,13 +17,13 @@ private struct HelpBody: View {
 
     var body: some View {
         let foot = UIScreen.main.bounds.height - 40, last = m.chapters.last?.id
-        Framed(title: "怎麼買", page: here, jump: $jump, jumpAt: .top, under: 28) { past in
+        Framed(title: "怎麼買", page: here, jump: $jump, under: 28, down: 100) { past in
             Huge(text: "怎麼買").headline(past)
             Lead("**\(m.lead.first ?? "")**\n\(m.lead.dropFirst().joined(separator: "\n"))")
         } bar: { chips } rest: {
             ForEach(m.chapters) { c in
                 VStack(spacing: 0) {
-                    Color.clear.frame(height: 100).id(c.id).padding(.top, -100).allowsHitTesting(false).accessibilityHidden(true)          // 跳過來的時候停在這裡：上面黏著的那一條不會蓋到標題
+                    Color.clear.frame(height: 0).id(c.id).accessibilityHidden(true)          // 跳過來的時候對準這裡
                     chapter(c)
                 }
                 .onGeometryChange(for: Bool.self) { let f = $0.frame(in: .global); return f.minY < 240 && f.maxY + 36 > 240 } action: { on in if on { at = c.id } else if at == c.id { at = "" } }
@@ -112,7 +112,7 @@ private struct HelpBody: View {
         Text(m.ship.note).remark()
         Rich(m.ship.coupon).leaded(13, 18.85).foregroundStyle(Color.ink2)
     }
-    private func price(_ n: Int) -> some View { Text(nt(n)).leaded(15, 22.5, .bold).contentTransition(.numericText(value: Double(n))).lineLimit(1).fixedSize() }
+    private func price(_ n: Int) -> some View { Text(nt(n)).font(.slim(15)).frame(minHeight: 22.5).contentTransition(.numericText(value: Double(n))).lineLimit(1).fixedSize() }
     private func heavy(_ n: Int, _ on: Bool) -> some View {
         Button { withAnimation(.snappy) { kg = n } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 4) { Text("\(n)").tracking(-0.2).leaded(.fat, 20, 16); Text("公斤").leaded(13, 15.6) }

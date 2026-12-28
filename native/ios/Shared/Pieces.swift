@@ -36,6 +36,7 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     var jump: Binding<String?> = .constant(nil)
     var jumpAt = UnitPoint.center            // 捲到那一塊的時候，它要在螢幕的哪裡
     var under: CGFloat = 20                  // 黏在上面的那一條，跟下面的內容隔多開
+    var down: CGFloat = 0                    // 跳過去的那一塊，停在標題列下面多遠（上面黏著一條的頁才不會被它蓋到）
     @ViewBuilder let top: (Binding<Bool>) -> Top
     @ViewBuilder let bar: Bar
     @ViewBuilder let rest: Rest
@@ -43,6 +44,8 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     @State private var past = false
     @State private var stuck = false
     @State private var safeTop: CGFloat = 0
+    @State private var high: CGFloat = 0
+    private var stop: UnitPoint { down > 0 && high > down ? UnitPoint(x: 0.5, y: down / high) : jumpAt }
     /// 女裝那一頁：標題、數字都細一點
     private var light: Bool { Here.mall && page == "women" }
     private var plain: Bool { Bar.self == EmptyView.self }
@@ -61,8 +64,9 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
                 }
             }
             .crispTop().scrollDismissesKeyboard(.interactively).onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
-            .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: jumpAt) }; jump.wrappedValue = nil } }
-            .task { if let to = jump.wrappedValue { try? await Task.sleep(for: .milliseconds(600)); reader.scrollTo(to, anchor: jumpAt); jump.wrappedValue = nil } }          // 一打開就指定要看哪一塊
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
+            .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: stop) }; jump.wrappedValue = nil } }
+            .task { if let to = jump.wrappedValue { try? await Task.sleep(for: .milliseconds(600)); reader.scrollTo(to, anchor: stop); jump.wrappedValue = nil } }          // 一打開就指定要看哪一塊
             .rises { withAnimation(.glide) { reader.scrollTo("framed-top", anchor: .top) } }
         }
         .background(Color.back).navigationBarTitleDisplayMode(.inline).environment(\.light, light)
@@ -568,6 +572,7 @@ struct FieldBox: View {
     var hint: String?, bad: String?, ok = false, max = 60, lines = 1
     var keys: UIKeyboardType = .default, kind: UITextContentType?
     var back = Here.mall ? Color.paper : .clear          // 放在有顏色的底上時，格子裡面要白的
+    var low: CGFloat = 96          // 可以寫好幾行的，格子至少多高（商城）
     var unit = "", caps = false, mono = false, quiet = false          // 後面的單位｜自動大寫｜等寬字（編號、代碼）｜上面不寫名字（旁白還是會念）
     @FocusState private var here: Bool
     private var edge: (Color, CGFloat) { bad != nil ? (.stamp, 2) : Here.mall && here ? (.ink, 2) : (.hair2, 1) }
@@ -579,7 +584,8 @@ struct FieldBox: View {
                 if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 1).accessibilityHidden(true) }
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
-            .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).frame(minHeight: Here.mall ? 48 : 0).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
+            .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).frame(minHeight: Here.mall ? (lines > 1 ? low : 48) : 0, alignment: lines > 1 ? .top : .center).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
+            .contentShape(Rectangle()).onTapGesture { here = true }          // 按到格子裡空白的地方也開始打字
             .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(edge.0, lineWidth: edge.1) }
             if let bad { if !bad.isEmpty { Wrong(bad).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
             else if let hint, !hint.isEmpty { Text(hint).remark() }
@@ -625,14 +631,14 @@ struct Flow: Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (v, p) in zip(subviews, spots(subviews, b.width).at) { v.place(at: CGPoint(x: b.minX + p.minX, y: b.minY + p.minY), anchor: .topLeading, proposal: ask(v, b.width)) }
     }
-    /// 一個就比一整排還寬的：給它一整排，讓它自己換行、縮短
-    private func ask(_ v: LayoutSubview, _ width: CGFloat) -> ProposedViewSize { v.sizeThatFits(.unspecified).width > width ? ProposedViewSize(width: width, height: nil) : .unspecified }
+    /// 一個就比一整排還寬的：給它一整排，讓它自己換行、縮短。（寬度都放寬半點：系統會把這一塊的寬度對齊到像素，差一點點就會把最後一個擠到下一行）
+    private func ask(_ v: LayoutSubview, _ width: CGFloat) -> ProposedViewSize { v.sizeThatFits(.unspecified).width > width + 0.5 ? ProposedViewSize(width: width, height: nil) : .unspecified }
     private func spots(_ views: Subviews, _ width: CGFloat) -> (size: CGSize, at: [CGRect]) {
         var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, wide: CGFloat = 0, at: [CGRect] = [], first = 0
         func settle() { if middle { for i in first..<at.count { at[i].origin.y += (row - at[i].height) / 2 } }; first = at.count }
         for v in views {
             let s = v.sizeThatFits(ask(v, width))
-            if x > 0, x + s.width > width { settle(); x = 0; y += row + (line ?? gap); row = 0 }
+            if x > 0, x + s.width > width + 0.5 { settle(); x = 0; y += row + (line ?? gap); row = 0 }
             at.append(CGRect(origin: CGPoint(x: x, y: y), size: s))
             x += s.width + gap; row = Swift.max(row, s.height); wide = Swift.max(wide, x - gap)
         }
@@ -663,8 +669,8 @@ struct Even: Layout {
     }
 }
 
-/// 字串裡的 **粗體**（大腦給的說明用這個標重點）
-func rich(_ s: String) -> Text { s.components(separatedBy: "**").enumerated().reduce(Text(verbatim: "")) { all, x in all + (x.offset % 2 == 1 ? Text(x.element).bold() : Text(x.element)) } }
+/// 字串裡的 **粗體**（大腦給的說明用這個標重點）。不用 .bold()：外面的字指定了「中等」粗細的時候它沒有作用
+func rich(_ s: String) -> Text { s.components(separatedBy: "**").enumerated().reduce(Text(verbatim: "")) { all, x in all + (x.offset % 2 == 1 ? Text(x.element).fontWeight(.bold) : Text(x.element)) } }
 
 /// 複製，跳一句話
 @MainActor func copy(_ text: String, _ shell: Shell, say: String = "已複製") { UIPasteboard.general.string = text; shell.say(say, icon: "copy") }

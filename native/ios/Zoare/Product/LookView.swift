@@ -9,8 +9,8 @@ struct LookView: View {
     @State private var picks: [String: Int] = Launch.value("-picks").flatMap { try? JSONDecoder().decode([String: Int].self, from: Data($0.utf8)) } ?? [:]          // -picks：拍照的時候先選好幾件
     @State private var room = CGSize(width: 390, height: 734)          // 這一頁看得到的地方（標題列下面到螢幕底）
     private var wide: CGFloat { (room.width - Gap.side * 2).rounded() }
-    /// 照片多高：整張 3:4；矮的手機留一點給品名和價格
-    private var photo: CGFloat { min(room.width * 4 / 3, max(300, room.height - 206)) }
+    /// 照片多高：整張 3:4、左右頂到邊；只有矮胖的手機才縮小一點，留位置給品名和價格
+    private var photo: CGFloat { let s = UIScreen.main.bounds, full = room.width * 4 / 3; return s.width / s.height > 10 / 21 ? min(full, max(300, room.height - 206)) : full }
     var body: some View {
         Load("wproduct", ["id": .str(id), "picks": .list(picks.sorted { $0.key < $1.key }.map { .dict(["key": .str($0.key), "n": .int($0.value)]) }), "w": .num(Double(wide))]) { (m: Maybe<Look>) in
             if let l = m.it { LookBody(m: l, photo: photo, picks: $picks) } else { Gone(text: m.gone ?? "") }
@@ -329,7 +329,7 @@ struct LightSpec: View {
                     Text(r.k).foregroundStyle(Color.soft).frame(width: 66, alignment: .leading)
                     if r.ask {
                         Text(r.v ?? "")
-                        if let ask { Button(action: ask) { Text("用 LINE 問").fontWeight(.bold).underline().padding(.vertical, 14).contentShape(Rectangle()) }.buttonStyle(.card).padding(.vertical, -14) }
+                        if let ask { Thread1(text: "用 LINE 問", size: 14, tall: 20, run: ask) }
                         Spacer(minLength: 0)
                     } else { (Text(r.b ?? "").fontWeight(.semibold) + Text(r.v ?? "")).lineSpacing(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel(bare((r.b ?? "") + (r.v ?? ""))) }
                 }

@@ -112,7 +112,7 @@ private struct HomeBody: View {
             .padding(.leading, 15).padding(.trailing, 6).frame(height: 46).glass(Capsule(), tint: milk).padding(.horizontal, 12)
             Zones(lines: m.lines, at: zone.isEmpty ? m.line : zone) { turn($0) }
                 .foregroundStyle(far ? Color.words : sheen.text)
-                .background { if far { Color.clear.frame(maxWidth: 330).frame(height: 42).glass(Capsule(), tint: milk).padding(.horizontal, 12).transition(.opacity) } }
+                .background { if far { Color.clear.frame(maxWidth: 330).frame(height: 42).glass(Capsule(), tint: milk).padding(.horizontal, 12).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity) } }
         }
         .padding(.top, 6).dynamicTypeSize(...DynamicTypeSize.large)
         .offset(y: hid ? -14 : 0).opacity(hid ? 0 : 1).allowsHitTesting(!hid)

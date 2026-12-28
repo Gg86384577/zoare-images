@@ -80,5 +80,5 @@ as-1       | -signed -do '[["line",{"line":"women"}]]' | 1
 as-2       | -signed -screen help -jump pool | 1
 as-3       | -signed -screen wproduct -params '{"id":"w01"}' -picks '{"藍・S":1,"藍・M":2,"黑・M":2,"黑・L":1}' -jump pick | 1
 as-4       | -signed -screen wproduct -params '{"id":"w12"}' -jump size | 1
-as-5       | -signed -screen order -nth 3 | 1
+as-5       | -signed -screen order -nth 5 | 1
 as-6       | -signed -screen wish | 1

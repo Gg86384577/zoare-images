@@ -15,7 +15,7 @@ function lineOfCart(l, issues) {
   if (l.plan) return { key: l.key, plan: { id: l.plan.id, name: l.plan.name, text: l.plan.text, n: l.plan.price, per: l.plan.per ? `／${l.plan.per}` : `・${l.plan.days} 天`, vip: l.plan.id === "vip", mono: l.plan.kind === "tier" ? "會" : "素" } };
   const it = l.item, jp = it.line === "jp", u = jp ? unitOf(it, { small: l.small }) : 1, left = leftNow(it), bad = problemOf(l, issues);
   const top = Math.min(it.line === "daigou" ? dgRoom(it, l.variant) : Infinity, left != null ? Math.floor(left / u) * u : Infinity);
-  return { key: l.key, plan: null, good: { id: l.id, route: routeOf(it), name: phrase(neat(it.name)), meta: phrase(metaOf(l)), shot: shot(it), end: it.deadline || it.dg?.closeAt || null, qty: l.qty, u, minus: l.qty > (jp ? u : 1), plus: l.qty + u <= top, sub: l.sub,
+  return { key: l.key, plan: null, good: { id: l.id, route: routeOf(it), name: phrase(neat(it.name)), meta: phrase(metaOf(l)).replace(/加 (?=\d)/g, "加\u00a0"), shot: shot(it), end: it.deadline || it.dg?.closeAt || null, qty: l.qty, u, minus: l.qty > (jp ? u : 1), plus: l.qty + u <= top, sub: l.sub,
     small: !!l.small, variant: l.variant || "", mode: l.mode || "", trouble: bad ? phrase(bad) : null } };
 }
 

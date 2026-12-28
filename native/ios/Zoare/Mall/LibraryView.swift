@@ -75,12 +75,12 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Badge(mark: r.tag)
-                    Text("\(r.had.map { "\($0)・" } ?? "")\(Text(r.left).bold().foregroundStyle(r.warn ? Color.stamp : .ink2))").leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.85)
+                    Text("\(r.had.map { "\($0)・" } ?? "")\(Text(r.left).fontWeight(.bold).foregroundStyle(r.warn ? Color.stamp : .ink2))").leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.85)
                     if r.own { Spacer(minLength: 0); Button { shell.go("ownitem", ["id": .str(r.id)]) } label: { Text("改").leaded(14, 22.4, .semibold).underline(color: .hair2).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }.buttonStyle(.card).padding(.vertical, -11).accessibilityLabel("改「\(r.name)」") }
                 }
                 Text(r.name).leaded(14, 19.6).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Button { panel = .how(r.id) } label: {
-                    HStack(spacing: Room.slim ? 5 : 8) { Text("進貨價 \(Text(r.cost).bold())").remark(); Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.ink2); Yen(r.price, 28 * Yen.k(r.price), sign: 11) }.lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+                    HStack(spacing: Room.slim ? 5 : 8) { Text("進貨價 \(Text(r.cost).fontWeight(.bold))").remark(); Image(systemName: "arrow.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.ink2); Yen(r.price, 28 * Yen.k(r.price), sign: 11) }.lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.card).accessibilityLabel("進貨價 \(r.cost)，售價 \(nt(r.price))，看售價怎麼算的")
                 HStack(spacing: 8) { GainChip(g: r.gain); Spacer(minLength: 0); ListButton(r: r, platform: platform) }

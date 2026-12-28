@@ -82,11 +82,12 @@ xcrun simctl spawn "$SIM" defaults read -g AppleLanguages 2>/dev/null </dev/null
 BAD=0 SLOW=0
 # 打開 app，等它自己說「開好了」（最多等 25 秒；舊款的 Mac 沒有顯示卡，等 60 秒）再拍：開得快就快點拍，開得慢也不會拍到還沒好的畫面
 [ "$(uname -m)" = arm64 ] && LONG=50 || LONG=120
+TW_ARGS="-AppleLanguages '(zh-Hant-TW)' -AppleLocale zh_TW"          # 這一次打開用繁體中文、台灣：輸入框、系統的視窗跟客人手機上的一樣
 start() {
   xcrun simctl spawn "$SIM" notifyutil -1 tw.zoare.ready >/dev/null 2>&1 </dev/null &
   local ear=$! t
   sleep 0.5
-  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP -fresh $1" >/dev/null </dev/null || { kill $ear 2>/dev/null; return 1; }
+  eval "xcrun simctl launch --terminate-running-process '$SIM' $APP $TW_ARGS -fresh $1" >/dev/null </dev/null || { kill $ear 2>/dev/null; return 1; }
   for ((t = 0; t < LONG; t++)); do kill -0 $ear 2>/dev/null || return 0; sleep 0.5; done
   kill $ear 2>/dev/null; return 2
 }
@@ -195,7 +196,8 @@ live() {
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
   calm
   trial LiveRun 1 150
-  grep -E "連線：|error: |\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | cut -c1-300 | head -300
+  grep -E "連線：|\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | grep -v "連線：畫面上 " | cut -c1-300 | head -400
+  echo "沒照預期的時候，畫面上有："; grep -E "連線：(✗|畫面上 )" ios/build/LiveRun.txt | cut -c1-200 | head -300
   passed ios/build/LiveRun.txt 1 || { echo "連線：這一趟沒有走完"; BAD=1; }
   echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
   echo "這台 Mac 那時候在忙的（每 6 秒看一次）："; sed 's/、$//; s/^/  /' ios/build/LiveRun-busy.txt 2>/dev/null | cut -c1-170 | head -110
@@ -209,7 +211,7 @@ tiny() {
   small="$(xcrun simctl create zoare-small "iPhone SE (3rd generation)" 2>/dev/null)" || { echo "連線：這台 Mac 沒有最小支的 iPhone，跳過那一張"; return; }
   if xcrun simctl boot "$small" && bootwait "$small"; then
     xcrun simctl keychain "$small" add-root-cert "$d/ca.pem"; xcrun simctl install "$small" ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app
-    xcrun simctl launch "$small" tw.zoare.mall -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1
+    xcrun simctl launch "$small" tw.zoare.mall -AppleLanguages "(zh-Hant-TW)" -AppleLocale zh_TW -fresh >/dev/null; sleep 14; xcrun simctl io "$small" screenshot --type=png "$OUT/live-small-login.png" >/dev/null 2>&1
   else echo "連線：最小支的模擬器開不起來，跳過那一張"; fi
   xcrun simctl delete "$small"
 }

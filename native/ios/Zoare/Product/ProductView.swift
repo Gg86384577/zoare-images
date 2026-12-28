@@ -62,7 +62,7 @@ private struct ProductBody: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(r.text).leaded(14, 19.6)
                 if let p = r.pct { Bar(pct: p, height: 10) }
-                if let s = r.sum { (Text(s) + Text(r.tail ?? "").bold()).leaded(14, 21.7) }
+                if let s = r.sum { (Text(s) + Text(r.tail ?? "").fontWeight(.bold)).leaded(14, 21.7) }
                 if let go = r.go { Thread1(text: go, size: 15, tall: 21, row: false) { shell.go("member") } }
             }
         }
@@ -86,7 +86,7 @@ private struct ProductBody: View {
     private func pool(_ p: Product.PoolPart) -> some View {
         Passage(title: p.title, more: p.pool == nil ? nil : "看全部", go: { shell.go("pools") }) {
             if let one = p.pool { PoolBox(p: one) }
-            if let t = p.text { (Text(p.lead ?? "").bold() + Text(t)).leaded(15, 24) }
+            if let t = p.text { (Text(p.lead ?? "").fontWeight(.bold) + Text(t)).leaded(15, 24) }
             if !p.notes.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(p.notes.enumerated()), id: \.offset) { i, t in HStack(alignment: .top, spacing: 10) { No(n: i + 1).padding(.top, 1); Text(t).leaded(14, 21.7, i == 2 ? .bold : .medium).fixedSize(horizontal: false, vertical: true) } }

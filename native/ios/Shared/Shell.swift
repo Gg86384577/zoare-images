@@ -182,8 +182,14 @@ struct Opening: Decodable, Equatable {
     }
     /// 換到那個分頁的第一頁。soft：那個分頁上有他打到一半的字就留著，回來還在
     func toTab(_ name: String, _ params: Args = [:], soft: Bool = false) {
-        var (name, params) = Self.alias(name, params)
-        if badges[name] == Self.hidden { name = home; params = [:] }
+        let (name, params) = Self.alias(name, params)
+        guard badges[name] == Self.hidden else { return turn(name, params, soft: soft) }
+        // 那個分頁現在沒有：說不定是剛剛才有的（變成 VIP 的那一下，分頁還沒長出來），再問大腦一次，真的沒有才回首頁
+        Task { await count(); if badges[name] == Self.hidden { turn(home, [:], soft: soft) } else { turn(name, params, soft: soft) } }
+    }
+    /// 每個分頁上的小數字重拿一次
+    private func count() async { if let b = try? await brain.view("tabs", as: [String: Int].self), b != badges { badges = b } }
+    private func turn(_ name: String, _ params: Args, soft: Bool) {
         if !params.isEmpty { parcel[name] = params }
         let stack = (paths[name] ?? []).map { (name: $0.name, place: $0.place(in: name)) }
         let keep = soft && Arrive.keeps(stack: stack, forms: Self.forms, drafts: drafts, here: name == tab, held: held)
@@ -268,7 +274,7 @@ struct Opening: Decodable, Equatable {
     /// 資料變了：顏色、分頁上的數字重拿一次，然後叫每一頁重新問
     private func paint() async {
         if let t = try? await brain.view("theme", as: Theme.Raw.self) { let next = Theme(t); if next != theme { withAnimation(.smooth) { theme = next } } }
-        if let b = try? await brain.view("tabs", as: [String: Int].self), b != badges { badges = b }
+        await count()
         tick += 1
     }
 }

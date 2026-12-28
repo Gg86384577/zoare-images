@@ -1,9 +1,10 @@
 import SwiftUI
 
 extension View {
-    /// 玻璃：iOS 26 用系統的 Liquid Glass，比較舊的手機用毛玻璃
+    /// 玻璃：iOS 26 用系統的 Liquid Glass，比較舊的手機用毛玻璃。
+    /// tint＝牛奶白，先鋪一層再上玻璃（跟網頁版一樣）：系統的玻璃遇到很深的照片會自己變灰、字變白，鋪了就不會。上面的字要指定顏色
     @ViewBuilder func glass<S: Shape>(_ shape: S, tint: Color? = nil, tap: Bool = false) -> some View {
-        if #available(iOS 26, *) { glassEffect(.regular.tint(tint).interactive(tap), in: shape) }
+        if #available(iOS 26, *) { background { if let tint { shape.fill(tint) } }.glassEffect(.regular.tint(tint).interactive(tap), in: shape) }
         else {
             background { ZStack { shape.fill(.ultraThinMaterial); if let tint { shape.fill(tint.opacity(0.7)) } } }
                 .overlay { shape.stroke(.white.opacity(0.6), lineWidth: 0.7) }

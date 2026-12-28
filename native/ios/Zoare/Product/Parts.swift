@@ -200,7 +200,7 @@ struct SpecTable: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                 SpecRow(k: r.k) {
                     if r.ask { HStack(alignment: .firstTextBaseline, spacing: 10) { Text(r.v ?? "").leaded(13, 19.5); if let ask { Thread1(text: "用 LINE 問", size: 13, tall: 19.5, run: ask) } } }
-                    else { (Text(r.b ?? "").bold() + Text(r.v ?? "")).leaded(13, 19.5).multilineTextAlignment(.leading).accessibilityLabel(bare((r.b ?? "") + (r.v ?? ""))) }
+                    else { (Text(r.b ?? "").fontWeight(.bold) + Text(r.v ?? "")).leaded(13, 19.5).multilineTextAlignment(.leading).accessibilityLabel(bare((r.b ?? "") + (r.v ?? ""))) }
                 }
             }
             Hair()
@@ -230,7 +230,7 @@ struct BuyBar<Left: View>: View {
             }
             HStack(spacing: 10) { left; Button { hit += 1; add() } label: { Text(label) }.buttonStyle(.inkTall).disabled(!ok).sensoryFeedback(.success, trigger: hit) }
         }
-        .padding(8).glass(RoundedRectangle(cornerRadius: 33, style: .continuous), tint: Color.back.opacity(0.7)).animation(.glide, value: bare)
+        .foregroundStyle(Color.ink).padding(8).glass(RoundedRectangle(cornerRadius: 33, style: .continuous), tint: Color.back.opacity(0.7)).animation(.glide, value: bare)
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6).background { Haze() }
     }
 }

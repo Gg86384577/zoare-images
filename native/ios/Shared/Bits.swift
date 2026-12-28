@@ -37,9 +37,9 @@ struct Badge: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         let hot = mark.k == "hot"
-        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, Here.mall ? 3 : 4).frame(minHeight: Here.mall ? 22 : 0)
-            .foregroundStyle(hot ? shell.theme.cover.ink : .ink)
-            .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? shell.theme.cover.vivid : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
+        Text(mark.t).font(.caption.weight(hot && Here.mall ? .bold : .semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, Here.mall ? 3 : 4).frame(minHeight: Here.mall ? 22 : 0)
+            .foregroundStyle(!hot ? .ink : Here.mall ? .white : shell.theme.cover.ink)
+            .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? (Here.mall ? .stamp : shell.theme.cover.vivid) : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
     }
 }
 

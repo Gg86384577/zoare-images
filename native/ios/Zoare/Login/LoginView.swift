@@ -50,7 +50,7 @@ struct LoginView: View {
     }
     private func inside(_ c: Cover) -> some View {
         VStack(spacing: 0) {
-            Text(c.title).font(.subheadline.weight(.semibold))
+            Text(c.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
             if !c.note.isEmpty { Text(c.note).font(.note).foregroundStyle(Self.soft).padding(.top, 2) }
             VStack(spacing: 9) {
                 if c.retry.isEmpty { ForEach(c.ways) { w in WayButton(w: w, busy: shell.sign?.way == w.way) { enter(w.way) }.disabled(shell.sign != nil || wave) } }

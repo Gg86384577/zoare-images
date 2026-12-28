@@ -131,7 +131,7 @@ private struct ModeCard: View {
             .padding(EdgeInsets(top: 16, leading: 13, bottom: 12, trailing: 8)).frame(maxWidth: .infinity, minHeight: 116, maxHeight: .infinity, alignment: .topLeading)
             .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
             .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
-            .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).frame(width: 18, height: 18).padding(12).transition(.scale.combined(with: .opacity)) } }.contentShape(Rectangle())
+            .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).padding(12).transition(.scale.combined(with: .opacity)) } }.contentShape(Rectangle())
         }
         .buttonStyle(.card).animation(.slap, value: on).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -141,7 +141,7 @@ struct OpMark: View {
     let mode: String
     var body: some View {
         if mode == "margin" { Text("%").leaded(.fat, 28.6, 22.4).fixedSize() }
-        else { GeometryReader { g in let s = g.size.width; ZStack { Rectangle().frame(width: s * 0.24, height: s); Rectangle().frame(width: s, height: Swift.max(1.6, s * 0.07)) }.frame(width: s, height: s) }.rotationEffect(.degrees(mode == "times" ? 45 : 0)) }
+        else { GeometryReader { g in let s = g.size.width; ZStack { Rectangle().frame(width: s * 0.24, height: s); Rectangle().frame(width: s, height: Swift.max(1.6, s * 0.07)) }.frame(width: s, height: s) }.rotationEffect(.degrees(mode == "times" ? -45 : 0)) }
     }
 }
 
