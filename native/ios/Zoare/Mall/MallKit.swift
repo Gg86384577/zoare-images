@@ -214,7 +214,7 @@ struct LookRow: View {
                                 .background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.16), radius: 7, y: 6) }
                                 .overlay { RoundedRectangle(cornerRadius: Round.box, style: .continuous).strokeBorder(Color.ink.opacity(0.1), lineWidth: on ? 0 : 1) }
                                 .padding(4).overlay { RoundedRectangle(cornerRadius: Round.box + 4, style: .continuous).strokeBorder(Color.ink, lineWidth: on ? 2 : 0) }
-                            HStack(spacing: 6) { Text(x.name).leaded(14, 20.3, .medium); Spacer(minLength: 0); if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).transition(.scale(scale: 0.3).combined(with: .opacity)) } }.frame(minHeight: 26).padding(.horizontal, 4).padding(.top, 6)
+                            HStack(spacing: 6) { Text(x.name).leaded(14, 20.3, .bold); Spacer(minLength: 0); if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).transition(.scale(scale: 0.3).combined(with: .opacity)) } }.frame(minHeight: 26).padding(.horizontal, 4).padding(.top, 6)
                             Text(x.note).leaded(12, 17.4).foregroundStyle(Color.ink2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
                         }
                         .frame(width: 121)

@@ -414,8 +414,8 @@ struct MiniTile: View {
 /// 一排小圖：最多 most 張，再多的寫 +3。room＝這一排最多多寬，放不下就每一張都小一點
 struct MiniRow: View {
     let minis: [Mini]
-    var side: CGFloat = 56, most = 4, fill = Color.shelf, room = CGFloat.infinity
-    private var more: Int { max(0, minis.count - most) }
+    var side: CGFloat = 56, most = 4, fill = Color.shelf, room = CGFloat.infinity, rest: Int? = nil          // rest＝後面還有幾張（沒寫＝照給的張數算）
+    private var more: Int { rest ?? max(0, minis.count - most) }
     private var tall: CGFloat { let n = CGFloat(min(minis.count, most) + (more > 0 ? 1 : 0)); return n > 1 ? min(side, ((room - 6 * (n - 1)) / n).rounded(.down)) : side }
     var body: some View {
         HStack(spacing: 6) {
