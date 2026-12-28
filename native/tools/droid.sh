@@ -36,7 +36,7 @@ echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sud
 sdkmanager emulator "$IMAGE" </dev/null > "$OUT/sdk.log" 2>&1 || { tail -15 "$OUT/sdk.log"; say "模擬器裝不起來"; exit 1; }
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"          # 沒寫的話，做的人放在 ~/.config 底下，開的人去 ~/.android 找，就找不到
 echo no | avdmanager -s create avd -f -n zo -k "$IMAGE" -d "${PHONE:-pixel_7}" > "$OUT/avd.log" 2>&1 || { cat "$OUT/avd.log"; exit 1; }
-emulator -avd zo -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 & EMU=$!
+emulator -avd zo -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 4096 -cores 4 > "$OUT/emu.log" 2>&1 & EMU=$!
 guard $EMU &
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; kill -0 $EMU 2>/dev/null || break; sleep 3; done
 [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] || { tail -20 "$OUT/emu.log"; say "模擬器開不起來"; exit 1; }

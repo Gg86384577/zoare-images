@@ -9,7 +9,7 @@ private struct HelpBody: View {
     let m: Help
     @Environment(Shell.self) private var shell
     @State private var at = ""                   // 現在看到哪一章；還在最上面的時候都不亮
-    @State private var jump: String?
+    @State private var jump = Launch.value("-jump")
     @State private var zone = ""
     @State private var kg = 2
     @State private var line: Ask?

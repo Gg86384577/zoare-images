@@ -87,7 +87,7 @@ private fun Modifier.out(top: Dp, low: Dp) = layout { m, c -> val e = 6.dp.round
     Column(Modifier.fillMaxWidth().press { shell.go("order", argsOf("id" to s.order)) }.padding(top = 18.dp, bottom = if (last) 0.dp else 18.dp).semantics(mergeDescendants = true) {}) {
         H(12, Modifier.fillMaxWidth()) {
             V(8, Modifier.weight(1f)) { if (s.need) Tag(s.tag, tall = 24.dp) else T(s.tag, tNote, Ink2); if (s.date) T(s.`when`, fat(29), mod = Modifier.digits(29)) else T(s.`when`, ming(20).loose(1.3)) }
-            MiniRow(s.shots.map { Mini(it) }, 52.dp, 2)
+            MiniRow(s.shots.map { Mini(it) }, 52.dp, 2, room = 120.dp)
         }
         T(s.why, tNote, Ink2, Modifier.padding(top = 8.dp))
         H(3, Modifier.padding(top = 3.dp)) { T(s.no, tTiny, Ink2, Modifier.weight(1f, fill = false)); Ico("chev-r", 14, Ink2) }

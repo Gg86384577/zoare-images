@@ -235,7 +235,7 @@ internal val TRIPS = listOf(
         login(); go("product", "id" to "p031"); see("加入（3 件）"); hold("多一組", 1600); val n = whole().first { it.startsWith("加入（") }.filter(Char::isDigit).toInt(); check(n >= 12 && n % 3 == 0, "按住不放只加到 $n 件"); Thread.sleep(300); pass(1500); see("加入（$n 件）")
     },
     Trip("湊單進度") {
-        login(); tap("我的，2"); see("湊單狀況", "湊單組 E3"); tap("看每一組"); see("日本廠商要整批訂", "你的單在這幾組", "其他湊單組", "少量叫貨"); tap("湊單組 E3"); see("快滿了，再一點點", "寶可夢 全明星系列 耿鬼"); tap("寶可夢 全明星系列 耿鬼"); until("沒有打開商品") { shell.path.lastOrNull()?.name == "product" }; gone("快滿了，再一點點")
+        login(); tap("我的，2"); see("湊單狀況", "湊單組 E3"); tap("看每一組"); see("日本廠商要整批訂", "你的單在這幾組", "其他湊單組", "少量叫貨"); tap("湊單組 E3"); see("湊單中 91%・湊滿後約 2–3 週", "湊滿約 NT$30,000", "寶可夢 全明星系列 耿鬼"); tap("寶可夢 全明星系列 耿鬼"); until("沒有打開商品") { shell.path.lastOrNull()?.name == "product" }; gone("關閉")
         back(); see("其他湊單組"); tap("湊單組 H8"); see("72%", "史努比 盲盒方形收納包 史努比＆貝兒"); check(!has("其他湊單組"), "面板打開了，旁白還念得到後面那一頁"); tap("關閉"); gone("72%", 5); see("其他湊單組")
     },
     Trip("會員方案") {

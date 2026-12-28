@@ -62,6 +62,7 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
             }
             .crispTop().scrollDismissesKeyboard(.interactively).onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
             .onChange(of: jump.wrappedValue) { _, to in if let to { withAnimation(.glide) { reader.scrollTo(to, anchor: jumpAt) }; jump.wrappedValue = nil } }
+            .task { if let to = jump.wrappedValue { try? await Task.sleep(for: .milliseconds(600)); reader.scrollTo(to, anchor: jumpAt); jump.wrappedValue = nil } }          // 一打開就指定要看哪一塊
             .rises { withAnimation(.glide) { reader.scrollTo("framed-top", anchor: .top) } }
         }
         .background(Color.back).navigationBarTitleDisplayMode(.inline).environment(\.light, light)

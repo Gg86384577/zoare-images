@@ -131,17 +131,21 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
     Box(mod.aspectRatio(if (tall) 0.74f else 1f).clip(RoundedCornerShape(round)).background(fill)) { Pic(shot, if (tall) side * 1.4f else side, fill = tall, wash = fill, mod = Modifier.fillMaxSize().padding(if (shot.cut) pad else 0.dp)) }
 
 /** 訂單、購物車裡的一樣：有照片放照片；會員方案、運費沒有照片，用一個字 */
-@Composable fun MiniTile(mini: Mini, side: Dp = 56.dp, fill: Color = Shelf) = Box(Modifier.size(side).clip(RoundedCornerShape(Round.badge)).background(fill).clearAndSetSemantics {}, Alignment.Center) {
+@Composable fun MiniTile(mini: Mini, side: Dp = 56.dp, fill: Color = Shelf, round: Dp = Round.badge) = Box(Modifier.size(side).clip(RoundedCornerShape(round)).background(fill).clearAndSetSemantics {}, Alignment.Center) {
     if (mini.shot != null) Pic(mini.shot, side, shadow = false, wash = fill, mod = Modifier.fillMaxSize().padding(if (mini.shot.cut) side * 0.1f else 0.dp)) else T(mini.word ?: "", ming(side.value * 0.42f), max = 1)
 }
-/** 一排小圖；放不下的寫 +3 */
-@Composable fun MiniRow(minis: List<Mini>, side: Dp = 56.dp, most: Int = 4, fill: Color = Shelf, mod: Modifier = Modifier) = H(6, mod) {
-    for (m in minis.take(if (minis.size > most) most - 1 else most)) MiniTile(m, side, fill)
-    if (minis.size > most) Box(Modifier.size(side).background(fill, RoundedCornerShape(Round.badge)), Alignment.Center) { T("+${minis.size - most + 1}", slim(14)) }
+/** 一排小圖：最多 most 張，後面還有的一律寫 +N（跟一張一樣大）。room＝總共多寬，放不下就一起縮小；rest＝後面還有幾張（沒寫照給的張數算）。跟網頁版 js/shop/order.js 的 PhotoStack 同一個算法 */
+@Composable fun MiniRow(minis: List<Mini>, side: Dp = 56.dp, most: Int = 4, fill: Color = Shelf, mod: Modifier = Modifier, room: Dp = Dp.Infinity, rest: Int? = null) {
+    val more = rest ?: (minis.size - most).coerceAtLeast(0); val n = minOf(minis.size, most) + if (more > 0) 1 else 0
+    val tall = if (n > 1 && room != Dp.Infinity) minOf(side.value, kotlin.math.floor((room.value - 6 * (n - 1)) / n)).dp else side
+    H(6, mod) {
+        for (m in minis.take(most)) MiniTile(m, tall, fill)
+        if (more > 0) Box(Modifier.size(tall).background(fill, RoundedCornerShape(Round.badge)), Alignment.Center) { T("+$more", slim(tall.value * 0.3f)) }
+    }
 }
 /** 商品站在進度條上：一樣高、底部對齊，排到放不下為止；右邊是湊到幾 %。大小跟網頁版 js/shop/pools.js 的 Standing 同一個算法。
- *  room＝商品那邊有多寬、tall＝商品最高多高、high＝整排多高、size＝百分比多大、bar＝進度條多粗 */
-@Composable fun Standing(shots: List<Shot>, pct: Int, room: Dp = 210.dp, tall: Dp = 54.dp, high: Dp = tall, size: Number = 30, bar: Dp = 8.dp, back: Color = Track, mod: Modifier = Modifier) = Column(mod.clearAndSetSemantics { }) {
+ *  room＝商品那邊有多寬、tall＝商品最高多高、high＝整排多高、size＝百分比多大、bar＝進度條多粗、bare＝不寫幾 % */
+@Composable fun Standing(shots: List<Shot>, pct: Int, room: Dp = 210.dp, tall: Dp = 54.dp, high: Dp = tall, size: Number = 30, bar: Dp = 8.dp, back: Color = Track, mod: Modifier = Modifier, bare: Boolean = false) = Column(mod.clearAndSetSemantics { }) {
     H(0, Modifier.fillMaxWidth().height(high), Alignment.Bottom) {
         var used = 0f
         for (s in shots) {
@@ -149,7 +153,7 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
             used += w + 8; Box(Modifier.padding(end = 8.dp).size(w.dp, h.dp)) { Pic(s, 74.dp, s.cut, low = true, mod = Modifier.fillMaxSize().then(if (s.cut) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))) }
         }
         Spacer(Modifier.weight(1f))
-        Row(Modifier.padding(bottom = 9.dp)) { Roll(pct, fat(size), mod = Modifier.alignByBaseline().digits(size)); T("%", fat(size.toFloat() * 0.62f), mod = Modifier.alignByBaseline().padding(start = 1.dp).digits(size.toFloat() * 0.62f)) }
+        if (!bare) Row(Modifier.padding(bottom = 9.dp)) { Roll(pct, fat(size), mod = Modifier.alignByBaseline().digits(size)); T("%", fat(size.toFloat() * 0.62f), mod = Modifier.alignByBaseline().padding(start = 1.dp).digits(size.toFloat() * 0.62f)) }
     }
     Bar(pct, bar, back = back)
 }

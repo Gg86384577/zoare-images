@@ -35,7 +35,7 @@ import tw.zoare.mall.brain.*
     Framed("訂單進度", o.pg, top = {
         H(10, Modifier.fillMaxWidth()) { T(o.line, tNote.medium, mod = Modifier.weight(1f), max = 1); OrderNo(o.id) }
         T(o.head.joinToString(""), ming(30), mod = Modifier.headline()); o.eta?.let { T(it, ming(20), mod = Modifier.padding(top = 10.dp)) }; T(o.next, tWord.medium.loose(1.55), Ink3, Modifier.padding(top = 10.dp))
-        o.seal?.let { H(12, Modifier.fillMaxWidth().padding(top = 14.dp, end = 6.dp)) { MiniRow(o.thumbs, 52.dp, 3, if (o.off) Shelf else Paper.copy(alpha = 0.55f), Modifier.weight(1f)); Stamp(it, 23) } }
+        o.seal?.let { H(12, Modifier.fillMaxWidth().padding(top = 14.dp, end = 6.dp)) { MiniRow(o.thumbs, 52.dp, 3, if (o.off) Shelf else Paper.copy(alpha = 0.55f), Modifier.weight(1f), LocalRoom.current - 190.dp); Stamp(it, 23) } }
         o.steps?.let { Stations(it, Modifier.padding(top = 20.dp)) }
         // 已寄出：取貨單，右邊那一截是複製
         o.track?.let { t -> Ticket(Paper, mod = Modifier.padding(top = 20.dp).press(say = "複製寄件單號") { shell.copy(t.no, "已複製寄件單號") }.semantics(mergeDescendants = true) {}, stub = 84.dp, pad = PaddingValues(16.dp), side = { V(7, align = Alignment.CenterHorizontally) { Ico("copy", 20); T("複製", tName.bold) } }) { V(4) { T("到 7-11 取貨", ming(17)); T("7-11 賣貨便寄件單號", tNote.medium, Ink2); T(t.no, slim(21)); T(t.text, tNote.medium, Ink2) } } }
@@ -124,7 +124,7 @@ import tw.zoare.mall.brain.*
     V(14, Modifier.fillMaxWidth().round(Paper, 10).border(1.dp, Hair, RoundedCornerShape(Round.field)).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 16.dp)) {
         V(16, Modifier.fillMaxWidth().press(say = "看這張訂單", run = open).semantics(mergeDescendants = true) {}) {
             H(8, Modifier.fillMaxWidth()) { val off = o.pg == "paper"; T(o.label, tNote.bold, if (off) Ink2 else Ink, Modifier.background(if (off) Shelf else shell.theme[o.pg].soft, CircleShape).padding(horizontal = 11.dp, vertical = 5.dp), max = 1); Spacer(Modifier.weight(1f)); T(o.say, tNote.medium, Ink2, max = 1, shrink = 0.8f) }
-            H(10, Modifier.fillMaxWidth()) { MiniRow(o.thumbs, 52.dp, 3, mod = Modifier.weight(1f)); Price(o.total, 26) }
+            H(10, Modifier.fillMaxWidth()) { MiniRow(o.thumbs, 56.dp, 3, mod = Modifier.weight(1f), room = LocalRoom.current - 192.dp); Price(o.total, 28) }
             o.mini?.let { MiniSteps(it.states, it.text) }
         }
         H(14, Modifier.fillMaxWidth()) {
@@ -141,7 +141,7 @@ import tw.zoare.mall.brain.*
     Paged("下單完成", p.pg, p.title, start = { RoundIcon("x", "關閉，回購物車") { shell.back() } }, top = {
         T(p.text, tWord.medium.loose(1.55), Ink3, Modifier.padding(top = 8.dp)); if (notice.isNotEmpty()) NoteBox(notice, "alert", shell.theme["lemon"].soft, Modifier.padding(top = 12.dp))
         StepBars(p.step, mod = Modifier.padding(top = 20.dp))
-        Ticket(Paper, 104.dp, mod = Modifier.padding(top = 18.dp), side = { key(p.seal) { Stamp(p.seal, 19, StampRed, -8f) } }) { V(8) { MiniRow(p.thumbs, 46.dp, 3); T(p.stub, tNote.medium, Ink2); V(1, Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {}) { T(p.label, tNote.medium); Price(p.total, 38) }; OrderNo(p.id) } }
+        Ticket(Paper, 104.dp, mod = Modifier.padding(top = 18.dp), side = { key(p.seal) { Stamp(p.seal, 19, StampRed, -8f) } }) { V(8) { MiniRow(p.thumbs, 46.dp, 3, room = LocalRoom.current - 190.dp); T(p.stub, tNote.medium, Ink2); V(1, Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {}) { T(p.label, tNote.medium); Price(p.total, 38) }; OrderNo(p.id) } }
     }) { V(44, Modifier.fillMaxWidth().animateContentSize(glide())) {
         p.pay?.let { PayBox(p.id, it, Modifier.spot("s1")) }
         p.after?.let { a -> if (a.say != null) Done(a.say) else Part(a.title ?: "", sub = a.sub) { for (g in a.groups) key(g.id) { BatchCard(g) }; a.note?.let { T(it, tNote, Ink2) } } }
@@ -196,6 +196,6 @@ import tw.zoare.mall.brain.*
             g.eta?.let { T(it, ming(15)) }; T(g.text, tNote.medium.loose(1.55), Ink2); g.count?.let { T(it, tNote.medium, Ink2) }
             g.trk?.let { t -> H(5, Modifier.press { shell.copy(t, "已複製寄件單號") }.heightIn(min = 44.dp).semantics { contentDescription = "複製寄件單號 $t" }) { T("寄件單號", tNote); T(t, slim(14)); Ico("copy", 14) } }
         }
-        if (g.thumbs.isNotEmpty()) MiniRow(g.thumbs, 44.dp, 2, Paper)
+        if (g.thumbs.isNotEmpty()) MiniRow(g.thumbs, 44.dp, 2, Paper, room = 144.dp)
     }
 }

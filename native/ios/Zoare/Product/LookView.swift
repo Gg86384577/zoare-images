@@ -6,7 +6,7 @@ import SwiftUI
 /// 選了哪幾種、各幾件都放在手機上：按了馬上看得到，不用等大腦回
 struct LookView: View {
     let id: String
-    @State private var picks: [String: Int] = [:]
+    @State private var picks: [String: Int] = Launch.value("-picks").flatMap { try? JSONDecoder().decode([String: Int].self, from: Data($0.utf8)) } ?? [:]          // -picks：拍照的時候先選好幾件
     @State private var room = CGSize(width: 390, height: 734)          // 這一頁看得到的地方（標題列下面到螢幕底）
     private var wide: CGFloat { (room.width - Gap.side * 2).rounded() }
     /// 照片多高：整張 3:4；矮的手機留一點給品名和價格
@@ -54,7 +54,7 @@ private struct LookBody: View {
                     VStack(alignment: .leading, spacing: 0) { head; choose.id("pick"); rest }.padding(.horizontal, Gap.side).padding(.top, 24).padding(.bottom, 44)
                 }
             }
-            .crispTop()
+            .crispTop().task { if let to = Launch.value("-jump") { try? await Task.sleep(for: .milliseconds(600)); reader.scrollTo(to, anchor: .top) } }
             .dock(float: true) {
                 FloatBar {
                     Text(m.bar.note).plain(12, .medium).foregroundStyle(Color.soft).lineLimit(1).minimumScaleFactor(0.8)
@@ -141,7 +141,7 @@ private struct LookBody: View {
     // MARK: 尺寸表、規格、其他款式
 
     @ViewBuilder private var rest: some View {
-        if let c = m.chart { Sect(title: "尺寸表", sub: "衣服平放量的，單位公分") { ChartOf(c: c).padding(.top, 16) } }
+        if let c = m.chart { Sect(title: "尺寸表", sub: "衣服平放量的，單位公分") { ChartOf(c: c).padding(.top, 16) }.id("size") }
         LightSpec(rows: m.rows) { ask = m.ask }.padding(.top, 34)
         if !m.more.isEmpty {
             Sect(title: "其他款式", top: 44) { WareGrid(cards: m.more, spot: "more").padding(.horizontal, Room.slim ? 0 : -6).padding(.top, 16) }
