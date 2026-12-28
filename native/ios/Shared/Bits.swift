@@ -173,7 +173,7 @@ struct SpecRow<V: View>: View {
     @ViewBuilder private var key: some View { if Here.mall { Text(k).leaded(13, 19.5) } else { Text(k).font(.note) } }
 }
 
-/// 跳出來的一句話：可以帶一顆按鈕，往下滑就收掉
+/// 跳出來的一句話。只有一句話的那種不擋手指，按得到底下的東西（跟網頁一樣），等一下自己會走；帶一顆按鈕的可以往下滑收掉
 struct ToastView: View {
     var up: CGFloat?                   // 離下面多高。沒寫＝在分頁列上面；那一頁下面有一條按鈕，就停在那條上面
     @Environment(Shell.self) private var shell
@@ -192,6 +192,7 @@ struct ToastView: View {
             look(t)
             .offset(y: pull).padding(.horizontal, Here.mall ? 14 : 24).padding(.bottom, low)
             .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
+            .allowsHitTesting(t.action != nil)
             .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
             .id(t.id)
             .task(id: t.id) { try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }

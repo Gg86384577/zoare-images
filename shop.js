@@ -1139,10 +1139,12 @@ export async function customerOrderDetail(env, uid, id) {
   return `訂單 ${o.id}（${o.at}）\n狀態：${o.status}${(mst.length > 1 && o.status !== "已取消") || (mst.length && !["已出貨", "已取消"].includes(o.status)) ? "\n" + mst.map((x) => `・${x.m}：${x.s}`).join("\n") : ""}${o.paid5 ? "　後五碼 " + o.paid5 : ""}${o.track ? "\n物流單號：" + o.track : ""}\n\n${orderText(o, false)}\n\n收件人：${o.form.name}\n寄送：${o.form.ship}　${o.form.addr}`;
 }
 // 收款只用 LINE Pay（老闆 12/28）：新訂單一律是它。以前選轉帳、還沒付完的訂單，照當時給他的帳號付。
-// PAY_LINK 是老闆的 LINE Pay 收款碼（img/linepay_qr.png 就是這一個）；後台「設定」有填就用那一段
+// PAY_LINK 是老闆的 LINE Pay 收款碼（img/linepay_qr.png 就是這一個）；後台「設定」有填就用那一段（payText）
 export const PAY_NOW = "LINE Pay", PAY_LINK = "付款連結：https://qrcodepay.line.me/qr/payment/rHs9Yxj5XN9jBZrdi4%252BD%252Fm4AD2dB8fQw8TffHX%252FXnf8%252FYysgcRW%252BSYL5D7dqVJoh";
+/** 後台「LINE Pay」那一格要給客人看的樣子：老闆只寫了收款人、沒有連結，就把收款碼的連結接在後面，客人才找得到付款的地方 */
+export const payText = (saved) => { const t = String(saved || "").trim(); return /https?:\/\/\S/i.test(t) ? t : [t, PAY_LINK].filter(Boolean).join("\n"); };
 export async function payInfo(env, pay) {
-  return pay === PAY_NOW ? (await env.SESSIONS.get("linepay")) || PAY_LINK : (await env.SESSIONS.get("bank")) || "";
+  return pay === PAY_NOW ? payText(await env.SESSIONS.get("linepay")) : (await env.SESSIONS.get("bank")) || "";
 }
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
 function orderText(o, withRules = true) {

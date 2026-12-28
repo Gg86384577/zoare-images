@@ -32,7 +32,7 @@ import { legal } from "./app-legal.js";
 import { droid } from "./app-droid.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
-  earlyShipReply, verifyToken, goneCode, guestCancel, pushTo, nowMin, PAY_LINK,
+  earlyShipReply, verifyToken, goneCode, guestCancel, pushTo, nowMin, payText,
 } from "./shop.js";
 
 /* ------------------------------------------------------------------ 兩個 app 的檔案 */
@@ -211,7 +211,7 @@ async function appData(env, deps, uid) {
   for (const o of orders) { try { out.push(appOrder(o, G.pools)); } catch (e) { console.log("app order", o.id, String(e).slice(0, 200)); } }      // 一張壞掉的舊訂單不會讓整頁打不開
   return { ok: true, now: Date.now(),
     user: { name: name || (isLine(uid) ? await deps.displayName(env, uid) : "") || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0, mall, ...(bye ? { bye } : {}) },      // bye：登記了要刪除帳號（app-who.js）
-    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || PAY_LINK }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0,
+    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: payText(linepay) }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0,
     notes: inbox && inbox.notes, unread: inbox ? inbox.unread : 0 };      // 通知：沒有 LINE 的客人才會有（app-inbox.js）；讀不到回 null，app 留著手上的
 }
 

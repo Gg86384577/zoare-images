@@ -41,6 +41,12 @@ test("新訂單一律 LINE Pay：舊頁面送「轉帳」來也一樣；客人�
   const app = await s.call("/shop/app"); assert.equal(app.orders.find((o) => o.id === r.id).pay, "linepay"); assert.equal(app.pay.linepay, MINE);
 });
 
+test("後台只寫了收款人、沒有寫連結：客人還是找得到付款的地方（app、LINE、訂單查詢都一樣）", async () => {
+  const s = await setup({ linepay: "收款人：測試" }), r = await s.order(), want = "收款人：測試\n" + PAY_LINK;
+  assert.equal(r.bank, want); assert.ok(s.sent.find((x) => x.to === UID).text.includes(want));
+  assert.equal((await s.call("/shop/app")).pay.linepay, want); assert.equal((await s.call("/shop/orders")).linepay, want);
+  assert.equal((await buildData(s.env, s.deps)).settings.linepay, "收款人：測試", "後台那一格照老闆寫的，不會自己多東西");
+});
 test("後台還沒填 LINE Pay：用收款碼那一個連結，客人不會看不到怎麼付", async () => {
   assert.match(PAY_LINK, /^付款連結：https:\/\/qrcodepay\.line\.me\/qr\/payment\/\S+$/);
   const s = await setup({ linepay: "" }), r = await s.order();

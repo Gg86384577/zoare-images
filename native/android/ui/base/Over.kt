@@ -95,13 +95,14 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
     }
 }
 
-/** 跳出來的一句話：一張玻璃卡，左邊一塊黑底的圖示，可以帶一顆按鈕，往下滑就收掉。up＝離下面多高 */
+/** 跳出來的一句話：一張玻璃卡，左邊一塊黑底的圖示。up＝離下面多高。只有一句話的那種不擋手指，按得到底下的東西（跟網頁一樣），等一下自己會走；帶一顆按鈕的可以往下滑收掉 */
 @Composable fun ToastView(up: androidx.compose.ui.unit.Dp) {
     val shell = LocalShell.current; val t = shell.toast; var shown by remember { mutableStateOf<Toast?>(null) }; val at = remember { Animatable(0f) }; var pull by remember { mutableFloatStateOf(0f) }; val still = LocalStill.current
     LaunchedEffect(t) { if (t != null) { at.snapTo(0f); pull = 0f; shown = t; at.animateTo(1f, if (still) snap() else slap()); delay(t.ms.toLong()); if (shell.toast === t) shell.toast = null } else if (shown != null) { at.animateTo(0f, tween(160)); shown = null } }
+    val drag = Modifier.draggable(rememberDraggableState { pull = maxOf(0f, pull + it) }, Orientation.Vertical, onDragStopped = { if (pull > 60) shell.toast = null else pull = 0f })          // 關掉的也會攔手指，所以沒有按鈕的整個不要裝
     shown?.let { x ->
         Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = up), Alignment.BottomCenter) {
-            H(11, Modifier.fillMaxWidth().graphicsLayer { translationY = (1 - at.value) * 60f + pull; alpha = at.value.coerceIn(0f, 1f); scaleX = 0.92f + 0.08f * at.value; scaleY = scaleX }.draggable(rememberDraggableState { pull = maxOf(0f, pull + it) }, Orientation.Vertical, onDragStopped = { if (pull > 60) shell.toast = null else pull = 0f }).glass(RoundedCornerShape(18.dp), 0.9f, 14.dp).padding(start = 7.dp, end = if (x.action == null) 16.dp else 6.dp, top = if (x.action == null) 7.dp else 3.dp, bottom = if (x.action == null) 7.dp else 3.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            H(11, Modifier.fillMaxWidth().graphicsLayer { translationY = (1 - at.value) * 60f + pull; alpha = at.value.coerceIn(0f, 1f); scaleX = 0.92f + 0.08f * at.value; scaleY = scaleX }.then(if (x.action == null) Modifier else drag).glass(RoundedCornerShape(18.dp), 0.9f, 14.dp).padding(start = 7.dp, end = if (x.action == null) 16.dp else 6.dp, top = if (x.action == null) 7.dp else 3.dp, bottom = if (x.action == null) 7.dp else 3.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                 Box(Modifier.size(36.dp).round(Ink, 12), Alignment.Center) { Ico(x.icon, 18, Paper, line = 1.8f) }; T(x.text, tName.semi, mod = Modifier.weight(1f), max = 3)
                 if (x.action != null) Box(Modifier.heightIn(min = 44.dp).press { shell.tapToast(x) }.padding(horizontal = 12.dp), Alignment.Center) { Thin(x.action, tName.bold.loose(1.55), Ink) }
             }
