@@ -10,22 +10,23 @@ import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const [from = "ios/build/shots", to = "store/zoare/shots"] = process.argv.slice(2), APP = fileURLToPath(new URL("../../app/", import.meta.url));
 const SIZES = { "6.9": [1320, 2868], "6.3": [1206, 2622] };
-/** 每一張：上面那張紙的顏色、兩行字、小字、放大哪一塊（照片上的位置，都用百分比：左、上、寬、高）、放大的那一塊擺在哪裡（上緣在整張的百分之幾、多寬）、貓坐在哪個角落 */
+/** 每一張：上面那張紙的顏色、兩行字、小字、放大哪一塊（照片的百分之幾開始、多高；整塊比手機寬一點，就擺在它原本的位置上面）、貓坐在哪個角落 */
 export const CARDS = [
   { bg: "#e5dbd0", say: ["批發、女裝、代購", "一次逛"], sub: "日本、韓國、中國的貨，都用新台幣標價", logo: true },
-  { bg: "#e8e0b7", say: ["湊單湊到幾成", "打開就看得到"], sub: "同一組湊滿，就向日本叫貨", cut: [0, 18, 100, 13], at: [58, 1160] },
-  { bg: "#e8cbc2", say: ["顏色、尺寸", "一張表點完"], sub: "每款 2 件起，混顏色、混尺寸都可以", cut: [0, 20, 100, 17], at: [58, 1160] },
-  { bg: "#c3cfd8", say: ["每件都量過", "尺寸給你看"], sub: "衣長、胸圍都有，單位公分", cut: [0, 17, 100, 22], at: [62, 1160] },
-  { bg: "#c5d7c8", say: ["貨走到哪一步", "自己看得到"], sub: "寄到 7-11，單號也在這裡", cut: [0, 26.5, 100, 8.4], at: [64, 1160] },
+  { bg: "#e8e0b7", say: ["湊單湊到幾成", "打開就看得到"], sub: "同一組湊滿，就向日本叫貨", cut: [19.6, 13.6] },
+  { bg: "#e8cbc2", say: ["顏色、尺寸", "一張表點完"], sub: "每款 2 件起，混顏色、混尺寸都可以", cut: [25.2, 17.4] },
+  { bg: "#c3cfd8", say: ["衣長、胸圍", "量給你看"], sub: "畫在方格紙上，單位公分", cut: [24.4, 27] },
+  { bg: "#c5d7c8", say: ["貨走到哪一步", "自己看得到"], sub: "預計哪幾天寄出，也寫在這裡", cut: [26.5, 8.4] },
   { bg: "#e8cbc2", say: ["找不到想要的", "許願給我們"], sub: "找到了，就通知你", cat: "ip" },
 ];
 
 const uri = (path, type) => `data:${type};base64,${readFileSync(path).toString("base64")}`;
 const pic = (n) => ["png", "webp"].map((x) => `${from}/as-${n}.${x}`).find(existsSync);
+const PHONE = { top: 700, wide: 1020 }, POP = 1160, TALL = 2622 / 1206;          // 手機畫面在整張的哪裡、多寬；放大的那一塊多寬；照片的高寬比
 const pop = (c, src) => {
   if (!c.cut) return "";
-  const [x, y, w, h] = c.cut, [top, wide] = c.at;
-  return `<div class="pop" style="--top:${top};--wide:${wide}px;aspect-ratio:${w * 1206} / ${h * 2622};background-image:url(${src});background-size:${10000 / w}% ${10000 / h}%;background-position:${w < 100 ? (x / (100 - w)) * 100 : 0}% ${(y / (100 - h)) * 100}%"></div>`;
+  const [y, h] = c.cut, high = (POP * TALL * h) / 100, top = PHONE.top + (PHONE.wide * TALL * (y + h / 2)) / 100 - high / 2;
+  return `<div class="pop" style="top:${top}px;height:${high}px;background-image:url(${src});background-size:100% auto;background-position:0 ${-(POP * TALL * y) / 100}px"></div>`;
 };
 const card = (c, i) => {
   const src = uri(pic(i + 1), pic(i + 1).endsWith("png") ? "image/png" : "image/webp");
@@ -43,10 +44,10 @@ const page = () => `<!doctype html><meta charset="utf-8"><link rel="stylesheet" 
   header { position: absolute; left: 104px; right: 104px; top: 168px }
   .logo { position: absolute; right: 0; top: 178px; width: 400px }
   h1 { font: 700 128px/1.3 "ZO Song"; letter-spacing: .01em; white-space: nowrap } p { margin-top: 22px; font: 500 46px/1.5 "ZO Hei"; color: #3a3531 }
-  .phone { position: absolute; left: 150px; top: 700px; width: 1020px; border-radius: 158px; box-shadow: 0 0 0 13px #14110f, 0 0 0 16px #57504a, 0 70px 110px -36px rgba(52, 30, 19, .42); overflow: hidden } .phone img { display: block; width: 100% }
-  .phone i { position: absolute; left: 50%; top: 36px; width: 318px; height: 94px; margin-left: -159px; border-radius: 47px; background: #14110f }          /* 照片裡沒有手機上面那顆黑的 */
-  .cat { position: absolute; right: 150px; top: 300px; width: 440px }
-  .pop { position: absolute; left: calc((1320px - var(--wide)) / 2); top: calc(var(--top) * 1%); width: var(--wide); border-radius: 26px; background-color: #fdfbf8; background-repeat: no-repeat; box-shadow: 0 0 0 2px rgba(20, 17, 15, .05), 0 4px 6px rgba(70, 24, 14, .14), 0 44px 84px -20px rgba(52, 30, 19, .4) }
+  .phone { position: absolute; left: ${(1320 - PHONE.wide) / 2}px; top: ${PHONE.top}px; width: ${PHONE.wide}px; border-radius: 158px; box-shadow: 0 0 0 13px #14110f, 0 0 0 16px #57504a, 0 70px 110px -36px rgba(52, 30, 19, .42); overflow: hidden } .phone img { display: block; width: 100% }
+  .phone i { position: absolute; left: 50%; top: 36px; width: 318px; height: 94px; margin-left: -159px; border-radius: 47px; background: #14110f }          /* 網頁拍的照片沒有手機上面那顆黑的；真的模擬器拍的有，位置一樣 */
+  .cat { position: absolute; right: 150px; top: 330px; width: 440px }
+  .pop { position: absolute; left: ${(1320 - POP) / 2}px; width: ${POP}px; border-radius: 26px; background-color: #fdfbf8; background-repeat: no-repeat; box-shadow: 0 0 0 2px rgba(20, 17, 15, .05), 0 4px 6px rgba(70, 24, 14, .14), 0 44px 84px -20px rgba(52, 30, 19, .4) }
 </style>${CARDS.map(card).join("")}`;
 
 const b = await chromium.launch();
