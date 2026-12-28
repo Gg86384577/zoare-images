@@ -66,7 +66,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
         // 換到另一格、有的手機鍵盤會閃一下再上來，所以等它真的收好了才放
         val keys = LocalFocusManager.current; val typing = edges.keys > 0.dp; var typed by remember { mutableStateOf(false) }
         LaunchedEffect(typing) { if (typing) typed = true else if (typed) { delay(260); typed = false; keys.clearFocus() } }
-        BoxWithConstraints(Modifier.fillMaxSize().background(Cream)) { CompositionLocalProvider(LocalRoom provides maxWidth) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Cream)) { CompositionLocalProvider(LocalRoom provides maxWidth, LocalTall provides maxHeight) {
             // 面板、小視窗打開的時候，旁白只念最上面那一張，摸不到後面的
             fun hush(on: Boolean) = if (on) Modifier.clearAndSetSemantics {} else Modifier
             Box(Modifier.fillMaxSize().then(hush(layers.list.isNotEmpty())).behind(back)) {

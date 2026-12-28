@@ -84,6 +84,8 @@ fun Modifier.digits(size: Number) = slot(size.toFloat() * 0.8f)
 /** 看起來、按起來都一樣大，排版的時候只佔 tall（字的單位）這麼高 */
 fun Modifier.slot(tall: Float) = layout { m, c -> val p = m.measure(c.copy(minHeight = 0, maxHeight = Constraints.Infinity));          // 字本來比較高：外面那一格再矮也整個畫出來，不會被切掉
     val h = (tall.sp.toPx()).toInt(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
+/** 一句話只在逗號、句號後面換行。大腦給的字它自己會做（phrase），這是寫在手機裡的固定句子用的 */
+fun glue(s: String) = buildString { var open = false; for (c in s) { val stop = c in "，。、；： "; if (open && !stop) append('\u2060'); append(c); open = !stop } }
 /** 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的 */
 fun bare(s: String) = s.replace("\u2060", "").replace("\u200b", "").replace('\u00a0', ' ')
 /** 標題：旁白會說「標題」 */
@@ -146,11 +148,11 @@ enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
     Canvas(mod.size(d)) { val w = this.size.width * 0.12f; drawArc(ink.copy(alpha = 0.2f), 0f, 360f, false, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(this.size.width - w, this.size.width - w), style = Stroke(w)); drawArc(ink, turn, 90f, false, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(this.size.width - w, this.size.width - w), style = Stroke(w, cap = StrokeCap.Round)) }
 }
 /** 選項：一顆一顆的膠囊，選到的是黑的 */
-@Composable fun Chip(text: String, on: Boolean = false, icon: String? = null, more: Boolean = false, back: Color = Shelf, mod: Modifier = Modifier, run: () -> Unit) {
+@Composable fun Chip(text: String, on: Boolean = false, icon: String? = null, more: Boolean = false, back: Color = Shelf, mod: Modifier = Modifier, tiny: String = "", run: () -> Unit) {
     val fill by animateColorAs(if (on) Ink else back)
     Box(mod.heightIn(min = 44.dp).press(role = Role.Tab, run = run).semantics { selected = on }, Alignment.Center) {
         CompositionLocalProvider(LocalTint provides if (on) Paper else Ink) {
-            Row(Modifier.heightIn(min = 34.dp).background(fill, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (icon != null) Ico(icon, 16); T(text, if (on) tName.bold else tName.semi, max = 1); if (more) Ico("chev-d", 12, bold = true) }
+            Row(Modifier.heightIn(min = 34.dp).background(fill, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (icon != null) Ico(icon, 16); T(text, if (on) tName.bold else tName.semi, max = 1); if (tiny.isNotEmpty()) T(tiny, tTiny.semi.even, max = 1); if (more) Ico("chev-d", 12, bold = true) }
         }
     }
 }
@@ -192,8 +194,8 @@ internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
 @Composable fun Flip(say: String, on: Boolean, mod: Modifier = Modifier, change: suspend (Boolean) -> Boolean) {
     var now by remember(on) { mutableStateOf<Boolean?>(null) }; val at = now ?: on; val scope = rememberCoroutineScope(); val go = buzz()
     val x by animateFloatAsState(if (at) 1f else 0f, slap(), label = "flip"); val fill by animateColorAs(if (at) Ink else Hair2)
-    Box(mod.size(56.dp, 44.dp).press(role = Role.Switch) { val want = !at; now = want; go(if (want) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); scope.launch { if (change(want) != want) now = null } }.semantics { contentDescription = say; stateDescription = if (at) "開" else "關" }, Alignment.Center) {
-        Box(Modifier.size(52.dp, 32.dp).background(fill, CircleShape)) { Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((3.dp.toPx() + x * 20.dp.toPx()).toInt(), 3.dp.roundToPx()) }.size(26.dp).shadow(2.dp, CircleShape).background(Paper, CircleShape)) }
+    Box(mod.size(54.dp, 44.dp).press(role = Role.Switch) { val want = !at; now = want; go(if (want) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); scope.launch { if (change(want) != want) now = null } }.semantics { contentDescription = say; stateDescription = if (at) "開" else "關" }, Alignment.Center) {
+        Box(Modifier.size(52.dp, 30.dp).background(fill, CircleShape)) { Box(Modifier.offset { androidx.compose.ui.unit.IntOffset((3.dp.toPx() + x * 22.dp.toPx()).toInt(), 3.dp.roundToPx()) }.size(24.dp).shadow(2.dp, CircleShape).background(Paper, CircleShape)) }
     }
 }
 
@@ -275,6 +277,8 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun V(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) = Column(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)
 @Composable fun H(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Vertical = Alignment.CenterVertically, content: @Composable RowScope.() -> Unit) = Row(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)
 /** 上下各少算幾點：按得到的範圍比看起來大，不要把旁邊的推開 */
+/** 右邊多出去一點：按得到的那一格比看到的圖示大，排版只算到圖示 */
+fun Modifier.poke(end: Dp) = layout { m, c -> val p = m.measure(c); layout(maxOf(0, p.width - end.roundToPx()), p.height) { p.place(0, 0) } }
 fun Modifier.tuck(top: Dp, bottom: Dp = top) = layout { m, c -> val p = m.measure(c); val a = top.roundToPx(); layout(p.width, maxOf(0, p.height - a - bottom.roundToPx())) { p.place(0, -a) } }
 @Composable fun Gap(size: Number) = Spacer(Modifier.size(size.toFloat().dp))
 fun Modifier.round(fill: Color, r: Number = 6) = background(fill, RoundedCornerShape(r.toFloat().dp))

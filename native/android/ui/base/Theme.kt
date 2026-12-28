@@ -74,6 +74,8 @@ private fun style(size: Double, weight: FontWeight = FontWeight.Normal, line: Do
     TextStyle(fontFamily = family, fontSize = size.sp, fontWeight = weight, lineHeight = line.em, lineHeightStyle = EVEN, localeList = HANT, fontFeatureSettings = if (family === FontFamily.Default) null else "ss20")          // ss20＝標題的逗號、句號用整格寬的（native/tools/fonts.py）
 /** 螢幕多寬（平板最寬 560） */
 val LocalRoom = compositionLocalOf { 390.dp }
+/** 螢幕多高 */
+val LocalTall = compositionLocalOf { 844.dp }
 /** 女裝那一區：標題、數字都細一點（老闆 12/27：女裝不要又黑又重的字）。購物車、結帳、訂單看的是女裝的時候也一樣 */
 val LocalLight = compositionLocalOf { false }
 /** 標題：明體。愈大的字行距愈緊，跟網頁版的 .t-title .t-heading .t-h1 .t-display 一樣 */

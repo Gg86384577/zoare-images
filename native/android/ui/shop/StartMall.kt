@@ -32,7 +32,7 @@ import tw.zoare.mall.brain.*
             if (step > 1) Btn("上一步", Kind.GHOST, tall = true, edge = 14.dp) { go(step - 1) }
             Btn(if (step == 1) "下一步：選樣子" else if (step == 2) "下一步：怎麼賣" else "開店", Kind.INK, Modifier.weight(1f), if (step == 3) "store" else null, tall = true, wide = true, busy = busy, tail = if (step < 3) "arrow-r" else null) { if (step == 1) next() else if (step == 2) go(3) else open() }
         } } }, top = {
-            HeadRow(m.face) { Nameplate("開一家\n自己的商城"); T("叫過的貨點一下就上架，售價照你的公式算。", tNote, Ink3) }
+            HeadRow(m.face) { Nameplate("開一家\n自己的商城"); T(glue("叫過的貨點一下就上架，售價照你的公式算。"), tNote, Ink3) }
         }) {
             V(26, Modifier.fillMaxWidth().tuck(top = 14.dp)) {
                 away?.let { a -> Panel0(gap = 12.dp) { H(12) { Coin("store", "lemon"); V(0, Modifier.weight(1f)) { T(a.title, tName.bold); T(a.text, tNote, Ink2) } }; BringHere(a.go) } }

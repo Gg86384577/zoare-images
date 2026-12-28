@@ -279,8 +279,8 @@ fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind {
     val keys = LocalFocusManager.current
     BasicTextField(text, { set(it.take(60)) }, mod.fillMaxWidth().focusRequester(focus).semantics { contentDescription = place }, textStyle = tType.copy(color = Ink), singleLine = true, cursorBrush = SolidColor(Ink),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Text, ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keys.clearFocus() }), decorationBox = { inner ->
-            H(9, Modifier.height(48.dp).background(Shelf, CircleShape).padding(start = 16.dp, end = if (text.isEmpty()) 16.dp else 4.dp)) {
-                Ico("search", 17, bold = true)
+            H(9, Modifier.height(46.dp).background(Shelf, CircleShape).padding(start = 15.dp, end = if (text.isEmpty()) 15.dp else 4.dp)) {
+                Ico("search", 20)
                 Box(Modifier.weight(1f), Alignment.CenterStart) { if (text.isEmpty()) T(place, tType, Ink2, max = 1); inner() }
                 if (text.isNotEmpty()) Box(Modifier.size(44.dp).press { set(""); focus.requestFocus() }.semantics { contentDescription = "清除搜尋" }, Alignment.Center) { Box(Modifier.size(19.dp).background(Waiting, CircleShape), Alignment.Center) { Ico("x", 12, Paper, bold = true) } }
             }

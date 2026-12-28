@@ -113,14 +113,9 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
         Column(Modifier.weight(1f).padding(bottom = if (last) 0.dp else 16.dp)) { H(8, Modifier.fillMaxWidth()) { T(label, tName.bold, ink, Modifier.weight(1f)); if (at != null) T(at, slim(13), Ink2) }; T(note, tNote, Ink2) }
     }
 }
-/** 可以收起來的一段 */
-@Composable fun Fold(title: String, open: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    var on by remember { mutableStateOf(open) }
-    Column(Modifier.fillMaxWidth()) {
-        Hair()
-        H(8, Modifier.fillMaxWidth().press { on = !on }.heightIn(min = 56.dp).semantics { stateDescription = if (on) "打開的" else "收起來了" }) { T(title, tWord.bold, mod = Modifier.weight(1f)); Ico(if (on) "minus" else "plus", 17, bold = true) }
-        AnimatedVisibility(on, enter = expandVertically(glide()) + fadeIn(), exit = shrinkVertically(glide()) + fadeOut()) { Column(Modifier.padding(bottom = 20.dp), content = content) }
-    }
+/** 收起來的是加號、打開的是減號：細細的兩筆，直的那一筆會縮回去 */
+@Composable fun PlusSign(on: Boolean, mod: Modifier = Modifier) { val k by animateFloatAsState(if (on) 0f else 1f, glide(), label = "plus")
+    Canvas(mod.size(14.dp).clearAndSetSemantics {}) { val t = 1.5.dp.toPx(); val h = size.height * k; drawRect(Ink, Offset(0f, (size.height - t) / 2), Size(size.width, t)); if (h > 0f) drawRect(Ink, Offset((size.width - t) / 2, (size.height - h) / 2), Size(t, h)) }
 }
 
 // ---------- 選 ----------
@@ -155,15 +150,15 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 
 // ---------- 填 ----------
 /** 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對（空的＝只框紅，字寫在別的地方）。quiet＝上面不寫名字（旁白還是會念） */
-@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Paper, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, big: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
-    val word = if (big) tType.sized(20.sp).bold else if (lines > 1) tType.loose(1.6) else tType          // big＝字大一點的那一格（大概幾個）
+@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Paper, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, big: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null, low: Dp = 99.dp, roomy: Boolean = false) {
+    val word = if (big) tType.sized(20.sp).bold else if (roomy) tType.loose(1.7) else if (lines > 1) tType.loose(1.6) else tType          // big＝字大一點的那一格（大概幾個）
     val keysOff = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
-    V(6, mod) {
+    V(if (roomy) 10 else 6, mod) {          // low＝多行的那一格最少多高；roomy＝整頁就是要他貼字的那一格，寬鬆一點
         if (!quiet) T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
         BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = word.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
             keyboardOptions = KeyboardOptions(if (caps || mono) KeyboardCapitalization.Characters else KeyboardCapitalization.None, if (keys == KeyboardType.Text && !mono) null else false, keys, if (lines > 1) ImeAction.Default else if (done != null) ImeAction.Go else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { keysOff.clearFocus() }, onGo = { done?.invoke() }), decorationBox = { inner ->
-                Row(Modifier.fillMaxWidth().heightIn(min = if (lines > 1) 99.dp else if (big) 50.dp else 48.dp).round(back, 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(start = 14.dp, end = if (unit.isEmpty()) 14.dp else 12.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(8.dp), if (lines > 1) Alignment.Top else Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = if (lines > 1) low else if (big) 50.dp else 48.dp).round(back, if (roomy) 6 else 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(if (roomy) Round.tile else Round.field)).padding(start = if (roomy) 16.dp else 14.dp, end = if (roomy) 16.dp else if (unit.isEmpty()) 14.dp else 12.dp, top = if (roomy) 14.dp else 11.dp, bottom = if (roomy) 14.dp else 11.dp), Arrangement.spacedBy(8.dp), if (lines > 1) Alignment.Top else Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { if (text.isEmpty()) T(place, word, Ink2, max = if (lines == 1) 1 else 3); inner() }
                     if (unit.isNotEmpty()) T(unit, tName.bold, Ink2, Modifier.align(Alignment.CenterVertically), max = 1); if (ok && bad == null) Ico("check", 17, Ink2, Modifier.align(Alignment.CenterVertically), bold = true)
                 }

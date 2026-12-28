@@ -17,7 +17,10 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -80,6 +83,19 @@ private val PLATS = mapOf("line" to "alt", "fb" to "sky", "ig" to "pink", "shope
             T("${i + 1}　$n", (if (i == at - 1) word.bold else word).loose(1.4), if (i == at - 1) Ink else dim, max = 1, shrink = 0.8f)
         } }
     }
+
+/** 標題右邊的小字入口：換公式 › */
+@Composable fun MoreTo(text: String, mod: Modifier = Modifier, run: () -> Unit) = Row(mod.press(run = run).heightIn(min = 44.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { T(text, tNote.semi.loose(1.4), Ink2, max = 1); Ico("chev-r", 14, Ink2) }
+/** 淡灰色的小標籤：便宜的、9% */
+@Composable fun GrayTag(text: String, bold: Boolean = true, fill: Color = Shelf) = Box(Modifier.round(fill, 5).padding(horizontal = 8.dp, vertical = 3.dp)) { T(text, (if (bold) tTiny.bold else tTiny).loose(1.35), max = 1) }
+/** 售價一步一步怎麼來：左邊第幾步，右邊算到多少；最後一步大一點、粗一點。line＝中間那條線的顏色（面板裡的淡一點） */
+@Immutable data class MathLine(val text: String, val more: String, val n: String)
+@Composable fun MathRows(rows: List<MathLine>, mod: Modifier = Modifier, line: Color = Hair) = Column(mod.fillMaxWidth()) { rows.forEachIndexed { i, s -> val last = i == rows.size - 1; if (i > 0) Hair(line)
+    H(10, Modifier.fillMaxWidth().heightIn(min = if (i > 0) 43.dp else 44.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
+        Num(i + 1, 20, word = 12); T(buildAnnotatedString { append(s.text); withStyle(SpanStyle(Ink2)) { append(s.more) } }, if (last) tNote.bold else tNote, mod = Modifier.weight(1f))
+        if (s.n.isNotEmpty()) T(s.n, fat(if (last) 28 else 18), mod = Modifier.digits(if (last) 28 else 18), max = 1)
+    }
+} }
 
 /** 客人已經下的單（只能看）：他才知道要出貨給誰、怎麼聯絡 */
 @Composable fun HeldSheet(h: Held, close: () -> Unit) = Sheet(h.title, close) {
