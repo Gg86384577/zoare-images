@@ -59,7 +59,7 @@ function shopOf(w) {
     news: sync.news ? { title: `${sync.news} 張新訂單`, text: "客人從連結下的，有留聯絡方式" } : null,
     cut: sync.pubCut ? (([title, text]) => ({ title, text }))(cutSay(sync.pubCut, sync.pubMax)) : null,
     need: needOf(rollup()),
-    wait: waiting.length ? { title: `${waiting.length} 款等付款確認`, text: "確認後就能上架", shots: waiting.slice(0, 2).map(shot), order: canList(waiting[0]).orderId || "" } : null,
+    wait: waiting.length ? { title: `${waiting.length} 款等付款確認`, text: "確認後就能上架", shots: waiting.slice(0, 24).map(shot), order: canList(waiting[0]).orderId || "" } : null,
     list: fresh ? null : { sub: views.length ? listSay(st) : "", rows: views.map(rowOf), none: views.length ? null : emptySay(goods.length) },
   };
 }

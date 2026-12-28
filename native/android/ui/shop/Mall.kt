@@ -78,7 +78,7 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
             s.news?.let { n -> NoteLine("bag", "lemon", n.title, n.text) { shell.go("plusone", argsOf("by" to "buyer")) } }
             s.cut?.let { c -> NoteLine("alert", "pink", c.title, c.text) }
             s.need?.let { NeedPart(it) }
-            s.wait?.let { w -> H(14, Modifier.fillMaxWidth().press { shell.go("order", argsOf("id" to w.order)) }.round(Shelf).padding(14.dp).semantics(mergeDescendants = true) {}) { H(6) { for (x in w.shots) Thumb(x, 44.dp, Paper) }; V(2, Modifier.weight(1f)) { T(w.title, tWord.bold); T(w.text, tNote, Ink2) }; Ico("chev-r", 14, Ink2, bold = true) } }
+            s.wait?.let { w -> H(14, Modifier.fillMaxWidth().press { shell.go("order", argsOf("id" to w.order)) }.round(Shelf).padding(14.dp).semantics(mergeDescendants = true) {}) { MiniRow(w.shots.map { Mini(it) }, 44.dp, 3, Paper); V(2, Modifier.weight(1f)) { T(w.title, tWord.bold); T(w.text, tNote, Ink2) }; Ico("chev-r", 14, Ink2, bold = true) } }
         }
         s.list?.let { l -> Part("我上架的商品", sub = l.sub.ifEmpty { null }) {
             l.none?.let { n -> Panel0(gap = 5.dp) { T(n.title, ming(18)); T(n.text, tNote, Ink2) } }
