@@ -290,6 +290,21 @@ test("品名裡夾著廠商名、廠商的編號：網站的清單、LINE 的商
   }
 });
 
+test("傳給客人的 LINE：品名、系列名跟網站清單一樣遮好；老闆收到的是原本的名字", async () => {
+  const { newsText, customerOrderDetail } = await import("./shop.js"), s = setup(), all = []; s.deps.lineApi = async (e, path, body) => { all.push([body.to, JSON.stringify(body.messages)]); return { ok: true }; };
+  const said = () => { const L = all.splice(0), of = (who) => L.filter((x) => x[0] === who).map((x) => x[1]).join("\n"); return { guest: of(UID), boss: of(OWNER) }; };
+  const guest = (t, what) => { assert.match(t, /測試筆袋/, what); assert.doesNotMatch(t, /Kamio 測試/, what); };
+  const bad = await s.order([{ k: K.a, q: 5 }]); guest(bad.error, "數量不對的提醒"); said();
+  const a = await s.order([{ k: K.a, q: 6 }, { k: K.b, q: 4 }]); assert.ok(a.ok, a.error); let m = said(); guest(m.guest, "訂單成立（文字和商品卡）"); assert.match(m.boss, /Kamio 測試筆袋/, "老闆看原本的名字");
+  guest(await customerOrderDetail(s.env, UID, a.id), "傳訂單編號來查"); assert.match(await s.boss(a.id), /Kamio 測試筆袋/);
+  await s.boss(a.id + " 已付款"); await s.boss("叫貨 Kamio 完成"); said(); await s.boss("到貨 Kamio"); guest(said().guest, "到貨"); await s.boss(a.id + " 分批出貨 Kamio E11122233344 國際200"); guest(said().guest, "出貨");
+  const b = await s.order([{ k: K.a, q: 6 }, { k: K.b, q: 4 }]); said(); await s.boss(b.id + " 測試筆袋 改 12"); guest(said().guest, "改數量"); await s.boss(b.id + " 刪 測試筆袋"); guest(said().guest, "移除"); await s.boss(b.id + " 加 測試筆袋 6"); guest(said().guest, "加入");
+  s.m.set("carts", JSON.stringify([UID])); s.m.set("ct:" + UID, JSON.stringify({ uid: UID, name: "小明", tier: "vip", lines: [{ n: ITEMS[0].n, q: 6, price: 180 }], total: 1080, qty: 6, at: Date.now() - 864e5 }));
+  await s.boss("購物車提醒 " + UID); guest(said().guest, "購物車提醒");
+  const ad = new Date(Date.now() + 288e5).toISOString().slice(0, 10), news = await newsText(s.env, ["309 三麗鷗", "Kamio 三麗鷗", "Nakajima"].map((b, i) => ({ k: "k" + i, n: "x", b, ad, st: "", sh: "" })), "https://x");
+  assert.match(news, /　三麗鷗　2 款/, "遮掉之後一樣的合成一行"); assert.match(news, /　角色雜貨　1 款/); assert.doesNotMatch(news, /309|Kamio|Nakajima/);
+});
+
 test("LINE 的湊單連結：打開就是那一組的商品（清單上的分組寫的是代號，連結寫廠商名會一款都找不到）", async () => {
   const { mfrLink, runPoolReminders } = await import("./shop.js"), s = setup(), t = UID + "." + (await sign(s.env, UID));
   const list = await (await handleShop(new Request("https://x/shop/catalog?t=" + t), s.env, { waitUntil() {} }, s.deps)).json(), names = (link) => { const mf = new URL(link).searchParams.get("mf"); return list.filter((x) => x.m === mf).map((x) => x.k); };

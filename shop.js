@@ -398,10 +398,10 @@ export async function buildNews(env, items) {
 }
 export async function newsText(env, items, link) {
   const n = await buildNews(env, items);
-  const parts = [];
-  if (n.ann.length) parts.push("📢 最新公告\n" + n.ann.slice(0, 3).map((a) => `・${a.d}　${a.t}`).join("\n"));
-  if (n.dlGroups.length) parts.push("⏰ 即將結單\n" + n.dlGroups.slice(0, 5).map((g) => `・${g.b}（${g.items.length} 款）結單日 ${g.dl.split("（")[0]}`).join("\n"));
-  if (n.newGroups.length) parts.push("🆕 最新上架\n" + n.newGroups.slice(0, 6).map((g) => `・${g.ad.slice(5).replace("-", "/")}　${g.b}　${g.items.length} 款`).join("\n"));
+  const parts = [], many = (gs, day) => { const m = new Map(); for (const g of gs) { const k = day(g) + pubBrand(g.b); m.set(k, { ...g, b: pubBrand(g.b), n: (m.get(k)?.n || 0) + g.items.length }); } return [...m.values()]; }; // 系列名遮掉廠商名之後一樣的，合成一行
+  if (n.ann.length) parts.push("📢 最新公告\n" + n.ann.slice(0, 3).map((a) => `・${a.d}　${scrub(a.t)}`).join("\n"));
+  if (n.dlGroups.length) parts.push("⏰ 即將結單\n" + many(n.dlGroups, (g) => g.dl).slice(0, 5).map((g) => `・${g.b}（${g.n} 款）結單日 ${g.dl.split("（")[0]}`).join("\n"));
+  if (n.newGroups.length) parts.push("🆕 最新上架\n" + many(n.newGroups, (g) => g.ad).slice(0, 6).map((g) => `・${g.ad.slice(5).replace("-", "/")}　${g.b}　${g.n} 款`).join("\n"));
   if (n.restockCount) parts.push(`🔁 再販商品 ${n.restockCount} 款`);
   if (!parts.length) parts.push("目前沒有新上線的商品喔～");
   return parts.join("\n\n") + `\n\n👉 看完整動態與商品：\n${link}&v=news`;
@@ -650,7 +650,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     const uid = await verifyToken(env, body.t);
     if (!uid) return Response.json({ ok: false, error: "連結無效，請回到 LINE 重新點訂購連結" }, { status: 401 });
     const rid = ridOf(body.rid), was = rid && (await myOrders(env, uid, 10)).find((o) => o.rid === rid && o.status !== "已取消");
-    if (was) return Response.json({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, notes: was.notes || [], bank: await payInfo(env, was.form.pay), tierName: TIER_NAME[was.tier], upgraded: false, discount: was.coupon ? was.coupon.amt : 0, earned: was.earned ? was.earned.amt : 0 });
+    if (was) return Response.json({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, notes: (was.notes || []).map(scrub), bank: await payInfo(env, was.form.pay), tierName: TIER_NAME[was.tier], upgraded: false, discount: was.coupon ? was.coupon.amt : 0, earned: was.earned ? was.earned.amt : 0 });
     const prevTier = await getTier(env, uid);
     // 購物車有會員方案 → 下單當下自動升級（只升不降），這張訂單直接用新等級的價格
     const its = body.items || [];
@@ -678,13 +678,13 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
       const cq = lines.filter((l) => l.clr).reduce((x, l) => x + l.q, 0);
       if (cq < CLR_MIN) return Response.json({ ok: false, error: `跳樓大拍賣專區商品要隨意搭配滿 ${CLR_MIN} 件才能下單（目前 ${cq} 件），請再加 ${CLR_MIN - cq} 件` }, { status: 400 });
       const sold = await clrSold(env, true), raw = RAWK(await deps.loadCatalog(env)), over = [];
-      for (const l of lines.filter((l) => l.clr)) { const it = raw.get(l.k), left = Math.max(0, (Number(it && it.stk) || 0) - (sold[l.k] || 0)); if (l.q > left) over.push(`・${l.n}：${left ? "只剩 " + left + " 件" : "已售完"}`); }
+      for (const l of lines.filter((l) => l.clr)) { const it = raw.get(l.k), left = Math.max(0, (Number(it && it.stk) || 0) - (sold[l.k] || 0)); if (l.q > left) over.push(`・${scrub(l.n)}：${left ? "只剩 " + left + " 件" : "已售完"}`); }
       if (over.length) return Response.json({ ok: false, error: "跳樓大拍賣數量有限，下列商品數量不夠，請調整後再送出：\n" + over.join("\n") }, { status: 400 });
     }
     if (tier === "member" && plat === "jp") { const pcs = lines.filter((l) => !l.mem && !l.clr).reduce((x, l) => x + l.q, 0); if (pcs > 0 && pcs < 21) return Response.json({ ok: false, error: `一般會員整張訂單混批合計要 21 件以上（目前 ${pcs} 件），請再加 ${21 - pcs} 件以上\n\n加入 VIP 會員就沒有總件數限制，可以真正少量叫貨` }, { status: 400 }); }
     if (tier === "none" && plat === "jp") { const amt = lines.filter((l) => !l.mem && !l.clr).reduce((x, l) => x + l.price * l.q, 0); if (amt > 0 && amt < NON_MIN) return Response.json({ ok: false, error: `非會員整張訂單要滿 NT$${NON_MIN.toLocaleString()}（目前 NT$${amt.toLocaleString()}），請再加 NT$${(NON_MIN - amt).toLocaleString()} 以上\n\n加入會員就沒有金額門檻：一般會員 NT$100／月混批 21 件，VIP 不限總件數` }, { status: 400 }); }
     const badQ = lines.filter((l) => !l.mem && fixQty(l, tier, l.q) !== l.q);
-    if (badQ.length) return Response.json({ ok: false, error: "下列商品數量需為起批數或起批數的倍數，請調整後再送出：\n" + badQ.slice(0, 8).map((l) => `・${l.n}：${l.q} 件 → 請改成 ${fixQty(l, tier, l.q)} 件`).join("\n") }, { status: 400 });
+    if (badQ.length) return Response.json({ ok: false, error: "下列商品數量需為起批數或起批數的倍數，請調整後再送出：\n" + badQ.slice(0, 8).map((l) => `・${scrub(l.n)}：${l.q} 件 → 請改成 ${fixQty(l, tier, l.q)} 件`).join("\n") }, { status: 400 });
     const f = body.form || {};
     const clean = (s, n = 100) => String(s || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
     const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150), note: clean(f.note, 300), pay: PAY_NOW };
@@ -738,7 +738,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     if (lines.some((l) => l.clr)) await clrSold(env, true).catch(() => {});
     ctx.waitUntil(notifyOrder(env, deps, order, bank));
     ctx.waitUntil(saveCartTrack(env, uid, [], "", tier).catch(() => {}));
-    return Response.json({ ok: true, id, total, qty, notes, bank, tierName: TIER_NAME[tier], upgraded: tier !== prevTier, discount: coupon ? coupon.amt : 0, earned: order.earned ? order.earned.amt : 0 });
+    return Response.json({ ok: true, id, total, qty, notes: notes.map(scrub), bank, tierName: TIER_NAME[tier], upgraded: tier !== prevTier, discount: coupon ? coupon.amt : 0, earned: order.earned ? order.earned.amt : 0 });
   }
   return new Response("Not found", { status: 404 });
 }
@@ -933,7 +933,7 @@ export async function runCartReminders(env, deps, opt = {}) {
     if (opt.uid && c.uid !== opt.uid) continue;
     if (!opt.force && (c.reminded || Date.now() - c.at < 6 * 3600e3)) continue;
     const link = await shopLink(env, c.uid);
-    const text = `${c.name ? c.name + " " : ""}您好～您的購物車裡還有 ${c.lines.length} 款商品（${c.qty} 件）還沒結帳喔🛒\n\n${c.lines.slice(0, 5).map((l) => "・" + l.n + " ×" + l.q).join("\n")}${c.lines.length > 5 ? "\n…" : ""}\n\n部分商品有結單日或數量限制，要下單的話點這裡繼續👇\n${link}\n有任何問題直接跟我們說～`;
+    const text = `${c.name ? c.name + " " : ""}您好～您的購物車裡還有 ${c.lines.length} 款商品（${c.qty} 件）還沒結帳喔🛒\n\n${c.lines.slice(0, 5).map((l) => "・" + scrub(l.n) + " ×" + l.q).join("\n")}${c.lines.length > 5 ? "\n…" : ""}\n\n部分商品有結單日或數量限制，要下單的話點這裡繼續👇\n${link}\n有任何問題直接跟我們說～`;
     const r = await deps.lineApi(env, "/v2/bot/message/push", { to: c.uid, messages: [{ type: "text", text }] }).catch(() => null);
     // 自動提醒不管有沒有傳到都只試一次（不然每 5 分鐘試一次）；老闆自己按的，沒傳到就不標記，他還可以再按
     if ((r && r.ok) || !opt.force) { c.reminded = Date.now(); await env.SESSIONS.put("ct:" + c.uid, JSON.stringify(c), { expirationTtl: 30 * 86400 }); }
@@ -1033,8 +1033,8 @@ export async function computePools(env, deps = {}) {
         o.ask = o.ask || {}; o.ask[m] = { at: now, ans: "" };
         await saveOrder(env, o);
         const its = o.lines.filter((l) => !l.mem && (l.m || mfrOf(l.b)) === m);
-        if (!isLine(o.uid)) await pushTo(deps, env, o.uid, `您的訂單 ${id} 湊滿了，這批會去叫貨，約 2–3 週到\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n想等下一批一起寄，用 LINE 跟我們說`);
-        else await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `🎉 ${m} 已經湊滿發貨金額囉！\n您的訂單 ${id} 裡這家的商品：\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n\n要這批一起向日本叫貨、到貨就寄出嗎？\n${SHIP_RULE}\n\n想等其他廠商一起寄可以選「順延」，這批會先讓排下一位的客人出貨，下一批湊滿再問您～`, quickReply: { items: [{ type: "action", action: { type: "message", label: "✅ 這次出貨", text: `這次出貨 ${id} ${m}` } }, { type: "action", action: { type: "message", label: "⏸ 順延下一批", text: `順延 ${id} ${m}` } }] } }] }).catch(() => {});
+        if (!isLine(o.uid)) await pushTo(deps, env, o.uid, `您的訂單 ${id} 湊滿了，這批會去叫貨，約 2–3 週到\n${its.slice(0, 8).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n想等下一批一起寄，用 LINE 跟我們說`);
+        else await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `🎉 ${m} 已經湊滿發貨金額囉！\n您的訂單 ${id} 裡這家的商品：\n${its.slice(0, 8).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n\n要這批一起向日本叫貨、到貨就寄出嗎？\n${SHIP_RULE}\n\n想等其他廠商一起寄可以選「順延」，這批會先讓排下一位的客人出貨，下一批湊滿再問您～`, quickReply: { items: [{ type: "action", action: { type: "message", label: "✅ 這次出貨", text: `這次出貨 ${id} ${m}` } }, { type: "action", action: { type: "message", label: "⏸ 順延下一批", text: `順延 ${id} ${m}` } }] } }] }).catch(() => {});
       }
     }
   }
@@ -1151,8 +1151,9 @@ export async function payInfo(env, pay) {
   return pay === PAY_NOW ? payText(await env.SESSIONS.get("linepay")) : (await env.SESSIONS.get("bank")) || "";
 }
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
+// withRules＝給老闆看的（原本的品名、訂購規則提醒）；給客人的品名跟網站清單一樣遮好（mask.js）
 function orderText(o, withRules = true) {
-  const items = o.lines.map((l) => shippedMark(o, l) ? `・✅已出貨 ${strike(l.n + " ×" + l.q)}` : `・${l.n} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n");
+  const name = (l) => (withRules ? l.n : scrub(l.n)), items = o.lines.map((l) => shippedMark(o, l) ? `・✅已出貨 ${strike(name(l) + " ×" + l.q)}` : `・${name(l)} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n");
   return `訂單編號：${o.id}\n${items}\n\n共 ${o.qty} 件　${o.coupon ? `小計 NT$${(o.subtotal || o.total + o.coupon.amt).toLocaleString()}\n🎟 折抵券 −NT$${o.coupon.amt}\n` : ""}合計 NT$${o.total.toLocaleString()}（${TIER_NAME[o.tier]}價）${o.earned ? `\n🎁 ${o.earned.camp}：付款後送 NT$${o.earned.amt} 折抵券（下次使用）` : ""}\n運費：依廠商分批寄出，每次出貨國內 NT$${SHIP_DOM}，國際每公斤 NT$${SHIP_KG}（總重未滿 5 公斤每公斤加 NT$${SHIP_KG_SMALL}），會員用運費券折抵${o.shipDue ? `\n已出貨運費：NT$${o.shipDue.toLocaleString()}` : ""}` +
     `\n付款方式：${o.form.pay || "轉帳"}` +
     (withRules && o.notes.length ? `\n\n⚠️ 訂購規則提醒：\n${o.notes.slice(0, 8).map((n) => "・" + n).join("\n")}` : "");
@@ -1168,20 +1169,20 @@ export async function fillLineImgs(env, deps, orders) {
   for (const o of orders) for (const l of o.lines || []) if (!l.mem && !l.img) l.img = IMGMAP.get(l.k) || (l.jan ? IMGMAP.get("j:" + l.jan) : "") || "";
 }
 // 訂單商品卡片（附照片），一張卡最多 12 款
-function orderCards(o, title) {
+function orderCards(o, title, name = scrub) {
   const L = (o.lines || []).filter((l) => !l.mem && l.img).slice(0, 12);
   if (!L.length) return null;
   return { type: "flex", altText: (title + " " + o.id).slice(0, 300), contents: { type: "carousel", contents: L.map((l) => ({ type: "bubble", size: "micro",
     hero: { type: "image", url: l.img, size: "full", aspectRatio: "1:1", aspectMode: "cover" },
     body: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "10px", contents: [
-      { type: "text", text: l.n, size: "xs", wrap: true, maxLines: 3, weight: "bold" },
+      { type: "text", text: name(l.n) || "日本角色商品", size: "xs", wrap: true, maxLines: 3, weight: "bold" },
       { type: "text", text: `×${l.q}　NT$${(l.sub || l.price * l.q).toLocaleString()}`, size: "xs", color: "#9E1B1B", weight: "bold" } ] } })) } };
 }
 async function notifyOrder(env, deps, o, bank) {
   try {
     const owner = await env.SESSIONS.get("owner");
     if (owner) {
-      const oc = orderCards(o, "新訂單商品");
+      const oc = orderCards(o, "新訂單商品", String);
       await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [...(oc ? [oc] : []), { type: "text", text:
         `${platOf(o) === "women" ? "👗 女裝官網新訂單！" : "🛒 日本批發新訂單！"}\n客人：${o.lineName}（${TIER_NAME[o.tier]}${o.memGranted && o.prevTier !== o.tier ? `，下單會員方案已自動從${TIER_NAME[o.prevTier]}升級` : ""}）\n${orderText(o)}\n\n收件人：${o.form.name}\n電話：${o.form.phone}\n寄送：${o.form.ship}　${o.form.addr}` +
         (o.form.note ? `\n備註：${o.form.note}` : "") }] });
@@ -1382,8 +1383,8 @@ async function batchArrived(env, deps, key) {
     if (st.waiting.length && !o.early) {
       o.early = ""; o.earlyAsk = now;
       const its = o.lines.filter((l) => !l.mem && st.arrived.includes(l.m || mfrOf(l.b)));
-      const r = !isLine(o.uid) ? { ok: await pushTo(deps, env, o.uid, `您的訂單 ${id} 有商品到貨了\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n要先寄，還是等到齊一起寄？打開訂單就可以選`) }
-        : await deps.lineApi?.(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的訂單 ${id} 有商品到貨囉！\n已到貨（${st.arrived.join("、")}）：\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n\n還在等：${st.waiting.join("、")}\n\n要先寄已到貨的商品嗎？\n・先寄：這次出貨運費 NT$${SHIP_DOM}（會員可用運費券折抵），國際運費另計\n・等齊再寄：先幫您留著，其他商品到了再一起寄，只算一次運費`, quickReply: { items: [{ type: "action", action: { type: "message", label: "🚚 先寄", text: `先寄 ${id}` } }, { type: "action", action: { type: "message", label: "⏳ 等齊再寄", text: `等齊再寄 ${id}` } }] } }] }).catch(() => null);
+      const r = !isLine(o.uid) ? { ok: await pushTo(deps, env, o.uid, `您的訂單 ${id} 有商品到貨了\n${its.slice(0, 10).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n要先寄，還是等到齊一起寄？打開訂單就可以選`) }
+        : await deps.lineApi?.(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的訂單 ${id} 有商品到貨囉！\n已到貨（${st.arrived.join("、")}）：\n${its.slice(0, 10).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n\n還在等：${st.waiting.join("、")}\n\n要先寄已到貨的商品嗎？\n・先寄：這次出貨運費 NT$${SHIP_DOM}（會員可用運費券折抵），國際運費另計\n・等齊再寄：先幫您留著，其他商品到了再一起寄，只算一次運費`, quickReply: { items: [{ type: "action", action: { type: "message", label: "🚚 先寄", text: `先寄 ${id}` } }, { type: "action", action: { type: "message", label: "⏳ 等齊再寄", text: `等齊再寄 ${id}` } }] } }] }).catch(() => null);
       if (r && r.ok) asked++; else quiet.push(`${o.lineName || "客人"} ${id}`);
     } else ready++;
     await saveOrder(env, o);
@@ -1447,7 +1448,7 @@ async function shipPart(env, deps, id, rest) {
   const sc = await shipCoupons(env, o.uid);
   const items = o.lines.filter((l) => !l.mem && group.includes(l.m || mfrOf(l.b)));
   const pend = fee.intl === null;
-  const msg = `🚚 您的訂單 ${id} ${left.length ? "有商品先出貨囉！" : ms.length > group.length ? "最後一批商品出貨囉！" : "出貨囉！"}\n${ms.length > 1 && isLine(o.uid) ? "廠商：" + group.join("、") + "\n" : ""}${items.slice(0, 15).map((l) => `・${l.n} ×${l.q}`).join("\n")}${items.length > 15 ? `\n…共 ${items.length} 款` : ""}${track ? `\n\n📮 7-11 賣貨便寄件代碼：${track}\n🏪 取貨門市：${o.form.addr}\n到店後會收到簡訊，請帶證件 7 天內取貨` : ""}\n\n本次運費\n・國內：${domCp ? "已用國內運費券折抵 ✅" : "NT$" + SHIP_DOM}\n・國際：${intlCp ? "已用國際運費券折抵 ✅" : pend ? "依物流公司報價，確定後另外通知您" : "NT$" + fee.intl.toLocaleString()}${due ? `\n本次運費${pend ? "（目前）" : ""}合計 NT$${due.toLocaleString()}，客服會跟您確認付款～` : ""}\n${shipCouponLine(sc)}${left.length ? `\n\n其他廠商的商品${isLine(o.uid) ? `（${left.join("、")}）` : ""}到貨後會再寄出，可以傳「我的訂單」查看進度～` : ""}`;
+  const msg = `🚚 您的訂單 ${id} ${left.length ? "有商品先出貨囉！" : ms.length > group.length ? "最後一批商品出貨囉！" : "出貨囉！"}\n${ms.length > 1 && isLine(o.uid) ? "廠商：" + group.join("、") + "\n" : ""}${items.slice(0, 15).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${items.length > 15 ? `\n…共 ${items.length} 款` : ""}${track ? `\n\n📮 7-11 賣貨便寄件代碼：${track}\n🏪 取貨門市：${o.form.addr}\n到店後會收到簡訊，請帶證件 7 天內取貨` : ""}\n\n本次運費\n・國內：${domCp ? "已用國內運費券折抵 ✅" : "NT$" + SHIP_DOM}\n・國際：${intlCp ? "已用國際運費券折抵 ✅" : pend ? "依物流公司報價，確定後另外通知您" : "NT$" + fee.intl.toLocaleString()}${due ? `\n本次運費${pend ? "（目前）" : ""}合計 NT$${due.toLocaleString()}，客服會跟您確認付款～` : ""}\n${shipCouponLine(sc)}${left.length ? `\n\n其他廠商的商品${isLine(o.uid) ? `（${left.join("、")}）` : ""}到貨後會再寄出，可以傳「我的訂單」查看進度～` : ""}`;
   const sent = await pushTo(deps, env, o.uid, msg);
   return `好👌 ${id}「${group.join("、")}」已標記出貨${track ? "（賣貨便寄件代碼 " + track + "）" : ""}\n運費：國內 ${domCp ? "用券" : "NT$" + SHIP_DOM}・國際 ${intlCp ? "用券" : pend ? "❓待填" : "NT$" + fee.intl}${due ? `，目前要跟客人收 NT$${due}` : ""}${left.length ? "\n還沒出貨：" + left.join("、") : "\n整張訂單都出貨了，狀態改成「已出貨」"}${sent ? "\n已通知客人" : ""}${pend ? `\n\n❓ 這次國際運費要收多少？請回覆：\n${id} 國際運費 金額\n例如：${id} 國際運費 440` : ""}`;
 }
@@ -2721,7 +2722,7 @@ async function ownerOrders(env, t, deps) {
     o.lines = o.lines.filter((l) => l !== hit[0]);
     if (!o.lines.length) { await deleteOrder(env, id); return `🗑️ ${id} 品項都刪完了，整張訂單已刪除`; }
     recalc(o); const cn = await reconcileCoupons(env, o); closeIfShipped(o); await saveOrder(env, o);
-    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：移除「${hit[0].n}」\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
+    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：移除「${scrub(hit[0].n)}」\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
     return `好👌 ${id} 已移除「${hit[0].n}」\n新合計 NT$${o.total.toLocaleString()}${told}${cn}${payDiff(o)}`;
   }
   // 加品項：「ZO… 加 4970381929411 3」
@@ -2739,7 +2740,7 @@ async function ownerOrders(env, t, deps) {
     const ex = o.lines.find((l) => l.k === it.k && (l.sz || "") === sz); // 尺寸不一樣就分開一列
     if (ex) ex.q += q; else o.lines.push({ k: it.k, img: it.img || "", n: nm, ...(sz ? { sz } : {}), b: it.b, jan: it.jan, q, price, cost: it.mem ? 0 : costOf(it), sub: 0, box: it.box, moq: it.moq, mem: it.mem || "" });
     recalc(o); const cn = await reconcileCoupons(env, o); await saveOrder(env, o);
-    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：加入「${nm}」×${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
+    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：加入「${scrub(nm)}」×${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
     return `好👌 ${id} 已加入「${nm}」×${q}\n新合計 NT$${o.total.toLocaleString()}${told}${wm && !sz ? "\n這款沒有寫尺寸，記得跟客人確認" : ""}${cn}${payDiff(o)}`;
   }
   // 改數量：「ZO… 小八 改 24」「ZO… 小八 24個」
@@ -2752,7 +2753,7 @@ async function ownerOrders(env, t, deps) {
     if (q === 0) o.lines = o.lines.filter((l) => l !== hit[0]); else hit[0].q = q;
     if (!o.lines.length) { await deleteOrder(env, id); return `🗑️ ${id} 品項都刪完了，整張訂單已刪除`; }
     recalc(o); const cn = await reconcileCoupons(env, o); if (q === 0) closeIfShipped(o); await saveOrder(env, o);
-    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：「${hit[0].n}」數量改為 ${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
+    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：「${scrub(hit[0].n)}」數量改為 ${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
     return `好👌 ${id}「${hit[0].n}」改成 ${q} 個\n新合計 NT$${o.total.toLocaleString()}${told}${cn}${payDiff(o)}`;
   }
   return `看不懂這個訂單指令😂 可以用：\n・${id} 備註 內容\n・${id} 小八 改 24\n・${id} 刪 小八\n・${id} 加 JAN碼 3\n・${id} 地址 新地址\n・刪除 ${id}\n・${id} 已付款／已出貨／取消`;
