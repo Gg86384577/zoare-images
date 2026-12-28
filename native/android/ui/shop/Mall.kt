@@ -146,7 +146,7 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
 @Composable private fun BornView(b: Opened, face: Store?, close: () -> Unit) {
     val shell = LocalShell.current; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
     Framed("我的商城", "pink", true, start = { Mark0() }, float = true, dock = { FloatOne { Btn(b.go, Kind.INK, tall = true, wide = true, busy = busy) { if (b.n > 0) { busy = true; scope.launch { shell.ask<Told>("listAll")?.let { shell.say(it.text) }; busy = false; close() } } else close() } } }, top = {
-        HeadRow(face) { Nameplate(b.name); Stamp("開張", 20, turn = -6f, mod = Modifier.padding(top = 2.dp)) }
+        HeadRow(face) { Nameplate(b.name); Stamp("開張", 20, turn = -5f, mod = Modifier.padding(top = 8.dp)) }
     }) {
         V(20, Modifier.fillMaxWidth().tuck(top = 14.dp)) {
             Intro(b.title, b.text)

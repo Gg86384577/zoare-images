@@ -70,7 +70,7 @@ private struct PoolsBody: View {
     @ViewBuilder private func stand(_ g: Pools.One) -> some View {
         let room = g.small ? 74 : min(250, Room.wide - 102)
         Standing(shots: g.shots, pct: g.pct, room: room, tall: g.small ? 64 : 58, size: g.small ? 25 : 30, bar: g.small ? 6 : 8, over: g.small ? 2 : 0, bare: g.full)
-            .overlay(alignment: .topTrailing) { if g.full { Stamp(text: "湊滿了", size: g.small ? 16 : 21, color: .stamp).padding(.trailing, 2).frame(height: g.small ? 58 : 54, alignment: .bottom) } }
+            .overlay(alignment: .topTrailing) { if g.full { Stamp(text: "湊滿了", size: g.small ? 16 : 21, color: .stamp, side: g.small ? 6 : 9, top: g.small ? 1 : 2, low: g.small ? 3 : 4).padding(.trailing, 2).frame(height: g.small ? 54 : 46, alignment: .bottom) } }
     }
     private func zero(_ g: Pools.One) -> some View {
         HStack(spacing: 14) {

@@ -33,7 +33,7 @@ private struct ProxyBody: View {
 
     var body: some View {
         ProductPage(id: m.id, name: m.name, nice: m.nice, big: m.big, series: m.series, by: m.by + [m.stateName], line: "daigou", shots: m.shots, fav: m.fav, share: m.share, until: m.until?.at, word: m.until?.word ?? "結單", look: $look, jump: $jump) {
-            if m.back != nil { Stamp(text: "已結單", size: 30, turn: -9) }
+            if m.back != nil { Stamp(text: "已結單", size: 30, color: .stamp, turn: -9, side: 14, top: 4, low: 7, rim: 3) }
         } first: {
             if let n = m.price {
                 PriceBox(n: n, tag: "\(m.fee ?? "")／個", noted: m.priceSay != nil) { if let s = m.priceSay { SideNote(title: s.b, text: s.t, back: shell.theme["daigou"].tint) } }

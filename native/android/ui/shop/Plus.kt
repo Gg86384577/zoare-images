@@ -47,7 +47,7 @@ import tw.zoare.mall.brain.*
             AnimatedVisibility(m.draft != null, Modifier.spot("draft"), fadeIn() + slideInVertically(glide()) { 48 } + expandVertically(glide()), fadeOut() + shrinkVertically(glide())) { last[0]?.let { d -> DraftPart(d, { r -> fix = r }) { scope.launch { shell.ask<Words0>("plusKeep")?.let { k -> text = ""; read = ""; shell.say(k.text); delay(300); page.jump("roll") } } } } }
             V(16, Modifier.spot("roll")) {
                 H(12, Modifier.fillMaxWidth().heightIn(min = 32.dp)) { Title("這團的喊單", mod = Modifier.weight(1f)); m.state?.let { s -> StateMark(s, m.short) } }
-                m.closed?.let { c -> Panel0(Modifier.semantics(mergeDescendants = true) {}, pad = 18.dp) { H(12) { V(4, Modifier.weight(1f)) { T("上一團結束了", ming(17)); T(c, tNote, Ink2) }; Stamp("完成", 15, turn = -5f) } } }
+                m.closed?.let { c -> Panel0(Modifier.semantics(mergeDescendants = true) {}, pad = 18.dp) { H(12) { V(4, Modifier.weight(1f)) { T("上一團結束了", ming(17)); T(c, tNote, Ink2) }; Stamp("完成", 15, turn = -5f, side = 7, top = 1, rim = 1.5f, low = 3) } } }
                 if (m.none) Panel0(pad = 18.dp, gap = 8.dp) { T("還沒有記下的喊單", ming(17)); T("貼上留言、按「自動整單」，這裡就會算好每款喊了幾件、貨夠不夠、每個客人要收多少。", tNote, Ink2); if (m.can) Btn("去貼留言", mod = Modifier.padding(top = 8.dp), back = Paper) { scope.launch { page.jump("text"); focus.requestFocus() } } }
                 m.sum?.let { s -> Facts(s); s.note?.let { n -> T(n, tNote, Ink2) } }
                 if (m.items.isNotEmpty()) Column {

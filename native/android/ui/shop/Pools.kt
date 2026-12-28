@@ -50,7 +50,7 @@ import tw.zoare.mall.brain.argsOf
 @Composable private fun PoolRow(g: Pools.One, mod: Modifier, open: () -> Unit) = V(10, mod.press(say = "看這一組有哪些商品", run = open).semantics(mergeDescendants = true) {}) {
     Box(Modifier.fillMaxWidth()) {
         Standing(g.shots, g.pct, if (g.small) 74.dp else minOf(250.dp, LocalRoom.current - 142.dp), if (g.small) 64.dp else 58.dp, if (g.small) 66.dp else 58.dp, if (g.small) 25 else 30, if (g.small) 6.dp else 8.dp, bare = g.full)
-        if (g.full) Box(Modifier.align(Alignment.TopEnd).padding(end = 2.dp).height(if (g.small) 58.dp else 54.dp), Alignment.BottomEnd) { Stamp("湊滿了", if (g.small) 16 else 21, StampRed) }
+        if (g.full) Box(Modifier.align(Alignment.TopEnd).padding(end = 2.dp).height(if (g.small) 54.dp else 46.dp), Alignment.BottomEnd) { Stamp("湊滿了", if (g.small) 16 else 21, StampRed, side = if (g.small) 6 else 9, top = if (g.small) 1 else 2, low = if (g.small) 3 else 4) }
     }
     if (g.small) T(g.name, tNote.loose(1.5)) else PoolLine(g.name, g.state, g.n)
     if (g.wait) H(8, Modifier.offset(y = (-3).dp)) { Tag("還沒付款"); T("付款後才算進來", tNote) }

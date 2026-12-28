@@ -148,7 +148,7 @@ private val Proxy.counts: Map<String, Int> get() = picks.plain().mapNotNull { (k
             shell.flight = m.shots.firstOrNull(); shell.say("已加入代購 $n 個", "cart", "去看看") { shell.toTab("cart", argsOf("line" to "daigou")) }; clear(); delay(500); busy = false
         }
     }
-    ProductPage(m.id, m.name, m.nice, m.big, m.series, m.by + m.stateName, "daigou", m.shots, m.fav, m.share, look = look, state = page, until = m.until?.at, word = m.until?.word ?: "結單", over = if (m.back != null) { { Stamp("已結單", 30, turn = -9f) } } else null,
+    ProductPage(m.id, m.name, m.nice, m.big, m.series, m.by + m.stateName, "daigou", m.shots, m.fav, m.share, look = look, state = page, until = m.until?.at, word = m.until?.word ?: "結單", over = if (m.back != null) { { Stamp("已結單", 30, StampRed, -9f, side = 14, top = 4, low = 7, rim = 3f) } } else null,
         foot = { BuyBar(m.cta.note, m.cta.sum, m.cta.label, m.cta.ok || m.cta.go, m.cta.lead, m.cta.bare, { add() }, m.one?.let { o -> { val n = now[o.id] ?: o.n; Counter(n, "個", n > 1, o.plus, each = "個", back = Ink.copy(alpha = 0.055f)) { d -> pick(o.id, maxOf(1, n + d)) } } }) },
         first = {
             if (m.price != null) PriceBox(m.price, if (m.fee != null) "${m.fee}／個" else "／個", note = m.priceSay?.let { { SideNote(it.b, it.t, shell.theme["daigou"].tint) } }) else T("價格還沒公布", cutOf("song", 34).copy(lineHeight = 40.8.sp), Ink, Modifier.padding(top = 20.dp).slot(40.8f))

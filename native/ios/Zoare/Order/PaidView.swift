@@ -27,7 +27,7 @@ private struct PaidBody: View {
                     VStack(alignment: .leading, spacing: 4) { Text(p.label).leaded(13, 18.85); Price(n: p.total, size: 38).frame(height: 29, alignment: .bottomLeading) }.padding(.top, 12).accessibilityElement(children: .combine)
                     OrderNo(id: p.id, line: .hair2).padding(.top, 4)
                 }
-            } side: { Stamp(text: p.seal, size: 19, color: .stamp, turn: -8).id(p.seal) }
+            } side: { Stamp(text: p.seal, size: 19, color: .stamp, turn: -8, side: 7, top: 2, low: 4).id(p.seal) }
             .padding(.top, 18)
         } rest: {
             if let pay = p.pay { PayBox(id: p.id, pay: pay).id("s1").transition(.move(edge: .bottom).combined(with: .opacity)) }

@@ -35,7 +35,7 @@ import tw.zoare.mall.brain.*
     Framed("訂單進度", o.pg, top = {
         H(10, Modifier.fillMaxWidth()) { T(o.line, tNote, mod = Modifier.weight(1f), max = 1); OrderNo(o.id) }
         T(bare(o.head.joinToString("")), ming(30), mod = Modifier.padding(top = 4.dp).headline()); o.eta?.let { T(it, ming(20), mod = Modifier.padding(top = 12.dp)) }; T(o.next, tBody, Ink3, Modifier.padding(top = 12.dp))
-        o.seal?.let { H(12, Modifier.fillMaxWidth().padding(top = 16.dp)) { MiniRow(o.thumbs, 52.dp, 3, if (o.off) Shelf else Paper.copy(alpha = 0.55f), Modifier.weight(1f), LocalRoom.current - 190.dp); Stamp(it, 23) } }
+        o.seal?.let { H(12, Modifier.fillMaxWidth().padding(top = 16.dp)) { MiniRow(o.thumbs, 52.dp, 3, if (o.off) Shelf else Paper.copy(alpha = 0.55f), Modifier.weight(1f), LocalRoom.current - 190.dp); Stamp(it, 23, side = 12, low = 6, rim = 3f) } }
         o.steps?.let { Stations(it, Modifier.padding(top = 22.dp)) }
         // 已寄出：取貨單，右邊那一截是複製
         o.track?.let { t -> Ticket(Paper, mod = Modifier.padding(top = 22.dp).press(say = "複製寄件單號") { shell.copy(t.no, "已複製寄件單號") }.semantics(mergeDescendants = true) {}, stub = 84.dp, pad = PaddingValues(16.dp), side = { V(3, align = Alignment.CenterHorizontally) { Ico("copy", 24); T("複製", ming(17)) } }) { V(6) { T("到 7-11 取貨", ming(17)); T("7-11 賣貨便寄件單號", tNote); T(narrow(t.no), slim(21).loose(1.286), max = 1); T(t.text, tNote) } } }
@@ -152,7 +152,7 @@ import tw.zoare.mall.brain.*
     Paged("下單完成", p.pg, p.title, size = 38, start = { RoundIcon("x", "關閉，回購物車", Modifier.offset(x = (-8).dp)) { shell.back() } }, top = {
         T(p.text, tBody, mod = Modifier.padding(top = 16.dp)); if (notice.isNotEmpty()) NoteBox(notice, "alert", shell.theme["lemon"].soft, Modifier.padding(top = 16.dp), bold = false)
         StepBars(p.step, mod = Modifier.padding(top = 16.dp))
-        Ticket(Paper, 104.dp, PaddingValues(start = 18.dp, top = 18.dp, end = 12.dp, bottom = 12.dp), mod = Modifier.padding(top = 18.dp), side = { key(p.seal) { Stamp(p.seal, 19, StampRed, -8f) } }) { Column {
+        Ticket(Paper, 104.dp, PaddingValues(start = 18.dp, top = 18.dp, end = 12.dp, bottom = 12.dp), mod = Modifier.padding(top = 18.dp), side = { key(p.seal) { Stamp(p.seal, 19, StampRed, -8f, side = 7, top = 2, low = 4) } }) { Column {
             MiniRow(p.thumbs, 46.dp, 3, room = LocalRoom.current - 190.dp); T(p.stub, tNote, Ink2, Modifier.padding(top = 6.dp))
             V(4, Modifier.padding(top = 12.dp).semantics(mergeDescendants = true) {}) { T(p.label, tNote); Box(Modifier.height(29.dp), Alignment.BottomStart) { Price(p.total, 38) } }; OrderNo(p.id, Hair2, Modifier.padding(top = 4.dp))
         } }

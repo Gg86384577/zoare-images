@@ -186,7 +186,7 @@ struct BornView: View {
         Framed(title: "我的商城", page: "pink") { past in
             HeadRow(face: face) {
                 Nameplate(text: b.name).headline(past)
-                Stamp(text: "開張", size: 20, turn: -6).padding(.top, 8)
+                Stamp(text: "開張", size: 20, turn: -5).padding(.top, 8)
             }
         } rest: {
             VStack(alignment: .leading, spacing: 20) {

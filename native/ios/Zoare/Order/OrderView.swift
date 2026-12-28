@@ -24,7 +24,7 @@ private struct OrderBody: View {
             Huge(text: bare(o.head.joined()), size: 30).headline(past).padding(.top, 4)
             if let e = o.eta { Word17(text: e, size: 20, tall: 27).fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
             Clean(o.next).leaded(15, 24).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
-            if let s = o.seal { HStack(spacing: 12) { MiniRow(minis: o.thumbs, side: 52, most: 3, fill: o.off ? .shelf : .paper.opacity(0.55), room: Room.wide - 150); Spacer(minLength: 0); Stamp(text: s, size: 23) }.padding(.top, 16) }
+            if let s = o.seal { HStack(spacing: 12) { MiniRow(minis: o.thumbs, side: 52, most: 3, fill: o.off ? .shelf : .paper.opacity(0.55), room: Room.wide - 150); Spacer(minLength: 0); Stamp(text: s, size: 23, side: 12, low: 6, rim: 3) }.padding(.top, 16) }
             if let s = o.steps { Stations(steps: s).padding(.top, 22) }
             if let t = o.track { track(t).padding(.top, 22) }
         } rest: {

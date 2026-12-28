@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -49,12 +50,17 @@ import kotlinx.coroutines.delay
         if (arrow && run != null) Ico("chev-r", 18, Ink2)
     }
 }
-/** 蓋章：「可以下單」「已完成」。出現的時候蓋下來 */
-@Composable fun Stamp(text: String, size: Number = 22, color: Color = Ink, turn: Float = -6f, mod: Modifier = Modifier) {
+/** 印章：一圈實線加上字，蓋下來的時候從大縮到剛好。印泥不會沾得很滿，有一點一點沒印到的地方（那張圖跟網頁同一張）。side、top、low＝字離框多遠，rim＝框多粗，每一處照網頁 */
+@Composable fun Stamp(text: String, size: Number = 20, color: Color = Ink, turn: Float = -6f, mod: Modifier = Modifier, side: Int = 9, top: Int = 3, low: Int = 5, rim: Float = 2f) {
     val s = size.toFloat(); val still = LocalStill.current; val at = remember { Animatable(if (still) 1f else 0f) }; val go = buzz(); val seen = LocalSeen.current
     LaunchedEffect(Unit) { if (!still) { delay(200); at.animateTo(1f, bounce(0.3, 0.56)); if (seen) go(HapticFeedbackType.Confirm) } }
-    Box(mod.graphicsLayer { val k = 2.2f - 1.2f * at.value; scaleX = k; scaleY = k; alpha = at.value.coerceIn(0f, 1f) }.rotate(turn).drawBehind { val w = s.dp.toPx(); drawRoundRect(color, cornerRadius = CornerRadius(w * 0.34f), style = Stroke(w * 0.09f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.5f, w * 0.09f, w * 0.24f, w * 0.09f)))) }.padding(start = (s * 0.56f).dp, end = (s * 0.56f).dp, top = (s * 0.2f).dp, bottom = (s * 0.32f).dp)) { T(text, ming(s).loose(1.2), color, max = 1) }
+    val pics = LocalPics.current; val worn by produceState(pics.ready(WORN, 480), pics) { if (value == null) value = pics.load(WORN, 480) }
+    Box(mod.graphicsLayer { val k = 2.2f - 1.2f * at.value; scaleX = k; scaleY = k; alpha = at.value.coerceIn(0f, 1f) }.rotate(turn).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        val r = rim.dp.toPx(); val box = this.size; drawRoundRect(color, Offset(r / 2, r / 2), Size(box.width - r, box.height - r), CornerRadius(8.dp.toPx() - r / 2), style = Stroke(r)); drawContent()
+        worn?.let { w -> val t = 160.dp.roundToPx(); for (i in 0..(box.width / t).toInt()) drawImage(w, dstOffset = IntOffset(i * t, 0), dstSize = IntSize(t, t), blendMode = BlendMode.DstIn, filterQuality = FilterQuality.High) }
+    }.padding(start = (rim + side + s * 0.06f).dp, end = (rim + side).dp, top = (rim + top).dp, bottom = (rim + low).dp)) { T(text, ming(s).copy(letterSpacing = 0.06.em), color, Modifier.slot(s * 1.2f), max = 1) }
 }
+private const val WORN = "media/paper/worn.webp"
 /** 票券的外框：右邊有一截可以撕下來，上下各咬一個小圓 */
 fun ticket(stub: Dp, den: Density, round: Dp = Round.tile, bite: Dp = 7.dp) = GenericShape { s, _ -> with(den) {
     val x = s.width - stub.toPx(); val r = round.toPx(); val b = bite.toPx()

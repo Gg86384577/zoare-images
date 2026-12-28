@@ -124,7 +124,7 @@ struct PlusView: View {
                 }
             }
             if let c = m.closed {
-                Box(pad: 18) { HStack(spacing: 12) { VStack(alignment: .leading, spacing: 4) { Word17(text: "上一團結束了"); Text(c).remark() }; Spacer(minLength: 0); Stamp(text: "完成", size: 15, turn: -5) } }.accessibilityElement(children: .combine)
+                Box(pad: 18) { HStack(spacing: 12) { VStack(alignment: .leading, spacing: 4) { Word17(text: "上一團結束了"); Text(c).remark() }; Spacer(minLength: 0); Stamp(text: "完成", size: 15, turn: -5, side: 7, top: 1, low: 3, rim: 1.5) } }.accessibilityElement(children: .combine)
             }
             if m.none {
                 Box(pad: 18) { VStack(alignment: .leading, spacing: 8) {

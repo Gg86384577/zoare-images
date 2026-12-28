@@ -219,24 +219,37 @@ struct IconRow: View {
 
 // MARK: 蓋章、票券
 
-/// 蓋章：「可以下單」「已完成」。出現的時候蓋下來
+/// 印章：蓋下來的時候從大縮到剛好。商城的是一圈實線，印泥不會沾得很滿，有一點一點沒印到的地方（那張圖跟網頁同一張）。side、top、low＝字離框多遠，rim＝框多粗，每一處照網頁
 struct Stamp: View {
     let text: String
     var size: CGFloat = 22, color = Color.ink, turn = -6.0
+    var side: CGFloat = 9, top: CGFloat = 3, low: CGFloat = 5, rim: CGFloat = 2
     @State private var down = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.light) private var light
     var body: some View {
-        word.lineLimit(1).fixedSize().foregroundStyle(color)
-            .overlay { RoundedRectangle(cornerRadius: size * 0.34, style: .continuous).stroke(color, style: StrokeStyle(lineWidth: size * 0.09, dash: [size * 0.5, size * 0.09, size * 0.24, size * 0.09])) }
+        seal.lineLimit(1).fixedSize().foregroundStyle(color)
             .rotationEffect(.degrees(turn))
             .scaleEffect(down || still ? 1 : 2.2).opacity(down || still ? 1 : 0)
             .onAppear { withAnimation(.spring(response: 0.3, dampingFraction: 0.56).delay(0.2)) { down = true } }
             .sensoryFeedback(.impact(weight: .heavy), trigger: down)
     }
-    @ViewBuilder private var word: some View {
-        if Here.mall { Word17(text: text, size: size, tall: size * 1.2).padding(.horizontal, size * 0.56).padding(.top, size * 0.2).padding(.bottom, size * 0.32) }
-        else { Text(text).ming(size).padding(.horizontal, size * 0.56).padding(.vertical, size * 0.4) }
+    @ViewBuilder private var seal: some View {
+        if Here.mall {
+            Text(text).leaded(light ? .thin : .song, size, size * 1.2).tracking(size * 0.06)
+                .padding(.leading, rim + side + size * 0.06).padding(.trailing, rim + side).padding(.top, rim + top).padding(.bottom, rim + low)
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(color, lineWidth: rim) }
+                .mask { Worn() }
+        } else {
+            Text(text).ming(size).padding(.horizontal, size * 0.56).padding(.vertical, size * 0.4)
+                .overlay { RoundedRectangle(cornerRadius: size * 0.34, style: .continuous).stroke(color, style: StrokeStyle(lineWidth: size * 0.09, dash: [size * 0.5, size * 0.09, size * 0.24, size * 0.09])) }
+        }
     }
+}
+/// 印泥沾到的地方：從左上角開始鋪，跟網頁一樣 160 點一格
+private struct Worn: View {
+    private static let ink: UIImage? = (try? Data(contentsOf: Pack.file("media/paper/worn.webp"))).flatMap { UIImage(data: $0, scale: 3) }
+    var body: some View { if let i = Self.ink { Image(uiImage: i).resizable(resizingMode: .tile) } else { Rectangle() } }
 }
 
 /// 票券的外框：右邊有一截可以撕下來，上下各咬一個小圓

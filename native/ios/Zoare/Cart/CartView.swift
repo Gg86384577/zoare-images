@@ -133,7 +133,7 @@ private struct HeroBox: View {
                         Text(h.of).leaded(14, 14, .semibold).foregroundStyle(Color.ink3)
                     }
                     .lineLimit(1).fixedSize().accessibilityElement(children: .combine)
-                    if h.stamp { Spacer(minLength: 0); Stamp(text: "可以下單", size: 21, turn: -5).padding(.trailing, 4) }
+                    if h.stamp { Spacer(minLength: 0); Stamp(text: "可以下單", size: 21, turn: -5, side: 11) }
                     else { Clean(h.head).topic().multilineTextAlignment(.trailing).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .trailing) }
                 }
                 if h.cells { Cells(have: h.have, need: h.need) } else { Bar(pct: Int(h.pct), height: 10, back: .paper.opacity(0.7)) }

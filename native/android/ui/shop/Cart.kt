@@ -87,7 +87,7 @@ import tw.zoare.mall.brain.*
         val size = if (h.money) 46 else 58
         H(12, Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.Bottom) { Roll(h.have, fat(size).copy(letterSpacing = (-0.02).em), mod = Modifier.slot(size * 0.78f)); T(h.of, tName.semi.loose(1), Ink3, Modifier.slot(14f), max = 1) }
-            if (h.stamp) { Spacer(Modifier.weight(1f)); Stamp("可以下單", 21, turn = -5f, mod = Modifier.padding(end = 4.dp)) } else T(h.head, ming(23), mod = Modifier.weight(1f), align = TextAlign.End)
+            if (h.stamp) { Spacer(Modifier.weight(1f)); Stamp("可以下單", 21, turn = -5f, side = 11) } else T(h.head, ming(23), mod = Modifier.weight(1f), align = TextAlign.End)
         }
         if (h.cells) Cells(h.have, h.need) else Bar(h.pct.toInt(), 10.dp, back = Paper.copy(alpha = 0.7f))
     }
