@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const [from = "ios/build/shots", to = "store/zoare/shots"] = process.argv.slice(2), APP = fileURLToPath(new URL("../../app/", import.meta.url));
-const SIZES = { "6.9": [1320, 2868], "6.3": [1206, 2622] };
-/** 每一張：上面那張紙的顏色、兩行字、小字、放大哪一塊（照片的百分之幾開始、多高；整塊比手機寬一點，就擺在它原本的位置上面）、貓坐在哪個角落 */
+const SIZES = { "6.9": [1320, 2868], "6.3": [1206, 2622] }, HIGH = 2872;          // 畫布比兩種都高一點點，裁出來才會剛好（少一個像素 Apple 就不收）
+/** 每一張：上面那張紙的顏色、兩行字、小字、放大哪一塊（照片的百分之幾開始、多高、往上挪多少；整塊比手機寬一點，就擺在它原本的位置上面。上面那行字剛好被蓋掉一半的，往上挪一點全部蓋住）、貓坐在哪個角落 */
 export const CARDS = [
   { bg: "#e5dbd0", say: ["批發、女裝、代購", "一次逛"], sub: "日本、韓國、中國的貨，都用新台幣標價", logo: true },
-  { bg: "#e8e0b7", say: ["湊單湊到幾成", "打開就看得到"], sub: "同一組湊滿，就向日本叫貨", cut: [19.6, 13.6] },
+  { bg: "#e8e0b7", say: ["湊單湊到幾成", "打開就看得到"], sub: "同一組湊滿，就向日本叫貨", cut: [29.2, 14] },
   { bg: "#e8cbc2", say: ["顏色、尺寸", "一張表點完"], sub: "每款 2 件起，混顏色、混尺寸都可以", cut: [25.2, 17.4] },
-  { bg: "#c3cfd8", say: ["衣長、胸圍", "量給你看"], sub: "畫在方格紙上，單位公分", cut: [24.4, 27] },
-  { bg: "#c5d7c8", say: ["貨走到哪一步", "自己看得到"], sub: "預計哪幾天寄出，也寫在這裡", cut: [26.5, 8.4] },
+  { bg: "#c3cfd8", say: ["衣長、胸圍", "量給你看"], sub: "畫在方格紙上，單位公分", cut: [24.4, 26.9, 1.3] },
+  { bg: "#c5d7c8", say: ["貨走到哪一步", "自己看得到"], sub: "預計哪幾天寄出，也寫在這裡", cut: [19.3, 23.8] },
   { bg: "#e8cbc2", say: ["找不到想要的", "許願給我們"], sub: "找到了，就通知你", cat: "ip" },
 ];
 
@@ -25,7 +25,7 @@ const pic = (n) => ["png", "webp"].map((x) => `${from}/as-${n}.${x}`).find(exist
 const PHONE = { top: 700, wide: 1020 }, POP = 1160, TALL = 2622 / 1206;          // 手機畫面在整張的哪裡、多寬；放大的那一塊多寬；照片的高寬比
 const pop = (c, src) => {
   if (!c.cut) return "";
-  const [y, h] = c.cut, high = (POP * TALL * h) / 100, top = PHONE.top + (PHONE.wide * TALL * (y + h / 2)) / 100 - high / 2;
+  const [y, h, up = 0] = c.cut, high = (POP * TALL * h) / 100, top = PHONE.top + (PHONE.wide * TALL * (y - up + h / 2)) / 100 - high / 2;
   return `<div class="pop" style="top:${top}px;height:${high}px;background-image:url(${src});background-size:100% auto;background-position:0 ${-(POP * TALL * y) / 100}px"></div>`;
 };
 const card = (c, i) => {
@@ -39,7 +39,7 @@ const card = (c, i) => {
 const page = () => `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="http://cards.local/fonts/fonts.css"><style>
   * { margin: 0; box-sizing: border-box } body { background: #888; width: ${CARDS.length * 1320}px; display: flex }
   /* 跟 app 一樣：上面一張有顏色的紙，紙邊是直的，下面是米白 */
-  .card { position: relative; width: 1320px; height: 2868px; overflow: hidden; background: #fdfbf8; color: #14110f }
+  .card { position: relative; width: 1320px; height: ${HIGH}px; overflow: hidden; background: #fdfbf8; color: #14110f }
   .card::before { content: ""; position: absolute; inset: 0 0 auto; height: 1540px; background: var(--bg); box-shadow: 0 3px 4px rgba(70, 24, 14, .14), 0 18px 48px rgba(70, 24, 14, .1) }
   header { position: absolute; left: 104px; right: 104px; top: 168px }
   .logo { position: absolute; right: 0; top: 178px; width: 400px }
@@ -53,11 +53,11 @@ const page = () => `<!doctype html><meta charset="utf-8"><link rel="stylesheet" 
 const b = await chromium.launch();
 try {
   for (const [name, [W, H]] of Object.entries(SIZES)) {
-    // 6.3 吋那一組的比例幾乎一樣（差不到 1%）：照寬度縮，下面多的裁掉
-    const p = await b.newPage({ viewport: { width: CARDS.length * 1320, height: 2868 }, deviceScaleFactor: W / 1320 }), dir = resolve(to, name); mkdirSync(dir, { recursive: true });
+    // 6.3 吋那一組的比例幾乎一樣：照寬度縮，高度各裁各的
+    const p = await b.newPage({ viewport: { width: CARDS.length * 1320, height: HIGH }, deviceScaleFactor: W / 1320 }), dir = resolve(to, name); mkdirSync(dir, { recursive: true });
     await p.route("http://cards.local/**", (r) => r.fulfill({ path: APP + new URL(r.request().url()).pathname.slice(1), headers: { "access-control-allow-origin": "*" } }));
     await p.setContent(page(), { waitUntil: "networkidle" }); await p.evaluate(() => document.fonts.ready);
-    for (let i = 0; i < CARDS.length; i++) await p.screenshot({ path: `${dir}/0${i + 1}.jpg`, type: "jpeg", quality: 92, clip: { x: i * 1320, y: 0, width: 1320, height: (H * 1320) / W } });
+    for (let i = 0; i < CARDS.length; i++) await p.screenshot({ path: `${dir}/0${i + 1}.jpg`, type: "jpeg", quality: 92, clip: { x: i * 1320, y: 0, width: 1320, height: ((H + 0.4) * 1320) / W } });
     await p.close(); console.log(`${name} 吋：${CARDS.length} 張`);
   }
 } finally { await b.close(); }

@@ -1,7 +1,7 @@
 // App Store 上的介紹：字數、網址、隱私要勾的都先對一次，不用等送出去才被退
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { legal } from "../../../app-legal.js";
 import { store, keyOf } from "../../tools/store.mjs";
@@ -37,6 +37,18 @@ test("「App 隱私」要勾的，跟 app 自己申報的一樣", () => {
   const told = [...read("ios/Zoare/PrivacyInfo.xcprivacy").matchAll(/<key>NSPrivacyCollectedDataType<\/key>\s*<string>NSPrivacyCollectedDataType(\w+)<\/string>/g)].map((m) => m[1].toLowerCase()).sort();
   const ticks = [...read("store/zoare/privacy.txt").matchAll(/^[A-Z][A-Za-z ]+：([A-Z][A-Za-z ]+)$/gm)].map((m) => m[1].replace(/ /g, "").toLowerCase()).sort();
   assert.deepEqual(ticks, told);
+});
+
+/** JPEG 的寬和高：往後找寫尺寸的那一段 */
+const jpeg = (b) => { for (let i = 2; i < b.length; i += 2 + b.readUInt16BE(i + 2)) if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; };
+
+test("截圖：尺寸剛好是 Apple 要的（差一個像素就退），兩種大小的張數一樣", () => {
+  const names = Object.entries({ "6.9": [1320, 2868], "6.3": [1206, 2622] }).map(([size, want]) => {
+    const dir = new URL(`../../store/zoare/shots/${size}/`, import.meta.url), list = readdirSync(dir).filter((f) => /\.(png|jpg)$/.test(f)).sort();
+    for (const f of list) assert.deepEqual(jpeg(readFileSync(new URL(f, dir))), want, `${size}/${f}`);
+    return list;
+  });
+  assert.ok(names[0].length >= 3 && names[0].length <= 10, `有 ${names[0].length} 張，要 3 到 10 張`); assert.deepEqual(names[1], names[0]);
 });
 
 /* ---------- 自動填的那一支（tools/store.mjs） ---------- */
