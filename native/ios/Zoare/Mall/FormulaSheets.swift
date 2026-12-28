@@ -10,46 +10,32 @@ struct HowSheet: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         Load("how", ["id": .str(id), "platform": .str(platform)]) { (m: HowTo) in
-            Sheet(title: "售價怎麼算的") { if let it = m.it { inside(it) } }
+            Sheet(title: "售價怎麼算的") { if let it = m.it { inside(it) } } foot: {
+                if let change, let s = m.it?.source { Button { change(s) } label: { Label("換公式", systemImage: "arrow.left.arrow.right") }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
+                Button("知道了") { dismiss() }.buttonStyle(ZoButton(kind: .ink, wide: true))
+            }
         }
     }
     @ViewBuilder private func inside(_ it: HowTo.It) -> some View {
-        HStack(spacing: 14) {
-            Thumb(shot: it.shot)
-            VStack(alignment: .leading, spacing: 7) { Text(it.name).font(.subheadline.weight(.bold)).lineLimit(2); HStack(spacing: 6) { Badge(mark: it.tag); if let f = it.from { Badge(mark: Mark(k: "", t: f)) } } }
+        HStack(spacing: 12) {
+            Thumb(shot: it.shot, side: 76)
+            VStack(alignment: .leading, spacing: 6) { Text(it.name).leaded(14, 19.6, .bold).lineLimit(2); Flow(gap: 6, line: 4, middle: true) { Badge(mark: it.tag); if let f = it.from { Badge(mark: Mark(k: "", t: f)) } } }
+            Spacer(minLength: 0)
         }
-        if let l = it.lead { rich(l).font(.note).foregroundStyle(Color.ink2) }
+        if let l = it.lead { rich(l).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true) }
+        MathRows(rows: it.steps.map { .init(text: $0.text, more: $0.more, n: $0.n) })
         VStack(spacing: 0) {
-            ForEach(Array(it.steps.enumerated()), id: \.offset) { i, s in
-                let last = i == it.steps.count - 1
-                HStack(alignment: .center, spacing: 12) {
-                    Num(n: i + 1, size: 28, on: last)
-                    (Text(s.text) + Text(s.more).foregroundStyle(Color.ink2)).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    if !s.n.isEmpty { Text(s.n).font(.fat(last ? 28 : 21)) }
-                }
-                .padding(.vertical, 9).accessibilityElement(children: .combine)
-                if !last { Hair() }
+            ForEach(it.rows, id: \.k) { r in HStack(spacing: 12) { Text(r.k).leaded(13, 20.15); Spacer(minLength: 0); Text(r.v).leaded(15, 23.25, .semibold).monospacedDigit() }.padding(.vertical, 6).accessibilityElement(children: .combine) }
+            Rectangle().fill(Color.dark).frame(height: 1).padding(.top, 8).padding(.bottom, 16)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) { Word17(text: it.sum, tall: 20.4); Text(it.less).leaded(13, 18.85).foregroundStyle(Color.ink3) }; Spacer(minLength: 0)
+                if let p = it.pct { Text(p).leaded(12, 16.2, .bold).padding(.horizontal, 8).padding(.vertical, 3).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(Color.ink.opacity(0.055)) } }
+                if let n = it.profit { Yen(n, 34 * Yen.k(n)) } else { Text("沒填進貨價").remark() }
             }
+            .accessibilityElement(children: .combine)
         }
-        Box {
-            VStack(spacing: 0) {
-                ForEach(it.rows, id: \.k) { KV(k: $0.k, v: $0.v) }
-                Hair(color: .hair2).padding(.vertical, 8)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) { Text(it.sum).font(.ming(18, .headline)); Text(it.less).font(.caption).foregroundStyle(Color.ink2) }; Spacer(minLength: 0)
-                    if let p = it.pct { Text(p).font(.note.weight(.bold)) }
-                    if let n = it.profit { Price(n: n, size: 34) } else { Text("沒填進貨價").font(.note).foregroundStyle(Color.ink2) }
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        if let w = it.warn { Box(fill: shell.theme[it.bad ? "pink" : "lemon"].soft, pad: 14) { Label(w, systemImage: "exclamationmark.triangle").font(.note.weight(.semibold)) } }
-        if let r = it.retail { Text(r).font(.note).foregroundStyle(Color.ink2) }
-        HStack(spacing: 10) {
-            if let change, let s = it.source { Button { change(s) } label: { Label("換公式", systemImage: "arrow.left.arrow.right") }.buttonStyle(ZoButton(kind: .ghost, tall: true, wide: true)) }
-            Button("知道了") { dismiss() }.buttonStyle(.inkTall)
-        }
+        if let w = it.warn { NoteBox(text: w, icon: "exclamationmark.triangle", fill: shell.theme[it.bad ? "alt" : "lemon"].soft, bold: false) }
+        if let r = it.retail { Text(r).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true) }
     }
 }
 
@@ -61,9 +47,9 @@ struct PickSheet: View {
     var body: some View {
         Load("formulaPick", ["source": .str(source), "listing": .str(listing), "cost": .int(cost)]) { (m: FormulaPick) in
             Sheet(title: m.title) {
-                Text(m.note).font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 10) { ForEach(m.rows) { r in let on = r.id == m.at; FormulaLine(r: r, on: on) { pick(r, on) } } }
-                Button { dismiss(); later { shell.go("formula", ["id": "new"]) } } label: { Label("新增一個公式", systemImage: "plus") }.buttonStyle(.softWide)
+                Text(m.note).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 8) { ForEach(m.rows) { r in let on = r.id == m.at; FormulaLine(r: r, on: on) { pick(r, on) } } }
+                Button { dismiss(); later { shell.go("formula", ["id": "new"]) } } label: { IconLink(icon: "plus", text: "新增一個公式").frame(maxWidth: .infinity) }.buttonStyle(.card)
             }
         }
     }
@@ -79,13 +65,14 @@ struct FormulaLine: View {
     let run: () -> Void
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 13) {
+            HStack(spacing: 12) {
                 OpBox(op: r.op)
-                VStack(alignment: .leading, spacing: 3) { Text(r.name).font(.subheadline.weight(.bold)); Text(r.text).font(.tiny).foregroundStyle(Color.ink2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                VStack(alignment: .leading, spacing: 2) { Text(r.name).leaded(14, 19.6, .bold); Text(r.text).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 2) { Price(n: r.price, size: 24); Text(r.gain).font(.tiny).foregroundStyle(Color.ink2) }
+                VStack(alignment: .trailing, spacing: 6) { Yen(r.price, 24 * Yen.k(r.price)); Text(r.gain).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink3).monospacedDigit() }.fixedSize()
             }
-            .padding(13).overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }.contentShape(Rectangle())
+            .padding(.vertical, 13).padding(.horizontal, 14).padding(.trailing, 6).frame(minHeight: 70).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
+            .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }.contentShape(Rectangle())
         }
         .buttonStyle(.card).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -113,27 +100,26 @@ struct PlatSheet: View {
         if let pct { args["feePct"] = .num(pct) }
         if let fix { args["feeFix"] = .num(fix) }
         return Load("platform", args) { (m: PlatEdit) in
-            Sheet(title: "\(m.it?.plat.name ?? "平台")的手續費", stay: pct != nil || fix != nil || on != nil) { if let it = m.it { inside(it) } }
+            Sheet(title: "\(m.it?.plat.name ?? "平台")的手續費", stay: pct != nil || fix != nil || on != nil) { if let it = m.it { inside(it) } } foot: {
+                Button("取消") { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true))
+                Button("存起來") { if let it = m.it { save(it) } }.buttonStyle(ZoButton(kind: .ink, wide: true))
+            }
         }
     }
     @ViewBuilder private func inside(_ it: PlatEdit.It) -> some View {
-        HStack(spacing: 14) { PlatDot(p: it.plat, side: 44); VStack(alignment: .leading, spacing: 2) { Text(it.plat.name).font(.subheadline.weight(.bold)); Text("在這個平台賣的商品，售價會把手續費補回去。").font(.note).foregroundStyle(Color.ink2) } }
+        HStack(spacing: 12) { PlatDot(p: it.plat, side: 44); VStack(alignment: .leading, spacing: 0) { Text(it.plat.name).leaded(14, 19.6, .bold); Text("在這個平台賣的商品，售價會把手續費補回去。").leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true) } }
         VStack(spacing: 0) {
             line("成交手續費", "每筆收售價的幾 %") { NumStep(value: it.feePct, step: 0.5, max: 60, text: "\(short(it.feePct))%", label: "成交手續費") { pct = $0 } }
-            Hair()
+            Hair(color: .ink.opacity(0.12))
             line("固定費用", "每筆固定再收多少") { NumStep(value: it.feeFix, step: 5, max: 500, text: nt(Int(it.feeFix)), label: "固定費用") { fix = $0 } }
-            Hair()
+            Hair(color: .ink.opacity(0.12))
             line("我有在這個平台賣", "關掉就不會算它的售價和文案") { Toggle("我有在\(it.plat.name)賣", isOn: Binding(get: { on ?? it.plat.on }, set: { on = $0 })).labelsHidden().tint(.ink) }
         }
-        Text(it.text).font(.note).fixedSize(horizontal: false, vertical: true).contentTransition(.numericText())
-        Box(fill: shell.theme["lemon"].soft, pad: 14) { Text("手續費是你自己的數字。平台調整費率時要回來改，售價才會對。").font(.note) }
-        HStack(spacing: 10) {
-            Button("取消") { dismiss() }.buttonStyle(ZoButton(kind: .ghost, tall: true, wide: true))
-            Button("存起來") { save(it) }.buttonStyle(.inkTall)
-        }
+        Text(it.text).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true).contentTransition(.numericText())
+        NoteBox(text: "手續費是你自己的數字。平台調整費率時要回來改，售價才會對。", icon: "info.circle", fill: shell.theme["lemon"].soft, bold: false)
     }
     private func line<V: View>(_ title: String, _ text: String, @ViewBuilder _ v: () -> V) -> some View {
-        HStack(spacing: 12) { VStack(alignment: .leading, spacing: 2) { Text(title).font(.subheadline.weight(.semibold)); Text(text).font(.tiny).foregroundStyle(Color.ink2) }; Spacer(minLength: 0); v() }.padding(.vertical, 12)
+        HStack(spacing: 8) { VStack(alignment: .leading, spacing: 0) { Text(title).leaded(14, 19.6, .bold); Text(text).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true) }; Spacer(minLength: 0); v() }.padding(.vertical, 10).frame(minHeight: 67)
     }
     private func save(_ it: PlatEdit.It) {
         dismiss()
@@ -153,12 +139,12 @@ struct NumStep: View {
     var body: some View {
         HStack(spacing: 0) {
             side("minus", value > min, "減少") { set(value - step) }
-            Text(text).font(.subheadline.weight(.bold)).monospacedDigit().contentTransition(.numericText(value: value)).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 58)
+            Text(text).leaded(.fat, 19, 19).contentTransition(.numericText(value: value)).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 60)
             side("plus", value < max, "增加") { set(value + step) }
         }
-        .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(back) }.fixedSize().animation(.slap, value: value).sensoryFeedback(.selection, trigger: value)
+        .background { Capsule().fill(back) }.fixedSize().animation(.slap, value: value).sensoryFeedback(.selection, trigger: value)
         .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(text).accessibilityAdjustableAction { d in if d == .increment { set(value + step) } else if d == .decrement { set(value - step) } }
     }
     private func set(_ v: Double) { let n = (Swift.min(max, Swift.max(min, v)) * 100).rounded() / 100; if n != value { change(n) } }
-    private func side(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View { Button(action: run) { Image(systemName: icon).font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.3).accessibilityLabel("\(label)\(say)") }
+    private func side(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View { Button(action: run) { Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.3).accessibilityLabel("\(label)\(say)") }
 }

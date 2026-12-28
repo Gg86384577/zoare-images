@@ -117,7 +117,7 @@ private struct MemberBody: View {
                         Spacer(minLength: 0)
                         HStack(alignment: .bottom, spacing: 5) { Text("\(s.n)").tracking(-0.4).leaded(.fat, 32, 25.6).contentTransition(.numericText(value: Double(s.n))); Text("件").leaded(14, 14, .bold) }
                     }
-                    Slide(at: i, most: m.calc.steps.count - 1, say: "\(s.n) 件") { at = $0 }.padding(.top, 6).padding(.bottom, 10)
+                    Slide(at: i, most: m.calc.steps.count - 1, name: "每個月買幾件", say: "\(s.n) 件") { at = $0 }.padding(.top, 6).padding(.bottom, 10)
                     Hair()
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 1) { Text("VIP 一個月省下").leaded(14, 19.6, .bold); Text(m.calc.avg).remark() }
@@ -190,28 +190,31 @@ private struct MemberBody: View {
     }
 }
 /// 拉那個圓點：每個月大概買幾件
-private struct Slide: View {
-    let at: Int, most: Int, say: String
+struct Slide: View {
+    let at: Int, most: Int, name: String, say: String
+    var full = false                              // 左邊那一段塗黑、圓點白的（編輯公式）
     let pick: (Int) -> Void
     @GestureState private var way: Bool?          // 這一下是橫的（拉圓點）還是直的（捲頁面）
+    private var dot: CGFloat { full ? 26 : 28 }
     var body: some View {
         GeometryReader { g in
-            let room = Swift.max(1, g.size.width - 28), one = room / CGFloat(Swift.max(1, most))
+            let room = Swift.max(1, g.size.width - dot), one = room / CGFloat(Swift.max(1, most)), x = dot / 2 + one * CGFloat(at)
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.hair2).frame(height: 4).frame(maxHeight: .infinity)
-                Circle().fill(Color.ink).padding(7).background { Circle().fill(Color.paper) }.overlay { Circle().stroke(Color.hair2, lineWidth: 1) }
-                    .frame(width: 28, height: 28).shadow(color: .ink.opacity(0.22), radius: 3, y: 3).position(x: 14 + one * CGFloat(at), y: g.size.height / 2)
+                Capsule().fill(Color.hair2).frame(height: full ? 6 : 4).frame(maxHeight: .infinity)
+                if full { Capsule().fill(Color.ink).frame(width: x, height: 6).frame(maxHeight: .infinity) }
+                Circle().fill(full ? Color.paper : .ink).padding(full ? 0 : 7).background { Circle().fill(Color.paper) }.overlay { Circle().stroke(full ? Color.ink.opacity(0.1) : .hair2, lineWidth: 1) }
+                    .frame(width: dot, height: dot).shadow(color: .ink.opacity(0.22), radius: full ? 4 : 3, y: full ? 2 : 3).position(x: x, y: g.size.height / 2)
             }
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { v in go(v.location.x, one) })
             .simultaneousGesture(DragGesture(minimumDistance: 4).updating($way) { v, s, _ in if s == nil { s = side(v) } }.onChanged { v in if way ?? side(v) { go(v.location.x, one) } })
         }
-        .frame(height: 48).sensoryFeedback(.selection, trigger: at)
-        .accessibilityElement().accessibilityLabel("每個月買幾件").accessibilityValue(say)
+        .frame(height: full ? 44 : 48).sensoryFeedback(.selection, trigger: at)
+        .accessibilityElement().accessibilityLabel(name).accessibilityValue(say)
         .accessibilityAdjustableAction { d in pick(Swift.min(most, Swift.max(0, at + (d == .increment ? 1 : -1)))) }
     }
     private func side(_ v: DragGesture.Value) -> Bool { abs(v.translation.width) >= abs(v.translation.height) }
-    private func go(_ x: CGFloat, _ one: CGFloat) { let to = Swift.min(most, Swift.max(0, Int(((x - 14) / one).rounded()))); if to != at { pick(to) } }
+    private func go(_ x: CGFloat, _ one: CGFloat) { let to = Swift.min(most, Swift.max(0, Int(((x - dot / 2) / one).rounded()))); if to != at { pick(to) } }
 }
 private extension View {
     /// 表格的一格：選到的那一欄整欄是黃的，頭尾圓角
