@@ -93,13 +93,13 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
 }
 /**
  * 安卓把鍵盤收起來，游標還留在那一格：這裡幫它放掉，「寫完離開那一格」才會跟 iPhone 一樣（存起來、收起來的東西再打開）。換到另一格、有的手機鍵盤會閃一下再上來，所以等它真的收好了才放。
- * 收起來的前後又點同一格：輸入框會再叫一次鍵盤，慢的手機要等一下才上來。這時候放掉游標，鍵盤就不出來了，所以點過之後的 2.5 秒先不放。回傳的就是輸入框叫鍵盤用的那一個。
+ * 收起來的前後又點同一格：輸入框會再叫一次鍵盤，慢的手機要等一下才上來。這時候放掉游標，鍵盤就不出來了，所以點過之後的 2.5 秒先不放；要放的那一刻也再看一次，剛好在這時候點的也算。回傳的就是輸入框叫鍵盤用的那一個。
  */
 @Composable private fun letGo(typing: Boolean): SoftwareKeyboardController {
     val focus = LocalFocusManager.current; val board = LocalSoftwareKeyboardController.current
     var typed by remember { mutableStateOf(false) }; var calls by remember { mutableIntStateOf(0) }; var again by remember { mutableStateOf(false) }
     LaunchedEffect(calls) { if (calls > 0) { delay(2500); again = false } }
-    LaunchedEffect(typing, again) { if (typing) typed = true else if (typed && !again) { delay(260); typed = false; focus.clearFocus() } }
+    LaunchedEffect(typing, again) { if (typing) typed = true else if (typed && !again) { delay(260); if (!again) { typed = false; focus.clearFocus() } } }
     return remember(board) { object : SoftwareKeyboardController {
         override fun show() { again = true; calls++; board?.show() }
         override fun hide() { board?.hide() }

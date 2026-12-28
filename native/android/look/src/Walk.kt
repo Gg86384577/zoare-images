@@ -48,10 +48,10 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     private fun writing(): SemanticsNode? = t.onAllNodes(SemanticsMatcher("正在打字") { it.config.contains(SemanticsActions.SetText) && it.config.getOrNull(SemanticsProperties.Focused) == true && it.layoutInfo.isPlaced }).fetchSemanticsNodes(false).lastOrNull()
     private val low: Float get() = (H - (goal ?: edges.keys).value) * K
     /** 鍵盤跟真的手機一樣一格一格升上來：頁面自己在捲的時候，下面還在往上擋。手機快、慢，格數不一樣，每一次換一種 */
-    private fun rise(to: androidx.compose.ui.unit.Dp) {
+    private fun rise(to: androidx.compose.ui.unit.Dp, rest: Boolean = true) {
         val from = edges.keys; val n = STEPS ?: RISE[turn++ % RISE.size]; t.mainClock.autoAdvance = false
         for (i in 1..n) { val k = 1 - i / n.toFloat(); val at = from + (to - from) * (1 - k * k); t.runOnUiThread { edges = edges.copy(keys = at) }; t.mainClock.advanceTimeByFrame() }
-        t.mainClock.autoAdvance = true; t.waitForIdle()
+        if (rest) { t.mainClock.autoAdvance = true; t.waitForIdle() }          // rest＝false：時間停在鍵盤剛收好的那一格，之後過多久由走的人決定
     }
     private var turn = 0
     /** 按完、打完字之後：該升起來的鍵盤升起來、該收的收，然後看打字的那一格有沒有被擋住 */
@@ -138,11 +138,16 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     /** 慢的手機：鍵盤收起來，隔 ms 又點同一格（high＝點的時候鍵盤還有多高：收到一半、還沒開始收）。鍵盤過 slow 毫秒才開始往上，這段時間游標要一直在那一格，鍵盤才出得來；上來之後也不能又被收掉 */
     fun again(label: String, ms: Long, high: Int = 0, slow: Long = 600) {
         if (writing() == null) touch(node(label, 0, true).unclippedBounds().center, label); val at = node(label, 0, true).unclippedBounds().center; if (at.y > low) throw Off("「$label」被鍵盤擋住了，這一次測不到")
-        val was = calls; if (high == 0) { rise(0.dp); t.mainClock.autoAdvance = false; t.mainClock.advanceTimeBy(ms) } else { t.mainClock.autoAdvance = false; t.runOnUiThread { edges = edges.copy(keys = high.dp) }; t.mainClock.advanceTimeByFrame() }
+        val was = calls; if (high == 0) { rise(0.dp, false); if (ms > 0) t.mainClock.advanceTimeBy(ms) } else { t.mainClock.autoAdvance = false; t.runOnUiThread { edges = edges.copy(keys = high.dp) }; t.mainClock.advanceTimeByFrame() }
         t.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; t.mainClock.advanceTimeByFrame()
         if (high > 0) t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; t.mainClock.advanceTimeBy(slow); val there = writing() != null; t.mainClock.autoAdvance = true
         if (!there) throw Off("「$label」收起來（${if (high > 0) "點的時候鍵盤還有 $high 高" else "隔 $ms 毫秒"}）又點一次，游標不見了，鍵盤出不來（輸入框又叫了 ${calls - was} 次鍵盤）")
         settle(); pass(2200); if (writing() == null || edges.keys == 0.dp) throw Off("「$label」鍵盤又上來了，過一下游標自己不見了")
+    }
+    /** 鍵盤收起來以後，過幾毫秒 app 才放掉游標 */
+    fun lets(label: String): Long {
+        if (writing() == null) touch(node(label, 0, true).unclippedBounds().center, label); pass(2600); rise(0.dp, false); var n = 0; while (n < 90 && writing() != null) { t.mainClock.advanceTimeByFrame(); n++ }
+        t.mainClock.autoAdvance = true; if (n == 90) throw Off("「$label」鍵盤收起來了，游標還留在格子裡"); return n * 16L
     }
     /** 裝著這一格、可以上下捲的那一塊 */
     private fun roll(label: String): SemanticsNode { var up: SemanticsNode? = node(label, 0, true).parent; while (up != null && !(up.config.contains(SemanticsActions.ScrollBy) && up.config.contains(SemanticsProperties.VerticalScrollAxisRange))) up = up.parent; return up ?: throw Off("「$label」那一頁不能捲") }
@@ -219,7 +224,7 @@ internal val TRIPS = listOf(
     },
     Trip("鍵盤收起來馬上再點同一格") {
         login(); add("p079", 2); go("checkout", "line" to "jp"); see("取貨門市")
-        for (f in listOf("7-11 取貨門市", "收件人")) { for (ms in listOf(0L, 120L, 240L, 400L)) again(f, ms); for (h in listOf(150, 300)) again(f, 0, high = h); again(f, 120, slow = 2000); hush() }          // 最後真的收起來：游標一樣要放掉
+        for (f in listOf("7-11 取貨門市", "收件人")) { for (ms in listOf(0L, 120L, 240L, 400L)) again(f, ms); val last = lets(f); for (ms in listOf(48L, 32L, 16L, 0L)) again(f, last - ms); for (h in listOf(150, 300)) again(f, 0, high = h); again(f, 120, slow = 2000); hush() }          // last：剛好在 app 要放掉游標的那一刻點的。最後真的收起來：游標一樣要放掉
     },
     Trip("鍵盤的動畫卡住") { login(); add("p079", 2); go("checkout", "line" to "jp"); see("取貨門市"); for (f in listOf("7-11 取貨門市", "手機")) { jam(f, "送出訂單"); sink(f, 0.78f); hush() } },
     // 按得比大腦回得快：加的要是手指最後按到的數量；兩款接著按，先按的那一款不能不見
