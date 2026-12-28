@@ -12,6 +12,7 @@ import { DAIGOU_SAY, copyFor, dropListing, dropListingSay, ownPriceSay, ownSay, 
 import { opOf, roomText, shortWarn, sourceNameOf, stepsOf } from "../../../app/js/seller/kit.js";
 import { MOST, WEAR_NOTE, chartNow, chartOver, dimsSay, headOf, inPlace, placesOf } from "../../../app/js/seller/sizeform.js";
 import { titleParts } from "../../../app/js/shop/parts.js";
+import { titleSize } from "../../../app/js/shop/product.js";
 import { gain, plat, shopRoute, tag, thing } from "./mallkit.js";
 import { sizeBlock } from "./size.js";
 import { link } from "./storefront.js";
@@ -27,7 +28,7 @@ export function listing({ id: want = "", at = "" } = {}) {
   const mine = !!item.own, cost = costOf(item), noCost = mine && !cost, r = priceOfListing(l), f = getFormula(l.formulaId), own = !!l.priceOverride, paused = pausedOf(l), room = stockOf(item), { t, rest } = titleParts(item), s = seller.get();
   const ps = platformsOf(l), p = ps.find((x) => x.id === at) || ps[0], url = link({ id }), copy = p ? copyFor(l, item, p, url.real && !url.warn ? url.url : "") : null, size = sizeState(item), plus = plusOf(id), can = hasPack(), go = shopRoute(item);
   return { gone: false, it: {
-    ...thing(item), title: t, by: [mine ? "自己的商品" : `貨源：${sourceNameOf(item)}`, ...rest], page: pageOf(item), tall: item.line === "women", tag: tag(item), route: go?.name || null, own: mine,
+    ...thing(item), title: t, big: titleSize(t), by: [mine ? "自己的商品" : `貨源：${sourceNameOf(item)}`, ...rest], page: pageOf(item), tall: item.line === "women", tag: tag(item), route: go?.name || null, own: mine,
     price: r.price, gain: gain(r), sub: priceSay(l, { cost, mine }), warn: r.noCost || !r.warn ? null : shortWarn(r.warn),
     paused: paused ? { text: pausedSay(paused), order: paused.orderId || null } : null, room: roomText(room), over: !!room.over, stock: stockSay(room, mine) || null, on: !!l.on,
     ownText: mine ? ownPriceSay(cost) : null, byOwn: own, formula: { id: f.id, op: opOf(f), name: f.name, text: formulaText(f) }, steps: stepsOf(r.steps),

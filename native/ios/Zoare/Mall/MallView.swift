@@ -53,7 +53,7 @@ struct GateView: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                if g.demo { Button { Task { if let r = await shell.act("demoVip", as: Said.self) { shell.say(r.text, icon: "eye") } } } label: { TryOut(text: "示範：用 VIP 身分看看") }.buttonStyle(.card) }
+                if g.demo { Button { Task { if let r = await shell.act("demoVip", as: Said.self) { shell.say(r.text, icon: "eye") } } } label: { IconLink(icon: "eye", text: "示範：用 VIP 身分看看") }.buttonStyle(.card) }
             }
         }
         .modifier(GateDock(text: g.go))
@@ -69,12 +69,6 @@ private struct GateDock: ViewModifier {
     func body(content: Content) -> some View {
         if let text { content.dock(float: true) { FloatOne { Button { shell.go("member") } label: { Label(text, systemImage: "crown") }.buttonStyle(.inkTall) } } } else { content }
     }
-}
-
-/// 示範版才有的那一顆：眼睛、有底線的字
-struct TryOut: View {
-    let text: String
-    var body: some View { HStack(spacing: 8) { Image(systemName: "eye").font(.system(size: 15, weight: .medium)); Text(text).leaded(15, 24, .semibold).underline(color: .hair2) }.frame(minHeight: 44).contentShape(Rectangle()) }
 }
 
 /// 頁首那一塊：左邊大標、右邊縮小的店面

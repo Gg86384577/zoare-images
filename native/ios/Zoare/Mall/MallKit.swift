@@ -113,8 +113,34 @@ struct Intro: View {
 /// 這一區最上面的大標：字多大照店名長短，一行是字的 1.3 倍高
 struct Nameplate: View {
     let text: String
-    var size: CGFloat = 30
-    var body: some View { Text(text).leaded(.song, size, size * 1.3).tracking(size * 0.01).fixedSize(horizontal: false, vertical: true) }
+    var size: CGFloat = 30, line: CGFloat = 1.3
+    @Environment(\.light) private var light
+    var body: some View { Text(text).leaded(light ? .thin : .song, size, size * line).tracking(size * (light ? 0.035 : 0.01)).fixedSize(horizontal: false, vertical: true) }
+}
+/// 圖示加一句有底線的字：示範、再叫一次貨、下架這款
+struct IconLink: View {
+    let icon: String, text: String
+    var body: some View { HStack(spacing: 8) { Image(systemName: icon).font(.system(size: 15, weight: .medium)); Text(text).leaded(15, 24, .semibold).underline(color: .hair2) }.frame(minHeight: 44).contentShape(Rectangle()) }
+}
+/// 售價怎麼來：編號、做了什麼、變成多少。最後一行粗一點
+struct MathRows: View {
+    struct One { let text: String, more: String, n: String }
+    let rows: [One]
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, s in
+                let last = i == rows.count - 1
+                if i > 0 { Hair() }
+                HStack(spacing: 10) {
+                    Num(n: i + 1, size: 20, word: 12)
+                    (Text(s.text) + Text(s.more).foregroundStyle(Color.ink2)).leaded(13, 18.85, last ? .bold : .medium).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !s.n.isEmpty { Text(s.n).leaded(.fat, last ? 28 : 18, last ? 28 : 18).contentTransition(.numericText()) }
+                }
+                .padding(.vertical, 8).frame(minHeight: 44).accessibilityElement(children: .combine)
+            }
+        }
+    }
 }
 
 /// 客人已經下的單（只能看）：他才知道要出貨給誰、怎麼聯絡

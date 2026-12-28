@@ -96,7 +96,8 @@ struct FormulaLine: View {
 /// 公式的記號：「×1.4」「+60」「30%」
 struct OpBox: View {
     let op: String
-    var body: some View { Text(op).font(.fat(19)).minimumScaleFactor(0.55).lineLimit(1).padding(.horizontal, 5).frame(width: 58, height: 46).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.shelf) }.accessibilityHidden(true) }
+    var fill = Color.shelf
+    var body: some View { Text(op).leaded(.fat, Room.slim ? 17 : 19, 19).lineLimit(1).padding(.horizontal, 9).frame(minWidth: Room.slim ? 48 : 54, minHeight: 44).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(fill) }.fixedSize().accessibilityHidden(true) }
 }
 
 /// 改一個平台的手續費
