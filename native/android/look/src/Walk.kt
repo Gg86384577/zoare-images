@@ -137,6 +137,10 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp); if (goal != null) goal = 0.dp }; pass(400); if (writing() != null) throw Off("鍵盤收起來了，游標還留在格子裡") }
     /** 照片存起來（出錯的時候看） */
     /** 走到一半拍一張（java -Dpics=<資料夾>；沒寫就不拍） */
+    /** 真的手機打開幾秒後，有新版會跳出來的那一句（Droid.kt 的 fresh） */
+    fun fresh() = t.runOnUiThread { shell.say("有新版可以更新", "download", "去更新") {} }
+    /** 跳出來的那句話沒有碰到這幾顆按鈕 */
+    fun clear(said: String, vararg keys: String) { val a = node(said, 0, true).unclippedBounds(); for (k in keys) { val b = node(k, 0, true).unclippedBounds(); if (a.bottom > b.top && a.top < b.bottom) throw Off("跳出來的「$said」蓋住「$k」（${(a.top / K).toInt()}～${(a.bottom / K).toInt()} 和 ${(b.top / K).toInt()}～${(b.bottom / K).toInt()}）") } }
     fun pic(name: String) { System.getProperty("pics")?.let { pass(600); shot(File(it, "$name.png")) } }
     fun shot(f: File) { val im = t.captureToImage(); f.writeBytes(Image.makeFromBitmap(im.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
     fun check(ok: Boolean, what: String) { if (!ok) throw Off("$what。畫面上寫的：${all().joinToString("｜").take(900)}") }
@@ -299,5 +303,7 @@ internal val TRIPS = listOf(
     },
     Trip("換身分、重設、看封面") {
         login(); tap("我的，2"); see("切換身分"); tap("VIP", -1); see("現在用「VIP」看", "已切換成VIP"); tap("重設示範資料"); see("重設示範資料？"); tap("重設"); see("已重設", "現在用「一般會員」看"); tap("看還沒登入的封面"); see("用 LINE 登入")
+        // 有新版的那句話會在登入頁跳出來：停在登入那張卡上面，三顆按鈕都按得到
+        pass(3000); fresh(); see("有新版可以更新"); pass(900); clear("去更新", "用 LINE 登入", "用 Google 登入", "用 Apple 登入"); pic("login-said")
     },
 )
