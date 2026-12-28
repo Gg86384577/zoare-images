@@ -22,10 +22,10 @@ struct MallsetView: View {
 
     private func page(_ m: Mallset) -> some View {
         Framed(title: "商城設定", page: "pink", jump: $jump) { past in
-            Text("商城設定").font(.ming(34, .largeTitle)).headline(past)
-            Text("改了就存，不用按儲存").font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 4)
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) { Text(m.word).font(.ming(24, .title2)).contentTransition(.opacity); Text(m.text).font(.note).foregroundStyle(Color.ink2) }
+            Huge(text: "商城設定").headline(past)
+            Text("改了就存，不用按儲存").leaded(14, 22.4).foregroundStyle(Color.ink3).padding(.top, 6)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) { Text(m.word).topic().contentTransition(.opacity); Text(m.text).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 0)
                 Flip(label: "營業中", on: m.open) { v in
                     struct Did: Decodable { var on: Bool, text: String }
@@ -34,32 +34,42 @@ struct MallsetView: View {
                     return r.on
                 }
             }
-            .padding(18).background { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.62)) }.padding(.top, 22)
+            .padding(.vertical, 14).padding(.leading, 18).padding(.trailing, 16).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.white.opacity(0.55)) }.padding(.top, 14)
         } rest: {
             Part(title: "商城資料", sub: "客人看得到") {
-                field(m, "name", "店名", "", hint: "最多 \(m.max.name) 個字。", max: m.max.name)
-                field(m, "lineId", "LINE ID", "例：@mei123", hint: "客人私訊、喊單用，會自動放進開團公告。", max: m.max.lineId)
-                field(m, "intro", "商城介紹", "例：日本、韓國小物團購，每週開團。", hint: "一句話就好，客人進店第一眼看到。 \(text(m, "intro").wrappedValue.count)／\(m.max.intro)", max: m.max.intro, lines: 2)
+                VStack(alignment: .leading, spacing: 20) {
+                    field(m, "name", "店名", "", hint: "最多 \(m.max.name) 個字。", max: m.max.name)
+                    field(m, "lineId", "LINE ID", "例：@mei123", hint: "客人私訊、喊單用，會自動放進開團公告。", max: m.max.lineId)
+                    VStack(alignment: .leading, spacing: 6) {
+                        field(m, "intro", "商城介紹", "例：日本、韓國小物團購，每週開團。", hint: "", max: m.max.intro, lines: 2)
+                        HStack(alignment: .top, spacing: 8) { Text("一句話就好，客人進店第一眼看到。").remark().fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Text("\(text(m, "intro").wrappedValue.count)／\(m.max.intro)").remark().monospacedDigit().fixedSize() }
+                    }
+                }
             }
-            DecoCard()
+            DecoCard().padding(.top, -4).padding(.bottom, 16)
             Part(title: "這次開團") { field(m, "deadline", "結單時間", "例：週日 23:59", hint: "會寫進開團公告和每一款的文案。結單後整理喊單，手上不夠的再向 ZOARÉ 叫。", max: m.max.deadline) }
             Part(title: "取貨方式", sub: "運費是你跟客人收的") { VStack(spacing: 0) { ForEach(m.pickups) { p in if p.id != m.pickups.first?.id { Hair() }; pickup(p) } } }.id("pickup")
             Part(title: "我在哪裡賣", sub: "點進去可以改手續費") {
                 VStack(spacing: 0) { ForEach(m.plats, id: \.plat.id) { p in if p.plat.id != m.plats.first?.plat.id { Hair() }; side(p) } }
-                Text("手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。").font(.note).foregroundStyle(Color.ink2)
+                Text("手續費是你自己的數字，照平台實際的費率填；套公式時會自動把它補進售價。").remark().fixedSize(horizontal: false, vertical: true)
             }
             .id("plats")
             Part(title: "商城守則") {
-                VStack(alignment: .leading, spacing: 14) { ForEach(Array(m.rules.enumerated()), id: \.offset) { i, t in HStack(alignment: .top, spacing: 12) { Num(n: i + 1, size: 24); Text(t).font(.subheadline).lineSpacing(3) }.accessibilityElement(children: .combine) } }
-                Button { shell.go("storefront") } label: { Label("看客人看到的樣子", systemImage: "eye") }.buttonStyle(.softWide).padding(.top, 6)
+                VStack(spacing: 0) { ForEach(Array(m.rules.enumerated()), id: \.offset) { i, t in
+                    if i > 0 { Hair() }
+                    HStack(alignment: .top, spacing: 12) { Num(n: i + 1, size: 20, word: 12).padding(.top, 1); Text(t).leaded(14, 22.4).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 13).accessibilityElement(children: .combine)
+                } }
+                Button { shell.go("storefront") } label: { Label("看客人看到的樣子", systemImage: "eye") }.buttonStyle(.softWide)
             }
             Part(title: "換手機") {
-                Button { move() } label: { Label(busy == "move" ? "正在打包…" : "搬到別支手機", systemImage: "iphone.gen3") }.buttonStyle(.softWide).disabled(!busy.isEmpty)
-                Text(moved ?? m.move).font(.note).foregroundStyle(Color.ink2)
+                VStack(alignment: .leading, spacing: 8) {
+                    Button { move() } label: { Label(busy == "move" ? "正在打包…" : "搬到別支手機", systemImage: "iphone.gen3") }.buttonStyle(.softWide).disabled(!busy.isEmpty)
+                    Text(moved ?? m.move).remark().fixedSize(horizontal: false, vertical: true)
+                }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                Button { ask = m.ask } label: { Label(busy == "reset" ? m.busy : m.reset, systemImage: "arrow.counterclockwise").frame(minHeight: 48).contentShape(Rectangle()) }.buttonStyle(.card).font(.subheadline.weight(.bold)).foregroundStyle(Color.stamp).disabled(!busy.isEmpty)
-                Text(m.foot).font(.note).foregroundStyle(Color.ink2)
+            VStack(alignment: .leading, spacing: 4) {
+                Button { ask = m.ask } label: { IconLink(icon: "arrow.clockwise", text: busy == "reset" ? m.busy : m.reset) }.buttonStyle(.card).disabled(!busy.isEmpty)
+                Text(m.foot).remark().fixedSize(horizontal: false, vertical: true)
             }
             .id("end")
         }
@@ -91,24 +101,25 @@ struct MallsetView: View {
     // MARK: 取貨、平台
 
     private func pickup(_ p: Mallset.Pickup) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Room.slim ? 8 : 10) {
             Flip(label: "提供\(p.name)", on: p.on) { v in await shell.act("pickup", ["id": .str(p.id), "on": .bool(v)]); return v }
-            VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.subheadline.weight(.bold)); Text(p.note).font(.tiny).foregroundStyle(Color.ink2) }.lineLimit(1).minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 0) { Text(p.name).leaded(14, 19.6, p.on ? .bold : .medium).foregroundStyle(p.on ? Color.ink : .ink2); Text(p.note).remark() }.lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            NumStep(value: Double(p.fee), step: 5, max: 300, text: p.say, label: "\(p.name)的運費") { v in Task { await shell.act("pickup", ["id": .str(p.id), "fee": .int(Int(v))]) } }.opacity(p.on ? 1 : 0.4).disabled(!p.on)
+            NumStep(value: Double(p.fee), step: 5, max: 300, text: p.say, label: "\(p.name)的運費", wide: Room.slim ? 58 : 66) { v in Task { await shell.act("pickup", ["id": .str(p.id), "fee": .int(Int(v))]) } }.opacity(p.on ? 1 : 0.4).disabled(!p.on)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, 10).frame(minHeight: 71)
     }
     private func side(_ p: Mallset.Side) -> some View {
-        Button { panel = p.plat.id } label: {
+        let on = p.plat.on, lead = "手續費 ", cut = on && p.say.hasPrefix(lead) && p.say.hasSuffix("%")
+        return Button { panel = p.plat.id } label: {
             HStack(spacing: 14) {
-                PlatDot(p: p.plat, side: 40, on: p.plat.on)
-                Text(p.plat.name).font(.subheadline.weight(.bold)).foregroundStyle(p.plat.on ? Color.ink : .ink2)
+                PlatDot(p: p.plat, side: 44, on: on)
+                Text(p.plat.name).leaded(14, 19.6, on ? .bold : .medium).foregroundStyle(on ? Color.ink : .ink2)
                 Spacer(minLength: 0)
-                Text(p.say).font(.note.weight(p.plat.on ? .bold : .regular)).foregroundStyle(p.plat.on ? Color.ink : .ink2)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2)
+                if cut { Text("手續費").remark(); Text(p.say.dropFirst(lead.count)).leaded(14, 19.6, .bold).monospacedDigit() } else { Text(p.say).remark().monospacedDigit() }
+                Onward()
             }
-            .padding(.vertical, 12).contentShape(Rectangle())
+            .padding(.vertical, 10).frame(minHeight: 67).contentShape(Rectangle())
         }
         .buttonStyle(.card).accessibilityElement(children: .combine).accessibilityHint("點了可以改")
     }
@@ -134,11 +145,16 @@ struct DecoCard: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         Button { shell.go("decorate") } label: {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) { Text("裝潢我的商城").font(.ming(22, .title3)); Text("風格、顏色、招牌、封面、商品怎麼排").font(.note).foregroundStyle(Color.ink2); Spacer(minLength: 12); GoText("去裝潢") }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Load("face", ["peek": true, "samples": true]) { (s: Store) in MiniProof(s: s, k: 0.3, high: 150) }.frame(width: 117, height: 150).allowsHitTesting(false).accessibilityHidden(true)
+            HStack(spacing: 15) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("裝潢我的商城").topic()
+                    Text("風格、顏色、招牌、封面、商品怎麼排").leaded(13, 18.85).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    HStack(spacing: 3) { Text("去裝潢").leaded(14, 19.6, .bold); Onward(box: 14) }.padding(.top, 12)
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Load("face", ["peek": true, "samples": true]) { (s: Store) in MiniProof(s: s, k: 0.3, high: 146) }.frame(width: 117, height: 146).allowsHitTesting(false).accessibilityHidden(true)
             }
-            .padding(20).background { RoundedRectangle(cornerRadius: Round.sheet, style: .continuous).fill(shell.theme["lemon"].soft) }
+            .padding(.vertical, 22).padding(.leading, 20).padding(.trailing, 16).background { RoundedRectangle(cornerRadius: Round.sheet, style: .continuous).fill(shell.theme["lemon"].soft) }.contentShape(Rectangle())
         }
         .buttonStyle(.card)
     }

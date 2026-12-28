@@ -134,12 +134,12 @@ struct NumStep: View {
     let value: Double, step: Double
     var min: Double = 0
     let max: Double, text: String, label: String
-    var back = Color.shelf
+    var back = Color.shelf, wide: CGFloat = 60          // wide＝中間的數字最少留多寬
     let change: (Double) -> Void
     var body: some View {
         HStack(spacing: 0) {
             side("minus", value > min, "減少") { set(value - step) }
-            Text(text).leaded(.fat, 19, 19).contentTransition(.numericText(value: value)).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: 60)
+            Text(text).leaded(.fat, 19, 19).contentTransition(.numericText(value: value)).lineLimit(1).minimumScaleFactor(0.7).frame(minWidth: wide)
             side("plus", value < max, "增加") { set(value + step) }
         }
         .background { Capsule().fill(back) }.fixedSize().animation(.slap, value: value).sensoryFeedback(.selection, trigger: value)
