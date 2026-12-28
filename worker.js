@@ -24,12 +24,13 @@ import { handleReview, reviewRoom } from "./app-review.js";
 import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
 import { getMany } from "./kv-read.js";
+import { scrub, pubBrand } from "./mask.js";
 import { ensureKey, openLock, putBack, hasFields, lockKey, PRICE, usePrice } from "./catalog-lock.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { isManager, managerCommand } from "./line-manager.js";
 import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
-import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
+import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, buyLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
 const VIP = "{會員連結}";
 const GENERAL = "{會員連結}";
@@ -382,8 +383,9 @@ function isExpired(it) {
   return Date.now() > end;
 }
 function itemLine(i, it) {
-  const f = [`[${i}] ${it.n}`, `日文：${it.ja || ""}`, `品牌：${it.b || ""}`];
-  if (it.s) f.push(`款式：${it.s}`);
+  // 廠商名先遮掉（mask.js）：照抄進回覆的話，整則會被紅線攔下來、改請專人回
+  const f = [`[${i}] ${scrub(it.n)}`, `日文：${scrub(it.ja)}`, `品牌：${pubBrand(it.b)}`];
+  if (it.s) f.push(`款式：${scrub(it.s)}`);
   f.push(it.inq || !it.g ? "價格：私訊詢價（這款還沒有公布批發價，請客人私訊詢價，不要自己報價）" : `價格：一般 NT$${it.g}｜VIP NT$${it.v}`);
   if (it.spec) f.push(`規格：${it.spec}`);
   { const bm = (it.pack || "").match(/(?:整盒|整箱)\s*(\d+)\s*個/), box = bm ? +bm[1] : 0, own = box || Number(it.moq) || (/盲盒/.test(it.pack || "") ? 0 : Number(((it.pack || "").match(/\d+/) || [0])[0]));
@@ -1301,7 +1303,7 @@ async function handleEvent(env, ev) {
     }
     else for (const it of shown.slice(0, 3)) lineMsgs.push({ type: "image", originalContentUrl: it.img, previewImageUrl: it.img });
     const myLink = uid ? await shopLink(env, uid) : "";
-    let replyText = (out.reply || "我幫您轉給專人確認喔！").replace(/(樂賣商城\s*)?\{訂購連結[:：]([^}]+)\}/g, (_, __, k) => `${myLink}&q=${encodeURIComponent(k.trim())}`).replaceAll("樂賣商城 {訂購連結}", myLink).replaceAll("{訂購連結}", myLink).replaceAll("{會員連結}", myLink + "&q=" + encodeURIComponent("會員方案"));
+    let replyText = (out.reply || "我幫您轉給專人確認喔！").replace(/(樂賣商城\s*)?\{訂購連結[:：]([^}]+)\}/g, (_, __, k) => buyLink(items, myLink, k)).replaceAll("樂賣商城 {訂購連結}", myLink).replaceAll("{訂購連結}", myLink).replaceAll("{會員連結}", myLink + "&q=" + encodeURIComponent("會員方案"));
     if (/NT\$\s*\d/.test(replyText) && !replyText.includes(myLink)) replyText += `\n\n🛒 線上訂購：${myLink}`;
     // 送出前再擋一次：人民幣、成本、廠商名、簡體、沒核對過的 NT$ 都不傳給客人
     const finalScreen = screenReply(replyText, { allowedPrices });

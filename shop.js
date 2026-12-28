@@ -53,6 +53,16 @@ export async function goneCode(env, t) {
 export async function shopLink(env, uid) {
   return `${SHOP_BASE}/shop?t=${await loginCode(env, uid)}`;
 }
+/** 條碼、編號 → 那一款（藏起來的重複款，換成看得到的那一款） */
+const byCode = (items, key) => { const it = items.find((x) => x.jan === key || x.code === key); return it && it.hid && it._alt ? it._alt : it; };
+/**
+ * 自動回覆裡「下單」那一行的連結。帶的是條碼或編號，可是網站的清單不放這兩樣，照它搜會一款都找不到：換成清單上的品名；女裝有自己的網站。
+ * 不是條碼、編號的（角色名…）照原樣搜。以前發出去的連結，打開的時候在 handleShop 換過來。
+ */
+export function buyLink(items, link, key) {
+  const k = String(key || "").trim(), it = k && byCode(items, k);
+  return it && isWomenLine(it) ? link.replace("/shop?", "/women?") : link + "&q=" + encodeURIComponent((it && scrub(it.n).slice(0, 30)) || k);
+}
 /** 登入代號 → 是誰（LINE、Google、Apple 登入的都收，見 who-id.js）。後來跟別的帳號合在一起的，回合起來之後的那一個，手機裡存的舊代號不用重新登入 */
 async function verifyToken(env, t) {
   const [uid, code] = String(t || "").split(".");
@@ -449,6 +459,9 @@ export async function handleShop(request, env, ctx, deps) {
   if (p === "/shop" || p === "/shop/") {
     const mf = url.searchParams.get("mf") || "", group = groupOf(mf);
     if (group !== mf) { url.searchParams.set("mf", group); return Response.redirect(url.href, 302); }
+    const q = (url.searchParams.get("q") || "").trim(), it = /^[\x21-\x7e]{5,60}$/.test(q) && byCode(await deps.loadCatalog(env).catch(() => []), q), name = it ? scrub(it.n).slice(0, 30) : ""; // 條碼、編號
+    if (it && isWomenLine(it)) { url.pathname = "/women"; url.searchParams.delete("q"); return Response.redirect(url.href, 302); }
+    if (name && name !== q) { url.searchParams.set("q", name); return Response.redirect(url.href, 302); }
     // 目錄版本放進網址：每次更新目錄，客人手機就一定抓新的商品清單（不會被快取卡住）
     return new Response(PAGE.replaceAll("__CV__", encodeURIComponent(deps.ver || "")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
@@ -1963,7 +1976,7 @@ body.gate #bentoh,body.gate #bento,body.gate #steps,body.gate .sh2,body.gate #ca
 body.gate .hcta{opacity:1!important}body.gate .hero{height:auto}body.gate .hs{position:relative;height:auto;min-height:100svh;padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.card.rv{opacity:1;transform:none}.card.rv .ph img{transform:none}.hero{height:auto}.hs{position:relative;height:auto}}
 </style></head><body>
-<header><div class="search"><input id="q" type="search" placeholder="搜尋角色、商品、JAN 碼" enterkeyhint="search"></div>
+<header><div class="search"><input id="q" type="search" placeholder="搜尋角色、商品" enterkeyhint="search"></div>
 <div class="brand"><div class="logo"><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"></div><div class="who" id="who">載入中…</div><button id="hord" class="hcart hord" aria-label="訂單查詢">📦</button><button id="hcart" class="hcart" aria-label="購物車">🛒<b id="hcn" hidden></b></button></div></header>
 <section class="hero" id="hero"><div class="hs"><div class="hlogo"><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"></div><div class="hk">JAPAN CHARACTER WHOLESALE</div><div class="ht l1">日本角色商品批發</div><div class="hsub">少量也能批・24 小時都能下單</div><div class="hsub2">PRIZE &amp; LIMITED ・ 景品・限定款</div><div class="hstage"><div class="ht l2">Chiikawa · Sanrio · Rilakkuma · Chiikawa · Sanrio · Tamagotchi</div><div class="wheel"><div class="wr" id="wr"></div></div></div><div class="hcta" id="hcta"><p>給小賣家、團購主的批發商城<br>少量也能批，24 小時都能下單</p><a class="hline" href="/shop/login"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.9-3.5 8-6C21.4 14.2 22 12.7 22 11c0-4.4-4.5-8-10-8z"/></svg>用你的 LINE 登入</a><small class="gtxt">登入後才看得到全部商品、價格和購物車</small><small class="ntxt">用你自己的 LINE 帳號授權登入，不用另外註冊</small></div><div class="hfeat"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4-8 4-8-4zM4 7v10l8 4 8-4V7M12 11v10"/></svg>多款混搭</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8zM9 8a3 3 0 016 0"/></svg>少量拿貨</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7L12 3z"/></svg>每週新品</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg>24 小時下單</span></div><div class="hscroll">往下滑 ↓</div></div></section><div class="sh2" id="bentoh"><b>逛分類</b><small>CATEGORY</small></div><section class="bento" id="bento"></section><section class="steps" id="steps"><div class="stp"><i>01</i><div><b>選商品</b><p>每款都標好價格</p></div></div><div class="stp"><i>02</i><div><b>廠商湊單</b><p>同廠商湊滿約 NT$30,000 就叫貨</p></div></div><div class="stp"><i>03</i><div><b>寄到台灣</b><p>湊滿後約 2–3 週到，7-11 取貨</p></div></div></section><div class="sh2"><b>這週新到</b><small>NEW ARRIVALS</small></div>
 <div class="cats" id="cats"></div>
