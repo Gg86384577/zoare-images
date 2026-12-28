@@ -63,7 +63,7 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     private fun bring(n: SemanticsNode) {
         var up: SemanticsNode? = n.parent; while (up != null && !up.config.contains(SemanticsActions.ScrollBy)) up = up.parent
         val by = up?.config?.getOrNull(SemanticsActions.ScrollBy)?.action ?: return; val tall = up.config.contains(SemanticsProperties.VerticalScrollAxisRange); val b = n.unclippedBounds(); val area = box(up)
-        if (tall) { val off = b.center.y - (area.top + area.height * 0.45f); if (b.top < roof * K || b.bottom > low - (if (edges.keys.value > 0) 90 else 200) * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
+        if (tall) { val off = b.center.y - (if (roof > 130) (roof * K + low - 110 * K) / 2 else area.top + area.height * 0.45f); if (b.top < roof * K || b.bottom > low - (if (edges.keys.value > 0) 90 else 200) * K) t.runOnUiThread { by(0f, off) } } else if (b.left < area.left + 8 || b.right > area.right - 8) t.runOnUiThread { by(b.center.x - area.center.x, 0f) }
         t.waitForIdle()
     }
     /** 從這裡一路捲到最下面，看過的字全部收起來（長長的清單，還沒捲到的不會先畫出來） */

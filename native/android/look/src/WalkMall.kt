@@ -34,7 +34,7 @@ internal val MALLS = listOf(
         tap("存好並上架"); see("3 款自己的商品", "手縫小貓"); check(shell.path.last().name == "library", "存好了沒有回到商品庫"); tap("改「手縫小貓」"); see("改商品", "奶茶"); check(!has("還沒存"), "剛打開就說還沒存"); tap("返回"); see("3 款自己的商品")
     },
     Trip("裝潢") {
-        mall(); go("storefront"); check("全部" in sweep(), "店面一開始沒有分類那一排"); tap("返回"); tap("裝潢店面"); see("一鍵換風格"); roof = 400; tap("粉紅小誌"); see("換成「粉紅小誌」"); tap("復原"); pass(300); tap("顏色"); see("現在是 牛皮紙"); tap("天空藍"); see("現在是 天空藍"); tap("門面"); type("店名", ""); hush(); tap("楷書"); see("店名不能空白，已經放回原本的名字", "小美選物"); type("店名", "小美的店"); hush()
+        mall(); go("storefront"); check("全部" in sweep(), "店面一開始沒有分類那一排"); tap("返回"); tap("裝潢店面"); see("一鍵換風格"); roof = 440; tap("粉紅小誌"); see("換成「粉紅小誌」"); tap("復原"); pass(300); tap("顏色"); see("現在是 牛皮紙"); tap("天空藍"); see("現在是 天空藍"); tap("門面"); type("店名", ""); hush(); tap("楷書"); see("店名不能空白，已經放回原本的名字", "小美選物"); type("店名", "小美的店"); hush()
         tap("商品"); see("商品怎麼排"); tap("清單"); until("排法沒有換") { on("清單") }; tap("內容"); type("公告", "週末有小市集"); hush();
         fun order() = whole().filter { it.startsWith("放「") }
         check(order().first() == "放「公告」這一段", "一開始公告不在最前面"); tap("公告往下移"); until("公告沒有往下") { order().getOrNull(1) == "放「公告」這一段" }; tap("放「分類」這一段"); until("分類關不掉") { !on("放「分類」這一段") }

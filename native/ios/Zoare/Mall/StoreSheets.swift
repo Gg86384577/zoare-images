@@ -117,6 +117,15 @@ struct BuySheet: View {
             }
         }
         .animation(.glide, value: now).sensoryFeedback(.success, trigger: order)
+        .task { await show(it) }
+    }
+    /// 自動拍照用：打開 app 的時候帶 -buy form（填資料）、done（送出了）、ask（問補貨），直接走到那一步
+    private func show(_ it: StoreItem.It) async {
+        guard let to = Launch.value("-buy"), step == nil else { return }
+        for k in it.kinds { picked[k.label] = k.options.first }
+        if to == "ask" { step = .ask; return }
+        next(it)
+        if to == "done" { try? await Task.sleep(for: .seconds(1.5)); how = it.ways.first?.id ?? ""; send(it) }
     }
 
     // MARK: 商品介紹
