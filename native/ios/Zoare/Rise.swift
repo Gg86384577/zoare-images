@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 滑到哪裡，那一段才輕輕浮上來（每一區只在第一次看的時候演一次）；還有照網頁版行高排的字、貼在數字左上角的 NT$。
+// 滑到哪裡，那一段才輕輕浮上來（每一區只在第一次看的時候演一次）；還有照網頁版行高排的字。貼在數字左上角的 NT$ 在 Shared/Yen.swift。
 // 快慢照 app/js/shop/home-move.js，尺寸照 app/css/home.css，安卓版是 ui/shop/HomeParts.kt 的前半段。
 // 做法：一塊滑到了，t 從 0 毫秒直直走到 1500 毫秒；裡面每一樣東西自己知道第幾毫秒開始、走多久、怎麼個快慢（moved）。
 
@@ -71,46 +71,8 @@ extension View {
     func dropping(_ t: Double, at: Double = 0) -> some View { modifier(Dropping(t: t, at: at)) }
 }
 
-// MARK: 價格
+// MARK: 排版
 
-/// 價格：小小的 NT$ 貼在數字的左上角（網頁版的 .pr）。旁邊的字要對齊 NT$ 的底線，所以對外說的底線是 NT$ 那一條
-struct Yen: View {
-    private let n: Int, own: Bool?
-    @Environment(\.light) private var light
-    @ScaledMetric private var size: CGFloat
-    @ScaledMetric private var sign: CGFloat
-    init(_ n: Int, _ size: CGFloat, sign: CGFloat = 12, light: Bool? = nil) {
-        self.n = n
-        own = light
-        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
-        _sign = ScaledMetric(wrappedValue: sign, relativeTo: .body)
-    }
-    var body: some View {
-        let thin = own ?? light, low = sign * 0.834
-        YenRow(low: low, base: size * (thin ? 0.7955 : 0.7635), tall: size * 0.76) {
-            Text("NT$").font(.custom("ZOSlim-Bold", fixedSize: sign))
-            Text(comma(n)).font(.custom(thin ? "ZOPlay-Medium" : "ZOFat-Regular", fixedSize: size)).tracking(thin ? -0.5 : size * -0.012)
-        }
-        .lineLimit(1)
-        .alignmentGuide(.firstTextBaseline) { _ in low }.alignmentGuide(.lastTextBaseline) { _ in low }
-        .accessibilityElement(children: .ignore).accessibilityLabel(nt(n))
-    }
-}
-/// low＝NT$ 的底線、base＝數字的底線，都從上緣往下量
-private struct YenRow: Layout {
-    let low: CGFloat, base: CGFloat, tall: CGFloat
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: subviews.reduce(3) { $0 + $1.sizeThatFits(.unspecified).width }, height: tall)
-    }
-    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = b.minX
-        for (i, v) in subviews.enumerated() {
-            let d = v.dimensions(in: .unspecified)
-            v.place(at: CGPoint(x: x, y: b.minY + (i == 0 ? low : base) - d[.firstTextBaseline]), anchor: .topLeading, proposal: .unspecified)
-            x += d.width + 3
-        }
-    }
-}
 /// 花體數字上下有空：高度只算到數字的頭頂（cap）和底線下面 under
 struct Sits: Layout {
     var cap: CGFloat, under: CGFloat = 0

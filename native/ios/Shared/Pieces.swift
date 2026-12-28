@@ -8,14 +8,25 @@ import SwiftUI
 struct Paged<Top: View, Rest: View>: View {
     let title: String, page: String
     var big: String?                         // 大標要寫別的才填（訂單那一頁寫的是現在走到哪）
+    var size: CGFloat = 34                   // 大標幾點（商城：購物車、結帳、湊單 32，購物車空的 30，「收到了」38）
     var jump: Binding<String?> = .constant(nil)   // 要捲到哪一塊
     @ViewBuilder let top: Top
     @ViewBuilder let rest: Rest
     var body: some View {
         Framed(title: title, page: page, jump: jump) { past in
-            Text(big ?? title).ming(Here.mall ? 31 : 35, .largeTitle).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).headline(past)
+            Huge(text: big ?? title, size: size).headline(past)
             top
         } rest: { rest }
+    }
+}
+/// 一頁的大標
+struct Huge: View {
+    let text: String
+    var size: CGFloat = 34
+    @Environment(\.light) private var light
+    var body: some View {
+        if Here.mall { Text(text).leaded(light ? .thin : .song, size, size * (size > 36 ? 1.15 : size > 31 ? 1.25 : 1.3)).tracking(size * (light ? 0.035 : 0.01)).fixedSize(horizontal: false, vertical: true) }
+        else { Text(text).ming(35, .largeTitle).lineSpacing(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true) }
     }
 }
 /// 同一個架子，最上面那一塊自己排（大標要加 .headline(past)，捲過去之後導覽列中間才會出現小標題）。
@@ -40,7 +51,7 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                if plain { VStack(alignment: .leading, spacing: 0) { head; main.padding(.top, 34) } }
+                if plain { VStack(alignment: .leading, spacing: 0) { head; main.padding(.top, Here.mall ? 36 : 34) } }
                 else {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                         head
@@ -55,8 +66,8 @@ struct Framed<Top: View, Bar: View, Rest: View>: View {
         .background(Color.back).navigationBarTitleDisplayMode(.inline).environment(\.light, light)
         .toolbar { if !title.isEmpty { ToolbarItem(placement: .principal) { Text(title).font(light ? .song(17, .headline) : .ming(17, .headline)).lineLimit(1).opacity(gone ? 1 : 0).animation(.easeOut(duration: 0.18), value: gone).accessibilityHidden(true) } } }
     }
-    private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, 28).foregroundStyle(shell.theme[page].text).block(page).id("framed-top") }
-    private var main: some View { VStack(alignment: .leading, spacing: 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.bottom, 44) }
+    private var head: some View { VStack(alignment: .leading, spacing: 0) { top($past) }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.top, 8).padding(.bottom, Here.mall ? 26 : 28).foregroundStyle(Here.mall ? Color.ink : shell.theme[page].text).block(page).id("framed-top") }
+    private var main: some View { VStack(alignment: .leading, spacing: Here.mall ? 36 : 44) { rest }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.bottom, 44) }
     private var sticky: some View {
         bar.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Gap.side).padding(.vertical, 10)
             .background { if stuck { TopSlab(up: safeTop) } }
@@ -104,9 +115,10 @@ extension View {
 struct Part<C: View>: View {
     let title: String
     var side: String?, sub: String?
+    var gap: CGFloat = Here.mall ? 16 : 14
     @ViewBuilder let content: C
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: gap) {
             VStack(alignment: .leading, spacing: Here.mall ? 0 : 3) {
                 HStack(alignment: .firstTextBaseline) { Text(title).topic().accessibilityAddTraits(.isHeader); Spacer(minLength: 10); if let side { Text(side).remark() } }
                 if let sub { Text(sub).remark() }
@@ -122,8 +134,11 @@ struct Hair: View { var color = Color.hair; var body: some View { Rectangle().fi
 struct KV: View {
     let k: String, v: String
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) { Text(k).foregroundStyle(Color.ink2); Spacer(minLength: 0); Text(v).fontWeight(.bold).multilineTextAlignment(.trailing) }
-            .font(.subheadline).padding(.vertical, 8).accessibilityElement(children: .combine)
+        Group {
+            if Here.mall { HStack(alignment: .firstTextBaseline, spacing: 12) { Text(k).leaded(14, 21.7).foregroundStyle(Color.ink2); Spacer(minLength: 0); Text(v).leaded(14, 21.7, .bold).multilineTextAlignment(.trailing) }.frame(minHeight: 34) }
+            else { HStack(alignment: .firstTextBaseline, spacing: 12) { Text(k).foregroundStyle(Color.ink2); Spacer(minLength: 0); Text(v).fontWeight(.bold).multilineTextAlignment(.trailing) }.font(.subheadline).padding(.vertical, 8) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 /// 最後的合計
@@ -131,20 +146,48 @@ struct TotalRow: View {
     var label = "合計", note: String?
     let n: Int
     var body: some View {
-        HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 1) { Text(label).ming(Here.mall ? 17 : 20); if let note { Text(note).font(Here.mall ? .caption.weight(.medium) : .note).foregroundStyle(Color.ink2) } }
-            Spacer(minLength: 12)
-            Price(n: n, size: Here.mall ? 38 : 41)
+        Group {
+            if Here.mall {
+                HStack(alignment: .bottom, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 0) { Word17(text: label, tall: 22.1); if let note { Text(note).leaded(12, 15.6).foregroundStyle(Color.ink2) } }
+                    Spacer(minLength: 0)
+                    Price(n: n, size: 38)
+                }
+            } else {
+                HStack(alignment: .lastTextBaseline) {
+                    VStack(alignment: .leading, spacing: 1) { Text(label).ming(20); if let note { Text(note).font(.note).foregroundStyle(Color.ink2) } }
+                    Spacer(minLength: 12)
+                    Price(n: n, size: 41)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
     }
 }
-/// 有底線的小按鈕（怎麼算、看每一組）
+/// 一塊裡面的小標（17 點的明體，女裝那一區細一點）；size 也用在大一點的（20、25）
+struct Word17: View {
+    let text: String
+    var size: CGFloat = 17, tall: CGFloat = 23.8
+    @Environment(\.light) private var light
+    var body: some View { Text(text).leaded(light ? .thin : .song, size, tall).tracking(size * (light ? 0.035 : 0.01)) }
+}
+/// 有底線的小按鈕（怎麼算、看每一組）。商城的底線細細的、離字遠一點；放在有顏色的紙上，line 要深一點（.dark）
 struct UnderLink: View {
-    let text: String, size: CGFloat, weight: Font.Weight
+    let text: String, size: CGFloat, weight: Font.Weight, line: Color
     let run: () -> Void
-    init(_ text: String, size: CGFloat = 15, weight: Font.Weight = .bold, run: @escaping () -> Void) { self.text = text; self.size = size; self.weight = weight; self.run = run }
-    var body: some View { Button(action: run) { Text(text).plain(size, weight).underline().lineLimit(1).frame(minHeight: 44).padding(.horizontal, 6).contentShape(Rectangle()) }.buttonStyle(.card).padding(.horizontal, -6) }
+    init(_ text: String, size: CGFloat = Here.mall ? 13 : 15, weight: Font.Weight = Here.mall ? .semibold : .bold, line: Color = .hair2, run: @escaping () -> Void) { self.text = text; self.size = size; self.weight = weight; self.line = line; self.run = run }
+    var body: some View { Button(action: run) { word.frame(minHeight: 44).padding(.horizontal, 9).contentShape(Rectangle()) }.buttonStyle(.card).padding(.horizontal, -9) }
+    @ViewBuilder private var word: some View { if Here.mall { Ruled(text: text, size: size, weight: weight, line: line) } else { Text(text).plain(size, weight).underline().lineLimit(1) } }
+}
+/// 字下面一條細線（網頁版的 text-underline-offset: 5px）
+struct Ruled: View {
+    let text: String
+    var size: CGFloat = 13, weight = Font.Weight.semibold, line = Color.hair2
+    var body: some View { Text(text).leaded(size, size * 1.55, weight).lineLimit(1).overlay(alignment: .bottom) { Rectangle().fill(line).frame(height: 1) } }
+}
+extension Color {
+    /// 有顏色的紙上面的細線
+    static let dark = Color.ink.opacity(0.32)
 }
 /// 圖示＋兩行字＋箭頭的一列
 struct IconRow: View {
@@ -152,14 +195,19 @@ struct IconRow: View {
     var fill = Color.shelf, dot = false, arrow = true
     var run: (() -> Void)?
     var body: some View {
-        let row = HStack(spacing: 13) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 42, height: 42).background { RoundedRectangle(cornerRadius: Here.mall ? 10 : 12, style: .continuous).fill(fill) }
-            VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text(title).ming(17, .headline); if dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }; Text(text).font(.note).foregroundStyle(Color.ink2) }.multilineTextAlignment(.leading)
-            Spacer(minLength: 6)
-            if arrow, run != nil { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2) }
+        let wide: CGFloat = Here.mall ? 40 : 42
+        let row = HStack(spacing: Here.mall ? 12 : 13) {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: wide, height: wide).background { RoundedRectangle(cornerRadius: Here.mall ? 10 : 12, style: .continuous).fill(fill) }
+            words.multilineTextAlignment(.leading)
+            Spacer(minLength: Here.mall ? 0 : 6)
+            if arrow, run != nil { if Here.mall { Onward().foregroundStyle(Color.ink2) } else { Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.ink2) } }
         }
-        .padding(.vertical, 13).contentShape(Rectangle()).overlay(alignment: .top) { Hair() }
+        .padding(.vertical, Here.mall ? 11 : 13).contentShape(Rectangle()).overlay(alignment: .top) { Hair() }
         Group { if let run { Button(action: run) { row }.buttonStyle(.card) } else { row } }.accessibilityElement(children: .combine)
+    }
+    @ViewBuilder private var words: some View {
+        if Here.mall { VStack(alignment: .leading, spacing: 0) { Word17(text: title); Text(text).remark() } }
+        else { VStack(alignment: .leading, spacing: 2) { HStack(spacing: 6) { Text(title).ming(17, .headline); if dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }; Text(text).font(.note).foregroundStyle(Color.ink2) } }
     }
 }
 
@@ -208,15 +256,17 @@ struct Dashes: Shape {
     var across = false                      // true＝橫的
     func path(in r: CGRect) -> Path { var p = Path(); p.move(to: across ? CGPoint(x: r.minX, y: r.midY) : CGPoint(x: r.midX, y: r.minY)); p.addLine(to: across ? CGPoint(x: r.maxX, y: r.midY) : CGPoint(x: r.midX, y: r.maxY)); return p }
 }
-/// 一張票：左邊內容，右邊那一截
+/// 一張票：左邊內容，右邊那一截。edge＝左邊那塊四周各留多少（沒寫就四邊都是 pad）；line＝虛線的顏色，票在有顏色的紙上要深一點（.dark）
 struct Ticket<Main: View, Side: View>: View {
     var fill = Color.shelf, stub: CGFloat = 88, pad: CGFloat = 18
+    var edge: EdgeInsets?
+    var line = Color.hair2
     @ViewBuilder let main: Main
     @ViewBuilder let side: Side
     var body: some View {
-        HStack(spacing: 0) { main.padding(pad).frame(maxWidth: .infinity, alignment: .leading); side.frame(width: stub) }
+        HStack(spacing: 0) { main.padding(edge ?? EdgeInsets(top: pad, leading: pad, bottom: pad, trailing: pad)).frame(maxWidth: .infinity, alignment: .leading); side.frame(width: stub) }
             .background { TicketShape(stub: stub).fill(fill) }
-            .overlay(alignment: .trailing) { Dashes().stroke(Color.ink.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(width: 1).padding(.vertical, 12).padding(.trailing, stub - 0.5) }
+            .overlay(alignment: .trailing) { Dashes().stroke(line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])).frame(width: 1).padding(.vertical, 12).padding(.trailing, stub - 0.5) }
             .contentShape(TicketShape(stub: stub))
     }
 }
@@ -226,21 +276,28 @@ struct Ticket<Main: View, Side: View>: View {
 /// 購物車 → 結帳 → 付款
 struct StepBars: View {
     let at: Int
-    var names = ["購物車", "結帳", "付款"], back = Color.white.opacity(0.72)
+    var names = ["購物車", "結帳", "付款"], back = Color.white.opacity(0.7)
     @State private var shown = false
     private var bar: RoundedRectangle { RoundedRectangle(cornerRadius: Here.mall ? 0 : 2) }
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             ForEach(0..<names.count, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Here.mall ? 5 : 6) {
                     bar.fill(back).overlay(alignment: .leading) { if i < at, shown || i < at - 1 { bar.fill(Color.ink).transition(.scale(scale: 0, anchor: .leading)) } }.frame(height: Here.mall ? 3 : 4)
-                    Text(names[i]).font(.caption.weight(i == at - 1 ? .bold : .medium)).calm(i != at - 1)
+                    Named12(text: names[i], on: i == at - 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.9).delay(0.25)) { shown = true } }
         .accessibilityElement(children: .ignore).accessibilityLabel("第 \(at) 步，共 \(names.count) 步：\(names[max(0, min(names.count - 1, at - 1))])")
+    }
+}
+/// 步驟、站名底下的 12 點小字：現在這一個是粗的
+private struct Named12: View {
+    let text: String, on: Bool
+    var body: some View {
+        if Here.mall { Text(text).leaded(12, 15.6, on ? .bold : .medium).calm(!on) } else { Text(text).font(.caption.weight(on ? .bold : .medium)) }
     }
 }
 struct Station: Decodable, Equatable { var name: String, state: String }      // done 走過了、now 現在、todo 還沒
@@ -250,28 +307,28 @@ struct Stations: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                VStack(spacing: 8) {
+                VStack(spacing: Here.mall ? 7 : 8) {
                     HStack(spacing: 3) {
                         line(i > 0, s.state != "todo")
                         dot(i, s.state)
                         line(i < steps.count - 1, i + 1 < steps.count && steps[i + 1].state != "todo")
                     }
-                    Text(s.name).font(.caption.weight(s.state == "now" ? .bold : .medium)).calm(s.state != "now").lineLimit(1).minimumScaleFactor(0.7)
+                    Named12(text: s.name, on: s.state == "now").lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity)
             }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(said)
+        .padding(.horizontal, Here.mall ? -4 : 0).accessibilityElement(children: .ignore).accessibilityLabel(said)
     }
     private var said: String { let i = steps.lastIndex { $0.state != "todo" } ?? 0; return "共 \(steps.count) 站，現在第 \(i + 1) 站：\(steps.indices.contains(i) ? steps[i].name : "")" }
-    private func line(_ has: Bool, _ on: Bool) -> some View { Rectangle().fill(has ? (on ? Color.ink : .white.opacity(0.8)) : .clear).frame(height: 2) }
+    private func line(_ has: Bool, _ on: Bool) -> some View { Rectangle().fill(has ? (on ? Color.ink : .white.opacity(Here.mall ? 0.7 : 0.8)) : .clear).frame(height: 2) }
     private func dot(_ i: Int, _ state: String) -> some View {
         ZStack {
-            Circle().fill(state == "done" ? Color.ink : state == "now" ? .white : .white.opacity(0.62))
+            Circle().fill(state == "done" ? Color.ink : state == "now" ? .white : .white.opacity(Here.mall ? 0.55 : 0.62))
             if state == "now" { Circle().strokeBorder(Color.ink, lineWidth: 2) }
-            if state == "done" { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white) } else { Text("\(i + 1)").font(.slim(12)) }
+            if state == "done" { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white) } else { Text("\(i + 1)").font(.slim(12)).calm(state != "now") }
         }
-        .frame(width: 27, height: 27).fixedSize()
+        .frame(width: Here.mall ? 26 : 27, height: Here.mall ? 26 : 27).fixedSize()
     }
 }
 /// 訂單卡上的小步驟條：現在那一格畫一半
@@ -284,7 +341,7 @@ struct MiniSteps: View {
                     Capsule().fill(Color.track).overlay { if s != "todo" { GeometryReader { g in Capsule().fill(Color.ink).frame(width: g.size.width * (s == "now" ? 0.5 : 1)) } } }.frame(height: 5)
                 }
             }
-            Text(text).font(.caption.weight(.medium)).fixedSize()
+            if Here.mall { Text(text).remark().fixedSize() } else { Text(text).font(.caption.weight(.medium)).fixedSize() }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
@@ -293,7 +350,28 @@ struct MiniSteps: View {
 struct TrailRow: View {
     let label: String, note: String, at: String?, state: String, last: Bool, page: String
     @Environment(Shell.self) private var shell
-    var body: some View {
+    var body: some View { Group { if Here.mall { paper } else { desk } }.fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine) }
+    /// 商城：圓點 14、線接到下一個圓點前面，字從 32 開始
+    private var paper: some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 2) {
+                ZStack {
+                    if state == "now" { Circle().fill(shell.theme[page].vivid).background { Circle().fill(shell.theme[page].soft).padding(-4) } }
+                    else if state == "done" { Circle().fill(Color.ink) }
+                    else { Circle().strokeBorder(Color.hair2, lineWidth: 2) }
+                }
+                .frame(width: 14, height: 14)
+                if !last { Rectangle().fill(state == "done" ? Color.ink : .hair).frame(width: 2).frame(maxHeight: .infinity).padding(.bottom, -2) }
+            }
+            .padding(.top, 4).frame(width: 18)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { Text(label).leaded(14, 19.6, .bold); Spacer(minLength: 0); if let at { Text(at).font(.slim(13)).foregroundStyle(Color.ink2) } }
+                Text(note).remark()
+            }
+            .padding(.bottom, last ? 0 : 16).foregroundStyle(state == "todo" ? Color.ink2 : .ink)
+        }
+    }
+    private var desk: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
                 ZStack {
@@ -310,7 +388,6 @@ struct TrailRow: View {
             }
             .padding(.top, 2).padding(.bottom, last ? 0 : 20).foregroundStyle(state == "todo" ? Color.ink2 : .ink)
         }
-        .fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
     }
 }
 
@@ -324,7 +401,7 @@ struct MiniTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.round(side), style: .continuous)
         shape.fill(fill).frame(width: side, height: side)
-            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false, wash: fill).padding(s.cut ? side * 0.1 : 0) } else { Text(mini.word ?? "").ming(side * 0.42) } }
+            .overlay { if let s = mini.shot { Pic(shot: s, size: side, shadow: false, wash: fill).padding(s.cut ? side * (Here.mall ? 0.09 : 0.1) : 0) } else { Text(mini.word ?? "").ming(side * 0.42) } }
             .clipShape(shape).accessibilityHidden(true)
     }
     static func round(_ side: CGFloat) -> CGFloat { Here.mall ? 5 : side * 0.24 }
@@ -336,26 +413,51 @@ struct MiniRow: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(minis.prefix(minis.count > most ? most - 1 : most).enumerated()), id: \.offset) { _, m in MiniTile(mini: m, side: side, fill: fill) }
-            if minis.count > most { Text("+\(minis.count - most + 1)").font(.slim(14)).frame(width: side * 0.78, height: side).background { RoundedRectangle(cornerRadius: MiniTile.round(side), style: .continuous).fill(fill) } }
+            if minis.count > most { Text("+\(minis.count - most + 1)").font(.slim(Here.mall ? side * 0.3 : 14)).frame(width: Here.mall ? side : side * 0.78, height: side).background { RoundedRectangle(cornerRadius: MiniTile.round(side), style: .continuous).fill(fill) } }
         }
     }
 }
-/// 商品站在進度條上，右邊是湊到幾 %
+/// 商品站在進度條上，右邊是湊到幾 %。商城的照每一件自己的寬窄站，站不下的就不站：room 總共多寬、tall 最高多高、size 數字幾點、bar 條幾高
 struct Standing: View {
     let shots: [Shot], pct: Int
     var most = 5, back = Color.track
+    var room: CGFloat = 210, tall: CGFloat = 54, size: CGFloat = 30, bar: CGFloat = 8
     var body: some View {
         VStack(spacing: 0) {
+            if Here.mall { shelf } else { desk }
+            Bar(pct: pct, height: Here.mall ? bar : 9, back: back)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("湊到百分之 \(pct)")
+    }
+    private struct One: Identifiable { let id: Int, shot: Shot, w: CGFloat, h: CGFloat }
+    private var stood: [One] {
+        var used: CGFloat = 0, out: [One] = []
+        for (i, s) in shots.enumerated() {
+            let k = s.cut ? s.ratio : 0.8, h = min(tall, tall * 0.84 / k).rounded(), w = (h * k).rounded()
+            if used + w > room, used > 0 { continue }
+            used += w + 8
+            out.append(One(id: i, shot: s, w: w, h: h))
+        }
+        return out
+    }
+    private var shelf: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(stood) { o in Pic(shot: o.shot, size: tall, fall: Fall(y: 2, r: 2, a: 0.18)).frame(width: o.w, height: o.h).clipShape(RoundedRectangle(cornerRadius: o.shot.cut ? 0 : 8, style: .continuous)) }
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").leaded(.fat, size, size * 0.8).contentTransition(.numericText(value: Double(pct))); Text("%").leaded(.fat, size * 0.62, size * 0.5) }.fixedSize().padding(.bottom, 9)
+        }
+        .frame(height: tall, alignment: .bottom)
+    }
+    private var desk: some View {
             HStack(alignment: .bottom, spacing: 5) {
                 ForEach(Array(shots.prefix(most).enumerated()), id: \.offset) { _, s in
-                    Group { if s.cut { Pic(shot: s, size: 74) } else { Pic(shot: s, size: 74, shadow: false).clipShape(RoundedRectangle(cornerRadius: Here.mall ? 4 : 8, style: .continuous)) } }.frame(width: 50, height: 60, alignment: .bottom)
+                    Group { if s.cut { Pic(shot: s, size: 74) } else { Pic(shot: s, size: 74, shadow: false).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)) } }.frame(width: 50, height: 60, alignment: .bottom)
                 }
                 Spacer(minLength: 8)
                 HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").fat(31).contentTransition(.numericText(value: Double(pct))); Text("%").fat(17) }.padding(.bottom, 4)
             }
-            Bar(pct: pct, height: 9, back: back)
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("湊到百分之 \(pct)")
     }
 }
 
@@ -409,15 +511,16 @@ struct Seg: View {
         }
     }
 }
-/// 可以選的一張卡：選到的有黑框和勾
+/// 可以選的一張卡：選到的有黑框和勾。big＝兩張並排、高一點的那種（付款方式、寄送方式）
 struct Choice: View {
     let title: String, text: String?, on: Bool
+    var big = false
     let run: () -> Void
-    private let shape = RoundedRectangle(cornerRadius: Here.mall ? Round.field : Round.tile, style: .continuous)
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Here.mall && !big ? Round.field : Round.tile, style: .continuous) }
     var body: some View {
         Button(action: run) {
             words.multilineTextAlignment(.leading).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 13 : 15)
+                .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall && !big ? 13 : 15).frame(minHeight: Here.mall && big ? 96 : 0)
                 .background { shape.fill(Color.paper) }
                 .overlay { shape.strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
                 .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: Here.mall ? 18 : 21)).padding(Here.mall ? 12 : 11).transition(.scale(scale: 0.3).combined(with: .opacity)) } }
@@ -425,7 +528,7 @@ struct Choice: View {
         .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
     }
     @ViewBuilder private var words: some View {
-        if Here.mall { VStack(alignment: .leading, spacing: 3) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink).padding(.trailing, on ? 24 : 0) } } }
+        if Here.mall { VStack(alignment: .leading, spacing: big ? 7 : 3) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(big ? Color.ink2 : .ink).padding(.trailing, on && !big ? 24 : 0) } } }
         else { VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } } }
     }
 }
@@ -435,24 +538,30 @@ struct FieldBox: View {
     @Binding var text: String
     var hint: String?, bad: String?, ok = false, max = 60, lines = 1
     var keys: UIKeyboardType = .default, kind: UITextContentType?
-    var back = Color.clear                   // 放在有顏色的底上時，格子裡面要白的
+    var back = Here.mall ? Color.paper : .clear          // 放在有顏色的底上時，格子裡面要白的
     var unit = "", caps = false, mono = false, quiet = false          // 後面的單位｜自動大寫｜等寬字（編號、代碼）｜上面不寫名字（旁白還是會念）
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if !quiet { Text(label).font(.subheadline.weight(.bold)).accessibilityHidden(true) }
+        VStack(alignment: .leading, spacing: Here.mall ? 6 : 7) {
+            if !quiet { name.accessibilityHidden(true) }
             HStack(alignment: .top, spacing: 8) {
-                TextField(place, text: $text, axis: lines > 1 ? .vertical : .horizontal).lineLimit(lines > 1 ? lines...(lines + 4) : 1...1)
-                    .font(mono ? .body.monospaced() : .body).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).textInputAutocapitalization(caps || mono ? .characters : keys == .URL ? .never : .sentences).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
+                typing.lineLimit(lines > 1 ? lines...(lines + 4) : 1...1).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).textInputAutocapitalization(caps || mono ? .characters : keys == .URL ? .never : .sentences).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
                 if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 1).accessibilityHidden(true) }
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
-            .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
+            .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).frame(minHeight: Here.mall ? 48 : 0).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
             .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
             if let bad { if !bad.isEmpty { Label(bad, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
-            else if let hint, !hint.isEmpty { Text(hint).font(.note).foregroundStyle(Color.ink2) }
+            else if let hint, !hint.isEmpty { Text(hint).remark() }
         }
         .animation(.slap, value: bad).animation(.slap, value: ok)
         .onChange(of: text) { _, t in if t.count > max { text = String(t.prefix(max)) } }
+    }
+    @ViewBuilder private var name: some View { if Here.mall { Text(label).leaded(14, 19.6, .bold) } else { Text(label).font(.subheadline.weight(.bold)) } }
+    private var axis: Axis { lines > 1 ? .vertical : .horizontal }
+    @ViewBuilder private var typing: some View {
+        if mono { TextField(place, text: $text, axis: axis).font(.body.monospaced()) }
+        else if Here.mall { TextField(label, text: $text, prompt: Text(place).foregroundStyle(Color.ink2), axis: axis).plain(16, .medium) }
+        else { TextField(place, text: $text, axis: axis).font(.body) }
     }
 }
 /// 帳號後五碼：五個格子，點哪裡都是在打同一串
@@ -468,7 +577,7 @@ struct FiveBox: View {
                 ForEach(0..<5, id: \.self) { i in
                     let c = Array(text), here = typing && i == min(4, c.count)
                     Text(i < c.count ? String(c[i]) : " ").fat(Here.mall ? 27 : 28).contentTransition(.numericText()).frame(maxWidth: .infinity, minHeight: Self.tall)
-                        .background { RoundedRectangle(cornerRadius: Round.five, style: .continuous).fill(Color.shelf) }
+                        .background { RoundedRectangle(cornerRadius: Round.five, style: .continuous).fill(Here.mall && here ? Color.paper : .shelf) }
                         .overlay { RoundedRectangle(cornerRadius: Round.five, style: .continuous).strokeBorder(bad ? Color.stamp : .ink, lineWidth: bad || here ? 2 : 0) }
                 }
             }

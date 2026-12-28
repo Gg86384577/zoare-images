@@ -11,7 +11,7 @@ struct Logo: View {
 /// 分頁最外面那一頁（購物車、我的）左上角的 logo；iOS 26 的玻璃不包它
 struct LogoItem: ToolbarContent {
     var body: some ToolbarContent {
-        if #available(iOS 26, *) { ToolbarItem(placement: .topBarLeading) { Logo(width: 92) }.sharedBackgroundVisibility(.hidden) }
-        else { ToolbarItem(placement: .topBarLeading) { Logo(width: 92) } }
+        if #available(iOS 26, *) { ToolbarItem(placement: .topBarLeading) { Logo(width: 104.5) }.sharedBackgroundVisibility(.hidden) }
+        else { ToolbarItem(placement: .topBarLeading) { Logo(width: 104.5) } }
     }
 }

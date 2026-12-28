@@ -110,9 +110,7 @@ struct Passage<C: View>: View {
 /// 價格最大可以放多大（字高）：跟網頁版 core/print.js 的 fitYen 同一個算法。room＝有多寬可以放
 func fitYen(_ n: Int, _ room: CGFloat, _ most: CGFloat = 60) -> CGFloat {
     let wide: [Character: CGFloat] = ["0": 0.664, "1": 0.425, "2": 0.552, "3": 0.573, "4": 0.603, "5": 0.54, "6": 0.616, "7": 0.51, "8": 0.611, "9": 0.616, ",": 0.262]
-    var em: CGFloat = 0, long: CGFloat = 0
-    for c in comma(n) { em += (wide[c] ?? 0.62) - 0.012; long += c == "," ? 0.45 : 1 }
-    let k: CGFloat = long > 3.6 ? max(0.56, 3.9 / long) : 1
+    let em = comma(n).reduce(CGFloat(0)) { $0 + (wide[$1] ?? 0.62) - 0.012 }, k = Yen.k(n)
     return max(28, min(most, room / (em * k))) * k
 }
 /// 商品頁的價格：左邊大大的數字（NT$ 貼在左上角），右邊一小塊講 VIP 或這是什麼錢；放不下就換到下一行

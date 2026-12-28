@@ -83,7 +83,9 @@ import XCTest
     }
     /// 找一個商品 → 放進購物車 → 結帳 → 送出 → 看訂單。broken＝送出的那一下伺服器剛好壞掉，好了再按一次
     @discardableResult private func order(_ mark: String, _ zone: String, find: String = "", name: String = "", broken: Bool = false, pick: @MainActor () -> Bool = { true }) async -> Bool {
-        guard tab("逛逛"), tap(zone) else { return false }
+        guard tab("逛逛") else { return false }
+        if button("清除搜尋").exists { tap("清除搜尋", loud: false) }          // 上一張單搜尋的字還在：帶到別區會找不到（客人看到的是「看IP批發的 55 款」），先清掉
+        guard tap(zone) else { return false }
         pause(1.5)
         if !find.isEmpty {
             let f = app.textFields.firstMatch
@@ -123,9 +125,11 @@ import XCTest
     }
     /// 剛跳出來的那句話（上面有「去看看」）要停在下面那條按鈕上面：蓋到了，客人想再加一次就會按錯
     private func clear(_ mark: String) {
-        let word = app.buttons["去看看"], add = button(mark == "women" ? "先選" : "加入")          // 女裝加完，選的件數歸零，那一顆又變回「先選顏色和尺寸」
+        let word = app.buttons["去看看"]
         // 一看到就先量：拍照要好幾秒，那句話自己會收起來
-        guard word.waitForExistence(timeout: 12), let a = try? word.snapshot().frame, let b = try? add.snapshot().frame else { _ = lost("加進購物車以後，沒看到「去看看」"); return }
+        guard word.waitForExistence(timeout: 12), let a = try? word.snapshot().frame else { _ = lost("加進購物車以後，沒看到「去看看」"); return }
+        let add = button("先選").exists ? button("先選") : button("加入")          // 女裝、好幾款的代購加完，選的件數歸零，那一顆又變回「先選…」
+        guard let b = try? add.snapshot().frame else { _ = lost("加進購物車以後，下面那一顆不見了"); return }
         snap("\(mark)-added")
         say("提示字在 \(Int(a.minY))～\(Int(a.maxY))，「\(add.label)」從 \(Int(b.minY)) 開始")
         if a.maxY > b.minY { _ = lost("跳出來的提示字蓋住了「加入」") }

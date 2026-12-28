@@ -1,20 +1,19 @@
 import SwiftUI
 
-/// 價格：NT$ 小小的，數字很大。商城的 NT$ 跟數字同一條底線，QBI bot 的在左上角
+/// 價格：NT$ 小小的貼在左上角，數字很大。商城的照網頁版畫（Yen）：長的數字自己縮小一點，small＝NT$ 幾點；VIP 價、原價這些只有 QBI bot 用
 struct Price: View {
     let n: Int
     var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?, fee: String?
-    var body: some View {
+    var small: CGFloat = 12
+    var body: some View { if Here.mall { Yen(n, size * Yen.k(n), sign: small, foot: true) } else { desk } }
+    private var desk: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if Here.mall { Text("NT$").plain(sign, .medium).padding(.trailing, 1 + size * 0.06) } else { Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05) }
+            Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05)
             Text(comma(n)).fat(size).contentTransition(.numericText(value: Double(n)))
             if let fee { Text(fee).font(.subheadline.weight(.bold)).padding(.leading, 6) }
             if let tag { Text("／\(tag)").font(.subheadline).foregroundStyle(Color.ink2).padding(.leading, 4) }
-            if let was { Text(nt(was)).font(Here.mall ? .footnote.weight(.medium).monospacedDigit() : .slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
-            if let vip {
-                if Here.mall { Text("VIP \(nt(vip))").font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(Color.bark).padding(.leading, 8) }
-                else { VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9) }
-            }
+            if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
+            if let vip { VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9) }
         }
         .lineLimit(1).fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
@@ -42,6 +41,19 @@ struct Badge: View {
             .foregroundStyle(hot ? shell.theme.cover.ink : .ink)
             .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? shell.theme.cover.vivid : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
     }
+}
+
+/// 小標籤：有新消息、要你處理的（商城）。本來就放在檸檬色紙上的，換一個底（fill）
+struct Slip: View {
+    let text: String
+    var fill: Color?, tall: CGFloat = 22
+    @Environment(Shell.self) private var shell
+    var body: some View { Text(text).leaded(12, 14.3, .bold).lineLimit(1).fixedSize().padding(.horizontal, 7).frame(minHeight: tall).foregroundStyle(Color.ink).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(fill ?? shell.theme["lemon"].soft) } }
+}
+/// 往右的箭頭。box＝佔多大一格（網頁版那個圖示的大小）
+struct Onward: View {
+    var box: CGFloat = 18
+    var body: some View { Image(systemName: "chevron.right").font(.system(size: box * 0.72, weight: .semibold)).frame(width: box, height: box).accessibilityHidden(true) }
 }
 
 /// 倒數：每一秒自己跳
