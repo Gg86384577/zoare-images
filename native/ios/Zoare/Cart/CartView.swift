@@ -8,10 +8,8 @@ struct CartView: View {
         Load("cart", ["line": .str(line)]) { (m: CartPage) in
             if let c = m.full { CartBody(c: c, unseen: m.unseen) { line = $0 } } else { EmptyCart(m: m) }
         }
-        .toolbar {
-            LogoItem()
-            ToolbarItem(placement: .topBarTrailing) { Button { shell.go("help") } label: { Image(systemName: "questionmark") }.accessibilityLabel("怎麼買") }
-        }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { shell.go("help") } label: { Image(systemName: "questionmark") }.accessibilityLabel("怎麼買") } }
+        .logoTop()
         .onChange(of: shell.parcel["cart"], initial: true) { _, p in if let p { shell.parcel["cart"] = nil; line = p["line"]?.string ?? "" } }
     }
 }

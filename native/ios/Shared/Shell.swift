@@ -47,9 +47,11 @@ struct Opening: Decodable, Equatable {
     static let hidden = -1
     var tab: String
     var paths: [String: [Route]] = [:]
+    /// 上一次程式自己叫分頁換過去（去看看、看訂單…）
+    @ObservationIgnored var moved: Arrive.Move?
     /// 已經在第一頁又按了一次那個分頁：各按了幾次（Shared/Frame.swift）
     var rise: [String: Int] = [:]
-    var toast: Toast? { didSet { if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
+    var toast: Toast? { didSet { if toast != oldValue { Watch.mark("換頁：提示字「\(oldValue?.text ?? "")」→「\(toast?.text ?? "")」") }; if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
     /// 現在看得到的那些「下面那條按鈕」的上緣在哪裡（Shared/Glass.swift 的 dock 記的）
     var decks: [UUID: CGFloat] = [:]
     /// 正在去登入的那一種（Shared/Door.swift）；登入完要問的、兩個帳號合在一起的那一張
@@ -194,7 +196,22 @@ struct Opening: Decodable, Equatable {
         let stack = (paths[name] ?? []).map { (name: $0.name, place: $0.place(in: name)) }
         let keep = soft && Arrive.keeps(stack: stack, forms: Self.forms, drafts: drafts, here: name == tab, held: held)
         if !keep { paths[name] = [] }
+        Watch.mark("換頁：要去 \(name)，本來在 \(tab)")
+        moved = Arrive.Move(from: tab, to: name, at: .now)
         tab = name
+        tellPlace()
+    }
+    /// 分頁列說人到了 next。再點一次同一個：回到那一區的第一頁；已經在第一頁了，就滑回最上面（.rises 看著它）
+    func tabbed(_ next: String) {
+        Watch.mark("換頁：分頁列說 \(next)，現在在 \(tab)")
+        if let m = moved, Arrive.bounced(m, said: next, now: .now) {
+            tab = next          // 先照它說的，隔幾格畫面再換一次：同一格裡改過去又改回來，畫面會當作沒變
+            Task { try? await Task.sleep(for: .milliseconds(60)); if tab == next { Watch.mark("換頁：再叫它去一次 \(m.to)"); tab = m.to; tellPlace() } }
+            return
+        }
+        if next != moved?.to { moved = nil }          // 客人自己按去別的分頁了：之後再按原本那一個，就是真的要回去
+        if next == tab { if (paths[next] ?? []).isEmpty { rise[next, default: 0] += 1 } else { paths[next] = [] } }
+        tab = next
         tellPlace()
     }
     /// 換成另一頁（同款的另一款），上一頁還是原本的上一頁
@@ -242,6 +259,7 @@ struct Opening: Decodable, Equatable {
     }
     func act<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async -> T? { await act(name, args).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     func tapToast(_ t: Toast) {
+        Watch.mark("換頁：按了提示字的「\(t.action ?? "")」")
         toast = nil
         if let run = t.run { run() } else if let id = t.tap { Task { await act("toastTap", ["id": .int(id)]) } }
     }
@@ -295,6 +313,10 @@ enum Launch {
     static let slow = value("-slow").flatMap(Double.init) ?? 1
     /// 測試用：跳出來的那句話（有按鈕的）停幾毫秒。雲端的 Mac 忙起來，五秒鐘什麼都還沒看完
     static let toast = value("-toast").flatMap(Double.init)
+    /// 測試用：開好、過幾秒再去這一頁（看換頁那一下）：-then '["checkout",{"line":"jp"}]'
+    static let then: (name: String, params: Args)? = value("-then").flatMap { try? JSONDecoder().decode([JSON].self, from: Data($0.utf8)) }.flatMap { a in a.first?.string.map { ($0, a.count > 1 ? a[1].object ?? [:] : [:]) } }
+    /// 測試用：自己在商品頁和購物車之間來回這麼多次（Shoot.turns）
+    static let turns = value("-turns").flatMap(Int.init) ?? 0
     /// 測試用：商品的照片全部當作讀不到
     static let blind = args.contains("-blind")
 }

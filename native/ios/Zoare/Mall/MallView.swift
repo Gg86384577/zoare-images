@@ -13,7 +13,7 @@ struct MallView: View {
             else if let s = m.shop { MallHome(s: s) }
             else { StartView(away: away, held: $held) { b in withAnimation(.glide) { born = b } } }
         }
-        .toolbar { LogoItem() }
+        .logoTop()
         .task { away = await shell.act("mallAwake", as: Awake.self)?.away }
         .sheet(item: $held) { HeldSheet(h: $0) }
     }

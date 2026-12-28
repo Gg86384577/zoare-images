@@ -68,6 +68,8 @@ struct Root: View {
             }
             #if DEBUG && canImport(Darwin)
             shell.merge = Launch.value("-merge").flatMap { try? JSONDecoder().decode(JoinStep.Merge.self, from: Data($0.utf8)) }
+            if Launch.turns > 0 { Task { await Shoot.turns(Launch.turns) } }
+            if let next = Launch.then { Task { try? await Task.sleep(for: .seconds(3)); shell.go(next.name, next.params) } }
             #endif
         }
     }

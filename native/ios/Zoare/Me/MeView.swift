@@ -5,10 +5,8 @@ struct MeView: View {
     @State private var line: Ask?
     var body: some View {
         Load("me") { (m: Me) in MeBody(m: m) }
-            .toolbar {
-                LogoItem()
-                ToolbarItem(placement: .topBarTrailing) { Button { line = Self.ask } label: { Image(systemName: "message") }.accessibilityLabel("用 LINE 問我們") }
-            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { line = Self.ask } label: { Image(systemName: "message") }.accessibilityLabel("用 LINE 問我們") } }
+            .logoTop()
             .sheet(item: $line) { LineSheet(ask: $0) }
     }
     static let ask = Ask(title: "用 LINE 找我們", lead: "訂單、商品、運費都可以問。", message: "你好，我想問：", zone: "")

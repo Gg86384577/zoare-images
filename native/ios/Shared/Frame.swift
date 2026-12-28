@@ -15,14 +15,8 @@ struct Stack: View {
     }
 }
 extension Shell {
-    /// 下面那排分頁選到哪。再點一次同一個：回到那一區的第一頁；已經在第一頁了，就滑回最上面（.rises 看著它）
-    var picked: Binding<String> {
-        Binding(get: { self.tab }, set: { next in
-            if next == self.tab { if (self.paths[next] ?? []).isEmpty { self.rise[next, default: 0] += 1 } else { self.paths[next] = [] } }
-            self.tab = next
-            self.tellPlace()
-        })
-    }
+    /// 下面那排分頁選到哪
+    var picked: Binding<String> { Binding(get: { self.tab }, set: { self.tabbed($0) }) }
     /// 人在哪一個分頁、是不是在那一區的第一頁（分頁列什麼時候要攤開）
     var spot: String { "\(tab) \((paths[tab] ?? []).isEmpty)" }
 }

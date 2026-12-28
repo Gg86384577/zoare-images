@@ -222,6 +222,24 @@ home() {
   xcrun simctl spawn "$SIM" log show --style compact --last 12m --predicate 'process == "QBIWidgets" OR process == "ZoareWidgets" OR (process == "chronod" AND eventMessage CONTAINS "tw.zoare" AND messageType >= 16)' 2>/dev/null | tail -30 | cut -c1-300
 }
 [ "$PART" != 連線 ] && [[ "桌面" =~ ${ONLY:-^$} ]] && [ -d ios/build/dd/Build/Products/Debug-iphonesimulator/QBI.app ] && home
+# 「去看看」走的那一條路，app 自己來回 40 次（Shared/Shoot.swift 的 turns）；關掉動畫的手機再 40 次。到了幾次、分頁列有沒有把人送回去，在最後「換分頁」那一段
+turns() {
+  local ear t still
+  APP=tw.zoare.mall; xcrun simctl install "$SIM" ios/build/dd/Build/Products/Debug-iphonesimulator/ZOARE.app || { BAD=1; return 0; }
+  start ""; sleep 2
+  for still in false true; do
+    xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool $still </dev/null
+    xcrun simctl spawn "$SIM" notifyutil -1 tw.zoare.turned >/dev/null 2>&1 </dev/null & ear=$!
+    start "-signed -turns 40"
+    for ((t = 0; t < 420; t++)); do kill -0 $ear 2>/dev/null || break; sleep 1; done
+    kill $ear 2>/dev/null && { echo "來回：七分鐘還沒走完"; BAD=1; }
+    # 從購物車去結帳的那一下，連拍十張：返回鍵的後面不能閃一塊方的
+    start "-signed -do '[[\"cartAdd\",{\"id\":\"p031\",\"qty\":21}]]' -screen cart -then '[\"checkout\",{\"line\":\"jp\"}]'"; sleep 2
+    for t in 1 2 3 4 5 6 7 8 9 10; do snap "turn-$still-$t"; done
+  done
+  xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool false </dev/null
+}
+[ "$PART" != 連線 ] && [[ "來回" =~ ${ONLY:-^$} ]] && turns
 # 真的連上伺服器走一趟。app 只肯連加密的網址，所以自己做一張憑證，只裝進模擬器；app 本身什麼都不用改
 live() {
   local d=ios/build/live built=ios/build/dd/Build/Products/Debug-iphonesimulator web t small
@@ -287,6 +305,13 @@ echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +
 echo "打開花多久（毫秒，中間那次／最慢那次）："
 for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
 grep -q "卡在：" "$LOG" && { echo "按了沒反應的時候，app 說："; grep "卡在：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:]+)[^ ]* .*卡在：/  \1  /' | cut -c1-260 | head -160; }
+moves() { grep "換頁：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*換頁：/  \1  /; s/ [0-9]+MB [0-9]+$//' | cut -c1-110; }
+if [ "$PART" != 連線 ] && [[ "來回" =~ ${ONLY:-^$} ]]; then
+  moves | grep -E "自己來回|沒有到購物車" | head -90
+  [ "$(moves | grep -c "自己來回 40 次，到了 40 次")" = 2 ] || { echo "來回：不是每一次都到得了購物車"; BAD=1; }
+  echo "分頁列把人送回去 $(moves | grep -c "再叫它去一次") 次："; moves | grep -B4 -A1 "再叫它去一次" | head -150
+fi
+[ "$PART" = 連線 ] && { echo "換分頁、跳出來的提示（照時間）："; moves | tail -330; }
 grep -q "手指：" "$LOG" && { echo "app 收到的手指，一共 $(grep -c "手指：按下" "$LOG") 次，最後幾次："; grep "手指：" "$LOG" | tail -40 | sed -E 's/^[^ ]+ ([0-9:.]+) .*手指：/\1 /; s/ [0-9]+MB [0-9]+$//' | cut -c1-60 | tr '\n' '|'; echo; }
 echo "比較慢的（一件一件，照時間）："
 grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150

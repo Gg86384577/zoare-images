@@ -9,6 +9,7 @@ struct Opening: Decodable { struct Go: Decodable { var route: String?, params: A
 struct Transaction { var disablesAnimations = false }
 func withTransaction(_ t: Transaction, _ run: () -> Void) { run() }
 func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+enum Watch { static func mark(_ what: String) {} }
 
 /// 假的大腦：連結寫什麼就去哪。slow＝這一個連結要想比較久
 @MainActor final class Brain {
@@ -29,6 +30,8 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
     var tab: String
     var paths: [String: [Route]] = [:]
     var parcel: [String: Args] = [:]
+    var rise: [String: Int] = [:]
+    @ObservationIgnored var moved: Arrive.Move?
     let roots: Set<String>, home: String, brain = Brain()
     var badges: [String: Int] = [:]
     static let hidden = -1
@@ -101,6 +104,15 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         got.append(["藏起來的分頁"] + out)
         let v = app(); v.badges = ["mall": Shell.hidden]; v.brain.tabs = ["mall": 0]; await into(v, "mall", ["tab": "x"])          // 剛剛才能開商城，手機上還不知道
         got.append(["剛長出來的分頁", v.seen, v.parcel["mall"] == nil ? "沒帶東西" : "帶著東西"])
+    }
+    // 商品頁按「去看看」：分頁列馬上又說人還在逛逛（說兩次也一樣）→ 還是到得了購物車，商品頁留著。
+    // 過一會兒他自己按「逛逛」→ 回得去，跟平常一樣；剛換過去就按別的分頁 → 去他按的那一個；再按一次同一個 → 回第一頁、滑回最上面
+    do {
+        let s = app("browse"); await into(s, "product", ["id": "p1"]); s.toTab("cart"); s.tabbed("browse"); await nap(120); var out = [s.seen]
+        s.tab = "browse"; s.toTab("cart"); s.tabbed("browse"); await nap(90); s.tabbed("browse"); await nap(120); out.append(s.seen)
+        await nap(900); s.tabbed("browse"); await nap(120); out.append(s.seen); s.tabbed("browse"); out.append(s.seen); s.tabbed("browse"); out.append("滑回上面 \(s.rise["browse"] ?? 0) 次")
+        s.toTab("cart"); s.tabbed("me"); await nap(120); out.append(s.seen); s.tabbed("browse"); await nap(120); out.append(s.seen)
+        got.append(["去看看"] + out)
     }
     return got
 }

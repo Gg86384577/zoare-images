@@ -107,7 +107,7 @@ import XCTest
         pause(2); snap("\(mark)-product")
         guard pick(), tap("加入", on: true) else { return lost("「\(zone)」放不進購物車") }
         clear(mark)
-        if !tap("去看看", most: 5, loud: false) { root(); tab("購物車") }
+        if tap("去看看", most: 5, loud: false) { if !see("訂購單") { _ = lost("「\(zone)」按了「去看看」，沒有到購物車") } } else { root(); tab("購物車") }
         pause(1.5); snap("\(mark)-cart")
         guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
         pause(1); snap("\(mark)-checkout")          // 換頁的動畫走完才拍：購物車的 logo 換成返回鍵，那一瞬間圓的後面會有一塊方的
@@ -148,13 +148,14 @@ import XCTest
         pause(1); snap("jp-cancelled")
     }
     /// 女裝：表裡第一格按兩下（藍・S，加 1 件）；只有一種尺寸、一個顏色的沒有表，按加號。還沒選就按下面那顆，要帶到選的地方
-    private func look() -> Bool {
+    private func look() -> Bool { look(quiet: false) }
+    private func look(quiet: Bool) -> Bool {
         let bar = button("先選")
-        if bar.waitForExistence(timeout: 6), hit(bar) { pause(1); snap("women-ask") } else { _ = lost("女裝商品頁下面沒有「先選…」") }
+        if bar.waitForExistence(timeout: 6), hit(bar) { pause(1); if !quiet { snap("women-ask") } } else { _ = lost("女裝商品頁下面沒有「先選…」") }
         for _ in 0..<8 {
             let cell = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，加 1 件"])).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 110 && $0.frame.maxY < tall - 150 }
             if let cell, rest(cell), let f = at(cell) {
-                say("按兩下：\(cell.label)"); touch(f.midX, f.midY); pause(0.5); touch(f.midX, f.midY); pause(0.8); snap("women-picked")
+                say("按兩下：\(cell.label)"); touch(f.midX, f.midY); pause(0.5); touch(f.midX, f.midY); pause(0.8); if !quiet { snap("women-picked") }
                 return see("加入（2 件）", 5) || lost("按了兩下，下面不是「加入（2 件）」")
             }
             if app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，數量"])).firstMatch.exists { return proxy() && proxy() }
@@ -184,17 +185,18 @@ import XCTest
         slide(); slide(); pause(0.5); snap("me-2")
         tab("我的商城"); pause(1.5); snap("mall")
     }
-    /// 從商品頁按「去看看」到購物車、再回來，連著六次。有兩趟走到這裡，之後按什麼都沒反應：是模擬手機收不到手指（app 重開也一樣），所以多走幾次，看它還會不會
+    /// 從商品頁按「去看看」到購物車、再回來，連著十次，批發、女裝輪流。有兩趟走到這裡，之後按什麼都沒反應：是模擬手機收不到手指（app 重開也一樣）；
+    /// 有一趟是手指到了、提示也收了，人還在商品頁（Shell.tabbed）。所以多走幾次，看它們還會不會
     private func turns() {
         var ok = 0
-        for i in 1...6 {
-            guard tab("逛逛"), tap("IP批發"), let c = card() else { _ = lost("來回第 \(i) 次：逛逛沒有商品"); break }
+        for i in 1...10 {
+            guard tab("逛逛"), tap(i % 2 == 0 ? "女裝批發" : "IP批發"), let c = card() else { _ = lost("來回第 \(i) 次：逛逛沒有商品"); break }
             hit(c); pause(1.5)
-            guard tap("加入", on: true), tap("去看看", most: 10) else { break }
+            guard i % 2 == 1 || look(quiet: true), tap("加入", on: true), tap("去看看", most: 10) else { break }
             guard see("訂購單", 8) else { _ = lost("來回第 \(i) 次：按了「去看看」，沒有到購物車"); break }
             ok += 1
         }
-        say("商品頁和購物車來回：六次裡面到了 \(ok) 次")
+        say("商品頁和購物車來回：十次裡面到了 \(ok) 次")
     }
     /// 整個關掉再打開：不用再登入，單都還在
     private func again() -> Bool {

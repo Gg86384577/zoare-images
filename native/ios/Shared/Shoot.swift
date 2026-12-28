@@ -65,6 +65,27 @@ import UIKit
         for g in v.gestureRecognizers ?? [] where g.state == .began || g.state == .changed { note("手勢 \(name(g)) 還沒放開，在 \(name(v))") }
         v.subviews.forEach { held($0) }
     }
+    /// `-turns 40`：自己在商品頁和購物車之間來回這麼多次，走的就是按「去看看」那一條路。有一趟按了，提示收了，人還在商品頁（Shell.tabbed）：
+    /// 十次才遇到一次，所以讓它自己多走幾次。有幾次故意在換過去的那一下讓畫面卡住，跟很忙的手機一樣。做完喊一聲 `tw.zoare.turned`
+    static func turns(_ n: Int) async {
+        guard let s = Shell.current else { return }
+        func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+        var ok = 0
+        for i in 1...n {
+            let women = i % 2 == 0
+            s.toTab("browse"); await nap(900)
+            s.go(women ? "wproduct" : "product", ["id": .str(women ? "w01" : "p031")]); await nap(1200)
+            down(); await nap(500)
+            s.say("來回第 \(i) 次", icon: "cart", action: "去看看") { s.toTab("cart", ["line": .str(women ? "women" : "jp")]) }
+            await nap(500)
+            if let t = s.toast { s.tapToast(t) }
+            if i % 4 > 1 { await nap(16 * (i % 3)); usleep(i % 4 == 2 ? 120_000 : 350_000) }
+            await nap(1900)
+            if s.tab == "cart" { ok += 1 } else { Watch.mark("換頁：來回第 \(i) 次沒有到購物車，在 \(s.tab)") }
+        }
+        Watch.mark("換頁：自己來回 \(n) 次，到了 \(ok) 次")
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("tw.zoare.turned" as CFString), nil, nil, true)
+    }
     static func down() {
         guard let s = page() else { return }
         let inset = s.adjustedContentInset, most = max(0, s.contentSize.height + inset.bottom - s.bounds.height)
