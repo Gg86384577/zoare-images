@@ -2,22 +2,28 @@ import SwiftUI
 
 // 從店裡打開的面板：商品介紹 → 填資料 → 訂單送出了，還有問補貨。穿這家店的衣服：底色、字、框線都一樣
 
-/// 面板的架子。foot 固定在最下面
+/// 面板的架子。foot 固定在最下面。fit＝整張要多高（標題＋內容＋按鈕）：內容短的那幾步，面板就只升到那麼高
 struct StorePanel<C: View, F: View>: View {
     let title: String, sk: Skin
     var back: (() -> Void)?
+    var fit: ((CGFloat) -> Void)?
     @ViewBuilder let content: C
     @ViewBuilder let foot: F
     @Environment(Shell.self) private var shell
     @Environment(\.dismiss) private var dismiss
+    /// 標題、內容、按鈕各多高
+    @State private var parts: [CGFloat] = [0, 0, 0]
+    private func note(_ i: Int, _ h: CGFloat) { parts[i] = h; if !parts.contains(0) { fit?(parts.reduce(0, +)) } }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) { content }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { note(1, $0) }
         }
         .scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .top, spacing: 0) { head }
+        .safeAreaInset(edge: .top, spacing: 0) { head.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { note(0, $0) } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            foot.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).background { sk.sheet.ignoresSafeArea() }.overlay(alignment: .top) { if sk.id != "mini" { Rectangle().fill(sk.ink).frame(height: 1) } }
+            foot.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { note(2, $0) }
+                .background { sk.sheet.ignoresSafeArea() }.overlay(alignment: .top) { if sk.id != "mini" { Rectangle().fill(sk.ink).frame(height: 1) } }
         }
         .foregroundStyle(sk.ink).tint(sk.ink).overlay(alignment: .bottom) { ToastView(up: 78).animation(.slap, value: shell.toast) }.hant()
     }
@@ -97,15 +103,18 @@ struct BuySheet: View {
     @State private var order: StoreSent.One?
     @State private var said = ""
     @State private var busy = false
+    /// 送出了、問補貨、找不到這一款：內容不多，面板跟內容一樣高（跟定案的網頁一樣）。0＝拉滿
+    @State private var tall: CGFloat = 0
     @FocusState private var typing: String?
 
     var body: some View {
         Load("storeItem", ["id": .str(buy.id)]) { (m: StoreItem) in
-            if let it = m.it { steps(it) } else { StorePanel(title: "商品介紹", sk: sk) { Text(m.gone ?? "").shopText(sk, 16, 25.6) } foot: { StoreGo(text: "好", sk: sk) { dismiss() } } }
+            if let it = m.it { steps(it) } else { StorePanel(title: "商品介紹", sk: sk, fit: grow) { Text(m.gone ?? "").shopText(sk, 16, 25.6) } foot: { StoreGo(text: "好", sk: sk) { dismiss() } } }
         }
-        .presentationBackground { sk.sheet }.presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(sk.id == "mini" ? 28 : 20)
+        .presentationBackground { sk.sheet }.presentationDetents([tall > 0 ? .height(tall) : buy.ask ? .height(420) : .large]).presentationDragIndicator(.visible).presentationCornerRadius(sk.id == "mini" ? 28 : 20)
         .folds(stay: step == .form)
     }
+    private func grow(_ h: CGFloat) { if abs(h - tall) > 0.5 { withAnimation(.glide) { tall = h } } }
     @ViewBuilder private func steps(_ it: StoreItem.It) -> some View {
         let now = step ?? (buy.ask ? .ask : .item)
         ZStack {
@@ -124,8 +133,8 @@ struct BuySheet: View {
         guard let to = Launch.value("-buy"), step == nil else { return }
         for k in it.kinds { picked[k.label] = k.options.first }
         if to == "ask" { step = .ask; return }
-        next(it)
-        if to == "done" { try? await Task.sleep(for: .seconds(1.5)); how = it.ways.first?.id ?? ""; send(it) }
+        await meet()
+        if to == "done" { how = it.ways.first?.id ?? ""; send(it) } else { step = .form }
     }
 
     // MARK: 商品介紹
@@ -172,11 +181,10 @@ struct BuySheet: View {
     private func next(_ it: StoreItem.It) {
         if let k = it.kinds.first(where: { pick($0).isEmpty }) { withAnimation { miss = k.label }; shell.say("先選\(k.label)", icon: "tag"); return }
         if how.isEmpty, it.ways.count == 1 { how = it.ways[0].id }
-        Task {
-            if who.isEmpty, contact.isEmpty, let g = await shell.act("storeGuest", as: Guest.self) { who = g.name; contact = g.contact }
-            step = .form
-        }
+        Task { await meet(); step = .form }
     }
+    /// 示範的時候先把名字、聯絡方式填好
+    private func meet() async { if who.isEmpty, contact.isEmpty, let g = await shell.act("storeGuest", as: Guest.self) { who = g.name; contact = g.contact } }
     /// 衣服的尺寸：只列買得到的。欄多的時候數字小一點，一整張一樣大
     private func chart(_ c: StoreItem.Chart) -> some View {
         let big: CGFloat = c.cols.count <= 3 ? 19 : c.cols.count == 4 ? 17 : c.cols.count == 5 ? 15 : 13
@@ -272,7 +280,7 @@ struct BuySheet: View {
 
     @ViewBuilder private func done(_ it: StoreItem.It) -> some View {
         if let o = order {
-            StorePanel(title: "訂單送出了", sk: sk) {
+            StorePanel(title: "訂單送出了", sk: sk, fit: grow) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(said).leaded(15, 24.75)
                     bill([("訂單編號", o.id), ("\(o.name)\(o.pick.isEmpty ? "" : "（\(o.pick)）") × \(o.qty)", nt(o.total))] + (o.how.isEmpty ? [] : [(o.how, o.fee > 0 ? nt(o.fee) : "免運費")]), sum: o.sum)
@@ -287,7 +295,7 @@ struct BuySheet: View {
     // MARK: 問補貨
 
     private func ask(_ it: StoreItem.It) -> some View {
-        StorePanel(title: "問什麼時候補貨", sk: sk) {
+        StorePanel(title: "問什麼時候補貨", sk: sk, fit: grow) {
             Text("複製下面這段話，到 LINE 貼給店家。").shopText(sk, 15, 24)
             Text(it.ask).leaded(15, 25.5).textSelection(.enabled).padding(16).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(sk.ink.opacity(0.055)) }
             if it.lineId.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: "你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。", sk: sk, hot: true) } else { StoreLine(label: "LINE ID", id: it.lineId, sk: sk) }

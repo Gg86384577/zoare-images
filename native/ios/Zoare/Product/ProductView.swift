@@ -170,7 +170,7 @@ private struct FamilyShelf: View {
     private var name: String { "\(f.title)，共 \(f.n) 款" }
     var body: some View {
         Passage(title: "同款其他款", sub: name, more: f.items.count > 12 ? "看全部" : nil, go: { all = true }) {
-            ScrollView(.horizontal) { HStack(alignment: .top, spacing: 12) { ForEach(near) { one($0).frame(width: 104).id($0.id) } }.scrollTargetLayout() }
+            ScrollView(.horizontal) { HStack(alignment: .top, spacing: 12) { ForEach(near) { one($0).frame(width: 104).fixedSize(horizontal: false, vertical: true).id($0.id) } }.scrollTargetLayout() }
                 .scrollPosition(id: $spot, anchor: .leading).scrollIndicators(.hidden).contentMargins(.horizontal, Gap.side, for: .scrollContent).padding(.horizontal, -Gap.side)
         }
         .sheet(isPresented: $all) { Sheet(title: name) { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3), spacing: 16) { ForEach(f.items) { one($0) } } } }

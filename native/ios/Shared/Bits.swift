@@ -173,7 +173,7 @@ struct SpecRow<V: View>: View {
     @ViewBuilder private var key: some View { if Here.mall { Text(k).leaded(13, 19.5) } else { Text(k).font(.note) } }
 }
 
-/// 跳出來的一句話：玻璃膠囊，可以帶一顆按鈕，往下滑就收掉
+/// 跳出來的一句話：可以帶一顆按鈕，往下滑就收掉
 struct ToastView: View {
     var up: CGFloat?                   // 離下面多高。沒寫＝在分頁列上面；那一頁下面有一條按鈕，就停在那條上面
     @Environment(Shell.self) private var shell
@@ -189,6 +189,25 @@ struct ToastView: View {
     }
     @ViewBuilder private var said: some View {
         if let t = shell.toast {
+            look(t)
+            .offset(y: pull).padding(.horizontal, Here.mall ? 14 : 24).padding(.bottom, low)
+            .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
+            .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
+            .id(t.id)
+            .task(id: t.id) { try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
+        }
+    }
+    /// 商城照定案的網頁：一張玻璃卡，左邊一塊黑底的圖示；調度台是一顆玻璃膠囊
+    @ViewBuilder private func look(_ t: Toast) -> some View {
+        if Here.mall {
+            HStack(spacing: 11) {
+                Image(systemName: Icon.line(t.icon)).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.paper).frame(width: 36, height: 36).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ink) }
+                Text(t.text).leaded(14, 19.6, .semibold).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+                if let a = t.action { UnderLink(a, size: 14, weight: .bold, line: .ink) { shell.tapToast(t) }.padding(.horizontal, 12) }
+            }
+            .foregroundStyle(Color.ink).padding(.leading, 7).padding(.trailing, t.action == nil ? 16 : 6).padding(.vertical, t.action == nil ? 7 : 3)
+            .glass(RoundedRectangle(cornerRadius: 18, style: .continuous), tint: .white.opacity(0.9))
+        } else {
             HStack(spacing: 10) {
                 Image(systemName: Icon.name(t.icon)).font(.system(size: 15, weight: .bold))
                 Text(t.text).font(.subheadline.weight(.semibold)).lineLimit(3)
@@ -196,11 +215,6 @@ struct ToastView: View {
             }
             .padding(.horizontal, 18).padding(.vertical, t.action == nil ? 13 : 3)
             .glass(Capsule())
-            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, low)
-            .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
-            .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
-            .id(t.id)
-            .task(id: t.id) { try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
         }
     }
 }
@@ -214,6 +228,8 @@ enum Icon {
                               "bolt": "bolt.fill", "layers": "square.stack.3d.up.fill", "folder": "folder.fill", "play": "play.fill", "calendar": "calendar", "shield": "checkmark.shield.fill", "lock": "lock.fill", "book": "book.fill", "chart": "chart.bar.fill", "target": "target", "grid": "square.grid.2x2.fill", "bell": "bell.fill", "mic": "mic.fill", "minus": "minus", "inbox": "tray.fill", "card": "creditcard.fill", "dice": "dice.fill", "arrow-r": "arrow.right", "arrow-ur": "arrow.up.right",
                               "branch": "arrow.triangle.branch", "tree": "point.3.connected.trianglepath.dotted", "bot": "face.smiling.inverse", "radar": "gauge.with.dots.needle.50percent"]
     static func name(_ n: String) -> String { map[n] ?? "info.circle.fill" }
+    /// 線條的那一種：商城跟定案的網頁一樣用線條圖（打勾就是一個勾，外面沒有圈）
+    static func line(_ n: String) -> String { n == "check" ? "checkmark" : name(n).replacingOccurrences(of: ".fill", with: "") }
 }
 
 /// 加入購物車：商品從畫面中間飛進下面的購物車，愈飛愈小

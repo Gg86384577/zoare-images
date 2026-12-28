@@ -235,7 +235,7 @@ private struct MiniCard: View {
     let card: Card, spot: String
     private var proxy: Bool { card.line == "daigou" }
     var body: some View {
-        if card.line == "women" { DressCard(card: card, spot: spot, mini: true).frame(width: 148) } else {
+        if card.line == "women" { DressCard(card: card, spot: spot, mini: true).frame(width: 148).fixedSize(horizontal: false, vertical: true) } else {
             CardLink(card: card, spot: spot) {
                 VStack(alignment: .leading, spacing: 0) {
                     WareTile(card: card, spot: spot)
@@ -248,7 +248,7 @@ private struct MiniCard: View {
                         if !proxy { Text(card.badge.t).leaded(13, 19).foregroundStyle(Color.soft).lineLimit(1).padding(.top, 3) }
                     }
                 }
-                .frame(width: proxy ? 172 : 140, alignment: .leading)
+                .frame(width: proxy ? 172 : 140, alignment: .leading).fixedSize(horizontal: false, vertical: true)          // 橫著滑的這一排會照最高的那張給高度，差零點幾就把那張的品名擠成一行
             }
         }
     }

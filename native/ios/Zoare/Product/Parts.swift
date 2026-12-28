@@ -303,7 +303,7 @@ struct IconSteps: View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                 VStack(spacing: 3) {
-                    Image(systemName: Icon.name(s.icon)).font(.system(size: 13, weight: .medium)).frame(width: 28, height: 28).background { Circle().fill(Color.shelf) }.padding(.bottom, 5)
+                    Image(systemName: Icon.line(s.icon)).font(.system(size: 13, weight: .medium)).frame(width: 28, height: 28).background { Circle().fill(Color.shelf) }.padding(.bottom, 5)
                     Text(s.label).leaded(12, 16.8, .bold)
                     Text(s.note).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2)
                 }

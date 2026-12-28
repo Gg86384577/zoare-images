@@ -28,6 +28,9 @@ import tw.zoare.mall.brain.*
 //   SAY=1 java …＝每按一下都印出來：按在哪裡、按完到了哪一頁
 
 class Off(text: String) : Exception(text)
+private val RISE = intArrayOf(1, 17, 3, 8, 2, 5, 12)
+/** -Dkeys=3＝鍵盤每次都分 3 格升上來 */
+private var STEPS: Int? = System.getProperty("keys")?.toIntOrNull()
 /** 畫面的那一條執行緒（安卓的主執行緒也是這樣一件一件排） */
 private object Hand : CoroutineDispatcher() { override fun dispatch(context: CoroutineContext, block: Runnable) = SwingUtilities.invokeLater(block); override fun isDispatchNeeded(context: CoroutineContext) = !SwingUtilities.isEventDispatchThread() }
 
@@ -37,9 +40,16 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
     var edges by mutableStateOf(Edges(47.dp, 24.dp))
     private fun writing(): SemanticsNode? = t.onAllNodes(SemanticsMatcher("正在打字") { it.config.contains(SemanticsActions.SetText) && it.config.getOrNull(SemanticsProperties.Focused) == true && it.layoutInfo.isPlaced }).fetchSemanticsNodes(false).lastOrNull()
     private val low: Float get() = (H - edges.keys.value) * K
+    /** 鍵盤跟真的手機一樣一格一格升上來：頁面自己在捲的時候，下面還在往上擋。手機快、慢，格數不一樣，每一次換一種 */
+    private fun rise(to: androidx.compose.ui.unit.Dp) {
+        val from = edges.keys; val n = STEPS ?: RISE[turn++ % RISE.size]; t.mainClock.autoAdvance = false
+        for (i in 1..n) { val k = 1 - i / n.toFloat(); val at = from + (to - from) * (1 - k * k); t.runOnUiThread { edges = edges.copy(keys = at) }; t.mainClock.advanceTimeByFrame() }
+        t.mainClock.autoAdvance = true; t.waitForIdle()
+    }
+    private var turn = 0
     /** 按完、打完字之後：該升起來的鍵盤升起來、該收的收，然後看打字的那一格有沒有被擋住 */
     private fun settle() {
-        t.waitForIdle(); val want = if (writing() != null) 300.dp else 0.dp; if (want != edges.keys) { t.runOnUiThread { edges = edges.copy(keys = want) }; t.waitForIdle() }
+        t.waitForIdle(); val want = if (writing() != null) 300.dp else 0.dp; if (want != edges.keys) { rise(want); if (want.value > 0) t.mainClock.advanceTimeBy(420); t.waitForIdle() }
         val n = writing() ?: return; val b = n.unclippedBounds(); if (b.bottom - minOf(b.height, 40 * K) < 47 * K || b.top + minOf(b.height, 40 * K) > low + 1) throw Off("正在打字的「${words(n).firstOrNull()}」看不到，在 ${(b.top / K).toInt()}～${(b.bottom / K).toInt()}，鍵盤上面只到 ${(low / K).toInt()}")
     }
     private fun words(n: SemanticsNode): List<String> = ((n.config.getOrNull(SemanticsProperties.ContentDescription) ?: emptyList()) + (n.config.getOrNull(SemanticsProperties.Text)?.map { it.text } ?: emptyList()) + listOfNotNull(n.config.getOrNull(SemanticsProperties.EditableText)?.text)).map(::bare)
@@ -102,6 +112,17 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
         t.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; settle(); if (loud) println("      → ${shell.path.lastOrNull()?.name ?: shell.tab}，鍵盤 ${edges.keys}，跳出來的字：${shell.toast?.text}")
     }
     fun type(label: String, text: String, nth: Int = 0) { bring(node(label, nth, true)); val n = node(label, nth, true); val set = n.config.getOrNull(SemanticsActions.SetText)?.action ?: throw Off("「$label」不是可以打字的"); touch(n.unclippedBounds().center, label); t.runOnUiThread { set(androidx.compose.ui.text.AnnotatedString(text)) }; settle() }
+    /** 先把這一格捲到螢幕偏下面的地方（k＝離最上面幾成），再用手指按進去：鍵盤升上來一定會擋到它，頁面要自己把它帶上來 */
+    fun sink(label: String, k: Float) { place(label, H * K * k); touch(node(label, 0, true).unclippedBounds().center, label) }
+    /** 鍵盤還開著（矮的那種，例如數字鍵盤），這一格的下面被下面那條切到 cut；按看得到的上半格進去打字，鍵盤再升到平常那麼高 */
+    fun slip(label: String, cut: Float) {
+        hush(); t.runOnUiThread { edges = edges.copy(keys = 170.dp) }; t.waitForIdle(); val end = roll(label).let { box(it).bottom }; place(label, end + cut * K); val b = node(label, 0, true).unclippedBounds()
+        if (kotlin.math.abs(b.bottom - end - cut * K) > 2) throw Off("「$label」捲不到那個位置，這一次測不到"); touch(Offset(b.center.x, minOf(b.center.y, end - 4 * K)), label); if (writing() == null) throw Off("「$label」沒有按進去，這一次測不到")
+    }
+    /** 裝著這一格、可以上下捲的那一塊 */
+    private fun roll(label: String): SemanticsNode { var up: SemanticsNode? = node(label, 0, true).parent; while (up != null && !(up.config.contains(SemanticsActions.ScrollBy) && up.config.contains(SemanticsProperties.VerticalScrollAxisRange))) up = up.parent; return up ?: throw Off("「$label」那一頁不能捲") }
+    /** 把這一格的下緣捲到離最上面 y 的地方 */
+    private fun place(label: String, y: Float) { val by = roll(label).config[SemanticsActions.ScrollBy].action ?: return; t.runOnUiThread { by(0f, node(label, 0, true).unclippedBounds().bottom - y) }; t.waitForIdle() }
     /** 按鍵盤上的「完成」，或往下撥收起來 */
     fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; pass(400); if (writing() != null) throw Off("鍵盤收起來了，游標還留在格子裡") }
     /** 照片存起來（出錯的時候看） */
@@ -157,6 +178,13 @@ internal val TRIPS = listOf(
         tap("複製金額"); check(desk.copied.last().all(Char::isDigit), "複製的金額不是數字：${desk.copied.last()}")
         type("後五碼，五個數字", "123"); tap("回報付款"); see("五"); check(!has("核對中"), "後五碼沒打完也回報了"); type("後五碼，五個數字", "12345"); tap("回報付款"); see("後五碼", "核對中"); see("付好了", "已付金額", secs = 30)          // 示範的店過幾秒就會確認收到
         tap("看訂單"); see("進度紀錄", "買了什麼", "有問題？用 LINE 問我們"); check(shell.path.last().name == "order", "沒有到訂單頁")
+    },
+    // 鍵盤升上來，正在打字的那一格一定要看得到：不管它原本在哪、手機快還是慢（鍵盤分幾格升上來）
+    Trip("打字的格子不會被鍵盤蓋住") {
+        login(); add("p079", 2); go("checkout", "line" to "jp"); see("取貨門市"); var bad = 0
+        for (k in listOf(0.66f, 0.72f, 0.78f)) for (f in listOf("收件人", "手機", "7-11 取貨門市", "備註（選填）")) for (n in listOf(1, 2, 3, 4, 6, 9, 13, 17)) { STEPS = n; try { sink(f, k); hush() } catch (e: Off) { if (bad++ < 12) println("   ✗ $k、分 $n 格：${e.message?.take(90)}"); hush() } }
+        for (cut in listOf(4f, 12f, 22f)) for (f in listOf("手機", "7-11 取貨門市", "備註（選填）")) for (n in listOf(1, 4, 13)) { STEPS = n; try { slip(f, cut); hush() } catch (e: Off) { if (bad++ < 12) println("   ✗ 切到 $cut、分 $n 格：${e.message?.take(90)}"); hush() } }
+        STEPS = null; check(bad == 0, "123 次裡面有 $bad 次被擋住")
     },
     // 按得比大腦回得快：加的要是手指最後按到的數量；兩款接著按，先按的那一款不能不見
     Trip("手機很忙的時候連按") {
