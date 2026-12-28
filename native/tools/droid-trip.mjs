@@ -113,15 +113,20 @@ await part("從下載頁下載、安裝", () => {
   const yes = /^(仍要下載|仍然下載|下載|繼續下載|確定|Download anyway|OK)$/, open = /^(開啟|打開|Open)$/;
   x = sysSee(new RegExp(`${yes.source}|${open.source}`), 40); snap("get-1-sure"); told("按了下載"); if (yes.test(x.text)) { press(x.x, x.y); sleep(1500); }
   x = sysSee(open, 120); snap("get-2-done"); told("下載好了"); press(x.x, x.y); sleep(2500);
-  // 有的手機馬上問要不要裝；有的先打開「下載」清單，要再按一次那個檔案（清單上面也有一個「設定」，那個不是）
-  for (let end = Date.now() + 60000, list = 0; ;) {
-    const web = /chrome/.test(top()), file = web && (asks = sys()).find((k) => /^zoare-[\d.]+\.apk$/.test(k.text)); if (!web) { x = (asks = sys()).find((k) => /^(設定|安裝|Settings|Install)$/.test(k.text)); if (x) break; }
-    if (file && list < 3) { if (!list++) { snap("get-3-list"); told("打開的是下載清單，再按一次檔案"); } press(file.x, file.y); sleep(2500); continue; }
-    if (Date.now() > end) throw new Error(`按了檔案，手機沒有問要不要裝。最上面是 ${top()}，寫的是：${asks.map((k) => k.text).join("｜").slice(0, 600)}`); sleep(500);
-  }
-  snap("get-3-from"); told("打開安裝檔");
+  // 有的手機馬上問要不要裝；有的先打開「下載」清單，要再按一次那個檔案（清單上面也有一個「設定」，那個不是）。
+  // 按了檔案，雲端的模擬手機要十幾秒才會問：等 20 秒沒反應才再按，連按會疊好幾個一樣的視窗
+  const ask = () => {
+    for (let end = Date.now() + 75000, at = 0, n = 0; ;) {
+      const web = /chrome/.test(top()); asks = sys(); const yes = !web && asks.find((k) => /^(設定|安裝|Settings|Install)$/.test(k.text)); if (yes) { if (n) say(`   按檔案 ${n} 次，${((Date.now() - at) / 1000).toFixed(0)} 秒後跳出來`); return yes; }
+      const file = web && asks.find((k) => /^zoare-[\d.]+\.apk$/.test(k.text)); if (file && n < 3 && Date.now() - at > 20000) { if (!n++) { snap("get-3-list"); told("打開的是下載清單，再按一次檔案"); } press(file.x, file.y); at = Date.now(); }
+      if (Date.now() > end) throw new Error(`按了檔案，手機沒有問要不要裝。最上面是 ${top()}，寫的是：${asks.map((k) => k.text).join("｜").slice(0, 600)}`); sleep(700);
+    }
+  };
+  x = ask(); snap("get-3-from"); told("打開安裝檔");
   if (/設定|Settings/.test(x.text)) {
-    press(x.x, x.y); sleep(2000); const row = sysSee(/^(允許這個來源|Allow from this source)/, 20); snap("get-4-switch"); told("設定裡"); press(row.x, row.y); sleep(1500);
+    const from = /^(允許這個來源|Allow from this source)/; let row; press(x.x, x.y); sleep(2000);
+    try { row = sysSee(from, 20); } catch (e) { if (!/chrome/.test(top())) throw e; say("   按了「設定」，那個視窗關掉了、設定沒有打開：跟平常人一樣，再按一次檔案"); x = ask(); told("再打開安裝檔"); press(x.x, x.y); sleep(2000); row = sysSee(from, 30); }
+    snap("get-4-switch"); told("設定裡"); press(row.x, row.y); sleep(1500);
     asks = sys(); snap("get-4-on"); say(`   開關：${asks.filter((k) => k.can).map((k) => `${k.kind} ${k.on ? "開" : "關"}`).join("、") || "手機沒有報"}`); if (asks.some((k) => k.can) && !asks.some((k) => k.on)) throw new Error("按了那一列，開關沒有打開");
     // 有的手機開好以後自己跳出安裝的視窗（要一兩秒），有的要按返回。先等它自己來：太早按返回，剛跳出來的視窗會被關掉
     const ok = /^(安裝|Install)$/; for (const end = Date.now() + 10000; !(x = asks.find((k) => ok.test(k.text))) && Date.now() < end; asks = sys()) sleep(500);
@@ -164,10 +169,10 @@ await part("打好字馬上按返回：只收鍵盤，不離開這一頁", () =>
   tap("去結帳"); see("送出訂單"); const field = (name) => look().find((x) => x.typed !== null && x.text.startsWith(name)); let left = 0, soon = 0, ours = 0, still = 0;
   for (let i = 0; i < 14; i++) {
     const name = ["手機", "7-11 取貨門市"][i % 2], wait = [0, 0.1, 0.25, 0.5, 0.9][i % 5], typed = i < 10; hush(); if (!find("送出訂單")) { tap("去結帳"); see("送出訂單"); }
-    hunt(name); let x = field(name); if (!x) { lost(`第 ${i + 1} 次：看不到「${name}」。畫面上寫的：${now()}`); continue; } const was = notes("返回|");
+    hunt(name); let x = field(name); if (!x) { lost(`第 ${i + 1} 次：看不到「${name}」。畫面上寫的：${now()}`); continue; } const was = notes("返回|只收鍵盤");
     if (typed) { press(x.x, x.y); for (const end = Date.now() + 8000; sleep(300), field(name), keys === H && Date.now() < end;); if (keys === H) { still++; continue; } sleep(700); x = field(name) || x; sh(`input text 1; input keyevent 67; input tap ${x.x} ${x.y}; sleep ${wait}; input keyevent 4`); }
     else sh(`input tap ${x.x} ${x.y}; sleep ${wait}; input keyevent 4`);
-    sleep(1800); ours += Math.max(0, notes("返回|") - was); if (find("送出訂單")) continue; if (typed) { left++; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：「${name}」打好字按返回，整頁關掉了`); } else soon++;
+    sleep(1800); ours += Math.max(0, notes("返回|只收鍵盤") - was); if (find("送出訂單")) continue; if (typed) { left++; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：「${name}」打好字按返回，整頁關掉了`); } else soon++;
   }
   say(`   打好字按返回 10 次：整頁關掉 ${left} 次、鍵盤沒出來沒有測到 ${still} 次；鍵盤才要出來就按 4 次：離開 ${soon} 次。返回直接跑到 app、只收了鍵盤的一共 ${ours} 次`); if (left) lost(`打好字按返回，有 ${left} 次整頁被關掉`);
   hush(); if (!find("送出訂單")) { tap("去結帳"); see("送出訂單"); }
