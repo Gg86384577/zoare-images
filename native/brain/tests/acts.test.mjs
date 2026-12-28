@@ -175,3 +175,11 @@ test("關掉再打開：購物車、會員、愛心都還在；重設示範資�
   assert.ok(cart(r).empty);
   r.off();
 });
+
+test("還沒買過的新客人：「我的」一樣看得到「看每一組」，湊單進度也寫清楚怎麼算；購物車空的那句不會把「代購」拆成兩行", async () => {
+  const p = phone(); await p.boot({}); await p.act("demoLogin", { way: "google" }); await p.boot({});
+  assert.match(p.view("me").all, /看每一組|還有 \d+ 組/);
+  const m = p.view("pools"); assert.equal(m.mineTitle, "你的單在這幾組"); assert.equal(m.mineSub, "付款後才算進進度；還沒付款的先幫你標出來");
+  assert.ok(p.view("cart").empty.text.includes("代\u2060購"), "「代購」兩個字黏在一起");
+  assert.deepEqual(p.errors(), []); p.off();
+});

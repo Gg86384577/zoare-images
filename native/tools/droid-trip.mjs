@@ -120,7 +120,9 @@ await part("從下載頁下載、安裝", () => {
   if (/設定|Settings/.test(x.text)) {
     press(x.x, x.y); sleep(2000); const row = sysSee(/^(允許這個來源|Allow from this source)/, 20); snap("get-4-switch"); told("設定裡"); press(row.x, row.y); sleep(1500);
     asks = sys(); snap("get-4-on"); say(`   開關：${asks.filter((k) => k.can).map((k) => `${k.kind} ${k.on ? "開" : "關"}`).join("、") || "手機沒有報"}`); if (asks.some((k) => k.can) && !asks.some((k) => k.on)) throw new Error("按了那一列，開關沒有打開");
-    if (!asks.some((k) => /^(安裝|Install)$/.test(k.text))) { sh("input keyevent 4"); sleep(1500); } x = sysSee(/^(安裝|Install)$/, 30);          // 有的手機開好自己回去，有的要按返回
+    // 有的手機開好以後自己跳出安裝的視窗（要一兩秒），有的要按返回。先等它自己來：太早按返回，剛跳出來的視窗會被關掉
+    const ok = /^(安裝|Install)$/; for (const end = Date.now() + 10000; !(x = asks.find((k) => ok.test(k.text))) && Date.now() < end; asks = sys()) sleep(500);
+    if (!x) { told("開好以後，十秒沒有自己跳出來，按返回"); sh("input keyevent 4"); sleep(1500); x = sysSee(ok, 30); }
   }
   snap("get-5-install"); told("要不要安裝"); press(x.x, x.y); x = sysSee(open, 180); snap("get-6-installed"); told("裝好了"); press(x.x, x.y);
   until("裝好按「開啟」，沒有打開 app", () => top().startsWith(APP), 30); shut(); sh(`pm clear ${APP}`);
@@ -140,15 +142,18 @@ await part("找商品、放進購物車", () => {
   say(`   加到 NT$${sum()}`); tap("加入（"); see("已加入"); tap(find("去看看") ? "去看看" : "購物車，"); see("可以下單", 15); snap("live-cart");
 });
 await part("鍵盤很快地開開關關，正在打的那格都看得到", () => {
-  tap("去結帳"); see("送出訂單"); const own = () => adb("logcat", "-d", "-b", "main", "-s", "zoare-ui:I").split("\n").filter((l) => l.includes("鍵盤|")).length, was = own(); let up = 0, hid = 0;
+  tap("去結帳"); see("送出訂單"); const own = () => adb("logcat", "-d", "-b", "main", "-s", "zoare-ui:I").split("\n").filter((l) => l.includes("鍵盤|")).length, was = own(); let up = 0, hid = 0, none = 0, shy = 0, left = 0;
   for (let i = 0; i < 15; i++) {          // 打一格，收起來，隔一下下馬上再按同一格
-    const name = ["收件人", "手機", "7-11 取貨門市"][i % 3], wait = [0, 0.06, 0.15, 0.32, 0.7][i % 5], field = () => look().find((x) => x.typed !== null && x.text.startsWith(name));
-    hush(); hunt(name); let x = field(); if (x) { press(x.x, x.y); sleep(1200); x = field(); } if (!x) { lost(`第 ${i + 1} 次：看不到「${name}」`); continue; }
-    sh(`input keyevent 4; sleep ${wait}; input tap ${x.x} ${x.y}`); sleep(1600); x = field(); for (const end = Date.now() + 3000; keys === H && Date.now() < end; x = field()) sleep(300); if (keys === H) continue; up++;
-    for (const end = Date.now() + 3000; x && x.bottom > keys && Date.now() < end; x = field()) sleep(300); if (x && x.bottom > keys) { hid++; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：「${name}」在 ${x.bottom}，鍵盤從 ${keys} 開始`); }
+    const name = ["收件人", "手機", "7-11 取貨門市"][i % 3], wait = [0, 0.06, 0.15, 0.32, 0.7][i % 5], field = () => look().find((x) => x.typed !== null && x.text.startsWith(name)), out = () => { for (const end = Date.now() + 4000; field(), keys === H && Date.now() < end;) sleep(300); return keys < H; };
+    hush(); if (!find("送出訂單")) { left++; tap("去結帳"); see("送出訂單"); }          // 上一次的返回鍵把這一頁也關掉了：再進來
+    // 先開一次、收一次：頁面會捲到看得見這一格的地方，之後開著、收著都在同一個位置。要按的位置等收起來才量，不然收好以後頁面動了，會按到旁邊
+    hunt(name); let x = field(); if (x) { press(x.x, x.y); out(); hush(); x = field(); } if (!x) { lost(`第 ${i + 1} 次：看不到「${name}」。最上面是 ${top()}，畫面上寫的：${now()}`); continue; }
+    const at = x; press(at.x, at.y); if (!out()) { none++; continue; }          // 鍵盤沒有出來就不能按返回，會把這一頁關掉
+    sh(`input keyevent 4; sleep ${wait}; input tap ${at.x} ${at.y}`); sleep(1600); if (!out()) { shy++; continue; } up++;
+    x = field(); for (const end = Date.now() + 3000; x && x.bottom > keys && Date.now() < end; x = field()) sleep(300); if (x && x.bottom > keys) { hid++; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：「${name}」在 ${x.bottom}，鍵盤從 ${keys} 開始`); }
   }
-  say(`   15 次裡面鍵盤又出來 ${up} 次；系統沒有說動畫走完、app 自己補上的 ${own() - was} 次`); if (hid) lost(`有 ${hid} 次正在打的那一格被鍵盤擋住`); if (up < 5) lost(`鍵盤只出來 ${up} 次，這一段沒有測到`);
-  hush(); sh("input keyevent 4"); see("可以下單", 15);
+  say(`   15 次裡面鍵盤又出來 ${up} 次（第一下沒出來 ${none}、第二下沒出來 ${shy}、離開過這一頁 ${left}）；系統沒有說動畫走完、app 自己補上的 ${own() - was} 次`); if (hid) lost(`有 ${hid} 次正在打的那一格被鍵盤擋住`); if (up < 5) { snap("live-keys"); lost(`鍵盤只出來 ${up} 次，這一段沒有測到。畫面上寫的：${now()}`); }
+  hush(); if (find("送出訂單")) sh("input keyevent 4"); see("可以下單", 15);
 });
 await part("下單、看訂單、取消", () => {
   tap("去結帳"); see("送出訂單"); type("收件人", "Wang"); snap("live-typing"); type("手機", "0912345678"); type("7-11 取貨門市", "123456"); hush(); const clock = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ${d.slice(11, 13)}:`; }, then = clock(); start(); tap("送出訂單"); see("收到了", 40); lap("按送出到看得到「收到了」"); sleep(800); snap("live-paid");

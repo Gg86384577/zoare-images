@@ -57,7 +57,7 @@ function edgeOf(item) {
   return edges.get(item.id);
 }
 /** 店裡的商品照。沒有照片、讀不到的換成畫的小卡（spare）：這是 VIP 自己的店，不能出現我們的標誌 */
-function shotIn(item) {
+export function shotIn(item) {
   const s = shot(item), spare = later(`tile|${item.id}|${item.name}`, () => artSrc(spareOf(item)));
   return noPhoto(item) ? { ...s, src: spare } : { ...s, spare };
 }

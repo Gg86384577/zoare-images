@@ -19,6 +19,7 @@ import { paintZone } from "./topbar.js";
 import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
+import { noBroken } from "../core/shot.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
 import { CartButton, addWithFx, Steps, dgLeft } from "./home.js";
 
@@ -150,7 +151,7 @@ export default function DProduct({ params }) {
       const at = v.img ? srcs.indexOf(v.img) : -1;
       return html`<div class="dp-var">
         ${v.img
-          ? html`<button class="dp-var-pic press" type="button" aria-label=${`看「${v.name}」的照片`} @click=${() => { gallery.show(at); el.scrollEl.scrollTo({ top: 0, behavior: "smooth" }); }}><img src=${v.img} alt="" loading="lazy" /></button>`
+          ? html`<button class="dp-var-pic press" type="button" aria-label=${`看「${v.name}」的照片`} @click=${() => { gallery.show(at); el.scrollEl.scrollTo({ top: 0, behavior: "smooth" }); }}><img src=${v.img} alt="" loading="lazy" @error=${noBroken({ img: v.img })}></button>`
           : html`<span class="dp-var-n" aria-hidden="true">${v.name.slice(0, 1)}</span>`}
         <span class="col g1 grow"><b class="t-name clamp-2">${v.name}</b><span class="t-micro ${say.full ? "t-strong" : ""}">${say.note}</span></span>
         ${stepper || (multi ? html`<span class="badge ${open && say.have ? "badge-action" : "badge-mute"}">${say.tag}</span>` : null)}

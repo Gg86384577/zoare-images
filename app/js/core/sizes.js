@@ -11,7 +11,7 @@
 
 import { html, svg } from "./dom.js";
 import { reduced, countUp, flip } from "./motion.js";
-import { Shot, shotRatio, hasCut } from "./shot.js";
+import { Shot, shotRatio, hasCut, noBroken, noPhoto } from "./shot.js";
 import { sizeOf, faceOf, sizeParts, sizeText, specRows, chartOf } from "../data/size.js";
 
 /** 規格表。rows＝[["日本現貨", 內容], …]，空的那列自己跳過 */
@@ -49,9 +49,10 @@ function Dim(x1, y1, x2, y2, text, i) {
 
 /**
  * 方格紙比大小。沒有尺寸（或只有適合腳長）回 null。
- * width＝紙多寬（px），不給就照手機寬度算。回傳的元素 .refs 是「跟什麼比」那一排按鈕。
+ * width＝紙多寬（px），不給就照手機寬度算。spare＝照片讀不到的時候改放哪一張（VIP 自己的店用，那裡不能出現我們的標誌）。
+ * 回傳的元素 .refs 是「跟什麼比」那一排按鈕。
  */
-export function SizeBoard(item, { width, chipClass = "chip" } = {}) {
+export function SizeBoard(item, { width, chipClass = "chip", spare = "" } = {}) {
   const size = sizeOf(item), cut = hasCut(item);
   // 去了背的：照片就是商品的外形，直接照尺寸放。沒去背的（照片有背景）：畫一個那麼大的虛線框，照片放在裡面對照
   const face = cut || !size ? faceOf(size, shotRatio(item)) : (size.w || size.dia) && size.h ? { w: size.w || size.dia, h: size.h, show: "wh" } : faceOf(size, 1);
@@ -61,9 +62,9 @@ export function SizeBoard(item, { width, chipClass = "chip" } = {}) {
   let ref = REFS[auto];
   // 寫在線上的數字：量過的那一邊才寫
   const real = (side) => (size.lo ? `${size.lo}–${size.hi}` : trim(side === "w" ? (size.w || size.dia || face.w) : (size.h || face.h)));
-  const bare = !cut && item.own && !item.hasPic;      // 小賣家自己的商品還沒放照片：只畫框，不把代替用的小卡放進去
-  const obj = cut ? html`<span class="sz-obj">${Shot(item, { ink: { dx: 5, dy: 3, blur: 3 } })}</span>`
-    : html`<span class=${`sz-obj is-box ${bare ? "is-bare" : ""}`}>${bare ? null : html`<img src=${item.img} alt="" loading="lazy" decoding="async" draggable="false">`}</span>`;
+  const bare = !cut && ((item.own && !item.hasPic) || (!!spare && noPhoto(item)));      // 店裡還沒有照片的商品：只畫框，不把代替用的小卡放進去
+  const obj = cut ? html`<span class="sz-obj">${Shot(item, { ink: { dx: 5, dy: 3, blur: 3 }, spare })}</span>`
+    : html`<span class=${`sz-obj is-box ${bare ? "is-bare" : ""}`}>${bare ? null : html`<img src=${item.img} alt="" loading="lazy" decoding="async" draggable="false" @error=${noBroken(item, spare)}>`}</span>`;
   const sheet = html`<div class="sz-sheet" role="img"></div>`;
   // 「比大小」那排按鈕只做一次，換的時候只改哪一顆亮著：整排重做的話，用鍵盤或旁白操作的人按完就找不到剛剛那一顆了
   const btns = choices.map((r) => html`<button class=${chipClass} type="button" @click=${() => swap(r)}>${r.name}</button>`);
