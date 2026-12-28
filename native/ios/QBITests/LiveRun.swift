@@ -22,6 +22,7 @@ import XCTest
         await order("women", "女裝批發", pick: look)
         await order("daigou", "各國代購", name: "毛絨鑰匙圈", broken: true, pick: proxy)
         mine()
+        for way in ["new", "old", "calm"] { turns(way) }
         guard again() else { return }
         await broken()
         goodbye()
@@ -184,6 +185,23 @@ import XCTest
         slide(); slide(); pause(0.5); snap("me-2")
         tab("我的商城"); pause(1.5); snap("mall")
     }
+    /// 從商品頁按「去看看」到購物車、再回來，連著六次：有一次走到這裡，整個畫面停住，按什麼都沒反應。
+    /// way＝收分頁列的寫法（app 的 -turns）：new 現在的｜old 上一版的｜calm 現在的，再加上分頁列不要自己攤開
+    private func turns(_ way: String) {
+        app.terminate()
+        app.launchArguments = Self.taiwan + ["-toast", "20000", "-turns", way]
+        app.launch()
+        guard home(40) else { _ = lost("換分頁（\(way)）：沒有打開"); return }
+        var ok = 0
+        for i in 1...6 {
+            guard tab("逛逛"), let c = card() else { _ = lost("換分頁（\(way)）第 \(i) 次：逛逛沒有商品"); break }
+            c.tap(); pause(1.5)
+            guard tap("加入", on: true), tap("去看看", most: 10) else { break }
+            guard see("訂購單", 8) else { _ = lost("換分頁（\(way)）第 \(i) 次：按了「去看看」，沒有到購物車"); break }
+            ok += 1
+        }
+        say("換分頁（\(way)）：六次裡面到了 \(ok) 次")
+    }
     /// 整個關掉再打開：不用再登入，單都還在
     private func again() -> Bool {
         app.terminate()
@@ -344,6 +362,9 @@ import XCTest
     /// 沒有照預期：算沒過，把畫面和上面有什麼都留下來，下次才知道要改哪裡
     private func lost(_ why: String) -> Bool {
         XCTFail(why); say("✗ \(why)")
+        #if canImport(Darwin)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("tw.zoare.look" as CFString), nil, nil, true)          // 叫 app 自己說卡在哪（Shoot.look）
+        #endif
         snap("lost")
         let on = app.debugDescription.split(separator: "\n").filter { l in
             guard l.contains("label:"), let from = l.range(of: "{{"), let to = l.range(of: "}}") else { return false }

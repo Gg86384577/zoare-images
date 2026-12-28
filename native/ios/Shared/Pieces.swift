@@ -574,19 +574,20 @@ struct FieldBox: View {
     var back = Here.mall ? Color.paper : .clear          // 放在有顏色的底上時，格子裡面要白的
     var low: CGFloat = 96          // 可以寫好幾行的，格子至少多高（商城）
     var unit = "", caps = false, mono = false, quiet = false          // 後面的單位｜自動大寫｜等寬字（編號、代碼）｜上面不寫名字（旁白還是會念）
+    var roomy = false          // 整頁就是要他貼字的那一格：寬鬆一點，四角跟卡片一樣
     @FocusState private var here: Bool
     private var edge: (Color, CGFloat) { bad != nil ? (.stamp, 2) : Here.mall && here ? (.ink, 2) : (.hair2, 1) }
     var body: some View {
-        VStack(alignment: .leading, spacing: Here.mall ? 6 : 7) {
+        VStack(alignment: .leading, spacing: roomy ? 10 : Here.mall ? 6 : 7) {
             if !quiet { name.accessibilityHidden(true) }
             HStack(alignment: .top, spacing: 8) {
                 typing.lineLimit(lines > 1 ? lines...(lines + 4) : 1...1).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).textInputAutocapitalization(caps || mono ? .characters : keys == .URL ? .never : .sentences).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "").focused($here)
                 if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 1).accessibilityHidden(true) }
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
-            .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).frame(minHeight: Here.mall ? (lines > 1 ? low : 48) : 0, alignment: lines > 1 ? .top : .center).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
+            .padding(.horizontal, roomy ? 16 : Here.mall ? 14 : 15).padding(.vertical, roomy || !Here.mall ? 14 : 12).frame(minHeight: Here.mall ? (lines > 1 ? low : 48) : 0, alignment: lines > 1 ? .top : .center).background { RoundedRectangle(cornerRadius: roomy ? Round.tile : Round.field, style: .continuous).fill(back) }
             .contentShape(Rectangle()).onTapGesture { here = true }          // 按到格子裡空白的地方也開始打字
-            .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(edge.0, lineWidth: edge.1) }
+            .overlay { RoundedRectangle(cornerRadius: roomy ? Round.tile : Round.field, style: .continuous).strokeBorder(edge.0, lineWidth: edge.1) }
             if let bad { if !bad.isEmpty { Wrong(bad).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
             else if let hint, !hint.isEmpty { Text(hint).remark() }
         }

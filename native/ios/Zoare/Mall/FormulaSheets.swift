@@ -65,14 +65,15 @@ struct FormulaLine: View {
     let run: () -> Void
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 12) {
+            HStack(spacing: Room.slim ? 9 : 12) {
                 OpBox(op: r.op)
                 VStack(alignment: .leading, spacing: 2) { Text(r.name).leaded(14, 19.6, .bold); Text(r.text).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 6) { Yen(r.price, 24 * Yen.k(r.price)); Text(r.gain).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink3).monospacedDigit() }.fixedSize()
             }
-            .padding(.vertical, 13).padding(.horizontal, 14).padding(.trailing, 6).frame(minHeight: 70).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
-            .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }.contentShape(Rectangle())
+            .padding(.vertical, 13).padding(.leading, Room.slim ? 11 : 14).padding(.trailing, Room.slim ? 36 : 40).frame(minHeight: 70).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
+            .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
+            .overlay(alignment: .trailing) { if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).padding(.trailing, 12) } }.contentShape(Rectangle())
         }
         .buttonStyle(.card).accessibilityElement(children: .combine).accessibilityAddTraits(on ? .isSelected : [])
     }

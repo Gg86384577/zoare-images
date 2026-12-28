@@ -30,7 +30,7 @@ struct StartView: View {
         Framed(title: "我的商城", page: "pink", jump: $jump) { past in
             HeadRow(face: m.face) {
                 Nameplate(text: "開一家\n自己的商城").headline(past)
-                Text("叫過的貨點一下就上架，售價照你的公式算。").leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
+                Clean(glue("叫過的貨點一下就上架，售價照你的公式算。")).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
             }
         } rest: {
             VStack(alignment: .leading, spacing: 26) {

@@ -65,7 +65,7 @@ struct LibraryView: View {
     private func prices(_ m: Library) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack { Text(m.plats.isEmpty ? "售價照公式算" : "看哪裡的售價").leaded(14, 19.6, .bold); Spacer(); Button { panel = .sources } label: { More(text: "換公式").frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card) }.padding(.vertical, -12)
-            if !m.plats.isEmpty { ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(m.plats) { p in Chip(text: p.fee.isEmpty ? p.name : "\(p.name) \(p.fee)", icon: nil, on: p.id == m.platform) { plat = p.id } } }.padding(.horizontal, Gap.side) }.scrollIndicators(.hidden).padding(.horizontal, -Gap.side).padding(.top, 5).padding(.bottom, -5) }
+            if !m.plats.isEmpty { ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(m.plats) { p in Chip(text: p.name, on: p.id == m.platform, tiny: p.fee) { plat = p.id } } }.padding(.horizontal, Gap.side) }.scrollIndicators(.hidden).padding(.horizontal, -Gap.side).padding(.top, 5).padding(.bottom, -5) }
         }
     }
     private func row(_ r: Library.Row, _ platform: String) -> some View {

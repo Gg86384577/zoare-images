@@ -9,7 +9,9 @@ private struct HelpBody: View {
     let m: Help
     @Environment(Shell.self) private var shell
     @State private var at = ""                   // 現在看到哪一章；還在最上面的時候都不亮
-    @State private var jump = Launch.value("-jump")
+    @State private var jump = Launch.value("-jump").map(HelpBody.mark)
+    /// 每一章開頭的記號。名字不能跟那一章、上面那顆按鈕一樣：一樣的話系統會對準整章，停得太高
+    private static func mark(_ id: String) -> String { "at-\(id)" }
     @State private var zone = ""
     @State private var kg = 2
     @State private var line: Ask?
@@ -23,7 +25,7 @@ private struct HelpBody: View {
         } bar: { chips } rest: {
             ForEach(m.chapters) { c in
                 VStack(spacing: 0) {
-                    Color.clear.frame(height: 0).id(c.id).accessibilityHidden(true)          // 跳過來的時候對準這裡
+                    Color.clear.frame(height: 0).id(Self.mark(c.id)).accessibilityHidden(true)          // 跳過來的時候對準這裡
                     chapter(c)
                 }
                 .onGeometryChange(for: Bool.self) { let f = $0.frame(in: .global); return f.minY < 240 && f.maxY + 36 > 240 } action: { on in if on { at = c.id } else if at == c.id { at = "" } }
@@ -34,7 +36,7 @@ private struct HelpBody: View {
     }
     private var chips: some View {
         ScrollViewReader { bar in
-            ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(m.chapters) { c in Chip(text: c.name, on: c.id == at) { jump = c.id }.id(c.id) } }.padding(.horizontal, Gap.side) }
+            ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(m.chapters) { c in Chip(text: c.name, on: c.id == at) { jump = Self.mark(c.id) }.id(c.id) } }.padding(.horizontal, Gap.side) }
                 .scrollIndicators(.hidden).onChange(of: at) { _, id in if !id.isEmpty { withAnimation(.glide) { bar.scrollTo(id, anchor: .center) } } }
         }
         .padding(.horizontal, -Gap.side)

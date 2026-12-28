@@ -97,7 +97,10 @@ private struct Pulled: ViewModifier {
 struct Tabs: View {
     @Environment(Shell.self) private var shell
     private static let all: [(id: String, name: String, icon: String)] = [("home", "首頁", "house"), ("browse", "逛逛", "book"), ("mall", "我的商城", "storefront"), ("cart", "購物車", "cart"), ("me", "我的", "person")]
-    private var shown: [(id: String, name: String, icon: String)] { Self.all.filter { shell.badges[$0.id] != Shell.hidden } }
+    @State private var had = true                      // 上一次看得到分頁列的時候，有沒有「我的商城」
+    /// 疊著頁的時候不動分頁：多一個、少一個的那一下，系統會把收好的分頁列又放出來。回到第一頁才換
+    private var mall: Bool { shell.path.isEmpty ? shell.badges["mall"] != Shell.hidden : had }
+    private var shown: [(id: String, name: String, icon: String)] { Self.all.filter { $0.id != "mall" || mall } }
     var body: some View {
         TabView(selection: shell.picked) {
             ForEach(shown, id: \.id) { t in
@@ -105,6 +108,7 @@ struct Tabs: View {
             }
         }
         .shyTabs(shell.spot)
+        .onChange(of: mall, initial: true) { _, now in had = now }
         .onChange(of: shell.badges) { if shell.badges[shell.tab] == Shell.hidden { shell.toTab(shell.home) } }          // 人在那個分頁上的時候它不見了（VIP 到期）：回首頁
         .sensoryFeedback(.selection, trigger: shell.tab)
     }

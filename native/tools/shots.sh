@@ -144,7 +144,7 @@ taiwan() {
 LEAN=(); xcodebuild -help 2>&1 | grep -q -- "-collect-test-diagnostics" && LEAN=(-collect-test-diagnostics never)
 # 跑 ios/QBITests 裡的一支。$1＝哪一支、$2＝裡面有幾個、$3＝最多等幾個 6 秒。做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
 trial() {
-  local out="ios/build/$1.txt" job t over=0
+  local out="ios/build/$1.txt" job t over=0 bad=0 peek=0
   TEST_RUNNER_SHOTS="$PWD/$OUT" TEST_RUNNER_SITE="$SITE" TEST_RUNNER_CODE="${CODE:-}" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -only-testing:"QBITests/$1" -configuration Debug -sdk iphonesimulator \
     -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO ${LEAN[@]+"${LEAN[@]}"} COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > "$out" 2>&1 &
   job=$!; MOST=0
@@ -153,6 +153,8 @@ trial() {
     local now; now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ && !n { n = $1 } END { print n }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
     # 這台 Mac 自己在忙什麼：一件事很慢的時候，才分得出是 app 慢還是電腦慢
     echo "$(date +%T) 排隊 $(sysctl -n vm.loadavg | awk '{ print $2 }')：$(ps -Aceo pcpu=,comm= -r | awk 'NR <= 5 && $1 > 8 { p = $1; $1 = ""; printf "%s %d%%、", substr($0, 2), p }')" >> "ios/build/$1-busy.txt"
+    # 剛剛有一步沒照預期：看 app 那一秒在忙什麼（最多看三次）
+    now=$(grep -c "✗" "$out"); [ "${now:-0}" -gt $bad ] && [ $peek -lt 3 ] && { bad=$now peek=$((peek + 1)); sample "$(pgrep -x ZOARE | head -1)" 1 5 -mayDie -file "ios/build/peek-$peek.txt" >/dev/null 2>&1; }
   done
   kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "花太久，先停：$1"; }
 }
@@ -195,10 +197,11 @@ live() {
   xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
   calm
-  trial LiveRun 1 150
+  trial LiveRun 1 240
   grep -E "連線：|\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | grep -v "連線：畫面上 " | cut -c1-300 | head -400
   echo "沒照預期的時候，畫面上有："; grep -E "連線：(✗|畫面上 )" ios/build/LiveRun.txt | cut -c1-200 | head -300
   passed ios/build/LiveRun.txt 1 || { echo "連線：這一趟沒有走完"; BAD=1; }
+  for t in 1 2 3; do [ -f "ios/build/peek-$t.txt" ] && { echo "第 $t 次沒照預期的時候，app 的畫面那條線在做："; awk '/com.apple.main-thread/ { on = 1 } on && n < 40 { print; n++ }' "ios/build/peek-$t.txt" | sed -E 's/  \(in [^)]*\).*$//' | cut -c1-170; }; done
   echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
   echo "這台 Mac 那時候在忙的（每 6 秒看一次）："; sed 's/、$//; s/^/  /' ios/build/LiveRun-busy.txt 2>/dev/null | cut -c1-170 | head -110
   echo "伺服器這邊看到的："; curl -s --max-time 20 --cacert "$d/ca.pem" "$SITE/__log"; grep -v "開好了" "$d/server.txt" | head -20 | cut -c1-300
@@ -230,10 +233,11 @@ real() {
 }
 [ "$PART" != 連線 ] && [[ "正式版" =~ ${ONLY:-^$} ]] && real
 echo "全部做完 $(date +%T)"
-LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 25m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
+LOG=ios/build/app.log; xcrun simctl spawn "$SIM" log show --style compact --last 45m --predicate 'subsystem BEGINSWITH "tw.zoare"' > "$LOG" 2>/dev/null
 echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +[^ ]+ +//' | cut -c1-300 | sort | uniq -c | sort -rn | head -30
 echo "打開花多久（毫秒，中間那次／最慢那次）："
 for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
+grep -q "卡在：" "$LOG" && { echo "按了沒反應的時候，app 說："; grep "卡在：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:]+)[^ ]* .*卡在：/  \1  /' | cut -c1-260 | head -160; }
 echo "比較慢的（一件一件，照時間）："
 grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150
 echo "每一頁問了大腦幾次："; grep -o "問了：[a-zA-Z]*" "$LOG" | sort | uniq -c | sort -rn | head -40 | awk '{ printf "%s %s　", $2, $1 } END { print "" }'

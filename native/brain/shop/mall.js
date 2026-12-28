@@ -18,7 +18,7 @@ import { titleSize } from "../../../app/js/shop/product.js";
 import { toast } from "../../../app/js/core/sheet.js";
 import { mine } from "../mine.js";
 import { face } from "./face.js";
-import { shot } from "./card.js";
+import { phrase, shot } from "./card.js";
 import { gain, guide, heldOf, lockOf, plat, platsOf, shopRoute, thing } from "./mallkit.js";
 
 /** 縮小的店面有多寬（店裡是照 390 寬排的，縮成 0.31） */
@@ -67,7 +67,7 @@ function shopOf(w) {
 /** 還不能開的人看的那一頁；可以開就是 null */
 function gateOf() {
   const lock = lockOf();
-  return lock && { title: lock.say.title, sub: lock.say.sub, part: lock.say.part, text: lock.say.text, go: lock.say.go || null, held: lock.held, what: (sells() || lock.had ? WHAT : []).map(([icon, title, text]) => ({ icon, title, text })), demo: !isLive(), face: face({ from: lock.had ? "now" : "gate", most: 4 }) };
+  return lock && { title: lock.say.title, sub: phrase(lock.say.sub), part: lock.say.part, text: lock.say.text, go: lock.say.go || null, held: lock.held, what: (sells() || lock.had ? WHAT : []).map(([icon, title, text]) => ({ icon, title, text })), demo: !isLive(), face: face({ from: lock.had ? "now" : "gate", most: 4 }) };
 }
 export const lock = () => ({ gate: gateOf() });
 /** w＝螢幕多寬（店名要縮到多小） */

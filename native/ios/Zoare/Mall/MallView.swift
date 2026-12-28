@@ -38,7 +38,7 @@ struct GateView: View {
         Framed(title: "我的商城", page: "pink") { past in
             HeadRow(face: g.face) {
                 Nameplate(text: g.title.joined(separator: "\n")).headline(past)
-                Text(g.sub).leaded(13, 18.85).foregroundStyle(Color.ink3)
+                Clean(g.sub).leaded(13, 18.85).foregroundStyle(Color.ink3)
             }
         } rest: {
             VStack(alignment: .leading, spacing: 22) {

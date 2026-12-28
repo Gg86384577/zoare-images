@@ -29,7 +29,7 @@ struct PlusView: View {
             Text("留言貼上來，自動整理好").leaded(14, 22.4).foregroundStyle(Color.ink3).padding(.top, 6)
             Rail(at: min(m.steps.count, m.step + 1), names: m.steps).padding(.top, 14)
         } rest: {
-            Group { if m.can { paste(m) } else { nothing } }.padding(.top, -10)
+            Group { if m.can { paste(m) } else { nothing } }.padding(.top, -10).padding(.bottom, 16)
             if let l = m.lost { lost(l) }
             if let w = m.wait { NoteBox(text: w, icon: "arrow.clockwise", bold: false) }
             if let d = m.draft { draft(d).id("draft").transition(.opacity.combined(with: .offset(y: 18))) }
@@ -46,10 +46,10 @@ struct PlusView: View {
 
     private func paste(_ m: Plus) -> some View {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines), strong = clean.isEmpty ? m.draft == nil && m.fill == nil : m.draft == nil || text != read
-        return VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("客人的留言").topic().accessibilityAddTraits(.isHeader)
-                FieldBox(label: "客人的留言", place: "例：小安 +2 美樂蒂吊飾", text: $text, hint: m.hint, bad: bad, max: 6000, lines: 4, low: 132, quiet: true).lineSpacing(8).focused($typing, equals: "text").modifier(Shake(times: shook))
+                FieldBox(label: "客人的留言", place: "例：小安 +2 美樂蒂吊飾", text: $text, hint: m.hint, bad: bad, max: 6000, lines: 4, low: 137, quiet: true, roomy: true).lineSpacing(8).focused($typing, equals: "text").modifier(Shake(times: shook))
             }
             HStack(spacing: 8) {
                 if m.demo { Button("貼上示範留言") { sample() }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
@@ -288,7 +288,7 @@ private struct BuyerCard: View {
                     Hair()
                 }
             }
-            if pickups.count > 1 { Flow(gap: 6, line: 0) { ForEach(pickups) { p in Chip(text: p.fee.isEmpty ? p.name : "\(p.name) \(p.fee)", icon: nil, on: p.id == b.how) { way(p.id) } } }.padding(.vertical, -5) }
+            if pickups.count > 1 { Flow(gap: 6, line: 0) { ForEach(pickups) { p in Chip(text: p.name, on: p.id == b.how, tiny: p.fee) { way(p.id) } } }.padding(.vertical, -5) }
             Button { copy(b.said, shell, say: "給 \(b.who) 的訊息複製好了") } label: { Label("複製給他的訊息", systemImage: "doc.on.doc") }.buttonStyle(ZoButton(kind: .ghost, wide: true))
         }
     }

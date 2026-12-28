@@ -86,7 +86,7 @@ struct MallsetView: View {
         return Binding(get: { typed[key] ?? now }, set: { typed[key] = $0; if wrong == key { wrong = nil } })
     }
     private func field(_ m: Mallset, _ key: String, _ label: String, _ place: String, hint: String, max: Int, lines: Int = 1) -> some View {
-        FieldBox(label: label, place: place, text: text(m, key), hint: hint, bad: wrong == key ? "店名不能空白，已經幫你放回原本的名字。" : nil, max: max, lines: lines).focused($typing, equals: key).submitLabel(.done).textInputAutocapitalization(key == "lineId" ? .never : .sentences).onSubmit { typing = nil }
+        FieldBox(label: label, place: place, text: text(m, key), hint: hint, bad: wrong == key ? "店名不能空白，已經幫你放回原本的名字。" : nil, max: max, lines: lines, low: 84).focused($typing, equals: key).submitLabel(.done).textInputAutocapitalization(key == "lineId" ? .never : .sentences).onSubmit { typing = nil }
     }
     /// 離開那一格就存起來；店名空的就放回原本的
     private func save(_ m: Mallset, _ key: String) {

@@ -48,12 +48,14 @@ extension ButtonStyle where Self == CardPress { static var card: CardPress { .in
 /// 選項：一顆一顆的膠囊，選到的是黑的
 struct Chip: View {
     var text: String, icon: String? = nil, on = false, more = false
+    var tiny = ""          // 名字後面小一點的字（運費、手續費）
     let run: () -> Void
     var body: some View {
         Button(action: run) {
             HStack(spacing: 5) {
                 if let icon { Image(systemName: icon).imageScale(.small) }
                 Text(text).lineLimit(1)
+                if !tiny.isEmpty { Text(tiny).plain(12, .semibold).monospacedDigit().lineLimit(1) }
                 if more { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)) }
             }
             .modifier(ChipWord(on: on)).padding(.horizontal, Here.mall ? 14 : 15).frame(minHeight: Here.mall ? 34 : 40)
