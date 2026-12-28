@@ -75,8 +75,8 @@ test("放到商品上：照片一樣的才用；店裡換了照片、不在清�
   const site = "https://shop.test", at = (b) => [{ id: "p1", img: `${b}/shop/i/aa11` }, { id: "p2", img: "https://pics.test/b.jpg" }, { id: "p3", img: "https://pics.test/new.jpg" }, { id: "p4", img: "" }];
   const week = { cuts: { p1: [300, 400, photoKey("/shop/i/aa11"), 1], p2: [500, 200, photoKey("https://pics.test/b.jpg"), 0], p3: [300, 300, photoKey("https://pics.test/old.jpg"), 1], p4: [1, 1, photoKey(""), 1] }, no: { p4: ["照片太小", "a"] } };
   const web = putCuts(at(""), week), app = putCuts(at(site), week, site);
-  assert.equal(web[0].cut[3], "/app/media/week/p1.webp");
-  assert.equal(app[0].cut[3], `${site}/app/media/week/p1.webp`, "手機 app 要寫完整的網址");
+  assert.equal(web[0].cut[3], "/media/week/p1.webp");
+  assert.equal(app[0].cut[3], `${site}/media/week/p1.webp`, "手機 app 要寫完整的網址");
   assert.deepEqual(app[1].cut.slice(0, 2), [500, 200]);
   for (const list of [web, app]) assert.ok(!list[2].cut && !list[3].cut);
   for (const w of [null, undefined, {}, { cuts: 5 }, { cuts: { p1: "x", p2: null } }]) assert.ok(putCuts(at(""), w).every((it) => !it.cut));

@@ -4,7 +4,7 @@
 //   /shop/catalog         批發全部商品      /shop/hot    熱賣排行      /shop/clr    跳樓大拍賣還剩幾個
 //   /shop/pools           各組湊單進度      /shop/specs  尺寸、材質
 //   /women/app.json       女裝              /daigou/api/products  代購
-//   /app/media/week/list.json  每週自動去背的照片（沒有這一份，就放原本的照片）
+//   /media/week/list.json      每週自動去背的照片（沒有這一份，就放原本的照片）
 // 換好的樣子跟 app/data/catalog.json（示範資料）一樣，畫面不用知道資料從哪裡來。
 
 import { putCuts } from "../data/cut.js";

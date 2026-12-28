@@ -33,7 +33,7 @@ export function putCuts(items, week, base = "") {
   for (const it of items) {
     const c = cuts[it.id], n = has(no) ? no[it.id] : null;
     if (!it.img) continue;
-    if (Array.isArray(c) && c[0] > 0 && c[1] > 0 && same(it, c[2])) it.cut = [c[0], c[1], "", `${base}/app/media/week/${it.id}.webp`, c[3] === 1];
+    if (Array.isArray(c) && c[0] > 0 && c[1] > 0 && same(it, c[2])) it.cut = [c[0], c[1], "", `${base}/media/week/${it.id}.webp`, c[3] === 1];
     else if (Array.isArray(n) && same(it, n[1])) it.uncut = true;
   }
   return items;

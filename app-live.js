@@ -39,6 +39,8 @@ import {
 
 // repo 裡的網頁是「示範」；從 /app/、/desk/ 打開的就是接上真的資料（data-live，見 app/js/config.js）。
 // 程式、樣式、字型、圖片改成 /js/… 這種網址：Cloudflare 直接給，不會叫醒 worker、不算次數（wrangler.jsonc 的 run_worker_first）
+/** 先拿好的那一排程式（index.html，app/tools/ahead.mjs 做的）：一般客人拿登入頁、首頁的；點 VIP 的店的連結進來的，換成店家頁的 */
+const aheadFor = (t, store) => (store ? t.replace(/<!-- 先拿好[\s\S]*?<!-- \/先拿好 -->\n?/, "").replace(/<!-- 店家頁先拿好\n([\s\S]*?)-->\n?/, "$1") : t.replace(/<!-- 店家頁先拿好\n[\s\S]*?-->\n?/, ""));
 const livePage = (t, ways) => t.replace(/<html ([^>]*)>/, `<html data-live="" $1${ways ? ` data-ways="${ways}"` : ""}>`).replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
 export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|daily|dailysay|dispatch|figures|floor|halt|handover|hints|memory|mind|office|office-demo|say|stages|teamwork|unclear|usage|work)\.js|js\/live\/(?:bots|office)\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
@@ -100,8 +102,8 @@ export async function serveApp(request, env) {
   h.set("cache-control", "no-cache"); h.set("x-frame-options", "SAMEORIGIN"); if (m[1] === "desk") h.set("x-robots-tag", "noindex");
   h.delete("etag"); h.delete("content-length");            // 內容改過了，不能用原檔的
   if (request.method === "HEAD") return new Response(null, { status: r.status, headers: h });
-  const ways = waysNow(env), html = livePage(await r.text(), m[1] === "app" ? Object.keys(ways).filter((w) => ways[w]).join(" ") : "");      // 可以用哪幾種登入直接寫在網頁上：登入頁不用再問一次，按鈕不會晚一步才跳出來
-  return new Response(m[1] === "app" && url.searchParams.has("m") ? await withCard(env, url, html) : html, { status: r.status, headers: h });
+  const store = m[1] === "app" && url.searchParams.has("m"), ways = waysNow(env), html = livePage(aheadFor(await r.text(), store), m[1] === "app" ? Object.keys(ways).filter((w) => ways[w]).join(" ") : "");      // 可以用哪幾種登入直接寫在網頁上：登入頁不用再問一次，按鈕不會晚一步才跳出來
+  return new Response(store ? await withCard(env, url, html) : html, { status: r.status, headers: h });
 }
 
 /* ------------------------------------------------------------------ 訂單 → app 看得懂的樣子 */

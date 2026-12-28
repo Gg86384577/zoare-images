@@ -60,7 +60,7 @@ const got = {};                               // 上一次拿到的女裝、代�
 
 async function fetchAll() {
   const [catalog, hot, clr, pools, specs, women, daigou, week] = await Promise.all([ask("/shop/catalog", { ms: 60000 }), soft("/shop/hot"), soft("/shop/clr"), soft("/shop/pools"), soft("/shop/specs"),
-    soft("/women/app.json"), soft(`/daigou/api/products?t=${encodeURIComponent(box.value)}`), ask("/app/media/week/list.json", { ms: 6000 }).catch(() => null)]);      // 每週自動去背的照片：沒拿到就放原本的照片
+    soft("/women/app.json"), soft(`/daigou/api/products?t=${encodeURIComponent(box.value)}`), ask("/media/week/list.json", { ms: 6000 }).catch(() => null)]);      // 每週自動去背的照片：沒拿到就放原本的照片
   if (women) got.women = women;
   if (daigou) got.daigou = daigou;
   if (daigou) { const p = (daigou.products || []).find((x) => x.kind === "ship" && x.state === "open"); feeDesk = p ? { id: p.id, max: p.max, rules: p.rules || [], rv: p.rv } : null; }

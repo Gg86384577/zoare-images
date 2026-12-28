@@ -178,7 +178,7 @@ test("自動去背照：三區都對得上；店裡換過照片的、清單壞�
   assert.ok(plain.items.every((x) => !hasCut(x) && shotSrc(x) === x.img && canLead(x)));
   const week = { cuts: { p1: [300, 400, key("p1"), 1], p2: [900, 300, "old", 1], R1: [300, 900, key("R1"), 0], CK1: [500, 500, key("CK1"), 1], 不認得: [1, 1, "a", 1] }, no: { p3: ["一張圖好幾樣", key("p3")] } };
   const c = G.buildCatalog({ ...all, week }, { now: NOW, base });
-  assert.equal(shotSrc(of(c, "p1")), `${base}/app/media/week/p1.webp`);
+  assert.equal(shotSrc(of(c, "p1")), `${base}/media/week/p1.webp`);
   assert.equal(shotRatio(of(c, "p1")), 0.75);
   assert.ok(pageOf(of(c, "p1")), "沒寫顏色的照角色分");
   assert.deepEqual(["p1", "p2", "p3", "R1", "CK1"].map((id) => [hasCut(of(c, id)), canLead(of(c, id))]), [[true, true], [false, true], [false, false], [true, false], [true, true]]);

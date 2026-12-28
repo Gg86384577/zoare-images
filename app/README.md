@@ -22,6 +22,7 @@ npm test                                 # 在 repo 最外層：伺服器的測�
 node app/tools/pack.mjs shop <空的資料夾>    # 只裝商城用得到的檔案（desk＝調度台；--live=https://網址 就是接正式系統）
 python3 app/tools/build_demo.py          # 從 repo 的 catalog.json、img/、women/ 重建示範商品（app/data、app/media/p）
 python3 app/tools/fonts.py <原始字型的資料夾>   # 改了很多文字之後重做字型檔（fonts/），做法寫在檔頭
+node app/tools/ahead.mjs                 # 改了哪一支 import 了什麼之後，重做 index.html 裡「先拿好」那一排（客人打開比較快）
 ```
 
 ### 畫面檢查工具（用量的，不用猜的）

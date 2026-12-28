@@ -162,6 +162,17 @@ test("打開 app：網頁寫明接上真的資料；程式、樣式、圖片都�
   assert.deepEqual([await ways("/app/"), await ways("/app/", { GOOGLE_CLIENT_ID: "g" }), await ways("/app/", all), await ways("/app/", { APPLE_APP_IDS: "b" }), await ways("/desk/", all)], ["line", "line google", "line google apple", "line", undefined], "只有手機 app 的 Apple 設定，網頁不能用");
 });
 
+test("一次先拿好的程式：一般客人拿登入頁、首頁的；點 VIP 的店的連結，換成店家頁的那一排", async () => {
+  const env = { ASSETS: { fetch: async (r) => new Response(readFileSync("app" + new URL(r.url).pathname), { headers: { "content-type": "text/html" } }) } };
+  const open = async (p) => (await serveApp(new Request("https://x" + p), env)).text(), first = (t) => [...t.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  const shop = await open("/app/?t=1"), store = await open("/app/?m=abcdefgh2345&p=Lab12"), rows = [first(shop), first(store)];
+  for (const f of rows.flat()) assert.match(f, /^\/js\/[\w/-]+\.js$/);
+  assert.ok(rows[0].includes("/js/shop/login.js") && rows[0].includes("/js/shop/home.js") && !rows[0].includes("/js/seller/visit.js"));
+  assert.ok(rows[1].includes("/js/seller/visit.js") && rows[1].includes("/js/core/dom.js") && !rows[1].includes("/js/shop/login.js") && !rows[1].includes("/js/shop/home.js"));
+  for (const t of [shop, store]) assert.doesNotMatch(t, /店家頁先拿好/, "換好了就不留在網頁裡");
+  assert.doesNotMatch(store, /先拿好|ZOAR/i); assert.deepEqual(first(await open("/desk/")), []);
+});
+
 test("用 LINE 登入完，回到新版 app", async () => {
   const s = setup(), old = globalThis.fetch; s.env.LINE_LOGIN_ID = "1"; s.env.LINE_LOGIN_SECRET = "2";
   globalThis.fetch = async (u) => Response.json(String(u).includes("/token") ? { id_token: "x" } : { sub: UID, name: "小明", aud: "2011841725", client_id: "2011841725", expires_in: 100 });
