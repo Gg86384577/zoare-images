@@ -104,7 +104,7 @@ tests/                  資料層的測試：node --test "app/tests/*.test.mjs"
 - 徽章只有兩種狀態：現貨（一定帶出貨國：`日本現貨`／`韓國現貨`／`中國現貨`）、預購（`日本預購`，旁邊寫出貨時間）。都不是台灣現貨，不能讓人誤會。
 - 交期：日本商品寫「廠商湊滿後約 2–3 週」（從湊滿算起）；韓國、中國現貨寫「付款後約 1–2 週到台灣」；預購寫標示的出貨時間。
 - 湊單：每個湊單組一條進度，目標寫「約 NT$30,000」（少量叫貨寫「約 NT$10,000」），進度只給百分比，不給金額明細。組名用 `湊單組 A7` 這種代號。
-- 物流只有 7-11 賣貨便，結帳時問取貨門市。付款：銀行轉帳或 LINE Pay，付完回報後五碼。
+- 物流只有 7-11 賣貨便，結帳時問取貨門市。付款：只收 LINE Pay（12/28 起），付完回報交易號碼後五碼；以前選轉帳、還沒付完的單照原本的帳號付。
 - 按鈕動詞開頭、短：「加入（3 件）」「選好了」「送出訂單」「訂單查詢」。會員等級用小標籤：一般會員、VIP。
 - 快結單的商品顯示倒數。
 - 白話優先：不用「二補」「資源包」「登記」這種行話，改成「到貨秤重後補運費」「官網購買教學」「預約」。
@@ -117,7 +117,7 @@ import { html, svg, $, $$, on, cls, wait, nextFrame, clamp, uid, mount } from ".
 // html`<button class="btn" @click=${fn} ref=${el => …}>${text}</button>`  → 回傳真正的 DOM 節點；${} 裡的字串自動跳脫；可放節點、陣列、null
 import { icon } from "../core/icons.js";                 // icon("bag", "ic-sm")；有哪些圖示看 icons.js 最上面的清單
 import { nt, num, pct, md, mdw, hm, mdhm, rel, countdown, dur } from "../core/format.js";
-import { tidy, lastFive, mobileOf } from "../core/number.js";  // 打數字的格子（見下）、匯款後五碼、台灣手機
+import { tidy, lastFive, mobileOf } from "../core/number.js";  // 打數字的格子（見下）、付款後五碼、台灣手機
 import { createStore, clearAll } from "../core/store.js"; // store.get() / set(patch|fn) / subscribe(fn) → unsubscribe / reset()
 import { reduced, bump, shake, glint, countUp, flyTo, flip, heroTransition, drag, afterPress } from "../core/motion.js";
 // afterPress(fn)：手指還按著時先不要動版面（不然正要點的那一下會點空），放開後才做
@@ -253,7 +253,7 @@ cartLines(line?) → [{ key, id, item | plan, qty, small, variant, mode, price, 
    // 女裝的 variant 是「顏色・尺寸」字串；代購的 variant 是款式 id（"v1"）
 joinPlan(planId)   leavePlan(planId)   planInCart(planId)        // 會員方案是放進購物車的品項（算在批發那張單）
 checkCart(line) → cartCheck 的結果      creditsUsable(amount)
-placeOrder({ line, pay: "bank" | "linepay", pickup, creditId?, note? }) → Order（不能下單會 throw Error，訊息就是給客人看的話）
+placeOrder({ line, pickup, creditId?, note? }) → Order（不能下單會 throw Error，訊息就是給客人看的話）
 reportPayment(id, last5)   chooseShip(id, "first" | "together")   cancelOrder(id)   listOrders({ line?, status? })   getOrder(id)   groupText(group)
 seedSession() / startDemo() / stopDemo() / resetSession()        // boot.js 會處理；示範：回報後約 5 秒自動對帳成功，湊單進度會自己往前走
 // cancelOrder 只能取消「待付款」的單：用掉的購物金會還回來；這張單買的會員方案、素材包一起取消（等級回到原本的）
@@ -681,5 +681,5 @@ Worker（`worker.js`）收到 `/app/`、`/desk/` 就送出網頁（`app-live.js`
 - 登入：三種登入寫好了，要設定才會開（見〈三種登入〉）；要讓審查的人看得到裡面（示範帳號或訪客模式）。
 - 刪除帳號做好了。隱私權政策也寫好了：`/app/privacy`（商城）、`/desk/privacy`（QBI bot），在伺服器的 `app-legal.js`，Google 的登入設定、App Store 都填這個網址。上面寫的天數、資料交給誰，`app-legal.test.mjs` 會跟程式對；老闆看過、補上登記的公司名稱再送審。
 - 還沒做：小賣家上架內容的檢舉／封鎖。
-- 賣的是實體商品，付款走站外（轉帳／LINE Pay）；會員月費（會打開「我的商城」）和素材包（圖和文案）照 Apple 的 3.1.1 很可能要走內購，送審前要老闆決定怎麼賣。
+- 賣的是實體商品，付款走站外（LINE Pay）；會員月費（會打開「我的商城」）和素材包（圖和文案）照 Apple 的 3.1.1 很可能要走內購，送審前要老闆決定怎麼賣。
 - 伺服器允許 app 的來源（CORS）。

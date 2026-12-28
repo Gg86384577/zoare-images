@@ -28,7 +28,6 @@ private struct CheckoutBody: View {
     @State private var vals: [String: String] = [:]
     @State private var bad: [String: String] = [:]
     @State private var good: Set<String> = []
-    @State private var way = "bank"
     @State private var useCredit = true
     @State private var note = ""
     @State private var agreed = false
@@ -51,7 +50,7 @@ private struct CheckoutBody: View {
             detail.padding(.top, 18)
         } rest: {
             Part(title: f.ships ? "取貨門市" : "聯絡資料", side: f.ships ? "7-11 賣貨便" : "不用寄送") { VStack(spacing: 18) { ForEach(f.fields) { x in field(x).id(x.id) } } }.id("s1")
-            Part(title: "付款方式") { HStack(spacing: 10) { ForEach(f.ways) { w in Choice(title: w.name, text: w.text, on: way == w.id) { way = w.id } } }.fixedSize(horizontal: false, vertical: true) }
+            Part(title: "付款方式") { ForEach(f.ways) { w in PayWay(title: w.name, text: w.text) } }
             if let n = f.notes { notes(n).id("notes") }
             if let c = f.credit { credit(c).id("s2") }
             when.id("s3")
@@ -198,7 +197,7 @@ private struct CheckoutBody: View {
             if f.notes != nil, !agreed { no += 1; missed = true; shell.say("看過注意事項之後打個勾", icon: "alert"); jump = "notes"; return }
             busy = true
             trouble = nil
-            let r = await shell.attempt("sendOrder", ["line": .str(f.line), "pay": .str(way), "credit": cut > 0 ? .str(f.credit?.id ?? "") : .null, "note": .str(note), "name": .str(vals["name"] ?? ""), "phone": .str(vals["phone"] ?? ""), "store": .str(vals["store"] ?? "")], as: Sent.self)
+            let r = await shell.attempt("sendOrder", ["line": .str(f.line), "credit": cut > 0 ? .str(f.credit?.id ?? "") : .null, "note": .str(note), "name": .str(vals["name"] ?? ""), "phone": .str(vals["phone"] ?? ""), "store": .str(vals["store"] ?? "")], as: Sent.self)
             busy = false
             if let go = r.ok?.route { if let s = r.ok?.say { shell.say(s, icon: r.ok?.icon ?? "check") }; shell.swap(Route(go, r.ok?.params ?? [:])); return }
             no += 1

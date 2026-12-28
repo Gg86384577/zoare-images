@@ -38,7 +38,7 @@ export const checkoutActs = {
   /** 一格填得對不對、排整齊之後是什麼（離開那一格的時候問）；why 空的就是對了 */
   tidyField: ({ id, value = "" }) => ({ value: FIELDS[id].neat?.(value) || value.trim(), why: FIELDS[id].bad(value) || null }),
   /** 送出訂單。go＝接下來去哪一頁；reload＝注意事項剛改過，要重看一次 */
-  sendOrder: async ({ line, pay = "bank", credit, note = "", name = "", phone = "", store }) => {
+  sendOrder: async ({ line, pay = "linepay", credit, note = "", name = "", phone = "", store }) => {
     const check = checkCart(line), ships = check.qty > 0, f = (k, v) => FIELDS[k].neat?.(v) || String(v || "").trim();
     for (const [k, v] of [["name", name], ["phone", phone], ...(ships ? [["store", store || ""]] : [])]) { const why = FIELDS[k].bad(String(v)); if (why) throw new Error(why); }
     const pickup = { name: f("name", name), phone: f("phone", phone), store: ships ? f("store", store) : NO_STORE };

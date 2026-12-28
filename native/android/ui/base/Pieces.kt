@@ -139,6 +139,11 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
     V(3, Modifier.fillMaxWidth()) { T(title, ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote.medium.loose(1.45), mod = Modifier.padding(end = if (on) 24.dp else 0.dp)) }
     AnimatedVisibility(on, Modifier.align(Alignment.TopEnd), enter = scaleIn(slap(), 0.3f) + fadeIn(), exit = scaleOut() + fadeOut()) { Dot("check", 18) }
 }
+/** 付款方式只有一種：勾好的一張，不用按 */
+@Composable fun PayWay(title: String, text: String?) = Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.round(Paper, 6).border(2.dp, Ink, RoundedCornerShape(6.dp)).padding(horizontal = 14.dp, vertical = 15.dp)) {
+    V(7, Modifier.fillMaxWidth()) { T(title, ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote.medium.loose(1.45), Ink2) }
+    Box(Modifier.align(Alignment.TopEnd).offset(2.dp, (-3).dp)) { Dot("check", 18) }
+}
 /** 面板裡的一個選項 */
 @Composable fun OptionRow(name: String, note: String, on: Boolean, run: () -> Unit) = H(8, Modifier.fillMaxWidth().press(role = Role.RadioButton, run = run).round(Shelf, 10).then(if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Round.field)) else Modifier).semantics { selected = on }.padding(horizontal = 16.dp, vertical = 12.dp)) {
     V(2, Modifier.weight(1f)) { T(name, ming(17)); if (note.isNotEmpty()) T(note, tNote, Ink2) }
@@ -164,10 +169,10 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 }
 /** 哪裡不對：紅色的一句 */
 @Composable fun BadLine(text: String, mod: Modifier = Modifier) = Row(mod, Arrangement.spacedBy(6.dp)) { Box(Modifier.padding(top = 2.dp)) { Dot("alert", 15, StampRed) }; T(text, tNote.semi, StampRed) }
-/** 帳號後五碼：五個格子，點哪裡都是在打同一串 */
+/** 付款的後五碼：五個格子，點哪裡都是在打同一串 */
 @Composable fun FiveBox(text: String, bad: Boolean = false, set: (String) -> Unit) {
     var here by remember { mutableStateOf(false) }; val keysOff = LocalFocusManager.current; Tick(text)
-    BasicTextField(TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)), { v -> val d = v.text.filter { it in '0'..'9' }.take(5); if (d != text) set(d); if (d.length == 5) keysOff.clearFocus() }, Modifier.fillMaxWidth().onFocusChanged { here = it.isFocused }.semantics { contentDescription = "帳號後五碼，五個數字" },
+    BasicTextField(TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)), { v -> val d = v.text.filter { it in '0'..'9' }.take(5); if (d != text) set(d); if (d.length == 5) keysOff.clearFocus() }, Modifier.fillMaxWidth().onFocusChanged { here = it.isFocused }.semantics { contentDescription = "後五碼，五個數字" },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), singleLine = true, cursorBrush = SolidColor(Color.Transparent), textStyle = tType.copy(color = Color.Transparent), decorationBox = { inner ->
             Box { Box(Modifier.size(1.dp)) { inner() }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 5) Box(Modifier.weight(1f).height(58.dp).round(Shelf, 10).then(if (bad || (here && i == minOf(4, text.length))) Modifier.border(2.dp, if (bad) StampRed else Ink, RoundedCornerShape(Round.field)) else Modifier), Alignment.Center) { T(text.getOrNull(i)?.toString() ?: " ", fat(27)) } } }

@@ -93,18 +93,18 @@ import tw.zoare.mall.brain.*
 }
 @Serializable private class NewOrder(val id: String? = null, val reload: String? = null)
 @Composable private fun FeeBody(id: String, f: FeeForm, close: () -> Unit) {
-    val shell = LocalShell.current; var amount by remember { mutableStateOf(f.amount) }; var way by remember { mutableStateOf("bank") }; var agreed by remember { mutableStateOf(false) }; var missed by remember { mutableStateOf(false) }; var why by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    val shell = LocalShell.current; var amount by remember { mutableStateOf(f.amount) }; var agreed by remember { mutableStateOf(false) }; var missed by remember { mutableStateOf(false) }; var why by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
     Sheet("付運費", close, stay = busy || amount != f.amount, locked = busy) {
         val shut = LocalClose.current
         f.note?.let { NoteBox(it, bold = false) }
         FieldBox("運費金額（元）", "例如 460", amount, { amount = it.filter { c -> c in '0'..'9' }.take(5); why = null }, f.hint, why, max = 5, keys = KeyboardType.Number)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Choice("銀行轉帳", null, way == "bank", Modifier.weight(1f).fillMaxHeight()) { way = "bank" }; Choice("LINE Pay", null, way == "linepay", Modifier.weight(1f).fillMaxHeight()) { way = "linepay" } }
+        PayWay("LINE Pay", null)
         V(8) { for (t in f.rules) DotLine(t, tNote, 4) }; Agree(f.agree, agreed, missed) { agreed = it }
         Btn(f.go, Kind.INK, tall = true, wide = true, busy = busy) {
             if (busy) return@Btn
             if (!agreed) { missed = true; return@Btn }
             busy = true
-            shell.scope.launch { val (r, no) = shell.attempt<NewOrder>("sendFee", argsOf("id" to id, "amount" to amount, "pay" to way)); busy = false; if (r?.id != null) { shut(); shell.go("order", argsOf("id" to r.id)) } else { if (r?.reload != null) { agreed = false; missed = true }; why = r?.reload ?: no } }
+            shell.scope.launch { val (r, no) = shell.attempt<NewOrder>("sendFee", argsOf("id" to id, "amount" to amount)); busy = false; if (r?.id != null) { shut(); shell.go("order", argsOf("id" to r.id)) } else { if (r?.reload != null) { agreed = false; missed = true }; why = r?.reload ?: no } }
         }
     }
 }
@@ -163,7 +163,7 @@ import tw.zoare.mall.brain.*
     Title(pay.title ?: "", mod = Modifier.semantics { liveRegion = LiveRegionMode.Polite }); val x = if (still) null else rememberInfiniteTransition("check").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "check")
     Box(Modifier.fillMaxWidth().height(9.dp).drawBehind { val r = CornerRadius(size.height / 2); drawRoundRect(Track, cornerRadius = r); drawRoundRect(Ink, Offset(size.width * 0.68f * (x?.value ?: 0.5f), 0f), Size(size.width * 0.32f, size.height), r) }.semantics { contentDescription = "核對中" })
     H(34) { pay.five?.let { pair("後五碼", it) }; pair("金額", nt(pay.total)) }; pay.text?.let { T(it, tNote, Ink2) }
-    if (pay.line) Btn("打開 LINE 傳截圖", Kind.LINE, icon = "chat", wide = true) { line = Ask("用 LINE 傳截圖", "把匯款截圖傳給我們，對帳會快一點。", "訂單 $id，匯款截圖：", "") }
+    if (pay.line) Btn("打開 LINE 傳截圖", Kind.LINE, icon = "chat", wide = true) { line = Ask("用 LINE 傳截圖", "把付款截圖傳給我們，對帳會快一點。", "訂單 $id，付款截圖：", "") }
     line?.let { LineSheet(it) { line = null } }
 }
 @Composable private fun Asking(id: String, pay: Pay) = V(16, Modifier.fillMaxWidth()) {
@@ -173,7 +173,7 @@ import tw.zoare.mall.brain.*
     if (pay.rows.isNotEmpty()) Column { for (r in pay.rows) { Bank(r); Hair() } }
     pay.text?.let { NoteBox(it, bold = false) }; Dashes(mod = Modifier.padding(vertical = 6.dp))
     V(9, Modifier.fillMaxWidth()) { T(pay.label ?: "", tName.bold, mod = Modifier.clearAndSetSemantics {}); FiveBox(five, why != null) { five = it; why = null }; val w = why; if (w != null) BadLine(w) else pay.hint?.let { T(it, tNote, Ink2) } }
-    Btn(pay.go ?: "回報匯款", Kind.INK, tall = true, wide = true, busy = busy) { busy = true; shell.scope.launch { val (r, no) = shell.attempt<SaidText>("pay", argsOf("id" to id, "five" to five)); busy = false; if (r == null) why = no } }          // 做好了不跳提示：這一塊自己會變成「正在核對你的付款」，跳出來反而蓋住下面的「看訂單」
+    Btn(pay.go ?: "回報付款", Kind.INK, tall = true, wide = true, busy = busy) { busy = true; shell.scope.launch { val (r, no) = shell.attempt<SaidText>("pay", argsOf("id" to id, "five" to five)); busy = false; if (r == null) why = no } }          // 做好了不跳提示：這一塊自己會變成「正在核對你的付款」，跳出來反而蓋住下面的「看訂單」
 }
 @Composable private fun Bank(r: Pay.Row) { val shell = LocalShell.current
     if (r.href != null) V(8, Modifier.fillMaxWidth().padding(vertical = 11.dp)) { if (r.k.isNotEmpty()) T(r.k, tNote, Ink2); Btn("打開付款頁", Kind.GHOST, wide = true) { shell.kit.open(r.href) } }

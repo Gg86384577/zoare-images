@@ -37,14 +37,14 @@ function wholesale(h, who, items, more = {}) {
   const i = seq++, when = now - h * HOUR;
   return { id: `${plat === "women" ? "ZW" : "ZO"}${day(when).slice(2).replace(/-/g, "")}${(0x5a3f + i * 7919).toString(36).toUpperCase().slice(-4).padStart(4, "A")}`,
     plat, uid: uid(who), lineName: name, tier, at: at(when), status: "待付款", lines, po: {}, arr: {}, sh: {}, early: "", memo: "", paid5: "", track: "", shipDue: 0,
-    form: { name, phone: `0912-000-${String(101 + i)}`, ship: "7-11 賣貨便", addr: STORE[i % STORE.length], note: "", pay: "轉帳" }, ...more, ...(more.paid ? { status: "已付款", paidAt: at(now - more.paid * HOUR) } : {}) };
+    form: { name, phone: `0912-000-${String(101 + i)}`, ship: "7-11 賣貨便", addr: STORE[i % STORE.length], note: "", pay: "LINE Pay" }, ...more, ...(more.paid ? { status: "已付款", paidAt: at(now - more.paid * HOUR) } : {}) };
 }
 /** 一張代購的單 */
 function proxy(h, who, id, vi, q, more = {}) {
   const [name] = PEOPLE[who], it = getItem(id), v = it.dg.variants[vi], self = it.dg.mode === "self", i = seq++, when = D.now - h * HOUR, price = self ? v.fee : v.buy;
   return { id: `ZD${day(when).slice(2).replace(/-/g, "")}${(0x7c21 + i * 6151).toString(36).toUpperCase().slice(-4).padStart(4, "A")}`, plat: "daigou", uid: uid(who), lineName: name, tier: "none", at: at(when), status: "待付款",
     mode: it.dg.mode, feeName: self ? "代購費" : "商品款", pname: it.name, cost: self ? 0 : v.buy - v.fee, lines: [{ k: id, n: `${it.name} ${v.name}`, img: it.img, q, price }], memo: "", paid5: "", track: "", fee: "",
-    form: { name, phone: `0912-000-${String(101 + i)}`, ship: "7-11 賣貨便", addr: STORE[i % STORE.length], note: "", pay: "轉帳" }, ...more, ...(more.paid ? { status: more.status || "已付款", paidAt: at(D.now - more.paid * HOUR) } : {}) };
+    form: { name, phone: `0912-000-${String(101 + i)}`, ship: "7-11 賣貨便", addr: STORE[i % STORE.length], note: "", pay: "LINE Pay" }, ...more, ...(more.paid ? { status: more.status || "已付款", paidAt: at(D.now - more.paid * HOUR) } : {}) };
 }
 
 /** 示範的許願：跟正式的長得一樣（app-wish.js 給後台的那一份） */

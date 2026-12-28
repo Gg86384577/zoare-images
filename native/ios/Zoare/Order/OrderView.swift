@@ -155,7 +155,6 @@ private struct FeeBody: View {
     @Environment(Shell.self) private var shell
     @Environment(\.dismiss) private var dismiss
     @State private var amount = ""
-    @State private var way = "bank"
     @State private var agreed = false
     @State private var missed = false
     @State private var why: String?
@@ -164,7 +163,7 @@ private struct FeeBody: View {
         Sheet(title: "付運費", stay: busy || amount != f.amount) {
             if let n = f.note { NoteBox(text: n, bold: false) }
             FieldBox(label: "運費金額（元）", place: "例如 460", text: Binding(get: { amount }, set: { amount = String($0.filter(\.isNumber).prefix(5)); why = nil }), hint: f.hint, bad: why, max: 5, keys: .numberPad)
-            HStack(spacing: 10) { Choice(title: "銀行轉帳", text: nil, on: way == "bank") { way = "bank" }; Choice(title: "LINE Pay", text: nil, on: way == "linepay") { way = "linepay" } }.fixedSize(horizontal: false, vertical: true)
+            PayWay(title: "LINE Pay", text: nil)
             VStack(alignment: .leading, spacing: 8) { ForEach(f.rules, id: \.self) { t in HStack(alignment: .firstTextBaseline, spacing: 9) { Circle().fill(Color.ink).frame(width: 4, height: 4).offset(y: -3); Clean(t).plain(13).lineSpacing(4).fixedSize(horizontal: false, vertical: true) } } }
             Agree(text: f.agree, on: $agreed, miss: missed)
             Button { send() } label: { if busy { ProgressView().tint(.white) } else { Text(f.go) } }.buttonStyle(.inkTall).disabled(busy)
@@ -177,7 +176,7 @@ private struct FeeBody: View {
         if !agreed { missed = true; return }
         busy = true
         Task {
-            let r = await shell.attempt("sendFee", ["id": .str(id), "amount": .str(amount), "pay": .str(way)], as: Out.self)
+            let r = await shell.attempt("sendFee", ["id": .str(id), "amount": .str(amount)], as: Out.self)
             busy = false
             if let new = r.ok?.id { dismiss(); shell.go("order", ["id": .str(new)]) } else { if r.ok?.reload != nil { agreed = false; missed = true }; withAnimation(.slap) { why = r.ok?.reload ?? r.why } }
         }

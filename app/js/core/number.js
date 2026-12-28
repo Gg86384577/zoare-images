@@ -50,7 +50,7 @@ export function tidy(input, opts) {
 const digits = (text) => String(text ?? "").normalize("NFKC").replace(/\D/g, "");
 
 /**
- * 匯款帳號的後五碼。last＝格子原本的字。
+ * 付款回報的後五碼（交易號碼、匯款帳號的最後五個數字）。last＝格子原本的字。
  * 整個帳號貼進來 → 拿最後五個（不是最前面五個）；五個填滿了又多打一個 → 不理它
  */
 export function lastFive(text, last = "") {

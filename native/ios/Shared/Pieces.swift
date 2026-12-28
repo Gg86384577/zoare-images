@@ -220,12 +220,16 @@ struct Stamp: View {
     @State private var down = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
-        Text(text).ming(size).lineLimit(1).fixedSize().foregroundStyle(color).padding(.horizontal, size * 0.56).padding(.vertical, size * (Here.mall ? 0.32 : 0.4))
+        word.lineLimit(1).fixedSize().foregroundStyle(color)
             .overlay { RoundedRectangle(cornerRadius: size * 0.34, style: .continuous).stroke(color, style: StrokeStyle(lineWidth: size * 0.09, dash: [size * 0.5, size * 0.09, size * 0.24, size * 0.09])) }
             .rotationEffect(.degrees(turn))
             .scaleEffect(down || still ? 1 : 2.2).opacity(down || still ? 1 : 0)
             .onAppear { withAnimation(.spring(response: 0.3, dampingFraction: 0.56).delay(0.2)) { down = true } }
             .sensoryFeedback(.impact(weight: .heavy), trigger: down)
+    }
+    @ViewBuilder private var word: some View {
+        if Here.mall { Word17(text: text, size: size, tall: size * 1.2).padding(.horizontal, size * 0.56).padding(.top, size * 0.2).padding(.bottom, size * 0.32) }
+        else { Text(text).ming(size).padding(.horizontal, size * 0.56).padding(.vertical, size * 0.4) }
     }
 }
 
@@ -532,6 +536,17 @@ struct Choice: View {
         else { VStack(alignment: .leading, spacing: 5) { Text(title).ming(18, .headline).padding(.trailing, 24); if let text { Text(text).font(.note).foregroundStyle(Color.ink2) } } }
     }
 }
+/// 付款方式只有一種：勾好的一張，不用按
+struct PayWay: View {
+    let title: String, text: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) { Text(title).leaded(.song, 17, 23.8).padding(.trailing, 24); if let text { Text(text).leaded(13, 18.85).foregroundStyle(Color.ink2) } }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 15)
+            .background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }.overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(Color.ink, lineWidth: 2) }
+            .overlay(alignment: .topTrailing) { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).padding(12).accessibilityHidden(true) }
+            .accessibilityElement(children: .combine)
+    }
+}
 /// 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對
 struct FieldBox: View {
     let label: String, place: String
@@ -564,7 +579,7 @@ struct FieldBox: View {
         else { TextField(place, text: $text, axis: axis).font(.body) }
     }
 }
-/// 帳號後五碼：五個格子，點哪裡都是在打同一串
+/// 付款的後五碼：五個格子，點哪裡都是在打同一串
 struct FiveBox: View {
     @Binding var text: String
     var bad = false
@@ -572,7 +587,7 @@ struct FiveBox: View {
     private static let tall: CGFloat = Here.mall ? 58 : 60
     var body: some View {
         ZStack {
-            TextField("", text: $text).keyboardType(.numberPad).focused($typing).foregroundStyle(.clear).tint(.clear).frame(height: Self.tall).accessibilityLabel("帳號後五碼").accessibilityHint("五個數字")
+            TextField("", text: $text).keyboardType(.numberPad).focused($typing).foregroundStyle(.clear).tint(.clear).frame(height: Self.tall).accessibilityLabel("後五碼").accessibilityHint("五個數字")
             HStack(spacing: 8) {
                 ForEach(0..<5, id: \.self) { i in
                     let c = Array(text), here = typing && i == min(4, c.count)

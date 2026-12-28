@@ -28,7 +28,7 @@ const SHOP = {
     { h: "這一份管哪裡", p: ["ZOARÉ 是台灣的批發和代購。這一份適用 ZOARÉ 商城的 app 和網站，還有 ZOARÉ 的 LINE 官方帳號。"] },
     { h: "收集什麼，拿來做什麼", li: [
       ["登入", "你選 LINE、Google 或 Apple 登入時，它們給我們一組代號和你的顯示名稱，用來認得是你。我們拿不到你的密碼，也不會讀你的信箱、聯絡人或好友名單。"],
-      ["訂單", "收件人、手機、取貨門市、備註、買了什麼、金額、匯款後五碼。用來出貨、對帳、通知你。"],
+      ["訂單", "收件人、手機、取貨門市、備註、買了什麼、金額、付款後五碼。用來出貨、對帳、通知你。"],
       ["購物車、許願、會員", "你放進購物車的、你許願的內容和附的照片、會員等級和到期日。只用來做這幾個功能。"],
       ["我的商城（VIP）", "你放上去給客人看的店名、介紹、LINE ID、商品、售價、照片。成本和公式平常只留在你的手機。"],
       ["裝到手機、換手機", "你打開「裝到手機」，或要搬到別支手機的時候，購物車、收藏和整個商城（連成本、公式、客人的單）會暫存一份在伺服器，讓另一邊接過去，拿走就刪。"],
@@ -102,7 +102,7 @@ const HELP = {
       ["app 有問題、想要什麼功能", "跟我們說你用哪一支手機，附上畫面的截圖。"],
     ] },
     { h: "訂單和付款", li: [
-      ["怎麼付", "銀行轉帳或 LINE Pay。付完到那張訂單裡填帳號後五碼，我們對好帳會通知你。"],
+      ["怎麼付", "用 LINE Pay。付完到那張訂單裡回報交易號碼後五碼，我們對好帳會通知你。"],
       ["現在到哪了", "打開「我的」，每一張訂單都寫著現在哪一步、湊單湊到幾 %。"],
       ["多久會到", "日本的批發商品，同一組湊滿叫貨後約 2–3 週到台灣。韓國、中國的現貨，付款後約 1–2 週。預購照商品上寫的時間。"],
       ["運費", "貨到台灣秤重之後才知道，會先通知你金額。用 7-11 賣貨便寄到你選的門市。"],
@@ -115,7 +115,7 @@ const HELP = {
     ] },
   ],
   en: [`ZOARÉ is a wholesale and personal-shopping service in Taiwan. For help with an order, a payment, a delivery, your account or the app itself, message our LINE Official Account, ID @475fizio${LEGAL.mail ? `, or e-mail ${LEGAL.mail}` : ""}. Please include your order number, or your phone model and a screenshot if the app is not working.`,
-    "Orders: payment is by bank transfer or LINE Pay, and parcels are delivered to the 7-ELEVEN store you choose in Taiwan. 我的 (Me) shows where every order is. An unpaid order can be cancelled on its own page; for a paid one, message us. If something arrives damaged or wrong, tell us within 3 days and attach an unboxing video.",
+    "Orders: payment is by LINE Pay, and parcels are delivered to the 7-ELEVEN store you choose in Taiwan. 我的 (Me) shows where every order is. An unpaid order can be cancelled on its own page; for a paid one, message us. If something arrives damaged or wrong, tell us within 3 days and attach an unboxing video.",
     "Account: to delete your account, open 我的 (Me) and tap 刪除帳號 (Delete account). To report a shop opened by one of our VIP members, tap 檢舉這家店 (Report this shop) at the bottom of that shop's page."],
 };
 /** 每個 app 有哪幾頁（網址最後那一段） */

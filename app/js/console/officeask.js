@@ -286,9 +286,9 @@ export const WISH_WORD = { new: "新的", look: "在找了", found: "找到了",
 const WISH_PICKS = [["look", "在找了", "先跟他說一聲"], ["found", "找到了", "可以訂了"], ["listed", "上架了", "貼上商品"], ["none", "找不到", "這次沒有"]].map(([id, name, text]) => ({ id, name, text }));
 /** 每一種結果會不會傳 LINE（「不會」開頭的＝不傳） */
 const WISH_LINE = { look: "不會傳 LINE，他打開 app 看得到「在找了」", found: "會傳 LINE：你許願的商品找到了", listed: "會傳 LINE：上架了，附上商品連結", none: "會傳 LINE：這次找不到" };
-/** 兩種收款方式 */
+/** 收款資料：現在收 LINE Pay；轉帳的留給以前的單 */
 export const PAY = {
-  bank: { label: "轉帳資料", hint: "銀行、帳號、戶名。自動對帳會比對帳號。", save: "存轉帳資料", cmd: CMD.bank },
+  bank: { label: "轉帳資料", hint: "新訂單只收 LINE Pay。這一格只給以前選轉帳、還沒付的客人看。", save: "存轉帳資料", cmd: CMD.bank },
   linepay: { label: "LINE Pay", hint: "收款人的名字要跟客人截圖上看到的一樣。", save: "存 LINE Pay", cmd: CMD.linepay },
 };
 

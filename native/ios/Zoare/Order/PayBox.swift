@@ -26,7 +26,7 @@ struct PayBox: View {
                 .onAppear { withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { turn = true } }.accessibilityLabel("核對中")
             HStack(spacing: 34) { if let f = pay.five { pair("後五碼", f) }; pair("金額", nt(pay.total)) }
             if let t = pay.text { Clean(t).plain(13).lineSpacing(4).foregroundStyle(Color.ink2) }
-            if pay.line { Button("打開 LINE 傳截圖") { line = Ask(title: "用 LINE 傳截圖", lead: "把匯款截圖傳給我們，對帳會快一點。", message: "訂單 \(id)，匯款截圖：", zone: "") }.buttonStyle(ZoButton(kind: .line, wide: true)).sheet(item: $line) { LineSheet(ask: $0) } }
+            if pay.line { Button("打開 LINE 傳截圖") { line = Ask(title: "用 LINE 傳截圖", lead: "把付款截圖傳給我們，對帳會快一點。", message: "訂單 \(id)，付款截圖：", zone: "") }.buttonStyle(ZoButton(kind: .line, wide: true)).sheet(item: $line) { LineSheet(ask: $0) } }
         }
     }
     private func pair(_ k: String, _ v: String) -> some View { VStack(alignment: .leading, spacing: 2) { Text(k).plain(13).foregroundStyle(Color.ink2); Text(v).fat(25) }.accessibilityElement(children: .combine) }
@@ -48,7 +48,7 @@ struct PayBox: View {
                 if let why { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) } else if let h = pay.hint { Clean(h).plain(13).lineSpacing(4).foregroundStyle(Color.ink2) }
             }
             .onChange(of: five) { why = nil }
-            Button { report() } label: { if busy { ProgressView().tint(.white) } else { Text(pay.go ?? "回報匯款") } }.buttonStyle(.inkTall).disabled(busy)
+            Button { report() } label: { if busy { ProgressView().tint(.white) } else { Text(pay.go ?? "回報付款") } }.buttonStyle(.inkTall).disabled(busy)
         }
     }
     @ViewBuilder private func bank(_ r: Pay.Row) -> some View {

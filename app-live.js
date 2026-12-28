@@ -32,7 +32,7 @@ import { legal } from "./app-legal.js";
 import { droid } from "./app-droid.js";
 import {
   SHOP_BASE, CLR_MFR, mfrOf, orderMfrs, platOf, arrivalState, getPools, computePools, memberInfo, couponView, shipCoupons, packAccess,
-  earlyShipReply, verifyToken, goneCode, guestCancel, pushTo, nowMin,
+  earlyShipReply, verifyToken, goneCode, guestCancel, pushTo, nowMin, PAY_LINK,
 } from "./shop.js";
 
 /* ------------------------------------------------------------------ 兩個 app 的檔案 */
@@ -211,7 +211,7 @@ async function appData(env, deps, uid) {
   for (const o of orders) { try { out.push(appOrder(o, G.pools)); } catch (e) { console.log("app order", o.id, String(e).slice(0, 200)); } }      // 一張壞掉的舊訂單不會讓整頁打不開
   return { ok: true, now: Date.now(),
     user: { name: name || (isLine(uid) ? await deps.displayName(env, uid) : "") || "", tier: tierId(info.tier), until: info.until || 0, coupons: { dom: sc.dom, intl: sc.intl }, credit: appCredit(cps), pack: pack.until || 0, mall, ...(bye ? { bye } : {}) },      // bye：登記了要刪除帳號（app-who.js）
-    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || "" }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0,
+    orders: out.sort((a, b) => b.at - a.at), pools, pay: { bank: bank || "", linepay: linepay || PAY_LINK }, news: news.filter((n) => n && n.t).map((n) => ({ d: n.d || "", t: scrub(n.t) })), wishes: wishes && wishes.list, wishVer: wishes ? wishes.ver : 0,
     notes: inbox && inbox.notes, unread: inbox ? inbox.unread : 0 };      // 通知：沒有 LINE 的客人才會有（app-inbox.js）；讀不到回 null，app 留著手上的
 }
 
@@ -258,7 +258,7 @@ export async function handleAppApi(request, env, ctx, deps) {
   if (p === "/shop/pay") {
     if (!UNPAID.includes(o.status)) return J({ ok: false, error: o.status === "已取消" ? "這張訂單已經取消了" : "這張訂單已經確認收款了" }, 400);
     const linepay = (o.form && o.form.pay) === "LINE Pay", five = String(b.last5 || "").replace(/\D/g, "");
-    if (five.length !== 5 && !(linepay && !five)) return J({ ok: false, error: "請輸入 5 個數字（你匯款帳號的後五碼）" }, 400);
+    if (five.length !== 5 && !(linepay && !five)) return J({ ok: false, error: linepay ? "請輸入 5 個數字（LINE Pay 交易號碼的後五碼），找不到可以不填" : "請輸入 5 個數字（你匯款帳號的後五碼）" }, 400);
     if (o.status === "待付款") o.status = "已回報匯款";
     if (five) o.paid5 = five;
     o.paid5At = nowMin();

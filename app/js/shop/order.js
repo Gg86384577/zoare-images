@@ -19,6 +19,7 @@ import { ORIGIN, orderProgress, orderKind, isComing, needsShipChoice, shipAhead,
 import { getItem } from "../data/catalog.js";
 import { tripsOf, etaOf, linesOf } from "../data/trips.js";
 import { payRows } from "../data/paytext.js";
+import { qrPath } from "../core/qr.js";
 import { byLine } from "../data/who.js";
 import { lineOf } from "./parts.js";
 import { paintZone } from "./topbar.js";
@@ -29,7 +30,7 @@ import { FeeSection } from "./fee.js";
 /* ================================================================== 訂單共用零件 */
 
 /** 付款資料：示範用的假資料。正式版是老闆在後台設定的那一段（shopInfo），這裡絕對不放真的帳號 */
-const DEMO_PAY = { bank: "帳號：0000-0000-0000-00\n銀行：示範銀行（代碼 000）\n戶名：示範戶名", linepay: "收款方：ZOARÉ（示範收款方）" };
+const DEMO_PAY = { bank: "帳號：0000-0000-0000-00\n銀行：示範銀行（代碼 000）\n戶名：示範戶名", linepay: "收款方：ZOARÉ（示範收款方）\n付款連結：https://pay.line.me/portal/tw/main" };
 
 export const smooth = () => (reduced() ? "auto" : "smooth");
 
@@ -173,7 +174,7 @@ export function groupView(o, g) {
   };
 }
 
-/** 付款這一段：ask 等你付（rows 付款資料一行一行）｜check 核對中｜paid 收到了｜null 不用付。live＝正式版（資料是老闆在後台設定的） */
+/** 付款這一段：ask 等你付（rows 付款資料一行一行）｜check 核對中｜paid 收到了｜null 不用付。live＝正式版（資料是老闆在後台設定的）。現在只收 LINE Pay；bank＝以前選轉帳、還沒付完的單 */
 export function payOf(order) {
   if (order.status === "已取消") return null;
   const live = isLive(), bank = order.pay !== "linepay", chat = live && byLine(session.get().user);      // chat＝他是用 LINE 登入的：付款資料會傳給他，傳截圖來才認得出是誰
@@ -181,12 +182,12 @@ export function payOf(order) {
     text: !live ? "對到帳就會自動變成「已付款」，你不用再做什麼。（示範大約 5 秒）" : order.shot ? "付款截圖也收到了。對到帳，這裡就會變成「已付款」。"
       : `對到帳，這裡就會變成「已付款」。${chat ? `把${bank ? "轉帳" : "付款"}截圖傳到我們的 LINE，會自動核對，比較快。` : ""}` };
   if (order.status !== "待付款") return { state: "paid", total: order.total, five: order.paid5 || "" };
-  const rows = payRows((live ? shopInfo().pay : DEMO_PAY)[bank ? "bank" : "linepay"]), demo = live ? "" : "示範：隨便填 5 個數字就可以。";
+  const rows = payRows((live ? shopInfo().pay : DEMO_PAY)[bank ? "bank" : "linepay"]), demo = live ? "" : "示範：隨便填 5 個數字就可以。", how = `${rows.some((r) => r.href) ? "打開付款頁，" : ""}照上面的金額付`;
   return {
     state: "ask", live, bank, rows, total: order.total, title: bank ? "銀行轉帳" : "LINE Pay", go: bank ? "回報匯款" : "回報付款",
     label: bank ? "你匯款帳號的後五碼" : "LINE Pay 交易號碼的後五碼",
     hint: bank ? `轉帳後，填「你轉出的那個帳號」最後 5 個數字，我們用它對帳。${demo}` : `付款完成後，填 LINE Pay 交易號碼最後 5 個數字${live ? "；找不到可以不填" : ""}。${demo}`,
-    text: chat ? (rows.length ? "付款資料也會傳到你的 LINE。" : "付款資料會傳到你的 LINE，照上面的金額付款就可以。") : live ? (rows.length ? "照上面的金額付款就可以。" : "付款資料還沒放上來，用 LINE 問我們。")
+    text: chat ? (!rows.length ? "付款資料會傳到你的 LINE，照上面的金額付就可以。" : bank ? "付款資料也會傳到你的 LINE。" : `${how}。付款資料也會傳到你的 LINE。`) : live ? (rows.length ? `${how}就可以。` : "付款資料還沒放上來，用 LINE 問我們。")
       : bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "這是預覽，不會真的扣款。正式上線後，這裡會是 ZOARÉ 的 LINE Pay 付款連結。",
   };
 }
@@ -299,9 +300,15 @@ function FiveInput({ id, label, hint }) {
   return { el, get value() { return input.value; }, fail: (text) => paint(text), focus: () => input.focus({ preventScroll: true }) };
 }
 
+/** 電腦打不開 LINE Pay（只會跳到 LINE 的首頁）：把付款連結畫出來，讓他用手機掃。手機上不用 */
+function ScanPay(href) {
+  const q = matchMedia("(hover: hover) and (pointer: fine)").matches ? qrPath(href) : null;
+  return q ? html`<span class="sb-scan"><svg viewBox=${q.box} role="img" aria-label="付款連結"><path d=${q.d}></path></svg><span class="t-caption t-2">用電腦的話，拿手機掃這個付。</span></span>` : null;
+}
+
 /**
  * 付款區塊，照訂單狀態換樣子。自己一段，放在白底上。
- *   待付款 → 金額、帳號＋後五碼＋「回報匯款」（正式版的帳號是老闆在後台設定的那一段，一行一行排好）
+ *   待付款 → 金額、付款連結＋後五碼＋「回報付款」（正式版的連結是老闆在後台設定的那一段，一行一行排好）
  *   已回報 → 核對中（對到帳會自己變成已付款）
  *   之後   → 一行「已確認收款」
  */
@@ -337,7 +344,7 @@ export function PayBlock(order) {
   /** 付款資料的一行：帳號最大、可以複製；付款連結變成按鈕 */
   const payRow = (r) => {
     let el;
-    if (r.href) return html`<div class="is-wide"><dt>${r.k}</dt><dd><a class="btn btn-ghost btn-block" href=${r.href} target="_blank" rel="noopener">打開付款頁</a></dd></div>`;
+    if (r.href) return html`<div class="is-wide"><dt>${r.k}</dt><dd><a class="btn btn-ghost btn-block" href=${r.href} target="_blank" rel="noopener">打開付款頁</a>${ScanPay(r.href)}</dd></div>`;
     if (r.copy) return html`<div class="is-acct"><dt>${r.k || "帳號"}</dt><dd><span class="sb-code-no sb-select" ref=${(n) => { el = n; }}>${r.v}</span>${copyBtn(`複製${r.k || "帳號"}`, r.copy, () => el, `已複製${r.k || "帳號"}`)}</dd></div>`;
     return r.k ? html`<div><dt>${r.k}</dt><dd>${r.v}</dd></div>` : html`<div class="is-wide"><dd>${r.v}</dd></div>`;
   };

@@ -9,7 +9,7 @@ WHY SIGN-IN COMES FIRST
 We sell at wholesale terms: the price and the minimum quantity depend on the customer, so the catalogue can only be shown after sign-in.
 
 PAYMENT
-Only physical goods are sold (guideline 3.1.3(e)). After placing an order, the customer pays us by bank transfer or LINE Pay and types the last five digits of the transfer into the order. The app has no in-app purchase, sells no digital content and no subscription.
+Only physical goods are sold (guideline 3.1.3(e)). After placing an order, the customer pays us with LINE Pay (the order page has a button that opens the payment page) and types the last five digits of the LINE Pay transaction number into the order. The app has no in-app purchase, sells no digital content and no subscription.
 我的會員 (My membership) only shows the wholesale terms a customer already has. The app does not sell it and does not say or link to where it can be bought.
 
 我的商城 (My store)

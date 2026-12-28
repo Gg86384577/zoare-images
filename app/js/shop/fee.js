@@ -39,15 +39,12 @@ export function FeeSection(order) {
   </div></section>`;
 }
 
-/** 付運費的面板：照通知的金額填 → 選怎麼付 → 看過說明打勾 → 開一張運費單 */
+/** 付運費的面板：照通知的金額填 → 看過說明打勾 → 開一張運費單 */
 export function openFee(order) {
-  let amount, hint, agree, btn, list, pay = "bank", busy = false;
+  let amount, hint, agree, btn, list, busy = false;
   const say = FEE_SAY.hint;
   const wrong = (text) => { hint.replaceChildren(text ? html`${icon("alert", "ic-xs")}${text}` : say); hint.parentElement.classList.toggle("is-error", !!text); amount.setAttribute("aria-invalid", String(!!text)); };
   const Rules = () => (shopInfo().fee?.rules || []).map((t) => html`<li>${t}</li>`);
-  const pick = html`<div class="choices choices-2" role="radiogroup" aria-label="付款方式">${[["bank", "銀行轉帳"], ["linepay", "LINE Pay"]].map(([id, name]) => html`
-    <button class="choice" type="button" role="radio" data-v=${id} @click=${() => choose(id)}><span class="t-title">${name}</span></button>`)}</div>`;
-  const choose = (id) => { pay = id; for (const b of pick.children) { const on = b.dataset.v === id; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); } };
   const miss = (on) => sheet.el.querySelector(".sb-rules").classList.toggle("is-miss", on);
 
   const send = async () => {
@@ -59,7 +56,7 @@ export function openFee(order) {
     btn.classList.add("is-disabled");
     btn.replaceChildren(icon("refresh", "is-spinning"), "送出中…");
     try {
-      const fee = await sendFee({ id: order.id, amount: n, pay });
+      const fee = await sendFee({ id: order.id, amount: n });
       sheet.close();
       see(fee);
     } catch (err) {
@@ -80,12 +77,11 @@ export function openFee(order) {
         <div class="input-affix"><input class="input num" id="fee-amt" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-describedby="fee-hint" ref=${(n) => { amount = n; }}
           @input=${() => { const v = feeTidy(amount.value); if (v !== amount.value) amount.value = v; wrong(""); }}><span class="affix">元</span></div>
         <p class="field-hint" id="fee-hint" ref=${(n) => { hint = n; }}>${say}</p></div>
-      ${pick}
+      <div class="choices" role="group" aria-label="付款方式"><div class="choice is-on"><span class="t-title">LINE Pay</span></div></div>
       <div class="sb-rules"><ul class="pd-rules" ref=${(n) => { list = n; }}>${Rules()}</ul>
         <label class="sb-agree"><input type="checkbox" ref=${(n) => { agree = n; }} @change=${() => miss(false)}><i aria-hidden="true">${icon("check")}</i><span class="t-title">${FEE_SAY.agree}</span></label></div>`,
     foot: html`<button class="btn btn-primary btn-lg btn-block" type="button" ref=${(n) => { btn = n; }} @click=${send}>${FEE_SAY.go}</button>`,
   });
-  choose("bank");
   const n = feeAmount(order.feeNote);
   if (n) amount.value = String(n);                         // 通知裡看得出總共多少的，先幫他填好（可以改）
   return sheet;

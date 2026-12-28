@@ -153,9 +153,9 @@ internal val TRIPS = listOf(
         tap("出貨時才算"); see("運費怎麼算？", "國際運費舉例"); tap("關閉"); gone("運費怎麼算？")
         add("p079", 1); tap("購物車，2 樣"); see("可以下單", "合計・不含運費"); tap("去結帳"); see("取貨門市", "看每一樣")
         tap("看每一樣"); see("收起來", "史努比 校車造型面紙套"); type("收件人", ""); type("手機", "123"); tap("送出訂單"); see("還有 2 個欄位要補"); check(shell.path.last().name == "checkout", "欄位沒填好也送出去了")
-        type("收件人", "王小美"); type("手機", "0912345678"); tap("LINE Pay"); tap("銀行轉帳"); type("備註（選填）", "麻煩包好一點"); tap("送出訂單"); see("收到了", "銀行轉帳", "要付的金額")
-        tap("複製帳號"); check(desk.copied.last().any(Char::isDigit), "帳號沒有複製到"); tap("複製金額"); check(desk.copied.last().all(Char::isDigit), "複製的金額不是數字：${desk.copied.last()}")
-        type("帳號後五碼", "123"); tap("回報匯款"); see("五"); check(!has("核對中"), "後五碼沒打完也回報了"); type("帳號後五碼", "12345"); tap("回報匯款"); see("後五碼", "核對中"); see("付好了", "已付金額", secs = 30)          // 示範的店過幾秒就會確認收到
+        type("收件人", "王小美"); type("手機", "0912345678"); see("送出訂單後會看到付款連結"); check(!has("銀行轉帳"), "還看得到銀行轉帳"); type("備註（選填）", "麻煩包好一點"); tap("送出訂單"); see("收到了", "LINE Pay", "要付的金額", "打開付款頁")
+        tap("複製金額"); check(desk.copied.last().all(Char::isDigit), "複製的金額不是數字：${desk.copied.last()}")
+        type("後五碼，五個數字", "123"); tap("回報付款"); see("五"); check(!has("核對中"), "後五碼沒打完也回報了"); type("後五碼，五個數字", "12345"); tap("回報付款"); see("後五碼", "核對中"); see("付好了", "已付金額", secs = 30)          // 示範的店過幾秒就會確認收到
         tap("看訂單"); see("進度紀錄", "買了什麼", "有問題？用 LINE 問我們"); check(shell.path.last().name == "order", "沒有到訂單頁")
     },
     // 按得比大腦回得快：加的要是手指最後按到的數量；兩款接著按，先按的那一款不能不見
@@ -222,7 +222,7 @@ internal val TRIPS = listOf(
     Trip("付運費") {
         login(); go("orders"); see("有 3 張單等你處理"); tap("付運費"); see("到台灣了"); tap("付運費"); see("運費金額（元）"); check(has("照我們通知的金額填"), "沒有說明金額怎麼填")
         tap("開運費單，去付款"); check(shell.path.size == 2, "還沒打勾就開了運費單"); tap("我看過了，同意以上說明"); type("運費金額（元）", "0"); tap("開運費單，去付款"); see("運費金額")
-        type("運費金額（元）", "438"); tap("LINE Pay"); tap("開運費單，去付款"); see("等你付運費", "收款方", "填 LINE Pay 交易號碼最後 5 個數字"); type("帳號後五碼", "54321"); tap("回報付款"); see("核對中"); back(); see("到台灣了"); check(!has("運費金額（元）"), "開好運費單，面板沒有收起來")
+        type("運費金額（元）", "438"); see("LINE Pay"); tap("開運費單，去付款"); see("等你付運費", "收款方", "填 LINE Pay 交易號碼最後 5 個數字"); type("後五碼，五個數字", "54321"); tap("回報付款"); see("核對中"); back(); see("到台灣了"); check(!has("運費金額（元）"), "開好運費單，面板沒有收起來")
     },
     Trip("選寄法") {
         login(); go("orders"); see("等你選寄法"); tap("選寄法"); see("先到的要先寄嗎？"); tap("先寄"); see("會先寄出"); tap("等齊再寄"); gone("會先寄出"); back();

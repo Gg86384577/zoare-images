@@ -93,7 +93,7 @@ async function samples(room, ctx, deps, t) {
   const groups = new Map(); for (const x of list) if (!x.hid && !isWomenLine(x)) groups.set(x.b, [...(groups.get(x.b) || []), x]);
   const jp = [...groups.values()].sort((p, q) => q.length - p.length)[0] || [], styles = new Map(); for (const x of list) { const s = isWomenLine(x) && styleOf(x.k); if (s && !styles.has(s.id)) styles.set(s.id, x); }
   const buy = (x, q) => ({ k: x.k, q: fixQty(x, "vip", q), ...(isWomenLine(x) ? { v: sizeOf(x.k) } : {}) });
-  const form = { name: NAME, phone: "0900000000", addr: "7-11 示範門市", pay: "轉帳" };
+  const form = { name: NAME, phone: "0900000000", addr: "7-11 示範門市", pay: "LINE Pay" };
   for (const [plat, items, days] of [["women", [...styles.values()].slice(0, 2).map((x) => buy(x, 2)), 9], ["jp", jp.slice(0, 3).map((x) => buy(x, 1)), 24]]) {
     if (!items.length) continue;
     const r = await handleShop(new Request(SHOP_BASE + "/shop/order", { method: "POST", body: JSON.stringify({ t, plat, items, form }) }), room, ctx, deps).then((x) => x.json()).catch((e) => ({ error: String(e) }));

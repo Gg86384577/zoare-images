@@ -31,10 +31,8 @@ export const FIELDS = {
   store: { label: "7-11 取貨門市", place: "例：中山門市 或 店號 123456", max: 30, hint: () => "門市名稱或店號都可以。", bad: (v) => (v.trim().length >= 2 ? "" : "請填 7-11 的門市名稱或店號。") },
 };
 export const NO_STORE = "不用寄送（會員方案）";
-export const PAY_WAYS = [
-  { id: "bank", name: "銀行轉帳", text: "轉帳後回報帳號後五碼，我們對到就確認。" },
-  { id: "linepay", name: "LINE Pay", text: "用 LINE Pay 付，付完回報交易號碼後五碼。" },
-];
+/** 付款方式：只收 LINE Pay（老闆 12/28）。以前選轉帳、還沒付完的單照原本的付，見 order.js 的 payOf */
+export const PAY_WAYS = [{ id: "linepay", name: "LINE Pay", text: "送出訂單後會看到付款連結，付完回報交易號碼後五碼。" }];
 
 /** 購物金：use 這張單可以用的那一張（先幫客人選好）、more 用完還有幾張；不能用就是 text 一句話說為什麼（gap 還差多少）。text 空的＝沒什麼好說的，整格不用放 */
 export function creditOf(line, check, now = Date.now()) {
@@ -131,7 +129,6 @@ export default function Checkout({ params }) {
   const ships = check.qty > 0;                                   // 有實體商品才需要取貨門市（只買會員方案不用寄）
   const last = lastPickup();
   const cut = creditOf(line, check, now);
-  let pay = "bank";
   let credit = cut.use;                                          // 能折就先幫客人選好，可以自己改成不用
   let busy = false;
   let shownTotal = check.total - (credit?.amt || 0);
@@ -154,16 +151,12 @@ export default function Checkout({ params }) {
       <label class="sb-agree"><input type="checkbox" ref=${(n) => { agree = n; }} @change=${() => agreeBox.classList.remove("is-miss")}><i aria-hidden="true">${icon("check")}</i><span class="t-title">我看過了，同意以上注意事項</span></label>
     </section>` : null;
 
-  /* ---------- 付款方式、購物金：大的選項 ---------- */
+  /* ---------- 付款方式（只有一種，不用選）、購物金 ---------- */
   const radios = (group, value, onPick) => {
     for (const b of group.querySelectorAll(".choice")) { const on = b.dataset.v === value; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); }
     onPick?.();
   };
-  const payBox = html`<div class="choices choices-2 sb-big-choices" role="radiogroup" aria-label="付款方式">
-    ${PAY_WAYS.map((w) => html`<button class="choice" type="button" role="radio" data-v=${w.id} @click=${() => { pay = w.id; radios(payBox, pay); }}>
-      <span class="t-title">${w.name}</span><span class="t-caption t-2">${w.text}</span></button>`)}
-  </div>`;
-  radios(payBox, pay);
+  const payBox = html`<div class="choices sb-big-choices">${PAY_WAYS.map((w) => html`<div class="choice is-on"><span class="t-title">${w.name}</span><span class="t-caption t-2">${w.text}</span></div>`)}</div>`;
 
   let sumEl, cutRow, cutEl, totalEl, btn, errBox;
   const repaint = () => {
@@ -246,7 +239,7 @@ export default function Checkout({ params }) {
     const pickup = { name: fName.value, phone: fPhone.value, store: fStore ? fStore.value : NO_STORE };
     if (fStore) session.set({ pickup });                       // 就算沒送成，下次進來也不用重打
     try {
-      const { orders, error, notice } = await sendOrder({ line, pay, creditId: credit?.id, note: noteEl.value.trim(), pickup });
+      const { orders, error, notice } = await sendOrder({ line, creditId: credit?.id, note: noteEl.value.trim(), pickup });
       const one = orders.length === 1 && !error;
       if (!el.isConnected) toast(one ? "訂單送出了" : error || `送出了 ${orders.length} 張訂單`, { icon: "check", ms: 4200 });      // 等的時候離開了這一頁：不要把他現在看的畫面換掉
       else if (one) nav.replace("paid", { id: orders[0].id, notice });

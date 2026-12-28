@@ -1,10 +1,10 @@
 import { brandLogo, brandLogoDark, brandMotion } from "./brand-visuals.js";
-import { ridOf, sign, verifyToken, SHOP_BASE, verOf, staleText } from "./shop.js";
+import { ridOf, sign, verifyToken, SHOP_BASE, verOf, staleText, payInfo, PAY_NOW } from "./shop.js";
 import { isLine } from "./who-id.js";
 import { readMany } from "./kv-read.js";
 import { CATALOG, CATALOG_VER } from "./daigou-catalog.js";
 // ZOARÉ 日韓代購官網（/daigou）：客人先下單登記，只先收「代購費」；運費到貨秤重後另收。
-// 與批發商城共用：LINE 登入（LIFF）、轉帳／LINE Pay 付款資料、後五碼與截圖自動對帳。
+// 與批發商城共用：LINE 登入（LIFF）、LINE Pay 付款資料、後五碼與截圖自動對帳。
 // 資料另開 KV 鍵（dg:*），訂單用 o:ZD… 與 dgu:<uid>，不寫進批發商城的 orders 索引，批發商城的資料與功能不受影響。
 
 const LINE_OA = "@475fizio";
@@ -122,7 +122,7 @@ function rulesTemplate(p) {
     "本項目專用於代購二補運費（國際運費、國內／賣貨便運費）及其他運費收費。",
     "請依官方 LINE " + LINE_OA + " 通知之實際金額，輸入應付運費（新台幣整數，例如 185）並完成付款；收多少運費就是多少台幣，不另加代購費、不做匯率換算。",
     "建議於「原訂單編號」或備註填寫原訂單編號，以利快速對帳。",
-    "金額請與 LINE 通知相符；付款後請回 LINE 傳後五碼與轉帳截圖（LINE Pay 傳付款截圖），系統會自動對帳。",
+    "金額請與 LINE 通知相符；用 LINE Pay 付款後，請回 LINE 傳付款截圖，系統會自動對帳。",
     "運費收款確認後，我們將儘快為您安排後續出貨通知。",
   ].join("\n");
   const L = [];
@@ -250,7 +250,6 @@ function countsFor(orders, pid) {
   for (const o of orders) if (o.pid === pid && !DEAD.includes(o.status)) for (const l of o.lines) { c[l.vi] = (c[l.vi] || 0) + l.q; tot += l.q; }
   return { c, tot };
 }
-async function payText(env, pay) { return (await env.SESSIONS.get(pay === "LINE Pay" ? "linepay" : "bank")) || ""; }
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
 const orderBody = (o) => `訂單編號：${o.id}\n商品：${o.pname}\n` + o.lines.map((l) => `・${l.vn} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n") + `\n\n${o.feeName || "代購費"}合計 NT$${o.total.toLocaleString()}（${o.qty} 件）\n付款方式：${o.form.pay}`;
 
@@ -259,7 +258,7 @@ async function createOrder(request, env, ctx, deps) {
   const uid = await verifyToken(env, b.t);
   if (!uid) return J({ ok: false, error: "請先登入再下單", login: true }, 401);
   const rid = ridOf(b.rid), mine = await myOrders(env, uid, 50), was = rid && mine.find((o) => o.rid === rid && o.status !== "已取消"); // 同一次送單又送來：回原本那一張
-  if (was) return J({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, pay: was.form.pay, bank: await payText(env, was.form.pay), how: payHow(was.form.pay), feeName: was.feeName, after: afterNote(was.mode) });
+  if (was) return J({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, pay: was.form.pay, bank: await payInfo(env, was.form.pay), how: payHow(was.form.pay), feeName: was.feeName, after: afterNote(was.mode) });
   const raw = await env.SESSIONS.get(pk(String(b.pid || "")));
   const p = raw && JSON.parse(raw);
   if (!p) return J({ ok: false, error: "找不到這個商品" }, 404);
@@ -289,7 +288,7 @@ async function createOrder(request, env, ctx, deps) {
   if (!ship && p.totalLimit > 0 && cnt.tot + add > p.totalLimit) return J({ ok: false, error: `這個商品每人限購 ${p.totalLimit} 件${cnt.tot ? `（您已登記 ${cnt.tot} 件）` : ""}` }, 400);
   const f = b.form || {}, clean = (s, n = 100) => String(s || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
   const ref = ship ? cleanRef(f.ref) : "";
-  const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150) || (ship ? "（運費補款，不需取貨門市）" : ""), note: (ref ? "原訂單 " + ref + (clean(f.note, 300) ? "｜" : "") : "") + clean(f.note, 300), pay: f.pay === "LINE Pay" ? "LINE Pay" : "轉帳" };
+  const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150) || (ship ? "（運費補款，不需取貨門市）" : ""), note: (ref ? "原訂單 " + ref + (clean(f.note, 300) ? "｜" : "") : "") + clean(f.note, 300), pay: PAY_NOW };
   if (!form.name || !form.phone || !form.addr) return J({ ok: false, error: ship ? "請填寫姓名與電話" : "請填寫收件人、電話與 7-11 取貨門市" }, 400);
   const d = nowTW(), id = "ZD" + d.toISOString().slice(2, 10).replace(/-/g, "") + Math.random().toString(36).slice(2, 6).toUpperCase();
   const total = lines.reduce((a, l) => a + l.sub, 0), qty = lines.reduce((a, l) => a + l.q, 0);
@@ -298,7 +297,7 @@ async function createOrder(request, env, ctx, deps) {
   await env.SESSIONS.put("o:" + id, JSON.stringify(order), { expirationTtl: 400 * 86400 });
   const ids = JSON.parse((await env.SESSIONS.get("dgu:" + uid)) || "[]"); ids.unshift(id); await env.SESSIONS.put("dgu:" + uid, JSON.stringify(ids.slice(0, 60)));
   const all = JSON.parse((await env.SESSIONS.get("dg:orders")) || "[]"); all.unshift(id); await env.SESSIONS.put("dg:orders", JSON.stringify(all.slice(0, 3000)));
-  const bank = await payText(env, form.pay);
+  const bank = await payInfo(env, form.pay);
   ctx.waitUntil((async () => {
     try {
       await deps.lineApi(env, "/v2/bot/message/push", { to: uid, messages: [{ type: "text", text: ship ?
@@ -618,7 +617,7 @@ $("#go").onclick=function(){
   sheet('<h2>填寫收件資料<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok" style="margin-top:0">'+esc(S.cur.name)+"<br>"+(S.cur.kind==="ship"?"運費補款":S.cur.variants.filter(function(v){return S.qty[v.i]}).map(function(v){return esc(v.n)+" ×"+S.qty[v.i]}).join("、"))+'<br><b>'+esc(S.cur.feeName)+' '+money(t.t)+'</b>'+(S.cur.kind==="ship"?"（依官方 LINE 通知金額，不另加代購費）":"（運費到貨秤重後另外通知）")+(S.cur.mode==="self"?'<br><span style="color:#5d6167">只收代購費，商品請自己在官網下單，付款後會收到資源包。</span>':"")+'</div>'
   +'<label class="f">收件人<input id="fn" value="'+esc(f.name||S.name||"")+'" autocomplete="name"></label><label class="f">電話<input id="fp" type="tel" value="'+esc(f.phone||"")+'" autocomplete="tel"></label>'
   +'<label class="f">7-11 取貨門市（店名或店號'+(S.cur.kind==="ship"?"；運費補款可不填":"")+'）<input id="fa" value="'+esc(f.addr||"")+'" placeholder="例：7-11 台北信義門市"></label>'+(S.cur.kind==="ship"?'<label class="f">原訂單編號（建議填寫，方便快速對帳）<input id="fr" value="" placeholder="例：ZD261213L942" maxlength="24" autocapitalize="characters"></label>':"")
-  +'<div style="font-size:13px;color:#5d6167;margin-top:10px">付款方式</div><div class="pay"><label class="'+(f.pay==="LINE Pay"?"":"on")+'"><input type="radio" name="pay" value="轉帳" '+(f.pay==="LINE Pay"?"":"checked")+'>銀行轉帳</label><label class="'+(f.pay==="LINE Pay"?"on":"")+'"><input type="radio" name="pay" value="LINE Pay" '+(f.pay==="LINE Pay"?"checked":"")+'>LINE Pay</label></div>'
+  +'<div style="font-size:13px;color:#5d6167;margin-top:10px">付款方式</div><div class="pay"><label class="on"><input type="radio" name="pay" value="LINE Pay" checked>LINE Pay</label></div>'
   +'<label class="f">備註（選填）<textarea id="fm" rows="2"></textarea></label><button class="btn" id="nx">下一步：閱讀注意事項</button>');
   $("#sx").onclick=shut;
   [].forEach.call(document.querySelectorAll(".pay label"),function(l){l.onclick=function(){[].forEach.call(document.querySelectorAll(".pay label"),function(x){x.classList.remove("on")});l.classList.add("on")}});
@@ -641,7 +640,7 @@ function rulesModal(fm){
     api("/daigou/api/order",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({t:T,pid:p.id,items:items,amount:S.amt||0,form:fm,agree:$("#ag").checked,rv:p.rv})}).then(function(r){
       if(!r.ok){b.disabled=false;b.textContent="同意並送出訂單";if(r.login){login();return}toast(r.error||"送出失敗");if(r.reload)load().then(function(){open(p.id,false);shut()});return}
       S.qty={};S.amt=0;try{localStorage.removeItem("dg_cart")}catch(e){}
-      sheet('<h2>登記完成 ✅<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok">訂單編號 <b>'+esc(r.id)+'</b><br>'+(r.feeName==="運費"?"":r.qty+' 件　')+esc(r.feeName)+' <b>'+money(r.total)+'</b><br><span style="color:#5d6167">'+esc(r.after)+'</span>'+(r.bank?'<pre>'+(r.pay==="LINE Pay"?"💚 LINE Pay 付款資料":"🏦 轉帳資料")+"\n"+esc(r.bank)+"</pre>":"")+'<p style="margin-top:8px"><b>'+esc(r.how)+'</b>，系統會自動幫您對帳。</p></div><a class="btn" style="text-align:center;line-height:48px;text-decoration:none" href="https://line.me/R/oaMessage/'+OA+'/">回 LINE 傳後五碼和截圖</a><button class="btn ghost" id="sd">看我的訂單</button>');
+      sheet('<h2>登記完成 ✅<button class="x" id="sx" aria-label="關閉">×</button></h2><div class="ok">訂單編號 <b>'+esc(r.id)+'</b><br>'+(r.feeName==="運費"?"":r.qty+' 件　')+esc(r.feeName)+' <b>'+money(r.total)+'</b><br><span style="color:#5d6167">'+esc(r.after)+'</span>'+(r.bank?'<pre>'+(r.pay==="LINE Pay"?"💚 LINE Pay 付款資料":"🏦 轉帳資料")+"\n"+esc(r.bank)+"</pre>":"")+'<p style="margin-top:8px"><b>'+esc(r.how)+'</b>，系統會自動幫您對帳。</p></div><a class="btn" style="text-align:center;line-height:48px;text-decoration:none" href="https://line.me/R/oaMessage/'+OA+'/">回 LINE 傳付款截圖</a><button class="btn ghost" id="sd">看我的訂單</button>');
       $("#sx").onclick=function(){shut();load().then(function(){open(p.id,false)})};$("#sd").onclick=orders;
     }).catch(function(){b.disabled=false;b.textContent="同意並送出訂單";toast("網路不穩，請再試一次")})};
 }

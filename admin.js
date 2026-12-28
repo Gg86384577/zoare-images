@@ -1,7 +1,7 @@
 import { isUid, isLine } from "./who-id.js";
 import { brandLogoDark as brandLogo, brandMotion } from "./brand-visuals.js";
 // ZOARÉ 商家後台：老闆在 LINE 傳「後台」取得專屬連結（只有綁定的老闆帳號能開）
-import { costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, cartTrack, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR, verOf, staleText } from "./shop.js";
+import { PAY_LINK, costFactors, lineCostReal, canMerge, fillLineImgs, listBatches, arrivalState, orderMfrs, computePools, mfrOf, mfrStatusSync, cartList, cartTrack, TIER_NAME, sign, allOrders, lineCost, situation, OPEN, payDiff, shopOwnerCommand, SHOP_BASE, setMembership, fmtDay, platOf, isSg, CLR_MFR, verOf, staleText } from "./shop.js";
 import { loadDgOrders, dgView, DG_PAID, loadDgProducts, dgProfit } from "./admin-daigou.js";
 import { getMany, readMany } from "./kv-read.js";
 import { pubGroup } from "./mask.js";
@@ -169,7 +169,7 @@ export async function buildData(env) {
       mergeWith: canMerge(o) && (mgroups[mk(o)] || []).length > 1 ? mgroups[mk(o)] : [], lines: o.lines.map((l) => ({ n: l.n, q: l.q, price: l.price, sub: l.sub, jan: l.jan, ...pic(l), ...(l.mem ? {} : { m: l.m || mfrOf(l.b) }), sh: !!(o.sh && o.sh[l.m || mfrOf(l.b)]) })), form: o.form, notes: o.notes }))), ...dgs.map((o) => one(o, () => ({ ...dgView(o, dgProfits[o.id]), v: verOf(o) })))].filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at))),
     dg: dgPend, dgMissingList,
     customers: custList, wishes,
-    settings: cfg.size ? { bank: cfg.get("bank") || "", linepay: cfg.get("linepay") || "", news: Array.isArray(news) ? news : [] } : null, // 沒讀到就給 null，網頁不會顯示空白欄位讓人誤存
+    settings: cfg.size ? { bank: cfg.get("bank") || "", linepay: cfg.get("linepay") || PAY_LINK, news: Array.isArray(news) ? news : [] } : null, // 沒讀到就給 null，網頁不會顯示空白欄位讓人誤存
   };
   if (warn.length) data.warn = warn;
   return data;
@@ -418,7 +418,7 @@ function sales(){const P={today:"今天",week:"本週",month:"本月",all:"累�
   '<p class="meta" style="margin-top:10px">淨利＝售價－成本：已在「叫貨」頁填實際進價的批次用實際成本（含運費），其他用報價公式估算；未扣收款手續費；會員費全額算淨利。只統計已付款／已出貨的線上訂單；代購也計入淨利：限購款（只收代購費）＝收到的代購費全額；代買款（收商品全額）＝實收－商品原價×下單當時匯率×件數；運費補款為代收代付，淨利 0；缺原價的代購訂單不計入並標示「缺原價」。</p>';
   document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{SP=b.dataset.p;sales()})}
 function set(){const S=D.settings;if(!S){$("#m").innerHTML='<div class="err"><b>設定這次沒讀到</b>按「↻ 更新」再試一次</div>';return}
-  $("#m").innerHTML='<div class="card"><h3>🏦 轉帳資料</h3><textarea class="f" id="bank" rows="4">'+esc(S.bank)+'</textarea><button class="btn dark" style="margin-top:8px" id="sb">儲存</button></div>'+
+  $("#m").innerHTML='<div class="card"><h3>🏦 轉帳資料</h3><p style="margin:0 0 8px;font-size:13px">新訂單只收 LINE Pay。這裡留給以前選轉帳、還沒付完的訂單。</p><textarea class="f" id="bank" rows="4">'+esc(S.bank)+'</textarea><button class="btn dark" style="margin-top:8px" id="sb">儲存</button></div>'+
   '<div class="card"><h3>💚 LINE Pay 資料</h3><textarea class="f" id="lp" rows="3">'+esc(S.linepay)+'</textarea><button class="btn dark" style="margin-top:8px" id="sl">儲存</button></div>'+
   '<div class="card"><h3>📢 公告（客人點「商品動態」會看到）</h3>'+(S.news.map((n,i)=>'<div class="row"><span>'+esc(n.d)+'　'+esc(n.t)+'</span><button class="btn" onclick="delNews('+(i+1)+')">刪</button></div>').join("")||'<div class="meta">目前沒有公告</div>')+
   '<textarea class="f" id="nw" rows="2" placeholder="新增公告內容" style="margin-top:8px"></textarea><button class="btn dark" style="margin-top:8px" id="sn">發布公告</button></div>'+

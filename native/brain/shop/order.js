@@ -85,7 +85,7 @@ export const orderActs = {
   /** 能不能自己取消；不能的話說為什麼（後面還有單在用這張買的會員） */
   cancelWhy: ({ id }) => ({ why: cancelBlock(id) || null }),
   cancel: async ({ id }) => { await sendCancel(id); return { text: "訂單已取消" }; },
-  sendFee: async ({ id, amount = "", pay: how = "bank" }) => {
+  sendFee: async ({ id, amount = "", pay: how = "linepay" }) => {
     const n = Number(feeTidy(amount));
     if (!Number.isInteger(n) || n < 1) throw new Error(FEE_SAY.bad);
     try { return { id: (await sendFee({ id, amount: n, pay: how })).id }; } catch (e) { if (e?.data?.reload) return { reload: e.message }; throw e; }

@@ -181,7 +181,7 @@ import tw.zoare.mall.brain.*
 @Composable private fun CheckoutBody(f: Checkout, why: String?) {
     val shell = LocalShell.current; val page = rememberPage(); val scope = rememberCoroutineScope(); val keys = LocalFocusManager.current; val go = buzz()
     val vals = remember { mutableStateMapOf<String, String>().also { m -> for (x in f.fields) m[x.id] = x.value } }; val bad = remember { mutableStateMapOf<String, String>() }; val good = remember { mutableStateListOf<String>().also { l -> l += f.fields.filter { it.bad == null }.map { it.id } } }
-    var way by remember { mutableStateOf("bank") }; var useCredit by remember { mutableStateOf(true) }; var note by remember { mutableStateOf("") }; var agreed by remember { mutableStateOf(false) }; var missed by remember { mutableStateOf(false) }          // missed：沒打勾就按送出，把那一塊框起來
+    var useCredit by remember { mutableStateOf(true) }; var note by remember { mutableStateOf("") }; var agreed by remember { mutableStateOf(false) }; var missed by remember { mutableStateOf(false) }          // missed：沒打勾就按送出，把那一塊框起來
     var open by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var trouble by remember { mutableStateOf(why) }
     val cut = if (useCredit && f.credit?.id != null) f.credit.amt else 0; val total = f.total - cut
     /** 離開那一格：排整齊，對不對說一聲。回傳對不對 */
@@ -201,7 +201,7 @@ import tw.zoare.mall.brain.*
             if (wrong.isNotEmpty()) { stop("還有 ${wrong.size} 個欄位要補", wrong[0].id); return@launch }
             if (f.notes != null && !agreed) { missed = true; stop("看過注意事項之後打個勾", "notes"); return@launch }
             busy = true; trouble = null
-            val (r, no) = shell.attempt<Sent>("sendOrder", argsOf("line" to f.line, "pay" to way, "credit" to if (cut > 0) f.credit?.id else null, "note" to note, "name" to (vals["name"] ?: ""), "phone" to (vals["phone"] ?: ""), "store" to (vals["store"] ?: "")))
+            val (r, no) = shell.attempt<Sent>("sendOrder", argsOf("line" to f.line, "credit" to if (cut > 0) f.credit?.id else null, "note" to note, "name" to (vals["name"] ?: ""), "phone" to (vals["phone"] ?: ""), "store" to (vals["store"] ?: "")))
             busy = false
             if (r?.route != null) { r.say?.let { shell.say(it, r.icon ?: "check") }; shell.swap(Route(r.route, r.params.plain())); return@launch }
             go(HapticFeedbackType.Reject)
@@ -219,7 +219,7 @@ import tw.zoare.mall.brain.*
         Part(if (f.ships) "取貨門市" else "聯絡資料", if (f.ships) "7-11 賣貨便" else "不用寄送", mod = Modifier.spot("s1")) { V(18, Modifier.fillMaxWidth()) { for (x in f.fields) key(x.id) {
             FieldBox(x.label, x.place, vals[x.id] ?: "", { vals[x.id] = it; bad.remove(x.id) }, x.hint, bad[x.id], x.id in good, x.max, keys = if (x.id == "phone") KeyboardType.Phone else KeyboardType.Text, auto = if (x.id == "phone") ContentType.PhoneNumber else if (x.id == "name") ContentType.PersonFullName else null, mod = Modifier.spot(x.id), left = { scope.launch { tidy(x.id) } })
         } } }
-        Part("付款方式") { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { for (w in f.ways) Choice(w.name, w.text, way == w.id, Modifier.weight(1f).fillMaxHeight()) { way = w.id } } }
+        Part("付款方式") { for (w in f.ways) PayWay(w.name, w.text) }
         f.notes?.let { n -> Part("下單前先看", sub = n.many, mod = Modifier.spot("notes")) {
             for (r in n.list) Panel0(pad = 18.dp) { T(r.name, ming(17), mod = Modifier.padding(bottom = 8.dp)); r.rules.forEachIndexed { i, t -> Hair(Hair2.copy(alpha = 0.7f)); T(t, tName.loose(1.55), mod = Modifier.padding(top = 9.dp, bottom = if (i == r.rules.lastIndex) 0.dp else 9.dp)) } }
             Agree("我看過了，同意以上注意事項", agreed, missed) { agreed = it }

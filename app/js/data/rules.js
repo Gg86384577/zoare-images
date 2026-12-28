@@ -391,7 +391,7 @@ export function orderSteps(order = "jp") {
   const o = typeof order === "string" ? { line: order } : order || {};
   const k = orderKind(o);
   const pay = [
-    { key: "待付款", label: "下單", note: k.kind === "daigou" ? "先付第一筆（商品款或代購費）" : "銀行轉帳或 LINE Pay" },
+    { key: "待付款", label: "下單", note: k.kind === "daigou" ? "先付第一筆（商品款或代購費）" : "用 LINE Pay 付" },
     { key: "已回報匯款", label: "回報付款", note: "我們核對後五碼" },
   ];
   const sent = { key: "已出貨", label: "寄出", note: "7-11 賣貨便，到店取貨" };

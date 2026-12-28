@@ -640,7 +640,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     await fillLineImgs(env, deps, list);
     return Response.json({ ok: true, orders: list.map((o) => ({ id: o.id, at: o.at, status: o.status, paid5: o.paid5 || "", track: o.track || "", pay: o.form.pay || "轉帳",
       mst: (o._mst || []).map((z) => ({ ...z, m: pubGroup(z.m), s: scrub(z.s) })), total: o.total, qty: o.qty, tier: TIER_NAME[o.tier], discount: o.coupon ? o.coupon.amt : 0, earned: o.earned ? o.earned.amt : 0, lines: o.lines.map((l) => ({ n: scrub(l.n), q: l.q, price: l.price, sub: l.sub, img: pubImg(l.img || "", SHOP_BASE), sh: !!shippedMark(o, l) })), form: o.form })),
-      bank: (await env.SESSIONS.get("bank")) || "", linepay: (await env.SESSIONS.get("linepay")) || "" });
+      bank: await payInfo(env, "轉帳"), linepay: await payInfo(env, PAY_NOW) });
   }
   if (p === "/shop/order" && request.method === "POST") {
     let body;
@@ -685,7 +685,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     if (badQ.length) return Response.json({ ok: false, error: "下列商品數量需為起批數或起批數的倍數，請調整後再送出：\n" + badQ.slice(0, 8).map((l) => `・${l.n}：${l.q} 件 → 請改成 ${fixQty(l, tier, l.q)} 件`).join("\n") }, { status: 400 });
     const f = body.form || {};
     const clean = (s, n = 100) => String(s || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
-    const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150), note: clean(f.note, 300), pay: f.pay === "LINE Pay" ? "LINE Pay" : "轉帳" };
+    const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150), note: clean(f.note, 300), pay: PAY_NOW };
     if (lines.every((l) => l.mem)) { form.name = form.name || "會員方案"; form.phone = form.phone || "-"; form.ship = "免寄送"; form.addr = form.addr || "-"; }
     if (!form.name || !form.phone || !form.ship || !form.addr) return Response.json({ ok: false, error: "請填寫收件人、電話與 7-11 取貨門市" }, { status: 400 });
     const sumAll = lines.reduce((a, l) => a + l.sub, 0);
@@ -1138,8 +1138,11 @@ export async function customerOrderDetail(env, uid, id) {
   const mst = await orderMfrStatus(env, o);
   return `訂單 ${o.id}（${o.at}）\n狀態：${o.status}${(mst.length > 1 && o.status !== "已取消") || (mst.length && !["已出貨", "已取消"].includes(o.status)) ? "\n" + mst.map((x) => `・${x.m}：${x.s}`).join("\n") : ""}${o.paid5 ? "　後五碼 " + o.paid5 : ""}${o.track ? "\n物流單號：" + o.track : ""}\n\n${orderText(o, false)}\n\n收件人：${o.form.name}\n寄送：${o.form.ship}　${o.form.addr}`;
 }
-async function payInfo(env, pay) {
-  return (await env.SESSIONS.get(pay === "LINE Pay" ? "linepay" : "bank")) || "";
+// 收款只用 LINE Pay（老闆 12/28）：新訂單一律是它。以前選轉帳、還沒付完的訂單，照當時給他的帳號付。
+// PAY_LINK 是老闆的 LINE Pay 收款碼（img/linepay_qr.png 就是這一個）；後台「設定」有填就用那一段
+export const PAY_NOW = "LINE Pay", PAY_LINK = "付款連結：https://qrcodepay.line.me/qr/payment/rHs9Yxj5XN9jBZrdi4%252BD%252Fm4AD2dB8fQw8TffHX%252FXnf8%252FYysgcRW%252BSYL5D7dqVJoh";
+export async function payInfo(env, pay) {
+  return pay === PAY_NOW ? (await env.SESSIONS.get("linepay")) || PAY_LINK : (await env.SESSIONS.get("bank")) || "";
 }
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
 function orderText(o, withRules = true) {
@@ -1194,7 +1197,7 @@ export async function handlePayment(env, deps, uid, text) {
   if (o.status === "待付款") o.status = "已回報匯款";
   o.paid5 = m[1]; o.paid5At = nowMin();
   await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 }); // 要存回這一張自己的編號：代購單存到批發單的編號，會把批發單整張蓋掉
-  return `收到後五碼 ${m[1]}👌（訂單 ${o.id}）\n${o.payShot ? "截圖也收到了，我們核對後會通知您～" : "請再傳「轉帳截圖」給我，系統核對金額和帳號後就完成囉～"}`;
+  return `收到後五碼 ${m[1]}👌（訂單 ${o.id}）\n${o.payShot ? "截圖也收到了，我們核對後會通知您～" : o.form && o.form.pay === PAY_NOW ? "請再傳「付款截圖」給我，系統核對後就完成囉～" : "請再傳「轉帳截圖」給我，系統核對金額和帳號後就完成囉～"}`;
 }
 
 // ---------- 付款截圖自動對帳 ----------
@@ -1521,7 +1524,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
   if (lpm) {
     if (!lpm[1].trim()) { const cur = await env.SESSIONS.get("linepay"); return cur ? `目前的 LINE Pay 資料：\n${cur}` : "還沒設定 LINE Pay 資料喔\n請傳：\nLINE Pay資料\n收款人：○○○（要跟付款截圖上顯示的名字一樣）\nLINE ID 或收款連結：○○○"; }
     await env.SESSIONS.put("linepay", lpm[1].trim().slice(0, 500));
-    return `好👌 LINE Pay 資料已更新，客人選 LINE Pay 時會看到：\n${lpm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「收款人名稱」，請確認上面有寫收款人名字`;
+    return `好👌 LINE Pay 資料已更新，客人付款時會看到：\n${lpm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「收款人名稱」，請確認上面有寫收款人名字`;
   }
   const bm = t.match(/^(?:匯款資料|轉帳資料)[\s:：]*([\s\S]*)$/);
   if (bm) {
@@ -1530,7 +1533,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
       return cur ? `目前的匯款資料：\n${cur}\n\n要修改請傳「匯款資料」加上新內容` : "還沒設定匯款資料喔\n請傳：\n匯款資料\n銀行：○○銀行（代碼 ○○○）\n帳號：○○○○\n戶名：○○○";
     }
     await env.SESSIONS.put("bank", bm[1].trim().slice(0, 500));
-    return `好👌 轉帳資料已更新，客人選轉帳時會看到：\n${bm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「轉入帳號」，請確認上面有完整帳號`;
+    return `好👌 轉帳資料已更新。新訂單只收 LINE Pay，以前選轉帳、還沒付完的客人會看到：\n${bm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「轉入帳號」，請確認上面有完整帳號`;
   }
   const an = t.match(/^公告[\s:：]*([\s\S]*)$/);
   if (an) {
@@ -2206,7 +2209,7 @@ async function openOrders(){$("#panel").classList.remove("vmode");VK=null;
   try{const r=await fetch("/shop/orders?t="+encodeURIComponent(T)).then(r=>r.json());if(!r.ok)throw 0;
     const body=r.orders.length?r.orders.map(o=>'<div class="ord"><div class="hd"><span>'+esc(o.id)+'</span><span class="st '+(STC[o.status]||"")+'">'+esc(o.status)+'</span></div>'+
       '<div style="color:#6b6f75;font-size:12.5px">'+esc(o.at)+'｜'+o.qty+' 件｜'+esc(o.tier)+'價</div><div>合計 <b>'+fmt(o.total)+'</b></div>'+((o.mst||[]).length&&o.status!=="已取消"&&(o.status!=="已出貨"||o.mst.length>1)?'<div class="mst">'+o.mst.map(z=>'<div>🏭 '+esc(z.m)+'：'+esc(z.s)+'</div>').join("")+'</div>':'')+
-      (o.paid5?'<div style="font-size:12.5px">匯款後五碼：'+esc(o.paid5)+'</div>':'')+(o.track?'<div style="font-size:12.5px">🚚 物流單號：<b>'+esc(o.track)+'</b></div>':'')+
+      (o.paid5?'<div style="font-size:12.5px">後五碼：'+esc(o.paid5)+'</div>':'')+(o.track?'<div style="font-size:12.5px">🚚 物流單號：<b>'+esc(o.track)+'</b></div>':'')+
       (o.status==="待付款"&&(o.pay==="LINE Pay"?r.linepay:r.bank)?'<div class="warn" style="margin-top:8px">'+(o.pay==="LINE Pay"?"💚 LINE Pay 付款資料":"🏦 轉帳資料")+'<br>'+payHTML(o.pay==="LINE Pay"?r.linepay:r.bank,o.pay==="LINE Pay").replace(/\\n/g,"<br>").replace(/<\\/?pre>/g,"")+'<br>付款後請在 LINE 傳'+(o.pay==="LINE Pay"?"「付款截圖」":"「後五碼」和「轉帳截圖」")+'</div>':'')+
       '<details><summary>查看明細與收件資料</summary><ul>'+o.lines.map(l=>'<li'+(l.sh?' style="color:#999"':'')+'>'+(l.img?'<img class="oim" src="'+esc(l.img)+'" loading="lazy">':'')+'<span style="flex:1">'+(l.sh?'✅ <s>':'')+esc(l.n)+' ×'+l.q+(l.sh?'</s> 已出貨':'')+'</span><span>'+fmt(l.sub)+'</span></li>').join("")+'</ul>'+
       '<div style="font-size:12.5px;margin-top:6px;color:#444">收件人：'+esc(o.form.name)+'　'+esc(o.form.phone)+'<br>寄送：'+esc(o.form.ship)+'　'+esc(o.form.addr)+(o.form.note?'<br>備註：'+esc(o.form.note):'')+'</div></details></div>').join("")
@@ -2243,7 +2246,7 @@ function renderCart(){$("#panel").classList.remove("vmode");VK=null;
   '<label>手機號碼</label><input class="f" name="phone" type="tel" required value="'+esc(form.phone||"")+'">'+
   '<label>寄送方式</label><div class="camp" style="margin:0 0 6px">🏪 7-11 賣貨便（統一用 7-11 取貨，到店後會收到簡訊）</div><input type="hidden" name="ship" value="7-11 賣貨便">'+
   '<label>7-11 取貨門市（門市名稱或店號，例如：台北信義門市／123456）</label><input class="f" name="addr" required placeholder="例：中山門市 或 店號 123456" value="'+esc(form.addr||"")+'">')+
-  '<label>付款方式</label><div class="pays">'+["轉帳","LINE Pay"].map(p=>'<label class="pay"><input type="radio" name="pay" value="'+p+'"'+((form.pay||"轉帳")===p?" checked":"")+'><span>'+(p==="轉帳"?"🏦 銀行轉帳":"💚 LINE Pay")+'</span></label>').join("")+'</div>'+
+  '<label>付款方式</label><div class="pays">'+'<label class="pay"><input type="radio" name="pay" value="LINE Pay" checked><span>💚 LINE Pay</span></label></div>'+
   '<label>備註（選填）</label><textarea class="f" name="note" rows="2"></textarea>'+
   '<button class="go" id="go">送出訂單</button></form>';
   if(ME.guest){const f=$("#of");f.outerHTML='<button class="go" id="lg">💚 用 LINE 確認身分並下單</button><div style="font-size:12px;color:#6b6f75;margin-top:8px;line-height:1.6">會用 LINE 登入確認身分（第一次會請你同意並加 ZOARÉ 好友），購物車會自動帶過去，再填收件資料就完成了。<br>會員價會在專屬下單頁自動套用。</div>';$("#lg").onclick=guestCheckout}
@@ -2807,7 +2810,7 @@ export async function welcomeMessages(env, uid, name) {
 ③ 下單：按卡片上的「我要訂購」，或打開您的專屬商城👇
 ${link}
 （這是您專用的連結，價格會自動套用您的會員價，請不要轉傳）
-付款可以轉帳或 LINE Pay，付完在這裡傳後五碼＋截圖，系統自動對帳
+付款用 LINE Pay，付完在這裡傳付款截圖，系統自動對帳
 
 ━━ 查報價小技巧 ━━
 ・找特定款式：加細項，例如「吉伊卡哇 相框」「小八 S娃」

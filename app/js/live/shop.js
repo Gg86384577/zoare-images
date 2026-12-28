@@ -18,7 +18,7 @@ import { lastFive } from "../core/number.js";
 import { toast } from "../core/sheet.js";
 import { useOwner } from "../core/store.js";
 import { useSource, loadCatalog, reloadCatalog, catalogAge, lineMissing, getItem, getPool, setPools, setLeft } from "../data/catalog.js";
-import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, resetSession, signOut, cartSet, cartLines, cartTake, clockIs, lastPickup } from "../data/session.js";
+import { session, connect, syncAccount, commitOrder, putOrder, listOrders, getOrder, feeOrder, fiveAsk, resetSession, signOut, cartSet, cartLines, cartTake, clockIs, lastPickup } from "../data/session.js";
 import { setWishesIf, useWishRemote, wishMark, wishSeen } from "../data/wish.js";
 import { setNotes, clearNotes, useNotesRemote } from "../data/notes.js";
 import { whySay, mergedSay, goneSay, switchedSay, keepWay, clearWay, lastWay } from "../data/who.js";
@@ -404,7 +404,7 @@ function sendCart(leaving = false) {
 /* ---------- 送單 ---------- */
 
 const keep = (order) => { recent.set(order.id, { order, until: Date.now() + 3 * MIN }); return order; };
-const formOf = (o) => ({ name: o.pickup.name, phone: o.pickup.phone, addr: o.pickup.store, note: o.note, pay: o.pay === "linepay" ? "LINE Pay" : "轉帳" });
+const formOf = (o) => ({ name: o.pickup.name, phone: o.pickup.phone, addr: o.pickup.store, note: o.note, pay: o.pay === "bank" ? "轉帳" : "LINE Pay" });
 
 /*
  * 每一次送單有自己的編號（rid），伺服器記在訂單上。沒收到回應的時候，不知道成立了沒：
@@ -541,7 +541,8 @@ async function change(path, body) {
 }
 async function pay(id, text) {
   const five = lastFive(text);
-  if (five.length !== 5 && !(getOrder(id)?.pay === "linepay" && !String(text || "").trim())) throw new Error("請輸入 5 個數字（你匯款帳號的後五碼）");
+  const way = getOrder(id)?.pay;                             // LINE Pay 的交易號碼找不到可以不填
+  if (five.length !== 5 && !(way === "linepay" && !String(text || "").trim())) throw new Error(fiveAsk(way) + (way === "linepay" ? "，找不到就空著" : ""));
   return change("/shop/pay", { id, last5: five });
 }
 const ship = (id, how) => change("/shop/ship", { id, how });

@@ -325,10 +325,10 @@ export function groupText(g) {
 }
 
 /**
- * 照購物車寫好一張訂單，還沒送、也還沒記下來。line：哪一條線；pay："bank" 銀行轉帳｜"linepay" LINE Pay；pickup：{ name, phone, store }
+ * 照購物車寫好一張訂單，還沒送、也還沒記下來。line：哪一條線；pay："linepay" LINE Pay（現在只收這個）｜"bank" 以前的銀行轉帳；pickup：{ name, phone, store }
  * 不能下單時會丟出錯誤（訊息就是要給客人看的那句話）。回傳 { order, rows 購物車的列, credit 用掉的購物金 }
  */
-function draftOrder({ line = S().line, pay = "bank", pickup, creditId, note = "" } = {}, now = Date.now()) {
+function draftOrder({ line = S().line, pay = "linepay", pickup, creditId, note = "" } = {}, now = Date.now()) {
   const check = checkCart(line, now);
   if (!check.ok) throw new Error(check.issues[0]?.text || "購物車是空的");
   const p = pickup || S().pickup;
@@ -413,7 +413,7 @@ export async function sendOrder(args) {
   return { orders: [placeOrder(args)], error: "" };
 }
 /** 補這張訂單的運費：另外開一張只有運費的單（ref＝原本那張）。amount 是 LINE 通知的金額。回傳那張運費單 */
-export async function sendFee({ id, amount, pay = "bank" }) {
+export async function sendFee({ id, amount, pay = "linepay" }) {
   const o = getOrder(id), n = Number(amount), max = shopInfo().fee?.max || FEE_MAX;
   if (!o) throw new Error("找不到這張訂單");
   if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`請填運費金額（1～${max.toLocaleString("en-US")} 的整數）`);
@@ -527,10 +527,13 @@ export const planOnly = (o) => o.lines.length > 0 && o.lines.every((l) => l.plan
 export const mainOrders = () => S().orders.filter((o) => !(o.ref && getOrder(o.ref)) && (sells() || !planOnly(o)));
 export const getOrder = (id) => S().orders.find((o) => o.id === id);
 
+/** 後五碼沒填好的時候說的話：現在是 LINE Pay 的交易號碼；以前選轉帳的單是匯款帳號 */
+export const fiveAsk = (pay) => `請輸入 5 個數字（${pay === "bank" ? "你匯款帳號" : "LINE Pay 交易號碼"}的後五碼）`;
+
 /** 回報付款（後五碼）。示範：幾秒後自動對帳成功 */
 export function reportPayment(id, last5, now = Date.now()) {
   const five = lastFive(last5);
-  if (five.length !== 5) throw new Error("請輸入 5 個數字（你匯款帳號的後五碼）");
+  if (five.length !== 5) throw new Error(fiveAsk(getOrder(id)?.pay));
   patchOrder(id, (o) => (o.status === "待付款" ? { ...setStatus(o, "已回報匯款", now), paid5: five } : o));
   return getOrder(id);
 }
@@ -640,7 +643,7 @@ export function seedSession(now = Date.now()) {
   const hi = open[0], mid = open[Math.floor(open.length / 2)] || hi, lo = open[open.length - 1] || hi;
   const pick = (pool, n) => (byPool.get(pool.id) || []).slice(0, n);
   const line = (it, k, extra = {}) => { const qty = it.unit * k, price = priceOf(it, "gen"); return { id: it.id, name: it.name, img: it.img, qty, price, sub: price * qty, pool: it.pool, ...extra }; };
-  const mk = (o) => { const total = o.lines.reduce((n, l) => n + l.sub, 0); return { goods: total, total, discount: 0, pay: "bank", note: "", tier: "gen", pickup: { name: "小美", phone: "0900-000-000", store: "7-11 示範門市" }, ...o }; };
+  const mk = (o) => { const total = o.lines.reduce((n, l) => n + l.sub, 0); return { goods: total, total, discount: 0, pay: "linepay", note: "", tier: "gen", pickup: { name: "小美", phone: "0900-000-000", store: "7-11 示範門市" }, ...o }; };
   const T = (ago) => now - ago;
 
   const a = pick(hi, 2).map((it) => line(it, 2));

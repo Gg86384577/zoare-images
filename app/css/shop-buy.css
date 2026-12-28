@@ -214,6 +214,7 @@
 /* 大的選項（付款方式、寄送方式） */
 .sb-big-choices .choice { gap: 7px; min-height: 96px; padding: 15px 14px; border-radius: var(--r3); }
 .sb-big-choices .choice.is-on { padding-right: 14px; }
+.sb-big-choices div.choice { min-height: 0; }
 .sb-big-choices .choice .pr { margin: 2px 0; }
 
 /* ================================================================== 結帳 */
@@ -302,4 +303,8 @@
 /* 伺服器回的話、公告可能有好幾行 */
 .is-lines { white-space: pre-line; }
 /* 付款資料裡沒有標題的那一行、付款連結：佔滿一整行 */
-.sb-bank > .is-wide { display: block; }
+.sb-bank > .is-wide { display: block; padding: 8px 0 14px; }
+.sb-bank .is-wide dt { max-width: none; margin-bottom: 6px; }
+.sb-scan { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; }      /* 只有電腦看得到 */
+.sb-scan > svg { flex: none; width: 168px; height: 168px; border-radius: var(--r2); background: var(--white, #fff); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.sb-scan path { fill: #000; }
