@@ -169,14 +169,15 @@ struct HeldSheet: View {
         Sheet(title: h.title) {
             VStack(spacing: 0) {
                 ForEach(Array(h.list.enumerated()), id: \.offset) { i, x in
-                    if i > 0 { Hair() }
+                    if i > 0 { Hair(color: .ink.opacity(0.12)) }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .top, spacing: 12) { VStack(alignment: .leading, spacing: 4) { Word17(text: x.who).lineLimit(1); Text(x.what).remark().fixedSize(horizontal: false, vertical: true) }; Spacer(minLength: 0); Text(nt(x.total)).leaded(15, 24, .bold).monospacedDigit() }.accessibilityElement(children: .combine)
-                        ForEach(Array(x.ways.enumerated()), id: \.offset) { _, w in WayRow(w: w).padding(12).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.ink.opacity(0.055)) } }
+                        ForEach(Array(x.ways.enumerated()), id: \.offset) { _, w in WayRow(w: w, kind: .ghost).padding(12).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.ink.opacity(0.055)) } }
                     }
                     .padding(.vertical, 14)
                 }
             }
+            .padding(.bottom, 14)
             Text(h.foot).remark()
         }
     }
@@ -184,17 +185,19 @@ struct HeldSheet: View {
 /// 客人留的聯絡方式，旁邊一顆複製
 struct WayRow: View {
     let w: Held.Way
+    var kind = ZoButton.Kind.soft
     @Environment(Shell.self) private var shell
+    @Environment(\.faint) private var faint
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("他留的聯絡方式\(w.how.isEmpty ? "" : "・\(w.how)")").leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2)
+                Text("他留的聯絡方式\(w.how.isEmpty ? "" : "・\(w.how)")").leaded(12, 16.8, .semibold).foregroundStyle(faint)
                 Text(w.contact).leaded(14, 19.6, .bold).textSelection(.enabled)
                 if !w.note.isEmpty { Text("備註：\(w.note)").remark() }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button { copy(w.contact, shell, say: "聯絡方式複製好了") } label: { Label("複製", systemImage: "doc.on.doc") }.buttonStyle(.ghost).accessibilityLabel("複製聯絡方式 \(w.contact)")
+            Button { copy(w.contact, shell, say: "聯絡方式複製好了") } label: { Label("複製", systemImage: "doc.on.doc") }.buttonStyle(ZoButton(kind: kind, back: .paper)).accessibilityLabel("複製聯絡方式 \(w.contact)")
         }
     }
 }

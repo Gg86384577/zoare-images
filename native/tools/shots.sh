@@ -237,7 +237,8 @@ live() {
   xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
   hush; ready; calm
-  trial LiveRun 1 240
+  t=240; [ "$(uname -m)" = x86_64 ] && t=420          # 舊款 Intel 的 Mac 慢一倍：走完要半個多小時
+  trial LiveRun 1 "$t"
   grep -E "連線：|\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | grep -v "連線：畫面上 " | cut -c1-300 | head -400
   echo "沒照預期的時候，畫面上有："; grep -E "連線：(✗|畫面上 )" ios/build/LiveRun.txt | cut -c1-200 | head -300
   passed ios/build/LiveRun.txt 1 || { echo "連線：這一趟沒有走完"; BAD=1; why; }

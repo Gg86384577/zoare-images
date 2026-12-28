@@ -276,8 +276,11 @@ struct BringHere: View {
     @State private var ask: Sure?
     private struct Got: Decodable { var ok: Bool, text: String, icon: String, ask: Sure? }
     var body: some View {
-        Button { run(false) } label: { HStack(spacing: 8) { if busy { ProgressView().tint(.ink) }; Text(busy ? "正在拿…" : text) } }
-            .buttonStyle(ZoButton(kind: soft ? .soft : .ghost, wide: true)).disabled(busy).asks($ask, role: .destructive) { run(true) }
+        Group {
+            if soft { Button { run(false) } label: { HStack(spacing: 8) { if busy { ProgressView().tint(.ink) }; Text(busy ? "正在拿…" : text) } }.buttonStyle(ZoButton(kind: .soft, wide: true, back: .paper)) }
+            else { UnderLink(busy ? "正在拿…" : text, size: 15) { run(false) }.frame(maxWidth: .infinity) }
+        }
+        .disabled(busy).asks($ask, role: .destructive) { run(true) }
     }
     private func run(_ yes: Bool) {
         busy = true

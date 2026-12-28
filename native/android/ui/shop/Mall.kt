@@ -129,7 +129,7 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
 @Composable fun ListFlip(id: String, name: String, on: Boolean) { val shell = LocalShell.current; Flip("$name 在賣", on) { v -> val r = shell.ask<Flipped>("listToggle", argsOf("id" to id)); r?.why?.let { shell.say(it, "alert") }; r?.on ?: !v } }
 
 /** 網路上放的是另一支手機的那一份：換成這一份，或把那一份搬過來 */
-@Composable private fun OtherShop(o: Mall.Other, take: () -> Unit) = Panel0(gap = 12.dp) {
+@Composable private fun OtherShop(o: Mall.Other, take: () -> Unit) = Panel0(pad = 16.dp, gap = 12.dp) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Coin("alert", "pink"); V(4, Modifier.weight(1f)) { T(o.title, tName.bold); T(o.text, tNote, Ink2) } }
     Btn("換成這支手機上的", wide = true, back = Paper, run = take); BringHere("把那一份搬過來這裡", false)
 }
@@ -138,7 +138,8 @@ val DOCK = Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 8.d
 @Composable fun BringHere(text: String, soft: Boolean = true) {
     val shell = LocalShell.current; var busy by remember { mutableStateOf(false) }; var ask by remember { mutableStateOf<Sure?>(null) }
     fun run(yes: Boolean) { busy = true; shell.scope.launch { shell.ask<Brought>("bringHere", argsOf("yes" to yes))?.let { r -> if (r.ask != null) ask = r.ask else shell.say(r.text, r.icon) }; busy = false } }
-    Btn(if (busy) "正在拿…" else text, if (soft) Kind.SOFT else Kind.GHOST, wide = true, busy = busy, back = Paper) { run(false) }
+    if (soft) Btn(if (busy) "正在拿…" else text, wide = true, busy = busy, back = Paper) { run(false) }
+    else Box(Modifier.fillMaxWidth(), Alignment.Center) { UnderLink(if (busy) "正在拿…" else text, style = tBody.semi.loose(1.2)) { if (!busy) run(false) } }
     Asks(ask, danger = true, close = { ask = null }) { run(true) }
 }
 

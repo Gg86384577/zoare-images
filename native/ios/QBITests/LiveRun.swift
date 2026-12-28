@@ -35,7 +35,7 @@ import XCTest
 
     /// 登入頁該有的都在；打錯代碼說為什麼；打對了直接進去
     private func login() -> Bool {
-        app.launchArguments = Self.taiwan + ["-fresh", "-toast", "20000"]
+        app.launchArguments = Self.taiwan + ["-fresh", "-toast", "60000"]
         app.launch(); since = .now
         guard see("App Review 登入", 40) else { return lost("登入頁沒有開好") }
         lap("第一次打開到看得到登入頁")
@@ -103,7 +103,7 @@ import XCTest
         } else if mark == "women" { for _ in 0..<3 { slide() }; snap("women-list"); for _ in 0..<3 { slide(up: true) } }
         guard let c = card(name) else { return lost("「\(zone)」看不到商品") }
         say("打開：\(c.label.prefix(80))")
-        c.tap()
+        hit(c)
         pause(2); snap("\(mark)-product")
         guard pick(), tap("加入", on: true) else { return lost("「\(zone)」放不進購物車") }
         clear(mark)
@@ -150,12 +150,11 @@ import XCTest
     /// 女裝：表裡第一格按兩下（藍・S，加 1 件）；只有一種尺寸、一個顏色的沒有表，按加號。還沒選就按下面那顆，要帶到選的地方
     private func look() -> Bool {
         let bar = button("先選")
-        if bar.waitForExistence(timeout: 6) { bar.tap(); pause(1); snap("women-ask") } else { _ = lost("女裝商品頁下面沒有「先選…」") }
+        if bar.waitForExistence(timeout: 6), hit(bar) { pause(1); snap("women-ask") } else { _ = lost("女裝商品頁下面沒有「先選…」") }
         for _ in 0..<8 {
             let cell = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，加 1 件"])).allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > 110 && $0.frame.maxY < tall - 150 }
-            if let cell, rest(cell) {
-                let seat = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                say("按兩下：\(cell.label)"); seat.tap(); pause(0.5); seat.tap(); pause(0.8); snap("women-picked")
+            if let cell, rest(cell), let f = at(cell) {
+                say("按兩下：\(cell.label)"); touch(f.midX, f.midY); pause(0.5); touch(f.midX, f.midY); pause(0.8); snap("women-picked")
                 return see("加入（2 件）", 5) || lost("按了兩下，下面不是「加入（2 件）」")
             }
             if app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", argumentArray: ["，數量"])).firstMatch.exists { return proxy() && proxy() }
@@ -169,8 +168,8 @@ import XCTest
         let c = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", argumentArray: ["數量", "，數量"])).firstMatch
         for _ in 0..<14 {
             // 停好了才按：頁面還在滑的時候按下去，只會讓它停下來，加號等於沒按到
-            if c.exists, c.isHittable, c.frame.maxY < tall - 150, rest(c) {
-                c.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap()
+            if c.exists, c.isHittable, c.frame.maxY < tall - 150, rest(c), let f = at(c) {
+                touch(f.minX + f.width * 0.86, f.midY)
                 pause(0.8)
                 let now = "\(c.value ?? "")"
                 say("款式選了：\(now)")
@@ -190,7 +189,7 @@ import XCTest
         var ok = 0
         for i in 1...6 {
             guard tab("逛逛"), tap("IP批發"), let c = card() else { _ = lost("來回第 \(i) 次：逛逛沒有商品"); break }
-            c.tap(); pause(1.5)
+            hit(c); pause(1.5)
             guard tap("加入", on: true), tap("去看看", most: 10) else { break }
             guard see("訂購單", 8) else { _ = lost("來回第 \(i) 次：按了「去看看」，沒有到購物車"); break }
             ok += 1
@@ -226,7 +225,7 @@ import XCTest
         pause(0.8); snap("delete")
         let all = app.buttons.matching(NSPredicate(format: "label == %@", argumentArray: ["刪除帳號"])).allElementsBoundByIndex
         guard let yes = all.last(where: { $0.isHittable }) else { _ = lost("面板上沒有「刪除帳號」"); return }
-        yes.tap(); pause(0.8); snap("delete-sure")
+        hit(yes); pause(0.8); snap("delete-sure")
         since = .now
         tap("再按一次")
         guard see("都刪掉了", 25) else { _ = lost("刪完沒有說刪掉了"); return }
@@ -260,17 +259,23 @@ import XCTest
         var left = down, seat = CGRect.null
         while true {
             let b = button(text, on: on)
-            if b.exists, b.isHittable {
+            if b.exists, b.isHittable, let f = at(b) {
                 // 太下面（會被貼在下面的那一條蓋住）：再往上推一點；推不動了，就是在最底下了
-                if left > 0, b.frame.maxY > tall - 130, b.frame != seat { seat = b.frame; left -= 1; slide(); continue }
-                if still(b) || Date() > end { b.tap(); pause(0.7); return true }
+                if left > 0, f.maxY > tall - 130, f != seat { seat = f; left -= 1; slide(); continue }
+                if still(b) || Date() > end, hit(b) { pause(0.7); return true }
+                if Date() > end { break }
             } else if left > 0 { left -= 1; slide() } else if Date() < end, down == 0 { pause(0.4) } else { break }
         }
         if loud { let b = button(text, on: on); say("「\(text)」\(b.exists ? "在 \(b.frame)，\(b.isHittable ? "按得到" : "按不到")\(b.isEnabled ? "" : "，灰的")" : "不在畫面上")") }
         return loud ? lost("按不到「\(text)」") : false
     }
+    /// 它現在在哪裡；剛好不見了就是 nil。直接問 frame、直接叫 tap() 的話，它在那一刻收起來（提示字會自己收），之後每一下 Xcode 都不肯再按，後面整趟白走
+    private func at(_ e: XCUIElement) -> CGRect? { guard let f = try? e.snapshot().frame, f.width > 0, f.height > 0 else { return nil }; return f }
+    private func touch(_ x: CGFloat, _ y: CGFloat) { app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: x, dy: y)).tap() }
+    /// 按它的正中間。不見了就不按，回答 false
+    @discardableResult private func hit(_ e: XCUIElement) -> Bool { guard let f = at(e) else { return false }; touch(f.midX, f.midY); return true }
     /// 停好了嗎。還在滑的時候按下去，只會讓它停下來，不算按到
-    private func still(_ b: XCUIElement) -> Bool { let f = b.frame; pause(0.25); return b.exists && b.frame == f }
+    private func still(_ b: XCUIElement) -> Bool { guard let f = at(b) else { return false }; pause(0.25); return at(b) == f }
     /// 等它停好（最多三秒）
     private func rest(_ b: XCUIElement) -> Bool { for _ in 0..<12 where still(b) { return true }; return false }
     /// 現在看得到、按得到的第一張商品卡。name＝要這一個（往下找）
@@ -288,18 +293,18 @@ import XCTest
         let came = root(), b = app.tabBars.buttons[name]
         if came {          // 剛從裡面那一頁退回來：分頁列要自己攤開，客人才按得到（付完款退回購物車，只剩一格的那一次）
             let t = Date()
-            while !(b.exists && b.isHittable), Date().timeIntervalSince(t) < 5 { pause(0.4) }
+            while !(b.exists && b.isHittable), Date().timeIntervalSince(t) < 10 { pause(0.4) }
             if !(b.exists && b.isHittable) { _ = lost("退回第一頁，分頁列沒有自己攤開，按不到「\(name)」") }
         }
         for _ in 0..<8 where !(b.exists && b.isHittable) {
             // iOS 26 的分頁列往下滑過會縮成只剩目前這一格（寫著「已收合」），按它一下會整個展開。停在最上面時往回滑不會動，所以先按
             let small = app.tabBars.buttons.matching(NSPredicate(format: "value == %@", argumentArray: ["已收合"])).firstMatch
-            if small.exists, small.isHittable { small.tap(); pause(0.8) }
+            if small.exists, small.isHittable, hit(small) { pause(0.8) }
             if !(b.exists && b.isHittable) { reveal() }
         }
         guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("找不到分頁「\(name)」") }
-        if b.value as? String == "已收合" { b.tap(); pause(1); guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("分頁列攤開以後，按不到「\(name)」") } }          // 縮成一顆的時候，第一下只會攤開
-        b.tap(); pause(1)
+        if b.value as? String == "已收合" { hit(b); pause(1); guard b.waitForExistence(timeout: 5), b.isHittable else { return lost("分頁列攤開以後，按不到「\(name)」") } }          // 縮成一顆的時候，第一下只會攤開
+        hit(b); pause(1)
         root()          // 那個分頁裡還疊著剛剛看的那一頁：退到第一頁
         return true
     }
@@ -307,19 +312,28 @@ import XCTest
     @discardableResult private func root() -> Bool {
         var came = false
         for _ in 0..<5 {
-            let back = app.buttons["BackButton"]
-            if back.exists, back.isHittable { back.tap(); came = true; pause(0.9); continue }
-            if app.tabBars.firstMatch.exists { return came }
-            let navBack = app.navigationBars.buttons.firstMatch
-            guard navBack.exists, navBack.isHittable else { return came }
-            navBack.tap(); came = true; pause(0.9)
+            // 慢的 Mac 上，頁面還在滑回去的那幾秒，返回鍵沒了、分頁列也還沒出來：等它停好再看。不等的話會把購物車右上角的問號當成返回鍵，按進「怎麼買」
+            let end = Date(timeIntervalSinceNow: came ? 10 : 3)
+            var back = way()
+            while back == nil, !app.tabBars.firstMatch.exists, Date() < end { pause(0.4); back = way() }
+            guard let back else { return came }
+            if still(back), hit(back) { came = true; pause(0.9) }
         }
         return came
     }
+    /// 左上角退回去的那一顆：返回，或「收到了」那一頁的叉叉。右上角的不算
+    private func way() -> XCUIElement? {
+        let back = app.buttons["BackButton"]
+        if back.exists, back.isHittable { return back }
+        if app.tabBars.firstMatch.exists { return nil }
+        let other = app.navigationBars.buttons.firstMatch
+        guard other.exists, other.isHittable, let f = at(other), f.maxX < 130 else { return nil }
+        return other
+    }
     private func write(_ text: String, _ f: XCUIElement) {
         guard f.waitForExistence(timeout: 6) else { _ = lost("找不到可以打字的格子"); return }
-        f.tap(); pause(0.8)
-        for n in ["繼續", "Continue"] where app.buttons[n].exists { app.buttons[n].tap(); pause(0.5) }          // 鍵盤第一次出來的教學
+        hit(f); pause(0.8)
+        for n in ["繼續", "Continue"] where app.buttons[n].exists { hit(app.buttons[n]); pause(0.5) }          // 鍵盤第一次出來的教學
         f.typeText(text); pause(0.4)
     }
     /// 把縮起來的分頁列叫出來：在畫面中間往下拉。原本在右邊 0.94 的地方滑，那裡是捲軸，拉了頁面不一定會動

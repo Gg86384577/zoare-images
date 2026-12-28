@@ -104,6 +104,7 @@
 .sl-newsrow > i { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; color: var(--ink); }
 .sl-newsrow > i .ic { width: 22px; height: 22px; }
 .sl-po-links { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-radius: var(--r2); background: var(--surface-2); }
+.sl-po-links .btn-soft { background: var(--paper); }
 .sl-po-contact { overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
 .sl-po-lost .list-row { align-items: flex-start; }
 /* ---------- 客人點連結看到的店（沒有 app 的分頁列） ---------- */

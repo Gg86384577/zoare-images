@@ -35,7 +35,7 @@ import tw.zoare.mall.brain.*
             HeadRow(m.face) { Nameplate("開一家\n自己的商城"); T(glue("叫過的貨點一下就上架，售價照你的公式算。"), tNote, Ink3) }
         }) {
             V(26, Modifier.fillMaxWidth().tuck(top = 14.dp)) {
-                away?.let { a -> Panel0(gap = 12.dp) { H(12) { Coin("store", "lemon"); V(0, Modifier.weight(1f)) { T(a.title, tName.bold); T(a.text, tNote, Ink2) } }; BringHere(a.go) } }
+                away?.let { a -> Panel0(pad = 16.dp, gap = 12.dp) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Coin("store", "lemon"); V(4, Modifier.weight(1f)) { T(a.title, tName.bold); T(a.text, tNote, Ink2) } }; BringHere(a.go) } }
                 Rail(step, m.steps, tTiny, Track, Ink2, Modifier.spot("steps"))
                 AnimatedContent(step, transitionSpec = { (slideInHorizontally(glide()) { it / 3 } + fadeIn()) togetherWith fadeOut() using SizeTransform(false) }, label = "step") { at -> when (at) {
                     1 -> V(20) {

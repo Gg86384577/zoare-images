@@ -36,7 +36,7 @@ struct StartView: View {
             VStack(alignment: .leading, spacing: 26) {
                 if let away {
                     Box { VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) { Coin(icon: "storefront", page: "lemon"); VStack(alignment: .leading, spacing: 0) { Text(away.title).leaded(14, 19.6, .bold); Text(away.text).remark() }.fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
+                        HStack(alignment: .top, spacing: 12) { Coin(icon: "storefront", page: "lemon"); VStack(alignment: .leading, spacing: 4) { Text(away.title).leaded(14, 19.6, .bold); Text(away.text).remark() }.fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
                         BringHere(text: away.go)
                     } }
                 }

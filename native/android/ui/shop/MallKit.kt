@@ -99,16 +99,16 @@ private val PLATS = mapOf("line" to "alt", "fb" to "sky", "ig" to "pink", "shope
 
 /** 客人已經下的單（只能看）：他才知道要出貨給誰、怎麼聯絡 */
 @Composable fun HeldSheet(h: Held, close: () -> Unit) = Sheet(h.title, close) {
-    Column { h.list.forEachIndexed { i, x -> if (i > 0) Hair(Ink.copy(alpha = 0.12f)); V(8, Modifier.padding(vertical = 14.dp)) {
+    Column(Modifier.padding(bottom = 14.dp)) { h.list.forEachIndexed { i, x -> if (i > 0) Hair(Ink.copy(alpha = 0.12f)); V(8, Modifier.padding(vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { V(4, Modifier.weight(1f)) { T(x.who, ming(17), max = 1); T(x.what, tNote, Ink3) }; T(nt(x.total), tBody.bold, max = 1) }
-        for (w in x.ways) Box(Modifier.fillMaxWidth().round(Ink.copy(alpha = 0.055f), 10).padding(12.dp)) { WayRow(w) }
+        for (w in x.ways) Box(Modifier.fillMaxWidth().round(Ink.copy(alpha = 0.055f), 10).padding(12.dp)) { WayRow(w, Ink3, Kind.GHOST) }
     } } }
     T(h.foot, tNote, Ink3)
 }
 /** 客人留的聯絡方式，旁邊一顆複製 */
-@Composable fun WayRow(w: Held.Way) { val shell = LocalShell.current; H(8, Modifier.fillMaxWidth()) {
-    V(4, Modifier.weight(1f)) { T("他留的聯絡方式${if (w.how.isEmpty()) "" else "・${w.how}"}", tTiny.semi, Ink2); SelectionContainer { T(w.contact, tName.bold) }; if (w.note.isNotEmpty()) T("備註：${w.note}", tNote, Ink2) }
-    Btn("複製", Kind.GHOST, icon = "copy", say = "複製聯絡方式 ${w.contact}") { shell.copy(w.contact, "聯絡方式複製好了") }
+@Composable fun WayRow(w: Held.Way, dim: Color = Ink2, kind: Kind = Kind.SOFT) { val shell = LocalShell.current; H(8, Modifier.fillMaxWidth()) {
+    V(4, Modifier.weight(1f)) { T("他留的聯絡方式${if (w.how.isEmpty()) "" else "・${w.how}"}", tTiny.semi, dim); SelectionContainer { T(w.contact, tName.bold) }; if (w.note.isNotEmpty()) T("備註：${w.note}", tNote, dim) }
+    Btn("複製", kind, icon = "copy", back = Paper, say = "複製聯絡方式 ${w.contact}") { shell.copy(w.contact, "聯絡方式複製好了") }
 } }
 
 /** 一鍵換風格：每一格都是真的店面縮小，左右滑 */
