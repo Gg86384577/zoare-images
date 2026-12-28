@@ -13,50 +13,53 @@ struct SizeFields: View {
     @FocusState private var at: String?
     var body: some View {
         Load("sizeForm", typed.args.merging(["wear": .bool(wear), "sizes": .list(sizes.map { .str($0) })]) { _, b in b }) { (m: SizeForm) in
-            VStack(alignment: .leading, spacing: 14) { if let b = m.box { box(b) }; if let t = m.table { table(t) } }
+            VStack(alignment: .leading, spacing: 12) { if let b = m.box { box(b) }; if let t = m.table { table(t) } }
         }
         .doneKey($at)
     }
 
     private func box(_ b: SizeForm.Box) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 ForEach([Named(id: "w", name: "寬"), Named(id: "d", name: "深"), Named(id: "h", name: "高")]) { k in
-                    let bad = b.bad.contains(k.id)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(k.name).font(.note).foregroundStyle(Color.ink2)
-                        cell(text($typed.dims, k.id), key: k.id, size: 30, align: .leading).accessibilityLabel("\(k.name)，公分")
-                        Text("公分").font(.tiny).foregroundStyle(Color.ink2)
+                    let digits = (typed.dims[k.id] ?? "").filter(\.isNumber).count
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(k.name).leaded(14, 19.6, .bold).accessibilityHidden(true)
+                        HStack(spacing: 4) {
+                            cell(text($typed.dims, k.id), key: k.id, size: digits > 4 ? 18 : digits > 3 ? 20 : 22, align: .leading).accessibilityLabel("\(k.name)，公分")
+                            Text("公分").leaded(12, 16.8).foregroundStyle(Color.ink2).fixedSize().accessibilityHidden(true)
+                        }
+                        .padding(.leading, 10).padding(.trailing, 9).frame(height: 54).modifier(Boxed(bad: b.bad.contains(k.id), here: at == k.id)).contentShape(Rectangle()).onTapGesture { at = k.id }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading).background { shape.fill(Color.shelf) }.overlay { shape.strokeBorder(bad ? Color.stamp : .ink, lineWidth: bad || at == k.id ? 2 : 0) }.contentShape(Rectangle()).onTapGesture { at = k.id }
+                    .frame(maxWidth: .infinity)
                 }
             }
             hint(b.warn, b.seen)
         }
     }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Round.tile, style: .continuous) }
     private func table(_ t: SizeForm.Table) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 9) {
-                Text("量哪裡").font(.subheadline.weight(.bold))
-                Flow(gap: 8) { ForEach(t.places) { p in Chip(text: p.id, icon: nil, on: p.on) { flip(p) }.disabled(!p.can).opacity(p.can ? 1 : 0.4) } }
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("量哪裡").leaded(14, 19.6, .bold)
+                Flow(gap: 6, line: 0) { ForEach(t.places) { p in Chip(text: p.id, icon: nil, on: p.on) { flip(p) }.disabled(!p.can).opacity(p.can ? 1 : 0.4) } }.padding(.vertical, -5)
             }
-            if t.cols.isEmpty { Text(t.first).font(.note).foregroundStyle(Color.ink2) }
+            if t.cols.isEmpty { Text(t.first).remark().fixedSize(horizontal: false, vertical: true) }
             else {
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) { Text("尺寸").frame(width: 48, alignment: .leading); ForEach(t.cols, id: \.self) { Text($0).frame(maxWidth: .infinity) } }.font(.tiny).foregroundStyle(Color.ink2).padding(.bottom, 8)
-                    ForEach(t.rows) { r in
-                        HStack(spacing: 8) {
-                            Text(r.name).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7).frame(width: 48, alignment: .leading)
-                            ForEach(t.cols, id: \.self) { c in
-                                let key = "\(r.id)|\(c)", bad = t.bad.contains(key), mark = RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                cell(text($typed.cells, key), key: key, size: 19, align: .center).accessibilityLabel("\(r.name)的\(c)，公分").frame(maxWidth: .infinity, minHeight: 48).background { mark.fill(Color.shelf) }.overlay { mark.strokeBorder(bad ? Color.stamp : .ink, lineWidth: bad || at == key ? 2 : 0) }
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) { Text("尺寸").frame(width: 46, alignment: .leading); ForEach(t.cols, id: \.self) { Text($0).frame(maxWidth: .infinity) } }.leaded(13, 16.9).foregroundStyle(Color.ink2).lineLimit(1).minimumScaleFactor(0.8)
+                        ForEach(t.rows) { r in
+                            HStack(spacing: 6) {
+                                Text(r.name).leaded(15, 23.25, .bold).lineLimit(1).minimumScaleFactor(0.6).frame(width: 46, alignment: .leading)
+                                ForEach(t.cols, id: \.self) { c in
+                                    let key = "\(r.id)|\(c)"
+                                    slim(text($typed.cells, key), key: key).accessibilityLabel("\(r.name)的\(c)，公分").frame(maxWidth: .infinity, minHeight: 44).modifier(Boxed(bad: t.bad.contains(key), here: at == key))
+                                }
                             }
                         }
-                        .padding(.vertical, 4)
                     }
+                    hint(t.warn, t.note)
                 }
-                hint(t.warn, t.note)
             }
         }
         .animation(.glide, value: t.cols).animation(.glide, value: t.rows.map(\.id))
@@ -65,9 +68,21 @@ struct SizeFields: View {
     private func cell(_ text: Binding<String>, key: String, size: CGFloat, align: TextAlignment) -> some View {
         TextField("—", text: text).digits(text, places: 1).font(.fat(size)).keyboardType(.decimalPad).multilineTextAlignment(align).focused($at, equals: key).minimumScaleFactor(0.6)
     }
+    private func slim(_ text: Binding<String>, key: String) -> some View {
+        TextField("—", text: text).digits(text, places: 1).font(.slim(17)).keyboardType(.decimalPad).multilineTextAlignment(.center).focused($at, equals: key).minimumScaleFactor(0.6)
+    }
     private func text(_ from: Binding<[String: String]>, _ key: String) -> Binding<String> { Binding(get: { from.wrappedValue[key] ?? "" }, set: { from.wrappedValue[key] = $0.isEmpty ? nil : $0 }) }
     @ViewBuilder private func hint(_ warn: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) { if !warn.isEmpty { Text(warn).font(.note.weight(.bold)).foregroundStyle(Color.stamp) }; if !text.isEmpty { Text(text).font(.note).foregroundStyle(Color.ink2) } }.fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) { if !warn.isEmpty { Text(warn).leaded(13, 18.85, .bold).foregroundStyle(Color.stamp) }; if !text.isEmpty { Text(text).remark() } }.fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 填寫格的框：白底細線，正在打字的黑框，打太大的紅框
+private struct Boxed: ViewModifier {
+    let bad: Bool, here: Bool
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Round.field, style: .continuous)
+        content.background { shape.fill(Color.paper) }.overlay { shape.strokeBorder(bad ? Color.stamp : here ? .ink : .hair2, lineWidth: bad || here ? 2 : 1) }
     }
 }
 
@@ -108,13 +123,13 @@ struct MeasureSheet: View {
         Load("measure", ["id": .str(id)]) { (m: Measure) in
             Sheet(title: "自己量的尺寸", stay: typed != nil) {
                 if let it = m.it {
-                    Text("廠商還沒給這款的尺寸。貨到了你量一下填上去，你的客人在店面和文案就看得到。").font(.subheadline).lineSpacing(4)
+                    Text("廠商還沒給這款的尺寸。貨到了你量一下填上去，你的客人在店面和文案就看得到。").leaded(15, 24).fixedSize(horizontal: false, vertical: true)
                     SizeFields(wear: it.wear, sizes: it.sizes, typed: Binding(get: { typed ?? Typed(dims: it.dims, cols: it.cols, cells: it.cells) }, set: { typed = $0 }))
-                    HStack(spacing: 10) {
-                        if it.had { Button("拿掉") { run("measureDrop", [:], icon: "trash") }.buttonStyle(ZoButton(kind: .ghost, tall: true, wide: true)) }
-                        Button("存起來") { run("measureSave", (typed ?? Typed(dims: it.dims, cols: it.cols, cells: it.cells)).args, icon: "check") }.buttonStyle(.inkTall)
-                    }
-                    .padding(.top, 6)
+                }
+            } foot: {
+                if let it = m.it {
+                    if it.had { Button("拿掉") { run("measureDrop", [:], icon: "trash") }.buttonStyle(ZoButton(kind: .ghost)) }
+                    Button("存起來") { run("measureSave", (typed ?? Typed(dims: it.dims, cols: it.cols, cells: it.cells)).args, icon: "check") }.buttonStyle(ZoButton(kind: .ink, wide: true))
                 }
             }
         }
@@ -129,16 +144,18 @@ struct SizeGrid: View {
     let t: SizeTable
     var body: some View {
         VStack(spacing: 0) {
+            Hair()
             line("尺寸", t.cols, head: true)
             ForEach(t.rows, id: \.size) { r in Hair(); line(r.size, r.v, head: false) }
             Hair()
         }
     }
     private func line(_ size: String, _ v: [String], head: Bool) -> some View {
-        HStack(spacing: 6) {
-            Text(size).font(head ? .tiny : .subheadline.weight(.bold)).foregroundStyle(head ? Color.ink2 : .ink).lineLimit(1).frame(width: 58, alignment: .leading)
-            ForEach(Array(v.enumerated()), id: \.offset) { _, x in Text(x).font(head ? .tiny : .fat(19)).foregroundStyle(head ? Color.ink2 : .ink).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
+        HStack(spacing: 8) {
+            Text(size).leaded(head ? 13 : 15, head ? 16.9 : 23.25, .bold).lineLimit(1).minimumScaleFactor(0.7).frame(width: 58, alignment: .leading)
+            ForEach(Array(v.enumerated()), id: \.offset) { _, x in number(x, head).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .trailing) }
         }
-        .frame(minHeight: head ? 36 : 50).accessibilityElement(children: .combine)
+        .frame(minHeight: 42).accessibilityElement(children: .combine)
     }
+    @ViewBuilder private func number(_ x: String, _ head: Bool) -> some View { if head { Text(x).leaded(13, 16.9, .bold) } else { Text(x).leaded(.fat, t.cols.count > 3 ? 19 : 24, 24) } }
 }
