@@ -424,11 +424,11 @@ struct MiniRow: View {
         }
     }
 }
-/// 商品站在進度條上，右邊是湊到幾 %。商城的照每一件自己的寬窄站，站不下的就不站：room 總共多寬、tall 最高多高、size 數字幾點、bar 條幾高
+/// 商品站在進度條上，右邊是湊到幾 %。商城的照每一件自己的寬窄站，站不下的就不站：room 總共多寬、tall 最高多高、size 數字幾點、bar 條幾高、over 頭上多留多少、bare 不寫幾 %
 struct Standing: View {
     let shots: [Shot], pct: Int
     var most = 5, back = Color.track
-    var room: CGFloat = 210, tall: CGFloat = 54, size: CGFloat = 30, bar: CGFloat = 8
+    var room: CGFloat = 210, tall: CGFloat = 54, size: CGFloat = 30, bar: CGFloat = 8, over: CGFloat = 0, bare = false
     var body: some View {
         VStack(spacing: 0) {
             if Here.mall { shelf } else { desk }
@@ -453,9 +453,9 @@ struct Standing: View {
                 ForEach(stood) { o in Pic(shot: o.shot, size: tall, fall: Fall(y: 2, r: 2, a: 0.18)).frame(width: o.w, height: o.h).clipShape(RoundedRectangle(cornerRadius: o.shot.cut ? 0 : 8, style: .continuous)) }
             }
             Spacer(minLength: 0)
-            HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").leaded(.fat, size, size * 0.8).contentTransition(.numericText(value: Double(pct))); Text("%").leaded(.fat, size * 0.62, size * 0.5) }.fixedSize().padding(.bottom, 9)
+            if !bare { HStack(alignment: .firstTextBaseline, spacing: 1) { Text("\(pct)").leaded(.fat, size, size * 0.8).contentTransition(.numericText(value: Double(pct))); Text("%").leaded(.fat, size * 0.62, size * 0.5) }.fixedSize().padding(.bottom, 9) }
         }
-        .frame(height: tall, alignment: .bottom)
+        .frame(height: tall + over, alignment: .bottom)
     }
     private var desk: some View {
             HStack(alignment: .bottom, spacing: 5) {
@@ -490,7 +490,7 @@ struct Fold<C: View>: View {
 struct Seg: View {
     struct One: Identifiable, Equatable { var id: String, name: String; var dot = false; var n = 0 }          // n＝名字旁邊的小數字
     let list: [One], at: String
-    var back = Color.shelf
+    var back = Color.shelf, dim = Color.ink2          // dim＝沒選到的字；放在有顏色的紙上要深一點
     let pick: (String) -> Void
     @Namespace private var space
     var body: some View {
@@ -498,7 +498,7 @@ struct Seg: View {
             ForEach(list) { x in
                 Button { pick(x.id) } label: {
                     HStack(spacing: 6) { word(x); if x.dot { Circle().fill(Color.stamp).frame(width: 8, height: 8) } }
-                        .frame(maxWidth: .infinity, minHeight: Here.mall ? 46 : 44).foregroundStyle(x.id == at ? Color.ink : .ink2)
+                        .frame(maxWidth: .infinity, minHeight: Here.mall ? 46 : 44).foregroundStyle(x.id == at ? Color.ink : dim)
                         .background { if x.id == at { RoundedRectangle(cornerRadius: Here.mall ? 10 : 11, style: .continuous).fill(Color.paper).shadow(color: .ink.opacity(0.12), radius: 5, y: 2).matchedGeometryEffect(id: "on", in: space).padding(.vertical, Here.mall ? 4 : 0) } }
                         .contentShape(Rectangle())
                 }
@@ -568,16 +568,18 @@ struct FieldBox: View {
     var keys: UIKeyboardType = .default, kind: UITextContentType?
     var back = Here.mall ? Color.paper : .clear          // 放在有顏色的底上時，格子裡面要白的
     var unit = "", caps = false, mono = false, quiet = false          // 後面的單位｜自動大寫｜等寬字（編號、代碼）｜上面不寫名字（旁白還是會念）
+    @FocusState private var here: Bool
+    private var edge: (Color, CGFloat) { bad != nil ? (.stamp, 2) : Here.mall && here ? (.ink, 2) : (.hair2, 1) }
     var body: some View {
         VStack(alignment: .leading, spacing: Here.mall ? 6 : 7) {
             if !quiet { name.accessibilityHidden(true) }
             HStack(alignment: .top, spacing: 8) {
-                typing.lineLimit(lines > 1 ? lines...(lines + 4) : 1...1).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).textInputAutocapitalization(caps || mono ? .characters : keys == .URL ? .never : .sentences).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "")
+                typing.lineLimit(lines > 1 ? lines...(lines + 4) : 1...1).keyboardType(keys).textContentType(kind).autocorrectionDisabled(kind != nil || keys != .default).textInputAutocapitalization(caps || mono ? .characters : keys == .URL ? .never : .sentences).accessibilityLabel(label).accessibilityHint(bad ?? hint ?? "").focused($here)
                 if !unit.isEmpty { Text(unit).font(.subheadline).foregroundStyle(Color.ink2).padding(.top, 1).accessibilityHidden(true) }
                 if ok, bad == nil { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.ink2).padding(.top, 3).transition(.scale.combined(with: .opacity)) }
             }
             .padding(.horizontal, Here.mall ? 14 : 15).padding(.vertical, Here.mall ? 12 : 14).frame(minHeight: Here.mall ? 48 : 0).background { RoundedRectangle(cornerRadius: Round.field, style: .continuous).fill(back) }
-            .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(bad == nil ? Color.hair2 : .stamp, lineWidth: bad == nil ? 1 : 2) }
+            .overlay { RoundedRectangle(cornerRadius: Round.field, style: .continuous).strokeBorder(edge.0, lineWidth: edge.1) }
             if let bad { if !bad.isEmpty { Wrong(bad).transition(.opacity) } }          // 空的＝只框紅，字寫在別的地方
             else if let hint, !hint.isEmpty { Text(hint).remark() }
         }

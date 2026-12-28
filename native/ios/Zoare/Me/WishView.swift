@@ -29,18 +29,21 @@ private struct WishBody: View {
     @State private var no = 0
     @State private var line: Ask?
     @State private var drop: Wish.One?
+    @FocusState private var typing: Bool
     private struct Out: Decodable { var text: String?, field: String?, why: String? }
 
     var body: some View {
-        Paged(title: "許願", page: "cover", jump: $jump) {
-            ForEach(m.lead, id: \.self) { Text($0).font(.subheadline.weight(.medium)).padding(.top, 2) }
-            Seg(list: [.init(id: "ask", name: "我要許願"), .init(id: "mine", name: m.n > 0 ? "我的許願（\(m.n)）" : "我的許願", dot: m.fresh > 0 && tab != "mine")], at: tab, back: .white.opacity(0.5)) { tab = $0 }.padding(.top, 16)
+        Paged(title: "許願", page: m.zone, jump: $jump) {
+            Lead("**\(m.lead.first ?? "")**\n\(m.lead.dropFirst().joined(separator: "\n"))")
+            Seg(list: [.init(id: "ask", name: "我要許願"), .init(id: "mine", name: m.n > 0 ? "我的許願（\(m.n)）" : "我的許願", dot: m.fresh > 0 && tab != "mine")], at: tab, back: .white.opacity(0.55), dim: .ink3) { tab = $0 }.padding(.top, 14)
         } rest: {
             if tab == "mine" { mine } else { form }
         }
-        .dock {
-            Group { if tab == "mine" { Button("再許一個願") { tab = "ask" }.buttonStyle(.inkTall) } else { Button { send() } label: { if busy { HStack(spacing: 9) { ProgressView().tint(.white); Text("送出中…") } } else { Text("送出許願") } }.buttonStyle(.inkTall).disabled(busy) } }
-                .padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8)
+        .dock(float: true) {
+            FloatOne {
+                if tab == "mine" { Button("再許一個願") { tab = "ask" }.buttonStyle(.inkTall) }
+                else { Button { send() } label: { if busy { HStack(spacing: 9) { ProgressView().tint(.white); Text("送出中…") } } else { Text("送出許願") } }.buttonStyle(.inkTall).disabled(busy) }
+            }
         }
         .sheet(item: $line) { LineSheet(ask: $0) }
         .confirmationDialog(drop?.drop.title ?? "", isPresented: Binding(get: { drop != nil }, set: { if !$0 { drop = nil } }), titleVisibility: .visible, presenting: drop) { w in
@@ -49,44 +52,56 @@ private struct WishBody: View {
         } message: { w in Text(w.drop.text) }
         .drafting(![qty, when, text, link, pic].allSatisfy(\.isEmpty))          // 切去看「我的許願」，打的字還在，一樣算
         .onChange(of: tab, initial: true) { _, t in if t == "mine", m.fresh > 0 { Task { try? await Task.sleep(for: .seconds(1.5)); await shell.act("wishRead") } } }
+        .onChange(of: tab) { jump = "framed-top" }          // 換一邊就從頭看
         .sensoryFeedback(.error, trigger: no)
     }
 
     // MARK: 我要許願
 
     private var here: Wish.Zone? { m.zones.first { $0.id == m.zone } }
-    private var form: some View {
-        VStack(alignment: .leading, spacing: 34) {
+    @ViewBuilder private var form: some View {
+        VStack(alignment: .leading, spacing: 16) {
             ask(1, m.say.zone, done: true) { Seg(list: m.zones.map { .init(id: $0.id, name: $0.name) }, at: m.zone) { zone = $0; rid = "" } }
-            if m.zone == "daigou" { ask(nil, m.say.from, done: true) { chips(m.from, at: from) { from = $0 } } }
-            ask(2, here?.ask ?? "", done: !qty.isEmpty, id: "qty", hint: m.say.qtyHint) {
-                HStack { TextField(m.say.qtyPlace, text: Binding(get: { qty }, set: { qty = String($0.filter(\.isNumber).prefix(4)); touched("qty") })).font(.body).keyboardType(.numberPad).accessibilityLabel(here?.ask ?? ""); Text("個").foregroundStyle(Color.ink2) }.box(bad: field == "qty").frame(maxWidth: 230)
-                Flow { ForEach(here?.quick ?? [], id: \.self) { n in Chip(text: "\(n) 個", on: qty == "\(n)") { qty = "\(n)"; touched("qty") } } }
+            if m.zone == "daigou" { ask(nil, m.say.from) { chips(m.from, at: from) { from = $0; rid = "" } } }
+            ask(2, here?.ask ?? "", done: (Int(qty) ?? 0) > 0, id: "qty", hint: m.say.qtyHint) {
+                many
+                Flow(gap: 6, line: 0) { ForEach(here?.quick ?? [], id: \.self) { n in Chip(text: "\(n) 個", on: qty == "\(n)") { qty = "\(n)"; touched("qty") } } }.padding(.vertical, -5)
             }
-            ask(3, m.say.when, done: !when.isEmpty, id: "when", hint: m.say.whenHint) { chips(m.when, at: when) { when = $0; touched("when") } }
-            ask(4, m.say.text, done: !text.isEmpty, id: "text", hint: "\(text.count)／\(m.max.text) 個字") {
-                TextField(m.say.textPlace, text: Binding(get: { text }, set: { text = String($0.prefix(m.max.text)); touched("text") }), axis: .vertical).lineLimit(3...8).font(.body).box(bad: field == "text").accessibilityLabel(m.say.text)
+            ask(3, m.say.when, done: !when.isEmpty, id: "when", hint: m.say.whenHint) { chips(m.when, at: when, bad: field == "when") { when = $0; touched("when") } }
+        }
+        VStack(alignment: .leading, spacing: 16) {
+            ask(4, m.say.text, done: text.filter { !$0.isWhitespace }.count >= 2, id: "text", says: false) {
+                FieldBox(label: m.say.text, place: m.say.textPlace, text: Binding(get: { text }, set: { text = $0; touched("text") }), hint: "\(text.count)／\(m.max.text) 個字", bad: field == "text" ? why : nil, max: m.max.text, lines: 3, quiet: true)
             }
-            FieldBox(label: m.say.link, place: m.say.linkPlace, text: Binding(get: { link }, set: { link = $0; touched("link") }), hint: m.say.linkHint, bad: field == "link" ? why : nil, max: 2000, keys: .URL).id("link")
-            photo.id("pic")
-            if let d = m.demo { Text(d).font(.note).foregroundStyle(Color.ink2) }
+            ask(nil, m.say.link, id: "link", says: false) {
+                FieldBox(label: m.say.link, place: m.say.linkPlace, text: Binding(get: { link }, set: { link = $0; touched("link") }), hint: m.say.linkHint, bad: field == "link" ? why : nil, max: 2000, keys: .URL, quiet: true)
+            }
+            ask(nil, m.say.pic, id: "pic") { PhotoField(pic: Binding(get: { pic }, set: { pic = $0; touched("pic") }), hint: m.say.picHint, most: m.max.pic) }
+            if let d = m.demo { Text(d).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2) }
         }
     }
-    private func ask<C: View>(_ n: Int?, _ title: String, done: Bool, id: String = "", hint: String? = nil, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 9) { if let n { Num(n: n, size: 24, on: done) }; Text(title).font(.body.weight(.bold)) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    /// 一題：題號（一定要答的才有，答好了變黑底）、題目、內容、下面一句話。says＝沒填好的那句話寫在這裡（填寫格自己會寫的就不用）
+    private func ask<C: View>(_ n: Int?, _ title: String, done: Bool = false, id: String = "", hint: String? = nil, says: Bool = true, @ViewBuilder content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) { if let n { Num(n: n, size: 20, on: done, word: 12) }; Text(title).leaded(15, 21, .bold) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             content()
-            if !id.isEmpty, field == id { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) } else if let hint { Text(hint).font(.note).foregroundStyle(Color.ink2) }
+            if says, !id.isEmpty, field == id { Wrong(why) } else if let hint { Text(hint).remark() }
         }
         .frame(maxWidth: .infinity, alignment: .leading).id(id.isEmpty ? title : id)
     }
-    private func chips(_ list: [Named], at: String, pick: @escaping (String) -> Void) -> some View { Flow { ForEach(list) { x in Chip(text: x.name, on: x.id == at) { pick(x.id) } } } }
-    private var photo: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text(m.say.pic).font(.body.weight(.bold))
-            PhotoField(pic: Binding(get: { pic }, set: { pic = $0; touched("pic") }), hint: m.say.picHint, most: m.max.pic)
-            if field == "pic" { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
+    /// 大概幾個：字大一點
+    private var many: some View {
+        let bad = field == "qty", shape = RoundedRectangle(cornerRadius: Round.field, style: .continuous)
+        return HStack(spacing: 8) {
+            TextField(here?.ask ?? "", text: Binding(get: { qty }, set: { qty = String($0.filter(\.isNumber).prefix(4)); touched("qty") }), prompt: Text(m.say.qtyPlace).foregroundStyle(Color.ink2)).plain(20, .bold).keyboardType(.numberPad).focused($typing)
+            Text("個").leaded(14, 19.6, .bold).foregroundStyle(Color.ink2).accessibilityHidden(true)
         }
+        .padding(.leading, 14).padding(.trailing, 12).frame(minHeight: 50).background { shape.fill(Color.paper) }
+        .overlay { shape.strokeBorder(bad ? Color.stamp : typing ? .ink : .hair2, lineWidth: bad || typing ? 2 : 1) }.frame(maxWidth: 220)
+    }
+    private func chips(_ list: [Named], at: String, bad: Bool = false, pick: @escaping (String) -> Void) -> some View {
+        Flow(gap: 6, line: 0) { ForEach(list) { x in Chip(text: x.name, on: x.id == at) { pick(x.id) } } }
+            .padding(.horizontal, bad ? 6 : 0).overlay { if bad { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.stamp, lineWidth: 2) } }.padding(.vertical, bad ? 0 : -5)
     }
     private func touched(_ f: String) { rid = ""; if field == f { withAnimation(.slap) { field = "" } } }
 
@@ -106,43 +121,60 @@ private struct WishBody: View {
     // MARK: 我的許願
 
     @ViewBuilder private var mine: some View {
-        if m.list.isEmpty { VStack(alignment: .leading, spacing: 6) { Text(m.none.title).font(.ming(23)); Text(m.none.text).font(.body).foregroundStyle(Color.ink2) }.padding(.vertical, 20) }
-        else { VStack(alignment: .leading, spacing: 14) { ForEach(m.list) { one($0).transition(.opacity.combined(with: .scale(scale: 0.96))) }; Text(m.foot).font(.note).foregroundStyle(Color.ink2).padding(.top, 4) } }
-    }
-    private func one(_ w: Wish.One) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack { Text(w.label).font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(w.good ? shell.theme["lemon"].vivid : .shelf) }; Spacer(minLength: 8); Text(w.where).font(.note).foregroundStyle(Color.ink2) }
-            HStack(alignment: .top, spacing: 13) {
-                if let i = w.img { WishPic(src: i).frame(width: 64, height: 64) }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(w.text).font(.subheadline.weight(.bold))
-                    Text(w.plan).font(.note).foregroundStyle(Color.ink2)
-                    if let u = w.link.flatMap(URL.init(string:)) { Link(destination: u) { Text(w.host.isEmpty ? "看連結" : w.host).font(.note).underline().frame(minHeight: 32) } }
-                }
+        if m.list.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: "star").font(.system(size: 29, weight: .light)).foregroundStyle(Color.ink2).frame(width: 36, height: 36, alignment: .leading).accessibilityHidden(true)
+                Word17(text: m.none.title, size: 20, tall: 26)
+                Text(m.none.text).leaded(13, 18.85).fixedSize(horizontal: false, vertical: true)
             }
-            if let s = w.said { VStack(alignment: .leading, spacing: 4) { Text(s.head).font(.caption.weight(.bold)); Text(s.text).font(.subheadline) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(shell.theme["lemon"].soft) }.accessibilityElement(children: .combine) }
-            HStack(spacing: 10) {
-                if let i = w.item { Button { shell.go(i.route, ["id": .str(i.id)]) } label: { Label("去看商品", systemImage: "arrow.right") }.buttonStyle(.soft) }
-                else if let a = w.ask { Button { line = a } label: { Label("用 LINE 說要訂", systemImage: "message") }.buttonStyle(.soft) }
-                else if let t = w.wait { Text(t).font(.note).foregroundStyle(Color.ink2) }
-                Spacer(minLength: 4)
-                UnderLink("拿掉") { drop = w }
+            .padding(.top, 30).padding(.bottom, 24)
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 12) { ForEach(m.list) { one($0).transition(.opacity.combined(with: .scale(scale: 0.96))) } }
+                Text(m.foot).remark()
             }
         }
-        .padding(17).background { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.paper) }.overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.hair2, lineWidth: 1) }
     }
+    /// 一個願一張白卡。找到了、上架了＝等你：標籤和我們的回覆那一塊是淡黃色
+    private func one(_ w: Wish.One) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Round.tile, style: .continuous)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) { if w.good { Slip(text: w.label) } else { Badge(mark: Mark(k: "now", t: w.label)) }; Spacer(minLength: 0); Text(w.where).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2) }
+            HStack(alignment: .top, spacing: 12) {
+                if let i = w.img { WishPic(src: i) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(w.text).leaded(14, 21, .bold).fixedSize(horizontal: false, vertical: true)
+                    Clean(w.plan).leaded(12, 17.4).foregroundStyle(Color.ink2)
+                    if let u = w.link.flatMap(URL.init(string:)) { Link(destination: u) { HStack(spacing: 5) { Image(systemName: "link").font(.system(size: 12, weight: .semibold)); Ruled(text: w.host.isEmpty ? "看連結" : w.host, size: 12) }.frame(minHeight: 44).contentShape(Rectangle()) }.foregroundStyle(Color.ink) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let s = w.said {
+                VStack(alignment: .leading, spacing: 4) { Text(s.head).leaded(12, 16.8, .semibold); Text(s.text).leaded(14, 22.4).fixedSize(horizontal: false, vertical: true) }
+                    .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(w.good ? shell.theme["lemon"].soft : .shelf) }.accessibilityElement(children: .combine)
+            }
+            HStack(spacing: 8) {
+                if let i = w.item { act("去看商品", "arrow.right") { shell.go(i.route, ["id": .str(i.id)]) } }
+                if let a = w.ask { act("用 LINE 說要訂", "message") { line = a } }
+                if let t = w.wait { Text(t).leaded(12, 17.4).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }
+                Spacer(minLength: 0)
+                UnderLink("拿掉", size: 14) { drop = w }.accessibilityLabel("拿掉許願：\(w.text.prefix(20))")
+            }
+            .padding(.top, -4)
+        }
+        .padding(EdgeInsets(top: 16, leading: 16, bottom: 8, trailing: 16)).background { shape.fill(Color.paper) }.overlay { shape.strokeBorder(Color.hair, lineWidth: 1) }
+    }
+    private func act(_ text: String, _ icon: String, run: @escaping () -> Void) -> some View { Button(action: run) { HStack(spacing: 8) { Image(systemName: icon).imageScale(.medium); Text(text) } }.buttonStyle(ZoButton(kind: .soft, small: true)) }
 }
-private extension View {
-    func box(bad: Bool) -> some View { padding(.horizontal, 15).padding(.vertical, 14).overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(bad ? Color.stamp : .hair2, lineWidth: bad ? 2 : 1) } }
-}
-/// 許願單上的小圖：自己傳的照片（data:）、已經上架的商品照片、伺服器上的照片
+/// 許願單上的小圖：自己傳的照片（data:）、已經上架的商品照片、伺服器上的照片。整張放進格子裡，不裁
 private struct WishPic: View {
     let src: String
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Round.box, style: .continuous)
         Group {
-            if src.hasPrefix("data:"), let d = src.split(separator: ",", maxSplits: 1).last.flatMap({ Data(base64Encoded: String($0)) }), let im = UIImage(data: d) { Image(uiImage: im).resizable().scaledToFill() }
-            else { Pic(shot: Shot(src: src, cut: src.contains("/cut/"), r: 1, pg: "cover"), size: 64, shadow: false).padding(src.contains("/cut/") ? 4 : 0) }
+            if src.hasPrefix("data:"), let d = src.split(separator: ",", maxSplits: 1).last.flatMap({ Data(base64Encoded: String($0)) }), let im = UIImage(data: d) { Image(uiImage: im).resizable().scaledToFit() }
+            else { Pic(shot: Shot(src: src, cut: src.contains("/cut/"), r: 1, pg: "cover"), size: 64, shadow: false, wash: .shelf).padding(src.contains("/cut/") ? 6 : 0) }
         }
         .frame(width: 64, height: 64).background { shape.fill(Color.shelf) }.clipShape(shape).accessibilityHidden(true)
     }
@@ -156,15 +188,13 @@ struct PhotoField: View {
     var body: some View {
         HStack(spacing: 16) {
             RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.shelf).frame(width: 96, height: 96)
-                .overlay { if let seen { Image(uiImage: seen).resizable().scaledToFill() } else { Image(systemName: "photo").font(.system(size: 23)).foregroundStyle(Color.ink2) } }
+                .overlay { if let seen { Image(uiImage: seen).resizable().scaledToFit() } else { Image(systemName: "photo").font(.system(size: 21, weight: .light)).foregroundStyle(Color.ink2) } }
                 .clipShape(RoundedRectangle(cornerRadius: Round.tile, style: .continuous)).accessibilityLabel(seen == nil ? "還沒選照片" : "選好的照片")
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 14) {
-                    PhotoButton(kind: .wish, label: seen == nil ? "選照片" : "換一張", most: most) { r in seen = r.seen; pic = r.url }
-                    if seen != nil { UnderLink("拿掉") { seen = nil; pic = "" } }
-                }
-                Text(hint).font(.note).foregroundStyle(Color.ink2)
+            VStack(alignment: .leading, spacing: 6) {
+                PhotoButton(kind: .wish, label: seen == nil ? "選照片" : "換一張", most: most) { r in seen = r.seen; pic = r.url }
+                if seen != nil { UnderLink("不用照片", size: 15) { seen = nil; pic = "" } } else { Text(hint).remark() }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: pic) { _, p in if p.isEmpty { seen = nil } }
     }

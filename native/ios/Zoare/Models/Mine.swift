@@ -29,7 +29,7 @@ struct Pools: Decodable, Equatable {
 }
 struct PoolSheet: Decodable, Equatable {
     struct Item: Decodable, Equatable, Identifiable { var id: String, name: String, unit: String, n: Int, shot: Shot }
-    var id: String, title: String, pct: Int, state: String, say: String, items: [Item], more: String?
+    var id: String, title: String, pct: Int, state: String, goal: String, say: String, items: [Item], more: String?
 }
 
 /// 會員那一頁：賣方案的 app 是比一比、選方案（plans）；不賣的只說他現在的會員怎麼樣（mine）

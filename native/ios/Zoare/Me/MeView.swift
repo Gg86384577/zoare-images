@@ -112,7 +112,7 @@ private struct MeBody: View {
                     if s.date { Text(s.when).leaded(.fat, 29, 23.2).tracking(-0.35) } else { Word17(text: s.when, size: 20, tall: 26) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                MiniRow(minis: s.shots.map { Mini(shot: $0, word: nil) }, side: 52, most: 2)
+                MiniRow(minis: s.shots.map { Mini(shot: $0, word: nil) }, side: 52, most: 2, room: 120)
             }
             Text(s.why).remark().padding(.top, 8)
             HStack(spacing: 3) { Text(s.no).leaded(12, 16.8); Onward(box: 14) }.foregroundStyle(Color.ink2).padding(.top, 3)

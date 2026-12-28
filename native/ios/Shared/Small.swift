@@ -33,6 +33,7 @@ struct Sheet<C: View, F: View>: View {
     @State private var tall: CGFloat = 320
     @State private var low: CGFloat = 0
     private var plain: Bool { F.self == EmptyView.self }
+    @ViewBuilder private var name: some View { if Here.mall { Word17(text: title, size: 20, tall: 28).lineLimit(1).minimumScaleFactor(0.8) } else { Text(title).ming(22) } }
     var body: some View {
         page.overlay(alignment: .bottom) { ToastView(up: 14 + low).animation(.slap, value: shell.toast) }.hant()
             .presentationDetents([.height(min(tall + low, 640)), .large]).presentationDragIndicator(.visible).milkySheet().folds(stay: stay)
@@ -41,7 +42,7 @@ struct Sheet<C: View, F: View>: View {
     private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack { Text(title).ming(22).accessibilityAddTraits(.isHeader); Spacer(); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
+                HStack { name.accessibilityAddTraits(.isHeader); Spacer(minLength: 8); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
                 content
             }
             .padding(.horizontal, Gap.side).padding(.top, 20).padding(.bottom, 24)

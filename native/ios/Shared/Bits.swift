@@ -37,7 +37,7 @@ struct Badge: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         let hot = mark.k == "hot"
-        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, Here.mall ? 3 : 4)
+        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, Here.mall ? 3 : 4).frame(minHeight: Here.mall ? 22 : 0)
             .foregroundStyle(hot ? shell.theme.cover.ink : .ink)
             .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? shell.theme.cover.vivid : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
     }
@@ -147,7 +147,8 @@ struct Bar: View {
 struct Num: View {
     let n: Int
     var size: CGFloat = 30, on = false        // on＝黑底白字
-    var body: some View { Text("\(n)").font(.slim(size * 0.46)).foregroundStyle(on ? Color.paper : .ink).frame(width: size, height: size).background { Circle().fill(on ? Color.ink : .shelf) }.accessibilityHidden(true) }
+    var word: CGFloat? = nil                  // 裡面的數字幾點
+    var body: some View { Text("\(n)").font(.slim(word ?? size * 0.46)).foregroundStyle(on ? Color.paper : .ink).frame(width: size, height: size).background { Circle().fill(on ? Color.ink : .shelf) }.accessibilityHidden(true) }
 }
 
 /// 灰底、圓角的一塊

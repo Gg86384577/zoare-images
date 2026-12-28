@@ -16,7 +16,40 @@ func bare(_ s: String) -> String { s.filter { $0 != "\u{2060}" && $0 != "\u{200b
 struct Clean: View {
     let s: String
     init(_ s: String) { self.s = s }
-    var body: some View { Text(s.replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}")).accessibilityLabel(bare(s)) }
+    var body: some View { Text(firm(s)).accessibilityLabel(bare(s)) }
+}
+private func firm(_ s: String) -> String { s.replacingOccurrences(of: "–", with: "\u{2060}–\u{2060}") }
+/// 同上，裡面的 **…** 是粗的
+struct Rich: View {
+    let s: String
+    init(_ s: String) { self.s = s }
+    var body: some View { rich(firm(s)).fixedSize(horizontal: false, vertical: true).accessibilityLabel(bare(s.replacingOccurrences(of: "**", with: ""))) }
+}
+/// 大標下面那一句：前半句粗的
+struct Lead: View {
+    let s: String
+    init(_ s: String) { self.s = s }
+    var body: some View { Rich(s).leaded(14, 22.4).foregroundStyle(Color.ink3).padding(.top, 6) }
+}
+/// 兩欄的小表，一列一條細線。left＝左邊那一欄多寬；沒寫的話右邊的字是粗的、靠右
+struct SpecRows: View {
+    let rows: [[String]]
+    var left: CGFloat?
+    var body: some View {
+        VStack(spacing: 0) {
+            Hair()
+            ForEach(rows, id: \.self) { r in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Clean(r.first ?? "").leaded(14, 21).foregroundStyle(Color.ink2).frame(width: left.map { $0 - 12 }, alignment: .leading)
+                    if left == nil { Spacer(minLength: 0) }
+                    Clean(r.last ?? "").leaded(14, 21, left == nil ? .bold : .medium).multilineTextAlignment(left == nil ? .trailing : .leading)
+                    if left != nil { Spacer(minLength: 0) }
+                }
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 11).accessibilityElement(children: .combine)
+                Hair()
+            }
+        }
+    }
 }
 
 /// 顏色的小圓點。c 有兩個色碼的（上半身、袖子不同色）一邊一半

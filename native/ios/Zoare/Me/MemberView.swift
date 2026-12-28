@@ -19,13 +19,11 @@ struct MemberView: View {
 private struct MyPassBody: View {
     let s: MyPass
     var body: some View {
-        Paged(title: s.title, page: "lemon") {
-            Text(s.lead).font(.subheadline.weight(.bold)).padding(.top, 8)
-        } rest: {
+        Paged(title: s.title, page: "lemon") { Lead("**\(s.lead)**") } rest: {
             if let p = s.pass { PassTicket(p: p) }
             Part(title: s.part) {
-                VStack(spacing: 0) { ForEach(s.rows, id: \.self) { r in KV(k: r.first ?? "", v: r.last ?? "").padding(.vertical, 5).overlay(alignment: .top) { Hair() } }; Hair() }
-                ForEach(s.notes, id: \.self) { Text($0).font(.note).foregroundStyle(Color.ink2) }
+                SpecRows(rows: s.rows)
+                if !s.notes.isEmpty { VStack(alignment: .leading, spacing: 4) { ForEach(s.notes, id: \.self) { Text($0).remark() } } }
             }
         }
     }
@@ -35,31 +33,29 @@ private struct MemberBody: View {
     let m: Member
     let tier: (String) -> Void, pack: (String) -> Void, done: () -> Void
     @Environment(Shell.self) private var shell
-    @State private var at: Double?
+    @State private var at: Int?
     @State private var busy = false
-    private var i: Int { min(m.calc.steps.count - 1, max(0, Int((at ?? Double(m.calc.start)).rounded()))) }
+    private var i: Int { min(m.calc.steps.count - 1, max(0, at ?? m.calc.start)) }
 
     var body: some View {
         Paged(title: "會員方案", page: "lemon") {
-            Text(m.lead.first ?? "").font(.subheadline.weight(.bold)).padding(.top, 8)
-            ForEach(m.lead.dropFirst(), id: \.self) { Text($0).font(.subheadline).lineSpacing(2).padding(.top, 2) }
+            Lead("**\(m.lead.first ?? "")**\(m.lead.dropFirst().joined())")
         } rest: {
-            VStack(alignment: .leading, spacing: 14) { table; Text(m.only).font(.note).foregroundStyle(Color.ink2) }
+            VStack(alignment: .leading, spacing: 16) { table; Text(m.only).remark() }
             if m.calc.steps.indices.contains(i) { calc.id("s1") }
             Part(title: "選一個方案", sub: "一次一個月，不會自動扣款") {
-                ForEach(m.tiers) { p in plan(p, on: tier) }
-                Text(m.tierNote).font(.note).foregroundStyle(Color.ink2)
+                VStack(spacing: 12) { ForEach(m.tiers) { pass($0) } }
+                Text(m.tierNote).remark()
             }.id("s2")
-            Part(title: "開團素材包", sub: m.packNote) {
-                ForEach(m.packs) { p in plan(p, on: pack) }
-            }.id("s3")
+            Part(title: "開團素材包", sub: m.packNote) { Even(per: 2, gap: 8) { ForEach(m.packs) { kit($0) } } }.id("s3")
         }
-        .dock {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 1) { Text(m.cta.note).font(.caption.weight(.semibold)).foregroundStyle(Color.ink2).lineLimit(1); Text(nt(m.cta.sum)).font(.fat(25)).contentTransition(.numericText(value: Double(m.cta.sum))).animation(.snappy, value: m.cta.sum) }.fixedSize().accessibilityElement(children: .combine)
-                Button { add() } label: { Text(m.cta.label) }.buttonStyle(.inkTall).disabled(!m.cta.ok || busy)
+        .dock(float: true) {
+            FloatBar {
+                Text(m.cta.note).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink3).lineLimit(1).minimumScaleFactor(0.8)
+                BarSum(n: m.cta.sum)
+            } right: {
+                Button { add() } label: { Text(m.cta.label) }.buttonStyle(ZoButton(kind: .ink, tall: true, least: Room.slim ? 140 : 158)).disabled(!m.cta.ok || busy)
             }
-            .padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8)
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { shell.toTab("cart") } label: { Image(systemName: "cart").overlay(alignment: .topTrailing) { if m.bag > 0 { Text("\(m.bag)").font(.slim(11)).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 1).background { Capsule().fill(Color.stamp) }.offset(x: 9, y: -8) } } }.accessibilityLabel("購物車，\(m.bag) 樣") } }
     }
@@ -67,31 +63,46 @@ private struct MemberBody: View {
     // MARK: 比一比
 
     private var table: some View {
-        let lemon = shell.theme["lemon"].soft, last = m.rows.count - 1
-        return Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-            GridRow {
-                Color.clear.frame(width: 50, height: 1)
-                ForEach(m.cols) { c in
-                    VStack(alignment: .leading, spacing: 2) { Text(c.name).font(.ming(16, .headline)); Text(c.sub).font(.caption).foregroundStyle(Color.ink2) }.cell(c.on ? lemon : .clear, top: true)
+        let lemon = shell.theme["lemon"].soft, last = m.rows.count - 1, first: CGFloat = Room.slim ? 42 : 50
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: first, height: 1)
+                Even(per: 3) {
+                    ForEach(m.cols) { c in
+                        VStack(alignment: .leading, spacing: 2) { Text(c.name).leaded(.song, 16, 22.4); Text(c.sub).leaded(12, 16.8).foregroundStyle(c.on ? Color.ink3 : .ink2) }
+                            .cell(c.on ? lemon : nil, top: true).accessibilityElement(children: .combine)
+                    }
                 }
             }
+            .overlay(alignment: .bottom) { Hair() }
             ForEach(Array(m.rows.enumerated()), id: \.offset) { r, row in
-                GridRow {
-                    Text(row.k).font(.caption).foregroundStyle(Color.ink2).frame(width: 50, alignment: .leading).padding(.top, 16).frame(maxHeight: .infinity, alignment: .top).overlay(alignment: .top) { Hair() }
-                    ForEach(Array(row.cells.enumerated()), id: \.offset) { c, x in value(x).cell(m.cols.indices.contains(c) && m.cols[c].on ? lemon : .clear, bottom: r == last, line: true) }
+                let big = row.cells.contains { $0.n != nil || $0.big != nil }          // 有大數字的那兩列（每月、最少買）高一點
+                HStack(alignment: .top, spacing: 0) {
+                    Text(row.k).leaded(12, 19.8).foregroundStyle(Color.ink2).frame(width: first, alignment: .leading).padding(.top, 12)
+                    Even(per: 3) { ForEach(Array(row.cells.enumerated()), id: \.offset) { c, x in value(x, on(c), big).cell(on(c) ? lemon : nil, bottom: r == last, more: big ? 4 : 0) } }
                 }
+                .overlay(alignment: .bottom) { if r < last { Hair() } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(read(row))
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
-    private func value(_ x: Member.Cell) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let n = x.n { Price(n: n, size: 21).lineLimit(1).minimumScaleFactor(0.6) }
-            else if let b = x.big { HStack(alignment: .firstTextBaseline, spacing: 1) { Text(b).font(.fat(24)); Text(x.unit ?? "").font(.caption.weight(.bold)) } }
-            else { Text(x.text ?? "").font(x.strong ? .ming(17, .headline) : .note.weight(x.no ? .regular : .bold)).foregroundStyle(x.no ? Color.ink2 : .ink) }
-            if let s = x.sub { Text(s).font(.caption).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true) }
+    private func on(_ c: Int) -> Bool { m.cols.indices.contains(c) && m.cols[c].on }
+    private func value(_ x: Member.Cell, _ on: Bool, _ big: Bool) -> some View {
+        VStack(alignment: .leading, spacing: big ? 7 : 2) {
+            Group {
+                if let n = x.n { Yen(n, Room.slim ? 19 : 22 * Yen.k(n), sign: 10, foot: true, gap: 1).padding(.top, 7) }
+                else if let b = x.big { HStack(alignment: .firstTextBaseline, spacing: 2) { Text(b).leaded(.fat, 22, 17.6); Text(x.unit ?? "").leaded(14, 19.6, .semibold) } }
+                else if x.strong { Text(x.text ?? "").leaded(.song, 17, 20.4) }
+                else { Text(x.text ?? "").leaded(14, 19.6, .semibold).foregroundStyle(x.no ? Color.ink2 : .ink) }
+            }
+            .lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: big ? 21.6 : 0, alignment: .topLeading)
+            if let s = x.sub { Text(s).leaded(12, 16.8).foregroundStyle(on ? Color.ink3 : .ink2).fixedSize(horizontal: false, vertical: true) }
         }
-        .accessibilityElement(children: .combine)
+    }
+    /// 旁白一列一列念：每月，非會員 免費，一般會員 NT$100……
+    private func read(_ row: Member.Line) -> String {
+        let cells = zip(m.cols, row.cells).map { c, x in "\(c.name) \(x.n.map(nt) ?? x.big.map { $0 + (x.unit ?? "") } ?? x.text ?? "")\(x.sub.map { " " + bare($0) } ?? "")" }
+        return ([row.k] + cells).joined(separator: "，")
     }
 
     // MARK: 幫你算
@@ -100,43 +111,73 @@ private struct MemberBody: View {
         let s = m.calc.steps[i]
         return Part(title: "幫你算") {
             Box(pad: 18) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .lastTextBaseline) { Text("你每個月大概買幾件？").font(.subheadline.weight(.bold)); Spacer(minLength: 8); HStack(alignment: .firstTextBaseline, spacing: 3) { Text("\(s.n)").font(.fat(33)).contentTransition(.numericText(value: Double(s.n))); Text("件").font(.subheadline.weight(.bold)) } }
-                    Slider(value: Binding(get: { Double(i) }, set: { at = $0 }), in: 0...Double(max(1, m.calc.steps.count - 1)), step: 1).tint(.ink).accessibilityLabel("每個月買幾件").accessibilityValue("\(s.n) 件").sensoryFeedback(.selection, trigger: i)
-                    Hair(color: .hair2)
-                    HStack(alignment: .center) { VStack(alignment: .leading, spacing: 2) { Text("VIP 一個月省下").font(.subheadline.weight(.bold)); Text(m.calc.avg).font(.note).foregroundStyle(Color.ink2) }; Spacer(minLength: 8); Price(n: s.save, size: 38) }
-                    VStack(spacing: 6) { Bar(pct: Int(s.pct), height: 9, back: .shelf2); HStack { Text("NT$0"); Spacer(); Text(m.calc.fee) }.font(.caption).foregroundStyle(Color.ink2) }
-                    rich(s.say).font(.subheadline)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 12) {
+                        Text("你每個月大概買幾件？").leaded(14, 19.6, .bold)
+                        Spacer(minLength: 0)
+                        HStack(alignment: .bottom, spacing: 5) { Text("\(s.n)").tracking(-0.4).leaded(.fat, 32, 25.6).contentTransition(.numericText(value: Double(s.n))); Text("件").leaded(14, 14, .bold) }
+                    }
+                    Slide(at: i, most: m.calc.steps.count - 1, say: "\(s.n) 件") { at = $0 }.padding(.top, 6).padding(.bottom, 10)
+                    Hair()
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 1) { Text("VIP 一個月省下").leaded(14, 19.6, .bold); Text(m.calc.avg).remark() }
+                        Spacer(minLength: 0)
+                        Yen(s.save, 32)
+                    }
+                    .padding(.top, 16).accessibilityElement(children: .combine)
+                    Bar(pct: Int(s.pct), height: 8).padding(.top, 18)
+                    HStack { Text("NT$0"); Spacer(); Text(m.calc.fee) }.leaded(13, 18.85).foregroundStyle(Color.ink2).padding(.top, 6).accessibilityHidden(true)
+                    Rich(s.say).leaded(15, 24).padding(.top, 12)
                 }
                 .animation(.snappy, value: i)
             }
-            if let b = m.calc.bag { rich(b).font(.note) }
-            Text(m.honest).font(.note).foregroundStyle(Color.ink2)
+            if let b = m.calc.bag { Rich(b).leaded(15, 24) }
+            Text(m.honest).remark()
         }
     }
 
     // MARK: 選方案
 
-    private func plan(_ p: Member.Plan, on pick: @escaping (String) -> Void) -> some View {
-        Button { if p.off { if let w = p.why { shell.say(w, icon: "info") } } else { pick(p.id) } } label: {
-            Ticket(fill: p.pg == "paper" ? .shelf : shell.theme[p.pg].soft, stub: 92) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(p.title).font(.ming(18, .headline))
-                    HStack(alignment: .firstTextBaseline, spacing: 3) { Price(n: p.n, size: 34); if !p.per.isEmpty { Text(p.per).font(.subheadline.weight(.bold)) }; if let d = p.days { Text("・\(d)").font(.subheadline.weight(.bold)) } }
-                    Text(p.text).font(.note).fixedSize(horizontal: false, vertical: true)
-                    if let w = p.why { Text(w).font(.note.weight(.bold)).padding(.top, 3) }
+    /// 會員等級＝一張票券；撕下來那截打勾
+    private func pass(_ p: Member.Plan) -> some View {
+        let paper = p.off || p.pg == "paper"
+        return Button { if p.off { if let w = p.why { shell.say(w, icon: "info") } } else { tier(p.id) } } label: {
+            Ticket(fill: paper ? .shelf : shell.theme[p.pg].soft, edge: EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 12), line: paper ? .hair2 : .dark) {
+                VStack(alignment: .leading, spacing: 13) {
+                    name(p)
+                    HStack(alignment: .bottom, spacing: 3) { Yen(p.n, 36 * Yen.k(p.n)); if !p.per.isEmpty { Text(p.per).leaded(14, 14, .bold) } }
+                    Clean(p.text).leaded(13, 18.85).foregroundStyle(paper ? Color.ink2 : .ink3).fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)
             } side: {
-                VStack(spacing: 8) {
-                    Image(systemName: p.on || p.inCart ? "checkmark.circle.fill" : "circle").font(.system(size: 30, weight: p.on ? .regular : .light)).contentTransition(.symbolEffect(.replace))
-                    Text(p.inCart ? "在車裡了" : p.off ? "不能選" : p.on ? "選好了" : "選這個").font(.note.weight(.bold))
+                VStack(spacing: 9) {
+                    Circle().fill(p.on ? Color.ink : .clear).frame(width: 30, height: 30)
+                        .overlay { if p.on { Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundStyle(.white).transition(.scale(scale: 0.3).combined(with: .opacity)) } else { Circle().strokeBorder(p.off ? Color.ink2 : .ink, lineWidth: 1.5) } }
+                    Text(p.off ? "不能選" : p.on ? "選好了" : "選這個").leaded(13, 18.2, .bold)
                 }
             }
-            .opacity(p.off && !p.inCart ? 0.55 : 1)
+            .foregroundStyle(p.off ? Color.ink2 : .ink)
         }
-        .buttonStyle(.card).accessibilityElement(children: .combine).accessibilityAddTraits(p.on ? .isSelected : []).sensoryFeedback(.selection, trigger: p.on)
+        .buttonStyle(.card).animation(.slap, value: p.on).accessibilityElement(children: .combine).accessibilityAddTraits(p.on ? .isSelected : []).sensoryFeedback(.selection, trigger: p.on)
     }
+    /// 素材包：兩張並排的小卡
+    private func kit(_ p: Member.Plan) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Round.tile, style: .continuous)
+        return Button { if !p.off { pack(p.id) } } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                name(p)
+                Yen(p.n, 28 * Yen.k(p.n))
+                Rich("**\(p.days ?? "")**，\(p.text)").leaded(13, 18.85).foregroundStyle(p.off ? Color.ink2 : .ink3)
+            }
+            .multilineTextAlignment(.leading).foregroundStyle(p.off ? Color.ink2 : .ink)
+            .padding(.horizontal, 14).padding(.vertical, 16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background { shape.fill(p.off ? Color.shelf : .paper) }
+            .overlay { if !p.off { shape.strokeBorder(p.on ? Color.ink : .hair2, lineWidth: p.on ? 2 : 1) } }
+            .overlay(alignment: .topTrailing) { if p.on { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).padding(12).transition(.scale(scale: 0.3).combined(with: .opacity)) } }
+        }
+        .buttonStyle(.card).disabled(p.off).animation(.slap, value: p.on).accessibilityElement(children: .combine).accessibilityAddTraits(p.on ? .isSelected : []).sensoryFeedback(.selection, trigger: p.on)
+    }
+    private func name(_ p: Member.Plan) -> some View { Flow(gap: 10, line: 4, middle: true) { Text(p.title).leaded(.song, 17, 23.8); if p.inCart { Badge(mark: Mark(k: "now", t: "已在購物車")) } } }
 
     private func add() {
         if m.cta.done { shell.toTab("cart"); return }
@@ -148,11 +189,34 @@ private struct MemberBody: View {
         }
     }
 }
+/// 拉那個圓點：每個月大概買幾件
+private struct Slide: View {
+    let at: Int, most: Int, say: String
+    let pick: (Int) -> Void
+    @GestureState private var way: Bool?          // 這一下是橫的（拉圓點）還是直的（捲頁面）
+    var body: some View {
+        GeometryReader { g in
+            let room = Swift.max(1, g.size.width - 28), one = room / CGFloat(Swift.max(1, most))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.hair2).frame(height: 4).frame(maxHeight: .infinity)
+                Circle().fill(Color.ink).padding(7).background { Circle().fill(Color.paper) }.overlay { Circle().stroke(Color.hair2, lineWidth: 1) }
+                    .frame(width: 28, height: 28).shadow(color: .ink.opacity(0.22), radius: 3, y: 3).position(x: 14 + one * CGFloat(at), y: g.size.height / 2)
+            }
+            .contentShape(Rectangle())
+            .gesture(SpatialTapGesture().onEnded { v in go(v.location.x, one) })
+            .simultaneousGesture(DragGesture(minimumDistance: 4).updating($way) { v, s, _ in if s == nil { s = side(v) } }.onChanged { v in if way ?? side(v) { go(v.location.x, one) } })
+        }
+        .frame(height: 48).sensoryFeedback(.selection, trigger: at)
+        .accessibilityElement().accessibilityLabel("每個月買幾件").accessibilityValue(say)
+        .accessibilityAdjustableAction { d in pick(Swift.min(most, Swift.max(0, at + (d == .increment ? 1 : -1)))) }
+    }
+    private func side(_ v: DragGesture.Value) -> Bool { abs(v.translation.width) >= abs(v.translation.height) }
+    private func go(_ x: CGFloat, _ one: CGFloat) { let to = Swift.min(most, Swift.max(0, Int(((x - 14) / one).rounded()))); if to != at { pick(to) } }
+}
 private extension View {
-    /// 表格的一格：VIP 那一欄整欄是黃的，頭尾圓角
-    func cell(_ fill: Color, top: Bool = false, bottom: Bool = false, line: Bool = false) -> some View {
-        self.padding(.horizontal, 10).padding(.vertical, 13).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background { UnevenRoundedRectangle(topLeadingRadius: top ? 16 : 0, bottomLeadingRadius: bottom ? 16 : 0, bottomTrailingRadius: bottom ? 16 : 0, topTrailingRadius: top ? 16 : 0, style: .continuous).fill(fill) }
-            .overlay(alignment: .top) { if line { Hair(color: .ink.opacity(0.1)) } }
+    /// 表格的一格：選到的那一欄整欄是黃的，頭尾圓角
+    func cell(_ fill: Color?, top: Bool = false, bottom: Bool = false, more: CGFloat = 0) -> some View {
+        self.padding(.leading, Room.slim ? 8 : 12).padding(.top, 12 + more).padding(.bottom, 13).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background { if let fill { UnevenRoundedRectangle(topLeadingRadius: top ? Round.box : 0, bottomLeadingRadius: bottom ? Round.box : 0, bottomTrailingRadius: bottom ? Round.box : 0, topTrailingRadius: top ? Round.box : 0, style: .continuous).fill(fill) } }
     }
 }

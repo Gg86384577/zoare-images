@@ -7,6 +7,8 @@ import { sells } from "../../../app/js/data/sells.js";
 import { saveRange, avgSay, calcOf, compareRows, compareSub, MEMBER_SAY, planCards, pickOf, cartSaving, takePlans } from "../../../app/js/shop/member.js";
 import { passNow } from "./me.js";
 
+/** 「NT$10–32」中間不換行 */
+const firm = (s) => [...s].join("\u2060");
 /** 剛進來先選哪一個：現在的 VIP、車裡已經放的，不然就 VIP */
 const startTier = (own) => (own === "vip" ? "vip" : planInCart("gen") ? "gen" : "vip");
 const startPack = () => (planInCart("pack-week") ? "pack-week" : planInCart("pack-month") ? "pack-month" : "");
@@ -32,7 +34,7 @@ export function member({ tier: a, pack: b } = {}) {
   return {
     lead: [`你現在是${TIERS[own].name}。`, MEMBER_SAY.lead], only: MEMBER_SAY.only, honest: MEMBER_SAY.honest,
     cols: ["none", "gen", "vip"].map((id) => ({ id, name: TIERS[id].name, sub: compareSub(id, own), on: id === (tier || own) })),
-    rows: compareRows(range).map(([k, ...cells]) => ({ k, cells: cells.map((c) => ({ n: c.n ?? null, big: c.big == null ? null : String(c.big), unit: c.unit || null, text: c.text || null, sub: c.sub ? `${c.sub}${c.range ? ` ${c.range}` : ""}` : null, no: !!c.no, strong: !!c.strong })) })),
+    rows: compareRows(range).map(([k, ...cells]) => ({ k, cells: cells.map((c) => ({ n: c.n ?? null, big: c.big == null ? null : String(c.big), unit: c.unit || null, text: c.text || null, sub: c.sub ? `${c.sub}${c.range ? ` ${firm(c.range)}` : ""}` : null, no: !!c.no, strong: !!c.strong })) })),
     calc: { avg: avgSay(range), fee: `月費 ${nt(TIERS.vip.fee)}`, start: 60 / GRID, steps: Array.from({ length: 200 / GRID + 1 }, (_, i) => { const c = calcOf(i * GRID, range.avg); return { n: i * GRID, save: c.save, pct: c.pct, say: c.say.map((t, k) => (k % 2 ? `**${t}**` : t)).join("") }; }), bag: bag.save ? `用你現在的購物車算：這 ${bag.qty} 件用 VIP 價少付 **${nt(bag.save)}**。` : null },
     tiers, tierNote: blocked ? `${blocked.why}。${MEMBER_SAY.tier}` : MEMBER_SAY.tier,
     packs: cards.packs.map((x) => plan(x, { on: !pick.free && x.id === pack, off: pick.free, why: null, pg: "paper" })), packNote: pick.free ? MEMBER_SAY.free : MEMBER_SAY.pack,

@@ -16,6 +16,11 @@ struct FloatBar<L: View, R: View>: View {
         .background { Haze() }
     }
 }
+/// 只有一顆按鈕的那種：一整條都是它（許願）
+struct FloatOne<C: View>: View {
+    @ViewBuilder let content: C
+    var body: some View { content.padding(8).glass(Capsule(), tint: Color.back.opacity(0.7)).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 6).background { Haze() } }
+}
 /// 浮著的東西下面，頁面的顏色慢慢蓋上來：底下捲過去的字不會跟它混在一起
 struct Haze: View {
     var body: some View {
