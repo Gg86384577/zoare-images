@@ -89,10 +89,10 @@ import XCTest
         }
     }
     /// 找一個商品 → 放進購物車 → 結帳 → 送出 → 看訂單。broken＝送出的那一下伺服器剛好壞掉，好了再按一次
-    @discardableResult private func order(_ mark: String, _ zone: String, find: String = "", name: String = "", broken: Bool = false, pick: @MainActor () -> Bool = { true }) async -> Bool {
+    @discardableResult private func order(_ mark: String, _ line: String, find: String = "", name: String = "", broken: Bool = false, pick: @MainActor () -> Bool = { true }) async -> Bool {
         guard tab("逛逛") else { return false }
         if button("清除搜尋").exists { tap("清除搜尋", loud: false) }          // 上一張單搜尋的字還在：帶到別區會找不到（客人看到的是「看IP批發的 55 款」），先清掉
-        guard tap(zone) else { return false }
+        guard zone(line) else { return false }
         pause(1.5)
         if !find.isEmpty {
             let f = app.textFields.firstMatch
@@ -101,15 +101,15 @@ import XCTest
             pause(1.5); snap("search")
             f.typeText("\n"); pause(1)
         } else if mark == "women" { for _ in 0..<3 { slide() }; snap("women-list"); for _ in 0..<3 { slide(up: true) } }
-        guard let c = card(name) else { return lost("「\(zone)」看不到商品") }
+        guard let c = card(name) else { return lost("「\(line)」看不到商品") }
         say("打開：\(c.label.prefix(80))")
         hit(c)
         pause(2); snap("\(mark)-product")
-        guard pick(), tap("加入", on: true) else { return lost("「\(zone)」放不進購物車") }
+        guard pick(), tap("加入", on: true) else { return lost("「\(line)」放不進購物車") }
         clear(mark)
-        if tap("去看看", most: 5, loud: false) { if !see("訂購單") { _ = lost("「\(zone)」按了「去看看」，沒有到購物車") } } else { root(); tab("購物車") }
+        if tap("去看看", most: 5, loud: false) { if !see("訂購單") { _ = lost("「\(line)」按了「去看看」，沒有到購物車") } } else { root(); tab("購物車") }
         pause(1.5); snap("\(mark)-cart")
-        guard tap("去結帳"), see("付款方式") else { return lost("「\(zone)」沒有到結帳頁") }
+        guard tap("去結帳"), see("付款方式") else { return lost("「\(line)」沒有到結帳頁") }
         pause(1); snap("\(mark)-checkout")          // 換頁的動畫走完才拍：購物車的 logo 換成返回鍵，那一瞬間圓的後面會有一塊方的
         if mark == "daigou" { tap("我看過了", down: 8); if !button("我看過了").isSelected { tap("我看過了", down: 2) }; if !button("我看過了").isSelected { _ = lost("按了「我看過了」，沒有打勾") }; snap("daigou-agree") }
         if broken {
@@ -121,14 +121,23 @@ import XCTest
             pause(7)
         }
         since = .now
-        guard tap("送出訂單") else { return lost("「\(zone)」按不到送出") }
+        guard tap("送出訂單") else { return lost("「\(line)」按不到送出") }
         lap("找到「送出訂單」、按下去")
-        guard see("收到了", 30) else { return lost("「\(zone)」的單沒有送出去") }
+        guard see("收到了", 30) else { return lost("「\(line)」的單沒有送出去") }
         lap("按送出到看得到「收到了」")
         pause(1); snap("\(mark)-paid")
-        guard tap("看訂單", down: 8), see("等你付款", 10) else { return lost("「\(zone)」的訂單打不開") }
+        guard tap("看訂單", down: 8), see("等你付款", 10) else { return lost("「\(line)」的訂單打不開") }
         pause(1); snap("\(mark)-order")
         return true
+    }
+    /// 在逛逛換到哪一區。上次滑到下面的話，三區那一排在畫面外面：跟平常人一樣，再按一次「逛逛」回到最上面
+    private func zone(_ name: String) -> Bool {
+        let b = button(name)
+        if !(b.waitForExistence(timeout: 4) && b.isHittable) {
+            say("「\(name)」在畫面外面，再按一次「逛逛」"); tab("逛逛"); pause(1.2)
+            if !button(name).isHittable { return lost("在逛逛往下滑過，再按一次「逛逛」，沒有回到最上面") }
+        }
+        return tap(name)
     }
     /// 剛跳出來的那句話（上面有「去看看」）要停在下面那條按鈕上面：蓋到了，客人想再加一次就會按錯
     private func clear(_ mark: String) {
@@ -190,7 +199,7 @@ import XCTest
     private func turns() {
         var ok = 0
         for i in 1...10 {
-            guard tab("逛逛"), tap(i % 2 == 0 ? "女裝批發" : "IP批發"), let c = card() else { _ = lost("來回第 \(i) 次：逛逛沒有商品"); break }
+            guard tab("逛逛"), zone(i % 2 == 0 ? "女裝批發" : "IP批發"), let c = card() else { _ = lost("來回第 \(i) 次：逛逛沒有商品"); break }
             hit(c); pause(1.5)
             guard i % 2 == 1 || look(quiet: true), tap("加入", on: true), tap("去看看", most: 10) else { break }
             guard see("訂購單", 8) else { _ = lost("來回第 \(i) 次：按了「去看看」，沒有到購物車"); break }
