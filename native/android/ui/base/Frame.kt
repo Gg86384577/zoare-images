@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -201,11 +202,13 @@ val LocalTab = compositionLocalOf { "" }
 @Composable fun BarBtn(text: String, kind: Kind = Kind.INK, icon: String? = null, tail: String? = null, on: Boolean = true, busy: Boolean = false, run: () -> Unit) = Btn(text, kind, Modifier.widthIn(min = if (slimmer) 146.dp else 172.dp), icon, tall = true, on = on, busy = busy, tail = tail, run = run)
 /** 那一條左邊的錢：NT$ 小小的 */
 @Composable fun Sum(n: Int, size: Number = 23) = Row(Modifier.clearAndSetSemantics { contentDescription = nt(n) }) { T("NT$", tTiny.medium, mod = Modifier.alignByBaseline().padding(end = 2.dp), max = 1); Roll(n, fat(size), mod = Modifier.alignByBaseline()) }
+/** 購物車、結帳那一條左邊的合計：NT$ 跟數字一樣大 */
+@Composable fun BarSum(n: Int) = Roll(n, fat(25).copy(letterSpacing = (-0.3).sp), mod = Modifier.slot(23.75f), text = nt(n))
 /** 貼在最下面的購買單：一片白白的玻璃，上面兩個圓角。鍵盤打開的時候跟著上去 */
 @Composable fun Dock(mod: Modifier = Modifier, under: Dp = 0.dp, content: @Composable () -> Unit) { val e = LocalEdges.current; val den = LocalDensity.current; var high by remember { mutableStateOf(0.dp) }; Lifts(high); Box(mod.onSizeChanged { high = with(den) { it.height.toDp() } }.fillMaxWidth().padding(bottom = e.keys).glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.8f).padding(bottom = if (e.keys > 0.dp) 0.dp else maxOf(e.bottom, under))) { content() } }
 
 /** 一段：標題（右邊可以有一句小字）＋內容 */
 @Composable fun Part(title: String, side: String? = null, sub: String? = null, mod: Modifier = Modifier, gap: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth(), Arrangement.spacedBy(gap)) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Title(title, mod = Modifier.weight(1f).alignByBaseline()); if (side != null) T(side, tNote, Ink2, Modifier.alignByBaseline()) }; if (sub != null) T(sub, tNote, Ink2) }
+    Column { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Title(title, mod = Modifier.weight(1f).alignByBaseline()); if (side != null) T(side, tNote, Ink2, Modifier.alignByBaseline()) }; if (sub != null) T(sub, tNote, Ink2) }
     content()
 }

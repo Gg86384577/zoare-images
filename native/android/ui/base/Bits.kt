@@ -42,7 +42,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
@@ -55,11 +59,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 // 每一頁都在用的小零件：字、按鈕、價格、徽章、倒數。長相、名字跟 iPhone 版（ios/Shared）同一套
 
@@ -190,17 +197,16 @@ internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
 }
 
 // ---------- 價格、徽章、倒數 ----------
-/** 價格：NT$ 小小的在左邊、跟數字同一條底線，數字很大 */
-@Composable fun Price(n: Int, size: Number = 30, vip: Int? = null, was: Int? = null, tag: String? = null, fee: String? = null, mod: Modifier = Modifier) {
-    val s = size.toFloat(); val say = (fee?.let { "$it " } ?: "") + nt(n) + (tag?.let { "，一$it" } ?: "") + (was?.let { "，原價 ${nt(it)}" } ?: "") + (vip?.let { "，VIP 價 ${nt(it)}" } ?: "")
-    Row(mod.clearAndSetSemantics { contentDescription = say }) {
-        val digits = Modifier.alignByBaseline()
-        T("NT$", tTiny.medium.sized(maxOf(12f, s * 0.36f).sp), mod = digits.padding(end = (1 + s * 0.06f).dp), max = 1)
-        Roll(n, fat(s), mod = digits)
-        if (fee != null) T(fee, tWord.bold, mod = digits.padding(start = 6.dp), max = 1)
-        if (tag != null) T("／$tag", tWord, Ink2, digits.padding(start = 4.dp), max = 1)
-        if (was != null) T(nt(was), tNote.medium.even, Ink2, digits.padding(start = 8.dp), max = 1, strike = true)
-        if (vip != null) T("VIP ${nt(vip)}", tNote.medium.even, Bark, digits.padding(start = 8.dp), max = 1)
+/** 長的數字縮小一點，才不會把旁邊擠掉（跟網頁版 core/print.js 同一個算法）：1,164 是 0.87 倍、14,976 是 0.72 倍 */
+fun tighter(n: Int): Float { var long = 0f; for (c in comma(n)) long += if (c == ',') 0.45f else 1f; return if (long > 3.6f) maxOf(0.56f, 3.9f / long) else 1f }
+/** 價格：小小的 NT$ 貼在數字的左上角（網頁版的 .pr），數字會滾、長的自己縮小一點；旁邊的字對齊數字的底線。small＝NT$ 幾點、tag＝後面的「／個」 */
+@Composable fun Price(n: Int, size: Number = 30, small: Number = 12, tag: String? = null, color: Color = Color.Unspecified, gap: Dp = 3.dp, mod: Modifier = Modifier) {
+    val s = size.toFloat() * tighter(n); val k = small.toFloat(); val light = LocalLight.current; val px = with(LocalDensity.current) { 1.sp.toPx() }
+    val cut = cutOf(if (light) "play" else "fat", s).copy(letterSpacing = if (light) (-0.5).sp else (-0.012).em)
+    Layout({ T("NT$", slim(k), color, max = 1); Roll(n, cut, color); if (tag != null) T("／$tag", tName.loose(1), Ink2, max = 1) }, mod.clearAndSetSemantics { contentDescription = nt(n) + (tag?.let { "，一$it" } ?: "") }) { ms, _ ->
+        val free = Constraints(); val p = ms[0].measure(free); val q = ms[1].measure(free); val t = ms.getOrNull(2)?.measure(free); val x = p.width + gap.roundToPx(); val end = x + q.width
+        val base = ((if (light) 0.7955f else 0.7635f) * s * px).roundToInt(); val tall = (0.76f * s * px).roundToInt(); val two = 2.dp.roundToPx()
+        layout(end + (t?.let { it.width + two } ?: 0), tall, mapOf(FirstBaseline to base, LastBaseline to base)) { p.place(0, (0.834f * k * px - p[FirstBaseline]).roundToInt()); q.place(x, base - q[FirstBaseline]); t?.place(end + two, tall - t.height) }
     }
 }
 /** 徽章：現貨是灰的、預購是黃的、跳樓大拍賣用最顯眼的 */
@@ -249,9 +255,9 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun SpecRow(k: String, v: @Composable () -> Unit) = Column(Modifier.semantics(mergeDescendants = true) {}) { Hair(); Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), Arrangement.spacedBy(10.dp)) { T(k, tNote.medium.loose(1.5), Ink2, Modifier.width(76.dp).alignByBaseline()); Box(Modifier.weight(1f).alignByBaseline()) { v() } } }
 @Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
 /** 左邊名稱、右邊金額 */
-@Composable fun KV(k: String, v: String, mod: Modifier = Modifier) = Row(mod.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tName, Ink2, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tName.bold, mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
+@Composable fun KV(k: String, v: String, mod: Modifier = Modifier, dim: Color = Ink2) = Row(mod.fillMaxWidth().padding(vertical = 6.15.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tName.loose(1.55), dim, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tName.bold.loose(1.55), mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
 /** 最後的合計 */
-@Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.Bottom) { Column(Modifier.weight(1f).padding(bottom = 4.dp)) { T(label, ming(17)); if (note != null) T(note, tTiny.medium, Ink2) }; Price(n, 38) }
+@Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp), Alignment.Bottom) { Column(Modifier.weight(1f)) { T(label, ming(17).loose(1.3)); if (note != null) T(note, tTiny.loose(1.3), Ink2) }; Price(n, 38) }
 /** 出了狀況：說明＋一條出路 */
 @Composable fun Trouble(text: String, icon: String = "alert", label: String = "再試一次", run: () -> Unit) = Column(Modifier.fillMaxWidth().heightIn(min = 360.dp).padding(40.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Ico(icon, 34, Ink2); T(text, tBody, align = TextAlign.Center); Btn(label, run = run) }
 @Composable fun V(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) = Column(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)

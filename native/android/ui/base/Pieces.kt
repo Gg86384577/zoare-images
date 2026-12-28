@@ -77,9 +77,9 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
 @Composable fun StepBars(at: Int, names: List<String> = listOf("購物車", "結帳", "付款"), back: Color = Paper.copy(alpha = 0.72f), mod: Modifier = Modifier) {
     val still = LocalStill.current; val k = remember(at) { Animatable(if (still) 1f else 0f) }; LaunchedEffect(at) { delay(250); k.animateTo(1f, bounce(0.6, 0.9)) }
     Row(mod.fillMaxWidth().clearAndSetSemantics { contentDescription = "第 $at 步，共 ${names.size} 步：${names.getOrElse(at - 1) { "" }}" }, Arrangement.spacedBy(6.dp)) {
-        names.forEachIndexed { i, n -> V(6, Modifier.weight(1f)) {
+        names.forEachIndexed { i, n -> V(5, Modifier.weight(1f)) {
             Box(Modifier.fillMaxWidth().height(3.dp).background(back)) { if (i < at) Box(Modifier.fillMaxHeight().fillMaxWidth(if (i < at - 1) 1f else k.value.coerceIn(0f, 1f)).background(Ink)) }
-            T(n, if (i == at - 1) tTiny.bold else tTiny.medium, if (i == at - 1) Color.Unspecified else Ink3, max = 1)
+            T(n, (if (i == at - 1) tTiny.bold else tTiny).loose(1.3), if (i == at - 1) Color.Unspecified else Ink3, max = 1)
         } }
     }
 }
@@ -135,14 +135,16 @@ class SegOne(val id: String, val name: String, val dot: Boolean = false, val n: 
 }
 fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 /** 可以選的一張卡：選到的有黑框和勾 */
-@Composable fun Choice(title: String, text: String?, on: Boolean, mod: Modifier = Modifier, run: () -> Unit) = Box(mod.press(role = Role.RadioButton, run = run).round(Paper, 10).border(if (on) 2.dp else 1.dp, if (on) Ink else Hair2, RoundedCornerShape(Round.field)).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 13.dp)) {
-    V(3, Modifier.fillMaxWidth()) { T(title, ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote.medium.loose(1.45), mod = Modifier.padding(end = if (on) 24.dp else 0.dp)) }
+@Composable fun Choice(title: String, text: String?, on: Boolean, mod: Modifier = Modifier, soft: Boolean = false, run: () -> Unit) = Box(mod.press(role = Role.RadioButton, run = run).round(Paper, 10).border(if (on) 2.dp else 1.dp, if (on) Ink else Hair2, RoundedCornerShape(Round.field)).semantics { selected = on }.padding(horizontal = 14.dp, vertical = 13.dp)) {
+    V(3, Modifier.fillMaxWidth()) { T(title, ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote, if (soft) Ink2 else Color.Unspecified, Modifier.padding(end = if (on) 24.dp else 0.dp)) }
     AnimatedVisibility(on, Modifier.align(Alignment.TopEnd), enter = scaleIn(slap(), 0.3f) + fadeIn(), exit = scaleOut() + fadeOut()) { Dot("check", 18) }
 }
 /** 付款方式只有一種：勾好的一張，不用按 */
-@Composable fun PayWay(title: String, text: String?) = Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.round(Paper, 6).border(2.dp, Ink, RoundedCornerShape(6.dp)).padding(horizontal = 14.dp, vertical = 15.dp)) {
-    V(7, Modifier.fillMaxWidth()) { T(title, ming(17).loose(1.4), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote.medium.loose(1.45), Ink2) }
-    Box(Modifier.align(Alignment.TopEnd).offset(2.dp, (-3).dp)) { Dot("check", 18) }
+@Composable fun PayWay(title: String, text: String?) { val r = if (text == null) 10 else 6; val v = if (text == null) 13.dp else 15.dp          // 沒有說明的（付運費）矮一點
+    Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.round(Paper, r).border(2.dp, Ink, RoundedCornerShape(r.dp)).padding(horizontal = 14.dp, vertical = v)) {
+        V(7, Modifier.fillMaxWidth()) { T(title, ming(17), mod = Modifier.padding(end = 24.dp)); if (text != null) T(text, tNote, Ink2) }
+        Box(Modifier.align(Alignment.TopEnd).offset(2.dp, 12.dp - v)) { Dot("check", 18) }
+    }
 }
 /** 面板裡的一個選項 */
 @Composable fun OptionRow(name: String, note: String, on: Boolean, run: () -> Unit) = H(8, Modifier.fillMaxWidth().press(role = Role.RadioButton, run = run).round(Shelf, 10).then(if (on) Modifier.border(2.dp, Ink, RoundedCornerShape(Round.field)) else Modifier).semantics { selected = on }.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -152,9 +154,9 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 
 // ---------- 填 ----------
 /** 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對（空的＝只框紅，字寫在別的地方）。quiet＝上面不寫名字（旁白還是會念） */
-@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Color.Transparent, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
+@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Paper, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
     val keysOff = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
-    V(7, mod) {
+    V(6, mod) {
         if (!quiet) T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
         BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = tType.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
             keyboardOptions = KeyboardOptions(if (caps || mono) KeyboardCapitalization.Characters else KeyboardCapitalization.None, if (keys == KeyboardType.Text && !mono) null else false, keys, if (lines > 1) ImeAction.Default else if (done != null) ImeAction.Go else ImeAction.Done),
@@ -168,14 +170,14 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
     }
 }
 /** 哪裡不對：紅色的一句 */
-@Composable fun BadLine(text: String, mod: Modifier = Modifier) = Row(mod, Arrangement.spacedBy(6.dp)) { Box(Modifier.padding(top = 2.dp)) { Dot("alert", 15, StampRed) }; T(text, tNote.semi, StampRed) }
+@Composable fun BadLine(text: String, mod: Modifier = Modifier) = Row(mod, Arrangement.spacedBy(4.dp)) { Ico("alert", 14, StampRed, Modifier.padding(top = 2.dp), bold = true); T(text, tNote.bold, StampRed) }
 /** 付款的後五碼：五個格子，點哪裡都是在打同一串 */
 @Composable fun FiveBox(text: String, bad: Boolean = false, set: (String) -> Unit) {
     var here by remember { mutableStateOf(false) }; val keysOff = LocalFocusManager.current; Tick(text)
     BasicTextField(TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)), { v -> val d = v.text.filter { it in '0'..'9' }.take(5); if (d != text) set(d); if (d.length == 5) keysOff.clearFocus() }, Modifier.fillMaxWidth().onFocusChanged { here = it.isFocused }.semantics { contentDescription = "後五碼，五個數字" },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), singleLine = true, cursorBrush = SolidColor(Color.Transparent), textStyle = tType.copy(color = Color.Transparent), decorationBox = { inner ->
             Box { Box(Modifier.size(1.dp)) { inner() }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 5) Box(Modifier.weight(1f).height(58.dp).round(Shelf, 10).then(if (bad || (here && i == minOf(4, text.length))) Modifier.border(2.dp, if (bad) StampRed else Ink, RoundedCornerShape(Round.field)) else Modifier), Alignment.Center) { T(text.getOrNull(i)?.toString() ?: " ", fat(27)) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0 until 5) Box(Modifier.weight(1f).height(58.dp).round(if (here && i == minOf(4, text.length)) Paper else Shelf, 10).then(if (bad || (here && i == minOf(4, text.length))) Modifier.border(2.dp, if (bad) StampRed else Ink, RoundedCornerShape(Round.field)) else Modifier), Alignment.Center) { T(text.getOrNull(i)?.toString() ?: " ", fat(27)) } } }
         })
 }
 /** 一排幾個、每個一樣寬、同一排一樣高。line＝上下隔多開；middle＝最後一排不滿的放中間 */

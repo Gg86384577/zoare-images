@@ -74,10 +74,10 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
 @Composable fun Sheet(title: String, close: () -> Unit, stay: Boolean = false, locked: Boolean = false, foot: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Raised(title, close, stay, locked, dress = Modifier.glass(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), 0.86f, 24.dp)) { grab, shut ->
     Column(grab.padding(horizontal = Side)) {
         Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(38.dp, 5.dp).background(Hair2, CircleShape))
-        H(12, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) { Title(title, 22, Modifier.weight(1f)); RoundIcon("x", "關閉", run = shut) }
+        H(12, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) { T(title, ming(20).loose(1.4), mod = Modifier.weight(1f).semantics { heading() }); RoundIcon("x", "關閉", run = shut) }
     }
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(bottom = if (foot == null) 24.dp else 12.dp), Arrangement.spacedBy(16.dp), content = content)
-    if (foot != null) Row(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, foot)
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(top = 6.dp, bottom = 18.dp), Arrangement.spacedBy(12.dp), content = content)
+    if (foot != null) { Hair(Ink.copy(alpha = 0.12f)); Row(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 12.dp, bottom = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, foot) }
 }
 /** 再問一次的小視窗。no 是空的就只有一顆按鈕；danger＝真的要刪掉的。先做 yes 才關：yes 裡面常常要看「剛剛問的是哪一個」，關了就沒了 */
 @Composable fun Asks(ask: Sure?, danger: Boolean = false, close: () -> Unit, yes: () -> Unit) {
