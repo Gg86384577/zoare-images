@@ -122,6 +122,24 @@ struct IconLink: View {
     let icon: String, text: String
     var body: some View { HStack(spacing: 8) { Image(systemName: icon).font(.system(size: 15, weight: .medium)); Text(text).leaded(15, 24, .semibold).underline(color: .hair2) }.frame(minHeight: 44).contentShape(Rectangle()) }
 }
+/// 走到第幾步：幾小條，做過的塗黑，現在這一步的字是粗的（開商城、整理喊單）
+struct Rail: View {
+    let at: Int, names: [String]
+    var size: CGFloat = 13, back = Color.ink.opacity(0.14), dim = Color.ink3
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            ForEach(Array(names.enumerated()), id: \.offset) { i, n in
+                VStack(alignment: .leading, spacing: 8) {
+                    Capsule().fill(i < at ? Color.ink : back).frame(height: 4)
+                    Text("\(i + 1)　\(n)").leaded(size, size * 1.4, i == at - 1 ? .bold : .medium).foregroundStyle(i == at - 1 ? Color.ink : dim).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .animation(.glide, value: at)
+        .accessibilityElement(children: .ignore).accessibilityLabel("第 \(at) 步，共 \(names.count) 步：\(names.indices.contains(at - 1) ? names[at - 1] : "")")
+    }
+}
 /// 售價怎麼來：編號、做了什麼、變成多少。最後一行粗一點
 struct MathRows: View {
     struct One { let text: String, more: String, n: String }
