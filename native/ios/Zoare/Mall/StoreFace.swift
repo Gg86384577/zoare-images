@@ -231,7 +231,8 @@ struct StoreCat: View {
     @ViewBuilder private var face: some View {
         let label = Text(text).lineLimit(1)
         if panel, sk.id != "mini" {
-            label.font(sk.word(15, .bold)).padding(.horizontal, 15).frame(minWidth: 52, minHeight: 44).foregroundStyle(on ? (sk.id == "cute" ? sk.c : sk.bg) : sk.ink).background(on ? sk.ink : .clear).border(sk.ink, width: 1.5)
+            label.font(sk.pick).padding(.horizontal, sk.id == "mag" ? 8 : 15).frame(minWidth: 52, minHeight: 44).foregroundStyle(on ? sk.sheet : sk.ink).background(on ? sk.ink : .clear).border(sk.ink, width: 1.5)
+                .overlay(alignment: .bottom) { if on, sk.id == "mag" { Rectangle().fill(sk.c2W).frame(height: 4) } }.rotationEffect(.degrees(sk.id == "cute" && i % 2 == 1 ? 1 : 0))
         } else {
             switch sk.id {
             case "mag": label.font(.cut("ming", 19)).padding(.horizontal, 2).frame(minWidth: 44, minHeight: 44).foregroundStyle(Color.ink).overlay(alignment: .bottom) { if on { Rectangle().fill(sk.c2W).frame(height: 4) } }

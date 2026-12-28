@@ -97,6 +97,7 @@ struct Pic: View {
     var fill = false                 // 沒去背的照片：true＝填滿格子（會切到邊）
     var fall: Fall? = nil            // 影子要照哪一種（沒寫＝照大小算）
     var wash: Color? = nil           // 沒去背的照片：白底染成格子的底色，看起來就像放在格子上（網頁版的 multiply）
+    var curve: CGFloat = 0           // 照片自己的圓角（格子的圓角另外算）
 
     @Environment(\.displayScale) private var scale
     @State private var image: UIImage?
@@ -109,7 +110,7 @@ struct Pic: View {
         ZStack {
             if let image = image ?? Pics.shared.ready(shot.src, px) {
                 Image(uiImage: image).resizable().interpolation(.high)
-                    .aspectRatio(contentMode: fill && !shot.cut ? .fill : .fit).colorMultiply(shot.cut ? .white : wash ?? .white)
+                    .aspectRatio(contentMode: fill && !shot.cut ? .fill : .fit).colorMultiply(shot.cut ? .white : wash ?? .white).clipShape(RoundedRectangle(cornerRadius: curve, style: .continuous).inset(by: curve > 0 ? 0 : -400))
                     .shadow(color: Color(hex: drop.color).opacity(shadow && shot.cut ? drop.a : 0), radius: drop.r, x: fall == nil ? size * 0.012 : 0, y: drop.y)
                     .transition(.opacity)
             } else if failed {

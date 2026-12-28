@@ -30,6 +30,7 @@ struct SizePart: View {
 /// 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換。滑到的時候商品放下來、尺寸線一筆畫過去
 struct SizeBoard: View {
     let b: SizeBlock.Board
+    var sk: Skin? = nil                          // 在店裡打開的面板裡：下面「比大小」那排穿這家店的樣子
     @State private var at = ""
     @State private var width: CGFloat = 350
     @State private var t = 0.0                   // 從滑到（露出三成）開始走了幾毫秒
@@ -52,10 +53,10 @@ struct SizeBoard: View {
     }
 
     var body: some View {
-        let g = Self.plan(b, ref, width), now = still ? 1400 : t, floor = UIScreen.main.bounds.height
-        VStack(alignment: .leading, spacing: 12) {
+        let g = Self.plan(b, ref, width + (sk == nil ? 0 : 4)), now = still ? 1400 : t, floor = UIScreen.main.bounds.height
+        VStack(alignment: .leading, spacing: sk == nil ? 12 : 7) {
             ZStack(alignment: .topLeading) {
-                BoardInk(b: b, small: g.cell * g.scale, big: g.major * g.scale, say: "1 格＝\(Int(g.cell)) 公分", t: now, x0: g.x0, ow: g.ow, oh: g.oh, base: g.base)
+                BoardInk(b: b, small: g.cell * g.scale, big: g.major * g.scale, say: "1 格＝\(Int(g.cell)) 公分", tag: sk == nil ? Color.shelf : Color.ink.opacity(0.055), t: now, x0: g.x0, ow: g.ow, oh: g.oh, base: g.base)
                 ThingInk(ref: ref, g: g, t: now, base: g.base).opacity(fresh)
             }
             .frame(height: g.height).background(Color.paper)
@@ -65,9 +66,16 @@ struct SizeBoard: View {
             .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY + $0.size.height * 0.3 < floor } action: { if $0 { start() } }
             .accessibilityElement(children: .ignore).accessibilityLabel("比大小：旁邊是\(ref.name)，\(ref.note)。方格 1 格是 \(Int(g.cell)) 公分。")
             ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    Text("比大小").leaded(12, 14.4, .bold).padding(.trailing, 4).accessibilityHidden(true)
-                    ForEach(b.refs) { r in Chip(text: r.name, on: r.id == ref.id) { pick(r.id) } }
+                if let sk {
+                    HStack(spacing: 8) {
+                        Text("比大小").font(sk.plain(14)).foregroundStyle(sk.ink).padding(.trailing, 4).accessibilityHidden(true)
+                        ForEach(Array(b.refs.enumerated()), id: \.element.id) { i, r in StoreCat(text: r.name, on: r.id == ref.id, sk: sk, i: i + 1, panel: true) { pick(r.id) } }
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Text("比大小").leaded(12, 14.4, .bold).padding(.trailing, 4).accessibilityHidden(true)
+                        ForEach(b.refs) { r in Chip(text: r.name, on: r.id == ref.id) { pick(r.id) } }
+                    }
                 }
             }
             .scrollIndicators(.hidden)
@@ -93,7 +101,7 @@ private func edged(_ c: GraphicsContext, _ s: Text, at p: CGPoint, _ anchor: Uni
 
 /// 方格紙上的格線、地面、尺寸線、商品
 private struct BoardInk: View, Animatable {
-    let b: SizeBlock.Board, small: CGFloat, big: CGFloat, say: String
+    let b: SizeBlock.Board, small: CGFloat, big: CGFloat, say: String, tag: Color
     var t: Double, x0: CGFloat, ow: CGFloat, oh: CGFloat, base: CGFloat
     private static let slap = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.2, y: 1.5), endControlPoint: UnitPoint(x: 0.35, y: 1))
     typealias Two = AnimatablePair<CGFloat, CGFloat>
@@ -104,7 +112,7 @@ private struct BoardInk: View, Animatable {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Canvas { c, s in squares(c, s) }
-            narrow(say, 12).tracking(0.24).lineLimit(1).fixedSize().frame(height: 15.6).padding(.horizontal, 9).padding(.vertical, 3).background { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.shelf) }.padding(10)
+            narrow(say, 12).tracking(0.24).lineLimit(1).fixedSize().frame(height: 15.6).padding(.horizontal, 9).padding(.vertical, 3).background { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tag) }.foregroundStyle(Color.ink).padding(10)
             Canvas { c, s in lines(c, s) }
             goods
         }
@@ -148,16 +156,31 @@ private struct BoardInk: View, Animatable {
         for i in stride(from: 0, to: dots.count - 1, by: 2) { line.move(to: dots[i]); line.addLine(to: dots[i + 1]) }
         c.stroke(p < 1 ? line.trimmedPath(from: 0, to: p) : line, with: .color(.ink), lineWidth: 1.25)
     }
+    @ViewBuilder private var inside: some View {
+        if b.bare { Slants() } else { Pic(shot: b.shot, size: 220, shadow: false).padding(.horizontal, max(0, ow * 0.08)).padding(.vertical, max(0, oh * 0.08)) }
+    }
     /// 商品從上面放下來，壓一下
     private var goods: some View {
         let p = moved(t, 0, 480, Self.slap)
         return Group {
             if b.boxed {
-                Pic(shot: b.shot, size: 220, shadow: false).padding(.horizontal, max(0, ow * 0.08)).padding(.vertical, max(0, oh * 0.08))
+                inside
                     .background { Rectangle().fill(Color.paper) }.overlay { Rectangle().strokeBorder(Color.ink, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3])) }
             } else { Pic(shot: b.shot, size: 260) }
         }
         .frame(width: max(0, ow), height: max(0, oh)).rotationEffect(.degrees((p - 1) * 5)).offset(x: x0, y: base - oh + (p - 1) * 20).opacity(moved(t, 0, 180, .linear))
+    }
+}
+
+/// 還沒放照片的：框裡面畫淡淡的斜線
+private struct Slants: View {
+    var body: some View {
+        Canvas { c, s in
+            var p = Path(), x: CGFloat = 0
+            while x < s.width + s.height { p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x - s.height, y: s.height)); x += 8.5 * 1.4142 }
+            c.stroke(p, with: .color(.ink.opacity(0.1)), lineWidth: 1.5)
+        }
+        .padding(1)
     }
 }
 

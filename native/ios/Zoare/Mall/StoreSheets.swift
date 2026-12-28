@@ -12,23 +12,23 @@ struct StorePanel<C: View, F: View>: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) { content }.padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 16) { content }.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .top, spacing: 0) { head }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            foot.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 8).background { sk.sheet.ignoresSafeArea() }.overlay(alignment: .top) { if sk.id != "mini" { Rectangle().fill(sk.ink).frame(height: 1) } }
+            foot.padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8).background { sk.sheet.ignoresSafeArea() }.overlay(alignment: .top) { if sk.id != "mini" { Rectangle().fill(sk.ink).frame(height: 1) } }
         }
         .foregroundStyle(sk.ink).tint(sk.ink).overlay(alignment: .bottom) { ToastView(up: 78).animation(.slap, value: shell.toast) }.hant()
     }
     private var head: some View {
         HStack(spacing: 4) {
-            if let back { Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("上一步") }
-            Text(title).font(.cut(sk.sign, 22)).lineLimit(1).minimumScaleFactor(0.8).row(34).accessibilityAddTraits(.isHeader)
+            if let back { Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("上一步") }
+            Text(title).font(.cut(sk.sign, 20)).lineLimit(1).minimumScaleFactor(0.8).row(28).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("關閉")
+            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("關閉")
         }
-        .padding(.horizontal, 18).padding(.top, 20).padding(.bottom, 4).background { sk.sheet }
+        .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 4).background { sk.sheet }
     }
 }
 /// 面板最下面那一顆：一整條實心；還不能按是灰的；問補貨只有框
@@ -39,7 +39,7 @@ struct StoreGo: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: sk.id == "mini" ? 16 : 0, style: .continuous)
         Button(action: run) {
-            HStack(spacing: 8) { if let icon { Image(systemName: icon) }; Text(text).contentTransition(.numericText()) }.font(.system(size: sk.id == "mini" || line ? 16 : 17, weight: sk.id == "mini" ? .bold : .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            HStack(spacing: 8) { if let icon { Image(systemName: icon).font(.system(size: 16, weight: .medium)) }; Text(text).contentTransition(.numericText()) }.font(.system(size: sk.id == "mini" || line ? 16 : 17, weight: sk.id == "mini" ? .bold : .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, minHeight: 54).foregroundStyle(!on ? Skin.offInk : line ? sk.ink : sk.sheet)
                 .background { shape.fill(!on ? Skin.off : line ? .clear : sk.ink) }.overlay { if line { shape.strokeBorder(sk.ink, lineWidth: 1.5) } }.contentShape(shape)
         }
@@ -48,28 +48,33 @@ struct StoreGo: View {
 }
 /// 一則白底黑框的提醒
 struct StoreNote: View {
-    let icon: String, text: String
+    let icon: String, text: String, sk: Skin
     var hot = false
     @Environment(Shell.self) private var shell
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)); Text(text).lineSpacing(3) }.font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ink)
-            .padding(13).frame(maxWidth: .infinity, alignment: .leading).background(hot ? shell.theme["alt"].soft : .white).border(Color.ink, width: 1.5).accessibilityElement(children: .combine)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        HStack(alignment: .top, spacing: 9) { Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 19, height: 19); Text(text).shopText(sk, 12, 18.6).frame(maxWidth: .infinity, alignment: .leading) }.foregroundStyle(Color.ink)
+            .padding(.horizontal, 14).padding(.vertical, 12).background { shape.fill(hot ? shell.theme["alt"].soft : .white) }.overlay { shape.strokeBorder(Color.ink, lineWidth: 1.5) }.accessibilityElement(children: .combine)
     }
 }
-/// 店家的 LINE ID＋複製
+/// 店家的 LINE ID＋複製：選物店是一塊淡灰，其他的框起來
 struct StoreLine: View {
     let label: String, id: String, sk: Skin
     @Environment(Shell.self) private var shell
     var body: some View {
+        let mini = sk.id == "mini", menu = sk.id == "menu", edge: CGFloat = mini ? 16 : 14
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) { Text(label).font(sk.plain(12)); Text(id).font(.cut("slim", 21)).lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled) }.frame(maxWidth: .infinity, alignment: .leading)
-            Button { copy(id, shell, say: "LINE ID 複製好了") } label: { Label("複製", systemImage: "doc.on.doc").font(sk.plain(15)).padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card).accessibilityLabel("複製 LINE ID：\(id)")
+            VStack(alignment: .leading, spacing: 0) { Text(label).leaded(12, 16.8, .bold); Text(id).font(.cut("slim", mini ? 21 : 25)).lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled) }.foregroundStyle(menu ? sk.ink : .ink).frame(maxWidth: .infinity, alignment: .leading)
+            Button { copy(id, shell, say: "LINE ID 複製好了") } label: {
+                HStack(spacing: 6) { Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .medium)); Text("複製").font(sk.plain(mini ? 14 : 15, mini ? .bold : .heavy)) }.foregroundStyle(menu ? sk.board : .white).padding(.horizontal, 16).frame(minHeight: 44)
+                    .background { RoundedRectangle(cornerRadius: mini ? 14 : 0, style: .continuous).fill(menu ? sk.chalk : .ink) }.contentShape(Rectangle())
+            }
+            .buttonStyle(.card).accessibilityLabel("複製 LINE ID：\(id)")
         }
-        .padding(.vertical, 8).padding(.leading, 16).padding(.trailing, 4).overlay { box(sk) }
+        .padding(.leading, mini ? 18 : 16).padding(.trailing, 14).padding(.vertical, edge)
+        .background { if mini { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(sk.slip) } else { Rectangle().fill(sk.slip) } }.overlay { if !mini { Rectangle().strokeBorder(sk.ink, lineWidth: 1.5) } }
     }
 }
-/// 1.5 的框；選物店是淡灰圓角底
-@ViewBuilder private func box(_ sk: Skin) -> some View { if sk.id == "mini" { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hair2, lineWidth: 1) } else { Rectangle().strokeBorder(sk.ink, lineWidth: 1.5) } }
 
 /// 哪一款、從哪一步開始
 struct Buying: Identifiable, Equatable { var id: String, ask = false }
@@ -96,7 +101,7 @@ struct BuySheet: View {
 
     var body: some View {
         Load("storeItem", ["id": .str(buy.id)]) { (m: StoreItem) in
-            if let it = m.it { steps(it) } else { StorePanel(title: "商品介紹", sk: sk) { Text(m.gone ?? "").font(sk.word(16)).lineSpacing(5) } foot: { StoreGo(text: "好", sk: sk) { dismiss() } } }
+            if let it = m.it { steps(it) } else { StorePanel(title: "商品介紹", sk: sk) { Text(m.gone ?? "").shopText(sk, 16, 25.6) } foot: { StoreGo(text: "好", sk: sk) { dismiss() } } }
         }
         .presentationBackground { sk.sheet }.presentationDetents([.large]).presentationDragIndicator(.visible).presentationCornerRadius(sk.id == "mini" ? 28 : 20)
         .folds(stay: step == .form)
@@ -123,19 +128,19 @@ struct BuySheet: View {
                 Text(it.goods.name).font(.cut(sk.sign, 27)).lineSpacing(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 StorePrice(n: it.goods.price, size: sk.id == "mini" ? 36 : 72, fat: sk.id == "mini", ink: sk.id == "market" ? sk.c2W : sk.ink)
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(it.facts.enumerated()), id: \.offset) { _, f in HStack(alignment: .top, spacing: 9) { Image(systemName: Self.icons[f.icon] ?? "checkmark").font(.system(size: 14, weight: .medium)).frame(width: 18, height: 20); Text(f.text).font(.system(size: 14, weight: .medium)).lineSpacing(4) }.accessibilityElement(children: .combine) }
+                    ForEach(Array(it.facts.enumerated()), id: \.offset) { _, f in HStack(alignment: .top, spacing: 9) { Image(systemName: Self.icons[f.icon] ?? "checkmark").font(.system(size: 14, weight: .medium)).frame(width: 18, height: 18).padding(.top, 2); Text(f.text).leaded(14, 22.4) }.accessibilityElement(children: .combine) }
                 }
-                if let b = it.board { SizeBoard(b: b).tint(.ink) }
+                if let b = it.board { SizeBoard(b: b, sk: sk).tint(.ink) }
                 if let c = it.chart { chart(c) }
             }
             ForEach(it.kinds, id: \.label) { k in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(k.label).font(sk.plain(15)).underline(miss == k.label)
-                    Flow(gap: 8) { ForEach(k.options, id: \.self) { o in StoreCat(text: o, on: pick(k) == o, sk: sk, panel: true) { picked[k.label] = o; miss = "" } } }
+                    Text(k.label).underline(miss == k.label).shopText(sk, 15, 23.25, .bold)
+                    Flow(gap: 8) { ForEach(Array(k.options.enumerated()), id: \.element) { i, o in StoreCat(text: o, on: pick(k) == o, sk: sk, i: i, panel: true) { picked[k.label] = o; miss = "" } } }
                 }
                 .modifier(Shake(on: miss == k.label))
             }
-            if !it.out, it.open { HStack { Text("要幾件").font(sk.plain(15)); Spacer(); many(it) } }
+            if !it.out, it.open { HStack(spacing: 12) { Text("要幾件").font(sk.word(15, .bold)); Spacer(minLength: 0); many(it) } }
         } foot: {
             if it.out { StoreGo(text: "問什麼時候補貨", sk: sk, icon: "message", line: true) { step = .ask } }
             else if !it.open { StoreGo(text: "休息中，開店再來", sk: sk, on: false) {} }
@@ -148,13 +153,13 @@ struct BuySheet: View {
     private func many(_ it: StoreItem.It) -> some View {
         HStack(spacing: 0) {
             round("minus", qty > 1, "減少一件") { qty -= 1 }
-            Text("\(qty)").font(.fat(24)).contentTransition(.numericText(value: Double(qty))).frame(minWidth: 44)
+            Text("\(qty)").font(.fat(21)).contentTransition(.numericText(value: Double(qty))).frame(minWidth: 34)
             round("plus", qty < it.max, "增加一件") { qty += 1 }
         }
-        .overlay { box(sk) }.animation(.slap, value: qty).sensoryFeedback(.selection, trigger: qty)
+        .background { Capsule().fill(sk.ink.opacity(0.055)) }.animation(.slap, value: qty).sensoryFeedback(.selection, trigger: qty)
         .accessibilityElement(children: .ignore).accessibilityLabel("要幾件").accessibilityValue("\(qty) 件").accessibilityAdjustableAction { d in if d == .increment { qty = min(it.max, qty + 1) } else if d == .decrement { qty = max(1, qty - 1) } }
     }
-    private func round(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View { Button(action: run) { Image(systemName: icon).font(.system(size: 15, weight: .bold)).frame(width: 48, height: 48).contentShape(Rectangle()) }.buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.35).accessibilityLabel(say) }
+    private func round(_ icon: String, _ on: Bool, _ say: String, _ run: @escaping () -> Void) -> some View { Button(action: run) { Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }.buttonStyle(.card).buttonRepeatBehavior(.enabled).disabled(!on).opacity(on ? 1 : 0.35).accessibilityLabel(say) }
     private func next(_ it: StoreItem.It) {
         if let k = it.kinds.first(where: { pick($0).isEmpty }) { withAnimation { miss = k.label }; shell.say("先選\(k.label)", icon: "tag"); return }
         if how.isEmpty, it.ways.count == 1 { how = it.ways[0].id }
@@ -163,19 +168,31 @@ struct BuySheet: View {
             step = .form
         }
     }
-    /// 衣服的尺寸：只列買得到的
+    /// 衣服的尺寸：只列買得到的。欄多的時候數字小一點，一整張一樣大
     private func chart(_ c: StoreItem.Chart) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let big: CGFloat = c.cols.count <= 3 ? 19 : c.cols.count == 4 ? 17 : c.cols.count == 5 ? 15 : 13
+        return VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
-                line(["尺寸"] + c.cols, head: true)
-                ForEach(c.rows, id: \.size) { r in Rectangle().fill(sk.line).frame(height: 1); line([r.size] + r.v, head: false) }
+                Rectangle().fill(sk.ink).frame(height: 1)
+                line(["尺寸"] + c.cols, head: true, big: big)
+                ForEach(c.rows, id: \.size) { r in Rectangle().fill(sk.line).frame(height: 1); line([r.size] + r.v, head: false, big: big) }
                 Rectangle().fill(sk.line).frame(height: 1)
             }
-            Text(c.note).font(.system(size: 13, weight: .medium)).lineSpacing(3)
+            Text(c.note).leaded(13, 20.15)
         }
     }
-    private func line(_ cells: [String], head: Bool) -> some View {
-        HStack(spacing: 6) { ForEach(Array(cells.enumerated()), id: \.offset) { i, t in Text(t).font(head ? sk.plain(13) : i == 0 ? sk.plain(15) : .fat(18)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: i == 0 ? .leading : .trailing) } }.padding(.vertical, 10).accessibilityElement(children: .combine)
+    /// 一列：第一欄（尺寸）寬一點，其他的一樣寬、靠右
+    private func line(_ cells: [String], head: Bool, big: CGFloat) -> some View {
+        GeometryReader { g in
+            let one = max(1, (g.size.width - 6 * CGFloat(cells.count - 1)) / (CGFloat(cells.count) + 0.6))
+            HStack(spacing: 6) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { i, t in
+                    Text(t).font(sk.plain(head ? 13 : i == 0 ? 15 : big)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(width: i == 0 ? one * 1.6 : one, alignment: i == 0 ? .leading : .trailing)
+                }
+            }
+            .frame(height: g.size.height)
+        }
+        .frame(height: head ? 35.9 : 42.2).accessibilityElement(children: .combine)
     }
 
     // MARK: 填資料
@@ -188,48 +205,48 @@ struct BuySheet: View {
             field("名字", "店家怎麼稱呼你", $who, id: "name", max: 20, kind: .name)
             field("LINE ID 或電話", "例：@abc123 或 0912-345-678", $contact, id: "contact", hint: "店家會用這個聯絡你，跟你確認付款和取貨。", max: 40, keys: .asciiCapable)
             if !it.ways.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("怎麼取貨").font(sk.plain(15))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("怎麼取貨").leaded(14, 19.6, .bold)
                     Flow(gap: 8) { ForEach(it.ways) { w in wayButton(w) } }
                     if bad?.field == "how" { wrong(bad?.text ?? "") }
                 }
                 .modifier(Shake(on: bad?.field == "how"))
             }
             field("備註（可以不填）", "例：要包裝、晚上才方便取貨", $note, id: "note", max: 100)
-            Text(it.fine).font(.system(size: 13, weight: .medium)).lineSpacing(4)
-            StoreNote(icon: "eye", text: it.demo ? "這是示範，名字和聯絡方式先幫你填了假的。送出後會記成一張示範的單。" : "你正在看自己的店，不會真的送出。客人看到的就是這個畫面。")
-            if let b = bad, b.field.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: b.text, hot: true) }
+            Text(it.fine).leaded(13, 20.8)
+            StoreNote(icon: "eye", text: it.demo ? "這是示範，名字和聯絡方式先幫你填了假的。送出後會記成一張示範的單。" : "你正在看自己的店，不會真的送出。客人看到的就是這個畫面。", sk: sk)
+            if let b = bad, b.field.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: b.text, sk: sk, hot: true) }
         } foot: { StoreGo(text: busy ? "送出中…" : "送出訂單", sk: sk, on: it.demo && !busy) { send(it) } }
     }
     private func wayButton(_ w: StoreItem.Way) -> some View {
         let on = w.id == how, mini = sk.id == "mini", shape = RoundedRectangle(cornerRadius: mini ? 22 : 0, style: .continuous)
         return Button { how = w.id; if bad?.field == "how" { bad = nil } } label: {
-            VStack(spacing: 0) { Text(w.name).font(sk.word(15, .bold)); Text(w.fee > 0 ? nt(w.fee) : "免運費").font(.system(size: 12, weight: .medium)) }
+            VStack(spacing: 0) { Text(w.name).font(mini ? sk.plain(14, on ? .bold : .medium) : sk.pick); Text(w.fee > 0 ? nt(w.fee) : "免運費").font(sk.word(12)) }
                 .padding(.horizontal, 16).padding(.vertical, 6).frame(minHeight: 52).foregroundStyle(on ? (mini ? .white : sk.sheet) : sk.ink)
-                .background { shape.fill(on ? sk.ink : mini ? Color(hex: "#f4f4f3") : .clear) }.overlay { if !mini { shape.strokeBorder(sk.ink, lineWidth: 1.5) } }.contentShape(shape)
+                .background { shape.fill(on ? sk.ink : mini ? sk.slip : .clear) }.overlay { if !mini { shape.strokeBorder(sk.ink, lineWidth: 1.5) } }.contentShape(shape)
         }
         .buttonStyle(.card).accessibilityAddTraits(on ? .isSelected : []).sensoryFeedback(.selection, trigger: on)
     }
-    /// 一格要填的：白底黑框，什麼裝潢都看得清楚
+    /// 一格要填的：白底細框，什麼裝潢都看得清楚。（可以不填）那種小字淡一點
     private func field(_ label: String, _ place: String, _ text: Binding<String>, id: String, hint: String? = nil, max: Int, keys: UIKeyboardType = .default, kind: UITextContentType? = nil) -> some View {
-        let oops = bad?.field == id, shape = RoundedRectangle(cornerRadius: sk.id == "mini" ? 14 : 0, style: .continuous)
-        return VStack(alignment: .leading, spacing: 7) {
-            Text(label).font(sk.plain(15)).accessibilityHidden(true)
-            TextField(place, text: text, prompt: Text(place).foregroundStyle(Color.ink2)).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink).tint(.ink).keyboardType(keys).textContentType(kind).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: id)
-                .padding(.horizontal, 14).frame(minHeight: 50).background { shape.fill(.white) }.overlay { shape.strokeBorder(oops ? Color.stamp : sk.id == "mini" ? Color.hair2 : sk.ink, lineWidth: oops ? 2.5 : 1.5) }
+        let oops = bad?.field == id, shape = RoundedRectangle(cornerRadius: 10, style: .continuous), cut = label.firstIndex(of: "（") ?? label.endIndex
+        return VStack(alignment: .leading, spacing: 6) {
+            (Text(label[..<cut]) + Text(label[cut...]).font(.system(size: 12, weight: .medium))).leaded(14, 19.6, .bold).accessibilityHidden(true)
+            TextField(place, text: text, prompt: Text(place).foregroundStyle(Color.ink2)).font(sk.word(16)).foregroundStyle(Color.ink).tint(.ink).keyboardType(keys).textContentType(kind).textInputAutocapitalization(.never).autocorrectionDisabled().focused($typing, equals: id)
+                .padding(.horizontal, 14).frame(minHeight: 48).background { shape.fill(.white) }.overlay { shape.strokeBorder(oops ? Color.stamp : Color.ink.opacity(0.3), lineWidth: oops ? 2 : 1) }
                 .onChange(of: text.wrappedValue) { _, t in if t.count > max { text.wrappedValue = String(t.prefix(max)) }; if oops { bad = nil } }.accessibilityLabel(label)
-            if oops { wrong(bad?.text ?? "") } else if let hint { Text(hint).font(.system(size: 13, weight: .medium)).lineSpacing(3).foregroundStyle(sk.ink2) }
+            if oops { wrong(bad?.text ?? "") } else if let hint { Text(hint).shopText(sk, 13, 18.85).foregroundStyle(sk.ink2) }
         }
         .modifier(Shake(on: oops))
     }
     private func wrong(_ t: String) -> some View { Text(t).font(sk.plain(13)).underline() }
     private func bill(_ rows: [(String, String)], sum: Int) -> some View {
         VStack(spacing: 8) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, r in HStack(alignment: .firstTextBaseline, spacing: 12) { Text(r.0).lineSpacing(3).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Text(r.1).fontWeight(.bold).monospacedDigit().fixedSize() } }
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, r in HStack(alignment: .firstTextBaseline, spacing: 12) { Text(r.0).leaded(14, 21).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Text(r.1).leaded(14, 21, .bold).monospacedDigit().fixedSize() } }
             Rectangle().fill(sk.line).frame(height: 1.5)
             HStack(alignment: .firstTextBaseline) { Text("一共").font(.system(size: 16, weight: .heavy)); Spacer(); Text(nt(sum)).font(.system(size: 24, weight: .heavy)).monospacedDigit().contentTransition(.numericText(value: Double(sum))) }
         }
-        .font(.system(size: 14, weight: .medium)).padding(.horizontal, 16).padding(.vertical, 14).overlay { box(sk) }.animation(.slap, value: sum).accessibilityElement(children: .combine)
+        .padding(.horizontal, 16).padding(.vertical, 14).overlay { Rectangle().strokeBorder(sk.ink, lineWidth: 1.5) }.animation(.slap, value: sum).accessibilityElement(children: .combine)
     }
     private func send(_ it: StoreItem.It) {
         guard !busy else { return }
@@ -248,11 +265,11 @@ struct BuySheet: View {
         if let o = order {
             StorePanel(title: "訂單送出了", sk: sk) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(said).font(.system(size: 15, weight: .medium)).lineSpacing(6)
+                    Text(said).leaded(15, 24.75)
                     bill([("訂單編號", o.id), ("\(o.name)\(o.pick.isEmpty ? "" : "（\(o.pick)）") × \(o.qty)", nt(o.total))] + (o.how.isEmpty ? [] : [(o.how, o.fee > 0 ? nt(o.fee) : "免運費")]), sum: o.sum)
-                    Text("把這個畫面截圖留著，之後找店家比較方便。").font(.system(size: 13, weight: .medium))
+                    Text("把這個畫面截圖留著，之後找店家比較方便。").leaded(13, 20.8)
                     if !it.lineId.isEmpty { StoreLine(label: "店家的 LINE ID", id: it.lineId, sk: sk) }
-                    StoreNote(icon: "eye", text: "這是示範：這張單已經記進你的「整理喊單」，回去就看得到客人留的聯絡方式。")
+                    StoreNote(icon: "eye", text: "這是示範：這張單已經記進你的「整理喊單」，回去就看得到客人留的聯絡方式。", sk: sk)
                 }
             } foot: { StoreGo(text: "好", sk: sk) { dismiss() } }
         }
@@ -262,9 +279,9 @@ struct BuySheet: View {
 
     private func ask(_ it: StoreItem.It) -> some View {
         StorePanel(title: "問什麼時候補貨", sk: sk) {
-            Text("複製下面這段話，到 LINE 貼給店家。").font(sk.word(16))
-            Text(it.ask).font(.system(size: 15, weight: .medium)).lineSpacing(5).textSelection(.enabled).foregroundStyle(Color.ink).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.white)
-            if it.lineId.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: "你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。", hot: true) } else { StoreLine(label: "LINE ID", id: it.lineId, sk: sk) }
+            Text("複製下面這段話，到 LINE 貼給店家。").shopText(sk, 15, 24)
+            Text(it.ask).leaded(15, 25.5).textSelection(.enabled).padding(16).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(sk.ink.opacity(0.055)) }
+            if it.lineId.isEmpty { StoreNote(icon: "exclamationmark.triangle", text: "你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。", sk: sk, hot: true) } else { StoreLine(label: "LINE ID", id: it.lineId, sk: sk) }
         } foot: { StoreGo(text: "複製訊息", sk: sk, icon: "doc.on.doc") { copy(it.ask, shell, say: "訊息複製好了") } }
     }
 }
