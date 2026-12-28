@@ -41,7 +41,7 @@ struct Sheet<C: View, F: View>: View {
     @ViewBuilder private var page: some View { if plain { scroll } else { scroll.dock { SheetFoot { foot }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { low = $0 } } } }
     private var scroll: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Here.mall ? 12 : 16) {
                 HStack { name.accessibilityAddTraits(.isHeader); Spacer(minLength: 8); Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).frame(width: 44, height: 44).glass(Circle(), tap: true) }.buttonStyle(.card).accessibilityLabel("關閉") }
                 content
             }

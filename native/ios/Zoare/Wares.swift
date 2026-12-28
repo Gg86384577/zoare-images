@@ -34,10 +34,10 @@ struct Lead: View {
 /// 兩欄的小表，一列一條細線。left＝左邊那一欄多寬；沒寫的話右邊的字是粗的、靠右
 struct SpecRows: View {
     let rows: [[String]]
-    var left: CGFloat?
+    var left: CGFloat?, line = Color.hair
     var body: some View {
         VStack(spacing: 0) {
-            Hair()
+            Hair(color: line)
             ForEach(rows, id: \.self) { r in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Clean(r.first ?? "").leaded(14, 21).foregroundStyle(Color.ink2).frame(width: left.map { $0 - 12 }, alignment: .leading)
@@ -46,7 +46,7 @@ struct SpecRows: View {
                     if left != nil { Spacer(minLength: 0) }
                 }
                 .fixedSize(horizontal: false, vertical: true).padding(.vertical, 11).accessibilityElement(children: .combine)
-                Hair()
+                Hair(color: line)
             }
         }
     }
