@@ -5,7 +5,7 @@ import { handleShop, shopOwnerCommand, sign, mergeOrders, specText, appTo, appBa
 import { handleAppApi, serveApp, appOrder, appDaigou, appCredit, ms, DESK_ONLY } from "./app-live.js";
 import { buildData } from "./admin.js";
 import { handleWomen } from "./women.js";
-import { pubKey, pubGroup, pubItem } from "./mask.js";
+import { pubKey, pubGroup, pubItem, scrub } from "./mask.js";
 import { handleDaigou } from "./daigou.js";
 import worker from "./worker.js";
 import { filesOf } from "./app/tools/pack.mjs";
@@ -280,6 +280,14 @@ test("每一家都寄了、狀態還沒跟著改：客人看到的是已出貨",
 test("少量叫貨那一組的代號：品名有遮掉廠商名的，伺服器直接給，兩邊才對得起來", async () => {
   const { toItem } = await import("./app/js/live/goods.js"), of = (n) => { const x = pubItem({ k: "K|1", n, b: "OST", m: "OST", su: 2, g: 100, v: 90, o: "jp", c: ["三麗鷗"], sh: "現貨" }); return [x.sp, toItem(x).small.pool, pubGroup("少量・" + n.slice(0, 24))]; };
   const long = of("OST 三麗鷗 吐司捏捏吊飾 Hello Kitty 粉紅色大號款"), short = of("三麗鷗 吐司捏捏吊飾"); assert.equal(long[1], long[2]); assert.ok(long[0]); assert.equal(short[1], short[2]); assert.equal(short[0], undefined, "本來就對得上的不用多傳");
+});
+
+test("品名裡夾著廠商名、廠商的編號：網站的清單、LINE 的商品卡都不寫出來", async () => {
+  const { productCards } = await import("./shop.js"), it = (n, s = "") => ({ n, s, b: "OST", g: 100, v: 90, st: "現貨", img: "https://x/a.jpg", moq: "3" });
+  for (const [from, to] of [["兒童雨衣 ロミ 品番やSR18O 品番SSR181", "兒童雨衣 ロミ"], ["短襪 ベティー 品番JJGS1166 白", "短襪 ベティー 白"], ["短襪 小矮人 品番 JGSO865", "短襪 小矮人"], ["OST 三麗鷗 吊飾", "三麗鷗 吊飾"], ["三麗鷗 吊飾 A5 款", "三麗鷗 吊飾 A5 款"]]) {
+    assert.equal(scrub(from), to); assert.equal(pubItem({ k: "K|1", n: from, s: from, b: "OST", m: "OST", c: [] }).n, to);
+    const card = await productCards({ SESSIONS: { get: async () => null } }, "", [it(from)]); assert.equal(card.contents.contents[0].body.contents[1].text, to);
+  }
 });
 
 test("送出後馬上關掉畫面：伺服器先登記要做完，訂單不會只寫一半", async () => {

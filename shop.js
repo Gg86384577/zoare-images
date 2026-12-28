@@ -2381,7 +2381,7 @@ function bubble(it, tier, link) {
   const body = [
     // 不顯示廠商名（宣傳不公開貨源），改顯示系列
     { type: "text", text: catsOf(it).filter((k) => k !== "其他").slice(0, 2).join("・") || "日本角色商品", size: "xxs", color: "#888888" },
-    { type: "text", text: it.n.slice(0, 80), size: "sm", weight: "bold", wrap: true, maxLines: 3 },
+    { type: "text", text: (scrub(it.n) || "日本角色商品").slice(0, 80), size: "sm", weight: "bold", wrap: true, maxLines: 3 }, // 品名裡夾著的廠商名、品番也不寫
     { type: "text", text: iq ? "私訊詢價" : price + (packN(it) ? " ／個" : ""), size: "lg", weight: "bold", color: "#9E1B1B", margin: "sm" },
     { type: "text", text: iq ? "價格請私訊官方 LINE 詢價" : sub, size: "xxs", color: "#888888" },
   ];
