@@ -292,9 +292,9 @@ struct ReportSheet: View {
     var body: some View {
         Load("reasons") { (r: Reasons) in
             Sheet(title: "檢舉「\(r.store)」") {
-                Text("發生什麼事？選一個原因，我們會看過並處理，不會告訴店家是誰檢舉的。").font(.body).foregroundStyle(Color.ink2)
+                Text("發生什麼事？選一個原因，我們會看過並處理，不會告訴店家是誰檢舉的。").leaded(15, 24).foregroundStyle(Color.ink3)
                 VStack(spacing: 10) { ForEach(r.list, id: \.self) { x in OptionRow(name: x, note: "", on: why == x) { why = x } } }
-                HStack(alignment: .firstTextBaseline, spacing: 8) { Image(systemName: "eye"); Text("你正在預覽，按了不會真的送出。客人按的話，會打開 LINE 把檢舉傳給平台。") }.font(.note).foregroundStyle(Color.ink2)
+                HStack(alignment: .firstTextBaseline, spacing: 8) { Image(systemName: "eye"); Text("你正在預覽，按了不會真的送出。客人按的話，會打開 LINE 把檢舉傳給平台。") }.leaded(13, 18.85).foregroundStyle(Color.ink3)
                 HStack(spacing: 10) {
                     Button("取消") { dismiss() }.buttonStyle(ZoButton(kind: .ghost, tall: true, wide: true))
                     Button("送出檢舉") { if why.isEmpty { shell.say("先選一個原因", icon: "flag") } else { dismiss(); shell.say("這是預覽，沒有真的送出檢舉", icon: "eye") } }.buttonStyle(.inkTall)
@@ -308,16 +308,16 @@ struct ReportSheet: View {
 
 /// 連結那一塊：網址、現在能不能用、複製、看客人點開的樣子
 struct LinkBox: View {
-    var id = "", look = true
+    var id = "", look = true, dim = Color.ink2          // dim＝說明那句的顏色（面板裡深一點）
     @Environment(Shell.self) private var shell
     @State private var take: Sure?
     private struct Took: Decodable { var ok: Bool, text: String }
     var body: some View {
         Load("link", ["id": .str(id)]) { (l: MallLink) in
-            Box { VStack(alignment: .leading, spacing: 12) {
-                Text(l.url.isEmpty ? "連結準備中…" : l.url).font(.subheadline.weight(.bold)).lineSpacing(3).textSelection(.enabled)
-                Text(l.text).font(.note).foregroundStyle(l.warn ? Color.stamp : .ink2).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
+            Box(pad: 18) { VStack(alignment: .leading, spacing: 8) {
+                Text(l.url.isEmpty ? "連結準備中…" : l.url).leaded(14, 20.3, .bold).textSelection(.enabled)
+                Text(l.text).leaded(13, 18.85, l.warn ? .bold : .medium).foregroundStyle(l.warn ? Color.stamp : dim).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
                     Button { copy(l.url, shell, say: l.copied) } label: { Label("複製連結", systemImage: "doc.on.doc") }.buttonStyle(ZoButton(kind: .soft, wide: !look, back: .paper)).disabled(l.url.isEmpty)
                     if look { Button { shell.go("storefront", id.isEmpty ? [:] : ["p": .str(id)]) } label: { Label("看客人點開的樣子", systemImage: "eye") }.buttonStyle(ZoButton(kind: .ghost, wide: true)) }
                 }
@@ -336,14 +336,13 @@ struct ShareSheet: View {
     var body: some View {
         Load("share", ["which": .str(which), "url": .str(url)]) { (s: ShareSay) in
             Sheet(title: "分享給客人") {
-                LinkBox(look: false)
+                LinkBox(look: false, dim: .ink3)
                 Seg(list: s.kinds.map { .init(id: $0.id, name: $0.name) }, at: s.which) { which = $0 }
-                Text(s.text).font(.subheadline).lineSpacing(5).textSelection(.enabled).padding(16).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.shelf) }
-                Text(s.note).font(.note).foregroundStyle(Color.ink2)
-                HStack(spacing: 10) {
-                    ShareLink(item: s.text) { Label("傳到別的 app", systemImage: "square.and.arrow.up") }.buttonStyle(ZoButton(kind: .ghost, tall: true, wide: true))
-                    Button { copy(s.text, shell, say: "複製好了，貼上就能傳") } label: { Label("複製文字", systemImage: "doc.on.doc") }.buttonStyle(.inkTall)
-                }
+                Text(s.text).leaded(15, 25.5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(16).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.ink.opacity(0.055)) }
+                NoteBox(text: s.note, icon: "info.circle", fill: Color.ink.opacity(0.055), bold: false)
+            } foot: {
+                ShareLink(item: s.text) { Label("傳到別的 app", systemImage: "square.and.arrow.up") }.buttonStyle(ZoButton(kind: .ghost, wide: true))
+                Button { copy(s.text, shell, say: "複製好了，貼上就能傳") } label: { Label("複製文字", systemImage: "doc.on.doc") }.buttonStyle(ZoButton(kind: .ink, wide: true))
             }
             .onChange(of: s.link.url, initial: true) { _, u in if s.link.real { url = u } }
         }

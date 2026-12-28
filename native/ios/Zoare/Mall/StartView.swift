@@ -61,7 +61,7 @@ struct StartView: View {
 
     @ViewBuilder private func foot(_ m: MallStart) -> some View {
         HStack(spacing: 8) {
-            if step > 1 { Button("上一步") { go(step - 1) }.buttonStyle(ZoButton(kind: .ghost, tall: true)).fixedSize() }
+            if step > 1 { Button("上一步") { go(step - 1) }.buttonStyle(ZoButton(kind: .ghost, tall: true, edge: 14)).fixedSize() }
             Group {
                 if step == 1 { Button(action: next) { Label("下一步：選樣子", systemImage: "arrow.right").labelStyle(.tail) } }
                 else if step == 2 { Button { go(3) } label: { Label("下一步：怎麼賣", systemImage: "arrow.right").labelStyle(.tail) } }

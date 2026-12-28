@@ -7,6 +7,7 @@ struct ZoButton: ButtonStyle {
     var back: Color? = nil                                    // 放在灰色格子裡的時候，淡灰那顆改成白底
     var least: CGFloat? = nil                                 // 最少多寬（浮在下面那一條裡的）
     var small = false                                         // 字小一點、窄一點（訂單卡片上那一顆）
+    var edge: CGFloat? = nil                                  // 左右自己留多少（浮在下面那一條裡、旁邊還有一顆大的）
     @Environment(\.isEnabled) private var on
     @ScaledMetric(relativeTo: .subheadline) private var word: CGFloat = 14
 
@@ -14,7 +15,7 @@ struct ZoButton: ButtonStyle {
         c.label
             .font(small ? Font.system(size: word, weight: .bold) : (!tall ? Font.subheadline : Here.mall ? Font.callout : Font.body).weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, small ? 16 : tall ? (Here.mall ? 24 : 22) : 18)
+            .padding(.horizontal, edge ?? (small ? 16 : tall ? (Here.mall ? 24 : 22) : 18))
             .frame(minWidth: least, maxWidth: wide ? .infinity : nil, minHeight: tall ? (Here.mall ? 52 : 54) : 44)
             .foregroundStyle(!on ? (Here.mall ? Color.ink3 : .ink2) : kind == .ink || kind == .stamp ? .paper : .ink)
             .background { shape.fill(on || kind == .ghost ? fill : Here.mall ? Color.ink.opacity(0.055) : .shelf2) }          // 還不能按：淡淡的灰，字照樣看得清楚（寫的是還差什麼）
