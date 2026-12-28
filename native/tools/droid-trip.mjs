@@ -149,7 +149,8 @@ await part("鍵盤很快地開開關關，正在打的那格都看得到", () =>
     // 先開一次、收一次：頁面會捲到看得見這一格的地方，之後開著、收著都在同一個位置。要按的位置等收起來才量，不然收好以後頁面動了，會按到旁邊
     hunt(name); let x = field(); if (x) { press(x.x, x.y); out(); hush(); x = field(); } if (!x) { lost(`第 ${i + 1} 次：看不到「${name}」。最上面是 ${top()}，畫面上寫的：${now()}`); continue; }
     const at = x; press(at.x, at.y); if (!out()) { none++; continue; }          // 鍵盤沒有出來就不能按返回，會把這一頁關掉
-    sh(`input keyevent 4; sleep ${wait}; input tap ${at.x} ${at.y}`); sleep(1600); if (!out()) { shy++; continue; } up++;
+    sh(`input keyevent 4; sleep ${wait}; input tap ${at.x} ${at.y}`); sleep(1600);
+    if (!out()) { if (++shy < 5) { const f = field(), sys = sh("dumpsys input_method").match(/m(?:InputShown|ShowRequested|ImeWindowVis|WindowVisible|DecorViewVisible)=\S+/g) || []; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：鍵盤沒有再出來。游標${f?.text.includes("▍") ? "還在" : "不在"}「${name}」，系統說 ${[...new Set(sys)].join(" ")}`); } continue; } up++;
     x = field(); for (const end = Date.now() + 3000; x && x.bottom > keys && Date.now() < end; x = field()) sleep(300); if (x && x.bottom > keys) { hid++; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：「${name}」在 ${x.bottom}，鍵盤從 ${keys} 開始`); }
   }
   say(`   15 次裡面鍵盤又出來 ${up} 次（第一下沒出來 ${none}、第二下沒出來 ${shy}、離開過這一頁 ${left}）；系統沒有說動畫走完、app 自己補上的 ${own() - was} 次`); if (hid) lost(`有 ${hid} 次正在打的那一格被鍵盤擋住`); if (up < 5) { snap("live-keys"); lost(`鍵盤只出來 ${up} 次，這一段沒有測到。畫面上寫的：${now()}`); }

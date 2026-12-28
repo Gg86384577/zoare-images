@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -60,12 +62,8 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
 
 /** 最外面：還在打開 → 還沒登入（只看得到封面）→ 進來了 */
 @Composable fun App(shell: Shell, pics: Pics, edges: Edges, still: Boolean = false, layers: Layers = remember { Layers() }, peel: Peel = remember { Peel() }) {
-    CompositionLocalProvider(LocalShell provides shell, LocalPics provides pics, LocalEdges provides edges, LocalStill provides still, LocalLayers provides layers) {
+    CompositionLocalProvider(LocalShell provides shell, LocalPics provides pics, LocalEdges provides edges, LocalStill provides still, LocalLayers provides layers, LocalSoftwareKeyboardController provides letGo(edges.keys > 0.dp)) {
         val back = rememberBehind(); LaunchedEffect(Unit) { shell.open() }
-        // 安卓把鍵盤收起來，游標還留在那一格：這裡幫它放掉，「寫完離開那一格」才會跟 iPhone 一樣（存起來、收起來的東西再打開）。
-        // 換到另一格、有的手機鍵盤會閃一下再上來，所以等它真的收好了才放
-        val keys = LocalFocusManager.current; val typing = edges.keys > 0.dp; var typed by remember { mutableStateOf(false) }
-        LaunchedEffect(typing) { if (typing) typed = true else if (typed) { delay(260); typed = false; keys.clearFocus() } }
         BoxWithConstraints(Modifier.fillMaxSize().background(Cream)) { CompositionLocalProvider(LocalRoom provides maxWidth, LocalTall provides maxHeight) {
             // 面板、小視窗打開的時候，旁白只念最上面那一張，摸不到後面的
             fun hush(on: Boolean) = if (on) Modifier.clearAndSetSemantics {} else Modifier
@@ -92,6 +90,20 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
             }
         } }
     }
+}
+/**
+ * 安卓把鍵盤收起來，游標還留在那一格：這裡幫它放掉，「寫完離開那一格」才會跟 iPhone 一樣（存起來、收起來的東西再打開）。換到另一格、有的手機鍵盤會閃一下再上來，所以等它真的收好了才放。
+ * 收起來的前後又點同一格：輸入框會再叫一次鍵盤，慢的手機要等一下才上來。這時候放掉游標，鍵盤就不出來了，所以點過之後的 2.5 秒先不放。回傳的就是輸入框叫鍵盤用的那一個。
+ */
+@Composable private fun letGo(typing: Boolean): SoftwareKeyboardController {
+    val focus = LocalFocusManager.current; val board = LocalSoftwareKeyboardController.current
+    var typed by remember { mutableStateOf(false) }; var calls by remember { mutableIntStateOf(0) }; var again by remember { mutableStateOf(false) }
+    LaunchedEffect(calls) { if (calls > 0) { delay(2500); again = false } }
+    LaunchedEffect(typing, again) { if (typing) typed = true else if (typed && !again) { delay(260); typed = false; focus.clearFocus() } }
+    return remember(board) { object : SoftwareKeyboardController {
+        override fun show() { again = true; calls++; board?.show() }
+        override fun hide() { board?.hide() }
+    } }
 }
 /** 打開的那一下：外面一層紙套；畫面好了就往下抽開，裡面是那一櫃貓（登入過的是首頁）。網路慢、開比較久的時候說一聲，不會像當掉 */
 @Composable private fun Splash() {

@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest          // 新的這一支：等大腦回答之後，會回到畫面那一條線上再繼續，跟真的手機一樣
@@ -130,12 +132,24 @@ private object Hand : CoroutineDispatcher() { override fun dispatch(context: Cor
         val home = box(node(last, 0, true)).bottom; goal = 0.dp; sink(label, 0.78f); hush(); val back = box(node(last, 0, true)).bottom; if (kotlin.math.abs(back - home) > 2 * K) throw Off("鍵盤收了，「$last」沒有回到原來的地方（在 ${(back / K).toInt()}，原來是 ${(home / K).toInt()}）")
         goal = null; t.waitForIdle()
     }
+    /** 輸入框叫鍵盤出來，真的手機上是系統在聽。這裡只記幾次，什麼時候升上來由走的人決定 */
+    val board = object : SoftwareKeyboardController { override fun show() { calls++ }; override fun hide() {} }
+    private var calls = 0
+    /** 慢的手機：鍵盤收起來，隔 ms 又點同一格（high＝點的時候鍵盤還有多高：收到一半、還沒開始收）。鍵盤過 slow 毫秒才開始往上，這段時間游標要一直在那一格，鍵盤才出得來；上來之後也不能又被收掉 */
+    fun again(label: String, ms: Long, high: Int = 0, slow: Long = 600) {
+        if (writing() == null) touch(node(label, 0, true).unclippedBounds().center, label); val at = node(label, 0, true).unclippedBounds().center; if (at.y > low) throw Off("「$label」被鍵盤擋住了，這一次測不到")
+        val was = calls; if (high == 0) { rise(0.dp); t.mainClock.autoAdvance = false; t.mainClock.advanceTimeBy(ms) } else { t.mainClock.autoAdvance = false; t.runOnUiThread { edges = edges.copy(keys = high.dp) }; t.mainClock.advanceTimeByFrame() }
+        t.onAllNodes(isRoot()).onFirst().performTouchInput { click(at) }; t.mainClock.advanceTimeByFrame()
+        if (high > 0) t.runOnUiThread { edges = edges.copy(keys = 0.dp) }; t.mainClock.advanceTimeBy(slow); val there = writing() != null; t.mainClock.autoAdvance = true
+        if (!there) throw Off("「$label」收起來（${if (high > 0) "點的時候鍵盤還有 $high 高" else "隔 $ms 毫秒"}）又點一次，游標不見了，鍵盤出不來（輸入框又叫了 ${calls - was} 次鍵盤）")
+        settle(); pass(2200); if (writing() == null || edges.keys == 0.dp) throw Off("「$label」鍵盤又上來了，過一下游標自己不見了")
+    }
     /** 裝著這一格、可以上下捲的那一塊 */
     private fun roll(label: String): SemanticsNode { var up: SemanticsNode? = node(label, 0, true).parent; while (up != null && !(up.config.contains(SemanticsActions.ScrollBy) && up.config.contains(SemanticsProperties.VerticalScrollAxisRange))) up = up.parent; return up ?: throw Off("「$label」那一頁不能捲") }
     /** 把這一格的下緣捲到離最上面 y 的地方 */
     private fun place(label: String, y: Float) { val by = roll(label).config[SemanticsActions.ScrollBy].action ?: return; t.runOnUiThread { by(0f, node(label, 0, true).unclippedBounds().bottom - y) }; t.waitForIdle() }
-    /** 按鍵盤上的「完成」，或往下撥收起來 */
-    fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp); if (goal != null) goal = 0.dp }; pass(400); if (writing() != null) throw Off("鍵盤收起來了，游標還留在格子裡") }
+    /** 按鍵盤上的「完成」，或往下撥收起來。收之前才剛又點過那一格的，app 會多等一下才放掉游標（letGo） */
+    fun hush() { t.runOnUiThread { edges = edges.copy(keys = 0.dp); if (goal != null) goal = 0.dp }; pass(400); if (writing() != null) pass(2600); if (writing() != null) throw Off("鍵盤收起來了，游標還留在格子裡") }
     /** 照片存起來（出錯的時候看） */
     /** 走到一半拍一張（java -Dpics=<資料夾>；沒寫就不拍） */
     /** 真的手機打開幾秒後，有新版會跳出來的那一句（Droid.kt 的 fresh） */
@@ -170,7 +184,7 @@ internal class Trip(val name: String, val run: Walker.() -> Unit)
     try {
         runSkikoComposeUiTest(Size(W * K, H * K), Density(K), testTimeout = 5.minutes) {
             val shell = Shell(desk, scope, TABS.map { it.first }, SITE != null) { hear -> Brain(desk, SITE, true) { what, more -> desk.hush(); hear(what, more) } }; val pics = Pics(desk, shell::picture); val w = Walker(this, shell, desk)
-            setContent { CompositionLocalProvider { App(shell, pics, w.told(), still = System.getProperty("live") == null) } }
+            setContent { CompositionLocalProvider(LocalSoftwareKeyboardController provides w.board) { App(shell, pics, w.told(), still = System.getProperty("live") == null) } }
             try { x.run(w); fault?.let { throw it } } catch (e: Throwable) { said = (e as? Off)?.message ?: "$e\n${e.stackTrace.filter { "zoare" in it.className }.take(5).joinToString("\n")}"; try { w.shot(File(to, "✗${x.name}.png")) } catch (_: Throwable) {} }
             desk.free(); shell.brain.close()
         }
@@ -202,6 +216,10 @@ internal val TRIPS = listOf(
         for (k in listOf(0.72f, 0.78f)) for (f in listOf("收件人", "手機", "7-11 取貨門市", "備註（選填）")) for (n in listOf(1, 4, 13)) { STEPS = n; try { sink(f, k); hush() } catch (e: Off) { if (bad++ < 12) println("   ✗ $k、分 $n 格：${e.message?.take(90)}"); hush() } }
         for (cut in listOf(4f, 22f)) for (f in listOf("手機", "7-11 取貨門市", "備註（選填）")) for (n in listOf(1, 13)) { STEPS = n; try { slip(f, cut); hush() } catch (e: Off) { if (bad++ < 12) println("   ✗ 切到 $cut、分 $n 格：${e.message?.take(90)}"); hush() } }
         STEPS = null; check(bad == 0, "36 次裡面有 $bad 次被擋住")
+    },
+    Trip("鍵盤收起來馬上再點同一格") {
+        login(); add("p079", 2); go("checkout", "line" to "jp"); see("取貨門市")
+        for (f in listOf("7-11 取貨門市", "收件人")) { for (ms in listOf(0L, 120L, 240L, 400L)) again(f, ms); for (h in listOf(150, 300)) again(f, 0, high = h); again(f, 120, slow = 2000); hush() }          // 最後真的收起來：游標一樣要放掉
     },
     Trip("鍵盤的動畫卡住") { login(); add("p079", 2); go("checkout", "line" to "jp"); see("取貨門市"); for (f in listOf("7-11 取貨門市", "手機")) { jam(f, "送出訂單"); sink(f, 0.78f); hush() } },
     // 按得比大腦回得快：加的要是手指最後按到的數量；兩款接著按，先按的那一款不能不見
