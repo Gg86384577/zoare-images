@@ -109,7 +109,7 @@ import tw.zoare.mall.brain.*
     val shell = LocalShell.current; val all: ((Boolean) -> Unit)? = if (g.lines.size == 1) { on -> here = on } else null
     V(8, Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.round(Shelf, 6).padding(horizontal = 16.dp, vertical = 14.dp)) {
         H(12, Modifier.fillMaxWidth()) { T(g.title, ming(17), mod = Modifier.weight(1f), max = 2); g.num?.let { T(it, fat(22), mod = Modifier.digits(22), max = 1) } }
-        g.pct?.let { Bar(it, color = if (g.full) shell.theme["alt"].vivid else Ink) }; T(g.text, tNote, Ink2)
+        g.pct?.let { Bar(it, color = if (g.full) shell.theme["alt"].vivid else Ink, least = 4) }; T(g.text, tNote, Ink2)
     }
     g.lines.forEachIndexed { i, l -> key(l.key) { l.plan?.let { PlanRow(it, i > 0, all) }; l.good?.let { GoodRow(it, i > 0, all) } } }
 } } }

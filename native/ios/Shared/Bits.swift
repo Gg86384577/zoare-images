@@ -126,20 +126,26 @@ struct Head: View {
     }
 }
 
-/// 進度條：第一次出現的時候從頭長出來
+/// 進度條：第一次出現的時候從頭長出來。least＝最少畫幾趴（剛開始湊的組也看得到一點點）
 struct Bar: View {
     let pct: Int
     var height: CGFloat = 8, color = Color.ink, back = Color.track
+    var least = 0
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         GeometryReader { g in
-            Capsule().fill(back).overlay(alignment: .leading) { Capsule().fill(color).frame(width: max(height, g.size.width * CGFloat(shown || still ? min(100, max(0, pct)) : 0) / 100)) }
+            Capsule().fill(back).overlay(alignment: .leading) { Capsule().fill(color).frame(width: long(g.size.width)) }.clipShape(Capsule())
         }
         .frame(height: height)
         .animation(.spring(response: 0.9, dampingFraction: 0.86), value: pct)
         .onAppear { withAnimation(.spring(response: 1, dampingFraction: 0.86).delay(0.12)) { shown = true } }
         .accessibilityElement().accessibilityLabel("進度").accessibilityValue("百分之 \(pct)")
+    }
+    /// 商城跟網頁一樣：最少畫 least 趴，零就不畫；QBI bot 最少一個圓點
+    private func long(_ all: CGFloat) -> CGFloat {
+        let at = shown || still ? max(least, min(100, max(0, pct))) : 0, w = all * CGFloat(at) / 100
+        return Here.mall ? w : max(height, w)
     }
 }
 

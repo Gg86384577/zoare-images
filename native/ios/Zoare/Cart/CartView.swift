@@ -171,7 +171,7 @@ private struct GroupBox: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) { Word17(text: g.title).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading); if let n = g.num { Text(n).leaded(light ? .play : .fat, 22, 17.6).lineLimit(1).contentTransition(.numericText()) } }
-                if let p = g.pct { Bar(pct: p, color: g.full ? shell.theme["alt"].vivid : .ink) }
+                if let p = g.pct { Bar(pct: p, color: g.full ? shell.theme["alt"].vivid : .ink, least: 4) }
                 Clean(g.text).remark().fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.shelf) }.accessibilityElement(children: .combine)

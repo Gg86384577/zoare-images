@@ -63,7 +63,7 @@ import tw.zoare.mall.brain.argsOf
     val shell = LocalShell.current; val shut = LocalClose.current; val p = m.it; val line = Ink.copy(alpha = 0.12f)
     if (p == null) T(m.gone ?: "", tBody) else {
         V(6, Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Roll(p.pct, fat(36), mod = Modifier.padding(top = 4.dp, bottom = 6.dp).digits(36), text = "${p.pct}%"); Bar(p.pct, 10.dp, back = Ink.copy(alpha = 0.1f))
+            Roll(p.pct, fat(36), mod = Modifier.padding(top = 4.dp, bottom = 6.dp).digits(36), text = "${p.pct}%"); Bar(p.pct, 10.dp, back = Ink.copy(alpha = 0.1f), least = 4)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { T(p.state, tNote, Ink3, Modifier.weight(1f)); T(p.goal, tNote, Ink3, max = 1) }
         }
         T(p.say, tNote, Ink3)

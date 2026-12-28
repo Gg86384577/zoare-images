@@ -290,7 +290,7 @@ struct PoolBox: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack(alignment: .bottom) { Text(p.label).leaded(.song, 17, 23.8).frame(maxWidth: .infinity, alignment: .leading); Text("\(p.pct)%").contentTransition(.numericText(value: Double(p.pct))).leaded(.fat, 34, 27.2) }
-            Bar(pct: p.pct, height: 10)
+            Bar(pct: p.pct, height: 10, least: 4)
             HStack(spacing: 8) { Text(p.text).leaded(13, 18.85).frame(maxWidth: .infinity, alignment: .leading); Text("湊滿\(p.target)").leaded(13, 18.85) }.foregroundStyle(Color.ink2).minimumScaleFactor(0.75)
         }
         .lineLimit(1).padding(18).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(Color.shelf) }.accessibilityElement(children: .combine)

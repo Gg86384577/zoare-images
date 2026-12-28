@@ -6,9 +6,9 @@ import { nav } from "../../../app/js/core/app.js";
 import { clearAll } from "../../../app/js/core/store.js";
 import { loadCatalog, reloadCatalog, getItem, listItems } from "../../../app/js/data/catalog.js";
 import { session, seedSession, startDemo, resetSession, cartCount, setLine } from "../../../app/js/data/session.js";
-import { wishes, seedWishes, unreadWishes } from "../../../app/js/data/wish.js";
+import { wishes, seedWishes } from "../../../app/js/data/wish.js";
 import { favs } from "../../../app/js/data/favs.js";
-import { notes } from "../../../app/js/data/notes.js";
+import { notes, unreadNotes } from "../../../app/js/data/notes.js";
 import { ASK_OLD } from "../../../app/js/data/who.js";
 import { seller } from "../../../app/js/data/seller.js";
 import { prefs, colorOf, choicesOf, setColor } from "../../../app/js/data/prefs.js";
@@ -52,7 +52,7 @@ function theme() {
   return { id, choices: choicesOf(), v: bookOf(id, "shop"), sheets: sheetsOf(id) };
 }
 /** 下面那排的小數字；-1＝那一個先不放（不賣方案的 app，不能開商城的人沒有「我的商城」） */
-const tabs = () => ({ cart: cartCount(), me: unreadWishes().length, mall: mallShown() ? 0 : -1 });
+const tabs = () => ({ cart: cartCount(), me: unreadNotes().length, mall: mallShown() ? 0 : -1 });
 
 /** 用 LINE 問：正式版打開 LINE 的對話（話先打好），示範版不真的打開 */
 const line = ({ zone = "", text = "" }) => ({ url: LIVE ? lineUrl(zoneSay(zone, text)) : null, id: LINE_ID });

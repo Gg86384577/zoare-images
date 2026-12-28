@@ -72,7 +72,7 @@ internal fun leadText(lead: String, text: String) = buildAnnotatedString { withS
         m.lotNote?.let { T(it, fine(13, 18.85), Ink2) }
     } }
     m.rule?.let { r -> V(10, Modifier.fillMaxWidth()) {
-        T(r.text, fine(14, 19.6)); r.pct?.let { Bar(it, 10.dp) }
+        T(r.text, fine(14, 19.6)); r.pct?.let { Bar(it, 10.dp, least = 4) }
         r.sum?.let { s -> T(buildAnnotatedString { append(s); withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(r.tail ?: "") } }, fine(14, 21.7)) }
         r.go?.let { Thread1(it, fine(15, 21).semi) { shell.go("member") } }
     } }

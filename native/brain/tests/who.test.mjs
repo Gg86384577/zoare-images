@@ -144,11 +144,11 @@ test("拿掉一種登入：這支手機照樣用，剛好在更新的那一次�
   await b.open(); assert.equal(b.p.now.login, true); assert.match(b.p.now.why, /再登入一次/); assert.equal(b.me(), ""); b.p.off();
 });
 
-test("通知：放在「我的」最上面，看過了伺服器記得；打開那一則才拿掉", async () => {
+test("通知：放在「我的」最上面、分頁上有數字，看過了伺服器記得；打開那一則才拿掉", async () => {
   const s = server(), a = app(s); await a.open(); await a.sign("google", "sub-1"); const at = Date.now();
   await addNotes(s.env, a.me(), [1, 2, 3, 4].map((i) => ({ id: "n" + i, at: at - i * 1000, t: "通知 " + i, ...(i === 1 ? { x: "看這裡 https://shop.test/a 。" } : { go: "wish" }) })));
-  await a.open(); const b = a.user().notes; assert.deepEqual([b.list.map((n) => n.title), !!b.more], [["通知 1", "通知 2", "通知 3"], true]); assert.deepEqual(b.list[0].parts.map((p) => [p.text, p.link]), [["看這裡 ", false], ["https://shop.test/a", true], [" 。", false]]); assert.equal(b.list[1].go.name, "wish");
-  await a.p.act("noteSeen"); await nap(60); assert.equal(s.m.get("ibs:" + a.me()), String(at - 1000)); assert.equal(a.user().notes.list.length, 3, "這次打開都還在");
+  await a.open(); assert.equal(a.p.view("tabs").me, 4, "還沒看的幾則，分頁上就寫幾"); const b = a.user().notes; assert.deepEqual([b.list.map((n) => n.title), !!b.more], [["通知 1", "通知 2", "通知 3"], true]); assert.deepEqual(b.list[0].parts.map((p) => [p.text, p.link]), [["看這裡 ", false], ["https://shop.test/a", true], [" 。", false]]); assert.equal(b.list[1].go.name, "wish");
+  await a.p.act("noteSeen"); await nap(60); assert.equal(s.m.get("ibs:" + a.me()), String(at - 1000)); assert.equal(a.p.view("tabs").me, 0, "看過了，數字就不見"); assert.equal(a.user().notes.list.length, 3, "這次打開都還在");
   await a.p.act("noteOpen", { id: "n1" }); assert.deepEqual(a.user().notes.list.map((n) => n.id), ["n2", "n3", "n4"]); assert.equal(a.p.view("notes").list.length, 4);
   const again = app(s, a.kept); await again.open(); assert.equal(again.user().notes, null); assert.match(again.user().settings.find((r) => r.id === "notes").title, /通知/); again.p.off(); a.p.off();
 });

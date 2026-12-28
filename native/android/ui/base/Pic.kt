@@ -163,5 +163,5 @@ private val SIZES = listOf(160, 320, 480, 720, 1080, 1600)
         Spacer(Modifier.weight(1f))
         if (!bare) Row(Modifier.padding(bottom = 9.dp)) { Roll(pct, fat(size), mod = Modifier.alignByBaseline().digits(size)); T("%", fat(size.toFloat() * 0.62f), mod = Modifier.alignByBaseline().padding(start = 1.dp).digits(size.toFloat() * 0.62f)) }
     }
-    Bar(pct, bar, back = back)
+    Bar(pct, bar, back = back, least = 2)
 }

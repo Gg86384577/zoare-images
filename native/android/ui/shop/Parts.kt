@@ -192,7 +192,7 @@ fun fitYen(n: Int, room: Float, most: Float = 60f): Float {
 /** 一組湊單進度：代號、大大的百分比、進度條 */
 @Composable fun PoolBox(p: Pool) = Panel0(Modifier.semantics(mergeDescendants = true) {}, pad = 18.dp, gap = 6.dp) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) { T(p.label, ming(17).loose(1.4), mod = Modifier.weight(1f), max = 1); Roll(p.pct, fat(34).copy(lineHeight = 27.2.sp), mod = Modifier.slot(27.2f), text = "${p.pct}%") }
-    Bar(p.pct, 10.dp)
+    Bar(p.pct, 10.dp, least = 4)
     H(8, Modifier.fillMaxWidth()) { T(p.text, fine(13, 18.85), Ink2, Modifier.weight(1f), max = 1, shrink = 0.75f); T("湊滿${p.target}", fine(13, 18.85), Ink2, max = 1) }
 }
 

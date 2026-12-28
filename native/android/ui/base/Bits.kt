@@ -244,11 +244,11 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
     Column(Modifier.weight(1f).alignByBaseline()) { Title(title); if (sub != null) T(sub, tNote.medium.loose(1.45), Ink2) }
     if (more != null && go != null) Row(Modifier.alignByBaseline().press(run = go).heightIn(min = 44.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { T(more, tNote.semi, Ink2, max = 1); Ico("chev-r", 14, Ink2) }
 }
-/** 進度條：第一次出現的時候從頭長出來 */
-@Composable fun Bar(pct: Int, height: Dp = 8.dp, color: Color = Ink, back: Color = Track, mod: Modifier = Modifier) {
-    val still = LocalStill.current; val at = remember { Animatable(if (still) pct / 100f else 0f) }
-    LaunchedEffect(pct) { at.animateTo(pct.coerceIn(0, 100) / 100f, bounce(0.95, 0.86)) }
-    Box(mod.fillMaxWidth().height(height).drawBehind { val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2); drawRoundRect(back, cornerRadius = r); drawRoundRect(color, size = size.copy(width = maxOf(size.height, size.width * at.value)), cornerRadius = r) }.semantics { contentDescription = "進度"; stateDescription = "百分之 $pct" })
+/** 進度條：第一次出現的時候從頭長出來。least＝最少畫幾趴（剛開始湊的組也看得到一點點）；零而且沒有最少就不畫，跟網頁一樣 */
+@Composable fun Bar(pct: Int, height: Dp = 8.dp, color: Color = Ink, back: Color = Track, mod: Modifier = Modifier, least: Int = 0) {
+    val still = LocalStill.current; val goal = maxOf(least, pct.coerceIn(0, 100)) / 100f; val at = remember { Animatable(if (still) goal else 0f) }
+    LaunchedEffect(goal) { at.animateTo(goal, bounce(0.95, 0.86)) }
+    Box(mod.fillMaxWidth().height(height).clip(CircleShape).drawBehind { drawRect(back); val w = size.width * at.value; if (w > 0f) drawRoundRect(color, size = size.copy(width = w), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) }.semantics { contentDescription = "進度"; stateDescription = "百分之 $pct" })
 }
 /** 1、2、3 的圓圈；on＝黑底白字 */
 @Composable fun Num(n: Int, size: Number = 30, on: Boolean = false, back: Color = Shelf, word: Number = size.toFloat() * 0.46f) = Box(Modifier.size(size.toFloat().dp).background(if (on) Ink else back, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T("$n", slim(word), if (on) Paper else Ink) }

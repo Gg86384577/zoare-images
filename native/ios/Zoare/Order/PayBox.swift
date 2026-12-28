@@ -128,7 +128,7 @@ struct BatchCard: View {
                 if g.num { Text(g.tag).leaded(light ? .play : .fat, 22, 17.6).lineLimit(1).contentTransition(.numericText()) }
                 else { Text(g.tag).leaded(12, 14.3, .semibold).lineLimit(1).fixedSize().padding(.horizontal, 7).frame(minHeight: 22).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(Color.paper) } }
             }
-            if g.bar { Bar(pct: max(4, g.pct), height: 8) }
+            if g.bar { Bar(pct: g.pct, height: 8, least: 4) }
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
                     if let e = g.eta { Clean(e).leaded(.song, 14, 19.6).fixedSize(horizontal: false, vertical: true).padding(.bottom, 2) }

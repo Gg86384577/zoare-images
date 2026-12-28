@@ -91,7 +91,7 @@ private struct PoolPeek: View {
             if let p = m.it {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(p.pct)%").tracking(-0.4).leaded(.fat, 36, 28.8).contentTransition(.numericText(value: Double(p.pct))).padding(.top, 4).padding(.bottom, 6)
-                    Bar(pct: max(4, p.pct), height: 10, back: .ink.opacity(0.1))
+                    Bar(pct: p.pct, height: 10, back: .ink.opacity(0.1), least: 4)
                     HStack(alignment: .firstTextBaseline, spacing: 6) { Clean(p.state).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Text(p.goal).lineLimit(1).fixedSize() }.leaded(13, 18.85).foregroundStyle(Color.ink3)
                 }
                 .accessibilityElement(children: .combine)

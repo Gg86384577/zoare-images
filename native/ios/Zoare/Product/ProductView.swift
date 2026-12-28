@@ -61,7 +61,7 @@ private struct ProductBody: View {
         if let r = m.rule {
             VStack(alignment: .leading, spacing: 10) {
                 Text(r.text).leaded(14, 19.6)
-                if let p = r.pct { Bar(pct: p, height: 10) }
+                if let p = r.pct { Bar(pct: p, height: 10, least: 4) }
                 if let s = r.sum { (Text(s) + Text(r.tail ?? "").fontWeight(.bold)).leaded(14, 21.7) }
                 if let go = r.go { Thread1(text: go, size: 15, tall: 21, row: false) { shell.go("member") } }
             }

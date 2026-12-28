@@ -204,7 +204,7 @@ import tw.zoare.mall.brain.*
 @Composable fun BatchCard(g: Batch) = Panel0(pad = 16.dp, gap = 11.dp) {
     val shell = LocalShell.current
     H(12, Modifier.fillMaxWidth()) { T(g.title, ming(17), mod = Modifier.weight(1f), max = 2); if (g.num) T(g.tag, fat(22), mod = Modifier.digits(22), max = 1) else Box(Modifier.heightIn(min = 22.dp).round(Paper, 5).padding(horizontal = 7.dp), Alignment.Center) { T(g.tag, tTiny.semi.loose(1.2), max = 1) } }
-    if (g.bar) Bar(maxOf(4, g.pct))
+    if (g.bar) Bar(g.pct, least = 4)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             g.eta?.let { CompositionLocalProvider(LocalLight provides false) { T(it, ming(14), mod = Modifier.padding(bottom = 2.dp)) } }; T(g.text, tNote.loose(1.6), Ink2); g.count?.let { T(it, tNote.loose(1.6), Ink2) }

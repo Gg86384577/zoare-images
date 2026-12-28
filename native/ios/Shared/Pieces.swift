@@ -450,7 +450,7 @@ struct Standing: View {
     var body: some View {
         VStack(spacing: 0) {
             if Here.mall { shelf } else { desk }
-            Bar(pct: pct, height: Here.mall ? bar : 9, back: back)
+            Bar(pct: pct, height: Here.mall ? bar : 9, back: back, least: 2)
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("湊到百分之 \(pct)")
     }
