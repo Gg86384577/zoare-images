@@ -57,11 +57,12 @@ class MainActivity : ComponentActivity() {
         zoare.shell.scope.launch { zoare.shell.link(url) }
     }
 
-    @Composable private fun Screen(intent: Intent) {
+    @OptIn(ExperimentalLayoutApi::class) @Composable private fun Screen(intent: Intent) {
         val shell = zoare.shell; val den = LocalDensity.current
         // 字可以跟著手機設定放大，太大會把價格擠掉，最多一倍三
         CompositionLocalProvider(LocalDensity provides Density(den.density, den.fontScale.coerceIn(0.9f, 1.3f))) {
-            val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout); val edges = with(LocalDensity.current) { Edges(bars.getTop(this).toDp(), bars.getBottom(this).toDp(), WindowInsets.ime.getBottom(this).toDp()) }
+            val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout); val now = LocalDensity.current; val keys = keysHigh(WindowInsets.ime.getBottom(now), WindowInsets.imeAnimationTarget.getBottom(now)) { Probe.stuck() }
+            val edges = with(now) { Edges(bars.getTop(this).toDp(), bars.getBottom(this).toDp(), keys.toDp()) }
             val layers = remember { Layers() }; val peel = remember { Peel() }; val backs = remember { Backs(shell, layers, peel) }
             var go by remember { mutableStateOf(!Probe.has(intent)) }
             LaunchedEffect(Unit) { if (!go) { Probe.before(shell, intent); go = true; snapshotFlow { shell.stage }.first { it != Shell.Stage.Opening }; Probe.after(shell, intent, zoare.pics) } }

@@ -87,7 +87,7 @@ class Backs(val shell: Shell, val layers: Layers, val peel: Peel) {
                 val shown = TABS.filter { shell.badges[it.first] != Shell.HIDDEN }; FlightView((shown.indexOfFirst { it.first == "cart" } + 0.5f) / shown.size.coerceAtLeast(1))
                 // 跳出來的那句話停在下面那條按鈕（購買單、合計、鍵盤）上面；面板開著的時候，留面板最下面那排按鈕的位置
                 val low = maxOf(edges.bottom, edges.keys)
-                val up by animateDpAsState(if (layers.list.isNotEmpty()) low + 90.dp else if (shell.stage != Shell.Stage.Inside) low + 24.dp else maxOf(shell.lift + 10.dp, edges.keys + 14.dp, edges.bottom + if (shell.path.isEmpty()) 92.dp else 40.dp), label = "toast")
+                val up by animateDpAsState(if (layers.list.isNotEmpty()) low + 90.dp else if (shell.stage != Shell.Stage.Inside) maxOf(low + 24.dp, minOf(shell.lift + 10.dp, maxHeight - 130.dp)) else maxOf(shell.lift + 10.dp, edges.keys + 14.dp, edges.bottom + if (shell.path.isEmpty()) 92.dp else 40.dp), label = "toast")
                 Box(Modifier.align(Alignment.BottomCenter)) { ToastView(up) }
             }
         } }

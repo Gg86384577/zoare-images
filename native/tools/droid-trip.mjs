@@ -139,6 +139,17 @@ await part("找商品、放進購物車", () => {
   for (let i = 0; i < 6 && sum() < 3000; i++) tap("多一組", { hold: 3000 });          // 非會員要滿 NT$3,000
   say(`   加到 NT$${sum()}`); tap("加入（"); see("已加入"); tap(find("去看看") ? "去看看" : "購物車，"); see("可以下單", 15); snap("live-cart");
 });
+await part("鍵盤很快地開開關關，正在打的那格都看得到", () => {
+  tap("去結帳"); see("送出訂單"); const own = () => adb("logcat", "-d", "-b", "main", "-s", "zoare-ui:I").split("\n").filter((l) => l.includes("鍵盤|")).length, was = own(); let up = 0, hid = 0;
+  for (let i = 0; i < 15; i++) {          // 打一格，收起來，隔一下下馬上再按同一格
+    const name = ["收件人", "手機", "7-11 取貨門市"][i % 3], wait = [0, 0.06, 0.15, 0.32, 0.7][i % 5], field = () => look().find((x) => x.typed !== null && x.text.startsWith(name));
+    hush(); hunt(name); let x = field(); if (x) { press(x.x, x.y); sleep(1200); x = field(); } if (!x) { lost(`第 ${i + 1} 次：看不到「${name}」`); continue; }
+    sh(`input keyevent 4; sleep ${wait}; input tap ${x.x} ${x.y}`); sleep(1600); x = field(); for (const end = Date.now() + 3000; keys === H && Date.now() < end; x = field()) sleep(300); if (keys === H) continue; up++;
+    for (const end = Date.now() + 3000; x && x.bottom > keys && Date.now() < end; x = field()) sleep(300); if (x && x.bottom > keys) { hid++; say(`   第 ${i + 1} 次（隔 ${wait} 秒）：「${name}」在 ${x.bottom}，鍵盤從 ${keys} 開始`); }
+  }
+  say(`   15 次裡面鍵盤又出來 ${up} 次；系統沒有說動畫走完、app 自己補上的 ${own() - was} 次`); if (hid) lost(`有 ${hid} 次正在打的那一格被鍵盤擋住`); if (up < 5) lost(`鍵盤只出來 ${up} 次，這一段沒有測到`);
+  hush(); sh("input keyevent 4"); see("可以下單", 15);
+});
 await part("下單、看訂單、取消", () => {
   tap("去結帳"); see("送出訂單"); type("收件人", "Wang"); snap("live-typing"); type("手機", "0912345678"); type("7-11 取貨門市", "123456"); hush(); const clock = () => { const d = new Date(Date.now() + 8 * 3600e3).toISOString(); return `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} ${d.slice(11, 13)}:`; }, then = clock(); start(); tap("送出訂單"); see("收到了", 40); lap("按送出到看得到「收到了」"); sleep(800); snap("live-paid");
   hunt("看訂單"); tap("看訂單"); see("訂單進度"); hunt("進度紀錄"); if (!look().some((x) => x.text.startsWith("下單") && (x.text.includes(then) || x.text.includes(clock())))) lost(`下單時間不是台灣時間（應該是 ${then}）：${now()}`); snap("live-order");
@@ -151,7 +162,9 @@ await part("刪除帳號、再打開", () => {
   shut(); open(); see("使用 Google 登入", 60); tap("登入就是同意隱私權政策"); until("按了隱私權政策，沒有打開網頁", () => !top().startsWith(APP), 15); sleep(5000); snap("live-law"); for (let i = 0; i < 3 && !top().startsWith(APP); i++) { sh("input keyevent 4"); sleep(2500); } until("看完隱私權政策回不來", () => top().startsWith(APP), 5);          // 瀏覽器第一次會跳出小提示，返回先關掉那個
 });
 await part("有新版會說，按了到下載頁", async () => {
-  shut(); await poke("/__new?code=99999"); open(); see("有新版可以更新", 30); sleep(600); snap("live-new"); tap("去更新"); until("按了「去更新」，沒有打開下載頁", () => !top().startsWith(APP), 15); sysSee(/^下載安裝檔$/, 40); snap("live-new-page");
+  shut(); await poke("/__new?code=99999"); open(); see("有新版可以更新", 30); sleep(600); snap("live-new");
+  shut(); open(); tap("去更新", { secs: 30 });          // 那句話停 9 秒，拍一張照要 5 秒：拍好了重新打開，看到就按
+  until("按了「去更新」，沒有打開下載頁", () => !top().startsWith(APP), 15); sysSee(/^下載安裝檔$/, 40); snap("live-new-page");
 });
 say("── 伺服器那邊：" + (await poke("/__log")).split("\n").filter((l) => /catalog|order|連進來/.test(l)).join("；"));
 const boom = adb("logcat", "-d", "-b", "crash").split("\n").filter((l) => l.includes("AndroidRuntime")).slice(0, 40); if (boom.length) { lost("當掉過"); say(boom.join("\n")); }

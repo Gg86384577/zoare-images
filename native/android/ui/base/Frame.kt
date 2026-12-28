@@ -30,6 +30,7 @@ import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
@@ -38,6 +39,13 @@ import tw.zoare.mall.brain.*
 /** 螢幕上面、下面被系統用掉的高度，鍵盤打開的時候多高 */
 @Immutable data class Edges(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val keys: Dp = 0.dp)
 val LocalEdges = compositionLocalOf { Edges() }
+/** 鍵盤現在多高：跟著它的動畫一格一格走。now＝動畫走到哪、goal＝系統說最後會多高。
+ *  很快地收起來又叫出來，系統偶爾不會再說動畫走到哪：鍵盤已經在了，頁面還以為沒有，正在打的那一格就被蓋住（雲端的模擬手機遇過）。停了快一秒還不一樣，就聽系統最後說的；動畫又動了再跟著它 */
+@Composable fun keysHigh(now: Int, goal: Int, lost: () -> Unit = {}): Int {
+    var stuck by remember(now) { mutableStateOf(false) }
+    LaunchedEffect(now, goal) { if (now == goal) stuck = false else if (!stuck) { delay(700); stuck = true; lost() } }
+    return if (stuck) goal else now
+}
 val BAR = 52.dp                                                            // 最上面那一條（返回、小標題）多高
 val TAB = 74.dp                                                            // 最下面那一排分頁多高（連上面留的一點空）
 

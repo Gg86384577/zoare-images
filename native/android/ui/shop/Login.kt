@@ -17,7 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -44,8 +46,8 @@ import tw.zoare.mall.brain.argsOf
     CatWall(spot, { at.y }, wave || shell.sign != null, fresh); CatSign(spot)
     /** 正式版去登入（Doorway）；示範版按哪一個都直接進去：先看到整櫃貓抬頭 */
     fun enter(way: String) { if (shell.live) { shell.sign = SignIn(way); return }; wave = true; shell.scope.launch { if (!still) delay(420); shell.act("demoLogin", argsOf("way" to way)); shell.open(); wave = false } }
-    val shape = RoundedCornerShape(34.dp)
-    Box(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, top = edge.top + 8.dp, bottom = maxOf(12.dp, edge.bottom + 4.dp)).widthIn(max = 440.dp).fillMaxWidth()
+    val shape = RoundedCornerShape(34.dp); val foot = maxOf(12.dp, edge.bottom + 4.dp); var tall by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current; Lifts(tall + foot)          // 跳出來的那句話停在這張卡上面，不會蓋住登入的按鈕
+    Box(Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, top = edge.top + 8.dp, bottom = foot).widthIn(max = 440.dp).fillMaxWidth().onSizeChanged { tall = with(den) { it.height.toDp() } }
         .offset { IntOffset(0, ((1 - up.value) * 520.dp.toPx() + out.value * 20.dp.toPx()).roundToInt()) }.graphicsLayer { alpha = 1 - out.value }.onGloballyPositioned { at = it.positionInParent() }.catGlass(shape, spot) { at }.clip(shape)) {
         Load<Cover>("cover", shell.cover(why)) { c -> Foot(c, wave, { enter(it) }) { k -> code = k } }
     }

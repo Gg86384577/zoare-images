@@ -179,7 +179,7 @@ struct ToastView: View {
     @Environment(Shell.self) private var shell
     @State private var pull: CGFloat = 0
     @State private var floor: CGFloat = 0
-    private var low: CGFloat { if let up { return up }; guard floor > 0, let deck = shell.decks.values.min() else { return 66 }; return max(66, floor - deck + 10) }
+    private var low: CGFloat { if let up { return up }; guard floor > 0, let deck = shell.decks.values.min() else { return 66 }; return max(66, min(floor - deck + 10, floor - 130)) }
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.clear.frame(height: 0).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { floor = $0 }

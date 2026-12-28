@@ -18,6 +18,8 @@ extension View {
         else if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0) { bar().modifier(Deck()) } }
         else { safeAreaInset(edge: .bottom, spacing: 0) { bar().modifier(Deck()) } }
     }
+    /// 這一塊下面都是要按的：跳出來的那句話停在它上面
+    func deck() -> some View { modifier(Deck()) }
     /// 最上面那一條：還沒往下滑的時候什麼都不蓋（色塊一路滿到螢幕頂），滑了才鋪一片白白的玻璃，字從底下過去不會跟 logo、標題疊在一起
     func crispTop() -> some View { modifier(CrispTop()) }
     /// 照片從這張卡片長大成下一頁（iOS 18 以上；舊的就是一般的推進來）

@@ -46,6 +46,7 @@ struct LoginView: View {
             .clipShape(Self.shape)
             .glass(Self.shape, tint: Color(hex: "#fffcf8").opacity(0.6))
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { edge = $0 }
+            .deck()
             .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 12 - low * 0.55)          // 有下面那條線的 iPhone：離螢幕底 27，不會浮太高
     }
     private func inside(_ c: Cover) -> some View {
