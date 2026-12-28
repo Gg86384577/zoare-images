@@ -40,6 +40,8 @@ internal object Probe {
     fun web(url: String, from: Long, size: Int) { if (laps.size < 24) synchronized(laps) { lap("〔${url.substringBefore('?').substringAfterLast('/')} ${size / 1024}KB 花 ${SystemClock.uptimeMillis() - from}〕") } }
     /** 鍵盤的動畫沒有說完，我們自己補上（Frame.kt 的 keysHigh）：記一筆，走一趟的時候才知道真的有這種事 */
     fun stuck() { Log.i("zoare-ui", "鍵盤|自己補上") }
+    /** 鍵盤還開著，返回卻跑到我們這裡：只收鍵盤，記一筆 */
+    fun kept() { Log.i("zoare-ui", "返回|只收鍵盤") }
     private var timed = false
     /** 從點圖示開始算（毫秒）：視窗出來、規則開好、東西都拿到了、首頁畫出來、照片到齊。慢的時候才知道慢在哪 */
     private fun time(z: Zoare) {

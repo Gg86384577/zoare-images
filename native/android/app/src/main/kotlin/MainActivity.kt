@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -50,6 +53,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() { super.onResume(); still = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }          // 手機設定關掉動畫的人
     override fun onDestroy() { super.onDestroy(); if (zoare.droid.front?.on === this) zoare.droid.front = null }
 
+    /** 鍵盤現在是不是開著（正在收的不算） */
+    private fun keysUp() = (ViewCompat.getRootWindowInsets(window.decorView)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0) > 0
+
     /** 別的地方點了 zoare://… 的連結進來。從「最近用過的」打開的時候系統會把上次的連結再給一次，那個不算 */
     private fun came(i: Intent?) {
         val url = i?.dataString ?: return; if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
@@ -67,9 +73,11 @@ class MainActivity : ComponentActivity() {
             var go by remember { mutableStateOf(!Probe.has(intent)) }
             LaunchedEffect(Unit) { if (!go) { Probe.before(shell, intent); go = true; snapshotFlow { shell.stage }.first { it != Shell.Stage.Opening }; Probe.after(shell, intent, zoare.pics) } }
             Box(Modifier.fillMaxSize().background(Paper), Alignment.TopCenter) { if (go) Box(Modifier.widthIn(max = 560.dp).fillMaxHeight()) { App(shell, zoare.pics, edges, still, layers, peel) } }          // 平板、摺疊機打開：放中間，不要拉得很寬
+            var tried by remember { mutableStateOf(false) }; if (keys == 0 && tried) SideEffect { tried = false }
             PredictiveBackHandler(backs.on) { hand ->
-                val page = backs.page
-                try { hand.collect { if (page) peel.at = it.progress * 0.6f }; backs.go()
+                // 鍵盤開著的時候，返回是收鍵盤，平常系統自己先收。手機很忙，系統還沒接手的那一下會直接跑來這裡：一樣只收鍵盤，不離開這一頁。叫過一次還在的（有的鍵盤收不掉）就照走，不會卡住
+                val typing = !tried && keysUp(); val page = backs.page && !typing
+                try { hand.collect { if (page) peel.at = it.progress * 0.6f }; if (typing) { tried = true; Probe.kept(); WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime()) } else backs.go()
                 } catch (e: CancellationException) { withContext(NonCancellable) { animate(peel.at, 0f) { v, _ -> peel.at = v } }; throw e }          // 滑到一半又放回去
             }
         }
