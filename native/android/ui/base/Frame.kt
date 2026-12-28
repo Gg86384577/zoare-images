@@ -120,8 +120,8 @@ class Page0(val scroll: ScrollState, val spots: HashMap<String, Float>) {
     var stuck by mutableStateOf(false); var past by mutableStateOf(false); var top = 0f; var room = 0f
     /** 最上面那一條蓋住多高 */
     var over = 0f
-    /** 捲到哪一塊（Modifier.spot 記的），放在螢幕上面三分之一的地方 */
-    suspend fun jump(id: String) { spots[id]?.let { scroll.animateScrollTo((it - room * 0.3f).toInt().coerceAtLeast(0), glide()) } }
+    /** 捲到哪一塊（Modifier.spot 記的），放在螢幕上面三分之一的地方；under＝要放在離最上面多遠 */
+    suspend fun jump(id: String, under: Float = room * 0.3f) { spots[id]?.let { scroll.animateScrollTo((it - under).toInt().coerceAtLeast(0), glide()) } }
 }
 val LocalPage = compositionLocalOf<Page0?> { null }
 /** 現在畫的是哪一個分頁 */
@@ -134,8 +134,8 @@ val LocalTab = compositionLocalOf { "" }
 @Composable fun Modifier.headline(): Modifier { val p = LocalPage.current ?: return this; val edge = with(LocalDensity.current) { (LocalEdges.current.top + BAR).toPx() }; return semantics { heading() }.onGloballyPositioned { p.past = it.positionInRoot().y + it.size.height - p.top < edge } }
 
 /** 一頁：色塊在最上面（大標在裡面），往下滑、大標離開之後，小標出現在最上面那一條。
- *  flush＝色塊裡整塊都是照片，兩邊不留白；reload＝在最上面再往下拉要做的事；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單；分頁的第一頁：玻璃一路鋪到分頁列後面），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回） */
-@Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 36.dp, flush: Boolean = false, float: Boolean = false, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
+ *  flush＝色塊裡整塊都是照片，兩邊不留白；reload＝在最上面再往下拉要做的事；bar＝往下滑會黏在最上面的那一條；dock＝一直貼在最下面的（購買單；分頁的第一頁：玻璃一路鋪到分頁列後面），float＝不貼底，浮在分頁列上面；end＝右上角的按鈕；root＝分頁的第一頁（沒有返回）；under＝黏著的那一條下面再隔多少 */
+@Composable fun Framed(title: String, page: String, root: Boolean = false, bar: (@Composable () -> Unit)? = null, dock: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null, start: (@Composable () -> Unit)? = null, state: Page0? = null, gap: Dp = 36.dp, flush: Boolean = false, float: Boolean = false, under: Dp = 10.dp, reload: (suspend () -> Unit)? = null, top: @Composable ColumnScope.() -> Unit, rest: @Composable ColumnScope.() -> Unit) {
     val shell = LocalShell.current; val edge = LocalEdges.current; val scroll = rememberScrollState(); val p = state ?: remember { Page0(scroll, HashMap()) }; val back = rememberBehind(); var foot by remember { mutableStateOf(0.dp) }; val den = LocalDensity.current; val sheen = shell.theme[page]; val still = LocalStill.current; if (root) { Wears(page); Rises { if (still) p.scroll.scrollTo(0) else p.scroll.animateScrollTo(0, glide()) } }; p.over = with(den) { (edge.top + BAR + 4.dp).toPx() }
     CompositionLocalProvider(LocalPage provides p, LocalSheen provides sheen, LocalLight provides (page == "women")) {
         Box(Modifier.fillMaxSize().background(Cream).onGloballyPositioned { p.top = it.positionInRoot().y; p.room = it.size.height.toFloat() }) {
@@ -144,7 +144,7 @@ val LocalTab = compositionLocalOf { "" }
             val body = @Composable { Column(Modifier.fillMaxSize().padding(bottom = if (up) low else 0.dp).behind(back).background(Cream).verticalScroll(p.scroll).padding(bottom = if (up) 0.dp else low)) {
                 Column(Modifier.fillMaxWidth().block(sheen.soft).then(if (flush) Modifier.padding(top = edge.top + BAR) else Modifier.padding(horizontal = Side).padding(top = edge.top + BAR + 8.dp, bottom = 26.dp)), content = top)
                 if (bar != null) Box(Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 10.dp).onGloballyPositioned { p.stuck = it.positionInRoot().y - p.top <= with(den) { (edge.top + BAR + 16.dp).toPx() } + 1 }) { bar() }
-                Column(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = if (flush) 24.dp else if (bar == null) 36.dp else 10.dp, bottom = 44.dp), Arrangement.spacedBy(gap), content = rest)
+                Column(Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = if (flush) 24.dp else if (bar == null) 36.dp else under, bottom = 44.dp), Arrangement.spacedBy(gap), content = rest)
             } }
             if (reload != null) Refresh(reload) { body() } else body()
             CompositionLocalProvider(LocalBehind provides back) {
@@ -198,6 +198,10 @@ val LocalTab = compositionLocalOf { "" }
 @Composable fun FloatBar(left: @Composable ColumnScope.() -> Unit, right: @Composable () -> Unit) = H(10, Modifier.fillMaxWidth().padding(horizontal = 14.dp).glass(CircleShape).padding(start = 22.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, content = left); right()
 }
+/** 浮在最下面的那一條只有一顆按鈕的時候 */
+@Composable fun FloatOne(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).glass(CircleShape).padding(8.dp)) { content() }
+/** 大標下面那一句：前半句粗的 */
+@Composable fun LeadIn(s: String) = T(rich(s), tName.loose(1.6), Ink3, Modifier.padding(top = 6.dp))
 /** 那一條右邊的按鈕：永遠按得到，還沒選好就帶他去選 */
 @Composable fun BarBtn(text: String, kind: Kind = Kind.INK, icon: String? = null, tail: String? = null, on: Boolean = true, busy: Boolean = false, run: () -> Unit) = Btn(text, kind, Modifier.widthIn(min = if (slimmer) 146.dp else 172.dp), icon, tall = true, on = on, busy = busy, tail = tail, run = run)
 /** 那一條左邊的錢：NT$ 小小的 */

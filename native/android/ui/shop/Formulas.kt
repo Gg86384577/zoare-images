@@ -216,7 +216,7 @@ fun short(v: Double): String { val r = (v * 100).roundToInt() / 100.0; return if
                 Row(Modifier.weight(1f).clearAndSetSemantics {}, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) { if (it.mode == "plus") T("NT$", slim(20), mod = Modifier.alignByBaseline(), max = 1); T(if (it.mode == "plus") comma(it.value.toInt()) else short(it.value) + if (it.mode == "margin") "%" else "", fat(52), mod = Modifier.alignByBaseline(), max = 1, shrink = 0.7f); if (it.mode == "times") T("倍", ming(19), mod = Modifier.alignByBaseline(), max = 1) }
                 side("plus", it.value < it.max, it.step, "增加")
             }
-            Slide(((it.value - it.min) / it.step).roundToInt(), ((it.max - it.min) / it.step).roundToInt(), it.label, words) { i -> to(it.min + i * it.step) }
+            Slide(((it.value - it.min) / it.step).roundToInt(), ((it.max - it.min) / it.step).roundToInt(), it.label, words, full = true) { i -> to(it.min + i * it.step) }
             BoxWithConstraints(Modifier.fillMaxWidth().height(18.dp).clearAndSetSemantics {}) { val room = maxWidth - 30.dp
                 for (v in it.marks) Box(Modifier.offset(x = 15.dp + room * ((v - it.min) / (it.max - it.min)).toFloat() - 24.dp).width(48.dp), Alignment.Center) { T(if (it.mode == "margin") "${short(v)}%" else if (it.mode == "plus") comma(v.toInt()) else short(v), slim(12), Ink2, max = 1, align = TextAlign.Center) }
             }

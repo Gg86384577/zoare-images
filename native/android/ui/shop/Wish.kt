@@ -43,64 +43,71 @@ import java.util.UUID
     }
     Drafting(qty.isNotEmpty() || time.isNotEmpty() || text.isNotEmpty() || link.isNotEmpty() || pic != null)          // 切去看「我的許願」，打的字還在，一樣算
     LaunchedEffect(tab, m.fresh, seen) { if (tab == "mine" && m.fresh > 0 && seen) { delay(1500); shell.act("wishRead") } }
-    /** 一題：編號、問什麼、填的地方、下面一句（沒填好就說哪裡不對） */
-    @Composable fun ask(n: Int?, title: String, done: Boolean, id: String = "", hint: String? = null, what: @Composable ColumnScope.() -> Unit) = V(11, Modifier.fillMaxWidth().then(if (id.isEmpty()) Modifier else Modifier.spot(id))) {
-        H(9, Modifier.semantics(mergeDescendants = true) { heading() }) { if (n != null) Num(n, 24, done); T(title, tBody.bold) }; what()
-        if (id.isNotEmpty() && field == id) BadLine(why) else if (hint != null) T(hint, tNote, Ink2)
+    val was = remember { arrayOf(tab) }; LaunchedEffect(tab) { if (was[0] != tab) { was[0] = tab; page.scroll.scrollTo(0) } }          // 換一邊就從頭看
+    /** 一題：題號（一定要答的才有，答好了變黑底）、題目、內容、下面一句話。says＝沒填好的那句話寫在這裡（填寫格自己會寫的就不用） */
+    @Composable fun ask(n: Int?, title: String, done: Boolean = false, id: String = "", hint: String? = null, says: Boolean = true, what: @Composable ColumnScope.() -> Unit) = V(6, Modifier.fillMaxWidth().then(if (id.isEmpty()) Modifier else Modifier.spot(id))) {
+        H(8, Modifier.semantics(mergeDescendants = true) { heading() }) { if (n != null) Num(n, 20, done, word = 12); T(title, tBody.bold.loose(1.4)) }; what()
+        if (says && id.isNotEmpty() && field == id) BadLine(why) else if (hint != null) T(hint, tNote, Ink2)
     }
-    @Composable fun chips(list: List<Named>, at: String, pick: (String) -> Unit) = Flow { for (x in list) Chip(x.name, x.id == at) { pick(x.id) } }
-    Paged("許願", "cover", state = page, dock = {
-        Box(Modifier.padding(horizontal = Side).padding(top = 12.dp, bottom = 10.dp)) { if (tab == "mine") Btn("再許一個願", Kind.INK, tall = true, wide = true) { turn("ask") } else Btn(if (busy) "送出中…" else "送出許願", Kind.INK, tall = true, wide = true, busy = busy) { send() } }
+    @Composable fun chips(list: List<Named>, at: String, bad: Boolean = false, pick: (String) -> Unit) = Flow(6.dp, 0.dp, if (bad) Modifier.border(2.dp, StampRed, RoundedCornerShape(14.dp)).padding(horizontal = 6.dp) else Modifier.tuck(5.dp)) { for (x in list) Chip(x.name, x.id == at) { pick(x.id) } }
+    Paged("許願", m.zone, state = page, float = true, dock = {
+        FloatOne { if (tab == "mine") Btn("再許一個願", Kind.INK, tall = true, wide = true) { turn("ask") } else Btn(if (busy) "送出中…" else "送出許願", Kind.INK, tall = true, wide = true, busy = busy) { send() } }
     }, top = {
-        for (t in m.lead) T(t, tWord.medium, mod = Modifier.padding(top = 2.dp))
-        Seg(listOf(SegOne("ask", "我要許願"), SegOne("mine", if (m.n > 0) "我的許願（${m.n}）" else "我的許願", m.fresh > 0 && tab != "mine")), tab, Paper.copy(alpha = 0.5f), Modifier.padding(top = 16.dp)) { turn(it) }
+        LeadIn("**${m.lead.firstOrNull() ?: ""}**\n" + m.lead.drop(1).joinToString("\n"))
+        Seg(listOf(SegOne("ask", "我要許願"), SegOne("mine", if (m.n > 0) "我的許願（${m.n}）" else "我的許願", m.fresh > 0 && tab != "mine")), tab, Paper.copy(alpha = 0.55f), Modifier.padding(top = 14.dp), Ink3) { turn(it) }
     }) {
         if (tab == "mine") {
-            if (m.list.isEmpty()) V(6, Modifier.padding(vertical = 20.dp)) { Title(m.none.title); T(m.none.text, tBody, Ink2) }
-            else V(14, Modifier.fillMaxWidth()) { for (w in m.list) key(w.id) { One(w, { line = it }) { drop = w } }; T(m.foot, tNote, Ink2, Modifier.padding(top = 4.dp)) }
-        } else V(34, Modifier.fillMaxWidth()) {
-            ask(1, m.say.zone, true) { Seg(m.zones.map { SegOne(it.id, it.name) }, m.zone) { move(it); rid = "" } }
-            if (m.zone == "daigou") ask(null, m.say.from, true) { chips(m.from, from) { from = it } }
-            ask(2, here?.ask ?: "", qty.isNotEmpty(), "qty", m.say.qtyHint) {
-                FieldBox(here?.ask ?: "", m.say.qtyPlace, qty, { v -> qty = v.filter { it in '0'..'9' }.take(4); touched("qty") }, bad = if (field == "qty") "" else null, keys = KeyboardType.Number, unit = "個", quiet = true, mod = Modifier.width(230.dp))
-                Flow { for (n in here?.quick ?: emptyList()) Chip("$n 個", qty == "$n") { qty = "$n"; touched("qty") } }
+            if (m.list.isEmpty()) V(8, Modifier.padding(top = 30.dp, bottom = 24.dp)) { Ico("star", 36, Ink2); T(m.none.title, ming(20)); T(m.none.text, tNote) }
+            else V(16, Modifier.fillMaxWidth()) { V(12, Modifier.fillMaxWidth()) { for (w in m.list) key(w.id) { One(w, { line = it }) { drop = w } } }; T(m.foot, tNote, Ink2) }
+        } else {
+            V(16, Modifier.fillMaxWidth()) {
+                ask(1, m.say.zone, true) { Seg(m.zones.map { SegOne(it.id, it.name) }, m.zone) { move(it); rid = "" } }
+                if (m.zone == "daigou") ask(null, m.say.from) { chips(m.from, from) { from = it; rid = "" } }
+                ask(2, here?.ask ?: "", (qty.toIntOrNull() ?: 0) > 0, "qty", m.say.qtyHint) {
+                    FieldBox(here?.ask ?: "", m.say.qtyPlace, qty, { v -> qty = v.filter { it in '0'..'9' }.take(4); touched("qty") }, bad = if (field == "qty") "" else null, keys = KeyboardType.Number, unit = "個", quiet = true, big = true, mod = Modifier.width(220.dp))
+                    Flow(6.dp, 0.dp, Modifier.tuck(5.dp)) { for (n in here?.quick ?: emptyList()) Chip("$n 個", qty == "$n") { qty = "$n"; touched("qty") } }
+                }
+                ask(3, m.say.`when`, time.isNotEmpty(), "when", m.say.whenHint) { chips(m.`when`, time, field == "when") { time = it; touched("when") } }
             }
-            ask(3, m.say.`when`, time.isNotEmpty(), "when", m.say.whenHint) { chips(m.`when`, time) { time = it; touched("when") } }
-            ask(4, m.say.text, text.isNotEmpty(), "text", "${text.length}／${m.max.text} 個字") { FieldBox(m.say.text, m.say.textPlace, text, { text = it; touched("text") }, bad = if (field == "text") "" else null, max = m.max.text, lines = 3, quiet = true) }
-            FieldBox(m.say.link, m.say.linkPlace, link, { link = it; touched("link") }, m.say.linkHint, if (field == "link") why else null, max = 2000, keys = KeyboardType.Uri, mod = Modifier.spot("link"))
-            V(11, Modifier.fillMaxWidth().spot("pic")) { T(m.say.pic, tBody.bold); PhotoField(pic, m.say.picHint, m.max.pic) { pic = it; touched("pic") }; if (field == "pic") BadLine(why) }
-            m.demo?.let { T(it, tNote, Ink2) }
+            V(16, Modifier.fillMaxWidth()) {
+                ask(4, m.say.text, text.count { !it.isWhitespace() } >= 2, "text", says = false) { FieldBox(m.say.text, m.say.textPlace, text, { text = it; touched("text") }, "${text.length}／${m.max.text} 個字", if (field == "text") why else null, max = m.max.text, lines = 3, quiet = true) }
+                ask(null, m.say.link, id = "link", says = false) { FieldBox(m.say.link, m.say.linkPlace, link, { link = it; touched("link") }, m.say.linkHint, if (field == "link") why else null, max = 2000, keys = KeyboardType.Uri, quiet = true) }
+                ask(null, m.say.pic, id = "pic") { PhotoField(pic, m.say.picHint, m.max.pic) { pic = it; touched("pic") } }
+                m.demo?.let { T(it, tTiny.semi, Ink2) }
+            }
         }
     }
     line?.let { LineSheet(it) { line = null } }
     Asks(drop?.drop, danger = true, close = { drop = null }) { val w = drop ?: return@Asks; shell.scope.launch { shell.ask<WishOut>("wishDrop", argsOf("id" to w.id))?.let { shell.say(it.text ?: "拿掉了", "trash") } } }
 }
 
-/** 許過的一個願：狀態、想要什麼、老闆的回覆、可以去看商品或用 LINE 說要訂 */
+/** 許過的一個願：狀態、想要什麼、老闆的回覆、可以去看商品或用 LINE 說要訂。找到了、上架了＝等你：標籤和回覆那一塊是淡黃色 */
 @Composable private fun One(w: Wish.One, ask: (Ask) -> Unit, drop: () -> Unit) {
-    val shell = LocalShell.current; val lemon = shell.theme["lemon"]
-    V(12, Modifier.fillMaxWidth().round(Paper, 10).border(1.dp, Hair, RoundedCornerShape(Round.field)).padding(17.dp)) {
-        H(8, Modifier.fillMaxWidth()) { Tag(w.label, fill = if (w.good) lemon.vivid else Shelf); T(w.where, tNote, Ink2, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.End) }
-        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+    val shell = LocalShell.current; val lemon = shell.theme["lemon"].soft
+    V(12, Modifier.fillMaxWidth().round(Paper).border(1.dp, Hair, RoundedCornerShape(Round.tile)).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        H(8, Modifier.fillMaxWidth()) { if (w.good) Tag(w.label, fill = lemon) else Badge(Mark("now", w.label)); T(w.where, tTiny.semi, Ink2, Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.End) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             w.img?.let { WishPic(it, 64.dp) }
-            V(3, Modifier.weight(1f)) { T(w.text, tWord.bold); T(w.plan, tNote, Ink2); w.link?.let { u -> Box(Modifier.heightIn(min = 32.dp).press { shell.kit.open(u) }, Alignment.CenterStart) { T(w.host.ifEmpty { "看連結" }, tNote, under = true) } } }
+            V(4, Modifier.weight(1f)) { T(w.text, tName.bold.loose(1.5)); T(w.plan, tTiny.loose(1.45), Ink2); w.link?.let { u -> H(5, Modifier.heightIn(min = 44.dp).press { shell.kit.open(u) }) { Ico("link", 15); Thin(w.host.ifEmpty { "看連結" }, tTiny.semi.loose(1.55), Hair2) } } }
         }
-        w.said?.let { s -> V(4, Modifier.fillMaxWidth().round(lemon.soft).padding(14.dp).semantics(mergeDescendants = true) {}) { T(s.head, tTiny.bold); T(s.text, tWord) } }
-        H(10, Modifier.fillMaxWidth()) {
+        w.said?.let { s -> V(4, Modifier.fillMaxWidth().round(if (w.good) lemon else Shelf, 10).padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}) { T(s.head, tTiny.semi); T(s.text, tName.loose(1.6)) } }
+        H(8, Modifier.fillMaxWidth().tuck(4.dp, 0.dp)) {
             val item = w.item; val a = w.ask; val wait = w.wait
-            if (item != null) Btn("去看商品", icon = "arrow-r") { shell.go(item.route, argsOf("id" to item.id)) } else if (a != null) Btn("用 LINE 說要訂", icon = "chat") { ask(a) } else if (wait != null) T(wait, tNote, Ink2, Modifier.weight(1f))
-            if (item != null || a != null || wait == null) Spacer(Modifier.weight(1f)); UnderLink("拿掉", run = drop)
+            if (item != null) Btn("去看商品", icon = "arrow-r", small = true) { shell.go(item.route, argsOf("id" to item.id)) }
+            if (a != null) Btn("用 LINE 說要訂", icon = "chat", small = true) { ask(a) }
+            if (wait != null) T(wait, tTiny.loose(1.45), Ink2, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            UnderLink("拿掉", Modifier.widthIn(min = 44.dp).semantics { contentDescription = "拿掉許願：${w.text.take(20)}" }, tName.semi.loose(1.35), run = drop)
         }
     }
 }
-/** 許願單上的小圖：自己傳的照片、已經上架的商品照片、伺服器上的照片 */
-@Composable private fun WishPic(src: String, side: Dp) { val cut = "/cut/" in src; Box(Modifier.size(side).clip(RoundedCornerShape(Round.tile)).background(Shelf).clearAndSetSemantics {}, Alignment.Center) { Pic(Shot(src, cut, 1.0, "cover"), side, shadow = false, fill = !cut, mod = Modifier.fillMaxSize().padding(if (cut) 4.dp else 0.dp)) } }
+/** 許願單上的小圖：自己傳的照片、已經上架的商品照片、伺服器上的照片。整張放進格子裡，不裁 */
+@Composable private fun WishPic(src: String, side: Dp) { val cut = "/cut/" in src; Box(Modifier.size(side).clip(RoundedCornerShape(Round.field)).background(Shelf).clearAndSetSemantics {}, Alignment.Center) { Pic(Shot(src, cut, 1.0, "cover"), side, shadow = false, fill = !cut, mod = Modifier.fillMaxSize().padding(if (cut) 6.dp else 0.dp)) } }
 
-/** 一張照片：從相簿選、換一張、拿掉 */
+/** 一張照片：從相簿選、換一張、拿掉。選好的整張看得到，不裁 */
 @Composable fun PhotoField(pic: Photo?, hint: String, most: Int, kind: String = "wish", set: (Photo?) -> Unit) = H(16) {
     val seen = pic?.seen
-    Box(Modifier.size(96.dp).clip(RoundedCornerShape(Round.tile)).background(Shelf).semantics { contentDescription = if (seen == null) "還沒選照片" else "選好的照片"; role = Role.Image }, Alignment.Center) { if (seen != null) androidx.compose.foundation.Image(seen, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) else Ico("image", 25, Ink2) }
-    V(8, Modifier.weight(1f)) { H(14) { PhotoButton(kind, if (seen == null) "選照片" else "換一張", most) { set(it) }; if (seen != null) UnderLink("拿掉") { set(null) } }; T(hint, tNote, Ink2) }
+    Box(Modifier.size(96.dp).clip(RoundedCornerShape(Round.tile)).background(Shelf).semantics { contentDescription = if (seen == null) "還沒選照片" else "選好的照片"; role = Role.Image }, Alignment.Center) { if (seen != null) androidx.compose.foundation.Image(seen, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit) else Ico("image", 28, Ink2) }
+    V(6, Modifier.weight(1f)) { PhotoButton(kind, if (seen == null) "選照片" else "換一張", most) { set(it) }; if (seen != null) UnderLink("不用照片", style = tBody.semi.loose(1.2)) { set(null) } else T(hint, tNote, Ink2) }
 }
 /** 打開相簿、縮小好、交出來。做不到就說為什麼，原本的不動 */
 @Composable fun PhotoButton(kind: String, label: String, most: Int, back: androidx.compose.ui.graphics.Color = Shelf, done: (Photo) -> Unit) {

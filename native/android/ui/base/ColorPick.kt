@@ -108,12 +108,13 @@ fun Modifier.slides(edge: Dp, moved: (Float, Boolean) -> Unit): Modifier = compo
         }
     }
 }
-/** 一條可以左右拉的，一格一格停。at＝第幾格（0 開始）、last＝最後一格 */
-@Composable fun Slide(at: Int, last: Int, name: String, value: String, back: Color = Shelf2, mod: Modifier = Modifier, change: (Int) -> Unit) {
-    val x by animateFloatAsState(at / maxOf(1, last).toFloat(), glide(), label = "slide"); Tick(at)
-    Canvas(mod.fillMaxWidth().height(44.dp).semantics { contentDescription = name; stateDescription = value; progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..last.toFloat(), maxOf(0, last - 1)); setProgress { v -> change(v.roundToInt().coerceIn(0, last)); true } }.slides(15.dp) { k, _ -> val i = (k * last).roundToInt(); if (i != at) change(i) }) {
-        val r = 15.dp.toPx(); val h = 6.dp.toPx(); val y = size.height / 2; val c = r + (size.width - r * 2) * x; val round = CornerRadius(h / 2)
-        drawRoundRect(back, Offset(0f, y - h / 2), Size(size.width, h), round); drawRoundRect(Ink, Offset(0f, y - h / 2), Size(c, h), round)
-        drawCircle(Ink.copy(alpha = 0.1f), r + 2.5.dp.toPx(), Offset(c, y + 1.5.dp.toPx())); drawCircle(Ink.copy(alpha = 0.1f), r + 1.dp.toPx(), Offset(c, y + 0.5.dp.toPx())); drawCircle(Paper, r, Offset(c, y))
+/** 一條可以左右拉的，一格一格停。at＝第幾格（0 開始）、last＝最後一格；full＝左邊那一段塗黑、圓點白的（編輯公式） */
+@Composable fun Slide(at: Int, last: Int, name: String, value: String, full: Boolean = false, mod: Modifier = Modifier, change: (Int) -> Unit) {
+    val x by animateFloatAsState(at / maxOf(1, last).toFloat(), glide(), label = "slide"); Tick(at); val dot = if (full) 13.dp else 14.dp
+    Canvas(mod.fillMaxWidth().height(if (full) 44.dp else 48.dp).semantics { contentDescription = name; stateDescription = value; progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..last.toFloat(), maxOf(0, last - 1)); setProgress { v -> change(v.roundToInt().coerceIn(0, last)); true } }.slides(dot) { k, _ -> val i = (k * last).roundToInt(); if (i != at) change(i) }) {
+        val r = dot.toPx(); val h = (if (full) 6.dp else 4.dp).toPx(); val y = size.height / 2; val c = r + (size.width - r * 2) * x; val round = CornerRadius(h / 2); val px = 1.dp.toPx()
+        drawRoundRect(Hair2, Offset(0f, y - h / 2), Size(size.width, h), round); if (full) drawRoundRect(Ink, Offset(0f, y - h / 2), Size(c, h), round)
+        for ((more, low) in listOf(2.5f to 3f, 1f to 1.5f)) drawCircle(Ink.copy(alpha = 0.08f), r + more * px, Offset(c, y + low * px))
+        drawCircle(if (full) Ink.copy(alpha = 0.1f) else Hair2, r + px / 2, Offset(c, y)); drawCircle(Paper, r - if (full) 0f else px / 2, Offset(c, y)); if (!full) drawCircle(Ink, r - 7 * px, Offset(c, y))
     }
 }

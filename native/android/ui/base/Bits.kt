@@ -82,7 +82,8 @@ import kotlin.math.roundToInt
 /** 大數字的上下留白很多：排版的時候只佔 .8 倍字高（網頁版 .fat 的行高） */
 fun Modifier.digits(size: Number) = slot(size.toFloat() * 0.8f)
 /** 看起來、按起來都一樣大，排版的時候只佔 tall（字的單位）這麼高 */
-fun Modifier.slot(tall: Float) = layout { m, c -> val p = m.measure(c.copy(minHeight = 0)); val h = (tall.sp.toPx()).toInt(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
+fun Modifier.slot(tall: Float) = layout { m, c -> val p = m.measure(c.copy(minHeight = 0, maxHeight = Constraints.Infinity));          // 字本來比較高：外面那一格再矮也整個畫出來，不會被切掉
+    val h = (tall.sp.toPx()).toInt(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
 /** 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的 */
 fun bare(s: String) = s.replace("\u2060", "").replace("\u200b", "").replace('\u00a0', ' ')
 /** 標題：旁白會說「標題」 */
@@ -106,10 +107,10 @@ fun narrow(s: String): AnnotatedString = buildAnnotatedString { append(s); for (
 private val PATHS = HashMap<String, Path>()
 fun pathOf(d: String): Path = PATHS.getOrPut(d) { PathParser().parsePathString(d).toPath() }
 /** 我們自己的線條圖示（名字跟大腦、網頁版一樣） */
-@Composable fun Ico(name: String, size: Number = 20, color: Color = Color.Unspecified, mod: Modifier = Modifier, fill: Boolean = false, bold: Boolean = false) {
-    val line = LINES[name] ?: LINES.getValue("info"); val ink = if (color == Color.Unspecified) LocalTint.current else color; val path = remember(name) { pathOf(line.d) }; val d = size.toFloat()
+@Composable fun Ico(name: String, size: Number = 20, color: Color = Color.Unspecified, mod: Modifier = Modifier, fill: Boolean = false, bold: Boolean = false, line: Float = 0f) {
+    val thick = line; val line = LINES[name] ?: LINES.getValue("info"); val ink = if (color == Color.Unspecified) LocalTint.current else color; val path = remember(name) { pathOf(line.d) }; val d = size.toFloat()
     Canvas(mod.size(d.dp)) {
-        val w = if (line.w > 0) line.w else (if (d <= 15) 2.4f else if (d <= 19) 2f else 1.8f) + if (bold) 0.7f else 0f
+        val w = if (thick > 0) thick else if (line.w > 0) line.w else (if (d <= 15) 2.4f else if (d <= 19) 2f else 1.8f) + if (bold) 0.7f else 0f
         scale(this.size.width / 24f, this.size.width / 24f, Offset.Zero) { if (fill) drawPath(path, ink, style = Fill); drawPath(path, ink, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     }
 }
@@ -126,16 +127,16 @@ fun Modifier.press(on: Boolean = true, say: String? = null, role: Role = Role.Bu
 /** 選到哪個變了：輕輕震一下（第一次出現不震） */
 @Composable fun Tick(at: Any?, kind: HapticFeedbackType = HapticFeedbackType.SegmentTick) { val go = buzz(); val was = remember { arrayOf(at) }; LaunchedEffect(at) { if (was[0] != at) { was[0] = at; go(kind) } } }
 
-/** 按鈕只有這幾種。一個畫面只有一顆 INK（黑底白字）；STAMP 紅的，真的要刪掉才用 */
+/** 按鈕只有這幾種。一個畫面只有一顆 INK（黑底白字）；STAMP 紅的，真的要刪掉才用。small＝卡片裡小一號的、edge＝左右留多少 */
 enum class Kind { INK, SOFT, GHOST, LINE, STAMP }
-@Composable fun Btn(text: String, kind: Kind = Kind.SOFT, mod: Modifier = Modifier, icon: String? = null, tall: Boolean = false, wide: Boolean = false, on: Boolean = true, busy: Boolean = false, back: Color = Shelf, say: String? = null, tail: String? = null, run: () -> Unit) {
+@Composable fun Btn(text: String, kind: Kind = Kind.SOFT, mod: Modifier = Modifier, icon: String? = null, tall: Boolean = false, wide: Boolean = false, on: Boolean = true, busy: Boolean = false, back: Color = Shelf, say: String? = null, tail: String? = null, small: Boolean = false, edge: Dp? = null, run: () -> Unit) {
     val shape = CircleShape; val ink = if (!on || busy) Ink3 else if (kind == Kind.INK || kind == Kind.STAMP) Paper else Ink; val go = buzz()
     val fill = if (kind == Kind.GHOST) Color.Transparent else if (!on || busy) Ink.copy(alpha = 0.055f) else when (kind) { Kind.INK -> Ink; Kind.LINE -> LineGreen; Kind.STAMP -> StampRed; else -> back }
     CompositionLocalProvider(LocalTint provides ink) {
-        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 52.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = if (tall) 24.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
+        Row(mod.then(if (wide) Modifier.fillMaxWidth() else Modifier).press(on && !busy, deep = 0.965f) { go(HapticFeedbackType.ContextClick); run() }.heightIn(min = if (tall) 52.dp else 44.dp).background(fill, shape).then(if (kind == Kind.GHOST) Modifier.border(1.dp, Hair2, shape) else Modifier).padding(horizontal = edge ?: if (tall) 24.dp else if (small) 16.dp else 18.dp, vertical = 6.dp).then(if (say != null) Modifier.semantics { contentDescription = say } else Modifier),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            if (busy) Spin(16) else if (icon != null) Ico(icon, if (tall) 20 else 18, bold = true)
-            T(text, (if (tall) tWord.sized(16.sp) else tWord).bold, max = 1, shrink = 0.8f); if (tail != null) Ico(tail, if (tall) 18 else 15, bold = true)
+            if (busy) Spin(16) else if (icon != null) Ico(icon, 19, line = 1.8f)
+            T(text, (if (tall) tWord.sized(16.sp) else if (small) tName else tWord).bold, max = 1, shrink = 0.8f); if (tail != null) Ico(tail, 19, line = 1.8f)
         }
     }
 }
@@ -199,9 +200,9 @@ internal fun Modifier.holds(on: Boolean, run: () -> Unit): Modifier = composed {
 // ---------- 價格、徽章、倒數 ----------
 /** 長的數字縮小一點，才不會把旁邊擠掉（跟網頁版 core/print.js 同一個算法）：1,164 是 0.87 倍、14,976 是 0.72 倍 */
 fun tighter(n: Int): Float { var long = 0f; for (c in comma(n)) long += if (c == ',') 0.45f else 1f; return if (long > 3.6f) maxOf(0.56f, 3.9f / long) else 1f }
-/** 價格：小小的 NT$ 貼在數字的左上角（網頁版的 .pr），數字會滾、長的自己縮小一點；旁邊的字對齊數字的底線。small＝NT$ 幾點、tag＝後面的「／個」 */
-@Composable fun Price(n: Int, size: Number = 30, small: Number = 12, tag: String? = null, color: Color = Color.Unspecified, gap: Dp = 3.dp, mod: Modifier = Modifier) {
-    val s = size.toFloat() * tighter(n); val k = small.toFloat(); val light = LocalLight.current; val px = with(LocalDensity.current) { 1.sp.toPx() }
+/** 價格：小小的 NT$ 貼在數字的左上角（網頁版的 .pr），數字會滾、長的自己縮小一點；旁邊的字對齊數字的底線。small＝NT$ 幾點、tag＝後面的「／個」、keep＝再長也不縮 */
+@Composable fun Price(n: Int, size: Number = 30, small: Number = 12, tag: String? = null, color: Color = Color.Unspecified, gap: Dp = 3.dp, keep: Boolean = false, mod: Modifier = Modifier) {
+    val s = if (keep) size.toFloat() else size.toFloat() * tighter(n); val k = small.toFloat(); val light = LocalLight.current; val px = with(LocalDensity.current) { 1.sp.toPx() }
     val cut = cutOf(if (light) "play" else "fat", s).copy(letterSpacing = if (light) (-0.5).sp else (-0.012).em)
     Layout({ T("NT$", slim(k), color, max = 1); Roll(n, cut, color); if (tag != null) T("／$tag", tName.loose(1), Ink2, max = 1) }, mod.clearAndSetSemantics { contentDescription = nt(n) + (tag?.let { "，一$it" } ?: "") }) { ms, _ ->
         val free = Constraints(); val p = ms[0].measure(free); val q = ms[1].measure(free); val t = ms.getOrNull(2)?.measure(free); val x = p.width + gap.roundToPx(); val end = x + q.width
@@ -209,10 +210,10 @@ fun tighter(n: Int): Float { var long = 0f; for (c in comma(n)) long += if (c ==
         layout(end + (t?.let { it.width + two } ?: 0), tall, mapOf(FirstBaseline to base, LastBaseline to base)) { p.place(0, (0.834f * k * px - p[FirstBaseline]).roundToInt()); q.place(x, base - q[FirstBaseline]); t?.place(end + two, tall - t.height) }
     }
 }
-/** 徽章：現貨是灰的、預購是黃的、跳樓大拍賣用最顯眼的 */
+/** 徽章：現貨是灰的、預購是黃的、跳樓大拍賣是紅底白字 */
 @Composable fun Badge(mark: Mark, mod: Modifier = Modifier) {
     val t = LocalShell.current.theme; val hot = mark.k == "hot"
-    T(mark.t, tTiny.semi, if (hot) t.cover.ink else Ink, mod.background(if (hot) t.cover.vivid else if (mark.k == "pre") t["lemon"].soft else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 7.dp, vertical = 3.dp), max = 1)
+    T(mark.t, if (hot) tTiny.bold else tTiny.semi, if (hot) Paper else Ink, mod.background(if (hot) StampRed else if (mark.k == "pre") t["lemon"].soft else Shelf, RoundedCornerShape(Round.badge)).padding(horizontal = 7.dp, vertical = 3.dp), max = 1)
 }
 /** 現在幾點（毫秒），每一秒自己跳；看不到的頁不跳 */
 @Composable fun ticking(): Long { val seen = LocalSeen.current; return produceState(System.currentTimeMillis(), seen) { while (seen) { value = System.currentTimeMillis(); delay(1000 - value % 1000) } }.value }
@@ -248,7 +249,7 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
     Box(mod.fillMaxWidth().height(height).drawBehind { val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2); drawRoundRect(back, cornerRadius = r); drawRoundRect(color, size = size.copy(width = maxOf(size.height, size.width * at.value)), cornerRadius = r) }.semantics { contentDescription = "進度"; stateDescription = "百分之 $pct" })
 }
 /** 1、2、3 的圓圈；on＝黑底白字 */
-@Composable fun Num(n: Int, size: Number = 30, on: Boolean = false, back: Color = Shelf) = Box(Modifier.size(size.toFloat().dp).background(if (on) Ink else back, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T("$n", slim(size.toFloat() * 0.46), if (on) Paper else Ink) }
+@Composable fun Num(n: Int, size: Number = 30, on: Boolean = false, back: Color = Shelf, word: Number = size.toFloat() * 0.46f) = Box(Modifier.size(size.toFloat().dp).background(if (on) Ink else back, CircleShape).clearAndSetSemantics {}, Alignment.Center) { T("$n", slim(word), if (on) Paper else Ink) }
 /** 淡灰底的一塊 */
 @Composable fun Panel0(mod: Modifier = Modifier, fill: Color = Shelf, pad: Dp = 17.dp, gap: Dp = 0.dp, round: Dp = Round.field, content: @Composable ColumnScope.() -> Unit) = Column(mod.fillMaxWidth().background(fill, RoundedCornerShape(round)).padding(pad), Arrangement.spacedBy(gap), content = content)
 /** 規格表的一列 */
@@ -256,11 +257,24 @@ fun leftText(end: Double, now: Long, word: String): String { val s = maxOf(0.0, 
 @Composable fun Hair(color: Color = Hair, mod: Modifier = Modifier) = Box(mod.fillMaxWidth().height(1.dp).background(color))
 /** 左邊名稱、右邊金額 */
 @Composable fun KV(k: String, v: String, mod: Modifier = Modifier, dim: Color = Ink2) = Row(mod.fillMaxWidth().padding(vertical = 6.15.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) { val brief = v.length <= 12; T(k, tName.loose(1.55), dim, (if (brief) Modifier.weight(1f) else Modifier).alignByBaseline()); T(v, tName.bold.loose(1.55), mod = (if (brief) Modifier else Modifier.weight(1f)).alignByBaseline(), align = TextAlign.End, max = if (brief) 1 else Int.MAX_VALUE) }
+/** 兩欄的小表，一列一條細線。left＝左邊那一欄多寬；沒寫的話右邊的字是粗的、靠右 */
+@Composable fun SpecRows(rows: List<List<String>>, left: Dp? = null) = Column(Modifier.fillMaxWidth()) {
+    Hair()
+    for (r in rows) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {
+            T(rich(r.first()), tName.loose(1.5), Ink2, (if (left == null) Modifier.weight(1f) else Modifier.width(left - 12.dp)).alignByBaseline())
+            T(rich(r.last()), if (left == null) tName.bold.loose(1.5) else tName.loose(1.5), mod = (if (left == null) Modifier.widthIn(max = 220.dp) else Modifier.weight(1f)).alignByBaseline(), align = if (left == null) TextAlign.End else null)
+        }
+        Hair()
+    }
+}
 /** 最後的合計 */
 @Composable fun TotalRow(n: Int, label: String = "合計", note: String? = null) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp), Alignment.Bottom) { Column(Modifier.weight(1f)) { T(label, ming(17).loose(1.3)); if (note != null) T(note, tTiny.loose(1.3), Ink2) }; Price(n, 38) }
 /** 出了狀況：說明＋一條出路 */
 @Composable fun Trouble(text: String, icon: String = "alert", label: String = "再試一次", run: () -> Unit) = Column(Modifier.fillMaxWidth().heightIn(min = 360.dp).padding(40.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Ico(icon, 34, Ink2); T(text, tBody, align = TextAlign.Center); Btn(label, run = run) }
 @Composable fun V(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Horizontal = Alignment.Start, content: @Composable ColumnScope.() -> Unit) = Column(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)
 @Composable fun H(gap: Number = 0, mod: Modifier = Modifier, align: Alignment.Vertical = Alignment.CenterVertically, content: @Composable RowScope.() -> Unit) = Row(mod, Arrangement.spacedBy(gap.toFloat().dp), align, content)
+/** 上下各少算幾點：按得到的範圍比看起來大，不要把旁邊的推開 */
+fun Modifier.tuck(top: Dp, bottom: Dp = top) = layout { m, c -> val p = m.measure(c); val a = top.roundToPx(); layout(p.width, maxOf(0, p.height - a - bottom.roundToPx())) { p.place(0, -a) } }
 @Composable fun Gap(size: Number) = Spacer(Modifier.size(size.toFloat().dp))
 fun Modifier.round(fill: Color, r: Number = 6) = background(fill, RoundedCornerShape(r.toFloat().dp))

@@ -149,7 +149,13 @@ data class SignIn(val way: String, val want: String = "in")
     fun go(name: String, params: Args = emptyMap(), zoom: String? = null, soft: Boolean = false) { if (name in tabs) toTab(name, params, soft) else push(Route(name, params, zoom), soft) }
     /** 換到那個分頁的第一頁。soft：那個分頁上有他打到一半的字就留著，回來還在 */
     fun toTab(want: String, with: Args = emptyMap(), soft: Boolean = false) {
-        val hidden = badges[want] == HIDDEN; val name = if (hidden) home else want; val params = if (hidden) emptyMap() else with
+        if (badges[want] != HIDDEN) return turn(want, with, soft)
+        // 那個分頁現在沒有：說不定是剛剛才有的（變成 VIP 的那一下，分頁還沒長出來），再問大腦一次，真的沒有才回首頁
+        scope.launch { count(); if (badges[want] == HIDDEN) turn(home, emptyMap(), soft) else turn(want, with, soft) }
+    }
+    /** 每個分頁上的小數字重拿一次 */
+    private suspend fun count() { try { badges = brain.view<Map<String, Int>>("tabs") } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+    private fun turn(name: String, params: Args, soft: Boolean) {
         if (params.isNotEmpty()) parcel[name] = params
         val keep = soft && ((paths[name] ?: emptyList()).any { it.name in forms || it.place(name) in drafts || it.place(name) + "+" in drafts } || (name == tab && held > 0))
         if (!keep) paths[name] = emptyList()
@@ -223,7 +229,7 @@ data class SignIn(val way: String, val want: String = "in")
     /** 顏色、分頁上的數字重拿一次，然後叫每一頁重新問 */
     private suspend fun paint() {
         try { theme = Theme.of(brain.view<Theme.Raw>("theme")) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
-        try { badges = brain.view<Map<String, Int>>("tabs") } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        count()
         if (badges[tab] == HIDDEN) toTab(home)                                 // 人在那個分頁上的時候它不見了（VIP 到期）：回首頁
         tick++
     }

@@ -59,7 +59,7 @@ import tw.zoare.mall.brain.*
         } }
     }, top = {
         T(c.sub, tName, Ink3, Modifier.padding(top = 4.dp)); unseen?.let { Unseen(it) }
-        if (c.lines.size > 1) Seg(c.lines.map { SegOne(it.id, it.name, n = it.n) }, c.line, Paper.copy(alpha = 0.55f), Modifier.padding(top = 16.dp), zone)
+        if (c.lines.size > 1) Seg(c.lines.map { SegOne(it.id, it.name, n = it.n) }, c.line, Paper.copy(alpha = 0.55f), Modifier.padding(top = 16.dp), pick = zone)
         HeroBox(c.hero, Modifier.padding(top = 16.dp).spot("hero")) { panel = "rules" }
     }) {
         Part("訂購單", c.count) { Column(Modifier.fillMaxWidth()) { for (g in c.groups) key(g.id) { GroupBox(g, g.id == c.groups.last().id) }; Sums(c) { panel = "ship" } } }

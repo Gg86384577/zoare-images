@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -42,17 +43,17 @@ import kotlinx.coroutines.delay
 /** 圖示＋兩行字＋箭頭的一列 */
 @Composable fun IconRow(icon: String, title: String, text: String, fill: Color = Shelf, dot: Boolean = false, arrow: Boolean = true, run: (() -> Unit)? = null) = Column(Modifier.semantics(mergeDescendants = true) {}) {
     Hair()
-    H(13, Modifier.fillMaxWidth().then(if (run != null) Modifier.press(run = run) else Modifier).padding(vertical = 13.dp)) {
-        Box(Modifier.size(42.dp).round(fill, 10), Alignment.Center) { Ico(icon, 20) }
-        V(2, Modifier.weight(1f)) { H(6) { T(title, ming(17)); if (dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)) }; T(text, tNote, Ink2) }
-        if (arrow && run != null) Ico("chev-r", 14, Ink2, bold = true)
+    H(12, Modifier.fillMaxWidth().then(if (run != null) Modifier.press(run = run) else Modifier).padding(vertical = 11.dp)) {
+        Box(Modifier.size(40.dp).round(fill, 10), Alignment.Center) { Ico(icon, 20) }
+        Column(Modifier.weight(1f)) { H(6) { T(title, ming(17)); if (dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)) }; T(text, tNote, Ink2) }
+        if (arrow && run != null) Ico("chev-r", 18, Ink2)
     }
 }
 /** 蓋章：「可以下單」「已完成」。出現的時候蓋下來 */
 @Composable fun Stamp(text: String, size: Number = 22, color: Color = Ink, turn: Float = -6f, mod: Modifier = Modifier) {
     val s = size.toFloat(); val still = LocalStill.current; val at = remember { Animatable(if (still) 1f else 0f) }; val go = buzz(); val seen = LocalSeen.current
     LaunchedEffect(Unit) { if (!still) { delay(200); at.animateTo(1f, bounce(0.3, 0.56)); if (seen) go(HapticFeedbackType.Confirm) } }
-    Box(mod.graphicsLayer { val k = 2.2f - 1.2f * at.value; scaleX = k; scaleY = k; alpha = at.value.coerceIn(0f, 1f) }.rotate(turn).drawBehind { val w = s.dp.toPx(); drawRoundRect(color, cornerRadius = CornerRadius(w * 0.34f), style = Stroke(w * 0.09f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.5f, w * 0.09f, w * 0.24f, w * 0.09f)))) }.padding(horizontal = (s * 0.56f).dp, vertical = (s * 0.32f).dp)) { T(text, ming(s), color, max = 1) }
+    Box(mod.graphicsLayer { val k = 2.2f - 1.2f * at.value; scaleX = k; scaleY = k; alpha = at.value.coerceIn(0f, 1f) }.rotate(turn).drawBehind { val w = s.dp.toPx(); drawRoundRect(color, cornerRadius = CornerRadius(w * 0.34f), style = Stroke(w * 0.09f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.5f, w * 0.09f, w * 0.24f, w * 0.09f)))) }.padding(start = (s * 0.56f).dp, end = (s * 0.56f).dp, top = (s * 0.2f).dp, bottom = (s * 0.32f).dp)) { T(text, ming(s).loose(1.2), color, max = 1) }
 }
 /** 票券的外框：右邊有一截可以撕下來，上下各咬一個小圓 */
 fun ticket(stub: Dp, den: Density, round: Dp = Round.tile, bite: Dp = 7.dp) = GenericShape { s, _ -> with(den) {
@@ -65,7 +66,7 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
 /** 虛線：across＝橫的 */
 @Composable fun Dashes(across: Boolean = true, color: Color = Ink.copy(alpha = 0.3f), mod: Modifier = Modifier) = Canvas(if (across) mod.fillMaxWidth().height(1.dp) else mod.fillMaxHeight().width(1.dp)) { val d = 4.dp.toPx(); drawLine(color, Offset.Zero, if (across) Offset(size.width, 0f) else Offset(0f, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))) }
 /** 一張票：左邊內容，右邊那一截。dash＝中間那條虛線的顏色 */
-@Composable fun Ticket(fill: Color = Shelf, stub: Dp = 88.dp, pad: PaddingValues = PaddingValues(18.dp), dash: Color = DarkLine, mod: Modifier = Modifier, side: @Composable BoxScope.() -> Unit, main: @Composable BoxScope.() -> Unit) {
+@Composable fun Ticket(fill: Color = Shelf, stub: Dp = 88.dp, pad: PaddingValues = PaddingValues(18.dp), dash: Color = if (fill == Paper || fill == Shelf) Hair2 else DarkLine, mod: Modifier = Modifier, side: @Composable BoxScope.() -> Unit, main: @Composable BoxScope.() -> Unit) {
     val den = LocalDensity.current; val shape = remember(stub, den) { ticket(stub, den) }
     Row(mod.fillMaxWidth().height(IntrinsicSize.Min).background(fill, shape).drawBehind { val x = size.width - stub.toPx() + 0.5.dp.toPx(); val d = 4.dp.toPx(); drawLine(dash, Offset(x, d), Offset(x, size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(d, d))) }) {
         Box(Modifier.weight(1f).padding(pad), Alignment.CenterStart, content = main); Box(Modifier.width(stub).fillMaxHeight(), Alignment.Center, content = side)
@@ -86,30 +87,30 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
 /** 訂單的六站：走過的打勾，現在這一站是白的 */
 @Composable fun Stations(steps: List<Station>, mod: Modifier = Modifier) {
     val now = steps.indexOfLast { it.state != "todo" }.coerceAtLeast(0)
-    Row(mod.fillMaxWidth().clearAndSetSemantics { contentDescription = "共 ${steps.size} 站，現在第 ${now + 1} 站：${steps.getOrNull(now)?.name ?: ""}" }) {
-        steps.forEachIndexed { i, s -> V(8, Modifier.weight(1f), Alignment.CenterHorizontally) {
-            @Composable fun RowScope.line(has: Boolean, on: Boolean) = Box(Modifier.weight(1f).height(2.dp).background(if (!has) Color.Transparent else if (on) Ink else Paper.copy(alpha = 0.8f)))
+    Row(mod.fillMaxWidth().layout { m, c -> val more = 8.dp.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more)); layout(c.maxWidth, p.height) { p.place(-more / 2, 0) } }.clearAndSetSemantics { contentDescription = "共 ${steps.size} 站，現在第 ${now + 1} 站：${steps.getOrNull(now)?.name ?: ""}" }) {
+        steps.forEachIndexed { i, s -> V(7, Modifier.weight(1f), Alignment.CenterHorizontally) {
+            @Composable fun RowScope.line(has: Boolean, on: Boolean) = Box(Modifier.weight(1f).height(2.dp).background(if (!has) Color.Transparent else if (on) Ink else Paper.copy(alpha = 0.7f)))
             H(3) { line(i > 0, s.state != "todo")
-                Box(Modifier.size(27.dp).background(if (s.state == "done") Ink else if (s.state == "now") Paper else Paper.copy(alpha = 0.62f), CircleShape).then(if (s.state == "now") Modifier.border(2.dp, Ink, CircleShape) else Modifier), Alignment.Center) { if (s.state == "done") Ico("check", 15, Paper, bold = true) else T("${i + 1}", slim(12)) }
+                Box(Modifier.size(26.dp).background(if (s.state == "done") Ink else if (s.state == "now") Paper else Paper.copy(alpha = 0.55f), CircleShape).then(if (s.state == "now") Modifier.border(2.dp, Ink, CircleShape) else Modifier), Alignment.Center) { if (s.state == "done") Ico("check", 14, Paper, bold = true) else T("${i + 1}", slim(12), if (s.state == "now") Color.Unspecified else Ink3) }
                 line(i < steps.size - 1, steps.getOrNull(i + 1)?.state.let { it != null && it != "todo" }) }
-            T(s.name, if (s.state == "now") tTiny.bold else tTiny.medium, if (s.state == "now") Color.Unspecified else Ink3, max = 1, shrink = 0.7f)
+            T(s.name, (if (s.state == "now") tTiny.bold else tTiny).loose(1.3), if (s.state == "now") Color.Unspecified else Ink3, max = 1, shrink = 0.7f)
         } }
     }
 }
 /** 訂單卡上的小步驟條：現在那一格畫一半 */
 @Composable fun MiniSteps(states: List<String>, text: String, mod: Modifier = Modifier) = H(12, mod.fillMaxWidth().clearAndSetSemantics { contentDescription = text }) {
     Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) { for (s in states) Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Track)) { if (s != "todo") Box(Modifier.fillMaxHeight().fillMaxWidth(if (s == "now") 0.5f else 1f).background(Ink, CircleShape)) } }
-    T(text, tTiny.medium, max = 1)
+    T(text, tNote, Ink2, max = 1)
 }
-/** 進度紀錄：一條線串下來，現在這一站有一圈光 */
+/** 進度紀錄：一條線串下來，現在這一站有一圈光。圓點 14、線接到下一個圓點前面，字從 32 開始 */
 @Composable fun TrailRow(label: String, note: String, at: String?, state: String, last: Boolean, page: String) {
     val sheen = LocalShell.current.theme[page]; val ink = if (state == "todo") Ink2 else Ink
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.width(24.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(24.dp), Alignment.Center) { when (state) { "now" -> { Box(Modifier.size(24.dp).background(sheen.soft, CircleShape)); Box(Modifier.size(14.dp).background(sheen.vivid, CircleShape)) }; "done" -> Box(Modifier.size(13.dp).background(Ink, CircleShape)); else -> Box(Modifier.size(13.dp).border(2.dp, Hair2, CircleShape)) } }
-            if (!last) Box(Modifier.width(2.dp).weight(1f).background(if (state == "done") Ink else Hair2))
+        Column(Modifier.width(18.dp).fillMaxHeight().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(14.dp).drawBehind { if (state == "now") drawCircle(sheen.soft, 11.dp.toPx()) }.then(when (state) { "now" -> Modifier.background(sheen.vivid, CircleShape); "done" -> Modifier.background(Ink, CircleShape); else -> Modifier.border(2.dp, Hair2, CircleShape) }))
+            if (!last) Box(Modifier.padding(top = 2.dp).width(2.dp).weight(1f).offset(y = 2.dp).background(if (state == "done") Ink else Hair))
         }
-        V(2, Modifier.weight(1f).padding(top = 2.dp, bottom = if (last) 0.dp else 20.dp)) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { T(label, tWord.bold, ink, Modifier.weight(1f).alignByBaseline()); if (at != null) T(at, slim(12), Ink2, Modifier.alignByBaseline()) }; T(note, tNote, Ink2) }
+        Column(Modifier.weight(1f).padding(bottom = if (last) 0.dp else 16.dp)) { H(8, Modifier.fillMaxWidth()) { T(label, tName.bold, ink, Modifier.weight(1f)); if (at != null) T(at, slim(13), Ink2) }; T(note, tNote, Ink2) }
     }
 }
 /** 可以收起來的一段 */
@@ -125,12 +126,12 @@ fun DrawDash(color: Color, width: Float, on: Float, off: Float) = Stroke(width, 
 // ---------- 選 ----------
 class SegOne(val id: String, val name: String, val dot: Boolean = false, val n: Int = 0)
 /** 兩三個裡面選一個：白色那塊會滑過去 */
-@Composable fun Seg(list: List<SegOne>, at: String, back: Color = Shelf, mod: Modifier = Modifier, pick: (String) -> Unit) {
+@Composable fun Seg(list: List<SegOne>, at: String, back: Color = Shelf, mod: Modifier = Modifier, dim: Color = Ink2, pick: (String) -> Unit) {
     val i = list.indexOfFirst { it.id == at }.coerceAtLeast(0); val x by animateFloatAsState(i.toFloat(), glide(), label = "seg"); Tick(at)
     BoxWithConstraints(mod.fillMaxWidth().round(back, 14).padding(horizontal = 4.dp)) {
         val w = maxWidth / list.size.coerceAtLeast(1)
         Box(Modifier.offset { IntOffset((x * w.toPx()).toInt(), 4.dp.roundToPx()) }.size(w, 38.dp).shadow(3.dp, RoundedCornerShape(Round.field), ambientColor = Ink.copy(alpha = 0.35f), spotColor = Ink.copy(alpha = 0.35f)).round(Paper, 10))
-        Row { for (o in list) H(6, Modifier.weight(1f).height(46.dp).press(role = Role.Tab) { pick(o.id) }.semantics { selected = o.id == at }.padding(horizontal = 4.dp)) { Spacer(Modifier.weight(1f)); T(o.name, if (o.id == at) tName.bold else tName.semi, if (o.id == at) Ink else Ink2, max = 1, shrink = 0.8f); if (o.n > 0) Roll(o.n, tName.semi, if (o.id == at) Ink else Ink2); if (o.dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)); Spacer(Modifier.weight(1f)) } }
+        Row { for (o in list) H(6, Modifier.weight(1f).height(46.dp).press(role = Role.Tab) { pick(o.id) }.semantics { selected = o.id == at }.padding(horizontal = 4.dp)) { Spacer(Modifier.weight(1f)); T(o.name, if (o.id == at) tName.bold else tName.semi, if (o.id == at) Ink else dim, max = 1, shrink = 0.8f); if (o.n > 0) Roll(o.n, tName.semi, if (o.id == at) Ink else dim); if (o.dot) Box(Modifier.size(8.dp).background(StampRed, CircleShape)); Spacer(Modifier.weight(1f)) } }
     }
 }
 fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
@@ -154,16 +155,17 @@ fun segs(l: List<Named>) = l.map { SegOne(it.id, it.name) }
 
 // ---------- 填 ----------
 /** 一格要填的：上面名稱、下面說明；填對了右邊打勾，沒填對說哪裡不對（空的＝只框紅，字寫在別的地方）。quiet＝上面不寫名字（旁白還是會念） */
-@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Paper, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
+@Composable fun FieldBox(label: String, place: String, text: String, set: (String) -> Unit, hint: String? = null, bad: String? = null, ok: Boolean = false, max: Int = 60, lines: Int = 1, keys: KeyboardType = KeyboardType.Text, back: Color = Paper, unit: String = "", caps: Boolean = false, mono: Boolean = false, quiet: Boolean = false, big: Boolean = false, on: Boolean = true, focus: FocusRequester? = null, auto: ContentType? = null, mod: Modifier = Modifier, done: (() -> Unit)? = null, left: (() -> Unit)? = null) {
+    val word = if (big) tType.sized(20.sp).bold else if (lines > 1) tType.loose(1.6) else tType          // big＝字大一點的那一格（大概幾個）
     val keysOff = LocalFocusManager.current; var here by remember { mutableStateOf(false) }; val edge by animateColorAs(if (bad != null) StampRed else if (here) Ink else Hair2)
     V(6, mod) {
         if (!quiet) T(label, tName.bold, mod = Modifier.clearAndSetSemantics {})
-        BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = tType.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
+        BasicTextField(text, { set(if (it.length > max) it.take(max) else it) }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).onFocusChanged { if (here && !it.isFocused) left?.invoke(); here = it.isFocused }.semantics { contentDescription = label; if (auto != null) contentType = auto; if (bad != null) error(bad) }, enabled = on, textStyle = word.copy(color = Ink, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default), cursorBrush = SolidColor(Ink), singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else lines + 4,
             keyboardOptions = KeyboardOptions(if (caps || mono) KeyboardCapitalization.Characters else KeyboardCapitalization.None, if (keys == KeyboardType.Text && !mono) null else false, keys, if (lines > 1) ImeAction.Default else if (done != null) ImeAction.Go else ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { keysOff.clearFocus() }, onGo = { done?.invoke() }), decorationBox = { inner ->
-                Row(Modifier.fillMaxWidth().round(back, 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { if (text.isEmpty()) T(place, tType, Ink2, max = if (lines == 1) 1 else 3); inner() }
-                    if (unit.isNotEmpty()) T(unit, tWord, Ink2, Modifier.align(Alignment.CenterVertically), max = 1); if (ok && bad == null) Ico("check", 17, Ink2, Modifier.align(Alignment.CenterVertically), bold = true)
+                Row(Modifier.fillMaxWidth().heightIn(min = if (lines > 1) 99.dp else if (big) 50.dp else 48.dp).round(back, 10).border(if (bad != null || here) 2.dp else 1.dp, edge, RoundedCornerShape(Round.field)).padding(start = 14.dp, end = if (unit.isEmpty()) 14.dp else 12.dp, top = 11.dp, bottom = 11.dp), Arrangement.spacedBy(8.dp), if (lines > 1) Alignment.Top else Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { if (text.isEmpty()) T(place, word, Ink2, max = if (lines == 1) 1 else 3); inner() }
+                    if (unit.isNotEmpty()) T(unit, tName.bold, Ink2, Modifier.align(Alignment.CenterVertically), max = 1); if (ok && bad == null) Ico("check", 17, Ink2, Modifier.align(Alignment.CenterVertically), bold = true)
                 }
             })
         if (!bad.isNullOrEmpty()) BadLine(bad) else if (!hint.isNullOrEmpty() && bad == null) T(hint, tNote, Ink2)

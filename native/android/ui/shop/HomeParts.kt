@@ -70,10 +70,10 @@ private fun small(size: Number, tall: Number) = tNote.medium.sized(size.toFloat(
 /** 細細的一條線 */
 @Composable private fun Rule(mod: Modifier = Modifier, color: Color = Fine) = Box(mod.fillMaxWidth().height(0.7.dp).background(color))
 /** 價格：小小的 NT$ 貼在數字的左上角（網頁版的 .pr）。旁邊的字要對齊 NT$ 的底線，所以對外說的底線是 NT$ 那一條。light＝女裝的細數字 */
-@Composable fun Yen(n: Int, size: Number, nt: Number = 12, light: Boolean = LocalLight.current, color: Color = Color.Unspecified, mod: Modifier = Modifier) {
-    val s = size.toFloat(); val k = nt.toFloat(); val px = with(LocalDensity.current) { 1.sp.toPx() }
+@Composable fun Yen(n: Int, size: Number, nt: Number = 12, light: Boolean = LocalLight.current, color: Color = Color.Unspecified, mod: Modifier = Modifier, gap: Dp = 3.dp) {
+    val s = size.toFloat(); val k = nt.toFloat(); val between = gap; val px = with(LocalDensity.current) { 1.sp.toPx() }
     Layout({ T("NT$", slim(k), color, max = 1); T(comma(n), cutOf(if (light) "play" else "fat", s).copy(letterSpacing = if (light) (-0.5).sp else (-0.012).em), color, max = 1) }, mod.clearAndSetSemantics { contentDescription = nt(n) }) { (a, b), _ ->
-        val p = a.measure(Constraints()); val q = b.measure(Constraints()); val low = 0.834f * k * px; val base = (if (light) 0.7955f else 0.7635f) * s * px; val gap = 3.dp.roundToPx()
+        val p = a.measure(Constraints()); val q = b.measure(Constraints()); val low = 0.834f * k * px; val base = (if (light) 0.7955f else 0.7635f) * s * px; val gap = between.roundToPx()
         layout(p.width + gap + q.width, (0.76f * s * px).roundToInt(), mapOf(FirstBaseline to low.roundToInt())) { p.place(0, (low - p[FirstBaseline]).roundToInt()); q.place(p.width + gap, (base - q[FirstBaseline]).roundToInt()) }
     }
 }

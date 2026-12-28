@@ -42,7 +42,7 @@ import tw.zoare.mall.brain.*
 
 /** 選了哪幾種、各幾件都放在手機上：按了馬上看得到，不用等大腦回 */
 @Composable fun LookView(id: String) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val picks = remember(id) { mutableStateMapOf<String, Int>() }; val wide = (maxWidth - Side * 2).value.toInt(); val edge = LocalEdges.current; val photo = minOf(maxWidth * 4f / 3f, maxOf(300.dp, maxHeight - 250.dp - edge.top - edge.bottom))
+    val picks = remember(id) { mutableStateMapOf<String, Int>() }; val wide = (maxWidth - Side * 2).value.toInt(); val edge = LocalEdges.current; val full = maxWidth * 4f / 3f; val photo = if (maxWidth / maxHeight > 10f / 21f) minOf(full, maxOf(300.dp, maxHeight - 250.dp - edge.top - edge.bottom)) else full
     Load<Maybe<Look>>("wproduct", argsOf("id" to id, "picks" to picks.toSortedMap().map { (k, n) -> mapOf("key" to k, "n" to n) }, "w" to wide)) { m -> val l = m.it; if (l == null) Gone(m.gone ?: "") else LookBody(l, picks, photo) }
 }
 /** 一段：細細的明體標題，下面一句小字 */
