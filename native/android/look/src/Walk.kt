@@ -278,11 +278,11 @@ internal val TRIPS = listOf(
         login(); go("product", "id" to "p031"); see("加入（3 件）"); hold("多一組", 1600); val n = whole().first { it.startsWith("加入（") }.filter(Char::isDigit).toInt(); check(n >= 12 && n % 3 == 0, "按住不放只加到 $n 件"); Thread.sleep(300); pass(1500); see("加入（$n 件）")
     },
     Trip("湊單進度") {
-        login(); tap("我的，2"); see("湊單狀況", "湊單組 E3"); tap("看每一組"); see("日本廠商要整批訂", "你的單在這幾組", "其他湊單組", "少量叫貨"); tap("湊單組 E3"); see("湊單中 91%・湊滿後約 2–3 週", "湊滿約 NT$30,000", "寶可夢 全明星系列 耿鬼"); tap("寶可夢 全明星系列 耿鬼"); until("沒有打開商品") { shell.path.lastOrNull()?.name == "product" }; gone("關閉")
+        login(); tap("我的"); see("湊單狀況", "湊單組 E3"); tap("看每一組"); see("日本廠商要整批訂", "你的單在這幾組", "其他湊單組", "少量叫貨"); tap("湊單組 E3"); see("湊單中 91%・湊滿後約 2–3 週", "湊滿約 NT$30,000", "寶可夢 全明星系列 耿鬼"); tap("寶可夢 全明星系列 耿鬼"); until("沒有打開商品") { shell.path.lastOrNull()?.name == "product" }; gone("關閉")
         back(); see("其他湊單組"); tap("湊單組 H8"); see("72%", "史努比 盲盒方形收納包 史努比＆貝兒"); check(!has("其他湊單組"), "面板打開了，旁白還念得到後面那一頁"); tap("關閉"); gone("72%", 5); see("其他湊單組")
     },
     Trip("會員方案") {
-        login(); tap("我的，2"); tap("會員方案"); see("你現在是一般會員。", "每個月買幾件", "NT$1,500"); drag("每個月買幾件", 0.31f, 0.62f); gone("NT$1,500"); see("NT$1,000", "VIP")
+        login(); tap("我的"); tap("會員方案"); see("你現在是一般會員。", "每個月買幾件", "NT$1,500"); drag("每個月買幾件", 0.31f, 0.62f); gone("NT$1,500"); see("NT$1,000", "VIP")
         tap("一般會員・續約一個月"); see("一般會員", "NT$100"); tap("包月"); see("一般會員＋素材包", "NT$499"); tap("加入購物車"); see("已在購物車", "去購物車結帳"); tap("去購物車結帳"); until("沒有到購物車") { shell.tab == "cart" }; see("一般會員", "素材包")
     },
     Trip("許願") {
@@ -293,16 +293,20 @@ internal val TRIPS = listOf(
         login(); go("help"); see("買一次東西，會經過四步", "選商品"); tap("各國代購"); see("先付第一筆"); tap("運費"); see("運費到貨才知道"); tap("5"); see("NT$1,538"); tap("4"); see("NT$1,638"); tap("找我們"); see("還是不確定？直接問"); tap("會員"); see("你現在")
     },
     Trip("換顏色") {
-        login(); tap("我的，2"); see("現在是 番茄紅"); val was = shell.theme.id; tap("檸檬黃"); see("現在是 檸檬黃"); check(shell.theme.id != was, "顏色沒有換"); tap("自己調"); see("左右滑選顏色"); drag("顏色", 0.2f, 0.7f); until("自己調的顏色沒有換上去") { shell.theme.id.startsWith("c:") }; val mine = shell.theme.id; tap("沉穩"); until("濃淡沒有換") { shell.theme.id != mine && shell.theme.id.endsWith("deep") }; tap("番茄紅"); see("現在是 番茄紅")
+        login(); tap("我的"); see("現在是 番茄紅"); val was = shell.theme.id; tap("檸檬黃"); see("現在是 檸檬黃"); check(shell.theme.id != was, "顏色沒有換"); tap("自己調"); see("左右滑選顏色"); drag("顏色", 0.2f, 0.7f); until("自己調的顏色沒有換上去") { shell.theme.id.startsWith("c:") }; val mine = shell.theme.id; tap("沉穩"); until("濃淡沒有換") { shell.theme.id != mine && shell.theme.id.endsWith("deep") }; tap("番茄紅"); see("現在是 番茄紅")
     },
     Trip("登入方式") {
-        login(); tap("我的，2"); tap("登入方式"); see("主要的登入方式", "加上 Apple", "加上 Google"); tap("加上 Apple"); gone("主要的登入方式"); see("示範：正式版會去 Apple 登入"); pass(4000); gone("示範：正式版會去 Apple 登入"); tap("登入方式"); see("主要的登入方式", "拿掉 Apple"); tap("拿掉 Apple"); see("拿掉 Apple？", "會是另一個新的帳號"); tap("先不要"); see("加上 Google"); tap("拿掉 Apple"); see("先不要"); tap("拿掉", -1); gone("主要的登入方式"); see("Apple"); pass(5000); tap("登入方式"); see("加上 Apple"); check(!has("拿掉 Apple"), "拿掉了還在")
+        login(); tap("我的"); tap("登入方式"); see("主要的登入方式", "加上 Apple", "加上 Google"); tap("加上 Apple"); gone("主要的登入方式"); see("示範：正式版會去 Apple 登入"); pass(4000); gone("示範：正式版會去 Apple 登入"); tap("登入方式"); see("主要的登入方式", "拿掉 Apple"); tap("拿掉 Apple"); see("拿掉 Apple？", "會是另一個新的帳號"); tap("先不要"); see("加上 Google"); tap("拿掉 Apple"); see("先不要"); tap("拿掉", -1); gone("主要的登入方式"); see("Apple"); pass(5000); tap("登入方式"); see("加上 Apple"); check(!has("拿掉 Apple"), "拿掉了還在")
+    },
+    Trip("分頁上的數字") {
+        // 用 Google 登入的客人收不到 LINE：有還沒看的通知，「我的」上面寫幾則；進去看過就不見。逛到別頁再回來，那幾則還在
+        tap("用 Google 登入"); see("以前用 LINE 買過嗎？", secs = 20); tap("沒有，直接逛"); gone("以前用 LINE 買過嗎？"); tap("我的，3"); see("訂單到台灣了", "你許願的商品找到了", "訂單寄出了"); gone("我的，3"); tap("首頁"); see("找商品"); tap("我的"); see("訂單到台灣了")
     },
     Trip("刪除帳號") {
-        login(); tap("我的，2"); tap("刪除帳號"); see("正式版會永久刪除你的帳號和資料"); tap("先不要"); gone("正式版會永久刪除你的帳號和資料"); check(shell.stage == Shell.Stage.Inside, "按了先不要，卻登出了"); tap("刪除帳號"); see("正式版會永久刪除你的帳號和資料"); tap("刪除帳號", -1); see("再按一次，確定刪除"); check(shell.stage == Shell.Stage.Inside, "只按一次就刪掉了"); tap("再按一次，確定刪除"); see("用 LINE 登入", secs = 20)
+        login(); tap("我的"); tap("刪除帳號"); see("正式版會永久刪除你的帳號和資料"); tap("先不要"); gone("正式版會永久刪除你的帳號和資料"); check(shell.stage == Shell.Stage.Inside, "按了先不要，卻登出了"); tap("刪除帳號"); see("正式版會永久刪除你的帳號和資料"); tap("刪除帳號", -1); see("再按一次，確定刪除"); check(shell.stage == Shell.Stage.Inside, "只按一次就刪掉了"); tap("再按一次，確定刪除"); see("用 LINE 登入", secs = 20)
     },
     Trip("換身分、重設、看封面") {
-        login(); tap("我的，2"); see("切換身分"); tap("VIP", -1); see("現在用「VIP」看", "已切換成VIP"); tap("重設示範資料"); see("重設示範資料？"); tap("重設"); see("已重設", "現在用「一般會員」看"); tap("看還沒登入的封面"); see("用 LINE 登入")
+        login(); tap("我的"); see("切換身分"); tap("VIP", -1); see("現在用「VIP」看", "已切換成VIP"); tap("重設示範資料"); see("重設示範資料？"); tap("重設"); see("已重設", "現在用「一般會員」看"); tap("看還沒登入的封面"); see("用 LINE 登入")
         // 有新版的那句話會在登入頁跳出來：停在登入那張卡上面，三顆按鈕都按得到
         pass(3000); fresh(); see("有新版可以更新"); pass(900); clear("去更新", "用 LINE 登入", "用 Google 登入", "用 Apple 登入"); pic("login-said")
     },
