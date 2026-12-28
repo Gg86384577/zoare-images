@@ -122,6 +122,7 @@ shoot() {
     start "$args"
     case $? in 1) echo "打不開：${name}"; BAD=1; continue ;; 2) echo "$((LONG / 2)) 秒還沒開好：${name}"; SLOW=$((SLOW + 1)) ;; esac
     sleep "${WAIT:-2.2}"
+    [[ "$args" != *-buy* ]] || sleep $((LONG / 12))          # 跳出來的面板還要自己走幾步（填好、送出、縮到剛好的高度）：新的 Mac 再等 4 秒、舊的 10 秒
     snap "$name"
     for ((i = 2; i <= ${more#x} + 0; i++)); do
       [ "${more:0:1}" = x ] || xcrun simctl spawn "$SIM" notifyutil -p tw.zoare.shoot </dev/null
