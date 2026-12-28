@@ -49,6 +49,13 @@ struct Sum: View {
     }
 }
 
+/// 購物車、結帳那一條左邊的合計：NT$ 跟數字一樣大
+struct BarSum: View {
+    let n: Int
+    @Environment(\.light) private var light
+    var body: some View { Text(nt(n)).tracking(-0.3).leaded(light ? .play : .fat, 25, 23.75).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText(value: Double(n))).animation(.snappy, value: n) }
+}
+
 /// 「瀏覽全部 19 款 →」：上下各一條細線
 struct EveryRow: View {
     let text: String
