@@ -36,7 +36,7 @@ struct StoreFace: View {
     @ViewBuilder private func part(_ p: Store.Part, _ i: Int) -> some View {
         Color.clear.frame(height: gap(p.id)).onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("store")).maxY } action: { y in spots?.wrappedValue[p.id] = y }
         switch p.id {
-        case "notice": notice(p.text ?? "")
+        case "notice": notice(glue(p.text ?? ""))
         case "pick": if s.id != "cute" { title(p) }; rail(p.groups?.first?.cards ?? [])
         case "cats": cats(p)
         case "all":

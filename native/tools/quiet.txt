@@ -1,0 +1,35 @@
+# 模擬 iPhone 開機的時候會帶起兩百多個背景程式（天氣、股市、照片分析、健康、家庭……）。雲端的 Mac 只有三顆核心，會忙到連手指按下去都送不進 app。
+# 「連線走一趟」用不到的寫在這裡，開機之前就先關掉（tools/shots.sh 的 early），只動雲端那一支模擬器。名字前面都有 com.apple.，這裡省略；井字號開頭的是說明。
+# 要留著的：gamed（少了它，測試程式打開 app 會等很久）、assistantd、sharingd、Safari 和網頁那一組（最後會打開隱私權政策）。
+
+# 桌面、小工具
+PosterBoard chronod liveactivitiesd navd linkd
+# 語音助理、智慧功能
+assistant_cdmd assistant_service siriactionsd siriinferenced siriknowledged sirittsd siri.context.service siri.acousticsignature corespeechd voiced voicebankingd speechmodeltrainingd
+intelligenceplatformd intelligencecontextd intelligenceflowd intelligencetasksd generativeexperiencesd knowledgeconstructiond naturallanguaged textunderstandingd modelcatalogd modelmanagerd mlhostd mlruntimed suggestd parsecd parsec-fbf proactiveeventtrackerd
+# 整支手機的搜尋
+searchd searchtoold spotlightknowledged spotlightknowledged.updater corespotlightservice
+# 雲端硬碟、Apple 帳號
+appleaccountd appleaccounttransparencyd appleidsetupd akd amsaccountsd amsengagementd amsondevicestoraged cloudd cloudphotod ckdiscretionaryd cloudsettingssyncagent bird syncdefaultsd cdpd sosd SecureBackupDaemon TrustedPeersHelper protectedcloudstorage.protectedcloudkeysyncing icloudmailagent icloudsubscriptionoptimizerd communicationtrustd
+# 商店、付款、推播
+appstored appstorecomponentsd apsd itunescloudd itunesstored storekitd passd financed videosubscriptionsd assetsubscriptiond musicd
+# 信件、行事曆、聯絡人、提醒事項
+email.maild exchangesyncd dataaccess.dataaccessd calaccessd remindd contactsd contacts.postersyncd peopled
+# 家人共享、螢幕使用時間
+familycircled FamilyControlsAgent familynotification askpermissiond asktod ScreenTimeAgent ScreenTimeSettingsAgent UsageTrackingAgent
+# 健康、家庭、健身
+healthd healthappd healthcontentd healtheventsd healthrecordsd finhealthd homed homeeventsd fitcore fitcore.session fitnesscoachingd fitnessintelligenced activityawardsd activitysharingd
+# 照片
+photoanalysisd photosface mediaanalysisd mediaanalysisd.service mediastream.mstreamd medialibraryd assetsd assetsd.nebulad
+# 新聞、天氣、地圖、遊戲
+newsd weatherd Maps.mapssyncd Maps.mapspushd Maps.geocorrectiond maps.destinationd MapKit.SnapshotService jetpackassetd tipsd gamesaved GameController.gamecontrollerd
+# 訊息、電話
+identityservicesd ids_simd imautomatichistorydeletionagent imcore.imtransferagent imdpersistence.IMDPersistenceAgent facetimemessagestored telephonyutilities.callservicesd
+# 附近的裝置、車子、手錶、電視
+rapportd companiond carkitd wcd tvremoted avatarsd stickersd sociallayerd announced findmy.findmylocated
+# 回報、統計
+ap.adprivacyd ap.promotedcontentd diagnosticextensionsd feedbackd rtcreportingd securityuploadd geoanalyticsd triald followupd purplebuddy.budd devicecheckd
+# 公司管理的手機
+remotemanagementd RemoteManagementAgent managedassetsd
+# 其他
+merchantd coreidvd businessservicesd deviceaccessd replicatord ind storagedatad StatusKitAgent countryd mobileassetd managedconfiguration.passcodenagd accessibility.axassetsd ClipServices.clipserviced

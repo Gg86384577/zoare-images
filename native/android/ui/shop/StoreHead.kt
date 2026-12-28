@@ -43,7 +43,7 @@ fun Modifier.overlap(up: Dp) = layout { m, c -> val p = m.measure(c); val u = up
 
 /** 小誌：滿版的字、剪下來的商品壓在字上面、直排的品名、大大的價格、+1 貼紙 */
 @Composable private fun Zine(s: Store, sk: Skin, W: Dp, taps: ShopTaps?, tiny: Boolean) = Box(Modifier.width(W)) {
-    val photo = s.cover.photo != null; val fs = s.fs.dp; val t = s.intro; val star = s.star
+    val photo = s.cover.photo != null; val fs = s.fs.dp; val t = s.intro?.let(::glue); val star = s.star
     StoreCover(s, sk, Modifier.fillMaxWidth().height(if (photo) 260.dp else 330.dp))
     Column(Modifier.fillMaxWidth().padding(top = 9.dp)) {
         if (t != null) Edged(t, cut("round", 15), sk.ink, if (photo) sk.c else null, mod = Modifier.padding(horizontal = 13.dp).heightIn(min = 22.dp))
@@ -59,7 +59,7 @@ fun Modifier.overlap(up: Dp) = layout { m, c -> val p = m.measure(c); val u = up
 
 /** 雜誌：店名當刊頭，商品是封面人物（頭蓋住刊頭一點點），右下角一塊條碼 */
 @Composable private fun Magazine(s: Store, sk: Skin, W: Dp, taps: ShopTaps?, tiny: Boolean) = Box(Modifier.width(W).background(sk.c)) {
-    val star = s.star; val t = s.intro; val c = s.code
+    val star = s.star; val t = s.intro?.let(::glue); val c = s.code
     StoreCover(s, sk, Modifier.matchParentSize())
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 18.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp).lineBottom(sk.cInk).padding(bottom = 6.dp), Arrangement.SpaceBetween) { T(s.month, plain(13), sk.cInk); if (s.count > 0) T("本期 ${s.count} 款", plain(13), sk.cInk) }
@@ -72,7 +72,7 @@ fun Modifier.overlap(up: Dp) = layout { m, c -> val p = m.measure(c); val u = up
 
 /** 特賣傳單：放射線的底、粗黑的大字、一張框起來的資訊表 */
 @Composable private fun Leaflet(s: Store, sk: Skin, W: Dp, taps: ShopTaps?) = Box(Modifier.width(W).background(sk.c)) {
-    val t = s.intro; StoreCover(s, sk, Modifier.matchParentSize())
+    val t = s.intro?.let(::glue); StoreCover(s, sk, Modifier.matchParentSize())
     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
         if (t != null) T(t, plain(14, FontWeight.ExtraBold, 3), Paper, Modifier.padding(horizontal = 12.dp).rotate(-1.2f).background(Ink).padding(horizontal = 14.dp, vertical = 5.dp))
         H(12, Modifier.padding(start = 12.dp, top = 14.dp, end = 12.dp, bottom = 16.dp)) {
@@ -88,7 +88,7 @@ fun Modifier.overlap(up: Dp) = layout { m, c -> val p = m.measure(c); val u = up
 
 /** 選物店：一塊淡淡的顏色，小小的招牌和店名，下面全部留白 */
 @Composable private fun Quiet(s: Store, sk: Skin, W: Dp, taps: ShopTaps?) = Column(Modifier.width(W).background(sk.pale, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).padding(start = 20.dp, top = 30.dp, end = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    val t = s.intro; StoreLogo(s.mark, 64.dp)
+    val t = s.intro?.let(::glue); StoreLogo(s.mark, 64.dp)
     SignName(s, sk, 1.3f, 0.01, Ink, align = Alignment.CenterHorizontally, live = taps != null, mod = Modifier.padding(top = 14.dp))
     if (s.shut) ShutSign(25, mod = Modifier.padding(top = 16.dp))
     if (t != null) T(t, plain(14, FontWeight.Medium, 1.7), Ink, Modifier.padding(top = 6.dp), align = TextAlign.Center)
@@ -100,7 +100,7 @@ fun Modifier.overlap(up: Dp) = layout { m, c -> val p = m.measure(c); val u = up
 
 /** 黑板：粉筆畫的框 */
 @Composable private fun Blackboard(s: Store, sk: Skin, W: Dp, taps: ShopTaps?) = Column(Modifier.width(W).padding(horizontal = 12.dp).padding(top = 14.dp)) {
-    val t = s.intro; if (s.cover.photo != null || s.cover.id != "plain") StoreCover(s, sk, Modifier.fillMaxWidth().height(110.dp).alpha(0.9f))
+    val t = s.intro?.let(::glue); if (s.cover.photo != null || s.cover.id != "plain") StoreCover(s, sk, Modifier.fillMaxWidth().height(110.dp).alpha(0.9f))
     Column(Modifier.fillMaxWidth().border(2.5.dp, sk.ink).padding(7.5.dp).border(1.dp, sk.ink).padding(start = 14.5.dp, top = 18.5.dp, end = 14.5.dp, bottom = 16.5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         StoreLogo(s.mark, 56.dp)
         SignName(s, sk, 1.12f, color = sk.ink, align = Alignment.CenterHorizontally, live = taps != null, mod = Modifier.padding(top = 12.dp, bottom = 6.dp))

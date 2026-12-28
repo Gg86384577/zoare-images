@@ -35,7 +35,7 @@ private struct ShyTabs: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
             content.tabBarMinimizeBehavior(wide ? .never : .onScrollDown)
-                .task(id: spot) { if Launch.value("-turns") == "calm" { wide = false; return }; wide = true; try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { wide = false } }
+                .task(id: spot) { wide = true; try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { wide = false } }
         } else { content }
     }
 }

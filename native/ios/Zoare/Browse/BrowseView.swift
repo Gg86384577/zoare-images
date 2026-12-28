@@ -140,8 +140,9 @@ private struct BrowseBody: View {
         edit(&want)
         if stuck { shy.hold = .now + 0.4; reader.scrollTo("goods", anchor: .top) }
     }
-    /// 換一區
+    /// 換一區。正在打字的話，鍵盤先收起來，才看得到商品
     private func turn(_ id: String, _ reader: ScrollViewProxy) {
+        typing.wrappedValue = false
         guard id != m.line else { return }
         zone = id
         show()

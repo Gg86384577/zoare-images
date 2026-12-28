@@ -11,17 +11,25 @@
 # 前面加 PART=畫面：只拍照、放小工具、編正式版；PART=連線：只真的連線走一趟。雲端分兩台 Mac 同時做，才不會一台做不完碰到時間上限。
 set -uo pipefail
 cd "$(dirname "$0")/.."
-SIM="${SIM:-iPhone 17 Pro}" ONLY="${1:-}" PART="${PART:-}"
+NAME="${SIM:-iPhone 17 Pro}" ONLY="${1:-}" PART="${PART:-}"
 # 全部拍完要一個多小時，雲端的 Mac 會碰到時間上限。所以在 GitHub 上沒說要拍哪些，就只拍 App Store 那幾頁、真的連線走一趟；要全部拍就寫「全部」
 [ -z "$ONLY" ] && [ -n "${GITHUB_ACTIONS:-}" ] && ONLY='^as-|連線'
 [ "$ONLY" = "全部" ] && ONLY=""
 OUT=ios/build/shots; mkdir -p "$OUT"
 xcodebuild -version; uname -m; xcrun simctl list runtimes | tail -n +2; xcrun simctl list devices available | grep -E "iPhone" | head -20
-# 每一種 Mac 主機裝的東西不太一樣：沒有這一支 iPhone 就用第一支有的；沒有縮照片的工具就裝一個
-xcrun simctl list devices available | grep -qF "    $SIM (" || SIM="$(xcrun simctl list devices available | sed -nE 's/^ +(iPhone.*) \([0-9A-F-]{36}\).*/\1/p' | head -1)"
+# 每一種 Mac 主機裝的東西不太一樣：沒有這一支 iPhone 就用別支；沒有縮照片的工具就裝一個。
+# 同一個名字常常有好幾支（iOS 26.2、26.4、26.5 各一支）：開著的優先，不然用最新系統的那一支。之後一律認編號：認名字的話，開機之前的設定會寫到另外一支，開好還要再重開一次
+pick() { xcrun simctl list devices available | sed -nE 's/^ +(iPhone.*) \(([0-9A-F-]{36})\) \(([A-Za-z ]+)\).*/\3|\2|\1/p' | awk -F'|' -v want="$1" 'want == "" || $3 == want { if ($1 == "Booted" && !on) on = $2; last = $2 } END { print (on ? on : last) }'; }
+SIM="$(pick "$NAME")"; [ -n "$SIM" ] || SIM="$(pick "")"
 [ -n "$SIM" ] || { echo "這台 Mac 沒有 iPhone 模擬器"; exit 1; }
 [ -z "${GITHUB_ACTIONS:-}" ] || command -v cwebp >/dev/null || brew install --quiet webp >/dev/null 2>&1
-echo "用這一支拍：${SIM}"
+echo "用這一支拍：$(xcrun simctl list devices available | awk -v id="$SIM" '/^-- /{ os = $2 " " $3 } index($0, id) { sub(/ *\(.*/, ""); sub(/^ +/, ""); print $0 "，" os }')"
+# 雲端的 Mac 自己也有幾支很忙的（找東西用的索引、看紀錄的），先停掉。自己的 Mac 不動它
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  echo "這台 Mac：$(sysctl -n hw.ncpu) 顆核心、$(($(sysctl -n hw.memsize) / 1073741824)) GB 記憶體"
+  sudo -n mdutil -a -i off >/dev/null 2>&1 && echo "找東西用的索引停掉了"
+  sudo -n launchctl unload -w /System/Library/LaunchDaemons/com.apple.diagnosticd.plist 2>&1 | head -2 | cut -c1-160
+fi
 # 等模擬器開好，最多等這麼多秒。開不起來、或等太久，就說清楚並停下來，不要一直等到整個工作被取消（曾經空等了 30 幾分鐘）
 BOOTWAIT="${BOOTWAIT:-900}"
 bootwait() {
@@ -42,12 +50,22 @@ bootwait() {
 # 手機一開始就是繁體中文，跟客人的一樣：第一次開機之前先寫進去，就不用為了換語言再重開一次。已經開著的（自己的 Mac）不動它
 TW=""
 early() {
-  local id home; id="$(xcrun simctl list devices available | grep -F "    $SIM (" | head -1 | grep -oE "[0-9A-F-]{36}")"; [ -n "$id" ] || return 0
-  xcrun simctl list devices available | grep -F "$id" | grep -q "(Shutdown)" || return 0
-  home="$HOME/Library/Developer/CoreSimulator/Devices/$id/data/Library/Preferences"; mkdir -p "$home"
+  local home dir
+  xcrun simctl list devices available | grep -F "$SIM" | grep -q "(Shutdown)" || return 0
+  home="$HOME/Library/Developer/CoreSimulator/Devices/$SIM/data/Library/Preferences"; mkdir -p "$home"
   defaults write "$home/.GlobalPreferences.plist" AppleLanguages -array zh-Hant-TW; defaults write "$home/.GlobalPreferences.plist" AppleLocale -string zh_TW
   defaults write "$home/com.apple.keyboard.preferences.plist" DidShowContinuousPathIntroduction -bool true          # 鍵盤第一次出來的教學不要跳
+  # 連線走一趟：用不到的背景程式先寫進「不要開」的名單（tools/quiet.txt），模擬器開機的時候會看
+  [ "$PART" = 連線 ] && [ -n "${GITHUB_ACTIONS:-}" ] || return 0
+  dir="/private/var/tmp/com.apple.CoreSimulator.SimDevice.$SIM"; mkdir -p "$dir"; chmod 700 "$dir"
+  {
+    echo '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>'
+    quiet | sed 's|.*|<key>com.apple.&</key><true/>|'
+    echo '</dict></plist>'
+  } > "$dir/disabled.plist"
+  plutil -lint "$dir/disabled.plist" >/dev/null || { echo "不要開的名單寫壞了"; mv "$dir/disabled.plist" "$dir/disabled.bad"; }
 }
+quiet() { grep -vE '^ *(#|$)' tools/quiet.txt | tr -s ' ' '\n' | grep .; }
 early
 ( xcrun simctl boot "$SIM" 2>/dev/null; bootwait "$SIM" || exit 1; xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 ) &
 BOOT=$!
@@ -55,7 +73,7 @@ BROKE=0 SITE=""          # SITE＝商城要連的伺服器；空的就是示範�
 [ "$PART" = 連線 ] && SITE=https://127.0.0.1:8443          # 只走連線那一趟：一次就編成會連線的，不用再編第二次
 # 小工具跟 app 共用一個資料夾，要簽過名才拿得到：模擬器用「本機自己簽」就好，不用開發者帳號。這台 Mac 簽不起來就不簽（其他畫面照樣拍得到）
 SIGN=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
-build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO ZO_LIVE="$SITE" "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
+build() { xcodebuild -project ios/Zoare.xcodeproj -scheme "$1" -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO ZO_LIVE="$SITE" "${SIGN[@]}" build > "ios/build/$1.txt" 2>&1; }
 for scheme in ZOARE QBI; do
   build "$scheme"; CODE=$?
   if [ $CODE != 0 ] && grep -qiE "development team|provisioning profile|signing certificate|requires signing|require signing|CodeSign failed|Command CodeSign" "ios/build/$scheme.txt"; then
@@ -142,19 +160,26 @@ taiwan() {
 }
 # 出錯的時候 Xcode 會自己蒐集一大包診斷，要好幾分鐘，這裡用不到（我們自己有拍照、有紀錄）。舊的 Xcode 沒有這個選項就不加
 LEAN=(); xcodebuild -help 2>&1 | grep -q -- "-collect-test-diagnostics" && LEAN=(-collect-test-diagnostics never)
+# 測試程式先編好，開始走的時候這台 Mac 就只剩模擬器和 app 在忙
+READY=""
+ready() {
+  [ -z "$READY" ] || return 0
+  xcodebuild build-for-testing -project ios/Zoare.xcodeproj -scheme QBI -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath ios/build/dd COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > ios/build/tests.txt 2>&1 \
+    || { echo "測試程式編不過"; grep -E "error: " ios/build/tests.txt | sort -u | head -20 | cut -c1-300; BAD=1; return 1; }
+  READY=1; echo "測試程式編好了 $(date +%T)"
+}
 # 跑 ios/QBITests 裡的一支。$1＝哪一支、$2＝裡面有幾個、$3＝最多等幾個 6 秒。做完之後 xcodebuild 有時候自己不會收掉：再等半分鐘就幫它收
 trial() {
-  local out="ios/build/$1.txt" job t over=0 bad=0 peek=0
-  TEST_RUNNER_SHOTS="$PWD/$OUT" TEST_RUNNER_SITE="$SITE" TEST_RUNNER_CODE="${CODE:-}" xcodebuild test -project ios/Zoare.xcodeproj -scheme QBI -only-testing:"QBITests/$1" -configuration Debug -sdk iphonesimulator \
-    -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO ${LEAN[@]+"${LEAN[@]}"} COMPILER_INDEX_STORE_ENABLE=NO "${SIGN[@]}" > "$out" 2>&1 &
+  local out="ios/build/$1.txt" job t over=0 now
+  ready || { : > "$out"; return 1; }
+  TEST_RUNNER_SHOTS="$PWD/$OUT" TEST_RUNNER_SITE="$SITE" TEST_RUNNER_CODE="${CODE:-}" xcodebuild test-without-building -project ios/Zoare.xcodeproj -scheme QBI -only-testing:"QBITests/$1" -configuration Debug -sdk iphonesimulator \
+    -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath ios/build/dd -parallel-testing-enabled NO ${LEAN[@]+"${LEAN[@]}"} > "$out" 2>&1 &
   job=$!; MOST=0
   for ((t = 0; t < $3 && over < 6; t++)); do
     kill -0 $job 2>/dev/null || break; sleep 6; show 1; grep -q "Executed $2 test" "$out" && over=$((over + 1))
-    local now; now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ && !n { n = $1 } END { print n }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
+    now=$(ps -axo rss=,command= | awk '/ZOARE\.app\/ZOARE/ && !/awk/ && !n { n = $1 } END { print n }'); [ "${now:-0}" -gt $MOST ] && MOST=$now
     # 這台 Mac 自己在忙什麼：一件事很慢的時候，才分得出是 app 慢還是電腦慢
-    echo "$(date +%T) 排隊 $(sysctl -n vm.loadavg | awk '{ print $2 }')：$(ps -Aceo pcpu=,comm= -r | awk 'NR <= 5 && $1 > 8 { p = $1; $1 = ""; printf "%s %d%%、", substr($0, 2), p }')" >> "ios/build/$1-busy.txt"
-    # 剛剛有一步沒照預期：看 app 那一秒在忙什麼（最多看三次）
-    now=$(grep -c "✗" "$out"); [ "${now:-0}" -gt $bad ] && [ $peek -lt 3 ] && { bad=$now peek=$((peek + 1)); sample "$(pgrep -x ZOARE | head -1)" 1 5 -mayDie -file "ios/build/peek-$peek.txt" >/dev/null 2>&1; }
+    echo "$(date +%T) 排隊 $(sysctl -n vm.loadavg | awk '{ print $2 }')、借硬碟當記憶體 $(sysctl -n vm.swapusage | awk '{ print $6 }')：$(ps -Aceo pcpu=,comm= -r | awk 'NR <= 5 && $1 > 8 { p = $1; $1 = ""; printf "%s %d%%、", substr($0, 2), p }')" >> "ios/build/$1-busy.txt"
   done
   kill $job 2>/dev/null && { [ $over -gt 0 ] && echo "都做完了，xcodebuild 沒有自己收掉，幫它收" || echo "花太久，先停：$1"; }
 }
@@ -166,6 +191,21 @@ calm() {
   for ((t = 0; t < 36; t++)); do now=$(sysctl -n vm.loadavg | awk '{ print int($2) }'); [ "$now" -le $most ] && break; sleep 10; done
   echo "連線：等這台 Mac 靜下來，$((t * 10)) 秒，排隊 ${now} 個（${most} 個以下就開始）"
 }
+# 開機之前寫的那份「不要開」的名單有沒有用上。沒用上的話，開好了再一次一批關掉
+hush() {
+  local off root f some; off=$(offs)
+  if [ "$off" -lt 100 ]; then
+    root="$(node -e 'const { execFileSync: x } = require("child_process"), j = (a) => JSON.parse(x("xcrun", ["simctl", "list", a, "-j"], { maxBuffer: 1e8 }));
+      const at = Object.entries(j("devices").devices).find(([, d]) => d.some((y) => y.udid === process.argv[1]))?.[0]; console.log(j("runtimes").runtimes.find((r) => r.identifier === at)?.runtimeRoot || "");' "$SIM")"
+    echo "連線：開機前的名單只用上 ${off} 個，開好了再關：${root}"
+    for f in LaunchDaemons LaunchAgents; do
+      quiet | while IFS= read -r some; do [ -f "$root/System/Library/$f/com.apple.$some.plist" ] && echo "$root/System/Library/$f/com.apple.$some.plist"; done | tr '\n' '\0' | xargs -0 -n 60 xcrun simctl spawn "$SIM" launchctl unload -w 2>&1 | head -3 | cut -c1-200
+    done
+    off=$(offs)
+  fi
+  echo "連線：用不到的背景程式關了 ${off} 個，還在跑的 $(xcrun simctl spawn "$SIM" launchctl list 2>/dev/null </dev/null | awk '$1 ~ /^[0-9]+$/' | wc -l | tr -d ' ') 個 $(date +%T)"
+}
+offs() { xcrun simctl spawn "$SIM" launchctl print-disabled system 2>/dev/null </dev/null | grep -cE '=> (disabled|true)'; }
 # 小工具真的放到桌面上。桌面的樣子每一版 iPhone 都不同，找不到按鈕不算整份失敗，但會寫出來
 home() {
   taiwan
@@ -196,16 +236,23 @@ live() {
   taiwan
   xcrun simctl keychain "$SIM" add-root-cert "$d/ca.pem"; xcrun simctl spawn "$SIM" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true </dev/null
   xcrun simctl uninstall "$SIM" tw.zoare.mall 2>/dev/null; xcrun simctl install "$SIM" "$built/ZOARE.app"
-  calm
+  hush; ready; calm
   trial LiveRun 1 240
   grep -E "連線：|\*\* TEST|with [0-9]+ failure" ios/build/LiveRun.txt | grep -v "連線：畫面上 " | cut -c1-300 | head -400
   echo "沒照預期的時候，畫面上有："; grep -E "連線：(✗|畫面上 )" ios/build/LiveRun.txt | cut -c1-200 | head -300
-  passed ios/build/LiveRun.txt 1 || { echo "連線：這一趟沒有走完"; BAD=1; }
-  for t in 1 2 3; do [ -f "ios/build/peek-$t.txt" ] && { echo "第 $t 次沒照預期的時候，app 的畫面那條線在做："; awk '/com.apple.main-thread/ { on = 1 } on && n < 40 { print; n++ }' "ios/build/peek-$t.txt" | sed -E 's/  \(in [^)]*\).*$//' | cut -c1-170; }; done
+  passed ios/build/LiveRun.txt 1 || { echo "連線：這一趟沒有走完"; BAD=1; why; }
   echo "商城最多用掉 $((MOST / 1024)) MB 記憶體"
   echo "這台 Mac 那時候在忙的（每 6 秒看一次）："; sed 's/、$//; s/^/  /' ios/build/LiveRun-busy.txt 2>/dev/null | cut -c1-170 | head -110
   echo "伺服器這邊看到的："; curl -s --max-time 20 --cacert "$d/ca.pem" "$SITE/__log"; grep -v "開好了" "$d/server.txt" | head -20 | cut -c1-300
   WEB=$web SITE=""
+}
+# 沒走完的時候：測試工具自己說了什麼；第一次沒照預期的那一分鐘，模擬手機裡管手指、管畫面的那幾支說了什麼
+why() {
+  local at s; echo "測試工具自己說的："; grep -E "error: " ios/build/LiveRun.txt | grep -v " : failed - " | sed -E 's/^.*error: //' | cut -c1-260 | uniq -c | head -30
+  at=$(grep -m1 "連線：✗" ios/build/LiveRun.txt | grep -oE "[0-9]{2}:[0-9]{2}:[0-9]{2}" | tail -1); [ -n "$at" ] || return 0
+  s=$(date -j -f "%Y-%m-%d %H:%M:%S" "$(date +%F) $at" +%s 2>/dev/null) || return 0
+  echo "第一次沒照預期（${at}）前一分半，模擬手機自己的紀錄："
+  xcrun simctl spawn "$SIM" log show --style compact --start "$(date -j -r $((s - 90)) '+%F %T')" --end "$(date -j -r $((s + 5)) '+%F %T')" --predicate '(process == "backboardd" OR process == "testmanagerd" OR process == "SpringBoard") AND (messageType >= 16 OR eventMessage CONTAINS[c] "touch" OR eventMessage CONTAINS[c] "digitizer" OR eventMessage CONTAINS[c] "synthesi" OR eventMessage CONTAINS[c] "watchdog")' 2>/dev/null </dev/null | cut -c1-240 | tail -90
 }
 WEB=""
 # 最小支的 iPhone：登入頁的三顆按鈕、下面的小字放得下嗎。放最後做，先把大的那支關掉：雲端的 Mac 同時開兩支會忙不過來
@@ -238,6 +285,7 @@ echo "規則說有問題的："; grep -E " (E|F) " "$LOG" | sed -E 's/^.*(E|F) +
 echo "打開花多久（毫秒，中間那次／最慢那次）："
 for w in 規則載好 資料好了 進來了 可以拍了; do grep "\] ${w} " "$LOG" | awk '{ print $NF }' | sort -n | awk -v w="$w" '{ a[NR] = $1 } END { if (NR) print "  " w, a[int((NR + 1) / 2)] "／" a[NR], "（" NR " 次）" }'; done
 grep -q "卡在：" "$LOG" && { echo "按了沒反應的時候，app 說："; grep "卡在：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:]+)[^ ]* .*卡在：/  \1  /' | cut -c1-260 | head -160; }
+grep -q "手指：" "$LOG" && { echo "app 收到的手指，一共 $(grep -c "手指：按下" "$LOG") 次，最後幾次："; grep "手指：" "$LOG" | tail -40 | sed -E 's/^[^ ]+ ([0-9:.]+) .*手指：/\1 /; s/ [0-9]+MB [0-9]+$//' | cut -c1-60 | tr '\n' '|'; echo; }
 echo "比較慢的（一件一件，照時間）："
 grep "慢：" "$LOG" | sed -E 's/^[^ ]+ ([0-9:.]+) .*慢：/  \1  /' | cut -c1-160 | head -150
 echo "每一頁問了大腦幾次："; grep -o "問了：[a-zA-Z]*" "$LOG" | sort | uniq -c | sort -rn | head -40 | awk '{ printf "%s %s　", $2, $1 } END { print "" }'

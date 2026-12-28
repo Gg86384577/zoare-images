@@ -124,7 +124,7 @@ fun Modifier.sheet(color: Color, up: Boolean, end: Boolean) = drawBehind {
     fun put(w: Want) { set(w); toTop() }
     Rises { shy.show(); if (still) list.scrollToItem(0) else list.animateScrollToItem(0) }
     /** 換一區：字從旁邊推進來，紙換一種顏色 */
-    fun line(id: String) { if (id == m.line) return; zone = id; shy.show(); scope.launch { list.scrollToItem(0) }; shell.run("line", argsOf("line" to id)) }
+    fun line(id: String) { keys.clearFocus(); if (id == m.line) return; zone = id; shy.show(); scope.launch { list.scrollToItem(0) }; shell.run("line", argsOf("line" to id)) }
     val slide = remember { Animatable(0f) }; val was = remember { arrayOf(m.line) }
     LaunchedEffect(m.line) { if (was[0] != m.line) { val ids = m.lines.map { it.id }; val side = if (ids.indexOf(m.line) > ids.indexOf(was[0])) 1f else -1f; was[0] = m.line; if (!still) { slide.snapTo(side); slide.animateTo(0f, tween(360, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) } } }
     val slid = Modifier.graphicsLayer { translationX = slide.value * 44.dp.toPx(); alpha = 1f - kotlin.math.abs(slide.value) }

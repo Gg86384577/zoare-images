@@ -22,7 +22,7 @@ import XCTest
         await order("women", "女裝批發", pick: look)
         await order("daigou", "各國代購", name: "毛絨鑰匙圈", broken: true, pick: proxy)
         mine()
-        for way in ["new", "old", "calm"] { turns(way) }
+        turns()
         guard again() else { return }
         await broken()
         goodbye()
@@ -185,22 +185,17 @@ import XCTest
         slide(); slide(); pause(0.5); snap("me-2")
         tab("我的商城"); pause(1.5); snap("mall")
     }
-    /// 從商品頁按「去看看」到購物車、再回來，連著六次：有一次走到這裡，整個畫面停住，按什麼都沒反應。
-    /// way＝收分頁列的寫法（app 的 -turns）：new 現在的｜old 上一版的｜calm 現在的，再加上分頁列不要自己攤開
-    private func turns(_ way: String) {
-        app.terminate()
-        app.launchArguments = Self.taiwan + ["-toast", "20000", "-turns", way]
-        app.launch()
-        guard home(40) else { _ = lost("換分頁（\(way)）：沒有打開"); return }
+    /// 從商品頁按「去看看」到購物車、再回來，連著六次。有兩趟走到這裡，之後按什麼都沒反應：是模擬手機收不到手指（app 重開也一樣），所以多走幾次，看它還會不會
+    private func turns() {
         var ok = 0
         for i in 1...6 {
-            guard tab("逛逛"), let c = card() else { _ = lost("換分頁（\(way)）第 \(i) 次：逛逛沒有商品"); break }
+            guard tab("逛逛"), tap("IP批發"), let c = card() else { _ = lost("來回第 \(i) 次：逛逛沒有商品"); break }
             c.tap(); pause(1.5)
             guard tap("加入", on: true), tap("去看看", most: 10) else { break }
-            guard see("訂購單", 8) else { _ = lost("換分頁（\(way)）第 \(i) 次：按了「去看看」，沒有到購物車"); break }
+            guard see("訂購單", 8) else { _ = lost("來回第 \(i) 次：按了「去看看」，沒有到購物車"); break }
             ok += 1
         }
-        say("換分頁（\(way)）：六次裡面到了 \(ok) 次")
+        say("商品頁和購物車來回：六次裡面到了 \(ok) 次")
     }
     /// 整個關掉再打開：不用再登入，單都還在
     private func again() -> Bool {
@@ -357,8 +352,9 @@ import XCTest
     private func words(_ some: [String]) -> [String] {
         app.staticTexts.allElementsBoundByIndex.map(\.label).filter { t in some.contains { t.contains($0) } }.map { String($0.prefix(80)) }
     }
-    private func say(_ s: String) { print("連線：\(s)") }
-    private func lap(_ s: String) { say("\(s)，\(Int(Date().timeIntervalSince(since) * 1000)) 毫秒（\(Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().second()))）") }
+    /// 每一句後面都寫幾點幾分幾秒：對得上那台 Mac、模擬手機自己的紀錄
+    private func say(_ s: String) { print("連線：\(s)　\(Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().second()))") }
+    private func lap(_ s: String) { say("\(s)，\(Int(Date().timeIntervalSince(since) * 1000)) 毫秒") }
     /// 沒有照預期：算沒過，把畫面和上面有什麼都留下來，下次才知道要改哪裡
     private func lost(_ why: String) -> Bool {
         XCTFail(why); say("✗ \(why)")
@@ -371,7 +367,7 @@ import XCTest
             let n = l[from.upperBound..<to.lowerBound].split(whereSeparator: { "{}, ".contains($0) }).compactMap { Double($0) }
             return n.count == 4 && n[1] < tall && n[1] + n[3] > 0
         }
-        for l in on.prefix(70) { say("畫面上 " + l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #", 0x[0-9a-f]+"#, with: "", options: .regularExpression).prefix(150)) }
+        for l in on.prefix(70) { print("連線：畫面上 " + l.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #", 0x[0-9a-f]+"#, with: "", options: .regularExpression).prefix(150)) }
         return false
     }
     private func snap(_ name: String) {

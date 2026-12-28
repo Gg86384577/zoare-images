@@ -44,11 +44,7 @@ enum Pages {
     }
     /// 疊上去的頁：下面那排分頁先收起來（跟網頁版一樣），最下面留給那一頁自己的按鈕
     @MainActor @ViewBuilder static func page(_ r: Route) -> some View {
-        #if DEBUG
-        if Launch.value("-turns") == "old" { body(r).modifier(OldTabs()) } else { body(r).toolbar(.hidden, for: .tabBar) }
-        #else
         body(r).toolbar(.hidden, for: .tabBar)
-        #endif
     }
     @MainActor @ViewBuilder private static func body(_ r: Route) -> some View {
         let id = r.params["id"]?.string ?? ""
@@ -78,15 +74,3 @@ enum Pages {
         }
     }
 }
-
-#if DEBUG
-/// 上一版收分頁列的寫法，只給「換分頁」的檢查用（LiveRun 的 turns）：看畫面停住是不是它造成的
-private struct OldTabs: ViewModifier {
-    @Environment(Shell.self) private var shell
-    @State private var again = false
-    func body(content: Content) -> some View {
-        content.toolbar(again ? .visible : .hidden, for: .tabBar)
-            .onChange(of: shell.badges["mall"] == Shell.hidden) { again = true; Task { try? await Task.sleep(for: .milliseconds(80)); again = false } }
-    }
-}
-#endif

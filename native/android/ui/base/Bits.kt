@@ -85,7 +85,7 @@ fun Modifier.digits(size: Number) = slot(size.toFloat() * 0.8f)
 fun Modifier.slot(tall: Float) = layout { m, c -> val p = m.measure(c.copy(minHeight = 0, maxHeight = Constraints.Infinity));          // 字本來比較高：外面那一格再矮也整個畫出來，不會被切掉
     val h = (tall.sp.toPx()).toInt(); layout(p.width, h) { p.place(0, (h - p.height) / 2) } }
 /** 一句話只在逗號、句號後面換行。大腦給的字它自己會做（phrase），這是寫在手機裡的固定句子用的 */
-fun glue(s: String) = buildString { var open = false; for (c in s) { val stop = c in "，。、；： "; if (open && !stop) append('\u2060'); append(c); open = !stop } }
+fun glue(s: String) = buildString { var open = false; for (c in s) { val stop = c in "，。、；：！？…～ \n"; if (open && !stop) append('\u2060'); append(c); open = !stop } }
 /** 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的 */
 fun bare(s: String) = s.replace("\u2060", "").replace("\u200b", "").replace('\u00a0', ' ')
 /** 標題：旁白會說「標題」 */

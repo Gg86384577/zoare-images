@@ -12,10 +12,10 @@ import SwiftUI
 
 /// 大腦在字裡放的「這裡不要換行」記號拿掉：唸給看不到畫面的人聽的、測試找字用的
 func bare(_ s: String) -> String { s.filter { $0 != "\u{2060}" && $0 != "\u{200b}" }.replacingOccurrences(of: "\u{00a0}", with: " ") }
-/// 一句話只在逗號、句號後面換行。大腦給的字它自己會做（phrase），這是寫在手機裡的固定句子用的
+/// 一句話只在標點、空格後面換行。大腦給的字它自己會做（phrase），這是寫在手機裡的固定句子、店家自己寫的介紹和公告用的
 func glue(_ s: String) -> String {
     var out = "", open = false
-    for c in s { let stop = "，。、；： ".contains(c); if open, !stop { out += "\u{2060}" }; out.append(c); open = !stop }
+    for c in s { let stop = "，。、；：！？…～ \n".contains(c); if open, !stop { out += "\u{2060}" }; out.append(c); open = !stop }
     return out
 }
 /// 大腦給的一段字：「3–4 週」中間不斷行，旁白念的是沒有記號的那一份

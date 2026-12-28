@@ -123,7 +123,7 @@ fun stickerSize(g: Goods, sk: Skin, kind: Lay, star: Boolean = false): Dp = if (
         return
     }
     val list = kind == Lay.LIST; val big = kind == Lay.BIG && sk.id == "market"; val mini = sk.id == "mini"
-    if (sk.id == "mag" && !star && !shut) return Row(hit.heightIn(min = 44.dp).lineTop(Ink), if (list) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) { T(label, plain(if (list) 14 else 15), Ink, Modifier.clearAndSetSemantics {}, max = 1); if (!list) Ico("arrow-r", 15, Ink, bold = true) }
+    if (sk.id == "mag" && !star && !shut) return Row(hit.heightIn(min = 44.dp).lineTop(Ink), if (list) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) { T(label, plain(if (list) 14 else 15), Ink, Modifier.clearAndSetSemantics {}, max = 1); if (!list) Ico("arrow-r", 15, Ink, line = 1.8f) }
     val shape = if (mini) RoundedCornerShape(14.dp) else RectangleShape; val ink = if (shut) Skin.OFFINK else if (ask) (if (star) sk.cInk else sk.ink) else if (mini) Ink else if (star) sk.c else sk.fillInk
     val fill = if (shut) (if (mini) Skin.MIST else Skin.OFF) else if (ask) Color.Transparent else if (mini) sk.pale else if (star) sk.cInk else sk.fill
     Box(hit.heightIn(min = if (star || big) 50.dp else 44.dp).widthIn(min = if (star) 104.dp else 0.dp).background(fill, shape).then(if (ask) Modifier.border(if (mini) 1.dp else 1.5.dp, if (mini) Hair2 else if (star) sk.cInk else sk.ink, shape) else Modifier).padding(horizontal = if (list) 4.dp else 12.dp), Alignment.Center) {

@@ -92,6 +92,9 @@ def stylistic(f, tag, swap):
     now = sorted([*was, one], key=lambda r: r.FeatureTag)          # 照字母排：有的系統會檢查
     at = {id(r): i for i, r in enumerate(now)}
     for s in t.ScriptList.ScriptRecord:
+        if not s.Script.DefaultLangSys:          # 有的字型留了漢字、英文的位置，裡面卻是空的。標點跟在漢字、數字後面的時候會到那裡找，所以也要放
+            d = s.Script.DefaultLangSys = ot.DefaultLangSys()
+            d.LookupOrder, d.ReqFeatureIndex, d.FeatureIndex, d.FeatureCount = None, 0xFFFF, [], 0
         for lang in [s.Script.DefaultLangSys, *(x.LangSys for x in s.Script.LangSysRecord)]:
             if lang:
                 lang.FeatureIndex = sorted([*(at[id(was[i])] for i in lang.FeatureIndex), at[id(one)]])

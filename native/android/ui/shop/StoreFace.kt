@@ -69,7 +69,7 @@ private class Rack(val s: Store, val sk: Skin, wide: Dp, val taps: ShopTaps?, va
         at[p.id] = bits.size; add("gap/${p.id}") { Spacer(Modifier.height(gap(p.id))) }
         val text = p.text ?: ""
         when (p.id) {
-            "notice" -> add("notice") { Notice(this, text) }
+            "notice" -> add("notice") { Notice(this, glue(text)) }
             "pick" -> { if (!cute) add("title/pick") { Heading(this, p) }; rail(p.groups?.firstOrNull()?.cards ?: emptyList()) }
             "cats" -> add("cats") { Cats(this, p) }
             "all" -> {
