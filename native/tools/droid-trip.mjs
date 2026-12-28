@@ -3,13 +3,15 @@
 // 裝的是縮過的那一版（build.gradle.kts 的 trial），伺服器是 tools/live.mjs。同樣的流程不開手機也走得到（android/look/src/WalkLive.kt）；這裡看的是手機自己的東西：
 // 網路、存資料、瀏覽器登入、鍵盤、分享，還有縮過之後會不會少了什麼。
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import { request } from "node:https";
 
 const [APP, SITE, OUT, CA, APK] = process.argv.slice(2), MAIN = `${APP}/tw.zoare.mall.MainActivity`;
 const adb = (...a) => spawnSync("adb", a, { encoding: "utf8", maxBuffer: 1 << 28, timeout: a[0] === "install" ? 180000 : 60000 }).stdout || "",          // 有時間上限：模擬器死掉的時候 adb 會一直等
    sh = (cmd) => adb("shell", cmd).replace(/\r/g, "");
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), say = (t) => console.log(t);
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** 一句一句印，印完才往下走。用 console.log 的話，這裡從頭忙到尾，字會一直排隊；最後一結束，還沒印的（剛好就是哪裡沒過）全部不見 */
+const say = (t) => { const b = Buffer.from(t + "\n"); for (let at = 0; at < b.length;) try { at += writeSync(1, b, at); } catch (e) { if (e.code !== "EAGAIN") throw e; sleep(20); } };
 const poke = (path) => new Promise((done, no) => request(SITE + path, { ca: readFileSync(CA) }, (r) => { let s = ""; r.on("data", (x) => { s += x; }).on("end", () => done(s)); }).on("error", no).end());
 const [W, H] = sh("wm size").match(/(\d+)x(\d+)/g).at(-1).split("x").map(Number);
 const bad = [], lost = (t) => { say(`✗ ${t}`); bad.push(t); };
