@@ -87,13 +87,13 @@ private val SLAP = CubicBezierEasing(0.2f, 1.5f, 0.35f, 1f)
     LaunchedEffect(at) { if (was[0] != at) { was[0] = at; if (!still) { fresh.snapTo(0f); fresh.animateTo(1f, tween(300, easing = LinearEasing)) } } }; Tick(at)
     V(if (sk != null) 7 else 12, Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth().then(watch).clip(RoundedCornerShape(Round.tile)).background(Paper).border(1.dp, Hair, RoundedCornerShape(Round.tile))) {
-            val want = remember(b, ref, maxWidth) { SizePlan(b, ref, maxWidth.value) }
+            val want = remember(b, ref, maxWidth) { SizePlan(b, ref, maxWidth.value + if (sk != null) 4 else 0) }
             // 換一樣來比：大小、位置慢慢變過去，不是跳過去
             val how = if (still) snap<Float>() else tween<Float>(420, easing = OUT)
             val x0 by animateFloatAsState(want.x0, how, label = "x0"); val ow by animateFloatAsState(want.ow, how, label = "ow"); val oh by animateFloatAsState(want.oh, how, label = "oh"); val base by animateFloatAsState(want.base, how, label = "base"); val tall by animateFloatAsState(want.height, how, label = "tall")
             Box(Modifier.fillMaxWidth().height(tall.dp).clearAndSetSemantics { contentDescription = "比大小：旁邊是${ref.name}，${ref.note}。方格 1 格是 ${want.cell.toInt()} 公分。" }) {
                 Canvas(Modifier.matchParentSize()) { squares(want.cell * want.scale, want.major * want.scale, x0, base) }
-                T(narrow("1 格＝${want.cell.toInt()} 公分"), slim(12).copy(lineHeight = 15.6.sp, letterSpacing = 0.02.em), mod = Modifier.padding(10.dp).background(Shelf, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp).slot(15.6f), max = 1)
+                T(narrow("1 格＝${want.cell.toInt()} 公分"), slim(12).copy(lineHeight = 15.6.sp, letterSpacing = 0.02.em), mod = Modifier.padding(10.dp).background(if (sk != null) Ink.copy(alpha = 0.055f) else Shelf, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 3.dp).slot(15.6f), max = 1)
                 Canvas(Modifier.matchParentSize()) {
                     fun p(x: Float, y: Float) = Offset(x.dp.toPx(), y.dp.toPx())
                     val y = p(0f, base).y
@@ -107,7 +107,7 @@ private val SLAP = CubicBezierEasing(0.2f, 1.5f, 0.35f, 1f)
                     .then(if (b.boxed) Modifier.background(Paper).drawBehind { val d = 0.25.dp.toPx(); drawRect(Ink, Offset(d, d), Size(size.width - d * 2, size.height - d * 2), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5.dp.toPx(), 3.dp.toPx())))) }.then(if (b.bare) Modifier else Modifier.padding((ow.coerceAtLeast(0f) * 0.08f).dp, (oh.coerceAtLeast(0f) * 0.08f).dp)) else Modifier)) { if (b.bare) Canvas(Modifier.matchParentSize()) { slants() } else Pic(b.shot, 260.dp, shadow = !b.boxed, mod = Modifier.fillMaxSize()) }
             }
         }
-        if (sk != null) H(8, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", plain(14), sk.ink, Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); for (r in b.refs) StoreCat(r.name, r.id == ref.id, sk, panel = true) { at = r.id } }
+        if (sk != null) H(8, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", plain(14), sk.ink, Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); b.refs.forEachIndexed { i, r -> StoreCat(r.name, r.id == ref.id, sk, i + 1, panel = true) { at = r.id } } }
         else H(6, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) { T("比大小", fine(12, 14.4).bold, mod = Modifier.padding(end = 4.dp).clearAndSetSemantics {}, max = 1); for (r in b.refs) Chip(r.name, r.id == ref.id) { at = r.id } }
     }
 }

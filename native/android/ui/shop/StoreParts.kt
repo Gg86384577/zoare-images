@@ -66,6 +66,8 @@ fun plain(size: Number, weight: FontWeight = FontWeight.Bold, more: Number = 0) 
     fun of(vararg ids: String) = id in ids
     /** 內文：小誌是圓手寫，黑板是楷書，其他用手機本來的字 */
     fun word(size: Number, weight: FontWeight = FontWeight.Medium, more: Number = 0): TextStyle = if (cute) cut("round", size, more) else if (menu) cut("kai", size, more) else plain(size, weight, more)
+    /** 面板裡的選項：款式、取貨方式 */
+    fun pick() = when (id) { "mag" -> cut("ming", 19); "menu" -> cut("kai", 17); "market" -> plain(15, FontWeight.ExtraBold); else -> word(15, FontWeight.Bold) }
     companion object { val CREAM = hex("#f7f3e9"); val MIST = hex("#f4f4f3"); val OFF = hex("#dcd8cf"); val OFFINK = hex("#4a4540") }
 }
 
@@ -77,8 +79,6 @@ private fun Modifier.through(filter: ColorFilter, alpha: Float = 1f) = drawWithC
 fun Modifier.faint(on: Boolean, alpha: Float = 0.7f, gray: Float = 1f) = if (on) through(ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1 - gray) }), alpha) else this
 /** 沒貨、休息中的商品 */
 fun Modifier.faded(on: Boolean) = faint(on, 0.55f)
-/** 白底的照片放在灰底上：白的地方變成那個灰 */
-fun Modifier.sunk() = through(ColorFilter.tint(Shelf, BlendMode.Modulate))
 /** 貼在紙上的東西旁邊那一圈軟軟的影子（方的、圓的） */
 fun Modifier.lifted(shape: Shape = RectangleShape, dark: Float = 0.4f) = drawWithCache {
     val o = shape.createOutline(size, layoutDirection, this); val w = 1.dp.toPx()

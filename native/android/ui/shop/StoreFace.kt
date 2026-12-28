@@ -218,7 +218,9 @@ private fun Modifier.cell(sk: Skin, first: Boolean, edge: Boolean) = padding(sta
 @Composable fun StoreCat(text: String, on: Boolean, sk: Skin, i: Int = 0, panel: Boolean = false, taps: ShopTaps? = null, run: () -> Unit) {
     val hit = (if (taps == null && !panel) Modifier else Modifier.press(role = if (panel) Role.RadioButton else Role.Tab, run = run)).semantics { selected = on }.heightIn(min = 44.dp).widthIn(min = if (sk.id == "mag" && !panel) 44.dp else 52.dp); if (panel) Tick(on)
     @Composable fun one(style: androidx.compose.ui.text.TextStyle, ink: Color, mod: Modifier, pad: Dp = 15.dp) = Box(mod.padding(horizontal = pad), Alignment.Center) { T(text, style, ink, max = 1) }
-    if (panel && sk.id != "mini") return one(sk.word(15, FontWeight.Bold), if (on) (if (sk.id == "cute") sk.c else sk.bg) else sk.ink, hit.background(if (on) sk.ink else Color.Transparent).border(1.5.dp, sk.ink))
+    if (panel && sk.id != "mini") { val ink = if (on) sk.sheet else sk.ink; val box = (if (sk.id == "cute" && i % 2 == 1) hit.rotate(1f) else hit).background(if (on) sk.ink else Color.Transparent).border(1.5.dp, sk.ink)
+        return if (sk.id == "mag") one(sk.pick(), ink, if (on) box.lineBottom(sk.c2W, 4.dp) else box, 8.dp) else one(sk.pick(), ink, box)
+    }
     when (sk.id) {
         "mag" -> one(cut("ming", 19), Ink, if (on) hit.lineBottom(sk.c2W, 4.dp) else hit, 2.dp)
         "mini" -> one(plain(14, if (on) FontWeight.Bold else FontWeight.Medium), if (on) Paper else Ink, hit.background(if (on) Ink else sk.slip, CircleShape), 17.dp)

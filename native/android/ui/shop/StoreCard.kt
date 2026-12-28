@@ -94,7 +94,8 @@ internal fun tied(s: String) = if (s.length > 2 && s.last().code > 0x2e80) s.dro
                 Box(Modifier.fillMaxSize().padding(w * k, h * k)) { val e = g.edge; if (e != null) CutEdge(e, Modifier.fillMaxSize()); Pic(g.shot, big, shadow = sk.id == "mag" && !tiny, mod = Modifier.fillMaxSize()) }
             } else if (sk.id == "cute") Box(Modifier.size(w * if (g.wear) 0.74f else 0.9f, h * if (g.wear) 0.96f else 0.9f).rotate(if (i % 2 == 0) -2f else 1.6f).lifted().background(Paper).padding(6.dp)) { Pic(g.shot, big, shadow = false, mod = Modifier.fillMaxSize()) }          // 一張洗出來的相片，貼得有一點歪
             else if (menu) Box(Modifier.fillMaxSize().background(Skin.CREAM).padding(4.dp)) { Pic(g.shot, big, shadow = false, mod = Modifier.fillMaxSize()) }
-            else Pic(g.shot, big, shadow = false, mod = Modifier.fillMaxSize().then(if (mini) Modifier.sunk() else Modifier))
+            else if (mini) Pic(g.shot, big, shadow = false, wash = Shelf, mod = Modifier.fillMaxSize().background(if (panel) Ink.copy(alpha = 0.055f) else Shelf), curve = if (small) 16.dp else 20.dp)
+            else Pic(g.shot, big, shadow = false, mod = Modifier.fillMaxSize())
         }
         if (!small && !mini) StoreTag(g.from, if (menu) Skin.CREAM else Ink, if (menu) Ink else Paper, Modifier.offset(-out, -out))
         if (g.few.isNotEmpty() && !panel) {          // 商品介紹裡，剩幾件寫在下面的字裡

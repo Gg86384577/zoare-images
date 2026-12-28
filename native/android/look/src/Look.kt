@@ -5,6 +5,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
@@ -94,7 +95,7 @@ private fun draw(s: Shot0, to: File) {
         val shell = Shell(desk, scope, TABS.map { it.first }, false) { hear -> Brain(desk, null, true, hear) }; val pics = Pics(desk, shell::picture)
         if (s.has("-signed")) { shell.brain.boot(argsOf("start" to "")); shell.act("demoLogin", argsOf("way" to "line")) }
         s.of("-way")?.let { shell.brain.boot(argsOf("start" to "")); shell.act("demoLogin", argsOf("way" to it)) }
-        val tables = if (System.getProperty("map") != null) HashSet<androidx.compose.runtime.tooling.CompositionData>() else null          // 要量尺寸才記（Ruler.kt）
+        val tables = if (System.getProperty("map") != null || s.has("-tap")) HashSet<androidx.compose.runtime.tooling.CompositionData>() else null          // 要量尺寸才記（Ruler.kt）
         val scene = ImageComposeScene((W * K).toInt(), (H * K).toInt(), Density(K), coroutineContext = hand) { if (tables != null) Ruled(tables) { App(shell, pics, Edges(47.dp, 24.dp), still = true) } else App(shell, pics, Edges(47.dp, 24.dp), still = true) }
         var t = 0L
         /** 讓畫面過 ms 毫秒（每一格 16 毫秒），中間大腦、圖片在背景跑 */
@@ -113,9 +114,19 @@ private fun draw(s: Shot0, to: File) {
             }
             (s.of("-open") ?: s.of("-step")?.let { "step:$it" })?.let { settle(); shell.panel = it }; s.of("-merge")?.let { shell.merge = json.decodeFromString<JoinStep.Merge>(it) }
             shell.toast = null; settle()
+            // 先按幾下再畫：↓＝往下滑一個畫面，其他的是畫面上的字（好幾個一樣的按最下面那個）
+            for (w in s.of("-tap")?.split(",") ?: emptyList()) {
+                if (w == "↓") scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K * LOW), scrollDelta = Offset(0f, 30f))
+                else {
+                    val (x, y, a, b) = Regex("""x(-?[\d.]+) y(-?[\d.]+) ([\d.]+)×([\d.]+)""").find(measure(tables!!, K, 0f).lastOrNull { "「$w" in it } ?: error("畫面上沒有「$w」"))!!.destructured
+                    val at = Offset((x.toFloat() + a.toFloat() / 2) * K, (y.toFloat() + b.toFloat() / 2) * K)
+                    scene.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch); run(48).close(); scene.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch)
+                }
+                settle()
+            }
         }
         fun save(im: Image, n: Int) { File(to, "${s.name}${if (n > 1) "-$n" else ""}.png").writeBytes(im.encodeToData(EncodedImageFormat.PNG)!!.bytes); im.close() }
-        save(run(60), 1); if (tables != null) File(to, "${s.name}.txt").writeText(measure(tables, K, 47f).joinToString("\n"))
+        save(run(60), 1); if (System.getProperty("map") != null && tables != null) File(to, "${s.name}.txt").writeText(measure(tables, K, 47f).joinToString("\n"))
         for (n in 2..(s.more.removePrefix("x").toIntOrNull() ?: 1)) {
             // 跟 iPhone 一樣：往下滑差不多一個畫面
             scene.sendPointerEvent(PointerEventType.Scroll, Offset(W * K / 2, H * K * LOW), scrollDelta = Offset(0f, 30f)); settle(); save(run(60), n)

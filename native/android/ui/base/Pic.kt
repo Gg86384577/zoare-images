@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -97,8 +100,8 @@ val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
 
 /** 一張商品照。去了背的直接壓在底色上、有一點影子；沒去背的整張放，不切掉任何一邊。
  *  size：大概會畫多大（只決定要縮到多少，不決定排版）；fill＝沒去背的照片填滿格子（會切到邊）；low＝貼著格子的下緣站著；deep＝影子多深；gray＝黑白的（已經收單的）；
- *  wash＝放在格子裡、沒去背的照片：乘上格子的底色，白底就融進格子，看不到一塊白 */
-@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, wash: Color? = null, mod: Modifier = Modifier) {
+ *  wash＝放在格子裡、沒去背的照片：乘上格子的底色，白底就融進格子，看不到一塊白；curve＝照片自己的圓角 */
+@Composable fun Pic(shot: Shot, size: Dp = 200.dp, shadow: Boolean = true, fill: Boolean = false, low: Boolean = false, deep: Float = 0.17f, gray: Boolean = false, wash: Color? = null, mod: Modifier = Modifier, curve: Dp = 0.dp) {
     val pics = LocalPics.current; val px = pics.fit(with(LocalDensity.current) { size.roundToPx() })
     var im by remember(shot.src, px) { mutableStateOf(pics.ready(shot.src, px)) }; var failed by remember(shot.src) { mutableStateOf(false) }; val seen = remember(shot.src, px) { Animatable(if (im == null) 0f else 1f) }
     LaunchedEffect(shot.src, px) { if (im == null) { im = pics.load(shot.src, px); failed = im == null; seen.animateTo(1f, tween(180)) } }
@@ -111,11 +114,16 @@ val LocalPics = staticCompositionLocalOf<Pics> { error("沒有 Pics") }
                 // 影子跟著照片真的畫到的地方（照片是整張放進格子，兩邊可能有空）
                 val k = minOf(this.size.width / one.width, this.size.height / one.height); val w = one.width * k; val h = one.height * k; val e = maxOf(w, h) / 56f * EDGE
                 drawImage(shade, IntOffset.Zero, IntSize(shade.width, shade.height), IntOffset(((this.size.width - w) / 2 - e + maxOf(w, h) * 0.012f).toInt(), ((this.size.height - h) / (if (low) 1 else 2) - e + maxOf(w, h) * 0.035f).toInt()), IntSize((w + e * 2).toInt(), (h + e * 2).toInt()), deep * seen.value, filterQuality = FilterQuality.Low)
-            }).alpha(seen.value), alignment = if (low) Alignment.BottomCenter else Alignment.Center, contentScale = how, filterQuality = FilterQuality.Medium, colorFilter = remember(gray, wash, shot.cut) { tone(gray, wash?.takeIf { !shot.cut }) })
+            }).then(if (curve > 0.dp) Modifier.curved(one, curve) else Modifier).alpha(seen.value), alignment = if (low) Alignment.BottomCenter else Alignment.Center, contentScale = how, filterQuality = FilterQuality.Medium, colorFilter = remember(gray, wash, shot.cut) { tone(gray, wash?.takeIf { !shot.cut }) })
         } else if (failed) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { Ico("image", 22, Ink2); T("圖片準備中", tTiny, Ink2, max = 1) }
     }
 }
 private const val EDGE = 6
+/** 圓角照著照片真的畫到的地方剪（照片整張放進格子，兩邊可能有空） */
+private fun Modifier.curved(one: ImageBitmap, curve: Dp) = drawWithContent {
+    val k = minOf(size.width / one.width, size.height / one.height); val w = one.width * k; val h = one.height * k; val r = curve.toPx(); val x = (size.width - w) / 2; val y = (size.height - h) / 2
+    clipPath(Path().apply { addRoundRect(RoundRect(x, y, x + w, y + h, r, r)) }) { this@drawWithContent.drawContent() }
+}
 private fun tone(gray: Boolean, wash: Color?) = when {
     gray -> ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f); if (wash != null) timesAssign(ColorMatrix().apply { setToScale(wash.red, wash.green, wash.blue, 1f) }) })
     wash != null -> ColorFilter.tint(wash, BlendMode.Multiply)

@@ -65,7 +65,7 @@ import kotlin.math.sin
     }
 }
 /** 一則白底黑框的提醒 */
-@Composable private fun StoreNote(icon: String, text: String, hot: Boolean = false) = Row(Modifier.fillMaxWidth().background(if (hot) LocalShell.current.theme["alt"].soft else Paper, NOTE).border(1.5.dp, Ink, NOTE).padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(9.dp)) { Ico(icon, 19, Ink, line = 1.8f); T(text, plain(12, FontWeight.Medium, 2), Ink, Modifier.weight(1f)) }
+@Composable private fun StoreNote(icon: String, text: String, sk: Skin, hot: Boolean = false) = Row(Modifier.fillMaxWidth().background(if (hot) LocalShell.current.theme["alt"].soft else Paper, NOTE).border(1.5.dp, Ink, NOTE).padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(9.dp)) { Ico(icon, 19, Ink, line = 1.8f); T(text, sk.word(12, more = 2), Ink, Modifier.weight(1f)) }
 private val NOTE = RoundedCornerShape(10.dp)
 /** 店家的 LINE ID＋複製：選物店是一塊淡灰，其他的框起來 */
 @Composable private fun StoreLine(label: String, id: String, sk: Skin) { val shell = LocalShell.current; val mini = sk.id == "mini"; val menu = sk.id == "menu"; val over = if (menu) sk.board else Paper; val ink = if (menu) sk.ink else Ink
@@ -126,9 +126,9 @@ private val FACTS = mapOf("truck" to "truck", "check" to "check", "scale" to "sc
             it.chart?.let { c -> Chart(c, sk) }
         }
         for (k in it.kinds) key(k.label) { V(8, Modifier.shake(e.miss == k.label)) {
-            T(k.label, plain(15), sk.ink, under = e.miss == k.label); Flow { for (o in k.options) StoreCat(o, e.pick(k) == o, sk, panel = true) { e.picked[k.label] = o; e.miss = "" } }
+            T(k.label, sk.word(15, FontWeight.Bold, 2.5), sk.ink, under = e.miss == k.label); Flow { k.options.forEachIndexed { i, o -> StoreCat(o, e.pick(k) == o, sk, i, panel = true) { e.picked[k.label] = o; e.miss = "" } } }
         } }
-        if (!it.out && it.open) H(12, Modifier.fillMaxWidth()) { T("要幾件", plain(15), sk.ink, Modifier.weight(1f)); HowMany(e.qty, it.max, sk) { n -> e.qty = n } }
+        if (!it.out && it.open) H(12, Modifier.fillMaxWidth()) { T("要幾件", sk.word(15, FontWeight.Bold), sk.ink, Modifier.weight(1f)); HowMany(e.qty, it.max, sk) { n -> e.qty = n } }
     }
 }
 /** 要幾件：跟商城其他地方同一種加減 */
@@ -164,25 +164,25 @@ private val FACTS = mapOf("truck" to "truck", "check" to "check", "scale" to "sc
         }
         StoreField("備註（可以不填）", "例：要包裝、晚上才方便取貨", e.note, e, "note", sk, max = 100) { e.note = it }
         T(it.fine, plain(13, FontWeight.Medium, 2.9), sk.ink)
-        StoreNote("eye", if (it.demo) "這是示範，名字和聯絡方式先幫你填了假的。送出後會記成一張示範的單。" else "你正在看自己的店，不會真的送出。客人看到的就是這個畫面。")
-        e.bad?.let { b -> if (b.field.isEmpty()) StoreNote("alert", b.text, hot = true) }
+        StoreNote("eye", if (it.demo) "這是示範，名字和聯絡方式先幫你填了假的。送出後會記成一張示範的單。" else "你正在看自己的店，不會真的送出。客人看到的就是這個畫面。", sk)
+        e.bad?.let { b -> if (b.field.isEmpty()) StoreNote("alert", b.text, sk, hot = true) }
     }
 }
 private fun withPick(name: String, pick: String, n: Int) = "$name${if (pick.isEmpty()) "" else "（$pick）"} × $n"
 private fun freight(fee: Int) = if (fee > 0) nt(fee) else "免運費"
 @Composable private fun WayPick(w: StoreItem.Way, on: Boolean, sk: Skin, run: () -> Unit) {
     val mini = sk.id == "mini"; val shape = RoundedCornerShape(if (mini) 22.dp else 0.dp); val ink = if (on) (if (mini) Paper else sk.sheet) else sk.ink; Tick(on)
-    Column(Modifier.press(role = Role.RadioButton, run = run).semantics(mergeDescendants = true) { selected = on }.heightIn(min = 52.dp).background(if (on) sk.ink else if (mini) sk.slip else Color.Transparent, shape).then(if (mini) Modifier else Modifier.border(1.5.dp, sk.ink, shape)).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) { T(w.name, if (mini) plain(14, if (on) FontWeight.Bold else FontWeight.Medium) else sk.word(15, FontWeight.Bold), ink, max = 1); T(freight(w.fee), plain(12, FontWeight.Medium), ink, max = 1) }
+    Column(Modifier.press(role = Role.RadioButton, run = run).semantics(mergeDescendants = true) { selected = on }.heightIn(min = 52.dp).background(if (on) sk.ink else if (mini) sk.slip else Color.Transparent, shape).then(if (mini) Modifier else Modifier.border(1.5.dp, sk.ink, shape)).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) { T(w.name, if (mini) plain(14, if (on) FontWeight.Bold else FontWeight.Medium) else sk.pick(), ink, max = 1); T(freight(w.fee), sk.word(12), ink, max = 1) }
 }
 /** 一格要填的：白底細框，什麼裝潢都看得清楚。（可以不填）那種小字淡一點 */
 @Composable private fun StoreField(label: String, place: String, text: String, e: BuyForm, id: String, sk: Skin, hint: String? = null, max: Int, keys: KeyboardType = KeyboardType.Text, auto: ContentType? = null, focus: FocusRequester? = null, set: (String) -> Unit) {
-    val oops = e.bad?.field == id; val shape = RoundedCornerShape(10.dp); val how = plain(16, FontWeight.Medium); val hide = LocalFocusManager.current
+    val oops = e.bad?.field == id; val shape = RoundedCornerShape(10.dp); val how = sk.word(16); val hide = LocalFocusManager.current
     V(6, Modifier.shake(oops)) {
         T(buildAnnotatedString { append(label.substringBefore("（")); if ("（" in label) withStyle(SpanStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp)) { append("（" + label.substringAfter("（")) } }, plain(14), sk.ink, Modifier.clearAndSetSemantics {})
         BasicTextField(text, { set(it.take(max)); if (oops) e.bad = null }, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label; if (auto != null) contentType = auto; if (oops) error(e.bad?.text ?: "") }, textStyle = how.copy(color = Ink), singleLine = true, cursorBrush = SolidColor(Ink), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keys, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { hide.clearFocus() })) { inner ->
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Paper, shape).border(if (oops) 2.dp else 1.dp, if (oops) StampRed else Ink.copy(alpha = 0.3f), shape).padding(horizontal = 14.dp), Alignment.CenterStart) { if (text.isEmpty()) T(place, how, Ink2, max = 1); inner() }
         }
-        if (oops) T(e.bad?.text ?: "", plain(13), sk.ink, under = true) else if (hint != null) T(hint, plain(13, FontWeight.Medium, 2), sk.ink2)
+        if (oops) T(e.bad?.text ?: "", plain(13), sk.ink, under = true) else if (hint != null) T(hint, sk.word(13, more = 0.9), sk.ink2)
     }
 }
 @Composable private fun Bill(rows: List<Pair<String, String>>, sum: Int, sk: Skin) = Column(Modifier.fillMaxWidth().border(1.5.dp, sk.ink).padding(horizontal = 16.dp, vertical = 14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
@@ -197,14 +197,14 @@ private fun freight(fee: Int) = if (fee > 0) nt(fee) else "免運費"
         T(e.said, plain(15, FontWeight.Medium, 4), sk.ink)
         Bill(listOf("訂單編號" to o.id, withPick(o.name, o.pick, o.qty) to nt(o.total)) + if (o.how.isEmpty()) emptyList() else listOf(o.how to freight(o.fee)), o.sum, sk)
         T("把這個畫面截圖留著，之後找店家比較方便。", plain(13, FontWeight.Medium), sk.ink); if (it.lineId.isNotEmpty()) StoreLine("店家的 LINE ID", it.lineId, sk)
-        StoreNote("eye", "這是示範：這張單已經記進你的「整理喊單」，回去就看得到客人留的聯絡方式。")
+        StoreNote("eye", "這是示範：這張單已經記進你的「整理喊單」，回去就看得到客人留的聯絡方式。", sk)
     } }
 }
 @Composable private fun BuyAsk(it: StoreItem.It, sk: Skin, grab: Modifier, shut: () -> Unit) { val shell = LocalShell.current
     StorePanel("問什麼時候補貨", sk, grab, shut, foot = { StoreGo("複製訊息", sk, "copy") { shell.copy(it.ask, "訊息複製好了") } }) {
         T("複製下面這段話，到 LINE 貼給店家。", sk.word(15, more = 3.3), sk.ink)
         SelectionContainer { T(it.ask, plain(15, FontWeight.Medium, 4.8), sk.ink, Modifier.fillMaxWidth().background(sk.ink.copy(alpha = 0.055f), RoundedCornerShape(6.dp)).padding(16.dp)) }
-        if (it.lineId.isEmpty()) StoreNote("alert", "你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。", hot = true) else StoreLine("LINE ID", it.lineId, sk)
+        if (it.lineId.isEmpty()) StoreNote("alert", "你還沒填 LINE ID，客人不知道要傳去哪裡。到「裝潢」的「內容」填一下。", sk, hot = true) else StoreLine("LINE ID", it.lineId, sk)
     }
 }
 
