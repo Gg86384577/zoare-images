@@ -71,13 +71,13 @@ object Fonts {
 private val HANT = LocaleList("zh-Hant-TW")
 private val EVEN = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 private fun style(size: Double, weight: FontWeight = FontWeight.Normal, line: Double = 1.38, family: FontFamily = FontFamily.Default) =
-    TextStyle(fontFamily = family, fontSize = size.sp, fontWeight = weight, lineHeight = line.em, lineHeightStyle = EVEN, localeList = HANT)
+    TextStyle(fontFamily = family, fontSize = size.sp, fontWeight = weight, lineHeight = line.em, lineHeightStyle = EVEN, localeList = HANT, fontFeatureSettings = if (family === FontFamily.Default) null else "ss20")          // ss20＝標題的逗號、句號用整格寬的（native/tools/fonts.py）
 /** 螢幕多寬（平板最寬 560） */
 val LocalRoom = compositionLocalOf { 390.dp }
 /** 女裝那一區：標題、數字都細一點（老闆 12/27：女裝不要又黑又重的字）。購物車、結帳、訂單看的是女裝的時候也一樣 */
 val LocalLight = compositionLocalOf { false }
 /** 標題：明體。愈大的字行距愈緊，跟網頁版的 .t-title .t-heading .t-h1 .t-display 一樣 */
-@Composable @ReadOnlyComposable fun ming(size: Number) = LocalLight.current.let { val s = size.toDouble(); style(s, line = if (s <= 18) 1.4 else if (s <= 21) 1.35 else if (s >= 32) 1.25 else 1.3, family = Fonts[if (it) "thin" else "song"]).copy(letterSpacing = (if (it) 0.035 else 0.01).em) }
+@Composable @ReadOnlyComposable fun ming(size: Number) = LocalLight.current.let { val s = size.toDouble(); style(s, line = if (s <= 18) 1.4 else if (s <= 21) 1.35 else if (s >= 38) 1.15 else if (s >= 32) 1.25 else 1.3, family = Fonts[if (it) "thin" else "song"]).copy(letterSpacing = (if (it) 0.035 else 0.01).em) }
 /** 價格、百分比、倒數：雜誌數字，女裝細的、其他粗的 */
 @Composable @ReadOnlyComposable fun fat(size: Number) = style(size.toDouble(), line = 1.12, family = Fonts[if (LocalLight.current) "play" else "fat"])
 /** NT$、代號、小數字：窄窄的 */

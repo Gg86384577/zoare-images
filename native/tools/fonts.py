@@ -3,11 +3,13 @@
 # 原始字型跟網頁版（app/tools/fonts.py）同一批，都是 SIL OFL 1.1：ming.ttf Noto Serif TC、fat.ttf Abril Fatface、play.ttf Playfair Display、archivo.ttf Archivo；
 # 小賣家店面的招牌字：lubri.ttf 復古、huninn.ttf 圓手寫、kai.ttf 楷書、hei.ttf 粗黑。只重做其中幾套：後面加檔名（ZORetro ZOKai）。
 # 要留哪些字直接看網頁版的 app/fonts/fonts.css，兩邊會一樣；沒有的字 iPhone 會自己用系統字補。
-import os, re, sys
+import copy, os, re, sys
 from fontTools import subset
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from fontTools.otlLib.builder import buildLookup, buildSingleSubstSubtable
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
+from fontTools.ttLib.tables import otTables as ot
 from fontTools.varLib import instancer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -35,8 +37,9 @@ MARKS = "，。、；：？！"
 
 def slim(f):
     """在格子中間的標點改成半格寬：iPhone 排中文時會自己在這些標點旁邊再加半格的空，字型裡還是一整格的話，標題的逗號會變成一格半，看起來像斷開。
-    （括號不用，它會自己收。半格寫法 halt 它不看自己帶的字型，給了也沒有用；已經是半格的就不能再留著，免得收兩次）"""
-    cm, glyf, hmtx, gone = f.getBestCmap(), f["glyf"], f["hmtx"], set()
+    （括號不用，它會自己收。半格寫法 halt 它不看自己帶的字型，給了也沒有用；已經是半格的就不能再留著，免得收兩次）
+    安卓不會自己加：原本整格的也留一份，安卓用 ss20 叫出來（Theme.kt），標題的逗號才跟網頁一樣寬"""
+    cm, glyf, hmtx, gone, full = f.getBestCmap(), f["glyf"], f["hmtx"], set(), {}
     for c in MARKS:
         names = {cm.get(ord(c))} - {None}
         for r in f["GSUB"].table.FeatureList.FeatureRecord if "GSUB" in f and names else []:
@@ -48,6 +51,11 @@ def slim(f):
         for name in names - gone:
             g, wide = glyf[name], hmtx[name][0]
             assert not g.isComposite() and wide > f["head"].unitsPerEm * 0.6, (c, name)
+            full[name] = name + ".full"
+            glyf[full[name]] = copy.deepcopy(g)
+            for t in ("hmtx", "vmtx"):
+                if t in f:
+                    f[t][full[name]] = f[t][name]
             g.recalcBounds(glyf)
             left = (wide // 2 - (g.xMax - g.xMin)) // 2
             g.coordinates.translate((left - g.xMin, 0))
@@ -65,6 +73,32 @@ def slim(f):
                     st.Value = [st.Value[i] for i in keep]
                     st.ValueCount = len(keep)
                 st.Coverage.glyphs = [st.Coverage.glyphs[i] for i in keep]
+    stylistic(f, "ss20", full)
+
+
+def stylistic(f, tag, swap):
+    """多一組可以叫出來的字形：平常不會用到"""
+    f.setGlyphOrder(f.getGlyphOrder())
+    if "GSUB" not in f:
+        addOpenTypeFeaturesFromString(f, "languagesystem DFLT dflt;\nlanguagesystem hani dflt;\nfeature %s {\n%s\n} %s;" % (tag, "\n".join(f"  sub {a} by {b};" for a, b in swap.items()), tag), tables=["GSUB"])
+        return
+    t = f["GSUB"].table
+    t.LookupList.Lookup.append(buildLookup([buildSingleSubstSubtable(swap)]))
+    t.LookupList.LookupCount = len(t.LookupList.Lookup)
+    one = ot.FeatureRecord()
+    one.FeatureTag, one.Feature = tag, ot.Feature()
+    one.Feature.FeatureParams, one.Feature.LookupListIndex, one.Feature.LookupCount = None, [t.LookupList.LookupCount - 1], 1
+    was = t.FeatureList.FeatureRecord
+    now = sorted([*was, one], key=lambda r: r.FeatureTag)          # 照字母排：有的系統會檢查
+    at = {id(r): i for i, r in enumerate(now)}
+    for s in t.ScriptList.ScriptRecord:
+        for lang in [s.Script.DefaultLangSys, *(x.LangSys for x in s.Script.LangSysRecord)]:
+            if lang:
+                lang.FeatureIndex = sorted([*(at[id(was[i])] for i in lang.FeatureIndex), at[id(one)]])
+                lang.FeatureCount = len(lang.FeatureIndex)
+                if lang.ReqFeatureIndex != 0xFFFF:
+                    lang.ReqFeatureIndex = at[id(was[lang.ReqFeatureIndex])]
+    t.FeatureList.FeatureRecord, t.FeatureList.FeatureCount = now, len(now)
 
 
 def new_half(f):
