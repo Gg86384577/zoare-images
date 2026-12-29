@@ -15,8 +15,12 @@ export function canLead(item) {
   return c ? Math.max(c[0], c[1]) >= 380 : item.cut ? item.cut[4] : !item.uncut;
 }
 
+/** 店裡自己轉的照片（/shop/i/…、/daigou/img/…），有的前面寫了網站、有的沒有：都是同一張 */
+const OURS = /^https?:\/\/[^/]+(?=\/(?:shop\/i|daigou\/img)\/)/;
+
 /** 照片的記號：自動做的那一張是照哪一張照片剪的。店裡換了照片，舊的那張就不用了 */
-export function photoKey(src) {
+export function photoKey(url) {
+  const src = url.replace(OURS, "");
   let h = 2166136261;
   for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);

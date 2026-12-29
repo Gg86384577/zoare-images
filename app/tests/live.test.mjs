@@ -185,6 +185,19 @@ test("自動去背照：三區都對得上；店裡換過照片的、清單壞�
   for (const bad of [null, "壞掉", { cuts: [] }, { cuts: { p1: [0, 0, key("p1"), 1] } }, { cuts: { p1: { x: 1 } }, no: "壞" }]) assert.deepEqual(G.buildCatalog({ ...all, week: bad }, { now: NOW, base }).items, plain.items);
 });
 
+test("自動去背照：店裡自己轉的照片，網頁和手機 app 都對得上", () => {
+  const site = "https://shop.test", key = photoKey;
+  // 商品清單寫的是整個網址；去背的工作（tools/week/want.mjs）記的是拿掉網站以後的那一段
+  const list = { catalog: [raw({ img: `${site}/shop/i/a1` }), raw({ k: "p2", img: `${site}/shop/i/b2` }), raw({ k: "p3", img: `${site}/shop/i/new` })], daigou: { products: [proxy({ imgs: ["/daigou/img/c3"] })] } };
+  const week = { cuts: { p1: [300, 400, key("/shop/i/a1"), 1], p3: [300, 400, key("/shop/i/old"), 1], CK1: [500, 500, key("/daigou/img/c3"), 1] }, no: { p2: ["還在打樣的照片", key("/shop/i/b2")] } };
+  for (const base of ["", site]) {      // 網頁不用寫網站，手機 app 要寫
+    const c = G.buildCatalog({ ...list, week }, { now: NOW, base }), of = (id) => c.items.find((x) => x.id === id);
+    assert.deepEqual(["p1", "p2", "p3", "CK1"].map((id) => [hasCut(of(id)), canLead(of(id))]), [[true, true], [false, false], [false, true], [true, true]], base || "網頁");
+    assert.equal(shotSrc(of("p1")), `${base}/media/week/p1.webp`);
+  }
+  assert.notEqual(key("https://pics.test/shop/a.jpg"), key("/shop/a.jpg"), "別的網站的照片，整個網址都算");
+});
+
 /* ------------------------------------------------------------------ 查商品：用正式版的資料 */
 
 test("查商品：同款收成一個、藏起來的不出現、湊單進度和剩幾個可以單獨更新", async () => {
