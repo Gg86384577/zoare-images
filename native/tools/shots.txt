@@ -1,16 +1,25 @@
 # 名字 | 打開 app 帶的參數（-signed 示範登入、-way 用哪一種登入、-screen 哪一頁、-params 帶什麼、-nth 第幾張單、-do 先做什麼、-open 打開哪個面板）| 往下拍幾個畫面
 login      | | 1
-home-jp    | -signed | 5
-home-women | -signed -do '[["line",{"line":"women"}]]' | 2
-home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 4
+home-jp    | -signed | 8
+home-women | -signed -do '[["line",{"line":"women"}]]' | 5
+home-dg    | -signed -do '[["line",{"line":"daigou"}]]' | 5
 browse     | -signed -screen browse | 2
+browse-w   | -signed -do '[["line",{"line":"women"}]]' -screen browse | 3
+browse-d   | -signed -do '[["line",{"line":"daigou"}]]' -screen browse | 2
 browse-q   | -signed -screen browse -params '{"q":"沒有這個東西"}' | 1
 product    | -signed -screen product -params '{"id":"p046"}' | 4
+product-size | -signed -screen product -params '{"id":"p070"}' | 4
+product-lot | -signed -screen product -params '{"id":"p031"}' | 4
 dproduct   | -signed -screen dproduct -params '{"id":"d02"}' | 4
+dproduct-one | -signed -screen dproduct -params '{"id":"d01"}' | 3
+dproduct-wait | -signed -screen dproduct -params '{"id":"d04"}' | 2
 wproduct   | -signed -screen wproduct -params '{"id":"w09"}' | 4
+wproduct-t | -signed -screen wproduct -params '{"id":"w01"}' | 4
 cart       | -signed -do '[["cartAdd",{"id":"p031","qty":6}],["cartAdd",{"id":"p079","qty":12}]]' -screen cart | 3
 cart-none  | -signed -screen cart | 1
+cart-w     | -signed -do '[["cartAdd",{"id":"w01","qty":2,"variant":"藍・S"}],["cartAdd",{"id":"w01","qty":1,"variant":"黑・M"}],["cartAdd",{"id":"w02","qty":1}]]' -screen cart -params '{"line":"women"}' | 2
 checkout   | -signed -do '[["cartAdd",{"id":"p031","qty":12}],["cartAdd",{"id":"p079","qty":24}]]' -screen checkout -params '{"line":"jp"}' | 3
+checkout-w | -signed -do '[["cartAdd",{"id":"w01","qty":2,"variant":"藍・S"}],["cartAdd",{"id":"w01","qty":1,"variant":"黑・M"}]]' -screen checkout -params '{"line":"women"}' | 3
 orders     | -signed -screen orders | 2
 order-pay  | -signed -screen order -nth 0 | 3
 order-fee  | -signed -screen order -nth 1 | 2
@@ -39,6 +48,9 @@ mall-sell  | -signed -do '[["tier",{"id":"vip"}]]' -screen mall -step 3 | 2
 mall       | -signed -do '[["demoMall",{}]]' -screen mall | 5
 store      | -signed -do '[["demoMall",{}]]' -screen storefront | 4
 store-item | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"p":"own-demo-1"}' | 1
+store-form | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"p":"own-demo-1"}' -buy form | 1
+store-done | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"p":"own-demo-1"}' -buy done | 1
+store-ask  | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"p":"p035"}' -buy ask | 1
 store-share | -signed -do '[["demoMall",{}]]' -screen storefront -params '{"share":true}' | 1
 library    | -signed -do '[["demoMall",{}]]' -screen library | 4
 library-own | -signed -do '[["demoMall",{}]]' -screen library -params '{"zone":"own"}' | 1
@@ -66,3 +78,25 @@ store-cute | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"cu
 store-mag  | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"mag"}],["lookSet",{"key":"color","value":"honey"}]]' -screen storefront | 3
 store-market | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"market"}],["lookSet",{"key":"color","value":"tomato"}],["lookSet",{"key":"pattern","value":"block"}]]' -screen storefront | 3
 store-menu | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"menu"}],["lookSet",{"key":"color","value":"forest"}],["lookSet",{"key":"layout","value":"list"}]]' -screen storefront | 3
+buy-cute   | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"cute"}],["lookSet",{"key":"color","value":"sakura"}]]' -screen storefront -params '{"p":"own-demo-1"}' | 1
+buy-mag    | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"mag"}],["lookSet",{"key":"color","value":"honey"}]]' -screen storefront -params '{"p":"own-demo-1"}' -buy form | 1
+buy-menu   | -signed -do '[["demoMall",{}],["lookSet",{"key":"style","value":"menu"}],["lookSet",{"key":"color","value":"forest"}],["lookSet",{"key":"layout","value":"list"}]]' -screen storefront -params '{"p":"own-demo-1"}' -buy form | 1
+# 商品的照片全部讀不到（-blind）：跟網頁一樣放貓咪標誌；VIP 自己的店不能出現我們的標誌
+miss-home  | -signed -blind | 2
+miss-women | -signed -blind -do '[["line",{"line":"women"}]]' | 2
+miss-browse | -signed -blind -screen browse | 1
+miss-product | -signed -blind -screen product -params '{"id":"p070"}' | 3
+miss-daigou | -signed -blind -screen dproduct -params '{"id":"d02"}' | 2
+miss-wear  | -signed -blind -screen wproduct -params '{"id":"w09"}' | 3
+miss-cart  | -signed -blind -do '[["cartAdd",{"id":"p031","qty":6}]]' -screen cart | 1
+miss-pools | -signed -blind -screen pools | 1
+miss-mall  | -signed -blind -do '[["demoMall",{}]]' -screen mall | 2
+miss-store | -signed -blind -do '[["demoMall",{}]]' -screen storefront | 2
+miss-item  | -signed -blind -do '[["demoMall",{}]]' -screen storefront -params '{"p":"p079"}' | 1
+# App Store 要放的那幾張（用原本的大小印出來，再用 tools/cards.mjs 放進手機框）。畫面裡不放角色商品
+as-1       | -signed -do '[["line",{"line":"women"}]]' | 1
+as-2       | -signed -screen help -jump pool | 1
+as-3       | -signed -screen wproduct -params '{"id":"w01"}' -picks '{"藍・S":1,"藍・M":2,"黑・M":2,"黑・L":1}' -jump pick | 1
+as-4       | -signed -screen wproduct -params '{"id":"w12"}' -jump size | 1
+as-5       | -signed -screen order -nth 5 | 1
+as-6       | -signed -screen wish | 1

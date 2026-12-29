@@ -80,7 +80,7 @@ export function checkWish(d = {}) {
   const when = WISH_WHEN.some((x) => x[0] === d.when) ? d.when : "";
   if (!when) return { ok: false, field: "when", error: "請選預計什麼時候訂" };
   const text = typeof d.text === "string" ? cleanText(d.text) : "";
-  if (text.replace(/\s/g, "").length < 2) return { ok: false, field: "text", error: "請寫想要的商品（品名、角色、款式都可以）" };
+  if (text.replace(/\s/g, "").length < 2) return { ok: false, field: "text", error: "請寫想要的商品（品名、IP、款式都可以）" };
   if (text.length > WISH_LIMIT.text) return { ok: false, field: "text", error: `最多 ${WISH_LIMIT.text} 個字` };
   const link = fixLink(d.link);
   if (link === null) return { ok: false, field: "link", error: linkLong(d.link) ? "連結太長了，請貼短一點的網址（或先不填）" : "連結看起來不對，請貼完整的網址（或先不填）" };

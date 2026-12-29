@@ -1,6 +1,7 @@
 // 正式版：把商城現在的商品、訂單換成 app 的樣子，下單換成伺服器要的樣子。不連網路，伺服器用假的
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { NOW, DAY, HOUR, PICKUP, FORBIDDEN } from "./helpers.mjs";
 import * as G from "../js/live/goods.js";
 import * as O from "../js/live/orders.js";
@@ -8,9 +9,10 @@ import { payRows } from "../js/data/paytext.js";
 import { poolLabels } from "../js/data/rules.js";
 import * as C from "../js/data/catalog.js";
 import * as S from "../js/data/session.js";
-import { pageOf } from "../js/core/shot.js";
-import { lineTwo } from "../js/shop/parts.js";
-import { mdTw } from "../js/core/format.js";
+import { hasCut, pageOf, shotRatio, shotSrc } from "../js/core/shot.js";
+import { canLead, photoKey } from "../js/data/cut.js";
+import { cardLine } from "../js/data/cardline.js";
+import { mdTw, mdhmTw } from "../js/core/format.js";
 
 const tw = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 8, mi);
 
@@ -47,8 +49,14 @@ test("代購的出貨時間：官方寫幾年幾月才算；開賣日不是出�
 
 test("店裡的日子照台灣的日期：手機在日本、韓國、美國的時間都一樣", () => {
   const was = process.env.TZ, end = tw(2026, 12, 31, 23, 59), start = tw(2027, 1, 1);
-  try { for (const z of ["Asia/Taipei", "Asia/Tokyo", "Asia/Seoul", "America/Los_Angeles", "UTC"]) { process.env.TZ = z; assert.deepEqual([mdTw(end), mdTw(start), mdTw(new Date(end)), S.groupText({ state: "arr", at: end })], ["12/31", "1/1", "12/31", "已到台灣（12/31）"], z); } }
+  try { for (const z of ["Asia/Taipei", "Asia/Tokyo", "Asia/Seoul", "America/Los_Angeles", "UTC"]) { process.env.TZ = z; assert.deepEqual([mdTw(end), mdTw(start), mdTw(new Date(end)), S.groupText({ state: "arr", at: end }), mdhmTw(end), mdhmTw(new Date(start))], ["12/31", "1/1", "12/31", "已到台灣（12/31）", "12/31 23:59", "1/1 00:00"], z); } }
   finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
+});
+
+test("商城裡的時間都用照台灣的那一種：結單、下單、付款、許願，沒有哪一頁又用回手機的時間", () => {
+  const at = new URL("../js/", import.meta.url), bad = [];
+  for (const dir of ["shop", "seller", "live"]) for (const f of fs.readdirSync(new URL(`${dir}/`, at)).filter((x) => x.endsWith(".js"))) if (/import \{[^}]*\b(md|mdw|hm|mdhm)\b[^}]*\} from "[^"]*format\.js"/.test(fs.readFileSync(new URL(`${dir}/${f}`, at), "utf8"))) bad.push(`${dir}/${f}`);
+  assert.deepEqual(bad, []);
 });
 
 /* ------------------------------------------------------------------ 商品 */
@@ -93,6 +101,27 @@ test("角色認得出來；認不出來也有字", () => {
   assert.equal(G.seriesOf({ n: "小包", c: ["吉伊卡哇", "包袋收納"] }), "吉伊卡哇");
   assert.equal(G.seriesOf({ n: "毛巾", c: ["其他"], o: "kr" }), "韓國雜貨");
   assert.equal(G.seriesOf({ n: "毛巾", c: [] }), "日本雜貨");
+});
+
+test("角色怎麼寫都認得：大寫、小寫、日文、中間隔著符號；一個名字裡有兩個角色，照固定的順序挑", () => {
+  const who = (n) => G.seriesOf({ n, c: ["三麗鷗"] });
+  for (const n of ["Hello Kitty 毛巾", "HELLO KITTY", "KiTTy 杯", "ハローキティ", "凱蒂貓"]) assert.equal(who(n), "Hello Kitty", n);
+  for (const n of ["キキララ", "キキ＆ララ 皿", "キキとララ", "リトルツインスターズ", "雙子星"]) assert.equal(who(n), "雙子星", n);
+  assert.equal(who("キキ 　と ララ"), "三麗鷗");                 // 隔太遠就不是一個名字
+  assert.equal(who("Hello Kitty × 美樂蒂"), "美樂蒂"); assert.equal(who("酷洛米／大耳狗"), "酷洛米");
+});
+
+test("哪一種東西：最後一個字是「包」才算包包，麵包不算；盲盒最優先", () => {
+  const kind = (n, more = {}) => G.typeOf({ n, ...more });
+  assert.equal(kind("美樂蒂 小包"), "包袋・收納"); assert.notEqual(kind("麵包小偷 貓貓"), "包袋・收納");
+  assert.equal(kind("絨毛娃娃 盲盒"), "盒玩・盲盒"); assert.equal(kind("絨毛娃娃", { box: 6, pk: "盲盒一盒" }), "盒玩・盲盒"); assert.equal(kind("絨毛娃娃"), "絨毛娃娃");
+  assert.equal(kind("折疊傘 收納袋"), "雨傘雨具"); assert.equal(kind(""), "生活雜貨"); assert.equal(kind(undefined), "生活雜貨");
+});
+
+test("一次找很多詞：跟一個一個比的結果一樣（前面的優先）", () => {
+  const lists = [["甲", ["貓", "大貓"]], ["乙", ["貓咪", "狗", "ab"]], ["丙", ["大貓咪娃娃", "娃"]], ["丁", ["b"]]], fast = G.finder(lists), slow = (t) => lists.find(([, words]) => words.some((w) => t.includes(w)))?.[0];
+  const bits = ["貓", "大", "咪", "娃", "狗", "a", "b", " ", "x"];
+  for (let i = 0; i < 6000; i++) { let t = ""; for (let k = i; k; k = Math.floor(k / 9)) t += bits[k % 9]; assert.equal(fast(t), slow(t), t); }
 });
 
 test("同一款的不同角色、尺寸收成一家；只有一個的不收", () => {
@@ -143,6 +172,19 @@ test("整份合起來：少了哪一份都還能開；會員方案、沒有價�
   assert.doesNotMatch(JSON.stringify(c), FORBIDDEN);
 });
 
+test("自動去背照：三區都對得上；店裡換過照片的、清單壞掉或沒拿到，照舊放原本的照片", () => {
+  const base = "https://shop.test", women = [{ id: "R1", n: "外套", c: "kr", p: 500, sz: "F", co: "黑", img: "https://pics.test/r1.jpg" }], daigou = { products: [proxy({ image: "https://pics.test/ck.jpg", images: ["https://pics.test/ck.jpg"] })] };
+  const all = { catalog: [raw(), raw({ k: "p2" }), raw({ k: "p3" })], women, daigou }, plain = G.buildCatalog(all, { now: NOW, base }), of = (c, id) => c.items.find((x) => x.id === id), key = (id) => photoKey(of(plain, id).img.replace(base, ""));
+  assert.ok(plain.items.every((x) => !hasCut(x) && shotSrc(x) === x.img && canLead(x)));
+  const week = { cuts: { p1: [300, 400, key("p1"), 1], p2: [900, 300, "old", 1], R1: [300, 900, key("R1"), 0], CK1: [500, 500, key("CK1"), 1], 不認得: [1, 1, "a", 1] }, no: { p3: ["一張圖好幾樣", key("p3")] } };
+  const c = G.buildCatalog({ ...all, week }, { now: NOW, base });
+  assert.equal(shotSrc(of(c, "p1")), `${base}/media/week/p1.webp`);
+  assert.equal(shotRatio(of(c, "p1")), 0.75);
+  assert.ok(pageOf(of(c, "p1")), "沒寫顏色的照角色分");
+  assert.deepEqual(["p1", "p2", "p3", "R1", "CK1"].map((id) => [hasCut(of(c, id)), canLead(of(c, id))]), [[true, true], [false, true], [false, false], [true, false], [true, true]]);
+  for (const bad of [null, "壞掉", { cuts: [] }, { cuts: { p1: [0, 0, key("p1"), 1] } }, { cuts: { p1: { x: 1 } }, no: "壞" }]) assert.deepEqual(G.buildCatalog({ ...all, week: bad }, { now: NOW, base }).items, plain.items);
+});
+
 /* ------------------------------------------------------------------ 查商品：用正式版的資料 */
 
 test("查商品：同款收成一個、藏起來的不出現、湊單進度和剩幾個可以單獨更新", async () => {
@@ -172,7 +214,7 @@ test("查商品：同款收成一個、藏起來的不出現、湊單進度和�
 });
 
 test("代購小字：已結單、還沒開放、價格還沒公布、快結單", () => {
-  const say = (more) => lineTwo(G.toDaigou(proxy(more), { now: Date.now() }));
+  const say = (more) => { const x = cardLine(G.toDaigou(proxy(more), { now: Date.now() })); return x.end ? "倒數" : x.text; };
   assert.match(say({ state: "closed", closeMs: Date.now() - DAY }), /已結單/);
   assert.match(say({ publishMs: Date.now() + DAY }), /開放|開賣/);
   assert.match(say({ unit: 0, state: "tba" }), /價格/);

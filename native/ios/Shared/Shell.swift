@@ -37,13 +37,23 @@ struct Opening: Decodable, Equatable {
     enum Stage: Equatable { case opening, login(Opening), inside }
 
     private(set) var stage: Stage = .opening
+    /// 要離開登入頁了：先讓它收一下再換過去（商城：登入那一塊往下退）
+    @ObservationIgnored var leave: (@MainActor () async -> Void)?
     private(set) var theme: Theme
     /// 資料變了幾次：每一頁看著它，變了就重新問大腦
     private(set) var tick = 0
+    /// 下面那排每個分頁的小數字。hidden＝大腦說那一個先不放（不能開商城的人沒有「我的商城」）
     private(set) var badges: [String: Int] = [:]
+    static let hidden = -1
     var tab: String
     var paths: [String: [Route]] = [:]
-    var toast: Toast? { didSet { if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
+    /// 上一次程式自己叫分頁換過去（去看看、看訂單…）
+    @ObservationIgnored var moved: Arrive.Move?
+    /// 已經在第一頁又按了一次那個分頁：各按了幾次（Shared/Frame.swift）
+    var rise: [String: Int] = [:]
+    var toast: Toast? { didSet { if toast != oldValue { Watch.mark("換頁：提示字「\(oldValue?.text ?? "")」→「\(toast?.text ?? "")」") }; if let t = toast, t != oldValue { AccessibilityNotification.Announcement(t.text).post() } } }
+    /// 現在看得到的那些「下面那條按鈕」的上緣在哪裡（Shared/Glass.swift 的 dock 記的）
+    var decks: [UUID: CGFloat] = [:]
     /// 正在去登入的那一種（Shared/Door.swift）；登入完要問的、兩個帳號合在一起的那一張
     var sign: SignIn?
     var old: Sure?
@@ -68,8 +78,9 @@ struct Opening: Decodable, Equatable {
     let live: Bool, home: String, roots: Set<String>
 
     /// tabs＝下面那排有哪幾個，第一個是打開就看到的
-    init(tabs: [String], pack: String, theme: Theme, live: String?, secrets: Set<String>) {
+    init(tabs: [String], pack: String, theme: Theme, live: String?, plans: Bool = true, secrets: Set<String>) {
         Watch.mark("開始")
+        if live != nil { Watch.pulse() }
         self.theme = theme
         home = tabs[0]
         roots = Set(tabs)
@@ -78,7 +89,7 @@ struct Opening: Decodable, Equatable {
         let shelf = Shelf(name: live == nil ? "demo" : "live", secrets: secrets)
         if Launch.fresh { shelf.wipe() }
         Self.current = self
-        brain = Brain(pack: Pack.url(pack), live: live, shelf: shelf) { [weak self] name, data in Task { @MainActor in self?.heard(name, data) } }
+        brain = Brain(pack: Pack.url(pack), live: live, plans: plans, shelf: shelf) { [weak self] name, data in Task { @MainActor in self?.heard(name, data) } }
     }
 
     // MARK: 打開、登入
@@ -92,6 +103,8 @@ struct Opening: Decodable, Equatable {
         await go.value
         opening = nil
     }
+    /// 正在開的話等它開完
+    func opened() async { await opening?.value }
     /// 還沒打開就先打開，開好了嗎
     @discardableResult func ready() async -> Bool {
         if stage != .inside { await open() }
@@ -102,9 +115,10 @@ struct Opening: Decodable, Equatable {
         do {
             let o = try JSONDecoder().decode(Opening.self, from: try await brain.boot(["start": .str(asked)]))
             Watch.mark("資料好了")
-            await repaint()
+            await paint()
             if o.login { await warm(Route("cover", o.cover)); withAnimation(.smooth(duration: 0.4)) { stage = .login(o) }; return }
             await warm(Route(home))
+            await leave?()
             withAnimation(.smooth(duration: 0.5)) { stage = .inside }
             Watch.mark("進來了")
             let late = Arrive.late(asked: asked, now: start)          // 還在開的時候又點了一個連結：去後面那一個，前面那個不去了
@@ -171,11 +185,33 @@ struct Opening: Decodable, Equatable {
     /// 換到那個分頁的第一頁。soft：那個分頁上有他打到一半的字就留著，回來還在
     func toTab(_ name: String, _ params: Args = [:], soft: Bool = false) {
         let (name, params) = Self.alias(name, params)
+        guard badges[name] == Self.hidden else { return turn(name, params, soft: soft) }
+        // 那個分頁現在沒有：說不定是剛剛才有的（變成 VIP 的那一下，分頁還沒長出來），再問大腦一次，真的沒有才回首頁
+        Task { await count(); if badges[name] == Self.hidden { turn(home, [:], soft: soft) } else { turn(name, params, soft: soft) } }
+    }
+    /// 每個分頁上的小數字重拿一次
+    private func count() async { if let b = try? await brain.view("tabs", as: [String: Int].self), b != badges { badges = b } }
+    private func turn(_ name: String, _ params: Args, soft: Bool) {
         if !params.isEmpty { parcel[name] = params }
         let stack = (paths[name] ?? []).map { (name: $0.name, place: $0.place(in: name)) }
         let keep = soft && Arrive.keeps(stack: stack, forms: Self.forms, drafts: drafts, here: name == tab, held: held)
         if !keep { paths[name] = [] }
+        Watch.mark("換頁：要去 \(name)，本來在 \(tab)")
+        moved = Arrive.Move(from: tab, to: name, at: .now)
         tab = name
+        tellPlace()
+    }
+    /// 分頁列說人到了 next。再點一次同一個：回到那一區的第一頁；已經在第一頁了，就滑回最上面（.rises 看著它）
+    func tabbed(_ next: String) {
+        Watch.mark("換頁：分頁列說 \(next)，現在在 \(tab)")
+        if let m = moved, Arrive.bounced(m, said: next, now: .now) {
+            tab = next          // 先照它說的，隔幾格畫面再換一次：同一格裡改過去又改回來，畫面會當作沒變
+            Task { try? await Task.sleep(for: .milliseconds(60)); if tab == next { Watch.mark("換頁：再叫它去一次 \(m.to)"); tab = m.to; tellPlace() } }
+            return
+        }
+        if next != moved?.to { moved = nil }          // 客人自己按去別的分頁了：之後再按原本那一個，就是真的要回去
+        if next == tab { if (paths[next] ?? []).isEmpty { rise[next, default: 0] += 1 } else { paths[next] = [] } }
+        tab = next
         tellPlace()
     }
     /// 換成另一頁（同款的另一款），上一頁還是原本的上一頁
@@ -211,7 +247,7 @@ struct Opening: Decodable, Equatable {
     // MARK: 說話、做事
 
     func say(_ text: String, icon: String = "check", action: String? = nil, run: (@MainActor () -> Void)? = nil) {
-        toast = Toast(text: text, icon: icon, action: action, ms: action == nil ? 2400 : 5000, run: run)
+        toast = Toast(text: text, icon: icon, action: action, ms: action == nil ? 2400 : Launch.toast ?? 5000, run: run)
     }
     /// 做一件事，不行的話把大腦說的原因跳出來。回傳有沒有做成
     @discardableResult func act(_ name: String, _ args: Args = [:]) async -> Data? {
@@ -223,19 +259,21 @@ struct Opening: Decodable, Equatable {
     }
     func act<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async -> T? { await act(name, args).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     func tapToast(_ t: Toast) {
+        Watch.mark("換頁：按了提示字的「\(t.action ?? "")」")
         toast = nil
         if let run = t.run { run() } else if let id = t.tap { Task { await act("toastTap", ["id": .int(id)]) } }
     }
 
     // MARK: 大腦說的話
 
+    @ObservationIgnored private let burst = Burst()
     private struct Nav: Decodable { var how: String, route: String?, tab: String?, params: Args? }
     private struct Said: Decodable { var id: Int, text: String, icon: String?, action: String?, ms: Double? }
 
     private func heard(_ name: String, _ data: Data) {
         switch name {
-        case "changed": Task { await repaint() }
-        case "restart": paths = [:]; parcel = [:]; warmed = [:]; Task { await opening?.value; await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次。先問好放著的也不要了：可能是上一個人的
+        case "changed": Task { await burst.run(paint) }
+        case "restart": paths = [:]; parcel = [:]; warmed = [:]; Task { await opened(); await open() }          // 正在開的那一次用的是換之前的資料，等它開完再開一次。先問好放著的也不要了：可能是上一個人的
         case "toast":
             guard !Self.away, let t = try? JSONDecoder().decode(Said.self, from: data) else { return }
             toast = Toast(text: t.text, icon: t.icon ?? "check", action: t.action, tap: t.id, ms: t.ms ?? 2400)
@@ -252,9 +290,9 @@ struct Opening: Decodable, Equatable {
         }
     }
     /// 資料變了：顏色、分頁上的數字重拿一次，然後叫每一頁重新問
-    private func repaint() async {
+    private func paint() async {
         if let t = try? await brain.view("theme", as: Theme.Raw.self) { let next = Theme(t); if next != theme { withAnimation(.smooth) { theme = next } } }
-        if let b = try? await brain.view("tabs", as: [String: Int].self), b != badges { badges = b }
+        await count()
         tick += 1
     }
 }
@@ -273,6 +311,14 @@ enum Launch {
     static let nth = value("-nth").flatMap(Int.init)
     /// 拍會動的畫面：-slow 6＝慢六倍，中途才拍得到
     static let slow = value("-slow").flatMap(Double.init) ?? 1
+    /// 測試用：跳出來的那句話（有按鈕的）停幾毫秒。雲端的 Mac 忙起來，五秒鐘什麼都還沒看完
+    static let toast = value("-toast").flatMap(Double.init)
+    /// 測試用：開好、過幾秒再去這一頁（看換頁那一下）：-then '["checkout",{"line":"jp"}]'
+    static let then: (name: String, params: Args)? = value("-then").flatMap { try? JSONDecoder().decode([JSON].self, from: Data($0.utf8)) }.flatMap { a in a.first?.string.map { ($0, a.count > 1 ? a[1].object ?? [:] : [:]) } }
+    /// 測試用：自己在商品頁和購物車之間來回這麼多次（Shoot.turns）
+    static let turns = value("-turns").flatMap(Int.init) ?? 0
+    /// 測試用：商品的照片全部當作讀不到
+    static let blind = args.contains("-blind")
 }
 
 /// app 裡帶著的資料夾：商品資料、照片、規則

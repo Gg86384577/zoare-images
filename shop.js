@@ -38,13 +38,30 @@ const verKey = async (env, uid) => "tv:" + (await sign(env, "tv:" + uid));
 const verNow = async (env, uid) => (env.SESSIONS ? verOf36(await env.SESSIONS.get(await verKey(env, uid))) : 0);
 /** 這個人現在的登入代號 */
 export const loginCode = async (env, uid) => codeWith(env, uid, await verNow(env, uid));
-/** 之前發給這幾個帳號的登入代號都不能用了。put＝寫一筆。回傳 (uid) => 新的代號（不用再讀資料庫：剛寫的不一定馬上看得到） */
-export async function kickOut(env, uids, put, now = Date.now()) {
-  for (const uid of uids) await put(await verKey(env, uid), now.toString(36), { expirationTtl: 400 * 86400 });
+/** 之前發給這幾個帳號的登入代號都不能用了。put＝寫一筆；gone＝因為帳號刪掉了。回傳 (uid) => 新的代號（不用再讀資料庫：剛寫的不一定馬上看得到） */
+export async function kickOut(env, uids, put, { now = Date.now(), gone = false } = {}) {
+  for (const uid of uids) await put(await verKey(env, uid), now.toString(36), { expirationTtl: 400 * 86400, ...(gone ? { metadata: { gone: 1 } } : {}) });
   return (uid) => codeWith(env, uid, now);
+}
+/** 這個登入代號不能用，是不是因為那個帳號已經刪掉了：打開 app 的時候說清楚，不要只說「登入過期」 */
+export async function goneCode(env, t) {
+  const [uid, code] = String(t || "").split("."), ver = verOf36((code || "").slice(CUT));
+  if (!isUid(uid) || !code || (await codeWith(env, uid, ver)) !== `${uid}.${code}`) return false;
+  const { value, metadata } = await env.SESSIONS.getWithMetadata(await verKey(env, uid));
+  return !!(metadata && metadata.gone) && ver < verOf36(value);
 }
 export async function shopLink(env, uid) {
   return `${SHOP_BASE}/shop?t=${await loginCode(env, uid)}`;
+}
+/** 條碼、編號 → 那一款（藏起來的重複款，換成看得到的那一款） */
+const byCode = (items, key) => { const it = items.find((x) => x.jan === key || x.code === key); return it && it.hid && it._alt ? it._alt : it; };
+/**
+ * 自動回覆裡「下單」那一行的連結。帶的是條碼或編號，可是網站的清單不放這兩樣，照它搜會一款都找不到：換成清單上的品名；女裝有自己的網站。
+ * 不是條碼、編號的（角色名…）照原樣搜。以前發出去的連結，打開的時候在 handleShop 換過來。
+ */
+export function buyLink(items, link, key) {
+  const k = String(key || "").trim(), it = k && byCode(items, k);
+  return it && isWomenLine(it) ? link.replace("/shop?", "/women?") : link + "&q=" + encodeURIComponent((it && scrub(it.n).slice(0, 30)) || k);
 }
 /** 登入代號 → 是誰（LINE、Google、Apple 登入的都收，見 who-id.js）。後來跟別的帳號合在一起的，回合起來之後的那一個，手機裡存的舊代號不用重新登入 */
 async function verifyToken(env, t) {
@@ -391,10 +408,10 @@ export async function buildNews(env, items) {
 }
 export async function newsText(env, items, link) {
   const n = await buildNews(env, items);
-  const parts = [];
-  if (n.ann.length) parts.push("📢 最新公告\n" + n.ann.slice(0, 3).map((a) => `・${a.d}　${a.t}`).join("\n"));
-  if (n.dlGroups.length) parts.push("⏰ 即將結單\n" + n.dlGroups.slice(0, 5).map((g) => `・${g.b}（${g.items.length} 款）結單日 ${g.dl.split("（")[0]}`).join("\n"));
-  if (n.newGroups.length) parts.push("🆕 最新上架\n" + n.newGroups.slice(0, 6).map((g) => `・${g.ad.slice(5).replace("-", "/")}　${g.b}　${g.items.length} 款`).join("\n"));
+  const parts = [], many = (gs, day) => { const m = new Map(); for (const g of gs) { const k = day(g) + pubBrand(g.b); m.set(k, { ...g, b: pubBrand(g.b), n: (m.get(k)?.n || 0) + g.items.length }); } return [...m.values()]; }; // 系列名遮掉廠商名之後一樣的，合成一行
+  if (n.ann.length) parts.push("📢 最新公告\n" + n.ann.slice(0, 3).map((a) => `・${a.d}　${scrub(a.t)}`).join("\n"));
+  if (n.dlGroups.length) parts.push("⏰ 即將結單\n" + many(n.dlGroups, (g) => g.dl).slice(0, 5).map((g) => `・${g.b}（${g.n} 款）結單日 ${g.dl.split("（")[0]}`).join("\n"));
+  if (n.newGroups.length) parts.push("🆕 最新上架\n" + many(n.newGroups, (g) => g.ad).slice(0, 6).map((g) => `・${g.ad.slice(5).replace("-", "/")}　${g.b}　${g.n} 款`).join("\n"));
   if (n.restockCount) parts.push(`🔁 再販商品 ${n.restockCount} 款`);
   if (!parts.length) parts.push("目前沒有新上線的商品喔～");
   return parts.join("\n\n") + `\n\n👉 看完整動態與商品：\n${link}&v=news`;
@@ -440,6 +457,11 @@ export async function handleShop(request, env, ctx, deps) {
   const url = new URL(request.url);
   const p = url.pathname;
   if (p === "/shop" || p === "/shop/") {
+    const mf = url.searchParams.get("mf") || "", group = groupOf(mf);
+    if (group !== mf) { url.searchParams.set("mf", group); return Response.redirect(url.href, 302); }
+    const q = (url.searchParams.get("q") || "").trim(), it = /^[\x21-\x7e]{5,60}$/.test(q) && byCode(await deps.loadCatalog(env).catch(() => []), q), name = it ? scrub(it.n).slice(0, 30) : ""; // 條碼、編號
+    if (it && isWomenLine(it)) { url.pathname = "/women"; url.searchParams.delete("q"); return Response.redirect(url.href, 302); }
+    if (name && name !== q) { url.searchParams.set("q", name); return Response.redirect(url.href, 302); }
     // 目錄版本放進網址：每次更新目錄，客人手機就一定抓新的商品清單（不會被快取卡住）
     return new Response(PAGE.replaceAll("__CV__", encodeURIComponent(deps.ver || "")), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
   }
@@ -633,7 +655,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     await fillLineImgs(env, deps, list);
     return Response.json({ ok: true, orders: list.map((o) => ({ id: o.id, at: o.at, status: o.status, paid5: o.paid5 || "", track: o.track || "", pay: o.form.pay || "轉帳",
       mst: (o._mst || []).map((z) => ({ ...z, m: pubGroup(z.m), s: scrub(z.s) })), total: o.total, qty: o.qty, tier: TIER_NAME[o.tier], discount: o.coupon ? o.coupon.amt : 0, earned: o.earned ? o.earned.amt : 0, lines: o.lines.map((l) => ({ n: scrub(l.n), q: l.q, price: l.price, sub: l.sub, img: pubImg(l.img || "", SHOP_BASE), sh: !!shippedMark(o, l) })), form: o.form })),
-      bank: (await env.SESSIONS.get("bank")) || "", linepay: (await env.SESSIONS.get("linepay")) || "" });
+      bank: await payInfo(env, "轉帳"), linepay: await payInfo(env, PAY_NOW) });
   }
   if (p === "/shop/order" && request.method === "POST") {
     let body;
@@ -641,7 +663,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     const uid = await verifyToken(env, body.t);
     if (!uid) return Response.json({ ok: false, error: "連結無效，請回到 LINE 重新點訂購連結" }, { status: 401 });
     const rid = ridOf(body.rid), was = rid && (await myOrders(env, uid, 10)).find((o) => o.rid === rid && o.status !== "已取消");
-    if (was) return Response.json({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, notes: was.notes || [], bank: await payInfo(env, was.form.pay), tierName: TIER_NAME[was.tier], upgraded: false, discount: was.coupon ? was.coupon.amt : 0, earned: was.earned ? was.earned.amt : 0 });
+    if (was) return Response.json({ ok: true, again: true, id: was.id, total: was.total, qty: was.qty, notes: (was.notes || []).map(scrub), bank: await payInfo(env, was.form.pay), tierName: TIER_NAME[was.tier], upgraded: false, discount: was.coupon ? was.coupon.amt : 0, earned: was.earned ? was.earned.amt : 0 });
     const prevTier = await getTier(env, uid);
     // 購物車有會員方案 → 下單當下自動升級（只升不降），這張訂單直接用新等級的價格
     const its = body.items || [];
@@ -669,16 +691,16 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
       const cq = lines.filter((l) => l.clr).reduce((x, l) => x + l.q, 0);
       if (cq < CLR_MIN) return Response.json({ ok: false, error: `跳樓大拍賣專區商品要隨意搭配滿 ${CLR_MIN} 件才能下單（目前 ${cq} 件），請再加 ${CLR_MIN - cq} 件` }, { status: 400 });
       const sold = await clrSold(env, true), raw = RAWK(await deps.loadCatalog(env)), over = [];
-      for (const l of lines.filter((l) => l.clr)) { const it = raw.get(l.k), left = Math.max(0, (Number(it && it.stk) || 0) - (sold[l.k] || 0)); if (l.q > left) over.push(`・${l.n}：${left ? "只剩 " + left + " 件" : "已售完"}`); }
+      for (const l of lines.filter((l) => l.clr)) { const it = raw.get(l.k), left = Math.max(0, (Number(it && it.stk) || 0) - (sold[l.k] || 0)); if (l.q > left) over.push(`・${scrub(l.n)}：${left ? "只剩 " + left + " 件" : "已售完"}`); }
       if (over.length) return Response.json({ ok: false, error: "跳樓大拍賣數量有限，下列商品數量不夠，請調整後再送出：\n" + over.join("\n") }, { status: 400 });
     }
     if (tier === "member" && plat === "jp") { const pcs = lines.filter((l) => !l.mem && !l.clr).reduce((x, l) => x + l.q, 0); if (pcs > 0 && pcs < 21) return Response.json({ ok: false, error: `一般會員整張訂單混批合計要 21 件以上（目前 ${pcs} 件），請再加 ${21 - pcs} 件以上\n\n加入 VIP 會員就沒有總件數限制，可以真正少量叫貨` }, { status: 400 }); }
     if (tier === "none" && plat === "jp") { const amt = lines.filter((l) => !l.mem && !l.clr).reduce((x, l) => x + l.price * l.q, 0); if (amt > 0 && amt < NON_MIN) return Response.json({ ok: false, error: `非會員整張訂單要滿 NT$${NON_MIN.toLocaleString()}（目前 NT$${amt.toLocaleString()}），請再加 NT$${(NON_MIN - amt).toLocaleString()} 以上\n\n加入會員就沒有金額門檻：一般會員 NT$100／月混批 21 件，VIP 不限總件數` }, { status: 400 }); }
     const badQ = lines.filter((l) => !l.mem && fixQty(l, tier, l.q) !== l.q);
-    if (badQ.length) return Response.json({ ok: false, error: "下列商品數量需為起批數或起批數的倍數，請調整後再送出：\n" + badQ.slice(0, 8).map((l) => `・${l.n}：${l.q} 件 → 請改成 ${fixQty(l, tier, l.q)} 件`).join("\n") }, { status: 400 });
+    if (badQ.length) return Response.json({ ok: false, error: "下列商品數量需為起批數或起批數的倍數，請調整後再送出：\n" + badQ.slice(0, 8).map((l) => `・${scrub(l.n)}：${l.q} 件 → 請改成 ${fixQty(l, tier, l.q)} 件`).join("\n") }, { status: 400 });
     const f = body.form || {};
     const clean = (s, n = 100) => String(s || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
-    const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150), note: clean(f.note, 300), pay: f.pay === "LINE Pay" ? "LINE Pay" : "轉帳" };
+    const form = { name: clean(f.name, 40), phone: clean(f.phone, 20), ship: "7-11 賣貨便", addr: clean(f.addr, 150), note: clean(f.note, 300), pay: PAY_NOW };
     if (lines.every((l) => l.mem)) { form.name = form.name || "會員方案"; form.phone = form.phone || "-"; form.ship = "免寄送"; form.addr = form.addr || "-"; }
     if (!form.name || !form.phone || !form.ship || !form.addr) return Response.json({ ok: false, error: "請填寫收件人、電話與 7-11 取貨門市" }, { status: 400 });
     const sumAll = lines.reduce((a, l) => a + l.sub, 0);
@@ -729,7 +751,7 @@ else ` : ""}if(r&&r.url){location.replace(r.url)}else fail("登入失敗"+(r&&r.
     if (lines.some((l) => l.clr)) await clrSold(env, true).catch(() => {});
     ctx.waitUntil(notifyOrder(env, deps, order, bank));
     ctx.waitUntil(saveCartTrack(env, uid, [], "", tier).catch(() => {}));
-    return Response.json({ ok: true, id, total, qty, notes, bank, tierName: TIER_NAME[tier], upgraded: tier !== prevTier, discount: coupon ? coupon.amt : 0, earned: order.earned ? order.earned.amt : 0 });
+    return Response.json({ ok: true, id, total, qty, notes: notes.map(scrub), bank, tierName: TIER_NAME[tier], upgraded: tier !== prevTier, discount: coupon ? coupon.amt : 0, earned: order.earned ? order.earned.amt : 0 });
   }
   return new Response("Not found", { status: 404 });
 }
@@ -924,7 +946,7 @@ export async function runCartReminders(env, deps, opt = {}) {
     if (opt.uid && c.uid !== opt.uid) continue;
     if (!opt.force && (c.reminded || Date.now() - c.at < 6 * 3600e3)) continue;
     const link = await shopLink(env, c.uid);
-    const text = `${c.name ? c.name + " " : ""}您好～您的購物車裡還有 ${c.lines.length} 款商品（${c.qty} 件）還沒結帳喔🛒\n\n${c.lines.slice(0, 5).map((l) => "・" + l.n + " ×" + l.q).join("\n")}${c.lines.length > 5 ? "\n…" : ""}\n\n部分商品有結單日或數量限制，要下單的話點這裡繼續👇\n${link}\n有任何問題直接跟我們說～`;
+    const text = `${c.name ? c.name + " " : ""}您好～您的購物車裡還有 ${c.lines.length} 款商品（${c.qty} 件）還沒結帳喔🛒\n\n${c.lines.slice(0, 5).map((l) => "・" + scrub(l.n) + " ×" + l.q).join("\n")}${c.lines.length > 5 ? "\n…" : ""}\n\n部分商品有結單日或數量限制，要下單的話點這裡繼續👇\n${link}\n有任何問題直接跟我們說～`;
     const r = await deps.lineApi(env, "/v2/bot/message/push", { to: c.uid, messages: [{ type: "text", text }] }).catch(() => null);
     // 自動提醒不管有沒有傳到都只試一次（不然每 5 分鐘試一次）；老闆自己按的，沒傳到就不標記，他還可以再按
     if ((r && r.ok) || !opt.force) { c.reminded = Date.now(); await env.SESSIONS.put("ct:" + c.uid, JSON.stringify(c), { expirationTtl: 30 * 86400 }); }
@@ -934,7 +956,9 @@ export async function runCartReminders(env, deps, opt = {}) {
 }
 // ---------- 湊單邀請：還沒湊滿的廠商，LINE 提醒全部買家一起湊（一則訊息最多列 3 家廠商）----------
 // 每家廠商最多 3 天發一次、每位客人最多 1 天收一則；11:00～21:00 才發；LINE 傳「湊單提醒 關」可關掉
-export async function mfrLink(env, uid, m) { return (await shopLink(env, uid)) + "&mf=" + encodeURIComponent(m); }
+// 連結帶的是給客人看的代號（商品清單上的分組寫的就是它，帶廠商名會一款都找不到）。以前發出去的連結帶的是廠商名，打開的時候在 handleShop 換過來
+const groupOf = (m) => (/^湊單組 [0-9A-Z]+$/.test(m) ? m : pubGroup(m));
+export async function mfrLink(env, uid, m) { return (await shopLink(env, uid)) + "&mf=" + encodeURIComponent(groupOf(m)); }
 export async function runPoolReminders(env, deps, opt = {}) {
   const h = new Date(Date.now() + 8 * 3600e3).getUTCHours();
   if (!opt.force && (h < 11 || h >= 21 || (await env.SESSIONS.get("poolremind")) === "off")) return { sent: 0, done: [] };
@@ -1022,8 +1046,8 @@ export async function computePools(env, deps = {}) {
         o.ask = o.ask || {}; o.ask[m] = { at: now, ans: "" };
         await saveOrder(env, o);
         const its = o.lines.filter((l) => !l.mem && (l.m || mfrOf(l.b)) === m);
-        if (!isLine(o.uid)) await pushTo(deps, env, o.uid, `您的訂單 ${id} 湊滿了，這批會去叫貨，約 2–3 週到\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n想等下一批一起寄，用 LINE 跟我們說`);
-        else await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `🎉 ${m} 已經湊滿發貨金額囉！\n您的訂單 ${id} 裡這家的商品：\n${its.slice(0, 8).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n\n要這批一起向日本叫貨、到貨就寄出嗎？\n${SHIP_RULE}\n\n想等其他廠商一起寄可以選「順延」，這批會先讓排下一位的客人出貨，下一批湊滿再問您～`, quickReply: { items: [{ type: "action", action: { type: "message", label: "✅ 這次出貨", text: `這次出貨 ${id} ${m}` } }, { type: "action", action: { type: "message", label: "⏸ 順延下一批", text: `順延 ${id} ${m}` } }] } }] }).catch(() => {});
+        if (!isLine(o.uid)) await pushTo(deps, env, o.uid, `您的訂單 ${id} 湊滿了，這批會去叫貨，約 2–3 週到\n${its.slice(0, 8).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n想等下一批一起寄，用 LINE 跟我們說`);
+        else await deps.lineApi(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `🎉 ${m} 已經湊滿發貨金額囉！\n您的訂單 ${id} 裡這家的商品：\n${its.slice(0, 8).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 8 ? `\n…共 ${its.length} 款` : ""}\n\n要這批一起向日本叫貨、到貨就寄出嗎？\n${SHIP_RULE}\n\n想等其他廠商一起寄可以選「順延」，這批會先讓排下一位的客人出貨，下一批湊滿再問您～`, quickReply: { items: [{ type: "action", action: { type: "message", label: "✅ 這次出貨", text: `這次出貨 ${id} ${m}` } }, { type: "action", action: { type: "message", label: "⏸ 順延下一批", text: `順延 ${id} ${m}` } }] } }] }).catch(() => {});
       }
     }
   }
@@ -1131,12 +1155,18 @@ export async function customerOrderDetail(env, uid, id) {
   const mst = await orderMfrStatus(env, o);
   return `訂單 ${o.id}（${o.at}）\n狀態：${o.status}${(mst.length > 1 && o.status !== "已取消") || (mst.length && !["已出貨", "已取消"].includes(o.status)) ? "\n" + mst.map((x) => `・${x.m}：${x.s}`).join("\n") : ""}${o.paid5 ? "　後五碼 " + o.paid5 : ""}${o.track ? "\n物流單號：" + o.track : ""}\n\n${orderText(o, false)}\n\n收件人：${o.form.name}\n寄送：${o.form.ship}　${o.form.addr}`;
 }
-async function payInfo(env, pay) {
-  return (await env.SESSIONS.get(pay === "LINE Pay" ? "linepay" : "bank")) || "";
+// 收款只用 LINE Pay（老闆 12/28）：新訂單一律是它。以前選轉帳、還沒付完的訂單，照當時給他的帳號付。
+// PAY_LINK 是老闆的 LINE Pay 收款碼（img/linepay_qr.png 就是這一個）；後台「設定」有填就用那一段（payText）
+export const PAY_NOW = "LINE Pay", PAY_LINK = "付款連結：https://qrcodepay.line.me/qr/payment/rHs9Yxj5XN9jBZrdi4%252BD%252Fm4AD2dB8fQw8TffHX%252FXnf8%252FYysgcRW%252BSYL5D7dqVJoh";
+/** 後台「LINE Pay」那一格要給客人看的樣子：老闆只寫了收款人、沒有連結，就把收款碼的連結接在後面，客人才找得到付款的地方 */
+export const payText = (saved) => { const t = String(saved || "").trim(); return /https?:\/\/\S/i.test(t) ? t : [t, PAY_LINK].filter(Boolean).join("\n"); };
+export async function payInfo(env, pay) {
+  return pay === PAY_NOW ? payText(await env.SESSIONS.get("linepay")) : (await env.SESSIONS.get("bank")) || "";
 }
 const payHow = (pay) => pay === "LINE Pay" ? "付款後請回到 LINE 傳「付款截圖」給我們" : "轉帳後請回到 LINE 傳「後五碼」和「轉帳截圖」給我們";
+// withRules＝給老闆看的（原本的品名、訂購規則提醒）；給客人的品名跟網站清單一樣遮好（mask.js）
 function orderText(o, withRules = true) {
-  const items = o.lines.map((l) => shippedMark(o, l) ? `・✅已出貨 ${strike(l.n + " ×" + l.q)}` : `・${l.n} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n");
+  const name = (l) => (withRules ? l.n : scrub(l.n)), items = o.lines.map((l) => shippedMark(o, l) ? `・✅已出貨 ${strike(name(l) + " ×" + l.q)}` : `・${name(l)} ×${l.q}　NT$${l.sub.toLocaleString()}`).join("\n");
   return `訂單編號：${o.id}\n${items}\n\n共 ${o.qty} 件　${o.coupon ? `小計 NT$${(o.subtotal || o.total + o.coupon.amt).toLocaleString()}\n🎟 折抵券 −NT$${o.coupon.amt}\n` : ""}合計 NT$${o.total.toLocaleString()}（${TIER_NAME[o.tier]}價）${o.earned ? `\n🎁 ${o.earned.camp}：付款後送 NT$${o.earned.amt} 折抵券（下次使用）` : ""}\n運費：依廠商分批寄出，每次出貨國內 NT$${SHIP_DOM}，國際每公斤 NT$${SHIP_KG}（總重未滿 5 公斤每公斤加 NT$${SHIP_KG_SMALL}），會員用運費券折抵${o.shipDue ? `\n已出貨運費：NT$${o.shipDue.toLocaleString()}` : ""}` +
     `\n付款方式：${o.form.pay || "轉帳"}` +
     (withRules && o.notes.length ? `\n\n⚠️ 訂購規則提醒：\n${o.notes.slice(0, 8).map((n) => "・" + n).join("\n")}` : "");
@@ -1152,20 +1182,20 @@ export async function fillLineImgs(env, deps, orders) {
   for (const o of orders) for (const l of o.lines || []) if (!l.mem && !l.img) l.img = IMGMAP.get(l.k) || (l.jan ? IMGMAP.get("j:" + l.jan) : "") || "";
 }
 // 訂單商品卡片（附照片），一張卡最多 12 款
-function orderCards(o, title) {
+function orderCards(o, title, name = scrub) {
   const L = (o.lines || []).filter((l) => !l.mem && l.img).slice(0, 12);
   if (!L.length) return null;
   return { type: "flex", altText: (title + " " + o.id).slice(0, 300), contents: { type: "carousel", contents: L.map((l) => ({ type: "bubble", size: "micro",
     hero: { type: "image", url: l.img, size: "full", aspectRatio: "1:1", aspectMode: "cover" },
     body: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "10px", contents: [
-      { type: "text", text: l.n, size: "xs", wrap: true, maxLines: 3, weight: "bold" },
+      { type: "text", text: name(l.n) || "日本角色商品", size: "xs", wrap: true, maxLines: 3, weight: "bold" },
       { type: "text", text: `×${l.q}　NT$${(l.sub || l.price * l.q).toLocaleString()}`, size: "xs", color: "#9E1B1B", weight: "bold" } ] } })) } };
 }
 async function notifyOrder(env, deps, o, bank) {
   try {
     const owner = await env.SESSIONS.get("owner");
     if (owner) {
-      const oc = orderCards(o, "新訂單商品");
+      const oc = orderCards(o, "新訂單商品", String);
       await deps.lineApi(env, "/v2/bot/message/push", { to: owner, messages: [...(oc ? [oc] : []), { type: "text", text:
         `${platOf(o) === "women" ? "👗 女裝官網新訂單！" : "🛒 日本批發新訂單！"}\n客人：${o.lineName}（${TIER_NAME[o.tier]}${o.memGranted && o.prevTier !== o.tier ? `，下單會員方案已自動從${TIER_NAME[o.prevTier]}升級` : ""}）\n${orderText(o)}\n\n收件人：${o.form.name}\n電話：${o.form.phone}\n寄送：${o.form.ship}　${o.form.addr}` +
         (o.form.note ? `\n備註：${o.form.note}` : "") }] });
@@ -1187,7 +1217,7 @@ export async function handlePayment(env, deps, uid, text) {
   if (o.status === "待付款") o.status = "已回報匯款";
   o.paid5 = m[1]; o.paid5At = nowMin();
   await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: 180 * 86400 }); // 要存回這一張自己的編號：代購單存到批發單的編號，會把批發單整張蓋掉
-  return `收到後五碼 ${m[1]}👌（訂單 ${o.id}）\n${o.payShot ? "截圖也收到了，我們核對後會通知您～" : "請再傳「轉帳截圖」給我，系統核對金額和帳號後就完成囉～"}`;
+  return `收到後五碼 ${m[1]}👌（訂單 ${o.id}）\n${o.payShot ? "截圖也收到了，我們核對後會通知您～" : o.form && o.form.pay === PAY_NOW ? "請再傳「付款截圖」給我，系統核對後就完成囉～" : "請再傳「轉帳截圖」給我，系統核對金額和帳號後就完成囉～"}`;
 }
 
 // ---------- 付款截圖自動對帳 ----------
@@ -1366,8 +1396,8 @@ async function batchArrived(env, deps, key) {
     if (st.waiting.length && !o.early) {
       o.early = ""; o.earlyAsk = now;
       const its = o.lines.filter((l) => !l.mem && st.arrived.includes(l.m || mfrOf(l.b)));
-      const r = !isLine(o.uid) ? { ok: await pushTo(deps, env, o.uid, `您的訂單 ${id} 有商品到貨了\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n要先寄，還是等到齊一起寄？打開訂單就可以選`) }
-        : await deps.lineApi?.(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的訂單 ${id} 有商品到貨囉！\n已到貨（${st.arrived.join("、")}）：\n${its.slice(0, 10).map((l) => `・${l.n} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n\n還在等：${st.waiting.join("、")}\n\n要先寄已到貨的商品嗎？\n・先寄：這次出貨運費 NT$${SHIP_DOM}（會員可用運費券折抵），國際運費另計\n・等齊再寄：先幫您留著，其他商品到了再一起寄，只算一次運費`, quickReply: { items: [{ type: "action", action: { type: "message", label: "🚚 先寄", text: `先寄 ${id}` } }, { type: "action", action: { type: "message", label: "⏳ 等齊再寄", text: `等齊再寄 ${id}` } }] } }] }).catch(() => null);
+      const r = !isLine(o.uid) ? { ok: await pushTo(deps, env, o.uid, `您的訂單 ${id} 有商品到貨了\n${its.slice(0, 10).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n要先寄，還是等到齊一起寄？打開訂單就可以選`) }
+        : await deps.lineApi?.(env, "/v2/bot/message/push", { to: o.uid, messages: [{ type: "text", text: `📦 您的訂單 ${id} 有商品到貨囉！\n已到貨（${st.arrived.join("、")}）：\n${its.slice(0, 10).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${its.length > 10 ? `\n…共 ${its.length} 款` : ""}\n\n還在等：${st.waiting.join("、")}\n\n要先寄已到貨的商品嗎？\n・先寄：這次出貨運費 NT$${SHIP_DOM}（會員可用運費券折抵），國際運費另計\n・等齊再寄：先幫您留著，其他商品到了再一起寄，只算一次運費`, quickReply: { items: [{ type: "action", action: { type: "message", label: "🚚 先寄", text: `先寄 ${id}` } }, { type: "action", action: { type: "message", label: "⏳ 等齊再寄", text: `等齊再寄 ${id}` } }] } }] }).catch(() => null);
       if (r && r.ok) asked++; else quiet.push(`${o.lineName || "客人"} ${id}`);
     } else ready++;
     await saveOrder(env, o);
@@ -1389,6 +1419,16 @@ export async function earlyShipReply(env, uid, text, deps = {}) {
 }
 // 依廠商出貨：國內運費每次 NT$38、國際運費出貨時問老闆金額；會員先用運費券
 const nowMin = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+/** 客人自己取消還沒付款的訂單（在 app 按取消、刪除帳號）：做的事跟老闆在後台按取消一樣。湊單進度、通知老闆由叫的人做 */
+export async function guestCancel(env, o) {
+  const dg = o.plat === "daigou";
+  if (o.status !== "已取消") { o.statusBefore = o.status; o.status = "已取消"; o.cancelBy = "客人"; o.cancelAt = nowMin(); }
+  if (!dg) {
+    await revertMem(env, o);
+    if (o.coupon) { const cps = await getCoupons(env, o.uid), c = cps.find((x) => x.id === o.coupon.id && x.used === o.id); if (c) { c.used = ""; await saveCoupons(env, o.uid, cps); } }
+  }
+  await env.SESSIONS.put("o:" + o.id, JSON.stringify(o), { expirationTtl: (dg ? 400 : 180) * 86400 });
+}
 async function pushTo(deps, env, to, text) { if (!deps.lineApi) return false; const r = await deps.lineApi(env, "/v2/bot/message/push", { to, messages: [{ type: "text", text }] }).catch(() => null); return !!(r && r.ok); }
 async function shipPart(env, deps, id, rest) {
   const o = JSON.parse((await env.SESSIONS.get("o:" + id)) || "null");
@@ -1421,7 +1461,7 @@ async function shipPart(env, deps, id, rest) {
   const sc = await shipCoupons(env, o.uid);
   const items = o.lines.filter((l) => !l.mem && group.includes(l.m || mfrOf(l.b)));
   const pend = fee.intl === null;
-  const msg = `🚚 您的訂單 ${id} ${left.length ? "有商品先出貨囉！" : ms.length > group.length ? "最後一批商品出貨囉！" : "出貨囉！"}\n${ms.length > 1 && isLine(o.uid) ? "廠商：" + group.join("、") + "\n" : ""}${items.slice(0, 15).map((l) => `・${l.n} ×${l.q}`).join("\n")}${items.length > 15 ? `\n…共 ${items.length} 款` : ""}${track ? `\n\n📮 7-11 賣貨便寄件代碼：${track}\n🏪 取貨門市：${o.form.addr}\n到店後會收到簡訊，請帶證件 7 天內取貨` : ""}\n\n本次運費\n・國內：${domCp ? "已用國內運費券折抵 ✅" : "NT$" + SHIP_DOM}\n・國際：${intlCp ? "已用國際運費券折抵 ✅" : pend ? "依物流公司報價，確定後另外通知您" : "NT$" + fee.intl.toLocaleString()}${due ? `\n本次運費${pend ? "（目前）" : ""}合計 NT$${due.toLocaleString()}，客服會跟您確認付款～` : ""}\n${shipCouponLine(sc)}${left.length ? `\n\n其他廠商的商品${isLine(o.uid) ? `（${left.join("、")}）` : ""}到貨後會再寄出，可以傳「我的訂單」查看進度～` : ""}`;
+  const msg = `🚚 您的訂單 ${id} ${left.length ? "有商品先出貨囉！" : ms.length > group.length ? "最後一批商品出貨囉！" : "出貨囉！"}\n${ms.length > 1 && isLine(o.uid) ? "廠商：" + group.join("、") + "\n" : ""}${items.slice(0, 15).map((l) => `・${scrub(l.n)} ×${l.q}`).join("\n")}${items.length > 15 ? `\n…共 ${items.length} 款` : ""}${track ? `\n\n📮 7-11 賣貨便寄件代碼：${track}\n🏪 取貨門市：${o.form.addr}\n到店後會收到簡訊，請帶證件 7 天內取貨` : ""}\n\n本次運費\n・國內：${domCp ? "已用國內運費券折抵 ✅" : "NT$" + SHIP_DOM}\n・國際：${intlCp ? "已用國際運費券折抵 ✅" : pend ? "依物流公司報價，確定後另外通知您" : "NT$" + fee.intl.toLocaleString()}${due ? `\n本次運費${pend ? "（目前）" : ""}合計 NT$${due.toLocaleString()}，客服會跟您確認付款～` : ""}\n${shipCouponLine(sc)}${left.length ? `\n\n其他廠商的商品${isLine(o.uid) ? `（${left.join("、")}）` : ""}到貨後會再寄出，可以傳「我的訂單」查看進度～` : ""}`;
   const sent = await pushTo(deps, env, o.uid, msg);
   return `好👌 ${id}「${group.join("、")}」已標記出貨${track ? "（賣貨便寄件代碼 " + track + "）" : ""}\n運費：國內 ${domCp ? "用券" : "NT$" + SHIP_DOM}・國際 ${intlCp ? "用券" : pend ? "❓待填" : "NT$" + fee.intl}${due ? `，目前要跟客人收 NT$${due}` : ""}${left.length ? "\n還沒出貨：" + left.join("、") : "\n整張訂單都出貨了，狀態改成「已出貨」"}${sent ? "\n已通知客人" : ""}${pend ? `\n\n❓ 這次國際運費要收多少？請回覆：\n${id} 國際運費 金額\n例如：${id} 國際運費 440` : ""}`;
 }
@@ -1504,7 +1544,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
   if (lpm) {
     if (!lpm[1].trim()) { const cur = await env.SESSIONS.get("linepay"); return cur ? `目前的 LINE Pay 資料：\n${cur}` : "還沒設定 LINE Pay 資料喔\n請傳：\nLINE Pay資料\n收款人：○○○（要跟付款截圖上顯示的名字一樣）\nLINE ID 或收款連結：○○○"; }
     await env.SESSIONS.put("linepay", lpm[1].trim().slice(0, 500));
-    return `好👌 LINE Pay 資料已更新，客人選 LINE Pay 時會看到：\n${lpm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「收款人名稱」，請確認上面有寫收款人名字`;
+    return `好👌 LINE Pay 資料已更新，客人付款時會看到：\n${lpm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「收款人名稱」，請確認上面有寫收款人名字`;
   }
   const bm = t.match(/^(?:匯款資料|轉帳資料)[\s:：]*([\s\S]*)$/);
   if (bm) {
@@ -1513,7 +1553,7 @@ export async function shopOwnerCommand(env, text, deps = {}) {
       return cur ? `目前的匯款資料：\n${cur}\n\n要修改請傳「匯款資料」加上新內容` : "還沒設定匯款資料喔\n請傳：\n匯款資料\n銀行：○○銀行（代碼 ○○○）\n帳號：○○○○\n戶名：○○○";
     }
     await env.SESSIONS.put("bank", bm[1].trim().slice(0, 500));
-    return `好👌 轉帳資料已更新，客人選轉帳時會看到：\n${bm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「轉入帳號」，請確認上面有完整帳號`;
+    return `好👌 轉帳資料已更新。新訂單只收 LINE Pay，以前選轉帳、還沒付完的客人會看到：\n${bm[1].trim()}\n\n⚠️ 自動對帳會比對截圖上的「轉入帳號」，請確認上面有完整帳號`;
   }
   const an = t.match(/^公告[\s:：]*([\s\S]*)$/);
   if (an) {
@@ -1936,7 +1976,7 @@ body.gate #bentoh,body.gate #bento,body.gate #steps,body.gate .sh2,body.gate #ca
 body.gate .hcta{opacity:1!important}body.gate .hero{height:auto}body.gate .hs{position:relative;height:auto;min-height:100svh;padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.card.rv{opacity:1;transform:none}.card.rv .ph img{transform:none}.hero{height:auto}.hs{position:relative;height:auto}}
 </style></head><body>
-<header><div class="search"><input id="q" type="search" placeholder="搜尋角色、商品、JAN 碼" enterkeyhint="search"></div>
+<header><div class="search"><input id="q" type="search" placeholder="搜尋角色、商品" enterkeyhint="search"></div>
 <div class="brand"><div class="logo"><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"></div><div class="who" id="who">載入中…</div><button id="hord" class="hcart hord" aria-label="訂單查詢">📦</button><button id="hcart" class="hcart" aria-label="購物車">🛒<b id="hcn" hidden></b></button></div></header>
 <section class="hero" id="hero"><div class="hs"><div class="hlogo"><img class="zoare-cat-logo" src="${brandLogo}" alt="ZOARÉ"></div><div class="hk">JAPAN CHARACTER WHOLESALE</div><div class="ht l1">日本角色商品批發</div><div class="hsub">少量也能批・24 小時都能下單</div><div class="hsub2">PRIZE &amp; LIMITED ・ 景品・限定款</div><div class="hstage"><div class="ht l2">Chiikawa · Sanrio · Rilakkuma · Chiikawa · Sanrio · Tamagotchi</div><div class="wheel"><div class="wr" id="wr"></div></div></div><div class="hcta" id="hcta"><p>給小賣家、團購主的批發商城<br>少量也能批，24 小時都能下單</p><a class="hline" href="/shop/login"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.9-3.5 8-6C21.4 14.2 22 12.7 22 11c0-4.4-4.5-8-10-8z"/></svg>用你的 LINE 登入</a><small class="gtxt">登入後才看得到全部商品、價格和購物車</small><small class="ntxt">用你自己的 LINE 帳號授權登入，不用另外註冊</small></div><div class="hfeat"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4-8 4-8-4zM4 7v10l8 4 8-4V7M12 11v10"/></svg>多款混搭</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8zM9 8a3 3 0 016 0"/></svg>少量拿貨</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7L12 3z"/></svg>每週新品</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg>24 小時下單</span></div><div class="hscroll">往下滑 ↓</div></div></section><div class="sh2" id="bentoh"><b>逛分類</b><small>CATEGORY</small></div><section class="bento" id="bento"></section><section class="steps" id="steps"><div class="stp"><i>01</i><div><b>選商品</b><p>每款都標好價格</p></div></div><div class="stp"><i>02</i><div><b>廠商湊單</b><p>同廠商湊滿約 NT$30,000 就叫貨</p></div></div><div class="stp"><i>03</i><div><b>寄到台灣</b><p>湊滿後約 2–3 週到，7-11 取貨</p></div></div></section><div class="sh2"><b>這週新到</b><small>NEW ARRIVALS</small></div>
 <div class="cats" id="cats"></div>
@@ -2189,7 +2229,7 @@ async function openOrders(){$("#panel").classList.remove("vmode");VK=null;
   try{const r=await fetch("/shop/orders?t="+encodeURIComponent(T)).then(r=>r.json());if(!r.ok)throw 0;
     const body=r.orders.length?r.orders.map(o=>'<div class="ord"><div class="hd"><span>'+esc(o.id)+'</span><span class="st '+(STC[o.status]||"")+'">'+esc(o.status)+'</span></div>'+
       '<div style="color:#6b6f75;font-size:12.5px">'+esc(o.at)+'｜'+o.qty+' 件｜'+esc(o.tier)+'價</div><div>合計 <b>'+fmt(o.total)+'</b></div>'+((o.mst||[]).length&&o.status!=="已取消"&&(o.status!=="已出貨"||o.mst.length>1)?'<div class="mst">'+o.mst.map(z=>'<div>🏭 '+esc(z.m)+'：'+esc(z.s)+'</div>').join("")+'</div>':'')+
-      (o.paid5?'<div style="font-size:12.5px">匯款後五碼：'+esc(o.paid5)+'</div>':'')+(o.track?'<div style="font-size:12.5px">🚚 物流單號：<b>'+esc(o.track)+'</b></div>':'')+
+      (o.paid5?'<div style="font-size:12.5px">後五碼：'+esc(o.paid5)+'</div>':'')+(o.track?'<div style="font-size:12.5px">🚚 物流單號：<b>'+esc(o.track)+'</b></div>':'')+
       (o.status==="待付款"&&(o.pay==="LINE Pay"?r.linepay:r.bank)?'<div class="warn" style="margin-top:8px">'+(o.pay==="LINE Pay"?"💚 LINE Pay 付款資料":"🏦 轉帳資料")+'<br>'+payHTML(o.pay==="LINE Pay"?r.linepay:r.bank,o.pay==="LINE Pay").replace(/\\n/g,"<br>").replace(/<\\/?pre>/g,"")+'<br>付款後請在 LINE 傳'+(o.pay==="LINE Pay"?"「付款截圖」":"「後五碼」和「轉帳截圖」")+'</div>':'')+
       '<details><summary>查看明細與收件資料</summary><ul>'+o.lines.map(l=>'<li'+(l.sh?' style="color:#999"':'')+'>'+(l.img?'<img class="oim" src="'+esc(l.img)+'" loading="lazy">':'')+'<span style="flex:1">'+(l.sh?'✅ <s>':'')+esc(l.n)+' ×'+l.q+(l.sh?'</s> 已出貨':'')+'</span><span>'+fmt(l.sub)+'</span></li>').join("")+'</ul>'+
       '<div style="font-size:12.5px;margin-top:6px;color:#444">收件人：'+esc(o.form.name)+'　'+esc(o.form.phone)+'<br>寄送：'+esc(o.form.ship)+'　'+esc(o.form.addr)+(o.form.note?'<br>備註：'+esc(o.form.note):'')+'</div></details></div>').join("")
@@ -2226,7 +2266,7 @@ function renderCart(){$("#panel").classList.remove("vmode");VK=null;
   '<label>手機號碼</label><input class="f" name="phone" type="tel" required value="'+esc(form.phone||"")+'">'+
   '<label>寄送方式</label><div class="camp" style="margin:0 0 6px">🏪 7-11 賣貨便（統一用 7-11 取貨，到店後會收到簡訊）</div><input type="hidden" name="ship" value="7-11 賣貨便">'+
   '<label>7-11 取貨門市（門市名稱或店號，例如：台北信義門市／123456）</label><input class="f" name="addr" required placeholder="例：中山門市 或 店號 123456" value="'+esc(form.addr||"")+'">')+
-  '<label>付款方式</label><div class="pays">'+["轉帳","LINE Pay"].map(p=>'<label class="pay"><input type="radio" name="pay" value="'+p+'"'+((form.pay||"轉帳")===p?" checked":"")+'><span>'+(p==="轉帳"?"🏦 銀行轉帳":"💚 LINE Pay")+'</span></label>').join("")+'</div>'+
+  '<label>付款方式</label><div class="pays">'+'<label class="pay"><input type="radio" name="pay" value="LINE Pay" checked><span>💚 LINE Pay</span></label></div>'+
   '<label>備註（選填）</label><textarea class="f" name="note" rows="2"></textarea>'+
   '<button class="go" id="go">送出訂單</button></form>';
   if(ME.guest){const f=$("#of");f.outerHTML='<button class="go" id="lg">💚 用 LINE 確認身分並下單</button><div style="font-size:12px;color:#6b6f75;margin-top:8px;line-height:1.6">會用 LINE 登入確認身分（第一次會請你同意並加 ZOARÉ 好友），購物車會自動帶過去，再填收件資料就完成了。<br>會員價會在專屬下單頁自動套用。</div>';$("#lg").onclick=guestCheckout}
@@ -2359,7 +2399,7 @@ function bubble(it, tier, link) {
   const body = [
     // 不顯示廠商名（宣傳不公開貨源），改顯示系列
     { type: "text", text: catsOf(it).filter((k) => k !== "其他").slice(0, 2).join("・") || "日本角色商品", size: "xxs", color: "#888888" },
-    { type: "text", text: it.n.slice(0, 80), size: "sm", weight: "bold", wrap: true, maxLines: 3 },
+    { type: "text", text: (scrub(it.n) || "日本角色商品").slice(0, 80), size: "sm", weight: "bold", wrap: true, maxLines: 3 }, // 品名裡夾著的廠商名、品番也不寫
     { type: "text", text: iq ? "私訊詢價" : price + (packN(it) ? " ／個" : ""), size: "lg", weight: "bold", color: "#9E1B1B", margin: "sm" },
     { type: "text", text: iq ? "價格請私訊官方 LINE 詢價" : sub, size: "xxs", color: "#888888" },
   ];
@@ -2695,7 +2735,7 @@ async function ownerOrders(env, t, deps) {
     o.lines = o.lines.filter((l) => l !== hit[0]);
     if (!o.lines.length) { await deleteOrder(env, id); return `🗑️ ${id} 品項都刪完了，整張訂單已刪除`; }
     recalc(o); const cn = await reconcileCoupons(env, o); closeIfShipped(o); await saveOrder(env, o);
-    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：移除「${hit[0].n}」\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
+    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：移除「${scrub(hit[0].n)}」\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
     return `好👌 ${id} 已移除「${hit[0].n}」\n新合計 NT$${o.total.toLocaleString()}${told}${cn}${payDiff(o)}`;
   }
   // 加品項：「ZO… 加 4970381929411 3」
@@ -2713,7 +2753,7 @@ async function ownerOrders(env, t, deps) {
     const ex = o.lines.find((l) => l.k === it.k && (l.sz || "") === sz); // 尺寸不一樣就分開一列
     if (ex) ex.q += q; else o.lines.push({ k: it.k, img: it.img || "", n: nm, ...(sz ? { sz } : {}), b: it.b, jan: it.jan, q, price, cost: it.mem ? 0 : costOf(it), sub: 0, box: it.box, moq: it.moq, mem: it.mem || "" });
     recalc(o); const cn = await reconcileCoupons(env, o); await saveOrder(env, o);
-    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：加入「${nm}」×${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
+    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：加入「${scrub(nm)}」×${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
     return `好👌 ${id} 已加入「${nm}」×${q}\n新合計 NT$${o.total.toLocaleString()}${told}${wm && !sz ? "\n這款沒有寫尺寸，記得跟客人確認" : ""}${cn}${payDiff(o)}`;
   }
   // 改數量：「ZO… 小八 改 24」「ZO… 小八 24個」
@@ -2726,7 +2766,7 @@ async function ownerOrders(env, t, deps) {
     if (q === 0) o.lines = o.lines.filter((l) => l !== hit[0]); else hit[0].q = q;
     if (!o.lines.length) { await deleteOrder(env, id); return `🗑️ ${id} 品項都刪完了，整張訂單已刪除`; }
     recalc(o); const cn = await reconcileCoupons(env, o); if (q === 0) closeIfShipped(o); await saveOrder(env, o);
-    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：「${hit[0].n}」數量改為 ${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
+    const told = await notifyCustomer(env, deps, o, `您的訂單 ${id} 已更新：「${scrub(hit[0].n)}」數量改為 ${q}\n新的合計 NT$${o.total.toLocaleString()}${cn}`);
     return `好👌 ${id}「${hit[0].n}」改成 ${q} 個\n新合計 NT$${o.total.toLocaleString()}${told}${cn}${payDiff(o)}`;
   }
   return `看不懂這個訂單指令😂 可以用：\n・${id} 備註 內容\n・${id} 小八 改 24\n・${id} 刪 小八\n・${id} 加 JAN碼 3\n・${id} 地址 新地址\n・刪除 ${id}\n・${id} 已付款／已出貨／取消`;
@@ -2790,7 +2830,7 @@ export async function welcomeMessages(env, uid, name) {
 ③ 下單：按卡片上的「我要訂購」，或打開您的專屬商城👇
 ${link}
 （這是您專用的連結，價格會自動套用您的會員價，請不要轉傳）
-付款可以轉帳或 LINE Pay，付完在這裡傳後五碼＋截圖，系統自動對帳
+付款用 LINE Pay，付完在這裡傳付款截圖，系統自動對帳
 
 ━━ 查報價小技巧 ━━
 ・找特定款式：加細項，例如「吉伊卡哇 相框」「小八 S娃」

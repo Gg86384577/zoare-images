@@ -1,0 +1,46 @@
+# 把商城送到 App Store。要做哪幾步寫在 native/store/run.txt，改了那個檔案才會跑
+#   試編：只打包、檢查，不用帳號｜登記：Bundle ID｜上傳：打包、簽名、送上去｜填資料：介紹、截圖、分級、審查說明｜自己人：TestFlight｜送審｜狀態
+name: App Store
+on:
+  push:
+    branches: ["claude/modest-feynman-4vc1t7"]
+    paths: ["native/store/run.txt", ".github/workflows/store.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: store
+  cancel-in-progress: false
+jobs:
+  go:
+    name: 送到 App Store
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - run: npm ci --no-audit --no-fund && npm run build
+      - name: 照 store/run.txt 一步一步做
+        env:
+          ASC: ${{ secrets.ASC }}
+          REVIEW_CODE: ${{ secrets.REVIEW_CODE }}
+          REVIEW_WHO: ${{ secrets.REVIEW_WHO }}
+        run: |
+          for s in $(grep -v '^#' store/run.txt); do
+            echo "== $s"
+            case "$s" in
+              試編) tools/ship.sh ;;
+              登記) node tools/store.mjs ids ;;
+              上傳) tools/ship.sh upload ;;
+              填資料) node tools/store.mjs fill ;;
+              自己人) node tools/store.mjs beta ;;
+              送審) node tools/store.mjs send ;;
+              狀態) node tools/store.mjs state ;;
+              *) echo "看不懂：$s"; exit 1 ;;
+            esac || exit 1
+          done

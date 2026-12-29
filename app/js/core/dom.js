@@ -4,9 +4,16 @@
 //   屬性位置可以插：字串、數字、true/false（有／沒有這個屬性）、函式（@click=${fn} 這種＝事件；ref=${fn}＝拿到這個元素）
 // 注意：樣板裡的固定文字不要直接寫 < 或 >（要寫 &lt; &gt;）。
 
+import { LIVE } from "../config.js";
+
 const T = "\u03b6"; // 佔位記號
 const ONE = new RegExp(`^${T}(\\d+)${T}$`);
 const ALL = new RegExp(`${T}(\\d+)${T}`, "g");
+
+const PICS = ["src", "data-up", "style"]; // 會放圖片網址的屬性
+/** 正式上線的網頁在 /app/ 底下，樣板裡寫 media/… 會變成 /app/media/…：跟樣式檔用的 /media/… 是同一張圖，卻要再下載一次，還要伺服器的程式轉一手。一律改成 /media/…（示範和安裝版照原來的） */
+export const picsAt = (live) => (live && !live.base ? (name, v) => (PICS.includes(name) ? v.replace(/^media\//, "/media/").replace(/url\(media\//g, "url(/media/") : v) : (_, v) => v);
+const site = picsAt(LIVE);
 
 function toNode(v) {
   if (v == null || v === false || v === true) return document.createTextNode("");
@@ -42,7 +49,7 @@ function build(strings, values, inSvg) {
       continue;
     }
     for (const attr of [...node.attributes]) {
-      if (!attr.value.includes(T)) continue;
+      if (!attr.value.includes(T)) { const v = site(attr.name, attr.value); if (v !== attr.value) node.setAttribute(attr.name, v); continue; }
       const name = attr.name;
       const m = ONE.exec(attr.value);
       if (m) {
@@ -56,12 +63,12 @@ function build(strings, values, inSvg) {
         }
         if (v == null || v === false) { node.removeAttribute(name); continue; }
         if (v === true) { node.setAttribute(name, ""); continue; }
-        node.setAttribute(name, String(v));
+        node.setAttribute(name, site(name, String(v)));
       } else {
-        node.setAttribute(name, attr.value.replace(ALL, (_, i) => {
+        node.setAttribute(name, site(name, attr.value.replace(ALL, (_, i) => {
           const v = values[+i];
           return v == null || v === false ? "" : String(v);
-        }));
+        })));
       }
     }
   }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 安卓 12 以上系統會先放一個圖：放 logo，大小、位置跟 app 自己的第一個畫面一樣，接得起來 -->
+    <style name="Zoare" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch</item>
+        <item name="android:windowSplashScreenBackground">@color/launch</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_logo</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">#14110f</item>
+    </style>
+</resources>

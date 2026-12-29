@@ -4,6 +4,7 @@ import { badgeFor } from "../../../app/js/data/copy.js";
 import { TIERS } from "../../../app/js/data/rules.js";
 import { canMall, liveTier } from "../../../app/js/data/session.js";
 import { getPlatform, seller, rollup } from "../../../app/js/data/seller.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { lostOrders } from "../../../app/js/data/mallsync.js";
 import { START_STEPS, chipOf, feeText, platMark } from "../../../app/js/seller/kit.js";
 import { heldOrders, lockSay, piecesOf, waysIn } from "../../../app/js/seller/gate.js";
@@ -28,6 +29,8 @@ export const heldOf = (roll, lost, foot) => {
   const n = piecesOf(roll, lost);
   return n ? { title: `客人已經下的單（${n} 件）`, go: `看客人已經下的單（${n} 件）`, foot, list: heldOrders(roll, lost).map((x) => ({ who: x.who, what: x.what, total: x.total, ways: waysIn(x.links).map((l) => ({ contact: l.contact, how: l.how || "", note: l.note || "" })) })) } : null;
 };
+/** 下面那排放不放「我的商城」。不賣方案的 app：不能開商城、也沒開過、手上也沒有客人的單的人，就不放一個打不開的分頁 */
+export const mallShown = () => sells() || canMall() || !!seller.get().store.name || lostOrders().length > 0;
 /** 還不能開（不是 VIP）、VIP 到期：這一頁寫什麼。可以開就是 null */
 export function lockOf() {
   if (canMall()) return null;

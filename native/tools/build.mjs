@@ -13,7 +13,7 @@ const APP = join(ROOT, "app"), SHIM = join(NATIVE, "brain/shim");
 const SWAP = new Map(["app", "sheet", "dom", "place"].map((n) => [join(APP, "js/core", `${n}.js`), join(SHIM, `${n}.js`)]));
 /** 每個 app 要帶的檔案 */
 const KITS = {
-  shop: ["data/catalog.json", "media/p", "media/cut", "media/logo-cat.png"],
+  shop: ["data/catalog.json", "media/p", "media/cut", "media/cats", "media/paper", "media/logo-cat.png"],
   desk: ["data/catalog.json", "media/p", "media/cut", "media/bots"],          // 商品照片：貼文草稿、後台的訂單要用
 };
 

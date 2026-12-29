@@ -44,7 +44,7 @@ test("FAQ：運費／付款", () => {
   assert.match(body, /NT\$38/);
   assert.match(body, /國際運費每公斤 NT\$300（未滿 1 公斤以 1 公斤計）；總重未滿 5 公斤，每公斤另加 NT\$100/);      // 跟商城、代購同一句（老闆 12/25）
   assert.doesNotMatch(body, /220/);
-  assert.match(body, /銀行轉帳/);
+  assert.match(body, /付款用 LINE Pay/); assert.doesNotMatch(body, /轉帳/, "只收 LINE Pay 了（老闆 12/28）");
   assert.equal(screenReply(body).ok, true);
 });
 

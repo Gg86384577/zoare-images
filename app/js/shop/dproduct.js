@@ -5,21 +5,23 @@
 
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, mdhm } from "../core/format.js";
+import { nt, mdhmTw } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { countUp, glint, shake } from "../core/motion.js";
 import { toast } from "../core/sheet.js";
 import { getItem, listItems } from "../data/catalog.js";
 import { session, cartAdd, cartQty } from "../data/session.js";
-import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, shipFee, leadText, stockNote } from "../data/rules.js";
-import { pageOf } from "../core/shot.js";
+import { ORIGIN, DG_MAX, badgeOf, dgCost, dgState, dgRules, dgLimitText, dgLimitRow, shipFee, leadText, stockNote } from "../data/rules.js";
 import { Yen, No, Stamp } from "../core/print.js";
-import { MiniCard, QtyStepper, SectionHead, SaveButton, titleParts } from "./parts.js";
+import { QtyStepper, SectionHead, SaveButton, titleParts, leadTo } from "./parts.js";
+import { Mini } from "./cards.js";
+import { paintZone } from "./topbar.js";
 import { ShareButton } from "./share.js";
 import { Gallery, MissingScreen, ClockRow, SpecTable, AskSize, titleSize } from "./product.js";
 import { SizeBlock } from "../core/sizes.js";
+import { noBroken } from "../core/shot.js";
 import { sizeOf, sizeText, specRows } from "../data/size.js";
-import { CartButton, addWithFx, Steps, dgLeft, dgLimitText } from "./home.js";
+import { CartButton, addWithFx, Steps, dgLeft } from "./home.js";
 
 /** 這款能不能用這種買法。商品設定的那一種一定可以；另一種要看條件 */
 export function modeOpen(item, mode) {
@@ -46,7 +48,7 @@ export function variantSay(item, v) {
   const have = inCartOf(item, v), left = roomOf(item, v), state = dgState(item);
   const note = v.limit
     ? (left <= 0 ? (have ? `每人限 ${v.limit} 個・已經選滿` : `每人限 ${v.limit} 個・你買過了`) : left < v.limit ? `每人限 ${v.limit} 個・還能買 ${left} 個` : `每人限 ${v.limit} 個`)
-    : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : dgLimitText(item) || `不限購・一次最多 ${DG_MAX} 個`;
+    : have ? (left <= 0 ? `一次最多 ${DG_MAX} 個・購物車裡放滿了` : `購物車裡已經有 ${have} 個`) : (item.dg.totalLimit && dgLimitText(item)) || `不限購・一次最多 ${DG_MAX} 個`;
   return { note, have, full: !!v.limit && left <= 0, tag: state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : have ? "已在購物車" : "買滿了" };
 }
 /** 要付多少，照付錢的先後一筆一筆排。picked＝每個款式選了幾個（Map）。n 選了幾個、now 現在要付多少；parts 的 n 是金額，沒有金額就看 word */
@@ -68,26 +70,26 @@ export function costOf(item, mode, picked) {
 export const dgSteps = (mode) => (mode === "self"
   ? [{ icon: "coin", label: "付代購費", note: "現在付" }, { icon: "globe", label: "你在官網買", note: "照教學下單" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]
   : [{ icon: "coin", label: "付商品款", note: "現在付" }, { icon: "bag", label: "我們去買", note: "沒買到全退" }, { icon: "scale", label: "到台灣秤重", note: "再補運費" }, { icon: "box", label: "7-11 取貨", note: "賣貨便" }]);
-/** 最下面那一條：sum 金額（null＝價格還沒公布）、note 左邊的小字、label 按鈕上的字、ok 能不能按 */
+/** 最下面那一條：sum 金額（null＝價格還沒公布）、note 左邊的小字、label 按鈕上的字、ok 可以加入了、go 還沒選（按了帶他去選） */
 export function dgCta(item, mode, picked) {
   const vs = item.dg.variants, state = dgState(item), { n, now } = costOf(item, mode, picked);
-  if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhm(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
+  if (state !== "open") return { ok: false, n, sum: item.quote ? null : dgCost(item, vs[0].id, mode, 1).total, note: item.quote ? "價格公布後開放下單" : state === "soon" ? `${mdhmTw(item.dg.openAt)} 開放下單` : "這一批已經結單", label: state === "soon" ? "還沒開放" : "已結單" };
   const all = totalRoomOf(item), full = vs.every((v) => Math.min(roomOf(item, v), all) <= 0), have = vs.length > 1 ? 0 : inCartOf(item, vs[0]);
-  const note = n ? (have ? `購物車裡已經有 ${have} 個` : "運費到貨秤重後另外補") : full ? (vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了") : "先選款式和數量";
-  return { ok: n > 0, n, sum: now, note, label: n ? `加入代購（${n} 件）` : note };
+  const note = n && have ? `購物車裡已經有 ${have} 個` : n || !full ? "運費到貨後再補" : vs.some((v) => inCartOf(item, v) >= DG_MAX) ? "購物車裡放滿了" : "你已經買到上限了";
+  return { ok: n > 0, go: !n && !full, n, sum: now, note, label: n ? `加入代購（${n} 件）` : full ? "不能再加了" : "先選款式和數量" };
 }
 /** 價格下面兩行小字 */
-export const dgPriceSay = (mode) => (mode === "self" ? ["只收代購費", "商品你在官網買"] : ["商品款，含代買", "沒買到全退"]);
+export const dgPriceSay = (mode) => (mode === "self" ? ["這是代購費", "商品款在官網付"] : ["商品款，含代買", "沒買到全退"]);
 export const stateName = (state) => (state === "soon" ? "還沒開放" : state === "closed" ? "已結單" : "開放中");
 /** 規格表前面幾列：[這一列叫什麼, 粗體的開頭, 後面的字, 要不要換行] */
 export function dgRows(item) {
   const dg = item.dg, state = dgState(item);
   return [
     [badgeOf(item).text, leadText(item), stockNote(item), true],
-    item.quote ? ["開放", "", "價格公布後開放下單，現在可以先看款式"] : state === "soon" ? ["開放", mdhm(dg.openAt), "，現在可以先看款式和費用"] : null,
-    state === "closed" ? ["結單", "", "這一批已經結單了"] : dg.closeAt ? ["結單", mdhm(dg.closeAt), "，結單前都可以下單"] : ["結單", "", "買完為止，沒有寫結單時間"],
+    item.quote ? ["開放", "", "價格公布後開放下單，現在可以先看款式"] : state === "soon" ? ["開放", mdhmTw(dg.openAt), "，現在可以先看款式和費用"] : null,
+    state === "closed" ? ["結單", "", "這一批已經結單了"] : dg.closeAt ? ["結單", mdhmTw(dg.closeAt), "，結單前都可以下單"] : ["結單", "", "買完為止，沒有寫結單時間"],
     item.shipText ? ["出貨時間", `${item.shipText}以後`, `從${whereOf(item)}出貨，再約 1–2 週到台灣`] : null,
-    ["限購", "", dgLimitText(item)],
+    ["限購", "", dgLimitRow(item)],
   ].filter((x) => x && (x[1] || x[2]));
 }
 export const DG_ASK = "這款官方還沒公布尺寸，以實際商品為準。想知道大概多大，用 LINE 問我們，話已經幫你寫好，我們問到再回你。";
@@ -140,7 +142,7 @@ export default function DProduct({ params }) {
   }
 
   /* ---- 選款式和數量 ---- */
-  const variantHost = html`<div class="dp-vars"></div>`;
+  const variantHost = html`<div class="dp-vars"></div>`, pickHead = SectionHead("選款式和數量", { sub: variants[0].img ? "點小圖可以看那一款的照片" : "" });
   function paintVariants() {
     variantHost.replaceChildren(...variants.map((v) => {
       const top = Math.min(room(v), totalRoom() + picks.get(v.id)), say = variantSay(item, v);
@@ -149,7 +151,7 @@ export default function DProduct({ params }) {
       const at = v.img ? srcs.indexOf(v.img) : -1;
       return html`<div class="dp-var">
         ${v.img
-          ? html`<button class="dp-var-pic press" type="button" aria-label=${`看「${v.name}」的照片`} @click=${() => { gallery.show(at); el.scrollEl.scrollTo({ top: 0, behavior: "smooth" }); }}><img src=${v.img} alt="" loading="lazy" /></button>`
+          ? html`<button class="dp-var-pic press" type="button" aria-label=${`看「${v.name}」的照片`} @click=${() => { gallery.show(at); el.scrollEl.scrollTo({ top: 0, behavior: "smooth" }); }}><img src=${v.img} alt="" loading="lazy" @error=${noBroken({ img: v.img })}></button>`
           : html`<span class="dp-var-n" aria-hidden="true">${v.name.slice(0, 1)}</span>`}
         <span class="col g1 grow"><b class="t-name clamp-2">${v.name}</b><span class="t-micro ${say.full ? "t-strong" : ""}">${say.note}</span></span>
         ${stepper || (multi ? html`<span class="badge ${open && say.have ? "badge-action" : "badge-mute"}">${say.tag}</span>` : null)}
@@ -206,7 +208,7 @@ export default function DProduct({ params }) {
   }
   function syncCta() {
     const c = dgCta(item, mode, picks);
-    addBtn.disabled = !c.ok;
+    addBtn.disabled = !c.ok && !c.go;
     cta.classList.toggle("is-empty", open && !c.n);
     noteEl.textContent = c.note;
     addBtn.textContent = c.label;
@@ -217,7 +219,8 @@ export default function DProduct({ params }) {
   let adding = false;                                // 自己正在加入購物車時，先不要被「購物車變了」打斷
   function add() {
     const n = total();
-    if (!open || !n) return;
+    if (!open) return;
+    if (!n) { leadTo(el, pickHead); return; }
     adding = true;
     addWithFx(gallery.img, cartBtn, () => {
       for (const v of variants) if (picks.get(v.id) > 0) cartAdd(item.id, picks.get(v.id), { variant: v.id, mode });
@@ -231,25 +234,25 @@ export default function DProduct({ params }) {
 
   const others = listItems({ line: "daigou" }).filter((x) => x.id !== item.id && dgState(x) !== "closed");
 
-  const pg = pageOf(item), { t, rest } = titleParts(item);
+  const { t, rest } = titleParts(item);
   /* ---- 價格：這裡要先付的那一筆，一個多少 ---- */
   const priceHost = html`<div class="pd-pricebox"></div>`;
   function paintPrice() {
     if (item.quote) { priceHost.replaceChildren(html`<p class="pd-ask">價格還沒公布</p>`); return; }
     const one = dgCost(item, variants[0].id, mode, 1);
-    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: "／個" })}<span class="pd-vip"><b>${dgPriceSay(mode)[0]}</b><span>${dgPriceSay(mode)[1]}</span></span>`);
+    priceHost.replaceChildren(html`${Yen(one.total, { size: 60, tag: mode === "self" ? "代購費／個" : "／個" })}<span class="pd-vip"><b>${dgPriceSay(mode)[0]}</b><span>${dgPriceSay(mode)[1]}</span></span>`);
   }
 
   const el = Screen({
     title: item.name,
     mast: "own",
-    pg,
+    pg: "zone",
     back: true,
     className: "sb sb-dproduct",
     right: html`${cartBtn}${ShareButton(item)}${SaveButton(item)}`,
     cta,
     body: html`
-      <section class=${`pd-first pg-${pg}`}><div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div></section>
+      <section class="pd-first pg-zone"><div class="pd-stage">${gallery}${state === "closed" ? html`<span class="pd-over">${Stamp("已結單", { size: "lg", tilt: -9 })}</span>` : null}</div></section>
       <section class="section pd-head">
           ${open && dg.closeAt ? ClockRow(dg.closeAt) : state === "soon" && dg.openAt ? ClockRow(dg.openAt, "開放") : null}
           <h1 class="pd-t" data-title style=${`--t:${titleSize(t)}px`}>${t}</h1>
@@ -272,7 +275,7 @@ export default function DProduct({ params }) {
       ${modeHost}
 
       ${multi ? html`<section class="section pd-page">
-        ${SectionHead("選款式和數量", { sub: variants[0].img ? "點小圖可以看那一款的照片" : "" })}
+        ${pickHead}
         ${variantHost}
       </section>` : null}
 
@@ -290,7 +293,7 @@ export default function DProduct({ params }) {
 
       ${others.length ? html`<section class="section pd-page">
         ${SectionHead("其他代購")}
-        <div class="hscroll">${others.map((x) => MiniCard(x))}</div>
+        <div class="hscroll">${others.map((x) => Mini(x))}</div>
       </section>` : null}`,
   });
 
@@ -310,6 +313,7 @@ export default function DProduct({ params }) {
     for (const v of variants) picks.set(v.id, Math.min(picks.get(v.id), Math.min(room(v), totalRoom())));
     paintVariants(); paintStepper(); paintCost(); syncCta();
   });
+  paintZone(el, "daigou");
   el.onDestroy = () => { off(); clearTimeout(flipTimer); };
   return el;
 }

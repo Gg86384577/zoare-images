@@ -9,6 +9,7 @@ struct Opening: Decodable { struct Go: Decodable { var route: String?, params: A
 struct Transaction { var disablesAnimations = false }
 func withTransaction(_ t: Transaction, _ run: () -> Void) { run() }
 func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
+enum Watch { static func mark(_ what: String) {} }
 
 /// 假的大腦：連結寫什麼就去哪。slow＝這一個連結要想比較久
 @MainActor final class Brain {
@@ -20,14 +21,21 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         return try JSONDecoder().decode(T.self, from: Data((to[q] ?? #"{"route":"order","params":{"id":"\#(id)"}}"#).utf8))
     }
     func stand(_ route: String, _ params: Args, depth: Int) {}
+    /// 分頁上的小數字：大腦現在的答案（沒寫＝跟手機上記的一樣）
+    var tabs: [String: Int]?
+    func view<T: Decodable>(_ name: String, as type: T.Type) async throws -> T { await nap(5); guard name == "tabs", let tabs else { throw CancellationError() }; return try JSONDecoder().decode(T.self, from: JSONEncoder().encode(tabs)) }
 }
 
 @MainActor @Observable final class Shell {
     var tab: String
     var paths: [String: [Route]] = [:]
     var parcel: [String: Args] = [:]
-    let roots: Set<String>, brain = Brain()
-    init(_ tabs: [String]) { tab = tabs[0]; roots = Set(tabs) }
+    var rise: [String: Int] = [:]
+    @ObservationIgnored var moved: Arrive.Move?
+    let roots: Set<String>, home: String, brain = Brain()
+    var badges: [String: Int] = [:]
+    static let hidden = -1
+    init(_ tabs: [String]) { tab = tabs[0]; home = tabs[0]; roots = Set(tabs) }
     static var alias: (String, Args) -> (String, Args) = { ($0, $1) }
     func warm(_ r: Route) async { await nap(5) }
     func say(_ text: String, icon: String) {}
@@ -88,6 +96,23 @@ func nap(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
         let s = app("home"); async let a: Void = s.tap("?at=order&slow&id=A1"); await nap(5); async let b: Void = s.tap("?at=closing"); _ = await (a, b); await nap(60); var out = [s.seen]
         let z = app("home"); z.sheets = 1; async let c: Void = z.tap("?at=order&id=A1"); await nap(100); z.sheets = 0; async let d: Void = z.tap("?at=closing"); _ = await (c, d); await nap(60); out.append(z.seen)
         got.append(["連點兩個"] + out)
+    }
+    // 「我的商城」那個分頁先不放（大腦說 -1）：叫他去那裡就回首頁，帶的東西不留著；放出來之後照常去得了
+    do {
+        let s = app(); s.badges = ["mall": Shell.hidden, "cart": 2]; await into(s, "mall", ["tab": "x"]); var out = [s.seen, s.parcel["home"] == nil && s.parcel["mall"] == nil ? "沒留東西" : "留著東西"]
+        s.badges = ["mall": 0]; await into(s, "mall"); out.append(s.seen)
+        got.append(["藏起來的分頁"] + out)
+        let v = app(); v.badges = ["mall": Shell.hidden]; v.brain.tabs = ["mall": 0]; await into(v, "mall", ["tab": "x"])          // 剛剛才能開商城，手機上還不知道
+        got.append(["剛長出來的分頁", v.seen, v.parcel["mall"] == nil ? "沒帶東西" : "帶著東西"])
+    }
+    // 商品頁按「去看看」：分頁列馬上又說人還在逛逛（說兩次也一樣）→ 還是到得了購物車，商品頁留著。
+    // 過一會兒他自己按「逛逛」→ 回得去，跟平常一樣；剛換過去就按別的分頁 → 去他按的那一個；再按一次同一個 → 回第一頁、滑回最上面
+    do {
+        let s = app("browse"); await into(s, "product", ["id": "p1"]); s.toTab("cart"); s.tabbed("browse"); await nap(120); var out = [s.seen]
+        s.tab = "browse"; s.toTab("cart"); s.tabbed("browse"); await nap(90); s.tabbed("browse"); await nap(120); out.append(s.seen)
+        await nap(900); s.tabbed("browse"); await nap(120); out.append(s.seen); s.tabbed("browse"); out.append(s.seen); s.tabbed("browse"); out.append("滑回上面 \(s.rise["browse"] ?? 0) 次")
+        s.toTab("cart"); s.tabbed("me"); await nap(120); out.append(s.seen); s.tabbed("browse"); await nap(120); out.append(s.seen)
+        got.append(["去看看"] + out)
     }
     return got
 }

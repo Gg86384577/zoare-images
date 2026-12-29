@@ -102,7 +102,7 @@ test("門檻：非會員滿 NT$3,000", () => {
   assert.equal(check([{ item: it, qty: n }], "none").ok, true);
 });
 
-test("門檻：一般會員混搭滿 21 件；VIP 沒有門檻", () => {
+test("門檻：一般會員混搭滿 21 件；VIP 不用湊總件數", () => {
   const a = reg.find((i) => i.unit === 3);
   const b = reg.find((i) => i.unit === 3 && i.id !== a.id);
   const short = check([{ item: a, qty: 9 }, { item: b, qty: 9 }], "gen");
@@ -115,6 +115,13 @@ test("門檻：一般會員混搭滿 21 件；VIP 沒有門檻", () => {
   assert.equal(vip.total, a.v * 3);
   assert.equal(vip.vipSaves, 0);
   assert.equal(short.vipSaves, (a.g - a.v) * 9 + (b.g - b.v) * 9);
+});
+
+test("VIP 的說法跟 LINE 一樣：不用湊總件數，但每一款還是照它一次要買幾個；不能寫成一件也能下單", () => {
+  assert.match(R.vipRule(3), /不用湊總件數.*3 個起/); assert.match(R.vipRule(1), /不用湊總件數.*1 個/);
+  assert.equal(check([{ item: reg.find((i) => i.unit === 3), qty: 1 }], "vip").ok, false, "一次要買 3 個的，VIP 也不能只買 1 個");
+  for (const t of [R.TIERS.vip.rule, ...R.TIERS.vip.perks, ...R.PLANS.map((p) => p.text)]) assert.ok(!/沒有門檻|1 件也能/.test(t), t);
+  assert.ok(R.TIERS.vip.perks.some((t) => /購物金.*單筆滿 NT\$3,000 用一張/.test(t)), "購物金一筆只能用一張，不能讓人以為可以一次折 NT$1,000");
 });
 
 test("數量不是訂購單位的倍數會被擋下來", () => {
@@ -439,4 +446,19 @@ test("只有批發分 VIP／非 VIP；代購價格大家一樣（老闆 12/24）
   assert.match(R.TIERS.vip.perks[0], /^批發用 VIP 價/);
   assert.match(R.TIERS.vip.perks[0], /代購.*同價/);
   assert.match(R.getPlan("vip").text, /^批發用 VIP 價/);
+});
+
+test("代購限購寫的是真的：每款都一樣才寫幾個；有的不限、或每款不一樣，不能拿最小的那個套在每一款", () => {
+  const item = (limits, totalLimit) => ({ dg: { variants: limits.map((limit, i) => ({ id: String(i), name: "甲乙丙丁戊"[i], ...(limit ? { limit } : {}) })), ...(totalLimit ? { totalLimit } : {}) } });
+  const both = (...a) => [R.dgLimitText(item(...a)), R.dgLimitRow(item(...a))];
+  assert.deepEqual(both([0, 0]), ["", ""]);
+  assert.deepEqual(both([2]), ["每人限 2 個", "每人限 2 個"]);
+  assert.deepEqual(both([2, 2]), ["每人每款限 2 個", "每人每款限 2 個"]);
+  assert.deepEqual(both([0, 2]), ["部分款式限購", "「乙」每人限 2 個，其他款式不限"]);
+  assert.deepEqual(both([1, 2]), ["每款限購不同", "「甲」每人限 1 個、「乙」每人限 2 個"]);
+  assert.deepEqual(both([1, 2, 3, 0]), ["部分款式限購", "每款不一樣，寫在款式下面"]);
+  assert.deepEqual(both([0, 0, 0], 30), ["每人最多 30 個", "每人最多 30 個"]);
+  assert.deepEqual(both([3, 3], 5), ["每人最多 5 個", "每人最多 5 個；每款限 3 個"]);
+  assert.deepEqual(both([0, 2], 5), ["每人最多 5 個", "每人最多 5 個；「乙」每人限 2 個"]);
+  assert.deepEqual([R.dgLimitText({}), R.dgLimitRow({})], ["", ""]);
 });

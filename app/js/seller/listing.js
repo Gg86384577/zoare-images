@@ -41,7 +41,7 @@ export const pausedSay = (paused) => `${paused.why}。這段時間客人看不�
 export const switchSay = (on) => (on ? "開始賣了，客人看得到" : "先不賣，喊單紀錄還留著");
 export const ownPriceSay = (cost) => `這是你自己的商品，售價、照片、庫存、介紹都在商品資料裡改。${cost ? "" : "填了進貨價，就能看到賺多少。"}`;
 /** 自己訂價那一格下面 */
-export const ownSay = (r) => r.warn || `每賣一個賺 ${nt(r.profit)}。`;
+export const ownSay = (r) => r.warn || `每賣一個約賺 ${nt(r.profit)}（還沒扣運費）。`;
 export const DAIGOU_SAY = "寄回台灣的運費要到貨秤重後才知道，還沒算在進貨價裡，售價記得留一點。";
 /** 各平台賣多少、收多少、拿多少。noCost＝沒填進貨價：算不出賺多少，改寫扣掉手續費拿到多少 */
 export const platRows = (l, noCost) => platformsOf(l).map((p) => {

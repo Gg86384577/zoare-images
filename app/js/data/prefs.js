@@ -1,7 +1,7 @@
 // ZOARÉ app — 外觀偏好：客人版和調度台各自的封面色。存在這台裝置上。
 // 顏色怎麼配在 palette.js；這裡只記「選了哪一個」，並把它套到畫面上。
 import { createStore } from "../core/store.js";
-import { applyBook, isColor, SWATCHES, swatchOf, inkOf, colorName } from "./palette.js";
+import { applyBook, isColor, SWATCHES, swatchOf, inkOf, colorName, zoneVars } from "./palette.js";
 
 // 每個地方的顏色記在哪一欄、一開始是什麼顏色
 const PLACE = { shop: ["accent", "tomato"], console: ["console", "jade"] };
@@ -21,7 +21,9 @@ export const choicesOf = () => SWATCHES.map((s) => ({ id: s.id, name: s.name, bg
 /** 把這個 app 的顏色套到整台裝置上（是哪個 app，看入口網頁上寫的 data-app） */
 export function applyPrefs() {
   const d = typeof document === "undefined" ? null : document.getElementById("device");
-  if (d) applyBook(d, colorOf(d.dataset.app), d.dataset.app);
+  if (!d) return;
+  applyBook(d, colorOf(d.dataset.app), d.dataset.app);
+  if (d.dataset.app === "shop") for (const [n, v] of Object.entries(zoneVars(colorOf("shop")))) d.style.setProperty(n, v);      // 三區各一張紙
 }
 
 export function setColor(place, id) {

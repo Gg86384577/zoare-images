@@ -25,7 +25,7 @@ struct Rungs: View {
         Part(title: "怎麼放", sub: "iPhone 版本不同，按鈕的名字可能有一點不一樣") {
             VStack(spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.offset) { i, t in
-                    HStack(alignment: .firstTextBaseline, spacing: 14) { Text("\(i + 1)").font(.fat(22, .title3)).frame(width: 20, alignment: .leading); Text(t).font(.subheadline).lineSpacing(4).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
+                    HStack(alignment: .firstTextBaseline, spacing: 14) { Text("\(i + 1)").fat(22, .title3).frame(width: 20, alignment: .leading); Text(t).font(.subheadline).lineSpacing(4).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
                         .padding(.vertical, 14).accessibilityElement(children: .combine).overlay(alignment: .top) { Hair() }
                 }
                 Hair()

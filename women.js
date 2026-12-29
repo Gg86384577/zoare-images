@@ -29,6 +29,12 @@ export function styleOf(k) {
   return BY_KEY.get(k) || null;
 }
 
+/** 下單代號 → 這一款的第一個尺寸（沒有分尺寸的是 F） */
+export function sizeOf(k) {
+  const s = styleOf(k), x = s && ITEMS.find((i) => i.id === s.id);
+  return String((x && x.sz) || "F").split(/[/｜]/)[0].trim() || "F";
+}
+
 // 新版 app 用的女裝清單：每一款多附上每個顏色的下單代號；沒有代號的（私訊報價）就只能看
 const appItems = () => ITEMS.map((x) => {
   const keys = {};
@@ -345,7 +351,7 @@ function checkout(){const B=cart.filter(canBuy),sum=B.reduce((a,l)=>a+lp(l)*l.q,
  open('<div class="sh"><h3>結帳</h3><p>'+esc(ME.name)+'・'+({vip:"VIP 價",member:"一般會員價",none:"一般價"}[effTier()])+'</p></div><ul class="lst">'+B.map((l,i)=>row(l,i,false)).join("")+'</ul><form id="ck" style="padding:0 16px 8px">'+
  '<div class="tot">合計 <span class="num" style="font-size:20px">'+nt(sum)+'</span>'+(goods?'（運費另計）':'')+'</div>'+
  (goods?fld("name","收件人","真實姓名",F.name)+fld("phone","手機","09xxxxxxxx",F.phone,"tel")+fld("addr","7-11 取貨門市","門市名稱或店號",F.addr):'')+
- '<div class="fld">付款方式<div class="pays">'+["轉帳","LINE Pay"].map(p=>'<label class="pay"><input type="radio" name="pay" value="'+p+'"'+((F.pay||"轉帳")===p?" checked":"")+'><span>'+(p==="轉帳"?"🏦 銀行轉帳":"💚 LINE Pay")+'</span></label>').join("")+'</div></div>'+
+ '<div class="fld">付款方式<div class="pays">'+'<label class="pay"><input type="radio" name="pay" value="LINE Pay" checked><span>💚 LINE Pay</span></label></div></div>'+
  '<label class="fld">備註（選填）<textarea name="note" rows="2"></textarea></label><div class="err2" id="ckerr"></div>'+
  '<button class="go" id="ckgo" type="submit">送出訂單</button><button class="ghost" id="back" type="button">回清單</button></form>');
  $("#back").onclick=list;

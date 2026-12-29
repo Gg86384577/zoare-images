@@ -5,7 +5,7 @@ import { place } from "../core/place.js";
 
 export const at = (path) => (LIVE?.base || "") + path;
 
-/** login＝要重新登入；net＝沒收到回應，或伺服器做到一半出錯（500，不知道做了沒）。503 是伺服器清楚說現在不行，不算 */
+/** login＝要重新登入（gone＝那個帳號已經刪掉了）；net＝沒收到回應，或伺服器做到一半出錯（500，不知道做了沒）。503 是伺服器清楚說現在不行，不算 */
 const fail = (message, more) => Object.assign(new Error(message), { known: true }, more);
 
 /** ask("/shop/app?t=…")；有給 body 就是送資料（method 沒寫就是 POST）。回傳伺服器給的 JSON；伺服器說不行（ok: false）會丟出錯誤 */
@@ -18,7 +18,7 @@ export async function ask(path, { body, headers, ms = 20000, method = "POST" } =
   } catch {
     if (!r || ctl.signal.aborted) throw fail(globalThis.navigator?.onLine === false ? "現在沒有網路，連上之後再試一次。" : "連不到伺服器，請再試一次。", { net: true });
   } finally { clearTimeout(timer); }
-  if (r.status === 401 || (j?.ok === false && (j.login || j.link))) throw fail(j?.error || "登入過期了，請重新登入。", { login: true });
+  if (r.status === 401 || (j?.ok === false && (j.login || j.link))) throw fail(j?.error || "登入過期了，請重新登入。", { login: true, gone: !!j?.gone });
   if (j == null) throw fail(`伺服器暫時沒有回應（${r.status}），請稍後再試。`, { net: r.status >= 500 });
   if (j.ok === false) throw fail(j.error || "沒有成功，請再試一次。", { data: j, net: r.status === 500 });
   return j;

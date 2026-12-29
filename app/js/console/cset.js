@@ -133,7 +133,7 @@ export const pickSpeed = (v) => setSettings({ speed: v });
 export const playText = (playing) => ({ state: playing ? "時間在走" : "時間暫停中", btn: playing ? "暫停" : "繼續" });
 
 /** 自動執行下面那一句：接上 AI 之後、還沒有人接上 */
-export const AUTO_LEAD = "安靜時段照樣不吵客人，你關掉的功能也不會動。後台真的訂單，還是你自己按。";
+export const AUTO_LEAD = "安靜時段照樣不吵客人，你關掉的功能也不會動。「後台」裡客人的訂單（確認收款、出貨、取消），還是你自己按。";
 export const NONE_LEAD = "還沒有 AI 接上。現在打開也不會動，接上了才照這裡的設定做。";
 /** 最下面「清空」那一區：[標題, 說明] */
 export const WIPE = {

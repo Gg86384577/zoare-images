@@ -515,7 +515,7 @@ function conclude(r, now) {
     : [[hot.name, 1], [`${o.state === "near" ? "快用完了" : "用得比較快"}，照這個速度`, 0], [dayText(o.outAt, now), 1], ["就沒了", 0]])
     : !busy.length ? [[`${when}${r.isNow ? "還沒有" : "沒有"}做完的事`, 0]]
     : busy.length === 1 ? [[when, 0], [top.name, 1], ["做了", 0], [`${num(top.jobs)} 件`, 1]]
-    : [[when, 0], [top.name, 1], ["做最多，佔", 0], [shareText(top.share, top.jobs), 1]];
+    : [[when, 0], [top.name, 1], ["做最多，佔全部事情的", 0], [shareText(top.share, top.jobs), 1]];
   const c = r.total.change.text;
   const sub = r.empty ? (r.isNow ? "交代一件事，做完就會記在這裡。" : "那個月沒有數到做完的事。")
     : `${r.isNow ? "到今天" : ""}一共做了 ${num(r.total.jobs)} 件，約 ${hoursText(r.total.minutes)}${c ? `，${c}` : ""}。`;

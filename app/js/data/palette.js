@@ -209,6 +209,11 @@ export function softOf(hex) {
   return hexFrom({ l: 0.892 + 0.052 * sun, c: Math.min(c, 0.082 + 0.05 * sun), h });
 }
 
+/** 商城的紙（12/27）：跟首頁那三張一樣淡、一樣灰一點，整個商城才像同一疊紙。黃色要亮一點、濃一點才不會變土色 */
+function sheetOf(hex) {
+  const { c, h } = lchOf(hex), sun = Math.max(0, 1 - Math.abs(h - 100) / 45);
+  return hexFrom({ l: 0.86 + 0.045 * sun, c: Math.min(c, 0.028 + 0.028 * sun), h });
+}
 const books = new Map();
 /** 細線和淡底：黑字的頁用黑線、半透明的白；白字的頁反過來，淡底要很淡，白字才看得清楚 */
 const thin = (role, ink) => ({ [`--${role}-line`]: ink === INK ? "rgba(20, 17, 15, .5)" : "rgba(255, 255, 255, .5)", [`--${role}-soft`]: ink === INK ? "rgba(255, 255, 255, .5)" : "rgba(255, 255, 255, .14)" });
@@ -238,14 +243,58 @@ export function bookOf(id, place = "shop") {
     out[`--${role}-pg`] = softOf(hex);
     Object.assign(out, thin(role, ink));
   }
+  // 商城：封面＝IP批發那張紙、粉紅那頁＝女裝的、天空那頁＝代購的，會員和「我的」照自己的顏色調成一樣的紙。調度台不動
+  if (place === "shop") {
+    const s = sheetsOf(color);
+    Object.assign(out, { "--cover-pg": s.jp.paper, "--pink-pg": s.women.paper, "--sky-pg": s.daigou.paper, "--lemon-pg": sheetOf(out["--lemon"]), "--alt-pg": sheetOf(out["--alt"]) });
+  }
   books.set(key, out);
   return out;
 }
-export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
 /** 把整本的顏色套到一個元素上（整台裝置，或畫面裡的一塊） */
 export function applyBook(el, id, place = "shop") {
   if (el) for (const [n, v] of Object.entries(bookOf(id, place))) el.style.setProperty(n, v);
 }
+/* ------------------------------------------------------------------ 首頁：三區各一張有顏色的紙 */
+
+/** 三區的紙。paper 紙、ink 從紙上挖空看到的顏色（大字、數字、進度）、tint 很淡的底、text 紙上的字。IP批發那一張跟著客人選的顏色，這裡是番茄紅的 */
+const SHEETS = {
+  jp: { paper: "#e8cbc2", ink: "#c43c2b", tint: "#f9efeb", text: "#2b130e" },
+  women: { paper: "#e5dbd0", ink: "#8b552f", tint: "#f6f0e9", text: "#2b1a0e" },
+  daigou: { paper: "#c3cfd8", ink: "#255a83", tint: "#edf2f6", text: "#0f1d29" },
+};
+/** 客人選的顏色跟那一區太像，三區會分不出來，就換這幾張裡差最多的 */
+const SPARE = {
+  women: [{ paper: "#e6d0d6", ink: "#9b3f5f", tint: "#f8f0f2", text: "#2d1019" }, { paper: "#d9d0e0", ink: "#6d4a8c", tint: "#f4f0f7", text: "#22132e" }],
+  daigou: [{ paper: "#c9d6cb", ink: "#2f6b47", tint: "#eef4ef", text: "#10261a" }],
+};
+/** 兩張紙一眼分不分得出來：挖空的顏色差得夠多，而且不是同一種色（一深一淺的藍也算同一種） */
+const alike = (a, b) => { const p = lchOf(a.ink), q = lchOf(b.ink), turn = Math.abs(((p.h - q.h + 540) % 360) - 180); return apart(a.ink, b.ink) < 0.078 || (p.c > 0.03 && turn < 23); };
+const PAGE = "#fffdfa";        // 首頁的白紙
+const sheets = new Map();
+/**
+ * 首頁三區的紙：{ jp, women, daigou }，每一張 { paper, ink, tint, text }。
+ * 挖空的大字、進度條在有顏色的紙上 ≥ 3:1，數字在白紙上 ≥ 4.5:1；紙上的小字 ≥ 9:1
+ */
+export function sheetsOf(id) {
+  const key = isColor(id) ? id : DEFAULT_COLOR;
+  if (sheets.has(key)) return sheets.get(key);
+  const out = { ...SHEETS }, { l, c, h } = seedOf(key).seed, grey = c < 0.03;
+  if (key !== DEFAULT_COLOR) {
+    const sun = Math.max(0, 1 - Math.abs(h - 100) / 45), some = (x) => (grey ? 0.004 : x);      // 黃色本來就亮，要亮一點、濃一點才不會變土色
+    const paper = hexFrom({ l: 0.864 + 0.04 * sun, c: some(clamp(c * 0.162, 0.022, 0.036) + 0.036 * sun), h });
+    const ink = walk({ l: clamp(l, 0.3, 0.553), c: some(clamp(c * 0.81, 0.1, 0.175)), h }, -0.004, (x) => contrast(x, paper) >= 3.3 && contrast(x, PAGE) >= 4.8);
+    out.jp = { paper, ink: hexFrom(ink), tint: hexFrom({ l: 0.959, c: some(0.012), h }), text: hexFrom({ l: 0.221, c: some(0.036), h }) };
+    for (const [line, more] of Object.entries(SPARE)) if (alike(out.jp, out[line])) out[line] = [out[line], ...more].filter((x, i) => i || !alike(out.jp, x)).sort((a, b) => apart(b.ink, out.jp.ink) - apart(a.ink, out.jp.ink))[0];
+  }
+  sheets.set(key, out);
+  return out;
+}
+/** 三區的紙寫成變數：{ "--z-jp-paper": …, "--z-jp-ink": …, … }。放在整台裝置上，客人一換顏色，開著的每一頁一起變 */
+export const zoneVars = (id) => Object.fromEntries(Object.entries(sheetsOf(id)).flatMap(([line, s]) => Object.entries(s).map(([k, v]) => [`--z-${line}-${k}`, v])));
+/** 整本五頁用到的變數名字（紙的顏色在上面才算得出來，所以放這裡） */
+export const BOOK_VARS = Object.keys(bookOf(DEFAULT_COLOR));
+
 /* ------------------------------------------------------------------ 賣家的店面：兩色印刷 */
 
 /**

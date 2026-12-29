@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 點開圖示到畫面出來之前的那一下：跟 app 打開的那層紙套同一個顏色 -->
+    <style name="Zoare" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#14110f</item>
+    </style>
+</resources>

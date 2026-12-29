@@ -18,7 +18,8 @@ struct StorefrontView: View {
                 Trouble(icon: "storefront", text: "還沒開店\n先幫商城取個名字，這裡才有東西可以看。", label: "去開店") { shell.toTab("mall") }
             }
         }
-        .background(Color.paper).navigationTitle("客人看到的樣子").navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationTitle("預覽：客人看到的樣子").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .principal) { Text("預覽：客人看到的樣子").font(.ming(17, .headline)).lineLimit(1).accessibilityAddTraits(.isHeader) } }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: $panel) { w in
             switch w { case .buy(let b, let sk): BuySheet(buy: b, sk: sk); case .report: ReportSheet(); case .share: ShareSheet() }
@@ -32,17 +33,17 @@ struct StorefrontView: View {
             VStack(spacing: 0) {
                 if let t = m.strip { strip(t) }
                 StoreFace(s: s, wide: width == 0 ? 390 : width, taps: taps).background(sk.id == "cute" ? .white : sk.bg)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous))
+                    .background(alignment: .top) { RoundedRectangle(cornerRadius: 26).fill(Color.ink.opacity(0.45)).frame(height: 60).padding(.horizontal, 24).offset(y: 10).blur(radius: 17) }
             }
             .background(Color.shelf)
         }
-        .scrollDismissesKeyboard(.immediately).background { VStack(spacing: 0) { Color.shelf; sk.id == "cute" ? Color.white : sk.bg }.ignoresSafeArea() }
-        .dock {
-            HStack(spacing: 10) {
-                Button { shell.go("decorate") } label: { Label("改裝潢", systemImage: "pencil") }.buttonStyle(ZoButton(kind: .ghost, tall: true, wide: true))
+        .crispTop().scrollDismissesKeyboard(.immediately).background { VStack(spacing: 0) { Color.shelf; sk.id == "cute" ? Color.white : sk.bg }.ignoresSafeArea() }
+        .dock(float: true) {
+            FloatOne { HStack(spacing: 10) {
+                Button { shell.go("decorate") } label: { Label("改裝潢", systemImage: "pencil") }.buttonStyle(ZoButton(kind: .ghost, tall: true)).fixedSize()
                 Button { panel = .share } label: { Label("分享給客人", systemImage: "square.and.arrow.up") }.buttonStyle(.inkTall)
-            }
-            .padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8)
+            } }
         }
         .task { await first(s, sk) }
     }
@@ -57,11 +58,11 @@ struct StorefrontView: View {
     }
     private func strip(_ t: Front.Strip) -> some View {
         HStack(spacing: 12) {
-            (Text(t.title).bold() + Text("，\(t.text)")).font(.note).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            (Text(t.title).fontWeight(.bold).foregroundStyle(Color.ink) + Text("，\(t.text)")).leaded(13, 19.5).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if let w = t.word { Button(w) { run(t.go) }.buttonStyle(ZoButton(kind: .soft, back: .paper)) }
         }
-        .padding(.horizontal, Gap.side).padding(.top, 6).padding(.bottom, 14)
+        .frame(minHeight: 36).padding(.leading, Gap.side).padding(.trailing, 16).padding(.bottom, 14)
     }
     private func run(_ go: String) {
         switch go {

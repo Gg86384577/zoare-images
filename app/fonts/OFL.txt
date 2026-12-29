@@ -3,12 +3,15 @@
 ZO Hei（改自 Chiron Hei HK）
 Copyright 2025 The Chiron Hei HK Project Authors (https://github.com/chiron-fonts/chiron-hei-hk).
 
-ZO Ming（改自 Noto Serif TC）
+ZO Ming、ZO Song（改自 Noto Serif TC）
 Copyright 2012 Google Inc. All Rights Reserved.
 
 ZO Fat（改自 Abril Fatface）
 Copyright (c) 2011, TypeTogether (www.type-together.com), 
 with Reserved Font Names "Abril" and "Abril Fatface"
+
+ZO Play（改自 Playfair Display）
+Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display"
 
 ZO Slim、ZO Tall（改自 Archivo）
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)

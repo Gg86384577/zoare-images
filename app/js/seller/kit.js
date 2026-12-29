@@ -209,11 +209,13 @@ export const resultRows = (r, { platform, own = false } = {}) => [
   ...(r.fee ? [[`${platform?.name || "平台"}收走的手續費`, `− ${nt(r.fee)}`]] : []),
   ...(r.noCost ? [] : [[`進貨價${own ? "（你自己填的）" : "（你向 ZOARÉ 買的價格）"}`, `− ${nt(r.cost)}`]]),
 ];
+/** 線下面那一句：賺還是賠；寄給客人的運費看賣家怎麼收，這裡沒有扣，直接講 */
+export const sumSay = (r) => [`約${r.profit < 0 ? "賠" : "賺"}`, "還沒扣運費"];
 /** 算完之後的總結：售價 − 平台收走 − 進貨價，線下面是你賺多少 */
 export function ResultBox(r, { platform, own = false } = {}) {
   return html`<div class="sl-result">
     ${resultRows(r, { platform, own }).map(([k, v]) => html`<div class="kv"><span>${k}</span><b class="num">${v}</b></div>`)}
-    <div class="sl-result-sum"><span class="t-title">你實際${r.profit < 0 ? "賠" : "賺"}</span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 34 })}`}</div>
+    <div class="sl-result-sum"><span class="t-title">${sumSay(r)[0]}<small class="t-caption t-2">${sumSay(r)[1]}</small></span>${r.noCost ? ProfitChip(r) : html`${r.profit > 0 ? html`<span class="t-over num">${pct(r.margin)}</span>` : null}${Yen(Math.abs(r.profit), { size: 34 })}`}</div>
   </div>`;
 }
 
@@ -333,7 +335,7 @@ export function undoToast(text, onUndo, { icon: ic = "check", label = "復原" }
 /* ---------- 還沒有貨可以上架的時候 ---------- */
 
 /** 怎麼開始賣：三步 */
-export const START_STEPS = [["叫貨", "到「首頁」挑想賣的商品，照平常下單"], ["等付款確認", "匯款後回報，對到帳訂單就會變成「已付款」"], ["點一下上架", "叫過的貨會出現在商品庫，售價照你的公式算"]];
+export const START_STEPS = [["叫貨", "到「首頁」挑想賣的商品，照平常下單"], ["等付款確認", "付款後回報，對到帳訂單就會變成「已付款」"], ["點一下上架", "叫過的貨會出現在商品庫，售價照你的公式算"]];
 /** 怎麼開始：還沒叫過貨的人，商城首頁和商品庫都放這一頁；按鈕直接帶他去做 */
 export function StartGuide() {
   const steps = START_STEPS;

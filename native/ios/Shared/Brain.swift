@@ -25,12 +25,12 @@ final class Brain: @unchecked Sendable {
     private var waits: [String: (Result<Data, BrainFault>) -> Void] = [:]
     private var seq = 0
 
-    /// pack＝打包好的資料夾（brain.js、data、media）；live＝正式伺服器的網址，nil 就是示範；hear＝大腦主動說的話（資料變了、跳一句話…）
-    init(pack: URL, live: String?, shelf: Shelf, hear: @escaping @Sendable (String, Data) -> Void) {
+    /// pack＝打包好的資料夾（brain.js、data、media）；live＝正式伺服器的網址，nil 就是示範；plans＝這個 app 賣不賣會員方案、素材包（app/js/data/sells.js）；hear＝大腦主動說的話（資料變了、跳一句話…）
+    init(pack: URL, live: String?, plans: Bool, shelf: Shelf, hear: @escaping @Sendable (String, Data) -> Void) {
         self.pack = pack
         self.shelf = shelf
         self.hear = hear
-        conf = ["live": JSON.maybe(live), "web": JSON.maybe(live)].text
+        conf = ["live": JSON.maybe(live), "web": JSON.maybe(live), "plans": .bool(plans)].text
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 120      // 等多久是規則那邊算的（app/js/live，最長 90 秒），時間到會叫 unhttp。這裡只是保險，一定要比它久
         // 商品清單有好幾 MB：伺服器說可以留幾分鐘的就留著（訂單、會員那些伺服器都寫了不能留）
@@ -45,8 +45,12 @@ final class Brain: @unchecked Sendable {
 
     /// 這一頁現在要顯示什麼
     func view(_ name: String, _ args: Args = [:]) async throws -> Data {
-        try await withCheckedThrowingContinuation { go in
+        let asked = Watch.now
+        return try await withCheckedThrowingContinuation { go in
             line.async {
+                let began = Watch.now
+                Watch.seen(name)
+                defer { Watch.slow("看 \(name)", asked: asked, began: began, over: 0.15) }
                 let data = Data((self.call("ZO_VIEW", [name, args.text])?.toString() ?? "").utf8)
                 if data.isEmpty { go.resume(throwing: BrainFault(text: "這一頁打不開，請再試一次。")) }
                 else if data.starts(with: Data("{\"!\"".utf8)) { go.resume(throwing: BrainFault(text: (try? JSONDecoder().decode([String: String].self, from: data))?["!"] ?? "這一頁打不開，請再試一次。")) }
@@ -59,7 +63,9 @@ final class Brain: @unchecked Sendable {
     }
     /// 做一件事：加入購物車、送出訂單…
     @discardableResult func act(_ name: String, _ args: Args = [:]) async throws -> Data {
-        try await wait { id in _ = self.call("ZO_ACT", [id, name, args.text]) }
+        let asked = Watch.now
+        defer { Watch.slow("做 \(name)", asked: asked, began: asked, over: 0) }
+        return try await wait { id in _ = self.call("ZO_ACT", [id, name, args.text]) }
     }
     func act<T: Decodable>(_ name: String, _ args: Args = [:], as type: T.Type) async throws -> T {
         try JSONDecoder().decode(T.self, from: try await act(name, args))
@@ -165,6 +171,8 @@ final class Brain: @unchecked Sendable {
     }
     private func answer(_ id: Int, _ status: Int, _ text: String, _ heads: Args = [:], error: String? = nil) {
         calls[id] = nil
+        let began = Watch.now
+        defer { Watch.slow("讀伺服器回來的 \(text.utf8.count / 1024)KB", asked: began, began: began, over: 0.15) }
         _ = call("ZO_HTTP", [id, status, text, error ?? NSNull(), heads.text])
     }
 }

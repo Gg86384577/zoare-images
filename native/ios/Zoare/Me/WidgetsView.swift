@@ -12,13 +12,13 @@ struct WidgetsView: View {
     var body: some View {
         Load("glance") { (g: Glance) in
             Framed(title: "小工具", page: "alt") { past in
-                Text("小工具").font(.ming(35, .largeTitle)).headline(past)
-                Text("放在桌面上，不用打開 app 就知道貨走到哪、什麼快結單。").font(.footnote).lineSpacing(3).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Huge(text: "小工具").headline(past)
+                Text("放在桌面上，不用打開 app 就知道貨走到哪、什麼快結單。").leaded(14, 22.4).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
             } rest: {
                 VStack(alignment: .leading, spacing: 16) {
                     Seg(list: [Wall.home, .lock].map { .init(id: $0.rawValue, name: $0.name) }, at: at.rawValue) { id in if let p = Wall(rawValue: id) { withAnimation(.glide) { at = p } } }
                     Group { if at == .home { HomeWall { sheet($0, g) } } else { lock(g) } }.id("\(at.rawValue) \(ready)").transition(.opacity)
-                    Text(at == .home ? "兩種都有不同的大小，左右滑就看得到。" : "鎖定畫面只寫走到哪、什麼時候結單，不寫買了什麼。還有一個圓的，看湊到幾成。").font(.footnote).foregroundStyle(Color.ink2).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                    Text(at == .home ? "兩種都有不同的大小，左右滑就看得到。" : "鎖定畫面只寫走到哪、什麼時候結單，不寫買了什麼。還有一個圓的，看湊到幾成。").remark().fixedSize(horizontal: false, vertical: true)
                 }
                 Rungs(list: at.steps("ZOARÉ"))
                 Part(title: "常見問題") {
@@ -32,7 +32,7 @@ struct WidgetsView: View {
             }
             .task(id: g.shots.keys.sorted().joined()) { await Keeper.keep(shell); ready += 1 }
         }
-        .background(Color.paper).navigationBarTitleDisplayMode(.inline)
+        .background(Color.back).navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: 掛上去的

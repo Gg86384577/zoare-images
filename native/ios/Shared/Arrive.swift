@@ -18,5 +18,10 @@ enum Arrive {
         guard let top, top.name == next.name else { return false }
         return filled(top.params) == filled(next.params) || (typing && filled(top.params)["id"] == filled(next.params)["id"])
     }
+    /// 程式叫分頁換過去：從哪裡、到哪裡、什麼時候
+    struct Move { var from: String, to: String, at: Date }
+    /// 剛叫分頁列換過去，它馬上又說人在原本那一個：不是客人按的 —— 這麼快，要去的那一頁才剛畫好，下面那一排都還沒出來。
+    /// 很少見，遇到的時候客人按「去看看」，提示收了、人還在原本那一頁
+    static func bounced(_ m: Move, said: String, now: Date) -> Bool { m.from != m.to && said == m.from && now.timeIntervalSince(m.at) < 1 }
     private static func filled(_ a: Args) -> Args { a.filter { $0.value != .null && $0.value != .str("") } }
 }

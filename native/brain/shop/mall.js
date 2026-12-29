@@ -11,13 +11,14 @@ import { MODE_HINT, OTHER_SAY, STEPS, awaySay, bornSay, cartSay, cutSay, emptySa
 import { SAMPLE_STORE, WHAT } from "../../../app/js/seller/gate.js";
 import { MOVE_WAIT, moveAsk, moveFail } from "../../../app/js/seller/movein.js";
 import { TAKE, takeIt } from "../../../app/js/seller/linkbox.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { switchSay } from "../../../app/js/seller/listing.js";
 import { DEFAULT_LOOK, PRESETS, presetOf, withPreset } from "../../../app/js/seller/looks.js";
 import { titleSize } from "../../../app/js/shop/product.js";
 import { toast } from "../../../app/js/core/sheet.js";
 import { mine } from "../mine.js";
 import { face } from "./face.js";
-import { shot } from "./card.js";
+import { phrase, shot } from "./card.js";
 import { gain, guide, heldOf, lockOf, plat, platsOf, shopRoute, thing } from "./mallkit.js";
 
 /** 縮小的店面有多寬（店裡是照 390 寬排的，縮成 0.31） */
@@ -58,7 +59,7 @@ function shopOf(w) {
     news: sync.news ? { title: `${sync.news} 張新訂單`, text: "客人從連結下的，有留聯絡方式" } : null,
     cut: sync.pubCut ? (([title, text]) => ({ title, text }))(cutSay(sync.pubCut, sync.pubMax)) : null,
     need: needOf(rollup()),
-    wait: waiting.length ? { title: `${waiting.length} 款等付款確認`, text: "確認後就能上架", shots: waiting.slice(0, 2).map(shot), order: canList(waiting[0]).orderId || "" } : null,
+    wait: waiting.length ? { title: `${waiting.length} 款等付款確認`, text: "確認後就能上架", shots: waiting.slice(0, 24).map(shot), order: canList(waiting[0]).orderId || "" } : null,
     list: fresh ? null : { sub: views.length ? listSay(st) : "", rows: views.map(rowOf), none: views.length ? null : emptySay(goods.length) },
   };
 }
@@ -66,7 +67,7 @@ function shopOf(w) {
 /** 還不能開的人看的那一頁；可以開就是 null */
 function gateOf() {
   const lock = lockOf();
-  return lock && { title: lock.say.title, sub: lock.say.sub, part: lock.say.part, text: lock.say.text, go: lock.say.go, held: lock.held, what: WHAT.map(([icon, title, text]) => ({ icon, title, text })), demo: !isLive(), face: face({ from: lock.had ? "now" : "gate", most: 4 }) };
+  return lock && { title: lock.say.title, sub: phrase(lock.say.sub), part: lock.say.part, text: lock.say.text, go: lock.say.go || null, held: lock.held, what: (sells() || lock.had ? WHAT : []).map(([icon, title, text]) => ({ icon, title, text })), demo: !isLive(), face: face({ from: lock.had ? "now" : "gate", most: 4 }) };
 }
 export const lock = () => ({ gate: gateOf() });
 /** w＝螢幕多寬（店名要縮到多小） */

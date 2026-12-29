@@ -1,7 +1,7 @@
 // 登入（LINE、Google、Apple）、帳號合在一起、刪除帳號。Google、Apple、LINE 的伺服器都是假的，不連網路
 import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { handleWho, settle, linksOf, memberPlan, finished, forgetKeys, waysNow, WHO_LIMITS } from "./app-who.js";
+import { handleWho, settle, linksOf, memberPlan, finished, goingOf, runGoodbyes, REST, forgetKeys, waysNow, WHO_LIMITS } from "./app-who.js";
 import { halfOf, seal, unseal, uidOf, ticketFor, whoNow, isUid, isLine } from "./who-id.js";
 import { handleAppApi } from "./app-live.js";
 import { handleShop, shopOwnerCommand, sign, shopLink, verifyToken, memberInfo } from "./shop.js";
@@ -71,6 +71,7 @@ function setup(extra = {}, more = {}) {
     get: async (k) => (Array.isArray(k) ? new Map(k.map((x) => [x, one(x)])) : one(k)),
     put: async (k, v, o = {}) => { hit(); m.set(k, String(v)); if (o.metadata) meta.set(k, o.metadata); else meta.delete(k); },
     delete: async (k) => { hit(); m.delete(k); meta.delete(k); },
+    getWithMetadata: async (k) => ({ value: one(k), metadata: meta.get(k) ?? null }),
     list: async ({ prefix }) => ({ keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name, metadata: meta.get(name) })), list_complete: true }) } };
   const sent = [], jobs = [], ctx = { waitUntil: (p) => jobs.push(p.catch(() => {})) };
   const idle = async () => { while (jobs.length) await Promise.all(jobs.splice(0)); };
@@ -422,11 +423,60 @@ test("還沒搬完就要拿掉：先搬完再拿掉，東西不會留在拿掉�
   const ok = await me.post("/shop/auth/unlink", { way: "google" }); assert.deepEqual([ok.ok, ok.ways], [true, ["line"]]); const d = await s.as(ok.t).app(); assert.equal(d.wishes.length, 2); assert.equal(d.user.mall, f.m); assert.equal((await enter(s, "google", "sub-1")).fresh, true);
 });
 
-test("刪除帳號：還有沒完成的訂單就不行，會說是哪幾張；要再確認一次才會真的刪", async () => {
-  const f = await family(), { s, g } = f; let r = await g.post("/shop/auth/delete"); assert.deepEqual([r.ok, r.look, r.open.sort(), r.member, r.mall], [true, true, [f.b, f.dg].sort(), true, true]); assert.match(r.why, /^還有 2 張訂單沒完成（Z[OD]\w+、Z[OD]\w+）。寄到或取消之後，就可以刪除帳號。$/);
-  r = await g.post("/shop/auth/delete", { sure: true }); assert.deepEqual([r.ok, r.status, r.open.length], [false, 409, 2]); assert.ok(s.m.has("ou:" + f.me.uid)); r = await g.post("/shop/auth/delete", { sure: "yes" }); assert.equal(r.look, true, "要很清楚地說要刪");
+test("刪除帳號：先看會怎樣（要等哪幾張、哪幾張會取消）；要很清楚地說要刪才動手；老闆的不能刪", async () => {
+  const f = await family(), { s, g } = f; let r = await g.post("/shop/auth/delete"); assert.deepEqual(r, { status: 200, ok: true, look: true, open: [f.b], cut: [f.dg], member: true, mall: true });
+  r = await g.post("/shop/auth/delete", { sure: "yes" }); assert.equal(r.look, true, "要很清楚地說要刪"); assert.ok(s.m.has("ou:" + f.me.uid)); assert.equal(s.raw(f.dg).status, "待付款", "先看不動手"); assert.deepEqual(s.has(/^bye:/), []);
   assert.equal((await s.as(await s.tok(OWNER)).post("/shop/auth/delete", { sure: true })).status, 403); assert.equal((await s.post("/shop/auth/delete", { t: "x", sure: true })).status, 401);
   const o = (x) => finished({ lines: [{ n: "a" }], ...x }); assert.deepEqual([o({ status: "已出貨" }), o({ status: "已取消" }), o({ status: "已退款" }), o({ status: "已付款", lines: [{ mem: "vip" }] }), o({ status: "已付款", mode: "ship", plat: "daigou" }), o({ status: "已付款", lines: [{ b: "Kamio 文具" }], sh: { Kamio: {} } })], Array(6).fill(true)); assert.deepEqual([o({ status: "已付款" }), o({ status: "待付款", lines: [{ mem: "vip" }] }), o({ status: "沒搶到-待退款" }), o({ status: "已付款", lines: [{ b: "Kamio 文具" }, { b: "Nakajima 吊飾" }], sh: { Kamio: {} } })], Array(4).fill(false));
+  // 哪幾張可以直接取消：會員費還沒付、但是已經有一張用這個會員價買的付了錢，就要我們先處理
+  const buy = (x) => ({ lines: [{ n: "a" }], tier: "none", ...x }), vip = buy({ id: "M", status: "待付款", at: "2026-12-01 10:00", memGranted: "vip", prevTier: "none", lines: [{ mem: "vip" }] }), used = (status) => buy({ id: "P", status, tier: "vip", at: "2026-12-02 10:00" }), ids = (list) => { const x = goingOf(list); return [x.cut.map((v) => v.id), x.open.map((v) => v.id)]; };
+  assert.deepEqual(ids([vip, used("已付款")]), [[], ["M", "P"]]); assert.deepEqual(ids([vip, used("待付款")]), [["M", "P"], []]); assert.deepEqual(ids([vip, used("已出貨")]), [[], ["M"]]); assert.deepEqual(ids([{ ...vip, memReverted: true }, used("已付款")]), [["M"], ["P"]]); assert.deepEqual(ids([buy({ id: "W", status: "已回報匯款" }), buy({ id: "C", status: "待確認" })]), [[], ["W", "C"]], "說付過錢的不會自己取消");
+});
+
+test("刪除帳號：還沒付錢的一起取消（券還他、老闆知道）；看過之後又多一張的，先給他看", async () => {
+  const f = await family(), { s, g } = f; await s.boss(f.b + " 已出貨 E1"); s.sent.length = 0;
+  let r = await g.post("/shop/auth/delete", { sure: true }); assert.deepEqual([r.ok, r.status, r.cut, r.open], [false, 409, [f.dg], []]); assert.match(r.error, new RegExp(f.dg + " 還沒付款")); assert.equal(s.raw(f.dg).status, "待付款", "沒看過的不會取消");
+  const two = await g.order([{ k: K.charm, q: 4 }]); r = await g.post("/shop/auth/delete", { sure: true, cut: [f.dg] }); assert.deepEqual([r.status, r.cut.sort()], [409, [f.dg, two].sort()]); assert.match(r.error, new RegExp("訂單 " + two + " 還沒付款")); s.sent.length = 0;
+  assert.deepEqual(await g.post("/shop/auth/delete", { sure: true, cut: [f.dg, two] }), { status: 200, ok: true }); assert.deepEqual([s.raw(f.dg).status, s.raw(two).status, s.raw(two).cancelBy, s.raw(two).uid[0]], ["已取消", "已取消", "客人", "X"]);
+  assert.deepEqual(s.sent.map((x) => x.to), [OWNER], "一則就好"); assert.match(s.sent[0].text, /刪除帳號，還沒付款的訂單取消了/); assert.ok([f.dg, two].every((id) => s.sent[0].text.includes(id))); assert.deepEqual(s.has(new RegExp(f.me.uid)), []);
+});
+
+test("刪除帳號：付過錢、還沒寄出的先登記；全部寄出滿兩個星期自動刪，刪完說一聲；登記過的還看得到訂單", async () => {
+  const f = await family(), { s, g } = f, bye = "bye:" + f.me.uid, run = (now) => runGoodbyes(s.env, s.ctx, s.deps, now), T = Date.now(); s.sent.length = 0;
+  let r = await g.post("/shop/auth/delete", { sure: true, cut: [f.dg], later: true }); assert.deepEqual([r.ok, r.later, r.open, r.cut, r.due], [true, true, [f.b], [], undefined]); assert.ok(r.asked >= T); assert.equal(s.raw(f.dg).status, "已取消"); await s.idle();
+  assert.equal(s.sent.length, 2); assert.ok(s.sent.every((x) => x.to === OWNER)); const note = s.sent.find((x) => /登記要刪除帳號/.test(x.text)).text; assert.match(note, new RegExp(f.b)); assert.match(note, /照平常出貨就好/);
+  let d = await g.app(); assert.deepEqual(d.user.bye, { at: r.asked }); assert.equal(d.orders.length, 2, "登記之後照樣看得到訂單"); r = await g.post("/shop/auth/delete"); assert.deepEqual([r.asked, r.open, r.cut], [d.user.bye.at, [f.b], []]); s.sent.length = 0;
+  await g.post("/shop/auth/delete", { sure: true, later: true }); await s.idle(); assert.deepEqual(s.sent, [], "再按一次不會再吵老闆"); assert.equal((await g.app()).user.bye.at, d.user.bye.at);
+  // 還沒寄：每天看，都不動；等了兩個月還沒寄，提醒老闆一次（可能寄了忘記按）
+  assert.equal(await run(T + 50 * DAY), 0); assert.deepEqual(JSON.parse(s.m.get(bye)), { at: d.user.bye.at }); assert.deepEqual(s.sent, []); await run(T + 61 * DAY); await run(T + 62 * DAY); assert.equal(s.sent.length, 1); assert.deepEqual([s.sent[0].to, s.sent[0].text.includes(f.b)], [OWNER, true]); assert.match(s.sent[0].text, /記得按「已出貨」/); await run(T + 122 * DAY); assert.equal(s.sent.length, 2); assert.equal((await g.app()).user.bye.at, d.user.bye.at); await s.boss(f.b + " 已付款"); await s.boss(f.b + " 已出貨 E63045678901");
+  // 寄出了：從看到的那一天開始算兩個星期；中間都還看得到寄件代碼
+  assert.equal(await run(T), 0); d = await g.app(); assert.equal(d.user.bye.due, T + REST); assert.equal(REST, 14 * DAY); assert.equal((await g.post("/shop/auth/delete")).due, T + REST); assert.equal(await run(T + REST - DAY), 0); assert.ok((await g.app()).orders.some((o) => o.track === "E63045678901" || o.groups.some((x) => x.track === "E63045678901")));
+  assert.equal(await run(T + REST - 20e3), 1, "每天看的時間差幾秒，不會多等一天"); await s.idle(); assert.deepEqual(s.has(new RegExp(f.me.uid)), []); assert.deepEqual(s.has(/^bye:/), []); assert.equal(s.raw(f.b).lineName, "已刪除帳號"); assert.doesNotMatch(JSON.stringify([...s.m].filter(([k]) => k !== "o:" + f.a)), /王小明|0912345678|小明選物|E63045678901/);
+  // 用 Google 登入的沒有 LINE：下次打開 app，伺服器說清楚是刪掉了，不是過期
+  const out = await s.ask("/shop/app?t=" + g.t); assert.equal(out.status, 401); const say = await out.json(); assert.deepEqual([say.login, say.gone], [true, true]); assert.match(say.error, /刪掉了/); assert.deepEqual(await g.post("/shop/auth/delete", { sure: true, later: true }), { status: 200, ok: true }, "回應沒送到、再按一次：是刪好了"); r = await g.post("/shop/auth/delete", { keep: true }); assert.deepEqual([r.status, r.gone], [401, true]); assert.equal((await s.post("/shop/auth/delete", { t: g.t + "x", sure: true })).gone, undefined, "亂打的不會說刪掉了"); assert.equal((await enter(s, "google", "sub-1")).fresh, true); assert.equal(await run(T + 2 * REST), 0, "做完就沒有了");
+});
+
+test("刪除帳號：登記過的可以反悔；又買新的就等那一張；現在就要刪也可以；LINE 的客人刪完收得到一則", async () => {
+  let f = await family(), { s, g } = f, T = Date.now(); const run = (now) => runGoodbyes(s.env, s.ctx, s.deps, now), ask = (more) => g.post("/shop/auth/delete", { sure: true, cut: [f.dg], later: true, ...more });
+  await ask(); assert.deepEqual(await g.post("/shop/auth/delete", { keep: true }), { status: 200, ok: true, kept: true }); assert.equal((await g.app()).user.bye, undefined); await s.boss(f.b + " 已出貨 E1"); assert.equal(await run(T + 90 * DAY), 0); assert.equal((await g.app()).ok, true, "反悔了就不會刪");
+  // 他按「登記」的時候剛好寄出了：說好寄出兩個星期後才刪，就不會馬上刪
+  let r = await ask(); assert.equal(r.later, true); assert.deepEqual(r.open, []); await run(T); assert.ok((await g.app()).user.bye.due);
+  // 登記之後又買：付了錢的要等它，沒付錢的到時候一起取消
+  const more = await g.order([{ k: K.charm, q: 4 }]); await s.boss(more + " 已付款"); assert.equal(await run(T + REST), 0); assert.equal((await g.app()).user.bye.due, undefined, "日子重算"); await s.boss(more + " 已出貨 E2"); const last = await g.order([{ k: K.pen, q: 6 }]); await run(T + REST); assert.equal(await run(T + 2 * REST), 1); assert.deepEqual([s.raw(last).status, s.raw(last).lineName], ["已取消", "已刪除帳號"]);
+  // 都寄出了、不想等：現在就刪
+  f = await family(); ({ s, g } = f); await ask(); await s.boss(f.b + " 已出貨 E1"); assert.deepEqual(await g.post("/shop/auth/delete", { sure: true }), { status: 200, ok: true }); assert.deepEqual(s.has(/^bye:/), []);
+  // LINE 的客人（合在一起的）：刪完傳一則，兩種登入都是新的客人了
+  f = await family(); ({ s, g } = f); const x = await lineTicket(s), j = await g.post("/shop/auth/link", { k: x.k, v: x.v }), me = s.as(j.t); await s.boss(f.a + " 取消"); r = await me.post("/shop/auth/delete", { sure: true, cut: [f.dg], later: true }); assert.equal(r.later, true); await s.boss(f.b + " 已出貨 E1"); await run(T); s.sent.length = 0;
+  assert.equal(await run(T + REST), 1); await s.idle(); assert.deepEqual(s.sent.map((m) => m.to), [LINE]); assert.match(s.sent[0].text, /帳號和資料都刪除好了/); assert.deepEqual(s.has(new RegExp(LINE + "|" + f.me.uid)), []); for (const t of [j.t, g.t, x.t]) assert.equal((await (await s.ask("/shop/app?t=" + t)).json()).gone, true);
+});
+
+test("刪除帳號：登記了的不能合併，說要先反悔；做到一半資料庫壞掉，隔天接著做完；老闆的、壞掉的記錄不會卡住別人", async () => {
+  const f = await family(), { s, g } = f, x = await lineTicket(s), run = (now) => runGoodbyes(s.env, s.ctx, s.deps, now), T = Date.now(); await g.post("/shop/auth/delete", { sure: true, cut: [f.dg], later: true });
+  let r = await g.post("/shop/auth/link", { k: x.k, v: x.v }); assert.equal(r.status, 409); assert.match(r.error, /^這個帳號登記了要刪除。先在「刪除帳號」按「不刪了」/); const y = await login(s, "google", "sub-1"); r = await s.as(x.t).post("/shop/auth/link", { k: y.k, v: y.v }); assert.match(r.error, /^Google 那個帳號登記了要刪除。先用它登入，在/);
+  await s.boss(f.b + " 已出貨 E1"); s.m.set("bye:zzz", "{}"); s.m.set("bye:G" + "0".repeat(32), "壞掉的"); await run(T); assert.deepEqual(s.has(/^bye:/), ["bye:" + f.me.uid], "看不懂的清掉");
+  s.trip.n = 0; s.trip.at = 12; assert.equal(await run(T + REST), 0, "壞在一半"); s.trip.at = 0; assert.ok(s.m.has("bye:" + f.me.uid), "還記著，明天再做"); assert.equal(await run(T + REST + DAY), 1); await s.idle(); assert.deepEqual(s.has(new RegExp(f.me.uid)), []); assert.doesNotMatch(JSON.stringify([...s.m].filter(([k]) => k !== "o:" + f.a)), /王小明|0912345678|小明選物/);
+  // 一天最多刪幾個：剩下的明天
+  const many = setup(); for (let i = 1; i <= 5; i++) many.m.set("bye:G" + String(i).repeat(32), JSON.stringify({ at: 1, clear: 1 })); assert.equal(await runGoodbyes(many.env, many.ctx, many.deps), 3); assert.equal(await runGoodbyes(many.env, many.ctx, many.deps), 2); assert.deepEqual(many.has(/^bye:/), []);
 });
 
 test("刪除帳號：帳還在、是誰不見了；券、許願、照片、通知、商城、LINE 的聊天紀錄、接在一起的登入都清掉", async () => {

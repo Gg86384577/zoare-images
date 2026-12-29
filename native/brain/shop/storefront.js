@@ -12,7 +12,7 @@ import { TAKE, linkFail, linkSay } from "../../../app/js/seller/linkbox.js";
 import { styleOfLook, wordOf } from "../../../app/js/seller/looks.js";
 import { mine } from "../mine.js";
 import { sizeBlock } from "./size.js";
-import { face, goods } from "./face.js";
+import { face, goods, shotIn } from "./face.js";
 
 const DEMO_URL = "https://my-shop.example";
 
@@ -29,7 +29,7 @@ const find = (shop, id) => shop.views.find((v) => v.listing.id === id) || shop.v
 export function storeItem({ id = "" } = {}) {
   const shop = linkShop(shopNow()), { store, look } = shop, v = find(shop, id), gone = "這款現在沒有在賣，客人點連結會看到店裡其他的商品";
   if (!v) return { gone };
-  const room = stockOf(v.item), out = room.left === 0, kinds = out ? [] : choicesOf(v.item), info = sized(v.item), { chart, facts } = itemSay(v, { word: wordOf(look.word), room, kinds, info }), size = sizeBlock(info);
+  const room = stockOf(v.item), out = room.left === 0, kinds = out ? [] : choicesOf(v.item), info = sized(v.item), { chart, facts } = itemSay(v, { word: wordOf(look.word), room, kinds, info }), size = sizeBlock(info, { pic: shotIn(v.item), shop: true });
   return { gone: null, it: {
     goods: goods(v, { look, opened: store.open, edge: styleOfLook(look.style).cut === "edge" }),
     facts: facts.map(([icon, text]) => ({ icon, text })), board: size?.board || null,

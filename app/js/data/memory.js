@@ -855,11 +855,13 @@ export function usersOf(id) {
   if (p.own) return [...new Set(notesOf(id, { kind: "made" }).map((n) => n.bot))].map(getBot).filter(Boolean);
   return [...new Set(p.mods.map((m) => botOf(m)))].filter(Boolean);
 }
+/** 只管這個專案的規矩（每件事都要照做的，算在「大家都要知道」，不重複算） */
+const ownRules = (p) => rulesOf(p.id).filter((k) => p.own || k.scope?.length);
 /** 開好的專案，最近有動靜的在前面：每個加上 { rules, learn, refs, made, last } */
 export function listProjects() {
   return S().projects.map((p) => {
     const f = getProject(p.id), notes = notesOf(p.id), n = (kind) => notes.filter((x) => x.kind === kind).length;
-    return { ...f, rules: rulesOf(p.id).length, learn: n("learn"), refs: n("ref"), made: n("made"), last: Math.max(p.at, notes[0]?.at || 0) };
+    return { ...f, rules: ownRules(f).length, learn: n("learn"), refs: n("ref"), made: n("made"), last: Math.max(p.at, notes[0]?.at || 0) };
   }).sort((a, b) => b.last - a.last);
 }
 /** 每個 AI 看得到幾個專案、幾條記憶，自己寫進來幾條 */
@@ -867,7 +869,7 @@ export function aiMemory() {
   const s = S(), common = s.notes.filter((n) => n.on && n.project === "all" && n.kind !== "made").length + rulesOf("all").length;
   return listAis().map((ai) => {
     const mine = s.projects.map((p) => getProject(p.id)).filter((p) => usersOf(p.id).some((b) => b.ai === ai.id));
-    const sees = mine.reduce((n, p) => n + rulesOf(p.id).filter((k) => k.scope?.length).length + notesOf(p.id).filter((x) => x.on && x.kind !== "made").length, common);
+    const sees = mine.reduce((n, p) => n + ownRules(p).length + notesOf(p.id).filter((x) => x.on && x.kind !== "made").length, common);
     return { ai, projects: mine, sees, wrote: s.notes.filter((n) => n.ai === ai.id && n.by !== "you").length };
   });
 }

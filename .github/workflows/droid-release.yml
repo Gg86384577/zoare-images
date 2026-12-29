@@ -1,0 +1,38 @@
+# 安卓正式版：打包、簽名、放到 GitHub 的 Releases 給客人下載。哪一版、做到哪一步寫在 native/android/run.txt，改了那個檔案才會跑
+name: Android 正式版
+on:
+  push:
+    branches: [main, "claude/modest-feynman-4vc1t7"]
+    paths: ["native/android/run.txt", ".github/workflows/droid-release.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: droid-release
+  cancel-in-progress: false
+jobs:
+  go:
+    name: 安卓正式版
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            native
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: droid-安卓-${{ hashFiles('native/android/**/*.kts') }}
+          restore-keys: droid-
+      - run: npm ci --no-audit --no-fund && npm run build && node tools/kotlin.mjs
+      - name: 照 android/run.txt 做
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: tools/droid-ship.sh "$(sed -n 's/^步驟 *//p' android/run.txt | head -1)"

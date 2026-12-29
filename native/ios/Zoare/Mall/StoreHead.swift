@@ -23,7 +23,7 @@ struct StoreHead: View {
 
     private var zine: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let t = s.intro { Edged(text: Text(t).font(.cut("round", 15)), ink: sk.ink, edge: photo ? sk.c : nil).frame(minHeight: 22, alignment: .leading).padding(.horizontal, 13) }
+            if let t = s.intro.map(glue) { Edged(text: Text(t).font(.cut("round", 15)), ink: sk.ink, edge: photo ? sk.c : nil).frame(minHeight: 22, alignment: .leading).padding(.horizontal, 13) }
             SignName(s: s, sk: sk, color: sk.c2, edge: photo ? sk.c : nil, live: live).scaleEffect(x: 1, y: 1.14, anchor: .topLeading).padding(.top, 3).padding(.leading, 4).padding(.bottom, fs * 0.14)
             if let star = s.star { ZineStar(star: star, word: s.word, sk: sk, sign: s.sign, W: W, taps: taps, zoom: zoom).padding(.top, -CGFloat(star.lap)) } else { solo }
             HStack(spacing: 10) {
@@ -51,7 +51,7 @@ struct StoreHead: View {
             SignName(s: s, sk: sk, track: -0.035, color: sk.c2, live: live).padding(.leading, -fs * 0.03)
             if let star = s.star { MagStar(star: star, word: s.word, sk: sk, W: W - 24, taps: taps, zoom: zoom).padding(.top, -CGFloat(star.lap)) } else { solo }
             HStack(alignment: .bottom, spacing: 16) {
-                if let t = s.intro { Text(t).font(sk.plain(15)).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
+                if let t = s.intro.map(glue) { Text(t).font(sk.plain(15)).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 0)
                 if let c = s.code { BarCode(code: c) }
             }
@@ -64,7 +64,7 @@ struct StoreHead: View {
 
     private var flyer: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let t = s.intro { Text(t).font(sk.plain(14, .heavy)).lineSpacing(3).foregroundStyle(.white).padding(.vertical, 5).padding(.horizontal, 14).background(Color.ink).rotationEffect(.degrees(-1.2)) }
+            if let t = s.intro.map(glue) { Text(t).font(sk.plain(14, .heavy)).lineSpacing(3).foregroundStyle(.white).padding(.vertical, 5).padding(.horizontal, 14).background(Color.ink).rotationEffect(.degrees(-1.2)) }
             HStack(spacing: 12) {
                 StoreLogo(mark: s.mark, side: 80)
                 SignName(s: s, sk: sk, tall: 1.06, color: .white, edge: .ink, wide: 4.5, live: live).transformEffect(CGAffineTransform(a: 1, b: 0, c: -0.0875, d: 1, tx: fs * 0.045, ty: 0))
@@ -96,13 +96,13 @@ struct StoreHead: View {
             StoreLogo(mark: s.mark, side: 64)
             SignName(s: s, sk: sk, tall: 1.3, track: 0.01, color: .ink, align: .center, live: live).padding(.top, 14)
             if s.shut { ShutSign(size: 25).padding(.top, 16) }
-            if let t = s.intro { Text(t).font(.system(size: 14)).lineSpacing(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
+            if let t = s.intro.map(glue) { Text(t).font(.system(size: 14, weight: .medium)).lineSpacing(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
             if photo || s.cover.id != "plain" { ZStack { sk.c; StoreCover(s: s, sk: sk) }.frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).padding(.top, 20) }
             if !s.info.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(s.info.enumerated()), id: \.offset) { i, x in
                         HStack(alignment: .firstTextBaseline, spacing: 16) { Text(x.k).foregroundStyle(sk.ink2); Spacer(minLength: 0); Text(x.v).fontWeight(.bold).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true) }
-                            .font(.system(size: 13)).padding(.vertical, 11).overlay(alignment: .top) { if i > 0 { Rectangle().fill(sk.line).frame(height: 1) } }
+                            .font(.system(size: 13, weight: .medium)).padding(.vertical, 11).overlay(alignment: .top) { if i > 0 { Rectangle().fill(sk.line).frame(height: 1) } }
                     }
                 }
                 .padding(.vertical, 4).padding(.horizontal, 16).background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white) }.padding(.top, 20)
@@ -121,7 +121,7 @@ struct StoreHead: View {
                 StoreLogo(mark: s.mark, side: 56)
                 SignName(s: s, sk: sk, tall: 1.12, color: sk.ink, align: .center, live: live).padding(.top, 12).padding(.bottom, 6)
                 if s.shut { ShutSign(size: 25).background(Skin.cream).rotationEffect(.degrees(0)).padding(.vertical, 16) }
-                if let t = s.intro { Text(t).font(.cut("kai", 17)).lineSpacing(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+                if let t = s.intro.map(glue) { Text(t).font(.cut("kai", 17)).lineSpacing(3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
                 if !s.info.isEmpty { VStack(spacing: 3) { ForEach(s.info, id: \.k) { x in (Text(x.k + " ").foregroundStyle(sk.chalk) + Text(x.v)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) } }.font(.cut("kai", 16)).padding(.top, 14) }
             }
             .foregroundStyle(sk.ink).padding(EdgeInsets(top: 26, leading: 22, bottom: 24, trailing: 22)).frame(maxWidth: .infinity)

@@ -29,7 +29,7 @@
 .sl-mgrid { display: grid; grid-template-columns: 76px repeat(var(--cols, 3), minmax(0, 1fr)); font-size: var(--fs-micro); line-height: 1.4; }
 .is-wide .sl-mgrid { grid-template-columns: 76px repeat(var(--cols, 3), minmax(74px, 1fr)); min-width: max-content; padding-right: var(--s3); }
 .sl-mgrid > * { min-width: 0; min-height: 64px; padding: 8px 2px; border-bottom: 1px solid var(--hairline); }
-.sl-mcorner, .sl-mrow { position: sticky; left: 0; z-index: 1; background: var(--paper); }
+.sl-mcorner, .sl-mrow { position: sticky; left: 0; z-index: 1; background: var(--back); }
 .sl-mgrid > .sl-mcorner { display: flex; align-items: flex-end; padding-left: 0; color: var(--text-2); }
 .sl-mgrid > .sl-mhead { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding-top: 4px; }
 .sl-mhead .sl-plat { width: 32px; height: 32px; margin-bottom: 4px; border-radius: 11px; }
@@ -50,8 +50,8 @@
 
 .fm-name { max-width: 100%; }
 /* 結果：黏在導覽列下面，改什麼都看得到售價 */
-.sl-live { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 10px var(--s6); background: var(--paper); }
-.sl-live .thumb { width: 56px; height: 56px; border-radius: 14px; }
+.sl-live { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 10px var(--s6); background: var(--back); }
+.sl-live .thumb { width: 56px; height: 56px; }
 .sl-live .grow > * { max-width: 100%; }
 .sl-live .grow > :last-child { align-self: flex-start; margin-top: 3px; }
 .sl-live .clamp-1 { white-space: nowrap; }
@@ -98,7 +98,7 @@
 
 /* 算給你看：一款一列 */
 .sl-pv { display: flex; align-items: flex-start; gap: 16px; padding: 18px 0; border-top: 1px solid var(--hairline); }
-.sl-pv .thumb { width: 84px; height: 84px; border-radius: 18px; }
+.sl-pv .thumb { width: 84px; height: 84px; }
 .sl-pv .grow { gap: 8px; }
 .sl-pv .t-over { font-weight: 500; }
 .fm-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -141,7 +141,7 @@
 .po-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
 .po-state { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 32px; padding: 0 13px; border-radius: 16px; background: var(--surface-2); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; }
 .po-state.is-need { background: var(--lemon-pg); color: var(--ink); }
-.po-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 18px 4px 15px; border-radius: 20px; background: var(--grey); text-align: center; }
+.po-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 18px 4px 15px; border-radius: var(--rc); background: var(--grey); text-align: center; }
 .po-facts > span { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-micro); font-weight: 500; line-height: 1.3; white-space: nowrap; color: var(--text-2); }
 .po-facts > span + span { border-left: 1px solid var(--hairline-strong); }
 .po-facts .fat { font-size: 26px; line-height: .76; color: var(--text-1); }
@@ -154,7 +154,7 @@
 /* 照商品：一款一列 */
 .po-items li { display: flex; gap: 16px; padding: 18px 0; }
 .po-items li + li { border-top: 1px solid var(--hairline); }
-.po-items .thumb { width: 72px; height: 72px; border-radius: 16px; }
+.po-items .thumb { width: 72px; height: 72px; }
 .po-items .grow { gap: 6px; }
 .po-items h3 { font-weight: 500; }
 .po-items .t-2, .ms-rules span { text-wrap: pretty; }
@@ -180,7 +180,7 @@
 /* ================================================================ 商城設定 */
 
 /* 今天開不開店：一格，左邊寫現在的樣子，右邊是開關 */
-.ms-open { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: 14px 16px 14px 18px; border-radius: 20px; background: var(--surface-2); }
+.ms-open { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: 14px 16px 14px 18px; border-radius: var(--rc); background: var(--surface-2); }
 
 /* 一列一條細線 */
 .ms-form { display: flex; flex-direction: column; gap: 20px; }

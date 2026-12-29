@@ -50,7 +50,7 @@ function tint(color) {
 function colorFollows() {
   let sc = null, el = null, was = "";
   const paint = () => {
-    const c = sc && sc.scrollTop > 6 ? getComputedStyle(document.getElementById("device")).backgroundColor : topColor(el);      // 捲下去之後最上面是描圖紙，配白的
+    const c = el.topTint ? el.topTint() : sc && sc.scrollTop > 6 ? getComputedStyle(document.getElementById("device")).backgroundColor : topColor(el);      // 有的頁自己說（首頁）；其他的捲下去之後最上面是描圖紙，配白的
     if (c !== was) { was = c; tint(c); }
   };
   onPage((next) => {

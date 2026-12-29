@@ -32,14 +32,23 @@ struct Skin {
     }
     func `is`(_ ids: String...) -> Bool { ids.contains(id) }
     /// 內文：小誌是圓手寫，黑板是楷書，其他用手機本來的字
-    func word(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { id == "cute" ? .cut("round", size) : id == "menu" ? .cut("kai", size) : .system(size: size, weight: weight) }
+    func word(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { id == "cute" ? .cut("round", size) : id == "menu" ? .cut("kai", size) : .system(size: size, weight: weight) }
     /// 小標、交期、頁尾：一律清楚的黑體
     func plain(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: size, weight: weight) }
+    /// 面板裡的選項：款式、取貨方式
+    var pick: Font { switch id { case "mag": .cut("ming", 19); case "menu": .cut("kai", 17); case "market": plain(15, .heavy); default: word(15, .bold) } }
+    /// 內文那種字，自己的一行有多高（字級的幾倍）
+    var own: CGFloat { id == "cute" ? 1.12 : id == "menu" ? 1.317 : 1.193 }
 }
 
 extension View {
     /// 一行字排成固定的高度（這些字型本來的行高比設計的大很多，照原本的排會散開）
     func row(_ height: CGFloat) -> some View { fixedSize().frame(height: height) }
+    /// 這家店的內文，一行 tall 高（多出來的上下各分一半，跟瀏覽器一樣）
+    func shopText(_ sk: Skin, _ size: CGFloat, _ tall: CGFloat, _ weight: Font.Weight = .medium) -> some View {
+        let more = tall - size * sk.own
+        return font(sk.word(size, weight)).lineSpacing(max(0, more)).padding(.vertical, more / 2)
+    }
 }
 
 /// 描邊的字：底下墊一圈同樣的字。wide＝往外描多寬

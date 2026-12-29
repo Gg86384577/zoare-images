@@ -13,6 +13,8 @@
   /* ---------- 字 ---------- */
   --hei: "ZO Hei", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --ming: "ZO Ming", "Songti TC", "Noto Serif TC", "PMingLiU", serif;           /* 標題 */
+  --song: "ZO Song", "ZO Ming", "Songti TC", "Noto Serif TC", "PMingLiU", serif;      /* 細一點的明體（500–700）：首頁往下捲的標題、女裝 */
+  --play: "ZO Play", "Didot", "Bodoni 72", Georgia, serif;                      /* 細一點的雜誌數字：女裝的價格、件數 */
   --fat: "ZO Fat", "ZO Ming", "Songti TC", "Noto Serif TC", serif;              /* 價格、百分比、倒數、件數：至少 20px */
   --slim: "ZO Slim", "ZO Hei", "PingFang TC", "Noto Sans TC", sans-serif;       /* NT$、代號、表格裡的小數字 */
   --tall: "ZO Tall", "ZO Slim", "ZO Hei", sans-serif;                           /* 店面的大價格：又高又瘦的粗體數字 */
@@ -75,6 +77,19 @@
   --ink-2: #55504b;          /* 次要字，只用在白紙上：8.0:1 */
   --ink-3: #3a3531;          /* 次要字，用在檸檬黃 8.9:1、天空藍 6.4:1、粉紅 5.9:1 */
   --grey: #f4f4f3;           /* 白紙上的淡灰塊（商品的格子、輸入框）。次要字 7.2:1 */
+  --grey-2: #e7e7e5;         /* 按下去、再深一點的 */
+  --line-0: #e9e8e6;         /* 三種線：進度條的底、細線、深一點的線 */
+  --line-1: #e4e2df;
+  --line-2: #cfccc8;
+  --back: var(--paper);      /* 頁面的底 */
+
+  /* ---------- 形狀和標題的字：兩個 app 不一樣的開關（商城的在這個檔最下面） ---------- */
+  --head: var(--ming); --head-w: 800; --head-sp: -.015em;
+  --rb: var(--r2);           /* 按鈕、數量加減 */
+  --rc: 20px;                /* 一塊有底色的東西 */
+  --rs: 10px;                /* 小圖 */
+  --edge: var(--r4);         /* 最上面那塊顏色的下緣 */
+  --edge-shadow: none;
   --stamp: #d4220e;          /* 印章紅、填錯的提示。白紙上 5.2:1，不能放在色塊上當小字 */
   --line-green: #06c755;     /* 只給 LINE。上面的字用黑的（8.3:1） */
 
@@ -104,13 +119,13 @@
   --page: var(--paper);
   --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink));      /* 「等你」的徽章：跟底色撞色的那一頁換成白紙 */
   --surface-2: var(--grey);
-  --surface-3: #e7e7e5;
+  --surface-3: var(--grey-2);
   --text-1: var(--ink);
   --text-2: var(--ink-2);
-  --hairline: #e4e2df;                /* 同一段裡面的細線 */
-  --hairline-strong: #cfccc8;
+  --hairline: var(--line-1);          /* 同一段裡面的細線 */
+  --hairline-strong: var(--line-2);
   --card-line: inset 0 0 0 1px var(--hairline);     /* 白紙上的卡片：一圈很淡的線 */
-  --track: #e9e8e6;                   /* 進度條還沒到的地方 */
+  --track: var(--line-0);             /* 進度條還沒到的地方 */
   --btn: var(--ink);
   --btn-ink: var(--paper);
   --hot-ink: var(--stamp);            /* 要注意的小字。色塊上改用那一頁的字色 */
@@ -130,7 +145,8 @@
 .pg-sky { --page: var(--sky-pg); --vivid: var(--sky); }
 .pg-pink { --page: var(--pink-pg); --vivid: var(--pink); }
 .pg-alt { --page: var(--alt-pg); --vivid: var(--alt); }
-.pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt {
+.pg-zone { --page: var(--k-paper, var(--cover-pg)); --vivid: var(--k-ink, var(--cover)); }      /* 商城：這一頁在講哪一區，就用那一區的紙（js/shop/topbar.js 的 paintZone） */
+.pg-cover, .pg-lemon, .pg-sky, .pg-pink, .pg-alt, .pg-zone {
   --need-bg: var(--paper); --need-on: var(--ink);
   --surface-2: rgba(255, 255, 255, .55);
   --surface-3: rgba(20, 17, 15, .1);
@@ -168,14 +184,28 @@
   --page: var(--paper);
   --need-bg: var(--lemon); --need-on: var(--lemon-ink, var(--ink));
   --surface-2: var(--grey);
-  --surface-3: #e7e7e5;
+  --surface-3: var(--grey-2);
   --text-1: var(--ink);
   --text-2: var(--ink-2);
-  --hairline: #e4e2df;
-  --hairline-strong: #cfccc8;
-  --track: #e9e8e6;
+  --hairline: var(--line-1);
+  --hairline-strong: var(--line-2);
+  --track: var(--line-0);
   --btn: var(--ink);
   --btn-ink: var(--paper);
   --hot-ink: var(--stamp);
   color: var(--text-1);
 }
+
+/* ============ 商城：一疊紙（12/27 新設計，跟首頁同一套） ============
+   紙的邊是直的、有很淡的影子；浮在上面的玻璃和按鈕是圓的。底色暖一點，標題用細一點的明體。
+   五張紙的顏色在 js/data/palette.js（bookOf 的 shop），客人換了顏色會跟著換。 */
+[data-app="shop"] {
+  --grey: #f4f0ea; --grey-2: #eae3da; --line-0: #ebe3dc; --line-1: #e6ded5; --line-2: #d3c9be; --back: #fdfbf8; --ink-2: #5b5049;
+  --head: var(--song); --head-w: 700; --head-sp: .01em;
+  --r1: 5px; --r2: 10px; --r3: 6px; --rb: 26px; --rc: 10px; --rs: 6px; --rt: 5px;
+  --edge: 0px; --edge-shadow: 0 1px 1px rgba(70, 24, 14, .16), 0 5px 14px rgba(70, 24, 14, .1);
+}
+/* 女裝整區：標題、數字都細一點（老闆 12/27：女裝不要又黑又重的字）。購物車、結帳、訂單看的是女裝的時候也一樣 */
+[data-app="shop"] [data-zone="women"] { --head-w: 500; --head-sp: .035em; --fat: var(--play); }
+[data-app="shop"].theme-light, [data-app="shop"] .card, [data-app="shop"] .paper { --need-bg: var(--lemon-pg); --need-on: var(--ink); }
+[data-app="shop"].theme-light { --page: var(--back); }

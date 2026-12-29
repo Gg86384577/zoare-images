@@ -12,7 +12,7 @@ import { openSheet, toast } from "../core/sheet.js";
 import { badgeFor, notesOf, soldChart, specLines } from "../data/copy.js";
 import { sizeOf, chartOf } from "../data/size.js";
 import { SizeBoard, SizeTable } from "../core/sizes.js";
-import { Photo, Price, lookClass, paintLook, whenText } from "./face.js";
+import { Photo, Price, lookClass, paintLook, spareOf, whenText } from "./face.js";
 import { wordOf } from "./looks.js";
 import { lightOnly } from "./kit.js";
 
@@ -58,7 +58,7 @@ export function openItemSheet(v, { store, look, room, kinds = [], info = v.item,
   };
   const { chart, facts } = itemSay(v, { word, room, kinds, info, notes, specs });
   const wide = Math.min(480, document.getElementById("device")?.clientWidth || 390) - 36;
-  const board = sizeOf(info) ? SizeBoard(info, { width: wide, chipClass: "store-cat" }) : null;
+  const board = sizeOf(info) ? SizeBoard(info, { width: wide, chipClass: "store-cat", spare: spareOf(item) }) : null;
   const s = dress(openSheet({
     title: "商品介紹",
     body: html`<div class="store-detail">

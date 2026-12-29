@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { phone } from "./phone.mjs";
+import { goods } from "../shop/face.js";
+import { picture } from "../shop/card.js";
 
 /** 一家開好的示範商城 */
 const shop = async () => { const p = phone(); await p.boot({}); await p.act("demoLogin", { way: "line" }); await p.boot({}); await p.act("demoMall"); return p; };
@@ -143,5 +145,17 @@ test("自己的商品：沒填好說哪一格；存好就上架；打了沒按�
   await p.act("ownDrop", { id: d.id }); assert.equal(form(d.id), null); assert.equal(listed(p).length, n);
   assert.equal((await p.act("ownSave", { ...it.draft })).ok, false, "已經刪掉的不能再存");
   await undo(p); assert.equal(form(d.id).draft.name, "手縫小包"); assert.equal(listed(p).length, n + 1);
+  done(p);
+});
+
+test("店裡的商品照：讀不到、一張都沒有，都換成畫的小卡。VIP 自己的店，客人看不到我們的標誌", async () => {
+  const p = await shop(), shots = [], dig = (x) => { if (Array.isArray(x)) x.forEach(dig); else if (x && typeof x === "object") { if ("src" in x && "cut" in x) shots.push(x); Object.values(x).forEach(dig); } };
+  dig(p.view("storefront").face); dig(p.view("storeItem", { id: "own-demo-1" })); dig(p.view("storeItem", { id: "p035" })); assert.ok(shots.length > 10);
+  for (const s of shots) { assert.ok(!s.src.includes("logo-cat"), s.src); assert.match(s.spare, /^pic:tile\|/); assert.match(p.view("picture", { ref: s.spare }).src, /^art:\{/); }
+  // 沒有照片的（商品檔裡有幾十款）：伺服器給空的，或給我們的標誌，都一樣
+  for (const img of ["", "media/logo-cat.png"]) {
+    const { shot } = goods({ item: { id: `none-${img.length}`, name: "還沒有照片的", line: "jp", type: "絨毛娃娃", origin: "jp", stock: "now", img }, listing: { id: "L1" }, price: 100, room: { left: null } }, { look: { word: "plus" } });
+    assert.match(shot.src, /^pic:tile\|/); assert.match(picture({ ref: shot.src }).src, /^art:\{/); assert.ok(!JSON.stringify(shot).includes("logo-cat"));
+  }
   done(p);
 });

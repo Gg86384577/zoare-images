@@ -1,0 +1,5 @@
+版本 1.0
+步驟 試編
+
+# 上面兩行改了、推上去就會跑（.github/workflows/droid-release.yml、tools/droid-ship.sh）
+# 版本：每次放都要比上一次大，1.0 → 1.0.1 → 1.1。步驟：試編（不會放出去）｜放上去（只有 main 可以，客人馬上下載得到）

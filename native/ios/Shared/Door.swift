@@ -65,7 +65,8 @@ extension Shell {
     func signedIn(_ back: Args) async {
         struct Out: Decodable { var open: Bool?, join: Bool?, say: String? }
         guard let o = await act("signBack", back, as: Out?.self) ?? nil else { return }
-        if o.open == true { await open() } else if o.join == true { await join() } else if let s = o.say { say(s, icon: "alert") }
+        // 去登入的時候 app 被系統收掉、回來才重新打開的話，這時候可能正在開：那一次還沒看到登入帶回來的票，等它開完再開一次
+        if o.open == true { await opened(); await open() } else if o.join == true { await join() } else if let s = o.say { say(s, icon: "alert") }
     }
     /// 剛登入的那一個，跟現在這個帳號合在一起：先看會變怎樣，要問的才問
     func join() async { if let o = await act("joinLook", as: JoinStep.self) { heard(o) } }
@@ -85,20 +86,27 @@ extension Shell {
     }
 }
 
-/// 三家的標誌：LINE 用聊天泡泡，Apple、Google 照他們規定的樣子
+/// 三家的標誌，照他們規定的樣子。LINE 平常是綠的，放在綠按鈕上才用白的（line）
 struct WayMark: View {
     let way: String
     var size: CGFloat = 20
+    var line = Color.line
     var body: some View {
         Group {
             switch way {
             case "apple": Image(systemName: "apple.logo").font(.system(size: size))
             case "google": GoogleG().frame(width: size * 0.95, height: size * 0.95)
-            default: Image(systemName: "message.fill").font(.system(size: size * 0.9))
+            default: LineMark().foregroundStyle(line).frame(width: size * 1.2, height: size * 1.2)
             }
         }
         .frame(width: size * 1.2, height: size * 1.2).accessibilityHidden(true)
     }
+}
+
+/// LINE 的標誌：泡泡，裡面的字是挖空的（底色透出來）
+private struct LineMark: Shape {
+    private static let art = Path(svg: "M19.365 9.863C19.714 9.863 19.995 10.148 19.995 10.494C19.995 10.839 19.714 11.124 19.365 11.124L17.61 11.124L17.61 12.249L19.365 12.249C19.714 12.249 19.995 12.532 19.995 12.879C19.995 13.223 19.714 13.508 19.365 13.508L16.979 13.508C16.634 13.508 16.352 13.223 16.352 12.879L16.352 8.108C16.352 7.763 16.634 7.478 16.982 7.478L19.368 7.478C19.714 7.478 19.995 7.763 19.995 8.108C19.995 8.457 19.714 8.738 19.365 8.738L17.61 8.738L17.61 9.863L19.365 9.863ZM15.51 12.879C15.51 13.149 15.336 13.389 15.078 13.475C15.014 13.496 14.945 13.506 14.879 13.506C14.668 13.506 14.488 13.416 14.369 13.256L11.926 9.939L11.926 12.879C11.926 13.223 11.647 13.508 11.295 13.508C10.949 13.508 10.669 13.223 10.669 12.879L10.669 8.108C10.669 7.838 10.842 7.598 11.099 7.513C11.159 7.49 11.235 7.48 11.293 7.48C11.488 7.48 11.668 7.584 11.788 7.734L14.25 11.064L14.25 8.108C14.25 7.763 14.532 7.478 14.88 7.478C15.225 7.478 15.51 7.763 15.51 8.108L15.51 12.879ZM9.769 12.879C9.769 13.223 9.487 13.508 9.138 13.508C8.793 13.508 8.511 13.223 8.511 12.879L8.511 8.108C8.511 7.763 8.793 7.478 9.141 7.478C9.487 7.478 9.769 7.763 9.769 8.108L9.769 12.879ZM7.303 13.508L4.917 13.508C4.572 13.508 4.287 13.223 4.287 12.879L4.287 8.108C4.287 7.763 4.572 7.478 4.917 7.478C5.265 7.478 5.547 7.763 5.547 8.108L5.547 12.249L7.303 12.249C7.651 12.249 7.932 12.532 7.932 12.879C7.932 13.223 7.65 13.508 7.303 13.508M24 10.314C24 4.943 18.615 0.572 12 0.572C5.385 0.572 0 4.943 0 10.314C0 15.125 4.27 19.156 10.035 19.922C10.426 20.004 10.958 20.18 11.093 20.512C11.213 20.813 11.172 21.278 11.131 21.592L10.967 22.612C10.922 22.913 10.727 23.798 12.016 23.257C13.307 22.718 18.932 19.179 21.452 16.282C23.176 14.393 24 12.458 24 10.314")
+    func path(in r: CGRect) -> Path { Self.art.applying(CGAffineTransform(scaleX: r.width / 24, y: r.height / 24)) }
 }
 
 /// 兩邊都有東西的時候：搬過去的、留下來的，看清楚再合
@@ -111,26 +119,29 @@ private struct MergeSheet: View {
     @State private var done = false
     var body: some View {
         Sheet(title: m.title, stay: true) {          // 小工具、連結不能把它收掉：收掉等於替他答了「先不要合」
-            VStack(spacing: 0) { side(m.from); Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink2).padding(.vertical, 2).accessibilityHidden(true); side(m.to) }
-            Text(m.text).font(.body)
-            Text(m.note).font(.note).foregroundStyle(Color.ink2)
-            if let why { Label(why, systemImage: "exclamationmark.circle.fill").font(.note.weight(.semibold)).foregroundStyle(Color.stamp) }
-            HStack(spacing: 10) {
-                Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)).disabled(busy)
-                Button { go() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(m.yes) } }.buttonStyle(ZoButton(kind: .ink, wide: true)).disabled(busy)
+            VStack(spacing: 0) { side(m.from); Hair(color: .ink.opacity(0.12)); side(m.to) }.padding(.horizontal, 16).background { box.fill(Color.ink.opacity(0.055)) }
+            Text(m.text).leaded(15, 24).fixedSize(horizontal: false, vertical: true)
+            Text(m.note).remark()
+            if let why {
+                HStack(alignment: .top, spacing: 9) { Image(systemName: "exclamationmark.triangle").font(.system(size: 15, weight: .medium)).frame(width: 19, height: 19).accessibilityHidden(true); Text(why).leaded(12, 18.6, .semibold).fixedSize(horizontal: false, vertical: true) }
+                    .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background { box.fill(shell.theme["alt"].soft) }
             }
+        } foot: {
+            Button(m.no) { dismiss() }.buttonStyle(ZoButton(kind: .ghost, wide: true)).disabled(busy)
+            Button { go() } label: { if busy { HStack(spacing: 8) { ProgressView().tint(.ink2); Text(m.busy) } } else { Text(m.yes) } }.buttonStyle(ZoButton(kind: .ink, wide: true)).disabled(busy)
         }
         .interactiveDismissDisabled(busy)
         .onDisappear { if !done { Task { await shell.act("joinSkip") } } }
     }
     private func side(_ s: JoinStep.Side) -> some View {
         HStack(spacing: 12) {
-            WayMark(way: s.way, size: 24)
-            VStack(alignment: .leading, spacing: 2) { Text(s.name).font(.ming(18, .headline)); Text(s.note).font(.note).foregroundStyle(Color.ink2) }
+            WayMark(way: s.way, size: 23)
+            VStack(alignment: .leading, spacing: 0) { Word17(text: s.name); Text(s.note).remark() }
             Spacer(minLength: 0)
         }
-        .padding(15).background { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.shelf) }.accessibilityElement(children: .combine)
+        .padding(.vertical, 10).frame(minHeight: 66).accessibilityElement(children: .combine)
     }
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: Round.box, style: .continuous) }
     private func go() {
         busy = true; why = nil; done = true
         Task { let w = await shell.joinGo(); busy = false; if let w { withAnimation(.slap) { why = w; done = false } } }

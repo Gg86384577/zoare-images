@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只有測試的那兩版（debug、trial）：連測試用的伺服器，要相信自己做的那張憑證。給客人的那一版只相信手機內建的 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/net" />
+</manifest>

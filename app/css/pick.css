@@ -9,7 +9,7 @@
 .cp-cell.is-on > i { box-shadow: 0 0 0 2px var(--page, var(--paper)), 0 0 0 4px var(--text-1); }
 .cp-cell.is-on > i .ic { opacity: 1; }
 .cp-tune:empty { display: none; }
-.cp-box { display: flex; flex-direction: column; gap: var(--s4); padding: 16px; border-radius: 20px; background: var(--surface-2); }
+.cp-box { display: flex; flex-direction: column; gap: var(--s4); padding: 16px; border-radius: var(--rc); background: var(--surface-2); }
 .cp-box .chip:not(.is-on)::before { background: var(--paper); }
 .cp-slide { display: flex; align-items: center; min-height: 48px; }
 .cp-range { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }

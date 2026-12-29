@@ -4,6 +4,7 @@
 #   hei.ttf      Chiron Hei HK [wght]        內文（黑體）
 #   ming.ttf     Noto Serif TC [wght]        標題（明體，用最粗的 900）
 #   fat.ttf      Abril Fatface               大數字、價格（粗胖的雜誌數字）
+#   play.ttf     Playfair Display Medium     女裝的價格、數字（細一點）
 #   archivo.ttf  Archivo [wdth,wght]         NT$、湊單組代號這種窄窄的英數字
 #   lubri.ttf    WDXL Lubrifont TC           賣家店面的招牌字：復古
 #   huninn.ttf   jf open 粉圓 Huninn         賣家店面的招牌字：圓圓的手寫
@@ -53,6 +54,16 @@ def used_text():
     return {c for c in s if ord(c) >= 0x20 and not 0xE000 <= ord(c) <= 0xF8FF and ord(c) < 0x1F000}
 
 
+def home_text():
+    """商城每一頁會出現的字，加上女裝的品名：細明體的第一份，先到"""
+    s = set()
+    more = [os.path.join(APP, f) for f in ("js/data/front.js", "js/data/rules.js", "js/data/sift.js", "js/data/cloth.js", "js/data/combo.js", "../women.js")]
+    for p in sorted(glob.glob(os.path.join(APP, "js", "shop", "*.js"))) + more:
+        if os.path.exists(p):
+            s |= set("".join(x for x in open(p, encoding="utf-8").read().splitlines() if not x.strip().startswith("//")))
+    return {c for c in s if ord(c) >= 0x20 and not 0xE000 <= ord(c) <= 0xF8FF and ord(c) < 0x1F000}
+
+
 def common_text():
     """Big5 第一字面的 5401 個常用字（照筆畫排），加上 RARE"""
     out = []
@@ -87,10 +98,28 @@ def ranges(chars):
     return ", ".join(out)
 
 
+# 這兩套原本的名字是保留的（見 fonts/OFL.txt），改過的字型檔裡面也要換成我們自己的名字
+RENAME = {"fat.ttf": "ZO Fat", "play.ttf": "ZO Play"}
+
+
+def lining(f):
+    """數字換成一樣高的那一套（原本的 3、4、5、7、9 會垂到線下面，價格看起來高高低低）"""
+    gsub, swap = f["GSUB"].table, {}
+    for x in gsub.FeatureList.FeatureRecord:
+        if x.FeatureTag == "lnum":
+            for i in x.Feature.LookupListIndex:
+                for t in gsub.LookupList.Lookup[i].SubTable:
+                    swap.update(getattr(t, "mapping", {}))
+    for t in f["cmap"].tables:
+        t.cmap = {c: swap.get(g, g) for c, g in t.cmap.items()}
+
+
 def cut(job):
     """從原始字型切一份出來。axes＝可變字型要固定（或限制）的粗細、寬度"""
     src, text, dst, axes = job
     f = TTFont(os.path.join(SRC, src), recalcTimestamp=False)      # 內容一樣，做出來的檔就一樣（不然每做一次倉庫就多 8 MB）
+    if src == "play.ttf":
+        lining(f)
     o = subset.Options()
     o.layout_features = ["kern", "palt", "halt", "vert", "vrt2", "tnum", "lnum", "locl", "ccmp", "liga"]
     o.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
@@ -100,6 +129,10 @@ def cut(job):
     x.subset(f)
     if axes:
         f = instancer.instantiateVariableFont(f, axes)
+    if src in RENAME:
+        for i, name in ((1, RENAME[src]), (3, RENAME[src]), (4, RENAME[src]), (6, RENAME[src].replace(" ", "-"))):
+            f["name"].setName(name, i, 3, 1, 0x409)
+        f["name"].names = [n for n in f["name"].names if n.platformID == 3 and n.nameID not in (7, 16, 17, 25)]
     f.flavor = "woff2"
     f.save(os.path.join(OUT, dst))
     return dst, len(text), os.path.getsize(os.path.join(OUT, dst)) // 1024
@@ -114,6 +147,13 @@ def main():
         tag = file.split(".")[0]
         return not only or tag in only or tag.rsplit("-", 1)[0] in only
 
+    # 沒有要重做的那幾套，對照表也照舊：字的分法會跟著 app 裡的字變，只換對照表不換檔案，畫面上那個字就找不到
+    kept = {}
+    if only and os.path.exists(os.path.join(OUT, "fonts.css")):
+        for line in open(os.path.join(OUT, "fonts.css"), encoding="utf-8"):
+            if 'src: url("' in line:
+                kept[line.split('src: url("')[1].split('"')[0]] = line.rstrip("\n")
+
     for old in glob.glob(os.path.join(OUT, "*.woff2")):
         if wanted(os.path.basename(old)):
             os.remove(old)
@@ -121,6 +161,9 @@ def main():
     jobs, css = [], ["/* 由 tools/fonts.py 產生，不要手改。字型授權：SIL OFL 1.1，見 fonts/OFL.txt */"]
 
     def face(name, file, weight, uni=""):
+        if not wanted(file) and file in kept:
+            css.append(kept[file])
+            return
         extra = f" unicode-range: {uni};" if uni else ""
         css.append(f'@font-face {{ font-family: "{name}"; src: url("{file}") format("woff2"); font-weight: {weight}; font-display: swap;{extra} }}')
 
@@ -146,10 +189,14 @@ def main():
 
     family("ZO Hei", "hei.ttf", "zo-hei", "500 900", used, 8, {"wght": (500, 900)}, japan=True)
     family("ZO Ming", "ming.ttf", "zo-ming", "100 900", used, 8, {"wght": 900}, japan=True)
+    # 細一點的明體：首頁往下捲的標題（700）、女裝（500）。老闆 12/27：女裝不要又黑又重的字
+    family("ZO Song", "ming.ttf", "zo-song", "500 700", home_text() | set(ASCII) | set(MARKS), 10, {"wght": (500, 700)})
     sign = set(SHOP) | set(ASCII) | set(MARKS)
     family("ZO Retro", "lubri.ttf", "zo-retro", "100 900", sign, 9)
     family("ZO Round", "huninn.ttf", "zo-round", "100 900", sign, 9)
     family("ZO Kai", "kai.ttf", "zo-kai", "100 900", sign, 9)
+    jobs.append(("play.ttf", ASCII + "–−×", "zo-play.woff2", None))      # 女裝的價格、件數：細一點的數字
+    face("ZO Play", "zo-play.woff2", "100 900")
     jobs.append(("fat.ttf", ASCII + "–−×", "zo-fat.woff2", None))
     face("ZO Fat", "zo-fat.woff2", "100 900")
     jobs.append(("archivo.ttf", ASCII + "–−×", "zo-slim.woff2", {"wdth": 80, "wght": (600, 900)}))

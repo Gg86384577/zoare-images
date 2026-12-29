@@ -201,6 +201,10 @@ test("每個 AI 看得到什麼、寫進來多少：全部來自同一份記憶"
   assert.deepEqual(by.chatgpt.projects.map((p) => p.name).sort(), ["文案", "製圖"].sort());
   assert.equal(by.chatgpt.wrote, 2, "文案一筆、圖一筆");
   assert.ok(by.claude.sees >= 1, "大家都要知道的，每個 AI 都看得到");
+  // 畫面上每個專案寫幾條、「大家都要知道」寫幾條，加起來就是這個 AI 看得到的總數（老闆自己加得起來，不會覺得對不上）
+  K.give("以後文案都不要用驚嘆號"); K.give("以後都用繁體中文");
+  const all = M.rulesOf("all").length + M.notesOf("all").filter((n) => n.kind !== "made").length;
+  for (const x of M.aiMemory()) assert.equal(x.sees, all + M.listProjects().filter((p) => x.projects.some((q) => q.id === p.id)).reduce((n, p) => n + p.rules + p.learn + p.refs, 0), x.ai.name);
   assert.deepEqual(M.notesOf("", { ai: "grok" }).filter((n) => n.kind === "ref").map((n) => n.text).sort(), ["品牌叫 ZOARÉ", "回覆客人先稱呼再回答"].sort());
 });
 

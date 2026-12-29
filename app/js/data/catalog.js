@@ -41,7 +41,8 @@ export function monthPart(t) {
 }
 
 function install(data, now = Date.now()) {
-  const items = (data.items || []).map((it) => {
+  // 正式的商品（live/goods.js 剛做好的）時間本來就是真的，也沒有別人在用，直接放進來，不用兩萬多個再抄一次
+  const items = data.built === "live" ? data.items : (data.items || []).map((it) => {
     const x = { ...it, added: it.added ?? now - (it.addedAgo || 0) * DAY };
     if (it.closeIn != null) x.deadline = now + it.closeIn * HOUR;
     if (it.shipIn != null) { x.shipAt = now + it.shipIn * DAY; x.shipText = monthPart(x.shipAt); }
@@ -106,16 +107,18 @@ function hit(hay, w) {
 }
 
 /** 什麼時候結單；沒有寫的、已經過了的排最後 */
-const endOf = (it) => { const t = it.deadline || it.dg?.closeAt || 0; return t > Date.now() ? t : Number.MAX_SAFE_INTEGER; };
+const endOf = (it, now) => { const t = it.deadline || it.dg?.closeAt || 0; return t > now ? t : Number.MAX_SAFE_INTEGER; };
 const SORTS = {
   hot: (a, b) => (a.hot || 999) - (b.hot || 999) || b.added - a.added,
   new: (a, b) => b.added - a.added || (a.hot || 999) - (b.hot || 999),
   "price-asc": (a, b) => (a.g || Infinity) - (b.g || Infinity),
   "price-desc": (a, b) => (b.g || 0) - (a.g || 0),
-  closing: (a, b) => endOf(a) - endOf(b),
+  closing: null,                      // 看現在幾點，下面 byEnd 排
 };
+/** 快結單的排前面。先把每一個的時間算好再排，不要每比一次看一次現在幾點 */
+function byEnd(list, now = Date.now()) { return list.map((it) => [endOf(it, now), it]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); }
 
-const sorted = (how) => (order[how] ||= cat.items.filter((it) => !it.hid).sort(SORTS[how] || SORTS.hot));
+const sorted = (how) => { if (!order[how]) { const list = cat.items.filter((it) => !it.hid); order[how] = how === "closing" ? byEnd(list) : list.sort(SORTS[how] || SORTS.hot); } return order[how]; };
 
 /** 同款不同角色、不同顏色的只留最前面那一個（商品很多的正式版才收；示範的商品少，一個一個放） */
 function foldFams(list) {
@@ -128,12 +131,13 @@ function foldFams(list) {
  * 找商品。條件都可以不給。
  * listItems({ line: "jp", cat: "sanrio", stock: "now", q: "美樂蒂", sort: "new", limit: 20 })
  * pool：同一個湊單組的（少量叫貨的組也可以）。
+ * keep(item)：其他的條件（逛逛的顏色、價格），在收同款之前就先看，才不會漏掉另一個顏色有的。
  * q 可以打好幾個詞，用空格隔開，每個詞都要有。fold: true 同款的收成一個（familyOf 拿得到其他款）。
  */
-export function listItems({ line, cat: catId, series, type, origin, stock, band, size, pool, q, clr, sort = "hot", limit, fold = false } = {}) {
+export function listItems({ line, cat: catId, series, type, origin, stock, band, size, pool, q, clr, keep, sort = "hot", limit, fold = false } = {}) {
   if (!cat) return [];
   const needles = String(q || "").trim().split(/\s+/).map(norm).filter(Boolean);
-  let out = sorted(SORTS[sort] ? sort : "hot").filter((it) => {
+  let out = sorted(sort in SORTS ? sort : "hot").filter((it) => {
     if (line && it.line !== line) return false;
     if (catId && !(it.cats || [it.cat]).includes(catId)) return false;
     if (series && it.series !== series) return false;
@@ -144,6 +148,7 @@ export function listItems({ line, cat: catId, series, type, origin, stock, band,
     if (size && !(it.sizes || []).includes(size)) return false;         // 衣服有沒有這個尺寸
     if (clr != null && !!it.clr !== !!clr) return false;
     if (pool && it.pool !== pool && it.small?.pool !== pool) return false;
+    if (keep && !keep(it)) return false;
     return !needles.length || needles.every((w) => hit(wordsOf(it), w));
   });
   if (fold) out = foldFams(out);
@@ -198,5 +203,5 @@ export const clearance = () => listItems({ clr: true, sort: "price-asc" });
 /** 快結單的商品（還沒過期的，最快到期的排前面） */
 export function closingSoon(n = 10, now = Date.now()) {
   if (!cat) return [];
-  return foldFams(sorted("closing").filter((it) => it.deadline && it.deadline > now)).slice(0, n);
+  return foldFams(cat.items.filter((it) => !it.hid && it.deadline > now).sort((a, b) => a.deadline - b.deadline)).slice(0, n);      // 有寫結單的沒幾個，先挑再排
 }

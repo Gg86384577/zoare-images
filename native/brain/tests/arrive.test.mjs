@@ -59,6 +59,9 @@ test("真的跑一遍 Shell 換頁那一段：打到一半的還在、看過的�
       ["開著的面板", "browse：", "me：orders、order A1", "me："],
       ["結帳", "me：", "cart：checkout", "cart："],
       ["連點兩個", "browse：", "browse："],
+      ["藏起來的分頁", "home：", "沒留東西", "mall："],
+      ["剛長出來的分頁", "mall：", "帶著東西"],
+      ["去看看", "cart：", "cart：", "browse：product p1", "browse：", "滑回上面 1 次", "me：", "browse："],
     ]);
   } catch (e) { if (e.stderr?.length) console.error(e.stderr.toString().slice(0, 4000)); throw e; } finally { rmSync(box, { recursive: true, force: true }); }
 });

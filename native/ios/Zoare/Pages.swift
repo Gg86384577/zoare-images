@@ -11,7 +11,7 @@ enum Pages {
             "home": .init(view: "home"),
             "product": .init(view: "product") { ["id": $0["id"] ?? .null, "qty": 0, "small": false] },
             "dproduct": .init(view: "dproduct") { ["id": $0["id"] ?? .null, "mode": "", "picks": [:], "fresh": true] },
-            "wproduct": .init(view: "wproduct") { ["id": $0["id"] ?? .null, "color": "", "size": "", "picks": [], "w": 350] },
+            "wproduct": .init(view: "wproduct") { ["id": $0["id"] ?? .null, "picks": [], "w": 350] },
             "checkout": .init(view: "checkout") { ["line": $0["line"] ?? ""] },
             "paid": .init(view: "paid", args: id),
             "orders": .init(view: "orders") { ["status": $0["status"] ?? "all"] },
@@ -43,7 +43,9 @@ enum Pages {
         }
     }
     /// 疊上去的頁：下面那排分頁先收起來（跟網頁版一樣），最下面留給那一頁自己的按鈕
-    @MainActor static func page(_ r: Route) -> some View { body(r).toolbar(.hidden, for: .tabBar) }
+    @MainActor @ViewBuilder static func page(_ r: Route) -> some View {
+        body(r).toolbar(.hidden, for: .tabBar)
+    }
     @MainActor @ViewBuilder private static func body(_ r: Route) -> some View {
         let id = r.params["id"]?.string ?? ""
         switch r.name {

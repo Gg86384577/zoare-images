@@ -1,6 +1,6 @@
 // 客人版 — 下單完成
 // 訂單送出後來到這裡：一整頁封面色，「收到了」撐滿一行，商品站在訂單存根上，蓋章。
-// 接著是一張匯款單：怎麼付款、填後五碼回報。
+// 接著是付款單：怎麼付款、填後五碼回報。
 // 回報之後這一頁會自己往前走：核對中 → 付款確認 → 開始湊單（示範大約 5 秒就會自動對帳成功，湊單進度也會慢慢往前）。
 
 import { html, mount } from "../core/dom.js";
@@ -14,6 +14,7 @@ import { TIERS, orderKind } from "../data/rules.js";
 import { offerApp } from "../core/getapp.js";
 import { ShopInstall } from "./install.js";
 import { lineOf } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { FlowSteps, PayBlock, GroupCard, Missing, copyText, reveal, pageWidth, stackOf, statusView } from "./order.js";
 
 /** 這一頁的三個階段：pay 等付款｜wait 核對中｜paid 已確認（之後都算）｜off 取消了 */
@@ -43,11 +44,11 @@ export function afterOf(o) {
   return n ? { title: "開始湊單", sub: `這張單加入了 ${n} 組`, note: "先付款的排前面。每一組湊滿就向日本叫貨，之後約 2–3 週到台灣。" } : { title: "準備出貨", sub: "", note: "" };
 }
 /** 訂單存根上的小字：哪一區、幾樣、幾件、折了多少 */
-export const stubSay = (o) => `${lineOf(o.line).full}・${o.lines.length} 樣${orderKind(o).kind === "plan" ? "" : `・${o.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0)} 件`}${o.discount ? `・已折購物金 ${nt(o.discount)}` : ""}`;
+export const stubSay = (o) => `${lineOf(o.line).name}・${o.lines.length} 樣${orderKind(o).kind === "plan" ? "" : `・${o.lines.reduce((n, l) => n + (l.plan ? 0 : l.qty), 0)} 件`}${o.discount ? `・已折購物金 ${nt(o.discount)}` : ""}`;
 
 export default function Paid({ params }) {
   const first = getOrder(params.id);
-  if (!first) return Screen({ title: "下單完成", back: true, mast: "own", pg: "sky", className: "sb", body: Missing() });
+  if (!first) return Screen({ title: "下單完成", back: true, mast: "own", pg: "cover", className: "sb", body: Missing() });
 
   const id = first.id;
   const cards = new Map();
@@ -88,10 +89,10 @@ export default function Paid({ params }) {
 
   const leave = (to) => { nav.pop(); nav.tab(to); };          // 先把這一頁收掉，再去別的分頁
   const el = Screen({
-    title: "下單完成", mast: "own", pg: "cover", className: "sb sb-paid",
+    title: "下單完成", mast: "own", pg: "zone", className: "sb sb-paid",
     left: html`<button class="icon-btn" type="button" aria-label="關閉，回購物車" @click=${() => nav.pop()}>${icon("x")}</button>`,
     body: html`
-      <section class="section pg-cover sb-top sb-got">
+      <section class="section pg-zone sb-top sb-got">
         <h1 class="sb-huge fx-print" data-title aria-live="polite" ref=${(n) => { titleEl = n; }}></h1>
         <p class="t-body" ref=${(n) => { subEl = n; }}></p>
         ${params.notice ? html`<p class="notice notice-need" role="status">${icon("alert")}<span>${params.notice}</span></p>` : null}
@@ -114,6 +115,7 @@ export default function Paid({ params }) {
   });
 
   paint(first, false);
+  paintZone(el, first.line);
   el.onShow = () => { countUp(amtEl.querySelector("b"), first.total, { fmt: num }); reveal(el); };
   el.onDestroy = session.subscribe(() => {
     const now = getOrder(id);

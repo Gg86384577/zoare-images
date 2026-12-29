@@ -2,9 +2,8 @@
 //
 //   SizeBlock(item, { onAsk })   → 一整塊：方格紙比大小 → 寬深高的大數字 → 規格表（材質、配件、包裝、說明）；沒有尺寸就老實說，給一條出路
 //   SizeBoard(item)              → 方格紙：商品照真的大小放上去，旁邊放十元硬幣／卡片／手機／A4 紙比大小，可以換
-//   SizeChart(item, { onAsk })   → 衣服：尺寸表（每個尺寸量起來多少）＋量哪裡的示意圖
+//   SizeChart(item, { onAsk })   → 衣服：尺寸表（每個尺寸量起來多少）＋量哪裡的示意圖。specs: false＝材質那幾列不放（頁面自己放）
 //   SizeTable(item)              → 只有表格的尺寸表（店面的商品面板用）
-//   SizeMark(item)               → 商品卡角落的小標：「高 12 cm」「S–XL」
 //   SpecTable(rows)              → 兩欄的規格表（三種商品頁、店面都用這一個）
 //
 // 方格紙上的東西都是照比例算的：1 格是幾公分寫在紙的角落。廠商沒給的尺寸不畫、不猜。
@@ -12,8 +11,8 @@
 
 import { html, svg } from "./dom.js";
 import { reduced, countUp, flip } from "./motion.js";
-import { Shot, shotRatio, hasCut } from "./shot.js";
-import { sizeOf, faceOf, sizeParts, sizeText, sizeShort, specRows, chartOf } from "../data/size.js";
+import { Shot, shotRatio, hasCut, noBroken, noPhoto } from "./shot.js";
+import { sizeOf, faceOf, sizeParts, sizeText, specRows, chartOf } from "../data/size.js";
 
 /** 規格表。rows＝[["日本現貨", 內容], …]，空的那列自己跳過 */
 export const SpecTable = (rows) => html`<table class="spec"><tbody>${rows.filter((r) => r && r[1] != null && r[1] !== "").map(([k, v]) => html`<tr><th scope="row">${k}</th><td>${v}</td></tr>`)}</tbody></table>`;
@@ -50,9 +49,10 @@ function Dim(x1, y1, x2, y2, text, i) {
 
 /**
  * 方格紙比大小。沒有尺寸（或只有適合腳長）回 null。
- * width＝紙多寬（px），不給就照手機寬度算。回傳的元素 .refs 是「跟什麼比」那一排按鈕。
+ * width＝紙多寬（px），不給就照手機寬度算。spare＝照片讀不到的時候改放哪一張（VIP 自己的店用，那裡不能出現我們的標誌）。
+ * 回傳的元素 .refs 是「跟什麼比」那一排按鈕。
  */
-export function SizeBoard(item, { width, chipClass = "chip" } = {}) {
+export function SizeBoard(item, { width, chipClass = "chip", spare = "" } = {}) {
   const size = sizeOf(item), cut = hasCut(item);
   // 去了背的：照片就是商品的外形，直接照尺寸放。沒去背的（照片有背景）：畫一個那麼大的虛線框，照片放在裡面對照
   const face = cut || !size ? faceOf(size, shotRatio(item)) : (size.w || size.dia) && size.h ? { w: size.w || size.dia, h: size.h, show: "wh" } : faceOf(size, 1);
@@ -62,9 +62,9 @@ export function SizeBoard(item, { width, chipClass = "chip" } = {}) {
   let ref = REFS[auto];
   // 寫在線上的數字：量過的那一邊才寫
   const real = (side) => (size.lo ? `${size.lo}–${size.hi}` : trim(side === "w" ? (size.w || size.dia || face.w) : (size.h || face.h)));
-  const bare = !cut && item.own && !item.hasPic;      // 小賣家自己的商品還沒放照片：只畫框，不把代替用的小卡放進去
-  const obj = cut ? html`<span class="sz-obj">${Shot(item, { ink: { dx: 5, dy: 3, blur: 3 } })}</span>`
-    : html`<span class=${`sz-obj is-box ${bare ? "is-bare" : ""}`}>${bare ? null : html`<img src=${item.img} alt="" loading="lazy" decoding="async" draggable="false">`}</span>`;
+  const bare = !cut && ((item.own && !item.hasPic) || (!!spare && noPhoto(item)));      // 店裡還沒有照片的商品：只畫框，不把代替用的小卡放進去
+  const obj = cut ? html`<span class="sz-obj">${Shot(item, { ink: { dx: 5, dy: 3, blur: 3 }, spare })}</span>`
+    : html`<span class=${`sz-obj is-box ${bare ? "is-bare" : ""}`}>${bare ? null : html`<img src=${item.img} alt="" loading="lazy" decoding="async" draggable="false" @error=${noBroken(item, spare)}>`}</span>`;
   const sheet = html`<div class="sz-sheet" role="img"></div>`;
   // 「比大小」那排按鈕只做一次，換的時候只改哪一顆亮著：整排重做的話，用鍵盤或旁白操作的人按完就找不到剛剛那一顆了
   const btns = choices.map((r) => html`<button class=${chipClass} type="button" @click=${() => swap(r)}>${r.name}</button>`);
@@ -331,9 +331,9 @@ export function wearOf(item, chart, W) {
  * 衣服的尺寸：表格（每個尺寸量起來多少）＋量哪裡的示意圖＋材質。
  * 沒有量好的數字：寫有哪些尺寸，給「用 LINE 問尺寸」。onAsk 不給就不放按鈕。width 跟 SizeBlock 一樣
  */
-export function SizeChart(item, { onAsk, width } = {}) {
+export function SizeChart(item, { onAsk, width, specs = true } = {}) {
   const chart = chartOf(item), sizes = item.sizes?.length ? item.sizes : [];
-  const rows = specRows(item).filter(([k]) => k !== "尺寸"), table = rows.length ? SpecTable(rows) : null;
+  const rows = specs ? specRows(item).filter(([k]) => k !== "尺寸") : [], table = rows.length ? SpecTable(rows) : null;
   if (!chart) {
     const many = sizes.length > 1;
     return html`<div class="sz sz-none">
@@ -407,14 +407,3 @@ export function SizeTable(item, { letters, width } = {}) {
     <tbody>${chart.rows.map((r) => html`<tr><th scope="row">${r.size === "F" ? "單一尺寸" : r.size}</th>${r.v.map((n) => html`<td>${n ?? "—"}</td>`)}</tr>`)}</tbody>
   </table>`;
 }
-
-/* ================================================================== 商品卡上的小標 */
-
-/** 商品卡角落：「高 12 cm」「S–XL」。沒有尺寸就不放 */
-export function SizeMark(item) {
-  const text = sizeShort(item);
-  if (!text) return null;
-  const wear = !!item.sizes?.length;
-  return html`<span class="sz-mark ${wear ? "is-wear" : ""}"><span class="sr-only">${wear ? "尺寸 " : "大小 "}</span>${text}</span>`;
-}
-

@@ -189,7 +189,7 @@ async function add(request, env, ctx, deps, b, uid) {
   if (!zone) return J({ ok: false, error: "請選要許願哪一區的商品" }, 400);
   const from = zone === "daigou" && Object.keys(WISH_FROM).includes(b.from) ? b.from : "";
   const text = (typeof b.text === "string" ? clean(b.text, WISH_LIMITS.text + 1) : "").replace(/\n{2,}/g, "\n");
-  if (text.replace(/\s/g, "").length < 2) return J({ ok: false, error: "請寫想要的商品（品名、角色、款式都可以）" }, 400);
+  if (text.replace(/\s/g, "").length < 2) return J({ ok: false, error: "請寫想要的商品（品名、IP、款式都可以）" }, 400);
   if (text.length > WISH_LIMITS.text) return J({ ok: false, error: `最多 ${WISH_LIMITS.text} 個字` }, 400);
   const link = linkOf(b.link);
   if (link === null) return J({ ok: false, error: linkLong(b.link) ? LINK_LONG : LINK_BAD }, 400);

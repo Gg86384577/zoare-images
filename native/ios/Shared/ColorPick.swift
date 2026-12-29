@@ -31,7 +31,7 @@ struct ColorPick: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            rich("現在是 **\(name)**").font(.note).foregroundStyle(Color.ink2).contentTransition(.opacity)
+            rich("現在是 **\(name)**").remark().contentTransition(.opacity)
             Even(per: 6, gap: 10, line: 14) {
                 ForEach(list) { c in
                     PickCell(name: c.name, on: c.id == at, ink: c.ink) { Halves(a: c.a, b: c.b) } run: { pick(c.id) }
@@ -57,7 +57,7 @@ struct ColorPick: View {
                             .buttonStyle(.card).accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                Text("左右滑選顏色。太亮或太淡的，會自動調到字看得清楚。").font(.note).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
+                Text("左右滑選顏色。太亮或太淡的，會自動調到字看得清楚。").remark().fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -81,14 +81,18 @@ struct PickCell<Art: View>: View {
     var say = ""                                // 沒寫名字的格子：旁白要念的
     @ViewBuilder let art: Art
     let run: () -> Void
+    private static var round: CGFloat { Here.mall ? 15 : 14 }
     var body: some View {
         Button(action: run) {
             VStack(spacing: 6) {
-                art.frame(maxWidth: .infinity).frame(height: 46).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.ink.opacity(0.08), lineWidth: 1) }
+                art.frame(maxWidth: .infinity).frame(height: 46).clipShape(RoundedRectangle(cornerRadius: Self.round, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: Self.round, style: .continuous).strokeBorder(Color.ink.opacity(0.08), lineWidth: 1) }
                     .overlay { if on { Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy)).foregroundStyle(Color(hex: ink)).transition(.scale) } }
-                    .padding(on ? 3 : 0).overlay { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.ink, lineWidth: on ? 2 : 0) }
-                if !name.isEmpty { Text(name).font(.caption2.weight(on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7) }
+                    .padding(on && !Here.mall ? 3 : 0).overlay { RoundedRectangle(cornerRadius: Self.round + (Here.mall ? 4 : 3), style: .continuous).strokeBorder(Color.ink, lineWidth: on ? 2 : 0).padding(Here.mall ? -4 : 0) }
+                if !name.isEmpty {
+                    if Here.mall { Text(name).leaded(12, 15.6, on ? .bold : .medium).foregroundStyle(on ? Color.ink : .ink2).lineLimit(1).minimumScaleFactor(0.7) }
+                    else { Text(name).font(.caption2.weight(on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7) }
+                }
             }
         }
         .buttonStyle(.card).accessibilityLabel(say.isEmpty ? name : say).accessibilityAddTraits(on ? .isSelected : [])

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { structs, misfit } from "./swift.mjs";
 import { server, jwt, HOST, ANN, BEA, PEN, CHARM } from "./server.mjs";
 import { addNotes } from "../../../app-inbox.js";
+import { runGoodbyes, REST } from "../../../app-who.js";
 
 console.log = () => {};                       // 伺服器自己的記錄
 const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL = structs(`${IOS}/Common`, `${IOS}/Shared`, `${IOS}/ZoareGlance`, `${IOS}/Zoare`);
@@ -14,8 +15,8 @@ const IOS = resolve(dirname(fileURLToPath(import.meta.url)), "../../ios"), ALL =
 const fits = (name, v) => assert.deepEqual(misfit(ALL, name, v), [], name);
 const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** 一支手機，畫面那一邊照 Swift 做的：signIn → 登入視窗 → signBack → 重新打開或合在一起 */
-function app(s, kept = {}) {
-  const p = phone({ kept, conf: { live: HOST }, net: s.net });
+function app(s, kept = {}, more = {}) {
+  const p = phone({ kept, conf: { live: HOST, ...more }, net: s.net });
   const me = () => String(kept.zo_t || "").split(".")[0], user = () => p.view("me");
   const open = async () => { p.told.length = 0; p.now = await p.boot(); fits("Opening", p.now); return p.now; };
   /** 剛剛要他重新打開（登入、登出、合好了）的話就打開 */
@@ -32,6 +33,22 @@ function app(s, kept = {}) {
   return { p, kept, me, user, open, settle, cover, back, sign, said };
 }
 
+test("去登入的時候 app 被手機收掉：帶著票回來，重新打開就登入好了（正在開的那一次不算，開完再開一次）", async () => {
+  for (const [way, phone] of [["line"], ["google", "droid"], ["apple", "droid"]]) {
+    const s = server(), kept = {}, a = app(s, kept, phone && { phone }); s.env.APPLE_WEB_ID = "tw.test.web"; await a.open(); const { open } = await a.p.act("signIn", { way, want: "in" }); const url = await s.away(open, "someone"); a.p.off();
+    // 重新打開的那一支：一邊在開，一邊收到登入帶回來的網址
+    const b = app(s, kept, phone && { phone }), opening = b.p.boot(), back = b.p.act("signBack", { url }); await opening; assert.deepEqual(await back, { open: true });
+    await b.open(); assert.equal(b.p.now.login, false, `${way}：回來還是沒有登入`); assert.ok(b.me(), way); b.p.off();
+  }
+});
+
+test("去登入的那幾秒先把商品清單拿來；接上另一種登入的時候不用。沒拿到也不影響登入", async () => {
+  const s = server(), a = app(s), lists = () => s.asked.filter((x) => String(x).includes("/shop/catalog")).length; await a.open(); assert.equal(lists(), 0, "還沒按登入，不要自己先拿");
+  await a.p.act("signIn", { way: "google", want: "in" }); await nap(30); assert.equal(lists(), 1);
+  s.how = (p) => (p === "/shop/catalog" ? "dead" : ""); await a.p.act("signIn", { way: "google", want: "in" }); await nap(30); s.how = () => ""; await a.sign("google", "someone"); assert.equal(a.p.now.login, false); assert.ok(a.me());
+  const n = lists(); await a.p.act("signIn", { way: "line", want: "join" }); await nap(30); assert.equal(lists(), n); a.p.off();
+});
+
 test("第一次打開：封面照伺服器開了哪幾種；沒開 Google、Apple 的只有 LINE；連不上請他再試", async () => {
   const a = app(server()); await a.open();
   assert.equal(a.p.now.login, true); assert.deepEqual(a.cover().ways.map((w) => [w.way, w.label]), [["line", "使用 LINE 登入"], ["apple", "使用 Apple 登入"], ["google", "使用 Google 登入"]]); assert.deepEqual([a.cover().retry, a.cover().demo], ["", ""]);
@@ -39,6 +56,17 @@ test("第一次打開：封面照伺服器開了哪幾種；沒開 Google、Appl
   const b = app(server({ ways: false })); await b.open(); assert.deepEqual(b.cover().ways.map((w) => w.way), ["line"]); b.p.off();
   // 有登入過、這次沒有網路：不是要他重新登入
   const s = server(), c = app(s, { zo_t: await s.token() }); s.how = () => "dead"; await c.open(); assert.equal(c.p.now.login, true); assert.ok(c.cover().retry); assert.ok(c.me()); s.how = () => ""; await c.open(); assert.equal(c.p.now.login, false); c.p.off();
+});
+
+test("安卓：Apple 是打開網頁登入，不是手機自己跳出來；沒有小工具那一列，也沒有審查用的代碼", async () => {
+  const s = server({ review: true }), a = app(s, {}, { phone: "droid" }), i = app(s); await a.open(); await i.open();
+  assert.deepEqual(a.cover().ways.map((w) => w.way), ["line", "google"]);          // 網頁的 Apple 登入還沒設定好：不出現
+  assert.equal(a.cover().code, null); assert.ok(i.cover().code); assert.deepEqual(i.cover().ways.map((w) => w.way), ["line", "apple", "google"]); i.p.off();
+  s.env.APPLE_WEB_ID = "tw.test.web"; await a.open(); await nap(60); assert.deepEqual(a.cover().ways.map((w) => w.way), ["line", "apple", "google"]);
+  const t = await a.p.act("signIn", { way: "apple" }); assert.equal(t.nonce, undefined);
+  const to = new URL((await s.serve(new Request(t.open))).headers.get("location")); assert.equal(to.host, "appleid.apple.com"); assert.equal(to.searchParams.get("client_id"), "tw.test.web");
+  const r = await s.serve(new Request(`${HOST}/shop/auth/apple/back`, { method: "POST", body: new URLSearchParams({ state: to.searchParams.get("state"), id_token: await jwt("apple", "sub-7", to.searchParams.get("nonce"), { aud: "tw.test.web" }) }) }));
+  await a.back({ url: r.headers.get("location") }); assert.match(a.me(), /^A[0-9a-f]{32}$/); assert.ok(a.user().settings.length > 2); assert.ok(!a.user().settings.some((x) => x.id === "widgets")); a.p.off();
 });
 
 test("Google：第一次進來問以前用 LINE 買過嗎；說買過就去 LINE 登入，回來直接接上，不用再問", async () => {
@@ -60,7 +88,7 @@ test("Apple：手機自己跳出來登入，憑證換登入；名字第一次才
   const s = server(), a = app(s); await a.open(); s.how = (p) => (p === "/shop/auth/enter" ? "dead" : "");
   assert.deepEqual(await a.sign("apple", "sub-2"), { open: true }); assert.equal(a.p.now.login, true); assert.ok(a.cover().retry, "還沒換到：請他再試一次"); assert.equal(a.me(), "");
   s.how = () => ""; await a.open(); assert.equal(a.p.now.login, false); assert.match(a.me(), /^A[0-9a-f]{32}$/); assert.equal(a.user().user, "王小明"); assert.equal(a.p.now.old.yes.length > 1, true); const id = a.me();
-  await a.p.act("leave"); await a.settle(); assert.equal(a.p.now.login, true); assert.equal(a.me(), ""); assert.match(a.cover().note, /Apple/, "上次是用哪一種登入的");
+  await a.p.act("leave"); await a.settle(); assert.equal(a.p.now.login, true); assert.equal(a.me(), ""); assert.match(a.cover().title, /Apple/, "上次是用哪一種登入的");
   await a.sign("apple", "sub-2", { name: {} }); assert.equal(a.me(), id); assert.equal(a.user().user, "王小明"); assert.equal(a.p.now.old, null, "同一個人再來"); a.p.off();
 });
 
@@ -116,21 +144,31 @@ test("拿掉一種登入：這支手機照樣用，剛好在更新的那一次�
   await b.open(); assert.equal(b.p.now.login, true); assert.match(b.p.now.why, /再登入一次/); assert.equal(b.me(), ""); b.p.off();
 });
 
-test("通知：放在「我的」最上面，看過了伺服器記得；打開那一則才拿掉", async () => {
+test("通知：放在「我的」最上面、分頁上有數字，看過了伺服器記得；打開那一則才拿掉", async () => {
   const s = server(), a = app(s); await a.open(); await a.sign("google", "sub-1"); const at = Date.now();
   await addNotes(s.env, a.me(), [1, 2, 3, 4].map((i) => ({ id: "n" + i, at: at - i * 1000, t: "通知 " + i, ...(i === 1 ? { x: "看這裡 https://shop.test/a 。" } : { go: "wish" }) })));
-  await a.open(); const b = a.user().notes; assert.deepEqual([b.list.map((n) => n.title), !!b.more], [["通知 1", "通知 2", "通知 3"], true]); assert.deepEqual(b.list[0].parts.map((p) => [p.text, p.link]), [["看這裡 ", false], ["https://shop.test/a", true], [" 。", false]]); assert.equal(b.list[1].go.name, "wish");
-  await a.p.act("noteSeen"); await nap(60); assert.equal(s.m.get("ibs:" + a.me()), String(at - 1000)); assert.equal(a.user().notes.list.length, 3, "這次打開都還在");
+  await a.open(); assert.equal(a.p.view("tabs").me, 4, "還沒看的幾則，分頁上就寫幾"); const b = a.user().notes; assert.deepEqual([b.list.map((n) => n.title), !!b.more], [["通知 1", "通知 2", "通知 3"], true]); assert.deepEqual(b.list[0].parts.map((p) => [p.text, p.link]), [["看這裡 ", false], ["https://shop.test/a", true], [" 。", false]]); assert.equal(b.list[1].go.name, "wish");
+  await a.p.act("noteSeen"); await nap(60); assert.equal(s.m.get("ibs:" + a.me()), String(at - 1000)); assert.equal(a.p.view("tabs").me, 0, "看過了，數字就不見"); assert.equal(a.user().notes.list.length, 3, "這次打開都還在");
   await a.p.act("noteOpen", { id: "n1" }); assert.deepEqual(a.user().notes.list.map((n) => n.id), ["n2", "n3", "n4"]); assert.equal(a.p.view("notes").list.length, 4);
   const again = app(s, a.kept); await again.open(); assert.equal(again.user().notes, null); assert.match(again.user().settings.find((r) => r.id === "notes").title, /通知/); again.p.off(); a.p.off();
 });
 
-test("刪除帳號：有沒完成的訂單先不行；刪了回到封面，這支手機上他的東西都不見", async () => {
+test("刪除帳號：還沒付款的寫清楚會取消；刪了回到封面，這支手機上他的東西都不見", async () => {
   const s = server(), a = app(s); await a.open(); await a.sign("google", "sub-1"); a.user(); await a.p.act("cartAdd", { id: CHARM, qty: 4 }); const g = a.me(), { params } = await a.p.act("sendOrder", { line: "jp", name: "收件人", phone: "0900000000", store: "測試門市" });
-  const no = await a.p.act("gone"); fits("Goodbye", no); assert.deepEqual([no.ok, no.open], [false, [params.id]]);
-  await a.p.act("cancel", { id: params.id }); const yes = await a.p.act("gone"); fits("Goodbye", yes); assert.equal(yes.ok, true); assert.ok(yes.gone.length && yes.sure && yes.keep); assert.ok(s.m.get("wn:" + g), "先看不動手");
+  const v = await a.p.act("gone"); fits("Goodbye", v); assert.deepEqual([v.yes, v.undo, v.open], ["刪除帳號", "", []]); assert.ok(v.gone.some((t) => t.includes(params.id))); assert.ok(v.sure && v.keep); assert.ok(s.m.get("wn:" + g), "先看不動手");
+  // 看過之後又下了一張：再看一次，不會沒說就取消
+  await a.p.act("cartAdd", { id: CHARM, qty: 4 }); const two = (await a.p.act("sendOrder", { line: "jp", name: "收件人", phone: "0900000000", store: "測試門市" })).params.id, again = await a.p.act("gone", { sure: true }); fits("Goodbye", again); assert.ok([params.id, two].every((id) => again.gone.some((t) => t.includes(id)))); assert.equal(a.me(), g);
   assert.equal(await a.p.act("gone", { sure: true }), null); await a.settle(); assert.equal(a.p.now.login, true); assert.match(a.p.now.why, /刪掉了/); assert.equal(s.m.get("wn:" + g), undefined);
   assert.deepEqual(Object.entries(a.kept).filter(([k, v]) => k.includes(g) || v.includes(g)), []); assert.deepEqual(a.p.errors(), []); a.p.off();
+});
+
+test("刪除帳號：付過錢還沒寄的先登記，設定那一列看得到，可以反悔；時間到了自動刪，下次打開說刪掉了", async () => {
+  const s = server(), a = app(s); await a.open(); await a.sign("google", "sub-1"); a.user(); await a.p.act("cartAdd", { id: CHARM, qty: 4 }); const g = a.me(), { params } = await a.p.act("sendOrder", { line: "jp", name: "收件人", phone: "0900000000", store: "測試門市" }), row = () => a.user().settings.find((r) => r.id === "gone").text;
+  const set = (x) => s.m.set("o:" + params.id, JSON.stringify({ ...JSON.parse(s.m.get("o:" + params.id)), ...x })); set({ status: "已付款", paidAt: "2026-12-01 10:00" }); await a.open();
+  const v = await a.p.act("gone"); fits("Goodbye", v); assert.deepEqual([v.yes, v.open], ["登記刪除", [params.id]]); assert.equal(row(), ""); const r = await a.p.act("gone", { sure: true }); fits("Goodbye", r); assert.deepEqual([r.title, r.yes, r.undo, r.open], ["已經登記刪除", "", "不刪了", [params.id]]); assert.equal(row(), "登記了，訂單寄出後刪除"); assert.equal(a.me(), g);
+  assert.match((await a.p.act("stay")).say, /帳號留著/); assert.equal(row(), ""); await a.p.act("gone"); await a.p.act("gone", { sure: true }); set({ status: "已出貨" }); const T = Date.now(), run = (now) => runGoodbyes(s.env, { waitUntil() {} }, { gap: 0, lineApi: async () => ({ ok: true }) }, now);
+  await run(T); await a.open(); assert.match(row(), /^登記了，\d+\/\d+ 會刪除$/); const due = await a.p.act("gone"); fits("Goodbye", due); assert.deepEqual([due.yes, due.undo, due.open], ["現在就刪除", "不刪了", []]);
+  assert.equal(await run(T + REST), 1); await a.open(); assert.equal(a.p.now.login, true); assert.match(a.p.now.why, /刪掉了/); assert.deepEqual(Object.entries(a.kept).filter(([k, x]) => k.includes(g) || x.includes(g)), []); await a.open(); assert.equal(a.p.now.why, "", "只說一次"); assert.deepEqual(a.p.errors(), []); a.p.off();
 });
 
 test("示範版：三種都進得去，登入方式、通知、刪除帳號都能走一遍，不會真的連出去", async () => {
@@ -140,5 +178,5 @@ test("示範版：三種都進得去，登入方式、通知、刪除帳號都�
   assert.match((await p.act("signIn", { way: "line", want: "old" })).say, /LINE/); assert.match((await p.act("signIn", { way: "apple", want: "join" })).say, /Apple/); assert.equal(p.view("ways").rows.filter((r) => r.act === "add").length, 0);
   assert.match((await p.act("dropWay", { way: "apple" })).say, /Apple/); assert.equal((await open()).old, null);
   await p.act("demoCover"); assert.equal((await open()).login, true); await p.act("demoLogin", { way: "line" }); n = await open(); assert.equal(n.old, null); assert.equal(p.view("me").notes, null, "LINE 的通知在 LINE 看");
-  assert.equal((await p.act("gone")).ok, true); await p.act("gone", { sure: true }); assert.ok(p.told.some((t) => t.name === "restart")); assert.equal((await open()).login, true); assert.deepEqual(p.errors(), []); p.off();
+  const bye = await p.act("gone"); fits("Goodbye", bye); assert.equal(bye.yes, "刪除帳號"); await p.act("gone", { sure: true }); assert.ok(p.told.some((t) => t.name === "restart")); assert.equal((await open()).login, true); assert.deepEqual(p.errors(), []); p.off();
 });

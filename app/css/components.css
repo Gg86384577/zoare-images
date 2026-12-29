@@ -1,9 +1,9 @@
 /* ZOARÉ app — 共用元件（型錄）
    目錄：描圖紙 .vellum｜導覽列 .navbar｜圖示鈕 .icon-btn｜分頁列 .tabbar｜購買單 .cta-bar｜按鈕 .btn
         籌碼 .chip｜分段切換 .seg｜數量 .stepper｜輸入 .field .input｜開關 .switch｜徽章 .badge｜標籤 .tag
-        狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜清單 .list｜商品 .pcard｜提示 .notice
+        狀態點 .dot｜進度條 .progress｜圓環 .ring｜白紙卡片 .card｜清單 .list｜商品圖 .pcard-img｜提示 .notice
         底部面板 .sheet｜提示訊息 .toast｜骨架 .skeleton｜時間軸 .timeline｜站點 .stations｜字章 .mono｜空狀態 .empty
-        選項 .choice｜搜尋框 .search｜頁點 .dots｜可收合 .acc｜名次 .rank｜吸頂列 .sticky-bar
+        選項 .choice｜搜尋框 .search｜頁點 .dots｜可收合 .acc｜吸頂列 .sticky-bar
         印刷的小東西：編號 .no｜印章 .stamp｜翻頁鐘 .flip｜票券 .ticket .stub｜集點格 .cells｜規格表 .spec
    規則：可以點的東西外框一律至少 44px 高。一個畫面只放一顆 .btn-primary。
         裡面的顏色一律用 --text-1、--text-2、--hairline、--btn 這些會跟著那一塊底色換的變數，不要直接寫 --ink。 */
@@ -39,16 +39,17 @@
 }
 .navbar[class*="pg-"] { background-color: transparent; }
 .navbar.is-scrolled { background-color: var(--vellum); box-shadow: 0 .5px 0 rgba(20, 17, 15, .4); }
+[data-app="shop"] .navbar.is-scrolled { background-color: rgba(253, 251, 248, .84); }      /* 標題要清楚，後面的字透得少一點 */
 .nav-left, .nav-right { display: flex; align-items: center; min-width: 0; }
 .nav-right { justify-content: flex-end; padding-right: 6px; }      /* 圖示自己有留白，加上這裡，右緣跟內容對齊在 20 */
 .nav-title {
-  min-width: 0; max-width: 52vw; font-family: var(--ming); font-size: 17px; font-weight: 800; line-height: 1.4; text-align: center;
+  min-width: 0; max-width: 52vw; font-family: var(--head); font-size: 17px; font-weight: var(--head-w); line-height: 1.4; text-align: center;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   opacity: 0; transform: translateY(8px); transition: opacity var(--t-fast) linear, transform var(--t-base) var(--ease-out);
 }
 .navbar.is-titled .nav-title { opacity: 1; transform: none; }
 .nav-brand { display: flex; align-items: center; gap: var(--s3); padding-left: var(--s6); }
-.wordmark { font-family: var(--ming); font-weight: 800; font-size: 22px; line-height: 36px; letter-spacing: -.01em; white-space: nowrap; }   /* 還沒有 logo 圖檔的 app 名字（QBI bot） */
+.wordmark { font-family: var(--head); font-weight: var(--head-w); font-size: 22px; line-height: 36px; letter-spacing: var(--head-sp); white-space: nowrap; }   /* 還沒有 logo 圖檔的 app 名字（QBI bot） */
 /* 返回：箭頭＋上一頁叫什麼 */
 .nav-back { display: inline-flex; align-items: center; gap: 7px; height: var(--navbar-h); padding: 0 12px 0 var(--s6); font-size: var(--fs-caption); font-weight: 700; white-space: nowrap; min-width: 0; max-width: 34vw; }
 .nav-back .ic { width: 20px; height: 20px; transition: transform var(--t-base) var(--ease-out); }
@@ -83,12 +84,13 @@
   transition: transform var(--t-slow) var(--ease-out), visibility 0s;
 }
 .tabbar-hidden .tabbar { transform: translateY(calc(100% + var(--safe-b) + 20px)); visibility: hidden; transition: transform var(--t-slow) var(--ease-out), visibility 0s var(--t-slow); }
+.is-unwrapping .tabbar { transform: translateY(calc(100% + var(--safe-b) + 20px)); transition: none; }      /* 剛打開：紙套抽開了才上來 */
 .tab-lens { position: absolute; inset: 5px auto 5px 5px;
   width: calc((100% - 10px) / var(--n, 5));
   border-radius: 19px;
-  background: var(--cover-pg);
+  background: var(--lens, var(--cover-pg));
   transform: translateX(calc(var(--i, 0) * 100%));
-  transition: transform 380ms var(--ease-out);
+  transition: transform 380ms var(--ease-out), background-color 380ms linear;
   pointer-events: none; }
 .tab {
   position: relative; z-index: 1;
@@ -116,10 +118,22 @@
   padding: 14px var(--s6) calc(var(--safe-b) + 14px);
   border-radius: var(--r4) var(--r4) 0 0;
 }
+/* 商城：跟分頁列一樣浮著，圓角包著裡面的按鈕 */
+[data-app="shop"] .cta-bar { inset: auto 14px calc(var(--safe-b) + 10px); padding: 8px; border-radius: 33px; }
+[data-app="shop"] .cta-sum { flex: 1 1 auto; padding-left: 14px; }
+[data-app="shop"] .cta-sum .t-price { font-size: 25px; line-height: .95; }
+[data-app="shop"] .cta-sum ~ .btn { flex: 0 1 auto; min-width: 158px; }
+[data-app="shop"] .screen.has-cta { --room: calc(var(--cta-h, 96px) + var(--safe-b) + 10px + var(--s7)); }
 .cta-bar .btn { flex: 1; }
 .cta-bar .btn-ghost { flex: 0 1 auto; }
 .cta-sum { display: flex; flex-direction: column; min-width: 0; }
 .has-tabbar .screen.is-root .cta-bar { left: 14px; right: 14px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 10px + 8px); padding: 10px 10px 10px 16px; border-radius: 20px; }
+[data-app="shop"].has-tabbar .screen.is-root .cta-bar { padding: 8px; border-radius: 33px; }
+/* 浮著的那條下面不要露出半截的字：從最下面往上漸淡。--hz＝到哪裡為止都蓋住 */
+[data-app="shop"] .screen.has-cta { --hz: calc(var(--safe-b) + 14px); }
+[data-app="shop"].has-tabbar .screen.is-root { --hz: calc(var(--safe-b) + 14px); }
+[data-app="shop"].has-tabbar .screen.is-root.has-cta { --hz: calc(var(--safe-b) + var(--tabbar-h) + 24px); }
+[data-app="shop"] .screen.has-cta::before, [data-app="shop"].has-tabbar .screen.is-root::before { content: ""; position: absolute; z-index: 14; left: 0; right: 0; bottom: 0; height: calc(var(--hz) + 30px); background: linear-gradient(to top, var(--haze, var(--back)) calc(100% - 30px), rgba(253, 251, 248, 0)); pointer-events: none; transition: opacity .3s linear; }
 
 /* ---------- 按鈕：主要的是一塊黑，次要的是淡灰，再其次是細框 ---------- */
 .btn {
@@ -127,7 +141,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-height: var(--tap);
   padding: 0 18px;
-  border-radius: var(--r2);
+  border-radius: var(--rb);
   font-size: var(--fs-body); font-weight: 700; line-height: 1.2; white-space: nowrap;
   user-select: none; -webkit-user-select: none;
   color: var(--text-1);
@@ -179,9 +193,9 @@ span.chip { pointer-events: none; }
 .seg button.is-on { color: var(--ink); font-weight: 700; }
 
 /* ---------- 數量加減：一塊淡灰，中間是雜誌數字 ---------- */
-.stepper { display: inline-flex; align-items: stretch; height: var(--tap); border-radius: var(--r2); background: var(--surface-2); color: var(--text-1); }
+.stepper { display: inline-flex; align-items: stretch; height: var(--tap); border-radius: var(--rb); background: var(--surface-2); color: var(--text-1); }
 .stepper button { position: relative; width: var(--tap); height: var(--tap); display: grid; place-items: center; }
-.stepper button:active { color: var(--text-1); background: var(--surface-3); border-radius: var(--r2); }
+.stepper button:active { color: var(--text-1); background: var(--surface-3); border-radius: var(--rb); }
 .stepper button[disabled] { color: var(--text-2); opacity: .4; pointer-events: none; }
 .stepper .ic { width: 18px; height: 18px; }
 .stepper output, .stepper .qty { min-width: 34px; display: grid; place-items: center; font-family: var(--fat); font-size: 21px; line-height: 1; }
@@ -277,7 +291,7 @@ span.chip { pointer-events: none; }
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 /* 一張紙裡最多三種字級：小字一律 12、內文一律 14（紙外面的段落照舊 13／15） */
-.card, .pcard, .notice { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
+.card, .notice { --fs-caption: var(--fs-micro); --fs-body: var(--fs-name); }
 /* 同時有大數字和標題時，再併一級（.fs3-kpi：標題跟著大數字走｜.fs3-flat：標題退成內文粗體） */
 button.card, a.card { display: block; width: 100%; text-align: left; transition: transform var(--t-fast) var(--ease-out); }
 button.card:active, a.card:active { transform: scale(.985); }
@@ -292,19 +306,12 @@ button.card:active, a.card:active { transform: scale(.985); }
 button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .list-row .chev { width: 18px; height: 18px; color: var(--text-2); }
 
-/* ---------- 商品：放在一樣大的淡灰格子裡，價格最大 ---------- */
-.pgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; }
-.pcard { position: relative; display: flex; flex-direction: column; text-align: left; width: 100%; min-width: 0; color: var(--text-1); }
+/* ---------- 商品圖：放在一樣大的淡灰格子裡 ---------- */
 .pcard-img { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r3); background: var(--surface-2); overflow: hidden; }
-.pcard-img.is-tall { aspect-ratio: 3 / 4; }
 .pcard-img > .shot { position: absolute; inset: 11%; width: auto; height: auto; }
 .pcard-img > .shot.is-photo { inset: 0; }
-.pcard:active .shot-i { transform: scale(1.04); }
-.pcard-body { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; min-width: 0; }
-.pcard-name { font-size: var(--fs-name); font-weight: 500; line-height: 1.45; }
-.pcard-meta { font-size: var(--fs-micro); font-weight: 500; line-height: 1.4; color: var(--text-2); }
 /* 小圖（訂單、購物車的列）：一小格色塊，商品去背壓上去 */
-.thumb { width: 60px; height: 60px; padding: 4px; border-radius: 10px; object-fit: contain; background: var(--surface-2); flex-shrink: 0; }
+.thumb { width: 60px; height: 60px; padding: 4px; border-radius: var(--rs); object-fit: contain; background: var(--surface-2); flex-shrink: 0; }
 .thumb.is-photo { position: relative; display: block; padding: 0; overflow: hidden; }
 .thumb.is-photo > img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
 .thumb-lg { width: 76px; height: 76px; }
@@ -315,14 +322,14 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .section-head .t-caption { text-wrap: pretty; }
 
 /* ---------- 一塊淡灰（或加 pg-＝淡色）：裡面放一件事 ---------- */
-.soft-box { --tag-bg: var(--paper); padding: 18px; border-radius: 20px; background: var(--grey); min-width: 0; }
+.soft-box { --tag-bg: var(--paper); padding: 18px; border-radius: var(--rc); background: var(--grey); min-width: 0; }
 .soft-box[class*="pg-"] { background: var(--page); }
 .soft-box .btn-soft { background: var(--paper); }
 .soft-box .btn-soft:active { background: var(--surface-3); }          /* 灰底方塊裡的灰底按鈕會看不出來是按鈕 */
 
 /* ---------- 一排小格子：一格一樣商品，格子都一樣大（js/shop/order.js 的 PhotoStack） ---------- */
 .tiles { display: inline-flex; gap: 6px; min-width: 0; }
-.tiles > * { position: relative; flex: none; width: var(--h, 48px); height: var(--h, 48px); display: grid; place-items: center; border-radius: calc(var(--h, 48px) * .22); background: var(--surface-2); overflow: hidden; font-family: var(--ming); font-size: calc(var(--h, 48px) * .42); font-weight: 800; line-height: 1; }
+.tiles > * { position: relative; flex: none; width: var(--h, 48px); height: var(--h, 48px); display: grid; place-items: center; border-radius: var(--rt, calc(var(--h, 48px) * .22)); background: var(--surface-2); overflow: hidden; font-family: var(--head); font-size: calc(var(--h, 48px) * .42); font-weight: var(--head-w); line-height: 1; }
 .tiles .shot { position: absolute; inset: 9%; width: auto; height: auto; }
 .tiles .shot.is-photo { inset: 0; }
 .tiles > .tiles-n { font-family: var(--slim); font-size: calc(var(--h, 48px) * .3); font-weight: 700; }
@@ -333,6 +340,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .panel-b { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .panel-i { position: relative; height: 136px; }
 .panel-i > .shot.is-photo { border-radius: 14px; }
+[data-app="shop"] .panel, [data-app="shop"] .panel-i > .shot.is-photo { border-radius: var(--r3); }
 .panel-go { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; font-size: var(--fs-name); font-weight: 700; line-height: 1.4; }
 
 /* ---------- 提示：一塊顏色 ---------- */
@@ -373,6 +381,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 /* ---------- 提示訊息：從上面滑下來的一條玻璃 ---------- */
 .toast-host { position: absolute; inset: calc(var(--safe-t) + 8px) 10px auto; z-index: 60; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 11px; min-height: 50px; padding: 7px 16px 7px 7px; border-radius: 18px; font-size: var(--fs-name); font-weight: 600; line-height: 1.4; animation: toast-in 380ms var(--slap) both; }
+.toast.is-same { animation: none; }
 .toast.is-out { animation: toast-out var(--t-base) var(--ease-out) both; }
 .toast > .ic { box-sizing: border-box; width: 36px; height: 36px; padding: 9px; border-radius: 12px; background: var(--ink); color: var(--paper); }
 .toast > span { flex: 1; min-width: 0; }
@@ -399,12 +408,12 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .station .ic { width: 15px; height: 15px; stroke-width: 2.4; }
 .station.is-done { background: var(--btn); color: var(--btn-ink); }
 .station.is-now { background: var(--sky-pg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
-.pg-sky .station.is-now { background: var(--paper); color: var(--ink); }
+.pg-sky .station.is-now, .pg-zone .station.is-now { background: var(--paper); color: var(--ink); }
 .station.is-need { background: var(--lemon); color: var(--lemon-ink, var(--ink)); }
 .station.is-stuck { background: var(--alt); color: var(--alt-ink); }
 
 /* ---------- 字章（功能的代表字） ---------- */
-.mono { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--r2); font-family: var(--ming); font-size: 19px; font-weight: 800; line-height: 1; color: var(--ink); background: var(--tone, var(--lemon-pg)); }
+.mono { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--r2); font-family: var(--head); font-size: 19px; font-weight: var(--head-w); line-height: 1; color: var(--ink); background: var(--tone, var(--lemon-pg)); }
 .mono.is-on { background: var(--btn); color: var(--btn-ink); }
 
 /* ---------- 空狀態 ---------- */
@@ -421,6 +430,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .choices-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choice { position: relative; display: flex; flex-direction: column; gap: 3px; min-height: var(--tap); padding: 13px 14px; border-radius: var(--r2); text-align: left; color: var(--text-1); background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline-strong); transition: box-shadow var(--t-fast) linear; }
 .choice:active { transform: scale(.985); }
+div.choice { pointer-events: none; }      /* 只有一種、不用選的（付款方式） */
 .choice.is-on { box-shadow: inset 0 0 0 2px var(--ink); padding-right: 38px; }
 .choice.is-on::after { content: ""; position: absolute; top: 12px; right: 12px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.300l2.700 2.700L13 6.500' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; animation: fx-fade var(--t-base) linear; }
 .choice[disabled], .choice.is-disabled { color: var(--text-2); background: var(--surface-2); box-shadow: none; pointer-events: none; }
@@ -450,8 +460,6 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 .acc[open] > summary::after { background-size: 100% 1.5px, 1.5px 0; }
 .acc > :not(summary) { padding: 0 0 16px; font-size: var(--fs-name); line-height: 1.65; color: var(--text-2); animation: fx-fade var(--t-base) linear; }
 
-/* ---------- 名次：雜誌數字，壓在商品角上 ---------- */
-.rank { position: absolute; z-index: 2; left: 10px; top: 9px; min-width: 24px; height: 24px; padding: 0 6px; display: grid; place-items: center; border-radius: 12px; background: var(--paper); font-family: var(--slim); font-size: 13px; font-weight: 700; line-height: 1; color: var(--ink); }
 
 /* ---------- 吸頂列（捲動時黏在導覽列下面的篩選列） ---------- */
 .sticky-bar { position: sticky; top: calc(var(--navbar-h) + var(--safe-t)); z-index: 6; }
@@ -466,11 +474,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
 }
 
 /* ---------- 客人版共用零件（js/shop/parts.js） ---------- */
-.pcard.mini-card { width: 138px; align-self: flex-start; --fs-price: 25px; }
-.price-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
-.price-row .vip { font-family: var(--slim); font-size: var(--fs-micro); font-weight: 600; line-height: 1.2; white-space: nowrap; color: var(--text-2); }
 .pool-bar { min-width: 0; }
-.line-switch { width: 100%; }
 
 /* ============ 印刷的小東西 ============ */
 /* 編號：黑圓白字（說明圖上的 ①②③、第幾步） */
@@ -483,7 +487,7 @@ button.list-row:active, a.list-row:active { background: var(--surface-2); }
   padding: 3px 9px 5px;
   border: 2px solid var(--stamp); border-radius: 8px;
   color: var(--stamp);
-  font-family: var(--ming); font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: .06em; text-indent: .06em; white-space: nowrap;
+  font-family: var(--head); font-size: 20px; font-weight: var(--head-w); line-height: 1.2; letter-spacing: .06em; text-indent: .06em; white-space: nowrap;
   transform: rotate(var(--tilt, -9deg));
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='2' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -9 6.300'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 160px;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='2' seed='8'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -9 6.300'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 160px;
@@ -538,8 +542,8 @@ button.ticket:active { transform: scale(.985); }
 .shot.is-photo { border-radius: inherit; }
 .shot.is-photo .shot-i { margin: auto; width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: inherit; }
 /* 放在淡灰格子裡的：白底會融進格子，看不到一塊白 */
-.pcard-img > .shot.is-photo, .tiles .shot.is-photo, .hm-ip-i .shot.is-photo, .sl-goods-pic .shot.is-photo, .store-mini .store-photo > .shot.is-photo, .thumb.is-photo { background: var(--surface-2); isolation: isolate; }
-.pcard-img > .shot.is-photo > img, .tiles .shot.is-photo > img, .hm-ip-i .shot.is-photo > img, .sl-goods-pic .shot.is-photo > img, .store-mini .store-photo > .shot.is-photo > img, .thumb.is-photo > img { mix-blend-mode: multiply; }
+.pcard-img > .shot.is-photo, .tiles .shot.is-photo, .sl-goods-pic .shot.is-photo, .store-mini .store-photo > .shot.is-photo, .thumb.is-photo { background: var(--surface-2); isolation: isolate; }
+.pcard-img > .shot.is-photo > img, .tiles .shot.is-photo > img, .sl-goods-pic .shot.is-photo > img, .store-mini .store-photo > .shot.is-photo > img, .thumb.is-photo > img { mix-blend-mode: multiply; }
 /* 圖讀不到：店裡的標誌放在白紙上 */
 .shot > .shot-i.is-miss, .thumb.is-photo > .is-miss { width: 100% !important; height: 100% !important; object-fit: contain; padding: 14%; background: var(--paper); mix-blend-mode: normal !important; }
 .thumb.is-photo > .is-miss { padding: 6px; }      /* 小格圖的留白要寫死：% 是照外面那一排的寬度算，會把格子撐大 */

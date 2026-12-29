@@ -18,10 +18,11 @@ struct Option: Decodable, Equatable, Identifiable { var id: String, name: String
 
 /// 空的只有 empty 和 hot；有東西就是一整張 Cart
 struct CartPage: Decodable, Equatable {
-    var unseen: String?, empty: Words?, hot: [Card]?, full: Cart?
-    private enum Key: String, CodingKey { case line, unseen, empty, hot }
+    var pg: String, unseen: String?, empty: Words?, hot: [Card]?, full: Cart?
+    private enum Key: String, CodingKey { case line, pg, unseen, empty, hot }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: Key.self)
+        pg = try c.decode(String.self, forKey: .pg)
         unseen = try c.decodeIfPresent(String.self, forKey: .unseen)
         empty = try c.decodeIfPresent(Words.self, forKey: .empty)
         hot = try c.decodeIfPresent([Card].self, forKey: .hot)
@@ -30,14 +31,14 @@ struct CartPage: Decodable, Equatable {
 }
 struct Cart: Decodable, Equatable {
     struct Zone: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int }
-    struct Hero: Decodable, Equatable { var free: Bool, have: Int, need: Int, money: Bool, of: String, cells: Bool, pct: Double, ok: Bool, stamp: Bool, tag: String, vip: Bool, early: String?, head: String, sub: String, more: String? }
+    struct Hero: Decodable, Equatable { var free: Bool, have: Int, need: Int, money: Bool, of: String, cells: Bool, pct: Double, ok: Bool, stamp: Bool, tag: String, vip: Bool, early: String?, head: String, sub: String, more: String?, moreId: String?, moreCat: String }
     struct Plan: Decodable, Equatable { var id: String, name: String, text: String, n: Int, per: String, vip: Bool, mono: String }
     struct Good: Decodable, Equatable { var id: String, route: String, name: String, meta: String, shot: Shot, end: Double?, qty: Int, u: Int, minus: Bool, plus: Bool, sub: Int, small: Bool, variant: String, mode: String, trouble: String? }
     struct Line: Decodable, Equatable, Identifiable { var key: String, plan: Plan?, good: Good?; var id: String { key } }
     struct Group: Decodable, Equatable, Identifiable { var id: String, title: String, num: String?, pct: Int?, full: Bool, text: String, lines: [Line] }
-    struct Up: Decodable, Equatable { var save: Int, text: String }
+    struct Up: Decodable, Equatable { var save: Int, text: String, title: String, go: String }
     struct Tier: Decodable, Equatable, Identifiable { var id: String, name: String, rule: String, n: Int, unit: String, fee: String, on: Bool }
-    struct Rules: Decodable, Equatable { var tiers: [Tier], notes: [String] }
+    struct Rules: Decodable, Equatable { var tiers: [Tier], notes: [String], go: String? }
     struct Kilo: Decodable, Equatable { var kg: Int, n: Int }
     struct ShipHelp: Decodable, Equatable { var dom: Int, domText: String, intlText: String, eg: [Kilo], foot: String }
 
@@ -84,7 +85,7 @@ struct Batch: Decodable, Equatable, Identifiable {
 }
 struct Paid: Decodable, Equatable {
     struct After: Decodable, Equatable { var groups: [Batch], say: String?, title: String?, sub: String?, note: String? }
-    var id: String, at: String, title: String, text: String, step: Int, seal: String, label: String, total: Int, stub: String, thumbs: [Mini], pay: Pay?, after: After?
+    var id: String, pg: String, at: String, title: String, text: String, step: Int, seal: String, label: String, total: Int, stub: String, thumbs: [Mini], pay: Pay?, after: After?
 }
 struct Orders: Decodable, Equatable {
     struct Filter: Decodable, Equatable, Identifiable { var id: String, name: String, n: Int }

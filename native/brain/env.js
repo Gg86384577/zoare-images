@@ -10,7 +10,7 @@
 //   sha256(數字陣列)                           算指紋，回傳數字陣列
 //   log(level, text)                           寫到記錄
 //   emit(name, json)                           跟畫面說一件事（資料變了、跳一句話、換頁）
-//   conf()                                     設定：{ live: null｜"https://…", web: "https://…" }
+//   conf()                                     設定：{ live: null｜"https://…", web: "https://…", plans: true｜false（false＝這個 app 不賣會員方案和素材包，app/js/data/sells.js）, phone: "droid"（安卓才有；沒寫就是 iPhone） }
 // 這一支一定要最先跑（native/tools/build.mjs 會放在最前面）。
 
 const N = globalThis.NATIVE;
@@ -21,6 +21,14 @@ const line = (x) => (typeof x === "string" ? x : x instanceof Error ? `${x.name}
 const say = (level) => (...xs) => N.log(level, xs.map(line).join(" "));
 globalThis.console = { log: say("info"), info: say("info"), debug: say("debug"), warn: say("warn"), error: say("error") };
 globalThis.window = undefined;
+
+/* ---------- 三位一個逗號 ---------- */
+// 安卓的引擎（QuickJS）沒有 Intl。整個 app 只用它寫「1,234」，補這一樣就好
+if (typeof Intl === "undefined") {
+  const comma = (n) => { const [a, b] = String(Math.round(Math.abs(n) * 1000) / 1000).split("."); return (n < 0 ? "-" : "") + a.replace(/\B(?=(\d{3})+$)/g, ",") + (b ? `.${b}` : ""); };
+  globalThis.Intl = { NumberFormat: class { format(n) { return comma(n); } } };
+  Number.prototype.toLocaleString = function () { return comma(Number(this)); };
+}
 
 /* ---------- 存東西 ---------- */
 const kept = new Map(Object.entries(JSON.parse(N.load() || "{}")));
@@ -189,7 +197,7 @@ globalThis.URL ??= class {
 const doc = new Events();
 Object.assign(doc, { hidden: false, cookie: "", documentElement: { dataset: conf.live == null ? {} : { live: conf.live } }, getElementById: () => null, querySelector: () => null });
 globalThis.document = doc;
-globalThis.navigator = { userAgent: "ZOARE iPhone app", onLine: true, maxTouchPoints: 5, language: "zh-TW" };
+globalThis.navigator = { userAgent: conf.phone === "droid" ? "ZOARE Android app" : "ZOARE iPhone app", onLine: true, maxTouchPoints: 5, language: "zh-TW" };
 globalThis.location = { search: "", pathname: "/app/", hash: "", origin: conf.live || conf.web || "", href: "" };
 const move = (state, _, url) => { globalThis.history.state = state; if (url != null) { const { pathname, search, hash } = new globalThis.URL(url, `https://app.local${globalThis.location.pathname}`); Object.assign(globalThis.location, { pathname, search, hash }); } };
 globalThis.history = { state: null, replaceState: move, pushState: move };

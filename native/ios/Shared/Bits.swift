@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// 價格：NT$ 小小的在左上角，數字很大
+/// 價格：NT$ 小小的貼在左上角，數字很大。商城的照網頁版畫（Yen）：長的數字自己縮小一點，small＝NT$ 幾點；VIP 價、原價這些只有 QBI bot 用
 struct Price: View {
     let n: Int
-    var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?
-    var body: some View {
+    var size: CGFloat = 30, vip: Int?, was: Int?, tag: String?, fee: String?
+    var small: CGFloat = 12
+    var body: some View { if Here.mall { Yen(n, size * Yen.k(n), sign: small, foot: true) } else { desk } }
+    private var desk: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("NT$").font(.slim(sign)).baselineOffset(lift).padding(.trailing, 1 + size * 0.05)
-            Text(comma(n)).font(.fat(size)).contentTransition(.numericText(value: Double(n)))
+            Text(comma(n)).fat(size).contentTransition(.numericText(value: Double(n)))
+            if let fee { Text(fee).font(.subheadline.weight(.bold)).padding(.leading, 6) }
             if let tag { Text("／\(tag)").font(.subheadline).foregroundStyle(Color.ink2).padding(.leading, 4) }
             if let was { Text(nt(was)).font(.slim(13)).strikethrough().foregroundStyle(Color.ink2).padding(.leading, 8) }
-            if let vip {
-                VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9)
-            }
+            if let vip { VStack(alignment: .leading, spacing: 0) { Text("VIP"); Text(nt(vip)) }.font(.slim(12)).foregroundStyle(Color.ink2).padding(.leading, 9) }
         }
         .lineLimit(1).fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
@@ -21,7 +22,7 @@ struct Price: View {
     private var sign: CGFloat { max(12, size * 0.36) }
     private var lift: CGFloat { size * 0.34 }
     private var said: String {
-        var s = nt(n)
+        var s = "\(fee ?? "")\(fee == nil ? "" : " ")\(nt(n))"
         if let tag { s += "，一\(tag)" }
         if let was { s += "，原價 \(nt(was))" }
         if let vip { s += "，VIP 價 \(nt(vip))" }
@@ -36,10 +37,23 @@ struct Badge: View {
     @Environment(Shell.self) private var shell
     var body: some View {
         let hot = mark.k == "hot"
-        Text(mark.t).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, 4)
-            .foregroundStyle(hot ? shell.theme.cover.ink : .ink)
-            .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? shell.theme.cover.vivid : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
+        Text(mark.t).font(.caption.weight(hot && Here.mall ? .bold : .semibold)).lineLimit(1).padding(.horizontal, 7).padding(.vertical, Here.mall ? 3 : 4).frame(minHeight: Here.mall ? 22 : 0)
+            .foregroundStyle(!hot ? .ink : Here.mall ? .white : shell.theme.cover.ink)
+            .background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(hot ? (Here.mall ? .stamp : shell.theme.cover.vivid) : mark.k == "pre" ? shell.theme["lemon"].soft : .shelf) }
     }
+}
+
+/// 小標籤：有新消息、要你處理的（商城）。本來就放在檸檬色紙上的，換一個底（fill）
+struct Slip: View {
+    let text: String
+    var fill: Color?, tall: CGFloat = 22
+    @Environment(Shell.self) private var shell
+    var body: some View { Text(text).leaded(12, 14.3, .bold).lineLimit(1).fixedSize().padding(.horizontal, 7).frame(minHeight: tall).foregroundStyle(Color.ink).background { RoundedRectangle(cornerRadius: Round.badge, style: .continuous).fill(fill ?? shell.theme["lemon"].soft) } }
+}
+/// 往右的箭頭。box＝佔多大一格（網頁版那個圖示的大小）
+struct Onward: View {
+    var box: CGFloat = 18
+    var body: some View { Image(systemName: "chevron.right").font(.system(size: box * 0.72, weight: .semibold)).frame(width: box, height: box).accessibilityHidden(true) }
 }
 
 /// 倒數：每一秒自己跳
@@ -58,25 +72,31 @@ struct Countdown: View {
     }
 }
 
-/// 翻頁鐘：04 時 59 分 57 秒，一個數字一格，跳的時候往下翻
+/// 翻頁鐘：04 時 59 分 57 秒，一個數字一格、中間一條摺線，跳的時候往下翻
 struct FlipClock: View {
     let end: Double
     var size: CGFloat = 20, word: String?, box = Color.paper      // box＝一格的底色：放在色塊上是白的，放在白底上是淡灰的
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { t in
-            HStack(spacing: 5) {
-                ForEach(Self.parts(end, t.date), id: \.u) { p in
-                    HStack(spacing: 2) { ForEach(Array(p.n.enumerated()), id: \.offset) { _, c in digit(String(c)) } }
-                    Text(p.u).font(.caption.weight(.semibold))
+            HStack(spacing: 11) {
+                HStack(spacing: 7) {
+                    ForEach(Self.parts(end, t.date), id: \.u) { p in
+                        HStack(alignment: .bottom, spacing: 2) {
+                            ForEach(Array(p.n.enumerated()), id: \.offset) { _, c in digit(String(c)) }
+                            Text(p.u).leaded(12, 14.4, .semibold).padding(.leading, 1).padding(.bottom, 1)
+                        }
+                    }
                 }
-                if let word { Text(word).font(.subheadline.weight(.bold)).padding(.leading, 3) }
+                if let word { Text(word).leaded(13, 20.15, .bold) }
             }
+            .lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(Countdown.text(end, .now, "結單倒數 "))
     }
     private func digit(_ d: String) -> some View {
-        Text(d).font(.fat(size)).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
-            .frame(width: size * 0.86, height: size * 1.36)
+        Text(d).font(.cut("fat", size)).contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: d)
+            .frame(width: size, height: size * 1.42)
+            .overlay { Rectangle().fill(Color.ink.opacity(0.08)).frame(height: 1) }
             .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(box).shadow(color: .ink.opacity(box == .paper ? 0.08 : 0), radius: 2, y: 1) }
     }
     struct Part { var n: String, u: String }
@@ -91,34 +111,41 @@ struct Head: View {
     let title: String
     var sub: String?, more: String?, go: (() -> Void)?
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.ming(23)).accessibilityAddTraits(.isHeader)
-                if let sub { Text(sub).font(.note).foregroundStyle(Color.ink2) }
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: Here.mall ? 0 : 3) {
+                Text(title).topic().accessibilityAddTraits(.isHeader)
+                if let sub { Text(sub).remark() }
             }
-            Spacer(minLength: 12)
-            if let more, let go {
-                Button(action: go) { HStack(spacing: 3) { Text(more); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) }.font(.note.weight(.medium)).foregroundStyle(Color.ink2).frame(minHeight: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.card)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let more, let go { Button(action: go) { link(more) }.buttonStyle(.card).padding(.vertical, Here.mall ? -12.6 : 0) }          // 商城：按得到的範圍高 44，位子只佔一行字
         }
+    }
+    @ViewBuilder private func link(_ t: String) -> some View {
+        if Here.mall { HStack(spacing: 2) { Text(t).leaded(13, 18.85, .semibold); Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Color.ink2).lineLimit(1).fixedSize().frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }
+        else { HStack(spacing: 3) { Text(t); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)) }.font(.note.weight(.medium)).foregroundStyle(Color.ink2).frame(minHeight: 44).contentShape(Rectangle()) }
     }
 }
 
-/// 進度條：第一次出現的時候從頭長出來
+/// 進度條：第一次出現的時候從頭長出來。least＝最少畫幾趴（剛開始湊的組也看得到一點點）
 struct Bar: View {
     let pct: Int
     var height: CGFloat = 8, color = Color.ink, back = Color.track
+    var least = 0
     @State private var shown = false
     @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         GeometryReader { g in
-            Capsule().fill(back).overlay(alignment: .leading) { Capsule().fill(color).frame(width: max(height, g.size.width * CGFloat(shown || still ? min(100, max(0, pct)) : 0) / 100)) }
+            Capsule().fill(back).overlay(alignment: .leading) { Capsule().fill(color).frame(width: long(g.size.width)) }.clipShape(Capsule())
         }
         .frame(height: height)
         .animation(.spring(response: 0.9, dampingFraction: 0.86), value: pct)
         .onAppear { withAnimation(.spring(response: 1, dampingFraction: 0.86).delay(0.12)) { shown = true } }
         .accessibilityElement().accessibilityLabel("進度").accessibilityValue("百分之 \(pct)")
+    }
+    /// 商城跟網頁一樣：最少畫 least 趴，零就不畫；QBI bot 最少一個圓點
+    private func long(_ all: CGFloat) -> CGFloat {
+        let at = shown || still ? max(least, min(100, max(0, pct))) : 0, w = all * CGFloat(at) / 100
+        return Here.mall ? w : max(height, w)
     }
 }
 
@@ -126,14 +153,15 @@ struct Bar: View {
 struct Num: View {
     let n: Int
     var size: CGFloat = 30, on = false        // on＝黑底白字
-    var body: some View { Text("\(n)").font(.slim(size * 0.46)).foregroundStyle(on ? Color.paper : .ink).frame(width: size, height: size).background { Circle().fill(on ? Color.ink : .shelf) }.accessibilityHidden(true) }
+    var word: CGFloat? = nil                  // 裡面的數字幾點
+    var body: some View { Text("\(n)").font(.slim(word ?? size * 0.46)).foregroundStyle(on ? Color.paper : .ink).frame(width: size, height: size).background { Circle().fill(on ? Color.ink : .shelf) }.accessibilityHidden(true) }
 }
 
 /// 灰底、圓角的一塊
 struct Box<C: View>: View {
     var fill = Color.shelf, pad: CGFloat = 16
     @ViewBuilder let content: C
-    var body: some View { content.padding(pad).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(fill) } }
+    var body: some View { content.padding(pad).frame(maxWidth: .infinity, alignment: .leading).background { RoundedRectangle(cornerRadius: Round.box, style: .continuous).fill(fill) } }
 }
 
 /// 規格表的一列
@@ -141,22 +169,52 @@ struct SpecRow<V: View>: View {
     let k: String
     @ViewBuilder let v: V
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(k).font(.note).foregroundStyle(Color.ink2).frame(width: 66, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: Here.mall ? 10 : 14) {
+            key.foregroundStyle(Color.ink2).frame(width: Here.mall ? 76 : 66, alignment: .leading)
             v.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 12).overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
+        .padding(.vertical, Here.mall ? 11 : 12).overlay(alignment: .top) { Rectangle().fill(Color.hair).frame(height: 1) }
         .accessibilityElement(children: .combine)
     }
+    @ViewBuilder private var key: some View { if Here.mall { Text(k).leaded(13, 19.5) } else { Text(k).font(.note) } }
 }
 
-/// 跳出來的一句話：玻璃膠囊，可以帶一顆按鈕，往下滑就收掉
+/// 跳出來的一句話。只有一句話的那種不擋手指，按得到底下的東西（跟網頁一樣），等一下自己會走；帶一顆按鈕的可以往下滑收掉
 struct ToastView: View {
-    var up: CGFloat = 66               // 離下面多高（分頁列上面；面板裡是貼近底部）
+    var up: CGFloat?                   // 離下面多高。沒寫＝在分頁列上面；那一頁下面有一條按鈕，就停在那條上面
     @Environment(Shell.self) private var shell
     @State private var pull: CGFloat = 0
+    @State private var floor: CGFloat = 0
+    private var low: CGFloat { if let up { return up }; guard floor > 0, let deck = shell.decks.values.min() else { return 66 }; return max(66, min(floor - deck + 10, floor - 130)) }
     var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.clear.frame(height: 0).onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { floor = $0 }
+            said
+        }
+        .animation(.slap, value: low)
+    }
+    @ViewBuilder private var said: some View {
         if let t = shell.toast {
+            look(t)
+            .offset(y: pull).padding(.horizontal, Here.mall ? 14 : 24).padding(.bottom, low)
+            .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
+            .allowsHitTesting(t.action != nil)
+            .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
+            .id(t.id)
+            .task(id: t.id) { try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
+        }
+    }
+    /// 商城照定案的網頁：一張玻璃卡，左邊一塊黑底的圖示；調度台是一顆玻璃膠囊
+    @ViewBuilder private func look(_ t: Toast) -> some View {
+        if Here.mall {
+            HStack(spacing: 11) {
+                Image(systemName: Icon.line(t.icon)).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.paper).frame(width: 36, height: 36).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.ink) }
+                Text(t.text).leaded(14, 19.6, .semibold).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
+                if let a = t.action { UnderLink(a, size: 14, weight: .bold, line: .ink) { shell.tapToast(t) }.padding(.horizontal, 12) }
+            }
+            .foregroundStyle(Color.ink).padding(.leading, 7).padding(.trailing, t.action == nil ? 16 : 6).padding(.vertical, t.action == nil ? 7 : 3)
+            .glass(RoundedRectangle(cornerRadius: 18, style: .continuous), tint: .white.opacity(0.9))
+        } else {
             HStack(spacing: 10) {
                 Image(systemName: Icon.name(t.icon)).font(.system(size: 15, weight: .bold))
                 Text(t.text).font(.subheadline.weight(.semibold)).lineLimit(3)
@@ -164,11 +222,6 @@ struct ToastView: View {
             }
             .padding(.horizontal, 18).padding(.vertical, t.action == nil ? 13 : 3)
             .glass(Capsule())
-            .offset(y: pull).padding(.horizontal, 24).padding(.bottom, up)
-            .gesture(DragGesture().onChanged { pull = max(0, $0.translation.height) }.onEnded { if $0.translation.height > 24 { shell.toast = nil }; withAnimation(.slap) { pull = 0 } })
-            .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
-            .id(t.id)
-            .task(id: t.id) { try? await Task.sleep(for: .milliseconds(t.ms)); if !Task.isCancelled, shell.toast?.id == t.id { shell.toast = nil } }
         }
     }
 }
@@ -182,6 +235,8 @@ enum Icon {
                               "bolt": "bolt.fill", "layers": "square.stack.3d.up.fill", "folder": "folder.fill", "play": "play.fill", "calendar": "calendar", "shield": "checkmark.shield.fill", "lock": "lock.fill", "book": "book.fill", "chart": "chart.bar.fill", "target": "target", "grid": "square.grid.2x2.fill", "bell": "bell.fill", "mic": "mic.fill", "minus": "minus", "inbox": "tray.fill", "card": "creditcard.fill", "dice": "dice.fill", "arrow-r": "arrow.right", "arrow-ur": "arrow.up.right",
                               "branch": "arrow.triangle.branch", "tree": "point.3.connected.trianglepath.dotted", "bot": "face.smiling.inverse", "radar": "gauge.with.dots.needle.50percent"]
     static func name(_ n: String) -> String { map[n] ?? "info.circle.fill" }
+    /// 線條的那一種：商城跟定案的網頁一樣用線條圖（打勾就是一個勾，外面沒有圈）
+    static func line(_ n: String) -> String { n == "check" ? "checkmark" : name(n).replacingOccurrences(of: ".fill", with: "") }
 }
 
 /// 加入購物車：商品從畫面中間飛進下面的購物車，愈飛愈小

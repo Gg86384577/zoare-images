@@ -10,30 +10,35 @@
 
 import { html } from "./dom.js";
 import { CUTS } from "../data/cuts.js";
+import { cutOf, cutSrc } from "../data/cut.js";
 import { EDGES } from "../data/edges.js";
 
-/** 有去背照的商品：media/cut/<代號>.webp */
-export const hasCut = (item) => !!CUTS[item?.id];
-export const shotSrc = (item) => (hasCut(item) ? `media/cut/${item.id}.webp` : item?.img);
+/** 有去背照的就用去背照，沒有就是原本的照片（見 data/cut.js） */
+export const hasCut = (item) => !!cutOf(item);
+export const shotSrc = (item) => cutSrc(item) || item?.img;
 /** 這個商品放在哪一頁的顏色最清楚：lemon｜sky｜pink｜alt。沒有去背照的照角色分：同一個角色同一個顏色 */
 const PAGES = ["lemon", "sky", "pink", "alt"];
-export const pageOf = (item) => CUTS[item?.id]?.[2] || PAGES[[...String(item?.series || item?.id || "")].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 0) % 4];
+export const pageOf = (item) => cutOf(item)?.[2] || PAGES[[...String(item?.series || item?.id || "")].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 0) % 4];
 /** 去背照的寬高比（沒有去背照的回 1） */
-export const shotRatio = (item) => { const c = CUTS[item?.id]; return c ? c[0] / c[1] : 1; };
+export const shotRatio = (item) => { const c = cutOf(item); return c ? c[0] / c[1] : 1; };
 
-/** 圖讀不到（網路斷了、廠商把圖拿掉）：換成店裡的標誌，不留一張破圖 */
-function noBroken(e) {
-  const i = e.currentTarget;
-  if (i.classList.contains("is-miss")) return;
+/** 圖讀不到（網路斷了、廠商把圖拿掉）：去背照讀不到先換原本的照片，還是不行就換成店裡的標誌，不留一張破圖。spare＝不能放我們標誌的地方（VIP 自己的店）改放這一張 */
+export const noBroken = (item, spare = "") => (e) => {
+  const i = e.currentTarget, photo = item?.img;
+  if (i.classList.contains("is-miss") || i.dataset.spare) return;
+  if (hasCut(item) && photo && !i.dataset.again) { i.dataset.again = "1"; i.src = photo; return; }
+  if (spare) { i.dataset.spare = "1"; i.src = spare; return; }
   i.classList.add("is-miss");
   i.src = LOGO;
-}
+};
 const LOGO = "media/logo-cat.png", miss = (src) => (src === LOGO ? "is-miss" : "");      // 一開始就沒有圖的，也用同一種放法
+/** 這個商品一張照片都沒有 */
+export const noPhoto = (item) => !hasCut(item) && (!item?.img || item.img === LOGO);
 
 /** 清單、表格裡的一小格圖。item 可以是商品，也可以是訂單裡的一行（{ id, img, photo }） */
 export function Pic(item, cls = "", { alt = "" } = {}) {
   const cut = hasCut(item), src = shotSrc(item);
-  const img = html`<img class=${cut ? `thumb ${cls}` : miss(src)} src=${src} alt=${alt} loading="lazy" decoding="async" draggable="false" @error=${noBroken}>`;
+  const img = html`<img class=${cut ? `thumb ${cls}` : miss(src)} src=${src} alt=${alt} loading="lazy" decoding="async" draggable="false" @error=${noBroken(item)}>`;
   return cut ? img : html`<span class="thumb is-photo ${cls}">${img}</span>`;
 }
 
@@ -90,12 +95,12 @@ const seen = typeof IntersectionObserver === "function" ? new IntersectionObserv
 /**
  * 一個商品。外面那個框決定大小（預設塞滿框），商品照原比例放在裡面。
  * opts：shadow 要不要影子｜cls 加 class｜alt 旁白（預設空的，旁邊都有品名）｜ref 拿到 <img>（飛進購物車、換頁長大用）
- *       ink 影子的設定（softShadow 的參數）｜eager 一進來就看得到的大圖｜edge 手剪的白邊（有白邊就不畫影子）
+ *       ink 影子的設定（softShadow 的參數）｜eager 一進來就看得到的大圖｜edge 手剪的白邊（有白邊就不畫影子）｜spare 沒有照片、讀不到的時候放這一張（沒給＝店裡的標誌）
  */
-export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false, edge = false } = {}) {
-  const cut = hasCut(item);
+export function Shot(item, { shadow = true, cls = "", alt = "", ref, ink, eager = false, edge = false, spare = "" } = {}) {
+  const cut = hasCut(item), src = spare && noPhoto(item) ? spare : shotSrc(item);
   let img;
-  const el = html`<span class="shot ${cut ? "" : "is-photo"} ${cls}"><img class=${`shot-i ${miss(shotSrc(item))}`} src=${shotSrc(item)} alt=${alt} loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }} @error=${noBroken}></span>`;
+  const el = html`<span class="shot ${cut ? "" : "is-photo"} ${cls}"><img class=${`shot-i ${miss(src)}`} src=${src} alt=${alt} loading=${eager ? "eager" : "lazy"} decoding="async" draggable="false" ref=${(x) => { img = x; }} @error=${noBroken(item, spare)}></span>`;
   ref?.(img);
   if (cut && edge && EDGES[item.id]) { el.classList.add("is-edge"); el.prepend(edgeOf(item)); return el; }
   if (cut && shadow) {

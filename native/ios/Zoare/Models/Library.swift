@@ -65,7 +65,7 @@ struct PlatEdit: Decodable, Equatable {
 struct HowTo: Decodable, Equatable {
     struct Step: Decodable, Equatable { var text: String, n: String, more: String }
     struct Pair: Decodable, Equatable { var k: String, v: String }
-    struct It: Decodable, Equatable { var item: String, name: String, shot: Shot, tag: Mark, steps: [Step], rows: [Pair], sum: String, bad: Bool, from: String?, lead: String?, profit: Int?, pct: String?, warn: String?, retail: String?, source: String? }
+    struct It: Decodable, Equatable { var item: String, name: String, shot: Shot, tag: Mark, steps: [Step], rows: [Pair], sum: String, less: String, bad: Bool, from: String?, lead: String?, profit: Int?, pct: String?, warn: String?, retail: String?, source: String? }
     var it: It?
 }
 struct Saved: Decodable, Equatable { var ok: Bool, field: String, text: String }

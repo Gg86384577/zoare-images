@@ -221,7 +221,7 @@ export default function Library({ params }) {
     let search;
     const block = html`<section class="section part sl-lockedpage">
       <div class="section-head"><div class="col grow"><h2 class="t-h1">還沒叫貨</h2><span class="t-caption t-2">先叫貨才能上架。下面照你的公式，算好可以賣多少。</span></div><span class="t-caption t-2 num nowrap" ref=${(x) => { noteEl = x; }}></span></div>
-      <label class="search sl-find">${icon("search")}<input type="search" placeholder="找商品、角色" aria-label="找還沒叫貨的商品" enterkeyhint="search" value=${view.q} ref=${(x) => { search = x; }} @input=${(e) => { view.q = e.currentTarget.value; view.more = FEW; paint(); }}></label>
+      <label class="search sl-find">${icon("search")}<input type="search" placeholder="找商品、IP" aria-label="找還沒叫貨的商品" enterkeyhint="search" value=${view.q} ref=${(x) => { search = x; }} @input=${(e) => { view.q = e.currentTarget.value; view.more = FEW; paint(); }}></label>
       <div class="chips hscroll" role="group" aria-label="貨源" ref=${(x) => { srcHost = x; }}></div>
       <div class="chips hscroll" role="group" aria-label="分類" ref=${(x) => { catHost = x; }}></div>
       <div class="sl-lockgrid" ref=${(x) => { grid = x; }}></div>

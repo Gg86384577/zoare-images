@@ -5,7 +5,7 @@
 import { html, mount } from "../core/dom.js";
 import { ownerNow } from "../core/store.js";
 import { icon } from "../core/icons.js";
-import { md, rel } from "../core/format.js";
+import { mdTw, rel } from "../core/format.js";
 import { Screen, nav } from "../core/app.js";
 import { bump, shake, reduced } from "../core/motion.js";
 import { tidy } from "../core/number.js";
@@ -18,18 +18,19 @@ import { WISH_ZONES, WISH_FROM, WISH_WHEN, WISH_LIMIT, WISH_QUICK, checkWish, qt
 import { pickPhoto } from "../seller/photo.js";
 import { openLineSheet } from "./home.js";
 import { openItem } from "./parts.js";
+import { paintZone } from "./topbar.js";
 
 const blank = (zone = "jp") => ({ zone, from: "jp", text: "", qty: "", when: "", link: "", pic: "", rid: "" });
 let draft = null, draftOf = "";            // 寫到一半先去看別的再回來，字還在（送出去就清掉；換人登入也清掉）
 const applied = new WeakSet();             // 進這一頁時帶的區（從某一區、某個連結來）只套一次：之後他自己改了區，畫面重畫、看完別頁再回來，都不會被改回去
 export const newRid = () => (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 14).padEnd(12, "0");
 /** 多久以前：六小時內說「2 小時前」，再久就寫日期 */
-export const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : md(t));
+export const ago = (t, now = Date.now()) => (now - t < 6 * 3600e3 ? rel(t, now) : mdTw(t));
 
 /** 表單和清單上的字 */
 export const WISH_SAY = {
   lead: ["想要的商品這裡沒有？", "跟我們說，找到了就通知你。"], zone: "哪一區的商品？", from: "想從哪一國買？", qty: ["例如 30", "抓個大概就好，不是下單，之後可以改。"],
-  when: ["預計什麼時候訂？", "知道數量和時間，我們才好跟廠商談。"], text: ["想要什麼商品？", "品名、角色、款式、顏色，知道多少寫多少"], link: ["參考連結（可以不填）", "貼商品的網址", "在別的網站、IG 看到的，把網址貼過來最清楚。"],
+  when: ["預計什麼時候訂？", "知道數量和時間，我們才好跟廠商談。"], text: ["想要什麼商品？", "品名、IP、款式、顏色，知道多少寫多少"], link: ["參考連結（可以不填）", "貼商品的網址", "在別的網站、IG 看到的，把網址貼過來最清楚。"],
   pic: ["照片（可以不放）", "有截圖或照片，我們找得比較準。"], demo: "設計預覽：許願只存在這台裝置，不會真的送出。", none: ["還沒有許願", "想要的商品這裡沒有？跟我們說，找到了就通知你。"],
   foot: `最多留 ${WISH_LIMIT.kept} 個。還在等回覆的最多 ${WISH_LIMIT.open} 個，一天可以許 ${WISH_LIMIT.perDay} 個。`,
 };
@@ -39,7 +40,7 @@ export function wishView(w) {
   const st = stateOf(w), item = w.pid ? getItem(w.pid) : null, open = isOpen(w);
   return {
     st, item, open, src: wishPic(w), where: `${whereText(w)}・${ago(w.at)}`, plan: planText(w), host: w.link ? hostOf(w.link) || "連結" : "",
-    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${md(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，用 LINE 問我們細節。") },
+    said: open && !w.reply ? null : { head: `ZOARÉ 回覆${w.rat ? `・${mdTw(w.rat)}` : ""}`, text: w.reply || (w.st === "none" ? "這個我們找不到貨源，抱歉沒幫上忙。" : w.st === "listed" ? "已經上架了。" : "找到了，用 LINE 問我們細節。") },
     ask: w.st === "found" || (w.st === "listed" && !item) ? { title: "用 LINE 跟我們說", lead: "要訂、想改數量，或是還有問題，直接跟我們說。", message: `我許願的「${w.text.slice(0, 60)}」${w.qty ? `，大概 ${w.qty} 個` : ""}：`, zone: w.zone } : null,
     drop: { title: "拿掉這個許願？", text: open ? "拿掉之後我們就不會幫你找這個商品了。" : "拿掉之後這裡就看不到這一則回覆了。", yes: "拿掉", no: "留著" },
   };
@@ -112,10 +113,11 @@ export default function WishScreen({ params = {} } = {}) {
 
   /* ---------- 1 哪一區（代購多問哪一國） ---------- */
   const zoneSeg = html`<div class="seg" role="group" aria-labelledby="ws-l-zone" style=${`--n:${WISH_ZONES.length}`}><i class="seg-thumb"></i>
-    ${WISH_ZONES.map(([id, name]) => html`<button type="button" data-z=${id} @click=${() => { if (d.zone !== id) { d.zone = id; paintZone(true); touched("qty"); } }}>${name}</button>`)}</div>`;
+    ${WISH_ZONES.map(([id, name]) => html`<button type="button" data-z=${id} @click=${() => { if (d.zone !== id) { d.zone = id; showZone(true); touched("qty"); } }}>${name}</button>`)}</div>`;
   const zoneBox = Field("zone", WISH_SAY.zone, zoneSeg, "", { no: 1 });
   const fromBox = Field("from", WISH_SAY.from, Picks("from", WISH_FROM, () => d.from, (id) => { d.from = id; }));
-  function paintZone(moved) {
+  function showZone(moved) {
+    paintZone(el, d.zone);
     zoneSeg.style.setProperty("--i", String(WISH_ZONES.findIndex((z) => z[0] === d.zone)));
     for (const b of zoneSeg.querySelectorAll("button")) { const on = b.dataset.z === d.zone; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on)); }
     fromBox.hidden = d.zone !== "daigou";
@@ -237,13 +239,13 @@ export default function WishScreen({ params = {} } = {}) {
   }
 
   el = Screen({
-    title: "許願", back: true, className: "sb sb-wish",
+    title: "許願", back: true, pg: "zone", className: "sb sb-wish",
     sub: html`<b>${WISH_SAY.lead[0]}</b><br>${WISH_SAY.lead[1]}`,
     mast: tabsEl,
     body: html`${formEl}${mineEl}`,
     cta: ctaBtn,
   });
-  paintZone(false); paintPic(); paintDone();
+  showZone(false); paintPic(); paintDone();
   show(tab, false);
   // 回覆進來了（自己更新、或老闆剛回）：清單和上面的數字跟著變
   const off = wishes.subscribe(() => { if (!el.isConnected) return; paintTabs(); if (tab === "mine") { paintMine(); readWishes(); } });

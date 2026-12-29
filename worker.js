@@ -19,16 +19,18 @@ import { tally } from "./app-tally.js";
 import { wantsApp, appInvite } from "./app-invite.js";
 import { handleMallApi, setMallOff } from "./app-mall.js";
 import { handleWishApi } from "./app-wish.js";
-import { handleWho } from "./app-who.js";
+import { handleWho, runGoodbyes } from "./app-who.js";
+import { handleReview, reviewRoom } from "./app-review.js";
 import { holdPush, GONE } from "./app-inbox.js";
 import { handleBots } from "./app-bots.js";
 import { getMany } from "./kv-read.js";
+import { scrub, pubBrand } from "./mask.js";
 import { ensureKey, openLock, putBack, hasFields, lockKey, PRICE, usePrice } from "./catalog-lock.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { isManager, managerCommand } from "./line-manager.js";
 import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
-import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
+import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, buyLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
 const VIP = "{會員連結}";
 const GENERAL = "{會員連結}";
@@ -37,8 +39,8 @@ const PHOTO_MODEL = "claude-sonnet-5-5"; // 照片辨識（要讀目錄上的小
 const BUILD_TAG = "ai-guard-1";
 // 自由聊天：常見問題走 FAQ；其餘才呼叫 Claude。紅線或超出範圍改轉老闆，不把沒核對的內容傳給客人。
 const AI_CHAT = true;
-const CATALOG_VERSION = "20261215-0945L";
-const CATALOG_SHA = "4bc707b5bc609211bc025c764997efd3466d83c8"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
+const CATALOG_VERSION = "20261229-2135";
+const CATALOG_SHA = "ea99d7ba86f1e868922565bc44d5db9aea258320"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
 // 真人接手後，客人超過 15 分鐘沒再傳訊息，機器人才重新接手
 const HANDOFF_MINUTES = 15;
 // 報價後客人 30 分鐘沒動靜，自動傳一句「請問有興趣嗎～」（只傳一次）
@@ -113,7 +115,7 @@ const RULES = AI_SCOPE + `你是 ZOARÉ 的 LINE 客服。ZOARÉ 提供韓國、
 【其他】
 - 訂單查詢：請客人點選單的「訂單查詢」，或傳「我的訂單」。
 - 優惠券／折抵券：請客人傳「優惠券」查看自己的券、狀態和期限；下單時在商城購物車選擇折抵券就會自動扣除。「三麗鷗・吉伊卡哇滿額回饋」活動已在 10/25 23:59 結束，之後下單不會再送活動折抵券；活動期間已經拿到的券照常可以用（付款後生效，30 天內使用，下次訂單滿券面 5 倍可折抵，一張訂單限用一張）。客人問有沒有新活動，說目前沒有進行中的滿額活動，有新活動會再通知。
-- 付款方式：線上訂購網站結帳時可以選「銀行轉帳」或「LINE Pay」，付款後在 LINE 傳後五碼和付款截圖，系統會自動對帳。
+- 付款方式：只收 LINE Pay。在線上訂購網站送出訂單後，會看到 LINE Pay 的付款連結（官方 LINE 也會傳），打開、輸入訂單金額就能付；付完在 LINE 傳付款截圖，系統會自動對帳。客人問能不能銀行轉帳、貨到付款，就說目前只收 LINE Pay。以前已經選銀行轉帳、還沒付的訂單，照當時收到的帳號付就可以。
 - 發票／含稅：預計明年才成立公司，目前沒辦法開發票；價格就是商城標示的批發價（依日幣匯率調整，以下單當下為準）。
 - 缺貨：日本廠商缺貨的商品會退款，其他有貨的照常寄出。
 - 瑕疵、漏寄、運送損壞：收到貨 3 天內回報並附開箱影片，我們 7 天內處理。超過 3 天或沒有開箱影片就照實說明這個規則。
@@ -147,7 +149,7 @@ const RULES = AI_SCOPE + `你是 ZOARÉ 的 LINE 客服。ZOARÉ 提供韓國、
 有 #SHOW 時系統只會傳商品卡片（卡片上已經有圖、名稱、價格、最低訂購量、下單按鈕），所以文字只要一句簡短的話（例如「有的喔 這幾款給您參考👇」），不要再逐款列出名稱、價格、連結。
 需要轉真人客服時，再另起一行寫：#HANDOFF
 客人問到購買流程或制度（怎麼下單、怎麼用商城、湊單／進度條是什麼、起批規則、會員差別、付款回報、什麼時候到貨、運費／運費券、先寄或等齊、怎麼查訂單、已出貨劃掉）時：先用 2～4 句直接回答他的問題，再說「附上教學影片，第 X 步（約 m:ss）就是在講這個，看完就知道〇〇」（〇〇＝這段影片幫他解決什麼問題），最後另起一行寫：#VIDEO
-教學影片段落：第1步 0:05 加入好友、點選單「批發商城」；第2步 0:16 首頁新品、商品下方的廠商湊單進度（湊滿約 NT$30,000 叫貨）；第3步 0:25 選擇規格、點圖放大看照片；第4步 0:32 選款式按加入、數量是起批數倍數；第5步 0:41 查看購物車；第6步 0:48 購物車提醒每家廠商還差多少、方案件數規則；第7步 0:57 填資料送出訂單、轉帳或 LINE Pay；第8步 1:05 付款後傳後五碼＋截圖自動對帳；第9步 1:14 傳「我的訂單」查湊單進度；第10步 1:22 同廠商湊滿約 NT$30,000 叫貨，湊滿後約 2～3 週到貨；第11步 1:32 到貨時選先寄（運費 $38）或等齊；第12步 1:41 出貨通知、物流單號、運費券折抵；第13步 1:49 已出貨商品劃掉；第14步 1:56 三種會員方案比較。
+教學影片段落：第1步 0:05 加入好友、點選單「批發商城」；第2步 0:16 首頁新品、商品下方的廠商湊單進度（湊滿約 NT$30,000 叫貨）；第3步 0:25 選擇規格、點圖放大看照片；第4步 0:32 選款式按加入、數量是起批數倍數；第5步 0:41 查看購物車；第6步 0:48 購物車提醒每家廠商還差多少、方案件數規則；第7步 0:57 填資料送出訂單（影片是以前拍的，裡面的銀行轉帳已經停用，現在只收 LINE Pay）；第8步 1:05 付款後傳截圖自動對帳；第9步 1:14 傳「我的訂單」查湊單進度；第10步 1:22 同廠商湊滿約 NT$30,000 叫貨，湊滿後約 2～3 週到貨；第11步 1:32 到貨時選先寄（運費 $38）或等齊；第12步 1:41 出貨通知、物流單號、運費券折抵；第13步 1:49 已出貨商品劃掉；第14步 1:56 三種會員方案比較。
 到貨時間一律說「湊滿後約 2～3 週到貨」（從湊滿叫貨才開始算，不是從下單算）。
 商品標籤（都不是台灣現貨）：「中國現貨」「韓國現貨」＝當地供應商有庫存，付款後從當地寄出，到台灣約 1～2 週；「日本現貨」＝日本廠商有庫存，湊單達標就能馬上向日本叫貨（湊滿後約 2～3 週到貨）；「日本預購」＝現在就能先下單叫貨，但要到商品標示的預計時間日本才會出貨，到貨時間以標示時間為準（不是湊滿後 2～3 週）。客人問某商品什麼時候到，先看它是現貨還是預購再回答。`;
 
@@ -381,8 +383,9 @@ function isExpired(it) {
   return Date.now() > end;
 }
 function itemLine(i, it) {
-  const f = [`[${i}] ${it.n}`, `日文：${it.ja || ""}`, `品牌：${it.b || ""}`];
-  if (it.s) f.push(`款式：${it.s}`);
+  // 廠商名先遮掉（mask.js）：照抄進回覆的話，整則會被紅線攔下來、改請專人回
+  const f = [`[${i}] ${scrub(it.n)}`, `日文：${scrub(it.ja)}`, `品牌：${pubBrand(it.b)}`];
+  if (it.s) f.push(`款式：${scrub(it.s)}`);
   f.push(it.inq || !it.g ? "價格：私訊詢價（這款還沒有公布批發價，請客人私訊詢價，不要自己報價）" : `價格：一般 NT$${it.g}｜VIP NT$${it.v}`);
   if (it.spec) f.push(`規格：${it.spec}`);
   { const bm = (it.pack || "").match(/(?:整盒|整箱)\s*(\d+)\s*個/), box = bm ? +bm[1] : 0, own = box || Number(it.moq) || (/盲盒/.test(it.pack || "") ? 0 : Number(((it.pack || "").match(/\d+/) || [0])[0]));
@@ -1300,7 +1303,7 @@ async function handleEvent(env, ev) {
     }
     else for (const it of shown.slice(0, 3)) lineMsgs.push({ type: "image", originalContentUrl: it.img, previewImageUrl: it.img });
     const myLink = uid ? await shopLink(env, uid) : "";
-    let replyText = (out.reply || "我幫您轉給專人確認喔！").replace(/(樂賣商城\s*)?\{訂購連結[:：]([^}]+)\}/g, (_, __, k) => `${myLink}&q=${encodeURIComponent(k.trim())}`).replaceAll("樂賣商城 {訂購連結}", myLink).replaceAll("{訂購連結}", myLink).replaceAll("{會員連結}", myLink + "&q=" + encodeURIComponent("會員方案"));
+    let replyText = (out.reply || "我幫您轉給專人確認喔！").replace(/(樂賣商城\s*)?\{訂購連結[:：]([^}]+)\}/g, (_, __, k) => buyLink(items, myLink, k)).replaceAll("樂賣商城 {訂購連結}", myLink).replaceAll("{訂購連結}", myLink).replaceAll("{會員連結}", myLink + "&q=" + encodeURIComponent("會員方案"));
     if (/NT\$\s*\d/.test(replyText) && !replyText.includes(myLink)) replyText += `\n\n🛒 線上訂購：${myLink}`;
     // 送出前再擋一次：人民幣、成本、廠商名、簡體、沒核對過的 NT$ 都不傳給客人
     const finalScreen = screenReply(replyText, { allowedPrices });
@@ -2489,6 +2492,7 @@ export default {
       }
       if (Math.floor(hm / 5) % 288 === 7) { try { await threadsRefresh(env); } catch (e) { console.log("thrRefresh", e); } }
       if (Math.floor(hm / 5) % 288 === 8) { try { await tidyAsked(env); } catch (e) { console.log("tidyAsked", e); } }
+      if (Math.floor(hm / 5) % 288 === 9) { try { await runGoodbyes(env, ctx, { lineApi, displayName }); } catch (e) { console.log("goodbyes", e); } }
       try { await runBootTasks(env); } catch (e) { console.log("boot", e); }
       try { const wantVer = menuVersion(RICHMENU_VER, !!(await env.SESSIONS.get("menuapp"))); if ((await env.SESSIONS.get("menuver")) !== wantVer && env.LINE_CHANNEL_ACCESS_TOKEN) { const r2 = await setupRichMenu(env); console.log("richmenu", r2); if (!/^好/.test(r2)) await env.SESSIONS.put("menuver", wantVer + "-fail"); } } catch (e) { console.log("richmenu", e); }
       if (hm >= 9 * 60 + 15 && (!r || r.date !== today)) { try { await updateRates(env, true); } catch (e) { console.log("rate update failed", e); } }
@@ -2570,16 +2574,21 @@ export default {
     if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url));
     // 連接器會先來這裡找「要不要登入」：沒有就要老實說沒有（回了別的東西，它會以為要登入、接不起來）
     if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
+    // App Store 審查用的帳號：他做的事都放在另外一區，動不到真的訂單、不傳 LINE（app-review.js）。一般客人 room 一定是 null，照原本的走
+    const room = /^\/(?:shop|daigou)\//.test(url.pathname) ? await reviewRoom(request, env, url).catch(() => null) : null, own = room ? room.env : env, tell = room ? room.lineApi : lineApi;
     // ZOARÉ 日韓代購（另開路徑，不動批發商城）
     if (url.pathname === "/daigou" || url.pathname.startsWith("/daigou/")) {
-      try { return await finish(handleDaigou(request, env, ctx, { lineApi, displayName })); }
+      try { return await finish(handleDaigou(request, own, ctx, { lineApi: tell, displayName })); }
       catch (e) {
         console.log("daigou error", String((e && e.stack) || e).slice(0, 600));
         return Response.json({ ok: false, error: "系統暫時出錯，請等 1 分鐘再試一次；一直不行請在 LINE 告訴我們🙏" }, { status: 500 });
       }
     }
     if (url.pathname === "/shop" || url.pathname.startsWith("/shop/")) {
-      try { return (await finish(handleAppApi(request, env, ctx, { loadCatalog, displayName, lineApi }))) || (await finish(handleWho(request, env, ctx, { lineApi, displayName }))) || (await finish(handleMallApi(request, env, ctx, { lineApi, limit: mallLimit }))) || (await finish(handleWishApi(request, env, ctx, { lineApi, displayName }))) || (await finish(handleShop(request, env, ctx, { loadCatalog, isExpired, displayName, lineApi, ver: CATALOG_VERSION, catStamp, catSoft }))); }
+      try {
+        const all = { loadCatalog, isExpired, displayName, lineApi: tell, ver: CATALOG_VERSION, catStamp, catSoft };
+        return (await finish(handleReview(request, env, ctx, all, url, room))) || (await finish(handleAppApi(request, own, ctx, { loadCatalog, displayName, lineApi: tell }))) || (await finish(handleWho(request, own, ctx, { lineApi: tell, displayName }))) || (await finish(handleMallApi(request, own, ctx, { lineApi: tell, limit: mallLimit }))) || (await finish(handleWishApi(request, own, ctx, { lineApi: tell, displayName }))) || (await finish(handleShop(request, own, ctx, all)));
+      }
       catch (e) {
         const msg = String((e && e.stack) || e).slice(0, 600);
         console.log("shop error", msg);

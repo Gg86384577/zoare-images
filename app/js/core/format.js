@@ -15,10 +15,15 @@ export const sp = (text) => text.replace(/([\u4e00-\u9fff])(?=[A-Za-z0-9])/g, "$
 const pad = (n) => String(n).padStart(2, "0");
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
+/** 數字跟後面的單位不拆成兩行：「3 件」「2–3 週」 */
+export const stick = (text) => String(text).replace(/(\d) (?=[\u4e00-\u9fff])/g, "$1\u00a0");
+
 /** Date → "12/22" */
 export const md = (d) => { d = new Date(d); return `${d.getMonth() + 1}/${d.getDate()}`; };
 /** 店裡的日子（到期日、預計寄出、下單日）→ "12/22"。一律照台灣的日期：客人的手機在日本、韓國的時間，也不會差一天 */
 export const mdTw = (t) => { const d = new Date(new Date(t).getTime() + 8 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+/** 店裡的時間（結單、下單、付款）→ "12/22 14:30"，一樣照台灣的 */
+export const mdhmTw = (t) => { const d = new Date(new Date(t).getTime() + 8 * 3600e3); return `${mdTw(t)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
 /** Date → "12/22（二）" */
 export const mdw = (d) => { d = new Date(d); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）`; };
 /** Date → "14:30" */

@@ -13,6 +13,7 @@ import { WHERE } from "./copy.js";
 import { keepApart } from "./malldoc.js";
 import { CUTS } from "./cuts.js";
 import { fixSize, fixChart, sizeOf, chartOf } from "./size.js";
+import { sells } from "./sells.js";
 import { DEFAULT_LOOK, LOOK_LIMIT, fixLook, withPreset, cut } from "../seller/looks.js";
 import { tileOf, OWN_CATS } from "../seller/tile.js";
 
@@ -103,7 +104,7 @@ const CUT = { name: LIMIT.name, lineId: LIMIT.lineId, intro: LIMIT.intro };
 
 /** 開店：取店名（必填）、LINE ID、選公式和平台、選裝潢 */
 export function setupStore({ name, lineId = "", intro = "", presetId, platformIds, look } = {}) {
-  if (!canMall()) throw Object.assign(new Error("VIP 才能開自己的商城"), { code: "vip" });
+  if (!canMall()) throw Object.assign(new Error(sells() ? "VIP 才能開自己的商城" : "這個帳號沒有開商城"), { code: "vip" });
   const n = cut(String(name || "").trim(), LIMIT.name);
   if (!n) throw new Error("先幫你的商城取個名字");
   seller.set((s) => ({
@@ -316,7 +317,7 @@ function roomOf(item, now = Date.now()) {
  */
 export function canList(item, now = Date.now()) {
   const base = stockRule(item, now);
-  if (item && !canMall(now)) return { ok: false, code: "vip", why: "VIP 才能在自己的商城上架", under: base.code, ...(base.qty != null ? { qty: base.qty } : {}), ...(base.orderId ? { orderId: base.orderId } : {}) };
+  if (item && !canMall(now)) return { ok: false, code: "vip", why: sells() ? "VIP 才能在自己的商城上架" : "商城先休息", under: base.code, ...(base.qty != null ? { qty: base.qty } : {}), ...(base.orderId ? { orderId: base.orderId } : {}) };
   return base;
 }
 /** 貨的規則（先不管是不是 VIP）：叫過、付款確認了才算有貨；自己的商品隨時可以 */
@@ -397,7 +398,7 @@ export const listingOf = (itemId) => S().listings.find((l) => l.itemId === itemI
 export function pausedOf(listing) {
   const can = canList(itemOf(listing?.itemId));
   if (can.ok) return null;
-  return { code: can.code, orderId: can.code === "vip" ? undefined : can.orderId, why: can.code === "vip" ? "VIP 到期了，續 VIP 就恢復" : can.code === "unpaid" ? "訂單在等付款確認，確認後會自己恢復" : can.code === "missing" ? "這款已經不在商品庫了" : "找不到你叫這款貨的訂單，先幫你暫停" };
+  return { code: can.code, orderId: can.code === "vip" ? undefined : can.orderId, why: can.code === "vip" ? `VIP 到期了${sells() ? "，續 VIP 就恢復" : ""}` : can.code === "unpaid" ? "訂單在等付款確認，確認後會自己恢復" : can.code === "missing" ? "這款已經不在商品庫了" : "找不到你叫這款貨的訂單，先幫你暫停" };
 }
 /** 真的在賣嗎（開著、而且沒有被暫停） */
 export const isListed = (itemId) => { const l = listingOf(itemId); return !!l?.on && !pausedOf(l); };

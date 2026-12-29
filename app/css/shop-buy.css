@@ -6,8 +6,8 @@
 /* ================================================================== 共用 */
 
 /* 自己帶大標的第一塊：上面留給導覽列 */
-.section.sb-top { padding-top: calc(var(--navbar-h) + var(--safe-t) + 8px); padding-bottom: 26px; gap: 16px; border-radius: 0 0 28px 28px; }
-.sb-huge { font-family: var(--ming); font-size: 30px; font-weight: 800; line-height: 1.3; letter-spacing: -.015em; word-break: keep-all; overflow-wrap: anywhere; }
+.section.sb-top { padding-top: calc(var(--navbar-h) + var(--safe-t) + 8px); padding-bottom: 26px; gap: 16px; box-shadow: var(--edge-shadow); }
+.sb-huge { font-family: var(--head); font-size: 30px; font-weight: var(--head-w); line-height: 1.3; letter-spacing: var(--head-sp); word-break: keep-all; overflow-wrap: anywhere; }
 .sb-sub { font-weight: 500; }
 .sb .t-caption, .sb .t-body { text-wrap: pretty; }
 
@@ -97,6 +97,8 @@
 .sb-line-buy { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sb-line-sub { --fs-price: 23px; }
 .sb-line-issue { grid-column: 1 / -1; font-weight: 600; }
+/* 換行照詞斷（從「，」「、」、空格），數字跟單位不拆開（core/format.js 的 stick） */
+.sb-line-n, .sb-item-n, .pl-item-n, .sb-line-main .t-caption, .sb-gh .t-caption, .sb-hero-f .t-caption, .sb-line-issue span { word-break: keep-all; overflow-wrap: break-word; overflow-wrap: anywhere; }
 .sb-line.is-leaving, .sb-group.is-leaving, .sb-plan.is-leaving { height: 0 !important; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; transition: height var(--t-base) var(--ease-out), padding var(--t-base) var(--ease-out), opacity var(--t-fast) var(--ease-out); }
 
 /* 會員方案：不是商品，沒有照片也沒有數量 */
@@ -143,7 +145,7 @@
 
 /* 訂單裡的一組 */
 .sb-ogroups { display: flex; flex-direction: column; gap: 12px; }
-.sb-ogroup { display: flex; flex-direction: column; gap: 11px; padding: 16px; border-radius: 20px; background: var(--grey); }
+.sb-ogroup { display: flex; flex-direction: column; gap: 11px; padding: 16px; border-radius: var(--rc); background: var(--grey); }
 .sb-ogroup .tiles > * { background: var(--paper); }
 .sb-ogroup .badge { background: var(--paper); }
 .sb-ogroup .t-caption { line-height: 1.6; }
@@ -202,7 +204,7 @@
 .sb-items > li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .sb-items > li:first-child { padding-top: 0; }
 .sb-items .fat { font-size: 20px; }
-.sb-item-pic { width: 64px; height: 64px; border-radius: 14px; }
+.sb-item-pic { width: 64px; height: 64px; border-radius: var(--rs); }
 .mono.sb-item-pic { font-size: 27px; }
 .sb-item-n { font-size: var(--fs-name); font-weight: 600; line-height: 1.45; }
 .sb-pickup { background: var(--grey); }
@@ -212,6 +214,7 @@
 /* 大的選項（付款方式、寄送方式） */
 .sb-big-choices .choice { gap: 7px; min-height: 96px; padding: 15px 14px; border-radius: var(--r3); }
 .sb-big-choices .choice.is-on { padding-right: 14px; }
+.sb-big-choices div.choice { min-height: 0; }
 .sb-big-choices .choice .pr { margin: 2px 0; }
 
 /* ================================================================== 結帳 */
@@ -271,7 +274,7 @@
 /* 一張單一張白卡 */
 .sb-pile { display: flex; flex-direction: column; gap: 14px; padding: 6px var(--s6) 0; }
 .sb-pile > .sb-none { padding-left: 0; padding-right: 0; }
-.sb-ocard { padding: 18px 18px 16px; border-radius: 22px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline); }
+.sb-ocard { padding: 18px 18px 16px; border-radius: var(--rc); background: var(--paper); box-shadow: inset 0 0 0 1px var(--hairline); }
 .sb-ocard-main { display: flex; flex-direction: column; gap: 16px; width: 100%; text-align: left; }
 .sb-ocard-main:active .shot-i { transform: scale(1.04); }
 .sb-ocard-goods { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -300,4 +303,8 @@
 /* 伺服器回的話、公告可能有好幾行 */
 .is-lines { white-space: pre-line; }
 /* 付款資料裡沒有標題的那一行、付款連結：佔滿一整行 */
-.sb-bank > .is-wide { display: block; }
+.sb-bank > .is-wide { display: block; padding: 8px 0 14px; }
+.sb-bank .is-wide dt { max-width: none; margin-bottom: 6px; }
+.sb-scan { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; }      /* 只有電腦看得到 */
+.sb-scan > svg { flex: none; width: 168px; height: 168px; border-radius: var(--r2); background: var(--white, #fff); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.sb-scan path { fill: #000; }

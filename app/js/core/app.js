@@ -43,12 +43,12 @@ function mastSize(title, room) {
   return Math.round(one >= 28 ? Math.min(34, one) : Math.max(24, Math.min(30, (room / w) * 1.86)));
 }
 /** 每個分頁的大標底色：首頁＝封面色、逛逛＝檸檬黃、商城＝粉紅、購物車＝天空藍、我的＝第五頁；調度台都是封面色 */
-const TAB_PG = { home: "cover", browse: "lemon", mall: "pink", cart: "sky", me: "alt" };
+const TAB_PG = { mall: "pink", me: "alt" };
 
 /**
  * Screen({ title, sub, pg, mast, back, brand, left, right, body, cta, root, navbar, className, onBack })
  *  - title：這一頁的名字。會變成最上面一整塊顏色上的明體大字；捲下去之後，小的那個出現在上面的描圖紙裡
- *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper（不寫就照分頁）
+ *  - sub：大標下面的一兩句話（字串或節點）；pg：那一塊的顏色 cover｜lemon｜sky｜pink｜alt｜paper，商城還有 zone＝在講哪一區就用那一區的紙（不寫就照分頁）
  *  - mast: false：不要大標；"own"：內容裡自己有大標（商品頁、店面）；給一個節點＝大標下面再放東西（跟大標同一塊顏色）
  *  - root: 分頁的第一層（看得到分頁列）
  *  - back: 左上角放「← 上一頁的名字」；brand: 左上角放 ZOARÉ 字標（圖檔）。app 自己有名字的（openApp 的 def.brand，例如 QBI bot）就放那個字
@@ -96,6 +96,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
   if (foot && typeof ResizeObserver === "function") new ResizeObserver(() => { if (foot.offsetHeight) el.style.setProperty("--cta-h", `${foot.offsetHeight}px`); }).observe(foot);
   el.scrollEl = scroll;
   el.syncBar = sync;
+  if (root && active?.def.id === "shop") el.lens = `var(--${page}-pg)`;      // 分頁列選取的那一格，跟這一頁的紙同一個顏色（照區換紙的那幾頁自己會改）
   el.screenTitle = title;
   return el;
 }
@@ -117,8 +118,9 @@ const KIND = {
   tab: ["enter-tab", "exit-tab"],
   swap: ["enter-swap", "exit-swap"],
   app: ["enter-rise", "exit-fall"],
+  door: ["is-door-in", "is-door-out"],      // 登入好了進去：怎麼退場由那一頁自己演（畫面的 onLeave）
 };
-const LASTS = { push: 460, pop: 460, tab: 280, swap: 200, app: 460 };   // 動畫多久（和 css/motion.css 一樣）
+const LASTS = { push: 460, pop: 460, tab: 280, swap: 200, app: 460, door: 660 };   // 動畫多久（和 css/motion.css 一樣）
 const ALL_FX = Object.values(KIND).flat();
 
 /** 分頁。id 是分頁自己，或它的另一面（tabs 的 also）：例如「進度」這個分頁有「樹狀圖」和「排程」兩面 */
@@ -157,11 +159,24 @@ function chrome() {
   d.classList.toggle("tabbar-hidden", depth > 1 || !!active.gate);
   const bar = tabbarEl(), i = def.tabs.findIndex((t) => t.id === active.tabId);
   bar.querySelector(".tab-lens")?.style.setProperty("--i", String(Math.max(0, i)));
+  bar.style.setProperty("--lens", active.shown?.lens || "");      // 這一頁自己有顏色的（首頁的紙），選取的那一格跟著走
   for (const b of bar.querySelectorAll(".tab")) {
     const on = b.dataset.tab === active.tabId;
     b.classList.toggle("is-on", on);
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
+}
+
+/** 一開始的載入畫面（寫在入口頁裡）：第一個畫面好了就拿掉。商城的是一層紙套，往下抽開 */
+function unwrap(b) {
+  if (!b) return;
+  if (!b.classList.contains("boot-box") || reduced() || !b.animate) { b.remove(); return; }
+  b.classList.add("is-open");
+  b.setAttribute("aria-hidden", "true");
+  const d = device(), off = () => { b.remove(); d.classList.remove("is-unwrapping"); };
+  d.classList.add("is-unwrapping");                        // 分頁列等紙套走了再上來
+  setTimeout(() => d.classList.remove("is-unwrapping"), 780);
+  b.animate([{ transform: "none" }, { transform: "translateY(calc(100% + 40px))" }], { duration: 980, easing: "cubic-bezier(.62,.02,.2,1)", fill: "forwards" }).finished.then(off, off);
 }
 
 async function show(entry, kind, { hero, side = 1 } = {}) {
@@ -172,10 +187,10 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
   if (active !== mine || token !== active.token) return;
   const st = stackEl();
   const old = active.shown, held = !!old?.contains(document.activeElement);
-  st.querySelector(":scope > .boot")?.remove();            // 一開始的載入畫面（寫在入口頁裡）
+  unwrap(st.querySelector(":scope > .boot"));
   el.__entry = entry;
   entry.title = el.screenTitle || "";
-  if (kind === "pop" && old) st.insertBefore(el, old); else st.append(el);
+  if ((kind === "pop" || kind === "door") && old) st.insertBefore(el, old); else st.append(el);
   if (el.scrollEl && entry.scrollTop) { el.scrollEl.scrollTop = entry.scrollTop; el.syncBar?.(); }
   active.shown = el;
   chrome();
@@ -191,12 +206,17 @@ async function show(entry, kind, { hero, side = 1 } = {}) {
     old.remove();
     old.onDestroy?.();
   }
+  if (kind === "door" && animated) {
+    old.onLeave?.(el);
+    device().classList.add("is-unwrapping");                 // 分頁列等那一頁退完了再上來
+    setTimeout(() => device().classList.remove("is-unwrapping"), LASTS.door);
+  }
   if (hero && animated) {
     const to = el.querySelector("[data-hero]");
     if (to) heroTransition(hero.img, to);
   }
   // 游標（旁白、鍵盤）本來停在舊的畫面裡：往回走停回剛剛點的那一顆，往前走停到新畫面的大標，旁白會唸出現在是哪一頁
-  if (held && !(kind === "pop" && backTo(entry.mark, el))) standAt(el);
+  if (held && !((kind === "pop" || kind === "door") && backTo(entry.mark, el))) standAt(el);
   el.onShow?.();
   paged(el);
 }
@@ -220,12 +240,12 @@ export const nav = {
     const hero = opts.hero instanceof HTMLImageElement && opts.hero.currentSrc ? { img: opts.hero } : null;
     return show(entry, "push", { hero });
   },
-  /** 回上一層；已經在第一層就不動 */
-  pop() {
+  /** 回上一層；已經在第一層就不動。opts.door＝登入好了進去，不是往回翻 */
+  pop(opts = {}) {
     if (!active || stack().length <= 1 || !lock()) return;
     closeAllSheets();
     stack().pop();
-    return show(top(), "pop");
+    return show(top(), opts.door ? "door" : "pop");
   },
   /** 換掉目前這一層（例如結帳完成 → 訂單頁） */
   replace(route, params = {}) {

@@ -29,13 +29,18 @@ struct StartView: View {
     private func frame(_ m: MallStart) -> some View {
         Framed(title: "我的商城", page: "pink", jump: $jump) { past in
             HeadRow(face: m.face) {
-                Text("開一家\n自己的商城").font(.ming(33, .largeTitle)).lineSpacing(3).minimumScaleFactor(0.8).headline(past)
-                Text("叫過的貨點一下就上架，售價照你的公式算。").font(.note).foregroundStyle(Color.ink2).lineSpacing(2).padding(.top, 4)
+                Nameplate(text: "開一家\n自己的商城").headline(past)
+                Clean(glue("叫過的貨點一下就上架，售價照你的公式算。")).leaded(13, 18.85).foregroundStyle(Color.ink3).fixedSize(horizontal: false, vertical: true)
             }
         } rest: {
             VStack(alignment: .leading, spacing: 26) {
-                if let away { Box { VStack(alignment: .leading, spacing: 14) { VStack(alignment: .leading, spacing: 4) { Text(away.title).font(.subheadline.weight(.bold)); Text(away.text).font(.note).foregroundStyle(Color.ink2) }.fixedSize(horizontal: false, vertical: true); BringHere(text: away.go) } } }
-                StepBars(at: step, names: m.steps.enumerated().map { "\($0.offset + 1)　\($0.element)" }, back: .track).id("steps")
+                if let away {
+                    Box { VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .top, spacing: 12) { Coin(icon: "storefront", page: "lemon"); VStack(alignment: .leading, spacing: 4) { Text(away.title).leaded(14, 19.6, .bold); Text(away.text).remark() }.fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
+                        BringHere(text: away.go)
+                    } }
+                }
+                Rail(at: step, names: m.steps, size: 12, back: .track, dim: .ink2).id("steps")
                 Group {
                     switch step {
                     case 1: naming(m)
@@ -45,17 +50,18 @@ struct StartView: View {
                 }
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 if let k = m.kept { NoteLine(icon: "bag", page: "lemon", title: k.title, text: k.text) { held = k.held } }
-                if m.demo, step == 1 { Button { Task { await shell.act("demoMall") } } label: { Label("先看示範商城（虛構的店）", systemImage: "eye").font(.subheadline.weight(.bold)).underline().frame(minHeight: 44) }.buttonStyle(.card) }
+                if m.demo { Button { Task { await shell.act("demoMall") } } label: { IconLink(icon: "eye", text: "先看示範商城（虛構的店）") }.buttonStyle(.card).padding(.top, 26) }
             }
+            .padding(.top, -14)
         }
-        .dock { foot(m).padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8) }
+        .dock(float: true) { FloatOne { foot(m) } }
     }
     private func go(_ to: Int) { typing = false; withAnimation(.glide) { step = to }; jump = "steps" }
     private func next() { if name.trimmingCharacters(in: .whitespaces).isEmpty { bad = "先幫你的商城取個名字"; typing = true } else { go(2) } }
 
     @ViewBuilder private func foot(_ m: MallStart) -> some View {
-        HStack(spacing: 10) {
-            if step > 1 { Button("上一步") { go(step - 1) }.buttonStyle(ZoButton(kind: .ghost, tall: true)) }
+        HStack(spacing: 8) {
+            if step > 1 { Button("上一步") { go(step - 1) }.buttonStyle(ZoButton(kind: .ghost, tall: true, edge: 14)).fixedSize() }
             Group {
                 if step == 1 { Button(action: next) { Label("下一步：選樣子", systemImage: "arrow.right").labelStyle(.tail) } }
                 else if step == 2 { Button { go(3) } label: { Label("下一步：怎麼賣", systemImage: "arrow.right").labelStyle(.tail) } }
@@ -78,22 +84,31 @@ struct StartView: View {
     // MARK: 怎麼賣
 
     private func selling(_ m: MallStart) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) { Text("售價怎麼算？").font(.ming(25, .title)).accessibilityAddTraits(.isHeader); Text("先選一個公式。之後每種貨源、每個商品都能再改。").font(.note).foregroundStyle(Color.ink2) }
-            VStack(spacing: 10) { ForEach(m.formulas) { f in FormulaRow(op: f.op, name: f.name, text: f.text, on: f.id == m.formula) { formula = f.id } } }.sensoryFeedback(.selection, trigger: m.formula)
+        VStack(alignment: .leading, spacing: 20) {
+            ask("售價怎麼算？", "先選一個公式。之後每種貨源、每個商品都能再改。")
+            VStack(spacing: 8) { ForEach(m.formulas) { f in FormulaRow(op: f.op, name: f.name, text: f.text, on: f.id == m.formula) { formula = f.id } } }.sensoryFeedback(.selection, trigger: m.formula)
             if let x = m.sample {
-                Box { HStack(spacing: 16) {
+                Box(pad: 18) { HStack(spacing: 16) {
                     Pic(shot: x.shot, size: 88).frame(width: 88, height: 88)
-                    VStack(alignment: .leading, spacing: 6) { Text("試算：\(x.name)").font(.note).lineLimit(1); Price(n: x.price, size: 36); HStack(spacing: 8) { GainChip(g: x.gain, back: .paper); Text(x.cost).font(.tiny).foregroundStyle(Color.ink2) } }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("試算：\(x.name)").leaded(13, 18.85).lineLimit(2)
+                        Yen(x.price, 36 * Yen.k(x.price))
+                        HStack(spacing: 8) { GainChip(g: x.gain, back: .paper); Text(x.cost).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2) }.lineLimit(1).minimumScaleFactor(0.8)
+                    }
                     Spacer(minLength: 0)
                 } }
             }
-            VStack(alignment: .leading, spacing: 4) { Text("在哪些平台賣？").font(.ming(21, .title2)).accessibilityAddTraits(.isHeader); Text(noPlat ? "至少選一個平台" : "可以多選。有手續費的，售價會自動補回去。").font(noPlat ? .note.weight(.bold) : .note).foregroundStyle(noPlat ? Color.stamp : .ink2) }.padding(.top, 10)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) { ForEach(m.plats) { p in PlatPick(p: p) { flip(p.id, m.plats) } } }
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) { Word17(text: "在哪些平台賣？").accessibilityAddTraits(.isHeader); Text(noPlat ? "至少選一個平台" : "可以多選。有手續費的，售價會自動補回去。").leaded(13, 18.85, noPlat ? .bold : .medium).foregroundStyle(noPlat ? Color.stamp : .ink2) }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) { ForEach(m.plats) { p in PlatPick(p: p) { flip(p.id, m.plats) } } }
+            }
+            .padding(.top, 16)
         }
     }
+    private func ask(_ title: String, _ text: String) -> some View { VStack(alignment: .leading, spacing: 4) { Text(title).topic().accessibilityAddTraits(.isHeader); Text(text).remark().fixedSize(horizontal: false, vertical: true) } }
     private func flip(_ id: String, _ all: [Plat]) { let on = all.filter(\.on).map(\.id); noPlat = false; plats = on.contains(id) ? on.filter { $0 != id } : on + [id] }
     private func open(_ m: MallStart) {
+        guard !busy else { return }
         let on = m.plats.filter(\.on).map(\.id)
         guard !on.isEmpty else { withAnimation(.slap) { noPlat = true }; return }
         busy = true
@@ -112,12 +127,12 @@ private struct LookStep: View {
     @Binding var color: String
     let colors: [Theme.Choice]
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) { Text("你的店要長什麼樣子？").font(.ming(25, .title)).accessibilityAddTraits(.isHeader); Text("左右滑，點一個喜歡的。開店後還能改招牌、封面、排法。").font(.note).foregroundStyle(Color.ink2) }
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 4) { Text("你的店要長什麼樣子？").topic().accessibilityAddTraits(.isHeader); Text("左右滑，點一個喜歡的。開店後還能改招牌、封面、排法。").remark().fixedSize(horizontal: false, vertical: true) }
             Load("looks", ["from": "new", "name": .str(name), "preset": .str(preset), "color": .str(color)]) { (l: Looks) in
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 44) {
                     LookRow(looks: l) { preset = $0; color = "" }
-                    VStack(alignment: .leading, spacing: 14) { Text("換成自己的顏色").font(.ming(21, .title2)).accessibilityAddTraits(.isHeader); ColorPick(list: colors, at: l.color) { color = $0 } }
+                    VStack(alignment: .leading, spacing: 12) { Word17(text: "換成自己的顏色").accessibilityAddTraits(.isHeader); ColorPick(list: colors, at: l.color) { color = $0 } }
                 }
             }
         }
@@ -130,13 +145,13 @@ struct FormulaRow: View {
     let run: () -> Void
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 14) {
-                Text(op).font(.fat(19)).minimumScaleFactor(0.6).lineLimit(1).frame(width: 58, height: 46).background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.shelf) }
-                VStack(alignment: .leading, spacing: 3) { Text(name).font(.subheadline.weight(.bold)); Text(text).font(.tiny).foregroundStyle(Color.ink2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+            HStack(spacing: Room.slim ? 9 : 12) {
+                OpBox(op: op)
+                VStack(alignment: .leading, spacing: 2) { Text(name).leaded(14, 19.6, .bold); Text(text).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 0)
-                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.ink : .hair2)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.4)
             }
-            .padding(13).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
+            .padding(.horizontal, 14).padding(.vertical, 13).frame(minHeight: 70).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
             .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(on ? Color.ink : .hair2, lineWidth: on ? 2 : 1) }
         }
         .buttonStyle(.card).animation(.slap, value: on).accessibilityAddTraits(on ? .isSelected : [])
@@ -149,12 +164,12 @@ struct PlatPick: View {
     var body: some View {
         Button(action: run) {
             HStack(spacing: 9) {
-                PlatDot(p: p, side: 28)
-                VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8); Text(p.fee).font(.tiny).foregroundStyle(Color.ink2).lineLimit(1) }
+                PlatDot(p: p, side: 24)
+                VStack(alignment: .leading, spacing: 0) { Text(p.name).leaded(14, 19.6, .bold).lineLimit(1).minimumScaleFactor(0.8); Text(p.fee).leaded(12, 16.8, .semibold).foregroundStyle(Color.ink2).lineLimit(1) }
                 Spacer(minLength: 0)
-                Image(systemName: p.on ? "checkmark.square.fill" : "square").font(.system(size: 19)).foregroundStyle(p.on ? Color.ink : .hair2)
+                Image(systemName: p.on ? "checkmark.circle.fill" : "circle").font(.system(size: 18, weight: p.on ? .regular : .light)).foregroundStyle(p.on ? Color.ink : .hair2).frame(width: 20, height: 20)
             }
-            .padding(.horizontal, 12).frame(minHeight: 60).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
+            .padding(.horizontal, 10).padding(.vertical, 8).frame(minHeight: 60).background { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).fill(Color.paper) }
             .overlay { RoundedRectangle(cornerRadius: Round.tile, style: .continuous).strokeBorder(p.on ? Color.ink : .hair2, lineWidth: p.on ? 2 : 1) }
         }
         .buttonStyle(.card).animation(.slap, value: p.on).accessibilityAddTraits(p.on ? .isSelected : [])
@@ -170,19 +185,20 @@ struct BornView: View {
     var body: some View {
         Framed(title: "我的商城", page: "pink") { past in
             HeadRow(face: face) {
-                Text(b.name).font(.ming(b.name.count > 6 ? 27 : 33, .largeTitle)).lineSpacing(3).headline(past)
-                Stamp(text: "開張", size: 26, color: .stamp, turn: -5).padding(.top, 14)
+                Nameplate(text: b.name).headline(past)
+                Stamp(text: "開張", size: 20, turn: -5).padding(.top, 8)
             }
         } rest: {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 8) { Text(b.title).font(.ming(27, .title)).accessibilityAddTraits(.isHeader); Text(b.text).font(.body).foregroundStyle(Color.ink2).lineSpacing(4) }
+            VStack(alignment: .leading, spacing: 20) {
+                Intro(title: b.title, text: b.text)
                 if !b.shots.isEmpty {
-                    HStack(spacing: 8) { ForEach(Array(b.shots.prefix(4).enumerated()), id: \.offset) { _, s in Thumb(shot: s, side: 66) }; if b.n > 4 { Text("+\(b.n - 4)").font(.slim(17)).foregroundStyle(Color.ink2).padding(.leading, 2) } }.accessibilityHidden(true)
-                    Button { close(); shell.go("library") } label: { GoText("我要一款一款挑").frame(minHeight: 44) }.buttonStyle(.card)
+                    MiniRow(minis: b.shots.prefix(4).map { Mini(shot: $0, word: nil) }, side: 58, most: 4, rest: max(0, b.n - 4))
+                    Button { close(); shell.go("library") } label: { HStack(spacing: 8) { Text("我要一款一款挑").leaded(15, 24, .semibold).underline(color: .hair2); Image(systemName: "chevron.right").font(.system(size: 14, weight: .medium)) }.frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.card)
                 }
             }
+            .padding(.top, -14)
         }
-        .dock { Button(b.go) { if b.n > 0 { all() } else { close() } }.buttonStyle(.inkTall).disabled(busy).padding(.horizontal, Gap.side).padding(.top, 12).padding(.bottom, 8) }
+        .dock(float: true) { FloatOne { Button(b.go) { if b.n > 0 { all() } else { close() } }.buttonStyle(.inkTall).disabled(busy) } }
         .sensoryFeedback(.success, trigger: b.name)
     }
     private func all() { busy = true; Task { if let r = await shell.act("listAll", as: Said.self) { shell.say(r.text) }; busy = false; close() } }

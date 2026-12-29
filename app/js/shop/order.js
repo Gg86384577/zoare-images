@@ -5,7 +5,8 @@
 
 import { html, nextFrame } from "../core/dom.js";
 import { icon } from "../core/icons.js";
-import { nt, mdhm } from "../core/format.js";
+import { nt, mdhmTw } from "../core/format.js";
+import { neat } from "./cards.js";
 import { Screen, nav } from "../core/app.js";
 import { openSheet, confirmSheet, toast } from "../core/sheet.js";
 import { copyText as copy } from "../core/copy.js";
@@ -18,8 +19,10 @@ import { ORIGIN, orderProgress, orderKind, isComing, needsShipChoice, shipAhead,
 import { getItem } from "../data/catalog.js";
 import { tripsOf, etaOf, linesOf } from "../data/trips.js";
 import { payRows } from "../data/paytext.js";
+import { qrPath } from "../core/qr.js";
 import { byLine } from "../data/who.js";
 import { lineOf } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { LINE_ID, LineLink, ZonePick } from "./lineapp.js";
 import { zoneOfLine } from "../data/linezone.js";
 import { FeeSection } from "./fee.js";
@@ -27,7 +30,7 @@ import { FeeSection } from "./fee.js";
 /* ================================================================== 訂單共用零件 */
 
 /** 付款資料：示範用的假資料。正式版是老闆在後台設定的那一段（shopInfo），這裡絕對不放真的帳號 */
-const DEMO_PAY = { bank: "帳號：0000-0000-0000-00\n銀行：示範銀行（代碼 000）\n戶名：示範戶名", linepay: "收款方：ZOARÉ（示範收款方）" };
+const DEMO_PAY = { bank: "帳號：0000-0000-0000-00\n銀行：示範銀行（代碼 000）\n戶名：示範戶名", linepay: "收款方：ZOARÉ（示範收款方）\n付款連結：https://pay.line.me/portal/tw/main" };
 
 export const smooth = () => (reduced() ? "auto" : "smooth");
 
@@ -113,7 +116,7 @@ export function statusView(o) {
   }
 }
 
-/** 狀態 → 顏色：等你處理＝黃、進行中＝藍、寄出了＝綠（第五頁的顏色）、取消＝白 */
+/** 狀態 → 小標籤的顏色：等你處理＝黃、進行中＝藍、寄出了＝綠（第五頁的顏色）、取消＝白 */
 export const pageOfOrder = (o) => { const v = statusView(o); return v.tone === "need" ? "lemon" : v.bucket === "done" ? "alt" : v.bucket === "off" ? "paper" : "sky"; };
 
 /** 一排小格子，一格一樣商品。items：[商品或訂單裡的一行 { id, img } 或 { plan: true }]；超過 max 個多一格「+N」；h＝一格多大，room＝整排最寬幾 px（放不下就一起縮） */
@@ -171,7 +174,7 @@ export function groupView(o, g) {
   };
 }
 
-/** 付款這一段：ask 等你付（rows 付款資料一行一行）｜check 核對中｜paid 收到了｜null 不用付。live＝正式版（資料是老闆在後台設定的） */
+/** 付款這一段：ask 等你付（rows 付款資料一行一行）｜check 核對中｜paid 收到了｜null 不用付。live＝正式版（資料是老闆在後台設定的）。現在只收 LINE Pay；bank＝以前選轉帳、還沒付完的單 */
 export function payOf(order) {
   if (order.status === "已取消") return null;
   const live = isLive(), bank = order.pay !== "linepay", chat = live && byLine(session.get().user);      // chat＝他是用 LINE 登入的：付款資料會傳給他，傳截圖來才認得出是誰
@@ -179,12 +182,12 @@ export function payOf(order) {
     text: !live ? "對到帳就會自動變成「已付款」，你不用再做什麼。（示範大約 5 秒）" : order.shot ? "付款截圖也收到了。對到帳，這裡就會變成「已付款」。"
       : `對到帳，這裡就會變成「已付款」。${chat ? `把${bank ? "轉帳" : "付款"}截圖傳到我們的 LINE，會自動核對，比較快。` : ""}` };
   if (order.status !== "待付款") return { state: "paid", total: order.total, five: order.paid5 || "" };
-  const rows = payRows((live ? shopInfo().pay : DEMO_PAY)[bank ? "bank" : "linepay"]), demo = live ? "" : "示範：隨便填 5 個數字就可以。";
+  const rows = payRows((live ? shopInfo().pay : DEMO_PAY)[bank ? "bank" : "linepay"]), demo = live ? "" : "示範：隨便填 5 個數字就可以。", how = `${rows.some((r) => r.href) ? "打開付款頁，" : ""}照上面的金額付`;
   return {
     state: "ask", live, bank, rows, total: order.total, title: bank ? "銀行轉帳" : "LINE Pay", go: bank ? "回報匯款" : "回報付款",
     label: bank ? "你匯款帳號的後五碼" : "LINE Pay 交易號碼的後五碼",
     hint: bank ? `轉帳後，填「你轉出的那個帳號」最後 5 個數字，我們用它對帳。${demo}` : `付款完成後，填 LINE Pay 交易號碼最後 5 個數字${live ? "；找不到可以不填" : ""}。${demo}`,
-    text: chat ? (rows.length ? "付款資料也會傳到你的 LINE。" : "付款資料會傳到你的 LINE，照上面的金額付款就可以。") : live ? (rows.length ? "照上面的金額付款就可以。" : "付款資料還沒放上來，用 LINE 問我們。")
+    text: chat ? (!rows.length ? "付款資料會傳到你的 LINE，照上面的金額付就可以。" : bank ? "付款資料也會傳到你的 LINE。" : `${how}。付款資料也會傳到你的 LINE。`) : live ? (rows.length ? `${how}就可以。` : "付款資料還沒放上來，用 LINE 問我們。")
       : bank ? "上面是示範用的假帳號，請不要真的匯款。正式上線後，這裡會是 ZOARÉ 的收款帳號。" : "這是預覽，不會真的扣款。正式上線後，這裡會是 ZOARÉ 的 LINE Pay 付款連結。",
   };
 }
@@ -297,9 +300,15 @@ function FiveInput({ id, label, hint }) {
   return { el, get value() { return input.value; }, fail: (text) => paint(text), focus: () => input.focus({ preventScroll: true }) };
 }
 
+/** 電腦打不開 LINE Pay（只會跳到 LINE 的首頁）：把付款連結畫出來，讓他用手機掃。手機上不用 */
+function ScanPay(href) {
+  const q = matchMedia("(hover: hover) and (pointer: fine)").matches ? qrPath(href) : null;
+  return q ? html`<span class="sb-scan"><svg viewBox=${q.box} role="img" aria-label="付款連結"><path d=${q.d}></path></svg><span class="t-caption t-2">用電腦的話，拿手機掃這個付。</span></span>` : null;
+}
+
 /**
  * 付款區塊，照訂單狀態換樣子。自己一段，放在白底上。
- *   待付款 → 金額、帳號＋後五碼＋「回報匯款」（正式版的帳號是老闆在後台設定的那一段，一行一行排好）
+ *   待付款 → 金額、付款連結＋後五碼＋「回報付款」（正式版的連結是老闆在後台設定的那一段，一行一行排好）
  *   已回報 → 核對中（對到帳會自己變成已付款）
  *   之後   → 一行「已確認收款」
  */
@@ -335,7 +344,7 @@ export function PayBlock(order) {
   /** 付款資料的一行：帳號最大、可以複製；付款連結變成按鈕 */
   const payRow = (r) => {
     let el;
-    if (r.href) return html`<div class="is-wide"><dt>${r.k}</dt><dd><a class="btn btn-ghost btn-block" href=${r.href} target="_blank" rel="noopener">打開付款頁</a></dd></div>`;
+    if (r.href) return html`<div class="is-wide"><dt>${r.k}</dt><dd><a class="btn btn-ghost btn-block" href=${r.href} target="_blank" rel="noopener">打開付款頁</a>${ScanPay(r.href)}</dd></div>`;
     if (r.copy) return html`<div class="is-acct"><dt>${r.k || "帳號"}</dt><dd><span class="sb-code-no sb-select" ref=${(n) => { el = n; }}>${r.v}</span>${copyBtn(`複製${r.k || "帳號"}`, r.copy, () => el, `已複製${r.k || "帳號"}`)}</dd></div>`;
     return r.k ? html`<div><dt>${r.k}</dt><dd>${r.v}</dd></div>` : html`<div class="is-wide"><dd>${r.v}</dd></div>`;
   };
@@ -353,7 +362,7 @@ export function PayBlock(order) {
 
 /** 找不到訂單（連結舊了或資料被重設）。自己帶大標，畫面要用 mast: "own" */
 export function Missing() {
-  return html`<section class="section pg-sky sb-top sb-none">
+  return html`<section class="section pg-cover sb-top sb-none">
     <h1 class="sb-huge" data-title>找不到<br>這張訂單</h1>
     <p class="t-body">${isLive() ? "可能是比較早以前的訂單" : "可能是示範資料重設過了"}。到訂單查詢看看目前有哪些訂單。</p>
     <button class="btn btn-primary btn-lg" type="button" @click=${() => nav.replace("orders")}>看全部訂單</button>
@@ -374,7 +383,7 @@ export const shapeOf = (o) => (o ? [o.status, o.ship || "", o.feeNote || "", o.s
 
 export default function Order({ params }) {
   const order = getOrder(params.id);
-  if (!order) return Screen({ title: "訂單進度", back: true, mast: "own", pg: "sky", className: "sb", body: Missing() });
+  if (!order) return Screen({ title: "訂單進度", back: true, mast: "own", pg: "cover", className: "sb", body: Missing() });
 
   const v = statusView(order);
   const steps = orderProgress(order);
@@ -421,18 +430,18 @@ export default function Order({ params }) {
     catch (err) { toast(String(err?.message || "這張訂單現在不能取消"), { icon: "alert", ms: 5200 }); }
   };
 
-  const pg = pageOfOrder(order), sealed = v.bucket === "done" || v.bucket === "off";
+  const pg = v.bucket === "off" ? "paper" : "zone", sealed = v.bucket === "done" || v.bucket === "off";      // 哪一區的單就用哪一區的紙，取消的是白紙
   const paying = order.status === "待付款" || order.status === "已回報匯款", eta = etaOf(order);
   const el = Screen({
     title: "訂單進度", back: true, mast: "own", pg, className: "sb sb-order",
     body: html`
       <section class=${`section pg-${pg} sb-top sb-ohead`}>
-        <div class="row between g3 sb-oid-row"><span class="t-caption">${lineOf(order.line).full}</span>
+        <div class="row between g3 sb-oid-row"><span class="t-caption">${lineOf(order.line).name}</span>
           <button class="btn btn-plain sb-oid" type="button" aria-label=${`複製訂單編號 ${order.id}`} @click=${() => copyText(order.id, { done: "已複製訂單編號", from: idEl })}><span class="num sb-select" ref=${(n) => { idEl = n; }}>${order.id}</span>${icon("copy", "ic-sm")}</button></div>
         ${HeadLine(v.head)}
         ${eta ? html`<p class="t-heading sb-eta">${eta}</p>` : null}
         <p class="t-body">${v.next}</p>
-        ${sealed ? html`<div class="sb-seal">${stackOf(order, { max: 3, h: 52, room: pageWidth() - 150 })}${Stamp(v.label, { size: "lg", slam: true, ink: pg !== "paper" || v.bucket === "off", tilt: -6 })}</div>` : null}
+        ${sealed ? html`<div class="sb-seal">${stackOf(order, { max: 3, h: 52, room: pageWidth() - 150 })}${Stamp(v.label, { size: "lg", slam: true, ink: true, tilt: -6 })}</div>` : null}
         ${order.status === "已取消" ? null : StepStrip(order)}
         ${trackBox}
       </section>
@@ -447,7 +456,7 @@ export default function Order({ params }) {
         <div class="section-head"><h2 class="t-h1">買了什麼</h2><span class="t-caption t-2">${order.lines.length} 樣</span></div>
         <ul class="list sb-items">${order.lines.map((l) => html`<li>
           ${shownAs(l).img ? html`<span class="pcard-img sb-item-pic">${Shot(shownAs(l))}</span>` : html`<span class="mono sb-item-pic">${l.fee ? "運" : "會"}</span>`}
-          <span class="col g1"><span class="sb-item-n clamp-2">${l.name}</span>
+          <span class="col g1"><span class="sb-item-n clamp-2">${neat(l.name)}</span>
             ${l.variant || l.small ? html`<span class="t-caption t-2">${[l.variant, l.small ? "少量叫貨" : ""].filter(Boolean).join("・")}</span>` : null}
             ${l.plan ? null : html`<span class="t-caption t-2">${nt(l.price)} × ${l.qty}</span>`}</span>
           <b class="fat">${nt(l.sub)}</b></li>`)}</ul>
@@ -460,18 +469,19 @@ export default function Order({ params }) {
       <section class="section part">
         <h2 class="t-h1">進度紀錄</h2>
         <ol class="timeline sb-log">${steps.map((s) => html`<li class=${s.state === "done" ? "is-done" : s.state === "now" ? "is-now" : ""}>
-          <div class="row between g3 top"><p class="t-name t-strong">${s.label}</p>${s.at && s.state !== "todo" ? html`<span class="t-caption t-2 num nowrap">${mdhm(s.at)}</span>` : null}</div>
+          <div class="row between g3 top"><p class="t-name t-strong">${s.label}</p>${s.at && s.state !== "todo" ? html`<span class="t-caption t-2 num nowrap">${mdhmTw(s.at)}</span>` : null}</div>
           <p class="t-caption t-2">${s.note}</p></li>`)}</ol>
         <div class="list">
           ${nothing ? null : html`<div class="list-row"><span class="mono sb-pickup">${icon("store")}</span>
             <span class="col grow"><span class="t-title">${order.pickup?.store || "還沒填取貨門市"}</span><span class="t-caption t-2">${order.pickup?.name || ""}・${order.pickup?.phone || ""}・7-11 賣貨便</span></span></div>`}
           <button class="list-row" type="button" @click=${() => openLine(order.id, zoneOfLine(order.line))}><span class="mono sb-line-mono">${icon("chat")}</span>
-            <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).full}・下單時間 ${mdhm(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
+            <span class="grow col"><span class="t-title">有問題？用 LINE 問我們</span><span class="t-caption t-2">${lineOf(order.line).name}・下單時間 ${mdhmTw(order.at)}</span></span>${icon("chev-r", "ic-sm chev")}</button>
         </div>
         ${order.status === "待付款" ? html`<button class="btn btn-plain sb-danger" type="button" @click=${cancel}>取消這張訂單</button>` : null}
       </section>`,
   });
 
+  paintZone(el, order.line);
   let shape = shapeOf(order);
   el.onShow = () => { reveal(el); };
   el.onDestroy = session.subscribe(() => {

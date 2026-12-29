@@ -6,6 +6,7 @@
 import { html } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { nt, mdTw } from "../core/format.js";
+import { neat } from "./cards.js";
 import { Screen, nav } from "../core/app.js";
 import { toast } from "../core/sheet.js";
 import { shake, bump, countUp, reduced } from "../core/motion.js";
@@ -14,7 +15,9 @@ import { Pic } from "../core/shot.js";
 import { Yen } from "../core/print.js";
 import { session, checkCart, creditsUsable, creditsWaiting, liveTier, couponsNow, sendOrder, lastPickup, isLive } from "../data/session.js";
 import { TIERS, VIP_CREDIT, ORIGIN, poolView, shipFee, daigouText, dgRules, NO_DATE } from "../data/rules.js";
+import { sells } from "../data/sells.js";
 import { LINES, lineOf } from "./parts.js";
+import { paintZone } from "./topbar.js";
 import { PhotoStack, FlowSteps, pageWidth } from "./order.js";
 
 const smooth = () => (reduced() ? "auto" : "smooth");
@@ -28,26 +31,24 @@ export const FIELDS = {
   store: { label: "7-11 取貨門市", place: "例：中山門市 或 店號 123456", max: 30, hint: () => "門市名稱或店號都可以。", bad: (v) => (v.trim().length >= 2 ? "" : "請填 7-11 的門市名稱或店號。") },
 };
 export const NO_STORE = "不用寄送（會員方案）";
-export const PAY_WAYS = [
-  { id: "bank", name: "銀行轉帳", text: "轉帳後回報帳號後五碼，我們對到就確認。" },
-  { id: "linepay", name: "LINE Pay", text: "用 LINE Pay 付，付完回報交易號碼後五碼。" },
-];
+/** 付款方式：只收 LINE Pay（老闆 12/28）。以前選轉帳、還沒付完的單照原本的付，見 order.js 的 payOf */
+export const PAY_WAYS = [{ id: "linepay", name: "LINE Pay", text: "送出訂單後會看到付款連結，付完回報交易號碼後五碼。" }];
 
-/** 購物金：use 這張單可以用的那一張（先幫客人選好）、more 用完還有幾張；不能用就是 text 一句話說為什麼（gap 還差多少） */
+/** 購物金：use 這張單可以用的那一張（先幫客人選好）、more 用完還有幾張；不能用就是 text 一句話說為什麼（gap 還差多少）。text 空的＝沒什麼好說的，整格不用放 */
 export function creditOf(line, check, now = Date.now()) {
   const mine = creditsUsable(Infinity, now).sort((a, b) => a.exp - b.exp);      // 現在可以用的購物金（不看這張單金額到了沒）
   const waiting = creditsWaiting(now);                                         // 會員方案送的，要等那張方案訂單確認收款才能用
   const use = line === "daigou" ? null : creditsUsable(check.goods, now).sort((a, b) => a.exp - b.exp)[0] || null;      // 代購不能用購物金
   if (use) return { use, title: `用一張購物金，折 ${nt(use.amt)}`, text: `${mdTw(use.exp)} 到期・一張單用一張${mine.length > 1 ? `・用完還有 ${mine.length - 1} 張` : ""}` };
   if (mine.length) return { use, text: `你有 ${mine.length} 張 ${nt(mine[0].amt)} 購物金，但商品要滿 ${nt(mine[0].min)} 才能用一張，這張單還差 `, gap: nt(mine[0].min - check.goods) };
-  if (waiting.length) return { use, text: `你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等會員方案確認收款後才能用。` };
-  return { use, text: liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。` };
+  if (waiting.length) return { use, text: `你有 ${waiting.length} 張 ${nt(waiting[0].amt)} 購物金，要等${sells() ? "會員方案" : ""}確認收款後才能用。` };
+  return { use, text: liveTier(now) === "vip" ? "這個月的購物金已經用完了。" : !sells() ? "" : `你還沒有購物金。VIP 每月送 ${nt(VIP_CREDIT.n * VIP_CREDIT.amt)}（${VIP_CREDIT.n} 張 ${nt(VIP_CREDIT.amt)}，單筆滿 ${nt(VIP_CREDIT.min)} 用一張）。` };
 }
 
 export function couponOf(now = Date.now()) {
   const c = couponsNow(now);
-  return { dom: c.dom, intl: c.intl, text: c.dom + c.intl === 0 ? "加入會員才有運費券：一般會員每月 5 張國內，VIP 每月國內、國際各 10 張。"
-    : !c.intl ? "出貨時自動折抵國內運費，不用現在選。國際運費券是 VIP 才有（每月 10 張）。"
+  return { dom: c.dom, intl: c.intl, text: c.dom + c.intl === 0 ? (sells() ? "加入會員才有運費券：一般會員每月 5 張國內，VIP 每月國內、國際各 10 張。" : "")
+    : !c.intl ? `出貨時自動折抵國內運費，不用現在選。${sells() ? "國際運費券是 VIP 才有（每月 10 張）。" : ""}`
     : "出貨時自動折抵運費，不用現在選。" };
 }
 
@@ -128,7 +129,6 @@ export default function Checkout({ params }) {
   const ships = check.qty > 0;                                   // 有實體商品才需要取貨門市（只買會員方案不用寄）
   const last = lastPickup();
   const cut = creditOf(line, check, now);
-  let pay = "bank";
   let credit = cut.use;                                          // 能折就先幫客人選好，可以自己改成不用
   let busy = false;
   let shownTotal = check.total - (credit?.amt || 0);
@@ -151,16 +151,12 @@ export default function Checkout({ params }) {
       <label class="sb-agree"><input type="checkbox" ref=${(n) => { agree = n; }} @change=${() => agreeBox.classList.remove("is-miss")}><i aria-hidden="true">${icon("check")}</i><span class="t-title">我看過了，同意以上注意事項</span></label>
     </section>` : null;
 
-  /* ---------- 付款方式、購物金：大的選項 ---------- */
+  /* ---------- 付款方式（只有一種，不用選）、購物金 ---------- */
   const radios = (group, value, onPick) => {
     for (const b of group.querySelectorAll(".choice")) { const on = b.dataset.v === value; b.classList.toggle("is-on", on); b.setAttribute("aria-checked", String(on)); }
     onPick?.();
   };
-  const payBox = html`<div class="choices choices-2 sb-big-choices" role="radiogroup" aria-label="付款方式">
-    ${PAY_WAYS.map((w) => html`<button class="choice" type="button" role="radio" data-v=${w.id} @click=${() => { pay = w.id; radios(payBox, pay); }}>
-      <span class="t-title">${w.name}</span><span class="t-caption t-2">${w.text}</span></button>`)}
-  </div>`;
-  radios(payBox, pay);
+  const payBox = html`<div class="choices sb-big-choices">${PAY_WAYS.map((w) => html`<div class="choice is-on"><span class="t-title">${w.name}</span><span class="t-caption t-2">${w.text}</span></div>`)}</div>`;
 
   let sumEl, cutRow, cutEl, totalEl, btn, errBox;
   const repaint = () => {
@@ -190,12 +186,12 @@ export default function Checkout({ params }) {
     <div class="sb-detail-top">${PhotoStack(lines.map((l) => (l.plan ? { plan: l.plan.id } : l.item)), { max: 3, h: 52, room: pageWidth() - 150 })}
       <div class="col g2 end"><span class="t-caption t-2">合計・不含運費</span><span ref=${(n) => { totalEl = n; }}></span></div></div>
     <button class="sb-detail-head" type="button" aria-expanded="false" @click=${(e) => { const open = fold.classList.toggle("is-open"); e.currentTarget.setAttribute("aria-expanded", String(open)); }}>
-      <span class="t-name grow">${lineOf(line).full}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption t-2">看每一樣</span>
+      <span class="t-name grow">${lineOf(line).name}　${lines.length} 樣${check.qty ? `・${check.qty} 件` : ""}</span><span class="t-caption t-2">看每一樣</span>
       ${icon("chev-d", "ic-sm sb-detail-chev")}
     </button>
     <div class="sb-fold"><ul class="sb-detail-lines">${lines.map((l) => html`<li>
       ${l.plan ? html`<span class="mono sb-mono-sm">會</span>` : Pic(l.item, "thumb-sm")}
-      <span class="col grow"><span class="t-name clamp-1">${l.plan ? l.plan.name : l.item.name}</span>
+      <span class="col grow"><span class="t-name clamp-1">${l.plan ? l.plan.name : neat(l.item.name)}</span>
         <span class="t-caption t-2">${lineSay(l)}</span></span>
       <b class="fat">${nt(l.sub)}</b></li>`)}</ul></div>
     <div class="sb-kvs">
@@ -243,7 +239,7 @@ export default function Checkout({ params }) {
     const pickup = { name: fName.value, phone: fPhone.value, store: fStore ? fStore.value : NO_STORE };
     if (fStore) session.set({ pickup });                       // 就算沒送成，下次進來也不用重打
     try {
-      const { orders, error, notice } = await sendOrder({ line, pay, creditId: credit?.id, note: noteEl.value.trim(), pickup });
+      const { orders, error, notice } = await sendOrder({ line, creditId: credit?.id, note: noteEl.value.trim(), pickup });
       const one = orders.length === 1 && !error;
       if (!el.isConnected) toast(one ? "訂單送出了" : error || `送出了 ${orders.length} 張訂單`, { icon: "check", ms: 4200 });      // 等的時候離開了這一頁：不要把他現在看的畫面換掉
       else if (one) nav.replace("paid", { id: orders[0].id, notice });
@@ -263,11 +259,11 @@ export default function Checkout({ params }) {
 
   const coupon = (n, name) => html`<div class="ticket sb-coupon ${n ? "" : "is-none"}"><b class="fat">${n}</b><span class="stub">${name}<br>運費券</span></div>`;
   const el = Screen({
-    title: "結帳", back: true, mast: "own", pg: "sky", className: "sb sb-checkout",
+    title: "結帳", back: true, mast: "own", pg: "zone", className: "sb sb-checkout",
     cta: html`<div class="cta-sum"><span class="t-micro">合計・不含運費</span><span class="fat sb-sum" ref=${(n) => { sumEl = n; }}>${nt(0)}</span></div>
       <button class="btn btn-primary btn-lg" type="button" ref=${(n) => { btn = n; }} @click=${submit}>送出訂單</button>`,
     body: html`
-      <section class="section pg-sky sb-top">
+      <section class="section pg-zone sb-top">
         <h1 class="t-display fx-print" data-title>結帳</h1>
         ${FlowSteps(1)}
         <div class="notice notice-hot" role="alert" hidden ref=${(n) => { errBox = n; }}></div>
@@ -299,6 +295,7 @@ export default function Checkout({ params }) {
         <p class="t-caption t-2">${lastWord(line, check)}</p>
       </section>`,
   });
+  paintZone(el, line);
   repaint();
   sumEl.textContent = nt(0);
   el.onShow = () => { countUp(sumEl, shownTotal, { fmt: nt }); if (params.why) fail(params.why); };

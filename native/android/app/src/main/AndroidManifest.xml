@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 只要網路。相簿用系統的選照片畫面，不用跟客人要權限 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
+    </queries>
+    <!-- 不跟著 Google 備份：登入的鑰匙換一支手機本來就打不開，購物車帶過去也對不起來 -->
+    <application
+        android:name=".Zoare"
+        android:label="@string/name"
+        android:icon="@mipmap/icon"
+        android:theme="@style/Zoare"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/keep"
+        android:enableOnBackInvokedCallback="true"
+        android:supportsRtl="false"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|colorMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 登入完回來、別的地方點 zoare:// 的連結 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zoare" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -146,7 +146,7 @@ struct StorePhoto: View {
             .accessibilityHidden(true)
     }
     @ViewBuilder private var few: some View {
-        if !g.few.isEmpty {
+        if !g.few.isEmpty, !panel {          // 商品介紹裡，剩幾件寫在下面的字裡
             if sk.id == "mini" { Text(g.few).font(sk.plain(12, .semibold)).foregroundStyle(Color.ink).padding(.horizontal, 8).frame(height: 20).background { RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.92)) }.padding(small ? 5 : 10) }
             else { StoreTag(text: g.few, fill: g.out ? .white : sk.pop, ink: .ink).offset(x: small && sk.id == "menu" ? -4 : 0, y: small && sk.id == "menu" ? 4 : 0) }
         }
@@ -175,7 +175,7 @@ struct StorePhoto: View {
         } else if sk.id == "menu" {
             Pic(shot: g.shot, size: big, shadow: false).frame(width: w - 8, height: h - 8).padding(4).background(Skin.cream)
         } else if sk.id == "mini" {
-            Pic(shot: g.shot, size: big, shadow: false).blendMode(.multiply)
+            ZStack { panel ? Color.ink.opacity(0.055) : Color.shelf; Pic(shot: g.shot, size: big, shadow: false, wash: .shelf, curve: small ? 16 : 20) }
         } else { Pic(shot: g.shot, size: big, shadow: false) }
     }
 }

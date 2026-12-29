@@ -1037,18 +1037,21 @@ test("號碼牌寫不進去、寫完對帳的那一次列不出來（或等太�
   assert.equal(s.sent.length, 1);
 });
 test("同一次送出的第一個請求還在寫，第二個又到了：請他等一下，不會跟他說「賣完了」（賣完的是他自己那一件）", async () => {
-  const d = DOC(); d.items[0].left = 1;
-  const s = setup(), m = (await s.call("/shop/mall", { doc: d }, VIP)).m, A = { m, ...BUY() };
-  s.hook.delayPut = (k) => (k.startsWith("mlo:") ? 60 : 0);
-  const first = s.call("/shop/mall/order", A);
-  await sleep(20);
-  const second = await s.call("/shop/mall/order", A);
-  assert.ok(second.status === 200 || second.status === 503, `第二個：${second.status} ${second.error || ""}`); assert.ok(!/賣完|剩/.test(second.error || ""));
-  const other = await s.call("/shop/mall/order", { m, ...BUY() });
-  assert.equal(other.status, 409, "別人的才是賣完了");
-  assert.equal((await first).status, 200);
-  const third = await s.call("/shop/mall/order", A);
-  assert.deepEqual([third.status, third.again], [200, true]); assert.equal(s.keys(`mlo:${m}:`).length, 1);
+  for (const gap of [0, 20]) {      // 第二個早一點到、晚一點到
+    const d = DOC(); d.items[0].left = 1;
+    const s = setup(), m = (await s.call("/shop/mall", { doc: d }, VIP)).m, A = { m, ...BUY() };
+    s.hook.delayPut = (k) => (k.startsWith("mlo:") ? 60 : 0);
+    const first = s.call("/shop/mall/order", A);
+    await sleep(gap);
+    const second = await s.call("/shop/mall/order", A);
+    // 第一個寫好了＝回那一張；還沒寫好＝500「還在送出」（app 看到 500 會留著同一個代號）。電腦忙不忙會碰到不同的那一種，兩種都對
+    assert.ok(second.status === 200 || (second.status === 500 && second.busy), `第二個：${second.status} ${second.error || ""}`); assert.ok(!/賣完|剩/.test(second.error || ""));
+    const other = await s.call("/shop/mall/order", { m, ...BUY() });
+    assert.equal(other.status, 409, "別人的才是賣完了");
+    assert.equal((await first).status, 200);
+    const third = await s.call("/shop/mall/order", A);
+    assert.deepEqual([third.status, third.again], [200, true]); assert.equal(s.keys(`mlo:${m}:`).length, 1);
+  }
 });
 test("寫得很慢的那一次，客人已經用同一個代號重送、而且成立了：晚到的不會把成立的那張蓋掉、也不會刪掉", async () => {
   const was = FLY.stuck;

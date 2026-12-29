@@ -16,7 +16,7 @@ import { sync } from "../../../app/js/live/bots.js";
 import { sp } from "../../../app/js/core/format.js";
 import { nowSay, pickNow } from "../../../app/js/console/everyday.js";
 import { SIRI, SIRI_HARD, SIRI_LOCKED, examples, lookWord, readSaid, voice } from "../../../app/js/console/heard.js";
-import { afterOf, agree, callHelp, canCall, draftOf, needKey, sortNeeds, stuckTip, stuckWhy } from "../../../app/js/console/inbox.js";
+import { afterOf, agree, agreeWord, callHelp, canCall, draftOf, needKey, sortNeeds, stuckTip, stuckWhy } from "../../../app/js/console/inbox.js";
 import { itemOf } from "./kit.js";
 
 /* ---------------------------------------------------------------- 跟伺服器對一次 */
@@ -86,7 +86,7 @@ function askOne(it, before, left) {
   const out = { how: "sure", key, go: "" };
   if (it.kind === "stuck") return { ...out, yes: "叫別的 bot 解決", no: "先放著", say: spoken(before, sp(more), `「${task.title}」，卡住了`, stuckWhy(step), "要叫別的 bot 來解決嗎？"), card: card("卡住了", task.title, [row("stuck", stuckWhy(step)), row("", stuckTip(step, task.round))]) };
   const d = draftOf(task, step), text = sample(d), facts = d.facts.slice(0, 2).map(([k, v]) => `${k}：${v}`).join("，"), what = `${d.label.replace(/（草稿）$/, "")}`;
-  return { ...out, yes: "同意", no: "先放著", say: spoken(before, sp(more), `「${task.title}」，等你同意`, text ? `${what}：${text}` : facts, afterOf(it).text, "要同意嗎？"), card: card("等你同意", task.title, [row("need", what), row("", text || facts)]) };
+  return { ...out, yes: agreeWord(step), no: "先放著", say: spoken(before, sp(more), `「${task.title}」，等你同意`, text ? `${what}：${text}` : facts, afterOf(it).text, "要同意嗎？"), card: card("等你同意", task.title, [row("need", what), row("", text || facts)]) };
 }
 /** 還有沒說完的、要打開 app 看的：最後說的那一句 */
 function restOf(before, skip) {

@@ -53,6 +53,9 @@
 		<string>ZORound-Regular.ttf</string>
 		<string>ZOKai-Bold.ttf</string>
 		<string>ZOHei-Black.ttf</string>
+		<string>ZOSong-Bold.ttf</string>
+		<string>ZOSong-Medium.ttf</string>
+		<string>ZOPlay-Medium.ttf</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
@@ -80,5 +83,7 @@
 	<string>Light</string>
 	<key>ZOLive</key>
 	<string>$(ZO_LIVE)</string>
+	<key>ZOPlans</key>
+	<string>$(ZO_PLANS)</string>
 </dict>
 </plist>

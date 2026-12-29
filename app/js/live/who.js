@@ -61,7 +61,7 @@ export const park = ({ k, v, way }, self) => save({ k, v, way, want: "join", sel
 export const link = (t, { k, v }, look = false) => ask("/shop/auth/link", { body: { t, k, v, ...(look ? { look: true } : {}) }, ms: 40000 });
 /** 拿掉一種登入 → { ways } */
 export const unlink = (t, way) => ask("/shop/auth/unlink", { body: { t, way }, ms: 40000 });
-/** 刪除帳號。sure 才真的刪；沒有就是先看能不能刪 → { open, member, mall } */
-export const erase = (t, sure = false) => ask("/shop/auth/delete", { body: { t, ...(sure ? { sure: true } : {}) }, ms: 60000 });
+/** 刪除帳號。want 空的＝先看會怎樣 → { open, cut, member, mall, asked, due }；{ sure:true, cut, later }＝照看到的做；{ keep:true }＝登記過的，不刪了 */
+export const erase = (t, want = {}) => ask("/shop/auth/delete", { body: { t, ...want }, ms: 60000 });
 /** 通知看到哪一則了（那一則的時間）。沒送到也沒關係，下次打開再記 */
 export const seen = (t, when) => ask("/shop/seen", { body: { t, at: when } }).catch(() => null);

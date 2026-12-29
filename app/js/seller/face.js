@@ -12,6 +12,7 @@ import { nt } from "../core/format.js";
 import { bump, flip } from "../core/motion.js";
 import { Stamp, Tally } from "../core/print.js";
 import { Shot, hasCut, shotRatio } from "../core/shot.js";
+import { tileOf } from "./tile.js";
 import { applyInks } from "../data/palette.js";
 import { badgeFor, arriveText } from "../data/copy.js";
 import { hotItems } from "../data/catalog.js";
@@ -36,7 +37,8 @@ function sampleViews() {
 
 /** 現在這家店：shopNow()＝存好的樣子；shopNow({ look })＝換一套裝潢看看；store＝還沒開店時先給店名；samples＝沒商品時用樣品撐場面 */
 export function shopNow({ look, store, samples = false } = {}) {
-  const s = seller.get(), views = listingsView({ onlyOn: true });
+  // 每週自動去背的照片只有首頁、逛街用：客人的手機點連結進店裡看到的是原本的照片，這裡也要一樣
+  const s = seller.get(), views = listingsView({ onlyOn: true }).map((v) => (v.item.cut ? { ...v, item: { ...v.item, cut: null } } : v));
   return { store: store || s.store, look: look || s.look, views: views.length || !samples ? views : sampleViews(), pickups: s.pickups.filter((p) => p.on), deadlineText: s.deadlineText, logo: picOf("logo"), cover: picOf("cover") };
 }
 
@@ -136,9 +138,11 @@ export const Cover = (shop) => html`<div class="store-cover" aria-hidden="true">
 /* ------------------------------------------------------------------ 商品的小零件 */
 
 export const Price = (n) => html`<b class="store-price"><small>${ntHead}</small>${ntNum(n)}</b>`;
+/** 沒有照片、讀不到照片的商品：照分類畫一張小卡。這是 VIP 自己的店，不能出現我們的標誌 */
+export const spareOf = (item) => tileOf({ id: item.id, name: item.name, cat: item.line === "women" ? "衣服" : item.type });
 /** 商品照：去背的沿著邊剪下來貼上去（edge）或壓一層網點影子（dots）；沒去背的像一張相片。上面寫從哪裡來、剩幾件 */
 export const Photo = (item, { few = "", eager = false, cut = "" } = {}) => html`<span class="store-photo ${hasCut(item) ? "is-cut" : "is-pic"} ${item.line === "women" ? "is-wear" : ""}" style=${`--ar:${shotRatio(item).toFixed(3)}`}>
-  ${Shot(item, { edge: cut === "edge", shadow: cut === "dots", eager })}<span class="store-badge is-${badgeFor(item).kind}">${badgeFor(item).text}</span><span class="store-few" hidden=${!few}>${few}</span></span>`;
+  ${Shot(item, { edge: cut === "edge", shadow: cut === "dots", eager, spare: spareOf(item) })}<span class="store-badge is-${badgeFor(item).kind}">${badgeFor(item).text}</span><span class="store-few" hidden=${!few}>${few}</span></span>`;
 
 /** 手寫的 +1 */
 const PlusOne = () => svg`<svg class="store-plus" viewBox="0 0 56 46" aria-hidden="true"><path d="M4 24.500 23 23M13.500 13.500 14 34M35 14.500C39 13 42 9.500 43.500 6L43 40" /></svg>`;

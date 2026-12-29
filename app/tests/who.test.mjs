@@ -36,9 +36,10 @@ test("三顆按鈕：順序固定 LINE、Apple、Google；只放伺服器說可�
 });
 
 test("封面上的字：先說為什麼又要登入，再說登入完去哪；上次用哪一種寫出來，免得多開一個空的帳號；連不上就只有「再試一次」", () => {
-  assert.equal(W.loginView().title, "登入後就看得到全部商品和價格"); assert.equal(W.loginView({ say: "登入後直接帶你到那個商品" }).title, "登入後直接帶你到那個商品"); assert.equal(W.loginView({ why: "登入過期了", say: "登入後直接帶你到那個商品" }).title, "登入過期了");
-  assert.equal(W.loginView({ have: ["line"], last: "line" }).note, "用你平常的 LINE 就可以，不用另外註冊。"); assert.equal(W.loginView({ have: ALL }).note, "選一個你平常用的帳號就好，不用另外註冊。");
-  assert.equal(W.loginView({ have: ALL, last: "google" }).note, "上次是用 Google 登入的。"); assert.match(W.loginView({ have: ALL, last: "google", inside: true }).note, /選一個/, "上次是 Google，這裡用不了：不要叫他用");
+  assert.equal(W.loginView().title, "登入就看得到全部商品和價格"); assert.equal(W.loginView({ say: "登入後直接帶你到那個商品" }).title, "登入後直接帶你到那個商品"); assert.equal(W.loginView({ why: "登入過期了", say: "登入後直接帶你到那個商品" }).title, "登入過期了");
+  assert.equal(W.loginView({ have: ["line"], last: "line" }).title, "登入就看得到全部商品和價格"); assert.equal(W.loginView({ have: ["line"], last: "line" }).note, "用你平常的 LINE 就可以，不用另外註冊"); assert.equal(W.loginView({ have: ALL }).note, "", "三顆按鈕自己就看得懂，不用再說一句");
+  assert.equal(W.loginView({ have: ALL, last: "google" }).title, "上次是用 Google 登入的"); assert.equal(W.loginView({ have: ALL, last: "google", inside: true }).title, "登入就看得到全部商品和價格", "上次是 Google，這裡用不了：不要叫他用");
+  assert.equal(W.loginView({ have: ALL, last: "google", why: "登入過期了，再登入一次" }).title, "登入過期了，再登入一次"); assert.equal(W.loginView({ have: ALL, last: "google", why: "登入過期了，再登入一次" }).note, "上次是用 Google 登入的");
   const off = W.loginView({ have: ALL, offline: "連不到伺服器，請再試一次。" }); assert.deepEqual([off.title, off.note, off.ways, off.retry, off.hint], ["連不上 ZOARÉ", "連不到伺服器，請再試一次。", [], "再試一次", ""]);
   assert.ok(W.loginView({ have: ALL, home: true }).paste); assert.equal(W.loginView({ have: ALL }).paste, "", "不是從主畫面打開的不用貼"); assert.equal(W.loginView({ have: ALL, live: false, home: true }).paste, "");
   assert.match(W.loginView({ have: ALL, live: false }).demo, /示範/); assert.equal(W.loginView({ have: ALL }).demo, "");
@@ -74,13 +75,18 @@ test("設定那幾列：只有 LINE 可以用就不放「登入方式」；沒�
   const ids = (x) => W.settingsRows(x).map((r) => r.id);
   assert.deepEqual(ids({}), ["line", "privacy", "leave", "gone"]); assert.deepEqual(ids({ live: false, have: ALL }), ["ways", "line", "privacy", "gone"]); assert.deepEqual(ids({ have: ALL, notes: 3, install: true }), ["install", "notes", "ways", "line", "privacy", "leave", "gone"]);
   const row = (x, id) => W.settingsRows(x).find((r) => r.id === id); assert.equal(row({ notes: 3, fresh: 2 }, "notes").text, "2 則還沒看"); assert.equal(row({ notes: 3 }, "notes").text, "看過的也在這裡"); assert.equal(row({ ways: ["line", "google"], have: ["line"] }, "ways").text, "LINE、Google");
+  assert.deepEqual([row({}, "gone").text, row({ bye: { at: 1 } }, "gone").text, row({ bye: { at: 1, due: Date.parse("2027-01-09T00:30:00+08:00") } }, "gone").text], ["", "登記了，訂單寄出後刪除", "登記了，1/9 會刪除"]);
   assert.equal(row({ name: "小安" }, "leave").text, "小安"); assert.match(W.leaveSay(["google", "line"]).text, /用 LINE 或 Google 登入/);
 });
 
-test("刪除帳號：有沒完成的訂單就不給按；可以刪的把會不見的列清楚，沒有會員、沒開商城的不嚇他", () => {
-  const no = W.goneSay({ open: ["ZO1", "ZO2"], member: true }); assert.deepEqual([no.ok, no.open, no.yes], [false, ["ZO1", "ZO2"], undefined]); assert.match(no.text, /還有 2 張訂單沒完成/);
-  const plain = W.goneSay({ open: [], member: false, mall: false }); assert.equal(plain.ok, true); assert.equal(plain.gone.length, 1); assert.doesNotMatch(plain.gone.join(), /會員|商城/);
-  const full = W.goneSay({ member: true, mall: true }); assert.match(full.gone.join(), /會員資格.*券/); assert.match(full.gone.join(), /商城/); assert.match(full.sure, /再按一次/); assert.match(W.goneSay({}, false).text, /示範/);
+test("刪除帳號：馬上刪、要等訂單寄出、登記過了，各說各的；會不見的列清楚，沒有會員、沒開商城的不嚇他", () => {
+  const plain = W.goneSay({}); assert.deepEqual([plain.yes, plain.no, plain.undo, plain.later, plain.open], ["刪除帳號", "先不要", undefined, undefined, undefined]); assert.equal(plain.gone.length, 1); assert.doesNotMatch(plain.gone.join(), /會員|商城|訂單/);
+  const full = W.goneSay({ member: true, mall: true, cut: ["ZO1", "ZD2"] }); assert.match(full.gone.join(), /會員資格.*券/); assert.match(full.gone.join(), /商城/); assert.match(full.gone.join(), /還沒付款的訂單 ZO1、ZD2，會直接取消/); assert.match(full.sure, /再按一次/); assert.match(W.goneSay({}, false).text, /示範/);
+  // 付過錢、還沒寄出：先登記，會不見什麼一樣寫清楚
+  const wait = W.goneSay({ open: ["ZO1", "ZO2"], cut: ["ZO3"], member: true }); assert.deepEqual([wait.later, wait.yes, wait.open, wait.undo], [true, "登記刪除", ["ZO1", "ZO2"], undefined]); assert.match(wait.text, /還有 2 張訂單沒完成.*寄出兩個星期後/); assert.match(wait.gone.join(), /ZO3/); assert.match(wait.sure, /確定登記/);
+  // 登記過了：等的時候沒有東西要按，只能反悔；都寄出了，寫哪一天，也可以現在就刪
+  const asked = W.goneSay({ asked: 1, open: ["ZO1"] }); assert.deepEqual([asked.title, asked.yes, asked.undo, asked.no, asked.gone], ["已經登記刪除", undefined, "不刪了", "知道了", undefined]);
+  const due = W.goneSay({ asked: 1, due: Date.parse("2027-01-09T00:30:00+08:00"), mall: true }); assert.match(due.text, /訂單都寄出了，1\/9 會自動刪除/); assert.deepEqual([due.yes, due.undo, due.later], ["現在就刪除", "不刪了", undefined]); assert.match(due.gone.join(), /商城/); assert.match(W.goneSay({ asked: 1 }).text, /兩個星期後會自動刪除/);
 });
 
 test("合在一起：兩邊是誰寫清楚、沒有名字也通；合好了、本來就是同一個、還在搬，各說各的", () => {

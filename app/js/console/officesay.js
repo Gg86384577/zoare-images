@@ -88,7 +88,7 @@ export const ordersNone = (q, demo) => (q ? [`找不到「${q}」`, "換客人�
 /** 訂單的一句話：批發・24 件・後五碼 58213 */
 export function orderLine(o) {
   const what = o.memOnly ? "會員費" : isFee(o) ? "補運費" : `${platName(o.plat)}・${num(o.qty)} 件`;
-  return [what, o.paid5 && ["已回報匯款", "待確認"].includes(o.status) ? `後五碼 ${o.paid5}` : o.pay === "LINE Pay" ? "LINE Pay" : "", /VIP/.test(o.tier) ? "VIP" : ""].filter(Boolean).join("・");
+  return [what, o.paid5 && ["已回報匯款", "待確認"].includes(o.status) ? `後五碼 ${o.paid5}` : o.status === "待付款" && o.pay === "轉帳" ? "轉帳" : "", /VIP/.test(o.tier) ? "VIP" : ""].filter(Boolean).join("・");
 }
 export const orderSub = (o) => `${orderLine(o)}・${rel(ms(o.at))}`;
 /** 一排小圖：最多幾張；more＝還有幾張沒放 */

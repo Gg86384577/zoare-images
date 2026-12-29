@@ -7,10 +7,12 @@ import { formulaText } from "../../../app/js/data/formula.js";
 import { LIMIT, costOf, getFormula, getListing, itemOf, listingOf, measureOf, pausedOf, platformsOf, priceOfListing, seller, setDeadline, setListingPlatforms, setMeasure, setPrice, stockOf } from "../../../app/js/data/seller.js";
 import { hasPack, isLive, shopInfo } from "../../../app/js/data/session.js";
 import { chartOf, fixSize } from "../../../app/js/data/size.js";
+import { sells } from "../../../app/js/data/sells.js";
 import { DAIGOU_SAY, copyFor, dropListing, dropListingSay, ownPriceSay, ownSay, pausedSay, platRows, plusOf, priceSay, promoSay, saidLine, sizeState, stockSay } from "../../../app/js/seller/listing.js";
 import { opOf, roomText, shortWarn, sourceNameOf, stepsOf } from "../../../app/js/seller/kit.js";
 import { MOST, WEAR_NOTE, chartNow, chartOver, dimsSay, headOf, inPlace, placesOf } from "../../../app/js/seller/sizeform.js";
 import { titleParts } from "../../../app/js/shop/parts.js";
+import { titleSize } from "../../../app/js/shop/product.js";
 import { gain, plat, shopRoute, tag, thing } from "./mallkit.js";
 import { sizeBlock } from "./size.js";
 import { link } from "./storefront.js";
@@ -26,7 +28,7 @@ export function listing({ id: want = "", at = "" } = {}) {
   const mine = !!item.own, cost = costOf(item), noCost = mine && !cost, r = priceOfListing(l), f = getFormula(l.formulaId), own = !!l.priceOverride, paused = pausedOf(l), room = stockOf(item), { t, rest } = titleParts(item), s = seller.get();
   const ps = platformsOf(l), p = ps.find((x) => x.id === at) || ps[0], url = link({ id }), copy = p ? copyFor(l, item, p, url.real && !url.warn ? url.url : "") : null, size = sizeState(item), plus = plusOf(id), can = hasPack(), go = shopRoute(item);
   return { gone: false, it: {
-    ...thing(item), title: t, by: [mine ? "自己的商品" : `貨源：${sourceNameOf(item)}`, ...rest], page: pageOf(item), tall: item.line === "women", tag: tag(item), route: go?.name || null, own: mine,
+    ...thing(item), title: t, big: titleSize(t), by: [mine ? "自己的商品" : `貨源：${sourceNameOf(item)}`, ...rest], page: pageOf(item), tall: item.line === "women", tag: tag(item), route: go?.name || null, own: mine,
     price: r.price, gain: gain(r), sub: priceSay(l, { cost, mine }), warn: r.noCost || !r.warn ? null : shortWarn(r.warn),
     paused: paused ? { text: pausedSay(paused), order: paused.orderId || null } : null, room: roomText(room), over: !!room.over, stock: stockSay(room, mine) || null, on: !!l.on,
     ownText: mine ? ownPriceSay(cost) : null, byOwn: own, formula: { id: f.id, op: opOf(f), name: f.name, text: formulaText(f) }, steps: stepsOf(r.steps),
@@ -35,7 +37,7 @@ export function listing({ id: want = "", at = "" } = {}) {
     last: noCost ? "你拿到" : "實拿利潤", rows: platRows(l, noCost).map((x) => ({ plat: { ...plat(x.p), fee: x.fee }, price: nt(x.price), cut: x.cut ? `− ${nt(x.cut)}` : "沒有", keep: x.keep, minus: x.minus, low: x.low })),
     chart: size.wearing ? tableOf(size.it) : null, size: size.wearing ? null : sizeBlock(size.it), none: size.has ? null : size.none, sizeText: size.say, edit: size.edit, measured: size.own,
     deadline: s.deadlineText, deadlineMax: LIMIT.deadline, tabs: ps.map((x) => ({ id: x.id, name: x.name })), at: p?.id || "", copy: copy?.text || "", copyOk: copy ? copy.ok : true, copied: p ? `${p.name}的文案複製好了` : "",
-    promo: mine ? null : { can, live: isLive(), text: promoSay(can, isLive()), store: s.store.name, url: isLive() ? shopInfo().pack || null : null },
+    promo: mine || !sells() ? null : { can, text: promoSay(can, isLive()), store: s.store.name, head: can ? "你可以用" : "還沒開通", open: can ? "打開素材包" : "先看免費試用", soon: "這是預覽，正式上線後打開素材包就能存圖", more: can ? null : "看會員方案", url: isLive() ? shopInfo().pack || null : null },
     said: saidLine(plus), n: plus.reduce((a, x) => a + x.qty, 0), drop: { title: "下架這款？", text: dropListingSay(item, plus, paused), yes: "下架", no: "先不要" },
   } };
 }

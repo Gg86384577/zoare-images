@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { phone } from "./phone.mjs";
+import { kinds } from "./shopwalk.mjs";
 
 const inside = async (o) => { const p = phone(o); await p.boot({}); await p.act("demoLogin", { way: "line" }); await p.boot({}); return p; };
 const cart = (p, line = "jp") => p.view("cart", { line });
@@ -23,6 +24,42 @@ test("加減數量：照一組幾個、不會變成零；拿掉可以復原", as
   await p.act("toastTap", { id: said.id });
   assert.equal(goods(cart(p))[0].qty, 24);
   assert.deepEqual(p.errors(), []);
+  p.off();
+});
+
+test("購物車最下面那顆按鈕：還沒到門檻寫「再挑幾件」、帶他去挑；女裝帶去差一件的那一款；到了才是「去結帳」", async () => {
+  const p = await inside();
+  await p.act("tier", { id: "member" });
+  await p.act("cartAdd", { id: "p031", qty: 6 });
+  let h = cart(p).hero; assert.deepEqual([h.more, h.moreId, h.moreCat, cart(p).ok], ["再挑 15 件", null, "", false]);
+  await p.act("cartAdd", { id: "p079", qty: 24 });
+  h = cart(p).hero; assert.deepEqual([h.more, h.moreId, h.moreCat, cart(p).ok], [null, null, "", true]);
+  // 只有跳樓大拍賣的：帶去跳樓大拍賣那一區，不是全部
+  for (const id of ["p031", "p079"]) await p.act("cartDrop", { id, qty: 99 });
+  await p.act("cartAdd", { id: "p070", qty: 4 });
+  h = cart(p).hero; assert.deepEqual([h.more, h.moreCat], ["再挑 16 件", "clr"]);
+  // 非會員看金額
+  await p.act("tier", { id: "none" }); await p.act("cartDrop", { id: "p070", qty: 4 }); await p.act("cartAdd", { id: "p031", qty: 3 });
+  h = cart(p).hero; assert.match(h.more, /^再挑 NT\$[\d,]+$/); assert.equal(h.need - h.have, Number(h.more.replace(/\D/g, "")));
+  // 女裝每款 2 件：差一件的是哪一款，就去那一頁
+  await p.act("cartAdd", { id: "w02", qty: 1, variant: kinds(p.view("wproduct", { id: "w02" }))[0] });
+  h = cart(p, "women").hero; assert.deepEqual([h.more, h.moreId], ["補到 2 件", "w02"]);
+  assert.deepEqual(p.errors(), []);
+  p.off();
+});
+
+test("只收代購費的：卡片和商品頁都寫明「代購費」，不會被當成商品的價錢；含代買的不寫", async () => {
+  const p = await inside(); await p.act("line", { line: "daigou" });
+  const cards = p.view("browse").items, of = (id) => cards.find((x) => x.id === id);
+  assert.ok(cards.length > 2);
+  assert.equal(of("d02").price.fee, "代購費"); assert.ok(cards.some((x) => x.price.n && !x.price.fee), "已含代買的是真的價錢");
+  assert.equal(p.view("dproduct", { id: "d02" }).fee, "代購費"); assert.equal(p.view("dproduct", { id: "d01" }).fee, null);
+  p.off();
+});
+
+test("會員頁的「幫你算」從 60 件開始，跟網頁版一樣（start 是第幾格，不是幾件）", async () => {
+  const p = await inside(), { calc } = p.view("member");
+  assert.equal(calc.steps[calc.start]?.n, 60); assert.deepEqual([calc.steps[0].n, calc.steps.at(-1).n], [0, 200]);
   p.off();
 });
 
@@ -83,8 +120,7 @@ test("待付款的可以取消；補運費開好單就等他付；選寄法會�
 
 test("女裝同一款不同顏色尺寸分開記；代購照款式記，每人限幾個守得住", async () => {
   const p = await inside();
-  const w = p.view("wproduct", { id: "w03", color: "", size: "", picks: [] }), pick = (i) => p.view("wproduct", { id: "w03", color: w.colors[i].id, size: w.sizes[0].id, picks: [] }).key;
-  for (const i of [0, 1]) await p.act("cartAdd", { id: "w03", qty: 1, variant: pick(i) });
+  for (const variant of kinds(p.view("wproduct", { id: "w03" })).slice(0, 2)) await p.act("cartAdd", { id: "w03", qty: 1, variant });
   assert.equal(goods(cart(p, "women")).length, 2);
   assert.equal(cart(p, "women").ok, true);
   const d = p.view("dproduct", { id: "d02" });
@@ -102,7 +138,7 @@ test("會員：先看只要付多少，放進購物車後價格先用新等級�
   const before = p.view("product", { id: "p046", qty: 1 }).price;
   assert.ok((await p.act("takePlans", { tier: "vip" })).text);
   assert.ok(p.view("product", { id: "p046", qty: 1 }).price < before);
-  assert.equal(p.view("product", { id: "p046", qty: 1 }).planned, true);
+  assert.match(p.view("product", { id: "p046", qty: 1 }).planned, /先用新等級的價格/);
   assert.deepEqual(await p.act("takePlans", { tier: "vip" }), { goCart: true });
   p.off();
 });
@@ -138,4 +174,12 @@ test("關掉再打開：購物車、會員、愛心都還在；重設示範資�
   await r.act("demoLogin", { way: "line" });
   assert.ok(cart(r).empty);
   r.off();
+});
+
+test("還沒買過的新客人：「我的」一樣看得到「看每一組」，湊單進度也寫清楚怎麼算；購物車空的那句不會把「代購」拆成兩行", async () => {
+  const p = phone(); await p.boot({}); await p.act("demoLogin", { way: "google" }); await p.boot({});
+  assert.match(p.view("me").all, /看每一組|還有 \d+ 組/);
+  const m = p.view("pools"); assert.equal(m.mineTitle, "你的單在這幾組"); assert.equal(m.mineSub, "付款後才算進進度；還沒付款的先幫你標出來");
+  assert.ok(p.view("cart").empty.text.includes("代\u2060購"), "「代購」兩個字黏在一起");
+  assert.deepEqual(p.errors(), []); p.off();
 });
