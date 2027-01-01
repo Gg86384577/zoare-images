@@ -78,15 +78,16 @@ function respond(text, asJob = false) {
 const HAS_KEY = /sk-ant-[\w-]{8,}|api\.anthropic\.com\/v1\/claude_code/;
 const KEPT = { on: ["收到 Claude 的鑰匙了", "以後一有事，就馬上叫它來做"], u: ["鑰匙收到了，還差網址", "回到 Claude 那一頁，複製網址那一行，再貼過來"], t: ["網址收到了，還差鑰匙", "回到 Claude 那一頁，複製鑰匙那一行，再貼過來"] };
 function keepsKey(text) {
+  let late = null;
   const at = clockNow(), me = { id: newId(), kind: "me", at, text: "（Claude 的鑰匙）" }, a = { id: newId(), kind: "answer", at, base: me.text, plain: true, title: KEPT.on[0], note: KEPT.on[1] };
   if (LIVE && !deskKey()) Object.assign(a, { title: "先連上後台，才收得到鑰匙", note: "連上之後，再貼一次就好" });
   else if (LIVE) {
     Object.assign(a, { title: "鑰匙正在收", note: "收好會跟你說一聲" });
     const done = ([title, note], ok) => { patchMsg(a.id, { title, note }); toast(title, { icon: ok ? "check" : "alert" }); };
-    keepWake(text).then((w) => done(KEPT[w.on ? "on" : w.need.includes("u") ? "u" : "t"], true), (e) => done(["鑰匙沒有收好", `${e.message} 再貼一次就好`], false));
+    late = keepWake(text).then((w) => done(KEPT[w.on ? "on" : w.need.includes("u") ? "u" : "t"], true), (e) => done(["鑰匙沒有收好", `${e.message} 再貼一次就好`], false));
   }
   saveMsgs([...msgs(), me, a]);
-  return { out: [me, a], got: null, old: [], plan: null, visit: "" };
+  return { out: [me, a], got: null, old: [], plan: null, visit: "", late };      // late＝收好了：畫面上那一則換成結果
 }
 
 /**
