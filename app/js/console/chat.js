@@ -16,6 +16,9 @@ import { chiefName, teamCount } from "../data/crew.js";
 import { viewOf, TASK_STATE, LEVEL, getModule } from "./view.js";
 import { whoText } from "./team.js";
 import { dayTime } from "./modules.js";
+import { LIVE } from "../config.js";
+import { key as deskKey } from "../live/office.js";
+import { keepWake } from "../live/bots.js";
 
 /* ------------------------------------------------------------------ 對話的記憶 */
 
@@ -71,12 +74,29 @@ function respond(text, asJob = false) {
   return { out, got };
 }
 
+/** 貼上來的是 Claude 排程的鑰匙：直接收到伺服器，對話裡只留「鑰匙」兩個字，不當成一件事 */
+const HAS_KEY = /sk-ant-[\w-]{8,}|api\.anthropic\.com\/v1\/claude_code/;
+const KEPT = { on: ["收到 Claude 的鑰匙了", "以後一有事，就馬上叫它來做"], u: ["鑰匙收到了，還差網址", "回到 Claude 那一頁，複製網址那一行，再貼過來"], t: ["網址收到了，還差鑰匙", "回到 Claude 那一頁，複製鑰匙那一行，再貼過來"] };
+function keepsKey(text) {
+  let late = null;
+  const at = clockNow(), me = { id: newId(), kind: "me", at, text: "（Claude 的鑰匙）" }, a = { id: newId(), kind: "answer", at, base: me.text, plain: true, title: KEPT.on[0], note: KEPT.on[1] };
+  if (LIVE && !deskKey()) Object.assign(a, { title: "先連上後台，才收得到鑰匙", note: "連上之後，再貼一次就好" });
+  else if (LIVE) {
+    Object.assign(a, { title: "鑰匙正在收", note: "收好會跟你說一聲" });
+    const done = ([title, note], ok) => { patchMsg(a.id, { title, note }); toast(title, { icon: ok ? "check" : "alert" }); };
+    late = keepWake(text).then((w) => done(KEPT[w.on ? "on" : w.need.includes("u") ? "u" : "t"], true), (e) => done(["鑰匙沒有收好", `${e.message} 再貼一次就好`], false));
+  }
+  saveMsgs([...msgs(), me, a]);
+  return { out: [me, a], got: null, old: [], plan: null, visit: "", late };      // late＝收好了：畫面上那一則換成結果
+}
+
 /**
  * 說一句話：你的話和它的回應都加進對話。
  * job＝它當成問題回答了、你說「這是要交代的事」的那一則：那句話和回答拿掉，重新交代一次。
  * 回傳 { out 新加的訊息（第一則是你的話）, got 這句帶來的全部, old 拿掉的訊息編號, plan 不用你按就開始的那張方案（還沒開始，看過再 begin）, visit 只是叫我打開專案：直接過去 }
  */
 export function talk(text, job = null) {
+  if (HAS_KEY.test(text)) return keepsKey(text);
   const { out, got } = respond(text, !!job), old = job ? [job.me, job.id] : [];
   saveMsgs([...msgs().filter((m) => !old.includes(m.id)), ...out]);
   return { out, got, old, plan: out.find((m) => m.alone) || null, visit: got?.open && out.length === 2 ? got.open : "" };

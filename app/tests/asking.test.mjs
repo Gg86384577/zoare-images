@@ -8,7 +8,8 @@ import * as K from "../js/data/console.js";
 import * as D from "../js/data/dispatch.js";
 import { handOver, takeBack } from "../js/data/handover.js";
 import { understand, readBack, RULE_TIPS } from "../js/data/say.js";
-import { botOf, aiOf, takeDuty, resetCrew } from "../js/data/crew.js";
+import { botOf, aiOf, takeDuty, resetCrew, listBots } from "../js/data/crew.js";
+import { planForBots } from "../js/data/work.js";
 import { toHant } from "../js/core/hant.js";
 
 const ON = Object.fromEntries(D.MODULES.map((m) => [m.id, true])), KINDS = D.ASKS.map((a) => a.id);
@@ -197,6 +198,26 @@ test("以後誰來做：文案給 Claude、客服給別人，馬上換；復原�
   // 換人和要做的事一起說：各做各的
   const both = say("以後文案都給 Claude 寫，把新品發到 IG");
   assert.deepEqual([aiOf("copy").name, both.task.title], ["Claude", "把新品發到 IG"]);
+});
+
+test("以後全部交給一家：名字不變、只換背後的 AI；復原換回來；也能說「換回原本的分工」；只講這件的不算", () => {
+  const ais = () => K.desk.get() && listBots().map((b) => `${b.name}:${b.ai}`).join(), busy = () => new Set(listBots().filter((b) => b.mods.length).map((b) => b.ai)), was = ais(), names = listBots().map((b) => b.name).join();
+  for (const t of ["以後全部都交給 Claude", "以後只用Claude", "只用 Claude 就好", "以後所有工作都由 Claude 處理", "bot 全部換成 Claude"]) {
+    const got = say(t); assert.deepEqual([[...busy()], listBots().map((b) => b.name).join(), got.task], [["claude"], names, null], t);
+    takeBack(got); assert.equal(ais(), was, t);
+  }
+  say("以後全部都交給 Claude"); say("換回原本的分工"); assert.equal(ais(), was);
+  for (const t of ["這件全部給 Claude 做", "不要全部給 Claude", "可以全部給 Claude 嗎"]) assert.equal(takeDuty(t).moves.length, 0, t);
+});
+
+test("搶票、搶購：不代搶、不下單，開賣前 10 分鐘提醒；文案、客人在搶的不算；提醒會放進分配表", () => {
+  K.setSettings({ go: true });
+  const now = K.clockNow(), day = new Date(now + 3 * 864e5), md = `${day.getMonth() + 1}/${day.getDate()}`, at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12).getTime();
+  const got = say(`演唱會 ${md} 中午 12 點搶票，幫我搶兩張 https://tix.example/a`), x = got.task.steps;
+  assert.equal(x.length, 1); assert.equal(x[0].module, "archive"); assert.match(x[0].text, /^提醒你：.*要你自己按.*https:\/\/tix\.example\/a/); assert.ok(!x[0].gate); assert.equal(x[0].notBefore, at - 10 * 6e4);
+  K.confirmPlan(got.task.id);
+  const n = planForBots(now).notes.find((y) => y.id.startsWith(got.task.id)); assert.equal(n.at, at - 10 * 6e4); assert.ok(n.t.includes("tix.example"));
+  for (const t of ["寫一篇搶購文案發到 IG", "客人搶購太快，查一下庫存"]) assert.ok(!/^提醒你/.test(say(t).task?.steps[0]?.text || ""), t);
 });
 
 test("交代完直接開始：關掉之後要先看方案；說了「以後都…」的那一句不用；要用的功能關著的不會自己開始", () => {

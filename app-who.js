@@ -26,6 +26,7 @@
 //   APPLE_APP_IDS      原生 app 的 bundle id，兩個以上用逗號隔開（手機上的 Apple 登入用）
 //   APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_KEY   可以不填。填了，客人刪除帳號時會一起通知 Apple 取消授權
 
+import { addWaiter, isWaiting } from "./app-help.js";
 import { isUid, isLine, WAYS, wayOf, whoNow, uidOf, halfOf, goodHalf, goodKey, seal, unseal, ticketFor, landing, b64url, unb64, STATE_MS, LINE_STATE } from "./who-id.js";
 import { SHOP_BASE, LIFF_ID, loginCode, kickOut, goneCode, verifyToken, appTo, appBack, lineWho, memberInfo, setMembership, orderMfrs, guestCancel, computePools, pushTo } from "./shop.js";
 import { clean, twoMalls, moveMall, dropMall, mallIdOf } from "./app-mall.js";
@@ -501,6 +502,7 @@ async function wipe(env, ctx, deps, me, rec, orders, done = []) {
     await dropCart(env, deps, u);
     await dropApple(env, u);
     const ym = (n) => new Date(Date.now() + 8 * 3600e3 - n * 31 * DAY).toISOString().slice(0, 7);
+    if (isLine(u) && (await isWaiting(env, u))) await addWaiter(env, {}, { uid: u, drop: true }, Date.now());      // 還在等 Claude 回的那一題也拿掉
     await each([...MINE, ...(isLine(u) ? CHAT : [])].map((k) => k + u).concat(uniq([ym(0), ym(1), ym(2)]).map((m) => `sc:${u}:${m}`)), (k) => env.SESSIONS.delete(k));
   }
   if (uids.some(isLine)) await dropNames(env, uids, names);

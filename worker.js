@@ -11,7 +11,7 @@
 //   GOOGLE_CLIENT_ID、APPLE_WEB_ID、APPLE_APP_IDS（Text）；APPLE_TEAM_ID、APPLE_KEY_ID、APPLE_KEY（Secret，可不填）
 // 可選：綁定一個 KV namespace，名稱叫 SESSIONS（記住對話與「真人客服」狀態）
 
-import { handleAdmin, adminLink } from "./admin.js";
+import { buildData, handleAdmin, adminLink } from "./admin.js";
 import { handleWomen } from "./women.js";
 import { handleDaigou, daigouAdminLink } from "./daigou.js";
 import { serveApp, handleAppApi } from "./app-live.js";
@@ -22,14 +22,15 @@ import { handleWishApi } from "./app-wish.js";
 import { handleWho, runGoodbyes } from "./app-who.js";
 import { handleReview, reviewRoom } from "./app-review.js";
 import { holdPush, GONE } from "./app-inbox.js";
-import { handleBots } from "./app-bots.js";
+import { handleBots, askClaude, botsTick } from "./app-bots.js";
+import { bossSays, isWaiting } from "./app-help.js";
 import { getMany } from "./kv-read.js";
-import { scrub, pubBrand } from "./mask.js";
+import { scrub, pubBrand, mentionsVendor } from "./mask.js";
 import { ensureKey, openLock, putBack, hasFields, lockKey, PRICE, usePrice } from "./catalog-lock.js";
 import { wayOf, WAYS } from "./who-id.js";
 import { menuLinks, menuVersion, menuSwitch } from "./line-menu.js";
 import { isManager, managerCommand } from "./line-manager.js";
-import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag } from "./line-guard.js";
+import { AI_SCOPE, routeText, fillFaq, screenReply, gateAiOutput, pricesFromItems, RULE_PRICES, SAFE_FALLBACK, ASK_TYPE_REPLY, TYPE_QUICK_REPLY, parseTypeChoice, explicitType, faqReplyForType, needsCustomerType, sanitizeHistory, historyAssistantText, zoneTag, ntAmounts } from "./line-guard.js";
 import { SHOP_BASE, COMMUNITY_URL, getPools, mfrOf, mfrLink, buyLink, runPoolReminders, introVideoMsg, earlyShipReply, customerShipReply, computePools, runCartReminders, couponText, linkAlts, newPicks, hotPicks, handleShop, shopLink, shopOwnerCommand, handlePayment, customerOrders, customerOrderDetail, newsReply, catalogMenu, verifyPaymentImage, productCards, keywordBrowse, membershipCards, packReply, packId, welcomeMessages, memExpiry, catsOf, allOrders, CAT_NAMES, setMembership, memberInfo, parsePeriod, fmtDay, shipLabel, dlLabel } from "./shop.js";
 const SHOP = "{訂購連結}"; // 已不使用樂賣，回覆時自動換成客人的專屬訂購網址
 const VIP = "{會員連結}";
@@ -599,6 +600,7 @@ async function setHold(env, uid, days) {
   await env.SESSIONS.put("h:" + uid, "hold:" + until, { expirationTtl: Math.max(60, Math.ceil(days * 86400)) });
   return until;
 }
+const MY_ORDER = /訂單|我的(?:貨|包裹|東西)|出貨|寄出|寄了|到了沒|到貨|什麼時候(?:到|寄|會到|可以拿)|多久(?:到|會到)|付款|付了|匯了|湊(?:滿|單|到)|物流|單號/;
 const holdText = (until) => new Date(until + 8 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
 
 
@@ -624,6 +626,28 @@ async function notifyOwner(env, uid, lastText) {
       text: `🔔 有客人要轉真人\n客人：${name}\n最後訊息：${(lastText || "").slice(0, 200)}\n\n機器人已暫停回覆這位客人，客人 15 分鐘沒訊息後才會恢復。` }] });
   } catch (e) { console.log("notify failed", e); }
 }
+
+/** 機器人答不出來的：Claude 接得到就排給它、馬上叫它（app-bots.js），接不到才照原本的通知老闆 */
+async function callHelp(env, uid, text) {
+  if (env.SESSIONS && uid && (await askClaude(env, { uid, name: await displayName(env, uid), text }))) return;
+  return notifyOwner(env, uid, text);
+}
+/** 客人自己的訂單：Claude 和自動回覆都看這一份。哪一家出的貨只寫「第 1 組」，不寫名字。一張都沒有是空字串 */
+async function ordersOf(env, uid) {
+  try { const t = await customerOrders(env, uid, ""); return t.includes("📦") ? t.slice(t.indexOf("📦")).split("\n\n要看完整明細")[0].replace(/(📦[^\n]*\n)([^📦]*)/gu, (all, top, rest) => { let n = 0; return top + rest.replace(/^(\s*・)[^：\n]+：/gm, (x, dot) => `${dot}第 ${++n} 組：`); }).split("\n").map((l) => (mentionsVendor(l) ? scrub(l) : l)).join("\n") : ""; } catch (e) { console.log("orders of", String(e).slice(0, 120)); return ""; }
+}
+/** 傳給老闆本人。quick＝下面的按鈕｜quiet＝不出聲音 */
+async function notifyBoss(env, text, { quick = [], quiet = false } = {}) {
+  try {
+    const owner = env.SESSIONS && (await env.SESSIONS.get("owner"));
+    if (!owner) return;
+    const r = await lineApi(env, "/v2/bot/message/push", { to: owner, ...(quiet ? { notificationDisabled: true } : {}), messages: [{ type: "text", text: String(text).slice(0, 4900), ...(quick.length ? { quickReply: { items: quick.map(([label, t]) => ({ type: "action", action: { type: "message", label, text: t } })) } } : {}) }] });
+    if (!r.ok) console.log("notify boss", r.status);
+  } catch (e) { console.log("notify boss", String(e).slice(0, 160)); }
+}
+/** app-bots.js、app-help.js 要用的 */
+const helpDeps = { lineApi, loadCatalog, search, itemLine, getSession, saveSession, inHandoff, notifyOwner, ordersOf, buildData, notify: notifyBoss,
+  threadsPost: (env, text, images) => postThreadsCarousel(env, text, images), threadsReply: (env, sid, text) => threadsReplySend(env, sid, text) };
 
 // 記住客人的 LINE 名稱 → userId，讓老闆可以用名字下指令
 async function rememberName(env, uid) {
@@ -964,6 +988,8 @@ async function handleEvent(env, ev) {
     }
     const ht = text.trim().match(/^#?(?:海巡測試|threads測試|Threads測試)\s*(.*)$/i);
     if (ht) return reply(env, ev.replyToken, [{ type: "text", text: await threadsTest(env, ht[1] || "三麗鷗") }]);
+    const hs = await bossSays(env, helpDeps, text);
+    if (hs) return reply(env, ev.replyToken, [{ type: "text", text: hs }]);
     const r = await ownerCommand(env, text);
     if (r) return reply(env, ev.replyToken, (Array.isArray(r) ? r : [r]).map((x) => ({ type: "text", text: x })));
   }
@@ -1183,7 +1209,7 @@ async function handleEvent(env, ev) {
       const screened = screenReply(body, { allowedPrices: RULE_PRICES });
       const say = screened.ok ? body : SAFE_FALLBACK;
       if (routed.handoff || !screened.ok) {
-        await notifyOwner(env, uid, text);
+        await (routed.intent === "human" ? notifyOwner : callHelp)(env, uid, text);
         await setHandoff(env, uid, routed.intent === "human" ? "1" : "auto");
       }
       return reply(env, ev.replyToken, [{ type: "text", text: say }], uid);
@@ -1265,8 +1291,11 @@ async function handleEvent(env, ev) {
 
     const typeNote = customerType === "daigou" ? "【客人類型】這位客人已確認是「代購」客人：請依代購流程與代購運費回答（國際運費每公斤 NT$300，未滿 1 公斤以 1 公斤計；總重未滿 5 公斤每公斤另加 NT$100；國內 7-11 賣貨便 NT$38），不要套用批發的運費、運費券、會員或起批規則。\n"
       : customerType === "wholesale" ? "【客人類型】這位客人已確認是「批發」客人：請依批發規則回答。\n" : "";
+    // 問到自己的訂單、出貨、付款：把他的訂單一起給它看，當下就答得出來，不用轉給人
+    const mine = uid && env.SESSIONS && !isOwnerUser && MY_ORDER.test(earlierText + text) ? await ordersOf(env, uid) : "";
+    const orderNote = mine ? `【這位客人自己的訂單】客人問的是自己的訂單、付款、什麼時候到，就照下面回答，不用加 #HANDOFF；沒有寫的不要猜，也不要說確定哪一天到。要改單、取消、退款才加 #HANDOFF。\n${mine}\n` : "";
     const zoneNote = zone ? `【從哪一區問的】客人是在 app 的「${zone.label}」區按「用 LINE 問」傳來的。\n` : "";
-    const messages = [...sanitizeHistory(session.history), { role: "user", content: typeof userContent === "string" ? typeNote + zoneNote + userContent : [{ type: "text", text: (typeNote + zoneNote).trim() || "請看照片" }, ...userContent] }];
+    const messages = [...sanitizeHistory(session.history), { role: "user", content: typeof userContent === "string" ? typeNote + zoneNote + orderNote + userContent : [{ type: "text", text: (typeNote + zoneNote + orderNote).trim() || "請看照片" }, ...userContent] }];
     // AI 關閉時：照片只有「品番/JAN 直接對到目錄」才自動跳商品卡，其他都留給真人回
     if (!AI_CHAT && !hits.length) return;
     const out = AI_CHAT ? parseJson(await claude(env, RULES.replaceAll("{客人名稱}", name), messages, 2500, undefined, 0)) : { reply: "", show: [] };
@@ -1279,17 +1308,18 @@ async function handleEvent(env, ev) {
     // 照片上的品番已經對到目錄 → 一定要跳卡片，不轉真人
     if (hits.length) { out.handoff = false; out.show = hits.map((_, i) => i + 1); if (!out.reply) out.reply = "幫您查到照片上的商品了👇"; } // 照片上的商品全部列出
     const allowedPrices = pricesFromItems(cands);
+    for (const n of ntAmounts(mine)) allowedPrices.add(n);      // 他自己訂單上的金額
     const userTurn = (earlierText ? earlierText + "\n" : "") + (img ? "（傳了照片：" + query + "）" + (msg.type === "text" ? text : "") : text);
     const gated = gateAiOutput({ reply: out.reply || "", handoff: !!out.handoff, allowedPrices });
     if (uid && (await inHandoff(env, uid))) return; // 回覆前再確認一次：已轉真人就不插話
-    if (gated.action !== "send" && uid && (await inAutoHandoff(env, uid))) { await setHandoff(env, uid, "auto"); return; } // 已經轉給老闆了，不重複說「請專人回覆」
+    if (gated.action !== "send" && uid && (await inAutoHandoff(env, uid))) { if (await isWaiting(env, uid)) await callHelp(env, uid, userTurn); await setHandoff(env, uid, "auto"); return; } // 已經轉出去了，不重複說「請專人回覆」；Claude 還沒回的，接在後面給它看
     if (gated.action !== "send") {
       await reply(env, ev.replyToken, [{ type: "text", text: gated.text }], uid);
       session.history.push({ role: "user", content: userTurn });
       session.history.push({ role: "assistant", content: gated.action === "handoff" ? "（已轉給專人）" : "（紅線攔截，已轉老闆）" });
       await saveSession(env, uid, session);
       await setHandoff(env, uid, "auto");
-      await notifyOwner(env, uid, img ? "（傳了一張照片）" : text);
+      await callHelp(env, uid, img ? `（傳了照片：${query}）${msg.type === "text" ? text : ""}` : userTurn);
       return;
     }
     const shown = (out.show || []).map((n) => cands[n - 1]).filter((it) => it && it.img).slice(0, hits.length ? MAX_CARDS : 10);
@@ -1313,7 +1343,7 @@ async function handleEvent(env, ev) {
       session.history.push({ role: "assistant", content: "（紅線攔截，已轉老闆）" });
       await saveSession(env, uid, session);
       await setHandoff(env, uid, "auto");
-      await notifyOwner(env, uid, img ? "（傳了一張照片）" : text);
+      await callHelp(env, uid, img ? `（傳了照片：${query}）${msg.type === "text" ? text : ""}` : userTurn);
       return;
     }
     // 有商品卡片時只傳卡片，不附文字；沒有卡片才傳文字報價
@@ -1344,7 +1374,7 @@ async function handleEvent(env, ev) {
     try {
       if (env.SESSIONS) await env.SESSIONS.put("aierr", new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16) + " " + (uid ? uid.slice(0, 8) : "") + " 「" + String(text || (msg && msg.type) || "").slice(0, 60) + "」 " + em.replace(/(sk-|Bearer\s+)[A-Za-z0-9_\-]+/g, "$1***").slice(0, 600), { expirationTtl: 7 * 86400 });
     } catch (e2) {}
-    try { if (uid) { await notifyOwner(env, uid, "（自動回覆出錯，已轉專人）" + (text || "")); await setHandoff(env, uid, "auto"); } } catch (e3) {}
+    try { if (uid) { await callHelp(env, uid, "（自動回覆出錯）" + (text || (msg && msg.type === "image" ? "傳了一張照片" : ""))); await setHandoff(env, uid, "auto"); } } catch (e3) {}
     await reply(env, ev.replyToken, [{ type: "text", text: "不好意思 這個我請專人來幫您確認 請稍等一下～" }], uid);
   }
 }
@@ -2461,6 +2491,7 @@ async function forwardToCustomerService(env, events) {
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runFollowups(env));
+    if (env.SESSIONS) ctx.waitUntil(botsTick(env, helpDeps).catch((e) => console.log("bots tick", String((e && e.stack) || e).slice(0, 300))));
     ctx.waitUntil((async () => {
       if (!env.SESSIONS) return;
       const tw = new Date(Date.now() + 8 * 3600e3), today = tw.toISOString().slice(0, 10);
@@ -2530,7 +2561,7 @@ export default {
       const k = env.SESSIONS ? await lockKey(env) : null; if (!k) return Response.json({ ok: false }, { status: 503 });
       const L = await loadCatalog(env); return Response.json({ ok: true, ...k, all: L.length, open: L.filter((it) => it.c0 != null).length, plain: LOCK_PLAIN }, { headers: { "cache-control": "no-store" } });
     }
-    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude, plain: () => LOCK_PLAIN }));
+    if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return finish(handleAdmin(request, env, ctx, { lineApi, loadCatalog, isExpired, claude, plain: () => LOCK_PLAIN, later: (p) => ctx?.waitUntil?.(p) }));
     // 公開推廣連結：/go?q=小丸子 → 打開 LINE 官方帳號聊天室並帶入關鍵字，客人按送出就收到商品卡片（含個人下單按鈕）
     // 介紹影片（LINE 影片訊息要 https＋正確的 content-type）
     if (url.pathname === "/xfer") {
@@ -2571,7 +2602,7 @@ export default {
     // 新版 app：/app/ 客人的商城、/desk/ 老闆的調度台（檔案在 app/，要接的資料在 app-live.js）
     if (/^\/(app|desk)(\/|$)/.test(url.pathname)) return serveApp(request, env);
     // QBI bot：Claude、ChatGPT、Grok、Muse 來領工作的網址（一家一個，網址就是鑰匙）
-    if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url));
+    if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url, helpDeps));
     // 連接器會先來這裡找「要不要登入」：沒有就要老實說沒有（回了別的東西，它會以為要登入、接不起來）
     if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
     // App Store 審查用的帳號：他做的事都放在另外一區，動不到真的訂單、不傳 LINE（app-review.js）。一般客人 room 一定是 null，照原本的走

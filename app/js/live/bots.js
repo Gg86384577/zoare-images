@@ -95,6 +95,14 @@ export async function address(ai, { fresh = false, off = false } = {}) {
   return a.urls || {};
 }
 
+/** Claude 排程的網址、鑰匙：收好之後，一有事伺服器就馬上叫它。回傳 { on 兩樣都有了, need 還缺的 } */
+export async function keepWake(text) {
+  const a = await send({ method: "PUT", body: { wake: text } });
+  await take(a);
+  if (a.wake?.on) sync({ look: false });
+  return a.wake || { on: false, need: [] };
+}
+
 /** 打開調度台的時候叫一次 */
 export function start() {
   if (wired) return;

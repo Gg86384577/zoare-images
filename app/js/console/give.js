@@ -539,7 +539,7 @@ export default function GiveScreen({ params }) {
     const text = toHant(raw ?? input.value).trim().slice(0, 300);
     if (thinking) return;
     if (!text) { shake(composer); return; }
-    const { out, got, old, plan, visit } = talk(text, job);
+    const { out, got, old, plan, visit, late } = talk(text, job);
     for (const id of old) list?.querySelector(`[data-msg="${id}"]`)?.remove();
     if (!job) { typed = ""; input.value = ""; grow(); }
     if (!list) { list = ChatList(out[0].at); mount(host, [ChatMast(), list]); }
@@ -562,6 +562,7 @@ export default function GiveScreen({ params }) {
       thinking = false;
       updateSend();
       reveal(me);
+      late?.then(() => { const m = msgs().find((x) => x.id === out[1].id), n = list?.querySelector(`[data-msg="${out[1].id}"]`); if (m && n) n.replaceWith(nodeOf(m, false)); });
       if (went) later(() => leave(plan, cards[out.indexOf(plan) - 1], went, got, out.filter((m) => ["skill", "change", "note"].includes(m.kind))), look());
       if (visit) later(() => { if (nav.route === "give") nav.push("project", { id: visit }); }, 260);
     }, reduced() ? 150 : visit ? 300 : 1200);

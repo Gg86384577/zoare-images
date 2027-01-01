@@ -157,6 +157,8 @@ function dailyJob(s, r, now) {
   });
 }
 
+/** 時間到要提醒你的：手機沒打開的時候，伺服器用 LINE 傳。固定排程的先放接下來七天 */
+const notesFor = (s, open, now) => [...open.map((task) => ({ task, at: 0 })), ...aheadOf(s, now)].flatMap(({ task, at }) => task.steps.filter((x) => x.state !== "done" && /^提醒你：/.test(x.text || "")).map((x) => ({ id: `${task.id}/${x.id}`, at: Math.max(at, x.notBefore || 0), t: cut(noSecret(x.text.slice(4)), 600) }))).filter((x) => x.at > now).sort((a, b) => a.at - b.at).slice(0, 60);
 /** 現在的分配表（app-bots.js 的 tidy 照這個樣子讀）。rev、dev 放上去的時候才填 */
 export function planForBots(now = clockNow()) {
   const s = desk.get(), open = s.tasks.filter((t) => !["draft", "cancelled", "paused", "done"].includes(t.state)).sort(byTurn);
@@ -174,6 +176,7 @@ export function planForBots(now = clockNow()) {
     v: 1, fix: fixesItself(), window: s.settings.window, ais: Object.fromEntries(listAis().map((a) => [a.id, { n: a.name, mods: listBots(a.id).flatMap((b) => b.mods) }])),
     know: Object.fromEntries([...need].map((id) => [id, knowOf(id)]).filter(([, x]) => x.length)),
     bots: listBots().filter((b) => codeOf(b)).map((b) => tight({ id: b.id, ref: codeOf(b), name: b.name, ai: b.ai, mods: b.mods, also: b.also })), jobs: jobs.slice(0, JOBS), daily: rows,
+    notes: notesFor(s, open, now),
   };
 }
 
@@ -187,7 +190,7 @@ function mark(x) {
 }
 /** 每一件一個記號。前面的成果、輪到第幾站、上次什麼時候做的，伺服器自己就算得出來，不算在裡面 */
 export function marksOf(plan) {
-  const out = { "@": mark([plan.fix, plan.window, plan.ais, plan.know, plan.bots]) };
+  const out = { "@": mark([plan.fix, plan.window, plan.ais, plan.know, plan.bots]), ...(plan.notes?.length ? { "~": mark(plan.notes) } : {}) };
   for (const { prev, pre, after, since, end, ...j } of plan.jobs) out[j.id] = mark(j);
   for (const { last, got, asks, ...r } of plan.daily) out[`${r.id}@`] = mark(r);
   return out;
@@ -291,6 +294,18 @@ export function applyWork(a, now = clockNow()) {
       if (!t || ["draft", "cancelled", "done"].includes(t.state)) continue;
       const map = new Map(list), steps = t.steps.map((x) => (map.has(x.id) ? heard(s, t, x, map.get(x.id), kit) : x));
       if (steps.some((x, i) => x !== t.steps[i])) s = { ...s, tasks: s.tasks.map((u) => (u.id === id ? { ...u, steps } : u)) };
+    }
+    // 調度員（Claude）換了人做的：還沒開始的那幾站，樹狀圖上先換成那一家；改回來、老闆自己改了，就照原本的
+    const led = new Map((a.lead || []).map((x) => [x.id, x.ai]));
+    for (const t of s.tasks) {
+      if (["draft", "cancelled", "done"].includes(t.state)) continue;
+      const steps = t.steps.map((x) => {
+        const ai = led.get(`${t.id}/${x.id}`);
+        if (x.state !== "todo" || x.pick || (x.led || "") === (ai || "")) return x;
+        const { led: was, ...y } = x;
+        return ai && getAi(ai) ? { ...y, bot: runner(x, { ai }), led: ai } : { ...y, bot: undefined };
+      });
+      if (steps.some((x, i) => x !== t.steps[i])) s = { ...s, tasks: s.tasks.map((u) => (u.id === t.id ? { ...u, steps } : u)) };
     }
     // 二、每天自動做的：做了幾次、最近那一次做了什麼、現在有沒有人在做
     for (const w of a.rows || []) {

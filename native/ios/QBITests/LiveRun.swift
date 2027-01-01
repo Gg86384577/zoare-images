@@ -130,12 +130,18 @@ import XCTest
         pause(1); snap("\(mark)-order")
         return true
     }
+    /// 三區那一排整個露出來了嗎。只滑下去一點點的時候，它有一半壓在搜尋列下面：系統說按得到，正中間按下去卻是搜尋列
+    private func bare(_ b: XCUIElement) -> Bool {
+        guard b.isHittable, let f = at(b) else { return false }
+        guard button("篩選").exists, let top = at(button("篩選")) else { return true }
+        return f.midY > top.maxY
+    }
     /// 在逛逛換到哪一區。上次滑到下面的話，三區那一排在畫面外面：跟平常人一樣，再按一次「逛逛」回到最上面
     private func zone(_ name: String) -> Bool {
         let b = button(name)
-        if !(b.waitForExistence(timeout: 4) && b.isHittable) {
+        if !(b.waitForExistence(timeout: 4) && bare(b)) {
             say("「\(name)」在畫面外面，再按一次「逛逛」"); tab("逛逛"); pause(1.2)
-            if !button(name).isHittable { return lost("在逛逛往下滑過，再按一次「逛逛」，沒有回到最上面") }
+            if !bare(button(name)) { return lost("在逛逛往下滑過，再按一次「逛逛」，沒有回到最上面") }
         }
         return tap(name)
     }
