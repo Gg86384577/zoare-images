@@ -632,9 +632,9 @@ async function callHelp(env, uid, text) {
   if (env.SESSIONS && uid && (await askClaude(env, { uid, name: await displayName(env, uid), text }))) return;
   return notifyOwner(env, uid, text);
 }
-/** 客人自己的訂單：Claude 和自動回覆都看這一份。一張都沒有是空字串 */
+/** 客人自己的訂單：Claude 和自動回覆都看這一份。哪一家出的貨只寫「第 1 組」，不寫名字。一張都沒有是空字串 */
 async function ordersOf(env, uid) {
-  try { const t = await customerOrders(env, uid, ""); return t.includes("📦") ? t.slice(t.indexOf("📦")).split("\n\n要看完整明細")[0].split("\n").map((l) => (mentionsVendor(l) ? scrub(l) : l)).join("\n") : ""; } catch (e) { console.log("orders of", String(e).slice(0, 120)); return ""; }
+  try { const t = await customerOrders(env, uid, ""); return t.includes("📦") ? t.slice(t.indexOf("📦")).split("\n\n要看完整明細")[0].replace(/(📦[^\n]*\n)([^📦]*)/gu, (all, top, rest) => { let n = 0; return top + rest.replace(/^(\s*・)[^：\n]+：/gm, (x, dot) => `${dot}第 ${++n} 組：`); }).split("\n").map((l) => (mentionsVendor(l) ? scrub(l) : l)).join("\n") : ""; } catch (e) { console.log("orders of", String(e).slice(0, 120)); return ""; }
 }
 /** 傳給老闆本人。quick＝下面的按鈕｜quiet＝不出聲音 */
 async function notifyBoss(env, text, { quick = [], quiet = false } = {}) {

@@ -6,7 +6,7 @@ import { HELP, bossSays } from "./app-help.js";
 import { WAKE, keyIn } from "./app-wake.js";
 import { tallyReset } from "./app-tally.js";
 import { adminLink } from "./admin.js";
-import worker from "./worker.js";
+import worker, { handleEvent } from "./worker.js";
 
 const OWNER = "U" + "c".repeat(32), GUEST = "U" + "a".repeat(32), TWO = "U" + "b".repeat(32), MIN = 60e3, NOON = Date.UTC(2027, 0, 1, 4), NIGHT = Date.UTC(2027, 0, 1, 17);
 const KEY = `https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFGHJK/fire\nsk-ant-oat01-${"x".repeat(40)}`;
@@ -118,4 +118,36 @@ test("發 Threads：要真的是發文的工作、同意過的；同一件只發
   has(await s.call("shop_do", { what: "threads_post", job: id, text: "新品來了" }), /老闆看過/);
   botsReset(); const t = await setup({ daily: [], jobs: [job("t1/s1", { m: "copy" })] }), j = codeIn(await t.call("next_work")); has(await t.call("shop_do", { what: "threads_post", job: j, text: "新品來了" }), /不是發文/);
   has(await t.call("shop_do", { what: "reply", job: j, to: "abcdef", text: "hi" }), /不是回客人/);
+});
+test("發 Threads 成功：真的送出去一次，再叫一次就擋；再開一輪也擋", async () => {
+  const s = await setup({ daily: [], jobs: [job("t1/s1", { m: "post", out: true, free: true })] }), id = codeIn(await s.call("next_work")), posts = [], was = globalThis.fetch;
+  s.m.set("thr:tok", JSON.stringify({ tok: "x" }));
+  globalThis.fetch = async (u, init) => { const url = String(u?.url || u); if (!url.includes("graph.threads.net")) return was(u, init); posts.push(url); return Response.json({ id: "p1" }); };
+  const b = setTimeout; globalThis.setTimeout = (f, ms, ...a) => b(f, 0, ...a);
+  try {
+    has(await s.call("shop_do", { what: "threads_post", job: id, text: "新品來了" }), /✅/); const n = posts.length; assert.ok(n >= 2);
+    has(await s.call("shop_do", { what: "threads_post", job: id, text: "新品來了" }), /已經發過/); botsReset();
+    has(await s.call("shop_do", { what: "threads_post", job: id, text: "新品來了" }), /已經發過/); assert.equal(posts.length, n);
+  } finally { globalThis.setTimeout = b; }
+});
+
+/* 從客人傳 LINE 進來開始，整段走一次 */
+const MODEL = (said, seen) => { const was = globalThis.fetch; globalThis.fetch = async (u, init) => { const url = String(u?.url || u); if (url.includes("/v1/messages")) { seen.push(JSON.parse(init.body)); return Response.json({ content: [{ type: "text", text: said }] }); } if (url.includes("/message/reply")) { pushes.push({ to: "reply", messages: JSON.parse(init.body).messages }); return Response.json({ sentMessages: [] }); } return was(u, init); }; };
+const chat = async (env, text, uid = GUEST) => { const b = setTimeout; globalThis.setTimeout = (f, ms, ...a) => b(f, 0, ...a); try { await handleEvent(env, { type: "message", replyToken: "r", source: { type: "user", userId: uid }, message: { type: "text", id: "m" + Math.random(), text } }); } finally { globalThis.setTimeout = b; } };
+test("客人傳來機器人答不出來的：當下叫醒 Claude，不再吵老闆；Claude 回完，客人收到", async () => {
+  const s = await setup(), seen = []; Object.assign(s.env, { ANTHROPIC_API_KEY: "k", CATALOG_URL: "https://x.test/catalog.json" }); MODEL("我請專人確認一下喔\n#HANDOFF", seen); fires.length = 0; s.m.set("ct:" + GUEST, "wholesale");
+  await chat(s.env, "請問你們可以幫忙包裝成禮盒嗎");
+  assert.equal(fires.length, 1); assert.ok(!String(fires[0].body).includes("禮盒"), "客人說的話不會放進叫醒的那一通"); assert.ok(s.cs()[GUEST]); assert.equal(toBoss().length, 0);
+  const t = await s.call("next_work"); has(t, /1 位客人/); has(await s.call("shop_look", { what: "customers" }), /禮盒/);
+  await s.call("shop_do", { what: "reply", job: codeIn(t), to: s.cs()[GUEST].c, text: "可以喔，下單時在備註寫「禮盒」就好" });
+  assert.match(pushes.filter((p) => p.to === GUEST).at(-1).messages[0].text, /禮盒/); assert.ok(!s.cs()[GUEST]);
+});
+test("客人問自己的訂單：機器人看得到他自己的進度，看不到電話、地址、廠商；別人的訂單不會出現", async () => {
+  const s = await setup(), seen = []; Object.assign(s.env, { ANTHROPIC_API_KEY: "k", CATALOG_URL: "https://x.test/catalog.json" }); MODEL("幫您看到了，正在湊單中", seen);
+  const o = (id, uid) => ({ id, uid, name: "小安", at: "2026-12-30 12:00", ts: NOON - 864e5, qty: 3, total: 960, status: "待付款", tier: "normal", notes: [], form: { pay: "LINE Pay", phone: "0912000111", name: "王小明", store: "測試門市" }, lines: [{ c: "1", n: "杯子", b: "測試", m: "丸眞株式会社", q: 3, sub: 960 }] });
+  for (const [id, u] of [["ZW1", GUEST], ["ZW2", TWO]]) { s.m.set("o:" + id, JSON.stringify(o(id, u))); s.m.set("ou:" + u, JSON.stringify([id])); }
+  s.m.set("ct:" + GUEST, "wholesale");
+  await chat(s.env, "我的訂單什麼時候會寄出呀想知道一下");
+  const all = JSON.stringify(seen.map((x) => x.messages));
+  assert.ok(seen.length, "有問到模型"); assert.match(all, /ZW1/); assert.match(all, /第 1 組：付款後開始湊單/); assert.doesNotMatch(all, /ZW2|0912000111|測試門市|王小明|丸眞/);
 });
