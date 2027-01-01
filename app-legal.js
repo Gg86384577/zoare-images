@@ -9,7 +9,7 @@ import { INBOX } from "./app-inbox.js";
 import { BAG } from "./app-bag.js";
 
 export const LEGAL = {
-  at: "2026-12-26",
+  at: "2027-01-01",
   /** 保存幾天。左邊是資料庫裡的哪一種（給測試對） */
   days: { order: 180, daigou: 400, cart: 30, tier: 7, wishPic: 180, mall: 120, mallOrder: 60, note: INBOX.days, name: 400, talk: 1, asked: 90, tags: 180, move: BAG.days, job: 45, row: 7 },
   /** 收到要求之後，幾天內處理 */
