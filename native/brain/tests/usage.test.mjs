@@ -12,7 +12,9 @@ const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 test("每一個月：佔比加起來剛好 100、件數對得上、圖和數字版一樣；頭尾的月份不能再往前往後", async () => {
   const p = await open(); let u = p.view("usage"), n = 0; assert.equal(u.head.after, "", "這個月就是最後一個月");
   for (;;) {
-    n++; const col = u.trend.cols.find((c) => c.id === u.key), row = u.trend.rows.find((r) => r.id === u.key); assert.equal(sum(u.share.rows.map((r) => r.pct)), 100); assert.equal(sum(u.share.rows.map((r) => r.n)), Number(u.share.nums[0].n.replace(/,/g, "")));
+    n++;
+    if (!u.share) { assert.equal(n, 1, "只有月初那一兩天、這個月還沒有兩家開始做，才沒有佔比"); u = p.view("usage", { month: u.head.before }); continue; }
+    const col = u.trend.cols.find((c) => c.id === u.key), row = u.trend.rows.find((r) => r.id === u.key); assert.equal(sum(u.share.rows.map((r) => r.pct)), 100); assert.equal(sum(u.share.rows.map((r) => r.n)), Number(u.share.nums[0].n.replace(/,/g, "")));
     assert.equal(col.n, row.sum); assert.equal(col.n, u.share.nums[0].n); assert.equal(sum(row.list.map((x) => Number(x.replace(/,/g, "")))), Number(row.sum.replace(/,/g, ""))); assert.ok(u.trend.cols.every((c) => c.h + c.ghost <= 100.01)); assert.equal(u.trend.ticks.at(-1).y, 100);
     assert.deepEqual(u.bots.rows.map((b) => b.no), u.bots.rows.map((_, i) => i + 1)); assert.equal(u.bots.rows[0].pct, 100); if (!u.head.before) break; u = p.view("usage", { month: u.head.before });
   }
@@ -37,5 +39,5 @@ test("填官方用量：填錯說哪一格、什麼都不存；填對馬上換�
   assert.equal((await save("muse", { fee: "700" })).why, ""); assert.match(one("muse").fee.text, /^月費 NT\$700$/); assert.equal(one("muse").demo, "示範", "只改月費，用量還是示範的"); over(p);
 });
 test("示範數字收起來：只留數到的和你填的，再放回來", async () => {
-  const p = await open(), b = () => p.view("usage").note.btn; assert.ok(b().on); await p.act("demoShow", { on: false }); await p.act("demoShow", { on: false }); assert.ok(!b().on); assert.ok(p.view("usage").ais.list.every((a) => a.used === null && a.fill)); await p.act("demoShow", { on: true }); assert.ok(b().on && p.view("usage").share); over(p);
+  const p = await open(), b = () => p.view("usage").note.btn, had = !!p.view("usage").share; assert.ok(b().on); await p.act("demoShow", { on: false }); await p.act("demoShow", { on: false }); assert.ok(!b().on); assert.ok(p.view("usage").ais.list.every((a) => a.used === null && a.fill)); await p.act("demoShow", { on: true }); assert.ok(b().on); assert.equal(!!p.view("usage").share, had); over(p);
 });
