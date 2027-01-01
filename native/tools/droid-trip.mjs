@@ -82,9 +82,13 @@ const open = () => { start(); sh(`am start -n ${MAIN}`); }, shut = () => { sh(`a
 const until = (what, ok, secs = 12) => { const end = Date.now() + secs * 1000; while (!ok()) { if (Date.now() > end) throw new Error(`${what}（等了 ${secs} 秒）。最上面是 ${top()}`); sleep(300); } };
 /** 手機的瀏覽器打開登入的網頁，按下去，回到 app。no＝打開了又自己關掉 */
 function google({ name = "", no = false } = {}) {
-  tap("使用 Google 登入"); until("沒有打開瀏覽器", () => !top().startsWith(APP), 20); say(`   登入的畫面是 ${top()}`); sleep(no ? 2500 : 4500); if (name) snap(name);
+  tap("使用 Google 登入"); until("沒有打開瀏覽器", () => !top().startsWith(APP), 20); say(`   登入的畫面是 ${top()}`);
+  until("瀏覽器一直沒有把登入的網頁打開", () => /CustomTab/.test(top()), 40); sleep(no ? 2500 : 4500);      // 雲端的模擬機第一次開 Chrome 很慢：最上面先是它的中繼畫面，這時候按下去會按空 if (name) snap(name);
   if (no) { sh("input keyevent 4"); until("關掉登入的畫面，沒有回到 app", () => top().startsWith(APP), 15); return; }
-  start(); press(W / 2, H * 0.5); until("登入好了，沒有回到 app", () => top().startsWith(APP), 25);
+  const home = () => top().startsWith(APP);
+  start();
+  for (let i = 1; i <= 4 && !home(); i++) { press(W / 2, H * 0.5); for (const end = Date.now() + 8000; !home() && Date.now() < end;) sleep(300); if (!home()) say(`   按了登入，八秒了還沒回到 app（第 ${i} 次）`); }      // 網頁還沒畫好就按到的：再按一次
+  until("登入好了，沒有回到 app", home, 5);
 }
 /** 不是我們的畫面（瀏覽器、手機自己問的、設定）：用系統的方法看上面寫了什麼、哪些可以按 */
 function sys() {
