@@ -3390,7 +3390,7 @@ function stopsAt({ kind, text }, steps) {
  * 分配方案、改派、設定頁都用這一個，要問的事才不會漏。net＝false：只看模組平常要不要問，不看句子裡有沒有收不回來的事（設定頁用）
  */
 export function stepsFor(mods, text, { net = true } = {}) {
-  const mind = remindOf(text);
+  const mind = remindOf(text) || grabOf(text);
   if (mind && mods.length === 1 && mods[0] === "archive") return [{ id: "s1", module: "archive", text: `提醒你：${mind}`, minutes: 1, state: "todo" }];
   const say = hear(net ? text : "");
   const steps = mods.map((id, i) => {
@@ -3685,19 +3685,28 @@ const cleanTitle = (text) => {
  *   → { title, kind, modules, steps, priority, due, recur?, startAt?, applied, why, minutes }
  * named＝話裡點名的專案、Code { id, name, can: 會做的功能, code }：它會做的那幾站都給它；聽不出是哪一種事，就照你說的整件交給它
  */
+/* 「演唱會 1/9 中午 12 點搶票，幫我搶兩張」「1/8 早上 10 點開賣，幫我搶三個」：不代搶（票券用程式搶犯法，付款也要本人按），
+   改成開賣前提醒你。grabOf 回傳要提醒的內容；不是在說這個就是 null。「寫搶購文案」「客人搶購」不算 */
+const GRAB = new RegExp(`搶票|(?:幫我|替我|幫忙|提醒我|叫我|我要|要|去|來)[^，,。；;]{0,6}搶|搶(?:到|[一二兩三四五六七八九十\\d]+\\s*(?:個|張|盒|隻|組|份|款))`), NOT_GRAB = /文案|貼文|[寫畫發貼]|圖|公告|群發|客人|搶先|搶手/, AHEAD = 10 * MIN;
+export function grabOf(text) {
+  const t = String(text || ""), at = t.replace(/https?:\/\/\S+/g, " ");
+  return GRAB.test(at) && /搶票|開賣|開搶|售票/.test(at) && !NOT_GRAB.test(at) ? at.replace(/提醒我|叫我|幫我|替我|幫忙/g, "").replace(/\s+/g, " ").replace(/[，,。！!\s]+$/g, "").trim() : null;
+}
+const grabAt = (text, now, window) => startOf(String(text).replace(/https?:\/\/\S+/g, " ").replace(/開賣|開搶|搶票|搶購|售票|開始|搶/g, "做"), now, window);
 export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), window = [9, 22], alike = "", named = null } = {}) {
   const raw = String(text || "").trim();
   const why = [], moved = [], say = hear(raw);
   // 整句都在說先不要做什麼（「先不要跟廠商下單」「廠商說缺貨，先別訂」）：沒有事情要派
   const held = say.no.length > 0 && !say.heard.some((x) => x.mood === "do" || (["desk", "ask"].includes(x.mood) && jobModules(x.text).length));
-  const mind = remindOf(raw), tuck = tuckIn(raw);
+  const grab = held ? null : grabOf(raw), sale = grab ? grabAt(raw, now, window) : null, early = sale?.at - now > 15 * MIN ? AHEAD : 0, link = grab ? /https?:\/\/\S+/.exec(raw)?.[0] || "" : "";
+  const mind = grab ? `${grab}${sale?.at ? `（${early ? "再 10 分鐘" : "時間快到了"}，要你自己按）` : "（跟我說幾月幾號幾點，我到時候叫你）"}${link ? ` ${link}` : ""}` : remindOf(raw), tuck = tuckIn(raw);
   let mods = held || mind || tuck ? [] : route(say, moved);
   const said = mods.map((id) => BY_ID.get(id).name);
   let asked = false;                                       // 點名交給專案、又聽不出是哪一種事：照你說的做
   let jot = "";                                            // 沒有模組要動手：「歸檔」只是把話記下來，那一站要老實寫
   if (mind) {
     jot = `提醒你：${mind}`;
-    why.push("這是你自己要做的事：時間到了提醒你，不會派 bot 去做");
+    why.push(grab ? "搶票、搶購要你自己按：開賣前 10 分鐘提醒你，不會代搶、也不會付款" : "這是你自己要做的事：時間到了提醒你，不會派 bot 去做");
   } else if (tuck) {
     jot = `把${tuck.what}放進「${tuck.to}」專案`;
     why.push("東西已經有了，收好就好：不會再做一次，也不會發出去");
@@ -3742,7 +3751,7 @@ export function planTask(text, { skills = [], modulesOn = {}, now = Date.now(), 
   const recur = held ? null : parseRecur(say.text, now), once = held || recur ? "" : oddCycle(say.text);
   // 什麼時候開始：講了幾點（明天下午三點）｜多久以後（半小時後、晚一點）｜只講哪一天、早上下午（明天、後天早上）
   // 期限（九點前要好、最晚週五）、要跟客人講的內容、在描述別的事的半句（週五結單，…）都不是開始時間，先拿掉再讀
-  const { at: startAt, whole, exact } = recur || held ? { at: null } : startOf(startSource(say.text), now, window);
+  const { at: startAt, whole, exact } = recur || held ? { at: null } : sale?.at ? { ...sale, at: sale.at - early } : startOf(startSource(say.text), now, window);
 
   const steps = stepsFor(mods, raw);
   if (jot) steps[0].text = jot;

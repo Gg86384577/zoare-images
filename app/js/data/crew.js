@@ -304,6 +304,14 @@ export function seatIn(aiId, moduleId) {
   const lane = getModule(moduleId).lane, kin = (b) => b.mods.filter((m) => getModule(m)?.lane === lane).length;
   return [...S().bots.filter((b) => b.ai === aiId)].sort((a, b) => (kin(b) > 0) - (kin(a) > 0) || !!a.from - !!b.from || a.mods.length - b.mods.length)[0] || null;
 }
+/** 「以後全部交給 Claude」「以後只用 Claude」：整個換成一家｜「換回原本的分工」：換回去。不是在說這個就是 null */
+const EVERY = "(?:全部|全都|通通|統統|一律|所有(?:的)?(?:事情?|工作|東西|bot)?|什麼(?:事情?)?都|每一?件(?:事情?)?|事情?|工作|bot)", TO_BACK = /^(?:那|就|先|都|全部|幫我|把|請|\s)*(?:分工|分配|bot)?(?:換回|改回|恢復|變回)(?:成|到)?(?:原本|原來|本來|之前)的?(?:分工|分配|安排|bot|樣子)?[了吧喔。!！\s]*$/i;
+function wholeTo(c, anyAi) {
+  if (TO_BACK.test(c)) return S().bots.some((b) => b.had && b.had !== b.ai && getAi(b.had)) ? { all: true, home: true } : null;
+  if (THIS_ONE.test(c) || NOT_TO.test(c) || !/以後|往後|今後|現在|今天起|只|全|所有|通通|統統|什麼|每/.test(c)) return null;
+  const m = new RegExp(`^(?:那|就|我要|我想|請|把|之後|以後|往後|今後|從?(?:現在|今天)(?:起|開始)?|\\s)*((?:${EVERY}|\\s)*)(?:都|就|全部|也|\\s)*(只)?(?:要|能|可以)?${GIVE_TO}\\s*(${anyAi})\\s*(${EVERY}|一個|一家|做|來|處理|負責|就好|就可以|就行|全部|都|了|吧|喔|\\s)*[。!！]*$`, "i").exec(c.trim());
+  return m && (/全|所有|通通|統統|一律|什麼|每/.test(`${m[1]}${m[4] || ""}`) || m[2]) ? { all: true, name: m[3] } : null;
+}
 /**
  * 話裡有沒有「哪個功能以後給誰做」：「以後文案都給 Claude 寫」「客服交給 Grok 的小安」「ChatGPT 負責做圖」。只看懂，不會動到名單。
  * 回傳 { moves: [{ module, ai, bot, was }], rest: 拿掉這幾句之後剩下的話 }。bot 是空的＝那個 AI 底下還沒有 bot；was＝原本是誰（一樣就是本來就這樣）
@@ -317,6 +325,8 @@ export function takeDuty(text) {
   const anyAi = ais.map((x) => x.re).join("|"), anyBot = bots.map((x) => x.re).join("|");
   const to = new RegExp(`${GIVE_TO}\\s*(?:(${anyAi})\\s*(?:的)?\\s*(${anyBot})?|(${anyBot}))`, "i"), does = new RegExp(`(${anyAi})\\s*(?:以後|往後)?(?:都|就|來|去|要|專門)*(?:負責|專門|管)`, "i"), same = (re, x) => new RegExp(`^(?:${re})$`, "i").test(String(x || "").trim());
   for (let i = 0; i < bits.length; i += 2) {
+    const big = wholeTo(bits[i] || "", anyAi);
+    if (big) { const ai = big.home ? null : ais.find((x) => same(x.re, big.name))?.ai; moves.push({ module: "", all: true, home: !!big.home, ai, bot: null, was: null, left: big.home ? 1 : S().bots.filter((b) => b.ai !== ai.id && b.mods.length).length }); continue; }
     const c = bits[i] || "", m = (on || FROM_NOW.test(c)) && !THIS_ONE.test(c) && !NOT_TO.test(c) ? to.exec(c) || does.exec(c) : null, sep = bits[i + 1] || "";
     const ai = m && m[1] ? ais.find((x) => same(x.re, m[1]))?.ai : null, named = m && (m[2] || m[3]) ? bots.find((x) => same(x.re, m[2] || m[3]) && (!ai || x.bot.ai === ai.id))?.bot : null;
     const others = m ? plainDuty(c.replace(m[0], " ")) : "", ids = m ? Object.keys(DUTY).filter((id) => DUTY[id].test(others)) : [], mods = ids.length ? ids : m ? matchModules(others) : [];
@@ -336,6 +346,16 @@ const stillThat = (c) => { const ps = WIDER.test(c) ? [] : askParts(c); return p
 export function giveDuty(moves) {
   const done = [], back = [];
   for (const x of moves) {
+    if (x.all) {      // 整個換成一家：bot 的名字、樣子都不動，只換背後是哪一個 AI；原本是誰記著（had），說「換回原本的分工」就回去
+      const was = S().bots.filter((b) => b.mods.length && (x.home ? b.had && getAi(b.had) : !b.from && b.ai !== x.ai.id)).map((b) => ({ id: b.id, ai: b.ai, had: b.had || "" }));
+      const away = x.home ? [] : S().bots.filter((b) => b.from && b.ai !== x.ai.id).flatMap((b) => b.mods);      // 別家的專案、Code 換不了家：手上的工作移過去
+      crew.set({ bots: S().bots.map((b) => (!was.some((w) => w.id === b.id) ? b : x.home ? { ...b, ai: b.had, had: "" } : { ...b, ai: x.ai.id, had: b.had || b.ai })) });
+      if (was.length) back.unshift({ seats: was });
+      const rest = giveDuty(away.map((module) => ({ module, ai: x.ai, bot: seatIn(x.ai.id, module), was: botOf(module) })));
+      back.unshift(...rest.back);
+      done.push({ ...x, left: was.length + away.length });
+      continue;
+    }
     if (sameSeat(x)) { done.push({ ...x, bot: x.was }); continue; }
     const name = getModule(x.module).name, bot = x.bot ? moveModule(x.module, x.bot.id) : saveBot({ name: [name, `${name}2`].find((n) => !sameName(n)) || x.ai.name, ai: x.ai.id, mods: [x.module] });
     back.unshift({ module: x.module, from: x.was?.id || "", made: x.bot ? "" : bot.id });
@@ -346,10 +366,12 @@ export function giveDuty(moves) {
 const sameSeat = ({ ai, bot, was }) => !!was && (bot ? was.id === bot.id : was.ai === ai.id);
 /** 換人做的復原：功能還給原本的 bot，為了這件事開的 bot 收掉 */
 export function undoDuty(back = []) {
-  for (const x of back) { if (getBot(x.from)) moveModule(x.module, x.from); if (x.made && getBot(x.made) && !getBot(x.made).mods.length) removeBot(x.made); }
+  for (const x of back) { if (x.seats) { crew.set({ bots: S().bots.map((b) => { const w = x.seats.find((y) => y.id === b.id); return w ? { ...b, ai: w.ai, had: w.had } : b; }) }); continue; } if (getBot(x.from)) moveModule(x.module, x.from); if (x.made && getBot(x.made) && !getBot(x.made).mods.length) removeBot(x.made); }
 }
 /** 換人做這件事，用說的：「以後「寫文案」給 Claude 的「…」做」 */
-export function dutySay({ module, ai, bot, was }) {
+export function dutySay({ module, ai, bot, was, all, home, left }) {
+  if (home) return { text: "換回原本的分工", hint: "每個 bot 回到原本的 AI", icon: "swap" };
+  if (all) return left ? { text: `以後全部都給 ${ai.name} 做`, hint: "bot 的名字和樣子都不變。要換回來就說「換回原本的分工」", icon: "swap" } : { text: `本來就全部是 ${ai.name} 在做`, hint: "不用換", icon: "check" };
   const what = getModule(module).name, who = bot ? `${ai.name} 的「${bot.name}」` : ai.name;
   if (sameSeat({ ai, bot, was })) return { text: `「${what}」本來就是 ${ai.name} 的「${was.name}」在做`, hint: "不用換", icon: "check" };
   return { text: `以後「${what}」給 ${who}做`, hint: was ? `原本是 ${getAi(was.ai)?.name || ""} 的「${was.name}」；到「bot」可以再換` : "到「bot」可以再換", icon: "swap" };

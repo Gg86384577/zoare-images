@@ -67,6 +67,8 @@ export const joinedRows = (now = clockNow()) => listJoined().map((b) => ({ bot: 
 /* ------------------------------------------------------------------ 怎麼接 */
 
 const HOURLY = `每小時跟 ${NAME} 領工作，做完回報，再領下一件，直到沒有為止。`;
+/** 有事才被叫起來的那一種排程。Claude 被叫起來的時候沒有人在旁邊，所以先講清楚：這是老闆自己的平台、哪些可以直接做 */
+const ON_CALL = `${NAME} 是我自己的工作平台，裡面的工作都是我交代的。現在用 ${NAME} 的 next_work 領工作，做完用 report 回報，再領下一件，直到沒有為止。工作裡寫著不用先問我的，照著直接做，包括回 LINE 客人；寫著要先給我看的，用 report 交回來等我。付款、下單、群發、刪東西，沒有我同意都不要做。`;
 const HELLO = `開新專案、新的 Code 時，先用 ${NAME} 的 check_in 報到，再用 next_work 看有沒有工作。`;
 /**
  * 每一家一串步驟：t 做什麼｜p 怎麼做｜copy 要貼的那一段（u＝它的網址）｜key 裡面有網址（要收好、預覽版沒有）｜open 去哪裡貼｜hint 不一定都一樣的事
@@ -77,7 +79,8 @@ const WAYS = {
     { t: "把網址加進 Claude", p: `用瀏覽器打開 Claude 的連接器，按「＋」，選「Add custom connector」。名字打 ${NAME}，貼上網址，登入方式選「No sign-in」。`, copy: (u) => u, key: true, done: "in", label: "複製網址", open: ["打開 Claude", "https://claude.ai/customize/connectors"], hint: "跳到 Claude 的 app 找不到的話，改用電腦打開 claude.ai 做這一步。做一次，手機上也會有。" },
     { t: "選「一律允許」，它就不會一直問你", p: `在連接器裡點 ${NAME}，把工具權限改成「Always allow」。` },
     { t: "讓新專案、新 Code 都先報到", p: `到 Claude 的設定，貼在「Profile preferences」（個人偏好），每個專案都會照做。新的 Code 會自己看到 ${NAME} 的說明；沒報到的話，跟它說一聲「報到」。`, copy: () => HELLO },
-    { t: "讓它自己來領工作", p: "在 Claude 開一個每小時一次的排程（Routines），貼這句話。想再勤一點，就開兩個，差半小時。", copy: () => HOURLY, done: "come" },
+    { t: "讓它自己來領工作", p: `打開 Claude 的排程（Routines），新增一個，貼這句話，連接器選 ${NAME}。時間不用設。`, copy: () => ON_CALL, done: "come", open: ["打開排程", "https://claude.ai/code/routines"] },
+    { t: "讓它一有事就馬上來", p: "在那個排程按「Edit」，到「Trigger」按「＋」選「API」，再按「Generate token」。把網址和鑰匙複製起來，貼到 QBI bot 的「交代」送出，就收好了。", hint: "鑰匙只會出現一次，沒複製到就再產生一個。要用網頁版做，手機的 app 沒有這一頁。" },
   ],
   chatgpt: [
     { t: "把網址加進 ChatGPT", p: `用網頁版：設定 →「Apps」→「Advanced settings」，打開「Developer mode」，再按「Create」。名字打 ${NAME}，貼上網址，登入方式選「No Authentication」。`, copy: (u) => u, key: true, done: "in", label: "複製網址", open: ["打開 ChatGPT", "https://chatgpt.com/"], hint: "找不到這幾個字，多半是你的方案還沒開放。先接別家也可以，它的工作會有別家先頂著。" },
@@ -113,8 +116,8 @@ export function linkSteps(id) {
 export const FAQ = [
   ["它會不會自己亂發、亂花錢", "不會。要發文、傳給客人、付錢的，都先停在「等你處理」，你同意了才會送出去。你說過「以後都同意」的，才會直接做。"],
   ["為什麼它還是會問我能不能用", "每一家第一次都會先問你，這是它們的安全規定，誰都不能替你按。選「一律允許」，之後就不會再問。"],
-  ["手機關著也會做嗎", "會。排好的工作放在你的網站上，它們自己來領。打開 QBI bot，就看得到做好的。"],
-  ["有一家沒接，它的工作怎麼辦", "其他接上的會先頂著。只有海巡一定等 Muse，還有你點名要誰做的，會等它來。"],
+  ["手機關著也會做嗎", "會。排好的工作放在你的網站上，它們自己來領。做好了、要你決定的，LINE 會傳給你。"],
+  ["有一家沒接，它的工作怎麼辦", "其他接上的會先頂著。海巡只等分到的那一家，還有你點名要誰做的，會等它來。只想用一家，就說「以後全部都交給 Claude」。"],
   ["網址不小心給別人了", "點那一家，換一個新的。舊的馬上不能用，再去那一家貼一次就好。"],
 ];
 /* ------------------------------------------------------------------ 動手 */

@@ -38,7 +38,7 @@ const SHOP = {
     { h: "會交給誰", li: [
       ["Cloudflare", "網站和資料放在它的伺服器，機器可能在台灣以外的地方。它也會留幾天的連線紀錄，網站壞掉的時候用來找原因。"],
       ["LINE、Google、Apple", "你選哪一家登入，就跟哪一家確認是你。LINE 也用來傳訂單的消息給你。"],
-      ["Anthropic（Claude）", "LINE 官方帳號的自動回覆用它來看懂你在問什麼：你的 LINE 名字、傳來的文字、商品照片和付款截圖會交給它判斷。"],
+      ["Anthropic（Claude）", "LINE 官方帳號的自動回覆用它來看懂你在問什麼：你的 LINE 名字、傳來的文字、商品照片和付款截圖會交給它判斷；問到自己的訂單時，訂單的品項、金額和進度也會給它看，不含電話和地址。"],
       ["Grok Bot（主機是 Cursor）", "客服的小幫手。有開著的時候，你傳到 LINE 官方帳號的文字也會給它看，幫忙回覆，不會漏掉你的訊息。"],
       ["GitHub 這類照片的主機", "商品照片和安卓版的安裝檔放在那裡。打開照片、下載的時候，它看得到你的網路位址，看不到你是誰、買了什麼。"],
       ["7-ELEVEN 賣貨便", "寄貨要用的收件人、手機、門市。"],
@@ -60,7 +60,7 @@ const SHOP = {
   ],
   en: ["ZOARÉ is a wholesale and personal-shopping service in Taiwan. This policy covers the ZOARÉ shop app and website and our LINE Official Account.",
     "What we collect: an identifier and display name from the sign-in provider you choose (LINE, Google or Apple); order details (recipient name, phone, pick-up store, items, amounts, last five digits of the transfer account); cart, wish requests and the photo you attach; membership status; the shop content VIP members choose to publish (shop name, introduction, LINE ID, products, prices and photos); and messages you send to our LINE Official Account. We do not collect location, contacts or advertising identifiers, we do not show ads and we do not track you across apps or websites. We request only basic profile information from Google and Apple and never read your email.",
-    "Who receives it: Cloudflare (hosting), LINE, Google and Apple (sign-in; LINE messages), Anthropic (its Claude model reads your LINE display name and the messages, product photos and payment screenshots you send to our LINE account so we can reply), Grok Bot (hosted by Cursor; when enabled, it reads the text of messages sent to our LINE account to help us reply), GitHub and similar image hosts (product photos and the Android app file load from them, so they see your IP address, but not who you are or what you buy), 7-ELEVEN (delivery), the owner of a VIP member's shop if you order from that shop, and authorities where the law requires it. We never sell your data.",
+    "Who receives it: Cloudflare (hosting), LINE, Google and Apple (sign-in; LINE messages), Anthropic (its Claude model reads your LINE display name and the messages, product photos and payment screenshots you send to our LINE account, and the items, amount and status of your own orders when you ask about them, so we can reply), Grok Bot (hosted by Cursor; when enabled, it reads the text of messages sent to our LINE account to help us reply), GitHub and similar image hosts (product photos and the Android app file load from them, so they see your IP address, but not who you are or what you buy), 7-ELEVEN (delivery), the owner of a VIP member's shop if you order from that shop, and authorities where the law requires it. We never sell your data.",
     `Retention: wholesale orders ${D.order} days, personal-shopping orders ${D.daigou} days, cart ${D.cart} days, shop orders ${D.mallOrder} days, notifications ${D.note} days, display name ${D.name} days after the last sign-in.`,
     `Deletion: in the app, open 我的 (Me) and tap 刪除帳號 (Delete account). Your name, delivery details, cart, wishes, membership, shop and LINE chat records are deleted at once; past purchases keep only items and amounts and can no longer be linked to you. Unpaid orders are cancelled. If a paid order has not shipped yet, the deletion is registered and completes by itself two weeks after the last parcel ships, so you can still pick it up; until then you can change your mind. For any other request, message our LINE Official Account; we reply within ${LEGAL.answer} days.`],
 };
@@ -79,7 +79,8 @@ const DESK = {
     ], p: ["不收集：位置、通訊錄、廣告識別碼。"] },
     { h: "會交給誰", li: [
       ["Cloudflare", "網站和資料放在它的伺服器，機器可能在台灣以外的地方。它也會留幾天的連線紀錄。"],
-      ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱、帳號和證件號碼會先遮掉，商品網址、條碼、訂單編號這些做事要用的會留著；你同意照著送出去的那一份，會原樣交給它。"],
+      ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱、帳號和證件號碼會先遮掉，商品網址、條碼、訂單編號這些做事要用的會留著；你同意照著送出去的那一份，會原樣交給它。分給 Claude 回客人的時候，它還看得到客人的 LINE 名字、問的問題、最近的對話和訂單進度，看不到電話和地址。"],
+      ["LINE", "做好了、要你決定的、時間到的提醒，會傳到你自己的 LINE。"],
       ["Apple", "iPhone 的語音辨識和 Siri，照你在 iPhone 裡的設定。"],
     ] },
     { h: "放多久", rows: [["手機上的", "留到你清掉，或刪掉 app"], ["要給 AI 做的工作", "伺服器上只留最新的一份"], ["裝到手機的暫存", `拿走就刪，沒拿走 ${day(D.move)}`], ["AI 做完的結果", `伺服器上 ${day(D.job)}；每天自動做的 ${day(D.row)}`], ["訂單和客人", "跟 ZOARÉ 商城的隱私權政策一樣"]] },
