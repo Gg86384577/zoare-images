@@ -295,6 +295,18 @@ export function applyWork(a, now = clockNow()) {
       const map = new Map(list), steps = t.steps.map((x) => (map.has(x.id) ? heard(s, t, x, map.get(x.id), kit) : x));
       if (steps.some((x, i) => x !== t.steps[i])) s = { ...s, tasks: s.tasks.map((u) => (u.id === id ? { ...u, steps } : u)) };
     }
+    // 調度員（Claude）換了人做的：還沒開始的那幾站，樹狀圖上先換成那一家；改回來、老闆自己改了，就照原本的
+    const led = new Map((a.lead || []).map((x) => [x.id, x.ai]));
+    for (const t of s.tasks) {
+      if (["draft", "cancelled", "done"].includes(t.state)) continue;
+      const steps = t.steps.map((x) => {
+        const ai = led.get(`${t.id}/${x.id}`);
+        if (x.state !== "todo" || x.pick || (x.led || "") === (ai || "")) return x;
+        const { led: was, ...y } = x;
+        return ai && getAi(ai) ? { ...y, bot: runner(x, { ai }), led: ai } : { ...y, bot: undefined };
+      });
+      if (steps.some((x, i) => x !== t.steps[i])) s = { ...s, tasks: s.tasks.map((u) => (u.id === t.id ? { ...u, steps } : u)) };
+    }
     // 二、每天自動做的：做了幾次、最近那一次做了什麼、現在有沒有人在做
     for (const w of a.rows || []) {
       const r = s.recurring.find((x) => x.id === w.id);

@@ -362,3 +362,16 @@ test("每天自動做的拿來問、你改派給別家的：同意之後是新�
   assert.deepEqual(C.inbox().map((x) => [x.kind, x.step.draft, W.botOf(x.step.module) && x.step.bot]), [["approve", "回 A：有現貨", b.id]], "問的那一份還在，等你按"); C.approve(n.task.id, n.step.id); await put(); const j = K.planForBots().jobs.find((x) => x.id.startsWith(n.task.id)); assert.deepEqual([j?.ai, j?.g.draft], ["claude", "回 A：有現貨"]);
   assert.ok(!(await until("grok", /照這一份/)), "原本那一家領不到"); const c = await until("claude", /照這一份/); assert.ok(c.includes("回 A：有現貨")); await say("claude", c, "傳好了"); assert.equal(C.inbox().length, 0);
 });
+
+test("Claude 當調度員：貼了鑰匙，交代的事先到它那裡；它換人做，樹狀圖上就換成那一家", async () => {
+  const was = globalThis.fetch; let woke = 0;
+  globalThis.fetch = async (u, init) => (String(u).startsWith("https://api.anthropic.com/") ? (woke++, new Response("{}")) : was(u, init));
+  try {
+    await quiet(); await met(); await L.keepWake(`https://api.anthropic.com/v1/claude_code/routines/trig_01ABCDEFGHJK/fire sk-ant-oat01-${"x".repeat(40)}`);
+    const id = await give("寫一篇新品文案"), key = `${id}/${step(id).id}`, first = W.whoDoes(step(id)).ai, to = first === "chatgpt" ? "grok" : "chatgpt";
+    assert.ok(woke >= 1, "一交代就叫醒"); assert.match(await ai("claude", "next_work"), /你是調度員/);
+    await ai("claude", "lead", { set: [{ job: key, ai: to, tip: "短一點" }] }); await L.sync();
+    assert.equal(W.whoDoes(step(id)).ai, to, "還沒開始，畫面上就換了"); const puts0 = puts.filter((k) => k === "qb:plan").length; await L.sync(); assert.equal(puts.filter((k) => k === "qb:plan").length, puts0, "不會因為換人就一直重放");
+    await does(to, "新品文案寫好了"); await L.sync(); assert.equal(step(id).state, "done"); assert.equal(W.whoDoes(step(id)).ai, to);
+  } finally { globalThis.fetch = was; }
+});

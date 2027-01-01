@@ -21,6 +21,8 @@ import { tally } from "./app-tally.js";
 import { wake, wakeOf, wakeState, keepKey, canWake, rested } from "./app-wake.js";
 import { SHOP_TOOLS, shopTool, waitersOf, csTaken, tellBoss, jobNews, rowNews, dueNotes, markNote, lateOnes, addWaiter } from "./app-help.js";
 
+import { LEAD_TOOLS, leadTool, leadState, sortText, toSort, unsorted, withLead } from "./app-lead.js";
+
 const MIN = 60e3, HOUR = 3600e3, DAY = 86400e3;
 export const BOTS = { gone: 3 * HOUR, wait: 30 * MIN, perMin: 60, jobs: 120, rows: 40, checkins: 60, runs: 24, text: 6000, plan: 400e3, stale: 30 * DAY, keep: 45 };      // gone 多久沒來就當作沒在跑｜wait 指名給某個專案的，等它多久｜keep 每一件的紀錄留幾天（要比 stale 久：分配表還在的時候，不能忘了哪些已經做過，不然會再做一次）
 
@@ -63,9 +65,9 @@ export const botsReset = nearReset;
 const W = (id) => "qb:w:" + id, D = (id) => "qb:d:" + id;
 /** 分配表、誰來過、每一件做到哪，一次讀好 */
 async function load(env, now) {
-  const a = await read(env, ["qb:plan", "qb:in", "qb:wake", "qb:cs"], now), plan = tidy(a.get("qb:plan")), into = a.get("qb:in") || {};
+  const a = await read(env, ["qb:plan", "qb:in", "qb:wake", "qb:cs", "qb:lead"], now), lead = a.get("qb:lead") || {}, plan = withLead(tidy(a.get("qb:plan")), lead), into = a.get("qb:in") || {};
   const rows = await read(env, [...plan.jobs.filter((j) => num(j.at) <= now).map((j) => W(j.id)), ...plan.daily.map((r) => D(r.id))], now);      // 還沒到時間的（固定排程先排好的下幾次）不可能有人做過，不用讀
-  return { plan, wake: a.get("qb:wake") || {}, cs: a.get("qb:cs") || {}, seen: { ...into.seen }, bots: { ...into.bots }, log: new Map(plan.jobs.map((j) => [j.id, rows.get(W(j.id)) || null])), rows: new Map(plan.daily.map((r) => [r.id, rows.get(D(r.id))])) };
+  return { plan, lead, wake: a.get("qb:wake") || {}, cs: a.get("qb:cs") || {}, seen: { ...into.seen }, bots: { ...into.bots }, log: new Map(plan.jobs.map((j) => [j.id, rows.get(W(j.id)) || null])), rows: new Map(plan.daily.map((r) => [r.id, rows.get(D(r.id))])) };
 }
 
 /* ------------------------------------------------------------------ 收進來的東西先整理：少一格、型態不對，都不能讓領工作整個壞掉 */
@@ -102,7 +104,8 @@ const noteOf = (j, log) => { const e = log.get(j.id); return e && num(e.a) > num
 /**
  * me：{ ai 哪一家, code 報到的代號, can 報到時說做得來的 }。回傳 [{ job } 或 { row }]，第一個就是下一件。
  */
-export function queue({ plan, log, rows, seen, wake: w0, cs }, me, now) {
+export function queue(all, me, now) {
+  const { plan, log, rows, seen, wake: w0, cs } = all, later = unsorted(all, now);
   const byId = new Map(plan.jobs.map((j) => [j.id, j])), hour = hourOf(now), bot = me.code ? plan.bots.find((b) => b.ref === me.code) : null;
   const can = me.code ? new Set([...list(bot?.mods), ...list(bot?.also), ...list(me.can)]) : null, able = (m) => !can || list(m).every((x) => can.has(x));
   const over = (id) => { const j = byId.get(id); return !j || noteOf(j, log)?.s === "done"; }, away = (ai) => now - num(seen[ai]?.w) > BOTS.gone;
@@ -116,7 +119,7 @@ export function queue({ plan, log, rows, seen, wake: w0, cs }, me, now) {
   for (const j of plan.jobs) {
     const e = noteOf(j, log), send = j.out && !(j.g && !j.g.ok);      // send＝真的要送出去給客人（不是先準備好給老闆看）
     if (j.hold || (e && (e.s === "done" || e.s === "ask" || (e.s === "run" && e.u > now) || lostFor(j, e, me)))) continue;      // hold＝老闆先停著的：不給人領，已經領走的做好了還是收
-    if (num(j.at) > now || !list(j.after).every(over) || resting(j.rest, now) || held(j)) continue;
+    if (num(j.at) > now || !list(j.after).every(over) || resting(j.rest, now) || held(j) || later.has(j.id)) continue;      // later＝剛交代的，調度員還沒看
     if (send && !(hour >= plan.window[0] && hour < plan.window[1])) continue;      // 晚上不送
     const failed = list(e?.x), tried = [...list(j.try), ...failed];
     if (tried.includes(me.ai) || (failed.length && (!(plan.fix || j.fix) || j.only || tried.length >= 3))) continue;
@@ -227,12 +230,12 @@ function jobText({ plan, log }, j, me, now) {
   const g = j.g || null, lv = LEVEL[j.lv] ? `【${LEVEL[j.lv]}】` : "", same = (x) => !!(g?.ok && g.draft && x.t && g.draft.includes(x.t));      // 要送出去的那一份下面會整份寫，前面就不用再寫一次
   // 這一件原本是分給別家的：老闆那句話、這一步的說明裡的電話、email、帳號、證件號碼，也不跟著到另一家公司去。
   // 老闆同意照著送出去的那一份（g.draft）不遮：遮了送出去的就是壞的，隱私權政策（app-legal.js）也是這樣寫
-  let cut0 = false; const mine = !other(j.ai), safe = (x) => { if (mine) return x; const y = hide(x); if (y !== String(x || "")) cut0 = true; return y; };
+  let cut0 = false; const mine = !other(j.from || j.ai), safe = (x) => { if (mine) return x; const y = hide(x); if (y !== String(x || "")) cut0 = true; return y; };
   const head = [`${lv}${line(safe(j.t), 80)}${j.of > 1 ? `（${j.no}/${j.of}：${line(j.name, 20)}）` : ""}`, `工作代號：${j.id}`, "",
     `老闆說：「${cut(safe(j.raw || j.t), 1200)}」`, `你要做的：${line(safe(j.say), 200)}`,
-    ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(safe(j.note), 200)}`] : [])];
+    ...(j.due > now ? [`最晚：${when(j.due)}`] : []), ...(j.note ? [`注意：${line(safe(j.note), 200)}`] : []), ...(j.tip ? [`調度員補充（跟老闆說的不一樣就照老闆的）：${line(hide(j.tip), 200)}`] : [])];
   const draft = g?.draft || "";
-  return [...head, ...(cut0 ? [`這一件原本是分給 ${nameOf(plan, j.ai)} 的：電話、email、帳號、證件號碼沒有帶過來。少了它就做不了的話，填 stuck，說缺哪一個。`] : []),
+  return [...head, ...(cut0 ? [`這一件原本是分給 ${nameOf(plan, j.from || j.ai)} 的：電話、email、帳號、證件號碼沒有帶過來。少了它就做不了的話，填 stuck，說缺哪一個。`] : []),
     ...(j.own && j.who ? [`這件是要給「${line(j.who, 40)}」那個專案做的：找得到那裡的資料就用。`] : []),
     ...(e?.s === "run" && really(j) ? ["注意：這一件你之前領走過，沒有收到回報。先去看是不是已經送出去了：已經送了就不要再送一次，直接用 report 回報 done；真的沒有送，才送。"] : []),
     ...(list(e?.x).length ? [`${nameOf(plan, e.x.at(-1))} 試過，卡在：${line(other(e.x.at(-1)) ? hide(e.w) : e.w, 200)}`] : []),
@@ -279,7 +282,7 @@ async function take(env, all, me, now) {
 async function next(env, all, me, now) {
   if (!all.plan.at) return NOPLAN;
   if (now - all.plan.at > BOTS.stale) return OLDPLAN;
-  const got = await take(env, all, me, now);
+  const got = (me.ai === "claude" && (await sortText(env, all, now, { jobs: JOBS, hide }))) || (await take(env, all, me, now));
   if (!got && me.ai === "claude") await rested(env, all.wake, now);
   return got || EMPTY;
 }
@@ -318,6 +321,7 @@ async function report(env, all, me, a, now) {
     }
   } else done = "找不到這件工作：老闆可能取消了、改了，或代號抄錯了。不用再做這一件。";
   const more = waiting(all, me, now);
+  if (me.ai === "claude" && toSort(all, now).length) return `${done}\n\n老闆有新的事要你分工，現在就呼叫 next_work。`;
   if (!more.length && me.ai === "claude") await rested(env, all.wake, now);
   return `${done}\n\n${more.length ? [`還有 ${more.length} 件在等你：`, ...listed(more, me), "", "老闆沒有叫你停的話，現在就呼叫 next_work 領下一件。"].join("\n") : EMPTY}`;
 }
@@ -368,13 +372,14 @@ export async function handleBots(request, env, url, deps = null, now = Date.now(
   if (!Object.hasOwn(keys, ai) || !same(keys[ai], m[2])) return none();
   if (!tally(`bots/${ai}`, BOTS.perMin, MIN, now)) return new Response("太多次了，等一分鐘再來。", { status: 429, headers: { "retry-after": "60" } });
   return serveMcp(request, {
-    info: { name: "qbi-bot", title: "QBI bot", version: "1.0.0", icons: [{ src: `${url.origin}/media/icon-desk-192.png`, mimeType: "image/png", sizes: ["192x192"] }] }, instructions: INSTRUCTIONS, tools: ai === "claude" && deps ? [...TOOLS, ...SHOP_TOOLS] : TOOLS,
+    info: { name: "qbi-bot", title: "QBI bot", version: "1.0.0", icons: [{ src: `${url.origin}/media/icon-desk-192.png`, mimeType: "image/png", sizes: ["192x192"] }] }, instructions: INSTRUCTIONS, tools: ai === "claude" && deps ? [...TOOLS, ...LEAD_TOOLS, ...SHOP_TOOLS] : TOOLS,
     hello: () => saw(env, ai, false, now),
     call: async (name, a) => {
       try {
         const all = await load(env, now), code = /^[0-9a-f]{8}$/.test(a.bot || "") ? a.bot : "", me = { ai, code, can: all.bots[code]?.ai === ai ? list(all.bots[code].can) : [] };
         if (code && all.bots[code]?.ai !== ai && !all.plan.bots.some((b) => b.ref === code)) me.code = "";      // 沒看過的代號：當作沒有報到，照樣領得到工作
         if (name === "check_in") return { text: await checkIn(env, all, me, a, now) };
+        if (name === "lead") return ai === "claude" ? await leadTool(env, all, a, now, { hide }) : { text: "沒有這個工具。", bad: true };
         if (name.startsWith("shop_")) return await shopTool(env, deps, all, me, name, a, now);
         const out = name === "next_work" ? await next(env, all, me, now) : await report(env, all, me, a, now);
         await saw(env, ai, true, now, all.seen);
@@ -395,7 +400,7 @@ const J = (body, status = 200) => Response.json(body, { status, headers: { "cach
 async function stateOf(env, url, now) {
   const since = Number(url.searchParams.get("since")) || 0, all = await load(env, now), keys = (await read(env, ["qb:key"], now)).get("qb:key") || {};
   const short = (e) => { if (!e) return null; const { z, ...x } = e; if (num(x.a) <= since) delete x.t; return x; };
-  return { ok: true, now, wake: wakeState(all.wake), urls: Object.fromEntries(Object.entries(keys).filter(([k, v]) => k !== "z" && typeof v === "string").map(([k, v]) => [k, `${url.origin}/bot/${k}/${v}`])), plan: all.plan.at ? { rev: all.plan.rev, dev: all.plan.dev, at: all.plan.at } : null,
+  return { ok: true, now, lead: leadState(all), wake: wakeState(all.wake), urls: Object.fromEntries(Object.entries(keys).filter(([k, v]) => k !== "z" && typeof v === "string").map(([k, v]) => [k, `${url.origin}/bot/${k}/${v}`])), plan: all.plan.at ? { rev: all.plan.rev, dev: all.plan.dev, at: all.plan.at } : null,
     seen: all.seen, bots: Object.entries(all.bots).map(([code, b]) => ({ code, ...b })), work: all.plan.jobs.map((j) => ({ id: j.id, ...short(all.log.get(j.id)) })).filter((x) => x.s),
     rows: all.plan.daily.map((r) => { const w = all.rows.get(r.id); return w ? { id: r.id, now: w.now?.u > now ? w.now : null, runs: list(w.runs).filter((x) => x.s !== "ask" || unsaid(r, x)).map((x) => short(x)), x: w.x || {}, c: w.c || null } : null; }).filter(Boolean) };
 }
@@ -440,7 +445,7 @@ async function wakeFor(env, all, now, hit) {
   if (!canWake(all.wake)) return false;
   const mine = (x) => x?.ai === "claude" && num(x.u) > now && now - num(x.f) < 15 * MIN, busy = [...all.log.values()].some((e) => e?.s === "run" && mine(e)) || [...all.rows.values()].some((w) => mine(w?.now));
   if (busy) return true;      // 正在做：做完這一件它自己會接著領
-  if (!waiting(all, { ai: "claude", code: "", can: [] }, now).length) return false;
+  if (!waiting(all, { ai: "claude", code: "", can: [] }, now).length && !toSort(all, now).length) return false;
   return (await wake(env, now, { w: all.wake, hit })).ok;
 }
 /** 手機剛放了新的工作上來 */

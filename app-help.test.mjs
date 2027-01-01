@@ -151,3 +151,37 @@ test("客人問自己的訂單：機器人看得到他自己的進度，看不�
   const all = JSON.stringify(seen.map((x) => x.messages));
   assert.ok(seen.length, "有問到模型"); assert.match(all, /ZW1/); assert.match(all, /第 1 組：付款後開始湊單/); assert.doesNotMatch(all, /ZW2|0912000111|測試門市|王小明|丸眞/);
 });
+
+/* Claude 當調度員：其他幾家照樣接著做 */
+const TEAM = { claude: { n: "Claude", mods: ["cs", "code"] }, chatgpt: { n: "ChatGPT", mods: ["copy", "poster"] }, grok: { n: "Grok Bot", mods: ["post"] } };
+async function team(jobs) {
+  const s = await setup({ daily: [] }), urls = (await s.boss("PUT", { ai: ["chatgpt", "grok"] })).urls;
+  const as = (ai) => async (name, args = {}) => (await (await worker.fetch(new Request("https://x" + new URL(urls[ai]).pathname, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }), s.env, { waitUntil() {} })).json()).result?.content[0].text;
+  const gpt = as("chatgpt"), grok = as("grok"); await gpt("next_work"); await grok("next_work"); fires.length = 0;
+  await s.plan({ ais: TEAM, jobs, rev: 2 });
+  return { ...s, gpt, grok, state: () => s.boss("GET") };
+}
+const fresh = (id, more) => job(id, { ai: "chatgpt", since: NOON, ...more });
+test("調度員：新的事先叫醒 Claude 分工，別家等它一下；分好之後照它分的做，帶著它補充的那一句", async () => {
+  const s = await team([fresh("t1/s1"), fresh("t2/s1", { raw: "跟王小姐 0912-345-678 說", t: "回電" })]);
+  assert.equal(fires.length, 1, "有新的事就叫醒"); has(await s.gpt("next_work"), /沒有要給你/);
+  const t = await s.call("next_work"); has(t, /你是調度員/); has(t, /t1\/s1/); has(t, /chatgpt（ChatGPT/); assert.ok(!/0912/.test(t), "別家的電話不帶過去");
+  has(await s.call("lead", { set: [{ job: "t1/s1", ai: "grok", tip: "標題短一點" }, { job: "t2/s1", ai: "nobody" }, { job: "沒有", ai: "grok" }] }), /給 Grok Bot[\s\S]*沒有這一家[\s\S]*找不到/);
+  assert.deepEqual((await s.state()).lead, [{ id: "t1/s1", ai: "grok" }]);
+  const g = await s.grok("next_work"); has(g, /工作代號：t1\/s1/); has(g, /調度員補充.*標題短一點/); has(await s.gpt("next_work"), /工作代號：t2\/s1/);
+  has(await s.call("lead"), /t1\/s1.*Grok Bot｜正在做/); has(await s.call("lead", { set: [{ job: "t1/s1", ai: "claude" }] }), /已經有人在做/);
+  has(await s.call("next_work"), /沒有要給你/); assert.match((await s.gpt("lead")) || "沒有", /沒有/);
+});
+test("調度員沒有來：幾分鐘後照原本的做；老闆點名的、他自己改了的，不動", async () => {
+  const s = await team([fresh("t1/s1"), fresh("t2/s1", { pick: true })]);
+  has(await s.gpt("next_work"), /工作代號：t2\/s1/); has(await s.gpt("next_work"), /沒有要給你/); clock += 5 * MIN; has(await s.gpt("next_work"), /工作代號：t1\/s1/);
+  const u = await team([fresh("t3/s1"), fresh("t4/s1", { pick: true })]); await u.call("next_work"); has(await u.call("lead", { set: [{ job: "t4/s1", ai: "grok" }] }), /老闆指定/);
+  await u.call("lead", { set: [{ job: "t3/s1", ai: "grok" }] }); await u.plan({ ais: TEAM, jobs: [fresh("t3/s1", { ai: "claude" })], rev: 3 });
+  has(await u.call("next_work"), /工作代號：t3\/s1/); assert.deepEqual((await u.state()).lead, []);
+});
+test("調度員：分出去太久沒有人接的，回來重新分，最多兩次；只接了 Claude 一家就不用分", async () => {
+  const s = await team([fresh("t1/s1")]); await s.call("next_work"); await s.call("lead", { set: [{ job: "t1/s1", ai: "grok" }] }); await s.call("next_work");
+  clock += 95 * MIN; fires.length = 0; await botsTick(s.env, s.deps, clock); assert.equal(fires.length, 1); has(await s.call("next_work"), /太久沒有人接/);
+  await s.call("lead", { set: [{ job: "t1/s1", ai: "claude" }] }); has(await s.call("next_work"), /工作代號：t1\/s1/);
+  botsReset(); clock = NOON; const one = await setup({ daily: [], jobs: [job("t9/s1", { since: NOON })] }); has(await one.call("next_work"), /工作代號：t9\/s1/);
+});
