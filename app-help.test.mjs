@@ -198,6 +198,6 @@ test("訂單的工作派給別家：訂單一起給它，不給客人名字和�
   const t = await ordersFor({}, deps, "查一下王大明的訂單"); for (const x of ["陳小美", "王大明", "林小華", "0912345678"]) assert.ok(!t.includes(x), x);
   has(t, /【老闆說的】ZA2/); assert.ok(t.indexOf("ZA2") < t.indexOf("ZA3") && t.indexOf("ZA3") < t.indexOf("ZA1")); has(t, /物流 E091/); has(t, /貓咪杯×2/); has(t, /不用登入/); assert.ok(!t.includes("已取消 0"));
   has(await ordersFor({}, { buildData: async () => { throw new Error("KV"); } }, ""), /讀不到/); assert.ok(ORDER_JOBS.has("order") && !ORDER_JOBS.has("poster"));
-  const s = await setup({ jobs: [job("t1/s1", { ai: "chatgpt", m: "order", t: "查訂單", raw: "查訂單在哪裡" }), job("t2/s1", { ai: "chatgpt", m: "poster" }), job("t3/s1", { ai: "claude", m: "order" })], daily: [] });
+  const s = await team([fresh("t1/s1", { ai: "chatgpt", m: "order", t: "查訂單", raw: "查訂單在哪裡" }), fresh("t2/s1", { ai: "chatgpt", m: "poster" }), fresh("t3/s1", { ai: "claude", m: "order" })]); clock += 5 * MIN;
   has(await s.gpt("next_work"), /後台的訂單/); assert.ok(!(await s.gpt("next_work")).includes("後台的訂單")); assert.ok(!(await s.call("next_work")).includes("後台的訂單"));
 });
