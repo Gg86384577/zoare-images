@@ -21,4 +21,4 @@ jobs:
           sparse-checkout: |
             app
             tools/webtop
-      - run: tools/webtop/run.sh "b g"
+      - run: tools/webtop/run.sh "g l1 l2 l3"

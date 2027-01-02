@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { ROOT } from "./helpers.mjs";
-import { FROM, ahead, filled } from "../tools/ahead.mjs";
+import { FROM, ahead, filled, filledDesk } from "../tools/ahead.mjs";
 import { picsAt } from "../js/core/dom.js";
 import { filesOf } from "../tools/pack.mjs";
 
@@ -24,6 +24,14 @@ test("先拿好的那一排跟程式對得上（沒過的話跑一次 node app/t
   // 註解裡的那一排，瀏覽器不會看：只有伺服器會拿來換
   assert.equal(links(page.replace(/<!--[\s\S]*?-->/g, "")).length, rows.shop.length);
   assert.ok(page.indexOf('rel="modulepreload"') > page.lastIndexOf('rel="stylesheet"'), "樣式檔排前面，畫面先出來");
+});
+
+test("QBI bot 也先拿好：跟程式對得上，只有它用的檔案", () => {
+  const desk = readFileSync(ROOT + "desk.html", "utf8"), mine = filesOf("desk"), list = [...desk.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  assert.equal(filledDesk(desk), desk);
+  assert.equal(new Set(list).size, list.length);
+  for (const f of FROM.desk) assert.ok(list.includes(f), f);
+  for (const f of list) { assert.ok(existsSync(ROOT + f), f); assert.ok(mine.includes(f), `${f} 不是 QBI bot 用的`); assert.doesNotMatch(f, /^js\/(shop|seller)\//, f); }
 });
 
 test("執行到一半才載入的（import(\"…\")）不算，一開始就 import 的一支都沒有漏", () => {

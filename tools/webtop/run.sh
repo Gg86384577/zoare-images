@@ -14,7 +14,7 @@ node serve.mjs 8790 > "$OUT/say.txt" 2>&1 &
 GEN=$!
 CLIPS="$HOME/Library/Developer/CoreSimulator/Devices/$SIM/data/Library/WebClips"; mkdir -p "$CLIPS"
 NAMES=""
-for w in $WAYS; do for p in index desk; do
+for w in $WAYS; do case "$w" in l*) PAGES=index;; *) PAGES='index desk';; esac; for p in $PAGES; do
   n="$w$p"; NAMES="$NAMES $n"; d="$CLIPS/$(uuidgen).webclip"; mkdir -p "$d"; cp ../../app/media/icon-desk-192.png "$d/icon.png"
   cat > "$d/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>FullScreen</key><true/><key>IconIsPrecomposed</key><true/><key>Orientations</key><integer>0</integer><key>Title</key><string>T-$n</string><key>URL</key><string>http://localhost:8790/$w/$p.html</string><key>WebClipStatusBarStyle</key><string>UIWebClipStatusBarStyleDefault</string></dict></plist>
@@ -23,4 +23,11 @@ done; done
 xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -1; wait $GEN
 TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_WAYS="$NAMES" SHOTS="$OUT" xcodebuild test-without-building -project Top.xcodeproj -scheme Top -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath dd 2>&1 | grep -E "拍好|桌面上沒有|error:|Executed|FAILED" | cut -c1-600
 cat "$OUT/say.txt"
-for f in "$OUT"/*.png; do n="$(basename "$f" .png)"; cwebp -quiet -q 82 -crop 0 0 1206 900 -resize 804 0 "$f" -o "$OUT/$n.webp" || cwebp -quiet -q 60 -resize 400 0 "$f" -o "$OUT/$n.webp"; echo "@@shot $n"; base64 -i "$OUT/$n.webp" | fold -w 3000; echo; echo "@@end"; done
+for f in "$OUT"/*.png; do
+  n="$(basename "$f" .png)"
+  case "$n" in
+    l*|no-*) cwebp -quiet -q 60 -resize 400 0 "$f" -o "$OUT/$n.webp";;      # 整個畫面
+    *) cwebp -quiet -q 82 -crop 0 0 1206 900 -resize 804 0 "$f" -o "$OUT/$n.webp";;
+  esac
+  echo "@@shot $n"; base64 -i "$OUT/$n.webp" | fold -w 3000; echo; echo "@@end"
+done

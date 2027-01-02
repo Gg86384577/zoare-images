@@ -9,12 +9,16 @@ import { toast } from "../core/sheet.js";
 import { SectionHead } from "../core/section.js";
 import { copyText } from "../core/copy.js";
 import { LIVE } from "../config.js";
+import { place } from "../core/place.js";
 import { canListen, canSpeak } from "../core/speech.js";
 import { isAuto } from "../data/console.js";
 import { chiefName } from "../data/crew.js";
 import { openVoice, voice, inFrame, Orb, Speaker, Sample, examples } from "./voice.js";
 import { SIRI, SIRI_HARD, SIRI_LOCKED } from "./heard.js";
 
+/** 捷徑檔。從主畫面打開的時候，直接點會開出一頁空白、關掉之後整個 app 也變白的；所以指定交給 Safari 下載（x-safari-https，iOS 17 起） */
+const FILE = "/media/qbi-siri.shortcut";
+const fileAt = (p = place(), at = location) => (p.os === "ios" && p.home && at.protocol === "https:" ? { href: `x-safari-https://${at.host}${FILE}` } : { href: FILE, target: "_blank" });
 const NAME = "交代事情";                // 捷徑的名字，也就是對 Siri 說的話
 
 const N = (n) => html`<b class="sr-n num" aria-hidden="true">${n}</b>`;
@@ -73,7 +77,7 @@ export default async function SiriScreen() {
             ${ready ? html`<div class="sr-acts"><button class="btn btn-soft" type="button" @click=${copyUrl}>${icon("copy")}複製網址</button>
               <button class="btn btn-plain" type="button" @click=${newKey}>換一個網址</button></div>
             <p class="sr-p">這個網址就是鑰匙，有它就能交代事情。不要傳給別人；不小心傳出去了，就換一個。</p>` : html`<p class="notice">${icon("info")}<span>現在是預覽，還沒有自己的網址。上線以後，回來這裡複製</span></p>`}`)}
-          ${Step(2, "加入捷徑", "按下面這顆，iPhone 會打開「捷徑」，點「設定捷徑」", ready ? html`<a class="btn btn-soft" href="/media/qbi-siri.shortcut" target="_blank" rel="noopener">${icon("plus")}加入「${NAME}」</a>` : null)}
+          ${Step(2, "加入捷徑", "按下面這顆會到 Safari，按「下載」，再點下載好的檔案，iPhone 會打開「捷徑」。點「設定捷徑」", ready ? html`<a class="btn btn-soft" href=${fileAt().href} target=${fileAt().target || "_self"} rel="noopener">${icon("plus")}加入「${NAME}」</a>` : null)}
           ${Step(3, "貼上網址，點「加入捷徑」", "它問你網址的時候，貼上剛剛複製的", null)}
           ${Step(4, `說「嘿 Siri，${NAME}」`, "第一次會問能不能用麥克風、能不能連到 QBI bot，都按允許。講完 Siri 會說收到了。Claude 接好了就馬上去做；還沒接好的先排著，打開 QBI bot 就開始", null)}
         </ol>
