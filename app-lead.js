@@ -51,7 +51,7 @@ export async function sortText(env, all, now, { jobs: what, hide }) {
   const { plan, seen } = all, name = (ai) => line(plan.ais[ai]?.n || ai, 20);
   const text = ["你是調度員。老闆剛交代的事，先看一下該給誰做，再用 lead 分好。", "",
     "現在接上的：", ...Object.entries(plan.ais).filter(([ai]) => ai === "claude" || num(seen[ai]?.w)).map(([ai, a]) => `• ${ai}（${name(ai)}${ai === "claude" ? "，就是你" : `，${ago(num(seen[ai]?.w), now)}`}）：平常做${list(a?.mods).map((m) => what[m]).filter(Boolean).join("、") || "雜事"}`), "",
-    "要分的：", ...rows.map((j) => `• ${j.id}｜${line(what[j.m] || j.name, 20)}｜原本給 ${j.from || j.ai}${all.lead?.[j.id] ? `，分給 ${j.ai} 之後太久沒有人接` : ""}\n  老闆說：「${line(hide(j.raw || j.t), 400)}」\n  這一步：${line(hide(j.say), 160)}`), "",
+    "要分的：", ...rows.map((j) => `• ${j.id}｜${line(what[j.m] || j.name, 20)}｜原本給 ${j.from || j.ai}${all.lead?.[j.id] ? `，分給 ${j.ai} 之後太久沒有人接` : ""}\n  老闆說：「${line(hide(j.raw || j.t), 400)}」${list(j.pics).length ? `（附了 ${j.pics.length} 張圖片）` : ""}\n  這一步：${line(hide(j.say), 160)}`), "",
     "怎麼分：原本的合適就不用改。要登入某個帳號才做得到的（發文、海巡、看私訊），留給原本那一家；很久沒來的不要分給它；急的、你自己做得好的，分給你自己。",
     `要多交代一句的寫在 tip（做法、重點、不要漏什麼），不要加老闆沒說的要求。分好用 lead 送出；全部照原本的，就直接呼叫 next_work。`].join("\n");
   await keep(env, all, Object.fromEntries(rows.map((j) => { const x = all.lead?.[j.id]; return [j.id, { ...x, o: x?.o || j.from || j.ai, a: now, n: num(x?.n) + 1 }]; })), now);

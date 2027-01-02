@@ -255,3 +255,16 @@ test("每一件的紀錄留得比分配表久；換人做的時候，卡住的�
   const s = await setup(); await s.plan({ jobs: [job("a/s1")] }); await s.call("claude", "next_work"); await s.call("claude", "report", { job: "a/s1", state: "stuck", text: "打 0912-345-678 沒人接" }); const t = await s.call("chatgpt", "next_work"); assert.ok(t.includes("Claude 試過，卡在：打 （電話不帶過去） 沒人接"));
   assert.ok(BOTS.keep * 24 * HOUR > BOTS.stale); for (const [k, ttl] of s.puts.filter(([k]) => k.startsWith("qb:w:"))) assert.equal(ttl, BOTS.keep * 86400, k);
 });
+
+test("交代的時候附的圖片：存得起來、只有知道代號的看得到、做那一件的 AI 直接看圖；不是照片、太大的不收", async () => {
+  const s = await setup(), jpg = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==";
+  const { pic } = await s.boss("PUT", { pic: jpg }); assert.match(pic, /^[0-9a-f]{32}$/); assert.equal(s.puts.at(-1)[1], 30 * 86400);
+  const r = await s.hit("/bot/pic/" + pic); assert.equal(r.headers.get("content-type"), "image/jpeg"); assert.equal(Buffer.from(await r.arrayBuffer()).toString("base64"), jpg.split(",")[1]);
+  assert.equal((await s.hit("/bot/pic/" + "0".repeat(32))).status, 404); assert.equal((await s.hit("/bot/pic/" + pic, { method: "POST" })).status, 404);
+  for (const bad of ["data:image/svg+xml;base64,PHN2Zz4=", "data:image/jpeg;base64,PHN2Zz4=", "", "data:image/jpeg;base64,/9j/" + "A".repeat(BOTS.pic)]) assert.ok((await s.boss("PUT", { pic: bad })).status >= 400);
+  assert.equal((await s.boss("PUT", { pic: jpg }, { t: "x" })).status, 401);
+  await s.plan({ jobs: [job("t1/s1", { pics: [pic, "../x", "f".repeat(32)] }), job("t2/s1")] });
+  const a = (await s.say("chatgpt", "tools/call", { name: "next_work", arguments: {} })).result.content; assert.deepEqual(a.map((x) => x.type), ["text", "image"]); assert.deepEqual(a[1], { type: "image", data: jpg.split(",")[1], mimeType: "image/jpeg" });
+  assert.ok(a[0].text.includes(`https://x/bot/pic/${pic}`)); assert.ok(a[0].text.includes("過期")); assert.ok(!a[0].text.includes("../x"));
+  const b = (await s.say("chatgpt", "tools/call", { name: "next_work", arguments: {} })).result.content; assert.equal(b.length, 1); assert.ok(!b[0].text.includes("圖片"));
+});

@@ -5,7 +5,7 @@
 import { dur } from "../core/format.js";
 import { createStore } from "../core/store.js";
 import { toast } from "../core/sheet.js";
-import { desk, clockNow, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, restoreSkill, undoRules, isAuto, startsNow, goesAlone, setSettings, isReal } from "../data/console.js";
+import { desk, attach, clockNow, getTask, getSkill, give, confirmPlan, discard, bump as setLevel, reassign, dropStep, restoreSkill, undoRules, isAuto, startsNow, goesAlone, setSettings, isReal } from "../data/console.js";
 import { schedule, nextRun, reasonsOf, opensAt, bySelf } from "../data/dispatch.js";
 import { onceHere } from "../data/work.js";
 import { handOver, takeBack } from "../data/handover.js";
@@ -50,9 +50,9 @@ export const howItWorks = () => `它會挑 bot、排順序、分輕重緩急，$
 export const thoughts = () => [`${chiefName()}在聽…`, "在挑適合的 bot…", "在排時間…"];
 
 /** 把一句話交給調度員。回傳 { out: 要加進對話的訊息（你的話＋它的回應）, got: 這句帶來的全部（takeBack 用；沒有動手就是 null） }。asJob＝你說了「這是要交代的事」，不當成問題 */
-function respond(text, asJob = false) {
+function respond(text, asJob = false, pics = []) {
   const at = clockNow(), out = [], add = (kind, x) => { const m = { id: newId(), kind, at, ...x }; out.push(m); return m; }, u = understand(text, desk.get(), at, { asJob });
-  const me = add("me", { text });
+  const me = add("me", { text, ...(pics.length ? { pics } : {}) });
   if (u.kind === "huh" || u.kind === "vague") { add(u.kind); return { out, got: null }; }
   const answer = ({ title, note, go, taskId, projectId, tip, plain }, base, x = {}) => add("answer", { base, title, note, go, taskId, projectId, tip, plain, ...x });
   if (u.kind === "ask") { answer(readBack(u, desk.get(), at), text, { me: me.id }); return { out, got: null }; }
@@ -70,6 +70,7 @@ function respond(text, asJob = false) {
     rest = [];
   }
   if (u.asked) answer(readBack(u, desk.get(), at).also, u.asked.text);      // 順便問的：另外回答，不派人
+  if (got.task) attach(got.task.id, pics.map((x) => x.id));
   if (got.task) add("plan", { taskId: got.task.id, base: got.task.raw, title: got.task.title, status: "draft", unsure: got.unsure, alone: got.alone });
   return { out, got };
 }
@@ -93,15 +94,18 @@ function keepsKey(text) {
 /**
  * 說一句話：你的話和它的回應都加進對話。
  * job＝它當成問題回答了、你說「這是要交代的事」的那一則：那句話和回答拿掉，重新交代一次。
+ * pics＝這句話附的圖片 [{ id 伺服器上的代號, src 看的網址 }]，跟著派出去。
  * 回傳 { out 新加的訊息（第一則是你的話）, got 這句帶來的全部, old 拿掉的訊息編號, plan 不用你按就開始的那張方案（還沒開始，看過再 begin）, visit 只是叫我打開專案：直接過去 }
  */
-export function talk(text, job = null) {
+export function talk(text, job = null, pics = []) {
   if (HAS_KEY.test(text)) return keepsKey(text);
-  const { out, got } = respond(text, !!job), old = job ? [job.me, job.id] : [];
+  const { out, got } = respond(text, !!job, job ? getMsg(job.me)?.pics : pics), old = job ? [job.me, job.id] : [];
   saveMsgs([...msgs().filter((m) => !old.includes(m.id)), ...out]);
   return { out, got, old, plan: out.find((m) => m.alone) || null, visit: got?.open && out.length === 2 ? got.open : "" };
 }
 
+/** 附了圖片，可是這句話沒有派出一件事（或是固定排程）：圖片用不到，要說一聲 */
+export const PICS = 3, picsLost = ({ out, got }) => { const t = got?.task; return !out[0].pics?.length || (t && !t.recur) ? "" : t ? "固定排程帶不了圖片，這次的圖沒有附上" : out.some((m) => m.kind === "answer" && !m.plain) ? "圖片要交代事情才用得到。是要交代的，按「這是要交代的事」" : "這句話沒有派出工作，圖片沒有用到"; };
 /** 清掉對話：交出去的事、存好的技能都不動，還沒按的那張方案收掉。回傳「整段拿回來」 */
 export function clearTalk() {
   const old = msgs(), live = old.find((m) => m.kind === "plan" && fateOf(m) === "draft"), draft = live && getTask(live.taskId);
@@ -266,7 +270,7 @@ export function adjustPlan(m, st, t0 = getTask(m.taskId)) {
   const off = [...new Set([...(prev.off || []), ...st.off])], swaps = { ...(prev.swap || {}), ...st.swap };
   const picked = st.level !== t0.priority?.level, level = picked ? st.level : prev.level || null;
   let id = t0.id;
-  if (reTime) id = give(withTime(m.base, st.time)).task?.id || id;
+  if (reTime) { id = give(withTime(m.base, st.time)).task?.id || id; attach(id, t0.pics || []); }
   for (const [stepId, mod] of Object.entries(reTime ? swaps : st.swap)) reassign(id, stepId, mod);
   for (const stepId of reTime ? off : st.off) dropStep(id, stepId);
   if (level && (picked || reTime)) setLevel(id, level);

@@ -6,7 +6,7 @@
 // 先拿再放：手機沒打開的時候做好的，是照上一張分配表做的，要先收回來。
 //
 // 網頁和手機 app（native/brain）都用這一份，所以不碰畫面上的東西。
-import { ask } from "./api.js";
+import { ask, at } from "./api.js";
 import { key } from "./office.js";
 import { nav } from "../core/app.js";
 import { sp } from "../core/format.js";
@@ -127,6 +127,10 @@ export async function keepWake(text) {
   if (a.wake?.on) sync({ look: false });
   return a.wake || { on: false, need: [] };
 }
+
+/** 交代的時候附的圖片：放到伺服器，回傳代號；看的網址是 picUrl(代號) */
+export const keepPic = async (data) => (await send({ method: "PUT", body: { pic: data } })).pic;
+export const picUrl = (id) => at(`/bot/pic/${id}`);
 
 /** 打開調度台的時候叫一次 */
 export function start({ say = null } = {}) {

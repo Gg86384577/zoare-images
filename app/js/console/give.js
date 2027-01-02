@@ -26,10 +26,14 @@ import { ChiefFace } from "./botface.js";
 import { FaceOf, whoText } from "./team.js";
 import { Seg, SkillFacts, dayTime, openSkillEditor, pickModule } from "./modules.js";
 import { openVoice } from "./voice.js";
-import { msgs, patchMsg, talk, clearTalk, CLEARED, examples, SHORT_TIPS, HUH_TITLE, howItWorks, thoughts, fateOf, etaSay, stopSay, planOf, unsureSay, settledOf, beginPlan, dropPlan, handPlan, goFromNow, tellGo,
+import { LIVE } from "../config.js";
+import { shrinkTo, chooseFiles } from "../core/photo.js";
+import { keepPic, picUrl } from "../live/bots.js";
+import { msgs, patchMsg, talk, clearTalk, CLEARED, examples, SHORT_TIPS, HUH_TITLE, howItWorks, thoughts, fateOf, etaSay, stopSay, planOf, unsureSay, settledOf, beginPlan, dropPlan, handPlan, goFromNow, tellGo, PICS, picsLost,
   timesOf, sameTime, NO_TIME, recurTip, LEVELS, isPast, PAST, KEEP_ONE, ADJUSTED, adjustPlan, answerTo, changeOf, undoChange, notedOf, undoNoted, savedOf, undoSaved, keepSaved, openedOf, undoOpened, openAgain } from "./chat.js";
 
 let typed = "";               // 打到一半、還沒送出的字（換分頁回來還在）
+let pics = [];                // 選好、還沒送出的圖片 [{ id, src, busy }]
 let usedParams = null;        // 別的畫面帶過來的那句話，只帶一次
 const openWhy = new Set();    // 哪幾張方案的「為什麼這樣分配」是打開的
 
@@ -55,7 +59,7 @@ export default function GiveScreen({ params }) {
   let wantFocus = false;
   if (params?.prefill && params !== usedParams) { usedParams = params; typed = toHant(params.prefill).slice(0, 300); wantFocus = true; }
 
-  let host, list = null, input, sendBtn, composer;
+  let host, list = null, input, sendBtn, composer, picHost;
   let thinking = false;       // 調度員正在想（這時候不能再送）
   let sampled = null;         // 現在的範例句是照「自動執行」開著還是關著寫的
   let quiet = false;          // 連續改好幾樣資料時，先不要每改一樣就更新畫面
@@ -93,7 +97,7 @@ export default function GiveScreen({ params }) {
   }
 
   function nodeOf(m, fresh) {
-    const n = m.kind === "me" ? html`<div class="gv-said pg-cover ${fresh ? "fx-rise" : ""}"><span class="sr-only">你說：</span><q>${m.text}</q></div>`
+    const n = m.kind === "me" ? html`<div class="gv-said pg-cover ${fresh ? "fx-rise" : ""}"><span class="sr-only">你說：</span>${m.pics?.length ? html`<span class="gv-pics">${m.pics.map((x, i) => html`<img src=${x.src} alt=${`附的第 ${i + 1} 張圖片`} @error=${(e) => e.target.remove()}>`)}</span>` : null}<q>${m.text}</q></div>`
       : m.kind === "skill" ? SkillCard(m, fresh)
       : m.kind === "project" ? ProjectCard(m, fresh)
       : m.kind === "plan" ? PlanCard(m, fresh)
@@ -538,8 +542,12 @@ export default function GiveScreen({ params }) {
   function send(raw, job = null) {
     const text = toHant(raw ?? input.value).trim().slice(0, 300);
     if (thinking) return;
-    if (!text) { shake(composer); return; }
-    const { out, got, old, plan, visit, late } = talk(text, job);
+    const mine = raw === undefined || raw === null ? pics : [];      // 點範例句的，不帶選好的圖片
+    if (!text) { shake(composer); if (mine.length) toast("再寫一句要拿這張圖做什麼", { icon: "image" }); return; }
+    if (mine.some((x) => x.busy)) { toast("圖片還在放上去，等一下再送", { icon: "image" }); return; }
+    const said = talk(text, job, mine.map(({ id, src }) => ({ id, src }))), { out, got, old, plan, visit, late } = said, lost = picsLost(said);
+    if (mine.length) { pics = []; drawPics(); }
+    if (lost) toast(lost, { icon: "image" });
     for (const id of old) list?.querySelector(`[data-msg="${id}"]`)?.remove();
     if (!job) { typed = ""; input.value = ""; grow(); }
     if (!list) { list = ChatList(out[0].at); mount(host, [ChatMast(), list]); }
@@ -568,6 +576,34 @@ export default function GiveScreen({ params }) {
     }, reduced() ? 150 : visit ? 300 : 1200);
   }
 
+  /* ---------- 附圖片：在手機上縮好、放到伺服器，做這件事的 AI 直接看得到 ---------- */
+
+  function addPics() {
+    if (pics.length >= PICS) { toast(`一次最多 ${PICS} 張`, { icon: "image" }); return; }
+    chooseFiles((files) => {
+      if (files.length > PICS - pics.length) toast(`一次最多 ${PICS} 張，多的沒有放`, { icon: "image" });
+      for (const f of files.slice(0, PICS - pics.length)) addPic(f);
+    }, { many: true });
+  }
+  async function addPic(file) {
+    const x = { id: "", src: "", busy: true };
+    pics = [...pics, x]; drawPics();
+    try {
+      const big = await shrinkTo(file, { side: [1568, 1200, 900], max: 900e3 });
+      x.src = big; drawPics();
+      x.id = LIVE ? await keepPic(big) : `demo${Date.now()}`;
+      x.src = LIVE ? picUrl(x.id) : await shrinkTo(file, { side: [320, 200], max: 60e3 });
+      x.busy = false;
+    } catch (e) { pics = pics.filter((y) => y !== x); toast(e.message, { icon: "alert" }); }
+    drawPics();
+  }
+  function drawPics() {
+    if (!el.isConnected && !picHost) return;
+    picHost.hidden = !pics.length;
+    picHost.replaceChildren(...pics.map((x, i) => html`<span class="cc-pic ${x.busy ? "is-busy" : ""}">${x.src ? html`<img src=${x.src} alt=${`第 ${i + 1} 張圖片`}>` : null}<button class="press" type="button" aria-label=${`拿掉第 ${i + 1} 張圖片`} @click=${() => { pics = pics.filter((y) => y !== x); drawPics(); }}>${icon("x", "ic-sm")}</button></span>`));
+    grow(); updateSend();
+  }
+
   function updateSend() { sendBtn.disabled = thinking || !input.value.trim(); }
 
   /** 輸入框跟著字數長高（最多五行左右），下面的內容留出一樣高的空位 */
@@ -579,6 +615,8 @@ export default function GiveScreen({ params }) {
 
   function Composer() {
     composer = html`<div class="cc-composer vellum">
+      <div class="cc-pics" hidden ref=${(x) => { picHost = x; }}></div>
+      <button class="icon-btn cc-addpic" type="button" aria-label="附圖片" @click=${addPics}>${icon("image")}</button>
       <label class="sr-only" for="cc-say">交代一件事</label>
       <textarea id="cc-say" class="cc-say" rows="1" maxlength="300" enterkeyhint="send" placeholder=${matchMedia("(max-width: 379px)").matches ? "交代一件事…" : "交代一件事，或說「以後都…」"} ref=${(x) => { input = x; }}
         @input=${() => { typed = input.value; grow(); updateSend(); }}
@@ -611,8 +649,7 @@ export default function GiveScreen({ params }) {
   /* ---------- 放上畫面之後 ---------- */
 
   el.onShow = () => {
-    grow();
-    updateSend();
+    drawPics();
     if (list) sync();                      // 從專案、技能那一頁回來：那邊改了、拿掉了的，這裡跟著換
     if (list && el.scrollEl.scrollTop === 0) el.scrollEl.scrollTop = el.scrollEl.scrollHeight;     // 對話預設看最新的
     if (wantFocus) { wantFocus = false; input.focus({ preventScroll: true }); input.setSelectionRange(typed.length, typed.length); bump(sendBtn); }

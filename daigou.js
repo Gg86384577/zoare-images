@@ -2,7 +2,7 @@ import { brandLogo, brandLogoDark, brandMotion } from "./brand-visuals.js";
 import { ridOf, sign, verifyToken, SHOP_BASE, verOf, staleText, payInfo, PAY_NOW } from "./shop.js";
 import { isLine } from "./who-id.js";
 import { readMany } from "./kv-read.js";
-import { CATALOG, CATALOG_VER } from "./daigou-catalog.js";
+import { CATALOG, CATALOG_VER, VARIANT_IMG } from "./daigou-catalog.js";
 // ZOARÉ 日韓代購官網（/daigou）：客人先下單登記，只先收「代購費」；運費到貨秤重後另收。
 // 與批發商城共用：LINE 登入（LIFF）、LINE Pay 付款資料、後五碼與截圖自動對帳。
 // 資料另開 KV 鍵（dg:*），訂單用 o:ZD… 與 dgu:<uid>，不寫進批發商城的 orders 索引，批發商城的資料與功能不受影響。
@@ -230,13 +230,15 @@ function stateOf(p, now) {
   if (p.closeAt && now >= parseT(p.closeAt)) return "closed";
   return "open";
 }
+/** 這一款的照片：後台放的 → 批次上架時配好的 → 只有一款的就是商品照 */
+const variantImg = (p, v) => { const img = okImg(v.img) ? String(v.img).trim() : VARIANT_IMG[p.id]?.[v.name] || ((p.variants || []).length === 1 && okImg(p.imgs?.[0]) ? p.imgs[0] : ""); return img ? { img } : {}; };
 const okImg = (u) => /^(https?:\/\/|\/daigou\/img\/)/.test(String(u || "").trim());
 const imgUrl = (u) => (/^https?:/.test(u) ? u : SHOP_BASE + u);
 function pub(p, R, now) {
   const r = (R[p.cur] || {}).v || 0, mode = modeOf(p), unit = unitPrice(p.price, r, mode, p.cur);
   return { ...(isShip(p) ? { kind: "ship", max: SHIP_MAX } : {}), country: countryOf(p), cats: catsOf(p), tba: !!p.tba, mode, feeName: feeNameOf(mode), fees: feeLines(mode), modeNote: modeNote(mode), id: p.id, name: p.name, ip: p.ip || "", unit, imgs: imgsOf(p), saleAt: p.saleAt || "", publishAt: p.publishAt || "", closeAt: p.closeAt || "",
     closeMs: parseT(p.closeAt), publishMs: parseT(p.publishAt), state: stateOf(p, now), totalLimit: p.totalLimit || 0, ship: p.ship || "",
-    variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0, ...(okImg(v.img) ? { img: String(v.img).trim() } : {}) })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
+    variants: (p.variants || []).map((v, i) => ({ i, n: v.name, limit: v.limit || 0, ...variantImg(p, v) })), rules: String(p.rules || "").split("\n").map((x) => x.trim()).filter(Boolean), rv: rulesVer(p) };
 }
 
 // ---------- 訂單 ----------

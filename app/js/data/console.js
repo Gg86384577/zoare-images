@@ -209,6 +209,8 @@ export const startsNow = () => S().settings.go !== false || !!autoRule(S().skill
 export const goesAlone = (got) => !!got?.task && (startsNow() || got.skills.length > 0) && got.task.steps.every((x) => S().modulesOn[x.module] !== false);
 
 /** 草稿 → 開始做。固定排程的會放進「固定排程」，到時間自動開一件新的（同一條已經有了就不重複加，回傳的 again 是 true） */
+/** 交代的時候附的圖片（伺服器上的代號）：跟著這件事，派出去的時候一起給 */
+export const attach = (taskId, pics) => { const s = S(); if (pics.length && s.tasks.some((t) => t.id === taskId)) commit(mapTask(s, taskId, (t) => ({ ...t, pics }))); };
 export function confirmPlan(taskId) {
   const s0 = S(), r = begin(s0, taskId, clockNow());
   if (!r) return null;
