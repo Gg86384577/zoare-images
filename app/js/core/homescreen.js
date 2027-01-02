@@ -42,7 +42,15 @@ export function topColor(el, styleOf = getComputedStyle) {
   const c = styleOf(el).backgroundColor;
   return solid(c) ? c : "#ffffff";
 }
+/** iPhone（iOS 26 起）會在主畫面 app 的最上面自己糊一層，往下蓋到字標和搜尋。最上面那一條有固定住的底色，它就改成鋪那個顏色、不糊。
+    放一條看不見的（.roof，css/base.css）就夠了。系統只在那一條「換成新的」的時候才重看顏色，所以每次換一條，不是改顏色 */
+function roof(color) {
+  const i = document.createElement("i"), old = document.querySelector("body > .roof");
+  i.className = "roof"; i.setAttribute("aria-hidden", "true"); i.style.backgroundColor = color;
+  if (old) old.replaceWith(i); else document.body.append(i);
+}
 function tint(color) {
+  roof(color);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);      // 安卓看這個
   document.documentElement.style.backgroundColor = color;                                  // iPhone 看網頁的底色（iOS 26 起不看上面那個）
   document.body.style.backgroundColor = color;

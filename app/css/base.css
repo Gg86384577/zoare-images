@@ -52,6 +52,9 @@ a { color: inherit; text-decoration: none; }
   .device { height: min(844px, calc(100% - 32px)); box-shadow: 0 1px 2px rgba(20, 17, 15, .3), 0 30px 60px -24px rgba(20, 17, 15, .5); }
 }
 
+/* 主畫面打開的 iPhone：最上面一條看不見的底色（core/homescreen.js 放的），系統才不會把字標和搜尋糊掉。要高過 10px、滿版、固定住才算數 */
+.roof { position: fixed; z-index: 90; left: 0; right: 0; top: 0; height: 14px; pointer-events: none; -webkit-background-clip: text; background-clip: text; }
+
 /* ---------- 畫面堆疊 ---------- */
 .stack { position: absolute; inset: 0; z-index: 1; perspective: 1700px; }      /* perspective：翻頁用 */
 /* 一開始的載入畫面：等超過半秒才寫「載入中」，很快就開好的時候不會閃一下 */

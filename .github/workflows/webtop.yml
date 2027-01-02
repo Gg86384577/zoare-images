@@ -13,12 +13,12 @@ concurrency:
 jobs:
   look:
     name: 頂端
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: xcode-27
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             app
             tools/webtop
-      - run: tools/webtop/run.sh "a b c d e f"
+      - run: tools/webtop/run.sh "a g c"

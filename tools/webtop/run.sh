@@ -5,7 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")"
 WAYS="${1:-a b c d e f}"; OUT="$PWD/out"; mkdir -p "$OUT"
 xcodebuild -version; xcrun simctl list runtimes | tail -n +2
-SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 17 Pro \(([0-9A-F-]{36})\).*/\1/p' | tail -1)"; [ -n "$SIM" ] || SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone.* \(([0-9A-F-]{36})\).*/\1/p' | tail -1)"
+xcrun simctl list devices available | grep -E "^--|iPhone" | head -20
+SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 1[78] Pro \(([0-9A-F-]{36})\).*/\1/p' | tail -1)"; [ -n "$SIM" ] || SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone.* \(([0-9A-F-]{36})\).*/\1/p' | tail -1)"
 echo "用 $SIM"; xcrun simctl list devices available | grep -B30 "$SIM" | grep "^--" | tail -1
 node serve.mjs 8790 > "$OUT/say.txt" 2>&1 &
 ( command -v xcodegen >/dev/null || brew install --quiet xcodegen >/dev/null 2>&1; command -v cwebp >/dev/null || brew install --quiet webp >/dev/null 2>&1; xcodegen generate --quiet && xcodebuild build-for-testing -project Top.xcodeproj -scheme Top -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath dd > "$OUT/build.txt" 2>&1; echo "編好 $?"; grep "error:" "$OUT/build.txt" | head ) &
