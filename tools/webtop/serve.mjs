@@ -16,7 +16,7 @@ createServer(async (q, r) => {
   try {
     let b = await readFile(join(ROOT, p));
     if (/^(index|desk)\.html$/.test(p)) {
-      const say = `<script>addEventListener("load",()=>setTimeout(()=>{const d=document.createElement("div");d.style.cssText="position:absolute;left:0;top:0;height:env(safe-area-inset-top,0px)";document.body.append(d);fetch("/a/x-say?"+encodeURIComponent("${way} "+navigator.userAgent.replace(/.*OS (\\S+) .*/,"$1")+" inner "+innerWidth+"x"+innerHeight+" safe "+d.offsetHeight+" home "+navigator.standalone))},1500))</script>`;
+      const say = `<script>addEventListener("load",()=>setTimeout(()=>{const d=document.createElement("div");d.style.cssText="position:absolute;left:0;top:0;height:env(safe-area-inset-top,0px)";document.body.append(d);fetch("/a/x-say?"+encodeURIComponent("${way} "+navigator.userAgent.replace(/.*OS (\\S+) .*/,"$1")+" inner "+innerWidth+"x"+innerHeight+" safe "+d.offsetHeight+" media "+matchMedia("(display-mode: standalone)").matches+" roof "+[...document.querySelectorAll(".roof")].map(x=>getComputedStyle(x).display+getComputedStyle(x).backgroundColor)+" home "+navigator.standalone))},1500))</script>`;
       b = Buffer.from(String(b).replace("</body>", () => WAYS[way] + say + "</body>"));
     }
     r.writeHead(200, { "content-type": TYPE[extname(p)] || "application/octet-stream", "cache-control": "no-store" }).end(b);
