@@ -64,7 +64,7 @@ async function answer(m, head, app) {
       if (!tool) return { status: 200, body: oops(id, -32602, `Tool ${String(p.name).slice(0, 60)} not found`) };
       const args = isObj(p.arguments) ? p.arguments : {}, want = wrong(tool.inputSchema, args);
       const r = want ? { text: want, bad: true } : await app.call(tool.name, args);
-      return ok({ content: [{ type: "text", text: r.text }], ...(r.bad ? { isError: true } : {}) });
+      return ok({ content: [{ type: "text", text: r.text }, ...(r.images || []).map((data) => ({ type: "image", data, mimeType: "image/jpeg" }))], ...(r.bad ? { isError: true } : {}) });
     }
   }
   return { status: modern ? 404 : 200, body: oops(id, -32601, "Method not found") };

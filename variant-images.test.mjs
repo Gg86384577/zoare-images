@@ -151,3 +151,9 @@ test("紅線：這次修改的檔案沒有簡體字、人民幣字樣", () => {
   for (const f of ["daigou.js", "mask.js"]) assert.doesNotMatch(fs.readFileSync("./" + f, "utf8").split("\n").filter((l) => /vimg|okImg|showVar|規格圖/.test(l)).join("\n"), /[进价库发货们这来对显设图优惠为]|人民幣|RMB|CNY/);
   assert.ok(diff.length > 0);
 });
+
+test("批次上架的代購：每一款都有自己的照片，款式名稱對得上", async () => {
+  const { CATALOG, VARIANT_IMG } = await import("./daigou-catalog.js"), { existsSync } = await import("node:fs");
+  for (const p of CATALOG.filter((x) => x.variants.length > 1)) { const m = VARIANT_IMG[p.id], all = p.variants.map((v) => m?.[v.name]); assert.ok(all.every(Boolean), p.id); assert.equal(new Set(all).size, all.length, p.id); }
+  for (const u of Object.values(VARIANT_IMG).flatMap(Object.values)) { assert.ok(u.length < 300); if (u.startsWith("/media/")) assert.ok(existsSync(new URL("./app" + u, import.meta.url)), u); }
+});

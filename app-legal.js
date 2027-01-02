@@ -81,7 +81,7 @@ const DESK = {
     ], p: ["不收集：位置、通訊錄、廣告識別碼。"] },
     { h: "會交給誰", li: [
       ["Cloudflare", "網站和資料放在它的伺服器，機器可能在台灣以外的地方。它也會留幾天的連線紀錄。"],
-      ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱、帳號和證件號碼會先遮掉，商品網址、條碼、訂單編號這些做事要用的會留著；你同意照著送出去的那一份，會原樣交給它。Claude 當調度員的時候，看得到你交代的每一件事，才分得了工，別家的電話、帳號一樣先遮掉。分給 Claude 回客人的時候，它還看得到客人的 LINE 名字、問的問題、最近的對話和訂單進度，看不到電話和地址。"],
+      ["你自己接上的 AI", "在「接上 AI」按了接上的那幾家（Claude、ChatGPT、Grok、Muse），才領得到你交代的工作。換一家 AI 接手時，電話、電子信箱、帳號和證件號碼會先遮掉，商品網址、條碼、訂單編號這些做事要用的會留著；你同意照著送出去的那一份，會原樣交給它。Claude 當調度員的時候，看得到你交代的每一件事，才分得了工，別家的電話、帳號一樣先遮掉。分給 Claude 回客人的時候，它還看得到客人的 LINE 名字、問的問題、最近的對話和訂單進度，看不到電話和地址。跟訂單有關的工作分給別家的時候，會附上訂單的編號、品項、金額、進度和物流單號，不含客人的名字、電話和地址。對 Siri 說的話會交給 Claude 看懂再回答。交代的時候附的圖片，放在我們的伺服器 30 天，只給做那一件事的 AI 看。"],
       ["LINE", "做好了、要你決定的、時間到的提醒，會傳到你自己的 LINE。"],
       ["Apple", "iPhone 的語音辨識和 Siri，照你在 iPhone 裡的設定。"],
     ] },
@@ -91,7 +91,7 @@ const DESK = {
   ],
   en: ["QBI bot is an internal work app used by ZOARÉ to manage orders and assign work to AI assistants. Real orders and customer data can be opened only with the owner's own key.",
     `Tasks, schedules and notes are kept on the device; work meant for a connected AI service is also placed on our server. When the owner moves from the web version to the phone app, a copy is held on our server for up to ${D.move} days so the app can pick it up, and is deleted once collected. Speech is captured only after the microphone button is tapped and is turned into text by iOS speech recognition; audio is never recorded or stored. Order and customer data is used only for bookkeeping, purchasing and shipping. We do not collect location, contacts or advertising identifiers, show ads or track users.`,
-    `Data is hosted on Cloudflare. Work is shared only with the AI services the owner connects (Claude, ChatGPT, Grok, Muse). When a different service takes a task over, phone numbers, e-mail addresses, and account and ID numbers are removed first (product links, barcodes and order numbers stay, because the work needs them), except in text the owner has approved to be sent as written. Their results are kept on the server for ${D.job} days.`],
+    `Data is hosted on Cloudflare. Work is shared only with the AI services the owner connects (Claude, ChatGPT, Grok, Muse). When a different service takes a task over, phone numbers, e-mail addresses, and account and ID numbers are removed first (product links, barcodes and order numbers stay, because the work needs them), except in text the owner has approved to be sent as written. Order-related work includes order numbers, items, amounts, status and tracking numbers, without the customer's name, phone or address. Photos attached to a task are kept on our server for 30 days and given to the AI that does that task. Sentences dictated to Siri are read by Claude to answer them. Their results are kept on the server for ${D.job} days.`],
 };
 
 /** 客服頁。說的規矩跟 app 裡「怎麼買」（app/js/shop/help.js）、「我的」同一套 */

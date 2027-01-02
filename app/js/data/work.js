@@ -102,7 +102,7 @@ function jobsOf(s, t, { at = 0, row = "", end = 0, clock = 0 } = {}) {
       const bot = ownerOf(x), mod = getModule(x.module), home = placesOf(t, x), named = !!(x.pick && bot?.from);
       if (!bot || !mod) { shut = true; continue; }
       now.push(tight({
-        id: `${t.id}/${x.id}`, b: bot.id, ai: x.ai && getAi(x.ai) ? x.ai : bot.ai, m: x.module, name: mod.name, t: cut(noSecret(t.title), 80), raw: cut(noSecret(t.raw || t.title), 1200), say: cut(noSecret(x.text), 200), note: noteFor(x.note),
+        id: `${t.id}/${x.id}`, b: bot.id, ai: x.ai && getAi(x.ai) ? x.ai : bot.ai, m: x.module, name: mod.name, t: cut(noSecret(t.title), 80), raw: cut(noSecret(t.raw || t.title), 1200), ...(t.pics?.length ? { pics: t.pics } : {}), say: cut(noSecret(x.text), 200), note: noteFor(x.note),
         lv: t.priority?.level, at: Math.max(at, x.notBefore || 0), since: t.at, due: t.round ? 0 : t.due, after: [...ahead], pre: [...ahead, ...now.map((j) => j.id)], no: i + 1, of: t.steps.length,
         prev: t.round ? [] : t.steps.slice(0, i).filter((y) => y.state === "done" && !isJot(y)).map((y) => ({ n: getModule(y.module)?.name || "", ai: whoDoes(y)?.ai || "", t: cut(y.full || y.out, 1500) })),
         p: home.ids, put: home.put, g: gateOf(x), out: !!mod.out && !x.back, only: ONLY.has(x.module) || !!t.round || !!(x.approved && x.gate?.hard), own: named, pick: picked(x), who: named ? bot.from.full : "",

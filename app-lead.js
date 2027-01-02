@@ -51,7 +51,7 @@ export async function sortText(env, all, now, { jobs: what, hide }) {
   const { plan, seen } = all, name = (ai) => line(plan.ais[ai]?.n || ai, 20);
   const text = ["你是調度員。老闆剛交代的事，先看一下該給誰做，再用 lead 分好。", "",
     "現在接上的：", ...Object.entries(plan.ais).filter(([ai]) => ai === "claude" || num(seen[ai]?.w)).map(([ai, a]) => `• ${ai}（${name(ai)}${ai === "claude" ? "，就是你" : `，${ago(num(seen[ai]?.w), now)}`}）：平常做${list(a?.mods).map((m) => what[m]).filter(Boolean).join("、") || "雜事"}`), "",
-    "要分的：", ...rows.map((j) => `• ${j.id}｜${line(what[j.m] || j.name, 20)}｜原本給 ${j.from || j.ai}${all.lead?.[j.id] ? `，分給 ${j.ai} 之後太久沒有人接` : ""}\n  老闆說：「${line(hide(j.raw || j.t), 400)}」\n  這一步：${line(hide(j.say), 160)}`), "",
+    "要分的：", ...rows.map((j) => `• ${j.id}｜${line(what[j.m] || j.name, 20)}｜原本給 ${j.from || j.ai}${all.lead?.[j.id] ? `，分給 ${j.ai} 之後太久沒有人接` : ""}\n  老闆說：「${line(hide(j.raw || j.t), 400)}」${list(j.pics).length ? `（附了 ${j.pics.length} 張圖片）` : ""}\n  這一步：${line(hide(j.say), 160)}`), "",
     "怎麼分：原本的合適就不用改。要登入某個帳號才做得到的（發文、海巡、看私訊），留給原本那一家；很久沒來的不要分給它；急的、你自己做得好的，分給你自己。",
     `要多交代一句的寫在 tip（做法、重點、不要漏什麼），不要加老闆沒說的要求。分好用 lead 送出；全部照原本的，就直接呼叫 next_work。`].join("\n");
   await keep(env, all, Object.fromEntries(rows.map((j) => { const x = all.lead?.[j.id]; return [j.id, { ...x, o: x?.o || j.from || j.ai, a: now, n: num(x?.n) + 1 }]; })), now);
@@ -82,7 +82,8 @@ export async function leadTool(env, all, a, now, { hide }) {
 }
 /** 小工具看的那一份：第一行是幾件，後面一件一行（狀態｜事情｜誰），要老闆處理的排最前面 */
 export function glance(all, now, waiting = 0) {
-  const ORDER = ["ask", "stuck", "run", "", "done"], rows = all.plan.jobs.filter((j) => !j.row || num(j.at) <= now).map((j) => { const e = logOf(all, j); return { s: e && STATE[e.s] ? e.s : "", hold: !!j.hold, t: line([line(j.t, 40), line(j.name, 20)].filter(Boolean).join("・").replace(/｜/g, " "), 60), n: line(all.plan.ais[e?.ai || j.ai]?.n || j.ai, 20), a: num(e?.a) || num(j.since) }; })
+  const SIRI = { new: "", run: "run", phone: "ask", done: "done" }, said = list(all.said).filter((x) => x.s in SIRI).map((x) => ({ s: SIRI[x.s], hold: false, t: line(String(x.t).replace(/｜/g, " "), 60), n: x.s === "phone" ? "你" : line(all.plan.ais[x.ai || (x.by === "siri" ? "" : x.by)]?.n || "Siri", 20), a: num(x.a) }));      // 對 Siri 說的也算
+  const ORDER = ["ask", "stuck", "run", "", "done"], rows = said.concat(all.plan.jobs.filter((j) => !j.row || num(j.at) <= now).map((j) => { const e = logOf(all, j); return { s: e && STATE[e.s] ? e.s : "", hold: !!j.hold, t: line([line(j.t, 40), line(j.name, 20)].filter(Boolean).join("・").replace(/｜/g, " "), 60), n: line(all.plan.ais[e?.ai || j.ai]?.n || j.ai, 20), a: num(e?.a) || num(j.since) }; }))
     .sort((a, b) => ORDER.indexOf(a.s) - ORDER.indexOf(b.s) || b.a - a.a), n = (s) => rows.filter((r) => r.s === s).length;
   return [`等你 ${n("ask")}、卡住 ${n("stuck")}、在做 ${n("run")}、還沒開始 ${n("")}、做好 ${n("done")}、等回覆的客人 ${waiting}`, ...rows.slice(0, 20).map((r) => `${r.hold && !r.s ? "先停著" : STATE[r.s] || "還沒開始"}｜${r.t}｜${r.n}`)].join("\n");
 }
