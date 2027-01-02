@@ -41,7 +41,7 @@ const BUILD_TAG = "ai-guard-1";
 // 自由聊天：常見問題走 FAQ；其餘才呼叫 Claude。紅線或超出範圍改轉老闆，不把沒核對的內容傳給客人。
 const AI_CHAT = true;
 const CATALOG_VERSION = "20261229-2135";
-const CATALOG_SHA = "73113db2a20278554510adc03f7d995e306dae44"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
+const CATALOG_SHA = "a9cdbe9cdb4c78e79c52bd86e02cd0c60ce309b1"; // 每次 commit catalog.json 後填入那次 commit 的 SHA，商品才會立刻生效
 // 真人接手後，客人超過 15 分鐘沒再傳訊息，機器人才重新接手
 const HANDOFF_MINUTES = 15;
 // 報價後客人 30 分鐘沒動靜，自動傳一句「請問有興趣嗎～」（只傳一次）
@@ -485,7 +485,21 @@ async function claude(env, system, messages, maxTokens = 2500, model, temperatur
     }
     break;
   }
-  if (!r.ok) throw new Error("claude " + r.status + " " + (await r.text()).slice(0, 300));
+  if (!r.ok) {
+    const errText = await r.text();
+    // 新模型不收 temperature（400「`temperature` is deprecated for this model.」）→ 拿掉 temperature 重送一次；其他 400 不重送
+    if (r.status === 400 && body.temperature != null && /temperature/i.test(errText)) {
+      delete body.temperature;
+      r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (r.ok) { const ok = await r.json(); return (ok.content || []).filter((c) => c.type === "text").map((c) => c.text).join(""); }
+      throw new Error("claude " + r.status + " " + (await r.text()).slice(0, 300));
+    }
+    throw new Error("claude " + r.status + " " + errText.slice(0, 300));
+  }
   const data = await r.json();
   return (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
 }
@@ -1374,11 +1388,27 @@ async function handleEvent(env, ev) {
     try {
       if (env.SESSIONS) await env.SESSIONS.put("aierr", new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16) + " " + (uid ? uid.slice(0, 8) : "") + " 「" + String(text || (msg && msg.type) || "").slice(0, 60) + "」 " + em.replace(/(sk-|Bearer\s+)[A-Za-z0-9_\-]+/g, "$1***").slice(0, 600), { expirationTtl: 7 * 86400 });
     } catch (e2) {}
+    try { await noteAiFailure(env); } catch (e4) { console.log("ai failure count", String(e4).slice(0, 160)); }
     try { if (uid) { await callHelp(env, uid, "（自動回覆出錯）" + (text || (msg && msg.type === "image" ? "傳了一張照片" : ""))); await setHandoff(env, uid, "auto"); } } catch (e3) {}
     await reply(env, ev.replyToken, [{ type: "text", text: "不好意思 這個我請專人來幫您確認 請稍等一下～" }], uid);
   }
 }
 
+
+// AI 自動回覆出錯（掉進上面的 catch）的次數：以台北時間每小時為一桶記在 KV，留 2 小時。
+// 同一小時累積 3 次以上 → 用 LINE 通知老闆一次（同一小時只通知一次），並寫 aialert:<yyyymmddhh> 供事後查。
+async function noteAiFailure(env, now = Date.now()) {
+  if (!env.SESSIONS) return;
+  const hour = new Date(now + 8 * 3600e3).toISOString().slice(0, 13).replace(/[-T]/g, "");
+  const key = "aifail:" + hour;
+  const n = (Number(await env.SESSIONS.get(key)) || 0) + 1;
+  await env.SESSIONS.put(key, String(n), { expirationTtl: 2 * 3600 });
+  if (n < 3) return;
+  const alertKey = "aialert:" + hour;
+  if (await env.SESSIONS.get(alertKey)) return;
+  await env.SESSIONS.put(alertKey, JSON.stringify({ at: now, count: n }), { expirationTtl: 2 * 3600 });
+  await notifyBoss(env, `⚠️ LINE 自動回覆這一小時（${hour.slice(4, 6)}/${hour.slice(6, 8)} ${hour.slice(8, 10)} 時）已出錯 ${n} 次，客人被轉專人。請看 KV aierr 的最後一筆錯誤。`);
+}
 
 // 每 5 分鐘檢查一次要追蹤的客人
 // ---------- 3 小時關懷：客人聯絡後 3 小時沒下單 → 傳一則溫暖的問候（晚上 21:00 後的留到隔天 11:00） ----------
