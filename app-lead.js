@@ -80,5 +80,11 @@ export async function leadTool(env, all, a, now, { hide }) {
   if (Object.keys(rows).length) await keep(env, all, rows, now);
   return { text: [`分好了：`, ...said, "", "接著呼叫 next_work，看有沒有輪到你的。"].join("\n") };
 }
+/** 小工具看的那一份：第一行是幾件，後面一件一行（狀態｜事情｜誰），要老闆處理的排最前面 */
+export function glance(all, now, waiting = 0) {
+  const ORDER = ["ask", "stuck", "run", "", "done"], rows = all.plan.jobs.filter((j) => !j.row || num(j.at) <= now).map((j) => { const e = logOf(all, j); return { s: e && STATE[e.s] ? e.s : "", hold: !!j.hold, t: line([line(j.t, 40), line(j.name, 20)].filter(Boolean).join("・").replace(/｜/g, " "), 60), n: line(all.plan.ais[e?.ai || j.ai]?.n || j.ai, 20), a: num(e?.a) || num(j.since) }; })
+    .sort((a, b) => ORDER.indexOf(a.s) - ORDER.indexOf(b.s) || b.a - a.a), n = (s) => rows.filter((r) => r.s === s).length;
+  return [`等你 ${n("ask")}、卡住 ${n("stuck")}、在做 ${n("run")}、還沒開始 ${n("")}、做好 ${n("done")}、等回覆的客人 ${waiting}`, ...rows.slice(0, 20).map((r) => `${r.hold && !r.s ? "先停著" : STATE[r.s] || "還沒開始"}｜${r.t}｜${r.n}`)].join("\n");
+}
 /** 手機要看的：哪幾件換人做了 */
 export const leadState = (all) => all.plan.jobs.filter((j) => j.from).map((j) => ({ id: j.id, ai: j.ai }));

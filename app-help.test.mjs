@@ -172,6 +172,13 @@ test("調度員：新的事先叫醒 Claude 分工，別家等它一下；分好
   has(await s.call("lead"), /t1\/s1.*Grok Bot｜正在做/); has(await s.call("lead", { set: [{ job: "t1/s1", ai: "claude" }] }), /已經有人在做/);
   has(await s.call("next_work"), /沒有要給你/); assert.match((await s.gpt("lead")) || "沒有", /沒有/);
 });
+test("小工具看進度：要老闆處理的排前面，看了不會動到任何東西，別家看不到", async () => {
+  const s = await team([fresh("t1/s1", { t: "寫新品文案", ai: "claude" }), fresh("t2/s1", { t: "回電 0912-345-678", ai: "claude" })]);
+  const look = () => s.call("shop_look", { what: "progress" }), zero = await look();
+  assert.match(zero.text || String(zero), /^等你 0、卡住 0、在做 0、還沒開始 2、做好 0、等回覆的客人 0\n還沒開始｜/); assert.doesNotMatch(String(zero.text || zero), /0912/);
+  const before = JSON.stringify(await s.state()); await look(); assert.equal(JSON.stringify(await s.state()), before);
+  assert.equal(await s.gpt("shop_look", { what: "progress" }), undefined, "別家沒有這個工具");
+});
 test("調度員沒有來：幾分鐘後照原本的做；老闆點名的、他自己改了的，不動", async () => {
   const s = await team([fresh("t1/s1"), fresh("t2/s1", { pick: true })]);
   has(await s.gpt("next_work"), /工作代號：t2\/s1/); has(await s.gpt("next_work"), /沒有要給你/); clock += 5 * MIN; has(await s.gpt("next_work"), /工作代號：t1\/s1/);
