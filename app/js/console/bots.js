@@ -320,7 +320,7 @@ export default function BotsScreen({ params }) {
         <div class="cx-nums bt-ais" role="group" aria-label="每家 AI 幾個在做" ref=${(x) => { aiHost = x; }}></div>
         <div class="bt-callbox" ref=${(x) => { callHost = x; }}></div>
       </header>
-      ${SimNote()}
+      ${SimNote({ rest: true })}
       <div class="sticky-bar cc-segbar" ref=${(x) => { seg = x; }}>${Seg(VIEW_NAMES, view, (i) => { view = i; paint(floor); paintHead(floor, true); }, "看正在做的、看案子、看全部的 bot")}</div>
       <div ref=${(x) => { host = x; }}></div>`,
   });

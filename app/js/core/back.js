@@ -58,7 +58,7 @@ export function followBack(firstTab, p = place()) {
     if (sheetCount()) closeTopSheet();
     else if (arrow) arrow.click();                                          // 跟按「←」走同一條路：有的頁要先問「還沒存，要離開嗎」
     else if (nav.depth > 1) nav.pop();
-    else if (nav.tabId !== firstTab) nav.tab(firstTab);
+    else if (nav.tabId !== firstTab) (nav.canBack ? nav.back() : nav.tab(firstTab));
     return at() !== was;
   };
   let keeper;

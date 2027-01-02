@@ -379,7 +379,7 @@ export default function OverviewScreen() {
         <span class="ov-chief fx-place" ref=${(x) => { chiefHost = x; }}></span>
         <div class="cx-nums" role="group" aria-label="現在的狀況">${TILES.map((t) => html`<button class=${t.cls} type="button" @click=${() => openTile(t.key)}><b class="fat" ref=${(x) => { nums[t.key] = x; }}>${start[t.key]}</b><span>件${t.label}</span></button>`)}</div>
       </header>
-      ${SimNote()}
+      ${SimNote({ rest: true })}
 
       <section class="section part ov-need" aria-label="等你處理" ref=${(x) => { needEl = x; }}>
         ${SectionHead("等你處理", { more: "看全部", onMore: () => nav.push("inbox") })}
