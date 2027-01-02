@@ -69,6 +69,7 @@
 
 /* 挑角色那一整排：先不動，才看得清楚長怎樣 */
 .bf.is-still, .bf.is-still * { animation: none !important; }
+.bf.is-away, .bf.is-away * { animation-play-state: paused !important; }
 
 /* 調度員正在派工：一圈一圈往外送 */
 .bf-chief.is-calling::before, .bf-chief.is-calling::after { content: ""; position: absolute; inset: 4%; border-radius: 50%; border: 2.5px solid var(--text-1); animation: tm-halo calc(var(--t-hero) * 1.6) var(--ease-out) 3; }

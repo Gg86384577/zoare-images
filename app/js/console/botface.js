@@ -31,6 +31,9 @@ function shade(pic, size) {
   return c;
 }
 
+/* 捲到看不見的角色先停著，看得到再動：一頁二十幾個同時動，手機會跟不上 */
+const eye = typeof IntersectionObserver === "function" ? new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle("is-away", !e.isIntersecting); }, { rootMargin: "60px" }) : null;
+
 /** Figure({ look, mat, fig, pic, id, state, size, cls, lazy })：一個角色。pic＝自己放的圖（有就用它，沒有眼睛）。fig＝身上的三個顏色；大的才用整張圖，其他用一半大小的就夠清楚 */
 export function Figure({ look, mat = "matte", fig, pic: own = "", id = "x", state = "idle", size = "", cls = "", lazy = false }) {
   const step = size === "lg" || size === "xl" ? 1 : 2;
@@ -38,6 +41,7 @@ export function Figure({ look, mat = "matte", fig, pic: own = "", id = "x", stat
   const el = html`<span class="bf is-${state} ${size ? `bf-${size}` : ""} ${cls}" data-look=${l.id} aria-hidden="true"
     style=${`--c1:${fig[0]};--c2:${fig[1]};--c3:${fig[2]};--k:${phase(id)};--ex:${((l.ex[0] + l.ex[1]) * 50).toFixed(2)}%;--gap:${((l.ex[1] - l.ex[0]) * 100).toFixed(2)};--ey:${(l.ey * 100).toFixed(2)}%;--es:${l.size}`}>
     <i class="bf-b">${pic}${eyes}</i></span>`;
+  eye?.observe(el);
   if (own) { el.classList.add("is-on", "is-own"); return el; }
   const show = (r) => { if (!r) return; pic.width = pic.height = r.pic.width; pic.getContext("2d").drawImage(r.pic, 0, 0); eyes.dataset.eye = r.eye; el.classList.add("is-on"); const s = shade(r.pic, size); if (s) el.prepend(s); };
   const now = figureNow(l, mat, fig, step);

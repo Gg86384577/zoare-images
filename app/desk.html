@@ -31,8 +31,91 @@
 <link rel="stylesheet" href="css/console-memory.css">
 <link rel="stylesheet" href="css/tree.css">
 <link rel="stylesheet" href="css/console-office.css">
+<!-- 先拿好（node app/tools/ahead.mjs） -->
+<link rel="modulepreload" href="js/main-desk.js">
+<link rel="modulepreload" href="js/console/boot.js">
+<link rel="modulepreload" href="js/live/office.js">
+<link rel="modulepreload" href="js/live/bots.js">
+<link rel="modulepreload" href="js/console/overview.js">
+<link rel="modulepreload" href="js/core/compat.js">
+<link rel="modulepreload" href="js/core/start.js">
+<link rel="modulepreload" href="js/core/app.js">
+<link rel="modulepreload" href="js/core/landing.js">
+<link rel="modulepreload" href="js/core/place.js">
+<link rel="modulepreload" href="js/core/sheet.js">
+<link rel="modulepreload" href="js/core/push.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/data/console.js">
+<link rel="modulepreload" href="js/data/memory.js">
+<link rel="modulepreload" href="js/data/usage.js">
+<link rel="modulepreload" href="js/data/daily.js">
+<link rel="modulepreload" href="js/data/office.js">
+<link rel="modulepreload" href="js/live/api.js">
+<link rel="modulepreload" href="js/live/bag.js">
+<link rel="modulepreload" href="js/data/bag.js">
+<link rel="modulepreload" href="js/core/format.js">
+<link rel="modulepreload" href="js/core/store.js">
+<link rel="modulepreload" href="js/data/crew.js">
+<link rel="modulepreload" href="js/data/work.js">
+<link rel="modulepreload" href="js/core/dom.js">
+<link rel="modulepreload" href="js/core/icons.js">
+<link rel="modulepreload" href="js/core/motion.js">
+<link rel="modulepreload" href="js/core/print.js">
+<link rel="modulepreload" href="js/core/section.js">
+<link rel="modulepreload" href="js/core/getapp.js">
+<link rel="modulepreload" href="js/console/install.js">
+<link rel="modulepreload" href="js/data/hints.js">
+<link rel="modulepreload" href="js/data/dispatch.js">
+<link rel="modulepreload" href="js/data/floor.js">
+<link rel="modulepreload" href="js/console/botface.js">
+<link rel="modulepreload" href="js/console/team.js">
+<link rel="modulepreload" href="js/console/view.js">
+<link rel="modulepreload" href="js/console/treeview.js">
+<link rel="modulepreload" href="js/console/usage.js">
+<link rel="modulepreload" href="js/console/memo.js">
+<link rel="modulepreload" href="js/console/office-ui.js">
+<link rel="modulepreload" href="js/console/inbox.js">
+<link rel="modulepreload" href="js/console/everyday.js">
+<link rel="modulepreload" href="js/core/keepfocus.js">
+<link rel="modulepreload" href="js/core/homescreen.js">
+<link rel="modulepreload" href="js/core/back.js">
+<link rel="modulepreload" href="js/data/prefs.js">
+<link rel="modulepreload" href="js/core/near.js">
+<link rel="modulepreload" href="js/data/startlink.js">
+<link rel="modulepreload" href="js/core/hant.js">
+<link rel="modulepreload" href="js/data/stages.js">
+<link rel="modulepreload" href="js/data/teamwork.js">
+<link rel="modulepreload" href="js/data/asking.js">
+<link rel="modulepreload" href="js/data/palette.js">
+<link rel="modulepreload" href="js/data/rules.js">
+<link rel="modulepreload" href="js/data/figures.js">
+<link rel="modulepreload" href="js/data/crew-mine.js">
+<link rel="modulepreload" href="js/core/copy.js">
+<link rel="modulepreload" href="js/data/halt.js">
+<link rel="modulepreload" href="js/data/unclear.js">
+<link rel="modulepreload" href="js/data/aside.js">
+<link rel="modulepreload" href="js/core/figure.js">
+<link rel="modulepreload" href="js/core/shot.js">
+<link rel="modulepreload" href="js/data/handover.js">
+<link rel="modulepreload" href="js/core/number.js">
+<link rel="modulepreload" href="js/console/usesay.js">
+<link rel="modulepreload" href="js/console/modules.js">
+<link rel="modulepreload" href="js/console/officeask.js">
+<link rel="modulepreload" href="js/console/officesay.js">
+<link rel="modulepreload" href="js/data/catalog.js">
+<link rel="modulepreload" href="js/data/dailysay.js">
+<link rel="modulepreload" href="js/data/cuts.js">
+<link rel="modulepreload" href="js/data/cut.js">
+<link rel="modulepreload" href="js/data/edges.js">
+<link rel="modulepreload" href="js/data/say.js">
+<link rel="modulepreload" href="js/data/mind.js">
+<link rel="modulepreload" href="js/data/wishrules.js">
+<link rel="modulepreload" href="js/data/size.js">
+<!-- /先拿好 -->
 </head>
 <body>
+<script>if(navigator.standalone)document.documentElement.classList.add("at-home")</script>
+<i class="roof" style="background-color:#ffffff" aria-hidden="true"></i>
 <div id="stage">
   <div id="device" class="device theme-light" data-app="console">
     <div class="stack"><div class="boot" role="status"><b class="boot-name">QBI bot</b><i></i><p>載入中…</p></div></div>

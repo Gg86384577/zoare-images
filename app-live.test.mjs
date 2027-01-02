@@ -9,7 +9,7 @@ import { pubKey, pubGroup, pubItem, scrub } from "./mask.js";
 import { handleDaigou } from "./daigou.js";
 import worker from "./worker.js";
 import { filesOf } from "./app/tools/pack.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 const UID = "U" + "c".repeat(32), OWNER = "U" + "d".repeat(32);
 // 測試用的商品：兩家日本廠商、一款韓國現貨、一款女裝兩個顏色
@@ -170,7 +170,9 @@ test("一次先拿好的程式：一般客人拿登入頁、首頁的；點 VIP 
   assert.ok(rows[0].includes("/js/shop/login.js") && rows[0].includes("/js/shop/home.js") && !rows[0].includes("/js/seller/visit.js"));
   assert.ok(rows[1].includes("/js/seller/visit.js") && rows[1].includes("/js/core/dom.js") && !rows[1].includes("/js/shop/login.js") && !rows[1].includes("/js/shop/home.js"));
   for (const t of [shop, store]) assert.doesNotMatch(t, /店家頁先拿好/, "換好了就不留在網頁裡");
-  assert.doesNotMatch(store, /先拿好|ZOAR/i); assert.deepEqual(first(await open("/desk/")), []);
+  assert.doesNotMatch(store, /先拿好|ZOAR/i);
+  const desk = first(await open("/desk/")); assert.ok(desk.includes("/js/main-desk.js") && desk.includes("/js/console/boot.js")); for (const f of desk) assert.ok(existsSync("app" + f), f);
+  assert.ok(![...rows[0], ...rows[1]].some((f) => f.startsWith("/js/console/")), "客人的網頁不拿老闆那一邊的程式");
 });
 
 test("用 LINE 登入完，回到新版 app", async () => {

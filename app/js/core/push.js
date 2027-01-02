@@ -36,8 +36,9 @@ async function join(hello) {
   let sub = await reg.pushManager.getSubscription();
   if (sub && load().k !== k) { await sub.unsubscribe(); sub = null; }      // 鑰匙換過了：舊的那一個收不到
   sub ||= await reg.pushManager.subscribe(want);
-  await send({ sub: sub.toJSON(), hello });
+  const { sent } = await send({ sub: sub.toJSON(), hello });
   save({ on: true, k, at: Date.now() });
+  return sent;
 }
 
 /** 打開、關掉。回傳現在的樣子 */
@@ -47,8 +48,8 @@ export async function turnPush(on) {
   try {
     if (on) {
       if ((await Notification.requestPermission()) !== "granted") { toast(Notification.permission === "denied" ? "手機的設定裡關掉了，要到那裡打開" : "還沒打開，按「允許」才會收到", { icon: "bell" }); return look(); }
-      await join(true);
-      toast("通知打開了，馬上會跳一則給你看", { icon: "bell" });
+      const sent = await join(true);
+      toast(sent === 0 ? "通知打開了，可是試的那一則沒送出去。關掉再開一次試試" : "通知打開了，馬上會跳一則給你看", { icon: "bell", ...(sent === 0 && { ms: 4200 }) });
     } else { await dropPush(); toast("這支手機不會再跳通知了", { icon: "bell" }); }
   } catch (e) { console.error(e); toast(e.known ? e.message : "通知沒有打開，再按一次試試", { icon: "alert" }); } finally { busy = false; look(); }
   return state;

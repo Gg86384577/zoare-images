@@ -14,6 +14,7 @@ const APP = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const FROM = {
   shop: ["js/main-shop.js", "js/shop/boot.js", "js/live/shop.js", "js/shop/login.js", "js/shop/home.js"],
   store: ["js/main-shop.js", "js/shop/boot.js", "js/live/mall.js", "js/seller/visit.js"],
+  desk: ["js/main-desk.js", "js/console/boot.js", "js/live/office.js", "js/live/bots.js", "js/console/overview.js"],      // QBI bot：打開先看到總覽
 };
 const HEAD = "<!-- 先拿好（node app/tools/ahead.mjs） -->\n", TAIL = "<!-- /先拿好 -->\n", STORE = "<!-- 店家頁先拿好\n", END = "-->\n";
 
@@ -33,8 +34,16 @@ export function filled(html) {
   if (a < 0 || b < a) throw new Error("index.html 裡找不到「先拿好」那一段");
   return html.slice(0, a) + HEAD + row(FROM.shop) + TAIL + STORE + row(FROM.store) + END + html.slice(b);
 }
+/** desk.html 只有一排 */
+export function filledDesk(html) {
+  const a = html.indexOf(HEAD), b = html.indexOf("</head>", a);
+  if (a < 0 || b < a) throw new Error("desk.html 裡找不到「先拿好」那一段");
+  return html.slice(0, a) + HEAD + row(FROM.desk) + TAIL + html.slice(b);
+}
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const page = path.join(APP, "index.html");
   fs.writeFileSync(page, filled(fs.readFileSync(page, "utf8")));
-  console.log(`先拿好：逛商城 ${ahead(FROM.shop).length} 支、看 VIP 的店 ${ahead(FROM.store).length} 支`);
+  const desk = path.join(APP, "desk.html");
+  fs.writeFileSync(desk, filledDesk(fs.readFileSync(desk, "utf8")));
+  console.log(`先拿好：逛商城 ${ahead(FROM.shop).length} 支、看 VIP 的店 ${ahead(FROM.store).length} 支、QBI bot ${ahead(FROM.desk).length} 支`);
 }

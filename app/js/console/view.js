@@ -99,14 +99,34 @@ export function warningsOf(taskId) {
   return plan().warnings.filter((w) => !taskId || w.taskId === taskId);
 }
 
+/** 手還在滑的時候不重畫（整頁重畫會頓一下），停下來 150 毫秒馬上補；沒在滑就立刻做。等的時候又來幾次，只做最後一次 */
+export function calmly(box, { rest = 150, now = () => performance.now() } = {}) {
+  let last = -1e9, todo = null, timer = 0;
+  const roll = () => { last = now(); };
+  box?.addEventListener("scroll", roll, { passive: true });
+  const go = () => {
+    const left = rest - (now() - last);
+    if (left > 0) { timer = setTimeout(go, left); return; }
+    const f = todo;
+    todo = null; timer = 0;
+    f?.();
+  };
+  return {
+    run(fn) { todo = fn; if (!timer) go(); },
+    waiting: () => !!todo,
+    stop() { clearTimeout(timer); todo = null; timer = 0; box?.removeEventListener("scroll", roll); },
+  };
+}
+
 /** 畫面要跟著調度台的資料變：內容有變才整頁重畫；只有時間在走就呼叫 onClock（改一下時鐘文字就好） */
 export function follow(el, { onClock } = {}, refresh) {
   let rev = desk.get().rev;
+  const calm = calmly(el.scrollEl);
   const off = desk.subscribe((s) => {
-    if (s.rev !== rev) { rev = s.rev; refresh?.(); } else onClock?.(s.clock);
+    if (s.rev !== rev) { rev = s.rev; calm.run(() => refresh?.()); } else if (!calm.waiting()) onClock?.(s.clock);
   });
   const prev = el.onDestroy;
-  el.onDestroy = () => { off(); prev?.(); };
+  el.onDestroy = () => { off(); calm.stop(); prev?.(); };
   return el;
 }
 
