@@ -192,3 +192,12 @@ test("調度員：分出去太久沒有人接的，回來重新分，最多兩�
   await s.call("lead", { set: [{ job: "t1/s1", ai: "claude" }] }); has(await s.call("next_work"), /工作代號：t1\/s1/);
   botsReset(); clock = NOON; const one = await setup({ daily: [], jobs: [job("t9/s1", { since: NOON })] }); has(await one.call("next_work"), /工作代號：t9\/s1/);
 });
+test("訂單的工作派給別家：訂單一起給它，不給客人名字和電話；別種工作、Claude 都不附", async () => {
+  const { ordersFor, ORDER_JOBS } = await import("./app-help.js"), o = (id, name, status, more) => ({ id, name, status, at: "2027-01-02 10:00", qty: 2, total: 1200, lines: [{ n: "貓咪杯", q: 2 }], form: { phone: "0912345678" }, ...more });
+  const deps = { buildData: async () => ({ counts: { 已付款: 1, 已出貨: 2, 已取消: 0 }, orders: [o("ZA1", "陳小美", "已出貨", { track: "E091" }), o("ZA2", "王大明", "已出貨"), o("ZA3", "林小華", "已付款")] }) };
+  const t = await ordersFor({}, deps, "查一下王大明的訂單"); for (const x of ["陳小美", "王大明", "林小華", "0912345678"]) assert.ok(!t.includes(x), x);
+  has(t, /【老闆說的】ZA2/); assert.ok(t.indexOf("ZA2") < t.indexOf("ZA3") && t.indexOf("ZA3") < t.indexOf("ZA1")); has(t, /物流 E091/); has(t, /貓咪杯×2/); has(t, /不用登入/); assert.ok(!t.includes("已取消 0"));
+  has(await ordersFor({}, { buildData: async () => { throw new Error("KV"); } }, ""), /讀不到/); assert.ok(ORDER_JOBS.has("order") && !ORDER_JOBS.has("poster"));
+  const s = await setup({ jobs: [job("t1/s1", { ai: "chatgpt", m: "order", t: "查訂單", raw: "查訂單在哪裡" }), job("t2/s1", { ai: "chatgpt", m: "poster" }), job("t3/s1", { ai: "claude", m: "order" })], daily: [] });
+  has(await s.gpt("next_work"), /後台的訂單/); assert.ok(!(await s.gpt("next_work")).includes("後台的訂單")); assert.ok(!(await s.call("next_work")).includes("後台的訂單"));
+});
