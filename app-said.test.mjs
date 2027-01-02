@@ -70,3 +70,56 @@ test("資料庫壞掉：說現在存不進去，不會假裝收到了", async ()
   const r = await handleBots(new Request("https://x" + s.siri, { method: "POST", body: "查訂單" }), s.env, new URL("https://x" + s.siri), null, clock);
   assert.match(await r.text(), /存不進去/);
 });
+
+/* ------------------------------------------------------------------ 先想一下：當場回答、當場派出去 */
+
+const use = (name, input) => ({ stop_reason: "tool_use", content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "tool_use", id: "t1", name, input }] }), says = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }] });
+/** 接好 AI 的：replies 是它一句一句回什麼（函式就拿得到送過去的內容） */
+async function smart(replies, opt) {
+  const s = await setup(opt), asked = [], base = globalThis.fetch, wait = []; s.env.ANTHROPIC_API_KEY = "k";
+  globalThis.fetch = async (u, init) => { if (String(u) !== "https://api.anthropic.com/v1/messages") return base(u, init); const b = JSON.parse(init.body), x = replies.shift(); asked.push(b); return typeof x === "number" ? new Response("{}", { status: x }) : Response.json(typeof x === "function" ? x(b) : x || says("")); };
+  const ask = async (text) => { const r = await worker.fetch(new Request("https://x" + s.siri, { method: "POST", body: JSON.stringify({ text }) }), s.env, { waitUntil: (p) => wait.push(p) }); return r.text(); };
+  return { ...s, asked, ask, done: () => Promise.all(wait.splice(0)) };
+}
+const plan = (more = {}) => ({ plan: { dev: "d", rev: 1, jobs: [], daily: [], notes: [], bots: [], know: {}, ais: { claude: { n: "Claude", mods: ["copy"] }, grok: { n: "Grok Bot", mods: ["patrol"] } }, ...more } });
+const pushed = (s) => s.out.filter((x) => x.u.includes("/message/push")).map((x) => JSON.parse(x.body).messages[0].text);
+
+test("問事情：自己查真的資料，當場回答；不會留在手機上", async () => {
+  const s = await smart([use("look", { what: "orders" }), (b) => { const r = b.messages.at(-1).content[0]; assert.equal(r.type, "tool_result"); assert.match(r.content, /沒有等老闆處理/); assert.equal(b.messages[1].content[0].type, "thinking"); return says("**現在沒有**要處理的訂單。\n- 都寄完了 https://x.y/z"); }]);
+  const a = await s.ask("有哪些訂單要處理"); assert.match(a, /現在沒有要處理的訂單/); assert.doesNotMatch(a, /[*#]|https|- /); assert.deepEqual((await s.state()).said, []);
+});
+test("要它寫東西：馬上回、背景寫完、通知老闆，手機上看得到成果", async () => {
+  const s = await smart([use("do", { kind: "write" }), says("貼文一：貓咪杯到貨")]);
+  assert.match(await s.ask("幫我寫一篇新品貼文"), /現在就做.*通知你/); await s.done();
+  assert.ok(pushed(s).some((x) => x.includes("✅ 做好了") && x.includes("貓咪杯到貨"))); const [x] = (await s.state()).said; assert.equal(x.s, "done"); assert.ok(x.r.includes("貓咪杯"));
+});
+test("寫不出來：老實說、放回手機", async () => {
+  const s = await smart([use("do", { kind: "write" }), 500]); await s.ask("寫一篇貼文"); await s.done();
+  assert.ok(pushed(s).some((x) => x.includes("要你看一下"))); assert.equal((await s.state()).said[0].s, "todo");
+});
+test("要別家做的：只交給有在跑的那一家；它領得到、做完通知；別家領不到", async () => {
+  const s = await smart([use("do", { kind: "hand", ai: "grok" }), use("do", { kind: "hand", ai: "grok" })]);
+  const urls = (await s.boss("PUT", { ai: ["grok", "muse"] })).urls; await s.boss("POST", plan());
+  const as = (ai) => async (name, args = {}) => (await (await s.hit(new URL(urls[ai]).pathname, { method: "POST", headers: { accept: "application/json, text/event-stream", "content-type": "application/json", "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) })).json()).result.content[0].text;
+  assert.doesNotMatch(await s.ask("叫 Grok 去海巡"), /交給 Grok/);      // 沒來過：不會假裝交出去了
+  await as("grok")("next_work"); clock += 5 * MIN;
+  const before = (await s.state()).said.length; assert.match(await s.ask("叫 Grok 去海巡找娃娃的貼文"), /交給 Grok Bot 了/); assert.equal((await s.state()).said.length, before);
+  assert.doesNotMatch(await as("muse")("next_work"), /海巡找娃娃/); const w = await as("grok")("next_work"); assert.ok(w.includes("海巡找娃娃")); const id = /工作代號：(\S+)/.exec(w)[1];
+  assert.match(await as("muse")("report", { job: id, state: "done", text: "亂報" }), /找不到/); s.out.length = 0; await as("grok")("report", { job: id, state: "done", text: "找到三篇" }); assert.ok(pushed(s).some((x) => x.includes("找到三篇")));
+});
+test("提醒：不用打開手機，時間到就傳，只傳一次；時間不對會再問", async () => {
+  const at = "2027-01-02T12:30", s = await smart([use("do", { kind: "remind", at, what: "寄貨" }), use("do", { kind: "remind", at: "2026-01-01T10:00", what: "寄貨" })]);
+  assert.match(await s.ask("半小時後提醒我寄貨"), /今天下午 12 點 30 分提醒你：寄貨/); assert.match(await s.ask("昨天提醒我"), /再說一次/); assert.deepEqual((await s.state()).said, []);
+  const { botsTick } = await import("./app-bots.js"), got = [], deps = { notify: async (e, x) => got.push(x) }; await botsTick(s.env, deps, clock, { sleep: async () => {} }); assert.equal(got.length, 0);
+  clock += 26 * MIN; await botsTick(s.env, deps, clock, { sleep: async () => {} }); clock += 5 * MIN; await botsTick(s.env, deps, clock, { sleep: async () => {} }); assert.deepEqual(got, ["⏰ 提醒你：寄貨"]);
+});
+test("規矩：馬上照做；「不用問我」這種要在手機上按過。會花錢的只記著", async () => {
+  const s = await smart([use("do", { kind: "rule" }), use("do", { kind: "rule" }), use("do", { kind: "ask" })]); await s.boss("POST", plan({ jobs: [{ id: "j1", ai: "claude", m: "copy", t: "貼文", say: "寫貼文", raw: "寫貼文", after: [], p: [] }] }));
+  assert.match(await s.ask("以後貼文都放價格"), /現在開始/); assert.match(await s.ask("以後發文都不用問我"), /按一次才算/); assert.match(await s.ask("幫我退款給小美"), /點頭/);
+  const w = await s.call("next_work"); assert.ok(w.includes("以後貼文都放價格")); assert.ok(!w.includes("不用問我")); assert.equal((await s.state()).said.length, 3);
+});
+test("嘴上說做了、其實沒做的不算；AI 壞掉也照原本的收好", async () => {
+  const s = await smart([says("好，我已經幫你發文了。"), 500, 400, says("現在是下午。")]);
+  assert.match(await s.ask("發一篇文"), /^收到：發一篇文/); assert.match(await s.ask("整理訂單"), /^收到：整理訂單/); assert.equal((await s.state()).said.length, 2);
+  assert.match(await s.ask("現在幾點"), /下午/); assert.ok(s.asked[2].output_config && !s.asked[3].output_config);
+});

@@ -665,7 +665,7 @@ async function notifyBoss(env, text, { quick = [], quiet = false } = {}) {
   } catch (e) { console.log("notify boss", String(e).slice(0, 160)); }
 }
 /** app-bots.js、app-help.js 要用的 */
-const helpDeps = { lineApi, loadCatalog, search, itemLine, getSession, saveSession, inHandoff, notifyOwner, ordersOf, buildData, notify: notifyBoss,
+const helpDeps = { model: (env) => env.MODEL || DEFAULT_MODEL, lineApi, loadCatalog, search, itemLine, getSession, saveSession, inHandoff, notifyOwner, ordersOf, buildData, notify: notifyBoss,
   threadsPost: (env, text, images) => postThreadsCarousel(env, text, images), threadsReply: (env, sid, text) => threadsReplySend(env, sid, text) };
 
 // 記住客人的 LINE 名稱 → userId，讓老闆可以用名字下指令
@@ -2637,7 +2637,7 @@ export default {
     // 新版 app：/app/ 客人的商城、/desk/ 老闆的調度台（檔案在 app/，要接的資料在 app-live.js）
     if (/^\/(app|desk)(\/|$)/.test(url.pathname)) return serveApp(request, env);
     // QBI bot：Claude、ChatGPT、Grok、Muse 來領工作的網址（一家一個，網址就是鑰匙）
-    if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url, helpDeps));
+    if (url.pathname.startsWith("/bot/")) return finish(handleBots(request, env, url, { ...helpDeps, later: (p) => ctx.waitUntil(p) }));
     // 連接器會先來這裡找「要不要登入」：沒有就要老實說沒有（回了別的東西，它會以為要登入、接不起來）
     if (url.pathname.startsWith("/.well-known/")) return new Response("Not found", { status: 404 });
     // App Store 審查用的帳號：他做的事都放在另外一區，動不到真的訂單、不傳 LINE（app-review.js）。一般客人 room 一定是 null，照原本的走

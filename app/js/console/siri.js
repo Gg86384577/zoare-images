@@ -79,9 +79,9 @@ export default async function SiriScreen() {
             <p class="sr-p">這個網址就是鑰匙，有它就能交代事情。不要傳給別人；不小心傳出去了，就換一個。</p>` : html`<p class="notice">${icon("info")}<span>現在是預覽，還沒有自己的網址。上線以後，回來這裡複製</span></p>`}`)}
           ${Step(2, "加入捷徑", "按下面這顆會到 Safari，按「下載」，再點下載好的檔案，iPhone 會打開「捷徑」。點「設定捷徑」", ready ? html`<a class="btn btn-soft" href=${fileAt().href} target=${fileAt().target || "_self"} rel="noopener">${icon("plus")}加入「${NAME}」</a>` : null)}
           ${Step(3, "貼上網址，點「加入捷徑」", "它問你網址的時候，貼上剛剛複製的", null)}
-          ${Step(4, `說「嘿 Siri，${NAME}」`, "第一次會問能不能用麥克風、能不能連到 QBI bot，都按允許。講完 Siri 會說收到了。Claude 接好了就馬上去做；還沒接好的先排著，打開 QBI bot 就開始", null)}
+          ${Step(4, `說「嘿 Siri，${NAME}」`, "第一次會問能不能用麥克風、能不能連到 QBI bot，都按允許。問的事 Siri 當場回答；交代的事直接去做，不用打開 QBI bot，做好會通知你", null)}
         </ol>
-        <p class="sr-p">還沒在真的 iPhone 上走過一次。有一步跟你看到的不一樣，截圖給我。</p>
+        <p class="sr-p">它說不允許聽寫的話：到「設定」，點「一般」，點「鍵盤」，打開「啟用聽寫」。</p>
         <details class="acc"><summary>加不進去，自己做一個</summary><div>
         <ol class="sr-steps">
           ${Step(1, "打開「捷徑」，按右上角的 ＋", "", html`<div class="sr-phone is-bar" aria-hidden="true">捷徑${icon("plus")}</div>`)}
@@ -91,7 +91,7 @@ export default async function SiriScreen() {
             ${Block("sliders", "方法", Slot("POST"))}${Block("copy", "text", Slot("聽寫的文字", "is-var"))}`)}
           ${Step(5, "最後加入動作「朗讀文字」", "選「URL 的內容」，Siri 就會把回答唸給你聽", Block("play", "朗讀", Slot("URL 的內容", "is-var")))}
           ${Step(6, `把名字改成「${NAME}」`, "點最上面的名字就能改。名字就是你要對 Siri 說的話", html`<div class="sr-phone is-name" aria-hidden="true">${NAME}<i></i></div>`)}
-          ${Step(7, `說「嘿 Siri，${NAME}」`, "講完 Siri 會說收到了。Claude 接好了就馬上去做；還沒接好的先排著，打開 QBI bot 就開始", null)}
+          ${Step(7, `說「嘿 Siri，${NAME}」`, "問的事 Siri 當場回答；交代的事直接去做，不用打開 QBI bot，做好會通知你", null)}
         </ol>
         <p class="sr-p">名字照 Apple 的中文說明寫的，還沒在真的手機上一個一個對過。差一兩個字的話，看圖示和位置比較準。</p>
         </div></details>
@@ -126,7 +126,7 @@ export default async function SiriScreen() {
         ${SectionHead("常見問題")}
         <div>${[
           ["麥克風沒反應", "按「改用打字」，再點 iPhone 鍵盤上的麥克風，一樣能用講的。鍵盤上沒有麥克風的話，到「設定」，點「一般」，點「鍵盤」，打開「啟用聽寫」。"],
-          ["Siri 說「收到」，可是沒有動", "「以後都…」、要先問你的、要別的 AI 做的，會等你打開 QBI bot 再開始。Claude 還沒接好的時候也是。"],
+          ["哪些還是要打開 QBI bot", "會花錢的、要傳給別人的、每天固定要做的，還有「以後不用問我」這種。打開看過、按一次就好。"],
           ["第一次說，跳出要不要允許", "iPhone 會問能不能連到 QBI bot，點「永遠允許」，以後就不會再問。"],
           ["Siri 說沒有聽到", "多半是還沒開口就結束了。到「聽寫文字」裡，把「停止聆聽」改成「點一下時」，說完自己點一下。"],
           ["不想喊 Siri", "有動作按鈕的 iPhone：到「設定」，點「動作按鈕」，滑到「捷徑」，點「選擇捷徑」，選「交代事情」。以後按住側邊那顆就能講。"],
