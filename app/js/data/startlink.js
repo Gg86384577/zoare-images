@@ -3,6 +3,7 @@
 //   ?p=<商品代號>            直接打開那個商品（要先登入；登入完會回到這個商品）
 //   ?go=wish（可以再加 &z=）  直接打開許願
 //   ?go=install              直接打開「裝到手機」；&b=1＝從 LINE 換到手機的瀏覽器，東西已經打包好了（live/bag.js）
+//   ?go=me                   直接到「我的」（點了手機通知：付款、到貨、出貨）
 //   ?go=app                  從主畫面的 app 去登入，登入完停在別的瀏覽器：告訴他怎麼把登入帶回去
 //   ?m=<商城代號>&p=<代號>    VIP 自己的商城：客人不用登入，點開就是那個商品；沒帶 p 就是整家店
 // 這一支只管「看懂」和「組出來」，不碰畫面和網址列，伺服器的測試也拿它來對（app-live.js 有一份同樣的規則）。
@@ -18,7 +19,7 @@ const idOf = (v) => (ID.test(String(v ?? "")) ? String(v) : "");
 /** 連結上會用掉的字（登入代號 t 不歸這裡管） */
 export const START_KEYS = ["z", "p", "go", "m", "b"];
 
-/** 網址的 ?… → { z }｜{ p }｜{ go: "wish", z? }｜{ go: "install", b? }｜{ go: "app" }｜{ m, p? }；沒帶、或帶的東西不對，就是 null */
+/** 網址的 ?… → { z }｜{ p }｜{ go: "wish", z? }｜{ go: "install", b? }｜{ go: "app" }｜{ go: "me" }｜{ m, p? }；沒帶、或帶的東西不對，就是 null */
 export function parseStart(search) {
   let q;
   try { q = new URLSearchParams(String(search ?? "")); } catch { return null; }
@@ -26,7 +27,7 @@ export function parseStart(search) {
   if (m) return p ? { m, p } : { m };
   if (p) return { p };
   if (go === "install") return q.get("b") === "1" ? { go, b: "1" } : { go };
-  if (go === "app") return { go };
+  if (go === "app" || go === "me") return { go };
   if (wish) return z ? { go: "wish", z } : { go: "wish" };
   return z ? { z } : null;
 }

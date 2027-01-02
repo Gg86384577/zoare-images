@@ -28,6 +28,7 @@ import { isLine } from "./who-id.js";
 import { linksOf, waysOf, waysNow, due, settle, tokenOf, byeOf, goneNo } from "./app-who.js";
 import { notesOf, markSeen } from "./app-inbox.js";
 import { tally } from "./app-tally.js";
+import { pushApi } from "./app-push.js";
 import { legal } from "./app-legal.js";
 import { droid } from "./app-droid.js";
 import {
@@ -43,7 +44,7 @@ import {
 const aheadFor = (t, store) => (store ? t.replace(/<!-- 先拿好[\s\S]*?<!-- \/先拿好 -->\n?/, "").replace(/<!-- 店家頁先拿好\n([\s\S]*?)-->\n?/, "$1") : t.replace(/<!-- 店家頁先拿好\n[\s\S]*?-->\n?/, ""));
 const livePage = (t, ways) => t.replace(/<html ([^>]*)>/, `<html data-live="" $1${ways ? ` data-ways="${ways}"` : ""}>`).replace(/\b(href|src)="(?=(?:js|css|fonts|media)\/)/g, '$1="/');
 // 客人的網址拿不到調度台的檔案
-export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|daily|dailysay|dispatch|figures|floor|halt|handover|hints|memory|mind|office|office-demo|say|stages|teamwork|unclear|usage|work)\.js|js\/live\/(?:bots|office)\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
+export const DESK_ONLY = /^\/(?:desk\.|js\/main-desk\.js|js\/console\/|js\/core\/(?:figure|hant|speech)\.js|js\/data\/(?:aside|asking|console|crew|crew-mine|daily|dailysay|dispatch|figures|floor|halt|handover|memory|mind|office|office-demo|say|stages|teamwork|unclear|usage|work)\.js|js\/live\/(?:bots|office)\.js|css\/(?:console|bot-face|tree)|media\/(?:bots\/|icon-desk))/;
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /** 那家店叫什麼；休息、找不到、讀不到都叫「商店」（不能露出是跟誰批貨的） */
@@ -242,6 +243,10 @@ export async function handleAppApi(request, env, ctx, deps) {
     if (!uid) return J(LOGIN, 401);
     if (tally("seen/" + uid, 60, 3600e3)) await markSeen(env, uid, b.at).catch((e) => console.log("seen", String(e).slice(0, 160)));      // 沒記到就下次再記，不用讓客人看到錯誤
     return J({ ok: true });
+  }
+  if (p === "/shop/push" && request.method === "POST") {                       // 手機通知：打開、關掉這一台
+    const uid = await verifyToken(env, request.headers.get("x-shop"));
+    return !uid ? J(LOGIN, 401) : tally("push/" + uid, 30, 3600e3) ? pushApi(request, env, uid) : J({ ok: false, error: "按太多次了，過一會兒再試。" }, 429);
   }
   if (p === "/shop/bag") {
     const uid = await verifyToken(env, request.headers.get("x-shop"));

@@ -6,6 +6,7 @@ import { startApp } from "./core/start.js";
 const opened = startApp({
   id: "console",
   brand: "QBI bot",              // 左上角的名字（商城放 ZOARÉ 的 logo 圖檔；這個 app 還沒有 logo，先用字）
+  back: true,
   tabs: [
     { id: "overview", label: "總覽", icon: "radar", route: "overview" },
     { id: "office", label: "後台", icon: "store", route: "office" },

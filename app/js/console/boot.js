@@ -5,6 +5,7 @@ import { nav } from "../core/app.js";
 import { takeStart } from "../core/landing.js";
 import { place } from "../core/place.js";
 import { toast } from "../core/sheet.js";
+import { usePush } from "../core/push.js";
 import { LIVE } from "../config.js";
 import { desk, seedDesk, openDesk, resetDesk, syncClock, startClock, setReal, inbox, tell } from "../data/console.js";
 import { memory, fileAway, seedMemory, settle } from "../data/memory.js";
@@ -124,6 +125,7 @@ export default async function boot() {
   startClock({ real: !!LIVE });
   syncBadges();
   wake();                                                  // 訂單在背後先拿，不用等它
-  if (LIVE) import("../live/bots.js").then((m) => m.start(), (err) => console.error(err));      // 分配表、AI 的回報也是
+  if (LIVE) { const o = await import("../live/office.js"); usePush({ path: "/admin/api/push", headers: () => ({ "x-admin": o.key() }), open: () => import("../live/bots.js").then((m) => m.sync()) }); }      // 要等：總覽上要不要放「打開手機通知」看這個
+  if (LIVE) import("../live/bots.js").then((m) => m.start({ say: (text, left) => window.__zoare.say(text, left, true) }), (err) => console.error(err));      // 分配表、AI 的回報也是
   return start?.go === "install" && !place().home ? { push: { route: "install", params: { moved: start.b === "1", tried: !!start.tried } } } : null;
 }

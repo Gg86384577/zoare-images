@@ -70,13 +70,15 @@ const HOURLY = `每小時跟 ${NAME} 領工作，做完回報，再領下一件�
 /** 有事才被叫起來的那一種排程。Claude 被叫起來的時候沒有人在旁邊，所以先講清楚：這是老闆自己的平台、哪些可以直接做 */
 const ON_CALL = `${NAME} 是我自己的工作平台，裡面的工作都是我交代的，你是調度員：有新的事先分給最適合的 AI，再做你自己的。現在用 ${NAME} 的 next_work 領工作，做完用 report 回報，再領下一件，直到沒有為止。工作裡寫著不用先問我的，照著直接做，包括回 LINE 客人；寫著要先給我看的，用 report 交回來等我。付款、下單、群發、刪東西，沒有我同意都不要做。`;
 const HELLO = `開新專案、新的 Code 時，先用 ${NAME} 的 check_in 報到，再用 next_work 看有沒有工作。`;
+/** Claude 官方的安裝連結：打開就是加連接器的那一格，名字和網址都填好，老闆看過再按確認（claude.com/docs/connectors/building/directory-vs-custom） */
+const filled = (u) => "https://claude.ai/customize/connectors" + (LIVE && /^https?:\/\/\S+$/.test(u) ? `?modal=add-custom-connector&connectorName=${encodeURIComponent(NAME)}&connectorUrl=${encodeURIComponent(u)}` : "");
 /**
- * 每一家一串步驟：t 做什麼｜p 怎麼做｜copy 要貼的那一段（u＝它的網址）｜key 裡面有網址（要收好、預覽版沒有）｜open 去哪裡貼｜hint 不一定都一樣的事
+ * 每一家一串步驟：t 做什麼｜p 怎麼做｜copy 要貼的那一段（u＝它的網址）｜key 裡面有網址（要收好、預覽版沒有）｜open 去哪裡貼（要帶網址過去的是函式）｜hint 不一定都一樣的事
  * done 看得出來做到了沒的那兩步：in 接上了｜come 自己來領過工作（其他的伺服器看不到，不替他打勾）
  */
 const WAYS = {
   claude: [
-    { t: "把網址加進 Claude", p: `用瀏覽器打開 Claude 的連接器，按「＋」，選「Add custom connector」。名字打 ${NAME}，貼上網址，登入方式選「No sign-in」。`, copy: (u) => u, key: true, done: "in", label: "複製網址", open: ["打開 Claude", "https://claude.ai/customize/connectors"], hint: "跳到 Claude 的 app 找不到的話，改用電腦打開 claude.ai 做這一步。做一次，手機上也會有。" },
+    { t: "把網址加進 Claude", p: "按「打開 Claude」，名字和網址會自己填好。看一下沒錯，按「Continue」或「Add」。問登入方式的話，選「No sign-in」。", copy: (u) => u, key: true, done: "in", label: "複製網址", open: (u) => ["打開 Claude", filled(u)], hint: `沒有自己填好的話，按「＋」，選「Add custom connector」，名字打 ${NAME}，貼上複製的網址。跳到 Claude 的 app 找不到的話，改用電腦做，做一次手機上也會有。` },
     { t: "選「一律允許」，它就不會一直問你", p: `在連接器裡點 ${NAME}，把工具權限改成「Always allow」。` },
     { t: "讓新專案、新 Code 都先報到", p: `到 Claude 的設定，貼在「Profile preferences」（個人偏好），每個專案都會照做。新的 Code 會自己看到 ${NAME} 的說明；沒報到的話，跟它說一聲「報到」。`, copy: () => HELLO },
     { t: "讓它自己來領工作", p: `打開 Claude 的排程（Routines），新增一個，貼這句話，連接器選 ${NAME}。時間不用設。`, copy: () => ON_CALL, done: "come", open: ["打開排程", "https://claude.ai/code/routines"] },
@@ -111,7 +113,7 @@ export const urlOf = (id) => (LIVE ? link.get().urls[id] || "" : FAKE(id));
 /** 這一家的步驟，填好網址：{ n, t, p, copy, key, url 整段就是網址, label, open, hint, ok 這一步做到了 } */
 export function linkSteps(id) {
   const ai = getAi(id), url = urlOf(id), k = stateOf(id, clockNow()), all = WAYS[id] || OTHER(ai?.name || "它");
-  return all.map((x, i) => ({ n: i + 1, t: x.t, p: x.p, copy: x.copy ? x.copy(url) : "", key: !!x.key, url: !!x.copy && x.copy(url) === url, label: x.label || "複製這句話", open: x.open || null, hint: x.hint || "", bare: !!x.bare, ok: x.done === "in" ? k !== "none" : x.done === "come" && ["on", "away"].includes(k) }));
+  return all.map((x, i) => ({ n: i + 1, t: x.t, p: x.p, copy: x.copy ? x.copy(url) : "", key: !!x.key, url: !!x.copy && x.copy(url) === url, label: x.label || "複製這句話", open: typeof x.open === "function" ? x.open(url) : x.open || null, hint: x.hint || "", bare: !!x.bare, ok: x.done === "in" ? k !== "none" : x.done === "come" && ["on", "away"].includes(k) }));
 }
 export const FAQ = [
   ["它會不會自己亂發、亂花錢", "不會。要發文、傳給客人、付錢的，都先停在「等你處理」，你同意了才會送出去。你說過「以後都同意」的，才會直接做。"],

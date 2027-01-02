@@ -15,6 +15,7 @@
 //   qb:key  { 哪一家: 鑰匙 }        qb:plan  手機放的分配表        qb:in  { seen 每一家最近什麼時候來, bots 報到過的專案、Code }
 //   qb:w:<工作>  誰在做、什麼時候開始、做到哪、成果（14 天）        qb:d:<每天的事>  現在誰在做、最近做過的幾次（7 天）
 // 只用 Claude、要「一有事就馬上動」的：有工作就叫醒它在 app-wake.js；等它回的客人、它查得到的東西、用 LINE 跟老闆回報在 app-help.js。
+import { hearSiri, takeSaid, saidReport, saidState, saidGone, openSaid, saidOf, SAID } from "./app-said.js";
 import { put, read, nearReset } from "./app-near.js";
 import { serveMcp } from "./app-mcp.js";
 import { tally } from "./app-tally.js";
@@ -65,9 +66,9 @@ export const botsReset = nearReset;
 const W = (id) => "qb:w:" + id, D = (id) => "qb:d:" + id;
 /** 分配表、誰來過、每一件做到哪，一次讀好 */
 async function load(env, now) {
-  const a = await read(env, ["qb:plan", "qb:in", "qb:wake", "qb:cs", "qb:lead"], now), lead = a.get("qb:lead") || {}, plan = withLead(tidy(a.get("qb:plan")), lead), into = a.get("qb:in") || {};
+  const a = await read(env, ["qb:plan", "qb:in", "qb:wake", "qb:cs", "qb:lead", "qb:said"], now), lead = a.get("qb:lead") || {}, plan = withLead(tidy(a.get("qb:plan")), lead), into = a.get("qb:in") || {};
   const rows = await read(env, [...plan.jobs.filter((j) => num(j.at) <= now).map((j) => W(j.id)), ...plan.daily.map((r) => D(r.id))], now);      // 還沒到時間的（固定排程先排好的下幾次）不可能有人做過，不用讀
-  return { plan, lead, wake: a.get("qb:wake") || {}, cs: a.get("qb:cs") || {}, seen: { ...into.seen }, bots: { ...into.bots }, log: new Map(plan.jobs.map((j) => [j.id, rows.get(W(j.id)) || null])), rows: new Map(plan.daily.map((r) => [r.id, rows.get(D(r.id))])) };
+  return { plan, lead, wake: a.get("qb:wake") || {}, cs: a.get("qb:cs") || {}, said: list(a.get("qb:said")?.list), seen: { ...into.seen }, bots: { ...into.bots }, log: new Map(plan.jobs.map((j) => [j.id, rows.get(W(j.id)) || null])), rows: new Map(plan.daily.map((r) => [r.id, rows.get(D(r.id))])) };
 }
 
 /* ------------------------------------------------------------------ 收進來的東西先整理：少一格、型態不對，都不能讓領工作整個壞掉 */
@@ -280,6 +281,7 @@ async function take(env, all, me, now) {
 }
 
 async function next(env, all, me, now) {
+  if (me.ai === "claude" && !me.code) { const got = await takeSaid(env, now, knowOf(all.plan, ["all"])); if (got) return got; }      // 老闆剛用 Siri 說的先做
   if (!all.plan.at) return NOPLAN;
   if (now - all.plan.at > BOTS.stale) return OLDPLAN;
   const got = (me.ai === "claude" && (await sortText(env, all, now, { jobs: JOBS, hide }))) || (await take(env, all, me, now));
@@ -293,10 +295,11 @@ function keepRuns(runs, got) {
   return runs.filter((x) => must.includes(x) || rest.includes(x));
 }
 async function report(env, all, me, a, now) {
-  const id = a.job.trim(), say = cut(a.text, BOTS.text), who = { ai: me.ai, ...(me.code ? { b: me.code } : {}) }, m = line(a.remember, 120), { plan } = all;
+  const id = a.job.trim(), siri = me.ai === "claude" ? await saidReport(env, id, a.state, a.text, now) : null, say = cut(a.text, BOTS.text), who = { ai: me.ai, ...(me.code ? { b: me.code } : {}) }, m = line(a.remember, 120), { plan } = all;
   let done = "";
   const j = plan.jobs.find((x) => x.id === id), r = j || id.includes("/") ? null : plan.daily.find((x) => id.startsWith(x.id + "@"));
-  if (j) {
+  if (siri) { done = siri.say; if (siri.news) all.news = siri.news; }
+  else if (j) {
     const e = noteOf(j, all.log);
     if (j.hold && !e && all.log.get(j.id)?.ai !== me.ai) done = "老闆把這件先停著了，不用做。";
     else if (!j.hold && !e && j.ai !== me.ai && all.log.get(j.id)?.ai === me.ai) done = "老闆把這件改給別人做了，你的這一份沒有記下來。";
@@ -321,6 +324,7 @@ async function report(env, all, me, a, now) {
     }
   } else done = "找不到這件工作：老闆可能取消了、改了，或代號抄錯了。不用再做這一件。";
   const more = waiting(all, me, now);
+  if (me.ai === "claude" && openSaid(await saidOf(env, now), now)) return `${done}\n\n老闆又用 Siri 交代了一件，現在就呼叫 next_work。`;
   if (me.ai === "claude" && toSort(all, now).length) return `${done}\n\n老闆有新的事要你分工，現在就呼叫 next_work。`;
   if (!more.length && me.ai === "claude") await rested(env, all.wake, now);
   return `${done}\n\n${more.length ? [`還有 ${more.length} 件在等你：`, ...listed(more, me), "", "老闆沒有叫你停的話，現在就呼叫 next_work 領下一件。"].join("\n") : EMPTY}`;
@@ -365,12 +369,16 @@ async function saw(env, ai, work, now, known = null) {
 
 /** /bot/<哪一家>/<鑰匙> */
 /** deps：worker.js 給的（傳 LINE、查商品、發 Threads…）。沒給的話，Claude 就只有原本那三個工具 */
-export async function handleBots(request, env, url, deps = null, now = Date.now()) {
+export async function handleBots(request, env, url, deps = null, now = Date.now(), hit = fetch) {
   const m = /^\/bot\/([a-z0-9_-]{1,24})\/([0-9a-f]{32})\/?$/i.exec(url.pathname);
   if (!m) return none();
   const ai = m[1], keys = (await read(env, ["qb:key"], now)).get("qb:key") || {};
   if (!Object.hasOwn(keys, ai) || !same(keys[ai], m[2])) return none();
   if (!tally(`bots/${ai}`, BOTS.perMin, MIN, now)) return new Response("太多次了，等一分鐘再來。", { status: 429, headers: { "retry-after": "60" } });
+  if (ai === "siri") {
+    try { return await hearSiri(request, env, url, { now, state: () => load(env, now), wake: async () => wakeFor(env, await load(env, now), now, hit) }); }
+    catch (e) { console.log("siri", String((e && e.stack) || e).slice(0, 300)); return new Response("現在存不進去，等一分鐘再說一次。", { headers: { "content-type": "text/plain; charset=utf-8" } }); }
+  }
   return serveMcp(request, {
     info: { name: "qbi-bot", title: "QBI bot", version: "1.0.0", icons: [{ src: `${url.origin}/media/icon-desk-192.png`, mimeType: "image/png", sizes: ["192x192"] }] }, instructions: INSTRUCTIONS, tools: ai === "claude" && deps ? [...TOOLS, ...LEAD_TOOLS, ...SHOP_TOOLS] : TOOLS,
     hello: () => saw(env, ai, false, now),
@@ -400,7 +408,7 @@ const J = (body, status = 200) => Response.json(body, { status, headers: { "cach
 async function stateOf(env, url, now) {
   const since = Number(url.searchParams.get("since")) || 0, all = await load(env, now), keys = (await read(env, ["qb:key"], now)).get("qb:key") || {};
   const short = (e) => { if (!e) return null; const { z, ...x } = e; if (num(x.a) <= since) delete x.t; return x; };
-  return { ok: true, now, lead: leadState(all), wake: wakeState(all.wake), urls: Object.fromEntries(Object.entries(keys).filter(([k, v]) => k !== "z" && typeof v === "string").map(([k, v]) => [k, `${url.origin}/bot/${k}/${v}`])), plan: all.plan.at ? { rev: all.plan.rev, dev: all.plan.dev, at: all.plan.at } : null,
+  return { ok: true, now, lead: leadState(all), said: saidState(all.said, now, canWake(all.wake)), wake: wakeState(all.wake), siri: keys.siri ? `${url.origin}/bot/siri/${keys.siri}` : "", urls: Object.fromEntries(Object.entries(keys).filter(([k, v]) => !["z", "siri"].includes(k) && typeof v === "string").map(([k, v]) => [k, `${url.origin}/bot/${k}/${v}`])), plan: all.plan.at ? { rev: all.plan.rev, dev: all.plan.dev, at: all.plan.at } : null,
     seen: all.seen, bots: Object.entries(all.bots).map(([code, b]) => ({ code, ...b })), work: all.plan.jobs.map((j) => ({ id: j.id, ...short(all.log.get(j.id)) })).filter((x) => x.s),
     rows: all.plan.daily.map((r) => { const w = all.rows.get(r.id); return w ? { id: r.id, now: w.now?.u > now ? w.now : null, runs: list(w.runs).filter((x) => x.s !== "ask" || unsaid(r, x)).map((x) => short(x)), x: w.x || {}, c: w.c || null } : null; }).filter(Boolean) };
 }
@@ -417,6 +425,7 @@ export async function botsAdmin(request, env, url, now = Date.now()) {
       const w = await keepKey(env, b.wake, now, { off: !!b.off });
       return w ? J(await stateOf(env, url, now)) : J({ ok: false, error: "這一段裡面找不到 Claude 的網址或鑰匙，再複製一次。" }, 400);
     }
+    if (how === "PUT" && Array.isArray(b.said)) return J({ ok: true, now, said: await saidGone(env, b.said.filter((x) => typeof x === "string").slice(0, 30), now) });      // 用 Siri 說的，手機收走了
     if (how === "PUT") {
       const ais = (Array.isArray(b.ai) ? b.ai : [b.ai]).filter((x) => typeof x === "string" && AI.test(x)).slice(0, 12);
       if (!ais.length) return J({ ok: false, error: "不知道是哪一個 AI，請再試一次。" }, 400);
@@ -443,9 +452,9 @@ export async function botsAdmin(request, env, url, now = Date.now()) {
 /** 有事輪到 Claude、又沒有人正在做 → 叫它起來。回傳叫到了沒 */
 async function wakeFor(env, all, now, hit) {
   if (!canWake(all.wake)) return false;
-  const mine = (x) => x?.ai === "claude" && num(x.u) > now && now - num(x.f) < 15 * MIN, busy = [...all.log.values()].some((e) => e?.s === "run" && mine(e)) || [...all.rows.values()].some((w) => mine(w?.now));
+  const mine = (x) => x?.ai === "claude" && num(x.u) > now && now - num(x.f) < 15 * MIN, busy = all.said.some((x) => x.s === "run" && num(x.u) > now && now - (num(x.u) - SAID.run) < 15 * MIN) || [...all.log.values()].some((e) => e?.s === "run" && mine(e)) || [...all.rows.values()].some((w) => mine(w?.now));
   if (busy) return true;      // 正在做：做完這一件它自己會接著領
-  if (!waiting(all, { ai: "claude", code: "", can: [] }, now).length && !toSort(all, now).length) return false;
+  if (!waiting(all, { ai: "claude", code: "", can: [] }, now).length && !toSort(all, now).length && !openSaid(all.said, now)) return false;
   return (await wake(env, now, { w: all.wake, hit })).ok;
 }
 /** 手機剛放了新的工作上來 */

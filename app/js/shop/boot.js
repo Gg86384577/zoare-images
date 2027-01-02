@@ -5,6 +5,8 @@
 import { LIVE } from "../config.js";
 import { nav } from "../core/app.js";
 import { takeStart } from "../core/landing.js";
+import { usePush, dropPush } from "../core/push.js";
+import { parseStart } from "../data/startlink.js";
 import { place } from "../core/place.js";
 import { toast } from "../core/sheet.js";
 import { loadCatalog, getItem, listItems } from "../data/catalog.js";
@@ -24,6 +26,7 @@ function land(s) {
   }
   if (s.go === "install") return place().home ? null : { push: { route: "install", params: { moved: s.b === "1", tried: !!s.tried } } };
   if (s.go === "app") return place().home ? null : { push: { route: "signed" } };      // 從主畫面的 app 去登入，結果停在別的瀏覽器：教他怎麼帶回去
+  if (s.go === "me") { setTimeout(() => nav.tab("me"), 60); return null; }
   if (s.z) setLine(s.z);
   return s.go === "wish" ? { push: { route: "wish", params: { zone: s.z || "" } } } : null;
 }
@@ -36,6 +39,8 @@ export default async function boot() {
     const live = await import("../live/shop.js"), gate = await live.open({ moved: start?.b === "1" });
     if (gate) return start ? { ...gate, params: { ...gate.params, start } } : gate;      // 還沒登入：封面知道他要去哪，登入完帶回來
     const next = live.todo();
+    live.onLeave(dropPush);
+    usePush({ path: "/shop/push", headers: () => ({ "x-shop": live.token() }), open: (q) => { live.refresh(); const s = parseStart(q), at = s && land(s); if (at?.push) nav.push(at.push.route, at.push.params); } });
     if (next) setTimeout(() => import("./who.js").then((m) => m.follow(next)), 900);      // 剛登入進來，要接著問的（以前用 LINE 買過嗎、兩個帳號要不要合）：等畫面進來再問
   } else {
     await loadCatalog();

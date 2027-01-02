@@ -197,7 +197,11 @@ const wishRemote = {
   drop: async (id) => { await wishCall("/shop/wish/drop", { id }); },
   pic: (id) => at(`/shop/wish/pic?t=${encodeURIComponent(box.value)}&id=${encodeURIComponent(id)}`),
 };
+let leave = null;
+/** 登出、登入過期的時候還要做的事（手機通知：shop/boot.js） */
+export const onLeave = (fn) => { leave = fn; };
 function signedOut() {
+  leave?.();                                  // 這支手機不再跳他的通知（要在登入代號丟掉之前說）
   signOut();                                  // 他的購物車留在這支手機，會員、訂單、收件資料、通知清掉
   clearNotes();
   box.drop();

@@ -145,6 +145,7 @@ let current = null;
 /**
  * 開始聽。pause＝停多久算說完了（聽起來還沒說完就等兩倍）；這時先叫 onPause，畫面可以開始「想」，
  * 但還會再聽 grace 這麼久：他又接著說，就會再收到 onPartial，當作沒停過。
+ * open＝按了之後多久都沒動靜就算這裡用不了（從 iPhone 主畫面打開的，常常連「允許」都不會跳出來）；
  * first＝多久都沒聲音就算沒聽到；max＝最久聽多久；last＝收工的時候等最後幾個字等多久；limit＝最多幾個字。
  * onFinal 的 why：done 停下來不說了｜stopped 你按了停｜away 切到別的 app｜long 太長，先聽到這裡
  * onFinal 的 short：為什麼沒聽完整（空的＝聽完了）。沒聽完整的不能自己拿去做，要他看過再按
@@ -152,7 +153,7 @@ let current = null;
  *   lost 還在說的時候斷掉了：網路斷、麥克風被別的 app 拿去用；或是沒聲音正要關麥克風，字才一直進來。已經停下來一會兒才斷的不算，那就是說完了
  *   slow 他按了「說完了」，最後幾個字等不到
  */
-export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, onError, onLevel, pause = 1500, grace = 900, first = 8000, max = 60000, last = 1500, limit = 300 } = {}) {
+export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, onError, onLevel, pause = 1500, grace = 900, first = 8000, max = 60000, last = 1500, limit = 300, open: wait = 20000 } = {}) {
   current?.cancel();
   stopSpeaking();                       // 自己唸的聲音不要又被自己聽進去
   const doc = G.document;
@@ -235,7 +236,7 @@ export function listen({ lang = "zh-TW", onStart, onPartial, onPause, onFinal, o
   current = me;
   doc?.addEventListener("visibilitychange", away);
   if (canListen()) {
-    set("open", () => settle("done", "unavailable"), 20000);       // 一直沒動靜：有的地方按了也不會有反應
+    set("open", () => settle("done", "unavailable"), wait);       // 一直沒動靜：有的地方按了也不會有反應
     open();
   } else set("open", () => settle("done", "unavailable"), 0);
   return me;

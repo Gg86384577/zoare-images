@@ -10,7 +10,8 @@ import { bump, countUp, reduced } from "../core/motion.js";
 import { Stamp } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
 import { offerApp } from "../core/getapp.js";
-import { DeskInstall } from "./install.js";
+import { DeskInstall, DeskPush } from "./install.js";
+import { pushNow } from "../core/push.js";
 import { hints, hide } from "../data/hints.js";
 import { openSheet } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto, viewCtx } from "../data/console.js";
@@ -379,7 +380,7 @@ export default function OverviewScreen() {
         <span class="ov-chief fx-place" ref=${(x) => { chiefHost = x; }}></span>
         <div class="cx-nums" role="group" aria-label="現在的狀況">${TILES.map((t) => html`<button class=${t.cls} type="button" @click=${() => openTile(t.key)}><b class="fat" ref=${(x) => { nums[t.key] = x; }}>${start[t.key]}</b><span>件${t.label}</span></button>`)}</div>
       </header>
-      ${SimNote()}
+      ${SimNote({ rest: true })}
 
       <section class="section part ov-need" aria-label="等你處理" ref=${(x) => { needEl = x; }}>
         ${SectionHead("等你處理", { more: "看全部", onMore: () => nav.push("inbox") })}
@@ -390,7 +391,7 @@ export default function OverviewScreen() {
         <div class="ov-page" ref=${(x) => { dotsEl = x; }}></div>
       </section>
 
-      <div class="section ov-shop">${OfficeStrip()}${offerApp() && !hints.get().install ? DeskInstall((e) => { hide("install"); leaveRow(e.currentTarget.closest(".ga-row")); }) : null}</div>
+      <div class="section ov-shop">${OfficeStrip()}${offerApp() && !hints.get().install ? DeskInstall((e) => { hide("install"); leaveRow(e.currentTarget.closest(".ga-row")); }) : null}${pushNow() === "off" && !hints.get().push ? DeskPush((row, done) => { if (!done) hide("push"); leaveRow(row); }) : null}</div>
 
       <section class="section part" aria-label="交代第一件事" hidden ref=${(x) => { firstEl = x; }}>
         <div class="soft-box ov-none"><p class="t-heading">${EMPTY.first()[0]}</p><p class="t-body t-2">${EMPTY.first()[1]}</p>

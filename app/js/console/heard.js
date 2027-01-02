@@ -15,7 +15,7 @@ import { HALT_ALL, RULE_TIPS, noRoomSay, readBack, sayChanges, sayNotes, underst
 import { dayTime } from "./modules.js";
 
 /** 要不要把調度員的話唸出來（記在這台裝置上；「嘿 Siri」那一頁也用這個開關） */
-export const voice = createStore("voice", { aloud: true, key: "" }, { version: 1 });
+export const voice = createStore("voice", { aloud: true, key: "", deaf: 0 }, { version: 1 });
 
 /** 示範句：麥克風不能用的時候，點一句就會像真的在說一樣，一個字一個字跑出來，再給你看會怎麼做（還沒有真的做）。說明那一行照「自動執行」開著沒有 */
 export const examples = () => [

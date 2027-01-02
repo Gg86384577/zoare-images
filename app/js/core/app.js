@@ -70,7 +70,7 @@ export function Screen({ title = "", sub = null, pg, mast = true, back = false, 
       ? html`<button class="nav-back" type="button" aria-label=${from === "返回" ? "返回" : `返回${from}`} @click=${() => (onBack ? onBack() : nav.pop())}>${icon("arrow-l")}<span>${from}</span></button>`
       : brand
         ? html`<span class="nav-brand">${active?.def.brand ? html`<b class="wordmark">${active.def.brand}</b>` : html`<img class="logo" src=${LOGO} alt="ZOARÉ">`}</span>`
-        : left;
+        : wayBack() ? html`<button class="icon-btn is-plain nav-home" type="button" aria-label=${`返回${tabOf(wayBack()).label}`} @click=${() => nav.back()}>${icon("arrow-l")}</button>${left}` : left;
     const name = big || mast === "own" ? html`<div class="nav-title" aria-hidden="true">${title}</div>` : title ? html`<h1 class="nav-title">${title}</h1>` : html`<div class="nav-title"></div>`;
     bar = html`<header class=${`navbar ${big || pg ? `pg-${page}` : ""}`}>
       <div class="nav-left">${leftNode}</div>
@@ -127,6 +127,12 @@ const ALL_FX = Object.values(KIND).flat();
 const tabOf = (id) => active?.def.tabs.find((t) => t.id === id || t.also?.includes(id));
 /** 這個分頁上次看的是哪一面：點分頁列的時候留在那一面 */
 const faceOf = (t) => { const r = active.stacks[t.id]?.[0].route; return t.also?.includes(r) ? r : t.id; };
+
+/** 分頁的第一層按返回去哪一個分頁：剛剛從哪裡過來就回哪裡，沒有就回第一個分頁。打開 app 的時候寫了 back: true 的才有（老闆 1/2：QBI bot 要能返回） */
+function wayBack() {
+  if (!active?.def.back || active.gate || active.tabId === active.def.tabs[0].id || stack().length > 1) return "";
+  return active.trail[active.trail.length - 1] || active.def.tabs[0].id;
+}
 
 function stack() { return active.stacks[active.tabId]; }
 function top() { const s = stack(); return s[s.length - 1]; }
@@ -274,9 +280,21 @@ export const nav = {
       return;
     }
     const at = (x) => active.def.tabs.findIndex((y) => y.id === x), side = at(t.id) > at(active.tabId) ? 1 : -1;
+    active.trail = t.id === active.def.tabs[0].id ? [] : [...active.trail.filter((x) => x !== t.id && x !== active.tabId), active.tabId];
     active.tabId = t.id;
     if (!s || turn || params) active.stacks[t.id] = [first];
     return show(top(), "tab", { side });
+  },
+  /** 從分頁的第一層回到剛剛那個分頁，原本看到哪一頁、捲到哪裡都還在 */
+  back() {
+    const to = wayBack();
+    if (!to || !lock()) return;
+    closeAllSheets();
+    saveScroll();
+    active.trail.pop();
+    active.tabId = to;
+    if (!stack()) active.stacks[to] = [{ route: tabOf(to).route, params: {}, scrollTop: 0 }];
+    return show(top(), "tab", { side: -1 });
   },
   /** 原地重畫目前這個畫面（資料變了、但不想換頁時用），捲動位置不變、不重播進場動畫 */
   async refresh() {
@@ -318,6 +336,7 @@ export const nav = {
   get tabId() { return active?.tabId || null; },
   /** 現在看到的那個畫面（翻頁的時候，正在離開的那一頁就不是了） */
   get shown() { return active?.shown || null; },
+  get canBack() { return !!wayBack(); },
   get depth() { return active ? stack().length : 0; },
 };
 
@@ -352,13 +371,14 @@ function pinFrame() {
 /**
  * 打開 app：openApp({ id, tabs: [{ id, label, icon, route, main?, also? }], routes: { 名字: () => import(...) }, onOpen? }, { tab })
  * also：這個分頁的另一面叫什麼（要跟路由同名），nav.tab("schedule") 會直接開到那一面。
+ * def.back：每個分頁的第一層左上角也放返回，回到剛剛那個分頁。
  * onOpen 回傳 { route, params } 就是「還不能進去」（沒登入、連不上）：只開那一頁，沒有分頁列。
  * 客人的商城和老闆的調度台是兩個 app，各有自己的入口頁（js/main-shop.js、js/main-desk.js），一頁只開一個。
  */
 export async function openApp(def, { tab } = {}) {
   closeAllSheets();
   const old = active?.shown, first = def.tabs.find((t) => t.id === tab) || def.tabs[0];
-  active = { def, stacks: { [first.id]: [{ route: first.route, params: {}, scrollTop: 0 }] }, tabId: first.id, shown: old || null, token: 0, locked: false };
+  active = { def, stacks: { [first.id]: [{ route: first.route, params: {}, scrollTop: 0 }] }, tabId: first.id, trail: [], shown: old || null, token: 0, locked: false };
   buildTabbar(def);
   pinFrame();
   const mine = active, gate = await def.onOpen?.();

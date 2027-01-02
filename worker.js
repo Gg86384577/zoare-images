@@ -22,6 +22,7 @@ import { handleWishApi } from "./app-wish.js";
 import { handleWho, runGoodbyes } from "./app-who.js";
 import { handleReview, reviewRoom } from "./app-review.js";
 import { holdPush, GONE } from "./app-inbox.js";
+import { pushAlso } from "./app-push.js";
 import { handleBots, askClaude, botsTick } from "./app-bots.js";
 import { bossSays, isWaiting } from "./app-help.js";
 import { getMany } from "./kv-read.js";
@@ -412,6 +413,10 @@ async function verifySignature(secret, body, signature) {
   return expected === signature;
 }
 async function lineApi(env, path, payload, host = "api.line.me") {
+  const also = payload ? pushAlso(env, path, payload, { site: SHOP_BASE }) : 0;      // 打開了手機通知的，手機也跳一則（app-push.js，不會丟錯誤）
+  try { return await lineSend(env, path, payload, host); } finally { await also; }
+}
+async function lineSend(env, path, payload, host) {
   // 用 Google、Apple 登入的客人沒有 LINE：不送出去，放進他 app 裡的通知（app-inbox.js）
   const held = payload ? await holdPush(env, path, payload) : null;
   if (held && held.res) return held.res;

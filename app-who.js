@@ -32,6 +32,7 @@ import { SHOP_BASE, LIFF_ID, loginCode, kickOut, goneCode, verifyToken, appTo, a
 import { clean, twoMalls, moveMall, dropMall, mallIdOf } from "./app-mall.js";
 import { moveWishes, dropWishes, wishState } from "./app-wish.js";
 import { moveNotes, dropNotes } from "./app-inbox.js";
+import { movePush, dropPush } from "./app-push.js";
 import { getMany, readMany } from "./kv-read.js";
 import { reviewOn } from "./app-review.js";
 import { tally } from "./app-tally.js";
@@ -331,6 +332,7 @@ async function moveAll(env, deps, ctx, from, to, ids, mem) {
   await moveUsage(env, deps, from, to);
   await moveWishes(env, deps, from, to, ctx, name);
   await moveNotes(env, from, to);
+  await movePush(env, from, to);
   await moveMall(env, deps, from, to);
   await dropCart(env, deps, from);
 }
@@ -499,6 +501,7 @@ async function wipe(env, ctx, deps, me, rec, orders, done = []) {
     await dropMall(env, deps, u);
     await dropWishes(env, deps, u, ctx);
     await dropNotes(env, u);
+    await dropPush(env, u);
     await dropCart(env, deps, u);
     await dropApple(env, u);
     const ym = (n) => new Date(Date.now() + 8 * 3600e3 - n * 31 * DAY).toISOString().slice(0, 7);

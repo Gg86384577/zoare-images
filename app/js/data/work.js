@@ -46,6 +46,12 @@ export function linkNote(now = Date.now()) {
   if (!ks.includes("on")) return { b: ks.includes("away") ? "三小時沒有 AI 來領工作了" : "接上了，還沒有 AI 來領工作", t: "去跟它說一聲「領工作」", go: "link", label: "看哪一家" };
   return null;
 }
+/** 有接上的、也有還沒接的：還差哪幾家（總覽、bot 那兩頁才寫，都接上就不見） */
+export function restNote() {
+  if (!LIVE || !link.get().at || link.get().other) return null;
+  const rest = listAis().filter((a) => aiState(a.id) === "none");
+  return rest.length ? { b: `還有 ${rest.length} 家 AI 沒接`, t: rest.map((a) => a.name).join("、"), go: "link", label: "接上 AI" } : null;
+}
 /* ------------------------------------------------------------------ 誰會來做（什麼時候做要看它們，所以寫等誰，不寫幾點） */
 
 /** 老闆點名要這一家做的：等它來，不自動換人（它說做不了才換） */

@@ -9,7 +9,7 @@ import { toast } from "../core/sheet.js";
 import { LIVE } from "../config.js";
 import { desk, clockNow, getTask, getSkill, plan, undoRules, toggleSkill, viewCtx } from "../data/console.js";
 import { takeBack } from "../data/handover.js";
-import { link, linkNote } from "../data/work.js";
+import { link, linkNote, restNote } from "../data/work.js";
 import { getModule, taskView, taskState, periodText, EFFECTS, QUADRANTS, LANES, everyText } from "../data/dispatch.js";
 import { TASK_STATE, LEVEL, StateTag } from "./treeview.js";
 
@@ -46,15 +46,15 @@ export function LevelBadge(level) {
 
 /**
  * 正式版才出現的那一條：還沒有 AI 接上、很久沒人來領、別支手機在分配（什麼時候出現、寫什麼在 data/work.js 的 linkNote）。
- * 接上了就自己不見；預覽版整個都是示範，不用另外講。
+ * 接上了就自己不見（rest：還有哪幾家沒接也寫出來）；預覽版整個都是示範，不用另外講。
  */
-export function SimNote() {
+export function SimNote({ rest = false } = {}) {
   if (!LIVE) return null;
   const box = html`<div class="sim-box"></div>`;
   let was = "", seen = false;
   const draw = () => {
     if (box.isConnected) seen = true; else if (seen) { off(); clearInterval(timer); return; }      // 那一頁收掉了
-    const x = linkNote(), now = JSON.stringify(x);
+    const x = linkNote() || (rest ? restNote() : null), now = JSON.stringify(x);
     if (now === was) return;
     was = now;
     mount(box, x && html`<div class="sim-note">${icon(x.go === "mine" ? "phone" : "info")}<span class="grow"><b>${x.b}</b>${x.t}</span>
