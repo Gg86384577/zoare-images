@@ -3,6 +3,7 @@
 # tools/webtop/run.sh "a b c"     照片印在紀錄裡（只印上面那一段）
 set -uo pipefail
 cd "$(dirname "$0")"
+# 剛開機的模擬手機，第一個打開的常常載不完：把不重要的排第一個
 WAYS="${1:-a b c d e f}"; OUT="$PWD/out"; mkdir -p "$OUT"
 xcodebuild -version; xcrun simctl list runtimes | tail -n +2
 xcrun simctl list devices available | grep -E "^--|iPhone" | head -20
