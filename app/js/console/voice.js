@@ -22,6 +22,7 @@ import { viewOf, LevelBadge, tellStarted } from "./view.js";
 import { TeamLine } from "./team.js";
 import { StepTree } from "./treeview.js";
 import { SkillFacts, pickModule } from "./modules.js";
+import { place } from "../core/place.js";
 import { voice, examples, readSaid, heardScreen, halfScreen, failScreen, typeScreen, doneScreen, keptScreen, whenSay, seeWork, worthTelling, stillDemo, HEARING, CAUTION, SHORT, LOOK, TYPE_EG } from "./heard.js";
 export { voice, examples };
 
@@ -35,6 +36,8 @@ export function myKey(renew = false) {
 }
 
 /** 是不是被放在別的頁面裡看（預覽框）：這時候麥克風和網址都不能真的用 */
+/** 從 iPhone 主畫面的圖示打開的網頁 app：麥克風常常按了沒反應，連「允許」都不跳（Apple 的老問題） */
+const homeIos = () => { const p = place(); return p.os === "ios" && p.home && !p.packed; };
 export const inFrame = () => { try { return window.self !== window.top; } catch { return true; } };
 
 /** 喇叭（圖示集裡沒有）：開著有聲波，關著打叉 */
@@ -203,8 +206,8 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
     demo = over = false; cut = "";
     Ear(before);
     later(() => { status.textContent = HEARING.ask; if (!shown) live.textContent = HEARING.allow; }, 4000);          // 還沒開始聽，不能寫「我在聽」
-    ear = listen({
-      onStart: () => { calm(); deaf = ""; status.textContent = HEARING.on; if (live.textContent === HEARING.allow) write(""); },
+    ear = listen({ open: homeIos() ? 6000 : 20000,
+      onStart: () => { calm(); deaf = ""; if (voice.get().deaf) voice.set({ deaf: 0 }); status.textContent = HEARING.on; if (live.textContent === HEARING.allow) write(""); },
       onPartial: (t) => { el.classList.toggle("is-pause", over); power = 1; write(cleanSay(joinHeard([before, t]))); },
       onPause: () => { el.classList.add("is-pause"); },
       onLevel: (n) => { power = Math.max(power, n); },
@@ -355,11 +358,12 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   /** 一個字都沒聽到。能不能用麥克風，每一種地方的說法不一樣：這裡是網頁的 */
   const WEB = {
     denied: () => ["還沒讓我用麥克風", "到手機的設定裡，讓這個網站可以用麥克風，再按「再試一次」"],
-    unavailable: () => (inFrame() ? ["預覽畫面裡不能用麥克風", "點一句，看看用講的是什麼樣子；或用打字的，結果一樣"] : ["這裡用不了麥克風", "iPhone 用 Safari 打開通常就可以。先點一句看示範，或用打字的，結果一樣"]),
+    unavailable: () => (inFrame() ? ["預覽畫面裡不能用麥克風", "點一句，看看用講的是什麼樣子；或用打字的，結果一樣"] : homeIos() ? ["這裡的麥克風打不開", "按「改用打字」，再點鍵盤上的麥克風，一樣用講的。也可以不打開 QBI bot，直接對 Siri 說：設定裡的「嘿 Siri」有教"] : ["這裡用不了麥克風", "iPhone 用 Safari 打開通常就可以。先點一句看示範，或用打字的，結果一樣"]),
   };
   function fail(kind) {
     calm();
     if (kind !== "silent" && kind !== "empty") deaf = kind;
+    if (kind === "unavailable" && homeIos()) voice.set({ deaf: Date.now() });      // 這支手機打不開：下次直接打字，不用再等一次
     r = null; u = null;
     draw(failScreen(kind, WEB[kind]?.()));
   }
@@ -434,6 +438,6 @@ export function openVoice({ text = "", from = "", left = 0, onClose } = {}) {
   });
   drawAloud();
   if (voice.get().aloud) wakeVoice();     // 趁現在還在「點一下」的當下，等一下才能自己唸
-  if (from === "demo" && said) play(said); else if (said) think(); else if (from === "link") fail("empty"); else hear();
+  if (from === "demo" && said) play(said); else if (said) think(); else if (from === "link") fail("empty"); else if (homeIos() && Date.now() - (voice.get().deaf || 0) < 7 * 86400e3) { deaf = "unavailable"; Type(); } else hear();
   return s;
 }

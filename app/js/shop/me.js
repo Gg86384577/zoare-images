@@ -28,6 +28,8 @@ import { MyGoods } from "./mygoods.js";
 import { NoteBoard, openNotes } from "./notes.js";
 import { haveNow, openWays, openDelete } from "./who.js";
 import { offerApp } from "../core/getapp.js";
+import { pushNow, onPush, pushSay, tapPush, PushRow } from "../core/push.js";
+import { hints, hide } from "../data/hints.js";
 
 const DAY = 86400000;
 
@@ -153,10 +155,10 @@ export default function Me() {
   }
 
   /** 設定那幾列：登入方式、還沒看的通知會變，所以可以自己重畫 */
-  const GO = { install: () => nav.push("install"), notes: openNotes, ways: openWays, line: () => openLine(), privacy: openPrivacy, leave, gone: openDelete };
+  const GO = { install: () => nav.push("install"), push: () => tapPush(() => nav.push("install")), notes: openNotes, ways: openWays, line: () => openLine(), privacy: openPrivacy, leave, gone: openDelete };
   function paintSet() {
     const u = session.get().user;
-    mount(setHost, settingsRows({ live, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, install: offerApp(), bye: u.bye })
+    mount(setHost, settingsRows({ live, ways: waysOf(u), have: haveNow(), name: u.name, notes: listNotes().length, fresh: unreadNotes().length, install: offerApp(), bye: u.bye, push: pushSay() })
       .map((r) => html`<button class="list-row" type="button" data-set=${r.id} @click=${GO[r.id]}>
         <span class="grow col"><b class="t-body t-strong">${r.title}</b>${r.text ? html`<span class="t-caption t-2">${r.text}</span>` : null}</span>${icon("chev-r", "chev")}</button>`));
   }
@@ -166,6 +168,7 @@ export default function Me() {
     right: html`<button class="icon-btn" type="button" aria-label="客服 LINE" @click=${() => openLine()}>${icon("chat")}</button>`,
     body: html`
       ${goods.times}
+      ${pushNow() === "off" && !hints.get().push ? html`<section class="section">${PushRow({ img: "media/icon-shop-192.png", text: "付款、到貨、出貨馬上知道", onClose: (row, done) => { if (!done) hide("push"); row.closest("section").remove(); } })}</section>` : null}
       <section class="section part me-orders" ref=${(n) => { tiles = n; }}></section>
       <section class="section part"><h2 class="t-h1">會員</h2>${passHost}</section>
       ${favHost}
@@ -200,10 +203,11 @@ export default function Me() {
     goods.paint(true);                          // 湊單進度會自己動
     if (shape() !== seen) { seen = shape(); paintTier(false); paintSet(); }
   });
+  const offPush = onPush(() => { if (el.isConnected) paintSet(); });
   const offFavs = favs.subscribe(paintFavs);
   const offWish = wishes.subscribe(() => { if (el.isConnected) mount(tiles, Tiles()); });      // 回覆進來了、看過了：那一列跟著變
   const offNotes = notes.subscribe(() => { if (el.isConnected) { board.paint(); paintSet(); } });
   el.onShow = () => { board.seen(); if (!el.classList.contains("no-fx")) goods.show(); };
-  el.onDestroy = () => { off(); offFavs(); offWish(); offNotes(); };
+  el.onDestroy = () => { off(); offFavs(); offWish(); offNotes(); offPush(); };
   return el;
 }

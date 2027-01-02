@@ -9,6 +9,7 @@ import { bookNotes } from "./catalog-lock.js";
 import { wishList, wishAdmin } from "./app-wish.js";
 import { handleBag } from "./app-bag.js";
 import { botsAdmin, wakeClaude } from "./app-bots.js";
+import { pushApi } from "./app-push.js";
 
 export async function adminLink(env, uid) {
   return `${SHOP_BASE}/admin?t=${uid}.${await sign(env, "admin:" + uid)}`;
@@ -216,6 +217,7 @@ async function adminApi(request, env, deps, url) {
   if (!(await isOwner(env, t))) return Response.json({ ok: false, link: true, error: "沒有權限，請在 LINE 傳「後台」重新取得連結" }, { status: 401 });
   if (url.pathname === "/admin/api/data") return Response.json({ ok: true, ...(await buildData(env)) }, { headers: { "cache-control": "no-store" } });
   if (url.pathname === "/admin/api/bag") return handleBag(request, env, "desk", String(t).split(".")[0]);      // 調度台裝到手機時，交代過的事一起帶過去
+  if (url.pathname === "/admin/api/push" && request.method === "POST") return pushApi(request, env, "boss");      // QBI bot 的手機通知：打開、關掉這一台
   if (url.pathname === "/admin/api/bots") {      // QBI bot：分配表放上去、AI 的回報拿下來。放好就看有沒有事輪到 Claude，有就馬上叫它
     const r = await botsAdmin(request, env, url);
     if (request.method !== "GET" && r.ok && deps.later) deps.later(wakeClaude(env));

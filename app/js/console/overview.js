@@ -10,7 +10,8 @@ import { bump, countUp, reduced } from "../core/motion.js";
 import { Stamp } from "../core/print.js";
 import { SectionHead } from "../core/section.js";
 import { offerApp } from "../core/getapp.js";
-import { DeskInstall } from "./install.js";
+import { DeskInstall, DeskPush } from "./install.js";
+import { pushNow } from "../core/push.js";
 import { hints, hide } from "../data/hints.js";
 import { openSheet } from "../core/sheet.js";
 import { desk, tree, inbox, clockNow, getTask, setPlaying, isAuto, viewCtx } from "../data/console.js";
@@ -390,7 +391,7 @@ export default function OverviewScreen() {
         <div class="ov-page" ref=${(x) => { dotsEl = x; }}></div>
       </section>
 
-      <div class="section ov-shop">${OfficeStrip()}${offerApp() && !hints.get().install ? DeskInstall((e) => { hide("install"); leaveRow(e.currentTarget.closest(".ga-row")); }) : null}</div>
+      <div class="section ov-shop">${OfficeStrip()}${offerApp() && !hints.get().install ? DeskInstall((e) => { hide("install"); leaveRow(e.currentTarget.closest(".ga-row")); }) : null}${pushNow() === "off" && !hints.get().push ? DeskPush((row, done) => { if (!done) hide("push"); leaveRow(row); }) : null}</div>
 
       <section class="section part" aria-label="交代第一件事" hidden ref=${(x) => { firstEl = x; }}>
         <div class="soft-box ov-none"><p class="t-heading">${EMPTY.first()[0]}</p><p class="t-body t-2">${EMPTY.first()[1]}</p>

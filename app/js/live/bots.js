@@ -11,6 +11,7 @@ import { key } from "./office.js";
 import { nav } from "../core/app.js";
 import { sp } from "../core/format.js";
 import { toast } from "../core/sheet.js";
+import { createStore } from "../core/store.js";
 import { desk, tell } from "../data/console.js";
 import { crew, getAi, kindName } from "../data/crew.js";
 import { memory } from "../data/memory.js";
@@ -18,6 +19,9 @@ import { usage } from "../data/usage.js";
 import { link, planForBots, marksOf, stale, applyWork } from "../data/work.js";
 
 const URL_ = "/admin/api/bots", WAIT = 7000, SOON = 60e3, LATER = 180e3, LIVELY = 5 * 60e3, AGAIN = 20 * 3600e3, BACK = 10 * 60e3;
+/** 對 iPhone 內建的 Siri 說的（伺服器 app-said.js）：從伺服器收走、還沒給他看過的那幾句。存著，看到一半關掉也不會不見 */
+const heard = createStore("siri", { url: "", list: [] }, { version: 1 });
+let hear = null, showing = false;
 let line = Promise.resolve(), poll = 0, hold = 0, looked = false, lively = 0, last = 0, wired = false;
 
 const send = (opt = {}, since = Math.max(0, link.get().at - BACK)) => ask(`${URL_}?since=${since}`, { headers: { "x-admin": key() }, ms: 30000, ...opt });
@@ -31,8 +35,29 @@ async function take(a) {
   welcome(got.fresh);
   if (got.again) { got = applyWork(await send({}, 0)); welcome(got.fresh); }
   link.set({ other, error: "" });
+  if (a.siri !== undefined) heard.set({ url: a.siri });
+  if (hear && a.said?.length && !other) await collect(a.said);
   looked = true; last = Date.now();
   return a;
+}
+/** 收走：伺服器說「給你」的才算（兩支手機同時開著，只有一支會做）。做好的寫進動態，還沒做的一句一句照平常交代的做 */
+async function collect(said) {
+  const { said: mine = [] } = await send({ method: "PUT", body: { said: said.map((x) => x.i) } }), got = said.filter((x) => mine.includes(x.i));
+  for (const x of got) if (x.r) tell("siri", sp(`${x.s === "done" ? "你對 Siri 說的做好了" : "Claude 對你說的那件事有建議"}：「${x.t}」${x.r}`));
+  heard.set({ list: [...heard.get().list, ...got.filter((x) => x.s !== "done").map((x) => x.t)].slice(-30) });
+  show();
+}
+async function show() {
+  if (showing || !hear || hidden()) return;
+  showing = true;
+  try { while (heard.get().list.length && !hidden()) { const [t, ...rest] = heard.get().list; if (!(await hear(t, rest.length))) break; heard.set({ list: heard.get().list.slice(1) }); } } finally { showing = false; }
+}
+/** 捷徑要用的網址。沒有就開一個；fresh＝換一個新的，舊的馬上不能用 */
+export const siriUrl = () => heard.get().url;
+export async function siriKey(fresh = false) {
+  const a = await send({ method: "PUT", body: { ai: "siri", fresh } });
+  await take(a);
+  return siriUrl();
 }
 /** 新的專案、新的 Code 自己報到了：說一聲，動態裡也留一筆 */
 function welcome(bots) {
@@ -47,7 +72,7 @@ async function round({ mine = false, look = true } = {}) {
     if (!key()) { link.set({ error: "login" }); return false; }
     if (!link.get().dev) link.set({ dev: newDev() });
     let a = looked ? null : await take(await send());
-    const s = link.get(), on = Object.keys(s.urls).length > 0;      // 一家都還沒接的時候不用放
+    const s = link.get(), on = Object.keys(s.urls).length > 0 || !!siriUrl();      // 一家都還沒接的時候不用放
     if (mine || (on && !s.other)) {
       const plan = planForBots(), marks = marksOf(plan);
       if (mine || !s.sentAt || (a && a.plan?.rev !== s.rev) || Date.now() - s.sentAt > AGAIN || stale(marks)) {
@@ -74,7 +99,7 @@ export function sync(opt) {
 /** 排下一次去看的時間 */
 function arm() {
   clearTimeout(poll);
-  if (hidden() || !Object.keys(link.get().urls).length || link.get().error === "login") return;
+  if (hidden() || (!Object.keys(link.get().urls).length && !siriUrl()) || link.get().error === "login") return;
   const busy = desk.get().tasks.some((t) => t.steps.some((x) => x.lease));
   poll = setTimeout(() => { if (!hidden()) sync(); }, busy || Date.now() - lively < LIVELY ? SOON : LATER);
 }
@@ -104,16 +129,18 @@ export async function keepWake(text) {
 }
 
 /** 打開調度台的時候叫一次 */
-export function start() {
+export function start({ say = null } = {}) {
   if (wired) return;
   wired = true;
+  hear = say;
   let rev = desk.get().rev;
   desk.subscribe((s) => { if (s.rev !== rev) { rev = s.rev; stir(); } });      // 時鐘每秒走一格不算
   for (const s of [crew, memory, usage]) s.subscribe(stir);
   if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", () => {
     if (hidden()) { clearTimeout(poll); if (hold) { clearTimeout(hold); hold = 0; sync({ look: false }); } }
-    else { lively = Date.now(); if (Date.now() - last > 20e3) sync(); else arm(); }
+    else { lively = Date.now(); show(); if (Date.now() - last > 20e3) sync(); else arm(); }
   });
   lively = Date.now();
   sync();
+  show();
 }

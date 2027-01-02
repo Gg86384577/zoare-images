@@ -105,8 +105,9 @@ export const dropSay = (way) => ({ title: `拿掉 ${wayName(way)}？`, text: `�
 /* ------------------------------------------------------------------ 我的 → 設定 */
 
 /** 「我的」最下面那幾列。have＝現在可以用哪幾種登入（只有 LINE 就不用放「登入方式」）；install＝要不要放「裝到手機」（手機原生 app、已經從主畫面打開的不用）；notes＝有幾則通知、fresh＝幾則還沒看 */
-export const settingsRows = ({ live = true, ways = ["line"], have = ["line"], name = "", notes = 0, fresh = 0, install = false, bye = null } = {}) => [
+export const settingsRows = ({ live = true, ways = ["line"], have = ["line"], name = "", notes = 0, fresh = 0, install = false, bye = null, push = "" } = {}) => [
   install && { id: "install", title: "裝到手機", text: "主畫面多一個圖示，點一下就打開" },
+  push && { id: "push", title: "手機通知", text: push },
   notes > 0 && { id: "notes", title: "通知", text: fresh ? `${fresh} 則還沒看` : "看過的也在這裡" },
   (have.length > 1 || ways.length > 1) && { id: "ways", title: "登入方式", text: waysText(ways) || "LINE" },
   { id: "line", title: "客服 LINE", text: "有問題直接問我們" },

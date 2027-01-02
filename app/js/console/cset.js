@@ -23,6 +23,7 @@ import { emptyDesk, startOver, madeByYou } from "./boot.js";
 import { ColorPicker } from "../core/colorpick.js";
 import { choicesOf, colorOf, setColor } from "../data/prefs.js";
 import { offerApp } from "../core/getapp.js";
+import { pushSay, tapPush, onPush } from "../core/push.js";
 import { dailyOn } from "../data/daily.js";
 import { EVERY, everyNote, flipDaily } from "./everyday.js";
 import { LINK, linkShort } from "./link.js";
@@ -172,8 +173,9 @@ export default function ConsoleSettingsScreen() {
     const did = didRows();
     paint(didHost, JSON.stringify(did.map((f) => [f.id, feedSig(f)])), () => (did.length ? html`<ol class="ov-feed">${did.map((f) => html`<li>${FeedRow(f)}</li>`)}</ol>` : html`<p class="t-body t-2">${SET.didNone}</p>`));
     const brain = brainRows();
-    paint(brainHost, JSON.stringify(brain), () => html`<div class="list">
+    paint(brainHost, JSON.stringify([brain, pushSay()]), () => html`<div class="list">
       ${brain.map(([id, ic, title, text]) => Go(ic, title, text, GOES[id]))}
+      ${pushSay() ? Go("bell", "手機通知", pushSay(), () => tapPush(() => nav.push("install"))) : null}
       ${offerApp() ? Go("phone", "裝到手機", "主畫面多一個 QBI bot 的圖示，點一下就打開", () => nav.push("install")) : null}
     </div>`);
   }
@@ -341,6 +343,7 @@ export default function ConsoleSettingsScreen() {
   fromOut = fromKeep.out; toOut = toKeep.out; fromBtns = fromKeep.btns; toBtns = toKeep.btns;
 
   draw();
-  el.onDestroy = crew.subscribe(() => draw());      // 取好名字，畫面上的稱呼馬上換
+  const offs = [crew.subscribe(() => draw()), onPush(() => draw())];      // 取好名字，畫面上的稱呼馬上換；手機通知開了、關了也是
+  el.onDestroy = () => offs.forEach((x) => x());
   return follow(el, { onClock: tick }, draw);
 }
