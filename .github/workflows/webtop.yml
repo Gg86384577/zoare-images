@@ -1,0 +1,24 @@
+# 裝到 iPhone 主畫面的網頁，最上面會不會被系統糊掉：在雲端的 Mac 開模擬器拍照看
+name: 主畫面網頁的頂端
+on:
+  push:
+    branches: ["claude/modest-feynman-4vc1t7"]
+    paths: ["tools/webtop/**", ".github/workflows/webtop.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: webtop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  look:
+    name: 頂端
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            tools/webtop
+      - run: tools/webtop/run.sh "a b c d e f"

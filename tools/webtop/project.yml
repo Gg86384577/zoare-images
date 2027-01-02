@@ -1,0 +1,12 @@
+name: Top
+options: { bundleIdPrefix: tw.zoare.test, deploymentTarget: { iOS: "17.0" } }
+targets:
+  Top:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Top.swift]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0", TEST_TARGET_NAME: "" }
+schemes:
+  Top:
+    build: { targets: { Top: [test] } }
+    test: { targets: [Top], environmentVariables: { SHOTS: "$(SHOTS)", WAYS: "$(WAYS)" } }
