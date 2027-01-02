@@ -9,8 +9,10 @@ xcodebuild -version; xcrun simctl list runtimes | tail -n +2
 xcrun simctl list devices available | grep -E "^--|iPhone" | head -20
 SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 1[78] Pro \(([0-9A-F-]{36})\).*/\1/p' | tail -1)"; [ -n "$SIM" ] || SIM="$(xcrun simctl list devices available | sed -nE 's/^ +iPhone.* \(([0-9A-F-]{36})\).*/\1/p' | tail -1)"
 echo "用 $SIM"; xcrun simctl list devices available | grep -B30 "$SIM" | grep "^--" | tail -1
+# 裝工具偶爾會連不上：試三次
+need() { for i in 1 2 3; do command -v "$1" >/dev/null && return; brew install --quiet "$2" 2>&1 | tail -3; sleep 10; done; command -v "$1" >/dev/null; }
 node serve.mjs 8790 > "$OUT/say.txt" 2>&1 &
-( command -v xcodegen >/dev/null || brew install --quiet xcodegen >/dev/null 2>&1; command -v cwebp >/dev/null || brew install --quiet webp >/dev/null 2>&1; xcodegen generate --quiet && xcodebuild build-for-testing -project Top.xcodeproj -scheme Top -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath dd > "$OUT/build.txt" 2>&1; echo "編好 $?"; grep "error:" "$OUT/build.txt" | head ) &
+( need xcodegen xcodegen; need cwebp webp; xcodegen generate --quiet && xcodebuild build-for-testing -project Top.xcodeproj -scheme Top -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath dd > "$OUT/build.txt" 2>&1; echo "編好 $?"; grep "error:" "$OUT/build.txt" | head ) &
 GEN=$!
 CLIPS="$HOME/Library/Developer/CoreSimulator/Devices/$SIM/data/Library/WebClips"; mkdir -p "$CLIPS"
 NAMES=""
@@ -21,6 +23,7 @@ for w in $WAYS; do case "$w" in l*) PAGES=index;; *) PAGES='index desk';; esac; 
 PL
 done; done
 xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b | tail -1; wait $GEN
+[ -d Top.xcodeproj ] || { echo "專案沒有做出來，這一趟沒有拍"; exit 1; }
 TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_WAYS="$NAMES" SHOTS="$OUT" xcodebuild test-without-building -project Top.xcodeproj -scheme Top -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath dd 2>&1 | grep -E "拍好|桌面上沒有|error:|Executed|FAILED" | cut -c1-600
 cat "$OUT/say.txt"
 for f in "$OUT"/*.png; do
